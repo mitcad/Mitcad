@@ -15,7 +15,9 @@
 # Windows and macOS tests) on tools/ui-scripts/sketch-halo-face.json. Then
 # MitCad starts again on another design: the choice is kept.
 # Runs at device pixel ratio 1 and again at 2 (UI_SCALE, QT_SCALE_FACTOR):
-# the custom width is its logical pixels times the ratio.
+# the custom width is its logical pixels times the ratio. With
+# QT_SCALE_FACTOR set and UI_SCALE 1 it runs once at that ratio, the screen
+# in device pixels (tools/ui-constrained-curve-look-small-screen-test.sh).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-constrained-curve-look-test.sh
@@ -28,6 +30,7 @@ fi
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
+want_ratio=${QT_SCALE_FACTOR:-$UI_SCALE}
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
 work=$(mktemp -d "$root/build/ui-constrained-curve-look.XXXXXX")
@@ -45,7 +48,7 @@ cat > "$work/other.json" << 'EOF'
 ]
 EOF
 "$cli" run "$work/other.json" --save "$work/other.mitcad" || exit 1
-echo "=== Device pixel ratio $UI_SCALE"
+echo "=== Device pixel ratio $want_ratio"
 ui_start_display
 ui_start_app --ui=qt --no-mcp --open "$work/halo-face.mitcad"
 for _ in $(seq 1 1200); do
@@ -73,9 +76,9 @@ while IFS= read -r line; do
   if [[ $line =~ \;\ [0-9]+\ curves\ ([0-9.]+)\ px\ \(([0-9.]+)\ x\ ratio\ ([0-9.]+)\)\ in\ (#[0-9a-f]{6}),\ ([0-9]+)\ outlined,\ (.*)$ ]]; then
     drawn=${BASH_REMATCH[1]} logical=${BASH_REMATCH[2]} ratio=${BASH_REMATCH[3]}
     color=${BASH_REMATCH[4]} outlined=${BASH_REMATCH[5]} rest=${BASH_REMATCH[6]}
-    awk -v d="$drawn" -v l="$logical" -v r="$ratio" -v s="$UI_SCALE" \
+    awk -v d="$drawn" -v l="$logical" -v r="$ratio" -v s="$want_ratio" \
       'BEGIN { exit !((d - l * r) ^ 2 < 1e-6 && (r - s) ^ 2 < 1e-6) }' ||
-      ui_fail "drawn $drawn px: not $logical x the ratio $UI_SCALE in '$line'"
+      ui_fail "drawn $drawn px: not $logical x the ratio $want_ratio in '$line'"
     if [[ $line == 'Sketch constrained curves: custom, '* ]]; then
       [ "$logical" = 4 ] && [ "$color" = '#d02090' ] && [ "$outlined" = 0 ] ||
         ui_fail "the custom style not drawn as chosen: '$line'"
@@ -92,7 +95,7 @@ while IFS= read -r line; do
   fi
 done <<< "$lines"
 [ "$custom" -gt 0 ] || ui_fail 'no custom constrained curves line logged'
-echo "ok   the fully constrained curves drawn $((4 * UI_SCALE)) px in the custom style at ratio $UI_SCALE"
+echo "ok   the fully constrained curves drawn 4 px x $want_ratio in the custom style"
 
 # MitCad again, on another design: the choice kept.
 unset MITCAD_TEST_INPUT
@@ -101,4 +104,4 @@ UI_MARK=0
 ui_expect_log 'Sketch constrained curves: custom, color #d02090, line width thick; 1 curves ' \
   'after a restart on another design, the custom style kept'
 ui_stop_app
-ui_finish "UI fully constrained curves' custom style at device pixel ratio $UI_SCALE"
+ui_finish "UI fully constrained curves' custom style at device pixel ratio $want_ratio"

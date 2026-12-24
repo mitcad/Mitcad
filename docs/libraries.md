@@ -16,6 +16,8 @@ The application's side is in the
 ```
 my-parts/                        a git repository, also a MitCad project
   mitcad-library.json            the manifest (required)
+  mitcad-library-index.json      what the lists show of the designs
+                                 (optional, [The index](#the-index))
   LICENSE                        the licence's text or a note naming it
   README.md
   SOURCES.md                     where data such as dimension tables came from
@@ -219,11 +221,14 @@ suppliers once:
   {"id": "iso4762", "path": "screws/iso4762.mitcad", "name": "Hexagon socket head cap screw",
    "standard": "ISO 4762 / DIN 912", "designation": "{standard} {Size}x{Length}",
    "rows": {
-     "M6x6":  {"standards": ["non-standard"],
-               "supplier_parts": [{"supplier": "wurth", "part_number": "0084 6 6", "material": "8.8",
-                                   "finish": "zinc-plated", "checked": "2026-10-30"}]},
      "M6x8":  {"standards": ["DIN 912"]},
      "M6x10": {"standards": ["ISO 4762", "DIN 912"],
+               "supplier_parts": [{"supplier": "wurth", "part_number": "0083 6 10", "material": "12.9",
+                                   "finish": "plain", "checked": "2026-10-30"}]},
+     "M6x6 8.8 zinc plated":  {"standards": ["non-standard"],
+               "supplier_parts": [{"supplier": "wurth", "part_number": "0084 6 6", "material": "8.8",
+                                   "finish": "zinc-plated", "checked": "2026-10-30"}]},
+     "M6x10 8.8 zinc plated": {"standards": ["ISO 4762", "DIN 912"],
                "supplier_parts": [{"supplier": "wurth", "part_number": "0084 6 10", "material": "8.8",
                                    "finish": "zinc-plated", "checked": "2026-10-30"}]}}}]
 ```
@@ -233,7 +238,7 @@ suppliers once:
 | `suppliers` | The library's suppliers. `id`: 2 to 64 characters of `a-z`, `0-9` and `-`, the same in every version (the rows refer to it). `name`: for people. `url`: the supplier's own site (https) |
 | `rows` | A component's rows by the row's name (as the design's table names them). Each has `standards` and `supplier_parts`, both optional |
 | `standards` | The standards the row belongs to, in the component's order (`["ISO 4762", "DIN 912"]`). `["non-standard"]`: a length outside every standard's table |
-| `supplier_parts` | One entry per article: a supplier sells one size in several materials and finishes. `supplier`: an id of `suppliers`. `part_number`: in the supplier's own form (below). `material` (`8.8`, `A2`), `finish` (`zinc-plated`, `plain`). `checked`: the date the entry was read from the supplier's catalogue (`YYYY-MM-DD`). No price and no address |
+| `supplier_parts` | One entry per article: a supplier sells one size in several materials and finishes. A row whose option names the material has the articles of that material only. `supplier`: an id of `suppliers`. `part_number`: in the supplier's own form (below). `material` (`8.8`, `A2`, `Grade 8`, `18-8`), `finish` (`zinc-plated`, `plain`, `black-oxide`, `zinc-yellow-chromate-plated`, `passivated`). `checked`: the date the entry was read from the supplier's catalogue (`YYYY-MM-DD`). No price, no pack size and no address |
 
 **Part numbers.** A part number is written as the supplier's catalogue
 writes it, so that an address made from it later finds the article:
@@ -242,13 +247,16 @@ writes it, so that an address made from it later finds the article:
 |---|---|
 | Würth (`wurth`) | The article number in its groups, separated by single spaces: `0084 6 10` |
 | Etra (`etra`) | The product code as the catalogue writes it, without spaces added or left out |
+| McMaster-Carr (`mcmaster`) | The part number as its site writes it, in one group: `91292A137`. It names one pack; the libraries do not record the pack's size |
 
 **Designations.** In a pattern, `{standard}` is the standard the row is
 named by: the standard chosen in the Standard filter when the row has
 it, else the row's first (`ISO 4762 M6x10`, `DIN 912 M6x8`). A row of no
 standard is named without one and marked: `M6x6 (non-standard)`. A row
 without `standards` takes the component's `standard`, as before. The
-part records the standard it is named by and its row's articles
+design keeps the rows' standards and articles with the part's source, so a
+part whose row an option chose, or that is changed to another row, is named
+by that row's standard and lists that row's articles, a Build part too. The part records the standard it is named by and its row's articles
 (reference/linked-designs.md, [Standards and suppliers of library rows](../core/model-api/src/reference/linked-designs.md#standards-and-suppliers-of-library-rows)).
 
 **Filters.** Insert from Library, Components in This Design, Edit Options and the
@@ -272,7 +280,8 @@ Supplier part numbers (`Würth 0084 6 10 (8.8 zinc-plated); …`).
 **Checks.** `library check` refuses an article of a supplier that
 `suppliers` does not list, a `checked` that is no date, an article
 without a part number, a supplier without an id or a name, and a row
-name that the design's table does not have. MitCad of before mitcad#949
+name that the design's table does not have.
+MitCad of before mitcad#949
 ignores `rows` and `suppliers`, and reads the library as before.
 
 ### Shops and product links
@@ -297,12 +306,74 @@ Per supplier the list has:
   groups;
 - its shops, at most one per region (an ISO 3166-1 alpha-2 code), each
   with a product address pattern; `{part_number}` in it is the part
-  number in that form, percent-encoded.
+  number in that form, percent-encoded;
+- whether its part number means a pack and not a piece
+  (`numbers_are_packs`; McMaster-Carr's do). The size of the pack is
+  recorded in no library: the order list
+  ([the user guide](user-guide/build-tab.md#ordering-from-a-design)) then
+  works the packs out from Pieces in Pack of the user's own part numbers or
+  asks for them, and never writes the pieces as the quantity;
+- its upload forms: the files its shop takes an order from (the file's
+  type, the separator, the columns in their order, a heading row or none,
+  the most lines in one file, and whether the quantity counts pieces or
+  packs). A form whose quantity is not known to be one or the other is
+  kept in the list but not offered: a wrong guess would order a hundred
+  times too much or too little.
+
+A part number already in the shop's form, as a person copies it from the
+shop into Property Sets (`00846  8`), stays as it is.
 
 | Supplier | Region | Shop | Part number in the address |
 |---|---|---|---|
 | Würth (`wurth`) | FI | Würth eShop: `https://eshop.wurth.fi/product/{part_number}.sku/fi/FI/EUR/` | The shop's article key: the second group filled to three characters when a third follows (`0084 6 8` is `00846  8`, in the address `00846%20%208`); two groups are joined (`0317 910` is `0317910`) |
+| Würth | AE | Würth eShop: `https://eshop.wurth.ae/product/{part_number}.sku/en/US/AED/` | The same |
+| Würth | AT | Würth eShop: `https://eshop.wuerth.at/product/{part_number}.sku/de/DE/EUR/` | The same |
+| Würth | AU | Würth eShop: `https://eshop.wurth.com.au/product/{part_number}.sku/en/GB/AUD/` | The same |
+| Würth | CH | Würth eShop: `https://eshop.wuerth-ag.ch/product/{part_number}.sku/de/DE/CHF/` | The same |
+| Würth | DK | Würth eShop: `https://eshop.wuerth.dk/product/{part_number}.sku/da/DK/DKK/` | The same |
+| Würth | GB | Würth eShop: `https://eshop.wurth.co.uk/product/{part_number}.sku/en/GB/GBP/` | The same |
+| Würth | GR | Würth eShop: `https://eshop.wurth.gr/product/{part_number}.sku/el/GR/EUR/` | The same |
+| Würth | HU | Würth eShop: `https://eshop.wurth.hu/product/{part_number}.sku/hu/HU/HUF/` | The same |
+| Würth | IE | Würth eShop: `https://eshop.wurth.ie/product/{part_number}.sku/en/GB/EUR/` | The same |
+| Würth | IN | Würth eShop: `https://eshop.wuerth.in/product/{part_number}.sku/en/US/INR/` | The same |
+| Würth | IT | Würth eShop: `https://eshop.wuerth.it/product/{part_number}.sku/it/IT/EUR/` | The same |
+| Würth | LV | Würth eShop: `https://e-veikals.wurth.lv/product/{part_number}.sku/lv/LV/EUR/` | The same |
+| Würth | NL | Würth eShop: `https://eshop.wurth.nl/-/{part_number}.sku/nl/NL/EUR/` | The same |
+| Würth | NZ | Würth eShop: `https://eshop.wurth.co.nz/product/{part_number}.sku/en/GB/NZD/` | The same |
+| Würth | PL | Würth eShop: `https://eshop.wurth.pl/product/{part_number}.sku/pl/PL/PLN/` | The same |
+| Würth | PT | Würth eShop: `https://eshop.wurth.pt/product/{part_number}.sku/pt/PT/EUR/` | The same |
+| Würth | TR | Würth eShop: `https://eshop.wurth.com.tr/product/{part_number}.sku/tr/TR/TRY/` | The same |
+| Würth | ZA | Würth eShop: `https://eshop.wurth.co.za/product/{part_number}.sku/en/GB/ZAR/` | The same |
 | Etra (`etra`) | | none: its product addresses are not known | As written |
+| McMaster-Carr (`mcmaster`) | US | McMaster-Carr: `https://www.mcmaster.com/product/{part_number}` | As written (`91292A137`) |
+
+The end of a Würth address is the shop's own language, country and
+currency, as its own links have it; it is not always the region's code
+(Austria's is `de/DE/EUR`). A shop does not sell every article: a link to
+one it lacks opens the shop's "not found" page.
+
+**How a region is added** (mitcad#6167). The shop's address comes from a
+page of the supplier's own (its country's site, or a shop page that a web
+search finds), never from a guessed host name. Three of the library's
+articles of different kinds are then opened there, one at a time. The
+region is added when the number, the standard, the material and the finish
+are those of the library. On 2026-12-22 these were compared: the screw
+`0084 6 20`, the nut `0317 6` and the washer `5149 6`; in LV, PT, TR and
+ZA, which do not sell that washer, the washer `0409 6`. No number
+differed. In NL only the screw could be read: the shop refused the other
+two pages. A shop that refuses automated reads is not read another way.
+Left out:
+
+| Country | Why |
+|---|---|
+| Belgium, Mongolia, Norway, Slovakia | The first page or two showed the same articles, then the shop refused the reads: fewer than three compared |
+| Czechia, Estonia, France, Germany, Malaysia, the United States | The shop refuses automated reads |
+| Canada | Its shop writes the numbers differently (`084.6..20`) |
+| Bosnia and Herzegovina, Croatia, Slovenia | Another shop system, whose addresses write the numbers in another form |
+| Belarus, Bulgaria, Iceland, Lithuania, Malta, Romania, Serbia, Spain, Sweden | The product addresses have names or the shop's own ids in them, so the part number alone does not make one |
+| Ukraine | The shop closes the connection on automated reads, and the product addresses a web search lists have the product's name after the number |
+| Singapore | No shop was found: web searches show only a trading company and an electronics company of the supplier's there |
+| Thailand | None of the three articles was found |
 
 An article whose part number is the supplier's in one country only has
 `region` (`"region": "SE"`), and links only there; without it the part
@@ -323,8 +394,44 @@ Product Pages with the links of each part's articles, also in their CSV
 and PDF ([the user guide](user-guide/libraries.md#component-libraries)).
 
 A new supplier or shop is a change to MitCad's list: its id as the
-libraries name it, the part number's form and the shop's pattern, written
-from the shop's own product addresses (nothing copied from a catalogue).
+libraries name it, the part number's form, whether a number means a pack,
+and the shop's pattern, written from the shop's own product addresses
+(nothing copied from a catalogue).
+A new upload form is an entry of its supplier in the same list, written
+from the shop's own instructions; the code that writes the files is one
+for all.
+
+| Supplier | Upload form | Offered |
+|---|---|---|
+| Würth (`wurth`) | Order template: CSV, one article a line, a comma and the quantity, no heading, a file name of letters, digits and `_` | No: the shop's page does not say whether the quantity is pieces or packs |
+
+### The user's own part numbers
+
+A library has the part numbers of the suppliers its makers know. A user
+who buys elsewhere keeps a list of their own, **My Part Numbers**
+(Preferences › Suppliers): one file, `part-numbers.json`, in the user's
+library folder beside their materials ([Materials and print
+profiles](#materials-and-print-profiles)), never in a library or a design.
+
+```json
+{"format": "mitcad-part-numbers", "version": 1,
+ "numbers": [
+  {"designation": "ISO 4762 M6x20", "supplier": "Screw Shop",
+   "part_number": "0061 6 20", "material": "A2", "pack": 100,
+   "product_page": "https://shop.example/0061-6-20",
+   "also": ["DIN 912 M6x20"]}
+]}
+```
+
+An entry is for one size of one component, by the designation the bill of
+materials shows; `also` has the size's other designations, which the
+import reads from the libraries. The numbers are put beside the library's
+articles when they are shown: in Supplier Articles, the Supplier filters
+and the bills of materials, before the library's number of the same
+supplier and marked as the user's. The list is filled from a CSV file,
+whose rows must have a designation that a fetched library has; the format,
+the commands and the rules are in reference/linked-designs.md,
+[My Part Numbers](../core/model-api/src/reference/linked-designs.md#my-part-numbers).
 
 ### Groups
 
@@ -491,8 +598,8 @@ that name. It is fixed.
 | `kind` | The frame | Placed on | `joint` (how it moves) |
 |---|---|---|---|
 | `face` | On the face that the component lies with. Its z points out of the component | A flat face or a plane, where you click, face to face | `rigid` (fixed), `planar` (free on the face: it slides and turns), `revolute` (it turns) |
-| `shaft` | On a screw's or a pin's axis, at the face that bears on the hole's rim (under a head). Its z goes along the shank towards the tip | A hole: its round face or its rim, at the end towards the viewer, coaxial | `rigid`, `revolute`, `cylindrical` (it turns and slides), `slider` (it slides along the axis) |
-| `hole` | On the axis of the component's hole. Its z points out of the face that goes on. Optionally `diameter` (a length above 0, also a shaft's): Build's Mount Component sizes the profile's hole and the screw by it ([Mount Component](user-guide/build-tab.md#mount-component)) | A shaft: its round face or its end rim | As `shaft` |
+| `shaft` | On a screw's or a pin's axis, at the face that bears on the hole's rim (under a head). Its z goes along the shank towards the tip | A hole: its round face or its rim, at the end towards the viewer, coaxial; or a `hole` frame of another component, by itself or by a click on that hole's rim. With `diameter` in the component's sizes, Place Component's By Diameter chooses the size that fits the hole | `rigid`, `revolute`, `cylindrical` (it turns and slides), `slider` (it slides along the axis) |
+| `hole` | On the axis of the component's hole. Its z points out of the face that goes on. Optionally `diameter` (a length above 0, also a shaft's): Build's Mount Component sizes the profile's hole and the screw by it ([Mount Component](user-guide/build-tab.md#mount-component)) | A shaft: its round face or its end rim, or a `shaft` frame of another component. A pin placed in the hole goes on this frame, and By Diameter reads the hole's `diameter` here | As `shaft` |
 | `grid` | At a corner of a grid of cells on the component's face. Its x and y go along the cells. Its z points out of the component. It has `pitch` (two lengths) and `cells` (two counts), and optionally `height` (a length: the free height above the cells, up to a lid or the drawer above; like the others a number or an expression of the parameters) and `system` (the name of the system its cells are made for, [Systems](#systems-of-mount-frames)) | Other components stand on it. With `height`, one that reaches higher is refused. Beside it, another component with a grid of its pitch, by an edge frame ([Boards edge to edge](#boards-edge-to-edge)) | `rigid` |
 | `foot` | In the middle of the face with which a component stands on a grid. Its z points out of the component. It has `footprint` (the cells that it covers along its x and y), optionally `pitch` (the grid that it fits), optionally `height` (the component's height above the foot, only where its own bounds do not give the right one) and optionally `systems` (the grid systems that it fits) | A grid's cells: those under the click, with its footprint turned in quarter turns; elsewhere a flat face or a plane, by the part's face frame when it has one, else as a face frame itself, at the click and turned by any angle | `rigid` |
 
@@ -562,7 +669,10 @@ makes it from a picked flat face and holes, as `mount:<name>` joint
 origins of the component itself, so that a STEP model or any design can
 have one; a mesh has no faces and holes and is refused. Publish to
 Library writes the frames, with `diameter`, into `mounts`, and `library
-check` accepts them as any other mount frames.
+check` accepts them as any other mount frames. A component can have more
+face frames and hole frames than its mount setup: Mount Component takes the
+first face that has hole frames with a diameter in its plane, and those
+holes (mitcad#6095).
 
 **Placing a component.** Insert from Library drops a component without
 mount frames in at the origin, and the message band says so (`Inserted
@@ -933,6 +1043,16 @@ The fields of the block:
   times `material.density` and the length, in place of
   `mass_per_metre`. Each typed size is a row and a stock entry of its
   own in the cut list.
+- **Text options** (mitcad#6280): a profile's configuration options can
+  be texts (Size `HEB 200`, Material `Steel S355J2`), and `designation`
+  names them (`{Size} EN 10365, {Material}, L={L}`). Bind the body's
+  material to the option in the design
+  ([Bindings](configurations.md#bindings-appearance-material-suppression-visibility)),
+  or give each row its `material` in the block's `rows`: the placed
+  part's material follows the option. The block and the part number are
+  those of the row whose values the options have. Parts of other texts
+  are rows and stock entries of their own in the cut list
+  ([Text options of a placed part](../core/model-api/src/reference/build.md#text-options-of-a-placed-part)).
 - `frames` names the design's **mount frames**. Each frame is a
   `joint_origin` feature of the design, named `mount:<name>`
   (`mount:slot_x+_1`), or one with a `mount` of that name
@@ -1027,7 +1147,8 @@ profile the same way:
   face (`frame`). A hole frame has kind `hole`. It lies at a through
   hole's centre on the face, its z as the face frame's (into the
   profile) and its x along an elongated hole. It has the hole's
-  `diameter` and, for an elongated hole, its `length`. Build puts the
+  `diameter` and, for an elongated hole, its `length`, along which Build
+  moves a fastener whose head would touch another. Build puts the
   entry's nut, screw and washer into each hole frame that lies over a
   slot. A hole over no slot stays empty: over an end, over a closed
   side, or a mounting plate's holes for a device. An entry without
@@ -1426,6 +1547,48 @@ selected. When you open the design, MitCad reads that commit, also after
 the library has moved on. Only Components in This Design › Update changes it. Keep
 old tags. Designs refer to their commits.
 
+### The index
+
+(mitcad#6102.) The manifest does not say what sizes a design has: the
+lists read that from the design. A library can have an index file beside
+its manifest, `mitcad-library-index.json`, that keeps this part of every
+design:
+
+```json
+{
+  "format": "mitcad-library-index",
+  "version": 1,
+  "designs": {
+    "screws/iso4762.mitcad": {"design": "<the id git gives the file>", "choices": {…}},
+    "cases/case.mitcad": {"design": "…", "frames": [{"name": "foot"}, {"name": "hinge", "body": "Lid"}]}
+  }
+}
+```
+
+- `choices`: the design's user parameters, their groups and form
+  properties, the tables that they look values up in and the
+  configuration table, as a design file without features. A design with
+  no user parameters and no table has none.
+- `frames`: the mount frames of a design of several parts
+  ([Parts](#parts)), each with the body that it lies on.
+
+MitCad works out sizes, options, form fields and part numbers from it as
+from the design, so a library shows the same with and without an index.
+Insert from Library, the search by part number, the Build pickers, the
+slot nut that Mount Component chooses and the installed libraries read it.
+A part that is inserted is read from its design.
+
+`mitcad-cli library index <folder>` writes the file from all the designs
+of the folder. When a design cannot be read, it names the design and
+writes nothing. Write the index again when a design has changed:
+`library add` and Publish to Library do so in a library that has one, and
+`library check` says when the index does not match the designs. An entry
+whose design has changed since is not used: MitCad reads that design. A
+library without an index works as before.
+
+The index of the parts library 2.13.0 (780 designs, 61 MB) is about
+570 KB, 63 KB compressed.
+
 ## Licences
 
 Every item must have a licence. MitCad hides items without a licence,
@@ -1440,6 +1603,16 @@ is not legal advice.
 | MIT, BSD-2-Clause, BSD-3-Clause | Keep the copyright and licence notice |
 | Apache-2.0 | Keep the copyright, licence and notice files |
 | CERN-OHL-P-2.0, -W-2.0, -S-2.0 | Permissive, weakly and strongly reciprocal hardware licences |
+
+MitCad's own libraries for the subscribers of MitCad Cloud have a licence
+of their own, the MitCad Part Library Licence
+(`LicenseRef-MitCad-Part-Library-1.0`, [its
+text](https://cloud.mitcad.org/legal/part-library-licence)): use the
+components in any design, also in paid work, and share the designs that
+contain them; do not pass on the library or its components on their own.
+MitCad knows it as it knows the ones above, and offers it for no library
+or project ([Libraries for Pro and Enterprise
+subscribers](#libraries-for-pro-and-enterprise-subscribers)).
 
 MitCad records the licence, the library, its URL and the version with
 each component in the design, also for a copied component. Components in This Design › Components
@@ -1478,6 +1651,7 @@ mitcad-cli library init my-parts --id my-parts --name "My parts" --license CC-BY
     --homepage https://example.org/you/my-parts
 mitcad-cli library add my-parts bracket.mitcad --id bracket-20 --name "Bracket 20" --category brackets \
     --preview bracket.png
+mitcad-cli library index my-parts
 mitcad-cli library check my-parts
 mitcad-cli version save my-parts/mitcad-library.json my-parts/brackets/bracket-20.mitcad ...
 git -C my-parts tag v1.0.0
@@ -1551,6 +1725,14 @@ download limit and can be large. Insert fetches it:
    frames), and the design pins the version as it pins every library
    component.
 
+The **Insert** buttons of a component's page on the web open Insert from
+Library on that component (mitcad#6182;
+`mitcad://library/insert?library=…&version=…&component=…[&row=…][&copy=1]`):
+its library's version, its size and Linked or Copy are those of the page.
+Nothing is fetched before Insert, which works as above. An older version is
+kept chosen, also when a newer one is there; the size is chosen when the
+library is on this computer, as its table comes with it.
+
 A Community library fetched once keeps offering MitCad Cloud's newer
 approved versions (mitcad#4192). Its components are listed as installed
 ones, and their Version row lists the versions in the library cache
@@ -1575,10 +1757,60 @@ out). A version not in the cache yet is marked as such, e.g.
   is named in the part's Status ("a newer version in the Community
   library: 0.2.0 (not downloaded)") and listed in its Version drop-down.
   It is fetched only when you choose it (the same question first); the
-  part changes to it with Update.
+  part changes to it with Update. While MitCad Cloud is off, the versions
+  are not asked for, and a warning says so (mitcad#6204).
 
 Designs that use an older version keep it: each part pins its version's
 commit, which stays in the cache.
+
+A Community component can be voted up and down and reported in Insert from
+Library (mitcad#1962), before and after its library is fetched. The votes,
+the account's own vote and the number of open reports are MitCad Cloud's
+(`GET /library-components`, `GET /libraries/{ref}/components/{key}`);
+nothing of them is kept on this computer. A vote (`PUT …/vote`) needs an
+account, one per component; a report (`POST /reports`) needs none. The
+rules of who may vote are the service's.
+
+### Libraries for Pro and Enterprise subscribers
+
+MitCad's own libraries can be for the subscribers of MitCad Cloud
+(mitcad#6093). A version's access level is `everyone`, `pro` or
+`enterprise`; an Enterprise subscription opens the Pro libraries too.
+
+- **Shown when MitCad Cloud says so.** Its answer of the groups tells
+  whether the application shows these libraries to the caller
+  (`subscriber_libraries_shown`; missing or false: hidden). While they are
+  hidden, MitCad has no check box, badge or text for them, and a version in
+  the library cache is listed as any other library's.
+- **Seen without a subscription:** the pictures, the details, the versions
+  and the sizes, signed in or not. **Show Pro and Enterprise libraries** in
+  Insert from Library lists them (off at first, remembered; the search
+  asks with `subscriber`), with a badge Pro or Enterprise in the picture's
+  corner.
+- **Downloaded with a subscription only.** MitCad Cloud decides, before
+  any file goes out. MitCad then says which subscription the library needs
+  and downloads nothing.
+- **Used without one, for good.** A version in the library cache is
+  inserted, changed to another size, given other options and copied
+  whatever became of the subscription, also signed out and offline.
+  MitCad never asks MitCad Cloud whether it may, and never removes a
+  library because a subscription ended.
+- **Newer versions** are listed in Version as
+  `1.1.0 (needs Pro or Enterprise)`. The version chosen for a new insert is
+  the newest that is in the cache or can be downloaded, so nothing asks for
+  a subscription until such a version is chosen. Check for Newer Versions
+  and Update name it the same way.
+- **A design on another computer** shows the bodies saved in it. Its
+  message says that the library is not on the computer, and its Status in
+  Components in This Design that getting it needs a subscription. Changing
+  the size needs the library.
+- **Published designs** may contain the components, linked or as copies.
+  The publish forms name them and their licence, and MitCad Cloud's page
+  does too; the project's licence does not cover them.
+
+The level a version was got with is kept beside its clone in the cache
+(`mitcad-access.json`), not in the version's commit, which stays the same
+on every computer. It is only told; reading a version never looks at it.
 
 ## MitCad's component library
 
@@ -1641,6 +1873,22 @@ that MitCad offers. It is kept in a repository of its own
   - Etra: the product code as Etra's catalogue writes it, digits only
     (`701200206008`).
 
+  McMaster-Carr's articles (mitcad#6180, mitcad#6333) are in a table of
+  their own, `tools/libraries/mcmaster_articles.py`, read from its product
+  and table pages on 2026-12-22 and 2026-12-23: each number in full, as the
+  page shows it, and none worked out from another one. An article is in the
+  table only when its standard, thread, length, strength class and finish
+  are its row's; the table's heading lists those that fit only nearly. Each
+  is on the row of its own material (the option Material below); 18-8
+  stainless steel is a material of its own, not A2-70, which is stronger.
+  The sizes without an article are those whose number was not seen or that
+  fit only nearly. The articles per component: `iso4762` 11, `iso4017` 123,
+  `iso10642` 88, `iso4032` 15, `iso7089` 4, `inch-hex-cap-screw` 34,
+  `inch-hex-nut` 8, `inch-plain-washer` 18. Tests: ctest
+  `cli.supplier-articles` holds the table against the generator's rows,
+  `cli.fastener-tables` checks that every article is on its row, and
+  `tools/ui-supplier-us-test.sh` shows them in the United States.
+
   The fasteners are simplified for assemblies: cosmetic threads, the heads' top
   edges rounded or chamfered, and no other chamfers or fillets
   ([Previews](#previews)). Each names CC0-1.0 as its own licence.
@@ -1666,8 +1914,11 @@ that MitCad offers. It is kept in a repository of its own
   inch (L of `1/4-20 UNC x 2 in` is 50.8 mm). The designs are made as the
   metric ones (the hex cap screw as ISO 4017's, its head's top edges
   chamfered; the nut and the washer as ISO 4032's and ISO 7089's), with
-  the same mount frame `seat` and the same zinc-plated finish. Each row
-  names its standard; the rows list no suppliers' articles. The thread
+  the same mount frame `seat`. Each row names its standard, and lists
+  McMaster-Carr's article where one is known. Their last option is Material
+  (mitcad#6333, below): Steel Grade 5, zinc plated, whose rows have the
+  names above; Steel Grade 8, zinc yellow-chromate plated; and Stainless
+  steel 18-8 (`1/4-20 UNC x 2 in 18-8`). The thread
   feature's designation is the default row's (`1/4-20 UNC`), as with the
   metric screws; the tip's chamfer follows each row's size and pitch.
 - Blind rivet nuts (mitcad#4346), open end, round body, M4 to M10, for a
@@ -1704,6 +1955,180 @@ that MitCad offers. It is kept in a repository of its own
     catalogues commonly publish (`SOURCES.md`); check a maker's data sheet
     for critical work. A hexagon body is not made: its hexagon hole needs a
     punch, and the Hole cuts round holes.
+- More metric screws (mitcad#6003), each a component of its own beside
+  the others, with its standards and the DIN ones they replaced in its
+  rows, the designation `{standard} {Size}x{Length}`, the head's dress-up
+  and a cosmetic thread over the whole shank, a mount frame `seat`
+  (shaft) and a preview:
+  - Hexagon socket set screws, cup point ISO 4029 / DIN 916 (`iso4029`),
+    flat point ISO 4026 / DIN 913 (`iso4026`), cone point ISO 4027 / DIN
+    914 (`iso4027`) and dog point ISO 4028 / DIN 915 (`iso4028`), M3 to
+    M24 (not M14), lengths of the ISO standards' range (a dog point from
+    one length up). The DIN tables have the same dimensions and shorter
+    length ranges: a row names the DIN standard too where its table has
+    the length. The `seat` frame is on the axis at the
+    socket's end, z along the shank: a click on a tapped hole's rim, a
+    Pulley's set screw hole included, seats the screw flush with the
+    hole's entry. The points are 45-degree chamfers down to the point's
+    diameter (the cone's truncation, the cup's rim with a conical
+    recess), the dog a cylinder of the long dog's length. Keywords `set
+    screw`, `grub screw`, `cup point` and the others.
+  - Hexagon socket button head screw, ISO 7380-1 (`iso7380-1`), M3 to
+    M16; the dome simplified as a head whose top edge is rounded by
+    0.6 k.
+  - Pan head screw (`pan-head-screw`), M2 to M10, options Size, Length
+    and **Drive**: Phillips (cross recess H, ISO 7045 / DIN 7985, the
+    default), Slotted (ISO 1580 / DIN 85) and Torx (hexalobular socket,
+    ISO 14583). Each drive's rows have its standard's head and are named
+    by it (`ISO 7045 M5x12`, `ISO 1580 M5x12`, `ISO 14583 M5x12`); the
+    rows are `M5x12 Phillips`. The design has every drive's recess, each
+    suppressed unless the row's Drive names it (`suppress_feature` with
+    the condition `Drive <> 'Slotted'`); the recesses are simplified: a
+    slot across the head, two crossing slots of the recess's diameter, a
+    six-pointed star of the socket's size. The head's top edge is
+    rounded as the head is made, before the drive cuts it. The heads of
+    DIN 85 at M3 and M5 and of DIN 7985 at M2.5, M3 and M5 differ from
+    the ISO ones and are sizes of their own (`M5 DIN 85`, row `M5x12 DIN
+    85 Slotted`, designation `DIN 85 M5x12`).
+  - Hexagon socket head shoulder screw, ISO 7379 (`iso7379`), options
+    **Shoulder** (the shoulder's diameter, 6 to 25 mm) and Length (the
+    shoulder's), row `8x20`, designation `ISO 7379 8x20`; the thread
+    (M5 to M20) and its length below the shoulder. Its `seat` is under
+    the head where the shoulder starts. ISO 7379 has the shoulders 6.5,
+    8, 10, 13, 16, 20 and 25; the rows of the shoulders 6, 12 and 24,
+    which makers also sell, are non-standard (`Shoulder screw 6x20
+    (non-standard)`).
+  - Tapping screws with cross recess, C point, on the ISO 1478 forming
+    screw threads of the thread table (sizes `ST2.2` to `ST6.3`, the
+    thread feature `ST3.5x1.3`): pan head ISO 7049 / DIN 7981
+    (`iso7049`) and countersunk head ISO 7050 / DIN 7982 (`iso7050`). The
+    DIN heads differ and are sizes of their own (`ST3.5 DIN 7981`, row
+    `ST3.5x13 DIN 7981`), but DIN 7982's ST2.9, which is ISO 7050's.
+  - Knurled thumb screws, high with a collar DIN 464 (`din464`) and low
+    DIN 653 (`din653`), M3 to M10; the knurl is not modelled.
+  - Hexagon head bolt with a partial thread, ISO 4014 (`iso4014`,
+    mitcad#6122), M1.6 to M24, with the fine pitch sizes of ISO 8765: the
+    head of ISO 4017, the row's thread length `b` (2d + 6 mm, over 125 mm
+    long 2d + 12 mm, over 200 mm 2d + 25 mm). Found by `DIN 931` and `DIN
+    960` too, the standards that these replaced; no row names them.
+  - Countersunk head screw (`countersunk-head-screw`, mitcad#6122), M2 to
+    M10, options Size, Length and Drive: Phillips (ISO 7046-1, the
+    default), Slotted (ISO 2009) and Torx (ISO 14581), made and named as
+    the pan head screw's drives. Its head, like ISO 7050's, is the
+    90-degree cone below a rim of the actual head diameter `dk`; the
+    cross recess narrows down to its flat end `gc`, so that it stays in
+    the cone. DIN 963 and DIN 965 have other heads and are not made.
+  - Hexalobular socket head cap screw, ISO 14579 (`iso14579`,
+    mitcad#6122), M2 to M20: the head, lengths and thread length of ISO
+    4762.
+
+  These are components of their own rather than a Drive of `iso4762` and
+  `iso10642`: those designs' rows, options and faces stay as designs use
+  them, and ISO 10642's head is another than ISO 7046-1's.
+
+  The dimensions were compared with at least two published sources each
+  (mitcad#6122); `SOURCES.md` in the library names what could not be
+  confirmed. A length or size of the earlier versions that its standard
+  does not have stays, as a non-standard row (`M8x70 Torx`, designation
+  `M8x70 Torx (non-standard)`).
+
+  The metric fine pitch sizes are extra sizes named by their designation
+  (`M8x1`, `M10x1.25`, `M10x1`, `M12x1.5`, `M12x1.25`, `M14x1.5`,
+  `M16x1.5`, `M20x1.5`, `M24x2`), after their coarse size: in the socket
+  head cap screws (ISO 12474, rows `M8x1x20`, designation `ISO 12474
+  M8x1x20`), the hexagon head screws threaded to the head (ISO 8676) and
+  the nuts (ISO 8673), each with its coarse size's head and lengths
+  (`M24x2x220`, `M24x2x240`, `M16x1.5x180` and `M16x1.5x200` are
+  non-standard); and the hexagon head bolts (ISO 8765). The coarse sizes
+  keep their names and rows. A fine screw's thread feature
+  keeps the default row's designation, as every row's does; the pitch
+  `P` and the tip's chamfer follow the row.
+
+  Every fastener but the rivet nuts has the option **Material**
+  (mitcad#6242; the inch ones mitcad#6333), its last: the material, strength
+  class and surface as fasteners are sold (`Steel 8.8, zinc plated`, `Steel
+  12.9, plain`, `Stainless steel A2-70`). A component offers the materials
+  of its suppliers' articles. One without articles offers those of its
+  standard, and of its drive's standard: ISO 7046-1 is for steel of class
+  4.8 alone, so the Phillips countersunk screw has no stainless steel. The
+  inch fasteners offer the three they are sold in, also where no article is
+  known (18-8 nuts).
+
+  | Component | Its own material | The others |
+  |---|---|---|
+  | `iso4762` | Steel 12.9, plain | Steel 8.8 (zinc plated, plain), Steel 10.9 (zinc plated), A2-70, A4-70, A4-80, 18-8 |
+  | `iso4017` | Steel 8.8, zinc plated | Steel 8.8 (plain), Steel 10.9 (zinc plated, plain), A2-70, A4-70, A4-80 |
+  | `iso10642` | Steel 10.9, plain | Steel 8.8 and 10.9 (zinc plated), A2, A4, 18-8 |
+  | `iso4032` | Steel 8, zinc plated | Steel 8 (plain), Steel 6 (zinc plated, plain), A2, A2-70, A4, A4-70, A4-80, 18-8 |
+  | `iso7089` | Steel 200 HV, zinc plated | A2, A4, 18-8 |
+  | `inch-hex-cap-screw`, `inch-hex-nut`, `inch-plain-washer` | Steel Grade 5, zinc plated | Steel Grade 8 (zinc yellow-chromate plated), 18-8 |
+  | `iso4026`, `iso4027`, `iso4028`, `iso4029` | Steel 45H, plain | Steel 45H (zinc plated), A2-21H, A4-21H |
+  | `iso7380-1` | Steel 10.9, plain | Steel 8.8 (zinc plated, plain), Steel 10.9 (zinc plated), Steel 12.9 (plain), A2-70, A4-70 |
+  | `iso14579` | Steel 12.9, plain | Steel 8.8 and 10.9 (zinc plated, plain), A2-70, A4-70 |
+  | `iso4014` | Steel 8.8, zinc plated | Steel 8.8 (plain), Steel 10.9 (zinc plated, plain), A2-70, A4-70 |
+  | `pan-head-screw` | Steel 4.8, zinc plated | Steel 4.8 (plain), A2-70, A4-70 (not Torx) |
+  | `countersunk-head-screw` | Steel 4.8, zinc plated | Steel 4.8 (plain), A2-70 and A4-70 (not Phillips) |
+  | `iso7379` | Steel 12.9, plain | none |
+  | `iso7049`, `iso7050` | Case-hardened steel, zinc plated | Case-hardened steel (plain), A2-20H, A4-20H |
+  | `din464`, `din653` | Steel 5.8, zinc plated | Steel 5.8 (plain), A1 |
+
+  - **Rows.** The rows of a component's own material keep the names and
+    designations they had (`M6x10`, `ISO 4762 M6x10`). The other materials'
+    rows are named with the class and the surface (`M6x10 A2-70`, `M6x20 8.8
+    zinc plated`) and designated with them after a comma (`ISO 4762 M6x20,
+    8.8 zinc plated`, `DIN 933 M10x20, 8.8 plain`, `M6x6, A2-70
+    (non-standard)`). The dimensions are the same.
+  - **Articles.** Each supplier's article is on the rows of its own material
+    and no other. An article that the supplier sells as A2 or A4 without a
+    strength class has a material of its own (Stainless steel A2), not
+    A2-70's, and so has one sold as 18-8. An article in black oxide is on
+    the rows of the plain steel.
+  - **Physical material.** The option sets the body's material
+    (`set_body_material` with the expression `switch(Material; 'Steel 12.9,
+    plain'; 'steel_12_9'; …)`), one per strength class and without the
+    surface: Steel 12.9, Stainless steel A2-70. Each has its density,
+    Young's modulus and Poisson's ratio, and a screw's class its least
+    tensile strength and yield strength by ISO 898-1 or ISO 3506-1 (Steel
+    12.9: 1220 and 1100 MPa; Steel 8.8: 800 and 640 MPa, the lower of its two
+    by diameter). A nut's, washer's, set screw's and tapping screw's class is
+    a proof load or a hardness, so these have no strengths, and neither do
+    A1, A2 and A4 without a class. A stainless nut's material is one of its
+    own (Stainless steel A2-70, nut), so that it never stands for a screw's.
+    The inch screws' grades have the strengths of SAE J429 (Steel Grade 5:
+    827 and 634 MPa, 120,000 and 92,000 psi; Steel Grade 8: 1034 and
+    896 MPa, 150,000 and 130,000 psi). Stainless steel 18-8 has the tensile
+    strength that the supplier states for its screws (482 MPa, 70,000 psi)
+    and no yield strength. SAE J429 is for screws alone, so the nuts and
+    washers of these names have materials of their own without strengths
+    (Steel Grade 8, nut).
+  - **Appearance.** The body's appearance follows the surface
+    (`set_body_appearance` with an expression): black oxide for plain steel,
+    zinc plated, zinc yellow-chromate plated, stainless steel.
+
+  A part inserted or updated in a row of another material thus has that
+  material's mass, strength and look (`bodies`' `material` and
+  `appearance`). A library part linked in a row has its design's bindings
+  settled in the row (the material, the drive's suppressions), as a part
+  with options has. `SOURCES.md` in the library names where the values are
+  from.
+
+  The manifest has a line for each configuration row
+  (`tools/libraries/library_manifest.py`), so that the thousands of rows stay
+  inside the 4 MiB that MitCad reads. A generator refuses to write a larger
+  one.
+
+  The screws are in groups of their head type under *General
+  fasteners/Screws*, beside their home `screws`: Socket head (with ISO
+  14579), Hexagon head (with the inch hex cap screw and ISO 4014),
+  Countersunk (with ISO 7050 and the countersunk head screw), Button
+  head, Pan head (with ISO 7049), Set screws, Shoulder screws, Tapping
+  screws and Thumb screws (categories `socket-head-screws` to
+  `thumb-screws`). Each metric fastener has its thread sizes (`M5`,
+  `M8x1`, `ST3.5`), its drives (`Torx`, `Phillips`, `slotted`) and its
+  materials as keywords, so that a search of several words (every word
+  must be in the component's texts) such as `torx M5` finds the pan
+  head, countersunk head and socket head screws with a Torx drive in M5.
+  ISO 4017 keeps its keyword `set screw`.
 - The Build tab's slot profiles, connectors, nuts, caps, panels and
   linear parts. They are made parametric from the supplier's CAD files.
   Every component names its `supplier` and, when it has one, its
@@ -1832,6 +2257,7 @@ tools/libraries/make-profile-library.py --cli <mitcad-cli> --source <folder of t
     [--render-worker <mitcad-render>] [--no-render] [--rerender] [--merge] [--commit]
 tools/libraries/profiles/*.json       the BUILD parts, one file per group
 tools/libraries/library_previews.py   the fasteners' studio and finishes (both generators use it)
+tools/libraries/library_manifest.py   the manifest's text: a line per configuration row, inside the size MitCad reads
 tools/libraries/library_tags.py       the version tags: a tag the --out repository has is refused
 tools/libraries/script_designs.py --cli <mitcad-cli> --out <library folder> [--designs <folder>]...
     [--work <folder>] [--render-worker <mitcad-render>] [--no-render] [--no-rows]
@@ -1864,8 +2290,9 @@ tools/libraries/<folder>/designs.json the designs kept as command scripts, and t
   is no git repository of its own has no tags
   (`tools/libraries/library_tags.py`; test `cli.library-tags`).
 - `make-fastener-library.py` builds the fasteners from the standards'
-  dimension tables. Each fastener has its finish as its appearance and
-  a rendered preview ([Previews](#previews)).
+  dimension tables. Each screw, nut and washer has the option Material, which
+  sets its physical material and appearance, and each fastener has a
+  rendered preview ([Previews](#previews)).
 - `make-profile-library.py` makes the Build components
   ([The Build components](#the-build-components)).
 - `connector_holes.py` (mitcad#3653) reads the through holes of each slot
@@ -1934,8 +2361,8 @@ mitcad#4955).
 Test: `cli.parts-library-folders`
 (`tools/cli/parts-library-folders-test.py`): a folder outside the list,
 and the Gridfinity folder, are left out and refused with `--designs`.
-A dry generation of 2.13.0 (its generators and the library check
-replaced by stand-ins) has no `gridfinity/` folder, no Gridfinity design
+A dry generation of 2.13.0 (its generators, the library index and the
+library check replaced by stand-ins) has no `gridfinity/` folder, no Gridfinity design
 or preview, and a manifest, `README.md` and `SOURCES.md` without them.
 
 ### The Gridfinity designs
@@ -2151,10 +2578,17 @@ size), and Form Properties, whose size is its own, is kept in the narrow
 variants only. Edit Parameters is also taken as it opens, at its default
 1200 x 530, before that resize (`edit-parameters-default`, mitcad#5896:
 the width its columns are fitted for), in the narrow variants only; the
-look checks that the picture is 1200 px wide. The review library has an author and a web address, so its
+look checks that the picture is 1200 px wide. Each variant has a settings
+folder of its own (mitcad#6162), as the Parameters window otherwise reopens
+at the size the variant before left it at. The review library has an author and a web address, so its
 attribution reads like a published library's. The thumbnails are Publish
 to Library's own preview (the test driver's `save-library-preview`): the
 bodies alone, fitted, laid over the tiles' background.
+
+Edit Parameters is taken a second time with a parameter's row selected
+(`-selected`, mitcad#5852): one click on the Depth row's Name, the table
+focused, so that the selected row's band can be judged. The look fails
+when that picture is the same as the one before the click.
 
 Not in these designs yet: half cells of a drawer's leftover, wall and
 floor patterns, labels as separate pieces, a frame of its own for each
@@ -2172,12 +2606,17 @@ of MitCad Cloud's Community library (not the parts library:
 `PARTS_DESIGN_FOLDERS` leaves the folder out). `generate.py` writes the
 scripts; `SOURCES.md` lists the standards, which values are theirs and
 which are MitCad's own; the folder's `LICENSE` is MIT.
-The Community library's `pneumatic-cylinders` 0.1.0 (mitcad#5111) is
+The Community library's `pneumatic-cylinders` (0.1.0: mitcad#5111) is
 built as Gridfinity's: `mitcad-cli library init <dir> --id
 pneumatic-cylinders --name "Pneumatic cylinders" --license MIT`, then
 `script_designs.py --designs tools/libraries/pneumatic-cylinders` with a
 render worker; the folder's `LICENSE` and `SOURCES.md` are copied into
 the library folder, and the manifest's `sources` names the standards.
+The version is `library_version` in the folder's `designs.json`, which
+`script_designs.py` writes into the manifest when it builds that folder
+alone (mitcad#6271); its section in `CHANGES.md` is the text of the
+version's notes. A change of the designs after a version is published
+raises it.
 The designs refer to no stored B-rep files (they are built from
 primitives), so the folder has no `.mitcad/brep` to send.
 
@@ -2186,8 +2625,8 @@ primitives), so the folder has no `.mitcad/brep` to send.
 | ISO 15552 Cylinder | `iso15552-cylinder.json` | `ISO 15552 cylinder {Bore}x{Stroke}` | 32 to 125 | `front`, `rear` (face), `rod` (shaft, on the Rod) |
 | ISO 6432 Cylinder | `iso6432-cylinder.json` | `ISO 6432 cylinder {Bore}x{Stroke}` | 8 to 25 | `front` (face), `clevis` (hole, revolute), `rod` |
 | ISO 21287 Compact Cylinder | `iso21287-cylinder.json` | `ISO 21287 compact cylinder {Bore}x{Stroke}` | 20 to 100 | `front`, `rear`, `rod` |
-| ISO 15552 Foot Mounting | `iso15552-foot.json` | `ISO 15552 foot mounting {Bore}` | 32 to 125 | `cylinder`, `base` (face) |
-| ISO 15552 Flange Mounting | `iso15552-flange.json` | `ISO 15552 flange mounting {Bore}` | 32 to 125 | `cylinder`, `mount` (face) |
+| ISO 15552 Foot Mounting | `iso15552-foot.json` | `ISO 15552 foot mounting {Bore}` | 32 to 125 | `cylinder`, `base` (face), `hole_1`, `hole_2` (hole with `diameter`, on the base) |
+| ISO 15552 Flange Mounting | `iso15552-flange.json` | `ISO 15552 flange mounting {Bore}` | 32 to 125 | `cylinder`, `mount` (face), `hole_1` to `hole_4` (hole with `diameter`, on the mount face) |
 | ISO 15552 Rear Clevis | `iso15552-rear-clevis.json` | `ISO 15552 rear clevis {Bore}` | 32 to 125 | `cylinder` (face), `pin` (hole, revolute) |
 | ISO 15552 Rod Clevis (ISO 8140) | `iso15552-rod-clevis.json` | `ISO 15552 rod clevis {Bore}` | 32 to 125 | `rod` (hole), `pin` (hole, revolute) |
 | ISO 15552 Rod Eye (ISO 8139) | `iso15552-rod-eye.json` | `ISO 15552 rod eye {Bore}` | 32 to 125 | `rod` (hole), `eye` (hole, revolute) |
@@ -2216,7 +2655,11 @@ primitives), so the folder has no `.mitcad/brep` to send.
   a rod clevis or a rod eye joined to it follows the rod. The mountings'
   frames meet the cylinder's face to face (a mounting's `cylinder` frame
   on a cover's frame, a rod clevis's `rod` hole frame on the `rod` shaft
-  frame).
+  frame). The foot's and the flange's hole frames lie at their own mounting
+  holes on the face they stand on, z out of it, with the holes' diameter
+  (`Foot_Hole`, `Flange_Hole`): with that face they are a mount setup, so
+  that Build's Mount Component puts them on a profile at once
+  (mitcad#6095).
 - **The values checked** (mitcad#5108): every table value was checked
   against the standards' dimension tables (ISO 15552, ISO 21287, ISO 6432,
   ISO 8140, ISO 8139) and the ISO 15552 mountings' against makers'
@@ -2230,18 +2673,34 @@ primitives), so the folder has no `.mitcad/brep` to send.
   has the component's axes, so these are turned by a frame override to
   the sketch plane's normal, the axis a revolute joint turns about.
 - **The geometry** is box and cylinder primitives whose places and sizes
-  are expressions (no sketches but a hexagon nut's and single points for
-  the turning frames): the covers or the body with the mounting holes'
+  are expressions (no sketches but a hexagon nut's and points for the
+  turning frames and the mount holes' frames): the covers or the body with the mounting holes'
   core holes, the bore, the rod's hole, a port in each cover; a piston
   that leaves the stroke and 1 mm in the bore, the rod and its thread.
   The pictures show the cylinders with the rod half out (`preview`'s
   commands drive the slider to half the stroke) in their aluminium and
   steel finishes.
+- **The materials** (mitcad#6271). Every body has a physical material with
+  its density, Young's modulus and Poisson's ratio, its look following it
+  (`MATERIALS` and `Script.make_of` in `generate.py`): the ISO 15552 and ISO
+  21287 barrels EN AW-6063 T5, the ISO 6432 barrel stainless steel 1.4301,
+  the rods C45 (ISO 15552) and 1.4305, the rear clevis EN AC-46100, the nut
+  and the other mountings unalloyed steel. The standards fix no materials: these
+  are typical of makers' catalogues, and `SOURCES.md` gives each
+  value's kind of source and the strengths left empty for want of one.
+  There is no option Material: a cylinder is ordered by its bore and
+  stroke. A look or a material set by hand on an inserted cylinder stays at
+  Update Link ([Materials of inserted
+  components](../core/model-api/src/reference/linked-designs.md#materials-of-inserted-components)).
 
 **Test.** `cli.pneumatic_cylinders_library`
 (`tools/cli/pneumatic-cylinders-library-test.cmake`, the scripts in
 `tools/cli/tests/pneumatic-cylinders`) builds the eight designs and every
-row into a library and checks it; in the library's folder it inserts each
+row into a library and checks it. Its
+`tools/cli/pneumatic-cylinders-materials-test.py` fails when a body of any
+design has no material of its own, checks each one's name and density, the
+masses of an inserted cylinder's aluminium and steel bodies, and Update
+Link from the designs without materials (mitcad#6271). In the library's folder the test inserts each
 cylinder with its options, finds its frames (the rod end's on
 `Cylinder:1/Rod:1`) with their places and directions, checks the Rod's
 box retracted and at the stroke (out of the front along +z, mitcad#5108),
@@ -2255,7 +2714,11 @@ answers, joins the clevis to the rod end's frame and the flange to the
 front frame without overlaps, and drives the rod: the clevis follows it
 to the stroke and back (`mount-b.json.in`); a motion study keyed for the
 flexible occurrence moves the clevis and holds at the stroke
-(`study.json.in`).
+(`study.json.in`). It puts the foot and the flange for the bores 32, 63
+and 125 on a profile with `build_mount` and no mount setup step
+(`mount-profile.json`): each lies on the face with its holes, and the
+profile gets 2 and 4 holes at the standard's spacing, for M6, M8 and M14
+screws.
 
 Not in these designs yet: bores of ISO 15552 over 125 mm, ISO 15552's
 other mountings (trunnions, clevis brackets), cushioning screws, sensor
@@ -2312,12 +2775,24 @@ The render settings are:
 The generator lays the render over the tiles' background (sRGB 246,
 247, 249, that of the drawn pictures). It crops the render to the component
 with 6 % around it. Then it averages the picture down to 256 x 256, an
-RGB PNG of a few tens of KB.
+RGB PNG of a few tens of KB. The component picker and Insert from Library
+show that plain light background see-through (mitcad#5851,
+`pictureOnTile` in `app/library/PartGridLook`), so that the picture sits
+on the dark theme's tile too, and a selected tile's band shows around the
+design: the regions of it that reach the picture's border and the openings
+of it inside the design of at least a few pixels (a baseplate's cells) are
+see-through, a smaller spot of its colour (a highlight) stays, and the
+design's smoothed edge is unmixed from it, so that no light fringe stays. A
+picture that is see-through already, or whose background is not plain and
+light, is shown as it is.
 
-**Finishes.** A fastener's surface is its `appearance`. The ISO socket
-screws (ISO 4762, ISO 10642) are black oxide. The other ISO components are
-zinc plated steel. A Build fastener without an `appearance` gets one
-by what its name, part number or id says: `stainless`, `A2` or `A4`
+**Finishes.** A fastener's surface is its `appearance`. A screw's, a nut's
+or a washer's follows its option Material: plain steel is black oxide, and a
+zinc plated, a yellow-chromate plated or a stainless one has that look. The
+picture shows its default row: the ISO socket screws (ISO 4762, ISO 10642)
+are black oxide, and the other components of the library's first versions,
+the inch ones too, zinc plated steel. A Build fastener without an
+`appearance` gets one by what its name, part number or id says: `stainless`, `A2` or `A4`
 give stainless steel, `brass` gives brass, `black` or `oxide` give
 black oxide. Otherwise it gets zinc plated steel. An `appearance` can
 name a finish:
@@ -2327,6 +2802,8 @@ name a finish:
 - `stainless`: the design's `stainless_steel`, roughness 0.22
 - `black_oxide`: the design's `black_oxide`, a dark grey metal,
   roughness 0.22
+- `zinc_yellow_chromate`: the design's `zinc_yellow_chromate`, a pale gold,
+  roughness 0.3
 - `brass`: the design's `brass_polished`
 
 The designs keep the finish. Thus a placed component shows it too.
@@ -2402,8 +2879,9 @@ python tools\libraries\make-parts-library.py --cli build\dev\tools\cli\mitcad-cl
 
 It prints `preview <id>: rendered|kept|drawn (<finish>)` for every
 fastener (`kept, the same picture as rendered` when a new render shows
-the library's picture). It ends with the library check and the size of
-the library's history. `--commit` records and tags the result; a version
+the library's picture). It ends with the library's index
+([The index](#the-index)), the library check and the size of the
+library's history. `--commit` records and tags the result; a version
 the clone has already tagged is refused before the build starts. To
 publish a version is the maintainers' step.
 
@@ -3265,4 +3743,6 @@ fetched before stay), and the generator notes when a version passes it.
 
 A design whose library is not on the computer keeps the bodies saved
 with it, and says so. Components in This Design › Get Missing Libraries shows their
-addresses and then fetches them.
+addresses and then fetches them. A Community library is got from MitCad
+Cloud at the versions the design uses, after a sign-in; its address is
+never one of the Library Sources (mitcad#6099).

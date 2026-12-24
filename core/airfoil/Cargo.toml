@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: MIT
+[package]
+name = "mitcad-airfoil"
+description = "Airfoil sections (mitcad#6074): outlines cut from a triangulation, lift, drag and moment over every angle of attack by Reynolds number, and the air"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lib]
+name = "mitcad_airfoil"
+
+# Shared by the propeller (mitcad#6074) and the aircraft (mitcad#6073)
+# studies: no OCCT, no kernel, no model types.
+[dependencies]
+mitcad-vec3 = { path = "../vec3" }
+# The air, the results and the loads are kept in a study's results file.
+serde.workspace = true

@@ -209,7 +209,7 @@ an edit, the curve out of the plane refused naming the sketch, a planar
 sketch with a rib, a surface extrusion and a surface sweep converted both
 ways), `core/model-tests/api/src/sketch3d_tests.rs`
 (`routes_are_ordered_and_refused_as_paths`), CLI `sketch3d_plane_curves`
-and the UI step in `tools/ui-sketch3d-test.sh`.
+and the UI step in `tools/ui-sketch3d-more-test.sh`.
 
 #### 3D sketch curves as paths
 
@@ -796,7 +796,7 @@ crossing, and piped once the curve does not cross; a curve whose two
 passes over the origin lie 1 mm apart, projected onto XY, refused at the
 origin; the same curve under a 2 mm section refused at its two passes,
 also through a Move's copy, under a 0.5 mm section piped; no kernel call
-for a refusal). The panels: [app/COMMANDS.md](../../../../app/COMMANDS.md#a-3d-equation-curve-through-a-move-or-a-projection-and-a-pipe-wider-than-its-near-pass-mitcad3579).
+for a refusal). The panels: [app/COMMANDS.md](../../../../app/COMMANDS-3.md#a-3d-equation-curve-through-a-move-or-a-projection-and-a-pipe-wider-than-its-near-pass-mitcad3579).
 
 ### curve_on_face
 
@@ -2679,3 +2679,62 @@ The curvature comb analysis takes a 3D sketch's curves as its items
 It reads the results only: no geometry is computed. Code:
 `core/model-api/src/feature_curves.rs` (`feature_curves_json`,
 `add_polylines`), `Document::feature_curves` (`core/model/src/document/datums.rs`).
+
+## Moving and copying 3D sketch geometry
+
+`sketch3d.move` moves or copies points and curves of a 3D sketch once,
+rigidly: by an offset, from one point to another, or turned about an axis.
+
+```
+{"cmd": "sketch3d.move", "sketch": "F1", "entities": ["c1", "c2", "p7"], "by": [0, 0, 10]}
+{"cmd": "sketch3d.move", "sketch": "F1", "entities": ["c1"], "from": "p3", "to": [10, 0, 5]}
+{"cmd": "sketch3d.move", "sketch": "F1", "entities": ["c1", "c2"],
+ "rotate": {"axis": {"reference": {"sketch": "F1", "curve": "c9"}}, "angle": 1.5707963}}
+{"cmd": "sketch3d.move", "sketch": "F1", "entities": ["c1", "c2"], "by": [0, 0, 10], "copy": true}
+→ {"made": ["c21", "c22"], "entities": [...], "points": [...], "curves": [...],
+   "constraints": [...], "status": {...}}
+```
+
+| Command | Fields | Result |
+|---|---|---|
+| `sketch3d.move` | `sketch`; `entities` (points and lines, arcs, circles and splines, `p<n>`, `c<n>`: a curve's points go with it); one of `by` ([dx, dy, dz] in the sketch's frame, mm), `from` and `to` (Point to Point: each `"p3"` or [x, y, z]) or `rotate` {`axis` (below; the sketch's Z axis when left out), `angle` (radians, right-handed about the axis)}; `copy` (default false) | one undo step `Move in 3DSketch1`, with `copy` `Copy in 3DSketch1`; the edit's `entities`, `points`, `curves`, `constraints`, `dimensions`, `parameters` and `status`; `made` (with `copy`: the copy of each entity, in order); `held` and a warning when a relation kept geometry from where the move takes it (below) |
+
+- **Read once.** The offset, the points, the axis and the angle are read
+  before the move and not kept: a coordinate written as an expression is
+  refused.
+- **The axis** is written as a circular pattern's
+  ([Mirrors and patterns](#mirrors-and-patterns-in-a-3d-sketch)): `{"frame":
+  "z"}` or `{"reference": …}` (an origin or construction axis, a straight
+  or circular edge, a face of revolution, another sketch's line), where it
+  is at the timeline marker; also a straight line of the sketch itself,
+  which must not be among the entities.
+- **A move keeps the relations.** The points are pulled to where the move
+  takes them as far as the relations let them, as
+  [`sketch3d.drag`](#editing-3d-sketches) pulls them. What is wholly in the
+  moved geometry turns with it: arcs' and circles' normals, fit-point
+  splines' end tangents, and the relations and dimensions along a
+  direction or in a plane (an `align` to X is one to Y after a quarter turn
+  about Z, and an `align_along` at other angles). A plane-bound arc or
+  circle turned off the frame's axes has a free normal then, held along its
+  turned direction (`normal_along`). A relation or dimension that cannot be
+  written in the turned plane is refused in words, as is a turn out of the
+  sketch plane of geometry that On Sketch Plane keeps there.
+- **`held`** {`short` (mm, of the point farthest from its image), `by`
+  (`fixed`, `link`, `sketch_plane` or `relation`), `relations` (their ids),
+  `points`, `unturned` (arcs and circles whose normal did not turn whole)}
+  is given when a fixed point, a link to other geometry, On Sketch Plane or
+  a relation to geometry that stays holds a moved point; `warnings` says it
+  in words (`the move stops 2.50 mm short: a fixed point holds the
+  geometry`).
+- **A copy** has the relations among the copied entities, turned with
+  them, and is not bound to its originals. Dimensions, Fix, attachments, On
+  Face, On Plane and symmetry are not copied; On Sketch Plane is, for a copy
+  that stays in the plane.
+- **Refused in words:** ellipses, elliptical arcs, texts and reference
+  curves, as the patterns refuse them.
+
+The app's Move/Copy panel is `app/COMMANDS.md` "Move/Copy in a 3D sketch".
+Code: `core/sketch/src/spatial_move.rs`, `Document::spatial_axis`
+(`core/model/src/document/spatial_sketches.rs`) and
+`core/model-api/src/sketch3d.rs`. Tests: `spatial_move_6144_tests`
+(`mitcad-sketch`), `sketch3d_move_6144_tests` (`model-tests/api`).

@@ -29,7 +29,7 @@ mkdir -p "$files"
 export MITCAD_TEST_WORK=$files
 for layout in floating docked; do
   cp -f "$files/faces.mitcad" "$files/faces-$layout.mitcad"
-  MITCAD_TEST_STEP_MS=100 MITCAD_TEST_INPUT=$here/ui-scripts/emboss-faces.mitcad-ui \
+  MITCAD_TEST_INPUT=$here/ui-scripts/emboss-faces.mitcad-ui \
     ui_run_app "emboss-faces-$layout" --ui=qt --no-recovery --no-mcp "--chrome=$layout" \
     --open "$files/faces-$layout.mitcad"
   ui_expect_log 'Added emboss \(Raise\) of 1 profile\(s\) on 2 faces, projected, depth 1' \

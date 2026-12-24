@@ -72,4 +72,41 @@ V2 lineArcEnd(const V2& start, const V2& direction, const V2& cursor, std::optio
   return cursor;
 }
 
+int nearestLeaving(const std::vector<V2>& leaving, const V2& start, const V2& toward) {
+  if (leaving.empty()) {
+    return -1;
+  }
+  const V2 way = toward - start;
+  if (norm(way) == 0.0) {
+    return 0;
+  }
+  const V2 w = unit(way);
+  std::size_t best = 0;
+  for (std::size_t i = 1; i < leaving.size(); ++i) {
+    // As the model's SketchEdit::leaving (core/sketch/src/tools.rs).
+    const V2 d = unit(leaving[i]);
+    const V2 b = unit(leaving[best]);
+    if (norm(d - b) > 1e-6 && dot(d, w) > dot(b, w)) {
+      best = i;
+    }
+  }
+  return static_cast<int>(best);
+}
+
+V2 alongCurveLeaving(const V2& tangent, const V2& start, const V2& toward) {
+  // As the model's SketchEdit::tangent_start (core/sketch/src/tools.rs).
+  return dot(tangent, toward - start) < 0.0 ? -tangent : tangent;
+}
+
+int nearestAlong(const std::vector<V2>& tangents, const V2& start, const V2& toward) {
+  std::vector<V2> leaving;
+  leaving.reserve(2 * tangents.size());
+  for (const V2& tangent : tangents) {
+    leaving.push_back(tangent);
+    leaving.push_back(-tangent);
+  }
+  const int nearest = nearestLeaving(leaving, start, toward);
+  return nearest < 0 ? -1 : nearest / 2;
+}
+
 } // namespace mitcad::sketch

@@ -307,7 +307,8 @@ Ui-Step 'pick the projected line''s end' { Ui-SketchClick 60 0 }
 Ui-ExpectNew 'Removed constraint horizontal k12: implied by the new coincident k' `
   'the Horizontal the coincident implies is removed'
 Ui-ExpectNew ' on p5, p2' 'the coincident is added'
-Ui-ExpectNew 'Sketch notice: Horizontal removed: implied by the new Coincident.' 'the hint says so'
+Ui-ExpectNew 'Sketch notice: Horizontal removed: implied by the new Coincident.' 'the message says so'
+Ui-ExpectNew 'Status info: Horizontal removed: implied by the new Coincident.' 'as information (mitcad#6322)'
 Ui-Sync
 if ((Sketch-Dof) -ne $before - 1) { Ui-Fail "$(Sketch-Dof) DOF, expected $($before - 1)" }
 Write-Host 'ok   the corner on the line''s end, one degree of freedom fewer'

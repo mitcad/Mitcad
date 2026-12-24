@@ -1,0 +1,28 @@
+# SPDX-License-Identifier: MIT
+[package]
+name = "mitcad-tetmesh"
+description = "The analysis mesher of simulation studies (mitcad#1335, mitcad#2630): a body's closed, named surface triangulation in, a tet10 mesh with its faces, edges and vertices tagged and its checks out"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lib]
+name = "mitcad_tetmesh"
+
+# Below the model, beside the solver (mitcad#1335, section 5): no OCCT, no
+# kernel, no model types. The surface comes in as plain data; the volume
+# mesher is FieldCraft's (third_party/fieldcraft, vendored at a pinned
+# commit, mitcad#2630), behind this crate's `VolumeMesher`.
+[dependencies]
+mitcad-vec3 = { path = "../vec3" }
+mitcad-fea = { path = "../fea" }
+fieldcraft-mesh = { path = "../../third_party/fieldcraft/crates/mesh" }
+fieldcraft-model = { path = "../../third_party/fieldcraft/crates/model" }
+# The nodes of the improvement placed in parallel, the same on any number of
+# threads (mitcad#5949); FieldCraft's own mesher uses it already.
+fieldcraft-parallel = { path = "../../third_party/fieldcraft/crates/parallel" }
+
+[dev-dependencies]
+serde_json.workspace = true

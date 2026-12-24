@@ -60,6 +60,8 @@ use super::compose::dimension_arrow;
 use super::sheet::{Anchor, Group, Item, Pen, text_width, text_width_in};
 // Edge break symbols (mitcad#3793).
 pub use super::edge_break::EDGE_BREAK_SHIFT;
+// A circle seen tilted, drawn as an ellipse (mitcad#6148).
+pub use super::seen_ellipse::SeenEllipse;
 use mitcad_model::Characteristic;
 use mitcad_model::datum::{CurveGeometry, SurfaceGeometry, Vec3};
 use mitcad_model::topo::{EdgeName, FaceName};
@@ -113,6 +115,14 @@ pub fn sketch_pen(pen: SketchPen) -> Pen {
         (PenWidth::Thin, PenPattern::Phantom) => Pen::Phantom,
         (PenWidth::Thick, PenPattern::Phantom) => Pen::PhantomThick,
         (PenWidth::ExtraThick, PenPattern::Phantom) => Pen::PhantomExtraThick,
+        // A drawing sketch's patterns (mitcad#5811), any line drawn
+        // outside the model too.
+        (PenWidth::Thin, PenPattern::Dotted) => Pen::Dotted,
+        (PenWidth::Thick, PenPattern::Dotted) => Pen::DottedThick,
+        (PenWidth::ExtraThick, PenPattern::Dotted) => Pen::DottedExtraThick,
+        (PenWidth::Thin, PenPattern::DashDotted) => Pen::DashDot,
+        (PenWidth::Thick, PenPattern::DashDotted) => Pen::DashDotThick,
+        (PenWidth::ExtraThick, PenPattern::DashDotted) => Pen::DashDotExtraThick,
     }
 }
 
@@ -326,6 +336,9 @@ pub enum Seen {
     /// angles in the view, counter-clockwise from the first to the second;
     /// from the side, how far it reaches along `across` from the centre,
     /// the lower and the higher (mitcad#717: arcs were whole circles).
+    /// Not end on, its plane lies along the line of sight ([`EDGE_ON`]):
+    /// the view draws it as a straight line. One seen tilted is a
+    /// [`Seen::Ellipse`].
     Circle {
         center: P2,
         radius: f64,
@@ -333,6 +346,9 @@ pub enum Seen {
         across: P2,
         arc: Option<(f64, f64)>,
     },
+    /// A circle or an arc seen tilted, neither end on nor edge on: the
+    /// ellipse the view draws (mitcad#6148).
+    Ellipse(SeenEllipse),
     /// A round face seen from the side: its axis from `a` to `b` and its
     /// radius.
     Axis {
@@ -342,14 +358,32 @@ pub enum Seen {
     },
 }
 
+/// The most a circle's plane may lean from the line of sight, as the sine
+/// of the angle, for the view to draw the circle as a straight line
+/// (mitcad#6126): 0.01 mm across a radius of 100. One that leans more is
+/// drawn as an ellipse.
+pub const EDGE_ON: f64 = 1e-4;
+
 impl Seen {
+    /// Whether it is a circle or an arc, however it is seen: end on, edge
+    /// on or tilted.
+    pub fn is_circle(&self) -> bool {
+        matches!(self, Self::Circle { .. } | Self::Ellipse(_))
+    }
+
+    /// Whether it is what a radius or a diameter measures: a circle, an arc
+    /// or a round face.
+    pub fn is_round(&self) -> bool {
+        self.is_circle() || matches!(self, Self::Axis { .. })
+    }
+
     /// The point that stands for it: a point, a line's middle, a circle's
     /// centre, the middle of an axis.
     pub fn point(&self) -> P2 {
         match *self {
             Self::Point(p) => p,
             Self::Line(a, b) | Self::Axis { a, b, .. } => mid(a, b),
-            Self::Circle { center, .. } => center,
+            Self::Circle { center, .. } | Self::Ellipse(SeenEllipse { center, .. }) => center,
         }
     }
 
@@ -403,6 +437,7 @@ impl Seen {
                     )
                 }
             }
+            Self::Ellipse(ellipse) => ellipse.nearest(q),
             Self::Axis { a, b, radius } => {
                 let n = perp(unit2(sub2(b, a)));
                 let foot = segment_foot(q, a, b);
@@ -417,10 +452,10 @@ impl Seen {
     }
 
     /// Which way it runs at its point nearest a view point (unit): a
-    /// line's direction, a circle's tangent there (seen from the side, its
-    /// line across), a round face's outline along its axis; None for a
-    /// point (mitcad#1294: a datum's triangle sits with its base along
-    /// it).
+    /// line's direction, a circle's tangent there (seen tilted, the
+    /// ellipse's; from the side, its line across), a round face's outline
+    /// along its axis; None for a point (mitcad#1294: a datum's triangle
+    /// sits with its base along it).
     pub fn along(&self, q: P2) -> Option<P2> {
         match *self {
             Self::Point(_) => None,
@@ -431,6 +466,7 @@ impl Seen {
                 ..
             } => vec2::unit(sub2(self.nearest(q), center)).map(perp),
             Self::Circle { across, .. } => vec2::unit(across),
+            Self::Ellipse(ellipse) => ellipse.along(q),
         }
     }
 
@@ -438,7 +474,7 @@ impl Seen {
     /// from its start (mitcad#1295): a line's from `a` to `b`, a round
     /// face's along its axis, an arc's from its first end to its second,
     /// a circle seen from the side across from its low end; None for a
-    /// point and a whole circle seen end on.
+    /// point and a whole circle seen end on or tilted.
     pub fn fraction(&self, q: P2) -> Option<f64> {
         let along = |a: P2, b: P2| {
             let ab = sub2(b, a);
@@ -477,6 +513,7 @@ impl Seen {
                 Some((turned / sweep).clamp(0.0, 1.0))
             }
             Self::Circle { .. } => None,
+            Self::Ellipse(ellipse) => ellipse.fraction(q),
         }
     }
 
@@ -524,6 +561,7 @@ impl Seen {
                 Some(add2(center, mul2([a.cos(), a.sin()], radius)))
             }
             Self::Circle { .. } => None,
+            Self::Ellipse(ellipse) => ellipse.at_fraction(t),
         }
     }
 
@@ -533,7 +571,9 @@ impl Seen {
     /// seen from the side likewise), its middle when it runs square to the
     /// direction; a circle's point where it faces that way, an arc's there
     /// or its end furthest that way; a round face's outline on that side,
-    /// as a line.
+    /// as a line. A circle seen tilted gives the end of its long axis that
+    /// way, as one seen from the side: there it stands in the view's plane
+    /// through its centre, as the points of the others do.
     pub fn extreme(&self, d: P2) -> P2 {
         let d = unit2(d);
         let line = |a: P2, b: P2| {
@@ -549,6 +589,7 @@ impl Seen {
         match *self {
             Self::Point(p) => p,
             Self::Line(a, b) => line(a, b),
+            Self::Ellipse(ellipse) => ellipse.long_axis().extreme(d),
             Self::Circle {
                 center,
                 radius,
@@ -604,7 +645,7 @@ pub(crate) fn mid(a: P2, b: P2) -> P2 {
 
 /// Whether an angle lies in the counter-clockwise range from `start` to
 /// `end` (radians).
-fn in_sweep(angle: f64, start: f64, end: f64) -> bool {
+pub(crate) fn in_sweep(angle: f64, start: f64, end: f64) -> bool {
     (angle - start).rem_euclid(TAU) <= end - start + 1e-12
 }
 
@@ -736,6 +777,13 @@ pub fn seen_curve(
                     angle(*end)
                 };
                 Some((from, from + sweep))
+            } else if facing.abs() > EDGE_ON {
+                // Seen tilted: its angles round the ellipse, turned as an
+                // arc's seen end on.
+                let from = project(if facing > 0.0 { *start } else { *end });
+                let d = sub2(from, c);
+                let from = (dot2(d, perp(across)) / facing.abs()).atan2(dot2(d, across));
+                Some((from, from + sweep))
             } else {
                 let reach: Vec<f64> = arc_points3(*center, n, *radius, *start, *end)
                     .into_iter()
@@ -746,6 +794,15 @@ pub fn seen_curve(
                     reach.iter().copied().fold(f64::NEG_INFINITY, f64::max),
                 ))
             };
+            if !end_on && facing.abs() > EDGE_ON {
+                return Ok(Seen::Ellipse(SeenEllipse {
+                    center: c,
+                    radius: *radius,
+                    across,
+                    minor: radius * facing.abs(),
+                    arc,
+                }));
+            }
             Ok(Seen::Circle {
                 center: c,
                 radius: *radius,
@@ -1273,7 +1330,7 @@ pub fn measure(annotation: &ViewAnnotation, seen: &[Seen]) -> Result<Option<f64>
         // A hole's circle seen end on or its round face from the side
         // (mitcad#2054); its words come from the hole, not the view.
         AnnotationType::HoleCallout => match seen.first() {
-            Some(Seen::Circle { .. } | Seen::Axis { .. }) => Ok(None),
+            Some(seen) if seen.is_round() => Ok(None),
             _ => Err(
                 "a hole callout points at a hole: a circle seen end on, or a round face seen \
                  from the side"
@@ -1286,7 +1343,9 @@ pub fn measure(annotation: &ViewAnnotation, seen: &[Seen]) -> Result<Option<f64>
 
 fn round_radius(seen: &Seen) -> Result<f64, String> {
     match *seen {
-        Seen::Circle { radius, .. } | Seen::Axis { radius, .. } => Ok(radius),
+        Seen::Circle { radius, .. }
+        | Seen::Ellipse(SeenEllipse { radius, .. })
+        | Seen::Axis { radius, .. } => Ok(radius),
         _ => Err("the pick is not a circle or a round face".to_owned()),
     }
 }
@@ -1434,9 +1493,11 @@ pub fn seen_with_reference(mut seen: Vec<Seen>, reference: Option<Seen>) -> Vec<
 }
 
 /// The corner of two straight edges and the unit rays from it to their
-/// far ends.
+/// far ends; a circle or an arc seen edge on is the straight line it is
+/// drawn as ([`drawn_straight`], mitcad#6126).
 pub(crate) fn corner(seen: &[Seen]) -> Result<(P2, P2, P2), String> {
-    let (Seen::Line(a1, b1), Seen::Line(a2, b2)) = (seen[0], seen[1]) else {
+    let (Some((a1, b1)), Some((a2, b2))) = (drawn_straight(&seen[0]), drawn_straight(&seen[1]))
+    else {
         return Err("an angle is between two straight edges".to_owned());
     };
     let d1 = sub2(b1, a1);
@@ -2309,18 +2370,18 @@ fn ordinate(
     words.write(g, sub2(at, mul2(up, lift)), angle, anchor, h);
 }
 
-/// How far a straight edge's ends are from a corner on the sheet: the
-/// nearer and the farther.
+/// How far a straight edge's ends (as drawn, [`drawn_straight`]) are from
+/// a corner on the sheet: the nearer and the farther.
 fn arm(seen: &Seen, center: P2, frame: &Frame<'_>) -> (f64, f64) {
-    match *seen {
-        Seen::Line(a, b) => {
+    match drawn_straight(seen) {
+        Some((a, b)) => {
             let (da, db) = (
                 len2(sub2(frame.at(a), center)),
                 len2(sub2(frame.at(b), center)),
             );
             (da.min(db), da.max(db))
         }
-        _ => (0.0, 0.0),
+        None => (0.0, 0.0),
     }
 }
 
@@ -2334,15 +2395,15 @@ fn ray_arm(seen: &Seen, center: P2, ray: P2, reversed: bool, frame: &Frame<'_>) 
     if !reversed {
         return arm(seen, center, frame);
     }
-    match *seen {
-        Seen::Line(a, b) => {
+    match drawn_straight(seen) {
+        Some((a, b)) => {
             let (sa, sb) = (
                 dot2(sub2(frame.at(a), center), ray),
                 dot2(sub2(frame.at(b), center), ray),
             );
             (sa.min(sb), sa.max(sb))
         }
-        _ => (0.0, 0.0),
+        None => (0.0, 0.0),
     }
 }
 
@@ -2590,9 +2651,10 @@ fn broken_arc(g: &mut Group, center: P2, radius: f64, start: f64, sweep: f64, c:
 /// from its text to the rim with its arrow there ([`radius_end_on`]), a
 /// diameter's line across it with an arrow at each end, run on to the text
 /// ([`diameter_end_on`]), the text on a shoulder outside; of a circle or
-/// round face seen from the side, a linear dimension across it. Returns
-/// its first and its second end (sheet) where it may hide one of them
-/// (mitcad#5481): a diameter's, a radius's seen from the side.
+/// round face seen from the side, a linear dimension across it, of a circle
+/// seen tilted along the ellipse's long axis. Returns its first and its
+/// second end (sheet) where it may hide one of them (mitcad#5481): a
+/// diameter's, a radius's seen from the side.
 fn round(
     g: &mut Group,
     annotation: &ViewAnnotation,
@@ -2665,7 +2727,7 @@ fn round(
             words.write(g, [x, text_at[1] + 1.0 - low], 0.0, anchor, frame.text);
             return Ok(ends);
         }
-        Seen::Circle { .. } | Seen::Axis { .. } => {}
+        Seen::Circle { .. } | Seen::Ellipse(_) | Seen::Axis { .. } => {}
         _ => return Err("the pick is not a circle or a round face".to_owned()),
     }
     // Seen from the side: a linear dimension across the circle or face.
@@ -2723,7 +2785,8 @@ fn half_at(seen: &Seen, frame: &Frame<'_>, p: P2) -> Option<bool> {
             across,
             end_on: false,
             ..
-        } => (center, across),
+        }
+        | Seen::Ellipse(SeenEllipse { center, across, .. }) => (center, across),
         Seen::Axis { a, b, .. } => (mid(a, b), perp(unit2(sub2(b, a)))),
         _ => return None,
     };
@@ -2770,6 +2833,8 @@ fn flip_half(annotation: &mut ViewAnnotation, seen: &Seen, frame: &Frame<'_>, to
 fn side_on(annotation: &ViewAnnotation, seen: &Seen, frame: &Frame<'_>) -> Option<SideOn> {
     let (center, radius, across, axis, arc) = match *seen {
         Seen::Circle { end_on: true, .. } => return None,
+        // Seen tilted: along the ellipse's long axis.
+        Seen::Ellipse(ellipse) => return side_on(annotation, &ellipse.long_axis(), frame),
         Seen::Circle {
             center,
             radius,
@@ -3470,8 +3535,10 @@ fn is_plain_center(annotation: &ViewAnnotation) -> bool {
 
 /// The straight line a pick is drawn as (view mm): a straight edge or a
 /// cut line's piece, and a circle or an arc seen edge on (from the side),
-/// across the reach it is drawn over; None for the rest.
-fn drawn_straight(s: &Seen) -> Option<(P2, P2)> {
+/// across the reach it is drawn over; None for the rest. What a centerline
+/// (mitcad#5416) and an angle (mitcad#6126) take a circle seen edge on as.
+/// A circle seen tilted is drawn as an ellipse ([`Seen::Ellipse`]): none.
+pub fn drawn_straight(s: &Seen) -> Option<(P2, P2)> {
     match *s {
         Seen::Line(a, b) => Some((a, b)),
         Seen::Circle {
@@ -3501,6 +3568,8 @@ const SAME_LINE: f64 = 1e-6;
 /// turned part's end faces' rims seen from the side or in a section, and
 /// a straight edge or a cut line's piece beside one); None otherwise
 /// (two circles drawn on one line keep the line through their centres).
+/// A circle seen tilted, an ellipse, is no such line: it counts by its
+/// centre (mitcad#6139).
 pub fn edge_on_as_edges(seen: &[Seen]) -> Option<[Seen; 2]> {
     let [p, q] = seen else {
         return None;
@@ -5187,7 +5256,13 @@ pub fn placed_at(annotation: &mut ViewAnnotation, seen: &[Seen], frame: &Frame<'
                         radius,
                         across,
                         ..
-                    } => (center, radius, across),
+                    }
+                    | Seen::Ellipse(SeenEllipse {
+                        center,
+                        radius,
+                        across,
+                        ..
+                    }) => (center, radius, across),
                     Seen::Axis { a, b, radius } => (mid(a, b), radius, perp(unit2(sub2(b, a)))),
                     _ => return,
                 };
@@ -6646,6 +6721,9 @@ mod tests {
             PenPattern::Dashed,
             PenPattern::Chain,
             PenPattern::Phantom,
+            // A drawing sketch's (mitcad#5811).
+            PenPattern::Dotted,
+            PenPattern::DashDotted,
         ];
         let mut seen = Vec::new();
         for width in widths {
@@ -6661,6 +6739,8 @@ mod tests {
                     PenPattern::Dashed => Pen::Hidden.dashes(),
                     PenPattern::Chain => Pen::Chain.dashes(),
                     PenPattern::Phantom => Pen::Phantom.dashes(),
+                    PenPattern::Dotted => Pen::Dotted.dashes(),
+                    PenPattern::DashDotted => Pen::DashDot.dashes(),
                 };
                 assert!((pen.width() - wide).abs() < 1e-12, "{pen:?}");
                 assert_eq!(pen.dashes(), dashes, "{pen:?}");

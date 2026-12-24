@@ -1,0 +1,21 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A design for tools/ui-scripts/drawing-links-6174.mitcad-ui (mitcad#6174): Drawing1 (D1) with one A3 sheet. View 1, the front of a cylinder 40 mm across and 100 mm high at 1:1 about 340,150: its centerline at x 340 from y 100 to 200. The model space in inches, written as feet and fractional inches: a plan, a rectangle of lines 20' by 10' from 0,0, and right of it a symbol, two thick lines from its connection point 400,0 to 420,0 and up to 420,10 (line weights shown, so that a picture of the preview has its ink). View 2, the window -20,-20 to 260,140 round the plan at 1:50 about 110,220: the plan's lower left corner at 49.04,189.52 and its lower right one at 170.96,189.52 on the sheet."},
+  {"cmd": "add_feature", "def": {"type": "cylinder", "plane": "xy", "center": [0, 0],
+    "diameter": 40, "height": 100, "operation": "new_body"}},
+  {"cmd": "add_drawing", "size": "A3"},
+  {"cmd": "add_drawing_view", "drawing": "D1", "type": "base", "direction": "front", "at": [340, 150], "scale": "1:1"},
+  {"cmd": "drafting_units", "drawing": "D1", "unit": "inches", "length_format": "architectural", "length_precision": 4},
+  {"cmd": "drafting_line_display", "drawing": "D1", "lineweights_shown": true},
+  {"cmd": "drafting_add", "drawing": "D1", "entities": [
+    {"type": "LINE", "start": [0, 0], "end": [240, 0]},
+    {"type": "LINE", "start": [240, 0], "end": [240, 120]},
+    {"type": "LINE", "start": [240, 120], "end": [0, 120]},
+    {"type": "LINE", "start": [0, 120], "end": [0, 0]},
+    {"type": "LINE", "start": [400, 0], "end": [420, 0], "lineweight": 200},
+    {"type": "LINE", "start": [420, 0], "end": [420, 10], "lineweight": 200}]},
+  {"cmd": "drafting_add_viewport", "drawing": "D1", "sheet": 0,
+   "window": [[-20, -20], [260, 140]], "place": [110, 220], "scale": 0.02},
+  {"expect": {"query": {"query": "drafting_viewport_snap", "drawing": "D1", "view": 2, "at": [171, 189.5]},
+    "result": {"view": 2, "point": [240, 0]}}}
+]

@@ -2,15 +2,17 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/OcctViewer.cpp app/OcctViewer.hpp app/view/ViewGlState.hpp
 # check-all sources: app/DocumentFrame.cpp app/WindowManager.cpp app/framework/TestDriverDocuments.cpp
-# check-all sources: app/framework/TestDriverViewPixels.cpp app/framework/TestDriverNativeWindows.cpp
+# check-all sources: app/framework/TestDriverViewPixels.cpp app/framework/TestDriverNativeWindows.cpp app/MainWindowStart.cpp
 # check-all sources: app/framework/DisplayPlatform.cpp app/framework/GraphicsStart.cpp
 # check-all sources: tools/ui-scripts/document-tab-close-view.mitcad-ui
+# check-all here only: NVIDIA's driver, Weston and XWayland are on the check's own machine, not on the nodes
 # Closing a design's tab under XWayland, as the report of mitcad#5171 ran
 # (Linux, NVIDIA's driver, a Wayland session with QT_QPA_PLATFORM=xcb): the
 # remaining design's 3D view was left black or garbled. The shared input
-# script tools/ui-scripts/document-tab-close-view.mitcad-ui closes five of
-# six tabs (a tab's ×, a middle click, the tab menu's Close, File › Close,
-# the current tab and others) and checks after each close the view's own
+# script tools/ui-scripts/document-tab-close-view.mitcad-ui closes tabs (a
+# tab's ×, a middle click, the tab menu's Close, File › Close, the current
+# tab and others, a design moved to a new window and dropped back, the last
+# design closed to the Start page) and checks after each the view's own
 # picture (expect-view-image), its OpenGL state at its first frame after
 # the close (the "first frame after 3D view N let go of its OpenGL
 # context" line) and the screen as the X server shows it
@@ -30,26 +32,40 @@
 # The designs: the reporter's design (the private test files'
 # MITCAD_MITCAD_REPORTED/cloud-1996, the archive 00c7c6d7 with the design
 # 9af063f9) in its project's folder and copies of it, first … sixth.mitcad
-# for the script. Without the test files the test notes so and passes.
+# for the script. Without the test files the test notes so and exits 77
+# (skipped).
 #
-# Two runs of the script, as tools/ui-document-tab-close-view-test.sh:
-#   egl  MitCad's default on X11, Qt's EGL integration (the graphics check
-#        may start it again on GLX; its Display platform line says so);
+# The script runs once for each way the 3D view draws here:
+#   egl  MitCad's default on X11, Qt's EGL integration, as the reporter
+#        started it. Where that cannot draw a window (NVIDIA's driver under
+#        XWayland, mitcad#2292) the graphics check starts MitCad again on
+#        GLX, and its Display platform line says so;
 #   glx  QT_XCB_GL_INTEGRATION=xcb_glx, each view in an EGL context of its
-#        own, read back into the window.
+#        own, read back into the window. Left out, with a note, when the
+#        egl run was started again on GLX and drew that way: the same
+#        drawing a second time was half of the test's time (mitcad#6430).
+#        tools/ui-document-tab-close-view-test.sh has the start with the
+#        variable already set, and its Display platform line.
 # Each run prints the X display's EGL and GLX renderers, MitCad's Display
 # platform and OpenGL renderer lines, the first-frame state lines and the
 # screen checks. When a run drew with NVIDIA's driver, or failed, the
 # pictures of the screen after each close (screen-0 before the closes,
-# screen-1 … screen-5 after them), the application's log and the
+# screen-1 … screen-11 after them), the application's log and the
 # compositor's and XWayland's logs are kept in MITCAD_UI_LOG_DIR as
 # ui-document-tab-close-view-xwayland.<run>.*; a failed run keeps each
 # picture's view frame (-frame.png) too.
 #
 # Usage: tools/ui-document-tab-close-view-xwayland-test.sh [egl|glx]
-#   Without an argument both runs.
+#   Without an argument the egl run, then the glx run unless egl drew that
+#   way already; a run named here always runs.
 # Without Weston or XWayland (apt-get install weston xwayland) the test
-# notes so and passes.
+# notes so and exits 77: check-all counts it as skipped, not passed, and
+# its header line "check-all here only" keeps it off the cluster nodes,
+# which have neither XWayland nor an NVIDIA card. A check-all from before
+# that line (a check pinned to an older one) still sends it to a node in its
+# first round and counts 77 as a failure there; it then runs it again on its
+# own machine after the others, the run that counts. The skip line names the
+# machine, so the log shows where it landed.
 set -uo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 root=$(cd "$here/.." && pwd)
@@ -66,9 +82,9 @@ esac
 
 TITLE='UI closing a design tab keeps the other 3D views under XWayland'
 if ! command -v weston > /dev/null || ! command -v Xwayland > /dev/null; then
-  echo "note: Weston or XWayland is not installed (apt-get install weston xwayland): XWayland not tested"
-  echo "PASS: $TITLE (not run here)"
-  exit 0
+  echo "skipped: Weston or XWayland is not installed on $(hostname 2> /dev/null || echo this machine)" \
+    "(apt-get install weston xwayland): XWayland not tested"
+  exit 77
 fi
 
 # content_id file: the first 8 hex digits of its SHA-256.
@@ -117,9 +133,8 @@ if [ -z "$design" ] && [ -n "$(find "$reported" -maxdepth 1 -type f \( -name '*.
   ui_fail "the test files' folder of the report holds neither the archive 00c7c6d7 nor the design 9af063f9"
 fi
 if [ -z "$design" ]; then
-  echo "skip the reported design of the private test files (MITCAD_MITCAD_REPORTED/cloud-1996)"
-  echo "PASS: $TITLE (skipped)"
-  exit 0
+  echo "skipped: the reported design of the private test files is not here (MITCAD_MITCAD_REPORTED/cloud-1996)"
+  exit 77
 fi
 # The script's designs beside the reported one, in the project's folder.
 designs=$(dirname "$design")
@@ -288,7 +303,6 @@ if command -v glxinfo > /dev/null; then
   grep -m 2 -E 'OpenGL vendor string|OpenGL renderer string' "$work/glxinfo.txt" | sed 's/^ */     GLX: /'
 fi
 
-export MITCAD_TEST_STEP_MS=100
 export MITCAD_TEST_WORK=$designs
 export MITCAD_CRASH_DIR=$work/crashes
 mkdir -p "$MITCAD_CRASH_DIR"
@@ -296,6 +310,9 @@ export MITCAD_TEST_INPUT=$here/ui-scripts/document-tab-close-view.mitcad-ui
 export QT_QPA_PLATFORM=xcb
 unset MITCAD_WAYLAND MITCAD_TEST_GL_OTHER_VIEW_GONE MITCAD_TEST_GL_RESET MITCAD_TEST_GL_FAILURE
 unset QT_XCB_GL_INTEGRATION MITCAD_GRAPHICS_FALLBACK MITCAD_GRAPHICS_RESTARTS MITCAD_GRAPHICS_TRIED
+# The script reads none of the datums' places, which cost trial picks after
+# each open and each camera rest that a user's window never makes.
+export MITCAD_LOG_DATUM_PLACES=0
 
 # keep_run mode why: the run's pictures and logs in MITCAD_UI_LOG_DIR (the
 # frames too when it failed).
@@ -328,7 +345,7 @@ run_fail() {
 
 # run egl|glx: the script once, with its checks.
 run() {
-  local mode=$1 status renderer platform
+  local mode=$1 status renderer platform started=$SECONDS
   echo "--- $mode"
   if [ "$mode" = glx ]; then
     export QT_XCB_GL_INTEGRATION=xcb_glx
@@ -369,19 +386,31 @@ run() {
     grep -Eq '^Display platform: xcb [(].*; OpenGL through xcb_glx [(]QT_XCB_GL_INTEGRATION[)]' "$UI_LOG" ||
       run_fail "$mode" "the Display platform line does not name the integration set before the start"
   fi
-  [ "$(grep -c 'its OpenGL resources let go in its own context$' "$UI_LOG")" -ge 5 ] ||
-    run_fail "$mode" "fewer than five closed views let go in their own context"
-  [ "$(grep -c '^Screen shows the view: ' "$UI_LOG")" -ge 6 ] ||
-    run_fail "$mode" "fewer than six screen checks were logged"
+  [ "$(grep -c 'its OpenGL resources let go in its own context$' "$UI_LOG")" -ge 6 ] ||
+    run_fail "$mode" "fewer than six closed views let go in their own context"
+  [ "$(grep -c '^Screen shows the view: ' "$UI_LOG")" -ge 12 ] ||
+    run_fail "$mode" "fewer than twelve screen checks were logged"
+  # Started again on GLX and drawn in the view's own EGL context: the glx
+  # run's drawing.
+  if [ "$mode" = egl ] &&
+    grep -Eq '^Display platform: xcb [(].*; OpenGL through xcb_glx [(]QT_XCB_GL_INTEGRATION[)]; started again after the graphics check failed on ' "$UI_LOG" &&
+    grep -q '3D view: drawn in its own EGL context and read back into the window' "$UI_LOG"; then
+    EGL_DREW_ON_GLX=1
+  fi
   if [[ $renderer == *NVIDIA* ]]; then
     REACHED="$REACHED $mode"
     keep_run "$mode" "drawn with NVIDIA's driver"
   fi
-  echo "ok   $mode: five tabs closed (×, middle click, tab menu, File › Close) under XWayland: the remaining views drew the same pictures, on the screen too"
+  echo "ok   $mode: six tabs closed (×, middle click, tab menu, File › Close), a design moved to a new window and back, the last one closed to the Start page, under XWayland: the remaining views drew the same pictures, on the screen too ($((SECONDS - started)) s)"
 }
 
 REACHED=""
+EGL_DREW_ON_GLX=0
 for mode in $RUNS; do
+  if [ "$mode" = glx ] && [ "$EGL_DREW_ON_GLX" = 1 ]; then
+    echo "note: glx left out: the egl run was started again on GLX and drew each view in its own EGL context, as glx does"
+    continue
+  fi
   run "$mode"
 done
 unset QT_XCB_GL_INTEGRATION

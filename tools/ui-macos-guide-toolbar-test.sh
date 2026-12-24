@@ -32,7 +32,7 @@ design=$MITCAD_TEST_WORK/guide.mitcad
 "$cli" run "$here/ui-scripts/workspaces.json" --save "$design" > "$UI_OUT/setup.log" 2>&1 ||
   { cat "$UI_OUT/setup.log"; echo 'FAIL: mitcad-cli run workspaces.json' >&2; exit 1; }
 for layout in floating docked; do
-  MITCAD_TEST_INPUT=$here/ui-scripts/guide-toolbar.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+  MITCAD_TEST_INPUT=$here/ui-scripts/guide-toolbar.mitcad-ui \
     ui_run_app "guide-toolbar-$layout" --ui=qt --no-recovery --no-mcp --chrome=$layout --open "$design"
   ui_expect_log '^TestDriver: done' "the toolbar's guide steps ($layout)"
   ui_expect_no_log 'TestDriver: FAIL' "no failed guide assertion ($layout)"

@@ -28,7 +28,7 @@ cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
 work=$(mktemp -d "$root/build/ui-parameters-add-button.XXXXXX")
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
-export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=100
+export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/parameters-add-button.mitcad-ui
 "$cli" run "$here/ui-scripts/parameters-add-button.json" --save "$work/parameters-add-button.mitcad" > "$work/cli.log" 2>&1 ||
   { cat "$work/cli.log"; ui_fail "mitcad-cli: the design"; exit 1; }

@@ -46,7 +46,7 @@ heif_test_photo "$MITCAD_TEST_WORK/photo.heic" || {
   exit 1
 }
 
-MITCAD_TEST_INPUT=$here/ui-scripts/image-references-heif.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$here/ui-scripts/image-references-heif.mitcad-ui \
   ui_run_app heif-insert --ui=qt --no-recovery --no-mcp --no-native-dialogs --open "$MITCAD_TEST_WORK/plate.mitcad"
 ui_expect_log '^TestDriver: done' 'a HEIF file inserted through ImageIO, upright, and saved'
 ui_expect_no_log 'TestDriver: FAIL' 'no failed HEIF insert assertion'
@@ -64,7 +64,7 @@ fi
 
 rm "$MITCAD_TEST_WORK/photo.heic"
 MITCAD_TEST_HEIF_DECODER=none MITCAD_TEST_INPUT=$here/ui-scripts/image-references-heif-reopen.mitcad-ui \
-  MITCAD_TEST_STEP_MS=100 ui_run_app heif-reopen --ui=qt --no-recovery --no-mcp --open "$MITCAD_TEST_WORK/plate.mitcad"
+  ui_run_app heif-reopen --ui=qt --no-recovery --no-mcp --open "$MITCAD_TEST_WORK/plate.mitcad"
 ui_expect_log '^TestDriver: done' 'opened again with no HEIF decoder: drawn from the PNG copy'
 ui_expect_no_log 'TestDriver: FAIL' 'no failed reopen assertion'
 # The app's own words (the test driver's echo of its steps and the files'

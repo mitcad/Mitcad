@@ -35,7 +35,6 @@ mkdir -p "$root/build"
 work=$(mktemp -d "$root/build/ui-cut-linked-assembly.XXXXXX")
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work
-export MITCAD_TEST_STEP_MS=100
 "$cli" run "$here/ui-scripts/cut-linked-assembly-part.json" --save "$work/plate.mitcad" > "$work/cli.log" 2>&1 || {
   cat "$work/cli.log"
   ui_fail 'mitcad-cli: the part'

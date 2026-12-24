@@ -1,0 +1,9 @@
+[
+  {"comment":"SPDX-License-Identifier: MIT"},
+  {"comment":"Three bodies for Send to Slicer's Merge into One Part (mitcad#5564): Body1 and Body2, 20 x 20 x 20 mm boxes touching at x = 0, and Body3, a cylinder of 10 mm diameter and 15 mm height apart from them at x = 40; the materials Fixture PETG and Fixture TPU (PLAs with PETG and TPU filament) for the step with different materials."},
+  {"cmd":"add_feature","def":{"type":"box","plane":"xy","corner":[-20,-10],"length":20,"width":20,"height":20,"operation":"new_body"}},
+  {"cmd":"add_feature","def":{"type":"box","plane":"xy","corner":[0,-10],"length":20,"width":20,"height":20,"operation":"new_body"}},
+  {"cmd":"add_feature","def":{"type":"cylinder","plane":"xy","center":[40,0],"diameter":10,"height":15,"operation":"new_body"}},
+  {"cmd":"create_material","id":"fixture-petg","name":"Fixture PETG","based_on":"pla","filament":{"filament_type":"PETG"}},
+  {"cmd":"create_material","id":"fixture-tpu","name":"Fixture TPU","based_on":"pla","filament":{"filament_type":"TPU"}}
+]

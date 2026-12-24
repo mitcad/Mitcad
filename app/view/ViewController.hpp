@@ -8,10 +8,12 @@
 #include <QHash>
 #include <QJsonObject>
 #include <QList>
+#include <QMap>
 #include <QObject>
 #include <QPointer>
 #include <QString>
 #include <QStringList>
+#include <QVariant>
 
 #include "../OcctViewer.hpp"
 #include "../browser/ComponentColors.hpp"
@@ -240,6 +242,8 @@ public:
   std::function<QString()> cloudAccount;
   std::function<void()> cloudTurnOn;
   std::function<void()> cloudTurnOff;
+  // Preferences › Sync (mitcad#1959): the profiles' page in the browser.
+  std::function<void()> cloudManageSync;
   // Component Colors' grouping changed (mitcad#5523): the window draws its
   // bodies again with the new palette indices (MainWindow::showBodies).
   std::function<void()> componentColorGroupingChanged;
@@ -268,16 +272,17 @@ public:
   // A body of the open design in the orientation cube's place (mitcad#5825,
   // the cube's and the Home button's menu, OcctViewer::setCubeBody).
   // chooseCubeBody asks which body in a small dialog (the bodies of the
-  // design by name, OK or Cancel; Cancel changes nothing); restoreCubeBody
-  // gives the standard cube back; followCubeBody, after each change of the
-  // model, draws the chosen body as it is now, and gives the cube back when
-  // the body is gone or another design is open in the window. The choice is
-  // the window's and that design's only: never saved, never another
-  // design's geometry. Log "Orientation cube body chosen: <name>",
-  // "Orientation cube body choice canceled", "Orientation cube restored
-  // (<why>)".
+  // design by name, OK or Cancel; Cancel changes nothing). The choice is
+  // the application's (mitcad#6379, view/CubeBodyKeep.hpp): every design
+  // window shows the body, designs opened later and after a restart too,
+  // until restoreCubeBody gives the standard cube back in all of them.
+  // followCubeBody, after each change of the model and a save, draws the
+  // body as it is now in the design that holds it and keeps that copy; a
+  // body no longer in it, or one with nothing to draw, leaves the last
+  // copy. Log "Orientation cube body chosen: <name>", "Orientation cube
+  // body choice canceled", "Orientation cube restored (from the menu)".
   void chooseCubeBody();
-  void restoreCubeBody(const QString& why);
+  void restoreCubeBody();
   void followCubeBody();
   void showShortcutOverview();
   // Preferences on a page (`general`, `navigation`, `display`, `cache`,
@@ -297,6 +302,15 @@ public:
   // "Zoom to scale <scale>: <px per mm> px/mm (calibrated|system), view <W>
   // x <H> mm, …".
   void showZoomToScale();
+  // Settings sync (mitcad#1959, cloud/SettingsSync.hpp): writes these
+  // settings (an invalid value: back to the default) and applies them to the
+  // open windows as Import Settings does; the settings groups they are of.
+  QStringList applySyncedSettings(const QMap<QString, QVariant>& values);
+  // Another window applied them: what this window keeps of those groups is
+  // read again (the shortcuts, the pins, autosave).
+  void followSyncedSettings(const QStringList& groups);
+  // The Settings window (macOS) is open.
+  bool settingsWindowShown() const;
   // The design's length unit (mitcad#1210), after each change of the
   // model: Grid Settings shows the fixed spacing in it, and the automatic
   // grid steps through its series (an inch series in a design in in or ft).
@@ -446,8 +460,10 @@ private:
   void importSettings(QWidget* parent);
   // What the open windows had before an import (PreferencesTransfer.cpp).
   struct SettingsBeforeImport;
-  // The imported groups applied as a change in Preferences applies.
-  void applyImportedSettings(const SettingsBeforeImport& before, const QStringList& groups);
+  SettingsBeforeImport settingsBefore(const QStringList& touched) const;
+  // The imported groups applied as a change in Preferences applies. Returns
+  // what the import's message says besides (own design presets renamed).
+  QStringList applyImportedSettings(const SettingsBeforeImport& before, const QStringList& groups);
   // A preference saved in this window (mitcad#4454): every other open
   // window's controller takes the fields of `keys` from this one's settings
   // and applies them to its view (follow), so that a navigation chosen in
@@ -472,11 +488,15 @@ private:
   QString m_documentFolder;
   QString m_documentName;
   QString m_lengthUnit = QStringLiteral("mm"); // the design's (mitcad#1210)
-  // The body in the cube's place (chooseCubeBody, mitcad#5825) and the
-  // design it is of (DocumentHost::designId); empty: the cube.
-  QString m_cubeBody;
-  QString m_cubeBodyDesign;
-  bool m_cubeBodyBlank = false; // nothing to draw of it, told
+  // The kept body in the cube's place, or the cube (mitcad#6379).
+  void showKeptCubeBody();
+  // Whether the kept body is one of the design open here: this run's design,
+  // or the file it was saved in.
+  bool holdsKeptCubeBody() const;
+  // Draws a body of the design as it is now in the cube's place and keeps
+  // that copy; false, with the corner as it was, when the design has no such
+  // body or it has nothing to draw.
+  bool drawCubeBody(const QString& uid);
   void setRendered(bool on);
   // View › Component Colors' groupings (mitcad#5523): sets the grouping,
   // turns Component Colors on when it is off, saves and logs both

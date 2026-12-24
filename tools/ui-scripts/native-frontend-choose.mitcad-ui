@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # The Qt frontend by default (mitcad#1056, tools/ui-macos-native-frontend-test.sh):
-# Settings › General's native macOS interface is off; turning it on saves
+# Settings › Appearance's native macOS interface is off; turning it on saves
 # the preference for the next start, and this run stays Qt.
 expect-ever '^Frontend: qt \(default\)$'
 wait-idle
@@ -8,7 +8,7 @@ expect-model-bodies 1 48000
 focus-main
 key ctrl+,
 focus-dialog '^Settings$'
-command tools.preferences.general
+command tools.preferences.appearance
 focus-dialog '^Settings$'
 expect-widget-property nativeMacInterface checked false
 expect-widget-property nativeMacInterfaceNote text 'Takes effect when MitCad starts again.'

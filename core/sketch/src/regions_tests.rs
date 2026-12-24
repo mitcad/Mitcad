@@ -442,3 +442,35 @@ fn a_corner_open_by_more_than_the_resolution_bounds_no_region() {
         assert!(open.is_empty(), "a gap of {gap} mm: {:?}", keys(&open));
     }
 }
+
+/// Curves far apart are looked at in groups, each with its own tolerance
+/// (mitcad#6194): a drawing's frame thousands of kilometres from a profile
+/// made the tolerance millimetres, and the profile's 19 mm sides one. The
+/// regions, their keys' order and the layout are those of one sketch.
+#[test]
+fn a_profile_far_from_other_curves_keeps_its_region() {
+    let mut curves = rectangle(1, [-113.0, -31.0], [-7.0, -12.0]);
+    // A line of its own near it, with two open ends.
+    curves.push(RegionCurve::new(
+        EntityUid(5),
+        Curve2::Line {
+            a: [0.0, 0.0],
+            b: [0.0, -16.0],
+        },
+    ));
+    let far = [-2.2e7, -3.4e9];
+    curves.extend(rectangle(6, far, [far[0] + 5000.0, far[1] + 2000.0]));
+    let (found, layout) = super::regions::regions_and_layout(&curves);
+    let areas: Vec<f64> = found.iter().map(|r| r.area).collect();
+    assert_eq!(found.len(), 2, "{:?}", keys(&found));
+    assert!((areas[0] - 106.0 * 19.0).abs() < 1e-6, "{areas:?}");
+    assert!((areas[1] - 1e7).abs() < 1.0, "{areas:?}");
+    assert_eq!(
+        keys(&found)[0],
+        "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"
+    );
+    assert_eq!(layout.open_ends().len(), 2);
+    // The rectangle alone, the same.
+    let alone = regions(&curves[..5]);
+    assert_eq!(alone[0], found[0]);
+}

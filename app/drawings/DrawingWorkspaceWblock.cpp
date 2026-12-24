@@ -13,7 +13,6 @@
 #include <QDebug>
 #include <QDir>
 #include <QJsonObject>
-#include <QTimer>
 
 #include "../framework/DialogFolders.hpp"
 #include "../framework/Dialogs.hpp"
@@ -63,11 +62,11 @@ void DrawingWorkspace::writeBlockAsked(const QJsonObject& response) {
   // Answered after the response is shown: the dialog and the inputs are
   // not given from inside the command line's own response.
   if (prompt == QLatin1String(kFilePrompt)) {
-    QTimer::singleShot(0, this, [this] { askWriteBlockFile(); });
+    afterEvent([this] { askWriteBlockFile(); });
   } else if (prompt == QLatin1String(kReplacePrompt) && m_writeBlockFileChosen) {
-    QTimer::singleShot(0, this, [this] { giveWriteBlockAnswer(kReplacePrompt, QStringLiteral("yes")); });
+    afterEvent([this] { giveWriteBlockAnswer(kReplacePrompt, QStringLiteral("yes")); });
   } else if (prompt == QLatin1String(kVersionPrompt) && m_writeBlockFileChosen) {
-    QTimer::singleShot(0, this, [this] { giveWriteBlockAnswer(kVersionPrompt, m_writeBlockVersion); });
+    afterEvent([this] { giveWriteBlockAnswer(kVersionPrompt, m_writeBlockVersion); });
   }
 }
 

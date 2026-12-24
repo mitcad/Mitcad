@@ -212,7 +212,7 @@ echo "ok   the body geometry kept after a dimension added"
 # away from it.
 echo "--- Hide Above Sketch: a corner of the block is still picked"
 ui_mark
-ui_step "check Hide Above Sketch"        ui_click_logged "Palette paletteHideAbove"
+ui_step "clear Above Sketch"              ui_click_logged "Palette paletteShowAbove"
 ui_expect_new "Hide Above Sketch on" "on"
 ui_mark
 ui_step "sketch dimension (D)"           ui_key d
@@ -225,7 +225,7 @@ ui_expect_new "Projected the body vertex V{" "the corner projected"
 ui_expect_new "Added dimension k" "a distance to the corner"
 ui_expect_new "Sketch Sketch2: 2 linked projection(s)" "two linked projections"
 ui_mark
-ui_step "uncheck Hide Above Sketch"      ui_click_logged "Palette paletteHideAbove"
+ui_step "check Above Sketch"             ui_click_logged "Palette paletteShowAbove"
 ui_expect_new "Hide Above Sketch off" "off"
 
 echo "--- Between two block edges: driven"

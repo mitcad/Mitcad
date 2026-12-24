@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # The f3d designs parts' header lines in the check log: for every part of
-# f3d.corpus_designs (f3d.corpus_designs.1 to .8, tools/cli/f3d-designs.cmake)
+# f3d.corpus_designs (f3d.corpus_designs.1 to .16, tools/cli/f3d-designs.cmake)
 # that the corpus step's test runner ran, passed or not, the header line the
 # part printed first ("f3d designs: part N of M: …", its designs and its
 # limit), so that the check log names each part's designs without opening

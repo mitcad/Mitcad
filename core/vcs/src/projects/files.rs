@@ -34,6 +34,7 @@ use serde_json::{Value, json};
 use super::is_system_file;
 use super::listing::walk_from;
 use super::operations::{is_under, refuse, refused_answer};
+use super::reads::ProjectReads;
 use crate::remote::{Control, ErrorClass, RemoteError};
 use crate::{ProjectRepo, VcsError, io_error, is_design_file};
 
@@ -207,7 +208,9 @@ impl ProjectRepo {
 
     /// Whether the file at `full` (`relative` in the project, `metadata`
     /// its own) differs from `recorded`, its blob in the latest version
-    /// (None: not recorded, so it is).
+    /// (None: not recorded, so it is). `reads`: its digest is taken from an
+    /// earlier read of the project while the file is untouched since
+    /// (`reads.rs`, mitcad#6128).
     pub(crate) fn file_changed(
         &self,
         relative: &str,
@@ -215,6 +218,7 @@ impl ProjectRepo {
         metadata: &fs::Metadata,
         recorded: Option<ObjectId>,
         index: Option<&gix::index::File>,
+        reads: Option<&mut ProjectReads<'_>>,
     ) -> bool {
         let Some(blob) = recorded else {
             return true;
@@ -239,18 +243,24 @@ impl ProjectRepo {
                 return false;
             }
         }
-        let Ok(mut file) = fs::File::open(full) else {
-            return true;
+        let hash = || {
+            let mut file = fs::File::open(full).ok()?;
+            gix::objs::compute_stream_hash(
+                self.repo.object_hash(),
+                gix::objs::Kind::Blob,
+                &mut file,
+                metadata.len(),
+                &mut gix::progress::Discard,
+                &AtomicBool::new(false),
+            )
+            .ok()
+            .map(|id| id.to_string())
         };
-        let hashed = gix::objs::compute_stream_hash(
-            self.repo.object_hash(),
-            gix::objs::Kind::Blob,
-            &mut file,
-            metadata.len(),
-            &mut gix::progress::Discard,
-            &AtomicBool::new(false),
-        );
-        hashed.ok() != Some(blob)
+        let found = match reads {
+            Some(reads) => reads.digest(relative, "blob", metadata, hash),
+            None => hash(),
+        };
+        found != Some(blob.to_string())
     }
 
     /// `add_files`: copies `files` (paths of files anywhere) into `folder`
@@ -470,6 +480,7 @@ impl ProjectRepo {
                 &metadata,
                 recorded.get(relative).copied(),
                 index.as_ref(),
+                None,
             ) {
                 if metadata.len() > LARGE_FILE {
                     large.push(relative.clone());

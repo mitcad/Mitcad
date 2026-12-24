@@ -26,7 +26,7 @@ mkdir -p "$MITCAD_TEST_WORK"
 "$cli" run "$here/ui-scripts/sketch-halo-face.json" --save "$MITCAD_TEST_WORK/halo-face.mitcad" || exit 1
 # Preferences is the Settings window here (no OK): Cmd+W closes it.
 export MITCAD_TEST_PREFERENCES_DONE=ctrl+w
-MITCAD_TEST_INPUT=$here/ui-scripts/high-contrast-pointer.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$here/ui-scripts/high-contrast-pointer.mitcad-ui \
   ui_run_app high-contrast-pointer --ui=qt --no-recovery --no-mcp --open "$MITCAD_TEST_WORK/halo-face.mitcad"
 ui_expect_log '^Preferences: high-contrast pointer on$' 'the preference saved on'
 # Sketch pen pointer and Sketch precision cross off by default

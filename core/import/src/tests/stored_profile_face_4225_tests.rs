@@ -45,6 +45,11 @@ impl StoredGeometry<MockShape> for StoredFace {
 /// not hold, kept as the stored copy `copy`, along the direction the file
 /// stores.
 fn run(copy: &str) -> (Document<MockKernel>, DesignReport) {
+    run_after(copy, Vec::new())
+}
+
+/// [`run`] with the sketches `between` (items from 2 on) after the block.
+fn run_after(copy: &str, between: Vec<Value>) -> (Document<MockKernel>, DesignReport) {
     let face = json!({"kind": "face", "objectType": "BRepFace",
         "_f3d": {"recipe": "bounded_face",
                  "entities": [[{"tag": "12", "kind": 0, "ops": [357]}],
@@ -52,7 +57,7 @@ fn run(copy: &str) -> (Document<MockKernel>, DesignReport) {
                  "found": "the face is not in the history state",
                  "stored_copy": copy}});
     let lost = json!({
-        "index": 2, "name": "Extrude2", "objectType": "ExtrudeFeature",
+        "index": 2 + between.len(), "name": "Extrude2", "objectType": "ExtrudeFeature",
         "detail": {
             "operation": "NewBodyFeatureOperation",
             "profile": [face],
@@ -64,11 +69,12 @@ fn run(copy: &str) -> (Document<MockKernel>, DesignReport) {
         "_f3d": {"extrude": {"operation_code": 4, "extent_a": 1, "extent_b": 2,
                              "direction_vector": [0.0, 0.0, 1.0], "sides": [1, 0]}}
     });
-    let items = vec![
+    let mut items = vec![
         rectangle_sketch(0),
         extrude(1, 0, "NewBodyFeatureOperation", "d2"),
-        lost,
     ];
+    items.extend(between);
+    items.push(lost);
     let mut doc = Document::new(MockKernel::default());
     let report = import_design(
         &mut doc,
@@ -144,4 +150,30 @@ fn an_extrusion_of_a_lost_face_takes_its_stored_copy() {
         "{}",
         report.text()
     );
+}
+
+/// The same with a sketch of one line, which has no regions, between the
+/// block and the extrusion (mitcad#6282: an extrusion of a ring's face, the
+/// sketch before it empty, fell back with "its sketch has no profiles"). The
+/// extrusion names no sketch: it still takes its face.
+#[test]
+fn a_sketch_without_regions_before_it_leaves_an_extrusion_its_face() {
+    let mut line = rectangle_sketch(2);
+    let detail = line["detail"].as_object_mut().unwrap();
+    detail["points"].as_array_mut().unwrap().truncate(2);
+    detail["curves"].as_array_mut().unwrap().truncate(1);
+    detail["constraints"].as_array_mut().unwrap().truncate(1);
+    detail.remove("dimensions");
+    let (doc, report) = run_after("BREP.test.smb#475", vec![line]);
+    let text = report.text();
+    let item = &report.items[3];
+    assert_eq!(item.outcome, Outcome::Parametric, "{text}");
+    assert_eq!(item.input_provenance, Some(InputProvenance::Read), "{text}");
+    assert!(
+        item.note
+            .as_deref()
+            .is_some_and(|n| n.contains("the face as the file keeps it")),
+        "{text}"
+    );
+    assert_eq!(doc.bodies().len(), 2, "{text}");
 }

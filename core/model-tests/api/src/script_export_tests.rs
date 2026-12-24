@@ -20,7 +20,7 @@ use mitcad_model::ids::FeatureUid;
 use mitcad_model::kernel::BoundingBox;
 use mitcad_model::testing::MockKernel;
 use mitcad_model_api::classes::{ApiClass, command_class_with};
-use mitcad_model_api::script_export::{export_script, round_trip, script_text};
+use mitcad_model_api::script_export::{export_script, round_trip, script_text, unsolved_script};
 use mitcad_model_api::{DocumentApi, ScriptApi};
 
 const REGION: &str = "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}";
@@ -618,4 +618,40 @@ fn split_pieces_keep_their_ids_in_the_replay() {
     assert_eq!(doc.state().split_pieces_of(nine), None);
     command(&mut doc, json!({"cmd": "redo"}));
     assert!(doc.state().split_pieces_of(nine).is_some());
+}
+
+/// A round trip builds a script's design without the solves of its
+/// simulation studies: they, what keeps and uses their results, the
+/// expectations and the queries are left out, the design's own steps and
+/// the study stay.
+#[test]
+fn a_script_is_built_for_its_round_trip_without_its_solves() {
+    let block = json!({"cmd": "add_parameter", "name": "D", "expression": "20 mm", "unit": "mm"});
+    let study = json!({"cmd": "add_simulation_study", "kind": "airflow", "bodies": ["F1.b0"]});
+    let script = json!([
+        {"comment": "a bar in the wind"},
+        block,
+        study,
+        {"cmd": "solve_simulation_study", "name": "Airflow1", "gpu": false},
+        {"cmd": "keep_simulation_result", "name": "Airflow1", "result": "Thin"},
+        {"expect": {"query": {"query": "simulation_results", "study": "Airflow1"}, "result": {"solved": true}}},
+        {"cmd": "solve_simulation_range", "name": "Airflow1", "parameters": []},
+        {"cmd": "use_simulation_values", "name": "Airflow1", "step": 2},
+        {"query": {"query": "report"}},
+        {"cmd": "use_simulation_infill", "name": "Airflow1"},
+    ]);
+    let built = unsolved_script(&script.to_string()).unwrap().unwrap();
+    assert_eq!(
+        serde_json::from_str::<Value>(&built).unwrap(),
+        json!([
+            {"comment": "a bar in the wind"},
+            block,
+            study,
+            {"cmd": "use_simulation_infill", "name": "Airflow1"},
+        ])
+    );
+    // Nothing to leave out: the script runs as it is.
+    let plain = json!([block, {"expect": {"bodies": 0}}]);
+    assert_eq!(unsolved_script(&plain.to_string()).unwrap(), None);
+    assert!(unsolved_script("{}").is_err());
 }

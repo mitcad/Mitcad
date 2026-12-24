@@ -119,6 +119,22 @@ TopoDS_Face without_holes(const TopoDS_Face& face) {
   return outer;
 }
 
+// (mitcad#5928) A side surface that is one curve: every row of its poles
+// along the loft (V) lies at one point within kSewing, so that the face
+// would have no area. Two sections that share an edge (faces turned about
+// it), with no takeoff along it, loft such a side there.
+bool collapsed(const Surface& surface) {
+  for (int i = 1; i <= surface->NbUPoles(); ++i) {
+    const gp_Pnt first = surface->Pole(i, 1);
+    for (int j = 2; j <= surface->NbVPoles(); ++j) {
+      if (surface->Pole(i, j).Distance(first) > kSewing) {
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
 gp_Pnt centre_of(const TopoDS_Shape& shape) {
   if (shape.ShapeType() == TopAbs_VERTEX) {
     return BRep_Tool::Pnt(TopoDS::Vertex(shape));
@@ -1123,8 +1139,13 @@ struct Takeoffs {
 // its ends.
 // An open section (a chain of curves, mitcad#2345) has no corner at its
 // ends: there each end edge keeps its own takeoff.
+// `walls` (Keep Opening, mitcad#5928): a takeoff that vanishes at an end
+// of its edge (where the sections meet) has nothing to adjust there, and
+// the edge keeps its own takeoff towards that end (scaled as at its other
+// end), so that the takeoff grows from that end as the distance between
+// the sections' points does.
 std::vector<Field> with_corners(const std::vector<Curve>& curves, const std::vector<Field>& takeoff,
-                                const gp_Vec& axis, bool open = false) {
+                                const gp_Vec& axis, bool open = false, bool walls = false) {
   const std::size_t count = curves.size();
   std::vector<gp_Vec> corners(count + 1);
   corners[count] = takeoff[count - 1](curves[count - 1]->LastParameter());
@@ -1148,8 +1169,25 @@ std::vector<Field> with_corners(const std::vector<Curve>& curves, const std::vec
     const gp_Vec cb = open && j + 1 == count ? corners[count] : corners[(j + 1) % count];
     // Plain variables, not structured bindings: a lambda may capture those
     // only from C++20 on.
-    const std::pair<double, double> start = decompose(ca, d(u0), tangent(curve, u0));
-    const std::pair<double, double> end = decompose(cb, d(u1), tangent(curve, u1));
+    std::pair<double, double> start = decompose(ca, d(u0), tangent(curve, u0));
+    std::pair<double, double> end = decompose(cb, d(u1), tangent(curve, u1));
+    if (walls) {
+      // (mitcad#5928) Within 1e-9 of the edge's larger takeoff (or 1e-12
+      // mm over the span all along): none.
+      const double a = d(u0).Magnitude();
+      const double b = d(u1).Magnitude();
+      const double most = std::max(a, b);
+      const bool none_a = most <= 1.0e-12 || a <= 1.0e-9 * most;
+      const bool none_b = most <= 1.0e-12 || b <= 1.0e-9 * most;
+      if (none_a && none_b) {
+        start = {1.0, 0.0};
+        end = {1.0, 0.0};
+      } else if (none_a) {
+        start = end;
+      } else if (none_b) {
+        end = start;
+      }
+    }
     const double ka = start.first;
     const double la = start.second;
     const double kb = end.first;
@@ -1263,9 +1301,10 @@ gp_Vec towards(const gp_Dir& normal, const gp_Pnt& centre, const gp_Pnt& neighbo
   return n.Dot(gp_Vec(centre, neighbour)) < 0.0 ? -n : n;
 }
 
-// +1 when the section's curves run counter-clockwise about the normal.
-double turning(const std::vector<Curve>& curves, const gp_Vec& normal, const gp_Pnt& centre) {
-  double area = 0.0;
+// Twice the area the section's curves go round, along the normal they run
+// counter-clockwise about.
+gp_Vec area_round(const std::vector<Curve>& curves, const gp_Pnt& centre) {
+  gp_Vec area;
   gp_Vec previous;
   bool started = false;
   gp_Vec first;
@@ -1274,7 +1313,7 @@ double turning(const std::vector<Curve>& curves, const gp_Vec& normal, const gp_
       const double u = curve->FirstParameter() + (curve->LastParameter() - curve->FirstParameter()) * k / 16;
       const gp_Vec p(centre, curve->Value(u));
       if (started) {
-        area += previous.Crossed(p).Dot(normal);
+        area += previous.Crossed(p);
       } else {
         first = p;
         started = true;
@@ -1282,8 +1321,35 @@ double turning(const std::vector<Curve>& curves, const gp_Vec& normal, const gp_
       previous = p;
     }
   }
-  area += previous.Crossed(first).Dot(normal);
-  return area >= 0.0 ? 1.0 : -1.0;
+  area += previous.Crossed(first);
+  return area;
+}
+
+// +1 when the section's curves run counter-clockwise about the normal.
+double turning(const std::vector<Curve>& curves, const gp_Vec& normal, const gp_Pnt& centre) {
+  return area_round(curves, centre).Dot(normal) >= 0.0 ? 1.0 : -1.0;
+}
+
+// (mitcad#6357) Whether a closed section runs the same way round as the one
+// before it, both seen along the way from that one's centre to its own. A
+// loft whose sections go round a ring turns away from any one axis, so the
+// sections are compared pair by pair. Where that way lies in the plane of
+// either (sections beside or round one another in one plane) it does not
+// tell the sides of the plane apart: the sections' own normals do.
+bool same_way_round(const std::vector<Curve>& before, const gp_Pnt& before_centre, const std::vector<Curve>& here,
+                    const gp_Pnt& here_centre, double tolerance) {
+  constexpr double kInPlane = 1.0e-6;
+  const gp_Vec area_before = area_round(before, before_centre);
+  const gp_Vec area_here = area_round(here, here_centre);
+  const gp_Vec way(before_centre, here_centre);
+  const double along_before = area_before.Dot(way);
+  const double along_here = area_here.Dot(way);
+  const double length = way.Magnitude();
+  if (length <= tolerance || std::abs(along_before) <= kInPlane * length * area_before.Magnitude() ||
+      std::abs(along_here) <= kInPlane * length * area_here.Magnitude()) {
+    return area_before.Dot(area_here) >= 0.0;
+  }
+  return (along_before > 0.0) == (along_here > 0.0);
 }
 
 // (mitcad#2794) A section that is one whole circle, by the angle round it:
@@ -1725,17 +1791,37 @@ EndRows end_rows(const LoftEnd& condition, const SkinSection& section, const std
     if (axis.Magnitude() > 0.0) {
       axis.Normalize();
     }
-    // These takeoffs scale with the distance between the sections'
-    // corresponding vertices (a square face's corners to the next square's),
-    // not between their centres.
-    weight *= vertex_reach(strips, index, adjacent) / length;
-    for (std::size_t j = 0; j < curves.size(); ++j) {
-      const Curve curve = curves[j];
-      const Neighbour* neighbour = &neighbours[j];
-      takeoff.push_back([=](double u) { return neighbour->at(curve->Value(u)).across * weight; });
+    if (section.walls) {
+      // Keep Opening (mitcad#5928): as long as each point is from its
+      // corresponding point on the next section, so that the takeoff
+      // vanishes where the sections meet (an edge two faces turned about it
+      // share) and grows with the distance from there, the inner walls'
+      // and the outer walls' alike.
+      const double scale = weight / length;
+      for (std::size_t j = 0; j < curves.size(); ++j) {
+        const Curve curve = curves[j];
+        const Curve other = strips[j].curves[adjacent];
+        const gp_Pnt tip = next.tip;
+        const Neighbour* neighbour = &neighbours[j];
+        takeoff.push_back([=](double u) {
+          const gp_Pnt p = curve->Value(u);
+          const double reach = p.Distance(other.IsNull() ? tip : other->Value(u));
+          return neighbour->at(p).across * (scale * reach);
+        });
+      }
+    } else {
+      // These takeoffs scale with the distance between the sections'
+      // corresponding vertices (a square face's corners to the next
+      // square's), not between their centres.
+      weight *= vertex_reach(strips, index, adjacent) / length;
+      for (std::size_t j = 0; j < curves.size(); ++j) {
+        const Curve curve = curves[j];
+        const Neighbour* neighbour = &neighbours[j];
+        takeoff.push_back([=](double u) { return neighbour->at(curve->Value(u)).across * weight; });
+      }
     }
   }
-  std::vector<Field> first = with_corners(curves, takeoff, axis, here.open);
+  std::vector<Field> first = with_corners(curves, takeoff, axis, here.open, section.walls);
   // (mitcad#2794) By quarters round a whole circle, as the `.f3d` files'
   // lofts store a Direction end there; the takeoff itself kept for the far
   // end's rule.
@@ -1895,8 +1981,11 @@ void split_spans(Strip& strip) {
 // end by quarters (LoftEnd::quarters, mitcad#2794) between two whole
 // circles takes the rule by quarters of the conditioned circle instead
 // (by_quarters), as the stored lofts of circles do.
+//
+// `local_reach` (Keep Opening, mitcad#5928, SkinSection::walls): r is each
+// row's own chord length |c| instead, as the takeoffs are measured there.
 EndRows far_end(EndRows& near, const LoftEnd& condition, const std::vector<Strip>& strips, std::size_t index,
-                std::size_t far, double length) {
+                std::size_t far, double length, bool local_reach = false) {
   // Along the loft's parameter from the conditioned end to the far one.
   const double along = index < far ? 1.0 : -1.0;
   const double weight = condition.weight;
@@ -1936,7 +2025,8 @@ EndRows far_end(EndRows& near, const LoftEnd& condition, const std::vector<Strip
       if (l.d0.Magnitude() > Precision::Confusion()) {
         l.unit = l.d0.Normalized();
         const double on = l.c.Dot(l.unit);
-        const double part = weight > 1.0 ? on - (weight - 1.0) * std::max(0.0, on - reach / weight) : on;
+        const double r = local_reach ? l.c.Magnitude() : reach;
+        const double part = weight > 1.0 ? on - (weight - 1.0) * std::max(0.0, on - r / weight) : on;
         l.d1 = (l.c - l.unit * on) * 2 + l.unit * part;
       }
       return l;
@@ -3093,32 +3183,97 @@ double at_length(const Curve& curve, double length) {
 // The sections matched from their rails, where OCCT's matching does not
 // keep the rails at corresponding vertices (a circle to a circle cut by a
 // chord, a circle to a rectangle with rails meeting its edges' middles):
-// every section runs the same way round the loft's axis and starts at rail
-// 1's hit point; between each pair of neighbouring rails the sections'
-// edges are cut by arc length until they have as many edges, each over the
-// same share of the way from one rail to the next. So the rails run
-// through corresponding vertices whatever the sections' own edges. `split`
-// are the sections' wires split at the rails' hits, `origins` their edges'
-// source edges; `wires` gets each section's wire of the matched edges (for
-// its cap), and each rail its vertex.
+// every section runs the same way round as the one before it
+// (same_way_round) and starts at rail 1's hit point; between each pair of
+// neighbouring rails the sections' edges are cut by arc length until they
+// have as many edges, each over the same share of the way from one rail to
+// the next. So the rails run through corresponding vertices whatever the
+// sections' own edges. `split` are the sections' wires split at the rails'
+// hits, `origins` their edges' source edges; `wires` gets each section's wire of the matched edges (for
+// its cap), and each rail its vertex. `hits`: per rail, its hit on each
+// section; `vertices` gets per rail the vertex it runs through.
+//
+// (mitcad#4669) Matching points (`points`): the same with each match's
+// points as a rail's hits, without a rail; the refusals name the points.
+//
+// (mitcad#6198) Matching points of open sections (`points->open`): nothing
+// goes round. The points say which end of a section meets which end of the
+// first: two matches or more by their order along it, one match at an end
+// of the sections by that end; one match between the ends leaves it to the
+// kernel's own matching of open wires (kernel_starts), as without matching
+// points, turned round by Reverse Edge Pairing. The stretches before the
+// first point and after the last one are matched by arc length as those
+// between two points, and a point at an end meets ends only.
+struct PointMatching {
+  std::vector<std::size_t> numbers; // the matches' numbers in words; empty: 1, 2, ...
+  bool open = false;
+  bool reverse_pairing = false; // one match between the ends of open sections
+  // The sections matched, by their places among all the loft's (its point
+  // sections are not matched), and how many it has.
+  std::vector<std::size_t> places;
+  std::size_t sections = 0;
+  std::string words(std::size_t i) const {
+    return place_words(places.at(i), sections, open ? "section" : "profile");
+  }
+  std::string section(std::size_t i) const { return "section " + std::to_string(places.at(i) + 1); }
+  std::string number(std::size_t m) const { return std::to_string(numbers.empty() ? m + 1 : numbers.at(m)); }
+};
+
+// Where each open section starts once OCCT's matching of open wires has
+// turned it to its previous one (BRepFill_CompatibleWires::SearchOrigin).
+std::vector<gp_Pnt> kernel_starts(const std::vector<SkinSection>& sections) {
+  const char* const failed = "the sections could not be matched at their matching points";
+  NCollection_Sequence<TopoDS_Shape> wires;
+  for (const SkinSection& section : sections) {
+    wires.Append(section.shape);
+  }
+  BRepFill_CompatibleWires compatible(wires);
+  compatible.Perform();
+  if (!compatible.IsDone()) {
+    throw std::runtime_error(failed);
+  }
+  std::vector<gp_Pnt> starts;
+  for (std::size_t i = 0; i < sections.size(); ++i) {
+    const std::vector<TopoDS_Edge> edges =
+        wire_edges(TopoDS::Wire(compatible.Shape().Value(static_cast<int>(i) + 1)));
+    if (edges.empty()) {
+      throw std::runtime_error(failed);
+    }
+    const Curve curve = edge_curve(edges.front());
+    starts.push_back(curve->Value(curve->FirstParameter()));
+  }
+  return starts;
+}
+
 std::vector<Matched> match_along_rails(const std::vector<SkinSection>& sections,
                                        const NCollection_Sequence<TopoDS_Shape>& split,
                                        const std::vector<std::vector<std::pair<TopoDS_Edge, TopoDS_Edge>>>& origins,
-                                       std::vector<Rail>& rails, double tolerance, std::vector<TopoDS_Wire>& wires) {
+                                       const std::vector<std::vector<gp_Pnt>>& hits, std::vector<int>& vertices,
+                                       double tolerance, std::vector<TopoDS_Wire>& wires,
+                                       const PointMatching* points = nullptr) {
   const std::size_t count = sections.size();
-  const std::size_t rail_count = rails.size();
+  const bool open = points != nullptr && points->open;
+  const std::size_t rail_count = hits.size();
+  vertices.assign(rail_count, -1);
+  const char* const failed = points ? "the sections could not be matched at their matching points"
+                                    : "the sections could not be matched along their rails";
   struct Ring {
     std::vector<Curve> curves;
     std::vector<TopoDS_Edge> sources;
-    std::vector<std::size_t> at; // per rail, the curve it starts
+    // Per rail, the curve it starts; on an open section's far end the
+    // number of its curves (mitcad#6198).
+    std::vector<std::size_t> at;
   };
-  gp_Vec axis(centre_of(sections.front().shape), centre_of(sections.back().shape));
-  if (axis.Magnitude() <= tolerance) {
-    axis = sections.front().normal ? gp_Vec(*sections.front().normal) : gp_Vec(0, 0, 1);
-  }
+  const auto reverse_ring = [](Ring& ring) {
+    std::reverse(ring.curves.begin(), ring.curves.end());
+    std::reverse(ring.sources.begin(), ring.sources.end());
+    for (Curve& curve : ring.curves) {
+      curve->Reverse();
+    }
+  };
   std::vector<Ring> rings(count);
   std::vector<std::size_t> order; // the rails in their order round the first section
-  double sense = 0.0;
+  std::vector<gp_Pnt> starts; // of open sections, asked once (kernel_starts)
   for (std::size_t i = 0; i < count; ++i) {
     Ring& ring = rings[i];
     for (const TopoDS_Edge& edge : wire_edges(TopoDS::Wire(split.Value(static_cast<int>(i) + 1)))) {
@@ -3132,19 +3287,14 @@ std::vector<Matched> match_along_rails(const std::vector<SkinSection>& sections,
       }
       ring.sources.push_back(source);
     }
-    // The same way round the axis as the first section.
-    const double turn = turning(ring.curves, axis, centre_of(sections[i].shape));
-    if (i == 0) {
-      sense = turn;
-    } else if (turn != sense) {
-      std::reverse(ring.curves.begin(), ring.curves.end());
-      std::reverse(ring.sources.begin(), ring.sources.end());
-      for (Curve& curve : ring.curves) {
-        curve->Reverse();
-      }
+    if (!open && i > 0 &&
+        !same_way_round(rings[i - 1].curves, centre_of(sections[i - 1].shape), ring.curves,
+                        centre_of(sections[i].shape), tolerance)) {
+      reverse_ring(ring);
     }
     const auto find = [&](const gp_Pnt& hit) {
-      std::size_t found = ring.curves.size();
+      const std::size_t none = ring.curves.size() + 1;
+      std::size_t found = none;
       double nearest = 2 * tolerance;
       for (std::size_t j = 0; j < ring.curves.size(); ++j) {
         const Curve& curve = ring.curves[j];
@@ -3154,22 +3304,38 @@ std::vector<Matched> match_along_rails(const std::vector<SkinSection>& sections,
           found = j;
         }
       }
-      if (found == ring.curves.size()) {
-        throw std::runtime_error("the sections could not be matched along their rails");
+      if (open && !ring.curves.empty()) {
+        const Curve& curve = ring.curves.back();
+        if (curve->Value(curve->LastParameter()).Distance(hit) <= nearest) {
+          found = ring.curves.size();
+        }
+      }
+      if (found == none) {
+        throw std::runtime_error(failed);
       }
       return found;
     };
     // From rail 1's hit.
-    const std::size_t start = find(rails.front().hits[i]);
-    std::rotate(ring.curves.begin(), ring.curves.begin() + static_cast<std::ptrdiff_t>(start), ring.curves.end());
-    std::rotate(ring.sources.begin(), ring.sources.begin() + static_cast<std::ptrdiff_t>(start),
-                ring.sources.end());
-    for (const Rail& rail : rails) {
-      ring.at.push_back(find(rail.hits[i]));
+    if (!open) {
+      const std::size_t start = find(hits.front()[i]);
+      std::rotate(ring.curves.begin(), ring.curves.begin() + static_cast<std::ptrdiff_t>(start), ring.curves.end());
+      std::rotate(ring.sources.begin(), ring.sources.begin() + static_cast<std::ptrdiff_t>(start),
+                  ring.sources.end());
+    }
+    for (const std::vector<gp_Pnt>& rail : hits) {
+      ring.at.push_back(find(rail[i]));
     }
     for (std::size_t r = 0; r < rail_count; ++r) {
       for (std::size_t s = 0; s < r; ++s) {
         if (ring.at[s] == ring.at[r]) {
+          if (points) {
+            throw std::invalid_argument(placed_error(
+                "matching points " + points->number(s) + " and " + points->number(r) +
+                    " are at the same place on " + points->words(i),
+                "matching points " + points->number(s) + " and " + points->number(r) +
+                    " are at the same place on " + points->section(i),
+                {point_place(hits[r][i])}));
+          }
           throw std::invalid_argument("rails " + std::to_string(s + 1) + " and " + std::to_string(r + 1) +
                                       " meet the sections at the same points");
         }
@@ -3180,22 +3346,117 @@ std::vector<Matched> match_along_rails(const std::vector<SkinSection>& sections,
       here[r] = r;
     }
     std::sort(here.begin(), here.end(), [&](std::size_t a, std::size_t b) { return ring.at[a] < ring.at[b]; });
+    if (open && i > 0) {
+      // Which end meets the first section's start (mitcad#6198).
+      const Ring& front = rings.front();
+      const auto at_an_end = [](const Ring& of) {
+        return of.at.front() == 0 || of.at.front() == of.curves.size();
+      };
+      bool turn = false;
+      if (rail_count > 1) {
+        turn = std::equal(here.rbegin(), here.rend(), order.begin());
+      } else if (at_an_end(front) || at_an_end(ring)) {
+        turn = at_an_end(front) && at_an_end(ring) && (front.at.front() == 0) != (ring.at.front() == 0);
+      } else {
+        if (starts.empty()) {
+          starts = kernel_starts(sections);
+        }
+        const auto from_its_start = [&](const Ring& of, std::size_t k) {
+          const Curve& head = of.curves.front();
+          const Curve& tail = of.curves.back();
+          return starts[k].Distance(head->Value(head->FirstParameter())) <=
+                 starts[k].Distance(tail->Value(tail->LastParameter()));
+        };
+        turn = (from_its_start(front, 0) != from_its_start(ring, i)) != points->reverse_pairing;
+      }
+      if (turn) {
+        reverse_ring(ring);
+        for (std::size_t& at : ring.at) {
+          at = ring.curves.size() - at;
+        }
+        std::reverse(here.begin(), here.end());
+      }
+    }
     if (i == 0) {
       order = here;
     } else if (here != order) {
+      if (open) {
+        throw std::invalid_argument(placed_error(
+            "the matching points lie in another order along " + points->words(i) + " than along " +
+                points->words(0),
+            "the matching points lie in another order along " + points->section(i) + " than along " +
+                points->section(0)));
+      }
+      if (points) {
+        throw std::invalid_argument(placed_error(
+            "the matching points lie in another order round " + points->words(i) + " than round " +
+                points->words(0),
+            "the matching points lie in another order round " + points->section(i) + " than round " +
+                points->section(0)));
+      }
       throw std::invalid_argument(placed_error(
           "the rails meet " + profile_words(i, count) + " in another order round it than the first profile",
           "the rails meet section " + std::to_string(i + 1) + " in another order round it than section 1"));
+    }
+    if (open && i > 0) {
+      // A point at an end meets ends: before the first point and after the
+      // last one every section runs on, or none does (mitcad#6198).
+      for (const bool at_start : {true, false}) {
+        const std::size_t m = at_start ? order.front() : order.back();
+        const auto ends = [&](const Ring& of) { return of.at[m] == (at_start ? 0 : of.curves.size()); };
+        if (ends(ring) == ends(rings.front())) {
+          continue;
+        }
+        const std::size_t ended = ends(ring) ? i : 0;
+        const std::size_t inside = ends(ring) ? 0 : i;
+        throw std::invalid_argument(placed_error(
+            "matching point " + points->number(m) + " is at an end of " + points->words(ended) +
+                " and between the ends of " + points->words(inside) +
+                "; an end of a section meets an end of the next",
+            "matching point " + points->number(m) + " is at an end of " + points->section(ended) +
+                " and between the ends of " + points->section(inside),
+            {point_place(hits[m][ended]), point_place(hits[m][inside])}));
+      }
     }
   }
 
   std::vector<Matched> matched(count);
   for (std::size_t i = 0; i < count; ++i) {
     matched[i].centre = centre_of(sections[i].shape);
+    matched[i].open = open;
   }
-  // Between each pair of neighbouring rails (one rail: all the way round).
+  // The stretches of the sections: between each pair of neighbouring rails
+  // (one rail: all the way round), on open sections also from their start to
+  // the first point and from the last one to their end. Per section the
+  // curves [first, second) of its ring; the rail it starts at, if any.
+  struct Stretch {
+    std::optional<std::size_t> rail;
+    std::vector<std::pair<std::size_t, std::size_t>> curves;
+  };
+  std::vector<Stretch> stretches;
+  if (open && rings.front().at[order.front()] > 0) {
+    Stretch leading;
+    for (const Ring& ring : rings) {
+      leading.curves.emplace_back(0, ring.at[order.front()]);
+    }
+    stretches.push_back(std::move(leading));
+  }
   for (std::size_t s = 0; s < rail_count; ++s) {
-    rails[order[s]].vertex = static_cast<int>(matched.front().curves.size());
+    if (rings.front().at[order[s]] == rings.front().curves.size()) {
+      continue; // at the open sections' far ends: nothing runs on
+    }
+    Stretch stretch;
+    stretch.rail = order[s];
+    for (const Ring& ring : rings) {
+      stretch.curves.emplace_back(ring.at[order[s]],
+                                  s + 1 < rail_count ? ring.at[order[s + 1]] : ring.curves.size());
+    }
+    stretches.push_back(std::move(stretch));
+  }
+  for (const Stretch& stretch : stretches) {
+    if (stretch.rail) {
+      vertices[*stretch.rail] = static_cast<int>(matched.front().curves.size());
+    }
     // Each section's edges there, their lengths, and where they end as
     // shares of the way.
     struct Break {
@@ -3208,8 +3469,7 @@ std::vector<Matched> match_along_rails(const std::vector<SkinSection>& sections,
     std::vector<Break> breaks;
     for (std::size_t i = 0; i < count; ++i) {
       const Ring& ring = rings[i];
-      const std::size_t begin = ring.at[order[s]];
-      const std::size_t end = s + 1 < rail_count ? ring.at[order[s + 1]] : ring.curves.size();
+      const auto [begin, end] = stretch.curves[i];
       for (std::size_t j = begin; j < end; ++j) {
         lengths[i].push_back(curve_length(ring.curves[j]));
         totals[i] += lengths[i].back();
@@ -3218,7 +3478,7 @@ std::vector<Matched> match_along_rails(const std::vector<SkinSection>& sections,
         }
       }
       if (totals[i] <= 0.0) {
-        throw std::runtime_error("the sections could not be matched along their rails");
+        throw std::runtime_error(failed);
       }
     }
     for (Break& b : breaks) {
@@ -3240,7 +3500,7 @@ std::vector<Matched> match_along_rails(const std::vector<SkinSection>& sections,
     }
     for (std::size_t i = 0; i < count; ++i) {
       const Ring& ring = rings[i];
-      const std::size_t begin = ring.at[order[s]];
+      const std::size_t begin = stretch.curves[i].first;
       // The cuts along this section: its own vertices, and the other
       // sections' at their mean share.
       std::vector<double> cuts;
@@ -3274,7 +3534,7 @@ std::vector<Matched> match_along_rails(const std::vector<SkinSection>& sections,
             Curve piece = Handle(Geom_BSplineCurve)::DownCast(curve->Copy());
             if (u0 > curve->FirstParameter() || u1 < curve->LastParameter()) {
               if (u1 - u0 <= Precision::PConfusion()) {
-                throw std::runtime_error("the sections could not be matched along their rails");
+                throw std::runtime_error(failed);
               }
               piece->Segment(u0, u1);
             }
@@ -3285,7 +3545,7 @@ std::vector<Matched> match_along_rails(const std::vector<SkinSection>& sections,
           edge_start = edge_end;
         }
         if (!done) {
-          throw std::runtime_error("the sections could not be matched along their rails");
+          throw std::runtime_error(failed);
         }
         from = to;
       }
@@ -3297,33 +3557,178 @@ std::vector<Matched> match_along_rails(const std::vector<SkinSection>& sections,
     }
   }
 
+  for (int& vertex : vertices) {
+    if (vertex < 0) { // at the open sections' far ends
+      vertex = static_cast<int>(matched.front().curves.size());
+    }
+  }
+
   // Each section's edges, joined at shared vertices into its wire.
   wires.assign(count, TopoDS_Wire());
   BRep_Builder builder;
   for (std::size_t i = 0; i < count; ++i) {
     Matched& m = matched[i];
     const std::size_t n = m.curves.size();
-    std::vector<TopoDS_Vertex> vertices(n);
-    for (std::size_t k = 0; k < n; ++k) {
-      const gp_Pnt p = m.curves[k]->Value(m.curves[k]->FirstParameter());
-      const Curve& before = m.curves[(k + n - 1) % n];
-      const double gap = before->Value(before->LastParameter()).Distance(p);
-      builder.MakeVertex(vertices[k], p, std::max(Precision::Confusion(), 2 * gap));
+    // (An open section has a vertex at each end, mitcad#6198.)
+    const std::size_t corners = open ? n + 1 : n;
+    std::vector<TopoDS_Vertex> ends(corners);
+    for (std::size_t k = 0; k < corners; ++k) {
+      const gp_Pnt p = k < n ? m.curves[k]->Value(m.curves[k]->FirstParameter())
+                             : m.curves.back()->Value(m.curves.back()->LastParameter());
+      double gap = 0.0;
+      if (!open || (k > 0 && k < n)) {
+        const Curve& before = m.curves[(k + n - 1) % n];
+        gap = before->Value(before->LastParameter()).Distance(p);
+      }
+      if (open && gap > 2 * tolerance) {
+        throw std::runtime_error(failed);
+      }
+      builder.MakeVertex(ends[k], p, std::max(Precision::Confusion(), 2 * gap));
     }
     builder.MakeWire(wires[i]);
     for (std::size_t k = 0; k < n; ++k) {
       const Curve& curve = m.curves[k];
-      BRepBuilderAPI_MakeEdge edge(curve, vertices[k], vertices[(k + 1) % n], curve->FirstParameter(),
+      BRepBuilderAPI_MakeEdge edge(curve, ends[k], ends[(k + 1) % corners], curve->FirstParameter(),
                                    curve->LastParameter());
       if (!edge.IsDone()) {
-        throw std::runtime_error("the sections could not be matched along their rails");
+        throw std::runtime_error(failed);
       }
       m.edges.push_back(edge.Edge());
       builder.Add(wires[i], edge.Edge());
     }
-    wires[i].Closed(true);
+    wires[i].Closed(!open);
   }
   return matched;
+}
+
+// Whether the loft's sections are open chains of curves (mitcad#2345), all
+// of them but points; a solid's are closed, whatever their wires say.
+bool open_sections(const std::vector<SkinSection>& sections, bool solid) {
+  const auto is_open = [](const SkinSection& section) {
+    return section.point ||
+           (section.shape.ShapeType() == TopAbs_WIRE && !BRep_Tool::IsClosed(section.shape));
+  };
+  return !solid && std::all_of(sections.begin(), sections.end(), is_open) &&
+         std::any_of(sections.begin(), sections.end(), [](const SkinSection& s) { return !s.point; });
+}
+
+// The sections' size and how near a point is on one of their vertices.
+double sections_size(const std::vector<SkinSection>& sections) {
+  Bnd_Box box;
+  for (const SkinSection& section : sections) {
+    BRepBndLib::Add(section.shape, box);
+  }
+  return box.IsVoid() ? 1.0 : std::sqrt(box.SquareExtent());
+}
+
+double sections_tolerance(double size) { return std::max(1.0e-4, 1.0e-6 * size); }
+
+// The sections matched at matching points (mitcad#4669; open ones
+// mitcad#6198), each match's points on the sections as rails' hits
+// (match_along_rails), and each section's wire of the matched edges (none
+// for a point section, which stays as it is).
+struct AtPoints {
+  std::vector<Matched> matched;
+  std::vector<TopoDS_Wire> wires;
+};
+
+AtPoints match_at_points(const std::vector<SkinSection>& sections, const SkinExtra& extra, bool solid,
+                         bool reverse_pairing) {
+  const std::size_t count = sections.size();
+  const double tolerance = sections_tolerance(sections_size(sections));
+  PointMatching points;
+  points.numbers = extra.numbers;
+  points.open = open_sections(sections, solid);
+  points.reverse_pairing = reverse_pairing;
+  std::vector<std::size_t> kept; // the sections that are not points
+  for (std::size_t i = 0; i < count; ++i) {
+    if (!sections[i].point) {
+      kept.push_back(i);
+    }
+  }
+  points.places = kept;
+  points.sections = count;
+  // Each match's points on the sections (per match a point per section
+  // kept), within the model's geometric tolerance (mitcad#224); on an open
+  // section a point that near one of its ends is the end.
+  t_loft_step = "finding the matching points on the sections";
+  constexpr double kOnSection = 0.01;
+  const std::string noun = solid ? "profile" : "section";
+  std::vector<std::vector<gp_Pnt>> hits;
+  for (std::size_t m = 0; m < extra.matches.size(); ++m) {
+    const std::vector<gp_Pnt>& given = extra.matches[m];
+    const std::string which = "matching point " + points.number(m);
+    if (given.size() != count) {
+      throw std::invalid_argument(which + " has no point on every " + noun);
+    }
+    std::vector<gp_Pnt> on;
+    for (const std::size_t i : kept) {
+      // The vertex first: as an argument here it reads as a parameter's declaration.
+      const TopoDS_Shape at = BRepBuilderAPI_MakeVertex(given[i]).Shape();
+      BRepExtrema_DistShapeShape distance(at, sections[i].shape);
+      if (!distance.IsDone() || distance.NbSolution() == 0 || distance.Value() > kOnSection) {
+        const double off = distance.IsDone() && distance.NbSolution() > 0 ? distance.Value() : -1.0;
+        throw std::invalid_argument(placed_error(
+            which + " does not lie on " + place_words(i, count, noun),
+            which + " does not lie on section " + std::to_string(i + 1) +
+                (off >= 0.0 ? " (it is " + distance_words(off) + " mm off it)" : std::string()),
+            {point_place(given[i])}));
+      }
+      gp_Pnt hit = distance.PointOnShape2(1);
+      if (points.open) {
+        const std::vector<TopoDS_Edge> edges = wire_edges(TopoDS::Wire(sections[i].shape));
+        if (!edges.empty()) {
+          const Curve head = edge_curve(edges.front());
+          const Curve tail = edge_curve(edges.back());
+          const gp_Pnt start = head->Value(head->FirstParameter());
+          const gp_Pnt end = tail->Value(tail->LastParameter());
+          const gp_Pnt& nearer = given[i].Distance(start) <= given[i].Distance(end) ? start : end;
+          if (given[i].Distance(nearer) <= kOnSection) {
+            hit = nearer;
+          }
+        }
+      }
+      on.push_back(hit);
+    }
+    hits.push_back(std::move(on));
+  }
+  // The sections split at the points, then matched.
+  t_loft_step = "matching the sections at their matching points";
+  std::vector<SkinSection> some;
+  NCollection_Sequence<TopoDS_Shape> split;
+  std::vector<std::vector<std::pair<TopoDS_Edge, TopoDS_Edge>>> origins(kept.size());
+  for (std::size_t s = 0; s < kept.size(); ++s) {
+    const SkinSection& section = sections[kept[s]];
+    some.push_back(section);
+    std::vector<gp_Pnt> here;
+    for (const std::vector<gp_Pnt>& match : hits) {
+      here.push_back(match[s]);
+    }
+    const TopoDS_Wire wire = TopoDS::Wire(section.shape);
+    split.Append(without_seam(wire, split_at(wire, here, tolerance, origins[s], points.open), here, tolerance,
+                              origins[s]));
+  }
+  std::vector<int> vertices;
+  std::vector<TopoDS_Wire> wires;
+  const std::vector<Matched> some_matched =
+      match_along_rails(some, split, origins, hits, vertices, tolerance, wires, &points);
+  AtPoints result;
+  result.matched.assign(count, Matched{});
+  result.wires.assign(count, TopoDS_Wire());
+  for (std::size_t s = 0; s < kept.size(); ++s) {
+    result.matched[kept[s]] = some_matched[s];
+    result.wires[kept[s]] = wires[s];
+  }
+  for (std::size_t i = 0; i < count; ++i) {
+    if (sections[i].point) {
+      Matched& m = result.matched[i];
+      m.point = true;
+      m.open = points.open;
+      m.tip = BRep_Tool::Pnt(TopoDS::Vertex(sections[i].shape));
+      m.centre = m.tip;
+    }
+  }
+  return result;
 }
 
 // A side surface that closes on itself round the sections, continuous in
@@ -3545,7 +3950,8 @@ std::optional<std::vector<Curve>> on_one_basis(const std::vector<Curve>& pieces)
 std::vector<Surface> skin_surfaces(const std::vector<Matched>& matched, const std::vector<SkinSection>& sections,
                                    const LoftEnd& start, const LoftEnd& end, const std::vector<double>& v,
                                    bool plain, bool closed, bool railed, const Speeds& start_speeds = Speeds(),
-                                   const Speeds& end_speeds = Speeds()) {
+                                   const Speeds& end_speeds = Speeds(),
+                                   const std::vector<std::optional<gp_Dir>>& crossing = {}) {
   const std::size_t count = matched.size();
   const auto first = std::find_if(matched.begin(), matched.end(), [](const Matched& m) { return !m.point; });
   const std::size_t edge_count = first->curves.size();
@@ -3644,7 +4050,8 @@ std::vector<Surface> skin_surfaces(const std::vector<Matched>& matched, const st
           const double a = strip.weights[i](k);
           const double b = strip.weights[reference](k);
           if (std::abs(a - b) > 1.0e-12 * std::max(1.0, std::abs(b))) {
-            return skin_surfaces(matched, sections, start, end, v, true, closed, railed, start_speeds, end_speeds);
+            return skin_surfaces(matched, sections, start, end, v, true, closed, railed, start_speeds, end_speeds,
+                                 crossing);
           }
         }
       }
@@ -3675,9 +4082,9 @@ std::vector<Surface> skin_surfaces(const std::vector<Matched>& matched, const st
     ends = end_rows(end, sections.back(), matched, strips, count - 1, count - 2, v[count - 1] - v[count - 2], "end",
                     end_speeds);
     if (count == 2 && starts.order > 0 && ends.order == 0) {
-      ends = far_end(starts, start, strips, 0, 1, v[1] - v[0]);
+      ends = far_end(starts, start, strips, 0, 1, v[1] - v[0], sections.front().walls);
     } else if (count == 2 && ends.order > 0 && starts.order == 0) {
-      starts = far_end(ends, end, strips, 1, 0, v[1] - v[0]);
+      starts = far_end(ends, end, strips, 1, 0, v[1] - v[0], sections.front().walls);
     }
   };
   rows_of_ends();
@@ -3723,15 +4130,46 @@ std::vector<Surface> skin_surfaces(const std::vector<Matched>& matched, const st
   t_loft_step = "interpolating the surfaces along the loft";
   const bool hermite = closed || (!railed && count >= 3 && starts.order == 0 && ends.order == 0);
   const bool blended = !hermite && railed && count >= 3;
+  // (mitcad#4669) Inner sections crossed at right angles: at every pole row
+  // the derivative across the section is the one the Hermite form takes
+  // there (the parabola's through the neighbouring sections' poles), turned
+  // onto the section's normal towards the next section, its part along the
+  // normal kept; the weights stay still there, so the derivative carries
+  // over to the rational surface.
+  std::vector<bool> crossed(count, false);
+  for (std::size_t i = 1; i + 1 < count; ++i) {
+    crossed[i] = i < crossing.size() && crossing[i].has_value();
+  }
+  const bool any_crossed = std::find(crossed.begin(), crossed.end(), true) != crossed.end();
+  const auto crossing_derivative = [&](const Strip& strip, int k, std::size_t i) {
+    const double a = v[i] - v[i - 1];
+    const double b = v[i + 1] - v[i];
+    const gp_Vec left = gp_Vec(strip.poles[i - 1](k), strip.poles[i](k)) / a;
+    const gp_Vec right = gp_Vec(strip.poles[i](k), strip.poles[i + 1](k)) / b;
+    const gp_Vec natural = (left * b + right * a) / (a + b);
+    gp_Vec normal(*crossing[i]);
+    if (normal.Dot(gp_Vec(matched[i - 1].centre, matched[i + 1].centre)) < 0.0) {
+      normal.Reverse();
+    }
+    const double along = natural.Dot(normal);
+    if (!(along > 1.0e-9)) {
+      throw std::invalid_argument(placed_error(
+          "the loft runs back through " + profile_words(i, count) + ", so it cannot cross it at right angles",
+          "the loft runs back through section " + std::to_string(i + 1) +
+              ", so it cannot cross it at right angles",
+          {point_place(strip.poles[i](k))}));
+    }
+    return normal * along;
+  };
   std::optional<EndInterpolation> derived;
   std::optional<HermiteInterpolation> piecewise;
   std::optional<BlendInterpolation> blend;
   if (hermite) {
-    piecewise.emplace(v, closed);
+    piecewise.emplace(v, closed, any_crossed);
   } else if (blended) {
     blend.emplace(v, starts.order, ends.order);
   } else {
-    derived.emplace(v, starts.order, ends.order);
+    derived.emplace(v, starts.order, ends.order, crossed);
   }
   const int v_degree = hermite ? piecewise->degree() : blended ? blend->degree() : derived->degree();
   const int columns = hermite ? piecewise->pole_count() : blended ? blend->pole_count() : derived->pole_count();
@@ -3748,11 +4186,32 @@ std::vector<Surface> skin_surfaces(const std::vector<Matched>& matched, const st
     bool rational = false;
     for (int k = 1; k <= rows; ++k) {
       std::array<std::vector<double>, 4> solved;
+      // The derivatives across the sections crossed at right angles
+      // (mitcad#4669).
+      std::vector<std::optional<gp_Vec>> across(count);
+      for (std::size_t i = 0; i < count; ++i) {
+        if (crossed[i]) {
+          across[i] = crossing_derivative(strip, k, i);
+        }
+      }
       for (int c = 0; c < 4; ++c) {
         std::vector<double> values;
         for (std::size_t i = 0; i < count; ++i) {
           const double w = strip.weights[i](k);
           values.push_back(c < 3 ? strip.poles[i](k).Coord(c + 1) * w : w);
+        }
+        // In homogeneous coordinates: the weight's derivative 0.
+        std::vector<std::optional<double>> given;
+        std::vector<double> inner;
+        if (any_crossed) {
+          given.assign(count, std::nullopt);
+          for (std::size_t i = 0; i < count; ++i) {
+            if (across[i]) {
+              const double d = c < 3 ? across[i]->Coord(c + 1) * strip.weights[i](k) : 0.0;
+              given[i] = d;
+              inner.push_back(d);
+            }
+          }
         }
         const auto derivatives = [&](const EndRows& rows_of, std::size_t i) {
           std::vector<double> d;
@@ -3767,13 +4226,13 @@ std::vector<Surface> skin_surfaces(const std::vector<Matched>& matched, const st
           return d;
         };
         if (hermite) {
-          solved[static_cast<std::size_t>(c)] = piecewise->solve(values);
+          solved[static_cast<std::size_t>(c)] = piecewise->solve(values, given);
         } else if (blended) {
           solved[static_cast<std::size_t>(c)] =
               blend->solve(values, derivatives(starts, 0), derivatives(ends, count - 1));
         } else {
           solved[static_cast<std::size_t>(c)] =
-              derived->solve(values, derivatives(starts, 0), derivatives(ends, count - 1));
+              derived->solve(values, derivatives(starts, 0), derivatives(ends, count - 1), inner);
         }
       }
       for (int l = 1; l <= columns; ++l) {
@@ -4206,10 +4665,56 @@ void trace_pieces(const std::vector<Matched>& matched) {
   }
 }
 
+// --- Inner sections crossed at right angles along rails (mitcad#6198)
+
+// How far the loft may lean from the normal of a section crossed at right
+// angles (radians), as a Perpendicular end's.
+constexpr double kCrossingAngle = 1.0e-6;
+
+// The normal of crossed section i, towards the next section.
+gp_Vec crossing_normal(const gp_Dir& plane, const std::vector<Matched>& matched, std::size_t i) {
+  return towards(plane, matched[i - 1].centre, matched[i + 1].centre);
+}
+
+// The unit directions of a rail at section i, towards the next section: one,
+// or where two of its edges meet there one of each.
+std::vector<gp_Vec> rail_directions(const Rail& rail, std::size_t i) {
+  const double s = rail.lengths[i];
+  const bool ahead = rail.lengths.back() > rail.lengths.front();
+  std::vector<gp_Vec> directions;
+  for (int e = 0; e < rail.spine.edge_count(); ++e) {
+    const double local = s - rail.spine.edge_start(e);
+    const double length = rail.spine.edge_length(e);
+    if (local < -Precision::Confusion() || local > length + Precision::Confusion()) {
+      continue;
+    }
+    const gp_Vec along(rail.spine.edge_tangent(e, std::clamp(local, 0.0, length)));
+    directions.push_back(ahead ? along : along.Reversed());
+  }
+  return directions;
+}
+
+// The largest angle by which the surfaces lean from `plane` at their
+// parameter v (0: they cross the plane of that normal at right angles).
+double crossing_lean(const std::vector<Surface>& surfaces, double v, const gp_Dir& plane) {
+  constexpr int kSteps = 32;
+  double worst = 0.0;
+  for (const Surface& surface : surfaces) {
+    const auto [from, to] = u_range(surface);
+    for (int k = 0; k <= kSteps; ++k) {
+      const gp_Vec normal = unit_normal(surface, from + (to - from) * k / kSteps, v);
+      if (normal.Magnitude() > 0.5) {
+        worst = std::max(worst, std::abs(std::asin(std::clamp(normal.Dot(gp_Vec(plane)), -1.0, 1.0))));
+      }
+    }
+  }
+  return worst;
+}
+
 ShapePtr skinned_loft_steps(const std::vector<SkinSection>& sections, const LoftEnd& start, const LoftEnd& end,
                             const std::vector<Path>& rail_paths, const NamedWire& named, const NameList& first,
                             const NameList& last, bool closed, bool solid, bool seams_only, bool matched_already,
-                            bool reverse_pairing) {
+                            bool reverse_pairing, const SkinExtra& extra) {
   const std::size_t count = sections.size();
   if (seams_only &&
       (count != 2 || closed || !rail_paths.empty() || sections.front().point || sections.back().point ||
@@ -4234,21 +4739,19 @@ ShapePtr skinned_loft_steps(const std::vector<SkinSection>& sections, const Loft
   // meets it at the same vertex as the first section, and the surface is
   // stretched between the neighbouring rails as a closed one's (beyond the
   // outermost rails by the two nearest ones' stretch carried on).
-  const auto is_open = [](const SkinSection& section) {
-    return section.point ||
-           (section.shape.ShapeType() == TopAbs_WIRE && !BRep_Tool::IsClosed(section.shape));
-  };
-  const bool open = !solid && std::all_of(sections.begin(), sections.end(), is_open) &&
-                    std::any_of(sections.begin(), sections.end(), [](const SkinSection& s) { return !s.point; });
+  const bool open = open_sections(sections, solid);
   if (open && closed) {
     throw std::invalid_argument("a closed loft through open sections is not supported");
   }
-  Bnd_Box box;
-  for (const SkinSection& section : sections) {
-    BRepBndLib::Add(section.shape, box);
+  const double size = sections_size(sections);
+  const double tolerance = sections_tolerance(size);
+
+  // Matching points (mitcad#4669): the sections are split and matched at
+  // them as along rails (match_at_points).
+  const bool by_points = !extra.matches.empty();
+  if (by_points && !rail_paths.empty()) {
+    throw std::invalid_argument("a loft matches its sections by its rails or by matching points, not both");
   }
-  const double size = box.IsVoid() ? 1.0 : std::sqrt(box.SquareExtent());
-  const double tolerance = std::max(1.0e-4, 1.0e-6 * size);
 
   // Rails, and the sections split where the rails meet them.
   t_loft_step = "meeting the rails with the sections";
@@ -4450,20 +4953,35 @@ ShapePtr skinned_loft_steps(const std::vector<SkinSection>& sections, const Loft
     }
     return true;
   };
-  t_loft_step = "matching the sections edge for edge";
-  if (!compatible_matching()) {
-    // Matching along the rails goes round closed sections (mitcad#1944);
-    // open ones are matched edge for edge or not at all (mitcad#3822).
-    if (open) {
-      throw std::runtime_error("the open sections could not be matched along their rails: each rail must meet "
-                               "every section at the same corner or end of it");
+  if (by_points) {
+    AtPoints at_points = match_at_points(sections, extra, solid, reverse_pairing);
+    matched = std::move(at_points.matched);
+    section_wires = std::move(at_points.wires);
+    edge_count = std::find_if(matched.begin(), matched.end(), [](const Matched& m) { return !m.point; })->curves.size();
+  } else {
+    t_loft_step = "matching the sections edge for edge";
+    if (!compatible_matching()) {
+      // Matching along the rails goes round closed sections (mitcad#1944);
+      // open ones are matched edge for edge or not at all (mitcad#3822).
+      if (open) {
+        throw std::runtime_error("the open sections could not be matched along their rails: each rail must meet "
+                                 "every section at the same corner or end of it");
+      }
+      t_loft_step = "matching the sections along their rails";
+      if (tracing_loft_bends()) {
+        std::fprintf(stderr, "%s\n", bends_line("the sections matched along their rails").c_str());
+      }
+      std::vector<std::vector<gp_Pnt>> rail_hits;
+      for (const Rail& rail : rails) {
+        rail_hits.push_back(rail.hits);
+      }
+      std::vector<int> vertices;
+      matched = match_along_rails(sections, wires, origins, rail_hits, vertices, tolerance, section_wires);
+      for (std::size_t r = 0; r < rails.size(); ++r) {
+        rails[r].vertex = vertices[r];
+      }
+      edge_count = matched.front().curves.size();
     }
-    t_loft_step = "matching the sections along their rails";
-    if (tracing_loft_bends()) {
-      std::fprintf(stderr, "%s\n", bends_line("the sections matched along their rails").c_str());
-    }
-    matched = match_along_rails(sections, wires, origins, rails, tolerance, section_wires);
-    edge_count = matched.front().curves.size();
   }
   // With rails, each face's pieces of the sections related by arc length
   // (by_arc_length, mitcad#2320); the pieces as they were kept for their
@@ -4684,8 +5202,11 @@ ShapePtr skinned_loft_steps(const std::vector<SkinSection>& sections, const Loft
   const Speeds start_speeds = speeds_of(start, true);
   const Speeds end_speeds = speeds_of(end, false);
   t_loft_step = "building the surfaces through the sections";
-  std::vector<Surface> surfaces = skin_surfaces(chains ? chained : matched, sections, start, end, v, false, closed,
-                                                railed, start_speeds, end_speeds);
+  // Along rails the rails carry the loft through the inner sections, those
+  // crossed at right angles too (mitcad#6198, below).
+  std::vector<Surface> surfaces =
+      skin_surfaces(chains ? chained : matched, sections, start, end, v, false, closed, railed, start_speeds,
+                    end_speeds, railed ? std::vector<std::optional<gp_Dir>>() : extra.crossing);
   // (mitcad#5697) The trace (MITCAD_TRACE_LOFT_BENDS) says how the faces
   // meet along each rail before the bends, after them and once made
   // tangent (tangent_across_rails).
@@ -4720,6 +5241,37 @@ ShapePtr skinned_loft_steps(const std::vector<SkinSection>& sections, const Loft
         surface->D1(surface->UKnot(surface->NbUKnots()), x, p, su, sv);
       }
     };
+    // Inner sections crossed at right angles along rails (mitcad#6198):
+    // the blend of the sections stays still at an inner section
+    // (BlendInterpolation) and the stretch's bends carry the loft through
+    // it, at every point of the section as the rails on either side of it
+    // run there. So the loft crosses the section along its plane's normal
+    // all along it exactly when every rail does; a rail that does not is on
+    // the loft all the same, which then cannot.
+    for (std::size_t i = 1; i + 1 < count; ++i) {
+      if (i >= extra.crossing.size() || !extra.crossing[i]) {
+        continue;
+      }
+      const gp_Vec normal = crossing_normal(*extra.crossing[i], matched, i);
+      for (std::size_t r = 0; r < rails.size(); ++r) {
+        double off = 0.0;
+        for (const gp_Vec& along : rail_directions(rails[r], i)) {
+          off = std::max(off, normal.Angle(along));
+        }
+        if (off > kRailAngle) {
+          char degrees[32];
+          std::snprintf(degrees, sizeof degrees, "%.3g", off * 90.0 / kHalfPi);
+          const std::string noun = solid ? "profile" : "section";
+          throw std::invalid_argument(placed_error(
+              rail_words(r, rails.size()) + " crosses " + place_words(i, count, noun) + " " + degrees +
+                  " degrees off a right angle; a loft along rails crosses a " + noun +
+                  " at right angles only where every rail does",
+              "rail " + std::to_string(r + 1) + " crosses section " + std::to_string(i + 1) + " " + degrees +
+                  " degrees off its plane's normal at " + point_words(rails[r].hits[i]),
+              {point_place(rails[r].hits[i])}));
+        }
+      }
+    }
     // A Perpendicular end's rails must leave the section at right angles
     // to the face, along the loft's takeoff at their points (mitcad#2377);
     // otherwise the loft could not leave the face at right angles there.
@@ -5234,7 +5786,7 @@ ShapePtr skinned_loft_steps(const std::vector<SkinSection>& sections, const Loft
                       [](const Surface& s) { return s->IsURational() || s->IsVRational(); })) {
         t_loft_step = "building the polynomial surfaces through the sections";
         surfaces = skin_surfaces(matched, sections, start, end, v, true, closed, railed, start_speeds,
-                                 end_speeds);
+                                 end_speeds, extra.crossing);
         rebuilt = true;
       }
       // With two rails or more, the stretch's bends of the faces' rows of
@@ -5475,6 +6027,20 @@ ShapePtr skinned_loft_steps(const std::vector<SkinSection>& sections, const Loft
     trace_surfaces("the faces'");
   }
 
+  // (mitcad#6198) The finished faces along rails cross the sections asked
+  // for at right angles: each face's normal there square to the section's.
+  if (railed) {
+    for (std::size_t i = 1; i + 1 < count; ++i) {
+      if (i >= extra.crossing.size() || !extra.crossing[i]) {
+        continue;
+      }
+      if (crossing_lean(surfaces, v[i], *extra.crossing[i]) > kCrossingAngle) {
+        throw std::runtime_error("the loft along its rails could not be made to cross " +
+                                 place_words(i, count, solid ? "profile" : "section") + " at right angles");
+      }
+    }
+  }
+
   // The faces, sewn with the caps.
   std::vector<std::string> names(edge_count);
   const auto named_section = std::find_if(matched.begin(), matched.end(), [](const Matched& m) { return !m.point; });
@@ -5488,7 +6054,14 @@ ShapePtr skinned_loft_steps(const std::vector<SkinSection>& sections, const Loft
   t_loft_step = "building and sewing the faces";
   BRepBuilderAPI_Sewing sewing(kSewing);
   std::vector<std::pair<TopoDS_Face, NameList>> faces;
+  // Keep Opening (mitcad#5928): the sections' walls.
+  const bool walls = sections.front().walls;
   for (std::size_t j = 0; j < edge_count; ++j) {
+    // An edge the sections share (two faces turned about it): its side is
+    // that edge alone, no face; the caps are sewn along it.
+    if (walls && !chains && collapsed(surfaces[j])) {
+      continue;
+    }
     TopoDS_Face side;
     if (chains) {
       // Its range of its chain's surface, on a copy of that surface (faces
@@ -5523,7 +6096,9 @@ ShapePtr skinned_loft_steps(const std::vector<SkinSection>& sections, const Loft
     BRepBuilderAPI_MakeFace cap(section_wires[index], true);
     if (cap.IsDone()) {
       faces.emplace_back(cap.Face(), *caps);
-    } else if (!sections[index].face.IsNull()) {
+    } else if (!sections[index].face.IsNull() && !walls) {
+      // (Not for Keep Opening's lofts, mitcad#5928: the opening's section
+      // is the face's hole, not its outer boundary.)
       faces.emplace_back(without_holes(sections[index].face), *caps);
     } else {
       throw std::runtime_error("a cap of the loft could not be built");
@@ -5560,11 +6135,11 @@ ShapePtr skinned_loft_steps(const std::vector<SkinSection>& sections, const Loft
 ShapePtr skinned_loft(const std::vector<SkinSection>& sections, const LoftEnd& start, const LoftEnd& end,
                       const std::vector<Path>& rail_paths, const NamedWire& named, const NameList& first,
                       const NameList& last, bool closed, bool solid, bool seams_only, bool matched_already,
-                      bool reverse_pairing) {
+                      bool reverse_pairing, const SkinExtra& extra) {
   t_loft_step = "starting";
   try {
     return skinned_loft_steps(sections, start, end, rail_paths, named, first, last, closed, solid, seams_only,
-                              matched_already, reverse_pairing);
+                              matched_already, reverse_pairing, extra);
   } catch (const Standard_Failure& failure) {
     // (mitcad#5672) Which step the kernel's error came from.
     if (!rail_paths.empty() && tracing_loft_bends()) {
@@ -5573,6 +6148,32 @@ ShapePtr skinned_loft(const std::vector<SkinSection>& sections, const LoftEnd& s
     }
     throw;
   }
+}
+
+PointMatched matched_at_points(const std::vector<SkinSection>& sections, const NamedWire& named,
+                               const SkinExtra& extra, bool solid) {
+  AtPoints at_points = match_at_points(sections, extra, solid, false);
+  PointMatched result;
+  for (std::size_t i = 0; i < sections.size(); ++i) {
+    result.sections.push_back(sections[i].point ? sections[i].shape : TopoDS_Shape(at_points.wires[i]));
+  }
+  for (std::size_t i = 0; i < sections.size(); ++i) {
+    const Matched& m = at_points.matched[i];
+    if (m.point) {
+      continue;
+    }
+    // The first section that is not a point names the faces.
+    result.named.wire = at_points.wires[i];
+    for (std::size_t k = 0; k < m.edges.size(); ++k) {
+      for (const auto& [edge, name] : named.edges) {
+        if (edge.IsSame(m.origins[k])) {
+          result.named.edges.emplace_back(m.edges[k], name);
+        }
+      }
+    }
+    break;
+  }
+  return result;
 }
 
 bool periodic_closed_sides(const TopoDS_Shape& loft) {

@@ -155,7 +155,7 @@ ui_sync
 
 echo "--- Hide Above Sketch: nothing in front from above"
 ui_mark
-ui_step "check Hide Above Sketch"          ui_click_logged "Palette paletteHideAbove"
+ui_step "clear Above Sketch"                ui_click_logged "Palette paletteShowAbove"
 ui_expect_new "Hide Above Sketch on" "on"
 ui_expect_new "In front of the sketch plane: F2.b0 0.0" "the block cut at the plane"
 xdotool mousemove $(ui_view_at 3 97)
@@ -184,7 +184,7 @@ read -r tinted below <<< "$(rim_tint below-hidden-above)"
 echo "ok   from below the circle shows through the lower half ($tinted of 10 places tinted, change up to $below)"
 
 ui_mark
-ui_step "uncheck Hide Above Sketch"        ui_click_logged "Palette paletteHideAbove"
+ui_step "check Above Sketch"               ui_click_logged "Palette paletteShowAbove"
 ui_expect_new "Hide Above Sketch off" "off"
 ui_expect_new "In front of the sketch plane: F2.b0 10.0" "the block whole again"
 dump below

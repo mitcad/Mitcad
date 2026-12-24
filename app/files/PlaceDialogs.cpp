@@ -1,18 +1,25 @@
 // SPDX-License-Identifier: MIT
 #include "PlaceDialogs.hpp"
 
+#include <algorithm>
+#include <utility>
+
 #include <QCheckBox>
 #include <QCoreApplication>
 #include <QDialogButtonBox>
 #include <QDir>
 #include <QFileInfo>
+#include <QFontMetrics>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
 #include <QPointer>
 #include <QPushButton>
+#include <QScreen>
+#include <QShowEvent>
 #include <QStackedWidget>
+#include <QStyle>
 #include <QTreeWidget>
 #include <QTreeWidgetItemIterator>
 #include <QVBoxLayout>
@@ -85,6 +92,33 @@ QString cleanAbsolute(const QString& path) { return QDir::cleanPath(QFileInfo(pa
 void makeMainDefault(QPushButton* button) {
   Q_ASSERT(qobject_cast<QDialog*>(button->window()) != nullptr);
   button->setDefault(true);
+}
+
+// The width `field` needs to show `text` whole with `room` average
+// characters to spare after it (mitcad#5899): the text in the field's own
+// font plus what the field draws around it (frame, text margins, the clear
+// button), read from the field's own size hint, which holds 17 x's.
+int fieldWidthFor(QLineEdit* field, const QString& text, int room) {
+  field->ensurePolished();
+  const QFontMetrics metrics(field->font());
+  const int sample = 17 * metrics.horizontalAdvance(QLatin1Char('x'));
+  int around = field->sizeHint().width() - sample;
+  if (field->isClearButtonEnabled()) {
+    // The clear button counted once, whether or not this Qt's size hint
+    // makes room for it: as QLineEdit places it, its icon size plus 6 and
+    // its margin.
+    field->setClearButtonEnabled(false);
+    const int bare = field->sizeHint().width() - sample;
+    field->setClearButtonEnabled(true);
+    const QStyle* style = field->style();
+    const int button = style->pixelMetric(QStyle::PM_LineEditIconSize, nullptr, field) + 6 +
+                       style->pixelMetric(QStyle::PM_LineEditIconMargin, nullptr, field);
+    around = std::max(around, bare + button);
+  }
+  const int character = std::max(metrics.averageCharWidth(), metrics.horizontalAdvance(QLatin1Char('x')));
+  // The text cursor after the last character, and a pixel for rounding.
+  const int cursor = field->style()->pixelMetric(QStyle::PM_TextCursorWidth, nullptr, field) + 2;
+  return around + metrics.horizontalAdvance(text) + room * character + cursor;
 }
 
 } // namespace
@@ -539,6 +573,9 @@ SaveAsPlacesDialog::SaveAsPlacesDialog(const SaveAsPlacesOptions& options, QWidg
   m_path = new QLineEdit(nativePath(options.path));
   m_path->setObjectName(QStringLiteral("saveAsPath"));
   m_path->setClearButtonEnabled(true);
+  // The native presentation keeps the same room after the path, measured
+  // in its own font and field (mitcad#5899).
+  m_path->setProperty("nativeTextRoom", kPathRoom);
   auto* browse = new QPushButton(Text::tr("&Browse…"));
   browse->setObjectName(QStringLiteral("saveAsBrowse"));
   browse->setAutoDefault(false);
@@ -588,6 +625,9 @@ SaveAsPlacesDialog::SaveAsPlacesDialog(const SaveAsPlacesOptions& options, QWidg
     }
     m_pages->setCurrentIndex(row);
     qInfo().noquote() << QStringLiteral("Save As dialog place: %1").arg(m_places.at(row));
+    if (m_places.at(row) == kComputer) {
+      fitPathWidth();
+    }
     updateState();
   });
   connect(m_path, &QLineEdit::textChanged, this, [this] { updateState(); });
@@ -601,6 +641,94 @@ SaveAsPlacesDialog::SaveAsPlacesDialog(const SaveAsPlacesOptions& options, QWidg
   connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
 
   showPlace(m_places.contains(options.place) ? options.place : kComputer);
+  if (place() == kComputer) {
+    fitPathWidth();
+  }
+}
+
+void SaveAsPlacesDialog::fitPathWidth() {
+  if (m_pathFitted) {
+    return;
+  }
+  m_pathFitted = true;
+  ensurePolished();
+  // The layouts as they stand, from the window down to the path's row:
+  // before the window first shows, nothing has laid them out yet, and a
+  // page shown just now has not had its size yet.
+  QList<QWidget*> chain;
+  for (QWidget* widget = m_path->parentWidget(); widget != nullptr; widget = widget->parentWidget()) {
+    chain.prepend(widget);
+    if (widget == this) {
+      break;
+    }
+  }
+  for (QWidget* widget : chain) {
+    if (QLayout* layout = widget->layout()) {
+      layout->invalidate();
+      layout->activate();
+    }
+  }
+  const int field = m_path->width();
+  const int wanted = fieldWidthFor(m_path, m_path->text(), kPathRoom);
+  if (wanted <= field) {
+    return;
+  }
+  // The screen's usable width less the window's frame: its own once shown,
+  // else its parent window's (the same window manager draws both), on the
+  // screen the window shows on (a dialog opens over its parent window).
+  const QWidget* parentWindow = parentWidget() != nullptr ? parentWidget()->window() : nullptr;
+  const QWidget* framed = isVisible() ? this : parentWindow;
+  const int frame = framed != nullptr && framed->isVisible() ? framed->frameGeometry().width() - framed->width() : 0;
+  const QScreen* shownOn = isVisible() || parentWindow == nullptr ? screen() : parentWindow->screen();
+  const QRect area = shownOn != nullptr ? shownOn->availableGeometry() : QRect();
+  int wide = width() + wanted - field;
+  if (area.isValid()) {
+    // The path before spare room: a path wider than the screen fills it and
+    // scrolls in its field.
+    wide = std::max(width(), std::min(wide, area.width() - frame));
+  }
+  if (wide == width()) {
+    return;
+  }
+  if (isVisible()) {
+    // Widened about its middle, kept on the screen.
+    const QRect before = frameGeometry();
+    resize(wide, height());
+    int left = before.center().x() - (wide + frame) / 2;
+    if (area.isValid()) {
+      left = std::clamp(left, area.left(), std::max(area.left(), area.right() + 1 - (wide + frame)));
+    }
+    move(left, before.top());
+  } else {
+    resize(wide, height());
+    m_fitWidth = wide;
+  }
+  // The native presentation's window follows (app/platform/macos).
+  setProperty("nativeTextRoomFit", wide);
+  qInfo().noquote() << QStringLiteral("Save As dialog width: %1 for the path").arg(wide);
+}
+
+void SaveAsPlacesDialog::showEvent(QShowEvent* event) {
+  QDialog::showEvent(event);
+  // Widened while hidden, with no shown window's frame to go by: once the
+  // window has its own frame (it exists by its first show), the frame stays
+  // within the screen's usable width as well, and the window on the screen.
+  const int fitted = std::exchange(m_fitWidth, 0);
+  const QScreen* shownOn = screen();
+  if (fitted == 0 || width() != fitted || shownOn == nullptr) {
+    return;
+  }
+  const QRect area = shownOn->availableGeometry();
+  const int frame = frameGeometry().width() - width();
+  if (frame <= 0 || width() + frame <= area.width()) {
+    return;
+  }
+  const int wide = std::max(area.width() - frame, minimumWidth());
+  const QRect before = frameGeometry();
+  resize(wide, height());
+  const int left = std::clamp(before.left(), area.left(), std::max(area.left(), area.right() + 1 - (wide + frame)));
+  move(left, before.top());
+  qInfo().noquote() << QStringLiteral("Save As dialog width: %1 for the path").arg(wide);
 }
 
 QString SaveAsPlacesDialog::place() const {

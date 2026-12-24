@@ -79,3 +79,28 @@ impl Drawing {
             .collect()
     }
 }
+
+/// What the Symbol Library asks of a drawing's views (mitcad#6225).
+impl Drawing {
+    /// The annotation factors (model per paper: 10 for 1:10) of the
+    /// sheets' views of the model space, each once.
+    pub fn model_view_factors(&self) -> Vec<f64> {
+        let mut out: Vec<f64> = Vec::new();
+        for view in self.sheets.iter().flat_map(|s| s.views.iter()) {
+            let Some((_, scale, _)) = view.subject.as_ref().and_then(|s| s.model_space()) else {
+                continue;
+            };
+            if !(scale.is_finite() && scale > 0.0) {
+                continue;
+            }
+            let factor = 1.0 / scale;
+            if !out
+                .iter()
+                .any(|f| mitcad_drafting::annotation::same_factor(*f, factor))
+            {
+                out.push(factor);
+            }
+        }
+        out
+    }
+}

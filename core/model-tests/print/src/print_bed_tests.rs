@@ -716,10 +716,11 @@ fn a_surface_body_has_no_print_bed_face() {
     assert_eq!(document(&loaded)["undo"], label);
 }
 
-/// A 20 mm block with its top as the print bed face (F2.b0, Body1) in a
-/// component Nut placed three times in Nuts:1 (mitcad#856): Nut:1 as it
-/// is, Nut:2 turned a quarter about X and moved 50 along x, Nut:3 turned a
-/// quarter about Y and moved 100 along x; the top faces +Z, -Y and +X.
+/// A 20 mm block with its top as the print bed face (F2.b0, Nut: named
+/// after its component, mitcad#5791) in a component Nut placed three times
+/// in Nuts:1 (mitcad#856): Nut:1 as it is, Nut:2 turned a quarter about X
+/// and moved 50 along x, Nut:3 turned a quarter about Y and moved 100
+/// along x; the top faces +Z, -Y and +X.
 /// The placements' paths are O1/O2, O1/O3 and O1/O4.
 fn nuts() -> Document<MockKernel> {
     let mut doc = Document::new(MockKernel::default());
@@ -758,8 +759,8 @@ fn nuts() -> Document<MockKernel> {
     doc
 }
 
-/// Exports Body1 to a 3MF file on the print bed with more of the export's
-/// fields: the result and the file read back.
+/// Exports the body Nut to a 3MF file on the print bed with more of the
+/// export's fields: the result and the file read back.
 fn export_nuts(
     doc: &mut Document<MockKernel>,
     dir: &Path,
@@ -930,14 +931,14 @@ fn the_occurrences_to_write_are_checked() {
     mitcad_model::testing::remove_temp(&dir);
 }
 
-/// Body2's side as its print bed face: facing -Y at y = 0, as the mock
+/// Body1's side as its print bed face: facing -Y at y = 0, as the mock
 /// kernel gives it (mitcad#857).
 const PAIR_SIDE: &str = "F3:side(c1[c4,c2])";
 
 /// A component Pair (O1, Pair:1) of two bodies, each with a print bed face
-/// (mitcad#857): Body1 (F2.b0), the 20 mm block on z 0 to 20, its top
-/// (+Z); Body2 (F3.b0), 10 high under it on z -10 to 0, its side facing -Y
-/// at y = 0.
+/// (mitcad#857): Pair (F2.b0, its first body named after the component,
+/// mitcad#5791), the 20 mm block on z 0 to 20, its top (+Z); Body1
+/// (F3.b0), 10 high under it on z -10 to 0, its side facing -Y at y = 0.
 fn pair() -> Document<MockKernel> {
     let mut doc = Document::new(MockKernel::default());
     command(
@@ -1021,9 +1022,9 @@ fn a_piece_kept_for_several_bed_faces_lists_them_to_choose_from() {
         assert_eq!(
             bed["choices"],
             json!([
-                {"body": "F2.b0", "name": "Body1", "face": top(), "occurrence": "O1",
+                {"body": "F2.b0", "name": "Pair", "face": top(), "occurrence": "O1",
                  "occurrence_name": "Pair:1"},
-                {"body": "F3.b0", "name": "Body2", "face": PAIR_SIDE, "occurrence": "O1",
+                {"body": "F3.b0", "name": "Body1", "face": PAIR_SIDE, "occurrence": "O1",
                  "occurrence_name": "Pair:1"},
             ]),
             "{more}"
@@ -1066,7 +1067,7 @@ fn a_bed_face_chosen_puts_the_piece_on_it() {
         json!({"occurrences": {"F2.b0": [], "F3.b0": []}, "whole": ["Pair:1"]}),
         json!({}),
     ] {
-        // Body2's side: it faces down, on the bed at z = 0, the bodies
+        // Body1's side: it faces down, on the bed at z = 0, the bodies
         // together as assembled.
         let mut more = whole.clone();
         more["bed_face"] = json!({"body": "F3.b0", "occurrence": "Pair:1"});
@@ -1093,9 +1094,9 @@ fn a_bed_face_chosen_puts_the_piece_on_it() {
         }
         assert!(near(lowest, 0.0), "{whole}: lowest z {lowest}");
 
-        // Body1's top, by uids in a list: the piece turned over onto it.
+        // Pair's top, by uids in a list: the piece turned over onto it.
         let mut more = whole.clone();
-        more["bed_face"] = json!([{"body": "Body1", "occurrence": "O1"}]);
+        more["bed_face"] = json!([{"body": "Pair", "occurrence": "O1"}]);
         let (result, model) = export_pair(&mut doc, &dir, more);
         assert_eq!(result["bed"]["body"], "F2.b0", "{whole}");
         assert!(near(turned(&result, [0.0, 0.0, 1.0])[2], -1.0), "{whole}");
@@ -1140,7 +1141,7 @@ fn a_bed_face_chosen_is_checked() {
         &mut doc,
         export(json!({"bed_face": {"body": "F3.b0", "occurrence": "O1"}})),
     );
-    assert!(error.contains("Body2 has no print bed face"), "{error}");
+    assert!(error.contains("Body1 has no print bed face"), "{error}");
     // A body not written.
     let error = refused(
         &mut doc,

@@ -5,7 +5,9 @@
 //! (linked geometry), a driven dimension's reference or a moved occurrence
 //! waits for what it reads, a stop keeps nothing the workers returned, and
 //! every recompute gives the document, the cache and the progress of one
-//! thread.
+//! thread. Asked to, the workers share out the independent chains of one
+//! component's features too (mitcad#6084). A feature that changed a body of
+//! its own component is evaluated ahead again too (mitcad#6231).
 
 use std::collections::BTreeSet;
 use std::sync::Arc;
@@ -15,7 +17,7 @@ use serde_json::{Value, json};
 
 use mitcad_model::features::SketchPlane;
 use mitcad_model::ids::{BodyUid, ComponentUid, FeatureUid, OccurrenceUid};
-use mitcad_model::test_support::{allow_attachments, def, num};
+use mitcad_model::test_support::{allow_attachments, corner, def, num};
 use mitcad_model::testing::{MockKernel, WorkerLog};
 use mitcad_model::transform::Transform;
 use mitcad_model::{Document, ModelError, RecomputeMonitor};
@@ -60,10 +62,30 @@ fn block(doc: &mut Document<MockKernel>, height: &str) -> (FeatureUid, BodyUid) 
     (extrude, BodyUid::new(extrude, 0))
 }
 
+/// A 10 x 10 block as tall as `h` at (5, 5) in the active component, joined
+/// to `body`.
+fn join(doc: &mut Document<MockKernel>, body: BodyUid) -> FeatureUid {
+    let sketch = doc.add_sketch(SketchPlane::Xy).unwrap().uid;
+    let region = doc
+        .add_rectangle(sketch, [5.0, 5.0], &num(10.0), &num(10.0))
+        .unwrap()
+        .region;
+    doc.add_feature(
+        &def(json!({"type": "extrude",
+                    "profiles": [{"sketch": sketch, "region": region}],
+                    "extent": {"type": "distance", "distance": "h"},
+                    "operation": "join", "participants": [body]})),
+        None,
+    )
+    .unwrap()
+    .uid
+}
+
 struct Blocks {
     a: ComponentUid,
     a_extrude: FeatureUid,
     a_body: BodyUid,
+    b: ComponentUid,
     b_occurrence: OccurrenceUid,
     b_extrude: FeatureUid,
     b_body: BodyUid,
@@ -85,7 +107,7 @@ fn two_blocks(workers: usize) -> (Document<MockKernel>, Blocks) {
         .unwrap();
     let (a_extrude, a_body) = block(&mut doc, "h");
     doc.activate_component(ComponentUid::ROOT).unwrap();
-    let (_, b_occurrence) = doc
+    let (b, b_occurrence) = doc
         .create_component(Some("B"), shift(0.0, 50.0, -3.0), true)
         .unwrap();
     let (b_extrude, b_body) = block(&mut doc, "h");
@@ -94,6 +116,7 @@ fn two_blocks(workers: usize) -> (Document<MockKernel>, Blocks) {
         a,
         a_extrude,
         a_body,
+        b,
         b_occurrence,
         b_extrude,
         b_body,
@@ -125,6 +148,14 @@ fn extrusions(log: &WorkerLog) -> Vec<(FeatureUid, String)> {
         .filter(|e| e.op == "extrusion begins")
         .map(|e| (e.feature.unwrap(), e.thread))
         .collect()
+}
+
+/// Where in the log the extrusion of `feature` began (the last time).
+fn began(log: &WorkerLog, feature: FeatureUid) -> usize {
+    log.events()
+        .iter()
+        .rposition(|e| e.op == "extrusion begins" && e.feature == Some(feature))
+        .unwrap_or_else(|| panic!("{feature} was not extruded"))
 }
 
 /// Where in the log the extrusion of `feature` ended (the last time).
@@ -288,6 +319,125 @@ fn a_feature_that_reads_another_component_waits_for_it() {
     assert!(copy.history.contains(":0..8)"), "{}", copy.history);
     assert_eq!(many.stats().evaluated, vec![a, b, derive]);
     assert_eq!(outcome(&many), outcome(&one));
+}
+
+#[test]
+fn features_that_changed_bodies_of_their_own_component_run_at_the_same_time_again() {
+    // mitcad#6231: A and B each hold a block with a fillet and a second
+    // block joined to it, all evaluated before the change.
+    let build = |workers| {
+        let (mut doc, blocks) = two_blocks(workers);
+        let mut changed = Vec::new();
+        for (component, extrude, body) in [
+            (blocks.a, blocks.a_extrude, blocks.a_body),
+            (blocks.b, blocks.b_extrude, blocks.b_body),
+        ] {
+            doc.activate_component(component).unwrap();
+            let fillet = doc
+                .add_feature(
+                    &def(json!({"type": "fillet", "body": body,
+                                "edges": [corner(extrude, 1, 0)], "radius": 2.0})),
+                    None,
+                )
+                .unwrap()
+                .uid;
+            changed.extend([fillet, join(&mut doc, body)]);
+        }
+        for uid in &changed {
+            assert!(doc.status(*uid).unwrap().is_ok(), "{:?}", doc.status(*uid));
+        }
+        (doc, blocks, changed)
+    };
+    let (mut one, _, _) = build(1);
+    let (mut many, blocks, changed) = build(4);
+    let (a, b) = (blocks.a_extrude, blocks.b_extrude);
+    let (a_join, b_join) = (changed[1], changed[3]);
+    let log = watch(&many, [a_join, b_join]);
+    let (one_monitor, many_monitor) = (monitor(&mut one), monitor(&mut many));
+    one.set_parameter("h", 8.0).unwrap();
+    many.set_parameter("h", 8.0).unwrap();
+
+    // Each join began while the other ran, after its component's block; the
+    // blocks, the fillets and the joins all ran on workers.
+    assert_eq!(log.met(), BTreeSet::from([a_join, b_join]));
+    assert!(began(&log, a_join) > ended(&log, a));
+    assert!(began(&log, b_join) > ended(&log, b));
+    let events = log.events();
+    for (op, count) in [("extrusion begins", 4), ("fillet", 2)] {
+        let threads: Vec<&str> = events
+            .iter()
+            .filter(|e| e.op == op)
+            .map(|e| e.thread.as_str())
+            .collect();
+        assert_eq!(threads, vec![WORKER; count], "{op}: {events:?}");
+    }
+
+    // The same document, cache and progress as one thread.
+    let mut evaluated = vec![a, b];
+    evaluated.extend(changed);
+    assert_eq!(many.stats().evaluated, evaluated);
+    assert_eq!(outcome(&many), outcome(&one));
+    assert_eq!(many_monitor.progress(), one_monitor.progress());
+}
+
+#[test]
+fn a_feature_that_reads_a_body_of_another_component_still_waits() {
+    // A holds a block with another joined to it. In B a combine cuts B's
+    // block with A's body through A:1 (linked), or a join names A's body
+    // without a link and fails: only what it read tells that it reads A's.
+    // B's next block comes after either.
+    for linked in [true, false] {
+        let build = |workers| {
+            let (mut doc, blocks) = two_blocks(workers);
+            doc.activate_component(blocks.a).unwrap();
+            let joined = join(&mut doc, blocks.a_body);
+            doc.activate_component(blocks.b).unwrap();
+            let reader = if linked {
+                let link = json!({blocks.a_body.to_string(): {"source": "O1"}});
+                doc.add_feature(
+                    &def(json!({"type": "combine", "target": blocks.b_body,
+                                "tools": [blocks.a_body], "operation": "cut",
+                                "keep_tools": true, "tool_links": link})),
+                    None,
+                )
+                .unwrap()
+                .uid
+            } else {
+                join(&mut doc, blocks.a_body)
+            };
+            let status = doc.status(reader).unwrap();
+            assert_eq!(status.is_ok(), linked, "{status:?}");
+            let (next, _) = block(&mut doc, "h");
+            (doc, blocks, [joined, reader, next])
+        };
+        let (mut one, _, _) = build(1);
+        let (mut many, blocks, [joined, reader, next]) = build(4);
+        let (a, b) = (blocks.a_extrude, blocks.b_extrude);
+        let log = watch(&many, [a, b]);
+        one.set_parameter("h", 8.0).unwrap();
+        many.set_parameter("h", 8.0).unwrap();
+
+        // The blocks ran at the same time, and A's join on A's worker.
+        assert_eq!(log.met(), BTreeSet::from([a, b]), "linked: {linked}");
+        let events = log.events();
+        assert_eq!(events[began(&log, joined)].thread, WORKER, "{events:?}");
+        // The combine moved A's body as the join left it, on the
+        // recompute's own thread; B's next block waited with it.
+        let moves: Vec<usize> = events
+            .iter()
+            .enumerate()
+            .filter(|(_, e)| e.op == "transform")
+            .map(|(i, _)| i)
+            .collect();
+        assert_eq!(!moves.is_empty(), linked, "{events:?}");
+        for i in moves {
+            assert!(i > ended(&log, joined), "{events:?}");
+            assert_ne!(events[i].thread, WORKER, "{events:?}");
+        }
+        assert_ne!(events[began(&log, next)].thread, WORKER, "{events:?}");
+        assert_eq!(many.stats().evaluated, vec![a, b, joined, reader, next]);
+        assert_eq!(outcome(&many), outcome(&one));
+    }
 }
 
 /// A:1 holds a 60 x 40 sketch whose left side is a driven dimension (a
@@ -486,4 +636,91 @@ fn a_stop_while_the_recompute_waits_for_a_worker_cancels_the_workers() {
     *doc.kernel().workers.borrow_mut() = None;
     doc.set_parameter("h", 8.0).unwrap();
     assert_eq!(doc.stats().evaluated, vec![a, b]);
+}
+
+/// Two blocks of the root component as tall as `h` and a third block
+/// joined to the first: the extrusions, and the first block's body.
+fn one_component(workers: usize, split: bool) -> (Document<MockKernel>, [FeatureUid; 3], BodyUid) {
+    let mut doc = Document::new(MockKernel::default());
+    doc.set_recompute_workers(workers);
+    doc.set_split_components(split);
+    command(
+        &mut doc,
+        json!({"cmd": "add_parameter", "name": "h", "value": "5 mm"}),
+    );
+    let (a, a_body) = block(&mut doc, "h");
+    let (b, _) = block(&mut doc, "h");
+    let joined = join(&mut doc, a_body);
+    (doc, [a, b, joined], a_body)
+}
+
+#[test]
+fn independent_chains_of_one_component_are_evaluated_at_the_same_time() {
+    // As an import adds a level's elements (mitcad#6084): the blocks do not
+    // depend on each other, the join goes with the block it changes. No
+    // feature has a result yet, as in an import: evaluated from an empty
+    // cache.
+    let (mut one, _, _) = one_component(1, false);
+    let (mut many, [a, b, joined], a_body) = one_component(4, true);
+    let log = watch(&many, [a, b]);
+    let (one_monitor, many_monitor) = (monitor(&mut one), monitor(&mut many));
+    one.try_recompute_all().unwrap();
+    many.try_recompute_all().unwrap();
+    assert_eq!(log.met(), BTreeSet::from([a, b]));
+    let begun = extrusions(&log);
+    assert_eq!(begun.len(), 3, "{begun:?}");
+    assert!(
+        begun.iter().all(|(_, thread)| thread == WORKER),
+        "{begun:?}"
+    );
+    // The join after its block, whose new shape it changes.
+    assert!(began(&log, joined) > ended(&log, a));
+    let every: Vec<FeatureUid> = many.features().map(|f| f.uid).collect();
+    assert_eq!(many.stats().evaluated, every);
+    assert_eq!(outcome(&many), outcome(&one));
+    assert_eq!(many_monitor.progress(), one_monitor.progress());
+
+    // Evaluated again after a change, the join, whose last result changed a
+    // body of the component, goes with its block on a worker again
+    // (mitcad#6231); the result is the same.
+    one.set_parameter("h", 8.0).unwrap();
+    many.set_parameter("h", 8.0).unwrap();
+    let begun = extrusions(&log);
+    assert_eq!(begun.len(), 6, "{begun:?}");
+    assert!(
+        begun.iter().all(|(_, thread)| thread == WORKER),
+        "{begun:?}"
+    );
+    assert!(began(&log, joined) > ended(&log, a));
+    assert_eq!(many.stats().evaluated, vec![a, b, joined]);
+    assert_eq!(outcome(&many), outcome(&one));
+    assert!(many.body_shape(a_body).unwrap().history.contains(":0..8)"));
+}
+
+#[test]
+fn one_component_is_not_split_unless_asked_nor_with_a_feature_of_any_body() {
+    // Not asked to, one component goes one feature after another.
+    let (mut doc, _, _) = one_component(4, false);
+    let log = watch(&doc, []);
+    doc.try_recompute_all().unwrap();
+    assert_eq!(extrusions(&log).len(), 3);
+    assert!(log.events().iter().all(|e| e.thread != WORKER));
+
+    // Asked to, but with a feature (a fillet) not known to name every body
+    // it reads: the same.
+    let build = |workers, split| {
+        let (mut doc, [_, b, _], _) = one_component(workers, split);
+        let fillet = def(json!({"type": "fillet", "body": BodyUid::new(b, 0),
+                                "edges": [corner(b, 1, 0)], "radius": 2.0}));
+        doc.add_feature(&fillet, None).unwrap();
+        doc
+    };
+    let mut one = build(1, false);
+    let mut many = build(4, true);
+    let log = watch(&many, []);
+    one.try_recompute_all().unwrap();
+    many.try_recompute_all().unwrap();
+    assert_eq!(extrusions(&log).len(), 3);
+    assert!(log.events().iter().all(|e| e.thread != WORKER));
+    assert_eq!(outcome(&many), outcome(&one));
 }

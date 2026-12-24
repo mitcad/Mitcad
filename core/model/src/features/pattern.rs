@@ -5025,7 +5025,7 @@ impl Copying<'_> {
             return Err("neither a join nor a cut".to_owned());
         }
         let participants = if self.original_bodies && tool_use.participants.is_empty() {
-            changed_bodies(ctx, uid, set)?
+            kept_bodies(ctx, uid, set)?
         } else {
             present_participants(ctx, uid, operation, &tool_use.participants, set)?
         };
@@ -5209,7 +5209,7 @@ impl Copying<'_> {
             return Ok(None);
         }
         let participants = if self.original_bodies && tool_use.participants.is_empty() {
-            changed_bodies(ctx, place.feature, set)?
+            kept_bodies(ctx, place.feature, set)?
         } else {
             present_participants(
                 ctx,
@@ -5476,30 +5476,11 @@ impl Copying<'_> {
             }
             Err(e) => return Err(e),
         };
-        let kept_to_original = self.original_bodies && tool_use.participants.is_empty();
-        let mut participants = if kept_to_original {
-            changed_bodies(ctx, *uid, set)?
+        let participants = if self.original_bodies && tool_use.participants.is_empty() {
+            kept_bodies(ctx, *uid, set)?
         } else {
             present_participants(ctx, *uid, tool_use.operation, &tool_use.participants, set)?
         };
-        // Kept to the bodies the feature changed, its copies also act on the
-        // copies of those bodies this pattern made (copies of a feature
-        // before it in the pattern that made the body): each element's cut
-        // reaches that element's body (mitcad#2930: a split bearing's half
-        // and its slot patterned together, the slot's copy reached no body).
-        if kept_to_original && !participants.is_empty() {
-            for made in set.made() {
-                if !participants.contains(&made)
-                    && ctx
-                        .pieces
-                        .made_from
-                        .get(&made)
-                        .is_some_and(|source| participants.contains(source))
-                {
-                    participants.push(made);
-                }
-            }
-        }
         let mut reached = false;
         // The bodies the copies make from here on (mitcad#3158).
         let first_new = ctx.next_body;
@@ -6020,6 +6001,39 @@ fn changed_bodies<K: Kernel>(
         .into_iter()
         .filter(|b| set.get(*b).is_some())
         .collect())
+}
+
+/// The bodies the copies of feature `uid` act on where they are kept to the
+/// bodies it changed: those ([`changed_bodies`]) and the copies of them this
+/// pattern made (copies of a feature before it in the pattern that made the
+/// body), so that each element's cut reaches that element's body
+/// (mitcad#2930: a split bearing's half and its slot patterned together, the
+/// slot's copy reached no body). So too the copies of a body the feature
+/// itself merged into another, which is no longer there: a ball and the rod
+/// that joined it to a plate, patterned together, whose rod's copy joins the
+/// ball's copy as the rod did the ball.
+fn kept_bodies<K: Kernel>(
+    ctx: &mut EvalContext<'_, K>,
+    uid: FeatureUid,
+    set: &BodySet<K::Shape>,
+) -> Result<Vec<BodyUid>, String> {
+    let changed = ctx.feature_changed_bodies(uid)?;
+    let mut bodies: Vec<BodyUid> = changed
+        .iter()
+        .copied()
+        .filter(|b| set.get(*b).is_some())
+        .collect();
+    // (None left: every body, as without the option.)
+    if bodies.is_empty() {
+        return Ok(bodies);
+    }
+    for made in set.made() {
+        let source = ctx.pieces.made_from.get(&made);
+        if !bodies.contains(&made) && source.is_some_and(|s| changed.contains(s)) {
+            bodies.push(made);
+        }
+    }
+    Ok(bodies)
 }
 
 /// The participants of feature `uid` for its copies, as the bodies are at

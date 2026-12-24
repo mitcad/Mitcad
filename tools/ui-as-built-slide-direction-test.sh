@@ -39,10 +39,10 @@ EDGE="edge F4.b0/E{F4:end($RECT)|F4:side(c1[c4,c2])}"
 RIM="refused edge F6.b0/E{F6:end(r{c1})|"
 ARROW="Preview marker direction As-Built Joint Slide direction: "
 
-# Frame (C1, Frame:1 O1): Sketch1 F1, Extrude1 F2 (Body1). Rack (C2,
-# Rack:1 O2, turned 30 degrees about Z): Sketch2 F3, Extrude2 F4 (Body2,
-# the block), Sketch3 F5, Extrude3 F6 (Body3, the boss), Axis1 F7 (along
-# the rack's X). The joint is F8.
+# Frame (C1, Frame:1 O1): Sketch1 F1, Extrude1 F2 (body Frame). Rack (C2,
+# Rack:1 O2, turned 30 degrees about Z): Sketch2 F3, Extrude2 F4 (body
+# Rack, the block), Sketch3 F5, Extrude3 F6 (Body1, the boss), Axis1 F7
+# (along the rack's X). The joint is F8.
 sed "s/RECT/$RECT/g" > "$WORK/model.json" << 'EOF'
 [
   {"cmd": "create_component", "name": "Frame"},
@@ -193,9 +193,9 @@ slide() {
   ui_expect_new "Saved $file" "$name: saved"
   check "$file" "$name: the joint keeps the edge, reversed, and slides the rack along it the way the arrow showed" \
     '{"expect": {"query": {"query": "joints"}, "result": {"joints": [{"name": "AsBuiltJoint1", "kind": "slider", "slide_direction": {"occurrence": "Rack:1", "geometry": {"body": "F4.b0"}}, "slide_reverse": true}]}}}' \
-    '{"expect": {"occurrence": "Rack:1", "body": "Body2", "center": ['"$CX, $CY, $CZ"'], "tolerance": 1e-6}}' \
+    '{"expect": {"occurrence": "Rack:1", "body": "Rack", "center": ['"$CX, $CY, $CZ"'], "tolerance": 1e-6}}' \
     '{"cmd": "drive_joint", "joint": "F8", "values": {"tz": 10}}' \
-    '{"expect": {"occurrence": "Rack:1", "body": "Body2", "center": '"$(moved_block $((-sign)))"', "tolerance": 1e-6}}'
+    '{"expect": {"occurrence": "Rack:1", "body": "Rack", "center": '"$(moved_block $((-sign)))"', "tolerance": 1e-6}}'
 
   echo "--- $name: AsBuiltJoint1 edited from the browser: the edge and Reverse come back; the axis instead"
   ui_mark
@@ -222,7 +222,7 @@ slide() {
   check "$file" "$name: the joint keeps the axis, reversed, and slides the rack along it" \
     '{"expect": {"query": {"query": "joints"}, "result": {"joints": [{"name": "AsBuiltJoint1", "kind": "slider", "slide_direction": {"occurrence": "Rack:1", "geometry": "F7"}, "slide_reverse": true}]}}}' \
     '{"cmd": "drive_joint", "joint": "F8", "values": {"tz": 10}}' \
-    '{"expect": {"occurrence": "Rack:1", "body": "Body2", "center": '"$(moved_block -1)"', "tolerance": 1e-6}}'
+    '{"expect": {"occurrence": "Rack:1", "body": "Rack", "center": '"$(moved_block -1)"', "tolerance": 1e-6}}'
   grep -q "Recompute failed" "$UI_LOG" && ui_fail "$name: a recompute failed"
   ui_stop_app
 }

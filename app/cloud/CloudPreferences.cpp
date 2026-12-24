@@ -14,6 +14,7 @@
 #include <QVBoxLayout>
 #include <QtLogging>
 
+#include "../framework/Theme.hpp"
 #include "CloudClient.hpp"
 #include "CloudConsent.hpp"
 #include "CloudService.hpp"
@@ -25,7 +26,8 @@ namespace {
 QLabel* noteLabel(const QString& text) {
   auto* label = new QLabel(text);
   label->setWordWrap(true);
-  label->setForegroundRole(QPalette::PlaceholderText);
+  // A platform's placeholder text can be under 4.5:1 (mitcad#6413).
+  setRoleStyleSheet(label, ColorRole::TextSecondary);
   return label;
 }
 

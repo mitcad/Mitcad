@@ -9,6 +9,10 @@
 #      pen phantom_thick logged.
 #   2. Edit Line… again shows the choice; Reset to View Style takes it
 #      away: no choice, no phantom pen.
+#   3. Edit Line… with Show line cleared leaves the edge's line out; the
+#      view's panel offers Show All Lines, pressed while a job of the test's
+#      own holds the model (mitcad#6319): nothing is sent meanwhile, and once
+#      the job has ended the line shows again, one undo step.
 # Run by tools/ui-drawing-edge-line-test.sh (Linux) and
 # tools/ui-windows-drawing-edge-line-test.ps1 (Windows).
 wait-idle
@@ -46,4 +50,31 @@ wait-log '^Drawing command: (?=.*"cmd":"edit_drawing_line")(?=.*"reset":true)'
 wait-log '^Drawing lines: none$'
 wait-log '^Drawing view pens: (?!.*phantom)'
 expect-no-log '^Drawing command refused'
-expect-never 'TestDriver: FAIL'
+wait-idle
+
+# 3. The line left out, and Show All Lines while a job holds the model.
+mark
+context-menu-logged '^Drawing view 1 at ' 'Edit Line…'
+focus-dialog '^Edit Line$'
+button '^Show line$' drawingLineShown
+button '^OK$'
+focus-main
+wait-log '^Drawing lines: view 1: edge .* of F2[.]b0 .*hidden$'
+wait-idle
+capture-undo-depth before_show
+mark
+hold-model-job true
+wait-log '^Computing test hold started$'
+button-now '^Show All Lines [(]1[)]$' drawingViewShowAllLines
+sleep 300
+expect-model-busy true
+expect-no-log-now 'show_drawing_lines'
+hold-model-job false
+wait-log '^Computing test hold done in ' 30
+wait-log '^Drawing command: .*"cmd":"show_drawing_lines"' 30
+# Shown again; the edge keeps the choice of its own.
+wait-log '^Drawing lines: view 1: edge .* of F2[.]b0 (?!.*hidden)' 30
+wait-idle
+expect-undo-depth ${before_show} 1
+expect-no-log '^Drawing command refused|^Command show_drawing_lines refused'
+expect-never 'The document was read while a job computes it|TestDriver: FAIL'

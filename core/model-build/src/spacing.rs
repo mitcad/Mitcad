@@ -5,12 +5,13 @@
 //! side or along a direction over a span; kept as one set that is edited
 //! and laid out again as one.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::geometry::{V3, add, dot, inverse, scale, unit, x_axis};
+use crate::junctions::Junction;
 use crate::place::{
     PlaceInput, Placed, Plan, SideFrom, Spot, attach_part, current_bounds, detach, edit_part,
     make_part, refuse, value_in,
@@ -456,23 +457,25 @@ pub(crate) trait SpacingCrateOps<K: Kernel> {
     /// Fastens each member of a set to its hosts (mitcad#497): `count`
     /// fasteners of `part` (default 2) at every junction of a member with a
     /// part outside the set that has no connector. Returns how many
-    /// junctions got them.
+    /// junctions got them; fails only when the computation is cancelled.
     fn fasten_set(
         &mut self,
         lead: ComponentUid,
         part: &crate::PartInput,
         count: Option<u32>,
         warnings: &mut Vec<String>,
-    ) -> usize;
+    ) -> Result<usize, ModelError>;
 
     /// Edits a spacing set as one (`build_edit` with `spacing`): the set's
-    /// fields replaced by the edit's, its member size by `config`; the
-    /// members laid out anew. Returns what changed.
+    /// fields replaced by the edit's, its member size by `config` or the
+    /// option values `parameters` (mitcad#6281); the members laid out anew.
+    /// Returns what changed.
     fn edit_set(
         &mut self,
         component: ComponentUid,
         edit: &SpacingInput,
         config: Option<&String>,
+        parameters: &BTreeMap<String, ValueInput>,
     ) -> Result<Vec<String>, ModelError>;
 }
 
@@ -539,7 +542,10 @@ impl<K: Kernel> SpacingCrateOps<K> for Document<K> {
         // Each member fastened to its hosts (mitcad#497), in the same step.
         if let (Some(part), Some(lead)) = (&fastener, placed.set.first().copied()) {
             let mut warnings = Vec::new();
-            self.fasten_set(lead, part, fastener_count, &mut warnings);
+            if let Err(e) = self.fasten_set(lead, part, fastener_count, &mut warnings) {
+                self.take_back(depth);
+                return Err(e);
+            }
             placed.warnings.extend(warnings);
             self.merge_undo(depth, &label);
         }
@@ -552,15 +558,14 @@ impl<K: Kernel> SpacingCrateOps<K> for Document<K> {
         part: &crate::PartInput,
         count: Option<u32>,
         warnings: &mut Vec<String>,
-    ) -> usize {
+    ) -> Result<usize, ModelError> {
         let members: BTreeSet<ComponentUid> = self.set_members(lead).into_iter().collect();
         let list: Vec<ComponentUid> = members.iter().copied().collect();
-        let junctions: Vec<String> = self
+        let junctions: Vec<Junction> = self
             .build_junctions(Some(&list))
             .into_iter()
             .filter(|j| members.contains(&j.a.component) != members.contains(&j.b.component))
             .filter(|j| j.connectors.is_empty())
-            .map(|j| j.id)
             .collect();
         self.fasten_junctions(&junctions, part, count, warnings)
     }
@@ -570,6 +575,7 @@ impl<K: Kernel> SpacingCrateOps<K> for Document<K> {
         component: ComponentUid,
         edit: &SpacingInput,
         config: Option<&String>,
+        parameters: &BTreeMap<String, ValueInput>,
     ) -> Result<Vec<String>, ModelError> {
         let info = self
             .part_info(component)
@@ -587,9 +593,7 @@ impl<K: Kernel> SpacingCrateOps<K> for Document<K> {
         let mut spacing = def.spacing.merged(edit);
         spacing.fastener = spacing.fastener.map(|f| self.kept_fastener(&f));
         let mut base = def.base.clone();
-        if let Some(config) = config {
-            base.part.config = Some(config.clone());
-        }
+        crate::parts::rebase_row(self, &mut base, config.map(String::as_str), parameters)?;
         let members = self.set_members(lead);
         let set = self.plan_set(&base, &spacing)?;
         let keep = members.len().min(set.plans.len());
@@ -617,6 +621,9 @@ impl<K: Kernel> SpacingCrateOps<K> for Document<K> {
         if config.is_some() {
             changed.push("config".to_owned());
         }
+        if !parameters.is_empty() {
+            changed.push("parameters".to_owned());
+        }
         let label = format!("Edit {}", lead_info.name);
         let fastener = def.spacing.fastener.clone();
         let fastener_count = def.spacing.fastener_count;
@@ -643,7 +650,10 @@ impl<K: Kernel> SpacingCrateOps<K> for Document<K> {
         })?;
         if let Some(part) = &fastener {
             let mut warnings = Vec::new();
-            self.fasten_set(lead, part, fastener_count, &mut warnings);
+            if let Err(e) = self.fasten_set(lead, part, fastener_count, &mut warnings) {
+                self.take_back(depth);
+                return Err(e);
+            }
             self.merge_undo(depth, &label);
         }
         Ok(changed)
@@ -727,17 +737,24 @@ pub(crate) fn replace_member(
     let values = plan.values.clone();
     let ends = plan.own_ends.clone();
     let config = plan.source.config.clone();
-    // Its material follows its row (mitcad#1817).
-    let before = state.library_material_of(part);
+    // In another row, its own values that go with the one it leaves
+    // (mitcad#6281).
+    let gone = if state.part_row(part) == config {
+        BTreeSet::new()
+    } else {
+        let given = values.keys().cloned().collect();
+        crate::parts::row_values(state, part, &given, true)
+    };
+    // Its material follows its row (mitcad#1817) as with every edit.
     edit_part(state, part, |def| {
         def.config = config;
+        def.parameters.retain(|name, _| !gone.contains(name));
         for (name, value) in values {
             def.parameters.insert(name, value);
         }
         def.ends = ends;
         def.cuts.retain(|c| c.kind != "rip");
     })?;
-    state.follow_library_material(part, before.as_deref());
     if let Some(o) = state.assembly.occurrence_mut(occurrence) {
         match &plan.spot {
             Spot::Grounded(t) => {

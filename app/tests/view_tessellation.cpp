@@ -515,6 +515,43 @@ void checkJobMeshesKept(const occ::handle<Prs3d_Drawer>& drawer) {
   CHECK(mitcad::drawerMeshes(unmeshed));
 }
 
+// The hover of one face of a body (mitcad#6083): OCCT links the face's own
+// presentation to the highlight's style, whose defaults mesh; it follows
+// the body's object instead (limitPartMeshing). A face without a
+// triangulation and one meshed with a deviation coarser than the drawers'
+// own, both of bodies a job meshed for display, are not meshed by it; a
+// face without one whose object may mesh is, as before.
+void checkHoveredPartMeshing(const occ::handle<Prs3d_Drawer>& style) {
+  CHECK(style->IsAutoTriangulation());
+  const auto hovered = [&style](const TopoDS_Shape& face, const occ::handle<AIS_Shape>& object) {
+    const occ::handle<Prs3d_Drawer> own = new Prs3d_Drawer();
+    own->SetLink(style);
+    mitcad::limitPartMeshing(face, own, object);
+    own->SetLink(style); // as each highlight links it again
+    return own->IsAutoTriangulation();
+  };
+  // Faces no job gave a triangulation.
+  const TopoDS_Shape bare = BRepPrimAPI_MakeCylinder(5.0, 10.0).Shape();
+  const TopoDS_Shape side = TopExp_Explorer(bare, TopAbs_FACE).Current();
+  const occ::handle<AIS_Shape> kept = new AIS_Shape(bare);
+  kept->Attributes()->SetAutoTriangulation(false); // makeBody, drawerMeshes false
+  CHECK(!hovered(side, kept));
+  const occ::handle<AIS_Shape> meshing = new AIS_Shape(bare);
+  CHECK(hovered(side, meshing));
+
+  // Faces a job meshed more coarsely than the drawers would.
+  const TopoDS_Shape big = dome(1.0);
+  CHECK(mitcad::io::mesh_all_in_place({big}, mitcad::viewMeshOptions()) == 1);
+  int coarse = 0;
+  for (TopExp_Explorer it(big, TopAbs_FACE); it.More(); it.Next()) {
+    if (!StdPrs_ToolTriangulatedShape::IsTessellated(it.Current(), style)) {
+      ++coarse;
+      CHECK(!hovered(it.Current(), new AIS_Shape(big)));
+    }
+  }
+  CHECK(coarse > 0);
+}
+
 // Small circles (mitcad#879, Preferences > Display > Small circles): the
 // view's meshes are Adaptive by default, a small cylinder's circles (0.02
 // mm, at the view's 0.01 mm) in 12 pieces a turn, in Full detail in 60 or
@@ -772,6 +809,7 @@ MITCAD_BUNDLED_TEST_ARGS(view_tessellation) {
     checkUnmeshable();
     checkUnmeshableHighlight();
     checkUnmeshableHiddenBody();
+    checkHoveredPartMeshing(defaults);
     checkJobMeshesKept(drawer);
     checkFunnel();
   } catch (const Standard_Failure& error) {

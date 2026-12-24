@@ -62,7 +62,7 @@ JSON
 # run <name> <script> <folder> <end>: the app on the folder's part.mitcad
 # with a shared script, whose last line in the log is <end>.
 run() {
-  MITCAD_TEST_WORK=$3 MITCAD_TEST_INPUT=$here/ui-scripts/$2.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+  MITCAD_TEST_WORK=$3 MITCAD_TEST_INPUT=$here/ui-scripts/$2.mitcad-ui \
     ui_run_app "$1" --ui=qt --no-recovery --no-mcp --no-native-dialogs --chrome=floating --open "$3/part.mitcad"
   ui_expect_log "^TestDriver: $4" "$1: the script ran to its end"
   ui_expect_no_log 'TestDriver: FAIL' "$1: no failed assertion"
@@ -83,7 +83,7 @@ two=$work/two
 fixtures "$two"
 first_log=$UI_OUT/lock-first.log
 ui_gui_lock || exit 1
-MITCAD_TEST_WORK=$two MITCAD_TEST_INPUT=$here/ui-scripts/design-file-lock-first.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_WORK=$two MITCAD_TEST_INPUT=$here/ui-scripts/design-file-lock-first.mitcad-ui \
   "$UI_APP" -ApplePersistenceIgnoreState YES --ui=qt --no-recovery --no-mcp --no-native-dialogs --chrome=floating \
   --open "$two/part.mitcad" > "$first_log" 2>&1 &
 first_pid=$!

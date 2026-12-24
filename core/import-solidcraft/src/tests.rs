@@ -1270,6 +1270,33 @@ fn format_57_options_come_in() {
     assert!(rotate.contains("[5.0, 0.0, 0.0]"), "{rotate}");
 }
 
+/// A modelled hole tapped `Rp 1/2` (ISO 7-1's parallel internal thread) is
+/// MitCad's since mitcad#6297, no placeholder.
+#[test]
+fn a_modelled_rp_hole_comes_in() {
+    let v = json!({"format": "solidcraft/57", "name": "R", "params": [], "features": [
+        {"id": 1, "name": "Box1", "type": "box", "corner": [0, 0, 0], "length": "40", "width": "40", "height": "20",
+         "body_names": ["B"]},
+        {"id": 2, "name": "Socket", "type": "hole", "position": [20, 20, 20], "direction": [0, 0, -1],
+         "diameter": "18.6", "hole": {"type": "simple"}, "thread": "Rp 1/2", "modeled": true}]});
+    let file = mitcad_solidcraft::SolidcraftFile::from_value(v).unwrap();
+    let mut doc = Document::new(MockKernel::default());
+    doc.kernel().box_faces.set(true);
+    let report = import_solidcraft_file(
+        &mut doc,
+        file,
+        "r.solidcraft",
+        &SolidcraftOptions::default(),
+    )
+    .unwrap();
+    assert_eq!(outcome(&report, "Socket"), Outcome::Partial);
+    let hole = def_of(&doc, "Socket");
+    assert!(
+        hole.contains("IsoParallel") && hole.contains("Rp 1/2"),
+        "{hole}"
+    );
+}
+
 /// A design SolidCraft 0.45.0 saves (format 63, mitcad#2153) opens without
 /// the newer-format warning and with nothing to upgrade. A bounding solid
 /// whose six side margins are one expression is MitCad's of that margin;

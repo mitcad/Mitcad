@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-# Preferences › Display › Origin planes and the resize handles of a
+# Preferences › 3D View › Origin planes and the resize handles of a
 # construction plane (mitcad#1748, GitHub mitcad/Mitcad#273 and #279), on a
 # new design. The origin's size is read from the view itself: "View origin
 # planes: <size> size, <style> style; XY <mm> mm a side, <px> px across on
@@ -54,7 +54,7 @@ wait-idle
 
 # 2. Model size, 25 mm.
 mark
-command tools.preferences.display
+command tools.preferences.view3d
 focus-dialog '^Preferences$'
 qt-choice originSize Model
 focus-widget originSizeMm
@@ -89,7 +89,7 @@ wait-idle
 
 # 3. Screen size again, the Centered style.
 mark
-command tools.preferences.display
+command tools.preferences.view3d
 focus-dialog '^Preferences$'
 qt-choice originSize Screen
 qt-choice originStyle Centered

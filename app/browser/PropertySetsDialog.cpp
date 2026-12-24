@@ -69,6 +69,7 @@
 #include "../print/SettingField.hpp"
 #include "DocumentHost.hpp"
 #include "../framework/UiSizes.hpp"
+#include "../framework/InputTurn.hpp"
 
 namespace mitcad {
 namespace {
@@ -1766,7 +1767,7 @@ void PropertySetsDialog::rowMenu(const QPoint& at) {
     return;
   }
   // After the menu has closed.
-  QTimer::singleShot(0, this, [this, row] {
+  afterEventWhenReadable(this, [this, row] {
     if (!row.isValid()) {
       return;
     }

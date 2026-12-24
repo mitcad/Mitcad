@@ -1,0 +1,103 @@
+# SPDX-License-Identifier: MIT
+# Trace's panel (app/COMMANDS.md "Trace's panel"), the input script of
+# tools/ui-cam-trace-test.sh, on the design of
+# tools/cli/tests/cam_trace.json (a plate with the sketch F4 on its top, an
+# open line c1 and a circle c4; Setup 1 on a router with a 3 mm flat end
+# mill and a 90-degree engraving cutter, and Trace 1 of the whole sketch,
+# 0.8 mm wide lines):
+#
+#   1. Trace 1 opened: its labels and its Line Width; refused at the field
+#      beside a Bottom; with the Bottom empty again and Both Ways off saved,
+#      its sketch still picked whole;
+#   2. a new one of the circle, the end mill to its left, twice more: no
+#      Line Width there;
+#   3. a new one of a typed text on the plate's top, in the bundled
+#      single-line font;
+#   4. Generate: all three up to date.
+wait-idle
+command view.fit
+wait-idle
+set-setting panelSections/cam_op.more true
+
+mark
+workspace MAKE
+click-logged '^Ribbon tab MAKE_CNC at '
+wait-log '^Ribbon tab shown: MAKE_CNC$'
+
+# 1. The saved one.
+mark
+dblclick-logged '^Browser Root/CAM/Setup 1/Trace 1 at '
+wait-log '^Editing CAM operation Trace 1 with Trace$'
+wait-log '^Panel Trace input trace_line_width at ' 10
+expect-widget-property label_trace_line_width text 'Line Width'
+expect-widget-property label_trace_axial_offset text 'Axial Offset'
+expect-widget-property label_trace_repeat text 'Repeat Passes'
+expect-widget-property label_tangential_extension text 'Pass Extension'
+expect-input-text trace_line_width '^0[.]8 mm$'
+expect-no-log '^Panel Trace input stepover at '
+expect-no-log '^Panel Trace input stock_to_leave at '
+expect-no-log '^Panel Trace input direction at '
+screenshot '${MITCAD_TEST_WORK}/trace-1.png'
+mark
+type-in '^Panel Trace input bottom at ' '-1 mm'
+wait-log '^Preview Trace: not built: Line Width sets how deep the trace goes: leave Bottom empty, or the Line Width[.]$' 30
+mark
+type-in '^Panel Trace input bottom at ' ''
+key Delete
+wait-idle
+click-logged '^Panel Trace input trace_both_ways at '
+wait-idle
+key Return
+wait-log '^CAM operation edited: Trace 1 in Setup 1$' 60
+expect-model-text '{"query":"cam_operations","setup":"Setup 1"}' 'operations.0.kind.one_way' '^true$'
+expect-model-text '{"query":"cam_operations","setup":"Setup 1"}' 'operations.0.inputs.0.kind' '^sketch$'
+
+# 2. Beside the circle with the end mill.
+mark
+command make.cam_trace
+wait-log '^Command Trace started'
+qt-choice input_setup 'Setup 1'
+click-logged '^Panel Trace input geometry at '
+wait-idle 30
+click-logged '^Sketch entity F4/c4 at '
+wait-log '^Trace Lines: 1 '
+qt-choice input_trace_sideways 'Left (Climb)'
+wait-idle
+expect-no-widget input_trace_line_width
+wait-log '^Preview Trace: not built: Beside the lines a trace cuts with a flat or bull nose end mill' 30
+qt-choice input_tool '1: 3 mm flat end mill'
+type-in '^Panel Trace input trace_axial_offset at ' '-1 mm'
+type-in '^Panel Trace input trace_repeat at ' '2'
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/trace-2.png'
+key Return
+wait-log '^CAM operation added: Trace 2 to Setup 1$' 60
+expect-model-text '{"query":"cam_operations","setup":"Setup 1"}' 'operations.1.kind.sideways' '^left$'
+expect-model-text '{"query":"cam_operations","setup":"Setup 1"}' 'operations.1.kind.repeat' '^2$'
+expect-model-text '{"query":"cam_operations","setup":"Setup 1"}' 'operations.1.tool' '^1$'
+
+# 3. A typed text on the plate's top, with the V-bit.
+mark
+command make.cam_trace
+wait-log '^Command Trace started'
+qt-choice input_setup 'Setup 1'
+type-in '^Panel Trace input trace_text at ' 'MitCad'
+wait-log '^Panel Trace input trace_text_at at ' 30
+wait-idle
+click-logged '^Panel Trace input trace_text_at at '
+click-pick 'face F1[.]b0/F1:top'
+wait-log '^Trace Place At: 1 '
+screenshot '${MITCAD_TEST_WORK}/trace-3.png'
+key Return
+wait-log '^CAM operation added: Trace 3 to Setup 1$' 60
+expect-model-text '{"query":"cam_operations","setup":"Setup 1"}' 'operations.2.inputs.0.text.words' '^MitCad$'
+expect-model-text '{"query":"cam_operations","setup":"Setup 1"}' 'operations.2.inputs.0.text.font' '^Relief SingleLine CAD$'
+expect-model-text '{"query":"cam_operations","setup":"Setup 1"}' 'operations.2.tool' '^2$'
+
+# 4. Generate.
+mark
+command make.cam_generate
+wait-log '^CAM generate Setup 1: Trace 1 up_to_date, [1-9][0-9]* moves, .*; Trace 2 up_to_date, [1-9][0-9]* moves, .*; Trace 3 up_to_date, [1-9][0-9]* moves' 120
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/trace-4.png'
+expect-never 'TestDriver: FAIL|CAM operation refused|CAM generate Setup 1: .*failed'

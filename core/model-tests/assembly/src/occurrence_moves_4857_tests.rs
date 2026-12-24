@@ -160,3 +160,51 @@ fn nothing_to_place_together_changes_nothing() {
     assert!(doc.set_occurrence_transforms(&[]).is_empty());
     assert_eq!(doc.undo_depth(), depth);
 }
+
+#[test]
+fn a_large_rigid_group_placed_together_stays_one_step() {
+    // (mitcad#5920) Forty members of one rigid group, each with a placement
+    // of its own by one common motion whose matrix is a hair off a rotation,
+    // as a design file's numbers are. Each member's move takes the others
+    // along, and what they are off by doubled with every one: the step was
+    // refused as a whole and every member placed in a step of its own.
+    const MEMBERS: u32 = 40;
+    let mut doc = Document::new(MockKernel::default());
+    link(&mut doc, "Base", [0.0; 3]);
+    let members: Vec<OccurrenceUid> = (0..MEMBERS)
+        .map(|i| {
+            let x = 10.0 * f64::from(i);
+            link(&mut doc, &format!("P{i}"), [x, 0.0, 0.0])
+        })
+        .collect();
+    let names: Vec<String> = (0..MEMBERS).map(|i| format!("P{i}:1")).collect();
+    let group = run(
+        &mut doc,
+        json!({"cmd": "add_rigid_group", "occurrences": names}),
+    );
+    assert_eq!(group["error"], Value::Null, "{group}");
+
+    let mut motion = Transform::rotation([0.0; 3], [0.0, 0.0, 1.0], 0.3).unwrap();
+    motion.translation = [5.0, 0.0, 0.0];
+    for row in &mut motion.linear {
+        for value in row {
+            *value *= 1.0 + 2e-10;
+        }
+    }
+    let moves: Vec<(OccurrenceUid, Transform)> = members
+        .iter()
+        .map(|o| (*o, motion.after(&doc.placement(*o).unwrap())))
+        .collect();
+    let (depth, recomputes) = (doc.undo_depth(), doc.recompute_count());
+    let refused = doc.set_occurrence_transforms(&moves);
+    assert!(refused.is_empty(), "{refused:?}");
+    assert_eq!(doc.undo_depth(), depth + 1);
+    assert_eq!(doc.recompute_count(), recomputes + 1);
+    for (o, there) in &moves {
+        let placed = at(&doc, *o);
+        assert!(
+            (0..3).all(|i| (placed[i] - there.translation[i]).abs() < 1e-3),
+            "{placed:?} != {there:?}"
+        );
+    }
+}

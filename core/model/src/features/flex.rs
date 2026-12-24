@@ -1407,9 +1407,30 @@ impl<K: Kernel> Evaluate<K> for FlexDef {
     }
 }
 
+/// What the geometry notes about a flexible item it could not make smooth
+/// (`flex_route.cpp`), a whole message, so that it is a template of the
+/// model's messages as [`super::shell::GEOMETRY_NOTES`] are (mitcad#6141).
+/// A test checks that the geometry still says it.
+pub const GEOMETRY_NOTES: [&str; 1] = [
+    "the item is shown in straight pieces here: its solid could not be made smooth along the route",
+];
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The note listed is still the geometry's (mitcad#6141).
+    #[test]
+    fn the_listed_note_is_the_geometrys() {
+        crate::test_support::assert_geometry_words(
+            include_str!("../../../../geometry/src/flex_route.cpp"),
+            &super::GEOMETRY_NOTES,
+            &[&[
+                "the item is shown in straight pieces here: its solid could not be made smooth along the route",
+            ]],
+            &[],
+        );
+    }
 
     fn hose() -> FlexType {
         serde_json::from_str(

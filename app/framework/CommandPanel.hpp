@@ -44,7 +44,6 @@ class ListLineLayout;
 class NoteRow;
 class PickHoverWatch;
 class FieldHoverWatch;
-class PreferenceLinkButton;
 class ResultRows;
 
 // A window action's property (mitcad#3236): its keys run it also while a
@@ -129,11 +128,12 @@ public:
   // As focusValue, marked as given (mitcad#4142): its first key that types
   // goes to givenValueTyped, as the first value field's does.
   bool focusValueGiven(const QString& key) override;
-  // The stops of stepFocus, hidden and disabled ones marked (mitcad#5623).
+  // The fields of stepFocus, hidden and disabled ones marked (mitcad#5623);
+  // not the title row's settings button.
   std::vector<TabStop> tabStops() const override;
   // One of them given the keyboard as stepFocus gives it, a value field
   // marked as given; logged "Panel <command> <Tab|Shift+Tab> from the 3D
-  // View: <key>" (" settings" after the key for its settings button).
+  // View: <key>".
   bool focusTabStop(const TabStop& stop, bool back) override;
   // The label of a value edited over the 3D view (mitcad#3828): in the
   // accent and underlined while `on`, its width unchanged; logged as
@@ -162,6 +162,16 @@ public:
   // (mitcad#564: Change Parameters while the panel stays open;
   // CommandPanelHeader.cpp).
   void addHeaderAction(QAction* action);
+  // A button of its own at the end of the title row, named and logged as
+  // addHeaderAction's by `id`, that the keyboard reaches: the last stop of
+  // the panel's Tab, after every field (stepFocus; mitcad#6317: the card's
+  // settings button). The panel takes it over; one per panel. Its focus
+  // policy and keys are its own.
+  void addHeaderStop(QToolButton* button, const QString& id);
+  // Logs the title row's buttons in their order, left to right, by the ids
+  // addHeaderAction names them by ("Panel Extrude title row: parameters,
+  // settings, help"; mitcad#5827: Help last, the settings button before it).
+  void logTitleRow() const;
   // A section of the command's own under the result and the message,
   // above the buttons (Measure's actions and history, mitcad#648,
   // mitcad#1010; CommandPanelHeader.cpp): `places` gives the lines
@@ -178,10 +188,20 @@ public:
   // at that x and its rows end at `controlsEnd`, once the panel is laid
   // out (a negative start puts them back). Logged "Panel <command> input
   // columns from <x> to <x>" (in the panel's coordinates) when they change.
+  // mitcad#5731: inputFieldsNeed is the least width the widest of those
+  // fields needs beside its label (the rows shown now); `inLine` false puts
+  // every such row's label above its field (the section's rows are stacked,
+  // or the panel's do not fit its column), the fields then ending at
+  // `controlsEnd`, logged "Panel <command> inputs under their labels,
+  // ending at <x>". inputNeedsChanged says when inputControlsNeed or
+  // inputFieldsNeed changed (a row shown or hidden).
   int inputControlsNeed();
-  void alignInputs(const QWidget* reference, int controlsStart, int controlsEnd);
+  int inputFieldsNeed();
+  void alignInputs(const QWidget* reference, int controlsStart, int controlsEnd, bool inLine = true);
 
 signals:
+  // inputControlsNeed or inputFieldsNeed changed (mitcad#5731).
+  void inputNeedsChanged();
   void textEdited(const QString& key, const QString& text);
   // Enter or the focus left a value field.
   void valueCommitted(const QString& key);
@@ -296,9 +316,6 @@ private:
     // mitcad#4784): the labels of the buttons shown, as last logged.
     QStringList choiceShown;
     QAbstractButton* check = nullptr;
-    // The settings button after the field (mitcad#3246,
-    // framework/PreferenceLinks.hpp preferenceLinkOf).
-    PreferenceLinkButton* preference = nullptr;
     CutTargetsPanel* targets = nullptr;
     // A list: its rows' frames and the button that adds one.
     QVBoxLayout* rowsLayout = nullptr;
@@ -407,10 +424,13 @@ private:
   static QWidget* tabStop(const Row& row);
   // Tab and Shift+Tab in one of the panel's fields (mitcad#1181): the
   // keyboard to the next or the previous field the panel shows, in the
-  // panel's own order, from the last back to the first; hidden and
+  // panel's own order, from the last back to the first, by way of the title
+  // row's settings button (addHeaderStop, logged as "settings"); hidden and
   // disabled fields are skipped. False when `from` is not one of them or
   // the panel has no other.
   bool stepFocus(QWidget* from, bool back);
+  // `button` named, placed at the title row's end, its place logged.
+  void addHeaderButton(QToolButton* button, const QString& id);
 
   // Make Default (D16): the right-click actions of input `key`.
   void addDefaultActions(QMenu* menu, const QString& key);
@@ -443,6 +463,9 @@ private:
   // The title row (the icon, the name and the buttons addHeaderAction
   // adds after it, mitcad#4943), also when the prompt is under it.
   QHBoxLayout* m_titleRow = nullptr;
+  // The title row's button that Tab reaches (addHeaderStop); null without
+  // one.
+  QPointer<QToolButton> m_headerStop;
   // A new error or warning not yet scrolled into view (revealMessage).
   bool m_revealMessage = false;
   // Where in the panel the message box was when it was last brought into
@@ -501,6 +524,12 @@ private:
   bool m_columnsQueued = false;
   int m_columnsTries = 0;
   QString m_loggedColumns;
+  // mitcad#5731: the panel's rows on their lines in the section's columns
+  // (alignInputs' `inLine`), and the needs last said (inputNeedsChanged).
+  bool m_columnsInLine = true;
+  int m_saidControlsNeed = -1;
+  int m_saidFieldsNeed = -1;
+  void sayInputNeeds();
 };
 
 } // namespace mitcad

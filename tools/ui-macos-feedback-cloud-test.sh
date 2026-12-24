@@ -39,7 +39,7 @@ done
 MITCAD_CLOUD_SERVICE=$(cat "$work/address") MITCAD_TEST_KEYCHAIN=off MITCAD_TEST_CLOUD_ENABLED=1 \
   MITCAD_TEST_CLOUD_BROWSER="curl -s -L -o /dev/null" MITCAD_FEEDBACK_SHOTS=$work/shots \
   MITCAD_FEEDBACK_DESIGN=$here/cli/tests/v1_boss.mitcad \
-  MITCAD_TEST_INPUT=$here/ui-scripts/feedback-cloud.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+  MITCAD_TEST_INPUT=$here/ui-scripts/feedback-cloud.mitcad-ui \
   ui_run_app feedback-cloud --ui=qt --no-recovery --no-mcp --no-native-dialogs
 ui_expect_log '^Cloud identity: registered, installation$' 'sent without an account: the key registered'
 ui_expect_log '^My reports row: Bug: Sketch snaps to the wrong point; Needs info; Public; 1 replies$' 'My Reports without an account'

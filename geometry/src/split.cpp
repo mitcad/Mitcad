@@ -2,10 +2,14 @@
 #include "mitcad/geometry/split.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
+#include <cstdio>
+#include <cstdlib>
 #include <optional>
 #include <set>
 #include <stdexcept>
+#include <string>
 #include <utility>
 
 #include <BRepAdaptor_Curve.hxx>
@@ -64,6 +68,87 @@ double distance_to(const gp_Pnt& point, const TopoDS_Shape& shape) {
   BRepExtrema_DistShapeShape distance(BRepBuilderAPI_MakeVertex(point).Vertex(), shape);
   return distance.IsDone() && distance.NbSolution() > 0 ? distance.Value() : Precision::Infinite();
 }
+
+// Whether the import's trace is asked for (MITCAD_IMPORT_TRACE).
+bool import_traced() {
+  static const bool on = [] {
+#ifdef _MSC_VER
+    char* value = nullptr;
+    std::size_t length = 0;
+    if (_dupenv_s(&value, &length, "MITCAD_IMPORT_TRACE") != 0 || value == nullptr) {
+      return false;
+    }
+    std::free(value);
+    return true;
+#else
+    return std::getenv("MITCAD_IMPORT_TRACE") != nullptr;
+#endif
+  }();
+  return on;
+}
+
+// Where a slow split of a body spends its time (mitcad#5920: a bearing's
+// cage cut in two by a plane took 11 s, and nothing said in which step): with
+// the import's trace, one line on standard error for a split of a second or
+// more, however it ended: the kernel's steps that took longest
+// (detail::StepWatch) and the seconds the cutter before them (made to the
+// body's box), the pieces' names and their check took.
+class SplitTrace {
+public:
+  SplitTrace() : m_last(std::chrono::steady_clock::now()) {}
+
+  // The cutter is made: the kernel's split starts.
+  void prepared() {
+    m_prepared = lap();
+    if (import_traced()) {
+      // (Only the last line, StepWatch::finish's, is kept.)
+      m_steps.emplace([this](const std::string& line) { m_kernel = line; }, 0.25, 0);
+    }
+  }
+  SplitTrace(const SplitTrace&) = delete;
+  SplitTrace& operator=(const SplitTrace&) = delete;
+
+  ~SplitTrace() {
+    if (!m_steps) {
+      return;
+    }
+    const double rest = lap();
+    if (m_prepared + m_built + m_named + rest >= 1.0) {
+      std::fprintf(stderr,
+                   "split body trace: the kernel's split: %s; the cutter made before it in %.3f s, the pieces named "
+                   "in %.3f s, the rest %.3f s\n",
+                   m_kernel.empty() ? "stopped" : m_kernel.c_str(), m_prepared, m_named, rest);
+      std::fflush(stderr);
+    }
+  }
+
+  detail::StepWatch* steps() { return m_steps ? &*m_steps : nullptr; }
+
+  // The kernel's split returned.
+  void built(bool done) {
+    m_built = lap();
+    if (m_steps) {
+      m_steps->finish(done ? "built" : "not done");
+    }
+  }
+  // The pieces have their faces' names: what follows checks them.
+  void named() { m_named = lap(); }
+
+private:
+  double lap() noexcept {
+    const auto now = std::chrono::steady_clock::now();
+    const double seconds = std::chrono::duration<double>(now - m_last).count();
+    m_last = now;
+    return seconds;
+  }
+
+  std::chrono::steady_clock::time_point m_last;
+  double m_prepared = 0.0;
+  double m_built = 0.0;
+  double m_named = 0.0;
+  std::string m_kernel;
+  std::optional<detail::StepWatch> m_steps;
+};
 
 // A split's result with the pieces joined across their faces' seams, and
 // the history from the split's result to it.
@@ -173,6 +258,7 @@ std::vector<ShapePtr> split_body(const std::string& feature, const Shape& body, 
                                  bool extend) {
   detail::require_surfaces(body.occt(), "split body");
   return detail::run("split body", [&] {
+    SplitTrace trace;
     const detail::Cutter cutter = detail::make_cutter(tool, detail::box_of(body.occt()), extend);
     BRepAlgoAPI_Splitter splitter;
     NCollection_List<TopoDS_Shape> arguments;
@@ -182,7 +268,10 @@ std::vector<ShapePtr> split_body(const std::string& feature, const Shape& body, 
     splitter.SetArguments(arguments);
     splitter.SetTools(detail::tool_list(cutter.parts));
     splitter.SetNonDestructive(true);
-    detail::build(splitter);
+    trace.prepared();
+    detail::interruptible([&](const Message_ProgressRange& range) { splitter.Build(range); }, nullptr,
+                          trace.steps());
+    trace.built(splitter.IsDone() && !splitter.HasErrors());
     if (!splitter.IsDone() || splitter.HasErrors()) {
       throw std::runtime_error("the body could not be split");
     }
@@ -201,6 +290,7 @@ std::vector<ShapePtr> split_body(const std::string& feature, const Shape& body, 
     }
     namer.finish();
     std::vector<detail::FaceNamer::Piece> pieces = namer.pieces();
+    trace.named();
     if (pieces.size() < 2) {
       throw std::invalid_argument("the splitting tool does not divide the body");
     }

@@ -37,7 +37,7 @@ work=$(mktemp -d "$root/build/ui-notice-places.XXXXXX")
 shots=${MITCAD_UI_LOG_DIR:-$work}/notice-places-shots
 mkdir -p "$shots"
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
-export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=100 MITCAD_TEST_SHOTS=$shots
+export MITCAD_TEST_WORK=$work MITCAD_TEST_SHOTS=$shots
 "$cli" run "$here/ui-scripts/notice-places.json" --save "$work/notice-places.mitcad" || exit 1
 "$cli" run "$here/ui-scripts/notice-places-region.json" --save "$work/notice-places-region.mitcad" || exit 1
 ui_start_display

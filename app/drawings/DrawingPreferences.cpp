@@ -11,6 +11,7 @@ namespace {
 
 const char* const kAlways = "drawing/alwaysShowCorners";
 const char* const kSize = "drawing/cornerDotSize";
+const char* const kViewPreviews = "drawing/previewViewsWhilePlacing";
 
 } // namespace
 
@@ -75,6 +76,29 @@ bool saveCornerDots(const CornerDots& dots) {
 
 CornerDotsNotifier& CornerDotsNotifier::instance() {
   static CornerDotsNotifier notifier;
+  return notifier;
+}
+
+bool viewPreviewsWhilePlacing(const QSettings& settings) {
+  return settings.value(QLatin1String(kViewPreviews), true).toBool();
+}
+
+bool viewPreviewsWhilePlacing() { return viewPreviewsWhilePlacing(QSettings()); }
+
+bool saveViewPreviewsWhilePlacing(bool on) {
+  if (viewPreviewsWhilePlacing() == on) {
+    return false;
+  }
+  {
+    QSettings settings;
+    settings.setValue(QLatin1String(kViewPreviews), on);
+  }
+  emit ViewPreviewsNotifier::instance().changed();
+  return true;
+}
+
+ViewPreviewsNotifier& ViewPreviewsNotifier::instance() {
+  static ViewPreviewsNotifier notifier;
   return notifier;
 }
 

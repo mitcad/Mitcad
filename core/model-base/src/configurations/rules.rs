@@ -11,14 +11,18 @@
 //! moves each one that is not allowed to the nearest allowed value; an
 //! option the change set, and a driven option, is never moved.
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::from_tables::tables_of;
 use super::{ConfigurationRule, Configurations, RuleAction};
 use crate::expr::{
-    DEFAULT_DECIMALS, ParamId, Unit, format_value, text_literal, value_to_expression,
+    DEFAULT_DECIMALS, Expr, ParamId, Unit, format_value, text_literal, value_to_expression,
 };
 use crate::parameters::Parameters;
+
+// A closed table's row chosen by option values (mitcad#6281).
+mod closed_rows;
 
 /// A value of an option: a number in canonical units (millimetres,
 /// radians) or a text; as input also a constant expression.
@@ -562,7 +566,71 @@ impl Set {
 
 /// A row's value of an option, when it has one (a constant).
 fn row_val(parameters: &Parameters, opt: &Opt, row: &super::ConfigurationRow) -> Option<Val> {
+    #[cfg(test)]
+    tests::ROW_VALUES.with(|n| n.set(n.get() + 1));
     eval_val(parameters, opt, row.values.get(&opt.name)?).ok()
+}
+
+/// A row's value of an option, worked out before.
+#[derive(Debug, Clone)]
+enum Cell {
+    /// The row has none (or none that evaluates).
+    None,
+    /// A constant: the same whatever the parameters are.
+    Constant(Val),
+    /// A formula (a problem of the table): evaluated each time.
+    Formula,
+}
+
+/// The option values of a closed table's rows (mitcad#6242), each constant
+/// evaluated once: one answer of the choosers tries every value of every
+/// option through the cascade, and each try goes through all the rows
+/// several times (a library's screw has thousands). They stay right while
+/// the parameters' values are tried, as a constant names no parameter.
+struct RowValues {
+    /// By option (in the table's order), then by row; empty for a table
+    /// whose rows restrict nothing.
+    cells: Vec<Vec<Cell>>,
+}
+
+impl RowValues {
+    fn of(table: &Configurations, parameters: &Parameters, opts: &[Opt]) -> Self {
+        if !table.closed || table.rows.is_empty() {
+            return Self { cells: Vec::new() };
+        }
+        let cell = |opt: &Opt, row: &super::ConfigurationRow| {
+            let Some(text) = row.values.get(&opt.name) else {
+                return Cell::None;
+            };
+            match Expr::parse(text) {
+                Err(_) => Cell::None,
+                Ok(expr) if !expr.is_constant() => Cell::Formula,
+                Ok(_) => row_val(parameters, opt, row).map_or(Cell::None, Cell::Constant),
+            }
+        };
+        Self {
+            cells: opts
+                .iter()
+                .map(|opt| table.rows.iter().map(|row| cell(opt, row)).collect())
+                .collect(),
+        }
+    }
+
+    /// The value of option `i` (of `opts`) in row `r` of `table`.
+    fn get<'a>(
+        &'a self,
+        table: &Configurations,
+        parameters: &Parameters,
+        opts: &[Opt],
+        i: usize,
+        r: usize,
+    ) -> Option<Cow<'a, Val>> {
+        match self.cells.get(i)?.get(r)? {
+            Cell::None => None,
+            Cell::Constant(value) => Some(Cow::Borrowed(value)),
+            Cell::Formula => row_val(parameters, &opts[i], &table.rows[r]).map(Cow::Owned),
+        }
+    }
 }
 
 impl Configurations {
@@ -579,31 +647,43 @@ impl Configurations {
             .collect()
     }
 
+    /// The places of the options that a closed table's rows give: those of
+    /// `opts` but the open ones (mitcad#1950).
+    fn chosen_options(&self, opts: &[Opt]) -> Vec<usize> {
+        (0..opts.len())
+            .filter(|&j| !self.is_open(&opts[j].name))
+            .collect()
+    }
+
     /// What restricts option `i` now: a closed table's rows that have the
-    /// options before it (as `opts` has them), and the active rules.
+    /// options before it (as `opts` has them; `values` the rows' values),
+    /// and the active rules.
     fn restrictions(
         &self,
         parameters: &Parameters,
         opts: &[Opt],
         i: usize,
+        values: &RowValues,
     ) -> Result<Vec<Restriction>, String> {
         let mut out = Vec::new();
         // A closed table's open options (mitcad#1950) are no part of its
         // rows' combinations: the rows restrict the others only.
         if self.closed && !self.rows.is_empty() && !self.is_open(&opts[i].name) {
             let mut only: Vec<Val> = Vec::new();
-            for row in &self.rows {
-                let earlier = opts[..i]
-                    .iter()
-                    .filter(|o| !self.is_open(&o.name))
-                    .all(|o| row_val(parameters, o, row).is_none_or(|v| v.same(&o.value)));
+            let chosen = self.chosen_options(&opts[..i]);
+            for r in 0..self.rows.len() {
+                let earlier = chosen.iter().all(|&j| {
+                    values
+                        .get(self, parameters, opts, j, r)
+                        .is_none_or(|v| v.same(&opts[j].value))
+                });
                 if !earlier {
                     continue;
                 }
-                if let Some(v) = row_val(parameters, &opts[i], row)
+                if let Some(v) = values.get(self, parameters, opts, i, r)
                     && !only.iter().any(|o| o.same(&v))
                 {
-                    only.push(v);
+                    only.push(v.into_owned());
                 }
             }
             out.push(Restriction {
@@ -629,18 +709,28 @@ impl Configurations {
     /// A closed table whose combination is no row is broken as
     /// [`CLOSED_TABLE`].
     pub fn violations(&self, parameters: &Parameters) -> Result<Vec<RuleViolation>, String> {
+        if !self.enforces() {
+            return Ok(Vec::new());
+        }
+        let opts = self.option_infos(parameters)?;
+        let values = RowValues::of(self, parameters, &opts);
+        self.violations_with(parameters, &values)
+    }
+
+    /// [`Configurations::violations`] with the rows' values worked out.
+    fn violations_with(
+        &self,
+        parameters: &Parameters,
+        values: &RowValues,
+    ) -> Result<Vec<RuleViolation>, String> {
         let mut out: Vec<RuleViolation> = Vec::new();
         if !self.enforces() {
             return Ok(out);
         }
         let opts = self.option_infos(parameters)?;
-        for i in 0..opts.len() {
-            let opt = &opts[i];
-            let restrictions: Vec<Restriction> = self
-                .restrictions(parameters, &opts, i)?
-                .into_iter()
-                .filter(|r| r.rule != CLOSED_TABLE)
-                .collect();
+        for opt in &opts {
+            // The rules' own; the rows' combination is checked below.
+            let restrictions = self.rule_restrictions(parameters, opt)?;
             if restrictions.is_empty() {
                 continue;
             }
@@ -672,17 +762,19 @@ impl Configurations {
         out.extend(self.rule_checks(parameters)?);
         // The rows' combination of the options but the open ones
         // (mitcad#1950).
-        let chosen: Vec<&Opt> = opts.iter().filter(|o| !self.is_open(&o.name)).collect();
+        let chosen = self.chosen_options(&opts);
         if self.closed && !self.rows.is_empty() && !chosen.is_empty() {
-            let matches = self.rows.iter().any(|row| {
-                chosen
-                    .iter()
-                    .all(|o| row_val(parameters, o, row).is_some_and(|v| v.same(&o.value)))
+            let matches = (0..self.rows.len()).any(|r| {
+                chosen.iter().all(|&j| {
+                    values
+                        .get(self, parameters, &opts, j, r)
+                        .is_some_and(|v| v.same(&opts[j].value))
+                })
             });
             if !matches {
                 let combination: Vec<String> = chosen
                     .iter()
-                    .map(|o| format!("{} {}", o.name, o.value.text(o.unit)))
+                    .map(|&j| format!("{} {}", opts[j].name, opts[j].value.text(opts[j].unit)))
                     .collect();
                 out.push(RuleViolation {
                     rule: CLOSED_TABLE.to_owned(),
@@ -699,14 +791,15 @@ impl Configurations {
     /// breaks no rule that the parameters do not break already.
     pub fn option_reports(&self, parameters: &Parameters) -> Result<Vec<OptionReport>, String> {
         let opts = self.option_infos(parameters)?;
+        let rows = RowValues::of(self, parameters, &opts);
         let broken: Vec<String> = self
-            .violations(parameters)?
+            .violations_with(parameters, &rows)?
             .into_iter()
             .map(|v| v.rule)
             .collect();
         let mut out = Vec::with_capacity(opts.len());
         for (i, opt) in opts.iter().enumerate() {
-            let restrictions = self.restrictions(parameters, &opts, i)?;
+            let restrictions = self.restrictions(parameters, &opts, i, &rows)?;
             let domain = Set::domain(parameters, opt);
             let set = Self::allowed_set(parameters, opt, &restrictions);
             let allowed = if set.list.is_some() && self.enforces() {
@@ -720,7 +813,7 @@ impl Configurations {
                     {
                         continue;
                     }
-                    let Ok(done) = cascade(&mut trial, self, &pinned) else {
+                    let Ok(done) = cascade_with(&mut trial, self, &pinned, &rows) else {
                         continue;
                     };
                     if done.violations.iter().all(|x| broken.contains(&x.rule)) {
@@ -769,6 +862,21 @@ pub fn cascade(
     table: &Configurations,
     pinned: &BTreeSet<String>,
 ) -> Result<Cascade, String> {
+    if !table.enforces() {
+        return Ok(Cascade::default());
+    }
+    let opts = table.option_infos(parameters)?;
+    let values = RowValues::of(table, parameters, &opts);
+    cascade_with(parameters, table, pinned, &values)
+}
+
+/// [`cascade`] with the rows' values worked out.
+fn cascade_with(
+    parameters: &mut Parameters,
+    table: &Configurations,
+    pinned: &BTreeSet<String>,
+    values: &RowValues,
+) -> Result<Cascade, String> {
     let mut done = Cascade::default();
     if !table.enforces() {
         return Ok(done);
@@ -786,7 +894,7 @@ pub fn cascade(
         if pinned.contains(&opt.name) || opt.driven {
             continue;
         }
-        let restrictions = table.restrictions(parameters, &opts, i)?;
+        let restrictions = table.restrictions(parameters, &opts, i, values)?;
         let set = Configurations::allowed_set(parameters, opt, &restrictions);
         if set.contains(&opt.value) {
             continue;
@@ -823,7 +931,7 @@ pub fn cascade(
             rule,
         });
     }
-    done.violations = table.violations(parameters)?;
+    done.violations = table.violations_with(parameters, values)?;
     Ok(done)
 }
 
@@ -1408,6 +1516,7 @@ impl Configurations {
                 return report;
             }
         };
+        let row_values = RowValues::of(self, parameters, &opts);
         // The finite domains of the options that are chosen.
         let mut axes: Vec<(usize, Vec<Val>)> = Vec::new();
         let mut finite = true;
@@ -1479,7 +1588,8 @@ impl Configurations {
             // Options left no value, given the options before them.
             if let Ok(trial_opts) = self.option_infos(&trial) {
                 for i in 0..trial_opts.len() {
-                    let Ok(restrictions) = self.restrictions(&trial, &trial_opts, i) else {
+                    let Ok(restrictions) = self.restrictions(&trial, &trial_opts, i, &row_values)
+                    else {
                         continue;
                     };
                     let rules: Vec<Restriction> = restrictions
@@ -1510,7 +1620,7 @@ impl Configurations {
                     }
                 }
             }
-            match cascade(&mut trial, self, &BTreeSet::new()) {
+            match cascade_with(&mut trial, self, &BTreeSet::new(), &row_values) {
                 Ok(done) if done.violations.is_empty() => {
                     for (k, (i, values)) in axes.iter().enumerate() {
                         let opt = &opts[*i];
@@ -1557,7 +1667,7 @@ impl Configurations {
             if super::apply_values(&mut trial, row).is_err() {
                 continue;
             }
-            if let Ok(broken) = self.violations(&trial)
+            if let Ok(broken) = self.violations_with(&trial, &row_values)
                 && let Some(v) = broken.into_iter().next()
             {
                 report.rows.push((row.name.clone(), v));
@@ -1616,4 +1726,128 @@ fn report_lines(report: &RulesReport) -> Vec<String> {
         lines.push("no problems found".to_owned());
     }
     lines
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::Cell as Count;
+
+    use super::super::ConfigurationRow;
+    use super::*;
+    use crate::expr::ParamSpec;
+
+    thread_local! {
+        /// How many rows' values this test's thread evaluated (`row_val`).
+        pub(super) static ROW_VALUES: Count<usize> = const { Count::new(0) };
+    }
+
+    const SIZES: [&str; 4] = ["M5", "M6", "M8", "M10"];
+    const LENGTHS: [&str; 5] = ["10", "12", "16", "20", "25"];
+    const MATERIALS: [&str; 3] = [
+        "Steel 12.9, plain",
+        "Steel 8.8, zinc plated",
+        "Stainless steel A2-70",
+    ];
+
+    /// A closed table of a screw's sizes, lengths and materials: every
+    /// combination but the M10 of stainless steel.
+    fn screws() -> (Parameters, Configurations) {
+        let mut parameters = Parameters::default();
+        for (name, value) in [("Size", "M5"), ("Length", "16"), ("Material", MATERIALS[0])] {
+            parameters
+                .add(
+                    ParamSpec::user(name, &text_literal(value), Unit::TEXT),
+                    None,
+                )
+                .unwrap();
+        }
+        let mut rows = Vec::new();
+        for material in MATERIALS {
+            for size in SIZES {
+                for length in LENGTHS {
+                    if size == "M10" && material == MATERIALS[2] {
+                        continue;
+                    }
+                    rows.push(ConfigurationRow {
+                        name: format!("{size}x{length} {material}"),
+                        values: BTreeMap::from([
+                            ("Size".to_owned(), text_literal(size)),
+                            ("Length".to_owned(), text_literal(length)),
+                            ("Material".to_owned(), text_literal(material)),
+                        ]),
+                        ..ConfigurationRow::default()
+                    });
+                }
+            }
+        }
+        let table = Configurations {
+            options: ["Size", "Length", "Material"].map(str::to_owned).to_vec(),
+            closed: true,
+            rows,
+            ..Configurations::default()
+        };
+        (parameters, table)
+    }
+
+    fn allowed(report: &OptionReport) -> Vec<String> {
+        match &report.allowed {
+            Domain::List(values) => values.iter().map(|v| v.text.clone()).collect(),
+            other => panic!("{} is no list: {other:?}", report.name),
+        }
+    }
+
+    fn set(parameters: &mut Parameters, name: &str, value: &str) {
+        let id = parameters.find(name).unwrap();
+        parameters.set_expression(id, &text_literal(value)).unwrap();
+    }
+
+    /// The choosers of a library's screw try each value of each option
+    /// through all the rows: a row's value is evaluated once for them all
+    /// (mitcad#6242), not once for each value tried.
+    #[test]
+    fn a_choosers_answer_evaluates_each_row_once() {
+        let (mut parameters, table) = screws();
+        ROW_VALUES.with(|n| n.set(0));
+        let reports = table.option_reports(&parameters).unwrap();
+        assert_eq!(allowed(&reports[0]), SIZES);
+        assert_eq!(allowed(&reports[1]), LENGTHS);
+        assert_eq!(allowed(&reports[2]), MATERIALS);
+        let once = table.rows.len() * table.options.len();
+        assert_eq!(ROW_VALUES.with(Count::get), once);
+
+        // The answers follow the values tried and set: an M10 has no
+        // stainless steel, and a stainless screw that becomes an M10 moves
+        // to the first material that the M10 has.
+        set(&mut parameters, "Material", MATERIALS[2]);
+        set(&mut parameters, "Size", "M10");
+        let broken = table.violations(&parameters).unwrap();
+        assert_eq!(broken.len(), 1, "{broken:?}");
+        assert_eq!(broken[0].rule, CLOSED_TABLE);
+        let pinned = BTreeSet::from(["Size".to_owned()]);
+        let done = cascade(&mut parameters, &table, &pinned).unwrap();
+        assert!(done.violations.is_empty(), "{:?}", done.violations);
+        assert_eq!(done.moves.len(), 1, "{:?}", done.moves);
+        assert_eq!(done.moves[0].option, "Material");
+        assert_eq!(done.moves[0].to, MATERIALS[0]);
+        let reports = table.option_reports(&parameters).unwrap();
+        assert_eq!(allowed(&reports[2]), MATERIALS[..2]);
+    }
+
+    /// A row's value that is a formula follows the parameters tried.
+    #[test]
+    fn a_rows_formula_follows_the_parameters() {
+        let (mut parameters, mut table) = screws();
+        parameters
+            .add(ParamSpec::user("Usual", "'M6'", Unit::TEXT), None)
+            .unwrap();
+        table.rows.truncate(1);
+        table.rows[0]
+            .values
+            .insert("Size".to_owned(), "Usual".to_owned());
+        set(&mut parameters, "Length", "10");
+        set(&mut parameters, "Size", "M6");
+        assert!(table.violations(&parameters).unwrap().is_empty());
+        set(&mut parameters, "Usual", "M8");
+        assert_eq!(table.violations(&parameters).unwrap().len(), 1);
+    }
 }

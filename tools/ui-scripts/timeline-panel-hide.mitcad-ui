@@ -110,7 +110,7 @@ wait-idle
 
 # 5. Restore Default Layout: shown, at the bottom of the design window.
 mark
-command tools.preferences.display
+command tools.preferences.appearance
 focus-dialog '^(Preferences|Settings)$'
 focus-widget restoreDefaultLayout
 key space

@@ -1632,6 +1632,62 @@ void sheetPlacementTests() {
 
 } // namespace
 
+// A Tangent between two curves prints a symbol beside each of them, as
+// sketch mode shows it (mitcad#5894, GitHub mitcad/Mitcad#1839): a slot's
+// end arc c3 tangent to a vertical construction line c4 (k6) and to a
+// bottom line c5 (k7) prints two Tangent symbols beside the arc and one
+// beside each line, in either order of creation; a Tangent at a point
+// stays beside its point, and Equal keeps its shared symbol.
+void tangentPairPrintTests() {
+  const auto build = [](bool verticalFirst) {
+    sk::SketchModel model;
+    for (const char* id : {"p1", "p2"}) {
+      sk::PointData p;
+      p.id = QString::fromLatin1(id);
+      model.points.push_back(p);
+    }
+    for (const char* id : {"c3", "c4", "c5"}) {
+      sk::CurveData c;
+      c.id = QString::fromLatin1(id);
+      c.type = QString::fromLatin1(std::strcmp(id, "c3") == 0 ? "arc" : "line");
+      model.curves.push_back(c);
+    }
+    const auto constraint = [](const char* id, const char* type, const QStringList& refs) {
+      sk::ConstraintData k;
+      k.id = QString::fromLatin1(id);
+      k.type = QString::fromLatin1(type);
+      k.refs = refs;
+      return k;
+    };
+    const QString first = QString::fromLatin1(verticalFirst ? "c4" : "c5");
+    const QString second = QString::fromLatin1(verticalFirst ? "c5" : "c4");
+    model.constraints.push_back(constraint("k6", "tangent", {QStringLiteral("c3"), first}));
+    model.constraints.push_back(constraint("k7", "tangent", {second, QStringLiteral("c3")}));
+    sk::ConstraintData atPoint = constraint("k8", "tangent", {QStringLiteral("c3"), QStringLiteral("c5"),
+                                                              QStringLiteral("p2")});
+    atPoint.json.insert(QStringLiteral("at"), QStringLiteral("p2"));
+    model.constraints.push_back(atPoint);
+    model.constraints.push_back(constraint("k9", "equal", {QStringLiteral("c4"), QStringLiteral("c5")}));
+    model.constraints.push_back(constraint("k10", "equal", {QStringLiteral("c5"), QStringLiteral("c4")}));
+    return model;
+  };
+  for (const bool verticalFirst : {true, false}) {
+    const std::vector<std::pair<QString, QString>> symbols = sketchConstraintSymbols(build(verticalFirst));
+    const auto count = [&symbols](const char* entity, const char* type) {
+      return std::count(symbols.begin(), symbols.end(),
+                        std::make_pair(QString::fromLatin1(entity), QString::fromLatin1(type)));
+    };
+    CHECK(count("c3", "tangent") == 2);
+    CHECK(count("c4", "tangent") == 1);
+    CHECK(count("c5", "tangent") == 1);
+    CHECK(count("p2", "tangent") == 1);
+    // Equal as before: each line one "=", the second equality's at the
+    // first line it names.
+    CHECK(count("c4", "equal") + count("c5", "equal") == 3);
+    CHECK(symbols.size() == 8u);
+  }
+}
+
 int paperPrintTests() {
   failures = 0;
   tilePlanTests();
@@ -1648,6 +1704,7 @@ int paperPrintTests() {
   drawingHiddenEdgePrintTests();
   waitForWorkTests();
   sheetPlacementTests();
+  tangentPairPrintTests();
   return failures;
 }
 MITCAD_UNIT_TEST(paperPrintTests);

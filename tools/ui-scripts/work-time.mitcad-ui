@@ -1,0 +1,174 @@
+# SPDX-License-Identifier: MIT
+# How long a design has been open and worked on (mitcad#6378, GitHub
+# mitcad/Mitcad#1894), with "Work time A.mitcad" of MITCAD_TEST_WORK open,
+# as an earlier MitCad saved it (no statistics), and the times' clock ten
+# times as fast (MITCAD_WORK_TIME_SCALE=10: a minute is 6 s).
+#   1. Preferences › Files and Saving › Idle after: 10 min, set to 1.
+#   2. Design Properties › Statistics: this session's times and totals of
+#      0 before it; a change saved puts the totals into the file.
+#   3. Left alone for 12 s (2 minutes): open time, not active time. The
+#      message of the save fades meanwhile, by itself, and the 3D view
+#      rests again with its camera where it was: no activity.
+#   4. Idle after 10 minutes again, so that no wait here is idle time: a
+#      second design's tab worked in for 5 s is no active time of the first.
+#   5. The first design saved, closed and opened again: a session of its
+#      own, the totals carried over; saved again, it adds to them.
+# The wrapper compares the times of the "Design Properties times:" lines,
+# in this order: first, after the wait, the second design, back in the
+# first, opened again.
+# Run by tools/ui-work-time-test.sh.
+expect-ever 'View area' 30
+wait-idle
+
+# 1. The setting.
+mark
+command tools.preferences.files
+focus-dialog '^(Preferences|Settings)$'
+expect-widget-property idleMinutes value 10
+focus-widget idleMinutes
+key ctrl+a
+type 1
+expect-widget-property idleMinutes value 1
+focus-widget lockDesigns
+key Return
+expect-dialog-gone '^(Preferences|Settings)$'
+focus-main
+wait-log '^Preferences: idle after 1 min$' 10
+expect-setting documents/idleMinutes 1
+wait-idle
+
+# 2. Worked on, shown and saved.
+click 50 50
+key Escape
+key F6
+wait-idle
+mark
+command file.design_properties
+focus-dialog '^Design Properties$'
+wait-log '^Design Properties times: open ([0-9]+) s of \1 s, active ([0-9]+) s of \2 s$'
+key ctrl+a
+type One
+key Return
+focus-main
+wait-log '^Design Properties set: Title$'
+wait-idle
+mark
+command file.save
+wait-log '^Work time at Save: open [1-9][0-9]* s, active [1-9][0-9]* s$'
+wait-log 'Saved .*Work time A[.]mitcad' 30
+wait-idle
+capture-model-number openSaved '{"query":"design_properties"}' statistics.open_seconds
+capture-model-number activeSaved '{"query":"design_properties"}' statistics.active_seconds
+expect-less 0 ${openSaved}
+expect-less 0 ${activeSaved}
+
+# 3. Left alone. The line of the next activity says that it was idle.
+mark
+sleep 12000
+expect-no-log '^Work time: .* active again$'
+click 50 50
+wait-log '^Work time: Work time A.* active again$'
+key Escape
+mark
+command file.design_properties
+focus-dialog '^Design Properties$'
+wait-log '^Design Properties times: '
+# The Statistics tab's rows (the tab bar by the name Qt gives it).
+focus-widget qt_tabwidget_tabbar
+key Right
+wait-log '^Design Properties tab: Statistics '
+expect-widget-property designProperties_openTime visible true
+expect-widget-property designProperties_activeTime visible true
+look-picture work-time-statistics dialog
+key Escape
+focus-main
+wait-idle
+
+# 4. Another design's tab.
+mark
+command tools.preferences.files
+focus-dialog '^(Preferences|Settings)$'
+expect-widget-property idleMinutes value 1
+focus-widget idleMinutes
+key ctrl+a
+type 10
+expect-widget-property idleMinutes value 10
+focus-widget lockDesigns
+key Return
+expect-dialog-gone '^(Preferences|Settings)$'
+focus-main
+wait-log '^Preferences: idle after 10 min$' 10
+wait-idle
+mark
+open-file '${MITCAD_TEST_WORK}/Work time B.mitcad'
+wait-log '^Document window created: ' 30
+wait-idle
+expect-document-frame-tabs 2
+click 50 50
+sleep 2500
+key Escape
+sleep 2500
+key F6
+wait-idle
+mark
+command file.design_properties
+focus-dialog '^Design Properties$'
+wait-log '^Design Properties times: '
+key Escape
+focus-main
+wait-idle
+document-tab-click 0
+wait-idle
+mark
+command file.design_properties
+focus-dialog '^Design Properties$'
+wait-log '^Design Properties times: '
+
+# 5. Saved, closed and opened again.
+key ctrl+a
+type Two
+key Return
+focus-main
+wait-log '^Design Properties set: Title$'
+wait-idle
+mark
+command file.save
+wait-log 'Saved .*Work time A[.]mitcad' 30
+wait-idle
+capture-model-number openTotal '{"query":"design_properties"}' statistics.open_seconds
+capture-model-number activeTotal '{"query":"design_properties"}' statistics.active_seconds
+expect-less ${openSaved} ${openTotal}
+expect-less ${activeSaved} ${activeTotal}
+command file.close
+expect-document-frame-tabs 1
+wait-idle
+mark
+open-file '${MITCAD_TEST_WORK}/Work time A.mitcad'
+wait-log '^Document window created: ' 30
+wait-idle
+expect-model-text '{"query":"design_properties"}' statistics.open_seconds '^${openTotal}$'
+expect-model-text '{"query":"design_properties"}' statistics.active_seconds '^${activeTotal}$'
+expect-model-text '{"query":"design_properties"}' session_counted.open_seconds '^0$'
+click 50 50
+key Escape
+key F6
+wait-idle
+mark
+command file.design_properties
+focus-dialog '^Design Properties$'
+wait-log '^Design Properties times: '
+key ctrl+a
+type Three
+key Return
+focus-main
+wait-log '^Design Properties set: Title$'
+wait-idle
+mark
+command file.save
+wait-log 'Saved .*Work time A[.]mitcad' 30
+wait-idle
+capture-model-number openSecond '{"query":"design_properties"}' statistics.open_seconds
+capture-model-number activeSecond '{"query":"design_properties"}' statistics.active_seconds
+expect-less ${openTotal} ${openSecond}
+expect-less ${activeTotal} ${activeSecond}
+expect-never 'TestDriver: FAIL'

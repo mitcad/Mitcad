@@ -30,7 +30,6 @@ work=$(mktemp -d "$root/build/ui-browser-components-from-bodies.XXXXXX")
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 design=$work/browser-components-from-bodies.mitcad
 export MITCAD_TEST_WORK=$work
-export MITCAD_TEST_STEP_MS=100
 "$cli" run "$here/ui-scripts/browser-components-from-bodies.json" --save "$design" > "$work/cli.log" 2>&1 || {
   cat "$work/cli.log"
   ui_fail 'mitcad-cli'

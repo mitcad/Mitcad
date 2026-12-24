@@ -24,7 +24,7 @@ cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
 work=$(mktemp -d "$root/build/ui-pick-behind-plate.XXXXXX") || exit 1
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
-export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=100
+export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/pick-behind-plate.mitcad-ui
 "$cli" run "$here/ui-scripts/pick-behind-plate.json" --save "$work/pick-behind-plate.mitcad" > "$work/setup.log" 2>&1 ||
   { cat "$work/setup.log" >&2; exit 1; }

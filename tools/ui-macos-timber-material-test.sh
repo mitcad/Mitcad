@@ -41,7 +41,7 @@ g "$lib" add -A
 g "$lib" commit -q -m "Test member"
 g "$lib" tag v1.0.0
 "$cli" library fetch "$lib" >> "$setup" 2>&1 || { cat "$setup"; echo 'FAIL: library fetch' >&2; exit 1; }
-MITCAD_TEST_INPUT=$here/ui-scripts/timber-material.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$here/ui-scripts/timber-material.mitcad-ui \
   ui_run_app timber-material --ui=qt --no-recovery --no-mcp --no-native-dialogs
 ui_expect_log '^Placed Planed 28x45 test' 'a member placed with Timber'
 ui_expect_log 'material Spruce$' "Physical Properties shows the library's wood"

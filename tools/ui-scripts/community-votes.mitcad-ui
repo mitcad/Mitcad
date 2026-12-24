@@ -1,0 +1,119 @@
+# SPDX-License-Identifier: MIT
+# Votes on and a report of a Community component in Insert from Library
+# (mitcad#1962), the steps against the stand-in service (mitcad-cli cloud
+# test-server --scenario libraries: Ben Example's library example-bolts with
+# the Hex bolt), started signed out by the wrapper,
+# tools/ui-community-votes-test.sh:
+#   1. Community Library: the Hex bolt with no votes; Report… without an
+#      account offers the name and the e-mail address, Cancel sends nothing.
+#   2. Vote up: asks to sign in, then the vote is counted as the account's.
+#   3. The same button takes it back; the other one votes down.
+#   4. Report…: Send Report off until a reason is chosen and the report is
+#      confirmed; the wrong dimension sent, the open report counted.
+#   5. Insert gets the library: the installed Hex bolt keeps the row, and a
+#      vote up changes the vote down.
+# The wrapper then checks what the stand-in holds.
+expect-ever 'View area'
+wait-idle
+
+# 1. The votes before anyone voted; a report without an account. The button
+# is Report…: the driver matches a button's text without its ending ….
+mark
+command tools.community_library
+focus-dialog '^Insert from Library$'
+wait-log '^Library browser selected example-bolts/hex-bolt of the Community library 1\.0\.0, licence ' 30
+wait-log '^Community component votes: example-bolts/hex-bolt 0 up, 0 down, 0 open reports$' 30
+expect-widget-property libraryOpenReports visible false
+wait-idle
+mark
+button '^Report$' libraryReport
+focus-dialog '^Report Component$'
+wait-log '^Component report shown: example-bolts/hex-bolt$' 10
+expect-widget-property componentReportName visible true
+expect-widget-property componentReportEmail visible true
+expect-widget-property componentReportDimension visible false
+button '^Cancel$'
+focus-dialog '^Insert from Library$'
+expect-no-log '^Component report sent: '
+
+# 2. Vote up, signed out: the question, the sign-in, the vote.
+mark
+button '^0$' libraryVoteUp
+wait-log '^Community component vote needs a sign-in$' 10
+focus-dialog '^Vote$'
+button '^Yes$'
+focus-dialog '^Sign In to MitCad Cloud$'
+wait-log '^Cloud sign-in: shown$'
+key Return
+wait-log '^Cloud sign-in: signed in as ' 60
+focus-dialog '^Insert from Library$'
+wait-log '^Community component vote: example-bolts/hex-bolt up$' 30
+wait-log '^Community component votes: example-bolts/hex-bolt 1 up [(]mine[)], 0 down, 0 open reports$' 30
+wait-idle
+expect-widget-property libraryVoteUp checked true
+
+# 3. Taken back, then down.
+mark
+button '^1$' libraryVoteUp
+wait-log '^Community component vote: example-bolts/hex-bolt taken back$' 10
+wait-log '^Community component votes: example-bolts/hex-bolt 0 up, 0 down, 0 open reports$' 30
+wait-idle
+expect-widget-property libraryVoteUp checked false
+mark
+button '^0$' libraryVoteDown
+wait-log '^Community component vote: example-bolts/hex-bolt down$' 10
+wait-log '^Community component votes: example-bolts/hex-bolt 0 up, 1 down [(]mine[)], 0 open reports$' 30
+wait-idle
+
+# 4. The report of a wrong dimension, with the account.
+mark
+button '^Report$' libraryReport
+focus-dialog '^Report Component$'
+wait-log '^Component report shown: example-bolts/hex-bolt$' 10
+expect-widget-property componentReportEmail visible false
+expect-widget-property componentReportSend enabled false
+expect-widget-property componentReportState text 'Choose what is wrong.'
+qt-choice componentReportReason 'Wrong dimensions against the standard'
+wait-idle
+expect-widget-property componentReportDimension visible true
+focus-widget componentReportSize
+type 'M5x16'
+focus-widget componentReportDimension
+type 'k'
+focus-widget componentReportStandardValue
+type '3.5 mm'
+focus-widget componentReportModelValue
+type '3 mm'
+focus-widget componentReportDetails
+type 'Measured on the model.'
+wait-idle
+expect-widget-property componentReportSend enabled false
+button '^I believe' componentReportGoodFaith
+wait-idle
+expect-widget-property componentReportSend enabled true
+button '^Send Report$' componentReportSend
+wait-log '^Component report sent: example-bolts/hex-bolt, wrong_dimensions$' 30
+focus-dialog '^Report$'
+button '^OK$'
+focus-dialog '^Insert from Library$'
+wait-log '^Community component votes: example-bolts/hex-bolt 0 up, 1 down [(]mine[)], 1 open reports$' 30
+wait-idle
+expect-widget-property libraryOpenReports visible true
+
+# 5. Its library got: the installed component's votes, changed to up.
+mark
+button '^Insert$' libraryPrimary
+focus-dialog '^Get Library$'
+button '^Yes$'
+focus-dialog '^Insert from Library$'
+wait-log '^Library browser fetched example-bolts: selected example-bolts/hex-bolt$' 60
+wait-log '^Library browser selected example-bolts/hex-bolt: version v1\.0\.0 ' 30
+wait-idle
+expect-widget-property libraryVoteDown checked true
+button '^0$' libraryVoteUp
+wait-log '^Community component votes: example-bolts/hex-bolt 1 up [(]mine[)], 0 down, 1 open reports$' 30
+key Escape
+focus-main
+expect-never '^Community component vote refused: '
+expect-never '^Component report failed: '
+expect-never 'TestDriver: FAIL'

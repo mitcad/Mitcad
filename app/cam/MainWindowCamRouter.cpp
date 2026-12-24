@@ -248,7 +248,8 @@ CommandDef MainWindow::camRouterEdgeCommand() {
           .withOnChange(setupChanged)
           .withTooltip(tr("A setup on a router the operation belongs to")),
       textInput(QStringLiteral("name"), tr("Name")).withTooltip(tr("Empty: the kind and a number")),
-      choiceInput(QStringLiteral("router_edge"), tr("Router Edge"), {}, QString())
+      // One of this design's: no Make Default (mitcad#6332).
+      choiceInput(QStringLiteral("router_edge"), tr("Router Edge"), {}, QString()).withoutMakeDefault()
           .withChoices([this](const CommandState&) { return camRouterEdges(); })
           .withTooltip(tr("The Router Edge whose cut is milled: its edges or path, its depth and its bit")),
       choiceInput(QStringLiteral("tool"), tr("Tool"), {}, kItsBit).withoutMakeDefault()

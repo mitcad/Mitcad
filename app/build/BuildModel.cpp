@@ -17,7 +17,9 @@
 #include <gp_Vec.hxx>
 
 #include "../commands/CommandSupport.hpp"
+#include "../framework/Language.hpp"
 #include "../framework/ModelShapes.hpp"
+#include "DesignRead.hpp"
 
 namespace mitcad::build {
 namespace {
@@ -351,14 +353,20 @@ std::optional<SelectionItem> itemOfTarget(const QJsonObject& target, const Comma
 }
 
 QVector<BuildPart> buildParts(const CommandContext& context) {
-  QVector<BuildPart> parts;
   try {
-    const QJsonObject answer = context.queryObject({{QStringLiteral("query"), QStringLiteral("build_parts")}});
-    for (const QJsonValue& value : answer.value(QStringLiteral("parts")).toArray()) {
-      parts.append(buildPartOf(value.toObject()));
-    }
+    return buildPartsOf(context.queryObject({{QStringLiteral("query"), QStringLiteral("build_parts")}})
+                            .value(QStringLiteral("parts"))
+                            .toArray());
   } catch (const std::exception&) {
-    // None the model can tell.
+    return {}; // none the model can tell
+  }
+}
+
+QVector<BuildPart> buildPartsOf(const QJsonArray& entries) {
+  QVector<BuildPart> parts;
+  parts.reserve(entries.size());
+  for (const QJsonValue& value : entries) {
+    parts.append(buildPartOf(value.toObject()));
   }
   return parts;
 }
@@ -435,16 +443,11 @@ std::optional<gp_Pnt> junctionPoint(const QJsonObject& junction) {
 }
 
 QString junctionText(const QJsonObject& junction, const CommandContext& context) {
-  const auto partName = [&context](const QJsonObject& side) {
-    return cmd::componentName(str(side, "component"), context);
-  };
-  QString shown = QObject::tr("%1 junction of %2 and %3")
-                      .arg(str(junction, "kind"), partName(junction.value(QStringLiteral("a")).toObject()),
-                           partName(junction.value(QStringLiteral("b")).toObject()));
-  if (!junction.value(QStringLiteral("connectors")).toArray().isEmpty()) {
-    shown += QObject::tr(", connected");
+  try {
+    return junctionText(junction, componentNames(cmd::componentsOf(context)));
+  } catch (const std::exception&) {
+    return junctionText(junction, QHash<QString, QString>());
   }
-  return shown;
 }
 
 Frame frameOf(const QJsonValue& value) {
@@ -518,5 +521,21 @@ TopoDS_Shape arrowAlong(const gp_Pnt& from, const gp_Dir& direction, double leng
 }
 
 QJsonArray pointJson(const gp_Pnt& point) { return QJsonArray{point.X(), point.Y(), point.Z()}; }
+
+QString endLabel(const QString& end) {
+  // The From and End choices' own labels (translated in the context Choice).
+  return choiceText(end == QStringLiteral("b") ? QStringLiteral("End B") : QStringLiteral("End A"));
+}
+
+QJsonArray fromEndMarkers(const QJsonValue& fromEnds) {
+  QJsonArray markers;
+  const QJsonObject ends = fromEnds.toObject();
+  for (const QString& end : {QStringLiteral("a"), QStringLiteral("b")}) {
+    if (const std::optional<gp_Pnt> point = pointFrom(ends.value(end))) {
+      markers.append(QJsonObject{{QStringLiteral("label"), endLabel(end)}, {QStringLiteral("point"), pointJson(*point)}});
+    }
+  }
+  return markers;
+}
 
 } // namespace mitcad::build

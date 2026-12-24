@@ -177,19 +177,23 @@ fn values_are_shown_in_the_designs_units() {
             "yield_strength",
             "tensile_strength",
             "elongation",
+            "tensile_strength_xy",
+            "tensile_strength_z",
+            "youngs_modulus_z",
+            "endurance_limit",
             "max_service_temperature",
             "thermal_expansion",
             "thermal_conductivity",
             "specific_heat"
         ]
     );
-    assert_eq!(metric["properties"][4]["group"], "mechanical");
-    assert_eq!(metric["properties"][5]["group"], "thermal");
+    assert_eq!(metric["properties"][8]["group"], "mechanical");
+    assert_eq!(metric["properties"][9]["group"], "thermal");
     // mitcad#5713: the elongation in %, the specific heat in J/(kg·K).
     assert_eq!(metric["quantities"]["strain"]["symbol"], "%");
     assert_eq!(metric["quantities"]["specific_heat"]["symbol"], "J/(kg·K)");
     assert_eq!(metric["properties"][4]["quantity"], "strain");
-    assert_eq!(metric["properties"][8]["name"], "Specific heat capacity");
+    assert_eq!(metric["properties"][12]["name"], "Specific heat capacity");
     // The stress–strain curve (mitcad#3353): a table in Mechanical, its
     // stresses in the design's unit.
     let curve = &metric["curves"][0];
@@ -197,6 +201,11 @@ fn values_are_shown_in_the_designs_units() {
     assert_eq!(curve["group"], "mechanical");
     assert_eq!(curve["stress_quantity"], "stress");
     assert_eq!(curve["unit"]["symbol"], "MPa");
+    // The S-N curve (mitcad#6150) after it, its first column the cycles.
+    let fatigue = &metric["curves"][1];
+    assert_eq!(fatigue["key"], "sn_curve");
+    assert_eq!(fatigue["strain_name"], "Cycles");
+    assert_eq!(fatigue["stress_name"], "Stress amplitude");
     assert_eq!(metric["printing"][0]["key"], "temperature");
     assert_eq!(metric["printing"][1]["key"], "bed_temperature");
 
@@ -495,6 +504,7 @@ fn materials_round_trip_through_json_and_csv() {
                "properties": {"youngs_modulus": 210000, "poissons_ratio": 0.3, "yield_strength": 235,
                               "tensile_strength": 360, "elongation": 26,
                               "stress_strain_curve": [[0.00112, 235], [0.02, 280], [0.15, 410]],
+                              "endurance_limit": 180, "sn_curve": [[1000, 324], [1000000, 180]],
                               "max_service_temperature": 400, "thermal_expansion": 12,
                               "thermal_conductivity": 50, "specific_heat": 486},
                "reference": {"source": "Mill sheet", "material": "S235JR", "grade": "JR"}}),
@@ -568,6 +578,14 @@ fn materials_round_trip_through_json_and_csv() {
             assert!(close(&point[0], want[0]), "{format} {point}");
             assert!(close(&point[1], want[1]), "{format} {point}");
         }
+        // The S-N curve and its limit too (mitcad#6150).
+        let fatigue = steel["properties"]["sn_curve"].as_array().unwrap();
+        assert_eq!(fatigue.len(), 2, "{format}");
+        for (point, want) in fatigue.iter().zip([[1e3, 324.0], [1e6, 180.0]]) {
+            assert!(close(&point[0], want[0]), "{format} {point}");
+            assert!(close(&point[1], want[1]), "{format} {point}");
+        }
+        assert!(close(&steel["properties"]["endurance_limit"], 180.0));
         let pla = named(&other, "Shop PLA");
         assert!(close(&pla["filament"]["temperature"], 210.0), "{pla}");
         assert!(close(&pla["filament"]["bed_temperature"], 60.0), "{pla}");

@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: MIT
 // The quick-access group (mitcad#1090): the File menu's Open, Close, Save,
-// Save As and Exit are registry commands with their keys, tooltips and
-// search words, in every mode and during commands, Save disabled while it
-// has nothing to do and saying why; the group's chosen commands are read
-// from the settings (the default set without a key, none for an empty
-// value, unknown ids kept), written at once and reset; the group shows the
+// Save As, Revert and Exit are registry commands with their keys, tooltips
+// and search words, in every mode and during commands, Save and Revert
+// disabled while they have nothing to do and saying why; the group's
+// chosen commands are read from the settings (the default set without a
+// key, none for an empty value, unknown ids kept), written at once and
+// reset; the group shows the
 // chosen commands this build has, in the menus' order; its tooltips name
 // the command and its key, and why it is disabled, in at most 80
 // characters. Whether the group shows at all (mitcad#1189) is a setting of
@@ -64,8 +65,12 @@ void fileCommandTests() {
   runs.saveAs = [] {};
   runs.exit = [] {};
   runs.saveEnabled = [&modified] { return modified; };
+  int reverted = 0;
+  mitcad::RevertState revertState;
+  runs.revert = [&reverted] { ++reverted; };
+  runs.revertState = [&revertState] { return revertState; };
   const std::vector<CommandDef> commands = mitcad::fileDocumentCommands(runs);
-  CHECK(commands.size() == 5);
+  CHECK(commands.size() == 6);
   mitcad::CommandRegistry registry;
   for (const CommandDef& def : commands) {
     registry.add(def);
@@ -85,6 +90,7 @@ void fileCommandTests() {
       {"file.close", "Close", QKeySequence(Qt::CTRL | Qt::Key_W)},
       {"file.save", "Save", QKeySequence(QKeySequence::Save)},
       {"file.save_as", "Save As…", QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_S)},
+      {"file.revert", "Revert", QKeySequence()},
       {"file.exit", "Exit", QKeySequence(QKeySequence::Quit)},
   };
   for (const Expected& entry : expected) {
@@ -120,6 +126,35 @@ void fileCommandTests() {
   modified = true;
   CHECK(save != nullptr && save->enabled && save->enabled());
   CHECK(save != nullptr && save->disabledReason && save->disabledReason() == QStringLiteral("no unsaved changes"));
+  // Revert (mitcad#6256): only a saved design with unsaved changes has
+  // something to revert; off, its tooltip says why, on, what it does.
+  const CommandDef* revert = registry.find(QStringLiteral("file.revert"));
+  QAction* revertAction = registry.action(QStringLiteral("file.revert"));
+  CHECK(revert != nullptr && revertAction != nullptr);
+  if (revert != nullptr && revertAction != nullptr) {
+    const QString plain = revertAction->toolTip();
+    const auto shows = [&](bool enabled, const char* reason) {
+      registry.updateEnabled(*revert, revert->enabled());
+      const QString tip = enabled ? plain : QStringLiteral("Revert: ") + QString::fromLatin1(reason);
+      return revertAction->isEnabled() == enabled && revertAction->toolTip() == tip;
+    };
+    CHECK(shows(false, "the design has not been saved yet"));
+    revertState.modified = true;
+    CHECK(shows(false, "the design has not been saved yet"));
+    revertState.hasFile = true;
+    CHECK(shows(true, ""));
+    revertAction->trigger();
+    CHECK(reverted == 1);
+    revertState.modified = false;
+    CHECK(shows(false, "no unsaved changes"));
+    revertState.modified = true;
+    revertState.readOnly = true;
+    CHECK(shows(false, "the design is open read-only"));
+    revertState.inPlace = true;
+    CHECK(shows(false, "finish Edit in Place first"));
+    revertAction->trigger();
+    CHECK(reverted == 1);
+  }
   // No longer reserved keys: no conflict with the reserved ones or among
   // themselves, and no reserved binding left under their ids.
   CHECK(registry.defaultShortcutConflicts().isEmpty());

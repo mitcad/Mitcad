@@ -7,7 +7,8 @@
 # that links brace.mitcad, whose drawing Brace has a front view: the view
 # is placed on the assembly's sheet as a live linked view, selected with
 # its panel; Edit in Source Drawing opens brace.mitcad with that view
-# selected in Brace, and saving it there draws the assembly's sheet again.
+# selected in Brace, and saving it there draws the assembly's sheet again;
+# Brace's model space view is offered and named by its number (mitcad#6105).
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-linked-drawing-view-test.sh
 set -uo pipefail
@@ -18,7 +19,7 @@ cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
 work=$(mktemp -d "$root/build/ui-linked-drawing-view.XXXXXX")
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
-export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=100
+export MITCAD_TEST_WORK=$work
 "$cli" run "$here/ui-scripts/linked-drawing-view-brace.json" --save "$work/brace.mitcad" || exit 1
 # The assembly made in the linked design's folder: its link is brace.mitcad.
 (cd "$work" && "$cli" run "$here/ui-scripts/linked-drawing-view-main.json" --save "$work/main.mitcad") || exit 1

@@ -523,6 +523,9 @@ impl Drawing {
         for source in &items.views {
             let mut view = source.clone();
             view.id = views[&source.id];
+            // A copied model space view takes the next number of its own
+            // (mitcad#6105) when the drawing is given to the document.
+            view.model_space_number = None;
             match &mut view.kind {
                 ViewKind::Projected { parent, .. }
                 | ViewKind::Detail { parent, .. }
@@ -662,6 +665,9 @@ impl Drawing {
             notes: Vec::new(),
             legacy_sketch: Vec::new(),
             drawn_annotations: Vec::new(),
+            // Leaders and offsets between views (mitcad#5816) name the
+            // views of their own sheet: the copy's views take new ids.
+            links: Vec::new(),
             // A paper space of its own, given when its items are pasted.
             paper: None,
             ..DrawingSheet::clone(&source)

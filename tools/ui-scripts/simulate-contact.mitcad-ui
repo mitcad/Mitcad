@@ -1,0 +1,147 @@
+# SPDX-License-Identifier: MIT
+# The Simulate workspace's contacts that open and slide and bolt preload
+# (mitcad#3278, app/COMMANDS.md "The Simulate workspace: contacts that open and
+# slide, bolt preload"), the input script of tools/ui-simulate-contact-test.sh
+# and tools/ui-windows-simulate-contact-test.ps1, on
+# tools/ui-scripts/simulate-contact.json (a base plate, a block on it and
+# the material Shop steel with its elastic values):
+#
+#   1. New Study of both bodies: Static1, the touching faces found as
+#      the bonded Contact1;
+#   2. Contact1 opened in the Contact panel by a double click, its Type
+#      Friction (coefficient 0.2 by default);
+#   3. Fixed on the base's side face, Pressure on the block's top face,
+#      each picked first;
+#   4. Bolt Preload: a connector from the block's top face to the base's
+#      top face, preloaded by its default force;
+#   5. Study Material of each body; Check: ready;
+#   6. Solve: meshed and solved, the preload and the load case; Results
+#      shows the contact pressure of the preload, kept by OK;
+#   7. the Browser's rows: Bolt1 opened in its panel by a double click and
+#      given another material than its bolt steel; Contact1 suppressed from
+#      its menu, back on Undo.
+wait-idle
+command view.fit
+wait-idle
+
+# 1. A study of both bodies: their touching faces found as a contact.
+mark
+# The Simulate workspace (mitcad#5712) and its Static tab, the study's type.
+workspace SIMULATE
+click-logged '^Ribbon tab SIMULATE_STATIC at '
+wait-log '^Ribbon tab shown: SIMULATE_STATIC$'
+mark
+key Escape
+wait-idle
+command simulate.new_study
+wait-log '^Command New Study started'
+key Return
+wait-log '^Simulation study added: Static1$'
+wait-log '^Browser simulation: Static1 \[Contact1 bonded\] not ready$'
+
+# 2. The contact with friction.
+mark
+dblclick-logged '^Browser Root/Simulation Studies/Static1/Contact1 at '
+wait-log '^Editing simulation contact Contact1 with Contact'
+qt-choice input_type 'Friction'
+wait-idle
+key Return
+wait-log '^Simulation contact edited in Static1: Contact1 friction$'
+wait-log '^Browser simulation: Static1 \[Contact1 friction\] not ready$'
+
+# 3. Fixed on the base's side, Pressure on the block's top.
+mark
+click-pick-offset 'face F1[.]b0/F1:side' 0 0 '^face F1:side'
+wait-log '^Selected: 1 face'
+command simulate.fixed
+wait-log '^Command Fixed started'
+key Return
+wait-log '^Simulation support added in Static1: Fixed1 fixed$'
+mark
+click-pick-offset 'face F2[.]b0/F2:top' 0 0 '^face F2:top'
+wait-log '^Selected: 1 face'
+command simulate.pressure
+wait-log '^Command Pressure started'
+key Return
+wait-log '^Simulation load added in Static1: Pressure1 pressure$'
+
+# 4. A bolt connector from the block's top to the base's top.
+mark
+key Escape
+wait-idle
+command simulate.bolt
+wait-log '^Command Bolt Preload started'
+qt-choice input_bolt 'Connector'
+wait-idle
+click-logged '^Panel Bolt Preload input head at '
+wait-idle
+click-pick-offset 'face F2[.]b0/F2:top' 0 0 '^face F2:top'
+wait-idle
+click-logged '^Panel Bolt Preload input nut at '
+wait-idle
+click-pick-offset 'face F1[.]b0/F1:top' 0 0 '^face F1:top'
+wait-idle
+key Return
+wait-log '^Simulation bolt added in Static1: Bolt1 connector force$'
+wait-log '^Browser simulation: Static1 \[Fixed1 fixed, Pressure1 pressure, Contact1 friction, Bolt1 connector\] not ready$'
+
+# 5. Shop steel for both bodies; Check: ready.
+mark
+click-logged '^Browser Root/Bodies/Body1 at '
+wait-log 'Selected: 1 '
+command simulate.material
+wait-log '^Command Study Material started'
+wait-log '^Simulation material panel: own [(]Plain iron[)]$'
+qt-choice input_material 'Shop steel'
+key Return
+wait-log '^Simulation material of Static1: shop_steel for F1[.]b0$'
+mark
+click-logged '^Browser Root/Bodies/Body2 at '
+wait-log 'Selected: 1 '
+command simulate.material
+wait-log '^Command Study Material started'
+wait-log '^Simulation material panel: own [(]Plain iron[)]$'
+qt-choice input_material 'Shop steel'
+key Return
+wait-log '^Simulation material of Static1: shop_steel for F2[.]b0$'
+wait-log '^Browser simulation: Static1 \[Fixed1 fixed, Pressure1 pressure, Contact1 friction, Bolt1 connector\] ready$'
+mark
+command simulate.check
+wait-log '^Simulation check Static1: ready$'
+
+# 6. Solve: the preload, then the load case with the bolt locked; Results
+# shows the preload's contact pressure, kept by OK, then hidden. The solve
+# factorizes its system again for each change of the contact, about 100 s of
+# one core in all; a loaded machine had done 38 % of it in 300 s. Its limit
+# is for all of it at that pace, and a little more.
+mark
+command simulate.solve
+wait-log '^Simulation solve Static1 started$' 60
+wait-log '^Simulation solved Static1: 2 load case[(]s[)], solved$' 900
+mark
+command simulate.results
+wait-log '^Simulation results panel: Static1, solved$'
+qt-choice input_quantity 'Contact pressure'
+wait-idle
+key Return
+wait-log '^Simulation results kept: Simulation results overlay: Static1 +Preload contact_pressure, [0-9]+ vertices, [0-9]+ triangles, [-0-9.e+]+ MPa to [-0-9.e+]+ MPa$'
+command simulate.hide_results
+wait-idle
+
+# 7. The Browser's rows of the bolt and the contact.
+mark
+dblclick-logged '^Browser Root/Simulation Studies/Static1/Bolt1 at '
+wait-log '^Editing simulation bolt Bolt1 with Bolt Preload'
+qt-choice input_material 'Shop steel'
+key Return
+wait-log '^Simulation bolt edited in Static1: Bolt1 connector force$'
+wait-log '^Simulation bolt Bolt1 material: shop_steel$'
+wait-idle
+mark
+context-menu-logged '^Browser Root/Simulation Studies/Static1/Contact1 at ' 'Suppress'
+wait-log '^Simulation contact Contact1 of Static1 suppressed$'
+wait-log '^Browser simulation: Static1 \[Fixed1 fixed, Pressure1 pressure, Contact1 friction suppressed, Bolt1 connector\] ready$'
+mark
+command edit.undo
+wait-log '^Browser simulation: Static1 \[Fixed1 fixed, Pressure1 pressure, Contact1 friction, Bolt1 connector\] ready$'
+expect-never 'TestDriver: FAIL|Simulation study refused|Simulation support refused|Simulation load refused|Simulation contact refused|Simulation bolt refused|Simulation material refused|Simulation solve [^ ]+ (refused|stopped)'

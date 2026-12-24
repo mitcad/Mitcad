@@ -23,8 +23,8 @@ ui_replacement_prepare() {
   # Exercise replacement explicitly. The multi-document default keeps the
   # original design open in another window and has no save/lock questions.
   # This is the test's private INI store, not the user's preferences.
-  mkdir -p "$MITCAD_SETTINGS_DIR/nocodo.fi" || return 1
-  printf '\n[documents]\nopenInCurrentWindow=true\n' >> "$MITCAD_SETTINGS_DIR/nocodo.fi/Mitcad.ini"
+  mkdir -p "$MITCAD_SETTINGS_DIR/mitcad.org" || return 1
+  printf '\n[documents]\nopenInCurrentWindow=true\n' >> "$MITCAD_SETTINGS_DIR/mitcad.org/Mitcad.ini"
   # Remove only this test's fixtures so retries cannot use old barriers.
   rm -rf "$MITCAD_TEST_REPLACEMENT"
   mkdir -p "$MITCAD_TEST_REPLACEMENT" || return 1

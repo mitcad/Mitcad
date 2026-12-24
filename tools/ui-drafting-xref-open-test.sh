@@ -33,7 +33,7 @@ printf '%s\n' 0 SECTION 2 HEADER 9 '$INSUNITS' 70 4 0 ENDSEC \
   0 INSERT 8 0 2 site 10 0 20 0 0 INSERT 8 0 2 gone 10 0 20 0 \
   0 ENDSEC 0 EOF > "$work/host.dxf"
 export MITCAD_DRAFTING_DXF=$work/host.dxf
-export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=100
+export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/drafting-xref-open.mitcad-ui
 ui_start_display
 ui_start_app --ui=qt --no-mcp --no-native-dialogs

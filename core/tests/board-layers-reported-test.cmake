@@ -62,7 +62,11 @@ endif()
 # result; mitcad#4915): the insert's steps (`Timing board <step>: <ms> ms`)
 # and the features evaluated in a second or more are printed, the whole
 # standard error kept in steps.log in WORK, so that every run, the bundle
-# checks' included, says which step of the insert took the time.
+# checks' included, says which step of the insert took the time; a layer
+# whose union in its plane the kernel refused says why (`Timing board
+# <layer>.union_in_plane refused: <why>`, mitcad#5994). A refusal fails the
+# test: the layer then comes from the union of its solids, the same copper
+# after 94 to 104 s for this board's top side.
 execute_process(COMMAND "${CMAKE_COMMAND}" -E env MITCAD_LOG_TIMING=1 "${TEST}" board_layers reported "${board}"
                 RESULT_VARIABLE status OUTPUT_VARIABLE out ERROR_VARIABLE err)
 file(WRITE "${WORK}/steps.log" "${err}")
@@ -87,4 +91,7 @@ endforeach()
 message(STATUS "${out}${shown}${timed}the steps' times in ${WORK}/steps.log")
 if(NOT status EQUAL 0)
   message(FATAL_ERROR "board_layers reported failed (${status})")
+endif()
+if(timed MATCHES "union_in_plane refused: ([^\n]*)")
+  message(FATAL_ERROR "board_layers reported failed: a layer not united in its plane: ${CMAKE_MATCH_1}")
 endif()

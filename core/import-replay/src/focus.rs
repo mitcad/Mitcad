@@ -176,10 +176,11 @@ impl<K: Kernel> Importer<'_, K> {
                 {
                     if crate::tracing() {
                         eprintln!(
-                            "import: {} made unique for reference {} (item {index}): {} features copied",
+                            "import: {} made unique for reference {} (item {index}): {} features copied, {} results taken",
                             self.doc.assembly().occurrence_name(leaf),
                             w.object,
-                            copy.features.len()
+                            copy.features.len(),
+                            copy.results.taken
                         );
                     }
                     linker.register_copy(&*self.doc, &copy, &mut self.report);

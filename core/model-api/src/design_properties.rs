@@ -42,7 +42,10 @@ pub(super) trait DesignPropertiesOps<K: Kernel> {
     /// The `design_properties` query: the summary (`title`, `subject`,
     /// `author`, `keywords`, `comments`, empty where not set) and the
     /// statistics (`created`, `last_saved`, `last_saved_by`,
-    /// `last_saved_with`, null where not known).
+    /// `last_saved_with`, null where not known; `open_seconds` and
+    /// `active_seconds`, the totals up to the last save, 0 in a design
+    /// without them), with what of the open session those totals hold
+    /// (`session_counted`, mitcad#6378).
     fn design_properties_json(&self) -> Value;
 }
 
@@ -77,6 +80,7 @@ impl<K: Kernel> DesignPropertiesOps<K> for Document<K> {
 
     fn design_properties_json(&self) -> Value {
         let statistics = self.design_statistics();
+        let counted = self.counted_session_time();
         json!({
             "set": SUMMARY_SET,
             "summary": summary_json(self),
@@ -85,6 +89,12 @@ impl<K: Kernel> DesignPropertiesOps<K> for Document<K> {
                 "last_saved": statistics.last_saved,
                 "last_saved_by": statistics.last_saved_by,
                 "last_saved_with": statistics.last_saved_with,
+                "open_seconds": statistics.open_seconds,
+                "active_seconds": statistics.active_seconds,
+            },
+            "session_counted": {
+                "open_seconds": counted.open_seconds,
+                "active_seconds": counted.active_seconds,
             },
         })
     }

@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/platform/macos/NativeMacWindow.mm app/MainWindowNative.cpp app/browser/BrowserPanel.cpp
 # The AppKit Browser's rows on a synthetic design (mitcad-cli): Plate:1
-# (O1, Body1 of Extrude1 F2, grounded) and Pin:1 (O2) held by Joint1 (F5),
+# (O1, the body Plate of Extrude1 F2, grounded) and Pin:1 (O2) held by Joint1 (F5),
 # and in the root Sketch3 (F6) used by Extrude3 (F7) and the suppressed
 # Spare (F8), Sketch4 (F9) used by Missed cut (F10), a cut that misses
 # every body, and Box1's body (F11.b0), shown when Holes == 'Yes'.

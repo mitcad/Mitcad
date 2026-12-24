@@ -386,6 +386,7 @@ fn kept_end_points_keep_their_fix_and_dimensions_with_and_without_originals() {
                     a: crate::Ref::Point(anchor),
                     b: crate::Ref::Point(b.top),
                     signed: false,
+                    reversed: false,
                 },
                 None,
                 false,

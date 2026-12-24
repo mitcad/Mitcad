@@ -27,6 +27,9 @@ use mitcad_model_api::DocumentApi;
 
 #[path = "auto_bottom_tests.rs"]
 mod auto_bottom_tests;
+
+#[path = "clamp_height_tests.rs"]
+mod clamp_height_tests;
 // Machines and Tools…' libraries and tool tables (mitcad#2839).
 #[path = "tool_library_2839_tests.rs"]
 mod tool_library_2839_tests;
@@ -42,9 +45,15 @@ mod open_contour_tests;
 #[path = "work_zero_box_points_tests.rs"]
 mod work_zero_box_points_tests;
 // H2a drilling cycles.
+#[path = "bore_h2c_tests.rs"]
+mod bore_h2c_tests;
 #[path = "drill_cycle_h2a_tests.rs"]
 mod drill_cycle_h2a_tests;
+#[path = "tap_h2b_tests.rs"]
+mod tap_h2b_tests;
 // Toolpath patterns (PT1).
+#[path = "pattern_earlier_6477_tests.rs"]
+mod pattern_earlier_6477_tests;
 #[path = "pattern_pt1_tests.rs"]
 mod pattern_pt1_tests;
 #[path = "sort_pt3_tests.rs"]
@@ -610,7 +619,7 @@ fn refusals_say_what_is_wrong_in_words() {
         ),
         (
             json!({"cmd": "cam_operation_add", "setup": 1, "operation": {"tool": 1}}),
-            "An operation needs its kind: Facing, Contour, Pocket, Adaptive Clearing, Rest Machining, Drill, 3D Roughing, Raster Finishing, Waterline Finishing, or on a lathe Turn Facing, Turn Roughing, Turn Finishing, Grooving, Parting Off or Threading.",
+            "An operation needs its kind: Facing, Contour, Trace, Pocket, Adaptive Clearing, Rest Machining, Drill, Helical Bore, Thread Milling, Deburr, 3D Roughing, Raster Finishing, Waterline Finishing, Horizontal Finishing, Round Finishing, or on a lathe Turn Facing, Turn Roughing, Turn Finishing, Grooving, Parting Off or Threading.",
         ),
         (
             json!({"cmd": "cam_setup_add", "setup": {"machine": "mill"}}),
@@ -1598,7 +1607,7 @@ fn three_axis_operations_machine_the_bodies_surfaces() {
             json!({"cmd": "cam_operation_add", "setup": 1, "operation": {
                 "kind": {"type": "pocket"}, "tool": 1,
                 "inputs": [{"kind": "body", "body": "F2.b0"}]}}),
-            "Only the 3D operations take bodies as inputs.",
+            "Only the 3D operations and Deburr take bodies as inputs.",
         ),
         (
             json!({"cmd": "cam_operation_add", "setup": 1, "operation": {
@@ -1616,6 +1625,223 @@ fn three_axis_operations_machine_the_bodies_surfaces() {
     for (command, message) in cases {
         assert_eq!(refused(&mut doc, command.clone()), message, "{command}");
     }
+}
+
+/// 3D Roughing's adaptive settings, Stock Contours and Fine Stepdown: kept
+/// as given and used; the fine stepdown a quarter of the step down when
+/// left out; and an older design's Adaptive tick alone cuts as it did.
+#[test]
+fn three_d_roughing_takes_the_adaptive_settings() {
+    let mut doc = block();
+    command(
+        &mut doc,
+        json!({"cmd": "cam_machine_put", "machine": router()}),
+    );
+    command(
+        &mut doc,
+        json!({"cmd": "cam_setup_add", "setup": {"stock": {"kind": "around_bodies", "side": 25, "top": 1}}}),
+    );
+    let old = json!({"type": "roughing_3d", "adaptive": true});
+    let full = json!({"type": "roughing_3d", "adaptive": true, "optimal_load": "2.5 mm",
+                      "lift_height": 0.5, "both_ways": true, "fine_steps": true});
+    let mut set = full.clone();
+    set["fine_step_down"] = json!("4 mm");
+    // Deepest first without the fine steps, and wide in the skin on top.
+    let floors_only = json!({"type": "roughing_3d", "adaptive": true, "deep_first": true,
+                             "wide_where_shallow": true});
+    for (kind, contours) in [
+        (&old, false),
+        (&full, true),
+        (&set, true),
+        (&floors_only, true),
+    ] {
+        let mut operation = json!({"kind": kind, "tool": 1, "stock_to_leave": 0.5,
+                                   "depths": {"step_down": 6}});
+        if contours {
+            operation["stock_contours"] = json!(true);
+        }
+        command(
+            &mut doc,
+            json!({"cmd": "cam_operation_add", "setup": 1, "operation": operation}),
+        );
+    }
+    let listed = operations(&doc);
+    let names: Vec<&str> = listed.iter().filter_map(|op| op["name"].as_str()).collect();
+    assert_eq!(names[0], "3D Roughing 1");
+    assert!(
+        names[1..]
+            .iter()
+            .all(|n| n.starts_with("3D Adaptive Clearing ")),
+        "{names:?}"
+    );
+    for (op, kind) in listed.iter().zip([&old, &full, &set, &floors_only]) {
+        let mut kept = op["kind"].clone();
+        if kept["lift_height"].is_number() {
+            kept["lift_height"] = json!(kept["lift_height"].as_f64());
+        }
+        assert_eq!(&kept, kind);
+    }
+    let generated = command(&mut doc, json!({"cmd": "cam_generate", "setup": 1}));
+    for op in generated["setups"][0]["operations"].as_array().unwrap() {
+        assert_eq!(op["state"], json!("up_to_date"), "{op}");
+    }
+    let paths = query(&doc, json!({"query": "cam_toolpaths", "setup": 1}));
+    let floors = |k: usize| -> Vec<f64> {
+        let mut out: Vec<f64> = Vec::new();
+        for w in cut_ends(&paths["operations"][k]).windows(2) {
+            let flat = (w[0][2] - w[1][2]).abs() < 1e-9;
+            if flat && out.last().is_none_or(|z| (z - w[1][2]).abs() > 1e-6) {
+                out.push(w[1][2]);
+            }
+        }
+        out
+    };
+    // The block's top is its one floor, at -0.5; the bottom -11.
+    let old_floors = floors(0);
+    assert!(old_floors.windows(2).all(|w| w[1] < w[0]), "{old_floors:?}");
+    let deep = floors(1);
+    assert!(deep[0] < -4.0, "not deep first: {deep:?}");
+    assert!(deep.iter().any(|z| (z + 11.0).abs() < 1e-9), "{deep:?}");
+    // Two deep ones and the block's top.
+    let mut only = floors(3);
+    only.sort_by(f64::total_cmp);
+    only.dedup_by(|a, b| (*a - *b).abs() < 1e-6);
+    assert_eq!(only.len(), 3, "{only:?}");
+    assert!((only[0] + 11.0).abs() < 1e-9 && (only[2] + 0.5).abs() < 1e-9);
+    assert!(deep.len() > 3, "{deep:?}");
+    // Refused: what no fine stepdown can be.
+    let bad = json!({"cmd": "cam_operation_add", "setup": 1, "operation":
+        {"kind": {"type": "roughing_3d", "adaptive": true, "fine_steps": true, "fine_step_down": 0},
+         "tool": 1}});
+    let e = doc.command(&bad.to_string()).unwrap_err().to_string();
+    assert!(e.contains("The Fine Stepdown must be more than 0."), "{e}");
+}
+
+/// With Stock Contours and no boundary picked, 3D Adaptive Clearing goes
+/// round the part outside the stock and takes the skin of stock there down
+/// to the bottom; without it the tool's center stays over the stock.
+#[test]
+fn three_d_adaptive_with_stock_contours_goes_round_the_part() {
+    let mut doc = block();
+    command(
+        &mut doc,
+        json!({"cmd": "cam_machine_put", "machine": router()}),
+    );
+    command(
+        &mut doc,
+        json!({"cmd": "cam_setup_add", "setup": {"stock": {"kind": "around_bodies", "side": 1, "top": 1}}}),
+    );
+    for contours in [true, false] {
+        command(
+            &mut doc,
+            json!({"cmd": "cam_operation_add", "setup": 1, "operation": {
+                "kind": {"type": "roughing_3d", "adaptive": true, "optimal_load": "2 mm",
+                         "fine_steps": true, "deep_first": true},
+                "tool": 1, "stock_to_leave": 0.5, "stock_contours": contours,
+                "depths": {"step_down": 6}}}),
+        );
+    }
+    command(&mut doc, json!({"cmd": "cam_generate", "setup": 1}));
+    let setups = query(&doc, json!({"query": "cam_setups"}));
+    let work = &setups["setups"][0]["work"];
+    let corner = |name: &str, k: usize| work[name][k].as_f64().unwrap();
+    let paths = query(&doc, json!({"query": "cam_toolpaths", "setup": 1}));
+    // How far outside the stock the cuts at the bottom go, per side.
+    let outside = |op: usize| -> [f64; 4] {
+        let ends = cut_ends(&paths["operations"][op]);
+        let bottom = ends.iter().map(|p| p[2]).fold(f64::INFINITY, f64::min);
+        let mut out = [f64::NEG_INFINITY; 4];
+        for p in ends.iter().filter(|p| p[2] < bottom + 1e-6) {
+            for k in 0..2 {
+                out[k] = out[k].max(corner("stock_min", k) - p[k]);
+                out[k + 2] = out[k + 2].max(p[k] - corner("stock_max", k));
+            }
+        }
+        out
+    };
+    // The tool's radius and the stock to leave off the part, which is 1 mm
+    // inside the stock.
+    let radius = paths["operations"][0]["tool"]["diameter"].as_f64().unwrap() / 2.0;
+    let round = outside(0);
+    assert!(
+        round.iter().all(|&d| d > radius - 0.6),
+        "{round:?}, radius {radius}"
+    );
+    assert!(outside(1).iter().all(|&d| d < 1e-6), "{:?}", outside(1));
+}
+
+/// 3D Adaptive Clearing's Rest Machining: only what the operations before
+/// it left (here all below where the first one stopped), the same source as
+/// Adaptive Clearing's; nothing left and none before are notes.
+#[test]
+fn three_d_adaptive_clearing_takes_what_was_left() {
+    let mut doc = block();
+    command(
+        &mut doc,
+        json!({"cmd": "cam_machine_put", "machine": router()}),
+    );
+    command(
+        &mut doc,
+        json!({"cmd": "cam_setup_add", "setup": {"stock": {"kind": "around_bodies", "side": 25, "top": 1}}}),
+    );
+    let mut add = |bottom: f64, rest: bool| {
+        let mut kind = json!({"type": "roughing_3d", "adaptive": true, "optimal_load": "2.5 mm",
+                              "fine_steps": true, "fine_step_down": "4 mm"});
+        if rest {
+            kind["rest"] = json!({"kind": "previous_operations"});
+        }
+        command(
+            &mut doc,
+            json!({"cmd": "cam_operation_add", "setup": 1, "operation":
+                {"kind": kind, "tool": 1, "stock_contours": true, "stock_to_leave": 0.5,
+                 "depths": {"step_down": 6, "bottom": bottom}}}),
+        );
+    };
+    // (To where the first level of the others ends.)
+    add(-6.0, true);
+    add(-11.0, false);
+    add(-11.0, true);
+    let listed = operations(&doc);
+    assert_eq!(
+        listed[0]["kind"]["rest"],
+        json!({"kind": "previous_operations"})
+    );
+    assert!(listed[1]["kind"].get("rest").is_none());
+    let generate = |doc: &mut Document<MockKernel>| {
+        let made = command(doc, json!({"cmd": "cam_generate", "setup": 1}));
+        let ops = made["setups"][0]["operations"].as_array().unwrap().clone();
+        assert!(
+            ops.iter().all(|op| op["state"] == json!("up_to_date")),
+            "{ops:?}"
+        );
+        ops
+    };
+    let length = |op: &Value| op["cut_length"].as_f64().unwrap();
+    let ops = generate(&mut doc);
+    let said = |op: &Value, what: &str| op["notes"].to_string().contains(what);
+    assert!(
+        said(&ops[0], "no operation comes before this one"),
+        "{}",
+        ops[0]
+    );
+    assert!(length(&ops[0]) > 0.0);
+    // The second cut it all: nothing left for the third.
+    assert!(said(&ops[2], "left nothing here"), "{}", ops[2]);
+    assert!(length(&ops[2]) < 1e-9);
+    // The second after the first only: less than all of it.
+    let whole = length(&ops[1]);
+    let mut kind = listed[1]["kind"].clone();
+    kind["rest"] = json!({"kind": "operation", "operation": listed[0]["id"]});
+    command(
+        &mut doc,
+        json!({"cmd": "cam_operation_edit", "operation": listed[1]["id"], "changes": {"kind": kind}}),
+    );
+    let less = length(&generate(&mut doc)[1]);
+    assert!(less > 0.0 && less < 0.8 * whole, "{less} of {whole}");
+    kind["rest"] = json!({"kind": "bigger_tool"});
+    let bad = json!({"cmd": "cam_operation_edit", "operation": listed[1]["id"], "changes": {"kind": kind}});
+    let e = doc.command(&bad.to_string()).unwrap_err().to_string();
+    assert!(e.contains("follows the previous operations"), "{e}");
 }
 
 #[test]
@@ -1817,7 +2043,9 @@ fn generate_computes_only_the_operations_that_changed() {
     );
     assert!(drawn.is_object());
 
-    // The pocket's stepover made finer: Generate computes the pocket alone.
+    // The pocket's stepover made finer: Generate computes the pocket and
+    // the drilling after it, whose Auto Top follows what the earlier
+    // operations cut (user 2026-12-15, answer 6b); not the others.
     let pocket =
         query(&doc, json!({"query": "cam_setups"}))["setups"][0]["operations"][1]["id"].clone();
     command(
@@ -1826,11 +2054,11 @@ fn generate_computes_only_the_operations_that_changed() {
     );
     assert_eq!(
         states(&doc),
-        ["up_to_date", "out_of_date", "up_to_date", "up_to_date"]
+        ["up_to_date", "out_of_date", "up_to_date", "out_of_date"]
     );
     let at = computed();
     command(&mut doc, json!({"cmd": "cam_generate"}));
-    assert_eq!(computed() - at, 1, "only the edited pocket");
+    assert_eq!(computed() - at, 2, "the edited pocket and the drilling");
     assert!(states(&doc).iter().all(|s| s == "up_to_date"));
     let edited = query(&doc, json!({"query": "cam_post", "setup": 1}))["text"].clone();
     assert_ne!(edited, posted);
@@ -1984,4 +2212,39 @@ fn facing_rows_and_one_way_change_the_program_only_when_chosen() {
     assert_eq!(kind, json!({"type": "facing", "one_way": true}));
     edit(&mut doc, json!({"type": "facing"}));
     assert_eq!(post(&doc), before);
+}
+
+/// A Contour's Width and Height of Cut are for the calculator only: an
+/// edit of them leaves the toolpath up to date, and it is saved with the Contour.
+#[test]
+fn a_contours_width_of_cut_leaves_its_toolpath_up_to_date() {
+    let mut doc = machined();
+    let contour = operations(&doc)
+        .iter()
+        .find(|o| o["kind"]["type"] == json!("contour"))
+        .map(|o| o["id"].clone())
+        .unwrap();
+    command(&mut doc, json!({"cmd": "cam_generate", "setup": 1}));
+    assert!(
+        states(&doc).iter().all(|s| s == "up_to_date"),
+        "{:?}",
+        states(&doc)
+    );
+    command(
+        &mut doc,
+        json!({"cmd": "cam_operation_edit", "operation": contour,
+               "changes": {"kind": {"type": "contour", "side": "outside", "width_of_cut": {"length": "3 mm"}, "height_of_cut": {"percent": 150}}}}),
+    );
+    assert!(
+        states(&doc).iter().all(|s| s == "up_to_date"),
+        "{:?}",
+        states(&doc)
+    );
+    let kind = operations(&doc)
+        .into_iter()
+        .find(|o| o["id"] == contour)
+        .unwrap()["kind"]
+        .clone();
+    assert_eq!(kind["width_of_cut"], json!({"length": "3 mm"}), "{kind}");
+    assert_eq!(kind["height_of_cut"], json!({"percent": 150.0}), "{kind}");
 }

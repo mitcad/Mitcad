@@ -55,6 +55,7 @@ update() {
     "v$1 listed as the newest version" 60
   ui_expect_new "; the pickers read v$1 (" "the log names v$1 as the version the pickers read"
   ui_expect_new "Library fetch of 1 source(s): 0 failed" "no failures"
+  ui_library_fetched '^Insert from Library$'
   ui_step "close (Escape)"                 ui_key Escape
   ui_focus_main
 }

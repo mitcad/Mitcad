@@ -36,7 +36,7 @@ mkdir -p "$MITCAD_TEST_WORK"
 for layout in floating docked; do
   design=$MITCAD_TEST_WORK/pick-list-sketch-plane-$layout.mitcad
   cp "$MITCAD_TEST_WORK/pick-list-sketch-plane.mitcad" "$design"
-  MITCAD_TEST_INPUT=$here/ui-scripts/pick-list-sketch-plane.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+  MITCAD_TEST_INPUT=$here/ui-scripts/pick-list-sketch-plane.mitcad-ui \
     ui_run_app "pick-list-sketch-plane-$layout" --ui=qt --no-recovery --no-mcp --no-native-dialogs \
     "--chrome=$layout" --open "$design"
   ui_expect_log '^Sketch started on [{]"body":"F1[.]b0","face":"F1:top"[}]' "the face's row sketches on the face; a click over XY on XY, mitcad#4299 ($layout)"

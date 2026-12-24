@@ -9,6 +9,10 @@
 add_executable(mitcad-check-ui-strings check-ui-strings.cpp)
 mitcad_utf8_code_page(mitcad-check-ui-strings)
 target_link_libraries(mitcad-check-ui-strings PRIVATE mitcad_warnings)
+# Optimized in a Debug build too: it reads every source of the app, and the light checks run the
+# same program (unoptimized the four text checkers took up to 107 s each).
+target_compile_options(mitcad-check-ui-strings PRIVATE
+                       $<$<AND:$<CONFIG:Debug>,$<COMPILE_LANG_AND_ID:CXX,GNU,Clang,AppleClang>>:-O1>)
 
 # The user guide is its start and one file per chapter (mitcad#5699),
 # each named, so that check-all's fingerprint reruns the test when one

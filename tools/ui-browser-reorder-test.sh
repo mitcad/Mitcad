@@ -25,7 +25,6 @@ work=$(mktemp -d "$root/build/ui-browser-reorder.XXXXXX")
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 design=$work/browser-reorder.mitcad
 export MITCAD_TEST_WORK=$work
-export MITCAD_TEST_STEP_MS=100
 "$cli" run "$here/ui-scripts/browser-reorder.json" --save "$design" > "$work/cli.log" 2>&1 || {
   cat "$work/cli.log"
   ui_fail 'mitcad-cli'

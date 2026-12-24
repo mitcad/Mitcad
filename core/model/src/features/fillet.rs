@@ -25,7 +25,7 @@ use super::{
     BodyChange, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, References,
 };
 use crate::ids::{BodyUid, FeatureUid};
-use crate::kernel::{CornerSetback, FilletSet, FilletSize, Kernel};
+use crate::kernel::{CornerSetback, FilletSet, FilletSize, Kernel, KernelError};
 use crate::parameters::ParamId;
 use crate::topo::{EdgeName, FaceName, VertexName};
 
@@ -1144,8 +1144,29 @@ impl FilletDef {
                 .ok();
         }
         // (Two roundings wider than a strip: the contact line where it is
-        // asked for or the fillet was saved before the choice, mitcad#5622.)
-        let rounded = if self.ride() == NarrowFaceRide::ContactLine {
+        // asked for or the fillet was saved before the choice, mitcad#5622.
+        // In an importer's document, its join tolerance set, such a fillet
+        // keeps a result whose edges end off their vertices, as the file's
+        // bodies have them, and says so in its infos, mitcad#5974; a kernel
+        // without it refuses them.)
+        let imported = match self.ride() {
+            NarrowFaceRide::ContactLine if ctx.join_tolerance().is_some() => {
+                match ctx.kernel.fillet_as_imported(
+                    feature,
+                    shape,
+                    &sets,
+                    self.rolling_ball_corners,
+                    setbacks,
+                ) {
+                    Err(KernelError::Unsupported(_)) => None,
+                    result => Some(result),
+                }
+            }
+            _ => None,
+        };
+        let rounded = if let Some(result) = imported {
+            result
+        } else if self.ride() == NarrowFaceRide::ContactLine {
             ctx.kernel.fillet_on_contact_lines(
                 feature,
                 shape,
@@ -1171,9 +1192,390 @@ impl FilletDef {
     }
 }
 
+/// The geometry's refusal of a fillet wider than the face beside its edge
+/// (`cutouts.cpp`'s narrow reach, with the `fillet failed; ` that
+/// `dressup.cpp` puts before it), listed here as whole messages so that each
+/// is a template of the model's messages, as Offset Face's
+/// [`super::offset_face::GEOMETRY_REFUSALS`] (mitcad#5729). The geometry is
+/// C++, whose texts the template list is not made from; without these a
+/// person reading another language saw this refusal in English
+/// (mitcad#5921: a rounding along an edge whose face beside it narrows to a
+/// point against an earlier rounding). A test checks that the geometry
+/// still says them.
+pub const GEOMETRY_REFUSALS: [&str; 4] = [
+    "fillet failed; the fillet is wider than the face beside its edge and would take that face away, but cannot meet the face beyond it",
+    "fillet failed; the fillet is wider than the face beside its edge and would take that face away, but cannot meet the faces beyond it",
+    "the fillet is wider than the face beside its edge and would take that face away, but cannot meet the face beyond it",
+    "the fillet is wider than the face beside its edge and would take that face away, but cannot meet the faces beyond it",
+];
+
+/// What the geometry notes about a fillet it built, as whole messages, so
+/// that each is a template of the model's messages as
+/// [`super::shell::GEOMETRY_NOTES`] are (mitcad#6141): `dressup.cpp`'s own
+/// notes, then what `dressup_check.cpp` finds wrong with the result, each
+/// finding without its full stop ([`DRESSUP_FINDINGS`] puts them together).
+/// The chamfer's are [`super::chamfer::GEOMETRY_NOTES`]. A test checks that
+/// the geometry still says each of them.
+pub const GEOMETRY_NOTES: [&str; 16] = [
+    "the fillet is built 0.1 % smaller than asked and leaves a sliver of a face it should take away: at its exact size the geometry kernel cannot build it",
+    "the fillet leaves a small piece of a face it takes away, which could not be removed: check the result",
+    "the fillet leaves {plural_count} small pieces of a face it takes away, which could not be removed: check the result",
+    "The fillet reaches {reach} mm out of the body, where a fillet of convex edges only takes material away: it folds back on itself or ends in a spike there",
+    "A face of the fillet reaches {reach} mm out of the body, where a fillet of convex edges only takes material away: it folds back on itself or ends in a spike there",
+    "The corner of the fillet reaches {reach} mm out of the body, where a fillet of convex edges only takes material away: it folds back on itself or ends in a spike there",
+    "The fillet reaches {reach} mm into the body, where a fillet of concave edges only adds material: it folds back on itself or ends in a spike there",
+    "A face of the fillet reaches {reach} mm into the body, where a fillet of concave edges only adds material: it folds back on itself or ends in a spike there",
+    "The corner of the fillet reaches {reach} mm into the body, where a fillet of concave edges only adds material: it folds back on itself or ends in a spike there",
+    "The fillet hangs {reach} mm past the edge of the face beside it, where a fillet of concave edges only fills the corner between its faces",
+    "A face of the fillet hangs {reach} mm past the edge of the face beside it, where a fillet of concave edges only fills the corner between its faces",
+    "The corner of the fillet hangs {reach} mm past the edge of the face beside it, where a fillet of concave edges only fills the corner between its faces",
+    "A face beside the fillet is turned over on its surface (it faces into the body), where the fillet hangs out past it",
+    "The fillet runs onto a face beside it and leaves an edge there, {angle} degrees between the faces",
+    "The fillet cuts a face it runs over down to a sliver: it leaves a notch there",
+    "The fillet cuts a face it runs over down to a sliver: it leaves a notch there (and {more} more)",
+];
+
+/// What the geometry tells of a fillet it built that is no warning, as whole
+/// messages as [`GEOMETRY_NOTES`] are (mitcad#6153): the information of its
+/// details (`Shape::add_info`) and what its panel points out while it is
+/// open (`Shape::add_remark`), of `dressup.cpp`, `g2_corner.cpp` and
+/// `face_join.cpp`. The last is any operation's that joins the faces of one
+/// surface, the chamfer's too; it is shown without the names, a form the
+/// template list has beside it. The chamfer's own are
+/// [`super::chamfer::GEOMETRY_INFOS`]. A test checks that the geometry still
+/// says each of them.
+pub const GEOMETRY_INFOS: [&str; 7] = [
+    "the fillet is built 0.1 % smaller than asked: at its exact size it takes a face away, which the geometry kernel cannot build",
+    "The fillet's tangent chain stops where other sharp edges meet: an edge that continues it is left sharp.",
+    "The fillet's tangent chain stops where other sharp edges meet: {plural_count} edges that continue it are left sharp.",
+    "where a tangent continuous rounding meets a curvature continuous corner, the corner is tangent continuous (G1) to it, curvature continuous (G2) elsewhere",
+    "the rounding is kept as the bodies stored in the imported file have it, although its edges end up to {reach} mm away from where they meet",
+    "the rounding is kept as the bodies stored in the imported file have it, although it does not close cleanly",
+    "the faces {names} lie on one surface but stay apart: joined, the body would not be valid",
+];
+
+/// How `dressup_check.cpp` puts what it found wrong with a fillet or a
+/// chamfer into one note (mitcad#6141): a finding with how many more places
+/// have it, then one to three findings and the advice. Each value is a
+/// message of its own ([`GEOMETRY_NOTES`],
+/// [`super::chamfer::GEOMETRY_NOTES`]), translated in turn.
+pub const DRESSUP_FINDINGS: [&str; 9] = [
+    "{finding} (and on 1 more face)",
+    "{finding} (and on {plural_count} more faces)",
+    "{finding} (and 1 more face)",
+    "{finding} (and {plural_count} more faces)",
+    "{finding} (and 1 more edge)",
+    "{finding} (and {plural_count} more edges)",
+    "{finding}. Check the result.",
+    "{first}. {second}. Check the result.",
+    "{first}. {second}. {third}. Check the result.",
+];
+
 #[cfg(test)]
 mod tests {
     use crate::features::{FeatureDef, ValueInput};
+
+    /// Each refusal listed is still the geometry's (mitcad#5921): the
+    /// `fillet failed; ` of `dressup.cpp`, and the narrow reach's words of
+    /// `cutouts.cpp` (its role and its "face" or "faces" put in between).
+    #[test]
+    fn the_listed_refusals_are_the_geometrys() {
+        let dressup = include_str!("../../../../geometry/src/dressup.cpp");
+        let cutouts = include_str!("../../../../geometry/src/cutouts.cpp");
+        let wider = " is wider than the face beside its edge and would take that face away, but cannot meet the ";
+        assert!(
+            dressup.contains("\"fillet failed; \""),
+            "dressup.cpp no longer says \"fillet failed; \""
+        );
+        assert!(
+            cutouts.contains(&format!("\"{wider}\"")),
+            "cutouts.cpp no longer says \"{wider}\""
+        );
+        assert!(
+            cutouts.contains("\" beyond it\""),
+            "cutouts.cpp no longer says \" beyond it\""
+        );
+        for refusal in super::GEOMETRY_REFUSALS {
+            let words = refusal.strip_prefix("fillet failed; ").unwrap_or(refusal);
+            let rest = words
+                .strip_prefix("the fillet")
+                .and_then(|w| w.strip_prefix(wider));
+            assert!(
+                matches!(rest, Some("face beyond it" | "faces beyond it")),
+                "\"{refusal}\" is not the geometry's narrow reach"
+            );
+        }
+    }
+
+    /// Each note listed is still the geometry's (mitcad#6141).
+    #[test]
+    fn the_listed_notes_are_the_geometrys() {
+        crate::test_support::assert_geometry_words(
+            &[
+                include_str!("../../../../geometry/src/dressup.cpp"),
+                include_str!("../../../../geometry/src/dressup_check.cpp"),
+            ]
+            .concat(),
+            &super::GEOMETRY_NOTES,
+            &[
+                &[
+                    "the ",
+                    "fillet",
+                    " is built 0.1 % smaller than asked and leaves a sliver of a face it should take away: at its exact size the geometry kernel cannot build it",
+                ],
+                &[
+                    "the ",
+                    "fillet",
+                    " leaves ",
+                    "a small piece",
+                    " of a face it takes away, which could not be removed: check the result",
+                ],
+                &[
+                    "the ",
+                    "fillet",
+                    " leaves ",
+                    "{plural_count}",
+                    " small pieces",
+                    " of a face it takes away, which could not be removed: check the result",
+                ],
+                &[
+                    "The ",
+                    "fillet",
+                    " reaches ",
+                    "{reach}",
+                    " mm ",
+                    "out of the body, where a ",
+                    "fillet",
+                    " of convex edges only takes material away",
+                    ": it folds back on itself or ends in a spike there",
+                ],
+                &[
+                    "A face of the ",
+                    "fillet",
+                    " reaches ",
+                    "{reach}",
+                    " mm ",
+                    "out of the body, where a ",
+                    "fillet",
+                    " of convex edges only takes material away",
+                    ": it folds back on itself or ends in a spike there",
+                ],
+                &[
+                    "The corner of the ",
+                    "fillet",
+                    " reaches ",
+                    "{reach}",
+                    " mm ",
+                    "out of the body, where a ",
+                    "fillet",
+                    " of convex edges only takes material away",
+                    ": it folds back on itself or ends in a spike there",
+                ],
+                &[
+                    "The ",
+                    "fillet",
+                    " reaches ",
+                    "{reach}",
+                    " mm ",
+                    "into the body, where a ",
+                    "fillet",
+                    " of concave edges only adds material",
+                    ": it folds back on itself or ends in a spike there",
+                ],
+                &[
+                    "A face of the ",
+                    "fillet",
+                    " reaches ",
+                    "{reach}",
+                    " mm ",
+                    "into the body, where a ",
+                    "fillet",
+                    " of concave edges only adds material",
+                    ": it folds back on itself or ends in a spike there",
+                ],
+                &[
+                    "The corner of the ",
+                    "fillet",
+                    " reaches ",
+                    "{reach}",
+                    " mm ",
+                    "into the body, where a ",
+                    "fillet",
+                    " of concave edges only adds material",
+                    ": it folds back on itself or ends in a spike there",
+                ],
+                &[
+                    "The ",
+                    "fillet",
+                    " hangs ",
+                    "{reach}",
+                    " mm past the edge of the face beside it, where a ",
+                    "fillet",
+                    " of concave edges only fills the corner between its faces",
+                ],
+                &[
+                    "A face of the ",
+                    "fillet",
+                    " hangs ",
+                    "{reach}",
+                    " mm past the edge of the face beside it, where a ",
+                    "fillet",
+                    " of concave edges only fills the corner between its faces",
+                ],
+                &[
+                    "The corner of the ",
+                    "fillet",
+                    " hangs ",
+                    "{reach}",
+                    " mm past the edge of the face beside it, where a ",
+                    "fillet",
+                    " of concave edges only fills the corner between its faces",
+                ],
+                &[
+                    "A face beside the ",
+                    "fillet",
+                    " is turned over on its surface (it faces into the body), where the ",
+                    "fillet",
+                    " hangs out past it",
+                ],
+                &[
+                    "The ",
+                    "fillet",
+                    " runs onto a face beside it and leaves an edge there, ",
+                    "{angle}",
+                    " degrees between the faces",
+                ],
+                &[
+                    "The ",
+                    "fillet",
+                    " cuts a face it runs over down to a sliver: it leaves a notch there",
+                ],
+                &[
+                    "The ",
+                    "fillet",
+                    " cuts a face it runs over down to a sliver: it leaves a notch there",
+                    " (and ",
+                    "{more}",
+                    " more)",
+                ],
+            ],
+            &["{plural_count}", "fillet", "{reach}", "{angle}", "{more}"],
+        );
+    }
+
+    /// Each information and remark listed is still the geometry's
+    /// (mitcad#6153).
+    #[test]
+    fn the_listed_infos_are_the_geometrys() {
+        crate::test_support::assert_geometry_words(
+            &[
+                include_str!("../../../../geometry/src/dressup.cpp"),
+                include_str!("../../../../geometry/src/g2_corner.cpp"),
+                include_str!("../../../../geometry/src/face_join.cpp"),
+            ]
+            .concat(),
+            &super::GEOMETRY_INFOS,
+            &[
+                &[
+                    "the ",
+                    "fillet",
+                    " is built 0.1 % smaller than asked: at its exact size it takes a face away, which the geometry kernel cannot build",
+                ],
+                &[
+                    "The ",
+                    "fillet",
+                    "'s tangent chain stops where other sharp edges meet: ",
+                    "an edge that continues it is",
+                    " left sharp.",
+                ],
+                &[
+                    "The ",
+                    "fillet",
+                    "'s tangent chain stops where other sharp edges meet: ",
+                    "{plural_count}",
+                    " edges that continue it are",
+                    " left sharp.",
+                ],
+                &[
+                    "where a tangent continuous rounding meets a curvature continuous corner, the corner is tangent continuous (G1) to it, curvature continuous (G2) elsewhere",
+                ],
+                &[
+                    "the rounding is kept as the bodies stored in the imported file have it, although its edges end up to ",
+                    "{reach}",
+                    " mm away from where they meet",
+                ],
+                &[
+                    "the rounding is kept as the bodies stored in the imported file have it, although it does not close cleanly",
+                ],
+                &[
+                    "the faces ",
+                    "{names}",
+                    " lie on one surface but stay apart: joined, the body would not be valid",
+                ],
+            ],
+            &["{plural_count}", "fillet", "{reach}", "{names}"],
+        );
+    }
+
+    /// The findings' counts and their joining are still the geometry's
+    /// (mitcad#6141).
+    #[test]
+    fn the_findings_are_put_together_as_the_geometry_does() {
+        crate::test_support::assert_geometry_words(
+            include_str!("../../../../geometry/src/dressup_check.cpp"),
+            &super::DRESSUP_FINDINGS,
+            &[
+                &["{finding}", " (and on ", "1", " more ", "face", ")"],
+                &[
+                    "{finding}",
+                    " (and on ",
+                    "{plural_count}",
+                    " more ",
+                    "faces",
+                    ")",
+                ],
+                &["{finding}", " (and ", "1", " more ", "face", ")"],
+                &[
+                    "{finding}",
+                    " (and ",
+                    "{plural_count}",
+                    " more ",
+                    "faces",
+                    ")",
+                ],
+                &["{finding}", " (and ", "1", " more ", "edge", ")"],
+                &[
+                    "{finding}",
+                    " (and ",
+                    "{plural_count}",
+                    " more ",
+                    "edges",
+                    ")",
+                ],
+                &["{finding}", ".", " Check the result."],
+                &["{first}", ".", " ", "{second}", ".", " Check the result."],
+                &[
+                    "{first}",
+                    ".",
+                    " ",
+                    "{second}",
+                    ".",
+                    " ",
+                    "{third}",
+                    ".",
+                    " Check the result.",
+                ],
+            ],
+            &[
+                "{finding}",
+                "{first}",
+                "{second}",
+                "{third}",
+                "{plural_count}",
+                "1",
+            ],
+        );
+    }
 
     fn parse(json: &str) -> Result<FeatureDef<ValueInput>, String> {
         serde_json::from_str(json).map_err(|e| e.to_string())

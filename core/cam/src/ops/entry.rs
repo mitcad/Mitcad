@@ -12,8 +12,8 @@ use std::f64::consts::TAU;
 use serde::{Deserialize, Serialize};
 
 use super::path::Path;
-use crate::CamError;
 use crate::toolpath::PathBuilder;
+use crate::{CamError, EntryFeeds};
 
 /// How the tool goes down into the material.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -75,7 +75,7 @@ pub enum EntryUsed {
 pub(crate) struct EntrySpace<'a> {
     /// Whether the tool center may run round the circle (center, radius)
     /// without cutting what must stay.
-    pub helix_fits: &'a dyn Fn([f64; 2], f64) -> bool,
+    pub helix_fits: &'a (dyn Fn([f64; 2], f64) -> bool + Sync),
     /// The shortest stretch of the cut a ramp may run along (mm).
     pub min_ramp: f64,
     /// The most a helix goes down in one turn (Adaptive Clearing's
@@ -100,17 +100,19 @@ pub(crate) fn helix_angle(angle: f64, radius: f64, max_step: Option<f64>) -> f64
 
 /// Takes the tool from where it is, above the start of `path` and at or
 /// above `top` (the material's top there), down to `z` at the start of
-/// `path`, at `feed`. A plunge is one straight move; a ramp or a helix
-/// first comes down to `top` in a straight line.
+/// `path`: a plunge is one straight move at the plunge feed; a ramp or a
+/// helix first comes down to `top` in a straight line at it, then goes
+/// down at the ramp feed.
 pub(crate) fn enter(
     b: &mut PathBuilder,
     entry: &Entry,
     path: &Path,
     top: f64,
     z: f64,
-    feed: f64,
+    feeds: EntryFeeds,
     space: &EntrySpace,
 ) -> EntryUsed {
+    let feed = feeds.plunge;
     let here = b.at().expect("the tool is placed");
     let start = path.start().unwrap_or([here[0], here[1]]);
     let depth = top - z;
@@ -134,7 +136,7 @@ pub(crate) fn enter(
                     angle: helix_angle(angle, radius, space.max_helix_step),
                     ccw,
                 }
-                .cut(b, start, top, z, feed);
+                .cut(b, start, top, z, feeds);
                 return EntryUsed::Helix;
             }
             Some(angle)
@@ -157,8 +159,8 @@ pub(crate) fn enter(
                 } else {
                     top - depth * (2 * i + 2) as f64 / (2 * legs) as f64
                 };
-                forward.cut(b, z0, z1, feed);
-                back.cut(b, z1, z2, feed);
+                forward.cut(b, z0, z1, feeds.ramp);
+                back.cut(b, z1, z2, feeds.ramp);
             }
             return EntryUsed::Ramp;
         }
@@ -181,12 +183,21 @@ impl Helix {
     /// From where the tool is, above `start` (a point of the circle):
     /// straight down to `top`, round and down to `z` in whole turns no
     /// steeper than the angle, then once round at `z` (the turns leave a
-    /// slope on the floor).
-    pub(crate) fn cut(&self, b: &mut PathBuilder, start: [f64; 2], top: f64, z: f64, feed: f64) {
+    /// slope on the floor). Straight down at the plunge feed, round at
+    /// the ramp feed.
+    pub(crate) fn cut(
+        &self,
+        b: &mut PathBuilder,
+        start: [f64; 2],
+        top: f64,
+        z: f64,
+        feeds: EntryFeeds,
+    ) {
         let here = b.at().expect("the tool is placed");
         if here[2] > top + 1e-9 {
-            b.line([start[0], start[1], top], feed);
+            b.line([start[0], start[1], top], feeds.plunge);
         }
+        let feed = feeds.ramp;
         let depth = (top - z).max(0.0);
         let pitch = TAU * self.radius * self.angle.to_radians().tan();
         let turns = ((depth / pitch) - 1e-9).ceil().max(1.0) as usize;
@@ -224,10 +235,15 @@ pub(crate) fn helix_center(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::Cutting;
     use crate::geom::Contour;
     use crate::toolpath::{Move, Toolpath};
 
     fn run(entry: Entry, path: &Path, fits: bool) -> (EntryUsed, Toolpath) {
+        run_at(entry, path, fits, EntryFeeds::same(300.0))
+    }
+
+    fn run_at(entry: Entry, path: &Path, fits: bool, feeds: EntryFeeds) -> (EntryUsed, Toolpath) {
         let mut b = PathBuilder::new();
         let s = path.start().unwrap();
         b.rapid([s[0], s[1], 2.0]);
@@ -237,8 +253,70 @@ mod tests {
             min_ramp: 3.0,
             max_helix_step: None,
         };
-        let used = enter(&mut b, &entry, path, 0.0, -3.0, 300.0, &space);
+        let used = enter(&mut b, &entry, path, 0.0, -3.0, feeds, &space);
         (used, b.finish())
+    }
+
+    /// The feeds of the moves going down (the rapid left out), straight
+    /// ones and arcs apart.
+    fn feeds_of(p: &Toolpath) -> (Vec<f64>, Vec<f64>) {
+        let (mut lines, mut arcs) = (Vec::new(), Vec::new());
+        for m in &p.moves {
+            match *m {
+                Move::Line { feed, .. } => lines.push(feed),
+                Move::Arc { feed, .. } => arcs.push(feed),
+                Move::Rapid { .. } => {}
+            }
+        }
+        (lines, arcs)
+    }
+
+    #[test]
+    fn ramps_and_helixes_go_down_at_the_ramp_feed_and_plunges_at_the_plunge_feed() {
+        // Ramp Feedrate (RF1): the way down to the top straight at the
+        // plunge feed, the helix's turns and the ramp's legs at the ramp
+        // feed; a plunge all at the plunge feed.
+        let feeds = EntryFeeds {
+            plunge: 300.0,
+            ramp: 1050.0,
+        };
+        let path = Path::of(&Contour::rectangle([0.0, 0.0], [40.0, 20.0]));
+        let helix = Entry::Helix {
+            radius: 2.0,
+            angle: 3.0,
+        };
+        let (used, p) = run_at(helix, &path, true, feeds);
+        assert_eq!(used, EntryUsed::Helix);
+        let (lines, arcs) = feeds_of(&p);
+        assert_eq!(lines, vec![300.0], "down to the top");
+        assert!(
+            !arcs.is_empty() && arcs.iter().all(|&f| f == 1050.0),
+            "{arcs:?}"
+        );
+        let (used, p) = run_at(Entry::Ramp { angle: 5.0 }, &path, false, feeds);
+        assert_eq!(used, EntryUsed::Ramp);
+        let (lines, _) = feeds_of(&p);
+        assert_eq!(lines[0], 300.0, "down to the top");
+        assert!(
+            lines.len() > 2 && lines[1..].iter().all(|&f| f == 1050.0),
+            "{lines:?}"
+        );
+        let (used, p) = run_at(Entry::Plunge, &path, false, feeds);
+        assert_eq!(used, EntryUsed::Plunge);
+        assert_eq!(feeds_of(&p), (vec![300.0], vec![]));
+        // Without a ramp feed all at the plunge feed, as before.
+        let old = Cutting {
+            spindle_rpm: 8000.0,
+            feed: 1500.0,
+            plunge_feed: 300.0,
+            ramp_feed: None,
+        };
+        assert_eq!(old.entry_feeds(), EntryFeeds::same(300.0));
+        let new = Cutting {
+            ramp_feed: Some(1050.0),
+            ..old
+        };
+        assert_eq!(new.entry_feeds(), feeds);
     }
 
     #[test]
@@ -328,7 +406,15 @@ mod tests {
                 min_ramp: 3.0,
                 max_helix_step: step,
             };
-            let used = enter(&mut b, &entry, &path, 0.0, -3.0, 300.0, &space);
+            let used = enter(
+                &mut b,
+                &entry,
+                &path,
+                0.0,
+                -3.0,
+                EntryFeeds::same(300.0),
+                &space,
+            );
             (used, b.finish())
         };
         // The Z of each move's start and end.

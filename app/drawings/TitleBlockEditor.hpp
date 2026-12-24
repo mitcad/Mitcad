@@ -95,6 +95,35 @@ struct RevisionTableColumn {
   double width = 0.0;
 };
 
+// A line's Width ("thin", "thick", "extra_thick") and Pattern
+// ("continuous", "dashed", "chain", "phantom"), as the model and the sheet's
+// Line tool name them, and its Pattern Scale, which multiplies the
+// pattern's dashes and gaps (mitcad#6007; the template's line object). Thin,
+// continuous and 1: plain, written as the line's four numbers.
+struct BlockLineStyle {
+  QString width = QStringLiteral("thin");
+  QString pattern = QStringLiteral("continuous");
+  double patternScale = 1.0;
+  bool plain() const {
+    return width == QStringLiteral("thin") && pattern == QStringLiteral("continuous") && patternScale == 1.0;
+  }
+  bool operator==(const BlockLineStyle& other) const {
+    return width == other.width && pattern == other.pattern && patternScale == other.patternScale;
+  }
+  bool operator!=(const BlockLineStyle& other) const { return !(*this == other); }
+};
+
+// The range of a line's Pattern Scale (the model's: more than 0, at most
+// MAX_PATTERN_SCALE, core/model/src/drawing/template_def.rs); the panel's
+// field takes 0.01 and up.
+inline constexpr double kBlockPatternScaleMin = 0.01;
+inline constexpr double kBlockPatternScaleMax = 100.0;
+
+// The sheet's pen of a line of this style (the model's `sketch_pen`: "thin",
+// "dashed_thick", "chain", "phantom_extra_thick", …), the name the `drawing`
+// query's `pens` lists.
+QString blockLinePen(const BlockLineStyle& style);
+
 // An image of the block (a logo): its box as `BlockField::cell`, the
 // file's bytes as base64 and what they are ("png", "jpeg", "svg").
 struct BlockImage {
@@ -185,6 +214,21 @@ public:
   // move under way, as Esc does.
   void select(Kind kind, int index);
   const QVector<QLineF>& lines() const { return m_lines; }
+  // Each line's Width, Pattern and Pattern Scale (mitcad#6007), in the
+  // order of `lines()`.
+  const QVector<BlockLineStyle>& lineStyles() const { return m_lineStyles; }
+  // The style the Line tool draws new lines with (Thin, Continuous, 1 to
+  // start with).
+  const BlockLineStyle& lineStyle() const { return m_lineStyle; }
+  // The panel's Line Width, Line Pattern and Pattern Scale: the selected
+  // line's style while a line is selected, else the Line tool's.
+  BlockLineStyle shownLineStyle() const;
+  // A style chosen in the panel: the selected line's (a change of the
+  // block), and the Line tool's while it is on or no line is selected, so
+  // that the next lines are drawn alike. False when nothing changed or the
+  // style is none (a Width, Pattern or Pattern Scale the model does not
+  // take).
+  bool setLineStyle(const BlockLineStyle& style);
   const QVector<BlockField>& fields() const { return m_fields; }
   const QVector<BlockImage>& images() const { return m_images; }
   // The selected field's label, text and text height (0: the model's).
@@ -238,6 +282,9 @@ public:
   // MitCad's columns. A change counts as a change of the block.
   bool hasRevisionTable() const { return m_revisionTable; }
   int revisionRows() const { return m_revisionRows; }
+  // Where it is drawn (mitcad#6259, the panel's Place): `above_block` or
+  // `frame_top_right`, the frame's upper right corner.
+  const QString& revisionPlace() const { return m_revisionPlace; }
   // Its four columns (the revision's letter, description, date and
   // author), MitCad's REV 12, DESCRIPTION the rest (0), DATE 24 and BY 28
   // mm while the template gives none.
@@ -246,11 +293,14 @@ public:
   // (the description's 0: the rest).
   bool setRevisionTable(bool shown);
   bool setRevisionRows(int rows);
+  // False for another place than the two too.
+  bool setRevisionPlace(const QString& place);
   bool setRevisionHeading(int column, const QString& heading);
   bool setRevisionWidth(int column, double width);
   // As `edit_drawing_title_block`'s `revision_table` takes it: null when it
   // has none; its columns only once the template has its own or one is
-  // typed, so that a table without them draws as before.
+  // typed, so that a table without them draws as before; its place only
+  // when it is not above the title block.
   QJsonValue revisionTableJson() const;
   // Whether anything changed since it started.
   bool changed() const { return m_changed; }
@@ -290,17 +340,21 @@ private:
   double m_bottom = 0.0;
   double m_grid = 1.0;
   QVector<QLineF> m_lines;
+  // Beside `m_lines`, one per line (mitcad#6007).
+  QVector<BlockLineStyle> m_lineStyles;
+  BlockLineStyle m_lineStyle;
   QVector<BlockField> m_fields;
   QVector<BlockImage> m_images;
   QVector<BlockProperty> m_properties;
   bool m_showFrame = true;
   bool m_showTitleBlock = true;
   // The revision table (mitcad#5159): whether there is one, the layout it
-  // started from (its other keys kept), its rows and columns, and whether
-  // its columns are the template's own (or typed).
+  // started from (its other keys kept), its rows, place and columns, and
+  // whether its columns are the template's own (or typed).
   bool m_revisionTable = false;
   QJsonObject m_revisionLayout;
   int m_revisionRows = 4;
+  QString m_revisionPlace = QStringLiteral("above_block");
   QVector<RevisionTableColumn> m_revisionColumns;
   bool m_revisionColumnsOwn = false;
   Tool m_tool = Tool::Select;

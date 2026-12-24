@@ -50,6 +50,8 @@ pub mod draft;
 #[cfg(test)]
 mod f2_tests;
 pub mod face_refs;
+#[cfg(test)]
+mod geometry_notes_tests;
 pub mod offset_face;
 pub mod replace_face;
 pub mod shell;
@@ -106,6 +108,7 @@ use serde::{Deserialize, Serialize};
 pub use base::{BaseBody, BaseDef, Brep, LinkedSource};
 pub use chamfer::{ChamferCorner, ChamferDef, ChamferSetDef, ChamferSizeDef};
 pub use construction::{ConstructionAxisDef, ConstructionPlaneDef, ConstructionPointDef};
+pub use extrude::ProfileRead;
 pub use extrude::{Extent, ExtrudeDef, Operation, ProfileRef};
 pub use extrude::{Side, Start, Thin, ThinSide};
 pub use fillet::{
@@ -527,6 +530,10 @@ pub use pattern_steps::{CopyOverride, ParamStep, PatternBoundary};
 // Tube: a cylinder less a coaxial cylinder, beside the other primitives
 // (mitcad#5761).
 pub use primitive::TubeDef;
+// Flatten: faces laid flat as one net, a surface body in one plane
+// (mitcad#6260).
+pub mod flatten;
+pub use flatten::{FlattenDef, FlattenPlacement};
 // A Sweep's, Pipe's or Loft's path that meets itself or passes closer to
 // itself than the profile is wide, across its pieces (mitcad#5639).
 pub(crate) mod path_meets;
@@ -544,6 +551,10 @@ pub use thread_conversion::ThreadConversionDef;
 // (mitcad#5823).
 pub mod sheet_bump;
 pub use sheet_bump::SheetBumpBendDef;
+// Infill Zones: closed meshes of a body printed with their own infill
+// densities (mitcad#6068).
+pub mod infill_zones;
+pub use infill_zones::{InfillZone, InfillZonesDef};
 
 use crate::assembly::Assembly;
 use crate::datum::Datum;
@@ -813,6 +824,10 @@ feature_types! {
     ThreadConversion(ThreadConversionDef),
     // Bump Bending (mitcad#5823).
     SheetBumpBend(SheetBumpBendDef),
+    // Flatten (mitcad#6260).
+    Flatten(FlattenDef),
+    // Infill Zones (mitcad#6068).
+    InfillZones(InfillZonesDef),
 }
 
 /// Brings a feature definition in an earlier form up to date before it is
@@ -1131,6 +1146,15 @@ pub trait Evaluate<K: Kernel> {
         None
     }
 
+    /// Lines the open command's preview of this feature draws besides its
+    /// result (mitcad#4669: a loft's connection lines), made only for that
+    /// preview and never cached, as [`Evaluate::preview_tool`], from the
+    /// feature's `tool` as it built it; each line its points in the
+    /// coordinates of the feature's component. Empty: none.
+    fn preview_lines(&self, _ctx: &mut EvalContext<'_, K>, _tool: &K::Shape) -> Vec<Vec<[f64; 3]>> {
+        Vec::new()
+    }
+
     // Scaled copies of a feature's tool (mitcad#5626).
 
     /// The point where feature `feature`'s tool meets the face or sketch
@@ -1187,6 +1211,11 @@ pub struct FeatureOutput<S> {
     /// A derived part's mount frames by name, in its component's
     /// coordinates (mitcad#375).
     pub mounts: BTreeMap<String, Transform>,
+    /// The bodies of its source's design that a derived part's bodies are,
+    /// by body number (`Instance::source_key`, mitcad#6301), empty for a
+    /// number no body has now: a component linked with options records
+    /// them, so that each body keeps its number (mitcad#6305).
+    pub source_bodies: Vec<String>,
     /// A derived part's evaluated cut directions, end A then end B.
     pub end_tilts: [Option<derived_part::Tilt>; 2],
     /// The values of reference parameters the feature measured (a bound
@@ -1241,6 +1270,13 @@ pub struct FeatureOutput<S> {
     /// bodies they came from, by result body (Combine's Keep Appearances,
     /// mitcad#5759; `kept_faces`).
     pub kept_faces: BTreeMap<BodyUid, Vec<KeptFace>>,
+    /// The names a derived part's bodies have in its source's design, by
+    /// body number (mitcad#6286): a component linked with options gives
+    /// them to its bodies.
+    pub source_names: Vec<String>,
+    /// The folds between the faces of a Flatten's flat body (mitcad#6260):
+    /// Export Face as DXF writes them as bend lines.
+    pub folds: Vec<crate::kernel::FlattenFold>,
 }
 
 impl<S> Default for FeatureOutput<S> {
@@ -1256,6 +1292,7 @@ impl<S> Default for FeatureOutput<S> {
             placements: Vec::new(),
             pocket_joint: None,
             mounts: BTreeMap::new(),
+            source_bodies: Vec::new(),
             end_tilts: [None; 2],
             measured: Vec::new(),
             threaded_walls: Vec::new(),
@@ -1270,6 +1307,8 @@ impl<S> Default for FeatureOutput<S> {
             curve_equations: None,
             unmirrored: Vec::new(),
             kept_faces: BTreeMap::new(),
+            source_names: Vec::new(),
+            folds: Vec::new(),
         }
     }
 }
@@ -1500,10 +1539,16 @@ pub(crate) struct Env<'a, S> {
     /// one whose name did not, which a change of the feature's inputs
     /// made; the same inputs give the same places again.
     pub edge_places: &'a crate::recompute::EdgePlaces,
+    /// What the kernel answered of the symmetry of mirrored components'
+    /// contents before (`recompute::Cache::symmetry`, mitcad#6117). Not a
+    /// read: an answer is kept by all it depends on.
+    pub symmetry: &'a component_pattern::SymmetryAnswers,
     /// The open command previews this feature (mitcad#4588): a saved
     /// explicit cut scope then finds every component its cut reaches, for
     /// the Affected components list, where a recompute reads only what the
-    /// scope names (`extrude_scope::CutScope::discover`).
+    /// scope names (`extrude_scope::CutScope::discover`). A Split Body then
+    /// lists its pieces for the panel, which a recompute leaves out
+    /// (mitcad#5920, [`crate::recompute::Read::PiecesUnlisted`]).
     pub lists_targets: bool,
 }
 
@@ -2081,12 +2126,40 @@ impl<'a, K: Kernel> EvalContext<'a, K> {
                  of its own component (activate that component)",
                 self.env.assembly.name(*owner)
             ),
-            None => match self.gone_piece(uid) {
+            None => match self.gone_piece(uid).or_else(|| self.away_part_body(uid)) {
                 Some(gone) => gone,
                 None => format!(
                     "body {uid} (from {creator}) does not exist at this point of the timeline"
                 ),
             },
+        })
+    }
+
+    /// Why the body `uid` is not there when it is one of a component linked
+    /// with options whose design does not show it in the options it has now
+    /// (mitcad#6305): its number waits for it. None for any other body.
+    fn away_part_body(&self, uid: BodyUid) -> Option<String> {
+        let part = self.env.feature(uid.feature)?;
+        let link = self.env.assembly.component(part.component)?.link.as_ref()?;
+        let recorded = matches!(part.def, FeatureDef::DerivedPart(_))
+            && link.feature == uid.feature
+            && link
+                .given
+                .get(uid.index as usize)
+                .is_some_and(|look| look.body.is_some());
+        let built = self
+            .env
+            .result_of(uid.feature)
+            .is_some_and(|r| r.status.is_ok() && r.output.is_some());
+        (recorded && built).then(|| {
+            crate::notice::FeatureError::new(
+                "a body it uses is not in the linked component with the options it has now",
+            )
+            .with_detail(format!(
+                "body {uid} (from {}) is not in the linked component with the options it has now",
+                part.name
+            ))
+            .text()
         })
     }
 
@@ -2380,6 +2453,9 @@ impl<'a, K: Kernel> EvalContext<'a, K> {
         .ok_or_else(|| {
             if uid.is_missing() {
                 return MISSING_BODY.to_owned();
+            }
+            if let Some(away) = self.away_part_body(uid) {
+                return away;
             }
             format!(
                 "body {uid} (from {}) is not in {} at this point of the timeline",

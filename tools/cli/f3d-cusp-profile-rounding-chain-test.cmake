@@ -42,76 +42,27 @@
 # C-Pattern11 (item 94) is verified on the replay's own state, with no
 # retry on the file's state before it (mitcad#4911); where it is otherwise,
 # the test prints its lines of the import trace and of the pattern trace
-# (MITCAD_PATTERN_TRACE). Skipped when the design is not there.
+# (MITCAD_PATTERN_TRACE).
 #
-# cmake -DCLI=<mitcad-cli> -P f3d-cusp-profile-rounding-chain-test.cmake
+# This is the `check script:` of the design's row,
+# tools/cli/f3d-designs/fc4f1709.txt (mitcad#6053): it reads the outputs of
+# the one import f3d.corpus_designs makes of the design. It was the test
+# cli.f3d_cusp_profile_rounding_chain, which imported the design a second
+# time for the same checks.
+#
+# cmake -DTEXT=<the import's text> -DREPORT=<its JSON report>
+#       -DTRACE=<its standard error> -P f3d-cusp-profile-rounding-chain-test.cmake
 
-if(NOT DEFINED CLI)
-  message(FATAL_ERROR "f3d-cusp-profile-rounding-chain-test.cmake needs -DCLI=...")
-endif()
-
-set(design_id "fc4f1709")
-set(bytes 5896469)
-set(label "f3d cusp profile rounding chain")
-
-# The design under the folders of MITCAD_F3D_BACKUP and MITCAD_F3D_CORPUS
-# (each one folder or several separated by ':' or ';').
-set(design "")
-string(REPLACE ";" ":" folders "$ENV{MITCAD_F3D_BACKUP}:$ENV{MITCAD_F3D_CORPUS}")
-string(REPLACE ":" ";" folders "${folders}")
-foreach(folder IN LISTS folders)
-  if(NOT IS_DIRECTORY "${folder}" OR NOT design STREQUAL "")
-    continue()
+foreach(var TEXT REPORT TRACE)
+  if(NOT DEFINED ${var})
+    message(FATAL_ERROR "f3d-cusp-profile-rounding-chain-test.cmake needs -D${var}=...")
   endif()
-  file(GLOB_RECURSE files LIST_DIRECTORIES false "${folder}/*.f3d")
-  list(SORT files)
-  foreach(f IN LISTS files)
-    # (A name with a ';' is split by the list and a broken link has no
-    # file: such entries are passed over, not sized; mitcad#5201.)
-    if(NOT EXISTS "${f}" OR IS_DIRECTORY "${f}")
-      continue()
-    endif()
-    file(SIZE "${f}" size)
-    # (Only files of the design's size are hashed.)
-    if(NOT size EQUAL bytes)
-      continue()
-    endif()
-    file(SHA256 "${f}" sum)
-    string(SUBSTRING "${sum}" 0 8 id)
-    if(id STREQUAL design_id)
-      set(design "${f}")
-      break()
-    endif()
-  endforeach()
 endforeach()
-if(design STREQUAL "")
-  message("${label}: skipped (no design ${design_id} in MITCAD_F3D_BACKUP or MITCAD_F3D_CORPUS)")
-  return()
-endif()
 
-# The import trace (standard error) in a file of its own beside the test
-# (its working directory), read only where C-Pattern12 is not as wanted.
-# The import's report is kept beside it too, as text (.txt) and as JSON
-# (.json), so that a bundle check leaves the design's whole item table and
-# its counts (placements, visibility, sketches, inputs) to be read after it
-# (mitcad#4920). The trace's timestamps and each item's "in N s (M s of
-# the wall clock)" tell the import's own time from a busy machine's.
-set(trace "${CMAKE_CURRENT_BINARY_DIR}/f3d-cusp-profile-rounding-chain.trace")
-set(report "${CMAKE_CURRENT_BINARY_DIR}/f3d-cusp-profile-rounding-chain.json")
-execute_process(COMMAND "${CMAKE_COMMAND}" -E env MITCAD_IMPORT_TRACE=1 MITCAD_PATTERN_TRACE=1
-                        "${CLI}" import-f3d "${design}" --report "${report}"
-  RESULT_VARIABLE code OUTPUT_VARIABLE out ERROR_FILE "${trace}")
-file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/f3d-cusp-profile-rounding-chain.txt" "${out}")
-if(NOT code EQUAL 0)
-  # The end of the trace, where the import stopped.
-  file(SIZE "${trace}" trace_size)
-  set(from 0)
-  if(trace_size GREATER 4000)
-    math(EXPR from "${trace_size} - 4000")
-  endif()
-  file(READ "${trace}" trace_end OFFSET ${from})
-  message(FATAL_ERROR "${label}: mitcad-cli import-f3d exited with ${code}\n${out}\n  the trace's end:\n${trace_end}")
-endif()
+set(label "f3d cusp profile rounding chain")
+set(trace "${TRACE}")
+set(report "${REPORT}")
+file(READ "${TEXT}" out)
 set(failed "")
 if(NOT out MATCHES "142 timeline items: 138 parametric, 0 partial, 0 fallback, 4 skipped")
   string(REGEX MATCH "[^\n]*timeline items[^\n]*" summary "${out}")

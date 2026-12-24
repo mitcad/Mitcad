@@ -7,7 +7,7 @@
 #   0. The defaults (Classic, Rows background): the radio button right after
 #      each name, so at another x on each row (Frame:1's right of the
 #      root's, the long name's far right of Frame:1's); no right edge logged.
-#   1. Preferences › Display › Browser Activate button: Right. Every radio
+#   1. Preferences › Browser and Timeline › Browser Activate button: Right. Every radio
 #      button's centre has the same x (within 1 px), just inside the visible
 #      right edge; the long name is elided before it. A click on Pin:1's
 #      radio button activates Pin, the root's activates the root.
@@ -16,7 +16,7 @@
 #      hides it, another shows it.
 #   3. The Card background: the same columns at the card's right edge; a
 #      click on Frame:1's radio button activates Frame.
-#   4. Restore Defaults › Current Group (Display): both Classic again, saved,
+#   4. Restore Defaults › Current Group (Browser and Timeline): both Classic again, saved,
 #      and the rows as at the start.
 # Preferences is a dialog on Windows and Linux (applied with OK) and the
 # Settings window on macOS (applied as it changes).
@@ -46,7 +46,7 @@ expect-less ${frameRadio} ${longRadio}
 
 # 1. Activate on the right.
 mark
-command tools.preferences.display
+command tools.preferences.browser
 focus-dialog '^(Preferences|Settings)$'
 expect-widget-property browserActivatePlace currentIndex 0
 expect-widget-property browserEyePlace currentIndex 0
@@ -83,7 +83,7 @@ wait-idle
 
 # 2. The eye on the right too, left of the radio buttons.
 mark
-command tools.preferences.display
+command tools.preferences.browser
 focus-dialog '^(Preferences|Settings)$'
 expect-widget-property browserActivatePlace currentIndex 1
 qt-choice browserEyePlace 'Right'
@@ -122,7 +122,7 @@ wait-idle
 
 # 3. The Card background: the columns at the card's right edge.
 mark
-command tools.preferences.display
+command tools.preferences.browser
 focus-dialog '^(Preferences|Settings)$'
 qt-choice browserBackground 'Card'
 key Return
@@ -154,16 +154,16 @@ click-logged '^Browser radio Root at '
 wait-log '^Activated Root$'
 wait-idle
 
-# 4. Restore Defaults on Display: both Classic again.
+# 4. Restore Defaults on Browser and Timeline: both Classic again.
 mark
-command tools.preferences.display
+command tools.preferences.browser
 focus-dialog '^(Preferences|Settings)$'
 button '^Restore Defaults$' preferencesRestoreDefaults
-popup 'Current Group (Display)'
-wait-log '^Preferences restore defaults asked: Restore the defaults of the Display settings[?]'
-focus-dialog '^(Restore Defaults|Restore the defaults of (the Display|all) settings[?])$'
+popup 'Current Group (Browser and Timeline)'
+wait-log '^Preferences restore defaults asked: Restore the defaults of the Browser and Timeline settings[?]'
+focus-dialog '^(Restore Defaults|Restore the defaults of (the Browser and Timeline|all) settings[?])$'
 button '^Restore Defaults$'
-wait-log '^Preferences: restore defaults, current group: display$'
+wait-log '^Preferences: restore defaults, current group: browser$'
 focus-dialog '^(Preferences|Settings)$'
 wait-idle
 expect-widget-property browserActivatePlace currentIndex 0

@@ -186,6 +186,73 @@ int draftingTilesTests() {
     check(tiles.known(key).isEmpty(), "and the tiles are asked for again from scratch");
   }
 
+  // Drawn faded (mitcad#5381: the rest of the space while a block or an
+  // external reference is edited in place, a locked layer's entities): the
+  // model hands the pen over with half its opacity, and its lines and
+  // fills are painted half way between the ink and the background.
+  {
+    const auto paintedFill = [](const QJsonValue& alpha) {
+      QJsonObject group{{QStringLiteral("fills"), listOf(listOf(QJsonArray{0, 0, 10, 0, 10, 10, 0, 10}))}};
+      if (!alpha.isUndefined()) {
+        group.insert(QStringLiteral("alpha"), alpha);
+      }
+      const QJsonObject tile{{QStringLiteral("token"), QStringLiteral("1")},
+                             {QStringLiteral("entities"), 1},
+                             {QStringLiteral("groups"), listOf(group)}};
+      DraftingTiles tiles;
+      DraftingViewKey key;
+      key.space = QStringLiteral("model");
+      key.window = QRectF(0.0, 0.0, 20.0, 20.0);
+      key.pixel = 0.1;
+      tiles.take(key, answerOf(QStringLiteral("s"), {QStringLiteral("1")}, listOf(tile)));
+      QImage image(200, 200, QImage::Format_ARGB32_Premultiplied);
+      image.fill(Qt::white);
+      QPainter painter(&image);
+      tiles.paint(painter, QTransform(10.0, 0.0, 0.0, -10.0, 20.0, 150.0), 4.0, Qt::black, Qt::white);
+      painter.end();
+      // The square's middle: 5,5 at 70,100 pixels.
+      return QColor(image.pixel(70, 100));
+    };
+    check(nearColor(paintedFill(QJsonValue(QJsonValue::Undefined)), 0, 0, 0),
+          "a pen without an alpha is painted in the full ink");
+    const QColor faded = paintedFill(128);
+    check(nearColor(faded, 127, 127, 127), "a faded pen is painted half way to the background");
+  }
+
+  // Polylines' widths (mitcad#6196): two that cross, each a band of
+  // overlapping rings, are filled where the rings and the bands overlap
+  // too.
+  {
+    QJsonArray bent;
+    bent.append(QJsonArray{0, 4, 10, 4, 10, 6, 0, 6});
+    bent.append(QJsonArray{8, 4, 10, 4, 10, 10, 8, 10});
+    QJsonArray bands;
+    bands.append(bent);
+    bands.append(listOf(QJsonArray{4, 0, 6, 0, 6, 10, 4, 10}));
+    const QJsonObject group{{QStringLiteral("bands"), bands}};
+    const QJsonObject tile{{QStringLiteral("token"), QStringLiteral("1")},
+                           {QStringLiteral("entities"), 2},
+                           {QStringLiteral("groups"), listOf(group)}};
+    DraftingTiles tiles;
+    DraftingViewKey key;
+    key.space = QStringLiteral("model");
+    key.window = QRectF(0.0, 0.0, 20.0, 20.0);
+    key.pixel = 0.1;
+    tiles.take(key, answerOf(QStringLiteral("s"), {QStringLiteral("1")}, listOf(tile)));
+    QImage image(200, 200, QImage::Format_ARGB32_Premultiplied);
+    image.fill(Qt::white);
+    QPainter painter(&image);
+    tiles.paint(painter, QTransform(10.0, 0.0, 0.0, -10.0, 20.0, 150.0), 4.0, Qt::black, Qt::white);
+    painter.end();
+    const auto at = [&image](double x, double y) {
+      return QColor(image.pixel(qRound(20.0 + 10.0 * x), qRound(150.0 - 10.0 * y)));
+    };
+    check(nearColor(at(2.0, 5.0), 0, 0, 0), "a wide polyline is filled");
+    check(nearColor(at(9.0, 5.0), 0, 0, 0), "where its own segments overlap too");
+    check(nearColor(at(5.0, 5.0), 0, 0, 0), "and where two of them cross");
+    check(nearColor(at(2.0, 8.0), 255, 255, 255), "and nowhere else");
+  }
+
   // Painted where their space lies: 10 pixels a unit, y up.
   {
     DraftingTiles tiles;

@@ -14,3 +14,5 @@ name = "mitcad_asm"
 [dependencies]
 # Vector helpers on [f64; 3].
 mitcad-vec3 = { path = "../vec3" }
+# The steps and the stop of a long read (mitcad#6090).
+mitcad-reading = { path = "../reading" }

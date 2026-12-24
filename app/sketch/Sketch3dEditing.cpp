@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
 // Editing a 3D sketch in its editing context (mitcad#1526): relations and
 // dimensions added from the selection, a dimension's value, driven state
-// and removal, Fix and Unfix, Detach, Attach and Replace Reference by a
+// and removal, Fix and Unfix, Construction (X) of the selected curves
+// (mitcad#5957), Detach, Attach and Replace Reference by a
 // source picked in the view, Delete naming what goes with a point still
 // used, and dragging a point, a curve or a fit-point spline's tangent
 // handle on a chosen plane or axis through the place grabbed: previewed
@@ -29,6 +30,7 @@
 #include "../OcctViewer.hpp"
 #include "../framework/ModelMessages.hpp"
 #include "../framework/UserText.hpp"
+#include "KeepSelection.hpp"
 #include "SketchController.hpp"
 
 namespace mitcad::sketch {
@@ -241,6 +243,47 @@ bool Sketch3dController::applyAutoDimension() {
 }
 
 bool Sketch3dController::toggleFix() { return applyRelation(fixToggle(m_model, editSelection())); }
+
+bool Sketch3dController::toggleConstruction() {
+  if (!isActive()) {
+    return false;
+  }
+  // The selected curves of this sketch; none while a tool runs, whose
+  // Construction box the mode is (mitcad#5957).
+  const QStringList curves = toolActive() ? QStringList() : editSelection().curves;
+  if (curves.isEmpty()) {
+    setConstruction(!m_construction);
+    // The 2D sketch's words (SketchController::toggleConstruction).
+    const QString hint = m_construction ? SketchController::tr("New geometry is construction geometry (X).")
+                                        : SketchController::tr("New geometry is normal geometry (X).");
+    m_host.showHint(hint);
+    toolLog(QStringLiteral("3D sketch Construction hint: %1").arg(hint));
+    return true;
+  }
+  bool allConstruction = true;
+  for (const QString& id : curves) {
+    const Sketch3dCurve* curve = m_model.curve(id);
+    allConstruction = allConstruction && curve != nullptr && curve->construction;
+  }
+  const bool construction = !allConstruction;
+  setEditNotice(QString());
+  if (!runEdit({QJsonObject{{QStringLiteral("cmd"), QStringLiteral("sketch3d.set_construction")},
+                            {QStringLiteral("sketch"), m_uid},
+                            {QStringLiteral("curves"), QJsonArray::fromStringList(curves)},
+                            {QStringLiteral("construction"), construction}}},
+               QStringLiteral("Construction in %1").arg(m_model.name),
+               QStringLiteral("construction %1 %2")
+                   .arg(construction ? QStringLiteral("on") : QStringLiteral("off"), curves.join(QLatin1Char(' '))))) {
+    return false; // the model's reason is shown
+  }
+  // Keep Selection off (mitcad#4537), as in the 2D sketch: the converted
+  // curves are no longer selected.
+  if (!keepSelectionAfterConstraint()) {
+    m_host.setSelection({});
+    toolLog(QStringLiteral("3D sketch Construction: the selection is cleared (Keep selection off)"));
+  }
+  return true;
+}
 
 bool Sketch3dController::setDimensionValue(const QString& id, const QString& text) {
   const Sketch3dItem* item = m_model.item(id);

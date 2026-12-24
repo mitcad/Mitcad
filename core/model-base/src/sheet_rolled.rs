@@ -23,9 +23,21 @@
 //! `angular_direction` is the path's direction at its start. Chart x runs
 //! along the path, run after run ([`RolledRun`]): a straight run at its
 //! length, an arc at the angle turned times its own neutral radius.
+//!
+//! **Arcs opened** (mitcad#5722): an Unfold may lay chosen arcs of the roll
+//! straight ([`RolledEmbedding::opened`], slots as [`RolledEmbedding::arcs`]
+//! numbers them): a section arc becomes a line of its developed width, a
+//! path arc (about an axis: the turn) a straight run of its developed
+//! length, and what follows each moves rigidly with it; the roll's start
+//! stays where it is. The chart is unchanged; its map is that of the roll
+//! as it lies ([`RolledEmbedding::laid`]).
+
+use std::borrow::Cow;
 
 use mitcad_vec3::{add, cross, dot, scale, sub};
 use serde::{Deserialize, Serialize};
+
+use crate::transform::Transform;
 
 fn is_zero(v: &f64) -> bool {
     *v == 0.0
@@ -81,6 +93,24 @@ pub struct RolledEmbedding {
     /// has its own.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub path: Vec<RolledRun>,
+    /// The arcs an Unfold laid straight (mitcad#5722), by their slots in
+    /// [`RolledEmbedding::arcs`], in rising order; the pieces and runs
+    /// above are the roll's as it was rolled.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub opened: Vec<u32>,
+}
+
+/// An arc of a Contour Roll that an Unfold may open (mitcad#5722): the
+/// Flat Pattern's bends of the roll in the order of their slots (the
+/// section's arcs, then the path's), and about an axis the turn last.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RolledArc {
+    /// The section's piece of this index.
+    Section(usize),
+    /// The path's run of this index.
+    Path(usize),
+    /// The turn of a roll about an axis.
+    Turn,
 }
 
 /// A run of a Contour Roll's path (mitcad#5243): a straight run, or an arc
@@ -107,15 +137,79 @@ pub struct RolledRun {
     pub inside: f64,
     #[serde(default, skip_serializing_if = "is_zero")]
     pub outside: f64,
+    /// The name of the path's sketch curve the run follows (mitcad#5722:
+    /// the body built again for an Unfold or Refold of its arcs names its
+    /// path as the roll did).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub curve: String,
 }
 
 /// Where a run of a path starts: the section's origin, its `a` direction
 /// (the path's left) and the path's direction.
 #[derive(Debug, Clone, Copy)]
-struct RunFrame {
-    origin: [f64; 3],
-    lateral: [f64; 3],
-    along: [f64; 3],
+pub struct RunFrame {
+    pub origin: [f64; 3],
+    pub lateral: [f64; 3],
+    pub along: [f64; 3],
+}
+
+/// A rigid motion of the section's plane: turned by the angle whose cosine
+/// and sine are `cos` and `sin`, then moved by `shift` (mitcad#5722).
+#[derive(Debug, Clone, Copy)]
+struct Rigid2 {
+    cos: f64,
+    sin: f64,
+    shift: [f64; 2],
+}
+
+impl Rigid2 {
+    const IDENTITY: Rigid2 = Rigid2 {
+        cos: 1.0,
+        sin: 0.0,
+        shift: [0.0, 0.0],
+    };
+
+    fn apply(&self, p: [f64; 2]) -> [f64; 2] {
+        [
+            self.cos * p[0] - self.sin * p[1] + self.shift[0],
+            self.sin * p[0] + self.cos * p[1] + self.shift[1],
+        ]
+    }
+
+    /// Turned by `angle` about `from`, which then lies at `to`.
+    fn turned(angle: f64, from: [f64; 2], to: [f64; 2]) -> Rigid2 {
+        let (sin, cos) = angle.sin_cos();
+        let turned = Rigid2 {
+            cos,
+            sin,
+            shift: [0.0, 0.0],
+        }
+        .apply(from);
+        Rigid2 {
+            cos,
+            sin,
+            shift: [to[0] - turned[0], to[1] - turned[1]],
+        }
+    }
+
+    /// `self` after `first`.
+    fn after(&self, first: &Rigid2) -> Rigid2 {
+        let shift = self.apply(first.shift);
+        Rigid2 {
+            cos: self.cos * first.cos - self.sin * first.sin,
+            sin: self.sin * first.cos + self.cos * first.sin,
+            shift,
+        }
+    }
+
+    fn piece(&self, p: &RolledPiece) -> RolledPiece {
+        RolledPiece {
+            start: self.apply(p.start),
+            end: self.apply(p.end),
+            centre: p.centre.map(|c| self.apply(c)),
+            ..p.clone()
+        }
+    }
 }
 
 impl RolledRun {
@@ -268,6 +362,31 @@ impl RolledPiece {
 }
 
 impl RolledEmbedding {
+    /// The roll moved by `t`, a rigid motion or a mirror; its chart stays.
+    pub fn transformed(&self, t: &Transform) -> RolledEmbedding {
+        RolledEmbedding {
+            centre: t.apply_point(self.centre),
+            axis: t.apply_vector(self.axis),
+            radial_start: t.apply_vector(self.radial_start),
+            angular_direction: t.apply_vector(self.angular_direction),
+            ..self.clone()
+        }
+    }
+
+    /// Where the region of the blank that holds the chart point `p` starts:
+    /// the region is a piece of the section along a run of the path (about
+    /// an axis, along the whole turn), and beyond the blank the first or
+    /// last one. None for a roll with no section.
+    pub fn region_start(&self, p: [f64; 2]) -> Option<[f64; 2]> {
+        let run = self
+            .path
+            .iter()
+            .find(|run| p[0] <= run.to)
+            .or_else(|| self.path.last());
+        let (piece, _) = self.piece_at(p[1])?;
+        Some([run.map_or(0.0, |run| run.from), piece.from])
+    }
+
     /// The chart's width across the roll, along the developed profile.
     pub fn width(&self) -> f64 {
         self.pieces.last().map_or(0.0, |p| p.to)
@@ -282,8 +401,123 @@ impl RolledEmbedding {
         }
     }
 
+    /// The arcs an Unfold may open (mitcad#5722), their slots their places
+    /// here: the section's arcs in order, then the path's (about an axis:
+    /// the turn). Of the roll as rolled: the pieces and runs as stored.
+    pub fn arcs(&self) -> Vec<RolledArc> {
+        let mut arcs: Vec<RolledArc> = self
+            .pieces
+            .iter()
+            .enumerate()
+            .filter(|(_, p)| p.centre.is_some())
+            .map(|(i, _)| RolledArc::Section(i))
+            .collect();
+        if self.path.is_empty() {
+            arcs.push(RolledArc::Turn);
+        } else {
+            arcs.extend(
+                self.path
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, r)| r.turn != 0.0)
+                    .map(|(i, _)| RolledArc::Path(i)),
+            );
+        }
+        arcs
+    }
+
+    /// The roll as it lies with its [`opened`](Self::opened) arcs laid
+    /// straight (mitcad#5722); itself when none is. A section arc becomes
+    /// the line its start's tangent runs along, of the arc's developed
+    /// width, the pieces after it turned back by the arc's turn about its
+    /// end and moved to the line's end; a path arc becomes a straight run
+    /// of its developed length, the runs after it carried on from it. About
+    /// an axis, the turn opened makes the roll a straight run along the
+    /// direction it turned towards, from the plane it started in. The
+    /// result has no arcs opened: its pieces and runs are as they lie.
+    pub fn laid(&self) -> Cow<'_, RolledEmbedding> {
+        if self.opened.is_empty() {
+            return Cow::Borrowed(self);
+        }
+        let arcs = self.arcs();
+        let open = |arc: RolledArc| {
+            arcs.iter()
+                .position(|a| *a == arc)
+                .is_some_and(|slot| self.opened.contains(&(slot as u32)))
+        };
+        let mut rigid = Rigid2::IDENTITY;
+        let mut pieces = Vec::with_capacity(self.pieces.len());
+        for (i, piece) in self.pieces.iter().enumerate() {
+            let moved = rigid.piece(piece);
+            if moved.centre.is_none() || !open(RolledArc::Section(i)) {
+                pieces.push(moved);
+                continue;
+            }
+            let (start, d) = moved.at(0.0);
+            let width = piece.to - piece.from;
+            let end = [start[0] + width * d[0], start[1] + width * d[1]];
+            rigid = Rigid2::turned(-piece.sweep, moved.end, end).after(&rigid);
+            pieces.push(RolledPiece {
+                start,
+                end,
+                centre: None,
+                sweep: 0.0,
+                from: piece.from,
+                to: piece.to,
+            });
+        }
+        let straight = |run: &RolledRun| RolledRun {
+            from: run.from,
+            to: run.to,
+            turn: 0.0,
+            radius: 0.0,
+            neutral_radius: 0.0,
+            inside: 0.0,
+            outside: 0.0,
+            curve: run.curve.clone(),
+        };
+        let path: Vec<RolledRun> = self
+            .path
+            .iter()
+            .enumerate()
+            .map(|(i, run)| {
+                if run.turn != 0.0 && open(RolledArc::Path(i)) {
+                    straight(run)
+                } else {
+                    run.clone()
+                }
+            })
+            .collect();
+        let mut laid = RolledEmbedding {
+            pieces,
+            angle_extent: path.iter().map(|r| r.turn.abs()).sum(),
+            path,
+            opened: Vec::new(),
+            ..self.clone()
+        };
+        if self.path.is_empty() {
+            if open(RolledArc::Turn) {
+                laid.path = vec![RolledRun {
+                    from: 0.0,
+                    to: self.length(),
+                    turn: 0.0,
+                    radius: 0.0,
+                    neutral_radius: 0.0,
+                    inside: 0.0,
+                    outside: 0.0,
+                    curve: String::new(),
+                }];
+                laid.angle_extent = 0.0;
+                laid.neutral_radius = 0.0;
+            } else {
+                laid.angle_extent = self.angle_extent;
+            }
+        }
+        Cow::Owned(laid)
+    }
+
     /// Where each run of the path starts (mitcad#5243).
-    fn run_frames(&self) -> Vec<RunFrame> {
+    pub fn run_frames(&self) -> Vec<RunFrame> {
         let mut frame = RunFrame {
             origin: self.centre,
             lateral: self.radial_start,
@@ -329,8 +563,11 @@ impl RolledEmbedding {
     }
 
     /// The profile's unit normal towards the back at chart y, in the
-    /// profile's coordinates.
+    /// profile's coordinates (of the roll as it lies, mitcad#5722).
     pub fn back_normal(&self, y: f64) -> Option<[f64; 2]> {
+        if !self.opened.is_empty() {
+            return self.laid().back_normal(y);
+        }
         let (piece, f) = self.piece_at(y)?;
         Some(self.inward(piece.at(f).1))
     }
@@ -370,8 +607,12 @@ impl RolledEmbedding {
         )
     }
 
-    /// The model point of chart point `p` at `depth` behind the front.
+    /// The model point of chart point `p` at `depth` behind the front (of
+    /// the roll as it lies, mitcad#5722).
     pub fn point(&self, p: [f64; 2], depth: f64) -> [f64; 3] {
+        if !self.opened.is_empty() {
+            return self.laid().point(p, depth);
+        }
         let Some((piece, f)) = self.piece_at(p[1]) else {
             return [f64::NAN; 3];
         };
@@ -388,8 +629,12 @@ impl RolledEmbedding {
     }
 
     /// At chart point `p`: the front's point, the unit directions of the
-    /// chart's x and y there, and the unit normal towards the back.
+    /// chart's x and y there, and the unit normal towards the back (of the
+    /// roll as it lies, mitcad#5722).
     pub fn tangent(&self, p: [f64; 2]) -> Option<[[f64; 3]; 4]> {
+        if !self.opened.is_empty() {
+            return self.laid().tangent(p);
+        }
         let (piece, f) = self.piece_at(p[1])?;
         let (q, t) = piece.at(f);
         let n = self.inward(t);
@@ -406,8 +651,11 @@ impl RolledEmbedding {
 
     /// The chart point and the depth behind the front of a model point; none
     /// at the axis or outside the roll's angle (along a path, mitcad#5243:
-    /// outside its runs).
+    /// outside its runs; of the roll as it lies, mitcad#5722).
     pub fn coordinates(&self, point: [f64; 3]) -> Option<([f64; 2], f64)> {
+        if !self.opened.is_empty() {
+            return self.laid().coordinates(point);
+        }
         if !self.path.is_empty() {
             // The run whose section the point lies nearest to the profile in.
             let frames = self.run_frames();
@@ -501,6 +749,7 @@ mod tests {
             material_left: false,
             k_factor: 0.5,
             path: Vec::new(),
+            opened: Vec::new(),
         };
         // The line's middle, a quarter turned: on the y axis, 1 outwards
         // at depth 1 (the material lies right of +h: outwards).
@@ -542,6 +791,7 @@ mod tests {
             neutral_radius: 0.0,
             inside: 0.0,
             outside: 0.0,
+            curve: String::new(),
         };
         let e = RolledEmbedding {
             centre: [0.0, 0.0, 0.0],
@@ -570,9 +820,11 @@ mod tests {
                     neutral_radius: 205.0,
                     inside: 190.0,
                     outside: 210.0,
+                    curve: String::new(),
                 },
                 straight(100.0 + arc, 150.0 + arc),
             ],
+            opened: Vec::new(),
         };
         let near = |p: [f64; 3], q: [f64; 3]| (0..3).all(|i| (p[i] - q[i]).abs() < 1e-9);
         assert!((e.length() - (150.0 + arc)).abs() < 1e-9);
@@ -598,5 +850,103 @@ mod tests {
             assert!((back[0] - chart[0]).abs() < 1e-9 && (back[1] - chart[1]).abs() < 1e-9);
             assert!((depth - 1.5).abs() < 1e-9);
         }
+        // The path's arc opened (mitcad#5722, slot 0: the section has no
+        // arc): the roll runs straight along +x, the section as it was.
+        let opened = RolledEmbedding {
+            opened: vec![0],
+            ..e.clone()
+        };
+        assert_eq!(opened.arcs(), vec![RolledArc::Path(1)]);
+        let laid = opened.laid();
+        assert!(laid.opened.is_empty() && laid.path.iter().all(|r| r.turn == 0.0));
+        let x = 120.0 + arc;
+        assert!(near(opened.point([x, 0.0], 0.0), [x, -10.0, 0.0]));
+        let (back, depth) = opened.coordinates([x, 3.0, 1.0]).unwrap();
+        assert!((back[0] - x).abs() < 1e-9 && (back[1] - 13.0).abs() < 1e-9);
+        assert!((depth - 1.0).abs() < 1e-9);
+        // Unopened, the roll lies as it was rolled.
+        assert!(matches!(e.laid(), Cow::Borrowed(_)));
+    }
+
+    /// The line and quarter arc of [`chart_points_go_round_and_come_back`]
+    /// with its arcs opened (mitcad#5722): the section's arc (slot 0) laid
+    /// along the line it starts along, 12 π/2 long; the turn (slot 1) laid
+    /// straight along the direction it turned towards.
+    #[test]
+    fn opened_arcs_lie_straight() {
+        use std::f64::consts::FRAC_PI_2;
+        let arc = FRAC_PI_2 * 12.0;
+        let e = RolledEmbedding {
+            centre: [0.0, 0.0, 0.0],
+            axis: [0.0, 0.0, 1.0],
+            radial_start: [1.0, 0.0, 0.0],
+            angular_direction: [0.0, 1.0, 0.0],
+            angle_extent: FRAC_PI_2,
+            neutral_radius: 51.0,
+            pieces: vec![
+                RolledPiece {
+                    start: [50.0, 0.0],
+                    end: [50.0, 40.0],
+                    centre: None,
+                    sweep: 0.0,
+                    from: 0.0,
+                    to: 40.0,
+                },
+                RolledPiece {
+                    start: [50.0, 40.0],
+                    end: [60.0, 50.0],
+                    centre: Some([60.0, 40.0]),
+                    sweep: -FRAC_PI_2,
+                    from: 40.0,
+                    to: 40.0 + arc,
+                },
+            ],
+            material_left: false,
+            k_factor: 0.5,
+            path: Vec::new(),
+            opened: Vec::new(),
+        };
+        assert_eq!(e.arcs(), vec![RolledArc::Section(1), RolledArc::Turn]);
+        let near = |p: [f64; 3], q: [f64; 3]| (0..3).all(|i| (p[i] - q[i]).abs() < 1e-9);
+        // The section's arc straight: on up the axis from (50, 40).
+        let section = RolledEmbedding {
+            opened: vec![0],
+            ..e.clone()
+        };
+        let laid = section.laid();
+        assert!(laid.pieces[1].centre.is_none());
+        assert!((laid.pieces[1].end[0] - 50.0).abs() < 1e-9);
+        assert!((laid.pieces[1].end[1] - (40.0 + arc)).abs() < 1e-9);
+        assert!(near(
+            section.point([0.0, 40.0 + arc / 2.0], 0.0),
+            [50.0, 0.0, 40.0 + arc / 2.0]
+        ));
+        // Still turned a quarter turn about the axis.
+        let p = section.point([51.0 * FRAC_PI_2, 40.0 + arc], 0.0);
+        assert!(near(p, [0.0, 50.0, 40.0 + arc]), "{p:?}");
+        let (chart, depth) = section.coordinates(p).unwrap();
+        assert!((chart[0] - 51.0 * FRAC_PI_2).abs() < 1e-9);
+        assert!((chart[1] - (40.0 + arc)).abs() < 1e-9 && depth.abs() < 1e-9);
+        // The turn straight: along +y from the plane it started in, 51 π/2
+        // long.
+        let turn = RolledEmbedding {
+            opened: vec![1],
+            ..e.clone()
+        };
+        let laid = turn.laid();
+        assert_eq!(laid.path.len(), 1);
+        assert!((laid.length() - 51.0 * FRAC_PI_2).abs() < 1e-9);
+        let q = turn.point([51.0 * FRAC_PI_2 / 2.0, 20.0], 1.0);
+        assert!(near(q, [51.0, 51.0 * FRAC_PI_2 / 2.0, 20.0]), "{q:?}");
+        let (chart, depth) = turn.coordinates(q).unwrap();
+        assert!((chart[0] - 51.0 * FRAC_PI_2 / 2.0).abs() < 1e-9);
+        assert!((chart[1] - 20.0).abs() < 1e-9 && (depth - 1.0).abs() < 1e-9);
+        // Both: the arc's piece a line, the roll straight.
+        let both = RolledEmbedding {
+            opened: vec![0, 1],
+            ..e
+        };
+        let r = both.point([10.0, 40.0 + arc], 0.0);
+        assert!(near(r, [50.0, 10.0, 40.0 + arc]), "{r:?}");
     }
 }

@@ -13,6 +13,7 @@ use std::collections::BTreeMap;
 use mitcad_dwg::from_dxf::VERSIONS;
 use mitcad_dwg::{Version, sample_views};
 
+use super::probe_file_tests::keep;
 use super::{read, write};
 use crate::dxf::{DxfVersion, WriteOptions};
 use crate::raw::RawGroup;
@@ -83,18 +84,6 @@ fn same(v: Version, what: &str, a: &Drafting, b: &Drafting, whole: bool) {
                 y.1
             );
         }
-    }
-}
-
-/// With `MITCAD_DXF_PROBE_DIR` set, a file written and the DXF it was
-/// written from are kept under `4877/`.
-fn keep(name: &str, d: &Drafting, v: Version, bytes: &[u8]) {
-    if let Some(dir) = std::env::var_os("MITCAD_DXF_PROBE_DIR") {
-        let dir = std::path::PathBuf::from(dir).join("4877");
-        std::fs::create_dir_all(&dir).unwrap();
-        std::fs::write(dir.join(format!("{name}-{}.dwg", v.name())), bytes).unwrap();
-        let text = crate::dxf::write_bytes(d, &dxf_options(v));
-        std::fs::write(dir.join(format!("{name}-{}.dxf", v.name())), text).unwrap();
     }
 }
 

@@ -2,6 +2,77 @@
 <!DOCTYPE TS>
 <TS version="2.1" language="ko" sourcelanguage="en">
 <context>
+    <name>AirflowStudy</name>
+    <message>
+        <source>%1 GB</source>
+        <translation>%1 GB</translation>
+    </message>
+    <message>
+        <source>%1 MB</source>
+        <translation>%1 MB</translation>
+    </message>
+    <message>
+        <source>%1 million cells</source>
+        <translation>셀 %1백만 개</translation>
+    </message>
+    <message>
+        <source>%1 cells</source>
+        <translation>셀 %1개</translation>
+    </message>
+    <message>
+        <source>%1 of %2, %3 of memory</source>
+        <translation>%2 중 %1, 메모리 %3</translation>
+    </message>
+    <message>
+        <source>At most %1 on %2</source>
+        <translation>%2에서 최대 %1</translation>
+    </message>
+    <message>
+        <source>Solved on %1; the time is known after the first solve</source>
+        <translation>%1에서 계산합니다. 시간은 첫 계산 후에 알 수 있습니다</translation>
+    </message>
+    <message>
+        <source>the wind has traveled %1 body lengths</source>
+        <translation>바람이 바디 길이의 %1배만큼 이동했습니다</translation>
+    </message>
+    <message>
+        <source>, drag %1</source>
+        <translation>, 항력 %1</translation>
+    </message>
+    <message>
+        <source>, at most %1 left</source>
+        <translation>, 최대 %1 남음</translation>
+    </message>
+    <message>
+        <source>The flow so far: the study is still being solved.</source>
+        <translation>지금까지의 유동입니다. 해석을 아직 계산하는 중입니다.</translation>
+    </message>
+    <message>
+        <source>The solve was stopped before the drag settled: the numbers are those of the flow so far.</source>
+        <translation>항력이 안정되기 전에 계산이 중지되었습니다. 표시된 수치는 그때까지의 유동에서 얻은 값입니다.</translation>
+    </message>
+    <message>
+        <source>The drag settled.</source>
+        <translation>항력이 안정되었습니다.</translation>
+    </message>
+    <message>
+        <source>The drag settled: its last averages differ by %1 %.</source>
+        <translation>항력이 안정되었습니다. 마지막 평균값들의 차이는 %1 %입니다.</translation>
+    </message>
+    <message>
+        <source>The drag had not settled when the solve ended.</source>
+        <translation>계산이 끝났을 때 항력이 아직 안정되지 않았습니다.</translation>
+    </message>
+    <message>
+        <source>The drag had not settled when the solve ended: its last averages differ by %1 %.</source>
+        <translation>계산이 끝났을 때 항력이 아직 안정되지 않았습니다. 마지막 평균값들의 차이는 %1 %입니다.</translation>
+    </message>
+    <message>
+        <source>%1: in a body or outside the air solved</source>
+        <translation>%1: 바디 안이나 계산한 공기 영역 밖에 있습니다</translation>
+    </message>
+</context>
+<context>
     <name>Annotations</name>
     <message>
         <source>Distance</source>
@@ -323,6 +394,10 @@ Check the internet connection and open the tutorial again.</source>
         <translation>웹 브라우저 구성요소를 다운로드할 수 없습니다: %1</translation>
     </message>
     <message>
+        <source>The installation of the web browser component was stopped.</source>
+        <translation>웹 브라우저 구성요소 설치가 중단되었습니다.</translation>
+    </message>
+    <message>
         <source>The web browser component&apos;s package is empty.</source>
         <translation>웹 브라우저 구성요소 패키지가 비어 있습니다.</translation>
     </message>
@@ -584,6 +659,10 @@ m/min</translation>
     <message>
         <source>Depths</source>
         <translation>깊이</translation>
+    </message>
+    <message>
+        <source>V-Carve</source>
+        <translation>V 조각</translation>
     </message>
     <message>
         <source>Passes</source>
@@ -988,6 +1067,10 @@ m/min</translation>
         <translation>지그재그</translation>
     </message>
     <message>
+        <source>Constant Z</source>
+        <translation>일정 Z</translation>
+    </message>
+    <message>
         <source>Not given</source>
         <translation>지정 안 함</translation>
     </message>
@@ -1052,6 +1135,10 @@ m/min</translation>
         <translation>지름 범위</translation>
     </message>
     <message>
+        <source>Drilling</source>
+        <translation>드릴링</translation>
+    </message>
+    <message>
         <source>Drilling - Rapid Out</source>
         <translation>빠른 공구 복원을 통한 드릴링</translation>
     </message>
@@ -1072,12 +1159,56 @@ m/min</translation>
         <translation>완전 공구 후퇴 기능이 있는 딥홀 드릴링</translation>
     </message>
     <message>
+        <source>% of Tool Diameter</source>
+        <translation>공구 지름의 %</translation>
+    </message>
+    <message>
+        <source>Full Slot</source>
+        <translation>풀 슬롯</translation>
+    </message>
+    <message>
+        <source>Step Down</source>
+        <translation>절입 깊이</translation>
+    </message>
+    <message>
+        <source>Tapping</source>
+        <translation>탭핑</translation>
+    </message>
+    <message>
+        <source>Reaming - Feed Out</source>
+        <translation>리밍 - 이송 후퇴</translation>
+    </message>
+    <message>
+        <source>Boring - Dwell and Feed Out</source>
+        <translation>보링 - 드웰 및 이송 후퇴</translation>
+    </message>
+    <message>
+        <source>Stop Boring - Rapid Out, Spindle Turning</source>
+        <translation>스톱 보링 - 스핀들 회전 상태로 급속 후퇴</translation>
+    </message>
+    <message>
         <source>By Count</source>
         <translation>개수 기준</translation>
     </message>
     <message>
         <source>By Spacing</source>
         <translation>간격 기준</translation>
+    </message>
+    <message>
+        <source>At Positions</source>
+        <translation>위치 지정</translation>
+    </message>
+    <message>
+        <source>Radial</source>
+        <translation>방사형</translation>
+    </message>
+    <message>
+        <source>Inside Out</source>
+        <translation>안쪽에서 바깥쪽으로</translation>
+    </message>
+    <message>
+        <source>Outside In</source>
+        <translation>바깥쪽에서 안쪽으로</translation>
     </message>
     <message>
         <source>From Tool Library…</source>
@@ -1138,6 +1269,14 @@ m/min</translation>
     <message>
         <source>New profile</source>
         <translation>새 프로파일</translation>
+    </message>
+    <message>
+        <source>Full Diameter</source>
+        <translation>전체 지름</translation>
+    </message>
+    <message>
+        <source>Tip</source>
+        <translation>끝단</translation>
     </message>
     <message>
         <source>Custom</source>
@@ -2036,6 +2175,10 @@ m/min</translation>
         <translation>거리</translation>
     </message>
     <message>
+        <source>Projected</source>
+        <translation>투영</translation>
+    </message>
+    <message>
         <source>U</source>
         <translation>U</translation>
     </message>
@@ -2258,6 +2401,30 @@ m/min</translation>
     <message>
         <source>Flat Pattern inner</source>
         <translation>전개 형상 안쪽</translation>
+    </message>
+    <message>
+        <source>X coordinate</source>
+        <translation>X 좌표</translation>
+    </message>
+    <message>
+        <source>Y coordinate</source>
+        <translation>Y 좌표</translation>
+    </message>
+    <message>
+        <source>Z coordinate</source>
+        <translation>Z 좌표</translation>
+    </message>
+    <message>
+        <source>Δx</source>
+        <translation>Δx</translation>
+    </message>
+    <message>
+        <source>Δy</source>
+        <translation>Δy</translation>
+    </message>
+    <message>
+        <source>Δz</source>
+        <translation>Δz</translation>
     </message>
     <message>
         <source>Center</source>
@@ -3252,6 +3419,10 @@ m/min</translation>
         <translation>ISO 테이퍼 관용 나사 (R, Rc)</translation>
     </message>
     <message>
+        <source>ISO Parallel Pipe Threads (Rp)</source>
+        <translation>ISO 평행 관용 나사 (Rp)</translation>
+    </message>
+    <message>
         <source>Align</source>
         <translation>정렬</translation>
     </message>
@@ -4044,6 +4215,26 @@ m/min</translation>
         <translation>허용오차</translation>
     </message>
     <message>
+        <source>Off (Center)</source>
+        <translation>끄기(중심)</translation>
+    </message>
+    <message>
+        <source>Left (Climb)</source>
+        <translation>왼쪽(하향 절삭)</translation>
+    </message>
+    <message>
+        <source>Right (Conventional)</source>
+        <translation>오른쪽(상향 절삭)</translation>
+    </message>
+    <message>
+        <source>Equal</source>
+        <translation>같음</translation>
+    </message>
+    <message>
+        <source>Decreasing</source>
+        <translation>점점 얕게</translation>
+    </message>
+    <message>
         <source>Red</source>
         <translation>빨강</translation>
     </message>
@@ -4566,6 +4757,747 @@ m/min</translation>
     <message>
         <source>YZ plane</source>
         <translation>YZ 평면</translation>
+    </message>
+    <message>
+        <source>None: the design&apos;s default</source>
+        <translation>없음: 설계의 기본값</translation>
+    </message>
+    <message>
+        <source>Keep in Place</source>
+        <translation>제자리에 유지</translation>
+    </message>
+    <message>
+        <source>On XY Plane</source>
+        <translation>XY 평면에</translation>
+    </message>
+    <message>
+        <source>Highest</source>
+        <translation>최고</translation>
+    </message>
+    <message>
+        <source>Lowest</source>
+        <translation>최저</translation>
+    </message>
+    <message>
+        <source>Found on the Bodies</source>
+        <translation>바디에서 찾음</translation>
+    </message>
+    <message>
+        <source>Picked</source>
+        <translation>선택 항목</translation>
+    </message>
+    <message>
+        <source>Time to reach a temperature</source>
+        <translation>온도 도달 시간</translation>
+    </message>
+    <message>
+        <source>Von Mises stress</source>
+        <translation>폰 미제스 응력</translation>
+    </message>
+    <message>
+        <source>Displacement</source>
+        <translation>변위</translation>
+    </message>
+    <message>
+        <source>Displacement X</source>
+        <translation>X 변위</translation>
+    </message>
+    <message>
+        <source>Displacement Y</source>
+        <translation>Y 변위</translation>
+    </message>
+    <message>
+        <source>Displacement Z</source>
+        <translation>Z 변위</translation>
+    </message>
+    <message>
+        <source>Largest principal stress</source>
+        <translation>최대 주응력</translation>
+    </message>
+    <message>
+        <source>Smallest principal stress</source>
+        <translation>최소 주응력</translation>
+    </message>
+    <message>
+        <source>Tresca stress</source>
+        <translation>트레스카 응력</translation>
+    </message>
+    <message>
+        <source>Temperature</source>
+        <translation>온도</translation>
+    </message>
+    <message>
+        <source>Heat flux</source>
+        <translation>열유속</translation>
+    </message>
+    <message>
+        <source>Heat flux X</source>
+        <translation>X 열유속</translation>
+    </message>
+    <message>
+        <source>Heat flux Y</source>
+        <translation>Y 열유속</translation>
+    </message>
+    <message>
+        <source>Heat flux Z</source>
+        <translation>Z 열유속</translation>
+    </message>
+    <message>
+        <source>Equivalent plastic strain</source>
+        <translation>등가 소성 변형률</translation>
+    </message>
+    <message>
+        <source>Contact pressure</source>
+        <translation>접촉 압력</translation>
+    </message>
+    <message>
+        <source>Contact gap</source>
+        <translation>접촉 틈새</translation>
+    </message>
+    <message>
+        <source>Sliding distance</source>
+        <translation>미끄럼 거리</translation>
+    </message>
+    <message>
+        <source>Contact status</source>
+        <translation>접촉 상태</translation>
+    </message>
+    <message>
+        <source>Axial force</source>
+        <translation>축력</translation>
+    </message>
+    <message>
+        <source>Shear force 1</source>
+        <translation>전단력 1</translation>
+    </message>
+    <message>
+        <source>Shear force 2</source>
+        <translation>전단력 2</translation>
+    </message>
+    <message>
+        <source>Torque</source>
+        <translation>토크</translation>
+    </message>
+    <message>
+        <source>Bending moment 1</source>
+        <translation>굽힘 모멘트 1</translation>
+    </message>
+    <message>
+        <source>Bending moment 2</source>
+        <translation>굽힘 모멘트 2</translation>
+    </message>
+    <message>
+        <source>Stress XX</source>
+        <translation>응력 XX</translation>
+    </message>
+    <message>
+        <source>Stress YY</source>
+        <translation>응력 YY</translation>
+    </message>
+    <message>
+        <source>Stress ZZ</source>
+        <translation>응력 ZZ</translation>
+    </message>
+    <message>
+        <source>Shear stress XY</source>
+        <translation>전단 응력 XY</translation>
+    </message>
+    <message>
+        <source>Shear stress YZ</source>
+        <translation>전단 응력 YZ</translation>
+    </message>
+    <message>
+        <source>Shear stress ZX</source>
+        <translation>전단 응력 ZX</translation>
+    </message>
+    <message>
+        <source>Middle principal stress</source>
+        <translation>중간 주응력</translation>
+    </message>
+    <message>
+        <source>Equivalent strain</source>
+        <translation>등가 변형률</translation>
+    </message>
+    <message>
+        <source>Strain XX</source>
+        <translation>변형률 XX</translation>
+    </message>
+    <message>
+        <source>Strain YY</source>
+        <translation>변형률 YY</translation>
+    </message>
+    <message>
+        <source>Strain ZZ</source>
+        <translation>변형률 ZZ</translation>
+    </message>
+    <message>
+        <source>Shear strain XY</source>
+        <translation>전단 변형률 XY</translation>
+    </message>
+    <message>
+        <source>Shear strain YZ</source>
+        <translation>전단 변형률 YZ</translation>
+    </message>
+    <message>
+        <source>Shear strain ZX</source>
+        <translation>전단 변형률 ZX</translation>
+    </message>
+    <message>
+        <source>Safety factor</source>
+        <translation>안전계수</translation>
+    </message>
+    <message>
+        <source>Print safety factor</source>
+        <translation>출력물 안전계수</translation>
+    </message>
+    <message>
+        <source>Material safety factor</source>
+        <translation>재질 안전계수</translation>
+    </message>
+    <message>
+        <source>Layer adhesion safety factor</source>
+        <translation>층간 접착 안전계수</translation>
+    </message>
+    <message>
+        <source>Infill zones</source>
+        <translation>채움 영역</translation>
+    </message>
+    <message>
+        <source>Infill density</source>
+        <translation>채움 밀도</translation>
+    </message>
+    <message>
+        <source>Static</source>
+        <translation>정적</translation>
+    </message>
+    <message>
+        <source>Modal</source>
+        <translation>모달</translation>
+    </message>
+    <message>
+        <source>Buckling</source>
+        <translation>좌굴</translation>
+    </message>
+    <message>
+        <source>Thermal</source>
+        <translation>열</translation>
+    </message>
+    <message>
+        <source>Thermal Stress</source>
+        <translation>열응력</translation>
+    </message>
+    <message>
+        <source>One temperature</source>
+        <translation>단일 온도</translation>
+    </message>
+    <message>
+        <source>Nonlinear</source>
+        <translation>비선형</translation>
+    </message>
+    <message>
+        <source>Topology</source>
+        <translation>위상 최적화</translation>
+    </message>
+    <message>
+        <source>Print Strength</source>
+        <translation>출력물 강도</translation>
+    </message>
+    <message>
+        <source>Aerodynamics</source>
+        <translation>공기역학</translation>
+    </message>
+    <message>
+        <source>Propeller</source>
+        <translation>프로펠러</translation>
+    </message>
+    <message>
+        <source>Pump</source>
+        <translation>펌프</translation>
+    </message>
+    <message>
+        <source>Airflow</source>
+        <translation>공기 유동</translation>
+    </message>
+    <message>
+        <source>Fatigue</source>
+        <translation>피로</translation>
+    </message>
+    <message>
+        <source>Down Z</source>
+        <translation>Z 아래로</translation>
+    </message>
+    <message>
+        <source>Down Y</source>
+        <translation>Y 아래로</translation>
+    </message>
+    <message>
+        <source>Down X</source>
+        <translation>X 아래로</translation>
+    </message>
+    <message>
+        <source>Up Z</source>
+        <translation>Z 위로</translation>
+    </message>
+    <message>
+        <source>Up Y</source>
+        <translation>Y 위로</translation>
+    </message>
+    <message>
+        <source>Up X</source>
+        <translation>X 위로</translation>
+    </message>
+    <message>
+        <source>Exaggerated</source>
+        <translation>과장</translation>
+    </message>
+    <message>
+        <source>Actual</source>
+        <translation>실제</translation>
+    </message>
+    <message>
+        <source>Undeformed</source>
+        <translation>변형 전</translation>
+    </message>
+    <message>
+        <source>Everywhere</source>
+        <translation>전체</translation>
+    </message>
+    <message>
+        <source>Where the error is large</source>
+        <translation>오차가 큰 곳</translation>
+    </message>
+    <message>
+        <source>Largest von Mises stress</source>
+        <translation>최대 폰 미제스 응력</translation>
+    </message>
+    <message>
+        <source>Largest displacement</source>
+        <translation>최대 변위</translation>
+    </message>
+    <message>
+        <source>Probe point</source>
+        <translation>프로브 점</translation>
+    </message>
+    <message>
+        <source>Times N</source>
+        <translation>N배</translation>
+    </message>
+    <message>
+        <source>Nothing</source>
+        <translation>없음</translation>
+    </message>
+    <message>
+        <source>Usual</source>
+        <translation>일반</translation>
+    </message>
+    <message>
+        <source>Trained model</source>
+        <translation>학습된 모델</translation>
+    </message>
+    <message>
+        <source>Estimate</source>
+        <translation>추정</translation>
+    </message>
+    <message>
+        <source>Found from the bodies</source>
+        <translation>바디에서 찾음</translation>
+    </message>
+    <message>
+        <source>Lift left before the stall</source>
+        <translation>실속까지 남은 양력</translation>
+    </message>
+    <message>
+        <source>Section lift coefficient</source>
+        <translation>단면 양력 계수</translation>
+    </message>
+    <message>
+        <source>Lift per span</source>
+        <translation>단위 스팬당 양력</translation>
+    </message>
+    <message>
+        <source>As the sliders give it</source>
+        <translation>슬라이더 값 그대로</translation>
+    </message>
+    <message>
+        <source>At the stall</source>
+        <translation>실속 시</translation>
+    </message>
+    <message>
+        <source>−X</source>
+        <translation>−X</translation>
+    </message>
+    <message>
+        <source>−Y</source>
+        <translation>−Y</translation>
+    </message>
+    <message>
+        <source>−Z</source>
+        <translation>−Z</translation>
+    </message>
+    <message>
+        <source>Face or axis</source>
+        <translation>면 또는 축</translation>
+    </message>
+    <message>
+        <source>Air</source>
+        <translation>공기</translation>
+    </message>
+    <message>
+        <source>Quick</source>
+        <translation>빠름</translation>
+    </message>
+    <message>
+        <source>Own cell size</source>
+        <translation>사용자 셀 크기</translation>
+    </message>
+    <message>
+        <source>Pressure</source>
+        <translation>압력</translation>
+    </message>
+    <message>
+        <source>Air speed</source>
+        <translation>공기 속도</translation>
+    </message>
+    <message>
+        <source>Beam</source>
+        <translation>보</translation>
+    </message>
+    <message>
+        <source>Shell</source>
+        <comment>Simulation: a body modelled as a shell</comment>
+        <translation>쉘</translation>
+    </message>
+    <message>
+        <source>Liquid</source>
+        <translation>액체</translation>
+    </message>
+    <message>
+        <source>Face or Plane</source>
+        <translation>면 또는 평면</translation>
+    </message>
+    <message>
+        <source>All Faces Together</source>
+        <translation>모든 면 합계</translation>
+    </message>
+    <message>
+        <source>Per Area</source>
+        <translation>단위 면적당</translation>
+    </message>
+    <message>
+        <source>Along the Normal</source>
+        <translation>법선 방향</translation>
+    </message>
+    <message>
+        <source>In Every Direction</source>
+        <translation>모든 방향</translation>
+    </message>
+    <message>
+        <source>Bonded</source>
+        <translation>접합</translation>
+    </message>
+    <message>
+        <source>Separating</source>
+        <translation>분리 가능</translation>
+    </message>
+    <message>
+        <source>Frictionless</source>
+        <translation>마찰 없음</translation>
+    </message>
+    <message>
+        <source>Friction</source>
+        <translation>마찰</translation>
+    </message>
+    <message>
+        <source>Bolt body</source>
+        <translation>볼트 바디</translation>
+    </message>
+    <message>
+        <source>Connector</source>
+        <translation>커넥터</translation>
+    </message>
+    <message>
+        <source>Force</source>
+        <translation>힘</translation>
+    </message>
+    <message>
+        <source>Shortening</source>
+        <translation>단축량</translation>
+    </message>
+    <message>
+        <source>Bolt steel</source>
+        <translation>볼트용 강</translation>
+    </message>
+    <message>
+        <source>Along X, Y, Z</source>
+        <translation>X, Y, Z 방향</translation>
+    </message>
+    <message>
+        <source>Normal to Face</source>
+        <translation>면에 수직</translation>
+    </message>
+    <message>
+        <source>Along Axis or Edge</source>
+        <translation>축 또는 모서리 방향</translation>
+    </message>
+    <message>
+        <source>Fully Reversed</source>
+        <translation>완전 양진</translation>
+    </message>
+    <message>
+        <source>From Zero to Full</source>
+        <translation>0에서 최대까지</translation>
+    </message>
+    <message>
+        <source>By a Ratio</source>
+        <translation>비율 지정</translation>
+    </message>
+    <message>
+        <source>Between Two Load Cases</source>
+        <translation>두 하중 케이스 사이</translation>
+    </message>
+    <message>
+        <source>History from a File</source>
+        <translation>파일의 이력</translation>
+    </message>
+    <message>
+        <source>Choose a load case</source>
+        <translation>하중 케이스를 선택하세요</translation>
+    </message>
+    <message>
+        <source>Choose a column</source>
+        <translation>열을 선택하세요</translation>
+    </message>
+    <message>
+        <source>Signed Von Mises</source>
+        <translation>부호 있는 폰 미제스</translation>
+    </message>
+    <message>
+        <source>Goodman</source>
+        <translation>굿맨</translation>
+    </message>
+    <message>
+        <source>Gerber</source>
+        <translation>거버</translation>
+    </message>
+    <message>
+        <source>Soderberg</source>
+        <translation>소더버그</translation>
+    </message>
+    <message>
+        <source>Not Counted</source>
+        <translation>고려 안 함</translation>
+    </message>
+    <message>
+        <source>Polished</source>
+        <translation>광택</translation>
+    </message>
+    <message>
+        <source>Ground Smooth</source>
+        <translation>정밀 연삭</translation>
+    </message>
+    <message>
+        <source>Machined</source>
+        <translation>기계 가공</translation>
+    </message>
+    <message>
+        <source>Hot Rolled</source>
+        <translation>열간 압연</translation>
+    </message>
+    <message>
+        <source>As Forged</source>
+        <translation>단조 그대로</translation>
+    </message>
+    <message>
+        <source>Bending</source>
+        <translation>굽힘</translation>
+    </message>
+    <message>
+        <source>Pull and Push</source>
+        <translation>인장 및 압축</translation>
+    </message>
+    <message>
+        <source>Twisting</source>
+        <translation>비틀림</translation>
+    </message>
+    <message>
+        <source>50 %</source>
+        <translation>50 %</translation>
+    </message>
+    <message>
+        <source>90 %</source>
+        <translation>90 %</translation>
+    </message>
+    <message>
+        <source>95 %</source>
+        <translation>95 %</translation>
+    </message>
+    <message>
+        <source>99 %</source>
+        <translation>99 %</translation>
+    </message>
+    <message>
+        <source>99.9 %</source>
+        <translation>99.9 %</translation>
+    </message>
+    <message>
+        <source>99.99 %</source>
+        <translation>99.99 %</translation>
+    </message>
+    <message>
+        <source>Life</source>
+        <translation>수명</translation>
+    </message>
+    <message>
+        <source>Damage</source>
+        <translation>손상도</translation>
+    </message>
+    <message>
+        <source>Fatigue safety factor</source>
+        <translation>피로 안전계수</translation>
+    </message>
+    <message>
+        <source>Equivalent alternating stress</source>
+        <translation>등가 교번 응력</translation>
+    </message>
+    <message>
+        <source>All load cases</source>
+        <translation>모든 하중 케이스</translation>
+    </message>
+    <message>
+        <source>No prestress</source>
+        <translation>초기 응력 없음</translation>
+    </message>
+    <message>
+        <source>Every load</source>
+        <translation>모든 하중</translation>
+    </message>
+    <message>
+        <source>Bilinear</source>
+        <translation>이중 선형</translation>
+    </message>
+    <message>
+        <source>Stress–strain curve</source>
+        <translation>응력–변형률 곡선</translation>
+    </message>
+    <message>
+        <source>Elastic</source>
+        <translation>탄성</translation>
+    </message>
+    <message>
+        <source>From material</source>
+        <translation>재질에서</translation>
+    </message>
+    <message>
+        <source>From Print Settings</source>
+        <translation>출력 설정에서</translation>
+    </message>
+    <message>
+        <source>From Print Orientation</source>
+        <translation>출력 방향에서</translation>
+    </message>
+    <message>
+        <source>Gyroid</source>
+        <translation>자이로이드</translation>
+    </message>
+    <message>
+        <source>Cubic</source>
+        <translation>큐빅</translation>
+    </message>
+    <message>
+        <source>Rectilinear</source>
+        <translation>직선형</translation>
+    </message>
+    <message>
+        <source>Line</source>
+        <translation>선</translation>
+    </message>
+    <message>
+        <source>Stars</source>
+        <translation>별</translation>
+    </message>
+    <message>
+        <source>Concentric</source>
+        <translation>동심</translation>
+    </message>
+    <message>
+        <source>Thrust along the Blade</source>
+        <translation>블레이드 방향 추력</translation>
+    </message>
+    <message>
+        <source>Angle of Attack</source>
+        <translation>받음각</translation>
+    </message>
+    <message>
+        <source>Other Liquid</source>
+        <translation>다른 액체</translation>
+    </message>
+    <message>
+        <source>Volume fraction</source>
+        <translation>체적 비율</translation>
+    </message>
+    <message>
+        <source>Mass</source>
+        <translation>질량</translation>
+    </message>
+    <message>
+        <source>Along Z</source>
+        <translation>Z 방향</translation>
+    </message>
+    <message>
+        <source>Steady</source>
+        <translation>정상 상태</translation>
+    </message>
+    <message>
+        <source>Over Time</source>
+        <translation>시간에 따라</translation>
+    </message>
+    <message>
+        <source>Seconds</source>
+        <translation>초</translation>
+    </message>
+    <message>
+        <source>Minutes</source>
+        <translation>분</translation>
+    </message>
+    <message>
+        <source>Hours</source>
+        <translation>시간</translation>
+    </message>
+    <message>
+        <source>On for a Time</source>
+        <translation>일정 시간 동안</translation>
+    </message>
+    <message>
+        <source>Table</source>
+        <translation>표</translation>
+    </message>
+    <message>
+        <source>Break Only These</source>
+        <translation>선택한 모서리만 디버링</translation>
+    </message>
+    <message>
+        <source>Break All but These</source>
+        <translation>선택한 모서리만 제외</translation>
+    </message>
+    <message>
+        <source>All Sharp Edges</source>
+        <translation>모든 날카로운 모서리</translation>
+    </message>
+    <message>
+        <source>Outside Edges Only</source>
+        <translation>바깥쪽 모서리만</translation>
+    </message>
+    <message>
+        <source>Hole Edges Only</source>
+        <translation>구멍 모서리만</translation>
+    </message>
+    <message>
+        <source>The Hole&apos;s Own</source>
+        <translation>구멍 자체의 나사산</translation>
+    </message>
+    <message>
+        <source>Diameter and Pitch</source>
+        <translation>지름과 피치</translation>
     </message>
 </context>
 <context>
@@ -5257,6 +6189,37 @@ m/min</translation>
     </message>
 </context>
 <context>
+    <name>ConstraintBreak</name>
+    <message>
+        <source>%1, row %2 (%3): %4</source>
+        <translation>%1, %2행(%3): %4</translation>
+    </message>
+    <message>
+        <source>Assembly Constraints</source>
+        <translation>조립 구속조건</translation>
+    </message>
+    <message>
+        <source>This change moves a component off an assembly constraint that holds now.</source>
+        <translation>이 변경은 현재 충족된 조립 구속조건에서 구성요소를 벗어나게 합니다.</translation>
+    </message>
+    <message>
+        <source>This change moves components off %1 rows of assembly constraints that hold now.</source>
+        <translation>이 변경은 현재 충족된 조립 구속조건 %1개 행에서 구성요소를 벗어나게 합니다.</translation>
+    </message>
+    <message>
+        <source>A constraint does not follow the moves after it: Continue keeps the component where this change puts it, and the constraint warns in the timeline. Undo takes it back.</source>
+        <translation>구속조건은 그 뒤에 오는 이동을 따라가지 않습니다. 계속을 누르면 구성요소가 이 변경으로 옮겨진 위치에 유지되고, 타임라인에서 구속조건에 경고가 표시됩니다. 실행 취소로 되돌릴 수 있습니다.</translation>
+    </message>
+    <message>
+        <source>A constraint does not follow the moves after it: Continue keeps the components where this change puts them, and the constraints warn in the timeline. Undo takes it back.</source>
+        <translation>구속조건은 그 뒤에 오는 이동을 따라가지 않습니다. 계속을 누르면 구성요소들이 이 변경으로 옮겨진 위치에 유지되고, 타임라인에서 구속조건들에 경고가 표시됩니다. 실행 취소로 되돌릴 수 있습니다.</translation>
+    </message>
+    <message>
+        <source>&amp;Continue</source>
+        <translation>계속(&amp;C)</translation>
+    </message>
+</context>
+<context>
     <name>ConvertToFeatures</name>
     <message>
         <source>Convert to Features</source>
@@ -5718,6 +6681,10 @@ m/min</translation>
         <translation>평행</translation>
     </message>
     <message>
+        <source>Origin</source>
+        <translation>원점</translation>
+    </message>
+    <message>
         <source>Polar</source>
         <translation>극좌표</translation>
     </message>
@@ -5777,6 +6744,10 @@ m/min</translation>
     <message>
         <source>Finish</source>
         <translation>표면 거칠기</translation>
+    </message>
+    <message>
+        <source>Leader</source>
+        <translation>지시선</translation>
     </message>
 </context>
 <context>
@@ -6492,6 +7463,186 @@ m/min</translation>
         <translation>요구 사항</translation>
     </message>
     <message>
+        <source>Unchanged</source>
+        <translation>변경 없음</translation>
+    </message>
+    <message>
+        <source>Drawing Sketch</source>
+        <translation>도면 스케치</translation>
+    </message>
+    <message>
+        <source>Sketches in a view at true size, with constraints and dimensions</source>
+        <translation>뷰에서 실제 크기로 구속조건과 치수를 사용하여 스케치합니다</translation>
+    </message>
+    <message>
+        <source>Click the view to sketch in</source>
+        <translation>스케치할 뷰를 클릭하세요</translation>
+    </message>
+    <message>
+        <source>Sketch Line</source>
+        <translation>스케치 선</translation>
+    </message>
+    <message>
+        <source>Draws a line in the open drawing sketch</source>
+        <translation>열린 도면 스케치에 선을 그립니다</translation>
+    </message>
+    <message>
+        <source>Sketch Circle</source>
+        <translation>스케치 원</translation>
+    </message>
+    <message>
+        <source>Draws a circle in the open drawing sketch</source>
+        <translation>열린 도면 스케치에 원을 그립니다</translation>
+    </message>
+    <message>
+        <source>Click the center, then a point on the circle</source>
+        <translation>중심을 클릭한 다음 원 위의 점을 클릭하세요</translation>
+    </message>
+    <message>
+        <source>Sketch Rectangle</source>
+        <translation>스케치 사각형</translation>
+    </message>
+    <message>
+        <source>Draws a rectangle in the open drawing sketch</source>
+        <translation>열린 도면 스케치에 사각형을 그립니다</translation>
+    </message>
+    <message>
+        <source>Click two opposite corners</source>
+        <translation>마주 보는 두 모서리 점을 클릭하세요</translation>
+    </message>
+    <message>
+        <source>Project</source>
+        <translation>투영</translation>
+    </message>
+    <message>
+        <source>Brings an edge of the view into the open sketch, linked to it</source>
+        <translation>뷰의 모서리를 연결된 상태로 열린 스케치에 가져옵니다</translation>
+    </message>
+    <message>
+        <source>Click an edge of the view</source>
+        <translation>뷰의 모서리를 클릭하세요</translation>
+    </message>
+    <message>
+        <source>Sketch Constraint</source>
+        <translation>스케치 구속조건</translation>
+    </message>
+    <message>
+        <source>Holds items of the open sketch to one another</source>
+        <translation>열린 스케치의 항목을 서로 구속합니다</translation>
+    </message>
+    <message>
+        <source>Click the first item, then the second (Horizontal and Vertical: the line, then anywhere)</source>
+        <translation>첫 번째 항목을 클릭한 다음 두 번째 항목을 클릭하세요(수평 및 수직: 선을 클릭한 다음 아무 곳이나 클릭)</translation>
+    </message>
+    <message>
+        <source>Coincident</source>
+        <translation>일치</translation>
+    </message>
+    <message>
+        <source>Parallel</source>
+        <translation>평행</translation>
+    </message>
+    <message>
+        <source>Perpendicular</source>
+        <translation>직각</translation>
+    </message>
+    <message>
+        <source>Collinear</source>
+        <translation>동일 직선</translation>
+    </message>
+    <message>
+        <source>Tangent</source>
+        <translation>접선</translation>
+    </message>
+    <message>
+        <source>Equal</source>
+        <translation>같음</translation>
+    </message>
+    <message>
+        <source>Concentric</source>
+        <translation>동심</translation>
+    </message>
+    <message>
+        <source>Sketch Dimension</source>
+        <translation>스케치 치수</translation>
+    </message>
+    <message>
+        <source>Drives the open sketch&apos;s sizes at true size</source>
+        <translation>열린 스케치의 크기를 실제 크기로 제어합니다</translation>
+    </message>
+    <message>
+        <source>Click an item twice for its size, or two items for the distance or angle between them</source>
+        <translation>크기를 지정하려면 항목 하나를 두 번 클릭하고, 항목 사이의 거리나 각도를 지정하려면 두 항목을 클릭하세요</translation>
+    </message>
+    <message>
+        <source>Value</source>
+        <translation>값</translation>
+    </message>
+    <message>
+        <source>Line Type</source>
+        <translation>선종류</translation>
+    </message>
+    <message>
+        <source>Sets the width and the pattern of a sketch line or a projected line</source>
+        <translation>스케치 선이나 투영된 선의 굵기와 패턴을 설정합니다</translation>
+    </message>
+    <message>
+        <source>Click a line of the open sketch</source>
+        <translation>열린 스케치의 선을 클릭하세요</translation>
+    </message>
+    <message>
+        <source>Hide</source>
+        <translation>숨기기</translation>
+    </message>
+    <message>
+        <source>Leaves a sketch line off the sheet, still bounding hatches</source>
+        <translation>스케치 선을 시트에 표시하지 않습니다. 해치 경계로는 계속 사용됩니다</translation>
+    </message>
+    <message>
+        <source>Click a line of the open sketch (a hidden one to show it again)</source>
+        <translation>열린 스케치의 선을 클릭하세요(숨긴 선을 클릭하면 다시 표시)</translation>
+    </message>
+    <message>
+        <source>Hatch Fill</source>
+        <translation>해치 채우기</translation>
+    </message>
+    <message>
+        <source>Hatches a closed area of the open sketch and its view</source>
+        <translation>열린 스케치와 해당 뷰의 닫힌 영역에 해치를 표시합니다</translation>
+    </message>
+    <message>
+        <source>Click inside a closed area</source>
+        <translation>닫힌 영역 안쪽을 클릭하세요</translation>
+    </message>
+    <message>
+        <source>Delete Sketch Item</source>
+        <translation>스케치 항목 삭제</translation>
+    </message>
+    <message>
+        <source>Deletes a line, a point or a hatch of the open sketch</source>
+        <translation>열린 스케치의 선, 점 또는 해치를 삭제합니다</translation>
+    </message>
+    <message>
+        <source>Click what to delete</source>
+        <translation>삭제할 항목을 클릭하세요</translation>
+    </message>
+    <message>
+        <source>Finish Sketch</source>
+        <translation>스케치 완료</translation>
+    </message>
+    <message>
+        <source>Closes the open drawing sketch, its changes one undo step</source>
+        <translation>열린 도면 스케치를 닫습니다. 변경 내용은 한 번에 실행 취소할 수 있습니다</translation>
+    </message>
+    <message>
+        <source>Cancel Sketch</source>
+        <translation>스케치 취소</translation>
+    </message>
+    <message>
+        <source>Closes the open drawing sketch as it was before it was opened</source>
+        <translation>열린 도면 스케치를 열기 전 상태로 되돌리고 닫습니다</translation>
+    </message>
+    <message>
         <source>Front</source>
         <translation>정면</translation>
     </message>
@@ -6748,6 +7899,14 @@ m/min</translation>
         <translation>도면의 설정</translation>
     </message>
     <message>
+        <source>Dotted</source>
+        <translation>점선</translation>
+    </message>
+    <message>
+        <source>Dash Dot</source>
+        <translation>일점쇄선</translation>
+    </message>
+    <message>
         <source>Bevel Butt with Broad Root Face (Left Chamfer)</source>
         <translation>넓은 루트면 베벨 맞대기 용접 (왼쪽 모따기)</translation>
     </message>
@@ -7002,6 +8161,25 @@ m/min</translation>
     <message>
         <source>Surfacing</source>
         <translation>육성 용접</translation>
+    </message>
+</context>
+<context>
+    <name>DrawingViewName</name>
+    <message>
+        <source>Model Space View %1</source>
+        <translation>모델 공간 뷰 %1</translation>
+    </message>
+    <message>
+        <source>View %1</source>
+        <translation>뷰 %1</translation>
+    </message>
+    <message>
+        <source>%1: %2</source>
+        <translation>%1: %2</translation>
+    </message>
+    <message>
+        <source>%1 out of date: %2</source>
+        <translation>%1 최신 상태 아님: %2</translation>
     </message>
 </context>
 <context>
@@ -7585,12 +8763,420 @@ m/min</translation>
         <translation>설계를 다른 파일, 프로젝트 또는 MitCad Cloud에 저장합니다</translation>
     </message>
     <message>
+        <source>Revert</source>
+        <translation>되돌리기</translation>
+    </message>
+    <message>
+        <source>Drops the unsaved changes and opens the design as last saved</source>
+        <translation>저장하지 않은 변경 사항을 버리고 마지막으로 저장한 상태의 설계를 엽니다</translation>
+    </message>
+    <message>
+        <source>finish Edit in Place first</source>
+        <translation>먼저 제자리 편집을 완료하세요</translation>
+    </message>
+    <message>
+        <source>the design is open read-only</source>
+        <translation>설계가 읽기 전용으로 열려 있습니다</translation>
+    </message>
+    <message>
+        <source>the design has not been saved yet</source>
+        <translation>설계가 아직 저장되지 않았습니다</translation>
+    </message>
+    <message>
         <source>Exit</source>
         <translation>종료</translation>
     </message>
     <message>
         <source>Ends MitCad, asking about unsaved changes first</source>
         <translation>저장하지 않은 변경 사항을 먼저 확인한 다음 MitCad를 종료합니다</translation>
+    </message>
+</context>
+<context>
+    <name>FlowStudy</name>
+    <message>
+        <source>Thrust</source>
+        <translation>추력</translation>
+    </message>
+    <message>
+        <source>Torque</source>
+        <translation>토크</translation>
+    </message>
+    <message>
+        <source>Shaft power</source>
+        <translation>축 동력</translation>
+    </message>
+    <message>
+        <source>Efficiency</source>
+        <translation>효율</translation>
+    </message>
+    <message>
+        <source>Figure of merit</source>
+        <translation>성능 지수</translation>
+    </message>
+    <message>
+        <source>Thrust coefficient</source>
+        <translation>추력 계수</translation>
+    </message>
+    <message>
+        <source>Power coefficient</source>
+        <translation>동력 계수</translation>
+    </message>
+    <message>
+        <source>Advance ratio</source>
+        <translation>전진비</translation>
+    </message>
+    <message>
+        <source>Tip Mach number</source>
+        <translation>끝단 마하수</translation>
+    </message>
+    <message>
+        <source>Reynolds number</source>
+        <translation>레이놀즈수</translation>
+    </message>
+    <message>
+        <source>Stalled share</source>
+        <translation>실속 비율</translation>
+    </message>
+    <message>
+        <source>Speed without thrust</source>
+        <translation>추력이 없어지는 속도</translation>
+    </message>
+    <message>
+        <source>Diameter</source>
+        <translation>지름</translation>
+    </message>
+    <message>
+        <source>Flight speed</source>
+        <translation>비행 속도</translation>
+    </message>
+    <message>
+        <source>Rotation speed</source>
+        <translation>회전 속도</translation>
+    </message>
+    <message>
+        <source>Blade start</source>
+        <translation>블레이드 시작 위치</translation>
+    </message>
+    <message>
+        <source>Reversed rotation</source>
+        <translation>역회전</translation>
+    </message>
+    <message>
+        <source>Height above the sea</source>
+        <translation>해발 고도</translation>
+    </message>
+    <message>
+        <source>Temperature</source>
+        <translation>온도</translation>
+    </message>
+    <message>
+        <source>Axis position</source>
+        <translation>축 위치</translation>
+    </message>
+    <message>
+        <source>Axis direction</source>
+        <translation>축 방향</translation>
+    </message>
+    <message>
+        <source>Bodies</source>
+        <translation>바디</translation>
+    </message>
+    <message>
+        <source>Best flow</source>
+        <translation>최고 효율 유량</translation>
+    </message>
+    <message>
+        <source>Best flow, lowest</source>
+        <translation>최고 효율 유량, 최저</translation>
+    </message>
+    <message>
+        <source>Best flow, highest</source>
+        <translation>최고 효율 유량, 최고</translation>
+    </message>
+    <message>
+        <source>Head</source>
+        <translation>양정</translation>
+    </message>
+    <message>
+        <source>Pressure rise</source>
+        <translation>압력 상승</translation>
+    </message>
+    <message>
+        <source>NPSH, lowest</source>
+        <translation>NPSH, 최저</translation>
+    </message>
+    <message>
+        <source>NPSH, highest</source>
+        <translation>NPSH, 최고</translation>
+    </message>
+    <message>
+        <source>NPSH</source>
+        <translation>NPSH</translation>
+    </message>
+    <message>
+        <source>Best flow, range</source>
+        <translation>최고 효율 유량, 범위</translation>
+    </message>
+    <message>
+        <source>Specific speed</source>
+        <translation>비속도</translation>
+    </message>
+    <message>
+        <source>Throat area</source>
+        <translation>목 면적</translation>
+    </message>
+    <message>
+        <source>Outlet diameter</source>
+        <translation>출구 지름</translation>
+    </message>
+    <message>
+        <source>Ring gap</source>
+        <translation>링 틈새</translation>
+    </message>
+    <message>
+        <source>Roughness</source>
+        <translation>거칠기</translation>
+    </message>
+    <message>
+        <source>Liquid</source>
+        <translation>액체</translation>
+    </message>
+    <message>
+        <source>Liquid&apos;s temperature</source>
+        <translation>액체의 온도</translation>
+    </message>
+    <message>
+        <source>Liquid&apos;s density</source>
+        <translation>액체의 밀도</translation>
+    </message>
+    <message>
+        <source>Liquid&apos;s viscosity</source>
+        <translation>액체의 점도</translation>
+    </message>
+    <message>
+        <source>Drag</source>
+        <translation>항력</translation>
+    </message>
+    <message>
+        <source>Lift</source>
+        <translation>양력</translation>
+    </message>
+    <message>
+        <source>Side force</source>
+        <translation>횡력</translation>
+    </message>
+    <message>
+        <source>Largest force across the wind</source>
+        <translation>바람에 수직인 최대 힘</translation>
+    </message>
+    <message>
+        <source>Drag coefficient</source>
+        <translation>항력 계수</translation>
+    </message>
+    <message>
+        <source>Lift coefficient</source>
+        <translation>양력 계수</translation>
+    </message>
+    <message>
+        <source>Side force coefficient</source>
+        <translation>횡력 계수</translation>
+    </message>
+    <message>
+        <source>Moment coefficient</source>
+        <translation>모멘트 계수</translation>
+    </message>
+    <message>
+        <source>Frontal area</source>
+        <translation>정면 투영 면적</translation>
+    </message>
+    <message>
+        <source>Vortex shedding</source>
+        <translation>와류 방출</translation>
+    </message>
+    <message>
+        <source>Cell size</source>
+        <translation>셀 크기</translation>
+    </message>
+    <message>
+        <source>Time</source>
+        <translation>시간</translation>
+    </message>
+    <message>
+        <source>Wind direction</source>
+        <translation>바람 방향</translation>
+    </message>
+    <message>
+        <source>Detail</source>
+        <translation>상세도</translation>
+    </message>
+    <message>
+        <source>Gap to the ground</source>
+        <translation>지면과의 틈새</translation>
+    </message>
+    <message>
+        <source>Fluid</source>
+        <translation>유체</translation>
+    </message>
+    <message>
+        <source>Fluid&apos;s density</source>
+        <translation>유체의 밀도</translation>
+    </message>
+    <message>
+        <source>Fluid&apos;s viscosity</source>
+        <translation>유체의 점도</translation>
+    </message>
+    <message>
+        <source>Stall speed</source>
+        <translation>실속 속도</translation>
+    </message>
+    <message>
+        <source>Stall angle</source>
+        <translation>실속 받음각</translation>
+    </message>
+    <message>
+        <source>Highest lift coefficient</source>
+        <translation>최대 양력 계수</translation>
+    </message>
+    <message>
+        <source>Best lift-to-drag ratio</source>
+        <translation>최고 양항비</translation>
+    </message>
+    <message>
+        <source>Best glide speed</source>
+        <translation>최적 활공 속도</translation>
+    </message>
+    <message>
+        <source>Speed</source>
+        <translation>속도</translation>
+    </message>
+    <message>
+        <source>Lift-to-drag ratio</source>
+        <translation>양항비</translation>
+    </message>
+    <message>
+        <source>Sink rate</source>
+        <translation>침하율</translation>
+    </message>
+    <message>
+        <source>Angle of attack</source>
+        <translation>받음각</translation>
+    </message>
+    <message>
+        <source>Elevator</source>
+        <translation>승강타</translation>
+    </message>
+    <message>
+        <source>Stability margin</source>
+        <translation>안정 여유</translation>
+    </message>
+    <message>
+        <source>Ahead of the neutral point</source>
+        <translation>중립점 앞쪽 거리</translation>
+    </message>
+    <message>
+        <source>Neutral point&apos;s spread</source>
+        <translation>중립점의 편차</translation>
+    </message>
+    <message>
+        <source>Mass</source>
+        <translation>질량</translation>
+    </message>
+    <message>
+        <source>Center of gravity</source>
+        <translation>무게중심</translation>
+    </message>
+    <message>
+        <source>Wing area</source>
+        <translation>날개 면적</translation>
+    </message>
+    <message>
+        <source>Wing span</source>
+        <translation>날개 스팬</translation>
+    </message>
+    <message>
+        <source>Rough surface</source>
+        <translation>거친 표면</translation>
+    </message>
+    <message>
+        <source>Extra drag area</source>
+        <translation>추가 항력 면적</translation>
+    </message>
+    <message>
+        <source>Wanted stability margin</source>
+        <translation>목표 안정 여유</translation>
+    </message>
+    <message>
+        <source>%1 to %2</source>
+        <translation>%1 ~ %2</translation>
+    </message>
+    <message>
+        <source>Yes</source>
+        <translation>예</translation>
+    </message>
+    <message>
+        <source>No</source>
+        <translation>아니요</translation>
+    </message>
+    <message>
+        <source>Flow</source>
+        <translation>유량</translation>
+    </message>
+    <message>
+        <source>Now</source>
+        <translation>현재</translation>
+    </message>
+    <message>
+        <source>%1 (best)</source>
+        <translation>%1(최고)</translation>
+    </message>
+    <message>
+        <source>This setting differs: the results differ by more than the design</source>
+        <translation>이 설정이 다릅니다. 결과의 차이에는 설계 차이 외의 영향도 있습니다</translation>
+    </message>
+    <message>
+        <source>%1 (%2)</source>
+        <translation>%1(%2)</translation>
+    </message>
+    <message>
+        <source>less than a second</source>
+        <translation>1초 미만</translation>
+    </message>
+    <message>
+        <source>%1 s</source>
+        <translation>%1초</translation>
+    </message>
+    <message>
+        <source>%1 min</source>
+        <translation>%1분</translation>
+    </message>
+    <message>
+        <source>%1 h %2 min</source>
+        <translation>%1시간 %2분</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n step(s)</source>
+        <translation>
+            <numerusform>%n단계</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>%1, about %2</source>
+        <translation>%1, 약 %2</translation>
+    </message>
+    <message>
+        <source>step %1 of %2</source>
+        <translation>%2단계 중 %1단계</translation>
+    </message>
+    <message>
+        <source>%1, about %2 left</source>
+        <translation>%1, 약 %2 남음</translation>
+    </message>
+</context>
+<context>
+    <name>GroundedWarning</name>
+    <message>
+        <source>This design has no grounded component, so a drag can move every component. To keep one in place, right-click it in the Browser and choose Ground.</source>
+        <translation>이 설계에는 고정된 구성요소가 없어 드래그하면 모든 구성요소가 움직일 수 있습니다. 구성요소 하나를 제자리에 유지하려면 브라우저에서 해당 구성요소를 마우스 오른쪽 버튼으로 클릭하고 고정을 선택하세요.</translation>
     </message>
 </context>
 <context>
@@ -8027,6 +9613,29 @@ m/min</translation>
     </message>
 </context>
 <context>
+    <name>LoadCases</name>
+    <message>
+        <source>no loads</source>
+        <translation>하중 없음</translation>
+    </message>
+    <message>
+        <source>Sum of the reactions</source>
+        <translation>반력의 합</translation>
+    </message>
+    <message>
+        <source>Sum of the loads</source>
+        <translation>하중의 합</translation>
+    </message>
+    <message>
+        <source>Force %1 (%2)</source>
+        <translation>힘 %1(%2)</translation>
+    </message>
+    <message>
+        <source>Moment %1 (%2)</source>
+        <translation>모멘트 %1(%2)</translation>
+    </message>
+</context>
+<context>
     <name>MacDialogs</name>
     <message>
         <source>Search</source>
@@ -8098,6 +9707,30 @@ m/min</translation>
         <translation>취소</translation>
     </message>
     <message>
+        <source>Installing the web browser component…</source>
+        <translation>웹 브라우저 구성요소를 설치하는 중…</translation>
+    </message>
+    <message>
+        <source>Clearance</source>
+        <translation>안전 이동</translation>
+    </message>
+    <message>
+        <source>Retract</source>
+        <translation>후퇴</translation>
+    </message>
+    <message>
+        <source>Feed Height</source>
+        <translation>이송 시작 높이</translation>
+    </message>
+    <message>
+        <source>Top</source>
+        <translation>상단</translation>
+    </message>
+    <message>
+        <source>Bottom</source>
+        <translation>하단</translation>
+    </message>
+    <message>
         <source>%1 is T%2 here, in another holder: check its stick-out.</source>
         <translation>여기서 %1은(는) T%2이며 다른 홀더에 있습니다. 돌출 길이를 확인하세요.</translation>
     </message>
@@ -8108,6 +9741,29 @@ m/min</translation>
     <message>
         <source>%1 added as T%2.</source>
         <translation>%1을(를) T%2(으)로 추가했습니다.</translation>
+    </message>
+    <message>
+        <source>Not shown to AI assistants</source>
+        <translation>AI 어시스턴트에게 표시되지 않음</translation>
+    </message>
+</context>
+<context>
+    <name>ManufacturingService</name>
+    <message>
+        <source>Send to JLCCNC…</source>
+        <translation>JLCCNC로 보내기…</translation>
+    </message>
+    <message>
+        <source>Packs the selected bodies for a machining quote and opens its page</source>
+        <translation>선택한 바디를 기계 가공 견적용으로 묶고 견적 페이지를 엽니다</translation>
+    </message>
+    <message>
+        <source>Send to JLCCNC Sheet Metal…</source>
+        <translation>JLCCNC 판금으로 보내기…</translation>
+    </message>
+    <message>
+        <source>Packs the selected sheets for a sheet metal quote and opens its page</source>
+        <translation>선택한 판재를 판금 견적용으로 묶고 견적 페이지를 엽니다</translation>
     </message>
 </context>
 <context>
@@ -8862,6 +10518,17 @@ m/min</translation>
     <message>
         <source>%1 measures %2 of the linked component %3</source>
         <translation>%1은(는) 연결된 구성요소 %3의 %2을(를) 측정합니다</translation>
+    </message>
+</context>
+<context>
+    <name>PartOptions</name>
+    <message>
+        <source>my number</source>
+        <translation>내 번호</translation>
+    </message>
+    <message>
+        <source>My Part Numbers</source>
+        <translation>내 부품 번호</translation>
     </message>
 </context>
 <context>
@@ -9997,6 +11664,42 @@ m/min</translation>
         <source>Who has access to the project, with which role, and why</source>
         <translation>프로젝트에 액세스할 수 있는 사용자, 역할 및 권한이 있는 이유</translation>
     </message>
+    <message>
+        <source>Project instructions for AI assistants (saved as a version)</source>
+        <translation>AI 어시스턴트를 위한 프로젝트 지침(버전으로 저장됨)</translation>
+    </message>
+    <message>
+        <source>Edit Instructions…</source>
+        <translation>지침 편집…</translation>
+    </message>
+    <message>
+        <source>Writes the guidance AI assistants read for every design of the project</source>
+        <translation>프로젝트의 모든 설계에서 AI 어시스턴트가 읽는 지침을 작성합니다</translation>
+    </message>
+    <message>
+        <source>None. Instructions apply to every design of the project: modeling conventions, manufacturing rules, design intent and working practices.</source>
+        <translation>없음. 지침은 프로젝트의 모든 설계에 적용됩니다: 모델링 규칙, 제조 규칙, 설계 의도, 작업 방식.</translation>
+    </message>
+    <message>
+        <source>Shared with the AI assistants on this computer.</source>
+        <translation>이 컴퓨터의 AI 어시스턴트와 공유됩니다.</translation>
+    </message>
+    <message>
+        <source>Not shared with AI assistants until you approve it (Review AI Assistant Content…).</source>
+        <translation>승인하기 전까지 AI 어시스턴트와 공유되지 않습니다(AI 어시스턴트 콘텐츠 검토…).</translation>
+    </message>
+    <message>
+        <source>Project Instructions</source>
+        <translation>프로젝트 지침</translation>
+    </message>
+    <message>
+        <source>Guidance for AI assistants that applies to every design of this project, shared with everyone in it through the project&apos;s versions.</source>
+        <translation>이 프로젝트의 모든 설계에 적용되는 AI 어시스턴트용 지침으로, 프로젝트 버전을 통해 프로젝트의 모든 사람과 공유됩니다.</translation>
+    </message>
+    <message>
+        <source>Could not save the approval: %1</source>
+        <translation>승인을 저장할 수 없습니다: %1</translation>
+    </message>
 </context>
 <context>
     <name>ProjectStorage</name>
@@ -10115,6 +11818,14 @@ m/min</translation>
 <context>
     <name>QObject</name>
     <message>
+        <source>An untested trial version of the channel %1, made from commit %2.</source>
+        <translation>커밋 %2에서 만든 %1 채널의 테스트되지 않은 체험판입니다.</translation>
+    </message>
+    <message>
+        <source>A trial version of the channel %1, made from commit %2.</source>
+        <translation>커밋 %2에서 만든 %1 채널의 체험판입니다.</translation>
+    </message>
+    <message>
         <source>A parametric desktop CAD application with a history-based modeling workflow.</source>
         <translation>이력 기반 모델링을 지원하는 매개변수 기반 데스크톱 CAD 애플리케이션입니다.</translation>
     </message>
@@ -10141,6 +11852,10 @@ m/min</translation>
     <message>
         <source>Droid Sans fonts, Google Corporation (Apache-2.0)</source>
         <translation>Droid Sans 글꼴, Google Corporation (Apache-2.0)</translation>
+    </message>
+    <message>
+        <source>Relief SingleLine font, The Relief SingleLine Project Authors (OFL-1.1)</source>
+        <translation>Relief SingleLine 글꼴, The Relief SingleLine Project Authors (OFL-1.1)</translation>
     </message>
     <message>
         <source>Material data from the material-properties dataset, its contributors (Apache-2.0)</source>
@@ -10191,6 +11906,10 @@ m/min</translation>
         <translation>대칭 검사</translation>
     </message>
     <message>
+        <source>Surface Type Analysis</source>
+        <translation>표면 유형 분석</translation>
+    </message>
+    <message>
         <source>Print Analysis</source>
         <translation>인쇄 분석</translation>
     </message>
@@ -10235,8 +11954,8 @@ m/min</translation>
         <translation>다시 묻지 않기(&amp;D)</translation>
     </message>
     <message>
-        <source>The General page of Tools › Preferences asks again</source>
-        <translation>도구 › 환경설정의 일반 페이지에서 다시 묻도록 설정할 수 있습니다</translation>
+        <source>The Design page of Tools › Preferences asks again</source>
+        <translation>도구 › 환경설정의 설계 페이지에서 다시 묻도록 설정할 수 있습니다</translation>
     </message>
     <message>
         <source>gone</source>
@@ -12608,6 +14327,10 @@ m/min</translation>
         <translation>프레임의 프로파일을 만드는 구성요소를 선택하십시오.</translation>
     </message>
     <message>
+        <source>Off: they are taken off. On for a connector without them: they are put into it again</source>
+        <translation>끄기: 체결부품을 제거합니다. 체결부품이 없는 연결 부품에서 켜면 다시 넣습니다</translation>
+    </message>
+    <message>
         <source>The bore&apos;s diameter; for a thread, its tap drill&apos;s</source>
         <translation>보어의 지름; 나사산은 그 탭 드릴 지름</translation>
     </message>
@@ -13138,10 +14861,6 @@ m/min</translation>
         <translation>연결 부품 또는 해당 너트나 나사 중 하나</translation>
     </message>
     <message>
-        <source>Off: they are taken off. On for a connector without them: it is connected again with them</source>
-        <translation>끄면 너트와 나사를 제거합니다. 너트와 나사가 없는 연결 부품에서 켜면 너트와 나사를 포함하여 다시 연결합니다</translation>
-    </message>
-    <message>
         <source>The connector&apos;s nuts or screws of one kind, to give another size</source>
         <translation>다른 크기로 바꿀, 연결 부품의 같은 종류 너트 또는 나사</translation>
     </message>
@@ -13156,10 +14875,6 @@ m/min</translation>
     <message>
         <source>No nuts or screws</source>
         <translation>너트 또는 나사 없음</translation>
-    </message>
-    <message>
-        <source>%1 is at no junction to connect again.</source>
-        <translation>%1에 다시 연결할 수 있는 연결부가 없습니다.</translation>
     </message>
     <message>
         <source>Fasteners of %1</source>
@@ -16849,6 +18564,14 @@ m/min</translation>
         <translation>면: 파팅 라인에 접하지 않는 면이 있습니다.</translation>
     </message>
     <message>
+        <source>Move Parting Line</source>
+        <translation>파팅 라인 이동</translation>
+    </message>
+    <message>
+        <source>Keep the faces&apos; size at their far ends and lean them out towards the plane</source>
+        <translation>면의 먼 쪽 끝 크기는 유지하고 평면 쪽으로 갈수록 바깥으로 기울입니다</translation>
+    </message>
+    <message>
         <source>The faces to tilt about where they meet the plane</source>
         <translation>평면과 만나는 곳을 기준으로 기울일 면</translation>
     </message>
@@ -17001,8 +18724,52 @@ m/min</translation>
         <translation>분할 도구 연장</translation>
     </message>
     <message>
+        <source>No part number</source>
+        <translation>부품 번호 없음</translation>
+    </message>
+    <message>
+        <source>Cut to length, not counted in pieces</source>
+        <translation>지정 길이로 절단하므로 개수로 세지 않음</translation>
+    </message>
+    <message>
+        <source>No supplier</source>
+        <translation>공급업체 없음</translation>
+    </message>
+    <message>
+        <source>Not sold by %1</source>
+        <translation>%1에서 판매하지 않음</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n part(s) left out until an article is chosen.</source>
+        <translation>
+            <numerusform>품목을 선택할 때까지 부품 %n개가 제외됩니다.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n article(s) left out until the packs to order are given.</source>
+        <translation>
+            <numerusform>주문할 포장 수를 지정할 때까지 품목 %n개가 제외됩니다.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n purchased part(s) left out: no supplier is known.</source>
+        <translation>
+            <numerusform>구매 부품 %n개 제외: 알려진 공급업체가 없습니다.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n purchased part(s) left out: not ordered from %1.</source>
+        <translation>
+            <numerusform>구매 부품 %n개 제외: %1에 주문하지 않습니다.</numerusform>
+        </translation>
+    </message>
+    <message>
         <source>Pieces</source>
         <translation>조각</translation>
+    </message>
+    <message>
+        <source>Packs</source>
+        <translation>포장 수</translation>
     </message>
     <message>
         <source>The pieces to keep, by number (1, 3): click their dots in the view</source>
@@ -17605,8 +19372,8 @@ m/min</translation>
         <translation>파이프 끝, 면 또는 점에서 항목의 시작 위치를 클릭하세요.</translation>
     </message>
     <message>
-        <source>Click where the item goes next: a face, an edge or a point. Alt places a node in space; Shift shows the route as the pointer moves.</source>
-        <translation>항목이 다음으로 지날 면, 모서리 또는 점을 클릭하세요. Alt 키로 공간에 노드를 배치하고, Shift 키를 누르면 포인터를 따라 경로를 미리 볼 수 있습니다.</translation>
+        <source>Click where the item goes next: a face, an edge or a point. Alt places a node in space.</source>
+        <translation>항목이 다음에 지나갈 곳을 클릭하세요: 면, 모서리 또는 점. Alt를 누르면 공간에 노드를 배치합니다.</translation>
     </message>
     <message>
         <source>An item meets an end of a pipe or of another item only with its own ends.</source>
@@ -18581,6 +20348,14 @@ m/min</translation>
         <translation>흔들림이 멈추는 속도를 0~1 사이로 지정합니다. 0.5에서는 약간 흔들립니다</translation>
     </message>
     <message>
+        <source>Drop Again</source>
+        <translation>다시 떨어뜨리기</translation>
+    </message>
+    <message>
+        <source>Puts the item back on its route and lets it fall again</source>
+        <translation>항목을 경로로 되돌리고 다시 떨어지게 합니다</translation>
+    </message>
+    <message>
         <source>Start Pinned</source>
         <translation>시작점 고정</translation>
     </message>
@@ -19207,6 +20982,14 @@ m/min</translation>
         <translation>스케치 점 또는 원과 호의 중심</translation>
     </message>
     <message>
+        <source>Start the holes on the sketch&apos;s plane, or on a face or plane the points are carried to</source>
+        <translation>스케치 평면에서 구멍을 시작하거나, 점을 옮겨 놓을 면 또는 평면에서 시작합니다</translation>
+    </message>
+    <message>
+        <source>The flat face or plane the holes start on; a face&apos;s body goes into Objects to Cut</source>
+        <translation>구멍이 시작되는 평평한 면 또는 평면입니다. 면의 바디는 절단할 객체에 추가됩니다</translation>
+    </message>
+    <message>
         <source>Extents</source>
         <translation>범위</translation>
     </message>
@@ -19717,6 +21500,14 @@ m/min</translation>
         <translation>마지막 구멍이 해당 면 위에 없습니다. 면을 다시 클릭하세요</translation>
     </message>
     <message>
+        <source>Select the face or plane the holes start on.</source>
+        <translation>구멍이 시작될 면 또는 평면을 선택하세요.</translation>
+    </message>
+    <message>
+        <source>The start is in %1: the holes start on a face or plane of their own component.</source>
+        <translation>시작 위치가 %1에 있습니다. 구멍은 자체 구성요소의 면 또는 평면에서 시작해야 합니다.</translation>
+    </message>
+    <message>
         <source>Enter a clearance of zero or more</source>
         <translation>0 이상의 여유 간격을 입력하세요</translation>
     </message>
@@ -19909,6 +21700,44 @@ m/min</translation>
         <translation>토러스 면</translation>
     </message>
     <message>
+        <source>cylindrical face (spline)</source>
+        <translation>원통면(스플라인)</translation>
+    </message>
+    <message>
+        <source>conical face (spline)</source>
+        <translation>원뿔면(스플라인)</translation>
+    </message>
+    <message>
+        <source>spherical face (spline)</source>
+        <translation>구면(스플라인)</translation>
+    </message>
+    <message>
+        <source>toroidal face (spline)</source>
+        <translation>토러스 면(스플라인)</translation>
+    </message>
+    <message numerus="yes">
+        <source>%1 (%n stored as a spline)</source>
+        <translation>
+            <numerusform>%1 (%n개는 스플라인으로 저장됨)</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>spline face</source>
+        <translation>스플라인 면</translation>
+    </message>
+    <message>
+        <source>revolved face</source>
+        <translation>회전면</translation>
+    </message>
+    <message>
+        <source>extruded face</source>
+        <translation>돌출 면</translation>
+    </message>
+    <message>
+        <source>offset face</source>
+        <translation>오프셋 면</translation>
+    </message>
+    <message>
         <source>sketch line</source>
         <translation>스케치 선</translation>
     </message>
@@ -19943,6 +21772,50 @@ m/min</translation>
     <message>
         <source>sketch spline</source>
         <translation>스케치 스플라인</translation>
+    </message>
+    <message>
+        <source>spline edge</source>
+        <translation>스플라인 모서리</translation>
+    </message>
+    <message>
+        <source>parabolic edge</source>
+        <translation>포물선 모서리</translation>
+    </message>
+    <message>
+        <source>hyperbolic edge</source>
+        <translation>쌍곡선 모서리</translation>
+    </message>
+    <message>
+        <source>offset edge</source>
+        <translation>오프셋 모서리</translation>
+    </message>
+    <message>
+        <source>Planar</source>
+        <translation>평면</translation>
+    </message>
+    <message>
+        <source>Cylindrical</source>
+        <translation>원통형</translation>
+    </message>
+    <message>
+        <source>Conical</source>
+        <translation>원뿔형</translation>
+    </message>
+    <message>
+        <source>Spherical</source>
+        <translation>구형</translation>
+    </message>
+    <message>
+        <source>Toroidal</source>
+        <translation>토러스형</translation>
+    </message>
+    <message>
+        <source>No body to analyze.</source>
+        <translation>분석할 바디가 없습니다.</translation>
+    </message>
+    <message>
+        <source>&lt;i&gt;A face stored as a spline that lies on a plane, cylinder, cone, sphere or torus counts as that surface.&lt;/i&gt;</source>
+        <translation>&lt;i&gt;스플라인으로 저장된 면이라도 평면, 원통, 원뿔, 구 또는 토러스 위에 있으면 해당 표면으로 간주합니다.&lt;/i&gt;</translation>
     </message>
     <message>
         <source>Body %1: %2</source>
@@ -20221,8 +22094,48 @@ m/min</translation>
         <translation>총 면적</translation>
     </message>
     <message>
+        <source>Cylinder diameter: %1</source>
+        <translation>원통 지름: %1</translation>
+    </message>
+    <message>
+        <source>Cylinder radius: %1</source>
+        <translation>원통 반지름: %1</translation>
+    </message>
+    <message>
+        <source>Cylinder diameter</source>
+        <translation>원통 지름</translation>
+    </message>
+    <message>
+        <source>The diameter of the cylindrical face this edge goes round</source>
+        <translation>이 모서리가 둘러싸는 원통면의 지름</translation>
+    </message>
+    <message>
+        <source>Cylinder radius</source>
+        <translation>원통 반지름</translation>
+    </message>
+    <message>
+        <source>The radius of the cylindrical face this edge goes round</source>
+        <translation>이 모서리가 둘러싸는 원통면의 반지름</translation>
+    </message>
+    <message>
+        <source>%1 (open)</source>
+        <translation>%1 (열림)</translation>
+    </message>
+    <message>
+        <source>Open edge</source>
+        <translation>열린 모서리</translation>
+    </message>
+    <message>
         <source>Maximum distance</source>
         <translation>최대 거리</translation>
+    </message>
+    <message>
+        <source>The exploded view shows the picks away from where the design has them. Show the assembled design to keep a position as a parameter.</source>
+        <translation>분해도에서는 선택한 항목이 설계 속 위치에서 떨어져 표시됩니다. 위치를 매개변수로 유지하려면 조립 상태의 설계를 표시하세요.</translation>
+    </message>
+    <message>
+        <source>The component that keeps the parameter is placed moved or turned in the design, so it would measure this value otherwise than Measure shows it. Activate the root component to keep it.</source>
+        <translation>매개변수를 보관할 구성요소가 설계에서 이동되거나 회전된 상태로 배치되어 있어, 이 값을 측정에 표시된 것과 다르게 측정하게 됩니다. 유지하려면 루트 구성요소를 활성화하세요.</translation>
     </message>
     <message>
         <source>What a click picks: faces, edges and vertices, whole bodies, sketch geometry or points on faces</source>
@@ -20307,6 +22220,14 @@ m/min</translation>
         </translation>
     </message>
     <message>
+        <source>The overlap of %1 and %2 could not be computed. They may overlap: look at them with Section Analysis.</source>
+        <translation>%1과(와) %2의 겹침을 계산할 수 없습니다. 서로 겹칠 수 있으니 단면 분석으로 확인하세요.</translation>
+    </message>
+    <message>
+        <source>The overlaps of these pairs could not be computed: %1. They may overlap: look at them with Section Analysis.</source>
+        <translation>다음 쌍의 겹침을 계산할 수 없습니다: %1. 서로 겹칠 수 있으니 단면 분석으로 확인하세요.</translation>
+    </message>
+    <message>
         <source>Pair</source>
         <translation>쌍</translation>
     </message>
@@ -20317,6 +22238,10 @@ m/min</translation>
     <message>
         <source>Shows only the bodies of the listed pairs until Unisolate</source>
         <translation>격리를 해제할 때까지 나열된 쌍의 바디만 표시합니다</translation>
+    </message>
+    <message>
+        <source>The other pairs of the %1 bodies do not overlap.</source>
+        <translation>바디 %1개의 나머지 쌍은 겹치지 않습니다.</translation>
     </message>
     <message>
         <source>The plane is beyond the bodies: it cuts them all away. Change Distance or turn on Flip.</source>
@@ -20467,6 +22392,10 @@ m/min</translation>
         <translation>면 분석 중</translation>
     </message>
     <message>
+        <source>Reading the surface types</source>
+        <translation>표면 유형 읽는 중</translation>
+    </message>
+    <message>
         <source>Measuring the walls</source>
         <translation>벽 측정 중</translation>
     </message>
@@ -20607,6 +22536,10 @@ m/min</translation>
         <translation>성형 전에 이형 방향을 기준으로 각 면의 구배를 색으로 표시합니다</translation>
     </message>
     <message>
+        <source>Faces colored by the type of their surface</source>
+        <translation>표면 유형별로 색을 지정한 면</translation>
+    </message>
+    <message>
         <source>Decimals of masses, areas, volumes and of stored values on Automatic, saved with the design</source>
         <translation>자동일 때 질량, 면적, 체적 및 저장된 값의 소수 자릿수이며, 설계와 함께 저장됩니다</translation>
     </message>
@@ -20617,6 +22550,82 @@ m/min</translation>
     <message>
         <source>Group the digits of property values from 1000 up in title blocks and bills of materials</source>
         <translation>표제란과 부품표에서 1000 이상인 속성 값의 자릿수를 묶어 표시합니다</translation>
+    </message>
+    <message>
+        <source>The root component&apos;s mass is that of its bodies and components</source>
+        <translation>루트 구성요소의 질량은 그 바디와 구성요소의 질량입니다</translation>
+    </message>
+    <message>
+        <source>Select one body or one component to override its mass properties</source>
+        <translation>질량 특성을 재정의할 바디 하나 또는 구성요소 하나를 선택하세요</translation>
+    </message>
+    <message>
+        <source>Override Mass Properties</source>
+        <translation>질량 특성 재정의</translation>
+    </message>
+    <message>
+        <source>%1, wherever it is placed</source>
+        <translation>%1, 배치된 모든 위치</translation>
+    </message>
+    <message>
+        <source>Applies to</source>
+        <translation>적용 대상</translation>
+    </message>
+    <message>
+        <source>Every occurrence of %1</source>
+        <translation>%1의 모든 인스턴스</translation>
+    </message>
+    <message>
+        <source>The component&apos;s definition: every occurrence of it with all it holds</source>
+        <translation>구성요소의 정의: 포함된 모든 항목을 비롯한 모든 인스턴스</translation>
+    </message>
+    <message>
+        <source>This occurrence alone, before the definition&apos;s override</source>
+        <translation>이 인스턴스만, 정의의 재정의보다 우선</translation>
+    </message>
+    <message>
+        <source>Mass unit</source>
+        <translation>질량 단위</translation>
+    </message>
+    <message>
+        <source>Center of mass</source>
+        <translation>질량 중심</translation>
+    </message>
+    <message>
+        <source>Off: the center calculated from the geometry</source>
+        <translation>끄기: 형상에서 계산한 중심</translation>
+    </message>
+    <message>
+        <source>Moments of inertia</source>
+        <translation>관성 모멘트</translation>
+    </message>
+    <message>
+        <source>Off: the moments calculated from the geometry, scaled to the mass</source>
+        <translation>끄기: 형상에서 계산하여 질량에 맞춘 모멘트</translation>
+    </message>
+    <message>
+        <source>The center and the moments are in the component&apos;s own coordinates, the moments about the center of mass. The material and the geometry stay as they are; Restore Automatic brings their values back.</source>
+        <translation>중심과 모멘트는 구성요소 자체 좌표 기준이며, 모멘트는 질량 중심에 대한 값입니다. 재질과 형상은 그대로 유지되며, 자동으로 복원을 사용하면 계산된 값으로 돌아갑니다.</translation>
+    </message>
+    <message>
+        <source>Enter the mass as a number.</source>
+        <translation>질량을 숫자로 입력하세요.</translation>
+    </message>
+    <message>
+        <source>Enter each coordinate of the center of mass as a number.</source>
+        <translation>질량 중심의 각 좌표를 숫자로 입력하세요.</translation>
+    </message>
+    <message>
+        <source>Enter each moment of inertia as a number.</source>
+        <translation>각 관성 모멘트를 숫자로 입력하세요.</translation>
+    </message>
+    <message>
+        <source>Could not override the mass properties.</source>
+        <translation>질량 특성을 재정의할 수 없습니다.</translation>
+    </message>
+    <message>
+        <source>Could not override the mass properties: %1.</source>
+        <translation>질량 특성을 재정의할 수 없습니다: %1.</translation>
     </message>
     <message>
         <source>Pull Direction</source>
@@ -21005,6 +23014,22 @@ m/min</translation>
     <message>
         <source>Copy the values as tab-separated text</source>
         <translation>값을 탭으로 구분한 텍스트로 복사합니다</translation>
+    </message>
+    <message>
+        <source>Override Mass Properties…</source>
+        <translation>질량 특성 재정의…</translation>
+    </message>
+    <message>
+        <source>Enter a measured mass, center of mass and moments of inertia</source>
+        <translation>측정한 질량, 질량 중심 및 관성 모멘트를 입력합니다</translation>
+    </message>
+    <message>
+        <source>Restore Automatic</source>
+        <translation>자동으로 복원</translation>
+    </message>
+    <message>
+        <source>Use the mass, center and moments calculated from the geometry and material</source>
+        <translation>형상과 재질에서 계산한 질량, 중심 및 모멘트를 사용합니다</translation>
     </message>
     <message>
         <source>Physical Properties</source>
@@ -22633,6 +24658,18 @@ m/min</translation>
         <translation>모양을 선택하세요.</translation>
     </message>
     <message>
+        <source>The appearance the picked bodies and faces have</source>
+        <translation>선택한 바디와 면의 외관</translation>
+    </message>
+    <message>
+        <source>Several appearances</source>
+        <translation>여러 외관</translation>
+    </message>
+    <message>
+        <source>From the material</source>
+        <translation>재질에서 가져옴</translation>
+    </message>
+    <message>
         <source>The geometry is not there any more.</source>
         <translation>형상이 사라졌습니다.</translation>
     </message>
@@ -23287,6 +25324,10 @@ m/min</translation>
         <translation>프레임 %1 기준, %2</translation>
     </message>
     <message>
+        <source>%1, By Diameter</source>
+        <translation>%1, 지름 기준</translation>
+    </message>
+    <message>
         <source>The chosen cells %1 overlap each other: click one of them to take it out.</source>
         <translation>선택한 셀 %1이(가) 서로 겹칩니다. 그중 하나를 클릭하면 제외됩니다.</translation>
     </message>
@@ -23333,6 +25374,18 @@ m/min</translation>
     <message>
         <source>Click a free cell to add it, a chosen one to take it out; Place places them all in one step</source>
         <translation>빈 셀을 클릭하면 추가되고 선택한 셀을 클릭하면 제외됩니다. 배치는 모두를 한 번에 배치합니다</translation>
+    </message>
+    <message>
+        <source>In its hole %1</source>
+        <translation>해당 구멍 %1</translation>
+    </message>
+    <message>
+        <source>On its shaft %1</source>
+        <translation>해당 샤프트 %1</translation>
+    </message>
+    <message>
+        <source>Size by the hole&apos;s diameter: %1</source>
+        <translation>구멍 지름에 따른 크기: %1</translation>
     </message>
     <message>
         <source>Click to place it on this cell</source>
@@ -25633,12 +27686,28 @@ m/min</translation>
         <translation>비워 두면 Component1, Component2, …로 지정합니다</translation>
     </message>
     <message>
+        <source>In Its Own File</source>
+        <translation>별도 파일에 만들기</translation>
+    </message>
+    <message>
+        <source>Writes the new component as a Component design file and inserts it linked</source>
+        <translation>새 구성요소를 구성요소 설계 파일로 저장하고 연결된 상태로 삽입합니다</translation>
+    </message>
+    <message>
         <source>Activate</source>
         <translation>활성화</translation>
     </message>
     <message>
         <source>New features go into the new component</source>
         <translation>새 기능이 새 구성요소에 추가됩니다</translation>
+    </message>
+    <message>
+        <source>Edit in Place</source>
+        <translation>제자리 편집</translation>
+    </message>
+    <message>
+        <source>Edits the new linked component&apos;s design inside this design after OK</source>
+        <translation>확인을 누른 뒤 이 설계 안에서 새 연결 구성요소의 설계를 편집합니다</translation>
     </message>
     <message>
         <source>Each body becomes a component of its own, where it is</source>
@@ -25803,16 +27872,44 @@ m/min</translation>
         <translation>질량</translation>
     </message>
     <message>
+        <source>%1 (manual)</source>
+        <translation>%1 (수동)</translation>
+    </message>
+    <message>
         <source>Bodies without material</source>
         <translation>재질이 없는 바디</translation>
+    </message>
+    <message>
+        <source>Manual mass properties</source>
+        <translation>수동 질량 특성</translation>
+    </message>
+    <message>
+        <source>Mass of %1</source>
+        <translation>%1의 질량</translation>
     </message>
     <message>
         <source>Center of Mass</source>
         <translation>질량 중심</translation>
     </message>
     <message>
+        <source>Unavailable: a manual mass has no center to go by</source>
+        <translation>사용할 수 없음: 수동 질량에 기준이 될 중심이 없습니다</translation>
+    </message>
+    <message>
         <source>Bounding Box</source>
         <translation>경계 상자</translation>
+    </message>
+    <message>
+        <source>Calculated mass</source>
+        <translation>계산된 질량</translation>
+    </message>
+    <message>
+        <source>Counted in</source>
+        <translation>포함 위치</translation>
+    </message>
+    <message>
+        <source>The manual mass properties of %1</source>
+        <translation>%1의 수동 질량 특성</translation>
     </message>
     <message>
         <source>Principal Moments</source>
@@ -27143,6 +29240,10 @@ m/min</translation>
         <translation>서로 다른 두 절곡의 면을 선택하세요.</translation>
     </message>
     <message>
+        <source>The curved face takes the arc of the roll&apos;s section. For the arc the roll runs along, pick the narrow side of the sheet there.</source>
+        <translation>곡면은 말기 단면의 호를 따릅니다. 말기가 진행하는 방향의 호를 원하면 그곳에서 판의 좁은 면을 선택하세요.</translation>
+    </message>
+    <message>
         <source>Unfold</source>
         <translation>펼치기</translation>
     </message>
@@ -27159,12 +29260,12 @@ m/min</translation>
         <translation>고정되는 평면, 또는 펼칠 곡면이나 윤곽 말기</translation>
     </message>
     <message>
-        <source>Faces of the bends to open; none to lay a curved face flat</source>
-        <translation>펼칠 절곡의 면입니다. 곡면을 평평하게 펼치려면 선택하지 않습니다</translation>
+        <source>Faces of the bends or roll arcs to open; none to lay a curved face flat</source>
+        <translation>펼칠 절곡 또는 말기 호의 면입니다. 곡면을 평평하게 펼치려면 선택하지 않습니다</translation>
     </message>
     <message>
-        <source>A contour roll is unfolded whole: leave Bends empty, and pick the roll&apos;s face as the Fixed Face.</source>
-        <translation>윤곽 말기는 전체가 펼쳐집니다. 절곡을 비워 두고 말기의 면을 고정 면으로 선택하십시오.</translation>
+        <source>This part of the contour roll is straight: pick it on one of its arcs, or leave Bends empty to lay the whole roll flat.</source>
+        <translation>윤곽 말기의 이 부분은 직선입니다. 호 부분에서 선택하거나, 절곡을 비워 두어 말기 전체를 평평하게 펼치세요.</translation>
     </message>
     <message>
         <source>Select bends of the same sheet.</source>
@@ -27215,8 +29316,8 @@ m/min</translation>
         <translation>프로파일을 판 두께 전체에 걸쳐 자르거나 평평한 면을 평면까지 자릅니다</translation>
     </message>
     <message>
-        <source>Profiles: square to the material; Straight: along the sketch&apos;s normal; To Plane: trims flat faces</source>
-        <translation>프로파일: 재질에 수직으로 자릅니다. 직선: 스케치 법선을 따라 자릅니다. 평면까지: 평평한 면을 자릅니다</translation>
+        <source>Profiles: on a face; Straight: a sweep; To Plane: trims faces; Projected: a sweep cut square</source>
+        <translation>프로파일: 면 위; 직선: 스윕; 평면까지: 면 자르기; 투영: 판재에 직각으로 자르는 스윕</translation>
     </message>
     <message>
         <source>Closed sketch profiles to cut through the sheet&apos;s thickness</source>
@@ -27237,6 +29338,14 @@ m/min</translation>
     <message>
         <source>The sheet-metal body to cut, or one of its faces</source>
         <translation>자를 판금 바디 또는 해당 바디의 면</translation>
+    </message>
+    <message>
+        <source>Projected Onto</source>
+        <translation>투영 대상</translation>
+    </message>
+    <message>
+        <source>The surface of the sheet the profiles meet: its front, the middle of its thickness or its back</source>
+        <translation>프로파일이 만나는 판재의 표면: 앞면, 두께의 중간 또는 뒷면</translation>
     </message>
     <message>
         <source>How far the cut reaches along the sketch&apos;s normal; Symmetric: through all on both sides</source>
@@ -28543,6 +30652,34 @@ m/min</translation>
         <translation>3D 스케치의 점과 곡선입니다. 곡선의 점은 곡선과 함께 속합니다</translation>
     </message>
     <message>
+        <source>The axis is one of the objects to turn: pick another line or edge.</source>
+        <translation>축이 회전할 객체에 포함되어 있습니다. 다른 선이나 모서리를 선택하세요.</translation>
+    </message>
+    <message>
+        <source>Moves, turns or copies 3D sketch geometry; a move keeps its relations</source>
+        <translation>3D 스케치 형상을 이동, 회전 또는 복사합니다. 이동해도 관계는 유지됩니다</translation>
+    </message>
+    <message>
+        <source>Translate: by distances; Rotate: about an axis; Point to Point: from one point to another</source>
+        <translation>이동: 거리로; 회전: 축을 중심으로; 점 사이: 한 점에서 다른 점으로</translation>
+    </message>
+    <message>
+        <source>How far the objects move along the sketch&apos;s z axis, out of the sketch plane</source>
+        <translation>객체를 스케치의 Z축을 따라 스케치 평면 밖으로 이동할 거리</translation>
+    </message>
+    <message>
+        <source>An axis, edge, cylinder or straight sketch line, also of this sketch; none: the Sketch Axis</source>
+        <translation>축, 모서리, 원통 또는 직선 스케치 선(이 스케치의 선도 가능). 선택하지 않으면 스케치 축</translation>
+    </message>
+    <message>
+        <source>The 3D sketch&apos;s X, Y or Z axis the objects turn about, with no axis picked</source>
+        <translation>축을 선택하지 않았을 때 객체가 회전하는 기준인 3D 스케치의 X, Y 또는 Z축</translation>
+    </message>
+    <message>
+        <source>How far the objects turn; positive: counter-clockwise looking against the axis</source>
+        <translation>객체를 회전할 각도. 양수: 축을 마주 보았을 때 반시계 방향</translation>
+    </message>
+    <message>
         <source>No 3D sketch is being edited.</source>
         <translation>편집 중인 3D 스케치가 없습니다.</translation>
     </message>
@@ -29271,6 +31408,10 @@ m/min</translation>
         <translation>글꼴</translation>
     </message>
     <message>
+        <source>The text&apos;s font; Relief SingleLine CAD is a font of single lines, for engraving</source>
+        <translation>텍스트의 글꼴입니다. Relief SingleLine CAD는 각인용 단선 글꼴입니다</translation>
+    </message>
+    <message>
         <source>File…</source>
         <translation>파일…</translation>
     </message>
@@ -29753,10 +31894,6 @@ m/min</translation>
     <message>
         <source>The conic curve whose Rho to change</source>
         <translation>로 (ρ)를 변경할 원뿔 곡선</translation>
-    </message>
-    <message>
-        <source>The text&apos;s font: the bundled one, an installed one or a font file</source>
-        <translation>텍스트의 글꼴: 기본 제공, 설치된 글꼴 또는 글꼴 파일</translation>
     </message>
     <message>
         <source>The text or web address the code reads as</source>
@@ -30399,8 +32536,8 @@ m/min</translation>
         <translation>접선 호</translation>
     </message>
     <message>
-        <source>An arc that continues a line or an arc smoothly</source>
-        <translation>직선이나 호에 매끄럽게 이어지는 호를 만듭니다</translation>
+        <source>An arc that leaves a curve smoothly</source>
+        <translation>곡선에서 매끄럽게 이어지는 호</translation>
     </message>
     <message>
         <source>Ellipse</source>
@@ -31179,6 +33316,10 @@ m/min</translation>
         <translation>로프트의 꼬임을 풀도록 단면의 반대쪽 끝을 연결합니다</translation>
     </message>
     <message>
+        <source>None, Rails the sections follow, or a Centerline the loft runs along (profiles and faces)</source>
+        <translation>없음, 단면이 따르는 레일, 또는 로프트가 따라 진행하는 중심선(프로파일과 면)</translation>
+    </message>
+    <message>
         <source>Rails</source>
         <translation>레일</translation>
     </message>
@@ -31221,14 +33362,6 @@ m/min</translation>
     <message>
         <source>Merge: a section&apos;s smoothly joined curves make one face; Keep: a face per curve</source>
         <translation>병합: 매끄럽게 이어진 단면 곡선이 면 하나를 만듭니다. 유지: 곡선마다 면 하나를 만듭니다</translation>
-    </message>
-    <message>
-        <source>A loft has a centerline or rails, not both: remove the rails or clear the centerline.</source>
-        <translation>로프트에는 중심선 또는 레일 중 하나만 지정할 수 있습니다. 레일을 제거하거나 중심선을 지우세요.</translation>
-    </message>
-    <message>
-        <source>A loft of sketch curves or edges has no centerline: clear the centerline, or select profiles and faces.</source>
-        <translation>스케치 곡선 또는 모서리로 만든 로프트에는 중심선을 지정할 수 없습니다. 중심선을 지우거나 프로파일과 면을 선택하세요.</translation>
     </message>
     <message>
         <source>Whole Opening</source>
@@ -31527,8 +33660,56 @@ m/min</translation>
         <translation>한 바디에서 면을 선택하거나, 모든 면을 사용하려면 바디를 선택합니다</translation>
     </message>
     <message>
+        <source>Flatten</source>
+        <translation>평면으로 펼치기</translation>
+    </message>
+    <message>
+        <source>Lays flat, cylindrical and conical faces out in one plane, unstretched</source>
+        <translation>평면, 원통면, 원뿔면을 늘이지 않고 하나의 평면으로 펼칩니다</translation>
+    </message>
+    <message>
+        <source>Faces of one body, the first one staying in place, or a body for all of its faces</source>
+        <translation>한 바디의 면(첫 번째 면은 제자리에 유지됨) 또는 모든 면을 대상으로 할 바디</translation>
+    </message>
+    <message>
+        <source>Cut Edges</source>
+        <translation>절단 모서리</translation>
+    </message>
+    <message>
+        <source>Edges between the faces where the flat body is cut open instead of folded</source>
+        <translation>펼친 바디를 접는 대신 잘라서 여는 면 사이의 모서리</translation>
+    </message>
+    <message>
+        <source>Seam Point</source>
+        <translation>이음선 점</translation>
+    </message>
+    <message>
+        <source>A point or an edge where a face that goes all the way round is cut open</source>
+        <translation>한 바퀴 완전히 도는 면을 잘라서 여는 점 또는 모서리</translation>
+    </message>
+    <message>
+        <source>The face&apos;s own seam</source>
+        <translation>면 자체의 이음선</translation>
+    </message>
+    <message>
+        <source>Seam Position</source>
+        <translation>이음선 위치</translation>
+    </message>
+    <message>
+        <source>Where the seam is on the edge, from 0 at its start to 1 at its end</source>
+        <translation>모서리에서 이음선의 위치입니다. 시작이 0, 끝이 1입니다</translation>
+    </message>
+    <message>
+        <source>Keep in Place: in the plane of the first face, or touching it; On XY Plane: at the origin</source>
+        <translation>제자리에 유지: 첫 번째 면의 평면 또는 그 면에 접하는 위치; XY 평면에: 원점</translation>
+    </message>
+    <message>
         <source>Select faces or a body.</source>
         <translation>면 또는 바디를 선택하세요.</translation>
+    </message>
+    <message>
+        <source>Select Cut Edges on the body of the faces.</source>
+        <translation>면이 속한 바디에서 절단 모서리를 선택하세요.</translation>
     </message>
     <message>
         <source>Unstitch</source>
@@ -31721,6 +33902,14 @@ m/min</translation>
     <message>
         <source>Select sketch curves and edges as sections, or profiles and faces; not both kinds. A point can be first or last with either.</source>
         <translation>단면으로 사용할 스케치 곡선과 모서리를 선택하거나 프로파일과 면을 선택하세요. 두 종류를 함께 선택할 수 없습니다. 점은 어느 쪽과도 첫 번째 또는 마지막으로 사용할 수 있습니다.</translation>
+    </message>
+    <message>
+        <source>Select the centerline: sketch curves or edges the loft runs along.</source>
+        <translation>중심선을 선택하세요. 로프트가 따라 진행할 스케치 곡선이나 모서리입니다.</translation>
+    </message>
+    <message>
+        <source>A loft of sketch curves or edges has no centerline: choose another Guide Type, or select profiles and faces.</source>
+        <translation>스케치 곡선 또는 모서리로 만든 로프트에는 중심선을 지정할 수 없습니다. 다른 가이드 유형을 선택하거나 프로파일과 면을 선택하세요.</translation>
     </message>
     <message>
         <source>Extends a face, sketch curves or a curve on the surface so that they cut across it</source>
@@ -32253,6 +34442,14 @@ m/min</translation>
     <message>
         <source>How the rail sizes the profile: Scale evenly, Stretch only toward the rail, or None</source>
         <translation>레일이 프로파일 크기를 정하는 방식: 균등하게 배율, 레일 쪽으로만 늘리기, 또는 없음</translation>
+    </message>
+    <message>
+        <source>Keep Opening</source>
+        <translation>개구부 유지</translation>
+    </message>
+    <message>
+        <source>Loft the opening of each face through as well, so that the loft is hollow</source>
+        <translation>각 면의 개구부도 함께 로프트하여 속이 빈 로프트를 만듭니다</translation>
     </message>
     <message>
         <source>None, Rails the sections follow, or a Centerline the loft runs along</source>
@@ -33328,8 +35525,102 @@ m/min</translation>
         <translation>균일한 간격으로 배치할 장부, 다월, 비스킷, 키 또는 구멍의 개수</translation>
     </message>
     <message>
+        <source>Holes and round openings stay smooth</source>
+        <translation>구멍과 둥근 개구부는 매끄럽게 유지됩니다</translation>
+    </message>
+    <message>
+        <source>Threads</source>
+        <translation>나사산</translation>
+    </message>
+    <message>
+        <source>Threads, modeled and cosmetic, inside and outside, stay smooth</source>
+        <translation>모델링된 나사산과 표시용 나사산은 안쪽과 바깥쪽 모두 매끄럽게 유지됩니다</translation>
+    </message>
+    <message>
+        <source>Machine Elements</source>
+        <translation>기계 요소</translation>
+    </message>
+    <message>
+        <source>The faces of gears, pulleys and bearings stay smooth</source>
+        <translation>기어, 풀리, 베어링의 면은 매끄럽게 유지됩니다</translation>
+    </message>
+    <message>
+        <source>Fits and Joints</source>
+        <translation>끼워맞춤과 이음</translation>
+    </message>
+    <message>
+        <source>Snap fits, lips and grooves, finger joints, mortises, tenons and T-nut slots stay smooth</source>
+        <translation>스냅 끼움, 립과 홈, 핑거 이음, 장붓구멍, 장부, T너트 슬롯은 매끄럽게 유지됩니다</translation>
+    </message>
+    <message>
+        <source>Print Bed Face</source>
+        <translation>출력 베드에 닿는 면</translation>
+    </message>
+    <message>
+        <source>The face the body lies on on the print bed stays smooth</source>
+        <translation>바디가 출력 베드에 놓이는 면은 매끄럽게 유지됩니다</translation>
+    </message>
+    <message>
+        <source>Fillets and Chamfers</source>
+        <translation>필렛과 모따기</translation>
+    </message>
+    <message>
+        <source>Rounded and beveled edges stay smooth</source>
+        <translation>둥글게 하거나 모따기한 모서리는 매끄럽게 유지됩니다</translation>
+    </message>
+    <message>
+        <source>Raised and sunken text and shapes stay smooth</source>
+        <translation>돌출되거나 음각된 텍스트와 형상은 매끄럽게 유지됩니다</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n face(s) of %1</source>
+        <translation>
+            <numerusform>%1의 면 %n개</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%1 without %n face(s)</source>
+        <translation>
+            <numerusform>%1(면 %n개 제외)</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>About %1 triangles in the print</source>
+        <translation>출력물의 삼각형 약 %1개</translation>
+    </message>
+    <message>
+        <source>Slicers get slow with a body of over 2 million triangles. A larger Detail makes fewer.</source>
+        <translation>삼각형이 200만 개를 넘는 바디에서는 슬라이서가 느려집니다. 세부 크기를 키우면 삼각형이 줄어듭니다.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n picked face(s) stay smooth: only flat and cylindrical faces get relief.</source>
+        <translation>
+            <numerusform>선택한 면 %n개는 매끄럽게 유지됩니다. 평면과 원통면에만 부조가 적용됩니다.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>%1 has no height image, so its faces stay smooth. Add one as its Displacement map in Edit Appearances, or choose another appearance.</source>
+        <translation>%1에 높이 이미지가 없어 해당 면이 매끄럽게 유지됩니다. &quot;모양 편집&quot;에서 &quot;변위&quot; 맵으로 추가하거나 다른 외관을 선택하세요.</translation>
+    </message>
+    <message>
+        <source>Some of the faces have no appearance, so they stay smooth. Choose one with a height image.</source>
+        <translation>일부 면에 외관이 없어 매끄럽게 유지됩니다. 높이 이미지가 있는 외관을 선택하세요.</translation>
+    </message>
+    <message>
+        <source>The height image of %1 is all one height, so its faces stay smooth.</source>
+        <translation>%1의 높이 이미지는 높이가 모두 같아 해당 면이 매끄럽게 유지됩니다.</translation>
+    </message>
+    <message>
+        <source>Print Appearance</source>
+        <translation>출력 외관</translation>
+    </message>
+    <message>
         <source>Relief</source>
         <translation>릴리프</translation>
+    </message>
+    <message>
+        <source>Stays smooth</source>
+        <translation>매끄럽게 유지</translation>
     </message>
     <message>
         <source>&amp;Description</source>
@@ -33426,6 +35717,10 @@ m/min</translation>
     <message>
         <source>%1 (uses this design)</source>
         <translation>%1 (이 설계를 사용)</translation>
+    </message>
+    <message>
+        <source>Model Space View</source>
+        <translation>모델 공간 뷰</translation>
     </message>
     <message>
         <source>Base View</source>
@@ -33578,6 +35873,10 @@ m/min</translation>
     <message>
         <source>What kind of component it is</source>
         <translation>구성요소의 종류</translation>
+    </message>
+    <message>
+        <source>The design&apos;s file name, a linked component&apos;s its file&apos;s</source>
+        <translation>설계의 파일 이름. 연결된 구성요소는 해당 파일의 이름</translation>
     </message>
     <message>
         <source>The property Description</source>
@@ -34684,6 +36983,14 @@ m/min</translation>
         <translation>이 옵션으로 조립품을 가져오고 선택을 기억합니다</translation>
     </message>
     <message>
+        <source>text form</source>
+        <translation>텍스트 형식</translation>
+    </message>
+    <message>
+        <source>neutral binary</source>
+        <translation>중립 바이너리</translation>
+    </message>
+    <message>
         <source>%1 part files: %2 imported, %3 missing, %4 failed</source>
         <translation>부품 파일 %1개: 가져옴 %2개, 없음 %3개, 실패 %4개</translation>
     </message>
@@ -34802,6 +37109,14 @@ m/min</translation>
     <message>
         <source>&lt;b&gt;%1&lt;/b&gt; (assembly, %2)&lt;br&gt;%3; %4 sub-assemblies, %5 occurrences placed.&lt;br&gt;Checked against the file: %6 of %7 parts&apos; bodies lie within the boxes it stores for them.&lt;br&gt;The parts&apos; bodies only: their feature history is not imported.</source>
         <translation>&lt;b&gt;%1&lt;/b&gt; (조립품, %2)&lt;br&gt;%3; 하위 조립품 %4개, 배치한 인스턴스 %5개.&lt;br&gt;파일과 대조: 부품 %7개 중 %6개의 바디가 파일에 저장된 상자 안에 있습니다.&lt;br&gt;부품의 바디만 가져옵니다. 피처 이력은 가져오지 않습니다.</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;%1&lt;/b&gt; (XT assembly, %2)&lt;br&gt;%3 components, %4 occurrences placed.&lt;br&gt;Bodies: %5.</source>
+        <translation>&lt;b&gt;%1&lt;/b&gt; (XT 조립품, %2)&lt;br&gt;구성요소 %3개, 배치한 인스턴스 %4개.&lt;br&gt;바디: %5.</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;%1&lt;/b&gt; (XT file, %2)&lt;br&gt;%3 bodies stored in the file, one base feature: %4.</source>
+        <translation>&lt;b&gt;%1&lt;/b&gt; (XT 파일, %2)&lt;br&gt;파일에 저장된 바디 %3개, 기본 피처 하나: %4.</translation>
     </message>
     <message>
         <source>&lt;b&gt;%1&lt;/b&gt; (%2, view %3, from %4)&lt;br&gt;%5 products: %6.&lt;br&gt;%7 bodies, %8 features, %9 type shapes as components; %10 storey planes, %11 grid axes.&lt;br&gt;Checked against the file: %12 of %13 element volumes agree with its quantities.</source>
@@ -35215,6 +37530,22 @@ m/min</translation>
         <source>Fetch this library when MitCad starts</source>
         <translation>MitCad가 시작될 때 이 라이브러리를 가져옵니다</translation>
     </message>
+    <message>
+        <source>%1
+
+Sign in to an account with a subscription now?</source>
+        <translation>%1
+
+지금 구독이 있는 계정으로 로그인할까요?</translation>
+    </message>
+    <message>
+        <source>Getting a library of the Community library needs a MitCad Cloud account.
+
+Sign in now?</source>
+        <translation>커뮤니티 라이브러리에서 라이브러리를 가져오려면 MitCad Cloud 계정이 필요합니다.
+
+지금 로그인하시겠습니까?</translation>
+    </message>
     <message numerus="yes">
         <source>%1 %n warning(s): %2</source>
         <translation>
@@ -35414,8 +37745,8 @@ m/min</translation>
         <translation>선택 기억(&amp;R)</translation>
     </message>
     <message>
-        <source>Default design preset on the General page of Tools › Preferences asks again</source>
-        <translation>도구 › 환경설정의 일반 페이지에서 기본 설계 사전 설정을 변경하면 다시 묻습니다</translation>
+        <source>Default design preset on the Design page of Tools › Preferences asks again</source>
+        <translation>도구 › 환경설정의 설계 페이지에서 기본 설계 사전 설정을 변경하면 다시 묻습니다</translation>
     </message>
     <message>
         <source>This project&apos;s design policy allows only these presets: %1.</source>
@@ -35458,8 +37789,8 @@ m/min</translation>
         <translation>프로젝트에 저장(&amp;P)…</translation>
     </message>
     <message>
-        <source>Save of a new design on the General page of Tools › Preferences asks again</source>
-        <translation>도구 › 환경설정의 일반 페이지에서 새 설계 저장 설정을 변경하면 다시 묻습니다</translation>
+        <source>Save of a new design on the Files and Saving page of Tools › Preferences asks again</source>
+        <translation>도구 › 환경설정의 파일 및 저장 페이지에서 새 설계 저장 설정을 변경하면 다시 묻습니다</translation>
     </message>
     <message>
         <source>Not sent yet: %1 has %2 print bed faces. Click the green one to put on the bed.</source>
@@ -36264,6 +38595,18 @@ Kept together, the components get: %2</source>
     <message>
         <source>These values cannot be used: %1</source>
         <translation>이 값은 사용할 수 없습니다: %1</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n article(s) of %1 in the library and My Part Numbers.</source>
+        <translation>
+            <numerusform>라이브러리와 내 부품 번호에 %1 품목이 %n개 있습니다.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n article(s) of %1 in the library.</source>
+        <translation>
+            <numerusform>라이브러리에 %1 품목이 %n개 있습니다.</numerusform>
+        </translation>
     </message>
     <message>
         <source>does not fit</source>
@@ -37090,8 +39433,8 @@ Kept together, the components get: %2</source>
         <translation>원</translation>
     </message>
     <message>
-        <source>Tangent Arc: click the end of a line or an arc.</source>
-        <translation>접선 호: 직선 또는 호의 끝을 클릭하세요.</translation>
+        <source>Tangent Arc: click along a line, an arc, a circle or an ellipse, or at the end of a curve.</source>
+        <translation>접선 호: 선, 호, 원 또는 타원 위를 클릭하거나 곡선의 끝을 클릭하세요.</translation>
     </message>
     <message>
         <source>Center Point Arc: click the center.</source>
@@ -37104,6 +39447,10 @@ Kept together, the components get: %2</source>
     <message>
         <source>Center Point Arc: click the end, or type the angle.</source>
         <translation>중심점 호: 끝점을 클릭하거나 각도를 입력하세요.</translation>
+    </message>
+    <message>
+        <source>Tangent Arc: click a line, an arc or a circle.</source>
+        <translation>접선 호: 선, 호 또는 원을 클릭하세요.</translation>
     </message>
     <message>
         <source>Tangent Arc: click the end point.</source>
@@ -37480,6 +39827,30 @@ Kept together, the components get: %2</source>
     <message>
         <source>pick a line or a control polygon segment</source>
         <translation>선 또는 제어 폴리곤 세그먼트를 선택하세요</translation>
+    </message>
+    <message>
+        <source>it takes a point and one line or arc, two lines or arcs, or three points</source>
+        <translation>점 하나와 직선 또는 호 하나, 직선 또는 호 두 개, 또는 점 세 개를 사용할 수 있습니다</translation>
+    </message>
+    <message>
+        <source>it takes two entities and one line or center point</source>
+        <translation>객체 두 개와 직선 또는 중심점 하나를 사용할 수 있습니다</translation>
+    </message>
+    <message>
+        <source>it takes lines and spline handles, or points, but not both together</source>
+        <translation>직선과 스플라인 핸들, 또는 점을 사용할 수 있지만 둘을 함께 사용할 수는 없습니다</translation>
+    </message>
+    <message>
+        <source>it takes two curves</source>
+        <translation>곡선 두 개를 사용할 수 있습니다</translation>
+    </message>
+    <message>
+        <source>it takes points and curves of the sketch</source>
+        <translation>스케치의 점과 곡선을 사용할 수 있습니다</translation>
+    </message>
+    <message>
+        <source>it takes only two entities at a time</source>
+        <translation>한 번에 객체 두 개만 사용할 수 있습니다</translation>
     </message>
     <message>
         <source>the point picked is an end of this curve: pick another curve</source>
@@ -38334,6 +40705,14 @@ Kept together, the components get: %2</source>
         <translation>이미지: %1</translation>
     </message>
     <message>
+        <source>Share with AI assistants</source>
+        <translation>AI 어시스턴트와 공유</translation>
+    </message>
+    <message>
+        <source>Lets the AI assistants on this computer read this text and its images</source>
+        <translation>이 컴퓨터의 AI 어시스턴트가 이 텍스트와 이미지를 읽을 수 있게 합니다</translation>
+    </message>
+    <message>
         <source>Write the comment first.</source>
         <translation>먼저 댓글을 작성하세요.</translation>
     </message>
@@ -38432,6 +40811,18 @@ Kept together, the components get: %2</source>
     <message>
         <source>CA (middle pans, middle + right orbits, right tap zooms)</source>
         <translation>CA (가운데 버튼으로 이동, 가운데 + 오른쪽 버튼으로 궤도 회전, 오른쪽 버튼을 짧게 눌러 확대/축소)</translation>
+    </message>
+    <message>
+        <source>Orbit: Trackball Classic</source>
+        <translation>궤도 회전: 클래식 트랙볼</translation>
+    </message>
+    <message>
+        <source>Orbit: Trackball</source>
+        <translation>궤도 회전: 트랙볼</translation>
+    </message>
+    <message>
+        <source>Orbit: Rounded Arcball</source>
+        <translation>궤도 회전: 둥근 아크볼</translation>
     </message>
     <message>
         <source>Pinch: Zoom</source>
@@ -39625,6 +42016,158 @@ Kept together, the components get: %2</source>
         <source>Made smaller to fit the frame: %1 %2 high</source>
         <translation>프레임에 맞게 작게 줄였습니다: 높이 %1 %2</translation>
     </message>
+    <message>
+        <source>Your own design preset %1 is now named %2: %1 is the name of a built-in preset.</source>
+        <translation>사용자 설계 사전 설정 %1의 이름이 %2(으)로 바뀌었습니다. %1은(는) 기본 제공 사전 설정의 이름입니다.</translation>
+    </message>
+    <message>
+        <source>Matching Points</source>
+        <translation>대응점</translation>
+    </message>
+    <message>
+        <source>A point on each section, in the sections&apos; order: the points meet along one line of the loft</source>
+        <translation>단면 순서대로 각 단면에 점을 하나씩 지정합니다. 점들은 로프트의 한 선을 따라 이어집니다</translation>
+    </message>
+    <message>
+        <source>Add Match</source>
+        <translation>대응 추가</translation>
+    </message>
+    <message>
+        <source>Match %1</source>
+        <translation>대응 %1</translation>
+    </message>
+    <message>
+        <source>Which point of each section meets which point of the next</source>
+        <translation>각 단면의 어느 점이 다음 단면의 어느 점과 만나는지 지정합니다</translation>
+    </message>
+    <message>
+        <source>Tangent Sections</source>
+        <translation>접하는 단면</translation>
+    </message>
+    <message>
+        <source>Inner sections the loft runs through at right angles to their plane</source>
+        <translation>로프트가 단면 평면에 직각으로 통과하는 내부 단면입니다</translation>
+    </message>
+    <message>
+        <source>Open a section&apos;s sketch without leaving the loft</source>
+        <translation>로프트를 벗어나지 않고 단면의 스케치를 엽니다</translation>
+    </message>
+    <message>
+        <source>Edit %1</source>
+        <translation>%1 편집</translation>
+    </message>
+    <message>
+        <source>Section Sketches</source>
+        <translation>단면 스케치</translation>
+    </message>
+    <message>
+        <source>Edit a section&apos;s sketch; the panel comes back when the sketch is finished</source>
+        <translation>단면의 스케치를 편집합니다. 스케치를 완료하면 패널이 다시 나타납니다</translation>
+    </message>
+    <message>
+        <source>A tangent section is an inner section of the loft: pick a section between the first and the last.</source>
+        <translation>접하는 단면은 로프트의 내부 단면이어야 합니다. 첫 단면과 마지막 단면 사이의 단면을 선택하세요.</translation>
+    </message>
+    <message>
+        <source>Set by the organization&apos;s profile “%1”</source>
+        <translation>조직의 프로필 “%1”에서 설정함</translation>
+    </message>
+    <message>
+        <source>The grayed settings of this page are set by the organization&apos;s profile “%1” and cannot be changed here.</source>
+        <translation>이 페이지의 회색 설정은 조직의 프로필 “%1”에서 정하며 여기에서 변경할 수 없습니다.</translation>
+    </message>
+    <message>
+        <source>Add Symbol</source>
+        <translation>기호 추가</translation>
+    </message>
+    <message>
+        <source>%1: click where its base point goes, or type X and Y and press Enter; type Rotate, or press Space, to turn it. Esc ends.</source>
+        <translation>%1: 기준점의 위치를 클릭하거나 X와 Y를 입력한 뒤 Enter를 누르세요. 회전하려면 Rotate를 입력하거나 Space를 누르세요. Esc 키로 끝냅니다.</translation>
+    </message>
+    <message>
+        <source>Could not place the symbol: %1</source>
+        <translation>기호를 배치할 수 없습니다: %1</translation>
+    </message>
+    <message numerus="yes">
+        <source>Placed without %n text(s), hatch(es) or attribute(s), which a sketch cannot hold.</source>
+        <translation>
+            <numerusform>스케치에 넣을 수 없는 문자, 해치 또는 속성 %n개를 제외하고 배치했습니다.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Export as Symbol</source>
+        <translation>기호로 내보내기</translation>
+    </message>
+    <message>
+        <source>Export as Symbol: click the point the symbol is placed by, then OK in the card.</source>
+        <translation>기호로 내보내기: 기호를 배치할 기준이 되는 점을 클릭한 다음 카드에서 확인을 누르세요.</translation>
+    </message>
+    <message>
+        <source>MitCad symbol library (*%1)</source>
+        <translation>MitCad 기호 라이브러리 (*%1)</translation>
+    </message>
+    <message>
+        <source>Edit Symbol</source>
+        <translation>기호 편집</translation>
+    </message>
+    <message>
+        <source>The symbol&apos;s name in its library</source>
+        <translation>라이브러리에 있는 기호의 이름</translation>
+    </message>
+    <message>
+        <source>Its group in the library; / makes a subgroup</source>
+        <translation>라이브러리에서 기호가 속한 그룹입니다. /를 쓰면 하위 그룹을 만듭니다</translation>
+    </message>
+    <message>
+        <source>Group</source>
+        <translation>그룹</translation>
+    </message>
+    <message>
+        <source>Other words the symbol is found by</source>
+        <translation>기호를 찾을 때 쓰는 다른 단어</translation>
+    </message>
+    <message>
+        <source>Search Words</source>
+        <translation>검색어</translation>
+    </message>
+    <message>
+        <source>Infill Zones</source>
+        <translation>채움 영역</translation>
+    </message>
+    <message>
+        <source>Zones of a body printed with infill densities of their own</source>
+        <translation>바디에서 별도의 채움 밀도로 출력하는 영역</translation>
+    </message>
+    <message>
+        <source>Zone %1 Infill (%)</source>
+        <translation>영역 %1 채움(%)</translation>
+    </message>
+    <message>
+        <source>%1 % of the infill</source>
+        <translation>채움의 %1 %</translation>
+    </message>
+    <message>
+        <source>The infill density this zone is printed with, 0 to 100</source>
+        <translation>이 영역을 출력할 채움 밀도, 0~100</translation>
+    </message>
+    <message>
+        <source>Where zones overlap, the later one is printed.</source>
+        <translation>영역이 겹치면 나중 영역이 출력됩니다.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n more zone(s) stay as they are.</source>
+        <translation>
+            <numerusform>다른 영역 %n개는 그대로 유지됩니다.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Use in Print Settings of a print strength study makes the zones.</source>
+        <translation>출력물 강도 해석의 출력 설정에 사용으로 영역을 만듭니다.</translation>
+    </message>
+    <message>
+        <source>An infill density is from 0 to 100 %.</source>
+        <translation>채움 밀도는 0~100 %입니다.</translation>
+    </message>
 </context>
 <context>
     <name>QPlatformTheme</name>
@@ -39695,10 +42238,6 @@ Kept together, the components get: %2</source>
 <context>
     <name>RecognizeThreads</name>
     <message>
-        <source>%1 mm</source>
-        <translation>%1 mm</translation>
-    </message>
-    <message>
         <source>Recognize Threads…</source>
         <translation>나사산 인식…</translation>
     </message>
@@ -39751,12 +42290,12 @@ Kept together, the components get: %2</source>
         <translation>%1에 홈으로 모델링된 나사산입니다. 체크한 나사산은 표시용 나사산이 됩니다. 홈은 매끈한 구멍이나 축으로 바뀌고, 가져온 바디는 변환 전 상태로 유지됩니다.</translation>
     </message>
     <message>
-        <source>Size</source>
-        <translation>크기</translation>
+        <source>&amp;Size</source>
+        <translation>크기(&amp;S)</translation>
     </message>
     <message>
-        <source>Convert</source>
-        <translation>변환</translation>
+        <source>Con&amp;vert</source>
+        <translation>변환(&amp;V)</translation>
     </message>
     <message>
         <source>Choose a size</source>
@@ -39918,6 +42457,10 @@ Kept together, the components get: %2</source>
     <message>
         <source>3D Roughing</source>
         <translation>3D 황삭</translation>
+    </message>
+    <message>
+        <source>3D Adaptive</source>
+        <translation>3D 적응형</translation>
     </message>
     <message>
         <source>Turn Roughing</source>
@@ -40268,6 +42811,18 @@ Kept together, the components get: %2</source>
         <translation>시트로</translation>
     </message>
     <message>
+        <source>Place</source>
+        <translation>배치</translation>
+    </message>
+    <message>
+        <source>Link</source>
+        <translation>링크</translation>
+    </message>
+    <message>
+        <source>Select</source>
+        <translation>선택</translation>
+    </message>
+    <message>
         <source>Current</source>
         <translation>현재</translation>
     </message>
@@ -40276,7 +42831,7 @@ Kept together, the components get: %2</source>
         <translation>수평/수직</translation>
     </message>
     <message>
-        <source>Perpend.</source>
+        <source>Perpendicular</source>
         <translation>직각</translation>
     </message>
     <message>
@@ -40422,6 +42977,11 @@ Kept together, the components get: %2</source>
     <message>
         <source>Intersect</source>
         <translation>교차 곡선</translation>
+    </message>
+    <message>
+        <source>Round</source>
+        <extracomment>The caption of Round Finishing under its toolbar icon: finishing in passes round a center.</extracomment>
+        <translation>원형</translation>
     </message>
     <message>
         <source>2-Point Circle</source>
@@ -41424,6 +43984,106 @@ Kept together, the components get: %2</source>
         <translation>제브라</translation>
     </message>
     <message>
+        <source>Relief</source>
+        <translation>부조</translation>
+    </message>
+    <message>
+        <source>JLCCNC</source>
+        <translation>JLCCNC</translation>
+    </message>
+    <message>
+        <source>Edit</source>
+        <translation>편집</translation>
+    </message>
+    <message>
+        <source>Material</source>
+        <translation>재질</translation>
+    </message>
+    <message>
+        <source>Infill</source>
+        <translation>채움</translation>
+    </message>
+    <message>
+        <source>Range</source>
+        <translation>범위</translation>
+    </message>
+    <message>
+        <source>Keep</source>
+        <translation>유지</translation>
+    </message>
+    <message>
+        <source>Compare</source>
+        <translation>비교</translation>
+    </message>
+    <message>
+        <source>Operation</source>
+        <translation>작동점</translation>
+    </message>
+    <message>
+        <source>Results</source>
+        <translation>결과</translation>
+    </message>
+    <message>
+        <source>Controls</source>
+        <translation>조종</translation>
+    </message>
+    <message>
+        <source>Balance</source>
+        <translation>균형</translation>
+    </message>
+    <message>
+        <source>Conditions</source>
+        <translation>조건</translation>
+    </message>
+    <message>
+        <source>Modes</source>
+        <translation>모드</translation>
+    </message>
+    <message>
+        <source>Cycles</source>
+        <translation>사이클</translation>
+    </message>
+    <message>
+        <source>S-N Curve</source>
+        <translation>S-N 곡선</translation>
+    </message>
+    <message>
+        <source>Bolt</source>
+        <translation>볼트</translation>
+    </message>
+    <message>
+        <source>Deburr</source>
+        <translation>디버링</translation>
+    </message>
+    <message>
+        <source>Helical Bore</source>
+        <translation>헬리컬 보링</translation>
+    </message>
+    <message>
+        <source>Thread Mill</source>
+        <translation>나사 밀링</translation>
+    </message>
+    <message>
+        <source>Turn Drill</source>
+        <translation>선삭 드릴링</translation>
+    </message>
+    <message>
+        <source>Trace</source>
+        <translation>트레이스</translation>
+    </message>
+    <message>
+        <source>V-Carve</source>
+        <translation>V 조각</translation>
+    </message>
+    <message>
+        <source>Sheet Parts</source>
+        <translation>판재 부품</translation>
+    </message>
+    <message>
+        <source>Flatten</source>
+        <translation>펼치기</translation>
+    </message>
+    <message>
         <source>Wrap Body</source>
         <translation>바디 감싸기</translation>
     </message>
@@ -41504,6 +44164,38 @@ Kept together, the components get: %2</source>
         <translation>스케치 취소</translation>
     </message>
     <message>
+        <source>Plot Styles</source>
+        <translation>플롯 스타일</translation>
+    </message>
+    <message>
+        <source>Sketch Rect.</source>
+        <translation>스케치 사각형</translation>
+    </message>
+    <message>
+        <source>Constraint</source>
+        <translation>구속조건</translation>
+    </message>
+    <message>
+        <source>Sketch Dim.</source>
+        <translation>스케치 치수</translation>
+    </message>
+    <message>
+        <source>Line Type</source>
+        <translation>선종류</translation>
+    </message>
+    <message>
+        <source>Sketch Mode</source>
+        <translation>스케치 모드</translation>
+    </message>
+    <message>
+        <source>Horizontal</source>
+        <translation>수평</translation>
+    </message>
+    <message>
+        <source>Vertical</source>
+        <translation>수직</translation>
+    </message>
+    <message>
         <source>Join Open Ends</source>
         <translation>열린 끝점 연결</translation>
     </message>
@@ -41514,6 +44206,70 @@ Kept together, the components get: %2</source>
     <message>
         <source>Check Sketch</source>
         <translation>스케치 검사</translation>
+    </message>
+    <message>
+        <source>Thermal Set.</source>
+        <translation>열 설정</translation>
+    </message>
+    <message>
+        <source>Heat Gen.</source>
+        <translation>발열</translation>
+    </message>
+    <message>
+        <source>Copy Study</source>
+        <translation>해석 복사</translation>
+    </message>
+    <message>
+        <source>Elastic Support</source>
+        <translation>탄성 지지</translation>
+    </message>
+    <message>
+        <source>Point Mass</source>
+        <translation>점 질량</translation>
+    </message>
+    <message>
+        <source>Propeller Load</source>
+        <translation>프로펠러 하중</translation>
+    </message>
+    <message>
+        <source>Cancel Range</source>
+        <translation>범위 취소</translation>
+    </message>
+    <message>
+        <source>Infill Zones</source>
+        <translation>채움 영역</translation>
+    </message>
+    <message>
+        <source>Nonlinear Set.</source>
+        <translation>비선형 설정</translation>
+    </message>
+    <message>
+        <source>Topology Set.</source>
+        <translation>위상 설정</translation>
+    </message>
+    <message>
+        <source>Load–Displ.</source>
+        <translation>하중–변위</translation>
+    </message>
+    <message>
+        <source>Over Time</source>
+        <translation>시간별 온도</translation>
+    </message>
+    <message>
+        <source>Add Symbol</source>
+        <translation>기호 추가</translation>
+    </message>
+    <message>
+        <source>As Symbol</source>
+        <translation>기호로</translation>
+    </message>
+    <message>
+        <source>Update</source>
+        <translation>업데이트</translation>
+    </message>
+    <message>
+        <source>Symbol Library</source>
+        <translation>라이브러리</translation>
     </message>
     <message>
         <source>Capture Position</source>
@@ -41624,12 +44380,100 @@ Kept together, the components get: %2</source>
         <translation>이전 설계</translation>
     </message>
     <message>
+        <source>New Study</source>
+        <translation>새 해석</translation>
+    </message>
+    <message>
+        <source>Study Settings</source>
+        <translation>해석 설정</translation>
+    </message>
+    <message>
+        <source>Cancel Solve</source>
+        <translation>계산 취소</translation>
+    </message>
+    <message>
+        <source>Hide Results</source>
+        <translation>결과 숨기기</translation>
+    </message>
+    <message>
+        <source>Export VTK</source>
+        <translation>VTK 내보내기</translation>
+    </message>
+    <message>
+        <source>Find Bolts</source>
+        <translation>볼트 찾기</translation>
+    </message>
+    <message>
+        <source>Show Mesh</source>
+        <translation>메시 표시</translation>
+    </message>
+    <message>
+        <source>Generate Mesh</source>
+        <translation>메시 생성</translation>
+    </message>
+    <message>
+        <source>Load Cases</source>
+        <translation>하중 케이스</translation>
+    </message>
+    <message>
+        <source>Save Report</source>
+        <translation>보고서 저장</translation>
+    </message>
+    <message>
+        <source>Print Report</source>
+        <translation>보고서 인쇄</translation>
+    </message>
+    <message>
+        <source>Beam or Shell</source>
+        <translation>보 또는 쉘</translation>
+    </message>
+    <message>
+        <source>Show Shape</source>
+        <translation>형상 표시</translation>
+    </message>
+    <message>
+        <source>Make Body</source>
+        <translation>바디 만들기</translation>
+    </message>
+    <message>
+        <source>Frictionless</source>
+        <translation>마찰 없음</translation>
+    </message>
+    <message>
+        <source>Displacement</source>
+        <translation>변위</translation>
+    </message>
+    <message>
+        <source>Pin</source>
+        <translation>핀</translation>
+    </message>
+    <message>
+        <source>Remote Load</source>
+        <translation>원격 하중</translation>
+    </message>
+    <message>
+        <source>Bearing Load</source>
+        <translation>베어링 하중</translation>
+    </message>
+    <message>
+        <source>Heat Flux</source>
+        <translation>열유속</translation>
+    </message>
+    <message>
+        <source>Radiation</source>
+        <translation>복사</translation>
+    </message>
+    <message>
         <source>Plane Along Path</source>
         <translation>경로를 따른 평면</translation>
     </message>
     <message>
         <source>Annotations</source>
         <translation>주석</translation>
+    </message>
+    <message>
+        <source>Search</source>
+        <translation>검색</translation>
     </message>
     <message>
         <source>Open Log Folder</source>
@@ -41662,6 +44506,14 @@ Kept together, the components get: %2</source>
     <message>
         <source>Close with a Line</source>
         <translation>선으로 닫기</translation>
+    </message>
+    <message>
+        <source>Drawing Sketch</source>
+        <translation>도면 스케치</translation>
+    </message>
+    <message>
+        <source>Symbol</source>
+        <translation>기호</translation>
     </message>
 </context>
 <context>
@@ -41959,8 +44811,92 @@ Kept together, the components get: %2</source>
         <translation>라이브러리</translation>
     </message>
     <message>
+        <source>Simulate</source>
+        <translation>시뮬레이션</translation>
+    </message>
+    <message>
+        <source>Study</source>
+        <translation>해석</translation>
+    </message>
+    <message>
+        <source>Supports</source>
+        <translation>지지</translation>
+    </message>
+    <message>
+        <source>Loads</source>
+        <translation>하중</translation>
+    </message>
+    <message>
+        <source>Solve</source>
+        <translation>계산</translation>
+    </message>
+    <message>
+        <source>Results</source>
+        <translation>결과</translation>
+    </message>
+    <message>
         <source>Share</source>
         <translation>공유</translation>
+    </message>
+    <message>
+        <source>Thermal</source>
+        <translation>열</translation>
+    </message>
+    <message>
+        <source>Contacts</source>
+        <translation>접촉</translation>
+    </message>
+    <message>
+        <source>Static</source>
+        <translation>정적</translation>
+    </message>
+    <message>
+        <source>Modal</source>
+        <translation>모달</translation>
+    </message>
+    <message>
+        <source>Buckling</source>
+        <translation>좌굴</translation>
+    </message>
+    <message>
+        <source>Thermal Stress</source>
+        <translation>열응력</translation>
+    </message>
+    <message>
+        <source>Nonlinear</source>
+        <translation>비선형</translation>
+    </message>
+    <message>
+        <source>Topology</source>
+        <translation>위상 최적화</translation>
+    </message>
+    <message>
+        <source>Print Strength</source>
+        <translation>출력물 강도</translation>
+    </message>
+    <message>
+        <source>Aerodynamics</source>
+        <translation>공기역학</translation>
+    </message>
+    <message>
+        <source>Propeller</source>
+        <translation>프로펠러</translation>
+    </message>
+    <message>
+        <source>Pump</source>
+        <translation>펌프</translation>
+    </message>
+    <message>
+        <source>Airflow</source>
+        <translation>공기 유동</translation>
+    </message>
+    <message>
+        <source>Flight</source>
+        <translation>비행</translation>
+    </message>
+    <message>
+        <source>Fatigue</source>
+        <translation>피로</translation>
     </message>
     <message>
         <source>Drafting</source>
@@ -41973,6 +44909,10 @@ Kept together, the components get: %2</source>
     <message>
         <source>Layers</source>
         <translation>레이어</translation>
+    </message>
+    <message>
+        <source>Sketch Mode</source>
+        <translation>스케치 모드</translation>
     </message>
     <message>
         <source>Project / Intersect</source>
@@ -42139,6 +45079,30 @@ Kept together, the components get: %2</source>
     <message>
         <source>Tube radius</source>
         <translation>튜브 반지름</translation>
+    </message>
+    <message>
+        <source>Fixed path, kept as saved</source>
+        <translation>고정 경로, 저장된 상태로 유지</translation>
+    </message>
+    <message>
+        <source>Curves or edges, kept as saved</source>
+        <translation>곡선 또는 모서리, 저장된 상태로 유지</translation>
+    </message>
+    <message>
+        <source>Fixed point, kept as saved</source>
+        <translation>고정점, 저장된 상태로 유지</translation>
+    </message>
+    <message>
+        <source>Profile of curves, kept as saved</source>
+        <translation>곡선 프로파일, 저장된 상태로 유지</translation>
+    </message>
+    <message>
+        <source>Matching points, kept as saved</source>
+        <translation>대응점, 저장된 상태로 유지</translation>
+    </message>
+    <message>
+        <source>Section, kept as saved</source>
+        <translation>단면, 저장된 상태로 유지</translation>
     </message>
     <message>
         <source>Close-up of the points under the pointer</source>
@@ -42465,7 +45429,1070 @@ Kept together, the components get: %2</source>
     </message>
 </context>
 <context>
+    <name>SettingNames</name>
+    <message>
+        <source>Appearance and theme</source>
+        <translation>모양 및 테마</translation>
+    </message>
+    <message>
+        <source>View and navigation</source>
+        <translation>뷰 및 탐색</translation>
+    </message>
+    <message>
+        <source>Units and defaults</source>
+        <translation>단위 및 기본값</translation>
+    </message>
+    <message>
+        <source>Keyboard shortcuts</source>
+        <translation>키보드 단축키</translation>
+    </message>
+    <message>
+        <source>Toolbars and commands</source>
+        <translation>도구 모음 및 명령</translation>
+    </message>
+    <message>
+        <source>Sketch</source>
+        <translation>스케치</translation>
+    </message>
+    <message>
+        <source>Drawings</source>
+        <translation>도면</translation>
+    </message>
+    <message>
+        <source>Assembly</source>
+        <translation>조립품</translation>
+    </message>
+    <message>
+        <source>Library addresses</source>
+        <translation>라이브러리 주소</translation>
+    </message>
+    <message>
+        <source>Drawing templates and title blocks</source>
+        <translation>도면 템플릿 및 표제란</translation>
+    </message>
+    <message>
+        <source>Appearance and material libraries</source>
+        <translation>모양 및 재질 라이브러리</translation>
+    </message>
+    <message>
+        <source>Panel layout, without window positions</source>
+        <translation>패널 레이아웃(창 위치 제외)</translation>
+    </message>
+    <message>
+        <source>Theme</source>
+        <translation>테마</translation>
+    </message>
+    <message>
+        <source>Language</source>
+        <translation>언어</translation>
+    </message>
+    <message>
+        <source>Interface size</source>
+        <translation>인터페이스 크기</translation>
+    </message>
+    <message>
+        <source>Text size</source>
+        <translation>텍스트 크기</translation>
+    </message>
+    <message>
+        <source>Icon size</source>
+        <translation>아이콘 크기</translation>
+    </message>
+    <message>
+        <source>Font</source>
+        <translation>글꼴</translation>
+    </message>
+    <message>
+        <source>Layout</source>
+        <translation>레이아웃</translation>
+    </message>
+    <message>
+        <source>Toolbar labels</source>
+        <translation>도구 모음 레이블</translation>
+    </message>
+    <message>
+        <source>Boost button</source>
+        <translation>Boost 버튼</translation>
+    </message>
+    <message>
+        <source>Discord button</source>
+        <translation>Discord 버튼</translation>
+    </message>
+    <message>
+        <source>Browser background</source>
+        <translation>브라우저 배경</translation>
+    </message>
+    <message>
+        <source>Browser rows&apos; share of the view</source>
+        <translation>뷰에서 브라우저 행이 차지하는 비율</translation>
+    </message>
+    <message>
+        <source>Component colors</source>
+        <translation>구성요소 색상</translation>
+    </message>
+    <message>
+        <source>Custom component colors</source>
+        <translation>사용자 지정 구성요소 색상</translation>
+    </message>
+    <message>
+        <source>Selection color</source>
+        <translation>선택 색상</translation>
+    </message>
+    <message>
+        <source>Selected line width</source>
+        <translation>선택한 선의 너비</translation>
+    </message>
+    <message>
+        <source>Selected face color</source>
+        <translation>선택한 면 색상</translation>
+    </message>
+    <message>
+        <source>Hover color</source>
+        <translation>포인터 위치 색상</translation>
+    </message>
+    <message>
+        <source>Menu bar</source>
+        <translation>메뉴 모음</translation>
+    </message>
+    <message>
+        <source>Menu bar in windows</source>
+        <translation>창 안의 메뉴 모음</translation>
+    </message>
+    <message>
+        <source>Sort menus by name</source>
+        <translation>메뉴를 이름순으로 정렬</translation>
+    </message>
+    <message>
+        <source>High-contrast pointer</source>
+        <translation>고대비 포인터</translation>
+    </message>
+    <message>
+        <source>Hints in the message band</source>
+        <translation>메시지 표시줄의 힌트</translation>
+    </message>
+    <message>
+        <source>Keep messages in the band</source>
+        <translation>표시줄의 메시지 유지 시간</translation>
+    </message>
+    <message>
+        <source>Warnings at the pointer</source>
+        <translation>포인터 옆 경고</translation>
+    </message>
+    <message>
+        <source>Version in the view</source>
+        <translation>뷰에 버전 표시</translation>
+    </message>
+    <message>
+        <source>Compact view</source>
+        <translation>간결한 뷰</translation>
+    </message>
+    <message>
+        <source>Navigation scheme</source>
+        <translation>탐색 방식</translation>
+    </message>
+    <message>
+        <source>Navigation preset</source>
+        <translation>탐색 사전 설정</translation>
+    </message>
+    <message>
+        <source>Navigation</source>
+        <translation>탐색</translation>
+    </message>
+    <message>
+        <source>Navigation bindings</source>
+        <translation>탐색 입력 매핑</translation>
+    </message>
+    <message>
+        <source>Zoom to cursor</source>
+        <translation>커서 위치로 확대/축소</translation>
+    </message>
+    <message>
+        <source>Reverse zoom</source>
+        <translation>확대/축소 반전</translation>
+    </message>
+    <message>
+        <source>Constrained orbit</source>
+        <translation>제한된 궤도 회전</translation>
+    </message>
+    <message>
+        <source>Orbit style</source>
+        <translation>궤도 회전 스타일</translation>
+    </message>
+    <message>
+        <source>Smooth transitions</source>
+        <translation>부드러운 전환</translation>
+    </message>
+    <message>
+        <source>Orbit speed</source>
+        <translation>궤도 회전 속도</translation>
+    </message>
+    <message>
+        <source>Pan speed</source>
+        <translation>이동 속도</translation>
+    </message>
+    <message>
+        <source>Zoom speed</source>
+        <translation>확대/축소 속도</translation>
+    </message>
+    <message>
+        <source>Trackpad speed</source>
+        <translation>트랙패드 속도</translation>
+    </message>
+    <message>
+        <source>Reverse horizontal pan</source>
+        <translation>가로 이동 반전</translation>
+    </message>
+    <message>
+        <source>Reverse vertical pan</source>
+        <translation>세로 이동 반전</translation>
+    </message>
+    <message>
+        <source>Reverse scroll orbit</source>
+        <translation>스크롤 궤도 회전 반전</translation>
+    </message>
+    <message>
+        <source>Orbit center</source>
+        <translation>궤도 회전 중심</translation>
+    </message>
+    <message>
+        <source>Arrow key step</source>
+        <translation>화살표 키 회전 단위</translation>
+    </message>
+    <message>
+        <source>Keep the zoom on faces</source>
+        <translation>면 보기에서 배율 유지</translation>
+    </message>
+    <message>
+        <source>Turntable speed</source>
+        <translation>턴테이블 속도</translation>
+    </message>
+    <message>
+        <source>Mouse gestures</source>
+        <translation>마우스 제스처</translation>
+    </message>
+    <message>
+        <source>Middle click accepts</source>
+        <translation>가운데 버튼 클릭으로 확인</translation>
+    </message>
+    <message>
+        <source>Roll near the edge</source>
+        <translation>가장자리 근처 롤 회전</translation>
+    </message>
+    <message>
+        <source>Use a 3D mouse</source>
+        <translation>3D 마우스 사용</translation>
+    </message>
+    <message>
+        <source>3D mouse</source>
+        <translation>3D 마우스</translation>
+    </message>
+    <message>
+        <source>Perspective camera</source>
+        <translation>원근 투영 카메라</translation>
+    </message>
+    <message>
+        <source>Orthographic faces</source>
+        <translation>면 직교 투영</translation>
+    </message>
+    <message>
+        <source>Orientation cube projection</source>
+        <translation>뷰 큐브 투영</translation>
+    </message>
+    <message>
+        <source>Orientation cube size</source>
+        <translation>뷰 큐브 크기</translation>
+    </message>
+    <message>
+        <source>Orientation cube label height</source>
+        <translation>뷰 큐브 레이블 높이</translation>
+    </message>
+    <message>
+        <source>Orientation cube style</source>
+        <translation>뷰 큐브 스타일</translation>
+    </message>
+    <message>
+        <source>Orientation cube</source>
+        <translation>뷰 큐브</translation>
+    </message>
+    <message>
+        <source>Orientation cube position</source>
+        <translation>뷰 큐브 위치</translation>
+    </message>
+    <message>
+        <source>Focal length</source>
+        <translation>초점 거리</translation>
+    </message>
+    <message>
+        <source>Anaglyph 3D</source>
+        <translation>애너글리프 3D</translation>
+    </message>
+    <message>
+        <source>Anaglyph focal length</source>
+        <translation>애너글리프 초점 거리</translation>
+    </message>
+    <message>
+        <source>Stereo depth</source>
+        <translation>입체 깊이</translation>
+    </message>
+    <message>
+        <source>Stereo convergence</source>
+        <translation>입체 수렴</translation>
+    </message>
+    <message>
+        <source>View background</source>
+        <translation>뷰 배경</translation>
+    </message>
+    <message>
+        <source>Background top color</source>
+        <translation>배경 위쪽 색상</translation>
+    </message>
+    <message>
+        <source>Background bottom color</source>
+        <translation>배경 아래쪽 색상</translation>
+    </message>
+    <message>
+        <source>Ghost inactive components</source>
+        <translation>비활성 구성요소를 흐리게 표시</translation>
+    </message>
+    <message>
+        <source>Pick the active component first</source>
+        <translation>활성 구성요소를 먼저 선택</translation>
+    </message>
+    <message>
+        <source>Navigation bar</source>
+        <translation>탐색 모음</translation>
+    </message>
+    <message>
+        <source>Small circles</source>
+        <translation>작은 원</translation>
+    </message>
+    <message>
+        <source>Origin style</source>
+        <translation>원점 스타일</translation>
+    </message>
+    <message>
+        <source>Origin size</source>
+        <translation>원점 크기</translation>
+    </message>
+    <message>
+        <source>Origin size in millimeters</source>
+        <translation>원점 크기(밀리미터)</translation>
+    </message>
+    <message>
+        <source>Origin plane names</source>
+        <translation>원점 평면 이름</translation>
+    </message>
+    <message>
+        <source>Plane color</source>
+        <translation>평면 색상</translation>
+    </message>
+    <message>
+        <source>Default transparency</source>
+        <translation>기본 투명도</translation>
+    </message>
+    <message>
+        <source>Hidden edge style</source>
+        <translation>숨은 모서리 스타일</translation>
+    </message>
+    <message>
+        <source>Body edge color</source>
+        <translation>바디 모서리 색상</translation>
+    </message>
+    <message>
+        <source>Body edge width</source>
+        <translation>바디 모서리 너비</translation>
+    </message>
+    <message>
+        <source>Ignore body appearances in wireframe</source>
+        <translation>와이어프레임에서 바디 모양 무시</translation>
+    </message>
+    <message>
+        <source>Brightness in Dark</source>
+        <translation>어두운 테마의 밝기</translation>
+    </message>
+    <message>
+        <source>Light sources</source>
+        <translation>광원</translation>
+    </message>
+    <message>
+        <source>Visual style</source>
+        <translation>시각 스타일</translation>
+    </message>
+    <message>
+        <source>Component colors in the view</source>
+        <translation>뷰의 구성요소 색상</translation>
+    </message>
+    <message>
+        <source>Component color grouping</source>
+        <translation>구성요소 색상 그룹화</translation>
+    </message>
+    <message>
+        <source>Grid</source>
+        <translation>격자</translation>
+    </message>
+    <message>
+        <source>Grid spacing</source>
+        <translation>격자 간격</translation>
+    </message>
+    <message>
+        <source>Snap to grid</source>
+        <translation>격자에 스냅</translation>
+    </message>
+    <message>
+        <source>Comment pins</source>
+        <translation>댓글 핀</translation>
+    </message>
+    <message>
+        <source>Click adds to the selection</source>
+        <translation>클릭으로 선택에 추가</translation>
+    </message>
+    <message>
+        <source>Selection card lines</source>
+        <translation>선택 카드의 줄</translation>
+    </message>
+    <message>
+        <source>Sketches through bodies</source>
+        <translation>바디 뒤쪽의 스케치 표시</translation>
+    </message>
+    <message>
+        <source>Selection through bodies</source>
+        <translation>바디 뒤쪽의 선택 항목 표시</translation>
+    </message>
+    <message>
+        <source>Body cycle step</source>
+        <translation>바디 순환 단계</translation>
+    </message>
+    <message>
+        <source>Quick Snapshot format</source>
+        <translation>빠른 스냅샷 형식</translation>
+    </message>
+    <message>
+        <source>Used sketches under their features</source>
+        <translation>피처 아래에 사용한 스케치</translation>
+    </message>
+    <message>
+        <source>Sketch buttons on feature rows</source>
+        <translation>피처 행의 스케치 버튼</translation>
+    </message>
+    <message>
+        <source>Sketch button click</source>
+        <translation>스케치 버튼 클릭</translation>
+    </message>
+    <message>
+        <source>Activate button&apos;s place</source>
+        <translation>활성화 버튼 위치</translation>
+    </message>
+    <message>
+        <source>Show eye&apos;s place</source>
+        <translation>표시 버튼 위치</translation>
+    </message>
+    <message>
+        <source>Browser row spacing</source>
+        <translation>브라우저 행 간격</translation>
+    </message>
+    <message>
+        <source>Highlight the active component</source>
+        <translation>활성 구성요소 강조 표시</translation>
+    </message>
+    <message>
+        <source>Design policy in the Browser</source>
+        <translation>브라우저의 설계 정책</translation>
+    </message>
+    <message>
+        <source>Timeline</source>
+        <translation>타임라인</translation>
+    </message>
+    <message>
+        <source>History row spacing</source>
+        <translation>이력 행 간격</translation>
+    </message>
+    <message>
+        <source>Sketch steps</source>
+        <translation>스케치 단계</translation>
+    </message>
+    <message>
+        <source>Subcomponents in the timeline</source>
+        <translation>타임라인의 하위 구성요소</translation>
+    </message>
+    <message>
+        <source>Compact list on the Start page</source>
+        <translation>시작 페이지의 간결한 목록</translation>
+    </message>
+    <message>
+        <source>Start page view</source>
+        <translation>시작 페이지 보기</translation>
+    </message>
+    <message>
+        <source>Other unit in Measure</source>
+        <translation>측정의 다른 단위</translation>
+    </message>
+    <message>
+        <source>Components in Measure</source>
+        <translation>측정의 X, Y, Z 성분</translation>
+    </message>
+    <message>
+        <source>Curvature comb</source>
+        <translation>곡률 빗</translation>
+    </message>
+    <message>
+        <source>Units of new designs</source>
+        <translation>새 설계의 단위</translation>
+    </message>
+    <message>
+        <source>Temperature unit</source>
+        <translation>온도 단위</translation>
+    </message>
+    <message>
+        <source>Decimals of sketch lengths</source>
+        <translation>스케치 길이의 소수 자릿수</translation>
+    </message>
+    <message>
+        <source>Import tolerance</source>
+        <translation>가져오기 공차</translation>
+    </message>
+    <message>
+        <source>Board parts left out of the BOM</source>
+        <translation>부품표에서 제외된 기판 부품</translation>
+    </message>
+    <message>
+        <source>Copper of imported boards</source>
+        <translation>가져온 기판의 구리층</translation>
+    </message>
+    <message>
+        <source>Holes of imported boards</source>
+        <translation>가져온 기판의 구멍</translation>
+    </message>
+    <message>
+        <source>Silkscreen of imported boards</source>
+        <translation>가져온 기판의 실크스크린</translation>
+    </message>
+    <message>
+        <source>Stand-ins for missing board parts</source>
+        <translation>누락된 기판 부품의 대체 항목</translation>
+    </message>
+    <message>
+        <source>Link imported designs</source>
+        <translation>가져온 설계 연결</translation>
+    </message>
+    <message>
+        <source>History of imported assembly parts</source>
+        <translation>가져온 조립품 부품의 이력</translation>
+    </message>
+    <message>
+        <source>Convert inserted meshes to solids</source>
+        <translation>삽입한 메시를 솔리드로 변환</translation>
+    </message>
+    <message>
+        <source>Move inserted meshes to the origin</source>
+        <translation>삽입한 메시를 원점으로 이동</translation>
+    </message>
+    <message>
+        <source>Autosave</source>
+        <translation>자동 저장</translation>
+    </message>
+    <message>
+        <source>Autosave interval</source>
+        <translation>자동 저장 간격</translation>
+    </message>
+    <message>
+        <source>Open in the current window</source>
+        <translation>현재 창에서 열기</translation>
+    </message>
+    <message>
+        <source>Open designs in</source>
+        <translation>설계를 여는 위치</translation>
+    </message>
+    <message>
+        <source>Quit when the last window closes</source>
+        <translation>마지막 창을 닫으면 종료</translation>
+    </message>
+    <message>
+        <source>Lock open designs</source>
+        <translation>열린 설계 잠그기</translation>
+    </message>
+    <message>
+        <source>Idle after</source>
+        <translation>유휴 전환 시간</translation>
+    </message>
+    <message>
+        <source>Where new designs are saved</source>
+        <translation>새 설계를 저장하는 위치</translation>
+    </message>
+    <message>
+        <source>New design preset</source>
+        <translation>새 설계의 사전 설정</translation>
+    </message>
+    <message>
+        <source>Ground first component</source>
+        <translation>첫 구성요소 고정</translation>
+    </message>
+    <message>
+        <source>At start</source>
+        <translation>시작할 때</translation>
+    </message>
+    <message>
+        <source>Order of switching designs</source>
+        <translation>설계 전환 순서</translation>
+    </message>
+    <message>
+        <source>Own design presets</source>
+        <translation>사용자 설계 사전 설정</translation>
+    </message>
+    <message>
+        <source>Start page at launch</source>
+        <translation>실행할 때 시작 페이지</translation>
+    </message>
+    <message>
+        <source>Extrude starts with</source>
+        <translation>돌출 시작 작업</translation>
+    </message>
+    <message>
+        <source>Default distance</source>
+        <translation>기본 거리</translation>
+    </message>
+    <message>
+        <source>Ctrl hides the preview</source>
+        <translation>Ctrl로 미리보기 숨기기</translation>
+    </message>
+    <message>
+        <source>Drop-down lists in Extrude</source>
+        <translation>돌출의 드롭다운 목록</translation>
+    </message>
+    <message>
+        <source>Suppliers&apos; region</source>
+        <translation>공급업체 지역</translation>
+    </message>
+    <message>
+        <source>Suppliers&apos; shops</source>
+        <translation>공급업체 상점</translation>
+    </message>
+    <message>
+        <source>Textures from the internet</source>
+        <translation>인터넷의 텍스처</translation>
+    </message>
+    <message>
+        <source>Texture resolution</source>
+        <translation>텍스처 해상도</translation>
+    </message>
+    <message>
+        <source>3D Print saves to a folder only</source>
+        <translation>3D 인쇄를 폴더에만 저장</translation>
+    </message>
+    <message>
+        <source>3D Print format</source>
+        <translation>3D 인쇄 형식</translation>
+    </message>
+    <message>
+        <source>3D Print refinement</source>
+        <translation>3D 인쇄 정밀도</translation>
+    </message>
+    <message>
+        <source>3D Print surface deviation</source>
+        <translation>3D 인쇄 표면 편차</translation>
+    </message>
+    <message>
+        <source>3D Print normal deviation</source>
+        <translation>3D 인쇄 법선 편차</translation>
+    </message>
+    <message>
+        <source>Reuse the slicer&apos;s window</source>
+        <translation>슬라이서 창 재사용</translation>
+    </message>
+    <message>
+        <source>Merge into One Part</source>
+        <translation>하나의 부품으로 병합</translation>
+    </message>
+    <message>
+        <source>Advanced print settings</source>
+        <translation>고급 출력 설정</translation>
+    </message>
+    <message>
+        <source>Print analysis</source>
+        <translation>인쇄 분석</translation>
+    </message>
+    <message>
+        <source>Own hole presets</source>
+        <translation>사용자 구멍 사전 설정</translation>
+    </message>
+    <message>
+        <source>Keyboard shortcut</source>
+        <translation>키보드 단축키</translation>
+    </message>
+    <message>
+        <source>Navigation bar&apos;s commands</source>
+        <translation>탐색 모음의 명령</translation>
+    </message>
+    <message>
+        <source>Toolbar and menu changes</source>
+        <translation>도구 모음 및 메뉴 변경 사항</translation>
+    </message>
+    <message>
+        <source>Quick-access toolbar</source>
+        <translation>빠른 실행 도구 모음</translation>
+    </message>
+    <message>
+        <source>Quick-access commands</source>
+        <translation>빠른 실행 명령</translation>
+    </message>
+    <message>
+        <source>Quick-access toolbar&apos;s commands</source>
+        <translation>빠른 실행 도구 모음의 명령</translation>
+    </message>
+    <message>
+        <source>Quick-access toolbar taken over</source>
+        <translation>빠른 실행 도구 모음을 이어받음</translation>
+    </message>
+    <message>
+        <source>Pinned recent commands</source>
+        <translation>고정한 최근 명령</translation>
+    </message>
+    <message>
+        <source>Order of recent commands</source>
+        <translation>최근 명령의 정렬 순서</translation>
+    </message>
+    <message>
+        <source>Scale to the first dimension</source>
+        <translation>첫 치수에 맞춰 축척 조정</translation>
+    </message>
+    <message>
+        <source>Click adds to the selection in sketches</source>
+        <translation>스케치에서 클릭으로 선택에 추가</translation>
+    </message>
+    <message>
+        <source>Esc leaves an unchanged sketch</source>
+        <translation>Esc 키로 변경하지 않은 스케치 종료</translation>
+    </message>
+    <message>
+        <source>Show profiles when a sketch opens</source>
+        <translation>스케치를 열 때 프로파일 표시</translation>
+    </message>
+    <message>
+        <source>Project the face&apos;s edges</source>
+        <translation>면의 모서리 투영</translation>
+    </message>
+    <message>
+        <source>Projected geometry</source>
+        <translation>투영 형상</translation>
+    </message>
+    <message>
+        <source>Hide used sketches</source>
+        <translation>사용한 스케치 숨기기</translation>
+    </message>
+    <message>
+        <source>Fit when a sketch is edited</source>
+        <translation>스케치를 편집할 때 화면 맞춤</translation>
+    </message>
+    <message>
+        <source>Fit zoom</source>
+        <translation>화면 맞춤 확대 배율</translation>
+    </message>
+    <message>
+        <source>Look at the sketch when it opens</source>
+        <translation>스케치를 열 때 바라보기</translation>
+    </message>
+    <message>
+        <source>Circle dimension</source>
+        <translation>원 치수</translation>
+    </message>
+    <message>
+        <source>Own style of constrained curves</source>
+        <translation>구속 곡선의 사용자 스타일</translation>
+    </message>
+    <message>
+        <source>Constrained curve color</source>
+        <translation>구속 곡선 색상</translation>
+    </message>
+    <message>
+        <source>Constrained curve width</source>
+        <translation>구속 곡선 너비</translation>
+    </message>
+    <message>
+        <source>Fade bodies</source>
+        <translation>바디 흐리기</translation>
+    </message>
+    <message>
+        <source>Show viewport size</source>
+        <translation>뷰포트 크기 표시</translation>
+    </message>
+    <message>
+        <source>Hide planes while sketching</source>
+        <translation>스케치하는 동안 평면 숨기기</translation>
+    </message>
+    <message>
+        <source>Show sketch points</source>
+        <translation>스케치 점 표시</translation>
+    </message>
+    <message>
+        <source>Show center points</source>
+        <translation>중심점 표시</translation>
+    </message>
+    <message>
+        <source>Show Autoselect after sketching</source>
+        <translation>스케치 완료 후 자동 선택 표시</translation>
+    </message>
+    <message>
+        <source>Link projected geometry</source>
+        <translation>투영 형상 연결</translation>
+    </message>
+    <message>
+        <source>Add constraints while drawing</source>
+        <translation>그리는 동안 구속조건 추가</translation>
+    </message>
+    <message>
+        <source>Project body references as construction</source>
+        <translation>바디 참조를 보조 형상으로 투영</translation>
+    </message>
+    <message>
+        <source>Profile fill color</source>
+        <translation>프로파일 채우기 색상</translation>
+    </message>
+    <message>
+        <source>Profile fill opacity</source>
+        <translation>프로파일 채우기 불투명도</translation>
+    </message>
+    <message>
+        <source>Keep the selection after a constraint</source>
+        <translation>구속조건 후 선택 유지</translation>
+    </message>
+    <message>
+        <source>Projected curve width</source>
+        <translation>투영 곡선 굵기</translation>
+    </message>
+    <message>
+        <source>Construction curve color</source>
+        <translation>보조 곡선 색상</translation>
+    </message>
+    <message>
+        <source>Key that pauses alignment hints</source>
+        <translation>정렬 힌트를 일시 중지하는 키</translation>
+    </message>
+    <message>
+        <source>Dark value fields</source>
+        <translation>어두운 값 필드</translation>
+    </message>
+    <message>
+        <source>Value field width</source>
+        <translation>값 필드 너비</translation>
+    </message>
+    <message>
+        <source>Snap to alignment guides</source>
+        <translation>정렬 안내선에 스냅</translation>
+    </message>
+    <message>
+        <source>Hide construction geometry of finished sketches</source>
+        <translation>완료된 스케치의 보조 형상 숨기기</translation>
+    </message>
+    <message>
+        <source>Decimals of sketch angles</source>
+        <translation>스케치 각도의 소수 자릿수</translation>
+    </message>
+    <message>
+        <source>Trim zeros of sketch angles</source>
+        <translation>스케치 각도의 끝자리 0 제거</translation>
+    </message>
+    <message>
+        <source>Trim zeros of sketch lengths</source>
+        <translation>스케치 길이의 끝자리 0 제거</translation>
+    </message>
+    <message>
+        <source>Sketch axes</source>
+        <translation>스케치 축</translation>
+    </message>
+    <message>
+        <source>Sketch constraints shown</source>
+        <translation>표시할 스케치 구속조건</translation>
+    </message>
+    <message>
+        <source>Sketch dimensions shown</source>
+        <translation>표시할 스케치 치수</translation>
+    </message>
+    <message>
+        <source>Sketch points shown</source>
+        <translation>표시할 스케치 점</translation>
+    </message>
+    <message>
+        <source>Sketch open ends shown</source>
+        <translation>표시할 스케치의 열린 끝</translation>
+    </message>
+    <message>
+        <source>Sketch curvature comb</source>
+        <translation>스케치 곡률 빗</translation>
+    </message>
+    <message>
+        <source>Sketch dimension text</source>
+        <translation>스케치 치수 텍스트</translation>
+    </message>
+    <message>
+        <source>Point alignment</source>
+        <translation>점 정렬</translation>
+    </message>
+    <message>
+        <source>3D sketch curvature comb</source>
+        <translation>3D 스케치 곡률 빗</translation>
+    </message>
+    <message>
+        <source>Sketch pen pointer</source>
+        <translation>스케치 펜 포인터</translation>
+    </message>
+    <message>
+        <source>Sketch precision cross</source>
+        <translation>스케치 정밀 십자</translation>
+    </message>
+    <message>
+        <source>Always show corners</source>
+        <translation>항상 코너 표시</translation>
+    </message>
+    <message>
+        <source>Corner dot size</source>
+        <translation>코너 점 크기</translation>
+    </message>
+    <message>
+        <source>Preview views while placing</source>
+        <translation>배치하는 동안 뷰 미리 보기</translation>
+    </message>
+    <message>
+        <source>Classic drafting selection</source>
+        <translation>클래식 제도 선택</translation>
+    </message>
+    <message>
+        <source>Drafting backgrounds</source>
+        <translation>제도 배경</translation>
+    </message>
+    <message>
+        <source>Create Drawing&apos;s last choices</source>
+        <translation>도면 생성의 마지막 선택 사항</translation>
+    </message>
+    <message>
+        <source>Joint&apos;s component</source>
+        <translation>조인트의 구성요소</translation>
+    </message>
+    <message>
+        <source>Warn when no component is grounded</source>
+        <translation>고정된 구성요소가 없으면 경고</translation>
+    </message>
+    <message>
+        <source>Joint names by type</source>
+        <translation>유형별 조인트 이름</translation>
+    </message>
+    <message>
+        <source>Joint names follow the type</source>
+        <translation>조인트 이름이 유형을 따름</translation>
+    </message>
+    <message>
+        <source>Motion link names by type</source>
+        <translation>유형별 모션 링크 이름</translation>
+    </message>
+    <message>
+        <source>Motion link names follow the type</source>
+        <translation>모션 링크 이름이 유형을 따름</translation>
+    </message>
+    <message>
+        <source>Ask to activate a component</source>
+        <translation>구성요소를 활성화할지 묻기</translation>
+    </message>
+    <message>
+        <source>Warn after a drag</source>
+        <translation>드래그한 후 경고</translation>
+    </message>
+    <message>
+        <source>Component activation action</source>
+        <translation>구성요소 활성화 동작</translation>
+    </message>
+    <message>
+        <source>Edit in Place from a linked component&apos;s row</source>
+        <translation>연결된 구성요소의 행에서 제자리 편집</translation>
+    </message>
+    <message>
+        <source>Library sources</source>
+        <translation>라이브러리 소스</translation>
+    </message>
+    <message>
+        <source>Fetch libraries with git</source>
+        <translation>git으로 라이브러리 가져오기</translation>
+    </message>
+    <message>
+        <source>Docked panels</source>
+        <translation>도킹된 패널</translation>
+    </message>
+    <message>
+        <source>Left column&apos;s split</source>
+        <translation>왼쪽 열의 분할</translation>
+    </message>
+    <message>
+        <source>Command panel width</source>
+        <translation>명령 패널 너비</translation>
+    </message>
+    <message>
+        <source>Browser width</source>
+        <translation>브라우저 너비</translation>
+    </message>
+    <message>
+        <source>Inspector width</source>
+        <translation>검사기 너비</translation>
+    </message>
+    <message>
+        <source>Projects card width</source>
+        <translation>프로젝트 카드 너비</translation>
+    </message>
+    <message>
+        <source>Projects panel width</source>
+        <translation>프로젝트 패널 너비</translation>
+    </message>
+    <message>
+        <source>Projects panel</source>
+        <translation>프로젝트 패널</translation>
+    </message>
+    <message>
+        <source>Projects panel in the top bar</source>
+        <translation>위쪽 모음의 프로젝트 패널</translation>
+    </message>
+    <message>
+        <source>Drawing panel width</source>
+        <translation>도면 패널 너비</translation>
+    </message>
+    <message>
+        <source>Configuration card folded</source>
+        <translation>구성 카드 접힘</translation>
+    </message>
+    <message>
+        <source>Timeline hidden</source>
+        <translation>타임라인 숨김</translation>
+    </message>
+    <message>
+        <source>Toolbar panel hidden</source>
+        <translation>도구 모음 패널 숨김</translation>
+    </message>
+    <message>
+        <source>Command search width</source>
+        <translation>명령 검색 너비</translation>
+    </message>
+    <message>
+        <source>Default</source>
+        <translation>기본값</translation>
+    </message>
+    <message>
+        <source>On</source>
+        <translation>켜짐</translation>
+    </message>
+    <message>
+        <source>Off</source>
+        <translation>꺼짐</translation>
+    </message>
+    <message>
+        <source>None</source>
+        <translation>없음</translation>
+    </message>
+    <message>
+        <source>Custom</source>
+        <translation>사용자 지정</translation>
+    </message>
+</context>
+<context>
     <name>Settings</name>
+    <message>
+        <source>My Library&apos;s folder could not be written.</source>
+        <translation>내 라이브러리의 폴더에 쓸 수 없습니다.</translation>
+    </message>
     <message>
         <source>Preferences</source>
         <translation>설정</translation>
@@ -42489,6 +46516,10 @@ Kept together, the components get: %2</source>
     <message>
         <source>Library sources</source>
         <translation>라이브러리 소스</translation>
+    </message>
+    <message>
+        <source>My Library: symbols and thread sizes</source>
+        <translation>내 라이브러리: 기호 및 나사산 크기</translation>
     </message>
     <message>
         <source>Recent files</source>
@@ -42548,6 +46579,506 @@ Kept together, the components get: %2</source>
     <message>
         <source>Sheet Height</source>
         <translation>시트 높이</translation>
+    </message>
+</context>
+<context>
+    <name>SimulationAero</name>
+    <message>
+        <source>The balance is not known: give the bodies materials or type a mass.</source>
+        <translation>균형을 알 수 없습니다. 바디에 재질을 지정하거나 질량을 입력하세요.</translation>
+    </message>
+    <message>
+        <source>Stable: the center of gravity is %1 in front of the neutral point, %2 % of the mean chord.</source>
+        <translation>안정: 무게중심이 중립점보다 %1 앞에 있습니다. 평균 시위의 %2 %입니다.</translation>
+    </message>
+    <message>
+        <source>Not stable: the center of gravity is %1 behind the neutral point, %2 % of the mean chord.</source>
+        <translation>불안정: 무게중심이 중립점보다 %1 뒤에 있습니다. 평균 시위의 %2 %입니다.</translation>
+    </message>
+    <message>
+        <source>Lift %1, drag %2, lift-to-drag ratio %3</source>
+        <translation>양력 %1, 항력 %2, 양항비 %3</translation>
+    </message>
+    <message>
+        <source>The lift is %1 times the weight</source>
+        <translation>양력이 무게의 %1배입니다</translation>
+    </message>
+    <message>
+        <source>%1 %2 %3</source>
+        <translation>%1 %2 %3</translation>
+    </message>
+    <message>
+        <source>nose up</source>
+        <translation>기수 올림</translation>
+    </message>
+    <message>
+        <source>nose down</source>
+        <translation>기수 내림</translation>
+    </message>
+    <message>
+        <source>rolls to the right</source>
+        <translation>오른쪽으로 롤</translation>
+    </message>
+    <message>
+        <source>rolls to the left</source>
+        <translation>왼쪽으로 롤</translation>
+    </message>
+    <message>
+        <source>nose to the right</source>
+        <translation>기수 오른쪽</translation>
+    </message>
+    <message>
+        <source>nose to the left</source>
+        <translation>기수 왼쪽</translation>
+    </message>
+    <message>
+        <source>Balanced: nothing turns the aircraft</source>
+        <translation>균형 상태: 항공기를 회전시키는 힘이 없습니다</translation>
+    </message>
+    <message>
+        <source>Turning: %1</source>
+        <translation>회전 중: %1</translation>
+    </message>
+    <message>
+        <source>A part of the aircraft is past its stall</source>
+        <translation>항공기의 일부가 실속을 넘었습니다</translation>
+    </message>
+    <message>
+        <source>The part nearest to its stall has %1 % of its lift left</source>
+        <translation>실속에 가장 가까운 부분에 양력 여유가 %1 % 남아 있습니다</translation>
+    </message>
+    <message>
+        <source>Neutral point</source>
+        <translation>중립점</translation>
+    </message>
+    <message>
+        <source>Center of gravity</source>
+        <translation>무게중심</translation>
+    </message>
+    <message>
+        <source>Wanted center of gravity</source>
+        <translation>목표 무게중심</translation>
+    </message>
+    <message>
+        <source>%1 %2, angle of attack %3°</source>
+        <translation>%1 %2, 받음각 %3°</translation>
+    </message>
+    <message>
+        <source>%1, %2 %: chord %3 %4, twist %5°</source>
+        <translation>%1, %2 %: 시위 %3 %4, 비틀림 %5°</translation>
+    </message>
+</context>
+<context>
+    <name>SimulationFatigue</name>
+    <message>
+        <source>%1 or more</source>
+        <translation>%1 이상</translation>
+    </message>
+    <message>
+        <source>without end</source>
+        <translation>무한</translation>
+    </message>
+    <message>
+        <source>under one cycle</source>
+        <translation>1사이클 미만</translation>
+    </message>
+    <message>
+        <source>over %1</source>
+        <translation>%1 초과</translation>
+    </message>
+    <message>
+        <source>Smooth specimen&apos;s endurance limit</source>
+        <translation>평활 시편의 내구 한도</translation>
+    </message>
+    <message>
+        <source>Surface finish</source>
+        <translation>표면 마감</translation>
+    </message>
+    <message>
+        <source>Size</source>
+        <translation>크기</translation>
+    </message>
+    <message>
+        <source>Kind of loading</source>
+        <translation>하중 종류</translation>
+    </message>
+    <message>
+        <source>Reliability</source>
+        <translation>신뢰도</translation>
+    </message>
+    <message>
+        <source>Notch</source>
+        <translation>노치</translation>
+    </message>
+    <message>
+        <source>Part&apos;s endurance limit</source>
+        <translation>부품의 내구 한도</translation>
+    </message>
+    <message>
+        <source>Life</source>
+        <translation>수명</translation>
+    </message>
+    <message>
+        <source>Lasts the load cycles</source>
+        <translation>하중 사이클을 견딤</translation>
+    </message>
+    <message>
+        <source>%1 times</source>
+        <translation>%1배</translation>
+    </message>
+    <message>
+        <source>Damage</source>
+        <translation>손상도</translation>
+    </message>
+    <message>
+        <source>Fatigue safety factor</source>
+        <translation>피로 안전계수</translation>
+    </message>
+    <message>
+        <source>Safety factor against yielding</source>
+        <translation>항복에 대한 안전계수</translation>
+    </message>
+    <message>
+        <source>Largest von Mises stress</source>
+        <translation>최대 폰 미제스 응력</translation>
+    </message>
+    <message>
+        <source>Material</source>
+        <translation>재질</translation>
+    </message>
+    <message>
+        <source>Cycles</source>
+        <translation>사이클</translation>
+    </message>
+    <message>
+        <source>Amplitude</source>
+        <translation>진폭</translation>
+    </message>
+    <message>
+        <source>Mean</source>
+        <translation>평균</translation>
+    </message>
+    <message>
+        <source>Smooth specimen</source>
+        <translation>평활 시편</translation>
+    </message>
+    <message>
+        <source>Part</source>
+        <translation>부품</translation>
+    </message>
+    <message>
+        <source>Stress amplitude (%1)</source>
+        <translation>응력 진폭(%1)</translation>
+    </message>
+</context>
+<context>
+    <name>SimulationFlight</name>
+    <message>
+        <source>Shown %1 times faster than it is.</source>
+        <translation>실제보다 %1배 빠르게 표시합니다.</translation>
+    </message>
+    <message>
+        <source>Shown %1 times slower than it is.</source>
+        <translation>실제보다 %1배 느리게 표시합니다.</translation>
+    </message>
+    <message>
+        <source>Stalled</source>
+        <translation>실속</translation>
+    </message>
+    <message>
+        <source>The flight ended: its motion became too fast to compute.</source>
+        <translation>비행이 끝났습니다. 움직임이 너무 빨라져 계산할 수 없습니다.</translation>
+    </message>
+    <message>
+        <source>The aircraft hit the ground at %1 %2.</source>
+        <translation>항공기가 %1 %2에서 지면에 부딪혔습니다.</translation>
+    </message>
+</context>
+<context>
+    <name>SimulationInfill</name>
+    <message numerus="yes">
+        <source>%n wall loop(s)</source>
+        <translation>
+            <numerusform>벽 루프 %n개</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>none</source>
+        <translation>없음</translation>
+    </message>
+    <message>
+        <source>%1 %: %2 % of the infill</source>
+        <extracomment>%1 a zone&apos;s infill density, %2 its share of the infill&apos;s volume.</extracomment>
+        <translation>%1 %: 채움의 %2 %</translation>
+    </message>
+    <message>
+        <source>%1: no interior left</source>
+        <translation>%1: 내부가 남지 않음</translation>
+    </message>
+    <message>
+        <source>%1: heavier than the budget</source>
+        <translation>%1: 허용 질량 초과</translation>
+    </message>
+    <message>
+        <source>%1 (chosen)</source>
+        <translation>%1(선택됨)</translation>
+    </message>
+    <message>
+        <source>%1: infill %2 %, stiffness %3, safety %4 material, %5 layers</source>
+        <extracomment>%1 the wall loops, %2 the mean infill density, %3 the stiffness beside the uniform infill&apos;s (1), %4 and %5 the lowest safety factors.</extracomment>
+        <translation>%1: 채움 %2 %, 강성 %3, 안전계수 재질 %4, 층간 %5</translation>
+    </message>
+    <message>
+        <source>%1 % stiffer than uniform %2 % infill of the same mass</source>
+        <extracomment>%1 percent, %2 the uniform infill&apos;s density.</extracomment>
+        <translation>같은 질량의 균일한 %2 % 채움보다 강성이 %1 % 높습니다</translation>
+    </message>
+    <message>
+        <source>%1 % less stiff than uniform %2 % infill of the same mass</source>
+        <translation>같은 질량의 균일한 %2 % 채움보다 강성이 %1 % 낮습니다</translation>
+    </message>
+    <message>
+        <source>Material safety factor %1, lower than the uniform infill&apos;s %2</source>
+        <translation>재질 안전계수 %1, 균일한 채움의 %2보다 낮음</translation>
+    </message>
+    <message>
+        <source>Material safety factor %1, uniform infill %2</source>
+        <translation>재질 안전계수 %1, 균일한 채움 %2</translation>
+    </message>
+    <message>
+        <source>Layer adhesion safety factor %1, lower than the uniform infill&apos;s %2</source>
+        <translation>층간 접착 안전계수 %1, 균일한 채움의 %2보다 낮음</translation>
+    </message>
+    <message>
+        <source>Layer adhesion safety factor %1, uniform infill %2</source>
+        <translation>층간 접착 안전계수 %1, 균일한 채움 %2</translation>
+    </message>
+    <message>
+        <source>Estimated mass %1 g, filament %2 m</source>
+        <extracomment>%1 grams, %2 meters of filament.</extracomment>
+        <translation>예상 질량 %1 g, 필라멘트 %2 m</translation>
+    </message>
+    <message>
+        <source>Optimized infill: %1</source>
+        <translation>최적화된 채움: %1</translation>
+    </message>
+    <message>
+        <source>Wall loops tried:</source>
+        <translation>시험한 벽 루프:</translation>
+    </message>
+    <message>
+        <source>Stopped before the last count: Solve tries them all</source>
+        <translation>마지막 개수 전에 중지되었습니다. 계산을 실행하면 모두 시험합니다</translation>
+    </message>
+    <message>
+        <source>infill with %1 (%2 of %3), iteration %4</source>
+        <extracomment>%1 the wall loops tried now, %2 its number among the %3 counts, %4 the design iteration.</extracomment>
+        <translation>%1 채움(%3개 중 %2번째), 반복 %4</translation>
+    </message>
+</context>
+<context>
+    <name>SimulationLegend</name>
+    <message>
+        <source>%1 or more</source>
+        <translation>%1 이상</translation>
+    </message>
+    <message>
+        <source>Min %1</source>
+        <translation>최소 %1</translation>
+    </message>
+    <message>
+        <source>Max %1</source>
+        <translation>최대 %1</translation>
+    </message>
+    <message>
+        <source>Min not shown %1</source>
+        <translation>최소 표시 안 됨 %1</translation>
+    </message>
+    <message>
+        <source>Min inside %1</source>
+        <translation>최소 내부 %1</translation>
+    </message>
+    <message>
+        <source>Max not shown %1</source>
+        <translation>최대 표시 안 됨 %1</translation>
+    </message>
+    <message>
+        <source>Max inside %1</source>
+        <translation>최대 내부 %1</translation>
+    </message>
+    <message>
+        <source>lowest not shown: %1</source>
+        <translation>최저값 표시 안 됨: %1</translation>
+    </message>
+    <message>
+        <source>lowest inside: %1</source>
+        <translation>최저값 내부: %1</translation>
+    </message>
+    <message>
+        <source>highest not shown: %1</source>
+        <translation>최고값 표시 안 됨: %1</translation>
+    </message>
+    <message>
+        <source>highest inside: %1</source>
+        <translation>최고값 내부: %1</translation>
+    </message>
+    <message>
+        <source>%1 not reached</source>
+        <translation>%1에 도달하지 않음</translation>
+    </message>
+    <message>
+        <source>%1 no value</source>
+        <translation>%1 값 없음</translation>
+    </message>
+    <message>
+        <source>%1 outside the bodies</source>
+        <translation>%1 바디 밖</translation>
+    </message>
+    <message>
+        <source>%1 cycles</source>
+        <translation>%1사이클</translation>
+    </message>
+    <message>
+        <source>%1; beside: %2</source>
+        <translation>%1, 비교: %2</translation>
+    </message>
+    <message>
+        <source>Out of date: the design changed</source>
+        <translation>최신 상태가 아님: 설계가 변경됨</translation>
+    </message>
+    <message>
+        <source>Deformation ×%1</source>
+        <translation>변형 ×%1</translation>
+    </message>
+    <message>
+        <source>Undeformed</source>
+        <translation>변형 전</translation>
+    </message>
+    <message>
+        <source>; fixed range</source>
+        <translation>; 고정 범위</translation>
+    </message>
+    <message>
+        <source>; %1 bands</source>
+        <translation>; 색 구간 %1개</translation>
+    </message>
+    <message>
+        <source>; gray: not known</source>
+        <translation>; 회색: 알 수 없음</translation>
+    </message>
+    <message>
+        <source>; out of date: the design changed</source>
+        <translation>; 최신 상태가 아님: 설계가 변경됨</translation>
+    </message>
+    <message>
+        <source>%1 to %2</source>
+        <translation>%1 ~ %2</translation>
+    </message>
+    <message>
+        <source>%1 to %2; %3</source>
+        <translation>%1 ~ %2; %3</translation>
+    </message>
+</context>
+<context>
+    <name>SimulationMesh</name>
+    <message>
+        <source>Every load case watched; %1 changed the most</source>
+        <translation>모든 하중 케이스를 확인했으며 %1의 변화가 가장 컸습니다</translation>
+    </message>
+    <message>
+        <source>Still finer meshes would change it by about %1 %</source>
+        <translation>메시를 더 세분화하면 약 %1 % 달라질 수 있습니다</translation>
+    </message>
+    <message>
+        <source>A finer mesh could not be solved. The results are of the last one that was: %1</source>
+        <translation>더 세밀한 메시는 계산할 수 없었습니다. 결과는 마지막으로 계산된 메시의 것입니다: %1</translation>
+    </message>
+    <message>
+        <source>The mesh did not become finer where the result is read. Give the faces there a local size in Mesh Settings.</source>
+        <translation>결과를 읽는 위치의 메시가 더 세밀해지지 않았습니다. 메시 설정에서 그곳의 면에 국부 크기를 지정하세요.</translation>
+    </message>
+</context>
+<context>
+    <name>SimulationModes</name>
+    <message>
+        <source>%1: ×%2, reversed</source>
+        <translation>%1: ×%2, 반대 방향</translation>
+    </message>
+    <message>
+        <source>%1: ×%2</source>
+        <translation>%1: ×%2</translation>
+    </message>
+    <message>
+        <source>%1: %2 Hz, rigid</source>
+        <translation>%1: %2 Hz, 강체</translation>
+    </message>
+    <message>
+        <source>%1: %2 Hz</source>
+        <translation>%1: %2 Hz</translation>
+    </message>
+    <message>
+        <source>No buckling in the direction of the loads up to ×%1.</source>
+        <translation>하중 방향으로 ×%1까지 좌굴이 없습니다.</translation>
+    </message>
+    <message>
+        <source>The multipliers are upper bounds, for a perfect shape that does not yield. Thin shells often buckle at a third of them.</source>
+        <translation>배수는 항복하지 않는 완벽한 형상에 대한 상한값입니다. 얇은 쉘은 그 3분의 1에서 좌굴하는 경우가 많습니다.</translation>
+    </message>
+</context>
+<context>
+    <name>SimulationNotice</name>
+    <message>
+        <source>MitCad Simulate is experimental: its results can be wrong. Do not size a real part, wing or machine by them alone. Check them by hand or with another program.</source>
+        <translation>MitCad 시뮬레이션은 실험적인 기능입니다. 결과가 틀릴 수 있습니다. 이 결과만으로 실제 부품, 날개 또는 기계의 치수를 정하지 마세요. 직접 계산하거나 다른 프로그램으로 확인하세요.</translation>
+    </message>
+    <message>
+        <source>MitCad Simulate is experimental: its results can be wrong. Do not size a real aircraft by them alone. Check them by hand or with another program.</source>
+        <translation>MitCad 시뮬레이션은 실험적인 기능입니다. 결과가 틀릴 수 있습니다. 이 결과만으로 실제 항공기의 치수를 정하지 마세요. 직접 계산하거나 다른 프로그램으로 확인하세요.</translation>
+    </message>
+    <message>
+        <source>Experimental: check these results</source>
+        <translation>실험적 기능: 이 결과를 확인하세요</translation>
+    </message>
+</context>
+<context>
+    <name>SimulationSteps</name>
+    <message>
+        <source>%1 %</source>
+        <translation>%1 %</translation>
+    </message>
+    <message>
+        <source>%1: %2</source>
+        <translation>%1: %2</translation>
+    </message>
+    <message numerus="yes">
+        <source>%1 to %2: %n iteration(s), residuals %3</source>
+        <translation>
+            <numerusform>%1 ~ %2: 반복 %n회, 잔차 %3</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>%1 to %2: did not converge, residuals %3</source>
+        <translation>%1 ~ %2: 수렴하지 않음, 잔차 %3</translation>
+    </message>
+    <message>
+        <source>%1: %2 %3</source>
+        <translation>%1: %2 %3</translation>
+    </message>
+    <message>
+        <source>Displacement (%1)</source>
+        <translation>변위(%1)</translation>
+    </message>
+    <message>
+        <source>Load (%)</source>
+        <translation>하중(%)</translation>
+    </message>
+    <message>
+        <source>Largest von Mises stress %1 %2: %3 % of the tensile strength there (%4 %2)</source>
+        <translation>최대 폰 미제스 응력 %1 %2: 해당 위치 인장 강도(%4 %2)의 %3 %</translation>
+    </message>
+    <message>
+        <source>Lowest tensile strength over the stress: %1</source>
+        <translation>응력 대비 최저 인장 강도 비율: %1</translation>
     </message>
 </context>
 <context>
@@ -43582,6 +48113,336 @@ Kept together, the components get: %2</source>
     </message>
 </context>
 <context>
+    <name>Symbol</name>
+    <message>
+        <source>Electrical</source>
+        <translation>전기</translation>
+    </message>
+    <message>
+        <source>Conductors</source>
+        <translation>도체</translation>
+    </message>
+    <message>
+        <source>Protection</source>
+        <translation>보호</translation>
+    </message>
+    <message>
+        <source>Switching</source>
+        <translation>개폐</translation>
+    </message>
+    <message>
+        <source>Controls</source>
+        <translation>조작</translation>
+    </message>
+    <message>
+        <source>Machines and Supplies</source>
+        <translation>기계 및 전원</translation>
+    </message>
+    <message>
+        <source>Components</source>
+        <translation>부품</translation>
+    </message>
+    <message>
+        <source>Pneumatic</source>
+        <translation>공압</translation>
+    </message>
+    <message>
+        <source>Supply</source>
+        <translation>공급</translation>
+    </message>
+    <message>
+        <source>Air Preparation</source>
+        <translation>공기 처리</translation>
+    </message>
+    <message>
+        <source>Flow Valves</source>
+        <translation>유량 밸브</translation>
+    </message>
+    <message>
+        <source>Directional Valves</source>
+        <translation>방향 제어 밸브</translation>
+    </message>
+    <message>
+        <source>Actuation</source>
+        <translation>작동</translation>
+    </message>
+    <message>
+        <source>Drives</source>
+        <translation>구동</translation>
+    </message>
+    <message>
+        <source>Vacuum</source>
+        <translation>진공</translation>
+    </message>
+    <message>
+        <source>Conductor Junction</source>
+        <translation>도체 접속</translation>
+    </message>
+    <message>
+        <source>Terminal</source>
+        <translation>단자</translation>
+    </message>
+    <message>
+        <source>Earth</source>
+        <translation>접지</translation>
+    </message>
+    <message>
+        <source>Protective Earth</source>
+        <translation>보호 접지</translation>
+    </message>
+    <message>
+        <source>Fuse</source>
+        <translation>퓨즈</translation>
+    </message>
+    <message>
+        <source>Circuit Breaker</source>
+        <translation>회로 차단기</translation>
+    </message>
+    <message>
+        <source>Residual Current Device</source>
+        <translation>누전 차단기</translation>
+    </message>
+    <message>
+        <source>Overload Relay</source>
+        <translation>과부하 계전기</translation>
+    </message>
+    <message>
+        <source>Contactor and Relay Coil</source>
+        <translation>접촉기 및 계전기 코일</translation>
+    </message>
+    <message>
+        <source>Make Contact</source>
+        <translation>a접점</translation>
+    </message>
+    <message>
+        <source>Break Contact</source>
+        <translation>b접점</translation>
+    </message>
+    <message>
+        <source>Changeover Contact</source>
+        <translation>c접점</translation>
+    </message>
+    <message>
+        <source>Isolator</source>
+        <translation>단로기</translation>
+    </message>
+    <message>
+        <source>Push Button</source>
+        <translation>푸시 버튼</translation>
+    </message>
+    <message>
+        <source>Emergency Stop</source>
+        <translation>비상 정지</translation>
+    </message>
+    <message>
+        <source>Selector Switch</source>
+        <translation>선택 스위치</translation>
+    </message>
+    <message>
+        <source>Limit Switch</source>
+        <translation>리밋 스위치</translation>
+    </message>
+    <message>
+        <source>Proximity Switch</source>
+        <translation>근접 스위치</translation>
+    </message>
+    <message>
+        <source>Lamp</source>
+        <translation>램프</translation>
+    </message>
+    <message>
+        <source>Single-Phase Motor</source>
+        <translation>단상 모터</translation>
+    </message>
+    <message>
+        <source>Three-Phase Motor</source>
+        <translation>삼상 모터</translation>
+    </message>
+    <message>
+        <source>Transformer</source>
+        <translation>변압기</translation>
+    </message>
+    <message>
+        <source>Power Supply</source>
+        <translation>전원 공급 장치</translation>
+    </message>
+    <message>
+        <source>Battery</source>
+        <translation>배터리</translation>
+    </message>
+    <message>
+        <source>Resistor</source>
+        <translation>저항기</translation>
+    </message>
+    <message>
+        <source>Capacitor</source>
+        <translation>커패시터</translation>
+    </message>
+    <message>
+        <source>Inductor</source>
+        <translation>인덕터</translation>
+    </message>
+    <message>
+        <source>Diode</source>
+        <translation>다이오드</translation>
+    </message>
+    <message>
+        <source>LED</source>
+        <translation>LED</translation>
+    </message>
+    <message>
+        <source>Transistor</source>
+        <translation>트랜지스터</translation>
+    </message>
+    <message>
+        <source>Socket Outlet</source>
+        <translation>콘센트</translation>
+    </message>
+    <message>
+        <source>Plug</source>
+        <translation>플러그</translation>
+    </message>
+    <message>
+        <source>Pressure Source</source>
+        <translation>압력원</translation>
+    </message>
+    <message>
+        <source>Exhaust</source>
+        <translation>배기</translation>
+    </message>
+    <message>
+        <source>Silencer</source>
+        <translation>소음기</translation>
+    </message>
+    <message>
+        <source>Pressure Gauge</source>
+        <translation>압력계</translation>
+    </message>
+    <message>
+        <source>Service Unit</source>
+        <translation>서비스 유닛</translation>
+    </message>
+    <message>
+        <source>Filter</source>
+        <translation>필터</translation>
+    </message>
+    <message>
+        <source>Pressure Regulator</source>
+        <translation>압력 조절기</translation>
+    </message>
+    <message>
+        <source>Lubricator</source>
+        <translation>윤활기</translation>
+    </message>
+    <message>
+        <source>Shut-Off Valve</source>
+        <translation>차단 밸브</translation>
+    </message>
+    <message>
+        <source>Check Valve</source>
+        <translation>체크 밸브</translation>
+    </message>
+    <message>
+        <source>Throttle Valve</source>
+        <translation>스로틀 밸브</translation>
+    </message>
+    <message>
+        <source>One-Way Flow Control Valve</source>
+        <translation>한 방향 유량 제어 밸브</translation>
+    </message>
+    <message>
+        <source>Quick Exhaust Valve</source>
+        <translation>급속 배기 밸브</translation>
+    </message>
+    <message>
+        <source>Shuttle Valve</source>
+        <translation>셔틀 밸브</translation>
+    </message>
+    <message>
+        <source>2/2 Valve</source>
+        <translation>2/2 밸브</translation>
+    </message>
+    <message>
+        <source>3/2 Valve</source>
+        <translation>3/2 밸브</translation>
+    </message>
+    <message>
+        <source>5/2 Valve</source>
+        <translation>5/2 밸브</translation>
+    </message>
+    <message>
+        <source>5/3 Valve</source>
+        <translation>5/3 밸브</translation>
+    </message>
+    <message>
+        <source>Manual Actuation</source>
+        <translation>수동 작동</translation>
+    </message>
+    <message>
+        <source>Button Actuation</source>
+        <translation>버튼 작동</translation>
+    </message>
+    <message>
+        <source>Roller Actuation</source>
+        <translation>롤러 작동</translation>
+    </message>
+    <message>
+        <source>Spring Actuation</source>
+        <translation>스프링 작동</translation>
+    </message>
+    <message>
+        <source>Pilot Actuation</source>
+        <translation>파일럿 작동</translation>
+    </message>
+    <message>
+        <source>Solenoid Actuation</source>
+        <translation>솔레노이드 작동</translation>
+    </message>
+    <message>
+        <source>Single-Acting Cylinder</source>
+        <translation>단동 실린더</translation>
+    </message>
+    <message>
+        <source>Double-Acting Cylinder</source>
+        <translation>복동 실린더</translation>
+    </message>
+    <message>
+        <source>Cushioned Cylinder</source>
+        <translation>쿠션 실린더</translation>
+    </message>
+    <message>
+        <source>Rotary Actuator</source>
+        <translation>로터리 액추에이터</translation>
+    </message>
+    <message>
+        <source>Gripper</source>
+        <translation>그리퍼</translation>
+    </message>
+    <message>
+        <source>Air Motor</source>
+        <translation>공압 모터</translation>
+    </message>
+    <message>
+        <source>Vacuum Ejector</source>
+        <translation>진공 이젝터</translation>
+    </message>
+    <message>
+        <source>Suction Cup</source>
+        <translation>흡착 컵</translation>
+    </message>
+</context>
+<context>
+    <name>SymbolLibrary</name>
+    <message>
+        <source>My Library</source>
+        <translation>내 라이브러리</translation>
+    </message>
+    <message>
+        <source>This Design</source>
+        <translation>이 설계</translation>
+    </message>
+</context>
+<context>
     <name>SyncState</name>
     <message>
         <source>Waiting for the project&apos;s other server work…</source>
@@ -43664,6 +48525,193 @@ Kept together, the components get: %2</source>
     <message>
         <source>%1, last sync %2</source>
         <translation>%1, 마지막 동기화 %2</translation>
+    </message>
+</context>
+<context>
+    <name>ThermalTimes</name>
+    <message>
+        <source>Type the table as pairs of a time and a factor separated by semicolons: 0 1; 10 0.</source>
+        <translation>표를 시간과 계수의 쌍으로 입력하고 쌍을 세미콜론으로 구분하세요: 0 1; 10 0.</translation>
+    </message>
+    <message>
+        <source>Line %1 of the file is not a time and a factor.</source>
+        <translation>파일의 %1번째 줄이 시간과 계수가 아닙니다.</translation>
+    </message>
+    <message>
+        <source>The file has no lines with a time and a factor.</source>
+        <translation>파일에 시간과 계수가 있는 줄이 없습니다.</translation>
+    </message>
+    <message>
+        <source>Highest of the whole time: %1 at %2</source>
+        <translation>전체 시간 중 최고: %1, 시점 %2</translation>
+    </message>
+    <message>
+        <source>Lowest of the whole time: %1 at %2</source>
+        <translation>전체 시간 중 최저: %1, 시점 %2</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n step(s) solved, %1 times kept</source>
+        <translation>
+            <numerusform>%n단계 계산함, 시점 %1개 보관</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Canceled at %1 of %2. Solve calculates it again from the start.</source>
+        <translation>%2 중 %1에서 취소되었습니다. 계산을 실행하면 처음부터 다시 계산합니다.</translation>
+    </message>
+    <message>
+        <source>Time (%1)</source>
+        <translation>시간(%1)</translation>
+    </message>
+    <message>
+        <source>Temperature (%1)</source>
+        <translation>온도(%1)</translation>
+    </message>
+</context>
+<context>
+    <name>Trial</name>
+    <message>
+        <source>This is a trial package, but the file that says which trial it is cannot be used, so it runs as an ordinary MitCad. Install the trial again.</source>
+        <translation>이 패키지는 체험판이지만 어떤 체험판인지 알려 주는 파일을 사용할 수 없어 일반 MitCad로 실행됩니다. 체험판을 다시 설치하세요.</translation>
+    </message>
+</context>
+<context>
+    <name>TrialOffer</name>
+    <message>
+        <source>Sign &amp;In…</source>
+        <translation>로그인(&amp;I)…</translation>
+    </message>
+    <message>
+        <source>Signs in to MitCad Cloud and checks again</source>
+        <translation>MitCad Cloud에 로그인하고 다시 확인합니다</translation>
+    </message>
+    <message>
+        <source>Open Trial &amp;Terms</source>
+        <translation>체험판 약관 열기(&amp;T)</translation>
+    </message>
+    <message>
+        <source>Opens the page where the trial terms are accepted</source>
+        <translation>체험판 약관에 동의하는 페이지를 엽니다</translation>
+    </message>
+    <message>
+        <source>Open &amp;Trial Versions</source>
+        <translation>체험판 버전 열기(&amp;T)</translation>
+    </message>
+    <message>
+        <source>Opens your trial versions in MitCad Cloud</source>
+        <translation>MitCad Cloud에서 내 체험판 버전을 엽니다</translation>
+    </message>
+    <message>
+        <source>Open Release &amp;Page</source>
+        <translation>릴리스 페이지 열기(&amp;P)</translation>
+    </message>
+    <message>
+        <source>Opens the page of MitCad&apos;s releases</source>
+        <translation>MitCad 릴리스 페이지를 엽니다</translation>
+    </message>
+    <message>
+        <source>Sign in to MitCad Cloud to get newer trial versions of the channel %1.</source>
+        <translation>%1 채널의 새 체험판 버전을 받으려면 MitCad Cloud에 로그인하세요.</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud is connected without an account. Sign in with an account to get newer trial versions of the channel %1.</source>
+        <translation>MitCad Cloud에 계정 없이 연결되어 있습니다. %1 채널의 새 체험판 버전을 받으려면 계정으로 로그인하세요.</translation>
+    </message>
+    <message>
+        <source>Your account is not a member of the trial channel %1, or the channel has been removed. This trial version gets no newer versions.</source>
+        <translation>이 계정이 체험판 채널 %1의 구성원이 아니거나 채널이 제거되었습니다. 이 체험판 버전에는 새 버전이 제공되지 않습니다.</translation>
+    </message>
+    <message>
+        <source>The trial channel %1 is closed. This trial version gets no newer versions.</source>
+        <translation>체험판 채널 %1이(가) 종료되었습니다. 이 체험판 버전에는 새 버전이 제공되지 않습니다.</translation>
+    </message>
+    <message>
+        <source>Accept the trial terms in MitCad Cloud to get newer trial versions of the channel %1.</source>
+        <translation>%1 채널의 새 체험판 버전을 받으려면 MitCad Cloud에서 체험판 약관에 동의하세요.</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud gives no trial versions yet, as its trial terms have not been published.</source>
+        <translation>체험판 약관이 아직 게시되지 않아 MitCad Cloud에서 체험판 버전을 제공하지 않습니다.</translation>
+    </message>
+    <message>
+        <source>This trial version has been withdrawn, so do not rely on it for designs you need.</source>
+        <translation>이 체험판 버전은 철회되었으므로 필요한 설계에는 사용하지 마세요.</translation>
+    </message>
+    <message>
+        <source>The reason: %1</source>
+        <translation>이유: %1</translation>
+    </message>
+    <message>
+        <source>MitCad %1 has been released since this trial version was made.</source>
+        <translation>이 체험판 버전이 만들어진 후 MitCad %1이(가) 릴리스되었습니다.</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;MitCad %1&lt;/b&gt; of %2 is available (this is %3).</source>
+        <translation>%2의 &lt;b&gt;MitCad %1&lt;/b&gt;을(를) 사용할 수 있습니다(현재 버전 %3).</translation>
+    </message>
+    <message>
+        <source>It is an untested build of the trial channel %1.</source>
+        <translation>체험판 채널 %1의 테스트되지 않은 빌드입니다.</translation>
+    </message>
+    <message>
+        <source>It is a pre-release build of the trial channel %1.</source>
+        <translation>체험판 채널 %1의 시험판 빌드입니다.</translation>
+    </message>
+    <message>
+        <source>Its update information expired on %1, so MitCad does not install it; if that date has not passed, check the date of this computer.</source>
+        <translation>업데이트 정보가 %1에 만료되어 MitCad가 설치하지 않습니다. 이 날짜가 아직 지나지 않았다면 컴퓨터의 날짜를 확인하세요.</translation>
+    </message>
+    <message>
+        <source>There is no download for this computer yet.</source>
+        <translation>이 컴퓨터용 다운로드는 아직 없습니다.</translation>
+    </message>
+    <message>
+        <source>This trial version is installed for all users and does not update itself. Reinstall it for yourself only to get updates.</source>
+        <translation>이 체험판 버전은 모든 사용자용으로 설치되어 있어 자동으로 업데이트되지 않습니다. 업데이트를 받으려면 본인 전용으로 다시 설치하세요.</translation>
+    </message>
+    <message>
+        <source>Download it from your trial versions in MitCad Cloud.</source>
+        <translation>MitCad Cloud의 내 체험판 버전에서 다운로드하세요.</translation>
+    </message>
+    <message>
+        <source>You skipped this version.</source>
+        <translation>이 버전을 건너뛰었습니다.</translation>
+    </message>
+    <message>
+        <source>MitCad checks for updates once a day; Tools › Preferences turns that off.</source>
+        <translation>MitCad는 하루에 한 번 업데이트를 확인합니다. 도구 › 환경설정에서 끌 수 있습니다.</translation>
+    </message>
+    <message>
+        <source>The update check failed: %1</source>
+        <translation>업데이트를 확인하지 못했습니다: %1</translation>
+    </message>
+    <message>
+        <source>Get it from its release page; it is installed beside this trial version.</source>
+        <translation>릴리스 페이지에서 받으세요. 이 체험판 버전과 별도로 설치됩니다.</translation>
+    </message>
+    <message>
+        <source>MitCad %1 is the newest version of the trial channel %2.</source>
+        <translation>MitCad %1은(는) 체험판 채널 %2의 최신 버전입니다.</translation>
+    </message>
+    <message>
+        <source>MitCad %1 was not installed: it has been withdrawn.</source>
+        <translation>MitCad %1이(가) 설치되지 않았습니다: 철회된 버전입니다.</translation>
+    </message>
+    <message>
+        <source>MitCad %1 was not installed: the trial channel no longer has it. Check for updates again.</source>
+        <translation>MitCad %1이(가) 설치되지 않았습니다: 체험판 채널에 더 이상 없습니다. 업데이트를 다시 확인하세요.</translation>
+    </message>
+    <message>
+        <source>MitCad %1 was not installed: MitCad Cloud gave an answer this MitCad does not know.</source>
+        <translation>MitCad %1이(가) 설치되지 않았습니다: MitCad Cloud에서 이 MitCad가 알 수 없는 응답을 보냈습니다.</translation>
+    </message>
+    <message>
+        <source>MitCad %1 is an untested build. Do you want untested builds of this trial channel?</source>
+        <translation>MitCad %1은(는) 테스트되지 않은 빌드입니다. 이 체험판 채널의 테스트되지 않은 빌드를 받으시겠습니까?</translation>
+    </message>
+    <message>
+        <source>An untested build was made without running its tests. It can fail or damage a design, so keep copies of the designs you need. MitCad asks this once; your trial versions in MitCad Cloud turn untested builds off again.</source>
+        <translation>테스트되지 않은 빌드는 테스트를 실행하지 않고 만든 것입니다. 작동하지 않거나 설계를 손상시킬 수 있으므로 필요한 설계의 사본을 보관하세요. MitCad는 이 내용을 한 번만 묻습니다. MitCad Cloud의 내 체험판 버전에서 테스트되지 않은 빌드를 다시 끌 수 있습니다.</translation>
     </message>
 </context>
 <context>
@@ -44095,6 +49143,14 @@ Kept together, the components get: %2</source>
         <translation>일반</translation>
     </message>
     <message>
+        <source>Extrude</source>
+        <translation>돌출</translation>
+    </message>
+    <message>
+        <source>Design</source>
+        <translation>설계</translation>
+    </message>
+    <message>
         <source>Sketch</source>
         <translation>스케치</translation>
     </message>
@@ -44275,10 +49331,6 @@ Kept together, the components get: %2</source>
         <translation>탐색</translation>
     </message>
     <message>
-        <source>Display</source>
-        <translation>표시</translation>
-    </message>
-    <message>
         <source>Cache</source>
         <translation>캐시</translation>
     </message>
@@ -44287,12 +49339,24 @@ Kept together, the components get: %2</source>
         <translation>Git</translation>
     </message>
     <message>
+        <source>How Open in MitCad links of web pages open</source>
+        <translation>웹 페이지의 MitCad에서 열기 링크를 여는 방식</translation>
+    </message>
+    <message>
+        <source>The assistants&apos; connections, and the folders and comments they may use</source>
+        <translation>도우미의 연결과 도우미가 사용할 수 있는 폴더 및 댓글</translation>
+    </message>
+    <message>
         <source>Updates</source>
         <translation>업데이트</translation>
     </message>
     <message>
         <source>3D Print</source>
         <translation>3D 프린팅</translation>
+    </message>
+    <message>
+        <source>How MitCad looks for new versions</source>
+        <translation>MitCad가 새 버전을 확인하는 방식</translation>
     </message>
     <message>
         <source>Diagnostics</source>
@@ -44319,12 +49383,328 @@ Kept together, the components get: %2</source>
         <translation>조립품</translation>
     </message>
     <message>
+        <source>Look</source>
+        <translation>표시</translation>
+    </message>
+    <message>
+        <source>Work</source>
+        <translation>작업</translation>
+    </message>
+    <message>
+        <source>Files</source>
+        <translation>파일</translation>
+    </message>
+    <message>
+        <source>Input</source>
+        <translation>입력</translation>
+    </message>
+    <message>
+        <source>Connect</source>
+        <translation>연결</translation>
+    </message>
+    <message>
+        <source>Appearance</source>
+        <translation>모양</translation>
+    </message>
+    <message>
+        <source>How MitCad&apos;s windows look: theme, sizes, font, layout, menus and colors</source>
+        <translation>MitCad 창의 모양: 테마, 크기, 글꼴, 레이아웃, 메뉴, 색상</translation>
+    </message>
+    <message>
+        <source>3D View</source>
+        <translation>3D 뷰</translation>
+    </message>
+    <message>
+        <source>How the modeling view draws the model: camera, cube, environment, edges and planes</source>
+        <translation>모델링 뷰가 모델을 그리는 방식: 카메라, 큐브, 환경, 모서리, 평면</translation>
+    </message>
+    <message>
+        <source>Browser and Timeline</source>
+        <translation>브라우저와 타임라인</translation>
+    </message>
+    <message>
+        <source>What the Browser and the timeline show, and how their rows look</source>
+        <translation>브라우저와 타임라인에 표시되는 내용과 행의 모양</translation>
+    </message>
+    <message>
+        <source>Graphics</source>
+        <translation>그래픽</translation>
+    </message>
+    <message>
+        <source>This computer&apos;s graphics: the render device and the smoothing of edges</source>
+        <translation>이 컴퓨터의 그래픽: 렌더링 장치와 가장자리 다듬기</translation>
+    </message>
+    <message>
+        <source>The language, what MitCad does when it starts, and how designs open</source>
+        <translation>언어, MitCad가 시작할 때 하는 작업, 설계를 여는 방식</translation>
+    </message>
+    <message>
+        <source>Units, import tolerance, the distance new features start with, and picking</source>
+        <translation>단위, 가져오기 공차, 새 피처의 시작 거리, 클릭 선택</translation>
+    </message>
+    <message>
+        <source>How sketches open and finish, draw, dimension and look</source>
+        <translation>스케치를 열고 마치고 그리고 치수를 넣는 방식과 스케치의 모양</translation>
+    </message>
+    <message>
+        <source>Joints and motion links, component activation, and the folders assemblies search</source>
+        <translation>조인트와 모션 링크, 구성요소 활성화, 조립품이 검색하는 폴더</translation>
+    </message>
+    <message>
+        <source>Drawings</source>
+        <translation>도면</translation>
+    </message>
+    <message>
+        <source>How drawings are picked in and show their corners, and the colors they lie on</source>
+        <translation>도면에서 선택하는 방식, 코너 표시, 도면의 배경색</translation>
+    </message>
+    <message>
+        <source>The program 3D prints are sent to</source>
+        <translation>3D 출력물을 보낼 프로그램</translation>
+    </message>
+    <message>
+        <source>The Extrude card&apos;s settings: the operation it starts with and how options show</source>
+        <translation>돌출 카드의 설정: 시작 작업과 옵션 표시 방식</translation>
+    </message>
+    <message>
+        <source>Selection card</source>
+        <translation>선택 카드</translation>
+    </message>
+    <message>
+        <source>The lines the selection card shows about what is selected</source>
+        <translation>선택 카드가 선택한 항목에 대해 보여 주는 줄</translation>
+    </message>
+    <message>
+        <source>Files and Saving</source>
+        <translation>파일 및 저장</translation>
+    </message>
+    <message>
+        <source>Recovery data, saving and locking designs, and the format of snapshots</source>
+        <translation>복구 데이터, 설계 저장 및 잠금, 스냅샷 형식</translation>
+    </message>
+    <message>
+        <source>Git remotes, the author of versions, and live connections to brokers</source>
+        <translation>Git 원격 저장소, 버전 작성자, 브로커와의 실시간 연결</translation>
+    </message>
+    <message>
+        <source>Where computed results are kept, and how much of them</source>
+        <translation>계산 결과를 보관하는 위치와 양</translation>
+    </message>
+    <message>
+        <source>The folders and online sources Edit Appearances takes textures from</source>
+        <translation>모양 편집에서 텍스처를 가져오는 폴더와 온라인 소스</translation>
+    </message>
+    <message>
+        <source>The folders of font files for sketch text</source>
+        <translation>스케치 텍스트용 글꼴 파일 폴더</translation>
+    </message>
+    <message>
+        <source>Your region, and the shops the supplier filters start with</source>
+        <translation>사용자의 지역과 공급업체 필터의 기본 판매처</translation>
+    </message>
+    <message>
+        <source>How the mouse, the trackpad, the keys and a 3D mouse move the view</source>
+        <translation>마우스, 트랙패드, 키, 3D 마우스로 뷰를 움직이는 방식</translation>
+    </message>
+    <message>
         <source>MitCad Cloud</source>
         <translation>MitCad Cloud</translation>
     </message>
     <message>
+        <source>Your MitCad Cloud connection, account and terms</source>
+        <translation>MitCad Cloud 연결, 계정 및 약관</translation>
+    </message>
+    <message>
+        <source>Sync</source>
+        <translation>동기화</translation>
+    </message>
+    <message>
+        <source>This computer&apos;s settings synced through MitCad Cloud</source>
+        <translation>MitCad Cloud로 동기화되는 이 컴퓨터의 설정</translation>
+    </message>
+    <message>
         <source>Links</source>
         <translation>링크</translation>
+    </message>
+    <message>
+        <source>The debug log that a problem report can include</source>
+        <translation>문제 보고서에 포함할 수 있는 디버그 로그</translation>
+    </message>
+    <message>
+        <source>Theme</source>
+        <translation>테마</translation>
+    </message>
+    <message>
+        <source>Size and font</source>
+        <translation>크기 및 글꼴</translation>
+    </message>
+    <message>
+        <source>Layout</source>
+        <translation>레이아웃</translation>
+    </message>
+    <message>
+        <source>Menus and toolbars</source>
+        <translation>메뉴 및 도구 모음</translation>
+    </message>
+    <message>
+        <source>Colors</source>
+        <translation>색상</translation>
+    </message>
+    <message>
+        <source>Pointer and hints</source>
+        <translation>포인터 및 힌트</translation>
+    </message>
+    <message>
+        <source>Camera</source>
+        <translation>카메라</translation>
+    </message>
+    <message>
+        <source>Orientation cube</source>
+        <translation>뷰 큐브</translation>
+    </message>
+    <message>
+        <source>Environment</source>
+        <translation>환경</translation>
+    </message>
+    <message>
+        <source>Light sources</source>
+        <translation>광원</translation>
+    </message>
+    <message>
+        <source>Edges and bodies</source>
+        <translation>모서리 및 바디</translation>
+    </message>
+    <message>
+        <source>Origin and planes</source>
+        <translation>원점 및 평면</translation>
+    </message>
+    <message>
+        <source>In the view</source>
+        <translation>뷰 안</translation>
+    </message>
+    <message>
+        <source>Screen</source>
+        <translation>화면</translation>
+    </message>
+    <message>
+        <source>Browser</source>
+        <translation>브라우저</translation>
+    </message>
+    <message>
+        <source>Active component</source>
+        <translation>활성 구성요소</translation>
+    </message>
+    <message>
+        <source>Timeline</source>
+        <translation>타임라인</translation>
+    </message>
+    <message>
+        <source>Rendering</source>
+        <translation>렌더링</translation>
+    </message>
+    <message>
+        <source>Simulation</source>
+        <translation>시뮬레이션</translation>
+    </message>
+    <message>
+        <source>Language</source>
+        <translation>언어</translation>
+    </message>
+    <message>
+        <source>Start and quit</source>
+        <translation>시작 및 종료</translation>
+    </message>
+    <message>
+        <source>Windows and tabs</source>
+        <translation>창 및 탭</translation>
+    </message>
+    <message>
+        <source>Units</source>
+        <translation>단위</translation>
+    </message>
+    <message>
+        <source>New designs</source>
+        <translation>새 설계</translation>
+    </message>
+    <message>
+        <source>Import</source>
+        <translation>가져오기</translation>
+    </message>
+    <message>
+        <source>Commands</source>
+        <translation>명령</translation>
+    </message>
+    <message>
+        <source>Picking</source>
+        <translation>클릭 선택</translation>
+    </message>
+    <message>
+        <source>Opening and finishing</source>
+        <translation>열기 및 마치기</translation>
+    </message>
+    <message>
+        <source>Drawing</source>
+        <translation>그리기</translation>
+    </message>
+    <message>
+        <source>Selection</source>
+        <translation>선택</translation>
+    </message>
+    <message>
+        <source>Dimensions and values</source>
+        <translation>치수 및 값</translation>
+    </message>
+    <message>
+        <source>Pointer</source>
+        <translation>포인터</translation>
+    </message>
+    <message>
+        <source>Joints and motion links</source>
+        <translation>조인트 및 모션 링크</translation>
+    </message>
+    <message>
+        <source>Components</source>
+        <translation>구성요소</translation>
+    </message>
+    <message>
+        <source>Folders</source>
+        <translation>폴더</translation>
+    </message>
+    <message>
+        <source>Views</source>
+        <translation>뷰</translation>
+    </message>
+    <message>
+        <source>Corners</source>
+        <translation>코너</translation>
+    </message>
+    <message>
+        <source>Backgrounds</source>
+        <translation>배경</translation>
+    </message>
+    <message>
+        <source>Lines shown</source>
+        <translation>표시할 줄</translation>
+    </message>
+    <message>
+        <source>Recovery</source>
+        <translation>복구</translation>
+    </message>
+    <message>
+        <source>Saving</source>
+        <translation>저장</translation>
+    </message>
+    <message>
+        <source>Snapshots</source>
+        <translation>스냅샷</translation>
+    </message>
+    <message>
+        <source>Active time</source>
+        <translation>활성 시간</translation>
+    </message>
+    <message>
+        <source>Default distance, which Extrude, Chamfer and Offset start with, is on the Design page.</source>
+        <translation>돌출, 모따기, 간격띄우기의 시작값인 기본 거리는 설계 페이지에 있습니다.</translation>
     </message>
 </context>
 <context>
@@ -46777,8 +52157,8 @@ Kept together, the components get: %2</source>
         <translation>MitCad의 Ko-fi 페이지를 엽니다</translation>
     </message>
     <message>
-        <source>Hides this button; Preferences › Display shows it again</source>
-        <translation>이 버튼을 숨깁니다. 환경설정 › 표시에서 다시 표시할 수 있습니다</translation>
+        <source>Hides this button; Preferences › Appearance shows it again</source>
+        <translation>이 버튼을 숨깁니다. 설정 › 모양에서 다시 표시할 수 있습니다</translation>
     </message>
 </context>
 <context>
@@ -47012,6 +52392,10 @@ Kept together, the components get: %2</source>
     <message>
         <source>the Center of Mass marker</source>
         <translation>질량 중심 마커</translation>
+    </message>
+    <message>
+        <source>simulation study %1</source>
+        <translation>시뮬레이션 해석 %1</translation>
     </message>
     <message>
         <source>setup %1 with its operations</source>
@@ -47712,6 +53096,10 @@ Kept together, the components get: %2</source>
         <translation>새 대칭 검사</translation>
     </message>
     <message>
+        <source>New Surface Type Analysis</source>
+        <translation>새 표면 유형 분석</translation>
+    </message>
+    <message>
         <source>New Joint</source>
         <translation>새 조인트</translation>
     </message>
@@ -47800,6 +53188,10 @@ Kept together, the components get: %2</source>
         <translation>대칭 검사 편집</translation>
     </message>
     <message>
+        <source>Edit Surface Type Analysis</source>
+        <translation>표면 유형 분석 편집</translation>
+    </message>
+    <message>
         <source>Edit Section Analysis</source>
         <translation>단면 분석 편집</translation>
     </message>
@@ -47810,6 +53202,54 @@ Kept together, the components get: %2</source>
     <message>
         <source>New Motion Link</source>
         <translation>새 모션 링크</translation>
+    </message>
+    <message>
+        <source>New Study</source>
+        <translation>새 해석</translation>
+    </message>
+    <message>
+        <source>Edit Study</source>
+        <translation>해석 편집</translation>
+    </message>
+    <message>
+        <source>Check</source>
+        <translation>확인</translation>
+    </message>
+    <message>
+        <source>Solve</source>
+        <translation>계산</translation>
+    </message>
+    <message>
+        <source>Show Results</source>
+        <translation>결과 표시</translation>
+    </message>
+    <message>
+        <source>Find Contacts</source>
+        <translation>접촉 찾기</translation>
+    </message>
+    <message>
+        <source>Find Bolts</source>
+        <translation>볼트 찾기</translation>
+    </message>
+    <message>
+        <source>Use Body&apos;s Own Material</source>
+        <translation>바디 자체 재질 사용</translation>
+    </message>
+    <message>
+        <source>Compare Results</source>
+        <translation>결과 비교</translation>
+    </message>
+    <message>
+        <source>Use These Values</source>
+        <translation>이 값 사용</translation>
+    </message>
+    <message>
+        <source>Make Elastic</source>
+        <translation>탄성으로 만들기</translation>
+    </message>
+    <message>
+        <source>Make Solid</source>
+        <translation>솔리드로 만들기</translation>
     </message>
     <message>
         <source>New Motion Study</source>
@@ -47970,6 +53410,10 @@ Kept together, the components get: %2</source>
         <translation>먼저 설정을 복사하세요</translation>
     </message>
     <message>
+        <source>Insert Setup Template…</source>
+        <translation>셋업 템플릿 삽입…</translation>
+    </message>
+    <message>
         <source>Generate</source>
         <translation>생성</translation>
     </message>
@@ -48042,6 +53486,26 @@ Kept together, the components get: %2</source>
         <translation>원소재에서 시뮬레이션</translation>
     </message>
     <message>
+        <source>Setup Sheet (All Setups)…</source>
+        <translation>설정 시트(모든 셋업)…</translation>
+    </message>
+    <message>
+        <source>Add a setup first</source>
+        <translation>먼저 셋업을 추가하세요</translation>
+    </message>
+    <message>
+        <source>Save Setup as Template…</source>
+        <translation>셋업을 템플릿으로 저장…</translation>
+    </message>
+    <message>
+        <source>Templates are for mill setups</source>
+        <translation>템플릿은 밀링 셋업용입니다</translation>
+    </message>
+    <message>
+        <source>Insert Template…</source>
+        <translation>템플릿 삽입…</translation>
+    </message>
+    <message>
         <source>Edit Pattern…</source>
         <translation>도구 경로 패턴 편집…</translation>
     </message>
@@ -48080,6 +53544,14 @@ Kept together, the components get: %2</source>
     <message>
         <source>Paste After</source>
         <translation>뒤에 붙여넣기</translation>
+    </message>
+    <message>
+        <source>Save as Template…</source>
+        <translation>템플릿으로 저장…</translation>
+    </message>
+    <message>
+        <source>Insert Template After…</source>
+        <translation>뒤에 템플릿 삽입…</translation>
     </message>
     <message>
         <source>New Operation After</source>
@@ -48921,6 +54393,10 @@ Undo takes back the edit and the separation together.</source>
         <translation>. 결과 위치: %1</translation>
     </message>
     <message>
+        <source>%1: zones of %2 printed with infill of %3</source>
+        <translation>%1: %2의 영역을 %3 채움으로 출력</translation>
+    </message>
+    <message>
         <source>crease table</source>
         <translation>접힘 표</translation>
     </message>
@@ -49065,6 +54541,286 @@ Undo takes back the edit and the separation together.</source>
     <message>
         <source>%1: suppressed, rolled back or gone</source>
         <translation>%1: 억제, 롤백 또는 삭제됨</translation>
+    </message>
+    <message>
+        <source>Simulation Studies</source>
+        <translation>시뮬레이션 해석</translation>
+    </message>
+    <message numerus="yes">
+        <source>%1: thermal analysis of %n body(s)</source>
+        <translation>
+            <numerusform>%1: 바디 %n개의 열 해석</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%1: thermal stress analysis of %n body(s)</source>
+        <translation>
+            <numerusform>%1: 바디 %n개의 열응력 해석</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%1: nonlinear analysis of %n body(s)</source>
+        <translation>
+            <numerusform>%1: 바디 %n개의 비선형 해석</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%1: topology optimization of %n body(s)</source>
+        <translation>
+            <numerusform>%1: 바디 %n개의 위상 최적화</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%1: print strength of %n body(s)</source>
+        <translation>
+            <numerusform>%1: 바디 %n개의 출력물 강도</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%1: aerodynamics of an aircraft of %n body(s)</source>
+        <translation>
+            <numerusform>%1: 바디 %n개로 된 항공기의 공기역학</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%1: propeller performance of %n body(s)</source>
+        <translation>
+            <numerusform>%1: 바디 %n개의 프로펠러 성능</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%1: pump performance of %n body(s)</source>
+        <translation>
+            <numerusform>%1: 바디 %n개의 펌프 성능</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%1: airflow past %n body(s)</source>
+        <translation>
+            <numerusform>%1: 바디 %n개 주위의 공기 유동</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>%1: fatigue under the loads of %2</source>
+        <translation>%1: %2의 하중에 의한 피로</translation>
+    </message>
+    <message numerus="yes">
+        <source>%1: static analysis of %n body(s)</source>
+        <translation>
+            <numerusform>%1: 바디 %n개의 정적 해석</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>; ready to solve</source>
+        <translation>; 계산 준비됨</translation>
+    </message>
+    <message>
+        <source>; not ready: %1</source>
+        <translation>; 준비되지 않음: %1</translation>
+    </message>
+    <message>
+        <source>; lowest safety factors: material %1, layer adhesion %2</source>
+        <translation>; 최저 안전계수: 재질 %1, 층간 접착 %2</translation>
+    </message>
+    <message>
+        <source>; lowest safety factors before the last change: material %1, layer adhesion %2</source>
+        <translation>; 마지막 변경 전 최저 안전계수: 재질 %1, 층간 접착 %2</translation>
+    </message>
+    <message>
+        <source>; before the last change: %1</source>
+        <translation>; 마지막 변경 전: %1</translation>
+    </message>
+    <message>
+        <source> (not checked at this speed and size)</source>
+        <translation> (이 속도와 크기에서는 검증되지 않음)</translation>
+    </message>
+    <message>
+        <source>%1 %2 (study&apos;s own)</source>
+        <translation>%1 %2(해석 전용)</translation>
+    </message>
+    <message>
+        <source>%1 %2</source>
+        <translation>%1 %2</translation>
+    </message>
+    <message>
+        <source>; materials: %1</source>
+        <translation>; 재질: %1</translation>
+    </message>
+    <message>
+        <source>Hide the study&apos;s results</source>
+        <translation>해석 결과를 숨깁니다</translation>
+    </message>
+    <message>
+        <source>Show the study&apos;s results</source>
+        <translation>해석 결과를 표시합니다</translation>
+    </message>
+    <message>
+        <source>%1: %2 (study&apos;s own)</source>
+        <translation>%1: %2(해석 전용)</translation>
+    </message>
+    <message>
+        <source>%1: %2</source>
+        <translation>%1: %2</translation>
+    </message>
+    <message>
+        <source>%1 uses %2 in this study only; its own material, %3, stays</source>
+        <translation>%1은(는) 이 해석에서만 %2을(를) 사용합니다. 자체 재질 %3은(는) 그대로 유지됩니다</translation>
+    </message>
+    <message>
+        <source>%1 uses its own material, %2</source>
+        <translation>%1은(는) 자체 재질 %2을(를) 사용합니다</translation>
+    </message>
+    <message>
+        <source>%1: a load case with %2</source>
+        <translation>%1: %2이(가) 있는 하중 케이스</translation>
+    </message>
+    <message>
+        <source>separating contact</source>
+        <translation>분리 가능 접촉</translation>
+    </message>
+    <message>
+        <source>frictionless contact</source>
+        <translation>마찰 없는 접촉</translation>
+    </message>
+    <message>
+        <source>friction contact, coefficient %1</source>
+        <translation>마찰 접촉, 계수 %1</translation>
+    </message>
+    <message>
+        <source>bonded contact</source>
+        <translation>접합 접촉</translation>
+    </message>
+    <message>
+        <source>%1: %2, found automatically</source>
+        <translation>%1: %2, 자동으로 찾음</translation>
+    </message>
+    <message>
+        <source>; suppressed</source>
+        <translation>; 억제됨</translation>
+    </message>
+    <message>
+        <source>%1: bolt connector</source>
+        <translation>%1: 볼트 커넥터</translation>
+    </message>
+    <message>
+        <source>%1: bolt body</source>
+        <translation>%1: 볼트 바디</translation>
+    </message>
+    <message>
+        <source>, preloaded by a force</source>
+        <translation>, 힘으로 예압</translation>
+    </message>
+    <message>
+        <source>, preloaded by a shortening</source>
+        <translation>, 단축량으로 예압</translation>
+    </message>
+    <message>
+        <source>; found automatically</source>
+        <translation>; 자동으로 찾음</translation>
+    </message>
+    <message>
+        <source>; %1, found automatically</source>
+        <translation>; %1, 자동으로 찾음</translation>
+    </message>
+    <message>
+        <source>bilinear hardening from the material&apos;s yield strength</source>
+        <translation>재질의 항복 강도에서 시작하는 이중 선형 경화</translation>
+    </message>
+    <message>
+        <source>bilinear hardening</source>
+        <translation>이중 선형 경화</translation>
+    </message>
+    <message>
+        <source>hardening along the material&apos;s stress–strain curve</source>
+        <translation>재질의 응력–변형률 곡선을 따르는 경화</translation>
+    </message>
+    <message>
+        <source>hardening along the study&apos;s stress–strain curve</source>
+        <translation>해석의 응력–변형률 곡선을 따르는 경화</translation>
+    </message>
+    <message>
+        <source>no law</source>
+        <translation>법칙 없음</translation>
+    </message>
+    <message>
+        <source>%1: plastic, %2</source>
+        <translation>%1: 소성, %2</translation>
+    </message>
+    <message>
+        <source>; %1</source>
+        <translation>; %1</translation>
+    </message>
+    <message>
+        <source>%1: shell, %2 mm thick</source>
+        <translation>%1: 쉘, 두께 %2 mm</translation>
+    </message>
+    <message>
+        <source>%1: shell, as thick as its sheet metal</source>
+        <translation>%1: 쉘, 판금 두께와 같음</translation>
+    </message>
+    <message>
+        <source>%1: beam, pinned ends</source>
+        <translation>%1: 보, 양 끝 핀 연결</translation>
+    </message>
+    <message>
+        <source>%1: beam</source>
+        <translation>%1: 보</translation>
+    </message>
+    <message>
+        <source>pinned</source>
+        <translation>핀 연결</translation>
+    </message>
+    <message>
+        <source>sliding</source>
+        <translation>미끄럼</translation>
+    </message>
+    <message>
+        <source>rigid</source>
+        <translation>강체</translation>
+    </message>
+    <message>
+        <source>%1 %2 to %3</source>
+        <translation>%1 %2에서 %3까지</translation>
+    </message>
+    <message>
+        <source>; joints: %1</source>
+        <translation>; 이음: %1</translation>
+    </message>
+    <message>
+        <source>%1: a wing</source>
+        <translation>%1: 날개</translation>
+    </message>
+    <message>
+        <source>%1: a tailplane</source>
+        <translation>%1: 수평 꼬리날개</translation>
+    </message>
+    <message>
+        <source>%1: a fin</source>
+        <translation>%1: 수직 꼬리날개</translation>
+    </message>
+    <message>
+        <source>%1: a control surface on %2</source>
+        <translation>%1: %2의 조종면</translation>
+    </message>
+    <message>
+        <source>Fuselage</source>
+        <translation>동체</translation>
+    </message>
+    <message>
+        <source>The fuselage: it adds drag and takes from the stability</source>
+        <translation>동체: 항력을 더하고 안정성을 낮춥니다</translation>
+    </message>
+    <message>
+        <source>%1: %2 g, not modeled</source>
+        <translation>%1: %2 g, 모델링하지 않음</translation>
+    </message>
+    <message>
+        <source>%1: a kept result of %2 with the parameters it was solved with</source>
+        <translation>%1: %2의 보관된 결과, 계산에 사용한 매개변수 포함</translation>
+    </message>
+    <message>
+        <source>Surface Type Analysis</source>
+        <translation>표면 유형 분석</translation>
     </message>
     <message>
         <source>%1 of the root&apos;s origin: activate %2 to pick it</source>
@@ -49671,8 +55427,8 @@ Undo takes back the edit and the separation together.</source>
         <translation>구멍 가공 작업 만들기</translation>
     </message>
     <message>
-        <source>The setup&apos;s holes in groups. Tick the ones to drill: one Spot starts every drill, then one Drill a group, each kept to its group as the model changes. Tools not in the machine are put in it.</source>
-        <translation>설정의 구멍을 그룹별로 보여 줍니다. 드릴링할 그룹을 선택하세요. 모든 드릴의 시작용 스팟 작업이 하나 만들어지고, 그다음 그룹마다 드릴 작업이 하나씩 만들어지며 각 작업은 설계가 바뀌어도 해당 그룹을 따라갑니다. 기계에 없는 공구는 기계에 추가됩니다.</translation>
+        <source>The setup&apos;s holes in groups. Tick the ones to drill: one Spot starts every drill, then one Drill a group, each kept to its group as the model changes. Where no drill fits, choose an end mill: the group is milled with a Helical Bore. Tools not in the machine are put in it.</source>
+        <translation>설정의 구멍을 그룹별로 보여 줍니다. 드릴링할 그룹을 선택하세요. 모든 드릴의 시작용 스팟 작업이 하나 만들어지고, 그다음 그룹마다 드릴 작업이 하나씩 만들어지며 각 작업은 설계가 바뀌어도 해당 그룹을 따라갑니다. 맞는 드릴이 없으면 엔드밀을 선택하세요. 그 그룹은 헬리컬 보링으로 가공합니다. 기계에 없는 공구는 기계에 추가됩니다.</translation>
     </message>
     <message>
         <source>Holes</source>
@@ -49719,6 +55475,26 @@ Undo takes back the edit and the separation together.</source>
         <translation>스팟 공구</translation>
     </message>
     <message>
+        <source>Tap Threaded Holes</source>
+        <translation>나사 구멍 탭핑</translation>
+    </message>
+    <message>
+        <source>One Tap for each tapped group, after the drills</source>
+        <translation>탭핑할 구멍 그룹마다 탭 작업 하나를 드릴 작업 뒤에 추가합니다</translation>
+    </message>
+    <message>
+        <source>Tap Clear of Blind Bottom</source>
+        <translation>막힌 구멍 바닥과 탭의 간격</translation>
+    </message>
+    <message>
+        <source>3 pitches</source>
+        <translation>3피치</translation>
+    </message>
+    <message>
+        <source>How far taps keep above a blind hole&apos;s bottom (mm); empty: at least three pitches</source>
+        <translation>탭이 막힌 구멍 바닥 위로 유지하는 거리(mm)입니다. 비워 두면 최소 3피치입니다</translation>
+    </message>
+    <message>
         <source>Make Operations</source>
         <translation>작업 만들기</translation>
     </message>
@@ -49745,6 +55521,10 @@ Undo takes back the edit and the separation together.</source>
     <message>
         <source>%1 %2</source>
         <translation>%1 %2</translation>
+    </message>
+    <message>
+        <source>Helical Bore, T%1 %2</source>
+        <translation>헬리컬 보링, T%1 %2</translation>
     </message>
     <message>
         <source>T%1 %2</source>
@@ -50696,6 +56476,10 @@ Undo takes back the edit and the separation together.</source>
         <translation>회전 및 이송 속도</translation>
     </message>
     <message>
+        <source>%1, on center</source>
+        <translation>%1, 스핀들 중심</translation>
+    </message>
+    <message>
         <source>%1, live on the diameter</source>
         <translation>%1, 구동 공구 외주면 가공</translation>
     </message>
@@ -50918,6 +56702,30 @@ Undo takes back the edit and the separation together.</source>
     <message>
         <source>Rapid Rate per Minute</source>
         <translation>분당 급속 이송 속도</translation>
+    </message>
+    <message>
+        <source>How fast the axes speed up and slow down (mm/s²), for the machine time; empty: 600</source>
+        <translation>기계 시간 계산에 쓰는 축의 가속과 감속 정도입니다(mm/s²). 비워 두면 600입니다</translation>
+    </message>
+    <message>
+        <source>600</source>
+        <translation>600</translation>
+    </message>
+    <message>
+        <source>How far a corner may be rounded to keep speed (G64 P), for the machine time; empty: 0.01 mm</source>
+        <translation>기계 시간 계산에서 속도를 유지하려고 코너를 둥글릴 수 있는 정도입니다(G64 P). 비워 두면 0.01 mm입니다</translation>
+    </message>
+    <message>
+        <source>0.01 mm</source>
+        <translation>0.01 mm</translation>
+    </message>
+    <message>
+        <source>Acceleration (mm/s²)</source>
+        <translation>가속도(mm/s²)</translation>
+    </message>
+    <message>
+        <source>Corner Tolerance</source>
+        <translation>코너 공차</translation>
     </message>
     <message>
         <source>The spindle motor&apos;s power in kW, for the speeds and feeds calculator&apos;s power check</source>
@@ -51398,6 +57206,14 @@ Undo takes back the edit and the separation together.</source>
     <message>
         <source>The Tool Change Height must be a machine Z at or under zero (as -2 mm), or empty.</source>
         <translation>공구 교환 높이는 0 이하의 기계 Z(예: -2 mm)이거나 비워 두어야 합니다.</translation>
+    </message>
+    <message>
+        <source>The Acceleration must be a number of mm/s² above zero, or empty.</source>
+        <translation>가속도는 0보다 큰 mm/s² 값이거나 비어 있어야 합니다.</translation>
+    </message>
+    <message>
+        <source>The Corner Tolerance must be a length of zero or more (as 0.01 mm), or empty.</source>
+        <translation>코너 공차는 0 이상의 길이(예: 0.01 mm)이거나 비어 있어야 합니다.</translation>
     </message>
     <message>
         <source>Could not change the machine</source>
@@ -52277,6 +58093,34 @@ Undo takes back the edit and the separation together.</source>
         <translation>완성된 부품의 가장 깊은 절단을 보여줍니다.</translation>
     </message>
     <message>
+        <source>Section</source>
+        <translation>단면</translation>
+    </message>
+    <message>
+        <source>Cut the stock and the part at a plane to see depths and wall thickness</source>
+        <translation>소재와 부품을 평면으로 잘라 깊이와 벽 두께를 확인합니다</translation>
+    </message>
+    <message>
+        <source>The plane square to the setup&apos;s X, Y or Z axis</source>
+        <translation>셋업의 X, Y 또는 Z축에 수직인 평면</translation>
+    </message>
+    <message>
+        <source>Where the plane is, in the setup&apos;s work coordinates</source>
+        <translation>셋업의 작업 좌표로 나타낸 평면 위치</translation>
+    </message>
+    <message>
+        <source>Flip</source>
+        <translation>뒤집기</translation>
+    </message>
+    <message>
+        <source>Keep the other side of the plane</source>
+        <translation>평면의 반대쪽을 남깁니다</translation>
+    </message>
+    <message>
+        <source>point at the cut face</source>
+        <translation>절단면에 마우스 포인터를 올리세요</translation>
+    </message>
+    <message>
         <source>Simulate: %1</source>
         <translation>시뮬레이션: %1</translation>
     </message>
@@ -52457,6 +58301,149 @@ Undo takes back the edit and the separation together.</source>
     </message>
 </context>
 <context>
+    <name>mitcad::CamTemplateDialog</name>
+    <message>
+        <source>Insert Template</source>
+        <translation>템플릿 삽입</translation>
+    </message>
+    <message>
+        <source>Insert Setup Template</source>
+        <translation>셋업 템플릿 삽입</translation>
+    </message>
+    <message>
+        <source>Template</source>
+        <translation>템플릿</translation>
+    </message>
+    <message>
+        <source>Delete…</source>
+        <translation>삭제…</translation>
+    </message>
+    <message>
+        <source>Delete this template from your library</source>
+        <translation>이 템플릿을 내 라이브러리에서 삭제합니다</translation>
+    </message>
+    <message>
+        <source>Tools: the same tool on the machine is used; for any other, choose.</source>
+        <translation>공구: 기계에 같은 공구가 있으면 그 공구를 사용합니다. 나머지는 선택하세요.</translation>
+    </message>
+    <message>
+        <source>Template&apos;s Tool</source>
+        <translation>템플릿의 공구</translation>
+    </message>
+    <message>
+        <source>On This Machine</source>
+        <translation>이 기계의 공구</translation>
+    </message>
+    <message>
+        <source>Notes</source>
+        <translation>주석</translation>
+    </message>
+    <message>
+        <source>Operations</source>
+        <translation>작업</translation>
+    </message>
+    <message>
+        <source>Operation</source>
+        <translation>작업</translation>
+    </message>
+    <message>
+        <source>Tool</source>
+        <translation>공구</translation>
+    </message>
+    <message>
+        <source>Geometry</source>
+        <translation>형상</translation>
+    </message>
+    <message>
+        <source>Insert</source>
+        <translation>삽입</translation>
+    </message>
+    <message>
+        <source>Not read from your library: %1</source>
+        <translation>내 라이브러리에서 읽지 못함: %1</translation>
+    </message>
+    <message>
+        <source>Your library has no operation templates yet. Right-click operations, or a setup, and choose Save as Template… to make one.</source>
+        <translation>내 라이브러리에 작업 템플릿이 아직 없습니다. 작업이나 셋업을 마우스 오른쪽 버튼으로 클릭하고 &apos;템플릿으로 저장…&apos;을 선택하여 만드세요.</translation>
+    </message>
+    <message>
+        <source>Your library has no setup templates yet. Right-click a setup and choose Save Setup as Template… to make one.</source>
+        <translation>내 라이브러리에 셋업 템플릿이 아직 없습니다. 셋업을 마우스 오른쪽 버튼으로 클릭하고 &apos;셋업을 템플릿으로 저장…&apos;을 선택하여 만드세요.</translation>
+    </message>
+    <message>
+        <source>Made on %1.</source>
+        <translation>만든 기계: %1.</translation>
+    </message>
+    <message>
+        <source>This design has not got the template&apos;s machine: it is added with its tools.</source>
+        <translation>이 설계에 템플릿의 기계가 없습니다. 기계를 공구와 함께 추가합니다.</translation>
+    </message>
+    <message>
+        <source>T%1, the same tool</source>
+        <translation>T%1, 같은 공구</translation>
+    </message>
+    <message>
+        <source>Make the exact same tool as T%1</source>
+        <translation>T%1(으)로 똑같은 공구 만들기</translation>
+    </message>
+    <message>
+        <source>Use %1</source>
+        <translation>%1 사용</translation>
+    </message>
+    <message>
+        <source>Leave its operations out</source>
+        <translation>이 공구의 작업 제외</translation>
+    </message>
+    <message>
+        <source>Added to the machine with the template&apos;s holder, stick-out and flutes&apos; length.</source>
+        <translation>템플릿의 홀더, 돌출 길이, 날 길이로 기계에 추가합니다.</translation>
+    </message>
+    <message>
+        <source>The operations that cut with it, or rest after it, are not inserted.</source>
+        <translation>이 공구로 절삭하는 작업과 이 공구 다음의 잔삭 작업은 삽입하지 않습니다.</translation>
+    </message>
+    <message>
+        <source>Only its name or speeds differ.</source>
+        <translation>이름이나 절삭 조건만 다릅니다.</translation>
+    </message>
+    <message>
+        <source>Pick its geometry after the insert</source>
+        <translation>삽입한 뒤 형상을 선택하세요</translation>
+    </message>
+    <message numerus="yes">
+        <source>Its Hole Selection, from %n hole(s) found like the template&apos;s</source>
+        <translation>
+            <numerusform>&apos;구멍 선택&apos; 사용, 템플릿과 같은 조건으로 찾은 구멍 %n개 기준</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Its Hole Selection finds the holes</source>
+        <translation>&apos;구멍 선택&apos;이 구멍을 찾습니다</translation>
+    </message>
+    <message>
+        <source>The stock</source>
+        <translation>소재</translation>
+    </message>
+    <message>
+        <source>Nothing to pick</source>
+        <translation>선택할 항목 없음</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n operation(s) need their geometry picked after the insert: Generate says which.</source>
+        <translation>
+            <numerusform>삽입한 뒤 형상을 선택해야 하는 작업이 %n개 있습니다. &apos;생성&apos;을 실행하면 어느 작업인지 표시됩니다.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Delete Template</source>
+        <translation>템플릿 삭제</translation>
+    </message>
+    <message>
+        <source>Delete the template %1 from your library? Jobs made with it keep their operations.</source>
+        <translation>내 라이브러리에서 템플릿 %1을(를) 삭제하시겠습니까? 이 템플릿으로 만든 가공 작업은 그대로 유지됩니다.</translation>
+    </message>
+</context>
+<context>
     <name>mitcad::CamToolLibraryDialog</name>
     <message>
         <source>Name</source>
@@ -52505,6 +58492,10 @@ Undo takes back the edit and the separation together.</source>
     <message>
         <source>Speeds and Feeds</source>
         <translation>회전 및 이송 속도</translation>
+    </message>
+    <message>
+        <source>Insert</source>
+        <translation>인서트</translation>
     </message>
     <message>
         <source>Other Values</source>
@@ -52761,6 +58752,10 @@ Undo takes back the edit and the separation together.</source>
     <message>
         <source>%1 rpm, feed %2 mm/min, plunge %3 mm/min</source>
         <translation>%1 rpm, 이송 %2 mm/min, 수직 진입 %3 mm/min</translation>
+    </message>
+    <message>
+        <source>tip %1°, approach %2°</source>
+        <translation>끝단 각도 %1°, 접근각 %2°</translation>
     </message>
     <message>
         <source>New Library</source>
@@ -53117,8 +59112,12 @@ Undo takes back the edit and the separation together.</source>
         <translation>보관함에서 만들기</translation>
     </message>
     <message>
-        <source>Every milling tool of your machines comes from a standard library already, or they have none.</source>
-        <translation>내 기계의 모든 밀링 공구가 이미 표준 라이브러리에서 가져온 것이거나 밀링 공구가 없습니다.</translation>
+        <source>Every tool of your machines comes from a standard library already, or they have none.</source>
+        <translation>기계의 모든 공구가 이미 표준 라이브러리에서 가져온 것이거나, 기계에 공구가 없습니다.</translation>
+    </message>
+    <message>
+        <source>The file has no tool.</source>
+        <translation>파일에 공구가 없습니다.</translation>
     </message>
     <message>
         <source>The same tool in several machines becomes one library tool. Each machine&apos;s tool keeps its values: where it differs from the library tool (stick-out, holder, speeds…) the value stays its own. Nothing cuts or posts differently.</source>
@@ -53192,19 +59191,11 @@ Undo takes back the edit and the separation together.</source>
         <source>A tool without a name</source>
         <translation>이름 없는 공구</translation>
     </message>
-    <message>
-        <source>a lathe tool</source>
-        <translation>선반 공구</translation>
-    </message>
     <message numerus="yes">
         <source>Not read (%n):</source>
         <translation>
             <numerusform>읽지 못함 (%n):</numerusform>
         </translation>
-    </message>
-    <message>
-        <source>The file has no milling tool.</source>
-        <translation>파일에 밀링 공구가 없습니다.</translation>
     </message>
     <message numerus="yes">
         <source>Add %n tool(s) of %1 to %2?</source>
@@ -54985,6 +60976,178 @@ Click: %2</source>
     </message>
 </context>
 <context>
+    <name>mitcad::ComponentReportDialog</name>
+    <message>
+        <source>Report Component</source>
+        <translation>구성요소 신고</translation>
+    </message>
+    <message>
+        <source>A person reads every report. Tell what is wrong with the component, or what breaks the content rules of MitCad Cloud.</source>
+        <translation>모든 보고서는 사람이 읽습니다. 구성요소의 문제점이나 MitCad Cloud의 콘텐츠 규칙에 어긋나는 점을 알려 주세요.</translation>
+    </message>
+    <message>
+        <source>Choose what is wrong</source>
+        <translation>문제점 선택</translation>
+    </message>
+    <message>
+        <source>What is wrong with the component</source>
+        <translation>구성요소의 문제점</translation>
+    </message>
+    <message>
+        <source>&amp;What is wrong:</source>
+        <translation>문제점(&amp;W):</translation>
+    </message>
+    <message>
+        <source>The size it is wrong at, such as M5x16; empty for every size</source>
+        <translation>문제가 있는 크기(예: M5x16). 모든 크기이면 비워 둡니다</translation>
+    </message>
+    <message>
+        <source>Si&amp;ze:</source>
+        <translation>크기(&amp;Z):</translation>
+    </message>
+    <message>
+        <source>The dimension that is wrong, such as the head&apos;s height</source>
+        <translation>잘못된 치수(예: 머리 높이)</translation>
+    </message>
+    <message>
+        <source>Di&amp;mension:</source>
+        <translation>치수(&amp;M):</translation>
+    </message>
+    <message>
+        <source>What the standard gives for it, with its unit</source>
+        <translation>표준에서 정한 값(단위 포함)</translation>
+    </message>
+    <message>
+        <source>In the s&amp;tandard:</source>
+        <translation>표준의 값(&amp;T):</translation>
+    </message>
+    <message>
+        <source>What the component has, with its unit</source>
+        <translation>구성요소의 값(단위 포함)</translation>
+    </message>
+    <message>
+        <source>In the com&amp;ponent:</source>
+        <translation>구성요소의 값(&amp;P):</translation>
+    </message>
+    <message>
+        <source>What is wrong, as precisely as you can</source>
+        <translation>문제점을 가능한 한 정확하게</translation>
+    </message>
+    <message>
+        <source>&amp;Details:</source>
+        <translation>세부 정보(&amp;D):</translation>
+    </message>
+    <message>
+        <source>Optional, but for a copyright notice</source>
+        <translation>선택 사항(저작권 고지에는 필수)</translation>
+    </message>
+    <message>
+        <source>Your &amp;name:</source>
+        <translation>이름(&amp;N):</translation>
+    </message>
+    <message>
+        <source>Where the decision is sent; optional, but for a copyright notice</source>
+        <translation>결정을 받을 주소. 선택 사항(저작권 고지에는 필수)</translation>
+    </message>
+    <message>
+        <source>Your &amp;e-mail:</source>
+        <translation>이메일(&amp;E):</translation>
+    </message>
+    <message>
+        <source>I &amp;believe in good faith that this report is accurate and complete</source>
+        <translation>이 보고서가 정확하고 완전하다고 선의로 믿습니다(&amp;B)</translation>
+    </message>
+    <message>
+        <source>&amp;Send Report</source>
+        <translation>보고서 보내기(&amp;S)</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>취소</translation>
+    </message>
+    <message>
+        <source>Sending the report…</source>
+        <translation>보고서를 보내는 중…</translation>
+    </message>
+    <message>
+        <source>Could not send the report. %1</source>
+        <translation>보고서를 보낼 수 없습니다. %1</translation>
+    </message>
+    <message>
+        <source>The report is sent. A person reviews it; the decision comes to your notifications in MitCad Cloud.</source>
+        <translation>보고서를 보냈습니다. 사람이 검토하며, 결정은 MitCad Cloud의 알림으로 전달됩니다.</translation>
+    </message>
+    <message>
+        <source>The report is sent. A person reviews it; the decision comes by e-mail.</source>
+        <translation>보고서를 보냈습니다. 사람이 검토하며, 결정은 이메일로 전달됩니다.</translation>
+    </message>
+    <message>
+        <source>The report is sent. A person reviews it.</source>
+        <translation>보고서를 보냈습니다. 사람이 검토합니다.</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::ComponentVotes</name>
+    <message>
+        <source>Report…</source>
+        <translation>신고…</translation>
+    </message>
+    <message>
+        <source>Tell what is wrong with this component</source>
+        <translation>이 구성요소의 문제점을 알립니다</translation>
+    </message>
+    <message>
+        <source>The votes are not read from MitCad Cloud yet</source>
+        <translation>MitCad Cloud에서 아직 투표를 읽지 않았습니다</translation>
+    </message>
+    <message>
+        <source>Vote this component up; press again to take the vote back</source>
+        <translation>이 구성요소에 찬성 투표합니다. 다시 누르면 투표를 취소합니다</translation>
+    </message>
+    <message>
+        <source>Vote this component down; press again to take the vote back</source>
+        <translation>이 구성요소에 반대 투표합니다. 다시 누르면 투표를 취소합니다</translation>
+    </message>
+    <message numerus="yes">
+        <source>Vote up, %n vote(s)</source>
+        <translation>
+            <numerusform>찬성 투표, %n표</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Vote down, %n vote(s)</source>
+        <translation>
+            <numerusform>반대 투표, %n표</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n open report(s) on this component</source>
+        <translation>
+            <numerusform>이 구성요소에 대한 미처리 보고서 %n개</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Vote</source>
+        <translation>투표</translation>
+    </message>
+    <message>
+        <source>Voting needs a MitCad Cloud account.
+
+Sign in now?</source>
+        <translation>투표하려면 MitCad Cloud 계정이 필요합니다.
+
+지금 로그인할까요?</translation>
+    </message>
+    <message>
+        <source>Your vote was not counted. %1</source>
+        <translation>투표가 집계되지 않았습니다. %1</translation>
+    </message>
+    <message>
+        <source>Report</source>
+        <translation>보고서</translation>
+    </message>
+</context>
+<context>
     <name>mitcad::ComputeProgress</name>
     <message>
         <source>Computing</source>
@@ -55898,6 +62061,10 @@ Click: %2</source>
         <translation>종속성을 나열할 수 없습니다: %1</translation>
     </message>
     <message>
+        <source>%1 is no longer in the design.</source>
+        <translation>%1이(가) 더 이상 설계에 없습니다.</translation>
+    </message>
+    <message>
         <source>Made From (%1)</source>
         <translation>기반 항목(%1)</translation>
     </message>
@@ -56023,8 +62190,32 @@ Click: %2</source>
         <translation>마지막 저장에 사용한 버전:</translation>
     </message>
     <message>
+        <source>%1 this session, %2 in total</source>
+        <translation>이 세션 %1, 전체 %2</translation>
+    </message>
+    <message>
+        <source>Open time:</source>
+        <translation>열어 둔 시간:</translation>
+    </message>
+    <message>
+        <source>Active time:</source>
+        <translation>활성 시간:</translation>
+    </message>
+    <message>
+        <source>Active time stops while you do nothing for the time set in Preferences › Files and Saving › Idle after. Save adds this session to the totals.</source>
+        <translation>설정 › 파일 및 저장 › 유휴 전환 시간에 설정된 시간 동안 아무 작업도 하지 않으면 활성 시간이 멈춥니다. 저장하면 이 세션의 시간이 전체 시간에 더해집니다.</translation>
+    </message>
+    <message>
         <source>Statistics</source>
         <translation>통계</translation>
+    </message>
+    <message>
+        <source>%1 min</source>
+        <translation>%1 min</translation>
+    </message>
+    <message>
+        <source>%1 h %2 min</source>
+        <translation>%1 h %2 min</translation>
     </message>
 </context>
 <context>
@@ -56038,8 +62229,8 @@ Click: %2</source>
         <translation>Discord의 MitCad</translation>
     </message>
     <message>
-        <source>Hides this button; Preferences › Display shows it again</source>
-        <translation>이 버튼을 숨깁니다. 환경설정 › 표시에서 다시 표시할 수 있습니다</translation>
+        <source>Hides this button; Preferences › Appearance shows it again</source>
+        <translation>이 버튼을 숨깁니다. 설정 › 모양에서 다시 표시할 수 있습니다</translation>
     </message>
 </context>
 <context>
@@ -56192,6 +62383,36 @@ Click: %2</source>
     </message>
 </context>
 <context>
+    <name>mitcad::DraftCommandHistory</name>
+    <message>
+        <source>Command History</source>
+        <translation>명령 이력</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>닫기</translation>
+    </message>
+    <message>
+        <source>Closes the command history (%1)</source>
+        <translation>명령 이력을 닫습니다(%1)</translation>
+    </message>
+    <message>
+        <source>No commands yet in this session.</source>
+        <translation>이 세션에서 실행한 명령이 아직 없습니다.</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::DraftCommandLine</name>
+    <message>
+        <source>Command History</source>
+        <translation>명령 이력</translation>
+    </message>
+    <message>
+        <source>Shows or hides the command history: this session&apos;s prompts and answers (%1)</source>
+        <translation>명령 이력(이 세션의 프롬프트와 응답)을 표시하거나 숨깁니다(%1)</translation>
+    </message>
+</context>
+<context>
     <name>mitcad::DraftLayerList</name>
     <message>
         <source>On: click to turn the layer off</source>
@@ -56282,8 +62503,8 @@ Click: %2</source>
         <translation>기본값</translation>
     </message>
     <message>
-        <source>%1 mm</source>
-        <translation>%1 mm</translation>
+        <source>%1&#xa0;mm</source>
+        <translation>%1&#xa0;mm</translation>
     </message>
     <message>
         <source>Name</source>
@@ -56781,6 +63002,28 @@ Click: %2</source>
         <translation>%1의 형상</translation>
     </message>
     <message>
+        <source>Auto Explode</source>
+        <translation>자동 분해</translation>
+    </message>
+    <message numerus="yes">
+        <source>Auto Explode replaces the %n step(s) of %1.</source>
+        <translation>
+            <numerusform>자동 분해가 %1의 단계 %n개를 교체합니다.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Replace what is there, or add the new steps after it. Undo brings back what was replaced.</source>
+        <translation>기존 단계를 교체하거나 그 뒤에 새 단계를 추가하세요. 교체한 단계는 실행 취소로 되돌릴 수 있습니다.</translation>
+    </message>
+    <message>
+        <source>&amp;Replace</source>
+        <translation>교체(&amp;R)</translation>
+    </message>
+    <message>
+        <source>&amp;Add after Existing</source>
+        <translation>기존 단계 뒤에 추가(&amp;A)</translation>
+    </message>
+    <message>
         <source>Explode</source>
         <translation>분해</translation>
     </message>
@@ -56857,8 +63100,8 @@ Click: %2</source>
         <translation>자동 분해(&amp;U)</translation>
     </message>
     <message>
-        <source>Steps that move each component out from the assembly&apos;s center, in place of the view&apos;s</source>
-        <translation>기존 뷰의 단계를 대신하여 각 구성요소를 조립품 중심 바깥으로 이동하는 단계를 만듭니다</translation>
+        <source>Moves each component out from the assembly&apos;s center, in place of the view&apos;s steps or after them</source>
+        <translation>각 구성요소를 조립품의 중심에서 바깥쪽으로 이동합니다. 뷰의 단계를 교체하거나 그 뒤에 추가합니다</translation>
     </message>
     <message>
         <source>&amp;Factor</source>
@@ -57226,6 +63469,213 @@ Click: %2</source>
     <message>
         <source>, hidden</source>
         <translation>, 숨겨짐</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::FlightDock</name>
+    <message>
+        <source>Test Flight</source>
+        <translation>시험 비행</translation>
+    </message>
+    <message>
+        <source>Start height</source>
+        <translation>시작 높이</translation>
+    </message>
+    <message>
+        <source>How high over the ground the flight starts</source>
+        <translation>비행을 시작할 때의 지상 높이</translation>
+    </message>
+    <message>
+        <source>Start speed</source>
+        <translation>시작 속도</translation>
+    </message>
+    <message>
+        <source>The speed through the air at the start; Balanced: the speed it flies at hands off</source>
+        <translation>시작할 때 공기에 대한 속도. 균형: 조종하지 않아도 비행하는 속도</translation>
+    </message>
+    <message>
+        <source>Balanced</source>
+        <translation>균형</translation>
+    </message>
+    <message>
+        <source>Wind</source>
+        <translation>바람</translation>
+    </message>
+    <message>
+        <source>The wind 2 m over the ground; it grows with the height</source>
+        <translation>지상 2 m에서의 풍속. 높이가 올라갈수록 커집니다</translation>
+    </message>
+    <message>
+        <source>Height</source>
+        <translation>높이</translation>
+    </message>
+    <message>
+        <source>Speed</source>
+        <translation>속도</translation>
+    </message>
+    <message>
+        <source>Wind direction</source>
+        <translation>바람 방향</translation>
+    </message>
+    <message>
+        <source>Where the wind comes from, seen along the start</source>
+        <translation>출발 방향을 기준으로 바람이 불어오는 쪽</translation>
+    </message>
+    <message>
+        <source>From ahead</source>
+        <translation>앞에서</translation>
+    </message>
+    <message>
+        <source>From the right</source>
+        <translation>오른쪽에서</translation>
+    </message>
+    <message>
+        <source>From behind</source>
+        <translation>뒤에서</translation>
+    </message>
+    <message>
+        <source>From the left</source>
+        <translation>왼쪽에서</translation>
+    </message>
+    <message>
+        <source>Propeller</source>
+        <translation>프로펠러</translation>
+    </message>
+    <message>
+        <source>The solved propeller study whose propeller pulls the aircraft</source>
+        <translation>계산이 끝난 프로펠러 해석. 그 프로펠러가 항공기를 끕니다</translation>
+    </message>
+    <message>
+        <source>Play</source>
+        <translation>재생</translation>
+    </message>
+    <message>
+        <source>Flies on, or pauses the flight (Space)</source>
+        <translation>비행을 계속하거나 일시 정지합니다(Space)</translation>
+    </message>
+    <message>
+        <source>Reset</source>
+        <translation>초기화</translation>
+    </message>
+    <message>
+        <source>Back to the start</source>
+        <translation>처음으로 돌아갑니다</translation>
+    </message>
+    <message>
+        <source>View</source>
+        <translation>뷰</translation>
+    </message>
+    <message>
+        <source>Chase</source>
+        <translation>추적</translation>
+    </message>
+    <message>
+        <source>Seen from behind the aircraft</source>
+        <translation>항공기 뒤에서 본 모습</translation>
+    </message>
+    <message>
+        <source>Ground</source>
+        <translation>지면</translation>
+    </message>
+    <message>
+        <source>Seen by a pilot who stands on the ground</source>
+        <translation>지상에 서 있는 조종사가 본 모습</translation>
+    </message>
+    <message>
+        <source>Up Arrow Raises the Nose</source>
+        <translation>위쪽 화살표로 기수 올림</translation>
+    </message>
+    <message>
+        <source>Off: the down arrow raises it, as a stick pulled back does</source>
+        <translation>끄기: 조종간을 당기는 것처럼 아래쪽 화살표로 기수를 올립니다</translation>
+    </message>
+    <message>
+        <source>The speed through the air</source>
+        <translation>공기에 대한 속도</translation>
+    </message>
+    <message>
+        <source>The height over the ground</source>
+        <translation>지상 높이</translation>
+    </message>
+    <message>
+        <source>The angle between the wing&apos;s direction and the air</source>
+        <translation>날개 방향과 공기 흐름 사이의 각도</translation>
+    </message>
+    <message>
+        <source>The share of the propeller study&apos;s rotation speed</source>
+        <translation>프로펠러 해석의 회전 속도에 대한 비율</translation>
+    </message>
+    <message>
+        <source>Shown while the air has let go of a part of the wing or tail</source>
+        <translation>날개나 꼬리날개의 일부에서 공기 흐름이 떨어져 나간 동안 표시됩니다</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>닫기</translation>
+    </message>
+    <message>
+        <source>Ends the flight (Esc)</source>
+        <translation>비행을 끝냅니다(Esc)</translation>
+    </message>
+    <message>
+        <source>Test Flight: %1</source>
+        <translation>시험 비행: %1</translation>
+    </message>
+    <message>
+        <source>From %1°</source>
+        <translation>%1°에서</translation>
+    </message>
+    <message>
+        <source>None</source>
+        <translation>없음</translation>
+    </message>
+    <message>
+        <source>Pause</source>
+        <translation>일시 정지</translation>
+    </message>
+    <message>
+        <source>Speed %1</source>
+        <translation>속도 %1</translation>
+    </message>
+    <message>
+        <source>Height %1</source>
+        <translation>높이 %1</translation>
+    </message>
+    <message>
+        <source>Angle of attack %1</source>
+        <translation>받음각 %1</translation>
+    </message>
+    <message>
+        <source>Throttle %1 %</source>
+        <translation>스로틀 %1 %</translation>
+    </message>
+    <message>
+        <source>Up arrow: nose up</source>
+        <translation>위쪽 화살표: 기수 올림</translation>
+    </message>
+    <message>
+        <source>Down arrow: nose up</source>
+        <translation>아래쪽 화살표: 기수 올림</translation>
+    </message>
+    <message>
+        <source>Left and right arrows: roll</source>
+        <translation>왼쪽 및 오른쪽 화살표: 롤</translation>
+    </message>
+    <message>
+        <source>A and D: rudder</source>
+        <translation>A 및 D: 방향타</translation>
+    </message>
+    <message>
+        <source>W and S: throttle</source>
+        <translation>W 및 S: 스로틀</translation>
+    </message>
+    <message>
+        <source>Space: play or pause</source>
+        <translation>Space: 재생 또는 일시 정지</translation>
+    </message>
+    <message>
+        <source>Esc: close</source>
+        <translation>Esc: 닫기</translation>
     </message>
 </context>
 <context>
@@ -57770,6 +64220,17 @@ Click: %2</source>
     </message>
 </context>
 <context>
+    <name>mitcad::HangWatchdog</name>
+    <message>
+        <source>The 3D view lost the connection to the graphics card, and MitCad does not respond. Close MitCad and start it again. It offers the recovery copies of your designs.</source>
+        <translation>3D 뷰와 그래픽 카드의 연결이 끊겨 MitCad가 응답하지 않습니다. MitCad를 닫고 다시 시작하세요. 다시 시작하면 설계의 복구 사본을 제안합니다.</translation>
+    </message>
+    <message>
+        <source>The 3D view lost the connection to the graphics card, and MitCad does not respond. Close MitCad and start it again.</source>
+        <translation>3D 뷰와 그래픽 카드의 연결이 끊겨 MitCad가 응답하지 않습니다. MitCad를 닫고 다시 시작하세요.</translation>
+    </message>
+</context>
+<context>
     <name>mitcad::ImportDetailsDialog</name>
     <message>
         <source>Import Details</source>
@@ -57945,6 +64406,10 @@ Click: %2</source>
         <source>not fetched</source>
         <translation>가져오지 않음</translation>
     </message>
+    <message>
+        <source>This is the address of a library in the MitCad Cloud Community library, not of a git repository. Get it in Insert from Library, with Community chosen in Source.</source>
+        <translation>이 주소는 git 저장소가 아니라 MitCad Cloud 커뮤니티 라이브러리에 있는 라이브러리의 주소입니다. 라이브러리에서 삽입의 원본에서 커뮤니티를 선택하여 가져오세요.</translation>
+    </message>
 </context>
 <context>
     <name>mitcad::LibraryAutoUpdate</name>
@@ -58010,6 +64475,14 @@ Click: %2</source>
     <message>
         <source>My own</source>
         <translation>내 구성요소</translation>
+    </message>
+    <message>
+        <source>Show Pro and &amp;Enterprise libraries</source>
+        <translation>Pro 및 Enterprise 라이브러리 표시(&amp;E)</translation>
+    </message>
+    <message>
+        <source>Also list MitCad&apos;s libraries that need a subscription</source>
+        <translation>구독이 필요한 MitCad 라이브러리도 목록에 표시합니다</translation>
     </message>
     <message>
         <source>The component keeps this version; it changes only with Components in This Design › Update</source>
@@ -58100,6 +64573,10 @@ Click: %2</source>
         <translation>&lt;p&gt;&lt;b&gt;태그:&lt;/b&gt; %1&lt;/p&gt;</translation>
     </message>
     <message>
+        <source>&lt;p&gt;&lt;b&gt;Size from the link:&lt;/b&gt; %1&lt;/p&gt;</source>
+        <translation>&lt;p&gt;&lt;b&gt;링크의 크기:&lt;/b&gt; %1&lt;/p&gt;</translation>
+    </message>
+    <message>
         <source>&lt;p&gt;This version of the library has no %1.&lt;/p&gt;</source>
         <translation>&lt;p&gt;이 라이브러리 버전에 %1이(가) 없습니다.&lt;/p&gt;</translation>
     </message>
@@ -58114,6 +64591,10 @@ Click: %2</source>
     <message>
         <source>no license</source>
         <translation>라이선스 없음</translation>
+    </message>
+    <message>
+        <source>&lt;p&gt;&lt;b&gt;The link&apos;s size is not in this version of the component.&lt;/b&gt; Choose a size before you insert it.&lt;/p&gt;</source>
+        <translation>&lt;p&gt;&lt;b&gt;이 구성요소 버전에는 링크의 크기가 없습니다.&lt;/b&gt; 삽입하기 전에 크기를 선택하세요.&lt;/p&gt;</translation>
     </message>
     <message>
         <source>%1: %2</source>
@@ -58224,14 +64705,6 @@ Choose one in Version; Insert gets it. Components already in a design keep their
     <message>
         <source>Get Library</source>
         <translation>라이브러리 받기</translation>
-    </message>
-    <message>
-        <source>Getting a library of the Community library needs a MitCad Cloud account.
-
-Sign in now?</source>
-        <translation>커뮤니티 라이브러리에서 라이브러리를 가져오려면 MitCad Cloud 계정이 필요합니다.
-
-지금 로그인하시겠습니까?</translation>
     </message>
     <message>
         <source>%1 %2 (%3)</source>
@@ -58604,12 +65077,24 @@ Then choose the component&apos;s size and options; Insert places it.</source>
         <translation>복사본: 라이브러리 변경 사항이 반영되지 않음</translation>
     </message>
     <message>
+        <source>library not on this computer, getting it needs a subscription (the component keeps its saved bodies)</source>
+        <translation>이 컴퓨터에 라이브러리가 없으며 가져오려면 구독이 필요함(구성요소에 저장된 바디는 유지됨)</translation>
+    </message>
+    <message>
         <source>library not on this computer (the component keeps its saved bodies)</source>
         <translation>이 컴퓨터에 라이브러리 없음(구성요소에 저장된 바디는 유지됨)</translation>
     </message>
     <message>
         <source>to update</source>
         <translation>업데이트 대상</translation>
+    </message>
+    <message>
+        <source>its version is not on this computer (the component keeps its saved bodies)</source>
+        <translation>해당 버전이 이 컴퓨터에 없음(구성요소에 저장된 바디는 유지됨)</translation>
+    </message>
+    <message>
+        <source>a newer version in the Community library: %1</source>
+        <translation>커뮤니티 라이브러리에 새 버전이 있습니다: %1</translation>
     </message>
     <message>
         <source>a newer version in the Community library: %1 (not downloaded)</source>
@@ -58644,24 +65129,20 @@ Then choose the component&apos;s size and options; Insert places it.</source>
         <translation>선택된 변경 사항이 없습니다.</translation>
     </message>
     <message>
+        <source>%1: it is not on this computer. Get Missing Libraries gets it.</source>
+        <translation>%1: 이 컴퓨터에 없습니다. 누락된 라이브러리 가져오기로 가져올 수 있습니다.</translation>
+    </message>
+    <message>
+        <source>%1: MitCad Cloud is off. To check this library, select Turn on MitCad Cloud… in the account indicator&apos;s menu.</source>
+        <translation>%1: MitCad Cloud가 꺼져 있습니다. 이 라이브러리를 확인하려면 계정 표시 메뉴에서 MitCad Cloud 켜기…를 선택하세요.</translation>
+    </message>
+    <message>
         <source>Check for Newer Versions</source>
         <translation>최신 버전 확인</translation>
     </message>
     <message>
-        <source>Could not read the newer versions of a Community library in MitCad Cloud: %1</source>
-        <translation>MitCad Cloud 커뮤니티 라이브러리의 새 버전을 읽을 수 없습니다: %1</translation>
-    </message>
-    <message>
         <source>Get Library</source>
         <translation>라이브러리 받기</translation>
-    </message>
-    <message>
-        <source>Getting a library of the Community library needs a MitCad Cloud account.
-
-Sign in now?</source>
-        <translation>커뮤니티 라이브러리에서 라이브러리를 가져오려면 MitCad Cloud 계정이 필요합니다.
-
-지금 로그인하시겠습니까?</translation>
     </message>
     <message>
         <source>%1 %2 (%3)</source>
@@ -58688,6 +65169,20 @@ The component changes to it only with Update.</source>
         <translation>%1을(를) 가져올 수 없습니다: %2</translation>
     </message>
     <message>
+        <source>%1 (MitCad Cloud Community library, license %2)</source>
+        <translation>%1(MitCad Cloud 커뮤니티 라이브러리, 라이선스 %2)</translation>
+    </message>
+    <message>
+        <source>%1: it is in another MitCad Cloud than the one MitCad uses now</source>
+        <translation>%1: MitCad가 현재 사용하는 것과 다른 MitCad Cloud에 있습니다</translation>
+    </message>
+    <message>
+        <source>Could not check these libraries for newer versions:
+%1</source>
+        <translation>다음 라이브러리의 새 버전을 확인할 수 없습니다:
+%1</translation>
+    </message>
+    <message>
         <source>Get Missing Libraries</source>
         <translation>누락된 라이브러리 가져오기</translation>
     </message>
@@ -58700,6 +65195,20 @@ Fetch them?</source>
 %1
 
 가져올까요?</translation>
+    </message>
+    <message>
+        <source>%1: MitCad Cloud is not available</source>
+        <translation>%1: MitCad Cloud를 사용할 수 없습니다</translation>
+    </message>
+    <message>
+        <source>Could not get these libraries:
+%1</source>
+        <translation>다음 라이브러리를 가져올 수 없습니다:
+%1</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud does not have the version this design uses</source>
+        <translation>이 설계에 사용된 버전이 MitCad Cloud에 없습니다</translation>
     </message>
 </context>
 <context>
@@ -58726,6 +65235,10 @@ Fetch them?</source>
     <message>
         <source>The texture of %1 was not fetched: %2</source>
         <translation>%1의 텍스처를 가져오지 못했습니다: %2</translation>
+    </message>
+    <message>
+        <source>no height image came</source>
+        <translation>높이 이미지를 받지 못했습니다</translation>
     </message>
     <message>
         <source>The texture of %1 could not be added to the design: %2</source>
@@ -58769,6 +65282,14 @@ Fetch them?</source>
     <message>
         <source>Makes this MitCad open MitCad Cloud links, for your user account only</source>
         <translation>현재 사용자 계정에 한해 이 MitCad에서 MitCad Cloud 링크를 열도록 설정합니다</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud links on web pages open the released MitCad, not this trial version.</source>
+        <translation>웹 페이지의 MitCad Cloud 링크는 이 체험판이 아니라 정식 버전의 MitCad에서 열립니다.</translation>
+    </message>
+    <message>
+        <source>Looking…</source>
+        <translation>찾는 중…</translation>
     </message>
 </context>
 <context>
@@ -59953,6 +66474,10 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>먼저 진행 중인 작업을 완료하세요</translation>
     </message>
     <message>
+        <source>not in a drawing&apos;s sketch</source>
+        <translation>도면의 스케치에서는 사용할 수 없음</translation>
+    </message>
+    <message>
         <source>only in a sketch</source>
         <translation>스케치에서만 사용 가능</translation>
     </message>
@@ -60007,6 +66532,14 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
     <message>
         <source>Computation canceled.</source>
         <translation>계산이 취소되었습니다.</translation>
+    </message>
+    <message>
+        <source>Not kept: the change would move components off assembly constraints.</source>
+        <translation>변경을 유지하지 않았습니다. 구성요소가 조립 구속조건에서 벗어나게 됩니다.</translation>
+    </message>
+    <message>
+        <source>%1 is grounded as the base. To free it, choose Unground in the Browser.</source>
+        <translation>%1이(가) 기준으로 고정되어 있습니다. 해제하려면 브라우저에서 고정 해제를 선택하세요.</translation>
     </message>
     <message>
         <source>%1 was hidden; shown so the new body can be seen.</source>
@@ -60163,14 +66696,6 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
     <message>
         <source>Edit Dimension</source>
         <translation>치수 편집</translation>
-    </message>
-    <message>
-        <source>Make Distance Signed</source>
-        <translation>부호 있는 거리로 변경</translation>
-    </message>
-    <message>
-        <source>Make Distance Unsigned</source>
-        <translation>부호 없는 거리로 변경</translation>
     </message>
     <message>
         <source>Make Diameter</source>
@@ -60419,6 +66944,10 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
     <message>
         <source>Saved %1. %2</source>
         <translation>%1을(를) 저장했습니다. %2</translation>
+    </message>
+    <message>
+        <source>The design as it was before this trial version is kept as %1.</source>
+        <translation>이 체험판 버전을 사용하기 전의 설계가 %1(으)로 보관됩니다.</translation>
     </message>
     <message>
         <source>%1 has no version history.</source>
@@ -61503,6 +68032,46 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>조립 자세</translation>
     </message>
     <message>
+        <source>%1 turned %2 from where they were</source>
+        <translation>%1이(가) 원래 위치에서 %2 회전했습니다</translation>
+    </message>
+    <message>
+        <source>%1 turned %2 from where it was</source>
+        <translation>%1이(가) 원래 위치에서 %2 회전했습니다</translation>
+    </message>
+    <message>
+        <source>%1 moved %2 from where they were</source>
+        <translation>%1이(가) 원래 위치에서 %2 이동했습니다</translation>
+    </message>
+    <message>
+        <source>%1 moved %2 from where it was</source>
+        <translation>%1이(가) 원래 위치에서 %2 이동했습니다</translation>
+    </message>
+    <message>
+        <source>Reset Pose</source>
+        <translation>자세 초기화</translation>
+    </message>
+    <message>
+        <source>Put Back</source>
+        <translation>제자리로</translation>
+    </message>
+    <message>
+        <source>Puts the posed components back where they were before the drag</source>
+        <translation>자세를 지정한 구성요소를 드래그 전 위치로 되돌립니다</translation>
+    </message>
+    <message>
+        <source>Takes the drag back: the components go back where they were before it</source>
+        <translation>드래그를 되돌립니다. 구성요소가 드래그 전 위치로 돌아갑니다</translation>
+    </message>
+    <message>
+        <source>Could not put the dragged components back. The design changed after the drag.</source>
+        <translation>드래그한 구성요소를 제자리로 되돌릴 수 없습니다. 드래그한 후 설계가 변경되었습니다.</translation>
+    </message>
+    <message>
+        <source>Finish the open sketch or command first, then undo the drag.</source>
+        <translation>열린 스케치나 명령을 먼저 완료한 다음 드래그를 실행 취소하세요.</translation>
+    </message>
+    <message>
         <source>No joint has a free motion to animate.</source>
         <translation>애니메이션으로 재생할 자유 운동이 있는 조인트가 없습니다.</translation>
     </message>
@@ -61565,10 +68134,6 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
     <message>
         <source>Text</source>
         <translation>텍스트</translation>
-    </message>
-    <message>
-        <source>What the note says, at the end of its leader</source>
-        <translation>리더 끝에 쓰는 주석 내용</translation>
     </message>
     <message>
         <source>Type the note&apos;s text.</source>
@@ -61756,6 +68321,10 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>주석 화살표가 가리키는 면, 모서리, 정점, 스케치 곡선이나 점, 또는 클릭한 위치의 바디</translation>
     </message>
     <message>
+        <source>What the note says, at the end of its leader; Enter starts a new line, %1 adds the note</source>
+        <translation>지시선 끝에 표시할 주석 텍스트입니다. Enter는 줄바꿈, %1은 주석 추가입니다</translation>
+    </message>
+    <message>
         <source>Pick where the note points: a face, edge or vertex, a sketch&apos;s curve or point, or a body where clicked.</source>
         <translation>주석이 가리킬 대상을 선택하세요: 면, 모서리 또는 정점, 스케치의 곡선이나 점, 또는 클릭한 위치의 바디.</translation>
     </message>
@@ -61890,6 +68459,10 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
     <message>
         <source>Pick what to measure first.</source>
         <translation>측정할 항목을 먼저 선택하세요.</translation>
+    </message>
+    <message>
+        <source>An open edge cannot be kept as a dimension: pick the body&apos;s corners or other edges</source>
+        <translation>열린 모서리는 치수로 유지할 수 없습니다: 바디의 코너나 다른 모서리를 선택하세요</translation>
     </message>
     <message>
         <source>Sketch geometry cannot be kept as a dimension: pick the body&apos;s corners or edges</source>
@@ -62116,6 +68689,10 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>대칭 검사 %1</translation>
     </message>
     <message>
+        <source>Surface type analysis %1</source>
+        <translation>표면 유형 분석 %1</translation>
+    </message>
+    <message>
         <source>Print analysis of %1</source>
         <translation>%1의 출력 분석</translation>
     </message>
@@ -62124,8 +68701,8 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>샷</translation>
     </message>
     <message>
-        <source>Hide Above Sketch</source>
-        <translation>스케치 앞쪽 숨기기</translation>
+        <source>Above Sketch</source>
+        <translation>스케치 앞쪽</translation>
     </message>
     <message>
         <source>Section Analysis</source>
@@ -62136,8 +68713,16 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>%1: %2 전체 표시: %3</translation>
     </message>
     <message>
+        <source>%1 could not be cut at the sketch plane with Above Sketch cleared; it is shown whole.</source>
+        <translation>‘스케치 앞쪽’이 꺼진 상태에서 %1을(를) 스케치 평면에서 자르지 못해 전체를 표시합니다.</translation>
+    </message>
+    <message>
         <source>%1 could not cut %2; it is shown whole.</source>
         <translation>%1이(가) %2을(를) 자르지 못해 전체를 표시합니다.</translation>
+    </message>
+    <message>
+        <source>%1 bodies (%2) could not be cut at the sketch plane with Above Sketch cleared; they are shown whole.</source>
+        <translation>‘스케치 앞쪽’이 꺼진 상태에서 바디 %1개(%2)를 스케치 평면에서 자르지 못해 바디 전체를 표시합니다.</translation>
     </message>
     <message>
         <source>%1 could not cut %2 bodies (%3); they are shown whole.</source>
@@ -63358,8 +69943,172 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>램핑 각도는 0°보다 크고 90°보다 작아야 합니다.</translation>
     </message>
     <message>
+        <source>Trace</source>
+        <translation>트레이스</translation>
+    </message>
+    <message>
+        <source>Horizontal Finishing</source>
+        <translation>수평면 정삭</translation>
+    </message>
+    <message>
+        <source>Helical Bore</source>
+        <translation>헬리컬 보링</translation>
+    </message>
+    <message>
+        <source>Thread Milling</source>
+        <translation>나사 밀링</translation>
+    </message>
+    <message>
+        <source>Round Finishing</source>
+        <translation>원형 정삭</translation>
+    </message>
+    <message>
+        <source>Deburr</source>
+        <translation>디버링</translation>
+    </message>
+    <message>
+        <source>Adds a cut along lines, open or closed: engraving, single-line text, narrow slots</source>
+        <translation>열리거나 닫힌 선을 따라 절삭합니다. 각인, 단선 텍스트, 좁은 홈에 사용합니다</translation>
+    </message>
+    <message>
+        <source>Adds finishing passes over the bodies&apos; level areas, each at its own height</source>
+        <translation>바디의 수평 영역마다 해당 높이에서 정삭 패스를 추가합니다</translation>
+    </message>
+    <message>
+        <source>Adds round holes milled to size down a helix with an end mill</source>
+        <translation>엔드밀로 나선을 따라 내려가며 치수대로 가공하는 둥근 구멍을 추가합니다</translation>
+    </message>
+    <message>
+        <source>Adds threads in drilled holes or on bosses, cut with a thread mill</source>
+        <translation>드릴 구멍 안이나 보스 위에 나사 밀로 나사산을 가공합니다</translation>
+    </message>
+    <message>
+        <source>Adds a finishing spiral or passes along radii over round surfaces</source>
+        <translation>둥근 곡면에 정삭용 나선 또는 반지름 방향 패스를 추가합니다</translation>
+    </message>
+    <message>
+        <source>Breaks the bodies&apos; sharp edges, level or sloping, with a chamfer mill</source>
+        <translation>바디의 수평이거나 경사진 날카로운 모서리를 모따기 밀로 다듬습니다</translation>
+    </message>
+    <message>
+        <source>The setup&apos;s machine has no chamfer mill, engraving cutter or ball end mill for a Deburr: add one with Machines and Tools….</source>
+        <translation>셋업의 기계에 디버링에 사용할 모따기 밀, 각인 커터 또는 볼 엔드밀이 없습니다. 기계 및 공구…에서 추가하세요.</translation>
+    </message>
+    <message>
+        <source>The setup&apos;s machine has no thread mill for Thread Milling: add one with Machines and Tools….</source>
+        <translation>셋업의 기계에 나사 밀링에 사용할 나사 밀이 없습니다. 기계 및 공구…에서 추가하세요.</translation>
+    </message>
+    <message>
+        <source>The setup&apos;s machine has no end mill, engraving cutter or chamfer mill for a Trace: add one with Machines and Tools….</source>
+        <translation>셋업의 기계에 트레이스에 사용할 엔드밀, 각인 커터 또는 모따기 밀이 없습니다. 기계 및 공구…에서 추가하세요.</translation>
+    </message>
+    <message>
+        <source>A Deburr cuts with a chamfer mill, an engraving cutter or a ball end mill: choose one as the Tool.</source>
+        <translation>디버링은 모따기 밀, 각인 커터 또는 볼 엔드밀로 절삭합니다. 그중 하나를 공구로 선택하세요.</translation>
+    </message>
+    <message>
+        <source>Thread Milling cuts with a thread mill: choose one as the Tool.</source>
+        <translation>나사 밀링은 나사 밀로 절삭합니다. 나사 밀을 공구로 선택하세요.</translation>
+    </message>
+    <message>
+        <source>A Trace cuts with an end mill, an engraving cutter or a chamfer mill: choose one as the Tool.</source>
+        <translation>트레이스는 엔드밀, 각인 커터 또는 모따기 밀로 절삭합니다. 그중 하나를 공구로 선택하세요.</translation>
+    </message>
+    <message>
+        <source>Clamp Height</source>
+        <translation>클램프 높이</translation>
+    </message>
+    <message>
+        <source>Enter the Clamp Height, or untick it.</source>
+        <translation>&apos;클램프 높이&apos;를 입력하거나 선택을 해제하세요.</translation>
+    </message>
+    <message>
+        <source>Pick where the text goes: a point, a straight or round edge, a sketch curve or a planar face.</source>
+        <translation>텍스트를 놓을 위치를 선택하세요. 점, 직선 또는 원형 모서리, 스케치 곡선, 평면 면을 선택할 수 있습니다.</translation>
+    </message>
+    <message>
+        <source>Text Height</source>
+        <translation>텍스트 높이</translation>
+    </message>
+    <message>
+        <source>Set how high the text is.</source>
+        <translation>텍스트의 높이를 설정하세요.</translation>
+    </message>
+    <message>
+        <source>Text Angle</source>
+        <translation>텍스트 각도</translation>
+    </message>
+    <message>
+        <source>A tap only taps: choose Tapping (or Auto) as the Cycle Type.</source>
+        <translation>탭은 탭핑에만 사용할 수 있습니다. &apos;사이클 타입&apos;에서 &apos;탭핑&apos;(또는 &apos;자동&apos;)을 선택하세요.</translation>
+    </message>
+    <message>
+        <source>Tapping cuts with a tap: choose a tap as the tool.</source>
+        <translation>탭핑에는 탭이 필요합니다. 공구로 탭을 선택하세요.</translation>
+    </message>
+    <message>
+        <source>Pick the holes: holes&apos; faces, round edges or sketch circles.</source>
+        <translation>구멍의 면, 원형 모서리 또는 스케치 원을 선택하세요.</translation>
+    </message>
+    <message>
+        <source>Pick what to thread: holes&apos; or round bosses&apos; faces, round edges or sketch circles.</source>
+        <translation>나사산을 가공할 대상을 선택하세요. 구멍이나 둥근 보스의 면, 원형 모서리 또는 스케치 원을 선택할 수 있습니다.</translation>
+    </message>
+    <message>
+        <source>Pick what to carve: faces, sketch profiles, a sketch text or a sketch; or type a text.</source>
+        <translation>조각할 대상을 선택하세요. 면, 스케치 프로파일, 스케치 텍스트 또는 스케치를 선택하거나 텍스트를 입력하세요.</translation>
+    </message>
+    <message>
+        <source>Pick what to trace: sketch curves, edges, faces, profiles, a sketch text or a sketch; or type a text.</source>
+        <translation>트레이스할 대상을 선택하세요. 스케치 곡선, 모서리, 면, 프로파일, 스케치 텍스트 또는 스케치를 선택하거나 텍스트를 입력하세요.</translation>
+    </message>
+    <message>
+        <source>Diameter Range needs a smallest or a largest diameter.</source>
+        <translation>지름 범위에는 최소 또는 최대 지름이 필요합니다.</translation>
+    </message>
+    <message>
+        <source>Finishing Stock</source>
+        <translation>정삭 여유</translation>
+    </message>
+    <message>
+        <source>Width of Cut</source>
+        <translation>절삭 너비</translation>
+    </message>
+    <message>
+        <source>Height of Cut</source>
+        <translation>절삭 높이</translation>
+    </message>
+    <message>
+        <source>Give the %1, or choose %2.</source>
+        <translation>%1을(를) 입력하거나 &apos;%2&apos;을(를) 선택하세요.</translation>
+    </message>
+    <message>
+        <source>Full Slot</source>
+        <translation>풀 슬롯</translation>
+    </message>
+    <message>
+        <source>Give the %1 as a number of percent.</source>
+        <translation>%1을(를) 백분율 숫자로 입력하세요.</translation>
+    </message>
+    <message>
+        <source>Ramp Feed per Minute</source>
+        <translation>분당 램프 이송</translation>
+    </message>
+    <message>
+        <source>Fine Stepdown</source>
+        <translation>미세 절입 깊이</translation>
+    </message>
+    <message>
+        <source>Stepover Radius</source>
+        <translation>스텝오버 반지름</translation>
+    </message>
+    <message>
         <source>Ramp Feedrate</source>
         <translation>램프 이송 속도</translation>
+    </message>
+    <message>
+        <source>Pass Extension</source>
+        <translation>패스 연장</translation>
     </message>
     <message>
         <source>C Angle</source>
@@ -63438,6 +70187,10 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation> (작업장 값)</translation>
     </message>
     <message>
+        <source>%1 Z%2</source>
+        <translation>%1 Z%2</translation>
+    </message>
+    <message>
         <source>The Retract Height is below the Top.</source>
         <translation>후퇴 높이가 상단보다 낮습니다.</translation>
     </message>
@@ -63476,6 +70229,10 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
     <message>
         <source>The chamfer is wider than the tool&apos;s cone (%1 mm): pick a bigger tool.</source>
         <translation>모따기가 공구 원뿔의 너비(%1 mm)보다 넓습니다. 더 큰 공구를 선택하세요.</translation>
+    </message>
+    <message>
+        <source>%1 to %2 by hole</source>
+        <translation>구멍별 %1~%2</translation>
     </message>
     <message>
         <source>%1 to %2 by region</source>
@@ -63518,8 +70275,32 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>자동: 소재 상단</translation>
     </message>
     <message>
+        <source>Auto: %1 % of the feed</source>
+        <translation>자동: 이송 속도의 %1 %</translation>
+    </message>
+    <message>
+        <source>Auto: goes down as fast as the plunge feed at this angle</source>
+        <translation>자동: 이 각도에서 수직 진입 이송 속도와 같은 빠르기로 내려갑니다</translation>
+    </message>
+    <message>
+        <source>Auto: the plunge feed (an operation made before the Ramp Feed per Minute)</source>
+        <translation>자동: 수직 진입 이송 속도(&apos;분당 램프 이송&apos;이 생기기 전에 만든 작업)</translation>
+    </message>
+    <message>
         <source>Auto: the setup&apos;s safe height</source>
         <translation>자동: 셋업의 안전 높이</translation>
+    </message>
+    <message>
+        <source>Raised to the setup&apos;s Clamp Height</source>
+        <translation>셋업의 &apos;클램프 높이&apos;까지 올림</translation>
+    </message>
+    <message>
+        <source>Auto: the machine&apos;s maximum feed</source>
+        <translation>자동: 기계의 최대 이송 속도</translation>
+    </message>
+    <message>
+        <source>Auto: the cutting feed (more than the machine&apos;s maximum feed)</source>
+        <translation>자동: 절삭 이송 속도(기계의 최대 이송 속도보다 큼)</translation>
     </message>
     <message>
         <source>Auto: %1 above the top</source>
@@ -63540,6 +70321,26 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
     <message>
         <source>Auto: each region to its own floor</source>
         <translation>자동: 각 영역의 바닥까지</translation>
+    </message>
+    <message>
+        <source>Auto: from the lines&apos; height</source>
+        <translation>자동: 선의 높이 기준</translation>
+    </message>
+    <message>
+        <source>Auto: from the hole&apos;s thread or the picked wall</source>
+        <translation>자동: 구멍의 나사산 또는 선택한 벽 기준</translation>
+    </message>
+    <message>
+        <source>Auto: each line to its own depth</source>
+        <translation>자동: 선마다 자체 깊이까지</translation>
+    </message>
+    <message>
+        <source>Auto: each hole to its own bottom</source>
+        <translation>자동: 각 구멍의 바닥까지</translation>
+    </message>
+    <message>
+        <source>Auto: from the Ramping Angle, in the widest hole</source>
+        <translation>자동: 가장 넓은 구멍에서 램핑 각도 기준</translation>
     </message>
     <message>
         <source>Auto: the depth of the chosen operation&apos;s areas</source>
@@ -63926,6 +70727,30 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>작업 좌표계 오프셋이 G54가 아닌 셋업은 처리하지 않습니다</translation>
     </message>
     <message>
+        <source>Programs in millimeters only</source>
+        <translation>밀리미터 단위 프로그램만</translation>
+    </message>
+    <message>
+        <source>Refuses a program in inches</source>
+        <translation>인치 단위 프로그램은 처리하지 않습니다</translation>
+    </message>
+    <message>
+        <source>No stop for a tool change by hand</source>
+        <translation>수동 공구 교환을 위한 정지 없음</translation>
+    </message>
+    <message>
+        <source>Refuses a program that needs another tool put in by hand</source>
+        <translation>다른 공구를 손으로 장착해야 하는 프로그램은 처리하지 않습니다</translation>
+    </message>
+    <message>
+        <source>Helix turns as short lines</source>
+        <translation>나선 회전을 짧은 직선으로 출력</translation>
+    </message>
+    <message>
+        <source>Writes an arc that also moves Z as lines within the arc tolerance</source>
+        <translation>Z축도 함께 움직이는 호를 호 허용오차 이내의 직선으로 출력합니다</translation>
+    </message>
+    <message>
         <source>The lines that end the program</source>
         <translation>프로그램을 종료하는 줄</translation>
     </message>
@@ -64152,8 +70977,280 @@ Name:</source>
         <translation>바디 주위: 바디의 상자와 여백. 고정 크기: 아래에서 크기를 정한 상자. 바디: 디자인의 바디</translation>
     </message>
     <message>
+        <source>Moves across that don&apos;t cut stay at or above this height, clear of clamps and screws</source>
+        <translation>절삭하지 않는 가로 이동은 클램프와 나사에 닿지 않도록 이 높이 이상에서 합니다</translation>
+    </message>
+    <message>
+        <source>Clamp Height Z</source>
+        <translation>클램프 높이 Z</translation>
+    </message>
+    <message>
+        <source>A work Z above the highest clamp, screw or anything else on the table</source>
+        <translation>테이블 위의 클램프, 나사 등 가장 높은 물체보다 위에 있는 작업 좌표 Z</translation>
+    </message>
+    <message>
+        <source>Setup Notes</source>
+        <translation>셋업 주석</translation>
+    </message>
+    <message>
+        <source>For the operator: on the setup sheet, and as comments at the start of a milling program</source>
+        <translation>작업자용: 설정 시트와 밀링 프로그램 시작 부분의 주석에 표시됩니다</translation>
+    </message>
+    <message>
+        <source>Planar faces, sketch profiles, a whole sketch text, or a sketch in the Browser: all its areas</source>
+        <translation>평면 면, 스케치 프로파일, 스케치 텍스트 전체 또는 브라우저의 스케치(모든 영역)</translation>
+    </message>
+    <message>
+        <source>Sketch curves, edges, faces, profiles, a whole text, or a sketch in the Browser</source>
+        <translation>스케치 곡선, 모서리, 면, 프로파일, 텍스트 전체 또는 브라우저의 스케치</translation>
+    </message>
+    <message>
+        <source>Edges to break, or to leave sharp; none: every sharp edge the tool reaches from above</source>
+        <translation>다듬을 모서리 또는 날카롭게 남길 모서리입니다. 없음: 공구가 위에서 닿는 모든 날카로운 모서리</translation>
+    </message>
+    <message>
+        <source>Level faces to finish, or sketch profiles the tool&apos;s center stays within; none: every level area</source>
+        <translation>정삭할 수평면 또는 공구 중심이 벗어나지 않을 스케치 프로파일입니다. 지정하지 않으면 모든 수평 영역을 가공합니다</translation>
+    </message>
+    <message>
+        <source>Holes&apos; faces, round edges or sketch circles; each hole is cut as wide as its pick</source>
+        <translation>구멍의 면, 원형 모서리 또는 스케치 원입니다. 각 구멍은 선택한 항목의 너비로 가공됩니다</translation>
+    </message>
+    <message>
+        <source>Holes&apos; faces or round bosses&apos; faces, round edges or sketch circles, all of one thread</source>
+        <translation>구멍이나 둥근 보스의 면, 원형 모서리 또는 스케치 원입니다. 모두 같은 나사산이어야 합니다</translation>
+    </message>
+    <message>
         <source>Faces or sketch profiles the tool&apos;s center stays within, seen from above; none: the stock</source>
         <translation>위에서 볼 때 공구 중심이 내부에 머물도록 범위를 정하는 면 또는 스케치 프로파일입니다. 지정하지 않으면 소재를 사용합니다</translation>
+    </message>
+    <message>
+        <source>The bodies whose edges are broken; none: the setup&apos;s bodies</source>
+        <translation>모서리를 다듬을 바디입니다. 없음: 셋업의 바디</translation>
+    </message>
+    <message>
+        <source>Also clears round bosses out to the stock; open pockets are always cleared from outside it</source>
+        <translation>보스 주변도 소재 경계까지 가공합니다. 열린 포켓은 항상 소재 바깥쪽에서 가공합니다</translation>
+    </message>
+    <message>
+        <source>Starts outside the stock and cuts inwards; only closed areas are entered by a ramp or a helix</source>
+        <translation>소재 바깥쪽에서 시작해 안쪽으로 절삭합니다. 닫힌 영역에만 램프나 헬릭스로 진입합니다</translation>
+    </message>
+    <message>
+        <source>Clears only what the operations before this one left, as with a smaller tool after a bigger one</source>
+        <translation>앞선 작업이 남긴 부분만 제거합니다. 큰 공구 다음에 작은 공구를 쓸 때와 같습니다</translation>
+    </message>
+    <message>
+        <source>After each deep cut, back up the slopes in small steps; off: a 3D Adaptive stops at the floors</source>
+        <translation>깊게 절삭할 때마다 경사면을 작은 단계로 다시 올라갑니다. 끄면 3D 적응형은 바닥에서 멈춥니다</translation>
+    </message>
+    <message>
+        <source>Fine Step</source>
+        <translation>미세 단계</translation>
+    </message>
+    <message>
+        <source>The height of the small steps; empty: a quarter of the step down</source>
+        <translation>작은 단계의 높이입니다. 비워 두면 절입 깊이의 4분의 1입니다</translation>
+    </message>
+    <message>
+        <source>Wide Where Shallow</source>
+        <translation>얕은 곳은 넓게</translation>
+    </message>
+    <message>
+        <source>Half the tool wide instead of the Optimal Load where a level is under a tenth of the tool deep</source>
+        <translation>레벨 깊이가 공구의 10분의 1보다 얕은 곳에서는 최적 절삭 폭 대신 공구 폭의 절반으로 절삭합니다</translation>
+    </message>
+    <message>
+        <source>Pattern</source>
+        <translation>패턴</translation>
+    </message>
+    <message>
+        <source>One continuous spiral, or passes along radii that thin out near the center</source>
+        <translation>이어지는 나선 하나 또는 중심 가까이에서 줄어드는 반지름 방향 패스</translation>
+    </message>
+    <message>
+        <source>Center</source>
+        <translation>중심</translation>
+    </message>
+    <message>
+        <source>The boundary&apos;s center</source>
+        <translation>경계의 중심</translation>
+    </message>
+    <message>
+        <source>A point, a vertex or a round edge the passes run round; none: the boundary&apos;s center</source>
+        <translation>패스가 도는 중심이 될 점, 꼭짓점 또는 원형 모서리. 없으면 경계의 중심</translation>
+    </message>
+    <message>
+        <source>Pass Order</source>
+        <translation>패스 순서</translation>
+    </message>
+    <message>
+        <source>Whether the passes run from the center to the edge or back in</source>
+        <translation>패스가 중심에서 바깥쪽으로 진행하는지, 다시 안쪽으로 진행하는지</translation>
+    </message>
+    <message>
+        <source>Outer edge</source>
+        <translation>바깥쪽 가장자리</translation>
+    </message>
+    <message>
+        <source>How far from the center the passes are the Stepover apart; empty: at the outer edge</source>
+        <translation>패스 간격이 스텝오버와 같아지는 중심으로부터의 거리. 비워 두면 바깥쪽 가장자리</translation>
+    </message>
+    <message>
+        <source>The tool&apos;s tip goes no lower than this, in the work&apos;s Z; empty: as low as the edges need</source>
+        <translation>공구 끝이 내려가는 최저 위치(작업 좌표의 Z)입니다. 비워 두면 모서리에 필요한 만큼 내려갑니다</translation>
+    </message>
+    <message>
+        <source>Words to trace at the place picked below; empty: only what is picked above</source>
+        <translation>아래에서 선택한 위치에 트레이스할 문구입니다. 비워 두면 위에서 선택한 대상만 가공합니다</translation>
+    </message>
+    <message>
+        <source>Words to carve at the place picked below; empty: only what is picked above</source>
+        <translation>아래에서 선택한 위치에 조각할 글. 비워 두면 위에서 선택한 항목만 조각합니다</translation>
+    </message>
+    <message>
+        <source>Edit as Sketch</source>
+        <translation>스케치로 편집</translation>
+    </message>
+    <message>
+        <source>Makes the saved typed text a sketch of its own, which the Trace then follows</source>
+        <translation>저장된 입력 텍스트를 별도의 스케치로 만들며, 이후 트레이스는 이 스케치를 따라갑니다</translation>
+    </message>
+    <message>
+        <source>Makes the saved typed text a sketch of its own, which the V-Carve then carves</source>
+        <translation>저장된 입력 텍스트를 별도의 스케치로 만들며, 이후 V 조각은 이 스케치를 조각합니다</translation>
+    </message>
+    <message>
+        <source>How high the text is: its font size</source>
+        <translation>텍스트의 높이, 즉 글꼴 크기입니다</translation>
+    </message>
+    <message>
+        <source>Turns the text from the work&apos;s X. Along an edge it follows the edge</source>
+        <translation>작업물의 X축을 기준으로 텍스트를 회전합니다. 모서리를 따를 때는 모서리 방향을 따릅니다</translation>
+    </message>
+    <message>
+        <source>Alignment</source>
+        <translation>정렬</translation>
+    </message>
+    <message>
+        <source>Which end of the text is at the place picked, or where along the edge it goes</source>
+        <translation>텍스트의 어느 끝을 선택한 위치에 둘지, 또는 모서리를 따라 어디에 둘지 정합니다</translation>
+    </message>
+    <message>
+        <source>Vertical Alignment</source>
+        <translation>세로 정렬</translation>
+    </message>
+    <message>
+        <source>Which height of the text is at the place picked or on the edge</source>
+        <translation>텍스트의 어느 높이를 선택한 위치나 모서리에 맞출지 정합니다</translation>
+    </message>
+    <message>
+        <source>Place At</source>
+        <translation>배치 위치</translation>
+    </message>
+    <message>
+        <source>A point, an edge or sketch curve the text runs along, or a planar face: its middle</source>
+        <translation>점, 텍스트가 따라갈 모서리나 스케치 곡선, 또는 평면 면(면의 가운데)</translation>
+    </message>
+    <message>
+        <source>Level areas below it are not cut; empty: the stock&apos;s bottom</source>
+        <translation>이보다 아래에 있는 수평 영역은 가공하지 않습니다. 비워 두면 소재의 바닥입니다</translation>
+    </message>
+    <message>
+        <source>Where the cut ends, in the work&apos;s Z; empty: each hole&apos;s own bottom</source>
+        <translation>절삭이 끝나는 위치(작업 좌표의 Z)입니다. 비워 두면 각 구멍의 바닥</translation>
+    </message>
+    <message>
+        <source>Where the thread ends, in the work&apos;s Z; empty: with the hole&apos;s own thread or wall</source>
+        <translation>나사산이 끝나는 위치(작업 좌표의 Z)입니다. 비워 두면 구멍 자체의 나사산이나 벽이 끝나는 위치</translation>
+    </message>
+    <message>
+        <source>One depth for every line, in the work&apos;s Z; empty: from each line&apos;s own height</source>
+        <translation>모든 선에 적용할 하나의 깊이(작업 좌표의 Z)입니다. 비워 두면 각 선의 높이 기준</translation>
+    </message>
+    <message>
+        <source>Descent</source>
+        <translation>하강 방식</translation>
+    </message>
+    <message>
+        <source>Constant Z cuts level by level; Ramp goes round each wall going down all the way</source>
+        <translation>일정 Z는 높이 단계별로 가공하고, 램프는 각 벽을 돌면서 계속 내려갑니다</translation>
+    </message>
+    <message>
+        <source>How steeply the tool goes down round the walls, at most</source>
+        <translation>공구가 벽을 돌며 내려가는 최대 경사</translation>
+    </message>
+    <message>
+        <source>The most each turn goes down, at most the tool&apos;s flutes; empty: from the Ramping Angle</source>
+        <translation>한 바퀴마다의 최대 하강량이며 공구의 날 길이를 넘지 않습니다. 비워 두면 램핑 각도로 정해집니다</translation>
+    </message>
+    <message>
+        <source>The steepest the tool goes down along the helix; empty: 3°, or none with a Pitch</source>
+        <translation>공구가 나선을 따라 내려가는 최대 경사입니다. 비워 두면 3°이며, 피치가 있으면 제한이 없습니다</translation>
+    </message>
+    <message>
+        <source>Finishing Pass</source>
+        <translation>정삭 패스</translation>
+    </message>
+    <message>
+        <source>One more helix at the wall after the roughing</source>
+        <translation>황삭 후 벽에서 나선을 한 번 더 가공합니다</translation>
+    </message>
+    <message>
+        <source>What the roughing leaves on the wall for the finishing pass</source>
+        <translation>황삭이 정삭 패스를 위해 벽에 남기는 양</translation>
+    </message>
+    <message>
+        <source>The feed of the finishing pass, a length per minute; empty: the cutting feed</source>
+        <translation>정삭 패스의 이송 속도(분당 길이)입니다. 비워 두면 절삭 이송 속도를 사용합니다</translation>
+    </message>
+    <message>
+        <source>Left on the thread&apos;s depth; less than 0 cuts deeper, for a looser thread</source>
+        <translation>나사산 깊이에 남기는 여유입니다. 0보다 작으면 더 깊이 절삭하여 나사산이 헐거워집니다</translation>
+    </message>
+    <message>
+        <source>How wide the cut on the tool is expected to be, for Calculate…; Full Slot: the whole tool</source>
+        <translation>&apos;계산…&apos;에 사용할 예상 절삭 너비입니다. 풀 슬롯: 공구 전체 폭</translation>
+    </message>
+    <message>
+        <source>How tall the cut on the tool is expected to be, for Calculate…; Step Down: the step down</source>
+        <translation>&apos;계산…&apos;에 사용할 예상 절삭 높이입니다. 절입 깊이: 한 번의 절입 깊이</translation>
+    </message>
+    <message>
+        <source>%1 (%)</source>
+        <translation>%1 (%)</translation>
+    </message>
+    <message>
+        <source>A share of the tool&apos;s diameter, in percent</source>
+        <translation>공구 지름에 대한 백분율</translation>
+    </message>
+    <message>
+        <source>%1 Distance</source>
+        <translation>%1 거리</translation>
+    </message>
+    <message>
+        <source>The distance across the cut</source>
+        <translation>절삭 폭 방향의 거리</translation>
+    </message>
+    <message>
+        <source>A length per minute for ramps and helixes going down into the material; empty: 70 % of the feed</source>
+        <translation>소재 안으로 내려가는 램프와 헬릭스의 분당 이송 길이입니다. 비워 두면 이송 속도의 70 %입니다</translation>
+    </message>
+    <message>
+        <source>How much wider each next helix is in a wide hole; empty: a share of the diameter</source>
+        <translation>넓은 구멍에서 다음 나선이 얼마나 더 넓어지는지입니다. 비워 두면 지름에 대한 비율을 사용합니다</translation>
+    </message>
+    <message>
+        <source>The feed of the moves between cuts that cut nothing; empty: the machine&apos;s maximum feed</source>
+        <translation>절삭 사이에 아무것도 깎지 않는 이동의 이송 속도입니다. 비워 두면 기계의 최대 이송 속도입니다</translation>
+    </message>
+    <message>
+        <source>Material left on the floors; empty: as much as on the walls</source>
+        <translation>바닥에 남길 재료입니다. 비워 두면 벽과 같은 양을 남깁니다</translation>
+    </message>
+    <message>
+        <source>Material left on the floors; empty: none</source>
+        <translation>바닥에 남길 재료입니다. 비워 두면 남기지 않습니다</translation>
     </message>
     <message>
         <source>Which way the spindle turns while the operation cuts</source>
@@ -64172,6 +71269,18 @@ Name:</source>
         <translation>헬릭스를 따라 공구가 내려가는 경사</translation>
     </message>
     <message>
+        <source>The smallest helix allowed; an area too tight for it is left uncut, never plunged</source>
+        <translation>허용되는 가장 작은 헬릭스입니다. 이보다 좁은 영역은 가공하지 않고 남기며 수직으로 진입하지 않습니다</translation>
+    </message>
+    <message>
+        <source>Predrill Positions</source>
+        <translation>선행 드릴 위치</translation>
+    </message>
+    <message>
+        <source>Drilled holes or points: a closed area with one is entered there, straight down, with no ramp</source>
+        <translation>드릴 구멍 또는 점입니다. 이 위치가 있는 닫힌 영역에는 램프 없이 그곳에서 곧바로 아래로 진입합니다</translation>
+    </message>
+    <message>
         <source>The radius of the lead&apos;s arc into the wall</source>
         <translation>벽으로 들어가는 진입 호의 반지름</translation>
     </message>
@@ -64188,8 +71297,36 @@ Name:</source>
         <translation>이탈 직선: 호 뒤, 또는 직각 또는 직선형 이탈 전체</translation>
     </message>
     <message>
+        <source>Gives each outline the same number of tabs, tabs a set distance apart, or tabs where you click</source>
+        <translation>각 윤곽선에 같은 개수의 탭, 일정한 간격의 탭 또는 클릭한 위치의 탭을 지정합니다</translation>
+    </message>
+    <message>
         <source>How many tabs each outline gets, evenly spaced along it</source>
         <translation>각 윤곽에 따라 균등한 간격으로 만드는 탭의 수</translation>
+    </message>
+    <message>
+        <source>Tab Positions</source>
+        <translation>탭 위치</translation>
+    </message>
+    <message>
+        <source>Click on an outline where a tab goes, on a tab to take it out; an outline without one gets no tabs</source>
+        <translation>탭을 넣을 윤곽선 위치를 클릭하고, 탭을 제거하려면 탭을 클릭하세요. 배치된 탭이 없는 윤곽선에는 탭이 생기지 않습니다</translation>
+    </message>
+    <message>
+        <source>Tab Shape</source>
+        <translation>탭 모양</translation>
+    </message>
+    <message>
+        <source>Flat lifts the tool straight over each tab; Triangular ramps it up to the middle and down</source>
+        <translation>눕힘은 각 탭 위로 공구를 곧바로 들어 올리고, 삼각형은 가운데까지 비스듬히 올렸다가 내립니다</translation>
+    </message>
+    <message>
+        <source>Take out</source>
+        <translation>제거</translation>
+    </message>
+    <message>
+        <source>Next tab</source>
+        <translation>다음 탭</translation>
     </message>
     <message>
         <source>How long each tab is along the outline</source>
@@ -64200,8 +71337,82 @@ Name:</source>
         <translation>절단 바닥 위로 탭이 서 있는 높이</translation>
     </message>
     <message>
+        <source>Rigid Tapping</source>
+        <translation>리지드 탭핑</translation>
+    </message>
+    <message>
+        <source>The feed locked to the spindle (an encoder needed); off: a floating tapping holder</source>
+        <translation>이송을 스핀들에 동기화합니다(엔코더 필요). 끄면 플로팅 탭 홀더를 사용합니다</translation>
+    </message>
+    <message>
+        <source>Already Drilled</source>
+        <translation>이미 드릴링됨</translation>
+    </message>
+    <message>
+        <source>The holes are drilled elsewhere (another setup, by hand): no check that this setup drilled them</source>
+        <translation>구멍을 다른 곳(다른 셋업 또는 수작업)에서 뚫습니다. 이 셋업에서 뚫었는지 확인하지 않습니다</translation>
+    </message>
+    <message>
+        <source>Seconds at the bottom of each hole; needed for Counterboring</source>
+        <translation>각 구멍 바닥에서 머무는 시간(초)입니다. 카운터보링에 필요합니다</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n placed tab(s)</source>
+        <translation>
+            <numerusform>배치된 탭 %n개</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>3D Adaptive Clearing</source>
+        <translation>3D 적응형 황삭</translation>
+    </message>
+    <message>
+        <source>Adds clearing round the bodies at an even load: deep first, then up the slopes</source>
+        <translation>바디 주변에 부하가 일정한 황삭을 추가합니다. 먼저 깊게 절삭한 다음 경사면을 따라 올라갑니다</translation>
+    </message>
+    <message>
+        <source>Wrote the setup sheet to %1 without the setup&apos;s pictures: %2</source>
+        <translation>설정 시트를 %1에 썼지만 셋업 그림은 없습니다: %2</translation>
+    </message>
+    <message>
+        <source>the 3D view is not available</source>
+        <translation>3D 뷰를 사용할 수 없습니다</translation>
+    </message>
+    <message>
+        <source>close Simulate to have them</source>
+        <translation>그림을 넣으려면 시뮬레이션을 닫으세요</translation>
+    </message>
+    <message>
+        <source>%1 has no stock to show</source>
+        <translation>%1에 표시할 소재가 없습니다</translation>
+    </message>
+    <message>
+        <source>the 3D view could not render them</source>
+        <translation>3D 뷰에서 그림을 렌더링할 수 없습니다</translation>
+    </message>
+    <message>
         <source>The safety checks did not cover the failed operations: generate again once they are fixed.</source>
         <translation>안전 검사가 실패한 작업을 포함하지 않았습니다. 수정한 뒤 다시 생성하세요.</translation>
+    </message>
+    <message>
+        <source>Write the Setup Sheet</source>
+        <translation>설정 시트 쓰기</translation>
+    </message>
+    <message>
+        <source>The whole job&apos;s setup sheet beside the program, named after it, for the operator</source>
+        <translation>작업자가 볼 전체 작업의 설정 시트를 프로그램 옆에 같은 이름으로 저장합니다</translation>
+    </message>
+    <message>
+        <source>Wrote the program, but no setup sheet: %1</source>
+        <translation>프로그램을 썼지만 설정 시트는 없습니다: %1</translation>
+    </message>
+    <message>
+        <source>Wrote the program, but could not write the setup sheet %1: %2</source>
+        <translation>프로그램을 썼지만 설정 시트 %1을(를) 쓸 수 없습니다: %2</translation>
+    </message>
+    <message>
+        <source>Wrote the program and the setup sheet, the sheet without pictures: %1</source>
+        <translation>프로그램과 설정 시트를 썼지만 시트에 그림이 없습니다: %1</translation>
     </message>
     <message>
         <source>Paste CAM Operations</source>
@@ -64252,6 +71463,68 @@ Name:</source>
     <message>
         <source>Pasted setup %1 from another design. </source>
         <translation>다른 설계에서 설정 %1을(를) 붙여넣었습니다. </translation>
+    </message>
+    <message>
+        <source>%1 operations</source>
+        <translation>%1 작업</translation>
+    </message>
+    <message>
+        <source>Save Setup as Template</source>
+        <translation>셋업을 템플릿으로 저장</translation>
+    </message>
+    <message>
+        <source>Save as Template</source>
+        <translation>템플릿으로 저장</translation>
+    </message>
+    <message>
+        <source>The setup and everything in it, saved in your library: right-click the CAM folder › Insert Setup Template… to make it a new setup in any job. No geometry of this part is kept.
+
+Name:</source>
+        <translation>셋업과 그 안의 모든 항목을 내 라이브러리에 저장합니다. CAM 폴더를 마우스 오른쪽 버튼으로 클릭 › &apos;셋업 템플릿 삽입…&apos;을 선택하면 어느 작업에서나 새 셋업으로 만들 수 있습니다. 이 부품의 형상은 저장하지 않습니다.
+
+이름:</translation>
+    </message>
+    <message>
+        <source>The operations, saved in your library: right-click a setup or an operation › Insert Template… to put them into any job. Picks that are rules (the stock, Hole Selection) are kept; other picks are made again.
+
+Name:</source>
+        <translation>작업을 내 라이브러리에 저장합니다. 셋업이나 작업을 마우스 오른쪽 버튼으로 클릭 › &apos;템플릿 삽입…&apos;을 선택하면 어디에나 넣을 수 있습니다. 규칙으로 지정한 선택(소재, &apos;구멍 선택&apos;)은 유지되며, 다른 선택은 다시 해야 합니다.
+
+이름:</translation>
+    </message>
+    <message>
+        <source>Your library has a template named %1. Replace it?</source>
+        <translation>내 라이브러리에 이름이 %1인 템플릿이 있습니다. 바꾸시겠습니까?</translation>
+    </message>
+    <message>
+        <source>Template %1 saved in your library.</source>
+        <translation>템플릿 %1을(를) 내 라이브러리에 저장했습니다.</translation>
+    </message>
+    <message>
+        <source>Template %1 saved in your library. Picked geometry is not kept for: %2.</source>
+        <translation>템플릿 %1을(를) 내 라이브러리에 저장했습니다. 다음 작업에서 선택한 형상은 유지되지 않습니다: %2.</translation>
+    </message>
+    <message>
+        <source>Tools added to the machine: %1.</source>
+        <translation>기계에 추가한 공구: %1.</translation>
+    </message>
+    <message>
+        <source>Its machine was added with its tools.</source>
+        <translation>템플릿의 기계를 공구와 함께 추가했습니다.</translation>
+    </message>
+    <message>
+        <source>Left out: %1.</source>
+        <translation>제외됨: %1.</translation>
+    </message>
+    <message>
+        <source>Pick the geometry of: %1.</source>
+        <translation>다음 작업의 형상을 선택하세요: %1.</translation>
+    </message>
+    <message numerus="yes">
+        <source>Inserted %n operation(s) from template %1. </source>
+        <translation>
+            <numerusform>템플릿 %1에서 작업 %n개를 삽입했습니다. </numerusform>
+        </translation>
     </message>
     <message>
         <source>The setup has no machine to add the tool to.</source>
@@ -64570,10 +71843,6 @@ Name:</source>
         <translation>자동: 스팟 드릴은 스팟 굴착을 사용합니다. 다른 드릴들은 최대 1개의 직경까지 단일 통과, 최대 4개의 깊이까지 칩 브레이크 및 더 깊은 홀에 대한 전체 후퇴를 사용합니다.</translation>
     </message>
     <message>
-        <source>Seconds at the bottom of each hole (G82); needed for Counterboring</source>
-        <translation>초 단위로 각 구멍의 아래쪽에서 일시 정지합니다(G82).</translation>
-    </message>
-    <message>
         <source>Each peck after the first this much shorter; the pecks are then written as moves, not as a cycle</source>
         <translation>첫 번째 드릴링 이후의 각 드릴 증가량을 이 정도로 단축합니다. 프로그램은 개별 이동 대신에 캔 사이클을 기록합니다.</translation>
     </message>
@@ -64596,6 +71865,66 @@ Name:</source>
     <message>
         <source>Set the Work Zero&apos;s Machine Position</source>
         <translation>공작물 원점의 기계 위치 설정</translation>
+    </message>
+    <message>
+        <source>V-Carve</source>
+        <translation>V 조각</translation>
+    </message>
+    <message>
+        <source>V-Carve Clearance</source>
+        <translation>V 조각 황삭</translation>
+    </message>
+    <message>
+        <source>Adds a V-bit cut along the middle of closed outlines, as deep as they are wide</source>
+        <translation>닫힌 윤곽의 중앙을 따라 윤곽의 폭만큼 깊게 V 비트로 가공합니다</translation>
+    </message>
+    <message>
+        <source>Clears a V-Carve&apos;s flat floor with an end mill before its V-bit</source>
+        <translation>V 비트로 가공하기 전에 엔드밀로 V 조각의 평탄한 바닥을 가공합니다</translation>
+    </message>
+    <message>
+        <source>The setup&apos;s machine has no engraving cutter or chamfer mill for a V-Carve: add one with Machines and Tools….</source>
+        <translation>설정의 기계에 V 조각에 사용할 조각 커터나 모따기 밀이 없습니다. 기계 및 공구…에서 추가하세요.</translation>
+    </message>
+    <message>
+        <source>The setup&apos;s machine has no flat end mill for a V-Carve Clearance: add one with Machines and Tools….</source>
+        <translation>설정의 기계에 V 조각 황삭에 사용할 평 엔드밀이 없습니다. 기계 및 공구…에서 추가하세요.</translation>
+    </message>
+    <message>
+        <source>A V-Carve cuts with an engraving cutter or a chamfer mill: choose one as the Tool.</source>
+        <translation>V 조각은 조각 커터나 모따기 밀로 가공합니다. 공구에서 하나를 선택하세요.</translation>
+    </message>
+    <message>
+        <source>A V-Carve Clearance cuts with a flat end mill: choose one as the Tool.</source>
+        <translation>V 조각 황삭은 평 엔드밀로 가공합니다. 공구에서 하나를 선택하세요.</translation>
+    </message>
+    <message>
+        <source>Choose the V-Carve the clearance is for.</source>
+        <translation>황삭할 V 조각을 선택하세요.</translation>
+    </message>
+    <message>
+        <source>Maximum Stepdown</source>
+        <translation>최대 절입 깊이</translation>
+    </message>
+    <message>
+        <source>Start Depth</source>
+        <translation>시작 깊이</translation>
+    </message>
+    <message>
+        <source>Flat Depth</source>
+        <translation>평탄부 깊이</translation>
+    </message>
+    <message>
+        <source>Sharp Corner Angle</source>
+        <translation>뾰족한 코너 각도</translation>
+    </message>
+    <message>
+        <source>Flat Stepover</source>
+        <translation>평탄부 스텝오버</translation>
+    </message>
+    <message>
+        <source>Allowance</source>
+        <translation>여유량</translation>
     </message>
     <message>
         <source>Tab Spacing</source>
@@ -64846,6 +72175,10 @@ Name:</source>
         <translation>비워 두면 종류와 번호로 이름을 지정합니다</translation>
     </message>
     <message>
+        <source>The V-Carve whose flat floors this end mill clears before its V-bit</source>
+        <translation>V 비트보다 먼저 이 엔드밀로 평탄한 바닥을 가공할 V 조각</translation>
+    </message>
+    <message>
         <source>The bodies whose surfaces are machined; none: the setup&apos;s bodies</source>
         <translation>표면을 가공할 바디입니다. 지정하지 않으면 셋업의 바디를 사용합니다</translation>
     </message>
@@ -65038,8 +72371,94 @@ Name:</source>
         <translation>공구가 모따기 옆 부품과 떨어져 있는 거리</translation>
     </message>
     <message>
+        <source>How far below the outlines&apos; top the carving starts</source>
+        <translation>윤곽 상단에서 얼마나 아래부터 조각을 시작하는지</translation>
+    </message>
+    <message>
+        <source>The deepest the V-bit goes; wider parts get a flat floor. Empty: no limit</source>
+        <translation>V 비트가 내려가는 최대 깊이입니다. 더 넓은 부분은 바닥이 평탄해집니다. 비워 두면 제한 없음</translation>
+    </message>
+    <message>
+        <source>A pointed V-bit leaves ridges on a flat floor: %1 can clear it flat first.</source>
+        <translation>끝이 뾰족한 V 비트는 평탄한 바닥에 골 자국을 남깁니다. %1(으)로 먼저 평평하게 가공할 수 있습니다.</translation>
+    </message>
+    <message>
+        <source>Use %1</source>
+        <translation>%1 사용</translation>
+    </message>
+    <message>
+        <source>Ticks this end mill in the Clearance Tools: it clears the floor before the V-bit</source>
+        <translation>황삭 공구에서 이 엔드밀을 선택합니다. V 비트보다 먼저 바닥을 가공합니다</translation>
+    </message>
+    <message>
+        <source>How far apart the passes clearing a flat floor run</source>
+        <translation>평탄한 바닥을 가공하는 패스 사이의 간격</translation>
+    </message>
+    <message>
+        <source>Corners at least this open are not carved into</source>
+        <translation>이 각도 이상으로 열린 코너는 조각하지 않습니다</translation>
+    </message>
+    <message>
+        <source>How far the fitted path may stray from the exact one, across and in depth</source>
+        <translation>근사한 경로가 정확한 경로에서 가로 방향과 깊이 방향으로 벗어날 수 있는 거리</translation>
+    </message>
+    <message>
+        <source>Preserve Order</source>
+        <translation>순서 유지</translation>
+    </message>
+    <message>
+        <source>Carves the areas in the order picked; off: nearest first</source>
+        <translation>선택한 순서대로 영역을 조각합니다. 끄면 가까운 영역부터</translation>
+    </message>
+    <message>
+        <source>Corner Sharpen</source>
+        <translation>코너 날카롭게</translation>
+    </message>
+    <message>
+        <source>Runs the V-bit into the corners the clearance tools leave round</source>
+        <translation>제거 공구가 둥글게 남긴 코너까지 V 비트로 가공합니다</translation>
+    </message>
+    <message>
+        <source>The setup&apos;s machine has no flat end mill.</source>
+        <translation>설정의 기계에 평 엔드밀이 없습니다.</translation>
+    </message>
+    <message>
+        <source>Each one ticked clears the flat floor first, largest first.</source>
+        <translation>선택한 공구는 큰 것부터 차례로 평탄한 바닥을 먼저 가공합니다.</translation>
+    </message>
+    <message numerus="yes">
+        <source>The %n largest are listed.</source>
+        <translation>
+            <numerusform>가장 큰 %n개만 표시됩니다.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Clearance Tools</source>
+        <translation>황삭 공구</translation>
+    </message>
+    <message>
+        <source>End mills that clear the flat floor before the V-bit, each an operation of its own</source>
+        <translation>V 비트보다 먼저 평탄한 바닥을 가공하는 엔드밀입니다. 각각 별도의 작업이 됩니다</translation>
+    </message>
+    <message>
+        <source>Clearance Tool</source>
+        <translation>황삭 공구</translation>
+    </message>
+    <message>
+        <source>Ticked: a V-Carve Clearance with this end mill runs before the V-Carve</source>
+        <translation>선택하면 V 조각 전에 이 엔드밀로 V 조각 황삭을 실행합니다</translation>
+    </message>
+    <message>
         <source>Depths</source>
         <translation>깊이</translation>
+    </message>
+    <message>
+        <source>Each area&apos;s own</source>
+        <translation>각 영역의 높이</translation>
+    </message>
+    <message>
+        <source>Where the carving starts, in the work&apos;s Z; empty: each area&apos;s own height</source>
+        <translation>조각을 시작하는 위치(작업 좌표의 Z)입니다. 비워 두면 각 영역의 높이</translation>
     </message>
     <message>
         <source>Where the cut starts, in the work&apos;s Z (a diameter on the diameter); empty: the stock&apos;s top</source>
@@ -65080,6 +72499,14 @@ Name:</source>
     <message>
         <source>The height between levels; empty: a tenth of the diameter</source>
         <translation>레벨 사이의 높이 차입니다. 비워 두면 지름의 10분의 1을 사용합니다</translation>
+    </message>
+    <message>
+        <source>One pass</source>
+        <translation>1회 패스</translation>
+    </message>
+    <message>
+        <source>The deepest pass from Start Depth; empty: one pass</source>
+        <translation>시작 깊이에서 잰 한 패스의 최대 깊이입니다. 비워 두면 1회 패스</translation>
     </message>
     <message>
         <source>How many depths at the bottom are cut at the Finishing Stepdown; empty: none</source>
@@ -65206,20 +72633,16 @@ Name:</source>
         <translation>공구를 들어 올리지 않고 다음 절삭으로 이동하는 방법</translation>
     </message>
     <message>
-        <source>cutting feed</source>
-        <translation>절삭 이송 속도</translation>
-    </message>
-    <message>
-        <source>The feed of the moves between cuts that the simulation shows cut nothing</source>
-        <translation>시뮬레이션에서 재질을 제거하지 않는 절삭 사이 이동의 이송 속도</translation>
-    </message>
-    <message>
         <source>How far the tool lifts off the floor on the moves between cuts that cut nothing</source>
         <translation>절삭 사이에 재질을 제거하지 않고 이동할 때 공구가 바닥에서 들리는 높이</translation>
     </message>
     <message>
         <source>Material left on the walls for a finishing pass</source>
         <translation>마무리 패스를 위해 벽에 남길 소재</translation>
+    </message>
+    <message>
+        <source>How far the end mill keeps inside the V-bit&apos;s walls; the V-bit cuts the rest</source>
+        <translation>엔드밀이 V 비트 벽면에서 안쪽으로 유지하는 거리입니다. 나머지는 V 비트로 가공합니다</translation>
     </message>
     <message>
         <source>Material left on the floor: the bottom is cut this much higher; empty: none</source>
@@ -65290,10 +72713,6 @@ Name:</source>
         <translation>비워 두면 공구 지름의 4분의 1을 사용합니다</translation>
     </message>
     <message>
-        <source>The smallest helix allowed; an area too tight for it is refused, never plunged</source>
-        <translation>허용하는 최소 나선입니다. 공간이 부족한 영역은 수직으로 진입하지 않고 건너뜁니다</translation>
-    </message>
-    <message>
         <source>The most the helix goes down in one turn; a wide helix turns at a shallower angle</source>
         <translation>나선이 한 바퀴 돌 때 최대 하강량입니다. 지름이 큰 나선일수록 경사가 완만합니다</translation>
     </message>
@@ -65324,10 +72743,6 @@ Name:</source>
     <message>
         <source>Tab Layout</source>
         <translation>탭 배치</translation>
-    </message>
-    <message>
-        <source>Gives each outline the same number of tabs, or tabs a set distance apart</source>
-        <translation>각 윤곽에 같은 개수의 탭을 배치하거나, 일정한 간격으로 탭을 배치합니다</translation>
     </message>
     <message>
         <source>About how far apart the tabs are along each outline; every outline gets at least one</source>
@@ -65486,6 +72901,16 @@ Name:</source>
         <translation> (공구에서)</translation>
     </message>
     <message>
+        <source>Flat Depth %1</source>
+        <translation>평탄부 깊이 %1</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n clearance tool(s)</source>
+        <translation>
+            <numerusform>황삭 공구 %n개</numerusform>
+        </translation>
+    </message>
+    <message>
         <source>Tabs every %1 %2 %3 × %4</source>
         <translation>%1 %2 %3 × %4마다 탭</translation>
     </message>
@@ -65520,6 +72945,10 @@ Name:</source>
     <message>
         <source>Edit CAM Operation</source>
         <translation>CAM 작업 편집</translation>
+    </message>
+    <message>
+        <source>Add CAM Operation</source>
+        <translation>CAM 작업 추가</translation>
     </message>
     <message>
         <source>Make Hole Operations: no holes ticked, nothing made.</source>
@@ -66115,6 +73544,42 @@ Name:</source>
         <source>The tolerance is finer than the stock&apos;s detail can show: choose Display ▸ Stock Detail ▸ Fine and Simulate again.</source>
         <translation>공차가 소재 상세도로 표시할 수 있는 것보다 정밀합니다. 표시 ▸ 소재 상세도 ▸ 정밀을 선택하고 다시 시뮬레이션하세요.</translation>
     </message>
+    <message>
+        <source>the plane misses the stock</source>
+        <translation>평면이 소재를 지나지 않습니다</translation>
+    </message>
+    <message>
+        <source>point at the cut face</source>
+        <translation>절단면에 마우스 포인터를 올리세요</translation>
+    </message>
+    <message>
+        <source>Z %1: the material %2 wide in X, %3 in Y</source>
+        <translation>Z %1: 소재 너비 X 방향 %2, Y 방향 %3</translation>
+    </message>
+    <message>
+        <source>Z %1: no material here</source>
+        <translation>Z %1: 여기에는 소재가 없습니다</translation>
+    </message>
+    <message>
+        <source>%1 %2: stock top Z %3</source>
+        <translation>%1 %2: 소재 윗면 Z %3</translation>
+    </message>
+    <message>
+        <source>, part top Z %1</source>
+        <translation>, 부품 윗면 Z %1</translation>
+    </message>
+    <message>
+        <source> (cut %1 into the part)</source>
+        <translation> (부품을 %1만큼 파고듦)</translation>
+    </message>
+    <message>
+        <source> (%1 left)</source>
+        <translation> (%1 남음)</translation>
+    </message>
+    <message>
+        <source>; at Z %1 the material is %2 wide</source>
+        <translation>; Z %1에서 소재 너비 %2</translation>
+    </message>
     <message numerus="yes">
         <source>%n move(s) run into the sub-spindle or a zone moving with it.</source>
         <translation>
@@ -66172,6 +73637,10 @@ Name:</source>
         <translation>절단 분리</translation>
     </message>
     <message>
+        <source>Turn Drill</source>
+        <translation>선삭 드릴링</translation>
+    </message>
+    <message>
         <source>Threading</source>
         <translation>나사산 가공</translation>
     </message>
@@ -66194,6 +73663,10 @@ Name:</source>
     <message>
         <source>Adds parting the part off at its back on a lathe</source>
         <translation>선반에서 공작물 뒤쪽을 절단하여 분리하는 작업을 추가합니다</translation>
+    </message>
+    <message>
+        <source>Adds a hole drilled on center on a lathe, the part turning</source>
+        <translation>선반에서 부품을 회전시키며 중심에 구멍을 뚫는 작업을 추가합니다</translation>
     </message>
     <message>
         <source>Adds a thread cut in passes on a lathe</source>
@@ -66298,6 +73771,26 @@ Name:</source>
     <message>
         <source>Limit X</source>
         <translation>X 한계</translation>
+    </message>
+    <message>
+        <source>Pitch %1, left hand.</source>
+        <translation>피치 %1, 왼나사.</translation>
+    </message>
+    <message>
+        <source>Pitch %1, right hand.</source>
+        <translation>피치 %1, 오른나사.</translation>
+    </message>
+    <message>
+        <source>The tip goes to %1.</source>
+        <translation>끝단이 %1까지 들어갑니다.</translation>
+    </message>
+    <message>
+        <source>The full diameter goes to %1.</source>
+        <translation>전체 지름부가 %1까지 들어갑니다.</translation>
+    </message>
+    <message>
+        <source>Only the point goes in: the hole is narrower than the tool.</source>
+        <translation>뾰족한 끝부분만 들어갑니다. 구멍이 공구보다 좁습니다.</translation>
     </message>
     <message>
         <source>As X1</source>
@@ -66488,6 +73981,14 @@ Name:</source>
         <translation>나사산이 있는 면입니다. Z 시작, Z 끝 및 X1을 채웁니다</translation>
     </message>
     <message>
+        <source>Cycle</source>
+        <translation>사이클</translation>
+    </message>
+    <message>
+        <source>Drilling: a hole. Tapping: a thread in the drilled hole, with a tap</source>
+        <translation>드릴링: 구멍을 뚫습니다. 탭핑: 뚫은 구멍에 탭으로 나사를 냅니다</translation>
+    </message>
+    <message>
         <source>A tool on the lathe&apos;s turret</source>
         <translation>선반 터릿의 공구</translation>
     </message>
@@ -66544,6 +74045,42 @@ Name:</source>
         <translation>공작물을 절단하여 분리할 작업 Z 좌표</translation>
     </message>
     <message>
+        <source>The part&apos;s bore</source>
+        <translation>부품의 내경 구멍</translation>
+    </message>
+    <message>
+        <source>From the part&apos;s face; empty: through the part&apos;s bore, or the tip at a blind bore&apos;s bottom</source>
+        <translation>부품 단면에서 잰 깊이입니다. 비워 두면 부품의 구멍을 관통하며, 막힌 구멍이면 끝단이 바닥까지 갑니다</translation>
+    </message>
+    <message>
+        <source>Depth to</source>
+        <translation>깊이 기준</translation>
+    </message>
+    <message>
+        <source>What gets to the depth: the full diameter, its point deeper, or the tip</source>
+        <translation>지정한 깊이에 도달하는 부분: 전체 지름(뾰족한 끝은 더 깊이 들어감) 또는 끝단</translation>
+    </message>
+    <message>
+        <source>Pecking</source>
+        <translation>펙 드릴링</translation>
+    </message>
+    <message>
+        <source>Auto: a twist drill deeper than 3 diameters retracts after each peck</source>
+        <translation>자동: 지름의 3배보다 깊게 뚫는 트위스트 드릴은 펙마다 후퇴합니다</translation>
+    </message>
+    <message>
+        <source>Peck Depth</source>
+        <translation>펙 깊이</translation>
+    </message>
+    <message>
+        <source>The drill&apos;s diameter</source>
+        <translation>드릴의 지름</translation>
+    </message>
+    <message>
+        <source>How deep each peck goes</source>
+        <translation>한 펙에 들어가는 깊이</translation>
+    </message>
+    <message>
         <source>Standard</source>
         <translation>표준</translation>
     </message>
@@ -66590,6 +74127,10 @@ Name:</source>
     <message>
         <source>How deep the thread is cut on its radius; empty: from its standard or pitch and the tip radius</source>
         <translation>나사산을 반지름 방향으로 절삭할 깊이입니다. 비워 두면 해당 표준 또는 피치와 팁 반지름에서 정합니다</translation>
+    </message>
+    <message>
+        <source>Meters per minute at the drill&apos;s diameter</source>
+        <translation>드릴 지름에서의 분당 미터</translation>
     </message>
     <message>
         <source>Meters per minute at the cut, kept constant as the diameter changes</source>
@@ -66662,6 +74203,10 @@ Name:</source>
     <message>
         <source>Could not read %1 again: %2</source>
         <translation>%1을(를) 다시 읽을 수 없습니다: %2</translation>
+    </message>
+    <message>
+        <source>The browser did not open.</source>
+        <translation>브라우저가 열리지 않았습니다.</translation>
     </message>
     <message>
         <source>MitCad Cloud is off: the account indicator&apos;s Turn on MitCad Cloud… connects it</source>
@@ -67052,6 +74597,14 @@ Name:</source>
         <translation>도면의 개정 표에 행을 추가합니다</translation>
     </message>
     <message>
+        <source>Plot Style Tables…</source>
+        <translation>플롯 스타일 테이블…</translation>
+    </message>
+    <message>
+        <source>Edits the colors and line weights that the drawing&apos;s plot style tables plot with</source>
+        <translation>도면의 플롯 스타일 테이블이 플롯에 사용하는 색상과 선 두께를 편집합니다</translation>
+    </message>
+    <message>
         <source>Insert Drawing View…</source>
         <translation>도면 뷰 삽입…</translation>
     </message>
@@ -67130,6 +74683,14 @@ Name:</source>
     <message>
         <source>%1 come in when %2 is finished or canceled.</source>
         <translation>%2을(를) 완료하거나 취소하면 %1을(를) 가져옵니다.</translation>
+    </message>
+    <message>
+        <source>%1 comes in when the design is computed.</source>
+        <translation>설계 계산이 끝나면 %1이(가) 삽입됩니다.</translation>
+    </message>
+    <message>
+        <source>%1 come in when the design is computed.</source>
+        <translation>설계 계산이 끝나면 %1이(가) 삽입됩니다.</translation>
     </message>
     <message>
         <source>Imported %1.</source>
@@ -67786,6 +75347,14 @@ Choose its file to repair the projections?</source>
         <translation>설계 속성(&amp;T)…</translation>
     </message>
     <message>
+        <source>Design Instr&amp;uctions…</source>
+        <translation>설계 지침(&amp;U)…</translation>
+    </message>
+    <message>
+        <source>Re&amp;view AI Assistant Content…</source>
+        <translation>AI 어시스턴트 콘텐츠 검토(&amp;V)…</translation>
+    </message>
+    <message>
         <source>Optimi&amp;ze Design…</source>
         <translation>설계 최적화(&amp;Z)…</translation>
     </message>
@@ -68360,6 +75929,10 @@ Choose its file to repair the projections?</source>
         <translation>나사산 라이브러리(&amp;E)…</translation>
     </message>
     <message>
+        <source>S&amp;ymbol Library…</source>
+        <translation>기호 라이브러리(&amp;Y)…</translation>
+    </message>
+    <message>
         <source>P&amp;rinter Library…</source>
         <translation>프린터 라이브러리(&amp;R)…</translation>
     </message>
@@ -68532,6 +76105,10 @@ Choose its file to repair the projections?</source>
     <message>
         <source>the window is busy</source>
         <translation>창에서 다른 작업이 진행 중입니다</translation>
+    </message>
+    <message>
+        <source>a title block is being edited</source>
+        <translation>표제란을 편집 중입니다</translation>
     </message>
     <message>
         <source>Saved %1 as a new version; someone else holds its edit lock, so Sync asks which version to keep.</source>
@@ -68784,6 +76361,14 @@ Inserts the saved design.</source>
         <translation>보내기</translation>
     </message>
     <message>
+        <source>Unavailable while Send the Design&apos;s Plates is on: each plate keeps its own pieces</source>
+        <translation>설계의 플레이트 보내기가 켜져 있는 동안에는 사용할 수 없습니다. 각 플레이트는 자체 조각을 유지합니다</translation>
+    </message>
+    <message>
+        <source>Unavailable while the bodies print with different materials: a part prints with one</source>
+        <translation>바디를 서로 다른 재료로 출력하는 동안에는 사용할 수 없습니다. 부품 하나는 재료 하나로 출력됩니다</translation>
+    </message>
+    <message>
         <source>New printer…</source>
         <translation>새 프린터…</translation>
     </message>
@@ -68954,6 +76539,14 @@ Inserts the saved design.</source>
         <translation>3MF: 부품, 색상, 출력 설정을 담은 파일 하나. STL: 바디마다 파일 하나</translation>
     </message>
     <message>
+        <source>Merge into One Part</source>
+        <translation>하나의 부품으로 병합</translation>
+    </message>
+    <message>
+        <source>Sends the bodies as one part, the solids joined in the file only</source>
+        <translation>바디를 하나의 부품으로 보냅니다. 솔리드는 파일 안에서만 결합됩니다</translation>
+    </message>
+    <message>
         <source>Import from Slicer…</source>
         <translation>슬라이서에서 가져오기…</translation>
     </message>
@@ -69010,6 +76603,14 @@ Inserts the saved design.</source>
     <message>
         <source>The largest angle between neighboring triangles</source>
         <translation>이웃한 삼각형 사이의 최대 각도</translation>
+    </message>
+    <message>
+        <source>Print Textures</source>
+        <translation>출력 텍스처</translation>
+    </message>
+    <message>
+        <source>Sends the print appearances&apos; relief; off, the bodies are sent smooth this time</source>
+        <translation>출력 외관의 부조를 보냅니다. 끄면 이번에는 바디를 매끄럽게 보냅니다</translation>
     </message>
     <message>
         <source>Open in</source>
@@ -69084,6 +76685,10 @@ Inserts the saved design.</source>
         <translation>%3의 %2 창으로 플레이트 %1개를 보냈습니다.</translation>
     </message>
     <message>
+        <source>Sent %1 bodies to the %2 window of %3 as one part.</source>
+        <translation>%3의 %2 창으로 바디 %1개를 하나의 부품으로 보냈습니다.</translation>
+    </message>
+    <message>
         <source>Sent 1 body to the %1 window of %2.</source>
         <translation>%2의 %1 창으로 바디 1개를 보냈습니다.</translation>
     </message>
@@ -69110,6 +76715,10 @@ Inserts the saved design.</source>
     <message>
         <source>Sent %1 plates to %2.</source>
         <translation>플레이트 %1개를 %2(으)로 보냈습니다.</translation>
+    </message>
+    <message>
+        <source>Sent %1 bodies to %2 as one part.</source>
+        <translation>%2에 바디 %1개를 하나의 부품으로 보냈습니다.</translation>
     </message>
     <message>
         <source>Sent 1 body to %1.</source>
@@ -69434,6 +77043,24 @@ Inserts the saved design.</source>
     <message>
         <source>Saved %1 as %2.</source>
         <translation>%1을 %2로 저장했습니다.</translation>
+    </message>
+    <message>
+        <source>New Component</source>
+        <translation>새 구성요소</translation>
+    </message>
+    <message>
+        <source>A component named %1 is in the design already: choose another name.</source>
+        <translation>이름이 %1인 구성요소가 이미 설계에 있습니다. 다른 이름을 선택하세요.</translation>
+    </message>
+    <message>
+        <source>Could not make %1:
+%2</source>
+        <translation>%1을(를) 만들 수 없습니다:
+%2</translation>
+    </message>
+    <message>
+        <source>Made %1 in its own file %2 and linked it.</source>
+        <translation>%1을(를) 별도 파일 %2에 만들고 연결했습니다.</translation>
     </message>
     <message>
         <source>Save as Single Body</source>
@@ -69799,6 +77426,80 @@ Inserts the saved design.</source>
         <source>It could not be opened: %1</source>
         <translation>열 수 없습니다: %1</translation>
     </message>
+    <message numerus="yes">
+        <source>%1 and %n more</source>
+        <translation>
+            <numerusform>%1 외 %n개</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>%1 is outside the copy&apos;s project, so a link to it is not followed: changes to the file will not come in.</source>
+        <translation>%1이(가) 복사본의 프로젝트 바깥에 있어 링크를 추적하지 않습니다. 파일의 변경 사항이 반영되지 않습니다.</translation>
+    </message>
+    <message>
+        <source>%1 is outside the copy&apos;s folder, so a link to it is not followed: changes to the file will not come in.</source>
+        <translation>%1이(가) 복사본의 폴더 바깥에 있어 링크를 추적하지 않습니다. 파일의 변경 사항이 반영되지 않습니다.</translation>
+    </message>
+    <message>
+        <source>Copy it into the project&apos;s parts folder and link that copy, or keep only the bodies saved in this design.</source>
+        <translation>프로젝트의 부품 폴더에 복사하여 그 복사본을 연결하거나 이 설계에 저장된 바디만 유지하세요.</translation>
+    </message>
+    <message>
+        <source>Copy it into the parts folder beside the copy and link it there, or keep only the bodies saved in this design.</source>
+        <translation>복사본 옆의 부품 폴더에 복사하여 그곳에서 연결하거나 이 설계에 저장된 바디만 유지하세요.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n linked designs are outside the copy&apos;s project, so links to them are not followed: changes to their files will not come in.</source>
+        <translation>
+            <numerusform>연결된 설계 %n개가 복사본의 프로젝트 바깥에 있어 링크를 추적하지 않습니다. 해당 파일의 변경 사항이 반영되지 않습니다.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n linked designs are outside the copy&apos;s folder, so links to them are not followed: changes to their files will not come in.</source>
+        <translation>
+            <numerusform>연결된 설계 %n개가 복사본의 폴더 바깥에 있어 링크를 추적하지 않습니다. 해당 파일의 변경 사항이 반영되지 않습니다.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Copy them into the project&apos;s parts folder and link those copies, or keep only the bodies saved in this design.</source>
+        <translation>프로젝트의 부품 폴더에 복사하여 그 복사본들을 연결하거나 이 설계에 저장된 바디만 유지하세요.</translation>
+    </message>
+    <message>
+        <source>Copy them into the parts folder beside the copy and link them there, or keep only the bodies saved in this design.</source>
+        <translation>복사본 옆의 부품 폴더에 모두 복사하여 그곳에서 연결하거나 이 설계에 저장된 바디만 유지하세요.</translation>
+    </message>
+    <message>
+        <source>Copy into the Project and &amp;Link</source>
+        <translation>프로젝트에 복사하고 연결(&amp;L)</translation>
+    </message>
+    <message>
+        <source>The copy in the project is linked and followed when the design opens</source>
+        <translation>프로젝트의 복사본을 연결하고 설계를 열 때 변경 사항을 반영합니다</translation>
+    </message>
+    <message>
+        <source>The copies in the project are linked and followed when the design opens</source>
+        <translation>프로젝트의 복사본들을 연결하고 설계를 열 때 변경 사항을 반영합니다</translation>
+    </message>
+    <message>
+        <source>Keep &amp;Saved Bodies</source>
+        <translation>저장된 바디 유지(&amp;S)</translation>
+    </message>
+    <message>
+        <source>The links are not followed: the components keep the bodies saved with this design</source>
+        <translation>링크의 변경 사항은 반영하지 않습니다. 구성요소는 이 설계에 저장된 바디를 유지합니다</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n linked design(s) copied along into the parts folder.</source>
+        <translation>
+            <numerusform>연결된 설계 %n개도 부품 폴더에 함께 복사했습니다.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n linked component(s) in the copy keep their saved bodies and do not update: their designs are outside its project.</source>
+        <translation>
+            <numerusform>사본의 연결된 구성요소 %n개는 원본 설계가 사본의 프로젝트 밖에 있어 저장된 바디를 유지하며 업데이트되지 않습니다.</numerusform>
+        </translation>
+    </message>
     <message>
         <source>Save a Copy in a Project</source>
         <translation>프로젝트에 복사본 저장</translation>
@@ -69850,8 +77551,108 @@ Inserts the saved design.</source>
         <translation>도면 모음에 시트가 없습니다.</translation>
     </message>
     <message>
+        <source>Design Instructions…</source>
+        <translation>설계 지침…</translation>
+    </message>
+    <message>
+        <source>Writes the design&apos;s instructions for AI assistants, kept in the design file</source>
+        <translation>AI 어시스턴트를 위한 설계 지침을 작성하며, 설계 파일에 보관됩니다</translation>
+    </message>
+    <message>
+        <source>Review AI Assistant Content…</source>
+        <translation>AI 어시스턴트 콘텐츠 검토…</translation>
+    </message>
+    <message>
+        <source>Shows what AI assistants may read of the design, to approve or revoke it</source>
+        <translation>AI 어시스턴트가 읽을 수 있는 설계 내용을 표시하여 승인하거나 승인 취소합니다</translation>
+    </message>
+    <message>
+        <source>the project&apos;s instructions</source>
+        <translation>프로젝트 지침</translation>
+    </message>
+    <message>
+        <source>the design&apos;s instructions</source>
+        <translation>설계 지침</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n comment(s)</source>
+        <translation>
+            <numerusform>댓글 %n개</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n reply(ies)</source>
+        <translation>
+            <numerusform>답글 %n개</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n resolution(s)</source>
+        <translation>
+            <numerusform>해결 %n개</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n image(s)</source>
+        <translation>
+            <numerusform>이미지 %n개</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>AI assistant content waiting for your review: %1. AI assistants read none of it until you approve it.</source>
+        <translation>검토를 기다리는 AI 어시스턴트 콘텐츠: %1. 승인하기 전까지 AI 어시스턴트는 그 내용을 전혀 읽지 않습니다.</translation>
+    </message>
+    <message>
+        <source>Review Content…</source>
+        <translation>콘텐츠 검토…</translation>
+    </message>
+    <message>
+        <source>Shows each item to approve it for AI assistants, or not</source>
+        <translation>각 항목을 표시하여 AI 어시스턴트용으로 승인할지 정합니다</translation>
+    </message>
+    <message>
+        <source>Ignore</source>
+        <translation>무시</translation>
+    </message>
+    <message>
+        <source>Hides this notice until something else waits for review</source>
+        <translation>다른 항목이 검토를 기다릴 때까지 이 알림을 숨깁니다</translation>
+    </message>
+    <message>
+        <source>The design is being computed; open Design Instructions again when it is done.</source>
+        <translation>설계를 계산하는 중입니다. 완료되면 설계 지침을 다시 여세요.</translation>
+    </message>
+    <message>
+        <source>Could not read the design&apos;s instructions: %1</source>
+        <translation>설계 지침을 읽을 수 없습니다: %1</translation>
+    </message>
+    <message>
+        <source>Design Instructions</source>
+        <translation>설계 지침</translation>
+    </message>
+    <message>
+        <source>Guidance for AI assistants that goes with this design file, as a supplement to the project&apos;s instructions: modeling conventions, design intent, working practices.</source>
+        <translation>이 설계 파일과 함께 제공되는 AI 어시스턴트용 지침으로, 프로젝트 지침을 보완합니다: 모델링 규칙, 설계 의도, 작업 방식.</translation>
+    </message>
+    <message>
+        <source>Could not save the design&apos;s instructions: %1</source>
+        <translation>설계 지침을 저장할 수 없습니다: %1</translation>
+    </message>
+    <message>
+        <source>Could not save the design&apos;s instructions.</source>
+        <translation>설계 지침을 저장할 수 없습니다.</translation>
+    </message>
+    <message>
+        <source>Could not save the approval: %1</source>
+        <translation>승인을 저장할 수 없습니다: %1</translation>
+    </message>
+    <message>
         <source>This design</source>
         <translation>이 설계</translation>
+    </message>
+    <message>
+        <source>Could not keep the instructions from AI assistants: %1</source>
+        <translation>지침을 AI 어시스턴트에게서 제외할 수 없습니다: %1</translation>
     </message>
     <message numerus="yes">
         <source>%1 of %2, %n sheet(s)</source>
@@ -70310,6 +78111,110 @@ Inserts the saved design.</source>
         <translation>이름과 기준점으로 객체들을 블록으로 만듭니다 (별칭 B)</translation>
     </message>
     <message>
+        <source>Sketch Dimension</source>
+        <translation>스케치 치수</translation>
+    </message>
+    <message>
+        <source>Sets a length, radius, diameter or angle that drives it and prints</source>
+        <translation>객체를 구동하고 인쇄되는 길이, 반지름, 지름 또는 각도를 설정합니다</translation>
+    </message>
+    <message>
+        <source>Coincident</source>
+        <translation>일치</translation>
+    </message>
+    <message>
+        <source>Puts a point at another point, or on an object</source>
+        <translation>점을 다른 점이나 객체 위에 놓습니다</translation>
+    </message>
+    <message>
+        <source>Horizontal</source>
+        <translation>수평</translation>
+    </message>
+    <message>
+        <source>Makes a line, or two points, level</source>
+        <translation>선 또는 두 점을 수평으로 맞춥니다</translation>
+    </message>
+    <message>
+        <source>Vertical</source>
+        <translation>수직</translation>
+    </message>
+    <message>
+        <source>Makes a line, or two points, plumb</source>
+        <translation>선 또는 두 점을 수직으로 맞춥니다</translation>
+    </message>
+    <message>
+        <source>Tangent</source>
+        <translation>접선</translation>
+    </message>
+    <message>
+        <source>Makes a curve touch a circle, an arc or an ellipse</source>
+        <translation>곡선이 원, 호 또는 타원에 접하게 합니다</translation>
+    </message>
+    <message>
+        <source>Equal</source>
+        <translation>같음</translation>
+    </message>
+    <message>
+        <source>Gives two lines one length, or circles and arcs one radius</source>
+        <translation>두 선의 길이를 같게 하거나 원과 호의 반지름을 같게 합니다</translation>
+    </message>
+    <message>
+        <source>Parallel</source>
+        <translation>평행</translation>
+    </message>
+    <message>
+        <source>Turns two lines into one direction</source>
+        <translation>두 선의 방향을 같게 맞춥니다</translation>
+    </message>
+    <message>
+        <source>Perpendicular</source>
+        <translation>직각</translation>
+    </message>
+    <message>
+        <source>Sets two lines at right angles</source>
+        <translation>두 선을 직각으로 맞춥니다</translation>
+    </message>
+    <message>
+        <source>Fix</source>
+        <translation>고정</translation>
+    </message>
+    <message>
+        <source>Keeps a point or an object where it is</source>
+        <translation>점이나 객체를 현재 위치에 고정합니다</translation>
+    </message>
+    <message>
+        <source>Concentric</source>
+        <translation>동심</translation>
+    </message>
+    <message>
+        <source>Gives circles, arcs or ellipses one center</source>
+        <translation>원, 호 또는 타원의 중심을 같게 합니다</translation>
+    </message>
+    <message>
+        <source>Collinear</source>
+        <translation>동일 직선</translation>
+    </message>
+    <message>
+        <source>Puts two lines on one line</source>
+        <translation>두 선을 한 직선 위에 놓습니다</translation>
+    </message>
+    <message>
+        <source>Symmetric</source>
+        <translation>대칭</translation>
+    </message>
+    <message>
+        <source>Mirrors two points or two curves about a line</source>
+        <translation>두 점 또는 두 곡선을 선을 기준으로 대칭이 되게 합니다</translation>
+    </message>
+    <message>
+        <source>Delete Constraints</source>
+        <translation>구속조건 삭제</translation>
+    </message>
+    <message>
+        <source>Frees the objects selected of their constraints (alias DELCON)</source>
+        <translation>선택한 객체의 구속조건을 제거합니다 (별칭 DELCON)</translation>
+    </message>
+    <message>
         <source>Plot to Sheet</source>
         <translation>시트로 플롯</translation>
     </message>
@@ -70332,6 +78237,62 @@ Inserts the saved design.</source>
     <message>
         <source>it works on a sheet, not on the Model tab</source>
         <translation>모델 탭이 아닌 시트에서 작동합니다</translation>
+    </message>
+    <message>
+        <source>Linked Leader</source>
+        <translation>연결된 지시선</translation>
+    </message>
+    <message>
+        <source>Draws a leader from a drafted symbol to a view; both ends follow (alias LLE)</source>
+        <translation>제도한 기호에서 뷰까지 지시선을 그립니다. 양 끝이 함께 따라갑니다 (별칭 LLE)</translation>
+    </message>
+    <message>
+        <source>View Offset</source>
+        <translation>뷰 간격띄우기</translation>
+    </message>
+    <message>
+        <source>Holds a view a set distance from another view or the sheet (alias VOF)</source>
+        <translation>뷰를 다른 뷰나 시트에서 지정한 거리만큼 떨어지게 유지합니다 (별칭 VOF)</translation>
+    </message>
+    <message>
+        <source>Place by Point</source>
+        <translation>점으로 배치</translation>
+    </message>
+    <message>
+        <source>Moves a model space view so a drafted point lands on a sheet point (alias PBP)</source>
+        <translation>제도한 점이 시트의 점에 오도록 모델 공간 뷰를 이동합니다 (별칭 PBP)</translation>
+    </message>
+    <message>
+        <source>Edit Link</source>
+        <translation>연결 편집</translation>
+    </message>
+    <message>
+        <source>Changes a leader&apos;s text or an offset&apos;s distance, or removes the link (alias ELK)</source>
+        <translation>지시선의 텍스트나 간격띄우기 거리를 변경하거나 연결을 제거합니다 (별칭 ELK)</translation>
+    </message>
+    <message>
+        <source>Sketch Mode</source>
+        <translation>스케치 모드</translation>
+    </message>
+    <message>
+        <source>Draws, constrains and dimensions the model space with the sketch tools</source>
+        <translation>스케치 도구로 모델 공간에 그리고 구속조건과 치수를 추가합니다</translation>
+    </message>
+    <message>
+        <source>Leaves Sketch Mode for the Drafting tab; what was drawn stays</source>
+        <translation>스케치 모드를 끝내고 제도 탭으로 돌아갑니다. 그린 내용은 유지됩니다</translation>
+    </message>
+    <message>
+        <source>it works in Sketch Mode on the Model tab</source>
+        <translation>모델 탭의 스케치 모드에서 작동합니다</translation>
+    </message>
+    <message>
+        <source>Quick Select…</source>
+        <translation>빠른 선택…</translation>
+    </message>
+    <message>
+        <source>Selects the entities of a type whose property matches a value (typed QSELECT)</source>
+        <translation>속성이 값과 일치하는 한 종류의 객체를 선택합니다(QSELECT 입력)</translation>
     </message>
     <message>
         <source>Current Layer</source>
@@ -70390,6 +78351,34 @@ Delete all the same? Those changes are lost.</source>
     <message>
         <source>Deleted %1: the project&apos;s history keeps it.</source>
         <translation>%1을 삭제했습니다. 프로젝트 기록에는 남아 있습니다.</translation>
+    </message>
+    <message>
+        <source>Duplicate Design</source>
+        <translation>설계 복제</translation>
+    </message>
+    <message>
+        <source>The project and the folder for the copy of %1, and its name there:</source>
+        <translation>%1의 사본을 저장할 프로젝트와 폴더, 그리고 사본의 이름:</translation>
+    </message>
+    <message>
+        <source>&amp;Duplicate</source>
+        <translation>복제(&amp;D)</translation>
+    </message>
+    <message>
+        <source>%1 is open: choose another name or folder for the copy.</source>
+        <translation>%1이(가) 열려 있습니다. 사본에 다른 이름이나 폴더를 선택하세요.</translation>
+    </message>
+    <message>
+        <source>%1 is the design itself: choose another name or folder for the copy.</source>
+        <translation>%1은(는) 원본 설계 자체입니다. 사본에 다른 이름이나 폴더를 선택하세요.</translation>
+    </message>
+    <message>
+        <source>Duplicated %1 as %2.</source>
+        <translation>%1을(를) %2(으)로 복제했습니다.</translation>
+    </message>
+    <message>
+        <source>Add %1: a copy of %2</source>
+        <translation>%1 추가: %2의 사본</translation>
     </message>
     <message>
         <source>%1 could not be opened: the system has no app for files of this type, or the app did not start.</source>
@@ -70688,6 +78677,10 @@ Delete all the same? Those changes are lost.</source>
         <translation>이 종류의 컴퓨터에 사용할 수 있는 웹 브라우저 구성요소가 배포되지 않았습니다.</translation>
     </message>
     <message>
+        <source>MitCad is downloading the web browser component already. Try again in a moment.</source>
+        <translation>MitCad가 이미 웹 브라우저 구성요소를 다운로드하는 중입니다. 잠시 후 다시 시도하세요.</translation>
+    </message>
+    <message>
         <source>The web browser component could not be checked: %1</source>
         <translation>웹 브라우저 구성요소를 확인할 수 없습니다: %1</translation>
     </message>
@@ -70850,6 +78843,15 @@ Delete all the same? Those changes are lost.</source>
     <message>
         <source>Each copy in its own work offset (G55, G56 …) with the first copy&apos;s coordinates</source>
         <translation>각 복사본에 대해 별도의 작업 오프셋(G55, G56...)을 사용하고 첫 번째 복사판의 좌표를 유지합니다.</translation>
+    </message>
+    <message>
+        <source>Create</source>
+        <translation>만들기</translation>
+    </message>
+    <message>
+        <source>Add to study</source>
+        <comment>selection card: the Simulate tab&apos;s row</comment>
+        <translation>해석에 추가</translation>
     </message>
     <message>
         <source>Copies the selected components for a Paste in this design or another open one</source>
@@ -71188,6 +79190,5154 @@ Recover reads what can be read of the file into a new design and fixes the defec
         <source>The drawing cannot be placed here.</source>
         <translation>도면을 여기에 배치할 수 없습니다.</translation>
     </message>
+    <message>
+        <source>%1: %2 curves, %3 profiles.</source>
+        <translation>%1: 곡선 %2개, 프로파일 %3개.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n duplicate curves removed.</source>
+        <translation>
+            <numerusform>중복 곡선 %n개를 제거했습니다.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n gaps closed.</source>
+        <translation>
+            <numerusform>틈 %n개를 닫았습니다.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Insert Sheet Parts…</source>
+        <translation>판재 부품 삽입…</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n curve ends meet no other curve: their outlines are marked and make no sheet part.</source>
+        <translation>
+            <numerusform>곡선 끝 %n개가 다른 곡선과 만나지 않습니다. 해당 윤곽은 표시되며 판재 부품이 되지 않습니다.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Makes a component with a sheet part of each profile of a DXF, DWG or SVG file</source>
+        <translation>DXF, DWG 또는 SVG 파일의 프로파일마다 판재 부품이 있는 구성요소를 만듭니다</translation>
+    </message>
+    <message>
+        <source>Insert Sheet Parts</source>
+        <translation>판재 부품 삽입</translation>
+    </message>
+    <message>
+        <source>Drawings (*.dxf *.dwg *.svg);;All files (*)</source>
+        <translation>도면 (*.dxf *.dwg *.svg);;모든 파일 (*)</translation>
+    </message>
+    <message>
+        <source>Could not insert sheet parts from %1:
+%2</source>
+        <translation>%1에서 판재 부품을 삽입할 수 없습니다:
+%2</translation>
+    </message>
+    <message>
+        <source>Finish the open command first, then insert the sheet parts.</source>
+        <translation>먼저 실행 중인 명령을 완료한 다음 판재 부품을 삽입하세요.</translation>
+    </message>
+    <message>
+        <source>Sheet parts cannot be inserted here.</source>
+        <translation>여기에는 판재 부품을 삽입할 수 없습니다.</translation>
+    </message>
+    <message>
+        <source>Chooses the profiles of the drawing that become sheet parts</source>
+        <translation>판재 부품이 될 도면의 프로파일을 선택합니다</translation>
+    </message>
+    <message>
+        <source>The drawing could not be read with these settings.</source>
+        <translation>이 설정으로는 도면을 읽을 수 없습니다.</translation>
+    </message>
+    <message>
+        <source>The plane the drawing and its sheet parts lie on</source>
+        <translation>도면과 그 판재 부품이 놓이는 평면</translation>
+    </message>
+    <message>
+        <source>The thickness of the layer&apos;s sheet parts: a parameter shared by them</source>
+        <translation>레이어에 있는 판재 부품의 두께: 판재 부품들이 공유하는 매개변수</translation>
+    </message>
+    <message>
+        <source>The material of the layer&apos;s sheet parts, on their components</source>
+        <translation>레이어에 있는 판재 부품의 재질로, 각 구성요소에 지정됩니다</translation>
+    </message>
+    <message>
+        <source>Layer of Bend Lines</source>
+        <translation>절곡선 레이어</translation>
+    </message>
+    <message>
+        <source>The layer&apos;s lines are bend lines: each folds the sheet part it crosses</source>
+        <translation>레이어의 선은 절곡선입니다. 각 선은 가로지르는 판재 부품을 접습니다</translation>
+    </message>
+    <message>
+        <source>Add the Layer&apos;s Profiles</source>
+        <translation>레이어의 프로파일 추가</translation>
+    </message>
+    <message>
+        <source>The profiles that become sheet parts, each with its holes: a click adds or takes one away</source>
+        <translation>구멍을 포함하여 판재 부품이 되는 프로파일입니다. 클릭하면 추가되거나 제외됩니다</translation>
+    </message>
+    <message>
+        <source>Not a line of the drawing: click a line across a profile.</source>
+        <translation>도면의 선이 아닙니다. 프로파일을 가로지르는 선을 클릭하세요.</translation>
+    </message>
+    <message>
+        <source>A straight line across a profile, along which its sheet part is folded</source>
+        <translation>프로파일을 가로지르며 판재 부품이 접히는 기준이 되는 직선</translation>
+    </message>
+    <message>
+        <source>How far this bend line folds its sheet part</source>
+        <translation>이 절곡선이 판재 부품을 접는 정도</translation>
+    </message>
+    <message>
+        <source>Lines along which a sheet part folds, each with its side and angle; Laser Sheet uses Kerf Bend</source>
+        <translation>판재 부품이 접히는 선으로, 각각 쪽과 각도가 있습니다. 레이저 절단용 판재에는 절단 홈 굽힘을 사용합니다</translation>
+    </message>
+    <message>
+        <source>A cut sheet with the sheet parts where the drawing has them, and a nest placing them the same way</source>
+        <translation>판재 부품이 도면의 위치 그대로 놓인 절단 배치도와, 같은 방식으로 배치하는 네스팅</translation>
+    </message>
+    <message>
+        <source>Same Shapes as One Component</source>
+        <translation>같은 모양을 한 구성요소로</translation>
+    </message>
+    <message>
+        <source>Profiles of the same shape, also turned or mirrored, become occurrences of one component</source>
+        <translation>모양이 같은 프로파일은 회전되거나 대칭된 것도 한 구성요소의 인스턴스가 됩니다</translation>
+    </message>
+    <message>
+        <source>Choose the profiles that become sheet parts.</source>
+        <translation>판재 부품이 될 프로파일을 선택하세요.</translation>
+    </message>
+    <message>
+        <source>A row of Bend Lines has no line: click a line across a profile, or remove the row.</source>
+        <translation>절곡선 행 중 선이 없는 것이 있습니다. 프로파일을 가로지르는 선을 클릭하거나 행을 제거하세요.</translation>
+    </message>
+    <message>
+        <source>The unit of the drawing&apos;s numbers: the file names none</source>
+        <translation>도면 숫자의 단위입니다. 파일에 단위가 지정되어 있지 않습니다</translation>
+    </message>
+    <message>
+        <source>Layers</source>
+        <translation>레이어</translation>
+    </message>
+    <message>
+        <source>The layer whose thickness, material and bend lines the rows below set</source>
+        <translation>아래 행에서 두께, 재질 및 절곡선을 설정할 레이어</translation>
+    </message>
+    <message>
+        <source>Thickness</source>
+        <translation>두께</translation>
+    </message>
+    <message>
+        <source>Adds every outline of the chosen layer, each with its holes, to Profiles</source>
+        <translation>선택한 레이어의 모든 윤곽을 구멍과 함께 프로파일에 추가합니다</translation>
+    </message>
+    <message>
+        <source>Clear Profiles</source>
+        <translation>프로파일 지우기</translation>
+    </message>
+    <message>
+        <source>Takes every profile out of Profiles, to choose them by clicks</source>
+        <translation>클릭으로 선택할 수 있도록 프로파일 목록을 모두 비웁니다</translation>
+    </message>
+    <message>
+        <source>Not a profile of the drawing: click inside one of its outlines.</source>
+        <translation>도면의 프로파일이 아닙니다. 도면의 윤곽 안쪽을 클릭하세요.</translation>
+    </message>
+    <message>
+        <source>Bend Lines</source>
+        <translation>절곡선</translation>
+    </message>
+    <message>
+        <source>Bend Line</source>
+        <translation>절곡선</translation>
+    </message>
+    <message>
+        <source>Fixed Side</source>
+        <translation>고정 쪽</translation>
+    </message>
+    <message>
+        <source>The side of this bend line, seen along its direction, that stays; the other side folds</source>
+        <translation>절곡선의 방향으로 보았을 때 고정되는 쪽입니다. 다른 쪽이 접힙니다</translation>
+    </message>
+    <message>
+        <source>Add Bend Line</source>
+        <translation>절곡선 추가</translation>
+    </message>
+    <message>
+        <source>Bend Line %1</source>
+        <translation>절곡선 %1</translation>
+    </message>
+    <message>
+        <source>The blank is kept as drawn: the folded size follows the Sheet Rules&apos; bend allowance, not the drawing&apos;s.</source>
+        <translation>전개 소재는 그려진 대로 유지됩니다. 접힌 크기는 도면이 아니라 판재 규칙의 절곡 여유량을 따릅니다.</translation>
+    </message>
+    <message>
+        <source>Gap Tolerance</source>
+        <translation>틈 허용오차</translation>
+    </message>
+    <message>
+        <source>Gaps between curve ends up to this are closed, so that their outlines close</source>
+        <translation>곡선 끝 사이의 틈이 이 값 이하이면 닫아서 윤곽이 닫히게 합니다</translation>
+    </message>
+    <message>
+        <source>Keep Layout</source>
+        <translation>배치 유지</translation>
+    </message>
+    <message>
+        <source>The drawing is not read: change a setting that reads it, or choose it again.</source>
+        <translation>도면을 읽지 않은 상태입니다. 도면을 읽는 설정을 바꾸거나 도면을 다시 선택하세요.</translation>
+    </message>
+    <message>
+        <source>A layer of the chosen profiles has no thickness: choose it under Layers and give it one.</source>
+        <translation>선택한 프로파일의 레이어 중 두께가 없는 것이 있습니다. 레이어에서 선택하고 두께를 지정하세요.</translation>
+    </message>
+    <message numerus="yes">
+        <source>Inserted %n sheet parts from %1.</source>
+        <translation>
+            <numerusform>%1에서 판재 부품 %n개를 삽입했습니다.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>the design has no bodies</source>
+        <translation>설계에 바디가 없습니다</translation>
+    </message>
+    <message>
+        <source>%1: select a sheet-metal body first.</source>
+        <translation>%1: 먼저 판금 바디를 선택하세요.</translation>
+    </message>
+    <message>
+        <source>%1: select a body first.</source>
+        <translation>%1: 먼저 바디를 선택하세요.</translation>
+    </message>
+    <message>
+        <source>Zip files (*.zip)</source>
+        <translation>ZIP 파일 (*.zip)</translation>
+    </message>
+    <message>
+        <source>Wrote %1. Drop it on the upload area of the quote page in your browser.</source>
+        <translation>%1을(를) 저장했습니다. 브라우저에서 견적 페이지의 업로드 영역에 끌어다 놓으세요.</translation>
+    </message>
+    <message>
+        <source>Revert</source>
+        <translation>되돌리기</translation>
+    </message>
+    <message>
+        <source>Revert %1 to its last-saved state?</source>
+        <translation>%1을(를) 마지막으로 저장한 상태로 되돌리시겠습니까?</translation>
+    </message>
+    <message>
+        <source>All changes made since the last save will be lost. Undo cannot bring them back.</source>
+        <translation>마지막 저장 이후의 변경 사항이 모두 사라집니다. 실행 취소로 복원할 수 없습니다.</translation>
+    </message>
+    <message>
+        <source>&amp;Revert</source>
+        <translation>되돌리기(&amp;R)</translation>
+    </message>
+    <message>
+        <source>Could not revert %1:
+%2</source>
+        <translation>%1을(를) 되돌릴 수 없습니다:
+%2</translation>
+    </message>
+    <message>
+        <source>The design stays open with its unsaved changes.</source>
+        <translation>설계는 저장하지 않은 변경 사항과 함께 열린 상태로 유지됩니다.</translation>
+    </message>
+    <message>
+        <source>Reverted %1 to its last-saved state.</source>
+        <translation>%1을(를) 마지막으로 저장한 상태로 되돌렸습니다.</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud is not available on this computer.</source>
+        <translation>이 컴퓨터에서는 MitCad Cloud를 사용할 수 없습니다.</translation>
+    </message>
+    <message>
+        <source>No window is open to sign in to MitCad Cloud with.</source>
+        <translation>MitCad Cloud에 로그인할 때 사용할 창이 열려 있지 않습니다.</translation>
+    </message>
+    <message>
+        <source>The window that asked MitCad Cloud was closed.</source>
+        <translation>MitCad Cloud에 요청한 창이 닫혔습니다.</translation>
+    </message>
+    <message>
+        <source>Add Symbol</source>
+        <translation>기호 추가</translation>
+    </message>
+    <message>
+        <source>Opens the symbol libraries; the symbol chosen follows the pointer</source>
+        <translation>기호 라이브러리를 엽니다. 선택한 기호가 포인터를 따라 움직입니다</translation>
+    </message>
+    <message>
+        <source>Search Symbols</source>
+        <translation>기호 검색</translation>
+    </message>
+    <message>
+        <source>Finds a symbol by its words at the pointer and places it</source>
+        <translation>포인터 위치에서 단어로 기호를 찾아 배치합니다</translation>
+    </message>
+    <message>
+        <source>Export as Symbol…</source>
+        <translation>기호로 내보내기…</translation>
+    </message>
+    <message>
+        <source>Saves the selected geometry in a symbol library</source>
+        <translation>선택한 형상을 기호 라이브러리에 저장합니다</translation>
+    </message>
+    <message>
+        <source>Update from Library</source>
+        <translation>라이브러리에서 업데이트</translation>
+    </message>
+    <message>
+        <source>Takes the form the symbol&apos;s library has now, for every one of it in the design</source>
+        <translation>설계에 있는 같은 기호 모두에 라이브러리의 현재 모양을 적용합니다</translation>
+    </message>
+    <message>
+        <source>Finds a symbol by its words at the pointer and places it (alias SY)</source>
+        <translation>포인터 위치에서 단어로 기호를 찾아 배치합니다 (별칭 SY)</translation>
+    </message>
+    <message>
+        <source>Saves what is selected of the drawn entities in a symbol library</source>
+        <translation>그려진 객체 중 선택한 것을 기호 라이브러리에 저장합니다</translation>
+    </message>
+    <message>
+        <source>Takes the form the symbol&apos;s library has now, for every one of it in the drawing</source>
+        <translation>도면에 있는 같은 기호 모두에 라이브러리의 현재 모양을 적용합니다</translation>
+    </message>
+    <message>
+        <source>Symbol Library…</source>
+        <translation>기호 라이브러리…</translation>
+    </message>
+    <message>
+        <source>Rename, group, copy, import and export this design&apos;s and your own symbols</source>
+        <translation>이 설계의 기호와 내 기호의 이름을 바꾸고 그룹화, 복사, 가져오기, 내보내기를 합니다</translation>
+    </message>
+    <message>
+        <source>The change was canceled.</source>
+        <translation>변경이 취소되었습니다.</translation>
+    </message>
+    <message>
+        <source>Export as Symbol: select the geometry of the symbol first.</source>
+        <translation>기호로 내보내기: 먼저 기호의 형상을 선택하세요.</translation>
+    </message>
+    <message>
+        <source>Saved the symbol in My Library.</source>
+        <translation>기호를 내 라이브러리에 저장했습니다.</translation>
+    </message>
+    <message>
+        <source>Saved the symbol in This Design.</source>
+        <translation>기호를 이 설계에 저장했습니다.</translation>
+    </message>
+    <message>
+        <source>Chart</source>
+        <translation>차트</translation>
+    </message>
+    <message>
+        <source>The curve drawn for every result, told apart by its dashes</source>
+        <translation>모든 결과에 대해 그리는 곡선. 파선 모양으로 구분합니다</translation>
+    </message>
+    <message>
+        <source>Compare Results</source>
+        <translation>결과 비교</translation>
+    </message>
+    <message>
+        <source>Shows the current study&apos;s kept results and the present one side by side</source>
+        <translation>현재 해석의 보관된 결과와 현재 결과를 나란히 표시합니다</translation>
+    </message>
+    <message>
+        <source>Nothing to compare yet: Keep Result keeps the present result under a name.</source>
+        <translation>아직 비교할 결과가 없습니다. 결과 보관으로 현재 결과를 이름을 붙여 보관하세요.</translation>
+    </message>
+    <message>
+        <source>The present result is out of date and not in the table: Solve brings it back.</source>
+        <translation>현재 결과가 최신 상태가 아니어서 표에 없습니다. 계산을 실행하면 다시 나타납니다.</translation>
+    </message>
+    <message>
+        <source>The results were not solved with the same settings: %1.</source>
+        <translation>결과를 계산할 때의 설정이 서로 다릅니다: %1.</translation>
+    </message>
+    <message>
+        <source>The chart shows the last %1 results.</source>
+        <translation>차트에 마지막 결과 %1개를 표시합니다.</translation>
+    </message>
+    <message>
+        <source>Result</source>
+        <translation>결과</translation>
+    </message>
+    <message>
+        <source>Kept result</source>
+        <translation>보관된 결과</translation>
+    </message>
+    <message>
+        <source>The kept result the buttons below work on</source>
+        <translation>아래 버튼을 적용할 보관된 결과</translation>
+    </message>
+    <message>
+        <source>Use These Values</source>
+        <translation>이 값 사용</translation>
+    </message>
+    <message>
+        <source>Puts the kept result&apos;s parameter values into the design, or deletes it: one undo step</source>
+        <translation>보관된 결과의 매개변수 값을 설계에 적용하거나 결과를 삭제합니다. 한 번에 실행 취소할 수 있습니다</translation>
+    </message>
+    <message>
+        <source>Another name for the kept result: Rename gives it</source>
+        <translation>보관된 결과의 새 이름. 이름 바꾸기로 적용합니다</translation>
+    </message>
+    <message>
+        <source>Gives the kept result the name above</source>
+        <translation>보관된 결과에 위의 이름을 지정합니다</translation>
+    </message>
+    <message>
+        <source>Parameter Range</source>
+        <translation>매개변수 범위</translation>
+    </message>
+    <message>
+        <source>Solves the study over a range of a design parameter, on a copy of the design</source>
+        <translation>설계 복사본에서 설계 매개변수의 범위에 걸쳐 해석을 계산합니다</translation>
+    </message>
+    <message>
+        <source>Parameter</source>
+        <translation>매개변수</translation>
+    </message>
+    <message>
+        <source>The design parameter that takes the values from first to last</source>
+        <translation>처음부터 마지막까지의 값을 적용할 설계 매개변수</translation>
+    </message>
+    <message>
+        <source>First</source>
+        <translation>처음</translation>
+    </message>
+    <message>
+        <source>The parameter&apos;s value in the first step</source>
+        <translation>첫 단계의 매개변수 값</translation>
+    </message>
+    <message>
+        <source>Last</source>
+        <translation>마지막</translation>
+    </message>
+    <message>
+        <source>The parameter&apos;s value in the last step</source>
+        <translation>마지막 단계의 매개변수 값</translation>
+    </message>
+    <message>
+        <source>Steps</source>
+        <translation>단계</translation>
+    </message>
+    <message>
+        <source>How many evenly spaced values, from 2 to 50</source>
+        <translation>같은 간격의 값 개수, 2~50</translation>
+    </message>
+    <message>
+        <source>Second Parameter</source>
+        <translation>두 번째 매개변수</translation>
+    </message>
+    <message>
+        <source>Solves every pair of the two parameters&apos; values</source>
+        <translation>두 매개변수 값의 모든 조합을 계산합니다</translation>
+    </message>
+    <message>
+        <source>Solving %1&apos;s range: %2</source>
+        <translation>%1의 범위 계산 중: %2</translation>
+    </message>
+    <message>
+        <source>Cancel Range</source>
+        <translation>범위 취소</translation>
+    </message>
+    <message>
+        <source>%1. Solve Range also adds %2 to the study&apos;s design parameters.</source>
+        <translation>%1. 범위 계산은 해석의 설계 매개변수에 %2도 추가합니다.</translation>
+    </message>
+    <message>
+        <source>Solve Range</source>
+        <translation>범위 계산</translation>
+    </message>
+    <message>
+        <source>Solves the steps one after another on a copy: the design stays as it is</source>
+        <translation>사본에서 단계를 차례로 계산합니다. 설계는 그대로 유지됩니다</translation>
+    </message>
+    <message>
+        <source>Best By</source>
+        <translation>최적 기준</translation>
+    </message>
+    <message>
+        <source>The number the best step is chosen by</source>
+        <translation>가장 좋은 단계를 고르는 데 사용할 수치</translation>
+    </message>
+    <message>
+        <source>Goal</source>
+        <translation>목표</translation>
+    </message>
+    <message>
+        <source>Whether the best step has the highest or the lowest number</source>
+        <translation>가장 좋은 단계의 수치가 가장 높은 값인지 가장 낮은 값인지</translation>
+    </message>
+    <message>
+        <source>Canceled after %1 of %2 steps.</source>
+        <translation>%2단계 중 %1단계 후 취소되었습니다.</translation>
+    </message>
+    <message>
+        <source>The design changed since this range was solved.</source>
+        <translation>이 범위를 계산한 뒤 설계가 변경되었습니다.</translation>
+    </message>
+    <message>
+        <source>Step</source>
+        <translation>단계</translation>
+    </message>
+    <message>
+        <source>The step whose values go into the design; the best one at first</source>
+        <translation>값을 설계에 적용할 단계. 처음에는 가장 좋은 단계입니다</translation>
+    </message>
+    <message>
+        <source>Puts the step&apos;s parameter values into the design: one undo step</source>
+        <translation>단계의 매개변수 값을 설계에 적용합니다. 한 번에 실행 취소할 수 있습니다</translation>
+    </message>
+    <message>
+        <source>The chart shows the last %1 steps.</source>
+        <translation>차트에 마지막 %1단계를 표시합니다.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%1&apos;s range was canceled: its %n finished step(s) are kept.</source>
+        <translation>
+            <numerusform>%1의 범위가 취소되었습니다. 완료된 %n단계를 보관했습니다.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>%1&apos;s range is solved: Parameter Range shows its steps.</source>
+        <translation>%1의 범위 계산이 끝났습니다. 매개변수 범위에서 단계를 볼 수 있습니다.</translation>
+    </message>
+    <message>
+        <source>Axis</source>
+        <translation>축</translation>
+    </message>
+    <message>
+        <source>What it turns about: found from the bodies&apos; round faces, or picked</source>
+        <translation>회전 기준: 바디의 둥근 면에서 찾거나 직접 선택합니다</translation>
+    </message>
+    <message>
+        <source>Turns About</source>
+        <translation>회전 기준</translation>
+    </message>
+    <message>
+        <source>A cylindrical face, an axis or a circular edge</source>
+        <translation>원통면, 축 또는 원형 모서리</translation>
+    </message>
+    <message>
+        <source>Choose a parameter</source>
+        <translation>매개변수를 선택하세요</translation>
+    </message>
+    <message>
+        <source>The parameter&apos;s value in the design: a change edits the design itself</source>
+        <translation>설계에 있는 매개변수의 값. 변경하면 설계 자체가 편집됩니다</translation>
+    </message>
+    <message>
+        <source>Design Parameters</source>
+        <translation>설계 매개변수</translation>
+    </message>
+    <message>
+        <source>A parameter of the design to change from this study</source>
+        <translation>이 해석에서 변경할 설계 매개변수</translation>
+    </message>
+    <message>
+        <source>Value</source>
+        <translation>값</translation>
+    </message>
+    <message>
+        <source>Add Parameter</source>
+        <translation>매개변수 추가</translation>
+    </message>
+    <message>
+        <source>Parameter %1</source>
+        <translation>매개변수 %1</translation>
+    </message>
+    <message>
+        <source>Design parameters</source>
+        <translation>설계 매개변수</translation>
+    </message>
+    <message>
+        <source>The design&apos;s parameters changed from this study, kept with it</source>
+        <translation>이 해석에서 변경하는 설계 매개변수. 해석과 함께 보관됩니다</translation>
+    </message>
+    <message>
+        <source>%1 solved: Results shows its numbers and curves.</source>
+        <translation>%1 계산 완료: 결과에서 수치와 곡선을 볼 수 있습니다.</translation>
+    </message>
+    <message>
+        <source>The design changed: solving it again.</source>
+        <translation>설계가 변경되어 다시 계산합니다.</translation>
+    </message>
+    <message>
+        <source>The design changed since these results were solved.</source>
+        <translation>이 결과를 계산한 뒤 설계가 변경되었습니다.</translation>
+    </message>
+    <message>
+        <source>Solve</source>
+        <translation>계산</translation>
+    </message>
+    <message>
+        <source>The curve drawn, a ring at the study&apos;s own operating point</source>
+        <translation>그려진 곡선. 고리는 해석의 작동점을 나타냅니다</translation>
+    </message>
+    <message>
+        <source>Kept Results</source>
+        <translation>보관된 결과</translation>
+    </message>
+    <message>
+        <source>Draws the kept results&apos; curves dashed beside the present one</source>
+        <translation>보관된 결과의 곡선을 현재 결과 옆에 파선으로 그립니다</translation>
+    </message>
+    <message>
+        <source>Only a result of the design as it is can be kept.</source>
+        <translation>현재 설계의 결과만 보관할 수 있습니다.</translation>
+    </message>
+    <message>
+        <source>Keep Result</source>
+        <translation>결과 보관</translation>
+    </message>
+    <message>
+        <source>Keeps the numbers, the curves and the parameters&apos; values under a name</source>
+        <translation>수치, 곡선, 매개변수 값을 이름을 붙여 보관합니다</translation>
+    </message>
+    <message>
+        <source>What this estimate leaves out</source>
+        <translation>이 추정에서 고려하지 않는 항목</translation>
+    </message>
+    <message>
+        <source>%1 has no results yet: solve it first.</source>
+        <translation>%1에 아직 결과가 없습니다. 먼저 계산하세요.</translation>
+    </message>
+    <message>
+        <source>Kept as %1: Compare Results shows the kept results side by side.</source>
+        <translation>%1(으)로 보관했습니다. 결과 비교에서 보관된 결과를 나란히 볼 수 있습니다.</translation>
+    </message>
+    <message>
+        <source>The design has these values already.</source>
+        <translation>설계에 이미 이 값이 적용되어 있습니다.</translation>
+    </message>
+    <message>
+        <source>The design has these values now.</source>
+        <translation>설계에 이 값을 적용했습니다.</translation>
+    </message>
+    <message>
+        <source>Changes the design&apos;s parameters from the current study and solves it again</source>
+        <translation>현재 해석에서 설계 매개변수를 변경하고 다시 계산합니다</translation>
+    </message>
+    <message>
+        <source>Add the parameters whose effect on the results you want to see.</source>
+        <translation>결과에 미치는 영향을 보려는 매개변수를 추가하세요.</translation>
+    </message>
+    <message>
+        <source>A change edits the design and solves the study again.</source>
+        <translation>변경하면 설계가 편집되고 해석이 다시 계산됩니다.</translation>
+    </message>
+    <message>
+        <source>A change edits the design. Solve then shows its effect.</source>
+        <translation>변경하면 설계가 편집됩니다. 그런 다음 계산을 실행하면 영향을 볼 수 있습니다.</translation>
+    </message>
+    <message>
+        <source>Keeps the current study&apos;s present result under a name to compare others with</source>
+        <translation>다른 결과와 비교할 수 있도록 현재 해석의 현재 결과를 이름을 붙여 보관합니다</translation>
+    </message>
+    <message>
+        <source>The kept result&apos;s name; empty: the next free Result and a number</source>
+        <translation>보관할 결과의 이름. 비워 두면 다음 번호의 결과 이름을 사용합니다</translation>
+    </message>
+    <message>
+        <source>Stops the parameter range that is being solved and keeps its finished steps</source>
+        <translation>계산 중인 매개변수 범위를 중지하고 완료된 단계를 보관합니다</translation>
+    </message>
+    <message>
+        <source>no parameter range is being solved</source>
+        <translation>계산 중인 매개변수 범위가 없습니다</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n whole body(ies)</source>
+        <translation>
+            <numerusform>전체 바디 %n개</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n face(s)</source>
+        <translation>
+            <numerusform>면 %n개</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n edge(s)</source>
+        <translation>
+            <numerusform>모서리 %n개</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n vertex(es)</source>
+        <translation>
+            <numerusform>정점 %n개</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>%1 on %2</source>
+        <translation>%2의 %1</translation>
+    </message>
+    <message>
+        <source>Local sizes: %1</source>
+        <translation>국부 크기: %1</translation>
+    </message>
+    <message>
+        <source>%1 elements: %2 %3, changed %4 %</source>
+        <translation>요소 %1개: %2 %3, %4 % 변화</translation>
+    </message>
+    <message>
+        <source>%1 elements: %2 %3</source>
+        <translation>요소 %1개: %2 %3</translation>
+    </message>
+    <message>
+        <source>Mesh convergence: settled within %1 % after %2 meshes</source>
+        <translation>메시 수렴: 메시 %2개 후 %1 % 이내로 안정됨</translation>
+    </message>
+    <message>
+        <source>Mesh convergence: not settled within %1 % in %2 meshes</source>
+        <translation>메시 수렴: 메시 %2개로 %1 % 이내에 안정되지 않음</translation>
+    </message>
+    <message>
+        <source>; the peak keeps rising, as at a sharp corner or a point load: read the results away from it</source>
+        <translation>; 날카로운 모서리나 점 하중에서처럼 최댓값이 계속 커집니다. 그곳에서 떨어진 위치의 결과를 보세요</translation>
+    </message>
+    <message>
+        <source>meshing</source>
+        <translation>메시 생성 중</translation>
+    </message>
+    <message>
+        <source>checking</source>
+        <translation>확인 중</translation>
+    </message>
+    <message>
+        <source>assembling</source>
+        <translation>조립 중</translation>
+    </message>
+    <message>
+        <source>factorizing</source>
+        <translation>행렬 분해 중</translation>
+    </message>
+    <message>
+        <source>solving</source>
+        <translation>계산 중</translation>
+    </message>
+    <message>
+        <source>optimizing</source>
+        <translation>최적화 중</translation>
+    </message>
+    <message>
+        <source>counting the damage</source>
+        <translation>손상도 계산 중</translation>
+    </message>
+    <message>
+        <source>computing the stresses</source>
+        <translation>응력 계산 중</translation>
+    </message>
+    <message>
+        <source>Add a study first: New Study in the Simulate workspace.</source>
+        <translation>먼저 해석을 추가하세요: 시뮬레이션 작업공간의 새 해석.</translation>
+    </message>
+    <message>
+        <source>Edit Study</source>
+        <translation>해석 편집</translation>
+    </message>
+    <message>
+        <source>Changes the current study&apos;s name and bodies</source>
+        <translation>현재 해석의 이름과 바디를 변경합니다</translation>
+    </message>
+    <message>
+        <source>Copy Study</source>
+        <translation>해석 복사</translation>
+    </message>
+    <message>
+        <source>Adds a copy of the current study without its results</source>
+        <translation>현재 해석을 결과 없이 복사하여 추가합니다</translation>
+    </message>
+    <message>
+        <source>Check</source>
+        <translation>확인</translation>
+    </message>
+    <message>
+        <source>Says what keeps the current study from being solved</source>
+        <translation>현재 해석을 계산할 수 없는 이유를 알려 줍니다</translation>
+    </message>
+    <message>
+        <source>Meshes the current study&apos;s bodies and solves it</source>
+        <translation>현재 해석의 바디에 메시를 생성하고 계산합니다</translation>
+    </message>
+    <message>
+        <source>Cancel Solve</source>
+        <translation>계산 취소</translation>
+    </message>
+    <message>
+        <source>Stops the solve or the meshing that is running</source>
+        <translation>실행 중인 계산이나 메시 생성을 중지합니다</translation>
+    </message>
+    <message>
+        <source>no study is being solved</source>
+        <translation>계산 중인 해석이 없습니다</translation>
+    </message>
+    <message>
+        <source>Hide Results</source>
+        <translation>결과 숨기기</translation>
+    </message>
+    <message>
+        <source>Takes the results&apos; colors off the view</source>
+        <translation>뷰에서 결과 색상을 제거합니다</translation>
+    </message>
+    <message>
+        <source>Export VTK…</source>
+        <translation>VTK 내보내기…</translation>
+    </message>
+    <message>
+        <source>Writes the current study&apos;s results as a VTK file</source>
+        <translation>현재 해석의 결과를 VTK 파일로 저장합니다</translation>
+    </message>
+    <message>
+        <source>make a study first with New Study</source>
+        <translation>먼저 새 해석으로 해석을 만드세요</translation>
+    </message>
+    <message>
+        <source>solve the study first</source>
+        <translation>먼저 해석을 계산하세요</translation>
+    </message>
+    <message>
+        <source>make a thermal study first with New Study</source>
+        <translation>먼저 새 해석으로 열 해석을 만드세요</translation>
+    </message>
+    <message>
+        <source>a thermal study takes no supports or loads</source>
+        <translation>열 해석에는 지지나 하중을 사용하지 않습니다</translation>
+    </message>
+    <message>
+        <source>a flow study takes no supports or loads</source>
+        <translation>유동 해석에는 지지나 하중을 사용하지 않습니다</translation>
+    </message>
+    <message>
+        <source>a fatigue study takes its supports and loads from its static study</source>
+        <translation>피로 해석은 정적 해석의 지지와 하중을 사용합니다</translation>
+    </message>
+    <message>
+        <source>a topology study takes no gravity</source>
+        <translation>위상 최적화 해석에는 중력을 사용하지 않습니다</translation>
+    </message>
+    <message>
+        <source>make a static study first with New Study</source>
+        <translation>먼저 새 해석으로 정적 해석을 만드세요</translation>
+    </message>
+    <message>
+        <source>make a static or thermal stress study first with New Study</source>
+        <translation>먼저 새 해석으로 정적 또는 열응력 해석을 만드세요</translation>
+    </message>
+    <message>
+        <source>make a modal or buckling study first with New Study</source>
+        <translation>먼저 새 해석으로 모달 또는 좌굴 해석을 만드세요</translation>
+    </message>
+    <message>
+        <source>make a nonlinear study first with New Study</source>
+        <translation>먼저 새 해석으로 비선형 해석을 만드세요</translation>
+    </message>
+    <message>
+        <source>make a topology study first with New Study</source>
+        <translation>먼저 새 해석으로 위상 최적화 해석을 만드세요</translation>
+    </message>
+    <message>
+        <source>make a print strength study first with New Study</source>
+        <translation>먼저 새 해석으로 출력물 강도 해석을 만드세요</translation>
+    </message>
+    <message>
+        <source>the study needs two bodies</source>
+        <translation>해석에는 바디가 두 개 필요합니다</translation>
+    </message>
+    <message>
+        <source>the study is being solved</source>
+        <translation>해석을 계산하는 중입니다</translation>
+    </message>
+    <message>
+        <source>a study is being meshed</source>
+        <translation>해석의 메시를 생성하는 중입니다</translation>
+    </message>
+    <message>
+        <source>generate the mesh or solve the study first</source>
+        <translation>먼저 메시를 생성하거나 해석을 계산하세요</translation>
+    </message>
+    <message>
+        <source>add a load to the study first</source>
+        <translation>먼저 해석에 하중을 추가하세요</translation>
+    </message>
+    <message>
+        <source>no results are shown</source>
+        <translation>표시된 결과가 없습니다</translation>
+    </message>
+    <message>
+        <source>a flow study has no element mesh</source>
+        <translation>유동 해석에는 요소 메시가 없습니다</translation>
+    </message>
+    <message>
+        <source>a fatigue study has its static study&apos;s bodies, materials and mesh</source>
+        <translation>피로 해석은 정적 해석의 바디, 재질, 메시를 사용합니다</translation>
+    </message>
+    <message>
+        <source>a topology study takes no loads of a turning body</source>
+        <translation>위상 최적화 해석에는 회전하는 바디의 하중을 사용하지 않습니다</translation>
+    </message>
+    <message>
+        <source>a topology study takes no elastic support</source>
+        <translation>위상 최적화 해석에는 탄성 지지를 사용하지 않습니다</translation>
+    </message>
+    <message>
+        <source>a topology study takes no point mass</source>
+        <translation>위상 최적화 해석에는 점 질량을 사용하지 않습니다</translation>
+    </message>
+    <message>
+        <source>make an aerodynamics, propeller, pump or airflow study first with New Study</source>
+        <translation>먼저 새 해석으로 공기역학, 프로펠러, 펌프 또는 공기 유동 해석을 만드세요</translation>
+    </message>
+    <message>
+        <source>keep a result first with Keep Result</source>
+        <translation>먼저 결과 보관으로 결과를 보관하세요</translation>
+    </message>
+    <message>
+        <source>make an aerodynamics study first with New Study</source>
+        <translation>먼저 새 해석으로 공기역학 해석을 만드세요</translation>
+    </message>
+    <message>
+        <source>make a propeller study first with New Study</source>
+        <translation>먼저 새 해석으로 프로펠러 해석을 만드세요</translation>
+    </message>
+    <message>
+        <source>make a pump study first with New Study</source>
+        <translation>먼저 새 해석으로 펌프 해석을 만드세요</translation>
+    </message>
+    <message>
+        <source>make an airflow study first with New Study</source>
+        <translation>먼저 새 해석으로 공기 유동 해석을 만드세요</translation>
+    </message>
+    <message>
+        <source>make a fatigue study first with New Study</source>
+        <translation>먼저 새 해석으로 피로 해석을 만드세요</translation>
+    </message>
+    <message>
+        <source>New Study</source>
+        <translation>새 해석</translation>
+    </message>
+    <message>
+        <source>Adds a study of the shown tab&apos;s type, offering its next free name</source>
+        <translation>표시된 탭 유형의 해석을 추가하고 다음 이름을 제안합니다</translation>
+    </message>
+    <message>
+        <source>Empty: its type&apos;s next free name</source>
+        <translation>비워 두면 유형별 다음 이름을 사용합니다</translation>
+    </message>
+    <message>
+        <source>Type</source>
+        <translation>유형</translation>
+    </message>
+    <message>
+        <source>Stresses, frequencies, buckling, heat, yielding and large motion, or the stiffest shape</source>
+        <translation>응력, 진동수, 좌굴, 열, 항복 및 큰 움직임, 또는 강성이 가장 높은 형상</translation>
+    </message>
+    <message>
+        <source>The bodies it analyzes; none: every body</source>
+        <translation>해석할 바디. 선택하지 않으면 모든 바디</translation>
+    </message>
+    <message>
+        <source>Static Study</source>
+        <translation>정적 해석</translation>
+    </message>
+    <message>
+        <source>The study whose loads repeat; its stresses are counted</source>
+        <translation>하중이 반복되는 해석. 그 응력을 계산에 사용합니다</translation>
+    </message>
+    <message>
+        <source>Temperatures</source>
+        <translation>온도</translation>
+    </message>
+    <message>
+        <source>A thermal study&apos;s temperatures, or one for every body</source>
+        <translation>열 해석의 온도, 또는 모든 바디에 같은 온도</translation>
+    </message>
+    <message>
+        <source>Temperature (°C)</source>
+        <translation>온도(°C)</translation>
+    </message>
+    <message>
+        <source>Temperature</source>
+        <translation>온도</translation>
+    </message>
+    <message>
+        <source>The temperature of every body</source>
+        <translation>모든 바디의 온도</translation>
+    </message>
+    <message>
+        <source>At Time (min)</source>
+        <translation>시점(분)</translation>
+    </message>
+    <message>
+        <source>End</source>
+        <translation>끝</translation>
+    </message>
+    <message>
+        <source>At Time (%1)</source>
+        <translation>시점(%1)</translation>
+    </message>
+    <message>
+        <source>The time whose temperatures it takes; empty: the end of the thermal study</source>
+        <translation>온도를 가져올 시점. 비워 두면 열 해석의 끝</translation>
+    </message>
+    <message>
+        <source>Reference (°C)</source>
+        <translation>기준(°C)</translation>
+    </message>
+    <message>
+        <source>Reference</source>
+        <translation>기준</translation>
+    </message>
+    <message>
+        <source>The temperature at which the bodies have no thermal strain</source>
+        <translation>바디에 열변형률이 없는 온도</translation>
+    </message>
+    <message>
+        <source>Make a static study first: a fatigue study repeats its loads.</source>
+        <translation>먼저 정적 해석을 만드세요. 피로 해석은 그 하중을 반복합니다.</translation>
+    </message>
+    <message>
+        <source>Body&apos;s own (%1)</source>
+        <translation>바디 자체 값(%1)</translation>
+    </message>
+    <message>
+        <source>Bodies&apos; own (%1)</source>
+        <translation>바디별 자체 값(%1)</translation>
+    </message>
+    <message>
+        <source>Bodies&apos; own</source>
+        <translation>바디별 자체 값</translation>
+    </message>
+    <message>
+        <source>Young&apos;s modulus</source>
+        <translation>영률</translation>
+    </message>
+    <message>
+        <source>Poisson&apos;s ratio</source>
+        <translation>푸아송비</translation>
+    </message>
+    <message>
+        <source>thermal conductivity</source>
+        <translation>열전도율</translation>
+    </message>
+    <message>
+        <source>thermal expansion</source>
+        <translation>열팽창</translation>
+    </message>
+    <message>
+        <source>Young&apos;s modulus across the layers</source>
+        <translation>층간 방향 영률</translation>
+    </message>
+    <message>
+        <source>tensile strength</source>
+        <translation>인장 강도</translation>
+    </message>
+    <message>
+        <source>tensile strength across the layers</source>
+        <translation>층간 방향 인장 강도</translation>
+    </message>
+    <message>
+        <source>%1 is used by this study only; the body&apos;s own material, %2, stays.</source>
+        <translation>%1은(는) 이 해석에서만 사용합니다. 바디 자체 재질 %2은(는) 그대로 유지됩니다.</translation>
+    </message>
+    <message>
+        <source>%1 is used by this study only; the bodies&apos; own materials stay.</source>
+        <translation>%1은(는) 이 해석에서만 사용합니다. 바디별 자체 재질은 그대로 유지됩니다.</translation>
+    </message>
+    <message>
+        <source>%1 has no %2 for this study: Check reports it.</source>
+        <translation>이 해석에 필요한 %2이(가) %1에 없습니다. 확인에서 이를 알려 줍니다.</translation>
+    </message>
+    <message>
+        <source> or </source>
+        <translation> 또는 </translation>
+    </message>
+    <message>
+        <source>%1 has no %2 for this study: Check reports it; choose a material that has it to use it in this study only.</source>
+        <translation>이 해석에 필요한 %2이(가) %1에 없습니다. 확인에서 이를 알려 줍니다. 해당 값이 있는 재질을 선택하면 이 해석에서만 사용합니다.</translation>
+    </message>
+    <message>
+        <source>Study Material</source>
+        <translation>해석 재질</translation>
+    </message>
+    <message>
+        <source>Sets the material the current study uses for bodies</source>
+        <translation>현재 해석에서 바디에 사용할 재질을 설정합니다</translation>
+    </message>
+    <message>
+        <source>Bodies of the study</source>
+        <translation>해석의 바디</translation>
+    </message>
+    <message>
+        <source>The bodies&apos; own material, or one this study uses instead of it</source>
+        <translation>바디 자체 재질, 또는 이 해석에서 대신 사용할 재질</translation>
+    </message>
+    <message>
+        <source>Choose a material.</source>
+        <translation>재질을 선택하세요.</translation>
+    </message>
+    <message>
+        <source>Fixed</source>
+        <translation>고정</translation>
+    </message>
+    <message>
+        <source>Holds faces, edges or vertices of the study&apos;s bodies in place</source>
+        <translation>해석 바디의 면, 모서리 또는 정점을 제자리에 고정합니다</translation>
+    </message>
+    <message>
+        <source>Frictionless</source>
+        <translation>마찰 없음</translation>
+    </message>
+    <message>
+        <source>Displacement</source>
+        <translation>변위</translation>
+    </message>
+    <message>
+        <source>Moves faces, edges or vertices by the given distances along X, Y or Z</source>
+        <translation>면, 모서리 또는 정점을 X, Y 또는 Z 방향으로 지정한 거리만큼 이동합니다</translation>
+    </message>
+    <message>
+        <source>Force</source>
+        <translation>힘</translation>
+    </message>
+    <message>
+        <source>A total force spread over faces, edges or vertices</source>
+        <translation>면, 모서리 또는 정점에 분산되는 총 힘</translation>
+    </message>
+    <message>
+        <source>Pressure</source>
+        <translation>압력</translation>
+    </message>
+    <message>
+        <source>A pressure on faces, normal to them, positive pushing in</source>
+        <translation>면에 수직으로 작용하는 압력. 양수는 안쪽으로 누릅니다</translation>
+    </message>
+    <message>
+        <source>Pin</source>
+        <translation>핀</translation>
+    </message>
+    <message>
+        <source>Moment</source>
+        <translation>모멘트</translation>
+    </message>
+    <message>
+        <source>A moment about an axis spread over faces</source>
+        <translation>면에 분산되는 축 둘레의 모멘트</translation>
+    </message>
+    <message>
+        <source>Remote Load</source>
+        <translation>원격 하중</translation>
+    </message>
+    <message>
+        <source>A force and a moment at a point, carried onto faces</source>
+        <translation>한 점에 작용하여 면으로 전달되는 힘과 모멘트</translation>
+    </message>
+    <message>
+        <source>Bearing Load</source>
+        <translation>베어링 하중</translation>
+    </message>
+    <message>
+        <source>A shaft&apos;s force on a cylindrical face, over the half it presses</source>
+        <translation>원통면에서 축이 누르는 절반에 작용하는 축의 힘</translation>
+    </message>
+    <message>
+        <source>Gravity</source>
+        <translation>중력</translation>
+    </message>
+    <message>
+        <source>The bodies&apos; weight from their densities</source>
+        <translation>밀도로 계산한 바디의 무게</translation>
+    </message>
+    <message>
+        <source>Empty: its type and a number</source>
+        <translation>비워 두면 유형과 번호를 사용합니다</translation>
+    </message>
+    <message>
+        <source>Held</source>
+        <translation>고정 대상</translation>
+    </message>
+    <message>
+        <source>Loaded</source>
+        <translation>하중 대상</translation>
+    </message>
+    <message>
+        <source>Faces, edges or vertices of the study&apos;s bodies</source>
+        <translation>해석 바디의 면, 모서리 또는 정점</translation>
+    </message>
+    <message>
+        <source>Prescribe %1</source>
+        <translation>%1 지정</translation>
+    </message>
+    <message>
+        <source>Moves the picked places by a set distance along %1; off: free along %1</source>
+        <translation>선택한 곳을 %1 방향으로 정해진 거리만큼 이동합니다. 끄면 %1 방향으로 자유롭습니다</translation>
+    </message>
+    <message>
+        <source>Distance %1</source>
+        <translation>거리 %1</translation>
+    </message>
+    <message>
+        <source>How far the picked places move along %1; 0: held there</source>
+        <translation>선택한 곳이 %1 방향으로 이동하는 거리. 0이면 그 자리에 고정됩니다</translation>
+    </message>
+    <message>
+        <source>Force %1 (N)</source>
+        <translation>힘 %1(N)</translation>
+    </message>
+    <message>
+        <source>Force %1</source>
+        <translation>힘 %1</translation>
+    </message>
+    <message>
+        <source>The total force along %1</source>
+        <translation>%1 방향의 총 힘</translation>
+    </message>
+    <message>
+        <source>Hold radially</source>
+        <translation>반지름 방향 고정</translation>
+    </message>
+    <message>
+        <source>Hold around the axis</source>
+        <translation>둘레 방향 고정</translation>
+    </message>
+    <message>
+        <source>Keeps the faces from turning about the axis</source>
+        <translation>면이 축을 중심으로 회전하지 않게 합니다</translation>
+    </message>
+    <message>
+        <source>Hold along the axis</source>
+        <translation>축 방향 고정</translation>
+    </message>
+    <message>
+        <source>Keeps the faces from sliding along the axis</source>
+        <translation>면이 축을 따라 미끄러지지 않게 합니다</translation>
+    </message>
+    <message>
+        <source>Moment (N·mm)</source>
+        <translation>모멘트(N·mm)</translation>
+    </message>
+    <message>
+        <source>About the axis, by the right-hand rule</source>
+        <translation>축을 중심으로 오른손 법칙을 따릅니다</translation>
+    </message>
+    <message>
+        <source>Where the force acts</source>
+        <translation>힘이 작용하는 위치</translation>
+    </message>
+    <message>
+        <source>Moment %1 (N·mm)</source>
+        <translation>모멘트 %1(N·mm)</translation>
+    </message>
+    <message>
+        <source>Moment %1</source>
+        <translation>모멘트 %1</translation>
+    </message>
+    <message>
+        <source>The moment about %1 at the point</source>
+        <translation>점에서 %1에 대한 모멘트</translation>
+    </message>
+    <message>
+        <source>The way gravity pulls the study&apos;s bodies</source>
+        <translation>해석 바디에 중력이 작용하는 방향</translation>
+    </message>
+    <message>
+        <source>Acceleration (mm/s²)</source>
+        <translation>가속도(mm/s²)</translation>
+    </message>
+    <message>
+        <source>Acceleration</source>
+        <translation>가속도</translation>
+    </message>
+    <message>
+        <source>Standard gravity</source>
+        <translation>표준 중력</translation>
+    </message>
+    <message>
+        <source>Empty: the standard gravity, 9.80665 m/s²</source>
+        <translation>비워 두면 표준 중력 9.80665 m/s²</translation>
+    </message>
+    <message>
+        <source>Lets faces slide but not lift off or sink in: symmetry planes</source>
+        <translation>면이 미끄러질 수는 있지만 떨어지거나 파고들 수는 없습니다: 대칭 평면</translation>
+    </message>
+    <message>
+        <source>Holds a whole hole or shaft about its axis: it pulls as well as it pushes</source>
+        <translation>구멍이나 샤프트 전체를 축을 중심으로 잡아 줍니다. 밀기뿐 아니라 당기기도 합니다</translation>
+    </message>
+    <message>
+        <source>Keeps the faces from moving toward or away from the axis, all around: the pin also pulls</source>
+        <translation>면이 둘레 전체에서 축 쪽이나 축 반대쪽으로 움직이지 못하게 합니다. 핀은 당기기도 합니다</translation>
+    </message>
+    <message>
+        <source>A cylindrical face, an axis or a circular edge, which it then follows; none: the first face&apos;s axis</source>
+        <translation>이후 따라갈 원통 면, 축 또는 원형 모서리. 없으면 첫 번째 면의 축</translation>
+    </message>
+    <message>
+        <source>Coordinate System</source>
+        <translation>좌표계</translation>
+    </message>
+    <message>
+        <source>Whose X, Y and Z axes it is along: the design&apos;s, a coordinate system&apos;s or a component&apos;s</source>
+        <translation>X, Y, Z축의 기준: 설계, 좌표계 또는 구성요소</translation>
+    </message>
+    <message>
+        <source>Prescribe at least one of X, Y and Z.</source>
+        <translation>X, Y, Z 중 하나 이상을 지정하세요.</translation>
+    </message>
+    <message>
+        <source>Pick a cylindrical face, an axis or a circular edge for the axis.</source>
+        <translation>축으로 사용할 원통면, 축 또는 원형 모서리를 선택하세요.</translation>
+    </message>
+    <message>
+        <source>Mesh Settings</source>
+        <translation>메시 설정</translation>
+    </message>
+    <message>
+        <source>Sets the sizes of the current study&apos;s mesh</source>
+        <translation>현재 해석의 메시 크기를 설정합니다</translation>
+    </message>
+    <message>
+        <source>Element Size</source>
+        <translation>요소 크기</translation>
+    </message>
+    <message>
+        <source>A twentieth of each body</source>
+        <translation>각 바디의 1/20</translation>
+    </message>
+    <message>
+        <source>The largest element; empty: a twentieth of each body&apos;s box diagonal</source>
+        <translation>가장 큰 요소. 비워 두면 각 바디 경계 상자 대각선의 1/20</translation>
+    </message>
+    <message>
+        <source>Elements per 90°</source>
+        <translation>90°당 요소 수</translation>
+    </message>
+    <message>
+        <source>Elements along a quarter of a curved face&apos;s arc</source>
+        <translation>곡면 호의 1/4을 따라 놓이는 요소 수</translation>
+    </message>
+    <message>
+        <source>Growth Rate</source>
+        <translation>증가율</translation>
+    </message>
+    <message>
+        <source>The largest size ratio of neighboring elements</source>
+        <translation>인접한 요소 사이의 최대 크기 비율</translation>
+    </message>
+    <message>
+        <source>Refine Until Settled</source>
+        <translation>안정될 때까지 세분화</translation>
+    </message>
+    <message>
+        <source>Solves, refines the mesh and solves again until the watched result settles</source>
+        <translation>감시하는 결과가 안정될 때까지 계산하고 메시를 세분화하여 다시 계산합니다</translation>
+    </message>
+    <message>
+        <source>Refine</source>
+        <translation>세분화 위치</translation>
+    </message>
+    <message>
+        <source>Where each new mesh is finer</source>
+        <translation>새 메시마다 더 촘촘하게 할 위치</translation>
+    </message>
+    <message>
+        <source>Watch</source>
+        <translation>감시 대상</translation>
+    </message>
+    <message>
+        <source>The result whose change decides when the mesh is fine enough</source>
+        <translation>메시가 충분히 촘촘한지 판단하는 데 사용할 결과</translation>
+    </message>
+    <message>
+        <source>Settled Within (%)</source>
+        <translation>안정 기준(%)</translation>
+    </message>
+    <message>
+        <source>The largest change of the watched result between two solves</source>
+        <translation>두 계산 사이에서 감시하는 결과의 최대 변화</translation>
+    </message>
+    <message>
+        <source>Most Solves</source>
+        <translation>최대 계산 횟수</translation>
+    </message>
+    <message>
+        <source>Solves at most this many meshes, the first one included</source>
+        <translation>첫 번째를 포함하여 최대 이 개수만큼의 메시를 계산합니다</translation>
+    </message>
+    <message>
+        <source>Clear Local Sizes</source>
+        <translation>국부 크기 지우기</translation>
+    </message>
+    <message>
+        <source>Takes the local sizes kept off the mesh</source>
+        <translation>메시에 설정된 국부 크기를 제거합니다</translation>
+    </message>
+    <message>
+        <source>Local Size On</source>
+        <translation>국부 크기 적용 대상</translation>
+    </message>
+    <message>
+        <source>Faces, edges or vertices with a smaller element size, or bodies meshed with a size of their own</source>
+        <translation>더 작은 요소 크기를 쓸 면, 모서리 또는 정점, 또는 별도의 크기로 메시를 생성할 바디</translation>
+    </message>
+    <message>
+        <source>Local Size</source>
+        <translation>국부 크기</translation>
+    </message>
+    <message>
+        <source>The largest element on the picked faces, edges or vertices, or the picked bodies&apos; element size</source>
+        <translation>선택한 면, 모서리 또는 정점의 가장 큰 요소, 또는 선택한 바디의 요소 크기</translation>
+    </message>
+    <message>
+        <source>Type the local element size for the picked faces, edges, vertices or bodies.</source>
+        <translation>선택한 면, 모서리, 정점 또는 바디의 국부 요소 크기를 입력하세요.</translation>
+    </message>
+    <message>
+        <source>Lowest safety factors: material %1, layer adhesion %2</source>
+        <translation>최저 안전계수: 재질 %1, 층간 접착 %2</translation>
+    </message>
+    <message>
+        <source>Mass as printed: %1 g</source>
+        <translation>출력물 질량: %1 g</translation>
+    </message>
+    <message>
+        <source>Filament: %1 m, %2 g (the print&apos;s estimate)</source>
+        <translation>필라멘트: %1 m, %2 g(출력 추정값)</translation>
+    </message>
+    <message>
+        <source>Print time: at least %1, the extrusion only</source>
+        <translation>출력 시간: 최소 %1, 압출만 계산</translation>
+    </message>
+    <message>
+        <source>%1 min</source>
+        <translation>%1분</translation>
+    </message>
+    <message>
+        <source>Print time: the print settings give no speeds</source>
+        <translation>출력 시간: 출력 설정에 속도가 없습니다</translation>
+    </message>
+    <message>
+        <source>Results</source>
+        <translation>결과</translation>
+    </message>
+    <message>
+        <source>Shows the current study&apos;s results in color on its bodies</source>
+        <translation>현재 해석의 결과를 바디에 색으로 표시합니다</translation>
+    </message>
+    <message>
+        <source>Load Case</source>
+        <translation>하중 케이스</translation>
+    </message>
+    <message>
+        <source>Load Step</source>
+        <translation>하중 단계</translation>
+    </message>
+    <message>
+        <source>The load case, or the mode, whose results are shown</source>
+        <translation>결과를 표시할 하중 케이스 또는 모드</translation>
+    </message>
+    <message>
+        <source>Load (%)</source>
+        <translation>하중(%)</translation>
+    </message>
+    <message>
+        <source>The share of the full load: the load step nearest it is shown</source>
+        <translation>전체 하중에 대한 비율. 가장 가까운 하중 단계를 표시합니다</translation>
+    </message>
+    <message>
+        <source>Time (min)</source>
+        <translation>시간(분)</translation>
+    </message>
+    <message>
+        <source>Time (%1)</source>
+        <translation>시간(%1)</translation>
+    </message>
+    <message>
+        <source>The time whose results are shown</source>
+        <translation>결과를 표시할 시점</translation>
+    </message>
+    <message>
+        <source>The quantity the bodies are colored by</source>
+        <translation>바디의 색으로 나타낼 양</translation>
+    </message>
+    <message>
+        <source>Reaches (°C)</source>
+        <translation>도달 온도(°C)</translation>
+    </message>
+    <message>
+        <source>Reaches (%1)</source>
+        <translation>도달 온도(%1)</translation>
+    </message>
+    <message>
+        <source>The temperature each place is to reach, warming up or cooling down</source>
+        <translation>각 위치가 가열되거나 냉각되어 도달해야 할 온도</translation>
+    </message>
+    <message>
+        <source>Deformation</source>
+        <translation>변형</translation>
+    </message>
+    <message>
+        <source>How the deformed shape is drawn: scaled up to be seen, as computed, N times, or not</source>
+        <translation>변형된 형상을 그리는 방법: 잘 보이게 확대, 계산값 그대로, N배, 또는 변형 없음</translation>
+    </message>
+    <message>
+        <source>Times</source>
+        <translation>배율</translation>
+    </message>
+    <message>
+        <source>How many times the actual displacements the shape is moved</source>
+        <translation>형상을 실제 변위의 몇 배로 이동할지</translation>
+    </message>
+    <message>
+        <source>Undeformed Outline</source>
+        <translation>변형 전 윤곽선</translation>
+    </message>
+    <message>
+        <source>Draws the bodies&apos; edges where they are before the deformation</source>
+        <translation>변형 전 위치에 바디의 모서리를 그립니다</translation>
+    </message>
+    <message>
+        <source>Range</source>
+        <translation>범위</translation>
+    </message>
+    <message>
+        <source>The values the colors span: the results&apos; lowest to highest, or fixed</source>
+        <translation>색이 나타내는 값의 범위: 결과의 최저~최고, 또는 고정</translation>
+    </message>
+    <message>
+        <source>Lowest</source>
+        <translation>최저</translation>
+    </message>
+    <message>
+        <source>The value shown blue, in the legend&apos;s unit</source>
+        <translation>파란색으로 표시할 값, 범례의 단위</translation>
+    </message>
+    <message>
+        <source>Highest</source>
+        <translation>최고</translation>
+    </message>
+    <message>
+        <source>The value shown violet, in the legend&apos;s unit</source>
+        <translation>보라색으로 표시할 값, 범례의 단위</translation>
+    </message>
+    <message>
+        <source>Bands</source>
+        <translation>색 구간</translation>
+    </message>
+    <message>
+        <source>Flat color bands; 0 for smooth colors</source>
+        <translation>단색 색 구간 수. 0이면 부드러운 색</translation>
+    </message>
+    <message>
+        <source>Iso-Surfaces</source>
+        <translation>등치면</translation>
+    </message>
+    <message>
+        <source>Values, separated by semicolons, where surfaces inside the bodies are drawn</source>
+        <translation>바디 안에 등치면을 그릴 값, 세미콜론으로 구분</translation>
+    </message>
+    <message>
+        <source>Beside</source>
+        <translation>비교 대상</translation>
+    </message>
+    <message>
+        <source>Another load case or study shown beside this one, on the same colors</source>
+        <translation>이 결과 옆에 같은 색으로 표시할 다른 하중 케이스나 해석</translation>
+    </message>
+    <message>
+        <source>Animate</source>
+        <translation>애니메이션</translation>
+    </message>
+    <message>
+        <source>Moves the shape between its rest and its deformed places</source>
+        <translation>형상을 변형 전 위치와 변형 후 위치 사이에서 움직입니다</translation>
+    </message>
+    <message>
+        <source>Min and Max</source>
+        <translation>최소 및 최대</translation>
+    </message>
+    <message>
+        <source>Marks the places of the lowest and highest values with their values</source>
+        <translation>가장 낮은 값과 가장 높은 값의 위치를 값과 함께 표시합니다</translation>
+    </message>
+    <message>
+        <source>Animate Steps</source>
+        <translation>단계 애니메이션</translation>
+    </message>
+    <message>
+        <source>Shows the load steps one after another</source>
+        <translation>하중 단계를 차례로 표시합니다</translation>
+    </message>
+    <message>
+        <source>Animate over Time</source>
+        <translation>시간 애니메이션</translation>
+    </message>
+    <message>
+        <source>Shows the temperatures from the start to the end on one range of colors</source>
+        <translation>시작부터 끝까지의 온도를 하나의 색 범위로 표시합니다</translation>
+    </message>
+    <message>
+        <source>Probes</source>
+        <translation>프로브</translation>
+    </message>
+    <message>
+        <source>Click the bodies where a value is to be read: each click adds a probe</source>
+        <translation>값을 읽을 바디 위치를 클릭하세요. 클릭할 때마다 프로브가 추가됩니다</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n probe(s)</source>
+        <translation>
+            <numerusform>프로브 %n개</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Clear Probes</source>
+        <translation>프로브 지우기</translation>
+    </message>
+    <message>
+        <source>Takes the probes the study keeps off it</source>
+        <translation>해석에 보관된 프로브를 제거합니다</translation>
+    </message>
+    <message>
+        <source>Section</source>
+        <translation>단면</translation>
+    </message>
+    <message>
+        <source>Cuts the results with a plane to show their inside</source>
+        <translation>결과를 평면으로 잘라 내부를 표시합니다</translation>
+    </message>
+    <message>
+        <source>Across</source>
+        <translation>수직 축</translation>
+    </message>
+    <message>
+        <source>The axis the section plane stands square to</source>
+        <translation>단면 평면이 수직으로 놓이는 축</translation>
+    </message>
+    <message>
+        <source>Position (%)</source>
+        <translation>위치(%)</translation>
+    </message>
+    <message>
+        <source>Where the plane lies across the bodies along the axis</source>
+        <translation>축을 따라 바디를 가로지르는 평면의 위치</translation>
+    </message>
+    <message>
+        <source>Flip Side</source>
+        <translation>방향 뒤집기</translation>
+    </message>
+    <message>
+        <source>Takes away the other side of the plane</source>
+        <translation>평면의 반대쪽을 제거합니다</translation>
+    </message>
+    <message>
+        <source>No results shown.</source>
+        <translation>표시된 결과가 없습니다.</translation>
+    </message>
+    <message>
+        <source>; out of date: the design changed</source>
+        <translation>; 최신 상태가 아님: 설계가 변경됨</translation>
+    </message>
+    <message>
+        <source>Lowest %1 (blue) to highest %2 (violet); deformation ×%3%4</source>
+        <translation>최저 %1(파란색) ~ 최고 %2(보라색); 변형 ×%3%4</translation>
+    </message>
+    <message>
+        <source>Lowest %1 (blue) to highest %2 (violet)%3</source>
+        <translation>최저 %1(파란색) ~ 최고 %2(보라색)%3</translation>
+    </message>
+    <message>
+        <source>The section does not show every value: %1. Move it to see them.</source>
+        <translation>단면에 모든 값이 보이지는 않습니다: %1. 값을 보려면 단면을 이동하세요.</translation>
+    </message>
+    <message>
+        <source>The surface does not show every value: %1. Turn on Section to see them.</source>
+        <translation>표면에 모든 값이 보이지는 않습니다: %1. 값을 보려면 단면을 켜세요.</translation>
+    </message>
+    <message>
+        <source>Type the temperature to reach.</source>
+        <translation>도달할 온도를 입력하세요.</translation>
+    </message>
+    <message>
+        <source>Type a time from 0 to %1.</source>
+        <translation>0~%1 범위의 시간을 입력하세요.</translation>
+    </message>
+    <message>
+        <source>The deformation&apos;s factor must be above 0.</source>
+        <translation>변형 배율은 0보다 커야 합니다.</translation>
+    </message>
+    <message>
+        <source>The iso-surfaces&apos; values must be numbers separated by semicolons.</source>
+        <translation>등치면의 값은 세미콜론으로 구분한 숫자여야 합니다.</translation>
+    </message>
+    <message>
+        <source>The highest value must be above the lowest.</source>
+        <translation>최고값은 최저값보다 커야 합니다.</translation>
+    </message>
+    <message>
+        <source>%1 was canceled before its end: solve it to export it.</source>
+        <translation>%1이(가) 끝나기 전에 취소되었습니다. 내보내려면 계산하세요.</translation>
+    </message>
+    <message>
+        <source>Export VTK</source>
+        <translation>VTK 내보내기</translation>
+    </message>
+    <message>
+        <source>VTK unstructured grid (*.vtu)</source>
+        <translation>VTK 비정형 격자(*.vtu)</translation>
+    </message>
+    <message>
+        <source>%1 is ready to solve. Note: %2</source>
+        <translation>%1을(를) 계산할 준비가 되었습니다. 참고: %2</translation>
+    </message>
+    <message>
+        <source>%1 is ready to solve.</source>
+        <translation>%1을(를) 계산할 준비가 되었습니다.</translation>
+    </message>
+    <message>
+        <source>%1 is not ready to solve: %2</source>
+        <translation>%1을(를) 계산할 준비가 되지 않았습니다: %2</translation>
+    </message>
+    <message numerus="yes">
+        <source>%1 has %n contact(s) between its bodies.</source>
+        <translation>
+            <numerusform>%1의 바디 사이에 접촉이 %n개 있습니다.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>No library fastener or modeled thread of %1 passes through two of its bodies.</source>
+        <translation>%1의 두 바디를 관통하는 라이브러리 체결 부품이나 모델링된 나사산이 없습니다.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%1 has %n bolt(s) found on the design.</source>
+        <translation>
+            <numerusform>%1의 설계에서 볼트를 %n개 찾았습니다.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>%1 has no panel yet: change it with the model&apos;s commands.</source>
+        <translation>%1에는 아직 패널이 없습니다. 모델 명령으로 변경하세요.</translation>
+    </message>
+    <message>
+        <source>%1 is being solved: Cancel Solve stops it.</source>
+        <translation>%1을(를) 계산하는 중입니다. 계산 취소로 중지할 수 있습니다.</translation>
+    </message>
+    <message>
+        <source>A study is being meshed: Cancel Solve stops it.</source>
+        <translation>해석의 메시를 생성하는 중입니다. 계산 취소로 중지할 수 있습니다.</translation>
+    </message>
+    <message>
+        <source>Solving %1…</source>
+        <translation>%1 계산 중…</translation>
+    </message>
+    <message>
+        <source>iteration %1</source>
+        <translation>반복 %1</translation>
+    </message>
+    <message>
+        <source>Solving %1: %2</source>
+        <translation>%1 계산 중: %2</translation>
+    </message>
+    <message>
+        <source>Solving %1: %2 %3%</source>
+        <translation>%1 계산 중: %2 %3%</translation>
+    </message>
+    <message>
+        <source>Solving %1 was canceled.</source>
+        <translation>%1 계산이 취소되었습니다.</translation>
+    </message>
+    <message>
+        <source>%1 solved: Results shows it on the bodies.</source>
+        <translation>%1 계산 완료: 결과에서 바디에 표시합니다.</translation>
+    </message>
+    <message>
+        <source>%1: span %2, mean chord %3, sweep %4°, dihedral %5°</source>
+        <translation>%1: 스팬 %2, 평균 시위 %3, 후퇴각 %4°, 상반각 %5°</translation>
+    </message>
+    <message>
+        <source>Fuselage: length %1</source>
+        <translation>동체: 길이 %1</translation>
+    </message>
+    <message>
+        <source>Tells which bodies are the wing, tail and fuselage, and shows their sections</source>
+        <translation>날개, 꼬리날개, 동체에 해당하는 바디를 지정하고 단면을 표시합니다</translation>
+    </message>
+    <message>
+        <source>Half Is Modeled</source>
+        <translation>절반만 모델링됨</translation>
+    </message>
+    <message>
+        <source>The other half is its mirror image, in the mass too</source>
+        <translation>나머지 절반은 대칭이며 질량에도 반영됩니다</translation>
+    </message>
+    <message>
+        <source>Section Data</source>
+        <translation>단면 데이터</translation>
+    </message>
+    <message>
+        <source>Wing</source>
+        <translation>날개</translation>
+    </message>
+    <message>
+        <source>The wing&apos;s bodies, without its ailerons</source>
+        <translation>에일러론을 제외한 날개의 바디</translation>
+    </message>
+    <message>
+        <source>What gives the sections&apos; lift and drag; usual: the trained model for a wing</source>
+        <translation>단면의 양력과 항력을 얻는 방법. 일반: 날개에는 학습된 모델</translation>
+    </message>
+    <message>
+        <source>Tailplane</source>
+        <translation>수평 꼬리날개</translation>
+    </message>
+    <message>
+        <source>The tailplane&apos;s bodies, without the elevator; none: tailless</source>
+        <translation>승강타를 제외한 수평 꼬리날개의 바디. 없으면 무미익기</translation>
+    </message>
+    <message>
+        <source>What gives the sections&apos; lift and drag; usual: the estimate for a tailplane</source>
+        <translation>단면의 양력과 항력을 얻는 방법. 일반: 수평 꼬리날개에는 추정</translation>
+    </message>
+    <message>
+        <source>Fin</source>
+        <translation>수직 꼬리날개</translation>
+    </message>
+    <message>
+        <source>The fin&apos;s bodies, without the rudder</source>
+        <translation>방향타를 제외한 수직 꼬리날개의 바디</translation>
+    </message>
+    <message>
+        <source>What gives the sections&apos; lift and drag; usual: the estimate for a fin</source>
+        <translation>단면의 양력과 항력을 얻는 방법. 일반: 수직 꼬리날개에는 추정</translation>
+    </message>
+    <message>
+        <source>Fuselage</source>
+        <translation>동체</translation>
+    </message>
+    <message>
+        <source>Its bodies: they add drag and take from the stability</source>
+        <translation>동체의 바디. 항력을 더하고 안정성을 낮춥니다</translation>
+    </message>
+    <message>
+        <source>OK reads the bodies picked.</source>
+        <translation>확인을 누르면 선택한 바디를 읽습니다.</translation>
+    </message>
+    <message>
+        <source>Read from the bodies</source>
+        <translation>바디에서 읽음</translation>
+    </message>
+    <message>
+        <source>Sections Of</source>
+        <translation>단면 표시 대상</translation>
+    </message>
+    <message>
+        <source>The surface whose sections are shown and corrected</source>
+        <translation>단면을 표시하고 수정할 날개면</translation>
+    </message>
+    <message>
+        <source>%1 % of the way out</source>
+        <translation>바깥쪽으로 %1 %</translation>
+    </message>
+    <message>
+        <source>%1 (the study&apos;s own)</source>
+        <translation>%1(해석 전용)</translation>
+    </message>
+    <message>
+        <source>From the root, 0 %, to the tip; the view shows it on the surface</source>
+        <translation>뿌리 0 %에서 끝단까지의 위치. 뷰에서 면 위에 표시됩니다</translation>
+    </message>
+    <message>
+        <source>The study&apos;s own value</source>
+        <translation>해석 전용 값</translation>
+    </message>
+    <message>
+        <source>Chord</source>
+        <translation>시위</translation>
+    </message>
+    <message>
+        <source>The section&apos;s length from nose to tail; empty: as read</source>
+        <translation>단면의 앞쪽 끝에서 뒤쪽 끝까지의 길이. 비워 두면 읽은 값</translation>
+    </message>
+    <message>
+        <source>Twist (°)</source>
+        <translation>비틀림(°)</translation>
+    </message>
+    <message>
+        <source>The section&apos;s angle to the direction of flight, nose up; empty: as read</source>
+        <translation>비행 방향에 대한 단면의 각도, 앞쪽이 올라가면 양수. 비워 두면 읽은 값</translation>
+    </message>
+    <message>
+        <source>The chord must be above 0.</source>
+        <translation>시위는 0보다 커야 합니다.</translation>
+    </message>
+    <message>
+        <source>Control Surfaces</source>
+        <translation>조종면</translation>
+    </message>
+    <message>
+        <source>Tells where the elevator, the ailerons and the rudder are</source>
+        <translation>승강타, 에일러론, 방향타의 위치를 지정합니다</translation>
+    </message>
+    <message>
+        <source>Elevator</source>
+        <translation>승강타</translation>
+    </message>
+    <message>
+        <source>Ailerons</source>
+        <translation>에일러론</translation>
+    </message>
+    <message>
+        <source>Rudder</source>
+        <translation>방향타</translation>
+    </message>
+    <message>
+        <source>The aircraft has an elevator: it balances the flight at each speed</source>
+        <translation>항공기에 승강타가 있습니다. 각 속도에서 비행의 균형을 잡습니다</translation>
+    </message>
+    <message>
+        <source>The aircraft has ailerons: one goes up as the other goes down</source>
+        <translation>항공기에 에일러론이 있습니다. 한쪽이 올라가면 다른 쪽이 내려갑니다</translation>
+    </message>
+    <message>
+        <source>The aircraft has a rudder</source>
+        <translation>항공기에 방향타가 있습니다</translation>
+    </message>
+    <message>
+        <source>Read from its bodies</source>
+        <translation>바디에서 읽음</translation>
+    </message>
+    <message>
+        <source>The surface it is hinged to</source>
+        <translation>힌지로 연결된 날개면</translation>
+    </message>
+    <message>
+        <source>Its body, or the left and the right one; none: a part of the surface</source>
+        <translation>바디 하나, 또는 왼쪽과 오른쪽 바디. 없으면 날개면의 일부</translation>
+    </message>
+    <message>
+        <source>From (%)</source>
+        <translation>시작(%)</translation>
+    </message>
+    <message>
+        <source>Where it begins, from the root to the tip; empty: read from its bodies</source>
+        <translation>뿌리에서 끝단 방향으로 시작하는 위치. 비워 두면 바디에서 읽습니다</translation>
+    </message>
+    <message>
+        <source>To (%)</source>
+        <translation>끝(%)</translation>
+    </message>
+    <message>
+        <source>Where it ends, from the root to the tip; empty: read from its bodies</source>
+        <translation>뿌리에서 끝단 방향으로 끝나는 위치. 비워 두면 바디에서 읽습니다</translation>
+    </message>
+    <message>
+        <source>Hinge (%)</source>
+        <translation>힌지(%)</translation>
+    </message>
+    <message>
+        <source>The hinge&apos;s place along the chord; 0: all of it turns; empty: read from its bodies</source>
+        <translation>시위를 따른 힌지의 위치. 0이면 전체가 회전합니다. 비워 두면 바디에서 읽습니다</translation>
+    </message>
+    <message>
+        <source>Tell the surfaces first: Surfaces.</source>
+        <translation>먼저 표면에서 날개면을 지정하세요.</translation>
+    </message>
+    <message>
+        <source>Pick its bodies, or type From, To and Hinge.</source>
+        <translation>바디를 선택하거나 시작, 끝, 힌지를 입력하세요.</translation>
+    </message>
+    <message>
+        <source>Mass and Balance</source>
+        <translation>질량 및 균형</translation>
+    </message>
+    <message>
+        <source>Sets the aircraft&apos;s mass, its center of gravity and weights that are not modeled</source>
+        <translation>항공기의 질량, 무게중심, 모델링하지 않은 무게를 설정합니다</translation>
+    </message>
+    <message>
+        <source>Mass (%1)</source>
+        <translation>질량(%1)</translation>
+    </message>
+    <message>
+        <source>From the bodies&apos; materials and the added weights</source>
+        <translation>바디의 재질과 추가 무게에서 계산</translation>
+    </message>
+    <message>
+        <source>Mass (kg)</source>
+        <translation>질량(kg)</translation>
+    </message>
+    <message>
+        <source>The whole aircraft</source>
+        <translation>항공기 전체</translation>
+    </message>
+    <message>
+        <source>The flying aircraft&apos;s mass; empty: the bodies&apos; by their materials, and the weights&apos;</source>
+        <translation>비행하는 항공기의 질량. 비워 두면 재질로 구한 바디 질량과 추가 무게의 합</translation>
+    </message>
+    <message>
+        <source>Center X</source>
+        <translation>중심 X</translation>
+    </message>
+    <message>
+        <source>Center Y</source>
+        <translation>중심 Y</translation>
+    </message>
+    <message>
+        <source>Center Z</source>
+        <translation>중심 Z</translation>
+    </message>
+    <message>
+        <source>The center of gravity in the design; all three empty: from the masses</source>
+        <translation>설계에서의 무게중심. 세 값을 모두 비워 두면 질량에서 계산합니다</translation>
+    </message>
+    <message>
+        <source>Wanted Margin (%)</source>
+        <translation>목표 여유(%)</translation>
+    </message>
+    <message>
+        <source>The stability margin the advice aims at, by the mean chord: 5 to 15 is usual</source>
+        <translation>권장 사항이 목표로 하는 안정 여유, 평균 시위 기준. 보통 5~15입니다</translation>
+    </message>
+    <message>
+        <source>Added Weights</source>
+        <translation>추가 무게</translation>
+    </message>
+    <message>
+        <source>What it is: the advice names it, so call the battery Battery</source>
+        <translation>무게의 이름. 권장 사항에 이 이름이 나오므로 배터리라면 배터리라고 지으세요</translation>
+    </message>
+    <message>
+        <source>Its mass</source>
+        <translation>질량</translation>
+    </message>
+    <message>
+        <source>Its place in the design along X</source>
+        <translation>설계에서 X 방향 위치</translation>
+    </message>
+    <message>
+        <source>Its place in the design along Y</source>
+        <translation>설계에서 Y 방향 위치</translation>
+    </message>
+    <message>
+        <source>Its place in the design along Z</source>
+        <translation>설계에서 Z 방향 위치</translation>
+    </message>
+    <message>
+        <source>Add Weight</source>
+        <translation>무게 추가</translation>
+    </message>
+    <message>
+        <source>Weight %1</source>
+        <translation>무게 %1</translation>
+    </message>
+    <message>
+        <source>What is not modeled: a battery, a motor, a receiver</source>
+        <translation>모델링하지 않은 것: 배터리, 모터, 수신기</translation>
+    </message>
+    <message>
+        <source>The mass must be above 0.</source>
+        <translation>질량은 0보다 커야 합니다.</translation>
+    </message>
+    <message>
+        <source>Give all three coordinates of the center of gravity, or none.</source>
+        <translation>무게중심의 세 좌표를 모두 지정하거나 모두 비워 두세요.</translation>
+    </message>
+    <message>
+        <source>Weight %1 needs a name.</source>
+        <translation>무게 %1에 이름이 필요합니다.</translation>
+    </message>
+    <message>
+        <source>Weight %1 needs a mass above 0.</source>
+        <translation>무게 %1에 0보다 큰 질량이 필요합니다.</translation>
+    </message>
+    <message>
+        <source>Flight Conditions</source>
+        <translation>비행 조건</translation>
+    </message>
+    <message>
+        <source>Sets the speed, the air and the skin the study solves with</source>
+        <translation>해석 계산에 사용할 속도, 공기, 표면을 설정합니다</translation>
+    </message>
+    <message>
+        <source>Speed (m/s)</source>
+        <translation>속도(m/s)</translation>
+    </message>
+    <message>
+        <source>Speed (%1)</source>
+        <translation>속도(%1)</translation>
+    </message>
+    <message>
+        <source>Best glide</source>
+        <translation>최적 활공</translation>
+    </message>
+    <message>
+        <source>The flight of the results; empty: the one with the highest lift-to-drag ratio</source>
+        <translation>결과를 구할 비행 속도. 비워 두면 양항비가 가장 높은 속도</translation>
+    </message>
+    <message>
+        <source>Height (m)</source>
+        <translation>고도(m)</translation>
+    </message>
+    <message>
+        <source>Height (%1)</source>
+        <translation>고도(%1)</translation>
+    </message>
+    <message>
+        <source>The flying place&apos;s height above the sea</source>
+        <translation>비행 장소의 해발 고도</translation>
+    </message>
+    <message>
+        <source>Temperature (%1)</source>
+        <translation>온도(%1)</translation>
+    </message>
+    <message>
+        <source>The air&apos;s temperature there</source>
+        <translation>그곳의 공기 온도</translation>
+    </message>
+    <message>
+        <source>Rough Surface</source>
+        <translation>거친 표면</translation>
+    </message>
+    <message>
+        <source>Rough from the nose on, as a 3D printed skin: more drag; the stall speed stays a smooth skin&apos;s</source>
+        <translation>3D 프린트 표면처럼 앞전부터 거칩니다. 항력이 커지며 실속 속도는 매끄러운 표면의 값을 유지합니다</translation>
+    </message>
+    <message>
+        <source>Extra Drag Area (mm²)</source>
+        <translation>추가 항력 면적(mm²)</translation>
+    </message>
+    <message>
+        <source>Extra Drag Area (%1)</source>
+        <translation>추가 항력 면적(%1)</translation>
+    </message>
+    <message>
+        <source>The drag of a landing gear or wires that are not modeled, as an area</source>
+        <translation>모델링하지 않은 착륙 장치나 와이어의 항력을 면적으로 나타낸 값</translation>
+    </message>
+    <message>
+        <source>Forward</source>
+        <translation>앞쪽</translation>
+    </message>
+    <message>
+        <source>Directions</source>
+        <translation>방향</translation>
+    </message>
+    <message>
+        <source>Where the aircraft flies in the design; found: away from the tail</source>
+        <translation>설계에서 항공기가 날아가는 방향. 자동: 꼬리날개의 반대쪽</translation>
+    </message>
+    <message>
+        <source>Up</source>
+        <translation>위쪽</translation>
+    </message>
+    <message>
+        <source>What is up in level flight; found: where the fin stands</source>
+        <translation>수평 비행에서 위쪽 방향. 자동: 수직 꼬리날개가 서 있는 쪽</translation>
+    </message>
+    <message>
+        <source>The speed must be above 0.</source>
+        <translation>속도는 0보다 커야 합니다.</translation>
+    </message>
+    <message>
+        <source>Section Lift Coefficient</source>
+        <translation>단면 양력 계수</translation>
+    </message>
+    <message>
+        <source>Lift per Span</source>
+        <translation>단위 스팬당 양력</translation>
+    </message>
+    <message>
+        <source>Lift Left Before the Stall</source>
+        <translation>실속까지 남은 양력</translation>
+    </message>
+    <message>
+        <source>The colors of this flight do not belong to the picture: solve the study again.</source>
+        <translation>이 비행의 색상이 그림과 맞지 않습니다. 해석을 다시 계산하세요.</translation>
+    </message>
+    <message>
+        <source>%1, at the Stall</source>
+        <translation>%1, 실속 시</translation>
+    </message>
+    <message>
+        <source>Lines over the wing: lift per span</source>
+        <translation>날개 위의 선: 단위 스팬당 양력</translation>
+    </message>
+    <message>
+        <source>Aerodynamics Results</source>
+        <translation>공기역학 결과</translation>
+    </message>
+    <message>
+        <source>Shows how close the wing is to stalling, the balance and the performance</source>
+        <translation>날개가 실속에 얼마나 가까운지와 균형, 성능을 표시합니다</translation>
+    </message>
+    <message>
+        <source>Colors</source>
+        <translation>색상</translation>
+    </message>
+    <message>
+        <source>What the wing, the tail and the fin are colored by</source>
+        <translation>날개와 꼬리날개의 색으로 나타낼 값</translation>
+    </message>
+    <message>
+        <source>Lift Band</source>
+        <translation>양력 분포</translation>
+    </message>
+    <message>
+        <source>Draws the lift along the span as lines standing on the wing</source>
+        <translation>스팬 방향의 양력을 날개 위에 선 모양으로 그립니다</translation>
+    </message>
+    <message>
+        <source>Balance Points</source>
+        <translation>균형점</translation>
+    </message>
+    <message>
+        <source>Marks the center of gravity and the neutral point</source>
+        <translation>무게중심과 중립점을 표시합니다</translation>
+    </message>
+    <message>
+        <source>Flight</source>
+        <translation>비행</translation>
+    </message>
+    <message>
+        <source>The flight shown: the sliders&apos;, or the slowest one, where the wing stalls first</source>
+        <translation>표시할 비행: 슬라이더로 정한 비행, 또는 날개가 처음 실속하는 가장 느린 비행</translation>
+    </message>
+    <message>
+        <source>Angle of Attack (°)</source>
+        <translation>받음각(°)</translation>
+    </message>
+    <message>
+        <source>The angle between the wing&apos;s direction and the air, nose up positive</source>
+        <translation>날개 방향과 공기 흐름 사이의 각도. 기수가 올라가면 양수</translation>
+    </message>
+    <message>
+        <source>Sideslip (°)</source>
+        <translation>옆미끄럼각(°)</translation>
+    </message>
+    <message>
+        <source>The air from the right is positive</source>
+        <translation>오른쪽에서 오는 공기가 양수입니다</translation>
+    </message>
+    <message>
+        <source>The speed through the air</source>
+        <translation>공기에 대한 속도</translation>
+    </message>
+    <message>
+        <source>Control Surface %1 (°)</source>
+        <translation>조종면 %1(°)</translation>
+    </message>
+    <message>
+        <source>Trailing edge down, rolling to the right and nose to the right are positive</source>
+        <translation>뒷전이 내려가거나, 오른쪽으로 롤하거나, 기수가 오른쪽으로 향하면 양수입니다</translation>
+    </message>
+    <message>
+        <source>Solved Flight</source>
+        <translation>계산된 비행</translation>
+    </message>
+    <message>
+        <source>Flight Modes</source>
+        <translation>비행 모드</translation>
+    </message>
+    <message>
+        <source>Shows how the aircraft swings by itself after a gust, as a moving picture</source>
+        <translation>돌풍 후 항공기가 스스로 흔들리는 모습을 움직이는 그림으로 표시합니다</translation>
+    </message>
+    <message>
+        <source>Motion</source>
+        <translation>운동</translation>
+    </message>
+    <message>
+        <source>Fast pitching</source>
+        <translation>빠른 피칭</translation>
+    </message>
+    <message>
+        <source>Slow pitching</source>
+        <translation>느린 피칭</translation>
+    </message>
+    <message>
+        <source>Side swing</source>
+        <translation>좌우 흔들림</translation>
+    </message>
+    <message>
+        <source>Roll</source>
+        <translation>롤</translation>
+    </message>
+    <message>
+        <source>Spiral</source>
+        <translation>나선 운동</translation>
+    </message>
+    <message>
+        <source>One of the aircraft&apos;s own motions about its steady flight</source>
+        <translation>정상 비행을 중심으로 일어나는 항공기 고유 운동 중 하나</translation>
+    </message>
+    <message>
+        <source>Size (°)</source>
+        <translation>크기(°)</translation>
+    </message>
+    <message>
+        <source>The largest turning shown: how it swings does not depend on it</source>
+        <translation>표시할 최대 회전각. 흔들리는 방식은 이 값에 영향을 받지 않습니다</translation>
+    </message>
+    <message>
+        <source>It grows slowly: the pilot corrects it without noticing.</source>
+        <translation>천천히 커집니다. 조종사가 의식하지 않고 바로잡을 수 있습니다.</translation>
+    </message>
+    <message>
+        <source>It grows by itself: move the center of gravity forward.</source>
+        <translation>저절로 커집니다. 무게중심을 앞으로 옮기세요.</translation>
+    </message>
+    <message>
+        <source>The aircraft&apos;s directions are not known.</source>
+        <translation>항공기의 방향을 알 수 없습니다.</translation>
+    </message>
+    <message>
+        <source>This motion has no picture.</source>
+        <translation>이 운동에는 그림이 없습니다.</translation>
+    </message>
+    <message>
+        <source>Wind %1</source>
+        <translation>바람 %1</translation>
+    </message>
+    <message>
+        <source>The picked geometry has no direction: pick a flat or a cylindrical face, a straight or a circular edge, or an axis.</source>
+        <translation>선택한 형상에 방향이 없습니다. 평평한 면이나 원통면, 직선 또는 원형 모서리, 또는 축을 선택하세요.</translation>
+    </message>
+    <message>
+        <source>The wind needs a direction: give at least one component.</source>
+        <translation>바람에 방향이 필요합니다. 성분을 하나 이상 지정하세요.</translation>
+    </message>
+    <message>
+        <source>The density must be above 0.</source>
+        <translation>밀도는 0보다 커야 합니다.</translation>
+    </message>
+    <message>
+        <source>The viscosity must be above 0.</source>
+        <translation>점도는 0보다 커야 합니다.</translation>
+    </message>
+    <message>
+        <source>The gap to the ground must be above 0.</source>
+        <translation>지면과의 틈새는 0보다 커야 합니다.</translation>
+    </message>
+    <message>
+        <source>Wind</source>
+        <translation>바람</translation>
+    </message>
+    <message>
+        <source>Sets the current airflow study&apos;s wind and how finely it is solved</source>
+        <translation>현재 공기 유동 해석의 바람과 계산의 세밀도를 설정합니다</translation>
+    </message>
+    <message>
+        <source>A component of the direction; its length does not matter</source>
+        <translation>방향의 성분. 길이는 상관없습니다</translation>
+    </message>
+    <message>
+        <source>Where the wind blows to; the arrow in the view shows it</source>
+        <translation>바람이 불어 가는 방향. 뷰의 화살표로 표시됩니다</translation>
+    </message>
+    <message>
+        <source>Along</source>
+        <translation>방향 기준</translation>
+    </message>
+    <message>
+        <source>A flat face the wind blows onto, or a round face, an edge or an axis it blows along</source>
+        <translation>바람이 부딪히는 평평한 면, 또는 바람이 따라 부는 둥근 면, 모서리나 축</translation>
+    </message>
+    <message>
+        <source>Reverse</source>
+        <translation>반전</translation>
+    </message>
+    <message>
+        <source>The wind blows the other way</source>
+        <translation>바람이 반대 방향으로 붑니다</translation>
+    </message>
+    <message>
+        <source>Direction X</source>
+        <translation>방향 X</translation>
+    </message>
+    <message>
+        <source>Direction Y</source>
+        <translation>방향 Y</translation>
+    </message>
+    <message>
+        <source>Direction Z</source>
+        <translation>방향 Z</translation>
+    </message>
+    <message>
+        <source>Speed</source>
+        <translation>속도</translation>
+    </message>
+    <message>
+        <source>How fast the air comes toward the bodies</source>
+        <translation>공기가 바디를 향해 오는 속도</translation>
+    </message>
+    <message>
+        <source>Fluid</source>
+        <translation>유체</translation>
+    </message>
+    <message>
+        <source>What flows past the bodies: air, water, or a fluid by its density and viscosity</source>
+        <translation>바디 주위를 흐르는 것: 공기, 물, 또는 밀도와 점도로 지정한 유체</translation>
+    </message>
+    <message>
+        <source>The fluid&apos;s temperature where the bodies are, which sets its density and viscosity</source>
+        <translation>바디가 있는 곳의 유체 온도이며 밀도와 점도를 결정합니다</translation>
+    </message>
+    <message>
+        <source>The air is thinner higher up. Set the temperature too: it does not follow the height</source>
+        <translation>고도가 높을수록 공기가 희박합니다. 온도도 설정하세요. 온도는 고도를 따라 바뀌지 않습니다</translation>
+    </message>
+    <message>
+        <source>Height above Sea (m)</source>
+        <translation>해발 고도(m)</translation>
+    </message>
+    <message>
+        <source>Height above Sea</source>
+        <translation>해발 고도</translation>
+    </message>
+    <message>
+        <source>Density (kg/m³)</source>
+        <translation>밀도(kg/m³)</translation>
+    </message>
+    <message>
+        <source>The fluid&apos;s mass per volume; water&apos;s is about 1000</source>
+        <translation>유체의 단위 체적당 질량. 물은 약 1000입니다</translation>
+    </message>
+    <message>
+        <source>Viscosity (Pa·s)</source>
+        <translation>점도(Pa·s)</translation>
+    </message>
+    <message>
+        <source>The fluid&apos;s dynamic viscosity; water&apos;s is about 0.001</source>
+        <translation>유체의 점성 계수(역학적 점도). 물은 약 0.001입니다</translation>
+    </message>
+    <message>
+        <source>Ground</source>
+        <translation>지면</translation>
+    </message>
+    <message>
+        <source>Tunnel</source>
+        <translation>풍동</translation>
+    </message>
+    <message>
+        <source>A ground under the bodies that moves with the wind, as a road under a car</source>
+        <translation>자동차 아래의 도로처럼 바람과 함께 움직이는 바디 아래의 지면</translation>
+    </message>
+    <message>
+        <source>Gap</source>
+        <translation>틈새</translation>
+    </message>
+    <message>
+        <source>From the bodies&apos; lowest point down to the ground</source>
+        <translation>바디의 가장 낮은 점에서 지면까지</translation>
+    </message>
+    <message>
+        <source>Print Appearance</source>
+        <translation>출력 외관</translation>
+    </message>
+    <message>
+        <source>Prints the height images of appearances as relief on bodies</source>
+        <translation>외관의 높이 이미지를 바디에 부조로 출력합니다</translation>
+    </message>
+    <message>
+        <source>The faces that get relief. Double-click a face for all faces of its body.</source>
+        <translation>부조가 적용되는 면입니다. 면을 두 번 클릭하면 해당 바디의 모든 면이 선택됩니다.</translation>
+    </message>
+    <message>
+        <source>Select bodies or faces that show an appearance.</source>
+        <translation>외관이 표시되는 바디나 면을 선택하세요.</translation>
+    </message>
+    <message>
+        <source>The appearance the faces have; another one is set on them with OK</source>
+        <translation>면의 외관입니다. 다른 외관은 확인을 누르면 면에 설정됩니다</translation>
+    </message>
+    <message>
+        <source>Getting the height image of %1…</source>
+        <translation>%1의 높이 이미지를 가져오는 중…</translation>
+    </message>
+    <message>
+        <source>The height image of %1 is not in the design yet, so its faces stay smooth.</source>
+        <translation>%1의 높이 이미지가 아직 설계에 없어 해당 면이 매끄럽게 유지됩니다.</translation>
+    </message>
+    <message>
+        <source>It could not be fetched: %1</source>
+        <translation>가져올 수 없습니다: %1</translation>
+    </message>
+    <message>
+        <source>Get Height Image</source>
+        <translation>높이 이미지 가져오기</translation>
+    </message>
+    <message>
+        <source>Depth</source>
+        <translation>깊이</translation>
+    </message>
+    <message>
+        <source>How high the relief stands on the faces. 0 takes the relief away.</source>
+        <translation>면에서 부조가 솟아오르는 높이입니다. 0이면 부조가 제거됩니다.</translation>
+    </message>
+    <message>
+        <source>Detail</source>
+        <translation>상세도</translation>
+    </message>
+    <message>
+        <source>The longest edge of the triangles on faces with relief: the printer&apos;s nozzle width is fine enough</source>
+        <translation>부조가 있는 면의 삼각형에서 가장 긴 모서리입니다. 프린터의 노즐 폭이면 충분히 세밀합니다</translation>
+    </message>
+    <message>
+        <source>Making the relief…</source>
+        <translation>부조를 만드는 중…</translation>
+    </message>
+    <message>
+        <source>Exclude</source>
+        <translation>제외</translation>
+    </message>
+    <message>
+        <source>Nothing</source>
+        <translation>없음</translation>
+    </message>
+    <message>
+        <source>How many cells lie across the bodies; twice as many take sixteen times as long</source>
+        <translation>바디를 가로지르는 셀의 수. 두 배로 늘리면 시간이 열여섯 배 걸립니다</translation>
+    </message>
+    <message>
+        <source>Airflow Results</source>
+        <translation>공기 유동 결과</translation>
+    </message>
+    <message>
+        <source>Shows the pressure, the streamlines and the drag of the current airflow study</source>
+        <translation>현재 공기 유동 해석의 압력, 유선, 항력을 표시합니다</translation>
+    </message>
+    <message>
+        <source>Pressure colors the bodies; Air speed colors the streamlines and the section</source>
+        <translation>압력은 바디에, 공기 속도는 유선과 단면에 색을 입힙니다</translation>
+    </message>
+    <message>
+        <source>Streamlines</source>
+        <translation>유선</translation>
+    </message>
+    <message>
+        <source>Draws the paths the air takes past the bodies</source>
+        <translation>공기가 바디 주위를 지나는 경로를 그립니다</translation>
+    </message>
+    <message>
+        <source>Lines</source>
+        <translation>선</translation>
+    </message>
+    <message>
+        <source>How many streamlines start ahead of the bodies</source>
+        <translation>바디 앞에서 시작하는 유선의 수</translation>
+    </message>
+    <message>
+        <source>Moves dots along the streamlines as fast as the air, slowed down alike</source>
+        <translation>유선을 따라 점을 공기의 속도에 비례하여 느리게 움직입니다</translation>
+    </message>
+    <message>
+        <source>Vortices</source>
+        <translation>와류</translation>
+    </message>
+    <message>
+        <source>Draws surfaces around the places where the air turns, at the solve&apos;s last moment</source>
+        <translation>계산의 마지막 순간에 공기가 회전하는 곳을 둘러싸는 면을 그립니다</translation>
+    </message>
+    <message>
+        <source>Strength</source>
+        <translation>강도</translation>
+    </message>
+    <message>
+        <source>How strongly the air turns at the surfaces; a lower value shows weaker vortices</source>
+        <translation>면에서 공기가 회전하는 세기. 값이 낮을수록 더 약한 와류도 표시합니다</translation>
+    </message>
+    <message>
+        <source>Colors a plane through the air beside the bodies</source>
+        <translation>바디 옆의 공기를 지나는 평면에 색을 입힙니다</translation>
+    </message>
+    <message>
+        <source>Click the bodies where the air is to be read: each click adds a probe off the surface</source>
+        <translation>공기 값을 읽을 바디 위치를 클릭하세요. 클릭할 때마다 표면에서 떨어진 프로브가 추가됩니다</translation>
+    </message>
+    <message>
+        <source>Probe Distance</source>
+        <translation>프로브 거리</translation>
+    </message>
+    <message>
+        <source>One cell</source>
+        <translation>셀 1개</translation>
+    </message>
+    <message>
+        <source>How far off the surface the next probe stands; empty: one cell of the air</source>
+        <translation>다음 프로브가 표면에서 떨어진 거리. 비워 두면 공기의 셀 1개</translation>
+    </message>
+    <message>
+        <source>Drag so far: %1</source>
+        <translation>현재까지의 항력: %1</translation>
+    </message>
+    <message>
+        <source>No vortex is this strong. Lower the Strength to see weaker ones.</source>
+        <translation>이만큼 강한 와류가 없습니다. 더 약한 와류를 보려면 강도를 낮추세요.</translation>
+    </message>
+    <message>
+        <source>Air speed</source>
+        <translation>공기 속도</translation>
+    </message>
+    <message>
+        <source>Pressure over the still air&apos;s</source>
+        <translation>정지한 공기 대비 압력</translation>
+    </message>
+    <message>
+        <source>%1, the flow so far</source>
+        <translation>%1, 현재까지의 유동</translation>
+    </message>
+    <message>
+        <source>%1 is ready to solve. %2</source>
+        <translation>%1을(를) 계산할 준비가 되었습니다. %2</translation>
+    </message>
+    <message>
+        <source>%1: the drag is %2.</source>
+        <translation>%1: 항력은 %2입니다.</translation>
+    </message>
+    <message>
+        <source>Beam or Shell</source>
+        <translation>보 또는 쉘</translation>
+    </message>
+    <message>
+        <source>Models bodies of a static study as beams or shells instead of solids</source>
+        <translation>정적 해석의 바디를 솔리드 대신 보나 쉘로 모델링합니다</translation>
+    </message>
+    <message>
+        <source>The study&apos;s bodies to model this way</source>
+        <translation>이 방법으로 모델링할 해석 바디</translation>
+    </message>
+    <message>
+        <source>Model As</source>
+        <translation>모델링 방법</translation>
+    </message>
+    <message>
+        <source>A beam along the body&apos;s length, a shell on its mid-surface, or a solid</source>
+        <translation>바디 길이 방향의 보, 중간면의 쉘, 또는 솔리드</translation>
+    </message>
+    <message>
+        <source>Pinned Ends</source>
+        <translation>양 끝 핀 연결</translation>
+    </message>
+    <message>
+        <source>The beam&apos;s ends turn freely; an end at a BUILD joint is rigid or pinned as its joint is</source>
+        <translation>보의 끝이 자유롭게 회전합니다. BUILD 이음에 있는 끝은 이음에 따라 강체 또는 핀으로 연결됩니다</translation>
+    </message>
+    <message>
+        <source>Elements</source>
+        <translation>요소</translation>
+    </message>
+    <message>
+        <source>The elements along the beam, 1 to 100</source>
+        <translation>보를 따라 놓이는 요소 수, 1~100</translation>
+    </message>
+    <message>
+        <source>Sheet metal&apos;s</source>
+        <translation>판금 두께</translation>
+    </message>
+    <message>
+        <source>The shell&apos;s thickness; empty: a sheet metal body&apos;s own</source>
+        <translation>쉘의 두께. 비워 두면 판금 바디의 두께</translation>
+    </message>
+    <message>
+        <source>Pick the bodies.</source>
+        <translation>바디를 선택하세요.</translation>
+    </message>
+    <message>
+        <source>Give 1 to 100 elements.</source>
+        <translation>요소 수를 1~100으로 지정하세요.</translation>
+    </message>
+    <message>
+        <source>Give the shell&apos;s thickness, or leave it empty on a sheet metal body.</source>
+        <translation>쉘의 두께를 지정하세요. 판금 바디는 비워 두어도 됩니다.</translation>
+    </message>
+    <message>
+        <source>Profiles of a sketch on the face: the load acts inside them only; none: on the whole faces</source>
+        <translation>면에 있는 스케치의 프로파일. 하중이 그 안에만 작용합니다. 없으면 면 전체에 작용합니다</translation>
+    </message>
+    <message>
+        <source>Distribution</source>
+        <translation>분포</translation>
+    </message>
+    <message>
+        <source>Uniform: the same everywhere; Liquid: growing with the depth below its surface</source>
+        <translation>균일: 어디서나 같음, 액체: 액면 아래 깊이에 따라 증가</translation>
+    </message>
+    <message>
+        <source>Pressure (MPa)</source>
+        <translation>압력(MPa)</translation>
+    </message>
+    <message>
+        <source>Pressure on the Surface</source>
+        <translation>액면 압력</translation>
+    </message>
+    <message>
+        <source>The gas pressure in a closed tank, on all of the picked faces, also above the liquid; 0: an open tank</source>
+        <translation>닫힌 탱크의 기체 압력으로, 액체 위쪽을 포함해 선택한 모든 면에 작용합니다. 0이면 열린 탱크</translation>
+    </message>
+    <message>
+        <source>Normal to the faces; positive pushes into the body</source>
+        <translation>면에 수직입니다. 양수는 바디 안쪽으로 누릅니다</translation>
+    </message>
+    <message>
+        <source>Density (g/cm³)</source>
+        <translation>밀도(g/cm³)</translation>
+    </message>
+    <message>
+        <source>Density</source>
+        <translation>밀도</translation>
+    </message>
+    <message>
+        <source>Water</source>
+        <translation>물</translation>
+    </message>
+    <message>
+        <source>The liquid&apos;s density; empty: water&apos;s</source>
+        <translation>액체의 밀도. 비워 두면 물의 밀도</translation>
+    </message>
+    <message>
+        <source>Surface At</source>
+        <translation>액면 위치</translation>
+    </message>
+    <message>
+        <source>How the liquid&apos;s surface is given: by a flat face or a plane, or by its height</source>
+        <translation>액면을 지정하는 방법: 평평한 면이나 평면, 또는 높이</translation>
+    </message>
+    <message>
+        <source>Liquid Surface</source>
+        <translation>액면</translation>
+    </message>
+    <message>
+        <source>A flat face or a plane the liquid&apos;s surface lies in, square to gravity</source>
+        <translation>액면이 놓이는 평평한 면이나 평면. 중력에 수직이어야 합니다</translation>
+    </message>
+    <message>
+        <source>How high the liquid&apos;s surface is above the design&apos;s origin, against gravity</source>
+        <translation>설계 원점에서 중력 반대 방향으로 잰 액면의 높이</translation>
+    </message>
+    <message>
+        <source>Pick the faces the pressure acts on, or a sketch&apos;s profile on a face.</source>
+        <translation>압력이 작용하는 면이나 면 위의 스케치 프로파일을 선택하세요.</translation>
+    </message>
+    <message>
+        <source>Pick what the force acts on, or a sketch&apos;s profile on a face.</source>
+        <translation>힘이 작용하는 대상이나 면 위의 스케치 프로파일을 선택하세요.</translation>
+    </message>
+    <message>
+        <source>Pick the area&apos;s profiles from one sketch.</source>
+        <translation>영역의 프로파일은 하나의 스케치에서 선택하세요.</translation>
+    </message>
+    <message>
+        <source>An area lies on faces: pick no edges or vertices with it.</source>
+        <translation>영역은 면 위에 놓입니다. 모서리나 정점을 함께 선택하지 마세요.</translation>
+    </message>
+    <message>
+        <source>The liquid&apos;s density must be positive.</source>
+        <translation>액체의 밀도는 0보다 커야 합니다.</translation>
+    </message>
+    <message>
+        <source>Pick the liquid&apos;s surface: a flat face or a plane.</source>
+        <translation>액면을 선택하세요: 평평한 면 또는 평면.</translation>
+    </message>
+    <message>
+        <source>Elastic Support</source>
+        <translation>탄성 지지</translation>
+    </message>
+    <message>
+        <source>Rests faces on something that gives: rubber feet, soil, a soft mount</source>
+        <translation>고무발, 지반, 부드러운 마운트처럼 눌리는 것에 면을 얹습니다</translation>
+    </message>
+    <message>
+        <source>Faces of the study&apos;s bodies that rest on it</source>
+        <translation>그 위에 놓이는 해석 바디의 면</translation>
+    </message>
+    <message>
+        <source>Stiffness Of</source>
+        <translation>강성 기준</translation>
+    </message>
+    <message>
+        <source>Whether the force per unit of length is for all faces together or for each unit of area</source>
+        <translation>단위 길이당 힘이 모든 면 합계에 대한 것인지 단위 면적마다에 대한 것인지 정합니다</translation>
+    </message>
+    <message>
+        <source>Stiffness (N/mm)</source>
+        <translation>강성(N/mm)</translation>
+    </message>
+    <message>
+        <source>Stiffness</source>
+        <translation>강성</translation>
+    </message>
+    <message>
+        <source>How much force it takes to press it in</source>
+        <translation>누르는 데 필요한 힘</translation>
+    </message>
+    <message>
+        <source>Gives</source>
+        <translation>변형 방향</translation>
+    </message>
+    <message>
+        <source>Along the Normal leaves the faces free to slide; In Every Direction holds them sideways too</source>
+        <translation>법선 방향은 면이 자유롭게 미끄러지게 하고, 모든 방향은 옆으로도 고정합니다</translation>
+    </message>
+    <message>
+        <source>Set a stiffness above 0.</source>
+        <translation>0보다 큰 강성을 설정하세요.</translation>
+    </message>
+    <message>
+        <source>Point Mass</source>
+        <translation>점 질량</translation>
+    </message>
+    <message>
+        <source>The mass of a part that is not modeled, such as a motor, carried by faces</source>
+        <translation>모터처럼 모델링하지 않은 부품의 질량을 면이 지탱합니다</translation>
+    </message>
+    <message>
+        <source>Carried By</source>
+        <translation>지탱하는 면</translation>
+    </message>
+    <message>
+        <source>The faces of the study&apos;s bodies it is fastened to</source>
+        <translation>부품이 고정된 해석 바디의 면</translation>
+    </message>
+    <message>
+        <source>Mass</source>
+        <translation>질량</translation>
+    </message>
+    <message>
+        <source>It weighs under Gravity, pulls under Rotation and vibrates in a modal study</source>
+        <translation>중력에서는 무게로, 회전에서는 원심력으로 작용하고 모달 해석에서는 함께 진동합니다</translation>
+    </message>
+    <message>
+        <source>A vertex or a point where its center of mass is; none: the point typed below</source>
+        <translation>무게중심이 있는 정점이나 점. 없으면 아래에 입력한 점</translation>
+    </message>
+    <message>
+        <source>Where its center of mass is</source>
+        <translation>무게중심의 위치</translation>
+    </message>
+    <message>
+        <source>Own Inertia</source>
+        <translation>자체 관성</translation>
+    </message>
+    <message>
+        <source>Counts its own resistance to turning about its center; off: all its mass is at the point</source>
+        <translation>중심에 대한 자체 회전 저항을 고려합니다. 끄면 모든 질량이 점에 모입니다</translation>
+    </message>
+    <message>
+        <source>Inertia %1 (kg·mm²)</source>
+        <translation>관성 %1(kg·mm²)</translation>
+    </message>
+    <message>
+        <source>Inertia %1</source>
+        <translation>관성 %1</translation>
+    </message>
+    <message>
+        <source>Its moment of inertia about %1 through its center</source>
+        <translation>중심을 지나는 %1에 대한 관성 모멘트</translation>
+    </message>
+    <message>
+        <source>Set a mass above 0.</source>
+        <translation>0보다 큰 질량을 설정하세요.</translation>
+    </message>
+    <message>
+        <source>A moment of inertia is not negative.</source>
+        <translation>관성 모멘트는 음수일 수 없습니다.</translation>
+    </message>
+    <message>
+        <source>The picked point has no place in the design; pick another or type the point.</source>
+        <translation>선택한 점의 위치가 설계에 없습니다. 다른 점을 선택하거나 점을 입력하세요.</translation>
+    </message>
+    <message>
+        <source>Find Bolts</source>
+        <translation>볼트 찾기</translation>
+    </message>
+    <message>
+        <source>Proposes bolts: library fasteners and modeled threads through two study bodies</source>
+        <translation>해석 바디 두 개를 관통하는 라이브러리 체결 부품과 모델링된 나사산을 볼트로 제안합니다</translation>
+    </message>
+    <message>
+        <source>Contact</source>
+        <translation>접촉</translation>
+    </message>
+    <message>
+        <source>Joins faces of two bodies: bonded, separating, frictionless or with friction</source>
+        <translation>두 바디의 면을 연결합니다: 접합, 분리 가능, 마찰 없음 또는 마찰</translation>
+    </message>
+    <message>
+        <source>Empty: Contact and a number</source>
+        <translation>비워 두면 접촉과 번호를 사용합니다</translation>
+    </message>
+    <message>
+        <source>First Side</source>
+        <translation>첫 번째 쪽</translation>
+    </message>
+    <message>
+        <source>Faces of one body</source>
+        <translation>한 바디의 면</translation>
+    </message>
+    <message>
+        <source>Second Side</source>
+        <translation>두 번째 쪽</translation>
+    </message>
+    <message>
+        <source>The faces of another body they touch or face</source>
+        <translation>첫 번째 쪽과 닿거나 마주 보는 다른 바디의 면</translation>
+    </message>
+    <message>
+        <source>How the faces join: glued, or opening and sliding freely or with friction</source>
+        <translation>면의 연결 방식: 붙어 있거나, 벌어지면서 자유롭게 또는 마찰을 받으며 미끄러짐</translation>
+    </message>
+    <message>
+        <source>Coefficient of Friction</source>
+        <translation>마찰 계수</translation>
+    </message>
+    <message>
+        <source>The friction force over the contact pressure</source>
+        <translation>접촉 압력에 대한 마찰력의 비율</translation>
+    </message>
+    <message>
+        <source>The study&apos;s</source>
+        <translation>해석 설정값</translation>
+    </message>
+    <message>
+        <source>How far apart the faces may be and still touch; empty: the study&apos;s</source>
+        <translation>닿은 것으로 볼 면 사이의 최대 간격. 비워 두면 해석 설정값</translation>
+    </message>
+    <message>
+        <source>Conductance (W/(m²·K))</source>
+        <translation>열전달 계수(W/(m²·K))</translation>
+    </message>
+    <message>
+        <source>Conductance</source>
+        <translation>열전달 계수</translation>
+    </message>
+    <message>
+        <source>Perfect contact</source>
+        <translation>완전 접촉</translation>
+    </message>
+    <message>
+        <source>How well heat crosses between the faces; empty: a perfect contact, one temperature on both sides</source>
+        <translation>면 사이로 열이 통과하는 정도. 비워 두면 완전 접촉이며 양쪽 온도가 같습니다</translation>
+    </message>
+    <message>
+        <source>Load Steps</source>
+        <translation>하중 단계</translation>
+    </message>
+    <message>
+        <source>Automatic</source>
+        <translation>자동</translation>
+    </message>
+    <message>
+        <source>The study&apos;s load steps for contacts that open and for bolts; empty: 1, or 4 with friction</source>
+        <translation>벌어지는 접촉과 볼트를 위한 해석의 하중 단계 수. 비워 두면 1, 마찰이 있으면 4</translation>
+    </message>
+    <message>
+        <source>Give the coefficient of friction, 0 or more.</source>
+        <translation>0 이상의 마찰 계수를 지정하세요.</translation>
+    </message>
+    <message>
+        <source>Give from 1 to 1000 load steps.</source>
+        <translation>하중 단계 수를 1~1000으로 지정하세요.</translation>
+    </message>
+    <message>
+        <source>Give a conductance above 0, or leave it empty for a perfect contact.</source>
+        <translation>0보다 큰 열전달 계수를 지정하거나 완전 접촉이면 비워 두세요.</translation>
+    </message>
+    <message>
+        <source>Bolt Preload</source>
+        <translation>볼트 예압</translation>
+    </message>
+    <message>
+        <source>Preloads a bolt body, or a bolt between two holes&apos; faces, before the loads</source>
+        <translation>하중을 적용하기 전에 볼트 바디, 또는 두 구멍 면 사이의 볼트를 예압합니다</translation>
+    </message>
+    <message>
+        <source>Empty: Bolt and a number</source>
+        <translation>비워 두면 볼트와 번호를 사용합니다</translation>
+    </message>
+    <message>
+        <source>Bolt</source>
+        <translation>볼트</translation>
+    </message>
+    <message>
+        <source>A modeled bolt of the study, or a bolt between two holes without one</source>
+        <translation>해석에 모델링된 볼트, 또는 볼트가 없는 두 구멍 사이의 볼트</translation>
+    </message>
+    <message>
+        <source>Bolt Body</source>
+        <translation>볼트 바디</translation>
+    </message>
+    <message>
+        <source>The bolt: its pretension section is placed across the middle of its shank</source>
+        <translation>볼트입니다. 예압 단면은 축부 가운데를 가로질러 놓입니다</translation>
+    </message>
+    <message>
+        <source>Head Faces</source>
+        <translation>머리 쪽 면</translation>
+    </message>
+    <message>
+        <source>The hole&apos;s wall at the bolt&apos;s head, or a face no larger than the head</source>
+        <translation>볼트 머리 쪽 구멍의 벽 또는 머리보다 크지 않은 면</translation>
+    </message>
+    <message>
+        <source>The hole&apos;s wall at the nut, or a face no larger than the nut</source>
+        <translation>너트 쪽 구멍의 벽 또는 너트보다 크지 않은 면</translation>
+    </message>
+    <message>
+        <source>Nut Faces</source>
+        <translation>너트 쪽 면</translation>
+    </message>
+    <message>
+        <source>Diameter</source>
+        <translation>지름</translation>
+    </message>
+    <message>
+        <source>The bolt&apos;s stressed diameter</source>
+        <translation>볼트의 응력을 받는 지름</translation>
+    </message>
+    <message>
+        <source>What the bolt is made of, whatever the parts are; bolt steel: 210 000 MPa</source>
+        <translation>부품의 재질과 관계없는 볼트의 재질. 볼트용 강: 210 000 MPa</translation>
+    </message>
+    <message>
+        <source>Preload</source>
+        <translation>예압</translation>
+    </message>
+    <message>
+        <source>The bolt&apos;s tension, or how much it is shortened</source>
+        <translation>볼트의 장력, 또는 볼트를 단축하는 양</translation>
+    </message>
+    <message>
+        <source>Force (N)</source>
+        <translation>힘(N)</translation>
+    </message>
+    <message>
+        <source>The bolt&apos;s tension after the preload</source>
+        <translation>예압 후 볼트의 장력</translation>
+    </message>
+    <message>
+        <source>Shortening</source>
+        <translation>단축량</translation>
+    </message>
+    <message>
+        <source>How much the bolt is shortened</source>
+        <translation>볼트를 단축하는 양</translation>
+    </message>
+    <message>
+        <source>Pick the bolt body.</source>
+        <translation>볼트 바디를 선택하세요.</translation>
+    </message>
+    <message>
+        <source>Pick the faces under the head and under the nut.</source>
+        <translation>머리 아래와 너트 아래의 면을 선택하세요.</translation>
+    </message>
+    <message>
+        <source>Give the bolt&apos;s diameter.</source>
+        <translation>볼트의 지름을 지정하세요.</translation>
+    </message>
+    <message>
+        <source>How the force points: along X, Y and Z, straight into flat faces, or along picked geometry</source>
+        <translation>힘의 방향을 정하는 방법: X, Y, Z 방향, 평평한 면에 수직, 또는 선택한 형상의 방향</translation>
+    </message>
+    <message>
+        <source>How the force points: by its parts along X, Y and Z, or along picked geometry that it then follows</source>
+        <translation>힘의 방향을 정하는 방법: X, Y, Z 성분, 또는 선택한 형상의 방향(이후 형상을 따라감)</translation>
+    </message>
+    <message>
+        <source>The size of the total force</source>
+        <translation>총 힘의 크기</translation>
+    </message>
+    <message>
+        <source>A straight edge, an axis, a cylindrical face for its axis or a flat face for its normal</source>
+        <translation>직선 모서리, 축, 축을 사용할 원통면, 또는 법선을 사용할 평평한 면</translation>
+    </message>
+    <message>
+        <source>Turns the force the other way: out of a face instead of into it</source>
+        <translation>힘의 방향을 뒤집습니다. 면 안쪽이 아니라 바깥쪽을 향합니다</translation>
+    </message>
+    <message>
+        <source>Normal to Face needs faces: pick faces only, or choose another direction.</source>
+        <translation>면에 수직에는 면이 필요합니다. 면만 선택하거나 다른 방향을 선택하세요.</translation>
+    </message>
+    <message>
+        <source>Pick the edge, axis or face the force points along.</source>
+        <translation>힘이 향하는 모서리, 축 또는 면을 선택하세요.</translation>
+    </message>
+    <message>
+        <source>Give the size of the force, above 0; Flip turns it the other way.</source>
+        <translation>힘의 크기를 0보다 크게 지정하세요. 뒤집기로 반대 방향으로 바꿀 수 있습니다.</translation>
+    </message>
+    <message>
+        <source>Close the panel first: a study&apos;s eye shows its results while no panel is open.</source>
+        <translation>먼저 패널을 닫으세요. 해석의 표시 버튼은 열린 패널이 없을 때 결과를 표시합니다.</translation>
+    </message>
+    <message>
+        <source>%1 has several columns: choose the one that holds the load.</source>
+        <translation>%1에 열이 여러 개 있습니다. 하중이 들어 있는 열을 선택하세요.</translation>
+    </message>
+    <message>
+        <source>A CSV file with the load over time, as times the load case.</source>
+        <translation>시간에 따른 하중이 하중 케이스의 배수로 들어 있는 CSV 파일.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%1: %n turning point(s), from %2 to %3 times the load.</source>
+        <translation>
+            <numerusform>%1: 전환점 %n개, 하중의 %2~%3배.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>History</source>
+        <translation>이력</translation>
+    </message>
+    <message>
+        <source>%1 solved: %2.</source>
+        <translation>%1 계산 완료: %2.</translation>
+    </message>
+    <message>
+        <source>Load Cycles</source>
+        <translation>하중 사이클</translation>
+    </message>
+    <message>
+        <source>Sets how the static study&apos;s loads repeat and how many times</source>
+        <translation>정적 해석의 하중이 반복되는 방식과 횟수를 설정합니다</translation>
+    </message>
+    <message>
+        <source>The loads of %1 repeat.</source>
+        <translation>%1의 하중이 반복됩니다.</translation>
+    </message>
+    <message>
+        <source>What happens to the part: a start, a landing, a day&apos;s use</source>
+        <translation>부품에 일어나는 일: 시동, 착륙, 하루 사용</translation>
+    </message>
+    <message>
+        <source>Load</source>
+        <translation>하중</translation>
+    </message>
+    <message>
+        <source>How the load goes in one cycle: one way and the other, on and off, or as told</source>
+        <translation>한 사이클에서 하중이 변하는 방식: 양방향 왕복, 가했다가 제거, 또는 지정한 대로</translation>
+    </message>
+    <message>
+        <source>From</source>
+        <translation>시작</translation>
+    </message>
+    <message>
+        <source>To</source>
+        <translation>끝</translation>
+    </message>
+    <message>
+        <source>The load case it goes to and back from</source>
+        <translation>왕복할 상대 하중 케이스</translation>
+    </message>
+    <message>
+        <source>Load Ratio</source>
+        <translation>하중비</translation>
+    </message>
+    <message>
+        <source>The lowest load over the highest: -1 is fully reversed, 0 from zero to full</source>
+        <translation>최고 하중에 대한 최저 하중의 비율. -1은 완전 양진, 0은 0에서 최대까지</translation>
+    </message>
+    <message>
+        <source>Load History</source>
+        <translation>하중 이력</translation>
+    </message>
+    <message>
+        <source>CSV files (*.csv *.txt);;All files (*)</source>
+        <translation>CSV 파일 (*.csv *.txt);;모든 파일 (*)</translation>
+    </message>
+    <message>
+        <source>Column</source>
+        <translation>열</translation>
+    </message>
+    <message>
+        <source>The file&apos;s column that holds the load, as times the load case</source>
+        <translation>하중 케이스의 배수로 하중이 들어 있는 파일의 열</translation>
+    </message>
+    <message>
+        <source>Cycles</source>
+        <translation>사이클</translation>
+    </message>
+    <message>
+        <source>How many times it happens in the part&apos;s life</source>
+        <translation>부품 수명 동안 일어나는 횟수</translation>
+    </message>
+    <message>
+        <source>Add Load Cycles</source>
+        <translation>하중 사이클 추가</translation>
+    </message>
+    <message>
+        <source>Load Cycles %1</source>
+        <translation>하중 사이클 %1</translation>
+    </message>
+    <message>
+        <source>The static study&apos;s load case that repeats, with every load in it</source>
+        <translation>모든 하중을 포함하여 반복되는 정적 해석의 하중 케이스</translation>
+    </message>
+    <message>
+        <source>What the part has to stand; several rows count as if they took turns</source>
+        <translation>부품이 견뎌야 하는 하중. 행이 여러 개면 번갈아 작용하는 것으로 계산합니다</translation>
+    </message>
+    <message>
+        <source>All loads of a load case come and go together. If one stays on, such as weight, choose Between Two Load Cases: one with all the loads, one with only those that stay on.</source>
+        <translation>하중 케이스의 모든 하중은 함께 작용하고 함께 사라집니다. 자중처럼 계속 남는 하중이 있으면 두 하중 케이스 사이를 선택하세요. 하나에는 모든 하중을, 다른 하나에는 계속 남는 하중만 넣습니다.</translation>
+    </message>
+    <message>
+        <source>%1 has one load case: a load between two needs another.</source>
+        <translation>%1에 하중 케이스가 하나뿐입니다. 두 하중 사이를 오가려면 하나가 더 필요합니다.</translation>
+    </message>
+    <message>
+        <source>Load Cycles %1: choose the load case.</source>
+        <translation>하중 사이클 %1: 하중 케이스를 선택하세요.</translation>
+    </message>
+    <message>
+        <source>Load Cycles %1: choose another load case to go to.</source>
+        <translation>하중 사이클 %1: 오갈 다른 하중 케이스를 선택하세요.</translation>
+    </message>
+    <message>
+        <source>Load Cycles %1: the load ratio must be under 1.</source>
+        <translation>하중 사이클 %1: 하중비는 1보다 작아야 합니다.</translation>
+    </message>
+    <message>
+        <source>Load Cycles %1: choose the file with the load&apos;s history.</source>
+        <translation>하중 사이클 %1: 하중 이력이 있는 파일을 선택하세요.</translation>
+    </message>
+    <message>
+        <source>Load Cycles %1: the number of times must be above 0.</source>
+        <translation>하중 사이클 %1: 횟수는 0보다 커야 합니다.</translation>
+    </message>
+    <message>
+        <source>Fatigue Settings</source>
+        <translation>피로 설정</translation>
+    </message>
+    <message>
+        <source>Sets how stress is counted and what weakens the part, and shows its S-N curve</source>
+        <translation>응력을 계산하는 방식과 부품을 약화시키는 요인을 설정하고 S-N 곡선을 표시합니다</translation>
+    </message>
+    <message>
+        <source>Stress</source>
+        <translation>응력</translation>
+    </message>
+    <message>
+        <source>The stress whose cycles are counted: Von Mises suits ductile metals, the principal brittle ones</source>
+        <translation>사이클을 계산할 응력. 연성 금속에는 폰 미제스, 취성 금속에는 주응력이 적합합니다</translation>
+    </message>
+    <message>
+        <source>Mean Stress</source>
+        <translation>평균 응력</translation>
+    </message>
+    <message>
+        <source>How a steady pull under the cycles shortens the life: Soderberg is the most careful</source>
+        <translation>사이클에 깔린 일정한 인장이 수명을 줄이는 방식. 소더버그가 가장 보수적입니다</translation>
+    </message>
+    <message>
+        <source>Surface Finish</source>
+        <translation>표면 마감</translation>
+    </message>
+    <message>
+        <source>The part</source>
+        <translation>부품</translation>
+    </message>
+    <message>
+        <source>How the surface was made: a crack starts sooner on a rough one</source>
+        <translation>표면을 만든 방법. 거친 표면에서는 균열이 더 빨리 시작됩니다</translation>
+    </message>
+    <message>
+        <source>Section Diameter</source>
+        <translation>단면 지름</translation>
+    </message>
+    <message>
+        <source>not counted</source>
+        <translation>고려하지 않음</translation>
+    </message>
+    <message>
+        <source>The diameter of the loaded section, for the size&apos;s effect; empty: not counted</source>
+        <translation>크기 효과를 위한 하중 단면의 지름. 비워 두면 고려하지 않습니다</translation>
+    </message>
+    <message>
+        <source>Kind of Loading</source>
+        <translation>하중 종류</translation>
+    </message>
+    <message>
+        <source>What the loads mostly do to the part: one pulled all over cracks sooner than one bent</source>
+        <translation>하중이 부품에 주로 작용하는 방식. 전체가 당겨지는 부품은 굽힘을 받는 부품보다 빨리 균열이 생깁니다</translation>
+    </message>
+    <message>
+        <source>Reliability</source>
+        <translation>신뢰도</translation>
+    </message>
+    <message>
+        <source>How many parts of a hundred live at least as long</source>
+        <translation>부품 100개 중 이 수명 이상을 견디는 개수</translation>
+    </message>
+    <message>
+        <source>Notch Factor</source>
+        <translation>노치 계수</translation>
+    </message>
+    <message>
+        <source>The fatigue notch factor of a groove or a thread that is not modeled; 1: none</source>
+        <translation>모델링하지 않은 홈이나 나사산의 피로 노치 계수. 1이면 없음</translation>
+    </message>
+    <message>
+        <source>S-N curve</source>
+        <translation>S-N 곡선</translation>
+    </message>
+    <message>
+        <source>The body whose curve is drawn</source>
+        <translation>곡선을 그릴 바디</translation>
+    </message>
+    <message>
+        <source>%1: stress amplitude against cycles.</source>
+        <translation>%1: 사이클에 대한 응력 진폭.</translation>
+    </message>
+    <message>
+        <source>Estimated from the tensile strength: a measured curve in the material is better.</source>
+        <translation>인장 강도에서 추정했습니다. 재질에 측정한 곡선을 넣는 것이 더 정확합니다.</translation>
+    </message>
+    <message>
+        <source>The notch factor is 1 for no notch, or more.</source>
+        <translation>노치 계수는 노치가 없으면 1이고, 1 이상이어야 합니다.</translation>
+    </message>
+    <message>
+        <source>The section&apos;s diameter must be above 0, or left empty.</source>
+        <translation>단면 지름은 0보다 커야 합니다. 비워 두어도 됩니다.</translation>
+    </message>
+    <message>
+        <source>Fatigue Results</source>
+        <translation>피로 결과</translation>
+    </message>
+    <message>
+        <source>Shows where and after how many cycles the part cracks</source>
+        <translation>부품에 균열이 생기는 위치와 사이클 수를 표시합니다</translation>
+    </message>
+    <message>
+        <source>What the bodies&apos; colors show</source>
+        <translation>바디의 색으로 표시할 값</translation>
+    </message>
+    <message>
+        <source>The design or the static study changed since these results were solved.</source>
+        <translation>이 결과를 계산한 뒤 설계나 정적 해석이 변경되었습니다.</translation>
+    </message>
+    <message>
+        <source>%1: %2.</source>
+        <translation>%1: %2.</translation>
+    </message>
+    <message>
+        <source>%1.</source>
+        <translation>%1.</translation>
+    </message>
+    <message>
+        <source>The body whose numbers and curve are shown</source>
+        <translation>수치와 곡선을 표시할 바디</translation>
+    </message>
+    <message>
+        <source>Estimated from the tensile strength. The rings are the load cycles.</source>
+        <translation>인장 강도에서 추정했습니다. 고리는 하중 사이클입니다.</translation>
+    </message>
+    <message>
+        <source>The material&apos;s own curve. The rings are the load cycles.</source>
+        <translation>재질 자체의 곡선입니다. 고리는 하중 사이클입니다.</translation>
+    </message>
+    <message>
+        <source>Load cycles where it cracks first</source>
+        <translation>가장 먼저 균열이 생기는 곳의 하중 사이클</translation>
+    </message>
+    <message>
+        <source>What the life leaves out</source>
+        <translation>수명 계산에서 고려하지 않는 항목</translation>
+    </message>
+    <message>
+        <source>Test Flight</source>
+        <translation>시험 비행</translation>
+    </message>
+    <message>
+        <source>Flies the study&apos;s aircraft with the keyboard in the 3D view</source>
+        <translation>해석의 항공기를 3D 뷰에서 키보드로 비행합니다</translation>
+    </message>
+    <message>
+        <source>Optimize Infill</source>
+        <translation>채움 최적화</translation>
+    </message>
+    <message>
+        <source>Finds the wall loops and infill zones that make the printed body stiffest</source>
+        <translation>출력한 바디의 강성을 가장 높이는 벽 루프 수와 채움 영역을 찾습니다</translation>
+    </message>
+    <message>
+        <source>Optimize When Solving</source>
+        <translation>계산할 때 최적화</translation>
+    </message>
+    <message>
+        <source>Solve looks for the infill; off: it analyzes the print as set</source>
+        <translation>계산할 때 채움을 찾습니다. 끄면 설정된 대로 출력물을 해석합니다</translation>
+    </message>
+    <message>
+        <source>Mean Infill (%)</source>
+        <translation>평균 채움(%)</translation>
+    </message>
+    <message>
+        <source>With the study&apos;s wall loops it sets the mass; empty: the study&apos;s infill</source>
+        <translation>해석의 벽 루프와 함께 질량을 정합니다. 비워 두면 해석의 채움</translation>
+    </message>
+    <message>
+        <source>Levels</source>
+        <translation>단계 수</translation>
+    </message>
+    <message>
+        <source>How many infill densities are printed, 2 to 5; empty: 3</source>
+        <translation>출력할 채움 밀도의 가짓수, 2~5. 비워 두면 3</translation>
+    </message>
+    <message>
+        <source>Lowest Infill (%)</source>
+        <translation>최저 채움(%)</translation>
+    </message>
+    <message>
+        <source>No zone is printed below it; empty: 10</source>
+        <translation>이보다 낮은 영역은 출력하지 않습니다. 비워 두면 10</translation>
+    </message>
+    <message>
+        <source>Highest Infill (%)</source>
+        <translation>최고 채움(%)</translation>
+    </message>
+    <message>
+        <source>No zone is printed above it; empty: 70</source>
+        <translation>이보다 높은 영역은 출력하지 않습니다. 비워 두면 70</translation>
+    </message>
+    <message>
+        <source>Smallest Member</source>
+        <translation>최소 부재 크기</translation>
+    </message>
+    <message>
+        <source>Zones thinner than this are not made; empty: twice the line width</source>
+        <translation>이보다 얇은 영역은 만들지 않습니다. 비워 두면 선 너비의 두 배</translation>
+    </message>
+    <message>
+        <source>Wall Loops From</source>
+        <translation>벽 루프 시작</translation>
+    </message>
+    <message>
+        <source>Walls</source>
+        <translation>벽</translation>
+    </message>
+    <message>
+        <source>The fewest wall loops tried; empty: the study&apos;s own count</source>
+        <translation>시험할 최소 벽 루프 수. 비워 두면 해석의 벽 루프 수</translation>
+    </message>
+    <message>
+        <source>Wall Loops To</source>
+        <translation>벽 루프 끝</translation>
+    </message>
+    <message>
+        <source>The most wall loops tried, as many as From keeps them; empty: twice the study&apos;s</source>
+        <translation>시험할 최대 벽 루프 수. 시작과 같으면 수가 고정됩니다. 비워 두면 해석 값의 두 배</translation>
+    </message>
+    <message>
+        <source>Voxel Size</source>
+        <translation>복셀 크기</translation>
+    </message>
+    <message>
+        <source>Optimization</source>
+        <translation>최적화</translation>
+    </message>
+    <message>
+        <source>The side of the optimization&apos;s voxels; empty: about 60 000 in the body&apos;s box</source>
+        <translation>최적화에 사용할 복셀의 한 변 길이. 비워 두면 바디의 상자에 약 60 000개</translation>
+    </message>
+    <message>
+        <source>Iterations</source>
+        <translation>반복 횟수</translation>
+    </message>
+    <message>
+        <source>The most design iterations for each wall loop count; empty: 100</source>
+        <translation>벽 루프 수마다 허용하는 최대 설계 반복 횟수. 비워 두면 100</translation>
+    </message>
+    <message>
+        <source>A count is a whole number.</source>
+        <translation>개수는 정수여야 합니다.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%1: with %n wall loop(s) the infill zones are %2 % stiffer than uniform infill of the same mass.</source>
+        <translation>
+            <numerusform>%1: 벽 루프 %n개일 때 채움 영역의 강성이 같은 질량의 균일한 채움보다 %2 % 높습니다.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%1: with %n wall loop(s) the infill zones are %2 % less stiff than uniform infill of the same mass.</source>
+        <translation>
+            <numerusform>%1: 벽 루프 %n개일 때 채움 영역의 강성이 같은 질량의 균일한 채움보다 %2 % 낮습니다.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>The search was stopped before its last wall loop count.</source>
+        <translation>마지막 벽 루프 수에 도달하기 전에 탐색이 중지되었습니다.</translation>
+    </message>
+    <message>
+        <source>A safety factor is lower than with the uniform infill: see Results.</source>
+        <translation>균일한 채움보다 낮은 안전계수가 있습니다. 결과를 확인하세요.</translation>
+    </message>
+    <message>
+        <source>Results shows the zones.</source>
+        <translation>결과에서 영역을 볼 수 있습니다.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%1 and %n wall loop(s) are now in the body&apos;s print settings.</source>
+        <translation>
+            <numerusform>%1과(와) 벽 루프 %n개를 바디의 출력 설정에 적용했습니다.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Case %1</source>
+        <translation>케이스 %1</translation>
+    </message>
+    <message>
+        <source>The load cases the new load acts in; Load Cases sets its factor in each</source>
+        <translation>새 하중이 작용할 하중 케이스. 각 케이스의 계수는 하중 케이스에서 설정합니다</translation>
+    </message>
+    <message>
+        <source>Load Cases</source>
+        <translation>하중 케이스</translation>
+    </message>
+    <message>
+        <source>Groups the study&apos;s loads with factors: each load case has its own results</source>
+        <translation>해석의 하중을 계수와 함께 묶습니다. 하중 케이스마다 결과가 따로 있습니다</translation>
+    </message>
+    <message>
+        <source>No load cases: every load acts together.</source>
+        <translation>하중 케이스 없음: 모든 하중이 함께 작용합니다.</translation>
+    </message>
+    <message>
+        <source>New Load Case</source>
+        <translation>새 하중 케이스</translation>
+    </message>
+    <message>
+        <source>Remove Load Case</source>
+        <translation>하중 케이스 제거</translation>
+    </message>
+    <message>
+        <source>A new case starts with every load at the factor 1</source>
+        <translation>새 케이스는 모든 하중의 계수가 1인 상태로 시작합니다</translation>
+    </message>
+    <message>
+        <source>The load case whose loads are shown</source>
+        <translation>하중을 표시할 하중 케이스</translation>
+    </message>
+    <message>
+        <source>What the results call the load case</source>
+        <translation>결과에 표시할 하중 케이스의 이름</translation>
+    </message>
+    <message>
+        <source>Loads</source>
+        <translation>하중</translation>
+    </message>
+    <message>
+        <source>In the load case</source>
+        <translation>하중 케이스에 포함</translation>
+    </message>
+    <message>
+        <source>Whether the load acts in the load case</source>
+        <translation>이 하중 케이스에서 하중이 작용하는지 여부</translation>
+    </message>
+    <message>
+        <source>Factor</source>
+        <translation>계수</translation>
+    </message>
+    <message>
+        <source>Multiplies the load&apos;s force; for 20 % more speed of a rotation, type 1.44</source>
+        <translation>하중의 힘에 곱하는 값. 회전 속도를 20 % 높이려면 1.44를 입력하세요</translation>
+    </message>
+    <message>
+        <source>The study&apos;s loads: on in the load case with a factor, or left out</source>
+        <translation>해석의 하중: 계수를 적용해 하중 케이스에 포함하거나 제외합니다</translation>
+    </message>
+    <message>
+        <source>Give every load case a name.</source>
+        <translation>모든 하중 케이스에 이름을 지정하세요.</translation>
+    </message>
+    <message>
+        <source>Two load cases have the same name.</source>
+        <translation>이름이 같은 하중 케이스가 두 개 있습니다.</translation>
+    </message>
+    <message>
+        <source>Give every load of a load case its factor.</source>
+        <translation>하중 케이스의 모든 하중에 계수를 지정하세요.</translation>
+    </message>
+    <message>
+        <source>Generate Mesh</source>
+        <translation>메시 생성</translation>
+    </message>
+    <message>
+        <source>Meshes the current study&apos;s bodies without solving, and shows the mesh</source>
+        <translation>현재 해석의 바디에 계산 없이 메시를 생성하고 표시합니다</translation>
+    </message>
+    <message>
+        <source>Meshing %1…</source>
+        <translation>%1 메시 생성 중…</translation>
+    </message>
+    <message>
+        <source>Meshing %1: %2%</source>
+        <translation>%1 메시 생성 중: %2%</translation>
+    </message>
+    <message>
+        <source>Meshing %1 was canceled.</source>
+        <translation>%1 메시 생성이 취소되었습니다.</translation>
+    </message>
+    <message>
+        <source>%1 is meshed: %2 elements. Solve uses this mesh.</source>
+        <translation>%1의 메시를 생성했습니다: 요소 %2개. 계산할 때 이 메시를 사용합니다.</translation>
+    </message>
+    <message>
+        <source>Estimating the number of elements…</source>
+        <translation>요소 수 추정 중…</translation>
+    </message>
+    <message>
+        <source>The number of elements could not be estimated: %1</source>
+        <translation>요소 수를 추정할 수 없습니다: %1</translation>
+    </message>
+    <message>
+        <source>More than %1 elements in the first mesh</source>
+        <translation>첫 메시의 요소 %1개 초과</translation>
+    </message>
+    <message>
+        <source>About %1 elements in the first mesh</source>
+        <translation>첫 메시의 요소 약 %1개</translation>
+    </message>
+    <message>
+        <source>More than %1 elements</source>
+        <translation>요소 %1개 초과</translation>
+    </message>
+    <message>
+        <source>About %1 elements</source>
+        <translation>요소 약 %1개</translation>
+    </message>
+    <message>
+        <source>%1 could not be estimated: %2</source>
+        <translation>%1을(를) 추정할 수 없습니다: %2</translation>
+    </message>
+    <message>
+        <source>Solving it needs about %1 GB of memory, more than the %2 GB the solver may use. A larger element size needs less.</source>
+        <translation>계산에 메모리가 약 %1 GB 필요하며, 솔버가 사용할 수 있는 %2 GB보다 많습니다. 요소 크기를 키우면 줄어듭니다.</translation>
+    </message>
+    <message>
+        <source>How many elements these sizes give, estimated before any mesh is made</source>
+        <translation>이 크기로 생기는 요소 수. 메시를 만들기 전에 추정합니다</translation>
+    </message>
+    <message>
+        <source>Study Settings</source>
+        <translation>해석 설정</translation>
+    </message>
+    <message>
+        <source>Sets the modes and the load case of the current modal or buckling study</source>
+        <translation>현재 모달 또는 좌굴 해석의 모드와 하중 케이스를 설정합니다</translation>
+    </message>
+    <message>
+        <source>How many of the lowest modes or load multipliers it computes</source>
+        <translation>가장 낮은 모드 또는 하중 배수를 몇 개 계산할지</translation>
+    </message>
+    <message>
+        <source>Highest Frequency (Hz)</source>
+        <translation>최고 진동수(Hz)</translation>
+    </message>
+    <message>
+        <source>Every mode up to this frequency instead of a number of modes</source>
+        <translation>모드 개수 대신 이 진동수까지의 모든 모드</translation>
+    </message>
+    <message>
+        <source>Lowest Frequency (Hz)</source>
+        <translation>최저 진동수(Hz)</translation>
+    </message>
+    <message>
+        <source>The lowest frequency of the range</source>
+        <translation>범위의 최저 진동수</translation>
+    </message>
+    <message>
+        <source>Modal: the loads that prestress it; buckling: the loads that buckle it</source>
+        <translation>모달: 초기 응력을 주는 하중. 좌굴: 좌굴을 일으키는 하중</translation>
+    </message>
+    <message>
+        <source>Nonlinear Settings</source>
+        <translation>비선형 설정</translation>
+    </message>
+    <message>
+        <source>Sets the load steps and the displacements of the current nonlinear study</source>
+        <translation>현재 비선형 해석의 하중 단계와 변위를 설정합니다</translation>
+    </message>
+    <message>
+        <source>Large Displacements</source>
+        <translation>큰 변위</translation>
+    </message>
+    <message>
+        <source>Follows large displacements and rotations; pressures turn with their faces</source>
+        <translation>큰 변위와 회전을 반영합니다. 압력은 면과 함께 회전합니다</translation>
+    </message>
+    <message>
+        <source>Equal steps from no load to the full load</source>
+        <translation>무하중에서 전체 하중까지 같은 크기의 단계</translation>
+    </message>
+    <message>
+        <source>Iterations per Step</source>
+        <translation>단계당 반복 횟수</translation>
+    </message>
+    <message>
+        <source>Iterations a step may take before it is halved</source>
+        <translation>단계를 반으로 나누기 전까지 허용하는 반복 횟수</translation>
+    </message>
+    <message>
+        <source>Halvings</source>
+        <translation>반분 횟수</translation>
+    </message>
+    <message>
+        <source>How many times a step that does not converge may be halved</source>
+        <translation>수렴하지 않는 단계를 반으로 나눌 수 있는 횟수</translation>
+    </message>
+    <message>
+        <source>The loads the steps apply</source>
+        <translation>단계마다 적용하는 하중</translation>
+    </message>
+    <message>
+        <source>Plasticity</source>
+        <translation>소성</translation>
+    </message>
+    <message>
+        <source>Sets which bodies of the current nonlinear study yield and how they harden</source>
+        <translation>현재 비선형 해석에서 항복하는 바디와 경화 방식을 설정합니다</translation>
+    </message>
+    <message>
+        <source>The bodies that yield; none: every body of the study</source>
+        <translation>항복하는 바디. 없으면 해석의 모든 바디</translation>
+    </message>
+    <message>
+        <source>Hardening</source>
+        <translation>경화</translation>
+    </message>
+    <message>
+        <source>How the material hardens once it yields; Elastic: it does not yield</source>
+        <translation>재질이 항복한 뒤 경화하는 방식. 탄성: 항복하지 않습니다</translation>
+    </message>
+    <message>
+        <source>Yield Strength (MPa)</source>
+        <translation>항복 강도(MPa)</translation>
+    </message>
+    <message>
+        <source>Material&apos;s</source>
+        <translation>재질 값</translation>
+    </message>
+    <message>
+        <source>Yield Strength</source>
+        <translation>항복 강도</translation>
+    </message>
+    <message>
+        <source>Empty: the material&apos;s yield strength</source>
+        <translation>비워 두면 재질의 항복 강도</translation>
+    </message>
+    <message>
+        <source>Tangent Modulus (MPa)</source>
+        <translation>접선 계수(MPa)</translation>
+    </message>
+    <message>
+        <source>Tangent Modulus</source>
+        <translation>접선 계수</translation>
+    </message>
+    <message>
+        <source>The slope of the stress–strain line past yield; 0: perfectly plastic</source>
+        <translation>항복 후 응력–변형률 직선의 기울기. 0이면 완전 소성</translation>
+    </message>
+    <message>
+        <source>Curve</source>
+        <translation>곡선</translation>
+    </message>
+    <message>
+        <source>Strain and true stress pairs from the yield point on, separated by semicolons</source>
+        <translation>항복점부터의 변형률과 진응력 쌍. 세미콜론으로 구분합니다</translation>
+    </message>
+    <message>
+        <source>No body of the study yields yet.</source>
+        <translation>아직 항복하는 해석 바디가 없습니다.</translation>
+    </message>
+    <message>
+        <source>Yielding now: %1</source>
+        <translation>현재 항복하는 바디: %1</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n plastic body(s) without a law: give the material a stress–strain curve, or choose Bilinear or Stress–strain curve.</source>
+        <translation>
+            <numerusform>법칙이 없는 소성 바디가 %n개 있습니다. 재질에 응력–변형률 곡선을 지정하거나 이중 선형 또는 응력–변형률 곡선을 선택하세요.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Plasticity belongs to a nonlinear study: add one with New Study.</source>
+        <translation>소성은 비선형 해석에서 사용합니다. 새 해석으로 비선형 해석을 추가하세요.</translation>
+    </message>
+    <message>
+        <source>Type the tangent modulus: the slope of the stress–strain line past yield.</source>
+        <translation>접선 계수를 입력하세요. 항복 후 응력–변형률 직선의 기울기입니다.</translation>
+    </message>
+    <message>
+        <source>Type the curve as strain and stress pairs separated by semicolons.</source>
+        <translation>곡선을 변형률과 응력 쌍으로 입력하고 세미콜론으로 구분하세요.</translation>
+    </message>
+    <message>
+        <source>Convergence</source>
+        <translation>수렴</translation>
+    </message>
+    <message>
+        <source>Lists each load step&apos;s residuals, iteration by iteration</source>
+        <translation>각 하중 단계의 잔차를 반복마다 나열합니다</translation>
+    </message>
+    <message>
+        <source>Stopped short of the full load: %1</source>
+        <translation>전체 하중에 도달하지 못하고 중지됨: %1</translation>
+    </message>
+    <message>
+        <source>No load steps solved.</source>
+        <translation>계산된 하중 단계가 없습니다.</translation>
+    </message>
+    <message>
+        <source>%1 has no load steps: it is not a nonlinear study.</source>
+        <translation>%1에 하중 단계가 없습니다. 비선형 해석이 아닙니다.</translation>
+    </message>
+    <message>
+        <source>Load–Displacement</source>
+        <translation>하중–변위</translation>
+    </message>
+    <message>
+        <source>Draws how far a point moves at each load step of the current nonlinear study</source>
+        <translation>현재 비선형 해석의 각 하중 단계에서 한 점이 이동하는 거리를 그립니다</translation>
+    </message>
+    <message>
+        <source>The point&apos;s X</source>
+        <translation>점의 X</translation>
+    </message>
+    <message>
+        <source>The point&apos;s Y</source>
+        <translation>점의 Y</translation>
+    </message>
+    <message>
+        <source>The point&apos;s Z</source>
+        <translation>점의 Z</translation>
+    </message>
+    <message>
+        <source>The point lies outside the study&apos;s bodies.</source>
+        <translation>점이 해석 바디 밖에 있습니다.</translation>
+    </message>
+    <message>
+        <source>Load and displacement there:
+%1</source>
+        <translation>해당 위치의 하중과 변위:
+%1</translation>
+    </message>
+    <message>
+        <source>%1 stopped short of its full load: %2</source>
+        <translation>%1이(가) 전체 하중에 도달하지 못하고 중지되었습니다: %2</translation>
+    </message>
+    <message>
+        <source>Print Settings</source>
+        <translation>출력 설정</translation>
+    </message>
+    <message>
+        <source>Shows the print values the study solves with and where each comes from</source>
+        <translation>해석 계산에 사용하는 출력 값과 각 값의 출처를 표시합니다</translation>
+    </message>
+    <message>
+        <source>From the body&apos;s print settings; %1 has its own infill in zones</source>
+        <translation>바디의 출력 설정에서 가져옴. %1에는 영역별 채움이 있습니다</translation>
+    </message>
+    <message>
+        <source>The body&apos;s print settings give none: type the study&apos;s own</source>
+        <translation>바디의 출력 설정에 값이 없습니다. 해석 전용 값을 입력하세요</translation>
+    </message>
+    <message>
+        <source>From the body&apos;s print settings</source>
+        <translation>바디의 출력 설정에서 가져옴</translation>
+    </message>
+    <message>
+        <source>Layer Height</source>
+        <translation>레이어 높이</translation>
+    </message>
+    <message>
+        <source>The layers&apos; height; empty: the body&apos;s print settings&apos;</source>
+        <translation>레이어의 높이. 비워 두면 바디의 출력 설정</translation>
+    </message>
+    <message>
+        <source>Shell</source>
+        <translation>쉘</translation>
+    </message>
+    <message>
+        <source>Line Width</source>
+        <translation>선 너비</translation>
+    </message>
+    <message>
+        <source>The lines&apos; width; empty: the body&apos;s print settings&apos;</source>
+        <translation>선의 너비. 비워 두면 바디의 출력 설정</translation>
+    </message>
+    <message>
+        <source>Wall Loops</source>
+        <translation>벽 루프</translation>
+    </message>
+    <message>
+        <source>The walls&apos; lines along the sides; empty: the body&apos;s print settings&apos;</source>
+        <translation>옆면을 따라가는 벽의 선 수. 비워 두면 바디의 출력 설정</translation>
+    </message>
+    <message>
+        <source>Top Layers</source>
+        <translation>상단 레이어</translation>
+    </message>
+    <message>
+        <source>The solid layers under the top faces; empty: the body&apos;s print settings&apos;</source>
+        <translation>윗면 아래의 솔리드 레이어 수. 비워 두면 바디의 출력 설정</translation>
+    </message>
+    <message>
+        <source>Bottom Layers</source>
+        <translation>하단 레이어</translation>
+    </message>
+    <message>
+        <source>The solid layers over the bottom faces; empty: the body&apos;s print settings&apos;</source>
+        <translation>아랫면 위의 솔리드 레이어 수. 비워 두면 바디의 출력 설정</translation>
+    </message>
+    <message>
+        <source>Infill (%)</source>
+        <translation>채움(%)</translation>
+    </message>
+    <message>
+        <source>The infill&apos;s density; empty: the body&apos;s print settings&apos;</source>
+        <translation>채움의 밀도. 비워 두면 바디의 출력 설정</translation>
+    </message>
+    <message>
+        <source>Infill</source>
+        <translation>채움</translation>
+    </message>
+    <message>
+        <source>Infill Pattern</source>
+        <translation>채움 패턴</translation>
+    </message>
+    <message>
+        <source>The infill&apos;s pattern: its stiffness and strength are estimates, for its weakest direction</source>
+        <translation>채움 패턴. 강성과 강도는 가장 약한 방향의 추정값입니다</translation>
+    </message>
+    <message>
+        <source>Build Direction</source>
+        <translation>적층 방향</translation>
+    </message>
+    <message>
+        <source>The direction the layers stack along: the body&apos;s print orientation&apos;s, else +Z</source>
+        <translation>레이어가 쌓이는 방향. 바디의 출력 방향을 따르고, 없으면 +Z</translation>
+    </message>
+    <message>
+        <source>Layer Shear Strength (MPa)</source>
+        <translation>층간 전단 강도(MPa)</translation>
+    </message>
+    <message>
+        <source>0.6 times the material&apos;s tensile strength across the layers</source>
+        <translation>층간 방향 재질 인장 강도의 0.6배</translation>
+    </message>
+    <message>
+        <source>The shear strength along the layers; empty: 0.6 times the tensile strength across them</source>
+        <translation>레이어를 따라 작용하는 전단에 대한 강도. 비워 두면 층간 방향 인장 강도의 0.6배</translation>
+    </message>
+    <message>
+        <source>Use in Print Settings</source>
+        <translation>출력 설정에 사용</translation>
+    </message>
+    <message>
+        <source>Writes the study&apos;s print values and infill zones into the body&apos;s settings</source>
+        <translation>해석의 출력 값과 채움 영역을 바디의 설정에 기록합니다</translation>
+    </message>
+    <message>
+        <source>%1 has no body whose print settings could take its values.</source>
+        <translation>%1에 출력 설정으로 값을 받을 수 있는 바디가 없습니다.</translation>
+    </message>
+    <message>
+        <source>%1 has no print values of its own: every one comes from the body&apos;s print settings.</source>
+        <translation>%1에 자체 출력 값이 없습니다. 모든 값을 바디의 출력 설정에서 가져옵니다.</translation>
+    </message>
+    <message>
+        <source>The body&apos;s print settings take %1&apos;s print values.</source>
+        <translation>바디의 출력 설정에 %1의 출력 값을 적용했습니다.</translation>
+    </message>
+    <message>
+        <source>Turns clockwise seen from behind.</source>
+        <translation>뒤에서 볼 때 시계 방향으로 회전합니다.</translation>
+    </message>
+    <message>
+        <source>Turns counterclockwise seen from behind.</source>
+        <translation>뒤에서 볼 때 반시계 방향으로 회전합니다.</translation>
+    </message>
+    <message>
+        <source>%1 solved: thrust %2, shaft power %3.</source>
+        <translation>%1 계산 완료: 추력 %2, 축 동력 %3.</translation>
+    </message>
+    <message>
+        <source>Propeller Results</source>
+        <translation>프로펠러 결과</translation>
+    </message>
+    <message>
+        <source>Shows the propeller&apos;s thrust, torque and power, colors its blades and draws its curves</source>
+        <translation>프로펠러의 추력, 토크, 동력을 표시하고 블레이드에 색을 입히며 곡선을 그립니다</translation>
+    </message>
+    <message>
+        <source>What the blades are colored by along the radius</source>
+        <translation>반지름을 따라 블레이드의 색으로 나타낼 값</translation>
+    </message>
+    <message>
+        <source>Angle of attack</source>
+        <translation>받음각</translation>
+    </message>
+    <message>
+        <source>Thrust along the blade</source>
+        <translation>블레이드 방향 추력</translation>
+    </message>
+    <message>
+        <source>Thrust %1</source>
+        <translation>추력 %1</translation>
+    </message>
+    <message>
+        <source>Propeller Operating Point</source>
+        <translation>프로펠러 작동점</translation>
+    </message>
+    <message>
+        <source>Sets the propeller&apos;s rotation and flight speeds, and shows its blades as read</source>
+        <translation>프로펠러의 회전 속도와 비행 속도를 설정하고 읽은 블레이드를 표시합니다</translation>
+    </message>
+    <message>
+        <source>Rotation Speed (rpm)</source>
+        <translation>회전 속도(rpm)</translation>
+    </message>
+    <message>
+        <source>How fast the propeller turns</source>
+        <translation>프로펠러의 회전 속도</translation>
+    </message>
+    <message>
+        <source>Flight Speed (m/s)</source>
+        <translation>비행 속도(m/s)</translation>
+    </message>
+    <message>
+        <source>Flight Speed</source>
+        <translation>비행 속도</translation>
+    </message>
+    <message>
+        <source>The speed along the axis; 0: standing still</source>
+        <translation>축 방향 속도. 0이면 정지 상태</translation>
+    </message>
+    <message>
+        <source>Height above the Sea (m)</source>
+        <translation>해발 고도(m)</translation>
+    </message>
+    <message>
+        <source>Height above the Sea</source>
+        <translation>해발 고도</translation>
+    </message>
+    <message>
+        <source>Air</source>
+        <translation>공기</translation>
+    </message>
+    <message>
+        <source>The standard air is thinner higher up</source>
+        <translation>표준 대기는 높이 올라갈수록 희박합니다</translation>
+    </message>
+    <message>
+        <source>Blades</source>
+        <translation>블레이드</translation>
+    </message>
+    <message>
+        <source>Blade start</source>
+        <translation>블레이드 시작 위치</translation>
+    </message>
+    <message>
+        <source>Blades as read</source>
+        <translation>읽은 블레이드</translation>
+    </message>
+    <message>
+        <source>Sections</source>
+        <translation>단면</translation>
+    </message>
+    <message>
+        <source>Radius</source>
+        <translation>반지름</translation>
+    </message>
+    <message>
+        <source>Twist</source>
+        <translation>비틀림</translation>
+    </message>
+    <message>
+        <source>The blade by its radius: a click shows the section on the blade</source>
+        <translation>반지름에 따른 블레이드. 클릭하면 블레이드에 단면을 표시합니다</translation>
+    </message>
+    <message>
+        <source>Set right</source>
+        <translation>수정</translation>
+    </message>
+    <message>
+        <source>Turns the Other Way</source>
+        <translation>반대로 회전</translation>
+    </message>
+    <message>
+        <source>Turns it the other way than its blades&apos; edges tell</source>
+        <translation>블레이드 모서리로 판단한 방향의 반대로 회전시킵니다</translation>
+    </message>
+    <message>
+        <source>Blade Start</source>
+        <translation>블레이드 시작 위치</translation>
+    </message>
+    <message>
+        <source>Where the blades begin, from the axis; empty: the first radius with separate blades</source>
+        <translation>축에서 잰 블레이드의 시작 위치. 비워 두면 블레이드가 분리되는 첫 반지름</translation>
+    </message>
+    <message>
+        <source>Set how fast the propeller turns.</source>
+        <translation>프로펠러의 회전 속도를 설정하세요.</translation>
+    </message>
+    <message>
+        <source>Pick the axis the propeller turns about.</source>
+        <translation>프로펠러의 회전축을 선택하세요.</translation>
+    </message>
+    <message>
+        <source>Section at %1</source>
+        <translation>%1 위치의 단면</translation>
+    </message>
+    <message>
+        <source>Chord %1, twist %2</source>
+        <translation>시위 %1, 비틀림 %2</translation>
+    </message>
+    <message>
+        <source>Rotation</source>
+        <translation>회전</translation>
+    </message>
+    <message>
+        <source>The centrifugal force of the study&apos;s bodies turning about an axis</source>
+        <translation>축을 중심으로 회전하는 해석 바디의 원심력</translation>
+    </message>
+    <message>
+        <source>What the bodies turn about and the load follows: a cylindrical face, an axis or a circular edge</source>
+        <translation>바디가 회전하는 중심이자 하중이 따라가는 기준: 원통 면, 축 또는 원형 모서리</translation>
+    </message>
+    <message>
+        <source>Speed (rpm)</source>
+        <translation>속도(rpm)</translation>
+    </message>
+    <message>
+        <source>How fast the bodies turn; the materials need their density</source>
+        <translation>바디의 회전 속도. 재질에 밀도가 필요합니다</translation>
+    </message>
+    <message>
+        <source>Pick the axis the bodies turn about.</source>
+        <translation>바디의 회전축을 선택하세요.</translation>
+    </message>
+    <message>
+        <source>Set how fast the bodies turn.</source>
+        <translation>바디의 회전 속도를 설정하세요.</translation>
+    </message>
+    <message>
+        <source>Propeller Load</source>
+        <translation>프로펠러 하중</translation>
+    </message>
+    <message>
+        <source>What the air does to a propeller&apos;s blades at a propeller study&apos;s operating point</source>
+        <translation>프로펠러 해석의 작동점에서 공기가 블레이드에 가하는 하중</translation>
+    </message>
+    <message>
+        <source>Propeller Study</source>
+        <translation>프로펠러 해석</translation>
+    </message>
+    <message>
+        <source>The propeller study whose blade loads act on the bodies the two studies share</source>
+        <translation>두 해석에 공통으로 있는 바디에 블레이드 하중을 가할 프로펠러 해석</translation>
+    </message>
+    <message>
+        <source>Make a propeller study of the same bodies first, on the Propeller tab.</source>
+        <translation>먼저 프로펠러 탭에서 같은 바디의 프로펠러 해석을 만드세요.</translation>
+    </message>
+    <message>
+        <source>Turns clockwise seen from the suction side.</source>
+        <translation>흡입 쪽에서 볼 때 시계 방향으로 회전합니다.</translation>
+    </message>
+    <message>
+        <source>Turns counterclockwise seen from the suction side.</source>
+        <translation>흡입 쪽에서 볼 때 반시계 방향으로 회전합니다.</translation>
+    </message>
+    <message>
+        <source>The blades stand too straight to tell which way it turns.</source>
+        <translation>블레이드가 너무 곧게 서 있어 회전 방향을 알 수 없습니다.</translation>
+    </message>
+    <message>
+        <source>%1 solved: best flow %2, head %3, shaft power %4.</source>
+        <translation>%1 계산 완료: 최고 효율 유량 %2, 양정 %3, 축 동력 %4.</translation>
+    </message>
+    <message>
+        <source>Pump Results</source>
+        <translation>펌프 결과</translation>
+    </message>
+    <message>
+        <source>Shows the pump&apos;s best flow, head, power and suction head, and draws its curves</source>
+        <translation>펌프의 최고 효율 유량, 양정, 동력, 흡입 양정을 표시하고 곡선을 그립니다</translation>
+    </message>
+    <message>
+        <source>Casing: its throat area %1, as given.</source>
+        <translation>케이싱: 목 면적 %1, 지정한 값.</translation>
+    </message>
+    <message>
+        <source>Casing: one that suits the impeller, throat area %1.</source>
+        <translation>케이싱: 임펠러에 맞는 케이싱, 목 면적 %1.</translation>
+    </message>
+    <message>
+        <source>Liquid relative to a blade</source>
+        <translation>블레이드에 대한 액체의 상대 흐름</translation>
+    </message>
+    <message>
+        <source>Inlet %1</source>
+        <translation>입구 %1</translation>
+    </message>
+    <message>
+        <source>Inlet: %1 at %2, the blade at %3</source>
+        <translation>입구: %1, 각도 %2, 블레이드 각도 %3</translation>
+    </message>
+    <message>
+        <source>Outlet %1</source>
+        <translation>출구 %1</translation>
+    </message>
+    <message>
+        <source>Outlet: %1 at %2, the blade at %3</source>
+        <translation>출구: %1, 각도 %2, 블레이드 각도 %3</translation>
+    </message>
+    <message>
+        <source>%1&apos;s results say nothing of the liquid at the blades.</source>
+        <translation>%1의 결과에 블레이드 위치의 액체에 대한 정보가 없습니다.</translation>
+    </message>
+    <message>
+        <source>Dashed: the blade&apos;s own direction</source>
+        <translation>파선: 블레이드 자체의 방향</translation>
+    </message>
+    <message>
+        <source>Pump Operating Point</source>
+        <translation>펌프 작동점</translation>
+    </message>
+    <message>
+        <source>Sets the impeller&apos;s speed and liquid, and shows the impeller as it is read</source>
+        <translation>임펠러의 속도와 액체를 설정하고 읽은 임펠러를 표시합니다</translation>
+    </message>
+    <message>
+        <source>How fast the impeller turns</source>
+        <translation>임펠러의 회전 속도</translation>
+    </message>
+    <message>
+        <source>Liquid</source>
+        <translation>액체</translation>
+    </message>
+    <message>
+        <source>Water at a temperature, or a liquid by its density and viscosity</source>
+        <translation>온도로 지정한 물, 또는 밀도와 점도로 지정한 액체</translation>
+    </message>
+    <message>
+        <source>The water&apos;s temperature</source>
+        <translation>물의 온도</translation>
+    </message>
+    <message>
+        <source>The liquid&apos;s density</source>
+        <translation>액체의 밀도</translation>
+    </message>
+    <message>
+        <source>Viscosity (mm²/s)</source>
+        <translation>점도(mm²/s)</translation>
+    </message>
+    <message>
+        <source>The liquid&apos;s kinematic viscosity, at most 255 mm²/s</source>
+        <translation>액체의 동점도, 최대 255 mm²/s</translation>
+    </message>
+    <message>
+        <source>Ring Gap</source>
+        <translation>링 틈새</translation>
+    </message>
+    <message>
+        <source>Pump</source>
+        <translation>펌프</translation>
+    </message>
+    <message>
+        <source>The gap of the wear ring at the suction opening, where liquid leaks back</source>
+        <translation>흡입구에 있는 마모 링의 틈새. 이곳으로 액체가 되돌아 샙니다</translation>
+    </message>
+    <message>
+        <source>Roughness</source>
+        <translation>거칠기</translation>
+    </message>
+    <message>
+        <source>The walls&apos; equivalent sand roughness: smooth 0.05 mm, painted casting 0.1 mm, raw cast iron 0.25 mm</source>
+        <translation>벽의 등가 모래 거칠기: 매끄러운 면 0.05 mm, 도장한 주물 0.1 mm, 가공하지 않은 주철 0.25 mm</translation>
+    </message>
+    <message>
+        <source>Throat Area (mm²)</source>
+        <translation>목 면적(mm²)</translation>
+    </message>
+    <message>
+        <source>suits the impeller</source>
+        <translation>임펠러에 맞춤</translation>
+    </message>
+    <message>
+        <source>Throat Area</source>
+        <translation>목 면적</translation>
+    </message>
+    <message>
+        <source>The casing&apos;s smallest section, where its volute ends; empty: a casing that suits the impeller</source>
+        <translation>볼류트가 끝나는 케이싱의 가장 작은 단면. 비워 두면 임펠러에 맞는 케이싱</translation>
+    </message>
+    <message>
+        <source>Inlet</source>
+        <translation>입구</translation>
+    </message>
+    <message>
+        <source>Outlet</source>
+        <translation>출구</translation>
+    </message>
+    <message>
+        <source>Blade angle</source>
+        <translation>블레이드 각도</translation>
+    </message>
+    <message>
+        <source>Blade thickness</source>
+        <translation>블레이드 두께</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n blade(s)</source>
+        <translation>
+            <numerusform>블레이드 %n개</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>%1, with a shroud. Suction opening %2, wear ring %3.</source>
+        <translation>%1, 슈라우드 있음. 흡입구 %2, 마모 링 %3.</translation>
+    </message>
+    <message>
+        <source>%1, without a shroud. Suction opening %2, wear ring %3.</source>
+        <translation>%1, 슈라우드 없음. 흡입구 %2, 마모 링 %3.</translation>
+    </message>
+    <message>
+        <source>Impeller as read</source>
+        <translation>읽은 임펠러</translation>
+    </message>
+    <message>
+        <source>Set how fast the impeller turns.</source>
+        <translation>임펠러의 회전 속도를 설정하세요.</translation>
+    </message>
+    <message>
+        <source>Pick the axis the impeller turns about.</source>
+        <translation>임펠러의 회전축을 선택하세요.</translation>
+    </message>
+    <message>
+        <source>Reactions, the moments about the design&apos;s origin</source>
+        <translation>반력, 모멘트는 설계 원점 기준</translation>
+    </message>
+    <message>
+        <source>No mesh yet: generate it or solve the study first.</source>
+        <translation>아직 메시가 없습니다. 먼저 메시를 생성하거나 해석을 계산하세요.</translation>
+    </message>
+    <message>
+        <source>%1 nodes, %2 elements</source>
+        <translation>노드 %1개, 요소 %2개</translation>
+    </message>
+    <message>
+        <source>Solved on %1 by the direct solver, %2 unknowns</source>
+        <translation>%1에서 직접 솔버로 계산, 미지수 %2개</translation>
+    </message>
+    <message>
+        <source>Solved on %1 by the iterative solver, %2 unknowns</source>
+        <translation>%1에서 반복 솔버로 계산, 미지수 %2개</translation>
+    </message>
+    <message>
+        <source>%1: %2 elements; dihedral angles %3° to %4°; radius ratio from %5 (mean %6)</source>
+        <translation>%1: 요소 %2개; 이면각 %3°~%4°; 반지름비 최저 %5(평균 %6)</translation>
+    </message>
+    <message>
+        <source>; volume %1 % from the body&apos;s</source>
+        <translation>; 바디와의 체적 차이 %1 %</translation>
+    </message>
+    <message>
+        <source>; meshed in %1 s</source>
+        <translation>; 메시 생성 %1초</translation>
+    </message>
+    <message numerus="yes">
+        <source>; %n face(s) left out</source>
+        <translation>
+            <numerusform>; 제외된 면 %n개</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>%1 (%2, angles %3° to %4°)</source>
+        <translation>%1(%2, 각도 %3°~%4°)</translation>
+    </message>
+    <message>
+        <source>Worst elements by radius ratio (1 is a regular tetrahedron): %1</source>
+        <translation>반지름비가 가장 나쁜 요소(1은 정사면체): %1</translation>
+    </message>
+    <message>
+        <source>Save Report…</source>
+        <translation>보고서 저장…</translation>
+    </message>
+    <message>
+        <source>Writes the current study&apos;s report as a web page or a PDF</source>
+        <translation>현재 해석의 보고서를 웹 페이지나 PDF로 저장합니다</translation>
+    </message>
+    <message>
+        <source>Print Report…</source>
+        <translation>보고서 인쇄…</translation>
+    </message>
+    <message>
+        <source>Prints the current study&apos;s report</source>
+        <translation>현재 해석의 보고서를 인쇄합니다</translation>
+    </message>
+    <message>
+        <source>Add View to Report</source>
+        <translation>보고서에 뷰 추가</translation>
+    </message>
+    <message>
+        <source>Adds the view as it is to the current study&apos;s report</source>
+        <translation>현재 해석의 보고서에 뷰를 그대로 추가합니다</translation>
+    </message>
+    <message>
+        <source>Clear Report Views</source>
+        <translation>보고서 뷰 지우기</translation>
+    </message>
+    <message>
+        <source>Takes the views added to the current study&apos;s report off it</source>
+        <translation>현재 해석의 보고서에 추가된 뷰를 제거합니다</translation>
+    </message>
+    <message>
+        <source>no view was added to the report</source>
+        <translation>보고서에 추가된 뷰가 없습니다</translation>
+    </message>
+    <message>
+        <source>The report of %1 shows the current view again.</source>
+        <translation>%1의 보고서에 다시 현재 뷰를 표시합니다.</translation>
+    </message>
+    <message>
+        <source>Show the study&apos;s results first: Results in the Simulate workspace.</source>
+        <translation>먼저 해석의 결과를 표시하세요: 시뮬레이션 작업공간의 결과.</translation>
+    </message>
+    <message>
+        <source>Could not take a picture of the view.</source>
+        <translation>뷰의 그림을 만들 수 없습니다.</translation>
+    </message>
+    <message>
+        <source>Added view %1 to the report of %2.</source>
+        <translation>뷰 %1을(를) %2의 보고서에 추가했습니다.</translation>
+    </message>
+    <message>
+        <source>Show Mesh</source>
+        <translation>메시 표시</translation>
+    </message>
+    <message>
+        <source>Shows the current study&apos;s mesh colored by its elements&apos; quality</source>
+        <translation>현재 해석의 메시를 요소 품질에 따른 색으로 표시합니다</translation>
+    </message>
+    <message>
+        <source>Color by Quality</source>
+        <translation>품질별 색상</translation>
+    </message>
+    <message>
+        <source>Colors each element by its radius ratio, from blue (poor) to violet (regular)</source>
+        <translation>각 요소를 반지름비에 따라 파란색(나쁨)에서 보라색(정사면체)까지 색으로 표시합니다</translation>
+    </message>
+    <message>
+        <source>Worst Elements</source>
+        <translation>가장 나쁜 요소</translation>
+    </message>
+    <message>
+        <source>How many of the poorest elements are marked in the view and listed</source>
+        <translation>품질이 가장 나쁜 요소 몇 개를 뷰에 표시하고 나열할지</translation>
+    </message>
+    <message>
+        <source>%1 has no mesh yet: generate it or solve the study first.</source>
+        <translation>%1에 아직 메시가 없습니다. 먼저 메시를 생성하거나 해석을 계산하세요.</translation>
+    </message>
+    <message>
+        <source>Element quality (radius ratio)</source>
+        <translation>요소 품질(반지름비)</translation>
+    </message>
+    <message>
+        <source>Could not make the report of %1: %2</source>
+        <translation>%1의 보고서를 만들 수 없습니다: %2</translation>
+    </message>
+    <message>
+        <source>Save Report</source>
+        <translation>보고서 저장</translation>
+    </message>
+    <message>
+        <source>Could not save the report as %1: %2</source>
+        <translation>보고서를 %1(으)로 저장할 수 없습니다: %2</translation>
+    </message>
+    <message>
+        <source>the PDF could not be written</source>
+        <translation>PDF를 쓸 수 없습니다</translation>
+    </message>
+    <message>
+        <source>Saved the report of %1 as %2.</source>
+        <translation>%1의 보고서를 %2(으)로 저장했습니다.</translation>
+    </message>
+    <message>
+        <source>Printed the report of %1.</source>
+        <translation>%1의 보고서를 인쇄했습니다.</translation>
+    </message>
+    <message>
+        <source>Holds faces, edges or vertices of a thermal study&apos;s bodies at a temperature</source>
+        <translation>열 해석 바디의 면, 모서리 또는 정점을 일정한 온도로 유지합니다</translation>
+    </message>
+    <message>
+        <source>Convection</source>
+        <translation>대류</translation>
+    </message>
+    <message>
+        <source>Cools or warms faces by a surrounding fluid</source>
+        <translation>주위 유체로 면을 냉각하거나 가열합니다</translation>
+    </message>
+    <message>
+        <source>Heat Flux</source>
+        <translation>열유속</translation>
+    </message>
+    <message>
+        <source>Heat flowing into faces, per area</source>
+        <translation>면으로 흘러드는 단위 면적당 열</translation>
+    </message>
+    <message>
+        <source>Heat Generation</source>
+        <translation>발열</translation>
+    </message>
+    <message>
+        <source>Heat made inside bodies, per volume</source>
+        <translation>바디 안에서 발생하는 단위 체적당 열</translation>
+    </message>
+    <message>
+        <source>Radiation</source>
+        <translation>복사</translation>
+    </message>
+    <message>
+        <source>Heat radiated from faces to their surroundings</source>
+        <translation>면에서 주변으로 복사되는 열</translation>
+    </message>
+    <message>
+        <source>The bodies that make the heat; none: every body of the study</source>
+        <translation>열을 발생시키는 바디. 없으면 해석의 모든 바디</translation>
+    </message>
+    <message>
+        <source>Faces of the study&apos;s bodies, or whole bodies</source>
+        <translation>해석 바디의 면, 또는 바디 전체</translation>
+    </message>
+    <message>
+        <source>Faces of the study&apos;s bodies</source>
+        <translation>해석 바디의 면</translation>
+    </message>
+    <message>
+        <source>Heat that flows only through an edge or a vertex gives temperatures that depend on the element size. Pick a face as large as the real contact.</source>
+        <translation>모서리나 정점으로만 열이 흐르면 온도가 요소 크기에 따라 달라집니다. 실제 접촉 크기만 한 면을 선택하세요.</translation>
+    </message>
+    <message>
+        <source>°C in a metric design, °F in an inch design</source>
+        <translation>미터법 설계에서는 °C, 인치 설계에서는 °F</translation>
+    </message>
+    <message>
+        <source>Coefficient (W/(m²·K))</source>
+        <translation>계수(W/(m²·K))</translation>
+    </message>
+    <message>
+        <source>Coefficient</source>
+        <translation>계수</translation>
+    </message>
+    <message>
+        <source>Still air is about 3 to 10 W/(m²·K) on most parts, moving air 25 to 250</source>
+        <translation>대부분의 부품에서 정지한 공기는 약 3~10 W/(m²·K), 움직이는 공기는 25~250입니다</translation>
+    </message>
+    <message>
+        <source>Fluid Temperature (°C)</source>
+        <translation>유체 온도(°C)</translation>
+    </message>
+    <message>
+        <source>Fluid Temperature</source>
+        <translation>유체 온도</translation>
+    </message>
+    <message>
+        <source>The fluid&apos;s temperature away from the faces</source>
+        <translation>면에서 떨어진 곳의 유체 온도</translation>
+    </message>
+    <message>
+        <source>Heat Flux (W/m²)</source>
+        <translation>열유속(W/m²)</translation>
+    </message>
+    <message>
+        <source>Into the body; negative takes heat out</source>
+        <translation>바디로 들어가는 열. 음수는 열을 빼냅니다</translation>
+    </message>
+    <message>
+        <source>Power (W/m³)</source>
+        <translation>발열량(W/m³)</translation>
+    </message>
+    <message>
+        <source>Power</source>
+        <translation>발열량</translation>
+    </message>
+    <message>
+        <source>The heat made per volume</source>
+        <translation>단위 체적당 발생하는 열</translation>
+    </message>
+    <message>
+        <source>Emissivity</source>
+        <translation>방사율</translation>
+    </message>
+    <message>
+        <source>Above 0 and at most 1: 1 radiates as a black body</source>
+        <translation>0보다 크고 1 이하: 1이면 흑체처럼 복사합니다</translation>
+    </message>
+    <message>
+        <source>Surroundings (°C)</source>
+        <translation>주변(°C)</translation>
+    </message>
+    <message>
+        <source>Surroundings</source>
+        <translation>주변</translation>
+    </message>
+    <message>
+        <source>The temperature of what the faces radiate to</source>
+        <translation>면이 복사하는 상대편의 온도</translation>
+    </message>
+    <message>
+        <source>Each face radiates as if it saw only the surroundings. Fins, channels and cavities whose faces see each other get warmer than shown: pick only the outline around them.</source>
+        <translation>각 면은 주변만 보이는 것처럼 복사합니다. 면끼리 서로 마주 보는 핀, 채널, 공동은 표시된 것보다 더 뜨거워집니다. 이를 둘러싼 외곽만 선택하세요.</translation>
+    </message>
+    <message>
+        <source>Thermal conditions belong to a thermal study: add one with New Study.</source>
+        <translation>열 조건은 열 해석에서 사용합니다. 새 해석으로 열 해석을 추가하세요.</translation>
+    </message>
+    <message numerus="yes">
+        <source>converged after %n iteration(s)</source>
+        <translation>
+            <numerusform>반복 %n회 후 수렴함</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>stopped after %n iteration(s)</source>
+        <translation>
+            <numerusform>반복 %n회 후 중지됨</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>ended at its %n iteration(s)</source>
+        <translation>
+            <numerusform>최대 반복 %n회에서 끝남</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>%1: compliance %2 N·mm, volume %3 %</source>
+        <translation>%1: 컴플라이언스 %2 N·mm, 체적 %3 %</translation>
+    </message>
+    <message>
+        <source>, stress %1 %3 of %2 %3</source>
+        <translation>, 응력 %1 %3, 한계 %2 %3</translation>
+    </message>
+    <message>
+        <source>The shape was not checked</source>
+        <translation>형상을 검증하지 않았습니다</translation>
+    </message>
+    <message>
+        <source>The shape could not be checked: %1</source>
+        <translation>형상을 검증할 수 없습니다: %1</translation>
+    </message>
+    <message>
+        <source>Checked as a body: compliance %1 N·mm, %2 % from the voxels&apos;</source>
+        <translation>바디로 검증함: 컴플라이언스 %1 N·mm, 복셀과의 차이 %2 %</translation>
+    </message>
+    <message>
+        <source>The voxels hold %1 % more than the bodies, so the shape comes out too stiff. Choose a Voxel Size that divides the thinnest side evenly.</source>
+        <translation>복셀의 부피가 바디보다 %1 % 커서 형상이 실제보다 뻣뻣하게 계산됩니다. 가장 얇은 변을 나누어떨어지게 하는 복셀 크기를 선택하세요.</translation>
+    </message>
+    <message>
+        <source>The voxels hold %1 % less than the bodies, so the shape comes out too weak. Choose a Voxel Size that divides the thinnest side evenly, or a finer mesh.</source>
+        <translation>복셀의 부피가 바디보다 %1 % 작아서 형상이 실제보다 약하게 계산됩니다. 가장 얇은 변을 나누어떨어지게 하는 복셀 크기나 더 세밀한 메시를 선택하세요.</translation>
+    </message>
+    <message>
+        <source>Show Shape</source>
+        <translation>형상 표시</translation>
+    </message>
+    <message>
+        <source>Shows the current topology study&apos;s optimized shape</source>
+        <translation>현재 위상 최적화 해석의 최적화된 형상을 표시합니다</translation>
+    </message>
+    <message>
+        <source>Make Body</source>
+        <translation>바디 만들기</translation>
+    </message>
+    <message>
+        <source>Makes the optimized shape a solid body of the design</source>
+        <translation>최적화된 형상을 설계의 솔리드 바디로 만듭니다</translation>
+    </message>
+    <message>
+        <source>%1&apos;s shape is the body %2.</source>
+        <translation>%1의 형상이 바디 %2이(가) 되었습니다.</translation>
+    </message>
+    <message>
+        <source>Topology Settings</source>
+        <translation>위상 최적화 설정</translation>
+    </message>
+    <message>
+        <source>Sets the target, kept regions and constraints of a topology study</source>
+        <translation>위상 최적화 해석의 목표, 유지 영역, 제약을 설정합니다</translation>
+    </message>
+    <message>
+        <source>Target</source>
+        <translation>목표</translation>
+    </message>
+    <message>
+        <source>Keep a share of the design space&apos;s volume, or a mass</source>
+        <translation>설계 공간 체적의 일정 비율 또는 질량을 유지합니다</translation>
+    </message>
+    <message>
+        <source>Volume (%)</source>
+        <translation>체적(%)</translation>
+    </message>
+    <message>
+        <source>The share of the design space the result keeps, kept regions included</source>
+        <translation>결과에 남길 설계 공간의 비율. 유지 영역을 포함합니다</translation>
+    </message>
+    <message>
+        <source>The result&apos;s mass, from the material&apos;s density</source>
+        <translation>재질의 밀도로 계산한 결과의 질량</translation>
+    </message>
+    <message>
+        <source>The side of the optimization&apos;s voxels; empty: about 60 000 in the design space</source>
+        <translation>최적화에 사용할 복셀의 한 변 길이. 비워 두면 설계 공간에 약 60 000개</translation>
+    </message>
+    <message>
+        <source>The filter radius: members are at least about twice it; empty: 1.5 voxels</source>
+        <translation>필터 반지름. 부재의 두께는 최소 이 값의 약 두 배입니다. 비워 두면 1.5복셀</translation>
+    </message>
+    <message>
+        <source>Keep Around Loads</source>
+        <translation>하중 주위 유지</translation>
+    </message>
+    <message>
+        <source>Material kept beyond the voxels at faces with supports and loads; empty: 0</source>
+        <translation>지지와 하중이 있는 면에서 복셀 너머로 유지할 재료. 비워 두면 0</translation>
+    </message>
+    <message>
+        <source>Keep Faces</source>
+        <translation>유지할 면</translation>
+    </message>
+    <message>
+        <source>Regions</source>
+        <translation>영역</translation>
+    </message>
+    <message>
+        <source>More faces whose material is kept</source>
+        <translation>재료를 유지할 추가 면</translation>
+    </message>
+    <message>
+        <source>Keep Bodies</source>
+        <translation>유지할 바디</translation>
+    </message>
+    <message>
+        <source>Bodies of the study kept whole</source>
+        <translation>전체를 유지할 해석 바디</translation>
+    </message>
+    <message>
+        <source>Obstacles</source>
+        <translation>장애물</translation>
+    </message>
+    <message>
+        <source>Other bodies of the design whose space stays empty</source>
+        <translation>비워 둘 공간을 차지하는 설계의 다른 바디</translation>
+    </message>
+    <message>
+        <source>Symmetric across X</source>
+        <translation>X 방향 대칭</translation>
+    </message>
+    <message>
+        <source>Manufacturing</source>
+        <translation>제조</translation>
+    </message>
+    <message>
+        <source>Mirror-symmetric about a plane across X</source>
+        <translation>X에 수직인 평면에 대해 거울 대칭입니다</translation>
+    </message>
+    <message>
+        <source>Plane X</source>
+        <translation>평면 X</translation>
+    </message>
+    <message>
+        <source>Where the symmetry plane crosses X</source>
+        <translation>대칭 평면이 X와 만나는 위치</translation>
+    </message>
+    <message>
+        <source>Symmetric across Y</source>
+        <translation>Y 방향 대칭</translation>
+    </message>
+    <message>
+        <source>Mirror-symmetric about a plane across Y</source>
+        <translation>Y에 수직인 평면에 대해 거울 대칭입니다</translation>
+    </message>
+    <message>
+        <source>Plane Y</source>
+        <translation>평면 Y</translation>
+    </message>
+    <message>
+        <source>Where the symmetry plane crosses Y</source>
+        <translation>대칭 평면이 Y와 만나는 위치</translation>
+    </message>
+    <message>
+        <source>Symmetric across Z</source>
+        <translation>Z 방향 대칭</translation>
+    </message>
+    <message>
+        <source>Mirror-symmetric about a plane across Z</source>
+        <translation>Z에 수직인 평면에 대해 거울 대칭입니다</translation>
+    </message>
+    <message>
+        <source>Plane Z</source>
+        <translation>평면 Z</translation>
+    </message>
+    <message>
+        <source>Where the symmetry plane crosses Z</source>
+        <translation>대칭 평면이 Z와 만나는 위치</translation>
+    </message>
+    <message>
+        <source>Extrusion</source>
+        <translation>돌출</translation>
+    </message>
+    <message>
+        <source>The result stays the same along this direction</source>
+        <translation>결과의 단면이 이 방향을 따라 일정합니다</translation>
+    </message>
+    <message>
+        <source>Extrusion X</source>
+        <translation>돌출 X</translation>
+    </message>
+    <message>
+        <source>Extrusion Y</source>
+        <translation>돌출 Y</translation>
+    </message>
+    <message>
+        <source>Extrusion Z</source>
+        <translation>돌출 Z</translation>
+    </message>
+    <message>
+        <source>Milling</source>
+        <translation>밀링</translation>
+    </message>
+    <message>
+        <source>The direction the tool moves in: every hollow opens towards it</source>
+        <translation>공구가 움직이는 방향. 모든 빈 공간이 공구 쪽으로 열립니다</translation>
+    </message>
+    <message>
+        <source>Milling X</source>
+        <translation>밀링 X</translation>
+    </message>
+    <message>
+        <source>Milling Y</source>
+        <translation>밀링 Y</translation>
+    </message>
+    <message>
+        <source>Milling Z</source>
+        <translation>밀링 Z</translation>
+    </message>
+    <message>
+        <source>Two-Sided Milling</source>
+        <translation>양면 밀링</translation>
+    </message>
+    <message>
+        <source>The tool also comes from the opposite side: every hollow opens to one side</source>
+        <translation>공구가 반대쪽에서도 들어옵니다. 모든 빈 공간이 어느 한쪽으로 열립니다</translation>
+    </message>
+    <message>
+        <source>3D Printing</source>
+        <translation>3D 출력</translation>
+    </message>
+    <message>
+        <source>No overhang flatter than the angle from the build plate</source>
+        <translation>빌드 플레이트에서 잰 각도보다 더 평평한 오버행이 생기지 않습니다</translation>
+    </message>
+    <message>
+        <source>The direction the layers are built in</source>
+        <translation>레이어를 쌓는 방향</translation>
+    </message>
+    <message>
+        <source>Build X</source>
+        <translation>적층 X</translation>
+    </message>
+    <message>
+        <source>Build Y</source>
+        <translation>적층 Y</translation>
+    </message>
+    <message>
+        <source>Build Z</source>
+        <translation>적층 Z</translation>
+    </message>
+    <message>
+        <source>Overhang Angle</source>
+        <translation>오버행 각도</translation>
+    </message>
+    <message>
+        <source>The smallest angle from the build plate an overhang may have</source>
+        <translation>오버행에 허용되는 빌드 플레이트 기준 최소 각도</translation>
+    </message>
+    <message>
+        <source>The most design iterations</source>
+        <translation>최대 설계 반복 횟수</translation>
+    </message>
+    <message>
+        <source>Minimum Safety Factor</source>
+        <translation>최소 안전계수</translation>
+    </message>
+    <message>
+        <source>Stresses held under the yield strength over it; empty: not limited</source>
+        <translation>응력을 항복 강도를 이 값으로 나눈 크기 이하로 유지합니다. 비워 두면 제한하지 않습니다</translation>
+    </message>
+    <message>
+        <source>Shape Threshold</source>
+        <translation>형상 임계값</translation>
+    </message>
+    <message>
+        <source>The density, 0 to 1, at which the shape&apos;s surface lies</source>
+        <translation>형상의 표면이 놓이는 밀도, 0~1</translation>
+    </message>
+    <message>
+        <source>Check the Shape</source>
+        <translation>형상 검증</translation>
+    </message>
+    <message>
+        <source>Solves the optimized shape as a body afterwards</source>
+        <translation>최적화가 끝난 뒤 최적화된 형상을 바디로 계산합니다</translation>
+    </message>
+    <message>
+        <source>Optimization History</source>
+        <translation>최적화 이력</translation>
+    </message>
+    <message>
+        <source>Lists each design iteration&apos;s compliance and volume</source>
+        <translation>각 설계 반복의 컴플라이언스와 체적을 나열합니다</translation>
+    </message>
+    <message>
+        <source>The optimization %1; volume %2 % of the design space.
+%3</source>
+        <translation>최적화 %1; 설계 공간 체적의 %2 %.
+%3</translation>
+    </message>
+    <message>
+        <source>No design iteration solved.</source>
+        <translation>계산된 설계 반복이 없습니다.</translation>
+    </message>
+    <message>
+        <source>%1 is not a topology study.</source>
+        <translation>%1은(는) 위상 최적화 해석이 아닙니다.</translation>
+    </message>
+    <message>
+        <source>Optimized shape</source>
+        <translation>최적화된 형상</translation>
+    </message>
+    <message>
+        <source>Optimized shape, %1</source>
+        <translation>최적화된 형상, %1</translation>
+    </message>
+    <message>
+        <source>iteration %1, compliance %2 N·mm, volume %3 %</source>
+        <translation>반복 %1, 컴플라이언스 %2 N·mm, 체적 %3 %</translation>
+    </message>
+    <message>
+        <source>%1: the optimization %2. %3. Make Body turns the shape into a body.</source>
+        <translation>%1: 최적화 %2. %3. 바디 만들기로 형상을 바디로 만들 수 있습니다.</translation>
+    </message>
+    <message>
+        <source>Thermal Settings</source>
+        <translation>열 설정</translation>
+    </message>
+    <message>
+        <source>Sets whether the thermal study is steady or changes over time</source>
+        <translation>열 해석을 정상 상태로 할지 시간에 따라 변하게 할지 설정합니다</translation>
+    </message>
+    <message>
+        <source>Steady: once nothing changes any more. Over Time: from a starting temperature on</source>
+        <translation>정상 상태: 더 이상 변화가 없는 상태. 시간에 따라: 시작 온도부터의 변화</translation>
+    </message>
+    <message>
+        <source>Time Unit</source>
+        <translation>시간 단위</translation>
+    </message>
+    <message>
+        <source>The unit of the times below</source>
+        <translation>아래 시간의 단위</translation>
+    </message>
+    <message>
+        <source>End Time (min)</source>
+        <translation>종료 시간(분)</translation>
+    </message>
+    <message>
+        <source>End Time</source>
+        <translation>종료 시간</translation>
+    </message>
+    <message>
+        <source>How long the study goes on</source>
+        <translation>해석이 지속되는 시간</translation>
+    </message>
+    <message>
+        <source>Time Step (min)</source>
+        <translation>시간 간격(분)</translation>
+    </message>
+    <message>
+        <source>Time Step</source>
+        <translation>시간 간격</translation>
+    </message>
+    <message>
+        <source>Empty: short while the temperatures change quickly, longer later</source>
+        <translation>비워 두면 온도가 빠르게 변할 때는 짧고 나중에는 길어집니다</translation>
+    </message>
+    <message>
+        <source>Starts From</source>
+        <translation>시작 상태</translation>
+    </message>
+    <message>
+        <source>One temperature for every body, or a steady thermal study&apos;s result</source>
+        <translation>모든 바디에 같은 온도, 또는 정상 상태 열 해석의 결과</translation>
+    </message>
+    <message>
+        <source>Starting Temperature (°C)</source>
+        <translation>시작 온도(°C)</translation>
+    </message>
+    <message>
+        <source>Starting Temperature (%1)</source>
+        <translation>시작 온도(%1)</translation>
+    </message>
+    <message>
+        <source>The temperature of every body at the start</source>
+        <translation>시작할 때 모든 바디의 온도</translation>
+    </message>
+    <message>
+        <source>Type how long the study goes on: a time above 0.</source>
+        <translation>해석이 지속되는 시간을 입력하세요. 0보다 커야 합니다.</translation>
+    </message>
+    <message>
+        <source>The time step must be above 0 and at most the end time. Empty: automatic.</source>
+        <translation>시간 간격은 0보다 크고 종료 시간 이하여야 합니다. 비워 두면 자동입니다.</translation>
+    </message>
+    <message>
+        <source>Type the temperature the bodies start from.</source>
+        <translation>바디의 시작 온도를 입력하세요.</translation>
+    </message>
+    <message>
+        <source>Over Time</source>
+        <translation>시간에 따라</translation>
+    </message>
+    <message>
+        <source>The same the whole time, on from one time to another, or by a table of times</source>
+        <translation>전체 시간 동안 일정, 한 시점부터 다른 시점까지, 또는 시간 표에 따라</translation>
+    </message>
+    <message>
+        <source>On From (min)</source>
+        <translation>켜는 시점(분)</translation>
+    </message>
+    <message>
+        <source>On From</source>
+        <translation>켜는 시점</translation>
+    </message>
+    <message>
+        <source>The time it starts</source>
+        <translation>시작하는 시점</translation>
+    </message>
+    <message>
+        <source>Off At (min)</source>
+        <translation>끄는 시점(분)</translation>
+    </message>
+    <message>
+        <source>Stays on</source>
+        <translation>계속 켜짐</translation>
+    </message>
+    <message>
+        <source>Off At</source>
+        <translation>끄는 시점</translation>
+    </message>
+    <message>
+        <source>The time the places are let go; empty: held to the end</source>
+        <translation>온도 유지를 해제하는 시점. 비워 두면 끝까지 유지합니다</translation>
+    </message>
+    <message>
+        <source>The time it stops; empty: on to the end</source>
+        <translation>멈추는 시점. 비워 두면 끝까지 계속합니다</translation>
+    </message>
+    <message>
+        <source>Times and Factors (min)</source>
+        <translation>시간과 계수(분)</translation>
+    </message>
+    <message>
+        <source>Times and Factors</source>
+        <translation>시간과 계수</translation>
+    </message>
+    <message>
+        <source>Times and factors in pairs, separated by semicolons: 0 the starting temperature, 1 the typed one</source>
+        <translation>시간과 계수의 쌍, 세미콜론으로 구분: 0은 시작 온도, 1은 입력한 온도</translation>
+    </message>
+    <message>
+        <source>Pairs of a time and a factor of the typed value separated by semicolons</source>
+        <translation>시간과 입력한 값에 대한 계수의 쌍, 세미콜론으로 구분</translation>
+    </message>
+    <message>
+        <source>Import CSV…</source>
+        <translation>CSV 가져오기…</translation>
+    </message>
+    <message>
+        <source>Import Times and Factors</source>
+        <translation>시간과 계수 가져오기</translation>
+    </message>
+    <message>
+        <source>%1 was not imported. %2 It needs a column of times (%3) and one of factors.</source>
+        <translation>%1을(를) 가져오지 않았습니다. %2 시간 열(%3)과 계수 열이 필요합니다.</translation>
+    </message>
+    <message>
+        <source>Type the time it starts: 0 or more.</source>
+        <translation>시작하는 시점을 입력하세요: 0 이상.</translation>
+    </message>
+    <message>
+        <source>The time it stops must be after the time it starts. Empty: on to the end.</source>
+        <translation>멈추는 시점은 시작하는 시점보다 뒤여야 합니다. 비워 두면 끝까지 계속합니다.</translation>
+    </message>
+    <message>
+        <source>%1 at %2</source>
+        <translation>%1, 시점 %2</translation>
+    </message>
+    <message>
+        <source>Time to reach %1</source>
+        <translation>%1 도달 시간</translation>
+    </message>
+    <message>
+        <source>the highest color: not reached</source>
+        <translation>최고 색상: 도달하지 않음</translation>
+    </message>
+    <message>
+        <source>%1 solved: Results shows any time from 0 to %2.</source>
+        <translation>%1 계산 완료: 결과에서 0~%2 범위의 모든 시점을 볼 수 있습니다.</translation>
+    </message>
+    <message>
+        <source>Solving %1 was canceled at %2 of %3: Results shows the time solved.</source>
+        <translation>%1 계산이 %3 중 %2에서 취소되었습니다. 결과에서 계산된 시간까지 볼 수 있습니다.</translation>
+    </message>
+    <message>
+        <source>Temperature over Time</source>
+        <translation>시간별 온도</translation>
+    </message>
+    <message>
+        <source>Draws and lists how the current thermal study&apos;s probes warm up and cool down</source>
+        <translation>현재 열 해석의 프로브가 가열되고 냉각되는 과정을 차트와 표로 나타냅니다</translation>
+    </message>
+    <message>
+        <source>No probes yet: add them in Results by clicking the bodies.</source>
+        <translation>아직 프로브가 없습니다. 결과에서 바디를 클릭하여 추가하세요.</translation>
+    </message>
+    <message>
+        <source>The probes are outside the study&apos;s bodies.</source>
+        <translation>프로브가 해석 바디 밖에 있습니다.</translation>
+    </message>
+    <message>
+        <source>The chart shows the first %1 probes, the table every one.</source>
+        <translation>차트에는 처음 %1개의 프로브를, 표에는 모든 프로브를 표시합니다.</translation>
+    </message>
+    <message>
+        <source>%1 is steady: choose Over Time in Thermal Settings and solve it again.</source>
+        <translation>%1은(는) 정상 상태입니다. 열 설정에서 시간에 따라를 선택하고 다시 계산하세요.</translation>
+    </message>
 </context>
 <context>
     <name>mitcad::MakeBodyCard</name>
@@ -71352,6 +84502,18 @@ Recover reads what can be read of the file into a new design and fixes the defec
         <translation>%1을(를) 놓을 평평한 면을 선택하세요</translation>
     </message>
     <message>
+        <source>Print Appearance</source>
+        <translation>출력 외관</translation>
+    </message>
+    <message>
+        <source>%1 deep</source>
+        <translation>깊이 %1</translation>
+    </message>
+    <message>
+        <source>The relief of %1&apos;s appearance in the print: opens Print Appearance</source>
+        <translation>출력물에서 %1 외관의 부조: 출력 외관을 엽니다</translation>
+    </message>
+    <message>
         <source>Send to Slicer</source>
         <translation>슬라이서로 보내기</translation>
     </message>
@@ -71473,8 +84635,8 @@ Recover reads what can be read of the file into a new design and fixes the defec
         <translation>현재 점을 제거합니다</translation>
     </message>
     <message>
-        <source>Stress–strain curve: use a number for the strain and the true stress of point %1.</source>
-        <translation>응력–변형률 곡선: 점 %1의 변형률과 진응력을 숫자로 입력하세요.</translation>
+        <source>%1: use a number for both values of point %2.</source>
+        <translation>%1: 점 %2의 두 값에 모두 숫자를 사용하세요.</translation>
     </message>
     <message>
         <source>Source: %1</source>
@@ -71727,6 +84889,14 @@ Recover reads what can be read of the file into a new design and fixes the defec
     <message>
         <source>Stress–strain curve</source>
         <translation>응력–변형률 곡선</translation>
+    </message>
+    <message>
+        <source>Endurance limit</source>
+        <translation>내구 한도</translation>
+    </message>
+    <message>
+        <source>S-N curve</source>
+        <translation>S-N 곡선</translation>
     </message>
     <message>
         <source>Maximum service temperature</source>
@@ -72477,6 +85647,113 @@ Click for this session&apos;s messages.</source>
     </message>
 </context>
 <context>
+    <name>mitcad::MyPartNumbersBox</name>
+    <message>
+        <source>Designation</source>
+        <translation>지정 명칭</translation>
+    </message>
+    <message>
+        <source>Material</source>
+        <translation>재질</translation>
+    </message>
+    <message>
+        <source>Pieces in Pack</source>
+        <translation>포장당 개수</translation>
+    </message>
+    <message>
+        <source>Product Page</source>
+        <translation>제품 페이지</translation>
+    </message>
+    <message>
+        <source>My Part Numbers</source>
+        <translation>내 부품 번호</translation>
+    </message>
+    <message>
+        <source>Your own list of any supplier&apos;s part numbers for the sizes of library components. The Supplier filters, Supplier Articles and the bill of materials use it in every design. Import, Export and Remove act at once.</source>
+        <translation>라이브러리 구성요소의 크기별로 모든 공급업체의 부품 번호를 직접 관리하는 목록입니다. 공급업체 필터, 공급업체 품목, 부품표가 모든 설계에서 이 목록을 사용합니다. 가져오기, 내보내기, 제거는 즉시 적용됩니다.</translation>
+    </message>
+    <message>
+        <source>Suppliers of My Part Numbers</source>
+        <translation>내 부품 번호의 공급업체</translation>
+    </message>
+    <message>
+        <source>The suppliers of your list and how many part numbers each has</source>
+        <translation>목록에 있는 공급업체와 각 공급업체의 부품 번호 개수</translation>
+    </message>
+    <message>
+        <source>Supplier</source>
+        <translation>공급업체</translation>
+    </message>
+    <message>
+        <source>Part Numbers</source>
+        <translation>부품 번호</translation>
+    </message>
+    <message>
+        <source>&amp;Import…</source>
+        <translation>가져오기(&amp;I)…</translation>
+    </message>
+    <message>
+        <source>Read part numbers from a CSV file, after showing what would change</source>
+        <translation>변경될 내용을 먼저 표시한 후 CSV 파일에서 부품 번호를 읽습니다</translation>
+    </message>
+    <message>
+        <source>&amp;Export…</source>
+        <translation>내보내기(&amp;E)…</translation>
+    </message>
+    <message>
+        <source>Save the whole list as a CSV file that Import reads</source>
+        <translation>가져오기에서 읽을 수 있는 CSV 파일로 전체 목록을 저장합니다</translation>
+    </message>
+    <message>
+        <source>Re&amp;move</source>
+        <translation>제거(&amp;M)</translation>
+    </message>
+    <message>
+        <source>Remove the selected supplier&apos;s part numbers from your list</source>
+        <translation>선택한 공급업체의 부품 번호를 목록에서 제거합니다</translation>
+    </message>
+    <message>
+        <source>Import Part Numbers</source>
+        <translation>부품 번호 가져오기</translation>
+    </message>
+    <message>
+        <source>Lists (*.csv *.tsv *.txt);;All files (*)</source>
+        <translation>목록 (*.csv *.tsv *.txt);;모든 파일 (*)</translation>
+    </message>
+    <message>
+        <source>Nothing was imported. %1</source>
+        <translation>가져온 항목이 없습니다. %1</translation>
+    </message>
+    <message>
+        <source>The file is too large for a list of part numbers</source>
+        <translation>파일이 부품 번호 목록으로 쓰기에는 너무 큽니다</translation>
+    </message>
+    <message>
+        <source>The file is not a text file</source>
+        <translation>텍스트 파일이 아닙니다</translation>
+    </message>
+    <message>
+        <source>Export Part Numbers</source>
+        <translation>부품 번호 내보내기</translation>
+    </message>
+    <message>
+        <source>CSV files (*.csv)</source>
+        <translation>CSV 파일 (*.csv)</translation>
+    </message>
+    <message>
+        <source>Remove Part Numbers</source>
+        <translation>부품 번호 제거</translation>
+    </message>
+    <message>
+        <source>Remove all part numbers of %1 from My Part Numbers? Undo does not bring them back.</source>
+        <translation>내 부품 번호에서 %1의 모든 부품 번호를 제거할까요? 실행 취소로 되돌릴 수 없습니다.</translation>
+    </message>
+    <message>
+        <source>&amp;Remove</source>
+        <translation>제거(&amp;R)</translation>
+    </message>
+</context>
+<context>
     <name>mitcad::NavigationBar</name>
     <message>
         <source>Navigation bar</source>
@@ -72594,10 +85871,6 @@ Click for this session&apos;s messages.</source>
         <translation>가장자리 근처 롤 회전</translation>
     </message>
     <message>
-        <source>An orbit begun in the view&apos;s outer fifth rolls it about its center; needs Constrained orbit off</source>
-        <translation>뷰의 바깥쪽 5분의 1 영역에서 시작한 궤도 회전은 뷰를 중심을 기준으로 롤 회전시킵니다. 제한된 궤도 회전이 꺼져 있어야 합니다</translation>
-    </message>
-    <message>
         <source>°/s</source>
         <translation>°/s</translation>
     </message>
@@ -72620,10 +85893,6 @@ Click for this session&apos;s messages.</source>
     <message>
         <source>Reverse the zoom direction</source>
         <translation>확대/축소 방향 반전</translation>
-    </message>
-    <message>
-        <source>Constrained orbit (Z stays up)</source>
-        <translation>제한된 궤도 회전(Z축을 위로 유지)</translation>
     </message>
     <message>
         <source>Smooth view transitions</source>
@@ -72666,8 +85935,20 @@ Click for this session&apos;s messages.</source>
         <translation>방향 큐브의 면, 모서리와 꼭짓점, 면 보기 및 정면에서 보기를 사용해도 뷰 배율이 유지됩니다</translation>
     </message>
     <message>
-        <source>Constrained orbit keeps Z upright. Zoom follows the cursor when enabled. The wheel zooms; pinch zooms, rotation rolls, and a two-finger double tap fits.</source>
-        <translation>제한된 궤도 회전은 Z축을 위로 유지합니다. 해당 옵션을 켜면 커서를 중심으로 확대/축소합니다. 휠과 두 손가락 오므리기로 확대/축소하고, 두 손가락을 돌려 뷰를 회전하고, 두 손가락으로 두 번 탭해 화면에 맞출 수 있습니다.</translation>
+        <source>An orbit begun in the view&apos;s outer fifth rolls it about its center; not with the Turntable style</source>
+        <translation>뷰의 바깥쪽 5분의 1 영역에서 시작한 궤도 회전은 뷰를 중심을 기준으로 롤 회전시킵니다. 턴테이블 스타일에서는 적용되지 않습니다</translation>
+    </message>
+    <message>
+        <source>How a mouse orbit drag and the trackpad&apos;s scroll orbit turn the view</source>
+        <translation>마우스 궤도 회전 드래그와 트랙패드 스크롤 궤도 회전이 뷰를 돌리는 방식</translation>
+    </message>
+    <message>
+        <source>Orbit style:</source>
+        <translation>궤도 회전 스타일:</translation>
+    </message>
+    <message>
+        <source>Turntable orbit keeps Z upright. Zoom follows the cursor when enabled. The wheel zooms; pinch zooms, rotation rolls, and a two-finger double tap fits.</source>
+        <translation>턴테이블 궤도 회전은 Z축을 위로 유지합니다. 해당 옵션을 켜면 커서를 중심으로 확대/축소합니다. 휠과 두 손가락 오므리기로 확대/축소하고, 두 손가락을 돌려 뷰를 회전하고, 두 손가락으로 두 번 탭해 화면에 맞출 수 있습니다.</translation>
     </message>
     <message>
         <source>Mouse and Trackpad</source>
@@ -72680,6 +85961,46 @@ Click for this session&apos;s messages.</source>
     <message>
         <source>Mouse Gestures</source>
         <translation>마우스 제스처</translation>
+    </message>
+    <message>
+        <source>Free</source>
+        <translation>자유</translation>
+    </message>
+    <message>
+        <source>Turntable (Z stays up)</source>
+        <translation>턴테이블(Z축을 위로 유지)</translation>
+    </message>
+    <message>
+        <source>Trackball Classic</source>
+        <translation>클래식 트랙볼</translation>
+    </message>
+    <message>
+        <source>Trackball</source>
+        <translation>트랙볼</translation>
+    </message>
+    <message>
+        <source>Rounded Arcball</source>
+        <translation>둥근 아크볼</translation>
+    </message>
+    <message>
+        <source>The view turns by how far the pointer is from where the drag began; back there, it is as before</source>
+        <translation>드래그를 시작한 위치에서 포인터가 얼마나 떨어졌는지에 따라 뷰가 회전합니다. 그 위치로 돌아오면 원래대로입니다</translation>
+    </message>
+    <message>
+        <source>Left and right turn the view about Z, up and down tilt it; Z stays upright</source>
+        <translation>좌우로 Z축을 중심으로 뷰를 회전하고 위아래로 기울입니다. Z축은 위로 유지됩니다</translation>
+    </message>
+    <message>
+        <source>Each move turns the view about the screen&apos;s horizontal and vertical axes; a circle rolls it</source>
+        <translation>움직일 때마다 화면의 가로축과 세로축을 중심으로 뷰를 회전합니다. 원을 그리면 롤 회전합니다</translation>
+    </message>
+    <message>
+        <source>The model follows the pointer on a ball in the middle of the view; outside the ball it rolls</source>
+        <translation>모델이 뷰 가운데의 공 위에서 포인터를 따라갑니다. 공 바깥에서는 롤 회전합니다</translation>
+    </message>
+    <message>
+        <source>The model follows the pointer on a ball in the middle of the view, smoothly past its rim too</source>
+        <translation>모델이 뷰 가운데의 공 위에서 포인터를 따라가며, 공의 가장자리를 넘어서도 부드럽게 움직입니다</translation>
     </message>
     <message>
         <source>Run commands with right-drag gestures</source>
@@ -74065,8 +87386,32 @@ Click for this session&apos;s messages.</source>
         <translation>매개변수 삭제</translation>
     </message>
     <message>
+        <source>Export User Parameters…</source>
+        <translation>사용자 매개변수 내보내기…</translation>
+    </message>
+    <message>
+        <source>Export All Parameters…</source>
+        <translation>모든 매개변수 내보내기…</translation>
+    </message>
+    <message>
+        <source>Export the user, model and reference parameters to a CSV file</source>
+        <translation>사용자, 모델 및 참조 매개변수를 CSV 파일로 내보냅니다</translation>
+    </message>
+    <message>
+        <source>Export only the user parameters to a CSV file, to use them in another design</source>
+        <translation>다른 설계에서 사용할 수 있도록 사용자 매개변수만 CSV 파일로 내보냅니다</translation>
+    </message>
+    <message>
+        <source>The design has no user parameters</source>
+        <translation>설계에 사용자 매개변수가 없습니다</translation>
+    </message>
+    <message>
         <source>Export Parameters to CSV</source>
         <translation>매개변수를 CSV로 내보내기</translation>
+    </message>
+    <message>
+        <source>Export User Parameters to CSV</source>
+        <translation>사용자 매개변수를 CSV로 내보내기</translation>
     </message>
     <message>
         <source>CSV files (*.csv);;All files (*)</source>
@@ -74075,6 +87420,18 @@ Click for this session&apos;s messages.</source>
     <message>
         <source>Could not write %1: %2</source>
         <translation>%1에 쓸 수 없습니다: %2</translation>
+    </message>
+    <message numerus="yes">
+        <source>Exported %n user parameter(s) to %1.</source>
+        <translation>
+            <numerusform>사용자 매개변수 %n개를 %1에 내보냈습니다.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n of them use(s) model parameters.</source>
+        <translation>
+            <numerusform>그중 %n개는 모델 매개변수를 사용합니다.</numerusform>
+        </translation>
     </message>
     <message numerus="yes">
         <source>Exported %n parameter(s) to %1.</source>
@@ -74364,6 +87721,57 @@ Click for this session&apos;s messages.</source>
     <message>
         <source>All suppliers</source>
         <translation>모든 공급업체</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::PartNumberImportDialog</name>
+    <message>
+        <source>Import Part Numbers</source>
+        <translation>부품 번호 가져오기</translation>
+    </message>
+    <message>
+        <source>New: %1. Changed: %2. The same: %3. Not matched: %4.</source>
+        <translation>신규: %1. 변경: %2. 동일: %3. 일치 없음: %4.</translation>
+    </message>
+    <message>
+        <source>The file has nothing to add to My Part Numbers.</source>
+        <translation>파일에 내 부품 번호에 추가할 항목이 없습니다.</translation>
+    </message>
+    <message>
+        <source>These rows are left out:</source>
+        <translation>다음 행은 제외됩니다:</translation>
+    </message>
+    <message>
+        <source>Rows left out</source>
+        <translation>제외된 행</translation>
+    </message>
+    <message>
+        <source>Line</source>
+        <translation>줄</translation>
+    </message>
+    <message>
+        <source>Designation</source>
+        <translation>지정 명칭</translation>
+    </message>
+    <message>
+        <source>Supplier</source>
+        <translation>공급업체</translation>
+    </message>
+    <message>
+        <source>Part Number</source>
+        <translation>부품 번호</translation>
+    </message>
+    <message>
+        <source>Reason</source>
+        <translation>이유</translation>
+    </message>
+    <message>
+        <source>&amp;Import</source>
+        <translation>가져오기(&amp;I)</translation>
+    </message>
+    <message>
+        <source>Save the new and changed part numbers in My Part Numbers</source>
+        <translation>신규 및 변경된 부품 번호를 내 부품 번호에 저장합니다</translation>
     </message>
 </context>
 <context>
@@ -74843,6 +88251,22 @@ Click for this session&apos;s messages.</source>
         <translation>평면 위의 다음 스케치는 면의 윤곽으로 시작합니다. 여기의 상자는 설정 자체를 변경합니다.</translation>
     </message>
     <message>
+        <source>The operation a new extrusion starts with; the open card keeps its own choices.</source>
+        <translation>새 돌출을 시작할 때의 작업입니다. 열려 있는 카드는 자체 선택을 유지합니다.</translation>
+    </message>
+    <message>
+        <source>The distance a new feature starts with unless it is Off; the open card keeps its own values.</source>
+        <translation>새 피처를 시작할 때의 거리입니다(꺼짐이면 사용하지 않음). 열려 있는 카드는 자체 값을 유지합니다.</translation>
+    </message>
+    <message>
+        <source>Whether the next sketch on a planar face starts with the face&apos;s outline; the card&apos;s box changes the same setting.</source>
+        <translation>평면 위의 다음 스케치를 면의 윤곽으로 시작할지 여부입니다. 카드의 상자도 같은 설정을 변경합니다.</translation>
+    </message>
+    <message>
+        <source>Which lines the card shows of the selected items, and their totals; a change shows at once.</source>
+        <translation>선택한 항목에 대해 카드에 표시할 줄과 그 합계입니다. 변경하면 바로 표시됩니다.</translation>
+    </message>
+    <message>
         <source>Settings</source>
         <translation>설정</translation>
     </message>
@@ -74852,7 +88276,7 @@ Click for this session&apos;s messages.</source>
     </message>
     <message>
         <source>%1 › %2 › %3</source>
-        <extracomment>A setting&apos;s place: the window, its page and the setting (&quot;Preferences › General › Extrude starts with&quot;).</extracomment>
+        <extracomment>A setting&apos;s place: the window, its page and the setting (&quot;Preferences › Design › Default distance&quot;).</extracomment>
         <translation>%1 › %2 › %3</translation>
     </message>
     <message>
@@ -74864,8 +88288,23 @@ Click for this session&apos;s messages.</source>
         <translation>현재 값 및 기본값: %1</translation>
     </message>
     <message>
+        <source>Settings: %1</source>
+        <extracomment>A card&apos;s settings button: the settings it opens (&quot;Settings: Preferences › Extrude › Extrude starts with&quot;).</extracomment>
+        <translation>설정: %1</translation>
+    </message>
+    <message>
         <source>Opens the setting.</source>
         <translation>해당 설정을 엽니다.</translation>
+    </message>
+    <message>
+        <source>%1 › %2</source>
+        <extracomment>A Preferences page&apos;s place: the window and the page (&quot;Preferences › Sketch&quot;).</extracomment>
+        <translation>%1 › %2</translation>
+    </message>
+    <message>
+        <source>Opens %1</source>
+        <extracomment>A card&apos;s settings button: what it opens (&quot;Opens Preferences › Sketch&quot;).</extracomment>
+        <translation>%1 열기</translation>
     </message>
 </context>
 <context>
@@ -75376,6 +88815,14 @@ Click for this session&apos;s messages.</source>
     <message>
         <source>Rename</source>
         <translation>이름 바꾸기</translation>
+    </message>
+    <message>
+        <source>Duplicate Design…</source>
+        <translation>설계 복제…</translation>
+    </message>
+    <message>
+        <source>Makes a separate copy of the saved design; unsaved changes are not included</source>
+        <translation>저장된 설계의 별도 사본을 만듭니다. 저장하지 않은 변경 사항은 포함되지 않습니다</translation>
     </message>
     <message>
         <source>Version History…</source>
@@ -76841,8 +90288,16 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>저장한 뒤에는 PATH에 있는 git 프로그램 또는 Git for Windows가 설치한 프로그램을 사용합니다.</translation>
     </message>
     <message>
+        <source>Looking…</source>
+        <translation>찾는 중…</translation>
+    </message>
+    <message>
         <source>git %1 at %2</source>
         <translation>git %1, 위치: %2</translation>
+    </message>
+    <message>
+        <source>, git-lfs did not answer in time</source>
+        <translation>, git-lfs가 제시간에 응답하지 않음</translation>
     </message>
     <message>
         <source>, without git-lfs</source>
@@ -78908,10 +92363,6 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>추가 탭</translation>
     </message>
     <message>
-        <source>Workspace: switches the toolbar between Design, Make, Render and Drawing</source>
-        <translation>작업공간: 설계, 가공, 렌더링 또는 도면 도구 모음으로 전환합니다</translation>
-    </message>
-    <message>
         <source>Workspace</source>
         <translation>작업공간</translation>
     </message>
@@ -78968,6 +92419,58 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>관리: 설계의 매개변수, 구성, 재질 및 규칙</translation>
     </message>
     <message>
+        <source>Static: the bodies&apos; displacements and stresses under supports and loads</source>
+        <translation>정적: 지지와 하중을 받는 바디의 변위와 응력</translation>
+    </message>
+    <message>
+        <source>Modal: the bodies&apos; natural frequencies and mode shapes</source>
+        <translation>모달: 바디의 고유 진동수와 모드 형상</translation>
+    </message>
+    <message>
+        <source>Buckling: the load multipliers at which the bodies buckle, and their shapes</source>
+        <translation>좌굴: 바디가 좌굴하는 하중 배수와 그 형상</translation>
+    </message>
+    <message>
+        <source>Thermal: the bodies&apos; temperatures and heat flows under thermal conditions</source>
+        <translation>열: 열 조건을 받는 바디의 온도와 열 흐름</translation>
+    </message>
+    <message>
+        <source>Thermal Stress: the stresses of the bodies expanded by their temperatures</source>
+        <translation>열응력: 온도로 팽창한 바디의 응력</translation>
+    </message>
+    <message>
+        <source>Nonlinear: large displacements and yielding in load steps</source>
+        <translation>비선형: 하중 단계별 큰 변위와 항복</translation>
+    </message>
+    <message>
+        <source>Fatigue: the life of the bodies under a load that repeats</source>
+        <translation>피로: 반복되는 하중을 받는 바디의 수명</translation>
+    </message>
+    <message>
+        <source>Topology: the material that carries the loads most stiffly</source>
+        <translation>위상 최적화: 하중을 가장 높은 강성으로 지탱하는 재료 배치</translation>
+    </message>
+    <message>
+        <source>Print Strength: a 3D printed part&apos;s stresses and safety factors as printed from its print settings</source>
+        <translation>출력물 강도: 출력 설정대로 3D 출력한 부품의 응력과 안전계수</translation>
+    </message>
+    <message>
+        <source>Aerodynamics: an aircraft&apos;s lift, drag and stability, and a test flight</source>
+        <translation>공기역학: 항공기의 양력, 항력, 안정성과 시험 비행</translation>
+    </message>
+    <message>
+        <source>Propeller: a propeller&apos;s thrust, torque and power, standing still and in flight</source>
+        <translation>프로펠러: 정지 상태와 비행 중 프로펠러의 추력, 토크, 동력</translation>
+    </message>
+    <message>
+        <source>Pump: a centrifugal pump impeller&apos;s best flow, head, power and suction head</source>
+        <translation>펌프: 원심 펌프 임펠러의 최고 효율 유량, 양정, 동력, 흡입 양정</translation>
+    </message>
+    <message>
+        <source>Airflow: the air or water flowing past the bodies, their drag and lift</source>
+        <translation>공기 유동: 바디 주위를 흐르는 공기나 물과 바디의 항력 및 양력</translation>
+    </message>
+    <message>
         <source>Solid modeling</source>
         <translation>솔리드 모델링</translation>
     </message>
@@ -78978,6 +92481,34 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
     <message>
         <source>Reset Toolbar</source>
         <translation>도구 모음 재설정</translation>
+    </message>
+    <message>
+        <source>&amp;Reset</source>
+        <translation>재설정(&amp;R)</translation>
+    </message>
+    <message>
+        <source>Your changes to this tab are lost: hidden groups, the order of groups and buttons, commands and buttons you moved, added or removed, submenu buttons and pins. Undo does not bring them back.</source>
+        <translation>이 탭의 변경 사항이 사라집니다: 숨긴 그룹, 그룹과 버튼의 순서, 이동하거나 추가하거나 제거한 명령과 버튼, 하위 메뉴 버튼 및 고정 항목. 실행 취소로 되돌릴 수 없습니다.</translation>
+    </message>
+    <message>
+        <source>Kept: your changes to the other tabs and the menus, and which tabs are hidden.</source>
+        <translation>유지되는 항목: 다른 탭과 메뉴의 변경 사항, 그리고 탭의 숨김 여부.</translation>
+    </message>
+    <message>
+        <source>Reset the %1 tab?</source>
+        <translation>%1 탭을 재설정하시겠습니까?</translation>
+    </message>
+    <message>
+        <source>Your changes to this group are lost: commands and buttons you moved, added or removed, the order of buttons, submenu buttons and pins. Undo does not bring them back.</source>
+        <translation>이 그룹의 변경 사항이 사라집니다: 이동하거나 추가하거나 제거한 명령과 버튼, 버튼의 순서, 하위 메뉴 버튼 및 고정 항목. 실행 취소로 되돌릴 수 없습니다.</translation>
+    </message>
+    <message>
+        <source>Kept: the group&apos;s place on the tab, whether it is shown, and your changes to the other groups.</source>
+        <translation>유지되는 항목: 탭에서 그룹의 위치, 그룹의 표시 여부, 그리고 다른 그룹의 변경 사항.</translation>
+    </message>
+    <message>
+        <source>Reset the %1 group?</source>
+        <translation>%1 그룹을 재설정하시겠습니까?</translation>
     </message>
     <message>
         <source>Customize Toolbar</source>
@@ -79076,6 +92607,10 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>이 그룹 재설정</translation>
     </message>
     <message>
+        <source>Workspace: switches the toolbar between Design, Simulate, Make, Render and Drawing</source>
+        <translation>작업공간: 도구 모음을 설계, 시뮬레이션, 가공, 렌더링, 도면 사이에서 전환합니다</translation>
+    </message>
+    <message>
         <source>Move Button Left</source>
         <translation>버튼을 왼쪽으로 이동</translation>
     </message>
@@ -79086,6 +92621,10 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
     <message>
         <source>Make</source>
         <translation>가공</translation>
+    </message>
+    <message>
+        <source>Simulate</source>
+        <translation>시뮬레이션</translation>
     </message>
     <message>
         <source>Render</source>
@@ -79118,6 +92657,10 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
     <message>
         <source>Cut Sheet: the tools of the cut sheet open</source>
         <translation>절단 배치도: 열려 있는 절단 배치도의 도구</translation>
+    </message>
+    <message>
+        <source>Sketch Mode: the sketch tools on the drawing&apos;s model space</source>
+        <translation>스케치 모드: 도면의 모델 공간에서 사용하는 스케치 도구</translation>
     </message>
     <message>
         <source>Drafting: the 2D drafting commands of the drawing&apos;s model space</source>
@@ -79328,6 +92871,31 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
     </message>
 </context>
 <context>
+    <name>mitcad::SettingsSync</name>
+    <message>
+        <source>This computer</source>
+        <translation>이 컴퓨터</translation>
+    </message>
+    <message>
+        <source>Shortcut for %1</source>
+        <translation>%1 단축키</translation>
+    </message>
+    <message>
+        <source>This computer now follows the settings profile “%1”, chosen on the web. Preferences › Sync undoes it.</source>
+        <translation>이제 이 컴퓨터는 웹에서 선택한 설정 프로필 “%1”을(를) 따릅니다. 설정 › 동기화에서 실행 취소할 수 있습니다.</translation>
+    </message>
+    <message>
+        <source>“%1” is set by the organization&apos;s profile “%2” and stays as it is.</source>
+        <translation>“%1”은(는) 조직의 프로필 “%2”에서 정하므로 그대로 유지됩니다.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n synced setting(s) take effect when MitCad starts again.</source>
+        <translation>
+            <numerusform>동기화된 설정 %n개가 MitCad를 다시 시작하면 적용됩니다.</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
     <name>mitcad::SettingsWindow</name>
     <message>
         <source>Changes are saved automatically</source>
@@ -79461,6 +93029,10 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
     <message>
         <source>3D Print</source>
         <translation>3D 인쇄</translation>
+    </message>
+    <message>
+        <source>Looking…</source>
+        <translation>찾는 중…</translation>
     </message>
     <message>
         <source>Folder only</source>
@@ -80550,6 +94122,10 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>고정</translation>
     </message>
     <message>
+        <source>Show in Folder</source>
+        <translation>폴더에서 보기</translation>
+    </message>
+    <message>
         <source>Remove from List</source>
         <translation>목록에서 제거</translation>
     </message>
@@ -81025,12 +94601,20 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>공급업체 부품 번호</translation>
     </message>
     <message>
+        <source>List</source>
+        <translation>목록</translation>
+    </message>
+    <message>
         <source>Material</source>
         <translation>재질</translation>
     </message>
     <message>
         <source>Finish</source>
         <translation>표면 마감</translation>
+    </message>
+    <message>
+        <source>Pieces in Pack</source>
+        <translation>포장당 개수</translation>
     </message>
     <message>
         <source>Region</source>
@@ -81057,14 +94641,6 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>이 크기</translation>
     </message>
     <message>
-        <source>1 article of %1 in the library.</source>
-        <translation>라이브러리에 %1 품목이 1개 있습니다.</translation>
-    </message>
-    <message>
-        <source>%1 articles of %2 in the library.</source>
-        <translation>라이브러리에 %2 품목이 %1개 있습니다.</translation>
-    </message>
-    <message>
         <source>Click a heading to sort.</source>
         <translation>열 머리글을 클릭하면 정렬됩니다.</translation>
     </message>
@@ -81073,8 +94649,8 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>공급업체 필터에서 선택한 %1의 품목을 먼저 표시합니다.</translation>
     </message>
     <message>
-        <source>A part number in the link color opens its product page in the shop.</source>
-        <translation>링크 색상으로 표시된 부품 번호를 누르면 판매처의 제품 페이지가 열립니다.</translation>
+        <source>A part number in the link color opens its product page.</source>
+        <translation>링크 색상으로 표시된 부품 번호를 누르면 제품 페이지가 열립니다.</translation>
     </message>
     <message>
         <source>%1 in %2 (double-click, Return or Open Link)</source>
@@ -81152,12 +94728,448 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>이용하는 판매처(&amp;S):</translation>
     </message>
     <message>
-        <source>The suppliers&apos; part numbers of library components link to their product pages in the region&apos;s shops. The Supplier filters of the component picker and the size choosers start with the shops checked; with none checked they start with All.</source>
-        <translation>라이브러리 구성요소의 공급업체 부품 번호는 해당 지역 판매처의 제품 페이지로 연결됩니다. 구성요소 선택 창이나 크기 선택 창의 공급업체 필터에는 체크한 판매처가 기본값으로 표시됩니다. 체크한 판매처가 없으면 모두가 기본값입니다.</translation>
+        <source>The suppliers&apos; part numbers of library components link to their product pages in the region&apos;s shops. The Supplier filters of the component picker and the size choosers start with the shops checked; with none checked they start with All. The suppliers of My Part Numbers can be checked in every region.</source>
+        <translation>라이브러리 구성요소의 공급업체 부품 번호는 해당 지역 판매처의 제품 페이지로 연결됩니다. 구성요소 선택 창이나 크기 선택 창의 공급업체 필터에는 체크한 판매처가 기본값으로 표시됩니다. 체크한 판매처가 없으면 모두가 기본값입니다. 내 부품 번호의 공급업체는 모든 지역에서 체크할 수 있습니다.</translation>
+    </message>
+    <message>
+        <source>%1 (My Part Numbers)</source>
+        <translation>%1 (내 부품 번호)</translation>
     </message>
     <message>
         <source>%1 (%2)</source>
         <translation>%1 (%2)</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::SyncPreferencesBox</name>
+    <message>
+        <source>Sync</source>
+        <translation>동기화</translation>
+    </message>
+    <message>
+        <source>Sync this computer&apos;s settings</source>
+        <translation>이 컴퓨터의 설정 동기화</translation>
+    </message>
+    <message>
+        <source>Keeps the settings of your computers the same through a profile in MitCad Cloud</source>
+        <translation>MitCad Cloud의 프로필을 통해 여러 컴퓨터의 설정을 같게 유지합니다</translation>
+    </message>
+    <message>
+        <source>Off until you turn it on here, also after you sign in. Window places, recent files, folders, keys and passwords never leave this computer.</source>
+        <translation>로그인한 뒤에도 여기에서 켤 때까지 꺼져 있습니다. 창 위치, 최근 파일, 폴더, 키, 암호는 이 컴퓨터 밖으로 나가지 않습니다.</translation>
+    </message>
+    <message>
+        <source>Sign in to MitCad Cloud to sync settings.</source>
+        <translation>설정을 동기화하려면 MitCad Cloud에 로그인하세요.</translation>
+    </message>
+    <message>
+        <source>Sign In…</source>
+        <translation>로그인…</translation>
+    </message>
+    <message>
+        <source>Signs in to MitCad Cloud in your browser</source>
+        <translation>브라우저에서 MitCad Cloud에 로그인합니다</translation>
+    </message>
+    <message>
+        <source>Upload this computer&apos;s settings as a new profile:</source>
+        <translation>이 컴퓨터의 설정을 새 프로필로 업로드:</translation>
+    </message>
+    <message>
+        <source>Name of the new profile</source>
+        <translation>새 프로필의 이름</translation>
+    </message>
+    <message>
+        <source>The new profile&apos;s name in MitCad Cloud</source>
+        <translation>MitCad Cloud에서 사용할 새 프로필의 이름</translation>
+    </message>
+    <message>
+        <source>Use an existing profile on this computer:</source>
+        <translation>이 컴퓨터에서 기존 프로필 사용:</translation>
+    </message>
+    <message>
+        <source>Existing profile</source>
+        <translation>기존 프로필</translation>
+    </message>
+    <message>
+        <source>The profile whose settings this computer takes, after a preview</source>
+        <translation>미리 본 후 이 컴퓨터가 설정을 받을 프로필</translation>
+    </message>
+    <message>
+        <source>Turn on Sync…</source>
+        <translation>동기화 켜기…</translation>
+    </message>
+    <message>
+        <source>Uploads the settings, or shows what the chosen profile changes here</source>
+        <translation>설정을 업로드하거나 선택한 프로필이 여기에서 변경하는 내용을 표시합니다</translation>
+    </message>
+    <message>
+        <source>Sync stays off until you click Turn on Sync…</source>
+        <translation>“동기화 켜기…”를 클릭할 때까지 동기화는 꺼져 있습니다</translation>
+    </message>
+    <message>
+        <source>Undo</source>
+        <translation>실행 취소</translation>
+    </message>
+    <message>
+        <source>Follows the earlier profile again</source>
+        <translation>이전 프로필을 다시 따릅니다</translation>
+    </message>
+    <message>
+        <source>This computer&apos;s name in the lists of your computers</source>
+        <translation>내 컴퓨터 목록에 표시되는 이 컴퓨터의 이름</translation>
+    </message>
+    <message>
+        <source>This computer:</source>
+        <translation>이 컴퓨터:</translation>
+    </message>
+    <message>
+        <source>The profile whose settings this computer has; another one is previewed first</source>
+        <translation>이 컴퓨터가 사용하는 설정의 프로필. 다른 프로필은 먼저 미리 봅니다</translation>
+    </message>
+    <message>
+        <source>Follows the profile:</source>
+        <translation>따르는 프로필:</translation>
+    </message>
+    <message>
+        <source>An organization&apos;s profile under yours: its settings apply where yours has none</source>
+        <translation>내 프로필 아래에 있는 조직의 프로필. 내 프로필에 설정이 없는 곳에 적용됩니다</translation>
+    </message>
+    <message>
+        <source>Based on:</source>
+        <translation>기반:</translation>
+    </message>
+    <message>
+        <source>New Profile…</source>
+        <translation>새 프로필…</translation>
+    </message>
+    <message>
+        <source>Makes a profile from this computer&apos;s settings and follows it</source>
+        <translation>이 컴퓨터의 설정으로 프로필을 만들고 그 프로필을 따릅니다</translation>
+    </message>
+    <message>
+        <source>Manage Profiles</source>
+        <translation>프로필 관리</translation>
+    </message>
+    <message>
+        <source>Renames, duplicates, copies or deletes a profile</source>
+        <translation>프로필의 이름을 바꾸거나 복제, 복사 또는 삭제합니다</translation>
+    </message>
+    <message>
+        <source>Manage on the Web</source>
+        <translation>웹에서 관리</translation>
+    </message>
+    <message>
+        <source>Opens your profiles, computers and their history in the browser</source>
+        <translation>브라우저에서 프로필, 컴퓨터 및 해당 이력을 엽니다</translation>
+    </message>
+    <message>
+        <source>Synced with this profile:</source>
+        <translation>이 프로필과 동기화됨:</translation>
+    </message>
+    <message>
+        <source>Keep keyboard shortcuts changed here for %1 only</source>
+        <translation>여기에서 변경한 키보드 단축키를 %1에만 유지</translation>
+    </message>
+    <message>
+        <source>Computers with another system keep the profile&apos;s common shortcuts</source>
+        <translation>시스템이 다른 컴퓨터는 프로필의 공통 단축키를 유지합니다</translation>
+    </message>
+    <message>
+        <source>Sync Now</source>
+        <translation>지금 동기화</translation>
+    </message>
+    <message>
+        <source>Sends and receives changed settings now</source>
+        <translation>변경된 설정을 지금 보내고 받습니다</translation>
+    </message>
+    <message>
+        <source>Going back…</source>
+        <translation>되돌리는 중…</translation>
+    </message>
+    <message>
+        <source>Renaming this computer…</source>
+        <translation>이 컴퓨터의 이름을 바꾸는 중…</translation>
+    </message>
+    <message>
+        <source>Syncing…</source>
+        <translation>동기화 중…</translation>
+    </message>
+    <message numerus="yes">
+        <source>Switched to “%1” on the web: %n setting(s) changed here.</source>
+        <translation>
+            <numerusform>웹에서 “%1”(으)로 전환됨: 여기에서 설정 %n개가 변경되었습니다.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Locked by “%1”: %2</source>
+        <translation>“%1”에서 잠금: %2</translation>
+    </message>
+    <message>
+        <source>The organization&apos;s profile is no longer available to you. Your settings stay as they are, and nothing is locked.</source>
+        <translation>조직의 프로필을 더 이상 사용할 수 없습니다. 설정은 그대로 유지되며 잠긴 항목은 없습니다.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n setting(s) of the profile do not apply on %1.</source>
+        <translation>
+            <numerusform>프로필의 설정 %n개는 %1에 적용되지 않습니다.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Last synced %1</source>
+        <translation>마지막 동기화: %1</translation>
+    </message>
+    <message>
+        <source>Not synced yet</source>
+        <translation>아직 동기화되지 않음</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n change(s) merged from another computer</source>
+        <translation>
+            <numerusform>다른 컴퓨터의 변경 사항 %n개를 병합함</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n change(s) merged from %1</source>
+        <translation>
+            <numerusform>%1의 변경 사항 %n개를 병합함</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Sync is paused while you are signed out.</source>
+        <translation>로그아웃한 동안 동기화가 일시 중지됩니다.</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud is not reachable. Your changes are sent when it is.</source>
+        <translation>MitCad Cloud에 연결할 수 없습니다. 연결되면 변경 사항을 보냅니다.</translation>
+    </message>
+    <message>
+        <source>The settings are larger than one profile holds. Turn off a part of them above.</source>
+        <translation>설정이 프로필 하나의 용량을 초과합니다. 위에서 일부를 끄세요.</translation>
+    </message>
+    <message>
+        <source>The last sync did not finish. It is tried again in a minute.</source>
+        <translation>마지막 동기화가 완료되지 않았습니다. 1분 후에 다시 시도합니다.</translation>
+    </message>
+    <message>
+        <source>None</source>
+        <translation>없음</translation>
+    </message>
+    <message>
+        <source>%1 (%2)</source>
+        <translation>%1 (%2)</translation>
+    </message>
+    <message>
+        <source>Settings Sync</source>
+        <translation>설정 동기화</translation>
+    </message>
+    <message>
+        <source>Sync is not turned on yet.</source>
+        <translation>동기화가 아직 켜져 있지 않습니다.</translation>
+    </message>
+    <message>
+        <source>“Sync this computer&apos;s settings” is checked, but sync starts only with Turn on Sync…</source>
+        <translation>“이 컴퓨터의 설정 동기화”가 선택되어 있지만, 동기화는 “동기화 켜기…”를 클릭해야 시작됩니다</translation>
+    </message>
+    <message>
+        <source>Leave Sync Off</source>
+        <translation>동기화를 끈 상태로 두기</translation>
+    </message>
+    <message>
+        <source>Uploading this computer&apos;s settings…</source>
+        <translation>이 컴퓨터의 설정을 업로드하는 중…</translation>
+    </message>
+    <message>
+        <source>Reading the profile…</source>
+        <translation>프로필을 읽는 중…</translation>
+    </message>
+    <message>
+        <source>Take the settings profile “%1”?</source>
+        <translation>설정 프로필 “%1”을(를) 적용할까요?</translation>
+    </message>
+    <message>
+        <source>Take %1</source>
+        <translation>%1 적용</translation>
+    </message>
+    <message>
+        <source>Taking the profile&apos;s settings…</source>
+        <translation>프로필의 설정을 적용하는 중…</translation>
+    </message>
+    <message>
+        <source>Base “%1” on no other profile?</source>
+        <translation>“%1”의 기반 프로필을 없앨까요?</translation>
+    </message>
+    <message>
+        <source>Base “%1” on the organization&apos;s profile “%2”?</source>
+        <translation>“%1”의 기반을 조직의 프로필 “%2”(으)로 할까요?</translation>
+    </message>
+    <message>
+        <source>Remove the Base</source>
+        <translation>기반 제거</translation>
+    </message>
+    <message>
+        <source>Use as the Base</source>
+        <translation>기반으로 사용</translation>
+    </message>
+    <message>
+        <source>Changing the profile…</source>
+        <translation>프로필을 변경하는 중…</translation>
+    </message>
+    <message>
+        <source>New Settings Profile</source>
+        <translation>새 설정 프로필</translation>
+    </message>
+    <message>
+        <source>Name:</source>
+        <translation>이름:</translation>
+    </message>
+    <message>
+        <source>Create</source>
+        <translation>만들기</translation>
+    </message>
+    <message>
+        <source>Copy to My Profiles…</source>
+        <translation>내 프로필로 복사…</translation>
+    </message>
+    <message>
+        <source>Copy Settings Profile</source>
+        <translation>설정 프로필 복사</translation>
+    </message>
+    <message>
+        <source>Name of the copy:</source>
+        <translation>복사본 이름:</translation>
+    </message>
+    <message>
+        <source>Copy</source>
+        <translation>복사</translation>
+    </message>
+    <message>
+        <source>Rename…</source>
+        <translation>이름 바꾸기…</translation>
+    </message>
+    <message>
+        <source>Rename Settings Profile</source>
+        <translation>설정 프로필 이름 바꾸기</translation>
+    </message>
+    <message>
+        <source>Rename</source>
+        <translation>이름 바꾸기</translation>
+    </message>
+    <message>
+        <source>Duplicate…</source>
+        <translation>복제…</translation>
+    </message>
+    <message>
+        <source>Duplicate Settings Profile</source>
+        <translation>설정 프로필 복제</translation>
+    </message>
+    <message>
+        <source>%1 copy</source>
+        <translation>%1 복사본</translation>
+    </message>
+    <message>
+        <source>Duplicate</source>
+        <translation>복제</translation>
+    </message>
+    <message>
+        <source>Make Default</source>
+        <translation>기본값으로 설정</translation>
+    </message>
+    <message>
+        <source>Delete…</source>
+        <translation>삭제…</translation>
+    </message>
+    <message>
+        <source>Delete Settings Profile</source>
+        <translation>설정 프로필 삭제</translation>
+    </message>
+    <message>
+        <source>Delete the settings profile “%1”?</source>
+        <translation>설정 프로필 “%1”을(를) 삭제할까요?</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n computer(s) follow it and go to your default profile. Its history is deleted too.</source>
+        <translation>
+            <numerusform>컴퓨터 %n대가 이 프로필을 따르며 기본 프로필로 전환됩니다. 프로필의 이력도 삭제됩니다.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Delete</source>
+        <translation>삭제</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::SyncPreview</name>
+    <message>
+        <source>Settings Profile</source>
+        <translation>설정 프로필</translation>
+    </message>
+    <message>
+        <source>The profile has no settings yet: it takes this computer&apos;s.</source>
+        <translation>프로필에 아직 설정이 없습니다. 이 컴퓨터의 설정을 받습니다.</translation>
+    </message>
+    <message>
+        <source>This computer&apos;s settings are the same already.</source>
+        <translation>이 컴퓨터의 설정이 이미 같습니다.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n setting(s) on this computer change:</source>
+        <translation>
+            <numerusform>이 컴퓨터에서 설정 %n개가 변경됩니다:</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Settings that change</source>
+        <translation>변경되는 설정</translation>
+    </message>
+    <message>
+        <source>Setting</source>
+        <translation>설정</translation>
+    </message>
+    <message>
+        <source>Now</source>
+        <translation>현재</translation>
+    </message>
+    <message>
+        <source>In the Profile</source>
+        <translation>프로필 값</translation>
+    </message>
+    <message>
+        <source>Your file</source>
+        <translation>내 파일</translation>
+    </message>
+    <message>
+        <source>None</source>
+        <translation>없음</translation>
+    </message>
+    <message>
+        <source>Library file</source>
+        <translation>라이브러리 파일</translation>
+    </message>
+    <message>
+        <source>%1 (locked)</source>
+        <translation>%1(잠김)</translation>
+    </message>
+    <message numerus="yes">
+        <source>Locked by the organization&apos;s profile “%1”: %n setting(s) you cannot change here.</source>
+        <translation>
+            <numerusform>조직의 프로필 “%1”에서 잠금: 여기에서 변경할 수 없는 설정이 %n개 있습니다.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n of them take effect when MitCad starts again.</source>
+        <translation>
+            <numerusform>그중 %n개는 MitCad를 다시 시작하면 적용됩니다.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n setting(s) of the profile do not apply on this system and stay as they are here.</source>
+        <translation>
+            <numerusform>프로필의 설정 %n개는 이 시스템에 적용되지 않으며 여기에서 그대로 유지됩니다.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Keep This Computer&apos;s Settings</source>
+        <translation>이 컴퓨터의 설정 유지</translation>
     </message>
 </context>
 <context>
@@ -82132,6 +96144,10 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>다음 소스에서 가져오지 못했습니다: %1</translation>
     </message>
     <message>
+        <source>These sources have no tutorials that MitCad can read: %1</source>
+        <translation>다음 소스에는 MitCad가 읽을 수 있는 튜토리얼이 없습니다: %1</translation>
+    </message>
+    <message>
         <source>MitCad Cloud: %1</source>
         <translation>MitCad Cloud: %1</translation>
     </message>
@@ -82422,6 +96438,18 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <source>&amp;Stop and Close</source>
         <translation>중지하고 닫기(&amp;S)</translation>
     </message>
+    <message>
+        <source>This build of MitCad has no trial key, so it cannot verify trial versions.</source>
+        <translation>이 MitCad 빌드에는 체험판 키가 없어 체험판 버전을 검증할 수 없습니다.</translation>
+    </message>
+    <message>
+        <source>the trial channel&apos;s answer was refused: %1</source>
+        <translation>체험판 채널의 응답이 거부되었습니다: %1</translation>
+    </message>
+    <message>
+        <source>&amp;Get Untested Builds</source>
+        <translation>테스트되지 않은 빌드 받기(&amp;G)</translation>
+    </message>
 </context>
 <context>
     <name>mitcad::UpdateNotice</name>
@@ -82505,12 +96533,24 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>채널(&amp;H):</translation>
     </message>
     <message>
+        <source>Asks MitCad Cloud with your sign-in; nothing is installed without asking</source>
+        <translation>로그인 정보로 MitCad Cloud에 확인합니다. 묻지 않고 설치하지는 않습니다</translation>
+    </message>
+    <message>
+        <source>Trial channel: %1</source>
+        <translation>체험판 채널: %1</translation>
+    </message>
+    <message>
         <source>Update checks are turned off by your administrator.</source>
         <translation>관리자가 업데이트 확인을 껐습니다.</translation>
     </message>
     <message>
         <source>Check for Updates…</source>
         <translation>업데이트 확인…</translation>
+    </message>
+    <message>
+        <source>Asks now whether the trial channel has a newer version</source>
+        <translation>체험판 채널에 새 버전이 있는지 지금 확인합니다</translation>
     </message>
     <message>
         <source>Asks now whether a newer MitCad is out, on the channel chosen here</source>
@@ -82848,8 +96888,8 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>%1 페이지의 설정이 기본값으로 돌아갑니다. 다른 페이지의 설정은 유지되며 그곳에서 변경한 내용도 저장됩니다.</translation>
     </message>
     <message>
-        <source>Kept: recent files, library sources and fetched libraries, favorites, window sizes and places, API keys, chat histories, and keyboard shortcuts, which Keyboard Shortcuts resets on its own.</source>
-        <translation>최근 파일, 라이브러리 소스와 가져온 라이브러리, 즐겨찾기, 창 크기와 위치, API 키, 채팅 기록 및 키보드 단축키는 유지됩니다. 단축키는 키보드 단축키에서 따로 초기화할 수 있습니다.</translation>
+        <source>Kept: recent files, library sources and fetched libraries, favorites, window sizes and places, saved panel layouts, the folders searched for missing files, circuit boards&apos; 3D model folders, API keys, chat histories, and keyboard shortcuts, which Keyboard Shortcuts resets on its own.</source>
+        <translation>유지되는 항목: 최근 파일, 라이브러리 소스와 가져온 라이브러리, 즐겨찾기, 창 크기와 위치, 저장된 패널 레이아웃, 누락된 파일을 찾는 폴더, 회로 기판의 3D 모델 폴더, API 키, 채팅 기록, 그리고 키보드 단축키에서 따로 초기화하는 단축키.</translation>
     </message>
     <message>
         <source>Restore Defaults</source>
@@ -82932,12 +96972,20 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>%1: 파일에 도킹 레이아웃의 패널 배치가 없어 이 컴퓨터의 설정을 유지합니다.</translation>
     </message>
     <message>
+        <source>%1: those in the file are added to this computer&apos;s, in place of the same ones here. The others in My Library stay.</source>
+        <translation>%1: 파일에 있는 항목이 이 컴퓨터의 항목에 추가되고 같은 항목은 교체됩니다. 내 라이브러리의 다른 항목은 유지됩니다.</translation>
+    </message>
+    <message>
         <source>Not on this computer, so skipped and not written:</source>
         <translation>이 컴퓨터에 없어 건너뛰고 기록하지 않은 항목:</translation>
     </message>
     <message>
         <source>Import</source>
         <translation>가져오기</translation>
+    </message>
+    <message>
+        <source>My Library was not imported whole.</source>
+        <translation>내 라이브러리를 전부 가져오지 못했습니다.</translation>
     </message>
     <message>
         <source>Settings imported from %1.</source>
@@ -83228,10 +97276,6 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>설정…</translation>
     </message>
     <message>
-        <source>General, navigation, display, cache, cloud, updates and other settings</source>
-        <translation>일반, 탐색, 표시, 캐시, 클라우드, 업데이트 및 기타 설정</translation>
-    </message>
-    <message>
         <source>Preferences: %1</source>
         <translation>설정: %1</translation>
     </message>
@@ -83289,18 +97333,6 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
     <message>
         <source>Body:</source>
         <translation>바디:</translation>
-    </message>
-    <message>
-        <source>The body stands for the orientation cube in this window while the design is open. Its edits show in the corner; the design itself does not change.</source>
-        <translation>설계가 열려 있는 동안 이 창에서 바디가 뷰 큐브를 대신합니다. 바디의 편집 내용은 모서리 영역에 표시되며 설계 자체는 바뀌지 않습니다.</translation>
-    </message>
-    <message>
-        <source>The body shown as the orientation cube is no longer in the design, so the standard cube is back.</source>
-        <translation>뷰 큐브로 표시하던 바디가 설계에 더 이상 없으므로 기본 큐브로 돌아갑니다.</translation>
-    </message>
-    <message>
-        <source>The chosen body has no faces to draw now, so the standard cube shows until it has.</source>
-        <translation>선택한 바디에 지금 그릴 면이 없으므로, 면이 생길 때까지 기본 큐브가 표시됩니다.</translation>
     </message>
     <message>
         <source>Grid Settings</source>
@@ -83455,6 +97487,10 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
         <translation>기본 설계 사전 설정(&amp;P):</translation>
     </message>
     <message>
+        <source>Grounds a new design&apos;s Component1 and a first component you make; an inserted one always is</source>
+        <translation>새 설계의 Component1과 처음 만드는 구성요소를 고정합니다. 삽입한 구성요소는 항상 고정됩니다</translation>
+    </message>
+    <message>
         <source>What MitCad does when it starts without a file; the Start page when that fails</source>
         <translation>파일 없이 MitCad를 시작할 때 할 작업입니다. 작업에 실패하면 시작 페이지를 표시합니다</translation>
     </message>
@@ -83528,10 +97564,6 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
         <translation>명령 실행 중 Ctrl만 누르고 있으면 Ctrl을 놓을 때까지 미리보기가 숨겨집니다</translation>
     </message>
     <message>
-        <source>Show the v&amp;ersion in the view</source>
-        <translation>뷰에 버전 표시(&amp;E)</translation>
-    </message>
-    <message>
         <source>MitCad&apos;s version in small text at the lower right of the 3D view</source>
         <translation>3D 뷰 오른쪽 아래에 작은 글씨로 MitCad 버전을 표시합니다</translation>
     </message>
@@ -83542,10 +97574,6 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
     <message>
         <source>The Browser lists each component&apos;s features with the sketches they use</source>
         <translation>브라우저에서 구성요소별 피처 아래에 그 피처에서 사용한 스케치를 나열합니다</translation>
-    </message>
-    <message>
-        <source>Show sketch &amp;buttons on feature rows</source>
-        <translation>피처 행에 스케치 버튼 표시(&amp;B)</translation>
     </message>
     <message>
         <source>A button for each sketch a feature uses, on the feature&apos;s row, opens the sketch</source>
@@ -83566,10 +97594,6 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
     <message>
         <source>&amp;Open a sketch from its button with:</source>
         <translation>버튼으로 스케치 열기(&amp;O):</translation>
-    </message>
-    <message>
-        <source>&amp;Native macOS interface (experimental)</source>
-        <translation>macOS 기본 인터페이스 (실험적)(&amp;N)</translation>
     </message>
     <message>
         <source>Start MitCad with an interface built from the windows and controls of macOS</source>
@@ -83864,6 +97888,18 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
         <translation>설계 옆의 숨김 파일은 다른 MitCad에서 해당 설계를 읽기 전용으로 만듭니다</translation>
     </message>
     <message>
+        <source>Active time in Design Properties stops after this long without a key, click or command</source>
+        <translation>이 시간 동안 키 입력, 클릭 또는 명령이 없으면 설계 속성의 활성 시간이 멈춥니다</translation>
+    </message>
+    <message>
+        <source>Idle after:</source>
+        <translation>유휴 전환 시간:</translation>
+    </message>
+    <message>
+        <source>Ground first component</source>
+        <translation>첫 구성요소 고정</translation>
+    </message>
+    <message>
         <source>PNG</source>
         <translation>PNG</translation>
     </message>
@@ -83878,6 +97914,34 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
     <message>
         <source>Quick Snapshot format:</source>
         <translation>빠른 스냅샷 형식:</translation>
+    </message>
+    <message>
+        <source>Show the version in the vie&amp;w</source>
+        <translation>뷰에 버전 표시(&amp;W)</translation>
+    </message>
+    <message>
+        <source>&amp;Warn after dragging a component</source>
+        <translation>구성요소를 드래그한 후 경고(&amp;W)</translation>
+    </message>
+    <message>
+        <source>A drag that moves components in the view tells how far they moved and offers to put them back</source>
+        <translation>뷰에서 구성요소를 드래그해 움직이면 이동한 거리를 알려 주고 원래 위치로 되돌릴 수 있게 합니다</translation>
+    </message>
+    <message>
+        <source>Use the GPU for large simulations</source>
+        <translation>큰 시뮬레이션에 GPU 사용</translation>
+    </message>
+    <message>
+        <source>Simulate solves large models on the GPU when this computer has one</source>
+        <translation>이 컴퓨터에 GPU가 있으면 시뮬레이션에서 큰 모델을 GPU로 계산합니다</translation>
+    </message>
+    <message>
+        <source>Show sketch b&amp;uttons on feature rows</source>
+        <translation>피처 행에 스케치 버튼 표시(&amp;U)</translation>
+    </message>
+    <message>
+        <source>Native macOS interfac&amp;e (experimental)</source>
+        <translation>macOS 기본 인터페이스(실험적)(&amp;E)</translation>
     </message>
     <message>
         <source>Keep the selection after a constraint</source>
@@ -83948,6 +98012,42 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
         <translation>원 및 호의 치수(&amp;D):</translation>
     </message>
     <message>
+        <source>Value</source>
+        <translation>값</translation>
+    </message>
+    <message>
+        <source>Name</source>
+        <translation>이름</translation>
+    </message>
+    <message>
+        <source>Name = value</source>
+        <translation>이름 = 값</translation>
+    </message>
+    <message>
+        <source>What a dimension shows: its value, its parameter&apos;s name (d3) or both</source>
+        <translation>치수에 값, 매개변수 이름 (d3) 또는 둘 다 표시할지 선택합니다</translation>
+    </message>
+    <message>
+        <source>Dimension text:</source>
+        <translation>치수 텍스트:</translation>
+    </message>
+    <message>
+        <source>Remember variants</source>
+        <translation>도구 변형 기억</translation>
+    </message>
+    <message>
+        <source>Keep the variants chosen in the Sketch Palette for later sessions and designs</source>
+        <translation>스케치 팔레트에서 선택한 도구 변형을 이후 세션과 설계에서도 유지합니다</translation>
+    </message>
+    <message>
+        <source>Share variants with toolbar</source>
+        <translation>도구 모음과 변형 공유</translation>
+    </message>
+    <message>
+        <source>The Sketch Palette and the toolbar show and choose the same variants</source>
+        <translation>스케치 팔레트와 도구 모음에서 같은 도구 변형을 표시하고 선택합니다</translation>
+    </message>
+    <message>
         <source>Alt or Shift</source>
         <translation>Alt 또는 Shift</translation>
     </message>
@@ -83960,20 +98060,12 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
         <translation>Shift</translation>
     </message>
     <message>
-        <source>The key that pauses Line extensions and Point alignment while a sketch tool draws</source>
-        <translation>스케치 도구로 그리는 동안 선 연장과 점 정렬을 일시 중지하는 키</translation>
-    </message>
-    <message>
         <source>Pause align&amp;ment hints with:</source>
         <translation>정렬 힌트 일시 중지 키(&amp;K):</translation>
     </message>
     <message>
         <source>Snap to alignment guides</source>
         <translation>정렬 안내선에 스냅</translation>
-    </message>
-    <message>
-        <source>Point alignment&apos;s guides move the cursor and add constraints; off, they are only shown</source>
-        <translation>점 정렬 안내선이 커서를 옮기고 구속조건을 추가합니다. 끄면 표시만 됩니다</translation>
     </message>
     <message>
         <source>Custom style for fully &amp;constrained curves</source>
@@ -84128,6 +98220,14 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
         <translation>그리기 도구가 스냅과 추론이 보여 주는 구속조건을 추가합니다</translation>
     </message>
     <message>
+        <source>Project body references as construction</source>
+        <translation>바디 참조를 보조 형상으로 투영</translation>
+    </message>
+    <message>
+        <source>Edges a snap, dimension or constraint projects from a body become construction, bounding no profile</source>
+        <translation>스냅, 치수 또는 구속조건이 바디에서 투영하는 모서리는 보조 형상이 되며 프로파일의 경계가 되지 않습니다</translation>
+    </message>
+    <message>
         <source>Dark value fields on a dark view</source>
         <translation>어두운 뷰에서 값 필드를 어둡게</translation>
     </message>
@@ -84198,6 +98298,14 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
     <message>
         <source>Adds an Edit in Place button to a linked component&apos;s Browser row; a double-click starts it too</source>
         <translation>연결된 구성요소의 브라우저 행에 제자리 편집 버튼을 추가합니다. 두 번 클릭해도 편집을 시작할 수 있습니다</translation>
+    </message>
+    <message>
+        <source>Warn when no component is grounded</source>
+        <translation>고정된 구성요소가 없으면 경고</translation>
+    </message>
+    <message>
+        <source>When a design opens, says if it places components and none is grounded</source>
+        <translation>설계를 열 때 배치된 구성요소가 있지만 고정된 구성요소가 없으면 알려 줍니다</translation>
     </message>
     <message>
         <source>Folders searched for missing files</source>
@@ -84551,6 +98659,18 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
     <message>
         <source>Render device:</source>
         <translation>렌더링 장치:</translation>
+    </message>
+    <message>
+        <source>The body shown as the orientation cube could not be saved, so MitCad does not show it after a restart.</source>
+        <translation>뷰 큐브로 표시된 바디를 저장할 수 없어 MitCad를 다시 시작하면 표시되지 않습니다.</translation>
+    </message>
+    <message>
+        <source>The body stands for the orientation cube in every design until you choose Restore Orientation Cube. Its edits show in the corner while its design is open; the design itself does not change.</source>
+        <translation>뷰 큐브 복원을 선택할 때까지 모든 설계에서 이 바디가 뷰 큐브를 대신합니다. 바디의 설계가 열려 있는 동안 편집 내용이 모서리 영역에 표시되며 설계 자체는 바뀌지 않습니다.</translation>
+    </message>
+    <message>
+        <source>The chosen body has no faces to draw, so the orientation cube stays as it is.</source>
+        <translation>선택한 바디에 그릴 면이 없으므로 뷰 큐브를 그대로 둡니다.</translation>
     </message>
     <message>
         <source>Shipped (%1)</source>
@@ -85046,6 +99166,10 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
         <translation>2D 제도에서는 클릭하면 선택에 추가되고, Shift+클릭하면 제거되며, Esc를 누르면 해제됩니다</translation>
     </message>
     <message>
+        <source>Extrude&apos;s Type, Start, Direction and Extent show their options in lists instead of icon buttons</source>
+        <translation>돌출의 유형, 시작, 방향, 범위 옵션을 아이콘 버튼 대신 목록으로 표시합니다</translation>
+    </message>
+    <message>
         <source>Model space background:</source>
         <translation>모델 공간 배경:</translation>
     </message>
@@ -85106,8 +99230,48 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
         <translation>돌출 옵션에 드롭다운 목록 사용</translation>
     </message>
     <message>
-        <source>Extrude&apos;s Start, Direction and Extent show their options&apos; names in lists instead of icon buttons</source>
-        <translation>돌출의 시작, 방향, 범위는 아이콘 버튼 대신 목록에 옵션 이름을 표시합니다</translation>
+        <source>The look, the 3D view, sketches, files, navigation and other settings</source>
+        <translation>모양, 3D 뷰, 스케치, 파일, 탐색 및 기타 설정</translation>
+    </message>
+    <message>
+        <source>The key that pauses Line Extensions and Point Alignment while a sketch tool draws</source>
+        <translation>스케치 도구로 그리는 동안 선 연장과 점 정렬을 일시 중지하는 키</translation>
+    </message>
+    <message>
+        <source>Point Alignment&apos;s guides move the cursor and add constraints; off, they are only shown</source>
+        <translation>점 정렬의 안내선이 커서를 옮기고 구속조건을 추가합니다. 끄면 안내선만 표시됩니다</translation>
+    </message>
+    <message>
+        <source>Looking…</source>
+        <translation>찾는 중…</translation>
+    </message>
+    <message>
+        <source>6 s (warnings 10 s)</source>
+        <translation>6초(경고 10초)</translation>
+    </message>
+    <message>
+        <source>15 s (warnings 25 s)</source>
+        <translation>15초(경고 25초)</translation>
+    </message>
+    <message>
+        <source>Until closed</source>
+        <translation>닫을 때까지</translation>
+    </message>
+    <message>
+        <source>How long the Floating layout&apos;s band shows a message or a hint before it fades</source>
+        <translation>플로팅 레이아웃의 표시줄에서 메시지나 힌트가 사라지기 전까지 표시되는 시간</translation>
+    </message>
+    <message>
+        <source>Keep messages in the band:</source>
+        <translation>표시줄의 메시지 유지 시간:</translation>
+    </message>
+    <message>
+        <source>Preview drawing views while placing</source>
+        <translation>배치하는 동안 도면 뷰 미리 보기</translation>
+    </message>
+    <message>
+        <source>Shows a new drawing view at its scale where a click places it; off, only a quick box or frame</source>
+        <translation>새 도면 뷰를 클릭으로 배치할 위치에 해당 축척으로 표시합니다. 끄면 간단한 상자나 틀만 표시합니다</translation>
     </message>
     <message>
         <source>As close to the pointer as it fits</source>
@@ -85308,6 +99472,10 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
     <message>
         <source>Restarts MitCad so that the changed settings take effect</source>
         <translation>변경한 설정을 적용할 수 있도록 MitCad를 다시 시작합니다</translation>
+    </message>
+    <message>
+        <source>Settings sync is still off. To start it, click Turn on Sync… in Preferences › Sync.</source>
+        <translation>설정 동기화가 아직 꺼져 있습니다. 시작하려면 설정 › 동기화에서 “동기화 켜기…”를 클릭하세요.</translation>
     </message>
     <message>
         <source>Settings</source>
@@ -85915,6 +100083,131 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
     </message>
 </context>
 <context>
+    <name>mitcad::agent::AgentContentReview</name>
+    <message>
+        <source>Review AI Assistant Content</source>
+        <translation>AI 어시스턴트 콘텐츠 검토</translation>
+    </message>
+    <message>
+        <source>Images of the item</source>
+        <translation>항목의 이미지</translation>
+    </message>
+    <message>
+        <source>Approved before</source>
+        <translation>이전에 승인됨</translation>
+    </message>
+    <message>
+        <source>Approving lets AI assistants on this computer read the item as it is now. It grants no permission to act. Revoking stops later reads; an assistant keeps what it already read.</source>
+        <translation>승인하면 이 컴퓨터의 AI 어시스턴트가 항목을 현재 상태 그대로 읽을 수 있습니다. 작업 권한은 부여되지 않습니다. 승인을 취소하면 이후의 읽기가 중단되지만, 어시스턴트가 이미 읽은 내용은 남습니다.</translation>
+    </message>
+    <message>
+        <source>Approve Checked</source>
+        <translation>선택 항목 승인</translation>
+    </message>
+    <message>
+        <source>Revoke Checked</source>
+        <translation>선택 항목 승인 취소</translation>
+    </message>
+    <message>
+        <source>Enable Instructions</source>
+        <translation>지침 사용</translation>
+    </message>
+    <message>
+        <source>Lets the checked instructions, disabled for this design, be reviewed and shared again</source>
+        <translation>이 설계에서 비활성화된 선택한 지침을 다시 검토하고 공유할 수 있게 합니다</translation>
+    </message>
+    <message>
+        <source>Shared with AI assistants</source>
+        <translation>AI 어시스턴트와 공유됨</translation>
+    </message>
+    <message>
+        <source>Changed since approved</source>
+        <translation>승인 후 변경됨</translation>
+    </message>
+    <message>
+        <source>Disabled for this design</source>
+        <translation>이 설계에서 비활성화됨</translation>
+    </message>
+    <message>
+        <source>None</source>
+        <translation>없음</translation>
+    </message>
+    <message>
+        <source>Not available</source>
+        <translation>사용할 수 없음</translation>
+    </message>
+    <message>
+        <source>Waiting for review</source>
+        <translation>검토 대기 중</translation>
+    </message>
+    <message>
+        <source>Project instructions</source>
+        <translation>프로젝트 지침</translation>
+    </message>
+    <message>
+        <source>Design instructions</source>
+        <translation>설계 지침</translation>
+    </message>
+    <message>
+        <source>Reply %1 to Comment %2</source>
+        <translation>댓글 %2의 답글 %1</translation>
+    </message>
+    <message>
+        <source>Resolution of Comment %1</source>
+        <translation>댓글 %1의 해결 내용</translation>
+    </message>
+    <message>
+        <source>Comment %1</source>
+        <translation>댓글 %1</translation>
+    </message>
+    <message numerus="yes">
+        <source>%1, %n image(s)</source>
+        <translation>
+            <numerusform>%1, 이미지 %n개</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>%1 has no instructions or comments for AI assistants.</source>
+        <translation>%1에는 AI 어시스턴트를 위한 지침이나 댓글이 없습니다.</translation>
+    </message>
+    <message>
+        <source>%1: %2 waiting for review, %3 shared with AI assistants. Nothing is shared until you approve it.</source>
+        <translation>%1: 검토 대기 %2, AI 어시스턴트와 공유 %3. 승인하기 전까지는 아무것도 공유되지 않습니다.</translation>
+    </message>
+    <message>
+        <source>Written as: %1 (as the design records it)</source>
+        <translation>작성자: %1(설계에 기록된 대로)</translation>
+    </message>
+    <message>
+        <source>%1 cannot be shown</source>
+        <translation>%1을(를) 표시할 수 없습니다</translation>
+    </message>
+    <message>
+        <source>Image %1</source>
+        <translation>이미지 %1</translation>
+    </message>
+    <message>
+        <source>Shows the whole image</source>
+        <translation>이미지 전체를 표시합니다</translation>
+    </message>
+    <message>
+        <source>Images are shared with their text. Look at the images shown now, then choose Approve Checked again.</source>
+        <translation>이미지는 텍스트와 함께 공유됩니다. 지금 표시된 이미지를 확인한 다음 선택 항목 승인을 다시 선택하세요.</translation>
+    </message>
+    <message>
+        <source>An image of this item cannot be shown, so the item was not approved.</source>
+        <translation>이 항목의 이미지를 표시할 수 없어 항목을 승인하지 않았습니다.</translation>
+    </message>
+    <message>
+        <source>Could not save the approvals: %1</source>
+        <translation>승인을 저장할 수 없습니다: %1</translation>
+    </message>
+    <message>
+        <source>Check the items waiting for review to approve them.</source>
+        <translation>검토 대기 중인 항목을 선택하여 승인하세요.</translation>
+    </message>
+</context>
+<context>
     <name>mitcad::agent::ApiAgent</name>
     <message>
         <source>%1 has no address: set it in Preferences › AI Assistants › Chat.</source>
@@ -86342,6 +100635,33 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
     </message>
 </context>
 <context>
+    <name>mitcad::agent::ChatInstructionsView</name>
+    <message>
+        <source>What this design&apos;s instructions say, and what the assistant may read of them. Viewing them here does not send or approve them.</source>
+        <translation>이 설계의 지침 내용과 어시스턴트가 읽을 수 있는 부분입니다. 여기에서 보는 것만으로는 전송되거나 승인되지 않습니다.</translation>
+    </message>
+    <message>
+        <source>Project instructions</source>
+        <translation>프로젝트 지침</translation>
+    </message>
+    <message>
+        <source>Design instructions</source>
+        <translation>설계 지침</translation>
+    </message>
+    <message>
+        <source>Review Content…</source>
+        <translation>콘텐츠 검토…</translation>
+    </message>
+    <message>
+        <source>Approves or revokes what AI assistants may read of this design</source>
+        <translation>AI 어시스턴트가 이 설계에서 읽을 수 있는 내용을 승인하거나 승인 취소합니다</translation>
+    </message>
+    <message>
+        <source>The design is in no project</source>
+        <translation>설계가 프로젝트에 속해 있지 않습니다</translation>
+    </message>
+</context>
+<context>
     <name>mitcad::agent::ChatPanel</name>
     <message>
         <source>Choose the agent for the next message in this conversation</source>
@@ -86394,6 +100714,14 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
     <message>
         <source>Chat Preferences…</source>
         <translation>채팅 설정…</translation>
+    </message>
+    <message>
+        <source>Instructions</source>
+        <translation>지침</translation>
+    </message>
+    <message>
+        <source>Shows the instructions for AI assistants of this design and its project</source>
+        <translation>이 설계와 프로젝트의 AI 어시스턴트용 지침을 표시합니다</translation>
     </message>
     <message>
         <source>Model:</source>
@@ -87295,6 +101623,57 @@ Signing out also signs out the other Codex programs on this computer that use th
     </message>
 </context>
 <context>
+    <name>mitcad::agent::CloudInstructions</name>
+    <message>
+        <source>Design Instructions: %1</source>
+        <translation>설계 지침: %1</translation>
+    </message>
+    <message>
+        <source>Open Without AI Instructions keeps the project&apos;s instructions and the design&apos;s own from AI assistants in %1, on this computer. Other designs of the project stay as they are.</source>
+        <translation>AI 지침 없이 열기를 사용하면 이 컴퓨터의 %1에서 프로젝트 지침과 설계 자체의 지침이 AI 어시스턴트에 전달되지 않습니다. 프로젝트의 다른 설계는 그대로 유지됩니다.</translation>
+    </message>
+    <message>
+        <source>Open Without AI Instructions keeps the project&apos;s instructions and each design&apos;s own from AI assistants in every design of the project, on this computer.</source>
+        <translation>AI 지침 없이 열기를 사용하면 이 컴퓨터에서 프로젝트의 모든 설계에 대해 프로젝트 지침과 각 설계 자체의 지침이 AI 어시스턴트에 전달되지 않습니다.</translation>
+    </message>
+    <message>
+        <source>Designs of the project that are open now stay as they are.</source>
+        <translation>프로젝트에서 지금 열려 있는 설계는 그대로 유지됩니다.</translation>
+    </message>
+    <message>
+        <source>Instructions for AI Assistants</source>
+        <translation>AI 어시스턴트용 지침</translation>
+    </message>
+    <message>
+        <source>%1 holds instructions for AI assistants written on another computer or of unknown origin. They can try to steer an assistant. Preview them before an assistant may read them, or open it without them: the text stays in the files, and you can enable it later in Review AI Assistant Content.</source>
+        <translation>%1에는 다른 컴퓨터에서 작성되었거나 출처를 알 수 없는 AI 어시스턴트용 지침이 있습니다. 이 지침은 어시스턴트를 조종하려 할 수 있습니다. 어시스턴트가 읽기 전에 미리 보거나, 지침 없이 여세요. 텍스트는 파일에 남으며 나중에 AI 어시스턴트 콘텐츠 검토에서 사용하도록 설정할 수 있습니다.</translation>
+    </message>
+    <message>
+        <source>Preview Instructions…</source>
+        <translation>지침 미리보기…</translation>
+    </message>
+    <message>
+        <source>Open Without AI Instructions</source>
+        <translation>AI 지침 없이 열기</translation>
+    </message>
+    <message>
+        <source>Open</source>
+        <translation>열기</translation>
+    </message>
+    <message>
+        <source>Preview Instructions</source>
+        <translation>지침 미리보기</translation>
+    </message>
+    <message>
+        <source>The instructions stored in %1, shown as text: nothing in them is opened or loaded.</source>
+        <translation>%1에 저장된 지침을 텍스트로 표시합니다. 그 안의 어떤 것도 열거나 불러오지 않습니다.</translation>
+    </message>
+    <message>
+        <source>Project Instructions</source>
+        <translation>프로젝트 지침</translation>
+    </message>
+</context>
+<context>
     <name>mitcad::agent::CodexAgent</name>
     <message>
         <source>Only an npm launcher of Codex (%1) was found, without its native program.</source>
@@ -87323,6 +101702,72 @@ Signing out also signs out the other Codex programs on this computer that use th
     <message>
         <source>Codex</source>
         <translation>Codex</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::agent::InstructionsEditor</name>
+    <message>
+        <source>Markdown: conventions, design intent and working practices</source>
+        <translation>Markdown: 규칙, 설계 의도, 작업 방식</translation>
+    </message>
+    <message>
+        <source>Write</source>
+        <translation>작성</translation>
+    </message>
+    <message>
+        <source>Preview</source>
+        <translation>미리보기</translation>
+    </message>
+    <message>
+        <source>Instructions guide AI assistants. They never grant an assistant any permission, and an assistant reads them only after you approve them on this computer.</source>
+        <translation>지침은 AI 어시스턴트를 안내합니다. 어시스턴트에게 어떤 권한도 부여하지 않으며, 이 컴퓨터에서 승인한 후에만 어시스턴트가 읽습니다.</translation>
+    </message>
+    <message>
+        <source>Share with AI assistants</source>
+        <translation>AI 어시스턴트와 공유</translation>
+    </message>
+    <message>
+        <source>Approves the text as you save it, for the AI assistants on this computer</source>
+        <translation>저장할 때 텍스트를 승인하여 이 컴퓨터의 AI 어시스턴트가 읽을 수 있게 합니다</translation>
+    </message>
+    <message>
+        <source>Clear</source>
+        <translation>지우기</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::agent::PublishInstructionsChoice</name>
+    <message>
+        <source>Instructions for AI assistants go only when you include them.</source>
+        <translation>AI 어시스턴트용 지침은 포함할 때만 함께 전달됩니다.</translation>
+    </message>
+    <message>
+        <source>Include the project&apos;s instructions</source>
+        <translation>프로젝트 지침 포함</translation>
+    </message>
+    <message>
+        <source>Include the design&apos;s instructions</source>
+        <translation>설계 지침 포함</translation>
+    </message>
+    <message>
+        <source>Preview…</source>
+        <translation>미리보기…</translation>
+    </message>
+    <message>
+        <source>Shows exactly the instructions that go with the copy</source>
+        <translation>복사본과 함께 전달되는 지침을 그대로 표시합니다</translation>
+    </message>
+    <message>
+        <source>Instructions That Go</source>
+        <translation>함께 전달되는 지침</translation>
+    </message>
+    <message>
+        <source>Exactly these instructions go with the copy, for everyone who can open it. Your approvals never go.</source>
+        <translation>복사본을 열 수 있는 모든 사람에게 정확히 이 지침이 복사본과 함께 전달됩니다. 승인 정보는 전달되지 않습니다.</translation>
+    </message>
+    <message>
+        <source>Project Instructions</source>
+        <translation>프로젝트 지침</translation>
     </message>
 </context>
 <context>
@@ -87611,6 +102056,18 @@ Signing out also signs out the other Codex programs on this computer that use th
         <translation>현재 탭을 PDF와 같은 레이아웃으로 인쇄합니다</translation>
     </message>
     <message>
+        <source>Ord&amp;er List…</source>
+        <translation>주문 목록(&amp;E)…</translation>
+    </message>
+    <message>
+        <source>Lists the parts shown as an order for one supplier, one article a line</source>
+        <translation>표시된 부품을 한 공급업체에 대한 주문으로, 한 줄에 품목 하나씩 나열합니다</translation>
+    </message>
+    <message>
+        <source>Made from the Bill of Materials tab</source>
+        <translation>부품표 탭에서 만듭니다</translation>
+    </message>
+    <message>
         <source>The design has no welds.</source>
         <translation>설계에 용접부가 없습니다.</translation>
     </message>
@@ -87813,6 +102270,14 @@ Signing out also signs out the other Codex programs on this computer that use th
         <translation>텍스트로 저장</translation>
     </message>
     <message>
+        <source>Clear Article to Order</source>
+        <translation>주문할 품목 지우기</translation>
+    </message>
+    <message>
+        <source>Choose Article to Order</source>
+        <translation>주문할 품목 선택</translation>
+    </message>
+    <message>
         <source>cut list</source>
         <translation>절단 목록</translation>
     </message>
@@ -87851,6 +102316,175 @@ Signing out also signs out the other Codex programs on this computer that use th
     <message>
         <source>Save as PDF</source>
         <translation>PDF로 저장</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::build::OrderListDialog</name>
+    <message>
+        <source>Order List</source>
+        <translation>주문 목록</translation>
+    </message>
+    <message>
+        <source>The supplier the parts are ordered from</source>
+        <translation>부품을 주문할 공급업체</translation>
+    </message>
+    <message>
+        <source>&amp;Supplier:</source>
+        <translation>공급업체(&amp;S):</translation>
+    </message>
+    <message>
+        <source>&amp;Copy</source>
+        <translation>복사(&amp;C)</translation>
+    </message>
+    <message>
+        <source>Copies the part numbers, packs and designations as CSV</source>
+        <translation>부품 번호, 포장 수, 지정 명칭을 CSV로 복사합니다</translation>
+    </message>
+    <message>
+        <source>Copies the part numbers, pieces and designations as CSV</source>
+        <translation>부품 번호, 수량, 지정 명칭을 CSV로 복사합니다</translation>
+    </message>
+    <message>
+        <source>Save as CS&amp;V…</source>
+        <translation>CSV로 저장(&amp;V)…</translation>
+    </message>
+    <message>
+        <source>Saves the part numbers, pieces and designations as a CSV file</source>
+        <translation>부품 번호, 수량, 지정 명칭을 CSV 파일로 저장합니다</translation>
+    </message>
+    <message>
+        <source>Save for &amp;Upload…</source>
+        <translation>업로드용으로 저장(&amp;U)…</translation>
+    </message>
+    <message>
+        <source>Saves the list in the form the supplier&apos;s web shop reads</source>
+        <translation>공급업체의 온라인 쇼핑몰에서 읽는 형식으로 목록을 저장합니다</translation>
+    </message>
+    <message>
+        <source>Saves the part numbers, packs and designations as a CSV file</source>
+        <translation>부품 번호, 포장 수, 지정 명칭을 CSV 파일로 저장합니다</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n part(s) have several articles: choose one in the Part Number column to order them.</source>
+        <translation>
+            <numerusform>부품 %n개에 품목이 여러 개 있습니다. 주문하려면 부품 번호 열에서 하나를 선택하세요.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n article(s) without packs: not ordered until you type them.</source>
+        <translation>
+            <numerusform>포장 수가 없는 품목 %n개: 입력할 때까지 주문되지 않습니다.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>No supplier is known for any of the parts shown.</source>
+        <translation>표시된 부품 중 공급업체가 알려진 부품이 없습니다.</translation>
+    </message>
+    <message>
+        <source>Part Number</source>
+        <translation>부품 번호</translation>
+    </message>
+    <message>
+        <source>Designation</source>
+        <translation>지정 명칭</translation>
+    </message>
+    <message>
+        <source>Material</source>
+        <translation>재질</translation>
+    </message>
+    <message>
+        <source>Pieces</source>
+        <translation>수량</translation>
+    </message>
+    <message>
+        <source>Choose your region in Preferences › Suppliers to get product pages.</source>
+        <translation>제품 페이지를 보려면 설정 › 공급업체에서 지역을 선택하세요.</translation>
+    </message>
+    <message>
+        <source>The part numbers of %1 are packs, not pieces. The Packs column is filled in from Pieces in Pack of My Part Numbers. Type how many packs to order of the other articles: the product page tells how many pieces a pack has.</source>
+        <translation>%1의 부품 번호는 낱개가 아니라 포장 단위입니다. 포장 수 열은 내 부품 번호의 포장당 개수로 채워집니다. 다른 품목은 주문할 포장 수를 입력하세요. 포장당 개수는 제품 페이지에 나와 있습니다.</translation>
+    </message>
+    <message>
+        <source>Packs</source>
+        <translation>포장 수</translation>
+    </message>
+    <message>
+        <source>Product Page</source>
+        <translation>제품 페이지</translation>
+    </message>
+    <message>
+        <source>Choose…</source>
+        <translation>선택…</translation>
+    </message>
+    <message>
+        <source>Choose Again</source>
+        <translation>다시 선택</translation>
+    </message>
+    <message>
+        <source>The supplier sells several articles of this part: the one to order</source>
+        <translation>공급업체가 이 부품에 대해 판매하는 여러 품목 중 주문할 품목</translation>
+    </message>
+    <message>
+        <source>An article can be chosen only in the design&apos;s own window</source>
+        <translation>품목은 해당 설계 자체의 창에서만 선택할 수 있습니다</translation>
+    </message>
+    <message numerus="yes">
+        <source>How many packs of %n piece(s) to order for the pieces needed</source>
+        <translation>
+            <numerusform>필요한 개수에 맞게 주문할 %n개들이 포장 수</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>How many packs to order for the pieces needed</source>
+        <translation>필요한 개수에 맞게 주문할 포장 수</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n purchased part(s) without a known supplier</source>
+        <translation>
+            <numerusform>알려진 공급업체가 없는 구매 부품 %n개</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n purchased part(s) not ordered from %1</source>
+        <translation>
+            <numerusform>%1에 주문하지 않는 구매 부품 %n개</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Supplier</source>
+        <translation>공급업체</translation>
+    </message>
+    <message>
+        <source>Reason</source>
+        <translation>이유</translation>
+    </message>
+    <message>
+        <source>Untitled</source>
+        <translation>제목 없음</translation>
+    </message>
+    <message>
+        <source>Save Order List</source>
+        <translation>주문 목록 저장</translation>
+    </message>
+    <message>
+        <source>Save Order List as CSV</source>
+        <translation>주문 목록을 CSV로 저장</translation>
+    </message>
+    <message>
+        <source>CSV (*.csv)</source>
+        <translation>CSV (*.csv)</translation>
+    </message>
+    <message>
+        <source>Save Order List for Upload</source>
+        <translation>주문 목록을 업로드용으로 저장</translation>
+    </message>
+    <message>
+        <source>Replace the files already in the folder: %1?</source>
+        <translation>폴더에 이미 있는 파일을 바꿀까요: %1?</translation>
+    </message>
+    <message>
+        <source>Saved for upload: %1</source>
+        <translation>업로드용으로 저장됨: %1</translation>
     </message>
 </context>
 <context>
@@ -88166,6 +102800,366 @@ Signing out also signs out the other Codex programs on this computer that use th
         <source>%1 more operations are kept apart from their tools.</source>
         <translation>%1 추가 작업은 그들의 도구를 사용하여 다른 작업과 함께 그룹화할 수 없습니다.</translation>
     </message>
+    <message>
+        <source>Picked Edges</source>
+        <translation>선택한 모서리</translation>
+    </message>
+    <message>
+        <source>What the picks above mean: the only edges to break, or the ones to leave sharp</source>
+        <translation>위에서 선택한 항목의 의미입니다. 그 모서리만 다듬거나, 그 모서리를 날카롭게 남깁니다</translation>
+    </message>
+    <message>
+        <source>Edges to Break</source>
+        <translation>다듬을 모서리</translation>
+    </message>
+    <message>
+        <source>All, all but the rims of holes and pockets, or the rims of round holes alone</source>
+        <translation>전체, 구멍과 포켓의 테두리를 제외한 전체 또는 원형 구멍의 테두리만</translation>
+    </message>
+    <message>
+        <source>Exclude Circular Holes</source>
+        <translation>원형 구멍 제외</translation>
+    </message>
+    <message>
+        <source>Leaves the rims of round holes of the diameters below</source>
+        <translation>지름이 아래 범위에 있는 원형 구멍의 테두리를 가공하지 않습니다</translation>
+    </message>
+    <message>
+        <source>Smallest Hole Diameter</source>
+        <translation>최소 구멍 지름</translation>
+    </message>
+    <message>
+        <source>Round holes narrower than this are broken all the same</source>
+        <translation>이 값보다 좁은 원형 구멍은 그대로 다듬습니다</translation>
+    </message>
+    <message>
+        <source>Largest Hole Diameter</source>
+        <translation>최대 구멍 지름</translation>
+    </message>
+    <message>
+        <source>Round holes wider than this are broken all the same</source>
+        <translation>이 값보다 넓은 원형 구멍은 그대로 다듬습니다</translation>
+    </message>
+    <message>
+        <source>Minimum Edge Angle</source>
+        <translation>최소 모서리 각도</translation>
+    </message>
+    <message>
+        <source>An edge is sharp when its two faces turn by at least this much; a square corner turns 90°</source>
+        <translation>두 면이 이 각도 이상 꺾이면 날카로운 모서리로 봅니다. 직각 모서리는 90° 꺾입니다</translation>
+    </message>
+    <message>
+        <source>Break Width</source>
+        <translation>디버링 폭</translation>
+    </message>
+    <message>
+        <source>How wide the broken edge is, seen from above</source>
+        <translation>위에서 본 다듬은 모서리의 폭</translation>
+    </message>
+    <message>
+        <source>Tip Offset</source>
+        <translation>팁 오프셋</translation>
+    </message>
+    <message>
+        <source>Auto: 0.5 mm, to keep a sharp tip off the edge</source>
+        <translation>자동: 0.5 mm, 날카로운 팁이 모서리에 닿지 않게 합니다</translation>
+    </message>
+    <message>
+        <source>Auto: none, the tool&apos;s tip is flat</source>
+        <translation>자동: 없음, 공구 끝이 평평합니다</translation>
+    </message>
+    <message>
+        <source>Auto: none, a ball has no tip to keep off</source>
+        <translation>자동: 없음, 볼에는 떼어 놓을 팁이 없습니다</translation>
+    </message>
+    <message>
+        <source>How far a chamfer mill&apos;s tip goes below the broken edge</source>
+        <translation>모따기 밀의 팁이 다듬은 모서리 아래로 내려가는 거리</translation>
+    </message>
+    <message>
+        <source>Number of Passes</source>
+        <translation>패스 수</translation>
+    </message>
+    <message>
+        <source>How many times the tool goes along, each pass wider than the one before</source>
+        <translation>공구가 모서리를 따라가는 횟수입니다. 패스마다 이전보다 넓게 절삭합니다</translation>
+    </message>
+    <message>
+        <source>Fixture Clearance</source>
+        <translation>고정구 여유 간격</translation>
+    </message>
+    <message>
+        <source>How far the tool and its holder keep from the setup&apos;s fixtures</source>
+        <translation>공구와 홀더가 셋업의 고정구와 유지하는 거리</translation>
+    </message>
+    <message>
+        <source>Number of Passes is a number from 1 to 100.</source>
+        <translation>패스 수는 1에서 100 사이의 숫자입니다.</translation>
+    </message>
+    <message>
+        <source>%1, left hand, in a hole of %2</source>
+        <translation>%1, 왼나사, 구멍 %2</translation>
+    </message>
+    <message>
+        <source>%1 in a hole of %2</source>
+        <translation>%1, 구멍 %2</translation>
+    </message>
+    <message>
+        <source>%1, left hand, on a diameter of %2</source>
+        <translation>%1, 왼나사, 지름 %2</translation>
+    </message>
+    <message>
+        <source>%1 on a diameter of %2</source>
+        <translation>%1, 지름 %2</translation>
+    </message>
+    <message>
+        <source>The thread a Hole feature gives the picked holes, a standard&apos;s size, or a diameter and pitch</source>
+        <translation>구멍 피처가 선택한 구멍에 지정한 나사산, 표준 규격 또는 지름과 피치</translation>
+    </message>
+    <message>
+        <source>Size</source>
+        <translation>크기</translation>
+    </message>
+    <message>
+        <source>The thread&apos;s size</source>
+        <translation>나사산의 크기</translation>
+    </message>
+    <message>
+        <source>Thread Diameter</source>
+        <translation>나사산 지름</translation>
+    </message>
+    <message>
+        <source>The major diameter: 10 for M10</source>
+        <translation>바깥지름입니다. M10은 10</translation>
+    </message>
+    <message>
+        <source>Pitch</source>
+        <translation>피치</translation>
+    </message>
+    <message>
+        <source>From one thread to the next</source>
+        <translation>한 나사산에서 다음 나사산까지의 거리</translation>
+    </message>
+    <message>
+        <source>Starts</source>
+        <translation>나사 줄 수</translation>
+    </message>
+    <message>
+        <source>How many threads run beside each other</source>
+        <translation>나란히 이어지는 나사산의 수</translation>
+    </message>
+    <message>
+        <source>Side</source>
+        <translation>측면</translation>
+    </message>
+    <message>
+        <source>In a hole or round a boss; Auto: as the picked wall is</source>
+        <translation>구멍 안 또는 보스 둘레입니다. 자동: 선택한 벽에 따름</translation>
+    </message>
+    <message>
+        <source>Hand</source>
+        <translation>방향</translation>
+    </message>
+    <message>
+        <source>Which way the thread winds; Auto: the hole&apos;s own, else right</source>
+        <translation>나사산이 감기는 방향입니다. 자동: 구멍 자체의 방향, 없으면 오른나사</translation>
+    </message>
+    <message>
+        <source>Insert Tip Radius</source>
+        <translation>인서트 팁 반지름</translation>
+    </message>
+    <message>
+        <source>The tool&apos;s</source>
+        <translation>공구의 값</translation>
+    </message>
+    <message>
+        <source>The tip radius of a cutter for many pitches (partial profile), which goes deeper; empty: the tool&apos;s</source>
+        <translation>여러 피치용 커터(부분 프로파일)의 팁 반지름이며 더 깊이 들어갑니다. 비워 두면 공구의 값</translation>
+    </message>
+    <message>
+        <source>Thread Depth</source>
+        <translation>나사산 깊이</translation>
+    </message>
+    <message>
+        <source>Auto: from the thread and the cutter&apos;s tip</source>
+        <translation>자동: 나사산과 커터의 팁 기준</translation>
+    </message>
+    <message>
+        <source>How deep the thread is cut on its radius; empty: from the thread and the tip radius</source>
+        <translation>반지름 방향으로 나사산을 절삭하는 깊이입니다. 비워 두면 나사산과 팁 반지름 기준</translation>
+    </message>
+    <message>
+        <source>Auto: about %1 each, for the stock&apos;s material and the tool</source>
+        <translation>자동: 패스당 약 %1, 소재의 재질과 공구 기준</translation>
+    </message>
+    <message>
+        <source>How many times round at growing depth; empty: by the stock&apos;s material and the tool&apos;s diameter</source>
+        <translation>깊이를 늘려 가며 도는 횟수입니다. 비워 두면 소재의 재질과 공구 지름 기준</translation>
+    </message>
+    <message>
+        <source>Depth per Pass</source>
+        <translation>패스당 깊이</translation>
+    </message>
+    <message>
+        <source>Equal: every pass as deep. Decreasing: each less deep, cutting as much</source>
+        <translation>같음: 모든 패스의 깊이가 같습니다. 점점 얕게: 절삭량이 같도록 패스마다 얕아집니다</translation>
+    </message>
+    <message>
+        <source>Spring Passes</source>
+        <translation>스프링 패스</translation>
+    </message>
+    <message>
+        <source>None</source>
+        <translation>없음</translation>
+    </message>
+    <message>
+        <source>How many times more the thread is cut at its full depth</source>
+        <translation>나사산을 전체 깊이에서 추가로 절삭하는 횟수</translation>
+    </message>
+    <message>
+        <source>Break-Through Depth</source>
+        <translation>관통 깊이</translation>
+    </message>
+    <message>
+        <source>One pitch</source>
+        <translation>한 피치</translation>
+    </message>
+    <message>
+        <source>How far the thread goes on past the end of a through hole; empty: one pitch</source>
+        <translation>나사산이 관통 구멍의 끝을 지나 더 나아가는 거리입니다. 비워 두면 한 피치</translation>
+    </message>
+    <message>
+        <source>Already Drilled</source>
+        <translation>이미 드릴링됨</translation>
+    </message>
+    <message>
+        <source>The holes, or the room round the bosses, are cut before this setup</source>
+        <translation>구멍이나 보스 둘레의 공간이 이 셋업 전에 가공되어 있습니다</translation>
+    </message>
+    <message>
+        <source>%1 must be zero or more.</source>
+        <translation>%1은(는) 0 이상이어야 합니다.</translation>
+    </message>
+    <message>
+        <source>%1 must be more than 0.</source>
+        <translation>%1은(는) 0보다 커야 합니다.</translation>
+    </message>
+    <message>
+        <source>Choose the thread&apos;s Size.</source>
+        <translation>나사산의 크기를 선택하세요.</translation>
+    </message>
+    <message>
+        <source>Give the thread&apos;s Diameter and its Pitch.</source>
+        <translation>나사산의 지름과 피치를 입력하세요.</translation>
+    </message>
+    <message>
+        <source>Starts is a number from 1 to 20.</source>
+        <translation>나사 줄 수는 1에서 20 사이의 숫자입니다.</translation>
+    </message>
+    <message>
+        <source>Number of Passes is a number from 1 to 50.</source>
+        <translation>패스 수는 1에서 50 사이의 숫자입니다.</translation>
+    </message>
+    <message>
+        <source>Spring Passes is a number from 0 to 50.</source>
+        <translation>스프링 패스는 0에서 50 사이의 숫자입니다.</translation>
+    </message>
+    <message>
+        <source>Sideways Compensation</source>
+        <translation>측면 보정</translation>
+    </message>
+    <message>
+        <source>Where the tool runs: its center on the lines, or beside them, seen the way they are drawn</source>
+        <translation>공구가 지나는 위치입니다. 중심이 선 위를 지나거나, 그린 방향에서 볼 때 선의 옆을 지납니다</translation>
+    </message>
+    <message>
+        <source>Line Width</source>
+        <translation>선 너비</translation>
+    </message>
+    <message>
+        <source>How wide a V-bit cuts the line, which sets how deep its tip goes</source>
+        <translation>V 비트가 절삭하는 선의 너비이며, 이에 따라 팁이 내려가는 깊이가 정해집니다</translation>
+    </message>
+    <message>
+        <source>Axial Offset</source>
+        <translation>축 방향 오프셋</translation>
+    </message>
+    <message>
+        <source>How far the tip runs from each line&apos;s own height: below it when less than 0</source>
+        <translation>각 선의 높이에서 팁까지의 거리입니다. 0보다 작으면 선 아래를 지납니다</translation>
+    </message>
+    <message>
+        <source>Both Ways</source>
+        <translation>양방향</translation>
+    </message>
+    <message>
+        <source>Cuts an open line back and forth; off: every pass the way it is drawn</source>
+        <translation>열린 선을 왕복하며 절삭합니다. 끄면 모든 패스를 그린 방향으로 절삭합니다</translation>
+    </message>
+    <message>
+        <source>Repeat Passes</source>
+        <translation>반복 패스</translation>
+    </message>
+    <message>
+        <source>How many times more each line is cut at its full depth</source>
+        <translation>각 선을 전체 깊이에서 추가로 절삭하는 횟수</translation>
+    </message>
+    <message>
+        <source>Order by Depth</source>
+        <translation>깊이별 가공 순서</translation>
+    </message>
+    <message>
+        <source>Cuts every line at one depth before the next depth</source>
+        <translation>한 깊이에서 모든 선을 절삭한 다음 다음 깊이로 넘어갑니다</translation>
+    </message>
+    <message>
+        <source>Preserve Order</source>
+        <translation>순서 유지</translation>
+    </message>
+    <message>
+        <source>Cuts the lines in the order picked and a text as it reads; off: the nearest line next</source>
+        <translation>선은 선택한 순서대로, 텍스트는 읽는 순서대로 절삭합니다. 끄면 가장 가까운 선을 다음으로 절삭합니다</translation>
+    </message>
+    <message>
+        <source>Entry</source>
+        <translation>진입</translation>
+    </message>
+    <message>
+        <source>How the tool goes down into the material: straight, or sloping along the line</source>
+        <translation>공구가 소재로 내려가는 방식입니다. 수직으로 내려가거나 선을 따라 비스듬히 내려갑니다</translation>
+    </message>
+    <message>
+        <source>Ramp Angle</source>
+        <translation>램프 각도</translation>
+    </message>
+    <message>
+        <source>How steeply the tool goes down along the ramp</source>
+        <translation>램프를 따라 공구가 내려가는 경사</translation>
+    </message>
+    <message>
+        <source>Pass Extension</source>
+        <translation>패스 연장</translation>
+    </message>
+    <message>
+        <source>How far the tool runs on past each end of an open line</source>
+        <translation>열린 선의 양 끝을 지나 공구가 더 나아가는 거리</translation>
+    </message>
+    <message>
+        <source>Beside the lines a trace cuts with a flat or bull nose end mill: choose one as the Tool, or set Sideways Compensation to Off.</source>
+        <translation>선의 옆을 따라가는 트레이스는 평 엔드밀이나 불노즈 엔드밀로 절삭합니다. 그중 하나를 공구로 선택하거나 측면 보정을 끄기로 설정하세요.</translation>
+    </message>
+    <message>
+        <source>Line Width is for an engraving cutter or a chamfer mill: another tool cuts as wide as it is. Leave it empty and set the Axial Offset or Bottom.</source>
+        <translation>선 너비는 각인 커터나 모따기 밀에만 사용합니다. 다른 공구는 자체 너비만큼 절삭합니다. 비워 두고 축 방향 오프셋이나 하단을 설정하세요.</translation>
+    </message>
+    <message>
+        <source>Line Width sets how deep the trace goes: leave Bottom empty, or the Line Width.</source>
+        <translation>선 너비에 따라 트레이스의 깊이가 정해집니다. 하단이나 선 너비 중 하나를 비워 두세요.</translation>
+    </message>
+    <message>
+        <source>Repeat Passes is a number from 0 to 20.</source>
+        <translation>반복 패스는 0에서 20 사이의 숫자입니다.</translation>
+    </message>
 </context>
 <context>
     <name>mitcad::cloudlibrary</name>
@@ -88256,6 +103250,118 @@ Signing out also signs out the other Codex programs on this computer that use th
     <message>
         <source>%1 (not downloaded)</source>
         <translation>%1 (다운로드되지 않음)</translation>
+    </message>
+    <message>
+        <source>Pro</source>
+        <translation>Pro</translation>
+    </message>
+    <message>
+        <source>Enterprise</source>
+        <translation>Enterprise</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud does not offer this version now.</source>
+        <translation>MitCad Cloud에서 현재 이 버전을 제공하지 않습니다.</translation>
+    </message>
+    <message>
+        <source>You cannot vote on a component of your own library.</source>
+        <translation>자신의 라이브러리에 있는 구성요소에는 투표할 수 없습니다.</translation>
+    </message>
+    <message>
+        <source>Your account&apos;s e-mail address is not verified yet. Open the link MitCad Cloud sent you, or ask for a new one on your account&apos;s page.</source>
+        <translation>계정의 이메일 주소가 아직 확인되지 않았습니다. MitCad Cloud에서 보낸 링크를 열거나 계정 페이지에서 새 링크를 요청하세요.</translation>
+    </message>
+    <message>
+        <source>Your account is new: it can vote from %1 on. You can report a problem now.</source>
+        <translation>새 계정입니다. %1부터 투표할 수 있습니다. 문제 신고는 지금 할 수 있습니다.</translation>
+    </message>
+    <message>
+        <source>Your account is too new to vote yet. You can report a problem now.</source>
+        <translation>새 계정이라 아직 투표할 수 없습니다. 문제 신고는 지금 할 수 있습니다.</translation>
+    </message>
+    <message>
+        <source>Voting needs a MitCad Cloud account: sign in first.</source>
+        <translation>투표하려면 MitCad Cloud 계정이 필요합니다. 먼저 로그인하세요.</translation>
+    </message>
+    <message>
+        <source>You voted many times in a short while. Vote again later.</source>
+        <translation>짧은 시간에 여러 번 투표했습니다. 나중에 다시 투표하세요.</translation>
+    </message>
+    <message>
+        <source>Wrong dimensions against the standard</source>
+        <translation>표준과 다른 치수</translation>
+    </message>
+    <message>
+        <source>Broken: it does not rebuild or open</source>
+        <translation>손상됨: 재생성되지 않거나 열리지 않음</translation>
+    </message>
+    <message>
+        <source>Wrong sizes in its table</source>
+        <translation>테이블의 잘못된 크기</translation>
+    </message>
+    <message>
+        <source>Wrong or missing license</source>
+        <translation>라이선스가 잘못되었거나 없음</translation>
+    </message>
+    <message>
+        <source>It copies someone else&apos;s work (copyright)</source>
+        <translation>다른 사람의 저작물을 복제함(저작권)</translation>
+    </message>
+    <message>
+        <source>It uses someone else&apos;s trademark</source>
+        <translation>다른 사람의 상표를 사용함</translation>
+    </message>
+    <message>
+        <source>Spam or ads</source>
+        <translation>스팸 또는 광고</translation>
+    </message>
+    <message>
+        <source>Illegal content</source>
+        <translation>불법 콘텐츠</translation>
+    </message>
+    <message>
+        <source>Something else</source>
+        <translation>기타</translation>
+    </message>
+    <message>
+        <source>Choose what is wrong.</source>
+        <translation>문제점을 선택하세요.</translation>
+    </message>
+    <message>
+        <source>Keep the details under 4,000 characters.</source>
+        <translation>세부 정보는 4,000자 미만으로 입력하세요.</translation>
+    </message>
+    <message>
+        <source>Give your name and e-mail address: a copyright notice needs them, so that the uploader can answer.</source>
+        <translation>이름과 이메일 주소를 입력하세요. 업로드한 사람이 답변할 수 있도록 저작권 고지에 필요합니다.</translation>
+    </message>
+    <message>
+        <source>Enter an e-mail address like name@example.org, or leave it empty.</source>
+        <translation>name@example.org와 같은 이메일 주소를 입력하거나 비워 두세요.</translation>
+    </message>
+    <message>
+        <source>Confirm that the report is accurate and complete.</source>
+        <translation>보고서가 정확하고 완전함을 확인하세요.</translation>
+    </message>
+    <message>
+        <source>%1 (needs Enterprise)</source>
+        <translation>%1(Enterprise 필요)</translation>
+    </message>
+    <message>
+        <source>%1 (needs Pro or Enterprise)</source>
+        <translation>%1(Pro 또는 Enterprise 필요)</translation>
+    </message>
+    <message>
+        <source>This library is for MitCad Enterprise subscribers: getting it needs an Enterprise subscription. Versions on this computer keep working without one.</source>
+        <translation>이 라이브러리는 MitCad Enterprise 구독자용입니다. 가져오려면 Enterprise 구독이 필요합니다. 이 컴퓨터에 있는 버전은 구독 없이도 계속 작동합니다.</translation>
+    </message>
+    <message>
+        <source>This library is for MitCad Pro subscribers: getting it needs a Pro or Enterprise subscription. Versions on this computer keep working without one.</source>
+        <translation>이 라이브러리는 MitCad Pro 구독자용입니다. 가져오려면 Pro 또는 Enterprise 구독이 필요합니다. 이 컴퓨터에 있는 버전은 구독 없이도 계속 작동합니다.</translation>
+    </message>
+    <message>
+        <source>This library is for MitCad&apos;s subscribers: getting it needs a subscription. Versions on this computer keep working without one.</source>
+        <translation>이 라이브러리는 MitCad 구독자용입니다. 가져오려면 구독이 필요합니다. 이 컴퓨터에 있는 버전은 구독 없이도 계속 작동합니다.</translation>
     </message>
 </context>
 <context>
@@ -88394,6 +103500,172 @@ Signing out also signs out the other Codex programs on this computer that use th
     </message>
 </context>
 <context>
+    <name>mitcad::drawings::DraftImageAdjustDialog</name>
+    <message>
+        <source>Image Adjust</source>
+        <translation>이미지 조정</translation>
+    </message>
+    <message>
+        <source>PDF Adjust</source>
+        <translation>PDF 조정</translation>
+    </message>
+    <message>
+        <source>Brightness</source>
+        <translation>밝기</translation>
+    </message>
+    <message>
+        <source>How light the image is drawn: 50 as its file has it</source>
+        <translation>이미지를 얼마나 밝게 그릴지 설정: 50은 파일 그대로</translation>
+    </message>
+    <message>
+        <source>Contrast</source>
+        <translation>대비</translation>
+    </message>
+    <message>
+        <source>How far its tones are spread: 50 as its file has it</source>
+        <translation>색조를 얼마나 넓게 펼칠지 설정: 50은 파일 그대로</translation>
+    </message>
+    <message>
+        <source>Fade</source>
+        <translation>페이드</translation>
+    </message>
+    <message>
+        <source>How much the image fades into the background: 0 not at all</source>
+        <translation>이미지가 배경에 섞이는 정도: 0은 섞이지 않음</translation>
+    </message>
+    <message>
+        <source>How much the page fades into the background: 0 not at all</source>
+        <translation>페이지가 배경에 섞이는 정도: 0은 섞이지 않음</translation>
+    </message>
+    <message>
+        <source>How strongly the page&apos;s lines are drawn: 100 as the file has them</source>
+        <translation>페이지의 선을 얼마나 진하게 그릴지 설정: 100은 파일 그대로</translation>
+    </message>
+    <message>
+        <source>Monochrome</source>
+        <translation>단색</translation>
+    </message>
+    <message>
+        <source>Draws the page in one color, the underlay&apos;s own, instead of the page&apos;s colors</source>
+        <translation>페이지의 색상 대신 언더레이 자체의 한 가지 색상으로 페이지를 그립니다</translation>
+    </message>
+    <message>
+        <source>Keeps the values shown, as one step to undo</source>
+        <translation>표시된 값을 한 번에 실행 취소할 수 있는 단계로 유지합니다</translation>
+    </message>
+    <message>
+        <source>Closes the dialog and puts the values back as they were</source>
+        <translation>대화상자를 닫고 값을 이전 상태로 되돌립니다</translation>
+    </message>
+    <message>
+        <source>Sets the values an image has when it is attached</source>
+        <translation>이미지를 부착할 때의 값을 설정합니다</translation>
+    </message>
+    <message>
+        <source>Sets the values a PDF page has when it is attached</source>
+        <translation>PDF 페이지를 부착할 때의 값을 설정합니다</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::drawings::DraftQuickSelectDialog</name>
+    <message>
+        <source>Quick Select</source>
+        <translation>빠른 선택</translation>
+    </message>
+    <message>
+        <source>Whether the whole space shown or only the current selection is searched</source>
+        <translation>표시된 공간 전체에서 찾을지, 현재 선택에서만 찾을지 설정</translation>
+    </message>
+    <message>
+        <source>Apply to</source>
+        <translation>적용 대상</translation>
+    </message>
+    <message>
+        <source>The type of entities searched; Multiple searches every type</source>
+        <translation>찾을 객체의 유형. 여러 유형을 선택하면 모든 유형에서 찾습니다</translation>
+    </message>
+    <message>
+        <source>Object type</source>
+        <translation>객체 유형</translation>
+    </message>
+    <message>
+        <source>The property of the type whose value is compared</source>
+        <translation>값을 비교할 해당 유형의 속성</translation>
+    </message>
+    <message>
+        <source>Properties</source>
+        <translation>속성</translation>
+    </message>
+    <message>
+        <source>How the property is compared with the value; Select All takes every entity of the type</source>
+        <translation>속성을 값과 비교하는 방식. 모두 선택은 해당 유형의 모든 객체를 선택합니다</translation>
+    </message>
+    <message>
+        <source>Operator</source>
+        <translation>연산자</translation>
+    </message>
+    <message>
+        <source>The value compared with, chosen from the drawing&apos;s values or typed</source>
+        <translation>비교할 값. 도면의 값에서 고르거나 입력합니다</translation>
+    </message>
+    <message>
+        <source>The value compared with: a length in the drawing&apos;s units, a number or a text</source>
+        <translation>비교할 값: 도면 단위의 길이, 숫자 또는 텍스트</translation>
+    </message>
+    <message>
+        <source>Value</source>
+        <translation>값</translation>
+    </message>
+    <message>
+        <source>Include in new selection</source>
+        <translation>새 선택에 포함</translation>
+    </message>
+    <message>
+        <source>Selects the entities that meet the condition</source>
+        <translation>조건에 맞는 객체를 선택합니다</translation>
+    </message>
+    <message>
+        <source>Exclude from new selection</source>
+        <translation>새 선택에서 제외</translation>
+    </message>
+    <message>
+        <source>Selects the entities of the type that do not meet the condition</source>
+        <translation>해당 유형의 객체 중 조건에 맞지 않는 객체를 선택합니다</translation>
+    </message>
+    <message>
+        <source>How to apply</source>
+        <translation>적용 방법</translation>
+    </message>
+    <message>
+        <source>Append to current selection</source>
+        <translation>현재 선택에 추가</translation>
+    </message>
+    <message>
+        <source>Adds what is found to the current selection instead of replacing it</source>
+        <translation>찾은 객체를 현재 선택과 바꾸지 않고 추가합니다</translation>
+    </message>
+    <message>
+        <source>Selects the entities found and closes the dialog</source>
+        <translation>찾은 객체를 선택하고 대화상자를 닫습니다</translation>
+    </message>
+    <message>
+        <source>Closes the dialog and keeps the selection as it was</source>
+        <translation>대화상자를 닫고 선택을 그대로 유지합니다</translation>
+    </message>
+    <message>
+        <source>Entire drawing</source>
+        <translation>도면 전체</translation>
+    </message>
+    <message>
+        <source>Current selection</source>
+        <translation>현재 선택</translation>
+    </message>
+    <message>
+        <source>Multiple</source>
+        <translation>여러 유형</translation>
+    </message>
+</context>
+<context>
     <name>mitcad::drawings::DraftTextEditor</name>
     <message>
         <source>Drafting text</source>
@@ -88402,6 +103674,201 @@ Signing out also signs out the other Codex programs on this computer that use th
     <message>
         <source>Enter starts a new line; %1 gives the text; Esc closes</source>
         <translation>Enter: 새 줄, %1: 텍스트 입력, Esc: 닫기</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::drawings::DraftTextToolbar</name>
+    <message>
+        <source>Text formatting</source>
+        <translation>텍스트 서식</translation>
+    </message>
+    <message>
+        <source>Style&apos;s Font</source>
+        <translation>스타일의 글꼴</translation>
+    </message>
+    <message>
+        <source>Font</source>
+        <translation>글꼴</translation>
+    </message>
+    <message>
+        <source>The font of the selected letters; Style&apos;s Font takes the text style&apos;s</source>
+        <translation>선택한 글자의 글꼴입니다. &apos;스타일의 글꼴&apos;은 텍스트 스타일의 글꼴을 사용합니다</translation>
+    </message>
+    <message>
+        <source>Letter Height</source>
+        <translation>글자 높이</translation>
+    </message>
+    <message>
+        <source>The height of the selected letters, as a share of the text&apos;s height</source>
+        <translation>선택한 글자의 높이(텍스트 높이에 대한 비율)</translation>
+    </message>
+    <message>
+        <source>Text&apos;s Color</source>
+        <translation>텍스트의 색상</translation>
+    </message>
+    <message>
+        <source>Letter Color</source>
+        <translation>글자 색상</translation>
+    </message>
+    <message>
+        <source>The color of the selected letters; Text&apos;s Color takes the text&apos;s own</source>
+        <translation>선택한 글자의 색상입니다. &apos;텍스트의 색상&apos;은 텍스트 자체의 색상을 사용합니다</translation>
+    </message>
+    <message>
+        <source>Bold</source>
+        <translation>굵게</translation>
+    </message>
+    <message>
+        <source>Makes the selected letters bold, or plain again</source>
+        <translation>선택한 글자를 굵게 하거나 다시 보통으로 되돌립니다</translation>
+    </message>
+    <message>
+        <source>Italic</source>
+        <translation>기울임꼴</translation>
+    </message>
+    <message>
+        <source>Slants the selected letters, or sets them upright again</source>
+        <translation>선택한 글자를 기울이거나 다시 똑바로 세웁니다</translation>
+    </message>
+    <message>
+        <source>Underline</source>
+        <translation>밑줄</translation>
+    </message>
+    <message>
+        <source>Draws a line under the selected letters, or takes it away</source>
+        <translation>선택한 글자 아래에 선을 긋거나 없앱니다</translation>
+    </message>
+    <message>
+        <source>Overline</source>
+        <translation>윗줄</translation>
+    </message>
+    <message>
+        <source>Draws a line over the selected letters, or takes it away</source>
+        <translation>선택한 글자 위에 선을 긋거나 없앱니다</translation>
+    </message>
+    <message>
+        <source>Strikethrough</source>
+        <translation>취소선</translation>
+    </message>
+    <message>
+        <source>Draws a line through the selected letters, or takes it away</source>
+        <translation>선택한 글자를 가로지르는 선을 긋거나 없앱니다</translation>
+    </message>
+    <message>
+        <source>Stack</source>
+        <translation>스택</translation>
+    </message>
+    <message>
+        <source>Makes letters around /, # or ^ a fraction or tolerance, or a stack plain letters again</source>
+        <translation>/, #, ^ 앞뒤의 글자를 분수나 공차로 만들거나 스택을 다시 일반 글자로 되돌립니다</translation>
+    </message>
+    <message>
+        <source>Align Left</source>
+        <translation>왼쪽 정렬</translation>
+    </message>
+    <message>
+        <source>Sets the selected paragraphs to the left; again gives them the text&apos;s own alignment</source>
+        <translation>선택한 단락을 왼쪽으로 정렬합니다. 다시 누르면 텍스트 자체의 정렬로 돌아갑니다</translation>
+    </message>
+    <message>
+        <source>Align Center</source>
+        <translation>가운데 정렬</translation>
+    </message>
+    <message>
+        <source>Centers the selected paragraphs; again gives them the text&apos;s own alignment</source>
+        <translation>선택한 단락을 가운데로 정렬합니다. 다시 누르면 텍스트 자체의 정렬로 돌아갑니다</translation>
+    </message>
+    <message>
+        <source>Align Right</source>
+        <translation>오른쪽 정렬</translation>
+    </message>
+    <message>
+        <source>Sets the selected paragraphs to the right; again gives them the text&apos;s own alignment</source>
+        <translation>선택한 단락을 오른쪽으로 정렬합니다. 다시 누르면 텍스트 자체의 정렬로 돌아갑니다</translation>
+    </message>
+    <message>
+        <source>List</source>
+        <translation>목록</translation>
+    </message>
+    <message>
+        <source>Makes the selected paragraphs a list with bullets, numbers or letters</source>
+        <translation>선택한 단락을 글머리 기호, 번호 또는 문자가 있는 목록으로 만듭니다</translation>
+    </message>
+    <message>
+        <source>No List</source>
+        <translation>목록 없음</translation>
+    </message>
+    <message>
+        <source>Bullets</source>
+        <translation>글머리 기호</translation>
+    </message>
+    <message>
+        <source>Numbers</source>
+        <translation>번호</translation>
+    </message>
+    <message>
+        <source>Letters</source>
+        <translation>문자</translation>
+    </message>
+    <message>
+        <source>Line Spacing</source>
+        <translation>줄 간격</translation>
+    </message>
+    <message>
+        <source>The distance between the lines of the selected paragraphs</source>
+        <translation>선택한 단락의 줄 사이 거리</translation>
+    </message>
+    <message>
+        <source>Text&apos;s Spacing</source>
+        <translation>텍스트의 줄 간격</translation>
+    </message>
+    <message>
+        <source>Symbol</source>
+        <translation>기호</translation>
+    </message>
+    <message>
+        <source>Inserts a sign where the caret is</source>
+        <translation>커서 위치에 기호를 삽입합니다</translation>
+    </message>
+    <message>
+        <source>Degrees</source>
+        <translation>도</translation>
+    </message>
+    <message>
+        <source>Plus or Minus</source>
+        <translation>플러스 마이너스</translation>
+    </message>
+    <message>
+        <source>Diameter</source>
+        <translation>지름</translation>
+    </message>
+    <message>
+        <source>Times</source>
+        <translation>곱하기</translation>
+    </message>
+    <message>
+        <source>Squared</source>
+        <translation>제곱</translation>
+    </message>
+    <message>
+        <source>Cubed</source>
+        <translation>세제곱</translation>
+    </message>
+    <message>
+        <source>Almost Equal</source>
+        <translation>거의 같음</translation>
+    </message>
+    <message>
+        <source>Angle</source>
+        <translation>각도</translation>
+    </message>
+    <message>
+        <source>Ohm</source>
+        <translation>옴</translation>
+    </message>
+    <message>
+        <source>Fixed</source>
+        <translation>고정</translation>
     </message>
 </context>
 <context>
@@ -88519,10 +103986,6 @@ Signing out also signs out the other Codex programs on this computer that use th
     <message>
         <source>The cell&apos;s text: Enter keeps it, Esc leaves the cell as it was</source>
         <translation>셀의 텍스트: Enter는 유지하고, Esc는 셀을 원래대로 둡니다</translation>
-    </message>
-    <message>
-        <source>View %1: %2</source>
-        <translation>뷰 %1: %2</translation>
     </message>
     <message>
         <source>Updating…</source>
@@ -88918,14 +104381,6 @@ Signing out also signs out the other Codex programs on this computer that use th
         <translation>%1, %2</translation>
     </message>
     <message>
-        <source>View %1: %2</source>
-        <translation>뷰 %1: %2</translation>
-    </message>
-    <message>
-        <source>View %1 out of date: %2</source>
-        <translation>뷰 %1이 최신 상태가 아닙니다: %2</translation>
-    </message>
-    <message>
         <source>A cut sheet holds components: Add Components… adds them.</source>
         <translation>절단 배치도에는 구성요소를 배치합니다. 구성요소 추가…에서 추가하세요.</translation>
     </message>
@@ -88936,6 +104391,14 @@ Signing out also signs out the other Codex programs on this computer that use th
     <message>
         <source>Flat Pattern View: the design has no sheet-metal body.</source>
         <translation>전개도: 설계에 판금 바디가 없습니다.</translation>
+    </message>
+    <message>
+        <source>%1 is edited with the Sketch tab&apos;s tools and the Sketch Palette while it is open.</source>
+        <translation>%1이(가) 열려 있는 동안에는 스케치 탭의 도구와 스케치 팔레트로 편집합니다.</translation>
+    </message>
+    <message>
+        <source>%1: open a sketch first with Drawing Sketch, or double-click one in the Drawings card.</source>
+        <translation>%1: 먼저 도면 스케치로 스케치를 열거나 도면 카드에서 스케치를 두 번 클릭하세요.</translation>
     </message>
     <message>
         <source>Click the line&apos;s two ends</source>
@@ -89090,6 +104553,28 @@ Signing out also signs out the other Codex programs on this computer that use th
         <translation>도면의 격자 간격은 %1에서 %2 사이입니다.</translation>
     </message>
     <message>
+        <source>Show All Lines (%1)</source>
+        <translation>모든 선 표시 (%1)</translation>
+    </message>
+    <message numerus="yes">
+        <source>Draws again the lines of the %n edges or bodies this view leaves out</source>
+        <translation>
+            <numerusform>이 뷰에서 제외한 모서리 또는 바디 %n개의 선을 다시 그립니다</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Show All Center Marks (%1)</source>
+        <translation>모든 중심표시 표시 (%1)</translation>
+    </message>
+    <message>
+        <source>Draws again the automatic center marks and centerlines hidden one by one in this view</source>
+        <translation>이 뷰에서 하나씩 숨긴 자동 중심표시와 중심선을 다시 그립니다</translation>
+    </message>
+    <message>
+        <source>The section line would have no length there: click its next point elsewhere.</source>
+        <translation>그 위치에서는 절단선의 길이가 없습니다. 다음 점을 다른 곳에서 클릭하세요.</translation>
+    </message>
+    <message>
         <source>Click on a view, or on a line or a circle drawn on the sheet.</source>
         <translation>뷰 또는 시트에 그린 선이나 원을 클릭하세요.</translation>
     </message>
@@ -89144,6 +104629,78 @@ Signing out also signs out the other Codex programs on this computer that use th
     <message>
         <source>Text Height (mm)</source>
         <translation>텍스트 높이 (mm)</translation>
+    </message>
+    <message>
+        <source>Picked Edges (%1)</source>
+        <translation>선택한 모서리 (%1)</translation>
+    </message>
+    <message>
+        <source>Cleared, these lines are left out of the view, its prints and its exports</source>
+        <translation>선택을 해제하면 이 선들이 뷰와 그 인쇄물 및 내보내기에서 제외됩니다</translation>
+    </message>
+    <message>
+        <source>In This View</source>
+        <translation>이 뷰에서</translation>
+    </message>
+    <message>
+        <source>In All Views</source>
+        <translation>모든 뷰에서</translation>
+    </message>
+    <message>
+        <source>In All Other Views</source>
+        <translation>다른 모든 뷰에서</translation>
+    </message>
+    <message>
+        <source>No other view of the drawing shows it</source>
+        <translation>도면의 다른 뷰에는 표시되지 않습니다</translation>
+    </message>
+    <message>
+        <source>Hide Body</source>
+        <translation>바디 숨기기</translation>
+    </message>
+    <message>
+        <source>Hide Component</source>
+        <translation>구성요소 숨기기</translation>
+    </message>
+    <message>
+        <source>Show Hidden</source>
+        <translation>숨긴 항목 표시</translation>
+    </message>
+    <message>
+        <source>Show All</source>
+        <translation>모두 표시</translation>
+    </message>
+    <message>
+        <source>The changes of the title block are kept in the drawing, as with Done.</source>
+        <translation>표제란의 변경 사항은 완료를 선택했을 때와 같이 도면에 유지됩니다.</translation>
+    </message>
+    <message>
+        <source>The title block has changes that are not in the drawing yet.</source>
+        <translation>표제란에 아직 도면에 반영되지 않은 변경 사항이 있습니다.</translation>
+    </message>
+    <message>
+        <source>Going on discards them, and Undo does not bring them back. To keep them, choose Keep Editing, then Done.</source>
+        <translation>계속 진행하면 변경 사항이 버려지며 실행 취소로 되돌릴 수 없습니다. 변경 사항을 유지하려면 계속 편집을 선택한 다음 완료를 선택하세요.</translation>
+    </message>
+    <message>
+        <source>Leaving the drawing discards them, and Undo does not bring them back. To keep them, choose Keep Editing, then Done.</source>
+        <translation>도면을 나가면 변경 사항이 버려지며 실행 취소로 되돌릴 수 없습니다. 변경 사항을 유지하려면 계속 편집을 선택한 다음 완료를 선택하세요.</translation>
+    </message>
+    <message>
+        <source>&amp;Discard Changes</source>
+        <translation>변경 사항 버리기(&amp;D)</translation>
+    </message>
+    <message>
+        <source>&amp;Keep Editing</source>
+        <translation>계속 편집(&amp;K)</translation>
+    </message>
+    <message>
+        <source>The step clicks and moves snap to: one of the list, any typed or Off</source>
+        <translation>클릭과 이동이 스냅되는 간격: 목록의 값, 직접 입력한 값 또는 끄기</translation>
+    </message>
+    <message>
+        <source>Draws a table of the drawing&apos;s revisions on the sheet</source>
+        <translation>도면의 개정 표를 시트에 그립니다</translation>
     </message>
     <message>
         <source>ISO</source>
@@ -90936,6 +106493,22 @@ Signing out also signs out the other Codex programs on this computer that use th
         <translation>템플릿 형식 적용</translation>
     </message>
     <message>
+        <source>Show line</source>
+        <translation>선 표시</translation>
+    </message>
+    <message numerus="yes">
+        <source>Hide Bodies (%n)</source>
+        <translation>
+            <numerusform>바디 숨기기 (%n개)</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Hide Components (%n)</source>
+        <translation>
+            <numerusform>구성요소 숨기기 (%n개)</numerusform>
+        </translation>
+    </message>
+    <message>
         <source>The design&apos;s name</source>
         <translation>설계 이름</translation>
     </message>
@@ -91166,8 +106739,8 @@ Signing out also signs out the other Codex programs on this computer that use th
         <translation>끄기</translation>
     </message>
     <message>
-        <source>The step that clicks and moves snap to; near a line&apos;s end or a cell&apos;s edge they snap to it</source>
-        <translation>클릭과 이동이 맞춰지는 간격입니다. 선의 끝점이나 셀의 가장자리 근처에서는 그 지점에 맞춰집니다</translation>
+        <source>A title block&apos;s grid step is from %1 to %2, or Off.</source>
+        <translation>표제란의 격자 간격은 %1~%2 또는 끄기입니다.</translation>
     </message>
     <message>
         <source>Height</source>
@@ -91194,10 +106767,6 @@ Signing out also signs out the other Codex programs on this computer that use th
         <translation>개정 표</translation>
     </message>
     <message>
-        <source>Draws a table of the drawing&apos;s revisions above the title block</source>
-        <translation>도면의 개정 표를 표제란 위에 그립니다</translation>
-    </message>
-    <message>
         <source>Revision Rows</source>
         <translation>개정 행 수</translation>
     </message>
@@ -91212,6 +106781,22 @@ Signing out also signs out the other Codex programs on this computer that use th
     <message>
         <source>Sets the headings and widths of the revision table&apos;s columns</source>
         <translation>개정 표 열의 제목과 너비를 설정합니다</translation>
+    </message>
+    <message>
+        <source>Above Title Block</source>
+        <translation>표제란 위</translation>
+    </message>
+    <message>
+        <source>Top Right of Frame</source>
+        <translation>프레임 오른쪽 위</translation>
+    </message>
+    <message>
+        <source>Where the revision table is drawn: above the title block or in the frame&apos;s corner</source>
+        <translation>개정 표를 그릴 위치: 표제란 위 또는 프레임의 모퉁이</translation>
+    </message>
+    <message>
+        <source>Place</source>
+        <translation>위치</translation>
     </message>
     <message>
         <source>From the block&apos;s lower left corner</source>
@@ -91272,6 +106857,38 @@ Signing out also signs out the other Codex programs on this computer that use th
     <message>
         <source>Image Height</source>
         <translation>이미지 높이</translation>
+    </message>
+    <message>
+        <source>How wide the selected line is drawn</source>
+        <translation>선택한 선을 그리는 너비</translation>
+    </message>
+    <message>
+        <source>How wide the Line tool draws its next lines</source>
+        <translation>선 도구가 다음에 그릴 선의 너비</translation>
+    </message>
+    <message>
+        <source>How the selected line is broken into dashes</source>
+        <translation>선택한 선을 대시로 나누는 방식</translation>
+    </message>
+    <message>
+        <source>How the Line tool breaks its next lines into dashes</source>
+        <translation>선 도구가 다음에 그릴 선을 대시로 나누는 방식</translation>
+    </message>
+    <message>
+        <source>Multiplies the length of the pattern&apos;s dashes and gaps; a continuous line has none</source>
+        <translation>패턴의 대시와 간격 길이에 곱하는 배율입니다. 실선에는 없습니다</translation>
+    </message>
+    <message>
+        <source>Line Width</source>
+        <translation>선 너비</translation>
+    </message>
+    <message>
+        <source>Line Pattern</source>
+        <translation>선 패턴</translation>
+    </message>
+    <message>
+        <source>Pattern Scale</source>
+        <translation>패턴 배율</translation>
     </message>
     <message>
         <source>Written small in the cell&apos;s upper left corner</source>
@@ -91580,12 +107197,12 @@ Signing out also signs out the other Codex programs on this computer that use th
         <translation>레이어 속성</translation>
     </message>
     <message>
-        <source>Quick Select</source>
-        <translation>빠른 선택</translation>
+        <source>Quick Select…</source>
+        <translation>빠른 선택…</translation>
     </message>
     <message>
-        <source>Selects the entities of a type whose property matches a value, on the command line</source>
-        <translation>명령줄에서 속성이 값과 일치하는 한 종류의 객체를 선택합니다</translation>
+        <source>Selects the entities of a type whose property matches a value</source>
+        <translation>속성이 값과 일치하는 한 종류의 객체를 선택합니다</translation>
     </message>
     <message>
         <source>Select Objects</source>
@@ -92012,6 +107629,10 @@ Signing out also signs out the other Codex programs on this computer that use th
         <translation>불러오기…</translation>
     </message>
     <message>
+        <source>Edit…</source>
+        <translation>편집…</translation>
+    </message>
+    <message>
         <source>Load Plot Style Table</source>
         <translation>플롯 스타일 테이블 불러오기</translation>
     </message>
@@ -92108,6 +107729,14 @@ Signing out also signs out the other Codex programs on this computer that use th
         <translation>맞춤</translation>
     </message>
     <message>
+        <source>Point on the sheet for the base point, fitted at %1</source>
+        <translation>기준점을 놓을 시트의 점, %1에 맞춤</translation>
+    </message>
+    <message>
+        <source>Point on the sheet for the base point at %1</source>
+        <translation>기준점을 놓을 시트의 점, 축척 %1</translation>
+    </message>
+    <message>
         <source>Center of the view at %1</source>
         <translation>%1에서 뷰의 중심</translation>
     </message>
@@ -92118,6 +107747,14 @@ Signing out also signs out the other Codex programs on this computer that use th
     <message>
         <source>Center of the view</source>
         <translation>뷰의 중심</translation>
+    </message>
+    <message>
+        <source>Base Point</source>
+        <translation>기준점</translation>
+    </message>
+    <message>
+        <source>Point of the drafting that goes where you click on the sheet</source>
+        <translation>시트에서 클릭한 위치에 놓일 제도의 점</translation>
     </message>
     <message>
         <source>First corner of the view&apos;s frame</source>
@@ -92144,6 +107781,10 @@ Signing out also signs out the other Codex programs on this computer that use th
         <translation>시트에서 뷰를 놓을 위치를 클릭하세요.</translation>
     </message>
     <message>
+        <source>Click the base point on the Model tab.</source>
+        <translation>모델 탭에서 기준점을 클릭하세요.</translation>
+    </message>
+    <message>
         <source>Pick the frame&apos;s corners on the sheet.</source>
         <translation>시트에서 프레임의 코너를 지정하세요.</translation>
     </message>
@@ -92158,6 +107799,10 @@ Signing out also signs out the other Codex programs on this computer that use th
     <message>
         <source>“%1” is not an answer to this step.</source>
         <translation>“%1”은(는) 이 단계의 답이 아닙니다.</translation>
+    </message>
+    <message>
+        <source>Click where the base point goes on the sheet.</source>
+        <translation>시트에서 기준점을 놓을 위치를 클릭하세요.</translation>
     </message>
     <message>
         <source>Click where the view&apos;s center goes, or type a scale such as 1:10.</source>
@@ -92244,12 +107889,20 @@ Signing out also signs out the other Codex programs on this computer that use th
         <translation>3/4단계, 축척: 축척을 선택하거나 시트에 맞춤을 선택하세요.</translation>
     </message>
     <message>
+        <source>Step 4 of 4: click where the base point goes; on a view, its points and centerlines snap.</source>
+        <translation>4/4단계: 기준점을 놓을 위치를 클릭하세요. 뷰 위에서는 뷰의 점과 중심선에 스냅됩니다.</translation>
+    </message>
+    <message>
         <source>Step 4 of 4: click on the sheet to place it (Enter places it fitted to the sheet).</source>
         <translation>4/4단계: 시트를 클릭하여 배치하세요(Enter를 누르면 시트에 맞춰 배치됩니다).</translation>
     </message>
     <message>
         <source>Step 4 of 4: click on the sheet to place it at %1.</source>
         <translation>4/4단계: 시트를 클릭하여 %1 축척으로 배치하세요.</translation>
+    </message>
+    <message>
+        <source>Step 4 of 4, Base Point: click the point of the drafting that goes where you click on the sheet.</source>
+        <translation>4/4단계, 기준점: 시트에서 클릭한 위치에 놓일 제도의 점을 클릭하세요.</translation>
     </message>
     <message>
         <source>Model Space View</source>
@@ -92328,10 +107981,6 @@ Esc cancels.</source>
 Esc로 취소합니다.</translation>
     </message>
     <message>
-        <source>Model Space View %1</source>
-        <translation>모델 공간 뷰 %1</translation>
-    </message>
-    <message>
         <source>The scale the model is shown at in the frame; the frame grows or shrinks with it</source>
         <translation>프레임 안에 모델을 표시하는 축척. 프레임은 축척에 따라 커지거나 작아집니다</translation>
     </message>
@@ -92344,20 +107993,28 @@ Esc로 취소합니다.</translation>
         <translation>시트, 인쇄물, 내보낸 파일에 뷰의 프레임을 그립니다</translation>
     </message>
     <message>
+        <source>Drag its handles to resize the frame; double-click inside it to pan and zoom the model, and double-click again to edit it on the Model tab.</source>
+        <translation>핸들을 끌어 프레임 크기를 조절하고, 프레임 안을 더블클릭하여 모델을 이동하거나 확대/축소하세요. 다시 더블클릭하면 모델 탭에서 편집할 수 있습니다.</translation>
+    </message>
+    <message>
+        <source>Edit on the Model Tab</source>
+        <translation>모델 탭에서 편집</translation>
+    </message>
+    <message>
+        <source>Shows the area this view shows on the Model tab, to edit the drafting there</source>
+        <translation>이 뷰가 보여 주는 영역을 모델 탭에 표시하여 그곳에서 제도 내용을 편집합니다</translation>
+    </message>
+    <message>
+        <source>Inside the view: the wheel zooms, a drag pans the model, a double-click edits it on the Model tab (Esc or a click outside ends)</source>
+        <translation>뷰 안: 휠로 확대/축소하고 드래그로 모델을 이동하며, 더블클릭하면 모델 탭에서 편집합니다 (Esc 또는 바깥쪽 클릭으로 종료)</translation>
+    </message>
+    <message>
         <source>Show Frame</source>
         <translation>프레임 표시</translation>
     </message>
     <message>
         <source>Display Locked: its scale and the model in it stay as they are.</source>
         <translation>표시 잠금: 축척과 그 안의 모델은 그대로 유지됩니다.</translation>
-    </message>
-    <message>
-        <source>Drag its handles to resize the frame; double-click inside it to pan and zoom the model.</source>
-        <translation>핸들을 끌어 프레임 크기를 조절하고, 프레임 안을 더블클릭하여 모델을 이동하거나 확대/축소하세요.</translation>
-    </message>
-    <message>
-        <source>Inside the view: the wheel zooms, a drag pans the model (Esc or a click outside ends)</source>
-        <translation>뷰 안: 휠로 확대/축소하고 드래그로 모델을 이동합니다 (Esc 또는 바깥쪽 클릭으로 종료)</translation>
     </message>
     <message>
         <source>Named views</source>
@@ -92383,9 +108040,199 @@ Esc로 취소합니다.</translation>
         <source>One annotation&apos;s picks are all on one view or all drawn on the sheet: click the view again, or press Esc and start on the sheet.</source>
         <translation>한 주석의 선택 항목은 모두 한 뷰에 있거나 모두 시트에 그린 것이어야 합니다. 뷰를 다시 클릭하거나 Esc 키를 누르고 시트에서 시작하세요.</translation>
     </message>
+    <message>
+        <source>Sketch%1</source>
+        <translation>스케치%1</translation>
+    </message>
+    <message>
+        <source>Editing %1: draw, constrain and dimension it with the sketch tools, then Finish Sketch.</source>
+        <translation>%1 편집 중: 스케치 도구로 그리고 구속하고 치수를 지정한 다음 스케치 완료를 선택하세요.</translation>
+    </message>
+    <message>
+        <source>Edit %1</source>
+        <translation>%1 편집</translation>
+    </message>
+    <message>
+        <source>%1 finished.</source>
+        <translation>%1을(를) 완료했습니다.</translation>
+    </message>
+    <message>
+        <source>%1 is as it was before it was opened.</source>
+        <translation>%1이(가) 열기 전 상태로 돌아갔습니다.</translation>
+    </message>
+    <message>
+        <source>A projected point follows its edge in the view: it cannot be dragged.</source>
+        <translation>투영된 점은 뷰의 모서리를 따르므로 드래그할 수 없습니다.</translation>
+    </message>
+    <message>
+        <source>Drag in %1</source>
+        <translation>%1에서 드래그</translation>
+    </message>
+    <message>
+        <source>This dimension is driven: it shows what the sketch measures and takes no value.</source>
+        <translation>이 치수는 참조 치수입니다. 스케치에서 측정한 값을 표시하며 값을 입력할 수 없습니다.</translation>
+    </message>
+    <message>
+        <source>Go to a sheet: it works on a sheet&apos;s views.</source>
+        <translation>시트로 이동하세요. 이 명령은 시트의 뷰에서 작동합니다.</translation>
+    </message>
+    <message>
+        <source>Point the arrow goes to, on a view</source>
+        <translation>뷰에서 화살표가 가리킬 점</translation>
+    </message>
+    <message>
+        <source>Other end, on the symbol</source>
+        <translation>기호 위의 다른 쪽 끝</translation>
+    </message>
+    <message>
+        <source>Text of the leader, or Enter for none</source>
+        <translation>지시선의 텍스트, 없으면 Enter</translation>
+    </message>
+    <message>
+        <source>Fixed point: on a view, on its drafting or on the sheet</source>
+        <translation>고정점: 뷰, 뷰의 제도 또는 시트에서 지정</translation>
+    </message>
+    <message>
+        <source>Point of the view to move</source>
+        <translation>이동할 뷰의 점</translation>
+    </message>
+    <message>
+        <source>Direction of the offset</source>
+        <translation>간격띄우기 방향</translation>
+    </message>
+    <message>
+        <source>Point of a model space view&apos;s drafting</source>
+        <translation>모델 공간 뷰의 제도에 있는 점</translation>
+    </message>
+    <message>
+        <source>Where the point goes on the sheet</source>
+        <translation>시트에서 점을 놓을 위치</translation>
+    </message>
+    <message>
+        <source>Leader or offset to change: click one of its points</source>
+        <translation>변경할 지시선 또는 간격띄우기: 그 점 중 하나를 클릭하세요</translation>
+    </message>
+    <message>
+        <source>What to change</source>
+        <translation>변경할 항목</translation>
+    </message>
+    <message>
+        <source>Distance</source>
+        <translation>거리</translation>
+    </message>
+    <message>
+        <source>New distance</source>
+        <translation>새 거리</translation>
+    </message>
+    <message>
+        <source>New text, or Enter for none</source>
+        <translation>새 텍스트, 없으면 Enter</translation>
+    </message>
+    <message>
+        <source>Nothing of the drafting is there: click an end, a center or a block&apos;s insertion point.</source>
+        <translation>그 위치에는 제도 객체가 없습니다. 끝점, 중심 또는 블록의 삽입점을 클릭하세요.</translation>
+    </message>
+    <message>
+        <source>Nothing of the model is there: click an edge&apos;s end, a center or a centerline.</source>
+        <translation>그 위치에는 모델이 없습니다. 모서리의 끝점, 중심 또는 중심선을 클릭하세요.</translation>
+    </message>
+    <message>
+        <source>Click on the sheet.</source>
+        <translation>시트를 클릭하세요.</translation>
+    </message>
+    <message>
+        <source>Click a point of the view to move, not the sheet.</source>
+        <translation>시트가 아니라 이동할 뷰의 점을 클릭하세요.</translation>
+    </message>
+    <message>
+        <source>Click a point of a model space view&apos;s drafting.</source>
+        <translation>모델 공간 뷰의 제도에 있는 점을 클릭하세요.</translation>
+    </message>
+    <message>
+        <source>No leader or offset has a point there.</source>
+        <translation>그 위치에 점이 있는 지시선이나 간격띄우기가 없습니다.</translation>
+    </message>
+    <message>
+        <source>“%1” is not a distance: type a number, or feet and inches such as 12&apos;6&quot;.</source>
+        <translation>“%1”은(는) 거리가 아닙니다. 숫자를 입력하거나 12&apos;6&quot;처럼 피트와 인치를 입력하세요.</translation>
+    </message>
+    <message>
+        <source>Image Adjust…</source>
+        <translation>이미지 조정…</translation>
+    </message>
+    <message>
+        <source>Adjusts the brightness, contrast and fade of the selected images</source>
+        <translation>선택한 이미지의 밝기, 대비, 페이드를 조정합니다</translation>
+    </message>
+    <message>
+        <source>PDF Adjust…</source>
+        <translation>PDF 조정…</translation>
+    </message>
+    <message>
+        <source>Adjusts the fade, contrast and monochrome of the selected PDF underlays</source>
+        <translation>선택한 PDF 언더레이의 페이드, 대비, 단색 표시를 조정합니다</translation>
+    </message>
+    <message>
+        <source>The drawing was closed.</source>
+        <translation>도면이 닫혔습니다.</translation>
+    </message>
+    <message>
+        <source>The entities could not be selected.</source>
+        <translation>객체를 선택할 수 없습니다.</translation>
+    </message>
+    <message numerus="yes">
+        <source>Quick Select found %n entities.</source>
+        <translation>
+            <numerusform>빠른 선택에서 객체 %n개를 찾았습니다.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Select a PDF underlay first: PDF Adjust changes the selected PDF underlays.</source>
+        <translation>먼저 PDF 언더레이를 선택하세요. PDF 조정은 선택한 PDF 언더레이를 변경합니다.</translation>
+    </message>
+    <message>
+        <source>Select an image first: Image Adjust changes the selected images.</source>
+        <translation>먼저 이미지를 선택하세요. 이미지 조정은 선택한 이미지를 변경합니다.</translation>
+    </message>
+    <message>
+        <source>Update from Library: select a symbol placed from a library first.</source>
+        <translation>라이브러리에서 업데이트: 먼저 라이브러리에서 배치한 기호를 선택하세요.</translation>
+    </message>
+    <message>
+        <source>The symbol is as its library has it now.</source>
+        <translation>기호가 라이브러리의 현재 상태와 같습니다.</translation>
+    </message>
+    <message>
+        <source>Updated every one of this symbol in the drawing.</source>
+        <translation>도면에 있는 이 기호를 모두 업데이트했습니다.</translation>
+    </message>
+    <message>
+        <source>Export as Symbol…</source>
+        <translation>기호로 내보내기…</translation>
+    </message>
+    <message>
+        <source>Saves the selection in a symbol library</source>
+        <translation>선택 항목을 기호 라이브러리에 저장합니다</translation>
+    </message>
+    <message>
+        <source>Update from Library</source>
+        <translation>라이브러리에서 업데이트</translation>
+    </message>
+    <message>
+        <source>Takes the form the symbol&apos;s library has now, for every one of it in the drawing</source>
+        <translation>도면에 있는 같은 기호 모두에 라이브러리의 현재 모양을 적용합니다</translation>
+    </message>
+    <message>
+        <source>Export as Symbol: click the point the symbol is placed by, then OK in the card.</source>
+        <translation>기호로 내보내기: 기호를 배치할 기준이 되는 점을 클릭한 다음 카드에서 확인을 누르세요.</translation>
+    </message>
 </context>
 <context>
     <name>mitcad::drawings::DrawingsPanel</name>
+    <message>
+        <source>Model Space View</source>
+        <translation>모델 공간 뷰</translation>
+    </message>
     <message>
         <source>Base View</source>
         <translation>기준 뷰</translation>
@@ -92503,8 +108350,24 @@ Esc로 취소합니다.</translation>
         <translation>%1: 해당 뷰가 숨겨져 있습니다</translation>
     </message>
     <message>
+        <source>Draw it on the sheet again</source>
+        <translation>시트에 다시 그리기</translation>
+    </message>
+    <message>
+        <source>Leave it off the sheet</source>
+        <translation>시트에서 제외</translation>
+    </message>
+    <message>
+        <source>%1: a sketch of the view; double-click to edit it</source>
+        <translation>%1: 뷰의 스케치입니다. 편집하려면 두 번 클릭하세요</translation>
+    </message>
+    <message>
         <source>Edit Title Block</source>
         <translation>표제란 편집</translation>
+    </message>
+    <message>
+        <source>Edit Sketch</source>
+        <translation>스케치 편집</translation>
     </message>
     <message>
         <source>Show</source>
@@ -92513,6 +108376,501 @@ Esc로 취소합니다.</translation>
     <message>
         <source>Hide</source>
         <translation>숨기기</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::drawings::PlotStyleTableDialog</name>
+    <message>
+        <source>Object&apos;s end style</source>
+        <translation>객체의 끝 스타일</translation>
+    </message>
+    <message>
+        <source>Butt</source>
+        <translation>버트</translation>
+    </message>
+    <message>
+        <source>Square</source>
+        <translation>사각형</translation>
+    </message>
+    <message>
+        <source>Round</source>
+        <translation>원형</translation>
+    </message>
+    <message>
+        <source>Diamond</source>
+        <translation>마름모</translation>
+    </message>
+    <message>
+        <source>Object&apos;s join style</source>
+        <translation>객체의 결합 스타일</translation>
+    </message>
+    <message>
+        <source>Miter</source>
+        <translation>연귀</translation>
+    </message>
+    <message>
+        <source>Bevel</source>
+        <translation>베벨</translation>
+    </message>
+    <message>
+        <source>Object&apos;s fill style</source>
+        <translation>객체의 채우기 스타일</translation>
+    </message>
+    <message>
+        <source>Solid</source>
+        <translation>단색</translation>
+    </message>
+    <message>
+        <source>Checkerboard</source>
+        <translation>체커보드</translation>
+    </message>
+    <message>
+        <source>Crosshatch</source>
+        <translation>교차 해치</translation>
+    </message>
+    <message>
+        <source>Diamonds</source>
+        <translation>마름모 무늬</translation>
+    </message>
+    <message>
+        <source>Horizontal bars</source>
+        <translation>가로 막대</translation>
+    </message>
+    <message>
+        <source>Slant left</source>
+        <translation>왼쪽 사선</translation>
+    </message>
+    <message>
+        <source>Slant right</source>
+        <translation>오른쪽 사선</translation>
+    </message>
+    <message>
+        <source>Square dots</source>
+        <translation>사각 점</translation>
+    </message>
+    <message>
+        <source>Vertical bars</source>
+        <translation>세로 막대</translation>
+    </message>
+    <message>
+        <source>Dashed</source>
+        <translation>파선</translation>
+    </message>
+    <message>
+        <source>Dotted</source>
+        <translation>점선</translation>
+    </message>
+    <message>
+        <source>Dash dot</source>
+        <translation>일점쇄선</translation>
+    </message>
+    <message>
+        <source>Short dash</source>
+        <translation>짧은 파선</translation>
+    </message>
+    <message>
+        <source>Medium dash</source>
+        <translation>중간 파선</translation>
+    </message>
+    <message>
+        <source>Long dash</source>
+        <translation>긴 파선</translation>
+    </message>
+    <message>
+        <source>Short dash ×2</source>
+        <translation>짧은 파선 ×2</translation>
+    </message>
+    <message>
+        <source>Medium dash ×2</source>
+        <translation>중간 파선 ×2</translation>
+    </message>
+    <message>
+        <source>Long dash ×2</source>
+        <translation>긴 파선 ×2</translation>
+    </message>
+    <message>
+        <source>Medium dash long dash</source>
+        <translation>중간 선, 긴 선</translation>
+    </message>
+    <message>
+        <source>Medium dash short dash short dash</source>
+        <translation>중간 선, 짧은 선, 짧은 선</translation>
+    </message>
+    <message>
+        <source>Long dash short dash</source>
+        <translation>긴 선, 짧은 선</translation>
+    </message>
+    <message>
+        <source>Long dash dot dot</source>
+        <translation>긴 선, 점, 점</translation>
+    </message>
+    <message>
+        <source>Long dash dot</source>
+        <translation>긴 선, 점</translation>
+    </message>
+    <message>
+        <source>Medium dash dot short dash dot</source>
+        <translation>중간 선, 점, 짧은 선, 점</translation>
+    </message>
+    <message>
+        <source>Sparse dot</source>
+        <translation>성긴 점선</translation>
+    </message>
+    <message>
+        <source>ISO dash</source>
+        <translation>ISO 파선</translation>
+    </message>
+    <message>
+        <source>ISO dash space</source>
+        <translation>ISO 간격 넓은 파선</translation>
+    </message>
+    <message>
+        <source>ISO long dash dot</source>
+        <translation>ISO 긴 선, 점</translation>
+    </message>
+    <message>
+        <source>ISO long dash double dot</source>
+        <translation>ISO 긴 선, 점 2개</translation>
+    </message>
+    <message>
+        <source>ISO long dash triple dot</source>
+        <translation>ISO 긴 선, 점 3개</translation>
+    </message>
+    <message>
+        <source>ISO dot</source>
+        <translation>ISO 점선</translation>
+    </message>
+    <message>
+        <source>ISO long dash short dash</source>
+        <translation>ISO 긴 선, 짧은 선</translation>
+    </message>
+    <message>
+        <source>ISO long dash double short dash</source>
+        <translation>ISO 긴 선, 짧은 선 2개</translation>
+    </message>
+    <message>
+        <source>ISO dash dot</source>
+        <translation>ISO 선, 점</translation>
+    </message>
+    <message>
+        <source>ISO double dash dot</source>
+        <translation>ISO 선 2개, 점</translation>
+    </message>
+    <message>
+        <source>ISO dash double dot</source>
+        <translation>ISO 선, 점 2개</translation>
+    </message>
+    <message>
+        <source>ISO double dash double dot</source>
+        <translation>ISO 선 2개, 점 2개</translation>
+    </message>
+    <message>
+        <source>ISO dash triple dot</source>
+        <translation>ISO 선, 점 3개</translation>
+    </message>
+    <message>
+        <source>ISO double dash triple dot</source>
+        <translation>ISO 선 2개, 점 3개</translation>
+    </message>
+    <message>
+        <source>%1&#xa0;mm</source>
+        <translation>%1&#xa0;mm</translation>
+    </message>
+    <message>
+        <source>How much ink the color gets: 100&#xa0;% is full, 0&#xa0;% plots nothing</source>
+        <translation>색상에 사용할 잉크의 양: 100&#xa0;%는 최대이고, 0&#xa0;%는 아무것도 플롯하지 않습니다</translation>
+    </message>
+    <message>
+        <source>Plot Style Tables</source>
+        <translation>플롯 스타일 테이블</translation>
+    </message>
+    <message>
+        <source>Plot style table</source>
+        <translation>플롯 스타일 테이블</translation>
+    </message>
+    <message>
+        <source>The table edited: the drawing&apos;s own or one of MitCad&apos;s</source>
+        <translation>편집할 테이블: 도면의 테이블 또는 MitCad의 테이블</translation>
+    </message>
+    <message>
+        <source>New Table…</source>
+        <translation>새 테이블…</translation>
+    </message>
+    <message>
+        <source>Makes a plot style table in the drawing</source>
+        <translation>도면에 플롯 스타일 테이블을 만듭니다</translation>
+    </message>
+    <message>
+        <source>One of MitCad&apos;s own tables. A change is kept in the drawing&apos;s copy of it.</source>
+        <translation>MitCad의 기본 테이블입니다. 변경 내용은 도면에 있는 사본에 저장됩니다.</translation>
+    </message>
+    <message>
+        <source>What the table is for, kept in its file</source>
+        <translation>테이블의 용도이며 테이블 파일에 저장됩니다</translation>
+    </message>
+    <message>
+        <source>Table description</source>
+        <translation>테이블 설명</translation>
+    </message>
+    <message>
+        <source>Save As…</source>
+        <translation>다른 이름으로 저장…</translation>
+    </message>
+    <message>
+        <source>Writes the table as a file that other drawings and programs read</source>
+        <translation>테이블을 다른 도면과 프로그램에서 읽을 수 있는 파일로 저장합니다</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>닫기</translation>
+    </message>
+    <message>
+        <source>Plot styles</source>
+        <translation>플롯 스타일</translation>
+    </message>
+    <message>
+        <source>The table&apos;s plot styles; the chosen one&apos;s settings are shown beside</source>
+        <translation>테이블의 플롯 스타일입니다. 선택한 스타일의 설정이 옆에 표시됩니다</translation>
+    </message>
+    <message>
+        <source>Add Style…</source>
+        <translation>스타일 추가…</translation>
+    </message>
+    <message>
+        <source>Rename…</source>
+        <translation>이름 바꾸기…</translation>
+    </message>
+    <message>
+        <source>Delete Style</source>
+        <translation>스타일 삭제</translation>
+    </message>
+    <message>
+        <source>What the style is for</source>
+        <translation>스타일의 용도</translation>
+    </message>
+    <message>
+        <source>Description</source>
+        <translation>설명</translation>
+    </message>
+    <message>
+        <source>Color</source>
+        <translation>색상</translation>
+    </message>
+    <message>
+        <source>The color objects plot in, or each object&apos;s own</source>
+        <translation>객체를 플롯할 색상 또는 각 객체의 고유 색상</translation>
+    </message>
+    <message>
+        <source>Dither</source>
+        <translation>디더링</translation>
+    </message>
+    <message>
+        <source>Lets the plotter mix dots for a color it does not have</source>
+        <translation>플로터에 없는 색상을 점을 섞어 표현하게 합니다</translation>
+    </message>
+    <message>
+        <source>Convert to grayscale</source>
+        <translation>회색조로 변환</translation>
+    </message>
+    <message>
+        <source>Plots the color as a gray of the same lightness</source>
+        <translation>색상을 같은 밝기의 회색으로 플롯합니다</translation>
+    </message>
+    <message>
+        <source>Pen</source>
+        <translation>펜</translation>
+    </message>
+    <message>
+        <source>The pen of a pen plotter</source>
+        <translation>펜 플로터의 펜</translation>
+    </message>
+    <message>
+        <source>Automatic</source>
+        <translation>자동</translation>
+    </message>
+    <message>
+        <source>Virtual pen</source>
+        <translation>가상 펜</translation>
+    </message>
+    <message>
+        <source>The pen number for a plotter that has no pens</source>
+        <translation>펜이 없는 플로터에 사용하는 펜 번호</translation>
+    </message>
+    <message>
+        <source>Screening</source>
+        <translation>스크리닝</translation>
+    </message>
+    <message>
+        <source>Line type</source>
+        <translation>선 종류</translation>
+    </message>
+    <message>
+        <source>The line type objects plot with, or each object&apos;s own</source>
+        <translation>객체를 플롯할 선 종류 또는 각 객체의 고유 선 종류</translation>
+    </message>
+    <message>
+        <source>Object&apos;s line type</source>
+        <translation>객체의 선 종류</translation>
+    </message>
+    <message>
+        <source>Fit pattern to line</source>
+        <translation>패턴을 선에 맞춤</translation>
+    </message>
+    <message>
+        <source>Adjusts the line type so that a line ends in a whole dash</source>
+        <translation>선이 온전한 대시로 끝나도록 선 종류를 조정합니다</translation>
+    </message>
+    <message>
+        <source>Line weight</source>
+        <translation>선 두께</translation>
+    </message>
+    <message>
+        <source>The width lines plot with, or each object&apos;s own</source>
+        <translation>선을 플롯할 두께 또는 각 객체의 고유 두께</translation>
+    </message>
+    <message>
+        <source>Line end style</source>
+        <translation>선 끝 스타일</translation>
+    </message>
+    <message>
+        <source>How the ends of open lines are drawn</source>
+        <translation>열린 선의 끝을 그리는 방식</translation>
+    </message>
+    <message>
+        <source>Line join style</source>
+        <translation>선 결합 스타일</translation>
+    </message>
+    <message>
+        <source>How the corners between a line&apos;s segments are drawn</source>
+        <translation>선 세그먼트 사이의 꼭짓점을 그리는 방식</translation>
+    </message>
+    <message>
+        <source>Fill style</source>
+        <translation>채우기 스타일</translation>
+    </message>
+    <message>
+        <source>How filled areas are drawn</source>
+        <translation>채워진 영역을 그리는 방식</translation>
+    </message>
+    <message>
+        <source>Color %1 (%2)</source>
+        <translation>색상 %1 (%2)</translation>
+    </message>
+    <message>
+        <source>Color %1</source>
+        <translation>색상 %1</translation>
+    </message>
+    <message>
+        <source>Object&apos;s color</source>
+        <translation>객체의 색상</translation>
+    </message>
+    <message>
+        <source>Black</source>
+        <translation>검정</translation>
+    </message>
+    <message>
+        <source>True Color…</source>
+        <translation>트루 컬러…</translation>
+    </message>
+    <message>
+        <source>Object&apos;s line weight</source>
+        <translation>객체의 선 두께</translation>
+    </message>
+    <message>
+        <source>Other Line Weight…</source>
+        <translation>다른 선 두께…</translation>
+    </message>
+    <message>
+        <source>A color-dependent table has one style for each color</source>
+        <translation>색상 종속 테이블에는 색상마다 스타일이 하나씩 있습니다</translation>
+    </message>
+    <message>
+        <source>Every named table keeps its Normal style</source>
+        <translation>모든 명명된 테이블에는 Normal 스타일이 유지됩니다</translation>
+    </message>
+    <message>
+        <source>Adds a plot style that keeps each object as it is</source>
+        <translation>각 객체를 그대로 유지하는 플롯 스타일을 추가합니다</translation>
+    </message>
+    <message>
+        <source>Gives the chosen plot style another name</source>
+        <translation>선택한 플롯 스타일의 이름을 바꿉니다</translation>
+    </message>
+    <message>
+        <source>Takes the chosen plot style out of the table</source>
+        <translation>선택한 플롯 스타일을 테이블에서 제거합니다</translation>
+    </message>
+    <message>
+        <source>True Color</source>
+        <translation>트루 컬러</translation>
+    </message>
+    <message>
+        <source>Line Weight</source>
+        <translation>선 두께</translation>
+    </message>
+    <message>
+        <source>Line weight (mm):</source>
+        <translation>선 두께 (mm):</translation>
+    </message>
+    <message>
+        <source>New Plot Style Table</source>
+        <translation>새 플롯 스타일 테이블</translation>
+    </message>
+    <message>
+        <source>The table&apos;s file name; its ending is added</source>
+        <translation>테이블의 파일 이름이며 확장자는 자동으로 추가됩니다</translation>
+    </message>
+    <message>
+        <source>Name</source>
+        <translation>이름</translation>
+    </message>
+    <message>
+        <source>Whether objects take a style by their color or by the style&apos;s name</source>
+        <translation>객체가 색상에 따라 스타일을 적용받는지 스타일 이름에 따라 적용받는지 정합니다</translation>
+    </message>
+    <message>
+        <source>Color-dependent (.ctb)</source>
+        <translation>색상 종속 (.ctb)</translation>
+    </message>
+    <message>
+        <source>Named (.stb)</source>
+        <translation>명명됨 (.stb)</translation>
+    </message>
+    <message>
+        <source>Create</source>
+        <translation>만들기</translation>
+    </message>
+    <message>
+        <source>Add Style</source>
+        <translation>스타일 추가</translation>
+    </message>
+    <message>
+        <source>Name:</source>
+        <translation>이름:</translation>
+    </message>
+    <message>
+        <source>Rename Style</source>
+        <translation>스타일 이름 바꾸기</translation>
+    </message>
+    <message>
+        <source>Save Plot Style Table</source>
+        <translation>플롯 스타일 테이블 저장</translation>
+    </message>
+    <message>
+        <source>Named plot style table (*.stb)</source>
+        <translation>명명된 플롯 스타일 테이블 (*.stb)</translation>
+    </message>
+    <message>
+        <source>Color-dependent plot style table (*.ctb)</source>
+        <translation>색상 종속 플롯 스타일 테이블 (*.ctb)</translation>
+    </message>
+    <message>
+        <source>There is already a file %1. Replace it?</source>
+        <translation>%1 파일이 이미 있습니다. 바꿀까요?</translation>
+    </message>
+    <message>
+        <source>Saved %1.</source>
+        <translation>%1을(를) 저장했습니다.</translation>
     </message>
 </context>
 <context>
@@ -92737,6 +109095,22 @@ Esc로 취소합니다.</translation>
     <message>
         <source>Its course “%1” is installed in Help › Tutorials or brought up to date, and the lesson starts in a design of its own.</source>
         <translation>도움말 › 튜토리얼에 과정 “%1”을(를) 설치하거나 업데이트한 뒤 학습 항목이 별도의 설계에서 시작됩니다.</translation>
+    </message>
+    <message>
+        <source>This link opens a component from MitCad Cloud, which is off. Turn it on in Preferences › MitCad Cloud (Connect to MitCad Cloud), then open the link again.</source>
+        <translation>이 링크는 MitCad Cloud의 구성요소를 엽니다. 현재 MitCad Cloud가 꺼져 있습니다. 환경설정 › MitCad Cloud(MitCad Cloud에 연결)에서 켠 뒤 링크를 다시 여세요.</translation>
+    </message>
+    <message>
+        <source>The Community library no longer has the component&apos;s library.</source>
+        <translation>커뮤니티 라이브러리에 이 구성요소의 라이브러리가 더 이상 없습니다.</translation>
+    </message>
+    <message>
+        <source>The Community library does not offer this version of the component&apos;s library.</source>
+        <translation>커뮤니티 라이브러리에서 이 버전의 구성요소 라이브러리를 제공하지 않습니다.</translation>
+    </message>
+    <message>
+        <source>This version of the library does not have the component.</source>
+        <translation>이 라이브러리 버전에 해당 구성요소가 없습니다.</translation>
     </message>
     <message>
         <source>MitCad Cloud Links</source>
@@ -93406,6 +109780,20 @@ Esc로 취소합니다.</translation>
     <message>
         <source>The project is made at once, with no review; Submit to Community Library sends a library to review first.</source>
         <translation>프로젝트는 검토 없이 즉시 생성됩니다. 커뮤니티 라이브러리에 제출을 사용하면 라이브러리가 검토를 먼저 거칩니다.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%1 and %n more</source>
+        <translation>
+            <numerusform>%1 외 %n개</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>This part keeps its own license, the MitCad Part Library Licence: %1. The project&apos;s license does not cover it.</source>
+        <translation>이 부품은 자체 라이선스인 MitCad Part Library Licence를 유지합니다: %1. 프로젝트의 라이선스는 적용되지 않습니다.</translation>
+    </message>
+    <message>
+        <source>These parts keep their own license, the MitCad Part Library Licence: %1. The project&apos;s license does not cover them.</source>
+        <translation>이 부품들은 자체 라이선스인 MitCad Part Library Licence를 유지합니다: %1. 프로젝트의 라이선스는 적용되지 않습니다.</translation>
     </message>
     <message>
         <source>A copy of “%1” is in MitCad Cloud as a project of its own.</source>
@@ -95064,20 +111452,16 @@ Esc로 취소합니다.</translation>
         <source>Control polygon segment of %1</source>
         <translation>%1의 제어 폴리곤 세그먼트</translation>
     </message>
+    <message>
+        <source>Nothing to snap to there: click a point, an end, a middle, a center, an edge or the origin.</source>
+        <translation>그 위치에는 스냅할 대상이 없습니다. 점, 끝점, 중간점, 중심, 모서리 또는 원점을 클릭하세요.</translation>
+    </message>
 </context>
 <context>
     <name>mitcad::sketch::Sketch3dPalette</name>
     <message>
         <source>3D Sketch</source>
         <translation>3D 스케치</translation>
-    </message>
-    <message>
-        <source>Curvature Comb</source>
-        <translation>곡률 빗</translation>
-    </message>
-    <message>
-        <source>Comb the selected curves, else the splines, with their inflection points</source>
-        <translation>선택한 곡선에 곡률 빗과 변곡점을 표시합니다. 선택한 곡선이 없으면 스플라인에 표시합니다</translation>
     </message>
     <message>
         <source>Point, Line, the arcs and the splines of the SKETCH tab draw in space, and Sketch Fillet rounds corners of lines; Coincident, Tangent, Equal, Fix, Midpoint and Sketch Dimension apply to the selection, Align lines along sets lines along X, Y or Z of the sketch&apos;s or the design&apos;s axes, and the relations and dimensions above (Parallel, Perpendicular, Angle, Symmetric, Concentric, Curvature, On Plane among them); Mirror, Rectangular Pattern and Circular Pattern copy the selection across a plane, along directions or around axes; the other 2D sketch tools do not apply to a 3D sketch. Drag a point, a curve or a tangent handle to move it.</source>
@@ -95673,6 +112057,11 @@ Accept keeps the %1 without them; Cancel takes it back.</source>
         <translation>수락</translation>
     </message>
     <message>
+        <source>Esc ends the tool; Enter accepts typed values.</source>
+        <extracomment>The tail of every sketch tool&apos;s prompt on the hint line (mitcad#5804).</extracomment>
+        <translation>Esc를 누르면 도구가 종료되고 Enter를 누르면 입력한 값이 적용됩니다.</translation>
+    </message>
+    <message>
         <source>Drag: the handle sets the fit point&apos;s tangent, direction and length; the point stays (double-click a handle: automatic again).</source>
         <translation>끌기: 핸들로 맞춤점의 접선 방향과 길이를 지정합니다. 점은 움직이지 않습니다 (핸들을 두 번 클릭하면 자동으로 돌아갑니다).</translation>
     </message>
@@ -95837,6 +112226,36 @@ Accept keeps the %1 without them; Cancel takes it back.</source>
         <translation>
             <numerusform>완전히 구속되지 않은 프로파일 곡선 %n개를 선택했습니다.</numerusform>
         </translation>
+    </message>
+    <message>
+        <source>Could not place the symbol: %1</source>
+        <translation>기호를 배치할 수 없습니다: %1</translation>
+    </message>
+    <message>
+        <source>%1 has only texts, hatches or attributes, which a sketch cannot hold.</source>
+        <translation>%1에는 스케치에 넣을 수 없는 문자, 해치 또는 속성만 있습니다.</translation>
+    </message>
+    <message>
+        <source>Update from Library: select a symbol placed from a library first.</source>
+        <translation>라이브러리에서 업데이트: 먼저 라이브러리에서 배치한 기호를 선택하세요.</translation>
+    </message>
+    <message>
+        <source>Could not update the symbol: %1</source>
+        <translation>기호를 업데이트할 수 없습니다: %1</translation>
+    </message>
+    <message>
+        <source>The symbol is as its library has it now.</source>
+        <translation>기호가 라이브러리의 현재 상태와 같습니다.</translation>
+    </message>
+    <message numerus="yes">
+        <source>Updated: %n constraint(s) and dimension(s) went with geometry the symbol no longer has.</source>
+        <translation>
+            <numerusform>업데이트했습니다. 기호에서 없어진 형상과 함께 구속조건 및 치수 %n개가 제거되었습니다.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Updated every one of this symbol in the design&apos;s sketches.</source>
+        <translation>설계의 스케치에 있는 이 기호를 모두 업데이트했습니다.</translation>
     </message>
 </context>
 <context>
@@ -96273,14 +112692,6 @@ Accept keeps the %1 without them; Cancel takes it back.</source>
         <translation>이 스케치의 투영 점과 곡선을 표시합니다</translation>
     </message>
     <message>
-        <source>Show Unconstrained</source>
-        <translation>완전히 구속되지 않은 형상 표시</translation>
-    </message>
-    <message>
-        <source>Selects the curves and points that are not fully constrained</source>
-        <translation>완전히 구속되지 않은 곡선과 점을 선택합니다</translation>
-    </message>
-    <message>
         <source>Clean Up Stale Projections</source>
         <translation>유효하지 않은 투영 정리</translation>
     </message>
@@ -96325,20 +112736,8 @@ Accept keeps the %1 without them; Cancel takes it back.</source>
         <translation>X 키와 마찬가지로 선택한 곡선을 보조 형상으로 바꿉니다. 선택한 곡선이 없으면 새 형상을 보조 형상으로 그립니다</translation>
     </message>
     <message>
-        <source>Keep selection</source>
-        <translation>선택 유지</translation>
-    </message>
-    <message>
         <source>Keep the selected geometry selected after a constraint, for the next constraint or Construction (X)</source>
         <translation>구속조건 후에도 선택한 형상을 선택된 상태로 유지하여 다음 구속조건이나 보조 형상 (X)에 사용합니다</translation>
-    </message>
-    <message>
-        <source>Signed distances</source>
-        <translation>부호 있는 거리</translation>
-    </message>
-    <message>
-        <source>Sketch Dimension makes horizontal and vertical distances signed</source>
-        <translation>스케치 치수에서 수평 및 수직 거리에 부호를 붙입니다</translation>
     </message>
     <message>
         <source>Grid</source>
@@ -96349,16 +112748,80 @@ Accept keeps the %1 without them; Cancel takes it back.</source>
         <translation>다른 형상에 스냅되지 않은 점은 확대 배율에 따라 바뀌는 격자에 스냅됩니다</translation>
     </message>
     <message>
-        <source>Line extensions</source>
-        <translation>선 연장</translation>
-    </message>
-    <message>
-        <source>Point alignment</source>
-        <translation>점 정렬</translation>
-    </message>
-    <message>
         <source>Rest the pointer on a line to continue it along its slope beyond its ends</source>
         <translation>선 위에 포인터를 잠시 두면 선의 기울기를 따라 끝점 너머로 연장합니다</translation>
+    </message>
+    <message>
+        <source>Project Body References as Construction</source>
+        <translation>바디 참조를 보조 형상으로 투영</translation>
+    </message>
+    <message>
+        <source>Edges a snap, dimension or constraint projects from a body become construction, bounding no profile</source>
+        <translation>스냅, 치수 또는 구속조건이 바디에서 투영하는 모서리는 보조 형상이 되며 프로파일의 경계가 되지 않습니다</translation>
+    </message>
+    <message>
+        <source>Show</source>
+        <translation>표시</translation>
+    </message>
+    <message>
+        <source>Dimensions</source>
+        <translation>치수</translation>
+    </message>
+    <message>
+        <source>Draw the sketch&apos;s dimensions</source>
+        <translation>스케치의 치수를 그립니다</translation>
+    </message>
+    <message>
+        <source>Axes</source>
+        <translation>축</translation>
+    </message>
+    <message>
+        <source>Draw the constraints&apos; symbols</source>
+        <translation>구속조건 기호를 그립니다</translation>
+    </message>
+    <message>
+        <source>Points</source>
+        <translation>점</translation>
+    </message>
+    <message>
+        <source>Profiles</source>
+        <translation>프로파일</translation>
+    </message>
+    <message>
+        <source>Show open ends</source>
+        <translation>열린 끝 표시</translation>
+    </message>
+    <message>
+        <source>Unconstrained</source>
+        <translation>미구속</translation>
+    </message>
+    <message>
+        <source>Highlight the curves and points that are not fully constrained</source>
+        <translation>완전히 구속되지 않은 곡선과 점을 강조합니다</translation>
+    </message>
+    <message>
+        <source>Show unconstrained geometry</source>
+        <translation>완전히 구속되지 않은 형상 표시</translation>
+    </message>
+    <message>
+        <source>Bodies</source>
+        <translation>바디</translation>
+    </message>
+    <message>
+        <source>Show the bodies while you sketch, as Hide/Show Bodies does</source>
+        <translation>바디 숨기기/표시와 마찬가지로 스케치하는 동안 바디를 표시합니다</translation>
+    </message>
+    <message>
+        <source>Show bodies</source>
+        <translation>바디 표시</translation>
+    </message>
+    <message>
+        <source>Show what is in front of the sketch plane; cleared, the bodies are cut at the plane</source>
+        <translation>스케치 평면 앞에 있는 부분을 표시합니다. 선택을 해제하면 바디가 평면에서 잘립니다</translation>
+    </message>
+    <message>
+        <source>Show above sketch</source>
+        <translation>스케치 앞쪽 표시</translation>
     </message>
     <message>
         <source>Rest the pointer on a point or a line&apos;s or arc&apos;s midpoint to follow it horizontally or vertically</source>
@@ -96393,26 +112856,6 @@ Accept keeps the %1 without them; Cancel takes it back.</source>
         <translation>스케치의 X축과 Y축을 그립니다. 숨긴 축에도 스냅되며 포인터 아래에 표시됩니다</translation>
     </message>
     <message>
-        <source>Dimension text</source>
-        <translation>치수 텍스트</translation>
-    </message>
-    <message>
-        <source>Value</source>
-        <translation>값</translation>
-    </message>
-    <message>
-        <source>Name</source>
-        <translation>이름</translation>
-    </message>
-    <message>
-        <source>Name = value</source>
-        <translation>이름 = 값</translation>
-    </message>
-    <message>
-        <source>What a dimension shows: its value, its parameter&apos;s name (d3) or both</source>
-        <translation>치수에 값, 매개변수 이름 (d3) 또는 둘 다 표시할지 선택합니다</translation>
-    </message>
-    <message>
         <source>Show constraints</source>
         <translation>구속조건 표시</translation>
     </message>
@@ -96425,14 +112868,6 @@ Accept keeps the %1 without them; Cancel takes it back.</source>
         <translation>끝점, 중심점 및 스케치 점을 표시합니다. 숨겨진 점에도 스냅되며 포인터를 올리면 표시됩니다</translation>
     </message>
     <message>
-        <source>Curvature Comb</source>
-        <translation>곡률 빗</translation>
-    </message>
-    <message>
-        <source>Comb the selected curves, else the splines, with their inflection points</source>
-        <translation>선택한 곡선에 곡률 빗과 변곡점을 표시합니다. 선택한 곡선이 없으면 스플라인에 표시합니다</translation>
-    </message>
-    <message>
         <source>Show profiles</source>
         <translation>프로파일 표시</translation>
     </message>
@@ -96441,28 +112876,8 @@ Accept keeps the %1 without them; Cancel takes it back.</source>
         <translation>돌출 또는 회전에서 사용할 수 있는 닫힌 영역에 음영을 표시합니다</translation>
     </message>
     <message>
-        <source>Show Open Ends</source>
-        <translation>열린 끝 표시</translation>
-    </message>
-    <message>
         <source>Mark the ends of profile curves that meet no other curve, which keep a region from closing</source>
         <translation>다른 곡선과 만나지 않는 프로파일 곡선의 끝을 표시합니다. 이런 끝이 있으면 영역이 닫히지 않습니다</translation>
-    </message>
-    <message>
-        <source>Hide Above Sketch</source>
-        <translation>스케치 앞쪽 숨기기</translation>
-    </message>
-    <message>
-        <source>Cut the bodies at the sketch plane and hide what is in front of it, as Section Analysis does</source>
-        <translation>단면 분석과 마찬가지로 스케치 평면에서 바디를 잘라 평면 앞에 있는 부분을 숨깁니다</translation>
-    </message>
-    <message>
-        <source>Hide Bodies</source>
-        <translation>바디 숨기기</translation>
-    </message>
-    <message>
-        <source>Hide the bodies while you sketch, as Hide/Show Bodies does</source>
-        <translation>바디 숨기기/표시와 마찬가지로 스케치하는 동안 바디를 숨깁니다</translation>
     </message>
     <message>
         <source>3D Sketch</source>
@@ -96489,20 +112904,24 @@ Accept keeps the %1 without them; Cancel takes it back.</source>
         <translation>구속조건</translation>
     </message>
     <message>
-        <source>Remember variants</source>
-        <translation>도구 변형 기억</translation>
+        <source>Keep Selection</source>
+        <translation>선택 유지</translation>
     </message>
     <message>
-        <source>Keep the chosen variants for later sessions and designs</source>
-        <translation>선택한 도구 변형을 이후 세션과 설계에서도 유지합니다</translation>
+        <source>Open Ends</source>
+        <translation>열린 끝점</translation>
     </message>
     <message>
-        <source>Share variants with toolbar</source>
-        <translation>도구 모음과 변형 공유</translation>
+        <source>Above Sketch</source>
+        <translation>스케치 앞쪽</translation>
     </message>
     <message>
-        <source>Show and choose the same variants here and on the toolbar</source>
-        <translation>이곳과 도구 모음에서 같은 도구 변형을 표시하고 선택합니다</translation>
+        <source>Line Extensions</source>
+        <translation>선 연장</translation>
+    </message>
+    <message>
+        <source>Point Alignment</source>
+        <translation>점 정렬</translation>
     </message>
     <message>
         <source>Auto constraint</source>
@@ -96523,10 +112942,6 @@ Accept keeps the %1 without them; Cancel takes it back.</source>
     <message>
         <source>Constrain each new entity to the one this tool drew just before it</source>
         <translation>새 항목을 이 도구로 바로 앞에 그린 항목에 구속합니다</translation>
-    </message>
-    <message>
-        <source>&lt;b&gt;%1&lt;/b&gt;&lt;br&gt;Esc ends the tool; Enter accepts typed values.</source>
-        <translation>&lt;b&gt;%1&lt;/b&gt;&lt;br&gt;Esc를 누르면 도구가 종료되고 Enter를 누르면 입력한 값이 적용됩니다.</translation>
     </message>
     <message>
         <source>%1; its corner opens %2</source>
@@ -96846,6 +113261,297 @@ Accept keeps the %1 without them; Cancel takes it back.</source>
     <message>
         <source>Remote: %1</source>
         <translation>원격 저장소: %1</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::symbols::SymbolBrowser</name>
+    <message>
+        <source>Add Symbol</source>
+        <translation>기호 추가</translation>
+    </message>
+    <message>
+        <source>Search Symbols</source>
+        <translation>기호 검색</translation>
+    </message>
+    <message>
+        <source>Finds symbols by name, group and search words</source>
+        <translation>이름, 그룹, 검색어로 기호를 찾습니다</translation>
+    </message>
+    <message>
+        <source>The library or the group whose symbols are listed</source>
+        <translation>기호 목록을 표시할 라이브러리 또는 그룹</translation>
+    </message>
+    <message>
+        <source>Closes the card; the symbols placed stay</source>
+        <translation>카드를 닫습니다. 배치한 기호는 유지됩니다</translation>
+    </message>
+    <message>
+        <source>All Symbols</source>
+        <translation>모든 기호</translation>
+    </message>
+    <message>
+        <source>There are no symbols here yet.</source>
+        <translation>아직 기호가 없습니다.</translation>
+    </message>
+    <message>
+        <source>No symbol matches the search.</source>
+        <translation>검색과 일치하는 기호가 없습니다.</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::symbols::SymbolExportCard</name>
+    <message>
+        <source>Export as Symbol</source>
+        <translation>기호로 내보내기</translation>
+    </message>
+    <message>
+        <source>The selection as the symbol, with its base point</source>
+        <translation>기호로 만들 선택 항목과 그 기준점</translation>
+    </message>
+    <message>
+        <source>The symbol&apos;s name in its library</source>
+        <translation>라이브러리에 있는 기호의 이름</translation>
+    </message>
+    <message>
+        <source>Name</source>
+        <translation>이름</translation>
+    </message>
+    <message>
+        <source>A group of the library or a new one; / makes a subgroup</source>
+        <translation>라이브러리의 그룹 또는 새 그룹입니다. /를 쓰면 하위 그룹을 만듭니다</translation>
+    </message>
+    <message>
+        <source>Group</source>
+        <translation>그룹</translation>
+    </message>
+    <message>
+        <source>Other words the symbol is found by</source>
+        <translation>기호를 찾을 때 쓰는 다른 단어</translation>
+    </message>
+    <message>
+        <source>Search Words</source>
+        <translation>검색어</translation>
+    </message>
+    <message>
+        <source>The point the symbol is placed by; click another one in the view</source>
+        <translation>기호를 배치할 기준이 되는 점입니다. 다른 점을 쓰려면 뷰에서 클릭하세요</translation>
+    </message>
+    <message>
+        <source>Base Point</source>
+        <translation>기준점</translation>
+    </message>
+    <message>
+        <source>True Size</source>
+        <translation>실제 크기</translation>
+    </message>
+    <message>
+        <source>Paper Size</source>
+        <translation>용지 크기</translation>
+    </message>
+    <message>
+        <source>True Size follows the drawing&apos;s scale; Paper Size is the same on paper at every scale</source>
+        <translation>실제 크기는 도면의 축척을 따릅니다. 용지 크기는 축척과 관계없이 용지에서 같습니다</translation>
+    </message>
+    <message>
+        <source>Size</source>
+        <translation>크기</translation>
+    </message>
+    <message>
+        <source>This Design keeps it in the design&apos;s file, My Library on this computer for every design</source>
+        <translation>이 설계는 설계 파일에 저장하고, 내 라이브러리는 모든 설계에서 쓰도록 이 컴퓨터에 저장합니다</translation>
+    </message>
+    <message>
+        <source>Save To</source>
+        <translation>저장 위치</translation>
+    </message>
+    <message>
+        <source>Saves the symbol; what is drawn stays as it is</source>
+        <translation>기호를 저장합니다. 그려진 항목은 그대로 유지됩니다</translation>
+    </message>
+    <message>
+        <source>Closes the card without saving a symbol</source>
+        <translation>기호를 저장하지 않고 카드를 닫습니다</translation>
+    </message>
+    <message>
+        <source>The selection cannot be a symbol.</source>
+        <translation>선택 항목은 기호가 될 수 없습니다.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n object(s) selected</source>
+        <translation>
+            <numerusform>객체 %n개 선택됨</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n that cannot be in a symbol left out</source>
+        <translation>
+            <numerusform>기호에 넣을 수 없는 %n개 제외됨</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>The point clicked</source>
+        <translation>클릭한 점</translation>
+    </message>
+    <message>
+        <source>The block&apos;s own</source>
+        <translation>블록 자체의 기준점</translation>
+    </message>
+    <message>
+        <source>Middle of the selection</source>
+        <translation>선택 항목의 중간</translation>
+    </message>
+    <message>
+        <source>Type a name for the symbol.</source>
+        <translation>기호의 이름을 입력하세요.</translation>
+    </message>
+    <message>
+        <source>%1 has a symbol named %2 already. Replace it?</source>
+        <translation>%1에 이름이 %2인 기호가 이미 있습니다. 바꿀까요?</translation>
+    </message>
+    <message>
+        <source>The symbols placed from it stay as they are until Update from Library.</source>
+        <translation>이 기호로 배치한 기호는 라이브러리에서 업데이트를 실행할 때까지 그대로 유지됩니다.</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::symbols::SymbolLibraryDialog</name>
+    <message>
+        <source>Symbol Library</source>
+        <translation>기호 라이브러리</translation>
+    </message>
+    <message>
+        <source>Search Symbols</source>
+        <translation>기호 검색</translation>
+    </message>
+    <message>
+        <source>Finds symbols by name, group and search words</source>
+        <translation>이름, 그룹, 검색어로 기호를 찾습니다</translation>
+    </message>
+    <message>
+        <source>Name</source>
+        <translation>이름</translation>
+    </message>
+    <message>
+        <source>Size</source>
+        <translation>크기</translation>
+    </message>
+    <message>
+        <source>Search Words</source>
+        <translation>검색어</translation>
+    </message>
+    <message>
+        <source>Edit…</source>
+        <translation>편집…</translation>
+    </message>
+    <message>
+        <source>Changes the name, the group and the search words</source>
+        <translation>이름, 그룹, 검색어를 변경합니다</translation>
+    </message>
+    <message>
+        <source>Delete</source>
+        <translation>삭제</translation>
+    </message>
+    <message>
+        <source>Deletes the selected symbols from their library; those placed stay</source>
+        <translation>선택한 기호를 라이브러리에서 삭제합니다. 배치한 기호는 유지됩니다</translation>
+    </message>
+    <message>
+        <source>Copy to This Design</source>
+        <translation>이 설계로 복사</translation>
+    </message>
+    <message>
+        <source>Copies the selected symbols into the design&apos;s own library</source>
+        <translation>선택한 기호를 설계 자체의 라이브러리로 복사합니다</translation>
+    </message>
+    <message>
+        <source>Copy to My Library</source>
+        <translation>내 라이브러리로 복사</translation>
+    </message>
+    <message>
+        <source>Copies the selected symbols into this computer&apos;s library for every design</source>
+        <translation>선택한 기호를 모든 설계에서 쓰는 이 컴퓨터의 라이브러리로 복사합니다</translation>
+    </message>
+    <message>
+        <source>Export Library…</source>
+        <translation>라이브러리 내보내기…</translation>
+    </message>
+    <message>
+        <source>Writes the library of the selection as one file</source>
+        <translation>선택 항목의 라이브러리를 파일 하나로 씁니다</translation>
+    </message>
+    <message>
+        <source>Import Library…</source>
+        <translation>라이브러리 가져오기…</translation>
+    </message>
+    <message>
+        <source>Reads a library file into the library of the selection</source>
+        <translation>라이브러리 파일을 선택 항목의 라이브러리로 읽어 들입니다</translation>
+    </message>
+    <message>
+        <source>Paper Size</source>
+        <translation>용지 크기</translation>
+    </message>
+    <message>
+        <source>True Size</source>
+        <translation>실제 크기</translation>
+    </message>
+    <message numerus="yes">
+        <source>Delete %n symbol(s) from My Library? This cannot be undone.</source>
+        <translation>
+            <numerusform>내 라이브러리에서 기호 %n개를 삭제할까요? 이 작업은 취소할 수 없습니다.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>%1 has a symbol named %2 already.</source>
+        <translation>%1에 이름이 %2인 기호가 이미 있습니다.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%1 already has %n of these symbols.</source>
+        <translation>
+            <numerusform>%1에 이 기호 중 %n개가 이미 있습니다.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Replace</source>
+        <translation>바꾸기</translation>
+    </message>
+    <message>
+        <source>Keep Both</source>
+        <translation>둘 다 유지</translation>
+    </message>
+    <message>
+        <source>Skip</source>
+        <translation>건너뛰기</translation>
+    </message>
+    <message>
+        <source>Export Library</source>
+        <translation>라이브러리 내보내기</translation>
+    </message>
+    <message>
+        <source>Import Library</source>
+        <translation>라이브러리 가져오기</translation>
+    </message>
+    <message>
+        <source>The library file could not be read.</source>
+        <translation>라이브러리 파일을 읽을 수 없습니다.</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::symbols::SymbolList</name>
+    <message>
+        <source>Paper Size</source>
+        <translation>용지 크기</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::symbols::SymbolSearch</name>
+    <message>
+        <source>Search Symbols</source>
+        <translation>기호 검색</translation>
+    </message>
+    <message>
+        <source>Finds symbols by name, group and search words; Enter puts one on the pointer</source>
+        <translation>이름, 그룹, 검색어로 기호를 찾습니다. Enter를 누르면 기호가 포인터에 붙습니다</translation>
     </message>
 </context>
 </TS>

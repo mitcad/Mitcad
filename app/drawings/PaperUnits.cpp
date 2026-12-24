@@ -116,4 +116,19 @@ std::optional<double> paperGridStep(const QString& text, const QList<QPair<QStri
   return step;
 }
 
+QList<QPair<QString, QString>> titleBlockGridChoices(double own, const QString& off) {
+  const QString mm = QStringLiteral("mm");
+  QList<QPair<QString, QString>> choices{{QStringLiteral("0"), off}};
+  for (const double step : {0.5, 1.0, 2.0, 2.5, 5.0, 10.0}) {
+    choices.append({paperLengthText(step, mm), paperLengthCaption(step, mm)});
+  }
+  // A step typed before is shown as it is.
+  const QString ownStep = paperLengthText(own, mm);
+  if (std::none_of(choices.cbegin(), choices.cend(),
+                   [&ownStep](const QPair<QString, QString>& choice) { return choice.first == ownStep; })) {
+    choices.append({ownStep, paperLengthCaption(own, mm)});
+  }
+  return choices;
+}
+
 } // namespace mitcad::drawings

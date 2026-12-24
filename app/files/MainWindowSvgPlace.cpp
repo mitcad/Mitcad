@@ -40,6 +40,7 @@
 #include "../commands/CommandSupport.hpp"
 #include "../framework/CommandRegistry.hpp"
 #include "../framework/IdleCall.hpp"
+#include "InsertedOutlines.hpp"
 #include "../framework/ModelShapes.hpp"
 #include "../sketch/SketchController.hpp"
 
@@ -606,6 +607,15 @@ bool MainWindow::insertPlacedSvg(const CommandState& state) {
     }
     refreshScene();
     report(result, placement.sketch);
+    // Outlines the drawing leaves open (mitcad#5835, mitcad#5917): Clean
+    // Up… offered, as after Insert DXF.
+    logInsertedOutlines(placement.path, result);
+    if (const int open = insertedOpenOutlines(result); open > 0) {
+      showHint(tr("Inserted %1: %n of its outline(s) do not close. Clean Up… in the Modify group joins their "
+                  "ends and checks the sketch.",
+                  nullptr, open)
+                   .arg(name));
+    }
     return true;
   }
   // A new sketch on the chosen plane with the drawing, one undo step.
@@ -643,10 +653,14 @@ bool MainWindow::insertPlacedSvg(const CommandState& state) {
               {QStringLiteral("label"), tr("Insert %1").arg(name)}});
   refreshScene();
   report(result, sketch);
+  logInsertedOutlines(placement.path, result);
+  const int open = insertedOpenOutlines(result);
   // Once the panel has closed: the regions the drawing fills selected for
-  // Extrude (mitcad#473), and the view fitted to what came in.
+  // Extrude (mitcad#473), and the view fitted to what came in; Clean Up…
+  // offered for the outlines the drawing leaves open (mitcad#5835,
+  // mitcad#5917).
   const QJsonArray filled = result.value(QStringLiteral("filled")).toArray();
-  afterEventWhenIdle(*this, this, [this, filled, sketch, name] {
+  afterEventWhenIdle(*this, this, [this, filled, sketch, name, open] {
     if (m_mode != Mode::Idle) {
       return;
     }
@@ -659,6 +673,12 @@ bool MainWindow::insertPlacedSvg(const CommandState& state) {
       showHint(tr("Inserted %1: its filled regions are selected. Extrude (E) them.").arg(name));
     } else {
       showHint(tr("Inserted %1. Extrude (E) a profile of it.").arg(name));
+    }
+    if (open > 0) {
+      showHint(tr("Inserted %1: %n of its outline(s) do not close. Edit the sketch and use Clean Up… in its Modify "
+                  "group to join their ends.",
+                  nullptr, open)
+                   .arg(name));
     }
     m_viewer->fitAll();
   });

@@ -185,12 +185,15 @@ Files tileFiles(const QString& host) {
   const QByteArray ao2 = imageBytes(QColor(240, 240, 240), 16, 16, "PNG");
   const QByteArray dx2 = imageBytes(QColor(128, 128, 0), 16, 16, "JPEG");
   const QByteArray nor4 = imageBytes(QColor(128, 128, 255), 16, 16, "JPEG");
+  const QByteArray disp2 = imageBytes(QColor(90, 90, 90), 16, 16, "JPEG");
+  const QByteArray disp2png = imageBytes(QColor(90, 90, 90), 16, 16, "PNG");
   files.json = QStringLiteral(R"({
     "Diffuse": {"1k": {"jpg": %1}, "2k": {"jpg": %2, "png": %3}},
     "nor_gl": {"2k": {"jpg": %4}, "4k": {"jpg": %5}},
     "nor_dx": {"2k": {"jpg": %6}},
     "Rough": {"2k": {"jpg": %7, "exr": {"url": "https://x.test/r.exr", "size": 9}}},
     "AO": {"2k": {"png": %8}},
+    "Displacement": {"2k": {"jpg": %9, "png": %10}},
     "arm": {"2k": {"jpg": %6}},
     "blend": {"2k": {"blend": {"url": "https://x.test/a.blend", "size": 1}}}
   })")
@@ -202,6 +205,8 @@ Files tileFiles(const QString& host) {
                         add(QStringLiteral("red_tiles_01_nor_dx_2k.jpg"), dx2),
                         add(QStringLiteral("red_tiles_01_rough_2k.jpg"), rough2),
                         add(QStringLiteral("red_tiles_01_ao_2k.png"), ao2))
+                   .arg(add(QStringLiteral("red_tiles_01_disp_2k.jpg"), disp2),
+                        add(QStringLiteral("red_tiles_01_disp_2k.png"), disp2png))
                    .toUtf8();
   return files;
 }
@@ -218,10 +223,24 @@ void filesTests() {
     maps << file.map;
   }
   CHECK(maps == QStringList({QStringLiteral("base_color"), QStringLiteral("normal"), QStringLiteral("roughness"),
-                             QStringLiteral("occlusion")}));
+                             QStringLiteral("occlusion"), QStringLiteral("displacement")}));
   // JPEG where there is one, else PNG; never EXR or DirectX normals.
   CHECK(two.value(0).url.endsWith(QLatin1String("diff_2k.jpg")));
   CHECK(two.value(3).url.endsWith(QLatin1String("ao_2k.png")));
+  // The height image as PNG, 16 bits (mitcad#6169); one too large to
+  // embed as JPEG.
+  CHECK(two.value(4).url.endsWith(QLatin1String("disp_2k.png")));
+  const auto heightOf = [](const QString& pngSize) {
+    const QString text = QStringLiteral(R"({
+      "Diffuse": {"1k": {"jpg": {"url": "https://x.test/d.jpg", "size": 3}}},
+      "Displacement": {"1k": {"jpg": {"url": "https://x.test/h.jpg", "size": 3},
+                              "png": {"url": "https://x.test/h.png", "size": %1}}}
+    })");
+    const PolyHavenFiles read = parsePolyHavenFiles(text.arg(pngSize).toUtf8());
+    return read.byResolution.value(QStringLiteral("1k")).value(1).url;
+  };
+  CHECK(heightOf(QStringLiteral("2000000")) == QLatin1String("https://x.test/h.png"));
+  CHECK(heightOf(QStringLiteral("90000000")) == QLatin1String("https://x.test/h.jpg"));
   CHECK(two.value(0).size == given.images.value(two.value(0).url).size());
   CHECK(two.value(0).md5 == md5(given.images.value(two.value(0).url)));
   CHECK(files.byResolution.value(QStringLiteral("1k")).size() == 1);
@@ -394,13 +413,14 @@ void sourceTests(const QString& cache) {
   fetch(QStringLiteral("2k"));
   CHECK(fetchError.isEmpty());
   CHECK(fetched.resolution == QLatin1String("2k"));
-  CHECK(fetched.maps.keys() == QStringList({QStringLiteral("base_color"), QStringLiteral("normal"),
-                                            QStringLiteral("occlusion"), QStringLiteral("roughness")}));
+  CHECK(fetched.maps.keys() == QStringList({QStringLiteral("base_color"), QStringLiteral("displacement"),
+                                            QStringLiteral("normal"), QStringLiteral("occlusion"),
+                                            QStringLiteral("roughness")}));
   const QString folder = cache + QStringLiteral("/polyhaven/red_tiles_01/2k/");
   CHECK(fetched.maps.value(QStringLiteral("base_color")) == folder + QStringLiteral("red_tiles_01_diff_2k.jpg"));
   CHECK(fetched.maps.value(QStringLiteral("occlusion")) == folder + QStringLiteral("red_tiles_01_ao_2k.png"));
   CHECK(lastTotal == twoK && lastDone == twoK);
-  CHECK(fixture.fetcher->requests.size() == requests + 4); // the files were known: the four maps
+  CHECK(fixture.fetcher->requests.size() == requests + 5); // the files were known: the five maps
   for (const QString& file : fetched.maps) {
     QFile written(file);
     CHECK(written.open(QIODevice::ReadOnly));
@@ -409,12 +429,12 @@ void sourceTests(const QString& cache) {
   // Again: from the cache, nothing asked.
   requests = static_cast<int>(fixture.fetcher->requests.size());
   fetch(QStringLiteral("2k"));
-  CHECK(fetchError.isEmpty() && fetched.maps.size() == 4);
+  CHECK(fetchError.isEmpty() && fetched.maps.size() == 5);
   CHECK(fixture.fetcher->requests.size() == requests);
 
   // Use: the maps embedded, the size the asset's, the source recorded.
   const TextureUse use = textureUseCommand(source.id(), detailed, fetched, detailed.name, {});
-  CHECK(use.error.isEmpty() && use.sent == 4);
+  CHECK(use.error.isEmpty() && use.sent == 5);
   const QJsonObject texture = use.command.value(QStringLiteral("texture")).toObject();
   CHECK(texture.value(QStringLiteral("size")).toArray() == QJsonArray({2000.0, 1000.0}));
   CHECK(texture.value(QStringLiteral("source")).toObject() ==
@@ -423,7 +443,7 @@ void sourceTests(const QString& cache) {
                      {QStringLiteral("resolution"), QStringLiteral("2k")},
                      {QStringLiteral("license"), QStringLiteral("CC0-1.0")},
                      {QStringLiteral("url"), QStringLiteral("https://polyhaven.com/a/red_tiles_01")}}));
-  for (const char* map : {"normal", "roughness", "occlusion"}) {
+  for (const char* map : {"normal", "roughness", "occlusion", "displacement"}) {
     CHECK(texture.value(QLatin1String(map)).toObject().contains(QStringLiteral("data")));
   }
 

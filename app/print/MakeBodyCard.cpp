@@ -29,6 +29,7 @@
 #include "../framework/GlassCard.hpp"
 #include "../framework/Icons.hpp"
 #include "../framework/PickerComboBox.hpp"
+#include "../framework/Theme.hpp"
 #include "PrintLibrary.hpp"
 #include "../framework/UiSizes.hpp"
 
@@ -134,6 +135,9 @@ QString makeCardSummary(const MakeCardData& data) {
   if (!data.orientation.isEmpty() && !data.orientationError.isEmpty()) {
     bed += QStringLiteral(" (not used)");
   }
+  // Its print appearance, said only when it has one (mitcad#6169).
+  const QString relief =
+      data.printDepth.isEmpty() ? QString() : QStringLiteral("; print appearance: %1").arg(data.printDepth);
   return QStringLiteral("%1: material %2 (%3); printer %4 (%5); process %6 (%7); own: %8; on the bed: %9")
       .arg(data.body, data.material,
            data.materialLevel == QLatin1String("component") || data.materialLevel == QLatin1String("body")
@@ -141,7 +145,8 @@ QString makeCardSummary(const MakeCardData& data) {
                : QStringLiteral("default"),
            data.printer, levelWords(data.printerLevel, data.printerOwner), data.process,
            levelWords(data.processLevel, data.processOwner),
-           own.isEmpty() ? QStringLiteral("none") : own.join(QStringLiteral("; ")), bed);
+           own.isEmpty() ? QStringLiteral("none") : own.join(QStringLiteral("; ")), bed) +
+         relief;
 }
 
 QString makeCardChoiceList(const QVector<ProfilePickerRow>& rows) {
@@ -519,7 +524,8 @@ void MakeBodyCard::rebuild() {
   if (rows.isEmpty()) {
     auto* none = new QLabel(tr("No print values of its own: Add Print Value… adds one."), this);
     none->setWordWrap(true);
-    none->setEnabled(false);
+    // Quiet, not greyed (mitcad#6415), in the layout's role (mitcad#6455).
+    setRoleStyleSheet(none, quietTextRole());
     m_grid->addWidget(none, row++, 0, 1, 4);
   }
   // A setting of the body's profiles added as the body's own (mitcad#1178).
@@ -547,6 +553,20 @@ void MakeBodyCard::rebuild() {
   connect(layFlat, &QPushButton::clicked, this, [this] { emit layFlatRequested(); });
   m_layFlat = layFlat;
   m_grid->addWidget(layFlat, row++, 0, 1, 4, Qt::AlignLeft);
+  // Its print appearance (mitcad#6169): the relief's depth, a button that
+  // opens the tool. No row without one.
+  m_printAppearance = nullptr;
+  if (!m_data.printDepth.isEmpty()) {
+    m_grid->addWidget(levelIcon(QStringLiteral("body"), m_data.body), row, 0);
+    m_grid->addWidget(new QLabel(tr("Print Appearance"), this), row, 1);
+    auto* relief =
+        new QPushButton(themeIcon(QStringLiteral("print-appearance")), tr("%1 deep").arg(m_data.printDepth), this);
+    relief->setObjectName(QStringLiteral("makeCardPrintAppearance"));
+    relief->setToolTip(tr("The relief of %1's appearance in the print: opens Print Appearance").arg(m_data.body));
+    connect(relief, &QPushButton::clicked, this, [this] { emit printAppearanceRequested(); });
+    m_printAppearance = relief;
+    m_grid->addWidget(relief, row++, 2, 1, 2, Qt::AlignLeft);
+  }
   // Send to Slicer (mitcad#1377): the command's panel with this body alone
   // in Bodies, named and drawn as the command (MainWindow::print3dCommand).
   auto* send = new QPushButton(themeIcon(QStringLiteral("print-3d")), tr("Send to Slicer"), this);
@@ -627,6 +647,9 @@ QStringList MakeBodyCard::places() const {
   if (m_layFlat != nullptr) {
     lines << QStringLiteral("Make card lay flat at %1%2")
                  .arg(at(m_layFlat), m_layFlat->isEnabled() ? QString() : QStringLiteral(" (disabled)"));
+  }
+  if (m_printAppearance != nullptr) {
+    lines << QStringLiteral("Make card print appearance at %1").arg(at(m_printAppearance));
   }
   if (m_send != nullptr) {
     lines << QStringLiteral("Make card send to slicer at %1%2")

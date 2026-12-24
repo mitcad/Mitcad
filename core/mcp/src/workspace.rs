@@ -205,6 +205,66 @@ impl Workspace {
         }
     }
 
+    /// Whether a call may write `file` of a package (mitcad#6158: a URDF
+    /// export's), whose folders the call makes when they are not there: the
+    /// nearest folder above it that is there must be in the workspace with
+    /// its links resolved, and so must an existing file, which needs
+    /// `overwrite`; live, an existing file is never a link.
+    pub fn check_package_file(&self, file: &Path, overwrite: bool) -> Result<(), String> {
+        path_text(file)?;
+        let mut nearest = None;
+        for (above, folder) in file.ancestors().skip(1).enumerate() {
+            match fs::symlink_metadata(folder) {
+                // A link that leads nowhere is there too: resolving it fails.
+                Ok(_) => {
+                    nearest = Some((folder, above == 0));
+                    break;
+                }
+                Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+                Err(e) => return Err(format!("cannot inspect output: {e}")),
+            }
+        }
+        let (folder, is_parent) =
+            nearest.ok_or_else(|| "output directory must exist".to_owned())?;
+        let inside = |path: &Path| -> Result<PathBuf, String> {
+            let resolved =
+                fs::canonicalize(path).map_err(|e| format!("cannot resolve output: {e}"))?;
+            if self.contains(&resolved) {
+                Ok(resolved)
+            } else if self.listed.is_some() {
+                Err(self.outside(file))
+            } else {
+                Err("path leaves the MCP workspace".to_owned())
+            }
+        };
+        if !inside(folder)?.is_dir() {
+            return Err("output parent must be a directory".to_owned());
+        }
+        if !is_parent {
+            return Ok(());
+        }
+        let found = match fs::symlink_metadata(file) {
+            Ok(found) => found,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(()),
+            Err(e) => return Err(format!("cannot inspect output: {e}")),
+        };
+        let regular = if self.listed.is_some() {
+            found.is_file()
+        } else {
+            inside(file)?.is_file()
+        };
+        if !regular {
+            return Err(format!("{} is not a regular file.", shown(file)));
+        }
+        if !overwrite {
+            return Err(format!(
+                "{} already exists: pass overwrite: true to replace it.",
+                shown(file)
+            ));
+        }
+        Ok(())
+    }
+
     /// The project folder of a design file: the nearest folder above it,
     /// in the workspace, with the project marker.
     pub fn project_for(&self, file: &Path) -> Result<Option<PathBuf>, String> {

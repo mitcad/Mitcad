@@ -26,7 +26,6 @@ Set-Content -Encoding ascii $workflow ($source.Replace('ENTER_SKETCH', "dblclick
 $env:MITCAD_TEST_WORK = $work
 $env:MITCAD_TEST_INPUT = $workflow
 $env:MITCAD_TEST_STEP_MS = '100'
-$env:MITCAD_LOG_PICKS = '1'
 Ui-StartApp 'sketch-separate-joint' @('--ui=qt', '--no-mcp', '--open', $design)
 $null = $script:UiProcess.Handle
 if (-not $script:UiProcess.WaitForExit(240000)) { Ui-Fail 'sketch separate joint driver timed out' }

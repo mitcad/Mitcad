@@ -56,16 +56,38 @@ expect_near() {
 }
 
 # zoom_to_show x1 y1 x2 y2: zooms out (the wheel at the view's middle)
-# until the sketch rectangle from (x1, y1) to (x2, y2) mm is in the view.
+# until the sketch rectangle from (x1, y1) to (x2, y2) mm is in the view's
+# free room. In the Floating layout (the tests' own since mitcad#5991) the
+# ribbon's row, the Browser card and the command card lie over the view: the
+# room is below the rows and above the bottom ones ("View overlay insets
+# left top right bottom") and between the Browser card and the command card
+# ("Floating cards: ... browserDock x,y wxh ... commandDock x,y wxh"); a
+# sample under one of them took no click (mitcad#5989).
 zoom_to_show() {
-  local area vx vy vw vh ax ay bx by
+  local area vx vy vw vh ax ay bx by left top right bottom it ib cards card cx cw
   for _ in $(seq 1 20); do
     area=$(grep -o "View area [0-9]* [0-9]* [0-9]* [0-9]*" "$UI_LOG" | tail -1)
     read -r _ _ vx vy vw vh <<< "$area"
+    left=$((vx)) top=$((vy)) right=$((vx + vw)) bottom=$((vy + vh))
+    # (No line: the zeros after it.)
+    read -r _ _ _ _ it _ ib _ <<< "$(grep -o '^View overlay insets [0-9]* [0-9]* [0-9]* [0-9]*' "$UI_LOG" | tail -1) 0 0 0 0 0 0 0 0"
+    top=$((top + it)) bottom=$((bottom - ib))
+    cards=$(grep -o '^Floating cards: .*' "$UI_LOG" | tail -1)
+    card=$(grep -o ' browserDock [0-9]*,[0-9]* [0-9]*x' <<< "$cards")
+    if [ -n "$card" ]; then
+      cx=$(sed 's/ browserDock \([0-9]*\),.*/\1/' <<< "$card")
+      cw=$(sed 's/.* \([0-9]*\)x$/\1/' <<< "$card")
+      [ $((cx + cw)) -gt "$left" ] && left=$((cx + cw))
+    fi
+    card=$(grep -o ' commandDock [0-9]*,' <<< "$cards")
+    if [ -n "$card" ]; then
+      cx=$(sed 's/ commandDock \([0-9]*\),/\1/' <<< "$card")
+      [ "$cx" -lt "$right" ] && right=$cx
+    fi
     read -r ax ay <<< "$(ui_sketch_at "$1" "$2")"
     read -r bx by <<< "$(ui_sketch_at "$3" "$4")"
-    if [ "$ax" -gt $((X + vx + 20)) ] && [ "$bx" -lt $((X + vx + vw - 20)) ] &&
-      [ "$by" -gt $((Y + vy + 20)) ] && [ "$ay" -lt $((Y + vy + vh - 20)) ]; then
+    if [ "$ax" -gt $((X + left + 20)) ] && [ "$bx" -lt $((X + right - 20)) ] &&
+      [ "$by" -gt $((Y + top + 20)) ] && [ "$ay" -lt $((Y + bottom - 20)) ]; then
       return 0
     fi
     xdotool mousemove $(ui_view_at 50 50) click 5

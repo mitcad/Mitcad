@@ -103,11 +103,19 @@
 #      request to the test's server.
 # Without a working FUSE the AppImage runs with APPIMAGE_EXTRACT_AND_RUN=1.
 #
-# Usage: tools/appimage-test.sh [--skip-stale] [--require-cuda] [--browser <component>] <AppImage> [<built mitcad>] [<mitcad-release>]
+# A trial version's AppImage (mitcad#5973: an identity file beside its
+# programs) is recognised by its --version: its desktop file is its own, and
+# in the place of the update (3) it is checked to ignore the update tests'
+# variables, whatever the build (tools/ui-trial-test.sh tests its updates).
+#
+# Usage: tools/appimage-test.sh [--skip-stale] [--require-cuda] [--host-floors] [--browser <component>] <AppImage> [<built mitcad>] [<mitcad-release>]
 #   --skip-stale (the ctest app.appimage): exit 77, skipped, when there is
 #   no AppImage newer than the built mitcad.
 #   --require-cuda: the AppImage must have the CUDA kernels; implied when
 #   the built mitcad's build folder (its CMakeCache.txt) requires CUDA.
+#   --host-floors: the newest glibc, GLIBCXX and CXXABI the AppImage may
+#   need are this system's, not the oldest supported system's: for a trial
+#   version, which runs on systems as new as the one it was packaged on.
 #   --browser: the web browser component's package (its zip) or folder for
 #   2d; by default the built mitcad's build folder's browser-component,
 #   when it has one (a build with MITCAD_BROWSER_COMPONENT).
@@ -115,11 +123,13 @@
 
 SKIP_STALE=0
 REQUIRE_CUDA=0
+HOST_FLOORS=0
 BROWSER=""
 while [ $# -gt 0 ]; do
   case $1 in
     --skip-stale) SKIP_STALE=1 ;;
     --require-cuda) REQUIRE_CUDA=1 ;;
+    --host-floors) HOST_FLOORS=1 ;;
     --browser)
       BROWSER=${2:?--browser needs a component package or folder}
       shift
@@ -147,6 +157,23 @@ GLIBC_FLOOR=2.39
 # provides, so a build with g++-14 there is fine.
 GLIBCXX_FLOOR=3.4.33
 CXXABI_FLOOR=1.3.15
+FLOOR_ADVICE="build the release on Ubuntu 24.04"
+if [ "$HOST_FLOORS" = 1 ]; then
+  # This system's own: its glibc, and the newest symbol versions its
+  # libstdc++ defines.
+  # newest_defined prefix file: the newest <prefix>_<version> in the file.
+  newest_defined() { grep -aoE "\b${1}_[0-9]+(\.[0-9]+)*" "$2" | sed "s/^${1}_//" | sort -V | tail -1; }
+  host_stdcxx=$(ldconfig -p | awk -v arch="$(uname -m)" \
+    '$1 == "libstdc++.so.6" && (arch != "x86_64" || /x86-64/) { print $NF; exit }')
+  [ -f "$host_stdcxx" ] || { echo "FAIL: --host-floors: this system's libstdc++.so.6 was not found"; exit 1; }
+  GLIBC_FLOOR=$(getconf GNU_LIBC_VERSION | awk '{ print $2 }')
+  GLIBCXX_FLOOR=$(newest_defined GLIBCXX "$host_stdcxx")
+  CXXABI_FLOOR=$(newest_defined CXXABI "$host_stdcxx")
+  [ -n "$GLIBC_FLOOR" ] && [ -n "$GLIBCXX_FLOOR" ] && [ -n "$CXXABI_FLOOR" ] ||
+    { echo "FAIL: --host-floors: this system's glibc and libstdc++ versions could not be read"; exit 1; }
+  FLOOR_ADVICE="it was not made on this system"
+  echo "Floors of this system: glibc $GLIBC_FLOOR, GLIBCXX_$GLIBCXX_FLOOR, CXXABI_$CXXABI_FLOOR"
+fi
 # The AppImage is tested on the architecture it was built for: its release
 # asset's name (cmake/AppImage.cmake) and the platform the automatic
 # updates name it by (app/update/UpdateSettings.cpp).
@@ -268,7 +295,8 @@ for file in AppRun mitcad.desktop mitcad.png .DirIcon usr/bin/mitcad usr/bin/mit
   usr/plugins/imageformats/libqsvg.so usr/plugins/iconengines/libqsvgicon.so \
   usr/plugins/tls/libqopensslbackend.so usr/plugins/printsupport/libcupsprintersupport.so \
   usr/share/doc/mitcad/LICENSE usr/share/doc/mitcad/THIRD-PARTY-NOTICES.txt \
-  usr/share/doc/mitcad/licenses/droid-sans/LICENSE.txt usr/share/doc/mitcad/licenses/qtkeychain/COPYING; do
+  usr/share/doc/mitcad/licenses/droid-sans/LICENSE.txt \
+  usr/share/doc/mitcad/licenses/relief-singleline/OFL.txt usr/share/doc/mitcad/licenses/qtkeychain/COPYING; do
   [ -e "$DIR/$file" ] || ui_fail "the AppImage has no $file"
 done
 # The chat's WebP and PDF references (mitcad#5480, mitcad#5589): Qt's image
@@ -292,7 +320,7 @@ while read -r code _; do
   [ -s "$DIR/usr/share/mitcad/translations/mitcad_$code.qm" ] ||
     ui_fail "the AppImage has no usr/share/mitcad/translations/mitcad_$code.qm"
 done < "$ROOT/app/translations/languages.txt"
-for code in fi it ja zh_CN uk pt_BR es de fr pl hu cs ko pt_PT bg ro hr el nl ga lv mt lt sv sk sl da et tr; do
+for code in fi it ja zh_CN uk pt_BR es de fr pl hu cs ko pt_PT bg ro hr el nl ga lv mt lt sv sk sl da et tr vi; do
   [ -s "$DIR/usr/share/mitcad/translations/qtbase_$code.qm" ] ||
     ui_fail "the AppImage has no usr/share/mitcad/translations/qtbase_$code.qm"
 done
@@ -493,7 +521,7 @@ check_versions() {
     newest=$(grep -oE "\b${prefix}_[0-9]+(\.[0-9]+)*" <<< "$symbols" | sed "s/^${prefix}_//" | sort -V | tail -1)
     [ -n "$newest" ] || continue
     newer "$newest" "$floor" &&
-      ui_fail "$1 needs ${prefix}_$newest, newer than ${prefix}_FLOOR $floor; build the release on Ubuntu 24.04"
+      ui_fail "$1 needs ${prefix}_$newest, newer than ${prefix}_FLOOR $floor; $FLOOR_ADVICE"
     [ "$prefix" = GLIBC ] && newer "$newest" "$glibc" && glibc=$newest
   done
   return 0
@@ -589,7 +617,13 @@ if ! output=$(cd "$WORK" && plain "$COPY" --version 2>&1); then
 fi
 VERSION=$(echo "$output" | sed -n 's/^MitCad //p')
 [ -n "$VERSION" ] || ui_fail "no version: $output"
-if [ -n "$BUILT" ]; then
+# A trial's channel (mitcad#5973); empty: a release.
+TRIAL=$(echo "$output" | sed -n 's/^trial: channel \([^,]*\),.*/\1/p')
+grep -q "^trial identity: not valid" <<< "$output" && ui_fail "the AppImage's identity file is not valid: $output"
+if [ -n "$TRIAL" ]; then
+  grep -qx "update test hooks: ignored" <<< "$output" || ui_fail "the trial does not say that it ignores the update tests' variables: $output"
+  echo "ok   a trial version of the channel $TRIAL"
+elif [ -n "$BUILT" ]; then
   [ "$("$BUILT" --version | sed -n 's/^MitCad //p')" = "$VERSION" ] || ui_fail "the AppImage is not the build's version"
 fi
 echo "ok   --version: MitCad $VERSION"
@@ -605,7 +639,7 @@ echo "ok   $references"
 starter=$!
 window=""
 for _ in $(seq 1 150); do
-  window=$(xdotool search --onlyvisible --name ' - MitCad [^ ]+$' 2> /dev/null | head -1)
+  window=$(xdotool search --onlyvisible --name "$UI_TITLE_PATTERN" 2> /dev/null | head -1)
   [ -n "$window" ] && break
   sleep 0.1
 done
@@ -627,12 +661,22 @@ read -r width height <<< "$(ui_png_size "$WORK/demo.png")"
 [ "${width:-0}" -gt 0 ] && [ "${height:-0}" -gt 0 ] || ui_fail "no screenshot"
 echo "ok   the demo block's screenshot ($(stat -c %s "$WORK/demo.png") bytes)"
 entry=$WORK/home/.local/share/applications/mitcad.desktop
+entry_name=MitCad
+if [ -n "$TRIAL" ]; then
+  [ -e "$entry" ] && ui_fail "the trial wrote the release's desktop file $entry"
+  entry=$WORK/home/.local/share/applications/mitcad-trial-$TRIAL.desktop
+  entry_name="MitCad Trial — $TRIAL"
+  grep -qE "^MimeType=|x-scheme-handler" "$entry" && ui_fail "the trial's desktop file takes files or links: $entry"
+  for file in mime/packages/mitcad.xml thumbnailers/mitcad.thumbnailer; do
+    [ -e "$WORK/home/.local/share/$file" ] && ui_fail "the trial wrote $file in the user's data folder"
+  done
+fi
 # Exec="<the AppImage>", with the arguments the packaged entry carries
 # (Exec=mitcad -- %u becomes Exec="<the AppImage>" -- %u).
 grep -qxF "Exec=\"$COPY\" -- %u" "$entry" || ui_fail "no desktop file running the AppImage in $entry"
 # The keys AppImage managers list programs by (mitcad#2413).
 grep -qxF "TryExec=$COPY" "$entry" || ui_fail "no TryExec naming the AppImage in $entry"
-grep -qx "X-AppImage-Name=MitCad" "$entry" || ui_fail "no X-AppImage-Name in $entry"
+grep -qxF "X-AppImage-Name=$entry_name" "$entry" || ui_fail "no X-AppImage-Name in $entry"
 grep -qxF "X-AppImage-Version=$VERSION" "$entry" || ui_fail "no X-AppImage-Version=$VERSION in $entry"
 [ -f "$WORK/home/.local/share/icons/hicolor/256x256/apps/mitcad.png" ] || ui_fail "no icon in the user's data folder"
 echo "ok   the desktop file and the icons in the user's data folder"
@@ -679,9 +723,11 @@ unset MITCAD_RENDER_SAMPLES
 
 echo "--- 2c. The bundled mitcad-cli for AI assistants (mitcad#1170)"
 cli_version=$(cd "$WORK" && plain "$COPY" cli --version 2>&1) || ui_fail "MitCad.AppImage cli --version failed: $cli_version"
-[ "$cli_version" = "mitcad-cli $VERSION" ] ||
+[ "$(head -1 <<< "$cli_version")" = "mitcad-cli $VERSION" ] ||
   ui_fail "MitCad.AppImage cli --version printed '$cli_version', not 'mitcad-cli $VERSION'"
-echo "ok   cli --version: $cli_version"
+[ "$(sed -n 's/^trial: channel \([^,]*\),.*/\1/p' <<< "$cli_version")" = "$TRIAL" ] ||
+  ui_fail "mitcad-cli is not the same trial as MitCad: $cli_version"
+echo "ok   cli --version: $(head -1 <<< "$cli_version")"
 UI_GDB=0 UI_APP=$COPY ui_start_app --demo
 ui_expect_log "MCP live instance:" "the AppImage's listener for assistants is up"
 instance=$(grep -o "MCP live instance: [^ ]*" "$UI_LOG" | tail -1)
@@ -870,6 +916,20 @@ echo "ok   the AppImage signed as $PLATFORM with a key made for the test"
 export MITCAD_UPDATE_URL=$BASE/release/update-manifest.json
 export MITCAD_UPDATE_TEST_KEY=$PUBLIC MITCAD_UPDATE_TEST_CA=$WORK/cert.pem MITCAD_TEST_VERSION=0.0.0
 unset MITCAD_NO_UPDATE_CHECK
+if [ -n "$TRIAL" ]; then
+  # A trial's updates come from its channel in MitCad Cloud, never from the
+  # tests' server; checks off, as it would ask the service.
+  MITCAD_NO_UPDATE_CHECK=1 UI_GDB=0 UI_APP=$COPY ui_start_app
+  ui_expect_log "Updates: MitCad $VERSION for $PLATFORM, the AppImage $COPY" "its own version, not MITCAD_TEST_VERSION"
+  ui_expect_log "Update source: the trial channel $TRIAL, " "its channel"
+  ui_expect_log "Update source: a trial version ignores MITCAD_UPDATE_URL, MITCAD_UPDATE_TEST_KEY, MITCAD_UPDATE_TEST_CA, MITCAD_TEST_VERSION" \
+    "a trial ignores the update tests' variables"
+  [ -s "$WORK/requests.log" ] && ui_fail "requests to the test's server: $(cat "$WORK/requests.log")"
+  echo "ok   no request to the test's server"
+  ui_stop_app
+  ui_finish "AppImage test (a trial version)"
+  exit 0
+fi
 if [ -z "$HOOKS" ]; then
   # No build folder: the AppImage's log says whether it reads the variables
   # (checks off, its source is logged anyway).

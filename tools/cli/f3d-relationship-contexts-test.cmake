@@ -13,58 +13,36 @@
 #
 # The design is imported with mitcad-cli import-f3d: its documents are
 # linked from the reference folder, every relationship row comes in, no
-# item is partial or falls back. Skipped when the design is not there.
+# item is partial or falls back.
 #
-# cmake -DCLI=<mitcad-cli> -P f3d-relationship-contexts-test.cmake
+# One of the documents has roundings that take 5 to 10 s, which the
+# document's own import evaluates; the design's copies take the documents'
+# results (mitcad#6081): in the import's trace no copy evaluates for 10 s or
+# more (one took 76 to 79 s), and some take results.
+#
+# Its rounding of twelve rib tops against the walls, two of whose ends lie
+# under the feet of bosses on a wall, is built by the geometry kernel in one
+# go, as every other rounding of edge groups apart in the design is
+# (mitcad#6214): no such rounding fails together or goes group by group (the
+# twelve took 40 s so, two of the groups 11 and 13 s).
+#
+# This is the `check script:` of the design's row,
+# tools/cli/f3d-designs/6de035fa.txt (mitcad#6053): it reads the text and
+# the trace of the one import f3d.corpus_designs makes of the design. It was
+# the test cli.f3d_relationship_contexts, which imported the design and its
+# five documents a second time for the same checks.
+#
+# cmake -DTEXT=<the import's text> -DTRACE=<its standard error>
+#       -P f3d-relationship-contexts-test.cmake
 
-if(NOT DEFINED CLI)
-  message(FATAL_ERROR "f3d-relationship-contexts-test.cmake needs -DCLI=...")
+if(NOT DEFINED TEXT OR NOT DEFINED TRACE)
+  message(FATAL_ERROR "f3d-relationship-contexts-test.cmake needs -DTEXT=... -DTRACE=...")
 endif()
 
 set(design_id "6de035fa")
-set(bytes 263905)
 set(label "f3d relationship contexts")
-
-# The design under the folders of MITCAD_F3D_BACKUP (one folder or several
-# separated by ':' or ';').
-set(design "")
-string(REPLACE ";" ":" folders "$ENV{MITCAD_F3D_BACKUP}")
-string(REPLACE ":" ";" folders "${folders}")
-foreach(folder IN LISTS folders)
-  if(NOT IS_DIRECTORY "${folder}" OR NOT design STREQUAL "")
-    continue()
-  endif()
-  file(GLOB_RECURSE files LIST_DIRECTORIES false "${folder}/*.f3d")
-  list(SORT files)
-  foreach(f IN LISTS files)
-    # (A name with a ';' is split by the list and a broken link has no
-    # file: such entries are passed over, not sized; mitcad#5201.)
-    if(NOT EXISTS "${f}" OR IS_DIRECTORY "${f}")
-      continue()
-    endif()
-    # (Only files of the design's size are hashed.)
-    file(SIZE "${f}" size)
-    if(NOT size EQUAL bytes)
-      continue()
-    endif()
-    file(SHA256 "${f}" sum)
-    string(SUBSTRING "${sum}" 0 8 id)
-    if(id STREQUAL design_id)
-      set(design "${f}")
-      break()
-    endif()
-  endforeach()
-endforeach()
-if(design STREQUAL "")
-  message("${label}: skipped (no design ${design_id} in MITCAD_F3D_BACKUP)")
-  return()
-endif()
-
-execute_process(COMMAND "${CLI}" import-f3d "${design}"
-  RESULT_VARIABLE code OUTPUT_VARIABLE out ERROR_VARIABLE err)
-if(NOT code EQUAL 0)
-  message(FATAL_ERROR "${label}: the import of ${design_id} failed (${code}):\n${out}\n${err}")
-endif()
+file(READ "${TEXT}" out)
+set(trace "${TRACE}")
 
 set(failed "")
 if(NOT out MATCHES "documents referred to: 5 linked from their files, 0 not")
@@ -85,6 +63,39 @@ foreach(n 1 2 3 4 5 6)
     string(APPEND failed "\n  GeometricRelationship${n}: ${found}")
   endif()
 endforeach()
+# (The copies' names are the design's: the lines are counted, not shown.)
+set(copies 0)
+set(taken 0)
+file(STRINGS "${trace}" lines REGEX "the copy in .*: [0-9]+ (features evaluated|results taken)")
+foreach(line IN LISTS lines)
+  if(line MATCHES ": ([0-9]+) features evaluated, ([0-9]+)\\.[0-9]+ s of evaluation")
+    math(EXPR copies "${copies} + 1")
+    if(CMAKE_MATCH_2 GREATER_EQUAL 10)
+      string(APPEND failed "\n  copy ${copies} evaluated ${CMAKE_MATCH_1} features in "
+        "${CMAKE_MATCH_2} s, 10 s or more")
+    endif()
+  elseif(line MATCHES ": ([0-9]+) results taken from its document")
+    math(EXPR taken "${taken} + ${CMAKE_MATCH_1}")
+  endif()
+endforeach()
+message("${label}: ${copies} copies, ${taken} results taken from their documents")
+if(copies EQUAL 0 OR taken EQUAL 0)
+  string(APPEND failed "\n  the copies: ${copies}, ${taken} results taken from their documents")
+endif()
+# (The roundings of edge groups apart, by their features' ids.)
+file(STRINGS "${trace}" lines REGEX "^dressup-trace: fillet F[0-9]+: ")
+set(together 0)
+foreach(line IN LISTS lines)
+  if(line MATCHES "fillet F[0-9]+: all groups together at their exact size: built")
+    math(EXPR together "${together} + 1")
+  elseif(line MATCHES "fillet (F[0-9]+): (all groups together at their exact size: failed|groups one by one: group [0-9]+ of [0-9]+)")
+    string(APPEND failed "\n  a rounding not built in one go: ${CMAKE_MATCH_1}: ${CMAKE_MATCH_2}")
+  endif()
+endforeach()
+message("${label}: ${together} roundings of edge groups apart built in one go")
+if(together EQUAL 0)
+  string(APPEND failed "\n  no rounding of edge groups apart in the trace")
+endif()
 if(NOT failed STREQUAL "")
   message(FATAL_ERROR "${label}: ${design_id}:${failed}")
 endif()

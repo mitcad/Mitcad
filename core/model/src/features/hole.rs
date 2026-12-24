@@ -114,13 +114,19 @@ pub enum HolePlacement<P = ParamId> {
     /// face) every point of the sketch that places a hole
     /// ([`placement_points`]), in the order of their ids, and `points`
     /// empty: a point added to the sketch adds a hole, one deleted takes
-    /// its hole away. Designs saved before have no `all`.
+    /// its hole away. Designs saved before have no `all`. With `start`
+    /// (mitcad#6134), a planar face, an origin or a construction plane,
+    /// each point is carried along the sketch's normal onto that plane and
+    /// its hole starts there, square to it ([`start_normal`]); without it
+    /// (holes saved before) the holes start on the sketch's plane.
     SketchPoints {
         sketch: FeatureUid,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         points: Vec<SketchPoint>,
         #[serde(default, skip_serializing_if = "is_false")]
         all: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        start: Option<GeomRef>,
     },
     /// Points projected onto a plane (an origin plane, a construction
     /// plane or a planar face: `setPositionByPoint` on a plane in .f3d
@@ -811,10 +817,12 @@ impl<P> HoleDef<P> {
                 sketch,
                 points,
                 all,
+                start,
             } => HolePlacement::SketchPoints {
                 sketch: *sketch,
                 points: points.clone(),
                 all: *all,
+                start: start.clone(),
             },
             HolePlacement::Plane { plane, points } => HolePlacement::Plane {
                 plane: plane.clone(),
@@ -1053,6 +1061,41 @@ pub fn placement_points(def: &super::SketchDef) -> Vec<EntityUid> {
     points
 }
 
+/// How square to a hole's sketch its start may stand (mitcad#6134): the
+/// cosine of the angle between the two normals, under which the sketch's
+/// normal runs along the start and no point carried along it meets it.
+const ALONG_START: f64 = 1e-6;
+
+/// The normal the holes of a sketch's points go against when they start on
+/// `start` (mitcad#6134), whose plane has the normal `normal`: a body
+/// face's own, out of the material, so that they go into it whichever way
+/// the sketch faces; an origin or a construction plane's, which has no
+/// material side, on the side of the sketch's normal `along`, so that they
+/// go the way they go from the sketch's plane. Refuses a start that the
+/// points do not meet along the sketch's normal.
+fn start_normal(start: &GeomRef, normal: [f64; 3], along: [f64; 3]) -> Result<[f64; 3], String> {
+    let across = dot(normal, along);
+    if across.abs() < ALONG_START {
+        return Err(
+            "the hole's start stands square to its sketch, so the sketch's points never meet \
+             it: pick a face or a plane that lies across the sketch's normal"
+                .to_owned(),
+        );
+    }
+    if across < 0.0 && !matches!(start, GeomRef::Face { .. }) {
+        // (`+ 0.0`: no negative zeros.)
+        return Ok(normal.map(|v| -v + 0.0));
+    }
+    Ok(normal)
+}
+
+/// `point` carried along `along` onto the plane through `origin` with
+/// `normal` (mitcad#6134), which `along` crosses ([`start_normal`]).
+fn carried(point: [f64; 3], along: [f64; 3], origin: [f64; 3], normal: [f64; 3]) -> [f64; 3] {
+    let far = dot(sub(origin, point), normal) / dot(along, normal);
+    add(point, scale(along, far))
+}
+
 /// The name of hole `index`'s part made by `feature`: `F5:hole0.wall`.
 pub fn hole_face(feature: FeatureUid, index: usize, part: &str) -> FaceName {
     FaceName::new(feature, &format!("hole{index}.{part}"), None)
@@ -1077,8 +1120,11 @@ impl FeatureInfo for HoleDef {
                 references.features.extend(face.features());
                 references.edges([&**edge1, &**edge2]);
             }
-            HolePlacement::SketchPoints { sketch, .. } => {
+            HolePlacement::SketchPoints { sketch, start, .. } => {
                 references.features.insert(*sketch);
+                if let Some(start) = start {
+                    start.add_to(&mut references);
+                }
             }
             HolePlacement::Plane { plane, .. } => plane.add_to(&mut references),
             HolePlacement::At { at } => at.add_to(&mut references),
@@ -1178,8 +1224,14 @@ impl FeatureInfo for HoleDef {
                 sketch,
                 points,
                 all,
+                start,
             } => {
                 ctx.sketch(*sketch)?;
+                // The plane the holes start on instead of the sketch's
+                // (mitcad#6134).
+                if let Some(start) = start {
+                    start.check(ctx, Want::Plane)?;
+                }
                 // Every point of its sketch (mitcad#4777): none listed; the
                 // sketch's points are counted when it evaluates, so that
                 // the last one deleted fails the hole, not the sketch edit.
@@ -1779,6 +1831,7 @@ impl HoleDef {
                 sketch,
                 points,
                 all,
+                start,
             } => {
                 let output = ctx.sketch(*sketch)?;
                 // Every point of its sketch (mitcad#4777), as the sketch's
@@ -1825,7 +1878,21 @@ impl HoleDef {
                     };
                     located.push(output.frame.point(uv));
                 }
-                (located, output.frame.normal())
+                let along = output.frame.normal();
+                match start {
+                    None => (located, along),
+                    // Each point carried along the sketch's normal onto the
+                    // start's plane (mitcad#6134).
+                    Some(start) => {
+                        let plane = ctx.plane(start)?.frame();
+                        let normal = start_normal(start, plane.normal(), along)?;
+                        let onto = located
+                            .into_iter()
+                            .map(|p| carried(p, along, plane.origin, normal))
+                            .collect();
+                        (onto, normal)
+                    }
+                }
             }
             HolePlacement::Plane { plane, points } => {
                 let frame = ctx.plane(plane)?.frame();

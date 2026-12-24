@@ -117,19 +117,25 @@ std::optional<gp_Ax1> rotateRingAxis(const QJsonObject& kept, const QJsonValue& 
 // move's axes (moveAxisOf) through the moved middle, so the drag turns
 // what moves about that axis after the turn it had: R' = Raxis(angle) R,
 // the distances kept. The X, Y and Z Angles then read R' back in the
-// X-then-Y-then-Z order (freeRotation), nearest the angles the dragged
-// angle alone would give (freeAnglesNear): where that is the same turn
-// (all other angles 0, any Z ring drag, a Y ring drag with the Z Angle 0)
-// the result is those angles. Before, the dragged angle alone changed,
-// which turns about X only while the Y and Z Angles are 0 (the X ring
-// after a Z turn turned about Y).
+// X-then-Y-then-Z order (freeRotation) as they follow from `start` when the
+// ring turns there without a break (mitcad#6118), worked out from `start`
+// and `angle` alone: they never swap to the other set of three angles that
+// makes the same turn, and a whole turn brings each back to its start but
+// the one that went round with the ring, which reads on past 180 deg. That
+// one is the dragged angle where it alone makes the turn (all other angles
+// 0, any Z ring drag, a Y ring drag with the Z Angle 0), else the X Angle,
+// or the Y Angle where the ring's axis is the one it turns about (the X
+// ring with the Z Angle 90 deg). Before mitcad#4553, the dragged angle
+// alone changed, which turns about X only while the Y and Z Angles are 0
+// (the X ring after a Z turn turned about Y).
 FreeMove freeRingTurn(const FreeMove& start, int axis, double angle);
 
-// The X, Y and Z Angles (R = Rz Ry Rx) of a rotation matrix nearest the
-// angles of `wanted`: of the two sets that give it (a Y Angle past 90 deg
-// with the X and Z Angles half a turn on), and whole turns more or less,
-// the one closest to them, so that a ring dragged by 0 changes nothing and
-// a drag through a 90 deg Y Angle reads on without a jump. At a Y Angle of
+// The X, Y and Z Angles (R = Rz Ry Rx) of a rotation matrix by the angles
+// of `wanted`: of the two sets that give it (a Y Angle past 90 deg with the
+// X and Z Angles half a turn on), the one whose Y Angle lies on the same
+// side of ±90 deg as the wanted one (its cosine's sign), however far the
+// X and Z Angles are from theirs, each angle then the whole turns more or
+// less that bring it nearest its wanted one. At a Y Angle of
 // exactly ±90 deg, where only the sum or the difference of the X and Z
 // Angles counts, the Z Angle stays as `wanted` has it. `wanted.moved` is kept.
 FreeMove freeAnglesNear(const gp_Mat& rotation, const FreeMove& wanted);
@@ -141,8 +147,9 @@ FreeMove freeAnglesNear(const gp_Mat& rotation, const FreeMove& wanted);
 // angle less its angle at the start) about the ring's axis after the turn
 // the inputs had (freeRingTurn), read back into the three angles, each
 // rounded to 0.01 deg as a drag writes its value (text and value). An
-// angle the turn leaves as it is keeps its text (a parameter, an
-// expression). Nothing changes while an angle is no number. It asks
+// angle the turn leaves as it was at the drag's start has its value and
+// text of then (a parameter, an expression), also after steps of the drag
+// that changed it. Nothing changes while an angle is no number. It asks
 // nothing of the model, so the drag's provisional motion, its exact
 // previews and OK all take the same angles.
 void freeRingDragged(int axis, const CommandState& atStart, CommandState& state);

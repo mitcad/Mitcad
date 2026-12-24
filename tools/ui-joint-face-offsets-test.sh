@@ -35,7 +35,6 @@ cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
 work=$(mktemp -d "$root/build/ui-joint-face-offsets.XXXXXX")
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
-export MITCAD_TEST_STEP_MS=100
 "$cli" run "$here/ui-scripts/joint-face-offsets.json" --save "$work/joints.mitcad" || exit 1
 ui_start_display
 

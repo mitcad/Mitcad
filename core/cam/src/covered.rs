@@ -119,6 +119,47 @@ impl Points {
     }
 }
 
+/// Islands for an area to clear: the closed outlines `found`, each
+/// grown outward by `by` (its corners rounded), joined with one another
+/// and with the outlines `kept` where they overlap or touch, their holes
+/// filled. Each of `kept` that nothing of `found` reaches is returned as
+/// it is.
+pub fn joined_islands(found: &[Contour], by: f64, kept: &[Contour]) -> Vec<Contour> {
+    use cavalier_contours::polyline::{BooleanOp, PlineSource};
+    let mut grown: Vec<Contour> = Vec::new();
+    for c in found {
+        let pline = c.oriented(true).to_pline();
+        // Negative: outward of a counter-clockwise outline.
+        for p in pline.parallel_offset(-by) {
+            grown.push(Contour::from_pline(&p).oriented(true));
+        }
+    }
+    let mut out: Vec<Contour> = kept.to_vec();
+    for g in grown {
+        let mut g = g;
+        // Join with every outline already out that it overlaps, until it
+        // overlaps none.
+        loop {
+            let hit = out.iter().position(|o| {
+                let r = o
+                    .oriented(true)
+                    .to_pline()
+                    .boolean(&g.to_pline(), BooleanOp::Or);
+                r.pos_plines.len() == 1
+            });
+            let Some(k) = hit else { break };
+            let o = out.remove(k);
+            let r = o
+                .oriented(true)
+                .to_pline()
+                .boolean(&g.to_pline(), BooleanOp::Or);
+            g = Contour::from_pline(&r.pos_plines[0].pline).oriented(true);
+        }
+        out.push(g);
+    }
+    out
+}
+
 fn add_edge(net: &mut HashMap<(usize, usize), i64>, from: usize, to: usize, weight: i64) {
     if from < to {
         *net.entry((from, to)).or_default() += weight;

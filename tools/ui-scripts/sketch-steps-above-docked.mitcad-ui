@@ -5,7 +5,7 @@
 # s2 Circle and s3 Tangent; Base; Plane1). sketch-steps-above.mitcad-ui,
 # run before it, leaves the strip and In place of the timeline in the
 # settings the runs share.
-#   1. Preferences › Display › Sketch steps: Above the timeline.
+#   1. Preferences › Browser and Timeline › Sketch steps: Above the timeline.
 #   2. Editing Sketch1: the Timeline dock keeps its height (the view's height
 #      unchanged), Sketch1's cell marked, read-only; the steps over the view
 #      right above the dock.
@@ -30,7 +30,7 @@ capture stripY '^Timeline Sketch1 at -?[0-9]+,(-?[0-9]+)$'
 
 # 1. Sketch steps: Above the timeline.
 mark
-command tools.preferences.display
+command tools.preferences.browser
 focus-dialog '^(Preferences|Settings)$'
 qt-choice sketchStepsPlace 'Above the timeline'
 key Return
@@ -106,7 +106,7 @@ wait-idle
 
 # 5. The History list while editing.
 mark
-command tools.preferences.display
+command tools.preferences.browser
 focus-dialog '^(Preferences|Settings)$'
 qt-choice timelinePresentation 'History list'
 key Return
@@ -134,7 +134,7 @@ wait-idle
 
 # 6. The strip, and In place of the timeline again.
 mark
-command tools.preferences.display
+command tools.preferences.browser
 focus-dialog '^(Preferences|Settings)$'
 qt-choice timelinePresentation 'Strip'
 qt-choice sketchStepsPlace 'In place of the timeline'

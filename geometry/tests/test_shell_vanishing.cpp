@@ -225,10 +225,10 @@ void test_kernel_alone() {
     }
   }
 
-  // A thick solid whose offset fails no longer comes back as the body
-  // itself: the rounded block of test_shell opened at the front only, the
-  // front ending smoothly into the kept rounding (patch 0100 makes it an
-  // error; before, IsDone with the unshelled block).
+  // The rounded block of test_shell opened at the front only, the front
+  // ending smoothly into the kept rounding: the wall ends on a strip square
+  // to the front along that edge (patch 6287; before it an error, and before
+  // patch 0100 IsDone with the unshelled block).
   BRepPrimAPI_MakeBox front_box(kW, kD, kH);
   BRepFilletAPI_MakeFillet round(front_box.Shape());
   round.Add(5, edge_near(front_box.Shape(), gp_Pnt(kW, 0, kH / 2)));
@@ -237,7 +237,15 @@ void test_kernel_alone() {
   BRepOffsetAPI_MakeThickSolid hollowed;
   hollowed.MakeThickSolidByJoin(round.Shape(), front, -1, 1e-7, BRepOffset_Skin, false, false,
                                 GeomAbs_Intersection);
-  CHECK(!hollowed.IsDone());
+  CHECK(hollowed.IsDone());
+  if (hollowed.IsDone()) {
+    // The cavity: the block inside its walls, the rounding's offset 4 mm in
+    // radius, and the opening's 1 mm up to the front.
+    const double rounded_block = kW * kD * kH - kH * (25.0 - kPi * 25.0 / 4.0);
+    const double cavity = (kH - 2.0) * ((kW - 2.0) * (kD - 2.0) - (16.0 - kPi * 16.0 / 4.0) + (kW - 6.0));
+    CHECK_NEAR(occt_volume(hollowed.Shape()), rounded_block - cavity);
+    CHECK(BRepCheck_Analyzer(hollowed.Shape()).IsValid());
+  }
 }
 
 } // namespace

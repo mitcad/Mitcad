@@ -25,8 +25,10 @@ fn a_fallback_stands_in_for_its_items_with_their_reasons() {
     wall_clock();
     let (items, mut geometry) = block_history(Vec::new());
     let mut doc = Document::new(TestKernel::default());
+    // (Items the kernel hung on in an earlier try: the time limit no longer
+    // walks the items left, the sketch with them, mitcad#5976.)
     let options = Options {
-        time_limit: Some(0.0),
+        hung_items: vec![1, 2],
         ..Options::default()
     };
     let report = import_design(&mut doc, &timeline_dump(items), &mut geometry, &options);

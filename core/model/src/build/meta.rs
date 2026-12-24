@@ -513,6 +513,9 @@ pub struct FrameMeta {
     /// What may mate there; anything that fits the system when empty.
     pub accepts: Vec<BuildRole>,
     pub diameter: Option<MetaValue>,
+    /// An elongated hole's length, along the frame's x (mitcad#3655); None
+    /// for a round one.
+    pub length: Option<MetaValue>,
 }
 
 impl FrameMeta {

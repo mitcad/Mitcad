@@ -1,0 +1,16 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A design for tools/ui-scripts/drawing-hide-bodies.mitcad-ui (mitcad#6258): Component1, a 40 x 30 x 5 plate, and Component2, a 10 x 10 x 20 pin beside it at x 60 to 70, y 10 to 20. Drawing1 (D1, A3) has their front view (view 1) at 1:1 with its middle at (120, 180), so the model's (x, z) lie at (85 + x, 170 + z); a view projected to its right (view 2) with its middle at x 230 and one below it (view 3) with its middle at y 110. The pin's middle lies at (150, 180) in view 1, (230, 180) in view 2 and (150, 110) in view 3, more than a pick's reach from every edge; the plate at (105, 172.5), (230, 172.5) and (105, 110). In view 1 the plate's upper edge passes (100, 175) and the pin's left one (145, 183)."},
+  {"cmd": "sketch.create"},
+  {"cmd": "sketch.add_rectangle", "sketch": "F1", "corner": [0, 0], "width": 40, "height": 30},
+  {"cmd": "add_feature", "def": {"type": "extrude", "profiles": [{"sketch": "F1", "region": "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}], "extent": {"type": "distance", "distance": 5}, "operation": "new_component"}},
+  {"expect": {"feature": "F2", "status": "ok"}},
+  {"cmd": "sketch.create"},
+  {"cmd": "sketch.add_rectangle", "sketch": "F3", "corner": [60, 10], "width": 10, "height": 10},
+  {"cmd": "add_feature", "def": {"type": "extrude", "profiles": [{"sketch": "F3", "region": "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}], "extent": {"type": "distance", "distance": 20}, "operation": "new_component"}},
+  {"expect": {"feature": "F4", "status": "ok"}},
+  {"cmd": "add_drawing", "size": "A3"},
+  {"cmd": "add_drawing_view", "drawing": "D1", "type": "base", "direction": "front", "at": [120, 180], "scale": "1:1"},
+  {"cmd": "add_drawing_view", "drawing": "D1", "type": "projected", "parent": 1, "side": "right", "at": [230, 180]},
+  {"cmd": "add_drawing_view", "drawing": "D1", "type": "projected", "parent": 1, "side": "below", "at": [120, 110]}
+]

@@ -313,7 +313,7 @@ fn a_spacing_of_zero_or_less_and_tabs_that_do_not_fit_are_refused() {
         ),
         (
             json!({"width": 3, "height": 1}),
-            "Holding tabs need their count or their spacing.",
+            "Holding tabs need their count, their spacing or their positions.",
         ),
         (
             json!({"count": 0, "width": 3, "height": 1}),

@@ -52,7 +52,7 @@ export MITCAD_CLOUD_AVAILABLE=1 # MitCad Cloud available for the run whatever th
 export UI_SCREEN_HEIGHT=${UI_SCREEN_HEIGHT:-1200}
 
 ui_start_display
-MITCAD_TEST_INPUT=$here/ui-scripts/start-project-card.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$here/ui-scripts/start-project-card.mitcad-ui \
   ui_start_app --ui=qt --no-mcp
 for _ in $(seq 1 1000); do
   kill -0 "$UI_RUNNER" 2> /dev/null || break

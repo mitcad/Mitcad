@@ -1646,3 +1646,81 @@ fn a_mirrored_component_deleted_by_hand_stays_deleted() {
     // The assembly's L and its turned copy.
     assert_eq!(shown_boxes(&doc, part).len(), 4);
 }
+
+// The symmetry test asked once and within a limit (mitcad#6117).
+
+fn symmetry_asked(doc: &Document<MockKernel>) -> usize {
+    let calls = doc.kernel().calls.borrow();
+    calls.get("symmetric_plane").copied().unwrap_or_default()
+}
+
+#[test]
+fn the_symmetry_of_a_source_is_asked_once_for_the_preview_and_ok() {
+    // The preview asks the kernel about the L; OK, a recompute and a second
+    // preview take its answer. A source that changed is asked about again,
+    // and so is one that gets a mirrored component, once.
+    let mut doc = Document::new(MockKernel::default());
+    let (part, source, features) = part_with_boxes(&mut doc, "Ell", Transform::IDENTITY, &ELL);
+    let definition = def(mirror_of(source, "yz", json!({})));
+    doc.preview_add(&definition, None).unwrap();
+    assert_eq!(symmetry_asked(&doc), 1, "the preview");
+    let uid = add(&mut doc, mirror_of(source, "yz", json!({})));
+    assert_eq!(symmetry_asked(&doc), 1, "OK");
+    doc.recompute();
+    doc.preview_edit(uid, &definition).unwrap();
+    assert_eq!(symmetry_asked(&doc), 1, "again");
+    doc.activate_component(part).unwrap();
+    doc.edit_feature(features[0], &def(box_at([10.0, 14.0], [12.0, 2.0, 5.0])))
+        .unwrap();
+    assert_eq!(symmetry_asked(&doc), 2, "changed");
+    assert_eq!(doc.status(uid), Some(&FeatureStatus::Ok));
+
+    let mut doc = Document::new(MockKernel::default());
+    let (_, source, _, _) = asymmetric_part(&mut doc, "Ell", Transform::IDENTITY);
+    doc.preview_add(&def(mirror_of(source, "yz", json!({}))), None)
+        .unwrap();
+    add(&mut doc, mirror_of(source, "yz", json!({})));
+    assert_eq!(symmetry_asked(&doc), 1, "asymmetric");
+    assert!(component_named(&doc, "Ell Mirrored").is_some());
+}
+
+#[test]
+fn a_source_too_detailed_to_test_gets_a_mirrored_component_and_says_so() {
+    // The kernel's test runs out of its limit: the source counts as
+    // symmetric about none of its planes, so its image is a mirrored
+    // component, exact all the same, and Messages say why, also after save
+    // and reopen.
+    let mut doc = Document::new(MockKernel::default());
+    doc.kernel().symmetry_runs_out.set(true);
+    let (part, source, _) = part_with_boxes(&mut doc, "Ell", Transform::IDENTITY, &ELL);
+    let uid = add(&mut doc, mirror_of(source, "yz", json!({})));
+    let says = |doc: &Document<MockKernel>, words: &str| {
+        assert_eq!(doc.status(uid), Some(&FeatureStatus::Ok));
+        assert!(
+            doc.infos(uid)
+                .iter()
+                .any(|m| m.contains("too detailed for a quick symmetry check") && m.contains(words)),
+            "{:?}",
+            doc.infos(uid)
+        );
+    };
+    let mirrored = component_named(&doc, "Ell Mirrored").unwrap();
+    says(&doc, "Ell Mirrored");
+    assert_boxes(
+        &shown_boxes(&doc, mirrored),
+        &reflected(&shown_boxes(&doc, part), [1.0, 0.0, 0.0]),
+        "the image",
+    );
+    let mut opened = Document::from_json(&doc.to_json(), MockKernel::default()).unwrap();
+    opened.recompute();
+    says(&opened, "Ell Mirrored");
+
+    // A mirror that makes no mirrored components: the copy is turned.
+    doc.edit_feature(
+        uid,
+        &def(mirror_of(source, "yz", json!({"mirror_images": false}))),
+    )
+    .unwrap();
+    assert_eq!(component_named(&doc, "Ell Mirrored"), None);
+    says(&doc, "its copy is turned, not mirrored");
+}

@@ -115,6 +115,10 @@ class QTimer;
 
 namespace mitcad {
 
+namespace agent {
+class PublishInstructionsChoice;
+}
+
 class CloudCommunity;
 class CloudSpaces;
 class RemoteTask;
@@ -229,7 +233,7 @@ private:
   // The publish form's second step (mitcad#2487): the copy `project` made,
   // its publication in the gallery with its pictures and 3D view.
   void publishMade(const Publish& request, const QString& name, const QString& where, bool publicCopy,
-                   const QJsonObject& project, const QString& tagsError, const QJsonObject& fields);
+                   const QJsonObject& project, const QString& tagsError, const QJsonObject& words);
   // The publish form's end: the card closed (while it is still this
   // form) and what follows it told.
   void publishEnded(const Publish& request, const QString& name, const QString& where, bool publicCopy,
@@ -275,6 +279,8 @@ private:
   // The publish form's line under the subtitle (mitcad#2777): made at once,
   // with no review, unlike Submit to Community Library.
   QLabel* m_reviewNote = nullptr;
+  // The parts that keep their own licence (mitcad#6093), hidden for none.
+  QLabel* m_partsNote = nullptr;
   QWidget* m_ways = nullptr;
   QAbstractButton* m_wayNew = nullptr;
   QAbstractButton* m_wayOpen = nullptr;
@@ -322,6 +328,9 @@ private:
   QLabel* m_licenceWords = nullptr;
   QLabel* m_publicNote = nullptr;
   QLabel* m_warning = nullptr;
+  // The publish form's instructions for AI assistants (mitcad#5776): each
+  // scope included only when checked, with a preview of what goes.
+  agent::PublishInstructionsChoice* m_instructions = nullptr;
   QWidget* m_authorRow = nullptr;
   QLineEdit* m_authorName = nullptr;
   QLineEdit* m_authorEmail = nullptr;

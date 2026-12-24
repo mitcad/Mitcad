@@ -106,6 +106,7 @@
 #include "history.hpp"
 #include "spine.hpp"
 #include "taper_events.hpp"
+#include "taper_front.hpp"
 #include "union_groups.hpp"
 #include "util.hpp"
 
@@ -871,10 +872,19 @@ NameList cap_names(const std::string& feature, const std::string& role, const Sw
 
 std::vector<SweepFace> region_faces(const std::string& feature, const Frame& frame,
                                     const std::vector<Region>& regions) {
+  // (Each region's face has its own topology, made from the region's curves
+  // alone: several beside each other, mitcad#6127.)
+  std::vector<ProfileFace> profiles(regions.size());
+  if (regions.size() > 1) {
+    parallel_jobs(regions.size(), [&](std::size_t k) { profiles[k] = make_profile(frame, regions[k]); });
+  } else if (!regions.empty()) {
+    profiles.front() = make_profile(frame, regions.front());
+  }
   std::vector<SweepFace> faces;
   bool pinched = false;
-  for (const Region& region : regions) {
-    const ProfileFace profile = make_profile(frame, region);
+  for (std::size_t k = 0; k < regions.size(); ++k) {
+    const Region& region = regions[k];
+    const ProfileFace& profile = profiles[k];
     pinched = pinched || profile.pinched;
     SweepFace face{profile.face, {}, {region.name}};
     for (const auto& [edge, segment] : profile.edges) {
@@ -3780,6 +3790,8 @@ ShapePtr tapered(const Shape& solid, const gp_Pln& neutral, const gp_Dir& pull, 
       if (std::string(error.what()).find("out of memory") != std::string::npos) {
         throw;
       }
+      // (Why, in the trace: mitcad#5995.)
+      taper_trace(std::string("resolved taper: rejected: it threw: ") + error.what());
       return nullptr;
     }
   };
@@ -3795,6 +3807,19 @@ ShapePtr tapered(const Shape& solid, const gp_Pln& neutral, const gp_Dir& pull, 
     if (leaned[static_cast<std::size_t>(i)]) {
       const GeomAbs_SurfaceType type = BRepAdaptor_Surface(solid.face(i)).GetType();
       draftable = type == GeomAbs_Plane || type == GeomAbs_Cylinder || type == GeomAbs_Cone;
+    }
+  }
+  // A profile of lines whose walls meet or vanish within the extrusion is
+  // built from its moving front, exactly and without a boolean
+  // (mitcad#5995: the fuse of a reported outline of 300 lines, whose corner
+  // reliefs close just before the far end, took two minutes and failed).
+  // Null where nothing meets or vanishes, or the front does not give it:
+  // then as below.
+  if (draftable && near >= 0) {
+    trace.step("front taper");
+    if (ShapePtr front = front_taper(solid, leaned, near, neutral, pull, angle)) {
+      trace.step("front taper: built");
+      return front;
     }
   }
   // The loops and edges of a shape's caps: a draft whose caps keep the
@@ -4566,6 +4591,30 @@ bool lies_behind(const Target& target, const gp_Dir& along, const Bnd_Box& start
   }
   const std::optional<double> ahead = ahead_of(target, along, start);
   return ahead && *ahead <= kAhead;
+}
+
+std::optional<double> even_reach(const Target& target, const gp_Dir& along, const TopoDS_Face& start) {
+  if (!is_planar_target(target)) {
+    return std::nullopt;
+  }
+  const BRepAdaptor_Surface surface(start, false);
+  if (surface.GetType() != GeomAbs_Plane) {
+    return std::nullopt;
+  }
+  const gp_Pln plane = target_plane(target, along);
+  const gp_Vec normal(plane.Axis().Direction());
+  const double slope = normal.Dot(gp_Vec(along));
+  const double lean = normal.Crossed(gp_Vec(surface.Plane().Axis().Direction())).Magnitude();
+  if (slope < 1.0e-9 || lean * diagonal(bounds_of(start)) > slope * Precision::Confusion()) {
+    return std::nullopt;
+  }
+  // From the middle of the face's bounds, near all of it.
+  double u0 = 0.0, u1 = 0.0, v0 = 0.0, v1 = 0.0;
+  BRepTools::UVBounds(start, u0, u1, v0, v1);
+  const gp_Pnt middle = surface.Value(0.5 * (u0 + u1), 0.5 * (v0 + v1));
+  const double distance = gp_Vec(middle, plane.Location()).Dot(normal) / slope;
+  // (Behind the face or in its plane: `reach` says so.)
+  return distance > kAhead ? std::optional<double>(distance) : std::nullopt;
 }
 
 double reach(const Target& target, const gp_Dir& along, const Bnd_Box& start) {

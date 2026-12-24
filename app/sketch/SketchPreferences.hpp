@@ -14,6 +14,7 @@
 #include "CircleDimensionChoice.hpp" // Circle and arc dimensions (mitcad#3213, mitcad#5479)
 #include "DrawingConstraints.hpp"    // Add constraints while drawing (mitcad#4341)
 #include "KeepSelection.hpp"      // Keep the selection after a constraint (mitcad#4537)
+#include "BodyReferenceConstruction.hpp" // Project body references as construction (mitcad#5897)
 #include "UsedSketchHiding.hpp"
 #include "FinishedConstruction.hpp" // Hide construction geometry of finished sketches (mitcad#5841)
 
@@ -191,7 +192,7 @@ signals:
   // (mitcad#3797): every window shows or hides its idle Autoselect.
   void autoselectChanged(bool on);
   // saveKeepSelectionAfterConstraint changed it (mitcad#4537): every
-  // Sketch Palette's Keep selection and an open Settings window's box show
+  // Sketch Palette's Keep Selection and an open Settings window's box show
   // it.
   void keepSelectionChanged(bool on);
   // saveProjectFaceOnCreate or resetProjectFaceOnCreate changed it, or an
@@ -209,6 +210,14 @@ signals:
   // (mitcad#5841): every window draws its sketches' construction curves as
   // it says.
   void finishedConstructionChanged(bool on);
+  // saveDimensionText changed it, or an import or Restore Defaults set it
+  // (mitcad#5804): every open sketch's dimensions show it at once.
+  void dimensionTextChanged();
+  // saveProjectBodyReferencesAsConstruction changed it, or an import or
+  // Restore Defaults set it (mitcad#5897): every Sketch Palette's Project
+  // Body References as Construction and an open Preferences window's box
+  // show it.
+  void bodyReferenceConstructionChanged(bool on);
 };
 
 // "Hide planes while sketching" (mitcad#3315, GitHub mitcad/Mitcad#1118,
@@ -302,6 +311,15 @@ void saveShowSketchDimensions(bool on);
 bool showSketchConstraints();
 void saveShowSketchConstraints(bool on);
 
+// The Sketch Palette's Show › Open ends (mitcad#5753; saved since
+// mitcad#6296, GitHub mitcad/Mitcad#1893, settings "sketch/showOpenEnds"),
+// off when nothing is saved: as the palette last set it, in any window, at
+// the next sketch edit and at the next start. Only the palette changes it
+// (SketchController::setShowOpenEnds, which tells the other windows). Not
+// in Preferences, not in Export Settings, as Show axes.
+bool showSketchOpenEnds();
+void saveShowSketchOpenEnds(bool on);
+
 // "Keep the selection after a constraint" (mitcad#4537, the setting and
 // what it does in KeepSelection.hpp): saves it; a change tells every
 // Sketch Palette and Preferences (SketchPreferenceNotifier::
@@ -311,8 +329,8 @@ void saveKeepSelectionAfterConstraint(bool on);
 // "Pause alignment hints with" (mitcad#4771, GitHub mitcad/Mitcad#1539,
 // settings "sketch/alignmentHintsPauseKey": "alt-or-shift", "alt" or
 // "shift"), Alt or Shift by default: the key that, held while a 2D sketch
-// tool runs, pauses the alignment hints (Line extensions and Point
-// alignment: no line or point is acquired, the cursor snaps to neither;
+// tool runs, pauses the alignment hints (Line Extensions and Point
+// Alignment: no line or point is acquired, the cursor snaps to neither;
 // SketchController). With one key chosen, the other no longer pauses them,
 // and a Pointer move gesture without the chosen key navigates while the
 // tool runs (OcctViewer::pointerMoveAllowed). Dragging a point (Shift or
@@ -364,11 +382,11 @@ void resetValueFieldCharacters();
 
 // "Snap to alignment guides" (mitcad#5755, GitHub mitcad/Mitcad#1808,
 // setting "sketch/snapToAlignmentGuides"), on by default: whether the
-// guides of the points Point alignment acquired move the cursor. Off, a
+// guides of the points Point Alignment acquired move the cursor. Off, a
 // drawing tool still shows the dashed guides near an acquired point's
 // horizontal and vertical lines and where two of them cross, but they give
 // the tool no position, no snap marker and no Horizontal or Vertical
-// constraint; the other snaps, Line extensions among them, are as before.
+// constraint; the other snaps, Line Extensions among them, are as before.
 // Read each time it is needed, so a change in Preferences applies at once.
 namespace mitcad::sketch {
 
@@ -385,5 +403,32 @@ void saveSnapToAlignmentGuides(bool on);
 namespace mitcad::sketch {
 
 void saveHideFinishedConstruction(bool on);
+
+} // namespace mitcad::sketch
+
+// "Dimension text" (mitcad#231; in Preferences › Sketch since mitcad#5804,
+// settings "sketch/dimensionText": "value", "name" or "name_value"), Value
+// by default and for an unknown text: what a sketch dimension shows, its
+// value, its parameter's name (d3) or both ("d3 = 25 mm"). Saving a change
+// tells every open sketch (SketchPreferenceNotifier::dimensionTextChanged),
+// which shows it at once.
+namespace mitcad::sketch {
+
+enum class DimensionTextChoice { Value, Name, NameValue };
+DimensionTextChoice dimensionText();
+void saveDimensionText(DimensionTextChoice choice);
+// "value", "name", "name_value": the setting's value, and the choice of one.
+QString dimensionTextId(DimensionTextChoice choice);
+DimensionTextChoice dimensionTextOf(const QString& id);
+
+} // namespace mitcad::sketch
+
+// "Project body references as construction" (mitcad#5897, the setting and
+// what it does in BodyReferenceConstruction.hpp): saves it; a change tells
+// every Sketch Palette and Preferences (SketchPreferenceNotifier::
+// bodyReferenceConstructionChanged).
+namespace mitcad::sketch {
+
+void saveProjectBodyReferencesAsConstruction(bool on);
 
 } // namespace mitcad::sketch

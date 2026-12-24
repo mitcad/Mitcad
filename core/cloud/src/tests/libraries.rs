@@ -169,10 +169,15 @@ fn a_library_goes_through_review_and_comes_back_placed() {
 
     // Sent again with a new version; approved with the group renamed by
     // the curator.
+    // The library's index of its designs goes with it (mitcad#6102).
     write_library(&dir, "1.0.1", "Shelf hardware/Angles");
+    let index = json!({"cmd": "library_index", "dir": dir.to_string_lossy()});
+    let cache = mitcad_vcs::library::LibraryCache::new(base.join("cache"));
+    mitcad_vcs::library::api::command(&index.to_string(), &cache, None, None).expect("the index");
     let again = ok(json!({"cmd": "library_submit", "service": fake.address,
                           "dir": dir.to_string_lossy(), "stage": stage.to_string_lossy()}));
     assert_eq!(again["review"]["state"], "in_review", "{again}");
+    assert!(stage.join("mitcad-library-index.json").is_file());
     let approved = control(
         &fake,
         "library-review",
@@ -374,6 +379,91 @@ fn a_preview_is_sent_again_only_when_it_changed() {
     assert_eq!(get(Some(&second)).0, 304, "the new picture unchanged");
     let missing = control(&fake, "library-previews", &json!({"library": "nothing"}));
     assert_eq!(missing["code"], "not_found", "{missing}");
+}
+
+/// The web page's insert links (mitcad#6182): the component at the link's
+/// older version is looked up without a sign-in and without fetching a file
+/// of the library; what the service does not have is not found, each with
+/// its code; a refused link sends nothing.
+#[test]
+fn an_insert_link_names_a_component_at_its_version() {
+    let fake = FakeService::start(seeded_library_versions());
+    let start = "mitcad://library/insert?library=example-bolts";
+    let link =
+        |text: &str| cmd(json!({"cmd": "link_target", "service": fake.address, "link": text}));
+    let found = link(&format!(
+        "{start}&version=1.0.0&component=hex-bolt&row=M5+%C3%97+16&copy=1"
+    ));
+    let target = &found["target"];
+    assert_eq!(target["kind"], "library_component", "{found}");
+    assert_eq!(target["title"], "Hex bolt");
+    assert_eq!(target["author"], "Ben Example");
+    assert_eq!(target["version"], "1.0.0");
+    assert_eq!(target["row"], "M5 × 16");
+    assert_eq!(target["copy"], true);
+    let versions: Vec<&str> = target["library"]["versions"]
+        .as_array()
+        .expect("versions")
+        .iter()
+        .map(|v| v["version"].as_str().unwrap_or_default())
+        .collect();
+    assert_eq!(versions, ["1.1.0", "1.0.0"], "{found}");
+    // The card as the catalogue gives it, but at the link's version.
+    let catalogue = ok(json!({"cmd": "library_components", "service": fake.address}));
+    let (card, listed) = (&target["component"], &catalogue["items"][0]);
+    assert_eq!(card["library"]["version"], "1.0.0");
+    for field in [
+        "key",
+        "name",
+        "standard",
+        "category",
+        "licence",
+        "tags",
+        "preview_url",
+    ] {
+        assert_eq!(card[field], listed[field], "{field}: {found} {catalogue}");
+    }
+    let plain = link(&format!("{start}&version=1.1.0&component=hex-bolt"));
+    assert_eq!(plain["target"]["copy"], false, "{plain}");
+    assert!(plain["target"]["row"].is_null(), "{plain}");
+    for (missing, code) in [
+        (
+            "mitcad://library/insert?library=no-bolts&version=1.0.0&component=hex-bolt".to_owned(),
+            "library_missing",
+        ),
+        (
+            format!("{start}&version=9.9.9&component=hex-bolt"),
+            "version_missing",
+        ),
+        (
+            format!("{start}&version=1.0.0&component=nut"),
+            "component_missing",
+        ),
+    ] {
+        let answer = link(&missing);
+        assert_eq!(answer["error"]["class"], "not_found", "{missing}: {answer}");
+        assert_eq!(answer["error"]["detail"]["code"], code, "{answer}");
+    }
+    assert_eq!(blob_reads(&fake), 0, "a link fetches no file");
+    fake.world().log.clear();
+    let refused = link(&format!(
+        "{start}&version=1.0.0&component=hex-bolt&host=127.0.0.1"
+    ));
+    assert_eq!(refused["error"]["class"], "invalid", "{refused}");
+    assert!(fake.world().log.is_empty(), "a refused link sent something");
+}
+
+/// A version in review is its publisher's to see, but no link opens it.
+#[test]
+fn an_insert_link_to_a_version_in_review_is_not_found() {
+    let fake = FakeService::start(seeded_library_versions());
+    fake.world().libraries.libraries[0].versions[1].state = "in_review".to_owned();
+    let answer = cmd(json!({"cmd": "link_target", "service": fake.address,
+        "link": "mitcad://library/insert?library=example-bolts&version=1.1.0&component=hex-bolt"}));
+    assert_eq!(
+        answer["error"]["detail"]["code"], "version_missing",
+        "{answer}"
+    );
 }
 
 /// A library got once and a newer version approved since (mitcad#4192):

@@ -11,27 +11,15 @@
 //! both, the walls' openings in their plans (mitcad#345).
 
 use std::collections::HashMap;
-use std::path::PathBuf;
 
 use mitcad_model::Document;
 use mitcad_model::testing::MockKernel;
-use mitcad_rvt::RvtFile;
 use mitcad_rvt::elements::Model;
 
+use crate::project::Project;
+
+/// The MIT-licensed project, whose every opening has its tools.
 const PROJECT: &str = "c805df44";
-
-/// The 2024 architectural sample with roofs, walls attached to them and
-/// openings of several kinds (mitcad#345, mitcad#348).
-const SAMPLE: &str = "33271010";
-
-/// The 2024 basic architectural sample: walls named by their widths, a
-/// door type named by its width and height, structural angle sections and
-/// light fixtures with area and angle parameters (mitcad#501).
-const BASIC: &str = "bb62c161";
-
-fn project() -> Option<(PathBuf, String)> {
-    corpus_file(PROJECT)
-}
 
 /// A property that is a length of `mm` millimetres.
 fn length_is(p: Option<&mitcad_model::properties::Property>, mm: f64, what: &str) {
@@ -52,18 +40,11 @@ fn quantity_is(p: Option<&mitcad_model::properties::Property>, ty: &str, value: 
     );
 }
 
-#[test]
-fn the_basic_sample_s_parameters_come_in_with_their_units() {
+pub fn the_basic_sample_s_parameters_come_in_with_their_units(project: &Project) {
     // mitcad#501: lengths, areas and angles as those quantities in mm, mm²
     // and radians, checked against what the types' names say.
     use mitcad_import_rvt::properties::{SetProperty, TYPE_SET, element_properties};
-    let Some((dir, path)) = corpus_file(BASIC) else {
-        eprintln!("MITCAD_RVT_CORPUS has no {BASIC}: skipped");
-        return;
-    };
-    let file = RvtFile::open(&dir.join(&path)).unwrap();
-    let schema = file.schema().unwrap();
-    let model = Model::read(&file, &schema).unwrap();
+    let model = &project.model;
     let get = |props: &[SetProperty], key: &str| {
         props
             .iter()
@@ -79,7 +60,7 @@ fn the_basic_sample_s_parameters_come_in_with_their_units() {
     };
     // A door type `800 x 2100`: 800 mm wide, 2100 mm high.
     let door = of_type("800 x 2100");
-    let props = element_properties(&model, door, None, None);
+    let props = element_properties(model, door, None, None);
     length_is(get(&props, "Width").as_ref(), 800.0, "door width");
     length_is(get(&props, "Height").as_ref(), 2100.0, "door height");
     // Walls of 300 mm and 120 mm.
@@ -88,14 +69,14 @@ fn the_basic_sample_s_parameters_come_in_with_their_units() {
         ("Interior - Partition", 120.0),
     ] {
         let wall = of_type(name);
-        let props = element_properties(&model, wall, None, None);
+        let props = element_properties(model, wall, None, None);
         length_is(get(&props, "Width").as_ref(), mm, name);
     }
     // A structural angle's section area (a family parameter of the area
     // spec) of its type `L127X127X9.5`: 2350 mm², the metric tables' round
     // value (0.0253 square feet as the file keeps it).
     let column = model.element(708_715).unwrap();
-    let props = element_properties(&model, column, None, None);
+    let props = element_properties(model, column, None, None);
     quantity_is(
         get(&props, "A").as_ref(),
         "area",
@@ -105,7 +86,7 @@ fn the_basic_sample_s_parameters_come_in_with_their_units() {
     // A light fixture's rotation (a family parameter of the angle spec):
     // 45°, a photovoltaic panel's angle 10°.
     let fixture = model.element(757_198).unwrap();
-    let props = element_properties(&model, fixture, None, None);
+    let props = element_properties(model, fixture, None, None);
     let quarter = std::f64::consts::FRAC_PI_4;
     quantity_is(
         get(&props, "Rotation").as_ref(),
@@ -114,25 +95,13 @@ fn the_basic_sample_s_parameters_come_in_with_their_units() {
         "rotation",
     );
     let panel = model.element(778_316).unwrap();
-    let props = element_properties(&model, panel, None, None);
+    let props = element_properties(model, panel, None, None);
     quantity_is(
         get(&props, "Solar Panel Angle").as_ref(),
         "angle",
         10f64.to_radians(),
         "panel angle",
     );
-}
-
-/// A corpus file by its content id: the corpus folder and its path there.
-fn corpus_file(id: &str) -> Option<(PathBuf, String)> {
-    let dir = PathBuf::from(std::env::var_os("MITCAD_RVT_CORPUS")?);
-    let index = std::fs::read_to_string(dir.join("index.tsv")).ok()?;
-    let path = index.lines().find_map(|line| {
-        let mut cols = line.split('\t');
-        let path = cols.next()?;
-        cols.next()?.starts_with(id).then(|| path.to_string())
-    })?;
-    dir.join(&path).is_file().then_some((dir, path))
 }
 
 /// The walls' openings in their plans (mitcad#345): every door and window
@@ -182,42 +151,26 @@ fn openings_of(id: &str, model: &Model) -> (usize, usize, HashMap<String, usize>
     (with_tools, by_void, missing)
 }
 
-#[test]
-fn the_walls_openings_have_their_tools_or_say_why() {
+pub fn the_walls_openings_have_their_tools_or_say_why(project: &Project) {
     // mitcad#345: on the MIT project every door and window of a wall has
     // its type's cut loops; on the architectural sample the inserts whose
     // types cut by their void geometry cut by it, and the rest say why.
-    for id in [PROJECT, SAMPLE] {
-        let Some((dir, path)) = corpus_file(id) else {
-            eprintln!("MITCAD_RVT_CORPUS has no {id}: skipped");
-            continue;
-        };
-        let file = RvtFile::open(&dir.join(&path)).unwrap();
-        let schema = file.schema().unwrap();
-        let model = Model::read(&file, &schema).unwrap();
-        let (with_tools, by_void, missing) = openings_of(id, &model);
-        assert!(with_tools > 0, "{id}");
-        if id == PROJECT {
-            assert!(missing.is_empty(), "{id}: {missing:?}");
-            assert!(with_tools >= 192, "{id}: {with_tools}");
-        } else {
-            assert!(by_void > 0, "{id}: no insert cut by its void geometry");
-        }
+    let id = project.id;
+    let (with_tools, by_void, missing) = openings_of(id, &project.model);
+    assert!(with_tools > 0, "{id}");
+    if id == PROJECT {
+        assert!(missing.is_empty(), "{id}: {missing:?}");
+        assert!(with_tools >= 192, "{id}: {with_tools}");
+    } else {
+        assert!(by_void > 0, "{id}: no insert cut by its void geometry");
     }
 }
 
-#[test]
-fn the_sample_s_attached_walls_follow_their_roofs_or_say_why() {
+pub fn the_sample_s_attached_walls_follow_their_roofs_or_say_why(project: &Project) {
     // mitcad#348: every wall attached to a roof, floor or reference plane
     // follows its surface, or its plan names the attachment it does not
     // apply, or the wall is not built as features (with the reason).
-    let Some((dir, path)) = corpus_file(SAMPLE) else {
-        eprintln!("MITCAD_RVT_CORPUS has no {SAMPLE}: skipped");
-        return;
-    };
-    let file = RvtFile::open(&dir.join(&path)).unwrap();
-    let schema = file.schema().unwrap();
-    let model = Model::read(&file, &schema).unwrap();
+    let (sample, model) = (project.id, &project.model);
     let (mut applied, mut not_applied, mut not_built) = (0, 0, 0);
     for (id, wall) in &model.building.walls {
         if wall.attachments.is_empty() {
@@ -226,11 +179,11 @@ fn the_sample_s_attached_walls_follow_their_roofs_or_say_why() {
         let Some(e) = model.element(*id) else {
             continue;
         };
-        match mitcad_import_rvt::plan::plan(&model, e) {
+        match mitcad_import_rvt::plan::plan(model, e) {
             Ok(p) => {
                 assert!(!p.attached.is_empty(), "wall {id}");
                 for a in &p.attached {
-                    eprintln!("{SAMPLE}: wall {id}: {a}");
+                    eprintln!("{sample}: wall {id}: {a}");
                 }
                 let follows = p.notes.iter().filter(|n| n.contains(" follows ")).count();
                 let skipped = p
@@ -244,32 +197,24 @@ fn the_sample_s_attached_walls_follow_their_roofs_or_say_why() {
                 not_applied += skipped;
             }
             Err(why) => {
-                eprintln!("{SAMPLE}: wall {id} not built as features: {why}");
+                eprintln!("{sample}: wall {id} not built as features: {why}");
                 not_built += 1;
             }
         }
     }
     eprintln!(
-        "{SAMPLE}: {applied} attachments applied, {not_applied} not applied (named), \
+        "{sample}: {applied} attachments applied, {not_applied} not applied (named), \
          {not_built} attached walls not built as features"
     );
     assert!(applied > 0, "no attachment applied");
 }
 
-#[test]
-fn the_mit_project_by_level() {
-    let Some((dir, path)) = project() else {
-        eprintln!("MITCAD_RVT_CORPUS has no {PROJECT}: skipped");
-        return;
-    };
-    let file = RvtFile::open(&dir.join(&path)).unwrap();
-    let schema = file.schema().unwrap();
-    let model = Model::read(&file, &schema).unwrap();
+pub fn the_mit_project_by_level(project: &Project) {
     let mut document = Document::new(MockKernel::default());
     let report = mitcad_import_rvt::import_rvt(
         &mut document,
         "project.rvt",
-        &model,
+        &project.model,
         &mitcad_import_rvt::RvtOptions::default(),
     )
     .unwrap();
@@ -289,7 +234,14 @@ fn the_mit_project_by_level() {
     let names: Vec<String> = document.bodies().iter().map(|b| b.name.clone()).collect();
     assert_eq!(names.len(), report.bodies);
 
-    let data = std::fs::read(dir.join("reference").join(&path).join("elements.json.gz")).unwrap();
+    let data = std::fs::read(
+        project
+            .dir
+            .join("reference")
+            .join(&project.path)
+            .join("elements.json.gz"),
+    )
+    .unwrap();
     let inflated: Vec<u8> = mitcad_rvt::gzip::members_from(&data, 0)
         .unwrap()
         .into_iter()

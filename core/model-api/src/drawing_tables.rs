@@ -660,16 +660,22 @@ impl<K: Kernel> DrawingTablesOps<K> for Document<K> {
         let placed = view.placed;
         let partial =
             placed.spec.section.is_some() || view.circle.is_some() || !placed.map.breaks.is_empty();
+        // With what the view alone hides (mitcad#6258): it hides the lines,
+        // not the parts.
+        let listed: Vec<Shown> = if view.listed.is_empty() {
+            view.shown.clone()
+        } else {
+            view.listed.iter().map(|l| l.shown.clone()).collect()
+        };
         if !partial {
-            return view.shown.clone();
+            return listed;
         }
-        view.shown
-            .iter()
+        listed
+            .into_iter()
             .filter(|s| match self.body_in_view(view, s) {
                 Ok(own) => own.seen,
                 Err(_) => true,
             })
-            .cloned()
             .collect()
     }
 

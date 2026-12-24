@@ -51,6 +51,8 @@ QStringList MainWindow::dockArrangementLeftOut() const {
   // And CAM Simulate's player: shown by Simulate only, for the design that
   // has the run, never by a kept or default arrangement (mitcad#4343).
   names << QStringLiteral("camPlayerDock");
+  // And Test Flight's panel, for its flight only (mitcad#6077).
+  names << QStringLiteral("testFlightDock");
   return names;
 }
 

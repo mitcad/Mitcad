@@ -74,7 +74,7 @@ CONSTRUCT="$CONSTRUCT | Point Offset from Plane or Face | Points from Coordinate
 CONSTRUCT="$CONSTRUCT | Point at Body Center of Mass"
 # The Surface tab's CONSTRUCT group ends with the construction sets (mitcad#2514).
 SURFACE_CONSTRUCT="$CONSTRUCT | - | New Construction Set | Deactivate Construction Set"
-INSPECT="Measure | Interference | Section Analysis | Print Analysis | Draft Analysis | Symmetry Check | Point Cloud Deviation | Minimum Radius | Continuity Analysis | Minimum Distance | Accessibility Analysis | Thickness Analysis | Zebra | Curvature Map | Isocurve Analysis | Environment Map | Curvature Comb | Check Geometry | Physical Properties | Center of Mass | Add Comment"
+INSPECT="Measure | Interference | Section Analysis | Print Analysis | Draft Analysis | Symmetry Check | Point Cloud Deviation | Minimum Radius | Continuity Analysis | Minimum Distance | Accessibility Analysis | Thickness Analysis | Zebra | Curvature Map | Isocurve Analysis | Environment Map | Surface Type Analysis | Curvature Comb | Check Geometry | Physical Properties | Center of Mass | Add Comment"
 # Insert in five sections, Insert from Library its one button (mitcad#4193).
 INSERT="Insert from Library | Insert Component | From an Open Design… | Component from Web… | Insert Board…"
 INSERT="$INSERT | - | Import… | Insert Mesh | - | Insert DXF | Insert SVG | Insert Points"
@@ -84,13 +84,13 @@ SURFACE_CREATE="$SURFACE_CREATE | - | Patch | Ruled Surface | Boundary Surface |
 # Reference Geometry (mitcad#3360, formerly Reference Faces) and Reference
 # Edges (mitcad#3200).
 SURFACE_CREATE="$SURFACE_CREATE | - | Reference Geometry | Reference Edges"
-SURFACE_MODIFY="Trim | Untrim | Extend | - | Stitch | Unstitch | Reverse Normal | - | Match Surface | Fair Surface"
+SURFACE_MODIFY="Trim | Untrim | Extend | - | Stitch | Unstitch | Flatten | Reverse Normal | - | Match Surface | Fair Surface"
 SURFACE_MODIFY="$SURFACE_MODIFY | - | Thicken | Boundary Fill"
-SHEET_CREATE="Create Sketch | - | Face | Flange | Contour Flange | Hem | Convert to Sheet Metal | Lofted Flange | Contour Roll | - | Bend | Fold | Bump Bending"
+SHEET_CREATE="Create Sketch | - | Face | Flange | Contour Flange | Hem | Convert to Sheet Metal | Insert Sheet Parts… | Lofted Flange | Contour Roll | - | Bend | Fold | Bump Bending"
 SHEET_MODIFY="Sheet Cut | Perforate | Bead | Extend | Punch"
 SHEET_MODIFY="$SHEET_MODIFY | - | Corner Relief | Corner Round | Corner Chamfer | Corner Seam | Rip"
 SHEET_MODIFY="$SHEET_MODIFY | - | Unfold | Refold | Flat Pattern | Show Flat Pattern | Bend Order"
-SHEET_MODIFY="$SHEET_MODIFY | - | Export Flat Pattern… | Create Drawing of Flat Pattern… | Export Bend Table…"
+SHEET_MODIFY="$SHEET_MODIFY | - | Export Flat Pattern… | Create Drawing of Flat Pattern… | Export Bend Table… | Send to JLCCNC Sheet Metal…"
 RULES="Sheet Rules | Edit Sheet Rules"
 MANAGE_RULES="$RULES | - | Plastic Rules"
 DESIGN="Recompute All | Units… | - | Design Properties… | Optimize Design…"
@@ -98,8 +98,8 @@ MATERIALS="Edit Materials… | Edit Appearances…"
 LIBRARIES="Components in This Design… | Publish to Library… | Library Manager…"
 SHARE="Publish Design to MitCad Cloud… | Web Viewer… | Update Web Viewer"
 # The Mesh tab (mitcad#5250): every mesh tool a button in its group, Insert
-# Mesh a second place of Solid › Insert's.
-MESH_INSERT="Insert Mesh"
+# Mesh a second place of Solid › Insert's (its group's caption plain,
+# mitcad#5947).
 MESH_REPAIR="Repair Mesh | Decimate Mesh | Smooth Mesh | Remove Region"
 MESH_MODIFY="Combine Meshes | Offset Mesh | Align Mesh | Plane Cut | Segment Mesh"
 MESH_CONVERT="Convert Mesh | Fit Surface | Mesh Section"
@@ -181,7 +181,8 @@ check_layout() {
   check_menu "$layout" SURFACE/CREATE "$SURFACE_CREATE"
   check_menu "$layout" SURFACE/MODIFY "$SURFACE_MODIFY"
   check_menu "$layout" SURFACE/CONSTRUCT "$SURFACE_CONSTRUCT"
-  check_menu "$layout" MESH/INSERT "$MESH_INSERT"
+  # A group of one command (mitcad#5947): a plain caption, no menu.
+  ui_expect_log "Ribbon group MESH/INSERT caption plain: one command" "$layout: the MESH/INSERT caption plain"
   check_menu "$layout" MESH/REPAIR "$MESH_REPAIR"
   check_menu "$layout" MESH/MODIFY "$MESH_MODIFY"
   check_menu "$layout" MESH/CONVERT "$MESH_CONVERT"

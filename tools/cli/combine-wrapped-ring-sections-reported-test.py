@@ -19,7 +19,7 @@ overlaps the next by a wedge of 7.6e-5 rad (about 0.02 mm wide, 47.85 mm3),
 in which the halves of the pipes that cross their seam lie within
 micrometres of each other. The shared union now takes a one-solid fuzzy
 union holding both where the exact one is empty, and makes an empty union
-once more with the larger shape first (geometry/src/pattern.cpp, `united`).
+again with the larger shape first (geometry/src/pattern.cpp, `united`).
 
 The seams (mitcad#5793): before, every seam of the design's own joins and
 the first union of the chain had, within 0.02 mm of the seam, 2 openings
@@ -92,31 +92,39 @@ The test, all with the real kernel:
   face they name and its counterpart in the other copy (the same face of the
   seed): diagnosis only, printed.
 - the reported pair in both orders (each order one part, the orders one
-  after the other without --part; in each, the recompute on an opening of
-  its own beside the preview, the acceptance and the reopening): the
-  preview is ok; the join, the command previewed, keeps the
+  after the other without --part): the preview is ok; the join, the command previewed, keeps the
   target's id, takes the tool and leaves no piece; the target is one solid
   OCCT's checker finds valid, holding the volume of both less one seam's
   overlap, with the band's (F14) and the pipes' (F2) faces, and no invalid
   finding the copies do not have but the contact of each seam, nor have
   the two other sections (the
   earlier joins: Combine3, 5, 6 and 7 in the target, Combine4 in F17.b14);
-  a recompute, and the design saved and opened again, give the same body.
+  the design saved and opened again gives the same body. No union is made
+  twice (the exact one once for each set of shapes), and the smaller
+  section's join goes on with the larger first right after its empty exact
+  union (mitcad#6055).
   Where the join fails, the union's trace is printed, its shapes are
   written as BREP files, and a second run checks that the failed join
   leaves the target and the tool as they were.
+- the recompute of each order (a part of its own each, run twice a day,
+  mitcad#6055): the join accepted, then Recompute All, which evaluates the
+  design's own combines and the join again without the cache and the store:
+  the join ok, the target's volume the same within a relative 1e-6 and that
+  of both sections less one seam's overlap, the same bodies.
 
-It runs in five parts, one ctest each (mitcad#5868, mitcad#5936), each in a
+It runs in seven parts, one ctest each (mitcad#5868, mitcad#5936), each in a
 folder of its own under the work folder: two that fill a result store
 (`store/`) with the design's own results, `store-Body1` and
 `store-Body16-Body22`; `sections` (the copies, the first union and the seam
-faces); and the reported pair's two orders, `join-Body1-Body16` and
+faces); the reported pair's two orders, `join-Body1-Body16` and
 `join-Body16-Body1`, which take the copies' findings from the part
-sections' folder and the design's own results from the store. Their
-openings write nothing to the store; the recompute evaluates every feature
-again without it, and reopening evaluates the join anew: the store never
-holds one. Without --part all five run (the store's parts and the copies
-side by side, then the pair's orders).
+sections' folder and the design's own results from the store; and their
+recomputes, `recompute-Body1-Body16` and `recompute-Body16-Body1`, which
+need the store only. Their openings write nothing to the store; the
+recompute evaluates every feature again without it, and reopening evaluates
+the join anew: the store never holds one. Without --part all seven run (the
+store's parts and the copies side by side, then the pair's orders, then the
+recomputes).
 
 Where the part sections' time went (mitcad#5936, 115-329 s on the same
 host): its copies' run opened the whole design to fill the store, which
@@ -136,19 +144,18 @@ the other section's combines too, so the full design's openings find all
 five. The part sections opens a copy written without the combines, with no
 store, and evaluates the design up to the pattern only.
 
-Where a pair's time goes (mitcad#5906, bundle-dev-1168: 317 s and 260 s):
-the join itself takes 16 .. 50 s (the larger section first: the exact union
-empty, the fuzzy union at 1e-4 mm and the one taken at 3e-4 mm; the smaller
-first: all fuzzy values up to 1e-3 mm, then the same once more with the
-larger first), and Recompute All evaluates the design's own combines again
-(85 s, up to 190 s on a busy machine) and the join. One run did all of it
-in a row, and the join four times: the preview, which gives the feature the
-design's next uid, the accepted join under a uid of the test's own, which
-the preview's result is not kept for, the recompute and the reopening. So
-the accepted join is the command the preview evaluated (no uid of its own:
-it gets the same next uid, `next_uid`, and takes the preview's result), and
-the recompute runs beside the preview, the acceptance and the reopening, in
-an opening of its own, its bodies compared with the accepted ones.
+Where a pair's time goes (mitcad#5906, mitcad#6055, bundle-dev-1207: 98 s
+and 140 s). The accepted join is the command the preview evaluated (no uid
+of its own: it gets the same next uid, `next_uid`), so it takes the
+preview's result. The join itself took 14 s with the larger section first
+(three unions: the exact one empty, the fuzzy one at 1e-4 mm and the one
+taken at 3e-4 mm) and 32 s with the smaller first (those of its own order up
+to 1e-3 mm for nothing, then the three with the larger first); the larger is
+now tried right after the empty exact union. The longest run of both was the
+recompute, three times the join (98 s and 140 s): Recompute All evaluates
+the design's five combines again too (about 70 s, each the exact union, three
+fuzzy ones for nothing and the exact one a second time, which is now made
+once) and the join twice, before it and in it. It is a part of its own.
 
 Skipped when the folder or the design is not there.
 
@@ -219,8 +226,8 @@ TRACE_LINES = 60  # lines of the union's trace printed for a failure
 # The parts the test runs in, one ctest each (mitcad#5868: the whole took
 # 380-516 s, each opening of the design evaluating its combines again, about
 # 85 s): the store's parts, the copies with the first union and the seam
-# faces, then each order of the reported pair, which need the others (the
-# ctests' fixtures).
+# faces, then each order of the reported pair, which need the others, and
+# each order's recompute, which needs the store (the ctests' fixtures).
 SECTIONS = "sections"
 # The result store the store's parts fill with the design's own results
 # (`run --result-store`); every other opening of the design takes them from
@@ -249,7 +256,12 @@ def part_of(target, tool):
     return f"join-{NAMES[target]}-{NAMES[tool]}"
 
 
-PARTS = list(STORES) + [SECTIONS, part_of(*PAIR), part_of(*PAIR[::-1])]
+def recompute_of(target, tool):
+    return f"recompute-{NAMES[target]}-{NAMES[tool]}"
+
+
+ORDERS = (PAIR, PAIR[::-1])
+PARTS = list(STORES) + [SECTIONS] + [part_of(*pair) for pair in ORDERS] + [recompute_of(*pair) for pair in ORDERS]
 
 BODIES = {"query": "bodies", "properties": True}
 SUFFIX = re.compile(r"(#\d+)+$")  # the parts a boolean split a face into
@@ -383,6 +395,22 @@ def unions_made(output):
     again = output.count("union-trace: the union is made again with its shapes the larger first")
     return (f"{len(made)} unions made (at fuzzy {', '.join(made) or '-'})"
             + (f", made again with the larger shape first {again} times" if again else ""))
+
+
+def unions_not_repeated(case, output, smaller_first=False):
+    """No union of the run is made for nothing (mitcad#6055): the exact one
+    once for each set of shapes joined (it was made a second time where it
+    stood after no fuzzy value gave a sound one), and with `smaller_first`,
+    the join of the smaller section with the larger, the union with the
+    larger first right after the empty exact one."""
+    sets = len(re.findall(r"union-trace: joining \d+ shapes", output))
+    exact = len(re.findall(r"union-trace: union at fuzzy 0\.0e\+00: \d+ solids", output))
+    case.check(0 < exact <= sets, f"{exact} exact unions made of {sets} sets of shapes, not one each")
+    if smaller_first:
+        before, again, _ = output.partition("union-trace: the union is made again with its shapes the larger first")
+        made = re.findall(r"^union-trace: union at fuzzy (\S+): \d+ solids", before, re.M)
+        case.check(again and made and made[-1] == "0.0e+00",
+                   f"the larger section is not tried first right after the exact union: {unions_made(output)}")
 
 
 def error_lines(output):
@@ -715,43 +743,31 @@ def intact(case, cli, work, design, target, tool, new, store):
                    f"after the failed join {uid} holds {now} mm3, not {BEFORE[uid]}")
 
 
-def recomputed(cli, work, design, target, tool, new, name, store):
-    """The join accepted and every feature evaluated again (Recompute All,
-    without the cache and the store), in an opening of its own: (whether it
-    ran, the bodies after it, its output). The join keeps the target's
-    volume through the recompute (the script's own expectation)."""
-    steps = [
-        {"cmd": "add_feature", "def": join(target, tool)},
-        {"expect": {"feature": new, "status": "ok"}},
-        {"expect": {"body": target, "keep": "joined"}},
-        {"cmd": "recompute", "all": True},
-        {"expect": {"feature": new, "status": "ok"}},
-        {"expect": {"body": target, "volume_kept": "joined"}},
-    ]
-    ran, answers, output = run_case(f"{name}-recomputed", cli, work, design, steps, [BODIES],
-                                    env=traced_env(work), store=store)
-    return ran, (bodies_of(answers[0]) if ran else {}), output
-
-
 def agrees(case, what, bodies, after, target, volume):
-    """The bodies of a recompute or a reopening are the accepted join's,
-    the target of the same volume."""
+    """The bodies of a reopening are the accepted join's, the target of the
+    same volume."""
     case.check(sorted(bodies) == sorted(after), f"{what}: bodies {sorted(bodies)}, not {sorted(after)}")
     v = number(bodies.get(target), "volume")
     case.check(v is not None and volume is not None and abs(v - volume) <= SAME * volume,
                f"{what}: {target} holds {v} mm3, not {volume}")
 
 
+def holds_both(case, bodies, target, tool):
+    """The target's volume: both sections' less one seam's overlap."""
+    volume = number(bodies.get(target), "volume")
+    expected = BEFORE[target] + BEFORE[tool] - SEAM
+    case.check(volume is not None and abs(volume - expected) <= HELD * expected,
+               f"{target} holds {volume} mm3, not {expected:.3f} (both less one seam's {SEAM})")
+    return volume
+
+
 def pair_case(cli, work, design, target, tool, copies, store):
-    """The join of the two sections, `target` kept: preview, acceptance,
-    recompute and reopening. The openings take the design's own results
-    from the store. The accepted join is the command the preview evaluated,
-    so it takes the preview's result (mitcad#5906); the recompute evaluates
-    every feature again, without the store, in an opening of its own beside
-    the preview, the acceptance and the reopening; the join is evaluated
-    anew when the saved design is opened again (the store never holds
-    it)."""
-    case = Case(f"join-{NAMES[target]}-{NAMES[tool]}")
+    """The join of the two sections, `target` kept: preview, acceptance and
+    reopening. The openings take the design's own results from the store.
+    The accepted join is the command the preview evaluated, so it takes the
+    preview's result (mitcad#5906); the join is evaluated anew when the
+    saved design is opened again (the store never holds it)."""
+    case = Case(part_of(target, tool))
     new = next_uid(design)
     steps = [
         {"preview": {"cmd": "add_feature", "def": join(target, tool)}},
@@ -759,52 +775,67 @@ def pair_case(cli, work, design, target, tool, copies, store):
         {"expect": {"feature": new, "status": "ok"}},
     ]
     saved_copy = os.path.join(work, f"{case.name}.mitcad")
-    with concurrent.futures.ThreadPoolExecutor(max_workers=1) as beside:
-        recompute = beside.submit(recomputed, cli, work, design, target, tool, new, case.name, store)
-        accepted, answers, output = run_case(case.name, cli, work, design, steps,
-                                             [BODIES, geometry((target,) + OTHERS), faces(target)], save=saved_copy,
-                                             env=traced_env(work), store=store)
-        after, volume = {}, None
-        if accepted:
-            taken = [line for line in trace_of(output) if " is taken" in line]
-            case.say("     the shared union: " + (taken[-1] if taken else "(no trace)"))
-            case.say(f"     the preview and the accepted join: {unions_made(output)}")
-            after = bodies_of(answers[0])
-            case.check(target in after and tool not in after, f"bodies {sorted(after)}")
-            pieces = sorted(uid for uid in after if uid.startswith(f"{new}."))
-            case.check(not pieces, f"the join left pieces {pieces}")
-            checked_bodies(case, answers[1], {target: TARGET_SEAMS, **JOINED_SEAMS}, copies.inherited,
-                           copies.seed_angle)
-            volume = number(after.get(target), "volume")
-            expected = BEFORE[target] + BEFORE[tool] - SEAM
-            case.check(volume is not None and abs(volume - expected) <= HELD * expected,
-                       f"{target} holds {volume} mm3, not {expected:.3f} (both less one seam's {SEAM})")
-            listed = faces_of(answers[2])
-            names = [name for face in listed for name in face.get("names") or []]
-            case.check(any("F14:" in name for name in names), "no face of the band (F14) in the joined body")
-            case.check(any("F2:" in name for name in names), "no face of the pipes (F2) in the joined body")
-            reopened, again, output = run_case(f"{case.name}-reopened", cli, work, saved_copy,
-                                               [{"expect": {"feature": new, "status": "ok"}}], [BODIES], store=store)
-            if case.check(reopened, "the saved join does not open again:\n  " + "\n  ".join(error_lines(output))):
-                agrees(case, "reopened", bodies_of(again[0]), after, target, volume)
-        else:
-            case.check(False, f"{NAMES[tool]} into {NAMES[target]}: the preview or the join failed:\n  "
-                       + "\n  ".join(error_lines(output)))
-            case.say("     the shared union's trace:\n       " + "\n       ".join(trace_of(output)))
-        recompute_ran, recomputed_bodies, recompute_output = recompute.result()
-    if case.check(recompute_ran, f"{NAMES[tool]} into {NAMES[target]}: the join or its recompute failed:\n  "
-                  + "\n  ".join(error_lines(recompute_output))):
-        case.say(f"     the join and its recompute: {unions_made(recompute_output)}")
-        if accepted:
-            agrees(case, "recomputed", recomputed_bodies, after, target, volume)
-    elif accepted:
-        case.say("     the shared union's trace in the recompute:\n       "
-                 + "\n       ".join(trace_of(recompute_output)))
+    accepted, answers, output = run_case(case.name, cli, work, design, steps,
+                                         [BODIES, geometry((target,) + OTHERS), faces(target)], save=saved_copy,
+                                         env=traced_env(work), store=store)
     if not accepted:
+        case.check(False, f"{NAMES[tool]} into {NAMES[target]}: the preview or the join failed:\n  "
+                   + "\n  ".join(error_lines(output)))
+        case.say("     the shared union's trace:\n       " + "\n       ".join(trace_of(output)))
         intact(case, cli, work, design, target, tool, new, store)
+        return case
+    taken = [line for line in trace_of(output) if " is taken" in line]
+    case.say("     the shared union: " + (taken[-1] if taken else "(no trace)"))
+    case.say(f"     the preview and the accepted join: {unions_made(output)}")
+    unions_not_repeated(case, output, smaller_first=BEFORE[target] < BEFORE[tool])
+    after = bodies_of(answers[0])
+    case.check(target in after and tool not in after, f"bodies {sorted(after)}")
+    pieces = sorted(uid for uid in after if uid.startswith(f"{new}."))
+    case.check(not pieces, f"the join left pieces {pieces}")
+    checked_bodies(case, answers[1], {target: TARGET_SEAMS, **JOINED_SEAMS}, copies.inherited, copies.seed_angle)
+    volume = holds_both(case, after, target, tool)
+    names = [name for face in faces_of(answers[2]) for name in face.get("names") or []]
+    case.check(any("F14:" in name for name in names), "no face of the band (F14) in the joined body")
+    case.check(any("F2:" in name for name in names), "no face of the pipes (F2) in the joined body")
+    reopened, again, output = run_case(f"{case.name}-reopened", cli, work, saved_copy,
+                                       [{"expect": {"feature": new, "status": "ok"}}], [BODIES], store=store)
+    if case.check(reopened, "the saved join does not open again:\n  " + "\n  ".join(error_lines(output))):
+        agrees(case, "reopened", bodies_of(again[0]), after, target, volume)
     if not case.failures:
-        case.say(f"ok   {case.name}: one valid solid {target} of {volume} mm3 with clean seams, the same after a "
-                 "recompute and reopening")
+        case.say(f"ok   {case.name}: one valid solid {target} of {volume} mm3 with clean seams, the same after "
+                 "reopening")
+    return case
+
+
+def recompute_case(cli, work, design, target, tool, store):
+    """The join accepted and every feature evaluated again (Recompute All,
+    without the cache and the store): the join ok, the target of the volume
+    it had before the recompute (the script's own expectation) and of both
+    sections, and the bodies the join leaves (mitcad#6055: beside the join
+    before, whose bodies it was compared with)."""
+    case = Case(recompute_of(target, tool))
+    new = next_uid(design)
+    steps = [
+        {"cmd": "add_feature", "def": join(target, tool)},
+        {"expect": {"feature": new, "status": "ok"}},
+        {"expect": {"body": target, "keep": "joined"}},
+        {"cmd": "recompute", "all": True},
+        {"expect": {"feature": new, "status": "ok"}},
+        {"expect": {"body": target, "volume_kept": "joined", "tolerance": SAME}},
+    ]
+    ran, answers, output = run_case(case.name, cli, work, design, steps, [BODIES], env=traced_env(work), store=store)
+    if not case.check(ran, f"{NAMES[tool]} into {NAMES[target]}: the join or its recompute failed:\n  "
+                      + "\n  ".join(error_lines(output))):
+        case.say("     the shared union's trace:\n       " + "\n       ".join(trace_of(output)))
+        return case
+    case.say(f"     the join and its recompute: {unions_made(output)}")
+    unions_not_repeated(case, output)
+    bodies = bodies_of(answers[0])
+    left = sorted((target,) + OTHERS)
+    case.check(sorted(bodies) == left, f"recomputed: bodies {sorted(bodies)}, not {left}")
+    volume = holds_both(case, bodies, target, tool)
+    if not case.failures:
+        case.say(f"ok   {case.name}: the joined {target} of {volume} mm3 the same after a recompute")
     return case
 
 
@@ -828,7 +859,8 @@ def main():
 
     cases = []
     stores = [part for part in STORES if args.part in (None, part)]
-    pairs = [pair for pair in (PAIR, PAIR[::-1]) if args.part in (None, part_of(*pair))]
+    pairs = [pair for pair in ORDERS if args.part in (None, part_of(*pair))]
+    recomputes = [pair for pair in ORDERS if args.part in (None, recompute_of(*pair))]
     # The store's parts side by side, and beside them the copies (which
     # need no store), before the pairs.
     with concurrent.futures.ThreadPoolExecutor(max_workers=len(STORES)) as beside:
@@ -845,9 +877,10 @@ def main():
         elif pairs:
             copies = Copies.load(os.path.join(sections, COPIES_FILE))
         cases = [filled.result() for filled in filling] + cases
-    # The pairs one after the other: each opens the design twice at a time
-    # (its recompute beside the rest, mitcad#5906).
+    # The pairs one after the other (each union runs on all cores), then
+    # their recomputes.
     cases += [pair_case(cli, work, design, a, b, copies, store) for a, b in pairs]
+    cases += [recompute_case(cli, work, design, a, b, store) for a, b in recomputes]
     failures = []
     for case in cases:
         for line in case.lines:
@@ -864,6 +897,8 @@ def main():
         print(f"ok   {args.part}: the design's results stored")
     elif args.part == SECTIONS:
         print("ok   the copies and their first union: valid solids with clean seams")
+    elif recomputes:
+        print(f"ok   {args.part}: the joined body the same after a recompute")
     else:
         print(f"ok   {args.part}: one valid solid with clean seams")
 

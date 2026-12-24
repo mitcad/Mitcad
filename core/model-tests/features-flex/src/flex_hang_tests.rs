@@ -10,7 +10,8 @@
 //! one undo step, the middle ones on the plate's top face; put back; a new
 //! direction of gravity settles it again, a cleared one lets it go, and any
 //! other change of the design ends it; a body beyond its reach from its
-//! pinned ends is no obstacle of its steps.
+//! pinned ends is no obstacle of its steps, and one a step has had stays;
+//! let hang again from its route with its pins, length and damping kept.
 
 use serde_json::{Value, json};
 
@@ -468,4 +469,102 @@ fn a_step_gives_the_kernel_only_the_bodies_the_item_can_reach() {
         "{specs}"
     );
     assert_eq!(doc.undo_depth(), depth);
+}
+
+#[test]
+fn it_is_let_hang_again_from_its_route_without_ending_the_session() {
+    // The panel's Drop Again (mitcad#1952): the hose, fallen onto the plate
+    // and dragged by a pinned end, is back along its route and falls from
+    // there; what was set meanwhile (its pins, its length, its damping)
+    // stays, and nothing of the design changes.
+    let mut doc = plate_and_hose();
+    command(
+        &mut doc,
+        json!({"cmd": "gravity.set", "direction": [0, 0, -1]}),
+    );
+    let hung = command(&mut doc, json!({"cmd": "flex.hang", "flex": "F2"}));
+    let depth = doc.undo_depth();
+    command(&mut doc, json!({"cmd": "flex.hang_step", "seconds": 2}));
+    let dragged = command(
+        &mut doc,
+        json!({"cmd": "flex.hang_step", "grab": {"point": [100, 0, 50], "target": [90, 0, 80]}}),
+    );
+    assert_eq!(dragged["nodes"][1]["moved"], json!(true), "{dragged}");
+    let again = command(&mut doc, json!({"cmd": "flex.hang_set", "restart": true}));
+    assert_eq!(again["polyline"], hung["polyline"], "{again}");
+    assert_eq!(again["normals"], hung["normals"], "{again}");
+    assert_eq!(again["nodes"], hung["nodes"], "{again}");
+    assert_eq!(again["at_rest"], json!(false), "{again}");
+    assert_eq!(again["grabbed"], Value::Null, "{again}");
+    // It falls again, onto the plate.
+    let step = command(&mut doc, json!({"cmd": "flex.hang_step", "seconds": 2}));
+    assert!((lowest(&step) - 10.0).abs() < 1e-9, "{step}");
+    assert_eq!(step["polyline"][10], json!([100.0, 0.0, 50.0]), "{step}");
+
+    // What was set while it hung stays.
+    command(
+        &mut doc,
+        json!({"cmd": "flex.hang_set", "pins": ["n1"], "length": 150, "damping": 0.2}),
+    );
+    command(&mut doc, json!({"cmd": "flex.hang_step", "seconds": 2}));
+    let again = command(&mut doc, json!({"cmd": "flex.hang_set", "restart": true}));
+    assert_eq!(again["length"], json!(150.0), "{again}");
+    assert_eq!(again["damping"], json!(0.2), "{again}");
+    assert_eq!(again["nodes"][0]["pinned"], json!(true), "{again}");
+    assert_eq!(again["nodes"][1]["pinned"], json!(false), "{again}");
+    let points = again["polyline"].as_array().unwrap();
+    assert_eq!(points.len(), 16, "{again}");
+    assert_eq!(points[0], json!([0.0, 0.0, 50.0]), "{again}");
+    assert_eq!(points[15], json!([100.0, 0.0, 50.0]), "{again}");
+    assert_eq!(doc.undo_depth(), depth);
+    // With nothing hanging there is nothing to let hang again.
+    command(&mut doc, json!({"cmd": "flex.hang_cancel"}));
+    let error = refused(&mut doc, json!({"cmd": "flex.hang_set", "restart": true}));
+    assert!(error.contains("no flex item hangs"), "{error}");
+}
+
+#[test]
+fn a_body_a_step_has_had_stays_when_a_pin_is_set_again() {
+    // The kernel meshes each new set of bodies, which holds the hanging
+    // item still for a moment (mitcad#1952): the set grows when a pin is
+    // let go, and does not shrink again when it is set.
+    let mut doc = plate_and_hose();
+    command(
+        &mut doc,
+        json!({"cmd": "add_feature", "def": {"type": "box",
+               "plane": {"origin": [0, 0, 0], "normal": [0, 0, 1]}, "corner": [1000, 1000],
+               "length": 50, "width": 50, "height": 50, "operation": "new_body"}}),
+    );
+    command(
+        &mut doc,
+        json!({"cmd": "add_feature", "def": {"type": "flex",
+               "item": {"name": "Hose 10", "section": {"type": "round", "diameter": 10},
+                        "bend_radius": 30},
+               "nodes": [{"id": "n1", "at": [0, 50, 50]}, {"id": "n2", "at": [100, 50, 50]}]}}),
+    );
+    command(
+        &mut doc,
+        json!({"cmd": "gravity.set", "direction": [0, 0, -1]}),
+    );
+    command(&mut doc, json!({"cmd": "flex.hang", "flex": "F4"}));
+    let obstacles = |doc: &mut Document<MockKernel>| -> usize {
+        command(doc, json!({"cmd": "flex.hang_step", "seconds": 0.1}));
+        let specs = doc.kernel().specs.borrow();
+        let step = specs
+            .iter()
+            .rev()
+            .find(|s| s.starts_with("flex_drape_step"))
+            .unwrap();
+        let (_, rest) = step.split_once(" obstacles ").unwrap();
+        rest.split(' ').next().unwrap().parse().unwrap()
+    };
+    let near = obstacles(&mut doc);
+    command(&mut doc, json!({"cmd": "flex.hang_set", "pins": []}));
+    let all = obstacles(&mut doc);
+    assert_eq!(all, near + 1, "the far block only without a pin");
+    command(
+        &mut doc,
+        json!({"cmd": "flex.hang_set", "pins": ["n1", "n2"]}),
+    );
+    assert_eq!(obstacles(&mut doc), all);
 }

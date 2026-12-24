@@ -27,14 +27,16 @@ use super::super::{Document, ModelError, invalid};
 use super::{CamFailures, NO_MACHINE, hex, state};
 use crate::cam::engine::turning::TurnLimits;
 use crate::cam::engine::turning::{
-    self as turn, FaceOp, FinishOp, GrooveOp, PartOp, RoughOp, ThreadOp, TurnMove, TurnPart,
-    TurnPath, TurnSide, TurnSpindle, TurningProgram, TurningProgramOp, TurningTool,
+    self as turn, DrillOp, DrilledHole, FaceOp, FinishOp, GrooveOp, PartOp, RoughOp, ThreadOp,
+    TurnMove, TurnPart, TurnPath, TurnSide, TurnSpindle, TurningProgram, TurningProgramOp,
+    TurningTool,
 };
-use crate::cam::engine::{self, Move, Toolpath};
+use crate::cam::engine::{self, Move, SpindleDirection, Toolpath};
 use crate::cam::outline::{self, Seg, WorkFrame};
 use crate::cam::{
-    CamInput, CamMachine, CamOperation, CamSetup, CamState, CamValue, OperationKind, PointsProfile,
-    PointsRow, SetupRef, Stock, ValueKind, WcsOrigin,
+    CamInput, CamMachine, CamOperation, CamSetup, CamState, CamTool, CamValue, OperationKind,
+    PointsProfile, PointsRow, SetupRef, Stock, ToolKind, ToolMaterial, TurnPeck, ValueKind,
+    WcsOrigin,
 };
 use crate::datum::DatumPlane;
 use crate::features::OccurrencePath;
@@ -43,6 +45,49 @@ use crate::ids::BodyUid;
 use crate::kernel::Kernel;
 use crate::transform::Transform;
 use mitcad_vec3::{cross, dot, norm, scale};
+
+/// A Turn Drill's feed left out (mm/rev), by the tool: 1 % of a twist
+/// drill's diameter, an indexable drill's 0.08, 2 % of a reamer's.
+fn turn_drill_feed(tool: &CamTool) -> f64 {
+    let d = tool.diameter;
+    match tool.shape {
+        ToolKind::Drill { point_angle } if point_angle >= 170.0 => 0.08,
+        ToolKind::Reamer => (0.02 * d).clamp(0.05, 0.3),
+        ToolKind::Drill { .. } => (0.01 * d).clamp(0.02, 0.2),
+        _ => 0.05,
+    }
+}
+
+/// A Turn Drill's surface speed left out (m/min at its diameter): an
+/// indexable or a carbide drill's 80, a reamer's 8, else 20 (HSS).
+fn turn_drill_speed(tool: &CamTool) -> f64 {
+    let carbide = tool.tool_material == Some(ToolMaterial::Carbide);
+    match tool.shape {
+        ToolKind::Reamer => 8.0,
+        // The spindle stops and turns back at the thread's end.
+        ToolKind::Tap { .. } => 6.0,
+        ToolKind::Drill { point_angle } if point_angle >= 170.0 => 80.0,
+        _ if carbide => 60.0,
+        _ => 20.0,
+    }
+}
+
+/// Whether the tool taps on the spindle's axis.
+fn taps(tool: &TurningTool) -> bool {
+    matches!(tool.kind, turn::TurningToolKind::Tap { .. })
+}
+
+/// Refuses a hole on the axis down to `tip` (work Z) the tool is too short
+/// for: its holder would run into the part.
+fn holder_clear(part: &TurnPart, tool: &CamTool, tip: f64) -> Result<(), String> {
+    if part.stock_face.max(part.face_z()) - tip > tool.length + 1e-9 {
+        return Err(format!(
+            "The hole is deeper than the tool sticks out of its holder ({} mm): the holder would run into the part.",
+            engine::post::number(tool.length, 2)
+        ));
+    }
+    Ok(())
+}
 
 /// A lathe setup's frame, part and stock at the marker.
 #[derive(Debug, Clone)]
@@ -606,6 +651,7 @@ impl<K: Kernel> Document<K> {
                 }
             }
         }
+        self.turn_add_drilled(setup, tf, &mut part);
         // A bore profile ends where the boring ends; behind it, to the
         // part's back, the tube's own bore is the part's (mitcad#2816):
         // compared with nothing there, the bore would read as cut into.
@@ -623,6 +669,95 @@ impl<K: Kernel> Document<K> {
             part.inside.push(turn::PV::new(bore, back));
         }
         part
+    }
+
+    /// The holes the main spindle's Turn Drills make in a bar without
+    /// bodies are its part's: put into `part`'s inside where they are
+    /// deeper than it is (alone where it has none), so that the simulation
+    /// does not read them as cut into.
+    fn turn_add_drilled(&self, setup: &CamSetup, tf: &TurnFrame, part: &mut TurnPart) {
+        let Some(machine) = setup
+            .machine
+            .as_deref()
+            .and_then(|m| self.state.cam.machine(m))
+        else {
+            return;
+        };
+        // Each hole's radius, its full diameter's Z, its tip's radius and Z;
+        // the widest first.
+        let mut holes: Vec<[f64; 4]> = setup
+            .operations
+            .iter()
+            .filter(|o| !o.suppressed && !o.sub_spindle)
+            .filter(|o| matches!(o.kind, OperationKind::TurnDrill { .. }))
+            .filter_map(|o| self.turn_drill_op(tf, machine, o).ok())
+            .filter_map(|(d, tool)| {
+                let turn::TurningToolKind::Drill { tip_diameter, .. } = tool.kind else {
+                    return None;
+                };
+                let hole = d.hole(&tf.part, &tool).ok()??;
+                Some([
+                    hole.radius,
+                    hole.z,
+                    0.5 * tip_diameter,
+                    d.tip_z(&tool).ok()?,
+                ])
+            })
+            .filter(|h| h[0] > tf.part.stock_inner_radius && h[1] < tf.part.face_z())
+            .collect();
+        holes.sort_by(|a, b| b[0].total_cmp(&a[0]));
+        for [radius, z, flat, tip] in holes {
+            let from = match part.inside.last() {
+                None => {
+                    let face = part.face_z();
+                    if let Some(first) = part.outside.first_mut() {
+                        first.x = first.x.max(radius);
+                    }
+                    part.inside.push(turn::PV::new(radius, face));
+                    face
+                }
+                Some(last) => last.z,
+            };
+            if tip >= from - 1e-9 {
+                continue;
+            }
+            // Only its point goes below the floor before it: from the
+            // point's width there.
+            let (radius, z) = if z < from {
+                (radius, z)
+            } else {
+                (flat + (radius - flat) * (from - tip) / (z - tip), from)
+            };
+            // The floor before it ends at the hole's side.
+            while part.inside.len() > 1
+                && part
+                    .inside
+                    .last()
+                    .is_some_and(|v| v.x < radius && (v.z - from).abs() < 1e-9)
+                && part.inside[part.inside.len() - 2].z <= from + 1e-9
+            {
+                part.inside.pop();
+            }
+            if let Some(last) = part.inside.last_mut()
+                && last.x < radius
+            {
+                last.x = radius;
+            }
+            for v in [
+                turn::PV::new(radius, from),
+                turn::PV::new(radius, z),
+                turn::PV::new(flat, tip),
+                turn::PV::new(0.0, tip),
+            ] {
+                let same = part
+                    .inside
+                    .last()
+                    .is_some_and(|l| (l.x - v.x).hypot(l.z - v.z) < 1e-9);
+                if !same {
+                    part.inside.push(v);
+                }
+            }
+        }
     }
 
     /// An operation's limits with a profile's start behind the face as
@@ -1228,6 +1363,289 @@ impl<K: Kernel> Document<K> {
         Ok((rough_op, engine_tool, limits))
     }
 
+    /// A Turn Drill's engine operation and tool: for the drilling itself
+    /// and for the borings after it, which start in its hole.
+    fn turn_drill_op(
+        &self,
+        tf: &TurnFrame,
+        machine: &CamMachine,
+        op: &CamOperation,
+    ) -> Result<(DrillOp, TurningTool), String> {
+        use ValueKind::Length;
+        let OperationKind::TurnDrill {
+            depth, tip, peck, ..
+        } = &op.kind
+        else {
+            return Err("It is not a Turn Drill.".to_owned());
+        };
+        let tool = machine.tools.get(op.tool).ok_or_else(|| {
+            "The operation's tool is not in the machine's tool library.".to_owned()
+        })?;
+        let engine_tool = tool.on_centre_engine()?;
+        if matches!(engine_tool.kind, turn::TurningToolKind::Tap { .. }) {
+            return Err("A tap only taps: choose Tapping as the Cycle.".to_owned());
+        }
+        let part = &tf.part;
+        let face = part.face_z();
+        let (z, tip) = match self.cam_value(depth, Length)? {
+            Some(d) if d > 0.0 => (face - d, *tip),
+            Some(_) => return Err("The hole's depth must be above zero.".to_owned()),
+            None => turn::drill::bore_bottom(part).ok_or_else(|| {
+                "The part has no bore to drill for: give the hole's depth.".to_owned()
+            })?,
+        };
+        let t = op.turning.clone().unwrap_or_default();
+        let deep = part.stock_face.max(face) - z;
+        let step = self.cam_value(&t.peck, Length)?.unwrap_or(tool.diameter);
+        let feed = self
+            .cam_value(&t.feed_per_rev, Length)?
+            .unwrap_or_else(|| turn_drill_feed(tool));
+        let drill = DrillOp {
+            z,
+            tip,
+            peck: match peck.unwrap_or_else(|| TurnPeck::auto(tool, deep)) {
+                TurnPeck::None => turn::Pecking::None,
+                TurnPeck::ChipBreak => turn::Pecking::ChipBreak { depth: step },
+                TurnPeck::FullRetract => turn::Pecking::FullRetract { depth: step },
+            },
+            clearance: self
+                .cam_value(&op.heights.clearance, Length)?
+                .unwrap_or(2.0),
+            feed,
+        };
+        holder_clear(
+            part,
+            tool,
+            drill.tip_z(&engine_tool).map_err(|e| e.message)?,
+        )?;
+        Ok((drill, engine_tool))
+    }
+
+    /// What to look at before the drillings on center run (mitcad#6477), by
+    /// operation: a spindle that turns counterclockwise, which pushes a
+    /// right-hand drill backwards into the part, and a drill that comes out
+    /// behind the stock, inside the chuck. Neither keeps the drilling from
+    /// being made or written: left-hand drills exist, and what is in the
+    /// chuck's bore is not known here.
+    fn turn_drill_warnings(&self, setup: &CamSetup, run: &TurnRun<'_>) -> Vec<(u32, String)> {
+        let Ok(tf) = &run.frame else {
+            return Vec::new();
+        };
+        let mut out = Vec::new();
+        for computed in &run.operations {
+            let Some(Ok(made)) = &computed.result else {
+                continue;
+            };
+            let turn::TurningToolKind::Drill { diameter, .. } = made.tool.kind else {
+                continue;
+            };
+            if made.direction == engine::SpindleDirection::Ccw {
+                out.push((
+                    computed.id,
+                    "The spindle turns counterclockwise: only a left-hand tool cuts that way. Choose Clockwise for a right-hand one."
+                        .to_owned(),
+                ));
+            }
+            let back = if made.sub {
+                self.turn_sub_frame(setup, tf).ok().map(|s| s.stock_back)
+            } else {
+                Some(tf.stock_back)
+            };
+            let deepest = made.path.bounds().map(|(low, _)| low[1]);
+            if let (Some(back), Some(z)) = (back, deepest)
+                && z < back - 1e-6
+            {
+                let mm = |v: f64| engine::post::number(v, 2);
+                out.push((
+                    computed.id,
+                    format!(
+                        "The drill comes out {} mm behind the stock, inside the chuck: check that no part stop is there and that the chuck's bore is wider than {} mm.",
+                        mm(back - z),
+                        mm(diameter)
+                    ),
+                ));
+            }
+        }
+        out
+    }
+
+    /// A Turn Drill's tapping: the engine's operation. The depth is where
+    /// the tap's end gets; left out, through the part's own bore.
+    fn turn_tap_op(
+        &self,
+        tf: &TurnFrame,
+        op: &CamOperation,
+        tool: &CamTool,
+    ) -> Result<turn::TapOp, String> {
+        use ValueKind::Length;
+        let OperationKind::TurnDrill { depth, .. } = &op.kind else {
+            return Err("It is not a Turn Drill.".to_owned());
+        };
+        if op.sub_spindle {
+            return Err("A tap taps on the main spindle only.".to_owned());
+        }
+        let part = &tf.part;
+        let z = match self.cam_value(depth, Length)? {
+            Some(d) if d > 0.0 => part.face_z() - d,
+            Some(_) => return Err("The hole's depth must be above zero.".to_owned()),
+            None => match turn::drill::bore_bottom(part) {
+                Some((z, false)) => z,
+                Some((_, true)) => {
+                    return Err(
+                        "The part's bore is a blind one: give the depth the tap goes to."
+                            .to_owned(),
+                    );
+                }
+                None => {
+                    return Err("The part has no bore to tap: give the thread's depth.".to_owned());
+                }
+            },
+        };
+        holder_clear(part, tool, z)?;
+        Ok(turn::TapOp {
+            z,
+            clearance: self
+                .cam_value(&op.heights.clearance, Length)?
+                .unwrap_or(2.0),
+        })
+    }
+
+    /// What to look at before a tapping runs: no hole on the axis before
+    /// it in the setup, or one too narrow or not deep enough for the tap.
+    /// The stock's own bore and a boring before it are holes too. It never
+    /// keeps the tapping from being made or written.
+    fn turn_tap_warning(
+        &self,
+        tf: &TurnFrame,
+        machine: &CamMachine,
+        setup: &CamSetup,
+        op: &CamOperation,
+    ) -> Option<String> {
+        let tool = machine.tools.get(op.tool)?;
+        let wants = 0.5 * tool.tap_drill_diameter()?;
+        let z = self.turn_tap_op(tf, op, tool).ok()?.z;
+        // What a drill a little under the tap drill leaves will do.
+        let wide = |radius: f64| radius >= 0.97 * wants;
+        if wide(tf.part.stock_inner_radius) {
+            return None;
+        }
+        let before: Vec<&CamOperation> = setup
+            .operations
+            .iter()
+            .take_while(|o| o.id != op.id)
+            .filter(|o| !o.suppressed && !o.sub_spindle)
+            .collect();
+        if before.iter().any(|o| {
+            matches!(
+                &o.kind,
+                OperationKind::TurnRough { side, .. } | OperationKind::TurnFinish { side, .. }
+                    if *side == TurnSide::Inside
+            )
+        }) {
+            return None;
+        }
+        let holes: Vec<DrilledHole> = before
+            .iter()
+            .filter_map(|o| self.turn_drill_op(tf, machine, o).ok())
+            .filter_map(|(d, drill)| d.hole(&tf.part, &drill).ok().flatten())
+            .collect();
+        let mm = |v: f64| engine::post::number(v, 2);
+        let name = &op.name;
+        let widest = holes.iter().map(|h| h.radius).reduce(f64::max);
+        let deepest = holes
+            .iter()
+            .filter(|h| wide(h.radius))
+            .map(|h| h.z)
+            .reduce(f64::min);
+        match (widest, deepest) {
+            (None, _) => Some(format!(
+                "{name}: no drilling on center before it. A tap needs its hole drilled first."
+            )),
+            (Some(r), None) => Some(format!(
+                "{name}: the hole drilled before it is {} mm wide, narrower than the tap's drill ({} mm).",
+                mm(2.0 * r),
+                mm(2.0 * wants)
+            )),
+            (_, Some(bottom)) if bottom > z + 1e-6 => Some(format!(
+                "{name}: the hole drilled before it ends at Z {}, the tap goes to Z {}.",
+                mm(bottom),
+                mm(z)
+            )),
+            _ => None,
+        }
+    }
+
+    /// [`Self::turn_tap_warning`] of each tapping that was made, with its
+    /// id.
+    fn turn_tap_warnings(&self, setup: &CamSetup, run: &TurnRun<'_>) -> Vec<(u32, String)> {
+        let Ok(tf) = &run.frame else {
+            return Vec::new();
+        };
+        run.operations
+            .iter()
+            .filter(|c| matches!(&c.result, Some(Ok(o)) if taps(&o.tool)))
+            .filter_map(|c| {
+                let op = setup.operation(c.id)?;
+                Some((c.id, self.turn_tap_warning(tf, run.machine, setup, op)?))
+            })
+            .collect()
+    }
+
+    /// The tappings on center that end inside the stock where the control
+    /// taps with G33.1, each with what that does past its end.
+    fn turn_tap_runs_on(setup: &CamSetup, run: &TurnRun<'_>) -> Vec<(u32, String)> {
+        let Ok(tf) = &run.frame else {
+            return Vec::new();
+        };
+        let dialect = setup
+            .dialect
+            .as_deref()
+            .unwrap_or(&run.machine.machine.controller);
+        if !engine::turning_dialect(dialect).is_some_and(|d| d.taps()) {
+            return Vec::new();
+        }
+        run.operations
+            .iter()
+            .filter(|c| {
+                matches!(&c.result, Some(Ok(o)) if taps(&o.tool)
+                    && o.path.bounds().is_some_and(|(low, _)| low[1] > tf.stock_back + 1e-6))
+            })
+            .map(|c| (c.id, super::RIGID_TAP_RUNS_ON.to_owned()))
+            .collect()
+    }
+
+    /// The setup's frame as a boring starts from it: its part with the
+    /// hole the Turn Drills among `earlier` left on its spindle, where one
+    /// is deep enough for the moves `cut` makes ([`turn::in_drilled`]).
+    fn turn_in_drilled(
+        &self,
+        tf: &TurnFrame,
+        machine: &CamMachine,
+        op: &CamOperation,
+        earlier: &[&CamOperation],
+        cut: impl Fn(&TurnFrame) -> Result<TurnPath, String>,
+    ) -> Result<TurnFrame, String> {
+        let holes: Vec<DrilledHole> = earlier
+            .iter()
+            .filter(|o| o.sub_spindle == op.sub_spindle)
+            .filter(|o| matches!(o.kind, OperationKind::TurnDrill { .. }))
+            .filter_map(|o| self.turn_drill_op(tf, machine, o).ok())
+            .filter_map(|(d, tool)| d.hole(&tf.part, &tool).ok().flatten())
+            .collect();
+        if holes.is_empty() {
+            return Ok(tf.clone());
+        }
+        let with = |part: &TurnPart| TurnFrame {
+            part: part.clone(),
+            ..tf.clone()
+        };
+        turn::in_drilled(&tf.part, &holes, |part| {
+            cut(&with(part)).map_err(engine::CamError::new)
+        })
+        .map(|part| with(&part))
+        .map_err(|e| e.message)
+    }
+
     /// One turning operation's toolpath and its program entry; `earlier`
     /// the setup's operations before it that run (not suppressed, not
     /// refused for their place), for a finish into undercuts after a
@@ -1244,7 +1662,12 @@ impl<K: Kernel> Document<K> {
         let tool = machine.tools.get(op.tool).ok_or_else(|| {
             "The operation's tool is not in the machine's tool library.".to_owned()
         })?;
-        let engine_tool: TurningTool = tool.turning_engine()?;
+        let drilling = matches!(op.kind, OperationKind::TurnDrill { .. });
+        let engine_tool: TurningTool = if drilling {
+            tool.on_centre_engine()?
+        } else {
+            tool.turning_engine()?
+        };
         let t = op.turning.clone().unwrap_or_default();
         let part = &tf.part;
         let clearance = self
@@ -1277,6 +1700,7 @@ impl<K: Kernel> Document<K> {
             } => 150.0,
             OperationKind::TurnGroove { .. } | OperationKind::TurnThread { .. } => 100.0,
             OperationKind::TurnPartOff { .. } => 80.0,
+            OperationKind::TurnDrill { .. } => turn_drill_speed(tool),
             _ => 200.0,
         };
         let surface_speed = self
@@ -1328,10 +1752,19 @@ impl<K: Kernel> Document<K> {
                 // Within its limits along Z (mitcad#2629). The model's
                 // contour or a points profile (mitcad#2766).
                 let (rough_op, _, limits) = self.turn_rough_op(machine, op, *side, *plunge)?;
-                let (part, start) = self.turn_profiled_part(tf, *side, t.profile, profiles)?;
-                let limits = Self::turn_from_start(limits, start);
+                let rough = |tf: &TurnFrame| {
+                    let (part, start) = self.turn_profiled_part(tf, *side, t.profile, profiles)?;
+                    let limits = Self::turn_from_start(limits, start);
+                    turn::rough_within(&part, &rough_op, &engine_tool, &limits)
+                        .map_err(|e| e.message)
+                };
+                let path = if *side == TurnSide::Inside {
+                    rough(&self.turn_in_drilled(tf, machine, op, earlier, rough)?)
+                } else {
+                    rough(tf)
+                };
                 (
-                    turn::rough_within(&part, &rough_op, &engine_tool, &limits),
+                    path.map_err(engine::CamError::new),
                     spindle_for(part.stock_radius),
                 )
             }
@@ -1344,6 +1777,25 @@ impl<K: Kernel> Document<K> {
                     // allow (mitcad#2503).
                     plunge: plunge.angle(tool)?,
                     roughed: false,
+                };
+                // A bore's from the hole the Turn Drills before it left.
+                let from;
+                let tf = if *side == TurnSide::Inside {
+                    let bore = FinishOp {
+                        roughed: true,
+                        ..finish_op.clone()
+                    };
+                    let limits = self.turn_limits(op, tool, finish_op.plunge)?;
+                    from = self.turn_in_drilled(tf, machine, op, earlier, |tf| {
+                        let (part, start) =
+                            self.turn_profiled_part(tf, *side, t.profile, profiles)?;
+                        let limits = Self::turn_from_start(limits, start);
+                        turn::finish_within(&part, &bore, &engine_tool, &limits)
+                            .map_err(|e| e.message)
+                    })?;
+                    &from
+                } else {
+                    tf
                 };
                 // The model's contour or a points profile (mitcad#2766).
                 let (part, start) = self.turn_profiled_part(tf, *side, t.profile, profiles)?;
@@ -1422,6 +1874,18 @@ impl<K: Kernel> Document<K> {
                         &engine_tool,
                     ),
                     spindle_for(part.stock_radius),
+                )
+            }
+            OperationKind::TurnDrill { .. } if taps(&engine_tool) => (
+                turn::tap(part, &self.turn_tap_op(tf, op, tool)?, &engine_tool),
+                constant(0.5 * tool.diameter),
+            ),
+            OperationKind::TurnDrill { .. } => {
+                let (drill, _) = self.turn_drill_op(tf, machine, op)?;
+                (
+                    turn::drill::drill(part, &drill, &engine_tool),
+                    // On the axis a constant surface speed has no meaning.
+                    constant(0.5 * tool.diameter),
                 )
             }
             OperationKind::TurnPartOff { z } => (
@@ -1565,11 +2029,19 @@ impl<K: Kernel> Document<K> {
                 return Err("A lathe setup takes turning operations only.".to_owned());
             }
         };
+        // A tap turns the way its hand cuts, whatever the operation says.
+        let direction = match engine_tool.kind {
+            turn::TurningToolKind::Tap {
+                left_hand: true, ..
+            } => SpindleDirection::Ccw,
+            turn::TurningToolKind::Tap { .. } => SpindleDirection::Cw,
+            _ => op.spindle,
+        };
         Ok(TurningProgramOp {
             name: op.name.clone(),
             tool: engine_tool,
             spindle,
-            direction: op.spindle,
+            direction,
             coolant: op.coolant,
             path: path.map_err(|e| e.message)?,
             live: None,
@@ -1838,10 +2310,24 @@ impl<K: Kernel> Document<K> {
         run: &TurnRun<'_>,
         program: &TurningProgram,
     ) -> Value {
-        let Some(placement) = self.turn_placement(setup, run) else {
-            return json!([]);
+        let mut findings = match self.turn_placement(setup, run) {
+            Some(placement) => json!(turn::check_lathe(&run.machine.machine, program, &placement)),
+            None => json!([]),
         };
-        json!(turn::check_lathe(&run.machine.machine, program, &placement))
+        // The tappings to look at (`hole`): not the machine's.
+        if let Some(list) = findings.as_array_mut() {
+            let made: Vec<u32> = run
+                .operations
+                .iter()
+                .filter(|c| matches!(c.result, Some(Ok(_))))
+                .map(|c| c.id)
+                .collect();
+            for (id, message) in self.turn_tap_warnings(setup, run) {
+                let index = made.iter().position(|o| *o == id);
+                list.push(json!({"message": message, "operation": index, "kind": "hole"}));
+            }
+        }
+        findings
     }
 
     /// Where a lathe setup's work zero and its chuck's jaws' face are on
@@ -1892,7 +2378,9 @@ impl<K: Kernel> Document<K> {
                     TurnMove::Line { feed, .. } | TurnMove::Arc { feed, .. } => {
                         Move::Line { to, feed }
                     }
-                    TurnMove::Thread { lead, .. } => Move::Line { to, feed: lead },
+                    TurnMove::Thread { lead: feed, .. } | TurnMove::Tap { pitch: feed, .. } => {
+                        Move::Line { to, feed }
+                    }
                 });
                 source.push(index);
             }
@@ -2013,6 +2501,18 @@ impl<K: Kernel> Document<K> {
                 }
             }
             operations.push(entry);
+        }
+        for (id, note) in self
+            .turn_drill_warnings(setup, &run)
+            .into_iter()
+            .chain(Self::turn_tap_runs_on(setup, &run))
+        {
+            if let Some(entry) = operations.iter_mut().find(|o| o["id"] == json!(id)) {
+                match entry["notes"].as_array_mut() {
+                    Some(notes) => notes.push(json!(note)),
+                    None => entry["notes"] = json!([note]),
+                }
+            }
         }
         let findings = match Self::turn_program(setup, &run) {
             Ok(program) => self.turn_findings(setup, &run, &program),
@@ -2233,6 +2733,7 @@ impl<K: Kernel> Document<K> {
                     mine.as_ref().map(|(_, d)| &d.post),
                 ),
             ),
+            code: None,
         };
         let (compare, record) = self.cam_post_compare(setup.id, &text, fields);
         let mut value = json!({
@@ -2247,6 +2748,19 @@ impl<K: Kernel> Document<K> {
         });
         if !manual.is_empty() {
             value["manual"] = json!(manual);
+        }
+        let warnings: Vec<String> = self
+            .turn_drill_warnings(setup, &run)
+            .into_iter()
+            .filter_map(|(id, note)| Some(format!("{}: {note}", setup.operation(id)?.name)))
+            .chain(
+                self.turn_tap_warnings(setup, &run)
+                    .into_iter()
+                    .map(|(_, message)| message),
+            )
+            .collect();
+        if !warnings.is_empty() {
+            value["warnings"] = json!(warnings);
         }
         if let Some((post, _)) = &mine {
             value["my_post"] = json!({"name": post.name, "version": post.version,

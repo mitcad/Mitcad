@@ -1,0 +1,19 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT. GitHub mitcad/Mitcad#1832 (mitcad#5838, mitcad#5843), the reporter's design, opened by cli.move_face_reported (move-face-reported-test.cmake): a curved cradle (Extrude1, along x 0..10) whose inner arc (about y 4.191234, z 4.191234, radius 3.110650) runs tangentially into a flat base (Extrude4, its top at z 1.080584) at y 4.191234, a block (Extrude2, x 5.922183..8.843298, its top at z 4.612353, sides tapered 2 degrees outward downwards, a notch of radius 0.599606 at its end's top edge) standing on the arc, and MoveFace1 (F18) moving the block's end F4:side(c11[c18,c14]) 3.95 mm along +y, past that tangent edge over the flat base. Before mitcad#5838 the block's foot followed the arc's surface on past its edge, off the flat base (the reporter's first picture); mitcad#5838 refused that body. Now the block is trimmed by the body (mitcad#5843): its sides continued down until they meet the arc and, past the tangent edge, the flat base, as the reporter expected (their second picture)."},
+  {"comment": "The design without the move: its volume and its section 0.02 above the flat base's top kept."},
+  {"cmd": "suppress_feature", "uid": "F18"},
+  {"expect": {"bodies": 1, "body": "Body1", "keep": "plain"}},
+  {"expect": {"query": {"query": "section", "plane": {"origin": [0, 0, 1.1005841211670706], "normal": [0, 0, 1]}}, "at": "area", "keep": "low_section"}},
+  {"comment": "The move: one body grown by the block between its end as it was and as it is (39.856894 = the region above the arc and the base, 41.761419, less the notch carried along with the end, 1.904525; worked out from the sketches' values), no step face under the moved end, and the section just above the flat base grown by the block's foot there (8.609184: the block's width 3.166382 there times from where the arc drops below that level, y 3.839061, to the moved end, y 6.557994)."},
+  {"cmd": "suppress_feature", "uid": "F18", "suppressed": false},
+  {"expect": {"feature": "MoveFace1", "status": "ok"}},
+  {"expect": {"bodies": 1, "body": "Body1", "volume_kept": "plain", "added": 39.85689352579024, "tolerance": 1e-5,
+    "explain": [{"query": "feature", "uid": "F18"}]}},
+  {"expect": {"body": "Body1", "has_face": "F4:side(c11[c18,c14])"}},
+  {"expect": {"body": "Body1", "no_face": "F18:step(F4:side(c11[c18,c14]))"}},
+  {"expect": {"query": {"query": "section", "plane": {"origin": [0, 0, 1.1005841211670706], "normal": [0, 0, 1]}}, "at": "area", "value_kept": "low_section", "added": 8.609183661367561, "tolerance": 1e-5}},
+  {"cmd": "recompute"},
+  {"expect": {"feature": "MoveFace1", "status": "ok"}},
+  {"expect": {"bodies": 1, "body": "Body1", "volume_kept": "plain", "added": 39.85689352579024, "tolerance": 1e-5}},
+  {"expect": {"query": {"query": "section", "plane": {"origin": [0, 0, 1.1005841211670706], "normal": [0, 0, 1]}}, "at": "area", "value_kept": "low_section", "added": 8.609183661367561, "tolerance": 1e-5}}
+]

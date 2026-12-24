@@ -96,7 +96,7 @@ use crate::features::{
 };
 use crate::ids::{BodyUid, ComponentUid, EntityUid, FeatureUid, OccurrenceUid};
 use crate::kernel::Kernel;
-use crate::recompute::{Cache, FeatureResult, Recomputed, recompute};
+use crate::recompute::{FeatureResult, Recomputed};
 use crate::transform::Transform;
 
 /// One sketch or construction feature of a linked design as read
@@ -707,8 +707,7 @@ impl<K: Kernel> Document<K> {
         only_bodyless: bool,
     ) -> Result<Option<ReferenceRead>, ModelError> {
         let kernel = &self.kernel;
-        let monitor = self.monitor.as_ref();
-        let result = recompute(kernel, source, &mut Cache::default(), monitor)?;
+        let result = self.recompute_linked(source, path)?;
         let shown = |body: &BodyUid| source.body_attributes.get(body).is_none_or(|b| b.visible);
         if only_bodyless && result.owners.keys().any(shown) {
             return Ok(None);

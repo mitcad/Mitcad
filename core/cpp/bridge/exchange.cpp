@@ -283,6 +283,17 @@ rust::Vec<F3dBody> f3d_bodies(rust::Str path, bool history, bool owners, ShapeLi
 }
 
 F3dBody build_brep_body(const f3d::BrepBodyData& data, ShapeList& shapes) {
+  return build_brep_body_walked(data, nullptr, shapes);
+}
+
+std::shared_ptr<BodyWalks> body_walks() {
+  auto walks = std::make_shared<BodyWalks>();
+  walks->faces = brep::walked_faces();
+  return walks;
+}
+
+F3dBody build_brep_body_walked(const f3d::BrepBodyData& data, const std::shared_ptr<BodyWalks>& walks,
+                               ShapeList& shapes) {
   F3dBody body;
   body.document = data.document;
   body.blob = data.blob;
@@ -294,6 +305,9 @@ F3dBody build_brep_body(const f3d::BrepBodyData& data, ShapeList& shapes) {
   // itself when it needs to.
   brep::BuildOptions options;
   options.box = false;
+  if (walks) {
+    options.walked = walks->faces;
+  }
   const brep::BuildResult result = brep::build_body(to_body(data), options);
   const brep::BuildReport& r = result.report;
   body.built = r.built && !result.shape.IsNull();
@@ -522,6 +536,7 @@ std::shared_ptr<F3dBuilt> f3d_build_body_from(const f3d::BrepBodyData& data, con
   brep::BuildOptions options;
   options.measure = false;
   options.progress = [] { f3d_build_progress(); };
+  options.stopped = [] { return f3d_build_stopped(); };
   options.keep = keep;
   options.bases = bases.bases;
   const brep::BuildResult result = brep::build_body(to_body(data), options);

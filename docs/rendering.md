@@ -320,7 +320,9 @@ with an embedded XPC service and leased IOSurfaces instead; see
   command (`paused: true`), retaining the scene, samples and last image. The
   same command with `paused: false` resumes the worker when the document becomes
   visible; pending camera, environment and body changes are then synchronized.
-  The viewport suppresses frame requests and drawing while hidden. This also
+  The viewport suppresses frame requests and drawing while hidden. A change
+  of the bodies while hidden drops the last image, so that a picture of the
+  hidden view (`ui_screenshot`, mitcad#6143) draws the changed bodies. This also
   applies to macOS system window tabs through actual NSWindow occlusion changes.
 - **Shared memory** (`app/render/FrameMemory.cpp`): it cannot outlive
   both processes. On Linux it is a `memfd` (`memfd_create`, no name in
@@ -884,7 +886,10 @@ the body and of its faces and their textures' base colour images
   the shape stay as they are. The shaded view, the swatches and the
   exports leave it out. A set without a base colour image
   (`AppearanceTexture::hasBase`) renders its maps over the base colour
-  and is not reported missing. `mitcad-render --maps-test` checks that a
+  and is not reported missing. The height image of a texture source's set
+  that has a normal map too is not drawn (`AppearanceMap::drawn`,
+  mitcad#6169): the normal map is the same relief, and the library's looks
+  render as before their sets had the image; Print Appearance uses it. `mitcad-render --maps-test` checks that a
   height of one grey and amount 0 change nothing, that ridges 2.5 mm high
   do (also without a base colour image), and that the map and its amount
   reach the worker.
@@ -1510,16 +1515,21 @@ Decisions and limits:
   Shots and `tools/ui-turntable-rendered-view-test.sh` with the turntable's
   rendered frames. `tools/ui-render-rest-timing-test.sh` measures the
   report's case (mitcad#5768): in the Render workspace, a block seen
-  through a shot, 1920 x 1080 and 3840 x 2160 at 16 samples, each
-  rendered with a small view (a 1024 x 768 window), a large one (the
-  window as large as a 3200 x 1800 screen), the large one and the small
-  one again, each time once the live view has its first frame at that
-  size; on the CPU and on the first GPU the worker lists. The faster of
-  each view's two output times (the worker's own seconds) must lie within
-  15 % of each other, and from the rest to the render's end the live view
+  through a shot, 1920 x 1080 at 16 samples (3840 x 2160 in
+  `tools/ui-render-rest-timing-4k-test.sh`, twice a day), each
+  rendered with a small view (a 1024 x 768 window) and a large one (the
+  window as large as a 3200 x 1800 screen), each time once the live view
+  has its first frame at that size; on the CPU and on the first GPU the
+  worker lists. The two output times (the worker's own seconds) must lie
+  within 15 % of each other; when they do not, the large view and the
+  small one render once more and the small view's and the large view's
+  times nearest each other are compared (mitcad#5989: a quiet run renders
+  each size twice, not four times; a render slowed by the view's size
+  leaves every pair apart, one slowed by the check's other tests only its
+  own), and from the rest to the render's end the live view
   starts no worker, sends no view or scene and logs no frame or samples.
-  The times are written to `ui-render-rest-timing.txt` beside the UI
-  tests' logs.
+  The times are written to `ui-render-rest-timing.txt` (the 4K test's to
+  `ui-render-rest-timing-4k.txt`) beside the UI tests' logs.
 
 ## Devices
 

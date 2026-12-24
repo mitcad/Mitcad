@@ -151,6 +151,21 @@ impl DocState {
         self.construction_sets = sets;
     }
 
+    /// The member that is the body `old` is `new`, which took its place in
+    /// its component (Convert to Features, mitcad#6311): in the same set, at
+    /// the same place in it.
+    pub(crate) fn replace_construction_body(&mut self, old: BodyUid, new: BodyUid) {
+        for member in self
+            .construction_sets
+            .iter_mut()
+            .flat_map(|set| &mut set.members)
+        {
+            if *member == ConstructionMember::Body(old) {
+                *member = ConstructionMember::Body(new);
+            }
+        }
+    }
+
     /// New items join the active set, in the edit that makes them
     /// (mitcad#2514): the sketches and construction features of its
     /// component that `before` did not have, and the surface bodies of its

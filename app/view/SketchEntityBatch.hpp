@@ -36,12 +36,12 @@ class SketchEntityBatches;
 // The entity itself stays an AIS_Shape in the context, displayed and
 // pickable as before: its picks, its hover (OCCT's dynamic highlight), its
 // style (its drawer, which the view's style functions set) and its logs
-// are its own. It is displayed in kBatchedMode, whose presentation draws
-// nothing, and highlighted in AIS_WireFrame (its hilight mode), whose
-// presentation is what it always drew, computed when the pointer first
-// comes over it. Each computation of its batched presentation (its
-// display, and every Redisplay after a change of its style or its dashes)
-// tells its batches, which take what its wireframe would draw
+// are its own. It is displayed in kBatchedMode, which draws nothing and,
+// after displayWithoutPresentation(), makes no presentation either, and
+// highlighted in AIS_WireFrame (its hilight mode), whose presentation is
+// what it always drew, computed when the pointer first comes over it. Its
+// display and redraw(), called after every change of its style or its
+// dashes, tell its batches, which take what its wireframe would draw
 // (drawnSegments, drawnPoints) at their next update, for all the members
 // that changed at once on all cores (prepare()), and draw it from that.
 //
@@ -65,6 +65,18 @@ public:
   // presentation, which draws nothing, left every entity unpickable, and
   // a click went to the profile under the curve.
   void BoundingBox(Bnd_Box& box) override;
+
+  // Its first display, in kBatchedMode, makes no presentation
+  // (mitcad#5495): a dense drawing's 50192 entities each had an empty one,
+  // with its structure in the graphic driver, made one by one on the
+  // window's thread and gone through in their layers at every frame. OCCT
+  // displays an object without presentations of its own (its
+  // HasOwnPresentations) by calling Compute without one; Compute takes the
+  // setting back there, so that the display then loads and activates its
+  // picks, and its highlights make their wireframe, as any object's. A
+  // Redisplay finds no presentation to compute again and so tells the
+  // batches nothing: redraw() after it.
+  void displayWithoutPresentation() { myHasOwnPresentations = false; }
 
   // The batches that draw it, set by SketchEntityBatches::add (null: none).
   SketchEntityBatches* batches() const { return m_batches; }
@@ -170,6 +182,10 @@ public:
   // nothing (an entity displayed in kBatchedMode, a copy not displayed).
   void add(const occ::handle<SketchEntityShape>& member, Graphic3d_ZLayerId layer,
            Graphic3d_DisplayPriority priority = Graphic3d_DisplayPriority_Normal);
+  // Room for `more` members to come (mitcad#5910): a dense drawing's
+  // entities and copies (77 813) added one by one grew the members' map
+  // step by step, each step placing every member again.
+  void reserve(std::size_t more) { m_where.reserve(m_where.size() + more); }
   // No longer drawn; its batch computed again. Unknown objects are ignored.
   void remove(const AIS_InteractiveObject* member);
   // Its look or shape changed: its batch is computed again at the next

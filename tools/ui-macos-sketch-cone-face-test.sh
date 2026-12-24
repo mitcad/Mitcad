@@ -31,7 +31,7 @@ mkdir -p "$files"
   cat "$UI_OUT/setup.log" >&2
   exit 1
 }
-MITCAD_TEST_WORK=$files MITCAD_TEST_STEP_MS=100 MITCAD_TEST_INPUT=$here/ui-scripts/sketch-cone-face.mitcad-ui \
+MITCAD_TEST_WORK=$files MITCAD_TEST_INPUT=$here/ui-scripts/sketch-cone-face.mitcad-ui \
   ui_run_app sketch-cone-face --ui=qt --no-recovery --no-mcp --open "$files/cone.mitcad"
 ui_expect_log 'Sketch Sketch2 lies on its face in its developed coordinates [(]cone, radius 20[.]000 mm, half angle 33[.]690 deg[)]' \
   "the cone's side picked in Create Sketch takes the sketch"

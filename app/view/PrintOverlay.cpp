@@ -59,6 +59,7 @@
 #include <gp_Vec.hxx>
 
 #include "../OcctViewer.hpp"
+#include "ViewCard.hpp"
 #include "../commands/PrintAnalysis.hpp"
 #include "../commands/SymmetryCheck.hpp"
 #include "../commands/ThicknessAnalysis.hpp"
@@ -424,117 +425,19 @@ private:
   std::vector<QRgb> m_colors;
 };
 
-// A card over the view, as the view's banner draws one.
+// The cards over the view (view/ViewCard.hpp, shared with the simulation
+// results' legend, mitcad#1335), by the names this file gave them.
+using PrintCard = ViewCard;
+
 void drawCard(QPainter& painter, const QRectF& rect, const QPalette& palette) {
-  QColor background = palette.color(QPalette::Window);
-  background.setAlpha(235);
-  QPainterPath path;
-  path.addRoundedRect(rect, 6.0, 6.0);
-  painter.fillPath(path, background);
-  painter.setPen(QPen(palette.color(QPalette::Mid), 1.0));
-  painter.setBrush(Qt::NoBrush); // only its border: not the marker's dot's colour
-  painter.drawPath(path);
+  drawViewCard(painter, rect, palette);
 }
 
-// A card painted into an image, drawn by the view pixel for pixel where
-// its transform persistence puts it (mitcad#768): the image's pixels are
-// the view's, it keeps its size and faces the screen. Not pickable, and
-// not part of what a fit takes in.
-class PrintCard : public AIS_InteractiveObject {
-public:
-  PrintCard() { SetInfiniteState(true); }
+QImage cardImage(const QSizeF& size, qreal ratio) { return viewCardImage(size, ratio); }
 
-  // The image (any format) and where in it, in pixels from its top left
-  // corner, the presentation's origin lies.
-  void setImage(const QImage& image, const QPoint& origin) {
-    const QImage straight = image.convertToFormat(QImage::Format_ARGB32);
-    occ::handle<Image_PixMap> pixels = new Image_PixMap();
-    pixels->InitZero(Image_Format_BGRA, static_cast<std::size_t>(straight.width()),
-                     static_cast<std::size_t>(straight.height()));
-    pixels->SetTopDown(true);
-    // QImage's ARGB32 is B, G, R, A in memory on little-endian machines.
-    for (int y = 0; y < straight.height(); ++y) {
-      std::memcpy(pixels->ChangeRow(static_cast<std::size_t>(y)), straight.constScanLine(y),
-                  static_cast<std::size_t>(straight.width()) * 4);
-    }
-    // A new texture for each image: OCCT uploads a texture of an aspect
-    // once.
-    m_texture = new Graphic3d_Texture2D(pixels);
-    m_texture->GetParams()->SetModulate(false);
-    m_texture->GetParams()->SetFilter(Graphic3d_TOTF_NEAREST); // texel for pixel
-    m_width = straight.width();
-    m_height = straight.height();
-    m_origin = origin;
-  }
-
-  bool AcceptDisplayMode(const int mode) const override { return mode == 0; }
-
-protected:
-  void Compute(const occ::handle<PrsMgr_PresentationManager>&, const occ::handle<Prs3d_Presentation>& presentation,
-               const int mode) override {
-    if (mode != 0 || m_texture.IsNull() || m_width <= 0 || m_height <= 0) {
-      return;
-    }
-    // In pixels, y up, the origin at m_origin of the image.
-    const double left = -m_origin.x();
-    const double right = m_width - m_origin.x();
-    const double top = m_origin.y();
-    const double bottom = m_origin.y() - m_height;
-    occ::handle<Graphic3d_ArrayOfTriangles> quad =
-        new Graphic3d_ArrayOfTriangles(4, 6, Graphic3d_ArrayFlags_VertexTexel);
-    quad->AddVertex(gp_Pnt(left, bottom, 0), gp_Pnt2d(0, 0));
-    quad->AddVertex(gp_Pnt(right, bottom, 0), gp_Pnt2d(1, 0));
-    quad->AddVertex(gp_Pnt(right, top, 0), gp_Pnt2d(1, 1));
-    quad->AddVertex(gp_Pnt(left, top, 0), gp_Pnt2d(0, 1));
-    quad->AddEdges(1, 2, 3);
-    quad->AddEdges(1, 3, 4);
-    occ::handle<Graphic3d_AspectFillArea3d> aspect = new Graphic3d_AspectFillArea3d();
-    aspect->SetInteriorStyle(Aspect_IS_SOLID);
-    aspect->SetShadingModel(Graphic3d_TypeOfShadingModel_Unlit);
-    aspect->SetInteriorColor(Quantity_Color(Quantity_NOC_WHITE));
-    aspect->SetFaceCulling(Graphic3d_TypeOfBackfacingModel_DoubleSided);
-    aspect->SetAlphaMode(Graphic3d_AlphaMode_Blend);
-    aspect->SetTextureMap(m_texture);
-    aspect->SetTextureMapOn();
-    const occ::handle<Graphic3d_Group> group = presentation->NewGroup();
-    group->SetGroupPrimitivesAspect(aspect);
-    group->AddPrimitiveArray(quad);
-  }
-  void ComputeSelection(const occ::handle<SelectMgr_Selection>&, const int) override {}
-
-private:
-  occ::handle<Graphic3d_Texture2D> m_texture;
-  int m_width = 0;
-  int m_height = 0;
-  QPoint m_origin;
-};
-
-// An image of `size` (the view's pixels) at the ratio, cleared, for
-// QPainter to paint in the view's logical pixels.
-QImage cardImage(const QSizeF& size, qreal ratio) {
-  QImage image(std::max(1, static_cast<int>(std::ceil(size.width() * ratio))),
-               std::max(1, static_cast<int>(std::ceil(size.height() * ratio))),
-               QImage::Format_ARGB32_Premultiplied);
-  image.setDevicePixelRatio(ratio);
-  image.fill(Qt::transparent);
-  return image;
-}
-
-// Shows the card in the layer, or takes it away (a null image).
 void showCard(const occ::handle<AIS_InteractiveContext>& context, const occ::handle<AIS_InteractiveObject>& card,
               bool shown, Graphic3d_ZLayerId layer) {
-  if (!shown) {
-    if (context->IsDisplayed(card)) {
-      context->Erase(card, false);
-    }
-    return;
-  }
-  if (context->IsDisplayed(card)) {
-    context->Redisplay(card, false);
-    return;
-  }
-  context->Display(card, 0, -1, false);
-  context->SetZLayer(card, layer);
+  showViewCard(context, card, shown, layer);
 }
 
 // Paints a marker card: a ring in `color` with a white halo and a dot,

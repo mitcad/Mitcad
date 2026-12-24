@@ -632,7 +632,7 @@ pub struct SpatialPasted {
 
 /// `item` with every id `names` has (`p3`, `c4`) renamed, through its JSON;
 /// a source keeps its own (another feature's) ids.
-fn renamed<T: Serialize + DeserializeOwned>(
+pub(crate) fn renamed<T: Serialize + DeserializeOwned>(
     item: &T,
     names: &BTreeMap<String, String>,
 ) -> Result<T, String> {

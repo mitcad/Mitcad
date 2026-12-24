@@ -27,7 +27,7 @@ mark
 document-tab-click 0
 wait-idle
 expect-dock-area browserDock right
-command tools.preferences.display
+command tools.preferences.appearance
 focus-dialog '^(Preferences|Settings)$'
 focus-widget panelLayoutApply
 key space

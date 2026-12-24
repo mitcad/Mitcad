@@ -1,0 +1,119 @@
+# SPDX-License-Identifier: MIT
+# Threading from a made default Standard (mitcad#6324, app/COMMANDS.md "Turn
+# Threading from the thread table and the picked face"), the input script of
+# tools/ui-cam-threading-made-default-test.sh, on
+# tools/ui-scripts/cam-threading-made-default.json (a tube on a lathe, and
+# Plain thread, a Threading saved without a standard):
+#
+#   1. The reported case: ISO Metric profile made the default Standard; a
+#      new Threading shows its first size with that size's Pitch and X1, and
+#      OK saves the operation with that thread;
+#   2. ISO Taper Pipe Threads (R, Rc), R 1/2, Z Start -2 mm and Side Bore
+#      made default: a new Threading starts at Rc 1/2, its standard length
+#      from the made Z Start; OK saves it;
+#   3. Plain thread edited: no standard, its own pitch and X1, nothing
+#      filled.
+wait-idle
+command view.fit
+wait-idle
+
+mark
+workspace MAKE
+click-logged '^Ribbon tab MAKE_CNC at '
+wait-log '^Ribbon tab shown: MAKE_CNC$'
+
+# 1. The Standard alone made default.
+mark
+command make.cam_turn_thread
+wait-log '^Command Threading started'
+expect-choice-text thread_standard '^None$'
+expect-input-text pitch '^1[.]5 mm$'
+mark
+qt-choice input_thread_standard 'ISO Metric profile'
+wait-log '^CAM thread from the library M1x0[.]25: '
+wait-idle
+mark
+context-menu-logged '^Panel Threading input thread_standard at ' 'Make Default'
+wait-log '^Make Default Threading Standard: iso_metric$'
+mark
+key Escape
+wait-log '^Command Threading cancelled'
+mark
+command make.cam_turn_thread
+wait-log '^Command Threading started'
+wait-log '^Panel Threading thread_standard: made default iso_metric, size M1x0[.]25$'
+wait-log '^CAM thread from the library M1x0[.]25: Z auto to auto, X1 1 mm, X2 auto, pitch 0[.]25 mm$'
+expect-choice-text thread_standard '^ISO Metric profile$'
+expect-choice-text thread_size '^M1x0[.]25$'
+expect-input-text pitch '^0[.]25 mm$'
+expect-input-text diameter '^1 mm$'
+mark
+key Return
+wait-log '^CAM operation added: Threading [0-9]+ to Setup 1$'
+expect-model-text '{"query":"cam_operations","setup":1}' 'operations.1.kind.thread.standard' '^iso_metric$'
+expect-model-text '{"query":"cam_operations","setup":1}' 'operations.1.kind.thread.designation' '^M1x0[.]25$'
+expect-model-text '{"query":"cam_operations","setup":1}' 'operations.1.kind.pitch' '^0[.]25 mm$'
+expect-model-text '{"query":"cam_operations","setup":1}' 'operations.1.kind.diameter' '^1 mm$'
+
+# 2. The Standard and an outside Size made default, the panel's Side Bore.
+mark
+command make.cam_turn_thread
+wait-log '^Command Threading started'
+mark
+qt-choice input_thread_standard 'ISO Taper Pipe Threads (R, Rc)'
+wait-log '^CAM thread from the library R 1/16: '
+mark
+qt-choice input_thread_size 'R 1/2'
+wait-log '^CAM thread from the library R 1/2: '
+wait-idle
+type-in '^Panel Threading input z_start at ' '-2 mm'
+wait-idle
+mark
+context-menu-logged '^Panel Threading input thread_standard at ' 'Make Default'
+wait-log '^Make Default Threading Standard: iso_taper$'
+mark
+context-menu-logged '^Panel Threading input thread_size at ' 'Make Default'
+wait-log '^Make Default Threading Size: R 1/2$'
+mark
+context-menu-logged '^Panel Threading input z_start at ' 'Make Default'
+wait-log '^Make Default Threading Z Start: -2 mm$'
+mark
+qt-choice input_side 'Bore'
+wait-log '^CAM thread from the library Rc 1/2: '
+wait-idle
+mark
+context-menu-logged '^Panel Threading input side at ' 'Make Default'
+wait-log '^Make Default Threading Side: inside$'
+mark
+key Escape
+wait-log '^Command Threading cancelled'
+mark
+command make.cam_turn_thread
+wait-log '^Command Threading started'
+wait-log '^Panel Threading thread_standard: made default iso_taper, size Rc 1/2$'
+wait-log '^CAM thread from the library Rc 1/2: Z -2 mm to -10[.]2 mm, X1 18[.]63[0-9]* mm, X2 auto, pitch 1[.]8143 mm$'
+expect-choice-text side '^Bore$'
+expect-choice-text thread_size '^Rc 1/2$'
+expect-input-text pitch '^1[.]8143 mm$'
+expect-input-text z_start '^-2 mm$'
+expect-input-text z_end '^-10[.]2 mm$'
+mark
+key Return
+wait-log '^CAM operation added: Threading [0-9]+ to Setup 1$'
+expect-model-text '{"query":"cam_operations","setup":1}' 'operations.2.kind.side' '^inside$'
+expect-model-text '{"query":"cam_operations","setup":1}' 'operations.2.kind.thread.designation' '^Rc 1/2$'
+
+# 3. A saved operation shows what it has.
+mark
+dblclick-logged '^Browser Root/CAM/Setup 1/Plain thread at '
+wait-log '^Editing CAM operation Plain thread with Threading$'
+expect-choice-text side '^Outside$'
+expect-choice-text thread_standard '^None$'
+expect-input-text pitch '^2 mm$'
+expect-input-text diameter '^40 mm$'
+expect-input-text z_start '^0 mm$'
+expect-no-log '^CAM thread from the |^Panel Threading .*made default'
+mark
+key Escape
+wait-log '^Command Threading cancelled'
+expect-never 'TestDriver: FAIL|CAM operation refused|CAM thread not in the library'

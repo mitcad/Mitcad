@@ -324,6 +324,10 @@ pub(crate) fn normalize_range(start: f64, end: f64) -> (f64, f64) {
 pub struct Entity {
     pub layer: String,
     pub geometry: Geometry,
+    /// Its own linetype scale (group 48 of an R2000 file, mitcad#6007):
+    /// its line type's dashes and gaps that many times as long; None: 1,
+    /// written as before.
+    pub linetype_scale: Option<f64>,
 }
 
 impl Entity {
@@ -331,6 +335,7 @@ impl Entity {
         Self {
             layer: layer.into(),
             geometry,
+            linetype_scale: None,
         }
     }
 }
@@ -425,6 +430,16 @@ impl Drawing {
 
     pub fn push(&mut self, layer: impl Into<String>, geometry: Geometry) {
         self.entities.push(Entity::new(layer, geometry));
+    }
+
+    /// An entity with its own linetype scale (mitcad#6007); a scale of 1
+    /// pushes it as [`Drawing::push`] does.
+    pub fn push_scaled(&mut self, layer: impl Into<String>, geometry: Geometry, scale: f64) {
+        let mut entity = Entity::new(layer, geometry);
+        if scale != 1.0 {
+            entity.linetype_scale = Some(scale);
+        }
+        self.entities.push(entity);
     }
 
     pub fn layer(&self, name: &str) -> Option<&Layer> {

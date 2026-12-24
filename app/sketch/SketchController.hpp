@@ -44,7 +44,10 @@
 #include "SketchLengthText.hpp"
 #include "SketchModel.hpp"
 #include "SketchSnap.hpp"
+#include "SketchView.hpp"
 #include "SymbolFilter.hpp"
+#include "ToolTurn.hpp"
+#include "WaitingPresses.hpp"
 
 class QAction;
 class QLabel;
@@ -67,9 +70,6 @@ public:
   // remove).
   virtual void pick(const Selection& items, Qt::KeyboardModifiers modifiers) = 0;
   virtual void showError(const QString& message) = 0;
-  // A message on the status line at its level (mitcad#1051; the main
-  // window's DocumentHost::showStatus).
-  virtual void showStatus(const QString& message, NoticeLevel level) = 0;
   // A notice (notice(), and the prompt that follows it at its level): what
   // an action did, which the message band shows at a Hint level too while
   // Preferences › Display › Show hints in the message band is off
@@ -172,6 +172,15 @@ public:
     done(error.isEmpty(), error);
     return true;
   }
+  // A click on a dimension of the edited sketch while a value field of a
+  // command's panel has the keyboard (mitcad#5999): whether such a field
+  // takes a parameter name now (the rule of the labels over other
+  // sketches, mitcad#250; not while the active input takes the sketch's
+  // dimensions itself, sketchDimensionsPickable), and the insertion of
+  // `parameter`, the parameter of the dimension `dimension`, at the
+  // field's cursor (true when it went in).
+  virtual bool sketchDimensionsInsertable() const { return false; }
+  virtual bool insertSketchDimension(const QString& /*dimension*/, const QString& /*parameter*/) { return false; }
 };
 
 namespace sketch {
@@ -222,6 +231,9 @@ enum EntityFilter : unsigned {
   // ids (SketchModel::midpointId), as close as the snaps take a midpoint;
   // a point at the same place wins.
   PickMidpoints = 1u << 4,
+  // Not the points a derived offset computes: what lies at their place
+  // instead (mitcad#6428).
+  PickNoOffsetPoints = 1u << 5,
 };
 
 class SketchController;
@@ -241,8 +253,10 @@ public:
   bool run(const QJsonObject& command, QJsonObject* result = nullptr);
   // A command that may be refused, such as a constraint a snap or an
   // inference adds: the action goes on without it, and the reason is shown
-  // as a hint when the action ends (mitcad#287).
+  // as a warning when the action ends (mitcad#287, mitcad#6322).
   bool attempt(const QJsonObject& command);
+  // Whether attempt() was refused in this action (mitcad#6365).
+  bool leftOut() const { return m_leftOut; }
   // An existing point where the cursor snapped to one (made at the origin
   // when it snapped there), else the position: at a body vertex too, where
   // constrain then holds the new point on the projected vertex. While
@@ -341,11 +355,15 @@ public:
   void rollbackTo(int mark);
 
 private:
+  // Keeps a notice for the action's end, where commit() shows them all as
+  // one message at the worst of their levels (mitcad#6322): Warning for
+  // what was left out, Information for what the action did besides.
+  void tell(const QString& notice, NoticeLevel level);
   // Logs the constraints a new one replaced (mitcad#287) and keeps them
-  // for the hint at the end.
+  // for the notice at the end.
   void noteImplied(const QJsonObject& command, const QJsonObject& answer);
   // Logs a scale of the sketch to its first dimension (mitcad#860) and
-  // keeps it for the hint at the end.
+  // keeps it for the notice at the end.
   void noteScaled(const QJsonObject& answer);
   // Where the geometry a dimension command measures is in the sketch
   // (mitcad#1948): the mean of the anchors (SketchModel::anchorAt) of its
@@ -369,11 +387,14 @@ private:
   QString m_label;
   bool m_relabel = false; // setLabel() named the step
   QString m_error;
+  bool m_leftOut = false; // an attempt() was refused
   bool m_conflicted = false;
   ConflictText m_conflict;
   // What the action is to tell when it ends: refused attempts, constraints
-  // a new one replaced (mitcad#287).
+  // a new one replaced (mitcad#287), projections made without a link
+  // (mitcad#6140); and the worst of their levels (tell()).
   QStringList m_notices;
+  NoticeLevel m_noticeLevel = NoticeLevel::Information;
   bool m_finished = false;
   bool m_stale = false;
   QHash<QString, ProjectedItem> m_projected; // by source, body and occurrence
@@ -383,6 +404,9 @@ private:
   // Preferences › Sketch › Add constraints while drawing (mitcad#4341) as
   // it was when the action began.
   bool m_drawingConstraints = true;
+  // Project body references as construction (mitcad#5897) as it was when
+  // the action began: projectBody's new curves are construction geometry.
+  bool m_bodyConstruction = false;
   // How far followScale moved the view in this action (design mm), moved
   // back by rollback() with the scale it followed.
   gp_Vec m_viewShift{0.0, 0.0, 0.0};
@@ -392,13 +416,40 @@ class SketchController : public QObject {
   Q_OBJECT
 
 public:
-  SketchController(SketchHost& host, OcctViewer& viewer, CommandRegistry& registry, QObject* parent = nullptr);
+  SketchController(SketchHost& host, SketchView& viewer, CommandRegistry& registry, QObject* parent = nullptr);
   ~SketchController() override;
 
   // --- Sketch mode
-  void enter(const QString& uid);
+  // `loaded`: the sketch as its query answers it now, loaded already (off
+  // the window's thread, mitcad#6364): taken by the entry's reload in place
+  // of a load of its own.
+  void enter(const QString& uid, std::optional<LoadedSketch> loaded = std::nullopt);
   void leave();
+  // The window closes (mitcad#6331): the view's events and signals no longer
+  // reach the controller. The view is the window's first child and goes
+  // before the controller; the Enter, Leave and move it sent to the filter
+  // on its way out set a hover on the overlay, already freed with it.
+  void detachFromView();
   bool isActive() const { return !m_uid.isEmpty(); }
+  // A drawing sketch (mitcad#5845, drawings/DrawingSketchEditor.hpp): the
+  // sketch of a drawing's view, edited on the sheet. `address` is the
+  // model's `{"drawing", "view", "sketch"}`; `uid` names it as the owner of
+  // its selection items. Its query is `drawing_sketch` with `"form":
+  // "sketch"`, and every `sketch.*` command the editor runs names it by
+  // `drawing_sketch` in place of `sketch` (runModel). It lies on no body:
+  // nothing of the bodies is offered to pick or snap to.
+  void enterDrawing(const QJsonObject& address, const QString& uid);
+  bool isDrawingSketch() const { return !m_drawingSketch.isEmpty(); }
+  const QJsonObject& drawingSketch() const { return m_drawingSketch; }
+  // The query that reads the open sketch: `sketch` with its uid, or a
+  // drawing sketch's `drawing_sketch` in the sketch query's form.
+  QJsonObject sketchQuery() const;
+  // Where the registry's sketch commands go (mitcad#5845): the controller
+  // routed to while it edits a sketch (the sheet's, while a drawing sketch
+  // is open), else this one. The commands are registered once, with the
+  // window's controller (registerSketchCommands).
+  void routeCommandsTo(SketchController* other) { m_routeTo = other; }
+  SketchController& commandTarget();
   // Whether the places logged last ("Sketch view …", "Dimension … text at")
   // are behind the view (mitcad#3510): the view navigates, a wheel's zoom
   // glide included (they are logged once it ends), or a frame changed what
@@ -407,6 +458,9 @@ public:
   bool viewPlacesPending() const;
   const QString& uid() const { return m_uid; }
   const SketchModel& model() const { return m_model; }
+  // Where the view shows the sketch's component, as the model's frame was
+  // last placed with it.
+  const gp_Trsf& designPlacement() const { return m_placement; }
   // Reads the sketch again after the model changed.
   void reload();
   // While a command's panel runs in the sketch, its picks are the view's:
@@ -428,7 +482,9 @@ public:
   // and that constraint's type. The same constraint chosen again while the
   // selection is still exactly that starts its tool with no picks, as it did
   // when a constraint cleared the selection; another constraint or
-  // Construction takes the kept selection.
+  // Construction takes the kept selection. Any other selection forgets it
+  // (refreshView), so the same items selected again are taken as a selection
+  // made before the command (mitcad#6369).
   void keepConstraintSelection(const QString& type, const Selection& items) {
     m_keptConstraintType = type;
     m_keptConstraintSelection = items;
@@ -447,6 +503,10 @@ public:
   // The icon of the tool command named `toolName` (as its tool names
   // itself), which the tool's cursor shows (mitcad#3).
   void setToolIcon(const QString& toolName, const QString& icon) { m_toolIcons.insert(toolName, icon); }
+  // Every tool's icon, for another controller of the same commands (the
+  // sheet's, mitcad#5845).
+  const QHash<QString, QString>& toolIcons() const { return m_toolIcons; }
+  void setToolIcons(const QHash<QString, QString>& icons) { m_toolIcons = icons; }
   SketchTool* tool() const { return m_tool.get(); }
   // A tutorial's guide step's say over a drawing tool's input (mitcad#2440,
   // TutorialGuide::drawingInput): before a tool that snaps takes a click
@@ -518,9 +578,6 @@ public:
   bool selectionHasPositionProjection() const { return !selectedPositionProjections().isEmpty(); }
   void toggleFixed();
   void editDimension(const QString& id);
-  // A horizontal or vertical distance made signed or unsigned, its point
-  // kept where it is (`sketch.set_signed`, mitcad#409).
-  void setDimensionSigned(const QString& id, bool on);
   // Make Driven / Make Driving (mitcad#2055): dimension `id` made driven,
   // only measuring, or driving at its measured value (`sketch.set_driven`),
   // one undo step; a refusal is shown in words. Asked for while a job
@@ -602,6 +659,24 @@ public:
   // was. A block edited in a sketch of its own ends with that sketch.
   void createBlock();
   void insertBlock();
+  // Symbols of the Symbol Library (mitcad#6225, SketchSymbols.cpp): the
+  // symbol `key` (`mitcad:el-lamp`, shown as `shown`) on the pointer, one
+  // placed with every click until Esc; the selection's items Export as
+  // Symbol takes; its base point clicked with the tools' snaps (`ended`:
+  // the tool is gone, by Esc or another tool); the library symbol the
+  // selected block instance was placed from (the `symbol_origin` query's;
+  // empty for none) and Update from Library. Logs
+  // "Placed symbol mitcad:el-lamp in Sketch1 as instance k3 at (10, 0),
+  // turned 90°", "Add Symbol turned to 90°", "Update from Library in
+  // Sketch1: updated".
+  void addSymbol(const QString& key, const QString& shown);
+  QStringList symbolItems() const;
+  // `accepted`: Enter in the view, the card's OK.
+  void pickSymbolBase(QPointF base, std::function<void(QPointF)> picked, std::function<void()> accepted,
+                      std::function<void()> ended);
+  void endSymbolBase();
+  QJsonObject selectedSymbol() const;
+  void updateSymbol();
   void explodeBlock();
   void editBlock();
   void finishBlock(bool cancel);
@@ -718,27 +793,31 @@ public:
   // window and at the next start.
   bool showAxes() const { return m_showAxes; }
   void setShowAxes(bool on);
-  // Curvature comb (mitcad#2520): the combs of the selected curves of this
-  // sketch, else of its splines, conics and ellipses, drawn over the sketch
-  // with their inflection points and read again as the curves change, at
-  // each step of a drag (at the scale the drag started with). A UI
-  // preference (QSettings sketch/curvatureComb, off by default), not in
-  // the design; drawn with Inspect > Curvature Comb's Density and Scale,
-  // which the palette sets too (mitcad#3636).
-  bool showCurvatureComb() const { return m_showComb; }
-  void setShowCurvatureComb(bool on);
-  // The palette's Density or Scale changed (mitcad#3636): the combs read
-  // again with them and drawn at once.
+  // Curvature comb (mitcad#2520; since mitcad#5804 no palette option, it
+  // comes from Inspect › Curvature Comb): the combs of a shown Curvature
+  // Comb analysis' curves of this sketch (MainWindow sets them from the
+  // shown analysis, sketchCurvatureCombOf), drawn over the sketch with
+  // their inflection points and the portions under the analysis' Radius
+  // Limit, with its own Density and Scale, and read again as the curves
+  // change, at each step of a drag (at the scale the drag started with).
+  // Empty: none. Logged "Sketch kept curvature comb CurvatureComb2: c5"
+  // ("Sketch kept curvature comb: none") when it changes.
+  void setKeptCurvatureComb(const SketchCurvatureComb& kept);
+  // The combs read again at their own scale and drawn at once.
   void refreshCurvatureComb();
-  // The combs as last read, in sketch coordinates (z = 0); empty while the
-  // option is off.
+  // The combs as last read, in sketch coordinates (z = 0); empty while
+  // none is shown.
   const CurvatureCombDrawing& curvatureComb() const { return m_comb; }
-  // A command's preview combs these curves whatever the option says
+  // A command's preview combs these curves, before a kept analysis' combs
   // (mitcad#4133: Convert to Curve's Show Curvature on the previewed
-  // splines); empty: the option's combs again.
+  // splines, with the Density and Scale last used); empty: the kept
+  // analysis' combs again.
   void setPreviewCurvatureComb(const QStringList& curves);
-  // Whether combs are drawn: the option, or a command's preview combs.
-  bool curvatureCombShown() const { return m_showComb || !m_previewComb.isEmpty(); }
+  // Whether combs are drawn: a command's preview combs, or a kept
+  // analysis' on this sketch.
+  bool curvatureCombShown() const {
+    return !m_previewComb.isEmpty() || (!m_keptComb.empty() && m_keptComb.sketch == m_uid);
+  }
   // Filled regions are rebuilt after a geometry drag, while curves stay live.
   bool draggingGeometry() const { return m_dragging && m_dragDimension.isEmpty(); }
   // A tip of a fit point spline's tangent handle (mitcad#2627): the
@@ -783,10 +862,20 @@ public:
   void setShowProfiles(bool on);
   // Show Open Ends (mitcad#5753, GitHub mitcad/Mitcad#1810): the profile
   // curves' open ends (the model's `open_ends`) marked in the view and
-  // counted in the palette. Off as each 2D sketch edit starts; whatever
-  // Show points and Show profiles say.
+  // counted in the palette, whatever Show points and Show profiles say. Not
+  // in the design: saved in the settings (showSketchOpenEnds,
+  // SketchPreferences.hpp, off when nothing is saved, mitcad#6296), read as
+  // each 2D sketch edit starts; a change holds at once in every document
+  // window and at the next start.
   bool showOpenEnds() const { return m_showOpenEnds; }
   void setShowOpenEnds(bool on);
+  // The Sketch Palette's Show › Unconstrained (mitcad#5804): while it is on,
+  // the curves and points that are not fully constrained
+  // (unconstrainedEntities; the points only while Show points is on) stay
+  // highlighted in the SketchUnconstrained role, following each solve,
+  // without being selected. Off as each 2D sketch edit starts.
+  bool showUnconstrained() const { return m_showUnconstrained; }
+  void setShowUnconstrained(bool on);
   // The bodies shown cut at the sketch plane, without what is in front of
   // it (on its normal's side), so that the sketch is not hidden.
   bool hideAbove() const { return m_hideAbove; }
@@ -807,15 +896,15 @@ public:
   void toggleBodiesHidden();
   void toggleBodiesFaded();
   // What a dimension shows (mitcad#231): its value, its parameter's name or
-  // both; a UI preference (QSettings sketch/dimensionText), not in the design.
+  // both; Preferences › Sketch › Dimension text (mitcad#5804, settings
+  // sketch/dimensionText), not in the design. In the order of
+  // DimensionTextChoice (SketchPreferences.hpp).
   enum class DimensionText { Value, Name, NameValue };
   DimensionText dimensionTextMode() const { return m_dimensionText; }
+  // Saves the preference; every open sketch follows.
   void setDimensionTextMode(DimensionText mode);
-  // The Dimension tool makes horizontal and vertical distances signed: the
-  // offset from the first point picked, negative to the left or below it
-  // (mitcad#409).
-  bool signedDistances() const { return m_signedDistances; }
-  void setSignedDistances(bool on);
+  // Takes the saved preference (a change in Preferences, an import).
+  void followDimensionText();
 
   // --- Auto constraints while drawing (mitcad#189): the session of the
   // active drawing tool, which the palette's Auto constraint section shows.
@@ -846,7 +935,7 @@ public:
   // --- For tools and the overlay
   SketchHost& host() { return m_host; }
   const SketchHost& host() const { return m_host; }
-  OcctViewer& viewer() { return m_viewer; }
+  SketchView& viewer() { return m_viewer; }
   const SketchOverlay& overlay() const { return *m_overlay; }
   QPointF toScreen(const V2& p) const;
   // A point `height` above the sketch plane (along its normal; negative
@@ -1039,11 +1128,17 @@ public:
   // tool's prompt does not hide it at once. At a level of its own
   // (mitcad#1051): a warning (a dimension added as driven instead of
   // over-constraining the sketch) stays a warning with the prompt after it.
+  // An error (a selection or a click a constraint does not take,
+  // mitcad#6428) goes with the tool, as error()'s does.
   void notice(const QString& message, NoticeLevel level = NoticeLevel::Hint);
   // An error of the running tool, or of sketch mode without one: it goes
   // from the status line and the message band when the tool ends or the
   // sketch finishes (mitcad#1621, SketchHost::showSourceError).
   void error(const QString& message);
+  // The running tool's error is over (mitcad#6428: a pick the tool took
+  // after one it refused): it goes from the status line and the message
+  // band as when the tool ends.
+  void clearToolError();
 
   // Values typed in the view.
   void setFields(const QVector<FieldSpec>& fields);
@@ -1294,6 +1389,9 @@ private:
   // window's overlay and palette follow (mitcad#5365).
   void applyShowDimensions(bool on);
   void applyShowConstraints(bool on);
+  // Show open ends as another window's palette (or this one's) set it,
+  // without saving or logging it again (mitcad#6296).
+  void applyShowOpenEnds(bool on);
   // Whether the value fields over the view are dark now (mitcad#5162):
   // Preferences › Sketch › Dark value fields on a dark view is on and the
   // view's background is dark (OcctViewer::backgroundDark).
@@ -1304,8 +1402,9 @@ private:
   // and R/Ø switch styled again: the preference, the view's background or
   // the theme changed (mitcad#5162).
   void restyleFields();
-  // The combs read again for the curves the option shows, from the sketch
-  // query's answer last read (mitcad#2520); logged when they change.
+  // The combs read again for the curves a preview or the kept analysis
+  // combs, from the sketch query's answer last read (mitcad#2520); logged
+  // when they change.
   void updateCurvatureComb();
   // The selection item of a point, curve, constraint or dimension of this
   // sketch (selectItems); false for an id the sketch lacks.
@@ -1326,6 +1425,26 @@ private:
     // Its value's place when it was moved off it (fieldValuePlace).
     std::optional<QPointF> valuePlace;
   };
+
+  // While one lives, a handler of the tool runs (mitcad#6161): the left
+  // button and Esc wait for its end (`press`: its release is still to come).
+  class ToolHandler {
+  public:
+    explicit ToolHandler(SketchController& controller, bool press = false);
+    ~ToolHandler();
+    ToolHandler(const ToolHandler&) = delete;
+    ToolHandler& operator=(const ToolHandler&) = delete;
+
+  private:
+    SketchController& m_c;
+  };
+  // The tool's move to where the cursor snapped.
+  void moveTool();
+  // Whether an input waits for the tool's handler: `again` is then called
+  // after it, once the model is idle, while the same sketch is edited.
+  // `what` for the log (none for a move).
+  bool waitsForTool(ToolTurn::Input input, const QString& what, std::function<void()> again);
+  bool buttonWaitsForTool(const QEvent& event);
 
   bool viewerEvent(QEvent* event);
   bool fieldEvent(QLineEdit* edit, QEvent* event);
@@ -1350,6 +1469,9 @@ private:
   void closeEditor();
   // An error of `source` (mitcad#1621): error() and the value editor's own.
   void sourceError(const QString& message, const QString& source);
+  // A notice or the prompt after it (notice(), hint()) at its level; an
+  // error with its source (mitcad#6428).
+  void showNotice(const QString& message, NoticeLevel level);
   // A `sketch.set_dimension` result's own parameters kept as user
   // parameters (mitcad#1535): logged, and the model's notes shown.
   void noteKeptParameters(const QJsonObject& result);
@@ -1368,14 +1490,20 @@ private:
   // A single point dragged (mitcad#1538): where the pointer at `position`
   // snaps it to, as the Line tool snaps (points, curve ends, centres,
   // midpoints, quadrants, intersections, curves and the origin; not to the
-  // grid or onto the axes across the view), into m_snap; with Shift or Alt
+  // grid or onto the axes across the view), and to the bodies' geometry in
+  // the plane (m_dragBody), into m_snap; with Shift or Alt
   // held, where the pointer is. Its own curves and what holds it already
   // are left out.
   void snapDrag(const QPointF& position, Qt::KeyboardModifiers modifiers);
+  // The body corners, edges and round edges' centers in the sketch plane
+  // that a dragged single point snaps to (mitcad#6365), into m_dragBody as
+  // the drag starts, whose steps change only this sketch; without those the
+  // sketch has projected already.
+  void takeDragBodies();
   // The dropped point held where it snapped (SketchOp::constrain: point
-  // on point, on curve, ...), in an undo step of its own that endDrag
-  // merges into the drag's; false when the model refused it (the action's
-  // notice says why).
+  // on point, on curve, on a body's edge projected for it, ...), in an undo
+  // step of its own that endDrag merges into the drag's; false when the
+  // model refused it (the action's notice says why), with nothing projected.
   bool holdAtDrop(const QString& point, const Snap& snap);
   // A modal dialog took the input mid-drag (a long computation's progress,
   // P7), and with it the release: the drag ends when the model is free.
@@ -1393,6 +1521,18 @@ private:
   // the press and the release are not the view's. True when the event was
   // taken.
   bool dimensionPickEvent(QEvent* event);
+  // A click on a dimension while a value field of a command's panel has
+  // the keyboard (mitcad#5999, SketchCommandPicks.cpp): the press puts its
+  // parameter's name into the field (a driven dimension without one puts
+  // nothing), never selects it nor starts a drag of the view; the pointer
+  // over one is highlighted as a hover and shows its tooltip. True when
+  // the event was taken. endDimensionInsert() takes the hover back.
+  bool dimensionInsertEvent(QEvent* event);
+  void setDimensionInsertHover(const QString& dimension);
+  void endDimensionInsert();
+  QString m_insertHover;        // the dimension highlighted for the field
+  bool m_insertTooltip = false; // its tooltip shown by dimensionInsertEvent
+  bool m_insertPressed = false; // the press was a dimension's insertion
   // The axis under a view position, as its axisPick() id, when no entity
   // of the sketch is nearer; empty otherwise.
   QString axisAt(const QPointF& screen) const;
@@ -1436,12 +1576,23 @@ private:
 
   CommandRegistry& m_registry;
   SketchHost& m_host;
-  OcctViewer& m_viewer;
+  SketchView& m_viewer;
+  // The view's widget and whether the view still is (mitcad#5845): the
+  // event filter compares the widget without asking the view, and asks
+  // nothing of a view being destroyed (SketchView::lifeToken).
+  QPointer<QWidget> m_viewWidget;
+  std::weak_ptr<const bool> m_viewerLife;
   QString m_uid;
+  // The open drawing sketch's address (enterDrawing, mitcad#5845); empty
+  // for a design sketch.
+  QJsonObject m_drawingSketch;
+  // routeCommandsTo (mitcad#5845).
+  QPointer<SketchController> m_routeTo;
   // keepConstraintSelection (mitcad#3232).
   QString m_keptConstraintType;
   Selection m_keptConstraintSelection;
   SketchModel m_model;
+  std::optional<LoadedSketch> m_loaded; // enter's, until its reload takes it
   QString m_unit = QStringLiteral("mm");
   double m_unitScale = 1.0; // mm per unit
   NumberStyle m_lengthStyle{kDefaultLengthDecimals}; // the unit's places (mitcad#3401, mitcad#3618)
@@ -1472,6 +1623,7 @@ private:
   // held back the last press (its release goes with it).
   GuideCheck m_guideCheck;
   bool m_guideHeldPress = false;
+  ToolTurn m_toolTurn; // what came while a handler of the tool ran (mitcad#6161)
 
   bool m_paused = false;
   // A command input's snaps and handle (mitcad#1563): whether m_snap is a
@@ -1506,7 +1658,6 @@ private:
   QHash<QString, Snap> m_pickSnaps;
   QString m_loggedHandle;
   bool m_construction = false;
-  bool m_signedDistances = false;
   bool m_gridSnap = true;
   double m_gridStep = 0.0;
   bool m_showDimensions = true;
@@ -1514,13 +1665,14 @@ private:
   bool m_showPoints = false;
   bool m_showAxes = true; // mitcad#4352
   bool m_showProfiles = true;
-  bool m_showOpenEnds = false; // mitcad#5753
+  bool m_showOpenEnds = false; // mitcad#5753, read in enter()
+  bool m_showUnconstrained = false; // mitcad#5804
   bool m_hideAbove = false;
   BodyLook m_bodyLook = BodyLook::Usual; // mitcad#3236
-  // Curvature comb (mitcad#2520): the option, the sketch query's answer the
-  // combs are read from, the combs, the scale kept through a drag and the
-  // line last logged.
-  bool m_showComb = false;
+  // Curvature comb (mitcad#2520): the kept analysis' curves (mitcad#5804),
+  // the sketch query's answer the combs are read from, the combs, the
+  // scale kept through a drag and the line last logged.
+  SketchCurvatureComb m_keptComb;
   // The curves a command's preview combs (mitcad#4133).
   QStringList m_previewComb;
   QJsonObject m_combSketch;
@@ -1702,6 +1854,7 @@ private:
   bool m_dragSnaps = false;
   QSet<QString> m_dragSkipPoints;
   QSet<QString> m_dragSkipCurves;
+  BodyGeometry m_dragBody; // takeDragBodies()
   Snap m_dropSnap;
   QString m_loggedDragSnap;
   // A text dragged (mitcad#1911): its anchor at the press and where the
@@ -1714,6 +1867,8 @@ private:
   QTimer m_dragTimer;
   // The edits waiting for a job to end (waitForModel, mitcad#2500).
   QSet<QString> m_waitingEdits;
+  // The presses waiting for one (mitcad#6114).
+  WaitingPresses m_waitingPresses;
 
   QVector<Field> m_fields;
   QPointer<QLineEdit> m_editor;
@@ -1911,6 +2066,13 @@ private:
   SymbolFilter m_symbolFilter;
   QString m_loggedSymbols;
 };
+
+// A sketch tool's prompt with the tail every one shows on the hint line
+// (mitcad#5804): "… Esc ends the tool; Enter accepts typed values." The 2D
+// tools' prompts (SketchController::hint while a tool runs) and the 3D
+// sketch's (MainWindow) take it; an empty prompt stays empty, and one that
+// ends with it already is not given it twice.
+QString withToolKeys(const QString& prompt);
 
 } // namespace sketch
 } // namespace mitcad

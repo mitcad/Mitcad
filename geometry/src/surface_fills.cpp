@@ -74,6 +74,7 @@
 
 #include "face_select.hpp"
 #include "history.hpp"
+#include "loft_merge.hpp"
 #include "mitcad/geometry/naming.hpp"
 #include "sheet_edges.hpp"
 #include "spine.hpp"
@@ -1074,34 +1075,69 @@ ShapePtr fill(const std::string& feature, const std::vector<BoundaryCurve>& loop
   return one_face(feature, "boundary", face);
 }
 
-// One B-spline curve along a wire's edges in order.
+// The edge's curve as a B-spline, running as its wire runs it.
+occ::handle<Geom_BSplineCurve> edge_spline(const TopoDS_Edge& edge) {
+  TopLoc_Location location;
+  double first = 0.0;
+  double last = 0.0;
+  const occ::handle<Geom_Curve> curve = BRep_Tool::Curve(edge, location, first, last);
+  if (curve.IsNull()) {
+    throw std::runtime_error("boundary surface: an edge has no curve");
+  }
+  occ::handle<Geom_Curve> placed = occ::down_cast<Geom_Curve>(curve->Transformed(location.Transformation()));
+  occ::handle<Geom_BSplineCurve> piece = GeomConvert::CurveToBSplineCurve(new Geom_TrimmedCurve(placed, first, last));
+  if (edge.Orientation() == TopAbs_REVERSED) {
+    piece->Reverse();
+  }
+  return piece;
+}
+
+// One B-spline curve along a wire's edges in order. Each run of edges that
+// meet tangentially (a line, an arc, a line) is one curve by arc length,
+// continuous in its first derivative across the joins
+// (detail::joined_tangent_edges, as Loft's Merge joins a run; a closed
+// wire tangent all round is one smooth ring), mitcad#5969: joined at each
+// edge's own parameter speed (a line's length, an arc's angle), the curve
+// was tangent at the joins but only C0 in its parameter, the network's
+// surface and the one-way loft's too, and the kernel's offset refuses a C0
+// face (Offset Surface, Thicken and Shell of the face failed at once).
+// Runs that meet at a corner, and single edges, are joined end to end as
+// they are: C0 there is the curves' own corner.
 occ::handle<Geom_BSplineCurve> curve_of(const TopoDS_Wire& wire) {
-  GeomConvert_CompCurveToBSplineCurve joined;
-  bool any = false;
+  std::vector<TopoDS_Edge> edges;
   for (const TopoDS_Edge& edge : wire_edges(wire)) {
-    if (BRep_Tool::Degenerated(edge)) {
-      continue;
+    if (!BRep_Tool::Degenerated(edge)) {
+      edges.push_back(edge);
     }
-    TopLoc_Location location;
-    double first = 0.0;
-    double last = 0.0;
-    const occ::handle<Geom_Curve> curve = BRep_Tool::Curve(edge, location, first, last);
-    if (curve.IsNull()) {
-      throw std::runtime_error("boundary surface: an edge has no curve");
+  }
+  if (edges.empty()) {
+    throw std::invalid_argument("boundary surface: a boundary has no curves");
+  }
+  std::vector<std::vector<TopoDS_Edge>> runs;
+  for (const TopoDS_Edge& edge : edges) {
+    if (!runs.empty() && detail::runs_on_smoothly(runs.back().back(), edge)) {
+      runs.back().push_back(edge);
+    } else {
+      runs.push_back({edge});
     }
-    occ::handle<Geom_Curve> placed = occ::down_cast<Geom_Curve>(curve->Transformed(location.Transformation()));
-    occ::handle<Geom_BSplineCurve> piece =
-        GeomConvert::CurveToBSplineCurve(new Geom_TrimmedCurve(placed, first, last));
-    if (edge.Orientation() == TopAbs_REVERSED) {
-      piece->Reverse();
+  }
+  const bool ring = edges.size() > 1 && runs.size() == 1 && BRep_Tool::IsClosed(wire) &&
+                    detail::runs_on_smoothly(edges.back(), edges.front());
+  GeomConvert_CompCurveToBSplineCurve joined;
+  for (const std::vector<TopoDS_Edge>& run : runs) {
+    occ::handle<Geom_BSplineCurve> piece;
+    if (run.size() == 1) {
+      piece = edge_spline(run.front());
+    } else {
+      try {
+        piece = detail::joined_tangent_edges(run, ring, "the tangent curves of a boundary");
+      } catch (const std::runtime_error& e) {
+        throw std::runtime_error(std::string("boundary surface: ") + e.what());
+      }
     }
     if (!joined.Add(piece, 1.0e-5, true)) {
       throw std::invalid_argument("boundary surface: the curves of a boundary do not join end to end");
     }
-    any = true;
-  }
-  if (!any) {
-    throw std::invalid_argument("boundary surface: a boundary has no curves");
   }
   return joined.BSplineCurve();
 }

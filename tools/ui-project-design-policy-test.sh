@@ -115,7 +115,7 @@ policy_dialog() {
 run_driver() {
   local name=$1
   shift
-  export MITCAD_TEST_WORK=$WORK MITCAD_TEST_STEP_MS=100 MITCAD_TEST_INPUT=$WORK/$name.mitcad-ui
+  export MITCAD_TEST_WORK=$WORK MITCAD_TEST_INPUT=$WORK/$name.mitcad-ui
   ui_start_app --ui=qt --no-mcp --no-native-dialogs "$@"
   for _ in $(seq 1 1500); do
     kill -0 "$UI_RUNNER" 2> /dev/null || break

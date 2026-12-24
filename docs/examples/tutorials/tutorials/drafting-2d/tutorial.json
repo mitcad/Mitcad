@@ -1,0 +1,13 @@
+{
+  "id": "drafting-2d",
+  "title": "Drafting: a plate on the Model tab, put on a sheet",
+  "language": "en",
+  "version": "1.0",
+  "min_mitcad": "0.94.0",
+  "license": "CC0-1.0",
+  "description": "Draw a dimensioned plate at full size with layers, snaps and edits, place it on sheets with Plot to Sheet and Model Space View, check the scale and export a PDF.",
+  "start": "index.html",
+  "duration": 30,
+  "level": "intermediate",
+  "order": 2
+}

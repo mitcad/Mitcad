@@ -7,10 +7,10 @@
 # or the German labels):
 #   1. At launch New Design is clicked at once: a new design, the page
 #      gone and the design shown.
-#   2. Home, then open-a's card: open-a shown in the same window (its
-#      empty untitled design is replaced), the page gone.
+#   2. Home, then open-a's card: open-a shown in a new tab, the new design
+#      kept beside it, empty as it is (mitcad#6295).
 #   3. Home, New Design again: a new design in a new tab, shown.
-#   4. Home there, open-b's card: open-b shown, the page gone.
+#   4. Home there, open-b's card: open-b in a new tab, that new design kept.
 # Run by tools/ui-start-page-open-test.sh (Linux),
 # tools/ui-windows-start-page-open-test.ps1 (Windows) and
 # tools/ui-macos-start-page-open-test.sh, with MITCAD_START_PAGE=1.
@@ -30,7 +30,7 @@ wait-idle
 expect-document-window-active A
 expect-widget-property startPage visible false
 
-# 2. Home, open-a's card.
+# 2. Home, open-a's card: a new tab, the new design kept.
 sleep 300
 mark
 click-logged '^Ribbon tab START at '
@@ -41,11 +41,15 @@ sleep 300
 mark
 click-logged '^Start page card open-a\.mitcad at '
 expect-log '^Start page chosen: open open-a\.mitcad$'
+wait-log '^Document window created: ' 30
 wait-log '^Opened .*open-a\.mitcad$' 60
-wait-log '^Start page hidden$' 10
 wait-idle
-expect-document-window-active A
-expect-widget-property startPage visible false
+capture-document-window B
+expect-document-windows 2
+expect-document-frame-tabs 2
+expect-document-window-active B
+# The new tab's window shows its design: it has no Start page shown.
+expect-no-log '^Start page shown$'
 
 # 3. Home, New Design: a new tab.
 sleep 300
@@ -61,13 +65,13 @@ expect-log '^Start page chosen: (New Design|Neue Konstruktion)$'
 wait-log '^Document window created: ' 30
 wait-log '^New design in mm$' 30
 wait-idle
-capture-document-window B
-expect-document-frame-tabs 2
-expect-document-window-active B
+capture-document-window C
+expect-document-frame-tabs 3
+expect-document-window-active C
 # The new tab's window shows its design: it has no Start page shown.
 expect-no-log '^Start page shown$'
 
-# 4. Home in the new tab, open-b's card.
+# 4. Home in the new tab, open-b's card: a new tab again.
 sleep 300
 mark
 click-logged '^Ribbon tab START at '
@@ -78,9 +82,12 @@ sleep 300
 mark
 click-logged '^Start page card open-b\.mitcad at '
 expect-log '^Start page chosen: open open-b\.mitcad$'
+wait-log '^Document window created: ' 30
 wait-log '^Opened .*open-b\.mitcad$' 60
-wait-log '^Start page hidden$' 10
 wait-idle
-expect-document-window-active B
-expect-widget-property startPage visible false
+capture-document-window D
+expect-document-windows 4
+expect-document-frame-tabs 4
+expect-document-window-active D
+expect-no-log '^Start page shown$'
 expect-never 'TestDriver: FAIL'

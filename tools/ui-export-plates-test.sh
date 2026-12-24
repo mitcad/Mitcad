@@ -23,7 +23,6 @@ mkdir -p "$ROOT/build"
 WORK=$(mktemp -d "$ROOT/build/ui-export-plates.XXXXXX")
 trap 'ui_cleanup; rm -rf -- "${WORK:?}"' EXIT
 export MITCAD_TEST_WORK=$WORK
-export MITCAD_TEST_STEP_MS=100
 export MITCAD_TEST_INPUT=$here/ui-scripts/export-plates.mitcad-ui
 ui_start_display
 "$CLI" run "$here/ui-scripts/export-plates.json" --save "$WORK/plates.mitcad" > "$WORK/cli.log" 2>&1 ||

@@ -30,6 +30,7 @@
 #include <QString>
 #include <QTimer>
 
+#include <array>
 #include <utility>
 
 #include "CamPlayback.hpp"
@@ -78,6 +79,22 @@ public:
   bool stockToModel() const;
   void setStockToModel(const QString& text);
   void setWorst(bool left, bool gouge);
+  // The section (I8, docs/cam.md "Section view in Simulate"): on or off,
+  // its plane's axis (0 X, 1 Y, 2 Z, the setup's work axes), where it is
+  // (work coordinates, mm) and whether the other side is kept; a milling
+  // setup's (`showSection`), within the stock's box (`setSectionRange`,
+  // work coordinates: the plane goes to the middle when the box or the
+  // axis changes); the reading at the mouse in words beside it.
+  struct Section {
+    bool on = false;
+    int axis = 1;
+    double at = 0.0;
+    bool flipped = false;
+  };
+  Section section() const;
+  void showSection(bool shown);
+  void setSectionRange(const std::array<double, 3>& low, const std::array<double, 3>& high);
+  void setSectionReading(const QString& text);
   // The problems on the timeline (after setTimeline, which clears them).
   // `checked`: the simulation looks for them (a milling setup's): with
   // none found, a green line says so (S6-4).
@@ -133,6 +150,8 @@ signals:
   // Stock to Model turned on or off; a Frame Worst button (S6-3).
   void stockToModelToggled(bool on);
   void frameWorst(bool gouge);
+  // The section turned on or off, or its axis, place or side changed (I8).
+  void sectionChanged();
   // Stock Detail changed: it takes effect when Simulate begins again.
   void stockDetailChanged();
   // Closed by its button or Escape.
@@ -194,6 +213,17 @@ private:
   QLabel* m_stockToModelValue = nullptr;
   QToolButton* m_frameLeft = nullptr;
   QToolButton* m_frameGouge = nullptr;
+  QWidget* m_section = nullptr;
+  QToolButton* m_sectionOn = nullptr;
+  QComboBox* m_sectionAxis = nullptr;
+  QDoubleSpinBox* m_sectionAt = nullptr;
+  QSlider* m_sectionSlider = nullptr;
+  QToolButton* m_sectionFlip = nullptr;
+  QLabel* m_sectionValue = nullptr;
+  std::array<double, 3> m_sectionLow{};
+  std::array<double, 3> m_sectionHigh{};
+  // The plane's place to the axis's range: the box, the slider.
+  void placeSection(double at);
   QLabel* m_remaining = nullptr;
   QLabel* m_legend = nullptr;
   QHash<int, QToolButton*> m_keyButtons; // the slider's keys

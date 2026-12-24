@@ -1,0 +1,20 @@
+# SPDX-License-Identifier: MIT
+[package]
+name = "mitcad-gpu"
+description = "The GPU as the solvers use it (mitcad#6076): the best adapter that computes, its device, error scopes, buffers read back, batches of work timed"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lib]
+name = "mitcad_gpu"
+
+# Shared by the finite element solver (core/fea) and the airflow solver
+# (core/flow): no OCCT, no kernel, no model types. wgpu (MIT OR
+# Apache-2.0): compute shaders over Vulkan, Metal and DX12; no GL, no web.
+# bytemuck (MIT OR Apache-2.0 OR Zlib) turns the buffers into bytes.
+[dependencies]
+wgpu = { version = "30.0.2", default-features = false, features = ["std", "parking_lot", "wgsl", "vulkan", "metal", "dx12"] }
+bytemuck = "1.22"

@@ -24,7 +24,8 @@ expect-ever '^Ribbon workspace at ' 30
 # 1. Render, its Output stage.
 mark
 click-logged '^Ribbon workspace at '
-wait-log '^Ribbon workspace menu: Design [(]current[)] [|] Make [|] Render [|] Drawing$'
+wait-log '^Ribbon workspace menu: Design [(]current[)] [|] Simulate [|] Make [|] Render [|] Drawing$'
+key Down
 key Down
 key Down
 key Return
@@ -64,7 +65,8 @@ drag 40 50 60 55 middle shift
 wait-idle
 mark
 click-logged '^Ribbon workspace at '
-wait-log '^Ribbon workspace menu: Design [|] Make [|] Render [(]current[)] [|] Drawing$'
+wait-log '^Ribbon workspace menu: Design [|] Simulate [|] Make [|] Render [(]current[)] [|] Drawing$'
+key Up
 key Up
 key Up
 key Return
@@ -88,7 +90,8 @@ expect-files "${MITCAD_TEST_WORK}" 'render-batch-*.png' 3 30
 # 3. Render again: the checks kept; Home too and the 2 x 2 image.
 mark
 click-logged '^Ribbon workspace at '
-wait-log '^Ribbon workspace menu: Design [(]current[)] [|] Make [|] Render [|] Drawing$'
+wait-log '^Ribbon workspace menu: Design [(]current[)] [|] Simulate [|] Make [|] Render [|] Drawing$'
+key Down
 key Down
 key Down
 key Return

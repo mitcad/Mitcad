@@ -20,7 +20,7 @@ if [ "$#" != 3 ]; then
 fi
 ui_init "$1" "$3"
 UI_TIMEOUT=180
-MITCAD_TEST_INPUT=$here/ui-scripts/guide-entity.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$here/ui-scripts/guide-entity.mitcad-ui \
   ui_run_app guide-entity --ui=qt --no-recovery --no-mcp
 ui_expect_log 'Guide: step any done: a sketch_curve picked' 'a kind-only step is done by any side, as before'
 ui_expect_log 'Guide: step gone target missing: sketch curve c999 of ' 'a curve the sketch does not have is reported missing'

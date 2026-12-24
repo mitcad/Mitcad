@@ -1,0 +1,68 @@
+# SPDX-License-Identifier: MIT
+# A drawing sketch's Finish Sketch and Cancel Sketch kept apart (mitcad#6154,
+# app/COMMANDS.md "Drawing sketches under a view"), on drawing-ribbon-fit.json
+# (a box with one drawing):
+#   1. The drawing opened: the Geometry group's menu has a separator between
+#      the two rows.
+#   2. Both pinned to the toolbar from that menu in the 1280 px window, where
+#      the Floating ribbon has no room for them and folds them (the wrapper
+#      checks that they leave no gap); then a 1560 px window: 12 px between
+#      their buttons.
+#   3. Both unpinned and the window as it was: the settings for the next
+#      layout's run.
+# Run by tools/ui-drawing-sketch-finish-apart-test.sh in the Floating and the
+# Docked layout.
+expect-ever '^Browser Root/Drawings/Drawing1 at ' 30
+wait-idle
+
+# 1. The drawing, and the group's menu.
+mark
+dblclick-logged '^Browser Root/Drawings/Drawing1 at '
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 1'
+wait-log '^Ribbon DRAWING/GEOMETRY at '
+wait-idle
+sleep 300
+mark
+click-logged '^Ribbon DRAWING/GEOMETRY at '
+wait-log '^Ribbon menu DRAWING/GEOMETRY: .* [|] Finish Sketch [|] - [|] Cancel Sketch'
+
+# 2. Finish Sketch pinned, then Cancel Sketch.
+row-menu drawing.sketch_finish
+wait-log '^Toolbar menu DRAWING/GEOMETRY drawing[.]sketch_finish: Pin to Toolbar'
+popup 'Pin to Toolbar'
+wait-log '^Ribbon group DRAWING/GEOMETRY pinned: drawing[.]sketch_finish$'
+wait-idle
+sleep 300
+mark
+click-logged '^Ribbon DRAWING/GEOMETRY at '
+wait-log '^Ribbon menu DRAWING/GEOMETRY: '
+row-menu drawing.sketch_cancel
+wait-log '^Toolbar menu DRAWING/GEOMETRY drawing[.]sketch_cancel: Pin to Toolbar'
+popup 'Pin to Toolbar'
+wait-log '^Ribbon group DRAWING/GEOMETRY pinned: drawing[.]sketch_finish, drawing[.]sketch_cancel$'
+wait-idle
+sleep 300
+window-resize 1560 900
+wait-log '^Ribbon button gap drawing[.]sketch_finish drawing[.]sketch_cancel 12$' 10
+wait-idle
+sleep 300
+
+# 3. Unpinned again.
+mark
+click-logged '^Ribbon DRAWING/GEOMETRY at '
+wait-log '^Ribbon menu DRAWING/GEOMETRY: '
+row-menu drawing.sketch_cancel
+wait-log '^Toolbar menu DRAWING/GEOMETRY drawing[.]sketch_cancel: Unpin from Toolbar'
+popup 'Unpin from Toolbar'
+wait-log '^Ribbon group DRAWING/GEOMETRY pinned: drawing[.]sketch_finish$'
+wait-idle
+sleep 300
+mark
+click-logged '^Ribbon DRAWING/GEOMETRY at '
+wait-log '^Ribbon menu DRAWING/GEOMETRY: '
+row-menu drawing.sketch_finish
+wait-log '^Toolbar menu DRAWING/GEOMETRY drawing[.]sketch_finish: Unpin from Toolbar'
+popup 'Unpin from Toolbar'
+wait-log '^Ribbon group DRAWING/GEOMETRY pinned: none$'
+window-resize 1280 800
+wait-idle

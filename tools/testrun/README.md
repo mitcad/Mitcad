@@ -58,6 +58,15 @@ listing). A list that names no test, or none of the build tree's tests, or
 only tests that cannot run here, is an error (exit 2), never an empty run
 that passes; names the listing does not have are printed and left out.
 
+`--exclude-from-file FILE` leaves the tests the file names, one exact name
+a line, out of the selection, any number of them, where one `-E`
+expression has the same bound as `-R`. It works as ctest's option of this
+name (CMake 3.29), which the runner does not need: a setup or cleanup test
+of a fixture that a selected test requires runs, whether the file names it
+or not, and names the listing does not have say nothing.
+`tools/check-all.sh` leaves the dropped tests out this way
+([docs/development.md](../../docs/development.md), "Dropped tests").
+
 The tests labelled `extra-slow` (mitcad#5264; one `LABELS extra-slow` in
 a test's `set_tests_properties`) run only on request: every run leaves
 them out of its selection, a list's too, and prints one line, `testrun:
@@ -75,6 +84,8 @@ run only on a cluster node in a run with nodes, never on the machine of
 the runs, but one that no node could take, which runs there with one line
 saying so; a run without nodes runs them as any other test
 ([Tests labelled node-only](#tests-labelled-node-only-mitcad5268)).
+The tests labelled `here-only` run only on the machine of the run
+([Tests labelled here-only](#tests-labelled-here-only-mitcad5694)).
 
 On Windows (the VM), from a shell where `ctest` is on `PATH` (or with
 `--ctest <path to ctest.exe>`); the UI ctests need the build configured
@@ -122,7 +133,9 @@ that name its failures (`check failed`, `FAIL`, `has no translation`,
 to 300 characters, a last line counting the rest; past 10 the lines that
 name the failing unit, `check failed`, `--- FAILED`, `panicked at` and
 `TestDriver: FAIL`, are kept first, so that a test of many units such as
-`app.unit` keeps its failing one, mitcad#4881): under the test's
+`app.unit` keeps its failing one, mitcad#4881; after them, not counted,
+`the screen at the failure: <file>` for each picture that a UI test on
+macOS or Windows names, mitcad#5743): under the test's
 failure in the progress output and in `report.txt` (`| <line>`), and in
 `failures.tsv` (a row per line: test, result, line). `tools/check-all.sh`
 prints them after its list of failed tests, a line each:
@@ -293,6 +306,16 @@ its prediction. A test with no history:
   raises the cores. The cargo test builds run one at a time (RESOURCE_LOCK
   `cargo_build` on Linux and Windows, RUN_SERIAL on macOS).
 
+A test that needs more memory than its guess says so in its ctest
+`ENVIRONMENT`: `MITCAD_TEST_PEAK=3600M`, its peak as a size
+(`profile::declared_peak`, mitcad#6052). Without a history it is predicted
+at no less than that, and its hard limit ("Safety" [below](#scheduling---schedule))
+counts the declared peak in place of a smaller guess. It is for a test
+that peaks near 4 GiB or above, and for a new part split off such a test:
+`cli.f3d_reported_spring_generator_sizes` peaks at 3.4 GiB like the test it
+was split off, whose history gives that one a limit of 6.9 GiB; under the
+new name's 4 GiB the import cut an item short.
+
 It stays a test with no history until its own first run, which replaces
 the guess. While fewer than half of the tests have a history, at most half
 the cores' worth of tests run at once (as `ctest -j <cores / 2>`), so a
@@ -450,7 +473,8 @@ Whenever a test ends, and every 0.5 s:
    tests do.
 7. **Safety:** each test's hard memory limit is the largest of 4 GiB,
    `--limit-factor` (2) times the p90 of its history's peaks and that
-   factor times its kind's guess, at most 95 % of the memory. RUN_SERIAL
+   factor times its kind's guess (or the peak it declares, where that is
+   more, `MITCAD_TEST_PEAK`), at most 95 % of the memory. RUN_SERIAL
    tests (they run alone) and tests whose history's largest peak is over
    4 times its smallest (a cold build after warm ones) get no limit. A
    test killed for memory counts as an environment failure (+2), its
@@ -586,7 +610,9 @@ build/dev/core/mitcad-testrun --ui-rooms
 # test rerun alone): name, exit status, seconds, other UI entries beside it,
 # and optionally the host it ran on (local or a node's address; check-all
 # writes it for the check history, the runner does not read it) and the
-# run's CPU time in seconds (empty: not measured).
+# run's CPU time in seconds (empty: not measured). A line with one more
+# column refuses the file, so the runs' start times are in the check's own
+# ui-starts.tsv.
 printf 'ui-pick\t1\t40\t11\t10.77.0.106\t52.1\nui-pick\t0\t38\t0\tlocal\t\n' > ui-runs.tsv
 build/dev/core/mitcad-testrun --record-ui ui-runs.tsv --ui-max "$MITCAD_UI_JOBS"
 ```
@@ -773,9 +799,13 @@ on, found from the build itself:
   is built from, through their dependencies, from CMake's file API in the
   build folder (codemodel-v2): each target's folder (less the folders of
   other CMake directories and Rust crates, and less the files tests name),
-  its listed sources, a Corrosion crate's Rust closure (`cargo metadata`;
+  its listed sources, a Corrosion crate's Rust closure (`cargo metadata`,
+  with the files the crates include and the modules they take in from
+  outside their folder with `#[path = "…"]`, mitcad#6482;
   for the bridge, which may link the Rust library by its file, the closure
-  of `mitcad_ffi`, mitcad#4428);
+  of `mitcad_ffi`, mitcad#4428; a program over the shared core of a Linux
+  debug build counts with the core's libraries it names, not with the whole
+  shared library, mitcad#2042);
   the build files (the top-level `CMakeLists.txt` and `CMakePresets.json`,
   `cmake/`, `triplets/`, `third_party/` with the OCCT port and its patches,
   `vcpkg.json`, `rust-toolchain.toml`); the compiler and its version (the
@@ -1675,8 +1705,8 @@ A ctest labelled `node-only` (one `LABELS node-only` in its
 node: in a run with nodes it waits for one over the whole run, whatever its
 predicted wall and the load here, and never starts on the machine of the
 runs, which compiles the next bundle while a check runs.
-`cli.f3d_relationship_contexts` is the first: about 3.3 GiB at its peak,
-it ran there in 3 of 6 bundle checks and took 432 to 595 s, against 227 to
+`cli.f3d_relationship_contexts` was the first (since mitcad#6053 its checks
+are a part of `f3d.corpus_designs`): about 3.3 GiB at its peak, it ran there in 3 of 6 bundle checks and took 432 to 595 s, against 227 to
 242 s on a node.
 - **Through the queue** (`--queue`) the test is a node-only entry with
   `here_if_no_node` (`runner::waits_for_a_node`), as a run's test under
@@ -2502,7 +2532,9 @@ nothing is built (`src/crash.rs`).
   process, else the first). `gdb -batch … -ex "thread apply all bt"
   <program> -c <dump>` writes into the file, after a header with the
   program, the dump and the host, within 120 s. Without gdb, the file says
-  so. A plain pattern's dump is removed once read; apport's stays in
+  so. A large program's dump is read by names first, and in full once for
+  each kind of crash
+  ([the memory of a crash's backtrace](#the-memory-of-a-crashs-backtrace)). A plain pattern's dump is removed once read; apport's stays in
   apport's folder.
 - A test here is read in the runner when it ends; a test on a node is
   read by the node's side before it answers, into the log's folder on the
@@ -2733,7 +2765,12 @@ book through the same ledger:
   `--node-wait` of `MITCAD_STEP_NODE_WAIT`, 60 s, unless the step gives its
   own; `step_order_node_queue` in `tools/check-step-order.sh`). The queue
   holds the step's claim out of the node's budget while it runs. The ctest
-  step beside the build reuses the queue's answer.
+  step beside the build reuses the queue's answer. The crates' test build
+  gives its own wait (`MITCAD_CARGO_NODE_WAIT`, 7200 s) when the check's
+  caller frees its lock on the phase file: one request that the check stops
+  when the build step ends, so that a node stays held for it all that time;
+  the queue forgets a request whose process is gone
+  ([docs/development.md](../../docs/development.md#the-crates-tests-and-the-check-lock)).
 - `--step-on-node` gives its command `MITCAD_GATE_REFUSED_MARKER`, a file
   beside the step's log (`<log>.gate-refused`, emptied first). The node's
   compile gate also checks the node's available memory, less the room the
@@ -2781,3 +2818,88 @@ written in the crashed process's own mount namespace and works there.
   when nothing failed. A run in apport's namespaces (the check's runs on the
   host and on the nodes) is never told so: a crash that leaves no backtrace there still
   fails both.
+
+## The memory of a crash's backtrace
+
+gdb indexes all of a program's debug information before it prints the
+first frame. For the debug application (755 MiB of `.debug_info`) that
+takes 7.7 GiB and a minute and a half. When a change breaks the
+application's end, every UI test crashes within minutes, and several such
+gdbs at once run a cluster node out of memory. `src/backtrace.rs`
+therefore reads a dump in two stages.
+
+| How gdb reads the application's dump | Peak memory | Time | Frames |
+|---|---|---|---|
+| in full | 7747 MiB | 95 s | all, with lines and arguments |
+| from a copy without debug information | 1521 MiB | 8 s | all, by name |
+| `-readnever` | 1355 MiB | 5 s | lost at the C library's `abort` |
+| in full, with a `.gdb_index` | 3067 MiB | 42 s | all, with lines and arguments |
+
+(One dump, 22.12.2026. Making the copy takes 887 MiB and 8 s, making the
+index 8091 MiB and 189 s.)
+
+- **The first stage, for every crash** (`<log>.crash-<n>.txt`), at most
+  two at once on a host (locks in `/tmp`, waited for up to 60 s):
+  - A program with up to 32 MiB of `.debug_info` is read as it is, within
+    512 MiB. That is the full backtrace already.
+  - A larger one is read from a copy without its `.debug_*` sections
+    (`objcopy --strip-debug`), which keeps the symbols and the unwind
+    tables: every frame by name, without lines and arguments. The first
+    crash of a program in a check makes the copy, so a check without a
+    crash makes none. Without a copy, gdb runs with `-readnever`, and the
+    file says that the stack may end early.
+- **The second stage, for the first crash of each kind in a check**: the
+  full backtrace, `<log>.crash-full-<kind>.txt`. Every other crash's file
+  names that file, or says why there is none.
+  - The kind is the program and the crashing thread's first frames after
+    the crash handler's own, up to and including MitCad's first one, at
+    most five: as the check script tells crashes apart for its reruns
+    under gdb. The handler's frames are those of
+    `tools/ui-failure-line.py` (`HANDLER_FRAME`); a test compares the two
+    lists. A crash whose stack names no frame has no kind and no second
+    stage.
+  - A crash claims its kind with a file in the check's folder
+    (`<kind>.try-<n>`, made exclusively). The next try is free only after
+    one failed or its host was lost, and three are all.
+  - Never inside a UI test's own time limit (`--crash-backtraces`), at
+    most once in the runner itself, which starts no test meanwhile, and
+    not on a node when the test's time limit is too near for gdb to end
+    20 s before the runner gives the test up.
+- **The variables:**
+  - `MITCAD_CRASH_GDB_DIR`: the check run's folder of claims and copies.
+    The check script makes it and removes it at its end; the runner never
+    makes it, so a late test of an ended check claims nothing.
+  - `MITCAD_CRASH_GDB_GATE`: a command that books memory on the host.
+    `<command> --crash-gdb --mib N --what KEY --timeout S [--slice S] --
+    PROGRAM ARGS...` runs the program within that much memory, or exits
+    with 75 at once, a line of why printed and nothing run. 124: stopped
+    after S seconds; 137: killed at its limit. On a node the first stage
+    of a large program is booked too (asked again for up to 60 s), and the
+    second one for up to 30 s; elsewhere the first stage runs in a scope
+    of its own with a memory limit, in the runner's slice.
+  - With neither (a run of the runner by hand), gdb reads every dump in
+    full, as it is. A node never does: without the command it reads names
+    only, and without `systemd-run --user` nothing but what is booked.
+
+Tested in `src/backtrace_tests.rs`, with stand-ins for gdb, objcopy and the
+booking command: the kinds of crashes (from the dump of the table above),
+the claims, the slots, and each way a gdb ends (refused, killed at its
+limit, no scopes, too near the time limit, no copy).
+
+## Tests labelled here-only (mitcad#5694)
+
+A ctest labelled `here-only` (one `LABELS here-only` in its
+`set_tests_properties`; `ctest::HERE_ONLY_LABEL`, `TestDef::here_only`)
+runs only on the machine of the run: it uses what the nodes' root lacks,
+so a node would only skip it. `core.fea_gpu` is the first: the nodes have
+no Vulkan driver, so placed there it is reported as skipped although the
+machine of the runs may have an adapter. The test is placed as a fixture's
+setup or cleanup is (`TestDef::keeps_here`, `cluster::Movable::fixture`):
+no node takes it, by the run's own rules or through the queue, whose
+entries already carry that field, so the queue needs no change for it. A
+run without nodes runs it as any other test. It belongs only to a test
+that cannot do its work on a node, since the machine of the runs has the
+most to do. An earlier runner does not know the label and may still place
+the test on a node, where it is skipped as before. Tested in `ctest.rs`
+(the label) and by the placement rules' tests of a fixture (`cluster.rs`,
+`queue.rs`).

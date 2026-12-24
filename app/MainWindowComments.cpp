@@ -153,9 +153,11 @@ CommandDef MainWindow::commentTargetCommand(bool retarget) {
     def.inputs.prepend(checkInput(QStringLiteral("whole_design"), tr("Whole Design"))
                            .withTooltip(tr("A comment on the design as a whole, with nothing to pick")));
     def.inputs.append(textInput(QStringLiteral("text"), tr("Comment"))
-                          .withTooltip(tr("What should change there, for the agent to read")));
+                          .withTooltip(tr("What should change there, for the agent to read"))
+                          .withPrivateFromAgents());
     // Its images (mitcad#2011): a file, or a capture of the view marked
-    // up; listed by name.
+    // up; listed by name. The text and the names reach an agent only as the
+    // comment's, once approved, never from the panel (mitcad#6274).
     def.inputs.append(noteInput(
         QStringLiteral("images"),
         [this](const CommandState&) {
@@ -194,7 +196,7 @@ CommandDef MainWindow::commentTargetCommand(bool retarget) {
             commandInputsChanged();
           });
         },
-        tr("Images")));
+        tr("Images")).withPrivateFromAgents());
     def.init = [this](CommandState&, const CommandContext&) { m_commentImages.clear(); };
   }
   def.build = [this, retarget](const CommandState& state, const CommandContext&) -> Built {
@@ -456,7 +458,9 @@ void MainWindow::addCommentOn(const QJsonObject& target, const QString& label) {
   CommentImageChoice images;
   images.attachFile = [](QWidget* from) { return chooseCommentImage(from); };
   images.capture = [this](QWidget* from) { return captureCommentImage(from); };
-  const std::optional<QString> text = askCommentText(parent, tr("Add Comment"), label, false, CommentEntry(), &images);
+  bool share = false;
+  const std::optional<QString> text =
+      askCommentText(parent, tr("Add Comment"), label, false, CommentEntry(), &images, QString(), &share);
   if (!text) {
     return;
   }
@@ -467,6 +471,11 @@ void MainWindow::addCommentOn(const QJsonObject& target, const QString& label) {
                                    images.chosen),
                         tr("Add Comment"))) {
     qDebug().noquote() << QStringLiteral("Comment added on %1").arg(label);
+    // Shared as written (mitcad#5776): the comment just added is the last.
+    const QJsonArray all = agentCommentsAnswer().value(QStringLiteral("comments")).toArray();
+    if (share && !all.isEmpty()) {
+      shareOwnComment(QStringLiteral("comment:") + all.last().toObject().value(QStringLiteral("id")).toString());
+    }
   }
 }
 
@@ -544,16 +553,27 @@ void MainWindow::openComments() {
         CommentImageChoice images;
         images.attachFile = [](QWidget* from) { return chooseCommentImage(from); };
         images.capture = [this](QWidget* from) { return captureCommentImage(from); };
+        bool share = false;
         const std::optional<QString> text =
             askCommentText(m_commentsWindow.data(), tr("Reply to Comment %1").arg(commentNumber(id)), label, false,
-                           answers, &images);
-        if (text) {
-          runCommentCommand(withImages({{QStringLiteral("cmd"), QStringLiteral("reply_comment")},
-                                        {QStringLiteral("id"), id},
-                                        {QStringLiteral("text"), *text},
-                                        {QStringLiteral("author"), QStringLiteral("user")}},
-                                       images.chosen),
-                            tr("Reply to %1").arg(id));
+                           answers, &images, QString(), &share);
+        if (text && runCommentCommand(withImages({{QStringLiteral("cmd"), QStringLiteral("reply_comment")},
+                                                  {QStringLiteral("id"), id},
+                                                  {QStringLiteral("text"), *text},
+                                                  {QStringLiteral("author"), QStringLiteral("user")}},
+                                                 images.chosen),
+                                      tr("Reply to %1").arg(id)) &&
+            share) {
+          // Shared as written (mitcad#5776): the reply just added is the
+          // comment's last.
+          for (const QJsonValue& value : agentCommentsAnswer().value(QStringLiteral("comments")).toArray()) {
+            const QJsonObject comment = value.toObject();
+            if (comment.value(QStringLiteral("id")).toString() == id) {
+              shareOwnComment(QStringLiteral("reply:%1/%2")
+                                  .arg(id)
+                                  .arg(comment.value(QStringLiteral("replies")).toArray().size()));
+            }
+          }
         }
       });
     };

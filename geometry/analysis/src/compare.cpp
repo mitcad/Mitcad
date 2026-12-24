@@ -269,9 +269,21 @@ Samples sample(const TopoDS_Shape& shape, std::size_t target, double* area = nul
   std::vector<std::pair<TopoDS_Face, double>> faces;
   double total = 0.0;
   for (TopExp_Explorer it(shape, TopAbs_FACE); it.More(); it.Next()) {
-    const GProp_GProps props = surface_properties(it.Current());
-    faces.emplace_back(TopoDS::Face(it.Current()), props.Mass());
-    total += props.Mass();
+    faces.emplace_back(TopoDS::Face(it.Current()), 0.0);
+  }
+  // (Only the points' shares of the faces come from the areas, so they are
+  // the quick ones, and the faces take them on all cores: exact and one
+  // after another they took 5 to 11 s a body of some 250 faces, its whole
+  // time, and no point was measured, mitcad#6072.)
+  std::vector<TopoDS_Face> each;
+  each.reserve(faces.size());
+  for (const auto& [face, face_area] : faces) {
+    each.push_back(face);
+  }
+  const std::vector<double> areas = sampling_areas(each);
+  for (std::size_t k = 0; k < faces.size(); ++k) {
+    faces[k].second = areas[k];
+    total += areas[k];
   }
   if (area != nullptr) {
     *area = total;
@@ -1272,11 +1284,23 @@ Comparison compare(const TopoDS_Shape& a, const TopoDS_Shape& b, const CompareOp
   const bool sampled = result.complete && options.symmetric;
   result.max_deviation = std::max(result.a_to_b.max, result.b_to_a.max);
 
+  // (An infinite limit: never, whatever was sampled; mitcad#4917.)
+  const bool never = std::isinf(options.booleans_above) && options.booleans_above > 0.0;
+  const bool booleans = !never && !(sampled && options.booleans_above > 0.0 &&
+                                    result.max_deviation <= options.booleans_above);
   const Clock::time_point volumes_started = Clock::now();
-  const TopoDS_Shape solids_a = oriented_solids(a);
-  const TopoDS_Shape solids_b = oriented_solids(b);
-  result.volume_a = solid_volume(solids_a);
-  result.volume_b = solid_volume(solids_b);
+  TopoDS_Shape solids_a;
+  TopoDS_Shape solids_b;
+  if (options.volumes || booleans) {
+    solids_a = oriented_solids(a);
+    solids_b = oriented_solids(b);
+  }
+  double volume_a = 0.0;
+  double volume_b = 0.0;
+  if (options.volumes) {
+    volume_a = result.volume_a = solid_volume(solids_a);
+    volume_b = result.volume_b = solid_volume(solids_b);
+  }
   // Where the comparison's time went: each direction's setup and points,
   // and the volumes (mitcad#5494: a body of 106 faces measured a quarter
   // of its points in its ten seconds).
@@ -1289,10 +1313,7 @@ Comparison compare(const TopoDS_Shape& a, const TopoDS_Shape& b, const CompareOp
     std::fprintf(stderr, "geometry: compare: %s; %s; the volumes in %.2f s\n", first.c_str(), second.c_str(),
                  seconds_of(Clock::now() - volumes_started));
   }
-  // (An infinite limit: never, whatever was sampled; mitcad#4917.)
-  const bool never = std::isinf(options.booleans_above) && options.booleans_above > 0.0;
-  if (!never &&
-      !(sampled && options.booleans_above > 0.0 && result.max_deviation <= options.booleans_above)) {
+  if (booleans) {
     std::tie(result.a_minus_b, result.b_minus_a) = differences(solids_a, solids_b, options.fuzzy, deadline);
   }
   // With every point measured, differences the deviations rule out are a
@@ -1304,7 +1325,11 @@ Comparison compare(const TopoDS_Shape& a, const TopoDS_Shape& b, const CompareOp
     result.b_minus_a.reset();
   }
   if (result.a_minus_b && result.b_minus_a) {
-    const double larger = std::max(result.volume_a, result.volume_b);
+    if (!options.volumes) {
+      volume_a = solid_volume(solids_a);
+      volume_b = solid_volume(solids_b);
+    }
+    const double larger = std::max(volume_a, volume_b);
     result.relative_difference = larger > 0.0 ? (*result.a_minus_b + *result.b_minus_a) / larger : 0.0;
   }
 

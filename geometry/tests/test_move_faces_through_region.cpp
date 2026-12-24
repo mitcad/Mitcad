@@ -48,6 +48,7 @@
 #include "mitcad/geometry/faceops.hpp"
 #include "mitcad/geometry/move_faces.hpp"
 #include "mitcad/geometry/primitive.hpp"
+#include "mitcad/geometry/transform.hpp"
 
 namespace test {
 namespace {
@@ -254,12 +255,52 @@ void test_chamfer_offset_away() {
   }
 }
 
+// The offset of the chamfer as above, with the plate turned over (half a
+// turn round a line along x through its middle, a location on the same
+// faces: Move's motion) (mitcad#5946): the side of the material each face
+// bounds is read from how its solid holds it, which the location does not
+// change, so the chamfer goes the same way and the volume grows by as much.
+void test_chamfer_offset_away_turned_over() {
+  const ShapePtr plate = plate_with_hole(7.4);
+  CHECK(plate != nullptr);
+  if (!plate) {
+    return;
+  }
+  Affine over;
+  over.linear = {{{1, 0, 0}, {0, -1, 0}, {0, 0, -1}}};
+  over.translation = {0.0, 10.0, 2.5};
+  const ShapePtr body = move_shape(*plate, over);
+  const std::vector<std::string> chamfer = faces_of_kind(*body, GeomAbs_Cone);
+  CHECK(!chamfer.empty());
+  if (chamfer.empty()) {
+    return;
+  }
+  ShapePtr result;
+  try {
+    result = offset_faces("F5", *body, chamfer, 2.5);
+  } catch (const std::exception& error) {
+    std::fprintf(stderr, "the offset of the turned plate failed: %s\n", error.what());
+    CHECK(false);
+    return;
+  }
+  CHECK(BRepCheck_Analyzer(result->occt()).IsValid());
+  const double grown = volume_of(*result) - volume_of(*body);
+  std::printf("offset, turned over: volume %+.6f\n", grown);
+  CHECK(std::abs(grown - 5.970114) < 1e-4);
+  CHECK(faces_of_kind(*result, GeomAbs_Cone).empty());
+  CHECK(flat_areas(*result).empty());
+  // The chamfer's place at the top now: filled, the round wall through.
+  CHECK(!in_solid(*result, gp_Pnt(7.4 + 1.6, 5.0, 2.4)));
+  CHECK(in_solid(*result, gp_Pnt(7.4 + 1.7, 5.0, 2.4)));
+}
+
 } // namespace
 } // namespace test
 
 MITCAD_BUNDLED_TEST(move_faces_through_region) {
   test::guarded("test_hole_moved_off_the_flat", test::test_hole_moved_off_the_flat);
   test::guarded("test_chamfer_offset_away", test::test_chamfer_offset_away);
+  test::guarded("test_chamfer_offset_away_turned_over", test::test_chamfer_offset_away_turned_over);
   if (test::failures == 0) {
     std::puts("test_move_faces_through_region: all checks passed");
   }

@@ -112,6 +112,10 @@ public:
   // tool body, or null.
   virtual std::shared_ptr<geometry::Shape> previewBodyShape(const std::string& uid) const = 0;
   virtual std::shared_ptr<geometry::Shape> previewToolShape() const = 0;
+  // What the previewed feature removes of a body (mitcad#6251): entry
+  // `index` of its report's `removed_material`, in the coordinates of the
+  // body's component, or null.
+  virtual std::shared_ptr<geometry::Shape> previewRemovedShape(std::size_t) const { return nullptr; }
   // Meshes the bodies behind a preview's stand-ins in the view's final tier
   // (framework/DisplayMeshes, mitcad#635) in a job of their own that changes
   // nothing in the model; `done(true)` on the UI thread once they are
@@ -124,6 +128,11 @@ public:
   // A job computes the model now (the caller waits for it in a nested event
   // loop): what a timer or a queued signal starts then must wait.
   virtual bool modelBusy() const = 0;
+  // A job holds the model and does not give way to a read of it
+  // (mitcad#6114): what reads the document from an event handler waits or
+  // is refused then (InputTurn.hpp). Unlike modelBusy, false while only a
+  // read in the background runs, which a read stops.
+  virtual bool modelHeld() const { return modelBusy(); }
   // The job that computes the model now, by its log name; empty when none
   // does or the host does not say (for the log, mitcad#5649).
   virtual QString modelJobName() const { return QString(); }
@@ -166,6 +175,9 @@ public:
   // A warning on the status line once a command is done (mitcad#5983:
   // the joints Profile Frame's corners could not make), as a placing's.
   virtual void showWarning(const QString& message) { showHint(message); }
+  // A message on the status line at its level (mitcad#1051; the main
+  // window's DocumentHost::showStatus).
+  virtual void showStatus(const QString& message, NoticeLevel level) = 0;
   // Bodies at the marker.
   virtual QStringList bodyUids() const = 0;
   // The bodies as the view shows them: placed by their occurrences.
@@ -294,7 +306,12 @@ public:
   // another component's origin, picked from that component's Origin folder
   // in the Browser, which the model would read as the active component's
   // own. Asked after pickComing, which may have activated that component.
-  virtual QString originRefusal(const SelectionItem& /*item*/) const { return QString(); }
+  // An input that takes another component's origin (`takesOtherOrigins`,
+  // InputDef::takesOtherOrigins, mitcad#6000) refuses only an origin whose
+  // occurrence is gone.
+  virtual QString originRefusal(const SelectionItem& /*item*/, bool /*takesOtherOrigins*/) const {
+    return QString();
+  }
   // The picks of a new feature changed (mitcad#1634): the component the
   // panel offers to activate beside the model's refusal of another
   // component's body, as {"component": uid, "name", "drops": the picks
@@ -411,6 +428,15 @@ public:
   void editAnalysis(const QJsonObject& analysis) { m_analysis = analysis; }
   // The name of the analysis it edits; empty when it adds one.
   QString analysisName() const { return m_analysis.value(QStringLiteral("name")).toString(); }
+  // The value field a parameter name picked in the view goes into now
+  // (mitcad#250): the field with the keyboard while the labels are wanted
+  // for it (after a click into it or typing, not when the keyboard went
+  // there by itself, not while a selection that takes more holds the
+  // picks); empty when none takes a name. In sketch mode a click on a
+  // dimension of the edited sketch inserts there (mitcad#5999,
+  // insertPickedParameter: true when the name went in).
+  QString parameterPickField() const;
+  bool insertPickedParameter(const QString& name);
   // Whether the active input takes items of this kind.
   bool activeTakes(SelectKind kind) const;
   // Whether the active input takes this item: its kind, and its test (an
@@ -485,9 +511,10 @@ public:
   bool focusFirstValueOnOpen();
   // A choice made outside the panel (mitcad#418: BUILD's part picker), as
   // if chosen in it: its onChange runs and the preview follows; or the
-  // text of a text input (mitcad#519: BUILD's Openings window), as if
-  // typed; or a check, "true" or "false" (mitcad#4700: a saved setting the
-  // check shows, changed elsewhere), as if clicked when it changes. False
+  // text of a text or value input (mitcad#519: BUILD's Openings window;
+  // mitcad#6169: Print Appearance's offered Depth), as if typed; or a
+  // check, "true" or "false" (mitcad#4700: a saved setting the check
+  // shows, changed elsewhere), as if clicked when it changes. False
   // when the command has no such input `key` or has ended.
   bool choose(const QString& key, const QString& value);
   // The model changed outside the inputs (mitcad#655: a window beside 3D
@@ -575,6 +602,12 @@ public:
   // selection inputs `inputs` (InputDef ids, also of a list's rows, shown
   // or not), in the order of the inputs.
   Selection picksOf(const QStringList& inputs) const;
+  // Whether the active input takes another component's origin and the
+  // root's (InputDef::takesOtherOrigins, mitcad#6000); false without one.
+  bool activeTakesOtherOrigins() const {
+    const InputDef* input = activeInput();
+    return input != nullptr && input->takesOtherOrigins;
+  }
   // Drops from those inputs every pick `keep` refuses; the panel and the
   // preview follow. Returns how many it dropped.
   int keepPicks(const QStringList& inputs, const std::function<bool(const SelectionItem&)>& keep);
@@ -753,6 +786,20 @@ private:
     std::optional<CommandState> state;
     quint64 structure = 0;
     std::shared_ptr<const ProxyMesh> toolMesh;
+    // What a cut removes (mitcad#6251, the report's `removed_material`):
+    // each body's lost material in its component's coordinates, drawn red
+    // where the preview shows one of `shown` (what is left of the body, or
+    // the body when nothing is).
+    struct Removed {
+      std::shared_ptr<geometry::Shape> shape;
+      std::vector<std::string> shown;
+      std::optional<double> amount; // mm3, a surface body's mm2
+      // The one occurrence it was machined in (mitcad#2131), else none; and
+      // where that one was drawn, for a body the cut takes whole there.
+      std::optional<std::string> occurrence;
+      std::optional<TopLoc_Location> placement;
+    };
+    std::vector<Removed> removedMaterial;
     // A provisional motion's basis (mitcad#838, CommandDef::dragMotion):
     // the motion of the inputs it was computed from.
     std::optional<DragMotion> motion;
@@ -918,6 +965,18 @@ private:
   };
   std::optional<RowsLeftOut> rowsLeftOut() const;
   void showPreview(const Preview& preview, const QString& operation);
+  // A cut's preview (mitcad#6251, CommandSessionCut.cpp): whether this
+  // command's preview with `operation` is one (Operation: Cut, or
+  // CommandDef::cutPreview), so that its request asks for the material
+  // removed; that material read from the previewed model; and how it is
+  // drawn: red where the bodies it cuts lose it, the whole tool a neutral
+  // outline.
+  bool showsCut(const QString& operation) const;
+  std::vector<Preview::Removed> removedMaterialOf(const QJsonObject& report,
+                                                  const std::vector<BodyDisplay>& displays) const;
+  void showCut(const Preview& preview);
+  void clearCut();
+  void logRemovedMaterial(const QString& removed);
   // Section Analysis or Hide Above Sketch over a preview (mitcad#943):
   // the clips of its bodies `targets` started, each showing until they are
   // ready the last clip drawn of it, else what it showed before the
@@ -1289,6 +1348,7 @@ private:
   QString m_loggedPreviewBodies; // the bodies the last preview logged (mitcad#266)
   QString m_loggedPreviewTool;   // where it drew its tool, as logged (mitcad#636)
   QString m_loggedToolLook;      // how it drew its tool, as logged (mitcad#1743)
+  QString m_loggedRemoved = QStringLiteral("none"); // what it drew as removed, as logged (mitcad#6251)
   QString m_loggedPreviewDatum = QStringLiteral("none"); // where it drew its datum, as logged (mitcad#1029)
   QString m_loggedPreviewCurve = QStringLiteral("none"); // the curve it drew, as logged (mitcad#1496)
   void logPreviewCurve(const QString& curve);
@@ -1330,7 +1390,9 @@ private:
   // items highlighted (InputNote::places and hover, mitcad#1643).
   QString m_hoveredNote;
   Selection m_noteHighlights;
-  void hoverNote(const QString& key, bool on);
+  // `line`: of the row's table (InputNote::lineHover, mitcad#6149); -1:
+  // the row as a whole.
+  void hoverNote(const QString& key, bool on, int line = -1);
   // The pick of an input's list of picks the pointer is over, and its
   // input's key (mitcad#2064, GitHub mitcad/Mitcad#473): highlighted in the
   // hover's look over the input's colour while it is still picked; none
@@ -1528,7 +1590,7 @@ private:
   void valueFocused(const QString& key, bool focused);
   void showParameterLabels();
   void hideParameterLabels();
-  void insertParameter(const QString& name);
+  bool insertParameter(const QString& name);
   // The active input is a selection of several items that takes more.
   bool activeTakesMore() const;
   // A selection that takes more picks became the active input, by its
@@ -1579,6 +1641,7 @@ private:
   // The chain of the item (its names), or the item alone.
   QStringList hoverChain(const SelectionItem& item);
   SelectionItem m_hovered;
+  bool m_hoverWaits = false; // taken again once the model is idle (mitcad#6114)
   // By "<body>/edges" or "<body>/faces": the chain of each member.
   QHash<QString, QHash<QString, QStringList>> m_chains;
   // The shown chain's shape (without the hovered item), by its item.
@@ -1617,7 +1680,22 @@ private:
   // command whose light preview is of the pointer alone
   // (CommandDef::lightPreviewLive), the wait for the pointer's rest.
   void runLightPreview();
+  // Such a command's pointer came to rest off the items, as far as the
+  // command knows: the view picks once more what is under it (once per
+  // move), for the hover may have gone with the shapes the preview replaced
+  // (OcctViewer::pickHoverAgain, mitcad#6235).
+  void askHoverAtRest();
+  bool m_hoverAskedAtRest = false;
   QTimer m_lightRestTimer;
+  // A live light preview is computed on the worker (mitcad#1952): its end,
+  // and dropping it for what comes before it (a click, a value, OK).
+  void lightPreviewDone(const CommandHost::AsyncResult& result);
+  void dropLightPreview();
+  bool m_lightPending = false;
+  // The last item under the pointer while the model computed, and whether
+  // it waits for the model to be idle (hoverMoved).
+  SelectionItem m_hoverLater;
+  bool m_hoverLaterWaits = false;
   // The mouse over the view and a click there, for a command's point on a
   // plane (CommandDef::cursorPlane, mitcad#1196; CommandSessionHover.cpp):
   // the last position (none: off the view) and whether a move waits for

@@ -3,7 +3,10 @@
 # the tests of reported and imported designs that grew slow, so that every
 # run of them (the bundle checks' included) leaves the steps' times beside
 # its work and prints the slow ones, without a run of its own to measure
-# them. Included by such a script; it runs nothing itself.
+# them. Included by such a script; it runs nothing itself. The script has
+# cmake_minimum_required(VERSION 3.24) before the include: the IN_LIST below
+# needs policy CMP0057, which CMake 3.28 leaves unset without it
+# (tools/light-checks/slow-steps-cmake.py, mitcad#6315).
 #
 #   mitcad_slow_steps_env(<out_var> [IMPORT])
 #     A `cmake -E env` command to go before the mitcad-cli command, with the
@@ -30,12 +33,26 @@
 #     whose body filled fell apart with walls taken away (mitcad#5284), each
 #     with its pieces apart and whether they went with the walls, whatever
 #     their time (mitcad#4855: a rounding beside a thread ran to the
-#     kernel's time limit on such a body).
+#     kernel's time limit on such a body). The searches past the narrow faces
+#     of 1 s or more, each with the time its steps took (the regions, the
+#     booleans, the faces joined, the check).
 #
 #   mitcad_slow_items(<label> <report JSON text>)
 #     Prints the items of an import report that took 1 s or more on the
 #     import's clock (their `seconds`, which leaves the machine's load out,
 #     mitcad#4796).
+#
+#   mitcad_slow_trace_steps(<label> <log>)
+#     Prints, from an import's trace (MITCAD_IMPORT_TRACE) written to <log>,
+#     its longest steps (mitcad#5868): the gaps of 5 s or more between two of
+#     its time-stamped lines, the ten longest, each with the line it starts
+#     at. Then how the components of other documents were filled
+#     (mitcad#5920): on how many threads, the features their copies evaluated
+#     and the results they took instead, in how many recomputes the
+#     occurrences inside were placed, and each copy (and that placing) whose
+#     evaluations took 5 s or more, with its longest features. Last, the
+#     geometry kernel's offsets of faces and splits of a body that took 5 s
+#     or more, each with its longest steps, at most ten.
 #
 #   mitcad_log_tail(<out_var> <text>)
 #     The last 4000 characters of <text>, for a failure's message where the
@@ -71,6 +88,7 @@ function(mitcad_slow_steps label log)
   set(beside 0)
   set(beside_built 0)
   set(apart 0)
+  set(searches 0)
   foreach(line IN LISTS lines)
     # (The tries past the narrow faces with pieces of the body apart, of
     # any time: mitcad#4855.)
@@ -78,6 +96,17 @@ function(mitcad_slow_steps label log)
       math(EXPR apart "${apart} + 1")
       if(apart LESS_EQUAL limit)
         message("${label}: pieces apart: ${CMAKE_MATCH_1}")
+      endif()
+    endif()
+    # (The searches past the narrow faces: what each found and its time, the
+    # last ", <number> s" or the one after "filled in", its steps' times in
+    # parentheses after it: mitcad#4855.)
+    if(line MATCHES "^dressup-trace: (.*past the narrow faces: try .*(nothing to fill.*, |: filled in )([0-9.]+) s.*)$")
+      if(CMAKE_MATCH_3 GREATER_EQUAL 1)
+        math(EXPR searches "${searches} + 1")
+        if(searches LESS_EQUAL limit)
+          message("${label}: slow search: ${CMAKE_MATCH_1}")
+        endif()
       endif()
     endif()
     # (The tries at tight tolerances for a short edge beside the selection,
@@ -123,7 +152,7 @@ function(mitcad_slow_steps label log)
     endif()
   endforeach()
   set(more "")
-  foreach(kind features tries definitions steps)
+  foreach(kind features tries searches definitions steps)
     if(${kind} GREATER limit)
       math(EXPR left "${${kind}} - ${limit}")
       string(APPEND more " ${left} more slow ${kind}")
@@ -163,6 +192,116 @@ function(mitcad_slow_items label report)
       set(seconds "${whole}.${rest}")
     endif()
     message("${label}: slow item: #${index} ${type}: ${seconds} s on the import's clock")
+  endforeach()
+endfunction()
+
+function(mitcad_slow_trace_steps label log)
+  if(NOT EXISTS "${log}")
+    return()
+  endif()
+  file(READ "${log}" plain)
+  # (One list item a line: CMake's list separator and brackets, which keep a
+  # list item from being split, and backslashes taken out first, as above.)
+  string(REPLACE "\r" "" plain "${plain}")
+  string(REPLACE ";" "," plain "${plain}")
+  string(REPLACE "[" "(" plain "${plain}")
+  string(REPLACE "]" ")" plain "${plain}")
+  string(REPLACE "\\" "/" plain "${plain}")
+  # The gaps between two time-stamped lines ("import: [<s>] ...").
+  string(REGEX MATCHALL "import: \\([0-9]+\\.[0-9][0-9]\\) [^\n]*" stamped "${plain}")
+  set(previous "")
+  set(previous_words "")
+  set(gaps "")
+  foreach(line IN LISTS stamped)
+    if(NOT line MATCHES "^import: \\(([0-9]+)\\.([0-9][0-9])\\) (.*)$")
+      continue()
+    endif()
+    # (The matches kept before the next regular expression resets them.)
+    set(seconds "${CMAKE_MATCH_1}")
+    set(words "${CMAKE_MATCH_3}")
+    string(REGEX REPLACE "^0+([0-9])" "\\1" hundredths "${CMAKE_MATCH_2}")
+    math(EXPR at "${seconds} * 100 + ${hundredths}")
+    if(NOT previous STREQUAL "")
+      math(EXPR gap "${at} - ${previous}")
+      if(gap GREATER_EQUAL 500)
+        string(SUBSTRING "${previous_words}" 0 160 shown)
+        math(EXPR whole "${gap} / 100")
+        math(EXPR rest "${gap} % 100")
+        if(rest LESS 10)
+          set(rest "0${rest}")
+        endif()
+        # (Zero-padded first, so that the list sorts by the gap.)
+        string(LENGTH "${gap}" digits)
+        set(padded "${gap}")
+        foreach(i RANGE ${digits} 9)
+          string(PREPEND padded "0")
+        endforeach()
+        list(APPEND gaps "${padded}|${whole}.${rest} s after: ${shown}")
+      endif()
+    endif()
+    set(previous "${at}")
+    set(previous_words "${words}")
+  endforeach()
+  list(SORT gaps ORDER DESCENDING)
+  list(LENGTH gaps count)
+  if(count GREATER 10)
+    list(SUBLIST gaps 0 10 gaps)
+  endif()
+  foreach(gap IN LISTS gaps)
+    string(REGEX REPLACE "^[0-9]+\\|" "" gap "${gap}")
+    message("${label}: slow step: ${gap}")
+  endforeach()
+  message("${label}: the import's trace in ${log}, ${count} steps of 5 s or more")
+  # The fills of the components of other documents.
+  string(REGEX MATCHALL "import: \\([0-9.]+\\) (the copies' features evaluated on up to [0-9]+ threads|the occurrences inside placed in [0-9]+ recomputes)"
+         facts "${plain}")
+  list(TRANSFORM facts REPLACE "^import: \\([0-9.]+\\) " "")
+  list(REMOVE_DUPLICATES facts)
+  foreach(line IN LISTS facts)
+    message("${label}: ${line}")
+  endforeach()
+  set(evaluated 0)
+  set(taken 0)
+  string(REGEX MATCHALL "import: \\([0-9.]+\\) the copy in [^\n]*: [0-9]+ features evaluated,"
+         lines "${plain}")
+  foreach(line IN LISTS lines)
+    if(line MATCHES "([0-9]+) features evaluated,$")
+      math(EXPR evaluated "${evaluated} + ${CMAKE_MATCH_1}")
+    endif()
+  endforeach()
+  string(REGEX MATCHALL "import: [^\n]*[ :][0-9]+ results taken" lines "${plain}")
+  foreach(line IN LISTS lines)
+    if(line MATCHES " ([0-9]+) results taken$")
+      math(EXPR taken "${taken} + ${CMAKE_MATCH_1}")
+    endif()
+  endforeach()
+  message("${label}: the copies of other documents: ${evaluated} features evaluated, ${taken} results taken")
+  string(REGEX MATCHALL
+         "import: \\([0-9.]+\\) (the copy in|the occurrences inside placed|the last component inside)[^\n]* s of evaluation[^\n]*"
+         evaluations "${plain}")
+  foreach(line IN LISTS evaluations)
+    if(NOT line MATCHES ", ([0-9]+)\\.[0-9]+ s of evaluation")
+      continue()
+    endif()
+    if(CMAKE_MATCH_1 GREATER_EQUAL 5)
+      string(REGEX REPLACE "^import: \\([0-9.]+\\) " "" line "${line}")
+      string(SUBSTRING "${line}" 0 400 line)
+      message("${label}: slow fill: ${line}")
+    endif()
+  endforeach()
+  # The geometry kernel's slow operations with their steps.
+  string(REGEX MATCHALL "(offset faces|split body) trace: the kernel's [a-z]+: [^\n]* its steps by time[^\n]*"
+         operations "${plain}")
+  set(shown 0)
+  foreach(line IN LISTS operations)
+    if(NOT line MATCHES " after ([0-9]+)\\.[0-9]+ s, its steps by time")
+      continue()
+    endif()
+    if(CMAKE_MATCH_1 GREATER_EQUAL 5 AND shown LESS 10)
+      math(EXPR shown "${shown} + 1")
+      string(SUBSTRING "${line}" 0 800 line)
+      message("${label}: slow in the kernel: ${line}")
+    endif()
   endforeach()
 endfunction()
 

@@ -13,6 +13,8 @@
 // projected while a tool picks or snaps; the dimension, constraint or point
 // made from one projects it then (linked, SketchOp::projectBody), or takes the
 // entities of an existing projection of the same source that still match it.
+// Geometry of another component that a later joint moves is where the view
+// shows it and is projected without the link (mitcad#6140).
 // Plain Qt Core and plane geometry, so that the snapper's unit test needs no
 // model.
 

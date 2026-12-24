@@ -79,6 +79,7 @@
 #include "SettingsForm.hpp"
 #include "SlicerImport.hpp"
 #include "../framework/UiSizes.hpp"
+#include "../framework/InputTurn.hpp"
 
 namespace mitcad {
 namespace {
@@ -545,7 +546,8 @@ MaterialsPanel::MaterialsPanel(PrintItemsHost& host, const QString& logName, QWi
   m_form->setGeneralNames({tr("Class"), tr("Sheet Process"), tr("Density"), tr("Appearances"), tr("Young's modulus"),
                            tr("Poisson's ratio"), tr("Yield strength"), tr("Tensile strength"),
                            tr("Elongation at break"),
-                           tr("Stress–strain curve"), tr("Maximum service temperature"),
+                           tr("Stress–strain curve"), tr("Endurance limit"), tr("S-N curve"),
+                           tr("Maximum service temperature"),
                            tr("Coefficient of thermal expansion"), tr("Thermal conductivity"),
                            tr("Specific heat capacity"),
                            tr("Extruder temperature"),
@@ -1348,7 +1350,7 @@ void MaterialsPanel::showCurrent() {
   // Another design changed it: asked once, when the design uses it or it
   // is edited (mitcad#655), not on a mere selection.
   if (item->changed && !changeAsked(*item) && usedByDesign(*item)) {
-    TestSync::singleShot(0, this, [this] { askChanges(); });
+    TestSync::singleShot(0, this, onceReadable(this, [this] { askChanges(); }));
   }
 }
 
@@ -1424,7 +1426,7 @@ void MaterialsPanel::edit(const QJsonObject& change, const QString& what, const 
   const LibraryItem target = *item;
   // Not while the field that changed still handles its signal: the model
   // command shows the window again.
-  TestSync::singleShot(0, this, [this, target, change, what, field] {
+  TestSync::singleShot(0, this, onceReadable(this, [this, target, change, what, field] {
     if (!canChange()) {
       refresh();
       return;
@@ -1449,7 +1451,7 @@ void MaterialsPanel::edit(const QJsonObject& change, const QString& what, const 
       setMessage(QString());
       m_form->setError(field, m_keys.plainText(mitcad::modelMessage(m_host->lastError())));
     }
-  });
+  }));
 }
 
 void MaterialsPanel::makeDefaultAppearance(const QString& id) {

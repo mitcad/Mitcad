@@ -1,0 +1,19 @@
+# FieldCraft's crate, vendored unchanged except for this manifest (the
+# workspace's values written out, no dev-dependencies):
+# third_party/fieldcraft/README.md.
+[package]
+name = "fieldcraft-mesh"
+description = "FieldCraft's meshing: robust predicates, surface preparation, tetrahedral and hexahedral meshing, quality metrics"
+version = "0.10.1"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+rust-version = "1.95"
+publish = false
+
+[dependencies]
+fieldcraft-model = { path = "../model" }
+fieldcraft-parallel = { path = "../parallel" }
+# Portable sin, cos, log, exp, pow, hypot, acos (the plate's hex mesh differed between macOS
+# and Linux, #438). atan2 and cbrt are crate::vec3's.
+libm = "0.2"
+thiserror = "2"

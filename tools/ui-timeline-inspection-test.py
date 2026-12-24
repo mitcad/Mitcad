@@ -9,12 +9,15 @@ import sys
 import tempfile
 
 from ui_macos_lock import run_gui
+from ui_design_locks import fresh_folder, leave_stopped_run_lock
 
 
 def main():
     app, cli, output = sys.argv[1:4]
-    out = Path(output).resolve()
-    out.mkdir(parents=True, exist_ok=True)
+    # Every run is one after a run stopped while inspection.mitcad was open:
+    # its lock is cleared before the design is opened (mitcad#6030).
+    leave_stopped_run_lock(Path(output).resolve() / "inspection.mitcad")
+    out = fresh_folder(Path(output).resolve())
     commands = []
     for name, size in (("Inner", 10), ("Inner detail", 6), ("Outer", 40)):
         commands.append({"cmd": "add_feature", "name": name, "def": {

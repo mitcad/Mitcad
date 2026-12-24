@@ -47,6 +47,8 @@ LibraryTextureSet libraryTextureSetOf(const QJsonObject& appearance) {
   set.rotation = o.value(QStringLiteral("rotation")).toDouble();
   set.bytes = static_cast<qint64>(o.value(QStringLiteral("bytes")).toDouble(-1.0));
   set.embedded = o.value(QStringLiteral("embedded")).toBool();
+  set.amount = o.value(QStringLiteral("amount")).toDouble();
+  set.heightImage = o.value(QStringLiteral("height_image")).toBool();
   if (set.source.isEmpty() || set.asset.isEmpty() || set.resolution.isEmpty()) {
     return LibraryTextureSet();
   }
@@ -72,6 +74,13 @@ QJsonObject libraryTextureJson(const LibraryTextureSet& set, const TextureFiles&
   texture.insert(QStringLiteral("rotation"), set.rotation);
   if (!set.projection.isEmpty()) {
     texture.insert(QStringLiteral("projection"), set.projection);
+  }
+  // How deep the height image's relief is (mitcad#6169).
+  const QString height = QStringLiteral("displacement");
+  if (texture.contains(height)) {
+    QJsonObject map = texture.value(height).toObject();
+    map.insert(QStringLiteral("amount"), set.amount);
+    texture.insert(height, map);
   }
   return texture;
 }
@@ -213,6 +222,12 @@ void LibraryTextures::fetchNow(const LibraryTextureSet& set) {
   }
 }
 
+void LibraryTextures::fetchHeightImage(const LibraryTextureSet& set, bool byUser) {
+  if (set.valid() && !set.heightImage && !fetching(set.look)) {
+    request(set, byUser, true);
+  }
+}
+
 bool LibraryTextures::fetching(const QString& look) const {
   for (auto it = m_fetches.cbegin(); it != m_fetches.cend(); ++it) {
     for (const Waiting& waiting : it.value()) {
@@ -226,15 +241,15 @@ bool LibraryTextures::fetching(const QString& look) const {
 
 QString LibraryTextures::failure(const QString& look) const { return m_failures.value(look); }
 
-void LibraryTextures::request(const LibraryTextureSet& set, bool byUser) {
+void LibraryTextures::request(const LibraryTextureSet& set, bool byUser, bool height) {
   if (m_asking) {
     // One question at a time: asked again after the answer.
-    m_deferred.push_back({set, byUser});
+    m_deferred.push_back({set, byUser, height});
     return;
   }
   // Fetched before on this machine: embedded at once, nothing asked.
   const TextureFiles cached = readLibraryCache(set);
-  if (!cached.maps.isEmpty()) {
+  if (!cached.maps.isEmpty() && (!height || cached.maps.contains(QStringLiteral("displacement")))) {
     qDebug().noquote() << QStringLiteral("Library texture: %1 from the cache (%2)").arg(set.look, set.key());
     m_failures.remove(set.look);
     embed(set, cached);
@@ -263,21 +278,21 @@ void LibraryTextures::request(const LibraryTextureSet& set, bool byUser) {
     qDebug().noquote() << QStringLiteral("Library texture: %1 asked, %2").arg(set.look, yes ? QStringLiteral("yes")
                                                                                               : QStringLiteral("no"));
     if (yes) {
-      fetch(set);
+      fetch(set, height);
     } else {
       emit changed();
     }
     std::vector<Deferred> deferred = std::move(m_deferred);
     m_deferred.clear();
     for (const Deferred& next : deferred) {
-      request(next.set, next.byUser);
+      request(next.set, next.byUser, next.height);
     }
     return;
   }
-  fetch(set);
+  fetch(set, height);
 }
 
-void LibraryTextures::fetch(const LibraryTextureSet& set) {
+void LibraryTextures::fetch(const LibraryTextureSet& set, bool height) {
   std::vector<Waiting>& waiting = m_fetches[set.key()];
   const bool started = !waiting.empty();
   const QString design = m_host.design ? m_host.design() : QString();
@@ -286,7 +301,7 @@ void LibraryTextures::fetch(const LibraryTextureSet& set) {
       return;
     }
   }
-  waiting.push_back({set, design});
+  waiting.push_back({set, design, height});
   m_failures.remove(set.look);
   emit changed();
   if (started) {
@@ -331,6 +346,9 @@ void LibraryTextures::arrived(const LibraryTextureSet& set, const TextureFiles& 
   for (const Waiting& w : waiting) {
     if (w.design == design) {
       embed(w.set, files);
+      if (w.height && !files.maps.contains(QStringLiteral("displacement")) && !m_failures.contains(w.set.look)) {
+        m_failures.insert(w.set.look, tr("no height image came"));
+      }
     } else {
       // Another design is open now: the set waits in the cache.
       qDebug().noquote() << QStringLiteral("Library texture: %1 kept in the cache, its design is closed").arg(w.set.look);

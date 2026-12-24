@@ -50,7 +50,7 @@ run() {
     ui_fail "mitcad-cli: the holder ($name)"
     return
   }
-  MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=100 MITCAD_TEST_INPUT=$here/ui-scripts/$1.mitcad-ui \
+  MITCAD_TEST_WORK=$work MITCAD_TEST_INPUT=$here/ui-scripts/$1.mitcad-ui \
     MITCAD_TEST_WINDOW_WIDTH=$3 MITCAD_TEST_WINDOW_HEIGHT=$4 MITCAD_TEST_RUN=$2-$3 \
     ui_run_app "$1-$2-$3" --ui=qt --no-recovery --no-mcp --no-native-dialogs --chrome="$2" \
     --open "$work/holder.mitcad"

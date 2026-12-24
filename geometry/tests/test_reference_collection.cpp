@@ -30,6 +30,11 @@
 //   back, as a detached reference keeps them: found where they were, the
 //   faces' names as they are; not one name per curve, or a name twice,
 //   refused.
+// - mitcad#6374: free_edge_copy, one open edge of a surface body copied by
+//   its opening and a point on it: a straight one of a square sheet and the
+//   round one of a disc, found by the copy's name, with its length, the
+//   sheet left as it was; an opening the sheet does not have, and one
+//   without a point that picks four edges, refused.
 
 #include <algorithm>
 #include <cmath>
@@ -67,6 +72,7 @@
 #include "mitcad/geometry/primitive.hpp"
 #include "mitcad/geometry/shape.hpp"
 #include "mitcad/geometry/sketch_ref.hpp"
+#include "mitcad/geometry/surface_offsets.hpp"
 #include "mitcad/geometry/transform.hpp"
 #include "mitcad/io/step.hpp"
 
@@ -444,6 +450,53 @@ void check_body_product(const std::string& dir, const mitcad::io::Body& collecti
   }
 }
 
+// Whether free_edge_copy refuses the opening.
+bool refuses_open_edge(const Shape& body, const mitcad::geometry::OpeningEdges& opening) {
+  try {
+    mitcad::geometry::free_edge_copy(body, opening, "F9:open_edge");
+  } catch (const std::exception&) {
+    return true;
+  }
+  return false;
+}
+
+// One open edge copied (mitcad#6374).
+void check_free_edge_copy(const Shape& plate, const Shape& cylinder) {
+  const std::string name = "E{F9:open_edge|F9:open_edge}";
+  // The plate's top as a surface of its own: four open edges, 10 each.
+  const ShapePtr sheet = mitcad::geometry::offset_surface("F8", plate, {"F2:top"}, 0.0, false);
+  mitcad::geometry::OpeningEdges opening;
+  CHECK(refuses_open_edge(*sheet, opening)); // four edges, not one
+  opening.at = {gp_Pnt(5, 30, 4)};
+  const ShapePtr straight = mitcad::geometry::free_edge_copy(*sheet, opening, "F9:open_edge");
+  CHECK(count(straight->occt(), TopAbs_FACE) == 0);
+  CHECK(mitcad::geometry::free_curve_count(*straight) == 1);
+  CHECK_NEAR(loose(straight->occt()).length, 10.0);
+  const std::vector<int> found = straight->find_edges(name);
+  CHECK(found.size() == 1);
+  if (found.size() == 1) {
+    const BRepAdaptor_Curve curve(straight->edge(found.front()));
+    CHECK(curve.GetType() == GeomAbs_Line);
+    const gp_Pnt middle = curve.Value((curve.FirstParameter() + curve.LastParameter()) / 2);
+    CHECK(middle.Distance(gp_Pnt(5, 30, 4)) < 1.0e-9);
+  }
+  opening.index = 1;
+  CHECK(refuses_open_edge(*sheet, opening)); // the sheet has one opening
+  CHECK(sheet->edge_count() == 4);
+  CHECK(mitcad::geometry::free_curve_count(*sheet) == 0);
+  // The cylinder's top as a disc: its rim, a whole circle.
+  const ShapePtr disc = mitcad::geometry::offset_surface("F10", cylinder, {"F3:top"}, 0.0, false);
+  mitcad::geometry::OpeningEdges rim;
+  rim.at = {gp_Pnt(25, 0, 10)};
+  const ShapePtr round = mitcad::geometry::free_edge_copy(*disc, rim, "F9:open_edge");
+  CHECK_NEAR(loose(round->occt()).length, kCircle);
+  const std::vector<int> circle = round->find_edges(name);
+  CHECK(circle.size() == 1);
+  if (circle.size() == 1) {
+    CHECK(BRepAdaptor_Curve(round->edge(circle.front())).GetType() == GeomAbs_Circle);
+  }
+}
+
 int run(const std::string& dir) {
   using mitcad::geometry::PrimitiveKind;
   std::filesystem::create_directories(dir);
@@ -502,6 +555,9 @@ int run(const std::string& dir) {
   // A solid and a face, no curves, alone in a component too.
   const ShapePtr solid_and_face = mitcad::geometry::compound({&block_copy, &top_copy});
   check_body_product(dir, mitcad::io::Body{"BC_004", solid_and_face->occt(), {}, {}, {}}, sources);
+
+  // One open edge of a surface (mitcad#6374).
+  check_free_edge_copy(*plate, *cylinder);
 
   // The curves' own names (mitcad#3441).
   check_curve_names(*block, *block, top_copy);

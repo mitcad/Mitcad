@@ -2,6 +2,8 @@
 #include "Dialogs.hpp"
 #include "MenuSort.hpp"
 #include "ModelMessages.hpp"
+#include "../agent/PrivateMark.hpp"
+#include "../mcp/LogRing.hpp"
 
 #include <utility>
 
@@ -123,8 +125,13 @@ private:
     // The whole selection goes: a selection left behind would be written
     // into the name field as its bare file name while the field has no
     // focus, and the typed name is what the dialog takes when none is.
-    qInfo().noquote() << QStringLiteral("Typed name kept in %1: deselected %2")
-                             .arg(m_dialog->windowTitle(), stale.join(QStringLiteral(" | ")));
+    const QString kept = QStringLiteral("Typed name kept in %1: deselected ").arg(m_dialog->windowTitle());
+    const QString paths = stale.join(QStringLiteral(" | "));
+    if (agent::privateFromAgents(m_dialog)) {
+      mcp::logWithheld(kept, paths); // a comment's image (mitcad#6274)
+    } else {
+      qInfo().noquote() << kept + paths;
+    }
     selection->clearSelection();
   }
 

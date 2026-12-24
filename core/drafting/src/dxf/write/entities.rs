@@ -68,11 +68,12 @@ impl W<'_> {
         if self.dropped.contains(&e.handle) {
             return;
         }
-        // A region made or changed in MitCad, in a file that keeps bodies
-        // in its data storage section, which MitCad does not write
-        // (mitcad#5218): left out, as `in_version` counts it.
+        // A region with nothing to write in the version (no shape,
+        // mitcad#5251, or a body not read that the version keeps in the
+        // other place, mitcad#6171): left out, as `in_version` and
+        // `regions_left_out` count it.
         if let EntityKind::Region(r) = &e.kind
-            && crate::region::sat::left_out_of(r, &self.version)
+            && crate::region::sat::unwritten(r, &self.version).is_some()
         {
             return;
         }
@@ -80,6 +81,18 @@ impl W<'_> {
         // per column (mitcad#5222).
         if let Some(parts) = self.mtext_apart(e) {
             for part in &parts {
+                self.entity(part, owner, paper);
+            }
+            return;
+        }
+        // A multiline text filling more than one column in R2007 to
+        // R2013: itself with its first column, then a linked text per
+        // further column, which its extended data lists (mitcad#5249).
+        if let Some((main, linked)) = self.mtext_linked(e) {
+            self.linking = Some((main.handle, linked.iter().map(|l| l.handle).collect()));
+            self.entity(&main, owner, paper);
+            self.linking = None;
+            for part in &linked {
                 self.entity(part, owner, paper);
             }
             return;
@@ -123,7 +136,7 @@ impl W<'_> {
             attached.xdata.push(crate::underlay::layers_off_xdata(u));
         }
         if let EntityKind::MText(m) = &e.kind {
-            self.mtext_xdata(m, &mut attached.xdata);
+            self.mtext_xdata(e.handle, m, &mut attached.xdata);
         }
         self.xdata(&attached.xdata);
         match &e.kind {
@@ -510,8 +523,16 @@ impl W<'_> {
                 None => out.extend(image_groups(img)),
             },
             EntityKind::MLine(m) => out.extend(self.mline_groups(m)),
-            // The body as the file had it, else its loops' (mitcad#5218).
-            EntityKind::Region(r) => out.extend(crate::region::sat::groups_in(r, &self.version)),
+            // The body as the file had it, else its loops' (mitcad#5218); from
+            // R2013 on in the data storage section (mitcad#5251).
+            EntityKind::Region(r) => {
+                if let Some(w) = crate::region::sat::written(r, e.handle, &self.version) {
+                    out.extend(w.groups);
+                    if let Some(data) = w.stored {
+                        self.asm_data.insert(e.handle, data);
+                    }
+                }
+            }
             EntityKind::Tolerance(t) => {
                 out.push(g(100, "AcDbFcf"));
                 out.push(g(3, self.dim_style_name(t.style)));

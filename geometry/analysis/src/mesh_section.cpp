@@ -302,6 +302,7 @@ Section mesh_section(const TopoDS_Shape& shape, const Plane& plane) {
   if (closed_mesh(shape)) {
     result.faces = faces_of(curves.edges, slicer.normal());
     result.face_count = count_faces(result.faces);
+    result.hole_count = count_holes(result.faces);
     result.area = surface_properties(result.faces).Mass();
   } else {
     TopoDS_Compound none;
@@ -379,6 +380,23 @@ TopoDS_Shape mesh_clip(const TopoDS_Shape& shape, const Plane& plane,
     }
   }
   return result;
+}
+
+std::size_t count_holes(const TopoDS_Shape& faces) {
+  std::size_t holes = 0;
+  if (faces.IsNull()) {
+    return holes;
+  }
+  for (TopExp_Explorer face(faces, TopAbs_FACE); face.More(); face.Next()) {
+    std::size_t wires = 0;
+    for (TopExp_Explorer wire(face.Current(), TopAbs_WIRE); wire.More(); wire.Next()) {
+      ++wires;
+    }
+    if (wires > 1) {
+      holes += wires - 1;
+    }
+  }
+  return holes;
 }
 
 } // namespace mitcad::analysis::detail

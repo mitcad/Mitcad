@@ -21,7 +21,9 @@
 //   component is then selected as an installed one to configure; a second
 //   Insert places it. A Community library got once keeps offering MitCad
 //   Cloud's newer approved versions in its Version row, marked not
-//   downloaded, and Update asks MitCad Cloud for them (mitcad#4192).
+//   downloaded, and Update asks MitCad Cloud for them (mitcad#4192). Under
+//   a Community component's details its votes and Report… (mitcad#1962,
+//   cloud/ComponentVotes.hpp).
 //   Published designs of MitCad Cloud are Insert from Community's window
 //   (cloud/CommunityInsertDialog.hpp).
 // - LibraryPartsDialog: the design's library parts, each kept at the
@@ -69,13 +71,17 @@ class QListWidget;
 class QPlainTextEdit;
 class QPushButton;
 class QRadioButton;
+class QResizeEvent;
 class QScrollArea;
+class QShowEvent;
+class QSplitter;
 class QToolButton;
 class QTableWidget;
 
 namespace mitcad {
 
 class CloudCommunity;
+class ComponentVotes;
 class LibraryPreviews;
 class ParameterForm;
 class PartGrid;
@@ -153,8 +159,11 @@ public:
   // `source`: the Source filter to open with ("all", "installed", "own",
   // "community"; Community Library's "community", mitcad#4070); one it
   // does not offer is All sources.
+  // `linked`: a web page's link (mitcad#6182): opened on its component at
+  // its version, with its row and Linked or Copy, instead of where the
+  // browser was left. Nothing is fetched or inserted before Insert.
   explicit LibraryBrowser(QWidget* parent = nullptr, CloudCommunity* cloud = nullptr, JsonRunner formQuery = {},
-                          const QString& source = QString());
+                          const QString& source = QString(), const cloudlibrary::LinkedComponent* linked = nullptr);
   std::optional<LibraryChoice> choice() const { return m_choice; }
   // The design's model queries (mitcad#2691): a library design with a form
   // (its `form` with `library` and `values` has fields) shows the form panel
@@ -171,7 +180,22 @@ public:
   // view's before mitcad#4070): the next one opens there.
   void done(int result) override;
 
+protected:
+  // The details column's width at the dialog's (splitDetails).
+  void resizeEvent(QResizeEvent* event) override;
+  void showEvent(QShowEvent* event) override;
+
 private:
+  // The details column, which holds the form, grows with the dialog
+  // (mitcad#5610: it stayed at its least width, about 330 px, in a wide
+  // dialog, the extra room going to the results): its share of the
+  // split (ParameterForm::columnBeside) until the user drags the split's
+  // handle. Logged "Library browser details width <w> of <split>" when it
+  // changes.
+  void splitDetails();
+  QSplitter* m_split = nullptr;
+  bool m_splitDragged = false;
+  int m_loggedSplit = -1;
   // The group and the component the browser was left at last time, once,
   // on the first listing without a search; else the first tile. Logged
   // "Library browser opened where it was left: group <g>, component <k>".
@@ -210,6 +234,9 @@ private:
   // size (mitcad#949), and the button of its suppliers' articles
   // (mitcad#979).
   void showRowDetails();
+  // The user's own part numbers (mitcad#6168, My Part Numbers) of a
+  // component that has no sizes, behind the same button.
+  void showOwnNumbers(const QJsonObject& item);
   // The size's or the options' fields in the tab order after the version.
   void orderFields();
   // The Version drop-down where the details show it (mitcad#2691): with a
@@ -232,8 +259,9 @@ private:
   void refresh();
   void insert();
   // The selected library design's form at the version shown (mitcad#2691),
-  // in place of the size when it has fields; false otherwise.
-  bool showForm(const QJsonObject& item, const QString& rev);
+  // in place of the size when it has fields; false otherwise. `row`: the
+  // row it starts with, "" the default one.
+  bool showForm(const QJsonObject& item, const QString& rev, const QString& row);
   // The form's edits, taken in order: the form asked again with the values
   // tried, a refusal said in words and the edit taken back.
   void takeFormEdits();
@@ -253,6 +281,10 @@ private:
   PartGrid* m_grid = nullptr;
   QStringList m_keys;
   QLabel* m_details = nullptr;
+  // A Community component's votes and Report… (mitcad#1962), hidden for
+  // any other component and while its library is fetched.
+  ComponentVotes* m_votes = nullptr;
+  void showVotesOf(const QJsonObject& item);
   // The details column's page in a scroll area (mitcad#2691).
   QScrollArea* m_detailsArea = nullptr;
   // The Version drop-down's two places (placeVersion): the size's row
@@ -294,11 +326,31 @@ private:
   // Source filter: All sources, Installed, My own, Community.
   void askCommunity();
   bool communityOn() const;
+  // MitCad's Pro and Enterprise libraries (mitcad#6093): shown at all only
+  // while MitCad Cloud says so (CloudCommunity::subscriberLibrariesShown,
+  // asked as the window opens, with Update and after a sign-in). Hidden:
+  // no check box, no badge, no version for subscribers that is not on this
+  // computer and no word of subscriptions; a version on this computer is
+  // listed as any other. Shown: "Show Pro and Enterprise libraries" (off at
+  // first, kept in libraryBrowser/showSubscriberLibraries) lists the
+  // catalogue's too, and the badges are on the tiles and the details'
+  // picture. Logged "Library browser: Pro and Enterprise libraries shown"
+  // ("hidden") and "... listed" ("not listed").
+  void followSubscriberLibraries(bool shown);
+  // Whether the catalogue's are listed now.
+  bool subscriberListed() const;
+  // The library's versions that may be told of (cloudlibrary::shownVersions).
+  QList<cloudlibrary::LibraryVersion> cloudVersions(const QString& library) const;
+  // The badge of an access level, "" while hidden.
+  QString levelOf(const QString& access) const;
+  QCheckBox* m_subscriber = nullptr;
+  bool m_subscribersShown = false;
+  bool m_subscriberStale = false; // changed while a library was fetched
   CloudCommunity* m_cloud = nullptr;
   QComboBox* m_source = nullptr;
   QList<cloudlibrary::Component> m_community;
   QString m_communityAsked;
-  QString m_communityText; // the search the listed Community components answer
+  QString m_communityText; // the search (and the check box) the listed Community components answer
   QString m_groupSeen;
 
   // A Community component before its library is fetched (mitcad#4070):
@@ -353,6 +405,26 @@ private:
   // catalogue and each one's library_info read again, nothing downloaded;
   // a report names those with a newer version.
   void checkCommunityLibraries();
+  // A web page's link to a component (mitcad#6182): while it is set, its
+  // component is listed also when the catalogue's first page or the newest
+  // version on this computer lacks it (addLinkedItem), shown at the link's
+  // version (linkedVersionOf) and with the link's row, until the user
+  // chooses another version (m_linkedPinned). Logged "Library browser
+  // opened from a link: <library>/<component> version 1.0.0, size M5x16,
+  // copy".
+  void openLinked(const cloudlibrary::LinkedComponent& linked);
+  bool isLinked(const QJsonObject& item) const;
+  void addLinkedItem();
+  // The link's component read from its version on this computer; empty
+  // when that version is not here.
+  QJsonObject keptLinkedItem() const;
+  void selectLinked();
+  // "" for another component, or once another version was chosen.
+  QString linkedVersionOf(const QJsonObject& item) const;
+  QString linkedRowOf(const QJsonObject& item) const;
+  std::optional<cloudlibrary::LinkedComponent> m_linked;
+  bool m_linkedPinned = false;
+  bool m_linkedPending = false; // selected on the first listing
   QJsonArray m_kept; // library_show's versions of the selected installed item
   QList<cloudlibrary::Component> m_catalogued; // askCatalogueOf's answers
   QSet<QString> m_catalogueAsked;
@@ -374,12 +446,15 @@ public:
   LibraryPartsDialog(const QJsonArray& parts, const QJsonArray& list, QWidget* parent = nullptr);
   // The changes when accepted with Update.
   QList<LibraryPartChange> changes() const;
-  // The window's community of MitCad Cloud while it is on, else null
-  // (mitcad#4192): Check for Newer Versions asks it for the versions of
+  // The window's community of MitCad Cloud, null where MitCad Cloud is not
+  // available (mitcad#4192): while it is on, Check for Newer Versions asks
+  // it for the versions of
   // the parts' Community libraries (nothing downloaded); a newer one is
   // named in Status and listed in Version as not downloaded, and choosing
-  // it asks, then gets it (as Insert from Library's Get Library does).
-  void setCommunity(CloudCommunity* cloud) { m_cloud = cloud; }
+  // it asks, then gets it (as Insert from Library's Get Library does). Get
+  // Missing Libraries gets the versions the design uses from it
+  // (mitcad#6099), after a sign-in, which turns it on.
+  void setCommunity(CloudCommunity* cloud);
 
 private:
   struct Part {
@@ -393,6 +468,9 @@ private:
   void versionChosen();
   void showChanges();
   void checkNewer();
+  // Check for Newer Versions' one warning: the libraries it could not fetch
+  // or did not ask for, each with the reason (mitcad#6204).
+  void warnNotChecked(const QStringList& libraries);
   void getMissing();
 
   QList<Part> m_parts;
@@ -413,6 +491,32 @@ private:
   // version of it got when it is chosen.
   QString cloudLibraryOf(const Part& part) const;
   void getVersion(int index, const QString& version);
+  // Asks to sign in for getting `library`; true when signed in after it.
+  bool signInFor(const QString& library, const cloudlibrary::LibraryVersion& version);
+  // A version of a Community library the design uses that is not on this
+  // computer (mitcad#6099).
+  struct CommunityVersion {
+    QString library; // its id in MitCad Cloud
+    QString version; // "0.2.0"; "" when the design records no label
+    QString rev;     // the commit the design records
+  };
+  // The part's library, or for a linked part of a Community library the
+  // version it uses, is not on this computer. A git library's fetch brings
+  // every version, a Community library's one.
+  static bool missing(const Part& part);
+  // Gets the versions one after another, then shows the parts again and
+  // names in one warning what failed (`failures` so far, those of the git
+  // libraries among them).
+  void getCommunity(QList<CommunityVersion> wanted, QStringList failures);
+  void loadAll();
+  // Pro and Enterprise libraries (mitcad#6093) as in Insert from Library:
+  // while MitCad Cloud does not show them, neither Status nor Version tells
+  // of a version for subscribers or of a subscription. The last answer
+  // stands as the window opens; Check for Newer Versions and a sign-in ask
+  // again.
+  void followSubscriberLibraries(bool shown);
+  QList<cloudlibrary::LibraryVersion> cloudVersions(const QString& library) const;
+  bool m_subscribersShown = false;
   CloudCommunity* m_cloud = nullptr;
   QHash<QString, QList<cloudlibrary::LibraryVersion>> m_cloudVersions; // by library
   bool m_fetching = false;

@@ -45,7 +45,7 @@ QToolButton* makeFoldingHeading(const QString& title, const QString& section, QW
   }
   font.setWeight(QFont::DemiBold);
   heading->setFont(font);
-  setRoleStyleSheet(heading, ColorRole::TextSecondary,
+  setRoleStyleSheet(heading, quietTextRole(),
                     QStringLiteral("QToolButton { color: %1; border: none; background: transparent; padding: 2px 0px; }"));
   const bool open = !paletteSectionFolded(section);
   heading->setChecked(open);

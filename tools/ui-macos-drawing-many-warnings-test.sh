@@ -26,7 +26,7 @@ mkdir -p "$MITCAD_TEST_WORK"
 "$cli" run "$here/ui-scripts/drawing-many-warnings.json" --save "$MITCAD_TEST_WORK/plates.mitcad" || exit 1
 # The hang watchdog on, with room for the slow steps of a renderer without
 # a GPU: the window that stopped answering did so for minutes.
-MITCAD_HANG_WATCHDOG_MS=15000 MITCAD_TEST_INPUT=$here/ui-scripts/drawing-many-warnings.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_HANG_WATCHDOG_MS=15000 MITCAD_TEST_INPUT=$here/ui-scripts/drawing-many-warnings.mitcad-ui \
   ui_run_app drawing-many-warnings --ui=qt --chrome=docked --no-recovery --no-mcp --no-native-dialogs \
   --open "$MITCAD_TEST_WORK/plates.mitcad"
 ui_expect_no_log '[hang watchdog]' 'no line of the hang watchdog'

@@ -20,7 +20,7 @@ use super::ApiError;
 use super::dispatch::named_enum;
 use super::drawings::SheetDrawn;
 use mitcad_model::Document;
-use mitcad_model::drafting::Drafting;
+use mitcad_model::drafting::layers::color_hex;
 use mitcad_model::drafting::plot::edit::new_style_name;
 use mitcad_model::drafting::plot::names::{
     convert_to_color, convert_to_named, current_style, set_current_style, style_names,
@@ -31,6 +31,7 @@ use mitcad_model::drafting::plot::{
     TableKind, color_dependent, find_page_setup, find_table, page_setups, read_table, settings_of,
     write_table,
 };
+use mitcad_model::drafting::{Color, Drafting};
 use mitcad_model::kernel::Kernel;
 use mitcad_model_drawing::def::Drawing;
 use mitcad_model_drawing::plot::{SheetPlot, plot_page, sheet_plot};
@@ -675,13 +676,28 @@ fn style_json(s: &PlotStyle) -> Value {
     })
 }
 
-/// A table with every style's properties.
+/// A table with every style's properties; a color-dependent table's styles
+/// with their color too (`index_rgb`).
 fn full_table_json(t: &PlotStyleTable) -> Value {
     json!({
         "name": t.name,
         "kind": kind_name(t.kind),
         "description": t.description,
-        "styles": t.styles.iter().map(style_json).collect::<Vec<_>>(),
+        "styles": t
+            .styles
+            .iter()
+            .enumerate()
+            .map(|(at, s)| {
+                let mut style = style_json(s);
+                if t.kind == TableKind::Color
+                    && let Ok(index) = u8::try_from(at + 1)
+                {
+                    // The color's swatch in the app's editor (mitcad#5328).
+                    style["index_rgb"] = json!(color_hex(Color::Index(index)));
+                }
+                style
+            })
+            .collect::<Vec<_>>(),
     })
 }
 

@@ -84,7 +84,7 @@ def _run_case(app, cli, out, qt_bin, gui_options, chrome, part):
         if part == "mass":
             # Saved before the start, read by it as after a restart; the
             # organization's folder on Linux and Windows, its domain's on macOS.
-            for organization in ("Mitcad", "nocodo.fi"):
+            for organization in ("Mitcad", "mitcad.org"):
                 folder = work / "settings" / organization
                 folder.mkdir(parents=True, exist_ok=True)
                 (folder / "Mitcad.ini").write_text(MASS_AND_MATERIAL, encoding="utf-8")

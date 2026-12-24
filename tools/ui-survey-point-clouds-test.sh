@@ -25,6 +25,8 @@ root=$(cd "$here/.." && pwd)
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 work=$root/build/ui-survey-point-clouds
 mkdir -p "$work"
+# Without the design locks of a run stopped while its design was open (mitcad#6030).
+ui_clear_design_locks "$work"
 trap 'ui_cleanup' EXIT
 file=$work/survey-point-clouds.mitcad
 "$cli" run "$here/ui-scripts/survey-point-clouds.json" --save "$file" > "$work/cli.log" 2>&1 ||
@@ -37,7 +39,6 @@ export MITCAD_POINT_DATA_DIR=$UI_CACHE/point-data
 # The insert waits at each batch of the file it reads, so that its progress
 # dialog shows and its Cancel can be pressed.
 export MITCAD_TEST_RECOMPUTE_DELAY_MS=insert_point_cloud=400
-export MITCAD_TEST_STEP_MS=100
 export MITCAD_TEST_INPUT=$here/ui-scripts/survey-point-clouds.mitcad-ui
 export MITCAD_TEST_WORK=$work
 ui_start_display

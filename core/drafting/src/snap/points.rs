@@ -10,6 +10,9 @@
 //! pointer, a point entity's point, a block reference's or a text's
 //! insertion point. A hatch's area, a text's box and a dimension offer
 //! none of their outline.
+//!
+//! The Origin snap (mitcad#5932) needs no entity: the user coordinate
+//! system's origin, and the world's, are candidates of their own.
 
 use std::f64::consts::{FRAC_PI_2, PI};
 
@@ -578,6 +581,17 @@ pub(super) fn object_snap(
         }
     }
 
+    // The origin (mitcad#5932), entity or none there: after the entities'
+    // points, so that an entity's point on it ranks first when as near.
+    if kinds.has(SnapKind::Origin) {
+        for p in origins(ask) {
+            let d = dist(p, cursor);
+            if d <= aperture {
+                push(SnapKind::Origin, p, None, Vec::new(), Vec::new(), 0, d);
+            }
+        }
+    }
+
     // Where two entities under the pointer cross, or would cross extended.
     let under: Vec<&Near> = near
         .iter()
@@ -724,6 +738,18 @@ pub(super) fn object_snap(
     s.lines = best.lines;
     s.on = best.on;
     Some(s)
+}
+
+/// The points the Origin snap offers (mitcad#5932): the user coordinate
+/// system's origin, and the world's when that is elsewhere.
+fn origins(ask: &SnapAsk<'_>) -> Vec<P2> {
+    let world = [0.0, 0.0];
+    let ucs = ask.ucs.origin;
+    if dist(ucs, world) <= 1e-9 * (1.0 + norm(ucs)) {
+        vec![world]
+    } else {
+        vec![ucs, world]
+    }
 }
 
 /// Whether a point found from the base point lies on the entity itself

@@ -6,6 +6,7 @@
 //! a memory budget and a CPU gate (`--schedule`), on its own or through
 //! the cluster's test queue (`--queue`, `--serve`). See README.md.
 
+pub mod backtrace;
 pub mod changed;
 pub mod cluster;
 pub mod concurrency;

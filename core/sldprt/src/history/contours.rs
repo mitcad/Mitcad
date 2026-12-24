@@ -30,7 +30,11 @@
 //! `00 00`, a class tag, an object reference, the sketch's feature id, a
 //! stamp, the segment's id (the u32 before its record's number,
 //! `Sketch::segment_ids`), then a u16 0 (the first) or a u32 0 (the
-//! others); four zero bytes end the edge. The first edge of a stream may
+//! others); four zero bytes end the edge, eight in newer files *(NIST's
+//! FTC 7 and FTC 10; mitcad#2930)*. An edge whose first word is 2 and whose
+//! references all name segment 0 is no curve of the sketch and is left out
+//! *(two before the four curves of FTC 10's Boss-Extrude4, which end after
+//! four zero bytes)*. The first edge of a stream may
 //! write the objects its references refer to in full (a feature with its
 //! configuration's name and the file's path among its strings), so the
 //! references are found by the sketch's id and stamp they all share. The
@@ -100,7 +104,7 @@
 //! 4 (13 parts) and three others; none of their parts names an offset or a
 //! start face by which their layout could be told.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::f64::consts::{PI, TAU};
 
 use serde_json::{Value, json};
@@ -154,6 +158,8 @@ const EDGE_REACH: usize = 8000;
 const BOX: usize = 62;
 /// How far after a contour's segment ids the next contour may start.
 const CHAIN_GAP: usize = 400;
+/// An edge's first word where it may name no curve of the sketch.
+const NO_CURVE: u32 = 2;
 /// The most box objects a region keeps.
 const MAX_BOXES: usize = 16;
 /// Points of a contour's curves this near (metres) meet.
@@ -216,6 +222,24 @@ fn edge_at(d: &[u8], p: usize, key: &[u8; 4]) -> Option<(Edge, usize)> {
     None
 }
 
+/// Where the edge of a region whose end [`edge_at`] reads as `p` ends: four
+/// zero bytes further in newer files (NIST's FTC 10, mitcad#2930), where the
+/// region's next edge or, after its `last` one, its boxes follow them.
+fn edge_end(d: &[u8], p: usize, last: bool) -> usize {
+    let q = p + 4;
+    let follows = if last {
+        u16_at(d, q).is_some_and(|n| (1..=MAX_BOXES).contains(&usize::from(n)))
+            && head_at(d, q + 2, None).is_some()
+    } else {
+        head_at(d, q, Some(EDGE_CLASS)).is_some()
+    };
+    if follows && u32_at(d, p) == Some(0) {
+        q
+    } else {
+        p
+    }
+}
+
 /// A contour object at `p`: its segment ids and where they end.
 pub(crate) fn contour_at(d: &[u8], p: usize) -> Option<(Vec<u32>, usize)> {
     let h = head_at(d, p, Some(CHAIN_CLASS))?;
@@ -260,11 +284,20 @@ fn chooser_at(d: &[u8], c: usize, key: &[u8; 4]) -> Option<Chooser> {
             return None;
         }
         let mut edges = Vec::with_capacity(n);
-        for _ in 0..n {
+        for k in 0..n {
             p += head_at(d, p, Some(EDGE_CLASS))?;
             let (edge, end) = edge_at(d, p, key)?;
-            edges.push(edge);
-            p = end;
+            // One that names no segment is no curve of the sketch (see the
+            // module docs).
+            let none = Edge {
+                prev: 0,
+                next: 0,
+                own: 0,
+            };
+            if u32_at(d, p) != Some(NO_CURVE) || edge != none {
+                edges.push(edge);
+            }
+            p = edge_end(d, end, k + 1 == n);
         }
         let boxes = usize::from(u16_at(d, p)?);
         p += 2;
@@ -378,6 +411,32 @@ pub fn choosers(d: &[u8], from: usize, to: usize, sketch: u32) -> Vec<(usize, Ch
         }
     }
     found
+}
+
+/// The last chooser in `d[from..to]` (see [`choosers`]) where it lists the
+/// regions of the first, by their edges' own segments, and more *(a first
+/// use's span often keeps the list as it grew: NIST's FTC 10, whose
+/// Cut-Extrude2 cuts the two slots its last list names, the first one of
+/// them; mitcad#2930)*.
+pub fn fuller(d: &[u8], from: usize, to: usize, sketch: u32) -> Option<Chooser> {
+    let mut all = choosers(d, from, to, sketch);
+    let last = all.pop()?.1;
+    let first = &all.first()?.1;
+    if !(first.contours.is_empty() && last.contours.is_empty()) {
+        return None;
+    }
+    let regions = |c: &Chooser| -> HashSet<Vec<u32>> {
+        c.regions
+            .iter()
+            .map(|r| {
+                let mut own: Vec<u32> = r.edges.iter().map(|e| e.own).collect();
+                own.sort_unstable();
+                own
+            })
+            .collect()
+    };
+    let (few, more) = (regions(first), regions(&last));
+    (few.len() < more.len() && few.is_subset(&more)).then_some(last)
 }
 
 /// The first chooser in `d[from..to]` (see [`chooser`]) and where its
@@ -1568,6 +1627,62 @@ mod tests {
         }
     }
 
+    /// A newer file's list (mitcad#2930): eight zero bytes end an edge, and
+    /// two entries that name no segment come before the region's curves.
+    #[test]
+    fn a_newer_file_s_chooser_reads_its_regions() {
+        let square = [(4, 2, 1), (1, 3, 2), (2, 4, 3), (3, 1, 4)];
+        let bounds = ([0.01, 0.02, 0.0], 0.05);
+        let mut d = vec![0u8; 16];
+        d.extend(declaration(CHOOSER_CLASS));
+        d.extend(2u16.to_le_bytes());
+        for c in 0..2 {
+            if c == 0 {
+                d.extend(declaration(CONTOUR_CLASS));
+            } else {
+                d.extend(0x96cdu16.to_le_bytes());
+            }
+            d.extend((square.len() as u16 + 2).to_le_bytes());
+            for i in 0..2 {
+                if c == 0 && i == 0 {
+                    d.extend(declaration(EDGE_CLASS));
+                } else {
+                    d.extend(0x96cfu16.to_le_bytes());
+                }
+                let mut none = edge(0, 0, 0);
+                none[0] = 2;
+                d.extend(none);
+            }
+            for &(p, n, o) in &square {
+                d.extend(0x96cfu16.to_le_bytes());
+                d.extend(edge(p, n, o));
+                d.extend([0; 4]);
+            }
+            d.extend(1u16.to_le_bytes());
+            d.extend(0x96b1u16.to_le_bytes());
+            d.extend(box_body(bounds));
+        }
+        d.extend(1u32.to_le_bytes());
+        d.extend(0x0104u16.to_le_bytes());
+        d.extend(0u32.to_le_bytes());
+        d.extend(1u32.to_le_bytes());
+        d.extend(2u16.to_le_bytes());
+        d.extend([0u8; 16]);
+        let read = chooser(&d, 0, d.len(), 22).expect("the chooser reads");
+        assert_eq!(read.regions.len(), 2);
+        for r in &read.regions {
+            assert_eq!(r.edges, square.map(|(p, n, o)| e(p, n, o)));
+            assert_eq!(
+                r.bounds,
+                Some(Bounds {
+                    centre: bounds.0,
+                    diagonal: bounds.1
+                })
+            );
+        }
+        assert!(read.contours.is_empty());
+    }
+
     #[test]
     fn regions_keep_their_reading_where_the_contours_after_them_do_not_read() {
         let square = [(4, 2, 1), (1, 3, 2), (2, 4, 3), (3, 1, 4)];
@@ -1649,6 +1764,28 @@ mod tests {
         // only the contour's chooser is found.
         let other = choosers(&d, 0, d.len(), 23);
         assert!(other.iter().all(|(_, c)| c.regions.is_empty()), "{other:?}");
+    }
+
+    /// A first use's list as it grew (mitcad#2930).
+    #[test]
+    fn a_last_list_that_holds_the_first_s_regions_and_more_is_the_fuller_one() {
+        /// A region's curves, each with its two points.
+        type Outline = [(u32, u32, u32)];
+        let one = [(4, 2, 1), (1, 3, 2), (2, 4, 3), (3, 1, 4)];
+        let two = [(8, 6, 5), (5, 7, 6), (6, 8, 7), (7, 5, 8)];
+        let after = |lists: &[&[&Outline]]| {
+            let mut d = Vec::new();
+            for regions in lists {
+                let regions: Vec<_> = regions.iter().map(|r| (*r, None)).collect();
+                d.extend(chooser_bytes(&regions, &[], false));
+            }
+            fuller(&d, 0, d.len(), 22).map(|c| c.regions.len())
+        };
+        assert_eq!(after(&[&[&one], &[&two, &one]]), Some(2));
+        // One list, a shorter last one, or one of other regions: none.
+        assert_eq!(after(&[&[&one]]), None);
+        assert_eq!(after(&[&[&two, &one], &[&one]]), None);
+        assert_eq!(after(&[&[&one], &[&two]]), None);
     }
 
     /// A sketch of a 100 mm square (curves 0 to 3, segments 1 to 4,

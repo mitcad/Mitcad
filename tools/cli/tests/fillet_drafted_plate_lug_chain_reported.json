@@ -1,0 +1,20 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT. MitCad Cloud report #2272's design (mitcad#5890; opened with --open, never committed; tools/cli/fillet-drafted-plate-lug-chain-reported-test.cmake): a plate 5 mm thick with R8 corners running tangentially into a drafted boss of diameter 30 (Draft3), its long side at the corners drafted 5 deg (Draft1), a D-shaped lug under the plate with its two end faces drafted 5 deg (Draft2), joined (Combine1), a rib, and three 2 mm fillets (Fillet1 rounds the lug's edges with the plate's bottom). The body stands as saved."},
+  {"expect": {"feature": "Fillet3", "status": "ok", "bodies": 1}},
+  {"comment": "The reporter's fillet: 2 mm, Constant, Tangent (G1), Tangent Chain on, Rolling Ball, on the lower edge of the drafted long side (left of the lug); its tangent chain runs round the plate's bottom, the lug and the boss (14 edges). It fails where the geometry kernel's walk stops (to be fixed: the reporter's case, mitcad#5890), and says so in words that tell which faces are meant, the two faces at the edge where it stopped painted, and the point marked where the geometry kernel's walk found a section before it stopped (before: 'the geometry kernel's walk between the two faces fails', the faces unsaid). The check reads the error's detail (the faces by name; the person's message says 'the two faces that meet at the edge there'). The bundle check's run showed the walk stopping on the edge where an earlier fillet's round of the edge between the plate's bottom and the lug's side meets the plate's drafted long side (both faces named, the point marked). A failing run shows the fillet's error with its detail and places (the edge where the walk stopped, its two faces and the point) and the body's line edges."},
+  {"cmd": "add_feature", "uid": "F19", "def": {"type": "fillet", "body": "F3.b0",
+    "edges": ["E{F2:side(c4[c19,c3+c23])|F2:start(r{c2[c23,c23]#0,c3[c6+c23,c4+c23],c23[c2,c3+c4],c23[c3+c6,c2]})#0}"],
+    "radius": 2}},
+  {"expect": {"feature": "F19", "status": "error",
+    "error_contains": "the geometry kernel could not keep the rounding between face",
+    "explain": [{"query": "feature", "uid": "F19"},
+      {"query": "edges", "body": "F3.b0", "geometry": true, "curve": "line"}]}},
+  {"comment": "The same chain bevelled with Chamfer at 2 mm (the chamfer's walk is the fillet's), the fillet suppressed: it builds one solid. A failing run shows the chamfer's error with its detail and places."},
+  {"cmd": "suppress_feature", "uid": "F19"},
+  {"cmd": "add_feature", "uid": "F20", "def": {"type": "chamfer", "body": "F3.b0",
+    "edges": ["E{F2:side(c4[c19,c3+c23])|F2:start(r{c2[c23,c23]#0,c3[c6+c23,c4+c23],c23[c2,c3+c4],c23[c3+c6,c2]})#0}"],
+    "size": {"type": "equal_distance", "distance": 2}}},
+  {"expect": {"feature": "F20", "status": "ok", "bodies": 1,
+    "explain": [{"query": "feature", "uid": "F20"}]}},
+  {"expect": {"query": {"query": "bodies", "properties": true}, "some": {"uid": "F3.b0", "kind": "solid"}}}
+]

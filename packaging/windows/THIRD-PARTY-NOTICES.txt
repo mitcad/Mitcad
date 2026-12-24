@@ -79,6 +79,11 @@ Droid Sans (bundled font for sketch text and for the text of SVG images in
 drawings' title blocks)
   Apache License 2.0; see licenses\droid-sans\LICENSE.txt.
 
+Relief SingleLine CAD (bundled single-line font for engraving,
+https://github.com/isdat-type/Relief-SingleLine)
+  SIL Open Font License 1.1, Copyright 2021 The Relief SingleLine Project
+  Authors; see licenses\relief-singleline\OFL.txt. Unmodified.
+
 the ISO 3098 type B style technical lettering font of Zefram Cochrane and its
 contributors (https://github.com/hikikomori82), the annotations' lettering, a file of
 its own (bin\fonts\lettering.ttf) loaded at run time, not linked into any
@@ -105,10 +110,33 @@ mitcad.exe
   MIT or Apache-2.0, used under MIT, Copyright (c) 2026 SolidCraft
   contributors; see licenses\solidcraft\LICENSE-MIT.
 
+FieldCraft (https://github.com/tangency-labs/fieldcraft), the volume mesher
+of simulation studies (its crates fieldcraft-mesh, fieldcraft-model and
+fieldcraft-parallel), inside mitcad.exe
+  MIT or Apache-2.0, used under MIT, Copyright (c) 2026 FieldCraft
+  contributors; see licenses\fieldcraft\LICENSE-MIT.
+
+faer (https://codeberg.org/sarah-quinones/faer, the crate faer 0.24.4),
+the sparse direct solver of simulation studies, inside mitcad.exe
+  MIT, Copyright (c) 2026 sarah quinones el kazdadi; see
+  licenses\faer\LICENSE-MIT. It ports SuiteSparse's AMD ordering, which
+  MitCad uses (BSD-3-Clause, Copyright (c) 1996-2022 Timothy A. Davis,
+  Patrick R. Amestoy and Iain S. Duff; see
+  licenses\faer\COPYING.SUITE_SPARSE.AMD.BSD). Its package also carries
+  the licences of algorithms MitCad does not call: COLAMD and LAPACK
+  routines (BSD-3-Clause) and a divide and conquer SVD (MPL-2.0, its
+  source at the address above); their texts are beside it.
+
 CADCraft (https://github.com/storytold/cadcraft), its drafting store,
 adapted for the drawings' 2D drafting, inside mitcad.exe
   MIT or Apache-2.0, used under MIT, Copyright (c) 2026 ArtCraft Team and
   the CADCraft contributors; see licenses\cadcraft\LICENSE-MIT.
+
+NeuralFoil (https://github.com/peterdsharpe/NeuralFoil), the numbers of its
+trained model of airfoil sections, for the aerodynamics studies, inside
+mitcad.exe and mitcad-cli.exe
+  Data, not code. MIT, Copyright (c) 2023-2023 Peter Sharpe; see
+  licenses\airfoil-model\LICENSE.
 
 QtKeychain (https://github.com/frankosterfeld/qtkeychain), linked
 statically into mitcad.exe
@@ -146,7 +174,22 @@ Rust libraries compiled into mitcad.exe and mitcad-cli.exe
   Apache-2.0, the system's root certificates) and the ICU 4X crates of
   url's idna (Unicode-3.0); TLS by the rustls and ring above. CAM's
   toolpath offsets: cavalier_contours and static_aabb2d_index (MIT or
-  Apache-2.0).
+  Apache-2.0). V-Carve's centre lines: boostvoronoi (Boost Software
+  License 1.0, Copyright Andrii Sydorchuk 2010-2012, ported by Eadf) with
+  cpp_map, vob and rustc-hash (MIT or Apache-2.0) and approx (Apache-2.0).
+  The simulation's direct solver: faer and faer-traits
+  (MIT, the faer entry above), with gemm, nano-gemm,
+  private-gemm-x86, pulp, dyn-stack, equator, reborrow, qd, interpol,
+  raw-cpuid and libm (MIT), num-complex, generativity, half, seq-macro
+  and num_cpus (MIT or Apache-2.0) and bytemuck (Zlib, Apache-2.0 or
+  MIT). The simulation's GPU backend (mitcad#3282): wgpu, wgpu-core,
+  wgpu-hal, wgpu-types, naga and their helper crates (MIT or Apache-2.0,
+  Copyright the gfx-rs developers), with the windows crates (DX12, MIT or
+  Apache-2.0), ash (Vulkan, MIT or Apache-2.0), libloading (ISC), spirv
+  (Apache-2.0), gpu-allocator, range-alloc, presser, profiling,
+  renderdoc-sys, raw-window-handle, bit-set, bit-vec, rustc-hash,
+  static_assertions, document-features and litrs (MIT or Apache-2.0),
+  ordered-float and cfg_aliases (MIT).
 
 Discord's logo mark (built into the application, on the top bar's button
 that opens MitCad's Discord server)

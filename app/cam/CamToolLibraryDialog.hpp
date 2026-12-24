@@ -42,11 +42,13 @@ class QLabel;
 class QLineEdit;
 class QMenu;
 class QPushButton;
+class QStackedWidget;
 class QTreeWidget;
 class QTreeWidgetItem;
 
 namespace mitcad {
 
+class CamInsertPicture;
 class CamToolPicture;
 
 class CamToolLibraryDialog : public QDialog {
@@ -206,7 +208,9 @@ private:
   QLineEdit* m_search = nullptr;
   QLabel* m_count = nullptr;
   QTreeWidget* m_table = nullptr;
+  QStackedWidget* m_pictures = nullptr; // m_picture, or m_insertPicture for an insert on its holder
   CamToolPicture* m_picture = nullptr;
+  CamInsertPicture* m_insertPicture = nullptr;
   QLabel* m_details = nullptr;
   QPushButton* m_newTool = nullptr;
   QPushButton* m_editTool = nullptr;

@@ -128,6 +128,19 @@ inline QString navigationPresetChoiceText(const NavigationPresetSpec& spec) {
   return text;
 }
 
+// The guide's Orbit line (mitcad#5956): the orbit style, Free and
+// Turntable by how they turn.
+inline QString navigationGuideOrbitText(OrbitStyle style) {
+  switch (style) {
+  case OrbitStyle::Turntable: return QObject::tr("Orbit: turn with Z upright");
+  case OrbitStyle::TrackballClassic: return QObject::tr("Orbit: Trackball Classic");
+  case OrbitStyle::Trackball: return QObject::tr("Orbit: Trackball");
+  case OrbitStyle::RoundedArcball: return QObject::tr("Orbit: Rounded Arcball");
+  case OrbitStyle::Free: break;
+  }
+  return QObject::tr("Orbit: turn around the design");
+}
+
 // Pure artwork shared by the Qt guide and its native AppKit image view.
 // The caller supplies font, palette and logical size; no QWidget is drawn.
 inline void paintNavigationGuide(QPainter& p, const QSizeF& size, const NavigationSettings& settings,
@@ -214,7 +227,7 @@ inline void paintNavigationGuide(QPainter& p, const QSizeF& size, const Navigati
       p.drawArc(QRectF(x, 98, 39, 36), 20 * 16, 285 * 16);
       p.drawLine(QPointF(x + 36, 105), QPointF(x + 37, 99));
       p.drawLine(QPointF(x + 37, 99), QPointF(x + 31, 101));
-      if (settings.constrainedOrbit) {
+      if (settings.constrainedOrbit()) {
         p.drawLine(QPointF(x + 20, 119), QPointF(x + 20, 98));
         p.drawLine(QPointF(x + 20, 98), QPointF(x + 17, 103));
         p.drawLine(QPointF(x + 20, 98), QPointF(x + 23, 103));
@@ -230,8 +243,7 @@ inline void paintNavigationGuide(QPainter& p, const QSizeF& size, const Navigati
       p.drawLine(QPointF(x + 10, 109), QPointF(x + 8, 103));
     }
     p.setPen(colors.color(QPalette::Text));
-    const QString text = i == 0 ? (settings.constrainedOrbit ? QObject::tr("Orbit: turn with Z upright")
-                                                                  : QObject::tr("Orbit: turn around the design"))
+    const QString text = i == 0   ? navigationGuideOrbitText(settings.orbitStyle)
                          : i == 1 ? QObject::tr("Pan: slide the view")
                                   : QObject::tr("Zoom: closer or farther");
     p.drawText(QRectF(x + 47, 96, step - 66, 42), Qt::AlignLeft | Qt::AlignVCenter | Qt::TextWordWrap, text);
@@ -443,8 +455,8 @@ public:
     // (mitcad#1751's limit). Off by default.
     auto* edgeRoll = new QCheckBox(tr("Roll near the edge"));
     edgeRoll->setObjectName(QStringLiteral("navigationOrbitEdgeRoll"));
-    edgeRoll->setToolTip(tr("An orbit begun in the view's outer fifth rolls it about its center; needs Constrained "
-                            "orbit off"));
+    edgeRoll->setToolTip(tr("An orbit begun in the view's outer fifth rolls it about its center; not with the "
+                            "Turntable style"));
     edgeRoll->setChecked(m_settings.orbitEdgeRoll);
     connect(edgeRoll, &QCheckBox::toggled, this, [this](bool value) {
       m_settings.orbitEdgeRoll = value;
@@ -483,7 +495,31 @@ public:
     auto* flags = new QGridLayout;
     addFlag(flags, 0, 0, tr("Zoom about the cursor"), "navigationZoomToCursor", &NavigationSettings::zoomToCursor);
     addFlag(flags, 0, 1, tr("Reverse the zoom direction"), "preferencesReverseZoom", &NavigationSettings::reverseZoom);
-    addFlag(flags, 1, 0, tr("Constrained orbit (Z stays up)"), "navigationConstrainedOrbit", &NavigationSettings::constrainedOrbit);
+    // The orbit style (mitcad#5956, GitHub mitcad/Mitcad#1845) in the cell
+    // Constrained orbit (Z stays up) had, which is its Turntable, so that
+    // the page grows no taller (mitcad#1751's limit). Free by default.
+    auto* orbitStyleRow = new QHBoxLayout;
+    auto* orbitStyle = new QComboBox;
+    orbitStyle->setObjectName(QStringLiteral("navigationOrbitStyle"));
+    for (const OrbitStyle style : kOrbitStyles) {
+      orbitStyle->addItem(orbitStyleText(style), int(style));
+      orbitStyle->setItemData(orbitStyle->count() - 1, orbitStyleTip(style), Qt::ToolTipRole);
+    }
+    orbitStyle->setCurrentIndex(std::max(0, orbitStyle->findData(int(m_settings.orbitStyle))));
+    // Not naming the 3D mouse: Preferences search for it shows the 3D
+    // Mouse tab, not this one (preferences-search.mitcad-ui). The cube's
+    // own drag is the user guide's.
+    orbitStyle->setToolTip(tr("How a mouse orbit drag and the trackpad's scroll orbit turn the view"));
+    connect(orbitStyle, &QComboBox::currentIndexChanged, this, [this, orbitStyle] {
+      m_settings.orbitStyle = static_cast<OrbitStyle>(orbitStyle->currentData().toInt());
+      notify();
+    });
+    auto* orbitStyleLabel = new QLabel(tr("Orbit style:"));
+    orbitStyleLabel->setBuddy(orbitStyle);
+    orbitStyleRow->addWidget(orbitStyleLabel);
+    orbitStyleRow->addWidget(orbitStyle);
+    orbitStyleRow->addStretch(1);
+    flags->addLayout(orbitStyleRow, 1, 0);
     // It smooths the mouse wheel's zoom too (mitcad#3367).
     addFlag(flags, 1, 1, tr("Smooth view transitions"), "navigationAnimate", &NavigationSettings::animate,
             tr("View turns, fits and the mouse wheel's zoom glide instead of jumping"));
@@ -507,7 +543,7 @@ public:
             &NavigationSettings::keepZoomOnFaces,
             tr("The cube's faces, edges and corners, the face views and Look At turn the view without fitting it"));
     layout->addLayout(flags);
-    m_hint = new QLabel(tr("Constrained orbit keeps Z upright. Zoom follows the cursor when enabled. "
+    m_hint = new QLabel(tr("Turntable orbit keeps Z upright. Zoom follows the cursor when enabled. "
                            "The wheel zooms; pinch zooms, rotation rolls, and a two-finger double tap fits."));
     m_hint->setObjectName(QStringLiteral("navigationGuideExplanation"));
     m_hint->setWordWrap(true);
@@ -567,6 +603,32 @@ public:
   }
   NavigationSettings chosen() const { return m_settings; }
   std::function<void()> changed;
+  // The Orbit style list's entries (mitcad#5956) and their tooltips: how a
+  // drag turns the view.
+  static QString orbitStyleText(OrbitStyle style) {
+    switch (style) {
+    case OrbitStyle::Free: return tr("Free");
+    case OrbitStyle::Turntable: return tr("Turntable (Z stays up)");
+    case OrbitStyle::TrackballClassic: return tr("Trackball Classic");
+    case OrbitStyle::Trackball: return tr("Trackball");
+    case OrbitStyle::RoundedArcball: return tr("Rounded Arcball");
+    }
+    return {};
+  }
+  static QString orbitStyleTip(OrbitStyle style) {
+    switch (style) {
+    case OrbitStyle::Free:
+      return tr("The view turns by how far the pointer is from where the drag began; back there, it is as before");
+    case OrbitStyle::Turntable: return tr("Left and right turn the view about Z, up and down tilt it; Z stays upright");
+    case OrbitStyle::TrackballClassic:
+      return tr("Each move turns the view about the screen's horizontal and vertical axes; a circle rolls it");
+    case OrbitStyle::Trackball:
+      return tr("The model follows the pointer on a ball in the middle of the view; outside the ball it rolls");
+    case OrbitStyle::RoundedArcball:
+      return tr("The model follows the pointer on a ball in the middle of the view, smoothly past its rim too");
+    }
+    return {};
+  }
   // The 3D mouse's Lock rotation and buttons as changed outside the page
   // (mitcad#1910: Lock Rotation's command, a device's default button): the
   // check box and the button choices show them, without a change of the

@@ -26,7 +26,7 @@ mkdir -p "$MITCAD_TEST_WORK"
 file=$MITCAD_TEST_WORK/make-card-lay-flat.mitcad
 "$cli" run "$here/ui-scripts/make-card-lay-flat.json" --save "$file" > "$UI_OUT/setup.log" 2>&1 ||
   { cat "$UI_OUT/setup.log" >&2; exit 1; }
-MITCAD_TEST_STEP_MS=100 MITCAD_TEST_INPUT=$here/ui-scripts/make-card-lay-flat.mitcad-ui \
+MITCAD_TEST_INPUT=$here/ui-scripts/make-card-lay-flat.mitcad-ui \
   ui_run_app make-card-lay-flat --ui=qt --no-recovery --no-mcp --open "$file"
 ui_expect_log '^TestDriver: done' "the Make card's Lay Flat lays the body on the selected face"
 for problem in '^TestDriver: FAIL' 'OCCT view event failed:'; do

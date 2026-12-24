@@ -1,4 +1,4 @@
-# Booleans and the face merge: 0110, 0220, 0360, 0590, 0680, 1040, 1285, 1695, 2170, 2284, 2384, 2623, 2934, 2979, 3382, 4527
+# Booleans and the face merge: 0110, 0220, 0360, 0590, 0680, 1040, 1285, 1695, 2170, 2284, 2384, 2623, 2934, 2979, 3382, 4527, 6132
 
 OCCT's face merge after booleans (`ShapeUpgrade_UnifySameDomain`) and the
 boolean's wire splitter, and the volume integration that measures a
@@ -90,6 +90,10 @@ boolean's result (2284). The face merge's speed-ups are 0006 in
   1.16 mm off its edges, edges with tolerances longer than themselves, 3 %
   of the volume missing and the shaded chamfers open at the tooth tips
   (mitcad#4527, GitHub mitcad/Mitcad#1578).
+- **6132** keeps an open edge that lies whole within its own vertex in the
+  outline of the face a boolean splits: a pocket's wall beside the hairline
+  strip where the floor's closed chain of roundings meets its start could
+  not be cut at all, the body was lost (mitcad#6132).
 
 ## 0110: a chain that cannot be concatenated
 
@@ -549,8 +553,8 @@ have none; the area gets no ribbons. A shape whose edges all lie within
 looked at every edge, built both curves' adaptors and asked the curve on
 the face for its C2 intervals (on a spline face, its crossings with the
 surface's knot lines), and a sheet-metal board's script round trip
-(`cli.script_round_trip.sheet_board_0427`) ran past its 900 s in the
-bundle check. The shape is left as it is: no curve is moved, no tolerance
+(`cli.script_round_trip.sheet_board_0427`) ran past its time limit
+(900 s then, 400 s now) in the bundle check. The shape is left as it is: no curve is moved, no tolerance
 changed, nothing is healed. The Gauss–Kronrod integration
 (`BRepGProp_VinertGK`, `BRepGProp::VolumePropertiesGK`) is a separate
 integrator and is not changed.
@@ -1152,6 +1156,62 @@ centre circle's point) still fails in the offset: the six holes alone
 crash it and with the hole near the rim it raises
 `NCollection_DataMap::Find`, mitcad#4517's two failures.
 
+## 6132: a hairline edge within its own vertex
+
+A closed chain of roundings that comes back to its start a little off its
+first section is closed by the fillet with a strip as wide as that gap:
+0.002 mm on a drafted pocket's floor. The strip's two short edges each start
+and end at one vertex, whose tolerance (0.0031 mm) is larger than the edge
+is long. The body is valid, but its face beside such an edge could not be
+split.
+
+### 6132-bopalgo-wiresplitter-hairline-edge-within-its-vertex-kept-in-the-outline
+
+The wire splitter (`BOPAlgo_WireSplitter`, `Path`) closes a loop where its
+way comes back to a vertex it left at the same point of the face within
+twice the vertex's tolerance. The short edge comes back at once: it became a
+loop of its own, and the outline went on without it. The strip was then the
+only face with that edge, and the solid's builder, which leaves out faces
+with an edge no other face shares until none is left, dropped the whole
+body. Now `SplitBlock` puts such edges aside before it looks for loops and
+puts each back into the loop that passes its vertex, between the edge that
+ends there and the one that starts there; where a cut meets that vertex too
+and several loops pass it, into the one whose two ends lie nearest to the
+edge's own.
+
+Such an edge has the same vertex at both ends, is open (a closed curve's
+middle is farther from its start than its end is), has no part outside its
+vertex (the boolean's own `IsMicroEdge`) and comes once in the outline. The
+patch adds no tolerance. A closed edge stays a loop, however small it is.
+
+The edge stays on all its faces or on none, or a face would have an edge no
+other face shares. `BOPAlgo_Builder::BuildSplitFaces` finds the edges to
+leave out before it splits any face (`EdgesWithinVerticesLeftOut`) and splits
+every face without them, also a face it would otherwise have passed on as it
+is:
+
+- an edge that lies inside a face of the operation (one of its In or section
+  edges) separates nothing there. That is so where a tool's face lies in the
+  wall's own plane, and in the removal of a wedge's strips and roundings
+  (port test 3818's body), where the faces round the gap, extended, are
+  trimmed by a general fuse.
+- a face with no width left is not in the result, and its short edges go with
+  it: the strip itself, where a tool's side makes its two long edges one, and
+  the strip a tool swept from the wall has on its side. The latter's long
+  side is a seam; it counts as a strip only where the face halfway between
+  the seam's two curves lies within the vertex's tolerance.
+
+An outline taken whole (a window inside the wall, a tool that only touches
+the wall's top) was still lost: `BRepTools_WireExplorer` stopped before the
+short edge when it was the last one left at its vertex and its far end was
+the nearer one (it lies folded back over the edge before it), so whether
+it visited the whole wire depended on the wire's first edge, and the
+boolean's classifier takes a wire not visited whole for a hole. It now goes
+on along an edge that starts within the wire's room in u and v there, as it
+does where several edges leave the vertex.
+
+The strip itself stays as the fillet makes it (mitcad#6156).
+
 ## Reports and tests
 
 - 0220: mitcad#284 and the coaxial cylinders' join in
@@ -1335,3 +1395,16 @@ crash it and with the hole near the rim it raises
   items' bodies in `geometry/tests/test_torus_seam_hole_cut.cpp` (ctest
   `geometry.torus_seam_hole_cut`). In the OCCT lab, the case
   4518-section-across-a-torus-seam-narrower-than-the-first-step.
+- 6132: mitcad#6132 (MitCad Cloud report #2360) and
+  `geometry/tests/port/p6132-hairline-edge-within-its-vertex-in-a-split-outline.cpp`
+  (ctest `geometry.port.6132`): a face with such an edge on a plane and on
+  a cylinder, rebuilt, cut by a notch, by a window and from the edge's own
+  vertex, in every order of its edges; its wire explored from every edge;
+  the pocketed block with a notch, a touching half cylinder and a window on
+  each wall, with tools flush on the wall and with a box along the strip;
+  and a wedge's strips and roundings removed, with OCCT alone.
+  The reported design in
+  `tools/cli/pattern-notch-hairline-wall-reported-test.py` (ctest
+  `cli.pattern_notch_hairline_wall_reported`). In the OCCT lab, the cases
+  6132-pocket-wall-with-a-hairline-edge-cut and
+  6132-wall-with-a-hairline-edge-met-flush.

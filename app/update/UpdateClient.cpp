@@ -142,7 +142,7 @@ QNetworkAccessManager* UpdateClient::network() {
 }
 
 QNetworkReply* UpdateClient::get(const QUrl& url, const QByteArray& accept) {
-  if (!url.isValid() || url.scheme() != QStringLiteral("https")) {
+  if (!m_source.allows(url)) {
     fail(tr("Updates are fetched over HTTPS only, not from %1.").arg(url.toString()));
     return nullptr;
   }
@@ -171,8 +171,8 @@ QNetworkReply* UpdateClient::get(const QUrl& url, const QByteArray& accept) {
     request.setSslConfiguration(ssl);
   }
   QNetworkReply* reply = network()->get(request);
-  connect(reply, &QNetworkReply::redirected, reply, [reply](const QUrl& to) {
-    if (to.scheme() == QStringLiteral("https")) {
+  connect(reply, &QNetworkReply::redirected, this, [this, reply](const QUrl& to) {
+    if (m_source.allows(to)) {
       qInfo().noquote() << "Update request redirected to" << hostOf(to);
       emit reply->redirectAllowed();
     } else {
@@ -240,7 +240,11 @@ void UpdateClient::download(const UpdateOffer& offer, const QString& path) {
     return;
   }
   m_expected = offer.size;
-  qInfo().noquote() << QStringLiteral("Update download: %1 (%2 bytes) to %3").arg(offer.url).arg(offer.size).arg(path);
+  // A trial's address is a short-lived one of the account's: only its host.
+  qInfo().noquote() << QStringLiteral("Update download: %1 (%2 bytes) to %3")
+                           .arg(m_source.trialChannel.isEmpty() ? offer.url : hostOf(QUrl(offer.url)))
+                           .arg(offer.size)
+                           .arg(path);
   QNetworkReply* reply = get(QUrl(offer.url), QByteArray("application/octet-stream"));
   if (reply == nullptr) {
     m_file.remove();

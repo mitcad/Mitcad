@@ -1,0 +1,242 @@
+# SPDX-License-Identifier: MIT
+# Constraints at a derived offset's computed end point where a line's own
+# end lies too (mitcad#6428, GitHub mitcad/Mitcad#1896), on
+# sketch-offset-end-picks.json's Sketch1: the offset's end p12 at (24, 0),
+# the construction line's own end held on it, its other end p9 (24, -20),
+# the line's middle at (24, -10); the free point p8 (30, -12).
+#   1. Symmetry clicked: p9, the place at (24, 0), p8. It takes the line's
+#      own end, and p8 goes to the line's middle.
+#   2. Midpoint clicked on the three, the place first: the same.
+#   3. Midpoint clicked on the line at its middle, then p8.
+#   4. The three points selected, then Symmetry.
+#   5. The place clicked twice in Symmetry: refused as picked already, as an
+#      error, which goes with the next pick that is taken.
+#   6. The offset's other end p11 (-24, 0), where no point of the sketch
+#      lies: Symmetry is refused by the model as before.
+#   7. Coincident of p8 at the place takes the offset's p12 as before.
+#   8. Sketch Dimension clicked (mitcad#6435): the place, then p8. The
+#      vertical distance typed 10 is on the line's own end and moves p8 to
+#      y = -10.
+#   9. The offset's p12 chosen in the pick list of a held press, p8 added,
+#      then Sketch Dimension: again on the line's own end.
+#  10. Sketch Dimension from the offset's other end p11, alone at its place,
+#      to p8: refused with the model's reason.
+# Run by tools/ui-sketch-offset-end-picks-test.sh.
+expect-ever 'View area'
+wait-idle
+expect-ever '^Timeline Sketch1 at '
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F1 \(Sketch1\)' 30
+key F6
+wait-idle
+capture-undo-depth before
+capture-model-text own '{"query": "sketch", "uid": "F1"}' constraints.type=coincident.point
+capture-model-text line '{"query": "sketch", "uid": "F1"}' entities.type=line.id
+expect-model-text '{"query": "sketch", "uid": "F1"}' constraints.type=coincident.entity '^p12$'
+
+# 1. Symmetry, clicked.
+mark
+command sketch.constraint.symmetric
+wait-log '^Sketch tool Symmetry$' 10
+sketch-click 24 -20
+sketch-click 24 0
+wait-log '^Symmetry takes ${own}, not the offset.s p12 at the same place$' 10
+sketch-click 30 -12
+wait-log '^Added constraint symmetric k[0-9]+ on p9, ${own}, p8$' 20
+wait-idle
+capture-model-number x '{"query": "sketch", "uid": "F1"}' entities.id=p8.at.0
+capture-model-number y '{"query": "sketch", "uid": "F1"}' entities.id=p8.at.1
+expect-near ${x} 24 0 0.001
+expect-near ${y} -10 0 0.001
+screenshot '${MITCAD_TEST_WORK}/sketch-offset-end-picks.png'
+mark
+key Escape
+wait-log '^Sketch tool ended: Symmetry$' 10
+command edit.undo
+wait-idle
+expect-undo-depth ${before} 0
+
+# 2. Midpoint on the three points, the place first.
+mark
+command sketch.constraint.midpoint
+wait-log '^Sketch tool Midpoint$' 10
+sketch-click 24 0
+wait-log '^Midpoint takes ${own}, not the offset.s p12 at the same place$' 10
+sketch-click 24 -20
+sketch-click 30 -12
+wait-log '^Added constraint symmetric k[0-9]+ on ${own}, p9, p8$' 20
+wait-log '^Midpoint held a point at the middle of two points$' 10
+wait-idle
+capture-model-number x '{"query": "sketch", "uid": "F1"}' entities.id=p8.at.0
+capture-model-number y '{"query": "sketch", "uid": "F1"}' entities.id=p8.at.1
+expect-near ${x} 24 0 0.001
+expect-near ${y} -10 0 0.001
+mark
+key Escape
+wait-log '^Sketch tool ended: Midpoint$' 10
+command edit.undo
+wait-idle
+expect-undo-depth ${before} 0
+
+# 3. Midpoint on the line, at its middle, and the point.
+mark
+command sketch.constraint.midpoint
+wait-log '^Sketch tool Midpoint$' 10
+sketch-click 24 -10
+sketch-click 30 -12
+wait-log '^Added constraint midpoint k[0-9]+ on ${line}, p8$' 20
+wait-idle
+mark
+key Escape
+wait-log '^Sketch tool ended: Midpoint$' 10
+command edit.undo
+wait-idle
+expect-undo-depth ${before} 0
+
+# 4. The three selected first; whichever of the two points at the place the
+# click selected, the constraint is on the line's own.
+sketch-click 24 0
+expect-selection 1 0
+sketch-click 24 -20 ctrl
+expect-selection 2 0
+sketch-click 30 -12 ctrl
+expect-selection 3 0
+mark
+command sketch.constraint.symmetric
+wait-log '^Added constraint symmetric k[0-9]+ on ${own}, p9, p8$' 20
+wait-idle
+expect-selection 3 0
+key Escape
+expect-selection 0 0
+command edit.undo
+wait-idle
+expect-undo-depth ${before} 0
+
+# 5. The place twice: the second click is refused, as an error; the next
+# pick taken puts it away.
+mark
+command sketch.constraint.symmetric
+wait-log '^Sketch tool Symmetry$' 10
+sketch-click 24 0
+wait-log '^Symmetry takes ${own}, not the offset.s p12 at the same place$' 10
+sketch-click 24 0
+wait-log '^Symmetry pick ${own} refused: it is picked already$' 10
+wait-log '^Sketch notice: Symmetry does not take that: it is picked already[.]$' 10
+expect-log '^Sketch notice level: error$'
+mark
+sketch-click 24 -20
+wait-log '^Status line cleared [(]sketch/tool closed[)]$' 10
+mark
+key Escape
+key Escape
+wait-log '^Sketch tool ended: Symmetry$' 10
+
+# 6. Only the offset's point there.
+mark
+command sketch.constraint.symmetric
+wait-log '^Sketch tool Symmetry$' 10
+sketch-click 24 -20
+sketch-click -24 0
+sketch-click 30 -12
+wait-log '^Constraint symmetric refused: ' 20
+wait-log '^Status error: Symmetry not added: ' 10
+expect-no-log 'not the offset.s'
+mark
+key Escape
+wait-log '^Sketch tool ended: Symmetry$' 10
+expect-undo-depth ${before} 0
+
+# 7. Coincident holds a point of the sketch on the offset's.
+mark
+command sketch.constraint.coincident
+wait-log '^Sketch tool Coincident$' 10
+sketch-click 30 -12
+sketch-click 24 0
+wait-log '^Added constraint coincident k[0-9]+ on p8, p12$' 20
+wait-idle
+expect-no-log 'not the offset.s'
+mark
+key Escape
+wait-log '^Sketch tool ended: Coincident$' 10
+command edit.undo
+wait-idle
+expect-undo-depth ${before} 0
+
+# 8. Sketch Dimension at the place, clicked.
+mark
+command sketch.dimension
+wait-log '^Sketch tool Sketch Dimension$' 10
+sketch-click 24 0
+wait-log '^Sketch Dimension takes ${own}, not the offset.s p12 at the same place$' 10
+wait-log '^Sketch Dimension prompt: pick another point or curve[.]' 10
+sketch-click 30 -12
+wait-log '^Sketch Dimension prompt: click where the value goes' 10
+sketch-click 36 -6
+wait-log '^Sketch value editor at' 10
+type 10
+key Return
+wait-log '^Added dimension k[0-9]+ vertical_distance( reversed)? d[0-9]+ = 10( mm)?$' 20
+wait-idle
+expect-model-text '{"query": "sketch", "uid": "F1"}' dimensions.type=vertical_distance.a '^${own}$'
+expect-model-text '{"query": "sketch", "uid": "F1"}' dimensions.type=vertical_distance.b '^p8$'
+capture-model-number y '{"query": "sketch", "uid": "F1"}' entities.id=p8.at.1
+expect-near ${y} -10 0 0.001
+screenshot '${MITCAD_TEST_WORK}/sketch-offset-end-dimension.png'
+mark
+key Escape
+wait-log '^Sketch tool ended: Sketch Dimension$' 10
+command edit.undo
+wait-idle
+expect-undo-depth ${before} 0
+
+# 9. The offset's point itself selected, from the pick list, and p8.
+mark
+sketch-pointer press 24 0
+wait-log '^Sketch pick list at ' 10
+sketch-pointer release 24 0
+click-logged '^Sketch pick list row [0-9]+ p12 '
+wait-log '^Sketch pick list chose p12 ' 10
+wait-idle
+expect-selection 1 0
+sketch-click 30 -12 ctrl
+expect-selection 2 0
+mark
+command sketch.dimension
+wait-log '^Sketch Dimension takes ${own}, not the offset.s p12 at the same place$' 10
+wait-log '^Sketch Dimension prompt: click where the value goes' 10
+sketch-click 36 -6
+wait-log '^Sketch value editor at' 10
+type 10
+key Return
+wait-log '^Added dimension k[0-9]+ vertical_distance( reversed)? d[0-9]+ = 10( mm)?$' 20
+wait-idle
+expect-model-text '{"query": "sketch", "uid": "F1"}' dimensions.type=vertical_distance.a '^${own}$'
+expect-model-text '{"query": "sketch", "uid": "F1"}' dimensions.type=vertical_distance.b '^p8$'
+mark
+key Escape
+wait-log '^Sketch tool ended: Sketch Dimension$' 10
+command edit.undo
+wait-idle
+expect-undo-depth ${before} 0
+
+# 10. Only the offset's point there: the model's reason.
+mark
+command sketch.dimension
+wait-log '^Sketch tool Sketch Dimension$' 10
+sketch-click -24 0
+wait-log '^Sketch Dimension prompt: pick another point or curve[.]' 10
+sketch-click 30 -12
+wait-log '^Sketch Dimension prompt: click where the value goes' 10
+sketch-click 0 -20
+wait-log '^Sketch value editor at' 10
+key Return
+wait-log '^Status error: Dimension not added: .*is computed from an offset of a spline or an ellipse' 20
+wait-idle
+expect-no-log 'not the offset.s'
+expect-no-log '^Added (driven )?dimension '
+mark
+key Escape
+wait-log '^Sketch tool ended: Sketch Dimension$' 10
+expect-undo-depth ${before} 0
+expect-never 'TestDriver: FAIL'

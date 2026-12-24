@@ -19,7 +19,7 @@ const char* const kCloudUsage = R"(  mitcad-cli cloud command <json>
       an error. A sign-in lives as long as the process: use "resume" with a
       refresh token first, in the same JSON array of commands
       ([{"cmd": "resume", ...}, {"cmd": "browse", ...}] runs them in order).
-  mitcad-cli cloud test-server [--port N] [--address-file FILE] [--scenario journeys|troubles|feedback|community|groups|groups-pro|activity|links]
+  mitcad-cli cloud test-server [--port N] [--address-file FILE] [--scenario journeys|troubles|feedback|community|groups|groups-pro|activity|links|instructions|sync]
       For tests only: serves a stand-in for the MitCad Cloud service on
       127.0.0.1 (two accounts, an organization with a project, a file shared
       alone), approving browser sign-ins at once; prints its address (and
@@ -37,7 +37,13 @@ const char* const kCloudUsage = R"(  mitcad-cli cloud command <json>
       (tools/ui-scripts/start-activity.mitcad-ui); --scenario links the
       community's with a second version of a design the first account edits
       and a tutorial course (tools/ui-scripts/cloud-links.mitcad-ui,
-      cloud-tutorial-links.mitcad-ui).
+      cloud-tutorial-links.mitcad-ui); --scenario instructions projects with
+      instructions for AI assistants (tools/ui-scripts/
+      agent-content-cloud.mitcad-ui); --scenario sync the first account's
+      settings profiles, one of its organization's with a locked setting
+      (tools/ui-scripts/settings-sync.mitcad-ui), sync-second the same for a
+      computer that takes one of them
+      (tools/ui-scripts/settings-sync-second.mitcad-ui).
 )";
 
 namespace {

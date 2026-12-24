@@ -1,0 +1,82 @@
+# SPDX-License-Identifier: MIT
+# An edit in the Flange or Hem panel keeps a flange's `run` and
+# `relieve_ends`, which the panels do not show (mitcad#6442), on
+# sheet-flange-loaded-ends.json (its comments work out the volumes):
+#   1. SheetFlange1 (F4, both of them), Length 10 to 12: 56 mm wide as
+#      before, so 56 x 2 x 2 = 224 mm3 more. Without `run` the wall would
+#      cover the 30 mm of its first line only; without `relieve_ends` it
+#      would be 60 mm wide, with no relief at the concave corner.
+#   2. SheetFlange2 (F7, `run`), Position At Edge, which the model refuses
+#      with `run`: the edit leaves it out and the flange is one on its own
+#      line, 40 mm wide, the panel whole (10000 + 40 x 3 pi + 800 mm3).
+#   3. SheetFlange3 (F10, a Flat hem with both), Length 10 to 12 in the Hem
+#      panel: 224 mm3 more.
+# Run by tools/ui-sheet-flange-loaded-ends-test.sh (Linux); the panels are
+# the shared Qt UI's on every platform.
+expect-ever 'View area'
+wait-idle
+expect-model-bodies 3 29498.109576802286
+
+# 1. Flange, both kept.
+expect-model-text '{"query":"feature","uid":"F4"}' def.run '^true$'
+expect-model-text '{"query":"feature","uid":"F4"}' def.relieve_ends '^true$'
+mark
+dblclick-logged '^Timeline SheetFlange1 at '
+wait-log '^Editing F4 with Flange$'
+wait-log '^Panel Flange choices: .*position=inside' 30
+wait-idle
+mark
+type-in '^Panel Flange input length at ' '12 mm'
+wait-log '^Preview Flange: ok' 60
+wait-idle
+mark
+button '^OK$'
+wait-log '^Edited F4' 60
+wait-idle
+expect-never 'Failed features: [^n]'
+expect-model-text '{"query":"feature","uid":"F4"}' status '^ok$'
+expect-model-text '{"query":"feature","uid":"F4"}' def.run '^true$'
+expect-model-text '{"query":"feature","uid":"F4"}' def.relieve_ends '^true$'
+expect-model-bodies 3 29722.109576802286
+
+# 2. Flange, At Edge: `run` left out.
+mark
+dblclick-logged '^Timeline SheetFlange2 at '
+wait-log '^Editing F7 with Flange$'
+wait-log '^Panel Flange choices: .*position=inside' 30
+wait-idle
+mark
+qt-choice input_position 'At Edge'
+wait-log '^Preview Flange: ok' 60
+wait-idle
+mark
+button '^OK$'
+wait-log '^Edited F7' 60
+wait-idle
+expect-never 'Failed features: [^n]'
+expect-model-text '{"query":"feature","uid":"F7"}' status '^ok$'
+expect-model-text '{"query":"feature","uid":"F7"}' def.position '^edge$'
+expect-model-text '{"query":"feature","uid":"F7"}' def.run '^null$'
+expect-model-text '{"query":"feature","uid":"F7"}' def.relieve_ends '^null$'
+expect-model-bodies 3 28756.622899156122
+
+# 3. Hem, both kept.
+mark
+dblclick-logged '^Timeline SheetFlange3 at '
+wait-log '^Editing F10 with Hem$'
+wait-idle
+expect-choice-text form '^Flat$'
+mark
+type-in '^Panel Hem input length at ' '12 mm'
+wait-log '^Preview Hem: ok' 60
+wait-idle
+mark
+button '^OK$'
+wait-log '^Edited F10' 60
+wait-idle
+expect-never 'Failed features: [^n]'
+expect-model-text '{"query":"feature","uid":"F10"}' status '^ok$'
+expect-model-text '{"query":"feature","uid":"F10"}' def.hem.form '^flat$'
+expect-model-text '{"query":"feature","uid":"F10"}' def.run '^true$'
+expect-model-text '{"query":"feature","uid":"F10"}' def.relieve_ends '^true$'
+expect-model-bodies 3 28980.622899156122

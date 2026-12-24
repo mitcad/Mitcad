@@ -1,0 +1,117 @@
+# SPDX-License-Identifier: MIT
+# One click on the geometry under each tooltip of the 3D view (mitcad#4105,
+# GitHub mitcad/Mitcad#1418), on view-tooltip-clicks.json (a box whose top
+# face lies under everything; Sketch2 with a line c1, its length k1's value
+# at (-60, 50) and a line from there down to the right; Sketch2's
+# dimensions shown outside sketch mode; a comment C1 pinned at (-40, -40)).
+# In each case the pointer rests on the item until its tooltip shows, then
+# clicks once where the tooltip lies, at once after the move there: the
+# press goes to the view, not to the tooltip (on Windows the system's own
+# hit test says so, in session 0 the windows' order and styles), and the
+# click picks what is under the tip.
+#   1. A sketch dimension in Edit Sketch: the line under k1's tip.
+#   2. A shown dimension outside sketch mode: what lies under its tip.
+#   3. A comment pin: the box's top face under its tip.
+#   4. The Center of Mass marker: the box's top face under its tip.
+#   5. A measurement readout's row (Measure's dx callout): the press
+#      reaches the view.
+# Run by tools/ui-view-tooltip-clicks-test.sh (Linux; at 1024 x 768
+# tools/ui-view-tooltip-clicks-small-screen-test.sh) and
+# tools/ui-windows-view-tooltip-clicks-test.ps1 (Windows). Where each press
+# went is the driver's own "TestDriver: press under the tooltip at x,y goes
+# to ..." line, which wait-log does not see (the driver keeps its own lines
+# out of what the script reads): those two scripts check the five lines.
+expect-ever 'View area'
+wait-idle
+
+# 1. A sketch dimension's tooltip in Edit Sketch.
+mark
+dblclick-logged '^Timeline Sketch2 at '
+wait-log '^Editing sketch F3 \(Sketch2\)'
+key F6
+wait-idle
+wait-log '^Dimension k1 text at '
+mark
+sketch-click-under-tooltip '^Dimension k1 text at ' -60 50 20 10
+wait-log '^Dimension tooltip k1: '
+wait-log '^Selected: 1 sketch curve \[sketch curve c[0-9]+ of F3( in [^\]]+)?\]$' 10
+wait-idle
+mark
+command sketch.finish
+wait-log '^Sketch finished'
+wait-idle
+
+# The box from above. Nothing selected first: Fit fits the selection, and
+# the line picked in case 1 stays selected after the sketch is finished.
+# The shown dimension's and the pin's places are logged when they change,
+# so both are waited for here, after the camera's move.
+key Escape
+wait-idle
+mark
+command view.top
+command view.fit
+wait-log '^Fit: everything shown'
+wait-idle
+wait-log '^Shown dimension Sketch2 k1 at '
+wait-log '^Comment pin C1 at '
+
+# 2. A shown dimension's tooltip.
+key Escape
+wait-idle
+mark
+click-under-tooltip '^Shown dimension Sketch2 k1 at '
+wait-log '^Shown dimension hover: Sketch2 k1: '
+wait-log '^Selected: 1 (face|sketch curve) ' 10
+wait-idle
+
+# 3. A comment pin's tooltip.
+key Escape
+wait-idle
+mark
+click-under-tooltip '^Comment pin C1 at '
+wait-log '^Selected: 1 face ' 10
+expect-no-log '^Comment pin clicked: '
+wait-idle
+
+# 4. The Center of Mass marker's tooltip, at the box's middle.
+key Escape
+wait-idle
+mark
+command inspect.center_of_mass
+wait-log '^Center of Mass added'
+wait-log '^Center of Mass drawn: '
+wait-idle
+key Escape
+wait-idle
+mark
+click-under-tooltip '0,0,-10'
+wait-log '^Selected: 1 face ' 10
+wait-idle
+
+# 5. A measurement readout row's tooltip: Measure between two points on
+#    the box's top face (Points on Faces), clear of the pin, the marker and
+#    the sketch; the dx callout's row tells what it is the difference of.
+key Escape
+wait-idle
+mark
+command inspect.measure
+wait-log '^Command Measure started'
+wait-idle
+mark
+qt-choice input_filter 'Points on Faces'
+wait-idle
+mark
+click-view-point -70,-80,0
+wait-log '^Measure Point 1: 1 face' 10
+wait-idle
+mark
+click-view-point 40,-20,0
+wait-log '^Measure Point 2: 1 face' 10
+wait-log '^Measure readout: .*, marks 1 and 2, ' 10
+wait-log '^Measure readout callout dx at '
+wait-idle
+mark
+click-under-tooltip '^Measure readout callout dx at '
+wait-idle
+key Escape
+wait-idle

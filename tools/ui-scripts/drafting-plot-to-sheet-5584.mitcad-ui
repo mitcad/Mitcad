@@ -1,15 +1,20 @@
 # SPDX-License-Identifier: MIT
 # The model space on a sheet (mitcad#5584) on drafting-plot-to-sheet-5584.json:
-# Drawing1 with one A3 sheet and an empty model space.
+# Drawing1 with one A3 sheet, Base View 1 of a box on it and an empty model
+# space.
 #   1. On the Model tab a 200 x 100 rectangle from 0,0 is drawn; Plot to
-#      Sheet started and Esc pressed changes nothing.
+#      Sheet started shows the whole drawing on the Model tab, and Esc
+#      gives the view back and changes nothing (mitcad#5591).
 #   2. Plot to Sheet: the area 0,0 to 200,100 picked by its corners, the
 #      sheet shown (Enter), the scale 1:10 typed; the sheet's tab opens,
 #      the frame follows the pointer, and 150,150 typed places it: a model
 #      space viewport at 1:10 (scale 0.1) whose frame is 20 x 10 about
 #      150,150, one undo step.
 #   3. Model Space View on the sheet: two corners 250,100 and 350,150 fit
-#      the model into the frame at 1:2.
+#      the model into the frame at 1:2. Its panel and the Drawings card's
+#      rows and tooltips name the two views Model Space View 1 and 2, never
+#      Base View (mitcad#5591), counted apart from Base View 1
+#      (mitcad#6105).
 #   4. Its panel's Scale set to 1:5: scale 0.2, one undo step.
 #   5. Back on the Model tab, Plot to Sheet with no area picked
 #      (mitcad#5593): Enter at the area's
@@ -61,10 +66,13 @@ mark
 command drafting.plot_to_sheet
 wait-log '^Drafting command from the toolbar: plottosheet$'
 wait-log '^Drawing plot to sheet started$'
+# The whole drawing shown while the area is picked (mitcad#5591).
+wait-log '^Drawing plot to sheet: the Model tab shows the extents 0,0 to 200,100$'
 wait-log '^Drafting command line: (?=.*"command":"plottosheet")(?=.*"prompt":"First corner of the area")'
 focus-widget draft_command_field
 key Escape
 wait-log '^Drawing plot to sheet cancelled$'
+wait-log '^Drawing plot to sheet: the Model tab.s view given back$'
 wait-log '^Drafting command line: (?=.*"ended":"cancelled")'
 wait-idle
 expect-model-text '{"query":"document"}' 'undo' '^Rectangle in the model space'
@@ -97,6 +105,8 @@ type 150,150
 key Return
 wait-log '^Drawing plot to sheet placed: view [0-9]+ at 150,150, scale 1:10, frame 140,145 to 160,155$'
 wait-log '^Drafting command line: (?=.*"ended":"finished")'
+# The drawing's first model space view, though its id is 2 (mitcad#6105).
+wait-log '^Drawing model space view 2 panel title: Model Space View 1$'
 wait-idle
 expect-model-text '{"query":"document"}' 'undo' '^Add Model Space View$'
 expect-model-text '{"query":"drawing","drawing":"D1"}' sheets.0.views '"subject":\{[^{}]*"scale":0\.1[,}]'
@@ -116,9 +126,19 @@ type 350,150
 key Return
 wait-log '^Drawing model space view placed: view [0-9]+ at 300,125, scale 1:2, frame 250,100 to 350,150$'
 wait-log '^Drawing model space view [0-9]+ panel: scale 1:2'
+capture msv '^Drawing model space view placed: view ([0-9]+) at 300,125'
+# One view, one name (mitcad#5591): its panel and its Drawings card row
+# both say Model Space View, the view of step 2 too; never Base View. The
+# numbers are the model space views' own, beside Base View 1 (mitcad#6105).
+wait-log '^Drawing model space view ${msv} panel title: Model Space View 2$'
+wait-log '^Drawings card sheet 1: Frame [|] Title Block [|] Base View 1 [|] Model Space View 1 [|] Model Space View 2$'
+expect-never '^Drawings card sheet [0-9]+: .*Base View [2-9]'
+tooltip-logged '^Drawings card Drawing1/Sheet1 › Model Space View 1 at '
+wait-log '^Drawings card tooltip: Model Space View 1$'
 wait-idle
 expect-model-text '{"query":"document"}' 'undo' '^Add Model Space View$'
 expect-model-text '{"query":"drawing","drawing":"D1"}' sheets.0.views '"subject":\{[^{}]*"scale":0\.5[,}]'
+expect-model-text '{"query":"drawings"}' 0.sheets.0.contents '"model_space_number":1[,}].*"model_space_number":2[,}]'
 look-picture plot-to-sheet-5584-model-space-view
 
 # 4. Its panel's Scale: 1:5, the frame grown about its middle.

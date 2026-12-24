@@ -303,4 +303,13 @@ CommandDef wrapBodyCommand(const CommandContext& context);
 // after Cylinder, a cylinder with a round bore.
 CommandDef tubeCommand(const CommandContext& context);
 
+// FlattenCommands.cpp (mitcad#6260): Flatten in the Surface tab's Modify
+// group after Unstitch, faces of a body laid flat as one surface body.
+CommandDef flattenCommand(const CommandContext& context);
+
+// InfillZonesCommands.cpp (mitcad#6068): the panel of an Infill Zones
+// feature, opened from its Browser row and the timeline; made by Use in
+// Print Settings of a print strength study.
+CommandDef infillZonesCommand();
+
 } // namespace mitcad::cmd

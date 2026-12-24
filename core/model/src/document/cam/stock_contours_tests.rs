@@ -90,3 +90,54 @@ fn a_curved_wall_s_point_within_the_outline_s_tolerance_does_not_stand_inside() 
     // Below the bottom it is no wall at all.
     assert_eq!(stray(&wall_to(5.0), 6.0, STOCK, 10.0, &region), None);
 }
+
+/// A square frustum on the floor (Z 0) centred at (20, 15): `base` and
+/// `top` its half-widths at Z 0 and Z 5, its four sides and its top.
+fn frustum(base: f64, top: f64) -> Part {
+    let c = [20.0, 15.0];
+    let ring = |h: f64, z: f64| {
+        [[-h, -h], [h, -h], [h, h], [-h, h]].map(|d| [c[0] + d[0], c[1] + d[1], z])
+    };
+    let (lo, hi) = (ring(base, 0.0), ring(top, 5.0));
+    let mut triangles = Vec::new();
+    for i in 0..4 {
+        let j = (i + 1) % 4;
+        triangles.push([lo[i], lo[j], hi[j]]);
+        triangles.push([lo[i], hi[j], hi[i]]);
+    }
+    triangles.push([hi[0], hi[1], hi[2]]);
+    triangles.push([hi[0], hi[2], hi[3]]);
+    Part { triangles }
+}
+
+/// A boss inside a picked outline is found as an island, its
+/// footprint above the bottom, not a section at one height: a drafted
+/// boss its foot (or its section where the bottom cuts it), an
+/// overhanging one its widest, the top; grown by the mesh's deviation.
+#[test]
+fn bosses_inside_an_outline_are_their_footprint_above_the_bottom() {
+    let region = Region::new(
+        outline(&[[0.0, 0.0], [40.0, 0.0], [40.0, 30.0], [0.0, 30.0]]),
+        vec![],
+    );
+    let grow = 2.0 * CAM_SURFACE_DEVIATION + 1e-3;
+    for (base, top, bottom, half) in [
+        (5.0, 3.0, -1.0, 5.0),
+        (5.0, 3.0, 2.0, 4.2),
+        (3.0, 5.0, -1.0, 5.0),
+        (3.0, 5.0, 2.0, 5.0),
+    ] {
+        let found = with_bosses(&frustum(base, top), bottom, &region).expect("a boss");
+        assert_eq!(found.islands.len(), 1, "{base} {top} {bottom}");
+        let (lo, hi) = found.islands[0].bounds().unwrap();
+        let case = format!("{base} {top} {bottom}: {lo:?} {hi:?}");
+        assert!((lo[0] - (20.0 - half - grow)).abs() < 1e-3, "{case}");
+        assert!((hi[1] - (15.0 + half + grow)).abs() < 1e-3, "{case}");
+        assert!(
+            stray(&frustum(base, top), bottom, STOCK, 10.0, &found).is_none(),
+            "{case}"
+        );
+    }
+    // Wholly below the bottom: nothing.
+    assert!(with_bosses(&frustum(5.0, 3.0), 6.0, &region).is_none());
+}

@@ -193,7 +193,7 @@ pub struct Imported {
 pub const KEPT: &str = "The drawing has a block of that name already: its own block is placed.";
 
 /// A free key for a space of the drawing's own while copying.
-fn free_paper(d: &Drafting, stem: &str) -> String {
+pub(crate) fn free_paper(d: &Drafting, stem: &str) -> String {
     (0..)
         .map(|n| format!("*{stem}{n}"))
         .find(|k| !d.papers.contains_key(k))

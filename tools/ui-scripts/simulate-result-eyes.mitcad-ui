@@ -1,0 +1,153 @@
+# SPDX-License-Identifier: MIT
+# The studies' Show eyes and the results that follow the current study
+# (mitcad#5924, app/COMMANDS.md "Simulation results: a Show eye on each
+# study"), the input script of tools/ui-simulate-result-eyes-test.sh,
+# tools/ui-windows-simulate-result-eyes-test.ps1 and
+# tools/ui-macos-simulate-result-eyes-test.sh, run in the Floating and the
+# Docked layout on tools/ui-scripts/simulate-result-eyes.json (a block and
+# its studies Static1, Thermal1 and Modal1):
+#
+#   0. Collapse All, then only Simulation Studies opened: each study's eye
+#      in sight on a small screen;
+#   1. Simulate: Static1 and Thermal1 solved on their tabs; results are off,
+#      so nothing is shown and every eye stays off;
+#   2. Static1's eye: its stresses, the Static tab; Thermal1's eye: its
+#      temperatures, the Thermal tab, Static1's eye off;
+#   3. the tabs: Static shows the stresses, Thermal the temperatures, Static
+#      the stresses again; Modal (Modal1, unsolved) shows nothing, every
+#      eye off; Thermal its temperatures again;
+#   4. Hide Results: the eye and the switch off; the Static tab then shows
+#      nothing;
+#   5. the unsolved study's eye says it has no results and changes nothing
+#      else (no tab, no eye).
+expect-ever 'View area' 30
+window-resize 1280 800
+wait-idle
+command view.fit
+wait-idle
+expect-ever '^Ribbon groups of SIMULATE_STATIC: ' 30
+
+# The rows folded as tools/ui-scripts/boundary-fill.mitcad-ui does: with
+# their bodies' materials, supports, loads and conditions under the
+# studies the rows outgrow the build VM's small Browser, which then opens
+# the design folded ("Browser opened folded", BrowserPanel::
+# fitOpenedDesign); a row out of sight keeps its last logged place.
+# Collapse All on the Root row (in sight at the top) folds every folder
+# and study whichever way it opened (no new places when it was folded
+# already: the arrow's last place stands); then only Simulation Studies is
+# opened, and its studies' places are waited for since that mark, so each
+# eye's click goes to where it is now.
+expect-ever '^Browser opened (folded|expanded): ' 30
+expect-ever '^Browser Root at ' 30
+mark
+context-menu-logged '^Browser Root at ' 'Collapse All'
+wait-log '^Browser collapsed all$' 10
+wait-idle
+expect-ever '^Browser arrow Root/Simulation Studies at ' 30
+mark
+click-logged '^Browser arrow Root/Simulation Studies at '
+wait-log '^Browser row expanded: Root/Simulation Studies$' 10
+wait-log '^Browser eye Root/Simulation Studies/Static1 at ' 30
+wait-log '^Browser eye Root/Simulation Studies/Thermal1 at ' 30
+wait-log '^Browser eye Root/Simulation Studies/Modal1 at ' 30
+wait-idle
+expect-no-log '^Browser row expanded: Root/Simulation Studies/'
+
+# 1. Simulate on its Static tab; both studies solved with results off.
+mark
+workspace SIMULATE
+wait-log '^Ribbon tab shown: SIMULATE_STATIC$'
+wait-idle
+mark
+command simulate.solve
+wait-log '^Simulation solve Static1 started$' 60
+# Solved, or read from the results folder: the Docked pass opens the same
+# design after the Floating pass solved it, and only the results count.
+wait-log '^Simulation solved Static1: 1 load case[(]s[)], (solved|from the cache)$' 180
+wait-idle
+expect-no-log '^Simulation results shown: Static1'
+mark
+click-logged '^Ribbon tab SIMULATE_THERMAL at '
+wait-log '^Ribbon tab shown: SIMULATE_THERMAL$'
+wait-idle
+mark
+command simulate.solve
+wait-log '^Simulation solve Thermal1 started$' 60
+wait-log '^Simulation solved Thermal1: ' 180
+wait-idle
+expect-no-log '^Simulation results shown: Thermal1'
+
+# 2. Static1's eye: its stresses on its tab; Thermal1's eye turns it off.
+mark
+click-logged '^Browser eye Root/Simulation Studies/Static1 at '
+# The press on the eye itself first (the Browser's line), then its action.
+wait-log '^Eye click Root/Simulation Studies/Static1 [(]press[)]$'
+wait-log '^Simulation study eye Static1: on; results switch on$'
+wait-log '^Ribbon tab shown: SIMULATE_STATIC$'
+wait-log '^Simulation results shown: Static1 von_mises$'
+wait-log '^Browser study eyes: Static1 on$'
+wait-idle
+mark
+click-logged '^Browser eye Root/Simulation Studies/Thermal1 at '
+wait-log '^Eye click Root/Simulation Studies/Thermal1 [(]press[)]$'
+wait-log '^Simulation study eye Thermal1: on; results switch on$'
+wait-log '^Ribbon tab shown: SIMULATE_THERMAL$'
+wait-log '^Simulation results shown: Thermal1 temperature$'
+wait-log '^Browser study eyes: Thermal1 on$'
+wait-idle
+
+# 3. The results follow the tab: Static, Thermal, Static; the unsolved
+# Modal1 shows nothing, then Thermal its temperatures again.
+mark
+click-logged '^Ribbon tab SIMULATE_STATIC at '
+wait-log '^Ribbon tab shown: SIMULATE_STATIC$'
+wait-log '^Simulation results shown: Static1 von_mises$'
+wait-log '^Browser study eyes: Static1 on$'
+wait-idle
+mark
+click-logged '^Ribbon tab SIMULATE_THERMAL at '
+wait-log '^Ribbon tab shown: SIMULATE_THERMAL$'
+wait-log '^Simulation results shown: Thermal1 temperature$'
+wait-idle
+mark
+click-logged '^Ribbon tab SIMULATE_STATIC at '
+wait-log '^Ribbon tab shown: SIMULATE_STATIC$'
+wait-log '^Simulation results shown: Static1 von_mises$'
+wait-idle
+mark
+click-logged '^Ribbon tab SIMULATE_MODAL at '
+wait-log '^Ribbon tab shown: SIMULATE_MODAL$'
+wait-log '^Simulation results follow Modal1: none$'
+wait-log '^Simulation results shown: none$'
+wait-log '^Browser study eyes: none on$'
+wait-idle
+mark
+click-logged '^Ribbon tab SIMULATE_THERMAL at '
+wait-log '^Ribbon tab shown: SIMULATE_THERMAL$'
+wait-log '^Simulation results shown: Thermal1 temperature$'
+wait-log '^Browser study eyes: Thermal1 on$'
+wait-idle
+
+# 4. Hide Results: the eye and the switch off; a tab change shows nothing.
+mark
+command simulate.hide_results
+wait-log '^Simulation results switch: off by Hide Results$'
+wait-log '^Simulation results shown: none$'
+wait-log '^Browser study eyes: none on$'
+wait-idle
+mark
+click-logged '^Ribbon tab SIMULATE_STATIC at '
+wait-log '^Ribbon tab shown: SIMULATE_STATIC$'
+wait-idle
+sleep 500
+expect-no-log '^Simulation results shown: '
+
+# 5. The unsolved study's eye: its message, nothing else changes.
+mark
+click-logged '^Browser eye Root/Simulation Studies/Modal1 at '
+wait-log '^Eye click Root/Simulation Studies/Modal1 [(]press[)]$'
+wait-log '^Simulation study eye Modal1: no results$'
+wait-idle
+sleep 300
+expect-no-log '^Ribbon tab shown: |^Simulation results shown: |^Browser study eyes: '
+expect-never 'TestDriver: FAIL|Simulation solve [^ ]+ (refused|stopped)|Simulation results of [^ ]+ not (read|shown)'

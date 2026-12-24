@@ -121,17 +121,17 @@ commands and queries](#component-commands-and-queries).
 
 | Command | Fields | Result |
 |---|---|---|
-| `create_component` | `name` (optional; default the next `Component<n>`), `transform` (optional; default the identity), `activate` (default true), `policy` (optional: a preset name, built in (`hybrid`, `part`, `assembly`), stored by the project's design policy or the user's own, or an object of settings over the general defaults; the general defaults when left out; [Design policy](core.md#design-policy)) | `component`, `occurrence`, `name`; `placed_in`, `instead_of`, `placement_warning` when it went beside an active component that takes no components ([Design policy](core.md#design-policy)) |
+| `create_component` | `name` (optional; default the next `Component<n>`), `transform` (optional; default the identity), `activate` (default true), `policy` (optional: a preset name, built in (`hybrid`, `part`, `assembly`), stored by the project's design policy or the user's own, or an object of settings over the general defaults; the general defaults when left out; [Design policy](core.md#design-policy)) | `component`, `occurrence`, `name`; `placed_in`, `instead_of`, `placement_warning` when it went beside an active component that takes no components ([Design policy](core.md#design-policy)); `first` (true) when it is the only occurrence of the component it went into ([The first inserted occurrence grounded](#the-first-inserted-occurrence-grounded)) |
 | `components_from_bodies` | `bodies` (body uids) | `components`, one per body: `feature` (its `component_from_bodies`), `component`, `name` |
 | `activate_component` | `component` (uid or name; `C0` the root), `opening` (default false: one undo step; true: as the document opens, with no undo step and no new revision, see [Activating and renaming components](#activating-and-renaming-components)) | `component`; with `opening` also `previous`, the component that was active |
 | `rename_component` | `component` (uid or name), `name` (unique); or `formula` instead of `name` (not both): a text formula the name follows ([Names by formulas](core.md#names-by-formulas)) | `renamed_body`: `uid`, `name` of the body renamed with it, or null (always null with `formula`); with `formula` also `name` |
 | `ground_occurrence` | `occurrence`, `grounded` (default true; false frees it) | none |
-| `set_occurrence_visible` | `occurrence`, and `visible` or `expression` (one of the two): `expression` is a condition the occurrence is shown while it holds (`Holes = 'Yes'`, `w > 40 mm`), `""` removes it ([Bindings](core.md#bindings-values-from-expressions)) | none; undo step `Hide Plate:1` / `Show Plate:1`, with `expression` `Show Board:1 When` |
+| `set_occurrence_visible` | `occurrence`, and `visible` or `expression` (one of the two): `expression` is a condition the occurrence is shown while it holds (`Holes == 'Yes'`, `w > 40 mm`), `""` removes it ([Bindings](core.md#bindings-values-from-expressions)) | none; undo step `Hide Plate:1` / `Show Plate:1`, with `expression` `Show Board:1 When` |
 | `set_occurrence_transform` | `occurrence`, `transform`, `capture` (default false: its own placement; true: a `capture_position` feature at the marker) | `feature`: the capture, or null |
 | `copy_occurrence` | `occurrence`, `transform` (optional; default where the copied one is in its parent) | `occurrence`, `name` |
 | `paste_new` | `occurrence`, `transform` (optional; default where the copied one is in its parent) | `component`, `occurrence`, `name` |
 | `delete_occurrence` | `occurrence` | `deleted`: features; `notices` for the cut-scope exclusions it dropped. What a joint that goes with it placed stays where it is, a move of it on the timeline taken into account |
-| `insert_component` | `path` (a design file) or `library` (a library's component: `id`, `url` (left out: any installed library of that id), `rev` (a tag or a commit; left out: the newest installed), `component`, `config` (the row to start from; left out: the design's default row), `standard` (the standard it is named by when its row names several); [Library parts](linked-designs.md#library-parts)), `link` (default true: linked, read only; false: a copy of its design with its history), `transform` (default at the origin), `name` (default the file's name; a library's component: its designation), `base` (directory of relative paths), `mount` (placed by a mount frame instead of `transform`, [Mount frames](linked-designs.md#mount-frames)), `parameters` (linked with options: {option: a number (mm or rad), `true`/`false` for a boolean option (1/0), a text option's text, or an expression of this design's parameters}; `{}` still makes a component whose options can be set later; [Options of inserted components](parameters.md#options-of-inserted-components)), `config` (with `path`, linked: a row of the design's configuration table, alone (as `parameters: {}`) or with `parameters`; an unknown row is refused with the rows; not with `library`, whose row is `library.config`), `parts` (chosen parts of a design file: `occurrences`, paths from the design's root, and `bodies`, uids of its root's bodies; [Linked parts of a design](linked-designs.md#linked-parts-of-a-design); with `"link": false` a copy of those parts, [Copy and Paste of bodies between designs](solid-features.md#paste_bodies)), `copy_into_project` (default false: a linked file outside the project copied into it first, [Linked designs from outside the project](linked-designs.md#linked-designs-from-outside-the-project)), `show_origins` (the new component's origin and joint origins shown; left out: hidden for a library's component, shown for a design file's) | `component`, `occurrence`, `name`, `bodies` (the new component's), `frames` (its mount frames: `name`, `kind`, `joint`, `pitch`, `cells`, `footprint`, `feature` (the joint origin), `occurrence`), `joint` and `joint_name` (a mount placement's, else null), `mount` (what the placement did, as `mount_preview` answers); for a component with options (`parameters` or `config`) also `moves`, `refused` and `reused`; a link to chosen parts also `parts` (`occurrences`, `bodies`, `names`, as [Linked parts of a design](linked-designs.md#linked-parts-of-a-design) gives them); with `copy_into_project` also `copied` |
+| `insert_component` | `path` (a design file) or `library` (a library's component: `id`, `url` (left out: any installed library of that id), `rev` (a tag or a commit; left out: the newest installed), `component`, `config` (the row to start from; left out: the design's default row), `standard` (the standard it is named by when its row names several); [Library parts](linked-designs.md#library-parts)), `link` (default true: linked, read only; false: a copy of its design with its history), `transform` (default at the origin), `name` (default the file's name; a library's component: its designation), `base` (directory of relative paths), `mount` (placed by a mount frame instead of `transform`, [Mount frames](linked-designs.md#mount-frames)), `parameters` (linked with options: {option: a number (mm or rad), `true`/`false` for a boolean option (1/0), a text option's text, or an expression of this design's parameters}; `{}` still makes a component whose options can be set later; [Options of inserted components](parameters.md#options-of-inserted-components)), `config` (with `path`, linked: a row of the design's configuration table, alone (as `parameters: {}`) or with `parameters`; an unknown row is refused with the rows; not with `library`, whose row is `library.config`), `parts` (chosen parts of a design file: `occurrences`, paths from the design's root, and `bodies`, uids of its root's bodies; [Linked parts of a design](linked-designs.md#linked-parts-of-a-design); with `"link": false` a copy of those parts, [Copy and Paste of bodies between designs](solid-features.md#paste_bodies)), `copy_into_project` (default false: a linked file outside the project copied into it first, [Linked designs from outside the project](linked-designs.md#linked-designs-from-outside-the-project)), `show_origins` (the new component's origin and joint origins shown; left out: hidden for a library's component, shown for a design file's), `ground_first` (default false; the application's interactive inserts: a free placement into an active component with no occurrences yet is grounded as the base, [The first inserted occurrence grounded](#the-first-inserted-occurrence-grounded)) | `component`, `occurrence`, `name`, `bodies` (the new component's), `frames` (its mount frames: `name`, `kind`, `joint`, `pitch`, `cells`, `footprint`, `feature` (the joint origin), `occurrence`), `joint` and `joint_name` (a mount placement's, else null), `mount` (what the placement did, as `mount_preview` answers); for a component with options (`parameters` or `config`) also `moves`, `refused` and `reused`; a link to chosen parts also `parts` (`occurrences`, `bodies`, `names`, as [Linked parts of a design](linked-designs.md#linked-parts-of-a-design) gives them); with `copy_into_project` also `copied`; `first` (true) when it is a free placement into an active component that had no occurrences; `grounded` (`occurrence`, `name`) when `ground_first` grounded it |
 
 | Query | Fields | Result |
 |---|---|---|
@@ -229,9 +229,12 @@ commands and queries](#component-commands-and-queries).
 - **Renaming a component renames its body:** a component (not the root)
   with exactly one body at the marker whose name is still a default one
   (the generated `Body<n>`) gives the body its new name too, in the same
-  undo step, unless another body already has that name. A body the user
-  named is never renamed; once renamed with its component the body's name
-  is not a default one, so later renames leave it. The reply's
+  undo step, unless another body already has that name. So does a body
+  named as the component is now (the body took the
+  component's name when it was made, or was renamed with it): renaming
+  Bracket to Bracket2 renames its only body Bracket to Bracket2; not a
+  body a formula names, nor in a linked component. Any other name the user
+  gave a body is never renamed. The reply's
   `renamed_body` names it (null when no body was renamed), so the
   application refreshes the browser and the timeline without asking
   again.
@@ -265,7 +268,9 @@ commands and queries](#component-commands-and-queries).
   `core/model-api/src/classes.rs`). MCP runs it only so: a component of a
   library installed in MitCad, read from this computer and never fetched;
   `path`, `base`, `copy_into_project` and `parts` are refused, and so is a
-  library that is not installed. The `installed_libraries` query lists
+  library that is not installed (its refusal names the subscription that a
+  [library for subscribers](linked-designs.md#libraries-for-pro-and-enterprise-subscribers)
+  needs). The `installed_libraries` query lists
   what it can name; the `configure` query with `library` reads the options
   before, `set_component_parameters` changes them after.
 
@@ -4588,7 +4593,7 @@ parent. Tests: `core/model-tests/joints/src/motion_tests.rs`,
 - **A stopped motion's answer** has `contact`: `set`, `bodies` (each
   `body`, `name`, `occurrence` (path name), `path`), `fraction` (how far
   it went, 0 to 1; not for drags) and `message` (`stopped at contact:
-  Body2 (Pin:1) and Body3 (Wall:1) in Contact1`). `drive_joint` also
+  Pin (Pin:1) and Wall (Wall:1) in Contact1`). `drive_joint` also
   gives the message in `warnings` (a panel shows it) and keeps the value
   where it stopped as the joint's position (a number, not the expression
   given).
@@ -4940,8 +4945,9 @@ design assembled, the sum of the steps' seconds the view exploded.
   `delete_explode_view`, `explode_state`, `explode_placements`,
   `auto_explode`, `explode_parent_placements`, `explode_body_motions`,
   `explode_motion`; `DocState::prune_explode_views`, called after every
-  edit, `DocState::follow_explode_moved`, `follow_explode_into` and
-  `follow_explode_destination`), `core/model-api/src/explode.rs`,
+  edit, `DocState::follow_explode_moved`, `follow_explode_into`,
+  `follow_explode_destination` and `replace_explode_body`),
+  `core/model-api/src/explode.rs`,
   `core/model-api/src/drawings.rs` (`exploded`, `with_trails`),
   `core/model-api/src/analysis.rs` (`shown_by`, Measure).
 - Tests: `core.model.joints`
@@ -5098,7 +5104,10 @@ counts the placements checked. Each pair keeps `a`, `b` (body uids),
 `names` and `volume`; where a component places either body it adds
 `occurrences` (the two paths from the root by ids, `""` for a root body)
 and `occurrence_names` (the same by names), which tell two placements of
-one body apart. A design with only root bodies answers without
+one body apart. A pair whose overlap could not be computed is not in
+`pairs`; the answer names it in `uncomputed` ([Pairs whose overlap could
+not be computed](#pairs-whose-overlap-could-not-be-computed)). A design
+with only root bodies answers without
 `occurrences` and `occurrence_names`. The minimum volume counts as for
 any check, and a Cancel of the model job rejects it; where one rigid
 motion places every body checked (a design whose bodies are all in one
@@ -5766,6 +5775,8 @@ with the mock kernel's stand-in of the chain).
   length, or the chain's pulled length when that is longer, 2 % more,
   and twice its resting distance; a grabbed point is no pin), all of
   them while none is pinned: the chain cannot come nearer the others.
+  A body a step has had stays when fewer would do (a pin set again, a
+  grab let go), so that the set is not meshed again.
   They are meshed as the router meshes them but coarser for a thicker
   item (a deflection of a twentieth of its resting distance, 0.1 to
   0.5 mm).
@@ -5805,7 +5816,7 @@ let it hang again`.
 |---|---|---|
 | `flex.hang` | `flex` (the item's uid), `pins` (optional: the ids of the nodes that stay where they are; when left out, both ends and every node attached to a face, an edge, a point or a port: *Pins* in [How a hanging cable moves](#how-a-hanging-cable-moves)), `damping` (optional: 0 to 1, 0.5 when left out; *Damping* there) | the hanging item (below); an item that hung before is put back first. Refused without a direction of gravity (`set the direction of gravity first`), for a feature that is not a Flex item, an item not made (`the item has not been made; it can hang once it has a route`) or without a route (`the item has no route to hang from`), a section with no thickness, a pin that is no node of the item (`the item has no node n9`) and a damping outside 0 to 1 |
 | `flex.hang_step` | `seconds` (default 1/30, more than 0 and at most 10), `grab` (optional: `{"point": [x, y, z], "target": [x, y, z]}`, the point of the chain where the pointer took it and where the pointer is, finite numbers) | the hanging item after the step. With `grab`, the chain's point nearest to `point` at the first step that has one is pulled to `target` (no faster than half the resting distance per substep, and not into a body) at this step and every step after that has a `grab`, whatever its `point`; a step without one lets it go. A pinned point that is dragged stays pinned where it is left |
-| `flex.hang_set` | `pins` (the ids of the nodes pinned; the others let go), `length` (the item's length, mm, greater than zero), `damping` (0 to 1), one or more of them | the hanging item: a new length spreads the chain evenly along where it is, its pinned points where they are; a new damping holds it back from the next step on. Refused with none of them (`flex.hang_set takes pins, a length, a damping or more of them`), for a damping outside 0 to 1 (`the damping must be from 0 to 1, got 1.5`) and for a length not greater than zero |
+| `flex.hang_set` | `restart` (true: let hang again from its route), `pins` (the ids of the nodes pinned; the others let go), `length` (the item's length, mm, greater than zero), `damping` (0 to 1), one or more of them | the hanging item: `restart` puts the chain back along the route it was let hang from, still, each node where it was there, before the others given; its pins, length and damping stay (the panel's Drop Again); a new length spreads the chain evenly along where it is, its pinned points where they are; a new damping holds it back from the next step on. Refused with none of them (`flex.hang_set takes a restart, pins, a length, a damping or more of them`), for a damping outside 0 to 1 (`the damping must be from 0 to 1, got 1.5`) and for a length not greater than zero |
 | `flex.hang_lock` | | as the `flex.*` commands (`flex`, `nodes`, `length`, `warnings`) and `deviation` (mm: the farthest the chain is from the route through the nodes); one undo step `Edit Flex1`. Refused (the item still hangs) when the kept nodes are not a valid item or the item is not made whole along them ([Locking a hanging cable](#locking-a-hanging-cable)) |
 | `flex.hang_cancel` | | `cancelled`: whether an item hung; the item is put back as it was and the design is not changed |
 
@@ -5817,6 +5828,7 @@ let it hang again`.
 {"cmd": "flex.hang", "flex": "F7", "pins": ["n1", "n4"], "damping": 0.6}
 {"cmd": "flex.hang_step", "grab": {"point": [40, 0, 10], "target": [40, 20, 30]}}
 {"cmd": "flex.hang_set", "length": 320}
+{"cmd": "flex.hang_set", "restart": true}
 ```
 
 The hanging item, points in the item's component's coordinates (as the
@@ -6163,3 +6175,291 @@ Angle 90°; the refusals; the design file, an edit, a design saved before;
 Replace Component, Reparent, a linked design read again and its
 envelope; a design linked with its components), the UI test
 ui-joint-face-offsets (tools).
+
+## An occurrence's origin drawn by its eye
+
+Each occurrence's Origin folder in the application's Browser has an eye:
+on, the application draws that component's origin (point,
+axes and planes) pale where the occurrence places it, whatever component
+is active, Root included, so that a component's origin can be seen while
+positioning it in an assembly. It is not picked in the view (a click
+takes what lies behind it); the folder's rows pick the origin as before.
+Display state the design keeps, per occurrence path, off by default; each
+change is one undo step that recomputes nothing.
+
+| Command | Fields | Result |
+|---|---|---|
+| `set_occurrence_origin_visible` | `occurrence` (its path from the root by uids or names, `O1/O4` or `Arm:1/Pin:2`, or its uid or name while it is placed in one place only), `visible` (true or false) | `{}`; one undo step `Show Origin of A:1` (`Hide Origin of A:1`; a path's names joined by `/`), none when it is so already |
+
+```json
+{"cmd": "set_occurrence_origin_visible", "occurrence": "O1", "visible": true}
+{"cmd": "set_occurrence_origin_visible", "occurrence": "Arm:1/Pin:2", "visible": false}
+```
+
+- **Per occurrence path.** A component placed in a subassembly that is
+  placed twice has two paths (`O1/O2`, `O3/O2`), each with its eye. An
+  occurrence given by its uid or name alone that is placed in more than
+  one place is refused (`the occurrence is placed in more than one place:
+  give its path from the root`), as one that is not there (`there is no
+  such occurrence`); the root is refused too (`the design's own origin
+  has the Origin folder's light bulb: give an occurrence`), whose origin
+  `set_origin_visible` shows.
+- **What else decides.** The model keeps the eye only; the application
+  draws the origin while View › Show › Origins shows origins (in the whole
+  design and in the occurrences on the path, `set_view_show`), the root's
+  Origin folder is shown (`set_origin_visible`), the component's own
+  origins are shown (`set_folder_visible`, folder `origins`), the
+  occurrence and those above it are shown and Isolate keeps it. While the
+  component is the active one its origin is drawn as before, at the
+  occurrence where its sketches are shown, whatever its eyes say.
+- **The `document` query** gives `display.occurrence_origins`: the paths
+  by uids of the occurrences whose eye is on and that are still in the
+  design (left out when none). A deleted or reparented occurrence's eye
+  is left out, and an undo that brings the occurrence back brings it
+  back. Saved in the design file under `display.occurrence_origins`; a
+  design saved before has none. The application allows the command in a
+  read-only document.
+
+Code: `core/model/src/document/occurrence_origins.rs`
+(`set_occurrence_origin_visible`, `occurrence_origins_shown`),
+`core/model/src/document/display.rs` (`DisplayState::occurrence_origins`),
+`core/model-api/src/occurrence_origins.rs`; the application's
+`app/browser/ComponentOrigin.cpp` (`drawnByEye`). Tests:
+`core/model-tests/api/src/occurrence_origin_eye_6001_tests.rs`,
+`app/tests/component_origin.cpp`, the UI test ui-component-origin
+(tools).
+
+## Ground first component
+
+Preferences › Design › Ground first component (off by default) grounds the first component of a design, so that it is not
+dragged away from the design origin by mistake. Two places use it:
+
+- **A new design** made with it starts with its Component1:1 grounded,
+  as its initial state: no undo step, not modified, and still as empty as
+  a new design (`has_content` is false, so an import into it asks
+  nothing). The presets that start with the root alone
+  (Assembly, Component, Drawing Only, an own preset) have nothing to
+  ground. The model: `Document::new_design_start(kernel, length, start,
+  display, ground_first)` and `file::empty_design_start(length, start,
+  display, ground_first)`; the bridge's `new_design_document_with(unit,
+  preset, sketch_display, ground_first)`; a project's `new_design` with
+  `ground_first: true` ([Folders and designs](documents.md#folders-and-designs);
+  refused with `text`, and when it is not true or false).
+- **Commands**: with `Document::set_ground_first_component(true)`, an
+  edit that places a new occurrence in the root while the root held no
+  occurrence before it grounds that occurrence (the first, by uid, when
+  it places several) in the edit's own undo step: `create_component`
+  (New Component, also the Browser's), a feature's New Component
+  operation, `insert_component` (a file or a library component), and any
+  other edit that places one there. One undo step takes back both. An occurrence
+  the edit only moved into the root, one placed beside another occurrence
+  of the root or inside another component, and every later one stay as
+  they are. `ground_occurrence` frees it as any other.
+- **Not the Build tab's commands** (`build_place` and the other `build_…`
+  commands, `add_casework`, `add_gear_drive`): they ground what they place
+  by their own rule, the flag on or off
+  (`Document::with_own_grounding`). The first part placed without
+  `at.geometry` is grounded; one on a plane, a point or a face is held by
+  its joint and follows it; a timber frame, a casework and a gear drive
+  are not grounded.
+
+The flag is runtime context of the document (`ground_first_component`),
+never saved or undone, off by default. The application sets it for the
+whole process with the bridge's `set_ground_first_component(on)` (at
+start and when the preference changes); each document `command` then
+takes it, except a file's import (`import_f3d` and the others the memory
+guard knows as imports, and `import_file`), which replays the file's
+design as it is. Opened designs are not changed by it.
+
+```json
+{"cmd": "new_design", "path": "Bracket.mitcad", "units": "mm", "ground_first": true}
+```
+
+A move of the grounded occurrence is refused as for any grounded one
+(`Component1:1 is grounded`).
+
+Code: `core/model/src/document/policy.rs` (`DocState::new_design_start`,
+`DocState::ground_first_placed`, `Document::set_ground_first_component`,
+`Document::with_own_grounding`), `core/model/src/document.rs`
+(`apply_inner`), `core/model-api/src/dispatch.rs`, `core/ffi/src/lib.rs`
+(`set_ground_first_component`, `new_design_document_with`),
+`core/vcs/src/projects/operations.rs` (`new_design`); the application's
+`GeneralSettings::groundFirstComponent` (`app/framework/AppSettings.hpp`,
+the setting `documents/groundFirstComponent`) and
+`applyGroundFirstComponent` (`app/framework/DocumentSession.hpp`). Tests:
+`core/model-tests/assembly/src/ground_first_component_6033_tests.rs`,
+`core/model-tests/build-frames/src/own_grounding_6108_tests.rs`,
+`core/vcs/src/tests/folders.rs`
+(`a_new_design_can_start_with_its_first_component_grounded`),
+`app/tests/new_design_preset.cpp` (`groundFirstTests`),
+`app/tests/settings_transfer.cpp`.
+
+## The first inserted occurrence grounded
+
+The first component a person inserts into an empty assembly is grounded
+as the base the rest is joined to: `insert_component` with
+`"ground_first": true`, which the application's inserts send (Insert
+Component of one design or several, a design dropped in, a file imported
+into the design, From an Open Design…, Insert from Library, Place
+Component's drop-in, Insert from Community). Scripts and agents that
+leave it out place as before.
+
+- **When.** The placement is free (no `mount`; a mount's placement is its
+  joint's) and the active component has no occurrences placed directly in
+  it, hidden ones included: the Root of an Assembly design, Component1 of
+  a Hybrid design, an empty subassembly, also after its last occurrence
+  was deleted. An occurrence that was ungrounded still counts, so
+  Unground never brings the grounding back; a refused or canceled insert
+  changes nothing and the next one is still the first.
+- **What.** Only the insert's own occurrence, where the insert put it (at
+  its `transform`), as `ground_occurrence` grounds it; the other parts of
+  a library design of several parts, the occurrences inside the source and
+  their grounding stay as they came. Another occurrence of a component the
+  design has (a reused one) qualifies the same way.
+- **One step.** The grounding is part of the insert's undo step and keeps
+  its label: undo takes both back, redo brings both. The design file
+  stores it as any grounding (`grounded`), so saving and opening keep it
+  and a later Unground; opening a design grounds nothing.
+- **Answer.** `first` (true) for a free placement into a component that
+  had no occurrences, with or without `ground_first`; `grounded`
+  (`occurrence`, `name`, the Browser's name such as `Base:1`) when
+  `ground_first` asked for it and it is grounded: by that, or by the flag of
+  [Ground first component](#ground-first-component), which grounds the
+  root's first occurrence in the insert's own edit. An insert without
+  `ground_first` and a mount's placement have no `grounded`, whatever the
+  flag. `create_component` answers `first` too when the new component's
+  occurrence is the only one where it went: Component from Web, which
+  places a download with Move/Copy first, grounds it with
+  `ground_occurrence` once it is placed and joins that to the insert's step
+  when nothing came between. One the flag grounded is freed in that step
+  before Move/Copy starts, so that its placement joins the step too.
+
+The application says it once, as information: “Base:1 is grounded as the
+base. To free it, choose Unground in the Browser.” A later insert, a
+refused or canceled one and a Ground from the Browser say nothing.
+
+Code: `core/model/src/document/first_ground.rs`
+(`Document::first_insert_placement`, `Document::ground_first_placement`,
+`Document::is_first_placement`), `run_component_command`
+(`core/model-api/src/components.rs`), `MainWindow::showGroundedBase`
+(`app/MainWindow.cpp`). Tests: `first_ground_5831_tests` and
+`first_ground_preference_6175_tests` (`core/model-tests/assembly`), the UI
+test `ui-ground-first-insert` (the message), the joint cases in `joint_tests` and
+`linked_sketch_drag_3596_tests` (`core/model-tests/joints`).
+
+## Asking before moving components off assembly constraints
+
+A constraint set places its components where it is in the timeline, and a
+later placement may move them off it by design ([Constraint rows a later
+feature moves off](#constraint-rows-a-later-feature-moves-off)). The
+application asks before such a change is kept: while the document asks,
+a change whose result would move a row off that holds now is refused
+before anything changes (the design, its results, undo and redo stay as
+they were), and the rows are kept for the question. Off in a new
+document: scripts, the command line, MCP's headless server and importers
+are never asked, and keep every change as before.
+
+**Which changes.** Every change that is computed and kept goes through
+the same check after the movement level and the design policies
+([Movement levels of components](#movement-levels-of-components)), which
+refuse first: a new or edited Move of occurrences, a parameter edit a
+Move's value follows, Capture Position, `set_occurrence_transform`,
+moves of nested occurrences (a row of the root on parts of a
+subassembly) and the members a rigid group takes along. A row is asked
+about when it holds before the change at the marker, does not hold after
+it, a later placement moved it off (its `moved_off_by`), and its set's
+definition is the same in both. Never asked: a move along a direction the
+row leaves free or of both sides together (the row still holds), a row
+that did not hold before (moved off already, failed) or one the change
+puts back, a set the change adds or edits, a placement kept before that
+the change only brings back (the marker rolled forward past it, the
+feature no longer suppressed), a copy, a pose, a preview, `drive_joint`
+(motion along a joint), undo, redo and reopening.
+
+| Command | Fields | Result |
+|---|---|---|
+| `set_constraint_questions` | `ask` (true: refuse such a change until it is confirmed) | the query's answer; no undo step, not saved (Internal: the application's) |
+| `break_constraints` | `command`: the change asked about, one command object (not an array, not another `break_constraints`) | the command's own answer; kept as that command, one undo step, the sets warning as before (Internal: the user's Continue) |
+
+| Query | Fields | Result |
+|---|---|---|
+| `constraint_question` | none | `ask`; `breaks`, the rows the last command (when it was refused for them) would have moved off, in timeline order of the sets: `set`, `set_name`, `component` and `component_name` (the set's), `row` (from 1), `type` (the row's stored key, as `insert_axis`), `by` and `by_name` (the feature that moves it off, the change's new one too), `occurrences` (the moved occurrences' names from the set's component) and `paths` (their uids, `O2/O5`); `message` while there are any |
+
+The refusal says it in words, without names: "Keeping this change would
+move components off 2 rows of assembly constraints that hold now: a
+constraint does not follow the moves after it. Confirm the change to keep
+it anyway." The rows are forgotten at the next command.
+
+The two profiles of the example in [Constraint rows a later feature moves
+off](#constraint-rows-a-later-feature-moves-off), lined up by Constraint1
+and held apart by Constraint2: the Move below is refused with that
+message, the query names both sets, and `break_constraints` keeps it.
+
+```json
+{"cmd": "set_constraint_questions", "ask": true}
+{"cmd": "add_feature", "component": "Frame",
+ "def": {"type": "move_occurrence", "occurrences": ["O3"],
+         "transform": {"type": "translate_xyz", "x": 145, "y": -200, "z": 0}}}
+{"query": "constraint_question"}
+→ {"ask": true, "message": "This change moves components off 2 rows of assembly constraints that hold now.",
+   "breaks": [{"set": "F4", "set_name": "Constraint1", "row": 1, "type": "align",
+               "component": "C1", "component_name": "Frame", "by": "F6", "by_name": "Move2",
+               "occurrences": ["Second:1"], "paths": ["O3"]}, …]}
+{"cmd": "break_constraints", "command": {"cmd": "add_feature", "component": "Frame", "def": {…}}}
+→ {"uid": "F6", "name": "Move2", …}
+```
+
+The application tells the document to ask (app/COMMANDS.md, "Asking before
+moving components off assembly constraints") and shows the question;
+Continue sends `break_constraints`.
+
+Code: `core/model/src/document/constraint_questions.rs`
+(`Document::set_constraint_questions`, `question_constraint_breaks`, called
+in `apply_inner` before a change is kept, `ConstraintBreak`),
+`core/model-api/src/constraint_questions.rs`. Tests:
+`constraint_questions_5818_tests` (`core/model-tests/joints`, the mock
+kernel).
+
+## Pairs whose overlap could not be computed
+
+The `interference` query ([Interference
+checks](#interference-checks)) answers for every pair it can. A pair is
+one it could not compute when its boolean fails, or when the common
+volume comes out empty although a point lies more than 0.002 mm inside
+both bodies. Both are answered the same way, and the other pairs are
+still checked and listed:
+
+```json
+{"bodies": 3,
+ "pairs": [{"a": "F2.b0", "b": "F4.b0", "names": ["Body1", "Body2"], "volume": 500.0}],
+ "uncomputed": [{"a": "F4.b0", "b": "F6.b0", "names": ["Body2", "Body3"]}],
+ "warning": "The overlap of Body2 and Body3 could not be computed: they are not known to be clear of each other."}
+```
+
+- `uncomputed` has the fields of `pairs` without `volume` (`occurrences`
+  and `occurrence_names` where a component places either body). It is
+  there only when there is such a pair, so an answer without it is
+  complete. Empty `pairs` beside `uncomputed` do not mean that the bodies
+  are clear of each other.
+- `warning` names the two bodies of each such pair, a body of a component
+  with its occurrence (`Body1 (Pin:2)`). The warning about a check of the
+  whole design over more than 1000 pairs follows it when both apply.
+- The text form (`mitcad-cli`'s analysis output) ends with the same
+  warning.
+- A script's expectation of an `interference` answer that gives `pairs`
+  and no `uncomputed` fails when the answer has `uncomputed`.
+- What needs every pair's answer is refused instead (`the overlap of two
+  of the bodies could not be computed`): the `analysis_shape` request
+  `interference`, the `assembly_path` query, and the folded sheet's check
+  of an extended edge against the body.
+
+The application lists the other pairs and shows a warning that names
+these ([app/COMMANDS.md](../../../../app/COMMANDS.md), "Interference:
+pairs whose overlap could not be computed").
+
+Code: `Kernel::interference_check` and `Kernel::interferences`, which
+fails for such a pair (`core/model-base/src/kernel.rs`),
+`interference_json` and `uncomputed_warning`
+(`core/model-api/src/analysis.rs`), `analysis::check_interferences`
+(`geometry/analysis/src/interference.cpp`). Tests: `core.model`
+(`core/model-tests/analysis/src/interference_uncomputed_6392_tests.rs`).

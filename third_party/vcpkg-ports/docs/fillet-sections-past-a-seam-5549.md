@@ -105,7 +105,9 @@ whose trace has the line gets a note in the check's output, not a failure:
 sections after a piece with the rational ones (two forms across the seam,
 mitcad#5859)`. So every corpus check searches the corpus for the opposite
 order. A design with the note is the case to make both pieces one form in
-the real walk for; until a check shows one, none is known.
+the real walk for. None of the 85 designs searched by 23.12.2026 has it
+(one more, in the lab queue, is not searched:
+[the result](opencascade-patch-tests.md#5549)).
 
 In OCCT alone (the lab case 5859-rim-rounding-seam-forms-trace-alone, the
 synthetic body above with only the new trace set): with the hole's seam

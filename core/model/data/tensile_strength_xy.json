@@ -1,0 +1,22 @@
+{
+  "about": "Tensile strengths of printed parts along their layers, the material's own strength in a Print Strength study, by entry id. MitCad's own data (MIT licence): each value a public source's, as it gives it, from specimens printed with 100 % infill and pulled along the layers, of the same sheet as the strength across them (tensile_strength_z.json). The entries' tensile_strength is the raw plastic's, higher by 20 to 40 %. An entry no public source was found to give a value for is listed as missing; none is guessed.",
+  "property": "tensile_strength_xy",
+  "unit": "MPa",
+  "sources": {
+    "polymaker-polylite-abs-1": "Polymaker - PolyLite ABS technical data sheet V5.5 (file PolyLite_ABS_TDS_EN_V5.4.pdf), Tensile strength (X-Y), ISO 527, GB/T 1040, specimens printed with 2 shells, 3 top and bottom layers and 100 % infill, https://cdn.shopify.com/s/files/1/0548/7299/7945/files/PolyLite_ABS_TDS_EN_V5.4.pdf",
+    "polymaker-polylite-asa-1": "Polymaker - PolyLite ASA technical data sheet V6.0 (file PolyLite_ASA_TDS_EN_V5.4.pdf), Tensile strength (X-Y), ISO 527, GB/T 1040, specimens printed with 2 shells, 3 top and bottom layers and 100 % infill, https://cdn.shopify.com/s/files/1/0548/7299/7945/files/PolyLite_ASA_TDS_EN_V5.4.pdf",
+    "polymaker-polylite-pla-1": "Polymaker - PolyLite PLA technical data sheet V5.4, Tensile strength (X-Y), ISO 527, GB/T 1040, specimens printed with 2 shells, 3 top and bottom layers and 100 % infill, https://cdn.shopify.com/s/files/1/0548/7299/7945/files/PolyLite_PLA_TDS_EN_V5.4.pdf",
+    "polymaker-polymax-petg-1": "Polymaker - PolyMax PETG technical data sheet V5.4, Tensile strength (X-Y), ISO 527, https://cdn.shopify.com/s/files/1/0548/7299/7945/files/PolyMax_PETG_TDS_EN_V5.4.pdf"
+  },
+  "values": {
+    "3dprinting/abs/default": {"value": 33.4, "source": "polymaker-polylite-abs-1"},
+    "3dprinting/asa/default": {"value": 43.8, "source": "polymaker-polylite-asa-1"},
+    "3dprinting/pla/default": {"value": 52.3, "source": "polymaker-polylite-pla-1"},
+    "3dprinting/petg/default": {"value": 37.9, "source": "polymaker-polymax-petg-1"}
+  },
+  "missing": [
+    "3dprinting/hips/default",
+    "3dprinting/nylon/default",
+    "3dprinting/polycarbonate/default"
+  ]
+}

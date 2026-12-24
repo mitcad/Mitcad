@@ -27,7 +27,6 @@ $design = Join-Path $work 'cylinder.mitcad'
 if ($LASTEXITCODE -ne 0) { Ui-Fail 'the cylinder and its sketch were not made' }
 $env:MITCAD_TEST_WORK = $work
 $env:MITCAD_TEST_STEP_MS = '100'
-$env:MITCAD_LOG_PICKS = '1'
 $env:MITCAD_TEST_INPUT = Join-Path $PSScriptRoot 'ui-scripts/extrude-cylinder-face.mitcad-ui'
 Ui-StartApp 'extrude-cylinder-face' @('--ui=qt', '--no-mcp', '--open', $design)
 $null = $script:UiProcess.Handle

@@ -81,6 +81,7 @@
 #include "../build/ListPages.hpp"
 #include "../printing/PaperPrint.hpp"
 #include "../framework/Command.hpp"
+#include "../framework/BackgroundCheck.hpp"
 #include "../framework/CommandLayout.hpp"
 #include "../framework/DialogFolders.hpp"
 #include "../framework/Dialogs.hpp"
@@ -89,6 +90,8 @@
 #include "../platform/NativeDialogs.hpp"
 #include "../framework/AppSettings.hpp"
 #include "../framework/DesignSwitch.hpp"
+#include "../framework/DesignTags.hpp"
+#include "../framework/DocumentSession.hpp"
 #include "../files/BoardModelFolders.hpp"
 #include "../files/IamMissingFiles.hpp"
 #include "../files/NewDesignPreset.hpp"
@@ -112,10 +115,15 @@
 #include "../framework/LengthUnits.hpp"
 #include "../framework/PanelTree.hpp"
 #include "../framework/PreferencesPageLayout.hpp"
+#include "../framework/PreferencesPageList.hpp"
+#include "PreferencePages.hpp"
 #include "../framework/PreferenceLinks.hpp"
+#include "../framework/Application.hpp" // keepFieldWheelHandling (mitcad#5804)
+#include "../framework/ToolVariants.hpp" // Remember and Share variants (mitcad#5804)
 #include "../framework/PreferencesSearch.hpp"
 #include "../framework/CommandSearch.hpp"
 #include "../framework/CompactView.hpp"
+#include "CubeBodyKeep.hpp"
 #include "CubePlace.hpp"
 #include "QuickSnapshot.hpp"
 #include "PanelLayoutsPreference.hpp"
@@ -137,6 +145,9 @@
 // MitCad Cloud on or off (mitcad#2322).
 #include "../cloud/CloudConsent.hpp"
 #include "../cloud/CloudPreferences.hpp"
+#include "../cloud/SettingLocks.hpp"
+#include "../cloud/SettingsSync.hpp"
+#include "../cloud/SyncPreferences.hpp"
 #include "../cloud/CloudLinks.hpp"
 // View > Rendered (mitcad#32).
 #include "../render/RenderBatch.hpp"
@@ -159,6 +170,8 @@
 #include "../sketch/SketchFieldStyle.hpp"
 // The Suppliers page: the shops of the product links (mitcad#950).
 #include "../library/SupplierPreferences.hpp"
+// My Part Numbers on the same page (mitcad#6168).
+#include "../library/MyPartNumbers.hpp"
 // Preferences › AI Assistants › Agents may resolve comments (mitcad#1119).
 #include "Comments.hpp"
 // General: ask to activate the component of a picked face (mitcad#960).
@@ -169,6 +182,8 @@
 // the active one (mitcad#1856).
 #include "../browser/JointHolderQuestion.hpp"
 #include "../commands/JointNaming.hpp"
+// Preferences › Assembly › Warn when no component is grounded (mitcad#6027).
+#include "../browser/GroundedWarning.hpp"
 // General: show the version in the view (mitcad#1209).
 #include "VersionWatermark.hpp"
 #include "OriginPreference.hpp"
@@ -192,9 +207,15 @@
 #include "ShadedBrightnessPreference.hpp"
 // General: the operation a new Extrude starts with (mitcad#2164).
 #include "../framework/ExtrudeStartPreference.hpp"
+// Graphics: the GPU for simulation (mitcad#3282).
+#include "../simulate/SimulationPreferences.hpp"
 #include "../framework/DefaultDistance.hpp"
 #include "../framework/MessageBandHints.hpp"
+#include "../framework/MessageBandTime.hpp"
 #include "../framework/SelectionCardFields.hpp"
+#include "../framework/ModelShapes.hpp"
+
+#include <gp_Trsf.hxx>
 
 namespace mitcad {
 namespace {
@@ -378,129 +399,27 @@ QString navigationName(const NavigationSettings& settings) {
   return schemeName(settings.scheme);
 }
 
-// The pages of Preferences (mitcad#25) in their order, each also a command
-// (`tools.preferences.<id>`, "Preferences: <name>") that the command search
-// finds by the page's settings.
-struct PreferencePage {
-  const char* id;
-  const char* name;
-  // Separated by spaces; an underscore is a space within a keyword, so
-  // that the search finds a phrase ("quick_access_toolbar" for "quick
-  // access", mitcad#1189).
-  const char* keywords;
-};
-
-const PreferencePage kAllPreferencePages[] = {
-    {"general", QT_TRANSLATE_NOOP("View", "General"),
-     "autosave recovery activate component ask picked face units inch new design "
-     "browser features used sketches consumed language tolerance import temperature fahrenheit celsius "
-     "tabs windows open_designs folder version native macos extrude operation new_body join cut automatic "
-     "save new_design computer project remote remember decimal decimals places precision resolution "
-     "hold ctrl hide preview lock locks read-only shared_folder quick_snapshot snapshot png jpeg jpg"},
-    {"navigation", QT_TRANSLATE_NOOP("View", "Navigation"),
-     "mouse mapping preset orbit pan zoom scheme shortcuts bindings custom trackpad 3d_mouse space speed arrow key "
-     "step orbit_center cursor constrained reverse smooth transitions scroll turntable turntable_speed spin"},
-    {"display", QT_TRANSLATE_NOOP("View", "Display"),
-     "camera perspective orthographic orientation view cube projection follow background environment render device gpu cuda worker optix ghost inactive components pick priority layout docked floating browser background rows card "
-     "focal_length lens field_of_view anaglyph stereo "
-     "quick_access_toolbar quick-access toolbar theme dark light mode colour color scheme "
-     "menu_bar menus hamburger origin_planes origin planes axes size screen model millimetres corner centred "
-     "font text_size icon_size interface_size style toolbar_labels selection_color line_width corners dots "
-     "drawings small_circles circles boost navigation_bar "
-     "drafting classic_selection crossing grips model_space_background sheet_paper around_the_sheet "
-     "plane_names names labels xy xz yz "
-     "selection_card lines totals total_length mass material "
-     "light lights lighting light_sources main_light backlight fill_light ambient_light ambient intensity "
-     "illumination shading triangular horizontal_angle vertical_angle preview "
-     "screen_size calibrate calibration ruler real_size zoom_to_scale"},
-    {"cache", QT_TRANSLATE_NOOP("View", "Cache"), "results memory disk diagnostics clear folder computed"},
-    // Git remotes (the key stays "cloud" for the kept page; MitCad Cloud is
-    // its own page, mitcad_cloud).
-    {"cloud", QT_TRANSLATE_NOOP("View", "Git"),
-     "git remote sync push fetch version control author email name mqtt live broker brokers known "
-     "git_program sign_out"},
-    {"updates", QT_TRANSLATE_NOOP("View", "Updates"), "release channel pre-release check start-up startup manual now"},
-    {"print", QT_TRANSLATE_NOOP("View", "3D Print"), "slicer printing open_in program"},
-    // The debug log (mitcad#269).
-    {"diagnostics", QT_TRANSLATE_NOOP("View", "Diagnostics"),
-     "debug log logging trace problem report log_folder privacy"},
-    // Texture folders for Edit Appearances (mitcad#315).
-    {"textures", QT_TRANSLATE_NOOP("View", "Textures"),
-     "texture folders maps materials appearance images internet online"},
-    // The folders for designs, which AI assistants save to and open from
-    // (mitcad#402).
-    {"agents", QT_TRANSLATE_NOOP("View", "AI Assistants"),
-     "mcp agent agents ai folders save open connection assistant assistants designs codex claude comments resolve "
-     "chat history api key endpoint approvals timeout custom_agent"},
-    // Folders of font files for sketch text (mitcad#473).
-    {"fonts", QT_TRANSLATE_NOOP("View", "Fonts"), "font folders text ttf otf woff typeface"},
-    // The first dimension scales the sketch (mitcad#860).
-    // Click adds to the selection in sketches (mitcad#1403).
-    // Esc leaves an unchanged sketch (mitcad#1623).
-    // Show profiles when a sketch opens (mitcad#1670).
-    // Hide a sketch when a feature uses it (mitcad#2393).
-    // Apply Fit on sketch edit and Fit zoom (mitcad#3214).
-    // Fade bodies (mitcad#3236).
-    // Show viewport size (mitcad#3234).
-    // Trailing zeros of new designs' sketch lengths and angles, and the
-    // angles' places (mitcad#3618).
-    // Show Autoselect after sketching (mitcad#3797).
-    // Link projected geometry by default (mitcad#3836).
-    // Add constraints while drawing (mitcad#4341).
-    // Keep the selection after a constraint (mitcad#4537).
-    // Value field width (mitcad#5161).
-    {"sketch", QT_TRANSLATE_NOOP("View", "Sketch"),
-     "sketch dimension first scale proportion drawn size click select selection add ctrl multiple "
-     "esc escape leave exit finish unchanged profile profiles shade shading project edges face "
-     "hide hidden show shown visible visibility used extrude feature eye "
-     "fit zoom frame framing percent percentage fade faded faint transparent transparency bodies body "
-     "viewport width height extent span decimal decimals places precision trailing zeros trim angle angles "
-     "autoselect automatic groups card popup projected projection link linked follow source "
-     "constraint constraints auto_constraint auto_constraints autoconstraint inference inferred snap snaps "
-     "drawing free unconstrained "
-     "keep kept deselect deselected clear cleared "
-     "value field fields textbox dimensioning dynamic character characters narrow narrower wide grow"},
-    // The suppliers' shops: the region of the product links and the shops
-    // the Supplier filters start with (mitcad#950).
-    {"suppliers", QT_TRANSLATE_NOOP("View", "Suppliers"),
-     "supplier suppliers shop shops region country product link links part number filter buy"},
-    // Joints whose picks lie under another component than the active one
-    // (mitcad#1856). The folders searched for an assembly's missing files
-    // (mitcad#2658). Circuit boards' 3D model folders (mitcad#3110).
-    // Component activation action (mitcad#3417). Joints and motion links
-    // named after their type (mitcad#5485).
-    {"assembly", QT_TRANSLATE_NOOP("View", "Assembly"),
-     "assembly joint joints rigid_group constraint component active holds picks ask "
-     "missing files search folders iam import locate circuit board pcb 3d_model model variable "
-     "activation activate collapse expand fold unfold browser rows previous target "
-     "name names naming rename type kind motion_link motion_links"},
-    // MitCad Cloud on or off, the account and the terms (mitcad#2322).
-    {"mitcad_cloud", QT_TRANSLATE_NOOP("View", "MitCad Cloud"),
-     "mitcad_cloud connect turn_on turn_off account sign_in sign_out service terms privacy feedback online "
-     "upload"},
-    // MitCad links: Open in MitCad on MitCad Cloud's pages (mitcad#2403).
-    {"links", QT_TRANSLATE_NOOP("View", "Links"),
-     "links link open_in_mitcad mitcad_cloud community web browser ask confirmation dont_ask"},
-};
-
-// The pages Preferences shows, in their order: every page, MitCad Cloud's
-// and the MitCad links' only where MitCad Cloud is available
-// (mitcad#2988, cloudAvailable(); fixed for the run, so that a page's row
-// is the same everywhere).
+// The pages of Preferences (mitcad#25) in their order, under their groups
+// (mitcad#5812, view/PreferencePages: the pages, their sections and where
+// each setting is shown), each also a command (`tools.preferences.<id>`,
+// "Preferences: <name>") that the command search finds by the page's
+// settings. The pages Preferences shows: every page, MitCad Cloud's, Sync
+// and the MitCad links' only where MitCad Cloud is available (mitcad#2988,
+// cloudAvailable(); fixed for the run, so that a page's row is the same
+// everywhere).
 const std::vector<PreferencePage>& preferencePages() {
-  static const std::vector<PreferencePage> pages = [] {
-    std::vector<PreferencePage> shown;
-    const bool cloud = cloudAvailable();
-    for (const PreferencePage& page : kAllPreferencePages) {
-      const QLatin1String id(page.id);
-      if (!cloud && (id == QLatin1String("mitcad_cloud") || id == QLatin1String("links"))) {
-        continue;
-      }
-      shown.push_back(page);
-    }
-    return shown;
-  }();
+  static const std::vector<PreferencePage> pages = preferencePagesShown(cloudAvailable());
   return pages;
+}
+
+// The index of a page in preferencePages(), -1 for none.
+int preferencePageIndex(const QString& id) {
+  for (int i = 0; i < int(preferencePages().size()); ++i) {
+    if (id == QLatin1String(preferencePages()[std::size_t(i)].id)) {
+      return i;
+    }
+  }
+  return -1;
 }
 
 // The pages whose list takes the page's height: the folder lists
@@ -514,13 +433,7 @@ bool pageFills(const char* id) {
 
 // A page's keywords as the command search and Preferences' search take
 // them (an underscore is a space within a keyword).
-QStringList pageKeywords(const PreferencePage& page) {
-  QStringList keywords = QString::fromLatin1(page.keywords).split(QLatin1Char(' '), Qt::SkipEmptyParts);
-  for (QString& keyword : keywords) {
-    keyword.replace(QLatin1Char('_'), QLatin1Char(' '));
-  }
-  return keywords;
-}
+QStringList pageKeywords(const PreferencePage& page) { return preferencePageKeywords(page); }
 
 // The name of a page of preferencePages(), in the interface's language.
 QString pageName(int row) {
@@ -775,7 +688,6 @@ ViewSettings ViewSettings::load(const QSettings& store) {
   }
   s.navigation.zoomToCursor = flag("zoomToCursor", true);
   s.navigation.reverseZoom = flag("reverseZoom", false);
-  s.navigation.constrainedOrbit = flag("constrainedOrbit", false);
   s.navigation.animate = flag("animate", true);
   loadNavigationDetails(store, s.navigation);
   s.ghostInactive = flag("ghostInactive", s.ghostInactive);
@@ -851,7 +763,6 @@ void ViewSettings::save(QSettings& store, Keys keys) const {
     store.remove(kGroup + QStringLiteral("navigation"));
     store.setValue(kGroup + QStringLiteral("zoomToCursor"), navigation.zoomToCursor);
     store.setValue(kGroup + QStringLiteral("reverseZoom"), navigation.reverseZoom);
-    store.setValue(kGroup + QStringLiteral("constrainedOrbit"), navigation.constrainedOrbit);
     store.setValue(kGroup + QStringLiteral("animate"), navigation.animate);
     saveNavigationDetails(store, navigation); // the 3D mouse's settings with them
   } else if (has(KeySpaceMouse)) {
@@ -1093,6 +1004,16 @@ ViewController::ViewController(OcctViewer& viewer, CommandRegistry& registry, Do
             m_viewer.setPlaneColor(savedPlaneColor());
             m_viewer.setConstructionCurveColor(savedConstructionCurveColor());
           });
+  // The body kept as the orientation cube (mitcad#6379): every open window's
+  // corner shows the one chosen, edited or restored in any of them.
+  connect(&CubeBodyKeeper::instance(), &CubeBodyKeeper::changed, this, [this] { showKeptCubeBody(); });
+  connect(&CubeBodyKeeper::instance(), &CubeBodyKeeper::notSaved, this, [this] {
+    if (holdsKeptCubeBody()) {
+      m_host.showStatus(tr("The body shown as the orientation cube could not be saved, so MitCad does not show it "
+                           "after a restart."),
+                        NoticeLevel::Warning);
+    }
+  });
   // View › Turntable's check follows the view, which also stops it by
   // itself (mitcad#3249); queued, as the view stops it while it draws.
   connect(&m_viewer, &OcctViewer::turntableChanged, this, [this](bool) { followTurntable(); },
@@ -1409,7 +1330,7 @@ void ViewController::registerCommands() {
   preferences.kind = CommandDef::Kind::Action;
   preferences.mode = CommandDef::Mode::Any;
   preferences.keywords = {QStringLiteral("options"), QStringLiteral("settings")};
-  preferences.tooltip = tr("General, navigation, display, cache, cloud, updates and other settings");
+  preferences.tooltip = tr("The look, the 3D view, sketches, files, navigation and other settings");
   preferences.run = [this] { showPreferences(); };
   preferences.duringCommands = true;
 #ifdef Q_OS_MACOS
@@ -1431,11 +1352,31 @@ void ViewController::registerCommands() {
     page.tooltip = tr("Preferences, opened on its %1 page").arg(name);
     // Chosen in the command search, the words typed that are not in its
     // name go into Preferences' search (mitcad#2074): "temperature"
-    // opens General with Temperature unit highlighted.
+    // opens Design with Temperature unit highlighted.
     page.run = [this, id, command = page.id, title = page.name] {
       showPreferences(id, preferencesSearchQueryFor(takeCommandSearchText(command), title));
     };
+    // The page's own icon, as the page list shows it (mitcad#5812).
+    page.icon = QLatin1String(entry.icon);
     m_registry.add(page);
+  }
+  // The commands of the pages before mitcad#5812 that are no page now
+  // (tools.preferences.display): still run by their ids (a key given to
+  // one, the UI test driver), opening the first page that holds their
+  // settings; the command search lists the pages instead, and finds them
+  // by the old name (their keywords).
+  for (const PreferencePageAlias& alias : preferencePageAliases()) {
+    const QString id = QLatin1String(alias.id);
+    if (findPreferencePage(id) != nullptr) {
+      continue;
+    }
+    CommandDef old = preferences;
+    old.shortcut = QKeySequence();
+    old.id = QStringLiteral("tools.preferences.%1").arg(id);
+    old.name = tr("Preferences");
+    old.hiddenInUi = true;
+    old.run = [this, id] { showPreferences(id); };
+    m_registry.add(old);
   }
 
   CommandDef overview = preferences;
@@ -1561,6 +1502,7 @@ void ViewController::apply() {
   m_viewer.setCubeScale(m_settings.cubeSize);             // mitcad#2071
   m_viewer.setCubeLabelHeight(m_settings.cubeLabelHeight); // mitcad#3131
   m_viewer.setCubeStyle(m_settings.cubeStyle);             // mitcad#4774
+  showKeptCubeBody();                                      // mitcad#6379
   m_viewer.setCubeShown(m_settings.orientationCube);       // mitcad#5428
   QColor top;
   QColor bottom;
@@ -2108,7 +2050,7 @@ void ViewController::showOrientationCubeMenu(const QPoint& globalPosition) {
   });
   entries << resetPlace->text();
   // A body of the open design in the cube's place (mitcad#5825), and the
-  // standard cube back while a body stands for it.
+  // standard cube back, in every window, while a body stands for it.
   QAction* useBody = menu.addAction(tr("Use Body as Orientation Cube…"));
   useBody->setObjectName(QStringLiteral("useBodyAsOrientationCube"));
   useBody->setEnabled(!m_host.modelBusy());
@@ -2116,8 +2058,8 @@ void ViewController::showOrientationCubeMenu(const QPoint& globalPosition) {
   entries << useBody->text();
   QAction* restoreCube = menu.addAction(tr("Restore Orientation Cube"));
   restoreCube->setObjectName(QStringLiteral("restoreOrientationCube"));
-  restoreCube->setEnabled(!m_cubeBody.isEmpty());
-  connect(restoreCube, &QAction::triggered, this, [this] { restoreCubeBody(QStringLiteral("from the menu")); });
+  restoreCube->setEnabled(CubeBodyKeeper::instance().kept() != nullptr);
+  connect(restoreCube, &QAction::triggered, this, [this] { restoreCubeBody(); });
   entries << restoreCube->text();
   for (const char* id : {"view.set_home", "view.reset_home", "view.fit"}) {
     addId(id);
@@ -2184,12 +2126,13 @@ void ViewController::chooseCubeBody() {
   auto* choice = new QComboBox(&dialog);
   choice->setObjectName(QStringLiteral("cubeBodyChoice"));
   choice->addItems(labels);
-  const qsizetype current = uids.indexOf(m_cubeBody);
+  const qsizetype current = holdsKeptCubeBody() ? uids.indexOf(CubeBodyKeeper::instance().kept()->body) : -1;
   choice->setCurrentIndex(current >= 0 ? static_cast<int>(current) : 0);
   form->addRow(tr("Body:"), choice);
   layout->addLayout(form);
-  auto* note = new QLabel(tr("The body stands for the orientation cube in this window while the design is open. "
-                             "Its edits show in the corner; the design itself does not change."));
+  auto* note = new QLabel(tr("The body stands for the orientation cube in every design until you choose Restore "
+                             "Orientation Cube. Its edits show in the corner while its design is open; the design "
+                             "itself does not change."));
   note->setWordWrap(true);
   layout->addWidget(note);
   auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
@@ -2204,67 +2147,129 @@ void ViewController::chooseCubeBody() {
   if (index < 0 || index >= uids.size()) {
     return;
   }
-  m_cubeBody = uids.at(index);
-  m_cubeBodyDesign = m_host.designId();
-  m_cubeBodyBlank = false;
+  if (!drawCubeBody(uids.at(index))) {
+    m_host.showStatus(tr("The chosen body has no faces to draw, so the orientation cube stays as it is."),
+                      NoticeLevel::Information);
+    return;
+  }
   qDebug().noquote() << QStringLiteral("Orientation cube body chosen: %1").arg(labels.at(index));
-  followCubeBody();
 }
 
-void ViewController::restoreCubeBody(const QString& why) {
-  const bool had = !m_cubeBody.isEmpty() || m_viewer.cubeShowsBody();
-  m_cubeBody.clear();
-  m_cubeBodyDesign.clear();
-  m_cubeBodyBlank = false;
-  m_viewer.setCubeBody(TopoDS_Shape());
-  if (had) {
-    qDebug().noquote() << QStringLiteral("Orientation cube restored (%1)").arg(why);
+void ViewController::restoreCubeBody() {
+  if (CubeBodyKeeper::instance().kept() == nullptr) {
+    return;
   }
+  qDebug().noquote() << "Orientation cube restored (from the menu)";
+  CubeBodyKeeper::instance().clear(); // every window's corner, this one's too
+}
+
+void ViewController::showKeptCubeBody() {
+  const KeptCubeBody* kept = CubeBodyKeeper::instance().kept();
+  if (kept != nullptr) {
+    m_viewer.showCubeBody(kept->mesh, kept->colors);
+  } else {
+    m_viewer.showCubeBody(nullptr, CubeBodyColors());
+  }
+}
+
+bool ViewController::holdsKeptCubeBody() const {
+  const KeptCubeBody* kept = CubeBodyKeeper::instance().kept();
+  if (kept == nullptr) {
+    return false;
+  }
+  if (!kept->design.isEmpty() && kept->design == m_host.designId()) {
+    return true;
+  }
+  return !kept->file.isEmpty() && kept->file == designSettingsKey(m_host.designFile());
 }
 
 void ViewController::followCubeBody() {
-  if (m_cubeBody.isEmpty()) {
+  // Another design shows the copy as it is; a job's refresh follows it.
+  if (!holdsKeptCubeBody() || m_host.modelBusy()) {
     return;
   }
-  // Another design opened in the window, or a new one started: never the
-  // old design's body.
-  if (m_host.designId() != m_cubeBodyDesign) {
-    restoreCubeBody(QStringLiteral("another design"));
-    return;
-  }
-  if (m_host.modelBusy()) {
-    return; // the refresh after the job draws it
-  }
-  bool found = false;
+  const QString uid = CubeBodyKeeper::instance().kept()->body;
+  drawCubeBody(uid); // deleted, undone or without faces: the last copy stays
+}
+
+bool ViewController::drawCubeBody(const QString& uid) {
+  std::shared_ptr<geometry::Shape> shape;
+  CubeBodyColors colors;
+  gp_Trsf placement;
   try {
+    QJsonObject body;
     for (const QJsonValue& value : m_host.model().queryArray(QStringLiteral("bodies"))) {
-      found = found || value.toObject().value(QStringLiteral("uid")).toString() == m_cubeBody;
+      if (value.toObject().value(QStringLiteral("uid")).toString() == uid) {
+        body = value.toObject();
+        break;
+      }
+    }
+    if (body.isEmpty()) {
+      return false;
+    }
+    shape = m_host.model().bodyShape(uid);
+    if (!shape) {
+      return false;
+    }
+    // Its appearance's colour and its faces' own (mitcad#6379), as the 3D
+    // view draws them without textures (MainWindow::modelBodies); an
+    // appearance the design does not have is the default look.
+    const QString look = body.value(QStringLiteral("appearance")).toString();
+    const QJsonArray faceLooks = body.value(QStringLiteral("face_appearances")).toArray();
+    QStringList ids;
+    if (!look.isEmpty()) {
+      ids << look;
+    }
+    for (const QJsonValue& face : faceLooks) {
+      ids << face.toObject().value(QStringLiteral("appearance")).toString();
+    }
+    ids.removeDuplicates();
+    if (!ids.isEmpty()) {
+      const QHash<QString, Appearance> known = appearancesById(
+          appearancesOf(m_host.model()
+                            .query(QJsonObject{{QStringLiteral("query"), QStringLiteral("appearances")},
+                                               {QStringLiteral("ids"), QJsonArray::fromStringList(ids)}})
+                            .toArray()));
+      const auto colorOf = [&known](const QString& id) {
+        const auto found = known.constFind(id);
+        return found != known.cend() ? found->displayColor : QColor();
+      };
+      colors.body = colorOf(look);
+      for (const QJsonValue& value : faceLooks) {
+        const QJsonObject face = value.toObject();
+        const QColor color = colorOf(face.value(QStringLiteral("appearance")).toString());
+        for (const QJsonValue& name : face.value(QStringLiteral("faces")).toArray()) {
+          for (const int index : shape->matching_faces(name.toString().toStdString())) {
+            colors.faces[index] = color; // named twice: the later one
+          }
+        }
+      }
+    }
+    // The shape is in its component's coordinates: where the body's
+    // occurrence places it turns it into the design's axes (mitcad#5886), its
+    // first placement's for a component placed more than once, a hidden one
+    // too.
+    const QJsonArray placed =
+        m_host.model()
+            .query(QJsonObject{{QStringLiteral("query"), QStringLiteral("instances")}, {QStringLiteral("hidden"), true}})
+            .toArray();
+    for (const QJsonValue& value : placed) {
+      const QJsonObject instance = value.toObject();
+      if (instance.value(QStringLiteral("body")).toString() == uid) {
+        placement = trsfOf(instance.value(QStringLiteral("transform")).toArray());
+        break;
+      }
     }
   } catch (const std::exception& e) {
-    qWarning().noquote() << "Orientation cube bodies not read:" << e.what();
-    return;
-  }
-  if (!found) {
-    m_host.showStatus(tr("The body shown as the orientation cube is no longer in the design, so the standard cube "
-                         "is back."),
-                      NoticeLevel::Information);
-    restoreCubeBody(QStringLiteral("body removed"));
-    return;
-  }
-  std::shared_ptr<geometry::Shape> shape;
-  try {
-    shape = m_host.model().bodyShape(m_cubeBody);
-  } catch (const std::exception& e) {
     qWarning().noquote() << "Orientation cube body not read:" << e.what();
+    return false;
   }
-  const bool shown = m_viewer.setCubeBody(shape ? shape->occt() : TopoDS_Shape());
-  // Nothing to draw (a body without faces now): the standard cube until
-  // it has, told once.
-  if (!shown && !m_cubeBodyBlank) {
-    m_host.showStatus(tr("The chosen body has no faces to draw now, so the standard cube shows until it has."),
-                      NoticeLevel::Information);
+  if (!m_viewer.setCubeBody(shape->occt(), placement, colors)) {
+    return false;
   }
-  m_cubeBodyBlank = !shown;
+  CubeBodyKeeper::instance().keep(KeptCubeBody{m_viewer.cubeBodyShown(), colors, uid,
+                                               designSettingsKey(m_host.designFile()), m_host.designId()});
+  return true;
 }
 
 // ---------------------------------------------------------------------------
@@ -2397,13 +2402,11 @@ void ViewController::showGridSettings() {
 // the Settings window instead: the same pages as panes, chosen in a row of
 // buttons at the top, whose changes apply as they are made.
 void ViewController::showPreferences(const QString& page, const QString& query, const QString& setting) {
-  const QString wanted = page.isEmpty() ? m_preferencesPage : page;
-  int wantedIndex = 0;
-  for (int i = 0; i < int(preferencePages().size()); ++i) {
-    if (QLatin1String(preferencePages()[i].id) == wanted) {
-      wantedIndex = i;
-    }
-  }
+  // A page before mitcad#5812 (`display`, a remembered or linked one) opens
+  // the page that now holds the setting asked for, else the first that
+  // holds its settings (view/PreferencePages).
+  const QString wanted = resolvePreferencePage(page.isEmpty() ? m_preferencesPage : page, setting);
+  const int wantedIndex = std::max(0, preferencePageIndex(wanted));
   // A field's preference link (mitcad#3246): the setting's control shown on
   // its page, painted and given the keyboard (the search's field does it
   // where the window has one), and kept in view once the window is laid
@@ -2543,10 +2546,12 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
   generalForm->addRow(tr("&Language:"), languageChoice);
   generalForm->addRow(QString(), languageNote);
   auto* autosave = new QCheckBox(tr("&Save recovery data every"));
+  autosave->setObjectName(QStringLiteral("autosaveEnabled"));
   autosave->setChecked(general->autosave);
   autosave->setToolTip(tr("Unsaved changes are written to the recovery folder, from where they can be "
                           "recovered after a crash"));
   auto* minutes = new QSpinBox;
+  minutes->setObjectName(QStringLiteral("autosaveMinutes"));
   minutes->setRange(GeneralSettings::kMinAutosaveMinutes, GeneralSettings::kMaxAutosaveMinutes);
   minutes->setSuffix(tr(" min"));
   minutes->setValue(general->autosaveMinutes);
@@ -2704,6 +2709,16 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
   lockDesigns->setChecked(general->lockDesigns);
   lockDesigns->setToolTip(tr("A hidden file beside the design makes it read-only in another MitCad"));
   control(generalForm, lockDesigns);
+  // When a design's Active time in Design Properties stops (mitcad#6378,
+  // files/WorkTime.hpp). A project's edit lock has an Idle time of its own
+  // in Project Settings.
+  auto* idleMinutes = new QSpinBox;
+  idleMinutes->setObjectName(QStringLiteral("idleMinutes"));
+  idleMinutes->setRange(GeneralSettings::kMinIdleMinutes, GeneralSettings::kMaxIdleMinutes);
+  idleMinutes->setSuffix(tr(" min"));
+  idleMinutes->setValue(general->idleMinutes);
+  idleMinutes->setToolTip(tr("Active time in Design Properties stops after this long without a key, click or command"));
+  generalForm->addRow(tr("Idle after:"), idleMinutes);
   // Save of a design that has no file yet (mitcad#2183): Ask (the question
   // On this computer or To a project, when a remote project is known), or
   // the answer Remember my choice keeps. Save As, Save to Project and a
@@ -2736,6 +2751,16 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
   newDesignPreset->setToolTip(tr("The preset Quick New and the Projects panel's New Design use; File › New "
                                  "Design… always asks"));
   generalForm->addRow(tr("Default design &preset:"), newDesignPreset);
+  // Ground first component (mitcad#6033, GitHub mitcad/Mitcad#1856): a new
+  // design's Component1:1 starts grounded, and so does a component placed
+  // in the root while the root holds no other occurrence. Off by default.
+  auto* groundFirstComponent = new QCheckBox(tr("Ground first component"));
+  groundFirstComponent->setObjectName(QStringLiteral("groundFirstComponent"));
+  groundFirstComponent->setChecked(general->groundFirstComponent);
+  // An inserted first component is grounded without it too (mitcad#5831).
+  groundFirstComponent->setToolTip(
+      tr("Grounds a new design's Component1 and a first component you make; an inserted one always is"));
+  control(generalForm, groundFirstComponent);
   // What an ordinary launch does (mitcad#3546, files/StartAction.hpp): the
   // Start page (the default), New design, Open last design or Browse for a
   // file; saved for the next launch, nothing to restart.
@@ -2976,12 +3001,37 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
   }
   // MitCad's version over the view's lower right (mitcad#1209); the
   // window title keeps it either way. Saved when the dialog is accepted, at
-  // once in the Settings window; every window follows.
-  auto* showVersion = new QCheckBox(tr("Show the v&ersion in the view"));
+  // once in the Settings window; every window follows. Alt+W: on 3D View
+  // (mitcad#5812) Alt+E is Convergence's.
+  auto* showVersion = new QCheckBox(tr("Show the version in the vie&w"));
   showVersion->setObjectName(QStringLiteral("showVersionInView"));
   showVersion->setChecked(versionWatermarkShown());
   showVersion->setToolTip(tr("MitCad's version in small text at the lower right of the 3D view"));
-  control(generalForm, showVersion);
+  // Warn after dragging a component (mitcad#6028, GitHub
+  // mitcad/Mitcad#1863), off by default: a drag in the view that moved
+  // components posts a warning with how far they moved and Undo, Reset Pose
+  // or Put Back (MainWindow::warnAfterDrag). Beside Show the version in one row,
+  // both about the view (General is the tallest page; Preferences fits a
+  // 1366 x 768 screen). Saved with the page's general settings; read at
+  // each release, so every window follows.
+  auto* warnAfterDrag = new QCheckBox(tr("&Warn after dragging a component"));
+  warnAfterDrag->setObjectName(QStringLiteral("warnAfterDrag"));
+  warnAfterDrag->setChecked(general->warnAfterDrag);
+  warnAfterDrag->setToolTip(tr("A drag that moves components in the view tells how far they moved and offers "
+                               "to put them back"));
+  auto* viewRow = new QHBoxLayout;
+  viewRow->addWidget(showVersion);
+  viewRow->addSpacing(12);
+  viewRow->addWidget(warnAfterDrag);
+  viewRow->addStretch(1);
+  if (window != nullptr) {
+    // macOS sizes a check box a few pixels short of its text (as control()).
+    for (QCheckBox* box : {showVersion, warnAfterDrag}) {
+      box->ensurePolished();
+      box->setMinimumWidth(box->sizeHint().width() + 8);
+    }
+  }
+  control(generalForm, viewRow);
   const auto applyShowVersion = [showVersion] {
     const bool on = showVersion->isChecked();
     if (on == versionWatermarkShown()) {
@@ -2994,6 +3044,28 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
     connect(showVersion, &QCheckBox::toggled, host, saving(applyShowVersion));
   } else {
     connect(dialog.get(), &QDialog::accepted, showVersion, applyShowVersion);
+  }
+  // The simulation's GPU (mitcad#3282): the solver may run a large model's
+  // iterations on the GPU; on by default, a setting of this machine. Saved
+  // when the dialog is accepted, at once in the Settings window; the next
+  // solve follows it.
+  auto* simulationGpu = new QCheckBox(tr("Use the GPU for large simulations"));
+  simulationGpu->setObjectName(QStringLiteral("simulationGpu"));
+  simulationGpu->setChecked(simulate::gpuAllowed());
+  simulationGpu->setToolTip(tr("Simulate solves large models on the GPU when this computer has one"));
+  control(generalForm, simulationGpu);
+  const auto applySimulationGpu = [simulationGpu] {
+    const bool on = simulationGpu->isChecked();
+    if (on == simulate::gpuAllowed()) {
+      return;
+    }
+    simulate::setGpuAllowed(on);
+    qDebug().noquote() << QStringLiteral("Preferences: GPU for simulation %1").arg(onOff(on));
+  };
+  if (window != nullptr) {
+    connect(simulationGpu, &QCheckBox::toggled, host, saving(applySimulationGpu));
+  } else {
+    connect(dialog.get(), &QDialog::accepted, simulationGpu, applySimulationGpu);
   }
   // The Browser's Features folder with the sketches each feature uses under
   // it (mitcad#1699), off by default. Saved when the dialog is accepted, at
@@ -3056,8 +3128,9 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
   // sketch from its button (a double-click by default): only while Show used
   // sketches under their features is checked, as the rows they go on are
   // there only then. Saved when the dialog is accepted, at once in the
-  // Settings window; every window's Browser follows at once.
-  auto* sketchButtons = new QCheckBox(tr("Show sketch &buttons on feature rows"));
+  // Settings window; every window's Browser follows at once. Alt+U: on
+  // Browser and Timeline (mitcad#5812) Alt+B is Browser background's.
+  auto* sketchButtons = new QCheckBox(tr("Show sketch b&uttons on feature rows"));
   sketchButtons->setObjectName(QStringLiteral("browserSketchButtons"));
   sketchButtons->setChecked(browserSketchButtons());
   sketchButtons->setToolTip(tr("A button for each sketch a feature uses, on the feature's row, opens the sketch"));
@@ -3119,15 +3192,16 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
 #ifdef MITCAD_MACOS_NATIVE_UI
   // The native macOS interface (mitcad#1056): Qt is the default; the AppKit
   // frontend is an opt-in for the next starts (--ui overrides it for a
-  // run). Saved as it is changed in the Settings window.
-  auto* nativeInterface = new QCheckBox(tr("&Native macOS interface (experimental)"));
+  // run). Saved as it is changed in the Settings window. Alt+E: on
+  // Appearance (mitcad#5812) Alt+N is Icon size's.
+  auto* nativeInterface = new QCheckBox(tr("Native macOS interfac&e (experimental)"));
   nativeInterface->setObjectName(QStringLiteral("nativeMacInterface"));
   nativeInterface->setChecked(nativeUiPreference());
   nativeInterface->setToolTip(tr("Start MitCad with an interface built from the windows and controls of macOS"));
   control(generalForm, nativeInterface);
   auto* nativeInterfaceNote = new QLabel(tr("Takes effect when MitCad starts again."));
   nativeInterfaceNote->setObjectName(QStringLiteral("nativeMacInterfaceNote"));
-  nativeInterfaceNote->setEnabled(false); // the quiet colour of a hint
+  setRoleStyleSheet(nativeInterfaceNote, ColorRole::TextSecondary); // quiet, not greyed (mitcad#6413)
   control(generalForm, nativeInterfaceNote);
   const auto applyNativeInterface = [nativeInterface] {
     const bool on = nativeInterface->isChecked();
@@ -3170,6 +3244,13 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
   // (mitcad#2988, preferencePages()).
   CloudPreferencesBox* mitcadCloudBox = nullptr;
   LinkPreferencesBox* linksBox = nullptr;
+  SyncPreferencesBox* syncBox = nullptr;
+  // Preferences closed as OK closes it, the synced settings applied, then
+  // shown again on Sync (set below for the dialog and the window). What OK
+  // stores of settings nobody changed goes again (`storedBefore`,
+  // mitcad#6355).
+  const auto applySynced = std::make_shared<std::function<void()>>();
+  const QStringList storedBefore = SettingsSync::storedKeys();
   if (cloudAvailable()) {
     CloudPreferencesBox::Host cloudHost;
     cloudHost.account = cloudAccount;
@@ -3178,6 +3259,17 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
     mitcadCloudBox = new CloudPreferencesBox(std::move(cloudHost));
     connect(this, &ViewController::cloudAccountChanged, mitcadCloudBox, &CloudPreferencesBox::accountChanged);
     groups.insert(QStringLiteral("mitcad_cloud"), mitcadCloudBox);
+    // Sync (mitcad#1959): its choices act at once.
+    SyncPreferencesBox::Host syncHost;
+    syncHost.signIn = cloudTurnOn;
+    syncHost.manageOnWeb = cloudManageSync;
+    syncHost.applyNow = [applySynced] {
+      if (*applySynced) {
+        (*applySynced)();
+      }
+    };
+    syncBox = new SyncPreferencesBox(std::move(syncHost));
+    groups.insert(QStringLiteral("sync"), syncBox);
     // MitCad links (mitcad#2403): each box saves at once.
     linksBox = new LinkPreferencesBox;
     groups.insert(QStringLiteral("links"), linksBox);
@@ -3343,7 +3435,7 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
   }
   // Keep the selection after a constraint (mitcad#4537, GitHub
   // mitcad/Mitcad#1543), on by default: the same saved setting as the
-  // Sketch Palette's Keep selection, which follows a change here at once
+  // Sketch Palette's Keep Selection, which follows a change here at once
   // (keepSelectionChanged), as this box follows the palette's while the
   // Settings window is open. Every letter of its label is taken on this
   // page, so it has no mnemonic (docs/ui-conventions.md, Mnemonics).
@@ -3686,8 +3778,87 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
   } else {
     connect(dialog.get(), &QDialog::accepted, circleDimension, applyCircleDimension);
   }
+  // Dimension text (mitcad#231; here since mitcad#5804, the Sketch
+  // Palette's row before): what a sketch dimension shows. Every open
+  // sketch follows a saved change at once (dimensionTextChanged). No
+  // mnemonic: its letters are taken on this page.
+  auto* dimensionText = new QComboBox;
+  dimensionText->setObjectName(QStringLiteral("sketchDimensionText"));
+  dimensionText->addItem(tr("Value"), sketch::dimensionTextId(sketch::DimensionTextChoice::Value));
+  dimensionText->addItem(tr("Name"), sketch::dimensionTextId(sketch::DimensionTextChoice::Name));
+  dimensionText->addItem(tr("Name = value"), sketch::dimensionTextId(sketch::DimensionTextChoice::NameValue));
+  dimensionText->setCurrentIndex(std::max(0, dimensionText->findData(sketch::dimensionTextId(sketch::dimensionText()))));
+  dimensionText->setToolTip(tr("What a dimension shows: its value, its parameter's name (d3) or both"));
+  // The Windows session 0 test uses the wheel to choose it because its
+  // popups close at once (ui-windows-lib.ps1), as it did on the palette.
+  if (qEnvironmentVariableIntValue("MITCAD_TEST_WHEEL_CHOOSES") == 1) {
+    Application::keepFieldWheelHandling(*dimensionText);
+  }
+  sketchForm->addRow(tr("Dimension text:"), dimensionText);
+  const auto applyDimensionText = [dimensionText] {
+    const sketch::DimensionTextChoice chosen = sketch::dimensionTextOf(dimensionText->currentData().toString());
+    if (chosen == sketch::dimensionText()) {
+      return;
+    }
+    sketch::saveDimensionText(chosen);
+    qDebug().noquote() << QStringLiteral("Preferences: dimension text %1").arg(sketch::dimensionTextId(chosen));
+  };
+  if (window != nullptr) {
+    connect(dimensionText, &QComboBox::currentIndexChanged, host, saving(applyDimensionText));
+  } else {
+    connect(dialog.get(), &QDialog::accepted, dimensionText, applyDimensionText);
+  }
+  connect(&sketch::SketchPreferenceNotifier::instance(), &sketch::SketchPreferenceNotifier::dimensionTextChanged,
+          dimensionText, [dimensionText] {
+            const QSignalBlocker block(dimensionText);
+            dimensionText->setCurrentIndex(
+                std::max(0, dimensionText->findData(sketch::dimensionTextId(sketch::dimensionText()))));
+          });
+  // The tool families' variants (mitcad#3202; here since mitcad#5804, below
+  // the Sketch Palette's groups before): Remember variants and Share
+  // variants with toolbar, two options independent of each other
+  // (ToolVariants), each acting at once on every window. The family
+  // buttons' variant menus stay in the palette. No mnemonics: their letters
+  // are taken on this page.
+  auto* rememberVariants = new QCheckBox(tr("Remember variants"));
+  rememberVariants->setObjectName(QStringLiteral("sketchRememberVariants"));
+  rememberVariants->setChecked(ToolVariants::instance().remember());
+  rememberVariants->setToolTip(tr("Keep the variants chosen in the Sketch Palette for later sessions and designs"));
+  control(sketchForm, rememberVariants);
+  auto* shareVariants = new QCheckBox(tr("Share variants with toolbar"));
+  shareVariants->setObjectName(QStringLiteral("sketchShareVariants"));
+  shareVariants->setChecked(ToolVariants::instance().sync());
+  shareVariants->setToolTip(tr("The Sketch Palette and the toolbar show and choose the same variants"));
+  control(sketchForm, shareVariants);
+  const auto applyVariants = [rememberVariants, shareVariants] {
+    // Both read first: each change tells optionsChanged, which shows the
+    // options as they are on both boxes.
+    const bool remember = rememberVariants->isChecked();
+    const bool share = shareVariants->isChecked();
+    if (remember != ToolVariants::instance().remember()) {
+      ToolVariants::instance().setRemember(remember);
+      qDebug().noquote() << QStringLiteral("Preferences: remember variants %1").arg(onOff(remember));
+    }
+    if (share != ToolVariants::instance().sync()) {
+      ToolVariants::instance().setSync(share);
+      qDebug().noquote() << QStringLiteral("Preferences: share variants with toolbar %1").arg(onOff(share));
+    }
+  };
+  if (window != nullptr) {
+    connect(rememberVariants, &QCheckBox::toggled, host, saving(applyVariants));
+    connect(shareVariants, &QCheckBox::toggled, host, saving(applyVariants));
+  } else {
+    connect(dialog.get(), &QDialog::accepted, rememberVariants, applyVariants);
+  }
+  connect(&ToolVariants::instance(), &ToolVariants::optionsChanged, rememberVariants,
+          [rememberVariants, shareVariants] {
+            const QSignalBlocker blockRemember(rememberVariants);
+            const QSignalBlocker blockShare(shareVariants);
+            rememberVariants->setChecked(ToolVariants::instance().remember());
+            shareVariants->setChecked(ToolVariants::instance().sync());
+          });
   // Pause alignment hints with (mitcad#4771, GitHub mitcad/Mitcad#1539):
-  // the key that pauses Line extensions and Point alignment while a 2D
+  // the key that pauses Line Extensions and Point Alignment while a 2D
   // sketch tool runs. Alt or Shift, the default, is the behavior before
   // it; with one key chosen, the other key's Pointer move gestures move
   // the view while the tool runs (OcctViewer::pointerMoveAllowed).
@@ -3697,7 +3868,7 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
   hintPauseKey->addItem(tr("Alt"), sketch::hintPauseKeyId(sketch::HintPauseKey::Alt));
   hintPauseKey->addItem(tr("Shift"), sketch::hintPauseKeyId(sketch::HintPauseKey::Shift));
   hintPauseKey->setCurrentIndex(std::max(0, hintPauseKey->findData(sketch::hintPauseKeyId(sketch::hintPauseKey()))));
-  hintPauseKey->setToolTip(tr("The key that pauses Line extensions and Point alignment while a sketch tool draws"));
+  hintPauseKey->setToolTip(tr("The key that pauses Line Extensions and Point Alignment while a sketch tool draws"));
   sketchForm->addRow(tr("Pause align&ment hints with:"), hintPauseKey);
   const auto applyHintPauseKey = [hintPauseKey] {
     const sketch::HintPauseKey chosen = sketch::hintPauseKeyOf(hintPauseKey->currentData().toString());
@@ -3714,14 +3885,14 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
     connect(dialog.get(), &QDialog::accepted, hintPauseKey, applyHintPauseKey);
   }
   // Snap to alignment guides (mitcad#5755, GitHub mitcad/Mitcad#1808), on
-  // by default: off, Point alignment's guides are shown but do not move
+  // by default: off, Point Alignment's guides are shown but do not move
   // the cursor, show no snap marker and add no constraint
   // (SketchController reads it at each move). No mnemonic: its letters are
   // taken on this page.
   auto* guideSnap = new QCheckBox(tr("Snap to alignment guides"));
   guideSnap->setObjectName(QStringLiteral("sketchSnapToAlignmentGuides"));
   guideSnap->setChecked(sketch::snapToAlignmentGuides());
-  guideSnap->setToolTip(tr("Point alignment's guides move the cursor and add constraints; off, they are only shown"));
+  guideSnap->setToolTip(tr("Point Alignment's guides move the cursor and add constraints; off, they are only shown"));
   control(sketchForm, guideSnap);
   const auto applyGuideSnap = [guideSnap] {
     const bool on = guideSnap->isChecked();
@@ -4147,6 +4318,38 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
   } else {
     connect(dialog.get(), &QDialog::accepted, drawingConstraints, applyDrawingConstraints);
   }
+  // Project body references as construction (mitcad#5897, GitHub
+  // mitcad/Mitcad#1834), off by default, beside Add constraints while
+  // drawing: the same saved setting as the Sketch Palette's Project Body
+  // References as Construction, which follows a change here at once
+  // (bodyReferenceConstructionChanged), as this box follows the palette's
+  // while the window is open. No mnemonic, as Keep the selection after a
+  // constraint.
+  auto* bodyConstruction = new QCheckBox(tr("Project body references as construction"));
+  bodyConstruction->setObjectName(QStringLiteral("projectBodyReferencesAsConstruction"));
+  bodyConstruction->setChecked(sketch::projectBodyReferencesAsConstruction());
+  bodyConstruction->setToolTip(
+      tr("Edges a snap, dimension or constraint projects from a body become construction, bounding no profile"));
+  control(sketchForm, bodyConstruction);
+  const auto applyBodyConstruction = [bodyConstruction] {
+    const bool on = bodyConstruction->isChecked();
+    if (on == sketch::projectBodyReferencesAsConstruction()) {
+      return;
+    }
+    sketch::saveProjectBodyReferencesAsConstruction(on);
+    qDebug().noquote() << QStringLiteral("Preferences: project body references as construction %1").arg(onOff(on));
+  };
+  if (window != nullptr) {
+    connect(bodyConstruction, &QCheckBox::toggled, host, saving(applyBodyConstruction));
+  } else {
+    connect(dialog.get(), &QDialog::accepted, bodyConstruction, applyBodyConstruction);
+  }
+  connect(&sketch::SketchPreferenceNotifier::instance(),
+          &sketch::SketchPreferenceNotifier::bodyReferenceConstructionChanged, bodyConstruction,
+          [bodyConstruction](bool on) {
+            const QSignalBlocker block(bodyConstruction);
+            bodyConstruction->setChecked(on);
+          });
   // Dark value fields on a dark view (mitcad#5162, GitHub
   // mitcad/Mitcad#1695), off by default: on, the value fields a sketch
   // shows over the view take the dark colours while the view's background
@@ -4182,7 +4385,29 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
   } else {
     connect(dialog.get(), &QDialog::accepted, suppliersBox, &SupplierPreferencesBox::apply);
   }
-  groups.insert(QStringLiteral("suppliers"), suppliersBox);
+  // My Part Numbers (mitcad#6168): the user's own list, a group of its own
+  // under the shops; Import… and Remove change the list at once, and the
+  // shops that can be checked follow it.
+  auto* suppliersPage = new QWidget;
+  auto* suppliersLayout = new QVBoxLayout(suppliersPage);
+  suppliersLayout->setContentsMargins(0, 0, 0, 0);
+  suppliersLayout->addWidget(suppliersBox);
+  // The shops as the page itself: no frame and no title of their own, the
+  // page's header names it (mitcad#5812).
+  if (auto* box = qobject_cast<QGroupBox*>(static_cast<QObject*>(suppliersBox))) {
+    box->setTitle(QString());
+    box->setFlat(true);
+  }
+  if (auto* form = qobject_cast<QFormLayout*>(suppliersBox->layout())) {
+    form->setContentsMargins(0, 0, 0, 0);
+    if (window != nullptr) {
+      form->setFormAlignment(Qt::AlignLeft | Qt::AlignTop);
+    }
+  }
+  auto* partNumbersBox = new MyPartNumbersBox;
+  suppliersLayout->addWidget(partNumbersBox);
+  connect(partNumbersBox, &MyPartNumbersBox::listChanged, suppliersBox, &SupplierPreferencesBox::refreshShops);
+  groups.insert(QStringLiteral("suppliers"), suppliersPage);
   // Assembly (mitcad#1856): where Joint, As-Built Joint, Rigid Group and
   // Constraint Set go when their picks lie under another component
   // than the active one: Ask (the question after the pick), the component
@@ -4268,7 +4493,45 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
   linkedRowEdit->setChecked(browserLinkedRowEditInPlace());
   linkedRowEdit->setToolTip(
       tr("Adds an Edit in Place button to a linked component's Browser row; a double-click starts it too"));
-  control(assemblyForm, linkedRowEdit);
+  // Warn when no component is grounded (mitcad#6027, GitHub
+  // mitcad/Mitcad#1858, browser/GroundedWarning.hpp): off by default; on, a
+  // design that opens placing components, none grounded, gets a warning in
+  // the message band. Beside Edit in Place's check box, on its row
+  // (Preferences fits a 1366 x 768 screen and this page has no height left
+  // for a row of its own). Saved when the dialog is accepted, at once in
+  // the Settings window; the next open reads it.
+  auto* groundedWarning = new QCheckBox(tr("Warn when no component is grounded"));
+  groundedWarning->setObjectName(QStringLiteral("preferencesWarnNoGroundedComponent"));
+  groundedWarning->setChecked(warnNoGroundedComponent());
+  groundedWarning->setToolTip(tr("When a design opens, says if it places components and none is grounded"));
+  auto* linkedAndGrounded = new QWidget;
+  linkedAndGrounded->setObjectName(QStringLiteral("preferencesLinkedRowAndGroundedRow"));
+  auto* linkedAndGroundedRow = new QHBoxLayout(linkedAndGrounded);
+  linkedAndGroundedRow->setContentsMargins(0, 0, 0, 0);
+  linkedAndGroundedRow->addWidget(linkedRowEdit);
+  linkedAndGroundedRow->addWidget(groundedWarning);
+  linkedAndGroundedRow->addStretch(1);
+  if (window != nullptr) {
+    // macOS sizes a check box a few pixels short of its text (as control()
+    // does for a check box on a row of its own).
+    for (QCheckBox* box : {linkedRowEdit, groundedWarning}) {
+      box->ensurePolished();
+      box->setMinimumWidth(box->sizeHint().width() + 8);
+    }
+  }
+  control(assemblyForm, linkedAndGrounded);
+  const auto applyGroundedWarning = [groundedWarning] {
+    if (!setWarnNoGroundedComponent(groundedWarning->isChecked())) {
+      return;
+    }
+    qDebug().noquote() << QStringLiteral("Preferences: warn when no component is grounded %1")
+                              .arg(groundedWarning->isChecked() ? QStringLiteral("on") : QStringLiteral("off"));
+  };
+  if (window != nullptr) {
+    connect(groundedWarning, &QCheckBox::toggled, host, saving(applyGroundedWarning));
+  } else {
+    connect(dialog.get(), &QDialog::accepted, groundedWarning, applyGroundedWarning);
+  }
   const auto applyLinkedRowEdit = [linkedRowEdit] {
     if (linkedRowEdit->isChecked() == browserLinkedRowEditInPlace()) {
       return;
@@ -5319,57 +5582,93 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
     // Preferences nor sets its minimum width (mitcad#690).
     renderDevice->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
     renderDevice->setMinimumContentsLength(32);
-    // The worker's devices, or the shipped one's when a picked worker does
-    // not list them (mitcad#1332).
-    const render::RenderDeviceList listed = render::RenderClient::deviceList();
-    const QList<render::RenderDevice>& devices = listed.devices;
-    // Automatic names the device it renders on among the listed ones
-    // (mitcad#5527, chooseDevice's order); a long name is cut by the list's
-    // size policy above.
-    const QString automatic = listed.automaticText();
-    renderDevice->addItem(automatic.isEmpty() ? tr("Automatic (the best GPU, else the CPU)") : automatic,
-                          QStringLiteral("auto"));
-    for (const render::RenderDevice& device : devices) {
-      renderDevice->addItem(device.choiceText(),
-                            device.type == QLatin1String("CPU") ? QStringLiteral("cpu") : device.id);
-      renderDevice->setItemData(renderDevice->count() - 1,
-                                device.denoiserAvailable ? tr("Supports rendering and denoising on this device")
-                                                         : tr("Renders on this device; uses CPU denoising"),
-                                Qt::ToolTipRole);
-    }
-    if (devices.isEmpty()) {
-      renderDevice->addItem(tr("CPU"), QStringLiteral("cpu"));
-      qWarning().noquote() << QStringLiteral("Render devices not listed: %1").arg(listed.error);
-    }
-    const QString chosen = render::renderDeviceChoice();
-    if (renderDevice->findData(chosen) < 0) {
-      // A device of an earlier run that is not there now: kept until another
-      // is chosen (the worker renders on the CPU meanwhile).
-      renderDevice->addItem(tr("Not found: %1").arg(chosen), chosen);
-    }
-    renderDevice->setCurrentIndex(renderDevice->findData(chosen));
-    // No GPU listed (mitcad#5527): why, in the list's tooltip and in a note
-    // under it, as the other notes of Preferences are (word-wrapped, so
-    // that it never widens the page); none while a GPU is listed.
-    const QString noGpu = listed.noGpuReason();
-    renderDevice->setToolTip(noGpu.isEmpty() ? tr("Where the rendered view and Render Image render; the CPU takes "
-                                                  "over when a GPU fails")
-                                             : noGpu);
     display->addRow(tr("Render device:"), renderDevice);
-    if (!noGpu.isEmpty()) {
-      auto* renderDeviceNote = new QLabel(listed.noGpuNote());
-      renderDeviceNote->setObjectName(QStringLiteral("renderDeviceNote"));
-      renderDeviceNote->setWordWrap(true);
-      renderDeviceNote->setEnabled(false); // the quiet colour of a hint
-      display->addRow(QString(), renderDeviceNote);
+    // No GPU listed (mitcad#5527): why, in a note under the list, as the
+    // other notes of Preferences are (word-wrapped, so that it never widens
+    // the page); its row hidden while a GPU is listed.
+    auto* renderDeviceNote = new QLabel;
+    renderDeviceNote->setObjectName(QStringLiteral("renderDeviceNote"));
+    renderDeviceNote->setWordWrap(true);
+    setRoleStyleSheet(renderDeviceNote, ColorRole::TextSecondary); // quiet, not greyed (mitcad#6413)
+    display->addRow(QString(), renderDeviceNote);
+    display->setRowVisible(renderDeviceNote, false);
+    // The worker's devices, or the shipped one's when a picked worker does
+    // not list them (mitcad#1332). The choice shown is the saved one, or
+    // what was chosen while the devices were listed.
+    const auto showDevices = [renderDevice, renderDeviceNote](const render::RenderDeviceList& listed) {
+      const QSignalBlocker blocker(renderDevice); // the choice stays: no change
+      const QString shownChoice = renderDevice->count() > 0 ? renderDevice->currentData().toString()
+                                                            : render::renderDeviceChoice();
+      renderDevice->clear();
+      const QList<render::RenderDevice>& devices = listed.devices;
+      // Automatic names the device it renders on among the listed ones
+      // (mitcad#5527, chooseDevice's order); a long name is cut by the
+      // list's size policy above.
+      const QString automatic = listed.automaticText();
+      renderDevice->addItem(automatic.isEmpty() ? tr("Automatic (the best GPU, else the CPU)") : automatic,
+                            QStringLiteral("auto"));
+      for (const render::RenderDevice& device : devices) {
+        renderDevice->addItem(device.choiceText(),
+                              device.type == QLatin1String("CPU") ? QStringLiteral("cpu") : device.id);
+        renderDevice->setItemData(renderDevice->count() - 1,
+                                  device.denoiserAvailable ? tr("Supports rendering and denoising on this device")
+                                                           : tr("Renders on this device; uses CPU denoising"),
+                                  Qt::ToolTipRole);
+      }
+      if (devices.isEmpty()) {
+        renderDevice->addItem(tr("CPU"), QStringLiteral("cpu"));
+        qWarning().noquote() << QStringLiteral("Render devices not listed: %1").arg(listed.error);
+      }
+      if (renderDevice->findData(shownChoice) < 0) {
+        // A device of an earlier run that is not there now: kept until
+        // another is chosen (the worker renders on the CPU meanwhile).
+        renderDevice->addItem(tr("Not found: %1").arg(shownChoice), shownChoice);
+      }
+      renderDevice->setCurrentIndex(renderDevice->findData(shownChoice));
+      const QString noGpu = listed.noGpuReason();
+      renderDevice->setToolTip(noGpu.isEmpty() ? tr("Where the rendered view and Render Image render; the CPU "
+                                                    "takes over when a GPU fails")
+                                               : noGpu);
+      renderDeviceNote->setText(noGpu.isEmpty() ? QString() : listed.noGpuNote());
+      // In the form that holds the note now: composePreferencePages moves
+      // the row to its page (mitcad#5812), also before a list read off the
+      // UI thread arrives.
+      QWidget* noteHolder = renderDeviceNote->parentWidget();
+      if (auto* noteForm = qobject_cast<QFormLayout*>(noteHolder != nullptr ? noteHolder->layout() : nullptr)) {
+        noteForm->setRowVisible(renderDeviceNote, !noGpu.isEmpty());
+      }
+      QStringList labels;
+      for (int i = 0; i < renderDevice->count(); ++i) {
+        labels << renderDevice->itemData(i).toString();
+      }
+      qDebug().noquote() << QStringLiteral("Preferences: render devices %1").arg(labels.join(QStringLiteral(", ")));
+      qDebug().noquote() << QStringLiteral("Preferences: render device automatic item \"%1\"; note \"%2\"")
+                                .arg(renderDevice->itemText(0), noGpu.isEmpty() ? QString() : listed.noGpuNote());
+    };
+    // Listed once per run: the worker is started only the first time, off
+    // the UI thread (mitcad#5518: finding the GPUs loads their drivers, and
+    // a real-time scanner checks the worker's start). Meanwhile the saved
+    // choice shows, a device's as "Looking…".
+    const render::RenderDeviceList listedBefore = render::RenderClient::deviceList(false);
+    if (!listedBefore.devices.isEmpty()) {
+      showDevices(listedBefore);
+    } else {
+      const QString savedChoice = render::renderDeviceChoice();
+      renderDevice->addItem(tr("Automatic (the best GPU, else the CPU)"), QStringLiteral("auto"));
+      renderDevice->addItem(tr("CPU"), QStringLiteral("cpu"));
+      if (renderDevice->findData(savedChoice) < 0) {
+        renderDevice->addItem(tr("Looking…"), savedChoice);
+      }
+      renderDevice->setCurrentIndex(renderDevice->findData(savedChoice));
+      renderDevice->setToolTip(tr("Where the rendered view and Render Image render; the CPU takes over when a GPU "
+                                  "fails"));
+      runBackgroundCheck(
+          renderDevice, QStringLiteral("Preferences render devices"),
+          [worker = render::RenderClient::workerChoice(), shipped = render::shippedWorkerExecutable()] {
+            return render::RenderClient::deviceListOf(worker, shipped);
+          },
+          [showDevices](const render::RenderDeviceList& listed) { showDevices(listed); });
     }
-    QStringList labels;
-    for (int i = 0; i < renderDevice->count(); ++i) {
-      labels << renderDevice->itemData(i).toString();
-    }
-    qDebug().noquote() << QStringLiteral("Preferences: render devices %1").arg(labels.join(QStringLiteral(", ")));
-    qDebug().noquote() << QStringLiteral("Preferences: render device automatic item \"%1\"; note \"%2\"")
-                              .arg(renderDevice->itemText(0), noGpu.isEmpty() ? QString() : listed.noGpuNote());
   }
   // The render worker (mitcad#1332): the shipped mitcad-render, or one the
   // user built for this machine, such as an OptiX worker (docs/rendering.md
@@ -5485,7 +5784,7 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
   interfaceSize->setToolTip(tr("Makes icons, texts, panels and the toolbar larger together"));
   auto* interfaceSizeNote = new QLabel(tr("Takes effect when MitCad starts again."));
   interfaceSizeNote->setObjectName(QStringLiteral("interfaceSizeNote"));
-  interfaceSizeNote->setEnabled(false); // the quiet colour of a hint
+  setRoleStyleSheet(interfaceSizeNote, ColorRole::TextSecondary); // quiet, not greyed (mitcad#6413)
   // The theme and the interface size, both about how MitCad's own UI looks,
   // in one row (mitcad#1751: Preferences fits a 1366 x 768 screen with the
   // focal lengths' row of mitcad#1717); Alt+I still reaches the size
@@ -5568,7 +5867,7 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
   connect(systemFont, &QCheckBox::toggled, fontFamily,
           [fontFamily](bool useSystem) { fontFamily->setEnabled(!useSystem); });
   auto* fontNote = new QLabel(nextStart);
-  fontNote->setEnabled(false);
+  setRoleStyleSheet(fontNote, ColorRole::TextSecondary); // quiet, not greyed (mitcad#6413)
   auto* fontRow = new QHBoxLayout;
   fontRow->addWidget(systemFont);
   fontRow->addWidget(fontFamily, 1);
@@ -5678,6 +5977,33 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
   } else {
     connect(dialog.get(), &QDialog::accepted, bandHints, applyBandHints);
   }
+  // Keep messages in the band (mitcad#6253): how long the message band
+  // shows a message in full, 6 s (a warning 10 s) by default
+  // (MessageLog::lifetime); an error and a message with a button keep their
+  // own rule. Saved when the dialog is accepted, at once in the Settings
+  // window; every window and frontend follows at once
+  // (MessageBandTimeNotifier). No mnemonic: every letter of its label is
+  // taken on this page.
+  auto* bandTime = new QComboBox;
+  bandTime->setObjectName(QStringLiteral("messageBandTime"));
+  for (const MessageBandTime time : {MessageBandTime::Standard, MessageBandTime::Long, MessageBandTime::UntilClosed}) {
+    bandTime->addItem(messageBandTimeText(time), messageBandTimeId(time));
+  }
+  bandTime->setCurrentIndex(std::max(0, bandTime->findData(messageBandTimeId(savedMessageBandTime()))));
+  bandTime->setToolTip(tr("How long the Floating layout's band shows a message or a hint before it fades"));
+  auto* bandTimeLabel = new QLabel(tr("Keep messages in the band:"));
+  bandTimeLabel->setBuddy(bandTime);
+  const auto applyBandTime = [bandTime] {
+    const MessageBandTime chosen = messageBandTimeFromId(bandTime->currentData().toString());
+    if (saveMessageBandTime(chosen)) {
+      qDebug().noquote() << QStringLiteral("Preferences: message band time %1").arg(messageBandTimeId(chosen));
+    }
+  };
+  if (window != nullptr) {
+    connect(bandTime, &QComboBox::currentIndexChanged, host, saving(applyBandTime));
+  } else {
+    connect(dialog.get(), &QDialog::accepted, bandTime, applyBandTime);
+  }
   if (layoutChoosable()) {
     layoutChoice = new QComboBox;
     layoutChoice->setObjectName(QStringLiteral("layout"));
@@ -5744,6 +6070,19 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
       display->addRow(QString(), hintsRow);
     } else {
       display->addRow(hintsRow);
+    }
+    // How long the band keeps a message (mitcad#6253), in a row of its own
+    // under its hints: beside them the row would be the page's widest on
+    // macOS (mitcad#4770), and in the form's label column its label would
+    // widen every row.
+    auto* bandTimeRow = new QHBoxLayout;
+    bandTimeRow->addWidget(bandTimeLabel);
+    bandTimeRow->addWidget(bandTime);
+    bandTimeRow->addStretch(1);
+    if (window != nullptr) {
+      display->addRow(QString(), bandTimeRow);
+    } else {
+      display->addRow(bandTimeRow);
     }
   }
   const auto applyStepsPlace = [stepsChoice] {
@@ -6107,7 +6446,7 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
       // The controls' places beside it apply in every layout.
       auto* note = new QLabel(tr("The background applies in the Floating layout."));
       note->setObjectName(QStringLiteral("browserBackgroundNote"));
-      note->setEnabled(false); // the quiet colour of a hint
+      setRoleStyleSheet(note, ColorRole::TextSecondary); // quiet, not greyed (mitcad#6413)
       display->addRow(QString(), note);
     }
     if (window == nullptr) {
@@ -6503,7 +6842,7 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
   }
   control(display, cornerDotsRow);
   control(display, cornerDotSizeRow);
-  // Extrude's Start, Direction, Extent and Extent 2 as drop-downs of their
+  // Extrude's Type, Start, Direction, Extent and Extent 2 as drop-downs of their
   // names instead of icon buttons (mitcad#5705, GitHub mitcad/Mitcad#1787;
   // framework/Command.hpp choiceDropDownsPreferred): off by default. A row
   // of its own under the pointer's checks, beside which it would make the
@@ -6515,7 +6854,7 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
   extrudeDropDowns->setObjectName(QStringLiteral("extrudeDropDowns"));
   extrudeDropDowns->setChecked(choiceDropDownsPreferred());
   extrudeDropDowns->setToolTip(
-      tr("Extrude's Start, Direction and Extent show their options' names in lists instead of icon buttons"));
+      tr("Extrude's Type, Start, Direction and Extent show their options in lists instead of icon buttons"));
   control(display, extrudeDropDowns);
   const auto applyExtrudeDropDowns = [extrudeDropDowns] {
     const bool on = extrudeDropDowns->isChecked();
@@ -6527,6 +6866,31 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
     connect(extrudeDropDowns, &QCheckBox::toggled, host, saving(applyExtrudeDropDowns));
   } else {
     connect(dialog.get(), &QDialog::accepted, extrudeDropDowns, applyExtrudeDropDowns);
+  }
+  // A new drawing view's outline at its scale where a click puts it, and
+  // Plot to Sheet's and Model Space View's lines in their frame
+  // (mitcad#5931, drawings/DrawingPreferences.hpp): on by default; off,
+  // only the quick placing box or frame, nothing projected for them, for a
+  // computer that a large design's previews would slow. A row of its own
+  // under Extrude's. Saved when the dialog is accepted, at once in the
+  // Settings window; an open drawing follows at once
+  // (ViewPreviewsNotifier). No mnemonic: none is free on Display.
+  auto* viewPreviews = new QCheckBox(tr("Preview drawing views while placing"));
+  viewPreviews->setObjectName(QStringLiteral("drawingViewPreviews"));
+  viewPreviews->setChecked(drawings::viewPreviewsWhilePlacing());
+  viewPreviews->setToolTip(
+      tr("Shows a new drawing view at its scale where a click places it; off, only a quick box or frame"));
+  control(display, viewPreviews);
+  const auto applyViewPreviews = [viewPreviews] {
+    const bool on = viewPreviews->isChecked();
+    if (drawings::saveViewPreviewsWhilePlacing(on)) {
+      qDebug().noquote() << QStringLiteral("Preferences: preview drawing views while placing %1").arg(onOff(on));
+    }
+  };
+  if (window != nullptr) {
+    connect(viewPreviews, &QCheckBox::toggled, host, saving(applyViewPreviews));
+  } else {
+    connect(dialog.get(), &QDialog::accepted, viewPreviews, applyViewPreviews);
   }
   connect(cornerDots, &QCheckBox::toggled, cornerDotSize, &QWidget::setEnabled);
   const auto applyCornerDots = [cornerDots, cornerDotSize] {
@@ -7042,7 +7406,8 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
   *commit = [this, general, top, bottom, navigation, camera, cubeProjection, background,
              autosave, minutes, toleranceMillimetres, newDesignUnits, sketchPlaces, temperatureUnit, openInCurrent,
              openDesignsIn, designSwitchOrderChoice,
-             quitOnLastClose, lockDesigns, newDesignSave, newDesignPreset, startAction,
+             quitOnLastClose, lockDesigns, idleMinutes, newDesignSave, newDesignPreset, groundFirstComponent, startAction,
+             warnAfterDrag,
              cacheBox, updatesBox, slicerBox, remoteBox, renderWorker,
              renderDevice, debugLog, debugLogApplied, texturesBox, agentsBox, chatBox, fontsBox, layoutChoice,
              layoutApplied, themeChoice, languageChoice] {
@@ -7178,6 +7543,10 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
       qDebug().noquote() << QStringLiteral("Preferences: lock designs outside projects %1")
                                 .arg(chosen.lockDesigns ? QStringLiteral("on") : QStringLiteral("off"));
     }
+    chosen.idleMinutes = idleMinutes->value();
+    if (chosen.idleMinutes != general->idleMinutes) {
+      qDebug().noquote() << QStringLiteral("Preferences: idle after %1 min").arg(chosen.idleMinutes);
+    }
     chosen.newDesignSave = newDesignSave->currentData().toString();
     if (chosen.newDesignSave != general->newDesignSave) {
       qDebug().noquote() << QStringLiteral("Preferences: save of a new design %1").arg(chosen.newDesignSave);
@@ -7186,9 +7555,21 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
     if (chosen.newDesignPreset != general->newDesignPreset) {
       qDebug().noquote() << QStringLiteral("Preferences: default design preset %1").arg(chosen.newDesignPreset);
     }
+    chosen.groundFirstComponent = groundFirstComponent->isChecked();
+    const bool groundFirstChanged = chosen.groundFirstComponent != general->groundFirstComponent;
+    if (groundFirstChanged) {
+      qDebug().noquote() << QStringLiteral("Preferences: ground first component %1")
+                                .arg(chosen.groundFirstComponent ? QStringLiteral("on") : QStringLiteral("off"));
+    }
     chosen.startAction = startAction->currentData().toString();
     if (chosen.startAction != general->startAction) {
       qDebug().noquote() << QStringLiteral("Preferences: start action %1").arg(chosen.startAction);
+    }
+    // Warn after dragging a component (mitcad#6028): read at each release.
+    chosen.warnAfterDrag = warnAfterDrag->isChecked();
+    if (chosen.warnAfterDrag != general->warnAfterDrag) {
+      qDebug().noquote() << QStringLiteral("Preferences: warn after dragging a component %1")
+                                .arg(onOff(chosen.warnAfterDrag));
     }
     chosen.save();
     // The next new design takes it (mitcad#1036), and an untitled design
@@ -7200,6 +7581,11 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
     if (chosen.temperatureUnit != general->temperatureUnit) {
       qDebug().noquote() << QStringLiteral("Preferences: temperature unit %1").arg(chosen.temperatureUnit);
       applyTemperaturePreference();
+    }
+    // Ground first component (mitcad#6033): the model's commands follow it
+    // from now on; no open design changes.
+    if (groundFirstChanged) {
+      applyGroundFirstComponent();
     }
     const VersionSettings author = remoteBox->chosenAuthor();
     author.save();
@@ -7260,16 +7646,18 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
     if (generalChanged) {
       generalChanged();
     }
-    if (newDesignUnitsChanged && chosen.newDesignUnits != general->newDesignUnits) {
+    // An untitled design nothing is made in yet starts again with Ground
+    // first component too (mitcad#6033).
+    if (newDesignUnitsChanged && (chosen.newDesignUnits != general->newDesignUnits || groundFirstChanged)) {
       newDesignUnitsChanged();
     }
     *general = chosen;
     qDebug().noquote() << QStringLiteral("Preferences: navigation %1, zoom to cursor %2, reverse zoom %3, "
-                                         "constrained orbit %4, %5, %6")
+                                         "orbit style %4, %5, %6")
                               .arg(QLatin1String(schemeEntry(m_settings.navigation.scheme).id),
                                    onOff(m_settings.navigation.zoomToCursor),
                                    onOff(m_settings.navigation.reverseZoom),
-                                   onOff(m_settings.navigation.constrainedOrbit),
+                                   QLatin1String(orbitStyleId(m_settings.navigation.orbitStyle)),
                                    cameraProjectionText(m_settings.projection()),
                                    chosen.autosave ? QStringLiteral("autosave every %1 min").arg(chosen.autosaveMinutes)
                                                    : QStringLiteral("autosave off"));
@@ -7344,6 +7732,11 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
   connect(browserActivatePlaceChoice, &QComboBox::currentIndexChanged, host, changed);
   connect(browserEyePlaceChoice, &QComboBox::currentIndexChanged, host, changed);
 
+  // The pages (mitcad#5812): each row of the forms above moved to its page
+  // and section (view/PreferencePages), each page under its header; from
+  // here on `groups` holds the pages' bodies by their ids.
+  groups = composePreferencePages(groups, window != nullptr);
+
   // Restore Defaults (mitcad#1887, GitHub mitcad/Mitcad#357): beside OK in
   // the dialog, at the left of the Settings window's footer. Its menu puts
   // the page shown (`shownPage`, a row of preferencePages()) or every page
@@ -7405,67 +7798,56 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
     return button;
   };
 
+  // What an organization's settings profile locks, on every page
+  // (mitcad#1959).
+  const QStringList syncLocks = cloudAvailable() ? SettingsSync::instance().locks() : QStringList();
+  const QString syncLocksOf =
+      syncLocks.isEmpty() ? QString()
+                          : SettingsSync::instance().state().value(QStringLiteral("organization")).toString();
+
   if (window != nullptr) {
-    // A pane per page; the pane's name is the group's title, which the
-    // boxes then do without. The pane's margins are the window's; a form
-    // that is narrower than the pane (macOS centres it) stands at the left.
-    struct PaneIcon {
-      const char* id;
-      const char* symbol;
-      const char* other; // an older system's symbol, if the first is newer
-    };
-    static constexpr PaneIcon kPaneIcons[] = {
-        {"general", "gearshape", ""},
-        {"navigation", "hand.draw", "move.3d"},
-        {"display", "display", ""},
-        {"cache", "internaldrive", ""},
-        {"cloud", "arrow.triangle.branch", "arrow.branch"},
-        {"updates", "arrow.down.circle", ""},
-        {"print", "printer", ""},
-        {"diagnostics", "ladybug", "wrench"},
-        {"textures", "photo.on.rectangle", "photo"},
-        {"agents", "person.badge.key", "person.crop.circle"},
-        {"fonts", "textformat", "textformat.alt"},
-        {"sketch", "pencil.and.ruler", "pencil"},
-        {"suppliers", "cart", "bag"},
-        {"assembly", "gearshape.2", "gearshape"},
-        {"mitcad_cloud", "checkmark.icloud", "cloud"},
-        {"links", "link", ""},
-    };
+    // A pane per page, under its header (composePreferencePages made the
+    // whole pages' groups plain areas). The pane's margins are the
+    // window's; a form that is narrower than the pane (macOS centres it)
+    // stands at the left. The page list (the shared Qt UI) shows the
+    // groups' headings and the pages' icons of app/icons (mitcad#5812), the
+    // row of buttons (MITCAD_MAC_UI) the system's symbols.
     // The search above the page list (mitcad#2074).
     PreferencesSearchField* search = nullptr;
     if (window->pageList() != nullptr) {
       search = new PreferencesSearchField(window->pageList(), [window](int row) { window->showPane(row); });
       window->setSearchField(search);
     }
+    const char* groupShown = nullptr;
     for (const PreferencePage& entry : preferencePages()) {
+      if (groupShown == nullptr || QLatin1String(groupShown) != QLatin1String(entry.group)) {
+        groupShown = entry.group;
+        for (const PreferenceGroup& heading : preferenceGroups()) {
+          if (QLatin1String(heading.id) == QLatin1String(entry.group)) {
+            window->addGroupHeading(QCoreApplication::translate("View", heading.name));
+          }
+        }
+      }
       QWidget* group = groups.value(QLatin1String(entry.id));
-      if (auto* box = qobject_cast<QGroupBox*>(group)) {
-        box->setTitle(QString());
-        box->setFlat(true);
-      }
-      if (auto* form = qobject_cast<QFormLayout*>(group->layout())) {
-        form->setContentsMargins(0, 0, 0, 0);
-        form->setFormAlignment(Qt::AlignLeft | Qt::AlignTop);
-      }
       auto* content = new PreferencesPageContent;
       auto* contentLayout = new QVBoxLayout(content);
       contentLayout->setContentsMargins(0, 0, 0, 0);
       const bool fills = pageFills(entry.id);
       contentLayout->addWidget(group, fills ? 1 : 0);
       if (!fills) contentLayout->addStretch(1);
-      QIcon icon;
-      for (const PaneIcon& pane : kPaneIcons) {
-        if (QLatin1String(pane.id) == QLatin1String(entry.id)) {
-          icon = mac::symbolIcon(QLatin1String(pane.symbol), mac::symbolIcon(QLatin1String(pane.other)));
-        }
-      }
+      showSettingLocks(content, contentLayout, syncLocks, syncLocksOf);
+      const QIcon icon =
+          window->pageList() != nullptr
+              ? themeIcon(QLatin1String(entry.icon))
+              : mac::symbolIcon(QLatin1String(entry.symbol), mac::symbolIcon(QLatin1String(entry.otherSymbol)));
       // In a scroll area of its own, as the dialog's pages (mitcad#4770: the
       // Sketch pane made the window 826 high on macOS): the window opens
       // no higher than kPreferencesFitHeight, a taller pane scrolls up and
       // down (SettingsWindow::setMostHeight).
       window->addPane(QCoreApplication::translate("View", entry.name), icon, new PreferencesPageScroll(content));
       if (search != nullptr) {
+        // Lists of commands are found by their labels only (mitcad#3282).
+        preferencesSearchSkipCommandLists(content, [this](const QString& id) { return m_registry.find(id) != nullptr; });
         search->addPage(content, QCoreApplication::translate("View", entry.name), pageKeywords(entry));
       }
     }
@@ -7499,9 +7881,12 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
     connect(designSwitchOrderChoice, &QComboBox::currentIndexChanged, host, changed);
     connect(quitOnLastClose, &QCheckBox::toggled, host, changed);
     connect(lockDesigns, &QCheckBox::toggled, host, changed);
+    connect(idleMinutes, &QSpinBox::valueChanged, host, changed);
     connect(newDesignSave, &QComboBox::currentIndexChanged, host, changed);
     connect(newDesignPreset, &QComboBox::currentIndexChanged, host, changed);
+    connect(groundFirstComponent, &QCheckBox::toggled, host, changed);
     connect(startAction, &QComboBox::currentIndexChanged, host, changed);
+    connect(warnAfterDrag, &QCheckBox::toggled, host, changed);
     connect(cacheBox, &CachePreferencesBox::changed, host, changed);
     connect(texturesBox, &TexturePreferencesBox::changed, host, changed);
     connect(agentsBox, &mcp::AgentPreferencesBox::changed, host, changed);
@@ -7514,6 +7899,18 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
     if (linksBox != nullptr) {
       connect(linksBox, &LinkPreferencesBox::changed, host, saved);
     }
+    if (syncBox != nullptr) {
+      connect(syncBox, &SyncPreferencesBox::changed, host, saved);
+    }
+    *applySynced = [this, window, storedBefore] {
+      m_settingsWindow = nullptr;
+      window->close();
+      QTimer::singleShot(0, this, [this, storedBefore] {
+        SettingsSync::instance().dropNewDefaults(storedBefore);
+        SettingsSync::instance().takeNow();
+        showPreferences(QStringLiteral("sync"));
+      });
+    };
     // The boxes of the other pages tell no change of their own: their
     // controls do.
     for (QWidget* box : std::initializer_list<QWidget*>{updatesBox, slicerBox, remoteBox}) {
@@ -7603,9 +8000,14 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
       });
     });
     window->addFooterButton(restartNow);
-    window->setClosedHandler([window] {
+    window->setClosedHandler([this, window, syncPage = QPointer<SyncPreferencesBox>(syncBox)] {
       // Flush only an unfinished editor; closing an unchanged window commits nothing.
       if (QWidget* editor = window->focusWidget()) editor->clearFocus();
+      // The window has no OK to ask after (the dialog's question below).
+      if (syncPage && syncPage->notTurnedOn()) {
+        m_host.showStatus(tr("Settings sync is still off. To start it, click Turn on Sync… in Preferences › Sync."),
+                          NoticeLevel::Information);
+      }
     });
     window->setWindowTitle(tr("Settings"));
     window->showPane(wantedIndex);
@@ -7624,25 +8026,44 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
   auto* pages = new QListWidget;
   pages->setObjectName(QStringLiteral("preferencesPages"));
   auto* stack = new QStackedWidget;
-  // The search above the page list (mitcad#2074).
-  auto* search = new PreferencesSearchField(pages, [pages](int row) { pages->setCurrentRow(row); });
+  // The search above the page list (mitcad#2074); it shows a page by its
+  // index, the list's row follows.
+  auto* search = new PreferencesSearchField(
+      pages, [pages](int page) { pages->setCurrentRow(preferencesRowOfPage(pages, page)); });
+  // The pages under their groups' headings, each with its icon (mitcad#5812,
+  // framework/PreferencesPageList.hpp): a page's row carries its index in
+  // the stack.
+  const char* groupShown = nullptr;
   for (const PreferencePage& entry : preferencePages()) {
+    if (groupShown == nullptr || QLatin1String(groupShown) != QLatin1String(entry.group)) {
+      groupShown = entry.group;
+      for (const PreferenceGroup& heading : preferenceGroups()) {
+        if (QLatin1String(heading.id) == QLatin1String(entry.group)) {
+          addPreferencesHeading(pages, QCoreApplication::translate("View", heading.name));
+        }
+      }
+    }
     auto* content = new PreferencesPageContent;
     auto* contentLayout = new QVBoxLayout(content);
     contentLayout->setContentsMargins(0, 0, 0, 0);
     const bool fills = pageFills(entry.id);
     contentLayout->addWidget(groups.value(QLatin1String(entry.id)), fills ? 1 : 0);
     if (!fills) contentLayout->addStretch(1);
+    showSettingLocks(content, contentLayout, syncLocks, syncLocksOf);
     // In a scroll area of its own (mitcad#3285), limited below.
     stack->addWidget(new PreferencesPageScroll(content));
-    auto* item = new QListWidgetItem(QCoreApplication::translate("View", entry.name), pages);
+    QListWidgetItem* item = addPreferencesPageRow(pages, QCoreApplication::translate("View", entry.name),
+                                                  themeIcon(QLatin1String(entry.icon)), stack->count() - 1);
     item->setData(Qt::UserRole, QLatin1String(entry.id));
+    // Lists of commands are found by their labels only (mitcad#3282).
+    preferencesSearchSkipCommandLists(content, [this](const QString& id) { return m_registry.find(id) != nullptr; });
     search->addPage(content, QCoreApplication::translate("View", entry.name), pageKeywords(entry));
   }
   pages->setSpacing(2);
   // Only the page shown counts for the window's minimum size (mitcad#690):
   // the hidden ones are Ignored, as in the Settings window, so that no page
-  // makes the window wider or taller than the one shown needs.
+  // makes the window wider or taller than the one shown needs. `row` is the
+  // page's index in the stack.
   const auto showPage = [layout, stack](int row) {
     if (row < 0) {
       return;
@@ -7656,15 +8077,17 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
     layout->invalidate();
     layout->activate();
   };
-  connect(pages, &QListWidget::currentRowChanged, stack, showPage);
+  connect(pages, &QListWidget::currentRowChanged, stack,
+          [pages, showPage](int row) { showPage(preferencesPageOfRow(pages, row)); });
   connect(pages, &QListWidget::currentRowChanged, dialog.get(), [this, pages](int row) {
-    if (row >= 0) {
+    const int page = preferencesPageOfRow(pages, row);
+    if (page >= 0) {
       // Preferences opens there again (until MitCad ends).
       m_preferencesPage = pages->item(row)->data(Qt::UserRole).toString();
       // The minimum size the page shown sets (UI tests).
       const QSize minimum = pages->window()->minimumSize();
       qDebug().noquote() << QStringLiteral("Preferences page: %1, minimum %2 x %3")
-                                .arg(pageName(row))
+                                .arg(pageName(page))
                                 .arg(minimum.width())
                                 .arg(minimum.height());
     }
@@ -7678,7 +8101,25 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
   layout->addLayout(pagesRow, 1);
 
   auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
-  connect(buttons, &QDialogButtonBox::accepted, dialog.get(), &QDialog::accept);
+  // OK with Sync this computer's settings checked but not turned on asks
+  // first (mitcad#6355); Cancel and Turn on Sync… stay on that page.
+  connect(buttons, &QDialogButtonBox::accepted, dialog.get(), [accepting = dialog.get(), pages, syncBox] {
+    if (syncBox != nullptr && syncBox->notTurnedOn()) {
+      const SyncPreferencesBox::NotTurnedOn answer = syncBox->askNotTurnedOn();
+      if (answer != SyncPreferencesBox::NotTurnedOn::LeaveOff) {
+        for (int row = 0; row < pages->count(); ++row) {
+          if (pages->item(row)->data(Qt::UserRole).toString() == QLatin1String("sync")) {
+            pages->setCurrentRow(row);
+          }
+        }
+        if (answer == SyncPreferencesBox::NotTurnedOn::TurnOn) {
+          syncBox->turnOnSync();
+        }
+        return;
+      }
+    }
+    accepting->accept();
+  });
   connect(buttons, &QDialogButtonBox::rejected, dialog.get(), &QDialog::reject);
   // Restore Defaults (mitcad#1887): the dialog is accepted as OK accepts
   // it, so that the changes made on the other pages are saved; the pages
@@ -7686,7 +8127,7 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
   const auto restorePages = std::make_shared<QStringList>();
   const auto restoreAll = std::make_shared<bool>(false);
   QDialog* const restoring = dialog.get();
-  buttons->addButton(restoreDefaultsButton([pages] { return pages->currentRow(); },
+  buttons->addButton(restoreDefaultsButton([pages] { return preferencesCurrentPage(pages); },
                                            [restoring, restorePages, restoreAll](const QStringList& ids, bool all) {
                                              *restorePages = ids;
                                              *restoreAll = all;
@@ -7696,7 +8137,12 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
   // Export and Import Settings (mitcad#1889): accepted as OK, as Restore
   // Defaults is, then the file is written or read and Preferences opens
   // again on the same page (below).
-  const auto transferAfterOk = std::make_shared<int>(0); // 1 export, 2 import
+  // Sync's applied settings likewise (mitcad#1959).
+  const auto transferAfterOk = std::make_shared<int>(0); // 1 export, 2 import, 3 apply the synced settings
+  *applySynced = [restoring, transferAfterOk] {
+    *transferAfterOk = 3;
+    restoring->accept();
+  };
   const auto transferChosen = [restoring, transferAfterOk](bool importing) {
     *transferAfterOk = importing ? 2 : 1;
     restoring->accept();
@@ -7786,7 +8232,7 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
                                 .arg(widest.join(QStringLiteral(", ")));
     }
   }
-  pages->setCurrentRow(wantedIndex);
+  pages->setCurrentRow(preferencesRowOfPage(pages, wantedIndex));
   showPage(wantedIndex);
   // The search field has the keyboard (mitcad#2074); Down goes to the list.
   search->setFocus();
@@ -7885,6 +8331,12 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
     // saved, then shown again on the page that was shown.
     restorePreferenceDefaults(*restorePages, *restoreAll);
     QTimer::singleShot(0, this, [this] { showPreferences(m_preferencesPage); });
+  } else if (*transferAfterOk == 3) {
+    QTimer::singleShot(0, this, [this, storedBefore] {
+      SettingsSync::instance().dropNewDefaults(storedBefore);
+      SettingsSync::instance().takeNow();
+      showPreferences(QStringLiteral("sync"));
+    });
   } else if (*transferAfterOk != 0) {
     // Export or Import Settings (above), once the changes were saved.
     const bool importing = *transferAfterOk == 2;

@@ -25,7 +25,10 @@
 //! links' hand-overs to the web page, without a sign-in
 //! (`world/handoffs.rs`, mitcad#2460). A publication's MitCad files
 //! opened without an account or a fork (`world/community_open.rs`,
-//! mitcad#2983).
+//! mitcad#2983). Settings profiles with their computers, organization
+//! profiles and locked keys (`world/sync.rs`, mitcad#1959).
+//! A trial version's channel with its builds
+//! (`world/trials.rs`, mitcad#5973).
 
 mod http;
 mod world;
@@ -38,8 +41,9 @@ use std::time::Duration;
 
 pub use world::{
     Action, Rule, Trigger, World, seeded, seeded_activity, seeded_community, seeded_feedback,
-    seeded_groups, seeded_groups_pro, seeded_journeys, seeded_libraries, seeded_library_versions,
-    seeded_links, seeded_troubles,
+    seeded_groups, seeded_groups_pro, seeded_instructions, seeded_journeys, seeded_libraries,
+    seeded_library_versions, seeded_links, seeded_subscriber_libraries, seeded_sync,
+    seeded_sync_second, seeded_trials, seeded_troubles,
 };
 
 use self::http::{Response, read_request};

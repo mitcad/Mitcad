@@ -65,10 +65,19 @@ void recordingTests() {
   CHECK(macro.count() == 2);
   CHECK(macro.steps().at(0).toObject().value(QStringLiteral("cmd")).toString() == QStringLiteral("sketch.create"));
   CHECK(macro.steps().at(1).toObject().value(QStringLiteral("cmd")).toString() == QStringLiteral("add_feature"));
+  // An agent's export is kept without what the application added for its
+  // check (mitcad#6158), so that Run Script takes the step.
+  QJsonObject exported = command("export");
+  exported.insert(QStringLiteral("format"), QStringLiteral("urdf"));
+  QJsonObject checked = exported;
+  checked.insert(QStringLiteral("mcp_folders"), QJsonArray{QStringLiteral("/designs")});
+  checked.insert(QStringLiteral("mcp_overwrite"), true);
+  CHECK(macro.note(checked));
+  CHECK(macro.steps().at(2).toObject() == exported);
   macro.stop();
   CHECK(!macro.recording());
   CHECK(!macro.note(command("add_feature")));
-  CHECK(macro.count() == 2); // kept until the next recording
+  CHECK(macro.count() == 3); // kept until the next recording
   macro.start();
   CHECK(macro.count() == 0);
 }

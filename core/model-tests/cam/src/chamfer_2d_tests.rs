@@ -349,3 +349,35 @@ fn the_part_standing_above_a_sloped_edge_is_refused_with_its_place() {
     // On the box, below its top.
     assert!(at[0] <= 40.0 + 1e-6 && at[2] <= 10.0 + 1e-6, "{at:?}");
 }
+
+/// The operations whose cuts into the part Simulate finds.
+pub(crate) fn gouging(doc: &Document<MockKernel>) -> Vec<u64> {
+    query(doc, json!({"query": "cam_playback", "setup": 1}))["problems"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|p| p["kind"] == json!("gouge"))
+        .map(|p| p["operation"].as_u64().unwrap())
+        .collect()
+}
+
+/// A wide chamfer of an edge the model has sharp is no problem for the
+/// check before Post Process; a facing pass into the same part is.
+#[test]
+fn a_wide_chamfer_is_no_cut_into_the_part() {
+    let mut doc = part(39.0);
+    generate(&mut doc, chamfer(json!({"width": 3, "tip_offset": 0.5}))).unwrap();
+    assert_eq!(gouging(&doc), Vec::<u64>::new());
+    let face = command(
+        &mut doc,
+        json!({"cmd": "cam_operation_add", "setup": 1, "operation": {
+            "kind": {"type": "facing"}, "tool": 1, "depths": {"bottom": -0.8}}}),
+    )["operation"]
+        .as_u64()
+        .unwrap();
+    let found = gouging(&doc);
+    assert!(
+        !found.is_empty() && found.iter().all(|o| *o == face),
+        "{found:?}"
+    );
+}

@@ -199,6 +199,57 @@
 #                               the stored ones. One of them that comes in
 #                               parametric is a note, to move it to
 #                               `parametric:` in the row
+#   broken in the design: <items>
+#                               items broken in the source design itself
+#                               (mitcad#5112), each with its cause in the
+#                               row's comments: their profile no longer
+#                               closes, and the file's result of them is
+#                               from before the change that broke it, so
+#                               there is nothing for the import to fix.
+#                               They come in as `fallback:` items do (all
+#                               said there holds for them), and one that
+#                               falls back without the import's note saying
+#                               it is broken in the design fails. None is
+#                               named `parametric:` or `fallback:` too
+#   accepted deviation: <mm> mm on the stored body of <faces> faces: <why>
+#                               a known deviation of one stored body,
+#                               accepted by the owner with its cause
+#                               (mitcad#5907): the import measures that body
+#                               (the stored body of <faces> faces) by its
+#                               points alone up to <mm>, with no boolean
+#                               differences and no trace's cut
+#                               (MITCAD_IMPORT_ACCEPTED_DEVIATION=<faces>:<mm>),
+#                               so it is taken as matching and keeps its
+#                               time; the other bodies keep the import's
+#                               0.01 mm. <mm> is above 0.01 and not above
+#                               the row's `surface deviation:`, which it
+#                               needs; <why> is the cause in words
+#   check script: <file>.cmake  a script of tools/cli that checks more of
+#                               this design's own run (mitcad#6053: a test
+#                               of its own imported the design a second
+#                               time for a few items). It runs once, as a
+#                               child `cmake -P` with TEXT, REPORT and TRACE
+#                               (the import's text, its JSON report and its
+#                               standard error) and ID; what it prints is
+#                               shown, and its failure fails the design
+#                               (f3d_design_check_script)
+#   check traces: <VAR>=<value>...
+#                               with `check script:`, the trace switches the
+#                               script reads, given to the design's own run
+#                               (written as `probe:`'s; only switches that
+#                               change no result)
+#   own test: <why>             the design is checked by a ctest of its own,
+#                               f3d.slow_designs.<id>, and is in no part of
+#                               f3d.corpus_designs (mitcad#6060): a design
+#                               whose import takes over about 60 s in a
+#                               bundle check, which would hold its part
+#                               over 100 s. The ctest has its line in
+#                               tools/test-categories.tsv (twice-daily;
+#                               cli.f3d_design_rows checks that the two
+#                               agree) and runs in a bundle check whose
+#                               branches change this row file. Its TIMEOUT
+#                               comes from the row's check time
+#                               (f3d_design_own_timeout)
 #
 # <items> are comma separated, no spaces: an item's name or its place on the
 # timeline, `#<index>` (names a user gave items stay out of the rows,
@@ -226,6 +277,9 @@
 #                            replay`
 #   f3d_probes               `<id>:<switches>` of the rows with `probe`
 #                            (f3d_design_parts counts these designs twice)
+#   f3d_check_scripts        `<id>:<file>` of the rows with `check script`
+#   f3d_check_traces         `<id>:<switches>` of the rows with `check
+#                            traces`
 #   f3d_in_reference_folder  the ids with `reference folder: yes`
 #   f3d_out_of_test          the ids with `out of the test`, not in
 #                            f3d_designs
@@ -233,7 +287,13 @@
 #   f3d_departure_fails      `<id>:<items>` of the rows with `departure
 #                            fails`
 #   f3d_fallbacks            `<id>:<items>` of the rows with `fallback`
-#   f3d_row_problems         one line per row file that cannot be read,
+#                            or `broken in the design` (both keys' items)
+#   f3d_broken_in_design     `<id>:<items>` of the rows with `broken in the
+#                            design`
+#   f3d_accepted_deviations  `<id>:<faces>:<mm>` of the rows with
+#                            `accepted deviation`
+#   f3d_own_tests            the ids of the rows with `own test`
+#   f3d_row_problems        one line per row file that cannot be read,
 #                            naming the file (its design is in none of the
 #                            lists above)
 #
@@ -260,8 +320,23 @@
 # what the configure step (each part's TIMEOUT) and each part's run (its own
 # designs) both call, so that they deal alike: the rows less the designs in
 # the lab queue of the corpus folders the environment names (never checked,
-# so not dealt; mitcad#2739), dealt by f3d_design_parts. Sets the same
-# variables and f3d_queued_rows, the rows left out.
+# so not dealt; mitcad#2739) and those with a ctest of their own
+# (f3d_own_tests, as the rows read last left it; mitcad#6060), dealt by
+# f3d_design_parts. Sets the same variables and f3d_queued_rows, the
+# lab-queued rows left out.
+#
+#   f3d_design_shared_rows(<out> <rows>...)
+#
+# the rows the parts share: those that f3d_own_tests does not name.
+#
+#   f3d_design_row_seconds(<out> <row>)
+#
+# the seconds a row counts: its check time (F3D_DESIGN_DEFAULT_SECONDS when
+# left out), twice that for a design that f3d_probes names.
+#
+#   f3d_design_own_timeout(<out> <row>)
+#
+# the ctest TIMEOUT of a design's own test (`own test:`, mitcad#6060).
 #
 #   f3d_design_folders(<out>)
 #
@@ -389,17 +464,26 @@
 # brought in at the end, none taken out, no item the import was cut short
 # at). Sets f3d_replaced_by_fallbacks (TRUE or FALSE) in the caller's
 # scope.
+#
+#   f3d_design_broken_note(<out> <note>)
+#
+# for a row's `broken in the design:` (mitcad#5112): whether the report's
+# note of an item says that it is broken in the design itself (`OPENED` in
+# core/import-replay/src/stale_profiles.rs). Sets <out> (TRUE or FALSE).
 
 include("${CMAKE_CURRENT_LIST_DIR}/lab-queue.cmake")
 
 # One row file: sets f3d_row_id, f3d_row, f3d_row_reference, f3d_row_out,
 # f3d_row_memory, f3d_row_carried, f3d_row_body_trace, f3d_row_trace, f3d_row_departure,
-# f3d_row_fallback and f3d_row_problem in the caller's scope.
+# f3d_row_fallback (with the broken items), f3d_row_broken,
+# f3d_row_accepted (`<faces>:<mm>`), f3d_row_own and f3d_row_problem in the
+# caller's scope.
 function(f3d_design_row_read path shown)
   set(f3d_row_id "" PARENT_SCOPE)
   set(f3d_row "" PARENT_SCOPE)
   set(f3d_row_carried "" PARENT_SCOPE)
   set(f3d_row_fallback "" PARENT_SCOPE)
+  set(f3d_row_broken "" PARENT_SCOPE)
   set(f3d_row_body_trace FALSE PARENT_SCOPE)
   set(f3d_row_reference FALSE PARENT_SCOPE)
   set(f3d_row_out FALSE PARENT_SCOPE)
@@ -408,6 +492,10 @@ function(f3d_design_row_read path shown)
   set(f3d_row_after_replay "" PARENT_SCOPE)
   set(f3d_row_probe "" PARENT_SCOPE)
   set(f3d_row_departure "" PARENT_SCOPE)
+  set(f3d_row_accepted "" PARENT_SCOPE)
+  set(f3d_row_script "" PARENT_SCOPE)
+  set(f3d_row_script_traces "" PARENT_SCOPE)
+  set(f3d_row_own FALSE PARENT_SCOPE)
   set(f3d_row_problem "" PARENT_SCOPE)
   set(hex "[0-9a-f]")
   get_filename_component(name "${path}" NAME)
@@ -434,10 +522,14 @@ function(f3d_design_row_read path shown)
   set(seen "")
   set(number 0)
   foreach(key IN ITEMS parametric inferred limit volumes retried reference out replay deviation seconds memory faces
-                       diagnosis carried body trace probe departure least fallback)
+                       diagnosis carried body trace probe departure least fallback broken own)
     set(value_${key} "")
   endforeach()
   set(value_after "")
+  set(value_accepted_mm "")
+  set(value_accepted_faces "")
+  set(value_script "")
+  set(value_script_traces "")
   foreach(line IN LISTS lines)
     math(EXPR number "${number} + 1")
     if(line MATCHES "^[ \t]*(#|$)")
@@ -464,6 +556,13 @@ function(f3d_design_row_read path shown)
         return()
       endif()
       set(value_${key} "${value}")
+    elseif(key STREQUAL "broken in the design")
+      if(NOT value MATCHES "${items_pattern}")
+        set(f3d_row_problem "${at}: \"${key}\" is not a list of items separated by commas without spaces"
+            PARENT_SCOPE)
+        return()
+      endif()
+      set(value_broken "${value}")
     elseif(key STREQUAL "time limit")
       if(NOT value MATCHES "^[1-9][0-9]*$")
         set(f3d_row_problem "${at}: \"time limit\" is not a whole number of seconds" PARENT_SCOPE)
@@ -560,6 +659,26 @@ function(f3d_design_row_read path shown)
         return()
       endif()
       set(value_probe "${value}")
+    elseif(key STREQUAL "check script")
+      # (A script of tools/cli, by its name, mitcad#6053.)
+      if(NOT value MATCHES "^[a-z0-9][a-z0-9-]*\\.cmake$")
+        set(f3d_row_problem "${at}: \"check script\" is not the name of a .cmake script in tools/cli" PARENT_SCOPE)
+        return()
+      endif()
+      if(NOT EXISTS "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/${value}")
+        set(f3d_row_problem "${at}: there is no script ${value} in tools/cli" PARENT_SCOPE)
+        return()
+      endif()
+      set(value_script "${value}")
+    elseif(key STREQUAL "check traces")
+      set(switch "MITCAD_[A-Z0-9_]+=[A-Za-z0-9_.,-]*")
+      if(NOT value MATCHES "^${switch}( ${switch})*$")
+        set(f3d_row_problem
+            "${at}: \"check traces\" is not a list of switches MITCAD_<NAME>=<value> separated by single spaces"
+            PARENT_SCOPE)
+        return()
+      endif()
+      set(value_script_traces "${value}")
     elseif(key STREQUAL "departure fails")
       if(NOT value MATCHES "${items_pattern}")
         set(f3d_row_problem "${at}: \"departure fails\" is not a list of items separated by commas without spaces"
@@ -567,6 +686,27 @@ function(f3d_design_row_read path shown)
         return()
       endif()
       set(value_departure "${value}")
+    elseif(key STREQUAL "own test")
+      if(value STREQUAL "")
+        set(f3d_row_problem "${at}: \"own test\" says why" PARENT_SCOPE)
+        return()
+      endif()
+      set(value_own TRUE)
+    elseif(key STREQUAL "accepted deviation")
+      # (One stored body's known deviation, mitcad#5907.)
+      if(NOT value MATCHES "^([0-9]+\\.[0-9]+) mm on the stored body of ([1-9][0-9]*) faces: (.*[^ ].*)$")
+        set(f3d_row_problem
+            "${at}: \"accepted deviation\" is not \"<mm> mm on the stored body of <faces> faces: <why>\" (such as 0.025 mm on the stored body of 229 faces: and its cause)"
+            PARENT_SCOPE)
+        return()
+      endif()
+      set(value_accepted_mm "${CMAKE_MATCH_1}")
+      set(value_accepted_faces "${CMAKE_MATCH_2}")
+      if(NOT value_accepted_mm GREATER 0.01)
+        set(f3d_row_problem
+            "${at}: \"accepted deviation\" (${value_accepted_mm} mm) is not above the import's 0.01 mm" PARENT_SCOPE)
+        return()
+      endif()
     else()
       set(f3d_row_problem "${at}: unknown key \"${key}\" (f3d-design-rows.cmake lists the keys)" PARENT_SCOPE)
       return()
@@ -586,6 +726,10 @@ function(f3d_design_row_read path shown)
         PARENT_SCOPE)
     return()
   endif()
+  if(NOT value_script_traces STREQUAL "" AND value_script STREQUAL "")
+    set(f3d_row_problem "${shown}: \"check traces\" without a \"check script\" that reads them" PARENT_SCOPE)
+    return()
+  endif()
   if(value_diagnosis AND value_out)
     set(f3d_row_problem "${shown}: \"diagnosis\" and \"out of the test\" together (a diagnosed design is imported)"
         PARENT_SCOPE)
@@ -602,6 +746,21 @@ function(f3d_design_row_read path shown)
           PARENT_SCOPE)
       return()
     endif()
+  endif()
+  # An accepted deviation is held by the row's surface deviation
+  # (mitcad#5907): the body is still measured, within both.
+  if(NOT value_accepted_mm STREQUAL "")
+    if(value_deviation STREQUAL "")
+      set(f3d_row_problem "${shown}: \"accepted deviation\" without a \"surface deviation\"" PARENT_SCOPE)
+      return()
+    endif()
+    if(value_accepted_mm GREATER value_deviation)
+      set(f3d_row_problem
+          "${shown}: \"accepted deviation\" (${value_accepted_mm} mm) above the \"surface deviation\" (${value_deviation})"
+          PARENT_SCOPE)
+      return()
+    endif()
+    set(f3d_row_accepted "${value_accepted_faces}:${value_accepted_mm}" PARENT_SCOPE)
   endif()
   # Each carried item is one the row names parametric, written alike
   # (mitcad#5252): the carried check looks only at parametric items.
@@ -625,11 +784,28 @@ function(f3d_design_row_read path shown)
       return()
     endif()
   endforeach()
+  # Nor is an item broken in the design itself (mitcad#5112), which falls
+  # back as they do.
+  string(REPLACE "," ";" broken_items "${value_broken}")
+  foreach(item IN LISTS broken_items)
+    foreach(other IN ITEMS parametric fallback)
+      list(FIND ${other}_items "${item}" named)
+      if(named GREATER -1)
+        set(f3d_row_problem "${shown}: \"broken in the design\" names ${item}, which \"${other}\" names too" PARENT_SCOPE)
+        return()
+      endif()
+    endforeach()
+  endforeach()
+  set(f3d_row_broken "${value_broken}" PARENT_SCOPE)
+  list(APPEND fallback_items ${broken_items})
+  string(REPLACE ";" "," value_fallback "${fallback_items}")
   set(f3d_row_fallback "${value_fallback}" PARENT_SCOPE)
   if(value_body)
     set(f3d_row_body_trace TRUE PARENT_SCOPE)
   endif()
   set(f3d_row_probe "${value_probe}" PARENT_SCOPE)
+  set(f3d_row_script "${value_script}" PARENT_SCOPE)
+  set(f3d_row_script_traces "${value_script_traces}" PARENT_SCOPE)
   set(f3d_row_id "${id}" PARENT_SCOPE)
   set(row
       "${id}|${value_parametric}|${value_inferred}|${value_limit}|${value_volumes}|${value_retried}|${value_replay}|${value_deviation}|${value_seconds}|${value_faces}|${value_diagnosis}")
@@ -650,6 +826,9 @@ function(f3d_design_row_read path shown)
   if(value_trace)
     set(f3d_row_trace TRUE PARENT_SCOPE)
   endif()
+  if(value_own)
+    set(f3d_row_own TRUE PARENT_SCOPE)
+  endif()
   set(f3d_row_departure "${value_departure}" PARENT_SCOPE)
 endfunction()
 
@@ -665,6 +844,11 @@ function(f3d_design_rows_read folder)
   set(trace "")
   set(departure "")
   set(fallbacks "")
+  set(broken "")
+  set(accepted "")
+  set(scripts "")
+  set(script_traces "")
+  set(own "")
   set(problems "")
   get_filename_component(folder_name "${folder}" NAME)
   if(ARGC GREATER 1)
@@ -712,9 +896,29 @@ function(f3d_design_rows_read folder)
       if(NOT f3d_row_fallback STREQUAL "")
         list(APPEND fallbacks "${f3d_row_id}:${f3d_row_fallback}")
       endif()
+      if(NOT f3d_row_broken STREQUAL "")
+        list(APPEND broken "${f3d_row_id}:${f3d_row_broken}")
+      endif()
+      if(NOT f3d_row_accepted STREQUAL "")
+        list(APPEND accepted "${f3d_row_id}:${f3d_row_accepted}")
+      endif()
+      if(NOT f3d_row_script STREQUAL "")
+        list(APPEND scripts "${f3d_row_id}:${f3d_row_script}")
+      endif()
+      if(NOT f3d_row_script_traces STREQUAL "")
+        list(APPEND script_traces "${f3d_row_id}:${f3d_row_script_traces}")
+      endif()
+      if(f3d_row_own)
+        list(APPEND own "${f3d_row_id}")
+      endif()
     endif()
   endforeach()
+  set(f3d_accepted_deviations "${accepted}" PARENT_SCOPE)
+  set(f3d_check_scripts "${scripts}" PARENT_SCOPE)
+  set(f3d_check_traces "${script_traces}" PARENT_SCOPE)
+  set(f3d_own_tests "${own}" PARENT_SCOPE)
   set(f3d_fallbacks "${fallbacks}" PARENT_SCOPE)
+  set(f3d_broken_in_design "${broken}" PARENT_SCOPE)
   set(f3d_probes "${probes}" PARENT_SCOPE)
   set(f3d_check_memory "${memory}" PARENT_SCOPE)
   set(f3d_carried "${carried}" PARENT_SCOPE)
@@ -728,9 +932,61 @@ function(f3d_design_rows_read folder)
   set(f3d_row_problems "${problems}" PARENT_SCOPE)
 endfunction()
 
+# Runs a row's `check script:` (mitcad#6053) on the design's own run in
+# `work`: `script` of tools/cli as a child `cmake -P` with TEXT, REPORT and
+# TRACE, the run's files, and ID. Sets f3d_script_out to what it printed
+# and f3d_script_problem to the design's problem on one line, empty where
+# it passed.
+function(f3d_design_check_script id script work)
+  execute_process(
+    COMMAND "${CMAKE_COMMAND}" "-DID=${id}" "-DTEXT=${work}/${id}.txt" "-DREPORT=${work}/${id}.json"
+            "-DTRACE=${work}/${id}.trace" -P "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/${script}"
+    RESULT_VARIABLE status OUTPUT_VARIABLE out ERROR_VARIABLE out)
+  string(STRIP "${out}" out)
+  set(problem "")
+  if(NOT status EQUAL 0)
+    set(problem "${id}: ${script} failed on its import (its lines above)")
+  endif()
+  set(f3d_script_out "${out}" PARENT_SCOPE)
+  set(f3d_script_problem "${problem}" PARENT_SCOPE)
+endfunction()
+
 # The check time of a design whose row gives none (a design added without
 # it): about that of a middling design.
 set(F3D_DESIGN_DEFAULT_SECONDS 30)
+
+function(f3d_design_row_seconds out row)
+  string(REPLACE "|" ";" fields "${row}")
+  list(GET fields 0 id)
+  list(LENGTH fields field_count)
+  set(seconds "")
+  if(field_count GREATER 8)
+    list(GET fields 8 seconds)
+  endif()
+  if(seconds STREQUAL "")
+    set(seconds ${F3D_DESIGN_DEFAULT_SECONDS})
+  endif()
+  # A design with a probe (its row's `probe:`, as the caller's
+  # f3d_design_rows_read left f3d_probes) is imported twice (mitcad#5261).
+  foreach(entry IN LISTS f3d_probes)
+    if(entry MATCHES "^([^:]+):" AND CMAKE_MATCH_1 STREQUAL id)
+      math(EXPR seconds "2 * ${seconds}")
+    endif()
+  endforeach()
+  set(${out} ${seconds} PARENT_SCOPE)
+endfunction()
+
+function(f3d_design_shared_rows out)
+  set(shared "")
+  foreach(row IN LISTS ARGN)
+    string(REGEX REPLACE "\\|.*" "" id "${row}")
+    list(FIND f3d_own_tests "${id}" at)
+    if(at EQUAL -1)
+      list(APPEND shared "${row}")
+    endif()
+  endforeach()
+  set(${out} "${shared}" PARENT_SCOPE)
+endfunction()
 
 function(f3d_design_parts parts)
   if(NOT parts MATCHES "^[1-9][0-9]*$")
@@ -742,21 +998,7 @@ function(f3d_design_parts parts)
   foreach(row IN LISTS ARGN)
     string(REPLACE "|" ";" fields "${row}")
     list(GET fields 0 id)
-    list(LENGTH fields field_count)
-    set(seconds "")
-    if(field_count GREATER 8)
-      list(GET fields 8 seconds)
-    endif()
-    if(seconds STREQUAL "")
-      set(seconds ${F3D_DESIGN_DEFAULT_SECONDS})
-    endif()
-    # A design with a probe (its row's `probe:`, as the caller's
-    # f3d_design_rows_read left f3d_probes) is imported twice (mitcad#5261).
-    foreach(entry IN LISTS f3d_probes)
-      if(entry MATCHES "^([^:]+):" AND CMAKE_MATCH_1 STREQUAL id)
-        math(EXPR seconds "2 * ${seconds}")
-      endif()
-    endforeach()
+    f3d_design_row_seconds(seconds "${row}")
     set(row_${id} "${row}")
     set(seconds_${id} ${seconds})
     math(EXPR inverted "2000000 - ${seconds}")
@@ -863,6 +1105,24 @@ function(f3d_design_part_timeout out sum longest)
   set(${out} ${timeout} PARENT_SCOPE)
 endfunction()
 
+# The TIMEOUT of a design's own ctest (mitcad#6060): a part's formula for
+# the one design, its time with half as much more, but at least
+# F3D_DESIGN_OWN_FLOOR seconds, and 60 s for the start. The floor: in a part
+# a design whose check time predates what its row traces now (49ccc315:
+# 111 s against 36 s) had the other designs' time to spare (limits of 634
+# to 783 s); alone, its limit would be 114 s. No limit is above that of the
+# part its design came from.
+set(F3D_DESIGN_OWN_FLOOR 240)
+function(f3d_design_own_timeout out row)
+  f3d_design_row_seconds(seconds "${row}")
+  math(EXPR held "(3 * ${seconds} + 1) / 2")
+  if(held LESS F3D_DESIGN_OWN_FLOOR)
+    set(held ${F3D_DESIGN_OWN_FLOOR})
+  endif()
+  math(EXPR timeout "${held} + 60")
+  set(${out} ${timeout} PARENT_SCOPE)
+endfunction()
+
 function(f3d_design_folders out)
   set(folders "")
   foreach(variable MITCAD_F3D_CORPUS MITCAD_F3D_BACKUP)
@@ -944,7 +1204,8 @@ function(f3d_design_deal parts)
   lab_queue_read(queued ${folders})
   set(kept "")
   set(left_out "")
-  foreach(row IN LISTS ARGN)
+  f3d_design_shared_rows(shared ${ARGN})
+  foreach(row IN LISTS shared)
     string(REGEX REPLACE "\\|.*" "" id "${row}")
     # (An `-outside` entry is queued with its content id.)
     string(REGEX REPLACE "-outside$" "" content "${id}")
@@ -1585,6 +1846,16 @@ function(f3d_design_body_trace report trace id)
     list(APPEND lines "${id} trace: ... ${left} more lines")
   endif()
   set(f3d_body_trace_lines "${lines}" PARENT_SCOPE)
+endfunction()
+
+# Whether an item's note says it is broken in the design (mitcad#5112; the
+# header).
+function(f3d_design_broken_note out note)
+  if("${note}" MATCHES "^the item is broken in the design itself")
+    set(${out} TRUE PARENT_SCOPE)
+  else()
+    set(${out} FALSE PARENT_SCOPE)
+  endif()
 endfunction()
 
 # A replay replaced by the row's fallback items alone (mitcad#5689; the

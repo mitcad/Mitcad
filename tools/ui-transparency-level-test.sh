@@ -6,7 +6,7 @@
 # check-all sources: app/browser/BrowserController.cpp app/framework/SettingsTransfer.cpp
 # check-all sources: tools/ui-scripts/transparency-level.mitcad-ui tools/ui-scripts/transparency-level-restart.mitcad-ui
 # check-all sources: tools/ui-scripts/transparency-level.json
-# Preferences › Display › Default transparency (mitcad#3250, GitHub
+# Preferences › 3D View › Default transparency (mitcad#3250, GitHub
 # mitcad/Mitcad#898) through the real UI, on a design that mitcad-cli makes
 # (tools/ui-scripts/transparency-level.json: two bodies in the root, a
 # component with a body and a nested one with another). First start,
@@ -16,7 +16,7 @@
 # at once on the bodies already transparent, none see-through in Wireframe,
 # the level kept by undo and redo of the toggle. Second start, Docked, the
 # same settings (transparency-level-restart.mitcad-ui): 5 % kept, Restore
-# Defaults of the Display group back to 75 %, drawn at once.
+# Defaults of the 3D View group back to 75 %, drawn at once.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-transparency-level-test.sh
@@ -28,8 +28,10 @@ cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 # The design in build/ui-transparency-level/ (overwritten by the next run).
 work=$root/build/ui-transparency-level
 mkdir -p "$work"
+# Without the design locks of a run stopped while its design was open (mitcad#6030).
+ui_clear_design_locks "$work"
 trap 'ui_cleanup' EXIT
-export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=100
+export MITCAD_TEST_WORK=$work
 "$cli" run "$here/ui-scripts/transparency-level.json" --save "$work/level.mitcad" || exit 1
 ui_start_display
 
@@ -61,7 +63,7 @@ ui_expect_log 'TestDriver: done' 'the first start ran to its end'
 echo "=== Second start, Docked"
 run transparency-level-restart docked
 ui_expect_log 'View transparent faces: 2 bodies at 5%' 'the kept 5 % drawn after the restart'
-ui_expect_log 'Preferences: restore defaults, current group: display' 'Restore Defaults of the Display page'
+ui_expect_log 'Preferences: restore defaults, current group: view3d' 'Restore Defaults of the 3D View page'
 ui_expect_log 'View transparent faces: 2 bodies at 75%' 'the defaults restored: 75 % drawn at once'
 ui_expect_log 'TestDriver: done' 'kept across the restart, the default restored'
 ui_finish 'UI transparency level'

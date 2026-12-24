@@ -21,7 +21,7 @@ UI_TIMEOUT=180
 export MITCAD_TEST_WORK=$UI_OUT/files
 mkdir -p "$MITCAD_TEST_WORK"
 "$cli" run "$here/ui-scripts/sheet-lofted-flange.json" --save "$MITCAD_TEST_WORK/transition.mitcad" || exit 1
-MITCAD_TEST_INPUT=$here/ui-scripts/sheet-lofted-flange.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$here/ui-scripts/sheet-lofted-flange.mitcad-ui \
   ui_run_app sheet-lofted-flange --ui=qt --no-recovery --no-mcp --open "$MITCAD_TEST_WORK/transition.mitcad"
 ui_expect_log '^Added Lofted Flange as F5$' 'the lofted flange was added'
 ui_expect_log '^TestDriver: done' 'a press brake transition made through the panel'

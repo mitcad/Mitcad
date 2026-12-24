@@ -174,13 +174,20 @@ named_enum! {
             center: Option<Value>,
             #[serde(default)]
             clockwise: bool,
+            // A point id; a tangent arc's also a position on `curve`
+            // (mitcad#6025).
             #[serde(default)]
-            from: Option<String>,
+            from: Option<Value>,
             // A normal arc's side (mitcad#1608).
             #[serde(default)]
             toward: Option<[f64; 2]>,
             #[serde(default)]
             construction: bool,
+            // The curve a tangent or normal arc continues at `from`
+            // (mitcad#6010); without it the one leaving nearest the way
+            // to `end`.
+            #[serde(default, with = "mitcad_model::sketch::internal::curve_opt_serde")]
+            curve: Option<EntityUid>,
         },
         "sketch.polygon" => Polygon {
             sketch: FeatureUid,
@@ -736,6 +743,13 @@ named_enum! {
             /// recorded, as before.
             #[serde(default)]
             keep_source: bool,
+            /// With `linked` (mitcad#6140): geometry of another component
+            /// that a feature after the sketch moves relative to the
+            /// sketch's component is projected where the sketch edit shows
+            /// it, without the link, and `notes` say so; left out, a linked
+            /// projection of it is refused.
+            #[serde(default)]
+            unlink_if_moved: bool,
         },
         // Sketch mode (U2): a dimension's value dragged to another place.
         "sketch.set_dimension_text" => SetDimensionText {
@@ -1470,7 +1484,7 @@ fn code_fits(text: &SketchText) -> Result<(), String> {
 
 /// An SVG file read (mitcad#473); a panic of the reader is its error
 /// (mitcad#922: it runs in the application's process).
-fn read_svg(
+pub(super) fn read_svg(
     path: &str,
     options: &mitcad_model::sketch::svg::SvgOptions,
 ) -> Result<mitcad_model::sketch::svg::SvgDrawing, ApiError> {
@@ -2533,6 +2547,7 @@ impl<K: Kernel> SketchOps<K> for Document<K> {
                 assembly_link,
                 position,
                 keep_source,
+                unlink_if_moved,
             } => {
                 // Link to Assembly is a linked projection kept linked to the
                 // assembly's file (mitcad#3496).
@@ -2723,6 +2738,10 @@ impl<K: Kernel> SketchOps<K> for Document<K> {
                 // (mitcad#3836): Project's own; a section keeps none.
                 let report = if keep_source && !linked && !section {
                     self.keeping_unlinked_sources(project)?
+                } else if unlink_if_moved && !assembly_link {
+                    // Geometry a later feature moves: without the link
+                    // instead of refused (mitcad#6140).
+                    self.unlinking_moved(project)?
                 } else {
                     project(self)?
                 };
@@ -3237,11 +3256,65 @@ impl<K: Kernel> SketchApi<K> for Document<K> {
             }
             return Err(ApiError(format!("{} ({uid}) is not a sketch", entry.name)));
         };
-        let params = self.parameters();
         let output: Option<&SketchOutput> = self.sketch_output(uid);
         // Linked projections where their sources are now.
         let followed = self.followed_sketch(uid, def);
         let def = followed.as_ref().unwrap_or(def);
+        sketch_def_json(
+            self,
+            SketchSource {
+                uid,
+                name: &entry.name,
+                def,
+                params: self.parameters(),
+                output,
+                evaluated: self.evaluated_solve(uid),
+                warnings: self.warnings(uid).to_vec(),
+                acknowledged: self.warning_acknowledged(uid),
+            },
+        )
+    }
+}
+
+/// What the `sketch` query answers about: a sketch feature, or a drawing
+/// sketch the design sketch's commands edit (mitcad#5837,
+/// `drawing_sketch_editor.rs`).
+pub(super) struct SketchSource<'a> {
+    pub(super) uid: FeatureUid,
+    pub(super) name: &'a str,
+    /// Its definition as the query answers it (linked projections where
+    /// their sources are now).
+    pub(super) def: &'a SketchDef,
+    /// The parameters its dimensions' values are.
+    pub(super) params: &'a mitcad_model::parameters::Parameters,
+    /// What it evaluated to; None for a sketch that did not, or is no
+    /// feature.
+    pub(super) output: Option<&'a SketchOutput>,
+    /// The evaluation's own solve while it is that of this definition.
+    pub(super) evaluated: Option<std::sync::Arc<mitcad_model::sketch::solve::Solved>>,
+    /// Its own warnings (the feature's, the timeline's).
+    pub(super) warnings: Vec<String>,
+    /// Whether the user acknowledged them.
+    pub(super) acknowledged: bool,
+}
+
+/// The `sketch` query's answer for a sketch: definition, solved geometry,
+/// status and regions.
+pub(super) fn sketch_def_json<K: Kernel>(
+    doc: &Document<K>,
+    source: SketchSource<'_>,
+) -> Result<Value, ApiError> {
+    let SketchSource {
+        uid,
+        name,
+        def,
+        params,
+        output,
+        evaluated,
+        warnings: own_warnings,
+        acknowledged,
+    } = source;
+    {
         // The status of the definition with the current values, whether
         // or not the sketch evaluated: the evaluation's own solve while it
         // is that of this definition and these values (mitcad#679), else
@@ -3256,7 +3329,7 @@ impl<K: Kernel> SketchApi<K> for Document<K> {
             placed = copy;
             &placed
         };
-        let solved = match self.evaluated_solve(uid) {
+        let solved = match evaluated {
             Some(solved) => Ok(solved),
             None => solving
                 .solve_with(
@@ -3487,6 +3560,7 @@ impl<K: Kernel> SketchApi<K> for Document<K> {
                                     .iter()
                                     .filter(|t| t.id == text)
                                     .flat_map(|t| t.contours.iter())
+                                    .filter(|c| !c.stroke)
                                     .filter(|c| {
                                         mitcad_model::sketch::text::composite(&c.parts).is_some_and(
                                             |curve| {
@@ -3704,7 +3778,7 @@ impl<K: Kernel> SketchApi<K> for Document<K> {
             .collect();
         // What each warning is about (mitcad#264): a linked projection's
         // warning carries its entities, the others none.
-        let mut warnings = self.warnings(uid).to_vec();
+        let mut warnings = own_warnings;
         // The sketch feature's own warnings come first (mitcad#3956): the
         // Sketch Palette acknowledges them together, as the timeline does;
         // what the query adds after them is the query's own.
@@ -3823,7 +3897,7 @@ impl<K: Kernel> SketchApi<K> for Document<K> {
             .collect();
         let mut result = json!({
             "uid": uid,
-            "name": entry.name,
+            "name": name,
             "plane": def.plane,
             "plane_link": def.plane_link,
             "frame": frame,
@@ -3839,7 +3913,7 @@ impl<K: Kernel> SketchApi<K> for Document<K> {
             // (the timeline's), and whether the user acknowledged them
             // (mitcad#3956, Acknowledged warnings).
             "feature_warnings": feature_warnings,
-            "warnings_acknowledged": self.warning_acknowledged(uid),
+            "warnings_acknowledged": acknowledged,
             "entities": entities,
             "offset_point_aliases": offset_point_aliases,
             "constraints": def.constraints,
@@ -3967,7 +4041,7 @@ impl<K: Kernel> SketchApi<K> for Document<K> {
                         .into_iter()
                         .filter_map(|m| def.entity(m).map(|e| e.as_ref().to_string()))
                         .collect();
-                    let name = self
+                    let name = doc
                         .sketch_blocks()
                         .iter()
                         .find(|x| x.id == b.block)
@@ -4972,6 +5046,7 @@ impl<K: Kernel> SketchLocal<K> for Document<K> {
                     clockwise,
                     from,
                     toward,
+                    curve,
                     construction,
                     ..
                 } => {
@@ -4994,17 +5069,21 @@ impl<K: Kernel> SketchLocal<K> for Document<K> {
                             }
                         }
                         "tangent" => ArcMode::Tangent {
-                            from: mitcad_model::sketch::internal::point_serde::parse(&need(
-                                from, "from", m,
-                            )?)
-                            .map_err(|e| e.to_string())?,
+                            // A point id, or a position of numbers on
+                            // `curve` (mitcad#6025).
+                            from: point(&need(from, "from", m)?)?,
+                            curve,
                             end: drawn.read(edit, "end", &need(end, "end", m)?)?,
                         },
                         "normal" => ArcMode::Normal {
-                            from: mitcad_model::sketch::internal::point_serde::parse(&need(
-                                from, "from", m,
-                            )?)
+                            from: mitcad_model::sketch::internal::point_serde::parse(
+                                need(from, "from", m)?.as_str().ok_or(
+                                    "a normal arc starts at an end point of a curve, given \
+                                         as a point id (p<n>)",
+                                )?,
+                            )
                             .map_err(|e| e.to_string())?,
+                            curve,
                             end: drawn.read(edit, "end", &need(end, "end", m)?)?,
                             toward,
                         },
@@ -5023,6 +5102,22 @@ impl<K: Kernel> SketchLocal<K> for Document<K> {
                             edit.def.entity(id).map(|e| &e.kind)
                     {
                         drawn.made("end", if clockwise { *start } else { *end });
+                    }
+                    // A tangent arc from a position partway along a curve
+                    // (mitcad#6025): its `inputs.from` is the point it
+                    // starts at, the end nearer the position.
+                    if let ArcMode::Tangent {
+                        from: PointInput::At(given),
+                        ..
+                    } = mode
+                        && let Some(EntityKind::Arc { start, end, .. }) =
+                            edit.def.entity(id).map(|e| e.kind.clone())
+                    {
+                        let gap = |p: EntityUid| {
+                            edit.at(p)
+                                .map_or(f64::INFINITY, |q| (q[0] - given[0]).hypot(q[1] - given[1]))
+                        };
+                        drawn.made("from", if gap(start) <= gap(end) { start } else { end });
                     }
                     made_ref.push(Ref::Curve(id).to_string());
                 }
@@ -6845,6 +6940,11 @@ impl<K: Kernel> SketchLocal<K> for Document<K> {
     }
 
     fn sketch_def(&self, uid: FeatureUid) -> Option<&SketchDef> {
+        // A drawing sketch edited with the design sketch's commands
+        // (mitcad#5837).
+        if let Some(redirect) = self.sketch_redirect().filter(|r| r.uid == uid) {
+            return Some(&redirect.def);
+        }
         match &self.feature(uid)?.def {
             FeatureDef::Sketch(def) => Some(def),
             _ => None,

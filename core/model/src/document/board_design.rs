@@ -756,6 +756,17 @@ impl BoardSteps {
         let ms = took.as_secs_f64() * 1000.0;
         stderr_line!("Timing board {what}: {ms:.2} ms");
     }
+
+    /// A part of the step under way that the kernel refused, and why: its
+    /// line (`Timing board copper_top.union_in_plane refused: <why>`,
+    /// mitcad#5994), so that a log whose layer took the slower way says
+    /// what stopped the faster one.
+    pub(crate) fn refused(&self, what: &str, why: &str) {
+        if !self.on {
+            return;
+        }
+        stderr_line!("Timing board {what} refused: {why}");
+    }
 }
 
 /// A footprint's name: its reference, else its footprint's name.
@@ -1444,14 +1455,29 @@ fn thin_layer<K: Kernel>(
             None => Ok(None),
         };
     }
-    let uniting = Instant::now();
     let shape = if solids.len() == 1 {
         solids.pop().expect("one solid")
     } else {
         let all: Vec<&K::Shape> = solids.iter().collect();
-        let united = kernel.unite(&all).map_err(|e| e.to_string());
-        steps.part(&format!("{key}.union"), uniting.elapsed());
-        united?
+        // The outlines' caps united in the layer's plane and swept once
+        // (mitcad#5994: the union of a reported board's hundreds of
+        // tracks and pads as solids took 110 to 160 s a side); where the
+        // kernel cannot (a solid that is no straight prism through the
+        // layer, a union in the plane that fails its checks), the union of
+        // the solids as before.
+        let flat = Instant::now();
+        let united = kernel.unite_flat_layer(&all, [z0, z1]);
+        steps.part(&format!("{key}.union_in_plane"), flat.elapsed());
+        match united {
+            Ok(shape) => shape,
+            Err(e) => {
+                steps.refused(&format!("{key}.union_in_plane"), &e.to_string());
+                let uniting = Instant::now();
+                let united = kernel.unite(&all).map_err(|e| e.to_string());
+                steps.part(&format!("{key}.union"), uniting.elapsed());
+                united?
+            }
+        }
     };
     // Every outline built must be in the body; a kernel that cannot
     // tell where a point lies leaves this check out.

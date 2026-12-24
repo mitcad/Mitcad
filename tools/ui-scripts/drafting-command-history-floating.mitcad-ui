@@ -1,0 +1,42 @@
+# SPDX-License-Identifier: MIT
+# The drafting command line's history in the Floating layout (mitcad#5239) on
+# drafting-command-history.json: nothing of it shown until F2 in the line's
+# field opens it over the sheet; Select All and Copy give the prompts with
+# their answers; its close button closes it, the field with the keys again.
+# Run by tools/ui-drafting-command-history-test.sh (Linux, hidden Xvfb)
+# after drafting-command-history.mitcad-ui, which has the rest in the
+# Docked layout.
+wait-idle
+mark
+dblclick-logged '^Browser Root/Drawings/Drawing1 at '
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 1'
+wait-log '^Drawing command history button at '
+wait-idle
+mark
+click-logged '^Drawing command line at '
+focus-widget draft_command_field
+key shift
+expect-focus-widget draft_command_field
+wait-log '^Drafting commands: '
+wait-idle
+expect-no-widget draft_command_history
+
+mark
+type c
+key Return
+wait-log '^Drafting command line: (?=.*"command":"circle")(?=.*"prompt":"Center point")'
+key Escape
+wait-log '^Drafting command line: (?=.*"ended":"cancelled")'
+key F2
+wait-log '^Drafting command history opened by F2: 2 lines$'
+expect-focus-widget draft_command_history_text
+expect-widgets-disjoint draft_command_history draft_command_line
+look-picture command-history-history-floating
+key ctrl+a
+key ctrl+c
+expect-clipboard '\ACommand: c\r?\nCenter point [^\r\n]*: \*Cancel\*\Z'
+invoke-widget draft_command_history_close click
+wait-log '^Drafting command history closed by close button$'
+expect-no-widget draft_command_history
+expect-focus-widget draft_command_field
+expect-never 'TestDriver: FAIL'

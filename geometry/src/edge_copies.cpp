@@ -21,9 +21,24 @@
 #include <TopoDS_Edge.hxx>
 
 #include "mitcad/geometry/naming.hpp"
+#include "sheet_edges.hpp"
 #include "util.hpp"
 
 namespace mitcad::geometry {
+
+namespace {
+
+// The edge's own curve and vertices, where the shape has it (the copy
+// keeps the edge's location): the source shares nothing with the copy.
+TopoDS_Shape edge_copy(const TopoDS_Edge& edge) {
+  BRepBuilderAPI_Copy copy(edge, true, false);
+  if (!copy.IsDone() || copy.Shape().IsNull()) {
+    throw std::runtime_error("copies of edges: an edge could not be copied");
+  }
+  return copy.Shape();
+}
+
+} // namespace
 
 ShapePtr edge_copies(const Shape& shape, const std::vector<std::string>& edges,
                      const std::vector<std::string>& curves) {
@@ -64,15 +79,10 @@ ShapePtr edge_copies(const Shape& shape, const std::vector<std::string>& edges,
     builder.MakeCompound(result);
     std::vector<Shape::NamedOpenEdge> named;
     for (std::size_t k = 0; k < found.size(); ++k) {
-      // Its own curve and vertices, where the shape has it (the copy keeps
-      // the edge's location): the source shares nothing with the copy.
-      BRepBuilderAPI_Copy copy(found[k], true, false);
-      if (!copy.IsDone() || copy.Shape().IsNull()) {
-        throw std::runtime_error("copies of edges: an edge could not be copied");
-      }
-      builder.Add(result, copy.Shape());
+      const TopoDS_Shape copy = edge_copy(found[k]);
+      builder.Add(result, copy);
       if (!curves.empty()) {
-        named.push_back({copy.Shape(), {make_curve_name(curves[k])}});
+        named.push_back({copy, {make_curve_name(curves[k])}});
       }
     }
     auto copies = std::make_shared<Shape>(result);
@@ -80,6 +90,34 @@ ShapePtr edge_copies(const Shape& shape, const std::vector<std::string>& edges,
       copies->set_open_edge_names(named);
     }
     return copies;
+  });
+}
+
+ShapePtr free_edge_copy(const Shape& body, const OpeningEdges& opening, const std::string& curve) {
+  if (curve.empty()) {
+    throw std::invalid_argument("copy of an open edge: the copy needs a name");
+  }
+  return detail::run("copy of an open edge", [&] {
+    const std::vector<int> found = detail::sheet_edges(body, {}, {opening});
+    if (found.size() != 1) {
+      throw std::invalid_argument("copy of an open edge: the opening picks " + std::to_string(found.size()) +
+                                  " edges, not one");
+    }
+    TopoDS_Edge edge = body.edge(found.front());
+    if (BRep_Tool::Degenerated(edge)) {
+      throw std::invalid_argument("copy of an open edge: the edge has no length");
+    }
+    edge.Orientation(TopAbs_FORWARD);
+    BRep_Builder builder;
+    TopoDS_Compound result;
+    builder.MakeCompound(result);
+    const TopoDS_Shape copy = edge_copy(edge);
+    builder.Add(result, copy);
+    auto copied = std::make_shared<Shape>(result);
+    std::vector<Shape::NamedOpenEdge> named;
+    named.push_back({copy, {make_curve_name(curve)}});
+    copied->set_open_edge_names(named);
+    return copied;
   });
 }
 

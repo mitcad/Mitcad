@@ -27,7 +27,7 @@ mkdir -p "$MITCAD_TEST_WORK"
 design=$MITCAD_TEST_WORK/curve-types.mitcad
 "$cli" run "$here/ui-scripts/extrude-thin-curve-types.json" --save "$design" > "$UI_OUT/setup.log" 2>&1 ||
   { cat "$UI_OUT/setup.log"; echo 'FAIL: mitcad-cli run extrude-thin-curve-types.json' >&2; exit 1; }
-MITCAD_TEST_INPUT=$here/ui-scripts/extrude-thin-curve-types.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$here/ui-scripts/extrude-thin-curve-types.mitcad-ui \
   ui_run_app extrude-thin-curve-types --ui=qt --no-recovery --no-mcp --open "$design"
 ui_expect_log '^Extrude Profiles: 2 sketch curves' 'the spline and the line joined are taken'
 ui_expect_log '^TestDriver: done' 'each kind of sketch curve is taken and its wall previews'

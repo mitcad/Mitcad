@@ -26,7 +26,7 @@ mkdir -p "$MITCAD_TEST_WORK"
 design=$MITCAD_TEST_WORK/circles.mitcad
 "$cli" run "$here/ui-scripts/sketch-tangent-dimension.json" --save "$design" > "$UI_OUT/setup.log" 2>&1 ||
   { cat "$UI_OUT/setup.log"; echo 'FAIL: mitcad-cli run sketch-tangent-dimension.json' >&2; exit 1; }
-MITCAD_TEST_INPUT=$here/ui-scripts/sketch-tangent-dimension.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$here/ui-scripts/sketch-tangent-dimension.mitcad-ui \
   ui_run_app sketch-tangent-dimension --ui=qt --no-recovery --no-mcp --no-native-dialogs --open "$design"
 ui_expect_log '^Sketch Dimension prompt: .*then right-click for Driven[.]$' 'the Pick prompt names the right-click Driven'
 ui_expect_log '^Sketch Dimension prompt: .*Right-click: Driven[.]$' 'the Place prompt names the right-click Driven'

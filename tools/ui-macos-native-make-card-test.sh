@@ -49,7 +49,7 @@ JSON
   exit 1
 }
 
-MITCAD_TEST_STEP_MS=100 MITCAD_TEST_INPUT=$here/ui-scripts/native-macos-make-card.mitcad-ui \
+MITCAD_TEST_INPUT=$here/ui-scripts/native-macos-make-card.mitcad-ui \
   ui_run_app native-make-card --ui=native --no-recovery --no-mcp --open "$MITCAD_TEST_WORK/make-card.mitcad"
 ui_expect_log '^Native choice native\.properties\.C0\.Print Process\.profile\.value: .*\(heading\)' \
   "Property Sets' process pop-up shows its printer headings as items that cannot be chosen"

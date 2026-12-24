@@ -33,7 +33,8 @@ work folder. A fresh export of its plates to Bambu Studio
   one filament, the other plates' with the other.
 
 Whether the slicer then slices the four plates is a check in the slicer
-itself (the ticket's command line run), not here.
+itself, not here: h2d-project-slice-reported-test.py, a diagnosis script
+run by hand where the slicer is installed.
 
 Skipped when the folder or the design is not there.
 

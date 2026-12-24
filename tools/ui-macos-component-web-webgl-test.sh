@@ -38,12 +38,12 @@ unset MITCAD_WEB_GPU MITCAD_TEST_WEB_GPU_FAILURE
 UI_TIMEOUT=210
 # 1. The GPU's failure given: the marker written, the window says so.
 MITCAD_TEST_WEB_GPU_FAILURE='GPU process exited unexpectedly: exit_code=139' \
-  MITCAD_TEST_INPUT=$MITCAD_TEST_WORK/webgl-1.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+  MITCAD_TEST_INPUT=$MITCAD_TEST_WORK/webgl-1.mitcad-ui \
   ui_run_app webgl-1 --ui=qt --no-native-dialogs --no-recovery --no-mcp
 ui_expect_log '^TestDriver: quit' 'session 1: the WebGL page went on to its result, the diagnostics checked'
 ui_expect_no_log 'TestDriver: FAIL' 'session 1: the WebGL triangle drawn, the GPU failure noted'
 # 2. The next start follows the marker: WebGL in software only.
-MITCAD_TEST_INPUT=$MITCAD_TEST_WORK/webgl-2.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$MITCAD_TEST_WORK/webgl-2.mitcad-ui \
   ui_run_app webgl-2 --ui=qt --no-native-dialogs --no-recovery --no-mcp
 ui_expect_log '^TestDriver: quit' 'session 2: the WebGL page went on to its result in software only'
 ui_expect_no_log 'TestDriver: FAIL' 'session 2: the WebGL triangle drawn in software'

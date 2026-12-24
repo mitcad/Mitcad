@@ -1372,6 +1372,99 @@ void test_kernel_calls_given_up_by_family() {
   wait_for_abandoned_calls();
 }
 
+// Booleans whose kernel call does not look for the cancel (mitcad#6181: a
+// cut of two nearly coincident bodies ran on for 110 s): an Extrude's Cut
+// and Join and a Combine's cut and join. With the booleans' test hang (deaf
+// to every cancel) a Cancel rejects each command within a second and the
+// document is as it was. At the kernel's time limit a boolean does not fail
+// (one that takes minutes still computes): a Combine that waits past the
+// limit computes. Without the hang each command computes.
+void test_booleans_given_up() {
+  struct Case {
+    const char* name; // the feature's name while it computes
+    std::string add;  // its add_feature
+    double volume;    // the block's, once it computed
+  };
+  const auto combine = [](const char* operation) {
+    return std::string(R"({"cmd": "add_feature", "def": {"type": "combine", "target": "F2.b0", "tools": ["F4.b0"],)"
+                       R"( "operation": ")") +
+           operation + R"("}})";
+  };
+  const double block = 60.0 * 40.0 * 20.0;
+  // The second box, 20 x 40 x 10, overlaps the block over 10 x 40 x 10.
+  const double common = 10.0 * 40.0 * 10.0;
+  const double box = 20.0 * 40.0 * 10.0;
+  const std::string participants = R"(["F2.b0"])";
+  const std::vector<Case> cases = {
+      {"Extrude3", extrude("F3", kRectangle, 10, "cut", participants), block - common},
+      {"Extrude3", extrude("F3", kRectangle, 10, "join", participants), block + box - common},
+      {"Combine1", combine("cut"), block - common},
+      {"Combine1", combine("join"), block + box - common},
+  };
+  const auto timeline = [](const mitcad::Document& document) {
+    return std::string(document.query(R"({"query": "timeline"})"));
+  };
+  const double limit = mitcad::kernel_time_limit();
+  for (const Case& c : cases) {
+    auto document = mitcad::new_demo_document(); // F1, F2: 60 x 40 x 20
+    run(*document, R"({"cmd": "sketch.create"})");
+    run(*document, sketch_rectangle("F3", 50, 0, 20, 40));
+    run(*document, extrude("F3", kRectangle, 10, "new_body")); // F4
+    const std::string before = timeline(*document);
+    CHECK(near(body_volume(*document), block));
+    CHECK(near(body_volume(*document, "F4.b0"), box));
+
+    mitcad::set_test_boolean_hang(3.0);
+    const rust::Box<mitcad::JobControl> control = mitcad::new_job_control();
+    document->attach_job(*control);
+    std::string error;
+    std::thread worker([&] {
+      try {
+        document->command(c.add);
+      } catch (const rust::Error& e) {
+        error = e.what();
+      }
+    });
+    const auto start = std::chrono::steady_clock::now();
+    while (std::string(control->progress().feature) != c.name &&
+           std::chrono::steady_clock::now() - start < std::chrono::seconds(60)) {
+      std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    }
+    std::this_thread::sleep_for(std::chrono::milliseconds(300));
+    const auto requested = std::chrono::steady_clock::now();
+    control->cancel();
+    worker.join();
+    const double after =
+        std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - requested).count();
+    std::printf("test_bridge: the hanging boolean of %s was given up %.0f ms after the cancel\n", c.name, after);
+    CHECK(error == "the computation was canceled");
+    // Not scaled for a slower machine: the hang's 3 s must not fit in it.
+    CHECK(after < 1000);
+    CHECK(mitcad::abandoned_imports() >= 1);
+    document->detach_job();
+    mitcad::set_test_boolean_hang(0.0);
+    CHECK(timeline(*document) == before);
+    CHECK(near(body_volume(*document), block));
+    CHECK(near(body_volume(*document, "F4.b0"), box));
+
+    // The last one waits past the kernel's time limit first, and computes.
+    const bool past_the_limit = &c == &cases.back();
+    if (past_the_limit) {
+      mitcad::set_kernel_time_limit(0.2);
+      mitcad::set_test_boolean_hang(0.6);
+    }
+    const std::string computed = run(*document, c.add);
+    mitcad::set_test_boolean_hang(0.0);
+    mitcad::set_kernel_time_limit(limit);
+    if (!contains(computed, R"("error":null)")) {
+      std::fprintf(stderr, "%s without the cancel: %.400s\n", c.name, computed.c_str());
+    }
+    CHECK(contains(computed, R"("error":null)"));
+    CHECK(near(body_volume(*document), c.volume));
+  }
+  wait_for_abandoned_calls();
+}
+
 // A modelled thread's call is given up too (mitcad#2887): its grooves are
 // OCCT's pipe shell along the helix, which does not look at its progress
 // range, so a cancel during the sweep waited for the whole call (seconds
@@ -4190,6 +4283,7 @@ MITCAD_BUNDLED_TEST_ARGS(bridge) {
   test_kernel_call_given_up();
   test_kernel_calls_given_up_by_family();
   test_modelled_thread_given_up();
+  test_booleans_given_up();
   test_remote_bridge();
   test_linked_projection_follows_its_source();
   test_a_cylinders_side_face_projects_as_its_outline();

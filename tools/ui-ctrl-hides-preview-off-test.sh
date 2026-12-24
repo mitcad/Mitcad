@@ -24,7 +24,7 @@ cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
 work=$(mktemp -d "$root/build/ui-ctrl-hides-preview-off.XXXXXX")
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
-export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=100
+export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/ctrl-hides-preview-off.mitcad-ui
 export MITCAD_TEST_PREFERENCES_DONE=Return # OK of the Preferences dialog
 "$cli" run "$here/ui-scripts/ctrl-hides-preview.json" --save "$work/ctrl-hides-preview-off.mitcad" || exit 1

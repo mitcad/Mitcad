@@ -90,6 +90,8 @@ fn carousel_mill() -> Machine {
         table: None,
         lathe: None,
         tool_change_z: None,
+        acceleration: None,
+        corner_tolerance: None,
     }
 }
 
@@ -183,6 +185,7 @@ fn finishing_program() -> (Program, Toolpath) {
                 spindle_rpm: 18000.0,
                 feed: CUTTING_FEED,
                 plunge_feed: PLUNGE_FEED,
+                ramp_feed: None,
             },
             entry: Entry::Plunge,
             tabs: None,

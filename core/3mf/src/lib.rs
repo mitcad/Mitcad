@@ -31,12 +31,17 @@
 //! A slicer's per-triangle painting (mitcad#4406, [`paint`]): support
 //! enforcers and blockers, filaments, as attributes of the triangles
 //! ([`Mesh::triangle_paint`]).
+//!
+//! Modifier volumes (mitcad#6068, [`modifiers`]): meshes that change the
+//! infill density of the part they lie in ([`Model::modifiers`]).
 
+pub mod modifiers;
 mod package;
 pub mod paint;
 mod read;
 mod write;
 
+pub use modifiers::Modifier;
 pub use package::{Package, PackageObject, read_package};
 pub use read::{read, read_for_import};
 pub use write::write;
@@ -196,6 +201,31 @@ impl Placement {
         }
     }
 
+    /// The placement that undoes this one; none for one that flattens.
+    pub fn inverse(&self) -> Option<Placement> {
+        let m = &self.linear;
+        let determinant = self.determinant();
+        if determinant == 0.0 || !determinant.is_finite() {
+            return None;
+        }
+        // The adjugate over the determinant.
+        let linear: [[f64; 3]; 3] = std::array::from_fn(|r| {
+            std::array::from_fn(|c| {
+                let (a, b) = ((c + 1) % 3, (c + 2) % 3);
+                let (d, e) = ((r + 1) % 3, (r + 2) % 3);
+                (m[a][d] * m[b][e] - m[a][e] * m[b][d]) / determinant
+            })
+        });
+        let back = Placement {
+            linear,
+            translation: [0.0; 3],
+        };
+        Some(Placement {
+            linear,
+            translation: back.apply(self.translation).map(|v| -v),
+        })
+    }
+
     pub fn determinant(&self) -> f64 {
         let m = &self.linear;
         m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1])
@@ -261,6 +291,9 @@ pub struct Model {
     /// empty for one object, named `name`, of every placement of every
     /// part. [`read`] gives them when the build has more than one item.
     pub objects: Vec<BuildObject>,
+    /// The parts' modifier volumes (mitcad#6068), in the order they apply:
+    /// each a mesh object that a component places after each of its part's.
+    pub modifiers: Vec<Modifier>,
 }
 
 /// An object of the build (mitcad#856): its name and the placements of
@@ -329,6 +362,13 @@ pub fn assembly_object_id(parts: usize) -> u32 {
 /// order; the first is [`assembly_object_id`].
 pub fn build_object_id(parts: usize, index: usize) -> u32 {
     assembly_object_id(parts) + index as u32
+}
+
+/// The object id [`write`] gives modifier `index` of a model of `parts`
+/// parts and `objects` build objects ([`Model::objects`]; the one of a
+/// model without any counts too, mitcad#6068): after every other object's.
+pub fn modifier_object_id(parts: usize, objects: usize, index: usize) -> u32 {
+    build_object_id(parts, objects.max(1)) + index as u32
 }
 
 /// A 3MF file could not be written or read, or breaks the core

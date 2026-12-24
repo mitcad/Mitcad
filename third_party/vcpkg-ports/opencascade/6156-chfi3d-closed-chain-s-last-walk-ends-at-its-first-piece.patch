@@ -1,0 +1,111 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Fillets and chamfers: the last walk of a closed chain ends at the chain's
+first piece (mitcad#6156).
+
+A closed tangent chain of edges some of which have an analytic blend (a
+cylinder between two planes) is made of those pieces and of walked ones
+between them, each along a guide from the end of one analytic piece to the
+start of the next (ChFi3d_Builder::PerformSetOfKPart). A walked piece ends
+where its contacts reach the start of the piece after its guide
+(ChFi3d_ReachedAnalyticPiece), also where the section there lies more than
+ten times the walk's tolerance along the guide before the guide's end. The
+guide that closes the chain, from its last analytic piece round to its first
+one, was given no piece after it, so that rule never held for it: the walk
+stopped on the first piece's start points like the others, but went on over
+the rest of its guide with a piece of its own.
+
+On a drafted pocket (70 x 70 at its floor, walls leaning 10 degrees, corners
+of 10) whose floor is rounded with 5, every corner's walk ends 0.0026 of its
+guide before the guide's end, both contacts on the next piece's start points.
+Three corners ended there; the fourth, which closes the chain, left a ninth
+face 0.002 wide and 6.98 long, whose short edges start and end at one vertex
+and lie within its tolerance. Cuts with a face along that strip took nothing
+from the body.
+
+PerformSetOfKPart now gives that guide the chain's first piece as the one
+after it, unless a standing ball's piece (StandingBallsInGap) comes between
+them, as before. It does so once the guides' curves are made: the guide keeps
+the curve it had (ChFi3d_UnfoldGuide takes only guides with a piece at both
+ends). RemoveSD, which takes away the pieces an earlier walk left
+between the pieces before and after a guide, took the one after to stand
+later in the stripe's sequence than the one before. On the closing guide it
+stands at the same place or earlier: the pieces between them are then those
+after the one before, to the sequence's end, and those before the one after.
+
+No tolerance is added or changed. A chain without an analytic piece (its one
+guide periodic), an open chain, and a guide between two analytic pieces of an
+open or a closed chain are computed as before.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 6156.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+index 427620d5..1780d99a 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+@@ -5740,7 +5740,6 @@ static void RemoveSD(occ::handle<ChFiDS_Stripe>&   Stripe,
+     if (Seq.Value(i) == Next)
+     {
+       inext = i - 1;
+-      break;
+     }
+   }
+   if (Prev.IsNull())
+@@ -5751,6 +5750,21 @@ static void RemoveSD(occ::handle<ChFiDS_Stripe>&   Stripe,
+   {
+     inext = Seq.Length();
+   }
++  // (The guide that closes a closed chain runs from its last analytic piece
++  // round to its first, Next at Prev's place or before it: the pieces
++  // between them stand after Prev and before Next, mitcad#6156.)
++  if (!Prev.IsNull() && !Next.IsNull() && iprev > inext + 1)
++  {
++    if (iprev <= Seq.Length())
++    {
++      Seq.Remove(iprev, Seq.Length());
++    }
++    if (inext >= 1)
++    {
++      Seq.Remove(1, inext);
++    }
++    return;
++  }
+   if (iprev <= inext)
+   {
+     Seq.Remove(iprev, inext);
+@@ -31278,6 +31292,8 @@ void ChFi3d_Builder::PerformSetOfKPart(occ::handle<ChFiDS_Stripe>& Stripe, const
+     }
+   }
+ 
++  // (Whether the last guide closes a closed chain on its first piece.)
++  bool aClosesOnFirst = false;
+   if (!intl || (iedgelastkpart < Spine->NbEdges()))
+   {
+     // section last KPart(or start of the spine) -> End of the spine.
+@@ -31323,6 +31339,7 @@ void ChFi3d_Builder::PerformSetOfKPart(occ::handle<ChFiDS_Stripe>& Stripe, const
+           CurrentHE->SetPeriodic(true);
+         }
+         Spine->AppendElSpine(CurrentHE);
++        aClosesOnFirst = YaKPart && !SeqSurf.IsEmpty() && anEndBall.IsNull();
+ 
+         CurrentOffsetHE->LastParameter(WEndPeriodic);
+         CurrentOffsetHE->SetLastPointAndTgt(PEndPeriodic, TEndPeriodic);
+@@ -31410,6 +31427,16 @@ void ChFi3d_Builder::PerformSetOfKPart(occ::handle<ChFiDS_Stripe>& Stripe, const
+       ChFi3d_PerformElSpine(ILES.ChangeValue(), Spine, myConti, tolesp, true, aFreeEnds);
+     }
+   }
++  // The guide that closes a closed chain runs up to the chain's first piece,
++  // as every other guide between two analytic pieces to the one after it: a
++  // walk whose contacts reached that piece ends there
++  // (ChFi3d_ReachedAnalyticPiece, mitcad#6156). Set once the guides' curves
++  // are made: this one keeps its curve (ChFi3d_UnfoldGuide takes only guides
++  // with a piece at both ends).
++  if (aClosesOnFirst && !ll.IsEmpty())
++  {
++    ll.Last()->ChangeNext() = SeqSurf.First();
++  }
+   Spine->SplitDone(true);
+ }
+ 

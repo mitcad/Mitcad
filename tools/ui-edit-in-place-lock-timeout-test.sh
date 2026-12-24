@@ -48,7 +48,7 @@ unset EMAIL GIT_AUTHOR_NAME GIT_AUTHOR_EMAIL GIT_COMMITTER_NAME GIT_COMMITTER_EM
 unset MITCAD_LOCK_TIME_SCALE MITCAD_TEST_INPUT
 printf '[user]\n\tname = Ada Tester\n\temail = ada@example.invalid\n[init]\n\tdefaultBranch = main\n' \
   > "$GIT_CONFIG_GLOBAL"
-export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=100
+export MITCAD_TEST_WORK=$work
 # Autosave off (both instances share the test's settings): the holder's
 # own edit lock, idle while the request waits with the edit unsaved, is
 # kept and marked idle instead of saving a version.

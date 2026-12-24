@@ -27,7 +27,7 @@ work=$(mktemp -d "$root/build/ui-fillet-preview-kernel-hang.XXXXXX")
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 "$cli" run "$here/ui-scripts/fillet-wheel-busy.json" --save "$work/fillet-preview-kernel-hang.mitcad" || exit 1
 # (Set after the design is made: only the app's fillets hang.)
-export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=100 MITCAD_TEST_KERNEL_HANG=60
+export MITCAD_TEST_WORK=$work MITCAD_TEST_KERNEL_HANG=60
 export MITCAD_TEST_INPUT=$here/ui-scripts/fillet-preview-kernel-hang.mitcad-ui
 ui_start_display
 ui_start_app --ui=qt --no-mcp --open "$work/fillet-preview-kernel-hang.mitcad"

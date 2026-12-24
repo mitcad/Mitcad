@@ -14,7 +14,7 @@
 #   3. A new design, Remember my choice and Save to Project…: the project
 #      picker; the design saved in Team; the preference is To a project.
 #   4. The next new design: the picker at once, no question.
-#   5. Preferences › General › Save of a new design back to Ask: the
+#   5. Preferences › Files and Saving › Save of a new design back to Ask: the
 #      question again.
 wait-idle
 
@@ -108,10 +108,10 @@ wait-log '^Save to Project cancelled$' 10
 focus-main
 expect-no-log '^Save to Project: .* saved in '
 
-# 5. Preferences › General › Save of a new design: To a project as
+# 5. Preferences › Files and Saving › Save of a new design: To a project as
 # remembered; Ask puts the question back.
 mark
-command tools.preferences.general
+command tools.preferences.files
 focus-dialog '^(Preferences|Settings)$'
 expect-widget-property newDesignSave currentText 'To a project'
 qt-choice newDesignSave Ask

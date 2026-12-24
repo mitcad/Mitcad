@@ -15,6 +15,12 @@
 // The offset now splits such a face at its creases in its working copy
 // (faceops.cpp, move_faces), as Shell does.
 //
+// The inner wall's rim edge at the slot lies 0.0140 mm off the wall at those
+// creases, its tolerance 0.0084 mm: the pieces end there and are not valid
+// as they are. OCCT port patch 5946 keeps the faces that meet no moved face,
+// but not such ones: the whole body is offset, every edge made again
+// (mitcad#5946).
+//
 // The result is a valid single solid, open at both ends (two planar rims,
 // at z = 0 and z = 50, and no cap); the outer wall lies 2 mm from where it
 // was, the inner wall (in pieces) on its surface; the box grows by 2 mm

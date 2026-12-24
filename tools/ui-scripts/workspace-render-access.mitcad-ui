@@ -8,7 +8,8 @@ expect-widget-property ribbonWorkspace visible true
 
 mark
 click-logged '^Ribbon workspace at '
-wait-log '^Ribbon workspace menu: Design [(]current[)] [|] Make [|] Render [|] Drawing$'
+wait-log '^Ribbon workspace menu: Design [(]current[)] [|] Simulate [|] Make [|] Render [|] Drawing$'
+key Down
 key Down
 key Down
 key Return
@@ -18,7 +19,8 @@ wait-idle
 
 mark
 click-logged '^Ribbon workspace at '
-wait-log '^Ribbon workspace menu: Design [|] Make [|] Render [(]current[)] [|] Drawing$'
+wait-log '^Ribbon workspace menu: Design [|] Simulate [|] Make [|] Render [(]current[)] [|] Drawing$'
+key Up
 key Up
 key Up
 key Return

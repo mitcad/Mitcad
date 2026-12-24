@@ -5,7 +5,10 @@
 //! edge with Link to Assembly and extrudes it. The sketch's parents name
 //! the assembly around the design as an external object through the
 //! linked projection, and the assembly's children are the sketch and the
-//! extrusion. Inspecting it ends nothing and changes nothing.
+//! extrusion. Inspecting it ends nothing and changes nothing. With the
+//! part in a subfolder of the project, the projection's recorded path to
+//! the holder differs from the holder's name, and the assembly is still
+//! one node (mitcad#5799).
 
 use std::path::{Path, PathBuf};
 
@@ -71,10 +74,19 @@ fn circle(center: [f64; 3]) -> Curve3 {
 }
 
 /// The holder (a plate of its own, the part linked at x = 100) and the
-/// part, saved in a folder of the test's own; the part's component.
-fn designs() -> (PathBuf, PathBuf, ComponentUid) {
+/// part, saved in a folder of the test's own; the part's component. With
+/// `parts`, the folder is a project and the part is in its subfolder
+/// `parts` (mitcad#5799).
+fn designs(parts: Option<&str>) -> (PathBuf, PathBuf, ComponentUid) {
     let dir = mitcad_model::testing::unique_temp_dir("5752-in-place");
-    let part = dir.join("part.mitcad");
+    let part = match parts {
+        Some(folder) => {
+            mitcad_model::Project::init(&dir).unwrap();
+            std::fs::create_dir_all(dir.join(folder)).unwrap();
+            dir.join(folder).join("part.mitcad")
+        }
+        None => dir.join("part.mitcad"),
+    };
     let mut design = Document::new(MockKernel::default());
     block(&mut design);
     design.save_file(&part, FileFormat::Single).unwrap();
@@ -117,11 +129,16 @@ fn tree_nodes(branches: &Value) -> Vec<String> {
     out
 }
 
-#[test]
-fn a_projection_linked_to_the_assembly_is_an_external_parent_during_edit_in_place() {
-    let (holder_file, part, component) = designs();
-    let holder = open(&holder_file);
-    let mut linked = open(&part);
+/// The part edited in place in the holder, Sketch2 projecting the plate's
+/// round edge with Link to Assembly, Extrude2 of it: the part, the
+/// sketch, the extrusion and the base feature that holds the assembly.
+fn edited_in_place(
+    holder_file: &Path,
+    part: &Path,
+    component: ComponentUid,
+) -> (Document<MockKernel>, FeatureUid, FeatureUid, String) {
+    let holder = open(holder_file);
+    let mut linked = open(part);
     let request = json!({"component": component.to_string(), "holder": "holder.mitcad",
                          "path": holder_file});
     let begun: Value = serde_json::from_str(
@@ -155,6 +172,65 @@ fn a_projection_linked_to_the_assembly_is_an_external_parent_during_edit_in_plac
         .add_feature(&extrude(sketch, &[&region], 2.0, "new_body", &[]), None)
         .unwrap()
         .uid;
+    (linked, sketch, hole, feature)
+}
+
+/// Every node key of an answer.
+fn node_keys(answer: &Value) -> Vec<String> {
+    answer["nodes"]
+        .as_object()
+        .map(|nodes| nodes.keys().cloned().collect())
+        .unwrap_or_default()
+}
+
+// The part in a subfolder of the project records the holder as
+// `../holder.mitcad` in its projection; the mode names it holder.mitcad.
+// Both stand for one assembly node (mitcad#5799): the projection's parent
+// is the node the base feature stands for, and no second assembly node is
+// listed.
+#[test]
+fn a_part_in_a_subfolder_shows_one_assembly_node() {
+    let (holder_file, part, component) = designs(Some("parts"));
+    let (linked, sketch, hole, feature) = edited_in_place(&holder_file, &part, component);
+    let recorded = query(&linked, json!({"query": "sketch", "uid": sketch}));
+    assert!(
+        recorded["assembly_projections"]
+            .to_string()
+            .contains("\"../holder.mitcad\""),
+        "the projection records the holder by its path from the part's folder: {recorded}"
+    );
+    let base = query(
+        &linked,
+        json!({"query": "dependencies", "of": {"feature": feature}, "direction": "children"}),
+    );
+    assert_eq!(base["of"], json!(["assembly:holder.mitcad"]), "{base}");
+    let reached = tree_nodes(&base["children"]);
+    assert!(reached.contains(&format!("feature:{sketch}")), "{base}");
+    assert!(reached.contains(&format!("feature:{hole}")), "{base}");
+    let parents = query(
+        &linked,
+        json!({"query": "dependencies", "of": {"feature": hole}, "direction": "parents"}),
+    );
+    let assemblies: Vec<String> = node_keys(&parents)
+        .into_iter()
+        .filter(|key| key.starts_with("assembly:"))
+        .collect();
+    assert_eq!(
+        assemblies,
+        vec!["assembly:holder.mitcad".to_owned()],
+        "{parents}"
+    );
+    let projection = tree_nodes(&parents["parents"]);
+    assert!(
+        projection.contains(&"assembly:holder.mitcad".to_owned()),
+        "{parents}"
+    );
+}
+
+#[test]
+fn a_projection_linked_to_the_assembly_is_an_external_parent_during_edit_in_place() {
+    let (holder_file, part, component) = designs(None);
+    let (linked, sketch, hole, feature) = edited_in_place(&holder_file, &part, component);
     let before = query(&linked, json!({"query": "document"}));
 
     // The sketch's parents: the assembly around the design, external,

@@ -1,0 +1,23 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT. The studies' Show eyes' UI test (mitcad#5924, tools/ui-simulate-result-eyes-test.sh): a 100 x 20 x 10 block (Box1, F1) of a material with the elastic and conduction values, and three studies of it: Static1 (held at x = 0, pulled down at x = 100), Thermal1 (100 °C at x = 0, air at x = 100), both solved by the test, and Modal1, never solved. Coarse meshes keep the solves short."},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": {"type": "origin", "plane": "xy"},
+    "corner": [0, 0], "length": 100, "width": 20, "height": 10, "operation": "new_body"}},
+  {"cmd": "create_material", "id": "lab_steel", "name": "Lab steel", "density": 7.85, "class": "metal",
+    "properties": {"youngs_modulus": 210000, "poissons_ratio": 0.3, "yield_strength": 235,
+                   "thermal_expansion": 12, "thermal_conductivity": 50}},
+  {"cmd": "set_body_material", "uid": "F1.b0", "material": "lab_steel", "appearance": "keep"},
+  {"cmd": "add_simulation_study", "name": "Static1", "bodies": ["F1.b0"],
+    "supports": [{"name": "Wall", "faces": ["F1:side3"], "type": "fixed"}],
+    "loads": [{"name": "Tip", "faces": ["F1:side1"], "type": "force", "force": [0, 0, -100]}],
+    "mesh": {"max_size": 10}},
+  {"cmd": "add_simulation_study", "name": "Thermal1", "kind": "thermal", "bodies": ["F1.b0"],
+    "thermal": [{"name": "Hot", "faces": ["F1:side3"], "type": "temperature", "temperature": 100},
+                {"name": "Air", "faces": ["F1:side1"], "type": "convection", "coefficient": 25, "ambient": 20}],
+    "mesh": {"max_size": 10}},
+  {"cmd": "add_simulation_study", "name": "Modal1", "kind": "modal", "bodies": ["F1.b0"],
+    "supports": [{"name": "Wall", "faces": ["F1:side3"], "type": "fixed"}],
+    "mesh": {"max_size": 10}},
+  {"expect": {"query": {"query": "simulation_check", "study": "Static1"}, "result": {"ready": true}}},
+  {"expect": {"query": {"query": "simulation_check", "study": "Thermal1"}, "result": {"ready": true}}},
+  {"expect": {"bodies": 1}}
+]

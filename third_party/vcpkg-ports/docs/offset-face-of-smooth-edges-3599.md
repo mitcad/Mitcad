@@ -99,22 +99,31 @@ for (Shell with one thickness) give no face an offset of its own.
   half picked and Tangent Chain on), shelled 2 mm inside with one, two
   beside each other, two opposite, three and all four ends open, Sharp and
   Rounded. The joined plate is the exact full round; all four ends open
-  builds with both joins. With an end kept, none builds (unsolved,
-  mitcad#3740), and the test checks that the refusal says so in words:
-  MitCad's Shell finds two kept faces that meet only at a point, at an
-  angle, one of them joined smoothly to every face beside it there
-  (`geometry/src/faceops.cpp#point_meeting_error`), and refuses saying
-  so, painting both faces and the point and suggesting to remove such
-  faces too. The reporter's own design (MitCad Cloud report #1368, under
-  `MITCAD_MITCAD_REPORTED` in cloud-1368/; its three archives hold the
-  same design) is run by cli.shell_full_round_ends_reported: all four
+  builds with both joins. With an end kept, Sharp builds since port patch
+  [3740](offset-smooth-face-met-at-a-cusp-tip-3740.md) and Rounded since
+  port patch [5510](offset-arc-join-smooth-face-met-at-a-cusp-tip-5510.md)
+  (mitcad#5510), each checked in full. Where the kernel still cannot build
+  such a wall, MitCad's Shell finds two kept faces that meet only at a
+  point, at an angle, one of them joined smoothly to every face beside it
+  there (`geometry/src/faceops.cpp#point_meeting_error`), and refuses
+  saying so, painting both faces and the point and suggesting to remove
+  such faces too. The reporter's own design (MitCad Cloud report #1368,
+  under `MITCAD_MITCAD_REPORTED` in cloud-1368/; its three archives hold
+  the same design) is run by cli.shell_full_round_ends_reported: all four
   ends open, Sharp and Rounded, previewed and committed, the wall checked
   by sections; one, two beside each other, two opposite and three ends
-  open refuse with that text.
-- Why a kept end fails (OCCT lab case `3740-full-round-plate-kept-ends`,
-  the geometry kernel alone, sharp and rounded joins, also the closed
-  offset): the kept end meets the top only at the tip of the cusp, where
-  the top is tangent to both roundings and the end square to them. At
+  open build with Sharp and with Rounded (checked by volume and
+  sections).
+- Why a kept end failed before port patches 3740 and 5510 (OCCT lab case
+  `3740-full-round-plate-kept-ends`, the geometry kernel alone, sharp and
+  rounded joins, also the closed offset; the sharp join is solved by
+  [3740](offset-smooth-face-met-at-a-cusp-tip-3740.md), which takes the
+  new edge's ends from the top's side, where they are crossings, and puts
+  them on the end's side as given points, the rounded join by
+  [5510](offset-arc-join-smooth-face-met-at-a-cusp-tip-5510.md), which
+  gives them to the edges meeting there): the kept end meets the top
+  only at the tip of the cusp, where the top is tangent to both roundings
+  and the end square to them. At
   2 mm their offsets cross along an edge 0.1 mm long that the body does
   not have. The intersection of neighbours never builds it, as it
   intersects offsets only along common edges; its vertex-connected

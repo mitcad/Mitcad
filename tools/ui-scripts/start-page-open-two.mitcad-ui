@@ -7,7 +7,9 @@
 #   1. At launch open-a's card double-clicked: open-a shown in the launch
 #      window, opened once, no second tab.
 #   2. Home, open-b's card double-clicked: open-b in a new tab, opened once;
-#      open-a's tab stays on Home.
+#      open-a's tab stays on Home. A double-click on a card is one choice:
+#      its second press came while the first click's open was still making
+#      the new tab and opened the design in a third one (mitcad#5993).
 #   3. Home in open-b's tab, open-a's card: open-a's tab shown with its
 #      design and Browser, its Start page left ("Start page left by an open
 #      of the design"), not read again.

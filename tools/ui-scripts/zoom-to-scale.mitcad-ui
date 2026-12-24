@@ -7,7 +7,7 @@
 #   2. 2:1 typed, then 1:2: the dialog opens on the last scale chosen.
 #   3. Calibrate Screen… from the dialog: the nominal 100 mm line measured
 #      as 200 mm; Zoom to Scale 1:1 then says calibrated.
-#   4. Preferences › Display › Screen size › Calibrate…: the dialog opens
+#   4. Preferences › 3D View › Screen size › Calibrate…: the dialog opens
 #      calibrated, Clear Calibration, Preferences OK: none kept; Zoom to
 #      Scale 1:1 takes the system's density again.
 #   5. In the 3D view in perspective (at the target depth): 1:1.
@@ -95,9 +95,9 @@ capture height4 '^Zoom to scale 1:1: .*, view [0-9.]+ x ([0-9.]+) mm, '
 expect-near ${height4} ${camera4} 0 0.006
 expect-less ${height1} ${height4}
 
-# 4. Cleared in Preferences › Display.
+# 4. Cleared in Preferences › 3D View.
 mark
-command tools.preferences.display
+command tools.preferences.view3d
 focus-dialog '^(Preferences|Settings)$'
 wait-idle
 button '.*' screenCalibration

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Names that said something else (mitcad#4876): the turning operations are
 // lathe turning, not rotating, in Estonian, Irish, Latvian, Lithuanian,
-// Maltese, Dutch, Slovenian and Swedish, in the command and in the model's
+// Maltese, Dutch, Slovenian, Swedish and Vietnamese, in the command and in the model's
 // name of the operation alike; the Render workspace's Pick Up, Save Shot
 // and Look Through and its shots are no gunshots, no "open" and no "look
 // through the window"; the web of a solid or a cell grid is not the World
@@ -39,6 +39,7 @@ struct Turning {
 const Turning kTurning[] = {
     {"et", "treimine"},  {"ga", "eileadh"},  {"lv", "virpošana"}, {"lt", "tekinimas"},
     {"mt", "tornitura"}, {"nl", "draaien"},  {"sl", "struženje"}, {"sv", "svarvning"},
+    {"vi", "tiện"},
 };
 
 const char* const kTurningNames[] = {"Turn Facing", "Turn Roughing", "Turn Finishing"};
@@ -58,7 +59,7 @@ const Wrong kRenderWrong[] = {
     {"sv", {"skott", "shot", "plocka"}},   {"mt", {"injezzjoni", "sparatura", "shot"}},
     {"lt", {"šūvi", "langą", "shot"}},     {"et", {"kuulipild", "lask", "shot"}},
     {"sk", {"výstrel", "vyzdvihn", "shot"}}, {"ga", {"lámhaigh", "pioc suas", "shot"}},
-    {"nl", {"schot", "ophalen", "shot"}},
+    {"nl", {"schot", "ophalen", "shot"}},     {"vi", {"bắn", "cảnh quay", "shot"}},
 };
 
 struct Text {
@@ -83,10 +84,10 @@ const Text kRenderNames[] = {
 };
 
 // The web in each language that had the World Wide Web's word.
-const Text kWebWrong[] = {{"lt", "žiniatinkl"}, {"et", "veeb"}, {"sl", "splet"}};
+const Text kWebWrong[] = {{"lt", "žiniatinkl"}, {"et", "veeb"}, {"sl", "splet"}, {"vi", "mạng"}};
 
 // Machine elements and Build's plates: no English word left in the name.
-const char* const kMachineCodes[] = {"et", "ga", "lt", "nl", "sk", "sl", "sv", "tr"};
+const char* const kMachineCodes[] = {"et", "ga", "lt", "nl", "sk", "sl", "sv", "tr", "vi"};
 const char* const kMachineNames[] = {"Gear", "Gear Pair", "Belt Drive", "Pulley", "Shaft Spline", "End Cap Plates"};
 
 QTranslator* load(QTranslator& translator, const QString& code) {

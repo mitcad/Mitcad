@@ -6,6 +6,7 @@
 
 #include <QApplication>
 #include <QColor>
+#include <QCoreApplication>
 #include <QEvent>
 #include <QFont>
 #include <QFontMetrics>
@@ -22,6 +23,7 @@
 #include <QPen>
 #include <QPixmap>
 #include <QPointF>
+#include <QPointer>
 #include <QRect>
 #include <QScreen>
 #include <QScrollBar>
@@ -356,10 +358,32 @@ void LibraryPicker::choose(QListWidgetItem* item) {
   qDebug().noquote() << QStringLiteral("%1 chose: %2").arg(m_log, item->text());
   // The picker goes first: what is chosen may open other windows.
   const std::function<void(const QString&)> chosen = m_chosen;
+  // The chooser runs once the click's (or Enter's) event has returned
+  // (mitcad#5955): a click chooses from inside the list's own
+  // mouseReleaseEvent, and what the choice does (a model command that
+  // rebuilds the panel under the picker's parent, a question's nested
+  // event loop that runs the picker's deferred delete) may delete the list
+  // while that handler still uses it. The picker's parent guards the call
+  // (gone first, nothing is chosen); the timer is the application's, so a
+  // chooser that deletes that parent does not delete the timer calling it.
+  const QPointer<QWidget> owner = parentWidget();
+  const bool hasOwner = owner != nullptr;
   close();
-  if (chosen) {
-    chosen(value);
+  if (!chosen) {
+    return;
   }
+  QCoreApplication* application = QCoreApplication::instance();
+  if (application == nullptr) {
+    chosen(value); // no event loop to return to
+    return;
+  }
+  TestSync::singleShot(0, application, [chosen, value, owner, hasOwner, log = m_log] {
+    if (hasOwner && owner == nullptr) {
+      qDebug().noquote() << QStringLiteral("%1 choice dropped: its window is gone").arg(log);
+      return;
+    }
+    chosen(value);
+  });
 }
 
 bool LibraryPicker::event(QEvent* event) {

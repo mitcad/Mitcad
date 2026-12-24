@@ -23,7 +23,7 @@ mkdir -p "$MITCAD_TEST_WORK"
 "$cli" run "$here/ui-scripts/drawing-missing-balloons.json" --save "$MITCAD_TEST_WORK/balloons.mitcad" || exit 1
 for layout in floating docked; do
   cp "$MITCAD_TEST_WORK/balloons.mitcad" "$MITCAD_TEST_WORK/balloons-$layout.mitcad"
-  MITCAD_TEST_INPUT=$here/ui-scripts/drawing-missing-balloons.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+  MITCAD_TEST_INPUT=$here/ui-scripts/drawing-missing-balloons.mitcad-ui \
     ui_run_app "drawing-missing-balloons-$layout" --ui=qt --no-recovery --no-mcp "--chrome=$layout" \
     --open "$MITCAD_TEST_WORK/balloons-$layout.mitcad"
   ui_expect_log '^Context menu: Save Format to Template [|] Apply Template Format [(]disabled[)] [|] Add Missing Balloons [|] Hide [|] Delete' "the list's menu ($layout)"

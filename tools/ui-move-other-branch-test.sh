@@ -27,7 +27,6 @@ work=$(mktemp -d "$root/build/ui-move-other-branch.XXXXXX")
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 "$cli" run "$here/ui-scripts/move-other-branch.json" --save "$work/move-other-branch.mitcad" \
   > "$work/cli.log" 2>&1 || { cat "$work/cli.log"; echo "FAIL: mitcad-cli: the design"; exit 1; }
-export MITCAD_TEST_STEP_MS=100
 export MITCAD_TEST_INPUT=$here/ui-scripts/move-other-branch.mitcad-ui
 export MITCAD_TEST_WORK=$work
 ui_start_display

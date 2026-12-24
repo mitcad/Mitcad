@@ -1,0 +1,91 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+An offset surface's EvalDN fetches every derivative of the surface it is
+offset from that it reads, also with more derivatives along U than along V
+(mitcad#6188).
+
+The derivative (Nu, Nv) of an offset surface is the basis surface's plus the
+offset times that of the unit normal. CSLib::DNNormal takes it from the
+derivatives (p, q), p <= Nu and q <= Nv, of the normal D1U ^ D1V, and
+CSLib::DNNUV takes that of (p, q) from the basis surface's (p + 1, 0..q) and
+(0..p, q + 1), and lower ones: so from all of them up to Nu + 1 along U and
+Nv + 1 along V, but the last corner (Nu + 1, Nv + 1).
+
+Geom_OffsetSurfaceUtils::ComputeDerivatives, where no osculating surface is
+used, fetched them in a loop over i with j from i to Nv + 1, each (i, j)
+with its mirror (j, i). With Nu <= Nv that is all of them. With Nu > Nv those
+with more than Nv + 1 derivatives along U were never fetched and stayed
+null, but were read: the vector was wrong, with no error. (At a singular
+point the same with 3 more on both sides.) The branch with an osculating
+surface has a second loop for Nu > Nv; this one had none.
+
+On a B-spline piece of a sphere of 3, offset 0.75, where each derivative is
+the piece's own times 3.75 / 3: (1, 0), (2, 0) and (3, 0) were off by up to
+0.20 of their length (the whole of the offset's part) and (2, 1) by up to
+0.16; now all orders up to a total of 3 are right.
+
+Now j runs from 0 and each derivative is fetched once, by itself. With
+Nu <= Nv, which is every EvalD0, EvalD1, EvalD2 and EvalD3, they are the
+same ones by the same calls as before, in another order.
+
+Who asks an offset surface for more derivatives along U than along V (OCCT's
+sources with this port's patches, and MitCad's own kernel, read for every
+call of DN and EvalDN on a surface):
+
+- Where the offset surface has no normal of its own (a pole of the basis, or
+  an offset as deep as its radius of curvature), to find one from higher
+  derivatives:
+  BlendFunc::ComputeNormal and ComputeDNormal, orders up to (4, 4) (fillets:
+  BlendFunc_ConstRad, _ConstRadInv, _EvolRad, _EvolRadInv and
+  _ConstRad_GuidePlane, where D1 gives no normal);
+  BRepBlend_Walking::Transition, (2, 1) (a rounding's end on an edge);
+  GeomFill_Darboux, up to (6, 5) (a sweep whose section follows a support
+  face, BRepFill_EdgeOnSurfLaw). GeomFill_Darboux asks at other points too,
+  for (2, 1) and orders of total 4 and more, but does not read them there.
+- Adaptor3d_IsoCurve::EvalDN of a line of constant V, (n, 0). Of its
+  readers only Extrema_GFuncExtPC and Extrema_GFuncExtCC ask it, from
+  (2, 0), where the line's first derivative is null (a point projected onto
+  such a line, ShapeAnalysis_Surface).
+- GeomGridEval_Surface::EvaluateGridDN and NLPlate_NLPlate pass on the
+  orders they are given; no algorithm of OCCT calls them so.
+
+Not so: GeomConvert_ApproxSurface (the B-spline of an offset face) takes
+EvalD1 to EvalD3 up to a total order of 3 and EvalDN for (2, 2) only, as its
+continuity is C2 at most; BRepOffset_Offset asks for (1, 0) of the surface
+an offset is made from, which is no offset itself (Geom_OffsetSurface takes
+the basis of an offset for its own); BRepFill_Sweep asks a surface of
+revolution. MitCad's own kernel calls neither on an offset surface.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 6188.
+
+Upstream: new.
+
+diff --git a/src/ModelingData/TKG3d/Geom/Geom_OffsetSurfaceUtils.pxx b/src/ModelingData/TKG3d/Geom/Geom_OffsetSurfaceUtils.pxx
+index 8ebd7f4..33f4fe1 100644
+--- a/src/ModelingData/TKG3d/Geom/Geom_OffsetSurfaceUtils.pxx
++++ b/src/ModelingData/TKG3d/Geom/Geom_OffsetSurfaceUtils.pxx
+@@ -416,17 +416,14 @@ bool ComputeDerivatives(int                         theMaxOrder,
+       theMaxOrder == 0 && theTotalOrder >= 0 ? theTotalOrder : 2 * theMaxOrder + theNU + theNV;
+     for (int i = 0; i <= theMaxOrder + theNU + 1; i++)
+     {
+-      for (int j = i; j <= theMaxOrder + theNV + 1 && i + j <= aTotalOrder + 1; j++)
++      // (mitcad#6188) Every one from j = 0. From j = i, each with its mirror (j, i), those with more
++      // derivatives along U than theMaxOrder + theNV + 1 were left out (theNU > theNV) and read as
++      // null below.
++      for (int j = 0; j <= theMaxOrder + theNV + 1 && i + j <= aTotalOrder + 1; j++)
+       {
+         if (i + j > theMinOrder)
+         {
+-          gp_Vec aDN = theBasisSurf->EvalDN(theU, theV, i, j);
+-          theDerSurf.SetValue(i, j, aDN);
+-          if (i != j && j <= theDerSurf.UpperRow() && i <= theDerSurf.UpperCol())
+-          {
+-            gp_Vec aDNji = theBasisSurf->EvalDN(theU, theV, j, i);
+-            theDerSurf.SetValue(j, i, aDNji);
+-          }
++          theDerSurf.SetValue(i, j, theBasisSurf->EvalDN(theU, theV, i, j));
+         }
+       }
+     }

@@ -1,0 +1,117 @@
+# SPDX-License-Identifier: MIT
+# Holding tabs placed by clicks in the milling Contour panel (mitcad#6197,
+# GitHub mitcad/Mitcad#1870; app/COMMANDS.md "The CNC group"), the input
+# script of tools/ui-cam-placed-tabs-test.sh, on the plate of
+# tools/cli/tests/cam_auto_bottom.json (60 x 40 x 10, Setup 1 on a router
+# with a 6 mm flat end mill):
+#
+#   1. a new Contour round the plate's outside, Holding Tabs on, Tab Layout
+#      At Positions: Tab Count and Tab Spacing give way to Tab Positions; a
+#      click on the front edge and one on the right edge are two tabs, a
+#      click on a tab, or beside it within half the Tab Width, takes it out
+#      and one more puts it back; saved as two points;
+#   2. opened again: the two tabs are there; Tab Shape Triangular saved
+#      with them;
+#   3. Generate: up to date; Simulate shows it.
+wait-idle
+command view.fit
+wait-idle
+
+mark
+workspace MAKE
+click-logged '^Ribbon tab MAKE_CNC at '
+wait-log '^Ribbon tab shown: MAKE_CNC$'
+
+# 1. Two clicks, two tabs.
+mark
+command make.cam_contour
+wait-log '^Command Contour started'
+qt-choice input_setup 'Setup 1'
+qt-choice input_side 'Outside'
+click-pick 'face F1[.]b0/F1:top at '
+wait-log '^Contour Outlines: 1 '
+wait-log '^Panel Contour placeholder bottom: Auto [(]-10 mm[)]$' 30
+# The Tabs section is folded while Holding Tabs is off.
+button '^Tabs$' headingButton_tabs
+wait-log '^Panel Contour section Tabs shown$' 10
+button '.*' input_tabs
+wait-log '^Panel Contour input tab_count at [-0-9]+,[-0-9]+$' 10
+# A row not offered now is logged too, with "(hidden)" after its place.
+expect-no-log '^Panel Contour input tab_positions at [-0-9]+,[-0-9]+$'
+mark
+qt-choice input_tab_layout 'At Positions'
+wait-log '^Panel Contour input tab_positions at [-0-9]+,[-0-9]+$' 10
+wait-idle
+wait-log '^Panel Contour input tab_count at [-0-9]+,[-0-9]+ [(]hidden[)]$' 10
+expect-no-log '^Panel Contour input tab_spacing at [-0-9]+,[-0-9]+$'
+expect-widget-property label_tab_positions text 'Tab Positions'
+expect-widget-property label_tab_shape text 'Tab Shape'
+click-logged '^Panel Contour input tab_positions at [-0-9]+,[-0-9]+$'
+wait-idle
+mark
+click-pick 'edge F1[.]b0/E[{]F1:side0[|]F1:top[}] at '
+wait-log '^Contour Tab Positions: 1 point' 10
+click-pick 'edge F1[.]b0/E[{]F1:side1[|]F1:top[}] at '
+wait-log '^Contour Tab Positions: 2 points' 10
+# The outline's pick is as it was.
+expect-no-log '^Contour Outlines: '
+# On a tab: taken out, and put back. At the tab's own place, the middle of
+# the right edge: its dot takes the click there, so click-pick, which looks
+# for a place that picks the edge, would click elsewhere and add a tab.
+mark
+click-view-point 60,20,10
+wait-log '^Contour Tab Positions: 1 point' 10
+wait-idle
+mark
+click-view-point 60,20,10
+wait-log '^Contour Tab Positions: 2 points' 10
+# Beside its dot, on the edge within half the Tab Width (6 mm): the view
+# says so, and the click takes the same tab out.
+wait-idle
+mark
+move-view-point 60,22,10
+wait-log '^Contour pick markers: Take out provisional [(]tab_positions[)]$' 10
+click-view-point 60,22,10
+wait-log '^Contour Tab Positions: 1 point' 10
+wait-idle
+mark
+click-view-point 60,20,10
+wait-log '^Contour Tab Positions: 2 points' 10
+screenshot ${MITCAD_TEST_WORK}/placed-tabs.png
+key Return
+wait-log '^CAM operation added: Contour [0-9]+ to Setup 1$' 30
+expect-model-text '{"query":"cam_operations","setup":"Setup 1"}' 'operations.0.tabs.positions.0.kind' '^point$'
+expect-model-text '{"query":"cam_operations","setup":"Setup 1"}' 'operations.0.tabs.positions.1.kind' '^point$'
+expect-model-text '{"query":"cam_operations","setup":"Setup 1"}' 'operations.0.tabs.positions.2' '^null$'
+expect-model-text '{"query":"cam_operations","setup":"Setup 1"}' 'operations.0.tabs.count' '^null$'
+
+# 2. Opened again: the two are kept, and the shape goes with them.
+mark
+dblclick-logged '^Browser Root/CAM/Setup 1/Contour [0-9]+ at '
+wait-log '^Editing CAM operation Contour [0-9]+ with Contour$'
+wait-log '^Panel Contour input tab_positions at [-0-9]+,[-0-9]+$' 10
+wait-idle
+qt-choice input_tab_shape 'Triangular'
+wait-idle
+key Return
+wait-log '^CAM operation edited: Contour [0-9]+ in Setup 1$' 30
+expect-model-text '{"query":"cam_operations","setup":"Setup 1"}' 'operations.0.tabs.shape' '^triangular$'
+expect-model-text '{"query":"cam_operations","setup":"Setup 1"}' 'operations.0.tabs.positions.1.kind' '^point$'
+expect-model-text '{"query":"cam_operations","setup":"Setup 1"}' 'operations.0.tabs.positions.2' '^null$'
+
+# 3. Generated and shown.
+mark
+command make.cam_generate
+wait-log '^CAM generate Setup 1: Contour [0-9]+ up_to_date, [1-9][0-9]* moves, ' 120
+wait-idle
+mark
+command make.cam_simulate
+wait-log '^CAM player: Setup 1, 1 operations, [1-9][0-9]* moves, ' 60
+wait-idle
+focus-widget camPlayerSlider
+key End
+wait-idle
+screenshot ${MITCAD_TEST_WORK}/placed-tabs-simulated.png
+key Escape
+wait-log '^CAM simulate closed$'
+expect-never 'TestDriver: FAIL|CAM operation refused|CAM generate Setup 1: .*failed'

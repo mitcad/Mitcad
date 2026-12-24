@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: MIT
+# The public Ed25519 key of MitCad's trial versions: a line of 64 hex
+# digits, which `mitcad-release trial-public-key` prints for the trial key
+# (docs/updates.md, "Trial versions"); two lines while the key changes. Only
+# a trial package uses it, to verify the trials of its own channel; it is
+# never one of the release keys in update-key.txt, and a release does not
+# take it. The build reads it from here (CMake: MITCAD_TRIAL_KEY_FILE).
+# While there is no line, a trial says that it cannot verify trial versions
+# and installs none.
+6350352e48ca62f17e782ca0c4a8251aabe9d9f393bb1ec5bc2c8b5891ac4605

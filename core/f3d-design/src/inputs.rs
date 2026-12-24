@@ -508,6 +508,16 @@ fn unmade_face(found: Option<String>, suppressed: bool, after_suppressed: bool) 
 /// in no edge there fail (`mitcad_f3d_names`).
 const NO_EDGE_BETWEEN: &str = "no edge between the faces named";
 
+/// Whether what the names of an input gave (`found`) is an edge of a
+/// suppressed item found only some states before the state the item would
+/// work on (mitcad#6282): that state no longer has it.
+pub fn found_before_suppressed(found: &str) -> bool {
+    // (Word by word: these are no texts of the user's.)
+    let words: Vec<&str> = found.split_whitespace().collect();
+    words.windows(3).any(|w| w == ["states", "before", "item"])
+        && words.ends_with(&["(suppressed", "in", "the", "file)"])
+}
+
 /// Whether an input's `_f3d.found` says that no state of the file's
 /// history was there to look for it in ([`no_start`]): the input was never
 /// looked for by its names, so the import may find it by what else the
@@ -777,11 +787,11 @@ fn locate(
             f3d: fp.f3d.clone(),
             ..Fingerprint::default()
         };
-        edge_geometry(&mut piece, &g);
+        edge_geometry(&mut piece, &g, closed_loop(state, e, &g));
         note_curve_fit(&mut piece, &curves, &g);
         more.push(serde_json::to_value(&piece).map_err(|e| e.to_string())?);
     }
-    edge_geometry(fp, &g);
+    edge_geometry(fp, &g, closed_loop(state, picked.edge, &g));
     note_curve_fit(fp, &curves, &g);
     if !more.is_empty()
         && let Some(f) = fp.f3d.as_mut()
@@ -1223,8 +1233,21 @@ fn coincident(state: &NamedState, edges: &[usize]) -> Option<usize> {
         .then_some(first)
 }
 
-/// An edge's geometry into its fingerprint (cm).
-fn edge_geometry(fp: &mut Fingerprint, g: &EdgeGeometry) {
+/// The points round an edge of a state that is closed and no circle or
+/// ellipse ([`NamedState::loop_points`], mitcad#6120); `None` for any other.
+fn closed_loop(state: &NamedState, edge: usize, g: &EdgeGeometry) -> Option<Vec<[f64; 3]>> {
+    let apart = (0..3)
+        .map(|i| (g.start[i] - g.end[i]).powi(2))
+        .sum::<f64>()
+        .sqrt();
+    (apart <= 1e-6 * g.length.max(1.0))
+        .then(|| state.loop_points(edge))
+        .flatten()
+}
+
+/// An edge's geometry into its fingerprint (cm), with the points round it
+/// where it has them ([`closed_loop`]).
+fn edge_geometry(fp: &mut Fingerprint, g: &EdgeGeometry, round: Option<Vec<[f64; 3]>>) {
     let cm = |p: [f64; 3]| p.map(|x| x / 10.0);
     fp.mid_point = Some(cm(g.mid));
     fp.length = Some(g.length / 10.0);
@@ -1232,6 +1255,7 @@ fn edge_geometry(fp: &mut Fingerprint, g: &EdgeGeometry) {
     fp.end_point = Some(Some(cm(g.end)));
     if let Some(f) = fp.f3d.as_mut() {
         f.direction = Some(g.direction);
+        f.loop_points = round.map(|points| points.into_iter().map(cm).collect());
     }
 }
 
@@ -1257,7 +1281,7 @@ fn face_edges(
                 f3d: face.f3d.clone(),
                 ..Fingerprint::default()
             };
-            edge_geometry(&mut fp, &g);
+            edge_geometry(&mut fp, &g, closed_loop(state, e, &g));
             Ok(fp)
         })
         .collect()
@@ -1608,7 +1632,8 @@ fn prove_dressup_edges(
             .iter()
             .map(|&e| {
                 let g = before.edge(e).ok()?;
-                Some(proven_edge(template.clone(), &text, &g))
+                let round = closed_loop(&before, e, &g);
+                Some(proven_edge(template.clone(), &text, &g, round))
             })
             .collect();
         let Some(list) = list else { continue };
@@ -1823,8 +1848,14 @@ fn trace_untreated(
 
 /// An edge the history step proves, as an edge input ([`PROVEN_BY_STEP`]):
 /// its geometry, and from `template` (an input of its set) what the decoder
-/// knows of its body and document.
-fn proven_edge(template: Option<FingerprintF3d>, found: &str, g: &EdgeGeometry) -> Reference {
+/// knows of its body and document; `round` the points round it where it is
+/// closed ([`closed_loop`]).
+fn proven_edge(
+    template: Option<FingerprintF3d>,
+    found: &str,
+    g: &EdgeGeometry,
+    round: Option<Vec<[f64; 3]>>,
+) -> Reference {
     let base = template.unwrap_or_default();
     let mut fp = Fingerprint {
         object_type: Some("BRepEdge".to_owned()),
@@ -1840,7 +1871,7 @@ fn proven_edge(template: Option<FingerprintF3d>, found: &str, g: &EdgeGeometry) 
         }),
         ..Fingerprint::default()
     };
-    edge_geometry(&mut fp, g);
+    edge_geometry(&mut fp, g, round);
     Reference::Edge(Box::new(fp))
 }
 
@@ -2113,7 +2144,11 @@ fn full_round_sides(
                 let text = format!("{PROVEN_BY_STEP}: {} before {label}", blobs[b].entry);
                 let list: Result<Vec<Reference>, String> = edges
                     .iter()
-                    .map(|&e| Ok(proven_edge(face.f3d.clone(), &text, &before.edge(e)?)))
+                    .map(|&e| {
+                        let g = before.edge(e)?;
+                        let round = closed_loop(&before, e, &g);
+                        Ok(proven_edge(face.f3d.clone(), &text, &g, round))
+                    })
                     .collect();
                 match list {
                     Ok(list) => {
@@ -2426,12 +2461,15 @@ fn prove_recipe_edges(
                 continue;
             }
             let proven = match hits.as_slice() {
-                [(e, step, how)] => step.before.edge(*e).map(|g| (g, step.blob, how.clone())),
+                [(e, step, how)] => step.before.edge(*e).map(|g| {
+                    let round = closed_loop(&step.before, *e, &g);
+                    (g, round, step.blob, how.clone())
+                }),
                 [] => Err(why.unwrap_or_else(|| recipe_proofs::NO_PROOF.to_owned())),
                 _ => Err("the proofs name an edge in several histories".to_owned()),
             };
             match proven {
-                Ok((g, b, how)) => {
+                Ok((g, round, b, how)) => {
                     if trace {
                         eprintln!(
                             "inputs: item {}: an edge proven by its history step and {how}",
@@ -2443,7 +2481,7 @@ fn prove_recipe_edges(
                         blobs[b].entry
                     );
                     let template = fp.f3d.clone();
-                    *r = proven_edge(template, &text, &g);
+                    *r = proven_edge(template, &text, &g, round);
                     out.found += 1;
                     if !undecoded {
                         // (Its names were counted not found.)
@@ -2517,6 +2555,7 @@ impl At<'_> {
 
 /// [`resolve`] for one item.
 fn resolve_item(item: &mut TimelineItem, at: &At, out: &mut Resolved) {
+    mitcad_reading::step();
     let (blobs, doc) = (at.blobs, at.doc);
     let result = result_of(item, at);
     resolve_bodies(item, at, result, out);
@@ -3250,6 +3289,7 @@ fn drop_conflicting(detail: &mut Detail, out: &mut Resolved) {
             fp.end_point = None;
             if let Some(f) = fp.f3d.as_mut() {
                 f.direction = None;
+                f.loop_points = None;
                 f.component = None;
                 f.found = Some(why);
             }
@@ -3448,16 +3488,20 @@ pub fn resolve_on(dump: &mut Dump, doc: &F3dFile, threads: usize) -> Resolved {
         found.found += out.found;
         found.not_found += out.not_found;
     };
+    // (A stopped read ends its threads, then here, mitcad#6090.)
+    let reading = mitcad_reading::current();
     std::thread::scope(|scope| {
         for _ in 1..threads {
+            let reading = reading.clone();
             // (One that does not start leaves its items to the others.)
             let _ = std::thread::Builder::new()
                 .name("mitcad-import-inputs".to_owned())
                 .stack_size(64 << 20)
-                .spawn_scoped(scope, work);
+                .spawn_scoped(scope, move || mitcad_reading::share(reading, work));
         }
         work();
     });
+    mitcad_reading::step();
     circle_seams(items, &states, &timeline, threads);
     found
         .into_inner()
@@ -3917,7 +3961,7 @@ fn resolve_alike(state: &NamedState, inputs: &mut [Input], view: (usize, usize))
             for (&k, &edge) in members.iter().zip(&edges) {
                 let Ok(g) = state.edge(edge) else { continue };
                 let input = &mut inputs[k];
-                edge_geometry(input.fp, &g);
+                edge_geometry(input.fp, &g, closed_loop(state, edge, &g));
                 let curves = stored_curves(input.fp);
                 note_curve_fit(input.fp, &curves, &g);
                 input.hit = Some(view);
@@ -4337,6 +4381,7 @@ fn find_external(
     if let Some(f) = fp.f3d.as_mut() {
         f.edge_points = None;
         f.direction = None;
+        f.loop_points = None;
         f.found = None;
         f.component = None;
         f.face_points = None;
@@ -4590,6 +4635,7 @@ fn circle_seams<'a>(
     let settle = |(position, result, used): &(usize, i32, Vec<i64>),
                   found: &HashMap<(i64, usize), f64>|
      -> Vec<((i64, usize), f64)> {
+        mitcad_reading::step();
         let item = &items[*position];
         let at = At {
             blobs,
@@ -4636,15 +4682,20 @@ fn circle_seams<'a>(
         let group: Vec<&(usize, i32, Vec<i64>)> =
             group.iter().filter(|j| wanted(&j.2, &found)).collect();
         let settled: Vec<Vec<((i64, usize), f64)>> = if group.len() > 1 {
+            let reading = mitcad_reading::current();
             std::thread::scope(|scope| {
                 let found = &found;
                 let running: Vec<_> = group
                     .iter()
                     .map(|job| {
+                        let reading = reading.clone();
                         std::thread::Builder::new()
                             .name("mitcad-import-inputs".to_owned())
                             .stack_size(64 << 20)
-                            .spawn_scoped(scope, move || settle(job, found))
+                            .spawn_scoped(scope, move || {
+                                let _reading = mitcad_reading::enter(reading);
+                                settle(job, found)
+                            })
                     })
                     .collect();
                 running

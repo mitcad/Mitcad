@@ -42,12 +42,37 @@ pub fn git_info(text: bool) -> String {
     }
 }
 
+/// How long Preferences' check waits for each answer of git (`git
+/// --version`, `git lfs version`) before it reports a timeout
+/// (mitcad#5518); remote work keeps its own idle timeout.
+pub const PREFERENCES_GIT_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
+
 /// The git program at `program` (Preferences, before it is chosen), its
 /// version and git-lfs's, as `git_info` answers; an empty `program` is the
-/// one remote work finds.
-pub fn git_info_at(program: &str) -> String {
-    let git = (!program.trim().is_empty()).then(|| crate::remote::GitCli::at(program.trim()));
-    json!(crate::remote::git_info(git.as_ref())).to_string()
+/// one remote work finds. Each run of git has
+/// [`PREFERENCES_GIT_TIMEOUT`]: a git (or git-lfs) that does not answer
+/// is a `timed_out` error (`error`, or `lfs_error` when only git-lfs did
+/// not answer). `environment` (a JSON object of the variables) and
+/// `temp_dir` are the process's, taken by the caller on the thread that
+/// sets the environment: the check reads nothing of it while it runs on
+/// another thread (mitcad#5518); git is looked for in them and runs with
+/// them.
+pub fn git_info_at(program: &str, environment: &str, temp_dir: &str) -> String {
+    let variables: std::collections::BTreeMap<String, String> =
+        serde_json::from_str(environment).unwrap_or_default();
+    let taken = crate::remote::GitEnvironment {
+        variables: variables
+            .into_iter()
+            .map(|(name, value)| (name.into(), value.into()))
+            .collect(),
+        temp: Path::new(temp_dir).to_path_buf(),
+    };
+    let git = if program.trim().is_empty() {
+        crate::remote::GitCli::find_in(&taken)
+    } else {
+        Ok(crate::remote::GitCli::at(program.trim()).with_environment(taken))
+    };
+    json!(crate::remote::git_info_within(git, PREFERENCES_GIT_TIMEOUT)).to_string()
 }
 
 /// Opens a project from the remote at `url` into folder `dir`

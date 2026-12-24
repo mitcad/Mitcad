@@ -14,7 +14,10 @@
 #   2. The 30 mm dimension selected, Delete while the job holds the model
 #      waits for it; once the job has ended the dimension is deleted in one
 #      undo step ("Delete in Sketch1"), which one Undo takes back.
-# Neither reads the document during the job: no "The document was read
+#   3. Horizontal/Vertical running, a click on the 30 mm line while the job
+#      holds the model (mitcad#6114): the press waits, and once the job has
+#      ended the line is held horizontal by one constraint, one undo step.
+# None reads the document during the job: no "The document was read
 # while a job computes it", no input dropped.
 # Run by tools/ui-sketch-busy-edits-test.sh (Linux),
 # tools/ui-windows-sketch-busy-edits-test.ps1 (Windows) and
@@ -79,6 +82,27 @@ command edit.undo
 wait-log '^Undo: Delete in Sketch1$' 30
 wait-idle
 expect-undo-depth ${before_delete} 0
+
+# 3. A constraint tool's pick while the job holds the model.
+mark
+command sketch.constraint.horizontal_vertical
+wait-log '^Sketch tool Horizontal/Vertical$' 10
+wait-idle
+capture-undo-depth before_pick
+mark
+hold-model-job true
+wait-log '^Computing test hold started$'
+sketch-click-now 5 -15
+wait-log '^Sketch press waits until the model is idle$'
+expect-model-busy true
+hold-model-job false
+wait-log '^Sketch press goes on: the model is idle$' 30
+wait-log '^Added constraint horizontal k[0-9]+ on c6$' 30
+wait-idle
+expect-undo-depth ${before_pick} 1
+expect-model-text '{"query": "sketch", "uid": "F1"}' constraints.type=horizontal.line '^c6$'
+key Escape
+wait-log '^Sketch tool ended: Horizontal/Vertical$' 10
 
 command sketch.finish
 wait-log '^Sketch finished'

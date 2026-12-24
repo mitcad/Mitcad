@@ -700,6 +700,60 @@ fn a_cliff_edge_blend_rolls_against_its_edge() {
     assert_eq!(e, "a cliff-edge blend without its edge");
 }
 
+/// A blend round a closed ellipse no vertex lies on (mitcad#2930): an
+/// ellipse has no parameter range of its own, and the blend runs its whole
+/// turn, where it was "a blend whose extent along its spine is unknown" and
+/// the body came in without the face.
+#[test]
+fn a_blend_round_a_whole_ellipse_runs_its_whole_turn() {
+    let ch = |c: u8| Value::Int(i64::from(c));
+    let mut w = Writer::part(true);
+    w.node(base_node(
+        node::BLENDED_EDGE,
+        2,
+        &[
+            ("sense", ch(b'+')),
+            ("blend_type", ch(b'R')),
+            ("surface", Value::Ptrs(vec![3, 4])),
+            ("spine", Value::Ptr(5)),
+            ("range", Value::Reals(vec![0.002, -0.002])),
+            ("thumb_weight", Value::Reals(vec![1.0, 1.0])),
+            ("boundary", Value::Ptrs(vec![0, 0])),
+        ],
+    ));
+    for (index, height) in [(3, 0.0), (4, 0.004)] {
+        w.node(base_node(
+            node::PLANE,
+            index,
+            &[
+                ("sense", ch(b'+')),
+                ("pvec", Value::Vector([0.0, 0.0, height])),
+                ("normal", Value::Vector([0.0, 0.0, 1.0])),
+                ("x_axis", Value::Vector([1.0, 0.0, 0.0])),
+            ],
+        ));
+    }
+    w.node(base_node(
+        node::ELLIPSE,
+        5,
+        &[
+            ("sense", ch(b'+')),
+            ("centre", Value::Vector([0.0, 0.0, 0.002])),
+            ("normal", Value::Vector([0.0, 0.0, 1.0])),
+            ("x_axis", Value::Vector([1.0, 0.0, 0.0])),
+            ("major_radius", Value::Real(0.05)),
+            ("minor_radius", Value::Real(0.04)),
+        ],
+    ));
+    let file = XtFile::parse(&w.finish()).unwrap();
+    let (surface, _) = crate::convert::surface_for_test(&file, 2).unwrap();
+    let Surface::RollingBall { range, needed, .. } = surface else {
+        panic!("a rolling ball: {surface:?}");
+    };
+    assert_eq!(range, [0.0, std::f64::consts::TAU]);
+    assert_eq!(needed, range);
+}
+
 #[test]
 fn a_transmit_kind_needs_only_the_modeller_text() {
     use crate::read::transmit_kind;

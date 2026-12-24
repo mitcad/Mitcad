@@ -1,14 +1,14 @@
 # SPDX-License-Identifier: MIT
-# Preferences › Display › Use drop-down lists for Extrude options
+# Preferences › Extrude › Use drop-down lists for Extrude options
 # (mitcad#5705, GitHub mitcad/Mitcad#1787), the first run, on
 # extrude-icon-rows.json (a 60 x 40 x 20 block, F2.b0, its top
 # F2:end(r{...}); a free 20 x 20 rectangle of Sketch2, F3):
 #   1. Off (the default): a new Extrude's Start, Direction and Extent are
 #      icon buttons, no drop-down.
-#   2. Switched on in Preferences › Display by the keyboard, OK: saved.
-#   3. A new Extrude: Start, Direction, Extent and Extent 2 are drop-downs
-#      named by their labels, showing the chosen option's name. The
-#      keyboard chooses: Down and Up step Start, Tab goes on to Direction,
+#   2. Switched on in Preferences › Extrude by the keyboard, OK: saved.
+#   3. A new Extrude: Type (mitcad#6089), Start, Direction, Extent and
+#      Extent 2 are drop-downs named by their labels, showing the chosen
+#      option's name. The keyboard chooses: Down and Up step Start, Tab goes on to Direction,
 #      Down there chooses Two Sides (Extent 2 shown). The mouse chooses as
 #      before: Extent To Object shows its Object pick, Extent 2 To Object
 #      its Object 2, both back to Distance. In the narrow panel each
@@ -45,9 +45,9 @@ key Escape
 wait-log '^Command Extrude cancelled'
 wait-idle
 
-# 2. Preferences › Display: on, OK by Return from the search field.
+# 2. Preferences › Extrude: on, OK by Return from the search field.
 mark
-command tools.preferences.display
+command tools.preferences.extrude
 focus-dialog '^(Preferences|Settings)$'
 expect-widget-property extrudeDropDowns checked false
 focus-widget extrudeDropDowns
@@ -64,6 +64,7 @@ wait-idle
 mark
 command solid.extrude
 wait-log '^Command Extrude started'
+wait-log '^Panel Extrude input type: drop-down [(]preference[)]$'
 wait-log '^Panel Extrude input start: drop-down [(]preference[)]$'
 wait-log '^Panel Extrude input direction: drop-down [(]preference[)]$'
 wait-log '^Panel Extrude input extent: drop-down [(]preference[)]$'
@@ -71,7 +72,7 @@ wait-log '^Panel Extrude input extent2: drop-down [(]preference[)]$'
 wait-log '^Extrude Profiles: 1 profile '
 wait-log '^Panel Extrude options start: Profile Plane [|] Offset [|] Object$'
 wait-idle
-expect-no-log '^Panel Extrude input (start|direction|extent2?)=[a-z_]+ at '
+expect-no-log '^Panel Extrude input (type|start|direction|extent2?)=[a-z_]+ at '
 expect-choice-text start '^Profile Plane$'
 expect-choice-text direction '^One Side$'
 expect-choice-text extent '^Distance$'

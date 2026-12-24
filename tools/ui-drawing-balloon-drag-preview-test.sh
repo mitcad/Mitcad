@@ -31,7 +31,7 @@ trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 "$cli" run "$here/ui-scripts/drawing-balloon-drag-preview.json" --save "$work/balloons.mitcad" > "$work/setup.log" 2>&1 ||
   { cat "$work/setup.log" >&2; exit 1; }
 
-export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=100 MITCAD_SHADE_LAYER_AREAS=1
+export MITCAD_TEST_WORK=$work MITCAD_SHADE_LAYER_AREAS=1
 export MITCAD_TEST_INPUT=$here/ui-scripts/drawing-balloon-drag-preview.mitcad-ui
 ui_start_display
 ui_start_app --ui=qt --no-mcp --open "$work/balloons.mitcad"

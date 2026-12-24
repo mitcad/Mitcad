@@ -100,6 +100,9 @@ bool tangent_join(const TopoDS_Edge& a, const TopoDS_Edge& b) {
 // Consecutive edges of a section meet within this distance (mm).
 constexpr double kJoinGap = 1.0e-6;
 
+// What a loft's refusal to join a section's edges names.
+const char* const kLoftSection = "the tangent edges of a loft section";
+
 // The edge as its wire runs it, by arc length from 0: a polynomial
 // B-spline within kJoinTolerance of it, continuous in its second
 // derivative (an edge is smooth along itself), leaving and arriving with
@@ -110,15 +113,15 @@ constexpr double kJoinGap = 1.0e-6;
 // derivatives are the edges' unit tangents (mitcad#2271: left over
 // [0, 1], a join's mean of a long line's and a short arc's derivatives
 // bent both by half a millimetre).
-occ::handle<Geom_BSplineCurve> by_length(const TopoDS_Edge& edge) {
+occ::handle<Geom_BSplineCurve> by_length(const TopoDS_Edge& edge, const std::string& subject) {
   const occ::handle<Adaptor3d_Curve> along = new BRepAdaptor_Curve(edge);
   const double length = GCPnts_AbscissaPoint::Length(*along);
   if (!(length > Precision::Confusion())) {
-    throw std::runtime_error("the tangent edges of a loft section could not be joined into one curve");
+    throw std::runtime_error(subject + " could not be joined into one curve");
   }
   const Approx_CurvilinearParameter approximation(along, kJoinTolerance, GeomAbs_C2, 9, 1000);
   if (!approximation.HasResult() || approximation.MaxError3d() > 10 * kJoinTolerance) {
-    throw std::runtime_error("the tangent edges of a loft section could not be joined into one curve");
+    throw std::runtime_error(subject + " could not be joined into one curve");
   }
   occ::handle<Geom_BSplineCurve> curve = approximation.Curve3d();
   if (reversed(edge)) {
@@ -161,11 +164,12 @@ void set_end_derivative(Geom_BSplineCurve& curve, bool start, const gp_Vec& d) {
 // join leaving and arriving with the mean of the two edges' unit tangents
 // there (mitcad#2271: approximated whole at C1, every knot of the curve
 // was only C1, and an offset of the lofted surface creased at each one).
-occ::handle<Geom_BSplineCurve> joined_curve(const std::vector<TopoDS_Edge>& edges, bool closed) {
+occ::handle<Geom_BSplineCurve> joined_curve(const std::vector<TopoDS_Edge>& edges, bool closed,
+                                             const std::string& subject = kLoftSection) {
   std::vector<occ::handle<Geom_BSplineCurve>> pieces;
   int degree = 1;
   for (const TopoDS_Edge& edge : edges) {
-    pieces.push_back(by_length(edge));
+    pieces.push_back(by_length(edge, subject));
     degree = std::max(degree, pieces.back()->Degree());
   }
   for (const occ::handle<Geom_BSplineCurve>& piece : pieces) {
@@ -191,17 +195,17 @@ occ::handle<Geom_BSplineCurve> joined_curve(const std::vector<TopoDS_Edge>& edge
   GeomConvert_CompCurveToBSplineCurve joining(pieces.front());
   for (std::size_t k = 1; k < n; ++k) {
     if (!joining.Add(pieces[k], kJoinGap, true, false, degree - 1)) {
-      throw std::runtime_error("the tangent edges of a loft section could not be joined in order");
+      throw std::runtime_error(subject + " could not be joined in order");
     }
   }
   occ::handle<Geom_BSplineCurve> curve = joining.BSplineCurve();
   if (curve->Continuity() < GeomAbs_C1) {
-    throw std::runtime_error("the tangent edges of a loft section could not be joined into one smooth curve");
+    throw std::runtime_error(subject + " could not be joined into one smooth curve");
   }
   const gp_Pnt start = end_of(edges.front(), true).first;
   const gp_Pnt end = end_of(edges.back(), false).first;
   if (curve->StartPoint().Distance(start) > kJoinGap || curve->EndPoint().Distance(end) > kJoinGap) {
-    throw std::runtime_error("the tangent edges of a loft section could not be joined in order");
+    throw std::runtime_error(subject + " could not be joined in order");
   }
   if (closed) {
     // The ring closes exactly where it starts.
@@ -733,6 +737,20 @@ bool align_closed_sections(std::vector<TopoDS_Wire>& wires) {
     wires[i] = wire;
   }
   return true;
+}
+
+// --- Chains of tangent edges joined C1 for other features (mitcad#5969)
+
+bool runs_on_smoothly(const TopoDS_Edge& a, const TopoDS_Edge& b) {
+  if (BRep_Tool::Degenerated(a) || BRep_Tool::Degenerated(b)) {
+    return false;
+  }
+  return end_of(a, false).first.Distance(end_of(b, true).first) <= kJoinGap && tangent_join(a, b);
+}
+
+occ::handle<Geom_BSplineCurve> joined_tangent_edges(const std::vector<TopoDS_Edge>& edges, bool closed,
+                                                    const std::string& subject) {
+  return joined_curve(edges, closed, subject);
 }
 
 } // namespace mitcad::geometry::detail

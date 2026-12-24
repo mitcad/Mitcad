@@ -6,9 +6,11 @@
 //! operation and the retract at the end), so that a playback can run in
 //! machine time and seek by time.
 //!
-//! **Time model** (as `Toolpath::duration`): a move takes its length at
-//! its feed (a rapid at the machine's rapid rate), without the
-//! controller's acceleration. Each operation's own time leaves out its
+//! **Time model** (as `Toolpath::machine_duration`): the machine time, each move at its feed (a rapid at the
+//! machine's rapid rate) but slowed where the controller slows: arcs,
+//! corners (the blend its corner tolerance allows) and the speeding up and
+//! slowing down at the machine's acceleration, the defaults of
+//! [`Motion`] where the machine gives none. Each operation's own time leaves out its
 //! first move, the rapid from wherever the tool is, so that it equals the
 //! operation's `duration` of `cam_generate`; that rapid is the
 //! operation's **link**, counted in the total (after a tool change, from
@@ -21,7 +23,7 @@ use serde::Serialize;
 
 use crate::machine::{Machine, ToolChanger};
 use crate::program::Program;
-use crate::toolpath::{Move, move_length};
+use crate::toolpath::{Motion, Move, Toolpath};
 
 pub type P3 = [f64; 3];
 
@@ -199,6 +201,7 @@ pub struct TimelineSettings<'a> {
 pub fn timeline(program: &Program, settings: &TimelineSettings) -> Timeline {
     let machine = settings.machine;
     let rapid = machine.map_or(5000.0, |m| m.rapid_feed);
+    let motion = machine.map_or(Motion::at_rapid(rapid), Machine::motion);
     let spin_up = machine.map_or(0.0, |m| m.spindle.spin_up_seconds.max(0.0));
     let safe = program.safe_z;
     let mut now = 0.0;
@@ -279,12 +282,23 @@ pub fn timeline(program: &Program, settings: &TimelineSettings) -> Timeline {
         let mut moves = Vec::with_capacity(op.toolpath.moves.len());
         let mut link = 0.0;
         let mut duration = 0.0;
+        // The machine time of each move: the operation's from a stop at its
+        // first point (its `cam_generate` duration), the link into it on
+        // its own, from where the tool is.
+        let mut times = op.toolpath.machine_move_times(motion);
+        if let (Some(p), Some(first)) = (at, op.toolpath.moves.first()) {
+            let link = Toolpath {
+                moves: vec![Move::Rapid { to: p }, *first],
+                ..Toolpath::default()
+            };
+            times[0] = link.machine_move_times(motion)[1];
+        }
         for (i, m) in op.toolpath.moves.iter().enumerate() {
             let feed = match *m {
                 Move::Rapid { .. } => rapid,
                 Move::Line { feed, .. } | Move::Arc { feed, .. } => feed,
             };
-            let took = at.map_or(0.0, |from| seconds(move_length(from, m), feed));
+            let took = times[i];
             if i == 0 {
                 link = took;
             } else {

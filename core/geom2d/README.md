@@ -14,6 +14,7 @@ of the sketch so that both share one copy.
 | `offset` | The offset of a chain of curves (`compute`, `compute_sharp`, `compute_derived`): round, sharp or run-on outer corners, trimmed inner ones, what vanishes at the distance left out, folds cut away, splines and ellipses as C1 cubic splines within `TOLERANCE`; what of a chain of lines and arcs vanishes (`exact_vanishing`) |
 | `fillet` | The circle of a radius that rounds the corner of two curves (`fillet_at`): lines, arcs, conics and elliptical arcs |
 | `bulge` | Polylines of lines and arcs by bulges with a width at each end of each segment (`BulgePath`, mitcad#4742): points, directions, widths and closest points by a parameter along the segments, hits with a curve, pieces (a closed one's across its start), the path the other way, the offset (`compute_sharp`, widths kept), a fillet or a chamfer at a vertex or at every one, an end moved along its line or circle |
+| `triangulate` | Polygons cut into triangles by ear clipping (mitcad#6466): a ring in the plane (`clip_ears`, with what could not be cut), a planar polygon in space with holes (`triangulate`, `Plane`), and whether a ring is convex (`is_convex`). The IFC and `.dwg` readers' mesh faces, the `.rvt` import's faces and the drafting's clip boundaries use it |
 
 ## What does not belong here
 

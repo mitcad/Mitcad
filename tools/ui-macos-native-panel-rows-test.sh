@@ -40,7 +40,7 @@ JSON
 "$cli" run "$MITCAD_TEST_WORK/panel-rows.json" --save "$MITCAD_TEST_WORK/panel-rows.mitcad" \
   > "$UI_OUT/setup.log" 2>&1 || { cat "$UI_OUT/setup.log" >&2; exit 1; }
 
-MITCAD_TEST_STEP_MS=100 MITCAD_TEST_INPUT=$here/ui-scripts/native-macos-panel-rows.mitcad-ui \
+MITCAD_TEST_INPUT=$here/ui-scripts/native-macos-panel-rows.mitcad-ui \
   ui_run_app native-panel-rows --ui=native --no-recovery --no-mcp --open "$MITCAD_TEST_WORK/panel-rows.mitcad"
 ui_expect_log '^Panel Send to Slicer input reuse: a check box with its text across the form' \
   'Use the Open Slicer Window is one check box with its text'

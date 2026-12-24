@@ -65,12 +65,19 @@ pub fn clone_project(
     api::clone_project(url, Path::new(dir), Some(&control.0), text)
 }
 
+/// The git program chosen in Preferences, for remote work from now on
+/// (mitcad#6034): held under a lock, not in the process environment.
+pub fn set_git_program(program: &str) {
+    let program = program.trim();
+    mitcad_vcs::remote::choose_git((!program.is_empty()).then(|| program.into()));
+}
+
 pub fn git_info(text: bool) -> String {
     api::git_info(text)
 }
 
-pub fn git_info_at(program: &str) -> String {
-    api::git_info_at(program)
+pub fn git_info_at(program: &str, environment: &str, temp_dir: &str) -> String {
+    api::git_info_at(program, environment, temp_dir)
 }
 
 pub fn describe_remote(command: &str, answer: &str) -> Result<String, VcsError> {

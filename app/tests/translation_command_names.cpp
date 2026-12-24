@@ -5,7 +5,8 @@
 // building works, turning left, a mixture, an honest surface, a web page or
 // a web form, a network router, a bicycle, song lyrics, a purchase order,
 // leisure, cleaning or a meeting, or kept English words and stray words of
-// a web page. Each name is checked in every context that shows it (the
+// a web page. Sketch Rectangle was abbreviated in five languages
+// (mitcad#6452). Each name is checked in every context that shows it (the
 // command list, the menus, the panel's title), and the contexts of one name
 // read the same.
 #include "UnitTests.hpp"
@@ -31,7 +32,7 @@ void check(bool condition, const QString& what) {
 
 // A command's name in a language: the contexts that show it (the first
 // one's translation is the name the others must equal) and the words, in
-// lower case, of the sense it had.
+// lower case, of the sense it had ("." for an abbreviation).
 struct Name {
   const char* code;
   const char* source;
@@ -76,6 +77,13 @@ const Name kNames[] = {
     {"et", "Surface Sweep", {"QObject"}, {"puhast"}},
     {"et", "Hole Callout", {"mitcad::MainWindow", "DrawingTools"}, {"nimekiri"}},
     {"et", "Extend to Meet", {"QObject", "mitcad::sketch::SketchItemList"}, {"koosolek"}},
+    // Written out: an abbreviation is for the toolbar's caption, a text of
+    // its own (RibbonLabel, "Sketch Rect."; mitcad#6452).
+    {"it", "Sketch Rectangle", {"DrawingTools"}, {"."}},
+    {"uk", "Sketch Rectangle", {"DrawingTools"}, {"."}},
+    {"es", "Sketch Rectangle", {"DrawingTools"}, {"."}},
+    {"pt_PT", "Sketch Rectangle", {"DrawingTools"}, {"."}},
+    {"lt", "Sketch Rectangle", {"DrawingTools"}, {"."}},
 };
 
 // Words of a web page or a lyrics site that no command name has, in any of

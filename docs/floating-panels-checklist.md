@@ -22,8 +22,8 @@ MitCad version. A visible run needs the owner's yes on that machine.
 
 ## Before the run
 
-- Preferences › Display › Layout: **Docked**. Restart if it asks.
-- Preferences › Display › Restore Default Layout, so that no earlier
+- Preferences › Appearance › Layout: **Docked**. Restart if it asks.
+- Preferences › Appearance › Restore Default Layout, so that no earlier
   arrangement is in the way.
 - Open a design with a few features, so that the Browser has rows.
 - Help › Open Log Folder: the newest `session-….log` is this run's.
@@ -124,7 +124,7 @@ manager. Lines to look for: `Panel layout captured: …`,
 with their design`, `Floating panels covered by the active design's: …`.
 
 - [ ] Float the Browser and the Command panel onto the second monitor
-      (tiled or not), then Preferences › Display › Panel layouts ›
+      (tiled or not), then Preferences › Appearance › Panel layouts ›
       Capture…. Window › New Window, File › New Design and opening a saved
       design without an arrangement of its own all put both panels on the
       second monitor at the captured places.

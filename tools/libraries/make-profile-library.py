@@ -66,6 +66,7 @@ import library_previews as previews  # noqa: E402
 import library_tags  # noqa: E402
 import connector_holes  # noqa: E402
 import library_keep  # noqa: E402
+import library_manifest  # noqa: E402
 
 LIBRARY_ID = "mitcad-parts"
 LIBRARY_NAME = "Mitcad parts"
@@ -3801,7 +3802,10 @@ def main():
         # The fasteners' suppliers and the ids the library replaces
         # (mitcad#949) stay.
         manifest.update(kept_fields(ctx.out, ("suppliers", "replaces")))
-    write(os.path.join(ctx.out, "mitcad-library.json"), json.dumps(manifest, indent=2) + "\n")
+    try:
+        library_manifest.write_manifest(os.path.join(ctx.out, "mitcad-library.json"), manifest)
+    except library_manifest.ManifestError as e:
+        sys.exit(str(e))
     write(os.path.join(ctx.out, "LICENSE"), MIT_TEXT)
     write(os.path.join(ctx.out, "SOURCES.md"), sources_text(made, entries, [] if only else left_out_files))
     write(os.path.join(ctx.out, "README.md"),
@@ -3811,6 +3815,10 @@ def main():
           "and part number. In Mitcad: Libraries, add this repository's URL, Fetch; then the BUILD\n"
           "tab's pickers list the parts. Designs record the version they use.\n\n"
           f"Licence: {LICENSE} (LICENSE). Where the parts come from: SOURCES.md.\n")
+    # The index of the library's version before (mitcad#6102) is of its
+    # designs: written again for those made here, which the check wants.
+    if os.path.isfile(os.path.join(ctx.out, "mitcad-library-index.json")):
+        run([ctx.cli, "library", "index", ctx.out])
     check = run([ctx.cli, "library", "check", ctx.out], check=False)
     sys.stdout.write(check.stdout + check.stderr)
     if check.returncode != 0:

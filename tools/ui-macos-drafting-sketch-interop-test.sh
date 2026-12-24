@@ -21,7 +21,7 @@ UI_TIMEOUT=240
 export MITCAD_TEST_WORK=$UI_OUT/files
 mkdir -p "$MITCAD_TEST_WORK"
 "$cli" run "$here/ui-scripts/drafting-sketch-interop.json" --save "$MITCAD_TEST_WORK/interop.mitcad" || exit 1
-MITCAD_TEST_INPUT=$here/ui-scripts/drafting-sketch-interop.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$here/ui-scripts/drafting-sketch-interop.mitcad-ui \
   ui_run_app drafting-sketch-interop --ui=qt --no-recovery --no-mcp --open "$MITCAD_TEST_WORK/interop.mitcad"
 ui_expect_log '^Drafting clip given from a sketch: 1 entities$' "the sketch's copy given to the command line as a drafting clip"
 ui_expect_log '"undo":"PasteClip in the paper space of Sheet1 of Drawing1"' "PasteClip pasted the sketch's line as one undo step"

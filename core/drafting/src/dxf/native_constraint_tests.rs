@@ -760,8 +760,13 @@ fn a_group_mitcad_cannot_take_is_kept_until_what_it_holds_changes() {
 
 /// The fixture's file with the line `L5` replaced by another entity.
 fn file_with_l5(entity: &str, blocks: &str) -> super::DxfRead {
+    file_with_l5_nodes(entity, blocks, &nodes())
+}
+
+/// The same with the group's nodes given.
+fn file_with_l5_nodes(entity: &str, blocks: &str, nodes: &[N]) -> super::DxfRead {
     let line = "0|LINE|5|2D|8|0|10|47|20|3|11|53|21|3";
-    let text = file("AC1024", &nodes());
+    let text = file("AC1024", nodes);
     assert!(text.contains(line));
     let text = text.replace(line, entity).replace(
         "0|SECTION|2|ENTITIES",
@@ -770,13 +775,16 @@ fn file_with_l5(entity: &str, blocks: &str) -> super::DxfRead {
     read(&dxf(&text)).unwrap_or_else(|e| panic!("{e}"))
 }
 
-/// A group whose line is a polyline's segment: kept, and stale once that
-/// segment changes, not when another one does.
+/// A group whose line is a polyline's segment, kept for its rigid set: stale
+/// once that segment changes, not when another one does.
 #[test]
 fn a_polyline_s_group_is_stale_once_its_segment_changes() {
-    let first = file_with_l5(
+    let mut nodes = nodes();
+    nodes.push(N::Rigid(40, vec![1, 2]));
+    let first = file_with_l5_nodes(
         "0|LWPOLYLINE|5|2D|8|0|90|3|70|0|10|40|20|10|10|47|20|3|10|53|20|3",
         "",
+        &nodes,
     );
     let mut d = first.drafting;
     assert!(d.constraints.is_empty());
@@ -892,5 +900,156 @@ fn the_sample_drawings_groups_read() {
         assert_eq!(stale(d).groups, 0, "{file}");
         let again = read(&write_bytes(d, &WriteOptions::default())).unwrap();
         assert_eq!(summary(&again.drafting), summary(d), "{file}");
+    }
+}
+
+/// The fixture's expected constraints with the tangent on `L5` on its
+/// polyline's segment `segment`, and those added.
+fn expected_on_segment(
+    segment: u32,
+    added: &[(String, Vec<Ref>, String, String)],
+) -> BTreeSet<(String, Vec<Ref>, String, String)> {
+    let mut out = expected();
+    assert!(out.remove(&entry(Kind::Tangent, &[whole(C2), whole(L5)], "", "")));
+    out.insert(entry(
+        Kind::Tangent,
+        &[whole(C2), part(L5, Part::Segment(segment))],
+        "",
+        "",
+    ));
+    out.extend(added.iter().cloned());
+    out
+}
+
+/// A group whose line is an open polyline's segment reads on that exact
+/// segment, its implicit points on the segment's vertices; written and read
+/// again it is the same.
+#[test]
+fn a_polyline_s_segment_reads_as_that_segment() {
+    let mut nodes = nodes();
+    // The line's start and end, both fixed.
+    nodes.extend([
+        N::Point(17, 0, 8),
+        N::Point(18, 1, 8),
+        rel(38, "AcFixedConstraint", &[17]),
+        rel(39, "AcFixedConstraint", &[18]),
+    ]);
+    let first = file_with_l5_nodes(
+        "0|LWPOLYLINE|5|2D|8|0|90|3|70|0|10|40|20|10|10|47|20|3|10|53|20|3",
+        "",
+        &nodes,
+    );
+    let d = &first.drafting;
+    let want = expected_on_segment(
+        1,
+        &[
+            entry(Kind::Fix, &[part(L5, Part::Vertex(1))], "", ""),
+            entry(Kind::Fix, &[part(L5, Part::Vertex(2))], "", ""),
+        ],
+    );
+    assert_eq!(summary(d), want);
+    assert!(
+        first
+            .warnings
+            .iter()
+            .any(|w| w == "1 constraint group of the file read as 18 constraints"),
+        "{:?}",
+        first.warnings
+    );
+    assert_eq!(FileConstraints::of(d), FileConstraints::default());
+    let polyline = d.model.get(Handle(L5)).unwrap();
+    assert_eq!(polyline.constrained_by.len(), 3);
+    let again = read(&write_bytes(d, &WriteOptions::default())).unwrap();
+    assert_eq!(summary(&again.drafting), want);
+}
+
+/// A closed polyline with a clockwise arc segment: the line and the arc on
+/// their own segments, the arc's start (its segment's end) on the right
+/// vertex, and the format's own coincidence at their shared vertex not
+/// read as a constraint.
+#[test]
+fn a_closed_polyline_s_arc_segment_and_shared_vertex_read() {
+    let mut nodes = nodes();
+    nodes.extend([
+        // The segment from (53, 3) clockwise to (59, 3): counter-clockwise
+        // from (59, 3) to (53, 3) about (56, 3).
+        N::Arc(
+            17,
+            GEOMETRY_DEPS[7],
+            [56.0, 3.0],
+            3.0,
+            [59.0, 3.0],
+            [53.0, 3.0],
+        ),
+        // The line's end and the arc's end: the vertex they share.
+        N::Point(18, 1, 8),
+        N::Point(19, 1, 17),
+        // The arc's start.
+        N::Point(42, 0, 17),
+        N::Rel {
+            id: 38,
+            class: "AcPointCoincidenceConstraint",
+            links: vec![18, 19],
+            implied: true,
+            datum: None,
+            dependencies: None,
+            direction: None,
+        },
+        rel(39, "AcFixedConstraint", &[42]),
+    ]);
+    let first = file_with_l5_nodes(
+        "0|LWPOLYLINE|5|2D|8|0|90|5|70|1|10|47|20|3|10|53|20|3|42|-1|10|59|20|3|\
+         10|59|20|-5|10|47|20|-5",
+        "",
+        &nodes,
+    );
+    let d = &first.drafting;
+    let want = expected_on_segment(0, &[entry(Kind::Fix, &[part(L5, Part::Vertex(2))], "", "")]);
+    assert_eq!(summary(d), want, "{:?}", first.warnings);
+    assert_eq!(FileConstraints::of(d), FileConstraints::default());
+    let again = read(&write_bytes(d, &WriteOptions::default())).unwrap();
+    assert_eq!(summary(&again.drafting), want);
+
+    // The format's coincidence of two different vertices is not its own:
+    // the group stays as it is.
+    let mut other = nodes;
+    other.push(N::Point(43, 0, 8));
+    if let Some(N::Rel { links, .. }) = other
+        .iter_mut()
+        .find(|n| matches!(n, N::Rel { id: 38, .. }))
+    {
+        *links = vec![43, 19];
+    }
+    let kept = file_with_l5_nodes(
+        "0|LWPOLYLINE|5|2D|8|0|90|5|70|1|10|47|20|3|10|53|20|3|42|-1|10|59|20|3|\
+         10|59|20|-5|10|47|20|-5",
+        "",
+        &other,
+    );
+    assert!(kept.drafting.constraints.is_empty());
+    assert_eq!(FileConstraints::of(&kept.drafting).groups, 1);
+}
+
+/// A polyline with the node's segment twice, or a node on a segment's
+/// middle: kept as it is, counted, and not stale.
+#[test]
+fn a_polyline_segment_mitcad_cannot_name_keeps_the_group() {
+    let twice = "0|LWPOLYLINE|5|2D|8|0|90|5|70|0|10|40|20|10|10|47|20|3|10|53|20|3|\
+                 10|47|20|3|10|53|20|3";
+    let open = "0|LWPOLYLINE|5|2D|8|0|90|3|70|0|10|40|20|10|10|47|20|3|10|53|20|3";
+    let mut middle = nodes();
+    middle.extend([N::Point(17, 2, 8), rel(38, "AcFixedConstraint", &[17])]);
+    for (entity, nodes) in [(twice, nodes()), (open, middle)] {
+        let first = file_with_l5_nodes(entity, "", &nodes);
+        assert!(first.drafting.constraints.is_empty(), "{entity}");
+        assert!(
+            first.warnings.iter().any(|w| w
+                == "1 constraint group of the file kept as they are and written back unchanged: \
+                    they hold objects or kinds MitCad's constraints do not take"),
+            "{:?}",
+            first.warnings
+        );
+        assert_eq!(FileConstraints::of(&first.drafting).groups, 1);
+        assert_eq!(stale(&first.drafting).groups, 0);
     }
 }

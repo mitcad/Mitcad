@@ -62,6 +62,16 @@ fn drafted_boss_pulled(
     flip: bool,
     pull: Value,
 ) -> (Document<MockKernel>, FeatureUid, FaceName, FeatureUid) {
+    drafted_boss_with(plane, flip, pull, json!({}))
+}
+
+/// [`drafted_boss_pulled`] with more of the draft's fields (`extra`).
+fn drafted_boss_with(
+    plane: Value,
+    flip: bool,
+    pull: Value,
+    extra: Value,
+) -> (Document<MockKernel>, FeatureUid, FaceName, FeatureUid) {
     let mut b = block();
     let top = FaceName::end(b.extrude, b.region.clone());
     b.doc.kernel().surfaces.borrow_mut().insert(
@@ -98,6 +108,9 @@ fn drafted_boss_pulled(
                            "angle": 0.05, "flip": flip});
     if !pull.is_null() {
         value["pull"] = pull;
+    }
+    for (k, v) in extra.as_object().expect("fields") {
+        value[k] = v.clone();
     }
     let draft = add(&mut b.doc, value);
     assert_eq!(status(&b.doc, draft), FeatureStatus::Ok);
@@ -199,5 +212,29 @@ fn a_draft_mirrored_without_its_boss_finds_no_faces_to_draft() {
             if m.contains("no copy of the faces Draft1 drafts is on a body")),
         "{:?}",
         status(&doc, uid)
+    );
+}
+
+/// Move Parting Line (mitcad#5972): the mirror's image of the draft is
+/// asked of the kernel with the option too, so that its faces turn about
+/// their own far end as the original's do.
+#[test]
+fn a_mirrored_draft_moves_the_parting_line_as_the_original() {
+    let (mut doc, boss, side, draft) = drafted_boss_with(
+        Value::Null,
+        false,
+        Value::Null,
+        json!({"move_parting_line": true}),
+    );
+    let own = drafts(&doc, draft);
+    assert_eq!(own.len(), 1, "{own:?}");
+    assert!(own[0].ends_with(", move parting line"), "{own:?}");
+    let uid = add(&mut doc, mirror(&[boss, draft]));
+    assert_eq!(status(&doc, uid), FeatureStatus::Ok);
+    assert_eq!(
+        drafts(&doc, uid),
+        [format!(
+            "{uid}: {uid}:inst1({side}) about (60, 0, 20) (0, 0, -1), move parting line"
+        )]
     );
 }

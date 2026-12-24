@@ -316,9 +316,17 @@ void test_long_rod() {
   // classified by a point in the whole body (mitcad#3081): each batch's
   // time stays that of the first ones, the whole thread's grows with its
   // turns.
+  //
+  // The time outside the metre's timed build is printed too (the short
+  // rods, the volume and the name lookup; mitcad#5994: about 40 % of the
+  // test's time was outside it). Whether the thread's faces carry their
+  // name is asked by matching_faces: find_faces would also order the 16 006
+  // faces by measuring each one, which this check does not need.
   const ThreadSpec spec = m1_thread();
+  const auto short_start = std::chrono::steady_clock::now();
   const ShapePtr ten = modeled_thread(*rod(10.0), spec);
   const ShapePtr twenty = modeled_thread(*rod(20.0), spec);
+  const double short_took = ms_since(short_start);
   const int per_turn_times_40 = twenty->face_count() - ten->face_count();
   CHECK(per_turn_times_40 > 0 && per_turn_times_40 % 40 == 0);
 
@@ -342,8 +350,16 @@ void test_long_rod() {
   CHECK(local_after.tool_groups_by_point == local_before.tool_groups_by_point);
   CHECK(solid_count(*long_rod) == 1);
   CHECK(long_rod->face_count() == twenty->face_count() + (1000 - 20) / 10 * per_turn_times_40);
+  const auto volume_start = std::chrono::steady_clock::now();
   CHECK_NEAR_TOL(volume(*long_rod), length * bolt_per_mm(m1()), 2e-5);
-  CHECK(!long_rod->find_faces("T:thread(R:side(c1))").empty());
+  const double volume_took = ms_since(volume_start);
+  const auto names_start = std::chrono::steady_clock::now();
+  CHECK(!long_rod->matching_faces("T:thread(R:side(c1))").empty());
+  const double names_took = ms_since(names_start);
+  std::printf("thread batches: outside the metre's build: the short rods %.1f s, its volume %.1f s, its thread's "
+              "faces by name %.1f s\n",
+              short_took / 1000.0, volume_took / 1000.0, names_took / 1000.0);
+  std::fflush(stdout);
   if (memory.peak_resident > 0) {
     CHECK(memory.peak_resident < std::size_t{4} * 1024 * 1024 * 1024);
   }

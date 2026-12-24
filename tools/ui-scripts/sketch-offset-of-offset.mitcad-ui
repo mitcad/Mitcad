@@ -1,0 +1,67 @@
+# SPDX-License-Identifier: MIT
+# Offset of an ellipse's offset (mitcad#6368, GitHub mitcad/Mitcad#1895), on
+# sketch-offset-of-offset.json's Sketch1: an ellipse (radii 24 and 16 mm)
+# and its offset 6 mm outside it, which the sketch computes.
+#   1. Offset on that offset's curve by the panel's 5 mm: the preview is
+#      made and the panel shows no error; OK keeps an offset of the first
+#      one's curve.
+#   2. Edit Offset on the first offset, 8 mm: the second one stays an offset
+#      of it.
+# Run by tools/ui-sketch-offset-of-offset-test.sh (Linux).
+expect-ever 'View area'
+wait-idle
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F1 \(Sketch1\)' 30
+key F6
+wait-idle
+capture-model-text first '{"query":"sketch","uid":"F1"}' 'offsets.0.id'
+capture-model-text r0 '{"query":"sketch","uid":"F1"}' 'offsets.0.results.0'
+expect-model-text '{"query":"sketch","uid":"F1"}' 'offsets.0.derived' '^true$'
+
+# 1. The reported step.
+mark
+sketch-click-curve ${r0}
+expect-selection 1 0
+mark
+command sketch.offset
+wait-log '^Command Offset started'
+wait-log '^Preview Offset: ok'
+expect-input-text distance '^5( mm)?$'
+wait-idle
+expect-no-log '^Preview Offset: failed'
+screenshot '${MITCAD_TEST_WORK}/sketch-offset-of-offset.png'
+mark
+button '^OK$'
+wait-log '^Offset 1 curve\(s\) by 5( mm)?$'
+expect-no-log '^Panel Offset error'
+wait-idle
+capture-model-text second '{"query":"sketch","uid":"F1"}' 'offsets.1.id'
+expect-model-text '{"query":"sketch","uid":"F1"}' 'offsets.1.curves.0' '^${r0}$'
+expect-model-text '{"query":"sketch","uid":"F1"}' 'offsets.1.derived' '^true$'
+
+# 2. The first offset's distance.
+mark
+sketch-click-curve ${r0}
+expect-selection 1 0
+mark
+command sketch.edit_offset
+wait-log '^Command Edit Offset started'
+wait-idle
+mark
+type-in '^Panel Edit Offset input distance at ' '8 mm'
+wait-log '^Preview Edit Offset: ok'
+wait-idle
+expect-no-log '^Preview Edit Offset: failed'
+mark
+button '^OK$'
+wait-log '^Edited offset ${first}: 8 mm'
+expect-no-log '^Panel Edit Offset error'
+wait-idle
+expect-model-text '{"query":"sketch","uid":"F1"}' 'offsets.id=${second}.curves.0' '^${r0}$'
+expect-model-text '{"query":"sketch","uid":"F1"}' 'solved' '^true$'
+
+command sketch.finish
+wait-log '^Sketch finished'
+expect-never 'change its source or the offset'
+expect-never 'Recompute failed|TestDriver: FAIL'

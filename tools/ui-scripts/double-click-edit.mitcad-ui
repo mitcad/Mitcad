@@ -69,11 +69,14 @@ wait-log '^Command Fillet cancelled$'
 wait-idle
 expect-undo-depth ${start} 0
 
-# 4. The Flex item: its own edit session, as before.
+# 4. The Flex item: its own edit session, as before. Aimed at a face of
+# it: any of its places took the last one logged, a vertex a pixel wide,
+# whose second click then picked nothing (mitcad#5993, on the driver's
+# default tick in the Floating layout).
 sleep 800
 idle-pick-places
 mark
-dblclick-pick 'F4[.]b0/'
+dblclick-pick 'face F4[.]b0/F4:side0'
 wait-log '^Flex: double-click on F4 opens its edit session$'
 wait-log '^Editing F4 with Flex$'
 wait-idle

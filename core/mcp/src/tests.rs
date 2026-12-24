@@ -8,9 +8,17 @@ struct MockBackend {
     failure: Option<String>,
     result: Option<Value>,
     is_error: bool,
+    /// What the user approved of the document's AI assistant content and
+    /// its comments (mitcad#5776); none withholds all of it.
+    disclosure: Option<Disclosure>,
+    comments: Option<Value>,
 }
 
 impl Backend for MockBackend {
+    fn agent_content(&mut self, _document: &str) -> (Option<Disclosure>, Option<Value>) {
+        (self.disclosure.clone(), self.comments.clone())
+    }
+
     fn call(&mut self, name: &str, arguments: &Value) -> Result<ToolResult, String> {
         self.calls.push((name.to_owned(), arguments.clone()));
         if let Some(message) = &self.failure {
@@ -805,6 +813,29 @@ fn assert_plate_fields(export: &Value) {
     assert_export_mesh_and_overwrite(export);
 }
 
+/// `model_export` takes a Display State by its name (mitcad#6142, GitHub
+/// #1871), in both servers.
+#[test]
+fn model_export_takes_a_display_state() {
+    for tools in [catalog::tools(), catalog::live_tools()] {
+        let export = tools
+            .iter()
+            .find(|tool| tool["name"] == "model_export")
+            .unwrap();
+        let check = |state: &Value| {
+            let arguments = json!({"document": "doc1", "path": "i.stl", "format": "stl",
+                                   "display_state": state});
+            catalog::validate(&arguments, &export["inputSchema"], "arguments")
+        };
+        if let Err(error) = check(&json!("One")) {
+            panic!("{error}");
+        }
+        for state in [json!(""), json!(1)] {
+            assert!(check(&state).is_err(), "{state}");
+        }
+    }
+}
+
 /// `model_export` takes a USDZ's `animation` (mitcad#1597), in both
 /// servers: poses per occurrence or body, or a motion study.
 #[test]
@@ -944,6 +975,45 @@ fn assert_export_mesh_and_overwrite(export: &Value) {
     ] {
         let refused = check(&arguments).unwrap_err();
         assert!(refused.contains(error), "{arguments}: {refused}");
+    }
+}
+
+/// `model_export` takes a URDF package's name and its joints' effort and
+/// velocity (mitcad#2100), in both servers; `document_save`, which declared
+/// them before, refuses them (mitcad#6147).
+#[test]
+fn model_export_takes_a_urdf_package_and_document_save_does_not() {
+    let package = json!({"document": "doc1", "path": "arm.urdf", "format": "urdf",
+                         "package": "arm", "effort": 50, "velocity": 2});
+    for tools in [catalog::tools(), catalog::live_tools()] {
+        let schema = |name: &str| {
+            let tool = tools.iter().find(|tool| tool["name"] == name).unwrap();
+            tool["inputSchema"].clone()
+        };
+        let export = schema("model_export");
+        if let Err(error) = catalog::validate(&package, &export, "arguments") {
+            panic!("{error}");
+        }
+        for (field, value) in [
+            ("package", json!("")),
+            ("effort", json!("strong")),
+            ("velocity", json!("fast")),
+        ] {
+            let mut arguments = package.clone();
+            arguments[field] = value;
+            let refused = catalog::validate(&arguments, &export, "arguments").unwrap_err();
+            assert!(refused.contains(field), "{refused}");
+        }
+        let save = schema("document_save");
+        for field in ["package", "effort", "velocity"] {
+            let mut arguments = json!({"document": "doc1", "path": "arm.mitcad"});
+            arguments[field] = package[field].clone();
+            let refused = catalog::validate(&arguments, &save, "arguments").unwrap_err();
+            assert!(
+                refused.contains(&format!("Unknown argument arguments.{field}")),
+                "{refused}"
+            );
+        }
     }
 }
 
@@ -2224,11 +2294,35 @@ fn ready_live_as(client: &str) -> LiveSession {
     session
 }
 
-/// A `comments` query's answer as the model gives it.
+/// The design source of the tests' document `D1` (mitcad#5776).
+const TEST_SOURCE: &str = "design:/work/part.mitcad";
+
+/// The application's disclosure of `D1` approving every piece of the
+/// comments of `answers` (mitcad#5776): what the user approved in the
+/// review.
+fn approving(answers: &[&Value]) -> Value {
+    let approved: Vec<Value> = answers
+        .iter()
+        .flat_map(|answer| agent_content::comment_items(answer))
+        .map(|item| json!({"source": TEST_SOURCE, "item": item.item, "sha256": item.digest}))
+        .collect();
+    json!({"current": "D1", "documents": [{
+        "document": "D1", "design_source": TEST_SOURCE, "approved": approved
+    }]})
+}
+
+/// The test document's disclosure approving the comments of `answer`.
+fn approving_disclosure(answer: &Value) -> Disclosure {
+    Disclosure::from_json(&approving(&[answer])["documents"][0]).unwrap()
+}
+
+/// A `comments` query's answer as the application gives it: the model's
+/// with the document it is of.
 fn comments_answer(status: &str, resolution: Option<&str>) -> Value {
     let open = usize::from(status == "open");
     let revision = if status == "open" { 1 } else { 2 };
     json!({
+        "document": "D1",
         "comments": [{
             "id": "C1",
             "text": "make this hole an M6 thread",
@@ -2281,20 +2375,22 @@ fn live_comments_resource_is_listed_and_read_from_the_application() {
         .iter()
         .map(|resource| resource["uri"].as_str().unwrap())
         .collect();
-    // The guide step (mitcad#2012), the camera (mitcad#3224), the working
-    // context (mitcad#4989), then the guides (mitcad#1508).
+    // The approved instructions (mitcad#5776), the guide step
+    // (mitcad#2012), the camera (mitcad#3224), the working context
+    // (mitcad#4989), then the guides (mitcad#1508).
     assert_eq!(
-        uris[..5],
+        uris[..6],
         [
             COMMANDS_URI,
             COMMENTS_URI,
+            PROJECT_INSTRUCTIONS_URI,
             UI_GUIDE_URI,
             CAMERA_URI,
             UI_CONTEXT_URI
         ]
     );
     assert!(
-        uris[5..]
+        uris[6..]
             .iter()
             .all(|uri| uri.starts_with("mitcad://guide/"))
     );
@@ -2312,11 +2408,24 @@ fn live_comments_resource_is_listed_and_read_from_the_application() {
             .set_comments(comments_answer("open", None))
             .is_none()
     );
+    // Not approved (mitcad#5776): the comment's text and author withheld.
+    let response = live_response(session.prepare(read.clone()).unwrap()).unwrap();
+    let text: Value =
+        serde_json::from_str(response["result"]["contents"][0]["text"].as_str().unwrap()).unwrap();
+    assert!(text["comments"][0].get("text").is_none(), "{text}");
+    assert_eq!(text["comments"][0]["content"], "pending");
+    assert_eq!(text["withheld"], 1);
+    // Approved by the user: as the model gave it.
+    session
+        .set_disclosure(&approving(&[&comments_answer("open", None)]))
+        .unwrap();
     let response = live_response(session.prepare(read).unwrap()).unwrap();
     let contents = &response["result"]["contents"][0];
     assert_eq!(contents["uri"], COMMENTS_URI);
     assert_eq!(contents["mimeType"], "application/json");
-    let text: Value = serde_json::from_str(contents["text"].as_str().unwrap()).unwrap();
+    let mut text: Value = serde_json::from_str(contents["text"].as_str().unwrap()).unwrap();
+    assert_eq!(text["withheld"], 0);
+    text.as_object_mut().unwrap().remove("withheld");
     assert_eq!(text, comments_answer("open", None));
     assert_eq!(text["comments"][0]["label"], "Hole1 › side face");
     assert!(session.finish(json!({}), false).is_err());
@@ -2388,6 +2497,13 @@ fn live_comments_subscription_is_notified_on_add_and_on_address() {
         "method": "notifications/resources/updated",
         "params": {"uri": COMMENTS_URI}
     });
+    // The user approved the comment and the resolution it gets
+    // (mitcad#5776); nothing of them is there yet, so no message.
+    let approved = approving(&[
+        &comments_answer("open", None),
+        &comments_answer("addressed", Some("M6 thread added")),
+    ]);
+    assert!(session.set_disclosure(&approved).unwrap().is_empty());
     // The user adds a comment.
     assert_eq!(
         session.set_comments(comments_answer("open", None)),
@@ -3849,8 +3965,23 @@ fn a_comment_attachment_answers_an_image_block() {
             serde_json::from_str(result["content"][0]["text"].as_str().unwrap()).unwrap();
         assert_eq!(text, result["structuredContent"]);
     };
+    // The comment the image is on, approved by the user (mitcad#5776).
+    let mut comments = comments_answer("open", None);
+    comments["comments"][0]["attachments"] = json!([{
+        "id": "A2", "media_type": "image/jpeg", "width": 64, "height": 48,
+        "bytes": 3, "sha256": "ab12", "name": "result.jpg"
+    }]);
     let mut session = ready();
     session.backend.result = Some(answer());
+    // Not approved: refused in words, no image.
+    session.backend.comments = Some(comments.clone());
+    let response = session
+        .handle(call("model_query", arguments.clone()))
+        .unwrap();
+    assert_eq!(response["result"]["isError"], true, "{response}");
+    assert_eq!(response["result"]["content"].as_array().unwrap().len(), 1);
+    assert!(!response.to_string().contains("/9j/"), "{response}");
+    session.backend.disclosure = Some(approving_disclosure(&comments));
     let response = session
         .handle(call("model_query", arguments.clone()))
         .unwrap();
@@ -3876,10 +4007,20 @@ fn a_comment_attachment_answers_an_image_block() {
     assert_eq!(response["result"]["isError"], true);
     assert_eq!(response["result"]["content"].as_array().unwrap().len(), 1);
 
-    // The live server: the application's answer, the same block.
+    // The live server: the application's answer, the same block, once the
+    // user approved the comment (mitcad#5776).
     let mut live = ready_live();
-    let (name, _) = live_tool(live.prepare(call("model_query", arguments)).unwrap());
+    live.set_comments(comments.clone());
+    let (name, _) = live_tool(
+        live.prepare(call("model_query", arguments.clone()))
+            .unwrap(),
+    );
     assert_eq!(name, "model_query");
+    let response = live.finish(answer(), false).unwrap();
+    assert_eq!(response["result"]["isError"], true, "{response}");
+    assert!(!response.to_string().contains("/9j/"), "{response}");
+    live.set_disclosure(&approving(&[&comments])).unwrap();
+    live_tool(live.prepare(call("model_query", arguments)).unwrap());
     let response = live.finish(answer(), false).unwrap();
     check(&response["result"]);
 }
@@ -3915,6 +4056,8 @@ fn live_comments_subscribers_hear_of_a_new_image() {
         "bytes": 51234, "sha256": "ab12", "name": "capture.png"
     }]);
     with_image["revision"] = json!(2);
+    // The user approved the comment with its image (mitcad#5776).
+    session.set_disclosure(&approving(&[&with_image])).unwrap();
     assert_eq!(session.set_comments(with_image.clone()), Some(updated));
     let response = live_response(
         session

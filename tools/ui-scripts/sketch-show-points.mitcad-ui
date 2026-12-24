@@ -156,7 +156,7 @@ expect-log '^Sketch Sketch2 opens with Show points off$'
 wait-idle
 expect-widget-property palettePoints checked false
 mark
-button '^Show points$' palettePoints
+button '^Points$' palettePoints
 wait-log '^Show points on$'
 wait-log '^Sketch point markers: [1-9][0-9]* drawn, 0 hidden \(centres 1, crosses 0\)$'
 wait-idle
@@ -181,7 +181,7 @@ expect-widget-property palettePoints checked true
 # 5. Unchecked again, then the preference turned on with the sketch open:
 #    saved, and the palette's Show points follows it at once.
 mark
-button '^Show points$' palettePoints
+button '^Points$' palettePoints
 wait-log '^Show points off$'
 wait-log '^Sketch point markers: 0 drawn, 4 hidden \(centres 1, crosses 3\)$'
 wait-idle

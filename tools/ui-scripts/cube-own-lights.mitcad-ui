@@ -6,7 +6,7 @@
 # (MITCAD_CUBE_LIGHTS_RUN names it). The pointer off the cube, the view's
 # own pixel at three faces, three edges and the corner, in the order below,
 # logged ("TestDriver: view pixel #rrggbb at x,y"), first in the Glass style
-# and then in Plain (Preferences > Display > Style, OK); the test compares
+# and then in Plain (Preferences > 3D View > Style, OK); the test compares
 # them between the runs. The view's pictures go to ${MITCAD_TEST_WORK}.
 expect-ever 'View area' 30
 wait-idle
@@ -32,7 +32,7 @@ capture-view-pixel glassCorner '^Orientation cube front-right-top at '
 
 # 2. Plain, saved with OK.
 mark
-command tools.preferences.display
+command tools.preferences.view3d
 focus-dialog '^(Preferences|Settings)$'
 expect-widget-property preferencesCubeStyle currentIndex 0
 qt-choice preferencesCubeStyle Plain

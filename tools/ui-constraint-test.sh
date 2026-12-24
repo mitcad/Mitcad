@@ -31,8 +31,8 @@ FILE=$WORK/constraint.mitcad
 trap 'ui_cleanup; rm -rf "$WORK"' EXIT
 RECT='r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}'
 
-# Plate (C1, Plate:1 O1): Sketch1 F1, Extrude1 F2 (Body1), the hole
-# Cylinder1 F3; Pin (C2, Pin:1 O2): Cylinder2 F4 (Body2) at (60, 20).
+# Plate (C1, Plate:1 O1): Sketch1 F1, Extrude1 F2 (body Plate), the hole
+# Cylinder1 F3; Pin (C2, Pin:1 O2): Cylinder2 F4 (body Pin) at (60, 20).
 sed "s/RECT/$RECT/g" > "$WORK/model.json" << 'EOF'
 [
   {"cmd": "create_component", "name": "Plate"},
@@ -127,7 +127,7 @@ ui_step "OK (Enter)"                     ui_key Return
 ui_expect_new "Added constraint Constraint1: insert placed, moved O2; DOF 1" "the pin inserted, turning about the axis"
 save
 check "the pin's top at the plate's top, through the hole" \
-  '{"expect": {"occurrence": "Pin:1", "body": "Body2", "center": [20, 20, -5], "tolerance": 1e-6}}'
+  '{"expect": {"occurrence": "Pin:1", "body": "Pin", "center": [20, 20, -5], "tolerance": 1e-6}}'
 
 echo "--- Insert (Axis): the pin's top rim on the hole's axis, depth free"
 ui_mark
@@ -158,7 +158,7 @@ ui_expect_new "Added constraint Constraint1: insert_axis placed, moved O2; DOF 2
   "the pin on the axis: it slides and turns"
 save
 check "the pin on the hole's axis at the height it had" \
-  '{"expect": {"occurrence": "Pin:1", "body": "Body2", "center": [20, 20, 15], "tolerance": 1e-6}}'
+  '{"expect": {"occurrence": "Pin:1", "body": "Pin", "center": [20, 20, 15], "tolerance": 1e-6}}'
 ui_expect_log "/Joints at" "the browser has a Joints folder for the set"
 
 echo "--- A drag up the axis"
@@ -170,7 +170,7 @@ ui_expect_new "Drag of Pin:1 started" "the drag takes the pin"
 ui_expect_new "Dragged Pin:1 to (" "the drag kept"
 save
 "$CLI" info "$FILE" > "$WORK/info.log" 2>&1 || { cat "$WORK/info.log"; ui_fail "mitcad-cli info"; }
-centre=$(sed -n 's/.*Pin:1\/Body2 .*center of mass \[\(.*\)\]$/\1/p' "$WORK/info.log")
+centre=$(sed -n 's/.*Pin:1\/Pin .*center of mass \[\(.*\)\]$/\1/p' "$WORK/info.log")
 read -r cx cy cz <<< "$(echo "$centre" | tr -d ',')"
 [ "$cx" = "20.000" ] && [ "$cy" = "20.000" ] || ui_fail "the pin left the hole's axis: centre $centre"
 awk -v z="$cz" 'BEGIN { exit !(z > 15.5) }' || ui_fail "the pin did not move up the axis: centre $centre"

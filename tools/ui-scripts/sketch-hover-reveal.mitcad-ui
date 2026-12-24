@@ -72,7 +72,7 @@ wait-idle
 
 # 3. Constraints hidden: c5's own symbols drawn, no other one.
 mark
-button '^Show constraints$' paletteConstraints
+button '^Constraints$' paletteConstraints
 wait-idle
 expect-widget-property paletteConstraints checked false
 mark
@@ -86,7 +86,7 @@ wait-log '^Sketch hover reveal of c5 ended \(the pointer left\)$' 10
 wait-log '^Sketch hover reveal drawn: none$' 10
 expect-widget-property paletteConstraints checked false
 mark
-button '^Show constraints$' paletteConstraints
+button '^Constraints$' paletteConstraints
 wait-idle
 expect-widget-property paletteConstraints checked true
 
@@ -147,7 +147,7 @@ wait-idle
 expect-widget-property paletteDimensions checked true
 expect-widget-property paletteConstraints checked true
 mark
-button '^Show constraints$' paletteConstraints
+button '^Constraints$' paletteConstraints
 wait-idle
 expect-widget-property paletteConstraints checked false
 key a
@@ -156,7 +156,7 @@ wait-idle
 expect-widget-property paletteDimensions checked true
 expect-widget-property paletteConstraints checked true
 mark
-button '^Show dimensions$' paletteDimensions
+button '^Dimensions$' paletteDimensions
 wait-idle
 expect-widget-property paletteDimensions checked false
 key a

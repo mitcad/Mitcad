@@ -19,6 +19,8 @@ pub(crate) use adapter::close_loop_gaps;
 // Methods of the kernel's sheet types that need the model (mitcad#777).
 pub(crate) use adapter::{BoundedCurve2Ext, MaterialRegionExt, SheetPatchExt};
 pub(crate) use rederive::adapt;
+// Sheet Cut projected along the sketch's normal (mitcad#6262).
+pub(crate) use rederive::projected_cut;
 pub(crate) mod folded;
 // Mirrors and patterns of sheet bodies, as new bodies or joined
 // (mitcad#1450).

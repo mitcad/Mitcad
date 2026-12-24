@@ -34,6 +34,7 @@
 #include <BRep_Builder.hxx>
 #include <BRep_Tool.hxx>
 #include <Bnd_Box.hxx>
+#include <GCPnts_AbscissaPoint.hxx>
 #include <GProp_GProps.hxx>
 #include <Geom_Curve.hxx>
 #include <Geom_OffsetCurve.hxx>
@@ -466,11 +467,16 @@ std::vector<gp_Pnt> band_probes(const std::vector<std::vector<Wall>>& loops, con
 
 // Whether the taper's solid holds the bands as it must (band_probes): no
 // probe inside a narrowed solid, none outside a widened one. A probe the
-// classifier cannot place counts as neither.
-bool holds_bands(const TopoDS_Shape& shape, const std::vector<gp_Pnt>& probes, bool widening) {
+// classifier cannot place counts as neither. With `missed` (the taper's
+// trace, mitcad#5995), every probe is classified and it says how many of
+// them the solid does not hold and where the first lies.
+bool holds_bands(const TopoDS_Shape& shape, const std::vector<gp_Pnt>& probes, bool widening,
+                 std::string* missed = nullptr) {
   if (probes.empty()) {
     return true;
   }
+  std::size_t misses = 0;
+  std::optional<gp_Pnt> first_miss;
   std::vector<std::unique_ptr<BRepClass3d_SolidClassifier>> classifiers;
   for (TopExp_Explorer s(shape, TopAbs_SOLID); s.More(); s.Next()) {
     classifiers.push_back(std::make_unique<BRepClass3d_SolidClassifier>(s.Current()));
@@ -489,10 +495,216 @@ bool holds_bands(const TopoDS_Shape& shape, const std::vector<gp_Pnt>& probes, b
       }
     }
     if (widening ? outside : inside) {
-      return false;
+      if (missed == nullptr) {
+        return false;
+      }
+      ++misses;
+      if (!first_miss) {
+        first_miss = probe;
+      }
     }
   }
-  return true;
+  if (missed != nullptr && first_miss) {
+    *missed = std::to_string(misses) + " of " + std::to_string(probes.size()) + " points " +
+              (widening ? "outside" : "inside") + " the solid, the first at (" + number_text(first_miss->X()) +
+              ", " + number_text(first_miss->Y()) + ", " + number_text(first_miss->Z()) + ")";
+  }
+  return misses == 0;
+}
+
+// The geometric tolerance (mm) below which the walls' offsets at the far
+// end count as crowding one point (crowded_far_end): the import's
+// (mitcad#224).
+constexpr double kGeometricTolerance = 1.0e-2;
+
+// A small length for the trace: three significant digits (the tolerance of
+// a fuzzy boolean, 8.06e-05, not "0").
+std::string short_number(const double value) {
+  char text[64];
+  std::snprintf(text, sizeof text, "%.3g", value);
+  return text;
+}
+
+// (mitcad#5995, for the trace) Where the offsets at the far end of three or
+// more straight walls, two of them facing each other (their runs more than
+// a right angle apart), pass within `reach` of one point but not all within
+// `exact` of it: the taper's far end then has edges and faces smaller than
+// the geometric tolerance where those walls meet. The reported outlines'
+// corner reliefs, arcs of 1.745 mm drawn as 12 degree segments with
+// vertices a few micrometres off the arc, met a widening taper's offset of
+// 1.7455 mm at 100 mm: the offsets of 14 of their walls passed within
+// 0.009 mm of the relief's centre. The exact fuse of the 1300 bands and
+// mitres gave a face of 1e-11 mm2 whose wires lie wrongly in each other
+// (43 s), the fuse within 1e-4 mm 165 invalid solids, and the fuse within
+// the tolerance, 0.01 mm, 28 invalid solids (a far cap of negative area).
+// Walls that meet in one point (a drawn symmetry) are not counted, nor
+// neighbours that turn a little (a finely divided curve). `d` is each
+// wall's offset at the far end (out of the material where positive),
+// `frame` the cap's plane. The walls counted and the point, in the cap's
+// plane; none where nothing crowds. (The pairs of walls whose offsets cross
+// are tried up to a bound; what lies past it counts as not crowded.)
+struct Crowding {
+  std::size_t walls = 0;
+  gp_Pnt at;
+};
+std::optional<Crowding> crowded_far_end(const std::vector<std::vector<Wall>>& loops, const gp_Ax3& frame,
+                                        const double d, const double reach, const double exact) {
+  struct Offset {
+    double ax = 0.0;
+    double ay = 0.0;
+    double bx = 0.0;
+    double by = 0.0;
+    // The wall's run, a unit vector in the cap's plane.
+    double rx = 0.0;
+    double ry = 0.0;
+  };
+  const gp_Pnt origin = frame.Location();
+  const gp_Vec x_axis(frame.XDirection());
+  const gp_Vec y_axis(frame.YDirection());
+  const auto in_plane = [&](const gp_Pnt& p, double& x, double& y) {
+    const gp_Vec v(origin, p);
+    x = v.Dot(x_axis);
+    y = v.Dot(y_axis);
+  };
+  std::vector<Offset> offsets;
+  for (const std::vector<Wall>& loop : loops) {
+    for (const Wall& wall : loop) {
+      if (BRepAdaptor_Curve(wall.edge).GetType() != GeomAbs_Line) {
+        continue;
+      }
+      Offset offset;
+      in_plane(wall.at_first.Translated(wall.out_first * d), offset.ax, offset.ay);
+      in_plane(wall.at_last.Translated(wall.out_last * d), offset.bx, offset.by);
+      const double length = std::hypot(offset.bx - offset.ax, offset.by - offset.ay);
+      if (!(length > 0.0)) {
+        continue;
+      }
+      // (As the loop runs: a reversed edge runs from its last end.)
+      const double run = wall.edge.Orientation() == TopAbs_REVERSED ? -1.0 : 1.0;
+      offset.rx = run * (offset.bx - offset.ax) / length;
+      offset.ry = run * (offset.by - offset.ay) / length;
+      offsets.push_back(offset);
+    }
+  }
+  const auto distance = [](const Offset& s, double x, double y) {
+    const double vx = s.bx - s.ax;
+    const double vy = s.by - s.ay;
+    const double length2 = vx * vx + vy * vy;
+    double t = length2 > 0.0 ? ((x - s.ax) * vx + (y - s.ay) * vy) / length2 : 0.0;
+    t = std::min(1.0, std::max(0.0, t));
+    return std::hypot(x - (s.ax + t * vx), y - (s.ay + t * vy));
+  };
+  constexpr std::size_t kMostCrossings = 20000;
+  std::size_t crossings = 0;
+  for (std::size_t i = 0; i < offsets.size(); ++i) {
+    const Offset& s = offsets[i];
+    const double sx = s.bx - s.ax;
+    const double sy = s.by - s.ay;
+    for (std::size_t j = i + 1; j < offsets.size(); ++j) {
+      const Offset& t = offsets[j];
+      const double tx = t.bx - t.ax;
+      const double ty = t.by - t.ay;
+      const double cross = sx * ty - sy * tx;
+      const double lengths = std::hypot(sx, sy) * std::hypot(tx, ty);
+      if (!(std::abs(cross) > 1.0e-9 * lengths)) {
+        continue;
+      }
+      const double u = ((t.ax - s.ax) * ty - (t.ay - s.ay) * tx) / cross;
+      const double x = s.ax + u * sx;
+      const double y = s.ay + u * sy;
+      if (distance(s, x, y) > reach || distance(t, x, y) > reach) {
+        continue;
+      }
+      if (++crossings > kMostCrossings) {
+        return std::nullopt;
+      }
+      std::vector<std::size_t> close_by{i, j};
+      for (std::size_t k = 0; k < offsets.size(); ++k) {
+        if (k != i && k != j && distance(offsets[k], x, y) <= reach) {
+          close_by.push_back(k);
+        }
+      }
+      if (close_by.size() < 3) {
+        continue;
+      }
+      bool apart = false;
+      bool facing = false;
+      for (const std::size_t a : close_by) {
+        apart = apart || distance(offsets[a], x, y) > exact;
+        for (const std::size_t b : close_by) {
+          facing = facing || offsets[a].rx * offsets[b].rx + offsets[a].ry * offsets[b].ry < 0.0;
+        }
+      }
+      if (apart && facing) {
+        return Crowding{close_by.size(), origin.Translated(x_axis * x + y_axis * y)};
+      }
+    }
+  }
+  return std::nullopt;
+}
+
+// What the taper's trace says of a refused step of resolved_taper
+// (mitcad#5995): `resolved taper (<loops> loops): rejected: <why>`.
+void rejected(std::size_t loops, const std::string& why) {
+  taper_trace("resolved taper (" + std::to_string(loops) + (loops == 1 ? " loop" : " loops") +
+              "): rejected: " + why);
+}
+
+// An OCCT exception in words for the trace: its message.
+std::string failure_words(const Standard_Failure& failure) {
+  const char* message = failure.what();
+  return std::string("an OCCT exception") +
+         (message != nullptr && *message != '\0' ? std::string(": ") + message : std::string());
+}
+
+// Where a face the checker refused lies, for the trace (mitcad#5995):
+// "; the face at (x, y, z), <area> mm2, <n> wires, named <names>" (its
+// centre of mass, at most four of its names); empty for none.
+std::string face_place(const Shape& shape, const TopoDS_Shape& face) {
+  if (face.IsNull()) {
+    return std::string();
+  }
+  try {
+    OCC_CATCH_SIGNALS
+    GProp_GProps props;
+    BRepGProp::SurfaceProperties(face, props);
+    const gp_Pnt centre = props.CentreOfMass();
+    int wires = 0;
+    for (TopExp_Explorer w(face, TopAbs_WIRE); w.More(); w.Next()) {
+      ++wires;
+    }
+    std::string words = "; the face at (" + number_text(centre.X()) + ", " + number_text(centre.Y()) + ", " +
+                        number_text(centre.Z()) + "), " + short_number(props.Mass()) + " mm2, " +
+                        std::to_string(wires) + (wires == 1 ? " wire" : " wires");
+    const int index = shape.face_index(face);
+    if (index >= 0) {
+      const NameList& names = shape.face_names(index);
+      for (std::size_t i = 0; i < names.size() && i < 4; ++i) {
+        words += (i == 0 ? ", named " : ", ") + names[i];
+      }
+    }
+    return words;
+  } catch (const Standard_Failure&) {
+    return std::string();
+  }
+}
+
+// Whether the trace is on (MITCAD_TAPER_TRACE set).
+bool tracing() {
+  static const bool on = [] {
+#ifdef _MSC_VER
+    char* value = nullptr;
+    std::size_t length = 0;
+    if (_dupenv_s(&value, &length, "MITCAD_TAPER_TRACE") != 0 || value == nullptr) {
+      return false;
+    }
+    std::free(value);
+    return true;
+#else
+    return std::getenv("MITCAD_TAPER_TRACE") != nullptr;
+#endif
+  }();
+  return on;
 }
 
 } // namespace
@@ -633,6 +845,48 @@ ShapePtr resolved_taper(const Shape& solid, const std::vector<bool>& leaned, int
     return nullptr;
   }
 
+  // (mitcad#5995) In the trace, walls that crowd one point at the far end
+  // within the geometric tolerance, not meeting in it (crowded_far_end):
+  // where the fuses below fail, the place to look first. Only in the trace:
+  // such walls do not make the fuse fail by themselves (a slot whose walls
+  // meet 0.1 % before the far end, three walls within 0.004 mm, is built
+  // exactly, test_slot_closed_by_a_widening_taper), and fusing them within
+  // the tolerance built nothing valid on the reported outlines' corner
+  // reliefs (28 invalid solids, or an OCCT exception). (At most the
+  // tolerance, a tenth of the shortest wall and of the offset.)
+  if (tracing()) {
+    double shortest = std::numeric_limits<double>::infinity();
+    for (const std::vector<Wall>& loop : loops) {
+      for (const Wall& wall : loop) {
+        try {
+          OCC_CATCH_SIGNALS
+          shortest = std::min(shortest, GCPnts_AbscissaPoint::Length(BRepAdaptor_Curve(wall.edge)));
+        } catch (const Standard_Failure&) {
+          shortest = 0.0;
+        }
+      }
+    }
+    const double exact = std::max(1.0e-7, 1.0e-7 * scale);
+    const double within = std::min({kGeometricTolerance, 0.1 * shortest, 0.1 * std::abs(d)});
+    if (within > exact) {
+      std::optional<Crowding> crowding;
+      try {
+        OCC_CATCH_SIGNALS
+        crowding = crowded_far_end(loops, frame, d, within, exact);
+      } catch (const Standard_Failure&) {
+        crowding.reset();
+      }
+      if (crowding) {
+        const std::string place = "(" + number_text(crowding->at.X()) + ", " + number_text(crowding->at.Y()) +
+                                  ", " + number_text(crowding->at.Z()) + ")";
+        taper_trace("resolved taper (" + std::to_string(loops.size()) + (loops.size() == 1 ? " loop" : " loops") +
+                    "): crowded: " + std::to_string(crowding->walls) +
+                    " walls, two of them facing each other, pass within " + short_number(within) +
+                    " mm of one point at the far end, not through it, at " + place + " on the near cap");
+      }
+    }
+  }
+
   taper_trace("resolved taper: the bands and mitres");
   std::vector<ShapePtr> pieces;
   // The prism a working copy with curves on surfaces of its own: the
@@ -651,6 +905,7 @@ ShapePtr resolved_taper(const Shape& solid, const std::vector<bool>& leaned, int
                               : type == GeomAbs_Circle ? arc_band(wall, pull, height, d, far, tolerance)
                                                        : curve_band(wall, normal, up, d, far, step);
         if (!band) {
+          rejected(loops.size(), "the band of a wall was not built");
           return nullptr;
         }
         pieces.push_back(band);
@@ -670,6 +925,7 @@ ShapePtr resolved_taper(const Shape& solid, const std::vector<bool>& leaned, int
         const std::optional<gp_Vec> t1 = run_at(before, u1);
         const std::optional<gp_Vec> t2 = run_at(after, u2);
         if (!t1 || !t2) {
+          rejected(loops.size(), "a corner's tangent was not found");
           return nullptr;
         }
         const gp_Vec& n1 = before_forward ? before.out_last : before.out_first;
@@ -700,12 +956,14 @@ ShapePtr resolved_taper(const Shape& solid, const std::vector<bool>& leaned, int
                                              {{top, top1, top_mitre, top2}, far}},
                                             tolerance);
         if (!pyramid) {
+          rejected(loops.size(), "the mitre of a corner was not built");
           return nullptr;
         }
         pieces.push_back(pyramid);
       }
     }
-  } catch (const Standard_Failure&) {
+  } catch (const Standard_Failure& failure) {
+    rejected(loops.size(), "the bands and mitres threw " + failure_words(failure));
     return nullptr;
   }
 
@@ -715,6 +973,8 @@ ShapePtr resolved_taper(const Shape& solid, const std::vector<bool>& leaned, int
   // makes a band whose top crosses itself): else as before.
   for (std::size_t i = 1; i < pieces.size(); ++i) {
     if (!pieces[i] || pieces[i]->occt().IsNull() || !is_valid(pieces[i]->occt())) {
+      rejected(loops.size(), "piece " + std::to_string(i) + " of " + std::to_string(pieces.size() - 1) +
+                                 " (bands and mitres) is not a valid solid");
       return nullptr;
     }
   }
@@ -744,9 +1004,13 @@ ShapePtr resolved_taper(const Shape& solid, const std::vector<bool>& leaned, int
   }
   ShapePtr result;
   for (const auto& [united, fuzzy] : attempts) {
-    taper_trace(std::string("resolved taper: ") +
-                (d > 0.0 ? "the fuse" : united ? "the cut of the bands' union" : "the cut") +
-                (fuzzy > 0.0 ? " within " + number_text(fuzzy) + " mm" : ", exact"));
+    // (The attempt in the trace's words; each refusal below says why,
+    // mitcad#5995: the reported widening taper of an outline of some 300
+    // segments was refused after two minutes, and which check refused its
+    // fuses was not shown.)
+    const std::string attempt = std::string(d > 0.0 ? "the fuse" : united ? "the cut of the bands' union" : "the cut") +
+                                (fuzzy > 0.0 ? " within " + short_number(fuzzy) + " mm" : ", exact");
+    taper_trace("resolved taper: " + attempt);
     ShapePtr built;
     try {
       OCC_CATCH_SIGNALS
@@ -763,11 +1027,14 @@ ShapePtr resolved_taper(const Shape& solid, const std::vector<bool>& leaned, int
       if (std::string(error.what()).find("out of memory") != std::string::npos) {
         throw;
       }
-      built = nullptr;
-    } catch (const Standard_Failure&) {
-      built = nullptr;
+      rejected(loops.size(), attempt + " threw: " + error.what());
+      continue;
+    } catch (const Standard_Failure& failure) {
+      rejected(loops.size(), attempt + " threw " + failure_words(failure));
+      continue;
     }
     if (!built || built->occt().IsNull()) {
+      rejected(loops.size(), attempt + " gave no shape");
       continue;
     }
     taper_trace("resolved taper: its result checked");
@@ -780,23 +1047,38 @@ ShapePtr resolved_taper(const Shape& solid, const std::vector<bool>& leaned, int
       // is the boolean's failure, not the profile closing (mitcad#3055):
       // tried again with the tolerance, else null for the caller to explain
       // (taper_failure). Narrowing: nothing left at all.
+      rejected(loops.size(), attempt + " gave no solid");
       if (d > 0.0) {
         continue;
       }
       throw std::invalid_argument(taper_vanishes_error(solid, near, angle, height, 0.0));
     }
-    if (!is_valid(built->occt())) {
+    // (With the trace on, the checker's first finding, from the same one
+    // check is_valid makes.)
+    if (tracing()) {
+      const std::optional<CheckFinding> finding = check_finding(built->occt());
+      if (finding) {
+        rejected(loops.size(), attempt + " gave " + std::to_string(solids) +
+                                   (solids == 1 ? " solid" : " solids") + " the checker finds invalid" +
+                                   (finding->text.empty() ? std::string() : finding->text) +
+                                   face_place(*built, finding->face()));
+        continue;
+      }
+    } else if (!is_valid(built->occt())) {
       continue;
     }
     taper_trace("resolved taper: the points inside the bands");
     bool held = false;
+    std::string missed;
     try {
       OCC_CATCH_SIGNALS
-      held = holds_bands(built->occt(), probes, d > 0.0);
-    } catch (const Standard_Failure&) {
+      held = holds_bands(built->occt(), probes, d > 0.0, tracing() ? &missed : nullptr);
+    } catch (const Standard_Failure& failure) {
       held = false;
+      missed = "the classifier threw " + failure_words(failure);
     }
     if (!held) {
+      rejected(loops.size(), attempt + " does not hold the bands: " + missed);
       continue;
     }
     // Nothing of the profile reaches the far end: a narrowing taper closes
@@ -808,6 +1090,8 @@ ShapePtr resolved_taper(const Shape& solid, const std::vector<bool>& leaned, int
     const double reached = reach_of(built->occt(), neutral, pull);
     if (!(volume.Mass() > tolerance * scale * scale) ||
         reached < height - std::max(1.0e-6, 1.0e-7 * scale)) {
+      rejected(loops.size(), attempt + " reaches " + number_text(reached) + " mm of " + number_text(height) +
+                                 " mm, its volume " + number_text(volume.Mass()) + " mm3");
       if (d > 0.0) {
         continue;
       }
@@ -816,24 +1100,14 @@ ShapePtr resolved_taper(const Shape& solid, const std::vector<bool>& leaned, int
     result = built;
     break;
   }
+  if (!result) {
+    rejected(loops.size(), "every attempt");
+  }
   return result;
 }
 
 void taper_trace(const std::string& what) {
-  static const bool on = [] {
-#ifdef _MSC_VER
-    char* value = nullptr;
-    std::size_t length = 0;
-    if (_dupenv_s(&value, &length, "MITCAD_TAPER_TRACE") != 0 || value == nullptr) {
-      return false;
-    }
-    std::free(value);
-    return true;
-#else
-    return std::getenv("MITCAD_TAPER_TRACE") != nullptr;
-#endif
-  }();
-  if (!on) {
+  if (!tracing()) {
     return;
   }
   static const std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();

@@ -169,6 +169,7 @@ pub fn outline(text: &SketchText, code: &SketchCode) -> Result<TextOutline, Stri
                     })
                     .collect(),
                 edges: Vec::new(),
+                stroke: false,
             }
         })
         .collect();
@@ -182,5 +183,7 @@ pub fn outline(text: &SketchText, code: &SketchCode) -> Result<TextOutline, Stri
         lines: 0,
         unmerged: None,
         fitted: None,
+        characters: Vec::new(),
+        height: text.height,
     })
 }

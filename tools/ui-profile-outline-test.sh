@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # check-all sources: app/OcctViewer.cpp app/OcctViewer.hpp app/view/ViewEdges.cpp app/view/ViewEdges.hpp
+# check-all sources: app/view/SketchEntityBatch.cpp app/view/SketchEntityBatch.hpp
 # check-all sources: app/framework/TestDriverViewPixels.cpp app/framework/TestDriver.cpp app/MainWindow.cpp tools/cli
 # check-all sources: tools/ui-scripts/profile-outline.mitcad-ui tools/ui-scripts/profile-outline.json
 # The regions' outlines leave the edges a shown sketch curve lies on to

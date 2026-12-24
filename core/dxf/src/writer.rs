@@ -65,6 +65,7 @@ pub fn write_string(drawing: &Drawing, options: &WriteOptions) -> Result<String,
         tolerance: options.tolerance,
         next_handle: 0x20,
         model_space: 0,
+        linetype_scale: None,
     };
     writer.document(drawing)
 }
@@ -171,6 +172,9 @@ struct Writer {
     next_handle: u64,
     /// Handle of the *Model_Space block record (R2000), the owner of entities.
     model_space: u64,
+    /// The linetype scale of the entity being written (mitcad#6007), which
+    /// its `begin` writes and clears.
+    linetype_scale: Option<f64>,
 }
 
 impl Writer {
@@ -529,6 +533,12 @@ impl Writer {
             self.pair(100, "AcDbEntity");
         }
         self.pair(8, &text::encode(layer));
+        // The entity's own linetype scale (mitcad#6007), R2000 only.
+        if let Some(scale) = self.linetype_scale.take()
+            && self.r2000()
+        {
+            self.real(48, scale);
+        }
         if self.r2000() {
             self.pair(100, subclass);
         }
@@ -536,6 +546,10 @@ impl Writer {
 
     fn entity(&mut self, entity: &Entity) -> Result<(), Error> {
         let layer = entity.layer.as_str();
+        // Its own linetype scale (mitcad#6007), for `begin`.
+        self.linetype_scale = entity
+            .linetype_scale
+            .filter(|s| s.is_finite() && *s > 0.0 && *s != 1.0);
         match &entity.geometry {
             Geometry::Point(p) => {
                 self.begin("POINT", layer, "AcDbPoint");
@@ -619,6 +633,8 @@ impl Writer {
                 }
             }
         }
+        // An R12 polyline in its place takes none.
+        self.linetype_scale = None;
         Ok(())
     }
 

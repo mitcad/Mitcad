@@ -33,6 +33,9 @@ QString layoutWords(const QString& layout) {
   if (layout == QLatin1String("ru")) {
     return QStringLiteral("Russian");
   }
+  if (layout == QLatin1String("de")) {
+    return QStringLiteral("German");
+  }
   return QStringLiteral("Ukrainian");
 }
 
@@ -76,11 +79,12 @@ xkb_keymap* keymapOf(const QString& layout, QString& error) {
   return keymap;
 }
 
-// The keysym of a keycode's first level in the keymap's first layout; 0
-// for none.
-xkb_keysym_t firstKeysym(xkb_keymap* keymap, xkb_keycode_t keycode) {
+// The keysym of a keycode's level in the keymap's first layout (0: without
+// modifiers, 2: with AltGr); 0 for none.
+constexpr xkb_level_index_t kAltGrLevel = 2;
+xkb_keysym_t firstKeysym(xkb_keymap* keymap, xkb_keycode_t keycode, xkb_level_index_t level = 0) {
   const xkb_keysym_t* syms = nullptr;
-  const int count = xkb_keymap_key_get_syms_by_level(keymap, keycode, 0, 0, &syms);
+  const int count = xkb_keymap_key_get_syms_by_level(keymap, keycode, 0, level, &syms);
   return count >= 1 && syms != nullptr ? syms[0] : 0;
 }
 
@@ -89,10 +93,11 @@ xkb_keysym_t firstKeysym(xkb_keymap* keymap, xkb_keycode_t keycode) {
 } // namespace
 
 bool knownLayout(const QString& layout) {
-  return layout == QLatin1String("us") || layout == QLatin1String("ru") || layout == QLatin1String("ua");
+  return layout == QLatin1String("us") || layout == QLatin1String("ru") || layout == QLatin1String("ua") ||
+         layout == QLatin1String("de");
 }
 
-bool layoutKeyAt(const QString& layout, int key, LayoutKey& typed, QString& error) {
+bool layoutKeyAt(const QString& layout, int key, LayoutKey& typed, QString& error, bool altGr) {
   typed = LayoutKey();
   if (!latinKey(key)) {
     error = QStringLiteral("the key is no Latin letter or digit");
@@ -126,18 +131,22 @@ bool layoutKeyAt(const QString& layout, int key, LayoutKey& typed, QString& erro
     error = QStringLiteral("the US English keyboard layout has no place for the key");
     return false;
   }
-  const xkb_keysym_t keysym = firstKeysym(target, place);
+  const xkb_keysym_t keysym = firstKeysym(target, place, altGr ? kAltGrLevel : 0);
   const char32_t character = xkb_keysym_to_utf32(keysym);
   if (character == 0) {
-    error = QStringLiteral("the %1 keyboard layout types no letter at that place").arg(layoutWords(layout));
+    error = (altGr ? QStringLiteral("the %1 keyboard layout types no character with AltGr at that place")
+                   : QStringLiteral("the %1 keyboard layout types no letter at that place"))
+                .arg(layoutWords(layout));
     return false;
   }
+  typed.modifiers = altGr ? Qt::GroupSwitchModifier : Qt::NoModifier;
   typed.text = QString::fromUcs4(&character, 1);
   typed.key = static_cast<int>(QChar::toUpper(character));
   typed.nativeScanCode = place;
   typed.nativeVirtualKey = keysym;
   return true;
 #else
+  (void)altGr;
   error = QStringLiteral("this build reads no system keyboard layouts (built without xkbcommon)");
   return false;
 #endif
@@ -145,7 +154,7 @@ bool layoutKeyAt(const QString& layout, int key, LayoutKey& typed, QString& erro
 
 bool postsNativeKeys() { return false; }
 
-bool postKey(QWindow*, const QString&, int, LayoutKey& typed, QString& error) {
+bool postKey(QWindow*, const QString&, int, LayoutKey& typed, QString& error, bool) {
   typed = LayoutKey();
   error = QStringLiteral("the X server or the Wayland compositor delivers the keys here");
   return false;

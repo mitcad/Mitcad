@@ -228,3 +228,49 @@ fn live_tools_keep_to_their_places_in_words() {
         "The lathe Mill-turn takes lathe tools only."
     );
 }
+
+/// A tap in a live holder (mitcad#6477) was generated and written as
+/// `G83 ... Z-6.`, or as `G1 Z-6.` and straight back out: refused already at
+/// Generate, on the face and on the diameter.
+#[test]
+fn a_tap_in_a_live_holder_is_refused_at_generate() {
+    for (number, mount, live, at, bottom) in [
+        (8, "axial", "face", json!([30, 15, 10]), -6),
+        (9, "radial", "diameter", json!([40, 15, 5]), 30),
+    ] {
+        let mut doc = milled();
+        command(
+            &mut doc,
+            json!({"cmd": "cam_tool_put", "machine": "mill-turn", "tool": {
+                "number": number, "shape": {"kind": "tap", "pitch": 1.0}, "diameter": 6,
+                "mount": mount,
+                "cutting": {"spindle_rpm": 300, "feed": 300, "plunge_feed": 300}}}),
+        );
+        command(
+            &mut doc,
+            json!({"cmd": "cam_operation_add", "setup": 1, "operation":
+                   {"kind": {"type": "drill"}, "tool": number, "live": live,
+                    "inputs": [{"kind": "point", "at": {"point": at}}],
+                    "depths": {"bottom": bottom}}}),
+        );
+        let made = command(&mut doc, json!({"cmd": "cam_generate", "setup": 1}));
+        let tapping = made["setups"][0]["operations"]
+            .as_array()
+            .unwrap()
+            .last()
+            .unwrap()
+            .clone();
+        assert_eq!(tapping["state"], json!("failed"), "{tapping}");
+        assert!(
+            tapping["error"]
+                .as_str()
+                .unwrap()
+                .starts_with("MitCad writes no tapping with a live tool"),
+            "{tapping}"
+        );
+        assert!(
+            doc.query(&json!({"query": "cam_post", "setup": 1}).to_string())
+                .is_err()
+        );
+    }
+}

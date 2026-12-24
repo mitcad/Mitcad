@@ -16,7 +16,6 @@
 #include <ctime>
 #include <functional>
 #include <string>
-#include <thread>
 #include <utility>
 #include <vector>
 
@@ -47,15 +46,24 @@ QString g_activity;
 QString g_graphicsStep;
 // The UI thread's own step (UiStep), "" none; under g_activityMutex.
 QString g_uiStep;
-// The message of a graphics failure the 3D view cannot recover from
-// (noteGraphicsLost), "" none; under g_activityMutex.
-QString g_graphicsLost;
+// A graphics failure the 3D view cannot recover from (noteGraphicsLost).
+std::atomic<bool> g_graphicsLost{false};
 
 // How far the hang dump got (mitcad#5587).
 enum DumpState : int { kDumpNone = 0, kDumpAsked = 1, kDumpWriting = 2, kDumpEnded = 3 };
 std::atomic<int> g_dumpState{kDumpNone};
 // A dump not ended this long after it was asked for is logged once.
 constexpr qint64 kDumpLateMs = 30000;
+
+// How far the recovery copies of a hang got (mitcad#5863): being written,
+// or done with a copy of every changed design in the recovery folder or not.
+enum CopiesState : int { kCopiesAsked = 0, kCopiesStand = 1, kCopiesMissing = 2 };
+// The dump and the message box wait for the copies no longer than this: a
+// disk that does not answer must not hold them back.
+constexpr qint64 kCopiesWaitMs = 10000;
+// Of a standby thread (HangStandby): the design files are made on one, and
+// a system's default for a thread may be small (512 KB on macOS).
+constexpr uint kStandbyStack = 8U << 20;
 
 qint64 steadyMs() {
   return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch())
@@ -120,9 +128,9 @@ void writeHangDump(const QString& folder) {
   qWarning().noquote() << QStringLiteral("Hang dump written: %1").arg(shown);
 }
 
-// The graphics failure's words in a system message box (mitcad#5587),
-// drawn by Windows, not by the window that does not answer; on its own
-// thread, which waits until the user closes it.
+// The graphics failure's words (HangWatchdog::graphicsLostText) in a system
+// message box (mitcad#5587), drawn by Windows, not by the window that does
+// not answer; on its own thread, which waits until the user closes it.
 void showGraphicsLostBox(const QString& message) {
   const std::wstring text = message.toStdWString();
   MessageBoxW(nullptr, text.c_str(), L"MitCad", MB_OK | MB_ICONERROR | MB_SETFOREGROUND | MB_TOPMOST);
@@ -131,18 +139,22 @@ void showGraphicsLostBox(const QString& message) {
 
 } // namespace
 
-#ifdef _WIN32
 // A thread started with the watchdog that waits for one errand at a time
-// (mitcad#5587): the hang dump, the graphics failure's message box. A
-// thread started only once the UI thread hangs inside a graphics driver
-// may not get to run at all (on Windows a new thread's start takes the
-// loader lock, which a driver's code may hold). Never waited for: an
-// errand may not return (a dump that waits, a box the user leaves open).
+// (mitcad#5587): the recovery copies (mitcad#5863), the hang dump, the
+// graphics failure's message box. A thread started only once the UI thread
+// hangs inside a graphics driver may not get to run at all (on Windows a
+// new thread's start takes the loader lock, which a driver's code may
+// hold). Never waited for: an errand may not return (a dump that waits, a
+// box the user leaves open).
 class HangStandby {
 public:
-  static std::shared_ptr<HangStandby> start() {
+  static std::shared_ptr<HangStandby> start(const QString& name) {
     auto standby = std::make_shared<HangStandby>();
-    std::thread([standby] { standby->serve(); }).detach();
+    QThread* thread = QThread::create([standby] { standby->serve(); });
+    thread->setObjectName(name);
+    thread->setStackSize(kStandbyStack);
+    standby->m_thread = thread;
+    thread->start();
     return standby;
   }
   // Hands the errand over and returns at once.
@@ -153,13 +165,22 @@ public:
     }
     m_wake.notify_one();
   }
-  // The thread ends once its errand, if any, is done.
+  // The thread ends: at once when it has no errand, which is waited for, so
+  // that it is gone before the process takes its globals down. One in an
+  // errand ends after it and is left to the system.
   void stop() {
+    bool idle = false;
     {
       const std::lock_guard<std::mutex> lock(m_mutex);
       m_stopping = true;
+      idle = !m_running && !m_errand;
     }
     m_wake.notify_one();
+    if (idle) {
+      m_thread->wait();
+      delete m_thread;
+      m_thread = nullptr;
+    }
   }
 
 private:
@@ -170,9 +191,11 @@ private:
       if (m_errand) {
         std::function<void()> errand = std::move(m_errand);
         m_errand = nullptr;
+        m_running = true;
         lock.unlock();
         errand();
         lock.lock();
+        m_running = false;
         continue;
       }
       return;
@@ -182,9 +205,10 @@ private:
   std::mutex m_mutex;
   std::condition_variable m_wake;
   std::function<void()> m_errand;
+  bool m_running = false; // in an errand
   bool m_stopping = false;
+  QThread* m_thread = nullptr; // of the one that started it
 };
-#endif
 
 int HangWatchdog::thresholdFromEnvironment() {
   const QByteArray set = qgetenv("MITCAD_HANG_WATCHDOG_MS").trimmed();
@@ -219,10 +243,11 @@ HangWatchdog::HangWatchdog(int thresholdMs, QObject* parent) : QObject(parent), 
   // MITCAD_HANG_DUMP=0 or no session log is written.
   if (qgetenv("MITCAD_HANG_DUMP").trimmed() != "0" && SessionLog::instance().running()) {
     m_dumpFolder = SessionLog::instance().folder();
-    m_dumpStandby = HangStandby::start();
+    m_dumpStandby = HangStandby::start(QStringLiteral("hang dump"));
   }
-  m_noticeStandby = HangStandby::start();
+  m_noticeStandby = HangStandby::start(QStringLiteral("hang notice"));
 #endif
+  m_recoveryStandby = HangStandby::start(QStringLiteral("recovery copies"));
   m_thread->start();
   qInfo().noquote() << QStringLiteral("Hang watchdog: %1 ms").arg(m_threshold);
 }
@@ -244,17 +269,27 @@ void HangWatchdog::stop() {
   m_thread->wait();
   delete m_thread;
   m_thread = nullptr;
-#ifdef _WIN32
-  // Ended once their errand is done, never waited for.
-  if (m_dumpStandby) {
-    m_dumpStandby->stop();
+  // An errand is never waited for.
+  for (std::shared_ptr<HangStandby>* standby : {&m_recoveryStandby, &m_dumpStandby, &m_noticeStandby}) {
+    if (*standby) {
+      (*standby)->stop();
+      standby->reset();
+    }
   }
-  if (m_noticeStandby) {
-    m_noticeStandby->stop();
+}
+
+void HangWatchdog::setRecoveryWriter(std::function<bool()> write) {
+  const std::lock_guard<std::mutex> lock(m_mutex);
+  m_writeCopies = std::move(write);
+}
+
+QString HangWatchdog::graphicsLostText(bool copies) {
+  if (copies) {
+    return tr("The 3D view lost the connection to the graphics card, and MitCad does not respond. Close MitCad and "
+              "start it again. It offers the recovery copies of your designs.");
   }
-#endif
-  m_dumpStandby.reset();
-  m_noticeStandby.reset();
+  return tr("The 3D view lost the connection to the graphics card, and MitCad does not respond. Close MitCad and "
+            "start it again.");
 }
 
 void HangWatchdog::watchShutdown() {
@@ -339,9 +374,64 @@ HangWatchdog::UiStep::~UiStep() {
   g_uiStep = m_outer;
 }
 
-void HangWatchdog::noteGraphicsLost(const QString& message) {
-  const std::lock_guard<std::mutex> lock(g_activityMutex);
-  g_graphicsLost = message;
+void HangWatchdog::noteGraphicsLost() { g_graphicsLost = true; }
+
+void HangWatchdog::writeCopies() {
+  m_afterCopies = true;
+  m_copiesAskedAt = steadyMs();
+  m_copies = std::make_shared<std::atomic<int>>(kCopiesAsked);
+  if (!m_writeCopies || !m_recoveryStandby) {
+    *m_copies = kCopiesMissing;
+    return;
+  }
+  // The thread may outlive this object: it holds what it needs.
+  m_recoveryStandby->run([write = m_writeCopies, copies = m_copies] {
+    *copies = write() ? kCopiesStand : kCopiesMissing;
+  });
+}
+
+void HangWatchdog::afterCopies() {
+  if (!m_afterCopies) {
+    return;
+  }
+  const int copies = *m_copies;
+  if (copies == kCopiesAsked && steadyMs() - m_copiesAskedAt < kCopiesWaitMs) {
+    return;
+  }
+  m_afterCopies = false;
+  if (copies == kCopiesAsked) {
+    qWarning().noquote() << QStringLiteral("Recovery copies not finished after %1 s")
+                                .arg((steadyMs() - m_copiesAskedAt) / 1000);
+  }
+#ifdef _WIN32
+  if (!m_dumpFolder.isEmpty() && !m_dumped && m_dumpStandby) {
+    m_dumped = true;
+    m_dumpAskedAt = steadyMs();
+    g_dumpState = kDumpAsked;
+    // On the thread started with the watchdog, which may outlive this
+    // object (a hang that ends the run).
+    m_dumpStandby->run([folder = m_dumpFolder] { writeHangDump(folder); });
+  }
+#endif
+  // The window cannot be drawn while the UI thread waits: the graphics
+  // failure's words where the user sees them (mitcad#5587), once, and not
+  // when the window answers again (m_reported).
+  if (!g_graphicsLost || m_lostTold || !m_reported) {
+    return;
+  }
+  m_lostTold = true;
+  const QString text = graphicsLostText(copies == kCopiesStand);
+#ifdef _WIN32
+  if (m_noticeStandby) {
+    qWarning().noquote() << QStringLiteral("Graphics failure told in a system message box, as the window does not "
+                                           "answer: %1")
+                                .arg(text);
+    m_noticeStandby->run([text] { showGraphicsLostBox(text); });
+  }
+#else
+  // No system message box that needs no window of MitCad's own.
+  qWarning().noquote() << QStringLiteral("Graphics failure not told, as the window does not answer: %1").arg(text);
+#endif
 }
 
 void HangWatchdog::beat() {
@@ -386,6 +476,7 @@ void HangWatchdog::watch() {
                                            ? QStringLiteral("MiniDumpWriteDump has not returned")
                                            : QStringLiteral("its thread has not started writing"));
     }
+    afterCopies();
     if (m_lastBeat == 0) {
       continue;
     }
@@ -397,16 +488,18 @@ void HangWatchdog::watch() {
     if (!m_reported) {
       m_reported = true;
       m_nextReport = hung + kRepeatMs;
+      // First of all the recovery copies (mitcad#5863), from the states the
+      // model finished: the dump, which stops every thread, and the message
+      // box come after them (afterCopies).
+      writeCopies();
       QString activity;
       QString graphicsStep;
       QString uiStep;
-      QString graphicsLost;
       {
         const std::lock_guard<std::mutex> activityLock(g_activityMutex);
         activity = g_activity;
         graphicsStep = g_graphicsStep;
         uiStep = g_uiStep;
-        graphicsLost = g_graphicsLost;
       }
       QStringList known;
       known << QStringLiteral("last action: %1").arg(activity.isEmpty() ? QStringLiteral("none") : quoted(activity));
@@ -433,29 +526,6 @@ void HangWatchdog::watch() {
         }
       }
       text = QStringLiteral("UI not responding for %1 s (%2)").arg(hung / 1000).arg(known.join(QStringLiteral("; ")));
-#ifdef _WIN32
-      if (!m_dumpFolder.isEmpty() && !m_dumped && m_dumpStandby) {
-        m_dumped = true;
-        m_dumpAskedAt = steadyMs();
-        g_dumpState = kDumpAsked;
-        // On the thread started with the watchdog, which may outlive this
-        // object (a hang that ends the run).
-        m_dumpStandby->run([folder = m_dumpFolder] { writeHangDump(folder); });
-      }
-#endif
-      // The window cannot be drawn while the UI thread waits: the graphics
-      // failure's words where the user sees them (mitcad#5587), once.
-      if (!graphicsLost.isEmpty() && !m_lostTold) {
-        m_lostTold = true;
-#ifdef _WIN32
-        if (m_noticeStandby) {
-          // After the hang's own line.
-          qWarning().noquote() << text;
-          text = QStringLiteral("Graphics failure told in a system message box: the window does not answer");
-          m_noticeStandby->run([graphicsLost] { showGraphicsLostBox(graphicsLost); });
-        }
-#endif
-      }
     } else if (hung >= m_nextReport) {
       m_nextReport += kRepeatMs;
       text = QStringLiteral("UI not responding for %1 s").arg(hung / 1000);

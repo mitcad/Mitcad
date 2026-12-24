@@ -104,6 +104,7 @@ impl<K: Kernel> Document<K> {
             frame,
             link,
             to_sketch,
+            moved,
             ..
         } = target;
         self.push_projections(
@@ -123,6 +124,7 @@ impl<K: Kernel> Document<K> {
                     "Project to {sketch}"
                 },
                 construction,
+                moved,
             },
         )
     }

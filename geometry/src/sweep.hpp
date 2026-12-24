@@ -7,6 +7,7 @@
 // library.
 
 #include <functional>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -116,7 +117,8 @@ ShapePtr distance_side(const SweepFace& face, double distance, double taper, con
 // One side of an extrusion up to its target (extrude.cpp): the face's prism
 // along `along` past the target, tapered by `taper` (a planar face along its
 // normal only; an untapered face may be curved, mitcad#2033), then trimmed
-// where it reaches the target (see `trimmed`, `straight`); the cap at the
+// where it reaches the target (see `trimmed`, `straight`), or an untapered
+// one straight to a plane parallel to the face (`even_reach`); the cap at the
 // face `near`, the target's faces in the result `far`. Throws when the
 // target lies behind the face. With `walls` only those walls lean, each by
 // its own angle (mitcad#3910).
@@ -143,6 +145,13 @@ std::vector<TopoDS_Face> target_faces(const Target& target);
 // must run to pass the target completely. Throws when the target lies
 // behind the start.
 double reach(const Target& target, const gp_Dir& along, const Bnd_Box& start);
+
+// The distance along `along` from the planar face `start` to a plane target
+// (or a planar face continued past its edges) that is parallel to it and
+// lies ahead of it: every line of the sweep ends there after the same length
+// (mitcad#6080). None for any other target, or one not parallel to the face
+// within the modelling tolerance over the face.
+std::optional<double> even_reach(const Target& target, const gp_Dir& along, const TopoDS_Face& start);
 
 // Whether a sweep along `along` from the start (whose bounds are `start`)
 // finds the target wholly behind it, where `reach` throws (mitcad#2118). A
@@ -285,5 +294,46 @@ OffsetArea offset_area(const TopoDS_Face& face, double distance, const char* spl
 // edge it comes from (an edge the offset made of none, the names of the
 // edge before it), its regions as they were. Throws as offset_area does.
 SweepFace offset_sweep_face(const SweepFace& face, double distance);
+
+// A profile across the revolve axis (revolve.cpp, mitcad#5888), shared by
+// the revolutions of sketch profiles and of body faces (face_revolve.cpp).
+
+// How far a planar face reaches to each side of the axis line in its
+// plane (mm, `low` on one side as a negative number, `high` on the other;
+// both 0 when the axis is not parallel to the plane). It straddles the
+// axis when it reaches past it on both sides by more than 1e-6 mm; its
+// overhang is then the smaller reach (0 otherwise), the sliver a turn
+// would sweep through the rest.
+struct AxisSides {
+  double low = 0.0;
+  double high = 0.0;
+  bool straddles() const { return low < -1.0e-6 && high > 1.0e-6; }
+  double overhang() const;
+  // For agents and the log: the overhang and both reaches in mm.
+  std::string describe() const;
+};
+AxisSides axis_sides(const TopoDS_Face& face, const gp_Pln& plane, const gp_Ax1& axis);
+
+// A length for a message with its unit, a no-break space between them: two
+// decimals at most, trailing zeros dropped ("0.64 mm", "5 mm"); a length
+// below 0.005 mm with two digits, never an exponent ("0.00001 mm").
+std::string overhang_text(double millimetres);
+
+// The faces (on `plane`) that straddle the axis parted at its line, the
+// others as they are: each part on one side, swept apart from the others
+// (a face that crosses the axis would sweep through itself), looking the
+// way its face does, its edges keeping the names of the edges they come
+// from (the cut along the axis line has none). Only sound while each part
+// turns less than half a turn: the sides then sweep different halves of
+// the space. Throws when a face cannot be parted, in the words of a body's
+// face (`body_face`, the face painted) or of a sketch profile.
+std::vector<SweepFace> split_across_axis(const std::vector<SweepFace>& faces, const gp_Pln& plane,
+                                         const gp_Ax1& axis, bool body_face);
+
+// How far (radians, from 0 below a full turn) the solid turned from the
+// planar `part` about the axis reaches the right-hand way, from the
+// half-plane through the axis and the part: the largest angle of the
+// solid's edges (sampled) about the axis from there.
+double reached_turn(const TopoDS_Shape& solid, const TopoDS_Face& part, const gp_Ax1& axis);
 
 } // namespace mitcad::geometry::detail

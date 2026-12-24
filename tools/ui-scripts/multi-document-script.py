@@ -79,7 +79,10 @@ def scenario(work, mode="basic", frontend="qt"):
             "open-file " + path("first.mitcad"), "wait-idle", "expect-document-windows 2",
             "expect-model-bodies 1 6000", "expect-model-parameter firstOnly absent",
             "key ctrl+n", "wait-idle", "capture-document-window empty", "expect-model-bodies 0 0",
-            "expect-document-windows 3", "key ctrl+n", "wait-idle", "expect-document-windows 3",
+            # A design made with New Design is kept, however empty (mitcad#6295).
+            "expect-document-windows 3", "key ctrl+n", "wait-idle", "capture-document-window emptyToo",
+            "expect-document-windows 4", "expect-model-bodies 0 0", "command file.close",
+            "expect-document-window-gone emptyToo", "expect-document-windows 3",
             "focus-document-window empty", "expect-model-bodies 0 0", "command file.close",
             "expect-document-window-gone empty", "expect-document-windows 2",
             "command window.new", "wait-idle", "capture-document-window separate", "expect-document-windows 3",

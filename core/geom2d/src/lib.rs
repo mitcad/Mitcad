@@ -21,10 +21,17 @@ pub mod offset;
 // cross (mitcad#4016).
 #[cfg(test)]
 mod offset_sharp_round_4016_tests;
+// The offset of a curve an offset made, with and without corners
+// (mitcad#6368).
+#[cfg(test)]
+mod offset_of_offset_6368_tests;
 
 // Polylines of lines and arcs by bulges with widths: pieces, offsets,
 // fillets and chamfers at vertices, ends moved (mitcad#4742).
 pub mod bulge;
+
+// Polygons cut into triangles, in the plane and in space (mitcad#6466).
+pub mod triangulate;
 
 /// A refusal in words, with the detail for agents and the log (the
 /// model's feature error text, as the sketch's refusals are).

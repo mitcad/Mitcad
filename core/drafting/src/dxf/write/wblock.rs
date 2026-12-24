@@ -45,7 +45,10 @@ use std::path::{Component, Path, PathBuf};
 use mitcad_geom2d::geometry::P2;
 
 use super::orphans::owner_of;
-use super::{DxfVersion, LeftOut, WriteOptions, dict_entries, in_version, write_bytes};
+use super::{
+    DxfVersion, LeftOut, WriteOptions, dict_entries, in_version, regions_left_out, write_bytes,
+    written_version,
+};
 use crate::clipboard::Needs;
 use crate::entity::{Entity, EntityKind};
 use crate::handle::Handle;
@@ -154,7 +157,8 @@ pub fn write_wblock(
     };
     let left = match version {
         Some(v) => in_version(&drawing, v.code()).1,
-        None => LeftOut::default(),
+        // Its own version leaves out only regions (mitcad#6171).
+        None => regions_left_out(&drawing, &written_version(&drawing, &options)),
     };
     Ok((write_bytes(&drawing, &options), left))
 }

@@ -5,7 +5,7 @@
 # tools/ui-panel-message-reveal-test.sh on Linux: the shared steps
 # tools/ui-scripts/panel-message-reveal.mitcad-ui on the cube that
 # mitcad-cli makes (tools/ui-scripts/panel-message-cut.json), in a
-# 1280 x 940 window, Docked only: Extrude2 (a symmetric cut
+# 1280 x 720 window, Docked only: Extrude2 (a symmetric cut
 # from a plane 30 mm off the cube) edited, its Distance typed 10 reaches no
 # body and fails the preview, and the panel's error box and the Distance
 # field typed in lie within the page's view ("Panel Extrude view y A to B")
@@ -27,6 +27,7 @@ $design = Join-Path $work 'panel-message-reveal.mitcad'
 if ($LASTEXITCODE -ne 0) { Ui-Fail 'the design was not made' }
 $env:MITCAD_TEST_WORK = $work
 $env:MITCAD_TEST_STEP_MS = '100'
+$env:MITCAD_TEST_WINDOW_HEIGHT = '720' # the Docked height, the script's header says why
 $env:MITCAD_TEST_INPUT = Join-Path $PSScriptRoot 'ui-scripts/panel-message-reveal.mitcad-ui'
 
 # The y of the last of $Lines matching $Pattern ("... at x,y"), within the
@@ -83,7 +84,7 @@ foreach ($layout in @('docked')) {
   Write-Host "     $revealed"
   if ($layout -eq 'docked') {
     if (-not ($revealed -and $revealed -match ', scrolled ([0-9]+) of [0-9]+$') -or [int]$Matches[1] -le 0) {
-      Ui-Fail 'docked: the page did not scroll for the error (the box was in view already: the panel is no longer higher than its page at 1280 x 940)'
+      Ui-Fail 'docked: the page did not scroll for the error (the box was in view already: the panel is no longer higher than its page at 1280 x 720)'
     }
     Write-Host "ok   docked: the page scrolled $($Matches[1]) px to the error by itself"
   }

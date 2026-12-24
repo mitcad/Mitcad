@@ -6,7 +6,7 @@
 # check-all sources: app/OcctViewer.cpp app/OcctViewer.hpp app/framework/AppTheme.cpp app/framework/Theme.cpp tools/cli
 # check-all sources: tools/ui-scripts/shaded-brightness.mitcad-ui tools/ui-scripts/shaded-brightness-restart.mitcad-ui
 # check-all sources: tools/ui-scripts/shaded-brightness.json
-# Preferences › Display › Brightness in Dark (mitcad#3285, GitHub
+# Preferences › Appearance › Brightness in Dark (mitcad#3285, GitHub
 # mitcad/Mitcad#1114) through the real UI, on a design that mitcad-cli
 # makes (tools/ui-scripts/shaded-brightness.json: one box in the default
 # appearance). MitCad started with the setting appearance/theme=dark and no
@@ -17,7 +17,7 @@
 # saved level back; 60 % saved; Light lights at 100 % with 60 % kept, Dark
 # relights at 60 %. Second start, Docked, the same settings
 # (shaded-brightness-restart.mitcad-ui): 60 % kept, Restore Defaults of the
-# Display group saves 75 % and the Theme System (light here, the standard
+# Appearance group saves 75 % and the Theme System (light here, the standard
 # lighting), and Dark then lights at the restored 75 %.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
@@ -30,9 +30,11 @@ cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 # The design in build/ui-shaded-brightness/ (overwritten by the next run).
 work=$root/build/ui-shaded-brightness
 mkdir -p "$work"
+# Without the design locks of a run stopped while its design was open (mitcad#6030).
+ui_clear_design_locks "$work"
 trap 'ui_cleanup' EXIT
 unset GTK_THEME MITCAD_TEST_COLOR_SCHEME
-export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=100
+export MITCAD_TEST_WORK=$work
 "$cli" run "$here/ui-scripts/shaded-brightness.json" --save "$work/box.mitcad" || exit 1
 CONF=$XDG_CONFIG_HOME/Mitcad/Mitcad.conf
 ui_start_display
@@ -66,7 +68,7 @@ ui_expect_log 'TestDriver: done' 'Light lit at 100 %, Dark again at the saved 60
 echo "=== Second start, Docked"
 run shaded-brightness-restart docked
 ui_expect_log 'View shaded brightness: 60%' 'the kept 60 % lit after the restart'
-ui_expect_log 'Preferences: restore defaults, current group: display' 'Restore Defaults of the Display page'
+ui_expect_log 'Preferences: restore defaults, current group: appearance' 'Restore Defaults of the Appearance page'
 ui_expect_log 'View shaded brightness: 75%' 'the defaults restored: Dark lit at 75 %'
 ui_expect_log 'TestDriver: done' 'kept across the restart, the default restored'
 ui_finish 'UI shaded brightness'

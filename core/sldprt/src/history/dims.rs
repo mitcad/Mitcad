@@ -1233,6 +1233,21 @@ fn line_middle(s: &Sketch, k: usize) -> Option<Point> {
     })
 }
 
+/// What tells an offset (its chains of sources and results) from another
+/// of the sketch: its sources, sorted, then its results, sorted. One chain
+/// offset by the same distance to both sides is the source of two offsets
+/// (mitcad#6101).
+pub(super) fn offset_key(chains: &[(Vec<usize>, Vec<usize>)]) -> Vec<usize> {
+    let sorted = |list: Vec<usize>| {
+        let mut list = list;
+        list.sort_unstable();
+        list
+    };
+    let sources = sorted(chains.iter().flat_map(|(a, _)| a.clone()).collect());
+    let results = sorted(chains.iter().flat_map(|(_, b)| b.clone()).collect());
+    [sources, results].concat()
+}
+
 /// Whether an offset's results (`children`) each lie `gap` from one of its
 /// sources (`parents`), each source taking one, as the replay pairs them
 /// (each result in turn the nearest source left at the distance): an
@@ -1326,10 +1341,11 @@ fn offset_chains(
             let (Some(parents), Some(children)) = (curves(&first), curves(&second)) else {
                 continue;
             };
-            let mut key_of = parents.clone();
-            key_of.sort_unstable();
-            if !given.contains(&key_of) && offset_pairs(s, &parents, &children, value) {
-                return Some((parents, children));
+            let chains = (parents, children);
+            if !given.contains(&offset_key(std::slice::from_ref(&chains)))
+                && offset_pairs(s, &chains.0, &chains.1, value)
+            {
+                return Some(chains);
             }
         }
     }
@@ -1476,7 +1492,7 @@ pub fn feature_sketch(
 ) -> (Vec<Value>, Vec<Value>) {
     let mut out: Vec<Value> = Vec::new();
     let mut offsets: Vec<Value> = Vec::new();
-    // The sources of the offsets given, sorted.
+    // The curves of the offsets given ([`offset_key`]).
     let mut given: Vec<Vec<usize>> = Vec::new();
     for (i, node) in dims.iter().enumerate() {
         if !node.is_dimension_name() {
@@ -1504,18 +1520,21 @@ pub fn feature_sketch(
                 None
             } else if n.kind == 47 {
                 // Where no chains name its curves, the points its loop data
-                // stores do (mitcad#5509).
-                offset_chains(d, from, to, s, n.value, &given).or_else(|| {
-                    super::offset_loop::named(d, from, to, s, n.value, &given, offset_pairs)
-                })
+                // stores do (mitcad#5509); an offset of several chains
+                // gives one relation per chain, all held by its dimension
+                // (mitcad#5533).
+                offset_chains(d, from, to, s, n.value, &given)
+                    .map(|c| vec![c])
+                    .or_else(|| {
+                        super::offset_loop::named(d, from, to, s, n.value, &given, offset_pairs)
+                    })
             } else {
-                offset_relations(d, n.at, next, s, tags, n.value)
+                offset_relations(d, n.at, next, s, tags, n.value).map(|c| vec![c])
             };
-            let Some((parents, children)) = curves else {
+            let Some(chains) = curves.filter(|c| !c.is_empty()) else {
                 continue;
             };
-            let mut key = parents.clone();
-            key.sort_unstable();
+            let key = offset_key(&chains);
             if given.contains(&key) {
                 continue;
             }
@@ -1523,9 +1542,11 @@ pub fn feature_sketch(
             let id = format!("d{}", out.len());
             let v = n.value * CM;
             let names = |ks: &[usize]| ks.iter().map(|k| format!("c{k}")).collect::<Vec<_>>();
-            offsets.push(json!({"type": "OffsetConstraint",
-                "props": {"parentCurves": names(&parents), "childCurves": names(&children),
-                          "distance": v, "dimension": id}}));
+            for (parents, children) in &chains {
+                offsets.push(json!({"type": "OffsetConstraint",
+                    "props": {"parentCurves": names(parents), "childCurves": names(children),
+                              "distance": v, "dimension": id}}));
+            }
             out.push(json!({"id": id, "type": "SketchOffsetCurvesDimension",
                 "isDriving": true, "value": v, "parameter": parameter(v, "cm")}));
             continue;

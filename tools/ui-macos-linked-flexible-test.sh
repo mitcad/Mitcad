@@ -34,7 +34,7 @@ sed "s|@SOURCE@|$UI_OUT/files/linked-flexible-source.mitcad|" "$here/ui-scripts/
   cat "$UI_OUT/setup.log" >&2
   exit 1
 }
-MITCAD_TEST_WORK=$UI_OUT/files MITCAD_TEST_STEP_MS=100 MITCAD_TEST_INPUT=$here/ui-scripts/linked-flexible.mitcad-ui \
+MITCAD_TEST_WORK=$UI_OUT/files MITCAD_TEST_INPUT=$here/ui-scripts/linked-flexible.mitcad-ui \
   ui_run_app linked-flexible --ui=qt --no-recovery --no-mcp --open "$UI_OUT/files/holder.mitcad"
 ui_expect_log 'TestDriver: done' 'Slider:1 starts flexible, its Key dragged along the design'"'"'s slider alone'
 ui_expect_no_log '^TestDriver: FAIL' 'no failed driver assertion'

@@ -53,7 +53,7 @@ printf '{"format": "mitcad", "version": 1,' > "$work/broken.mitcad"
 echo "ok   the designs are made"
 
 # Each open's job takes over a second: its progress dialog shows.
-export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=100 MITCAD_TEST_RECOMPUTE_DELAY_MS=1500
+export MITCAD_TEST_WORK=$work MITCAD_TEST_RECOMPUTE_DELAY_MS=1500
 export MITCAD_TEST_INPUT=$here/ui-scripts/open-busy.mitcad-ui
 ui_start_display
 ui_start_app --ui=qt --no-mcp --no-native-dialogs

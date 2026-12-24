@@ -40,6 +40,7 @@
 #include <QEvent>
 #include <QFont>
 #include <QFormLayout>
+#include <QGridLayout>
 #include <QGuiApplication>
 #include <QHBoxLayout>
 #include <QHash>
@@ -47,8 +48,10 @@
 #include <QJsonObject>
 #include <QKeySequence>
 #include <QLabel>
+#include <QLineEdit>
 #include <QMouseEvent>
 #include <QPushButton>
+#include <QRadioButton>
 #include <QScrollArea>
 #include <QSet>
 #include <QSettings>
@@ -76,20 +79,25 @@
 #include <TopoDS_Compound.hxx>
 #include <TopoDS_Iterator.hxx>
 #include <TopoDS_Wire.hxx>
+#include <gp_Trsf.hxx>
+#include <gp_Vec.hxx>
 
 #include "../files/Print3d.hpp"
+#include "../forms/FormData.hpp"
 #include "../framework/AlignedValues.hpp"
 #include "../framework/AppSettings.hpp"
 #include "../framework/Appearances.hpp"
 #include "../framework/CommandRegistry.hpp"
 #include "../framework/CommandSession.hpp"
 #include "../framework/Dialogs.hpp"
+#include "../framework/ExpressionCheck.hpp"
 #include "../framework/Json.hpp"
 #include "../framework/LengthUnits.hpp"
 #include "../framework/MeasureCurves.hpp"
 #include "../framework/ModelMessages.hpp"
 #include "../framework/ModelShapes.hpp"
 #include "../framework/Numbers.hpp"
+#include "../framework/OpeningEdges.hpp"
 #include "../framework/PanelTree.hpp"
 #include "../framework/Theme.hpp"
 #include "../framework/UserText.hpp"
@@ -102,6 +110,7 @@
 #include "ContinuityAnalysis.hpp"
 #include "CurvatureCombCommand.hpp"
 #include "DraftAnalysis.hpp"
+#include "InterferenceResult.hpp"
 #include "MinRadiusAnalysis.hpp"
 #include "MinimumDistance.hpp"
 #include "PointCloudDeviation.hpp"
@@ -109,6 +118,7 @@
 #include "PropertiesReport.hpp"
 #include "SurfaceAnalysis.hpp"
 #include "SymmetryCheck.hpp"
+#include "SurfaceTypeAnalysis.hpp"
 #include "ThicknessAnalysis.hpp"
 #include "ThreadOfFace.hpp"
 #include "MeasureSets.hpp"
@@ -191,6 +201,14 @@ void describeCircle(double radius, const QString& centre, QStringList& lines, QS
   log << QStringLiteral("radius %1").arg(n(radius)) << QStringLiteral("diameter %1").arg(n(diameter));
 }
 
+// The radius of the cylindrical face beside a picked edge that is no circle
+// and goes once round it (the measure query's `wall`, mitcad#6404: the rim
+// of a hole out of a ball or a slanted plane); none for any other pick.
+std::optional<double> wallRadius(const QJsonObject& item) {
+  const QJsonValue radius = item.value(QStringLiteral("wall")).toObject().value(QStringLiteral("radius"));
+  return radius.isDouble() ? std::optional<double>(radius.toDouble()) : std::nullopt;
+}
+
 // What the measure query says of one selection.
 QString describeMeasured(const QJsonObject& item, QStringList& log, const LengthFormat& unit) {
   QStringList lines;
@@ -214,6 +232,13 @@ QString describeMeasured(const QJsonObject& item, QStringList& log, const Length
   if (!circle.isEmpty()) {
     describeCircle(circle.value(QStringLiteral("radius")).toDouble(),
                    xyzIn(circle.value(QStringLiteral("center")), unit), lines, log, unit);
+  }
+  // The cylindrical face a rim goes round (mitcad#6404).
+  if (const std::optional<double> radius = wallRadius(item)) {
+    lines << QObject::tr("Cylinder diameter: %1").arg(lengthInUnit(2.0 * *radius, unit));
+    lines << QObject::tr("Cylinder radius: %1").arg(lengthInUnit(*radius, unit));
+    log << QStringLiteral("cylinder diameter %1").arg(n(2.0 * *radius))
+        << QStringLiteral("cylinder radius %1").arg(n(*radius));
   }
   // A toroidal face's supporting ring (mitcad#3101).
   const QJsonObject torus = item.value(QStringLiteral("torus")).toObject();
@@ -302,6 +327,16 @@ void addPointRows(std::vector<Inspection::Value>& values, const gp_Pnt& p, const
   values.push_back(valueRow(QObject::tr("Z"), coordinateRowText(p.Z(), unit)));
 }
 
+// A rim's Cylinder diameter and Cylinder radius (mitcad#6404): named as the
+// cylindrical face's, since the edge itself is no circle and has none.
+std::vector<Inspection::Value> wallRows(double radius, const LengthFormat& unit) {
+  Inspection::Value diameterRow = valueRow(QObject::tr("Cylinder diameter"), lengthInUnit(2.0 * radius, unit));
+  diameterRow.tip = QObject::tr("The diameter of the cylindrical face this edge goes round");
+  Inspection::Value radiusRow = valueRow(QObject::tr("Cylinder radius"), lengthInUnit(radius, unit));
+  radiusRow.tip = QObject::tr("The radius of the cylindrical face this edge goes round");
+  return {diameterRow, radiusRow};
+}
+
 // Whether an arc's sweep (radians) is a whole circle.
 bool fullCircle(double sweep) {
   constexpr double kFullTurn = 6.283185307179586;
@@ -378,7 +413,8 @@ void addThreadRow(std::vector<Inspection::Value>& values, const SelectionItem& i
 }
 
 // What the measure query says of one selection as the rows of its group in
-// the panel (mitcad#1010): Diameter, Radius, a toroidal face's Inner
+// the panel (mitcad#1010): Diameter, Radius, a rim's Cylinder diameter and
+// Cylinder radius (mitcad#6404), a toroidal face's Inner
 // diameter, Outer diameter and Tube radius (mitcad#3101), a body's Volume and
 // Surface area, a face's Area and Total boundary length (a face with
 // holes its Outer and Inner under it, mitcad#4132), an edge's Length (a
@@ -393,6 +429,9 @@ std::vector<Inspection::Value> measuredValues(const QJsonObject& item, const Len
     const double radius = circle.value(QStringLiteral("radius")).toDouble();
     values.push_back(valueRow(QObject::tr("Diameter"), lengthInUnit(2.0 * radius, unit)));
     values.push_back(valueRow(QObject::tr("Radius"), lengthInUnit(radius, unit)));
+  }
+  if (const std::optional<double> wall = wallRadius(item)) {
+    values = wallRows(*wall, unit);
   }
   // A toroidal face's supporting ring (mitcad#3101): its inner diameter
   // where it has an opening, its outer one and its tube's radius.
@@ -450,8 +489,21 @@ std::vector<Inspection::Value> measuredValues(const QJsonObject& item, const Len
 
 // A pick's kind in the words of its group's title (mitcad#1010): a face's
 // or an edge's geometry ("cylindrical face", "straight edge", "sketch
-// arc"), else the kind of the pick ("vertex", "body", "plane").
+// arc"), else the kind of the pick ("vertex", "body", "plane"). An open
+// edge of a surface body says so (mitcad#6374): "straight edge (open)".
 QString pickKind(const SelectionItem& item, const CommandContext& context) {
+  if (isOpeningEdge(item)) {
+    QString title = SelectionItem::kindText(item.kind);
+    try {
+      if (TopExp_Explorer edges(context.itemShape(item), TopAbs_EDGE); edges.More()) {
+        const QString typed = edgeTypeTitle(TopoDS::Edge(edges.Current()), false);
+        title = typed.isEmpty() ? title : typed;
+      }
+    } catch (const std::exception&) {
+      // The kind alone.
+    }
+    return QObject::tr("%1 (open)").arg(title);
+  }
   const QString kind = SelectionItem::kindText(item.kind);
   if (item.kind != SelectKind::Face && item.kind != SelectKind::Edge && item.kind != SelectKind::SketchCurve) {
     return kind;
@@ -465,70 +517,32 @@ QString pickKind(const SelectionItem& item, const CommandContext& context) {
   if (shape.IsNull()) {
     return kind;
   }
+  // Every face and edge type by its name (mitcad#5960,
+  // SurfaceTypeAnalysis.hpp): a spline face on a cylinder "cylindrical
+  // face (spline)", another "spline face", a curved spline edge "spline
+  // edge"; the pick's kind for any other.
   if (item.kind == SelectKind::Face) {
     TopExp_Explorer faces(shape, TopAbs_FACE);
     if (!faces.More()) {
       return kind;
     }
-    switch (BRepAdaptor_Surface(TopoDS::Face(faces.Current())).GetType()) {
-    case GeomAbs_Plane:
-      return QObject::tr("planar face");
-    case GeomAbs_Cylinder:
-      return QObject::tr("cylindrical face");
-    case GeomAbs_Cone:
-      return QObject::tr("conical face");
-    case GeomAbs_Sphere:
-      return QObject::tr("spherical face");
-    case GeomAbs_Torus:
-      return QObject::tr("toroidal face");
-    default:
-      // A flat spline face (a sheet body's wall) is planar, as its pick
-      // says (mitcad#1537, mitcad#1554).
-      return geometry::face_plane(TopoDS::Face(faces.Current())) ? QObject::tr("planar face") : kind;
-    }
+    const QString title = faceTypeTitle(TopoDS::Face(faces.Current()));
+    return title.isEmpty() ? kind : title;
   }
   TopExp_Explorer edges(shape, TopAbs_EDGE);
   if (!edges.More()) {
     return kind;
   }
-  const BRepAdaptor_Curve curve(TopoDS::Edge(edges.Current()));
-  const bool sketch = item.kind == SelectKind::SketchCurve;
-  switch (curve.GetType()) {
-  case GeomAbs_Line:
-    return sketch ? QObject::tr("sketch line") : QObject::tr("straight edge");
-  case GeomAbs_Circle:
-    if (sketch) {
-      return curve.IsClosed() ? QObject::tr("sketch circle") : QObject::tr("sketch arc");
-    }
-    return QObject::tr("circular edge");
-  case GeomAbs_Ellipse:
-    if (sketch) {
-      // An elliptical arc apart from a whole ellipse (mitcad#3702).
-      return curve.IsClosed() ? QObject::tr("sketch ellipse") : QObject::tr("sketch elliptical arc");
-    }
-    return QObject::tr("elliptical edge");
-  case GeomAbs_BSplineCurve:
-  case GeomAbs_BezierCurve:
-    // A sketch's spline by its name (mitcad#3702).
-    if (sketch) {
-      return QObject::tr("sketch spline");
-    }
-    if (geometry::is_straight(TopoDS::Edge(edges.Current()))) {
-      return QObject::tr("straight edge");
-    }
-    return kind;
-  default:
-    // A straight spline edge (a sheet body's edge) is straight, as its
-    // pick says (mitcad#1537).
-    if (!sketch && geometry::is_straight(TopoDS::Edge(edges.Current()))) {
-      return QObject::tr("straight edge");
-    }
-    return kind;
-  }
+  const QString title = edgeTypeTitle(TopoDS::Edge(edges.Current()), item.kind == SelectKind::SketchCurve);
+  return title.isEmpty() ? kind : title;
 }
 
+QString pickedName(const SelectionItem& item, const CommandContext& context);
+
 // A pick's group in the panel's rows: "Selection 1: cylindrical face"
-// (with the Bodies filter "Body 1: body", as its input is named).
+// (with the Bodies filter "Body 1: body", as its input is named). An open
+// edge's rows, and so its callout's in the view, name it in their tooltips
+// ("Open edge of Body1", mitcad#6374).
 Inspection::Group pickGroup(int number, bool bodies, const SelectionItem& item, const CommandContext& context,
                             std::vector<Inspection::Value> values) {
   Inspection::Group group;
@@ -536,6 +550,14 @@ Inspection::Group pickGroup(int number, bool bodies, const SelectionItem& item, 
                     .arg(number)
                     .arg(pickKind(item, context));
   group.values = std::move(values);
+  if (isOpeningEdge(item)) {
+    const QString name = pickedName(item, context);
+    for (Inspection::Value& value : group.values) {
+      if (value.tip.isEmpty()) {
+        value.tip = name;
+      }
+    }
+  }
   return group;
 }
 
@@ -580,6 +602,9 @@ QString mainValue(const Inspection& result) {
 // The picks' kinds for a history row: "Face ↔ Edge".
 QString pickedKinds(const SelectionItem& first, const SelectionItem* second) {
   const auto kind = [](const SelectionItem& item) {
+    if (isOpeningEdge(item)) {
+      return QObject::tr("Open edge");
+    }
     QString text = SelectionItem::kindText(item.kind);
     if (!text.isEmpty()) {
       text[0] = text[0].toUpper();
@@ -625,10 +650,10 @@ TopoDS_Shape axisLine(const QJsonObject& item) {
 }
 
 // A pick in the words of Measure's history (mitcad#648): "Face of Body1",
-// a body's name, "Sketch curve of Sketch1", a construction feature's name,
-// or an origin datum ("Plane XY").
+// "Open edge of Body1" (mitcad#6374), a body's name, "Sketch curve of
+// Sketch1", a construction feature's name, or an origin datum ("Plane XY").
 QString pickedName(const SelectionItem& item, const CommandContext& context) {
-  QString kind = SelectionItem::kindText(item.kind);
+  QString kind = isOpeningEdge(item) ? QObject::tr("Open edge") : SelectionItem::kindText(item.kind);
   if (!kind.isEmpty()) {
     kind[0] = kind[0].toUpper();
   }
@@ -777,6 +802,10 @@ QStringList recordValues(const QJsonObject& answer, const LengthFormat& unit, co
       const double radius = circle.value(QStringLiteral("radius")).toDouble();
       values << millimetres(QObject::tr("Radius"), radius) << millimetres(QObject::tr("Diameter"), 2.0 * radius);
     }
+    if (const std::optional<double> wall = wallRadius(item)) {
+      values << millimetres(QObject::tr("Cylinder radius"), *wall)
+             << millimetres(QObject::tr("Cylinder diameter"), 2.0 * *wall);
+    }
   }
   const QJsonObject between = answer.value(QStringLiteral("between")).toObject();
   const bool planeGap = between.value(QStringLiteral("main")).toString() == QStringLiteral("offset");
@@ -812,10 +841,13 @@ QStringList recordValues(const QJsonObject& answer, const LengthFormat& unit, co
 }
 
 // A pick as the measure query takes it, with the occurrence that places it
-// (mitcad#646), so that the model measures it where the view shows it.
+// (mitcad#646), so that the model measures it where the view shows it. An
+// open edge of a surface body by its opening and its point (mitcad#6374).
 QJsonValue measureRef(const SelectionItem& item) {
   QJsonObject ref;
-  if (item.kind == SelectKind::Plane || item.kind == SelectKind::Axis || item.kind == SelectKind::Point) {
+  if (isFreeEdge(item)) {
+    ref = freeEdgeReference(item);
+  } else if (item.kind == SelectKind::Plane || item.kind == SelectKind::Axis || item.kind == SelectKind::Point) {
     ref = QJsonObject{{QStringLiteral("datum"), item.owner}};
   } else {
     const QJsonValue reference = item.reference();
@@ -842,8 +874,12 @@ bool isSketchItem(const SelectionItem& item) {
 
 // A pick as the measured_parameter feature takes it: its geometry and the
 // occurrence path that places it; none for what the feature does not
-// measure (sketch curves and points, fixed planes, mount frames).
+// measure (sketch curves and points, fixed planes, mount frames, and open
+// edges, which have no name of their own to keep, mitcad#6374).
 std::optional<QJsonObject> parameterPick(const SelectionItem& item) {
+  if (isOpeningEdge(item)) {
+    return std::nullopt;
+  }
   switch (item.kind) {
   case SelectKind::Face:
   case SelectKind::Edge:
@@ -887,12 +923,73 @@ QJsonObject parameterOffer(const QString& value, const QString& measured, const 
   return offer;
 }
 
+// Where an occurrence path ("O1/O4") places its component in the design;
+// the identity for the root's ("").
+gp_Trsf placedWorld(const QString& path, const CommandContext& context) {
+  gp_Trsf found;
+  if (path.isEmpty()) {
+    return found;
+  }
+  eachOccurrence(context, [&found, &path](const QJsonObject& node, const QString& at) {
+    if (at == path) {
+      found = trsfOf(node.value(QStringLiteral("world")).toArray());
+    }
+  });
+  return found;
+}
+
+// Why an offer of a position cannot be kept as Measure shows it
+// (mitcad#6005): a point's X, Y or Z, or a pair's Δx, Δy or Δz. An exploded
+// view shows the picks away from where the design has them; the
+// component that keeps the parameter (`active`) measures in its own
+// coordinates, which its placement may move (X, Y and Z) or turn (all of
+// them) from the design's. Empty for any other offer, or where they agree.
+QString positionRefusal(const QJsonObject& offer, const QString& active, const CommandContext& context) {
+  const QString value = str(offer, "value");
+  const bool coordinate =
+      value == QStringLiteral("x") || value == QStringLiteral("y") || value == QStringLiteral("z");
+  const bool delta = value == QStringLiteral("dx") || value == QStringLiteral("dy") || value == QStringLiteral("dz");
+  if (!coordinate && !delta) {
+    return QString();
+  }
+  if (!context.shownExplode().isEmpty()) {
+    return QObject::tr("The exploded view shows the picks away from where the design has them. Show the "
+                       "assembled design to keep a position as a parameter.");
+  }
+  if (active.isEmpty() || active == QStringLiteral("C0")) {
+    return QString();
+  }
+  const QJsonArray picks = offer.value(QStringLiteral("picks")).toArray();
+  if (picks.isEmpty()) {
+    return QString();
+  }
+  const std::optional<OccurrenceFrom> from =
+      occurrenceFrom(str(picks.first().toObject(), "occurrence"), active, context);
+  if (!from) {
+    return QString(); // measuredPicksFrom says why
+  }
+  const gp_Trsf world = placedWorld(from->at, context);
+  constexpr double kSame = 1e-9;
+  bool turned = false;
+  for (const gp_Vec& axis : {gp_Vec(1, 0, 0), gp_Vec(0, 1, 0), gp_Vec(0, 0, 1)}) {
+    turned = turned || axis.Transformed(world).Subtracted(axis).Magnitude() > kSame;
+  }
+  const bool moved = gp_Pnt(0, 0, 0).Transformed(world).Distance(gp_Pnt(0, 0, 0)) > kSame;
+  if (turned || (coordinate && moved)) {
+    return QObject::tr("The component that keeps the parameter is placed moved or turned in the design, so it "
+                       "would measure this value otherwise than Measure shows it. Activate the root component "
+                       "to keep it.");
+  }
+  return QString();
+}
+
 // Make Parameter… while a sub-component is active (mitcad#4787): the
 // feature goes into the active component's timeline, which reads its picks'
 // occurrence paths from there. Each offer's paths, from the root as Measure
 // picks them, are made paths from the active component; an offer whose
 // picks that component cannot read keeps the reason in "refused", which
-// Make Parameter… shows instead of asking for a name.
+// Make Parameter… shows instead of asking for a name. So does an offer of
+// a position the component would measure otherwise (mitcad#6005).
 void placeParameterOffers(Inspection& result, const CommandContext& context) {
   std::optional<QString> active;
   const auto place = [&active, &context](QJsonObject& offer) {
@@ -902,7 +999,10 @@ void placeParameterOffers(Inspection& result, const CommandContext& context) {
     if (!active) {
       active = activeComponentUid(context);
     }
-    const QString refused = measuredPicksFrom(offer, *active, context);
+    QString refused = positionRefusal(offer, *active, context);
+    if (refused.isEmpty()) {
+      refused = measuredPicksFrom(offer, *active, context);
+    }
     if (!refused.isEmpty()) {
       offer.insert(QStringLiteral("refused"), refused);
     }
@@ -924,8 +1024,9 @@ QString measuredText(double value, const char* unit) {
 
 // The offers of one pick's rows: an edge's Length (a circle's
 // Circumference, an arc's Arc length), a face's Area or a body's Surface
-// area, a body's Volume, a round pick's Diameter and Radius, from the
-// measure query's answer about it (`item`).
+// area, a body's Volume, a round pick's Diameter and Radius, a face's Total
+// boundary length, Outer and Inner, and a vertex's or a point's X, Y and Z
+// (mitcad#6005), from the measure query's answer about it (`item`).
 void offerPickParameters(std::vector<Inspection::Value>& rows, const SelectionItem& picked, const QJsonObject& item) {
   const std::optional<QJsonObject> pick = parameterPick(picked);
   if (!pick) {
@@ -933,8 +1034,40 @@ void offerPickParameters(std::vector<Inspection::Value>& rows, const SelectionIt
   }
   const QJsonArray picks{*pick};
   const double radius = item.value(QStringLiteral("circle")).toObject().value(QStringLiteral("radius")).toDouble(-1.0);
+  const QJsonArray point = item.value(QStringLiteral("point")).toArray();
+  const bool pointPick = (picked.kind == SelectKind::Vertex || picked.kind == SelectKind::Point) && point.size() == 3;
+  // One face's boundary rows (mitcad#6005): the value's kind and the
+  // query's key, by the row's name.
+  const auto boundaryOffer = [&item, &picked, &picks](const char* value, const char* key) {
+    const QJsonValue length = item.value(QLatin1String(key));
+    if (picked.kind != SelectKind::Face || !length.isDouble()) {
+      return QJsonObject();
+    }
+    return parameterOffer(QLatin1String(value), measuredText(length.toDouble(), "mm"), picks);
+  };
   for (Inspection::Value& row : rows) {
     const QString& name = row.name;
+    // A face's Total boundary length, Outer and Inner (mitcad#6005).
+    if (name == QObject::tr("Total boundary length")) {
+      row.parameter = boundaryOffer("boundary_length", "boundary_length");
+      continue;
+    }
+    if (name == QObject::tr("Outer")) {
+      row.parameter = boundaryOffer("outer_boundary", "outer_boundary_length");
+      continue;
+    }
+    if (name == QObject::tr("Inner")) {
+      row.parameter = boundaryOffer("inner_boundary", "inner_boundary_length");
+      continue;
+    }
+    // A vertex's or a construction point's X, Y and Z (mitcad#6005), in
+    // the design's coordinates as the rows show them.
+    if (pointPick && (name == QObject::tr("X") || name == QObject::tr("Y") || name == QObject::tr("Z"))) {
+      const int axis = name == QObject::tr("X") ? 0 : name == QObject::tr("Y") ? 1 : 2;
+      const QString value = axis == 0 ? QStringLiteral("x") : axis == 1 ? QStringLiteral("y") : QStringLiteral("z");
+      row.parameter = parameterOffer(value, measuredText(point.at(axis).toDouble(), "mm"), picks);
+      continue;
+    }
     if ((name == QObject::tr("Length") || name == QObject::tr("Circumference") ||
          name == QObject::tr("Arc length")) &&
         picked.kind == SelectKind::Edge && item.value(QStringLiteral("length")).isDouble()) {
@@ -959,13 +1092,32 @@ void offerPickParameters(std::vector<Inspection::Value>& rows, const SelectionIt
 // parallel planes, or between two points) or Minimum distance, the
 // Minimum distance beside a plane gap, the Axis distance and the Maximum
 // distance (main or not, mitcad#5597), the Angle, and two edges' Total
-// length or two faces' Total area, from the measure query's `answer`.
+// length or two faces' Total area, from the measure query's `answer`; the
+// main distance's Δx, Δy and Δz (mitcad#6005), `deltas` (the second point
+// minus the first, as the rows show them), along the distance Main
+// Distance chose (`along`: "axis_distance", "maximum_distance", empty for
+// the Distance or the Minimum distance).
 void offerPairParameters(std::vector<Inspection::Value>& rows, const SelectionItem& first,
-                         const SelectionItem& second, const QJsonObject& answer) {
+                         const SelectionItem& second, const QJsonObject& answer,
+                         const std::optional<std::array<double, 3>>& deltas, const QString& along) {
   const std::optional<QJsonObject> a = parameterPick(first);
   const std::optional<QJsonObject> b = parameterPick(second);
   if (!a || !b) {
     return;
+  }
+  if (deltas) {
+    const std::array<QString, 3> names = {QObject::tr("Δx"), QObject::tr("Δy"), QObject::tr("Δz")};
+    const std::array<QString, 3> values = {QStringLiteral("dx"), QStringLiteral("dy"), QStringLiteral("dz")};
+    for (Inspection::Value& row : rows) {
+      for (std::size_t i = 0; i < names.size(); ++i) {
+        if (row.name == names[i]) {
+          row.parameter = parameterOffer(values[i], measuredText((*deltas)[i], "mm"), {*a}, {*b});
+          if (!along.isEmpty()) {
+            row.parameter.insert(QStringLiteral("along"), along);
+          }
+        }
+      }
+    }
   }
   const QJsonObject between = answer.value(QStringLiteral("between")).toObject();
   const QJsonObject itemA = answer.value(QStringLiteral("a")).toObject();
@@ -1029,6 +1181,32 @@ std::optional<gp_Dir> lineDirection(const TopoDS_Shape& shape) {
   return curve.Line().Direction();
 }
 
+// The circle of an edge measured on the shape the view shows. `bodyEdge`: a
+// body's edge picked, which has one too where it is stored as another curve
+// that runs on a circle (mitcad#6252, as the measure query reads it); a
+// sketch's curve is what it is drawn as.
+std::optional<geometry::EdgeCircle> shownCircle(const TopoDS_Edge& edge, bool bodyEdge) {
+  if (!bodyEdge && BRepAdaptor_Curve(edge).GetType() != GeomAbs_Circle) {
+    return std::nullopt;
+  }
+  return geometry::edge_circle(edge);
+}
+
+// The circle of a pick measured on the shape the view shows, for the Center
+// distance: a sketch's circle or arc, or a body's round edge (shownCircle).
+std::optional<gp_Circ> pickCircle(const SelectionItem& item, const TopoDS_Shape& shape) {
+  if (const std::optional<gp_Circ> stored = circleOf(shape)) {
+    return stored;
+  }
+  TopExp_Explorer edges(shape, TopAbs_EDGE);
+  if (item.kind != SelectKind::Edge || !edges.More()) {
+    return std::nullopt;
+  }
+  const std::optional<geometry::EdgeCircle> found = shownCircle(TopoDS::Edge(edges.Current()), true);
+  edges.Next();
+  return found && !edges.More() ? std::optional<gp_Circ>(found->circle) : std::nullopt;
+}
+
 // Measure with sketch geometry (P9): the model measures bodies and datums;
 // sketch curves and points (in sketch mode, or shown sketches) are measured
 // here on the shapes the view shows.
@@ -1048,10 +1226,9 @@ QString describeShape(const SelectionItem& item, const TopoDS_Shape& shape, QStr
   log << QStringLiteral("length %1").arg(n(props.Mass()));
   TopExp_Explorer edges(shape, TopAbs_EDGE);
   if (edges.More()) {
-    const BRepAdaptor_Curve curve(TopoDS::Edge(edges.Current()));
-    if (curve.GetType() == GeomAbs_Circle) {
-      const gp_Circ circle = curve.Circle();
-      describeCircle(circle.Radius(), pointTextIn(circle.Location(), unit), lines, log, unit);
+    if (const std::optional<geometry::EdgeCircle> found =
+            shownCircle(TopoDS::Edge(edges.Current()), item.kind == SelectKind::Edge)) {
+      describeCircle(found->circle.Radius(), pointTextIn(found->circle.Location(), unit), lines, log, unit);
     }
   }
   return lines.join(QStringLiteral("<br>"));
@@ -1062,8 +1239,9 @@ bool isPointShape(const TopoDS_Shape& shape);
 // A sketch curve's or point's rows in the panel (mitcad#1010), in the
 // order of a model pick's: Diameter, Radius, Length (a full circle's
 // Circumference, a trimmed arc's Arc length and Chord length between its
-// ends), a point's X, Y and Z (mitcad#3551), a circle's centre.
-std::vector<Inspection::Value> shapeValues(const TopoDS_Shape& shape, const LengthFormat& unit) {
+// ends), a point's X, Y and Z (mitcad#3551), a circle's centre. `bodyEdge`:
+// a body's edge picked (shownCircle).
+std::vector<Inspection::Value> shapeValues(const TopoDS_Shape& shape, const LengthFormat& unit, bool bodyEdge) {
   std::vector<Inspection::Value> values;
   if (isPointShape(shape)) {
     TopExp_Explorer vertex(shape, TopAbs_VERTEX);
@@ -1075,9 +1253,10 @@ std::vector<Inspection::Value> shapeValues(const TopoDS_Shape& shape, const Leng
   TopExp_Explorer edges(shape, TopAbs_EDGE);
   if (edges.More()) {
     const BRepAdaptor_Curve curve(TopoDS::Edge(edges.Current()));
+    const std::optional<geometry::EdgeCircle> found = shownCircle(TopoDS::Edge(edges.Current()), bodyEdge);
     edges.Next();
-    if (curve.GetType() == GeomAbs_Circle) {
-      const gp_Circ circle = curve.Circle();
+    if (found) {
+      const gp_Circ& circle = found->circle;
       values.push_back(valueRow(QObject::tr("Diameter"), lengthInUnit(2.0 * circle.Radius(), unit)));
       values.push_back(valueRow(QObject::tr("Radius"), lengthInUnit(circle.Radius(), unit)));
       centre = pointTextIn(circle.Location(), unit);
@@ -1085,7 +1264,7 @@ std::vector<Inspection::Value> shapeValues(const TopoDS_Shape& shape, const Leng
       if (!edges.More()) {
         const double first = curve.FirstParameter();
         const double last = curve.LastParameter();
-        circular = std::make_pair(fullCircle(last - first) || curve.IsClosed(),
+        circular = std::make_pair(fullCircle(found->sweep) || curve.IsClosed(),
                                   curve.Value(first).Distance(curve.Value(last)));
       }
     }
@@ -1344,7 +1523,7 @@ std::vector<Inspection::Value> sketchPickValues(const SelectionItem& item, const
   }
   const std::optional<MeasureCurveFacts> facts = measureCurveFacts(shape);
   if (!facts) {
-    return shapeValues(shape, unit);
+    return shapeValues(shape, unit, false);
   }
   const auto length = [&values, &unit](const QString& name, double millimetres) {
     values.push_back(valueRow(name, lengthInUnit(millimetres, unit)));
@@ -1627,7 +1806,8 @@ bool hasRow(const std::vector<Inspection::Value>& values, const QString& name) {
 // length; a planar face's Area and Total boundary length; a cylindrical
 // (or spherical) face's Diameter and Area (and a threaded one's Thread,
 // mitcad#4533); a toroidal face's ring and Area;
-// a straight or other edge's Length; anything else the panel's values that
+// a straight or other edge's Length, a rim's Cylinder diameter and Cylinder
+// radius before it (mitcad#6404); anything else the panel's values that
 // are not positions or directions, by their names.
 QStringList calloutNames(const std::vector<Inspection::Value>& values, bool planar) {
   if (hasRow(values, QObject::tr("X"))) {
@@ -1657,6 +1837,9 @@ QStringList calloutNames(const std::vector<Inspection::Value>& values, bool plan
     return {QObject::tr("Area"), QObject::tr("Total boundary length")};
   }
   if (hasRow(values, QObject::tr("Length"))) {
+    if (hasRow(values, QObject::tr("Cylinder diameter"))) {
+      return {QObject::tr("Cylinder diameter"), QObject::tr("Cylinder radius"), QObject::tr("Length")};
+    }
     return {QObject::tr("Length")};
   }
   QStringList names;
@@ -1776,6 +1959,22 @@ Inspection::Value totalRow(const QString& name, const QString& value) {
   return row;
 }
 
+// The radius of the cylindrical face a body's picked edge goes round
+// (wallRadius), asked of the model: for an edge measured with sketch
+// geometry on the shape the view shows. None for other picks.
+std::optional<double> pickedWallRadius(const SelectionItem& item, const CommandContext& context) {
+  if (item.kind != SelectKind::Edge) {
+    return std::nullopt;
+  }
+  try {
+    const QJsonObject answer = context.queryObject(
+        QJsonObject{{QStringLiteral("query"), QStringLiteral("measure")}, {QStringLiteral("a"), measureRef(item)}});
+    return wallRadius(answer.value(QStringLiteral("a")).toObject());
+  } catch (const std::exception&) {
+    return std::nullopt; // its Length stays, from the shape
+  }
+}
+
 // `frame` (mitcad#3702): the coordinates the picks' positions, directions
 // and the components are shown in (shownFrame); `known` the sketches read.
 Inspection measureShapes(const SelectionItem& first, const SelectionItem* second, const CommandContext& context,
@@ -1795,7 +1994,14 @@ Inspection measureShapes(const SelectionItem& first, const SelectionItem* second
   // a body's edge or vertex as the view shows it.
   const auto pickValues = [&](const SelectionItem& item, const TopoDS_Shape& shape) {
     if (!isSketchItem(item)) {
-      return shapeValues(shape, unit);
+      std::vector<Inspection::Value> values = shapeValues(shape, unit, item.kind == SelectKind::Edge);
+      // The shape is the edge alone: the face beside it is the model's to
+      // tell (mitcad#6404).
+      if (const std::optional<double> wall = pickedWallRadius(item, context)) {
+        const std::vector<Inspection::Value> rows = wallRows(*wall, unit);
+        values.insert(values.begin(), rows.begin(), rows.end());
+      }
+      return values;
     }
     std::optional<MeasureFrame> own;
     if (const PickedSketch* sketch = pickedSketch(item.owner, context, known); sketch != nullptr && !sketch->spatial) {
@@ -1870,8 +2076,8 @@ Inspection measureShapes(const SelectionItem& first, const SelectionItem* second
     // Two circular curves' Center distance (mitcad#3702): sketch circles
     // and arcs, or one and a body's circular edge, between their centres
     // where the view places them; as the model's pairs name it.
-    const std::optional<gp_Circ> circleA = circleOf(a);
-    const std::optional<gp_Circ> circleB = circleOf(b);
+    const std::optional<gp_Circ> circleA = pickCircle(first, a);
+    const std::optional<gp_Circ> circleB = pickCircle(*second, b);
     if (circleA && circleB) {
       const double centres = circleA->Location().Distance(circleB->Location());
       lines << QObject::tr("<b>Center distance: %1</b>").arg(lengthInUnit(centres, unit));
@@ -1904,11 +2110,12 @@ Inspection measureShapes(const SelectionItem& first, const SelectionItem* second
     }
     result.readout.identity = readoutIdentity(first, second);
   }
-  // The picks' Sweep angle and Smallest radius of curvature for the history
-  // (mitcad#3702), as their rows say them.
+  // The picks' Sweep angle and Smallest radius of curvature (mitcad#3702) and
+  // a rim's cylinder (mitcad#6404) for the history, as their rows say them.
   for (const Inspection::Group& group : result.groups) {
     for (const Inspection::Value& value : group.values) {
-      if (value.name == QObject::tr("Sweep angle") || value.name == QObject::tr("Smallest radius of curvature")) {
+      if (value.name == QObject::tr("Sweep angle") || value.name == QObject::tr("Smallest radius of curvature") ||
+          value.name == QObject::tr("Cylinder diameter") || value.name == QObject::tr("Cylinder radius")) {
         recorded << QStringLiteral("%1 %2").arg(value.name, value.value);
       }
     }
@@ -2612,7 +2819,17 @@ std::optional<Selection> boundaryLoopEdges(const QString& key, const SelectionIt
     return std::nullopt;
   }
   const PlacedFaceSet& set = sets.front();
-  for (const int edge : set.body->find_edges(clicked.name.toStdString())) {
+  // An open edge, which has no name, by its opening and its point
+  // (mitcad#6374).
+  std::vector<int> clickedEdges;
+  if (const auto at = freeEdgePoint(clicked)) {
+    if (const auto edge = freeEdgeAt(*set.body, openingOf(clicked), *at)) {
+      clickedEdges.push_back(*edge);
+    }
+  } else {
+    clickedEdges = set.body->find_edges(clicked.name.toStdString());
+  }
+  for (const int edge : clickedEdges) {
     const std::vector<int> loop = boundaryLoopOf(set.boundary, edge);
     if (loop.empty()) {
       continue;
@@ -2624,6 +2841,12 @@ std::optional<Selection> boundaryLoopEdges(const QString& key, const SelectionIt
       item.owner = set.owner;
       item.name = QString::fromStdString(set.body->edge_name(member));
       item.occurrence = set.occurrence;
+      if (item.name.isEmpty()) { // an open edge of the loop
+        if (const auto opening = openingOfEdge(*set.body, member)) {
+          item = freeEdgeItem(set.owner, *opening, edgeMiddle(*set.body, member), set.occurrence);
+          item.geometry.clear(); // not said, as the named ones
+        }
+      }
       if (!item.name.isEmpty() && !edges.contains(item)) {
         edges.append(item);
       }
@@ -2841,12 +3064,14 @@ CommandDef measureCommand() {
       // area and Boundary length; with Tangent Chain on a face picked
       // takes its tangent chain (the hover shows it), and a Ctrl + click
       // on an edge of the faces' boundary turns them into the edges of its
-      // loop.
+      // loop. A surface body's open edges are edges of their own too, one
+      // per click (mitcad#6374).
       selectionInput(QStringLiteral("a"), QObject::tr("Selection 1"), kinds, 1, 1)
           .withTooltip(QObject::tr("The item measured: a face, edge, vertex, datum or sketch item; "
                                    "Ctrl+click adds faces and edges"))
           .withVisible(geometry)
           .withSketchesBehind()
+          .withFreeEdges()
           .withCtrlAdds(SelectKind::Face | SelectKind::Edge | SelectKind::SketchCurve)
           .withCtrlClickTurns([](const SelectionItem& clicked, const CommandState& s, const CommandContext& context) {
             return boundaryLoopEdges(QStringLiteral("a"), clicked, s, context);
@@ -2869,6 +3094,7 @@ CommandDef measureCommand() {
             return geometry(s) && s.items(QStringLiteral("a")).size() <= 1;
           })
           .withSketchesBehind()
+          .withFreeEdges()
           .withActiveAfterPreselection()
           .withOnChange(updateMainDistanceOffers), // mitcad#5531
       // Off by default: Measure measures the item clicked (mitcad#5421).
@@ -3089,6 +3315,8 @@ CommandDef measureCommand() {
     const QString main = mainDistanceShown(answer, state.choice(kMainDistance));
     if (!between.isEmpty()) {
       QStringList lines;
+      // The main distance's Δx, Δy and Δz, for their offers (mitcad#6005).
+      std::optional<std::array<double, 3>> mainDeltas;
       const bool planeGap = between.value(QStringLiteral("main")).toString() == QStringLiteral("offset");
       const bool byMinimum = main == kMainMinimum;
       const double minimum = between.value(QStringLiteral("distance")).toDouble();
@@ -3169,6 +3397,8 @@ CommandDef measureCommand() {
         const std::array<MeasureComponent, 3> components = measureComponents(p, q, unit);
         insertComponentRows(result.values, components);
         addDistanceReadout(result.readout, p, q, distanceReadoutRow(result.values.front()), components);
+        mainDeltas = std::array<double, 3>{components[0].millimetres, components[1].millimetres,
+                                           components[2].millimetres};
         firstEnd = p;
         lastEnd = q;
         addDimension(builder, drawn, p, q);
@@ -3236,9 +3466,13 @@ CommandDef measureCommand() {
         result.values.push_back(
             totalRow(QObject::tr("Total length"), lengthInUnit(sum(QStringLiteral("length")), unit)));
       }
-      // Their values as parameters (mitcad#4708).
+      // Their values as parameters (mitcad#4708), Δx, Δy and Δz along the
+      // main distance too (mitcad#6005).
       if (!second.isEmpty()) {
-        offerPairParameters(result.values, first.first(), second.first(), answer);
+        const QString along = main == kMainAxis      ? QStringLiteral("axis_distance")
+                              : main == kMainMaximum ? QStringLiteral("maximum_distance")
+                                                     : QString();
+        offerPairParameters(result.values, first.first(), second.first(), answer, mainDeltas, along);
       }
       parts << lines.join(QStringLiteral("<br>"));
     }
@@ -3465,80 +3699,6 @@ Selection interferenceItems(const QJsonArray& bodies) {
   return items;
 }
 
-// The pairs' sides as the panel's table and log name them (mitcad#2685):
-// each body by its name, and where another side of that name is placed
-// elsewhere (the same body in two placements, or bodies of one name in
-// sibling components) with its occurrence's names in brackets, from below
-// the occurrences every placed side shares ("A:1", not "Component1:1/A:1").
-std::vector<std::array<QString, 2>> interferenceLabels(const QJsonArray& pairs) {
-  struct Side {
-    QString name;
-    QStringList place;
-  };
-  std::vector<std::array<Side, 2>> sides;
-  for (const QJsonValue& value : pairs) {
-    const QJsonObject pair = value.toObject();
-    const QJsonArray names = pair.value(QStringLiteral("names")).toArray();
-    const QJsonArray places = pair.value(QStringLiteral("occurrence_names")).toArray();
-    std::array<Side, 2> both;
-    for (int i = 0; i < 2; ++i) {
-      both[static_cast<std::size_t>(i)] = {names.at(i).toString(),
-                                           places.at(i).toString().split(QLatin1Char('/'), Qt::SkipEmptyParts)};
-    }
-    sides.push_back(both);
-  }
-  // The leading occurrences every placed side shares.
-  std::optional<QStringList> shared;
-  for (const auto& both : sides) {
-    for (const Side& side : both) {
-      if (side.place.isEmpty()) {
-        continue;
-      }
-      if (!shared) {
-        shared = side.place;
-        continue;
-      }
-      qsizetype n = 0;
-      while (n < shared->size() && n < side.place.size() && shared->at(n) == side.place.at(n)) {
-        ++n;
-      }
-      *shared = shared->mid(0, n);
-    }
-  }
-  const qsizetype skip = shared ? shared->size() : 0;
-  const auto ambiguous = [&sides](const Side& side) {
-    return std::any_of(sides.begin(), sides.end(), [&side](const std::array<Side, 2>& both) {
-      return std::any_of(both.begin(), both.end(),
-                         [&side](const Side& other) { return other.name == side.name && other.place != side.place; });
-    });
-  };
-  std::vector<std::array<QString, 2>> labels;
-  for (const auto& both : sides) {
-    std::array<QString, 2> pair;
-    for (std::size_t i = 0; i < 2; ++i) {
-      const Side& side = both[i];
-      pair[i] = side.name;
-      if (!side.place.isEmpty() && ambiguous(side)) {
-        // At least the last occurrence: a side placed where the others share.
-        const QStringList below = side.place.mid(std::min(skip, side.place.size() - 1));
-        pair[i] = QStringLiteral("%1 (%2)").arg(side.name, below.join(QLatin1Char('/')));
-      }
-    }
-    labels.push_back(pair);
-  }
-  return labels;
-}
-
-// A pair's side for the overlap's request (mitcad#2685): the body at the
-// occurrence that places it, or its uid in the root.
-QJsonValue interferencePart(const QJsonObject& pair, const QString& key, int side) {
-  const QString occurrence = pair.value(QStringLiteral("occurrences")).toArray().at(side).toString();
-  if (occurrence.isEmpty()) {
-    return pair.value(key);
-  }
-  return QJsonObject{{QStringLiteral("body"), pair.value(key)}, {QStringLiteral("occurrence"), occurrence}};
-}
-
 // The panel's bodies as a kept check's definition (each placement once,
 // interferenceBodies; none: every body), or what is wrong.
 Built interferenceDefinition(const CommandState& state, const CommandContext& context) {
@@ -3607,101 +3767,10 @@ CommandDef interferenceCommand(const CommandContext& context) {
     if (!bodies.isEmpty()) {
       request.insert(QStringLiteral("bodies"), interferenceBodies(bodies));
     }
-    const QJsonObject answer = interferenceQuery(model, request);
-    const QJsonArray pairs = answer.value(QStringLiteral("pairs")).toArray();
-    TopoDS_Compound overlaps;
-    BRep_Builder builder;
-    builder.MakeCompound(overlaps);
-    // Each pair as a row of the panel (mitcad#5423): its two bodies, its
-    // volume, its overlap and the bodies at their placements.
-    struct PairRow {
-      std::array<QString, 2> names;
-      double cubicMillimetres = 0.0;
-      QString shownVolume;
-      TopoDS_Shape overlap;
-      Selection bodies;
-    };
-    std::vector<PairRow> found;
-    QStringList log;
-    Selection listed; // every body of a listed pair, at its placement (Isolate)
-    const std::vector<std::array<QString, 2>> labels = interferenceLabels(pairs);
-    for (qsizetype i = 0; i < pairs.size(); ++i) {
-      const QJsonObject pair = pairs.at(i).toObject();
-      PairRow row;
-      row.names = labels[static_cast<std::size_t>(i)];
-      row.cubicMillimetres = pair.value(QStringLiteral("volume")).toDouble();
-      const QString volume = n(row.cubicMillimetres);
-      // Shown in the design's length unit (mitcad#3391); the log stays in
-      // mm³, a mm design's row as it was.
-      const QString unit = model.lengthUnit();
-      row.shownVolume = lengthUnitSize(unit) == 1.0 ? volume + QStringLiteral(" mm³")
-                                                    : volumeInUnit(row.cubicMillimetres, unit);
-      // In the order the check found the pairs.
-      log << QStringLiteral("%1 x %2: %3").arg(row.names[0], row.names[1], volume);
-      // Where the two placements meet in the design (mitcad#2685).
-      row.overlap = model.analysisShape({{QStringLiteral("shape"), QStringLiteral("interference")},
-                                         {QStringLiteral("a"), interferencePart(pair, QStringLiteral("a"), 0)},
-                                         {QStringLiteral("b"), interferencePart(pair, QStringLiteral("b"), 1)}});
-      if (!row.overlap.IsNull()) {
-        builder.Add(overlaps, row.overlap);
-      }
-      // The two bodies, each at the occurrence that places it (none: the
-      // root's).
-      const QJsonArray occurrences = pair.value(QStringLiteral("occurrences")).toArray();
-      for (int side = 0; side < 2; ++side) {
-        const SelectionItem body{SelectKind::Body, pair.value(side == 0 ? QStringLiteral("a") : QStringLiteral("b")).toString(),
-                                 QString(), QString(), occurrences.at(side).toString()};
-        if (body.owner.isEmpty()) {
-          continue;
-        }
-        if (!row.bodies.contains(body)) {
-          row.bodies.append(body);
-        }
-        if (!listed.contains(body)) {
-          listed.append(body);
-        }
-      }
-      found.push_back(std::move(row));
-    }
-    // Largest first (mitcad#5423); the panel's Volume title reverses them.
-    std::stable_sort(found.begin(), found.end(), [](const PairRow& a, const PairRow& b) {
-      return a.cubicMillimetres > b.cubicMillimetres;
-    });
-    QStringList rows;
-    QSet<QString> keys;
-    for (const PairRow& row : found) {
-      rows << QStringLiteral("<tr><td>%1</td><td>%2</td><td align='right'>%3</td></tr>")
-                  .arg(row.names[0].toHtmlEscaped(), row.names[1].toHtmlEscaped(), row.shownVolume);
-      Inspection::Value value;
-      // A row's key is its name: two pairs of the same names apart by a number.
-      value.name = QStringLiteral("%1 × %2").arg(row.names[0], row.names[1]);
-      for (int again = 2; keys.contains(value.name); ++again) {
-        value.name = QStringLiteral("%1 × %2 (%3)").arg(row.names[0], row.names[1]).arg(again);
-      }
-      keys.insert(value.name);
-      value.value = row.shownVolume;
-      value.emphasis = row.overlap;
-      value.marks = row.bodies;
-      result.values.push_back(std::move(value));
-    }
-    if (pairs.isEmpty()) {
-      result.text = QObject::tr("No interference between %1 bodies.").arg(answer.value(QStringLiteral("bodies")).toInt());
-      result.log = QStringLiteral("none");
-    } else {
-      // The text too (the panel's state for an agent), in the rows' order.
-      result.text = QObject::tr("%n interference(s):", nullptr, static_cast<int>(pairs.size())) +
-                    QStringLiteral("<table width='100%'>%1</table>").arg(rows.join(QString()));
-      result.log = log.join(QStringLiteral("; "));
-      result.shape = overlaps;
-      result.red = true;
-      result.columns = {QObject::tr("Pair"), QObject::tr("Volume")};
-      result.sortable = true;
-      if (!listed.isEmpty()) {
-        result.actions.push_back({QObject::tr("Isolate"),
-                                  QObject::tr("Shows only the bodies of the listed pairs until Unisolate"), listed});
-      }
-    }
-    return result;
+    // The pairs as rows, and those whose overlap could not be computed as a
+    // warning (mitcad#6392).
+    return interferenceInspection(interferenceQuery(model, request), model.lengthUnit(),
+                                  [&model](const QJsonObject& shape) { return model.analysisShape(shape); });
   };
   return def;
 }
@@ -4222,6 +4291,10 @@ QString printStage(const QJsonObject& request) {
   // The surface quality analyses (mitcad#2517).
   if (query == QStringLiteral("surface_analysis")) {
     return QObject::tr("Analyzing the faces");
+  }
+  // Surface Type Analysis (mitcad#5960).
+  if (query == QStringLiteral("surface_type_analysis")) {
+    return QObject::tr("Reading the surface types");
   }
   return query == QStringLiteral("print_thickness") ? QObject::tr("Measuring the walls")
                                                     : QObject::tr("Finding the overhangs");
@@ -5432,6 +5505,72 @@ CommandDef environmentMapCommand(const CommandContext& model) {
 }
 
 // ---------------------------------------------------------------------------
+// Surface Type Analysis (mitcad#5960; app/COMMANDS.md "Surface Type
+// Analysis"): the faces of bodies, or faces picked, colored by the type of
+// their surface, kept in the document as Draft Analysis is, with the
+// surface quality analyses' Bodies and Faces inputs; refreshed with the
+// model (MainWindowPrintAnalysis.cpp).
+
+Built surfaceTypeDefinition(const CommandState& state) {
+  QJsonArray bodies;
+  QJsonArray faces;
+  const QString missing = surfaceTargets(state, bodies, faces);
+  if (!missing.isEmpty()) {
+    return Built::failure(missing, QStringLiteral("bodies"));
+  }
+  return Built::of(surfaceTypeAnalysisDef(bodies, faces));
+}
+
+CommandDef surfaceTypeAnalysisCommand(const CommandContext& model) {
+  CommandDef def;
+  def.id = QStringLiteral("inspect.surface_type_analysis");
+  def.name = QObject::tr("Surface Type Analysis");
+  def.icon = QStringLiteral("surface-type-analysis");
+  def.tooltip = QObject::tr("Faces colored by the type of their surface");
+  def.keywords = {QStringLiteral("surface type"), QStringLiteral("face type"),  QStringLiteral("geometry type"),
+                  QStringLiteral("B-spline"),     QStringLiteral("NURBS"),      QStringLiteral("cylindrical"),
+                  QStringLiteral("planar"),       QStringLiteral("analytic")};
+  // OK keeps it in the document as an analysis, shown (mitcad#41).
+  def.keepsSection = true;
+  def.inputs = surfaceTargetInputs(model);
+  // The selection's faces, else the bodies it stands for, else every
+  // shown body (with Isolate on, those it leaves shown: mitcad#2490).
+  def.preselect = [](const Selection& before, CommandState& state, const CommandContext& context) {
+    preselectSurfaceTargets(before, state, context);
+  };
+  def.inspect = [](const CommandState& state, const CommandContext& context) {
+    Inspection result;
+    const Built built = surfaceTypeDefinition(state);
+    if (!built.error.isEmpty()) {
+      result.error = built.error;
+      return result;
+    }
+    QJsonObject answer;
+    const QString error = runSurfaceTypeAnalysis(
+        built.def, [&context](const QJsonObject& request, bool slow) { return printQuery(context, request, slow); },
+        answer);
+    if (!error.isEmpty()) {
+      result.error = error;
+      return result;
+    }
+    const BodyNames name = [&context](const QString& uid) { return context.bodyName(uid); };
+    // The areas in the design's length unit (mitcad#3449); the classes'
+    // colors are the same in the panel and the view.
+    result.text = surfaceTypeAnalysisText(answer, name, surfaceTypeColors(), context.lengthUnit());
+    result.log = surfaceTypeAnalysisLog(answer, name);
+    result.printOverlay = surfaceTypeOverlayJson(answer, QObject::tr("Surface Type Analysis"));
+    return result;
+  };
+  // OK keeps it (add_analysis, or edit_analysis of the one edited;
+  // CommandSession::keepAnalysis).
+  def.build = [](const CommandState& state, const CommandContext&) { return surfaceTypeDefinition(state); };
+  def.load = [](const QJsonObject& analysis, CommandState& state, const CommandContext& context) {
+    loadSurfaceTargets(analysis, state, context);
+  };
+  return def;
+}
+
+// ---------------------------------------------------------------------------
 // Physical Properties (mitcad#1816; app/COMMANDS.md "Physical Properties"):
 // several bodies as a summary and a table of rows, equal bodies merged; one
 // body (or a row clicked) as its values in three groups, the last, More,
@@ -5714,7 +5853,449 @@ QCheckBox* propertiesThousandsCheck(bool on) {
   return check;
 }
 
-void presentProperties(const Inspection& result, QWidget* window, CommandHost* host, const QString& unit) {
+// What Override Mass Properties… and Restore Automatic act on
+// (mitcad#5822): the one body or the one component the window measures;
+// for a component picked through an occurrence, its definition (every
+// occurrence) or that occurrence alone. `why` says why there is none.
+struct MassTargets {
+  QString body;
+  QString bodyName;
+  QString component;
+  QString componentName;
+  // The occurrence picked through, by uids ("O1/O4") and by names.
+  QString occurrencePath;
+  QString occurrenceName;
+  // Each one's stored override, as the commands take its values; empty
+  // without one.
+  QJsonObject bodyStored;
+  QJsonObject componentStored;
+  QJsonObject occurrenceStored;
+  // The window's total mass, kg: what the mass field starts from.
+  std::optional<double> mass;
+  QString why;
+  bool valid() const { return why.isEmpty(); }
+};
+
+MassTargets massTargets(const QJsonObject& request, const QJsonObject& answer) {
+  MassTargets targets;
+  const QJsonObject total = answer.value(QStringLiteral("total")).toObject();
+  for (const QString& key : {QStringLiteral("mass"), QStringLiteral("known_mass")}) {
+    if (!targets.mass && total.value(key).isDouble()) {
+      targets.mass = total.value(key).toDouble();
+    }
+  }
+  const QJsonArray bodies = request.value(QStringLiteral("bodies")).toArray();
+  const QJsonArray components = request.value(QStringLiteral("components")).toArray();
+  if (bodies.size() == 1 && components.isEmpty()) {
+    targets.body = bodies.at(0).toString();
+    const QJsonArray rows = answer.value(QStringLiteral("bodies")).toArray();
+    targets.bodyName = rows.isEmpty() ? targets.body : rows.at(0).toObject().value(QStringLiteral("name")).toString();
+    for (const QJsonValue& row : rows) {
+      const QJsonObject manual = row.toObject().value(QStringLiteral("mass_override")).toObject();
+      const QJsonObject target = manual.value(QStringLiteral("target")).toObject();
+      if (target.value(QStringLiteral("body")).toString() == targets.body &&
+          !target.contains(QStringLiteral("occurrence"))) {
+        targets.bodyStored = manual.value(QStringLiteral("stored")).toObject();
+      }
+    }
+    return targets;
+  }
+  if (components.size() == 1 && bodies.isEmpty()) {
+    const QJsonObject described = answer.value(QStringLiteral("components")).toArray().at(0).toObject();
+    targets.component = described.value(QStringLiteral("uid")).toString();
+    if (targets.component.isEmpty() || targets.component == QStringLiteral("C0")) {
+      targets.why = QObject::tr("The root component's mass is that of its bodies and components");
+      return targets;
+    }
+    targets.componentName = described.value(QStringLiteral("name")).toString();
+    targets.occurrencePath = described.value(QStringLiteral("path")).toString();
+    targets.occurrenceName = described.value(QStringLiteral("occurrence")).toString();
+    targets.componentStored = described.value(QStringLiteral("component_override")).toObject();
+    targets.occurrenceStored = described.value(QStringLiteral("occurrence_override")).toObject();
+    return targets;
+  }
+  targets.why = QObject::tr("Select one body or one component to override its mass properties");
+  return targets;
+}
+
+// The fields of a command's target: the body, the component's definition
+// or the occurrence alone.
+QJsonObject massTargetFields(const MassTargets& targets, bool occurrenceOnly) {
+  if (!targets.body.isEmpty()) {
+    return {{QStringLiteral("body"), targets.body}};
+  }
+  if (occurrenceOnly) {
+    return {{QStringLiteral("occurrence"), targets.occurrencePath}};
+  }
+  return {{QStringLiteral("component"), targets.component}};
+}
+
+// A number field of the override dialog.
+QLineEdit* massField(const QString& key, const QString& accessible) {
+  auto* field = new QLineEdit;
+  field->setObjectName(key);
+  field->setAccessibleName(accessible);
+  field->setMinimumWidth(70);
+  return field;
+}
+
+QString numberText(double value) { return QString::number(value, 'g', 12); }
+
+// One of the override dialog's values as typed (mitcad#6172): its numbers
+// (none where a field is empty), whether a number it needs is still to be
+// given, what is wrong with it in words, and the fields that is about.
+struct TypedMassValue {
+  std::vector<std::optional<double>> numbers;
+  bool missing = false;
+  QString problem;
+  std::vector<QLineEdit*> wrong;
+  bool whole() const { return !missing && problem.isEmpty(); }
+};
+
+// The numbers of `fields`, the first `needed` of which must be given;
+// `notNumber` says what is wrong with a text that is no number.
+TypedMassValue typedMassValue(const std::vector<QLineEdit*>& fields, std::size_t needed, const QString& notNumber) {
+  TypedMassValue typed;
+  for (std::size_t i = 0; i < fields.size(); ++i) {
+    if (fields[i]->text().trimmed().isEmpty()) {
+      typed.missing = typed.missing || i < needed;
+      typed.numbers.push_back(std::nullopt);
+      continue;
+    }
+    typed.numbers.push_back(parsePlainNumber(fields[i]->text()));
+    if (!typed.numbers.back()) {
+      typed.problem = notNumber;
+      typed.wrong.push_back(fields[i]);
+    }
+  }
+  return typed;
+}
+
+// A line under a value of the override dialog for what is wrong with it.
+QLabel* massProblem(const QString& key) {
+  auto* label = new QLabel;
+  label->setObjectName(key);
+  label->setWordWrap(true);
+  label->setTextFormat(Qt::PlainText);
+  setErrorStyleSheet(label);
+  label->hide();
+  return label;
+}
+
+// Override Mass Properties… (mitcad#5822): the measured mass in kg or g,
+// and optionally the center of mass and the moments of inertia in the
+// target's own coordinates, run as override_mass_properties. The values are
+// checked while they are typed (mitcad#6172), as Add User Parameter checks
+// its expression: the model's check_mass_properties says what is wrong, in
+// words under the value, its fields are marked, and OK is disabled until it
+// is right. True when the design took them.
+bool overrideMassDialog(QWidget* parent, CommandHost* host, const MassTargets& targets) {
+  QDialog dialog(parent);
+  dialog.setObjectName(QStringLiteral("overrideMassDialog"));
+  dialog.setWindowTitle(QObject::tr("Override Mass Properties"));
+  auto* layout = new QVBoxLayout(&dialog);
+  auto* form = new QFormLayout;
+  layout->addLayout(form);
+  // What it applies to: a component's definition or one occurrence of it
+  // (docs/ui-conventions.md, the design hierarchy).
+  QRadioButton* every = nullptr;
+  QRadioButton* only = nullptr;
+  if (!targets.body.isEmpty()) {
+    auto* name = new QLabel(QObject::tr("%1, wherever it is placed").arg(targets.bodyName));
+    name->setTextFormat(Qt::PlainText);
+    form->addRow(QObject::tr("Applies to"), name);
+  } else {
+    auto* choices = new QWidget;
+    auto* box = new QVBoxLayout(choices);
+    box->setContentsMargins(0, 0, 0, 0);
+    every = new QRadioButton(QObject::tr("Every occurrence of %1").arg(targets.componentName));
+    every->setObjectName(QStringLiteral("overrideMassEvery"));
+    every->setToolTip(QObject::tr("The component's definition: every occurrence of it with all it holds"));
+    box->addWidget(every);
+    if (!targets.occurrencePath.isEmpty()) {
+      only = new QRadioButton(QObject::tr("Only %1").arg(targets.occurrenceName));
+      only->setObjectName(QStringLiteral("overrideMassOnly"));
+      only->setToolTip(QObject::tr("This occurrence alone, before the definition's override"));
+      box->addWidget(only);
+    }
+    (only != nullptr && !targets.occurrenceStored.isEmpty() ? only : every)->setChecked(true);
+    form->addRow(QObject::tr("Applies to"), choices);
+  }
+  auto* mass = massField(QStringLiteral("overrideMassValue"), QObject::tr("Mass"));
+  auto* unit = new QComboBox;
+  unit->setObjectName(QStringLiteral("overrideMassUnit"));
+  unit->addItem(QStringLiteral("kg"), QStringLiteral("kg"));
+  unit->addItem(QStringLiteral("g"), QStringLiteral("g"));
+  unit->setAccessibleName(QObject::tr("Mass unit"));
+  auto* massRow = new QHBoxLayout;
+  massRow->addWidget(mass, 1);
+  massRow->addWidget(unit);
+  form->addRow(QObject::tr("Mass"), massRow);
+  QLabel* massWrong = massProblem(QStringLiteral("overrideMassValueProblem"));
+  form->addRow(QString(), massWrong);
+
+  auto* centerCheck = new QCheckBox(QObject::tr("Center of mass"));
+  centerCheck->setObjectName(QStringLiteral("overrideMassCenter"));
+  centerCheck->setToolTip(QObject::tr("Off: the center calculated from the geometry"));
+  std::array<QLineEdit*, 3> center{};
+  auto* centerRow = new QHBoxLayout;
+  const std::array<QString, 3> axes{QStringLiteral("X"), QStringLiteral("Y"), QStringLiteral("Z")};
+  for (std::size_t i = 0; i < 3; ++i) {
+    center[i] = massField(QStringLiteral("overrideMassCenter%1").arg(axes[i]), axes[i]);
+    centerRow->addWidget(new QLabel(axes[i]));
+    centerRow->addWidget(center[i], 1);
+  }
+  centerRow->addWidget(new QLabel(QStringLiteral("mm")));
+  form->addRow(centerCheck);
+  form->addRow(QString(), centerRow);
+  QLabel* centerWrong = massProblem(QStringLiteral("overrideMassCenterProblem"));
+  form->addRow(QString(), centerWrong);
+
+  auto* inertiaCheck = new QCheckBox(QObject::tr("Moments of inertia"));
+  inertiaCheck->setObjectName(QStringLiteral("overrideMassInertia"));
+  inertiaCheck->setToolTip(QObject::tr("Off: the moments calculated from the geometry, scaled to the mass"));
+  const std::array<QString, 6> moments{QStringLiteral("ixx"), QStringLiteral("iyy"), QStringLiteral("izz"),
+                                       QStringLiteral("ixy"), QStringLiteral("ixz"), QStringLiteral("iyz")};
+  const std::array<QString, 6> momentLabels{QStringLiteral("Ixx"), QStringLiteral("Iyy"), QStringLiteral("Izz"),
+                                            QStringLiteral("Ixy"), QStringLiteral("Ixz"), QStringLiteral("Iyz")};
+  std::array<QLineEdit*, 6> inertia{};
+  auto* inertiaGrid = new QGridLayout;
+  for (std::size_t i = 0; i < 6; ++i) {
+    inertia[i] = massField(QStringLiteral("overrideMass%1").arg(momentLabels[i]), momentLabels[i]);
+    const int row = static_cast<int>(i / 3);
+    const int column = static_cast<int>(i % 3) * 2;
+    inertiaGrid->addWidget(new QLabel(momentLabels[i]), row, column);
+    inertiaGrid->addWidget(inertia[i], row, column + 1);
+  }
+  inertiaGrid->addWidget(new QLabel(QStringLiteral("kg mm²")), 0, 6);
+  form->addRow(inertiaCheck);
+  form->addRow(QString(), inertiaGrid);
+  QLabel* inertiaWrong = massProblem(QStringLiteral("overrideMassInertiaProblem"));
+  form->addRow(QString(), inertiaWrong);
+
+  auto* note = new QLabel(QObject::tr("The center and the moments are in the component's own coordinates, the "
+                                      "moments about the center of mass. The material and the geometry stay as "
+                                      "they are; Restore Automatic brings their values back."));
+  note->setWordWrap(true);
+  layout->addWidget(note);
+  // What the design refused after OK (a target gone since).
+  QLabel* problem = massProblem(QStringLiteral("overrideMassProblem"));
+  layout->addWidget(problem);
+
+  const auto enableFields = [centerCheck, center, inertiaCheck, inertia] {
+    for (QLineEdit* field : center) {
+      field->setEnabled(centerCheck->isChecked());
+    }
+    for (QLineEdit* field : inertia) {
+      field->setEnabled(inertiaCheck->isChecked());
+    }
+  };
+  // The fields start from the chosen target's stored values, else from the
+  // window's total mass.
+  const auto fill = [&targets, only, mass, unit, centerCheck, center, inertiaCheck, inertia, moments,
+                     enableFields] {
+    const QJsonObject stored = !targets.body.isEmpty() ? targets.bodyStored
+                               : only != nullptr && only->isChecked() ? targets.occurrenceStored
+                                                                      : targets.componentStored;
+    unit->setCurrentIndex(0);
+    const QJsonValue kilograms = stored.value(QStringLiteral("mass"));
+    mass->setText(kilograms.isDouble() ? numberText(kilograms.toDouble())
+                  : targets.mass && *targets.mass > 0.0 ? numberText(*targets.mass)
+                                                        : QString());
+    const QJsonArray point = stored.value(QStringLiteral("center")).toArray();
+    centerCheck->setChecked(point.size() == 3);
+    for (std::size_t i = 0; i < 3; ++i) {
+      center[i]->setText(point.size() == 3 ? numberText(point.at(static_cast<int>(i)).toDouble()) : QString());
+    }
+    const QJsonObject tensor = stored.value(QStringLiteral("inertia")).toObject();
+    inertiaCheck->setChecked(!tensor.isEmpty());
+    for (std::size_t i = 0; i < 6; ++i) {
+      const QJsonValue value = tensor.value(moments[i]);
+      inertia[i]->setText(value.isDouble() ? numberText(value.toDouble()) : QString());
+    }
+    enableFields();
+  };
+  fill();
+
+  auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+  QPushButton* ok = buttons->button(QDialogButtonBox::Ok);
+  ok->setObjectName(QStringLiteral("overrideMassOk"));
+  layout->addWidget(buttons);
+
+  // The values as typed, checked (mitcad#6172). `values`: those that are
+  // whole, as override_mass_properties and check_mass_properties take them.
+  const std::vector<QLineEdit*> massFields{mass};
+  const std::vector<QLineEdit*> centerFields(center.begin(), center.end());
+  const std::vector<QLineEdit*> inertiaFields(inertia.begin(), inertia.end());
+  QJsonObject values;
+  std::set<QLineEdit*> marked;
+  QString logged;
+  const auto check = [&] {
+    TypedMassValue typedMass = typedMassValue(massFields, 1, QObject::tr("Enter the mass as a number."));
+    TypedMassValue typedCenter;
+    TypedMassValue typedInertia;
+    values = QJsonObject{{QStringLiteral("unit"), unit->currentData().toString()}};
+    if (typedMass.whole()) {
+      values.insert(QStringLiteral("mass"), *typedMass.numbers.front());
+    }
+    if (centerCheck->isChecked()) {
+      typedCenter = typedMassValue(centerFields, centerFields.size(),
+                                   QObject::tr("Enter each coordinate of the center of mass as a number."));
+      if (typedCenter.whole()) {
+        QJsonArray point;
+        for (const std::optional<double>& coordinate : typedCenter.numbers) {
+          point.append(*coordinate);
+        }
+        values.insert(QStringLiteral("center"), point);
+      }
+    }
+    if (inertiaCheck->isChecked()) {
+      // The products may be left empty: zero.
+      typedInertia = typedMassValue(inertiaFields, 3, QObject::tr("Enter each moment of inertia as a number."));
+      if (typedInertia.whole()) {
+        QJsonObject tensor;
+        for (std::size_t i = 0; i < moments.size(); ++i) {
+          if (typedInertia.numbers[i]) {
+            tensor.insert(moments[i], *typedInertia.numbers[i]);
+          }
+        }
+        values.insert(QStringLiteral("inertia"), tensor);
+      }
+    }
+    // The model says which numbers no object has; when it cannot answer now
+    // (a job computes it), the command says it after OK.
+    QJsonArray refused;
+    if (host != nullptr) {
+      QJsonObject request = values;
+      request.insert(QStringLiteral("query"), QStringLiteral("check_mass_properties"));
+      try {
+        refused = host->queryObject(request).value(QStringLiteral("problems")).toArray();
+      } catch (const std::exception&) {
+        refused = QJsonArray();
+      }
+    }
+    for (const QJsonValue& entry : refused) {
+      const QString field = entry.toObject().value(QStringLiteral("field")).toString();
+      const bool ofCenter = field == QStringLiteral("center");
+      const bool ofInertia = field == QStringLiteral("inertia");
+      TypedMassValue& typed = ofInertia ? typedInertia : ofCenter ? typedCenter : typedMass;
+      typed.problem =
+          forms::sentence(modelMessage(entry.toObject().value(QStringLiteral("message")).toString()));
+      typed.wrong = ofInertia ? inertiaFields : ofCenter ? centerFields : massFields;
+    }
+    // In words under each value, its fields marked, OK disabled until all
+    // are right; a number still to be given is no error.
+    QStringList problems;
+    std::set<QLineEdit*> wrong;
+    const auto show = [&problems, &wrong](QLabel* label, const TypedMassValue& typed) {
+      label->setText(typed.problem);
+      label->setVisible(!typed.problem.isEmpty());
+      if (!typed.problem.isEmpty()) {
+        problems << typed.problem;
+      }
+      wrong.insert(typed.wrong.begin(), typed.wrong.end());
+    };
+    show(massWrong, typedMass);
+    show(centerWrong, typedCenter);
+    show(inertiaWrong, typedInertia);
+    problem->hide();
+    for (QLineEdit* field : marked) {
+      if (wrong.count(field) == 0) {
+        markExpressionRange(field, -1, -1);
+      }
+    }
+    for (QLineEdit* field : wrong) {
+      markExpressionRange(field, 0, static_cast<int>(field->text().size()));
+    }
+    marked = wrong;
+    ok->setEnabled(typedMass.whole() && typedCenter.whole() && typedInertia.whole());
+    // Room for the words: the dialog grows, and never shrinks by itself.
+    if (dialog.isVisible()) {
+      layout->activate();
+      const int needed = layout->totalHeightForWidth(dialog.width());
+      if (needed > dialog.height()) {
+        dialog.resize(dialog.width(), needed);
+      }
+    }
+    QStringList markedNames;
+    for (const std::vector<QLineEdit*>& fields : {massFields, centerFields, inertiaFields}) {
+      for (QLineEdit* field : fields) {
+        if (wrong.count(field) > 0 && !field->text().isEmpty()) {
+          markedNames << field->accessibleName();
+        }
+      }
+    }
+    const QString found = problems.isEmpty()
+                              ? QStringLiteral("none")
+                              : QStringLiteral("%1 (marked %2)")
+                                    .arg(problems.join(QLatin1Char(' ')), markedNames.join(QStringLiteral(", ")));
+    const QString state = QStringLiteral("%1; OK %2")
+                              .arg(found, ok->isEnabled() ? QStringLiteral("enabled") : QStringLiteral("disabled"));
+    if (state != logged) {
+      logged = state;
+      qDebug().noquote() << QStringLiteral("Override Mass Properties problem: %1").arg(state);
+    }
+  };
+  check();
+  // Filling the fields again changes many at once: checked when all are in.
+  bool filling = false;
+  const auto changed = [&check, &filling] {
+    if (!filling) {
+      check();
+    }
+  };
+  for (const std::vector<QLineEdit*>& fields : {massFields, centerFields, inertiaFields}) {
+    for (QLineEdit* field : fields) {
+      QObject::connect(field, &QLineEdit::textChanged, &dialog, changed);
+    }
+  }
+  QObject::connect(unit, &QComboBox::currentIndexChanged, &dialog, changed);
+  for (QCheckBox* box : {centerCheck, inertiaCheck}) {
+    QObject::connect(box, &QCheckBox::toggled, &dialog, [enableFields, changed] {
+      enableFields();
+      changed();
+    });
+  }
+  if (only != nullptr) {
+    QObject::connect(only, &QRadioButton::toggled, &dialog, [&filling, &check, fill] {
+      filling = true;
+      fill();
+      filling = false;
+      check();
+    });
+  }
+
+  bool taken = false;
+  QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+  QObject::connect(buttons, &QDialogButtonBox::accepted, &dialog, [&] {
+    QJsonObject command = massTargetFields(targets, only != nullptr && only->isChecked());
+    command.insert(QStringLiteral("cmd"), QStringLiteral("override_mass_properties"));
+    for (auto value = values.constBegin(); value != values.constEnd(); ++value) {
+      command.insert(value.key(), value.value());
+    }
+    qDebug().noquote() << QStringLiteral("Override Mass Properties: %1")
+                              .arg(QString::fromUtf8(compactJson(command)));
+    if (host == nullptr) {
+      return;
+    }
+    if (!host->runCommand(command)) {
+      // The model's words: what is wrong with the values.
+      const QString error = host->lastError();
+      problem->setText(error.isEmpty() ? QObject::tr("Could not override the mass properties.")
+                                       : QObject::tr("Could not override the mass properties: %1.").arg(error));
+      problem->show();
+      return;
+    }
+    taken = true;
+    dialog.accept();
+  });
+  prepareModal(&dialog);
+  execDialog(&dialog);
+  return taken;
+}
+
+void presentProperties(const Inspection& result, QWidget* window, CommandHost* host, const QString& unit,
+                       const QJsonObject& request, const std::function<void()>& reopen) {
   qDebug().noquote() << QStringLiteral("Physical properties: %1").arg(result.log);
   const QString title = result.report.value(QStringLiteral("title")).toString(QObject::tr("Properties"));
   // What the window shows of the boxes and counts, as before (UI tests,
@@ -5765,7 +6346,9 @@ void presentProperties(const Inspection& result, QWidget* window, CommandHost* h
   contentLayout->setContentsMargins(4, 4, 4, 4);
   // Shows the values again in `units` (a Units choice).
   std::function<void()> refresh;
-  if (report->bodies.size() == 1) {
+  // One body alone shows its groups; a component's override over it
+  // (mitcad#5822) shows in the summary of the other layout.
+  if (report->bodies.size() == 1 && report->summary.overrides.empty()) {
     const auto showBody = [contentLayout, report, units] {
       clearPropertiesLayout(contentLayout);
       QString logged;
@@ -5925,12 +6508,92 @@ void presentProperties(const Inspection& result, QWidget* window, CommandHost* h
     }
     qDebug().noquote() << QStringLiteral("Properties copied: %1 line(s)").arg(text.count(QLatin1Char('\n')) + 1);
   });
+  // Mass property overrides (mitcad#5822): of the one body or component
+  // measured; the window opens again with the values the design gives
+  // then.
+  const MassTargets targets = massTargets(request, result.report.value(QStringLiteral("answer")).toObject());
+  bool measureAgain = false;
+  auto* overrideButton =
+      buttons->addButton(QObject::tr("Override Mass Properties…"), QDialogButtonBox::ActionRole);
+  overrideButton->setObjectName(QStringLiteral("propertiesOverrideMass"));
+  overrideButton->setAutoDefault(false);
+  overrideButton->setEnabled(host != nullptr && targets.valid());
+  overrideButton->setToolTip(
+      targets.valid() ? QObject::tr("Enter a measured mass, center of mass and moments of inertia") : targets.why);
+  QObject::connect(overrideButton, &QPushButton::clicked, &dialog, [&dialog, host, &targets, &measureAgain] {
+    if (overrideMassDialog(&dialog, host, targets)) {
+      measureAgain = true;
+      dialog.accept();
+    }
+  });
+  // Restore Automatic: the override of what the window measures (an
+  // occurrence's own before its definition's) goes; the material stays.
+  QJsonObject restore;
+  if (!targets.body.isEmpty() && !targets.bodyStored.isEmpty()) {
+    restore = massTargetFields(targets, false);
+  } else if (!targets.occurrenceStored.isEmpty()) {
+    restore = massTargetFields(targets, true);
+  } else if (!targets.component.isEmpty() && !targets.componentStored.isEmpty()) {
+    restore = massTargetFields(targets, false);
+  }
+  auto* automatic = buttons->addButton(QObject::tr("Restore Automatic"), QDialogButtonBox::ActionRole);
+  automatic->setObjectName(QStringLiteral("propertiesRestoreMass"));
+  automatic->setAutoDefault(false);
+  automatic->setEnabled(host != nullptr && !restore.isEmpty());
+  automatic->setToolTip(QObject::tr("Use the mass, center and moments calculated from the geometry and material"));
+  QObject::connect(automatic, &QPushButton::clicked, &dialog, [&dialog, host, restore, &measureAgain] {
+    QJsonObject command = restore;
+    command.insert(QStringLiteral("cmd"), QStringLiteral("restore_mass_properties"));
+    qDebug().noquote() << QStringLiteral("Restore Automatic: %1").arg(QString::fromUtf8(compactJson(command)));
+    if (host != nullptr && host->runCommand(command)) {
+      measureAgain = true;
+      dialog.accept();
+    }
+  });
   QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
   layout->addWidget(buttons);
   prepareModal(&dialog);
   execDialog(&dialog);
   if (host != nullptr) {
     host->hoverNoticePlaces(QStringLiteral("properties"), QJsonArray(), std::vector<BodyDisplay>());
+  }
+  if (measureAgain && reopen) {
+    reopen();
+  }
+}
+
+// Measures `request` and shows the window; once a mass override or its
+// restore changed what it shows (mitcad#5822), it measures and opens again
+// when the model is idle.
+void inspectProperties(const CommandContext& context, QWidget* window, const QJsonObject& request) {
+  // Lengths in the design's unit (mitcad#1816).
+  const QString unit = context.lengthUnit();
+  auto* host = dynamic_cast<CommandHost*>(const_cast<CommandContext*>(&context));
+  const CommandContext* again = &context;
+  const std::function<void()> reopen = [again, window, request, host] {
+    if (host != nullptr) {
+      host->whenIdle(window, [again, window, request] { inspectProperties(*again, window, request); });
+    } else {
+      inspectProperties(*again, window, request);
+    }
+  };
+  if (host && host->asynchronousCommands()) {
+    host->modelInspectionAsync(QObject::tr("Physical Properties"), window,
+        [request](const Document& document) {
+          return propertiesInspection(parseObject(document.query(rustStr(compactJson(request)))));
+        }, [window, host, unit, request, reopen](const Inspection& result, const CommandHost::AsyncResult& outcome) {
+          if (outcome.succeeded()) {
+            presentProperties(result, window, host, unit, request, reopen);
+          } else if (!outcome.cancelled) {
+            qWarning().noquote() << "Physical properties:" << outcome.error;
+          }
+        });
+    return;
+  }
+  try {
+    presentProperties(propertiesInspection(context.queryObject(request)), window, host, unit, request, reopen);
+  } catch (const std::exception& e) {
+    qWarning().noquote() << "Physical properties:" << e.what();
   }
 }
 
@@ -5970,27 +6633,7 @@ void showProperties(const CommandContext& context, QWidget* window, const Select
   if (!components.isEmpty()) {
     request.insert(QStringLiteral("components"), components);
   }
-  // Lengths in the design's unit (mitcad#1816).
-  const QString unit = context.lengthUnit();
-  auto* host = dynamic_cast<CommandHost*>(const_cast<CommandContext*>(&context));
-  if (host && host->asynchronousCommands()) {
-    host->modelInspectionAsync(QObject::tr("Physical Properties"), window,
-        [request](const Document& document) {
-          return propertiesInspection(parseObject(document.query(rustStr(compactJson(request)))));
-        }, [window, host, unit](const Inspection& result, const CommandHost::AsyncResult& outcome) {
-          if (outcome.succeeded()) {
-            presentProperties(result, window, host, unit);
-          } else if (!outcome.cancelled) {
-            qWarning().noquote() << "Physical properties:" << outcome.error;
-          }
-        });
-    return;
-  }
-  try {
-    presentProperties(propertiesInspection(context.queryObject(request)), window, host, unit);
-  } catch (const std::exception& e) {
-    qWarning().noquote() << "Physical properties:" << e.what();
-  }
+  inspectProperties(context, window, request);
 }
 
 // ---------------------------------------------------------------------------
@@ -6594,6 +7237,8 @@ void registerInspectCommands(CommandRegistry& registry, const CommandContext& co
   // The feature Measure's Make Parameter… adds, edited from the timeline
   // (mitcad#4708).
   registry.add(measuredParameterCommand());
+  // Surface Type Analysis (mitcad#5960).
+  registry.add(surfaceTypeAnalysisCommand(context));
 
   CommandDef properties;
   properties.id = QStringLiteral("inspect.properties");
@@ -6602,7 +7247,8 @@ void registerInspectCommands(CommandRegistry& registry, const CommandContext& co
   properties.tooltip = QObject::tr("Mass, volume, size and counts of the selected bodies or components");
   properties.kind = CommandDef::Kind::Action;
   properties.keywords = {QStringLiteral("mass"), QStringLiteral("weight"), QStringLiteral("center of mass"),
-                         QStringLiteral("inertia")};
+                         QStringLiteral("inertia"), QStringLiteral("mass properties"),
+                         QStringLiteral("override mass")};
   properties.enabled = [&context] { return hasBodies(context); };
   properties.run = [&context, window, selection] { showProperties(context, window, selection()); };
   registry.add(properties);

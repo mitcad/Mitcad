@@ -164,7 +164,7 @@ mark
 click-logged '^Ribbon tab ASSEMBLY at '
 wait-log '^Ribbon tab shown: ASSEMBLY$'
 wait-idle
-command tools.preferences.display
+command tools.preferences.appearance
 focus-dialog '^(Preferences|Settings)$'
 focus-widget preferencesCompactView
 key Space
@@ -196,7 +196,7 @@ wait-idle
 window-resize 1560 900
 wait-idle
 mark
-command tools.preferences.display
+command tools.preferences.appearance
 focus-dialog '^(Preferences|Settings)$'
 focus-widget preferencesCompactView
 key Space

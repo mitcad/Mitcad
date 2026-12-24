@@ -3,10 +3,10 @@
 # Floating layout, on tools/ui-scripts/timeline-history-list.json (Sketch1,
 # Base, Plane1, the group Posts of Post and Cap; the marker at the end):
 #   0. The default: the strip at the bottom.
-#   1. Preferences › Display › Timeline: History list. The timeline's card
-#      goes under the Browser's in the left column, with a split between
-#      them; the rows name the items in timeline order, the first at the
-#      top, the group a folder row with its features under it.
+#   1. Preferences › Browser and Timeline › Timeline: History list. The
+#      timeline's card goes under the Browser's in the left column, with a
+#      split between them; the rows name the items in timeline order, the
+#      first at the top, the group a folder row with its features under it.
 #   2. The marker dragged up between Plane1 and the group: the model rolls
 #      back to 3 of 5, the group's features rolled back.
 #      2b. Stepped drags up to Sketch1 and down to Plane1 again
@@ -34,7 +34,7 @@ capture rootX '^Browser Root at (-?[0-9]+),'
 
 # 1. The History list under the Browser.
 mark
-command tools.preferences.display
+command tools.preferences.browser
 focus-dialog '^(Preferences|Settings)$'
 qt-choice timelinePresentation 'History list'
 key Return
@@ -154,7 +154,7 @@ wait-idle
 
 # 6. The strip again.
 mark
-command tools.preferences.display
+command tools.preferences.browser
 focus-dialog '^(Preferences|Settings)$'
 qt-choice timelinePresentation 'Strip'
 key Return

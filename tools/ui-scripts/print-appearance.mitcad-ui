@@ -1,0 +1,117 @@
+# SPDX-License-Identifier: MIT
+# The Print Appearance card (mitcad#6169, app/COMMANDS.md "Print
+# Appearance") on the design print-appearance.json makes: Body1 (F1.b0), a
+# box with a hole through its top, 7 faces, in an appearance whose height
+# image is 0.5 mm high.
+#   1. The body picked in the Browser takes all its faces: the depth offered
+#      is the appearance's, the relief shows on the top and the four sides
+#      while the hole and the face on the print bed stay smooth.
+#   2. A click on the top takes it out of them.
+#   3. Exclude: Holes off, and the hole gets relief too.
+#   4. Depth 0.8 mm, OK: the setting is on the body in one undo step, no
+#      step of the timeline.
+#   5. The body's Make card says so and opens the card again: the values,
+#      the picks and the boxes are the ones given; Cancel changes nothing.
+#   6. Undo takes the setting away.
+# MITCAD_TEST_PICTURE names the pictures of the card and the relief.
+# Run by tools/ui-print-appearance-test.sh (Linux, Floating and Docked) and
+# tools/ui-windows-print-appearance-test.ps1.
+expect-ever 'View area'
+wait-idle
+window-resize 1280 860
+focus-main
+command view.iso
+wait-idle 30
+command view.fit
+wait-idle 30
+workspace MAKE
+click-logged '^Ribbon tab MAKE_PRINT at '
+wait-log '^Ribbon tab shown: MAKE_PRINT$'
+
+# 1. All faces of the body.
+mark
+command make.print_appearance
+wait-log '^Command Print Appearance started' 30
+wait-log '^Panel Print Appearance message: hint: Select bodies or faces that show an appearance[.]$' 30
+wait-idle 30
+mark
+click-logged '^Browser Root/Bodies/Body1 at '
+wait-log '^Print Appearance Faces: 1 body ' 30
+wait-log '^Print Appearance: depth 0[.]50* mm from the appearance$' 60
+wait-log '^Inspect Print Appearance: relief on 5 of 7 faces, 2 left out, 0 curved, 0 without an image, 0 flat; [1-9][0-9]* triangles; kinds holes 1, print_bed_face 1$' 60
+wait-log '^Print overlay: .*, relief [1-9][0-9]* triangle[(]s[)]' 60
+wait-idle 60
+expect-input-text depth '^0[.]50* mm$'
+expect-input-text detail '^0[.]40* mm$'
+screenshot '${MITCAD_TEST_PICTURE}-relief.png'
+
+# 2. The top out of them.
+mark
+click-pick 'face F1[.]b0/F1:top at'
+wait-log '^Print Appearance Faces: ' 30
+wait-log '^Inspect Print Appearance: relief on 4 of 6 faces, 2 left out, ' 60
+wait-idle 60
+
+# 3. The hole too.
+mark
+button '^Exclude$' headingButton_holes
+wait-log '^Panel Print Appearance section Exclude shown$' 10
+wait-idle 30
+mark
+click-logged '^Panel Print Appearance input holes at '
+wait-log '^Print Appearance: Holes = off$' 20
+wait-log '^Inspect Print Appearance: relief on 5 of 6 faces, 1 left out, ' 60
+wait-log '^Print overlay: .*, relief [1-9][0-9]* triangle[(]s[)]' 60
+wait-idle 60
+screenshot '${MITCAD_TEST_PICTURE}-exclude.png'
+
+# 4. Depth and OK.
+mark
+type-in '^Panel Print Appearance input depth at ' '0.8 mm'
+wait-log '^Print Appearance Depth: 0[.]8 mm = ' 20
+wait-log '^Inspect Print Appearance: relief on 5 of 6 faces, 1 left out, ' 60
+wait-idle 60
+capture-undo-depth set
+mark
+click-logged '^Panel Print Appearance OK at '
+wait-log '^Print appearance: depth 0[.]8 mm, detail 0[.]4 mm, F1[.]b0 all but 1 face[(]s[)], exclude threads machine_elements fits_and_joints print_bed_face$' 60
+wait-log '^Done Print Appearance$' 60
+wait-idle 60
+expect-undo-depth ${set} 1
+expect-model-text '{"query":"bodies"}' 0.print_appearance.depth '^(0[.]8|0[.]80{6,}[0-9]*)$'
+expect-model-text '{"query":"bodies"}' 0.print_appearance.scope '^all_but$'
+expect-model-text '{"query":"bodies"}' 0.print_appearance.faces.0 '^F1:top$'
+expect-model-text '{"query":"bodies"}' 0.print_appearance.faces.1 '^null$'
+expect-model-text '{"query":"timeline"}' features.2.name '^null$'
+
+# 5. Opened again from the body's Make card.
+mark
+click-logged '^Browser Root/Bodies/Body1 at '
+wait-log '^Make card: Body1: .*; print appearance: 0[.]80* mm' 30
+wait-log '^Make card print appearance at [0-9]+,[0-9]+$' 30
+wait-idle 30
+mark
+# The row is below the fold where the card is taller than its place and
+# scrolls; the place logged is the one before the scroll.
+reveal-widget makeCardPrintAppearance
+button '^0[.]80* mm deep$' makeCardPrintAppearance
+wait-log '^Make card print appearance: Body1$' 30
+wait-log '^Command Print Appearance started' 30
+wait-log '^Inspect Print Appearance: relief on 5 of 6 faces, 1 left out, ' 60
+wait-idle 60
+expect-input-text depth '^0[.]80* mm$'
+expect-input-text detail '^0[.]40* mm$'
+mark
+click-logged '^Panel Print Appearance Cancel at '
+wait-log '^Command Print Appearance cancelled' 30
+wait-log '^Print overlay: none' 30
+wait-idle 30
+expect-undo-depth ${set} 1
+
+# 6. Undo.
+mark
+command edit.undo
+wait-log '^Undo: ' 20
+wait-idle 30
+expect-model-text '{"query":"bodies"}' 0.print_appearance '^null$'
+expect-never 'Recompute failed|The document was read while a job computes it|TestDriver: FAIL'

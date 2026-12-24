@@ -7,7 +7,9 @@
 // (Translate's arrow pair at the objects' middle, whose drag sets X and Y
 // Distance, snapping as a drawing tool's point does; Rectangular Pattern's
 // arrows at its first copies along its two directions, whose drags set
-// Spacing and Spacing 2 in the grid's steps, mitcad#1640).
+// Spacing and Spacing 2 in the grid's steps, mitcad#1640), and a click on a
+// dimension that puts its parameter's name into the panel's value field
+// with the keyboard (mitcad#5999).
 #include "SketchController.hpp"
 
 #include <algorithm>
@@ -293,10 +295,10 @@ bool SketchController::snapPickEvent(QEvent* event) {
       // A drag from the press: the view's (a window, an orbit), from where
       // it was pressed.
       m_snapPressed = false;
-      QMouseEvent press(QEvent::MouseButtonPress, m_snapPress, m_viewer.mapToGlobal(m_snapPress), Qt::LeftButton,
+      QMouseEvent press(QEvent::MouseButtonPress, m_snapPress, m_viewer.viewWidget().mapToGlobal(m_snapPress), Qt::LeftButton,
                         Qt::LeftButton, e->modifiers());
       m_forwarding = true;
-      QCoreApplication::sendEvent(&m_viewer, &press);
+      QCoreApplication::sendEvent(&m_viewer.viewWidget(), &press);
       m_forwarding = false;
       return false;
     }
@@ -520,6 +522,10 @@ void SketchController::endCommandPicks() {
   m_handleBase.clear();
   m_handleDrop.reset();
   m_pickSnaps.clear();
+  // A dimension highlighted for a value field (mitcad#5999) is not the
+  // next command's, nor sketch mode's.
+  endDimensionInsert();
+  m_insertPressed = false;
   if (snapped && !m_tool) {
     m_snap = Snap();
     m_viewer.setSketchSnapping(false);
@@ -686,8 +692,8 @@ bool SketchController::commandPointerEvent(QEvent* event) {
     // view's from then on, also when a panel's field had the keyboard
     // and the press did not move it (Qt moves it only for the system's
     // own clicks).
-    if (taken && !m_viewer.hasFocus()) {
-      m_viewer.setFocus(Qt::MouseFocusReason);
+    if (taken && !m_viewer.viewWidget().hasFocus()) {
+      m_viewer.viewWidget().setFocus(Qt::MouseFocusReason);
     }
   } else if (type == QEvent::MouseButtonRelease) {
     m_pointerPressed = false;
@@ -702,6 +708,99 @@ bool SketchController::commandPointerEvent(QEvent* event) {
 void SketchController::commandGuidesChanged() {
   if (isActive()) {
     m_overlay->update();
+  }
+}
+
+// A dimension's name into the value field of a command's panel
+// (mitcad#5999): as the sketch's own dimension value editor takes a click
+// on another dimension (mitcad#231), and as a feature panel's labels over
+// other sketches do (mitcad#250).
+bool SketchController::dimensionInsertEvent(QEvent* event) {
+  const QEvent::Type type = event->type();
+  if (type == QEvent::Leave) {
+    endDimensionInsert();
+    return false;
+  }
+  if (type != QEvent::MouseMove && type != QEvent::MouseButtonPress && type != QEvent::MouseButtonRelease &&
+      type != QEvent::MouseButtonDblClick) {
+    return false;
+  }
+  const auto* e = static_cast<const QMouseEvent*>(event);
+  // The rest of a press that inserted (or found no parameter): not the
+  // view's, so that it neither picks nor drags.
+  if (m_insertPressed) {
+    if (type == QEvent::MouseButtonRelease && e->button() == Qt::LeftButton) {
+      m_insertPressed = false;
+      return true;
+    }
+    if (type == QEvent::MouseMove && (e->buttons() & Qt::LeftButton) != 0) {
+      return true;
+    }
+    if (type == QEvent::MouseMove) {
+      m_insertPressed = false; // its release went elsewhere
+    }
+  }
+  if (type == QEvent::MouseButtonRelease || !m_host.sketchDimensionsInsertable() ||
+      m_viewer.isOnOrientationCube(e->position())) {
+    if (type != QEvent::MouseButtonRelease) {
+      endDimensionInsert();
+    }
+    return false;
+  }
+  const SketchOverlay::Hit hit = m_overlay->hitTest(e->position());
+  const bool onDimension = hit.kind == SketchOverlay::Hit::Kind::Dimension;
+  const DimensionData* d = onDimension ? m_model.dimension(hit.id) : nullptr;
+  const QString parameter = d != nullptr ? d->parameter : QString();
+  if (type == QEvent::MouseMove) {
+    if (e->buttons() != Qt::MouseButtons()) {
+      // The view's drag (an orbit, a pan, a window).
+      endDimensionInsert();
+      return false;
+    }
+    // One with a parameter shows that a click takes it; the tooltip with
+    // its name tells equal values apart (also a driven one's, which says
+    // it is driven).
+    setDimensionInsertHover(parameter.isEmpty() ? QString() : hit.id);
+    if (onDimension || m_insertTooltip) {
+      m_insertTooltip = onDimension;
+      showDimensionTooltip(onDimension ? hit.id : QString(), e->position(), hit.area);
+    }
+    return false;
+  }
+  if (e->button() != Qt::LeftButton || !onDimension) {
+    return false;
+  }
+  m_insertPressed = true;
+  if (type == QEvent::MouseButtonPress) {
+    // The view's picks of earlier clicks first, in the order of the clicks
+    // (mitcad#488).
+    m_host.deliverPendingPicks();
+    if (parameter.isEmpty()) {
+      qDebug().noquote() << QStringLiteral("Sketch dimension %1 has no parameter to insert").arg(hit.id);
+    } else if (!m_host.insertSketchDimension(hit.id, parameter)) {
+      qDebug().noquote() << QStringLiteral("Sketch dimension %1 not inserted").arg(hit.id);
+    }
+  }
+  // A double-click's second press inserts no second name.
+  return true;
+}
+
+void SketchController::setDimensionInsertHover(const QString& dimension) {
+  if (dimension == m_insertHover) {
+    return;
+  }
+  m_insertHover = dimension;
+  setHoverAnnotation(dimension);
+  // For UI tests: "Sketch dimension for the panel's field hovered: k3".
+  qDebug().noquote() << QStringLiteral("Sketch dimension for the panel's field hovered: %1")
+                            .arg(dimension.isEmpty() ? QStringLiteral("none") : dimension);
+}
+
+void SketchController::endDimensionInsert() {
+  setDimensionInsertHover(QString());
+  if (m_insertTooltip) {
+    m_insertTooltip = false;
+    showDimensionTooltip(QString(), QPointF());
   }
 }
 

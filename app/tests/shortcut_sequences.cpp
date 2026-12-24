@@ -274,6 +274,18 @@ void settingsTests() {
           QStringList{QStringLiteral("E (Extrude) is the start of E, X (Line) in the 3D view. Change one of them.")});
     CHECK(registry.effectiveShortcuts(QStringLiteral("x.line")).isEmpty());
     CHECK(registry.effectiveShortcuts(QStringLiteral("solid.extrude")) == QList<QKeySequence>{QKeySequence(Qt::Key_E)});
+    // The command a key belongs to (mitcad#6104): with the keys that work
+    // now, in the contexts asked, and only one that is accepted.
+    const auto any = [](const mitcad::CommandDef&) { return true; };
+    const auto none = [](const mitcad::CommandDef&) { return false; };
+    const QKeySequence e(Qt::Key_E);
+    const mitcad::CommandDef* found = registry.commandWithShortcut(e, mitcad::ModelShortcutContext, any);
+    CHECK(found != nullptr && found->id == QStringLiteral("solid.extrude"));
+    CHECK(registry.commandWithShortcut(e, mitcad::ModelShortcutContext, none) == nullptr);
+    CHECK(registry.commandWithShortcut(e, 0u, any) == nullptr);
+    CHECK(registry.commandWithShortcut(QKeySequence(Qt::Key_Return), mitcad::ModelShortcutContext, any) == nullptr);
+    CHECK(registry.commandWithShortcut(QKeySequence(QStringLiteral("E, X"), QKeySequence::PortableText),
+                                       mitcad::ModelShortcutContext, any) == nullptr);
   }
 }
 

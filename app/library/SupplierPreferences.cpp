@@ -2,6 +2,7 @@
 #include "SupplierPreferences.hpp"
 
 #include <algorithm>
+#include <utility>
 
 #include <QComboBox>
 #include <QFormLayout>
@@ -33,7 +34,7 @@ SupplierPreferencesBox::SupplierPreferencesBox(QWidget* parent)
 #else
     : QGroupBox(tr("Suppliers"), parent),
 #endif
-      m_list(supplierShops()), m_settings(ShopSettings::load()) {
+      m_list(supplierShops()), m_settings(ShopSettings::load()), m_own(ownPartSuppliers()) {
   auto* form = new QFormLayout(this);
   m_region = new QComboBox;
   m_region->setObjectName(QStringLiteral("supplierRegion"));
@@ -48,6 +49,11 @@ SupplierPreferencesBox::SupplierPreferencesBox(QWidget* parent)
     m_region->addItem(m_settings.region, m_settings.region);
   }
   m_region->setCurrentIndex(std::max(0, m_region->findData(m_settings.region)));
+  QStringList regions;
+  for (int i = 0; i < m_region->count(); ++i) {
+    regions << m_region->itemText(i);
+  }
+  qDebug().noquote() << QStringLiteral("Preferences: supplier regions %1").arg(regions.join(QStringLiteral(", ")));
   form->addRow(tr("&Region:"), m_region);
   m_shops = new QListWidget;
   m_shops->setObjectName(QStringLiteral("supplierShops"));
@@ -58,7 +64,8 @@ SupplierPreferencesBox::SupplierPreferencesBox(QWidget* parent)
   form->addRow(tr("&Shops you buy from:"), m_shops);
   auto* note = new QLabel(tr("The suppliers' part numbers of library components link to their product pages in "
                              "the region's shops. The Supplier filters of the component picker and the size "
-                             "choosers start with the shops checked; with none checked they start with All."));
+                             "choosers start with the shops checked; with none checked they start with All. The "
+                             "suppliers of My Part Numbers can be checked in every region."));
   note->setWordWrap(true);
   form->addRow(note);
   fillShops();
@@ -86,10 +93,30 @@ void SupplierPreferencesBox::fillShops() {
     item->setCheckState(checked.contains(shop.supplier, Qt::CaseInsensitive) ? Qt::Checked : Qt::Unchecked);
     m_shops->addItem(item);
   }
+  // The suppliers of the user's own list (mitcad#6168) sell in any region.
+  for (const OwnPartSupplier& own : std::as_const(m_own)) {
+    const bool listed = std::any_of(shops.cbegin(), shops.cend(), [&own](const RegionShop& shop) {
+      return shop.supplier.compare(own.id, Qt::CaseInsensitive) == 0;
+    });
+    if (listed) {
+      continue;
+    }
+    auto* item = new QListWidgetItem(tr("%1 (My Part Numbers)").arg(own.name));
+    item->setData(kSupplierRole, own.id);
+    item->setFlags(Qt::ItemIsEnabled | Qt::ItemIsSelectable | Qt::ItemIsUserCheckable);
+    item->setCheckState(checked.contains(own.id, Qt::CaseInsensitive) ? Qt::Checked : Qt::Unchecked);
+    m_shops->addItem(item);
+  }
   if (m_shops->count() > 0) {
     m_shops->setCurrentRow(0);
   }
-  m_shops->setEnabled(!shops.isEmpty());
+  m_shops->setEnabled(m_shops->count() > 0);
+}
+
+void SupplierPreferencesBox::refreshShops() {
+  m_own = ownPartSuppliers();
+  fillShops();
+  emit changed();
 }
 
 ShopSettings SupplierPreferencesBox::chosen() const {

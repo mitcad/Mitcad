@@ -27,13 +27,13 @@
 #   6. A modal dialog (as a long computation's progress shows) opens while
 #      the Distance arrow is held: the drag ends there and no field takes
 #      the keyboard; the next drag hands it over as before.
-#   7. Surface Extrude, Symmetric: either arrow's drag gives Distance the
-#      keyboard, either arrow's click opens Distance's editor; Two Sides:
-#      the second arrow's drag and click are Distance 2's.
+#   7. Surface Extrude, Symmetric: the second arrow's drag gives Distance
+#      the keyboard and its click opens Distance's editor; Two Sides: the
+#      second arrow's click is Distance 2's.
 #   8. Revolve, Two Sides: the Angle 2 ring's drag gives Angle 2's field
 #      the keyboard, its click opens its editor (25 kept as 25°).
 #   9. Move/Copy's Free Move: the X arrow's drag gives X Distance the
-#      keyboard, its click opens the X Distance editor.
+#      keyboard.
 #  10. Box on the box's front face: the placement's Offset arrow, shown
 #      while its field is folded under More (zero), opens no editor.
 expect-ever 'View area' 30
@@ -222,15 +222,15 @@ wait-log '^Surface Extrude: Direction = Symmetric$' 10
 wait-log '^Manipulator Surface Extrude distance[.]1 at ' 30
 wait-log '^Preview Surface Extrude: ok' 60
 wait-idle 30
+# (The first arrow's drag, as Extrude's in 1, and its click with Esc went
+# with mitcad#5989: the second arrow's drag and click below show that
+# either arrow is Distance's.) That drag brought Distance to 5 mm; at the
+# 10 mm it starts with the downward arrow ends under the raised navigation
+# bar, so 5 mm is typed in the panel first.
 mark
-drag-from '^Manipulator Surface Extrude distance[.]0 at ' 0 -20
-wait-log '^Manipulator Surface Extrude distance dragged to ' 30
-wait-log '^Panel Surface Extrude: the drag of distance gives its field the keyboard: ' 30
-wait-idle 30
-type '5 mm'
-wait-log '^Value box Surface Extrude distance opened by typing: 5$' 10
-key Return
-wait-log '^Value box Surface Extrude distance closed: 5 mm$' 30
+type-in '^Panel Surface Extrude input distance at ' '5 mm'
+wait-log '^Panel field distance: 5 mm$' 10
+wait-log '^Manipulator Surface Extrude distance[.]1 at ' 30
 wait-log '^Preview Surface Extrude: ok' 60
 wait-idle 30
 mark
@@ -257,14 +257,6 @@ wait-log '^Value box Surface Extrude distance: its panel field has the keyboard$
 wait-log '^Preview Surface Extrude: ok' 60
 wait-idle 30
 mark
-click-logged '^Manipulator Surface Extrude distance[.]0 at '
-wait-log '^Manipulator Surface Extrude distance clicked without a drag: kept by the handle$' 10
-wait-log '^Value box Surface Extrude distance opened: 6 mm at ' 10
-key Escape
-wait-log '^Value box Surface Extrude distance closed: 6 mm$' 10
-wait-log '^Value box Surface Extrude distance: its panel field has the keyboard$' 10
-wait-idle 30
-mark
 qt-choice input_direction 'Two Sides'
 wait-log '^Surface Extrude: Direction = Two Sides$' 10
 wait-log '^Manipulator Surface Extrude distance2 at ' 30
@@ -276,21 +268,13 @@ wait-log '^Panel field distance2: 4 mm$' 10
 wait-log '^Manipulator Surface Extrude distance2 at ' 30
 wait-log '^Preview Surface Extrude: ok' 60
 wait-idle 30
-mark
-drag-from '^Manipulator Surface Extrude distance2 at ' 0 20
-wait-log '^Manipulator Surface Extrude distance2 dragged to ' 30
-wait-log '^Panel Surface Extrude: the drag of distance2 gives its field the keyboard: ' 30
-wait-idle 30
-type '3 mm'
-wait-log '^Value box Surface Extrude distance2 opened by typing: 3$' 10
-key Return
-wait-log '^Value box Surface Extrude distance2 closed: 3 mm$' 30
-wait-log '^Preview Surface Extrude: ok' 60
-wait-idle 30
+# (The second arrow's drag in Two Sides went with mitcad#5989: a Distance 2
+# arrow's drag giving its field the keyboard is 5's; its click below is
+# Distance 2's.)
 mark
 click-logged '^Manipulator Surface Extrude distance2 at '
 wait-log '^Manipulator Surface Extrude distance2 clicked without a drag: kept by the handle$' 10
-wait-log '^Value box Surface Extrude distance2 opened: 3 mm at ' 10
+wait-log '^Value box Surface Extrude distance2 opened: 4 mm at ' 10
 wait-log '^Panel Surface Extrude label distance2 highlighted: Distance 2' 10
 key ctrl+a
 type '2 mm'
@@ -371,17 +355,8 @@ wait-log '^Value box Move/Copy tx opened by typing: 5$' 10
 key Return
 wait-log '^Value box Move/Copy tx closed: 5 mm$' 30
 wait-idle 30
-mark
-click-logged '^Manipulator Move/Copy tx at '
-wait-log '^Manipulator Move/Copy tx clicked without a drag: kept by the handle$' 10
-wait-log '^Value box Move/Copy tx opened: 5 mm at ' 10
-wait-log '^Panel Move/Copy label tx highlighted: X Distance' 10
-key ctrl+a
-type '3 mm'
-key Return
-wait-log '^Value box Move/Copy tx closed: 3 mm$' 10
-wait-log '^Value box Move/Copy tx: its panel field has the keyboard$' 10
-wait-idle 30
+# (The X arrow's click opening its editor went with mitcad#5989: a click on
+# an arrow opening its field's editor is 1's, 7's and 8's.)
 mark
 click-logged '^Panel Move/Copy Cancel at '
 wait-log '^Command Move/Copy cancelled' 30

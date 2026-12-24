@@ -443,6 +443,7 @@ fn a_small_frame_of_posts_beams_joists_hangers_a_half_lap_and_screws() {
     assert_eq!(hung["kind"], "T");
     assert_eq!(hung["b"]["at"], "face_yn");
     // Hangers: fitted by the joist's section, two screws each.
+    let mut hangers: Vec<String> = Vec::new();
     for m in &members {
         let j = junction_of(&doc, m, &b1);
         let hanger = command(
@@ -452,8 +453,28 @@ fn a_small_frame_of_posts_beams_joists_hangers_a_half_lap_and_screws() {
         .unwrap();
         assert_eq!(hanger["adds"].as_array().unwrap().len(), 2, "{hanger}");
         assert_eq!(hanger["warnings"], json!([]), "{hanger}");
+        hangers.push(hanger["component"].as_str().unwrap().to_owned());
     }
     all_ok(&doc);
+    // One's screws taken off and put into it again where it is
+    // (mitcad#6316).
+    let screws_of = |doc: &Document<MockKernel>| {
+        parts_of(doc)
+            .iter()
+            .filter(|p| p["added_by"] == json!(hangers[0]))
+            .count()
+    };
+    for (on, count) in [(false, 0), (true, 2)] {
+        let answer = command(
+            &mut doc,
+            json!({"cmd": "build_edit", "component": hangers[0], "fasteners": on}),
+        )
+        .unwrap();
+        assert_eq!(answer["changed"], json!(["fasteners"]), "{answer}");
+        assert_eq!(answer.get("warnings"), None, "{answer}");
+        assert_eq!(screws_of(&doc), count, "{answer}");
+        all_ok(&doc);
+    }
     // A hanger for another section is refused.
     let post_corner = junction_of(&doc, &b2, &p3);
     let refused = command(

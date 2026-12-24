@@ -111,7 +111,7 @@ wait-log '^Timeline owner marks: none$'
 
 # 5. The History list.
 mark
-command tools.preferences.display
+command tools.preferences.browser
 focus-dialog '^(Preferences|Settings)$'
 qt-choice timelinePresentation 'History list'
 key Return
@@ -135,7 +135,7 @@ key Escape
 expect-selection 0 0
 wait-log '^Timeline owner marks: none$'
 mark
-command tools.preferences.display
+command tools.preferences.browser
 focus-dialog '^(Preferences|Settings)$'
 qt-choice timelinePresentation 'Strip'
 key Return

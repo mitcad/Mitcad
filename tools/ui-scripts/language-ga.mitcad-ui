@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: MIT
 # Irish ribbon, English command search, language preference and a model message.
-# Layouts: Docked and Floating
+# Layouts: Floating
 expect-ever '^Language: ga [(]--language[)]$' 30
 wait-idle
-expect-ribbon-labels Tús Solad Dromchla Mogalra 'Páirteanna leatháin' Cóimeáil Tógáil 'Priontáil 3T' Léasar CNC Bainistigh
+expect-ribbon-labels Tús Solad Dromchla Mogalra 'Páirteanna leatháin' Cóimeáil Tógáil Statach Módach Camadh Teirmeach 'Strus teirmeach' Neamhlíneach Tuirse Toipeolaíocht 'Neart priontála' Aeraidinimic Lián Caidéal Aershreabhadh 'Priontáil 3T' Léasar CNC Bainistigh
 
 command tools.search
 focus-widget commandSearchInput

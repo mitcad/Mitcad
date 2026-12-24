@@ -92,13 +92,18 @@ pub(super) fn view_review<K: Kernel>(
     let missing = match &view.scope {
         Some(scope) => review_def::new_placements(bodies, scope, live)
             .into_iter()
-            .filter(|p| !empty(p))
+            // What the view alone hides is not missing (mitcad#6258).
+            .filter(|p| !empty(p) && !view.hides(p.body, &p.path))
             .collect(),
         None => Vec::new(),
     };
     let assembly = doc.assembly();
     let mut gone: Vec<Gone> = Vec::new();
     for b in bodies {
+        // Hidden in the view, it is not missed when it is gone (mitcad#6258).
+        if view.hides_recorded(b) {
+            continue;
+        }
         if live.iter().any(|p| review_def::covers(b, p.body, &p.path)) {
             continue;
         }

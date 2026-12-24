@@ -48,13 +48,18 @@ QString PickSearchNotes::note(int count, qint64 totalMs, qint64 costliestMs, con
       .arg(costliest);
 }
 
-QString PickSearchNotes::viewPicks(qint64 selectorMs, int sightTests, qint64 sightMs, int sharedPicks) {
-  QString text = QStringLiteral(" (the selector's picks %1 ms, %2 edge sight tests in %3 ms")
-                     .arg(selectorMs)
-                     .arg(sightTests)
-                     .arg(sightMs);
-  if (sharedPicks > 0) {
-    text += QStringLiteral(", %1 pixels from the first search").arg(sharedPicks);
+QString PickSearchNotes::viewPicks(const ViewPicks& picks) {
+  QString text = QStringLiteral(" (the selector's picks %1 ms, of them %2 search trees built in %3 ms and the order "
+                                "of the items %4 ms, up to %5 items under a pixel, %6 edge sight tests in %7 ms")
+                     .arg(picks.selectorMs)
+                     .arg(picks.trees)
+                     .arg(picks.treesMs)
+                     .arg(picks.orderingMs)
+                     .arg(picks.mostUnderPixel)
+                     .arg(picks.sightTests)
+                     .arg(picks.sightMs);
+  if (picks.sharedPicks > 0) {
+    text += QStringLiteral(", %1 pixels from the first search").arg(picks.sharedPicks);
   }
   return text + QLatin1Char(')');
 }

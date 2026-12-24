@@ -15,7 +15,11 @@
 #   4. A Line step over the view, the first cell and the last cell in sight
 #      at the strip's right end (the list moved in from the window's edge):
 #      each reached the same way, a row hovered and selected.
-#   5. Sketch steps: Above the timeline: the steps over the view above the
+#   5. Timeline in Separate Window (mitcad#5878): the steps in the
+#      Timeline's own window, the Coincident step's list a tool window right
+#      above its cell, over the design window, reached the same way, its row
+#      highlighted and selected; the Timeline back in the design window.
+#   6. Sketch steps: Above the timeline: the steps over the view above the
 #      strip, the Coincident step reached the same way; In place of the
 #      timeline again.
 # tools/ui-sketch-item-list-test.sh checks each logged place of a list:
@@ -162,15 +166,65 @@ leave-widget sketchStepItems
 wait-log '^Sketch step hover list closed$' 10
 leave-widget sketchItemList
 wait-idle
+
+# 5. Timeline in Separate Window (mitcad#5878): the steps in the Timeline's
+#    own window, the Coincident step's list a tool window right above its
+#    cell, reaching out of that window over the design window. The pointer's
+#    places are that window's from here on (pointer-window), and the
+#    Coincident step is reached the same way: the gap pause keeps the list,
+#    its row highlights k111 and a click selects k111 alone. Then the
+#    Timeline back in the design window.
+mark
+command view.timeline_window
+wait-log '^Timeline in its own window: ' 10
+wait-log '^Sketch step s5 at ' 10
+wait-idle
+sleep 300
+pointer-window timelineWindow
+mark
+hover-logged '^Sketch step s5 at '
+wait-log '^Sketch step s5 hover list: [^:]+: k111 coincident$' 10
+wait-log '^Sketch step s5 hover list at .*, above its cell at ' 10
+wait-log '^Sketch step s5 hover list gap at ' 10
+wait-log '^Sketch step s5 hover list entry at ' 10
+wait-log '^Sketch step item k111 at ' 10
+wait-idle
+# Above the top of the Timeline's window: over the design window.
+capture listY '^Sketch step s5 hover list at -?[0-9]+,(-?[0-9]+) '
+expect-less ${listY} 0
+mark
+pointer-logged move '^Sketch step s5 at ' none 0 -6
+pointer-logged move '^Sketch step s5 hover list gap at ' none
+sleep 900
+pointer-logged move '^Sketch step s5 hover list entry at ' none
+sleep 200
+hover-logged '^Sketch step item k111 at '
+wait-log '^Sketch step item k111 hovered$' 10
+click-logged '^Sketch step item k111 at '
+wait-log '^Sketch step item k111 clicked$' 10
+wait-log '^Selected: 1 constraint \[constraint k111 of F1\]$' 10
+expect-selection 1 0
+expect-no-log '^Sketch step hover list closed$'
+expect-no-log '^Sketch step (?!s5 )s[0-9]+ hover list: '
+mark
+leave-widget sketchStepItems
+wait-log '^Sketch step hover list closed$' 10
+leave-widget sketchItemList
+wait-idle
+pointer-window design
+mark
+command view.timeline_window
+wait-log '^Timeline back in the design window$' 10
+wait-idle
 mark
 command sketch.finish
 wait-log '^Sketch finished' 10
 wait-log '^Timeline back in its place$' 10
 wait-idle
 
-# 5. Sketch steps: Above the timeline.
+# 6. Sketch steps: Above the timeline.
 mark
-command tools.preferences.display
+command tools.preferences.browser
 focus-dialog '^(Preferences|Settings)$'
 qt-choice sketchStepsPlace 'Above the timeline'
 key Return
@@ -213,7 +267,7 @@ wait-log '^Sketch finished' 10
 wait-log '^Sketch steps above the timeline: none$' 10
 wait-idle
 mark
-command tools.preferences.display
+command tools.preferences.browser
 focus-dialog '^(Preferences|Settings)$'
 qt-choice sketchStepsPlace 'In place of the timeline'
 key Return

@@ -231,6 +231,9 @@ signals:
   // A rename (in place) or a drag: a design or a folder moves.
   void moveRequested(const QString& root, const QString& from, const QString& to, bool folder);
   void deleteRequested(const QString& root, const QString& path, bool folder);
+  // Duplicate Design… of a design row (mitcad#6254): the window asks the
+  // copy's place and name and writes it.
+  void duplicateRequested(const QString& root, const QString& path);
   void versionHistoryRequested(const QString& root, const QString& path);
   void showInFolderRequested(const QString& folder);
   void projectSettingsRequested(const QString& root);

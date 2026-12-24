@@ -6,7 +6,8 @@
 //! the refusals, in words. A hub component's bore mating a shaft
 //! component's spline (mitcad#2708): its spaces on the shaft's teeth where
 //! the two are assembled, following the shaft's tooth count and the
-//! occurrences' moves, and the failures in words.
+//! occurrences' moves, and the failures in words; and the shaft's component
+//! not replaced by a link while the hub mates it (mitcad#6500).
 
 use serde_json::{Value, json};
 
@@ -418,6 +419,77 @@ fn failure(doc: &Document<MockKernel>, uid: FeatureUid) -> String {
         FeatureStatus::Failed(message) => message.agent_text().to_owned(),
         other => panic!("expected a failure, got {other:?}"),
     }
+}
+
+/// Save Component as Design of a shaft with Replace with a Link takes its
+/// spline out of this design: refused in words while a hub outside mates
+/// with it, and done once the hub's spline has its own sizes (mitcad#6500).
+#[test]
+fn a_shaft_is_not_replaced_by_a_link_while_a_hub_mates_its_spline() {
+    let dir = mitcad_model::testing::unique_temp_dir("6500-shaft-link");
+    let mut doc = Document::new(MockKernel::default());
+    // The shaft (O2) in a gearbox (O1), the hub (O3) beside the gearbox.
+    let (gearbox, _) = doc
+        .create_component(Some("Gearbox"), turned(0.0, 5.0), true)
+        .unwrap();
+    doc.create_component(Some("Shaft"), turned(90.0, 0.0), true)
+        .unwrap();
+    assert_eq!(
+        doc.assembly().occurrence(OccurrenceUid(2)).unwrap().parent,
+        gearbox
+    );
+    let (shaft, side) = bar(&mut doc, "shaft_d", "62.5 mm", 40.0);
+    let sizes = json!({"standard": "iso_4156", "module": 2.5, "teeth": 24});
+    let outside = add(&mut doc, spline(&shaft, &side, sizes.clone())).unwrap();
+    ok(&doc, outside);
+    doc.activate_component(ComponentUid::ROOT).unwrap();
+    doc.create_component(Some("Hub"), turned(30.0, 10.0), true)
+        .unwrap();
+    let (hub, wall) = bar(&mut doc, "hub_d", "80 mm", 20.0);
+    bore(&doc, &wall, 25.0, 20.0);
+    let mated = json!({"mate": outside, "mate_link": {"source": "O1/O2", "target": "O3"}});
+    let inside = add(&mut doc, spline(&hub, &wall, mated)).unwrap();
+    ok(&doc, inside);
+    doc.activate_component(ComponentUid::ROOT).unwrap();
+    let outside_name = doc.feature(outside).unwrap().name.clone();
+    let inside_name = doc.feature(inside).unwrap().name.clone();
+
+    // The shaft itself, and the gearbox that holds it: the hub's spline is
+    // named, no file is written and the design stays as it was.
+    let save = |component: &str, replace: bool| {
+        json!({"cmd": "save_component_as_design", "component": component, "base": dir,
+               "path": dir.join(format!("{component}.mitcad")), "replace": replace})
+    };
+    let before = doc.to_json();
+    for component in ["Shaft", "Gearbox"] {
+        let error = doc
+            .command(&save(component, true).to_string())
+            .unwrap_err()
+            .to_string();
+        let words = format!(
+            "{component} cannot be replaced by a link while {inside_name} mates with \
+             {outside_name} in it: a linked component keeps no splines to mate with; give \
+             {inside_name} its own sizes first"
+        );
+        assert!(error.contains(&words), "{error}");
+        assert!(!dir.join(format!("{component}.mitcad")).exists());
+        assert_eq!(doc.to_json(), before);
+        ok(&doc, inside);
+    }
+    // Without the link the shaft keeps its spline here: saved.
+    command(&mut doc, save("Shaft", false));
+    assert!(dir.join("Shaft.mitcad").exists());
+    assert_eq!(doc.to_json(), before);
+
+    // As the words say: the hub's spline with its own sizes does not need
+    // the shaft's, and the link replaces the shaft.
+    doc.edit_feature(inside, &def(spline(&hub, &wall, sizes)))
+        .unwrap();
+    ok(&doc, inside);
+    command(&mut doc, save("Shaft", true));
+    assert!(doc.feature(outside).is_none());
+    ok(&doc, inside);
+    mitcad_model::testing::remove_temp(&dir);
 }
 
 #[test]

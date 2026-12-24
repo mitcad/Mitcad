@@ -34,8 +34,10 @@ cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 # One folder of its own under build/, written again by each run.
 work=$root/build/ui-sketch-symbol-hover
 mkdir -p "$work"
+# Without the design locks of a run stopped while its design was open (mitcad#6030).
+ui_clear_design_locks "$work"
 trap 'ui_cleanup' EXIT
-export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=100
+export MITCAD_TEST_WORK=$work
 # A rest of 1.5 s and a linger of 5 s: a loaded machine's steps stay in
 # time, and the pointer goes on from a curve to its revealed symbols.
 export MITCAD_TEST_REVEAL_MS=1500 MITCAD_TEST_REVEAL_LINGER_MS=5000

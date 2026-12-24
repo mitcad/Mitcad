@@ -25,7 +25,7 @@ mkdir -p "$MITCAD_TEST_WORK"
 # The user's own pattern file (mitcad#5015).
 export MITCAD_DRAFTING_PATTERNS=$here/ui-scripts/drafting-hatch.pat
 "$cli" run "$here/ui-scripts/drafting-hatch.json" --save "$MITCAD_TEST_WORK/drafting.mitcad" || exit 1
-MITCAD_TEST_INPUT=$here/ui-scripts/drafting-hatch.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$here/ui-scripts/drafting-hatch.mitcad-ui \
   ui_run_app drafting-hatch --ui=qt --no-recovery --no-mcp --open "$MITCAD_TEST_WORK/drafting.mitcad"
 ui_expect_log '"command":"hatch"' 'Hatch started by its alias'
 ui_expect_log '"undo":"Hatch in the paper space of Sheet1 of Drawing1"' 'the hatch made as one undo step'

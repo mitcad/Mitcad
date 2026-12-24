@@ -2559,6 +2559,9 @@ fn laid_bead<K: Kernel>(
         start_face: None,
         end_face: None,
         reverse_pairing: false,
+        keep_opening: false,
+        matches: Vec::new(),
+        perpendicular_at: Vec::new(),
     };
     k.loft(&spec).map_err(kernel_error)
 }

@@ -1,0 +1,146 @@
+# SPDX-License-Identifier: MIT
+# The look check of the Browser's study eyes and material rows (mitcad#5945,
+# a one-off visual check, not a ctest): the steps of
+# tools/ui-windows-simulate-study-eyes-look.ps1 and
+# tools/ui-simulate-study-eyes-look.sh (Linux) on
+# tools/ui-scripts/simulate-study-eyes-look.json (a block; Static1 with
+# Aluminum as the study's own material, Thermal1 with the block's steel,
+# both solved here; Modal1 never solved; Section1, a hidden section, for the
+# Browser's other Show eye beside them), the window at the Windows VM's
+# 1024 x 768, run once per theme and layout. The pictures go to
+# MITCAD_TEST_WORK:
+#   01-eyes-none.png        the studies solved, results off: every eye off,
+#                           Section1's (an analysis') too
+#   02-eyes-static.png      Static1's eye on
+#   03-eyes-thermal.png     Thermal1's eye on, Static1's off
+#   04-hover-show.png       the pointer on Static1's eye (off)
+#   04-tip-show.png         its tooltip ("Show the study's results")
+#   05-hover-hide.png       the pointer on Thermal1's eye (on)
+#   05-tip-hide.png         its tooltip ("Hide the study's results")
+#   06-materials.png        Static1 and Thermal1 opened: "Body1: Aluminum
+#                           (study's own)" and "Body1: Lab steel"
+#   07-hover-own.png        the pointer on the marked material row
+#   07-tip-own.png          its tooltip
+#   08-eyes-both-on.png     Thermal1's and Section1's eyes on
+# What to compare (the ticket): the eye in the same column, size and
+# colours as the Browser's other Show eyes, off drawn as theirs; the
+# material rows without an eye, their icon the Browser's material icon;
+# "(study's own)" not clipped.
+expect-ever 'View area' 30
+window-resize 1024 768
+wait-idle
+command view.fit
+wait-idle
+expect-ever '^Ribbon groups of SIMULATE_STATIC: ' 30
+
+# The rows folded as tools/ui-scripts/simulate-result-eyes.mitcad-ui does,
+# so that each study's eye is in sight: Collapse All, then only Analysis and
+# Simulation Studies opened, each place waited for since that mark.
+expect-ever '^Browser opened (folded|expanded): ' 30
+expect-ever '^Browser Root at ' 30
+mark
+context-menu-logged '^Browser Root at ' 'Collapse All'
+wait-log '^Browser collapsed all$' 10
+wait-idle
+expect-ever '^Browser arrow Root/Analysis at ' 30
+mark
+click-logged '^Browser arrow Root/Analysis at '
+wait-log '^Browser row expanded: Root/Analysis$' 10
+wait-log '^Browser eye Root/Analysis/Section1 at ' 30
+wait-idle
+expect-ever '^Browser arrow Root/Simulation Studies at ' 30
+mark
+click-logged '^Browser arrow Root/Simulation Studies at '
+wait-log '^Browser row expanded: Root/Simulation Studies$' 10
+wait-log '^Browser eye Root/Simulation Studies/Static1 at ' 30
+wait-log '^Browser eye Root/Simulation Studies/Thermal1 at ' 30
+wait-log '^Browser eye Root/Simulation Studies/Modal1 at ' 30
+wait-idle
+
+# 1. Both studies solved with results off: every eye off.
+mark
+workspace SIMULATE
+wait-log '^Ribbon tab shown: SIMULATE_STATIC$'
+wait-idle
+mark
+command simulate.solve
+wait-log '^Simulation solve Static1 started$' 60
+wait-log '^Simulation solved Static1: 1 load case[(]s[)], (solved|from the cache)$' 180
+wait-idle
+mark
+click-logged '^Ribbon tab SIMULATE_THERMAL at '
+wait-log '^Ribbon tab shown: SIMULATE_THERMAL$'
+wait-idle
+mark
+command simulate.solve
+wait-log '^Simulation solve Thermal1 started$' 60
+wait-log '^Simulation solved Thermal1: ' 180
+wait-idle
+sleep 500
+screenshot '${MITCAD_TEST_WORK}/01-eyes-none.png'
+
+# 2. Static1's eye on.
+mark
+click-logged '^Browser eye Root/Simulation Studies/Static1 at '
+wait-log '^Eye click Root/Simulation Studies/Static1 [(]press[)]$'
+wait-log '^Browser study eyes: Static1 on$'
+wait-idle
+sleep 500
+screenshot '${MITCAD_TEST_WORK}/02-eyes-static.png'
+
+# 3. Thermal1's eye on, Static1's off.
+mark
+click-logged '^Browser eye Root/Simulation Studies/Thermal1 at '
+wait-log '^Eye click Root/Simulation Studies/Thermal1 [(]press[)]$'
+wait-log '^Browser study eyes: Thermal1 on$'
+wait-idle
+sleep 500
+screenshot '${MITCAD_TEST_WORK}/03-eyes-thermal.png'
+
+# 4. and 5. Each eye's tooltip: Static1's is off, Thermal1's on.
+tooltip-logged '^Browser eye Root/Simulation Studies/Static1 at '
+sleep 300
+screenshot-tooltip '${MITCAD_TEST_WORK}/04-tip-show.png'
+wait-log "^TestDriver: tooltip shown: Show the study's results$" 10
+screenshot '${MITCAD_TEST_WORK}/04-hover-show.png'
+tooltip-logged '^Browser eye Root/Simulation Studies/Thermal1 at '
+sleep 300
+screenshot-tooltip '${MITCAD_TEST_WORK}/05-tip-hide.png'
+wait-log "^TestDriver: tooltip shown: Hide the study's results$" 10
+screenshot '${MITCAD_TEST_WORK}/05-hover-hide.png'
+
+# 6. Static1 and Thermal1 opened: their material rows, one marked as the
+# study's own.
+mark
+click-logged '^Browser arrow Root/Simulation Studies/Static1 at '
+wait-log '^Browser row expanded: Root/Simulation Studies/Static1$' 10
+wait-log '^Browser Root/Simulation Studies/Static1/Body1: Aluminum [(]study.s own[)] at ' 30
+# Thermal1's row moved down: its arrow's new place, logged with the rest of
+# the new layout since the mark.
+wait-log '^Browser arrow Root/Simulation Studies/Thermal1 at ' 30
+wait-idle
+mark
+click-logged '^Browser arrow Root/Simulation Studies/Thermal1 at '
+wait-log '^Browser row expanded: Root/Simulation Studies/Thermal1$' 10
+wait-log '^Browser Root/Simulation Studies/Thermal1/Body1: Lab steel at ' 30
+wait-idle
+sleep 500
+screenshot '${MITCAD_TEST_WORK}/06-materials.png'
+# The names in full in the panel's width: not cut short.
+expect-never '^Browser name elided Root/Simulation Studies/(Static1|Thermal1)/Body1: '
+
+# 7. The marked row's tooltip.
+tooltip-logged '^Browser Root/Simulation Studies/Static1/Body1: Aluminum [(]study.s own[)] at '
+sleep 300
+screenshot-tooltip '${MITCAD_TEST_WORK}/07-tip-own.png'
+wait-log '^TestDriver: tooltip shown: Body1 uses Aluminum in this study only; its own material, Lab steel, stays$' 10
+screenshot '${MITCAD_TEST_WORK}/07-hover-own.png'
+
+# 8. An analysis' eye on beside Thermal1's.
+mark
+click-logged '^Browser eye Root/Analysis/Section1 at '
+wait-log '^Visibility Root/Analysis/Section1: shown'
+wait-idle
+sleep 500
+screenshot '${MITCAD_TEST_WORK}/08-eyes-both-on.png'
+expect-never 'TestDriver: FAIL|Simulation solve [^ ]+ (refused|stopped)|Simulation results of [^ ]+ not (read|shown)'

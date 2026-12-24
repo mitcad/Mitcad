@@ -111,6 +111,8 @@ fn machine(changer: ToolChanger) -> Machine {
         table: None,
         lathe: None,
         tool_change_z: None,
+        acceleration: None,
+        corner_tolerance: None,
     }
 }
 
@@ -180,7 +182,9 @@ fn every_copy_writes_as_its_dialect() {
         .filter(|id| MyPost::from_builtin(id, "").is_ok())
         .collect();
     // Every milling dialect, MillenniumOS and Estlcam too (mitcad#2880),
-    // MASSO G3 with its dwell in milliseconds (mitcad#5414), but the
+    // MASSO G3 with its dwell in milliseconds (mitcad#5414), RichAuto DSP
+    // with what it refuses (inches, a second tool by hand; mitcad#6457),
+    // but the
     // classic Haas control's (mitcad#2901): its moves across in X
     // and Y together as G1 and its dwell's decimal point are more than a
     // post of your own holds.
@@ -210,7 +214,8 @@ fn every_copy_writes_as_its_dialect() {
             "carvera",
             "carvera_air",
             "estlcam",
-            "masso"
+            "masso",
+            "richauto_dsp"
         ]
     );
     // The options, and probing the work zero (MillenniumOS' G6600).
@@ -1039,8 +1044,11 @@ fn the_masso_copy_writes_its_dwells_in_milliseconds_and_keeps_its_tool_numbers()
             spindle_rpm: 3000.0,
             feed: 200.0,
             plunge_feed: 150.0,
+            ramp_feed: None,
         },
         order: Default::default(),
+        tap: None,
+        bore: None,
     };
     let tool = Tool::flat_end_mill(3, 5.0);
     let mut p = Program::new("Holes", 15.0);
@@ -1097,5 +1105,79 @@ fn the_masso_copy_writes_its_dwells_in_milliseconds_and_keeps_its_tool_numbers()
         let got = post_milling(&q, &copy, &PostSettings::default(), Some(&m));
         assert_eq!(got.is_ok(), ok, "T{number}");
         assert_eq!(outcome(got), outcome(expected), "T{number}");
+    }
+}
+
+/// The RichAuto DSP copy (mitcad#6457): the program of its dialect with a
+/// helix, a whole turn and a dwell; what the controller does not take
+/// refused in words; and each of the three settings an edit can turn off.
+#[test]
+fn the_richauto_dsp_copy_keeps_what_its_controller_does_not_take() {
+    let copy = copy_of("richauto_dsp");
+    assert!(copy.millimeters_only && copy.no_manual_change && copy.flat_arcs);
+    assert_eq!(copy.dwell.as_deref(), Some("G04 P{milliseconds}"));
+    let builtin = dialect("richauto_dsp").unwrap();
+    let mut p = program(Coolant::Flood);
+    let turn = |z: f64| Move::Arc {
+        to: [10.0, 0.0, z],
+        center: [0.0, 0.0],
+        ccw: true,
+        feed: 1000.0,
+    };
+    p.operations[0].toolpath.moves = vec![
+        Move::Rapid {
+            to: [10.0, 0.0, 5.0],
+        },
+        Move::Line {
+            to: [10.0, 0.0, 0.0],
+            feed: 300.0,
+        },
+        turn(-2.0),
+        turn(-2.0),
+        Move::Rapid {
+            to: [10.0, 0.0, 15.0],
+        },
+    ];
+    let m = machine(ToolChanger::Controller);
+    let settings = PostSettings::default();
+    let expected = post(&p, builtin.as_ref(), &settings, Some(&m)).unwrap();
+    let got = post_milling(&p, &copy, &settings, Some(&m)).unwrap();
+    assert_eq!(got, expected);
+    assert!(got.contains("\nM03 S18000\nG04 P2500\n"), "{got}");
+    // The turn at one height is two arcs, the one going down is lines.
+    assert_eq!(got.matches("\nG3 ").count(), 2, "{got}");
+    // Refused in words, as the dialect refuses them.
+    let inches = PostSettings {
+        units: Units::Inches,
+        ..PostSettings::default()
+    };
+    assert_eq!(
+        post_milling(&p, &copy, &inches, Some(&m))
+            .unwrap_err()
+            .message,
+        "This post takes programs in millimeters only: choose Millimeters as the program's units."
+    );
+    let by_hand = machine(ToolChanger::Manual);
+    assert_eq!(
+        post_milling(&p, &copy, &settings, Some(&by_hand))
+            .unwrap_err()
+            .message,
+        "This post cannot stop a program for a tool change by hand: post the operations of each \
+         tool as a program of their own."
+    );
+    // Turned off, the copy writes them.
+    let mut edited = copy.clone();
+    edited.millimeters_only = false;
+    edited.no_manual_change = false;
+    edited.flat_arcs = false;
+    edited.manual_change = vec!["M05".into(), "T{tool}".into()];
+    let text = post_milling(&p, &edited, &inches, Some(&by_hand)).unwrap();
+    assert!(text.contains("\nG90 G17\nG20\nG54\n"), "{text}");
+    assert!(text.contains("\nT2\n"), "{text}");
+    assert_eq!(text.matches("\nG3 ").count(), 4, "{text}");
+    // The other copies' files do not name the settings.
+    let grbl = serde_json::to_value(MyPost::from_builtin("grbl", "").unwrap()).unwrap();
+    for key in ["millimeters_only", "no_manual_change", "flat_arcs"] {
+        assert!(grbl["milling"].get(key).is_none(), "{key}");
     }
 }

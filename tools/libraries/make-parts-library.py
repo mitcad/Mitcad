@@ -57,6 +57,7 @@ import subprocess
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import library_manifest  # noqa: E402
 import library_size  # noqa: E402
 import library_tags  # noqa: E402
 import script_designs  # noqa: E402
@@ -360,7 +361,13 @@ def main():
     # index that still offers it, or a clone of it, is not listed beside
     # this library.
     manifest["replaces"] = ["mitcad-fasteners"]
-    write(os.path.join(out, "mitcad-library.json"), json.dumps(manifest, indent=2, ensure_ascii=False) + "\n")
+    try:
+        library_manifest.write_manifest(os.path.join(out, "mitcad-library.json"), manifest, ensure_ascii=False)
+    except library_manifest.ManifestError as e:
+        fail(str(e))
+    # What MitCad lists of the designs (sizes, options, part numbers), kept
+    # beside the manifest (mitcad#6102); the check holds it to the designs.
+    run([args.cli, "library", "index", out], "the library index")
     run([args.cli, "library", "check", out], "the library check")
     identity = ["-c", "user.name=Mitcad developers", "-c", "user.email=devs@mitcad.org"]
     if args.commit and not os.path.isdir(os.path.join(out, ".git")):

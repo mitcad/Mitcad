@@ -13,7 +13,8 @@
 // Up and Down step through the texts typed in this session, newest first
 // (mitcad#5228); the command history's lines each response adds are kept
 // (the last 1 000), and what U, Undo or Redo typed asks of the undo stack
-// is handed on (undoAsked, redoAsked).
+// is handed on (undoAsked, redoAsked). A button at the field's end opens
+// the history (DraftCommandHistory, mitcad#5239).
 #pragma once
 
 #include <QJsonObject>
@@ -30,6 +31,7 @@ class QCompleter;
 class QLabel;
 class QLineEdit;
 class QStringListModel;
+class QToolButton;
 
 namespace mitcad {
 
@@ -43,6 +45,10 @@ public:
   explicit DraftCommandLine(QWidget* parent = nullptr);
 
   void setBackend(Backend backend);
+  // Whether an input waits because a job holds the model (mitcad#6114):
+  // `give` is then called later, once, and sends it. Not set: none does.
+  using Waits = std::function<bool(std::function<void()> give)>;
+  void setWaits(Waits waits);
   // The drafting commands' names and aliases a typed name completes to
   // while no command runs.
   void setCommandNames(const QStringList& names);
@@ -84,6 +90,10 @@ public:
   QStringList optionIds() const;
   QString message() const;
   QLineEdit* field() const { return field_; }
+  // The height the strip takes on when a command first asks (its
+  // prompt's and its message's lines, mitcad#5381); 0 once they keep
+  // their room. The drawing area's fits leave it free until then.
+  int roomAhead() const;
   QLabel* promptLabel() const { return prompt_; }
   // The texts typed and sent in this session, oldest first (mitcad#5228),
   // which Up and Down recall.
@@ -91,6 +101,9 @@ public:
   // The command history (mitcad#5228): the prompts with their answers and
   // what the line said, the last kHistoryLines, oldest first.
   QStringList historyLines() const { return history_; }
+  // The small button at the field's end that shows and hides the command
+  // history, checked while it shows (mitcad#5239, DraftCommandHistory).
+  QToolButton* historyButton() const { return historyButton_; }
   static constexpr int kHistoryLines = 1000;
 
 signals:
@@ -102,27 +115,41 @@ signals:
   void undoAsked(int steps);
   // Redo typed (mitcad#5228): as the Drawing workspace's Redo.
   void redoAsked();
+  // Lines a response added to the command history (mitcad#5239).
+  void historyAdded(const QStringList& lines);
+  // The strip is about to change its height (mitcad#5381): its prompt's
+  // or its message's line shown or hidden while they keep no room yet
+  // (before the first command has asked). The drawing area above it
+  // keeps the drawing in its place as its bottom edge moves.
+  void stripResizing();
 
 protected:
   bool eventFilter(QObject* watched, QEvent* event) override;
 
 private:
   void send(const QJsonObject& input);
+  void answer(const QJsonObject& input);
   void submit();
   void takeOption(const QString& link);
   void showPrompt();
   void updateCompletion();
   // Up (older) or Down (newer) through the typed inputs (mitcad#5228).
   void recall(bool older);
+  // The history line of an input whose answer brings none: the prompt it
+  // answers as shown now, and the answer, as the core writes it
+  // (mitcad#5239).
+  QString askedLine(const QJsonObject& input) const;
   // A response's history lines and undo request (mitcad#5228).
   void takeHistory(const QJsonObject& response);
 
   QLabel* prompt_ = nullptr;
   QLabel* message_ = nullptr;
   QLineEdit* field_ = nullptr;
+  QToolButton* historyButton_ = nullptr;
   QCompleter* completer_ = nullptr;
   QStringListModel* completions_ = nullptr;
   Backend backend_;
+  Waits waits_;
   std::optional<QPointF> pointer_;
   QStringList commandNames_;
   QString command_;

@@ -6,10 +6,20 @@
 //! object after `101 Embedded Object` in R2018, extended data of the
 //! application `ACAD` in R2007 to R2013, and a text per column in R2000
 //! and R2004, which have no columns.
+//!
+//! In R2007 to R2013 a text that fills more than one column is written
+//! as those versions keep it (mitcad#5249): the text itself holds its
+//! first column, each further column is an `MTEXT` of its own after it,
+//! and the text's `ACAD_MTEXT_COLUMNS` block lists them (`1070 47`, the
+//! count of all the columns, a `1005` handle per further column); the
+//! reader reads them back into one text, `\N` between the columns. A
+//! `.dwg` of R2018 is written from the R2018 groups: the DWG writer
+//! writes the embedded object as the text's own fields (mitcad#5254).
 
 use super::tables::{color_index, true_color};
 use super::{W, caret_safe, chunks, g, ga, gi, gp, gr};
 use crate::entity::{Entity, EntityKind, MText};
+use crate::handle::Handle;
 use crate::raw::{Attached, RawGroup, XData};
 use crate::text::frame::{ColumnKind, Columns};
 use crate::text::lay_out_mtext;
@@ -115,9 +125,11 @@ impl W<'_> {
     }
 
     /// A multiline text's extended data of the application `ACAD` in
-    /// R2007 to R2013: its columns and its defined height, added to the
-    /// application's other data.
-    pub(super) fn mtext_xdata(&self, m: &MText, xdata: &mut Vec<XData>) {
+    /// R2007 to R2013: its columns, its linked column texts when it has
+    /// them ([`Self::mtext_linked`]: the count of all its columns, then
+    /// their handles) and its defined height, added to the application's
+    /// other data.
+    pub(super) fn mtext_xdata(&self, handle: Handle, m: &MText, xdata: &mut Vec<XData>) {
         let version = self.version.as_str();
         let Some(c) = m.columns.as_deref() else {
             return;
@@ -146,6 +158,15 @@ impl W<'_> {
             groups.extend(c.heights.iter().map(|h| gr(1040, *h)));
         }
         groups.push(g(1000, "ACAD_MTEXT_COLUMN_INFO_END"));
+        if let Some((_, linked)) = self.linking.as_ref().filter(|(main, _)| *main == handle) {
+            groups.extend([
+                g(1000, "ACAD_MTEXT_COLUMNS_BEGIN"),
+                gi(1070, 47),
+                gi(1070, linked.len() as i64 + 1),
+            ]);
+            groups.extend(linked.iter().map(|h| g(1005, h.hex())));
+            groups.push(g(1000, "ACAD_MTEXT_COLUMNS_END"));
+        }
         if m.defined_height > 0.0 {
             groups.extend([
                 g(1000, "ACAD_MTEXT_DEFINED_HEIGHT_BEGIN"),
@@ -166,11 +187,9 @@ impl W<'_> {
         }
     }
 
-    /// A multiline text with columns in R2000 and R2004 (which have none):
-    /// a text per column, each of the column's width at the column's top
-    /// with its paragraphs (one that goes on into the next column stays
-    /// whole in the column it starts in), the first with the text's own
-    /// handle; None for any other text or version.
+    /// A multiline text with columns in R2000 and R2004 (which have
+    /// none): a text per column ([`Self::column_parts`]); None for any
+    /// other text or version.
     pub(super) fn mtext_apart(&mut self, e: &Entity) -> Option<Vec<Entity>> {
         let EntityKind::MText(m) = &e.kind else {
             return None;
@@ -179,6 +198,63 @@ impl W<'_> {
         if self.version.as_str() >= COLUMNS_FROM {
             return None;
         }
+        Some(self.column_parts(e, m, c))
+    }
+
+    /// A multiline text with columns in R2007 to R2013 that fills more
+    /// than one column (mitcad#5249): the text itself with its first
+    /// column's paragraphs, its columns and its place as they are, and a
+    /// linked text per further column ([`Self::column_parts`], new
+    /// handles), which its extended data lists ([`Self::mtext_xdata`]);
+    /// None for any other text or version, and while the text itself is
+    /// written.
+    pub(super) fn mtext_linked(&mut self, e: &Entity) -> Option<(Entity, Vec<Entity>)> {
+        let EntityKind::MText(m) = &e.kind else {
+            return None;
+        };
+        let c = m.columns.as_deref()?;
+        if !(COLUMNS_FROM..EMBEDDED_FROM).contains(&self.version.as_str())
+            || self
+                .linking
+                .as_ref()
+                .is_some_and(|(main, _)| *main == e.handle)
+        {
+            return None;
+        }
+        let mut parts = self.column_parts(e, m, c);
+        if parts.len() < 2 {
+            return None;
+        }
+        let linked = parts.split_off(1);
+        let EntityKind::MText(first) = &parts[0].kind else {
+            return None;
+        };
+        let mut main = m.clone();
+        main.text = first.text.clone();
+        let linked = linked
+            .into_iter()
+            .map(|mut part| {
+                if let EntityKind::MText(t) = &mut part.kind {
+                    t.defined_height = 0.0;
+                }
+                part
+            })
+            .collect();
+        Some((
+            Entity {
+                kind: EntityKind::MText(main),
+                ..e.clone()
+            },
+            linked,
+        ))
+    }
+
+    /// A multiline text with columns as a text per column, each of the
+    /// column's width at the column's top with its paragraphs (one that
+    /// goes on into the next column stays whole in the column it starts
+    /// in), the first with the text's own handle, the others with new
+    /// ones.
+    fn column_parts(&mut self, e: &Entity, m: &MText, c: &Columns) -> Vec<Entity> {
         let style = self.d.tables.text_style_for(m.style);
         let laid = lay_out_mtext(m, &*style.metrics, &style.look);
         let paragraphs = to_rich(&m.text);
@@ -186,10 +262,10 @@ impl W<'_> {
         alone.columns = None;
         alone.width = c.width.max(0.0);
         let Some(laid) = laid.filter(|l| l.column_starts.len() > 1) else {
-            return Some(vec![Entity {
+            return vec![Entity {
                 kind: EntityKind::MText(alone),
                 ..e.clone()
-            }]);
+            }];
         };
         // Each column's first paragraph.
         let mut starts: Vec<usize> = Vec::new();
@@ -239,6 +315,6 @@ impl W<'_> {
             }
             parts.push(part);
         }
-        Some(parts)
+        parts
     }
 }

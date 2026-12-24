@@ -7,6 +7,8 @@
 #      view 2 and in the drawing.
 #   3. The sheet's line selected, the Properties palette moves it to
 #      Layer1 and gives it the DASHED line type, one undo step each.
+#   4. Line Type Scale 0 refused in words; 2 then sets it and puts the
+#      error right (mitcad#5381).
 # Run by tools/ui-windows-drafting-layers-test.ps1 (Windows),
 # tools/ui-drafting-layers-test.sh (Linux, hidden Xvfb) and
 # tools/ui-macos-drafting-layers-test.sh (macOS).
@@ -46,7 +48,7 @@ wait-idle
 expect-model-text '{"query":"drafting_layers","drawing":"D1","view":1}' 'layers.name=Layer1.viewport_frozen' '^true$'
 expect-model-text '{"query":"drafting_layers","drawing":"D1","view":2}' 'layers.name=Layer1.viewport_frozen' '^false$'
 expect-model-text '{"query":"drafting_layers","drawing":"D1"}' 'layers.name=Layer1.frozen' '^false$'
-expect-model-text '{"query":"document"}' 'undo' '^Change the layers of view 1 of Drawing1$'
+expect-model-text '{"query":"document"}' 'undo' '^Change the layers of Model Space View 1 of Drawing1$'
 expect-no-log '^Drawing command refused'
 
 # 3. The sheet's line selected (the sheet's only annotation): its
@@ -63,6 +65,28 @@ reveal-widget draftPropertiesLinetype
 qt-choice draftPropertiesLinetype DASHED
 wait-log '^Drafting properties: (?=.*"layer":"Layer1")(?=.*"linetype":"DASHED")'
 look-picture layers-properties-dashed
+wait-idle
+expect-no-log '^Drawing command refused'
+
+# 4. A value the panel refuses (mitcad#5381): Line Type Scale 0 says why as
+#    an error about the properties command it was for; the same command's
+#    success with 2 puts the error right, as the 3D side's band does.
+mark
+reveal-widget draftPropertiesLinetypeScale
+focus-widget draftPropertiesLinetypeScale
+key ctrl+a
+type 0
+key Return
+wait-log '^Status error about command/drafting_set_properties/'
+look-picture layers-properties-refused-value
+mark
+focus-widget draftPropertiesLinetypeScale
+key ctrl+a
+type 2
+key Return
+wait-log '^Drawing command: (?=.*"cmd":"drafting_set_properties")(?=.*"linetype_scale":2)'
+wait-log '^Message band put right: error .* [(]command/drafting_set_properties/'
+look-picture layers-properties-put-right
 wait-idle
 expect-no-log '^Drawing command refused'
 expect-never 'TestDriver: FAIL'

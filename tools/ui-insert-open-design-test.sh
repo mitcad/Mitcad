@@ -10,7 +10,7 @@ cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
 work=$(mktemp -d "$root/build/ui-insert-open-design.XXXXXX")
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
-export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=100
+export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$work/workflow.mitcad-ui
 python3 "$here/ui-scripts/insert-open-design-script.py" qt > "$MITCAD_TEST_INPUT" || exit 1
 for design in first second; do

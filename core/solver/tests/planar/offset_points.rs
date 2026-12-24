@@ -275,3 +275,38 @@ fn offsets_refuse_what_they_cannot_hold() {
         .is_err()
     );
 }
+
+// Sharp corners past a spline's end (mitcad#5533).
+#[test]
+fn past_a_spline_s_end_its_offset_runs_on_along_the_end_tangent() {
+    let mut s = System::new();
+    let (ctrl, e) = wavy(&mut s);
+    for c in &ctrl {
+        s.add_constraint(FixPoint(*c)).unwrap();
+    }
+    // A range that reaches past the end: the point is held on the straight
+    // run on of the offset there.
+    let p = s.add_point(45.0, -3.0);
+    s.add_constraint(PointOnOffset {
+        point: p,
+        curve: e,
+        left: 1.0,
+        at: OffsetAt::Along {
+            t: 1.2,
+            range: Some((0.0, 3.0)),
+        },
+    })
+    .unwrap();
+    solve(&mut s);
+    let (c, n) = spline_frame(&s, e, 1.0);
+    let start = [c[0] + n[0], c[1] + n[1]];
+    // The end tangent, the normal turned back.
+    let tangent = [n[1], -n[0]];
+    let at = s.point(p).unwrap();
+    let from = [at[0] - start[0], at[1] - start[1]];
+    let across = from[0] * n[0] + from[1] * n[1];
+    let along = from[0] * tangent[0] + from[1] * tangent[1];
+    assert!(across.abs() < 1e-5, "{at:?}: {across}");
+    assert!(along > 1e-3, "{at:?}: {along}");
+    assert_eq!(s.analyze().dof, 1);
+}

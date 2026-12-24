@@ -19,8 +19,10 @@
 #     Diameter1's row double-clicked, an H7 fit; the kind filter and the
 #     search; both rows selected and changed together (Dark Gray, kept
 #     selected through the refresh, two decimals, the group Shop);
-#     Diameter1 put in the group Inspect; the group Shop hidden and shown
-#     again.
+#     Diameter1 put in the group Inspect; Space on the selected rows
+#     (mitcad#5853): Diameter1 hidden from its Shown column; from the Name
+#     column both hidden, as the first row was shown, then both shown; the
+#     group Shop hidden and shown again.
 #   - Export Snapshot of the group Inspect only.
 #   - Saved and opened again: groups, tolerances and the text's place kept;
 #     limits typed as sizes come back as exact deviations, and a colour
@@ -291,6 +293,22 @@ ui_focus_dialog '^Annotation Group$'
 ui_step "Inspect"                          ui_type_text "Inspect"
 ui_step "OK (Enter)"                       ui_key Return
 ui_expect_new "| AxisDistance1 axis_distance in Shop | Diameter1 diameter in Inspect" "Diameter1 in Inspect"
+
+echo "--- Space shows and hides the selected rows, whichever column is current (mitcad#5853)"
+ui_mark
+ui_step "Diameter1's row"                  ui_click_logged "Annotations row Diameter1"
+focus_window
+ui_step "its Shown cell, hide (Right x7, Space)" ui_key Right Right Right Right Right Right Right space
+ui_expect_new "Annotations row Diameter1: diameter, Ø10.00 H7, H7, Inspect, #495057, hidden" "hidden from the Shown column"
+# The refresh made the row's Name cell the current one.
+ui_step "both rows (Ctrl+A)"               ui_key ctrl+a
+ui_expect_new "Annotations selected: AxisDistance1, Diameter1" "a shown and a hidden row selected"
+ui_step "hide both (Space)"                ui_key space
+ui_expect_new "Annotations drawn: none" "both hidden from the Name column, as the first row was shown"
+ui_mark
+ui_step "show both (Space)"                ui_key space
+ui_expect_new "Annotations drawn: AxisDistance1 = 50.00 ±0.1 (#495057) | Diameter1 = Ø10.00 H7 (#495057)" \
+  "both drawn again"
 
 echo "--- A group hidden and shown"
 ui_mark

@@ -16,8 +16,12 @@ the one value below its material's own yield strength (ASTM A533 Class 3,
 elongation was kept as the elongation at break, as a share of 1; the
 minimum and maximum extruder and bed temperatures of the printing
 materials were kept as the extruder temperature range and the midpoints of
-the ranges as the extruder and the bed temperature. The values themselves
-are the dataset's.
+the ranges as the extruder and the bed temperature. Some values were
+corrected, each listed in this folder's README.md under "Corrected values":
+the Young's moduli of the cast irons ASTM A536 and A159 (but G1800), of
+HY-80 and of 90/10 copper-nickel, the yield strength of ASTM A536 grade
+60-40-18, and the tensile strengths of annealed 90/10 copper-nickel and of
+aluminum 5052-H32 and 5083-H32. The other values are the dataset's.
 
 The values are typical values for the materials. Check them against the
 supplier's data before relying on them.

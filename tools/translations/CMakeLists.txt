@@ -5,7 +5,9 @@
 # the ctest repo.translations checks the .ts files against their baselines.
 add_executable(mitcad-translations mitcad-translations.cpp)
 mitcad_utf8_code_page(mitcad-translations)
-target_link_libraries(mitcad-translations PRIVATE mitcad_warnings)
+# The check reads the languages' catalogues side by side (mitcad#5990).
+find_package(Threads REQUIRED)
+target_link_libraries(mitcad-translations PRIVATE mitcad_warnings Threads::Threads)
 # Plain C++: nothing of Qt's to generate.
 set_target_properties(mitcad-translations PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
 

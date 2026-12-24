@@ -1,0 +1,33 @@
+# SPDX-License-Identifier: MIT
+# A Timeline strip cell's and the marker's tooltip on native Wayland
+# (mitcad#6192), on timeline-filter-default.json, run by
+# tools/ui-timeline-tooltip-place-wayland-test.sh with the protocol trace
+# (WAYLAND_DEBUG=1) in the same log. Each timeline-tooltip-ask logs where
+# the cell is in its window; timeline-tooltip-place-wayland-verify.py then
+# reads where the compositor put the tooltip. The sleeps are for the
+# compositor's answer, which no log line of MitCad's tells.
+#   1. Extrude1's cell: a tooltip shown anew.
+#   2. Sketch1's cell right after it: the tooltip still shown, used again.
+#   3. Lid activated (features of components not shown), the last tooltip
+#      gone: the marker's tooltip shown anew.
+expect-ever 'View area'
+wait-idle
+
+mark
+timeline-tooltip-ask Extrude1
+wait-log '^Timeline tooltip: Extrude1'
+sleep 700
+timeline-tooltip-ask Sketch1
+wait-log '^Timeline tooltip: Sketch1'
+sleep 700
+
+mark
+model-command '{"cmd":"activate_component","component":"Lid"}'
+wait-log '^Timeline filter: Active Component [(]Lid[)] with Subcomponents: 1 of 4 features$'
+wait-idle
+sleep 700
+mark
+timeline-tooltip-ask marker
+wait-log '^Timeline tooltip: Timeline marker: '
+sleep 700
+expect-never 'TestDriver: FAIL'

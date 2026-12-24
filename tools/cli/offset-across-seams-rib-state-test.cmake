@@ -12,8 +12,11 @@
 # from the design, as the test's own probe says
 # (geometry/tests/test_offset_face_across_seams_state_case.cpp):
 #
-# 1. mitcad-cli import-f3d with the import's dump of the items 55 to 69
-#    (MITCAD_IMPORT_DRESSUPS, MITCAD_IMPORT_DRESSUPS_ITEMS) into WORK/dump;
+# 1. mitcad-cli import-f3d writes the stored bodies of the state before
+#    item 69, the one item 68 made, into WORK/dump (MITCAD_IMPORT_DRESSUPS
+#    with MITCAD_IMPORT_DRESSUPS_ITEMS and MITCAD_IMPORT_DRESSUPS_STATES,
+#    which replays nothing: the items before it took over 80 s of the test's
+#    100, mitcad#6053; cli.f3d_plate_feet_rounding.98a29231 replays them);
 # 2. `test_geometry_booleans offset_face_across_seams_state_case --probe
 #    WORK/dump 69 WORK/cases`: the newest stored body before item 69 that
 #    holds the rib's faces, offset there with the trace on, written as
@@ -81,19 +84,14 @@ endif()
 file(REMOVE_RECURSE "${WORK}")
 file(MAKE_DIRECTORY "${WORK}")
 
-# 1. The import with the dump of the states round the item.
-set(items "")
-foreach(i RANGE 55 ${item})
-  list(APPEND items ${i})
-endforeach()
-string(JOIN "," items ${items})
+# 1. The stored bodies of the state before the item, nothing replayed.
+math(EXPR before "${item} - 1")
 execute_process(COMMAND "${CMAKE_COMMAND}" -E env "MITCAD_IMPORT_DRESSUPS=${WORK}/dump"
-                        "MITCAD_IMPORT_DRESSUPS_ITEMS=${items}"
-                        "${CLI}" import-f3d "${design}" --report "${WORK}/report.json"
-  RESULT_VARIABLE code OUTPUT_VARIABLE out ERROR_VARIABLE out)
-string(REGEX MATCH "\n +${item} [^\n]*" row "${out}")
-string(STRIP "${row}" row)
-message("${label}: the import exited with ${code}; item ${item}: ${row}")
+                        "MITCAD_IMPORT_DRESSUPS_ITEMS=${before}" MITCAD_IMPORT_DRESSUPS_STATES=1
+                        "${CLI}" import-f3d "${design}" --no-references --no-compare --report "${WORK}/report.json"
+  RESULT_VARIABLE code OUTPUT_VARIABLE out ERROR_VARIABLE err)
+string(REGEX MATCH "import: item ${before}: [^\n]*" written "${err}")
+message("${label}: the import exited with ${code}; ${written}")
 
 # 2. The probe: the stored body before the item, offset there, the case written.
 execute_process(COMMAND "${TEST}" offset_face_across_seams_state_case --probe "${WORK}/dump" ${item}
@@ -101,8 +99,13 @@ execute_process(COMMAND "${TEST}" offset_face_across_seams_state_case --probe "$
   RESULT_VARIABLE code OUTPUT_VARIABLE probe ERROR_VARIABLE probe)
 message("${label}: the probe exited with ${code}:\n${probe}")
 if(NOT EXISTS "${WORK}/cases/${case_name}/before.shape")
+  string(LENGTH "${err}" length)
+  if(length GREATER 3000)
+    math(EXPR from "${length} - 3000")
+    string(SUBSTRING "${err}" ${from} -1 err)
+  endif()
   message(FATAL_ERROR "${label}: FAIL: the dump holds no stored body before item ${item} with the rib's faces "
-                      "(${WORK}/dump)")
+                      "(${WORK}/dump); the import's last lines:\n${err}")
 endif()
 
 # 3. The state test on the case just written.

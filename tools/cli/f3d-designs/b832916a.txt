@@ -31,3 +31,4 @@ check time: 93
 # without limits, took 136 s after the replay before mitcad#4793, 3-4 s
 # after it (15.12.2026).
 after the replay: 15
+own test: up to 124 s in the bundle checks of 22.12.2026 (mitcad#6060)

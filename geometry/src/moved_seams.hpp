@@ -23,6 +23,7 @@
 #include <optional>
 #include <string>
 #include <utility>
+#include <vector>
 
 #include <Standard_OutOfMemory.hxx>
 
@@ -87,6 +88,33 @@ ShapePtr seams_moved_from_lone_edges(const Shape& body);
 // (its surface, its seam's pieces, the edges found near it, where the seam
 // went or why it could not be moved) is added to it.
 ShapePtr seams_moved_from_near_edges(const Shape& body, double distance, std::string* trace = nullptr);
+
+// (mitcad#6375) Of `faces` (indices into the body), those that go once
+// round an axis and whose seam ends at a corner of their outline: a vertex
+// where more than one other face meets the face (a tooth's side and the
+// floor beside it, on the inner wall round which the teeth of a cutter
+// stand), not a point of one rim. `beside`: the other faces that meet at
+// those corners.
+struct CorneredSeams {
+  std::vector<int> faces;
+  std::vector<int> beside;
+};
+CorneredSeams seams_at_corners(const Shape& body, const std::vector<int>& faces);
+
+// (mitcad#6375) A copy of `body` whose faces of `faces` with a seam that
+// ends at a corner (seams_at_corners) have it moved, as seams_moved_from
+// moves it, to the middle of the widest range between two neighbouring
+// corners of their outline, and the rim edges that meet at the old seam's
+// end joined: the same points, every face under its number and names. A
+// draft keeps the body's edges and corners. The seam of the drafted face
+// stays in one plane through the axis, but the corner, where a side plane
+// beside the axis meets the drafted face, moves round the axis: with the
+// seam ending there the geometry kernel's draft put the corner on the
+// seam's line, off the side plane, and its result was invalid. With the
+// seam's end inside an edge, corner and seam each go to their own place.
+// Null where no face is such, or none could be rebuilt. `trace` gets what
+// was done with each face.
+ShapePtr seams_moved_off_corners(const Shape& body, const std::vector<int>& faces, std::string* trace = nullptr);
 
 // (mitcad#5417) A copy of `body` whose faces lie on a surface round an axis
 // (as above) across the line where the surface closes on itself without

@@ -28,7 +28,7 @@ design=$UI_OUT/files/annotations-folder-eye.mitcad
   exit 1
 }
 for phase in annotations-folder-eye annotations-folder-eye-reopen; do
-  MITCAD_TEST_WORK=$UI_OUT/files MITCAD_TEST_STEP_MS=100 \
+  MITCAD_TEST_WORK=$UI_OUT/files \
     MITCAD_TEST_INPUT=$here/ui-scripts/$phase.mitcad-ui \
     ui_run_app "$phase" --ui=qt --no-recovery --no-mcp --open "$design"
   ui_expect_log 'TestDriver: done' "$phase: the shared steps"

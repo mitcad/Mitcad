@@ -8,6 +8,7 @@
 // angle is read as the cylinder (mitcad#389).
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -18,6 +19,7 @@
 #include <Adaptor3d_HSurfaceTool.hxx>
 #include <Adaptor3d_Surface.hxx>
 #include <BRepAdaptor_Curve.hxx>
+#include <BRepBuilderAPI_Copy.hxx>
 #include <BRepBuilderAPI_MakeEdge.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
 #include <Extrema_ExtFlag.hxx>
@@ -311,35 +313,80 @@ struct ThreadedBlock {
 // The threaded block builds as a valid solid of the expected volume, with
 // its hole's cylinders and flanks one face each.
 TopoDS_Shape threaded_block(const ThreadedBlock& spec) {
+  const auto start = std::chrono::steady_clock::now();
   const brep::BuildResult built = brep::build_body(spec.body());
   CHECK(built.report.built && built.report.solid && built.report.valid);
+  const double build_seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+  const auto volume_start = std::chrono::steady_clock::now();
   CHECK_NEAR_TOL(volume(built.shape), spec.expected_volume(), 1e-6);
+  const double volume_seconds =
+      std::chrono::duration<double>(std::chrono::steady_clock::now() - volume_start).count();
   CHECK(count(built.shape, TopAbs_FACE) == 10);
+  std::printf("    the threaded block: built in %.1f s, its volume in %.1f s\n", build_seconds, volume_seconds);
+  std::fflush(stdout);
   return built.shape;
+}
+
+// The default threaded block, built and checked (above) once for all the
+// cases, which took about 30 s each to build and check it again
+// (mitcad#5994). Each case gets a deep copy of its own (geometry and
+// tolerances as built), so that a boolean that grows an input's
+// tolerances in one case cannot change another case's input.
+TopoDS_Shape default_threaded_block() {
+  static const TopoDS_Shape built = threaded_block(ThreadedBlock());
+  if (built.IsNull()) {
+    return built;
+  }
+  return BRepBuilderAPI_Copy(built).Shape();
 }
 
 // A cut that crosses the thread: done, valid, one solid; what it has in
 // common with the block is the material inside the tool (`inside`, sampled
 // within `low`..`high`); and what it removed is that, as the faces the cut
 // changed bound it.
+double seconds_since(std::chrono::steady_clock::time_point start) {
+  return std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+}
+
 TopoDS_Shape check_cut(const ThreadedBlock& spec, const TopoDS_Shape& block, const TopoDS_Shape& tool, const gp_Pnt& low,
                        const gp_Pnt& high, const std::function<bool(const gp_Pnt&)>& inside) {
+  // Each step's time is printed, so that a check's output shows where the
+  // case's time goes (mitcad#5994): the intersect and the cut booleans,
+  // the sampled material, the validity check and the changed volume.
+  auto start = std::chrono::steady_clock::now();
   BRepAlgoAPI_Common common(block, tool);
   CHECK(common.IsDone());
+  const double common_seconds = seconds_since(start);
+  start = std::chrono::steady_clock::now();
   const double removed = common.IsDone() ? volume(common.Shape()) : 0.0;
-  CHECK_NEAR_TOL(removed, spec.material_volume(low, high, inside), 0.01);
+  const double sampled = spec.material_volume(low, high, inside);
+  CHECK_NEAR_TOL(removed, sampled, 0.01);
+  const double sampled_seconds = seconds_since(start);
+  start = std::chrono::steady_clock::now();
   BRepAlgoAPI_Cut cut(block, tool);
   CHECK(cut.IsDone());
+  const double cut_seconds = seconds_since(start);
   if (!cut.IsDone()) {
+    std::printf("    common %.1f s, its volume and the sampled material %.1f s, cut %.1f s (not done)\n",
+                common_seconds, sampled_seconds, cut_seconds);
+    std::fflush(stdout);
     return TopoDS_Shape();
   }
   CHECK(count(cut.Shape(), TopAbs_SOLID) == 1);
+  start = std::chrono::steady_clock::now();
   CHECK(BRepCheck_Analyzer(cut.Shape()).IsValid());
+  const double valid_seconds = seconds_since(start);
   // What it removed, integrated over the faces the cut changed: the
   // integration over the whole body is not exact enough on faces running
   // 32 turns.
+  start = std::chrono::steady_clock::now();
   const mitcad::geometry::ChangedVolume changed = mitcad::geometry::changed_volume({block}, {cut.Shape()});
   CHECK_NEAR_TOL(-changed.volume, removed, 1e-5);
+  const double changed_seconds = seconds_since(start);
+  std::printf("    common %.1f s, its volume and the sampled material %.1f s, cut %.1f s, validity %.1f s, "
+              "changed volume %.1f s\n",
+              common_seconds, sampled_seconds, cut_seconds, valid_seconds, changed_seconds);
+  std::fflush(stdout);
   return cut.Shape();
 }
 
@@ -356,7 +403,7 @@ void test_cut_across_a_thread_whose_faces_run_many_turns() {
   // inside the faces were classified as outside and the first cut removed
   // nothing.
   const ThreadedBlock spec;
-  const TopoDS_Shape block = threaded_block(spec);
+  const TopoDS_Shape block = default_threaded_block();
   check_box_cut(spec, block, gp_Pnt(3.0, -0.5, 2.0), gp_Pnt(4.5, 0.5, 3.0));
   check_box_cut(spec, block, gp_Pnt(3.0, -0.5, 20.2), gp_Pnt(4.5, 0.5, 21.2));
   check_box_cut(spec, block, gp_Pnt(-0.5, -4.5, 30.0), gp_Pnt(0.5, -3.0, 31.0));
@@ -388,7 +435,7 @@ void test_cross_hole_through_a_thread_whose_edges_run_many_turns() {
   // quadric sampled the whole edge 50 times, every two thirds of a turn,
   // and found one crossing of each such pair or none (0512).
   const ThreadedBlock spec;
-  const TopoDS_Shape block = threaded_block(spec);
+  const TopoDS_Shape block = default_threaded_block();
   const double z = 20.0;
   const double radius = 1.0;
   const TopoDS_Shape drill =
@@ -436,7 +483,7 @@ void test_second_cut_across_a_thread_whose_faces_run_many_turns() {
   // curves on from there, out of the piece (0560): the box cut removed
   // nothing and its result was invalid.
   const ThreadedBlock spec;
-  const TopoDS_Shape block = threaded_block(spec);
+  const TopoDS_Shape block = default_threaded_block();
   const double z = 20.0;
   const double radius = 1.0;
   const TopoDS_Shape drill =
@@ -510,7 +557,7 @@ void test_face_on_a_part_of_a_multi_turn_surface_sampled_within_it() {
   // 0591). They are now the knot spans within the face's range: the same
   // for a face of the whole surface.
   const ThreadedBlock spec;
-  const TopoDS_Shape block = threaded_block(spec);
+  const TopoDS_Shape block = default_threaded_block();
   const std::vector<TopoDS_Face> flanks = flank_faces(block);
   CHECK(flanks.size() == 2);
   if (flanks.empty()) {
@@ -647,8 +694,7 @@ void test_projection_onto_a_multi_turn_surface_works_on_a_bounded_grid() {
   // (mitcad#235, port 0593). A range of more than 1001 such parameters is
   // now sampled at 1001; the projections are as before. The first
   // projection evaluates the grid's nodes through the adaptor.
-  const ThreadedBlock spec;
-  const TopoDS_Shape block = threaded_block(spec);
+  const TopoDS_Shape block = default_threaded_block();
   const std::vector<TopoDS_Face> flanks = flank_faces(block);
   CHECK(!flanks.empty());
   if (flanks.empty()) {
@@ -707,8 +753,7 @@ void test_merge_after_a_cut_across_a_multi_turn_thread() {
   // whose faces lie on no common surface, keeps the cut's result as it is:
   // valid, of the same volume (integrated over the faces the merge
   // changed) and faces.
-  const ThreadedBlock spec;
-  const TopoDS_Shape block = threaded_block(spec);
+  const TopoDS_Shape block = default_threaded_block();
   BRepAlgoAPI_Cut cut(block, BRepPrimAPI_MakeBox(gp_Pnt(3.0, -0.5, 20.2), gp_Pnt(4.5, 0.5, 21.2)).Shape());
   CHECK(cut.IsDone());
   if (!cut.IsDone()) {
@@ -727,14 +772,15 @@ void test_merge_after_a_cut_across_a_multi_turn_thread() {
 
 } // namespace
 
+// Three entry points, each its own ctest, so that the cases run beside each
+// other (mitcad#5994: the one test took 113 s and more in a bundle check):
+// the box cuts, the samples, the projection and the merge on the default
+// block (geometry.multi_turn_faces); the cross hole and the cuts after it
+// on the default block (geometry.multi_turn_faces_cross_hole); and the
+// block whose major cylinder is stored as a cone, built of its own
+// (geometry.multi_turn_faces_cone). Each builds at most one block.
 MITCAD_BUNDLED_TEST(multi_turn_faces) {
   test::guarded("cut across a thread whose faces run many turns", test_cut_across_a_thread_whose_faces_run_many_turns);
-  test::guarded("cross hole through a thread whose edges run many turns",
-                test_cross_hole_through_a_thread_whose_edges_run_many_turns);
-  test::guarded("second cut across a thread whose faces run many turns",
-                test_second_cut_across_a_thread_whose_faces_run_many_turns);
-  test::guarded("cut across a thread whose major cylinder is stored as a cone",
-                test_cut_across_a_thread_whose_major_cylinder_is_stored_as_a_cone);
   test::guarded("face on a part of a multi-turn surface sampled within it",
                 test_face_on_a_part_of_a_multi_turn_surface_sampled_within_it);
   test::guarded("projection onto a multi-turn surface works on a bounded grid",
@@ -742,6 +788,26 @@ MITCAD_BUNDLED_TEST(multi_turn_faces) {
   test::guarded("merge after a cut across a multi-turn thread", test_merge_after_a_cut_across_a_multi_turn_thread);
   if (test::failures == 0) {
     std::puts("test_multi_turn_faces: all checks passed");
+  }
+  return test::failures == 0 ? 0 : 1;
+}
+
+MITCAD_BUNDLED_TEST(multi_turn_faces_cross_hole) {
+  test::guarded("cross hole through a thread whose edges run many turns",
+                test_cross_hole_through_a_thread_whose_edges_run_many_turns);
+  test::guarded("second cut across a thread whose faces run many turns",
+                test_second_cut_across_a_thread_whose_faces_run_many_turns);
+  if (test::failures == 0) {
+    std::puts("test_multi_turn_faces_cross_hole: all checks passed");
+  }
+  return test::failures == 0 ? 0 : 1;
+}
+
+MITCAD_BUNDLED_TEST(multi_turn_faces_cone) {
+  test::guarded("cut across a thread whose major cylinder is stored as a cone",
+                test_cut_across_a_thread_whose_major_cylinder_is_stored_as_a_cone);
+  if (test::failures == 0) {
+    std::puts("test_multi_turn_faces_cone: all checks passed");
   }
   return test::failures == 0 ? 0 : 1;
 }

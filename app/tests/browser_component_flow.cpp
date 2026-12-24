@@ -7,7 +7,11 @@
 // executable; a tampered package, a manifest signed with another key and
 // another interface refused, nothing of them left; an older installed
 // component replaced for the next start as Tutorials does for one too old
-// to show tutorials (mitcad#2842). No network: the
+// to show tutorials (mitcad#2842); the same on a thread of the pool, as
+// the application installs, and one stopped on the way (mitcad#6292), of
+// which nothing stays; the package opened once however many files it has,
+// and its files' names, checksums and declared sizes still checked
+// (mitcad#6299). No network: the
 // application's download (BrowserComponentDownload) is what fetches these
 // files from the release.
 //
@@ -17,6 +21,7 @@
 #include <exception>
 #include <cstdio>
 #include <optional>
+#include <utility>
 
 #include <QBuffer>
 #include <QByteArray>
@@ -36,7 +41,10 @@
 #include <QString>
 #include <QStringList>
 #include <QTemporaryDir>
+#include <QThread>
+#include <QThreadPool>
 
+#include "StoredZip.hpp"
 #include "framework/Json.hpp"
 #include "mitcad_bridge/lib.h"
 #include "webbrowser/BrowserComponent.hpp"
@@ -57,87 +65,16 @@ void check(bool condition, const char* expression, int line) {
 
 #define CHECK(expr) check((expr), #expr, __LINE__)
 
+using mitcad::storedzip::crc32;
+using mitcad::storedzip::withDirectoryField;
+using mitcad::storedzip::zipOf;
+
 const QString kPlatform = QStringLiteral("linux-x64");
 const QString kVersion = QStringLiteral("2026.1110.900");
 const QString kCef = QStringLiteral("156.0.27+ga10dae3+chromium-156.0.8078.88");
 // Test keys (Ed25519 seeds), never a release's.
 const QString kKey = QStringLiteral("1111111111111111111111111111111111111111111111111111111111111111");
 const QString kOtherKey = QStringLiteral("2222222222222222222222222222222222222222222222222222222222222222");
-
-std::uint32_t crc32(const QByteArray& data) {
-  std::uint32_t crc = 0xFFFFFFFFu;
-  for (const char byte : data) {
-    crc ^= static_cast<std::uint8_t>(byte);
-    for (int bit = 0; bit < 8; ++bit) {
-      crc = (crc >> 1) ^ (0xEDB88320u & (0u - (crc & 1u)));
-    }
-  }
-  return ~crc;
-}
-
-void put16(QByteArray& out, std::uint32_t value) {
-  out.append(static_cast<char>(value & 0xFF));
-  out.append(static_cast<char>((value >> 8) & 0xFF));
-}
-
-void put32(QByteArray& out, std::uint32_t value) {
-  put16(out, value & 0xFFFF);
-  put16(out, value >> 16);
-}
-
-// A zip of stored files, as a package's.
-QByteArray zipOf(const QList<QPair<QString, QByteArray>>& files) {
-  QByteArray zip;
-  QByteArray directory;
-  for (const auto& [name, data] : files) {
-    const QByteArray path = name.toUtf8();
-    const auto offset = static_cast<std::uint32_t>(zip.size());
-    const std::uint32_t crc = crc32(data);
-    const auto size = static_cast<std::uint32_t>(data.size());
-    put32(zip, 0x04034b50);
-    put16(zip, 20);
-    put16(zip, 0x0800); // UTF-8 names
-    put16(zip, 0);      // stored
-    put16(zip, 0);
-    put16(zip, 0x21);
-    put32(zip, crc);
-    put32(zip, size);
-    put32(zip, size);
-    put16(zip, static_cast<std::uint32_t>(path.size()));
-    put16(zip, 0);
-    zip.append(path);
-    zip.append(data);
-    put32(directory, 0x02014b50);
-    put16(directory, 20);
-    put16(directory, 20);
-    put16(directory, 0x0800);
-    put16(directory, 0);
-    put16(directory, 0);
-    put16(directory, 0x21);
-    put32(directory, crc);
-    put32(directory, size);
-    put32(directory, size);
-    put16(directory, static_cast<std::uint32_t>(path.size()));
-    put16(directory, 0);
-    put16(directory, 0);
-    put16(directory, 0);
-    put16(directory, 0);
-    put32(directory, 0);
-    put32(directory, offset);
-    directory.append(path);
-  }
-  const auto directoryOffset = static_cast<std::uint32_t>(zip.size());
-  zip.append(directory);
-  put32(zip, 0x06054b50);
-  put16(zip, 0);
-  put16(zip, 0);
-  put16(zip, static_cast<std::uint32_t>(files.size()));
-  put16(zip, static_cast<std::uint32_t>(files.size()));
-  put32(zip, static_cast<std::uint32_t>(directory.size()));
-  put32(zip, directoryOffset);
-  put16(zip, 0);
-  return zip;
-}
 
 QByteArray componentJson(int abi, const QString& version) {
   return QJsonDocument(QJsonObject{{QStringLiteral("abi"), abi},
@@ -348,6 +285,55 @@ MITCAD_BUNDLED_TEST_ARGS(browser_component_flow) {
           mitcad::TutorialComponentRecovery::Unchecked);
   }
 
+  // On a thread of the pool, as the application installs (mitcad#6292): an
+  // installation stopped after its second file leaves the one in use and
+  // nothing of its own; the next one, not stopped, installs the package, and
+  // the older versions but the one in use this run are removed there too.
+  {
+    const QString poolRoot = work.filePath(QStringLiteral("pool"));
+    const QString loadedVersion = QStringLiteral("2026.1101.200");
+    const QString oldestVersion = QStringLiteral("2026.1001.100");
+    for (const QString& version : {oldestVersion, loadedVersion}) {
+      const QDir folder(QDir(poolRoot).filePath(version));
+      CHECK(QDir().mkpath(folder.path()));
+      CHECK(writeFile(folder.filePath(QStringLiteral("component.json")), componentJson(abi, version)));
+      CHECK(writeFile(folder.filePath(QStringLiteral("mitcad-webbrowser.so")), QByteArray("an older module")));
+    }
+    CHECK(mitcad::activateBrowserComponent(poolRoot, loadedVersion, &error));
+    const QThread* const testThread = QThread::currentThread();
+    bool onPool = false;
+    int asked = 0;
+    bool stoppedInstalled = true;
+    QString stoppedError;
+    QThreadPool::globalInstance()->start([&] {
+      onPool = QThread::currentThread() != testThread;
+      stoppedInstalled = mitcad::installBrowserPackage(manifest, keys, kPlatform, abi, offer, zip, poolRoot,
+                                                       &stoppedError, [&asked] { return ++asked > 2; });
+    });
+    CHECK(QThreadPool::globalInstance()->waitForDone(60000));
+    CHECK(onPool);
+    CHECK(!stoppedInstalled && asked == 3 && !stoppedError.isEmpty());
+    CHECK(!QFileInfo::exists(QDir(poolRoot).filePath(kVersion)));
+    CHECK(!QFileInfo::exists(QDir(poolRoot).filePath(kVersion + QStringLiteral(".partial"))));
+    const std::optional<mitcad::BrowserComponentInfo> kept = mitcad::installedBrowserComponent(poolRoot, &problem);
+    CHECK(kept && kept->version == loadedVersion);
+
+    bool poolInstalled = false;
+    int removed = 0;
+    QString poolError;
+    QThreadPool::globalInstance()->start([&] {
+      poolInstalled = mitcad::installBrowserPackage(manifest, keys, kPlatform, abi, offer, zip, poolRoot, &poolError,
+                                                    [] { return false; });
+      removed = mitcad::removeOldBrowserComponents(poolRoot, loadedVersion);
+    });
+    CHECK(QThreadPool::globalInstance()->waitForDone(60000));
+    CHECK(poolInstalled && poolError.isEmpty());
+    const std::optional<mitcad::BrowserComponentInfo> next = mitcad::installedBrowserComponent(poolRoot, &problem);
+    CHECK(next && next->version == kVersion);
+    CHECK(removed == 1 && !QFileInfo::exists(QDir(poolRoot).filePath(oldestVersion)));
+    CHECK(QFileInfo(QDir(poolRoot).filePath(loadedVersion)).isDir());
+  }
+
   // Another interface: refused before any download, with the published ones.
   const mitcad::BrowserOffer other = mitcad::checkBrowserManifest(manifest, keys, kPlatform, abi + 1, QString(), &error);
   CHECK(other.status == mitcad::BrowserOffer::Status::OtherInterface && other.abis == QList<int>{abi});
@@ -366,6 +352,7 @@ MITCAD_BUNDLED_TEST_ARGS(browser_component_flow) {
   CHECK(!error.isEmpty());
   CHECK(!mitcad::installedBrowserComponent(freshRoot, &problem));
   CHECK(!QFileInfo::exists(QDir(freshRoot).filePath(kVersion)));
+  CHECK(!QFileInfo::exists(QDir(freshRoot).filePath(kVersion + QStringLiteral(".partial"))));
 
   // A manifest signed with another key than the trusted one: no offer.
   const QByteArray forged =
@@ -389,6 +376,72 @@ MITCAD_BUNDLED_TEST_ARGS(browser_component_flow) {
   CHECK(!mitcad::installBrowserPackage(mismatchedManifest, keys, kPlatform, abi, mismatchedOffer, mismatchedZip,
                                        freshRoot, &error));
   CHECK(!QFileInfo::exists(QDir(freshRoot).filePath(kVersion)));
+  CHECK(!QFileInfo::exists(QDir(freshRoot).filePath(kVersion + QStringLiteral(".partial"))));
+
+  // The package is read once for an installation, however many files it has
+  // (mitcad#6299: it was read again for each), and every file of it is there.
+  // `packed` signed and installed into the new folder `name`: whether it was,
+  // with the reason in `error`.
+  const auto installSigned = [&](const QByteArray& packed, const QString& name) {
+    const QString file = work.filePath(name + QStringLiteral(".zip"));
+    CHECK(writeFile(file, packed));
+    const QByteArray signedManifest =
+        manifestFor(tool, kKey, file, abi, kVersion, work.filePath(name + QStringLiteral(".json")));
+    error.clear();
+    const mitcad::BrowserOffer packedOffer =
+        mitcad::checkBrowserManifest(signedManifest, keys, kPlatform, abi, QString(), &error);
+    CHECK(packedOffer.status == mitcad::BrowserOffer::Status::Available);
+    return mitcad::installBrowserPackage(signedManifest, keys, kPlatform, abi, packedOffer, file, work.filePath(name),
+                                         &error);
+  };
+  const QList<QPair<QString, QByteArray>> smallest{
+      {QStringLiteral("component.json"), componentJson(abi, kVersion)},
+      {QStringLiteral("mitcad-webbrowser.so"), QByteArray("the module")}};
+  for (const int locales : {1, 200}) {
+    QList<QPair<QString, QByteArray>> files = smallest;
+    for (int i = 0; i < locales; ++i) {
+      files.append({QStringLiteral("locales/%1.pak").arg(i), QByteArray("locale ") + QByteArray::number(i)});
+    }
+    const QString name = QStringLiteral("locales-%1").arg(locales);
+    const std::uint64_t before = mitcad::zip_opens();
+    CHECK(installSigned(zipOf(files), name));
+    const std::uint64_t opened = mitcad::zip_opens() - before;
+    std::printf("a package of %d files: opened %d time(s)\n", static_cast<int>(files.size()),
+                static_cast<int>(opened));
+    CHECK(opened == 1);
+    const QDir folder(QDir(work.filePath(name)).filePath(kVersion));
+    for (const auto& [path, content] : std::as_const(files)) {
+      CHECK(readFile(folder.filePath(path)) == content);
+    }
+  }
+
+  // The checks of each file hold in the opened package: a name that would
+  // leave the folder is left out; a file whose checksum is wrong, or that
+  // declares far more than its bytes can hold, refuses the package although
+  // it is signed, and nothing of it stays.
+  {
+    QList<QPair<QString, QByteArray>> files = smallest;
+    files.append({QStringLiteral("../outside.pak"), QByteArray("outside")});
+    CHECK(installSigned(zipOf(files), QStringLiteral("outside")));
+    const QDir outsideRoot(work.filePath(QStringLiteral("outside")));
+    CHECK(QFileInfo::exists(outsideRoot.filePath(kVersion + QStringLiteral("/mitcad-webbrowser.so"))));
+    CHECK(!QFileInfo::exists(outsideRoot.filePath(QStringLiteral("outside.pak"))));
+
+    const QString locale = QStringLiteral("locales/en-US.pak");
+    files = smallest;
+    files.append({locale, QByteArray("a locale")});
+    const QByteArray whole = zipOf(files);
+    const QList<QPair<QString, QByteArray>> damaged{
+        {QStringLiteral("checksum"), withDirectoryField(whole, locale, 16, crc32(QByteArray("another")))},
+        {QStringLiteral("size"), withDirectoryField(whole, locale, 24, 0x7FFFFFFFu)}};
+    for (const auto& [name, packed] : damaged) {
+      CHECK(!installSigned(packed, name));
+      CHECK(error.startsWith(QStringLiteral("The web browser component's package could not be unpacked:")));
+      const QDir damagedRoot(work.filePath(name));
+      CHECK(!QFileInfo::exists(damagedRoot.filePath(kVersion)));
+      CHECK(!QFileInfo::exists(damagedRoot.filePath(kVersion + QStringLiteral(".partial"))));
+    }
+  }
 
   if (failures != 0) {
     std::fprintf(stderr, "%d check(s) failed\n", failures);

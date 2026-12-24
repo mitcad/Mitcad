@@ -8,12 +8,22 @@
 //! project's `parts/` folder, with the designs it links in turn that are
 //! outside too, so that the copy is linked instead and followed when the
 //! design opens again.
+//!
+//! A design copied into another project (Duplicate Design, Save Copy As)
+//! brings its linked designs along the same way (mitcad#6383,
+//! [`LinkedCopies::for_copy`]): both work out every copy first and write
+//! nothing when one of them cannot be made.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::io::Write;
 use std::path::{Path, PathBuf};
 
-use super::components::{followed_link, link_root, normalized, relative_path, resolve_path};
-use super::{ModelError, invalid};
+use super::board_link::board_digest;
+use super::components::{
+    digest, followed_link, link_root, normalized, relative_path, resolve_path,
+};
+use super::{DocState, ModelError, invalid};
+use crate::assembly::ExternalLink;
 
 /// The folder of the project (or of the design's folder, without a
 /// project) that copies of linked files go into.
@@ -132,18 +142,33 @@ pub fn copy_link_into_project(path: &str, base: &Path) -> Result<LinkCopy, Model
         invalid("the design's folder cannot be read, so there is no project to copy into")
     })?;
     let source = absolute(path, Some(base))?;
-    let mut copies = Copies {
-        folder: root.join(LINK_COPY_FOLDER),
-        root,
-        done: BTreeMap::new(),
-        taken: BTreeSet::new(),
-        copied: Vec::new(),
-    };
-    let file = copies.copy(&source)?;
+    let mut copies = LinkedCopies::for_project(root);
+    if copies.inside(&source) {
+        return Ok(LinkCopy {
+            file: source,
+            copied: Vec::new(),
+        });
+    }
+    copies.find(&source)?;
+    copies.prepare()?;
+    copies.write()?;
     Ok(LinkCopy {
-        file,
-        copied: copies.copied,
+        file: copies.copies[&source].clone(),
+        copied: copies.order,
     })
+}
+
+/// The designs that a copy of the design file `source` at `target` would
+/// bring along (mitcad#6383): those it links, with the designs they link in
+/// turn, whose files are outside the project `target` is in. In the order
+/// found; none for a copy in the same project (or folder without one),
+/// whose links are followed as the original's are. Only reads.
+pub fn designs_to_bring(source: &Path, target: &Path) -> Result<Vec<PathBuf>, ModelError> {
+    let text = std::fs::read_to_string(source)
+        .map_err(|e| invalid(format!("cannot read {}: {e}", label(source))))?;
+    let links = crate::file::linked_paths(&text);
+    let copies = LinkedCopies::for_copy(&links, source, target)?;
+    Ok(copies.map(|c| c.sources()).unwrap_or_default())
 }
 
 /// A path made absolute and without `.` and `..`.
@@ -153,82 +178,257 @@ fn absolute(path: &str, base: Option<&Path>) -> Result<PathBuf, ModelError> {
         .map_err(|e| invalid(format!("cannot resolve {path}: {e}")))
 }
 
-struct Copies {
+/// A file's name, for messages.
+fn label(file: &Path) -> String {
+    file.file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("design")
+        .to_owned()
+}
+
+/// Copies of designs in a project's `parts/` folder, with the designs they
+/// link that are outside the project too. Found first (`find`), then their
+/// texts made (`prepare`), then written (`write`).
+pub(crate) struct LinkedCopies {
     /// The project (or the design's folder) that is followed.
     root: PathBuf,
     /// Where the copies go.
     folder: PathBuf,
-    /// The copies made or being made, by their sources (a design linked
-    /// twice is copied once, and a loop of links ends).
-    done: BTreeMap<PathBuf, PathBuf>,
-    /// The names given in this run, before their files are written.
+    /// The copies by their sources (a design linked twice is copied once,
+    /// and a loop of links ends); with `for_copy` also the design that
+    /// brings them, which its own copy stands for.
+    copies: BTreeMap<PathBuf, PathBuf>,
+    /// The names given, before their files are written.
     taken: BTreeSet<PathBuf>,
-    copied: Vec<(PathBuf, PathBuf)>,
+    /// Every file to copy, the one asked for first: (from, to).
+    order: Vec<(PathBuf, PathBuf)>,
+    /// The sources, each after the designs it links (but for a loop).
+    linked_first: Vec<PathBuf>,
+    /// The sources' texts, or why one cannot be read.
+    originals: BTreeMap<PathBuf, Result<String, String>>,
+    /// The copies' texts by their sources.
+    texts: BTreeMap<PathBuf, String>,
 }
 
-impl Copies {
+/// The files [`LinkedCopies::write`] made.
+pub(crate) struct WrittenCopies {
+    files: Vec<PathBuf>,
+    /// The copies' folder when it was made for them.
+    folder: Option<PathBuf>,
+}
+
+impl WrittenCopies {
+    /// Takes the copies away again: what they were made for was not
+    /// written.
+    pub(crate) fn undo(self) {
+        for file in &self.files {
+            let _ = std::fs::remove_file(file);
+        }
+        if let Some(folder) = &self.folder {
+            // Only when nothing else came into it.
+            let _ = std::fs::remove_dir(folder);
+        }
+    }
+}
+
+impl LinkedCopies {
+    fn for_project(root: PathBuf) -> Self {
+        Self {
+            folder: root.join(LINK_COPY_FOLDER),
+            root,
+            copies: BTreeMap::new(),
+            taken: BTreeSet::new(),
+            order: Vec::new(),
+            linked_first: Vec::new(),
+            originals: BTreeMap::new(),
+            texts: BTreeMap::new(),
+        }
+    }
+
+    /// The copies that a copy at `target` of the design read from `source`,
+    /// which links `links`, brings along (mitcad#6383). None in the same
+    /// project, or when no linked file outside the target's is there.
+    pub(crate) fn for_copy(
+        links: &[String],
+        source: &Path,
+        target: &Path,
+    ) -> Result<Option<Self>, ModelError> {
+        let source = absolute(&source.to_string_lossy(), None)?;
+        let target = absolute(&target.to_string_lossy(), None)?;
+        let (Some(from), Some(to)) = (source.parent(), target.parent()) else {
+            return Ok(None);
+        };
+        let Some(root) = link_root(to) else {
+            return Ok(None);
+        };
+        if link_root(from).as_ref() == Some(&root) {
+            return Ok(None);
+        }
+        let mut copies = Self::for_project(root);
+        // A linked design that links the original back links the copy.
+        copies.copies.insert(source.clone(), target.clone());
+        copies.taken.insert(target.clone());
+        for link in links {
+            copies.find_linked(link, from)?;
+        }
+        Ok((!copies.order.is_empty()).then_some(copies))
+    }
+
     fn inside(&self, file: &Path) -> bool {
         file != self.root && file.starts_with(&self.root)
     }
 
-    /// The copy of `source` (absolute, normalized), made with the copies of
-    /// the designs it links that are outside too.
-    fn copy(&mut self, source: &Path) -> Result<PathBuf, ModelError> {
-        if self.inside(source) {
-            return Ok(source.to_path_buf());
+    /// The files to copy, in the order found.
+    pub(crate) fn sources(&self) -> Vec<PathBuf> {
+        self.order.iter().map(|(from, _)| from.clone()).collect()
+    }
+
+    /// The copies: (from, to), in the order found.
+    pub(crate) fn copied(&self) -> &[(PathBuf, PathBuf)] {
+        &self.order
+    }
+
+    /// Finds the file a link names from the folder `from`. One in the
+    /// project is linked where it is; one that is not there cannot be
+    /// copied, and its component keeps its bodies.
+    fn find_linked(&mut self, link: &str, from: &Path) -> Result<(), ModelError> {
+        let linked = absolute(link, Some(from))?;
+        if !self.inside(&linked) && linked.is_file() {
+            self.find(&linked)?;
         }
-        if let Some(done) = self.done.get(source) {
-            return Ok(done.clone());
+        Ok(())
+    }
+
+    /// Gives `source` (absolute, normalized, outside the project) a copy,
+    /// and the designs it links that are outside too.
+    fn find(&mut self, source: &Path) -> Result<(), ModelError> {
+        if self.copies.contains_key(source) {
+            return Ok(());
         }
-        let label = source
-            .file_name()
-            .and_then(|n| n.to_str())
-            .unwrap_or("design")
-            .to_owned();
-        let text = std::fs::read_to_string(source)
-            .map_err(|e| invalid(format!("cannot read {label}: {e}")))?;
-        std::fs::create_dir_all(&self.folder)
-            .map_err(|e| invalid(format!("cannot make the folder for the copies: {e}")))?;
-        let target = self.free_target(&label);
-        self.done.insert(source.to_path_buf(), target.clone());
+        let target = self.free_target(&label(source));
+        self.copies.insert(source.to_path_buf(), target.clone());
         self.taken.insert(target.clone());
         // Listed before the designs it links: the file asked for first.
-        self.copied.push((source.to_path_buf(), target.clone()));
-        // Its links, from the copy's folder.
+        self.order.push((source.to_path_buf(), target));
+        let text = std::fs::read_to_string(source).map_err(|e| e.to_string());
+        let links = text
+            .as_deref()
+            .map(crate::file::linked_paths)
+            .unwrap_or_default();
+        self.originals.insert(source.to_path_buf(), text);
         let from = source.parent().unwrap_or(Path::new(""));
-        let mut links = BTreeMap::new();
-        for link in crate::file::linked_paths(&text) {
-            let linked = absolute(&link, Some(from))?;
-            let named = if self.inside(&linked) {
-                linked
-            } else if linked.is_file() {
-                self.copy(&linked)?
-            } else {
-                // A file that is not there stays as it was named: its
-                // component keeps its bodies, as before.
-                continue;
+        for link in links {
+            self.find_linked(&link, from)?;
+        }
+        self.linked_first.push(source.to_path_buf());
+        Ok(())
+    }
+
+    /// Makes the copies' texts, nothing written: their links and what they
+    /// refer to in their own project's store. An error when a file cannot
+    /// be read or copied whole.
+    pub(crate) fn prepare(&mut self) -> Result<(), ModelError> {
+        for source in self.linked_first.clone() {
+            let label = label(&source);
+            let text = match &self.originals[&source] {
+                Ok(text) => text,
+                Err(e) => return Err(invalid(format!("cannot read {label}: {e}"))),
             };
-            if let Some(new) = relative_path(&named, &normalized(&self.folder))
-                && new != link
+            let from = source.parent().unwrap_or(Path::new(""));
+            let copy = crate::file::relinked_text(text, &source, |state| {
+                self.relink(state, from, &self.folder)
+            })
+            .map_err(|e| invalid(format!("{label} cannot be copied: {e}")))?;
+            let copy = copy.unwrap_or_else(|| text.clone());
+            self.texts.insert(source, copy);
+        }
+        Ok(())
+    }
+
+    /// Changes the files a design names from its folder `from` to what its
+    /// copy in the folder `to` names: the copies, files of the project by
+    /// their paths from there, and others by their whole paths. A linked
+    /// component that was up to date with its design's file is up to date
+    /// with the copy. Returns whether anything changed.
+    pub(crate) fn relink(&self, state: &mut DocState, from: &Path, to: &Path) -> bool {
+        let mut changed = false;
+        for component in &mut state.assembly.components {
+            if component.library.is_none()
+                && let Some(link) = component.link.as_mut()
+                && let Some(now) = self.copy_digest(link, from)
+                && now != link.digest
             {
-                links.insert(link, new);
+                link.digest = now;
+                changed = true;
             }
         }
-        // B-rep data, library sources or drawings' 2D drafting in the
-        // project's store (mitcad#5929).
-        let refers = crate::file::refers_to_store(&text).unwrap_or(false);
-        let written = if links.is_empty() && !refers {
-            text
-        } else {
-            crate::file::relinked_text(&text, source, &links)
-                .map_err(|e| invalid(format!("{label} cannot be copied: {e}")))?
+        state.for_each_file_path(&mut |path: &mut String| {
+            if let Some(new) = self.named(path, from, to)
+                && new != *path
+            {
+                *path = new;
+                changed = true;
+            }
+        });
+        changed
+    }
+
+    /// The digest of the copy of the file `link` names, when the component
+    /// took its bodies from that file as it is now. None for a file not
+    /// copied, one changed since, or one of a loop whose copy is not made
+    /// yet: those are read again.
+    fn copy_digest(&self, link: &ExternalLink, from: &Path) -> Option<String> {
+        let file = normalized(&resolve_path(&link.path, Some(from)));
+        let copy = self.copies.get(&file)?;
+        let before = self.originals.get(&file)?.as_ref().ok()?;
+        let after = self.texts.get(&file)?;
+        let digest_of = |text: &str, file: &Path| match &link.board {
+            Some(options) => board_digest(text, file, options),
+            None => digest(text),
         };
-        std::fs::write(&target, written).map_err(|e| {
-            invalid(format!(
-                "cannot write the copy of {label} into the project: {e}"
-            ))
-        })?;
-        Ok(target)
+        (digest_of(before, &file) == link.digest).then(|| digest_of(after, copy))
+    }
+
+    /// What the copy in the folder `to` calls the file that `path` names
+    /// from the folder `from`.
+    fn named(&self, path: &str, from: &Path, to: &Path) -> Option<String> {
+        if path.is_empty() {
+            return None;
+        }
+        let file = normalized(&resolve_path(path, Some(from)));
+        let to = normalized(to);
+        let whole = |file: &Path| file.to_string_lossy().into_owned();
+        Some(match self.copies.get(&file) {
+            Some(copy) => relative_path(copy, &to).unwrap_or_else(|| whole(copy)),
+            None if self.inside(&file) => relative_path(&file, &to).unwrap_or_else(|| whole(&file)),
+            None => whole(&file),
+        })
+    }
+
+    /// Writes the copies, over no file; when one cannot be written those
+    /// before it are taken away again.
+    pub(crate) fn write(&self) -> Result<WrittenCopies, ModelError> {
+        let made = !self.folder.exists();
+        std::fs::create_dir_all(&self.folder)
+            .map_err(|e| invalid(format!("cannot make the folder for the copies: {e}")))?;
+        let mut written = WrittenCopies {
+            files: Vec::new(),
+            folder: made.then(|| self.folder.clone()),
+        };
+        for (source, target) in &self.order {
+            let done = std::fs::File::create_new(target).and_then(|mut file| {
+                written.files.push(target.clone());
+                file.write_all(self.texts[source].as_bytes())
+            });
+            if let Err(e) = done {
+                written.undo();
+                let label = label(source);
+                return Err(invalid(format!(
+                    "cannot write the copy of {label} into the project: {e}"
+                )));
+            }
+        }
+        Ok(written)
     }
 
     /// `name` in the copies' folder, else `stem_2.ext`, `stem_3.ext`, ...:

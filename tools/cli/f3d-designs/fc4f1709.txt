@@ -14,20 +14,18 @@
 # 4) the hole's seam lies on the arc beyond one wall, which is then two
 # edges; cutting the band between the walls off joins them into one, and
 # the bevel ends on the walls with the two taken as that one edge
-# (mitcad#5077): #137 is parametric. Where it is not,
-# cli.f3d_cusp_profile_rounding_chain (the same design) prints #137's lines
-# of the import trace.
+# (mitcad#5077): #137 is parametric. Where it is not, the check script
+# (below) prints #137's lines of the import trace.
 # #65, #68 and #80 insert a component and #83 patterns its occurrences:
 # they place copies of a component and build nothing (skipped). The
 # circular pattern #94 of two joining extrusions is built on the replay's
 # own state, with no retry on the file's state before it (mitcad#4911;
-# cli.f3d_cusp_profile_rounding_chain prints its traces where it is not).
+# the check script prints its traces where it is not).
 # The extrusions #79, #110 and #123 take
 # profiles of sketches edited after them (a circle with arcs drawn over it
 # between notches, lines lengthened past the arc they ended on, a line
 # drawn again where a deleted one was). #79's and #123's are read since
-# mitcad#4920; #110's inputs stay inferred until mitcad#4983 reads them:
-# the row is tightened then.
+# mitcad#4920, #110's since mitcad#4983: every item's inputs are read.
 # Final bodies against the stored ones: from #79 on the file keeps the
 # ring's bore in 91 faces (one of 2150.4 mm2 and 90 strips of 9.44 mm2)
 # where the replay has one, and from #123 on the plate has one face fewer
@@ -56,8 +54,15 @@
 # such sides for one only within 1e-9 rad (core/import/docs/f3d-history.md,
 # "Sides of two sketch curves a hair apart"), so the plate has 104 faces
 # against the file's 105 again: the face difference of 1.
+# The check script holds the checks of the former test
+# cli.f3d_cusp_profile_rounding_chain (mitcad#6053), which imported the
+# design a second time: 138 items parametric and 4 skipped, 97 items' inputs
+# read, how the inputs of #33, #50, #79, #110 and #123 were found, and #94
+# and #137 verified, #94 without a retry on the file's state.
 parametric: #0,#1,#2,#3,#4,#5,#6,#7,#8,#9,#10,#11,#12,#13,#14,#15,#16,#17,#18,#19,#20,#21,#22,#23,#24,#25,#26,#27,#28,#29,#30,#31,#32,#33,#34,#35,#36,#37,#38,#39,#40,#41,#42,#43,#44,#45,#46,#47,#48,#49,#50,#51,#52,#53,#54,#55,#56,#57,#58,#59,#60,#61,#62,#63,#64,#66,#67,#69,#70,#71,#72,#73,#74,#75,#76,#77,#78,#79,#81,#82,#84,#85,#86,#87,#88,#89,#90,#91,#92,#93,#94,#95,#96,#97,#98,#99,#100,#101,#102,#103,#104,#105,#106,#107,#108,#109,#110,#111,#112,#113,#114,#115,#116,#117,#118,#119,#120,#121,#122,#123,#124,#125,#126,#127,#128,#129,#130,#131,#132,#133,#134,#135,#136,#137,#138,#139,#140,#141
-inferred: #110
 volume tolerance: 1e-4
 face difference: 1
 check time: 280
+check script: f3d-cusp-profile-rounding-chain-test.cmake
+check traces: MITCAD_PATTERN_TRACE=1
+own test: up to 134 s in the bundle checks of 22.12.2026 (mitcad#6060)

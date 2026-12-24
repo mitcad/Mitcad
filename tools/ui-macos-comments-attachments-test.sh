@@ -31,7 +31,7 @@ cp "$here/../app/branding/png/mitcad-128.png" "$UI_OUT/files/photo.png"
   exit 1
 }
 for phase in comments-attachments comments-attachments-reopen; do
-  MITCAD_TEST_WORK=$UI_OUT/files MITCAD_TEST_STEP_MS=100 \
+  MITCAD_TEST_WORK=$UI_OUT/files \
     MITCAD_TEST_INPUT=$here/ui-scripts/$phase.mitcad-ui \
     ui_run_app "$phase" --ui=qt --no-recovery --no-mcp --no-native-dialogs --open "$design"
   ui_expect_log 'TestDriver: done' "$phase: the shared steps"

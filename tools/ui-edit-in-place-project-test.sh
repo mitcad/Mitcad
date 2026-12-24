@@ -52,7 +52,7 @@ unset EMAIL GIT_AUTHOR_NAME GIT_AUTHOR_EMAIL GIT_COMMITTER_NAME GIT_COMMITTER_EM
 unset MITCAD_LOCK_TIME_SCALE MITCAD_TEST_INPUT
 printf '[user]\n\tname = Ada Tester\n\temail = ada@example.invalid\n[init]\n\tdefaultBranch = main\n' \
   > "$GIT_CONFIG_GLOBAL"
-export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=100
+export MITCAD_TEST_WORK=$work
 
 # A failure shows the end of both instances' logs (ui_fail_begin and
 # ui_fail_end: also when it happens inside a subshell, mitcad#3688).

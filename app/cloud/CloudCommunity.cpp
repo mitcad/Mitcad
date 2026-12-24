@@ -4,11 +4,19 @@
 #include <utility>
 
 #include <QCoreApplication>
+#include <QCryptographicHash>
 #include <QFileInfo>
+#include <QPointer>
+#include <QSettings>
 #include <QtLogging>
+
+#include "CloudLibraryData.hpp"
 
 namespace mitcad {
 namespace {
+
+// The caller whom MitCad Cloud showed the Pro and Enterprise libraries last.
+const QString kSubscriberKey = QStringLiteral("libraryBrowser/subscriberLibrariesShown");
 
 QString errorClass(const QJsonObject& answer) {
   return answer.value(QStringLiteral("error")).toObject().value(QStringLiteral("class")).toString();
@@ -47,6 +55,42 @@ void CloudCommunity::send(const QJsonObject& command, Answer done) {
 }
 
 void CloudCommunity::command(const QJsonObject& cmd, Answer done) { send(cmd, std::move(done)); }
+
+QString CloudCommunity::subscriberCaller() const {
+  const QString caller = m_host.caller ? m_host.caller() : QString();
+  const QByteArray name = QStringLiteral("%1\n%2").arg(service(), caller).toUtf8();
+  return QString::fromLatin1(QCryptographicHash::hash(name, QCryptographicHash::Sha256).toHex());
+}
+
+bool CloudCommunity::subscriberLibrariesShown() const {
+  return enabled() && QSettings().value(kSubscriberKey).toString() == subscriberCaller();
+}
+
+void CloudCommunity::askSubscriberLibraries() {
+  if (!enabled()) {
+    return;
+  }
+  const QPointer<CloudCommunity> self = this;
+  send(cloudlibrary::groupsCommand(service(), QString()),
+       [self, asked = subscriberCaller()](const QJsonObject& answer) {
+         // Of an account that signed in or out meanwhile: not this one's.
+         if (self == nullptr || self->subscriberCaller() != asked) {
+           return;
+         }
+         logFailure(answer);
+         if (errorClass(answer).isEmpty()) {
+           if (cloudlibrary::readSubscriberLibrariesShown(answer)) {
+             QSettings().setValue(kSubscriberKey, asked);
+           } else {
+             QSettings().remove(kSubscriberKey);
+           }
+         }
+         const bool shown = self->subscriberLibrariesShown();
+         qInfo().noquote() << QStringLiteral("Cloud community: Pro and Enterprise libraries %1")
+                                  .arg(shown ? QStringLiteral("shown") : QStringLiteral("hidden"));
+         emit self->subscriberLibrariesAnswered(shown);
+       });
+}
 
 void CloudCommunity::meta(std::function<void(const community::Meta&, const QString&)> done) {
   send(community::metaCommand(service()), [done = std::move(done)](const QJsonObject& answer) {

@@ -55,6 +55,10 @@ struct LibraryTextureSet {
   double rotation = 0.0; // radians
   qint64 bytes = -1;     // the download
   bool embedded = false; // the design has it
+  // Its height image (mitcad#6169): how deep its relief is, mm (0: the
+  // image is flat), and whether the design's set has it.
+  double amount = 0.0;
+  bool heightImage = false;
 
   bool valid() const { return !look.isEmpty(); }
   // The set's key in the cache and among the fetches: the same set of two
@@ -128,6 +132,11 @@ public:
   // Edit Appearances' Fetch: the set now, asking first when texture
   // sources on the internet are not allowed (also after a no).
   void fetchNow(const LibraryTextureSet& set);
+  // Print Appearance needs the set's height image (mitcad#6169): a set
+  // embedded or fetched before without it is fetched again, by the same
+  // consent as the others. By itself (`byUser` false) it asks once on the
+  // machine and tries once; the card's button asks and tries again.
+  void fetchHeightImage(const LibraryTextureSet& set, bool byUser);
   // Whether the set of `look` is being fetched, and the last fetch's error
   // for it (empty when none).
   bool fetching(const QString& look) const;
@@ -145,8 +154,9 @@ private:
   // A look set in `design`: requested once the window is ready, if the
   // design still uses it.
   void requestIfUsed(const LibraryTextureSet& set, const QString& design);
-  void request(const LibraryTextureSet& set, bool byUser);
-  void fetch(const LibraryTextureSet& set);
+  // `height`: with its height image, which a set from before lacks.
+  void request(const LibraryTextureSet& set, bool byUser, bool height = false);
+  void fetch(const LibraryTextureSet& set, bool height);
   void arrived(const LibraryTextureSet& set, const TextureFiles& files, const QString& error);
   void embed(const LibraryTextureSet& set, const TextureFiles& files);
   TextureSettings settings() const;
@@ -161,6 +171,7 @@ private:
   struct Waiting {
     LibraryTextureSet set;
     QString design;
+    bool height = false; // its height image is what is wanted
   };
   QHash<QString, std::vector<Waiting>> m_fetches;
   QHash<QString, QString> m_failures; // by look
@@ -169,6 +180,7 @@ private:
   struct Deferred {
     LibraryTextureSet set;
     bool byUser = false;
+    bool height = false;
   };
   bool m_asking = false;
   std::vector<Deferred> m_deferred;

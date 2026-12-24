@@ -10,7 +10,7 @@
 use std::sync::Arc;
 
 use crate::scalar::{Scalar, V2, wrap_angle};
-use crate::spline::SplineBasis;
+use crate::spline::{CurveEval, SplineBasis};
 
 /// Local indices of a point's x and y.
 pub(crate) type P = [usize; 2];
@@ -521,6 +521,235 @@ pub(crate) enum EqKind {
     },
 }
 
+// The side of a tangent's contact (mitcad#6145).
+impl EqKind {
+    /// Whether the equation is a tangency met on either side of its line or
+    /// curve, which a dimension change keeps on the side it is on: `None`
+    /// when it is not (a tangency with a `side` of its own is not either),
+    /// `Some(true)` for a circle or arc touching a spline or an ellipse,
+    /// `Some(false)` for a line touching a circle or arc at a point on
+    /// both, a spline or an ellipse, and for two circles or arcs touching
+    /// at a point on both (mitcad#6247).
+    pub fn contact_strict(&self) -> Option<bool> {
+        match self {
+            EqKind::TanLineAt { .. }
+            | EqKind::TanCirclesAt { .. }
+            | EqKind::EllipseOnLine { .. }
+            | EqKind::Spline {
+                what: SplineEq::TanLine { .. },
+                ..
+            } => Some(false),
+            EqKind::TanEllipseCircle { tangent: true, .. }
+            | EqKind::Spline {
+                what: SplineEq::TanCircle { .. },
+                ..
+            } => Some(true),
+            _ => None,
+        }
+    }
+
+    /// The side the contact of a [`EqKind::contact_strict`] tangency is on
+    /// at `x`: 1 or -1 where the tangency holds, 0 without one. For a
+    /// circle or arc the side of the line or curve its centre is on, left
+    /// 1; for a line touching a spline or an ellipse whether it runs along
+    /// the curve or against it, which tells an ellipse's two sides apart;
+    /// for two circles or arcs 1 with both centres on the same side of the
+    /// contact (one inside the other), -1 with the contact between them.
+    pub fn contact_side(&self, x: &[f64]) -> f64 {
+        match self {
+            EqKind::TanLineAt { a, b, e, c } => {
+                let c = pt(x, *c);
+                let r = pt(x, *e).sub(c).norm();
+                if r > 0.0 {
+                    sdist(c, pt(x, *a), pt(x, *b)) / r
+                } else {
+                    0.0
+                }
+            }
+            EqKind::TanCirclesAt { e, c1, c2 } => {
+                let e = pt(x, *e);
+                let (to1, to2) = (pt(x, *c1).sub(e), pt(x, *c2).sub(e));
+                to1.unit().dot(to2.unit())
+            }
+            EqKind::EllipseOnLine { c, a, b, t, l1, l2 } => ellipse_d1(x, *c, *a, *b, *t)
+                .unit()
+                .dot(pt(x, *l2).sub(pt(x, *l1)).unit()),
+            EqKind::TanEllipseCircle {
+                c, a, b, t, centre, ..
+            } => {
+                let cv = pt(x, *c);
+                let av = pt(x, *a).sub(cv);
+                let bv = av.perp().mulf(x[*b] / av.norm());
+                let at = cv.add(av.mulf(x[*t].cos())).add(bv.mulf(x[*t].sin()));
+                ellipse_d1(x, *c, *a, *b, *t)
+                    .unit()
+                    .cross(pt(x, *centre).sub(at).unit())
+            }
+            EqKind::Spline {
+                basis,
+                first,
+                ctrl,
+                t,
+                what,
+            } => {
+                let mut cp = vec![V2::new(0.0, 0.0); basis.n_ctrl()];
+                for (i, p) in ctrl.iter().enumerate() {
+                    cp[first + i] = pt(x, *p);
+                }
+                let t = match *t {
+                    TParam::Const(v) => v,
+                    TParam::Var(i) => x[i],
+                };
+                let at = basis.eval(&cp, t, 1);
+                match what {
+                    SplineEq::TanLine { a, b } => at.d1.unit().dot(pt(x, *b).sub(pt(x, *a)).unit()),
+                    SplineEq::TanCircle { c } => at.d1.unit().cross(pt(x, *c).sub(at.p).unit()),
+                    _ => 0.0,
+                }
+            }
+            _ => 0.0,
+        }
+    }
+}
+
+// The other places of a contact at a curve parameter (mitcad#6247).
+/// A circle or arc touching a spline or an ellipse at a contact parameter.
+struct RoundContact<'a> {
+    /// The curve's point and derivatives at a parameter.
+    at: Box<dyn Fn(f64) -> CurveEval<V2<f64>> + 'a>,
+    centre: V2<f64>,
+    /// The contact parameter: its local unknown and its value.
+    var: usize,
+    t: f64,
+    /// The parameters to look at (once round an ellipse) and in how many
+    /// samples.
+    range: (f64, f64),
+    samples: usize,
+}
+
+/// Another place where a circle or arc comes to touch its curve
+/// ([`EqKind::other_contact`]).
+pub(crate) struct OtherContact {
+    /// The local unknown of the contact parameter, and its value there.
+    pub var: usize,
+    pub t: f64,
+    /// How far the circle is from touching the curve there.
+    pub gap: f64,
+}
+
+impl EqKind {
+    fn round_contact<'a>(&'a self, x: &'a [f64]) -> Option<RoundContact<'a>> {
+        match self {
+            EqKind::Spline {
+                basis,
+                first,
+                ctrl,
+                t: TParam::Var(var),
+                what: SplineEq::TanCircle { c },
+            } => {
+                let mut cp = vec![V2::new(0.0, 0.0); basis.n_ctrl()];
+                for (i, p) in ctrl.iter().enumerate() {
+                    cp[first + i] = pt(x, *p);
+                }
+                Some(RoundContact {
+                    at: Box::new(move |t: f64| basis.eval(&cp, t, 2)),
+                    centre: pt(x, *c),
+                    var: *var,
+                    t: x[*var],
+                    range: basis.domain(),
+                    samples: 32 * basis.n_ctrl(),
+                })
+            }
+            EqKind::TanEllipseCircle {
+                c,
+                a,
+                b,
+                t: var,
+                centre,
+                tangent: true,
+                ..
+            } => {
+                let cv = pt(x, *c);
+                let av = pt(x, *a).sub(cv);
+                let bv = av.perp().mulf(x[*b] / av.norm());
+                let t = x[*var];
+                Some(RoundContact {
+                    at: Box::new(move |t: f64| {
+                        let out = av.mulf(t.cos()).add(bv.mulf(t.sin()));
+                        CurveEval {
+                            p: cv.add(out),
+                            d1: bv.mulf(t.cos()).sub(av.mulf(t.sin())),
+                            d2: out.mulf(-1.0),
+                        }
+                    }),
+                    centre: pt(x, *centre),
+                    var: *var,
+                    t,
+                    range: (t - std::f64::consts::PI, t + std::f64::consts::PI),
+                    samples: 720,
+                })
+            }
+            _ => None,
+        }
+    }
+
+    /// Whether the contact of a circle or arc with its spline or ellipse is
+    /// where the curve is nearest the centre (it runs outside the circle on
+    /// both sides of the contact), not farthest from it (inside).
+    pub fn contact_nearest(&self, x: &[f64]) -> bool {
+        self.round_contact(x).is_none_or(|k| {
+            let at = (k.at)(k.t);
+            at.d2.dot(at.p.sub(k.centre)) + at.d1.dot(at.d1) >= 0.0
+        })
+    }
+
+    /// Where else the circle or arc touching a spline or an ellipse at `x`
+    /// comes to touch it: of the other points of the curve whose normal
+    /// goes through the centre, with the centre on the side `side` of the
+    /// curve and the curve nearest the centre there (`nearest`, else
+    /// farthest from it), the one the circle is nearest to touching. `None`
+    /// without one. A circle that moves into a valley of its curve too
+    /// tight for it comes to touch the valley's other side so.
+    pub fn other_contact(&self, x: &[f64], side: f64, nearest: bool) -> Option<OtherContact> {
+        let k = self.round_contact(x)?;
+        let radius = (k.at)(k.t).p.sub(k.centre).norm();
+        let sign = if nearest { 1.0 } else { -1.0 };
+        // Half the rate of the squared distance from the centre: it rises
+        // through zero where the curve is nearest.
+        let rate = |t: f64| {
+            let at = (k.at)(t);
+            sign * at.d1.dot(at.p.sub(k.centre))
+        };
+        let (lo, hi) = k.range;
+        let step = (hi - lo) / k.samples as f64;
+        let mut best: Option<OtherContact> = None;
+        let mut before = (lo, rate(lo));
+        for i in 1..=k.samples {
+            let t = lo + step * i as f64;
+            let now = (t, rate(t));
+            if before.1 < 0.0 && now.1 >= 0.0 {
+                let (mut l, mut h) = (before.0, now.0);
+                for _ in 0..60 {
+                    let m = 0.5 * (l + h);
+                    if rate(m) < 0.0 { l = m } else { h = m }
+                }
+                let t = 0.5 * (l + h);
+                let at = (k.at)(t);
+                let to = k.centre.sub(at.p);
+                let gap = (to.norm() - radius).abs();
+                if (t - k.t).abs() > step
+                    && at.d1.cross(to) * side > 0.0
+                    && best.as_ref().is_none_or(|b| gap < b.gap)
+                {
+                    best = Some(OtherContact { var: k.var, t, gap });
+                }
+            }
+            before = now;
+        }
+        best
+    }
+}
+
 // Points on offsets of curves (mitcad#2278).
 /// A curve an offset is taken of, by its local unknowns.
 #[derive(Clone, Debug)]
@@ -589,8 +818,28 @@ fn offset_frame<T: Scalar>(x: &[T], src: &OffsetSrc, t: OffsetT) -> (V2<T>, V2<T
         }
         OffsetSrc::Spline { basis, ctrl } => {
             let cp: Vec<V2<T>> = ctrl.iter().map(|p| pt(x, *p)).collect();
-            let e = basis.eval(&cp, value(t), 1);
-            (e.p, e.d1.unit().perp())
+            let tt = value(t);
+            // Past an end the curve runs on straight along its end tangent,
+            // as a sharp offset's does (mitcad#5533): `S(end) + (t - end)
+            // S'(end)`, its normal the end's.
+            let (lo, hi) = basis.domain();
+            let end = if tt.val() > hi {
+                Some(hi)
+            } else if tt.val() < lo {
+                Some(lo)
+            } else {
+                None
+            };
+            match end {
+                None => {
+                    let e = basis.eval(&cp, tt, 1);
+                    (e.p, e.d1.unit().perp())
+                }
+                Some(end) => {
+                    let e = basis.eval(&cp, T::cst(end), 1);
+                    (e.p.add(e.d1.mul(tt - T::cst(end))), e.d1.unit().perp())
+                }
+            }
         }
     }
 }

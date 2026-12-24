@@ -23,14 +23,17 @@ on, found from the build itself rather than from a list kept by hand:
   Corrosion builds (cargo-build_<crate>) the crate's Rust closure, and
   for a target that links a Rust library by its file (RUST_LINKED: the
   bridge, with mold, has no dependency on the cargo build) that library's
-  Rust closure; with them the build files (BUILD_FILES, excluding UI
-  test registrations), the compiler and the build's options;
+  Rust closure (a program over the shared core of a Linux debug build,
+  SHARED_CORE, counts with the core's libraries it names, not with the
+  whole shared library); with them the build files (BUILD_FILES, excluding
+  UI test registrations), the compiler and the build's options;
 - for a crate's tests (core/cargo-tests.cmake run <package>, the fixture
   build, the doctests' cargo test --doc -p ...) the Rust closure of each
   package: the folders of the workspace crates it depends on (with dev-
   dependencies at the top), the files they include with include_str! or
-  include_bytes!, the resolved external crates with their versions and
-  features (cargo metadata) and RUST_FILES;
+  include_bytes!, the modules they take in from outside their folder with
+  #[path = "..."] (mitcad#6482), the resolved external crates with their
+  versions and features (cargo metadata) and RUST_FILES;
 - for a script run by an interpreter (bash, python) the files beside it;
 - for cargo-deny the workspace's manifests, its lock and deny.toml;
 - the fingerprints of the fixtures the test requires.
@@ -106,6 +109,14 @@ RUST_FILES = ["rust-toolchain.toml", "core/Cargo.toml", "core/.cargo"]
 # application, test_core_bridge, ...) is still built from the crate's
 # closure (mitcad#4428).
 RUST_LINKED = {"mitcad_bridge": "mitcad_ffi"}
+# The shared library a Linux debug build links the core into once
+# (cmake/SharedCore.cmake, mitcad#2042). It holds more than each program over
+# it uses, so a program's closure does not go through it: the program keeps a
+# dependency on each of the core's libraries it names (the geometry, the
+# bridge), which says what it is built from. A change in core/model runs no
+# test of the geometry alone. A test that names the library's own file is
+# built from all of it.
+SHARED_CORE = "mitcad_core"
 # The test categories (mitcad#4909): where a test runs. "bundle" is every
 # check's (the default of a test not in the file), "twice-daily" the
 # category the two carrying bundle checks a day run with the rest; the
@@ -117,6 +128,7 @@ GROUP_KINDS = ("family", "distinct")
 NUMBERED = re.compile(r"^(.+)\.(\d+)$")
 INTERPRETERS = re.compile(r"^(bash|sh|python[0-9.]*)(\.exe)?$")
 INCLUDE = re.compile(rb'include_(?:str|bytes)!\s*\(\s*"([^"]+)"')
+MODULE = re.compile(rb'#\s*\[\s*path\s*=\s*"([^"]+)"')
 OPTIONS = re.compile(r"^(MITCAD_[A-Z0-9_]+:BOOL|CMAKE_BUILD_TYPE:STRING)=")
 
 
@@ -253,23 +265,37 @@ class Cargo:
                     tree.crate_dirs.add(rel)
         self.ok = True
 
-    def crate_lines(self, rel):
-        """A workspace crate's files and what its sources include."""
+    def source_lines(self, files):
+        """The files, what their Rust sources include, and the modules they
+        take in with #[path = "..."] from elsewhere (mitcad#6482), which are
+        read as the files are."""
         lines = []
-        for f in self.tree.files(rel, nested=False):
+        queue = list(files)
+        counted = set(queue)
+        for f in queue:  # grows by the modules found
             lines.append(f"{f} {self.tree.digest(f)}")
-            if f.endswith(".rs"):
-                try:
-                    with open(self.tree.abs(f), "rb") as handle:
-                        text = handle.read()
-                except OSError:
-                    continue
-                for m in INCLUDE.finditer(text):
-                    target = os.path.join(os.path.dirname(self.tree.abs(f)), m.group(1).decode())
-                    trel = self.tree.rel(target)
-                    if trel:
-                        lines.append(f"{f} includes {trel} {self.tree.digest(trel)}")
+            if not f.endswith(".rs"):
+                continue
+            try:
+                with open(self.tree.abs(f), "rb") as handle:
+                    text = handle.read()
+            except OSError:
+                continue
+            folder = os.path.dirname(self.tree.abs(f))
+            for m in INCLUDE.finditer(text):
+                trel = self.tree.rel(os.path.join(folder, m.group(1).decode()))
+                if trel:
+                    lines.append(f"{f} includes {trel} {self.tree.digest(trel)}")
+            for m in MODULE.finditer(text):
+                trel = self.tree.rel(os.path.join(folder, m.group(1).decode()))
+                if trel and trel not in counted:
+                    counted.add(trel)
+                    queue.append(trel)
         return lines
+
+    def crate_lines(self, rel):
+        """A workspace crate's files and what its sources take in."""
+        return self.source_lines(self.tree.files(rel, nested=False))
 
     def closure(self, name, dev):
         """The lines of a package's Rust closure (dev: with its
@@ -279,7 +305,7 @@ class Cargo:
             return self.memo[key]
         if not self.ok:
             # Without cargo's resolution: the whole workspace and its lock.
-            lines = self.tree.lines(self.tree.files("core") + ["core/Cargo.lock"])
+            lines = self.source_lines(self.tree.files("core") + ["core/Cargo.lock"])
             self.memo[key] = lines
             return lines
         pid = self.by_name.get(name) or self.by_lib.get(name.replace("-", "_"))
@@ -366,6 +392,8 @@ class CMake:
         while stack:
             current = stack.pop()
             if current in seen or current not in self.targets:
+                continue
+            if current != tid and self.targets[current].get("name") == SHARED_CORE:
                 continue
             seen.append(current)
             stack += [d["id"] for d in self.targets[current].get("dependencies", [])]

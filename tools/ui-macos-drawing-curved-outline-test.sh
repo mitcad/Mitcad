@@ -20,7 +20,7 @@ UI_TIMEOUT=180
 export MITCAD_TEST_WORK=$UI_OUT/files
 mkdir -p "$MITCAD_TEST_WORK"
 "$cli" run "$here/ui-scripts/drawing-curved-outline.json" --save "$MITCAD_TEST_WORK/bend.mitcad" || exit 1
-MITCAD_TEST_INPUT=$here/ui-scripts/drawing-curved-outline.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$here/ui-scripts/drawing-curved-outline.mitcad-ui \
   ui_run_app drawing-curved-outline --ui=qt --no-recovery --no-mcp --open "$MITCAD_TEST_WORK/bend.mitcad"
 ui_expect_log '^Drawing picked point [(]2[)]: ' 'the top of the outer outline picked as the second pick'
 ui_expect_log '^TestDriver: done' 'the overall height read 70, the label moved and put back'

@@ -1,0 +1,190 @@
+# SPDX-License-Identifier: MIT
+# A title block being edited, changed and not yet Done, when the drawing is
+# left (mitcad#6417, GitHub mitcad/Mitcad#1890) through the real UI, on
+# drawing-title-block-sheets.json: Drawing1 (D1), its first sheet's title
+# block 180 mm wide. The wrapper makes the project Bench in the projects
+# folder.
+#   1. The width typed as 150, not entered; Home: the warning. Keep Editing:
+#      the drawing and the editor stay, with 150 and the keyboard in Width,
+#      which takes 160 typed on.
+#   2. The other ways to the Start page: Tutorials… (Keep Editing), New
+#      Project… (Esc), Open Project… of Bench (Keep Editing): none goes on.
+#   3. Create Sketch and the workspace Make, kept; then Close Drawing with
+#      Discard Changes: the 3D view with the tab the drawing was opened from
+#      (SOLID, not Make's).
+#   4. The width is 180 again: the change never reached the sheet. The frame
+#      turned off, Home, Discard Changes: the Start page, the drawing closed.
+#   5. An unchanged title block editor: Home asks nothing.
+# Run by tools/ui-drawing-home-title-block-test.sh (Linux) and
+# tools/ui-windows-drawing-home-title-block-test.ps1 (Windows), Floating and
+# Docked.
+expect-ever '^View home at ' 30
+expect-ever '^Ribbon tab START at ' 30
+expect-ever '^Document tab shown at ' 30
+window-resize 1280 800
+wait-idle
+
+# 1. Home with a changed title block, kept.
+mark
+dblclick-logged '^Browser Root/Drawings/Drawing1 at '
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 3$'
+wait-log '^Drawing Sheet tab 1 at '
+wait-idle
+mark
+context-menu-logged '^Drawing Sheet tab 1 at ' 'Edit Title Block'
+wait-log '^Title block editor: on, sheet 1: '
+wait-idle
+expect-widget-property titleBlockWidth value 180
+focus-widget titleBlockWidth
+key Ctrl+a
+type 150
+mark
+click-logged '^Ribbon tab START at '
+wait-log '^Title row: Home$'
+wait-log '^Title block size: 150 x 36$'
+wait-log '^Title block changes: asked before the drawing is left$'
+focus-dialog '^Edit Title Block$|^The title block has changes'
+button '^Keep Editing$'
+wait-log '^Title block changes: kept, the drawing stays open$'
+focus-main
+wait-idle
+expect-no-log '^(Title block editor: cancelled|Drawing closed|Start page: the drawing closed|Start page shown)$'
+expect-widget-property drawingWorkspace visible true
+expect-widget-property titleBlockWidth value 150
+# Typed on without choosing the field again. The keys come before the check
+# of the keyboard: without a window manager (Xvfb) no window is active once
+# the warning closed, until the driver's first key activates the main window.
+mark
+key Ctrl+a
+type 160
+key Return
+wait-log '^Title block size: 160 x 36$'
+wait-idle
+expect-focus-widget titleBlockWidth
+expect-widget-property titleBlockWidth value 160
+
+# 2. The other ways to the Start page.
+mark
+command help.tutorials
+wait-log '^Title block changes: asked before the drawing is left$'
+focus-dialog '^Edit Title Block$|^The title block has changes'
+button '^Keep Editing$'
+wait-log '^Title block changes: kept, the drawing stays open$'
+focus-main
+wait-idle
+expect-no-log '^(Start page tutorials shown|Start page shown|Drawing closed)$'
+mark
+command file.new_project
+wait-log '^Title block changes: asked before the drawing is left$'
+focus-dialog '^Edit Title Block$|^The title block has changes'
+key Escape
+wait-log '^Title block changes: kept, the drawing stays open$'
+focus-main
+wait-idle
+expect-no-log '^(Start page add card: .*|Start page shown|Drawing closed)$'
+mark
+command file.open_project
+focus-dialog '^Open a Project$' 30
+wait-log '^Project picker row Bench at ' 30
+dialog-click-logged '^Project picker row Bench at '
+button '^Open$'
+wait-log '^Project picker Open a Project: chose ' 10
+wait-log '^Title block changes: asked before the drawing is left$'
+focus-dialog '^Edit Title Block$|^The title block has changes'
+button '^Keep Editing$'
+wait-log '^Title block changes: kept, the drawing stays open$'
+focus-main
+wait-idle
+expect-no-log '^(Start page project shown: .*|Start page shown|Drawing closed)$'
+expect-widget-property drawingWorkspace visible true
+expect-widget-property titleBlockWidth value 160
+
+# 3. A command of the 3D view, another workspace and Close Drawing.
+mark
+command sketch.create
+wait-log '^Title block changes: asked before the drawing is left$'
+focus-dialog '^Edit Title Block$|^The title block has changes'
+button '^Keep Editing$'
+wait-log '^Title block changes: kept, the drawing stays open$'
+focus-main
+wait-idle
+expect-no-log '^(Create Sketch: select a plane.*|Drawing closed)$'
+mark
+workspace MAKE
+wait-log '^Ribbon workspace chosen: MAKE$'
+wait-log '^Title block changes: asked before the drawing is left$'
+focus-dialog '^Edit Title Block$|^The title block has changes'
+button '^Keep Editing$'
+wait-log '^Title block changes: kept, the drawing stays open$'
+focus-main
+wait-idle
+expect-no-log '^(Workspace MAKE: the drawing closed|Drawing closed)$'
+expect-widget-property titleBlockWidth value 160
+mark
+command drawing.close
+wait-log '^Title block changes: asked before the drawing is left$'
+focus-dialog '^Edit Title Block$|^The title block has changes'
+button '^Discard Changes$'
+wait-log '^Title block changes: discarded$'
+wait-log '^Title block editor: cancelled$'
+wait-log '^Drawing closed$'
+focus-main
+wait-log '^Ribbon tabs: .*[(]shown SOLID[)]$'
+wait-idle
+expect-widget-property drawingWorkspace visible false
+expect-widget-property viewHome visible true
+
+# 4. Home with a changed title block, discarded.
+mark
+dblclick-logged '^Browser Root/Drawings/Drawing1 at '
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 3$'
+wait-idle
+mark
+context-menu-logged '^Drawing Sheet tab 1 at ' 'Edit Title Block'
+wait-log '^Title block editor: on, sheet 1: '
+wait-idle
+expect-widget-property titleBlockWidth value 180
+focus-widget titleBlockShowFrame
+key Space
+wait-log '^Title block option: frame off$'
+wait-idle
+mark
+click-logged '^Ribbon tab START at '
+wait-log '^Title block changes: asked before the drawing is left$'
+focus-dialog '^Edit Title Block$|^The title block has changes'
+button '^Discard Changes$'
+wait-log '^Title block changes: discarded$'
+wait-log '^Start page: the drawing closed$'
+wait-log '^Drawing closed$'
+wait-log '^Start page shown$'
+focus-main
+wait-idle
+expect-widget-property startPage visible true
+expect-widget-property drawingWorkspace visible false
+expect-never '"cmd":"edit_drawing_title_block"'
+mark
+click-logged '^Document tab shown at '
+wait-log '^Start page hidden$'
+wait-log '^Toolbar panel after the Start page: shown at '
+wait-idle
+
+# 5. An unchanged title block editor.
+mark
+dblclick-logged '^Browser Root/Drawings/Drawing1 at '
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 3$'
+wait-idle
+mark
+context-menu-logged '^Drawing Sheet tab 1 at ' 'Edit Title Block'
+wait-log '^Title block editor: on, sheet 1: '
+wait-log '^Title block options: frame on, title block on$'
+wait-idle
+mark
+click-logged '^Ribbon tab START at '
+wait-log '^Title row: Home$'
+wait-log '^Start page: the drawing closed$'
+wait-log '^Start page shown$'
+wait-idle
+expect-no-log '^Title block changes: '
+expect-widget-property startPage visible true
+expect-widget-property drawingWorkspace visible false
+expect-never 'TestDriver: FAIL'

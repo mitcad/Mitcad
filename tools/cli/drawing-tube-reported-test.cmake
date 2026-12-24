@@ -23,10 +23,14 @@ cmake_minimum_required(VERSION 3.24)
 # sheet (test_geometry_surfaces drawing --at-scale, mitcad#2612): before
 # that fix the side views lost a piece of the outer contour next to the
 # fillet's tips and the isometric view drew it broken over the fillet.
-# Skipped when the folder or the archive is not there.
+# With -DPART=bare instead only the tangent edges in the seven views of the
+# body without its edges' stored continuity, as a later operation or an
+# import leaves it: a test of its own, run twice a day (mitcad#6056).
+# Prints each step's time. Skipped when the folder or the archive is not
+# there.
 #
 # cmake -DCLI=<mitcad-cli> -DTEST=<test_geometry_surfaces> -DTEST_NAME=drawing -DWORK=<folder>
-#   -P drawing-tube-reported-test.cmake
+#   [-DPART=bare] -P drawing-tube-reported-test.cmake
 
 foreach(var CLI TEST TEST_NAME WORK)
   if(NOT DEFINED ${var})
@@ -75,8 +79,13 @@ if(design STREQUAL "")
   message(FATAL_ERROR "the archive ${archive_id} holds no design ${design_id}")
 endif()
 
-function(run)
+# Runs a command and prints its time as `label`.
+function(run label)
+  string(TIMESTAMP started "%s" UTC)
   execute_process(COMMAND ${ARGN} RESULT_VARIABLE status OUTPUT_VARIABLE out ERROR_VARIABLE err)
+  string(TIMESTAMP ended "%s" UTC)
+  math(EXPR seconds "${ended} - ${started}")
+  message(STATUS "time ${label}: ${seconds} s")
   if(NOT status EQUAL 0)
     message(FATAL_ERROR "${ARGN} failed (${status}):\n${out}${err}")
   endif()
@@ -84,8 +93,17 @@ function(run)
   set(errors "${err}" PARENT_SCOPE)
 endfunction()
 
+if(PART STREQUAL "bare")
+  run("the body" "${CLI}" export "${design}" "${WORK}/reported.brep")
+  run("tangent edges without continuity"
+    "${TEST}" "${TEST_NAME}" --tangent-edges "${WORK}/reported.brep" --bare)
+  message(STATUS "${output}")
+  message(STATUS "ok   tangent edges without their continuity drawn as the view's settings ask")
+  return()
+endif()
+
 set(ENV{MITCAD_DRAWING_TRACE} "1")
-run("${CLI}" export-drawing "${design}" "${WORK}/reported.svg" --drawing Drawing1)
+run("the drawing" "${CLI}" export-drawing "${design}" "${WORK}/reported.svg" --drawing Drawing1)
 unset(ENV{MITCAD_DRAWING_TRACE})
 string(REGEX MATCHALL "drawing-trace: view[^\n]*" traces "${errors}")
 foreach(trace IN LISTS traces)
@@ -99,10 +117,10 @@ if(n EQUAL 0)
 endif()
 message(STATUS "ok   drawing Drawing1 written: ${n} views")
 
-run("${CLI}" export "${design}" "${WORK}/reported.brep")
-run("${TEST}" "${TEST_NAME}" --edges "${WORK}/reported.brep")
+run("the body" "${CLI}" export "${design}" "${WORK}/reported.brep")
+run("edges listed" "${TEST}" "${TEST_NAME}" --edges "${WORK}/reported.brep")
 message(STATUS "${output}")
-run("${TEST}" "${TEST_NAME}" --tangent-edges "${WORK}/reported.brep")
+run("tangent and hidden edges" "${TEST}" "${TEST_NAME}" --tangent-edges "${WORK}/reported.brep" --stored)
 message(STATUS "${output}")
 message(STATUS "ok   tangent edges, seams and hidden edges drawn as the view's settings ask")
 # mitcad#2612 (GitHub #760, the same design's drawing at 1:2): the seven
@@ -110,6 +128,6 @@ message(STATUS "ok   tangent edges, seams and hidden edges drawn as the view's s
 # edges, checked against rays toward the eye and the body's outer contour:
 # seen edges drawn up to their seen ends, the outer contour unbroken, no
 # line drawn seen along hidden edges or seams.
-run("${TEST}" "${TEST_NAME}" --at-scale "${WORK}/reported.brep" 0.5)
+run("the views at 1:2" "${TEST}" "${TEST_NAME}" --at-scale "${WORK}/reported.brep" 0.5)
 message(STATUS "${output}")
 message(STATUS "ok   the views at 1:2 drawn whole")

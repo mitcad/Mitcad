@@ -27,7 +27,6 @@ mkdir -p "$ROOT/build"
 WORK=$(mktemp -d "$ROOT/build/ui-cam-default-machine.XXXXXX")
 trap 'ui_cleanup; rm -rf -- "${WORK:?}"' EXIT
 export MITCAD_TEST_WORK=$WORK
-export MITCAD_TEST_STEP_MS=100
 "$CLI" run "$here/ui-scripts/cam-default-machine.json" --save "$WORK/cam-default-machine.mitcad" > "$WORK/cli.log" 2>&1 ||
   { cat "$WORK/cli.log"; ui_fail "mitcad-cli"; exit 1; }
 ui_start_display

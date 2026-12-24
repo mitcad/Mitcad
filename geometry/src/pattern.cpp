@@ -10,6 +10,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <exception>
+#include <memory>
 #include <numeric>
 #include <optional>
 #include <stdexcept>
@@ -96,8 +97,21 @@ constexpr std::size_t kFewFreeForm = 4;
 
 // The fewest shapes a union looks for near misses between before it unites
 // them all (united, mitcad#1278): a union of fewer, made again where it went
-// wrong, costs little.
+// wrong, costs little. Fewer are also few enough to keep OCCT's exact union
+// of them while the fuzzy ones are made (mitcad#6055).
 constexpr std::size_t kProbeFrom = 8;
+
+// The most faces the shapes of a union of kProbeFrom or more have together
+// for OCCT's exact union of them to be kept too while the fuzzy ones are
+// made (mitcad#6112: eleven tiles of 17 faces); of more it is let go, for
+// its memory.
+constexpr int kKeptFaces = 1000;
+
+// The fewest shapes a union looks among for two that tell alone that a
+// fuzzy union of all is wrong (united, mitcad#6112; of fewer, two are most
+// of the union), and the most pairs it asks at each fuzzy value.
+constexpr std::size_t kSeamsFrom = 4;
+constexpr std::size_t kSeamsAsked = 2;
 
 double area(const TopoDS_Shape& face) {
   GProp_GProps props;
@@ -1271,13 +1285,29 @@ ShapePtr united(const std::vector<const Shape*>& shapes, double within, Start st
   // is not used). `kept`: the faces of the copies of the shapes the union
   // was made of, which the union and its merge keep as they were where
   // they change nothing on them (mitcad#3825, joined below).
+  //
+  // (mitcad#6055) `made`: OCCT's exact union itself, with the copies it was
+  // made on, where it was not named: it may stand as made after no fuzzy
+  // value gave a sound one, and is then named and checked as it is
+  // (completed) instead of being made a second time.
+  struct Made {
+    explicit Made(const std::vector<TopoDS_Shape>& inputs) : copy(inputs) {}
+
+    detail::InputCopy copy;
+    std::vector<detail::FaceCurves> curves_before;
+    BRepAlgoAPI_Fuse fuse;
+  };
   struct Fused {
+    std::shared_ptr<Made> made;
     std::optional<detail::FaceNamer> merged;
     std::optional<detail::FaceNamer> plain;
     bool dropped = false;
     // (mitcad#5744) `dropped` by an alert of edges or faces OCCT left
     // unused, not only by acquired self-intersections.
     bool left_unused = false;
+    // (mitcad#6112) `dropped` by an acquired self-intersection, whether or
+    // not also by the others.
+    bool self_met = false;
     int solids = 0;
     bool empty = false;
     bool warned = false; // any warning of OCCT's
@@ -1300,21 +1330,56 @@ ShapePtr united(const std::vector<const Shape*>& shapes, double within, Start st
   });
   trace_inputs(shapes, within);
   const MaterialCheck material(shapes);
+  // The rest of a union `out` that OCCT made (`made`), where it is made
+  // whole: what it holds, its faces named, and them merged.
+  const auto completed = [&](Fused out, Made& made, double fuzzy, bool whole) {
+    // Every shape in the union, warned or not (mitcad#2053); a fuzzy union
+    // may move faces by its fuzzy value.
+    out.tolerance = std::max(kTolerance, fuzzy);
+    if (!out.empty) {
+      out.missing = material.missing(made.fuse.Shape(), out.tolerance);
+      trace_union("union at fuzzy %.1e: %zu of the shapes lie outside it", fuzzy, out.missing.size());
+    }
+    if (!whole && !out.missing.empty()) {
+      return out;
+    }
+    const auto named = [&] {
+      detail::FaceNamer namer(made.fuse.Shape());
+      for (const Shape* shape : shapes) {
+        namer.carry(made.fuse, *shape, made.copy);
+      }
+      namer.finish();
+      return namer;
+    };
+    out.plain.emplace(named());
+    made.fuse.SimplifyResult();
+    out.merged.emplace(named());
+    trace_union("its faces are named and merged: %d faces", count_in(made.fuse.Shape(), TopAbs_FACE));
+    if (inputs_valid) {
+      ShapeMap checked_kept;
+      for (const detail::FaceCurves& curves : made.curves_before) {
+        curves.add_kept(checked_kept);
+      }
+      out.checked_kept = std::move(checked_kept);
+    }
+    return out;
+  };
   const auto fused = [&](double fuzzy, bool whole) {
+    trace_union("making the union, fuzzy value %.1e", fuzzy);
     // On a copy of the shapes, as a boolean operation (boolean.cpp): the
     // face merge writes into the sub-shapes the union kept.
     std::vector<TopoDS_Shape> inputs;
     for (const Shape* shape : shapes) {
       inputs.push_back(shape->occt());
     }
-    const detail::InputCopy copy(inputs);
-    std::vector<detail::FaceCurves> curves_before;
+    const auto made = std::make_shared<Made>(inputs);
+    const detail::InputCopy& copy = made->copy;
+    BRepAlgoAPI_Fuse& fuse = made->fuse;
     if (inputs_valid) {
       for (std::size_t i = 0; i < shapes.size(); ++i) {
-        curves_before.emplace_back(copy.shape(i));
+        made->curves_before.emplace_back(copy.shape(i));
       }
     }
-    BRepAlgoAPI_Fuse fuse;
     NCollection_List<TopoDS_Shape> arguments;
     arguments.Append(copy.shape(0));
     NCollection_List<TopoDS_Shape> tools;
@@ -1352,7 +1417,9 @@ ShapePtr united(const std::vector<const Shape*>& shapes, double within, Start st
         continue;
       }
       out.dropped = true;
-      out.left_unused = out.left_unused || !alert->IsKind(STANDARD_TYPE(BOPAlgo_AlertAcquiredSelfIntersection));
+      const bool self_met = alert->IsKind(STANDARD_TYPE(BOPAlgo_AlertAcquiredSelfIntersection));
+      out.left_unused = out.left_unused || !self_met;
+      out.self_met = out.self_met || self_met;
       const occ::handle<TopoDS_AlertWithShape> with = occ::down_cast<TopoDS_AlertWithShape>(alert);
       Bnd_Box box;
       if (!with.IsNull() && !with->GetShape().IsNull()) {
@@ -1373,37 +1440,13 @@ ShapePtr united(const std::vector<const Shape*>& shapes, double within, Start st
                 fuzzy, out.solids, count_in(fuse.Shape(), TopAbs_SHELL), count_in(fuse.Shape(), TopAbs_FACE),
                 out.dropped ? 1 : 0, out.left_unused ? 1 : 0, out.empty ? 1 : 0, warning_keys(fuse).c_str());
     if (!whole && (out.dropped || out.empty)) {
+      // (Of shapes with many faces it is let go, for its memory.)
+      if (!out.empty && (shapes.size() < kProbeFrom || out.kept.Extent() <= kKeptFaces)) {
+        out.made = made;
+      }
       return out;
     }
-    // Every shape in the union, warned or not (mitcad#2053); a fuzzy union
-    // may move faces by its fuzzy value.
-    out.tolerance = std::max(kTolerance, fuzzy);
-    if (!out.empty) {
-      out.missing = material.missing(fuse.Shape(), out.tolerance);
-      trace_union("union at fuzzy %.1e: %zu of the shapes lie outside it", fuzzy, out.missing.size());
-    }
-    if (!whole && !out.missing.empty()) {
-      return out;
-    }
-    const auto named = [&] {
-      detail::FaceNamer namer(fuse.Shape());
-      for (const Shape* shape : shapes) {
-        namer.carry(fuse, *shape, copy);
-      }
-      namer.finish();
-      return namer;
-    };
-    out.plain.emplace(named());
-    fuse.SimplifyResult();
-    out.merged.emplace(named());
-    if (inputs_valid) {
-      ShapeMap checked_kept;
-      for (const detail::FaceCurves& curves : curves_before) {
-        curves.add_kept(checked_kept);
-      }
-      out.checked_kept = std::move(checked_kept);
-    }
-    return out;
+    return completed(std::move(out), *made, fuzzy, whole);
   };
   // Whether OCCT's checker finds the union `result` of a candidate valid:
   // where it changed, where every shape was found valid (mitcad#5491).
@@ -1568,6 +1611,7 @@ ShapePtr united(const std::vector<const Shape*>& shapes, double within, Start st
   std::exception_ptr without_inside;
   if (wrong && shapes.size() > 1) {
     const std::vector<std::size_t> inside = detail::contained_inputs(shapes);
+    trace_union("%zu of the shapes lie inside others", inside.size());
     if (!inside.empty() && inside.size() < shapes.size()) {
       std::vector<const Shape*> outside;
       std::size_t next_inside = 0;
@@ -1593,9 +1637,51 @@ ShapePtr united(const std::vector<const Shape*>& shapes, double within, Start st
       }
     }
   }
+  // (mitcad#5744) OCCT's union depends on the order of its shapes (the
+  // first is its argument, the others its tools) where they meet only
+  // within micrometres: two sections of a ring of 17 wrapped copies gave
+  // one valid solid at 3e-4 mm with the larger first, and with the smaller
+  // first nothing at 3e-4 mm and an invalid solid at 1e-3 mm. A union whose
+  // exact result is empty is made with its shapes the larger first (by
+  // volume; the order of equal ones kept), where that order is another; the
+  // union is the same whatever the order, and so are its faces' names (each
+  // shape's carried). (mitcad#6055) That is tried before the fuzzy values
+  // of the given order, not after them all: the reported Join of the
+  // smaller section with the larger made three fuzzy unions for nothing
+  // first, and took twice the time of the Join the other way. Where it
+  // fails, the fuzzy values of the given order follow.
+  const auto larger_first = [&]() -> std::vector<const Shape*> {
+    std::vector<double> volumes;
+    for (const Shape* shape : shapes) {
+      volumes.push_back(volume_of(shape->occt()));
+    }
+    std::vector<std::size_t> order(shapes.size());
+    std::iota(order.begin(), order.end(), std::size_t{0});
+    std::stable_sort(order.begin(), order.end(),
+                     [&volumes](std::size_t a, std::size_t b) { return volumes[a] > volumes[b]; });
+    return std::is_sorted(order.begin(), order.end()) ? std::vector<const Shape*>() : shapes_at(shapes, order);
+  };
+  std::exception_ptr larger_first_failed;
   try {
     if (ShapePtr mended = split(exact)) {
       return mended;
+    }
+    if (exact.empty) {
+      if (const std::vector<const Shape*> reordered = larger_first(); !reordered.empty()) {
+        trace_union("the union is made again with its shapes the larger first");
+        try {
+          return united(reordered, within, start);
+        } catch (const Cancelled&) {
+          throw;
+        } catch (const std::exception& failure) {
+          throw_if_cancelled();
+          trace_union("the union with its shapes the larger first failed: %.300s", failure.what());
+          larger_first_failed = std::current_exception();
+        } catch (...) {
+          throw_if_cancelled();
+          larger_first_failed = std::current_exception();
+        }
+      }
     }
     // (mitcad#397) Within the caller's tolerance: the smallest fuzzy value
     // that gives a sound union (faces that lie on each other only within an
@@ -1630,8 +1716,56 @@ ShapePtr united(const std::vector<const Shape*>& shapes, double within, Start st
       // (as every exact union of the ring's copies that made the sections),
       // and the Join failed as empty.
       const bool whole_fuzzy = !wrong || exact.empty;
+      // (mitcad#6112) Else a fuzzy union in which sub-shapes of one shape
+      // came to meet is not taken, whatever else it holds. Two shapes that
+      // meet where no other comes (detail::lone_seams) tell that of the
+      // union of all by their intersection alone: where it acquires such a
+      // meeting, so does the union of all at that fuzzy value, which is
+      // then not made. The join of a ring's eleven wrapped tiles, each
+      // overlapping the next by a wedge micrometres thin, made three
+      // unions of all of 5 to 7 s for nothing before its exact one stood
+      // as made. Asked only where the exact union acquired one, first the
+      // two that told it at the fuzzy value before, then those at whose
+      // seams it has most of its unused places.
+      std::vector<detail::LoneSeam> seams;
+      if (!whole_fuzzy && exact.self_met && shapes.size() >= kSeamsFrom) {
+        seams = detail::lone_seams(shapes, 10.0 * reach);
+        std::vector<std::pair<std::size_t, detail::LoneSeam>> ranked;
+        for (const detail::LoneSeam& seam : seams) {
+          const auto places = std::count_if(exact.unused.begin(), exact.unused.end(), [&seam](const Bnd_Box& place) {
+            return !place.IsVoid() && !seam.where.IsOut(place);
+          });
+          if (places > 0) {
+            ranked.emplace_back(static_cast<std::size_t>(places), seam);
+          }
+        }
+        std::stable_sort(ranked.begin(), ranked.end(),
+                         [](const auto& a, const auto& b) { return a.first > b.first; });
+        seams.clear();
+        for (std::size_t k = 0; k < ranked.size() && k < kSeamsAsked; ++k) {
+          seams.push_back(ranked[k].second);
+        }
+        trace_union("%zu pairs of the shapes asked for each fuzzy value, of %zu that meet alone at a wrong place",
+                    seams.size(), ranked.size());
+      }
+      const auto told_wrong = [&](double step) {
+        for (std::size_t k = 0; k < seams.size(); ++k) {
+          const detail::LoneSeam seam = seams[k];
+          if (detail::acquires_self_intersection(*shapes[seam.first], *shapes[seam.second], step)) {
+            trace_union("no union at fuzzy %.1e: parts of one shape meet in it, as shapes %zu and %zu alone tell", step,
+                        seam.first, seam.second);
+            std::rotate(seams.begin(), seams.begin() + static_cast<std::ptrdiff_t>(k),
+                        seams.begin() + static_cast<std::ptrdiff_t>(k) + 1);
+            return true;
+          }
+        }
+        return false;
+      };
       for (const double step : steps) {
         try {
+          if (told_wrong(step)) {
+            continue;
+          }
           const Fused fuzzy = fused(step, whole_fuzzy);
           if (const detail::FaceNamer* taken = sound(fuzzy)) {
             trace_union("the union at fuzzy %.1e is taken", step);
@@ -1673,7 +1807,12 @@ ShapePtr united(const std::vector<const Shape*>& shapes, double within, Start st
     // one that misses a shape is split as above (when OCCT also left pieces
     // unused, what it misses is known only now), else fails (mitcad#2053).
     if (!exact.plain && !lost_in(exact)) {
-      exact = fused(0.0, true);
+      if (const std::shared_ptr<Made> made = std::move(exact.made)) {
+        trace_union("the exact union is completed as it was made");
+        exact = completed(std::move(exact), *made, 0.0, true);
+      } else {
+        exact = fused(0.0, true);
+      }
       if (ShapePtr mended = split(exact)) {
         return mended;
       }
@@ -1682,35 +1821,10 @@ ShapePtr united(const std::vector<const Shape*>& shapes, double within, Start st
       trace_union("no union holds the shapes: the exact one is %s",
                   exact.empty ? "empty" : "short of material");
       if (exact.empty) {
-        // (mitcad#5744) OCCT's union depends on the order of its shapes
-        // (the first is its argument, the others its tools) where they meet
-        // only within micrometres: two sections of a ring of 17 wrapped
-        // copies gave one valid solid at 3e-4 mm with the larger first, and
-        // with the smaller first nothing at 3e-4 mm and an invalid solid at
-        // 1e-3 mm. A union whose exact result is empty, and of which no
-        // fuzzy value gives one taken above, is made once more with its
-        // shapes the larger first (by volume; the order of equal ones kept),
-        // where that order is another; the union is the same whatever the
-        // order, and so are its faces' names (each shape's carried).
-        std::vector<const Shape*> larger_first = shapes;
-        std::vector<double> volumes;
-        for (const Shape* shape : shapes) {
-          volumes.push_back(volume_of(shape->occt()));
-        }
-        std::vector<std::size_t> order(shapes.size());
-        for (std::size_t i = 0; i < order.size(); ++i) {
-          order[i] = i;
-        }
-        std::stable_sort(order.begin(), order.end(),
-                         [&volumes](std::size_t a, std::size_t b) { return volumes[a] > volumes[b]; });
-        bool reordered = false;
-        for (std::size_t i = 0; i < order.size(); ++i) {
-          larger_first[i] = shapes[order[i]];
-          reordered = reordered || order[i] != i;
-        }
-        if (reordered) {
-          trace_union("the union is made again with its shapes the larger first");
-          return united(larger_first, within, start);
+        // Why the union with the larger shape first failed, where it was
+        // tried (above).
+        if (larger_first_failed) {
+          std::rethrow_exception(larger_first_failed);
         }
         throw std::runtime_error("the union of the shapes gave an empty result");
       }
@@ -1718,13 +1832,18 @@ ShapePtr united(const std::vector<const Shape*>& shapes, double within, Start st
       // volume fell short.
       throw LostMaterial(kLostMaterial, shapes_at(shapes, exact.missing));
     }
-    const detail::FaceNamer& taken =
-        valid_union(exact, exact.merged->result()) && merged_holds(exact) ? *exact.merged : *exact.plain;
-    if (exact.checked_kept) {
-      detail::require_valid_where_changed(taken.result(), *exact.checked_kept, "the union");
-    } else {
-      detail::require_valid(taken.result(), "the union");
+    // (The merged one is checked once, mitcad#6112: found valid here, it is
+    // not checked again.)
+    const bool merged = valid_union(exact, exact.merged->result()) && merged_holds(exact);
+    const detail::FaceNamer& taken = merged ? *exact.merged : *exact.plain;
+    if (!merged) {
+      if (exact.checked_kept) {
+        detail::require_valid_where_changed(taken.result(), *exact.checked_kept, "the union");
+      } else {
+        detail::require_valid(taken.result(), "the union");
+      }
     }
+    trace_union("the exact union stands as made, its faces %s", merged ? "merged" : "not merged");
     return finished(exact, taken);
   } catch (const Cancelled&) {
     throw;

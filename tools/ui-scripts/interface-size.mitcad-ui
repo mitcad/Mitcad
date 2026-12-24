@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-# Preferences › Display › Interface size (mitcad#1495, GitHub
+# Preferences › Appearance › Interface size (mitcad#1495, GitHub
 # mitcad/Mitcad#194), MitCad started with appearance/interfaceSize=150 and
 # no QT_SCALE_FACTOR of its own:
 #   1. The start-up applies 150 % as Qt's scale factor 1.5, and the window
@@ -30,7 +30,7 @@ wait-idle
 
 # 3. Preferences: 150% shown, 100% kept for the next start.
 mark
-command tools.preferences.display
+command tools.preferences.appearance
 focus-dialog '^Preferences$'
 expect-widget-property preferencesInterfaceSize currentText '150%'
 qt-choice preferencesInterfaceSize '100%'

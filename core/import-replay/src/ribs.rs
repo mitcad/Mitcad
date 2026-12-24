@@ -7,7 +7,9 @@
 //! `thicknessLocation` (`symmetric`), `extent` (`{"type": "to_next"}` or
 //! `{"type": "depth", "depth": <parameter>}`), `_ipt_flip` (MitCad's flip
 //! that grows it to the side the file's does: MitCad grows a rib to the
-//! left of its chain with the sketch normal up) and `participantBodies`.
+//! left of its chain with the sketch normal up), `extendEnds` (its ends
+//! run on to the body past the sketch's, the `.sldprt` decoder's
+//! `core/sldprt/src/history/on_faces.rs`) and `participantBodies`.
 //! What the decoder could not settle is `_ipt_rib_error`. The decoded side
 //! is tried first; the other one after it, where the history checks the
 //! item, as a guess.
@@ -67,6 +69,9 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
             }
             if flip {
                 d["flip"] = json!(true);
+            }
+            if m.get("extendEnds") == Some(&json!(true)) {
+                d["extend_ends"] = json!(true);
             }
             if !participants.is_empty() {
                 d["participants"] = json!(participants);

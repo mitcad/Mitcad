@@ -7,6 +7,7 @@
 // these commands; tools/check-all.sh runs the corpus again when this code
 // changes, not when main.cpp does.
 
+#include <chrono>
 #include <ostream>
 #include <string>
 #include <utility>
@@ -50,8 +51,27 @@ struct Arguments {
 bool parse_arguments(const std::vector<std::string>& args, const std::vector<std::string>& with_value,
                      const std::vector<std::string>& flags, Arguments& out, std::string& problem);
 
+// One stage of a command, timed (mitcad#6112): with MITCAD_LOG_TIMING on
+// (not `0`), a line on standard error when it ends, "Timing run <stage>:
+// 48.12 ms", beside the model's "Timing evaluate" lines, which the stages
+// that evaluate features hold. An open's stages are `read`, `links`,
+// `recompute` and `connectors`; `run` has `script`, `query <file>` for each
+// query, `save` and `report` besides.
+class RunStage {
+public:
+  explicit RunStage(std::string name) : m_name(std::move(name)), m_start(std::chrono::steady_clock::now()) {}
+  ~RunStage();
+  RunStage(const RunStage&) = delete;
+  RunStage& operator=(const RunStage&) = delete;
+
+private:
+  std::string m_name;
+  std::chrono::steady_clock::time_point m_start;
+};
+
 // The result store (P7d): with a folder, opening takes results from it
-// and writes those that took at least min_ms to evaluate.
+// and writes those that took at least min_ms to evaluate; those of the
+// linked designs it reads again too (mitcad#6131).
 struct StoreOptions {
   std::string dir;
   double min_ms = 100.0;
@@ -100,5 +120,9 @@ int serp_test_file(const std::vector<std::string>& args);
 // A .sldprt part's bodies or a .sldasm assembly's components (mitcad#2929);
 // --write-test writes the reader's test files into a folder.
 int import_sldprt(const std::vector<std::string>& args);
+// An XT file's bodies or its assembly's components, the text form (.x_t)
+// or neutral binary (.x_b) (mitcad#5979); --write-test writes the import's
+// test files into a folder.
+int import_xt(const std::vector<std::string>& args);
 
 } // namespace mitcad::cli

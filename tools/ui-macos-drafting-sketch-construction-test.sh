@@ -22,7 +22,7 @@ UI_TIMEOUT=240
 export MITCAD_TEST_WORK=$UI_OUT/files
 mkdir -p "$MITCAD_TEST_WORK"
 "$cli" run "$here/ui-scripts/drafting-sketch-construction.json" --save "$MITCAD_TEST_WORK/construction.mitcad" || exit 1
-MITCAD_TEST_INPUT=$here/ui-scripts/drafting-sketch-construction.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$here/ui-scripts/drafting-sketch-construction.mitcad-ui \
   ui_run_app drafting-sketch-construction --ui=qt --no-recovery --no-mcp --open "$MITCAD_TEST_WORK/construction.mitcad"
 ui_expect_log '^Drafting clip copied: 3 entities$' 'CopyBase copied the two lines and the circle'
 ui_expect_log '^Paste preview: 2 construction curve[(]s[)], 0 construction point[(]s[)]$' "the preview shows the sketch's construction geometry as such"

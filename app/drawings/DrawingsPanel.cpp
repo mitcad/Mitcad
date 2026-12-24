@@ -30,6 +30,7 @@
 #include "browser/BrowserPreferences.hpp"
 #include "browser/BrowserRows.hpp"
 #include "framework/Dialogs.hpp"
+#include "framework/InputTurn.hpp"
 #include "framework/NoticeLevel.hpp"
 #include "framework/PanelTree.hpp"
 #include "framework/PlaceWatcher.hpp"
@@ -50,13 +51,18 @@ constexpr int kComponentIdRole = Qt::UserRole + 36;
 constexpr int kKindRole = Qt::UserRole + 37;
 constexpr int kViewRole = Qt::UserRole + 38;
 constexpr int kAnnotationRole = Qt::UserRole + 39;
+// A sketch's row (mitcad#5811).
+constexpr int kSketchRole = Qt::UserRole + 40;
 
 const QString kRoot = QStringLiteral("C0");
 
 // A view's name in the rows, as its panel's title has it ("Section View 2"),
-// with a section's or a detail's letter.
-QString viewName(const QString& type, int id, const QString& letter) {
-  const QString kind = type == QStringLiteral("base")        ? DrawingsPanel::tr("Base View")
+// with a section's or a detail's letter. A model space view (mitcad#5591,
+// the row's `model_space`) is "Model Space View 1", as its panel names it:
+// `number` is its own (mitcad#6105), every other view's its id.
+QString viewName(const QString& type, int number, const QString& letter, bool modelSpace) {
+  const QString kind = modelSpace                            ? DrawingsPanel::tr("Model Space View")
+                       : type == QStringLiteral("base")      ? DrawingsPanel::tr("Base View")
                        : type == QStringLiteral("projected") ? DrawingsPanel::tr("Projected View")
                        : type == QStringLiteral("section")   ? DrawingsPanel::tr("Section View")
                        // Square to an edge of its parent (mitcad#5184).
@@ -64,7 +70,7 @@ QString viewName(const QString& type, int id, const QString& letter) {
                        // A view of a linked design's drawing (mitcad#3661).
                        : type == QStringLiteral("linked") ? DrawingsPanel::tr("Linked View")
                                                           : DrawingsPanel::tr("Detail View");
-  const QString name = DrawingsPanel::tr("%1 %2").arg(kind).arg(id);
+  const QString name = DrawingsPanel::tr("%1 %2").arg(kind).arg(number);
   if (letter.isEmpty()) {
     return name;
   }
@@ -119,6 +125,12 @@ DrawingsPanel::DrawingsPanel(Hooks hooks, QWidget* parent) : QWidget(parent), m_
   connect(m_list, &QTreeWidget::itemClicked, this, [this](QTreeWidgetItem* item, int) { chosen(item); });
   connect(m_list, &QTreeWidget::itemActivated, this, [this](QTreeWidgetItem* item, int) { chosen(item); });
   connect(m_list, &QTreeWidget::customContextMenuRequested, this, &DrawingsPanel::contextMenu);
+  // A sketch's row double-clicked: edited on the sheet (mitcad#5811).
+  connect(m_list, &QTreeWidget::itemDoubleClicked, this, [this](QTreeWidgetItem* item, int) {
+    if (kindOf(item) == Kind::Sketch) {
+      editSketch(item);
+    }
+  });
   connect(m_list, &QTreeWidget::itemChanged, this, [this](QTreeWidgetItem* item, int) {
     if (m_building || kindOf(item) != Kind::Drawing) {
       return;
@@ -127,7 +139,7 @@ DrawingsPanel::DrawingsPanel(Hooks hooks, QWidget* parent) : QWidget(parent), m_
     if (!name.isEmpty() && name != item->data(0, kNameRole).toString() && m_hooks.rename) {
       // After the editor closed: the model's change makes the rows anew.
       const QString drawing = drawingOf(item);
-      TestSync::singleShot(0, this, [this, drawing, name] { m_hooks.rename(drawing, name); });
+      TestSync::singleShot(0, this, onceReadable(this, [this, drawing, name] { m_hooks.rename(drawing, name); }));
     }
   });
   // An edit ended (taken or cancelled): the rows as the model has them,
@@ -181,6 +193,10 @@ int DrawingsPanel::viewOf(const QTreeWidgetItem* item) {
 
 int DrawingsPanel::annotationOf(const QTreeWidgetItem* item) {
   return item != nullptr ? item->data(0, kAnnotationRole).toInt() : 0;
+}
+
+int DrawingsPanel::sketchOf(const QTreeWidgetItem* item) {
+  return item != nullptr ? item->data(0, kSketchRole).toInt() : 0;
 }
 
 QString DrawingsPanel::keyOf(const QTreeWidgetItem* item) {
@@ -339,8 +355,10 @@ void DrawingsPanel::addContents(QTreeWidgetItem* sheetRow, const QJsonObject& sh
     const int id = view.value(QStringLiteral("view")).toInt();
     const int parentId = view.value(QStringLiteral("parent")).toInt();
     const bool hidden = view.value(QStringLiteral("hidden")).toBool();
-    const QString name = viewName(view.value(QStringLiteral("type")).toString(), id,
-                                  view.value(QStringLiteral("letter")).toString());
+    const QString name = viewName(view.value(QStringLiteral("type")).toString(),
+                                  view.value(QStringLiteral("model_space_number")).toInt(id),
+                                  view.value(QStringLiteral("letter")).toString(),
+                                  view.value(QStringLiteral("model_space")).toBool());
     QTreeWidgetItem* under = viewRows.value(parentId, sheetRow);
     QTreeWidgetItem* viewRow = row(under, Kind::View, name);
     viewRow->setData(0, kViewRole, id);
@@ -387,6 +405,23 @@ void DrawingsPanel::addContents(QTreeWidgetItem* sheetRow, const QJsonObject& sh
       setGray(note, own || hidden);
       notes << (own ? QStringLiteral("%1 (hidden)").arg(text) : text);
     }
+    // Its parametric sketches (mitcad#5811), after its annotations.
+    QStringList sketches;
+    for (const QJsonValue& entry : view.value(QStringLiteral("sketches")).toArray()) {
+      const QJsonObject sketch = entry.toObject();
+      const int sketchId = sketch.value(QStringLiteral("sketch")).toInt();
+      const bool off = sketch.value(QStringLiteral("hidden")).toBool();
+      const QString text = sketch.value(QStringLiteral("name")).toString();
+      QTreeWidgetItem* sketchRow = row(viewRow, Kind::Sketch, text);
+      sketchRow->setData(0, kViewRole, id);
+      sketchRow->setData(0, kSketchRole, sketchId);
+      sketchRow->setData(0, browserRows::kEyeRole, !off);
+      sketchRow->setData(0, browserRows::kEyeTipRole,
+                         off ? tr("Draw it on the sheet again") : tr("Leave it off the sheet"));
+      sketchRow->setToolTip(0, tr("%1: a sketch of the view; double-click to edit it").arg(text));
+      setGray(sketchRow, off || hidden);
+      sketches << (off ? QStringLiteral("%1 (hidden)").arg(text) : text);
+    }
     if (shown) {
       QString line = hidden ? QStringLiteral("%1 (hidden)").arg(name) : name;
       if (stale) {
@@ -397,6 +432,9 @@ void DrawingsPanel::addContents(QTreeWidgetItem* sheetRow, const QJsonObject& sh
       }
       if (!notes.isEmpty()) {
         line += QStringLiteral(" [%1]").arg(notes.join(QStringLiteral(", ")));
+      }
+      if (!sketches.isEmpty()) {
+        line += QStringLiteral(" {%1}").arg(sketches.join(QStringLiteral(", ")));
       }
       logged << line;
     }
@@ -514,8 +552,9 @@ void DrawingsPanel::chosen(QTreeWidgetItem* item) {
   const QString drawing = drawingOf(item);
   const int sheet = sheetOf(item);
   const Kind kind = kindOf(item);
-  // An annotation's row is its own, not its view's.
-  const int view = kind == Kind::View ? viewOf(item) : 0;
+  // An annotation's row is its own, not its view's; a sketch's row
+  // selects its view (mitcad#5811).
+  const int view = kind == Kind::View || kind == Kind::Sketch ? viewOf(item) : 0;
   const int annotation = annotationOf(item);
   switch (kind) {
   case Kind::Drawing:
@@ -528,10 +567,11 @@ void DrawingsPanel::chosen(QTreeWidgetItem* item) {
     qDebug().noquote() << QStringLiteral("Drawings card chose %1 sheet %2: %3").arg(drawing).arg(sheet + 1).arg(item->text(0));
     break;
   }
-  // After the click's handling: opening a drawing makes the rows anew.
-  TestSync::singleShot(0, this, [this, drawing, sheet, kind, view, annotation] {
-    if (drawing != m_open && m_hooks.open) {
-      m_hooks.open(drawing);
+  // After the click's handling: opening a drawing makes the rows anew. Not
+  // while a job holds the model (mitcad#6319), as the card's other actions.
+  TestSync::singleShot(0, this, onceReadable(this, [this, drawing, sheet, kind, view, annotation] {
+    if (drawing != m_open && m_hooks.open && !m_hooks.open(drawing)) {
+      return;
     }
     switch (kind) {
     case Kind::Drawing:
@@ -549,19 +589,20 @@ void DrawingsPanel::chosen(QTreeWidgetItem* item) {
       break;
     case Kind::View:
     case Kind::Annotation:
+    case Kind::Sketch:
       if (m_hooks.select) {
         m_hooks.select(sheet, view, annotation);
       }
       break;
     }
-  });
+  }));
 }
 
 void DrawingsPanel::contextMenu(const QPoint& at) {
   QTreeWidgetItem* item = m_list->itemAt(at);
   const Kind kind = kindOf(item);
   if (item != nullptr && (kind == Kind::View || kind == Kind::Annotation || kind == Kind::Frame ||
-                          kind == Kind::TitleBlock)) {
+                          kind == Kind::TitleBlock || kind == Kind::Sketch)) {
     // A view's or an annotation's own (mitcad#2620): Hide or Show; the
     // frame's and the title block's: Edit Title Block.
     QMenu menu(this);
@@ -571,16 +612,22 @@ void DrawingsPanel::contextMenu(const QPoint& at) {
       const int sheet = sheetOf(item);
       entries << tr("Edit Title Block");
       menu.addAction(entries.last(), this, [this, drawing, sheet] {
-        TestSync::singleShot(0, this, [this, drawing, sheet] {
-          if (drawing != m_open && m_hooks.open) {
-            m_hooks.open(drawing);
+        TestSync::singleShot(0, this, onceReadable(this, [this, drawing, sheet] {
+          if (drawing != m_open && m_hooks.open && !m_hooks.open(drawing)) {
+            return;
           }
           if (m_hooks.editTitleBlock) {
             m_hooks.editTitleBlock(sheet);
           }
-        });
+        }));
       });
     } else {
+      if (kind == Kind::Sketch) {
+        // A sketch's own (mitcad#5811): Edit Sketch first.
+        entries << tr("Edit Sketch");
+        QTreeWidgetItem* sketchRow = item;
+        menu.addAction(entries.last(), this, [this, sketchRow] { editSketch(sketchRow); });
+      }
       const bool hidden = !item->data(0, browserRows::kEyeRole).toBool();
       entries << (hidden ? tr("Show") : tr("Hide"));
       QTreeWidgetItem* row = item;
@@ -640,6 +687,21 @@ void DrawingsPanel::contextMenu(const QPoint& at) {
 
 void DrawingsPanel::eyeClicked(QTreeWidgetItem* item) {
   const Kind kind = kindOf(item);
+  if (item != nullptr && kind == Kind::Sketch) {
+    // A sketch drawn on the sheet or not (mitcad#5811).
+    if (!m_hooks.hideSketch) {
+      return;
+    }
+    const bool hiding = item->data(0, browserRows::kEyeRole).toBool();
+    const QString drawing = drawingOf(item);
+    const int view = viewOf(item);
+    const int sketch = sketchOf(item);
+    qDebug().noquote() << QStringLiteral("Drawings card eye click %1").arg(item->text(0));
+    TestSync::singleShot(0, this, onceReadable(this, [this, drawing, view, sketch, hiding] {
+      m_hooks.hideSketch(drawing, view, sketch, hiding);
+    }));
+    return;
+  }
   if (item == nullptr || (kind != Kind::View && kind != Kind::Annotation) || !m_hooks.hide) {
     return;
   }
@@ -649,7 +711,28 @@ void DrawingsPanel::eyeClicked(QTreeWidgetItem* item) {
   const int annotation = annotationOf(item);
   qDebug().noquote() << QStringLiteral("Drawings card eye click %1").arg(item->text(0));
   // After the event: the model's change makes the rows anew.
-  TestSync::singleShot(0, this, [this, drawing, view, annotation, hiding] { m_hooks.hide(drawing, view, annotation, hiding); });
+  TestSync::singleShot(0, this, onceReadable(this, [this, drawing, view, annotation, hiding] {
+    m_hooks.hide(drawing, view, annotation, hiding);
+  }));
+}
+
+void DrawingsPanel::editSketch(QTreeWidgetItem* item) {
+  if (item == nullptr || kindOf(item) != Kind::Sketch || !m_hooks.editSketch) {
+    return;
+  }
+  const QString drawing = drawingOf(item);
+  const int sheet = sheetOf(item);
+  const int view = viewOf(item);
+  const int sketch = sketchOf(item);
+  qDebug().noquote() << QStringLiteral("Drawings card edit sketch %1").arg(item->text(0));
+  // After the event: opening its drawing makes the rows anew. Once the
+  // model is idle: the session keeps the undo depth it starts at.
+  TestSync::singleShot(0, this, onceReadable(this, [this, drawing, sheet, view, sketch] {
+    if (drawing != m_open && m_hooks.open && !m_hooks.open(drawing)) {
+      return;
+    }
+    m_hooks.editSketch(drawing, sheet, view, sketch);
+  }));
 }
 
 QRect DrawingsPanel::eyeRect(QTreeWidgetItem* item) const {
@@ -686,6 +769,10 @@ bool DrawingsPanel::eventFilter(QObject* watched, QEvent* event) {
       if (eyeRect(item).contains(help->pos())) {
         QToolTip::showText(help->globalPos(), item->data(0, browserRows::kEyeTipRole).toString(), m_list->viewport());
         return true;
+      }
+      if (item != nullptr) {
+        // The row's own, which the list shows (mitcad#6105).
+        qDebug().noquote() << QStringLiteral("Drawings card tooltip: %1").arg(item->toolTip(0));
       }
     }
   }

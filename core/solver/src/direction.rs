@@ -11,6 +11,9 @@
 //!
 //! Perpendicular circles or arcs with a common center are found here too
 //! (mitcad#2114): only zero radii would satisfy them.
+//!
+//! A failed solve is explained with the directions of the fixed lines in the
+//! graph as well (mitcad#6365, [`complete`]).
 
 use std::collections::{HashMap, VecDeque};
 use std::f64::consts::{FRAC_PI_2, PI};
@@ -123,6 +126,125 @@ fn coincident_by_directions(sys: &System, classes: &[usize]) -> Vec<usize> {
 
 /// Returns the contradicting and the redundant direction constraints.
 pub(crate) fn check(sys: &System, classes: &[usize]) -> (Vec<Dependency>, Vec<Dependency>) {
+    walk(sys, classes, &[])
+}
+
+// The directions of fixed lines (mitcad#6365).
+
+/// A fixed line contradicts the constraints on its direction from this
+/// angle on. Fixed geometry is not exact (a projected edge has its stored
+/// ends), so far more is let pass than between constraints.
+const FIXED_ANGLE_TOL: f64 = 1e-6;
+
+/// A line that cannot turn: its two end points and the constraints that fix
+/// them.
+struct FixedLine {
+    ends: (usize, usize),
+    angle: f64,
+    fixes: Vec<ConstraintId>,
+}
+
+/// The point classes that a `FixPoint`, or a `FixEntity` of a line, holds,
+/// each with those constraints.
+fn fixed_classes(sys: &System, classes: &[usize]) -> HashMap<usize, Vec<ConstraintId>> {
+    let mut out: HashMap<usize, Vec<ConstraintId>> = HashMap::new();
+    for (cid, rec) in sys.live_constraints() {
+        let id = ConstraintId(cid as u32);
+        match rec.def {
+            Constraint::FixPoint(p) => out.entry(classes[p.index()]).or_default().push(id),
+            Constraint::FixEntity(e) => {
+                if let Some((p, q)) = line_ends(sys, e) {
+                    out.entry(classes[p]).or_default().push(id);
+                    out.entry(classes[q]).or_default().push(id);
+                }
+            }
+            _ => {}
+        }
+    }
+    out
+}
+
+/// Whether each point is held where it is by a fix, by point index.
+pub(crate) fn fixed_points(sys: &System, classes: &[usize]) -> Vec<bool> {
+    let fixed = fixed_classes(sys, classes);
+    classes.iter().map(|c| fixed.contains_key(c)).collect()
+}
+
+/// The end points of a line; None for any other entity.
+pub(crate) fn line_ends(sys: &System, e: EntityId) -> Option<(usize, usize)> {
+    match sys.entities[e.index()].as_ref().map(|r| &r.data) {
+        Some(EntityData::Line { p1, p2 }) => Some((*p1, *p2)),
+        _ => None,
+    }
+}
+
+fn fixed_lines(sys: &System, classes: &[usize]) -> Vec<FixedLine> {
+    let fixed = fixed_classes(sys, classes);
+    if fixed.is_empty() {
+        return Vec::new();
+    }
+    let mut out = Vec::new();
+    for rec in sys.entities.iter().flatten() {
+        let EntityData::Line { p1, p2 } = rec.data else {
+            continue;
+        };
+        let (Some(a), Some(b)) = (fixed.get(&classes[p1]), fixed.get(&classes[p2])) else {
+            continue;
+        };
+        let d = sys.xy(p2).sub(sys.xy(p1));
+        if d.norm() > 0.0 {
+            out.push(FixedLine {
+                ends: (p1, p2),
+                angle: d.y.atan2(d.x),
+                fixes: a.iter().chain(b).copied().collect(),
+            });
+        }
+    }
+    out
+}
+
+/// The contradictions between the direction constraints and the directions
+/// of the fixed lines, exactly, each with all the constraints of its cycle.
+/// [`check`] does not look at fixed lines, so that a fixed line that is only
+/// almost along its constraints still solves within the tolerance; this is
+/// asked where the solve found no solution.
+pub(crate) fn against_fixed(sys: &System, classes: &[usize]) -> Vec<Dependency> {
+    let fixed = fixed_lines(sys, classes);
+    if fixed.is_empty() {
+        return Vec::new();
+    }
+    walk(sys, classes, &fixed).0
+}
+
+/// The conflicts that the rank analysis found, those it told only in part
+/// replaced by the whole contradiction ([`against_fixed`]). A horizontal
+/// line made perpendicular to a fixed horizontal one stays where the
+/// perpendicular's row does not depend on the line (its slope vanishes for
+/// parallel lines): the analysis then finds the perpendicular against the
+/// fixed line alone, which the line could meet by turning, and not the
+/// horizontal that keeps it from it. Leaving any constraint out of a cycle
+/// lifts the contradiction, so a smaller set within one is never the whole.
+pub(crate) fn complete(sys: &System, classes: &[usize], conflicts: &mut Vec<Dependency>) {
+    for whole in against_fixed(sys, classes) {
+        let part = |d: &Dependency| {
+            d.involved.len() < whole.involved.len()
+                && d.involved.iter().all(|c| whole.involved.contains(c))
+        };
+        let before = conflicts.len();
+        conflicts.retain(|d| !part(d));
+        if conflicts.len() < before {
+            conflicts.push(whole);
+        }
+    }
+    conflicts.sort_by_key(|d| d.constraint);
+}
+
+/// [`check`], with the directions of `fixed` lines given.
+fn walk(
+    sys: &System,
+    classes: &[usize],
+    fixed: &[FixedLine],
+) -> (Vec<Dependency>, Vec<Dependency>) {
     let mut g = Graph {
         parent: Vec::new(),
         off: Vec::new(),
@@ -142,10 +264,27 @@ pub(crate) fn check(sys: &System, classes: &[usize]) -> (Vec<Dependency>, Vec<De
         let key = (a.min(b), a.max(b));
         Some(*nodes.entry(key).or_insert_with(|| g.node()))
     };
-    let line = |e: EntityId| match sys.entities[e.index()].as_ref().map(|r| &r.data) {
-        Some(EntityData::Line { p1, p2 }) => Some((*p1, *p2)),
-        _ => None,
+    let line = |e: EntityId| line_ends(sys, e);
+    // The fixed lines' edges to the x axis come first, numbered after the
+    // constraints; a second fixed line between the same points adds nothing.
+    let count = sys.constraints.len();
+    let tolerance = if fixed.is_empty() {
+        ANGLE_TOL
+    } else {
+        FIXED_ANGLE_TOL
     };
+    for (i, f) in fixed.iter().enumerate() {
+        let Some(n) = node_of(&mut g, f.ends.0, f.ends.1) else {
+            continue;
+        };
+        if g.find(n).0 != g.find(x_axis).0 {
+            // A new node is its own root, and so is the x axis so far.
+            g.parent[n] = x_axis;
+            g.off[n] = f.angle;
+            g.adj[n].push((x_axis, count + i));
+            g.adj[x_axis].push((n, count + i));
+        }
+    }
     let mut conflicts = Vec::new();
     let mut redundant = Vec::new();
     for (cid, rec) in sys.live_constraints() {
@@ -200,11 +339,13 @@ pub(crate) fn check(sys: &System, classes: &[usize]) -> (Vec<Dependency>, Vec<De
             g.adj[nb].push((na, cid));
             continue;
         }
-        let mut involved: Vec<ConstraintId> = g
-            .path(na, nb)
-            .into_iter()
-            .map(|c| ConstraintId(c as u32))
-            .collect();
+        let mut involved: Vec<ConstraintId> = Vec::new();
+        for c in g.path(na, nb) {
+            match c.checked_sub(count) {
+                Some(i) => involved.extend(&fixed[i].fixes),
+                None => involved.push(ConstraintId(c as u32)),
+            }
+        }
         involved.push(ConstraintId(cid as u32));
         involved.sort_unstable();
         involved.dedup();
@@ -212,7 +353,7 @@ pub(crate) fn check(sys: &System, classes: &[usize]) -> (Vec<Dependency>, Vec<De
             constraint: ConstraintId(cid as u32),
             involved,
         };
-        if wrap_pi(fa - fb - c).abs() < ANGLE_TOL {
+        if wrap_pi(fa - fb - c).abs() < tolerance {
             redundant.push(dep);
         } else {
             conflicts.push(dep);

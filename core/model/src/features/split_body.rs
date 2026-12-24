@@ -54,6 +54,7 @@ use crate::ids::BodyUid;
 use crate::kernel::Kernel;
 use crate::links::OccurrenceLink;
 use crate::parameters::ParamId;
+use crate::recompute::Read;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -429,13 +430,29 @@ fn keep_pieces<K: Kernel>(
             KeepPiece::Side(_) => None,
         })
         .collect();
+    // The list of the pieces is the open command's alone, and a point inside
+    // a piece is slow to find: the import's bearing cage, cut in two, spent
+    // seconds on it (mitcad#5920). Said before anything can fail, so that
+    // the command's preview of a split that keeps nothing lists its pieces.
+    let lists = ctx.env.lists_targets;
+    if !lists {
+        ctx.reads.push(Read::PiecesUnlisted);
+    }
+    let by_side = keep.iter().any(|k| matches!(k, KeepPiece::Side(_)));
     let mut picked = vec![false; keep.len()];
     let mut kept = Vec::with_capacity(split.len());
     let mut choices = Vec::new();
     for (body, pieces) in split {
-        let found: Vec<Found> = pieces.iter().map(|p| found(kernel, p, plane)).collect();
+        let found: Vec<Found> = if lists || by_side {
+            pieces
+                .iter()
+                .map(|p| found(kernel, p, plane, lists))
+                .collect()
+        } else {
+            Vec::new()
+        };
         let mut body_kept = Vec::with_capacity(pieces.len());
-        for (piece, f) in pieces.iter().zip(&found) {
+        for (k, piece) in pieces.iter().enumerate() {
             let holds = if points.is_empty() {
                 Vec::new()
             } else {
@@ -449,7 +466,7 @@ fn keep_pieces<K: Kernel>(
                         point += 1;
                         holds.get(point - 1).copied().unwrap_or(false)
                     }
-                    KeepPiece::Side(side) => f.side == Some(*side),
+                    KeepPiece::Side(side) => found.get(k).is_some_and(|f| f.side == Some(*side)),
                 };
                 if picks {
                     picked[i] = true;
@@ -459,7 +476,7 @@ fn keep_pieces<K: Kernel>(
             body_kept.push(is_kept);
         }
         let alone = |side: PlaneSide| found.iter().filter(|g| g.side == Some(side)).count() == 1;
-        for (f, is_kept) in found.iter().zip(&body_kept) {
+        for (f, is_kept) in found.iter().zip(&body_kept).filter(|_| lists) {
             let entry = match (f.side, f.inside) {
                 (Some(side), _) if one_body && alone(side) => KeepPiece::Side(side),
                 (_, Some(p)) => KeepPiece::Point(p),
@@ -528,9 +545,20 @@ struct Found {
     side: Option<PlaneSide>,
 }
 
-fn found<K: Kernel>(kernel: &K, piece: &K::Shape, plane: Option<([f64; 3], [f64; 3])>) -> Found {
+/// (`lists`: with the point inside, which only the list needs of a piece
+/// that has a centre.)
+fn found<K: Kernel>(
+    kernel: &K,
+    piece: &K::Shape,
+    plane: Option<([f64; 3], [f64; 3])>,
+    lists: bool,
+) -> Found {
     let centre = kernel.mass_properties(piece).ok().map(|m| m.center);
-    let inside = inside_point(kernel, piece, centre);
+    let inside = if lists || centre.is_none() {
+        inside_point(kernel, piece, centre)
+    } else {
+        None
+    };
     // A piece lies wholly on one side of the plane, and so does its centre.
     let side = plane.and_then(|(origin, normal)| {
         let at = centre.or(inside)?;

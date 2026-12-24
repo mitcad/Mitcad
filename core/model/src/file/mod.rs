@@ -169,7 +169,8 @@
 //! "curve"}` or `{"body", "edge"}`, with `occurrence`), `teeth`, `size`,
 //! `limit`, mitcad#3636; `symmetry` with `bodies`, `mode` (`reference`,
 //! `faces`, `points`), `references`, `occurrences` (left out when none
-//! has one), `tolerance`, mitcad#3867).
+//! has one), `tolerance`, mitcad#3867; `surface_type` with `bodies`,
+//! `faces`, mitcad#5960).
 //!
 //! Motion studies and contact sets (mitcad#454), when there are any:
 //! `motion_studies` (`name`, `steps`, `keys`: `joint`, `motion`, `points`
@@ -294,6 +295,13 @@
 //! [`crate::material`]; a body's `material` names a built-in material or
 //! one of these.
 //!
+//! Mass property overrides (mitcad#5822), when there are any:
+//! `mass_overrides` (`[{"body"?, "component"?, "occurrence"?, "mass",
+//! "center"?, "inertia"?}]`: a body, a body at an occurrence path, a
+//! component or an occurrence path by uids `O1/O4`; kg, mm and
+//! `[ixx, iyy, izz, ixy, ixz, iyz]` in kg mm² in the target's own
+//! coordinates), see `document/mass_overrides.rs`.
+//!
 //! Printer and process profiles of the design (mitcad#640), when there are
 //! any: `print_profiles` (`id`, `name`, `kind`, `values`, `slicer`, `raw`,
 //! `based_on`, `version`, `origin`), see [`crate::print_profile`]; the
@@ -364,12 +372,22 @@
 //! (`version`, `machines`: `[{"id", "machine", "tools": {"tools"},
 //! "origin"}]`, `setups`: `[{"id", "name", "bodies", "stock", "wcs",
 //! "work_offset", "safe_height", "machine", "dialect", "post",
-//! "probe_work_zero", "placement", "operations": [{"id", "name", "kind",
+//! "probe_work_zero", "notes", "placement", "operations": [{"id", "name", "kind",
 //! "tool", "inputs", "depths", "heights", "cutting", ..., "generated"}]}]`,
 //! `next_id`), see [`crate::cam`]: `generated` is the fingerprint of the
 //! inputs an operation's toolpath was last generated from; toolpaths are
 //! not saved. Read tolerantly: fields a newer MitCad adds inside the
 //! section are ignored. Builds without CAM treat the field as unknown.
+//!
+//! Simulation studies (mitcad#1335), when there are any: `simulation`
+//! (`studies`: `[{"name", "kind", "bodies", "materials", "supports",
+//! "loads", "load_cases", "mesh", "solver", "contact_tolerance"}]`), see
+//! [`crate::simulation`]. Results are not saved (a results folder keeps
+//! them), but for the numbers and curves a flow study keeps under names
+//! (mitcad#6123: `parameters`, the names of the design's parameters it
+//! lists, and `kept_results`: `[{"name", "parameters", "settings",
+//! "numbers", "curves", "warnings"}]`, both left out when empty). Read tolerantly as CAM's; builds without studies treat the
+//! field as unknown.
 //!
 //! Drawings of the root and the components (mitcad#707), when there are
 //! any: `drawings` (`uid` `D<n>`, `name`, `component` unless the root's,
@@ -414,9 +432,9 @@
 //! the design uses are written (mitcad#5142,
 //! `DocState::library_looks_in_use`): a set whose look nothing names any
 //! more stays in the open design and is left out of the file, its images
-//! with it unless an appearance refers to them. The default material's
-//! look counts as used while a body shows it (mitcad#5654,
-//! `Document::default_look_shown`).
+//! with it unless an appearance refers to them. A material's look
+//! counts as used while a body shows it (mitcad#5654, mitcad#6411,
+//! `Document::looks_shown`).
 //!
 //! Render settings (mitcad#47), when they are not the defaults: `render`
 //! with the sections `environment`, `background`, `ground`, `film` and
@@ -493,7 +511,8 @@
 //! The design's statistics (mitcad#1088), once a stamped save (the
 //! application's Save, [`Document::save_file_stamped`]) wrote them:
 //! `statistics` (`created`, `last_saved`, `last_saved_by`,
-//! `last_saved_with`; see `file/statistics.rs`). They are kept beside the
+//! `last_saved_with`, and since mitcad#6378 the totals `open_seconds` and
+//! `active_seconds`; see `file/statistics.rs`). They are kept beside the
 //! definition, not in it: undo leaves them, and a design comparison does
 //! not see them.
 //!
@@ -571,7 +590,7 @@ mod id_reserve;
 // MitCad (mitcad#1088).
 mod statistics;
 pub(crate) use self::statistics::KeptStatistics;
-pub use self::statistics::{DesignStatistics, SaveStamp, utc_text};
+pub use self::statistics::{DesignStatistics, SaveStamp, SessionTime, utc_text};
 // The preview the file carries for file managers (mitcad#1539).
 pub use mitcad_model_base::design_preview::DesignPreview;
 // The conversation saved with a single-file design (mitcad#3289).
@@ -596,6 +615,19 @@ pub use self::write_guard::{
 // the save through: a refused save leaves none (mitcad#5718).
 mod held_store;
 use self::held_store::HeldStore;
+// What a design lets one choose, apart from the design (mitcad#6102).
+mod choices;
+pub use self::choices::design_choices;
+// The state a recovery copy is written from (mitcad#5863).
+mod recovery_state;
+pub use self::recovery_state::RecoveryState;
+// A copy of a design as another file: Save Copy As and Duplicate Design
+// (mitcad#6254).
+mod design_copy;
+pub use self::design_copy::{CopiedDesign, LinkedDesigns};
+// Which trial version saved a design, and the copy a trial keeps of a
+// design it saves over (mitcad#5973).
+mod origin;
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fmt;
@@ -608,7 +640,7 @@ pub use self::project::{
 };
 // The drawings' 2D drafting chunk files of a project (mitcad#4734).
 pub use self::project::DRAFTING_DIR;
-use crate::document::{DisplayState, DocState, Document};
+use crate::document::{DisplayState, DocState, Document, LinkedCopies};
 use crate::drawing::shared::SharedDrawing;
 use crate::expr::is_reserved_name;
 use crate::features::{Brep, FeatureDef, FeatureEntry};
@@ -683,6 +715,9 @@ pub enum FileError {
     Schema(String),
     /// A reference or a value is invalid.
     Invalid(String),
+    /// A trial version of this channel saved it, and this MitCad cannot
+    /// read it (mitcad#5973).
+    Trial(String),
 }
 
 impl fmt::Display for FileError {
@@ -697,6 +732,10 @@ impl fmt::Display for FileError {
             Self::Schema(message) | Self::Invalid(message) => {
                 write!(f, "invalid design file: {message}")
             }
+            Self::Trial(channel) => write!(
+                f,
+                "saved by MitCad Trial ({channel}); it uses features this version does not know"
+            ),
         }
     }
 }
@@ -844,7 +883,7 @@ impl<K: Kernel> Document<K> {
             &self.design_statistics(),
             self.kept_design_preview().as_ref(),
             self.kept_conversation().as_ref(),
-            self.default_look_shown(state),
+            self.looks_shown(state).as_ref(),
         )
     }
 
@@ -906,7 +945,7 @@ impl<K: Kernel> Document<K> {
             &self.design_statistics(),
             self.kept_design_preview().as_ref(),
             Some(snapshot),
-            self.default_look_shown(&state),
+            self.looks_shown(&state).as_ref(),
         );
         write_atomically(path, json.as_bytes())
             .map_err(|e| DesignError::Io(format!("cannot write {}: {e}", shown_path(path))))?;
@@ -932,7 +971,7 @@ impl<K: Kernel> Document<K> {
     ) -> std::io::Result<String> {
         let statistics = self.design_statistics();
         let preview = self.kept_design_preview();
-        let default_look_shown = self.default_look_shown(state);
+        let looks_shown = self.looks_shown(state);
         // Drawings' 2D drafting into the project's chunk files
         // (mitcad#4734), where the store has them.
         let chunks = store.drafting_chunks();
@@ -950,7 +989,7 @@ impl<K: Kernel> Document<K> {
                 &statistics,
                 preview.as_ref(),
                 None,
-                default_look_shown,
+                looks_shown.as_ref(),
             ));
         }
         let mut written = HashSet::new();
@@ -997,7 +1036,7 @@ impl<K: Kernel> Document<K> {
             &statistics,
             preview.as_ref(),
             None,
-            default_look_shown,
+            looks_shown.as_ref(),
         ))
     }
 
@@ -1073,6 +1112,18 @@ impl<K: Kernel> Document<K> {
         // The points of full imports go beside the design before the design
         // file that names them (mitcad#3363).
         place_point_data(path, state)?;
+        // The first save of a trial version over a design it did not write
+        // keeps the design as it was beside it (mitcad#5973).
+        let before_trial = origin::keep_before_trial(path).map_err(|e| {
+            DesignError::Io(format!(
+                "a copy of {} from before this trial version could not be made, so the design \
+                 was not saved: {e}",
+                shown_path(path)
+            ))
+        })?;
+        if before_trial.is_some() {
+            self.set_before_trial_copy(before_trial);
+        }
         write_atomically(path, json.as_bytes())
             .map_err(|e| DesignError::Io(format!("cannot write {}: {e}", shown_path(path))))?;
         if project.is_some() {
@@ -1249,23 +1300,43 @@ impl<K: Kernel> Document<K> {
         stamp: &SaveStamp,
         preview: Option<DesignPreview>,
     ) -> Result<String, DesignError> {
+        self.save_rebased(previous, path, None, |document, state| {
+            document.save_previewed_state(path, format, stamp, preview, state)
+        })
+    }
+
+    /// Writes the design read from `previous` to `path` with `write`, given
+    /// the state whose relative links name their original targets from the
+    /// new folder, or their copies in `copies` (mitcad#6383); the
+    /// document's own links follow once it is written.
+    fn save_rebased(
+        &mut self,
+        previous: &Path,
+        path: &Path,
+        copies: Option<&LinkedCopies>,
+        write: impl FnOnce(&Self, &DocState) -> Result<String, DesignError>,
+    ) -> Result<String, DesignError> {
         let absolute = |path: &Path| {
             std::path::absolute(path)
                 .map_err(|e| DesignError::Io(format!("cannot resolve {}: {e}", path.display())))
         };
         let previous = absolute(previous)?;
         let target = absolute(path)?;
-        let (Some(from), Some(to)) = (previous.parent(), target.parent()) else {
-            return self.save_file_previewed(path, format, stamp, preview);
+        let (from, to) = match (previous.parent(), target.parent()) {
+            (Some(from), Some(to)) if from != to => (from, to),
+            _ => return write(self, &self.saved_state()),
         };
-        if from == to {
-            return self.save_file_previewed(path, format, stamp, preview);
-        }
-        let rebase = DocState::link_rebaser(from, to);
+        let keep = DocState::link_rebaser(from, to);
+        let rebase = |state: &mut DocState| match copies {
+            Some(copies) => {
+                copies.relink(state, from, to);
+            }
+            None => keep(state),
+        };
         let json = {
             let mut state = self.saved_state().into_owned();
             rebase(&mut state);
-            self.save_previewed_state(path, format, stamp, preview, &state)?
+            write(self, &state)?
         };
         self.rebase_link_paths(rebase);
         Ok(json)
@@ -1289,11 +1360,17 @@ impl<K: Kernel> Document<K> {
                 self.set_kept_design_preview(Some(preview));
             }
         }
-        self.write_design_file(path, format, state, unstamped.held)
+        let written = self
+            .write_design_file(path, format, state, unstamped.held)
             .inspect_err(|_| {
                 self.set_kept_statistics(before);
                 self.set_kept_design_preview(preview_before);
-            })
+            })?;
+        // The design is this file now: its computed File name follows it
+        // (mitcad#6006; Save As too). A plain save_file (a copy, a version)
+        // leaves the name.
+        self.set_file_name_from_path(path);
+        Ok(written)
     }
 
     /// The preview the design's file carries, or the one the last save
@@ -1307,6 +1384,32 @@ impl<K: Kernel> Document<K> {
     /// design whose file was saved before MitCad kept them.
     pub fn design_statistics(&self) -> DesignStatistics {
         self.kept_statistics().file
+    }
+
+    /// How long the design has been open and worked on in the open session
+    /// (mitcad#6378), as the application counts it from its opening: the
+    /// next stamped save that changes the file adds to the totals what
+    /// they do not hold yet. No change of the design.
+    pub fn set_session_time(&self, time: SessionTime) {
+        let mut kept = self.kept_statistics();
+        kept.session = time;
+        self.set_kept_statistics(kept);
+    }
+
+    /// What of the open session the totals hold already (mitcad#6378).
+    pub fn counted_session_time(&self) -> SessionTime {
+        self.kept_statistics().counted
+    }
+
+    /// The same design read from its file again in place of `before`
+    /// (Revert, a newer version): the session goes on, so what `before`
+    /// has added to the totals is not added once more.
+    pub fn continue_session(&self, before: &Self) {
+        let earlier = before.kept_statistics();
+        let mut kept = self.kept_statistics();
+        kept.session = earlier.session;
+        kept.counted = earlier.counted;
+        self.set_kept_statistics(kept);
     }
 
     /// Reads a design file of any version from `path`, its B-rep data
@@ -1344,6 +1447,8 @@ impl<K: Kernel> Document<K> {
         if let Some(directory) = absolute.parent() {
             document.set_source_directory(directory);
         }
+        // Its computed File name (mitcad#6006).
+        document.set_file_name_from_path(&absolute);
         // The design policy of the project the file is in (mitcad#4973).
         document.set_project_policy(crate::project_policy::of_file(&absolute));
         Ok(document)
@@ -1534,6 +1639,14 @@ fn load_parts(json: &str) -> Result<Loaded, FileError> {
     let json = json.strip_prefix('\u{feff}').unwrap_or(json);
     let mut value: serde_json::Value =
         serde_json::from_str(json).map_err(|e| FileError::Syntax(e.to_string()))?;
+    // A design another trial version saved that this build cannot read
+    // says so (mitcad#5973).
+    let writer = origin::WrittenBy::take(&mut value);
+    load_value(json, value).map_err(|e| origin::WrittenBy::explain(writer.as_ref(), e))
+}
+
+/// [`load_parts`] of the file's text and its JSON value.
+fn load_value(json: &str, mut value: serde_json::Value) -> Result<Loaded, FileError> {
     // The B-rep data inside the file decodes within one budget, so that
     // many bodies cannot ask for many times one body's limit (mitcad#928).
     let _budget = crate::features::base::FileBudget::start();
@@ -2001,17 +2114,30 @@ pub(crate) fn linked_paths(json: &str) -> Vec<String> {
 }
 
 /// The text of the design file at `path` copied elsewhere (mitcad#1719):
-/// its links' paths changed as `links` maps them (a path it does not hold
-/// stays), and the B-rep data it refers to read from the store of the
+/// the files it names changed by `relink`, which says whether it changed
+/// anything, and the B-rep data it refers to read from the store of the
 /// project it is in and put inside, so that the copy stands on its own as
-/// a single file. Its statistics and preview are kept. An error, so that
-/// nothing is lost, when data it refers to cannot be read, it has fields a
-/// newer MitCad wrote or its CAM cannot be read ([`refuse_not_read`]).
+/// a single file. Its statistics and preview are kept. None when the text
+/// is good as it is: nothing changed and nothing in a store (also a file
+/// that is no design, a board). An error, so that nothing is lost, when
+/// data it refers to cannot be read, it has fields a newer MitCad wrote or
+/// its CAM cannot be read ([`refuse_not_read`]).
 pub(crate) fn relinked_text(
     json: &str,
     path: &Path,
-    links: &std::collections::BTreeMap<String, String>,
-) -> Result<String, FileError> {
+    relink: impl FnOnce(&mut DocState) -> bool,
+) -> Result<Option<String>, FileError> {
+    // B-rep data, library sources or drawings' 2D drafting in the
+    // project's store (mitcad#5929).
+    let refers = refers_to_store(json).unwrap_or(false);
+    // Without reading the definition: whether the text names other files.
+    let names_files = !linked_paths(json).is_empty()
+        || ["\"drawing_book\"", "\"assembly_projections\""]
+            .iter()
+            .any(|field| json.contains(field));
+    if !refers && !names_files {
+        return Ok(None);
+    }
     let Loaded {
         mut state,
         mut warnings,
@@ -2022,6 +2148,9 @@ pub(crate) fn relinked_text(
         // A copy leaves the saved conversation out (mitcad#3289).
         ..
     } = load_parts(json)?;
+    if !relink(&mut state) && !refers {
+        return Ok(None);
+    }
     refuse_not_read(&unknown_fields, unreadable_cam.as_deref())?;
     // Drawings' 2D drafting from the store too (mitcad#5929).
     if needs_store(&state) {
@@ -2031,21 +2160,11 @@ pub(crate) fn relinked_text(
         }
         not_read_from_store(&state, &warnings).map_err(FileError::Invalid)?;
     }
-    for component in &mut state.assembly.components {
-        if component.library.is_some() {
-            continue;
-        }
-        if let Some(link) = component.link.as_mut()
-            && let Some(new) = links.get(&link.path)
-        {
-            link.path = new.clone();
-        }
-    }
-    Ok(v2::save_with(
+    Ok(Some(v2::save_with(
         &state,
         &statistics.unwrap_or_default(),
         preview.as_ref(),
-    ))
+    )))
 }
 
 /// Whether a base feature refers to B-rep data elsewhere.
@@ -2153,6 +2272,23 @@ pub fn empty_design_for(
     display: Option<&crate::document::SketchDisplay>,
 ) -> String {
     v2::save(&DocState::new_design_for(length, start, display))
+}
+
+/// [`empty_design_for`] with the first component grounded when
+/// `ground_first` (mitcad#6033, Preferences › Design › Ground first
+/// component): the projects' `new_design` with `ground_first`.
+pub fn empty_design_start(
+    length: crate::expr::LengthUnit,
+    start: crate::project_policy::StartPreset,
+    display: Option<&crate::document::SketchDisplay>,
+    ground_first: bool,
+) -> String {
+    v2::save(&DocState::new_design_start(
+        length,
+        start,
+        display,
+        ground_first,
+    ))
 }
 
 /// The preset a design file's design is ([`crate::policy::DesignPreset::of_layout`],
@@ -2415,3 +2551,9 @@ mod hangul_names_tests;
 // real file system (mitcad#4218).
 #[cfg(test)]
 mod share_tests;
+// Copies of a design in another folder or project (mitcad#6254).
+#[cfg(test)]
+mod design_copy_tests;
+// Designs a trial version saves (mitcad#5973).
+#[cfg(test)]
+mod origin_tests;

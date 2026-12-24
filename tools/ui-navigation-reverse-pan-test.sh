@@ -22,7 +22,6 @@ set -uo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 . "$here/ui-test-lib.sh"
 trap 'ui_cleanup' EXIT
-export MITCAD_TEST_STEP_MS=100
 # The Preferences dialog keeps its changes with OK, its default button.
 export MITCAD_TEST_PREFERENCES_DONE=Return
 ui_start_display

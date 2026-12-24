@@ -50,7 +50,6 @@
 #include <QSignalBlocker>
 #include <QStandardItemModel>
 #include <QStyle>
-#include <QTimer>
 #include <QToolButton>
 #include <QVBoxLayout>
 
@@ -385,7 +384,7 @@ void DrawingWorkspace::runDraftCommand(const QJsonObject& command) {
   // After the signal that asked for it (a list's click, a choice's
   // popup): its answer builds the panel again. A refusal (said in the
   // status bar) puts back what the panel showed.
-  QTimer::singleShot(0, this, [this, command] {
+  afterEvent([this, command] {
     if (isOpen()) {
       run(command);
       // The Model tab's selection drawn as the change left it (its
@@ -409,7 +408,7 @@ void DrawingWorkspace::addDraftLayersSection(int view) {
   }
   QJsonObject answer;
   try {
-    answer = m_host.model().queryObject(query);
+    answer = readModel().queryObject(query);
   } catch (const std::exception& error) {
     qDebug().noquote() << QStringLiteral("Drafting layers not read: %1").arg(QString::fromUtf8(error.what()));
     return;
@@ -568,7 +567,7 @@ void DrawingWorkspace::addDraftLayersSection(int view) {
   QToolButton* previous = tool("draftLayerPrevious", "layer-previous", tr("Layer Previous"),
                                tr("Gives the layers back their states before the last change"));
   connect(properties, &QToolButton::clicked, this, [this, view] {
-    QTimer::singleShot(0, this, [this, view] { showDraftLayerProperties(view); });
+    afterEvent([this, view] { showDraftLayerProperties(view); });
   });
   unisolate->setEnabled(answer.value(QStringLiteral("isolated")).toBool());
   previous->setEnabled(answer.value(QStringLiteral("previous")).toInt() > 0);
@@ -605,7 +604,7 @@ void DrawingWorkspace::addDraftLayersSection(int view) {
       return;
     }
     // After the click: the question, if any, then the command.
-    QTimer::singleShot(0, this, [this, drawing, layer, layers] {
+    afterEvent([this, drawing, layer, layers] {
       QJsonObject command{{QStringLiteral("cmd"), QStringLiteral("drafting_delete_layers")},
                           {QStringLiteral("drawing"), drawing},
                           {QStringLiteral("layers"), QJsonArray{layer.value(QStringLiteral("name")).toString()}}};
@@ -631,7 +630,7 @@ void DrawingWorkspace::addDraftLayersSection(int view) {
   });
   connect(merge, &QToolButton::clicked, this, [this, drawing, list, layers] {
     const QString selected = list->selectedHandle();
-    QTimer::singleShot(0, this, [this, drawing, selected, layers] {
+    afterEvent([this, drawing, selected, layers] {
       const std::optional<QPair<QJsonArray, QString>> chosen = askMergeLayers(this, layers, selected);
       if (!chosen) {
         fillPanel();
@@ -646,7 +645,7 @@ void DrawingWorkspace::addDraftLayersSection(int view) {
     });
   });
   connect(add, &QToolButton::clicked, this, [this, drawing] {
-    QTimer::singleShot(0, this, [this, drawing] {
+    afterEvent([this, drawing] {
       const QJsonObject command{{QStringLiteral("cmd"), QStringLiteral("drafting_add_layer")},
                                 {QStringLiteral("drawing"), drawing}};
       QJsonObject result;
@@ -803,7 +802,7 @@ void DrawingWorkspace::addDraftLayersSection(int view) {
     const QString key = color->itemData(index).toString();
     const QJsonValue before = layerOf(layers, list->selectedHandle()).value(QStringLiteral("color"));
     // A dialog's choice after the popup has closed.
-    QTimer::singleShot(0, this, [this, key, before, edit] {
+    afterEvent([this, key, before, edit] {
       const QJsonValue value = chosenColor(key, this, before);
       if (value.isUndefined()) {
         fillPanel();
@@ -818,14 +817,19 @@ void DrawingWorkspace::addDraftLayersSection(int view) {
   connect(lineweight, &QComboBox::activated, this, [lineweight, edit](int index) {
     edit(QStringLiteral("lineweight"), lineweight->itemData(index).toInt());
   });
-  connect(transparency, &QLineEdit::editingFinished, this, [this, transparency, list, layers, edit] {
+  connect(transparency, &QLineEdit::editingFinished, this, [this, drawing, transparency, list, layers, edit] {
     if (list->selectedHandle().isEmpty()) {
       return;
     }
     const int before = layerOf(layers, list->selectedHandle()).value(QStringLiteral("transparency")).toInt();
     const std::optional<double> typed = typedNumber(QString(transparency->text()).remove(QLatin1Char('%')));
     if (!typed || *typed < 0.0 || *typed > 90.0) {
-      setStatus(tr("Type the transparency as a percent from 0 to 90."), true);
+      // About the layer edit it was for: put right by its next success
+      // (mitcad#5381).
+      setRefusalStatus(tr("Type the transparency as a percent from 0 to 90."),
+                       QJsonObject{{QStringLiteral("cmd"), QStringLiteral("drafting_edit_layer")},
+                                   {QStringLiteral("drawing"), drawing},
+                                   {QStringLiteral("layer"), list->selectedName()}});
       return;
     }
     if (*typed != before) {
@@ -876,7 +880,10 @@ void DrawingWorkspace::addDraftLayersSection(int view) {
   connect(scale, &QLineEdit::editingFinished, this, [this, drawing, scale, ltscale] {
     const std::optional<double> typed = typedNumber(scale->text());
     if (!typed || !(*typed > 0.0)) {
-      setStatus(tr("Type the line type scale as a number more than 0."), true);
+      // About the line display command it was for (mitcad#5381).
+      setRefusalStatus(tr("Type the line type scale as a number more than 0."),
+                       QJsonObject{{QStringLiteral("cmd"), QStringLiteral("drafting_line_display")},
+                                   {QStringLiteral("drawing"), drawing}});
       return;
     }
     if (*typed == ltscale) {
@@ -932,13 +939,13 @@ bool DrawingWorkspace::addDraftProperties(const QJsonObject& query, std::optiona
   QJsonObject answer;
   QJsonObject table;
   try {
-    answer = m_host.model().queryObject(query);
+    answer = readModel().queryObject(query);
     if (answer.value(QStringLiteral("count")).toInt() == 0) {
       return false;
     }
     const QJsonObject layersQuery{{QStringLiteral("query"), QStringLiteral("drafting_layers")},
                                   {QStringLiteral("drawing"), drawing}};
-    table = m_host.model().queryObject(layersQuery);
+    table = readModel().queryObject(layersQuery);
   } catch (const std::exception& error) {
     qDebug().noquote() << QStringLiteral("Drafting properties not read: %1").arg(QString::fromUtf8(error.what()));
     return false;
@@ -1011,7 +1018,7 @@ bool DrawingWorkspace::addDraftProperties(const QJsonObject& query, std::optiona
   addFittedRow(tr("Color"), color);
   connect(color, &QComboBox::activated, this, [this, color, before, set](int index) {
     const QString key = color->itemData(index).toString();
-    QTimer::singleShot(0, this, [this, key, before, set] {
+    afterEvent([this, key, before, set] {
       const QJsonValue value = chosenColor(key, this, before);
       if (value.isUndefined()) {
         fillPanel();
@@ -1036,13 +1043,15 @@ bool DrawingWorkspace::addDraftProperties(const QJsonObject& query, std::optiona
   auto* scale = new QLineEdit(scaleValue.isDouble() ? QString::number(scaleValue.toDouble(), 'g', 6) : QString());
   scale->setObjectName(QStringLiteral("draftPropertiesLinetypeScale"));
   addFittedRow(tr("Line Type Scale"), scale);
-  connect(scale, &QLineEdit::editingFinished, this, [this, scale, scaleValue, set] {
+  connect(scale, &QLineEdit::editingFinished, this, [this, scale, scaleValue, set, named] {
     if (scale->text().trimmed().isEmpty()) {
       return;
     }
     const std::optional<double> typed = typedNumber(scale->text());
     if (!typed || !(*typed > 0.0)) {
-      setStatus(tr("Type the line type scale as a number more than 0."), true);
+      // About the properties command it was for (mitcad#5381).
+      setRefusalStatus(tr("Type the line type scale as a number more than 0."),
+                       named(QStringLiteral("drafting_set_properties")));
       return;
     }
     if (scaleValue.isDouble() && *typed == scaleValue.toDouble()) {
@@ -1143,6 +1152,12 @@ bool DrawingWorkspace::addDraftProperties(const QJsonObject& query, std::optiona
         set(QStringLiteral("geometry"), change);
       }
     });
+  }
+
+  // Image Adjust… and PDF Adjust… for the Model tab's images and PDF
+  // underlays (mitcad#5453, DrawingWorkspaceSelectDialogs.cpp).
+  if (!sheet) {
+    addDraftAdjustButtons(answer);
   }
 
   // Its layer's tools: the layer of the selection made current, the

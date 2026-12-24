@@ -39,7 +39,8 @@ pub(super) fn spec(name: &str) -> Option<Value> {
                         "property": {"type": "string", "description": "layer, color, linetype, lineweight, linetype_scale, transparency; name (a block reference's block, a hatch's pattern, an image's definition); style (a text's, a dimension's, a leader's); or one of the type's own values as the drafting_properties query gives them (radius, height, rotation); left out, every entity of the type"},
                         "operator": {"type": "string", "enum": ["equals", "not_equal", "greater_than", "less_than", "wildcard", "select_all"], "description": "greater_than and less_than compare numbers, line weights and transparencies; wildcard matches names and texts (* any characters, ? one, several patterns separated by commas); equals by default"},
                         "value": {"type": ["string", "number"], "description": "The value compared with: a color as ByLayer, ByBlock, a color's name, 1 to 255 or #rrggbb; a line weight in millimeters, ByLayer, ByBlock or Default; a transparency 0 to 90"},
-                        "apply": {"type": "string", "enum": ["include", "exclude", "append"], "description": "include (the default): what meets it is the new selection; exclude: what of the type does not; append: what meets it is added to the selection"}
+                        "apply": {"type": "string", "enum": ["include", "exclude", "append"], "description": "include (the default): what meets it is the new selection; exclude: what of the type does not; append: what meets it is added to the selection"},
+                        "append": {"type": "boolean", "description": "What include or exclude finds is added to the selection instead of replacing it (false by default)"}
                     },
                     "additionalProperties": false
                 },

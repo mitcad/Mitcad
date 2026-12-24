@@ -7,14 +7,20 @@
 # file's line, measured the supplement (150°): the sketch came in
 # partly, the angle inactive. The side turns with the line now. Two
 # roundings (#14, #18) left the body as it was in the file and are
-# skipped; a base feature brings the body to the file's state at the
-# first of them (a rounding before it, #12, 0.047 mm off at a corner),
-# and the last rounding's (#19) edges are inferred from the history.
-# Final body against the stored one (mitcad#4794, the checks of
-# 14.12.2026): 31 faces against 30 after #19 (mitcad#4831), its surface
-# within 0.0045 mm of the file's.
+# skipped. The rounding before them (#12, radius 2 round the floor's edge
+# along a bore with a small rib on its wall) closes the rib's tip,
+# tighter than the ball, with a ball of the tip's own radius rolling
+# between the roundings of the rib's foot, as the file does (port patch
+# 4255, mitcad#4255); before, its piece over the tip was 0.047 mm off the
+# file's, a base feature brought the body to the file's state at #14 and
+# the last rounding's (#19) edges were inferred from the history (they
+# named the base feature's faces). Now no base feature. #19's edge is the
+# closed edge the chamfer (#17) leaves on the outer wall, which the replay's
+# body starts a quarter turn from where the file's does: it is found as a
+# loop, wherever it starts (mitcad#6120). Final body against the stored one
+# (mitcad#4794, the checks of 14.12.2026): 31 faces against 30 after #19
+# (mitcad#4831), its surface within 0.0045 mm of the file's.
 face difference: 1
 parametric: #0,#1,#2,#3,#4,#5,#6,#7,#8,#9,#10,#11,#12,#13,#15,#16,#17,#19
-inferred: #19
 volume tolerance: 1e-4
 check time: 24

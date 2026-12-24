@@ -60,8 +60,25 @@ const char* const kLibraryUsage = R"(  mitcad-cli library fetch <url> [--git] [-
       project (version save, remote add). --part makes a design of several
       parts: each part a group of its bodies by name, inserted as a
       component of its own with the same options.
+  mitcad-cli library index <folder> [--json]
+      Writes the library's index (mitcad-library-index.json, beside the
+      manifest): the sizes, options, form fields, part numbers and mount
+      frames of its designs, known from it without reading the designs.
+      Write it again when a design has changed (library add does).
   mitcad-cli library check <folder> [--json]
-      What is wrong with a library folder; exit status 1 on errors.
+      What is wrong with a library folder, also an index that does not
+      match its designs; exit status 1 on errors.
+  mitcad-cli library numbers [list | export | check <list.csv> | import <list.csv> | remove <supplier>]
+                             [--libraries DIR] [--json]
+      My Part Numbers: the user's own list of suppliers' part numbers for
+      the sizes of library components, a file in the user's library folder
+      (MITCAD_PRINT_LIBRARY_DIR, else the user's data folder). list: its
+      suppliers and how many numbers each has; export: the list as CSV on
+      the standard output; check: what an import would change; import:
+      reads a CSV file whose first line names its columns (Designation,
+      Supplier, Part Number, Material, Pieces in Pack, Product Page; the
+      last three optional), each row for the size of a fetched library
+      with exactly that designation; remove: a supplier's numbers.
   mitcad-cli parts <file.mitcad> [--json]
       The parts list: each component with how many times the design places
       it, library parts with their designation, version and licence.
@@ -277,7 +294,8 @@ int library(const std::vector<std::string>& args) {
     return problem(error);
   }
   if (a.positional.empty()) {
-    return problem("library needs fetch, list, show, search, candidates, diff, init, add or check");
+    return problem(
+        "library needs fetch, list, show, search, candidates, diff, init, add, index, check or numbers");
   }
   std::string root;
   if (const std::string* libraries = a.one("--libraries")) {
@@ -352,6 +370,10 @@ int library(const std::vector<std::string>& args) {
                    R"(, "parts": [)" + parts + "]}",
                json);
   }
+  // What the lists read from the designs, kept in a file (mitcad#6102).
+  if (what == "index" && count == 2) {
+    return run(R"({"cmd": "library_index", "dir": )" + json_text(a.positional[1]) + "}", json);
+  }
   if (what == "check" && count == 2) {
     return run(R"({"cmd": "library_check", "dir": )" + json_text(a.positional[1]) + "}", json);
   }
@@ -402,6 +424,28 @@ int library(const std::vector<std::string>& args) {
     const std::string answer(mitcad::library_command(command + "}", *control));
     std::cout << answer << "\n";
     return 0;
+  }
+  // My Part Numbers (mitcad#6168).
+  if (what == "numbers") {
+    const std::string action = count > 1 ? a.positional[1] : "list";
+    if (action == "list" && count <= 2) {
+      return run(R"({"cmd": "my_part_numbers"})", json);
+    }
+    if (action == "export" && count == 2) {
+      return run(R"({"cmd": "my_part_numbers", "csv": true})", json);
+    }
+    if ((action == "check" || action == "import") && count == 3) {
+      std::string text;
+      if (!read_text(a.positional[2], text)) {
+        std::cerr << "mitcad-cli: cannot read " << a.positional[2] << "\n";
+        return 1;
+      }
+      const std::string check = action == "check" ? R"(, "check": true)" : "";
+      return run(R"({"cmd": "import_my_part_numbers", "text": )" + json_text(text) + check + "}", json);
+    }
+    if (action == "remove" && count == 3) {
+      return run(R"({"cmd": "remove_my_part_numbers", "supplier": )" + json_text(a.positional[2]) + "}", json);
+    }
   }
   return problem("library " + what + ": wrong arguments");
 }

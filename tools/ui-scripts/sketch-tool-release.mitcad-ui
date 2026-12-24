@@ -1,0 +1,104 @@
+# SPDX-License-Identifier: MIT
+# The button's release and Esc while a sketch tool's own job computes
+# (mitcad#6161), on sketch-symmetry-center.json (Sketch1: the circles c10,
+# its right side at (18, -15), c12, its right side at (-12.5, 14), and c14,
+# its right side at (4, -20); no point at the origin). The harness makes
+# the jobs longer (MITCAD_TEST_JOB_SLEEP_MS): sketch.add_constraint so that
+# its wait runs an event loop, add_sketch_block past the 400 ms of the
+# progress dialog.
+#   1. Symmetry takes the circles selected before it as its first picks;
+#      the press on the origin adds the constraint, and its release comes
+#      inside that job's event loop (input-on-job): the tool ends once the
+#      job has.
+#   2. The same with Esc there and the button still held: the constraint is
+#      added, then the tool ends and the circles stay selected.
+#   3. Create Block of c14: only the press of its base point is sent. The
+#      progress dialog blocks the window meanwhile, and a real release then
+#      never reaches the view: the tool ends without one.
+# Run by tools/ui-sketch-tool-release-test.sh (Linux),
+# tools/ui-windows-sketch-tool-release-test.ps1 (Windows) and
+# tools/ui-macos-sketch-tool-release-test.sh (macOS).
+expect-ever 'View area'
+wait-idle
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F1 \(Sketch1\)'
+key F6
+wait-idle
+
+# 1. The release inside the job's event loop.
+mark
+sketch-click 18 -15
+expect-selection 1 0
+sketch-click -12.5 14 ctrl
+expect-selection 2 0
+capture-undo-depth before
+mark
+command sketch.constraint.symmetric
+wait-log '^Symmetry takes the selection as its picks: c10, c12$'
+wait-idle
+mark
+input-on-job sketch.add_constraint release 0 0
+sketch-pointer press 0 0
+wait-log '^Test input during sketch[.]add_constraint \(busy\): release$' 20
+wait-log '^Sketch release waits for the tool.s step$'
+wait-log '^Added constraint symmetric k\d+ on c10, c12, \S+$' 20
+wait-log '^Sketch release goes on: the tool.s step has ended$'
+wait-log '^Sketch tool ended: Symmetry$' 10
+wait-idle
+expect-selection 2 0
+expect-undo-depth ${before} 1
+key Escape
+expect-selection 0 0
+command edit.undo
+wait-idle
+expect-undo-depth ${before} 0
+
+# 2. Esc inside the job's event loop, the button still held. The circles in
+#    the other order: the same constraint again on the selection it kept
+#    starts with no picks (mitcad#3232).
+mark
+sketch-click -12.5 14
+expect-selection 1 0
+sketch-click 18 -15 ctrl
+expect-selection 2 0
+mark
+command sketch.constraint.symmetric
+wait-log '^Symmetry takes the selection as its picks: c12, c10$'
+wait-idle
+mark
+input-on-job sketch.add_constraint escape
+sketch-pointer press 0 0
+wait-log '^Test input during sketch[.]add_constraint \(busy\): Esc$' 20
+wait-log '^Sketch Esc waits for the tool.s step$'
+wait-log '^Added constraint symmetric k\d+ on c12, c10, \S+$' 20
+wait-log '^Sketch Esc goes on: the tool.s step has ended$'
+wait-log '^Sketch tool ended: Symmetry$' 10
+wait-idle
+expect-selection 2 0
+expect-undo-depth ${before} 1
+sketch-pointer release 0 0
+key Escape
+wait-idle
+
+# 3. The release lost behind the progress dialog.
+mark
+sketch-click 4 -20
+expect-selection 1 0
+capture-undo-depth before_block
+mark
+command sketch.create_block
+wait-log '^Sketch tool Create Block$'
+wait-idle
+mark
+sketch-pointer press -20 -20
+wait-log '^Progress dialog shown: add_sketch_block$' 20
+wait-log '^Created block .* in Sketch1 as instance ' 20
+wait-log '^Sketch release behind a dialog: taken after the tool.s step$'
+wait-log '^Sketch tool ended: Create Block$' 10
+wait-idle
+expect-undo-depth ${before_block} 1
+
+command sketch.finish
+wait-log '^Sketch finished'
+expect-never 'The document was read while a job computes it|Input dropped while the model computes|TestDriver: FAIL'

@@ -8,12 +8,15 @@
 # check-all sources: tools/ui-scripts/instanced-copies.mitcad-ui tools/ui-scripts/instanced-copies.json
 # Instanced drawing of a component's copies (mitcad#3742): the input script
 # tools/ui-scripts/instanced-copies.mitcad-ui on the design mitcad-cli makes
-# from tools/ui-scripts/instanced-copies.json, a component pattern of 2000
-# copies of a cube, in the Floating and the Docked layout. The 2000 copies
+# from tools/ui-scripts/instanced-copies.json, a component pattern of 500
+# copies of a cube, in the Floating and the Docked layout. The 500 copies
 # are one object of the view (one instanced set); a click picks a copy in
 # its own occurrence and its selection is drawn over the set; a copy hidden
 # leaves the set, is not drawn and not picked; shown again it joins the set
 # and is picked; Shaded with Hidden Edges makes the set again with its edges.
+# (2000 copies until mitcad#5989: the per-body work of so many, the
+# Browser's 16000 rows among it, made the two runs take over 200 s in a
+# loaded check; a set is made from 8 copies on, so 500 prove the same.)
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-instanced-copies-test.sh
@@ -27,7 +30,6 @@ work=$(mktemp -d "$root/build/ui-instanced-copies.XXXXXX")
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 "$cli" run "$here/ui-scripts/instanced-copies.json" --save "$work/instanced-copies.mitcad" \
   > "$work/cli.log" 2>&1 || { cat "$work/cli.log"; echo "FAIL: mitcad-cli: the design"; exit 1; }
-export MITCAD_TEST_STEP_MS=100
 export MITCAD_TEST_INPUT=$here/ui-scripts/instanced-copies.mitcad-ui
 ui_start_display
 
@@ -48,11 +50,11 @@ copies() {
   kill -0 "$UI_RUNNER" 2> /dev/null && { ui_fail "$name: the instanced copies driver timed out"; exit 1; }
   wait "$UI_RUNNER" || { cat "$UI_LOG" >&2; exit 1; }
   UI_RUNNER=""
-  ui_expect_log 'View body objects: 1 for 2000 bodies (0 drawn alone, 2000 copies in 1 instanced set)' \
-    "$name: the 2000 copies drawn as one object"
-  ui_expect_log 'View body objects: 1 for 1999 bodies (0 drawn alone, 1999 copies in 1 instanced set)' \
+  ui_expect_log 'View body objects: 1 for 500 bodies (0 drawn alone, 500 copies in 1 instanced set)' \
+    "$name: the 500 copies drawn as one object"
+  ui_expect_log 'View body objects: 1 for 499 bodies (0 drawn alone, 499 copies in 1 instanced set)' \
     "$name: a hidden copy left the set"
-  ui_expect_log 'View instanced set F1.b0: 2000 copies, edges in their layers' \
+  ui_expect_log 'View instanced set F1.b0: 500 copies, edges in their layers' \
     "$name: the set made again in Shaded with Hidden Edges"
   ui_expect_log 'TestDriver: done' "$name: picks, hiding and showing a copy"
 }

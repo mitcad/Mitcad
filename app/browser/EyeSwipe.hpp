@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: MIT
 // The Browser's eye swipe (mitcad#5167, GitHub mitcad/Mitcad#1700): a press
 // on a row's eye that moves past the drag distance sets every further row
-// whose eye the pointer passes to the first row's new state. What it does
-// with each row, the name of its undo step, the rows it has passed, its log
-// line and the scrolling at the rows' edges; plain Qt Core, read by the
+// of the first row's type under the same parent row (mitcad#6255) whose eye
+// the pointer passes to the first row's new state. Which rows it takes, what
+// it does with each, the name of its undo step, the rows it has passed, its
+// log lines and the scrolling at the rows' edges; plain Qt Core, read by the
 // unit test eye_swipe. The Browser's side: BrowserTree (BrowserPanel.cpp),
 // the commands: BrowserController::eyeSwipePassed (BrowserEyeSwipe.cpp).
 #pragma once
@@ -17,6 +18,17 @@
 #include <QVector>
 
 namespace mitcad::eye_swipe {
+
+// Which rows belong together (mitcad#6255, GitHub mitcad/Mitcad#1855): a
+// row's type (BrowserNode::Type) and its parent row's key (empty at the top).
+struct Group {
+  int type = 0;
+  QString parent;
+};
+// Whether a swipe that started on a row of `first` takes a row of `row`:
+// only the same type under the same parent. A component's folders (Origin,
+// Bodies, Sketches ...) are each a type of their own.
+bool sameGroup(const Group& first, const Group& row);
 
 // A row with an eye the swipe passes, as its eye shows it now.
 struct Row {
@@ -58,6 +70,9 @@ private:
 // (Pin 2, Pin 3, Pin 4)", with "; left 1 (Pin 5)" for the rows it left as
 // they were for Isolate, an occurrence above or Show When.
 QString endLine(const QString& first, bool show, const QStringList& set, const QStringList& left);
+// A row the pointer passed that is not of the first row's group: "Eye swipe
+// row Root/Sketches/Sketch1: other group". It is neither set nor left.
+QString otherGroupLine(const QString& row);
 // Esc during the swipe: "Eye swipe Root/Bodies/Pin 1: taken back 4".
 QString takenBackLine(const QString& first, int rows);
 

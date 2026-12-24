@@ -103,6 +103,7 @@
 #include "../view/SpaceMouseTiming.hpp"
 #include "../view/SpaceMouseWheelGuard.hpp"
 #include "DrawingTools.hpp"
+#include "ViewPlacingPreview.hpp"
 
 class QPaintDevice;
 class QTimer;
@@ -320,6 +321,11 @@ public:
   // What the model found for an annotation tool's clicks so far, drawn
   // over the sheet (the `drawing_pick` query's `items`); empty: none.
   void setPickMarks(const QJsonArray& items);
+  // What a Ctrl+click on a view without a tool asks first (mitcad#5933):
+  // whether it took an edge of the view there (into the edges Edit Line…
+  // changes at once, or out of them); when it did not, the click adds the
+  // view to the selection or takes it out, as before.
+  void setEdgeToggle(std::function<bool(int view, QPointF at)> toggle) { m_edgeToggle = std::move(toggle); }
   // What an annotation tool's click would pick where the pointer is
   // (mitcad#725), drawn lighter; empty: nothing. A point (a corner, a
   // centre) is a filled marker of kCornerMarkerRadius (mitcad#1338); an
@@ -349,8 +355,11 @@ public:
   // its round caps included, covers what it covers on paper at the pen's
   // own width (the PDF's and the printed SVG's), centred where it is
   // there, and the pattern's period stays; a dash shorter than the
-  // widening is a dot at its middle.
-  static QPen sheetPen(const QJsonObject& pens, const QString& name, double zoom, bool centerMark = false);
+  // widening is a dot at its middle. `dashScale` makes the pen's dashes
+  // and gaps that many times as long (a title block line's Pattern Scale,
+  // the `drawing` query's `dash_scale`, mitcad#6007).
+  static QPen sheetPen(const QJsonObject& pens, const QString& name, double zoom, bool centerMark = false,
+                       double dashScale = 1.0);
   // Logical pixels per sheet millimetre.
   double zoom() const { return m_zoom; }
   // The corners the views show (sheet mm), each drawn as a filled dot of
@@ -475,6 +484,27 @@ public:
   // dimension dragged alone shows only itself where it goes (the model's
   // preview), without its whole box.
   void setDragBox(bool shown) { m_dragBox = shown; }
+  // A new view's preview while a view tool places it (mitcad#5931,
+  // ViewPlacingPreview.hpp): the model's answer for the picks of a click at
+  // the pointer, painted as its lines and its box at the place a click at
+  // the pointer gives it (on the grid unless Shift or Alt is held) instead
+  // of the quick box placingViewPicks' gestures draw; none: that box again
+  // (Preview drawing views while placing off, or the answer still to come).
+  // Picks reset (a click placed the view, Esc, another tool) drop it.
+  void setViewPlacingPreview(const std::optional<ViewPlacingPreview>& preview);
+  bool hasViewPlacingPreview() const { return m_viewPreview.has_value(); }
+  // The picks a click at the pointer would give a view tool now: Base
+  // View's and Flat Pattern View's point, a projected view's parent and
+  // point (dragged out of a view, or clicked beside the parent), a
+  // section's line, a detail's circle or an auxiliary view's edge with the
+  // place; nullopt when such a click would place no view (the pointer off
+  // the sheet, a line or a circle still drawn).
+  std::optional<ToolPicks> placingViewPicks() const;
+  // The middle of a view's box on the sheet (mm); nullopt for none.
+  std::optional<QPointF> viewMiddle(int id) const;
+  // An auxiliary view's edge picked on its parent (sheet mm); empty
+  // before it is picked.
+  QLineF auxiliaryEdge() const { return m_auxEdge; }
   // Snap to Grid, the drawing's setting (mitcad#4137): its grid's points
   // drawn on the sheet while it is on, where they are far enough apart to
   // see; `step` in sheet mm. Only on the screen: prints and the exported
@@ -495,17 +525,44 @@ public:
   // drawn in (the one under its first click, then that one's; 0: none) and
   // the click give the grid point it lands on (sheet mm), none where the
   // grid does not apply (Snap to Grid off, a tool that does not use it). A
-  // Line pick (Break) takes it before setPointSnap's point, Segment and
-  // ArcPoints (Line, Arc) after it, a Circle (Detail View) for its middle
-  // and its edge. Shift, or Alt (dragsFreely): as clicked. The pointer
-  // shows where a click would land.
+  // Line pick (Break; a section's line has setSectionGrid) takes it before
+  // setPointSnap's point, Segment and ArcPoints (Line, Arc) after it, a
+  // Circle (Detail View) for its middle and its edge. Shift, or Alt
+  // (dragsFreely): as clicked. The pointer shows where a click would land.
   void setGridSnap(std::function<std::optional<QPointF>(int view, const QPointF& at)> snap);
+  // Snap to Grid of a section's line (mitcad#6124): where Section View's
+  // click, or a placed section's dragged corner or leg, near no point of
+  // the parent (setPointSnap) lands on the sheet's grid (sheet mm); none
+  // where the grid does not apply. With `slide`, a direction, it stays on
+  // the line along it through the point: the end of a line turned onto a
+  // multiple of 45 degrees, an offset section's end along its leg, a leg
+  // across itself. Shift, or Alt (dragsFreely): as clicked or dropped.
+  void setSectionGrid(
+      std::function<std::optional<QPointF>(const QPointF& at, const std::optional<QPointF>& slide)> grid);
+  // Where the landing cross stands (mitcad#4635, mitcad#6124): on the
+  // point a tool's next click lands on, or on the corner or the middle of
+  // the leg of a section's line dragged, while the grid takes part.
+  std::optional<QPointF> landingCross() const;
   // A tool's next click turned down (mitcad#4635): the picks so far and
   // the point the click lands on; true keeps the pick waiting for another
   // click (the workspace says why), as a break's two sides at the same
-  // place or a detail's edge on its middle. Asked for a Line pick's clicks
-  // after the first and a Circle's edge.
+  // place, a section's line's two or a detail's edge on its middle. Asked
+  // for a Line pick's clicks after the first (not the one that ends an
+  // offset section's line) and a Circle's edge.
   void setPickRefused(std::function<bool(const ToolPicks& picks, const QPointF& next)> refused);
+  // A new view's place on the grid for a click at the pointer (mitcad#5970):
+  // the preview's (setViewPlacingPreview, mitcad#5931) place while it
+  // snaps to the drawing's grid, Shift or Alt not held; none otherwise.
+  // The preview draws a landing cross on it.
+  std::optional<QPointF> viewLanding(bool freely) const;
+  // A selected section's or auxiliary view's viewing arrow dragged while
+  // Snap to Grid is on (mitcad#5970): the view, the arrow and how far it
+  // is dragged along its leg give how far it moves (whole steps of the
+  // grid, the model's `drawing_snap`); none: as dragged. Shift or Alt
+  // (dragsFreely): as dragged.
+  void setArrowSnap(std::function<std::optional<double>(int view, int end, double by)> snap);
+  // Whether the last arrow dropped moved by the grid's steps.
+  bool arrowSnapped() const { return m_arrowSnapped; }
   // The section letter the last context menu was opened on (mitcad#3466:
   // Reset Label Position): 0 at the cutting line's start, 1 at its end, -1
   // for none.
@@ -569,6 +626,16 @@ public:
 
   // The whole sheet in the widget, less its covered margins.
   void fit();
+  // The next resizes that change only its height (the drafting command
+  // line's strip under it taking or giving back its lines, mitcad#5381,
+  // in one or more layout passes) keep the sheet where it is on the
+  // screen, fitted or not: only the
+  // area's bottom edge moves; a later resize fits a fitted sheet again.
+  void holdPlaceOnNextResize() { m_holdPlace = true; }
+  // Pixels at its bottom its fit leaves free (the command line's strip
+  // takes them when a command first asks, mitcad#5381): the sheet held
+  // in place then is not covered.
+  void setRoomBelow(int pixels);
   // What covers the widget at its sides (mitcad#1008: the Floating
   // layout's browser card over the sheet's left): the sheet is fitted
   // beside it; a sheet shown as fitted is fitted again.
@@ -801,6 +868,10 @@ signals:
   void toolCancelled();
   // A tool's line or circle is drawn: the next click places its view.
   void placing();
+  // The pointer moved, or a drag out of a view moved, while a view tool
+  // may place (mitcad#5931): the workspace looks at placingViewPicks for
+  // the preview it shows.
+  void viewPlacingMoved();
   // The pointer moved while an annotation tool waits for a pick (or a
   // line or an arc drawn outside the model for a click that snaps,
   // mitcad#1272, a section's line or a break's sides, mitcad#1362: after
@@ -1033,6 +1104,11 @@ private:
   // Showing the whole sheet: a resize fits it again. A zoom or a pan ends
   // it.
   bool m_fitted = false;
+  // holdPlaceOnNextResize asked (mitcad#5381), and the settle timers its
+  // held resizes started that have not run out.
+  bool m_holdPlace = false;
+  int m_holdSettling = 0;
+  int m_roomBelow = 0; // setRoomBelow
   // Fitted once: a later sheet of the same size keeps the zoom and the pan
   // (mitcad#751).
   bool m_everFitted = false;
@@ -1114,15 +1190,38 @@ private:
   std::function<std::optional<QPointF>(int, const QPointF&)> m_gridSnap;
   std::function<bool(const ToolPicks&, const QPointF&)> m_pickRefused;
   std::optional<QPointF> m_gridPointer;
+  // Whether m_gridPointer goes before the model's point there (a break's
+  // side), not after it.
+  bool m_gridFirst = false;
   // Where a tool's click at `at` lands on the grid (mitcad#4635); none
-  // without it, freely or while a view is placed.
-  std::optional<QPointF> gridClick(const QPointF& at, bool freely) const;
+  // without it, freely or while a view is placed. `first` (when given):
+  // whether it goes before the model's point.
+  std::optional<QPointF> gridClick(const QPointF& at, bool freely, bool* first = nullptr) const;
+  // A section's line on the grid (setSectionGrid, mitcad#6124).
+  std::function<std::optional<QPointF>(const QPointF&, const std::optional<QPointF>&)> m_sectionGrid;
+  // Where a section's line's click at `at` lands on the grid: turned onto
+  // a multiple of 45 degrees as lineEnd turns it, along that direction.
+  std::optional<QPointF> sectionGridClick(const QPointF& at) const;
   // Where a click at the pointer goes, for a tool's rubber band
   // (mitcad#4635): while it lands on the grid, the point the model snaps
   // to there if any (a break's: the grid first), else the grid's; at the
   // pointer otherwise.
   QPointF landing() const;
+  // Logs where a new view's placing click lands on the grid (viewLanding,
+  // mitcad#5970), once for each place.
+  void logViewLanding(bool freely);
+  // A viewing arrow's drag on the grid (setArrowSnap, mitcad#5970): how far
+  // the dragged arrow moves while it snaps, and whether the last drop did.
+  std::function<std::optional<double>(int, int, double)> m_arrowSnap;
+  std::optional<double> m_arrowSnapBy;
+  bool m_arrowSnapped = false;
+  // How far the dragged arrow moves on the grid; none freely or without it.
+  std::optional<double> arrowSnap(bool freely) const;
   QString m_loggedPreview;
+  // A new view's preview (setViewPlacingPreview, mitcad#5931) and its
+  // painting at the pointer.
+  std::optional<ViewPlacingPreview> m_viewPreview;
+  void paintViewPlacingPreview(QPainter& painter) const;
   int m_parentView = 0;
   int m_hovered = 0;
   int m_hoveredAnnotation = 0;
@@ -1137,6 +1236,7 @@ private:
   // A tool's picks so far, and the pointer for the rubber band.
   ToolPicks m_picks;
   QJsonArray m_pickMarks;
+  std::function<bool(int, QPointF)> m_edgeToggle; // setEdgeToggle (mitcad#5933)
   QPointF m_pointer; // sheet mm
   bool m_pointerIn = false;
   // A drag: of a view or an annotation with the selection, of the sheet
@@ -1231,10 +1331,22 @@ private:
   // The dragged section's cut's corners as the drag leaves them, and how
   // far its dragged arrow moves along its end leg (mitcad#3954).
   QVector<QPointF> editedCorners() const;
+  // How far the dragged arrow moves: on the grid's steps while it snaps
+  // (mitcad#5970), else as dragged (dragArrowMove).
   double arrowMove() const;
+  double dragArrowMove() const;
   // The handle dragged (mitcad#3954) and where the pointer, snapped, now is.
   int m_dragHandle = 0;
   QPointF m_dragTo;
+  // Where the dragged corner or leg of a section's line goes for a pointer
+  // at `at` (mitcad#3954, mitcad#6124), into m_dragTo: onto the parent's
+  // point near it, else on the grid (m_cutGridded): an offset section's
+  // end along its leg, a leg across itself, another end turned onto a
+  // multiple of 45 degrees from its neighbour along that direction;
+  // `freely`, or with neither: at `at`.
+  void dragCutTo(const QPointF& at, bool freely);
+  bool m_cutGridded = false;
+  bool m_cutSnapped = false; // onto a point of the parent
   // Clicks a Line pick takes (setLineCorners).
   int m_lineCorners = 2;
   // A box selection started with Ctrl: it adds to the selection.

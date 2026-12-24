@@ -1,9 +1,11 @@
 # SPDX-License-Identifier: MIT
 # Italian (mitcad#2656): ribbon labels, a model refusal, search by an English
-# command name, and the language's name in the preferences.
+# command name, and the language's name in the preferences. Each step checks
+# what the language's texts decide, none a layout's room (mitcad#6038):
+# Layouts: Floating
 expect-ever '^Language: it [(]--language[)]$' 30
 wait-idle
-expect-ribbon-labels Inizio Solido Superficie Mesh Lastre Assieme Costruisci 'Stampa 3D' Laser CNC Gestisci
+expect-ribbon-labels Inizio Solido Superficie Mesh Lastre Assieme Costruisci Statico Modale Instabilità Termico 'Tensioni termiche' 'Non lineare' Fatica Topologia 'Resistenza stampa' Aerodinamica Elica Pompa "Flusso d'aria" 'Stampa 3D' Laser CNC Gestisci
 
 model-command-refused '{"cmd":"rename_feature","uid":"F999","name":"Renamed"}'
 expect-ever '^Message band: error un.operazione non esiste$' 10

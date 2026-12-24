@@ -25,6 +25,7 @@ use crate::shx::{
 use crate::tables::{Linetype, LinetypeElement, LinetypeMark, Tables};
 
 /// An element's strokes, ready to be placed along a line.
+#[derive(Clone)]
 pub(super) struct Mark {
     /// The pattern entry it is drawn at the start of.
     pub(super) dash: usize,

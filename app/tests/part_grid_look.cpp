@@ -17,6 +17,14 @@
 //      apart from a loading tile;
 //   mitcad#5651: a whole library's tile without a picture shows the library
 //      icon in the same way, apart from the component icon.
+//   mitcad#5851: a stored picture on the library's light tile colour (or
+//      white) shows no light square on the dark theme's tile: its plain
+//      background and an opening in the design see-through, the design's
+//      smoothed edge unmixed (storedPictureTests).
+//   mitcad#6093: the badge of a library for subscribers, whole in its tile
+//      and clear of the star at every tile size and text size, its text at
+//      least 4.5:1 on both themes, and in the details' picture's corner; the
+//      check box on a row of its own no wider than the filters over it.
 //   9. the Groups list (GroupListTree, mitcad#5611), on MitCad's light and
 //      dark palettes with a pure red highlight and on a style that frames
 //      the current cell in pure red: a selected row (a top-level one and a
@@ -169,6 +177,77 @@ void searchRowTests() {
   // The filters under the search, left-aligned in their row.
   CHECK(filters->geometry().top() >= search->geometry().bottom(), QStringLiteral("the filters beside the search"));
   CHECK(license->geometry().left() <= unlicensed->geometry().left(), QStringLiteral("the filters' order"));
+}
+
+// mitcad#6093: Pro and Enterprise in the tile's upper left corner.
+void levelBadgeTests() {
+  const QPalette kept = QApplication::palette();
+  for (const int pixels : {11, 13, 16, 22, 30}) {
+    QFont font = QApplication::font();
+    font.setPixelSize(pixels);
+    const QFontMetrics metrics(font);
+    for (int size = 48; size <= 192; size += 8) {
+      const QRect tile(QPoint(20, 10), mitcad::tileBox(size, metrics));
+      const QRect star = mitcad::tileStarRect(tile, size);
+      for (const QString& word : {QStringLiteral("Pro"), QStringLiteral("Enterprise")}) {
+        const QRect badge = mitcad::tileLevelRect(tile, size, word, font);
+        const QString what = QStringLiteral("%1 at %2 px tiles, %3 px text").arg(word).arg(size).arg(pixels);
+        CHECK(badge.right() < star.left(), what + QStringLiteral(": on the star"));
+        CHECK(tile.contains(badge), what + QStringLiteral(": not whole in the tile"));
+        CHECK(badge.bottom() <= mitcad::tileImageRect(tile, size).bottom(), what + QStringLiteral(": under the picture"));
+      }
+    }
+  }
+  for (const bool dark : {false, true}) {
+    const QPalette palette = mitcad::themePalette(dark);
+    QApplication::setPalette(palette);
+    const QString name = dark ? QStringLiteral("dark") : QStringLiteral("light");
+    const QFont font = QApplication::font();
+    QImage picture(256, 192, QImage::Format_ARGB32);
+    picture.fill(QColor(200, 30, 200));
+    const QImage marked = mitcad::pictureWithLevel(picture, 180, QStringLiteral("Pro"), font, palette, 2.0);
+    CHECK(marked.size() == QSize(360, 270), name + QStringLiteral(": the picture's size"));
+    CHECK(distance(marked.pixelColor(340, 250), QColor(200, 30, 200)) <= 2, name + QStringLiteral(": the picture is not under it"));
+    // Beside the word, inside the outline: the badge's own fill.
+    const QSize badge = mitcad::levelBadgeSize(QStringLiteral("Pro"), font);
+    const QColor fill = marked.pixelColor(5, badge.height());
+    CHECK(distance(fill, QColor(200, 30, 200)) > 40, name + QStringLiteral(": no badge in the corner"));
+    CHECK(mitcad::contrastRatio(mitcad::tileNameColour(palette), fill) >= 4.5, name + QStringLiteral(": the word"));
+    // Without a picture yet: the badge alone.
+    CHECK(mitcad::pictureWithLevel(QImage(), 180, QStringLiteral("Pro"), font, palette, 1.0).size() == badge,
+          name + QStringLiteral(": the badge alone"));
+  }
+  QApplication::setPalette(kept);
+}
+
+// mitcad#6093: a filter on a row of its own under the filters.
+void filterRowTests() {
+  QWidget host;
+  auto* search = new QLineEdit;
+  auto* filters = new QWidget;
+  QBoxLayout* rows = mitcad::makeSearchRows(new QLabel(QStringLiteral("&Search:")), search, filters);
+  auto* unlicensed = new QCheckBox(QStringLiteral("Show items &without a license"));
+  mitcad::addSearchFilter(filters, unlicensed);
+  auto* source = new QComboBox;
+  source->addItem(QStringLiteral("All sources"));
+  mitcad::addSearchFilter(filters, source);
+  auto* layout = new QVBoxLayout(&host);
+  layout->addLayout(rows);
+  const int before = host.minimumSizeHint().width();
+  auto* subscriber = new QCheckBox(QStringLiteral("Show Pro and &Enterprise libraries"));
+  mitcad::addSearchFilterRow(rows, subscriber);
+  layout->activate();
+  CHECK(host.minimumSizeHint().width() == before, QStringLiteral("the row widens the window"));
+  host.resize(host.minimumSizeHint());
+  host.grab();
+  layout->activate();
+  CHECK(subscriber->geometry().top() >= filters->geometry().bottom(), QStringLiteral("not under the filters"));
+  CHECK(subscriber->width() >= subscriber->sizeHint().width(), QStringLiteral("the check box is cut"));
+  // Hidden, it takes no room.
+  const int with = host.minimumSizeHint().height();
+  subscriber->hide();
+  layout->activate();
+  CHECK(host.minimumSizeHint().height() < with, QStringLiteral("a hidden row keeps its room"));
 }
 
 // Item 9: the palette's highlight and the style's focus frame, pure red.
@@ -405,11 +484,95 @@ void placeholderTests() {
   QApplication::setPalette(kept);
 }
 
+// mitcad#5851: a stored picture laid over the library's light tile colour
+// (a dark grey design with a smoothed edge, an opening enclosed by it and a
+// one-pixel highlight of the background's colour) drawn on the dark theme's
+// tile shows no light square: its background and the opening are
+// see-through, the design keeps its colour, the smoothed edge is unmixed
+// (about half covered, the design's colour) and no pixel of the tile is
+// lighter than the design or the tile, the highlight aside, which stays.
+// A white background goes the same way; a picture see-through already, one
+// on a dark background and one whose border is a strong colour are drawn as
+// they are.
+void storedPictureTests() {
+  const QColor key(246, 247, 249);
+  const QColor design(96, 100, 108);
+  const auto picture = [&](const QColor& background) {
+    QImage stored(64, 64, QImage::Format_RGB32);
+    stored.fill(background);
+    for (int y = 16; y < 48; ++y) {
+      for (int x = 16; x < 48; ++x) {
+        stored.setPixelColor(x, y, design);
+      }
+      // The smoothed edge on the left: half design, half background.
+      stored.setPixelColor(15, y, QColor((design.red() + background.red() + 1) / 2,
+                                         (design.green() + background.green() + 1) / 2,
+                                         (design.blue() + background.blue() + 1) / 2));
+    }
+    // An opening of 8 x 8 pixels, the background seen through the design.
+    for (int y = 28; y < 36; ++y) {
+      for (int x = 28; x < 36; ++x) {
+        stored.setPixelColor(x, y, background);
+      }
+    }
+    stored.setPixelColor(20, 20, background); // a highlight
+    return stored;
+  };
+  for (const QColor& background : {key, QColor(255, 255, 255)}) {
+    const QString name = QStringLiteral("on %1").arg(background.name());
+    const QImage shown = mitcad::pictureOnTile(picture(background));
+    CHECK(shown.hasAlphaChannel(), name + QStringLiteral(": nothing made see-through"));
+    CHECK(shown.pixelColor(0, 0).alpha() == 0, name + QStringLiteral(": the corner is not see-through"));
+    CHECK(shown.pixelColor(31, 31).alpha() == 0, name + QStringLiteral(": the opening is not see-through"));
+    CHECK(shown.pixelColor(20, 20).alpha() == 255, name + QStringLiteral(": the highlight is see-through"));
+    const QColor inside = shown.pixelColor(30, 40);
+    CHECK(inside.alpha() == 255 && distance(inside, design) <= 1,
+          name + QStringLiteral(": the design's colour %1 (alpha %2)").arg(inside.name()).arg(inside.alpha()));
+    const QColor edge = shown.pixelColor(15, 40);
+    CHECK(edge.alpha() >= 100 && edge.alpha() <= 155,
+          name + QStringLiteral(": the edge's coverage %1 of 255").arg(edge.alpha()));
+    CHECK(distance(QColor(edge.red(), edge.green(), edge.blue()), design) <= 16,
+          name + QStringLiteral(": the edge's colour %1").arg(edge.name()));
+    // Drawn on the dark theme's tile.
+    const QColor tile = mitcad::themePalette(true).color(QPalette::Base);
+    QImage drawn(shown.size(), QImage::Format_ARGB32_Premultiplied);
+    drawn.fill(tile);
+    QPainter painter(&drawn);
+    painter.drawImage(0, 0, shown);
+    painter.end();
+    CHECK(distance(drawn.pixelColor(2, 2), tile) <= 1,
+          name + QStringLiteral(": the corner on the dark tile is %1").arg(drawn.pixelColor(2, 2).name()));
+    const int brightest = std::max({design.red(), design.green(), design.blue(), tile.red(), tile.green(), tile.blue()});
+    int light = 0;
+    for (int y = 0; y < drawn.height(); ++y) {
+      for (int x = 0; x < drawn.width(); ++x) {
+        const QColor c = drawn.pixelColor(x, y);
+        if ((x != 20 || y != 20) && std::max({c.red(), c.green(), c.blue()}) > brightest + 8) {
+          ++light;
+        }
+      }
+    }
+    CHECK(light == 0, name + QStringLiteral(": %1 light pixels on the dark tile").arg(light));
+  }
+  // Drawn as they are.
+  QImage clear = picture(key).convertToFormat(QImage::Format_ARGB32);
+  clear.setPixelColor(0, 0, QColor(0, 0, 0, 0));
+  CHECK(mitcad::pictureOnTile(clear) == clear, QStringLiteral("a see-through picture changed"));
+  const QImage dark = picture(QColor(40, 40, 44));
+  CHECK(mitcad::pictureOnTile(dark) == dark, QStringLiteral("a picture on a dark background changed"));
+  const QImage strong = picture(QColor(230, 180, 90));
+  CHECK(mitcad::pictureOnTile(strong) == strong, QStringLiteral("a picture on a strong colour changed"));
+  CHECK(mitcad::pictureOnTile(QImage()).isNull(), QStringLiteral("no picture"));
+}
+
 } // namespace
 
 int partGridLookTests() {
+  storedPictureTests();
   tileTests();
   searchRowTests();
+  filterRowTests();
+  levelBadgeTests();
   tileNameTests(QApplication::font());
   for (const int pixels : {12, 16, 22}) {
     QFont larger = QApplication::font();

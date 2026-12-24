@@ -40,6 +40,12 @@ MassProperties fixed_point_properties(const Shape& shape);
 // the FreeCAD import compares it with FreeCAD's volume of a sheet).
 double signed_volume_about(const Shape& shape, const gp_Pnt& at);
 
+// The second moments of the shape's volume about the origin, integrated as
+// mass_properties integrates: the integrals of x², y², z², yz, xz and xy
+// (mm⁵). Unlike the volume and its centre they tell where copies lie that
+// were moved evenly to both sides of a middle (mitcad#6249).
+std::array<double, 6> second_moments(const Shape& shape);
+
 // The mean of the shape's vertex points, each counted as often as the
 // shape's edges use it (TopExp_Explorer's order and repeats): the point
 // BRepGProp::VolumeProperties takes the faces' volume about, so for an open

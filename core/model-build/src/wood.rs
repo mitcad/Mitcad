@@ -7,7 +7,9 @@
 //! and end distances; joist hangers, angle brackets and post bases fitted by
 //! the members' sections and screwed on through their hole frames.
 
+use std::cell::RefCell;
 use std::collections::BTreeMap;
+use std::rc::Rc;
 
 use serde::Deserialize;
 
@@ -24,7 +26,7 @@ use mitcad_model::internal::features::evaluate_source;
 use mitcad_model::joints::{JointKind, SlideAxis};
 use mitcad_model::kernel::{BoundingBox, Kernel};
 use mitcad_model::transform::Transform;
-use mitcad_model::{Document, ModelError};
+use mitcad_model::{DocState, Document, ModelError};
 
 /// A member's free end a post base goes on.
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -72,6 +74,33 @@ impl Member {
     pub(crate) fn thinnest(&self) -> f64 {
         let b = &self.bounds;
         (b.max[0] - b.min[0]).min(b.max[1] - b.min[1])
+    }
+}
+
+/// The members one query looks up, each worked out once (mitcad#6088):
+/// the seats of a frame's fasteners name its few members again and again.
+/// The document is borrowed, so they stay as they are.
+pub struct Members<'d, K: Kernel> {
+    doc: &'d Document<K>,
+    known: RefCell<BTreeMap<ComponentUid, Option<Rc<Member>>>>,
+}
+
+impl<'d, K: Kernel> Members<'d, K> {
+    pub fn new(doc: &'d Document<K>) -> Self {
+        Self {
+            doc,
+            known: RefCell::new(BTreeMap::new()),
+        }
+    }
+
+    /// [`WoodBuild::member`] of a component.
+    pub fn get(&self, component: ComponentUid) -> Option<Rc<Member>> {
+        if let Some(known) = self.known.borrow().get(&component) {
+            return known.clone();
+        }
+        let member = self.doc.member(component).map(Rc::new);
+        self.known.borrow_mut().insert(component, member.clone());
+        member
     }
 }
 
@@ -140,6 +169,16 @@ pub struct WoodPlan {
     pub designation: String,
     pub junction: Option<String>,
     pub placement: Option<Transform>,
+}
+
+/// Where a wood fastener sits ([`WoodBuild::wood_seat`]) by its source's
+/// row: planning one fastener at many junctions evaluates each row's design
+/// once (mitcad#6088).
+pub(crate) type Seats = BTreeMap<Option<String>, (String, Option<FrameOverride>, f64)>;
+
+/// Whether a part goes on timber: a wood fastener or an outer connector.
+pub(crate) fn goes_on_timber(source: &SourceUse) -> bool {
+    source.meta.wood.is_some() || source.meta.connector.as_ref().is_some_and(|c| c.is_outer())
 }
 
 /// An override frame on a member's `end_a` frame: at `origin` with axes
@@ -428,24 +467,13 @@ impl<K: Kernel> WoodBuild<K> for Document<K> {
         if input.end.is_some() {
             return true;
         }
-        self.source_use(&input.part).is_ok_and(|s| {
-            s.meta.wood.is_some() || s.meta.connector.as_ref().is_some_and(|c| c.is_outer())
-        })
+        self.source_use(&input.part)
+            .is_ok_and(|s| goes_on_timber(&s))
     }
 
     fn plan_wood(&self, input: &crate::ConnectInput) -> Result<WoodPlan, ModelError> {
         let source = self.source_use(&input.part)?;
-        let label = source.def.label();
-        if source.meta.wood.is_some() {
-            return self.plan_screws(input, source);
-        }
-        let connector = source.meta.connector.clone().unwrap_or_default();
-        if !connector.is_outer() {
-            return Err(refuse(format!(
-                "{label} goes in slots: a member has no slots"
-            )));
-        }
-        self.plan_outer(input, source, &label)
+        self.plan_wood_of(input, source, None, &mut Seats::new())
     }
 }
 
@@ -489,10 +517,22 @@ pub(crate) trait WoodCrateOps<K: Kernel> {
 
     fn junction_of(&self, id: &str) -> Result<Junction, ModelError>;
 
+    /// [`WoodBuild::plan_wood`] with the part read already and, when the
+    /// caller has it, the junction `at` found already.
+    fn plan_wood_of(
+        &self,
+        input: &crate::ConnectInput,
+        source: SourceUse,
+        at: Option<&Junction>,
+        seats: &mut Seats,
+    ) -> Result<WoodPlan, ModelError>;
+
     fn plan_screws(
         &self,
         input: &crate::ConnectInput,
         source: SourceUse,
+        junction: Junction,
+        seats: &mut Seats,
     ) -> Result<WoodPlan, ModelError>;
 
     fn plan_outer(
@@ -500,10 +540,25 @@ pub(crate) trait WoodCrateOps<K: Kernel> {
         input: &crate::ConnectInput,
         source: SourceUse,
         label: &str,
+        at: Option<&Junction>,
     ) -> Result<WoodPlan, ModelError>;
 
     /// `build_connect` with a wood fastener or an outer connector.
     fn build_wood_connect(&mut self, input: &crate::ConnectInput) -> Result<Placed, ModelError>;
+
+    /// `build_connect` of one part that goes on timber at many junctions,
+    /// in one step computed once (mitcad#6088): a design with joints is
+    /// computed from its start at each step, so a step per junction took
+    /// more than the square of their number. All are planned against the
+    /// design as it is: none changes what another's plan reads (the members
+    /// and where they meet). Returns how many junctions got the part, and
+    /// its warnings; one it is refused at is left as it is. Fails only when
+    /// the computation is cancelled.
+    fn connect_wood_at(
+        &mut self,
+        source: &SourceUse,
+        at: &[(crate::ConnectInput, &Junction)],
+    ) -> Result<(usize, Vec<String>), ModelError>;
 }
 
 impl<K: Kernel> WoodCrateOps<K> for Document<K> {
@@ -721,13 +776,38 @@ impl<K: Kernel> WoodCrateOps<K> for Document<K> {
             .ok_or_else(|| refuse(format!("no junction {id}")))
     }
 
+    fn plan_wood_of(
+        &self,
+        input: &crate::ConnectInput,
+        source: SourceUse,
+        at: Option<&Junction>,
+        seats: &mut Seats,
+    ) -> Result<WoodPlan, ModelError> {
+        if source.meta.wood.is_some() {
+            let junction = match at {
+                Some(junction) => junction.clone(),
+                None => self.junction_of(&input.junction)?,
+            };
+            return self.plan_screws(input, source, junction, seats);
+        }
+        let label = source.def.label();
+        let connector = source.meta.connector.clone().unwrap_or_default();
+        if !connector.is_outer() {
+            return Err(refuse(format!(
+                "{label} goes in slots: a member has no slots"
+            )));
+        }
+        self.plan_outer(input, source, &label, at)
+    }
+
     fn plan_screws(
         &self,
         input: &crate::ConnectInput,
         mut source: SourceUse,
+        junction: Junction,
+        seats: &mut Seats,
     ) -> Result<WoodPlan, ModelError> {
         let label = source.def.label();
-        let junction = self.junction_of(&input.junction)?;
         for side in [&junction.a, &junction.b] {
             if let Some(info) = self.part_info(side.component) {
                 if info.meta.system.is_some() {
@@ -767,7 +847,14 @@ impl<K: Kernel> WoodCrateOps<K> for Document<K> {
         };
         let mut pieces = Vec::new();
         let mut frames = Vec::new();
-        let (own, own_override, sink) = self.wood_seat(&source)?;
+        let (own, own_override, sink) = match seats.get(&source.config) {
+            Some(seat) => seat.clone(),
+            None => {
+                let seat = self.wood_seat(&source)?;
+                seats.insert(source.config.clone(), seat.clone());
+                seat
+            }
+        };
         let mut driven = size.clone();
         driven.length += sink;
         let back = scale(fastening.axis, -1.0);
@@ -821,6 +908,7 @@ impl<K: Kernel> WoodCrateOps<K> for Document<K> {
         input: &crate::ConnectInput,
         source: SourceUse,
         label: &str,
+        at: Option<&Junction>,
     ) -> Result<WoodPlan, ModelError> {
         let connector = source.meta.connector.clone().unwrap_or_default();
         let fit = connector.fit.clone().unwrap_or_default();
@@ -867,7 +955,10 @@ impl<K: Kernel> WoodCrateOps<K> for Document<K> {
                         "{label} is a post base: it goes on a member's end (end)"
                     )));
                 }
-                let junction = self.junction_of(&input.junction)?;
+                let junction = match at {
+                    Some(junction) => junction.clone(),
+                    None => self.junction_of(&input.junction)?,
+                };
                 if !matches!(junction.a.at.as_str(), "end_a" | "end_b") {
                     return Err(refuse(format!(
                         "{label} goes where an end meets a side ({} is {})",
@@ -1123,70 +1214,116 @@ impl<K: Kernel> WoodCrateOps<K> for Document<K> {
         let active = self.build_host();
         self.state().editable(active)?;
         let label = format!("Connect {}", plan.designation);
-        self.apply(|state| {
-            let mut made = Vec::new();
-            let mut adds = Vec::new();
-            let mut lead = None;
-            if let Some(piece) = &plan.lead {
-                let (c, occurrence, part) = make_piece(state, piece, active)?;
-                lead = Some((c, occurrence, part));
-                for f in &plan.on_lead {
-                    let mut f = f.clone();
-                    f.b.occurrence = OccurrencePath(vec![occurrence]);
-                    if let GeomRef::Mount { feature, .. } = &mut f.b.geometry {
-                        *feature = part;
-                    }
-                    f.record.added_by = Some(c);
-                    let (fc, _, _) = make_piece(state, &f, active)?;
-                    adds.push(BuildItem::Component(fc));
-                }
-            }
-            for piece in &plan.pieces {
-                let (c, occurrence, part) = make_piece(state, piece, active)?;
-                match lead {
-                    None => lead = Some((c, occurrence, part)),
-                    Some((first, _, _)) => {
-                        if let Some(r) = state
-                            .assembly
-                            .component_mut(c)
-                            .and_then(|c| c.build.as_mut())
-                        {
-                            r.added_by = Some(first);
-                        }
-                        adds.push(BuildItem::Component(c));
-                    }
-                }
-                made.push(c);
-            }
-            let (c, occurrence, part) = lead.ok_or_else(|| refuse("nothing to place"))?;
-            let record = state
-                .assembly
-                .component_mut(c)
-                .and_then(|c| c.build.as_mut())
-                .expect("made");
-            record.adds = adds.clone();
-            let joint = record.joint;
-            let name = state.assembly.name(c);
-            Ok((
-                label,
-                Placed {
-                    component: Some(c),
-                    occurrence: Some(occurrence),
-                    name,
-                    features: vec![part],
-                    joint,
-                    bound: Vec::new(),
-                    adds,
-                    warnings: plan.warnings.clone(),
-                    place: "junction",
-                    fits: None,
-                    set: Vec::new(),
-                    members: Vec::new(),
-                    frame: None,
-                },
-            ))
-        })
+        self.apply(|state| Ok((label, make_wood(state, &plan, active)?)))
     }
+
+    fn connect_wood_at(
+        &mut self,
+        source: &SourceUse,
+        at: &[(crate::ConnectInput, &Junction)],
+    ) -> Result<(usize, Vec<String>), ModelError> {
+        let active = self.build_host();
+        if self.state().editable(active).is_err() {
+            return Ok((0, Vec::new()));
+        }
+        let mut seats = Seats::new();
+        let mut plans = Vec::new();
+        for (input, junction) in at {
+            if let Ok(plan) = self.plan_wood_of(input, source.clone(), Some(junction), &mut seats) {
+                plans.push(plan);
+            }
+        }
+        let Some(first) = plans.first() else {
+            return Ok((0, Vec::new()));
+        };
+        let label = format!("Connect {}", first.designation);
+        let made = self.apply(|state| {
+            let mut done = 0;
+            let mut warnings = Vec::new();
+            for plan in &plans {
+                // One that cannot be made leaves nothing of itself.
+                let before = state.clone();
+                match make_wood(state, plan, active) {
+                    Ok(placed) => {
+                        done += 1;
+                        warnings.extend(placed.warnings);
+                    }
+                    Err(_) => *state = before,
+                }
+            }
+            Ok((label, (done, warnings)))
+        });
+        match made {
+            Ok(made) => Ok(made),
+            Err(ModelError::Cancelled) => Err(ModelError::Cancelled),
+            Err(_) => Ok((0, Vec::new())),
+        }
+    }
+}
+
+/// Makes what a plan has in `state`, in the BUILD host `active`: the lead
+/// (an outer connector, or the first fastener) with what it adds.
+fn make_wood(
+    state: &mut DocState,
+    plan: &WoodPlan,
+    active: ComponentUid,
+) -> Result<Placed, ModelError> {
+    let mut adds = Vec::new();
+    let mut lead = None;
+    if let Some(piece) = &plan.lead {
+        let (c, occurrence, part) = make_piece(state, piece, active)?;
+        lead = Some((c, occurrence, part));
+        for f in &plan.on_lead {
+            let mut f = f.clone();
+            f.b.occurrence = OccurrencePath(vec![occurrence]);
+            if let GeomRef::Mount { feature, .. } = &mut f.b.geometry {
+                *feature = part;
+            }
+            f.record.added_by = Some(c);
+            let (fc, _, _) = make_piece(state, &f, active)?;
+            adds.push(BuildItem::Component(fc));
+        }
+    }
+    for piece in &plan.pieces {
+        let (c, occurrence, part) = make_piece(state, piece, active)?;
+        match lead {
+            None => lead = Some((c, occurrence, part)),
+            Some((first, _, _)) => {
+                if let Some(r) = state
+                    .assembly
+                    .component_mut(c)
+                    .and_then(|c| c.build.as_mut())
+                {
+                    r.added_by = Some(first);
+                }
+                adds.push(BuildItem::Component(c));
+            }
+        }
+    }
+    let (c, occurrence, part) = lead.ok_or_else(|| refuse("nothing to place"))?;
+    let record = state
+        .assembly
+        .component_mut(c)
+        .and_then(|c| c.build.as_mut())
+        .expect("made");
+    record.adds = adds.clone();
+    let joint = record.joint;
+    let name = state.assembly.name(c);
+    Ok(Placed {
+        component: Some(c),
+        occurrence: Some(occurrence),
+        name,
+        features: vec![part],
+        joint,
+        bound: Vec::new(),
+        adds,
+        warnings: plan.warnings.clone(),
+        place: "junction",
+        fits: None,
+        set: Vec::new(),
+        members: Vec::new(),
+        frame: None,
+    })
 }
 
 /// A bounding box's support plane is exact only along a model axis.

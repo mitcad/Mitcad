@@ -106,11 +106,12 @@ pub fn timeline(program: &TurningProgram, machine: Option<&Machine>) -> Timeline
                 TurnMove::Rapid { .. } => (MoveKind::Rapid, rapid, None, None),
                 TurnMove::Line { feed, .. }
                 | TurnMove::Arc { feed, .. }
-                | TurnMove::Thread { lead: feed, .. } => {
+                | TurnMove::Thread { lead: feed, .. }
+                | TurnMove::Tap { pitch: feed, .. } => {
                     let rpm = op.spindle.rpm_at(0.5 * (at[0] + to[0]).abs());
                     let kind = match m {
                         TurnMove::Arc { .. } => MoveKind::Arc,
-                        TurnMove::Thread { .. } => MoveKind::Thread,
+                        TurnMove::Thread { .. } | TurnMove::Tap { .. } => MoveKind::Thread,
                         _ => MoveKind::Line,
                     };
                     (kind, feed * rpm, Some(rpm), Some(feed))

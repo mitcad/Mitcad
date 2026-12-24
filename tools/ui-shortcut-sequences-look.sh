@@ -31,7 +31,7 @@ unset GTK_THEME
 # A folder of this run's own: the save dialog would ask to replace a file of
 # an earlier run.
 work=$(mktemp -d "$DIR/files.XXXXXX")
-export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=100
+export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/shortcut-sequences-look.mitcad-ui
 "$cli" run "$here/ui-scripts/shortcut-sequences.json" --save "$DIR/sequences.mitcad" > "$DIR/cli.log" 2>&1 ||
   { cat "$DIR/cli.log"; exit 1; }

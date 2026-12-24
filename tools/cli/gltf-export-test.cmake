@@ -59,10 +59,10 @@ if(NOT EXISTS "${WORK}/cli/placed.bin")
 endif()
 
 # One body by name, every placement of it, as JSON.
-execute_process(COMMAND "${CLI}" export "${design}" "${WORK}/cli/pins.glb" --bodies Body2 --refinement low --json
+execute_process(COMMAND "${CLI}" export "${design}" "${WORK}/cli/pins.glb" --bodies Pin --refinement low --json
                 RESULT_VARIABLE status OUTPUT_VARIABLE out ERROR_VARIABLE err)
 if(NOT status EQUAL 0 OR NOT out MATCHES "(^|\n){\"bodies\":3,[^\n]*\"format\":\"glb\"" OR out MATCHES "Exported:")
-  message(FATAL_ERROR "export of Body2 as JSON (${status}):\n${out}${err}")
+  message(FATAL_ERROR "export of the body Pin as JSON (${status}):\n${out}${err}")
 endif()
 execute_process(COMMAND "${CLI}" export "${design}" "${WORK}/cli/none.glb" --bodies NoSuchBody
                 RESULT_VARIABLE status OUTPUT_VARIABLE out ERROR_VARIABLE err)

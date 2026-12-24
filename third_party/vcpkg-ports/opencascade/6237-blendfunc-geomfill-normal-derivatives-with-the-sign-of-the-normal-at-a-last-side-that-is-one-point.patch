@@ -1,0 +1,115 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Roundings and sections swept along a support face: the derivatives of the
+face's normal have the sign of the normal where the last side of the face's
+surface is one point (mitcad#6237).
+
+There D1U ^ D1V is null, and CSLib::Normal takes the normal from its first
+derivative that is not. With N = (v - v0) M beside the side v = v0 that is
+M, and the unit normal is M / |M| above v0 and -M / |M| below it. On the
+last side the surface is below v0, so CSLib::Normal turns the vector over
+where the derivative's order is odd. CSLib::DNNormal gives the derivatives
+of M / |M|: it is told the derivative's order, not the side.
+BlendFunc::ComputeDNormal and GeomFill_Darboux's NormalD1 and NormalD2
+returned them as they are, beside the turned normal: at the tip of a dome
+revolved from a profile that ends on the axis the normal was right and its
+derivatives were the exact opposite of the right ones, with no error. With
+the tip on the first side of V both were right. It is the fault patch 6232
+mends in Geom_OffsetSurfaceUtils.
+
+They now turn the derivatives over where the normal is opposite to the
+derivative of D1U ^ D1V it was taken from. At a point with a normal (order
+0), and where it is taken from a derivative of even order or on a first
+side, it is not, and nothing changes.
+
+This needs patch 6232, earlier in the chain, for the first side of U: there
+CSLib::Normal turned the normal itself over by mistake, and 6232 mends that
+in CSLib_NormalPolyDef. Without 6232 the derivatives, right before, would
+follow the normal to the wrong side.
+
+Who reads it: BlendFunc_ConstRad, BlendFunc_ConstRad_GuidePlane and
+BlendFunc_EvolRad where a contact point lies on such a side (the Newton
+matrix of the walk and the tangents of the section there), and
+GeomFill_Darboux::D1 and D2 (BRepFill_EdgeOnSurfLaw: a pipe shell along a
+support; GeomFill_Pipe along a curve on a surface) where the path reaches
+such a side.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 6237.
+
+Upstream: new.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/BlendFunc/BlendFunc.cxx b/src/ModelingAlgorithms/TKFillet/BlendFunc/BlendFunc.cxx
+index 7d6d0e6f74..d6382c4c38 100644
+--- a/src/ModelingAlgorithms/TKFillet/BlendFunc/BlendFunc.cxx
++++ b/src/ModelingAlgorithms/TKFillet/BlendFunc/BlendFunc.cxx
+@@ -276,6 +276,13 @@ bool BlendFunc::ComputeDNormal(const occ::handle<Adaptor3d_Surface>& Surf,
+     Normal.SetXYZ(thenormal.XYZ());
+     DNu = CSLib::DNNormal(1, 0, DerNUV, OrderU, OrderV);
+     DNv = CSLib::DNNormal(0, 1, DerNUV, OrderU, OrderV);
++    // On the last side of the surface the normal may be opposite to the derivative of D1U ^ D1V it is
++    // taken from; DNNormal starts from that derivative as it is (mitcad#6237).
++    if (DerNUV(OrderU, OrderV).Dot(Normal) < 0.)
++    {
++      DNu.Reverse();
++      DNv.Reverse();
++    }
+     return true;
+   }
+   return false;
+diff --git a/src/ModelingAlgorithms/TKGeomAlgo/GeomFill/GeomFill_Darboux.cxx b/src/ModelingAlgorithms/TKGeomAlgo/GeomFill/GeomFill_Darboux.cxx
+index e1312d7bf3..413266f5e3 100644
+--- a/src/ModelingAlgorithms/TKGeomAlgo/GeomFill/GeomFill_Darboux.cxx
++++ b/src/ModelingAlgorithms/TKGeomAlgo/GeomFill/GeomFill_Darboux.cxx
+@@ -147,6 +147,23 @@ static void NormalD0(const double                          U,
+   }
+ }
+ 
++//=======================================================================
++// function : IsNormalTurnedOver
++// purpose  : whether the normal CSLib::Normal gave is opposite to the
++//           derivative of D1U ^ D1V it was taken from, of the orders
++//           OrderU, OrderV: so on the last side of a surface where that
++//           side is one point and the derivative is of odd order.
++//           CSLib::DNNormal starts from the derivative as it is, so its
++//           results are then those of the opposite normal (mitcad#6237)
++//=======================================================================
++static bool IsNormalTurnedOver(const gp_Dir&                     Normal,
++                               const NCollection_Array2<gp_Vec>& DerNUV,
++                               const int                         OrderU,
++                               const int                         OrderV)
++{
++  return DerNUV(OrderU, OrderV).Dot(gp_Vec(Normal)) < 0.;
++}
++
+ //=======================================================================
+ // function : NormalD1
+ // purpose  : computes Normal to Surface and its first derivative
+@@ -240,6 +257,11 @@ static void NormalD1(const double                          U,
+ 
+   D1UNormal = CSLib::DNNormal(1, 0, DerNUV, OrderU, OrderV);
+   D1VNormal = CSLib::DNNormal(0, 1, DerNUV, OrderU, OrderV);
++  if (IsNormalTurnedOver(Normal, DerNUV, OrderU, OrderV))
++  {
++    D1UNormal.Reverse();
++    D1VNormal.Reverse();
++  }
+ }
+ 
+ //=======================================================================
+@@ -346,6 +368,14 @@ static void NormalD2(const double                          U,
+   D2UNormal  = CSLib::DNNormal(2, 0, DerNUV, OrderU, OrderV);
+   D2VNormal  = CSLib::DNNormal(0, 2, DerNUV, OrderU, OrderV);
+   D2UVNormal = CSLib::DNNormal(1, 1, DerNUV, OrderU, OrderV);
++  if (IsNormalTurnedOver(Normal, DerNUV, OrderU, OrderV))
++  {
++    D1UNormal.Reverse();
++    D1VNormal.Reverse();
++    D2UNormal.Reverse();
++    D2VNormal.Reverse();
++    D2UVNormal.Reverse();
++  }
+ }
+ 
+ GeomFill_Darboux::GeomFill_Darboux() = default;

@@ -108,7 +108,7 @@ export LIBGL_ALWAYS_SOFTWARE=1
 echo "--- 1. A fresh MitCad's lesson link, Cancel"
 start_server
 ui_start_display
-MITCAD_TEST_INPUT=$here/ui-scripts/cloud-tutorial-links-cancel.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$here/ui-scripts/cloud-tutorial-links-cancel.mitcad-ui \
   ui_start_app --ui=qt --no-mcp -- "$MITCAD_LINK_LESSON&handoff=$HANDOFF"
 wait_runner 'the cancelled lesson link'
 ui_expect_log 'Cloud link: answer: cancel' 'Cancel answered'
@@ -120,7 +120,7 @@ echo "ok   Cancel fetched nothing"
 
 echo "--- 2. The shared steps"
 start_server
-MITCAD_TEST_INPUT=$here/ui-scripts/cloud-tutorial-links.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$here/ui-scripts/cloud-tutorial-links.mitcad-ui \
   ui_start_app --ui=qt --no-mcp -- "$MITCAD_LINK_COURSE&handoff=$HANDOFF"
 # Once the first lesson's step started, MitCad is started again with the
 # lesson's link: it hands the link to the running MitCad and ends.
@@ -152,7 +152,7 @@ echo "ok   no token in the log"
 
 echo "--- 3. The course hidden: its link refused, Update removes it"
 curl -s -X POST -H 'Content-Type: application/json' -d '{"title": "Sketch basics"}' "$SERVICE/fake/tutorials-hide" > /dev/null
-MITCAD_TEST_INPUT=$here/ui-scripts/cloud-tutorial-links-hidden.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$here/ui-scripts/cloud-tutorial-links-hidden.mitcad-ui \
   ui_start_app --ui=qt --no-mcp
 wait_runner 'the hidden course'
 ui_expect_log 'Cloud link: not opened: not_found' 'the hidden course refused'

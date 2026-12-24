@@ -94,6 +94,8 @@ fn library_commands() -> Vec<Value> {
         json!({"cmd": "delete_print_profile", "library": "user", "id": "draft", "kind": "process"}),
         json!({"cmd": "set_property", "owner": "C0", "set": "Print Printer", "key": "profile",
                "value": "bench", "library": "user"}),
+        json!({"cmd": "import_my_part_numbers", "text": "Designation,Supplier,Part Number\n", "check": true}),
+        json!({"cmd": "remove_my_part_numbers", "supplier": "Screw Shop"}),
     ];
     // The project's library too, with the design's project.
     commands.push(
@@ -388,6 +390,9 @@ fn a_call_is_bound_to_the_open_design_s_project() {
             .contains("not this design's project")
     );
     // A design in no project: none is filled in, and any folder is refused.
+    // The user's own part numbers are in no project's library.
+    let own = json!({"cmd": "remove_my_part_numbers", "supplier": "Screw Shop"});
+    assert_eq!(bind_project(&own, &project).unwrap(), own);
     let unbound = bind_project(&copy, "").unwrap();
     assert!(unbound.get("project").is_none());
     let error = bind_project(&other, "").unwrap_err();

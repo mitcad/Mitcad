@@ -41,6 +41,20 @@ one split button (Dimension, its ˅ the other kinds), and the current
 layer is an icon button with ˅ listing the layers (no drop-down list on
 the ribbon).
 
+**Sketch Mode on the Model tab** (mitcad#5926), the one exception to the
+Model tab's ribbon above: the Draw group's last button, **Sketch Mode**,
+shows the **Sketch Mode** tab in the Drafting tab's place, alone as that
+tab is, with the Design sketch's tools under its group names and in its
+order: **Create** (Line, Rectangle, Circle, Arc and Dimension), **Modify**
+(Trim and Offset as buttons, the rest in its menu), **Constraints** (the
+common ones as buttons, the rest in its menu) and **Finish Sketch** last,
+which shows the Drafting tab again. Drafting is the default: a drawing
+opens with it, and a sheet's tab ends Sketch Mode. The drawing and modify
+tools are the Drafting tab's commands, repeated; every tool runs on the
+command line as the Drafting tab's buttons do. The tooltip of a tool that
+starts a command with its option chosen (a constraint's kind) names no
+alias.
+
 **A model space view on a sheet** (mitcad#5584). Placing one (Plot to
 Sheet, Model Space View) runs on the command line as a drafting command
 does (its prompts, options, typed points and the drafting snaps; Esc

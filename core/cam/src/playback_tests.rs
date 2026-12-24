@@ -561,6 +561,7 @@ fn the_moves_that_gouge_are_found_as_they_are_cut_on_any_threads() {
         let check = GougeCheck {
             heights: crate::stock::gouge_heights(&part),
             tolerance,
+            meant: Vec::new(),
         };
         let built =
             Playback::build_checked(&p, stock.clone(), DEFAULT_BUDGET, Some(check), |_, _| true)
@@ -599,6 +600,114 @@ fn the_moves_that_gouge_are_found_as_they_are_cut_on_any_threads() {
     }
 }
 
+/// An operation that is to cut into the part gouges it only where it goes
+/// deeper; the others are looked at as before, and one that passes over
+/// such a cut is not blamed for it.
+#[test]
+fn a_cut_as_deep_as_it_is_meant_is_no_gouge() {
+    let p = gouging_program();
+    let stock = HeightMap::of_box(
+        &Bounds {
+            min: [-2.0, -2.0, -10.0],
+            max: [42.0, 32.0, 0.0],
+        },
+        0.25,
+        1_000_000,
+    );
+    let part = block_part(&stock);
+    let to = |depth: f64| Meant {
+        depth,
+        top: f64::INFINITY,
+    };
+    let found_by = |meant: Vec<Vec<Meant>>, p: &Program| -> Vec<(usize, usize, f64)> {
+        let check = GougeCheck {
+            heights: crate::stock::gouge_heights(&part),
+            tolerance: 0.01,
+            meant,
+        };
+        let built =
+            Playback::build_checked(p, stock.clone(), DEFAULT_BUDGET, Some(check), |_, _| true)
+                .unwrap();
+        let round = |v: f64| (v * 1e6).round() / 1e6;
+        let of = |g: &GougeMove| (g.operation, g.move_index, round(g.depth));
+        built.gouges.iter().map(of).collect()
+    };
+    let found =
+        |meant: &[Meant], p: &Program| found_by(meant.iter().map(|m| vec![*m]).collect(), p);
+    // The first goes 1 mm into the part, the second 0.5 mm.
+    assert_eq!(found(&[], &p), [(0, 4, 1.0), (1, 4, 0.5)]);
+    assert_eq!(found(&[to(1.0)], &p), [(1, 4, 0.5)]);
+    assert!(found(&[to(1.0), to(0.5)], &p).is_empty());
+    // Deeper than meant is a gouge, as deep as it is.
+    assert_eq!(found(&[to(0.9), to(0.5)], &p), [(0, 4, 1.0)]);
+    // The part (at -2) higher than what the first works on is not its to
+    // cut, however little it takes off.
+    for (top, own) in [(-2.0, vec![]), (-2.5, vec![(0, 4, 1.0)])] {
+        let first = Meant { depth: 1.0, top };
+        assert_eq!(found(&[first, to(0.5)], &p), own, "{top}");
+    }
+    // Of several one must cover the whole cut: not one its height and
+    // another its depth.
+    let high = Meant {
+        depth: 0.5,
+        top: -2.0,
+    };
+    let deep = Meant {
+        depth: 6.0,
+        top: -8.0,
+    };
+    assert_eq!(
+        found_by(vec![vec![high, deep], vec![high]], &p),
+        [(0, 4, 1.0)]
+    );
+    assert!(found_by(vec![vec![deep, to(1.0)], vec![deep, high]], &p).is_empty());
+    // A third passes over the first one's cut, 0.2 mm above its floor:
+    // nothing; 0.2 mm below it: its own gouge.
+    for (z, own) in [(-2.8, vec![]), (-3.2, vec![(2, 1, 1.2)])] {
+        let mut p = p.clone();
+        p.operations.push(op(
+            3,
+            6.0,
+            vec![
+                Move::Rapid {
+                    to: [15.0, 15.0, 2.0],
+                },
+                Move::Line {
+                    to: [15.0, 15.0, z],
+                    feed: 800.0,
+                },
+                Move::Line {
+                    to: [25.0, 15.0, z],
+                    feed: 800.0,
+                },
+            ],
+        ));
+        let mut all = found(&[to(1.0), to(0.5)], &p);
+        all.retain(|g| g.1 == 1);
+        assert_eq!(all, own, "{z}");
+    }
+}
+
+#[test]
+fn of_what_is_meant_the_widest_are_kept() {
+    let of = |top: f64, depth: f64| Meant { depth, top };
+    // Those lower and no deeper than another go, as do those that cut
+    // nothing.
+    assert_eq!(
+        Meant::widest(vec![
+            of(-8.0, 2.0),
+            of(0.0, 1.0),
+            of(0.0, 0.3),
+            of(-3.0, 0.8),
+            of(0.0, 1.0),
+            of(5.0, 0.0),
+            of(5.0, -1.0),
+        ]),
+        [of(0.0, 1.0), of(-8.0, 2.0)]
+    );
+    assert!(Meant::widest(Vec::new()).is_empty());
+}
+
 #[test]
 fn a_gouge_already_in_the_start_stock_is_no_moves() {
     // Simulating an operation after earlier ones: the earlier ones' gouge
@@ -618,6 +727,7 @@ fn a_gouge_already_in_the_start_stock_is_no_moves() {
     let check = GougeCheck {
         heights: crate::stock::gouge_heights(&part),
         tolerance,
+        meant: Vec::new(),
     };
     let first = Playback::build_checked(
         &p,

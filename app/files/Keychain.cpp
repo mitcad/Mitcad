@@ -14,7 +14,8 @@
 namespace mitcad::keychain {
 namespace {
 
-const QString kService = storedApplicationName() + QStringLiteral(" live updates");
+// Asked each time: a trial's stored name is known only once main() runs.
+QString serviceName() { return storedApplicationName() + QStringLiteral(" live updates"); }
 
 // The entry's text: the user name and the password together.
 QString encode(const BrokerCredentials& credentials) {
@@ -38,7 +39,7 @@ std::optional<BrokerCredentials> decode(const QString& text) {
 
 void read(const QString& key, QObject* context,
           std::function<void(Read result, const BrokerCredentials& credentials, const QString& error)> done) {
-  auto* job = new QKeychain::ReadPasswordJob(kService);
+  auto* job = new QKeychain::ReadPasswordJob(serviceName());
   job->setAutoDelete(true);
   job->setInsecureFallback(false);
   job->setKey(key);
@@ -71,7 +72,7 @@ void read(const QString& key, QObject* context,
 
 void write(const QString& key, const BrokerCredentials& credentials, QObject* context,
            std::function<void(const QString& error)> done) {
-  auto* job = new QKeychain::WritePasswordJob(kService);
+  auto* job = new QKeychain::WritePasswordJob(serviceName());
   job->setAutoDelete(true);
   job->setInsecureFallback(false);
   job->setKey(key);
@@ -89,7 +90,7 @@ void write(const QString& key, const BrokerCredentials& credentials, QObject* co
 }
 
 void remove(const QString& key, QObject* context, std::function<void(const QString& error)> done) {
-  auto* job = new QKeychain::DeletePasswordJob(kService);
+  auto* job = new QKeychain::DeletePasswordJob(serviceName());
   job->setAutoDelete(true);
   job->setInsecureFallback(false);
   job->setKey(key);

@@ -117,6 +117,8 @@ DIR=${1:?usage: tools/ui-icon-review-look.sh <dir>}
 mkdir -p "$DIR/scripts" "$DIR/work"
 DIR=$(cd "$DIR" && pwd)
 WORK=$DIR/work
+# Without the design locks of a run stopped while its design was open (mitcad#6030).
+ui_clear_design_locks "$WORK"
 CLI=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 # The palettes of Qt's GTK platform theme: the generic one has no dark
 # scheme (tools/ui-theme-test.sh).
@@ -257,7 +259,7 @@ run_part() {
     printf '%s\n' "$steps"
   } > "$script"
   settings
-  export MITCAD_TEST_INPUT=$script MITCAD_TEST_STEP_MS=100
+  export MITCAD_TEST_INPUT=$script
   echo "--- $state: $part"
   ui_start_app --ui=qt --no-mcp --no-native-dialogs --chrome="$layout" --open "$DESIGN"
   for _ in $(seq 1 900); do

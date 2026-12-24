@@ -23,9 +23,10 @@ use mitcad_model::features::derived_part::PartCut;
 use mitcad_model::features::wood_joint::DEFAULT_CLEARANCE;
 use mitcad_model::features::{FeatureDef, GeomRef, ValueInput};
 use mitcad_model::ids::{ComponentUid, FeatureUid};
-use mitcad_model::internal::build::{part_values, round, value_in};
+use mitcad_model::internal::build::{part_option_values, round, value_in};
 use mitcad_model::joints::JointKind;
 use mitcad_model::kernel::Kernel;
+use mitcad_model::part_options::PartValue;
 use mitcad_model::transform::Transform;
 use mitcad_model::{Document, ModelError};
 
@@ -376,17 +377,27 @@ impl<K: Kernel> PanelJointBuild<K> for Document<K> {
             meta: a.info.meta.clone(),
             config: def.config.clone(),
         };
-        let values = part_values(&def, self.parameters());
-        let now = values.get(&name).copied().unwrap_or(f64::NAN);
-        let numbers = |size: f64| -> Vec<(String, f64)> {
+        let values = part_option_values(&def, self.parameters());
+        let now = match values.get(&name) {
+            Some(PartValue::Number(size)) => *size,
+            _ => f64::NAN,
+        };
+        let sized = |size: f64| -> Vec<(String, PartValue)> {
             values
                 .iter()
-                .map(|(n, v)| (n.clone(), if *n == name { size } else { *v }))
+                .map(|(n, v)| {
+                    let value = if *n == name {
+                        PartValue::Number(size)
+                    } else {
+                        v.clone()
+                    };
+                    (n.clone(), value)
+                })
                 .collect()
         };
         let (Some(old), Some(new)) = (
-            evaluated(self, &source, &numbers(now))?.1,
-            evaluated(self, &source, &numbers(now + depth))?.1,
+            evaluated(self, &source, &sized(now))?.1,
+            evaluated(self, &source, &sized(now + depth))?.1,
         ) else {
             return Err(refuse("the panel has no material"));
         };

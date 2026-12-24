@@ -1,0 +1,21 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The synthetic bracket of the touching fasteners UI test (mitcad#6316, tools/ui-build-connector-touch-test.sh): two plates 3 thick and 14 wide (y from -7 to 7), legs 24 long, arm a (F1.b0) on z = 0 along +X and arm b (F2.b0) on x = 0 along +Z, each a body of its own with a round hole 4.5 across, 9 from the other arm's outer face. Its face frames 12 from the corner, mount_a under arm a and mount_b behind arm b, and a hole frame at each hole. Screws with heads 7 across and 4 high on the two holes overlap by 1.5 mm in the corner."},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": {"type": "origin", "plane": "xy"},
+    "corner": [0, -7], "length": 24, "width": 14, "height": 3, "operation": "new_body"}},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": {"type": "origin", "plane": "xy"},
+    "corner": [0, -7], "length": 3, "width": 14, "height": 24, "operation": "new_body"}},
+  {"cmd": "add_feature", "def": {"type": "cylinder", "plane": {"type": "fixed", "origin": [9, 0, 0], "normal": [0, 0, 1], "x_axis": [1, 0, 0]},
+    "center": [0, 0], "diameter": 4.5, "height": 3, "operation": "cut", "participants": ["F1.b0"]}},
+  {"cmd": "add_feature", "def": {"type": "cylinder", "plane": {"type": "fixed", "origin": [0, 0, 9], "normal": [1, 0, 0], "x_axis": [0, 1, 0]},
+    "center": [0, 0], "diameter": 4.5, "height": 3, "operation": "cut", "participants": ["F2.b0"]}},
+  {"cmd": "add_feature", "name": "mount:mount_a", "def": {"type": "joint_origin", "geometry": "origin",
+    "frame_override": {"origin": [12, 0, 0], "z_axis": [0, 0, -1], "x_axis": [1, 0, 0]}}},
+  {"cmd": "add_feature", "name": "mount:mount_b", "def": {"type": "joint_origin", "geometry": "origin",
+    "frame_override": {"origin": [0, 0, 12], "z_axis": [-1, 0, 0], "x_axis": [0, 0, 1]}}},
+  {"cmd": "add_feature", "name": "mount:mount_a_hole_1", "def": {"type": "joint_origin", "geometry": "origin",
+    "frame_override": {"origin": [9, 0, 0], "z_axis": [0, 0, -1], "x_axis": [1, 0, 0]}}},
+  {"cmd": "add_feature", "name": "mount:mount_b_hole_1", "def": {"type": "joint_origin", "geometry": "origin",
+    "frame_override": {"origin": [0, 0, 9], "z_axis": [-1, 0, 0], "x_axis": [0, 0, 1]}}},
+  {"expect": {"bodies": 2}}
+]

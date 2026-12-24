@@ -113,6 +113,11 @@ struct DocumentSnapshot {
     // (mitcad#4478: the timeline's `place`, the model's set_sketch_place):
     // an occurrence path; empty when none is kept.
     QString place;
+    // An Infill Zones feature's body and its zones' densities in percent
+    // (mitcad#6068: the timeline's `infill_zones`): the Browser lists it
+    // under the body; empty for any other feature.
+    QString infillBody;
+    QVector<double> infillDensities;
 
     // Whether it has something to tell as information: an import note, or
     // infos of a feature that built (mitcad#1106: a fillet built 0.1 %
@@ -326,6 +331,10 @@ struct DocumentSnapshot {
     // numbers (empty: none or a face); printBedError says why it cannot be
     // used, as for a face.
     QVector<double> printDown;
+    // The depth of its print appearance's relief, mm (mitcad#6169, the
+    // `bodies` query's `print_appearance`): its own or the one it takes from
+    // the body it was made from; 0 for none.
+    double printDepth = 0.0;
     // A grain direction of its own (mitcad#4366, the `bodies` query's
     // `grain_own`): its wood textures run along a chosen direction.
     bool ownGrain = false;
@@ -482,6 +491,17 @@ struct DocumentSnapshot {
   // library window closes, not on every edit.
   QHash<QString, QList<int>> camCribChanged;
   QJsonObject camSetup(int id) const;
+  // Simulation studies (mitcad#1335): the `simulation_studies` query's
+  // studies (their file form with `body_names`), and what keeps each one
+  // from being solved (`simulation_check`'s problems, by the study's
+  // name; none: ready). A study by name (an empty object when none).
+  QJsonArray simulationStudies;
+  QHash<QString, QStringList> simulationProblems;
+  // What the check says besides the problems (`simulation_check`'s notes,
+  // mitcad#3896: a support or load on a body placed more than once
+  // applies in each placement), by the study's name; not a problem.
+  QHash<QString, QStringList> simulationNotes;
+  QJsonObject simulationStudy(const QString& name) const;
   QJsonObject camOperation(int id, QJsonObject* setup = nullptr) const;
   // Saved in the document (P9): the root's Origin folder shown, and what
   // the view is isolated to (bodies and occurrences; none: everything).
@@ -618,6 +638,12 @@ struct DocumentSnapshot {
     return hasJointEye(feature) && !hiddenKinds.contains(QStringLiteral("joints")) &&
            (shownJoints.contains(feature.uid) || folderShown(feature.component, Folder::Joints));
   }
+  // The occurrences whose Origin folder's eye is on (mitcad#6001; the
+  // `document` query's display.occurrence_origins, the model's
+  // set_occurrence_origin_visible), by path ("O1/O4"): their component's
+  // origin drawn pale where they place it while it is not active
+  // (component_origin::drawnByEye decides with the other gates).
+  QSet<QString> occurrenceOrigins;
   // Whether View › Show hides a feature's kind: a sketch, construction
   // geometry or a joint origin; or its component's Sketches or
   // Construction folder is hidden by its eye (mitcad#1771).

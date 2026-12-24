@@ -41,7 +41,7 @@ pub mod surface;
 // The edges a fillet or chamfer replaced, by its history step (mitcad#4375).
 pub mod transition;
 // Sampled helices on the cubic through their samples (mitcad#161).
-mod smooth;
+pub mod smooth;
 // An edge recipe's program and the fallback proofs of an edge whose
 // program is not the standard structured tail (mitcad#4386).
 pub mod recipe_program;
@@ -1300,6 +1300,64 @@ impl<'a> NamedState<'a> {
             direction,
         })
     }
+
+    /// Points round a closed edge whose curve is no circle or ellipse (mm,
+    /// in its component's coordinates as [`NamedState::edge`] gives it),
+    /// from its start vertex in the edge's own direction, the start once
+    /// (mitcad#6120): what tells its loop wherever a copy of it starts.
+    /// `None` for another curve or one that does not evaluate. (Whether the
+    /// edge is closed is the caller's to know, from its ends.)
+    pub fn loop_points(&self, index: usize) -> Option<Vec<P3>> {
+        let e = &self.edges[index];
+        let (curve, t, transform, along) = convert::edge_curve_along(
+            self.file,
+            self.bodies[e.body].record,
+            e.entity,
+            &Options::default(),
+            self.view.as_ref(),
+        )
+        .ok()?;
+        let mut points = round_the_loop(&curve, t, along)?;
+        if let Some(tr) = &transform {
+            for p in &mut points {
+                *p = brep::add(tr.m.map(|row| brep::dot(row, *p)), tr.t);
+            }
+        }
+        Some(points)
+    }
+}
+
+/// How many points [`NamedState::loop_points`] gives round a closed edge.
+const LOOP_POINTS: usize = 128;
+
+/// [`LOOP_POINTS`] points of a closed curve over the range `t`, evenly in
+/// its parameter from its start, the start once; against the parameter
+/// where the edge does not run `along` it. `None` for a line, circle or
+/// ellipse, and where a point is not finite.
+fn round_the_loop(curve: &Curve, t: [f64; 2], along: bool) -> Option<Vec<P3>> {
+    if matches!(curve, Curve::Line { .. } | Curve::Ellipse { .. }) {
+        return None;
+    }
+    let mut points: Vec<P3> = (0..LOOP_POINTS)
+        .map(|k| {
+            let at = t[0] + (t[1] - t[0]) * k as f64 / LOOP_POINTS as f64;
+            match curve {
+                Curve::Interpolated { params, points } if params.len() >= 3 => {
+                    smooth::point(params, points, at).0
+                }
+                _ => curve.eval(at),
+            }
+        })
+        .collect();
+    if !along {
+        // The start stays first.
+        points[1..].reverse();
+    }
+    points
+        .iter()
+        .flatten()
+        .all(|x| x.is_finite())
+        .then_some(points)
 }
 
 /// Points along each edge of a planar face whose mean is the first guess of
@@ -1370,7 +1428,11 @@ const CYLINDER_SAMPLES: usize = 64;
 /// cylinder whose middle lies outside it (mitcad#4176: a cylinder face cut
 /// by a slanted plane, its middle 0.43 mm from every face of its own
 /// state) gets a point inside its outline unrolled into arc length round
-/// the axis and height along it ([`point_inside`]).
+/// the axis and height along it ([`point_inside`]). A whole cylinder whose
+/// end is notched, so that it does not reach half way along at that angle
+/// (mitcad#6375: the inner wall round which the teeth of a cutter stand,
+/// 3 mm long at a tooth and 1 mm between two), gets the middle of the
+/// longest stretch the face has there ([`height_on_face`]).
 fn cylinder_inside(
     boundary: &[P3],
     samples: usize,
@@ -1402,7 +1464,8 @@ fn cylinder_inside(
     }
     let height = (low + high) / 2.0;
     if gap <= std::f64::consts::FRAC_PI_6 {
-        return (at, height, true);
+        let crossings = crossed_heights(boundary, samples, origin, axis, x, y, at);
+        return (at, height_on_face(&crossings, height), true);
     }
     at += std::f64::consts::PI;
     let edges: Vec<Vec<P3>> = boundary
@@ -1417,6 +1480,50 @@ fn cylinder_inside(
     let p = point_inside([0.0, 0.0, 1.0], &edges, [0.0, height, 0.0]);
     let angle = at + p[0] / radius;
     (angle - tau * (angle / tau).round(), p[1], false)
+}
+
+/// The heights along the axis at which a cylindrical face's edges
+/// (`boundary`: `samples` points along each) cross the line at the angle
+/// `at`, lowest first (mitcad#6375).
+fn crossed_heights(
+    boundary: &[P3],
+    samples: usize,
+    origin: P3,
+    axis: P3,
+    x: P3,
+    y: P3,
+    at: f64,
+) -> Vec<f64> {
+    let mut heights = Vec::new();
+    for edge in boundary.chunks(samples.max(1)) {
+        for w in edge.windows(2) {
+            // The angle from `at` and the height of both points.
+            let [p, q] = [w[0], w[1]].map(|p| unrolled(p, origin, axis, x, y, at, 1.0));
+            if (p[0] < 0.0) != (q[0] < 0.0) && (p[0] - q[0]).abs() < std::f64::consts::PI {
+                heights.push(p[1] + (q[1] - p[1]) * p[0] / (p[0] - q[0]));
+            }
+        }
+    }
+    heights.sort_by(f64::total_cmp);
+    heights
+}
+
+/// `height` where the face reaches it on a line along the axis its edges
+/// cross at `crossings` (the face lies between the first and the second,
+/// the third and the fourth, …), else the middle of the longest stretch of
+/// the face on that line (mitcad#6375); `height` where the crossings do not
+/// pair up.
+fn height_on_face(crossings: &[f64], height: f64) -> f64 {
+    if !crossings.len().is_multiple_of(2) {
+        return height;
+    }
+    let stretches = || crossings.as_chunks::<2>().0.iter().map(|s| (s[0], s[1]));
+    if stretches().any(|(low, high)| low < height && height < high) {
+        return height;
+    }
+    stretches()
+        .max_by(|a, b| (a.1 - a.0).total_cmp(&(b.1 - b.0)))
+        .map_or(height, |(low, high)| (low + high) / 2.0)
 }
 
 /// A face's surface and a point inside it ([`NamedState::surface_point`]),
@@ -1602,6 +1709,31 @@ mod tests {
         let in_hole = p[0] > l && p[0] < r && p[2] > b && p[2] < t;
         let in_disc = p[0].hypot(p[2] - 3.075) < 0.8;
         assert!(in_disc && !in_hole, "{p:?}");
+    }
+
+    /// The points round a closed edge go once round its curve from its
+    /// start, the way the edge runs; a circle gives none (mitcad#6120).
+    #[test]
+    fn a_closed_curve_that_is_no_circle_gives_points_all_the_way_round() {
+        use std::f64::consts::TAU;
+        // A loop on a cylinder of radius 10, up and down twice a turn.
+        let on = |a: f64| [10.0 * a.cos(), 10.0 * a.sin(), 2.0 * (2.0 * a).sin()];
+        let params: Vec<f64> = (0..=400).map(|k| TAU * f64::from(k) / 400.0).collect();
+        let points = params.iter().map(|&a| on(a)).collect();
+        let curve = Curve::Interpolated { params, points };
+        for along in [true, false] {
+            let round = round_the_loop(&curve, [0.0, TAU], along).unwrap();
+            assert_eq!(round.len(), LOOP_POINTS);
+            for (k, p) in round.iter().enumerate() {
+                let a = TAU * k as f64 / LOOP_POINTS as f64;
+                let expected = on(if along { a } else { -a });
+                assert!(brep::dist(*p, expected) < 1e-4, "{along} {k}: {p:?}");
+            }
+        }
+        let data = testdata::cylinder_blob();
+        let file = AsmFile::parse(&data).unwrap();
+        let state = NamedState::new(&file, None);
+        assert!((0..state.edges.len()).all(|e| state.loop_points(e).is_none()));
     }
 
     /// A planar ring 1.5 mm wide round a hole of 103.5 mm, facing down at
@@ -1861,6 +1993,47 @@ mod tests {
         whole.extend(edge(&|t| at(360.0 * t, 20.0)));
         let (_, height, full) = cylinder_inside(&whole, samples, o, z, x, 10.0);
         assert!(full && (height - 10.0).abs() < 1e-9);
+    }
+
+    /// mitcad#6375: a whole cylinder whose upper end is notched all round
+    /// (eight teeth of 5° up to 3 mm, gaps of 40° between them up to 1 mm):
+    /// the widest gap between the edges' points lies between two teeth,
+    /// where the face ends below half its height, and the point is half
+    /// way along what the face has there.
+    #[test]
+    fn a_point_inside_a_notched_whole_cylinder_lies_on_it() {
+        let at = |angle: f64, z: f64| -> P3 {
+            let a = angle.to_radians();
+            [10.0 * a.cos(), 10.0 * a.sin(), z]
+        };
+        let samples = 64;
+        let edge = |from: (f64, f64), to: (f64, f64)| -> Vec<P3> {
+            (0..samples)
+                .map(|i| {
+                    let t = f64::from(i) / f64::from(samples - 1);
+                    at(from.0 + (to.0 - from.0) * t, from.1 + (to.1 - from.1) * t)
+                })
+                .collect()
+        };
+        let mut boundary = edge((0.0, 0.0), (360.0, 0.0));
+        for k in 0..8 {
+            let tooth = 45.0 * f64::from(k);
+            boundary.extend(edge((tooth, 1.0), (tooth, 3.0)));
+            boundary.extend(edge((tooth, 3.0), (tooth + 5.0, 3.0)));
+            boundary.extend(edge((tooth + 5.0, 3.0), (tooth + 5.0, 1.0)));
+            boundary.extend(edge((tooth + 5.0, 1.0), (tooth + 45.0, 1.0)));
+        }
+        let (o, z, x) = ([0.0; 3], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0]);
+        let (angle, height, full) = cylinder_inside(&boundary, samples as usize, o, z, x, 10.0);
+        assert!(full);
+        let in_pitch = angle.to_degrees().rem_euclid(45.0);
+        assert!(in_pitch > 5.0, "{in_pitch}° is on a tooth");
+        assert!((height - 0.5).abs() < 1e-9, "{height}");
+        // On the face already: as it is; a hole across it: beside the hole.
+        assert_eq!(height_on_face(&[0.0, 3.0], 1.5), 1.5);
+        assert_eq!(height_on_face(&[0.0, 1.0, 2.5, 3.0], 1.5), 0.5);
+        assert_eq!(height_on_face(&[0.0], 1.5), 1.5);
+        assert_eq!(height_on_face(&[], 1.5), 1.5);
     }
 
     /// mitcad#4176: a face named with negative operation numbers that the

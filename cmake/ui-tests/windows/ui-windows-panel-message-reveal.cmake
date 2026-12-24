@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # A panel's new error scrolled into view by the panel itself
 # (mitcad#1884): a cut into a cube edited, its Distance typed 10, in a
-# 1280 x 940 window, Docked (Floating needs more height than session 0's
+# 1280 x 720 window, Docked (Floating needs more height than session 0's
 # 1024x768 desktop gives; Linux and macOS test it), the error box and the field
 # typed in within the page's view. The Linux test's shared input script
 # (tools/ui-panel-message-reveal-test.sh).

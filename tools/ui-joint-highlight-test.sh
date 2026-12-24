@@ -49,9 +49,9 @@ TIMBER=$WORK/timber.mitcad
 g() { git -C "$1" -c user.name=T -c user.email=t@example.invalid "${@:2}" > /dev/null; }
 RECT='r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}'
 
-# Plate (C1, Plate:1 O1): Sketch1 F1, Extrude1 F2 (Body1); Pin (C2, Pin:1
-# O2): Sketch2 F3, Extrude2 F4 (Body2); Shaft (C3, Shaft:1 O3): Cylinder1
-# F5 (Body3); Joint1 F6, Joint2 F7.
+# Plate (C1, Plate:1 O1): Sketch1 F1, Extrude1 F2 (body Plate); Pin (C2,
+# Pin:1 O2): Sketch2 F3, Extrude2 F4 (body Pin); Shaft (C3, Shaft:1 O3):
+# Cylinder1 F5 (body Shaft); Joint1 F6, Joint2 F7.
 sed "s/RECT/$RECT/g" > "$WORK/model.json" << 'EOF'
 [
   {"cmd": "create_component", "name": "Plate"},
@@ -188,8 +188,8 @@ ui_expect_new "Joint highlight b: face F2:end($RECT) of F2.b0 in Plate:1 (O1) [J
 ui_expect_new "Joint highlight frame a at 20.0,20.0,10.0 [Joint1]" "side a's frame where the faces meet"
 ui_expect_new "Joint highlight frame b at 20.0,20.0,10.0 [Joint1]" "side b's frame there too"
 ui_expect_new "Joint highlight occurrences: Pin:1 (O2), Plate:1 (O1) [Joint1]" "the two occurrences it joins"
-ui_expect_new "Joint card: Joint1: revolute, a = Pin:1, face of Body2" "the card names the joint and side a in words"
-ui_expect_new ", b = Plate:1, face of Body1" "and side b"
+ui_expect_new "Joint card: Joint1: revolute, a = Pin:1, face of Pin" "the card names the joint and side a in words"
+ui_expect_new ", b = Plate:1, face of Plate" "and side b"
 
 echo "--- Joint2 replaces it: a frame override and a circular edge"
 ui_mark

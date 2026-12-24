@@ -470,7 +470,13 @@ impl<K: Kernel> PrintOps<K> for Document<K> {
                 Ok(measures) => measures,
                 Err(error) => return Ok(json!({"error": error})),
             };
-            let estimate = print_analysis::estimate(volume, area, material.density, &settings);
+            // The body's Infill Zones over the infill given (mitcad#6068).
+            let zones = self.effective_infill_zones(body.uid);
+            let mut own = settings;
+            if let Some(zones) = &zones {
+                own.infill = zones.mean(100.0 * settings.infill) / 100.0;
+            }
+            let estimate = print_analysis::estimate(volume, area, material.density, &own);
             total.volume += estimate.volume;
             total.area += estimate.area;
             total.shell_volume += estimate.shell_volume;
@@ -486,6 +492,10 @@ impl<K: Kernel> PrintOps<K> for Document<K> {
             let mut value = estimate_json(&estimate, &material);
             value["body"] = json!(body.uid);
             value["name"] = json!(body.name);
+            if let Some(zones) = &zones {
+                value["infill_zones"] = zones.to_json();
+                value["infill_zones"]["mean"] = json!(100.0 * own.infill);
+            }
             results.push(value);
             if !materials.iter().any(|m| m.id == material.id) {
                 materials.push(material);

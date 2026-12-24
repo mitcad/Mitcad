@@ -64,18 +64,41 @@ fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
         .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
+/// Whose stream it is: the open project's, or settings sync's own
+/// (mitcad#1959), which runs whatever is open and whose events no window's
+/// poll of its project takes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Watching {
+    Project,
+    Settings,
+}
+
+impl Watching {
+    fn key(self, service: &Service) -> String {
+        match self {
+            Self::Project => service.address.clone(),
+            Self::Settings => format!("{} settings", service.address),
+        }
+    }
+}
+
 /// Follows exactly `resources` (projects or files) on `service`; starts
 /// the watcher when none runs. An empty set stops it.
 pub fn watch(service: &Service, resources: &[String]) -> Result<()> {
+    watch_for(Watching::Project, service, resources)
+}
+
+pub fn watch_for(whose: Watching, service: &Service, resources: &[String]) -> Result<()> {
+    let key = whose.key(service);
     let mut all = lock(watchers());
     if resources.is_empty() {
-        if let Some(watcher) = all.remove(&service.address) {
+        if let Some(watcher) = all.remove(&key) {
             watcher.stop.store(true, Ordering::SeqCst);
         }
         return Ok(());
     }
     let followed: BTreeSet<String> = resources.iter().take(MAX_FOLLOWED).cloned().collect();
-    if let Some(watcher) = all.get(&service.address) {
+    if let Some(watcher) = all.get(&key) {
         let mut shared = lock(&watcher.shared);
         if shared.followed != followed {
             shared.followed = followed;
@@ -98,7 +121,7 @@ pub fn watch(service: &Service, resources: &[String]) -> Result<()> {
             .spawn(move || run(&service, &shared, &stop))
             .map_err(|e| CloudError::io("cannot start the live events", &e))?;
     }
-    all.insert(service.address.clone(), Watcher { shared, stop });
+    all.insert(key, Watcher { shared, stop });
     Ok(())
 }
 
@@ -112,8 +135,12 @@ pub struct Polled {
 }
 
 pub fn poll(service: &Service) -> Polled {
+    poll_for(Watching::Project, service)
+}
+
+pub fn poll_for(whose: Watching, service: &Service) -> Polled {
     let all = lock(watchers());
-    match all.get(&service.address) {
+    match all.get(&whose.key(service)) {
         Some(watcher) => {
             let mut shared = lock(&watcher.shared);
             Polled {
@@ -132,11 +159,21 @@ pub fn poll(service: &Service) -> Polled {
     }
 }
 
-/// Stops every watcher (sign-out, the application's end).
+/// Stops the project's watcher.
 pub fn stop(service: &Service) {
-    if let Some(watcher) = lock(watchers()).remove(&service.address) {
+    stop_for(Watching::Project, service);
+}
+
+pub fn stop_for(whose: Watching, service: &Service) {
+    if let Some(watcher) = lock(watchers()).remove(&whose.key(service)) {
         watcher.stop.store(true, Ordering::SeqCst);
     }
+}
+
+/// Stops every watcher of the service (sign-out, the application's end).
+pub fn stop_all(service: &Service) {
+    stop_for(Watching::Project, service);
+    stop_for(Watching::Settings, service);
 }
 
 fn run(service: &Service, shared: &Arc<Mutex<Shared>>, stop: &AtomicBool) {

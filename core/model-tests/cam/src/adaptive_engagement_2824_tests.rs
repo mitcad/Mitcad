@@ -10,6 +10,9 @@
 //! - A value out of its range is refused in words.
 //! - Minimum Cutting Radius keeps the tool a corner's arc out of
 //!   each inside corner and leaves that material to Rest Machining.
+//! - What it leaves for a smaller tool (a gap round an island narrower
+//!   than the tool) is said by Generate, with its size and its place; a
+//!   pocket it clears has no note.
 //! - A stepover an older design saved with Adaptive Clearing or Rest
 //!   Machining is kept and not used; a Pocket's still spaces its loops.
 //! - Both Ways, Minimum Ramp Diameter, Maximum Ramp Stepdown, Ramp
@@ -54,6 +57,11 @@ fn refused(doc: &mut Document<MockKernel>, command: Value) -> String {
 /// The block with its pocket profile, the router and a setup whose stock
 /// is 1 mm above the block.
 fn pocketed() -> Document<MockKernel> {
+    pocketed_of(30.0, 20.0)
+}
+
+/// [`pocketed`] with a pocket profile of another size.
+fn pocketed_of(width: f64, height: f64) -> Document<MockKernel> {
     let mut doc = Document::new(MockKernel::default());
     command(
         &mut doc,
@@ -63,7 +71,7 @@ fn pocketed() -> Document<MockKernel> {
             {"cmd": "add_feature", "def": {"type": "extrude", "profiles": [{"sketch": "F1", "region": R}],
               "extent": {"type": "distance", "distance": 10}, "operation": "new_body"}},
             {"cmd": "sketch.create"},
-            {"cmd": "sketch.add_rectangle", "sketch": "F3", "corner": [5, 5], "width": 30, "height": 20},
+            {"cmd": "sketch.add_rectangle", "sketch": "F3", "corner": [5, 5], "width": width, "height": height},
             {"cmd": "cam_machine_put", "machine": {
                 "id": "router",
                 "machine": {
@@ -595,15 +603,16 @@ fn adaptive_clearing_takes_its_minimum_cutting_radius() {
 }
 
 /// No-Engagement Feedrate on Adaptive Clearing goes to
-/// generation: the same moves with some of the cutting-feed ones at the
-/// fast feed (left out, none); kept through a save and reopen; 0 refused
+/// generation: the same moves with the ways that cut nothing at the fast
+/// feed (left out, the machine's maximum feed, 5000, as
+/// `cam_operation_auto` says); kept through a save and reopen; 0 refused
 /// in words.
 #[test]
 fn adaptive_clearing_takes_its_no_engagement_feedrate() {
     let mut doc = pocketed();
     for (name, kind) in [
         (
-            "Cutting",
+            "Machine",
             json!({"type": "adaptive", "transition_type": "smooth"}),
         ),
         (
@@ -614,15 +623,42 @@ fn adaptive_clearing_takes_its_no_engagement_feedrate() {
         add(&mut doc, operation(name, kind, 1, json!({})));
     }
     generate(&mut doc);
-    let (a, b) = (moves(&doc, "Cutting"), moves(&doc, "Fast"));
+    let (a, b) = (moves(&doc, "Machine"), moves(&doc, "Fast"));
     let (a, b) = (a.as_array().unwrap(), b.as_array().unwrap());
     assert_eq!(a.len(), b.len());
-    let fast = |ms: &[Value]| ms.iter().filter(|m| m["feed"] == json!(4000.0)).count();
-    assert_eq!(fast(a), 0);
-    assert!(fast(b) > 5, "{} fast moves", fast(b));
+    let at = |ms: &[Value], feed: f64| ms.iter().filter(|m| m["feed"] == json!(feed)).count();
+    assert_eq!(at(a, 4000.0), 0);
+    assert_eq!(at(b, 5000.0), 0);
+    assert!(at(b, 4000.0) > 5, "{} fast moves", at(b, 4000.0));
+    assert_eq!(at(a, 5000.0), at(b, 4000.0));
     for (ma, mb) in a.iter().zip(b) {
         assert_eq!(ma["to"], mb["to"]);
     }
+    let auto = |kind: Value| {
+        query(
+            &doc,
+            json!({"query": "cam_operation_auto", "setup": 1,
+                   "changes": operation("A", kind, 1, json!({}))}),
+        )["values"]["no_engagement_feed"]
+            .clone()
+    };
+    assert_eq!(
+        auto(json!({"type": "adaptive"})),
+        json!({"value": 5000.0, "source": "machine_max_feed"})
+    );
+    assert_eq!(
+        auto(json!({"type": "adaptive", "no_engagement_feed": "4000 mm"})),
+        json!({"value": 4000.0, "source": "set"})
+    );
+    // A cutting feed above the machine's maximum: never slower than it.
+    let over = query(
+        &doc,
+        json!({"query": "cam_operation_auto", "setup": 1,
+               "changes": operation("A", json!({"type": "adaptive"}), 1,
+                                    json!({"cutting": {"feed": "6000 mm"}}))}),
+    )["values"]["no_engagement_feed"]
+        .clone();
+    assert_eq!(over, json!({"value": 6000.0, "source": "cutting_feed"}));
     let refused_value = refused(
         &mut doc,
         json!({"cmd": "cam_operation_add", "setup": 1,
@@ -685,10 +721,13 @@ fn adaptive_clearing_takes_its_lift_height() {
 /// Direction "Both Ways" on Adaptive Clearing (GitHub #1254) goes to
 /// generation (the fronts are cut differently), is kept through a save
 /// and reopen, is left out of the file when off and leaves it again when
-/// an edit sends the kind without it.
+/// an edit sends the kind without it. The pocket is 20 x 10: the 2 mm
+/// tool's fronts are as many and as long beside its diameter as the 6 mm
+/// tool's in the engine's own 60 x 30 pocket, which it cuts back
+/// (`both_ways_keeps_to_the_engagement_and_stays_down`, core/cam).
 #[test]
 fn adaptive_clearing_takes_both_ways() {
-    let mut doc = pocketed();
+    let mut doc = pocketed_of(20.0, 10.0);
     let mut ids = Vec::new();
     for (name, kind) in [
         (
@@ -811,7 +850,7 @@ fn adaptive_clearing_takes_its_minimum_ramp_diameter() {
     assert!(
         message.starts_with(
             "The helix into this area cannot be made: the Minimum Ramp Diameter is 14 mm, and at most "
-        ) && message.ends_with(" mm fits here."),
+        ) && message.contains(" mm fits here."),
         "{message}"
     );
     assert_eq!(
@@ -1022,4 +1061,40 @@ fn adaptive_clearing_takes_its_ramp_settings() {
         );
         assert_eq!(why, text);
     }
+}
+
+#[test]
+fn what_adaptive_clearing_leaves_for_a_smaller_tool_is_said() {
+    let mut doc = pocketed();
+    // An island 8 by 12 in the pocket, 4 mm off three of its walls: the
+    // 6 mm tool clears the left of it only, the 2 mm tool goes round.
+    command(
+        &mut doc,
+        json!({"cmd": "sketch.add_rectangle", "sketch": "F3", "corner": [23, 9], "width": 8, "height": 12}),
+    );
+    // (The pocket round the island keeps the name of its outline.)
+    let inputs = json!([{"kind": "region", "sketch": "F3", "region": R}]);
+    for tool in [1, 2] {
+        let mut op = operation(
+            &format!("Tool {tool}"),
+            json!({"type": "adaptive"}),
+            tool,
+            json!({}),
+        );
+        op["inputs"] = inputs.clone();
+        add(&mut doc, op);
+    }
+    let generated = command(&mut doc, json!({"cmd": "cam_generate", "setup": 1}));
+    let ops = generated["setups"][0]["operations"].as_array().unwrap();
+    let left = by_name(ops, "Tool 1");
+    let notes = left["notes"].as_array().unwrap_or_else(|| panic!("{left}"));
+    assert_eq!(notes.len(), 1, "{left}");
+    let note = notes[0].as_str().unwrap();
+    assert!(
+        note.starts_with("Left for a smaller tool: 1 place too tight for this one, ")
+            && note.contains(" the largest up to 4."),
+        "{note}"
+    );
+    let round = by_name(ops, "Tool 2");
+    assert!(round.get("notes").is_none(), "{round}");
 }

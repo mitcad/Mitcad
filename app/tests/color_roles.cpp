@@ -463,8 +463,18 @@ void reservedHueTests() {
       ColorRole::PreviewPiece, ColorRole::PreviewPart,
       // mitcad#2639
       ColorRole::ThicknessLow, ColorRole::ThicknessMiddle, ColorRole::ThicknessHigh, ColorRole::ThicknessOver,
+      ColorRole::SimulationLow, ColorRole::SimulationMid, ColorRole::SimulationHigh,
       // mitcad#3867
       ColorRole::SymmetrySymmetric, ColorRole::SymmetryAsymmetric, ColorRole::SymmetryUnique,
+      // mitcad#5960
+      ColorRole::SurfaceTypePlanar, ColorRole::SurfaceTypeCylindrical, ColorRole::SurfaceTypeConical,
+      ColorRole::SurfaceTypeSpherical, ColorRole::SurfaceTypeToroidal, ColorRole::SurfaceTypeSpline,
+      ColorRole::SurfaceTypeOther,
+      // mitcad#3881
+      ColorRole::SimulationSupport, ColorRole::SimulationLoad, ColorRole::SimulationContactA,
+      ColorRole::SimulationContactB,
+      // mitcad#4809
+      ColorRole::SimulationMember,
   };
   for (const ColorRole role : domain) {
     for (const bool dark : {false, true}) {
@@ -590,6 +600,26 @@ void reservedHueTests() {
     CHECK(hueDistance(left, themeColor(ColorRole::CamCompareOver, dark)) >= 30.0);
     CHECK(hueDistance(left, themeColor(ColorRole::CamCompareGouge, dark)) >= 60.0);
   }
+  // Surface Type Analysis' classes (mitcad#5960): the six hues at least 30°
+  // apart and from the success's green, the other surfaces' gray, each the
+  // same on either background and of a middle lightness.
+  {
+    const ColorRole classes[] = {ColorRole::SurfaceTypePlanar,   ColorRole::SurfaceTypeCylindrical,
+                                 ColorRole::SurfaceTypeConical,  ColorRole::SurfaceTypeSpherical,
+                                 ColorRole::SurfaceTypeToroidal, ColorRole::SurfaceTypeSpline};
+    for (std::size_t i = 0; i < 6; ++i) {
+      for (std::size_t j = i + 1; j < 6; ++j) {
+        CHECK_ROLE(hueDistance(themeColor(classes[i], false), themeColor(classes[j], false)) >= 30.0, classes[j]);
+      }
+      CHECK_ROLE(hueDistance(themeColor(classes[i], false), green) >= 30.0, classes[i]);
+      CHECK_ROLE(themeColor(classes[i], false).hsvSaturationF() >= 0.35, classes[i]);
+    }
+    CHECK(themeColor(ColorRole::SurfaceTypeOther, false).hsvSaturationF() < 0.35);
+    for (const ColorRole role : classes) {
+      CHECK_ROLE(themeColor(role, true) == themeColor(role, false), role);
+      CHECK_ROLE(themeColor(role, false).lightnessF() > 0.3 && themeColor(role, false).lightnessF() < 0.7, role);
+    }
+  }
 }
 
 // The uncut stock's outline (mitcad#2569): at least 3:1 on every view
@@ -702,6 +732,83 @@ void hiddenEdgeSolidTests() {
         viewColor(ColorRole::HiddenEdgeSolid, false).lightnessF());
 }
 
+// A translucent colour over an opaque one as the 3D view blends them: in
+// linear light, its frame buffer being sRGB (mitcad#6229).
+QColor overInView(const QColor& top, const QColor& below) {
+  const auto linear = [](double c) { return c <= 0.04045 ? c / 12.92 : std::pow((c + 0.055) / 1.055, 2.4); };
+  const auto encoded = [](double c) { return c <= 0.0031308 ? c * 12.92 : 1.055 * std::pow(c, 1.0 / 2.4) - 0.055; };
+  const double a = top.alphaF();
+  const auto mixed = [&](double upper, double lower) {
+    return static_cast<float>(std::clamp(encoded(a * linear(upper) + (1.0 - a) * linear(lower)), 0.0, 1.0));
+  };
+  return QColor::fromRgbF(mixed(top.redF(), below.redF()), mixed(top.greenF(), below.greenF()),
+                          mixed(top.blueF(), below.blueF()));
+}
+
+// Show › Unconstrained's halo (mitcad#5804): apart in hue from the
+// selection's and the free curves' blues, the hover, the pick role's green
+// and the status hues, and saturated; as drawn, its opacity counted
+// (mitcad#6229), at least 3:1 on every view background preset (the light
+// presets' tops and bottoms with its light value, the dark ones' with its
+// dark value) and still apart there from the blues and from the constrained
+// curves, the curve's own line readable through it. The contrast holds also
+// where the values are blended as they are (a picture painted without the
+// view's sRGB frame buffer).
+void sketchUnconstrainedTests() {
+  for (const bool dark : {false, true}) {
+    const QColor halo = viewColor(ColorRole::SketchUnconstrained, dark);
+    CHECK(halo.hsvSaturationF() >= 0.5);
+    for (const ColorRole blue : {ColorRole::Select, ColorRole::SelectLine, ColorRole::SketchFree,
+                                 ColorRole::SketchPreview}) {
+      CHECK_ROLE(hueDistance(halo, viewColor(blue, dark)) >= 25.0, blue);
+    }
+    CHECK(hueDistance(halo, viewColor(ColorRole::Hover, dark)) >= 75.0);
+    for (const ColorRole other : {ColorRole::SketchPicked, ColorRole::ErrorBadge, ColorRole::WarningBadge,
+                                  ColorRole::SuccessBadge, ColorRole::SketchProjected}) {
+      CHECK_ROLE(hueDistance(halo, themeColor(other, dark)) >= 30.0, other);
+    }
+  }
+  // The view background presets (ViewSettings::colors), tops and bottoms.
+  const std::vector<QColor> light = {QColor(0xf7, 0xf8, 0xfa), QColor(0xdf, 0xe3, 0xea), QColor(0xfc, 0xfc, 0xff),
+                                     QColor(0xde, 0xe3, 0xeb), QColor(0xff, 0xff, 0xff)};
+  const std::vector<QColor> dark = {QColor(0x3b, 0x42, 0x4d), QColor(0x1c, 0x20, 0x27)};
+  // The blending itself, as measured on the view: the former 65 % #005050
+  // over #eceef3 was drawn as #939fa2.
+  QColor former(0x00, 0x50, 0x50);
+  former.setAlphaF(0.65f);
+  const QColor measured = overInView(former, QColor(0xec, 0xee, 0xf3));
+  CHECK(std::abs(measured.red() - 0x93) <= 2 && std::abs(measured.green() - 0x9f) <= 2 &&
+        std::abs(measured.blue() - 0xa2) <= 2);
+  for (const bool tone : {false, true}) {
+    const QColor halo = sketchUnconstrainedHighlight(tone);
+    CHECK(halo.rgb() == viewColor(ColorRole::SketchUnconstrained, tone).rgb());
+    CHECK(halo.alphaF() < 1.0f);
+    const QColor freeLine = viewColor(ColorRole::SketchFree, tone);
+    for (const QColor& view : tone ? dark : light) {
+      const QColor drawn = overInView(halo, view);
+      check(contrastRatio(drawn, view) >= 3.0, "contrastRatio(drawn, view) >= 3.0", __LINE__, view.name());
+      check(contrastRatio(over(halo, view), view) >= 3.0, "contrastRatio(over(halo, view), view) >= 3.0", __LINE__,
+            view.name());
+      for (const ColorRole blue : {ColorRole::Select, ColorRole::SelectLine, ColorRole::SketchFree,
+                                   ColorRole::SketchPreview}) {
+        check(hueDistance(drawn, viewColor(blue, tone)) >= 25.0, "hueDistance(drawn, blue) >= 25.0", __LINE__,
+              view.name());
+      }
+      const QColor constrained = viewColor(ColorRole::SketchFixed, tone);
+      check(contrastRatio(drawn, constrained) >= 1.5, "contrastRatio(drawn, constrained) >= 1.5", __LINE__,
+            view.name());
+      // The free curve's line under the halo stands out from the halo, and
+      // from the view more than the halo beside it does.
+      const QColor line = overInView(halo, freeLine);
+      check(contrastRatio(line, drawn) >= 1.25, "contrastRatio(line, drawn) >= 1.25", __LINE__, view.name());
+      check(contrastRatio(line, view) >= 4.5, "contrastRatio(line, view) >= 4.5", __LINE__, view.name());
+    }
+  }
+  // Lighter on a dark view.
+  CHECK(viewColor(ColorRole::SketchUnconstrained, true).lightnessF() >
+        viewColor(ColorRole::SketchUnconstrained, false).lightnessF());
+}
+
 } // namespace
 
 int colorRoleTests() {
@@ -719,6 +826,7 @@ int colorRoleTests() {
   hoverTests();
   addedInputContrastTests();
   hiddenEdgeSolidTests();
+  sketchUnconstrainedTests();
   return failures;
 }
 MITCAD_UNIT_TEST(colorRoleTests);

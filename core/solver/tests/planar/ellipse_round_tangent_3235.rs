@@ -334,3 +334,46 @@ fn an_ellipse_is_tangent_only_to_a_line_a_circle_or_an_arc() {
         );
     }
 }
+
+/// The end of an ellipse's own major axis is on the ellipse without a point
+/// on curve (mitcad#6135): an arc that starts at that very point takes the
+/// tangent there, one degree of freedom less and nothing redundant.
+#[test]
+fn an_arc_starting_at_the_major_axis_end_touches_the_ellipse_there() {
+    for chosen in [true, false] {
+        let what = if chosen { "tangent at" } else { "tangent" };
+        let mut s = System::new();
+        let c = s.add_point(0.0, 0.0);
+        let (sin, cos) = (PI / 6.0).sin_cos();
+        let major = s.add_point(20.0 * cos, 20.0 * sin);
+        let e = s.add_ellipse(c, major, 10.0).unwrap();
+        // The arc's centre 8 away, 25 degrees off the ellipse's normal.
+        let o = Oval::of(&s, e);
+        let start = o.at(0.0);
+        let dir = turned(o.normal(0.0), 25f64.to_radians());
+        let centre = [start[0] + 8.0 * dir[0], start[1] + 8.0 * dir[1]];
+        let back = turned(
+            [start[0] - centre[0], start[1] - centre[1]],
+            100f64.to_radians(),
+        );
+        let centre_point = s.add_point(centre[0], centre[1]);
+        let end = s.add_point(centre[0] + back[0], centre[1] + back[1]);
+        let arc = s.add_arc(centre_point, major, end).unwrap();
+        let free = s.analyze().dof;
+        s.add_constraint(if chosen {
+            TangentAt {
+                a: e,
+                b: arc,
+                at: major,
+            }
+        } else {
+            Tangent(e, arc)
+        })
+        .unwrap();
+        solve_ok(&mut s);
+        assert_touches_at_start(&s, e, [centre_point, major, end], what);
+        let an = s.analyze();
+        assert!(an.redundant.is_empty() && an.conflicts.is_empty(), "{an:?}");
+        assert_eq!(an.dof, free - 1, "{what}: one degree of freedom less");
+    }
+}

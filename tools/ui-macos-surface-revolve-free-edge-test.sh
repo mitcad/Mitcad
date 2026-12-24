@@ -24,7 +24,7 @@ mkdir -p "$MITCAD_TEST_WORK"
 design=$MITCAD_TEST_WORK/surface-revolve-free-edge.mitcad
 "$cli" run "$here/ui-scripts/surface-revolve-free-edge.json" --save "$design" || exit 1
 for phase in surface-revolve-free-edge surface-revolve-free-edge-reopen; do
-  MITCAD_TEST_INPUT=$here/ui-scripts/$phase.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+  MITCAD_TEST_INPUT=$here/ui-scripts/$phase.mitcad-ui \
     ui_run_app "$phase" --ui=qt --no-recovery --no-mcp --open "$design"
   ui_expect_log '^TestDriver: done' "$phase: the shared steps"
   ui_expect_no_log 'TestDriver: FAIL' "$phase: no failed driver assertion"

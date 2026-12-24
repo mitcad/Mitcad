@@ -16,6 +16,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::build::valid_frame_name;
@@ -176,19 +177,24 @@ pub fn check_design(
     }
 }
 
-/// Each part's own mount frames in the design (its file's JSON), by name
-/// in the design's order, as an insert gives them to the part's component
-/// (mitcad#2947; the model's `design_parts::frame_parts`): the frames the
-/// part's `mounts` names, then the frames whose joint origin lies on one of
-/// its bodies (a face, an edge, a vertex or the body); a frame on no part's
-/// body (a fixed plane, a datum) is the first part's. Insert from Library
-/// offers these frames when one part is inserted alone. Read from the
-/// design as saved: a body that only some options make is not counted.
-pub fn part_frames(parts: &[DesignPart], design: &Value) -> Vec<Vec<String>> {
-    let mut out = vec![Vec::new(); parts.len()];
-    if parts.is_empty() {
-        return out;
-    }
+/// A mount frame of a design and the body it lies on, by the names the
+/// design gives them: what says which part of a design of several parts
+/// the frame is ([`part_frames`]). A library's index keeps them
+/// (mitcad#6102, [`super::index`]).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DesignFrame {
+    pub name: String,
+    /// None for a frame on no body (a fixed plane, a datum) or on one the
+    /// design does not name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub body: Option<String>,
+}
+
+/// The mount frames of a design (its file's JSON) in its order, each with
+/// the body its joint origin lies on (a face, an edge, a vertex or the
+/// body). Read from the design as saved: a body that only some options
+/// make is not counted.
+pub fn design_frames(design: &Value) -> Vec<DesignFrame> {
     let names: BTreeMap<&str, &str> = design
         .get("bodies")
         .and_then(Value::as_array)
@@ -196,28 +202,47 @@ pub fn part_frames(parts: &[DesignPart], design: &Value) -> Vec<Vec<String>> {
         .flatten()
         .filter_map(|b| Some((b.get("uid")?.as_str()?, b.get("name")?.as_str()?)))
         .collect();
-    for (frame, _, feature) in super::mounts::design_mount_features(design) {
-        let named = parts.iter().position(|p| p.mounts.contains(&frame));
-        let on = feature
-            .get("geometry")
-            .and_then(|g| g.get("body"))
-            .and_then(Value::as_str)
-            .and_then(|uid| names.get(uid))
-            .and_then(|body| {
-                parts
-                    .iter()
-                    .position(|p| p.bodies.iter().any(|b| b == body))
-            });
-        out[named.or(on).unwrap_or(0)].push(frame);
+    super::mounts::design_mount_features(design)
+        .into_iter()
+        .map(|(name, _, feature)| DesignFrame {
+            name,
+            body: feature
+                .get("geometry")
+                .and_then(|g| g.get("body"))
+                .and_then(Value::as_str)
+                .and_then(|uid| names.get(uid))
+                .map(|body| (*body).to_owned()),
+        })
+        .collect()
+}
+
+/// Each part's own mount frames in the design (its `frames`), by name in
+/// the design's order, as an insert gives them to the part's component
+/// (mitcad#2947; the model's `design_parts::frame_parts`): the frames the
+/// part's `mounts` names, then the frames on one of its bodies; a frame on
+/// no part's body is the first part's. Insert from Library offers these
+/// frames when one part is inserted alone.
+pub fn part_frames(parts: &[DesignPart], frames: &[DesignFrame]) -> Vec<Vec<String>> {
+    let mut out = vec![Vec::new(); parts.len()];
+    if parts.is_empty() {
+        return out;
+    }
+    for frame in frames {
+        let named = parts.iter().position(|p| p.mounts.contains(&frame.name));
+        let on = frame
+            .body
+            .as_ref()
+            .and_then(|body| parts.iter().position(|p| p.bodies.contains(body)));
+        out[named.or(on).unwrap_or(0)].push(frame.name.clone());
     }
     out
 }
 
 /// The component's `parts` as `library_show` gives them: as the manifest
 /// has them, each with its own mount frames (`frames`, [`part_frames`])
-/// when the design could be read.
-pub fn parts_json(parts: &[DesignPart], design: Option<&Value>) -> Value {
-    let frames = design.map(|d| part_frames(parts, d));
+/// when the design's are known.
+pub fn parts_json(parts: &[DesignPart], frames: Option<&[DesignFrame]>) -> Value {
+    let frames = frames.map(|f| part_frames(parts, f));
     Value::Array(
         parts
             .iter()
@@ -273,14 +298,15 @@ mod tests {
             part("shell", &["Shell"], &[]),
             part("lid", &["Lid"], &["handle"]),
         ];
+        let frames = design_frames(&design);
         assert_eq!(
-            part_frames(&parts, &design),
+            part_frames(&parts, &frames),
             vec![
                 vec!["foot".to_owned(), "rim".to_owned()],
                 vec!["hinge".to_owned(), "handle".to_owned()]
             ]
         );
-        let shown = parts_json(&parts, Some(&design));
+        let shown = parts_json(&parts, Some(&frames));
         assert_eq!(shown[0]["id"], "shell");
         assert_eq!(shown[0]["frames"], json!(["foot", "rim"]));
         assert_eq!(shown[1]["mounts"], json!(["handle"]));
@@ -288,6 +314,6 @@ mod tests {
         // Without the design, as the manifest has them.
         assert_eq!(parts_json(&parts, None)[1].get("frames"), None);
         // No parts: nothing.
-        assert!(part_frames(&[], &design).is_empty());
+        assert!(part_frames(&[], &frames).is_empty());
     }
 }

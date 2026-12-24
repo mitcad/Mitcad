@@ -1,0 +1,112 @@
+# SPDX-License-Identifier: MIT
+# The body in the orientation cube's place in its appearance colours, kept
+# for every design (mitcad#6379), on the design of
+# tools/ui-scripts/cube-body-kept.json (a red box, its right face blue), the
+# cube's places logged (MITCAD_LOG_ORIENTATION_CUBE=1). First of three runs
+# of the application with the same settings:
+#   1. The body chosen: drawn in two colours and kept; from the right its
+#      face is blue, from the front red.
+#   2. The body made green: the corner's front turns green without a new
+#      mesh, and the copy is kept again; the face's own appearance taken
+#      away: one colour, the right face green too.
+#   3. A new design in a window of its own shows the same body, green; its
+#      regions hover and turn the view there.
+# Run by tools/ui-cube-body-kept-test.sh (Linux),
+# tools/ui-windows-cube-body-kept-test.ps1 (Windows) and
+# tools/ui-macos-cube-body-kept-test.sh (macOS), followed by
+# cube-body-kept-restart.mitcad-ui.
+#
+# The colours are pure (one channel), so that a lit face is that channel
+# alone, dark or bright: 130 off a middle shade takes every shade of it and
+# no other colour, grey or the hover's accent.
+#
+# Each view command waits for its camera direction: the cube's places are logged
+# just before it, and only when the view rests in another direction than before
+# (a view command that cuts the last one's turn short may log none).
+expect-ever 'View area' 30
+wait-idle
+expect-model-bodies 1 8000
+mark
+command view.top
+wait-log '^Camera direction -?0 -?0 -1 up ' 30
+wait-idle
+mark
+command view.iso
+wait-log '^Camera direction -0\.577 0\.577 -0\.577 up ' 30
+wait-idle
+expect-never '^Orientation cube body loaded: '
+
+# 1. Chosen: red with a blue right face.
+mark
+pointer-logged press '^Orientation cube front at ' right
+pointer-logged release '^Orientation cube front at ' right
+wait-log '^Context menu Restore Orientation Cube: off$'
+popup 'Use Body as Orientation Cube…'
+focus-dialog '^Use Body as Orientation Cube$'
+button '^OK$'
+wait-log '^Orientation cube body chosen: Body1$'
+wait-log '^Orientation cube body colours: 2$'
+wait-log '^Orientation cube body kept: [0-9]+ triangles$'
+focus-main
+wait-idle
+# The pointer off the corner: no region in the hover's accent.
+move-view-point 20,10,10
+mark
+command view.right
+wait-log '^Camera direction -1 -?0 -?0 up ' 30
+wait-idle
+expect-view-pixel '^Orientation cube right at ' '#0000c0' 130
+mark
+command view.front
+wait-log '^Camera direction -?0 1 -?0 up ' 30
+wait-idle
+expect-view-pixel '^Orientation cube front at ' '#c00000' 130
+
+# 2. Another appearance: the corner follows it, on the same mesh.
+mark
+model-command '{"cmd":"set_body_appearance","uid":"F1.b0","appearance":"cube_green"}'
+wait-log '^Orientation cube body colours: 2$'
+wait-log '^Orientation cube body kept: [0-9]+ triangles$'
+wait-idle
+expect-no-log '^Orientation cube body: '
+expect-view-pixel '^Orientation cube front at ' '#00c000' 130
+mark
+model-command '{"cmd":"set_face_appearance","uid":"F1.b0","faces":["F1:side1"],"appearance":null}'
+wait-log '^Orientation cube body colours: 1$'
+wait-log '^Orientation cube body kept: [0-9]+ triangles$'
+wait-idle
+expect-no-log '^Orientation cube body: '
+mark
+command view.right
+wait-log '^Camera direction -1 -?0 -?0 up ' 30
+wait-idle
+expect-view-pixel '^Orientation cube right at ' '#00c000' 130
+
+# 3. Another design in a window of its own: the same body.
+mark
+command file.new_design
+wait-log '^Document window created: ' 30
+wait-idle
+expect-document-windows 2
+wait-log '^Orientation cube body: [0-9]+ triangles, [0-9]+ directions$'
+wait-log '^Orientation cube body colours: 1$'
+mark
+command view.right
+wait-log '^Camera direction -1 -?0 -?0 up ' 30
+wait-idle
+mark
+command view.front
+wait-log '^Camera direction -?0 1 -?0 up ' 30
+wait-idle
+expect-view-pixel '^Orientation cube front at ' '#00c000' 130
+mark
+command view.iso
+wait-log '^Camera direction -0\.577 0\.577 -0\.577 up ' 30
+wait-idle
+mark
+hover-logged '^Orientation cube right at '
+wait-log '^Orientation cube hover right$' 10
+click-logged '^Orientation cube right at '
+wait-log '^Camera direction -1 -?0 -?0 up ' 30
+wait-idle
+expect-never 'OCCT view event failed|TestDriver: FAIL|View operation failed'

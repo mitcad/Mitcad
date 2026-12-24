@@ -25,6 +25,14 @@
 #     the Material tool, Physical Properties (with the selected body's
 #     Bounding Box and face, edge and vertex counts, mitcad#1095) and
 #     Appearance (its picker, mitcad#1059).
+# Each group on the demo's block undoes its features back to the block
+# (back_to_block), so that a part needs one start for all of its groups.
+# The parts (mitcad#6062; each run twice a day): this script runs the picks
+# and sets of Fillet and Chamfer, Shell, Draft and the face tools.
+# UI_MODIFY_PART=fillets, which tools/ui-modify-fillets-test.sh sets, runs
+# the fillet options, the miter corners and All Edges; UI_MODIFY_PART=more,
+# which tools/ui-modify-more-test.sh sets, Replace Face onto the cylinder
+# and the last group.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-modify-test.sh [screenshot.png]
@@ -35,6 +43,7 @@ source "$(dirname "$0")/ui-test-lib.sh"
 SHOT=${1:-}
 CLI=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 WORK=$(mktemp -d /tmp/mitcad-ui-modify.XXXXXX)
+UI_MODIFY_PART=${UI_MODIFY_PART:-main}
 trap 'ui_cleanup; rm -rf "$WORK"' EXIT
 R='r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}'
 TOP="F2:end($R)"
@@ -45,6 +54,7 @@ TOP_FRONT="E{$TOP|$FRONT}"
 RIGHT_BOTTOM="E{$RIGHT|$BOTTOM}"
 CORNER=$(awk 'BEGIN { printf "%.10f", 1 - 3.14159265358979 / 4 }') # a fillet's section / r^2
 
+if [ "$UI_MODIFY_PART" = more ]; then
 # Two 20 mm cubes, at x = 0 (Body1) and x = 30 (Body2).
 cat > "$WORK/cubes.json" << EOF
 [
@@ -78,13 +88,52 @@ cat > "$WORK/arch.json" << EOF
 EOF
 "$CLI" run "$WORK/arch.json" --save "$WORK/arch.mitcad" > "$WORK/cli.log" 2>&1 ||
   { cat "$WORK/cli.log"; ui_fail "mitcad-cli"; }
+fi # UI_MODIFY_PART more
+
+# new_volume "pattern" expected "description" [tolerance]: ui_expect_volume
+# of the log since the mark: the groups share a start, and each begins with
+# the block of 48000 mm3.
+new_volume() {
+  local volume="" i
+  for i in $(seq 1 165); do
+    volume=$(tail -n +$((UI_MARK + 1)) "$UI_LOG" | sed -n "s/.*$1.*/\\1/p" | tail -1)
+    [ -n "$volume" ] && break
+    ui_poll_pause "$i"
+  done
+  [ -n "$volume" ] || ui_fail "$3: no volume logged since the mark"
+  awk -v v="$volume" -v e="$2" -v t="${4:-1e-6}" 'BEGIN { exit !((v - e) ^ 2 < (t * e) ^ 2 + 1e-4) }' ||
+    ui_fail "$3: volume $volume mm3, expected $2"
+  echo "ok   $3: $volume mm3"
+}
+
+# back_to_block Fillet1: undoes up to and with the feature the group added
+# first, so that the block is as the demo made it.
+back_to_block() {
+  local i
+  ui_focus_main
+  for i in $(seq 1 8); do
+    ui_mark
+    ui_step "undo (Ctrl+Z)"                ui_key ctrl+z
+    ui_expect_new "Undo: " "one step undone"
+    if grep -qF "Undo: Add $1" < <(tail -n +$((UI_MARK + 1)) "$UI_LOG"); then
+      echo "ok   $1 taken back: the block again"
+      return
+    fi
+  done
+  ui_fail "no 'Undo: Add $1' in $i undo steps"
+}
 
 ui_start_display
+# No pixel is read here: the view draws without anti-aliasing and turns
+# without animation.
+export MITCAD_VIEWPORT_AA=off
 # Parts built over the origin, beside which an origin plane is clicked:
 # the origin as 100 mm Centered squares (ui_origin_in_millimeters,
 # mitcad#1748).
 ui_origin_in_millimeters
+printf '\n[view]\nanimate=false\n' >> "$UI_CONFIG/Mitcad/Mitcad.conf"
 
+if [ "$UI_MODIFY_PART" = main ]; then
 echo "=== Fillet: two edges picked in a row (mitcad#467)"
 # The keyboard goes to the radius after the first edge (mitcad#338), the
 # Edges input takes the next click in the view, and the radius is typed
@@ -114,29 +163,28 @@ ui_expect_new "Preview Fillet: ok" "previewed"
 ui_wait_idle
 ui_step "OK (Enter)"                       ui_key Return
 ui_expect_new "Added fillet on 2 edge(s)" "fillet on both edges added"
-ui_expect_volume "Body Body1 (F2.b0): volume 48000.000 -> \([0-9.]*\) mm3" \
+new_volume "Body Body1 (F2.b0): volume 48000.000 -> \([0-9.]*\) mm3" \
   "$(awk -v k="$CORNER" 'BEGIN { printf "%.6f", 48000 - k * 9 * (60 + 40) }')" "both edges at radius 3"
-ui_stop_app
+back_to_block Fillet1
 
 echo "=== Fillet and Chamfer sets on the demo block"
-ui_start_app --demo
-ui_step "fit (F6)"                         ui_key F6
 ui_step "fillet (F)"                       ui_key f
+ui_mark
 ui_step "pick the top front edge"          ui_click_pick "edge F2.b0/$TOP_FRONT"
-ui_expect_log "Fillet Edges: 1 edge" "first set's edge"
+ui_expect_new "Fillet Edges: 1 edge" "first set's edge"
 ui_step "radius 2"                         ui_type_in "Panel Fillet input sets.0.radius" "2"
 ui_step "add a set"                        ui_click_logged "Panel Fillet add sets"
 ui_expect_log "Fillet: added sets row 2" "second set"
 ui_expect_log "Panel Fillet input sets.1.edges at" "its inputs shown"
 ui_step "pick the right bottom edge"       ui_click_pick "edge F2.b0/$RIGHT_BOTTOM"
+ui_mark
 ui_step "radius 5"                         ui_type_in "Panel Fillet input sets.1.radius" "5"
-ui_expect_log "Preview Fillet: ok" "previewed"
+ui_expect_new "Preview Fillet: ok" "previewed"
 ui_step "OK (Enter)"                       ui_key Return
 ui_expect_log "Added fillet on 2 edge(s) in 2 sets" "fillet added"
-ui_expect_volume "Body Body1 (F2.b0): volume 48000.000 -> \([0-9.]*\) mm3" \
+new_volume "Body Body1 (F2.b0): volume 48000.000 -> \([0-9.]*\) mm3" \
   "$(awk -v k="$CORNER" 'BEGIN { printf "%.6f", 48000 - k * (4 * 60 + 25 * 40) }')" "two radii"
-ui_step "undo (Ctrl+Z)"                    ui_key ctrl+z
-ui_expect_log "Undo: Add Fillet1" "fillet taken back"
+back_to_block Fillet1
 
 ui_step "chamfer (search)"                 ui_command "Chamfer"
 ui_step "pick the top front edge"          ui_click_pick "edge F2.b0/$TOP_FRONT"
@@ -147,26 +195,33 @@ ui_step "Two Distances"                    ui_choose "Panel Chamfer input sets.1
 ui_step "distance 2"                       ui_type_in "Panel Chamfer input sets.1.distance" "2"
 ui_step "distance 2 is 3"                  ui_type_in "Panel Chamfer input sets.1.distance2" "3"
 ui_expect_log "Preview Chamfer: ok" "previewed"
+ui_mark
 ui_step "OK (Enter)"                       ui_key Return
 ui_expect_log "Added chamfer (Equal Distance) on 2 edge(s) in 2 sets" "chamfer added"
 # 2 * 2 / 2 * 60 and 2 * 3 / 2 * 40.
-ui_expect_volume "Body Body1 (F2.b0): volume 48000.000 -> \([0-9.]*\) mm3" 47760 "two chamfers"
+new_volume "Body Body1 (F2.b0): volume 48000.000 -> \([0-9.]*\) mm3" 47760 "two chamfers"
 ui_step "double-click Chamfer1"            ui_double_click_logged "Timeline Chamfer1"
 ui_expect_log " with Chamfer" "editing Chamfer1"
 ui_expect_log "Chamfer Distance 2: 3 mm" "set two's second distance came from the feature"
+ui_mark
 ui_step "set one 4"                        ui_type_in "Panel Chamfer input sets.0.distance" "4"
-ui_expect_log "Preview Chamfer: ok" "previewed"
+ui_expect_new "Preview Chamfer: ok" "previewed"
 ui_step "OK (Enter)"                       ui_key Return
 ui_expect_log "Edited F" "Chamfer1 edited"
 ui_expect_volume "Body Body1 (F2.b0): volume 47760.000 -> \([0-9.]*\) mm3" 47400 "the first chamfer 4 mm"
-ui_stop_app
+back_to_block Chamfer1
 
-echo "=== Fillet options and chamfer corners (P6)"
+fi # UI_MODIFY_PART main
+
+if [ "$UI_MODIFY_PART" = fillets ]; then
 ui_start_app --demo
 ui_step "fit (F6)"                         ui_key F6
+
+echo "=== Fillet options and chamfer corners (P6)"
 ui_step "fillet (F)"                       ui_key f
+ui_mark
 ui_step "pick the top front edge"          ui_click_pick "edge F2.b0/$TOP_FRONT"
-ui_expect_log "Manipulator Fillet sets.0.radius at" "the radius has a handle"
+ui_expect_new "Manipulator Fillet sets.0.radius at" "the radius has a handle"
 ui_mark
 ui_step "drag the radius handle"           ui_drag_from "Manipulator Fillet sets.0.radius" 30 30
 ui_expect_new "Manipulator Fillet sets.0.radius dragged to" "the handle dragged"
@@ -180,7 +235,7 @@ ui_expect_new "Preview Fillet: ok" "previewed"
 ui_step "OK (Enter)"                       ui_key Return
 # 3 mm on the top (the edge's first face), 6 mm down the front: a quarter
 # ellipse, (1 - pi/4) 3 6 60 (tools/cli/tests/f2_fillet_chamfer.json).
-ui_expect_volume "Body Body1 (F2.b0): volume 48000.000 -> \([0-9.]*\) mm3" 47768.23001647 "asymmetric"
+new_volume "Body Body1 (F2.b0): volume 48000.000 -> \([0-9.]*\) mm3" 47768.23001647 "asymmetric"
 ui_step "double-click Fillet1"             ui_double_click_logged "Timeline Fillet1"
 ui_expect_log " with Fillet" "editing Fillet1"
 ui_expect_log "Fillet Distance 2: 6 mm" "the second distance came from the feature"
@@ -191,9 +246,7 @@ ui_expect_new "Preview Fillet: ok" "previewed"
 ui_step "OK (Enter)"                       ui_key Return
 # Mitcad's quintic: 131/960 of the legs' product, 48000 - 60 * 18 * 131/960.
 ui_expect_volume "Body Body1 (F2.b0): volume 47768.230 -> \([0-9.]*\) mm3" 47852.625 "asymmetric G2"
-ui_step "undo the edit (Ctrl+Z)"           ui_key ctrl+z
-ui_step "undo the fillet (Ctrl+Z)"         ui_key ctrl+z
-ui_expect_log "Undo: Add Fillet1" "back to the block"
+back_to_block Fillet1
 
 ui_step "fillet (F)"                       ui_key f
 ui_step "pick the top front edge"          ui_click_pick "edge F2.b0/$TOP_FRONT"
@@ -207,7 +260,7 @@ ui_mark
 ui_step "6 mm"                             ui_type_in "Panel Fillet input mid.0.radius" "6"
 ui_expect_new "Preview Fillet: ok" "previewed"
 ui_step "OK (Enter)"                       ui_key Return
-ui_expect_volume "Body Body1 (F2.b0): volume 48000.000 -> \([0-9.]*\) mm3" 47239.89 \
+new_volume "Body Body1 (F2.b0): volume 48000.000 -> \([0-9.]*\) mm3" 47239.89 \
   "5 to 10 mm through 6 mm (f2_fillet_chamfer.json)" 1e-5
 ui_mark
 ui_step "press pull (Q)"                   ui_key q
@@ -220,10 +273,8 @@ ui_expect_new "Preview Fillet: ok" "previewed"
 ui_step "OK (Enter)"                       ui_key Return
 ui_expect_new "Edited F" "the fillet edited"
 grep -q "Recompute failed" "$UI_LOG" && ui_fail "a recompute failed"
-ui_stop_app
+back_to_block Fillet1
 
-ui_start_app --demo
-ui_step "fit (F6)"                         ui_key F6
 ui_step "chamfer (search)"                 ui_command "Chamfer"
 ui_step "pick the top front edge"          ui_click_pick "edge F2.b0/$TOP_FRONT"
 ui_step "pick the top right edge"          ui_click_pick "edge F2.b0/E{$TOP|$RIGHT}"
@@ -235,8 +286,8 @@ ui_step "Miter"                            ui_choose "Panel Chamfer input corner
 ui_expect_new "Preview Chamfer: ok" "previewed"
 ui_step "OK (Enter)"                       ui_key Return
 # The bevels meet in a point: 48000 - (240 - 3 * 8/3 + 2).
-ui_expect_volume "Body Body1 (F2.b0): volume 48000.000 -> \([0-9.]*\) mm3" 47766 "miter corner"
-ui_stop_app
+new_volume "Body Body1 (F2.b0): volume 48000.000 -> \([0-9.]*\) mm3" 47766 "miter corner"
+back_to_block Chamfer1
 
 echo "=== Fillet and Chamfer of All Edges (mitcad#793)"
 # rounded_box r: the 60 x 40 x 20 block with every edge rounded at r (the
@@ -271,8 +322,6 @@ body_shown() {
     ui_fail "$1: the Edges input is shown with All Edges on"
   echo "ok   $1: Body shown in place of Edges"
 }
-ui_start_app --demo
-ui_step "fit (F6)"                         ui_key F6
 ui_step "fillet (F)"                       ui_key f
 ui_mark
 ui_step "All Edges"                        ui_click_logged "Panel Fillet input sets.0.all_edges"
@@ -312,9 +361,7 @@ ui_mark
 ui_step "double-click Fillet1 again"       ui_double_click_logged "Timeline Fillet1"
 ui_expect_new "Fillet Body: 1 body [body F2.b0]" "saved as All Edges again"
 ui_step "cancel (Esc)"                     ui_key Escape
-ui_step "undo the edit (Ctrl+Z)"           ui_key ctrl+z
-ui_step "undo the fillet (Ctrl+Z)"         ui_key ctrl+z
-ui_expect_log "Undo: Add Fillet1" "back to the block"
+back_to_block Fillet1
 
 ui_step "chamfer (search)"                 ui_command "Chamfer"
 ui_mark
@@ -343,23 +390,23 @@ tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -E "Chamfer Edges: [0-9]+ (edge|face)
 echo "ok   no list of edges loaded"
 ui_step "cancel (Esc)"                     ui_key Escape
 grep -q "Recompute failed" "$UI_LOG" && ui_fail "a recompute failed"
-ui_stop_app
+back_to_block Chamfer1
 
+fi # UI_MODIFY_PART fillets
+
+if [ "$UI_MODIFY_PART" = main ]; then
 echo "=== Shell"
-ui_start_app --demo
-ui_step "fit (F6)"                         ui_key F6
 ui_step "shell (search)"                   ui_command "Shell"
 ui_step "pick the top face"                ui_click_pick "face F2.b0/$TOP"
 ui_expect_log "Shell Faces/Body: 1 face" "top picked"
 ui_expect_log "Manipulator Shell inside at" "the thickness has an arrow"
 ui_expect_log "Preview Shell: ok" "previewed"
+ui_mark
 ui_step "OK (Enter)"                       ui_key Return
-ui_expect_volume "Body Body1 (F2.b0): volume 48000.000 -> \([0-9.]*\) mm3" 11712 "open box 2 mm thick"
-ui_stop_app
+new_volume "Body Body1 (F2.b0): volume 48000.000 -> \([0-9.]*\) mm3" 11712 "open box 2 mm thick"
+back_to_block Shell1
 
 echo "=== Draft"
-ui_start_app --demo
-ui_step "fit (F6)"                         ui_key F6
 ui_step "draft (search)"                   ui_command "Draft"
 ui_show_origin
 ui_step "pick XY"                          ui_click_logged "Datum xy"
@@ -368,15 +415,14 @@ ui_step "pick the front face"              ui_click_pick "face F2.b0/$FRONT"
 ui_expect_log "Draft Faces: 1 face" "front face picked"
 ui_step "angle 5"                          ui_type_in "Panel Draft input angle" "5"
 ui_expect_log "Preview Draft: ok" "previewed"
+ui_mark
 ui_step "OK (Enter)"                       ui_key Return
 ui_expect_log "Added draft of 1 face(s), angle 5 deg" "draft added"
-ui_expect_volume "Body Body1 (F2.b0): volume 48000.000 -> \([0-9.]*\) mm3" 46950.13603768891 \
+new_volume "Body Body1 (F2.b0): volume 48000.000 -> \([0-9.]*\) mm3" 46950.13603768891 \
   "the front leaning in" 1e-6
-ui_stop_app
+back_to_block Draft1
 
 echo "=== Replace Face, Press Pull, Delete, Split Face"
-ui_start_app --demo
-ui_step "fit (F6)"                         ui_key F6
 ui_step "offset plane (search)"            ui_command "Offset Plane"
 ui_show_origin
 ui_step "pick XY"                          ui_click_logged "Datum xy"
@@ -389,8 +435,9 @@ ui_step "the target input"                 ui_click_logged "Panel Replace Face i
 ui_step "pick Plane1"                      ui_click_logged "Datum F3"
 ui_expect_log "Replace Face Target Faces: 1 plane [plane F3]" "Plane1 the target"
 ui_expect_log "Preview Replace Face: ok" "previewed"
+ui_mark
 ui_step "OK (Enter)"                       ui_key Return
-ui_expect_volume "Body Body1 (F2.b0): volume 48000.000 -> \([0-9.]*\) mm3" 60000 "the top up to z = 25"
+new_volume "Body Body1 (F2.b0): volume 48000.000 -> \([0-9.]*\) mm3" 60000 "the top up to z = 25"
 ui_step "hide Plane1"                      ui_click_logged "Browser eye Root/Construction/Plane1"
 
 ui_step "press pull (Q)"                   ui_key q
@@ -426,8 +473,9 @@ ui_expect_log "Preview Split Face: ok" "previewed"
 ui_step "OK (Enter)"                       ui_key Return
 ui_expect_log "Added split face of 1 face(s)" "the right face split at z = 10"
 grep -q "Recompute failed" "$UI_LOG" && ui_fail "a recompute failed"
-ui_stop_app
+fi # UI_MODIFY_PART main
 
+if [ "$UI_MODIFY_PART" = more ]; then
 echo "=== Replace Face onto a cylinder"
 ui_start_app --open "$WORK/arch.mitcad"
 ui_step "fit (F6)"                         ui_key F6
@@ -572,6 +620,7 @@ ui_expect_new "Appearance Bodies: 1 body [body F2.b0]" "Appearance takes the sel
 ui_step "the picker: Paint - Red"          ui_picker_choose "Panel Appearance input value" "Appearance picker" "Paint - Red"
 ui_step "OK (Enter)"                       ui_key Return
 ui_expect_log "Appearance paint_red for 1 body(ies)" "painted red"
+fi # UI_MODIFY_PART more
 
 grep -q "Recompute failed" "$UI_LOG" && ui_fail "a recompute failed"
 ui_finish "UI modify test"

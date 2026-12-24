@@ -3,11 +3,12 @@
 # a large pattern of holes, a seal, a nozzle, a 90-degree pipe elbow, two
 # pipes and a flow stop (91 items in nine components of its own, one design
 # referred to; mitcad#5112, the twenty-fifth link of the other fallback
-# chain). Diagnosed while its items fall back: the bundle check imports it
-# and prints each item that is not parametric with its note, deviation and
-# trace lines, without failing (`diagnosis:`), so that the causes below are
-# read from its output; the row's `diagnosis:` goes when the items are
-# parametric.
+# chain). Every item is parametric but #50 Revolve1, which is broken in
+# the design itself (below), and the twelve skipped items, which place
+# components and build nothing: the occurrences #0, #6, #23, #26, #33, #42,
+# #59, #64 and #78, the occurrence pattern #37, the component insert #68
+# and the pasted occurrence #89. The row was diagnosed (`diagnosis:`) until
+# the causes were known; what follows is how they were found.
 # In the bundle check of 16.12.2026 (bundle-dev-977): 3 fallback (#50
 # Revolve1, #70 Extrude12, #82 Split1), 1 partial (#83 Plane3, a fixed
 # plane), 13 skipped; the stored bodies replaced the replay at its end.
@@ -37,8 +38,12 @@
 # revolve's own time (the old chord between the arc's ends, the arc and
 # the hole) is the bridged loop the replay turns already: its notch below
 # the chord turns into the socket's material, and the result is the same
-# 47926 mm3, not the file's; #50 stays a fallback until the owner decides
-# about a stored result off its sketch's place. Its note said only a
+# 47926 mm3, not the file's. The item is broken in the original
+# application too (the owner, 22.12.2026): the stored result is a leftover
+# from before the notch, which no current definition gives. The import keeps
+# it, and its note says that the item is broken in the design itself
+# (`broken in the design:`, `opened` in core/import-replay/src/profiles.rs).
+# Its note said only a
 # guessed axis' failure ("the axis is perpendicular to the sketch plane");
 # it now begins with the decoded definition's miss.
 # #81 Plane2 (an angle plane, +45 degrees) keeps in its plane object no
@@ -117,10 +122,23 @@
 # replay passing within the tolerance of it means the dished face has a
 # hole there (the tank's outlet). Such a point now moves onto the face
 # (`out_of_sphere_hole` in `core/f3d-names/src/surface.rs`), and the
-# trace names the faces of that component nearest to the point (to be
-# confirmed by the next diagnosis: the extent's face found, the extrusion
-# up to it).
-parametric: #1,#2,#3,#4,#5,#7,#8,#9,#10,#11,#12,#13,#14,#15,#16,#17,#18,#19,#20,#21,#22,#24,#25,#27,#28,#29,#30,#31,#32,#34,#35,#36,#38,#39,#40,#41,#43,#44,#45,#46,#47,#48,#49,#50,#51,#52,#53,#54,#55,#56,#57,#58,#60,#61,#62,#63,#65,#66,#67,#69,#70,#71,#72,#73,#74,#75,#76,#77,#79,#80,#81,#82,#83,#84,#85,#86,#87,#88,#90
+# trace names the faces of that component nearest to the point.
+# In the bundle checks of 23.12.2026 (bundle-dev-1227 and the one before)
+# #70 is parametric and verified by its first definition, the profiles as
+# decoded up to the dished face, every input read (15.9 s).
+# The face difference of 8: #70's new walls run on in the planes of the
+# plate's own hole walls. The file keeps the new pieces as faces of their
+# own there (four of 86.603 mm2, four of 3.301 mm2), its older walls lying
+# about 1e-6 mm off them, where MitCad's join makes one face of each pair:
+# 4593 faces against 4601 after #70, the areas and volumes the same. The
+# splits #82 and the one after it leave four of them in each of two of the
+# plate's quarters (1168 against 1172 faces, 1174 against 1178). Every
+# stored body's volume is within 3.9e-6 (relative) of the replay's; the
+# plate's quarters, of over 300 faces, are held by it alone.
+parametric: #1,#2,#3,#4,#5,#7,#8,#9,#10,#11,#12,#13,#14,#15,#16,#17,#18,#19,#20,#21,#22,#24,#25,#27,#28,#29,#30,#31,#32,#34,#35,#36,#38,#39,#40,#41,#43,#44,#45,#46,#47,#48,#49,#51,#52,#53,#54,#55,#56,#57,#58,#60,#61,#62,#63,#65,#66,#67,#69,#70,#71,#72,#73,#74,#75,#76,#77,#79,#80,#81,#82,#83,#84,#85,#86,#87,#88,#90
 inferred: #31,#35,#45
+broken in the design: #50
 check time: 482
-diagnosis: items fall back (Revolve1, Extrude12); Revolve1 waits for a decision, Extrude12's extent face (a dished face's point off its hole) is being read from the diagnosis (mitcad#5112)
+volume tolerance: 1e-5
+face difference: 8
+own test: up to 251 s in the bundle checks of 22.12.2026 (mitcad#6060)

@@ -34,6 +34,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
+use super::components::{followed_link, normalized};
 use super::{Document, ModelError, invalid};
 use crate::features::{FeatureDef, FeatureEntry, SketchPlane};
 use crate::ids::{BodyUid, ComponentUid, FeatureUid, OccurrenceUid};
@@ -483,6 +484,29 @@ impl<K: Kernel> Document<K> {
                 _ => DependencyNode::Occurrence(uid),
             }
         };
+        // A projection linked to the assembly records the assembly's file
+        // by its path from this design's folder (`../holder.mitcad` from a
+        // subfolder of the project), the mode names it by its file's name:
+        // one assembly, one node (mitcad#5799). A projection that links to
+        // another assembly keeps its own.
+        let base = self.source_directory();
+        let around_file = self
+            .in_place_links
+            .as_ref()
+            .and_then(|links| links.file.as_deref())
+            .map(|file| {
+                normalized(&std::path::absolute(file).unwrap_or_else(|_| file.to_path_buf()))
+            });
+        let assembly_node = |recorded: &str| -> DependencyNode {
+            match (&around_node, &around_file) {
+                (Some(node), Some(file))
+                    if followed_link(recorded, base.as_deref()).is_ok_and(|p| &p == file) =>
+                {
+                    node.clone()
+                }
+                _ => DependencyNode::Assembly(recorded.to_owned()),
+            }
+        };
         let mut edges = Edges::default();
         for entry in state.features.iter().skip(leading) {
             let child = DependencyNode::Feature(entry.uid);
@@ -538,7 +562,7 @@ impl<K: Kernel> Document<K> {
                 // design edited in place.
                 for projection in &sketch.assembly_projections {
                     edges.add(
-                        DependencyNode::Assembly(projection.assembly.clone()),
+                        assembly_node(&projection.assembly),
                         child.clone(),
                         DependencyReason::AssemblyProjection,
                     );

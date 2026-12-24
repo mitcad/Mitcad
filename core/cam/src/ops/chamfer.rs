@@ -714,3 +714,8 @@ mod tests;
 #[cfg(test)]
 #[path = "chamfer_slope_tests.rs"]
 mod slope_tests;
+
+// The deburring case of mitcad#5828: a block with a hole.
+#[cfg(test)]
+#[path = "chamfer_1321_tests.rs"]
+mod deburr_tests;

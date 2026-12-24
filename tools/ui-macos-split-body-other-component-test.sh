@@ -24,7 +24,6 @@ fi
 cli=$2
 ui_init "$1" "${3:-ui-macos-split-body-other-component}"
 export MITCAD_TEST_WORK=$UI_OUT/files
-export MITCAD_TEST_STEP_MS=100
 mkdir -p "$MITCAD_TEST_WORK"
 "$cli" run "$here/ui-scripts/split-body-other-component.json" \
   --save "$MITCAD_TEST_WORK/split-body-other-component.mitcad" \

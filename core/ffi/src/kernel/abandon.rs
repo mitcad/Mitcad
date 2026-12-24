@@ -42,7 +42,16 @@
 //!   ([`abandonable_on_cancel`]), never at the time limit: a tapered outline
 //!   of hundreds of segments whose walls meet takes minutes, longer than
 //!   the limit, and still computes (mitcad#2881). Untapered ones run on the
-//!   evaluation's thread as before.
+//!   evaluation's thread as before;
+//! - booleans ([`abandonable_boolean`], mitcad#6181): Join, Cut and
+//!   Intersect (also within a tolerance), unions, the joins of near copies
+//!   and of copied pieces, and the material a change removed. OCCT's
+//!   boolean asks its range before each pair of faces, not while one pair
+//!   is intersected nor in every step between, and the face merge, the
+//!   naming and the checker after it have none: a cut of two bodies of 139
+//!   faces up to 0.006 mm apart ran 110 s where it was to stop after 4 s.
+//!   They are given up on a cancel only, never at the time limit: one of
+//!   large bodies takes minutes and still computes.
 //!
 //! Calls that go on past a cancel ([`continued_section`], mitcad#4163): the
 //! section of a body for the sketch's section snaps, read in the background
@@ -115,6 +124,15 @@ pub fn abandonable_on_cancel<T: Send + 'static>(
     mitcad_model::abandon::abandonable_on_cancel(Occt, call)
 }
 
+/// As [`abandonable_on_cancel`], for a boolean (mitcad#6181,
+/// `mitcad_model::abandon::abandonable_boolean`): under a monitor cancelled
+/// already it is not started.
+pub fn abandonable_boolean<T: Send + 'static>(
+    call: impl FnOnce() -> Result<T, KernelError> + Send + 'static,
+) -> Result<T, KernelError> {
+    mitcad_model::abandon::abandonable_boolean(Occt, call)
+}
+
 /// The sections of bodies left running by sketch section reads that a
 /// cancel stopped, or returned and not taken yet, of every document (the
 /// keys' readers keep them apart).
@@ -155,5 +173,9 @@ pub mod bridge {
 
     pub fn set_test_kernel_hang(seconds: f64) {
         abandon::set_test_hang(duration(seconds));
+    }
+
+    pub fn set_test_boolean_hang(seconds: f64) {
+        abandon::set_test_boolean_hang(duration(seconds));
     }
 }

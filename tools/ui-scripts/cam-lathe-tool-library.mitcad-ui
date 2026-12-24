@@ -1,0 +1,64 @@
+# SPDX-License-Identifier: MIT
+# Lathe tools in the standard tool libraries (run by
+# tools/ui-cam-lathe-tool-library-test.sh without a design; its library
+# folder has one lathe, "Plain lathe", 8 stations, no live tools).
+wait-idle
+
+# 1. Turning (metric) in the Libraries window.
+mark
+command tools.cam_tool_library
+focus-dialog '^Libraries$'
+focus-widget camToolLibraryTree
+type 'Turning'
+wait-log '^CAM tool library shows: library user mitcad-turning-metric, 86 tools$'
+
+# 2. A left hand turning tool, its insert on its holder drawn: a copy of it.
+focus-widget camToolLibrarySearch
+type 'PCLNL 2525'
+focus-widget camToolLibraryTable
+key Home
+expect-widget-property camToolInsertPicture visible true
+expect-widget-property camToolPicture visible false
+mark
+button '.*' camToolLibraryDuplicate
+wait-log '^CAM tool library: Duplicated 1 tool'
+
+# 3. The copy (selected) edited: another insert code, its radius follows.
+mark
+button '.*' camToolLibraryEditTool
+focus-dialog '^Edit Tool$'
+wait-log '^CAM tool dialog: milling kinds: .*router, turning, boring, grooving, parting, threading$'
+focus-widget camToolEditorTabs
+key Right
+focus-widget camToolInsertCode
+key Ctrl+a
+type 'CNMG 120412'
+button '^OK$'
+wait-log '^CAM tool library: Changed PCLNL 2525M12 CNMG 120408 \(copy\): now version 2'
+
+# 4. Into the lathe's crib, at the first station.
+mark
+focus-dialog '^Libraries$'
+button '.*' camToolLibraryAddToCrib
+popup 'Plain lathe'
+focus-dialog '^Add to Crib$'
+button '^OK$'
+wait-log '^CAM tool library: Added to Plain lathe: T1 '
+
+# 5. A drill too, in a static holder; its own picture.
+mark
+focus-dialog '^Libraries$'
+focus-widget camToolLibrarySearch
+key Ctrl+a
+type '20 mm U-drill'
+focus-widget camToolLibraryTable
+key Home
+expect-widget-property camToolPicture visible true
+expect-widget-property camToolInsertPicture visible false
+button '.*' camToolLibraryAddToCrib
+popup 'Plain lathe'
+focus-dialog '^Add to Crib$'
+button '^OK$'
+wait-log '^CAM tool library: Added to Plain lathe: T2 20 mm U-drill 2xD'
+focus-dialog '^Libraries$'
+key Escape

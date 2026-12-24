@@ -83,8 +83,12 @@ mod clips;
 // (mitcad#4877).
 mod mleader_older;
 
+// The data storage section of R2013 and later: the regions' bodies
+// (mitcad#5251, mitcad#5369).
+mod data_storage;
+
 pub use dimension::{dimension_groups, dstyle_xdata};
-pub use versions::{DxfVersion, LeftOut, in_version, nearest_index};
+pub use versions::{DxfVersion, LeftOut, in_version, nearest_index, regions_left_out};
 // Write Block: a block, objects or the drawing with what they use
 // (mitcad#5223).
 mod wblock;
@@ -615,6 +619,9 @@ pub(crate) struct W<'a> {
     /// Raw objects left out (representations no longer there, objects
     /// whose owner is gone).
     dropped: HashSet<Handle>,
+    /// The drawing's handles, when it has a block's draw order (its
+    /// erased entities are left out of it, mitcad#6406).
+    drawn: HashSet<Handle>,
     /// What is set in kept context data objects.
     context_patches: HashMap<Handle, annotative::ContextPatch>,
     /// Layouts of the file renamed, by their `LAYOUT` objects.
@@ -652,6 +659,12 @@ pub(crate) struct W<'a> {
     /// The `IMAGEDEF_REACTOR`s made for images without one of the file
     /// (mitcad#5219): image → (reactor, image definition).
     image_reactors: HashMap<Handle, (Handle, Handle)>,
+    /// The bodies for the data storage section (R2013 on, mitcad#5251),
+    /// by their entities' handles.
+    asm_data: BTreeMap<Handle, Vec<u8>>,
+    /// The multiline text being written with its linked column texts
+    /// (R2007 to R2013, mitcad#5249): its handle and theirs.
+    linking: Option<(Handle, Vec<Handle>)>,
 }
 
 impl<'a> W<'a> {
@@ -683,6 +696,7 @@ impl<'a> W<'a> {
             made: Vec::new(),
             dict_adds: HashMap::new(),
             dropped: HashSet::new(),
+            drawn: HashSet::new(),
             context_patches: HashMap::new(),
             layout_names: HashMap::new(),
             layout_papers: HashMap::new(),
@@ -698,6 +712,8 @@ impl<'a> W<'a> {
             plot_style: Handle::NONE,
             var_values: HashMap::new(),
             image_reactors: HashMap::new(),
+            asm_data: BTreeMap::new(),
+            linking: None,
         };
         w.sort_raw();
         w.plan_orphans();
@@ -1028,11 +1044,13 @@ impl<'a> W<'a> {
         let blocks = self.blocks_section();
         let entities = self.entities_section();
         let objects = self.objects_section();
+        // The bodies of the blocks' and spaces' regions (mitcad#5251).
+        let data_storage = self.data_storage_section();
         let tables = self.tables_section();
         let classes = self.classes_section();
         let header = self.header_section();
         let mut out = header;
-        for part in [classes, tables, blocks, entities, objects] {
+        for part in [classes, tables, blocks, entities, objects, data_storage] {
             out.push_str(&part);
         }
         out.push_str("  0\nEOF\n");
@@ -1460,6 +1478,9 @@ fn class_of(kind: &str) -> Option<(&'static str, bool)> {
         "ACDBPLACEHOLDER" => ("AcDbPlaceHolder", false),
         "DICTIONARYVAR" => ("AcDbDictionaryVar", false),
         "SPATIAL_FILTER" => ("AcDbSpatialFilter", false),
+        // mitcad#6406.
+        "SORTENTSTABLE" => ("AcDbSortentsTable", false),
+        "PLOTSETTINGS" => ("AcDbPlotSettings", false),
         _ => return None,
     })
 }

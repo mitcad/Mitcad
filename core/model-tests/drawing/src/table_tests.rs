@@ -878,12 +878,17 @@ fn grouping_subject_own_bodies_keeps_ancestor_material_and_placement_balloon_ide
     )["annotation"]
         .as_u64()
         .unwrap();
-    assert_eq!(annotation(&doc, list)["label"], "1 Body1 x1; 2 Body2 x1");
+    // The first box is OwnBodies, named after its component, the second
+    // Body1 (mitcad#5791).
+    assert_eq!(
+        annotation(&doc, list)["label"],
+        "1 Body1 x1; 2 OwnBodies x1"
+    );
     command(
         &mut doc,
         json!({"cmd": "set_body_material", "uid": "F1.b0", "material": null}),
     );
-    assert_eq!(annotation(&doc, list)["label"], "1 Body1 x2");
+    assert_eq!(annotation(&doc, list)["label"], "1 OwnBodies x2");
 }
 
 #[test]

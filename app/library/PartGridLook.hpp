@@ -27,6 +27,7 @@
 // list's whole width, and its current row has no square focus frame.
 
 #include <QColor>
+#include <QImage>
 #include <QPalette>
 #include <QRect>
 #include <QSize>
@@ -65,6 +66,11 @@ QBoxLayout* makeSearchRows(QLabel* label, QLineEdit* search, QWidget* filters);
 // A filter added to the filters' row made by makeSearchRows, after the
 // ones before it.
 void addSearchFilter(QWidget* filters, QWidget* filter);
+
+// A filter on a row of its own under the filters (Insert from Library's
+// "Show Pro and Enterprise libraries", mitcad#6093), in the layout
+// makeSearchRows made: beside the others it would widen the window.
+void addSearchFilterRow(QBoxLayout* rows, QWidget* filter);
 
 // The search field's smallest width: room for about 18 characters and its
 // clear button.
@@ -106,6 +112,25 @@ constexpr int kDefaultTileSize = 96;
 // at the top, two lines of the name and the sizes' line.
 QSize tileBox(int size, const QFontMetrics& metrics);
 
+// In the tile `tile` of pictures `size` points wide: the picture, and the
+// star in its upper right corner.
+QRect tileImageRect(const QRect& tile, int size);
+QRect tileStarRect(const QRect& tile, int size);
+
+// The badge of a library for subscribers (mitcad#6093): its word ("Pro",
+// "Enterprise") small in an outlined box, without a color of its own, on a
+// fill of its own so that it reads over any picture. In a tile it starts at
+// the tile's left side, level with the picture's top (tileLevelRect), clear
+// of the star at every tile size; `font` is the tile's.
+QSize levelBadgeSize(const QString& word, const QFont& font);
+QRect tileLevelRect(const QRect& tile, int size, const QString& word, const QFont& font);
+void paintLevelBadge(QPainter* painter, const QRect& badge, const QString& word, const QFont& font,
+                     const QPalette& palette);
+// The details' picture `width` points wide with the badge in its upper left
+// corner, at `ratio` pixels to a point; the badge alone without a picture.
+QImage pictureWithLevel(const QImage& picture, int width, const QString& word, const QFont& font,
+                        const QPalette& palette, qreal ratio);
+
 // The width a tile's name and sizes are written in: the picture's width and
 // a little more, and at least about 17 characters of `metrics`' font, so
 // that a larger text size keeps the names' words whole.
@@ -126,5 +151,21 @@ void paintNoPicture(QPainter* painter, const QRect& image);
 // A tile's picture area `image` while its picture is read: a faint rounded
 // square, without an icon.
 void paintLoadingPicture(QPainter* painter, const QRect& image);
+
+// A design's stored picture as a tile and the hover show it (mitcad#5851).
+// A library's picture is stored opaque, laid over the light tile colour of
+// the library's pictures (sRGB 246, 247, 249) or white, which glared as a
+// bright square on the dark theme's tile. Here that plain light background
+// is made see-through, so that the design sits on the tile's own background
+// on both themes (and on a selected tile's band): the background is the
+// colour of the picture's top left pixel when that is light and nearly grey
+// and at least half of the border is it; its regions that reach the border,
+// and openings of it enclosed by the design (a baseplate's cells) of at
+// least a few pixels, are see-through, a smaller spot (a highlight) is the
+// design's own. The design's edge pixels beside them are unmixed from the
+// background (their coverage from the design's colour next to them), so
+// that no light fringe stays. A picture that is see-through already, or
+// whose background is not plain and light, is returned as it is.
+QImage pictureOnTile(const QImage& stored);
 
 } // namespace mitcad

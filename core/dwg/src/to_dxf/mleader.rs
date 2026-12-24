@@ -11,8 +11,8 @@
 //!
 //! A multileader's annotative context data object
 //! (`ACDB_MLEADEROBJECTCONTEXTDATA_CLASS`, mitcad#4877): its
-//! `AcDbObjectContextData` part (its version, 70, a bit that it is in the
-//! file, its default flag, 290), its `AcDbAnnotScaleObjectContextData`
+//! `AcDbObjectContextData` part (its version, 70, its default flag,
+//! 290), its `AcDbAnnotScaleObjectContextData`
 //! part (its scale, 340) and then the multileader's context data at that
 //! scale: the same fields with the same groups, without the outer
 //! `CONTEXT_DATA{` markers.
@@ -20,33 +20,8 @@
 use crate::{DwgError, Version};
 
 use super::entities::count;
-use super::frame::Obj;
+use super::frame::{Obj, cmc};
 use super::{G, Item};
-
-/// CMC as a multileader's colors need it: from R2004 on the method byte
-/// of the color value decides (by layer, by block, an index, a true
-/// color), since a file may leave the index before it 0 (mitcad#4877).
-fn cmc(o: &mut Obj) -> Result<(i16, Option<u32>), DwgError> {
-    let index = o.data.bs()?;
-    if o.v < Version::R2004 {
-        return Ok((index, None));
-    }
-    let value = o.data.bl()? as u32;
-    let flags = o.data.rc()?;
-    if flags & 1 != 0 {
-        o.text()?;
-    }
-    if flags & 2 != 0 {
-        o.text()?;
-    }
-    Ok(match value >> 24 {
-        0xC0 => (256, None),
-        0xC1 => (0, None),
-        0xC2 => (index, Some(value)),
-        0xC3 => ((value & 0xff) as i16, None),
-        _ => (index, None),
-    })
-}
 
 /// A color as a whole number group (DXF writes a multileader's colors
 /// as one 32-bit value: the method in the high byte, then the color).
@@ -344,13 +319,17 @@ pub(super) fn mleader(o: &mut Obj, item: &mut Item) -> Result<(), DwgError> {
     g.r(43, block_rotation);
     g.i(176, i64::from(connection));
     g.i(293, i64::from(annotative));
-    let arrows = o.data.bl()?;
-    let arrows = count(o, arrows, 1)?;
-    for _ in 0..arrows {
-        let default = o.data.bit()?;
-        let head = o.h()?;
-        g.i(94, i64::from(default));
-        g.h(345, head);
+    // Up to R2007 a list of arrow heads (mitcad#4877: from R2010 on each
+    // leader line has its own, and the specification gives no list).
+    if v < Version::R2010 {
+        let arrows = o.data.bl()?;
+        let arrows = count(o, arrows, 1)?;
+        for _ in 0..arrows {
+            let default = o.data.bit()?;
+            let head = o.h()?;
+            g.i(94, i64::from(default));
+            g.h(345, head);
+        }
     }
     let labels = o.data.bl()?;
     let labels = count(o, labels, 4)?;
@@ -510,19 +489,14 @@ pub(super) fn style(o: &mut Obj, g: &mut G) -> Result<(), DwgError> {
 
 /// A multileader's annotative context data object
 /// (`ACDB_MLEADEROBJECTCONTEXTDATA_CLASS`): its version, default flag and
-/// scale, then the context data's fields (mitcad#4877). One whose bit of
-/// being in the file is clear is refused (kept as stored: the writer
-/// writes the bit set), as is one with fields left past the layout read.
+/// scale, then the context data's fields (mitcad#4877). The version is
+/// followed by the default flag alone, as in the context data of the other
+/// kinds in the drawings read. One with fields left past the layout read
+/// is refused (kept as stored).
 pub(super) fn context_data(o: &mut Obj, g: &mut G) -> Result<(), DwgError> {
     let d = &mut o.data;
     let version = d.bs()?;
-    let in_file = d.bit()?;
     let default = d.bit()?;
-    if !in_file {
-        return Err(DwgError::Unsupported(
-            "a multileader's context data not in the file".to_string(),
-        ));
-    }
     g.s(100, "AcDbObjectContextData");
     g.i(70, i64::from(version));
     g.i(290, i64::from(default));

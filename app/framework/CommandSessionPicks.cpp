@@ -240,9 +240,9 @@ void CommandSession::dropParameterPicker() {
   }
 }
 
-void CommandSession::insertParameter(const QString& name) {
+bool CommandSession::insertParameter(const QString& name) {
   if (m_done || m_pickTarget.isEmpty() || m_presenter == nullptr) {
-    return;
+    return false;
   }
   m_inserting = true;
   const bool inserted = m_presenter->insertIntoValue(m_pickTarget, name);
@@ -250,6 +250,23 @@ void CommandSession::insertParameter(const QString& name) {
   if (!inserted) {
     qDebug().noquote() << QStringLiteral("%1: %2 not inserted, %3 is not shown").arg(m_def.name, name, m_pickTarget);
   }
+  return inserted;
+}
+
+QString CommandSession::parameterPickField() const {
+  // The labels are shown for the field (or would be, over no other
+  // sketch): the same rule as theirs (mitcad#587, mitcad#467, mitcad#4699).
+  if (m_done || m_pickTarget.isEmpty() || m_picker.isNull() || labelsHeld()) {
+    return QString();
+  }
+  return m_pickTarget;
+}
+
+bool CommandSession::insertPickedParameter(const QString& name) {
+  if (parameterPickField().isEmpty()) {
+    return false;
+  }
+  return insertParameter(name);
 }
 
 void CommandSession::describeParameter(const QString& key, const QString& rename, const QString& text,

@@ -5,7 +5,7 @@
 //! - A part comes in as one base feature: the bodies its configuration
 //!   keeps (the active one, or `configuration`), read from their XT data
 //!   (`mitcad_sldprt`, `mitcad_xt`) and built by OCCT as the other
-//!   readers' bodies are (`build_brep_body`), with the colours the file
+//!   readers' bodies are (`build_brep_body_walked`), with the colours the file
 //!   gives them and their faces.
 //! - An assembly's components come from its instance tree: each part file
 //!   in each configuration is a component of its own (imported once, its
@@ -46,7 +46,9 @@ use mitcad_sldprt::{AssemblyFile, DocKind, InstanceTree, PartFile};
 use crate::Document;
 use crate::brep_import::{Source, neutral_to_ffi};
 use crate::kernel::abandon::abandonable;
-use crate::kernel::exchange::ffi::{build_brep_body, catch_occt_crashes};
+use crate::kernel::exchange::ffi::{
+    BodyWalks, body_walks, build_brep_body_walked, catch_occt_crashes,
+};
 use crate::kernel::shape::ffi::new_shape_list;
 use crate::kernel::{OcctKernel, Shape};
 
@@ -95,19 +97,19 @@ const MAX_INDEXED: usize = 500_000;
 const BOX_TOLERANCE: f64 = 0.01;
 const MIN_TOLERANCE: f64 = 0.05;
 
-fn file_name(path: &Path) -> String {
+pub(crate) fn file_name(path: &Path) -> String {
     path.file_name().map_or_else(
         || path.display().to_string(),
         |n| n.to_string_lossy().into_owned(),
     )
 }
 
-fn stem(path: &Path) -> String {
+pub(crate) fn stem(path: &Path) -> String {
     path.file_stem()
         .map_or_else(|| file_name(path), |n| n.to_string_lossy().into_owned())
 }
 
-type Bounds = ([f64; 3], [f64; 3]);
+pub(crate) type Bounds = ([f64; 3], [f64; 3]);
 
 fn union(a: Option<Bounds>, b: Bounds) -> Bounds {
     match a {
@@ -129,7 +131,7 @@ fn holds(outer: Bounds, inner: Bounds) -> bool {
     (0..3).all(|k| inner.0[k] >= outer.0[k] - tol && inner.1[k] <= outer.1[k] + tol)
 }
 
-fn bounds_value(b: Option<Bounds>) -> Value {
+pub(crate) fn bounds_value(b: Option<Bounds>) -> Value {
     b.map_or(Value::Null, |(lo, hi)| json!({"min": lo, "max": hi}))
 }
 
@@ -172,6 +174,9 @@ struct BuiltPart {
     /// The bodies as read, for the feature history's stored faces (read
     /// once: a large partition takes long to convert, mitcad#2930).
     read: mitcad_sldprt::PartBodies,
+    /// The bodies' walks, for the body its history starts from (mostly the
+    /// same faces; mitcad#6072).
+    walks: SharedPtr<BodyWalks>,
 }
 
 /// The most common colour of a body's faces, when every face has one.
@@ -244,16 +249,99 @@ fn build_part_in(
         history: false,
         history_step: 0,
     };
+    let names = numbered_names(&stem(path), read.bodies.len());
+    let BuiltBodies {
+        bodies,
+        values,
+        outcomes,
+        warnings: build_warnings,
+        bounds,
+        solid_bounds,
+        probes,
+        walks,
+    } = build_xt_bodies(&source, &read.bodies, &names);
+    warnings.extend(build_warnings);
+    let report = json!({
+        "container": part.container.kind.name(),
+        "version": part.container.version(),
+        "configurations": part.configurations.iter().map(|c| json!({"name": c.name, "id": c.id, "active": c.active})).collect::<Vec<_>>(),
+        "configuration": chosen.name,
+        "source": read.source.name(),
+        "transmits": read.transmits.iter().map(|t| json!({
+            "stream": t.stream, "modeller_version": t.modeller_version, "schema": t.schema,
+            "nodes": t.nodes, "bodies": t.bodies,
+        })).collect::<Vec<_>>(),
+        "bodies": values,
+    });
+    Ok(BuiltPart {
+        configuration: Some(chosen.name),
+        bodies,
+        bounds,
+        solid_bounds,
+        report,
+        outcomes,
+        warnings,
+        probes,
+        read,
+        walks,
+    })
+}
+
+/// A file's stem as its bodies' names: the stem alone for one body, else
+/// numbered (`<stem> 1`, `<stem> 2`, …).
+pub(crate) fn numbered_names(stem: &str, count: usize) -> Vec<String> {
+    (0..count)
+        .map(|i| {
+            if count == 1 {
+                stem.to_owned()
+            } else {
+                format!("{stem} {}", i + 1)
+            }
+        })
+        .collect()
+}
+
+/// Bodies read from XT data, built (the `.sldprt` and the XT imports).
+pub(crate) struct BuiltBodies {
+    /// The bodies built, with their names and colours.
+    pub bodies: Vec<ImportBody<SharedPtr<Shape>>>,
+    /// Each read body's report row (built or not).
+    pub values: Vec<Value>,
+    pub outcomes: BTreeMap<BodyOutcome, usize>,
+    /// A body whose build was given up, in words.
+    pub warnings: Vec<String>,
+    /// The built bodies' box (mm).
+    pub bounds: Option<Bounds>,
+    /// The built solid bodies' box (mm).
+    pub solid_bounds: Option<Bounds>,
+    /// The built bodies' stored faces with ids (the mates' face records).
+    pub probes: Vec<mitcad_import_sldprt::mates::StoredProbe>,
+    /// What the builds gave the edges of the free-form faces, for the
+    /// builds of the part's other bodies (mitcad#6072).
+    pub walks: SharedPtr<BodyWalks>,
+}
+
+/// Builds XT bodies with OCCT, each named by `names` (by position): each
+/// body's build on a thread of its own under the kernel's time limit, the
+/// built body checked (solid and valid, its box holding its own geometry),
+/// its colour and its faces' colours taken; a report row for every body.
+pub(crate) fn build_xt_bodies(
+    source: &Source,
+    read: &[mitcad_xt::XtBody],
+    names: &[String],
+) -> BuiltBodies {
     let mut bodies = Vec::new();
     let mut probes = Vec::new();
     let mut values = Vec::new();
+    let mut warnings = Vec::new();
     let mut outcomes: BTreeMap<BodyOutcome, usize> = BTreeMap::new();
     let mut bounds = None;
     let mut solid_bounds = None;
-    let total = read.bodies.len();
-    for (i, xb) in read.bodies.iter().enumerate() {
+    let total = read.len();
+    let walks = body_walks();
+    for (i, xb) in read.iter().enumerate() {
         let data = neutral_to_ffi(
-            &source,
+            source,
             xb.node,
             true,
             &xb.body,
@@ -265,17 +353,17 @@ fn build_part_in(
             i + 1,
             xb.body.faces.len()
         ));
-        let name = if total == 1 {
-            stem(path)
-        } else {
-            format!("{} {}", stem(path), i + 1)
-        };
+        let name = names
+            .get(i)
+            .cloned()
+            .unwrap_or_else(|| format!("Body {}", i + 1));
         // The build on a thread of its own, given up after the kernel's
         // time limit (a body whose build does not return must not hold the
         // import).
+        let known = walks.clone();
         let built = abandonable(move || {
             let mut list = new_shape_list();
-            let r = build_brep_body(&data, list.pin_mut());
+            let r = build_brep_body_walked(&data, &known, list.pin_mut());
             let shape = (r.built && r.faces > 0).then(|| list.at(list.size() - 1));
             Ok((r, shape))
         });
@@ -388,6 +476,10 @@ fn build_part_in(
         } else {
             Vec::new()
         };
+        // The colours it came in with (mitcad#5979): the body's, and how
+        // many faces have one of their own.
+        value["colour"] = json!(colour);
+        value["coloured_faces"] = json!(face_colors.len());
         values.push(value);
         probes.extend(mitcad_import_sldprt::mates::probes(&xb.body, &xb.face_ids));
         bodies.push(ImportBody {
@@ -397,29 +489,16 @@ fn build_part_in(
             face_colors,
         });
     }
-    let report = json!({
-        "container": part.container.kind.name(),
-        "version": part.container.version(),
-        "configurations": part.configurations.iter().map(|c| json!({"name": c.name, "id": c.id, "active": c.active})).collect::<Vec<_>>(),
-        "configuration": chosen.name,
-        "source": read.source.name(),
-        "transmits": read.transmits.iter().map(|t| json!({
-            "stream": t.stream, "modeller_version": t.modeller_version, "schema": t.schema,
-            "nodes": t.nodes, "bodies": t.bodies,
-        })).collect::<Vec<_>>(),
-        "bodies": values,
-    });
-    Ok(BuiltPart {
-        configuration: Some(chosen.name),
+    BuiltBodies {
         bodies,
-        bounds,
-        solid_bounds,
-        report,
+        values,
         outcomes,
         warnings,
+        bounds,
+        solid_bounds,
         probes,
-        read,
-    })
+        walks,
+    }
 }
 
 /// How a referenced file was found.
@@ -1028,7 +1107,13 @@ impl Document {
         let configuration = built.configuration.as_deref();
         trace(&format!("{name}: {body_count} stored bodies built"));
         let (replayed, history) = if !options.no_history {
-            self.replay_sldprt_history(path, configuration, &built.bodies, &built.read, &label)
+            self.replay_sldprt_history(
+                path,
+                configuration,
+                &built.bodies,
+                (&built.read, &built.walks),
+                &label,
+            )
         } else {
             (false, Value::Null)
         };

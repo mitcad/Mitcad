@@ -1705,6 +1705,7 @@ impl SketchEdit<'_> {
             a: Ref::Point(origin),
             b: Ref::Point(p),
             signed: at[0].abs() <= run.tol,
+            reversed: false,
         };
         if self.try_dimension(run, kind, text, [0.0, -1.0])? {
             run.rows[0] += 1;
@@ -1714,6 +1715,7 @@ impl SketchEdit<'_> {
             a: Ref::Point(origin),
             b: Ref::Point(p),
             signed: at[1].abs() <= run.tol,
+            reversed: false,
         };
         if self.try_dimension(run, kind, text, [-1.0, 0.0])? {
             run.rows[1] += 1;

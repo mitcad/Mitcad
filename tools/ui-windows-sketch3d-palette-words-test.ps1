@@ -36,6 +36,7 @@ Ui-ExpectLog '| shown: Reference curve 1 (an edge of Box1); included in 3D' 'the
 Ui-ExpectLog '3D sketch palette hover: c' 'the pointer over the row was logged'
 Ui-ExpectLog 'Notice hover highlighted: 3D Sketch Palette: sketch_curve ' 'the row''s reference curve and its edge were painted'
 Ui-ExpectLog '3D sketch palette hover: none' 'leaving the row ended it'
+Ui-ExpectLog 'Preference page sketch opened' 'the palette''s settings button opened Preferences > Sketch'
 Ui-ExpectLog 'TestDriver: done' 'the rows are words and paint what they name'
 Ui-StopApp
 Write-Host 'PASS: The 3D Sketch Palette''s rows are words and paint what they name'

@@ -154,7 +154,9 @@ AnnotationsWindow::AnnotationsWindow(QWidget* parent) : QDialog(parent) {
 
   // A selected row is the accent's band, not the style's square highlight
   // (mitcad#5620).
-  m_table = new BandTableWidget(0, kColumns, this);
+  auto* table = new BandTableWidget(0, kColumns, this);
+  table->setSpaceAction([this] { toggleSelectedShown(); });
+  m_table = table;
   m_table->setObjectName(QStringLiteral("annotationsTable"));
   m_table->setHorizontalHeaderLabels(
       {tr("Name"), tr("Kind"), tr("Value"), tr("Tolerance"), tr("Text"), tr("Color"), tr("Group"), tr("Shown")});
@@ -563,6 +565,16 @@ void AnnotationsWindow::changeSelected(const QJsonObject& change) {
   if (!names.isEmpty() && m_actions.change) {
     m_actions.change(names, change);
   }
+}
+
+void AnnotationsWindow::toggleSelectedShown() {
+  const QStringList names = selectedNames();
+  if (names.isEmpty()) {
+    return;
+  }
+  // A mixed selection follows its first row.
+  const bool shown = annotation(names.front()).value(QStringLiteral("visible")).toBool(true);
+  changeSelected({{QStringLiteral("visible"), !shown}});
 }
 
 void AnnotationsWindow::chooseColour() {

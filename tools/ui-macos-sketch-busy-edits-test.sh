@@ -30,11 +30,12 @@ mkdir -p "$MITCAD_TEST_WORK"
 design=$MITCAD_TEST_WORK/sketch-busy-edits.mitcad
 "$cli" run "$here/ui-scripts/sketch-busy-edits.json" --save "$design" > "$UI_OUT/setup.log" 2>&1 ||
   { cat "$UI_OUT/setup.log"; echo 'FAIL: mitcad-cli run sketch-busy-edits.json' >&2; exit 1; }
-MITCAD_TEST_INPUT=$here/ui-scripts/sketch-busy-edits.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$here/ui-scripts/sketch-busy-edits.mitcad-ui \
   ui_run_app sketch-busy-edits --ui=qt --no-recovery --no-mcp --no-native-dialogs --open "$design"
 ui_expect_log '^Sketch Make Driven waits until the model is idle$' 'Make Driven waits for the held job'
 ui_expect_log '^Undo: Make Driven in Sketch1$' 'Make Driven after the job, one undo step'
 ui_expect_log '^Undo: Delete in Sketch1$' 'Delete after the job, one undo step'
+ui_expect_log '^Sketch press goes on: the model is idle$' 'a constraint pick waits for the held job (mitcad#6114)'
 ui_expect_log '^TestDriver: done' 'sketch edits while a job holds the model'
 ui_expect_no_log 'TestDriver: FAIL' 'no failed sketch busy edit assertion'
 ui_expect_no_log 'uncaught exception' 'no uncaught ModelBusy'

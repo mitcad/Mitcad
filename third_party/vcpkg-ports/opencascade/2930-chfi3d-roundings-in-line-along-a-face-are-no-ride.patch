@@ -1,0 +1,109 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Fillets: two roundings whose edges lie in line along one face, a step or a
+ridge between them, are no ride on each other (ChFi3d_Builder::Compute,
+mitcad#2930).
+
+Before the corners cut them, the contacts of a rounding run on along its
+faces to the faces' far ends. Two edges in line along one face (a block's
+top edges on both sides of a ridge whose end is flush with the block's side)
+so have one contact line there, end to end, although the blends never meet.
+
+Port patch 4650's search for two open stripes whose contacts on a face are
+one line took such a pair for a rim ride: one surface of each on the face,
+the two on the line. A corner with a stripe that rides is not rolled but
+filled (PerformThreeCorner hands it to PerformMoreThreeCorner, 1640), so at
+both ends of the later rounding the corner of two convex edges and a concave
+one got a plate where the earlier one's got the ball's torus, 0.219 mm off
+it at a radius of 1.
+
+The search before it, for whole rides, asks since port patch 5129 that the
+two edges face each other, the middle of one projecting onto the other
+within its range. The later search now asks the same of the two chains where
+the face goes on past the line: an edge of one on the face faces an edge of
+the other there (spinesFaceEachOther). Chains that meet along an arm (4650's
+case) have such edges. It is asked at seven points of each edge, not at the
+middle only, so that two edges less than half opposite each other keep their
+ride.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 2930.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
+index 7846e8f..0a10028 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
+@@ -949,8 +949,11 @@ static bool isStripBetween(const TopoDS_Face& F, const TopoDS_Edge& EA, const To
+ // past them whose contacts on it are one line only where the blends run on
+ // past the edges' ends (a slot's full round under each of two posts, each
+ // mouth's contacts on the plate's line through both, walked on to the far
+-// post before the corners cut them) do not: their blends never meet.
+-static bool edgesFaceEachOther(const TopoDS_Edge& EA, const TopoDS_Edge& EB)
++// post before the corners cut them) do not: their blends never meet. With
++// NbInner points of each edge, evenly spaced between its ends, in place of
++// the middle: whether one of them does, for edges that lie past each other
++// with less than half of either opposite the other (mitcad#2930).
++static bool edgesFaceEachOther(const TopoDS_Edge& EA, const TopoDS_Edge& EB, const int NbInner = 1)
+ {
+   for (int r = 0; r < 2; r++)
+   {
+@@ -963,10 +966,38 @@ static bool edgesFaceEachOther(const TopoDS_Edge& EA, const TopoDS_Edge& EB)
+     {
+       return true;
+     }
+-    GeomAPI_ProjectPointOnCurve aProj(C1->Value(0.5 * (f1 + l1)), C2, f2, l2);
+-    if (aProj.NbPoints() > 0)
++    for (int k = 1; k <= NbInner; k++)
+     {
+-      return true;
++      GeomAPI_ProjectPointOnCurve aProj(C1->Value(f1 + (l1 - f1) * k / (NbInner + 1)), C2, f2, l2);
++      if (aProj.NbPoints() > 0)
++      {
++        return true;
++      }
++    }
++  }
++  return false;
++}
++
++// Whether an edge of spine SpA on face F faces one of spine SpB on F
++// (edgesFaceEachOther, at seven points of each): two chains whose contacts
++// on F meet have such a pair; two whose edges on F lie in line, one beyond
++// the other's end, have none (mitcad#2930).
++static bool spinesFaceEachOther(const occ::handle<ChFiDS_Spine>& SpA,
++                                const occ::handle<ChFiDS_Spine>& SpB,
++                                const TopoDS_Face&               F)
++{
++  for (int i = 1; i <= SpA->NbEdges(); i++)
++  {
++    if (!isEdgeOfFace(SpA->Edges(i), F))
++    {
++      continue;
++    }
++    for (int j = 1; j <= SpB->NbEdges(); j++)
++    {
++      if (isEdgeOfFace(SpB->Edges(j), F) && edgesFaceEachOther(SpA->Edges(i), SpB->Edges(j), 7))
++      {
++        return true;
++      }
+     }
+   }
+   return false;
+@@ -14006,6 +14037,16 @@ void ChFi3d_Builder::Compute(const Message_ProgressRange& theRange)
+             {
+               continue;
+             }
++            // (Two edges in line along F, a step or a ridge between them on
++            // the faces beside F: each contact runs on along F to F's far end
++            // before the corners cut it, so that the two are one line there,
++            // but the blends never meet. Taken for a ride, the later one's
++            // corners were filled instead of rolled, mitcad#2930. The search
++            // above asks the same, mitcad#5129.)
++            if (!isStripBetween(aF, EA, EB) && !spinesFaceEachOther(A->Spine(), B->Spine(), aF))
++            {
++              continue;
++            }
+             int aKind = 0;
+             if (isStripBetween(aF, EA, EB))
+             {

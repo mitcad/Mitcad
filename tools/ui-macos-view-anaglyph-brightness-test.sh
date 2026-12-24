@@ -25,7 +25,7 @@ design=$UI_OUT/files/block.mitcad
   cat "$UI_OUT/setup.log" >&2
   exit 1
 }
-MITCAD_TEST_WORK=$UI_OUT/files MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_WORK=$UI_OUT/files \
   MITCAD_TEST_INPUT=$here/ui-scripts/view-anaglyph-brightness.mitcad-ui \
   ui_run_app view-anaglyph-brightness --ui=qt --no-recovery --no-mcp --open "$design"
 ui_expect_log 'TestDriver: done' 'Anaglyph 3D as bright as the mono picture'

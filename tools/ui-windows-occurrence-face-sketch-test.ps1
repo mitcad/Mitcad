@@ -45,7 +45,7 @@ if (-not $cli) { Ui-Fail "no mitcad-cli.exe beside $($script:UiApp)" }
 $work = Join-Path $script:UiOut 'files'
 Remove-Item -Recurse -Force $work -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force $work | Out-Null
-# Box:1 (O1, C1): Sketch1 (F1) 30 x 20, Extrude1 (F2) 10 up: Body1
+# Box:1 (O1, C1): Sketch1 (F1) 30 x 20, Extrude1 (F2) 10 up: its body Box
 # (F2.b0), placed by the turn and the move. The root's sketches may lie on
 # Box's faces (mitcad#220). The root's Sketch2 (F3): a cross of two 120 mm
 # lines on the origin's XZ plane through the origin, for part 4 (the origin

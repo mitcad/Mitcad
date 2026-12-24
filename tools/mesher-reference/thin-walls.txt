@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: MIT
+# The bodies of mitcad#5948 (thin walls: coarser than the reference, flat
+# elements across walls), for compare-all.ps1 -Cases: their rows with the
+# sizes along short edges (fieldcraft.rs SEGMENTS_PER_EDGE) and with
+# MITCAD_MESH_WALL_FACTOR at 1, 2 and 3 (MITCAD_MESH_EDGE_SEGMENTS=0 for
+# the thin-wall sizing alone).
+parts-4dfde390
+parts-6a3ec106
+parts-d7b461b4
+dataset-b025105b
+parts-03c864d8

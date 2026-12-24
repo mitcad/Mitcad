@@ -1,0 +1,51 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Extrema_ExtCC: two arcs at one distance all along that are not on one axis
+(mitcad#6107).
+
+The distance between two shapes (BRepExtrema_DistShapeShape) raised
+StdFail_NotDone, without a message, for an arc and another arc that starts
+at the first one's centre, square to its plane: a rounding's end arc and the
+edge its offset closes up to where the wall is as thick as the rounding's
+radius. Every point of the first arc is as far from the second one, so the
+general search (Extrema_ECC) calls the two parallel, and
+PrepareParallelResult then took any two parallel arcs for arcs on one axis:
+it projected a point of the second arc to the first one's circle, and the
+circle's centre has no projection (Extrema_ExtPElC is not done, its NbExt
+raises). Circles whose planes part by more than the confusion over the
+larger one now give the distance found alone, as parallel curves of other
+kinds do. Arcs on one axis go on as before.
+
+The patch's test and its proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 6107.
+diff --git a/src/ModelingData/TKGeomBase/Extrema/Extrema_ExtCC.cxx b/src/ModelingData/TKGeomBase/Extrema/Extrema_ExtCC.cxx
+index 135a99b2..eb624e76 100644
+--- a/src/ModelingData/TKGeomBase/Extrema/Extrema_ExtCC.cxx
++++ b/src/ModelingData/TKGeomBase/Extrema/Extrema_ExtCC.cxx
+@@ -591,6 +591,25 @@ void Extrema_ExtCC::PrepareParallelResult(const double theUt11,
+   else
+   {
+     // Circle - Circle
++
++    // Circles whose planes part by more than the confusion over the larger one
++    // are not on one axis: such arcs are at one distance all along where the
++    // 2nd one's nearest point is the centre of the 1st one (an arc that starts
++    // there square to the 1st one's plane), or the other way round. There is no
++    // range of one to project to the other (that point has no projection to the
++    // 1st circle): the distance alone is the result, as for other curves.
++    const gp_Circ aCircle1   = Extrema_CurveTool::Circle(*myC[0]);
++    const gp_Circ aCircle2   = Extrema_CurveTool::Circle(*myC[1]);
++    const double  aMaxRadius = std::max(aCircle1.Radius(), aCircle2.Radius());
++    const double  aPlanesSin =
++      aCircle1.Axis().Direction().XYZ().Crossed(aCircle2.Axis().Direction().XYZ()).Modulus();
++    if (aPlanesSin * aMaxRadius > Precision::Confusion())
++    {
++      ClearSolutions();
++      mySqDist.Append(theSqDist);
++      return;
++    }
++
+     myIsParallel = false;
+ 
+     // Two arcs with ranges [U1, U2] and [V1, V2] correspondingly are

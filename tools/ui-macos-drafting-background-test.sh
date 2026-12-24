@@ -25,8 +25,8 @@ mkdir -p "$MITCAD_TEST_WORK"
 "$cli" run "$here/ui-scripts/drafting-background.json" --save "$MITCAD_TEST_WORK/drafting.mitcad" || exit 1
 # The Theme Light. On macOS Qt names the settings folder by the
 # organization domain (main.cpp).
-mkdir -p "$MITCAD_SETTINGS_DIR/nocodo.fi"
-printf '[appearance]\ntheme=light\n' > "$MITCAD_SETTINGS_DIR/nocodo.fi/Mitcad.ini"
+mkdir -p "$MITCAD_SETTINGS_DIR/mitcad.org"
+printf '[appearance]\ntheme=light\n' > "$MITCAD_SETTINGS_DIR/mitcad.org/Mitcad.ini"
 # The shared script. The color dialog's HTML field is focused by its name:
 # macOS has no Alt mnemonics, so the label's Alt+H reaches no field there.
 script=$UI_OUT/drafting-background.mitcad-ui
@@ -37,7 +37,7 @@ awk '/^key alt\+h$/ { print "focus-widget qt_colorname_lineedit"; next }
 # ui-macos-hover-color-test.sh. --no-native-dialogs: the Qt color dialog
 # with its HTML field, which the script types into.
 export MITCAD_TEST_PREFERENCES_DONE=ctrl+w
-MITCAD_TEST_INPUT=$script MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$script \
   ui_run_app drafting-background --ui=qt --no-native-dialogs --no-recovery --no-mcp \
   --open "$MITCAD_TEST_WORK/drafting.mitcad"
 ui_expect_log '^Drafting background #202020 \(chosen\), ink #ffffff$' 'the dark model space background drawn, the ink white'

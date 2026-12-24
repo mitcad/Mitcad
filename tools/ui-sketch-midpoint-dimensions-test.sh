@@ -28,7 +28,7 @@ cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
 work=$(mktemp -d "$root/build/ui-sketch-midpoint-dimensions.XXXXXX")
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
-export MITCAD_TEST_WORK=${MITCAD_UI_LOG_DIR:-$work} MITCAD_TEST_STEP_MS=100
+export MITCAD_TEST_WORK=${MITCAD_UI_LOG_DIR:-$work}
 
 # run_script script design: the input script on the design, to its end.
 run_script() {
@@ -73,7 +73,9 @@ if [ -n "$archive" ]; then
   done < <(find "$work/reported" -name '*.mitcad' | sort)
   [ -n "$reported" ] || { ui_fail 'the reported archive holds no design 968637a0'; exit 1; }
   run_script "$here/ui-scripts/sketch-midpoint-dimensions-reported.mitcad-ui" "$reported"
-  ui_expect_log ' horizontal_distance = 8.00' "the slot's middle measured from the corner"
+  # From the slot's middle toward the corner on its left: stored and
+  # logged reversed (mitcad#5804).
+  ui_expect_log ' horizontal_distance reversed = 8.00' "the slot's middle measured from the corner"
   ui_expect_log ' distance = 12.00' "the slot's full span measured tip to tip"
   ui_expect_log 'TestDriver: done' 'the reported slot'
 else

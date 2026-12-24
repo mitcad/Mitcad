@@ -20,7 +20,6 @@ mkdir -p "$ROOT/build"
 WORK=$(mktemp -d "$ROOT/build/ui-cam-fixtures.XXXXXX")
 trap 'ui_cleanup; rm -rf -- "${WORK:?}"' EXIT
 export MITCAD_TEST_WORK=$WORK
-export MITCAD_TEST_STEP_MS=100
 "$CLI" run "$here/ui-scripts/cam-fixtures.json" --save "$WORK/cam-fixtures.mitcad" > "$WORK/cli.log" 2>&1 ||
   { cat "$WORK/cli.log"; ui_fail "mitcad-cli"; exit 1; }
 mkdir -p "$WORK/cam-library"

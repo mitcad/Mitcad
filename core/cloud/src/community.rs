@@ -84,6 +84,10 @@ pub struct CommunityMeta {
     pub categories: Vec<String>,
     #[serde(default)]
     pub licences: Vec<LicenceInfo>,
+    /// The library subscriptions are on (mitcad#6093): the catalogue has
+    /// Pro and Enterprise libraries to show.
+    #[serde(default)]
+    pub subscriptions: bool,
 }
 
 impl CommunityMeta {
@@ -358,6 +362,23 @@ pub struct Publication {
     pub forked_from: Option<Lineage>,
     #[serde(default)]
     pub publications: Vec<PublicationSummary>,
+    /// The parts of Pro and Enterprise libraries it uses, which keep their
+    /// own licence (the service's `SubscriberPart`, mitcad#6093).
+    #[serde(default)]
+    pub subscriber_parts: Vec<SubscriberPart>,
+}
+
+/// A part of a Pro or Enterprise library in a publication.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SubscriberPart {
+    pub library: String,
+    #[serde(default)]
+    pub library_name: String,
+    pub component: String,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub licence: String,
 }
 
 /// A file of a fork: the publication's design it references.

@@ -36,7 +36,7 @@ mkdir -p "$MITCAD_TEST_WORK"
 design=$MITCAD_TEST_WORK/boost.mitcad
 "$cli" run "$here/ui-scripts/boost-button.json" --save "$design" > "$UI_OUT/setup.log" 2>&1 ||
   { cat "$UI_OUT/setup.log"; echo 'FAIL: mitcad-cli run boost-button.json' >&2; exit 1; }
-MITCAD_TEST_LOG_URLS=1 MITCAD_TEST_INPUT=$here/ui-scripts/boost-button.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_LOG_URLS=1 MITCAD_TEST_INPUT=$here/ui-scripts/boost-button.mitcad-ui \
   ui_run_app boost-button-docked --ui=qt --no-recovery --no-mcp --chrome=docked --open "$design"
 ui_expect_log '^Boost button shown$' 'the button shown'
 ui_expect_log '^Boost link opened: https://ko-fi[.]com/mitcad$' 'a click opens the Ko-fi page'

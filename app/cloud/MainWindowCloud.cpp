@@ -9,6 +9,7 @@
 #include "../MainWindow.hpp"
 
 #include <exception>
+#include <functional>
 #include <utility>
 
 #include <QAction>
@@ -26,6 +27,7 @@
 #include "../files/Projects.hpp"
 #include "../files/PublicationFiles.hpp"
 #include "../framework/CommandRegistry.hpp"
+#include "../framework/InputTurn.hpp"
 #include "../framework/Json.hpp"
 #include "../framework/ModelMessages.hpp"
 #include "../report/ReportCenter.hpp"
@@ -34,12 +36,15 @@
 #include "CloudConsent.hpp"
 #include "CloudController.hpp"
 #include "MoveProject.hpp"
+#include "SettingsSync.hpp"
 
 namespace mitcad {
 
 void MainWindow::createCloud() {
   CloudController::Host host;
-  host.modified = [this] { return modelBusy() || isModified(); };
+  // A title block being edited too (mitcad#6418): a newer version does not
+  // take the design's place while its changes are open.
+  host.modified = [this] { return modelBusy() || isModified() || titleBlockChanged(); };
   host.status = [this](const QString& message, bool error) {
     if (error) {
       showError(message);
@@ -47,8 +52,13 @@ void MainWindow::createCloud() {
       showHint(message);
     }
   };
-  host.openWorkingCopy = [this](const QString& root, const QString& design) {
+  std::function<void(const QString&, const QString&)> openCopy = [this](const QString& root, const QString& design) {
     if (projectReplacesDesign() && !maybeSave()) {
+      return;
+    }
+    // Instructions for AI assistants of another computer or of unknown
+    // origin: seen first, or kept from AI assistants (mitcad#5776).
+    if (!confirmCloudInstructions(root, design)) {
       return;
     }
     // The design open here stays (mitcad#2461).
@@ -56,14 +66,20 @@ void MainWindow::createCloud() {
     target->setCurrentProject(projectOfInspection(inspectFolder(root)), false);
     target->openProjectDesign(root, design);
   };
+  // The answer of a task comes in a job's wait too (mitcad#6319).
+  host.openWorkingCopy = [this, openCopy = std::move(openCopy)](const QString& root, const QString& design) {
+    onceReadable(*this, this, [openCopy, root, design] { openCopy(root, design); })();
+  };
   host.reload = [this](const QString& path) {
-    if (isModified()) {
-      return;
-    }
-    QString error;
-    if (!loadDesign(path, error) && !error.isEmpty()) {
-      showError(tr("Could not read %1 again: %2").arg(QDir::toNativeSeparators(path), error));
-    }
+    onceReadable(*this, this, [this, path] {
+      if (isModified() || titleBlockChanged()) {
+        return;
+      }
+      QString error;
+      if (!loadDesign(path, error) && !error.isEmpty()) {
+        showError(tr("Could not read %1 again: %2").arg(QDir::toNativeSeparators(path), error));
+      }
+    })();
   };
   host.readOnlyChanged = [this] { readOnlyChanged(); };
   host.saveAsCopy = [this] { saveAs(); };
@@ -97,6 +113,27 @@ void MainWindow::createCloud() {
   m_viewController->cloudTurnOn = [this] { m_cloud->signIn(); };
   m_viewController->cloudTurnOff = [this] { m_cloud->signOut(); };
   connect(m_cloud, &CloudController::accountChanged, m_viewController, &ViewController::cloudAccountChanged);
+  // Settings sync (mitcad#1959): this window for the application's one
+  // SettingsSync; nothing is sent until the user turns it on.
+  m_viewController->cloudManageSync = [this] {
+    m_cloud->openInCloud(QStringLiteral("/account/sync"), [this](bool opened, const QString& error) {
+      if (!opened) {
+        showError(error.isEmpty() ? tr("The browser did not open.") : error);
+      }
+    });
+  };
+  SettingsSync::Host sync;
+  sync.cloud = m_cloud;
+  sync.settingsShown = [this] { return m_viewController->settingsWindowShown(); };
+  sync.apply = [this](const QMap<QString, QVariant>& values) { return m_viewController->applySyncedSettings(values); };
+  sync.follow = [this](const QStringList& groups) { m_viewController->followSyncedSettings(groups); };
+  sync.keepLayout = [this] { keepDockLayoutForExport(); };
+  sync.status = [this](const QString& message, NoticeLevel level) { showStatus(message, level); };
+  sync.commandName = [this](const QString& id) {
+    const CommandDef* command = m_registry->find(id);
+    return command != nullptr ? command->name : QString();
+  };
+  SettingsSync::instance().attach(std::move(sync));
   // On or off from anywhere (this window, another one, the start page,
   // Preferences), as this window's controller follows it: the commands
   // follow.
@@ -239,7 +276,7 @@ void MainWindow::newMitCadCloudProject() {
   }
   // The Start page's card of My public projects (mitcad#2336), once the
   // groups are read; else the dialog (it signs in first).
-  if (!showStartAddCard(QStringLiteral("public"))) {
+  if (showStartAddCard(QStringLiteral("public")) == StartRequest::Unavailable) {
     m_cloud->newProject();
   }
 }
@@ -260,7 +297,7 @@ void MainWindow::moveProjectToMitCadCloud(const QString& root) {
     }
   }
   qInfo().noquote() << QStringLiteral("Cloud: move project %1").arg(QFileInfo(root).fileName());
-  if (!showStartMoveCard(root)) {
+  if (showStartMoveCard(root) == StartRequest::Unavailable) {
     showHint(tr("Move Project to MitCad Cloud needs the Start page, which this window does not have."));
   }
 }
@@ -320,10 +357,14 @@ void MainWindow::publishDesignToCloud(const QString& design) {
                            .arg(QFileInfo(path).fileName(), untitled ? QStringLiteral(" (untitled)") : QString());
   // The Start page's add card of My public projects in its publish form
   // (mitcad#2480): name, folder, license and tags as for a new project.
-  if (!showStartPublishCard(QDir::cleanPath(QFileInfo(path).absoluteFilePath()), untitled)) {
-    if (untitled) {
-      QDir(QFileInfo(path).absolutePath()).removeRecursively();
-    }
+  const StartRequest request = showStartPublishCard(QDir::cleanPath(QFileInfo(path).absoluteFilePath()), untitled);
+  if (request == StartRequest::Shown) {
+    return;
+  }
+  if (untitled) {
+    QDir(QFileInfo(path).absolutePath()).removeRecursively();
+  }
+  if (request == StartRequest::Unavailable) {
     showHint(tr("Publish Design to MitCad Cloud needs the Start page, which this window does not have."));
   }
 }

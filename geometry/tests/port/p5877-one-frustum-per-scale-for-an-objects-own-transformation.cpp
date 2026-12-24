@@ -18,18 +18,36 @@
 // frustum per scale (2), not one each (16); and the pick finds the same
 // owners at the same points as the same points placed without the
 // transformation.
+//
+// The patch's second part (the reported tube's ends lie in bearings and
+// collars of some hundred faces, 10 to 15 pixels wide in the fitted view:
+// thousands of faces, edges and vertices under one pick): a polyline of 256
+// segments along the pick's line is tested at its near end only, from
+// either side; what overlaps the pick's tolerance and what does not, at its
+// border, is what the geometry says; and owners at nearly one depth are
+// ordered as by the angle between their normals.
 
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <functional>
+#include <utility>
 #include <vector>
 
 #include <Bnd_Box.hxx>
 #include <Graphic3d_Camera.hxx>
 #include <Graphic3d_SequenceOfHClipPlane.hxx>
+#include <NCollection_Array1.hxx>
+#include <Poly_Triangle.hxx>
+#include <Poly_Triangulation.hxx>
+#include <Precision.hxx>
 #include <Prs3d_Presentation.hxx>
 #include <PrsMgr_PresentationManager.hxx>
+#include <Select3D_SensitiveEntity.hxx>
 #include <Select3D_SensitivePoint.hxx>
+#include <Select3D_SensitivePoly.hxx>
+#include <Select3D_SensitiveSegment.hxx>
+#include <Select3D_SensitiveTriangulation.hxx>
 #include <SelectBasics_PickResult.hxx>
 #include <SelectBasics_SelectingVolumeManager.hxx>
 #include <SelectMgr_BaseIntersector.hxx>
@@ -38,7 +56,10 @@
 #include <SelectMgr_SelectingVolumeManager.hxx>
 #include <SelectMgr_Selection.hxx>
 #include <SelectMgr_SelectionManager.hxx>
+#include <SelectMgr_SortCriterion.hxx>
 #include <SelectMgr_ViewerSelector.hxx>
+#include <TopLoc_Location.hxx>
+#include <gp_Dir.hxx>
 #include <gp_Pnt.hxx>
 #include <gp_Pnt2d.hxx>
 #include <gp_Trsf.hxx>
@@ -138,11 +159,12 @@ public:
   }
 };
 
-// Looking down -z at the origin, 100 units across the window.
-occ::handle<Graphic3d_Camera> camera() {
+// Looking down -z at the origin, 100 units across the window; from below,
+// up along z.
+occ::handle<Graphic3d_Camera> camera(bool from_below = false) {
   occ::handle<Graphic3d_Camera> camera = new Graphic3d_Camera();
   camera->SetProjectionType(Graphic3d_Camera::Projection_Orthographic);
-  camera->SetEye(gp_Pnt(0.0, 0.0, 100.0));
+  camera->SetEye(gp_Pnt(0.0, 0.0, from_below ? -100.0 : 100.0));
   camera->SetCenter(gp_Pnt(0.0, 0.0, 0.0));
   camera->SetUp(gp_Dir(0.0, 1.0, 0.0));
   camera->SetScale(100.0);
@@ -229,7 +251,216 @@ void test_moved_objects_points_picked_as_in_place() {
   }
 }
 
+// Makes one entity of the given owner.
+using Maker = std::function<occ::handle<Select3D_SensitiveEntity>(const occ::handle<SelectMgr_EntityOwner>&)>;
+
+// Entities as one selectable object, each its own owner, of the bodies'
+// sensitivity 2; all within 60 of the origin.
+class Entities : public SelectMgr_SelectableObject {
+public:
+  explicit Entities(std::vector<Maker> makers) : m_makers(std::move(makers)) {}
+
+  void Compute(const occ::handle<PrsMgr_PresentationManager>&, const occ::handle<Prs3d_Presentation>&,
+               const int) override {}
+
+  void ComputeSelection(const occ::handle<SelectMgr_Selection>& selection, const int mode) override {
+    if (mode != 0) {
+      return;
+    }
+    for (const Maker& make : m_makers) {
+      const occ::handle<Select3D_SensitiveEntity> entity = make(new SelectMgr_EntityOwner(this));
+      entity->SetSensitivityFactor(2);
+      selection->Add(entity);
+    }
+  }
+
+  void BoundingBox(Bnd_Box& box) override {
+    box.SetVoid();
+    box.Add(gp_Pnt(-60.0, -60.0, -60.0).Transformed(Transformation()));
+    box.Add(gp_Pnt(60.0, 60.0, 60.0).Transformed(Transformation()));
+  }
+
+private:
+  std::vector<Maker> m_makers;
+};
+
+// A pick on the z axis of the entities as one object moved by kShift along
+// x (their coordinates are the world's), beside a view cube's corner.
+occ::handle<Selector> pick_entities(std::vector<Maker> makers, bool from_below) {
+  occ::handle<Selector> selector = new Selector();
+  selector->SetPixelTolerance(kTolerance);
+  const occ::handle<SelectMgr_SelectionManager> manager = new SelectMgr_SelectionManager(selector);
+  const occ::handle<Entities> moved = new Entities(std::move(makers));
+  gp_Trsf placement;
+  placement.SetTranslation(gp_Vec(kShift, 0.0, 0.0));
+  moved->SetLocalTransformation(placement);
+  const occ::handle<Points> corner = new Points({gp_Pnt(40.0, 40.0, 0.0)}, {8}, nullptr);
+  manager->Load(moved, 0);
+  manager->Activate(moved, 0);
+  manager->Load(corner, 0);
+  manager->Activate(corner, 0);
+  selector->pickAt(kWindow / 2.0, kWindow / 2.0 - 1.0, camera(from_below));
+  return selector;
+}
+
+// A polyline that counts the tests of its segments.
+class CountingPoly : public Select3D_SensitivePoly {
+public:
+  CountingPoly(const occ::handle<SelectMgr_EntityOwner>& owner, const NCollection_Array1<gp_Pnt>& points, int& tests)
+      : Select3D_SensitivePoly(owner, points, true), m_tests(&tests) {}
+
+protected:
+  bool overlapsElement(SelectBasics_PickResult& result, SelectBasics_SelectingVolumeManager& manager, int index,
+                       bool inside) override {
+    ++*m_tests;
+    return Select3D_SensitivePoly::overlapsElement(result, manager, index, inside);
+  }
+
+private:
+  int* m_tests;
+};
+
+// A zigzag of 256 segments from z -40 to 40, each crossing the pick's line
+// at its middle, all within the pick's tolerance (3 units wide). Before the
+// patch every segment was tested; now those of the tree's near end (its
+// leaves hold 8), whichever end that is.
+void test_segments_behind_the_nearest_are_skipped() {
+  constexpr int kSegments = 256;
+  constexpr double kStep = 80.0 / kSegments;
+  for (const bool from_below : {false, true}) {
+    int tests = 0;
+    const occ::handle<Selector> selector = pick_entities(
+        {[&tests](const occ::handle<SelectMgr_EntityOwner>& owner) -> occ::handle<Select3D_SensitiveEntity> {
+          NCollection_Array1<gp_Pnt> points(0, kSegments);
+          for (int i = 0; i <= kSegments; ++i) {
+            points.SetValue(i, gp_Pnt((i % 2 == 0 ? 0.5 : -0.5) - kShift, 0.0, -40.0 + kStep * i));
+          }
+          return new CountingPoly(owner, points, tests);
+        }},
+        from_below);
+    std::fprintf(stderr, "zigzag from %s: %d of %d segments tested, %d picked\n", from_below ? "below" : "above",
+                 tests, kSegments, selector->NbPicked());
+    CHECK(tests > 0);
+    CHECK(tests <= 32);
+    CHECK(selector->NbPicked() == 1);
+    if (selector->NbPicked() == 1) {
+      const double z = (from_below ? -1.0 : 1.0) * (40.0 - kStep / 2.0);
+      CHECK(selector->PickedPoint(1).Distance(gp_Pnt(0.0, 0.0, z)) < 1e-6);
+    }
+  }
+}
+
+// 300 triangles across the pick's line as one face's mesh: the nearest is
+// picked from either side.
+void test_nearest_triangle_picked_from_both_sides() {
+  constexpr int kTriangles = 300;
+  for (const bool from_below : {false, true}) {
+    const occ::handle<Selector> selector = pick_entities(
+        {[](const occ::handle<SelectMgr_EntityOwner>& owner) -> occ::handle<Select3D_SensitiveEntity> {
+          const occ::handle<Poly_Triangulation> mesh = new Poly_Triangulation(3 * kTriangles, kTriangles, false);
+          for (int i = 0; i < kTriangles; ++i) {
+            const double z = -40.0 + 80.0 * i / (kTriangles - 1);
+            mesh->SetNode(3 * i + 1, gp_Pnt(-0.4 - kShift, -0.3, z));
+            mesh->SetNode(3 * i + 2, gp_Pnt(0.4 - kShift, -0.3, z));
+            mesh->SetNode(3 * i + 3, gp_Pnt(-kShift, 0.5, z));
+            mesh->SetTriangle(i + 1, Poly_Triangle(3 * i + 1, 3 * i + 2, 3 * i + 3));
+          }
+          return new Select3D_SensitiveTriangulation(owner, mesh, TopLoc_Location(), true);
+        }},
+        from_below);
+    CHECK(selector->NbPicked() == 1);
+    if (selector->NbPicked() == 1) {
+      CHECK(selector->PickedPoint(1).Distance(gp_Pnt(0.0, 0.0, from_below ? -40.0 : 40.0)) < 1e-6);
+    }
+  }
+}
+
+// Which segments and triangles overlap the tolerance (|x| and |y| up to
+// 1.5): each 0.2 wide, in steps of 0.25 across its border, those partly in
+// it too; and a triangle around it all, with no corner in it.
+void test_overlaps_at_the_tolerances_border() {
+  std::vector<Maker> makers;
+  int expected = 0;
+  for (int i = 0; i <= 24; ++i) {
+    const double left = -3.1 + 0.25 * i;
+    const double right = left + 0.2;
+    const double z = i;
+    makers.push_back([=](const occ::handle<SelectMgr_EntityOwner>& owner) -> occ::handle<Select3D_SensitiveEntity> {
+      return new Select3D_SensitiveSegment(owner, gp_Pnt(left - kShift, 0.0, z), gp_Pnt(right - kShift, 0.0, z));
+    });
+    makers.push_back([=](const occ::handle<SelectMgr_EntityOwner>& owner) -> occ::handle<Select3D_SensitiveEntity> {
+      const occ::handle<Poly_Triangulation> mesh = new Poly_Triangulation(3, 1, false);
+      mesh->SetNode(1, gp_Pnt(left - kShift, -0.1, z + 0.5));
+      mesh->SetNode(2, gp_Pnt(right - kShift, -0.1, z + 0.5));
+      mesh->SetNode(3, gp_Pnt(left - kShift, 0.1, z + 0.5));
+      mesh->SetTriangle(1, Poly_Triangle(1, 2, 3));
+      return new Select3D_SensitiveTriangulation(owner, mesh, TopLoc_Location(), true);
+    });
+    expected += left < 1.5 && right > -1.5 ? 2 : 0;
+  }
+  makers.push_back([](const occ::handle<SelectMgr_EntityOwner>& owner) -> occ::handle<Select3D_SensitiveEntity> {
+    const occ::handle<Poly_Triangulation> mesh = new Poly_Triangulation(3, 1, false);
+    mesh->SetNode(1, gp_Pnt(-50.0 - kShift, -40.0, -5.0));
+    mesh->SetNode(2, gp_Pnt(50.0 - kShift, -40.0, -5.0));
+    mesh->SetNode(3, gp_Pnt(-kShift, 50.0, -5.0));
+    mesh->SetTriangle(1, Poly_Triangle(1, 2, 3));
+    return new Select3D_SensitiveTriangulation(owner, mesh, TopLoc_Location(), true);
+  });
+  ++expected;
+  const occ::handle<Selector> selector = pick_entities(std::move(makers), false);
+  std::fprintf(stderr, "at the tolerance's border: %d picked, %d expected\n", selector->NbPicked(), expected);
+  CHECK(expected == 27);
+  CHECK(selector->NbPicked() == expected);
+}
+
+// OCCT 8.0.1's comparison of two owners within their tolerances, with the
+// angle between their normals computed each time.
+bool closer_by_the_angle(const SelectMgr_SortCriterion& a, const SelectMgr_SortCriterion& b) {
+  const double cosine = std::abs(std::cos(
+      gp_Dir(a.Normal.x(), a.Normal.y(), a.Normal.z()).Angle(gp_Dir(b.Normal.x(), b.Normal.y(), b.Normal.z()))));
+  const double depth = a.Depth - a.Tolerance;
+  const double other = b.Depth - b.Tolerance;
+  if (std::abs(depth - other) > Precision::Confusion() &&
+      ((cosine > 0.5 && std::abs(a.Tolerance - b.Tolerance) < Precision::Confusion()) ||
+       std::abs(cosine - 1.0) < Precision::Confusion())) {
+    return depth < other;
+  }
+  return a.SelectionPriority > b.SelectionPriority ||
+         (a.SelectionPriority == b.SelectionPriority && a.MinDist < b.MinDist);
+}
+
+void test_owners_at_one_depth_ordered_as_by_the_angle() {
+  int differ = 0;
+  for (int degrees = 0; degrees <= 180; ++degrees) {
+    const double angle = degrees * std::acos(-1.0) / 180.0;
+    for (const double tolerance : {0.5, 0.2}) {
+      for (const int priority : {4, 5}) {
+        SelectMgr_SortCriterion a;
+        a.Depth = 1.0;
+        a.Tolerance = 0.5;
+        a.SelectionPriority = 4;
+        a.MinDist = 2.0;
+        a.Normal = NCollection_Vec3<float>(0.0f, 0.0f, 1.0f);
+        SelectMgr_SortCriterion b;
+        b.Depth = 1.1;
+        b.Tolerance = tolerance;
+        b.SelectionPriority = priority;
+        b.MinDist = 1.0;
+        b.Normal = NCollection_Vec3<float>(static_cast<float>(std::sin(angle)), 0.0f,
+                                           static_cast<float>(std::cos(angle)));
+        differ += a.IsCloserDepth(b) != closer_by_the_angle(a, b) ? 1 : 0;
+        differ += b.IsCloserDepth(a) != closer_by_the_angle(b, a) ? 1 : 0;
+      }
+    }
+  }
+  CHECK(differ == 0);
+}
+
 } // namespace
 
 MITCAD_PORT_TEST("5877", test_moved_objects_entities_share_a_frustum_per_scale);
 MITCAD_PORT_TEST("5877", test_moved_objects_points_picked_as_in_place);
+MITCAD_PORT_TEST("5877", test_segments_behind_the_nearest_are_skipped);
+MITCAD_PORT_TEST("5877", test_nearest_triangle_picked_from_both_sides);
+MITCAD_PORT_TEST("5877", test_overlaps_at_the_tolerances_border);
+MITCAD_PORT_TEST("5877", test_owners_at_one_depth_ordered_as_by_the_angle);

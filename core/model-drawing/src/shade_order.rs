@@ -734,6 +734,25 @@ fn inside(poly: &[P2], p: P2, margin: f64) -> bool {
     })
 }
 
+/// The facet nearest the eye at a point of the view, by its index: the one
+/// [`visible`] shows there; none where no facet is.
+pub fn nearest_at(facets: &[Facet], at: P2) -> Option<usize> {
+    let mut best: Option<(f64, usize)> = None;
+    for (i, facet) in facets.iter().enumerate() {
+        if !inside(&facet.points, at, 0.0) {
+            continue;
+        }
+        let Some(plane) = Plane::of(facet) else {
+            continue;
+        };
+        let depth = plane.at(at);
+        if best.is_none_or(|(d, _)| depth > d) {
+            best = Some((depth, i));
+        }
+    }
+    best.map(|(_, i)| i)
+}
+
 /// Checks a painted order of `facets` (`painted` as [`visible`] gives it:
 /// polygons with their facets' indices, painted in order) on a grid of
 /// `across` points along the longer side of the facets' extent: at each

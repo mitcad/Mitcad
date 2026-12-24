@@ -5,10 +5,15 @@
 #include <utility>
 
 #include <QDir>
+#include <QFile>
 #include <QFileInfo>
 #include <QImage>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QPointer>
 #include <QRegularExpression>
+#include <QSaveFile>
+#include <QTemporaryDir>
 #include <QTemporaryFile>
 #include <QUrl>
 #include <QtLogging>
@@ -31,6 +36,52 @@ bool plainId(const QString& id) {
 // `2k` as ambientCG writes it, `2K`.
 QString resolutionText(const QString& resolution) { return resolution.toUpper(); }
 
+// The note in a set's folder that it was unpacked whole: its maps' file
+// names (mitcad#6307), and that a height image was looked for in its zip
+// (mitcad#6169; a set may have none). Written after the last map is in place.
+QString wholeNote(const QString& folder) { return folder + QStringLiteral("/unpacked-set.json"); }
+
+const QString kHeightSought = QStringLiteral("height_sought");
+
+void writeWholeNote(const QString& folder, const QMap<QString, QString>& maps) {
+  QJsonObject names;
+  for (auto it = maps.cbegin(); it != maps.cend(); ++it) {
+    names.insert(it.key(), QFileInfo(it.value()).fileName());
+  }
+  const QByteArray text =
+      QJsonDocument(QJsonObject{{QStringLiteral("maps"), names}, {kHeightSought, true}}).toJson();
+  QSaveFile file(wholeNote(folder));
+  if (!file.open(QIODevice::WriteOnly) || file.write(text) != text.size() || !file.commit()) {
+    // The set is whole all the same; without the note it is fetched again.
+    qWarning().noquote()
+        << QStringLiteral("ambientCG: note of an unpacked set not written: %1").arg(file.errorString());
+  }
+}
+
+// Moves the unpacked images `maps` (by map) into `folder`, over older ones,
+// and gives their new paths; all or none: when one cannot be moved, those
+// moved before it are removed again and `error` says why.
+QMap<QString, QString> movedInto(const QString& folder, const QMap<QString, QString>& maps, QString* error) {
+  QMap<QString, QString> moved;
+  // No note while the folder's maps change.
+  QFile::remove(wholeNote(folder));
+  for (auto it = maps.cbegin(); it != maps.cend(); ++it) {
+    const QString target = folder + QLatin1Char('/') + QFileInfo(it.value()).fileName();
+    QFile::remove(target);
+    QFile image(it.value());
+    if (!image.rename(target)) {
+      *error = AmbientCgTextureSource::tr("Could not write %1: %2")
+                   .arg(QDir::toNativeSeparators(target), image.errorString());
+      for (const QString& path : std::as_const(moved)) {
+        QFile::remove(path);
+      }
+      return QMap<QString, QString>();
+    }
+    moved.insert(it.key(), target);
+  }
+  return moved;
+}
+
 } // namespace
 
 QString ambientCgMapOf(const QString& entry) {
@@ -44,6 +95,7 @@ QString ambientCgMapOf(const QString& entry) {
       {"_color", "base_color"},     {"_normalgl", "normal"},
       {"_roughness", "roughness"},  {"_metalness", "metalness"},
       {"_ambientocclusion", "occlusion"},
+      {"_displacement", "displacement"}, // the height image (mitcad#6169)
   };
   for (const auto& [ending, map] : endings) {
     if (base.endsWith(QLatin1String(ending))) {
@@ -53,9 +105,9 @@ QString ambientCgMapOf(const QString& entry) {
   return QString();
 }
 
-AmbientCgTextureSource::AmbientCgTextureSource(TextureZip zip, std::unique_ptr<TextureFetcher> fetcher,
+AmbientCgTextureSource::AmbientCgTextureSource(TextureZipOpener openZip, std::unique_ptr<TextureFetcher> fetcher,
                                                QObject* parent)
-    : TextureSource(parent), m_zip(std::move(zip)),
+    : TextureSource(parent), m_openZip(std::move(openZip)),
       m_fetcher(fetcher != nullptr ? std::move(fetcher) : makeTextureFetcher()) {}
 
 AmbientCgTextureSource::~AmbientCgTextureSource() = default;
@@ -99,16 +151,22 @@ void AmbientCgTextureSource::thumbnail(const TextureAsset&, int, QObject* contex
   deliver(context, [done = std::move(done)] { done(QImage()); });
 }
 
-QMap<QString, QString> AmbientCgTextureSource::unpacked(const QString& folder, const QString& asset,
-                                                        const QString& resolution) {
+QMap<QString, QString> AmbientCgTextureSource::unpacked(const QString& folder, bool* heightSought) {
+  *heightSought = false;
   QMap<QString, QString> maps;
-  const QString prefix = QStringLiteral("%1_%2-JPG_").arg(asset, resolutionText(resolution));
-  const QDir dir(folder);
-  for (const QString& name : dir.entryList(QDir::Files, QDir::Name)) {
-    const QString map = ambientCgMapOf(name);
-    if (!map.isEmpty() && name.startsWith(prefix, Qt::CaseInsensitive) && QFileInfo(dir.filePath(name)).size() > 0) {
-      maps.insert(map, dir.filePath(name));
+  QFile note(wholeNote(folder));
+  if (!note.open(QIODevice::ReadOnly)) {
+    return maps; // not known to be whole, whatever images are there
+  }
+  const QJsonObject whole = QJsonDocument::fromJson(note.readAll()).object();
+  *heightSought = whole.value(kHeightSought).toBool();
+  const QJsonObject names = whole.value(QStringLiteral("maps")).toObject();
+  for (auto it = names.constBegin(); it != names.constEnd(); ++it) {
+    const QFileInfo image(folder + QLatin1Char('/') + QFileInfo(it.value().toString()).fileName());
+    if (!image.isFile() || image.size() <= 0) {
+      return QMap<QString, QString>(); // a map gone: fetched again
     }
+    maps.insert(it.key(), image.filePath());
   }
   if (!maps.contains(QStringLiteral("base_color"))) {
     maps.clear();
@@ -131,14 +189,18 @@ void AmbientCgTextureSource::fetch(const TextureAsset& asset, const QString& res
     fail(tr("There is no folder for the texture cache."));
     return;
   }
-  // Fetched before: the cache's maps, no request.
+  // Fetched before: the cache's maps, no request. Maps from before the
+  // height image was taken (mitcad#6169) are fetched again for it, and
+  // stay when that fails.
   TextureFiles files;
   files.resolution = resolution;
-  files.maps = unpacked(folder, asset.id, resolution);
-  if (!files.maps.isEmpty()) {
+  bool heightSought = false;
+  files.maps = unpacked(folder, &heightSought);
+  if (!files.maps.isEmpty() && heightSought) {
     deliver(guard, [done, files] { done(files, QString()); });
     return;
   }
+  const TextureFiles before = files;
   const qint64 known = asset.bytes.value(resolution, -1);
   const qint64 limit = known > 0 ? known + known / 4 : kMaxZipBytes;
   const QString name = QStringLiteral("%1_%2-JPG").arg(asset.id, resolutionText(resolution));
@@ -150,23 +212,28 @@ void AmbientCgTextureSource::fetch(const TextureAsset& asset, const QString& res
         }
       },
       [self = QPointer<AmbientCgTextureSource>(this), done, fail, folder, name, assetId = asset.id,
-       resolution, guard](const TextureReply& reply) {
+       resolution, guard, before](const TextureReply& reply) {
         if (self.isNull()) {
           return; // the source is gone
         }
-        const TextureZip& unzip = self->m_zip;
         QString error = errorText(reply);
+        if (!error.isEmpty() && !before.maps.isEmpty()) {
+          deliver(guard, [done, before] { done(before, QString()); });
+          return;
+        }
         // The zip, kept only while it is unpacked.
         QTemporaryFile zip(folder + QStringLiteral("/download-XXXXXX.zip"));
         if (error.isEmpty() &&
             (!zip.open() || zip.write(reply.data) != reply.data.size() || !zip.flush())) {
           error = tr("Could not write %1: %2").arg(QDir::toNativeSeparators(zip.fileName()), zip.errorString());
         }
-        QStringList entries;
+        // Opened once: every map is unpacked from it (mitcad#6302).
+        TextureZip opened;
         if (error.isEmpty()) {
           zip.close();
-          entries = unzip.list && unzip.extract ? unzip.list(zip.fileName(), &error) : QStringList();
-          if (error.isEmpty() && !(unzip.list && unzip.extract)) {
+          if (self->m_openZip) {
+            opened = self->m_openZip(zip.fileName(), &error);
+          } else {
             error = tr("ambientCG's textures cannot be unpacked here.");
           }
         }
@@ -174,17 +241,25 @@ void AmbientCgTextureSource::fetch(const TextureAsset& asset, const QString& res
           fail(error);
           return;
         }
+        // Unpacked beside the set's maps and moved there once all are sound:
+        // a set that fails leaves none of them in the cache (mitcad#6307).
+        // The folder goes with this scope.
+        const QTemporaryDir unpacking(folder + QStringLiteral("/unpacking-XXXXXX"));
+        if (!unpacking.isValid()) {
+          fail(tr("Could not write %1: %2").arg(QDir::toNativeSeparators(folder), unpacking.errorString()));
+          return;
+        }
         TextureFiles files;
         files.resolution = resolution;
-        for (const QString& entry : std::as_const(entries)) {
+        for (const QString& entry : std::as_const(opened.names)) {
           const QString map = ambientCgMapOf(entry);
           const QString file = QFileInfo(entry).fileName();
           if (map.isEmpty() || files.maps.contains(map) || !file.startsWith(name + QLatin1Char('_'), Qt::CaseInsensitive) ||
               !plainId(QFileInfo(file).completeBaseName())) {
             continue;
           }
-          const QString target = folder + QLatin1Char('/') + file;
-          error = unzip.extract(zip.fileName(), entry, target);
+          const QString target = unpacking.filePath(file);
+          error = opened.extract(entry, target);
           if (!error.isEmpty()) {
             fail(tr("The %1 image of ambientCG's %2 could not be unpacked: %3").arg(map, assetId, error));
             return;
@@ -200,6 +275,12 @@ void AmbientCgTextureSource::fetch(const TextureAsset& asset, const QString& res
           fail(tr("ambientCG sent no base color image of %1.").arg(assetId));
           return;
         }
+        files.maps = movedInto(folder, files.maps, &error);
+        if (!error.isEmpty()) {
+          fail(error);
+          return;
+        }
+        writeWholeNote(folder, files.maps);
         qDebug().noquote() << QStringLiteral("ambientCG: %1 %2 in the cache (%3 maps)")
                                   .arg(assetId, resolution)
                                   .arg(files.maps.size());

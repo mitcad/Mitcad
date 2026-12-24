@@ -1,10 +1,21 @@
 # SPDX-License-Identifier: MIT
-# Help › User Guide (mitcad#1032), from the menu bar and from the command
-# search: the guide's address on GitHub, at the release's tag or main. The
-# script of tools/ui-user-guide-test.sh and
-# tools/ui-windows-user-guide-test.ps1, each run Docked and Floating.
+# The User Guide in English (mitcad#1032, mitcad#6129), from the Start
+# page's Resources, from the menu bar's Help menu and from the command
+# search: the address of the guide's start on GitHub, at the release's tag
+# or main. The Floating run of tools/ui-user-guide-test.sh and
+# tools/ui-windows-user-guide-test.ps1, with MITCAD_START_PAGE=1;
+# user-guide-ko.mitcad-ui is the same in Korean, Docked.
 # MITCAD_TEST_LOG_URLS=1 logs the address instead of opening the browser.
-expect-ever 'View area' 30
+expect-ever '^Start page shown$' 30
+wait-idle
+# The row scrolled into sight where the window is low.
+reveal-widget startPageResource_help.user_guide
+expect-ever '^Start page resource User Guide at ' 10
+wait-idle
+mark
+click-logged '^Start page resource User Guide at '
+expect-log '^Start page chosen: User Guide$'
+expect-log 'Open URL \(test, not opened\): https://github\.com/mitcad/Mitcad/blob/(main|v[0-9]+\.[0-9]+\.[0-9]+)/docs/user-guide\.md$'
 mark
 menu 'Help/User Guide'
 expect-log 'Open URL \(test, not opened\): https://github\.com/mitcad/Mitcad/blob/(main|v[0-9]+\.[0-9]+\.[0-9]+)/docs/user-guide\.md$'

@@ -31,7 +31,6 @@ export QT_QPA_PLATFORMTHEME=gtk3
 unset GTK_THEME
 export MITCAD_TEST_COLOR_SCHEME=light
 export MITCAD_TEST_WORK=$work
-export MITCAD_TEST_STEP_MS=100
 export MITCAD_TEST_INPUT=$here/ui-scripts/document-tab-width.mitcad-ui
 pictures=${MITCAD_UI_LOG_DIR:-$root/build}
 ui_start_display

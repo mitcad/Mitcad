@@ -572,7 +572,7 @@ impl ApiStream {
             "initialize",
             json!({"protocolVersion": crate::PROTOCOL_VERSION, "capabilities": {},
                    "clientInfo": {"name": format!("MitCad chat ({})", self.name),
-                                  "version": env!("CARGO_PKG_VERSION")}}),
+                                  "version": mitcad_appinfo::version()}}),
         );
         Ok(vec![initialize])
     }

@@ -353,6 +353,19 @@ impl Notice {
         Self::new(NoticeLevel::Info, message)
     }
 
+    /// Information in words a person reads as they are (mitcad#6159): they
+    /// quote names the user gave (a parameter named `c1`), which
+    /// [`Notice::new`] would take for ids and replace.
+    pub fn info_as_worded(message: impl Into<String>) -> Self {
+        Self {
+            level: NoticeLevel::Info,
+            message: message.into(),
+            target: None,
+            places: Vec::new(),
+            picks: Vec::new(),
+        }
+    }
+
     /// The same notice about `target`.
     pub fn with_target(mut self, target: impl ToString) -> Self {
         self.target = Some(target.to_string());
@@ -823,6 +836,10 @@ enum NamedKind {
     Curve,
     Constraint,
     Feature,
+    // A component's id `C2` and an occurrence's `O3` or path of them
+    // `O1/O4` (mitcad#5967; [`assembly_id_at`]).
+    Component,
+    Occurrence,
 }
 
 impl NamedKind {
@@ -834,7 +851,13 @@ impl NamedKind {
             Self::Edge => Some(NoticePlace::edge(name)),
             Self::Vertex => Some(NoticePlace::vertex(name)),
             Self::Region => Some(NoticePlace::region(name)),
-            Self::Body | Self::Point | Self::Curve | Self::Constraint | Self::Feature => None,
+            Self::Body
+            | Self::Point
+            | Self::Curve
+            | Self::Constraint
+            | Self::Feature
+            | Self::Component
+            | Self::Occurrence => None,
         }
     }
 
@@ -850,6 +873,8 @@ impl NamedKind {
             Self::Curve => ("curve", "curves"),
             Self::Constraint => ("constraint", "constraints"),
             Self::Feature => ("feature", "features"),
+            Self::Component => ("component", "components"),
+            Self::Occurrence => ("occurrence", "occurrences"),
         }
     }
 
@@ -1063,11 +1088,47 @@ fn other_at(text: &str, i: usize) -> Option<(NamedKind, usize, Option<NoticePlac
     Some((NamedKind::Point, end, place))
 }
 
+/// A component's id (`C2`) or an occurrence's (`O3`, or a path of them
+/// `O1/O4`) starting at byte `i`, each a whole word (mitcad#5967): its kind
+/// and the byte after it.
+fn assembly_id_at(text: &str, i: usize) -> Option<(NamedKind, usize)> {
+    let bytes = text.as_bytes();
+    let kind = match bytes.get(i)? {
+        b'C' => NamedKind::Component,
+        b'O' => NamedKind::Occurrence,
+        _ => return None,
+    };
+    if !word_starts(bytes, i) {
+        return None;
+    }
+    // One id from byte `at`: the byte after it.
+    let one = |at: usize| {
+        let end = digits_end(bytes, at + 1);
+        (end > at + 1 && word_ends(bytes, end)).then_some(end)
+    };
+    let mut end = one(i)?;
+    // A path: its occurrences one after another.
+    while kind == NamedKind::Occurrence
+        && bytes.get(end) == Some(&b'/')
+        && bytes.get(end + 1) == Some(&b'O')
+    {
+        let Some(next) = one(end + 1) else {
+            break;
+        };
+        end = next;
+    }
+    Some((kind, end))
+}
+
 /// An internal id starting at byte `i` (`FeatureError::from_text`'s
 /// cleaner only, mitcad#1612): a sketch's curve `c3`, point `p7` or
-/// constraint `k5`, a feature's `F57`, a whole word. Its kind and the byte
-/// after it.
+/// constraint `k5`, a feature's `F57`, a component's `C2`, an
+/// occurrence's `O3` or path `O1/O4` (mitcad#5967), a whole word. Its kind
+/// and the byte after it.
 fn id_at(text: &str, i: usize) -> Option<(NamedKind, usize, Option<NoticePlace>)> {
+    if let Some((kind, end)) = assembly_id_at(text, i) {
+        return Some((kind, end, None));
+    }
     let bytes = text.as_bytes();
     let kind = match bytes.get(i)? {
         b'c' => NamedKind::Curve,
@@ -1087,7 +1148,8 @@ fn id_at(text: &str, i: usize) -> Option<(NamedKind, usize, Option<NoticePlace>)
 /// "What a message says"), the first found in `text`: a topological name
 /// (`E{…}`, `V{…}`, `F3:side(…)`, a bare `F1:top`), a sketch region's key
 /// (`r{…}`), an internal id (a sketch's `k5`, `p15`, `c14`, `r2`; a
-/// feature's `F57`; a body's `F2.b0`) or a coordinate tuple
+/// feature's `F57`; a body's `F2.b0`; a component's `C2`; an occurrence's
+/// `O3` or a path of them `O1/O4`, mitcad#5967) or a coordinate tuple
 /// (`(28.28, -28.28, 202)`). None for plain words.
 pub fn user_text_leaks(text: &str) -> Option<String> {
     let bytes = text.as_bytes();
@@ -1107,6 +1169,10 @@ pub fn user_text_leaks(text: &str) -> Option<String> {
             return Some(text[i..end].to_owned());
         }
         if let Some((_, end, _)) = other_at(text, i) {
+            return Some(text[i..end].to_owned());
+        }
+        // A component's or an occurrence's id, an occurrence path.
+        if let Some((_, end)) = assembly_id_at(text, i) {
             return Some(text[i..end].to_owned());
         }
         // An id: a sketch's entity, constraint or region, or a feature's.
@@ -1394,12 +1460,16 @@ fn cleaned(text: &str, ids: bool) -> (String, Vec<NoticePlace>) {
                 let before = out.strip_suffix(' ').map_or(out.len(), str::len);
                 let (word, start) = last_word(&out[..before]);
                 let lower = word.to_lowercase();
-                if before < out.len() && KINDS.contains(&lower.as_str()) {
+                // The kind's own word too: "occurrence O3" reads "an
+                // occurrence" (mitcad#5967; the words of the other kinds
+                // are listed).
+                let (one, many) = kind.words();
+                let kind_word = KINDS.contains(&lower.as_str()) || lower == one || lower == many;
+                if before < out.len() && kind_word {
                     // "of edge E{…}": the word stays, without the name.
                     out.truncate(before);
                     out = with_article(out, start);
                 } else {
-                    let (one, many) = kind.words();
                     let phrase = if count > 1 {
                         many.to_owned()
                     } else {
@@ -2686,6 +2756,43 @@ mod tests {
                 .to_json()
                 .get("picks")
                 .is_none()
+        );
+    }
+
+    /// mitcad#5967: a component's, an occurrence's and a body's id, as the
+    /// model's texts print them, are found in what a person reads, and the
+    /// cleaner of older texts takes them out (the detail keeps them).
+    #[test]
+    fn assembly_ids_are_found_and_taken_out() {
+        for (text, leak) in [
+            ("occurrence O3 no longer places component C2", "O3"),
+            ("include it at the context occurrence O1/O4", "O1/O4"),
+            ("component C2 is cut in its own definition", "C2"),
+            ("excluded body F7.b0 is no longer in component C1", "F7.b0"),
+            ("the root is C0.", "C0"),
+        ] {
+            assert_eq!(user_text_leaks(text).as_deref(), Some(leak), "{text}");
+        }
+        // Words that only look like them.
+        for text in [
+            "an O-ring of CO2 in a C-shaped holder, the C++ part",
+            "occurrence Bolt:3 of component Bracket",
+            "a thread M6 and Ö1",
+        ] {
+            assert_eq!(user_text_leaks(text), None, "{text}");
+        }
+        let error = FeatureError::from_text("occurrence O1/O4 no longer places component C2");
+        assert_eq!(error.message, "an occurrence no longer places a component");
+        assert_eq!(
+            error.detail,
+            "occurrence O1/O4 no longer places component C2"
+        );
+        let error = FeatureError::from_text("O3 and O5 are placed in C1");
+        assert_eq!(error.message, "Occurrences are placed in a component");
+        assert_eq!(user_text_leaks(&error.message), None);
+        assert_eq!(
+            Notice::warning("on a face of Insert (its occurrence O4)").message,
+            "on a face of Insert (its occurrence)"
         );
     }
 }

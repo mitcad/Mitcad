@@ -23,7 +23,7 @@ mkdir -p "$UI_OUT/files"
   cat "$UI_OUT/setup.log" >&2
   exit 1
 }
-MITCAD_TEST_STEP_MS=100 MITCAD_TEST_INPUT=$here/ui-scripts/flexible-free-parts.mitcad-ui \
+MITCAD_TEST_INPUT=$here/ui-scripts/flexible-free-parts.mitcad-ui \
   ui_run_app flexible-free-parts --ui=qt --no-recovery --no-mcp --open "$UI_OUT/files/flexible-free-parts.mitcad"
 ui_expect_log 'TestDriver: done' 'Gantry:1 made flexible, its free Joiner dragged along the root'"'"'s joint alone'
 ui_expect_no_log '^TestDriver: FAIL' 'no failed driver assertion'

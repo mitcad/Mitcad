@@ -99,6 +99,24 @@ The panel also has these options:
   plate as Center on Plate and Drop to Bed say (see [The print bed
   face](#the-print-bed-face)). 3MF is the reliable way to get one object of several parts in the
   slicer. UltiMaker Cura loads the parts as a group.
+- **Merge into One Part:** shown when you send two or more bodies; off
+  until you turn it on, and MitCad remembers your choice. On, the bodies
+  you send become one part: with 3MF one object with one part, with STL
+  one file (for example `Design.stl`). MitCad joins the solid bodies as
+  **Combine** with **Join** would, but only in the file it sends: your
+  design does not change. Bodies that do not touch stay apart in the
+  mesh but are still the one part. Mesh bodies, and solid bodies that
+  MitCad cannot join, go into the part as they are; **Send Details**
+  names each of them. The part is one piece on the bed: it lies on a
+  print bed face as a component sent whole does (MitCad asks which one
+  when the bodies have several), else on the face of the automatic
+  orientation, and Center on Plate and Drop to Bed apply to it. The
+  colors of the bodies and their faces stay as they are shown. A part
+  prints with one material, so with 3MF the box is unavailable when the
+  bodies have different materials; its tooltip says so. It is also unavailable
+  while **Send the Design's Plates** is on, as each plate keeps its own
+  pieces. The status line says *Sent 3 bodies to Bambu Studio as one
+  part.*
 - **Import from Slicer…**, **Printer**, **Process**, **Own settings**
   and **Materials** (3MF only, grayed out with STL): Import from
   slicer… first, above the design's printer and process, then the
@@ -578,6 +596,97 @@ the design's print settings) for enforcers to have an effect. A 3MF
 written for no slicer, one for UltiMaker Cura, STL and OBJ do not carry
 them.
 
+#### Infill Zones: different infill in one body
+
+**Infill Zones** are places inside a body that print with an infill density
+of their own: dense where the part carries load, light elsewhere. A Print
+Strength study makes them: **Optimize Infill**, **Solve**, then **Use in
+Print Settings**
+([Optimize Infill](simulation.md#optimize-infill-more-infill-where-the-loads-need-it)).
+A 3MF file from a slicer brings its own in when you import it.
+
+- They are a row under their body in the Browser and a mark on the
+  timeline. Select it to see the zones' outlines in the view.
+- Double-click it to change a zone's density. The zones' shapes stay as
+  they were found.
+- Delete or suppress it to print the body with its own infill again.
+- **Print Analysis** counts the zones in its mass and filament.
+
+The zones go to the slicer in the 3MF that **Send to Slicer** or **File ›
+Export** writes for Bambu Studio, OrcaSlicer, QIDI Studio, PrusaSlicer or
+UltiMaker Cura, as that slicer's own modifier volumes: open the file and
+you find them under the part. A 3MF written for no slicer does not carry
+them, and MitCad says so; STL and OBJ do not either.
+
+The zones do not follow the design. After you change the body or its
+loads, solve the study again and use the new result. In every slicer
+listed but PrusaSlicer, a zone also changes another part of the same object
+where it overlaps one.
+
+#### Print Appearance: textures as relief in the print
+
+**Print Appearance** (3D Print › Prepare, after Support Regions) prints
+the surface of an appearance: the wood grain, the brushed metal or your own
+pattern stands on the body's faces as relief. It uses the appearance's
+**Displacement** image, a gray height image
+([Appearances](appearances-and-rendering.md#appearances)). The body itself
+does not change: its volume, the drawings and **File › Export** stay as
+they are.
+
+- **Faces**: click faces to add or remove them. Double-click a face, or
+  click a body in the Browser, for all faces of the body; then click the
+  faces that you want smooth. Bodies of several components can be there at
+  once. All faces of a body also means the faces that the body gets later.
+- **Appearance**: the one that the faces have. Click it to choose another;
+  **OK** then sets it on the faces, as Edit Appearances does. If an
+  appearance has no height image, the card says so. **Get Height Image**
+  fetches the image of a library texture, and **Edit Appearances…** opens
+  the window where you give an appearance of your own its **Displacement**
+  image.
+- **Depth**: how high the relief stands. MitCad offers the appearance's
+  **Displacement amount**. The darkest place of the image lies on the
+  face and its brightest place stands the depth above it. 0 takes the
+  relief away.
+- **Detail**: the longest edge of the triangles on faces with relief, 0.4 mm
+  at first. The line below it says how many triangles the print gets. With
+  more than 2 million on one body, slicers get slow: use a larger Detail.
+- **Exclude**: the kinds of faces that stay smooth, so that parts still fit.
+  **Holes**, **Threads**, **Machine Elements** (gears, pulleys, bearings),
+  **Fits and Joints** (snap fits, lips and grooves, finger joints, mortises
+  and tenons, T-nut slots) and **Print Bed Face** are on at first,
+  **Fillets and Chamfers** and **Emboss** are off. The number beside a name
+  says how many of the picked faces are of that kind. Holes also means
+  round openings that you cut with a sketch or that came with an imported
+  body. A hole that you add later stays smooth too. An excluded face keeps
+  its color.
+
+Only flat and cylindrical faces get relief; cones, spheres and free-form
+faces stay smooth, and the card says how many there are. Mesh bodies cannot
+have a print appearance. On a full cylinder MitCad adjusts the size of the
+image a little, so that it closes without a seam. The edges between a face
+with relief and a smooth face stay exactly where they are.
+
+While the card is open, the view shows the relief, and in gray the picked
+faces that stay smooth. MitCad makes the relief in the background; a large
+one is shown coarser than it prints.
+
+**OK** keeps the setting with the body, as its print orientation: it is one
+step of **Undo** and no feature on the timeline. It is saved in the design,
+goes with a copy of the body, and comes with a linked design or a library
+part. Open Print Appearance on the body again to change it. The body's card
+on the Make tabs shows the depth; a click on it opens the tool.
+
+**Send to Slicer** writes the relief in 3MF and STL, also with print plates
+and in a print project. **Print Textures** in its panel is on at first; turn
+it off to send the bodies smooth this time. MitCad shows it only when a body
+that it sends has a print appearance. Colors and Support Regions are written
+on the relief. Bodies that **Merge into One Part** joins are sent smooth;
+**Send Details** names each of them that has a print appearance. If a relief cannot be made well (it would be open or cut
+itself), MitCad sends nothing and says which body it is: choose a smaller
+Depth or leave out the narrow faces. On the command line,
+`mitcad-cli export plate.mitcad plate.3mf --print-textures` writes the
+relief.
+
 ### USDZ for AR and 3D viewers
 
 File › Export with the type *USDZ for AR and 3D viewers* writes a
@@ -788,7 +897,14 @@ you had hidden yourself stays hidden). The workspace selector's
 **Drawing** opens the design's drawing in both layouts.
 **Close Drawing**, the first button of the Drawing tab, shows the 3D
 view again, with Solid and Build back and the tab you opened the drawing
-from shown; only Close Drawing closes the drawing. Esc
+from shown. **Home** in the title row closes the drawing too and shows
+the Start page; a click on the design's tab then shows the 3D view.
+If you are editing the sheet's title block and have not chosen Done,
+MitCad asks before it leaves the drawing with changes: **Keep Editing**
+goes back to the title block, **Discard Changes** leaves without its
+changes, and Undo does not bring them back. MitCad asks the same before
+it opens another drawing, starts Create Drawing…, closes or replaces the
+design, or exits. Esc
 ends the active tool, then clears the selection, and leaves the
 drawing open. A right-click on the sheet while a drawing tool is on does
 what Esc does in that tool, without a menu, as in a sketch: the first
@@ -1019,16 +1135,15 @@ such message.
 
 #### Views
 
-The toolbar's Drawing tab has the drawing's tools in groups, after
-Close Drawing: **Create** (the views' tools below), **Geometry** (center
-marks, centerlines, lines and arcs, center patterns and edge
-extensions), **Dimensions**, **Text**, **Symbols** (datum labels,
-feature control frames, surface finish symbols, weld symbols, edge
-break symbols), **Tables** and
-**Export**. Each group shows buttons for its main tools, and its name
-opens a menu of all its tools, as on the other tabs; the active tool's
-button shows pressed. **Pin to Toolbar** in a tool's row menu gives it
-a button of its own.
+The toolbar's Drawing tab has the drawing's tools in groups, after Close
+Drawing: **Create** (the views' tools below), **Geometry** (center
+marks, centerlines, lines and arcs, center patterns, edge extensions and
+*Drawing sketches* below), **Dimensions**, **Text**, **Symbols** (datum
+labels, feature control frames, surface finish symbols, weld symbols,
+edge break symbols), **Tables** and **Export**. Each group shows buttons
+for its main tools, and its name opens a menu of all its tools, as on
+the other tabs; the active tool's button shows pressed. **Pin to
+Toolbar** in a tool's row menu gives it a button of its own.
 
 | Tool | What it makes |
 |---|---|
@@ -1041,9 +1156,21 @@ a button of its own.
 | Break | A view made shorter: a band of it is taken out. Click the band's two sides on a view. |
 
 The hint over the sheet says what the active tool waits for. While you
-place a section, a detail, a view projected from another or an
-auxiliary view, a dashed box about its size follows the pointer (an
-auxiliary view's along its projection line). The panel beside the sheet
+place a view with Base View, Flat Pattern View, Projected View,
+Auxiliary View, Section View or Detail View, the view itself follows the
+pointer where a click puts it: its lines and its dashed box at the scale
+it gets (a fitted base view's too), along the direction and with the
+options you chose, on the grid and in line with the view it comes from
+as the click places it (a view projected beside another moves along it
+only, an auxiliary view along its projection line). The first time a
+view is shown it may take a moment to work out; until then a dashed box
+about its size follows the pointer. The outline is worked out once and
+then only moved, so the pointer stays quick even for a large assembly,
+and the view placed afterwards takes the same lines without working them
+out again. If your computer is slow with large designs, turn off
+*Preview drawing views while placing* in Preferences › Drawings: the tools
+then show only the dashed box (Plot to Sheet and Model Space View only
+their frame). The panel beside the sheet
 shows the tool's options. A base view's *Shows* list names what it can
 show: the whole design (in a component's drawing, the component) by
 its name, each occurrence in it (`Arm:1`, `Arm:1/Pin:2`), each of
@@ -1100,9 +1227,11 @@ chamfer along its top edge. Then:
 1. Click **Auxiliary View** in the Drawing tab's **Create** group (after
    Projected View), or *Auxiliary View* in the view's right-click menu.
 2. Click the face's edge on that view: a straight edge, or a planar face
-   seen edge on. A curved edge, or an edge the view sees as a point, is
-   not taken: the status bar says *Click a straight edge*, and the tool
-   waits for another click.
+   seen edge on. The straight edge under the pointer is highlighted
+   before you click, as the Dimension tool highlights what it would pick.
+   A curved edge, or an edge the view sees as a point, is not taken: the
+   status bar says *Click a straight edge*, and the tool waits for
+   another click.
 3. Click where the view goes. A dashed box about its size follows the
    pointer along the line square to the edge, its projection line.
 
@@ -1279,7 +1408,8 @@ offset or angled section to the line you drew as it does a straight one.
 **Changing a placed section.** Click a section view (or one of its
 letters) to select it: its line on the parent view shows handles. Drag a
 straight or angled section's corner to move it; it snaps to the view's
-points as Section View's clicks do (hold Shift to place it freely). An
+points and, while [Snap to Grid](#dimensions-and-notes) is on, to the
+grid, as Section View's clicks do (hold Shift to place it freely). An
 offset section's ends slide along their legs, and dragging the middle of a
 leg moves that leg across, its steps following. The section view updates
 in place: it keeps its letter, its dimensions and notes (any that pick an
@@ -1579,6 +1709,35 @@ the design changes, and the PDF, SVG and DXF exports and print draw it
 too (DXF with line types and line weights). *Reset to View Style* draws
 the lines as the view draws its others again.
 
+*Color* draws the lines in red, yellow, green, cyan, blue, magenta or
+gray (*Auto* is the sheet's black), on the sheet, in print and in the
+exports (DXF and DWG on a layer of their own). Clear *Show line* to leave
+the lines out of the view altogether, for example a few of the many lines
+of a knurled area; a body's or a component's hidden lines go with them.
+To change several edges at once, Ctrl+click them in the view (a second
+Ctrl+click lets one go), then right-click one of them: *Applies To* is
+*Picked Edges* and one OK changes them all, undone in one step. A line
+left out cannot be clicked, so the view's panel shows *Show All Lines*
+with how many choices leave lines out; *Reset to View Style* of Its Body
+or Its Component brings their lines back too.
+
+**Hiding one center mark.** Right-click an automatic center mark or
+centerline of a view and choose *Hide* to leave just that one out, as you
+hide an added annotation; it stays hidden when the design changes and
+when *Center Marks* is cleared and checked again. *Show All Center Marks*
+in the view's panel brings the hidden ones back.
+
+**Hiding a body or component in a view.** Right-click a body in a view and
+choose *Hide Body* or *Hide Component*, then *In This View*, *In All Views*
+or *In All Other Views*. *All* means every view of the drawing, on all its
+sheets. To hide several at once, Ctrl+click an edge of each body and
+right-click one of the edges. The view keeps its place and scale, and views
+made from it still show what you hid. The Bill of Materials still lists a
+hidden component; dimensions and balloons on it come back when you show it
+again. To bring something back, right-click the view and choose it by name
+in *Show Hidden*, or *Show All*. A component stays hidden when bodies are
+added to it, and the 3D view does not change.
+
 **Hatching of each body.** A section hatches each body's cut faces in a
 pattern of its own: bodies whose cut faces touch get different
 directions (45° or 135°) or spacings, and one body keeps its pattern in
@@ -1613,7 +1772,7 @@ tools, as icons:
 | Ordinate | A point's distance from an origin along the view's x or y, with its sign. Click the origin, the point, then where the value goes. The origin stays: click the next point and place its value, as many as you like. *Direction* chooses the axis (Horizontal: the view's x, Vertical: its y) for the values placed after it; where you place a value never changes its axis. **Esc** drops the origin, so the next click is a new one: for a vertical series, choose *Vertical* and click its origin. Another tool or sheet drops it too. |
 | Baseline | Several dimensions at once: from the first point to each of the others (Baseline) or from each to the next (Chain). Click the points, then a free place. |
 | Center Mark | Center lines across a circle, or the centerline of a hole or a shaft seen from the side. Click the circle or the round face. |
-| Centerline | A centerline through two circles, or between two edges. Click the two sides of a curved slot for its center arc, through the centers of its ends. A circle seen edge on (a turned part's rim seen from the side or in a section, drawn as a straight line; *Edge-on circle of …* under the pointer) counts as a straight edge: two such rims, or a rim and a parallel edge or a section's cut line, give the centerline halfway between their lines, square to the axis and as long as the longer line, for example across the middle of a turned part between its two end faces. It follows the design when the part changes, and *Start Offset* and *End Offset* move its ends. Two circles drawn on one line, and circles seen end on, still give the line through their centers. |
+| Centerline | A centerline through two circles, or between two edges. Click the two sides of a curved slot for its center arc, through the centers of its ends. A circle seen edge on (a turned part's rim seen from the side or in a section, drawn as a straight line; *Edge-on circle of …* under the pointer) counts as a straight edge: two such rims, or a rim and a parallel edge or a section's cut line, give the centerline halfway between their lines, square to the axis and as long as the longer line, for example across the middle of a turned part between its two end faces. It follows the design when the part changes, and *Start Offset* and *End Offset* move its ends. Two circles drawn on one line, circles seen end on, and circles seen at an angle (drawn as ellipses, for example on an isometric view; *Circle of …* under the pointer) give the line through their centers. |
 | Line | A line drawn by hand, outside the design. Click its two ends. On a view a click snaps to the end or the middle of an edge, to the center of a circle or an arc, or to a circle's or an arc's quadrant (its point to the right, left, top or bottom of its center, as the view lies), near it (the point shows under the pointer; hold **Alt** to click freely). A point that snapped follows the design: the line moves with the corner, the middle, the center or the quadrant when the design changes. *Drawn: In the View Clicked* keeps it in the view under the first click, so that it moves, scales and turns with the view; *On the Sheet* keeps it on the paper. *Width* (Thin, Thick, Extra Thick: 0.7 mm) and *Pattern* (Continuous, Dashed, Center Line, Long Dash Double Dot) combine freely, a thick dashed line for example; the line's panel changes either later. |
 | Arc | An arc drawn by hand: click its center, its start, then its end, counter-clockwise. Its clicks snap as a line's do, so an arc can run from one center to another. In a view or on the sheet, as a line. |
 | Circle | A circle drawn by hand: click its center, then a point on it; the circle follows the pointer after the first click. Its clicks snap as a line's do, and its *Drawn*, *Width* and *Pattern* are a line's. For a pitch circle, click the center of the pattern (a hole or a shaft there) and then the center of one of its holes: when the pattern's radius changes, the circle follows the holes. Its panel is an arc's. Selected, a circle shows a grip on its center and on each quadrant: drag the center to move the circle, a quadrant to change its radius. A grip snaps as a line's end does (to a point of the view, else to the grid with Snap to Grid on; hold **Alt** or **Shift** to place it freely), and each drag is one **Undo** step. |
@@ -1657,7 +1816,10 @@ center, so click the circle, or its center mark, to dimension to a hole's
 center; where the view draws no center mark (a curved slot's center in
 the open, for example), click the arc. A click never takes a point the
 view does not draw, such as a point on a hole's rim beside its center or
-where the hole's seam meets its rim.
+where the hole's seam meets its rim. A circle or an arc seen at an angle,
+drawn as an ellipse (on an isometric view, or on an inclined face), is
+clicked anywhere on that ellipse, which is highlighted under the pointer;
+its diameter or radius is the true one.
 
 **Extension lines from a hole's center.** An extension line keeps the
 drawing's **Extension Line Gap** (1 mm unless you set one in Drawing
@@ -2050,7 +2212,14 @@ export), and:
   and any view you drag, lands with its place on a grid point (the point
   the view is placed by: the component's origin as the view sees it, a
   detail's center). A projected or section view that stays in line with
-  its parent only moves along its parent, so only that coordinate snaps;
+  its parent only moves along its parent, so only that coordinate snaps.
+  While you place a new view (Base View, Flat Pattern View, Projected
+  View, Auxiliary View, and Section View's and Detail View's last click),
+  its outline shows where the click puts it, with a small cross on that
+  grid point; a projected or auxiliary view's outline stays in line with
+  its parent;
+- a section's arrow, or an auxiliary view's viewing arrow, you drag along
+  its line moves in whole grid steps;
 - several selected items dragged together snap as the one you grab does,
   and all move by as much;
 - a text or a table (Bill of Materials, hole table, bend table) lands on
@@ -2088,7 +2257,15 @@ export), and:
 - **Detail View** in the Create group puts the circle's middle and its
   edge on the sheet's grid, so its radius is whole steps; an edge on the
   middle is turned down, click it elsewhere. The enlarged view is then
-  placed on the grid as any view.
+  placed on the grid as any view;
+- **Section View's** clicks put the ends and corners of the section line on
+  the sheet's grid unless they are near a point of the view, which still
+  wins. A line within a few degrees of horizontal, vertical or 45 degrees
+  still turns onto it, and then only its length goes to the grid. The
+  corner or leg of a placed section's line you drag lands the same way: an
+  offset section's end stays on its leg, and a leg moves across to the
+  next grid line. A next point on the same place as the one before is
+  turned down, click it elsewhere.
 
 A detail's letter beside its circle can be dragged on its own like a
 section's letters, with Snap to Grid on or off; right-click it and choose
@@ -2414,6 +2591,70 @@ either changes. A click on drawn geometry after a pick on a view says so
 in the hint; press **Esc** and start again on the sheet, or click the
 view.
 
+#### Drawing sketches
+
+A drawing sketch is a sketch inside a view, with constraints and
+dimensions of its own. Use it to add geometry that the design does not
+have, or to give single edges of a view another line type. It belongs to
+its view and moves, scales and turns with it. Nothing in it changes the
+design. For a quick line without constraints, **Line** in the same group
+is enough.
+
+**Starting one.** Choose **Drawing Sketch** in the Drawing tab's
+**Geometry** group and click the view. The sketch opens for editing, and
+the status bar names it. Its tools are in the Geometry group's menu;
+**Pin to Toolbar** in a tool's row menu gives it a button of its own. A
+tool stays on until you choose another one or press **Esc**.
+
+**True size.** You draw and dimension in the part's real size, whatever
+the view's scale. A line dimensioned 10 mm prints 20 mm long in a 2:1
+view and 5 mm long in a 1:2 view. Line widths and hatch spacing are sizes
+on the paper.
+
+**What you see while editing.** The open sketch shows its dimension
+values, its constraint symbols and its points on the sheet, and its hidden
+lines dotted. They are for editing only and are never printed or exported.
+With no tool running:
+
+- Drag a point to move it. The curves on it and those its constraints
+  hold follow. A projected point follows its edge and cannot be dragged.
+- Double-click a dimension's value to type a new one.
+- Click a constraint symbol or a value, then press **Delete** to remove
+  it.
+
+**Projected lines.** A new sketch already has the lines, circles and arcs
+that the view shows (at most 400 of them), linked to the view's edges.
+You can constrain and dimension to them, but not move them: they follow
+the design when it changes. If an edge is gone from the view, its
+projected line stays where it was.
+
+| Tool | What it does |
+|---|---|
+| Sketch Line | Draws a line. Click its two ends. |
+| Sketch Circle | Draws a circle. Click its center, then a point on it. |
+| Sketch Rectangle | Draws four lines, held horizontal and vertical. Click two opposite corners. |
+| Project | Brings one more edge of the view into the sketch, linked to it. Click the edge. |
+| Sketch Constraint | Holds two items to each other. Choose the *Type* (Coincident, Horizontal, Vertical, Parallel, Perpendicular, Collinear, Tangent, Equal or Concentric), then click the two items. For Coincident, click a point first. |
+| Sketch Dimension | Sets a size. Click an item twice for its own size (a line's length, a circle's diameter, an arc's radius), or two points or lines for the distance or the angle between them. Type the size in *Value* first, as a number or an expression. Left empty, the dimension holds the size as drawn. |
+| Line Type | Changes the line you click: its *Width* (Thin, Thick, Extra Thick) and its *Pattern* (Continuous, Dashed, Center Line, Long Dash Double Dot, Dotted, Dash Dot). *Unchanged* leaves that one as it is. On a projected line it changes the edge's look in this view only. |
+| Hide | Leaves a line of the sketch off the sheet. The line still holds its constraints and bounds hatches. Click it again to show it. Projected lines cannot be hidden this way. |
+| Hatch Fill | Hatches the closed area you click in. The view's edges and the sketch's lines bound it, hidden ones too. Set its *Angle* and *Spacing* first. The hatch follows when its lines change. |
+| Delete Sketch Item | Deletes the line, point or hatch you click. For a hatch, click inside its area, away from lines and points: a line or point near the click is deleted first. |
+
+**Finishing.** **Finish Sketch** closes the sketch and keeps its changes;
+one **Undo** takes back everything you did since you opened it. Closing
+the drawing finishes the sketch too. **Cancel Sketch** closes the sketch
+and puts it back as it was when you opened it; a sketch you just started
+stays, with its projected lines only. The two stand apart in the menu and
+as toolbar buttons, so that a click meant for one does not land on the
+other.
+
+**Opening one again.** The Drawings card lists a view's sketches under the
+view. Double-click a sketch, or right-click it and choose **Edit Sketch**.
+The eye beside it hides the whole sketch on the sheet or shows it again.
+Prints and exported PDF, SVG, DXF and DWG files have the sketches that
+the sheet shows.
+
 #### Tables and balloons
 
 The Tables group has the tables' tools:
@@ -2520,7 +2761,8 @@ it always did.
 **Docking a table to the frame or the title block.** Drag a Bill of
 Materials, a Hole Table or a Bend Table near the drawing frame or the
 title block and it snaps flush onto it once its edge comes within 3 mm:
-onto the frame's corners and sides (inside the frame), or onto the title
+onto the frame's corners and sides (inside the frame; under a revision
+table in the frame's upper right corner), or onto the title
 block's top edge (above the room kept for the revision table, so a later
 revision covers nothing), its left edge, its upper left corner, the
 corner where its top meets the frame's right edge, or the corner where
@@ -2699,6 +2941,14 @@ in Edit Title Block lists them):
 | `param:Name` | the value of the design's parameter `Name` | `{param:Name}` as written when the design has no such parameter |
 | any other name | the sheet's value of the template's own property of that name (Sheet…) | the property's default in the template, else the component's property of that name, else empty |
 
+`{File name}` works as any property: the computed **File name** of the
+drawing's component, the design file's name without `.mitcad` (a linked
+component's drawings are made in its own file, so they show that file's
+name). See *Properties* under
+[Components and assemblies](components-and-assemblies.md#properties).
+It follows Save As and a rename at once. `{name}` stays the design's or
+the component's name.
+
 A template can have **properties of its own**, such as `Checked By` or
 `Customer`, so that you do not make them again in every design: add them
 under Properties in Edit Title Block, each with a default if you want
@@ -2728,7 +2978,15 @@ company's block with its logo:
 
 1. Choose Edit Title Block. The panel shows the block's tools; the
    drawing's own tools wait until you are done.
-2. **Line**: click the two ends of a line. **Field**: click two
+2. **Line**: click the two ends of a line. **Line Width** (Thin, Thick or
+   Extra Thick), **Line Pattern** (Continuous, Dashed, Center Line or
+   Long Dash Double Dot) and **Pattern Scale** in the panel set how the
+   Line tool draws its next lines, and, with a line selected, how that
+   line is drawn: for example thick lines for the block's main
+   divisions and thin ones inside them. Pattern Scale makes a pattern's
+   dashes and gaps longer (2: twice as long) or shorter (0.5); a
+   continuous line has none, so the field is off for it. The lines show
+   so on the sheet, in PDF, SVG and DXF files and on paper. **Field**: click two
    opposite corners of its cell, then type its **Label** (written small
    in the corner) and its **Text**, where names in braces are filled in
    from the design: `{material}`, `{mass}`, `{Customer}`, a parameter's
@@ -2754,7 +3012,9 @@ company's block with its logo:
    (**Cell X**, **Cell Y**, **Cell Width** and **Cell Height**; an
    image's the same; a line's **Start X**, **Start Y**, **End X** and
    **End Y**): type a value to place it exactly. Every click, move and
-   resize snaps to the **Grid** (1 mm at first; **Off** for none) and
+   resize snaps to the **Grid** (1 mm at first; choose a step from its
+   list or type any step from 0.1 to 100 mm, such as 0.25 or 3; **Off**
+   for none) and
    stays inside the block. Near another item, a click also snaps to a
    line's end, a cell's or an image's corner, or the line of a cell's
    edge or of an upright or level line, so new lines and fields meet a
@@ -2765,24 +3025,39 @@ company's block with its logo:
    Clear **Frame** or **Title block** to leave the sheet's border or its
    title block (with its revision table) out; the block keeps its
    layout, so checking the box again brings it back as it was.
-   **Revision table** adds a table of the drawing's revisions above the
-   title block, also to a template that had none, such as one brought in
-   with Import Template…; clear it to remove the table. While it is on,
-   the box beside it, **Revision Rows**, sets how many of the latest
-   revisions it shows (1 to 50), and **Columns…** sets your company's
-   headings and widths: a heading and a width for the revision's letter,
+   **Revision table** adds a table of the drawing's revisions, above the
+   title block at first, also to a template that had none, such as one
+   brought in with Import Template…; clear it to remove the table. While
+   it is on, the box beside it, **Revision Rows**, sets how many of the
+   latest revisions it shows (1 to 50), and **Columns…** sets your
+   company's headings and widths: a heading and a width for the revision's letter,
    its description, its date and who made it (REV 12 mm, DESCRIPTION,
    DATE 24 mm and BY 28 mm at first). The description's width **Rest**
    fills what the other columns leave of the title block's width; give
    it a width and the table is as wide as its columns, its right edge on
    the title block's. A heading too long for its column is written
-   smaller. A table that does not fit in the frame above the title block
-   is refused, and the editor stays open with the reason.
+   smaller. **Place** sets where the table is drawn: **Above Title
+   Block**, or **Top Right of Frame**, the frame's upper right corner,
+   for a title block that leaves no room above it, such as one as high as
+   the frame. A table that does not fit in the frame above the title
+   block, or that covers something the title block draws in the corner, is
+   refused, and the editor stays open with the reason and with what would
+   fit: how high the title block may be, or how many rows the table may
+   show.
    **Properties**: **Add Property** adds a property of the template's
    own (see above); type its name and its default beside it, **Remove**
    removes it. Renaming one renames it in the fields' texts too.
 5. **Done** keeps the block in the sheet, one step to undo; **Cancel**
-   leaves it as it was.
+   leaves it as it was. If you leave the drawing with changes before Done
+   (Home, Close Drawing, another workspace, a command of the 3D view,
+   another drawing or Create Drawing…), or close the design or MitCad,
+   MitCad asks whether to keep editing or to discard them. If you go to
+   another sheet of the drawing, add or duplicate a sheet, or choose a
+   view or an annotation in the Drawings card, MitCad keeps the changes as
+   Done does, and Undo takes them back. If you delete the sheet you are
+   editing, Undo brings it back with the changes. A title block that does
+   not fit its sheet cannot be kept: the sheet stays shown with the reason,
+   until you correct the block or choose Cancel.
 
 A sheet with the simple title block starts from the ISO template's
 block. Then save the sheet with Save as Template…, and choose the
@@ -2826,9 +3101,12 @@ first, and never replaces it.
 (A, B, … in turn), a description, the date (today's when left empty)
 and who made it. The revision table is drawn above the title block once
 the drawing has a revision, the latest on top, and the title block
-shows the latest letter. On a sheet whose template draws no revision
-table (the simple title block, or a template without one) the revision
-is added all the same, and the status bar says so: check **Revision
+shows the latest letter. A template whose revision table has the
+**Place** Top Right of Frame draws it in the frame's upper right corner
+instead, its headings on top and the latest revision at the bottom; new
+views and the hole table keep clear of it. On a sheet whose template
+draws no revision table (the simple title block, or a template without
+one) the revision is added all the same, and the status bar says so: check **Revision
 table** in Edit Title Block to draw it, then Save as Template… to keep
 the table in your template. The sheet's panel lists the revisions: a click
 on one edits or deletes it.
@@ -3254,7 +3532,7 @@ starts Rectangle, not Recent Commands, whose key is R). Keys with Ctrl
 - At a point prompt, type an object snap for the next point only: `END`
   (endpoint), `MID` (midpoint), `INT` (intersection), `CEN` (center),
   `QUA` (quadrant), `TAN` (tangent), `PER` (perpendicular), `NEA`
-  (nearest), `NON` (none) and the others. `FROM` takes a base point and
+  (nearest), `ORI` (origin), `NON` (none) and the others. `FROM` takes a base point and
   then an offset from it (`@5,0`); `M2P` takes two points and gives the
   middle between them.
 - Up and Down in the field bring back what you typed before in this
@@ -3281,7 +3559,13 @@ starts Rectangle, not Recent Commands, whose key is R). Keys with Ctrl
   it; a variable of a file that MitCad keeps but does not use is shown
   only. `SET` then `?` lists them, with wildcards (`LT*`).
 - The line keeps the session's prompts and answers, the last 1 000 lines,
-  as its command history.
+  as its command history. **F2**, or the small button at the end of the
+  line, opens it over the drawing: select text with the mouse or with
+  Shift and the arrows and copy it with Ctrl+C (Cmd+C on macOS), Ctrl+A
+  selects it all. It stays open while you draw, new lines coming at its
+  end, and what you type in it goes to the command line. F2, Esc or the
+  button closes it. On a Mac keyboard, press Fn with F2 when the system
+  keeps the function keys for itself.
 
 #### 2D drafting: drawing units
 
@@ -3311,10 +3595,15 @@ drawing area) shows where a click will land: a small marker at the snapped point
 - **Object snaps**: ends, middles, centers, quadrants, intersections
   (also where two curves would meet if they went on), extensions,
   insertion points, nodes, perpendicular and tangent points from the last
-  point, the nearest point and parallel. A drawing has its running snaps
-  (ends, centers, intersections and extensions at first); a snap typed at
-  the prompt (`END`, `INT`, …) holds alone for the next click, and the
-  click after it uses the running snaps again.
+  point, the nearest point, parallel, and the **origin**: the origin of
+  the current UCS (where `0,0` typed lands), and the world's origin too
+  when the UCS is moved, whether or not something is drawn there; on a
+  sheet, the sheet's own. The origin is marked with the same square as
+  an end. A drawing has its running snaps (ends, centers, intersections,
+  extensions and the origin at first; a drawing saved with snaps of its
+  own keeps them); a snap typed at the prompt (`END`, `INT`, `ORI`, …)
+  holds alone for the next click, and the click after it uses the running
+  snaps again.
 - **Tracking**: rest the pointer on a snap point for a moment and it is
   acquired (a small cross); dotted lines then run from it horizontally
   and vertically, and the pointer snaps where they cross each other or
@@ -3511,7 +3800,7 @@ follow the drawing's point style and size, and line weights show when
 the drawing shows them.
 
 The Model tab's background follows the theme, and a sheet's paper is
-white. To draw on other colors, choose them in Preferences › Display:
+white. To draw on other colors, choose them in Preferences › Drawings:
 **Model space background** and **Around the sheet** (what a sheet lies
 on) are *Follow the theme* or *Custom*, **Sheet paper** is *White* or
 *Custom*; with *Custom*, click the color button beside it to pick the
@@ -3534,7 +3823,7 @@ A click replaces the selection, as in the 3D view: Ctrl + click (Cmd on
 macOS) or Shift + click adds an entity or takes a selected one out, and a
 click on empty space or Esc clears the selection. If you are used to
 other drafting programs, turn on **Classic drafting selection** in
-Preferences › Display: a click then adds, Shift + click takes out, and
+Preferences › Drawings: a click then adds, Shift + click takes out, and
 Esc clears.
 
 Select first and then type a command such as Move or Erase, and the
@@ -3554,17 +3843,26 @@ that to move, rotate, scale or mirror the selected entities about the
 grip instead; the prompt's options do the same. The entities stay
 selected afterwards, and Undo takes the whole edit back.
 
-To select by what entities are rather than where they are, type
-**Quick Select** (`QSELECT`): answer whether it looks at the entire
-drawing or the current selection, the object type (Multiple for every
-type), a property (Layer, Color, Line Type, Line Weight, Line Type
-Scale, Transparency, a block reference's Name, a text's Style, or the
-type's own values such as a circle's Radius), an operator (`=`, `<>`,
-`>`, `<`, or `*` for a wildcard match such as `Wall*`; Select All takes
-every entity of the type) and a value, then **Include** (a new selection
-of what matches), **Exclude** (of what does not) or **Append** (added to
-the selection). For example, *Entire Drawing, Circle, Radius, `>`, 5,
-Include* selects every circle larger than 5. **Select Similar**
+To select by what entities are rather than where they are, open **Quick
+Select…**: in the Drafting tab's Modify menu, with the Quick Select
+button at the top of the drawing panel's Properties, from the drawing
+area's right-click menu, or by typing `QSELECT`. In its dialog choose
+what it applies to (*Entire drawing*, or *Current selection* when
+something is selected), the *Object type* (Multiple for every type), a
+property in the *Properties* list (Layer, Color, Line Type, Line
+Weight, Line Type Scale, Transparency, a block reference's Name, a
+text's Style, or the type's own values such as a circle's Radius), the
+*Operator* (`=`, `<>`, `>`, `<`, `*` for a wildcard match such as
+`Wall*`; *Select All* takes every entity of the type) and the *Value*:
+chosen from the drawing's layers, line types, line weights, colors,
+blocks or styles where the property has such a list, typed otherwise.
+*Include in new selection* selects what matches, *Exclude from new
+selection* what does not; *Append to current selection* adds it to what
+is selected. OK selects and closes, and the status bar says how many it
+found. For example, *Entire drawing, Circle, Radius, `> Greater Than`, 5*
+selects every circle larger than 5. Type `-QSELECT` to answer the same
+questions on the command line instead (then **Include**, **Exclude** or
+**Append** at the end). **Select Similar**
 (`SELECTSIMILAR`) selects every entity like the ones selected: of the
 same type, on the same layer and, for block references, hatches and
 images, of the same block, pattern or image; its **Settings** option
@@ -3774,7 +4072,24 @@ shows it as it is drawn: its lists, indents, tab stops, fonts, bold and
 italic letters, colors and fractions. What you type takes the look of
 the letters where the cursor is.
 
-Formatting inside a multiline text is typed as codes, which stay as you
+Above the field stands a **formatting toolbar**. Select letters and set
+their **Font**, **Letter Height** (a share of the text's height) or
+**Letter Color**, or make them **Bold** (Ctrl+B), **Italic** (Ctrl+I) or
+**Underline** (Ctrl+U; Cmd instead of Ctrl on a Mac), **Overline** or
+**Strikethrough**; with nothing selected, a control sets what you type
+next. To make a fraction, select `1/2` and click **Stack**: `/` puts one
+part over the other with a bar, `#` makes a diagonal fraction and `^` a
+tolerance such as `+0.1^-0.2`. Click **Stack** on a fraction to make it
+plain letters again.
+
+The next buttons change the paragraphs you select, or the one the cursor
+is in: **Align Left**, **Align Center** and **Align Right**, **List** with
+bullets, numbers or letters, and **Line Spacing**. In a list, Enter starts
+the next item and Enter on an empty item ends the list. If you add an item
+in the middle, select the list and choose **Numbers** again to number it
+anew. **Symbol** inserts a sign such as °, ± or Ø.
+
+Formatting can also be typed as codes, which stay as you
 type them: `\P` a new paragraph, `{\fArial|b1;bold}` a font and bold,
 `{\H2x;big}` twice the height, `\C1;` red, `\L…\l` underlined,
 `\S1/2;` a fraction over a bar, `\S1#2;` a diagonal fraction,
@@ -3797,7 +4112,13 @@ The palette also sets the **Line Spacing Style** and **Factor** and the
 A DXF file keeps these as the version you save in can: R2007 and later
 keep columns as they are; R2000 and R2004 have no columns, so each column
 is saved as a text of its own, and R2000 has no background masks; the
-export's notes say how many.
+export's notes say how many. In R2007 to R2013 a text that fills more
+than one column is saved as those versions keep it: the text holds its
+first column and each further column is a linked text of its own. When
+you open such a file, MitCad reads the linked texts back into the first
+one, a column break before each, so it is one text in columns again. A
+DWG file keeps them the same way, and an R2018 DWG file keeps a text in
+columns as one text in columns too.
 
 #### 2D drafting: hatches
 
@@ -3874,8 +4195,35 @@ Type the commands in the command line:
   reference shows it, or type `name` and a block's name to edit it at its
   own place. The block's entities can then be changed with every command,
   and what you draw meanwhile belongs to the block; the rest of the
-  drawing is faded. **Close Block** (`BC`) saves the changes into the
+  drawing is faded, on a sheet also the model space its views show.
+  The sheet's own lines and texts fade too.
+  **Close Block** (`BC`) saves the changes into the
   block, and every reference shows them, or discards them.
+
+**Symbols.** A *symbol* is a block kept in a library, found by its name,
+its group and its search words (refer to
+[Symbol Library](libraries.md#symbol-library)). They work on the Model tab
+and on a sheet.
+
+- **Add Symbol** (in the menu of the Drafting tab's Blocks group and of
+  the Drawing tab's Create group) opens the libraries in a card. Click a
+  symbol and it follows the pointer; click, or type a point, to place it.
+  **Space** or a typed angle turns the next ones. A symbol with attributes
+  asks their values after each point, as Insert does. Enter or Esc ends.
+- **SY** on the command line opens the quick search at the pointer: type a
+  word of the symbol, press Enter and place it.
+- **Export as Symbol…** in the right-click menu of the selected entities
+  saves them as a symbol. On a sheet it takes what you drew there, not the
+  edges of a view.
+- **Update from Library** in the right-click menu of a placed symbol gives
+  it the form that its library has now, and every other one of it in the
+  drawing, in one step of Undo.
+
+A **True Size** symbol is drawn at its real size, so it follows the scale
+of the view that shows it. Placed on a sheet beside a view, it is drawn at
+the scale of that view, and the command line says so. A **Paper Size**
+symbol is the same size on paper at every scale; MitCad's own symbols are
+Paper Size.
 
 A block can hold references of other blocks, but not of itself. A
 block's entities that are **ByBlock** take the reference's color, line
@@ -4106,7 +4454,9 @@ and the text or block it points from, linked to it; it has no tables
 (before R2004), so these are left out; before R2004 a true color becomes
 the nearest indexed color and a gradient a solid fill, and before R2010
 transparency is left out. A `.dwg` of R2000 or R2004 writes multileaders
-the same way. The status line says how many items were left out or
+the same way; a `.dwg` of R2007 holds multileaders and tables, and one of
+another version leaves its tables, and from R2010 on its multileaders,
+out. Regions are in a `.dwg` of every version. The status line says how many items were left out or
 written otherwise. The drawing itself keeps its own version.
 On the command line, `mitcad-cli convert design.mitcad plan.dxf
 --version r2000` writes the same.
@@ -4171,7 +4521,8 @@ sheet, its panel shows the plot settings below Template:
   file's page setups by its name.
 - **Plot Style Table**: *None*, the drawing's own tables,
   `monochrome.ctb` and `grayscale.ctb`; *Load…* reads a `.ctb` or
-  `.stb` file into the drawing and plots the sheet with it.
+  `.stb` file into the drawing and plots the sheet with it; *Edit…*
+  opens the tables for editing (below).
 - **Plot with Plot Styles**, **Plot Line Weights** and **Scale Line
   Weights** switch the table, the line weights and their scaling with a
   fitted sheet on or off.
@@ -4195,9 +4546,28 @@ layer's **Plot Style** below the list chooses its style, and the
 sheet's panel has **Current Plot Style**, the style new objects take
 (ByLayer by default).
 
-Plot style tables can also be made and edited, and written as `.ctb` or
-`.stb` files that other programs read: through the model's commands (by
-an agent or a script) for now; a Plot Style Table editor is planned.
+**Editing plot style tables.** Choose *Edit…* at the end of a sheet's
+**Plot Style Table** choices, or **Plot Style Tables…** in the toolbar's
+**Sheet** group. Choose the table at the top, or make one with **New
+Table…**: a color-dependent one (`.ctb`) or a named one (`.stb`). The
+table's plot styles are listed on the left, by color or by name, and the
+chosen style's settings are on the right:
+
+- **Color**, **Dither**, **Convert to grayscale** and **Screening** (how
+  much ink the color gets, 100 % full)
+- **Line type**, **Line weight**, **Line end style**, **Line join style**
+  and **Fill style**, each of which can stay the object's own
+- **Pen** and **Virtual pen** for a pen plotter, and a **Description**
+
+**Add Style…**, **Rename…** and **Delete Style** change a named table's
+styles; its *Normal* style stays. A color-dependent table always has one
+style for each of the 255 colors. When you change `monochrome.ctb` or
+`grayscale.ctb`, the drawing keeps its own changed copy. A new table is
+used by a sheet once you choose it as the sheet's **Plot Style Table**.
+
+Each change is kept at once and is one step for Undo after you close the
+window. **Save As…** writes the table as a file that other drawings and
+programs read.
 
 #### 2D drafting from the command line and agents
 
@@ -4306,12 +4676,14 @@ message says how many were left out.
 A DXF or DWG file may have constraints and parameters of its own. When
 you open a DWG drawing saved in the 2010 format, MitCad reads the
 constraints of its model and layouts as its own where it has them: on
-lines, arcs and circles, the geometric constraints and the horizontal,
-vertical, radius and diameter dimensional constraints, with the file's
-names and expressions (an expression MitCad cannot read becomes its
-value). The import's message says how many it read. The other
-constraints (those in blocks, on polylines, kinds MitCad does not have,
-and all of a DXF file's) MitCad keeps as they are and writes back
+lines, arcs, circles and polyline segments (a constraint on a segment
+holds that segment, and its ends are the polyline's vertices), the
+geometric constraints and the horizontal, vertical, radius and diameter
+dimensional constraints, with the file's names and expressions (an
+expression MitCad cannot read becomes its value). The import's message
+says how many it read. The other constraints (those in blocks, on a
+polyline segment's middle or an arc segment's center, kinds MitCad does
+not have, and all of a DXF file's) MitCad keeps as they are and writes back
 unchanged when you export the drawing to DXF; the import's message says
 how many there are. Once you move, resize or erase a line, arc, circle
 or polyline segment such kept constraints hold, or move a block
@@ -4331,6 +4703,36 @@ and are not printed. `CBAR` (Constraint Bar) hides or shows the symbols,
 `DCDISPLAY` (Dynamic Constraint Display) the values. A dimensional
 constraint made annotational (by Convert, or its form) is drawn with its
 dimension style and is printed with the sheet.
+
+#### 2D drafting: Sketch Mode
+
+If you know the Design workspace's sketch tools, you can draw on the
+Model tab with them: click **Sketch Mode** (Drafting tab › Draw). The
+Sketch Mode tab takes the Drafting tab's place, with Line, Rectangle,
+Circle, Arc and Dimension, Trim and Offset, and the constraints
+(Coincident, Horizontal, Vertical, Tangent, Equal, Parallel,
+Perpendicular, and more in the group's menu). Each tool asks for its
+clicks on the command line with the drafting snaps, as the Drafting
+tab's commands do; press Esc to stop one. **Finish Sketch** brings the
+Drafting tab back; so does going to a sheet.
+
+**Dimension** works as in a sketch: click a line for its length, a
+circle for its diameter, an arc for its radius, or a line and then a
+second line for the angle between them (*Points* measures between two
+points); click where the dimension goes, then type the value or an
+expression such as `2*6`, or press Enter to keep the size as drawn. The
+geometry changes to match, and the dimension is drawn with the current
+dimension style. Unlike `DCON`'s values, which are only shown on the
+screen, a Sketch Mode dimension is printed: Plot to Sheet and Model
+Space View show it once in each view, with its true value at the view's
+scale (a 40 mm line at 1:2 is 20 mm long on the paper and still says
+40). Double-click its label to type a new value; the views follow.
+
+What you draw in Sketch Mode is the drawing's own lines, arcs and
+circles: no separate sketch is made, the Drafting tab's commands move
+and change them (the constraints keep them joined), and Sketch Mode
+opened again edits the same ones. Undo, Redo and saving work as for any
+drafting command.
 
 #### 2D drafting: sketch curves in a drawing and back
 
@@ -4549,11 +4951,10 @@ selected, moved, turned, scaled and mirrored like any object; `X`
 (Area, Object) and `LI` (List) give its area and perimeter. Hatch
 takes a region as a boundary. Each command is undone in one step.
 
-A region's shape is saved in DXF files of R2000 to R2010. A file of
-R2013 or later keeps it in a part of the file MitCad does not write
-yet: a region you made or changed is left out of such a file, and the
-save tells you so. Save as R2010 to keep it. A region of a file whose
-shape MitCad cannot read is kept as the file has it and not drawn.
+A region's shape is saved in DXF files of every version, R2000 to
+R2018. A region of a file keeps the shape the file gave it until you
+change it. A region of a file whose shape MitCad cannot read is kept as
+the file has it and not drawn.
 Agents and scripts use `drafting_boundary`, `drafting_region` and
 `drafting_region_boolean`.
 
@@ -4590,10 +4991,18 @@ plan someone sent you. Type the commands on the drawing's command line:
   before the boundary keeps what is outside it instead. *Off* shows the
   whole picture again and keeps the boundary; *On* applies it again;
   *Delete* takes it away.
-- `imageadjust`: select pictures, then type brightness, contrast and
-  fade (0 to 100; fade 80 makes it pale so that your lines stand out).
-  `pdfadjust` sets a page's fade, contrast or monochrome. `transparency`
-  leaves a picture's background out.
+- **Image Adjust…**: select pictures, then choose Image Adjust… from the
+  drawing area's right-click menu or the Properties panel, or type
+  `imageadjust`. Drag the Brightness, Contrast and Fade sliders or type
+  their numbers (0 to 100; fade 80 makes a picture pale so that your
+  lines stand out): the drawing shows each change at once. **Reset**
+  gives the values a picture has when attached, **OK** keeps them as one
+  step that Undo takes back, **Cancel** puts the picture back as it was.
+  For selected PDF pages **PDF Adjust…** (or `pdfadjust`) offers Fade (0
+  to 80), Contrast (20 to 100) and Monochrome the same way. Typed with
+  nothing selected, or with a dash (`-imageadjust`, `-pdfadjust`), they
+  ask their values on the command line. `transparency` leaves a
+  picture's background out.
 - `imageframe`: 0 hides the pictures' frames, 1 shows and plots them, 2
   shows them but does not plot them. `pdfosnap` 1 lets the object snaps
   find the ends, middles and centers of a page's lines, and the
@@ -4714,6 +5123,50 @@ the pointer is over it, the hidden frame still shows, so you can find,
 move and resize the view; Undo brings the frame back. A view whose frame has
 *Display Locked* set keeps its scale and the model in it: unlock it in
 the frame's Properties first. Its panel says so while it is locked.
+
+**Placing a symbol or a plan against the design's views.** A drafted
+symbol often has to sit on a point of a part, or a plan has to keep a
+part's view at a given distance:
+
+- **By a point.** At Plot to Sheet's last step choose *Base Point* and
+  click the point of the drafting that matters (a symbol's connection
+  point, a block's insertion point) on the Model tab; back on the sheet
+  that point follows the pointer, and on a view it snaps to the view's
+  points, centers and centerlines. **Place by Point** (Drawing tab ›
+  Create, or `PBP`) does the same with a model space view already on the
+  sheet. Before you click, the view is drawn where it will stand, with a
+  mark on the point it snaps to. Either places once: you can still drag
+  the view afterwards.
+- **Linked Leader** (`LLE`): click the point the arrow goes to (a
+  fitting on a view), then the other end on the symbol, then type its
+  text or press Enter for none. Both ends follow when either view moves.
+- **View Offset** (`VOF`): click the fixed point (on a view, on a plan or
+  on the sheet), then a point of the view that should move, choose
+  *Horizontal* or *Vertical*, and type the distance (Enter keeps the one
+  there is now, shown after the prompt). The distance is in the fixed
+  point's units and format: a plan's drafting units (on a plan at 1:10,
+  1000 mm is 100 mm on paper), the design's units on a design view, the
+  drawing's Paper Units on the sheet. Feet and inches such as `12'6"` are
+  taken everywhere; a distance to the left or down is negative. The view
+  moves to keep it whenever
+  the drawing changes; a second offset the other way holds it in place.
+  A projected view kept in line with its parent can only be held along
+  the other direction.
+- **Edit Link** (`ELK`): click near a leader's or an offset's point to
+  change its text or distance, or to remove it. The new distance is typed
+  the same way; Enter keeps the present one.
+
+A link whose view or drafted item is deleted stays in the drawing and is
+listed in the sheet's warnings; nothing jumps to another item.
+
+**Editing what a view shows.** Double-click inside the frame once more
+while you work inside it, or click **Edit on the Model Tab** in the
+view's panel: the Model tab opens with the Drafting tab, showing the
+area of the view. Draw or change the drafting there, then click the
+sheet's tab: the view shows the change. A zoom or pan you made inside
+the view is kept first. Layers that only this view freezes (VP Freeze)
+show on the Model tab. *Edit on the Model Tab* works for a view with
+*Display Locked* too.
 
 ### Web viewer
 

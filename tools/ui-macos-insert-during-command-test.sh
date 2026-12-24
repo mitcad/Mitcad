@@ -22,7 +22,7 @@ mkdir -p "$MITCAD_TEST_WORK"
 python3 "$here/ui-insert-during-command-test.py" prepare "$2" "$MITCAD_TEST_WORK" || exit 1
 UI_TIMEOUT=240
 MITCAD_TEST_WEB_FILE=$MITCAD_TEST_WORK/PA100_pin.step MITCAD_WEB_DOWNLOADS_DIR=$MITCAD_TEST_WORK/downloads \
-  MITCAD_TEST_INPUT=$MITCAD_TEST_WORK/insert-during-command.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+  MITCAD_TEST_INPUT=$MITCAD_TEST_WORK/insert-during-command.mitcad-ui \
   ui_run_app insert-during-command --ui=qt --no-native-dialogs --no-recovery --no-mcp \
   --open "$MITCAD_TEST_WORK/design.mitcad"
 ui_expect_log '^TestDriver: quit' 'downloads and drops beside Measure and after Extrude'

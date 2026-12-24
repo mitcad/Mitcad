@@ -1,0 +1,21 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The templates' UI test (C1): a 60 x 40 block 12 high (F1.b0) and a mill on LinuxCNC with a 10 mm end mill."},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [0, 0], "length": 60, "width": 40, "height": 12, "operation": "new_body"}},
+  {"cmd": "cam_machine_put", "machine": {
+    "id": "mill",
+    "machine": {
+      "name": "Bench mill",
+      "controller": "linuxcnc",
+      "travel": {"min": [-600, -400, -400], "max": [0, 0, 0]},
+      "spindle": {"min_rpm": 100, "max_rpm": 8000, "nose_diameter": 50, "nose_length": 80},
+      "max_feed": 5000,
+      "rapid_feed": 6000,
+      "tool_changer": {"kind": "manual"}
+    },
+    "tools": {"tools": [
+      {"number": 1, "name": "10 mm flat end mill", "shape": {"kind": "flat"}, "diameter": 10,
+       "flute_length": 25, "length": 40, "cutting": {"spindle_rpm": 6000, "feed": 900, "plunge_feed": 300}}
+    ]}
+  }}
+]

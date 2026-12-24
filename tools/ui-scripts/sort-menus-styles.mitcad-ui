@@ -29,7 +29,7 @@ expect-no-log '^Menu (sorted|in configured order) '
 
 # 2. Turned on: both menus as one A-to-Z list.
 mark
-command tools.preferences.general
+command tools.preferences.appearance
 focus-dialog '^(Preferences|Settings)$'
 expect-widget-property sortMenus checked false
 button '^Sort menus alphabetically$' sortMenus
@@ -56,7 +56,7 @@ wait-idle
 
 # 3. Turned off: the configured order on the next opening.
 mark
-command tools.preferences.general
+command tools.preferences.appearance
 focus-dialog '^(Preferences|Settings)$'
 expect-widget-property sortMenus checked true
 button '^Sort menus alphabetically$' sortMenus

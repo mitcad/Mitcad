@@ -25,7 +25,7 @@ mkdir -p "$UI_OUT/files"
   cat "$UI_OUT/setup.log" >&2
   exit 1
 }
-MITCAD_TEST_WORK=$UI_OUT/files MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_WORK=$UI_OUT/files \
   MITCAD_TEST_INPUT=$here/ui-scripts/fillet-chamfer-bodies.mitcad-ui \
   ui_run_app fillet-chamfer-bodies --ui=qt --no-recovery --no-mcp --open "$UI_OUT/files/fillet-chamfer-bodies.mitcad"
 ui_expect_log 'Preview Chamfer: failed: Body2: ' 'a chamfer too big for the second body names it'

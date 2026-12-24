@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 use crate::program::Program;
 use crate::stock::rapid_legs;
 use crate::tool::Tool;
-use crate::toolpath::{Move, P3, move_points};
+use crate::toolpath::{Motion, Move, P3, move_points};
 
 /// A box in machine coordinates (mm).
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -106,7 +106,8 @@ pub struct Machine {
     pub name: String,
     /// The post-processor's id (`grbl`, `grblhal`, `reprapfirmware`,
     /// `millenniumos`, `mach3`, `mach4`, `linuxcnc`, `carvera`,
-    /// `carvera_air`, `estlcam`, `haas_pre_ngc`, `masso`).
+    /// `carvera_air`, `estlcam`, `haas_pre_ngc`, `masso`,
+    /// `richauto_dsp`).
     pub controller: String,
     /// Where the gauge line can go.
     pub travel: Bounds,
@@ -142,6 +143,35 @@ pub struct Machine {
     /// A little under it (-2) keeps the spindle off the Z home switch.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tool_change_z: Option<f64>,
+    /// How fast the axes speed up and slow down (mm/s^2), for the machine
+    /// time: corners and arcs slow the machine;
+    /// none: [`Motion::ACCEL`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub acceleration: Option<f64>,
+    /// How far the controller may leave the path to keep speed round a
+    /// corner (mm, LinuxCNC's G64 P), for the machine time; none:
+    /// [`Motion::TOLERANCE`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub corner_tolerance: Option<f64>,
+}
+
+impl Machine {
+    /// What its machine time is estimated with: its acceleration, corner
+    /// tolerance and rapid rate, the defaults where none is given.
+    pub fn motion(&self) -> Motion {
+        Motion {
+            accel: self
+                .acceleration
+                .filter(|a| a.is_finite() && *a > 0.0)
+                .unwrap_or(Motion::ACCEL),
+            // 0: exact stops at every corner.
+            tolerance: self
+                .corner_tolerance
+                .filter(|t| t.is_finite() && *t >= 0.0)
+                .unwrap_or(Motion::TOLERANCE),
+            rapid: self.rapid_feed,
+        }
+    }
 }
 
 /// Where the work offset is on the machine: the machine position of the
@@ -429,6 +459,8 @@ mod tests {
             table: None,
             lathe: None,
             tool_change_z: None,
+            acceleration: None,
+            corner_tolerance: None,
         }
     }
 
@@ -662,8 +694,11 @@ mod tests {
                 spindle_rpm: 10000.0,
                 feed: 150.0,
                 plunge_feed: 150.0,
+                ramp_feed: None,
             },
             order: Default::default(),
+            tap: None,
+            bore: None,
         };
         ProgramOp {
             copy: None,

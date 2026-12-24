@@ -35,6 +35,8 @@ pub(super) const COMMANDS: &[&str] = &[
     // A copy of an operation right after it (mitcad#3019).
     "cam_operation_duplicate",
     "cam_setup_sort_by_tool",
+    // Edit as Sketch of a V-Carve's typed text (mitcad#5836).
+    "cam_operation_text_to_sketch",
 ];
 
 /// Where posts of the user's own are described (mitcad#2838).
@@ -92,6 +94,7 @@ fn setup_fields(description: &str) -> Value {
             "wcs": object("The work coordinates: origin ({\"kind\": \"stock\", \"corner\"} or {\"kind\": \"point\", \"at\"}), z (a face, plane or axis reference), x (an axis reference), z_occurrence, x_occurrence; on a mill orientation (z_and_x, the default; z_and_y; x_and_y: the two axes given, the third follows), y (an axis reference), y_occurrence, flip_x, flip_y, flip_z (a given axis turned the other way, the axis that follows with it)"),
             "work_offset": {"type": "integer", "minimum": 1, "maximum": 6, "description": "The work offset, 1-6 (G54-G59); default 1"},
             "safe_height": cam_value("The safe height above the stock; default 15 mm"),
+            "clamp_height": {"type": ["number", "string", "null"], "description": "Mill only: the Clamp Height, a work Z every move across that is not a cut goes at or above (clamps and screws that are not modelled); a number or an expression; null clears it; none by default"},
             "machine": {"type": ["string", "null"], "description": "One of the design's machines by its id; null clears it; default the design's only machine"},
             "dialect": {"type": ["string", "null"], "description": "The post-processor's dialect instead of the machine's; null clears it"},
             "post": object("The post settings (units: millimetres or inches, canned_cycles, comments, preload_next_tool, ...)"),
@@ -114,20 +117,20 @@ fn operation_fields(description: &str) -> Value {
         "description": format!("{description}; the optional values null to clear ({SECTION})"),
         "properties": {
             "name": text("Its name; default the kind's next (Pocket 2)"),
-            "kind": {"type": "object", "description": "{\"type\": \"facing\"}, {\"type\": \"contour\", \"side\": \"outside\" | \"inside\" | \"on\"}, {\"type\": \"pocket\"}, {\"type\": \"drill\", \"peck\", \"chip_break\", \"canned_cycle\", \"cycle\": \"auto\" | \"drill\" | \"spot\" | \"dwell\" | \"peck\" | \"chip_break\", \"dwell\" (seconds), \"peck_reduction\", \"min_peck\", \"tip_through\", \"break_through\", \"holes\": {\"mode\": \"same_diameter\" | \"diameter_range\", \"min\", \"max\", \"same_depth\", \"same_top\", \"partial\"} (Hole Selection: more holes of the setup's bodies drilled after the picked ones)}, {\"type\": \"adaptive\", \"max_engagement\"} (degrees, more than 0 and less than 180; 45 when left out) or {\"type\": \"rest\", \"from_tool\", \"source\"} (source {\"kind\": \"bigger_tool\"} by default, {\"kind\": \"previous_operations\"} or {\"kind\": \"operation\", \"operation\"}: the stock as earlier operations of the setup cut it)", "properties": {"type": {"type": "string", "enum": ["facing", "contour", "pocket", "drill", "adaptive", "rest"]}}, "required": ["type"]},
+            "kind": {"type": "object", "description": "{\"type\": \"facing\"}, {\"type\": \"contour\", \"side\": \"outside\" | \"inside\" | \"on\", \"width_of_cut\", \"height_of_cut\"} (for cam_cutting_calculate only, each {\"percent\": n} of the tool diameter or {\"length\": value}: width left out a full slot, height left out the step down), {\"type\": \"pocket\"}, {\"type\": \"drill\", \"peck\", \"chip_break\", \"canned_cycle\", \"cycle\": \"auto\" | \"drill\" | \"spot\" | \"dwell\" | \"peck\" | \"chip_break\" | \"tapping\" (with a tap tool; auto taps with a tap) | \"reaming\" (G85) | \"boring\" (G89 with the dwell) | \"stop_boring\" (out at the rapid, the spindle turning on; auto reams with a reamer, bores with a boring head), \"rigid_tapping\" (false: a floating holder; default true), \"already_drilled\" (true: no check that the setup's earlier operations drilled the holes for a tap, a reamer or a boring head), \"dwell\" (seconds), \"peck_reduction\", \"min_peck\", \"tip_through\", \"break_through\", \"holes\": {\"mode\": \"same_diameter\" | \"diameter_range\", \"min\", \"max\", \"same_depth\", \"same_top\", \"partial\"} (Hole Selection: more holes of the setup's bodies drilled after the picked ones)}, {\"type\": \"adaptive\", \"max_engagement\", \"rest\"} (degrees, more than 0 and less than 180; 45 when left out; rest {\"kind\": \"previous_operations\"} or {\"kind\": \"operation\", \"operation\"}: only what earlier operations left) or {\"type\": \"rest\", \"from_tool\", \"source\"} (source {\"kind\": \"bigger_tool\"} by default, {\"kind\": \"previous_operations\"} or {\"kind\": \"operation\", \"operation\"}: the stock as earlier operations of the setup cut it), or {\"type\": \"helical_bore\", \"pitch\", \"angle\" (degrees), \"finish\": {\"stock\", \"feed\"}, \"holes\" (as a drill's)} (round holes milled to size down a helix; its inputs holes' walls, circular edges or sketch circles), or {\"type\": \"trace\", \"sideways\": \"off\" | \"left\" | \"right\", \"axial_offset\", \"line_width\" (a V-bit's), \"one_way\", \"repeat\", \"preserve_order\"} (the tool along lines, open or closed: curves, edges, whole sketches and texts, each cut from its own height), or {\"type\": \"thread_mill\", \"thread\": {\"standard\", \"designation\"} or \"diameter\" and \"pitch\" with \"starts\" (left out: the picked holes' own thread), \"side\": \"inside\" | \"outside\", \"left_hand\", \"depth\", \"tip_radius\", \"passes\", \"constant_area\", \"spring_passes\", \"break_through\", \"holes\" (as a drill's), \"already_drilled\"} (a thread in drilled holes or on round bosses with a thread mill; its inputs holes' or bosses' walls, circular edges or sketch circles), or {\"type\": \"deburr\", \"edges\": \"picked\" (default) | \"all_but\" (all but its picked edges), \"width\", \"tip_offset\", \"min_angle\" (degrees), \"passes\", \"exclude_holes\": {\"min\", \"max\"} (diameters), \"only\": \"outside\" | \"holes\" (round ones), \"clearance\" (from the fixtures)} (a chamfer mill or a ball end mill breaks every sharp edge of the bodies it reaches from above, level or sloping; its inputs edges and bodies, none: all)", "properties": {"type": {"type": "string", "enum": ["facing", "contour", "pocket", "drill", "adaptive", "rest", "helical_bore", "trace", "thread_mill", "deburr"]}}, "required": ["type"]},
             "tool": {"type": "integer", "minimum": 1, "description": "The tool's number in the setup's machine's library"},
             "inputs": {"type": "array", "description": "What it cuts: {\"kind\": \"stock\"}, {\"kind\": \"face\", \"body\", \"face\"}, {\"kind\": \"region\", \"sketch\", \"region\"}, {\"kind\": \"edges\", \"body\", \"edges\"}, {\"kind\": \"curves\", \"sketch\", \"curves\"} or {\"kind\": \"point\", \"at\"}, each but the stock with its occurrence"},
             "depths": object("{top, bottom, step_down}, values"),
             "auto_bottom_from_selection": {"type": "boolean", "description": "On a mill, resolve an empty Bottom for Contour and Drill from the selected geometry. Default true when adding these operations; edits preserve the saved choice unless given, and older operations preserve stock-bottom behavior until opted in."},
             "heights": object("{clearance, retract}, values"),
-            "cutting": object("{spindle_rpm, feed, plunge_feed}, values; the tool's where left out"),
-            "stepover": cam_value("The stepover of facing, pocket offset loops and the 3-axis operations; adaptive clearing and rest machining have none (null clears it)"),
+            "cutting": object("{spindle_rpm, feed, plunge_feed, ramp_feed}, values; the tool's where left out; ramp_feed (ramps and helixes going down) empty: 70 % of the feed"),
+            "stepover": cam_value("The stepover of facing, pocket offset loops, a helical bore's helices and the 3-axis operations; adaptive clearing and rest machining have none (null clears it)"),
             "stock_to_leave": cam_value("The stock to leave (null clears it)"),
             "direction": choice(&["climb", "conventional"], "The cutting direction"),
             "spindle": choice(&["cw", "ccw"], "The spindle's direction"),
             "coolant": choice(&["off", "flood", "mist", "air"], "The coolant"),
             "entry": {"type": ["object", "null"], "description": "{\"kind\": \"plunge\"}, {\"kind\": \"ramp\", \"angle\"} or {\"kind\": \"helix\", \"radius\", \"angle\"}; null clears it"},
-            "tabs": {"type": ["object", "null"], "description": "Holding tabs of a contour, {count, width, height} (count tabs on each outline, 1 to 64) or {spacing, width, height} (a tab about every spacing mm along each outline, at least one; a value more than 0); null clears them"},
+            "tabs": {"type": ["object", "null"], "description": "Holding tabs of a contour, {count, width, height} (count tabs on each outline, 1 to 64), {spacing, width, height} (a tab about every spacing mm along each outline, at least one; a value more than 0) or {positions, width, height} (one tab for each {\"kind\": \"point\", \"at\"} on the outline it is nearest, centered at its nearest place; an outline without one has no tabs); shape \"flat\" (the default) or \"triangular\" (ramped up along the outline to height at the tab's middle and down again); null clears them"},
             "lead": {"type": ["object", "null"], "description": "Arcs into and out of a wall, {radius}; null clears it"},
             "suppressed": {"type": "boolean", "description": "Suppressed"}
         },
@@ -188,7 +191,8 @@ pub(super) fn spec(name: &str) -> Option<Value> {
             },
             "required": ["operation", "changes"],
             "examples": [{"cmd": "cam_operation_edit", "operation": 4, "changes": {"tool": 2, "tabs": null}},
-                         {"cmd": "cam_operation_edit", "operation": 4, "changes": {"tabs": {"spacing": "100 mm", "width": "6 mm", "height": "2 mm"}}}]
+                         {"cmd": "cam_operation_edit", "operation": 4, "changes": {"tabs": {"spacing": "100 mm", "width": "6 mm", "height": "2 mm"}}},
+                         {"cmd": "cam_operation_edit", "operation": 4, "changes": {"tabs": {"positions": [{"kind": "point", "at": {"point": [20, 0, 10]}}], "width": "6 mm", "height": "2 mm", "shape": "triangular"}}}]
         }),
         "cam_operation_delete" => json!({
             "description": "Deletes a CAM operation.",
@@ -211,7 +215,7 @@ pub(super) fn spec(name: &str) -> Option<Value> {
             "properties": {
                 "machine": {
                     "type": "object",
-                    "description": format!("The machine: id (letters, digits, _ and -), machine {{name, controller (grbl, grblhal, reprapfirmware, millenniumos, mach3, mach4, linuxcnc, carvera, carvera_air, estlcam, haas_pre_ngc, masso), travel {{min, max}} (mm, machine coordinates), spindle {{min_rpm, max_rpm, spin_up_seconds, nose_diameter, nose_length, power_kw}}, max_feed, rapid_feed (mm/min), rigidity (router, small, medium, heavy: the speeds and feeds calculator's cut sizes), zones, tool_changer, park, table (optional, drawn in the simulation only: {{kind t_slot with slots, pitch, width; or grid_plate with pitch, first [x, y], hole_diameter, counterbore [diameter, depth]; or bed; size [x, y, thickness], position [x, y, z] of its top front left corner in machine coordinates}}), lathe}}, tools {{tools}} ({SECTION}). A lathe has lathe {{turret_stations (1 to 99), chuck_diameter, chuck_length (mm), axes}} and a turning controller (fanuc_turning, linuxcnc_turning, linuxcnc_turning_t_station_offset, linuxcnc_turning_t_offset_station; cam_dialects lists them with lathe true); its travel and zones are in the lathe's axes: X the distance from the spindle axis (a radius, Y unused), Z along the spindle ({TURNING})"),
+                    "description": format!("The machine: id (letters, digits, _ and -), machine {{name, controller (grbl, grblhal, reprapfirmware, millenniumos, mach3, mach4, linuxcnc, carvera, carvera_air, estlcam, haas_pre_ngc, masso, richauto_dsp), travel {{min, max}} (mm, machine coordinates), spindle {{min_rpm, max_rpm, spin_up_seconds, nose_diameter, nose_length, power_kw}}, max_feed, rapid_feed (mm/min), rigidity (router, small, medium, heavy: the speeds and feeds calculator's cut sizes), zones, tool_changer, park, table (optional, drawn in the simulation only: {{kind t_slot with slots, pitch, width; or grid_plate with pitch, first [x, y], hole_diameter, counterbore [diameter, depth]; or bed; size [x, y, thickness], position [x, y, z] of its top front left corner in machine coordinates}}), lathe}}, tools {{tools}} ({SECTION}). A lathe has lathe {{turret_stations (1 to 99), chuck_diameter, chuck_length (mm), axes}} and a turning controller (fanuc_turning, linuxcnc_turning, linuxcnc_turning_t_station_offset, linuxcnc_turning_t_offset_station; cam_dialects lists them with lathe true); its travel and zones are in the lathe's axes: X the distance from the spindle axis (a radius, Y unused), Z along the spindle ({TURNING})"),
                     "properties": {
                         "id": {"type": "string", "pattern": "^[A-Za-z0-9_-]{1,64}$"},
                         "machine": {"type": "object"},
@@ -404,6 +408,12 @@ pub(super) fn spec(name: &str) -> Option<Value> {
             "properties": {"setup": setup_ref("The setup")},
             "required": ["setup"],
             "examples": [{"cmd": "cam_setup_sort_by_tool", "setup": 1}]
+        }),
+        "cam_operation_text_to_sketch" => json!({
+            "description": "Edit as Sketch of a V-Carve's typed text: makes the operation's typed text a sketch of its own in the design's root, on the work plane at the text's height (a text along an edge or curve along a fixed construction copy of it), and replaces the typed text by that sketch's whole text, so the V-Carve carves the same and follows edits of the sketch. One undo step. Result: sketch, text.",
+            "properties": {"operation": operation_id("The V-Carve operation's id; it must have a typed text")},
+            "required": ["operation"],
+            "examples": [{"cmd": "cam_operation_text_to_sketch", "operation": 4}]
         }),
         _ => return None,
     };

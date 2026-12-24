@@ -35,7 +35,8 @@
 #     each opening its panel with the face for its Outline (mitcad#5281)
 #     and writing the body's outline along it (Body along the face).
 #   - The Annotate group places each kind: Dimension (the counterbore's
-#     diameter), Add Annotation… (mitcad#5780, was Note: its text typed; its preview before Add, the note
+#     diameter), Add Annotation… (mitcad#5780, was Note: its text typed, Ctrl+Enter its Add as Enter
+#     starts a new line there since mitcad#6044; its preview before Add, the note
 #     added where the preview was, mitcad#1097), Datum Label (A), Feature Control
 #     Frame (its tolerance from Tolerance…), Hole Callout, Material Note
 #     and Process Note (Printer: Bench / Process: Standard / Walls: 5). The
@@ -252,15 +253,16 @@ grep -F "Browser Make markers: " "$UI_LOG" | tail -1 | grep -qF "Body1" && ui_fa
 echo "ok   Body1 not marked"
 annotate="Dimension | Add Annotation… | Datum Label | Feature Control Frame | Hole Callout | Material Note | Process Note | - | Annotations…"
 inspect="Measure | Interference | Section Analysis | Physical Properties | Center of Mass | Add Comment"
-group_menu "MAKE_PRINT/SLICE" "Send to Slicer"
+# Groups of one command: a plain caption, no menu (mitcad#5947).
+ui_expect_log "Ribbon group MAKE_PRINT/SLICE caption plain: one command" "the Slice caption plain"
 group_menu "MAKE_PRINT/PRINTERS" "Printers… | Processes… | Plates…"
-group_menu "MAKE_PRINT/PREPARE" "Print Analysis | Split for Print Bed | Print Regions | Support Regions"
-group_menu "MAKE_PRINT/MATERIALS" "Material"
+group_menu "MAKE_PRINT/PREPARE" "Print Analysis | Split for Print Bed | Print Regions | Support Regions | Print Appearance"
+ui_expect_log "Ribbon group MAKE_PRINT/MATERIALS caption plain: one command" "the Materials caption plain"
 group_menu "MAKE_PRINT/ANNOTATE" "$annotate"
 group_menu "MAKE_PRINT/INSPECT" "$inspect"
 # Every command of 3D Print's own groups a button of its own (the owner,
 # 18.11.2026).
-for id in make.printers make.processes make.plates inspect.print_analysis make.split_for_bed make.print_regions make.support_regions make.print3d; do
+for id in make.printers make.processes make.plates inspect.print_analysis make.split_for_bed make.print_regions make.support_regions make.print_appearance make.print3d; do
   ui_expect_log "Ribbon button $id at" "$id a button on the 3D Print tab"
 done
 ui_mark
@@ -277,10 +279,10 @@ ui_expect_new "Ribbon tab shown: MAKE_CNC" "the CNC tab shown"
 for group in SETUP "2D MILLING" "3D MILLING" TURNING TOOLPATH MATERIALS ANNOTATE INSPECT; do
   ui_expect_new "Ribbon MAKE_CNC/$group at" "its $group group"
 done
-group_menu "MAKE_CNC/SETUP" "New Setup | New Pattern | Machines and Tools… | Tool Library… | Nest Parts… | Export Nest PDF…"
-group_menu "MAKE_CNC/2D MILLING" "Facing | Contour | 2D Chamfer | Pocket | Adaptive Clearing | Rest Machining | Drill | Router Edge Milling"
-group_menu "MAKE_CNC/3D MILLING" "3D Roughing | Raster Finishing | Waterline Finishing"
-group_menu "MAKE_CNC/TURNING" "Turn Facing | Turn Roughing | Turn Finishing | Grooving | Parting Off | Threading | Points Profile"
+group_menu "MAKE_CNC/SETUP" "New Setup | New Pattern | Machines and Tools… | Tool Library… | Nest Parts… | Export Nest PDF… | - | Send to JLCCNC…"
+group_menu "MAKE_CNC/2D MILLING" "Facing | Contour | Trace | 2D Chamfer | V-Carve | Pocket | Adaptive Clearing | Rest Machining | Drill | Helical Bore | Thread Milling | Router Edge Milling"
+group_menu "MAKE_CNC/3D MILLING" "3D Adaptive Clearing | 3D Roughing | Raster Finishing | Waterline Finishing | Horizontal Finishing | Round Finishing | Deburr"
+group_menu "MAKE_CNC/TURNING" "Turn Facing | Turn Roughing | Turn Finishing | Turn Drill | Grooving | Parting Off | Threading | Points Profile"
 group_menu "MAKE_CNC/TOOLPATH" "Generate | Simulate | Post Process…"
 group_menu "MAKE_CNC/INSPECT" "$inspect"
 
@@ -398,8 +400,9 @@ ui_expect_new "Command Add Annotation… started" "Add Annotation… started"
 ui_step "pick the top face"                ui_click_pick "face F5.b0/F5:end(r{c1"
 ui_expect_new "Add Annotation… Pick: 1 face" "the top face picked"
 # The text still blank (mitcad#2796): the panel asks for it as a hint, not
-# as a failure, and previews no note; Enter is refused, the panel and its
-# pick stay, and no note is added.
+# as a failure, and previews no note; Add (Ctrl+Enter in its Text box, a
+# box of several lines since mitcad#6044, where Enter starts a new line)
+# is refused, the panel and its pick stay, and no note is added.
 note_text_asked() { # $1: what was done
   ui_expect_new "Preview Add Annotation…: not built: Type the note's text." "$1: the text asked for"
   ui_sync
@@ -411,11 +414,13 @@ note_text_asked() { # $1: what was done
 }
 note_add_refused() { # $1: what the text is
   ui_mark
-  ui_step "add (Enter) with $1"              ui_key Return
+  ui_step "add (Ctrl+Enter in the Text box) with $1" \
+    eval 'ui_click_logged "Panel Add Annotation… input text"; ui_sync; ui_key ctrl+Return'
+  ui_expect_new "Panel Add Annotation…: Ctrl+Enter in a text box is OK" "Ctrl+Enter asks for Add with $1"
   ui_expect_new "Add Annotation…: OK refused" "Add refused with $1"
-  note_text_asked "Enter with $1"
+  note_text_asked "Ctrl+Enter with $1"
   grep -qF -e "Annotation kept: " -e "Done Add Annotation…" -e "Command Add Annotation… cancelled" \
-    < <(tail -n +$((UI_MARK + 1)) "$UI_LOG") && ui_fail "Enter with $1 added a note or closed the panel"
+    < <(tail -n +$((UI_MARK + 1)) "$UI_LOG") && ui_fail "Ctrl+Enter with $1 added a note or closed the panel"
   echo "ok   the panel open, nothing added with $1"
 }
 note_text_asked "the pick with the text blank"
@@ -441,7 +446,7 @@ ui_expect_new "Annotation preview: Note1 note" "the note previewed before Add"
 ui_expect_new "Annotation preview drawn: Note1 = Deburr" "the preview drawn with its text"
 read -r px py <<< "$(ui_logged_at "Annotation preview label Note1")"
 ui_mark
-ui_step "add (Enter)"                      ui_key Return
+ui_step "add (Ctrl+Enter)"                 ui_key ctrl+Return
 ui_expect_new "Annotation kept: Note1" "the note added"
 ui_expect_new "Annotation preview drawn: none" "the preview gone with the panel"
 read -r nx ny <<< "$(ui_logged_at "Annotation label Note1")"

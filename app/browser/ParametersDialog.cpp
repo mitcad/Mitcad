@@ -77,6 +77,7 @@
 #include "../framework/DialogFolders.hpp"
 #include "../framework/ExpressionCheck.hpp"
 #include "../framework/Dialogs.hpp"
+#include "../framework/FitToScreen.hpp"
 #include "../framework/Icons.hpp"
 #include "../framework/Numbers.hpp"
 #include "../framework/PanelTree.hpp"
@@ -291,6 +292,12 @@ const char* const kSortSetting = "parameters/sort";
 // The tabs' order the user dragged (mitcad#4492): the pages' names one
 // space apart, "user model form tables" by default.
 const char* const kTabOrderSetting = "parameters/tabOrder";
+// The window's place and size where any Parameters window was last closed
+// (mitcad#6043), QWidget::saveGeometry's bytes, and the widths of the
+// columns the user dragged: "<column>=<width>" one space apart, the
+// columns as the log names them ("name=230 expression=180").
+const char* const kGeometrySetting = "parameters/geometry";
+const char* const kColumnWidthsSetting = "parameters/columnWidths";
 // A section row's role on the Model Parameters tab while grouped with All
 // parameters (mitcad#4492): the model parameters' grouped rows.
 QString groupedModels() { return QStringLiteral("grouped-models"); }
@@ -1310,6 +1317,14 @@ ParametersDialog::ParametersDialog(DocumentHost& host, QWidget* parent)
   // Room for the limits' columns (mitcad#665), and for the tabs and the
   // OK row of mitcad#667 above and below the rows.
   resize(kParametersDialogWidth, 530);
+  // The place and size any Parameters window was last closed at
+  // (mitcad#6043); Qt moves a kept place no longer on a connected screen
+  // onto one. Without one, the default size, centered over the design.
+  // A natively presented window keeps the presenter's place and size.
+  if (!nativeDialogsActive()) {
+    m_placeKept = restoreGeometry(QSettings().value(QLatin1String(kGeometrySetting)).toByteArray());
+  }
+  m_keptWidths.assign(static_cast<std::size_t>(parameter_columns::Count), 0);
   auto* dialogLayout = new QVBoxLayout(this);
   // User Parameters and Model Parameters (mitcad#4492), Form and Tables
   // (mitcad#667); the user drags them into an order of their own.
@@ -1348,6 +1363,13 @@ ParametersDialog::ParametersDialog(DocumentHost& host, QWidget* parent)
   m_export->setObjectName(QStringLiteral("parametersExport"));
   m_export->setToolTip(tr("Export the parameters to a CSV file"));
   m_export->setAutoDefault(false);
+  // The user parameters alone or all of them (mitcad#6294, GitHub
+  // mitcad/Mitcad#1891).
+  auto* exportMenu = new QMenu(m_export);
+  exportMenu->setObjectName(QStringLiteral("parametersExportMenu"));
+  exportMenu->setToolTipsVisible(true);
+  fillExportMenu(exportMenu);
+  m_export->setMenu(exportMenu);
   // Search above every tab (mitcad#4492): at the tab row's end.
   m_filter->setAccessibleName(tr("Search the parameters, the form and the tables"));
   m_filter->setPlaceholderText(tr("Search"));
@@ -1444,11 +1466,16 @@ ParametersDialog::ParametersDialog(DocumentHost& host, QWidget* parent)
                     static_cast<int>(kDelete) + 1 == parameter_columns::Count,
                 "the fitted columns are the table's");
   setUpParameterHeader(m_table);
+  readColumnWidths(); // the widths dragged in an earlier window (mitcad#6043)
   fitColumns(); // the wanted widths, narrowed only in a narrow window
-  // A width the user drags is kept (Comment follows the others).
-  connect(m_table->header(), &QHeaderView::sectionResized, this, [this](int column, int, int) {
+  // A width the user drags is kept (Comment follows the others), and saved
+  // for the next window when this one closes (mitcad#6043).
+  connect(m_table->header(), &QHeaderView::sectionResized, this, [this](int column, int, int size) {
     if (!m_fittingColumns && column != kComment && isVisible()) {
       m_columnsByUser = true;
+      if (column >= 0 && column < static_cast<int>(m_keptWidths.size())) {
+        m_keptWidths[static_cast<std::size_t>(column)] = size;
+      }
       fitColumns();
     }
   });
@@ -1654,7 +1681,6 @@ ParametersDialog::ParametersDialog(DocumentHost& host, QWidget* parent)
   connect(m_ok, &QPushButton::clicked, this, &QDialog::accept);
   connect(m_formula, &QPushButton::clicked, this, &ParametersDialog::editFormula);
   connect(m_import, &QPushButton::clicked, this, &ParametersDialog::importParameters);
-  connect(m_export, &QPushButton::clicked, this, &ParametersDialog::exportParameters);
   // Search filters the parameters' rows and finds the other tabs' text
   // (mitcad#4492).
   connect(m_filter, &QLineEdit::textChanged, this, [this] {
@@ -2047,6 +2073,11 @@ void ParametersDialog::markOption(QTreeWidgetItem* row, const QJsonObject& param
 // commits as it loses the focus, and the table's selection changes as its
 // rows go, which must not reach the dialog any more.
 ParametersDialog::~ParametersDialog() {
+  // Closed with its design window while open: no hide event comes
+  // (mitcad#6043).
+  if (isVisible()) {
+    saveWindowPlace();
+  }
   m_rowInsert->stop(); // no parameter's row into a field after the window (mitcad#4577)
   static_cast<ParameterTable*>(m_table)->detach();
   m_table->selectionModel()->disconnect(this);
@@ -3309,19 +3340,48 @@ void ParametersDialog::setMessage(const QString& text) {
   m_message->setVisible(!text.isEmpty());
 }
 
-void ParametersDialog::exportParameters() {
+// Export…'s menu (mitcad#6294): the user parameters alone, to share them
+// with another design without this one's model parameters, or all of them.
+void ParametersDialog::fillExportMenu(QMenu* menu) {
+  QAction* users = menu->addAction(tr("Export User Parameters…"));
+  users->setObjectName(QStringLiteral("parametersExportUser"));
+  connect(users, &QAction::triggered, this, [this] { exportParameters(true); });
+  QAction* all = menu->addAction(tr("Export All Parameters…"));
+  all->setObjectName(QStringLiteral("parametersExportAll"));
+  all->setToolTip(tr("Export the user, model and reference parameters to a CSV file"));
+  connect(all, &QAction::triggered, this, [this] { exportParameters(false); });
+  connect(menu, &QMenu::aboutToShow, this, [this, users, all] {
+    bool any = false;
+    for (QTreeWidgetItemIterator it(m_table); *it != nullptr && !any; ++it) {
+      any = !(*it)->data(kName, kNameRole).toString().isEmpty() &&
+            (*it)->data(kName, kKindRole).toString() == QStringLiteral("user");
+    }
+    users->setEnabled(any);
+    users->setToolTip(any ? tr("Export only the user parameters to a CSV file, to use them in another design")
+                          : tr("The design has no user parameters"));
+    qDebug().noquote() << QStringLiteral("Parameters export menu: %1%2 | %3")
+                              .arg(users->text(), any ? QString() : QStringLiteral(" (disabled)"), all->text());
+  });
+}
+
+void ParametersDialog::exportParameters(bool userOnly) {
+  QJsonObject query{{QStringLiteral("query"), QStringLiteral("parameters_csv")}};
+  if (userOnly) {
+    query.insert(QStringLiteral("kinds"), QJsonArray{QStringLiteral("user")});
+  }
   QJsonObject table;
   try {
-    table = m_host.model().queryObject({{QStringLiteral("query"), QStringLiteral("parameters_csv")}});
+    table = m_host.model().queryObject(query);
   } catch (const std::exception& e) {
     setMessage(mitcad::modelMessage(e.what()));
     return;
   }
   const QString folder = dialogStartFolder(DialogGroup::Export, m_host.documentFolder());
-  const QString suggested =
-      folder.isEmpty() ? QStringLiteral("parameters.csv") : QDir(folder).filePath(QStringLiteral("parameters.csv"));
+  const QString name = userOnly ? QStringLiteral("user-parameters.csv") : QStringLiteral("parameters.csv");
+  const QString suggested = folder.isEmpty() ? name : QDir(folder).filePath(name);
   const QString path =
-      dialogSaveFileName(this, tr("Export Parameters to CSV"), suggested, tr("CSV files (*.csv);;All files (*)"));
+      dialogSaveFileName(this, userOnly ? tr("Export User Parameters to CSV") : tr("Export Parameters to CSV"),
+                         suggested, tr("CSV files (*.csv);;All files (*)"));
   if (path.isEmpty()) {
     qDebug().noquote() << QStringLiteral("Export of the parameters cancelled");
     return;
@@ -3338,6 +3398,21 @@ void ParametersDialog::exportParameters() {
   file.close();
   setMessage(QString());
   const int count = table.value(QStringLiteral("parameters")).toInt();
+  if (userOnly) {
+    QString message =
+        tr("Exported %n user parameter(s) to %1.", nullptr, count).arg(QDir::toNativeSeparators(path));
+    // Another design may lack those names or have its own (mitcad#6294).
+    const int useOthers = table.value(QStringLiteral("use_left_out")).toInt();
+    if (useOthers > 0) {
+      message += QLatin1Char(' ') + tr("%n of them use(s) model parameters.", nullptr, useOthers);
+    }
+    m_host.showStatus(message, NoticeLevel::Information);
+    qDebug().noquote() << QStringLiteral("Exported user parameters to %1: %2 parameter(s), %3 using model parameters")
+                              .arg(path)
+                              .arg(count)
+                              .arg(useOthers);
+    return;
+  }
   m_host.showStatus(tr("Exported %n parameter(s) to %1.", nullptr, count).arg(QDir::toNativeSeparators(path)),
                     NoticeLevel::Information);
   qDebug().noquote() << QStringLiteral("Exported parameters to %1: %2 parameter(s)").arg(path).arg(count);
@@ -3755,6 +3830,11 @@ void ParametersDialog::logLayout() {
     const QPoint center(header->sectionViewportPosition(column) + header->sectionSize(column) / 2,
                         header->viewport()->height() / 2);
     lines << QStringLiteral("Parameters header %1 at %2").arg(columnLogName(column), at(header->viewport(), center));
+    // Its right edge, where a drag sets its width (mitcad#6043).
+    const QPoint edge(header->sectionViewportPosition(column) + header->sectionSize(column) - 1,
+                      header->viewport()->height() / 2);
+    lines << QStringLiteral("Parameters edge of header %1 at %2")
+                 .arg(columnLogName(column), at(header->viewport(), edge));
   }
   lines << QStringLiteral("Parameters only limited at %1")
                .arg(at(m_limitedOnly, QPoint(10, m_limitedOnly->rect().center().y())));
@@ -3835,17 +3915,19 @@ void ParametersDialog::fitColumns() {
   if (m_fittingColumns || m_table == nullptr) {
     return;
   }
-  // Every column keeps its header's room; in a narrow window the limits'
-  // and the slider's columns narrow first, then Expression and Comment
-  // share the room beside the whole Name, and Name narrows last; in a wide
+  // Every shown column keeps its header's room; in a narrow window the
+  // limits' and the slider's columns narrow first, then Expression and
+  // Comment share the room beside the whole Name, then the slider and the
+  // limits are hidden (mitcad#6031), and Name narrows last; in a wide
   // one Comment takes the free width, never less than its header
   // (ParameterColumns, mitcad#5572, mitcad#5632). Widths the user dragged stay, and
-  // Comment follows them. Before the first show the viewport has no width
-  // of its own yet.
-  const int room =
-      m_table->isVisible() ? m_table->viewport()->width() : wantedParameterColumnsWidth(m_table, m_sortColumn);
+  // Comment follows them; those dragged in an earlier window are the widths
+  // their columns want (mitcad#6043). Before the first show the viewport
+  // has no width of its own yet.
+  const int room = m_table->isVisible() ? m_table->viewport()->width()
+                                        : wantedParameterColumnsWidth(m_table, m_sortColumn, m_keptWidths);
   m_fittingColumns = true;
-  fitParameterColumns(m_table, room, m_sortColumn, m_columnsByUser);
+  fitParameterColumns(m_table, room, m_sortColumn, m_columnsByUser, m_keptWidths);
   m_fittingColumns = false;
 }
 
@@ -5161,6 +5243,20 @@ void ParametersDialog::revealHit(QWidget* page) {
 }
 
 void ParametersDialog::showEvent(QShowEvent* event) {
+  const bool onScreen = !testAttribute(Qt::WA_DontShowOnScreen);
+  // Opened again (mitcad#6043): where any Parameters window was last
+  // closed, this one or another design's; a moved place also tells Qt's
+  // dialog not to center it over its design's window again. The widths
+  // dragged there too, unless the user dragged some in this window.
+  if (onScreen && m_placed && !event->spontaneous()) {
+    const QByteArray saved = QSettings().value(QLatin1String(kGeometrySetting)).toByteArray();
+    if (!saved.isEmpty()) {
+      m_placeKept = restoreGeometry(saved) || m_placeKept;
+    }
+    if (!m_columnsByUser) {
+      readColumnWidths();
+    }
+  }
   QDialog::showEvent(event);
   if (m_tabs->currentWidget() != nullptr) {
     qDebug().noquote() << QStringLiteral("Parameters opened on the %1 tab")
@@ -5169,6 +5265,92 @@ void ParametersDialog::showEvent(QShowEvent* event) {
   // The places again on each opening, also when they are as they were.
   m_logged.clear();
   QTimer::singleShot(0, this, &ParametersDialog::logLayout);
+  if (!onScreen) {
+    return;
+  }
+  m_placed = true;
+  // On a connected screen and within it at every opening, and while it is
+  // shown, with its real frame (known once the window is on the screen):
+  // a place kept on a screen no longer connected lands on one.
+  QTimer::singleShot(0, this, [this] {
+    capWindowToScreen(this);
+    keepWindowOnScreen(this);
+    const QRect frame = frameGeometry();
+    bool whole = false;
+    for (const QScreen* screen : QGuiApplication::screens()) {
+      whole = whole || screen->availableGeometry().contains(frame);
+    }
+    qDebug().noquote() << QStringLiteral("Parameters window opened at %1 (%2), %3 on a screen; %4")
+                              .arg(placeText(),
+                                   m_placeKept ? QStringLiteral("kept") : QStringLiteral("default size"),
+                                   whole ? QStringLiteral("wholly") : QStringLiteral("not wholly"),
+                                   draggedWidthsText());
+  });
+}
+
+void ParametersDialog::hideEvent(QHideEvent* event) {
+  saveWindowPlace();
+  QDialog::hideEvent(event);
+}
+
+void ParametersDialog::saveWindowPlace() {
+  // A window presented natively is never on the screen itself.
+  if (!m_placed || testAttribute(Qt::WA_DontShowOnScreen)) {
+    return;
+  }
+  QSettings settings;
+  settings.setValue(QLatin1String(kGeometrySetting), saveGeometry());
+  QStringList widths;
+  for (std::size_t column = 0; column < m_keptWidths.size(); ++column) {
+    if (m_keptWidths[column] > 0) {
+      widths << QStringLiteral("%1=%2").arg(columnLogName(static_cast<int>(column))).arg(m_keptWidths[column]);
+    }
+  }
+  // None dragged here: those another window saved stay.
+  if (!widths.isEmpty()) {
+    settings.setValue(QLatin1String(kColumnWidthsSetting), widths.join(QLatin1Char(' ')));
+  }
+  qDebug().noquote() << QStringLiteral("Parameters window closed at %1; %2").arg(placeText(), draggedWidthsText());
+}
+
+void ParametersDialog::readColumnWidths() {
+  m_keptWidths.assign(static_cast<std::size_t>(parameter_columns::Count), 0);
+  const QStringList saved = QSettings()
+                                .value(QLatin1String(kColumnWidthsSetting))
+                                .toString()
+                                .split(QLatin1Char(' '), Qt::SkipEmptyParts);
+  for (const QString& entry : saved) {
+    const QStringList parts = entry.split(QLatin1Char('='));
+    bool number = false;
+    const int width = parts.size() == 2 ? parts.at(1).toInt(&number) : 0;
+    if (!number || width <= 0) {
+      continue;
+    }
+    // Comment takes the free width and the delete buttons' column is an
+    // icon's: neither is dragged.
+    for (int column = kName; column <= kSlider; ++column) {
+      if (column != kComment && columnLogName(column) == parts.at(0)) {
+        m_keptWidths[static_cast<std::size_t>(column)] = std::min(width, 4000);
+      }
+    }
+  }
+}
+
+QString ParametersDialog::placeText() const {
+  const QPoint place = pos();
+  return QStringLiteral("%1,%2 size %3x%4").arg(place.x()).arg(place.y()).arg(width()).arg(height());
+}
+
+QString ParametersDialog::draggedWidthsText() const {
+  QStringList widths;
+  for (std::size_t column = 0; column < m_keptWidths.size(); ++column) {
+    if (m_keptWidths[column] > 0) {
+      const int shown = m_table->header()->sectionSize(static_cast<int>(column));
+      widths << QStringLiteral("%1 %2").arg(columnLogName(static_cast<int>(column))).arg(shown);
+    }
+  }
+  return QStringLiteral("dragged column widths: %1")
+      .arg(widths.isEmpty() ? QStringLiteral("none") : widths.join(QStringLiteral(", ")));
 }
 
 } // namespace mitcad

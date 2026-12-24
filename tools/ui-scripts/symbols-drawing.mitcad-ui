@@ -1,0 +1,272 @@
+# SPDX-License-Identifier: MIT
+# The Symbol Library in a drawing (mitcad#6225) on symbols-drawing.json
+# (Drawing1: a line, a circle and a viewport in the model space, a line on
+# the sheet):
+#   1. On the Model tab, with nothing selected, Export as Symbol and Update
+#      from Library ask for the selection with a hint (mitcad#6444). A window
+#      selects the line, the circle and the viewport; Export as Symbol's card
+#      says on two lines how many are selected and how many are left out, and
+#      saves the other two in This Design as Bracket, Paper Size, the base
+#      point clicked on the line's end (its snap).
+#   2. Add Symbol's card puts Bracket on the pointer; Space turns it, a
+#      typed point places it, Enter ends: one undo step.
+#   3. SY typed opens the quick search: Esc ends the command, "coil" and
+#      Enter give the coil, whose tag is asked as Insert asks it.
+#   4. Update from Library in the right-click menu of the placed one: as
+#      its library has it, said as information.
+#   5. On the sheet: Bracket placed from the card; the sheet's line,
+#      selected with SELECT, exported into My Library as Rule.
+#   6. The Symbol Library window: Bracket copied to My Library.
+#   7. The card and the search in the dark theme, for the look review.
+# Windows' session 0 paints a widget only when it is grabbed: the Model
+# tab's place is known once screenshot-widget painted it.
+# Run in the Floating and the Docked layout by
+# tools/ui-symbols-drawing-test.sh (Linux),
+# tools/ui-windows-symbols-drawing-test.ps1 (Windows) and
+# tools/ui-macos-symbols-drawing-test.sh (macOS).
+wait-idle
+mark
+dblclick-logged '^Browser Root/Drawings/Drawing1 at '
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 1'
+wait-log '^Drawing Model tab at '
+wait-log '^Drawing command line at '
+wait-idle
+mark
+click-logged '^Drawing command line at '
+focus-widget draft_command_field
+key shift
+expect-focus-widget draft_command_field
+wait-idle
+mark
+click-logged '^Drawing Model tab at '
+wait-log '^Drawing model space shown: D1'
+wait-idle
+screenshot-widget draftingCanvas '${MITCAD_TEST_WORK}/symbols-model.png'
+wait-log '^Drafting view origin '
+wait-idle
+capture-undo-depth baseline
+
+# 1. Export as Symbol of the selection.
+mark
+command drafting.export_symbol
+wait-log '^Message band: hint Export as Symbol: select the geometry of the symbol first[.]$'
+command drafting.update_symbol
+wait-log '^Message band: hint Update from Library: select a symbol placed from a library first[.]$'
+wait-idle
+expect-no-log '^Export as Symbol card shown'
+mark
+drafting-drag 19 19 61 36
+wait-log '^Drafting selection: 3 selected by window, window found 3$'
+wait-idle
+command drafting.export_symbol
+wait-log '^Export as Symbol card shown: 3 objects, base point at 40,27[.]5$'
+expect-widget-property symbolExportSelection text '3 objects selected'
+expect-widget-property symbolExportLeftOut text '1 that cannot be in a symbol left out'
+focus-widget symbolExportName
+type Bracket
+qt-choice symbolExportSize 'Paper Size'
+drafting-move 20 20
+drafting-click 20 20
+wait-log '^Export as Symbol base point: 20,20$'
+look-picture symbols-export-drawing-light
+button '.*' symbolExportOk
+wait-log '^Export as Symbol saved: Bracket in design$'
+wait-log '^Message band: info Saved the symbol in This Design[.]$'
+wait-log '^Export as Symbol card closed$'
+wait-idle
+expect-undo-depth ${baseline} 1
+expect-model-text '{"query":"symbols","libraries":["design"]}' 'symbols.name=Bracket.size' '^paper$'
+
+# 2. Add Symbol's card.
+mark
+command drafting.add_symbol
+wait-log '^Add Symbol card shown: 65 symbols$'
+look-picture symbols-add-drawing-light
+focus-widget symbolFilter
+type brack
+wait-log '^Add Symbol lists: Bracket$'
+key Return
+wait-log '^Add Symbol chosen: Bracket$'
+wait-log '^Drafting symbol on the pointer: design:'
+wait-log '^Drafting command line: (?=.*"command":"symbol")(?=.*"prompt":"Insertion point")'
+expect-focus-widget draft_command_field
+wait-idle
+mark
+key space
+wait-log '^Drafting command line: (?=.*"command":"symbol")(?=.*"prompt":"Insertion point")'
+expect-no-log '^Symbol search shown'
+mark
+type 100,100
+key Return
+wait-log '^Drafting command line: (?=.*"command":"symbol")(?=.*"prompt":"Insertion point")'
+mark
+key Return
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Add Symbol in the model space of Drawing1")'
+wait-idle
+expect-undo-depth ${baseline} 2
+# Turned: its line goes up from the base point.
+expect-model-text '{"query":"drafting_pick","drawing":"D1","at":[100,110],"tolerance":0.2}' 'entity.type' '^INSERT$'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","at":[110,100],"tolerance":0.2}' 'entity' '^null$'
+expect-no-log '^Drawing command refused'
+button '.*' symbolBrowserClose
+wait-log '^Add Symbol card closed$'
+
+# 3. SY.
+focus-widget draft_command_field
+mark
+type sy
+key Return
+wait-log '^Drafting command line: (?=.*"command":"symbol")(?=.*"prompt":"Symbol")'
+wait-log '^Symbol search shown at '
+key Escape
+wait-log '^Symbol search closed$'
+wait-log '^Drafting command line: (?=.*"ended":"cancelled")'
+expect-no-qt-popup
+wait-idle
+focus-widget draft_command_field
+mark
+type sy
+key Return
+wait-log '^Symbol search shown at '
+type 'relay coil'
+wait-log '^Symbol search lists: Contactor and Relay Coil( [|]|$)'
+key Return
+wait-log '^Symbol search chosen: Contactor and Relay Coil$'
+wait-log '^Drafting symbol on the pointer: mitcad:el-coil$'
+wait-log '^Drafting command line: (?=.*"command":"symbol")(?=.*"prompt":"Insertion point")'
+wait-idle
+mark
+type 160,100
+key Return
+wait-log '^Drafting command line: (?=.*"command":"symbol")(?=.*"prompt":"Tag")'
+mark
+type K7
+key Return
+wait-log '^Drafting command line: (?=.*"command":"symbol")(?=.*"prompt":"Insertion point")'
+mark
+key Return
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Add Symbol in the model space of Drawing1")'
+wait-idle
+expect-undo-depth ${baseline} 3
+expect-model-text '{"query":"drafting_pick","drawing":"D1","at":[160,99],"tolerance":0.2}' 'entity.type' '^INSERT$'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","at":[160,99],"tolerance":0.2}' 'entity.attributes.0.text' '^K7$'
+expect-no-log '^Drawing command refused'
+
+# 4. The placed one's right-click menu.
+mark
+type z
+key Return
+wait-log '^Drafting command line: (?=.*"command":"zoom")'
+type e
+key Return
+wait-log '^Drafting view change: extents on the model space'
+wait-idle
+screenshot-widget draftingCanvas '${MITCAD_TEST_WORK}/symbols-placed.png'
+wait-log '^Drafting view origin '
+wait-idle
+mark
+drafting-click 100 110
+wait-log '^Drafting selection: 1 selected by click, '
+wait-idle
+context-menu-logged '^Drafting drawing area at ' 'Update from Library'
+wait-log '^Drafting context menu: .*Export as Symbol….*Update from Library'
+wait-log '^Update from Library in the drawing: up to date$'
+wait-log '^Message band: info The symbol is as its library has it now[.]$'
+wait-idle
+
+# 5. On the sheet.
+mark
+click-logged '^Drawing Sheet tab 1 at '
+wait-log '^Drawing sheet tab pressed: 1$'
+wait-log '^Drawing model space left for sheet 1$'
+wait-idle
+screenshot-widget drawingSheet '${MITCAD_TEST_WORK}/symbols-sheet.png'
+wait-idle
+mark
+command drafting.add_symbol
+wait-log '^Add Symbol card shown: 65 symbols$'
+focus-widget symbolFilter
+key ctrl+a
+type brack
+wait-log '^Add Symbol lists: Bracket$'
+key Return
+wait-log '^Drafting symbol on the pointer: design:'
+wait-log '^Drafting command line: (?=.*"command":"symbol")(?=.*"prompt":"Insertion point")'
+wait-idle
+mark
+type 60,100
+key Return
+wait-log '^Drafting command line: (?=.*"command":"symbol")(?=.*"prompt":"Insertion point")'
+mark
+key Return
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Add Symbol in the paper space of Sheet1 of Drawing1")'
+wait-idle
+expect-model-text '{"query":"drafting_pick","drawing":"D1","sheet":0,"at":[70,100],"tolerance":0.2}' 'entity.type' '^INSERT$'
+button '.*' symbolBrowserClose
+focus-widget draft_command_field
+mark
+type select
+key Return
+wait-log '^Drafting command line: (?=.*"command":"select")'
+drawing-sheet-click 70 50
+wait-log '^Drafting selection: 1 selected by click, picked .* under it, for the command$'
+key Return
+wait-log '^Drafting command line: (?=.*"ended":"finished")'
+wait-idle
+command drafting.export_symbol
+wait-log '^Export as Symbol card shown: 1 objects, base point at 70,50$'
+focus-widget symbolExportName
+type Rule
+qt-choice symbolExportLibrary 'My Library'
+key Escape
+wait-log '^Export as Symbol card closed$'
+mark
+command drafting.export_symbol
+wait-log '^Export as Symbol card shown: 1 objects, base point at 70,50$'
+expect-widget-property symbolExportSelection text '1 object selected'
+expect-no-widget symbolExportLeftOut
+focus-widget symbolExportName
+type Rule
+qt-choice symbolExportLibrary 'My Library'
+button '.*' symbolExportOk
+wait-log '^Export as Symbol saved: Rule in my$'
+wait-log '^Message band: info Saved the symbol in My Library[.]$'
+wait-idle
+
+# 6. The Symbol Library window over the drawing, which stays open.
+mark
+command tools.symbol_library
+focus-dialog '^Symbol Library$'
+wait-log '^Symbol Library: This Design: Bracket [|] My Library: Rule [|] MitCad: 64 symbols$'
+click-row symbolLibraryTree 0/0
+button '.*' symbolLibraryToMy
+wait-log '^Symbol Library copy: done$'
+wait-log '^Symbol Library: This Design: Bracket [|] My Library: Bracket, Rule [|] '
+button '^Close$'
+focus-main
+wait-idle
+expect-model-text '{"query":"symbols","libraries":["my"]}' 'symbols.name=Bracket.size' '^paper$'
+expect-no-log '^Drawing closed'
+
+# 7. The dark theme.
+color-scheme dark
+wait-idle
+mark
+command drafting.add_symbol
+wait-log '^Add Symbol card shown: 67 symbols$'
+look-picture symbols-add-drawing-dark
+button '.*' symbolBrowserClose
+wait-log '^Add Symbol card closed$'
+focus-widget draft_command_field
+mark
+type sy
+key Return
+wait-log '^Symbol search shown at '
+wait-idle
+look-picture symbols-search-drawing-dark popup
+key Escape
+wait-log '^Symbol search closed$'
+wait-idle
+color-scheme light
+wait-idle
+expect-never 'TestDriver: FAIL'

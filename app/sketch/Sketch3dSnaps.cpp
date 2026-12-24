@@ -434,6 +434,7 @@ void Sketch3dController::addPickedCandidates(const SelectionItem& item, const QP
     if (!m_bodyEdges.contains(item.owner)) {
       QJsonArray edges;
       try {
+        refuseWhileHeld(m_host);
         edges = m_host.query({{QStringLiteral("query"), QStringLiteral("edges")},
                               {QStringLiteral("body"), item.owner},
                               {QStringLiteral("geometry"), true}})

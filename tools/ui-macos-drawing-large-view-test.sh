@@ -21,7 +21,7 @@ export MITCAD_TEST_WORK=$UI_OUT/files
 mkdir -p "$MITCAD_TEST_WORK"
 "$cli" run "$here/ui-scripts/drawing-large-view.json" --save "$MITCAD_TEST_WORK/cylinders.mitcad" || exit 1
 export MITCAD_TEST_RECOMPUTE_DELAY_MS='add_drawing_view=3000,edit_drawing_view=3000,drawing sheet=3000'
-MITCAD_TEST_INPUT=$here/ui-scripts/drawing-large-view.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$here/ui-scripts/drawing-large-view.mitcad-ui \
   ui_run_app drawing-large-view --ui=qt --no-recovery --no-mcp --open "$MITCAD_TEST_WORK/cylinders.mitcad"
 ui_expect_log '^Drawing note: Drawing the views' 'the opened sheet drawn in a job, with its note'
 ui_expect_log '^Drawing views updating: 1 by 0[.]5$' 'the old lines scaled while the new scale is projected'

@@ -442,11 +442,20 @@ QJsonObject moveToCloudCommand(const QString& service, const QString& parentId, 
 
 QJsonObject publishDesignCommand(const QString& service, const QString& parentId, const QString& name,
                                  const QString& dir, const QString& licence, bool makePrivate, const QString& design,
-                                 const QString& client) {
+                                 const QString& client, const QJsonObject& instructions) {
   QJsonObject cmd = createCommand(service, parentId, name, dir, licence, makePrivate);
   cmd.insert(QStringLiteral("design"), design);
   if (!client.isEmpty()) {
     cmd.insert(QStringLiteral("client"), client);
+  }
+  // The instructions for AI assistants the publisher chose (mitcad#5776):
+  // "design_instructions" true, "project_instructions" the text; none else.
+  if (instructions.value(QStringLiteral("design_instructions")).toBool()) {
+    cmd.insert(QStringLiteral("design_instructions"), true);
+  }
+  const QString project = instructions.value(QStringLiteral("project_instructions")).toString();
+  if (!project.isEmpty()) {
+    cmd.insert(QStringLiteral("project_instructions"), project);
   }
   return cmd;
 }

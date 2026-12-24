@@ -27,6 +27,11 @@ cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
 work=$(mktemp -d "$root/build/ui-parameters-fx.XXXXXX")
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
+# The tick of 100 ms kept (mitcad#5993): a scene refresh some time after
+# the Parameters window opens rebuilds its rows, and on the driver's default
+# tick it came after F2 had opened the Expression cell's editor, which went
+# with the old rows; nothing is logged for a refresh that changes nothing,
+# so the script cannot wait for it.
 export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=100
 export MITCAD_TEST_INPUT=$here/ui-scripts/parameters-fx.mitcad-ui
 "$cli" run "$here/ui-scripts/parameters-new-row.json" --save "$work/parameters-fx.mitcad" > "$work/cli.log" 2>&1 ||

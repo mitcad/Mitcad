@@ -24,8 +24,8 @@ export MITCAD_TEST_WORK=$UI_OUT/files
 mkdir -p "$MITCAD_TEST_WORK"
 "$cli" run "$here/ui-scripts/drafting-blocks.json" --save "$MITCAD_TEST_WORK/drafting.mitcad" || exit 1
 "$cli" run "$here/ui-scripts/drafting-blocks-library.json" --save "$MITCAD_TEST_WORK/library.mitcad" || exit 1
-MITCAD_TEST_INPUT=$here/ui-scripts/drafting-blocks.mitcad-ui MITCAD_TEST_STEP_MS=100 \
-  ui_run_app drafting-blocks --ui=qt --no-recovery --no-mcp --open "$MITCAD_TEST_WORK/drafting.mitcad"
+MITCAD_TEST_INPUT=$here/ui-scripts/drafting-blocks.mitcad-ui \
+  ui_run_app drafting-blocks --ui=qt --no-native-dialogs --no-recovery --no-mcp --open "$MITCAD_TEST_WORK/drafting.mitcad"
 ui_expect_log '"undo":"Block in the model space of Drawing1"' 'the block was defined'
 ui_expect_log '"undo":"Insert in the model space of Drawing1"' 'the block was inserted'
 ui_expect_log '"undo":"Edit Attributes in the model space of Drawing1"' "the reference's value was edited"

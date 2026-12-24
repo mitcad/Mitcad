@@ -46,7 +46,7 @@ if not first.search(text):
 with open(sys.argv[2], "w", encoding="utf-8") as out:
     out.write(first.sub(lambda m: m.group(1) + " " + sketch, text, count=1))
 EOF
-export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=100
+export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/drafting-sheet-upgrade.mitcad-ui
 ui_start_display
 ui_start_app --ui=qt --no-mcp --open "$work/before.mitcad"

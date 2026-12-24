@@ -475,6 +475,12 @@ void ReadableFieldBox::setReadable(QLineEdit* edit, const QString& text, QFormLa
   updateGeometry();
 }
 
+void ReadableFieldBox::setSpacingCounted(QFormLayout* form) {
+  m_form = form;
+  m_spacingCounted = form != nullptr;
+  updateGeometry();
+}
+
 QString ReadableFieldBox::widestText() const {
   if (m_edit == nullptr || m_widest.isEmpty()) {
     return m_widest;
@@ -552,6 +558,8 @@ QSize ReadableFieldBox::minimumSizeHint() const {
       beside = std::max(m_beside->minimumSize().width(), m_beside->sizeHint().width()) + m_besideSpacing;
     }
     size.setWidth(std::max(size.width(), readable + beside + formSpacing()));
+  } else if (m_spacingCounted) {
+    size.rwidth() += formSpacing();
   }
   return size;
 }

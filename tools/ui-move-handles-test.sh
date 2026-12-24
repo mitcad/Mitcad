@@ -27,7 +27,6 @@ mkdir -p "$ROOT/build"
 WORK=$(mktemp -d "$ROOT/build/ui-move-handles.XXXXXX")
 trap 'ui_cleanup; rm -rf -- "${WORK:?}"' EXIT
 export MITCAD_TEST_WORK=$WORK
-export MITCAD_TEST_STEP_MS=100
 export MITCAD_TEST_INPUT=$here/ui-scripts/move-handles.mitcad-ui
 # The linked part first, then the design that links it from this folder.
 "$CLI" run "$here/ui-scripts/move-handles-part.json" --save "$WORK/part.mitcad" > "$WORK/cli.log" 2>&1 ||

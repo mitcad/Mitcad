@@ -16,7 +16,7 @@ Each command, query and feature type of this topic has one entry here:
   [Minimum distance](#minimum-distance), [Surface quality analyses](#surface-quality-analyses),
   [Accessibility analysis](#accessibility-analysis), [Thickness analysis](#thickness-analysis),
   [Symmetry Check](#symmetry-check), [Curvature comb](#curvature-comb),
-  [Interference](#interference);
+  [Interference](#interference), [Surface type analysis](#surface-type-analysis);
 - checks that keep nothing: [Continuity analysis](#continuity-analysis),
   [Check geometry](#check-geometry), [Comparison of bodies by their surfaces](#comparison-of-bodies-by-their-surfaces).
 
@@ -785,6 +785,24 @@ adds it (app/COMMANDS.md, "Make Parameter from Measure").
   (its outer loop: the longest of the loops on the faces' outer wires)
   and `inner_boundary` (the other loops, the holes', added); faces of
   several bodies or placements each body placement's boundary, added. Of
+  one face (Measure's Total boundary length, Outer and Inner
+  of the face) the same three as the `measure` query gives them for it
+  ([Boundary lengths of a face](#boundary-lengths-of-a-face):
+  `boundary_length`, `outer_boundary_length`, `inner_boundary_length`; on
+  a curved face the rims that run all the way round are outer); a face
+  without holes is all outer, its `inner_boundary` 0. Of one point:
+  `x`, `y` and `z`, the X, Y or Z of a vertex, a
+  construction point or the origin in the feature's component's
+  coordinates (the design's for the root), signed, the `measure` query's
+  `point`. Between `picks` and `second`: `dx`, `dy` and
+  `dz`, the second point's X, Y or Z minus the first's, of the points the
+  distance is measured between, as Measure's Δx, Δy and Δz: by default the
+  `measure` query's `main_points` (across two parallel planes their gap's
+  points, else the closest ones); with **`along`** `"axis_distance"` the
+  axis distance's points (`axis_points`), with `"maximum_distance"` the
+  farthest points (`max_points`), as Measure's Main Distance chose them.
+  `along` is refused on any other value (`along: … is measured without the
+  points of a distance; …`). Of
   one sheet-metal body ([A sheet body's Flat Pattern
   boundary](#a-sheet-bodys-flat-pattern-boundary)): `flat_total`,
   `flat_outer` and `flat_inner`, its Flat Pattern's boundary length, outer
@@ -792,8 +810,8 @@ adds it (app/COMMANDS.md, "Make Parameter from Measure").
   `outer_boundary_length` and `inner_boundary_length`. Every one of these
   is a length.
 - **`picks`** (Measure's Selection 1) and **`second`** (Selection 2, only
-  for `distance`, `minimum_distance`, `angle`, `axis_distance` and
-  `maximum_distance`): each `{"geometry",
+  for `distance`, `minimum_distance`, `angle`, `axis_distance`,
+  `maximum_distance`, `dx`, `dy` and `dz`): each `{"geometry",
   "occurrence"}`, the geometry a face, an edge, a vertex, a body, a
   construction plane, axis or point or an origin datum ([References to
   geometry](core.md#references-to-geometry)), the occurrence path from the
@@ -802,10 +820,12 @@ adds it (app/COMMANDS.md, "Make Parameter from Measure").
   sketch curve or point, a fixed plane or a mount frame is refused, so is
   a pick twice, a second pick where the value takes none, and several
   picks for a value of one pick (`length`, `area`, `volume`, `diameter`,
-  `radius`, the `flat_` ones); a pick other than a face for a boundary of
-  faces (`the body has no boundary length: pick faces`), and other than a
+  `radius`, the `flat_` ones, `x`, `y`, `z`); a pick other than a face for a boundary of
+  faces (`the body has no boundary length: pick faces`), other than a
   body for a Flat Pattern's (`the face has no Flat Pattern outer boundary
-  length: pick a sheet-metal body`).
+  length: pick a sheet-metal body`), and other than a vertex, a
+  construction point or the origin for a coordinate (`the face has no X
+  coordinate: pick a vertex, a construction point or the origin`).
 - **Measuring.** As the `measure` query measures (the kernel's `measure`
   and `measure_between`): a pick's sizes on its body's own shape when a
   rigid motion places it, two picks in one frame. A face or edge a sketch
@@ -863,7 +883,19 @@ hole moved, a half wall and planes without them;
 outer and inner following the box, the faces gone, a sheet plate's Flat
 Pattern boundary following its width, a body that is no sheet, the
 refusals; the boundary's rules in
-`core/model/src/features/measured_parameter/boundary_tests.rs`),
+`core/model/src/features/measured_parameter/boundary_tests.rs`;
+`measured_parameter_6005_tests.rs`: one face's boundary, outer and inner
+equal to the `measure` query's with and without holes, following the
+box; a corner's, a construction point's and the origin's X, Y and Z;
+Δx, Δy and Δz between the box and a construction point, signed both
+ways, and across two parallel faces, equal to the query's `main_points`;
+a gone corner, the refusals),
+`cli.measured_parameter_6005` (`tools/cli/tests/measured_parameter_6005.json`,
+real kernel: a box top with a hole and a cylinder's wall with a cross
+hole, their boundary, outer and inner as the query gives them; a hole's
+wall without holes; a corner's X, Y and Z and two corners' signed Δx, Δy
+and Δz following the box; two hole walls' Δx along the axis distance and
+the farthest points following the moved hole; the box suppressed),
 `cli.measured_parameter` (`tools/cli/tests/measured_parameter.json`, real
 kernel: a block's 8 edges, the Extrude following its sketch, an area, a
 volume, an angle, a distance, the suppressed block; a plate's two holes'
@@ -874,9 +906,12 @@ bracket's Flat Pattern outer, inner and total following the plate's
 width; a box's top and side with a hole, their boundary, outer and inner
 following the box, the box suppressed; a body that is no sheet) and the
 UI tests `ui-measured-parameter` (Make Parameter… in Measure's panel),
-`ui-measure-main-distance` (the Axis and Maximum distance rows) and
+`ui-measure-main-distance` (the Axis and Maximum distance rows),
 `ui-measure-face-set-parameter` (the Flat Pattern's Outer and five
-tangent faces' Boundary length, Total area and Inner).
+tangent faces' Boundary length, Total area and Inner) and
+`ui-measured-parameter-rows` (one face's Total boundary
+length, Outer and Inner, a corner's Z and two corners' Δz from the
+view's callout).
 
 ## Construction sets
 
@@ -1097,7 +1132,7 @@ gives a datum's shape for display: a square face, an edge or a vertex
 
 | Query | Fields | Result |
 |---|---|---|
-| `measure` | `a`, `b` (optional) selections ([Selections by names and as entities](#selections-by-names-and-as-entities)); `a_at`, `b_at` (optional, where a click hit each pick, [Where a pick was clicked](#where-a-pick-was-clicked)); `face_range` (optional, two faces, [Bounded face separation](#bounded-face-separation)); `explode` (optional, [Measure in an exploded view](#measure-in-an-exploded-view)) | `a`, `b`: `kind` and `volume`, `area`, `length`, `point`, `circle` {`center`, `axis`, `radius`, `sweep`}, `axis` {`origin`, `direction`} ([Measure with axes](#measure-with-axes)), `plane` {`origin`, `normal`} of a planar face or a datum plane (the middle of the face on its plane, the normal out of the material), a face's `boundary_length`, `outer_boundary_length`, `inner_boundary_length` ([Boundary lengths of a face](#boundary-lengths-of-a-face)), a sheet body's `flat_pattern` ([A sheet body's Flat Pattern boundary](#a-sheet-bodys-flat-pattern-boundary)), a toroidal face's `torus` ([A toroidal face's ring](#a-toroidal-faces-ring)), `occurrence` (the path resolved, by ids, for a selection that gave one), `at` (for a pick with a click) as they apply; with `b` also `between`: `main` (`"offset"` or `"distance"`), `main_points` (the main dimension's two endpoints), `distance` (the finite shapes' minimum), `on_a`, `on_b`, `inside`, `angle` (null unless both have a normal, a direction or an axis), `offset` (only for two parallel planes, [Measure in the design](#measure-in-the-design)), `axis_distance`, `axis_points`, `center_distance`, `max_distance`, `max_points` (two round picks with parallel axes, their farthest points across the axes) ([Measure with axes](#measure-with-axes)), `maximum_distance` (with `face_range`) |
+| `measure` | `a`, `b` (optional) selections ([Selections by names and as entities](#selections-by-names-and-as-entities)); `a_at`, `b_at` (optional, where a click hit each pick, [Where a pick was clicked](#where-a-pick-was-clicked)); `face_range` (optional, two faces, [Bounded face separation](#bounded-face-separation)); `explode` (optional, [Measure in an exploded view](#measure-in-an-exploded-view)) | `a`, `b`: `kind` and `volume`, `area`, `length`, `point`, `circle` {`center`, `axis`, `radius`, `sweep`}, `wall` {`diameter`, `radius`} of the cylindrical face a closed edge that is no circle goes round ([Measure in the design](#measure-in-the-design)), `axis` {`origin`, `direction`} ([Measure with axes](#measure-with-axes)), `plane` {`origin`, `normal`} of a planar face or a datum plane (the middle of the face on its plane, the normal out of the material), a face's `boundary_length`, `outer_boundary_length`, `inner_boundary_length` ([Boundary lengths of a face](#boundary-lengths-of-a-face)), a sheet body's `flat_pattern` ([A sheet body's Flat Pattern boundary](#a-sheet-bodys-flat-pattern-boundary)), a toroidal face's `torus` ([A toroidal face's ring](#a-toroidal-faces-ring)), `occurrence` (the path resolved, by ids, for a selection that gave one), `at` (for a pick with a click) as they apply; with `b` also `between`: `main` (`"offset"` or `"distance"`), `main_points` (the main dimension's two endpoints), `distance` (the finite shapes' minimum), `on_a`, `on_b`, `inside`, `angle` (null unless both have a normal, a direction or an axis), `offset` (only for two parallel planes, [Measure in the design](#measure-in-the-design)), `axis_distance`, `axis_points`, `center_distance`, `max_distance`, `max_points` (two round picks with parallel axes, their farthest points across the axes) ([Measure with axes](#measure-with-axes)), `maximum_distance` (with `face_range`) |
 
 The distance between an extrusion's end face and a datum plane, and the
 area of the end face:
@@ -1128,7 +1163,8 @@ area of the end face:
 A selection is one of:
 
 - **Fields:** `{"body": "F2.b0"}` with an optional `"face"`, `"edge"` or
-  `"vertex"`, or `{"datum": "F5"}` (a construction feature, or an origin
+  `"vertex"`, or `"opening"` and `"at"` (one open edge, below), or
+  `{"datum": "F5"}` (a construction feature, or an origin
   datum), either with an optional `"occurrence"` ([Measure in the
   design](#measure-in-the-design));
 - **an entity** as `ui_state` lists the selection (below);
@@ -1184,12 +1220,33 @@ every refusal names the values that would be taken (`api::analysis`
   occurrence's origin point. Other kinds (sketch curves, profiles,
   components, sketches, features) are refused (`a sketch entity cannot be
   measured: …`), as is an entity that also gives `body`, `face`, `edge`,
-  `vertex` or `datum`.
+  `vertex`, `datum`, `opening` or `at`.
+- **One open edge of a surface body.** An edge of one face only, on the
+  open boundary of a surface body, has no name. It is given by the opening it lies on, as a
+  definition names one (`faces`, the faces the opening's edges bound, and
+  `index` among the openings along the same faces, 0 when left out), and a
+  point `at`, in the coordinates of the body (its component's), that picks
+  the opening's nearest edge:
+  `{"body": "F2.b0", "opening": {"faces": ["F2:side(c1)"], "index": 1},
+  "at": [20, 0, 10]}`, with an optional `occurrence`. It is `a` or `b` as
+  any edge is and answers as one: `kind` `"edge"`, `length`, a round one's
+  `circle` and `axis`, and `between` with the distance, the angle and the
+  rest. The entity form takes it as the view names it, `kind` `"edge"` and
+  the `name` `{"at": [...], "opening": {...}}`. The exact edge is measured
+  (`Kernel::free_edge_copy`, a copy of that edge alone;
+  `features::sheet_edges::single_free_edge`), and the body stays as it is.
+  An opening the body does not have is refused (`the surface has no open
+  edge where it was picked: pick the edge again`), and so is an `opening`
+  without `at` or the other way round. A Measured Parameter and the
+  annotations take named picks only.
 
 Tests: `api::measure_tests` (`errors_name_the_occurrences_that_place_a_selection`,
 `occurrence_paths_are_taken_by_names`, `origin_datums_are_taken_by_name`,
 `the_entity_form_measures_as_the_fields`: a component placed three times
-in a nested assembly, and twelve times for the list's limit).
+in a nested assembly, and twelve times for the list's limit),
+`measure_open_edge_6374_tests` (open edges on the mock kernel) and
+`cli.measure_open_edges_6374` (`tools/cli/tests/measure_open_edges_6374.json`,
+OCCT: an open box's rim and a tube's round ends).
 
 ### Measure in the design
 
@@ -1221,6 +1278,28 @@ as Section Analysis cuts each occurrence (`world`):
   each selection and `between`'s `on_a`, `on_b`, `main_points`, `distance`
   and `angle` are in the design's coordinates; lengths, areas and volumes
   do not change with the placement.
+- **Round items stored as splines.** An edge within 1e-6 mm
+  of a circle and a face within 1e-6 mm of a cylinder or a sphere have the
+  `circle` of the exact one, whatever curve or surface the kernel stores
+  them as (`geometry::edge_circle`, `geometry::analytic_surface`: the walls
+  and rims of holes in a rebuilt sheet body, some imported ones); a spline
+  edge's `sweep` is the angle between its ends, 2π where they meet. So a
+  measurement's `diameter` and `radius` and a Measured Parameter's take
+  them too. A curve farther from a circle has no `circle`: the line
+  where a hole leaves a curved face or a slanted plane is in general none.
+  Tests: `core.measure_round_splines`, `cli.measure_round_splines`.
+- **A rim that is no circle.** A closed edge that is neither straight nor a
+  circle and goes once all the way round the only cylindrical face beside it
+  has that face's size as `wall` {`diameter`, `radius`}, beside its `length`:
+  how wide the hole is (`geometry::rim_cylinder`; a face stored as a spline
+  counts within 1e-6 mm of a cylinder). The values are the face's own,
+  nothing is fitted to the edge. They are not in `circle`, so that no reader
+  takes the edge for a circle: it has no centre, no axis, no
+  `center_distance` or `axis_distance`, and no Measurement or Measured
+  Parameter of a diameter. An edge between two cylindrical faces (crossing
+  holes) has its `length` alone, as which diameter is meant is not known; so
+  has one that closes beside the axis or is one of several pieces of a rim.
+  Tests: `core.measure_rim_wall`, `cli.measure_rim_wall`.
 - **Offset.** When both selections are planes — planar faces (the face's
   plane as the kernel gives it, `Kernel::face_plane`) or datum planes —
   and their normals are parallel or opposite within 1e-6 rad (the
@@ -1817,7 +1896,7 @@ and moved, an entry per occurrence with the total the `center_of_mass`
 query's; an occurrence in a component with a default material), the
 unit test of the turned inertia tensor in `physical_extent.rs`, `cli.analysis`
 (`tools/cli/tests/analysis.json`, on the OCCT kernel), the Physical
-Properties steps of `tools/ui-modify-test.sh` and
+Properties steps of `tools/ui-modify-more-test.sh` and
 `tools/ui-windows-workflow-test.ps1`.
 
 ### Units, decimals and material values
@@ -1988,6 +2067,7 @@ browser's Analysis folder. Each is a `def` with a `type`:
 | `thickness` | `Thickness1`, … | a [thickness analysis](#thickness-analysis) | `limits` |
 | `curvature_comb` | `CurvatureComb1`, … | a [curvature comb](#curvature-comb) | — |
 | `symmetry` | `Symmetry1`, … | a [symmetry check](#symmetry-check) | `plane` {`origin`, `normal`} |
+| `surface_type` | `SurfaceType1`, … | a [surface type analysis](#surface-type-analysis): its bodies and faces | — |
 
 Each analysis gets `error` in the `analyses` query instead, in words,
 while what it needs is not there at the marker (a body, a face, a
@@ -2114,7 +2194,7 @@ whose face or edge is gone at the marker gets the `analyses` query's
 
 | Query | Fields | Result |
 |---|---|---|
-| `section` | `plane`, `bodies` (default all), `world` (default false) | `plane`, per body `edges`, `faces`, `length`, `area`, `clip`, and the totals with `cut`, `kept` and `removed` ([Section Analysis past every body](#section-analysis-past-every-body)) |
+| `section` | `plane`, `bodies` (default all), `world` (default false) | `plane`, per body `edges`, `faces`, `length`, `area`, `holes` (the faces' inner loops: one for each opening or passage the plane passes through, so a ring is 1 face with 1 hole), `clip`, and the totals with `cut`, `kept` and `removed` ([Section Analysis past every body](#section-analysis-past-every-body)) |
 
 By default the `section` query and the `section`/`clip` shapes work in
 component-local coordinates. With `world:true`, the `section` query
@@ -2156,6 +2236,15 @@ triangles behind the plane, cut along it, with the section faces as
 planar caps when the mesh is closed; when the plane removes nothing it is
 the body itself. A body that mixes mesh faces with faces on surfaces is
 an error.
+
+When the kernel cannot intersect the plane with a face it crosses, the
+`section` query and shape fail with `the section could not be computed:
+the plane could not be intersected with one of the faces` instead of
+giving a section without that face's curve (its faces and area wrong or
+missing). A failed intersection with a face the plane only touches, or
+does not reach within the face's own boundary, changes nothing. The
+`clip` shape tries its next way of cutting then, as when a boolean fails,
+and is an error when none works.
 
 ### Section Analysis of many bodies
 
@@ -2225,9 +2314,9 @@ the plane into the body's coordinates by its inverse instead of by
 [{"body": "F2.b0", "preview": true, "transform": {"linear": [[1, 0, 0],
 [0, 1, 0], [0, 0, 1]], "translation": [0, 0, 0]}}]}`. The application
 clips the bodies a feature preview draws with their new shapes or
-placements this way while Section Analysis or Hide Above Sketch is on
-(`app/framework/SectionPreview.hpp`), prepared while the document holds
-the preview and run on the section worker.
+placements this way while Section Analysis is on or the Sketch Palette's
+Above Sketch is cleared (`app/framework/SectionPreview.hpp`), prepared
+while the document holds the preview and run on the section worker.
 
 ### Section Analysis past every body
 
@@ -3032,7 +3121,7 @@ the UI tests `tools/ui-curvature-comb-test.sh`,
 
 | Query | Fields | Result |
 |---|---|---|
-| `interference` | `bodies` (default all; each a body uid, every placement of the body, or `{"body", "occurrence"}`, the body where that occurrence path places it, by ids or names), or `name` (a kept interference check: its bodies, all when it has none), `min_volume` (mm³, default 1e-6) | `bodies` (count of the placements checked), `pairs`: `a`, `b` (body uids), `names`, `volume`, and where a component places either body `occurrences` (the two paths by ids, `""` for a root body) and `occurrence_names` (the same by names); `warning` (text for an agent) when no `bodies` were given and the design's bodies make more than 1000 pairs |
+| `interference` | `bodies` (default all; each a body uid, every placement of the body, or `{"body", "occurrence"}`, the body where that occurrence path places it, by ids or names), or `name` (a kept interference check: its bodies, all when it has none), `min_volume` (mm³, default 1e-6) | `bodies` (count of the placements checked), `pairs`: `a`, `b` (body uids), `names`, `volume`, and where a component places either body `occurrences` (the two paths by ids, `""` for a root body) and `occurrence_names` (the same by names); `uncomputed` (the same fields without `volume`), only when there are [pairs whose overlap could not be computed](assemblies.md#pairs-whose-overlap-could-not-be-computed); `warning` (text for an agent) when there are such pairs, or when no `bodies` were given and the design's bodies make more than 1000 pairs |
 
 The `interference` query, a kept interference check and the
 `analysis_shape` request `interference` check each body where the design
@@ -3486,3 +3575,177 @@ Code: `origin_links` of `ConstructionPlaneDef`
 (`core/import-replay/src/features.rs`). Tests:
 `plane_origin_links_tests` (`core/model`) and
 `foreign_origin_plane_5112_tests` (`core/import`).
+
+## Mass property overrides
+
+Measured mass properties (`core/model/src/document/mass_overrides.rs`,
+`core/model-api/src/mass_overrides.rs`; the application's *Override Mass
+Properties* in `app/COMMANDS.md`): a mass, and optionally a center of
+mass and moments of inertia, that stand for what the geometry and the
+materials give, for a body, a component's definition or one occurrence.
+
+| Command | Fields | Result |
+|---|---|---|
+| `override_mass_properties` | the target: `body` (with `occurrence`, the body at that placement only), `component` (uid or name; not the root) or `occurrence` (a path by uids `O1/O4` or names `Arm:1`; with `component` it must place it); `mass` (> 0), `unit` (`kg`, the default, or `g`), `center` ([x, y, z] mm, optional), `inertia` (`ixx`, `iyy`, `izz`, and `ixy`, `ixz`, `iyz` (0 when left out), kg mm², optional) | `target` (the fields above with `name`), `stored` (`mass` in kg, `center`, `inertia`), `changed`; undo step `Override Mass Properties of <name>`, none when nothing changes; replaces the target's override |
+| `restore_mass_properties` | the target, as above | `target`, `changed`; undo step `Restore Mass Properties of <name>`, none without an override |
+
+| Query | Fields | Result |
+|---|---|---|
+| `mass_overrides` | | `overrides`: `[{"target", "stored"}]`, bodies first, then bodies at a placement, components and occurrences |
+| `check_mass_properties` | the values of `override_mass_properties`, each optional: `mass` with `unit`, `center`, `inertia`; no target | `problems`: `[{"field", "message"}]`, at most one for each of `mass`, `center` and `inertia` (`field`), with the words the command refuses it with; empty when the command would take the values. Nothing changes |
+
+```json
+{"query": "check_mass_properties", "mass": 0.75, "inertia": {"ixx": 1, "iyy": 1, "izz": 3}}
+```
+
+- **Coordinates.** `center` and `inertia` are in the target's own
+  coordinates: the body's component's for a body, the component's for a
+  component or an occurrence (the design's for the root's bodies). The
+  inertia is about the center of mass along those axes, as the tensor's
+  entries (the products are `-∫xy dm`, as `properties` writes `inertia`
+  and URDF `ixy`). Placed, the center moves with the placement and the
+  tensor turns (`L I Lᵀ`).
+- **Checks.** Refused in words: a mass that is not a number greater than
+  zero, a coordinate or a moment that is not finite, and moments no
+  object has (a negative principal moment, or one larger than the other
+  two together). A target the design does not have, the root component,
+  a body not at the marker and an occurrence that does not place the
+  body are refused too. `check_mass_properties` runs the same checks of
+  the values without a target and without changing anything, for a dialog
+  that checks them while they are typed.
+- **What counts.** For a body at a placement, the outermost occurrence
+  or component override on its path within what is measured (an
+  occurrence's own before its definition's), which stands for its whole
+  subtree once; else the body's at that placement, else the body's
+  (`Document::applied_mass_override`). What is measured: the whole design
+  counts every override; `components` count the component's own and
+  those below it; `bodies` count only the body's own (a child keeps its
+  values for separate inspection). A body asked for and in a component
+  asked for counts as the component measures it.
+- **Values not given.** Mass alone keeps the calculated center and
+  scales the calculated central inertia with the mass. The calculated
+  values are those of the covered bodies: their own (a material's or a
+  body override's) when each has a mass, else their volumes at one
+  density (a uniform distribution). Without volume there is no estimate:
+  the center and the inertia not given are `unavailable`, never
+  invented.
+- **`properties`.** A body with its own override has `mass`,
+  `center_of_mass`, `inertia`, `principal_moments` and `principal_axes`
+  from it (the last three left out when the inertia is unavailable), no
+  `no_material`, `calculated` (`mass` when it has a material,
+  `center_of_mass`, `inertia`) and `mass_override`: `target`, `stored`,
+  `manual` (`mass`, `center`, `inertia`: what was given) and
+  `unavailable`. A body a component's or an occurrence's override stands
+  for keeps its own values and has `covered_by`, the index in
+  `overrides`: one entry per overridden placement with `target`,
+  `stored`, `manual`, `unavailable`, `path` (by uids), `occurrence` (by
+  names), `bodies` (how many it covers), `mass`, `center_of_mass` and
+  `inertia` (design coordinates), `principal_moments`, `principal_axes`
+  and `calculated` (when each covered body has a mass). Each body has
+  `counted_mass`: what it adds to the total (a covering override's mass
+  on its first body, 0 on the others). The `total` combines the bodies
+  not covered that have a mass and the `overrides` (geometric `volume`
+  and `area` stay the bodies'), with `overridden` (how many count),
+  `no_material` only for bodies neither with a material nor covered,
+  then also `known_mass` and `known_center_of_mass` (of what has a
+  mass), and `unavailable` (`center`, `inertia`) with those left out.
+  `components` entries have `path` and the stored `component_override`
+  and `occurrence_override`.
+- **`center_of_mass`.** The same resolution over every body: `bodies`
+  counts covered placements too, `without_material` only those neither
+  with a material nor covered, `overridden`, and `center_unavailable`
+  (the center null) when an override's center could not be had.
+- **Elsewhere.** Property Sets' computed `Mass` of a body (its own
+  override) and of a component (its definition's, else its bodies' with
+  the overrides below it, each once); the bill of materials' masses (a
+  body's and a component definition's overrides; occurrences' own are
+  not a part's mass); a drawing's `Mass` (the drawn component's, else
+  those below it); URDF link inertials (a component's or an
+  occurrence's once, in the link that holds its bodies).
+- **Kept.** Saved with the design (`mass_overrides`, see
+  `core/model/src/file/mod.rs`), undone and redone, untouched by edits of
+  the geometry and the materials; an override goes with its body's
+  feature, its component or its occurrence. Restore takes the current
+  geometry and material.
+
+Tests: `mass_override_5822_tests` and
+`physical_properties_tests::a_component_placed_twice_counts_once_per_occurrence`
+(`core/model-tests/analysis`), the module tests of
+`core/model/src/document/mass_overrides.rs` (checks, turned tensors,
+estimates, the file form). A drawing's mass: `mass_override_6172_tests`
+(`core/model-tests/drawing`); URDF links' inertials:
+`urdf_mass_override_6172_tests` (`core/model-tests/files-formats`).
+
+## Surface type analysis
+
+Which kind of surface each face is: the faces of bodies, or
+faces picked, colored by the type of their surface. It is an analysis
+only: no body, feature or export changes. The kernel tells each face's
+type (`Kernel::face_surface_types`, `geometry/src/surface_type.cpp`) in
+seven classes:
+
+| Class | Faces |
+|---|---|
+| `planar` | on a plane |
+| `cylindrical` | on a cylinder |
+| `conical` | on a cone |
+| `spherical` | on a sphere |
+| `toroidal` | on a torus |
+| `spline` | on a B-spline or Bézier surface that is none of the above |
+| `other` | on a surface of revolution, of extrusion, an offset surface or another kind |
+
+A face stored as a B-spline or Bézier surface that lies within 1e-7 mm of
+a plane, cylinder, cone, sphere or torus (the same recognition as the
+canonical surfaces of Simplify, `geometry/src/canonical.cpp`) is in that
+surface's class, and the class counts it among its `spline_faces` too.
+
+It is kept in the document as an [analysis](#analyses) with
+`"type": "surface_type"` (default name `SurfaceType1`, `SurfaceType2`,
+…), on `bodies` and on `faces` of other bodies as the [surface quality
+analyses](#surface-quality-analyses) are, with no settings of its own:
+
+```json
+{"type": "surface_type", "bodies": ["F2.b0"], "faces": [{"body": "F4.b0", "face": "F4:side"}]}
+```
+
+| Field | Value |
+|---|---|
+| `bodies` | body uids analysed whole (default none; always written) |
+| `faces` | face references of other bodies (default none; written when there are any) |
+
+Other fields are refused, in commands and in design files.
+`add_analysis` and `edit_analysis` refuse neither a body nor a face, a
+reference in `faces` that is no face, and a body or face that is not
+there at the marker. The `analyses` query gives each its file form, or
+`error` (why a body or face is not there, in words). A design turned by
+Reorient keeps it as it is, and assembly moves rewrite its body uids and
+face references as the surface quality analyses'.
+
+| Query | Fields | Result |
+|---|---|---|
+| `surface_type_analysis` | `bodies` (all at the marker when empty and no `faces`), `faces`, `deviation` (mm; the 3MF export's 0.03 when left out), `triangles` (true; false: the numbers only) | `bodies`: [{`body`, `name`, `faces`, `area` (mm²), `classes`: [{`class`, `faces`, `spline_faces`, `area`, `share` (0 to 1)}, … all seven in the order above], `triangles`: {class: [[x, y, z, x, y, z, x, y, z], …], one list per class}}], and `faces`, `area` and `classes` of all of them |
+
+Areas are the faces' exact areas (`Kernel::faces`), the triangles those
+of the mesh Print Analysis makes (`Kernel::triangle_mesh_faces`). A body
+is analysed where Print Analysis analyses it (its first shown occurrence,
+else its first), so triangles are in design coordinates; a body picked by
+its faces counts those faces only. A body that is gone, a face that is not
+there or a body the kernel cannot type or mesh answers `{"error": ...}`;
+an unknown field is refused. It runs as a model job and stops between
+bodies when the job is cancelled. Results are kept by the body's shape,
+its placement, the mesh tolerance and the faces named (the print cache),
+so showing an analysis again computes nothing.
+
+In the application: Inspect › Surface Type Analysis (app/COMMANDS.md
+"Surface Type Analysis"); Measure titles a face or edge by the same types
+(app/COMMANDS-3.md, "Measure's panel"). Code:
+`core/model/src/document/surface_type_analysis.rs` (`SurfaceTypeAnalysis`,
+`SurfaceClass`), `core/model-api/src/surface_types.rs`
+(`SurfaceTypeOps`), `geometry/src/surface_type.cpp`. Tests:
+`core/model-tests/analysis/src/surface_type_tests.rs`,
+`geometry.surface_type`, the app.unit test
+`app/tests/surface_type_analysis.cpp`, `cli.surface_type_reported` (a
+reported pipe along two lines and a Blend Curve) and the UI tests
+`tools/ui-surface-type-analysis-test.sh`,
+`app.ui-windows-surface-type-analysis` and
+`app.ui-macos-surface-type-analysis`.

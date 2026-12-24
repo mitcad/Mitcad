@@ -29,7 +29,6 @@ mkdir -p "$ROOT/build"
 WORK=$(mktemp -d "$ROOT/build/ui-print-plates.XXXXXX")
 trap 'ui_cleanup; rm -rf -- "${WORK:?}"' EXIT
 export MITCAD_TEST_WORK=$WORK
-export MITCAD_TEST_STEP_MS=100
 export MITCAD_TEST_INPUT=$here/ui-scripts/print-plates.mitcad-ui
 # The app's temporary folder, where the files for the slicer go.
 export TMPDIR=$WORK/tmp

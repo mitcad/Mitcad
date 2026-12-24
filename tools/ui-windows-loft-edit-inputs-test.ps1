@@ -7,7 +7,8 @@
 # A loft of four profiles along a Centerline of three curves, a loft whose
 # rails are chained differently and a surface loft along a Centerline open
 # in Loft and Surface Loft from the timeline's strip and keep their inputs
-# through OK; a loft with a rail of fixed geometry names it in the notice;
+# through OK; a loft with a rail of fixed geometry opens with the rail as a
+# kept row (mitcad#4669), kept through OK and then removed;
 # the same from the History list's rows.
 #
 # Usage: powershell -ExecutionPolicy Bypass -File tools\ui-windows-loft-edit-inputs-test.ps1 -App build\dev\mitcad.exe -Cli build\dev\tools\cli\mitcad-cli.exe [-Out dir] [-QtBin dir]
@@ -36,7 +37,8 @@ if ($null -ne $exitCode -and "$exitCode" -ne '' -and $exitCode -ne 0) {
 Ui-ExpectLog 'Edited F9' 'the loft along a three-curve centerline edited without a change'
 Ui-ExpectLog 'Edited F11' 'the loft with rails chained differently edited without a change'
 Ui-ExpectLog 'Edited F12' 'the surface loft along a centerline edited without a change'
-Ui-ExpectLog 'Rail 2 is a path of fixed geometry, which the panel cannot pick.' 'the fixed rail named in the notice'
-Ui-ExpectLog 'TestDriver: done' 'the inputs kept, the fixed rail named, in the strip and the History list'
+Ui-ExpectLog 'Loft: rail 2 kept as saved' 'the fixed rail kept as a saved row'
+Ui-ExpectLog 'Edited F13' 'the loft with a fixed rail edited, the rail kept and then removed'
+Ui-ExpectLog 'TestDriver: done' 'the inputs kept, the fixed rail kept or removed, in the strip and the History list'
 Ui-StopApp
-Write-Host 'PASS: saved lofts edited in their panels, a fixed rail named in the notice'
+Write-Host 'PASS: saved lofts edited in their panels, a fixed rail kept as a saved row'

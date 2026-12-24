@@ -22,6 +22,7 @@
 #include "../browser/BrowserController.hpp"
 #include "../cloud/CloudConsent.hpp"
 #include "../cloud/CloudController.hpp"
+#include "../cloud/CloudLibraryData.hpp"
 #include "../commands/EditOptionsCommand.hpp"
 #include "../commands/MountCommands.hpp"
 #include "../framework/CommandRegistry.hpp"
@@ -194,6 +195,7 @@ void MainWindow::prepareLibraryMenuActions() {
       {"tools.submit_community_library", tr("Submit to &Community Library…")},
       {"tools.material_library", tr("&Material Library…")},
       {"tools.thread_library", tr("Thr&ead Library…")},
+      {"tools.symbol_library", tr("S&ymbol Library…")},
       {"tools.printer_library", tr("P&rinter Library…")},
       {"tools.process_library", tr("Pr&ocess Library…")},
       // The CNC machines and their tools (mitcad#2839).
@@ -224,7 +226,7 @@ void MainWindow::logLibraryMenu(QMenu* menu) {
   });
 }
 
-void MainWindow::browseComponents(bool community) {
+void MainWindow::browseComponents(bool community, const cloudlibrary::LinkedComponent* linked) {
   if (!canChangeModel()) {
     return;
   }
@@ -252,7 +254,7 @@ void MainWindow::browseComponents(bool community) {
               {QStringLiteral("error"), QJsonObject{{QStringLiteral("message"), modelMessage(error.what())}}}};
         }
       },
-      community ? QStringLiteral("community") : QString());
+      community ? QStringLiteral("community") : QString(), linked);
   // The picker's In this design (mitcad#418).
   browser.setUsedParts(usedLibraryParts(model()));
   prepareModal(&browser);
@@ -314,7 +316,10 @@ void MainWindow::browseComponents(bool community) {
   QJsonObject result;
   QJsonObject command{{QStringLiteral("cmd"), QStringLiteral("insert_component")},
                       {QStringLiteral("library"), library},
-                      {QStringLiteral("link"), choice.link}};
+                      {QStringLiteral("link"), choice.link},
+                      // The first in an empty component grounded as the
+                      // base (mitcad#5831).
+                      {QStringLiteral("ground_first"), true}};
   // An open table's options as the component's own (mitcad#810).
   if (!choice.parameters.isEmpty()) {
     command.insert(QStringLiteral("parameters"), choice.parameters);
@@ -363,8 +368,9 @@ void MainWindow::showLibraryParts() {
       queryObject({{QStringLiteral("query"), QStringLiteral("parts_list")}}).value(QStringLiteral("rows")).toArray();
   LibraryPartsDialog dialog(parts, list, this);
   // Check for Newer Versions asks MitCad Cloud for the Community
-  // libraries' versions while it is on (mitcad#4192).
-  dialog.setCommunity(m_cloud != nullptr && m_cloud->enabled() ? m_cloud->community() : nullptr);
+  // libraries' versions while it is on (mitcad#4192); Get Missing Libraries
+  // gets them, turning it on with the sign-in (mitcad#6099).
+  dialog.setCommunity(m_cloud != nullptr && cloudAvailable() ? m_cloud->community() : nullptr);
   prepareModal(&dialog);
   if (execDialog(&dialog) != QDialog::Accepted || !canChangeModel()) {
     return;

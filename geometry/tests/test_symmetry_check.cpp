@@ -35,6 +35,15 @@
 // z = 2.5, alone and with the bodies side by side in one compound; about
 // z = 2.51 the curved sides Asymmetric (their images reach 0.02 mm past the
 // ends), and every face Symmetric at a tolerance of 0.02.
+//
+// The yes-or-no test of a mirrored component's contents (mitcad#6117,
+// symmetric_plane): the same answer as the classes of every face for the
+// bodies above; a mounted bearing of seven bodies in one compound (housing,
+// two rings, collar, set screw, two balls) symmetric about x = 0 with its
+// screw on top, found after the plane it is not symmetric about, and about
+// none of its planes with the screw to the side, which takes only point
+// distances (a cap on the work); a limit too small leaves the answer open;
+// a cancel request ends the test.
 
 #include <cmath>
 #include <cstdio>
@@ -56,6 +65,7 @@
 #include <BRepPrimAPI_MakeCylinder.hxx>
 #include <BRepPrimAPI_MakePrism.hxx>
 #include <BRepPrimAPI_MakeSphere.hxx>
+#include <BRepPrimAPI_MakeTorus.hxx>
 #include <BRep_Builder.hxx>
 #include <GeomAbs_SurfaceType.hxx>
 #include <Geom_BSplineCurve.hxx>
@@ -71,6 +81,7 @@
 
 #include "bundled_test.hpp"
 #include "check.hpp"
+#include "mitcad/geometry/cancel.hpp"
 #include "mitcad/geometry/shape.hpp"
 #include "mitcad/geometry/symmetry_check.hpp"
 
@@ -384,6 +395,123 @@ void test_extruded_free_form_profiles() {
   CHECK(all(aboutZ(lettering, 2.5), SymmetryClass::Symmetric));
 }
 
+const std::vector<gp_Dir> kAxes = {gp_Dir(0, 1, 0), gp_Dir(1, 0, 0), gp_Dir(0, 0, 1)};
+
+// symmetric_plane finds the first plane whose faces are all Symmetric by
+// their classes.
+void checkAgrees(const Shape& body, const gp_Pnt& origin) {
+  int first = -1;
+  for (std::size_t i = 0; i < kAxes.size() && first < 0; ++i) {
+    if (all(symmetry_check(body, origin, kAxes[i], kTolerance), SymmetryClass::Symmetric)) {
+      first = static_cast<int>(i);
+    }
+  }
+  const SymmetricPlane found = symmetric_plane(body, origin, kAxes, kTolerance);
+  CHECK(found.plane == first);
+  CHECK(found.tested);
+  CHECK(!found.ran_out);
+}
+
+void test_yes_or_no_agrees_with_the_classes() {
+  const gp_Pnt middle(0, 0, 0);
+  checkAgrees(Shape(centeredBox()), middle);
+  // The plane 0.005 mm off (within the tolerance) and 0.01 mm off.
+  checkAgrees(Shape(centeredBox()), gp_Pnt(0.0025, 0.0025, 0.0025));
+  checkAgrees(Shape(centeredBox()), gp_Pnt(0.01, 0.01, 0.01));
+  // A hole off every middle, and one on two of them.
+  checkAgrees(Shape(holedBox(7.0, 2.0, 3.0, 4.0)), middle);
+  checkAgrees(Shape(holedBox(7.0, 2.0, 0.0, 0.0)), middle);
+  checkAgrees(Shape(BRepPrimAPI_MakeSphere(gp_Pnt(0.02, 0, 0), 10.0).Shape()), middle);
+  checkAgrees(Shape(asSplines(BRepPrimAPI_MakeBox(gp_Pnt(-10, -10, -10), gp_Pnt(10.02, 10, 10)).Shape())), middle);
+  // Lettering: about its mid-plane only, the last one tested.
+  checkAgrees(Shape(splineProfile(0.0)), gp_Pnt(5, 3, 2.5));
+}
+
+// A ring along Y between the radii about the bearing's axis (x = 0,
+// z = 26), its seams on the plane x = 0.
+TopoDS_Shape ring(double inner, double outer, double from, double to) {
+  const gp_Ax2 at(gp_Pnt(0, from, 26), gp_Dir(0, 1, 0), gp_Dir(0, 0, 1));
+  return BRepAlgoAPI_Cut(BRepPrimAPI_MakeCylinder(at, outer, to - from).Shape(),
+                         BRepPrimAPI_MakeCylinder(at, inner, to - from).Shape())
+      .Shape();
+}
+
+// A mounted bearing of seven bodies, the collar on one side of the housing
+// and its set screw `turn` radians from the top.
+Shape mountedBearing(double turn) {
+  const gp_Ax2 bore(gp_Pnt(0, -12, 26), gp_Dir(0, 1, 0), gp_Dir(0, 0, 1));
+  TopoDS_Shape housing = BRepAlgoAPI_Fuse(BRepPrimAPI_MakeBox(gp_Pnt(-40, -12, 0), gp_Pnt(40, 12, 12)).Shape(),
+                                          BRepPrimAPI_MakeCylinder(bore, 24.0, 24.0).Shape())
+                             .Shape();
+  housing = BRepAlgoAPI_Cut(housing, BRepPrimAPI_MakeCylinder(bore, 17.0, 24.0).Shape()).Shape();
+  for (const double x : {-32.0, 32.0}) {
+    housing = BRepAlgoAPI_Cut(
+                  housing, BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(x, 0, -1), gp_Dir(0, 0, 1)), 4.0, 14.0).Shape())
+                  .Shape();
+  }
+  const TopoDS_Shape groove =
+      BRepPrimAPI_MakeTorus(gp_Ax2(gp_Pnt(0, 0, 26), gp_Dir(0, 1, 0), gp_Dir(0, 0, 1)), 12.5, 2.5).Shape();
+  const gp_Dir out(std::sin(turn), 0, std::cos(turn));
+  BRep_Builder builder;
+  TopoDS_Compound together;
+  builder.MakeCompound(together);
+  builder.Add(together, housing);
+  builder.Add(together, BRepAlgoAPI_Cut(ring(14, 17, -6, 6), groove).Shape());
+  builder.Add(together, BRepAlgoAPI_Cut(ring(8, 11, -10, 10), groove).Shape());
+  builder.Add(together, ring(8, 12, 10, 16));
+  builder.Add(together, BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(0, 13, 26).Translated(gp_Vec(out) * 9.0), out), 1.5, 5.0)
+                            .Shape());
+  for (const double side : {-1.0, 1.0}) {
+    builder.Add(together, BRepPrimAPI_MakeSphere(gp_Pnt(side * 12.5, 0, 26), 2.5).Shape());
+  }
+  return Shape(together);
+}
+
+void test_yes_or_no_of_a_bearing() {
+  const gp_Pnt middle(0, 2, 25);
+  // The screw on top: about x = 0, the second plane, and not the first.
+  const Shape symmetric = mountedBearing(0.0);
+  const SymmetricPlane found = symmetric_plane(symmetric, middle, kAxes, kTolerance);
+  CHECK(found.plane == 1);
+  CHECK(found.tested);
+  CHECK(!found.ran_out);
+
+  // The screw to the side: about none, told by point distances alone, not
+  // by the Boolean of each face (30 each).
+  const Shape turned = mountedBearing(0.7);
+  const SymmetricPlane none = symmetric_plane(turned, middle, kAxes, kTolerance);
+  CHECK(none.plane == -1);
+  CHECK(none.tested);
+  CHECK(!none.ran_out);
+  std::printf("symmetric_plane work: symmetric %.0f, not symmetric %.0f, %d faces\n", found.work, none.work,
+              turned.face_count());
+  CHECK(none.work < 1000.0);
+
+  // Too little work allowed to tell: left open, said so.
+  SymmetryLimit little;
+  little.work = 20.0;
+  const SymmetricPlane open = symmetric_plane(symmetric, middle, {gp_Dir(1, 0, 0)}, kTolerance, little);
+  CHECK(open.plane == -1);
+  CHECK(!open.tested);
+  CHECK(open.ran_out);
+  // Nor any time.
+  SymmetryLimit no_time;
+  no_time.seconds = 0.0;
+  CHECK(symmetric_plane(symmetric, middle, kAxes, kTolerance, no_time).ran_out);
+
+  // The caller's own request to stop is no answer.
+  CancelFlag flag;
+  flag.cancel();
+  const CancelScope scope(flag);
+  bool cancelled = false;
+  try {
+    symmetric_plane(symmetric, middle, kAxes, kTolerance);
+  } catch (const Cancelled&) {
+    cancelled = true;
+  }
+  CHECK(cancelled);
+}
+
 void test_refused_tolerances() {
   const Shape box(centeredBox());
   for (const double tolerance : {0.0, -0.01, std::numeric_limits<double>::quiet_NaN(),
@@ -431,6 +559,8 @@ MITCAD_BUNDLED_TEST(symmetry_check) {
   test::guarded("test_refused_tolerances", test::test_refused_tolerances);
   test::guarded("test_face_centroids", test::test_face_centroids);
   test::guarded("test_extruded_free_form_profiles", test::test_extruded_free_form_profiles);
+  test::guarded("test_yes_or_no_agrees_with_the_classes", test::test_yes_or_no_agrees_with_the_classes);
+  test::guarded("test_yes_or_no_of_a_bearing", test::test_yes_or_no_of_a_bearing);
   if (test::failures == 0) {
     std::puts("test_symmetry_check: all checks passed");
   }

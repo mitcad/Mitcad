@@ -44,19 +44,7 @@ EOF
 "$CLI" run "$DIR/plate.json" --save "$FILE" > "$DIR/cli.log" 2>&1 ||
   { cat "$DIR/cli.log"; ui_fail "mitcad-cli"; }
 
-# sheet_at x y: the screen position of a sheet point (mm), from the logged
-# "Drawing sheet view x0,y0 x1,y1 x2,y2" (sheet points (0, 0), (100, 0),
-# (0, 100)); as tools/ui-drawing-corners-test.sh.
-sheet_at() {
-  local view
-  view=$(grep -o "Drawing sheet view [-0-9,]* [-0-9,]* [-0-9,]*" "$UI_LOG" | tail -1)
-  [ -n "$view" ] || ui_fail "the app did not log the drawing's sheet"
-  awk -v view="$view" -v x="$1" -v y="$2" -v wx="$X" -v wy="$Y" -v s="$UI_SCALE" 'BEGIN {
-    split(view, part, " "); split(part[4], o, ","); split(part[5], a, ","); split(part[6], b, ",")
-    px = o[1] + (a[1] - o[1]) * x / 100 + (b[1] - o[1]) * y / 100
-    py = o[2] + (a[2] - o[2]) * x / 100 + (b[2] - o[2]) * y / 100
-    printf "%d %d\n", wx + px * s + 0.5, wy + py * s + 0.5 }'
-}
+sheet_at() { ui_sheet_at "$@"; }
 # On the plate's front edge, between its corners and away from the hole:
 # the plate's point (45, 0); 6 mm of paper above it, out of the pick's
 # reach: nothing.

@@ -7,7 +7,7 @@
 #   - The Browser on its card (Card background), the window 900 x 640:
 #     Sketches opened, the rows scroll, and the vertical scroll bar lies
 #     inside the Browser card's rectangle, at its right side.
-#   - Preferences > Display > Browser background: Rows: the bar lies inside
+#   - Preferences > Browser and Timeline > Browser background: Rows: the bar lies inside
 #     the card's rectangle at its left side, left of the rows (mitcad#425).
 # That neither paints a track (the card's material, or a box of it of its
 # own with Rows) is checked by the unit test card_scroll_bar.
@@ -70,12 +70,12 @@ arrow() {
   xdotool mousemove $at click 1
 }
 
-# set_background card|rows Up|Down: Preferences > Display, the Browser
-# background one entry up or down (Alt+B), OK.
+# set_background card|rows Up|Down: Preferences > Browser and Timeline, the
+# Browser background one entry up or down (Alt+B), OK.
 set_background() {
   ui_mark
-  ui_step "Preferences: Display (search)"  ui_command "Preferences: Display"
-  ui_expect_new "Preferences browser background at" "Display has the Browser background"
+  ui_step "Preferences: Browser and Timeline (search)" ui_command "Preferences: Browser and Timeline"
+  ui_expect_new "Preferences browser background at" "Browser and Timeline has the Browser background"
   ui_focus_dialog '^Preferences$'
   ui_step "Browser background: $1"         ui_key alt+b "$2"
   ui_step "OK"                             ui_key Return

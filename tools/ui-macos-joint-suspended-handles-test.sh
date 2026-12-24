@@ -18,7 +18,7 @@ UI_TIMEOUT=180
 export MITCAD_TEST_WORK=$UI_OUT/files
 mkdir -p "$MITCAD_TEST_WORK"
 "$cli" run "$here/ui-scripts/joint-suspended-handles.json" --save "$MITCAD_TEST_WORK/joint-suspended-handles.mitcad" || exit 1
-MITCAD_TEST_INPUT=$here/ui-scripts/joint-suspended-handles.mitcad-ui MITCAD_TEST_STEP_MS=100   ui_run_app joint-suspended-handles --ui=qt --no-recovery --no-mcp --open "$MITCAD_TEST_WORK/joint-suspended-handles.mitcad"
+MITCAD_TEST_INPUT=$here/ui-scripts/joint-suspended-handles.mitcad-ui ui_run_app joint-suspended-handles --ui=qt --no-recovery --no-mcp --open "$MITCAD_TEST_WORK/joint-suspended-handles.mitcad"
 ui_expect_log '^TestDriver: done' 'the set-aside panel handles hidden, back on resume'
 ui_expect_no_log 'TestDriver: FAIL' 'no failed assertion'
 [ "$UI_FAILURES" = 0 ] || exit 1

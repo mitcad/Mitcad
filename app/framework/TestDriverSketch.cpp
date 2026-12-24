@@ -14,6 +14,7 @@
 #include <cstdlib>
 #include <limits>
 #include <memory>
+#include <optional>
 #include <unordered_set>
 #include <utility>
 #include <vector>
@@ -27,6 +28,7 @@
 #include <TopTools_ShapeMapHasher.hxx>
 #include <TopoDS.hxx>
 #include <TopoDS_TShape.hxx>
+#include <gp_Pnt.hxx>
 
 #include <QAbstractButton>
 #include <QAbstractItemView>
@@ -45,6 +47,7 @@
 #include <QFileInfo>
 #include <QFormLayout>
 #include <QHash>
+#include <QHelpEvent>
 #include <QHeaderView>
 #include <QIcon>
 #include <QImage>
@@ -96,6 +99,7 @@
 #include "../view/SpaceMouseController.hpp"
 #include "../view/ViewController.hpp"
 #include "../view/ViewEdges.hpp"
+#include "../view/ViewToolTip.hpp"
 #include "../sketch/SketchController.hpp"
 #include "../sketch/FieldClearance.hpp"
 #include "../sketch/SketchOverlay.hpp"
@@ -183,6 +187,12 @@ const TestDriver::StepSpec kStepSpecs[] = {
     // A drag pressed at view pixels off a sketch point (mitcad#5778): a
     // press a few pixels along a curve from its end, whatever the zoom.
     {"sketch-drag-pixels", 6, 6, TestDriver::kInputOfMain},
+    // The button's release or Esc inside the event loop of a job's wait
+    // (mitcad#6161).
+    {"input-on-job", 2, 4, TestDriver::kPlain},
+    // A click in the middle of a 3D view tooltip shown at a logged place or
+    // a model point (mitcad#4105).
+    {"click-under-tooltip", 1, 1, TestDriver::kInputOfMain},
 };
 
 // The window Qt shows a tooltip in (a QTipLabel): the visible top-level
@@ -196,6 +206,11 @@ QWidget* shownTooltipWindow() {
   }
   return nullptr;
 }
+
+// How long a tooltip may take to show once the pointer rests: where the
+// system animates its tooltips (Windows' default) Qt shows the tooltip's
+// window only after its picture, up to 150 ms later (mitcad#6350).
+constexpr double kTooltipShowSeconds = 6;
 
 } // namespace
 
@@ -826,6 +841,45 @@ void TestDriver::runSketchStep(const QString& name, const QStringList& a, int li
         sendMouse(QEvent::MouseButtonRelease, *at, Qt::LeftButton, Qt::NoButton, held);
       }
     }, mainWindow);
+  } else if (name == QLatin1String("input-on-job")) {
+    auto* window = qobject_cast<MainWindow*>(mainWindow);
+    const bool release = a.at(1) == QLatin1String("release");
+    double x = 0;
+    double y = 0;
+    QPoint at;
+    if (!window || !m_jobInputLabel.isEmpty() || (!release && a.at(1) != QLatin1String("escape")) ||
+        a.size() != (release ? 4 : 2) ||
+        (release && (!toNumber(a.at(2), x) || !toNumber(a.at(3), y) || !sketchPoint(x, y, at)))) {
+      fail(line, QStringLiteral("input-on-job <label> release <x> <y>|escape requires a document, no armed input "
+                                "and for a release a sketch view"));
+      return;
+    }
+    m_jobInputLabel = a.at(0);
+    m_jobInputLine = line;
+    m_jobInputConnection = connect(
+        &window->documentSession(), &DocumentSession::jobStarted, this,
+        [this, guard = QPointer<MainWindow>(window), release, at, line](const QString& started, const QString&) {
+          if (started != m_jobInputLabel) return;
+          QObject::disconnect(m_jobInputConnection);
+          const QString label = std::exchange(m_jobInputLabel, QString());
+          // A timer due at once: the first turn of the wait's event loop,
+          // which the job outlasts (MITCAD_TEST_JOB_SLEEP_MS).
+          QTimer::singleShot(0, this, [this, guard, release, at, line, label] {
+            if (!guard || !guard->modelBusy()) {
+              fail(line, QStringLiteral("the armed input came after the job '%1'").arg(label));
+              return;
+            }
+            qInfo().noquote() << QStringLiteral("Test input during %1 (busy): %2")
+                                     .arg(label, release ? QStringLiteral("release") : QStringLiteral("Esc"));
+            if (release) {
+              sendMouse(QEvent::MouseButtonRelease, at, Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
+            } else {
+              KeyPress press;
+              press.key = Qt::Key_Escape;
+              sendKey(press);
+            }
+          });
+        });
   } else if (name == QLatin1String("sketch-click") || name == QLatin1String("sketch-dblclick") ||
              name == QLatin1String("sketch-click-now") || name == QLatin1String("sketch-drag") ||
              name == QLatin1String("sketch-move") || name == QLatin1String("drawing-sheet-click") ||
@@ -1033,97 +1087,148 @@ void TestDriver::runSketchStep(const QString& name, const QStringList& a, int li
         // there closes) and rests on the item: its tooltip shows afresh.
         sendMouse(QEvent::MouseMove, to, Qt::NoButton, Qt::NoButton, Qt::NoModifier);
         sendMouse(QEvent::MouseMove, *hover, Qt::NoButton, Qt::NoButton, Qt::NoModifier);
-        QWidget* top = topWindow();
-        QWidget* shown = shownTooltipWindow();
-        if (top == nullptr || shown == nullptr) {
-          fail(line, QStringLiteral("no tooltip shows where the pointer rests at %1,%2").arg(hover->x()).arg(hover->y()));
-          return;
-        }
-        // The tip in window pixels, a little inside its border.
-        const QRect covered = QRect(top->mapFromGlobal(shown->pos()), shown->size()).adjusted(3, 3, -3, -3);
-        qInfo().noquote() << QStringLiteral("TestDriver: tooltip at %1,%2 %3x%4")
-                                 .arg(covered.x() - 3)
-                                 .arg(covered.y() - 3)
-                                 .arg(shown->width())
-                                 .arg(shown->height());
-        // The part of the segment the tip covers, in steps of a pixel: its
-        // middle.
-        const QPointF a0(from);
-        const QPointF a1(to);
-        const double length = std::hypot(a1.x() - a0.x(), a1.y() - a0.y());
-        const int steps = std::max(1, static_cast<int>(std::ceil(length)));
-        int first = -1;
-        int last = -1;
-        for (int i = 0; i <= steps; ++i) {
-          const QPointF p = a0 + (a1 - a0) * (static_cast<double>(i) / steps);
-          if (covered.contains(p.toPoint())) {
-            if (first < 0) {
-              first = i;
-            }
-            last = i;
+        const auto clickUnder = [this, from, to, at, pressedTip, tipTookPress, line] {
+          QWidget* top = topWindow();
+          QWidget* shown = shownTooltipWindow();
+          if (top == nullptr || shown == nullptr) {
+            fail(line, QStringLiteral("no window"));
+            return;
           }
-        }
-        if (first < 0) {
-          fail(line, QStringLiteral("the segment from %1,%2 to %3,%4 misses the tooltip at %5,%6 %7x%8")
-                         .arg(from.x())
-                         .arg(from.y())
-                         .arg(to.x())
-                         .arg(to.y())
-                         .arg(covered.x())
-                         .arg(covered.y())
-                         .arg(covered.width())
-                         .arg(covered.height()));
-          return;
-        }
-        *at = (a0 + (a1 - a0) * ((first + last) / 2.0 / steps)).toPoint();
-        // At once onto the segment, and pressed there.
-        sendMouse(QEvent::MouseMove, *at, Qt::NoButton, Qt::NoButton, Qt::NoModifier);
-        const QPoint global = top->mapToGlobal(*at);
-        QWidget* tip = shownTooltipWindow();
-        if (tip == nullptr || !tip->geometry().contains(global)) {
-          qInfo().noquote() << QStringLiteral("TestDriver: press under the tooltip at %1,%2: no tooltip there")
-                                   .arg(at->x())
-                                   .arg(at->y());
-          sendMouse(QEvent::MouseButtonPress, *at, Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
-          return;
-        }
-        const QWindow* window = tip->windowHandle();
-        if (window != nullptr && window->flags().testFlag(Qt::WindowTransparentForInput)) {
-          qInfo().noquote() << QStringLiteral("TestDriver: press under the tooltip at %1,%2 goes to the view")
-                                   .arg(at->x())
-                                   .arg(at->y());
-          sendMouse(QEvent::MouseButtonPress, *at, Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
-          return;
-        }
-        // The tip's window takes the press, as the platform gives it the
-        // pointer, and the release after it.
-        qInfo().noquote() << QStringLiteral("TestDriver: press under the tooltip at %1,%2 goes to the tooltip")
-                                 .arg(at->x())
-                                 .arg(at->y());
-        *pressedTip = tip;
-        *tipTookPress = true;
-        const QPointF local(tip->mapFromGlobal(global));
-        QMouseEvent press(QEvent::MouseButtonPress, local, local, QPointF(global), Qt::LeftButton, Qt::LeftButton,
-                          Qt::NoModifier, QPointingDevice::primaryPointingDevice());
-        QCoreApplication::sendEvent(tip, &press);
+          // The tip in window pixels, a little inside its border.
+          const QRect covered = QRect(top->mapFromGlobal(shown->pos()), shown->size()).adjusted(3, 3, -3, -3);
+          qInfo().noquote() << QStringLiteral("TestDriver: tooltip at %1,%2 %3x%4")
+                                   .arg(covered.x() - 3)
+                                   .arg(covered.y() - 3)
+                                   .arg(shown->width())
+                                   .arg(shown->height());
+          // The part of the segment the tip covers, in steps of a pixel: its
+          // middle.
+          const QPointF a0(from);
+          const QPointF a1(to);
+          const double length = std::hypot(a1.x() - a0.x(), a1.y() - a0.y());
+          const int steps = std::max(1, static_cast<int>(std::ceil(length)));
+          int first = -1;
+          int last = -1;
+          for (int i = 0; i <= steps; ++i) {
+            const QPointF p = a0 + (a1 - a0) * (static_cast<double>(i) / steps);
+            if (covered.contains(p.toPoint())) {
+              if (first < 0) {
+                first = i;
+              }
+              last = i;
+            }
+          }
+          if (first < 0) {
+            fail(line, QStringLiteral("the segment from %1,%2 to %3,%4 misses the tooltip at %5,%6 %7x%8")
+                           .arg(from.x())
+                           .arg(from.y())
+                           .arg(to.x())
+                           .arg(to.y())
+                           .arg(covered.x())
+                           .arg(covered.y())
+                           .arg(covered.width())
+                           .arg(covered.height()));
+            return;
+          }
+          *at = (a0 + (a1 - a0) * ((first + last) / 2.0 / steps)).toPoint();
+          // At once onto the segment, and pressed there.
+          sendMouse(QEvent::MouseMove, *at, Qt::NoButton, Qt::NoButton, Qt::NoModifier);
+          if (pressUnderTooltip(*at, line, *pressedTip, *tipTookPress)) {
+            queue([this, at, pressedTip, tipTookPress] { releaseUnderTooltip(*at, *pressedTip, *tipTookPress); });
+          }
+        };
+        whenReady([] { return shownTooltipWindow() != nullptr; }, kTooltipShowSeconds,
+                  QStringLiteral("no tooltip shows where the pointer rests at %1,%2").arg(hover->x()).arg(hover->y()),
+                  clickUnder);
       });
-      queue([this, at, pressedTip, tipTookPress] {
-        if (!*tipTookPress) {
-          sendMouse(QEvent::MouseButtonRelease, *at, Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
+    }, mainWindow);
+  } else if (name == QLatin1String("click-under-tooltip")) {
+    // click-under-tooltip <place>: the pointer rests on <place> until the
+    // 3D view's tooltip there shows, then clicks once in the middle of the
+    // tooltip, at once after the move there (mitcad#4105: a click on
+    // geometry under a tip of a shown dimension, a measurement readout's
+    // row, a comment pin or the Center of Mass marker). <place> is a
+    // regular expression of a logged place ("Comment pin C1 at x,y", in
+    // the window) or a model point "x,y,z" (mm) in the view. The rest is a
+    // move there and the tooltip request Qt sends after the hover delay
+    // (tooltip-logged), the press and the release go where the platform
+    // sends them (pressUnderTooltip). What the click picked is the
+    // script's to wait for.
+    const QString place = a.at(0);
+    static const QRegularExpression pointForm(
+        QStringLiteral("^\\s*(-?[0-9.]+)\\s*,\\s*(-?[0-9.]+)\\s*,\\s*(-?[0-9.]+)\\s*$"));
+    const QRegularExpressionMatch pointMatch = pointForm.match(place);
+    QRegularExpression rest;
+    std::optional<gp_Pnt> modelPoint;
+    if (pointMatch.hasMatch()) {
+      modelPoint = gp_Pnt(pointMatch.captured(1).toDouble(), pointMatch.captured(2).toDouble(),
+                          pointMatch.captured(3).toDouble());
+    } else {
+      rest = QRegularExpression(place);
+      if (!rest.isValid()) {
+        fail(line, QStringLiteral("bad regular expression '%1': %2").arg(place, rest.errorString()));
+        return;
+      }
+    }
+    const auto hover = std::make_shared<QPoint>();
+    whenReady([this, rest, modelPoint, hover] {
+      if (!modelPoint) {
+        return loggedPoint(rest, 0, *hover);
+      }
+      auto* view = qobject_cast<OcctViewer*>(viewer());
+      QWidget* top = topWindow();
+      if (view == nullptr || top == nullptr) {
+        m_waitDetail = QStringLiteral("no 3D view");
+        return false;
+      }
+      view->settleCamera();
+      const QPointF inView = view->toWidgetF(*modelPoint);
+      if (!QRectF(view->rect()).contains(inView)) {
+        m_waitDetail = QStringLiteral("the point is outside the view");
+        return false;
+      }
+      *hover = view->mapTo(top, inView.toPoint());
+      return true;
+    }, 6, QStringLiteral("no place found for '%1'").arg(place), [this, hover, line] {
+      const auto at = std::make_shared<QPoint>();
+      const auto pressedTip = std::make_shared<QPointer<QWidget>>();
+      const auto tipTookPress = std::make_shared<bool>(false);
+      queue([this, hover, at, pressedTip, tipTookPress, line] {
+        QWidget* design = topWindow();
+        if (design == nullptr) {
+          fail(line, QStringLiteral("no window"));
           return;
         }
-        // The release goes where the press went: to the tip, if Qt has
-        // not deleted it since.
-        QWidget* tip = pressedTip->data();
-        QWidget* top = topWindow();
-        if (tip == nullptr || top == nullptr) {
-          return;
+        // The rest: the move, then the tooltip request after the delay.
+        sendMouse(QEvent::MouseMove, *hover, Qt::NoButton, Qt::NoButton, Qt::NoModifier);
+        if (QWidget* receiver = m_pointerTarget.data(); receiver != nullptr) {
+          const QPoint global = design->mapToGlobal(*hover);
+          QHelpEvent help(QEvent::ToolTip, receiver->mapFromGlobal(global), global);
+          QCoreApplication::sendEvent(receiver, &help);
         }
-        const QPoint global = top->mapToGlobal(*at);
-        QMouseEvent release(QEvent::MouseButtonRelease, QPointF(tip->mapFromGlobal(global)),
-                            QPointF(tip->mapFromGlobal(global)), QPointF(global), Qt::LeftButton, Qt::NoButton,
-                            Qt::NoModifier, QPointingDevice::primaryPointingDevice());
-        QCoreApplication::sendEvent(tip, &release);
+        const auto clickUnder = [this, at, pressedTip, tipTookPress, line] {
+          QWidget* top = topWindow();
+          QWidget* shown = shownTooltipWindow();
+          if (top == nullptr || shown == nullptr) {
+            fail(line, QStringLiteral("no window"));
+            return;
+          }
+          const QRect covered(top->mapFromGlobal(shown->pos()), shown->size());
+          qInfo().noquote() << QStringLiteral("TestDriver: tooltip at %1,%2 %3x%4")
+                                   .arg(covered.x())
+                                   .arg(covered.y())
+                                   .arg(covered.width())
+                                   .arg(covered.height());
+          // The tip's middle: whatever the view shows there is under it.
+          *at = covered.center();
+          sendMouse(QEvent::MouseMove, *at, Qt::NoButton, Qt::NoButton, Qt::NoModifier);
+          if (pressUnderTooltip(*at, line, *pressedTip, *tipTookPress)) {
+            queue([this, at, pressedTip, tipTookPress] { releaseUnderTooltip(*at, *pressedTip, *tipTookPress); });
+          }
+        };
+        whenReady([] { return shownTooltipWindow() != nullptr; }, kTooltipShowSeconds,
+                  QStringLiteral("no tooltip shows where the pointer rests at %1,%2").arg(hover->x()).arg(hover->y()),
+                  clickUnder);
       });
     }, mainWindow);
   } else if (name == QLatin1String("expect-sketch-tool-glyph")) {
@@ -1388,6 +1493,66 @@ void TestDriver::runSketchStep(const QString& name, const QStringList& a, int li
         },
         mainWindow);
   }
+}
+
+bool TestDriver::pressUnderTooltip(const QPoint& at, int line, QPointer<QWidget>& pressedTip, bool& tipTookPress) {
+  QWidget* top = topWindow();
+  if (top == nullptr) {
+    fail(line, QStringLiteral("no window"));
+    return false;
+  }
+  const QPoint global = top->mapToGlobal(at);
+  const ToolTipPress press = pressOverShownToolTip(global, top);
+  const QString place = QStringLiteral("%1,%2").arg(at.x()).arg(at.y());
+  switch (press.goes) {
+  case ToolTipPress::Goes::NoTip:
+    qInfo().noquote() << QStringLiteral("TestDriver: press under the tooltip at %1: no tooltip there").arg(place);
+    sendMouse(QEvent::MouseButtonPress, at, Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+    return true;
+  case ToolTipPress::Goes::Through:
+    qInfo().noquote() << QStringLiteral("TestDriver: press under the tooltip at %1 goes to the view (%2)")
+                             .arg(place, press.how);
+    sendMouse(QEvent::MouseButtonPress, at, Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+    return true;
+  case ToolTipPress::Goes::Elsewhere:
+    fail(line, QStringLiteral("a press under the tooltip at %1 goes to another window (%2)").arg(place, press.how));
+    return false;
+  case ToolTipPress::Goes::ToTip:
+    break;
+  }
+  // The tip's window takes the press, as the platform gives it the
+  // pointer, and the release after it.
+  qInfo().noquote() << QStringLiteral("TestDriver: press under the tooltip at %1 goes to the tooltip (%2)")
+                           .arg(place, press.how);
+  QWidget* tip = shownTooltipWindow();
+  if (tip == nullptr) {
+    return true;
+  }
+  pressedTip = tip;
+  tipTookPress = true;
+  const QPointF local(tip->mapFromGlobal(global));
+  QMouseEvent event(QEvent::MouseButtonPress, local, local, QPointF(global), Qt::LeftButton, Qt::LeftButton,
+                    Qt::NoModifier, QPointingDevice::primaryPointingDevice());
+  QCoreApplication::sendEvent(tip, &event);
+  return true;
+}
+
+void TestDriver::releaseUnderTooltip(const QPoint& at, const QPointer<QWidget>& pressedTip, bool tipTookPress) {
+  QWidget* top = topWindow();
+  if (!tipTookPress) {
+    sendMouse(QEvent::MouseButtonRelease, at, Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
+  } else if (QWidget* tip = pressedTip.data(); tip != nullptr && top != nullptr) {
+    // The release goes where the press went: to the tip, if Qt has not
+    // deleted it since.
+    const QPoint global = top->mapToGlobal(at);
+    const QPointF local(tip->mapFromGlobal(global));
+    QMouseEvent release(QEvent::MouseButtonRelease, local, local, QPointF(global), Qt::LeftButton, Qt::NoButton,
+                        Qt::NoModifier, QPointingDevice::primaryPointingDevice());
+    QCoreApplication::sendEvent(tip, &release);
+  }
+  // Qt closes a tip on any press: none is left over the view.
+  qInfo().noquote() << (shownTooltipWindow() == nullptr ? QStringLiteral("TestDriver: no tooltip after the click")
+                                                        : QStringLiteral("TestDriver: a tooltip still shows after the click"));
 }
 
 } // namespace mitcad

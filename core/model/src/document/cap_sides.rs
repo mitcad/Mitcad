@@ -130,6 +130,11 @@ impl DocState {
             if let Some(face) = attributes.print_bed_face.as_deref().and_then(rename) {
                 attributes.print_bed_face = Some(face);
             }
+            // The faces of the print appearance (mitcad#6169).
+            if let Some(print) = attributes.print_appearance.as_mut() {
+                *print =
+                    print.renamed(|face| Some(rename(face).unwrap_or_else(|| face.to_owned())));
+            }
         }
         Ok(())
     }

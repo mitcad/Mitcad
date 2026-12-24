@@ -394,6 +394,17 @@ bool showSketchConstraints() { return QSettings().value(QLatin1String(kShowConst
 
 void saveShowSketchConstraints(bool on) { QSettings().setValue(QLatin1String(kShowConstraintsSetting), on); }
 
+// Show open ends (mitcad#5753), saved since mitcad#6296.
+namespace {
+
+const char* const kShowOpenEndsSetting = "sketch/showOpenEnds";
+
+} // namespace
+
+bool showSketchOpenEnds() { return QSettings().value(QLatin1String(kShowOpenEndsSetting), false).toBool(); }
+
+void saveShowSketchOpenEnds(bool on) { QSettings().setValue(QLatin1String(kShowOpenEndsSetting), on); }
+
 } // namespace mitcad::sketch
 
 // Keep the selection after a constraint (mitcad#4537; the setting itself
@@ -557,6 +568,63 @@ void saveHideFinishedConstruction(bool on) {
   storeHideFinishedConstruction(on);
   if (on != before) {
     emit SketchPreferenceNotifier::instance().finishedConstructionChanged(on);
+  }
+}
+
+} // namespace mitcad::sketch
+
+// Dimension text (mitcad#231, mitcad#5804).
+namespace mitcad::sketch {
+
+namespace {
+
+const char* const kDimensionTextSetting = "sketch/dimensionText";
+
+} // namespace
+
+QString dimensionTextId(DimensionTextChoice choice) {
+  switch (choice) {
+  case DimensionTextChoice::Name:
+    return QStringLiteral("name");
+  case DimensionTextChoice::NameValue:
+    return QStringLiteral("name_value");
+  case DimensionTextChoice::Value:
+    break;
+  }
+  return QStringLiteral("value");
+}
+
+DimensionTextChoice dimensionTextOf(const QString& id) {
+  if (id == QStringLiteral("name")) {
+    return DimensionTextChoice::Name;
+  }
+  if (id == QStringLiteral("name_value")) {
+    return DimensionTextChoice::NameValue;
+  }
+  return DimensionTextChoice::Value;
+}
+
+DimensionTextChoice dimensionText() {
+  return dimensionTextOf(QSettings().value(QLatin1String(kDimensionTextSetting)).toString());
+}
+
+void saveDimensionText(DimensionTextChoice choice) {
+  const DimensionTextChoice before = dimensionText();
+  QSettings().setValue(QLatin1String(kDimensionTextSetting), dimensionTextId(choice));
+  if (choice != before) {
+    emit SketchPreferenceNotifier::instance().dimensionTextChanged();
+  }
+}
+
+} // namespace mitcad::sketch
+
+// Project body references as construction (mitcad#5897; the setting itself
+// in BodyReferenceConstruction.cpp).
+namespace mitcad::sketch {
+
+void saveProjectBodyReferencesAsConstruction(bool on) {
+  if (storeProjectBodyReferencesAsConstruction(on)) {
+    emit SketchPreferenceNotifier::instance().bodyReferenceConstructionChanged(on);
   }
 }
 

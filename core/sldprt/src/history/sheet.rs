@@ -24,6 +24,8 @@
 //!   (each the bend there, mitcad#5489); an edge flange on its chain's free end
 //!   (`edge_flange`) or on a wall's side edge (`side_edge_flange`) a
 //!   flange.
+//! - A **sketched bend** (`moSM3dBend_c`) of a plate along a line of its
+//!   sketch is MitCad's Fold (`sketched_bend`, mitcad#6212).
 //! - The sheet metal folders and parameters (`moTemplateSheetMetal_c`,
 //!   `moSheetMetal_c`, `moTemplateFlatPattern_c`, `moFlatPattern_c`, and the
 //!   flat pattern's bends `Flatten-<bend>`, `moUiBend_c`) change no body in
@@ -703,6 +705,25 @@ fn names(f: &StoredFace, ids: &[u32]) -> bool {
     })
 }
 
+/// Whether a stored face is one the feature `feature` made or one a later
+/// feature made from it: such a face keeps the feature's name after the
+/// later one's own `kind, id, stamp, 0` ([`super::faces`]) *(the reported
+/// part of 2006, mitcad#6212: a sketched bend names every face it moves
+/// and one side of the flat sheet that stays, the flange's name after its
+/// own)*.
+fn made_from(f: &StoredFace, feature: u32) -> bool {
+    f.ids.iter().any(|id| {
+        let mut at = 0;
+        while id.len() >= at + 5 && id[at + 2] != 0 && id[at + 3] == 0 {
+            if id[at + 1] == i64::from(feature) {
+                return true;
+            }
+            at += 4;
+        }
+        false
+    })
+}
+
 /// An edge flange (`feature`; `ids`, it and its bend's ids) on a side edge
 /// of one of a contour's walls: the wall's edge at an end of the sheet's
 /// width, its bend's cylinders (`bend` one of them) about an axis along
@@ -956,24 +977,31 @@ pub fn tab_detail(profile: Value, loops: Value, frame: &Frame, side: Side) -> Va
 /// A plate's sheet item (`SCHEMA.md`, *Sheet metal*: a `face` of a new
 /// body, which the replay's sheet family makes a `sheet_face` with its
 /// rules): its profile and decoded loops, its material along the sketch's
-/// normal or against it, its thickness (m) as the rules' thickness. A
-/// plate on both sides of its sketch is not translated yet.
+/// normal or against it, its thickness (m) as the rules' thickness, the
+/// sheet metal node's K-factor where it was read (0.5 listed as inferred
+/// else). A plate on both sides of its sketch is not translated yet.
 pub fn face_detail(
     profile: Value,
     loops: Value,
     frame: &Frame,
     thickness: f64,
     side: Side,
+    k_factor: Option<f64>,
 ) -> Result<Value, String> {
     let cm = |v: f64| json!({"kind": "parameter", "value": v * 100.0, "unit": "cm"});
     let relief = json!({"type": "round", "width": cm(thickness), "depth": cm(thickness)});
+    let mut inferred = vec![json!(
+        "the bend radius (a plate has no bend: the thickness)"
+    )];
+    if k_factor.is_none() {
+        inferred.push(json!("the K-factor (0.5)"));
+    }
+    inferred.push(json!("the reliefs (round, of the thickness)"));
     let mut sheet = json!({"kind": "face", "operation": "NewBodyFeatureOperation",
         "profile": profile, "_f3d_profile_loops": loops, "thickness": cm(thickness),
         "rules": {"name": "Sheet-Metal", "thickness": cm(thickness),
-            "bend_radius": cm(thickness), "k_factor": {"value": 0.5},
-            "bend_relief": relief, "corner_relief": relief,
-            "inferred": ["the bend radius (a plate has no bend: the thickness)",
-                "the K-factor (0.5)", "the reliefs (round, of the thickness)"]}});
+            "bend_radius": cm(thickness), "k_factor": {"value": k_factor.unwrap_or(0.5)},
+            "bend_relief": relief, "corner_relief": relief, "inferred": inferred}});
     match side {
         Side::Front => sheet["along_sketch_normal"] = json!(true),
         Side::Back => {
@@ -996,32 +1024,27 @@ const TOLERANCE: f64 = 1e-5;
 
 /// A plate's thickness (m) and side from the planar faces its feature
 /// (`feature`) made on the stored bodies parallel to its sketch plane
-/// (`frame`).
+/// (`frame`). Where the faces it alone names show one side only, those a
+/// later feature made from its faces count too ([`made_from`]): a sketched
+/// bend renames one side of the sheet that stays flat (mitcad#6212).
 pub fn plate(feature: u32, frame: &Frame, stored: &[StoredFace]) -> Result<(f64, Side), String> {
     let n: V = frame.axis(2);
-    let mine = |f: &StoredFace| {
-        f.ids
+    let offsets_of = |mine: &dyn Fn(&StoredFace) -> bool| -> Vec<f64> {
+        let mut offsets: Vec<f64> = stored
             .iter()
-            .any(|id| id.get(1) == Some(&i64::from(feature)))
+            .filter(|f| mine(f))
+            .filter_map(|f| f.plane)
+            .filter(|(_, normal)| dot(*normal, n).abs() > 1.0 - 1e-9)
+            .map(|(p, _)| dot(sub3(p, frame.origin), n))
+            .collect();
+        offsets.sort_by(f64::total_cmp);
+        offsets.dedup_by(|a, b| (*a - *b).abs() <= TOLERANCE);
+        offsets
     };
-    let mut offsets: Vec<f64> = stored
-        .iter()
-        .filter(|f| mine(f))
-        .filter_map(|f| f.plane)
-        .filter(|(_, normal)| dot(*normal, n).abs() > 1.0 - 1e-9)
-        .map(|(p, _)| {
-            dot(
-                [
-                    p[0] - frame.origin[0],
-                    p[1] - frame.origin[1],
-                    p[2] - frame.origin[2],
-                ],
-                n,
-            )
-        })
-        .collect();
-    offsets.sort_by(f64::total_cmp);
-    offsets.dedup_by(|a, b| (*a - *b).abs() <= TOLERANCE);
+    let mut offsets = offsets_of(&|f| names(f, &[feature]));
+    if offsets.len() < 2 {
+        offsets = offsets_of(&|f| names(f, &[feature]) || made_from(f, feature));
+    }
     let [lo, hi] = offsets[..] else {
         return Err(
             "its faces on the stored bodies do not show a plate's two sides: its thickness is not read"
@@ -1042,6 +1065,233 @@ pub fn plate(feature: u32, frame: &Frame, stored: &[StoredFace]) -> Result<(f64,
         return Err("its faces do not lie on its sketch plane: its side is not read".to_owned());
     };
     Ok((thickness, side))
+}
+
+/// A plate's sheet as a later sketched bend sees it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Plate {
+    /// Its base flange's feature id (its faces' name).
+    pub feature: u32,
+    /// Its sketch's normal, and the sketch plane's offset along it (m).
+    pub normal: V,
+    pub plane: f64,
+    /// Its two sides' offsets along the normal from the sketch plane (m).
+    pub sides: (f64, f64),
+    /// The sheet metal node's K-factor, where it was read.
+    pub k_factor: Option<f64>,
+}
+
+impl Plate {
+    /// The plate of a base flange (`feature`) on a sketch's plane; None for
+    /// one on both sides of it, which is not translated.
+    pub fn of(
+        feature: u32,
+        frame: &Frame,
+        thickness: f64,
+        side: Side,
+        k_factor: Option<f64>,
+    ) -> Option<Plate> {
+        let normal = frame.axis(2);
+        Some(Plate {
+            feature,
+            normal,
+            plane: dot(frame.origin, normal),
+            sides: match side {
+                Side::Front => (0.0, thickness),
+                Side::Back => (-thickness, 0.0),
+                Side::Both => return None,
+            },
+            k_factor,
+        })
+    }
+}
+
+/// What a sketched bend's own nodes keep: its bends' feature ids, and its
+/// bend's inside radius (m), angle (radians) and K-factor.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SketchedBend {
+    pub feature: u32,
+    pub bends: Vec<u32>,
+    pub radius: Option<f64>,
+    pub angle: Option<f64>,
+    pub k_factor: Option<f64>,
+}
+
+/// A sketched bend of a plate (`moSM3dBend_c`, mitcad#6212): the plate bent
+/// along the one line drawn in its sketch (`s` on `frame`). Its radius,
+/// angle and K-factor are the file's, held to the stored bodies: its
+/// cylinders of that radius (and the thickness more) about one axis along
+/// the line, the radius off the plate's side it turns towards, and the wall
+/// it turned at that angle. Which side of the line stays is where the flat
+/// sheet lies on the stored bodies. Where the bend lies against the line is
+/// how far the line runs from the bend's first tangent line: half the
+/// bend's developed length (`bend_line`), the setback to the outer or the
+/// inner virtual sharp (`inside`, `outside`), or none (`edge`) *(the
+/// reported part of 2006: 8.773 mm, half of the 17.546 mm its radius of 10
+/// mm, 90 degrees, thickness of 1.5 mm and K-factor of 0.78 develop to; the
+/// others follow from MitCad's Fold, no file seen has them)*. The sheet item
+/// of a fold (`SCHEMA.md`, *Sheet metal*), `sketch` its sketch's reference.
+pub fn sketched_bend(
+    plate: &Plate,
+    bend: &SketchedBend,
+    s: &Sketch,
+    frame: &Frame,
+    sketch: Value,
+    stored: &[StoredFace],
+) -> Result<Value, String> {
+    if bend.bends.len() != 1 {
+        return Err("a sketched bend of several bends is not translated yet".to_owned());
+    }
+    let radius = bend
+        .radius
+        .filter(|r| *r > TOLERANCE)
+        .ok_or("its bend's radius was not read")?;
+    let angle = bend
+        .angle
+        .filter(|a| *a > 1e-9 && *a <= std::f64::consts::PI + 1e-12)
+        .ok_or("its bend's angle was not read")?;
+    let k = bend
+        .k_factor
+        .or(plate.k_factor)
+        .ok_or("its bend's K-factor was not read")?;
+    let n = plate.normal;
+    let (lo, hi) = plate.sides;
+    let t = hi - lo;
+    // Its bend: cylinders of its radius about one axis along the sheet.
+    if !bends_of_radius(&bend.bends, radius, t, stored) {
+        return Err("no bend of its radius was seen on the stored bodies".to_owned());
+    }
+    let cylinders: Vec<super::faces::Cone> = stored
+        .iter()
+        .filter(|f| names(f, &bend.bends))
+        .filter_map(|f| f.cone)
+        .filter(|c| c.half_angle == 0.0)
+        .collect();
+    let first = cylinders
+        .first()
+        .ok_or("its bend was not seen on the stored bodies")?;
+    let axis = super::faces::unit(first.axis).ok_or("its bend's axis was not read")?;
+    let one_axis = cylinders.iter().all(|c| {
+        let w = sub3(c.origin, first.origin);
+        let along = dot(w, axis);
+        let off = sub3(w, axis.map(|x| x * along));
+        dot(c.axis, axis).abs() > 1.0 - 1e-9 && dot(off, off).sqrt() <= TOLERANCE
+    });
+    if !one_axis {
+        return Err("its bend's faces on the stored bodies do not share one axis".to_owned());
+    }
+    // The side of the plate it turns towards: its axis lies its radius off.
+    let height = dot(first.origin, n) - plate.plane;
+    let turns = if dot(axis, n).abs() > 1e-9 {
+        None
+    } else if (height - hi - radius).abs() <= TOLERANCE {
+        Some(n)
+    } else if (lo - height - radius).abs() <= TOLERANCE {
+        Some(n.map(|x| -x))
+    } else {
+        None
+    }
+    .ok_or("its bend does not start at the base flange's flat sheet")?;
+    // The side that stays: where the flat sheet lies from the bend's first
+    // tangent line, straight below its axis.
+    let across = cross3(n, axis);
+    let flat: Vec<f64> = stored
+        .iter()
+        .filter(|f| made_from(f, plate.feature))
+        .filter(|f| {
+            f.plane.is_some_and(|(p, normal)| {
+                let at = dot(p, n) - plate.plane;
+                dot(normal, n).abs() > 1.0 - 1e-9
+                    && ((at - lo).abs() <= TOLERANCE || (at - hi).abs() <= TOLERANCE)
+            })
+        })
+        .flat_map(|f| f.loops.iter().flatten())
+        .map(|q| dot(sub3(*q, first.origin), across))
+        .collect();
+    if flat.is_empty() {
+        return Err("the sheet beside its bend was not seen on the stored bodies".to_owned());
+    }
+    let moving = if flat.iter().all(|d| *d <= TOLERANCE) {
+        across
+    } else if flat.iter().all(|d| *d >= -TOLERANCE) {
+        across.map(|x| -x)
+    } else {
+        return Err(
+            "the flat sheet on the stored bodies lies on both sides of its bend: which side stays was not read"
+                .to_owned(),
+        );
+    };
+    // The wall it turned, at its angle: the inner side its radius from the
+    // axis, the outer one the thickness more.
+    let (sin, cos) = angle.sin_cos();
+    let outward: V = std::array::from_fn(|i| moving[i] * sin - turns[i] * cos);
+    let turned = stored
+        .iter()
+        .filter(|f| names(f, &[bend.feature]) || names(f, &bend.bends))
+        .filter_map(|f| f.plane)
+        .any(|(p, normal)| {
+            let off = dot(sub3(p, first.origin), outward);
+            dot(normal, outward).abs() > 1.0 - 1e-9
+                && ((off - radius).abs() <= TOLERANCE || (off - radius - t).abs() <= TOLERANCE)
+        });
+    if !turned {
+        return Err("the wall it turns was not seen at its angle on the stored bodies".to_owned());
+    }
+    // Its line: the one line drawn in its sketch, along the bend on one of
+    // the plate's sides.
+    let at = |p: usize| -> Option<V> {
+        let q = s.points.get(p)?;
+        Some(std::array::from_fn(|r| {
+            frame.rotation[r][0] * q.x + frame.rotation[r][1] * q.y + frame.origin[r]
+        }))
+    };
+    let drawn: Vec<&Curve> = s
+        .curves
+        .iter()
+        .enumerate()
+        .filter(|(k, _)| s.construction.get(*k) != Some(&true))
+        .map(|(_, c)| c)
+        .collect();
+    let [Curve::Line { start, end }] = drawn[..] else {
+        return Err("its sketch does not hold one bend line alone: not translated yet".to_owned());
+    };
+    let (Some(from), Some(to)) = (at(*start), at(*end)) else {
+        return Err("its bend line was not read".to_owned());
+    };
+    let direction = super::faces::unit(sub3(to, from)).ok_or("its bend line has no length")?;
+    if dot(direction, axis).abs() < 1.0 - 1e-9 {
+        return Err("its bend on the stored bodies does not run along its line".to_owned());
+    }
+    let offset = dot(from, n) - plate.plane;
+    if (offset - lo).abs() > TOLERANCE && (offset - hi).abs() > TOLERANCE {
+        return Err("its line does not lie on the base flange's flat sheet".to_owned());
+    }
+    // Where the bend lies against the line.
+    let from_tangent = dot(sub3(from, first.origin), moving);
+    let sharp = (angle / 2.0).tan();
+    let position = [
+        ("bend_line", angle * (radius + k * t) / 2.0),
+        ("inside", (radius + t) * sharp),
+        ("outside", radius * sharp),
+        ("edge", 0.0),
+    ]
+    .into_iter()
+    .find(|(_, d)| (from_tangent - d).abs() <= TOLERANCE)
+    .map(|(name, _)| name)
+    .ok_or(
+        "its bend on the stored bodies lies at another place against its line than a fold takes: its position was not read",
+    )?;
+    let param = |v: f64| json!({"kind": "parameter", "value": v * 100.0, "unit": "cm"});
+    let mut sheet = json!({"kind": "fold", "sketch": sketch,
+        "line": {"point": from.map(|x| x * 100.0), "direction": direction},
+        "stays": moving.map(|x| -x), "turns": turns, "position": position,
+        "angle": {"kind": "parameter", "value": angle, "unit": "rad"},
+        "radius": param(radius)});
+    // The bend's own K-factor where the sheet's is another.
+    if plate.k_factor != Some(k) {
+        sheet["k_factor"] = json!({"value": k});
+    }
+    Ok(json!({"sheet": sheet}))
 }
 
 /// The thickness (m) a span keeps as a double within the tolerance of the
@@ -1117,15 +1367,29 @@ mod tests {
             rotation: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
             origin: [0.0, 0.0, 0.0],
         };
-        let front = face_detail(json!([]), json!([]), &frame, 0.0025, Side::Front).unwrap();
+        let front = face_detail(
+            json!([]),
+            json!([]),
+            &frame,
+            0.0025,
+            Side::Front,
+            Some(0.78),
+        )
+        .unwrap();
         let sheet = &front["sheet"];
         assert_eq!(sheet["kind"], "face");
         assert_eq!(sheet["operation"], "NewBodyFeatureOperation");
         assert_eq!(sheet["along_sketch_normal"], true);
         assert!((sheet["rules"]["thickness"]["value"].as_f64().unwrap() - 0.25).abs() < 1e-12);
-        let back = face_detail(json!([]), json!([]), &frame, 0.0025, Side::Back).unwrap();
+        assert_eq!(sheet["rules"]["k_factor"]["value"], 0.78);
+        assert_eq!(sheet["rules"]["inferred"].as_array().unwrap().len(), 2);
+        let back = face_detail(json!([]), json!([]), &frame, 0.0025, Side::Back, None).unwrap();
+        // No K-factor read: 0.5, listed as not read.
+        let rules = &back["sheet"]["rules"];
+        assert_eq!(rules["k_factor"]["value"], 0.5);
+        assert_eq!(rules["inferred"][1], "the K-factor (0.5)");
         assert_eq!(back["sheet"]["direction"], json!([-0.0, -0.0, -1.0]));
-        assert!(face_detail(json!([]), json!([]), &frame, 0.0025, Side::Both).is_err());
+        assert!(face_detail(json!([]), json!([]), &frame, 0.0025, Side::Both, None).is_err());
     }
 
     /// A tab whose own top face lies 2 mm below its sketch plane is on its
@@ -1533,5 +1797,173 @@ mod tests {
         let both = [face(40, 0.001, 1.0), face(40, -0.001, -1.0)];
         assert_eq!(plate(40, &frame, &both).unwrap().1, Side::Both);
         assert!(plate(40, &frame, &[face(40, 0.0, 1.0)]).is_err());
+    }
+
+    /// The faces a sketched bend (67, its bend 69) leaves of a plate 100 x
+    /// 20 mm and 1.5 mm thick (its flange 33), bent up 90 degrees with a
+    /// radius of 10 mm along the line from (30, 20) to (40, 0) mm on its
+    /// top, as the reported part of 2006 keeps them: one side of the flat
+    /// sheet and the wall renamed by the bend, the flange's name after its
+    /// own.
+    fn bent_plate() -> Vec<StoredFace> {
+        let c = 1.0 / 5.0_f64.sqrt();
+        let across = [2.0 * c, c, 0.0];
+        // The first tangent line's ends: half the developed length (K 0.78)
+        // before the line.
+        let back = std::f64::consts::FRAC_PI_4 * (0.010 + 0.78 * 0.0015) / across[0];
+        let (p, q) = ([0.030 - back, 0.02], [0.040 - back, 0.0]);
+        let flat = |ids: Vec<i64>, z: f64, nz: f64| StoredFace {
+            ids: vec![ids],
+            plane: Some(([0.0, 0.02, z], [0.0, 0.0, nz])),
+            loops: vec![vec![
+                [p[0], p[1], z],
+                [0.0, 0.02, z],
+                [0.0, 0.0, z],
+                [q[0], q[1], z],
+            ]],
+            ..StoredFace::default()
+        };
+        let axis = [q[0], q[1], 0.0115];
+        let wall = |place: i64, off: f64| StoredFace {
+            ids: vec![vec![55, 67, 9, 0, 40, 33, 8, 0, place, 0]],
+            plane: Some((
+                std::array::from_fn(|i| axis[i] + across[i] * off),
+                if place == 0 {
+                    across
+                } else {
+                    across.map(|x| -x)
+                },
+            )),
+            ..StoredFace::default()
+        };
+        let round = |place: i64, radius: f64| StoredFace {
+            ids: vec![vec![48, 69, 9, 0, place, 0]],
+            cone: Some(super::super::faces::Cone {
+                origin: axis,
+                axis: [-c, 2.0 * c, 0.0],
+                radius,
+                half_angle: 0.0,
+                material_inside: place == 1,
+            }),
+            ..StoredFace::default()
+        };
+        vec![
+            flat(vec![40, 33, 8, 0, 1, 0], 0.0015, 1.0),
+            flat(vec![55, 67, 9, 0, 40, 33, 8, 0, 0, 0], 0.0, -1.0),
+            wall(0, 0.0115),
+            wall(1, 0.010),
+            round(0, 0.010),
+            round(1, 0.0115),
+        ]
+    }
+
+    const TOP_VIEW: [[f64; 3]; 3] = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
+
+    /// The bend line's sketch on the plate's top, beside a construction
+    /// line.
+    fn bend_line() -> (Sketch, Frame) {
+        let at = |x: f64, y: f64| Point { x, y };
+        let sketch = Sketch {
+            points: vec![at(0.030, 0.02), at(0.040, 0.0), at(0.0, 0.0), at(0.1, 0.0)],
+            curves: vec![
+                Curve::Line { start: 0, end: 1 },
+                Curve::Line { start: 2, end: 3 },
+            ],
+            construction: vec![false, true],
+            ..Sketch::default()
+        };
+        let frame = Frame {
+            rotation: TOP_VIEW,
+            origin: [0.0, 0.0, 0.0015],
+        };
+        (sketch, frame)
+    }
+
+    fn base_plate() -> Plate {
+        let frame = Frame {
+            rotation: TOP_VIEW,
+            origin: [0.0; 3],
+        };
+        let (thickness, side) = plate(33, &frame, &bent_plate()).unwrap();
+        assert!((thickness - 0.0015).abs() < 1e-12);
+        assert_eq!(side, Side::Front);
+        Plate::of(33, &frame, thickness, side, Some(0.78)).unwrap()
+    }
+
+    fn right_angle() -> SketchedBend {
+        SketchedBend {
+            feature: 67,
+            bends: vec![69],
+            radius: Some(0.010),
+            angle: Some(std::f64::consts::FRAC_PI_2),
+            k_factor: Some(0.78),
+        }
+    }
+
+    /// A plate whose one side a sketched bend renamed shows both sides by
+    /// the flange's name after the bend's (mitcad#6212: its thickness was
+    /// not read), and the bend is a fold centred on its line: the side
+    /// towards the origin stays, the other turns up; no K-factor of its own
+    /// where the sheet's is the same.
+    #[test]
+    fn a_sketched_bend_of_a_plate() {
+        let base = base_plate();
+        let (sketch, frame) = bend_line();
+        let fold = |bend: &SketchedBend, stored: &[StoredFace]| {
+            sketched_bend(&base, bend, &sketch, &frame, json!({"name": "s"}), stored)
+        };
+        let item = fold(&right_angle(), &bent_plate()).unwrap();
+        let sheet = &item["sheet"];
+        assert_eq!(sheet["kind"], "fold");
+        assert_eq!(sheet["position"], "bend_line");
+        assert_eq!(sheet["turns"], json!([0.0, 0.0, 1.0]));
+        assert!(sheet["stays"][0].as_f64().unwrap() < -0.89, "{sheet:#}");
+        assert!(sheet["stays"][1].as_f64().unwrap() < -0.44, "{sheet:#}");
+        assert!((sheet["radius"]["value"].as_f64().unwrap() - 1.0).abs() < 1e-12);
+        assert_eq!(sheet["angle"]["value"], std::f64::consts::FRAC_PI_2);
+        assert!(sheet.get("k_factor").is_none(), "{sheet:#}");
+        // The sheet's K-factor not read: the bend's own goes with it.
+        let plain = Plate {
+            k_factor: None,
+            ..base.clone()
+        };
+        let own = sketched_bend(
+            &plain,
+            &right_angle(),
+            &sketch,
+            &frame,
+            json!({"name": "s"}),
+            &bent_plate(),
+        )
+        .unwrap();
+        assert_eq!(own["sheet"]["k_factor"]["value"], 0.78);
+    }
+
+    /// What the stored bodies do not show is not translated: another
+    /// radius, another angle than the wall's, a K-factor the bend's place
+    /// does not fit, a value not read, no wall, a second bend line.
+    #[test]
+    fn a_sketched_bend_the_stored_bodies_do_not_show() {
+        let base = base_plate();
+        let (sketch, frame) = bend_line();
+        let fold = |bend: SketchedBend, stored: &[StoredFace], s: &Sketch| {
+            sketched_bend(&base, &bend, s, &frame, json!({}), stored)
+        };
+        let faces = bent_plate();
+        let of = |change: &dyn Fn(&mut SketchedBend)| {
+            let mut bend = right_angle();
+            change(&mut bend);
+            bend
+        };
+        assert!(fold(of(&|_| ()), &faces, &sketch).is_ok());
+        assert!(fold(of(&|b| b.radius = Some(0.008)), &faces, &sketch).is_err());
+        assert!(fold(of(&|b| b.angle = Some(1.0)), &faces, &sketch).is_err());
+        assert!(fold(of(&|b| b.k_factor = Some(0.5)), &faces, &sketch).is_err());
+        assert!(fold(of(&|b| b.angle = None), &faces, &sketch).is_err());
+        assert!(fold(of(&|b| b.bends.push(70)), &faces, &sketch).is_err());
+        assert!(fold(right_angle(), &faces[..2], &sketch).is_err());
+        let mut two = sketch.clone();
+        two.construction = vec![false, false];
+        assert!(fold(right_angle(), &faces, &two).is_err());
     }
 }

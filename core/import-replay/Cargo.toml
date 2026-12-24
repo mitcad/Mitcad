@@ -27,6 +27,8 @@ serde_json.workspace = true
 # The stored bodies of the .f3d import as the ASM reader gives them, for
 # what tells them apart (`f3d_stored`, mitcad#4444).
 mitcad-asm = { path = "../asm" }
+# The steps and the stop of a long read (`read_watch`, mitcad#6090).
+mitcad-reading = { path = "../reading" }
 
 [dev-dependencies]
 # The mock geometry kernel of the model tests.

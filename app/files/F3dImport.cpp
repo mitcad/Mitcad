@@ -28,6 +28,7 @@
 #include <QCoreApplication>
 #include <QDialog>
 #include <QDialogButtonBox>
+#include <QElapsedTimer>
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonArray>
@@ -317,6 +318,13 @@ bool isSldprtFile(const QString& path) {
          QFileInfo(path).suffix().compare(QStringLiteral("sldprt"), Qt::CaseInsensitive) == 0;
 }
 
+// An XT file, text (.x_t) or binary (.x_b), by import_xt (mitcad#5979):
+// its bodies, or its assembly's parts as components.
+bool isXtFile(const QString& path) {
+  const QString suffix = QFileInfo(path).suffix().toLower();
+  return suffix == QLatin1String("x_t") || suffix == QLatin1String("x_b");
+}
+
 // The worker's exit status. While import threads that the hang watchdog
 // gave up still run (their geometry kernel call has not returned), the
 // worker ends here, without the static destructors that would tear down
@@ -378,7 +386,7 @@ int runImportWorker(int argc, char* argv[]) {
   QCommandLineParser parser;
   const QCommandLineOption worker(QStringLiteral("import-worker"),
                                   QStringLiteral(".f3d, .f3z, .FCStd, .ipt, .iam, .ifc, .ifczip, .rvt, .rfa, "
-                                                 ".sc, .solidcraft, .dwg, .3dm, .sldprt or .sldasm file"),
+                                                 ".sc, .solidcraft, .dwg, .3dm, .sldprt, .sldasm, .x_t or .x_b file"),
                                   QStringLiteral("file"));
   const QCommandLineOption output(QStringLiteral("output"), QStringLiteral("Design file to write"),
                                   QStringLiteral("file"));
@@ -443,6 +451,8 @@ int runImportWorker(int argc, char* argv[]) {
   // A .sldprt part's bodies or a .sldasm assembly's components likewise
   // (mitcad#2929).
   const bool sldprt = isSldprtFile(QString::fromUtf8(path));
+  // An XT file's bodies or assembly likewise (mitcad#5979).
+  const bool xt = isXtFile(QString::fromUtf8(path));
   QJsonObject moreOptions;
   if (parser.isSet(more)) {
     QFile file(parser.value(more));
@@ -459,7 +469,7 @@ int runImportWorker(int argc, char* argv[]) {
   // imports, once each (mitcad#2635; import_f3d's `count_items` with the
   // import's own options), not the largest design's of a package.
   try {
-    if (!freecad && !ipt && !ifc && !rvt && !solidcraft && !dwg && !threeDm && !sldprt) {
+    if (!freecad && !ipt && !ifc && !rvt && !solidcraft && !dwg && !threeDm && !sldprt && !xt) {
       QJsonObject count = moreOptions;
       count.insert(QStringLiteral("count_items"), true);
       if (!testDump.isEmpty()) {
@@ -492,6 +502,8 @@ int runImportWorker(int argc, char* argv[]) {
       : sldprt
           ? QJsonObject{{QStringLiteral("cmd"), QStringLiteral("import_sldprt")},
                         {QStringLiteral("path"), QString::fromUtf8(path)}}
+      : xt    ? QJsonObject{{QStringLiteral("cmd"), QStringLiteral("import_xt")},
+                            {QStringLiteral("path"), QString::fromUtf8(path)}}
       : ipt   ? QJsonObject{{QStringLiteral("cmd"), QStringLiteral("import_ipt")},
                             {QStringLiteral("path"), QString::fromUtf8(path)},
                             {QStringLiteral("hang_limit"), kHangLimit}}
@@ -502,7 +514,7 @@ int runImportWorker(int argc, char* argv[]) {
                             // (mitcad#95): the logical cores, at most 8.
                             {QStringLiteral("threads"), importThreads()}};
   // (A building project's: the linked models' files chosen, mitcad#275.)
-  if (!freecad && !ipt && !ifc && !solidcraft && !dwg && !threeDm && !sldprt) {
+  if (!freecad && !ipt && !ifc && !solidcraft && !dwg && !threeDm && !sldprt && !xt) {
     for (auto it = moreOptions.begin(); it != moreOptions.end(); ++it) {
       command.insert(it.key(), it.value());
     }
@@ -522,10 +534,14 @@ int runImportWorker(int argc, char* argv[]) {
     }
   }
   // (For tests, the dump above.)
-  if (!testDump.isEmpty() && !freecad && !ipt && !ifc && !rvt && !solidcraft && !dwg && !threeDm && !sldprt) {
+  if (!testDump.isEmpty() && !freecad && !ipt && !ifc && !rvt && !solidcraft && !dwg && !threeDm && !sldprt &&
+      !xt) {
     command.insert(QStringLiteral("dump"), testDump);
   }
   QJsonObject answer;
+  // The import's time by its parts, for the application's log (mitcad#6084).
+  QElapsedTimer clock;
+  clock.start();
   document->attach_job(**control);
   const auto relayed = std::make_shared<std::atomic<bool>>(false);
   std::thread questions([control, relayed] { relayQuestions(control, relayed); });
@@ -593,25 +609,53 @@ int runImportWorker(int argc, char* argv[]) {
     }
   }
   const QByteArray label = QFileInfo(QString::fromUtf8(path)).fileName().toUtf8();
-  if (parser.isSet(handOff)) {
-    const QJsonObject handed = parseObject(document->hand_off_results(
-        rustStr(parser.value(handOff).toUtf8()), rustStr(resultStoreBuildId().toUtf8()), rustStr(label)));
-    std::printf("import-handed-over %d\n", handed.value(QStringLiteral("results")).toInt());
-    std::fflush(stdout);
-  }
+  const qint64 imported = clock.restart();
+  const QByteArray build = resultStoreBuildId().toUtf8();
   if (parser.isSet(store)) {
     const QByteArray folder = parser.value(store).toUtf8();
-    document->set_result_store(rustStr(folder), rustStr(resultStoreBuildId().toUtf8()), rustStr(label));
+    document->set_result_store(rustStr(folder), rustStr(build), rustStr(label));
+  }
+  if (parser.isSet(handOff)) {
+    // Both stores at once: each result is read and compressed once, on
+    // several threads (mitcad#6084: a building project has 13,000).
+    const QByteArray folder = parser.value(handOff).toUtf8();
+    const QJsonObject written = parseObject(document->hand_off_and_persist(
+        rustStr(folder), rustStr(build), rustStr(label), parser.value(minMs).toDouble()));
+    const auto results = [&written](const QString& where) {
+      return written.value(where).toObject().value(QStringLiteral("results")).toInt();
+    };
+    std::printf("import-handed-over %d\n", results(QStringLiteral("handed")));
+    if (parser.isSet(store)) {
+      std::printf("import-stored %d\n", results(QStringLiteral("stored")));
+    }
+    std::fflush(stdout);
+  } else if (parser.isSet(store)) {
     const QJsonObject persisted = parseObject(document->persist_results(parser.value(minMs).toDouble()));
     std::printf("import-stored %d\n", persisted.value(QStringLiteral("results")).toInt());
     std::fflush(stdout);
   }
+  const qint64 stored = clock.restart();
   const rust::String design = document->to_json();
   if (!writeFile(parser.value(output), QByteArray(design.data(), static_cast<qsizetype>(design.size()))) ||
       !writeFile(parser.value(result), QJsonDocument(answer).toJson(QJsonDocument::Compact))) {
     std::fprintf(stderr, "import-failed cannot write the result\n");
     return endWorker(3);
   }
+  // (The steps of an import that times them: a building project's.)
+  QStringList steps;
+  const QJsonObject times = answer.value(QStringLiteral("report"))
+                                .toObject()
+                                .value(QStringLiteral("import"))
+                                .toObject()
+                                .value(QStringLiteral("times"))
+                                .toObject();
+  for (auto it = times.begin(); it != times.end(); ++it) {
+    steps << QStringLiteral("%1 %2").arg(it.key()).arg(it.value().toDouble() * 1000.0, 0, 'f', 0);
+  }
+  std::printf("import-times import %lld ms%s, results written %lld ms, design written %lld ms\n",
+              static_cast<long long>(imported),
+              steps.isEmpty() ? "" : qPrintable(QStringLiteral(" (%1)").arg(steps.join(QStringLiteral(", ")))),
+              static_cast<long long>(stored), static_cast<long long>(clock.elapsed()));
   std::printf("import-done\n");
   std::fflush(stdout);
   return endWorker(0);
@@ -665,7 +709,8 @@ void F3dImport::start() {
   if (m_preset) {
     // (Run again with the options of the import before, mitcad#379.)
   } else if (!isFreeCadFile(m_path) && !isIptFile(m_path) && !isIfcFile(m_path) && !isRvtFile(m_path) &&
-             !isSolidcraftFile(m_path) && !isDwgFile(m_path) && !isThreeDmFile(m_path) && !isSldprtFile(m_path)) {
+             !isSolidcraftFile(m_path) && !isDwgFile(m_path) && !isThreeDmFile(m_path) && !isSldprtFile(m_path) &&
+             !isXtFile(m_path)) {
     // The documents it refers to, listed by the worker (mitcad#922); the
     // import starts once they are asked for (finishReferences).
     m_folder = QFileInfo(m_path).absolutePath();
@@ -755,7 +800,7 @@ void F3dImport::startImport() {
   m_listing.clear();
   m_dialog->setStoppable(!isFreeCadFile(m_path) && !isIptFile(m_path) && !isIfcFile(m_path) &&
                          !isRvtFile(m_path) && !isSolidcraftFile(m_path) && !isDwgFile(m_path) &&
-                         !isThreeDmFile(m_path) && !isSldprtFile(m_path));
+                         !isThreeDmFile(m_path) && !isSldprtFile(m_path) && !isXtFile(m_path));
   qInfo().noquote() << QStringLiteral("Import of %1 started").arg(QFileInfo(m_path).fileName());
   QStringList arguments{QStringLiteral("--import-worker"), m_path, QStringLiteral("--output"),
                         m_dir.filePath(QStringLiteral("import.mitcad")), QStringLiteral("--result"),
@@ -1121,6 +1166,11 @@ void F3dImport::readProgressLines(QByteArray& pending) {
       qInfo().noquote() << QStringLiteral("Import stored %1 results").arg(line.mid(14).toInt());
       continue;
     }
+    // Where the import process's time went (mitcad#6084).
+    if (line.startsWith(QStringLiteral("import-times "))) {
+      qInfo().noquote() << QStringLiteral("Import times of %1: %2").arg(name, line.mid(13));
+      continue;
+    }
     if (line.startsWith(QStringLiteral("import-ask "))) {
       // (Asked once back in the event loop, not inside this read.)
       const QString question = line.mid(11);
@@ -1332,8 +1382,7 @@ void F3dImport::processFinished(int exitCode, QProcess::ExitStatus status) {
   if (m_question != nullptr) {
     m_question->reject(); // (the import no longer waits for the answer)
   }
-  emit finished(true, project, report, QString());
-  deleteLater();
+  tell(true, project, report, QString());
 }
 
 void F3dImport::done(bool ok, const QString& error) {
@@ -1350,8 +1399,19 @@ void F3dImport::done(bool ok, const QString& error) {
   if (m_question != nullptr) {
     m_question->reject();
   }
-  emit finished(ok, QByteArray(), QJsonObject(), error);
-  deleteLater();
+  tell(ok, QByteArray(), QJsonObject(), error);
+}
+
+void F3dImport::tell(bool ok, const QByteArray& design, const QJsonObject& result, const QString& error) {
+  std::function<void()> now = [this, ok, design, result, error] {
+    emit finished(ok, design, result, error);
+    deleteLater();
+  };
+  if (m_delivery) {
+    m_delivery(this, std::move(now));
+  } else {
+    now();
+  }
 }
 
 } // namespace mitcad

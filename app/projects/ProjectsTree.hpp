@@ -109,6 +109,11 @@ QJsonObject readProjects(const QStringList& known, const QString& projectsFolder
 // The rows of readProjects' answer.
 QVector<ProjectRow> projectRows(const QJsonObject& answer);
 
+// How long each project of readProjects' answer took to read (`read_ms`)
+// and what of it was read anew, for the log: "<folder> project_tree <n> ms,
+// presets <n> ms, unchanged | <folder> …, <n> files read, history read".
+QString readTimesText(const QJsonObject& answer);
+
 // A project's default name in the panel: a Cloud project's repository
 // address without the scheme (repositoryAddressOf), else the folder's name.
 QString defaultProjectName(const QString& root, const QString& remoteUrl);

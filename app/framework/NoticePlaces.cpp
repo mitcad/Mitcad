@@ -30,6 +30,14 @@ QStringList noticeMessages(const QJsonObject& result, const QString& level) {
   return messages;
 }
 
+QStringList previewMessages(const QJsonObject& report) {
+  QStringList messages = noticeMessages(report, QStringLiteral("warning"));
+  if (messages.isEmpty()) {
+    messages = report.value(QStringLiteral("warnings")).toVariant().toStringList();
+  }
+  return messages + noticeMessages(report, QStringLiteral("info"));
+}
+
 QString placesText(const QJsonArray& places) {
   QStringList parts;
   for (const QJsonValue& value : places) {

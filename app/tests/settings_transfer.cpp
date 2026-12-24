@@ -13,14 +13,17 @@
 #include <cstdio>
 
 #include <QByteArray>
+#include <QDir>
 #include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QMap>
 #include <QSettings>
 #include <QString>
 #include <QStringList>
 #include <QTemporaryDir>
+#include <QVariant>
 
 namespace {
 
@@ -55,6 +58,10 @@ void groupTests() {
   CHECK(settingsGroupOf(text("documents/quitOnLastClose")) == text("preferences"));
   CHECK(settingsGroupOf(text("documents/lockDesigns")) == text("preferences"));
   CHECK(settingsGroupOf(text("documents/newDesignSave")) == text("preferences"));
+  // Idle after (mitcad#6378).
+  CHECK(settingsGroupOf(text("documents/idleMinutes")) == text("preferences"));
+  // Ground first component (mitcad#6033).
+  CHECK(settingsGroupOf(text("documents/groundFirstComponent")) == text("preferences"));
   CHECK(settingsGroupOf(text("autosave/minutes")) == text("preferences"));
   CHECK(settingsGroupOf(text("view/navigationScheme")) == text("navigation"));
   CHECK(settingsGroupOf(text("view/spaceMouseLockHorizon")) == text("navigation"));
@@ -377,6 +384,67 @@ void refusalTests(const QString& folder) {
         SettingsFileContents::Problem::Unreadable);
 }
 
+// My Library's symbols and thread lists (mitcad#6225): the files of its two
+// folders carried as text, written on the other computer beside its own;
+// the print profiles, a hidden file and a name that leads out of the folder
+// never.
+void myLibraryTests(const QString& folder) {
+  using namespace mitcad;
+  CHECK(settingsGroupOf(text("myLibrary/symbols/s1.json")) == text("my_library"));
+  CHECK(settingsGroupOf(text("symbols/recent")).isEmpty()); // stays, as Recent Commands does
+  CHECK(defaultSettingsGroups().contains(text("my_library")));
+  const QString from = folder + text("/library-from");
+  CHECK(QDir().mkpath(from + text("/symbols")) && QDir().mkpath(from + text("/threads")) &&
+        QDir().mkpath(from + text("/print")));
+  const QByteArray symbol = "{\n  \"name\": \"Valve, \\\"left\\\" \xC3\xB8 5; 1\",\n  \"at\": [1, 2]\n}\n";
+  CHECK(writeText(from + text("/symbols/s1.json"), symbol));
+  CHECK(writeText(from + text("/symbols/.s2.json"), "{}"));
+  CHECK(writeText(from + text("/symbols/notes.txt"), "no"));
+  CHECK(writeText(from + text("/threads/mine.json"), "{\"sizes\": []}"));
+  CHECK(writeText(from + text("/print/p.json"), "{}"));
+  const QMap<QString, QVariant> values = myLibraryValues(from);
+  CHECK(values.keys() == (QStringList{text("myLibrary/symbols/s1.json"), text("myLibrary/threads/mine.json")}));
+  CHECK(myLibraryValues(QString()).isEmpty() && myLibraryValues(folder + text("/nowhere")).isEmpty());
+
+  QSettings settings(folder + text("/library.ini"), QSettings::IniFormat);
+  settings.setValue(text("view/smallCircles"), text("full"));
+  const QString path = folder + text("/library.mitcad-settings");
+  QString error;
+  int count = 0;
+  CHECK(writeSettingsFile(settings, {text("preferences"), text("my_library")}, path, &error, &count, values));
+  CHECK(count == 3);
+  SettingsFileContents read = readSettingsFile(path);
+  CHECK(read.groups == (QStringList{text("preferences"), text("my_library")}));
+  CHECK(read.count(text("my_library")) == 2);
+
+  // A file changed by hand leads nowhere else.
+  read.values.insert(text("myLibrary/symbols/../../out.json"), text("{}"));
+  read.values.insert(text("myLibrary/print/p.json"), text("{}"));
+  read.values.insert(text("myLibrary/symbols/.hidden.json"), text("{}"));
+  const SettingsImportPlan plan = planSettingsImport(read, read.groups, settings);
+  CHECK(plan.myLibrary.keys() == (QStringList{text("symbols/s1.json"), text("threads/mine.json")}));
+  CHECK(!plan.write.contains(text("myLibrary/symbols/s1.json"))); // no setting
+  CHECK(planSettingsImport(read, {text("preferences")}, settings).myLibrary.isEmpty());
+
+  // The other computer's own symbol stays, the same one is replaced.
+  const QString to = folder + text("/library-to");
+  CHECK(QDir().mkpath(to + text("/symbols")));
+  CHECK(writeText(to + text("/symbols/own.json"), "own"));
+  CHECK(writeText(to + text("/symbols/s1.json"), "older"));
+  int added = 0;
+  CHECK(writeMyLibraryFiles(to, plan.myLibrary, &error, &added));
+  CHECK(added == 2);
+  CHECK(readBytes(to + text("/symbols/s1.json")) == symbol);
+  CHECK(readBytes(to + text("/symbols/own.json")) == QByteArray("own"));
+  CHECK(readBytes(to + text("/threads/mine.json")) == QByteArray("{\"sizes\": []}"));
+  CHECK(!writeMyLibraryFiles(QString(), plan.myLibrary, &error));
+  CHECK(!error.isEmpty());
+
+  // Nothing in My Library: the file does not name the group.
+  CHECK(writeSettingsFile(settings, {text("preferences"), text("my_library")}, path, &error, &count));
+  CHECK(readSettingsFile(path).groups == QStringList{text("preferences")});
+}
+
 } // namespace
 
 int settingsTransferTests() {
@@ -387,6 +455,7 @@ int settingsTransferTests() {
   windowsFileTests(folder.path());
   dockLayoutTests(folder.path());
   refusalTests(folder.path());
+  myLibraryTests(folder.path());
   return failures;
 }
 MITCAD_UNIT_TEST(settingsTransferTests);

@@ -1,0 +1,224 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: CC0-1.0 -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Hybrid: components in one design</title>
+<link rel="stylesheet" href="lesson.css">
+</head>
+<body>
+<h1>Hybrid</h1>
+<p>Build the Bottom up lesson's plate and pins again, this time in one Hybrid design: New Component,
+activation, occurrences that share an edit, versions of the whole design, and when to link a reusable
+component instead. The lesson ends with a comparison of both structures. Escape or Leave Tutorial stops at any
+time, and Continue on the lesson's card goes on where you left.</p>
+<div id="lesson"></div>
+<script>
+// The sizes of the lesson's bodies, in mm³: the plate 80 x 50 x 8, the pin
+// a cylinder of 10 mm, 30 mm long and then 40 mm long.
+const PLATE = 80 * 50 * 8;
+const PIN_30 = Math.PI * 5 * 5 * 30;
+const PIN_40 = Math.PI * 5 * 5 * 40;
+
+function count(solids, volume, api) {
+  return solids.filter(body => api.near(body.volume || 0, volume)).length;
+}
+
+window.LESSON = {
+  id: "assembly-hybrid",
+  parts: [
+    {id: "intro", title: "Hybrid: one design, many components", place: "centre",
+     html: "<p>A <b>Hybrid</b> design allows every modeling operation: its Root holds components made with " +
+       "<b>New Component</b>, and each component owns the sketches, features and bodies made while it is " +
+       "<b>active</b>. One file holds them all, with one timeline and one version history.</p>" +
+       "<p>At the end the Browser shows:</p>" +
+       "<ul class=\"tree\"><li>Root <span class=\"owner\">the design: occurrences and joints</span><ul>" +
+       "<li>Plate:1 <span class=\"owner\">Plate's Box and body</span></li>" +
+       "<li>Pin:1 <span class=\"owner\">Pin's Cylinder and body</span></li>" +
+       "<li>Pin:2 <span class=\"owner\">the same Pin, placed again</span></li></ul></li></ul>",
+     items: [{read: "<p>The lesson starts in an empty design of its own: your designs stay as they are.</p>",
+              button: "Begin"}]},
+
+    {id: "design", title: "The Hybrid design in a project", place: "right",
+     html: "<p>Hybrid is the preset New Design offers first. Root's row in the Browser shows the preset by its " +
+       "icon: a block and a small one for Hybrid.</p>",
+     items: [
+       {todo: "<ol><li>Right-click <b>Root</b> and choose <b>Design Policy…</b>: the preset is <b>Hybrid</b> " +
+          "(choose it if it is not). OK.</li>" +
+          "<li>A new Hybrid design starts with an empty <b>Component1</b>. Right-click it and choose Delete: " +
+          "this lesson names its components itself.</li>" +
+          "<li>File › Save to Project…: choose a project of yours, or click <b>New Project…</b> to make " +
+          "one, such as <code>Hybrid Lesson</code>. The design's name there is <code>hybrid</code>.</li>" +
+          "</ol>",
+        check: async api => {
+          const state = await api.state();
+          if (!/hybrid/i.test(state.design || "")) {
+            return "Save this design to a project as hybrid (File › Save to Project…).";
+          }
+          return state.modified ? "The design has unsaved changes: save it." : null;
+        }}
+     ]},
+
+    {id: "plate", title: "New Component: the plate", place: "right",
+     html: "<p>New Component makes a component in the <b>active</b> component and activates it: what you " +
+       "model next belongs to it. Root is active now.</p>",
+     items: [
+       {guide: {id: "new-plate", text: "Click New Component in the Assemble group.",
+                target: {command: "solid.new_component"}},
+        html: "<ol><li>Name it <code>Plate</code> and click OK.</li><li>Its row in the Browser, Plate:1, shows " +
+          "its radio button on: Plate is active.</li><li>Then Done here.</li></ol>"},
+       {todo: "<p>With Plate active, open the Create group's menu and choose <b>Box</b> on the XY plane " +
+          "(open Plate:1's <b>Origin</b> in the Browser and click <b>XY</b>): Length <code>80</code>, " +
+          "Width <code>50</code>, Height <code>8</code>, OK. The Box feature and its body are Plate's.</p>",
+        check: async api => {
+          const solids = await api.solids();
+          if (solids === null) {
+            return null;
+          }
+          const plate = solids.filter(body => api.near(body.volume || 0, PLATE));
+          if (!plate.length) {
+            return "There is no 80 × 50 × 8 box yet.";
+          }
+          return plate.some(body => body.component) ? null
+            : "The box is Root's: undo it, activate Plate (its radio button) and make it again.";
+        }}
+     ]},
+
+    {id: "pin", title: "New Component: the pin", place: "right",
+     items: [
+       {todo: "<ol><li>Activate <b>Root</b> (its radio button), so that the pin is not made inside the " +
+          "plate.</li>" +
+          "<li><b>New Component</b>: <code>Pin</code>, OK. Pin is active.</li>" +
+          "<li>Create group's menu › <b>Cylinder</b> on Pin:1's XY plane: Diameter <code>10</code>, " +
+          "Height <code>30</code>, OK.</li></ol>",
+        check: async api => {
+          const solids = await api.solids();
+          if (solids === null) {
+            return null;
+          }
+          const pin = solids.filter(body => api.near(body.volume || 0, PIN_30));
+          if (!pin.length) {
+            return "There is no pin of 10 mm by 30 mm yet.";
+          }
+          return pin.some(body => body.component) ? null
+            : "The cylinder is Root's: undo it, activate Pin and make it again.";
+        }}
+     ]},
+
+    {id: "occurrence", title: "A second occurrence", place: "right",
+     html: "<p>An <b>occurrence</b> is one placement of a component. Several occurrences share the " +
+       "component's definition.</p>",
+     items: [
+       {todo: "<ol><li>Activate <b>Root</b>.</li>" +
+          "<li>Right-click <b>Pin:1</b> and choose Copy; right-click <b>Root</b> and choose Paste. Pin:2 " +
+          "appears, and Move/Copy opens: X Distance <code>40</code>, OK.</li></ol>" +
+          "<p class=\"note\">Paste New would make a new component instead, with its own copy of the " +
+          "features: not an occurrence of Pin.</p>"}
+     ]},
+
+    {id: "shared", title: "One edit, every occurrence", place: "right",
+     items: [
+       {todo: "<ol><li>Activate <b>Pin</b> (the radio button on Pin:1 or Pin:2).</li>" +
+          "<li>Double-click its Cylinder in the timeline, give Height <code>40</code>, OK.</li></ol>",
+        check: async api => {
+          const solids = await api.solids();
+          if (solids === null) {
+            return null;
+          }
+          if (count(solids, PIN_40, api) < 1) {
+            return "The pin is not 40 mm long yet.";
+          }
+          return count(solids, PIN_30, api) > 0 ? "A pin is still 30 mm: was it pasted with Paste New?" : null;
+        }},
+       {read: "<p>Both occurrences changed: they are one component. Who owns what:</p>" +
+          "<table><tr><th>What</th><th>Owner</th></tr>" +
+          "<tr><td>The Box and the plate's body</td><td>Plate</td></tr>" +
+          "<tr><td>The Cylinder and the pin's body</td><td>Pin (for every occurrence)</td></tr>" +
+          "<tr><td>Pin:1 and Pin:2's places, the joints</td><td>Root</td></tr></table>" +
+          "<p>A sketch belongs to the component active when you made it, also when you draw it on another " +
+          "component's face.</p>"}
+     ]},
+
+    {id: "join", title: "Join the components", place: "right",
+     items: [
+       {todo: "<ol><li>Activate <b>Root</b>, then <b>Joint</b> (key <kbd>J</kbd>).</li>" +
+          "<li>Origin A: the round edge at Pin:1's bottom; origin B: the middle of the plate's top face. " +
+          "Type <b>Rigid</b>, OK. The same for Pin:2, near a corner of the top face.</li>" +
+          "<li>File › Save with Description…: <code>Plate and two pins, pins 40 mm</code>.</li></ol>",
+        check: async api => {
+          const state = await api.state();
+          return state.modified ? "The design has unsaved changes: save it with a description." : null;
+        }}
+     ]},
+
+    {id: "link", title: "When to link a reusable component", place: "centre",
+     html: "<p>Inside one design every component is the design's own. A component used in <b>other " +
+       "products</b> too (a standard pin, a bought motor, a library component) belongs in a design of " +
+       "its own, and a Hybrid design links it with <b>Insert Component</b> › <b>Linked</b>, as the Bottom up lesson did: it then " +
+       "changes only with its file, by Update Link.</p>" +
+       "<ul><li>Made only for this product, changed with its neighbours: a component of the design.</li>" +
+       "<li>Reused, released on its own, or edited by someone else: its own design, linked.</li>" +
+       "<li>One occurrence must become different: Paste New, or make it unique, gives it a component of " +
+       "its own.</li></ul>",
+     items: [{read: "<p>Try it now if you did the Bottom up lesson: Insert Component, its project's " +
+       "<code>pin</code>, Linked. Or go on.</p>"}]},
+
+    {id: "pdm", title: "Versions of one design", place: "centre",
+     html: "<p>A version of hybrid.mitcad holds everything: the plate, the pin, their occurrences and joints. " +
+       "One Version History tells the whole story.</p>",
+     items: [
+       {todo: "<ol><li>File › Version History…: the versions of the design, newest first. Select the newest: " +
+          "below the list MitCad compares it with the version before (the Cylinder's height, the joints).</li>" +
+          "<li><b>Mark as Release…</b>: R1, the state you hand on.</li></ol>"},
+       {read: "<h3>Practice</h3><ul>" +
+          "<li><b>Project folder and Browser.</b> The Projects panel shows one file; the Browser shows its " +
+          "components and occurrences.</li>" +
+          "<li><b>Naming.</b> Name the components (Plate, Pin), not Component1, before others pick them in " +
+          "joints and drawings.</li>" +
+          "<li><b>Who edits what.</b> A design has one editor at a time (its edit lock in a Git project), so " +
+          "one design is one person's work at a time.</li>" +
+          "<li><b>Meaningful versions.</b> Save with Description… when a change is complete.</li>" +
+          "<li><b>Hand-off.</b> One file, released as R1; with its project folder when it links other " +
+          "designs.</li></ul>"}
+     ]},
+
+    {id: "compare", title: "Bottom up or Hybrid", place: "centre",
+     html: "<table><tr><th></th><th>Bottom up (Component-Assembly)</th><th>Hybrid</th></tr>" +
+       "<tr><td>Files</td><td>A design per component, and an assembly</td><td>One design</td></tr>" +
+       "<tr><td>A component's edit</td><td>In its file, then Update Link</td>" +
+       "<td>In place, after activating it; every occurrence follows at once</td></tr>" +
+       "<tr><td>A version covers</td><td>One component, or the assembly's placements</td>" +
+       "<td>The whole product</td></tr>" +
+       "<tr><td>Reuse</td><td>Link the same file into many assemblies</td><td>Copy, or link a design of its " +
+       "own</td></tr>" +
+       "<tr><td>People</td><td>Several at once, each on a file</td><td>One at a time</td></tr>" +
+       "<tr><td>Best for</td><td>Reused and released components, larger teams and products</td>" +
+       "<td>Components made together for one product, concept and small designs</td></tr></table>" +
+       "<p>A mix is common: a Hybrid design for the product's own components, with linked designs for the " +
+       "ones it shares with others.</p>",
+     figure: {src: "images/tree.svg", alt: "The expected result: the project Hybrid Lesson with the design hybrid " +
+       "in the Projects panel; its Browser with Root, Plate:1, Pin:1 and Pin:2.", caption: "The project and the " +
+       "design's Browser after the design is opened again."},
+     items: [{read: "<p>Click Finish, then check the saved result (the lesson closes with its tab): close " +
+       "hybrid.mitcad. The Start page shows: click Recent designs there if it lists the tutorials, and open " +
+       "hybrid.mitcad from its card. Both pins are 40 mm and joined to the plate, the Browser shows the " +
+       "components as in the picture, and Version History… lists the versions you saved, with their " +
+       "descriptions and R1.</p>", button: "Finish"}]}
+  ],
+  end: "<p>You built components with New Component and activation in one Hybrid design, placed a component " +
+    "twice and changed both at once, saved and released versions, and compared the Hybrid and Bottom up " +
+    "structures.</p><p>More in MitCad's User Guide: <i>Components</i> and <i>Versions</i>.</p>",
+  resume: async (api, left) => {
+    const state = await api.state().catch(() => ({}));
+    if (left >= 2 && !/hybrid/i.test(state.design || "")) {
+      return {index: 1, text: "This window does not show your Hybrid design, so the lesson goes on with a new " +
+        "one. To go on with your saved design instead, leave the lesson, open hybrid.mitcad and use the steps " +
+        "from where you left."};
+    }
+    return {index: left, text: "Your design is in this window."};
+  }
+};
+</script>
+<script src="lesson.js"></script>
+</body>
+</html>

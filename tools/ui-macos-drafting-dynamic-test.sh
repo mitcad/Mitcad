@@ -23,7 +23,7 @@ mkdir -p "$MITCAD_TEST_WORK"
 "$cli" run "$here/ui-scripts/drafting-dxf-export.json" --save "$MITCAD_TEST_WORK/drafting.mitcad" || exit 1
 cp "$here/ui-scripts/drafting-dynamic-door.dxf" "$MITCAD_TEST_WORK/door.dxf" || exit 1
 export MITCAD_DRAFTING_DXF=$MITCAD_TEST_WORK/door.dxf
-MITCAD_TEST_INPUT=$here/ui-scripts/drafting-dynamic.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$here/ui-scripts/drafting-dynamic.mitcad-ui \
   ui_run_app drafting-dynamic --ui=qt --no-recovery --no-mcp --open "$MITCAD_TEST_WORK/drafting.mitcad"
 ui_expect_log '^Drawing opened: D2 Door' 'the door read from the DXF file opened'
 ui_expect_log '"undo":"Dynamic Value in the model space of Door"' 'the door made 36 wide'

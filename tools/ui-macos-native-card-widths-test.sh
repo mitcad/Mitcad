@@ -65,10 +65,10 @@ EOF
   >> "$UI_OUT/setup.log" 2>&1
 # The Projects panel shown at the start, as for a user who turned it on
 # (mitcad#1020: hidden until then, also with projects configured). On
-# macOS the private settings are nocodo.fi/Mitcad.ini (the organization
+# macOS the private settings are mitcad.org/Mitcad.ini (the organization
 # domain, as tools/ui-macos-test.sh notes).
-mkdir -p "$MITCAD_SETTINGS_DIR/nocodo.fi"
-printf '\n[projects]\npanel=true\n' >> "$MITCAD_SETTINGS_DIR/nocodo.fi/Mitcad.ini"
+mkdir -p "$MITCAD_SETTINGS_DIR/mitcad.org"
+printf '\n[projects]\npanel=true\n' >> "$MITCAD_SETTINGS_DIR/mitcad.org/Mitcad.ini"
 
 # run_phase <script suffix> <description> <arguments>...
 run_phase() {

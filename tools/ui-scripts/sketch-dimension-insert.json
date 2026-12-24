@@ -1,0 +1,10 @@
+[
+  {"comment":"SPDX-License-Identifier: MIT"},
+  {"comment":"Sketch1 on XY for a click on a dimension of the edited sketch that puts its name into a sketch command panel's value field (mitcad#5999): two free points that frame the view's fit at (-40, -30) and (40, 30); c3, a line from (-30, -20) to (-20, -20), the one patterned; c6, a line from (-30, 10) to (-20, 10), its length dimensioned 10 mm with the value at (-25, 16), the sketch's only dimension."},
+  {"cmd":"sketch.create","plane":"xy"},
+  {"cmd":"sketch.add_point","sketch":"F1","at":[-40,-30]},
+  {"cmd":"sketch.add_point","sketch":"F1","at":[40,30]},
+  {"cmd":"sketch.add_line","sketch":"F1","start":[-30,-20],"end":[-20,-20]},
+  {"cmd":"sketch.add_line","sketch":"F1","start":[-30,10],"end":[-20,10]},
+  {"cmd":"sketch.add_dimension","sketch":"F1","dimension":{"type":"length","line":"c6"},"value":10,"text":[-25,16]}
+]

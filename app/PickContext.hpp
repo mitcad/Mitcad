@@ -18,6 +18,10 @@ constexpr int kPickTolerance = 4;      // added to every entity's sensitivity
 constexpr int kFaceSensitivity = 2;    // faces, bodies, profiles, planes
 constexpr int kEdgeSensitivity = 8;    // edges and curves: 12 in all, 6 pixels on each side
 constexpr int kVertexSensitivity = 12; // vertices and points: 16 in all, 8 pixels around
+// Edges and curves while an input takes outlines first (InputDef::edgesFirst,
+// AF3b P3: the milling outline picks): 24 in all, 12 pixels on each side, so
+// a click near an edge on a face takes the edge without hitting it exactly.
+constexpr int kOutlineEdgeSensitivity = 20;
 
 // An interactive context whose picks rank an edge or vertex near the
 // cursor before the face it bounds (mitcad#29). OCCT sorts what lies under
@@ -44,9 +48,41 @@ occ::handle<AIS_InteractiveContext> makePickContext(const occ::handle<V3d_Viewer
 // Selection overlays share a pick source with their original body in the
 // same occurrence. The topology stays local to that source, so its edges
 // and vertices can rank before a selected face on another AIS object.
+// The answer depends on the owner's object alone: it is asked once for each
+// object in a pick (view/PickAnswers.hpp, mitcad#6227).
 using PickSourceResolver = std::function<const SelectMgr_SelectableObject*(
     const occ::handle<SelectMgr_EntityOwner>&)>;
 void setPickSources(const occ::handle<AIS_InteractiveContext>& context, PickSourceResolver resolve);
+
+// What the last pick ranked (mitcad#5721): the faces, edges, vertices and
+// other items found under the cursor, and the objects whose source was asked
+// for them, never more than the items.
+struct PickCost {
+  int hits = 0;
+  int objectsAsked = 0;
+};
+PickCost pickCost(const occ::handle<AIS_InteractiveContext>& context);
+
+// What the picks of a context have worked on besides finding the hits, since
+// the start (mitcad#5877): the search trees built and their time (the faces'
+// and edges' own, which OCCT builds at the first pick that meets them, and
+// those of the lines of sight, setPickOccluders; every view's), and the time
+// of the rules above that order the hits. Read before and after a pick.
+struct PickWork {
+  long long trees = 0;
+  long long treesNs = 0;
+  long long orderingNs = 0;
+};
+PickWork pickWork(const occ::handle<AIS_InteractiveContext>& context);
+
+// The search trees ahead of the picks (mitcad#5877), so that the first hover,
+// click or search over a dense assembly does not wait for them: gathers the
+// faces and edges that can be picked now and have none yet, and builds them
+// for about `milliseconds`; true while some are left. What a pick meets
+// before its turn is built then, as without this; so is a face or edge of
+// more than 20 000 triangles or segments, which would hold up the window.
+void queuePickTrees(const occ::handle<AIS_InteractiveContext>& context);
+bool buildPickTrees(const occ::handle<AIS_InteractiveContext>& context, int milliseconds);
 
 // The body object a selection overlay covers while a command's preview
 // shows that body changed (the same body and occurrence, another shape),
@@ -54,7 +90,8 @@ void setPickSources(const occ::handle<AIS_InteractiveContext>& context, PickSour
 // (within both pick tolerances), its hits come before that body's, so a
 // click takes the selected item, or one of its edges, as drawn, not the
 // preview's face of the same name under it (mitcad#672). The preview's
-// own items still win where they lie in front.
+// own items still win where they lie in front. Asked once for each object
+// in a pick, as the sources are.
 using PickCoverResolver = PickSourceResolver;
 void setPickCovers(const occ::handle<AIS_InteractiveContext>& context, PickCoverResolver resolve);
 
@@ -68,7 +105,9 @@ void setPickNamer(const occ::handle<AIS_InteractiveContext>& context, PickNamer 
 // context makePickContext made, a click's and the hover's items under the
 // cursor are ordered with the preferred owners first (each group in the
 // order above), so the nearest preferred one is taken before nearer others;
-// where none is preferred (or all are), the order stays. pickPrioritized():
+// where none is preferred (or all are), the order stays. The answer depends on
+// the owner's object alone, and is asked once for each object in a pick; so
+// it is for setPickLast and setPickOccluders. pickPrioritized():
 // the last such pick put a preferred owner before a nearer other one.
 using PickPreference = std::function<bool(const occ::handle<SelectMgr_EntityOwner>&)>;
 void setPickPriority(const occ::handle<AIS_InteractiveContext>& context, PickPreference preferred);

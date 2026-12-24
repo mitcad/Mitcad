@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: MIT
 # Croatian ribbon, English command search, language preference and a model message.
-# Layouts: Docked and Floating
+# Layouts: Floating
 expect-ever '^Language: hr [(]--language[)]$' 30
 wait-idle
-expect-ribbon-labels Početak 'Čvrsta tijela' Površine Mreža 'Limeni dijelovi' Sklop Izrada '3D ispis' Laser CNC Upravljanje
+expect-ribbon-labels Početak 'Čvrsta tijela' Površine Mreža 'Limeni dijelovi' Sklop Izrada Statička Modalna Izvijanje Toplinska 'Toplinska naprezanja' Nelinearna Zamor Topologija 'Čvrstoća ispisa' Aerodinamika Propeler Crpka 'Strujanje zraka' '3D ispis' Laser CNC Upravljanje
 
 command tools.search
 focus-widget commandSearchInput

@@ -4,10 +4,11 @@ cmake_minimum_required(VERSION 3.24)
 # (mitcad#3740, after mitcad#3599; never committed): a rounded quadrant
 # patterned four times and joined, its four arms ending in discs of 10 that
 # meet the top and the bottom only at a point. All four ends open builds,
-# Sharp and Rounded, previewed and committed; with an end kept the shell
-# refuses in words (unsolved), previewed and committed, Sharp and Rounded
-# (shell_full_round_ends_reported1368.json). The report's three archives hold
-# the same design; the first is read.
+# Sharp and Rounded, previewed and committed; with one, two (beside each
+# other and opposite) and three ends open both build too (Sharp with port
+# patch 3740, Rounded with port patch 5510, mitcad#5510), previewed and
+# committed (shell_full_round_ends_reported1368.json). The report's three
+# archives hold the same design; the first is read.
 # The archive is found in cloud-1368/ under MITCAD_MITCAD_REPORTED by its
 # content id (the first 8 hex digits of the SHA-256), the design in it by its
 # own, unpacked into WORK so that nothing is written beside the reported

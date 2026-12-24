@@ -11,12 +11,22 @@
 # without the file's bodies brought in, Extrude43's profiles as decoded)
 # and f3d-relationship-sides-read-test.cmake (mitcad#4985: the two
 # relationship items parametric with their inputs read). One test per
-# version, as each import takes minutes; skipped without its version.
+# version; skipped without its version. They replay only the items the parts
+# read, as a whole import takes four to five minutes; the whole imports,
+# with every check of the parts (the summary, the first deviation, Fillet44),
+# are cli.f3d_floor_loop_design_whole.<content id>, which run in the checks
+# twice a day (tools/test-categories.tsv).
 foreach(floor_loop_design IN ITEMS de7b8b9d a9e82a9a)
   add_test(NAME cli.f3d_floor_loop_design.${floor_loop_design}
     COMMAND "${CMAKE_COMMAND}" "-DCLI=$<TARGET_FILE:mitcad-cli>" "-DDESIGN=${floor_loop_design}"
             "-DWORK=${CMAKE_CURRENT_BINARY_DIR}/f3d-floor-loop-design"
             -P "${CMAKE_CURRENT_SOURCE_DIR}/f3d-floor-loop-design-test.cmake")
-  set_tests_properties(cli.f3d_floor_loop_design.${floor_loop_design} PROPERTIES TIMEOUT 1800
+  set_tests_properties(cli.f3d_floor_loop_design.${floor_loop_design} PROPERTIES TIMEOUT 900
     SKIP_REGULAR_EXPRESSION "f3d floor loop design: skipped")
+  add_test(NAME cli.f3d_floor_loop_design_whole.${floor_loop_design}
+    COMMAND "${CMAKE_COMMAND}" "-DCLI=$<TARGET_FILE:mitcad-cli>" "-DDESIGN=${floor_loop_design}" -DWHOLE=ON
+            "-DWORK=${CMAKE_CURRENT_BINARY_DIR}/f3d-floor-loop-design"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/f3d-floor-loop-design-test.cmake")
+  set_tests_properties(cli.f3d_floor_loop_design_whole.${floor_loop_design} PROPERTIES TIMEOUT 1800
+    SKIP_REGULAR_EXPRESSION "f3d floor loop design, whole: skipped")
 endforeach()

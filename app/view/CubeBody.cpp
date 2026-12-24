@@ -4,19 +4,26 @@
 #include <algorithm>
 #include <cmath>
 #include <iterator>
+#include <optional>
 #include <utility>
+
+#include <QRgb>
 
 #include <BRepBndLib.hxx>
 #include <BRepBuilderAPI_Copy.hxx>
 #include <BRepMesh_IncrementalMesh.hxx>
 #include <BRep_Tool.hxx>
 #include <Bnd_Box.hxx>
+#include <NCollection_IndexedMap.hxx>
 #include <Poly_Triangulation.hxx>
 #include <TopAbs_Orientation.hxx>
+#include <TopExp.hxx>
 #include <TopExp_Explorer.hxx>
 #include <TopLoc_Location.hxx>
+#include <TopTools_ShapeMapHasher.hxx>
 #include <TopoDS.hxx>
 #include <TopoDS_Face.hxx>
+#include <gp_Mat.hxx>
 #include <gp_Pnt.hxx>
 #include <gp_Trsf.hxx>
 
@@ -63,7 +70,8 @@ double longestEdge(const std::array<gp_XYZ, 3>& c) {
   return std::max({(c[1] - c[0]).Modulus(), (c[2] - c[1]).Modulus(), (c[0] - c[2]).Modulus()});
 }
 
-void refine(const std::array<gp_XYZ, 3>& c, const gp_XYZ& normal, int depth, std::vector<CubeBodyTriangle>& out) {
+void refine(const std::array<gp_XYZ, 3>& c, const gp_XYZ& normal, int face, int depth,
+            std::vector<CubeBodyTriangle>& out) {
   const double longest = longestEdge(c);
   bool split = depth < kMaxDepth && longest > kLongestEdge;
   const gp_XYZ middle = (c[0] + c[1] + c[2]) / 3.0;
@@ -74,20 +82,32 @@ void refine(const std::array<gp_XYZ, 3>& c, const gp_XYZ& normal, int depth, std
     }
   }
   if (!split) {
-    out.push_back(CubeBodyTriangle{c, normal, target});
+    out.push_back(CubeBodyTriangle{c, normal, target, face});
     return;
   }
   const gp_XYZ a = (c[0] + c[1]) * 0.5;
   const gp_XYZ b = (c[1] + c[2]) * 0.5;
   const gp_XYZ d = (c[2] + c[0]) * 0.5;
-  refine({c[0], a, d}, normal, depth + 1, out);
-  refine({a, c[1], b}, normal, depth + 1, out);
-  refine({d, b, c[2]}, normal, depth + 1, out);
-  refine({a, b, d}, normal, depth + 1, out);
+  refine({c[0], a, d}, normal, face, depth + 1, out);
+  refine({a, c[1], b}, normal, face, depth + 1, out);
+  refine({d, b, c[2]}, normal, face, depth + 1, out);
+  refine({a, b, d}, normal, face, depth + 1, out);
 }
 
-// The triangles a face's mesh holds, placed, counter-clockwise from outside.
-void addFaceTriangles(const TopoDS_Face& face, std::vector<std::array<gp_XYZ, 3>>& out) {
+// A placement's turn (mitcad#5886): its linear part without its scale, a
+// rotation (or, for a mirroring placement, a rotation with a mirror).
+gp_Mat turnOf(const gp_Trsf& placement) {
+  const double scale = std::fabs(placement.ScaleFactor());
+  const gp_Mat linear = placement.VectorialPart();
+  return scale > 1e-12 ? linear.Divided(scale) : gp_Mat(1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0);
+}
+
+using FaceMap = NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher>;
+
+// The triangles a face's mesh holds, placed, counter-clockwise from outside,
+// each with the face's `index`.
+void addFaceTriangles(const TopoDS_Face& face, int index, std::vector<std::array<gp_XYZ, 3>>& out,
+                      std::vector<int>& faces) {
   TopLoc_Location location;
   const occ::handle<Poly_Triangulation> mesh = BRep_Tool::Triangulation(face, location);
   if (mesh.IsNull()) {
@@ -105,10 +125,40 @@ void addFaceTriangles(const TopoDS_Face& face, std::vector<std::array<gp_XYZ, 3>
     }
     out.push_back({mesh->Node(n1).Transformed(placement).XYZ(), mesh->Node(n2).Transformed(placement).XYZ(),
                    mesh->Node(n3).Transformed(placement).XYZ()});
+    faces.push_back(index);
   }
 }
 
 } // namespace
+
+const QColor& CubeBodyColors::of(int face) const {
+  const auto own = faces.find(face);
+  return own != faces.end() ? own->second : body;
+}
+
+std::vector<CubeBodyColorGroup> cubeBodyColorGroups(const CubeBodyMesh& mesh, const CubeBodyColors& colors) {
+  std::vector<CubeBodyColorGroup> groups;
+  // The group of each colour as drawn (opaque; none: the default look), and
+  // of the face looked at last: a face's triangles follow one another.
+  std::map<std::optional<QRgb>, std::size_t> byColor;
+  int lastFace = 0;
+  std::size_t lastGroup = 0;
+  for (std::size_t i = 0; i < mesh.triangles.size(); ++i) {
+    const int face = mesh.triangles[i].face;
+    if (groups.empty() || face != lastFace) {
+      const QColor& color = colors.of(face);
+      const std::optional<QRgb> key = color.isValid() ? std::optional<QRgb>(color.rgb()) : std::nullopt;
+      const auto [found, added] = byColor.emplace(key, groups.size());
+      if (added) {
+        groups.push_back(CubeBodyColorGroup{color, {}});
+      }
+      lastFace = face;
+      lastGroup = found->second;
+    }
+    groups[lastGroup].triangles.push_back(i);
+  }
+  return groups;
+}
 
 int CubeBodyMesh::targetCount() const {
   bool seen[26] = {};
@@ -154,10 +204,47 @@ V3d_TypeOfOrientation nearestCubeTarget(const gp_XYZ& direction) {
   return best;
 }
 
-CubeBodyMesh cubeBodyMeshOf(const std::vector<std::array<gp_XYZ, 3>>& triangles) {
+gp_XYZ CubeBodyMesh::halfExtent() const {
+  gp_XYZ reach(0.0, 0.0, 0.0);
+  for (const CubeBodyTriangle& triangle : triangles) {
+    for (const gp_XYZ& corner : triangle.corners) {
+      reach.SetCoord(std::max(reach.X(), std::fabs(corner.X())), std::max(reach.Y(), std::fabs(corner.Y())),
+                     std::max(reach.Z(), std::fabs(corner.Z())));
+    }
+  }
+  return reach;
+}
+
+bool sameCubeBodyTurn(const gp_Trsf& a, const gp_Trsf& b) {
+  const gp_Mat first = turnOf(a);
+  const gp_Mat second = turnOf(b);
+  for (int row = 1; row <= 3; ++row) {
+    for (int column = 1; column <= 3; ++column) {
+      if (std::fabs(first.Value(row, column) - second.Value(row, column)) > 1e-12) {
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
+CubeBodyMesh cubeBodyMeshOf(const std::vector<std::array<gp_XYZ, 3>>& shapeTriangles, const gp_Trsf& placement,
+                            const std::vector<int>& faces) {
   CubeBodyMesh out;
-  if (triangles.empty()) {
+  if (shapeTriangles.empty()) {
     return out;
+  }
+  // Into the design's axes by the occurrence's turn (mitcad#5886); a
+  // mirroring placement keeps them counter-clockwise from outside.
+  const gp_Mat turn = turnOf(placement);
+  const bool mirrored = turn.Determinant() < 0.0;
+  std::vector<std::array<gp_XYZ, 3>> triangles;
+  triangles.reserve(shapeTriangles.size());
+  for (const auto& triangle : shapeTriangles) {
+    const gp_XYZ a = triangle[0].Multiplied(turn);
+    const gp_XYZ b = triangle[1].Multiplied(turn);
+    const gp_XYZ c = triangle[2].Multiplied(turn);
+    triangles.push_back(mirrored ? std::array<gp_XYZ, 3>{a, c, b} : std::array<gp_XYZ, 3>{a, b, c});
   }
   gp_XYZ low = triangles.front()[0];
   gp_XYZ high = low;
@@ -178,7 +265,8 @@ CubeBodyMesh cubeBodyMeshOf(const std::vector<std::array<gp_XYZ, 3>>& triangles)
   if (!(radius > 1e-9) || !std::isfinite(radius)) {
     return out;
   }
-  for (const auto& triangle : triangles) {
+  for (std::size_t i = 0; i < triangles.size(); ++i) {
+    const std::array<gp_XYZ, 3>& triangle = triangles[i];
     const std::array<gp_XYZ, 3> c{(triangle[0] - middle) / radius, (triangle[1] - middle) / radius,
                                   (triangle[2] - middle) / radius};
     const gp_XYZ cross = (c[1] - c[0]).Crossed(c[2] - c[0]);
@@ -186,16 +274,20 @@ CubeBodyMesh cubeBodyMeshOf(const std::vector<std::array<gp_XYZ, 3>>& triangles)
     if (!(area > 1e-14)) {
       continue; // degenerate: nothing to draw or pick
     }
-    refine(c, cross / area, 0, out.triangles);
+    refine(c, cross / area, i < faces.size() ? faces[i] : -1, 0, out.triangles);
   }
   return out;
 }
 
-CubeBodyMesh cubeBodyMesh(const TopoDS_Shape& shape) {
+CubeBodyMesh cubeBodyMesh(const TopoDS_Shape& shape, const gp_Trsf& placement) {
   if (shape.IsNull()) {
     return {};
   }
   std::vector<std::array<gp_XYZ, 3>> triangles;
+  std::vector<int> triangleFaces;
+  // The faces as geometry::Shape numbers them (mitcad#6379).
+  FaceMap shapeFaces;
+  TopExp::MapShapes(shape, TopAbs_FACE, shapeFaces);
   // The faces without a surface (a mesh body's): the triangles they carry,
   // read only.
   bool surfaces = false;
@@ -203,7 +295,7 @@ CubeBodyMesh cubeBodyMesh(const TopoDS_Shape& shape) {
     const TopoDS_Face& face = TopoDS::Face(faces.Current());
     TopLoc_Location location;
     if (BRep_Tool::Surface(face, location).IsNull()) {
-      addFaceTriangles(face, triangles);
+      addFaceTriangles(face, shapeFaces.FindIndex(face) - 1, triangles, triangleFaces);
     } else {
       surfaces = true;
     }
@@ -213,6 +305,11 @@ CubeBodyMesh cubeBodyMesh(const TopoDS_Shape& shape) {
     // shape and its view's meshes stay as they are.
     BRepBuilderAPI_Copy copier(shape, true, false);
     const TopoDS_Shape copy = copier.Shape();
+    // The copy is built part by part in the shape's own order, so its faces
+    // have the same numbers.
+    FaceMap copyFaces;
+    TopExp::MapShapes(copy, TopAbs_FACE, copyFaces);
+    const bool sameFaces = copyFaces.Extent() == shapeFaces.Extent();
     // The body's extent from its geometry (not from a mesh, which the copy
     // has none of): enough for the mesh's coarseness.
     Bnd_Box box;
@@ -224,11 +321,11 @@ CubeBodyMesh cubeBodyMesh(const TopoDS_Shape& shape) {
       const TopoDS_Face& face = TopoDS::Face(faces.Current());
       TopLoc_Location location;
       if (!BRep_Tool::Surface(face, location).IsNull()) {
-        addFaceTriangles(face, triangles);
+        addFaceTriangles(face, sameFaces ? copyFaces.FindIndex(face) - 1 : -1, triangles, triangleFaces);
       }
     }
   }
-  return cubeBodyMeshOf(triangles);
+  return cubeBodyMeshOf(triangles, placement, triangleFaces);
 }
 
 } // namespace mitcad

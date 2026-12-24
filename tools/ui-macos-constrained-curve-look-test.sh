@@ -34,7 +34,7 @@ awk '/^key alt\+h$/ { print "focus-widget qt_colorname_lineedit"; next }
 # Preferences is the Settings window here (no OK): Cmd+W closes it.
 # --no-native-dialogs: the Qt color dialog with its HTML field.
 export MITCAD_TEST_PREFERENCES_DONE=ctrl+w
-MITCAD_TEST_INPUT=$script MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$script \
   ui_run_app constrained-curve-look --ui=qt --no-native-dialogs --no-recovery --no-mcp \
   --open "$MITCAD_TEST_WORK/halo-face.mitcad"
 ui_expect_log '^Preferences: fully constrained curves custom, color #d02090, line width thick$' 'the custom style saved'

@@ -305,6 +305,39 @@ void queryTests() {
   CHECK(preferencesSearchQueryFor(QStringLiteral("Preferences: General"), general).isEmpty());
 }
 
+// A list of commands to choose from (a mouse gesture's direction) is found
+// by its label, not by the commands' names (mitcad#3282: "temperature"
+// found Navigation's eight gesture directions once a Temperature command
+// existed); a combo box of a setting's own values is still found by them.
+void commandListTests() {
+  TestPages pages;
+  auto* form = new QFormLayout;
+  qobject_cast<QVBoxLayout*>(pages.navigation.layout())->addLayout(form);
+  auto* gesture = new QComboBox;
+  gesture->addItem(QStringLiteral("None"), QString());
+  gesture->addItem(QStringLiteral("Fit"), QStringLiteral("view.fit"));
+  gesture->addItem(QStringLiteral("Temperature"), QStringLiteral("simulate.temperature"));
+  // A binding of an earlier run that no command has now.
+  gesture->addItem(QStringLiteral("gone.command"), QStringLiteral("gone.command"));
+  form->addRow(QStringLiteral("Up left:"), gesture);
+  const auto isCommand = [](const QString& id) {
+    return id == QLatin1String("view.fit") || id == QLatin1String("simulate.temperature");
+  };
+  for (QWidget* page : {&pages.general, &pages.navigation, &pages.display}) {
+    preferencesSearchSkipCommandLists(page, isCommand);
+  }
+  CHECK(gesture->property(kPreferencesSearchCommandList).toBool());
+  CHECK(!pages.temperature->property(kPreferencesSearchCommandList).toBool());
+  CHECK(!pages.theme->property(kPreferencesSearchCommandList).toBool());
+  PreferencesSearch search;
+  search.addPage(&pages.general, QStringLiteral("General"), {});
+  search.addPage(&pages.navigation, QStringLiteral("Navigation"), {});
+  search.addPage(&pages.display, QStringLiteral("Display"), {});
+  CHECK(search.apply(QStringLiteral("temperature")) == counts({1, 0, 0}));
+  CHECK(search.apply(QStringLiteral("up left")) == counts({0, 1, 0}));
+  CHECK(search.apply(QStringLiteral("dark")) == counts({1, 0, 0}));
+}
+
 } // namespace
 
 int preferencesSearchTests() {
@@ -312,6 +345,7 @@ int preferencesSearchTests() {
   queryTests();
   searchTests();
   fieldTests();
+  commandListTests();
   return failures;
 }
 MITCAD_UNIT_TEST(preferencesSearchTests);

@@ -389,6 +389,73 @@ fn a_measured_profile_may_be_a_union_of_regions() {
 }
 
 #[test]
+fn selected_boundaries_take_the_regions_inside_them() {
+    // Lines across a sketch cut it into six squares of 1 cm² alike; the
+    // file selected a boundary round four of them and one round two, which
+    // share a square (mitcad#6194): the five squares inside them, each
+    // once. The squares' areas alone tell no four of them apart.
+    let line = |id: usize, a: [f64; 2], b: [f64; 2]| {
+        let p = |k: usize, at: [f64; 2]| json!({"id": format!("p{}", 2 * id + k), "xyz": [at[0], at[1], 0.0]});
+        (
+            [p(0, a), p(1, b)],
+            json!({"id": format!("c{id}"), "type": "SketchLine",
+                   "startSketchPoint": format!("p{}", 2 * id),
+                   "endSketchPoint": format!("p{}", 2 * id + 1)}),
+        )
+    };
+    let lines: Vec<_> = (0..4)
+        .map(|x| ([f64::from(x), 0.0], [f64::from(x), 2.0]))
+        .chain((0..3).map(|y| ([0.0, f64::from(y)], [3.0, f64::from(y)])))
+        .enumerate()
+        .map(|(id, (a, b))| line(id, a, b))
+        .collect();
+    let mut sketch = two_rectangles(0);
+    sketch["detail"]["points"] = lines.iter().flat_map(|l| l.0.clone()).collect();
+    sketch["detail"]["curves"] = lines.iter().map(|l| l.1.clone()).collect();
+    let selected = |low: [f64; 2], high: [f64; 2]| {
+        json!({"kind": "profile", "sketch": "Sketch1", "sketch_timeline_index": 0,
+               "area": (high[0] - low[0]) * (high[1] - low[1]),
+               "centroid": [(low[0] + high[0]) / 2.0, (low[1] + high[1]) / 2.0, 0.0],
+               "_ipt_loops": [[low, [high[0], low[1]], high, [low[0], high[1]]]]})
+    };
+    let mut feature = extrude(1, 0, "NewBodyFeatureOperation", "d2");
+    feature["detail"]["profile"] = json!([
+        selected([0.0, 0.0], [2.0, 2.0]),
+        selected([1.0, 0.0], [3.0, 1.0])
+    ]);
+    let mut doc = Document::new(MockKernel::default());
+    let report = import(&mut doc, &timeline_dump(vec![sketch, feature]));
+    assert_eq!(
+        report.items[1].outcome,
+        Outcome::Parametric,
+        "{}",
+        report.text()
+    );
+    // The regions it took: the sketch's five squares inside the boundaries,
+    // each once, without the one at (2.5, 1.5) cm.
+    let def: Value =
+        serde_json::from_str(&doc.query(r#"{"query": "feature", "uid": "F2"}"#).unwrap()).unwrap();
+    let taken: std::collections::BTreeSet<&str> = def["def"]["profiles"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| p["region"].as_str().unwrap())
+        .collect();
+    assert_eq!(def["def"]["profiles"].as_array().unwrap().len(), 5);
+    let output = doc.sketch_output(FeatureUid(1)).unwrap();
+    assert_eq!(output.region_info.len(), 6);
+    for r in &output.region_info {
+        let outside = r.centroid[0] > 20.0 && r.centroid[1] > 10.0;
+        assert_eq!(
+            taken.contains(r.profile.key.to_string().as_str()),
+            !outside,
+            "{:?}",
+            r.centroid
+        );
+    }
+}
+
+#[test]
 fn prisms_bound_the_change_of_extrusions() {
     let extrude = |extent: Value| Candidate {
         core: CandidateCore::new(json!({"type": "extrude", "extent": extent, "operation": "cut"})),
@@ -1413,4 +1480,19 @@ fn a_two_sided_revolve_turns_its_first_side_toward_the_sketch_normal() {
         assert_eq!(def["extent"], extent, "{text}");
         assert!(read, "{text}");
     }
+}
+
+/// A first revolution the file stores as a join (mitcad#6011: turned parts
+/// of a reported assembly whose first feature is a join): with no body
+/// before it there is nothing to join, and it makes the first body, as the
+/// file does, read rather than guessed. MitCad's join alone refuses to run
+/// without a body, and the item had come in as the file's stored body.
+#[test]
+fn a_first_revolve_stored_as_a_join_makes_the_first_body() {
+    let (doc, text, def, read) = changed_revolve(true, |v| {
+        v["timeline"]["items"][1]["detail"]["operation"] = json!("JoinFeatureOperation");
+    });
+    assert_eq!(def["operation"], "new_body", "{text}");
+    assert!(read, "{text}");
+    assert_eq!(doc.bodies().len(), 1, "{text}");
 }

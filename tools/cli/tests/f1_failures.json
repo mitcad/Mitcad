@@ -46,7 +46,7 @@
   {"cmd": "add_feature", "def": {"type": "revolve",
     "profiles": [{"sketch": "F10", "region": "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}],
     "axis": "y", "extent": {"type": "full"}, "operation": "new_body"}},
-  {"expect": {"feature": "Revolve2", "status": "error", "error_contains": "crosses the revolve axis"}},
+  {"expect": {"feature": "Revolve2", "status": "error", "error_contains": "crosses the revolve axis: it reaches 5 mm past it"}},
   {"cmd": "add_feature", "def": {"type": "construction_axis",
     "definition": {"type": "fixed", "origin": [-20, 0, 0], "direction": [0, 1, 0]}}},
   {"cmd": "add_feature", "def": {"type": "revolve",

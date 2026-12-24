@@ -37,7 +37,7 @@ printf 'isocp.shx;romans.shx\n' > "$work/drafting-fonts.txt"
 export MITCAD_DRAFTING_DXF=$work/fonts.dxf
 export MITCAD_DRAFTING_FONTS=$work/fonts
 export MITCAD_DRAFTING_FONT_MAP=$work/drafting-fonts.txt
-MITCAD_TEST_INPUT=$here/ui-scripts/drafting-fonts.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$here/ui-scripts/drafting-fonts.mitcad-ui \
   ui_run_app drafting-fonts --ui=qt --no-recovery --no-mcp --open "$work/drafting.mitcad"
 ui_expect_log '^Drafting fonts: 4 of 5 substituted, 1 missing$' 'the drawing reported its fonts substituted or not found'
 ui_expect_log '^Font substitutions opened: ' "the warning's row opened Font Substitutions"

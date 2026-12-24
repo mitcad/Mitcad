@@ -46,7 +46,7 @@ sed "s|LIBRARY_URL|$lib|g" "$here/ui-scripts/build-lines.json" > "$work/design.j
 "$cli" run "$work/design.json" --save "$work/build-lines.mitcad" > "$work/cli.log" 2>&1 ||
   { cat "$work/cli.log"; ui_fail 'mitcad-cli: the design'; }
 
-export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=100
+export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/build-lines.mitcad-ui
 ui_start_display
 ui_start_app --ui=qt --no-mcp --no-native-dialogs --open "$work/build-lines.mitcad"

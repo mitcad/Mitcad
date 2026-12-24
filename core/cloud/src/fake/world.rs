@@ -14,12 +14,21 @@ mod tutorials;
 mod libraries;
 // Open from the Community without an account or a fork (mitcad#2983).
 mod community_open;
+// Projects with instructions for AI assistants (mitcad#6100).
+mod instructions;
+// Settings profiles (mitcad#1959).
+mod sync;
+// Trial versions' channel (mitcad#5973).
+mod trials;
 
 pub use activity::seeded_activity;
 pub use community::{seeded_community, seeded_links};
 pub use feedback::seeded_feedback;
-pub use libraries::{seeded_libraries, seeded_library_versions};
+pub use instructions::seeded_instructions;
+pub use libraries::{seeded_libraries, seeded_library_versions, seeded_subscriber_libraries};
 pub use spaces::{seeded_groups, seeded_groups_pro};
+pub use sync::{seeded_sync, seeded_sync_second};
+pub use trials::seeded_trials;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Write;
@@ -143,6 +152,10 @@ pub struct World {
     access: BTreeMap<String, (String, u64)>,
     /// Refresh token → (account, used).
     refresh: BTreeMap<String, (String, bool)>,
+    /// Access and refresh tokens → the sign-in they come from (the
+    /// service's token family), which a computer of settings sync is tied
+    /// to.
+    families: BTreeMap<String, String>,
     tickets: BTreeMap<String, String>,
     listeners: Vec<Listener>,
     next: u64,
@@ -173,6 +186,8 @@ pub struct World {
     pub plans: BTreeMap<String, String>,
     /// The accounts' activity feeds (mitcad#2347).
     pub activity: activity::ActivityWorld,
+    /// The trial channel (mitcad#5973).
+    pub trials: trials::TrialWorld,
     /// What was deleted, each delete with everything that went with it,
     /// until `restoreResource` takes it back (mitcad-cloud#48, mitcad#2386).
     pub trash: Vec<spaces::Trashed>,
@@ -189,6 +204,9 @@ pub struct World {
     /// The Community library: the curated tree, the libraries and their
     /// versions in review (mitcad#2776, the service's mitcad-cloud#89).
     pub libraries: libraries::LibraryWorld,
+    /// Settings profiles and computers (mitcad#1959, the service's
+    /// mitcad-cloud#10).
+    pub sync: sync::SyncWorld,
 }
 
 /// What sets a rule off: an account's own `nth` version of a file (the
@@ -244,6 +262,7 @@ impl World {
             codes: BTreeMap::new(),
             access: BTreeMap::new(),
             refresh: BTreeMap::new(),
+            families: BTreeMap::new(),
             tickets: BTreeMap::new(),
             listeners: Vec::new(),
             next: 0,
@@ -258,11 +277,13 @@ impl World {
             descriptions: BTreeMap::new(),
             plans: BTreeMap::new(),
             activity: activity::ActivityWorld::default(),
+            trials: trials::TrialWorld::default(),
             trash: Vec::new(),
             paid_tiers: false,
             tutorials: tutorials::TutorialWorld::default(),
             handoffs: handoffs::HandoffWorld::default(),
             libraries: libraries::LibraryWorld::default(),
+            sync: sync::SyncWorld::default(),
         }
     }
 
@@ -653,6 +674,10 @@ impl World {
         if request.path == "/auth/app-link" {
             return self.app_link_page();
         }
+        // A trial build's file (mitcad#5973).
+        if let Some(token) = request.path.strip_prefix("/downloads/") {
+            return self.trial_download(token);
+        }
         let Some(path) = request.path.strip_prefix("/api/v1/") else {
             return Response::error(404, "not_found", "Not found.", None);
         };
@@ -746,9 +771,12 @@ impl World {
         ))
     }
 
-    fn issue(&mut self, account: &str) -> Response {
+    fn issue(&mut self, account: &str, family: Option<String>) -> Response {
         let access = self.token("at");
         let refresh = self.token("rt");
+        let family = family.unwrap_or_else(|| self.token("family"));
+        self.families.insert(access.clone(), family.clone());
+        self.families.insert(refresh.clone(), family);
         self.access.insert(
             access.clone(),
             (account.to_owned(), now() + self.access_seconds),
@@ -776,7 +804,7 @@ impl World {
                 {
                     return invalid();
                 }
-                self.issue(&code.account)
+                self.issue(&code.account, None)
             }
             Some("refresh_token") => {
                 let token = form.get("refresh_token").cloned().unwrap_or_default();
@@ -784,7 +812,8 @@ impl World {
                     Some((account, used)) if !*used => {
                         *used = true;
                         let account = account.clone();
-                        self.issue(&account)
+                        let family = self.families.get(&token).cloned();
+                        self.issue(&account, family)
                     }
                     Some((account, _)) => {
                         // Reuse revokes the chain (here: every token of
@@ -1320,12 +1349,22 @@ impl World {
             | ("POST", ["resources", _, "restore"]) => self.spaces_api(me, request, parts),
             // The account's activity (mitcad#2347).
             (_, ["activity", ..]) => self.activity_api(me, request, parts),
+            // Settings profiles (mitcad#1959).
+            (_, ["sync", ..]) => self.sync_api(me, request, parts),
+            // A trial version's channel (mitcad#5973).
+            (_, ["app", "channels", ..]) => self.trials_api(me, request, parts),
             // A library sent to the Community library, and the account's
             // libraries (mitcad#2776).
             ("POST", ["projects", project, "library-versions"]) => {
                 self.publish_library_version(me, project, &body)
             }
             ("GET", ["account", "libraries"]) => self.my_libraries(me),
+            // A vote on a component (mitcad#1962).
+            ("PUT", ["libraries", key, "components", component, "vote"]) => {
+                self.vote_component(me, key, component, &body)
+            }
+            // Its subscription to MitCad's libraries (mitcad#6093).
+            ("GET", ["account", "subscription"]) => self.account_subscription(me),
             _ => not_found(),
         }
     }
@@ -1598,9 +1637,16 @@ impl World {
                         let versions = self.versions.get(&r.id).map_or(0, Vec::len);
                         let lock = self.locks.get(&r.id).map(|l| self.name_of(&l.holder));
                         let requests = self.requests.get(&r.id).map_or(0, Vec::len);
+                        // The newest version's content, for a test that a
+                        // working copy's files are as they came (mitcad#6100).
+                        let sha256 = self
+                            .versions
+                            .get(&r.id)
+                            .and_then(|rows| rows.last())
+                            .map(|row| row.content.0.clone());
                         // Its id for the links' tests (mitcad#2403).
                         json!({"path": self.path(&r.id), "name": r.name, "versions": versions,
-                               "lock": lock, "requests": requests, "id": r.id})
+                               "lock": lock, "requests": requests, "id": r.id, "sha256": sha256})
                     })
                     .collect();
                 let projects: Vec<String> = self
@@ -1657,11 +1703,36 @@ impl World {
                 self.tutorials_control(tutorials, &body)
             }
             handoffs if handoffs.starts_with("handoffs") => self.handoffs_control(handoffs),
+            // Settings profiles (mitcad#1959).
+            sync if sync.starts_with("sync") => self.sync_control(sync, &body),
             // The Community library's curator and state (mitcad#2776).
             "library-review" => self.library_review_control(&body),
             "libraries" => self.libraries_control(),
             // The service renders a library's pictures again (mitcad#4684).
             "library-previews" => self.library_previews_control(&body),
+            // Votes refused as the service refuses some (mitcad#1962).
+            "library-votes" => self.library_votes_control(&body),
+            // A library with a test's own design (mitcad#6182).
+            "library-add" => self.library_add_control(&body),
+            // The trial channel (mitcad#5973).
+            trials if trials.starts_with("trials-") => self.trials_control(trials, &body),
+            // An account's library subscription, a version's access level and
+            // a newer version of the Pro library (mitcad#6093).
+            "library-subscription" => self.library_subscription_control(&body),
+            "library-shown" => self.library_shown_control(&body),
+            "library-access" => {
+                let field = |name: &str| body[name].as_str().unwrap_or_default();
+                if !self.set_library_access(field("library"), field("version"), field("access")) {
+                    return Response::error(404, "not_found", "no such version", None);
+                }
+                Response::json(200, &json!({"access": field("access")}))
+            }
+            "precision-pins" => {
+                let version = body["version"].as_str().unwrap_or("1.1.0");
+                let access = body["access"].as_str().unwrap_or("pro");
+                self.add_precision_pins(version, access);
+                self.libraries_control()
+            }
             _ => Response::error(404, "not_found", "no such control", None),
         }
     }

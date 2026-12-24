@@ -8,8 +8,8 @@
 #include "../MainWindow.hpp"
 
 #include <QDebug>
-#include <QTimer>
 
+#include "../framework/InputTurn.hpp"
 #include "DrawingWorkspace.hpp"
 
 namespace mitcad {
@@ -17,7 +17,7 @@ namespace mitcad {
 void MainWindow::connectDraftUndo() {
   connect(m_drawingWorkspace, &drawings::DrawingWorkspace::draftUndoAsked, this, [this](int steps) {
     // After the command line's response: Undo refreshes the drawing.
-    QTimer::singleShot(0, this, [this, steps] {
+    afterEventWhenReadable(*this, this, [this, steps] {
       qDebug().noquote() << QStringLiteral("Drafting undo typed: %1 step(s)").arg(steps);
       for (int i = 0; i < steps; ++i) {
         const int before = undoDepth();
@@ -29,7 +29,7 @@ void MainWindow::connectDraftUndo() {
     });
   });
   connect(m_drawingWorkspace, &drawings::DrawingWorkspace::draftRedoAsked, this, [this] {
-    QTimer::singleShot(0, this, [this] {
+    afterEventWhenReadable(*this, this, [this] {
       qDebug().noquote() << QStringLiteral("Drafting redo typed");
       redo();
     });

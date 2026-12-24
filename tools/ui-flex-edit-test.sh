@@ -225,7 +225,7 @@ if grep -q "^OCCT view event failed:" "$UI_LOG"; then ui_fail "OCCT reported a f
 
 echo "--- 9. Another Flex item's hover text leaves the session's types and end ports"
 ui_stop_app
-export MITCAD_TEST_WORK=$WORK MITCAD_TEST_STEP_MS=100
+export MITCAD_TEST_WORK=$WORK
 export MITCAD_TEST_INPUT=$ROOT/tools/ui-scripts/flex-edit-hover.mitcad-ui
 ui_start_app --ui=qt --no-mcp --open "$FILE"
 for _ in $(seq 1 600); do

@@ -8,16 +8,22 @@
 #   - File › Create Drawing with the ISO template (A3, its block 180 x 36
 #     in the frame's lower right corner, 230,10 to 410,46 on the sheet).
 #   - Edit Title Block from the sheet's context menu: the editor on, its
-#     Grid 5 mm; a line drawn (two clicks), a field added (two corners,
+#     Grid 5 mm; a line drawn (two clicks) and made Thick, Dashed, Pattern
+#     Scale 2 in its panel (mitcad#6007: the scale disabled while it is
+#     Continuous); typed Grid steps (0.05 and 200 refused with the error
+#     border and a message, its sizes with no-break spaces, mitcad#6067;
+#     3 and 0.25 mm taken, a click snapping to each, then 5 mm again); a
+#     field added (two corners,
 #     the second one snapped to the block's top edge, mitcad#4505) and its
 #     Label STOCK and Text {material} typed; Image… with a PNG logo,
 #     placed by two corners; Esc clears the selection (the selected item's
 #     rows push Done out of the panel's part in sight); Done:
-#     edit_drawing_title_block, the title block filled in with the field.
+#     edit_drawing_title_block, the title block filled in with the field
+#     and the line drawn thick and dashed, its dashes twice as long.
 #   - A second sheet (+), then Save as Template… from the first sheet's
 #     tab menu: the template saved to the user's library with its image.
 #   - Create Drawing again with that template: the new drawing's title
-#     block has the field.
+#     block has the field and the styled line.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-drawing-title-block-test.sh [screenshot.png]
@@ -46,20 +52,10 @@ EOF
 # A logo: a PNG of one red pixel.
 base64 -d > "$WORK/logo.png" <<< "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
 
-# The sheet's placement, logged as "Drawing sheet view x0,y0 x1,y1 x2,y2":
-# where the sheet points (0, 0), (100, 0) and (0, 100) mm are in the
-# window. sheet_at x y: the screen position of a sheet point (mm).
-sheet_at() {
-  local view
-  view=$(grep -o "Drawing sheet view [-0-9,]* [-0-9,]* [-0-9,]*" "$UI_LOG" | tail -1)
-  [ -n "$view" ] || ui_fail "the app did not log the drawing's sheet"
-  awk -v view="$view" -v x="$1" -v y="$2" -v wx="$X" -v wy="$Y" -v s="$UI_SCALE" 'BEGIN {
-    split(view, part, " "); split(part[4], o, ","); split(part[5], a, ","); split(part[6], b, ",")
-    px = o[1] + (a[1] - o[1]) * x / 100 + (b[1] - o[1]) * y / 100
-    py = o[2] + (a[2] - o[2]) * x / 100 + (b[2] - o[2]) * y / 100
-    printf "%d %d\n", wx + px * s + 0.5, wy + py * s + 0.5 }'
-}
-sheet_click() { ui_sync; xdotool mousemove $(sheet_at "$1" "$2") click "${3:-1}"; ui_sync; }
+# sheet_click x y [button]: a click at a sheet point (mm), its place from the
+# sheet's exact origin and zoom (ui_sheet_at, mitcad#6207): worked out from
+# whole pixels, the click on the 3 mm grid below fell past the grid's midpoint.
+sheet_click() { ui_sync; xdotool mousemove $(ui_sheet_at "$1" "$2") click "${3:-1}"; ui_sync; }
 
 # settled "logged place": waits until the place logged last for it stays
 # the same over a sync and a short wait (a panel just built is laid out
@@ -102,8 +98,14 @@ no_refusal() {
   return 0
 }
 
+# A window high enough for the panel with a selected field's rows under the
+# revision table's Place (mitcad#6259): the application opens 1280 x 800 on
+# any screen, so the window is made higher too.
+UI_SCREEN_HEIGHT=1100
 ui_start_display
 ui_start_app --open "$FILE" --no-native-dialogs
+ui_step "a high window"                    xdotool windowsize "$UI_WINDOW" $((1280 * UI_SCALE)) $((1060 * UI_SCALE))
+eval "$(xdotool getwindowgeometry --shell "$UI_WINDOW")"
 ui_expect_log "block.mitcad" "the design opened"
 
 echo "--- Create Drawing with the ISO template"
@@ -142,6 +144,66 @@ ui_step "its first end"                    sheet_click 300 30
 ui_expect_new "Title block first point 70,20" "its first end on the grid"
 ui_step "its second end"                   sheet_click 330 30
 ui_expect_new "Title block line added: 70,20 100,20" "the line in the block"
+# Selected, the new line (the ISO block's 12th) shows its Width, Pattern
+# and Pattern Scale (mitcad#6007), Thin and Continuous, the scale off.
+ui_expect_new "Title block line style shown (line 12): thin, continuous, pattern scale 1, scale disabled" \
+  "the line's rows, Pattern Scale disabled while Continuous"
+
+echo "--- The line's Width, Pattern and Pattern Scale"
+ui_mark
+settled "Drawing panel titleBlockLineWidth"
+ui_step "Line Width: Thick"                ui_choose "Drawing panel titleBlockLineWidth" 1
+ui_expect_new "Title block line style (line 12): thick, continuous, pattern scale 1" "the line thick"
+ui_mark
+settled "Drawing panel titleBlockLinePattern"
+ui_step "Line Pattern: Dashed"             ui_choose "Drawing panel titleBlockLinePattern" 1
+ui_expect_new "Title block line style (line 12): thick, dashed, pattern scale 1" "the line dashed"
+ui_mark
+ui_step "Pattern Scale: 2"                 field_text "Drawing panel titleBlockLinePatternScale" "2"
+ui_expect_new "Title block line style (line 12): thick, dashed, pattern scale 2" "its dashes twice as long"
+
+echo "--- A typed Grid step"
+# grid_typed text: the Grid's text (an editable list, mitcad#6007)
+# replaced by the text and sent with Enter.
+grid_typed() {
+  field_text "Drawing panel titleBlockGrid text" "$1"
+}
+# The refusal's message, a no-break space (U+00A0) before each "mm".
+NBSP=$'\xc2\xa0'
+GRID_REFUSED="Status error: A title block's grid step is from 0.1${NBSP}mm to 100${NBSP}mm, or Off."
+ui_mark
+ui_step "Grid: 0.05 typed"                 grid_typed "0.05"
+ui_expect_new "Title block grid step refused: 0.05, error border shown" "0.05 mm refused with the error border"
+ui_expect_new "$GRID_REFUSED" "the message, its sizes with no-break spaces"
+ui_mark
+ui_step "Grid: 200 typed"                  grid_typed "200"
+ui_expect_new "Title block grid step refused: 200, error border shown" "200 mm refused with the error border"
+ui_expect_new "$GRID_REFUSED" "the same message"
+ui_mark
+ui_step "Grid: 3 typed"                    grid_typed "3"
+ui_expect_new "Title block grid: 3 mm" "a 3 mm grid"
+# The Line tool still on: a click lands on the 3 mm grid (block 30.9,
+# 29.2 is 30,30), away from the block's lines and edges.
+ui_mark
+ui_step "a first end at 260.9, 39.2"       sheet_click 260.9 39.2
+ui_expect_new "Title block first point 30,30" "the click on the 3 mm grid"
+ui_step "drop it (Esc)"                    ui_key Escape
+ui_expect_new "Title block Esc: tool line" "the first end dropped"
+ui_mark
+ui_step "Grid: 0.25 typed"                 grid_typed "0.25"
+ui_expect_new "Title block grid: 0.25 mm" "a 0.25 mm grid"
+ui_mark
+ui_step "a first end at 260.9, 39.2"       sheet_click 260.9 39.2
+ui_expect_new "Title block first point " "the click on the 0.25 mm grid"
+POINT=$(grep -o "Title block first point [-0-9.,]*" "$UI_LOG" | tail -1 | awk '{print $5}')
+awk -v p="$POINT" 'BEGIN { split(p, v, ","); for (i = 1; i <= 2; i++) { q = v[i] * 4; if (q != int(q)) exit 1 } }' ||
+  ui_fail "the click is off the 0.25 mm grid: $POINT"
+echo "ok   $POINT is on the 0.25 mm grid"
+ui_step "drop it (Esc)"                    ui_key Escape
+ui_expect_new "Title block Esc: tool line" "the first end dropped"
+ui_mark
+ui_step "Grid: 5 typed (as before)"        grid_typed "5"
+ui_expect_new "Title block grid: 5 mm" "the 5 mm grid again"
 
 echo "--- A field of the material"
 ui_mark
@@ -184,6 +246,12 @@ ui_expect_new "Drawing title block (iso): " "the title block drawn again"
 grep -F "Drawing title block (iso): " "$UI_LOG" | tail -1 | grep -qF "STOCK=" ||
   ui_fail "the title block has no STOCK field: $(grep -F "Drawing title block (iso): " "$UI_LOG" | tail -1)"
 echo "ok   the title block has the field"
+# The line's style sent and drawn on the sheet (mitcad#6007): the model's
+# thick dashed pen, its dashes twice as long; the ISO block's 11 lines
+# thin as before.
+grep -F '"cmd":"edit_drawing_title_block"' "$UI_LOG" | tail -1 | grep -qF '"pattern_scale":2' ||
+  ui_fail "the block was sent without the line's Pattern Scale"
+ui_expect_new "Drawing title block lines (iso): 11 thin, styled: dashed_thick scale 2" "the line thick and dashed on the sheet"
 no_refusal
 
 echo "--- Save as Template"
@@ -204,7 +272,8 @@ SAVED=$MITCAD_PRINT_LIBRARY_DIR/drawing-templates/company-logo.json
 [ -f "$SAVED" ] || ui_fail "no $SAVED"
 grep -q '"images"' "$SAVED" || ui_fail "the saved template has no image"
 grep -q '"STOCK"' "$SAVED" || ui_fail "the saved template has no STOCK field"
-echo "ok   the template file has the field and the logo"
+grep -q '"pattern_scale"' "$SAVED" || ui_fail "the saved template has no line with its Pattern Scale"
+echo "ok   the template file has the field, the logo and the styled line"
 no_refusal
 
 echo "--- A new drawing with the template"
@@ -222,6 +291,8 @@ ui_expect_new "Drawing title block (user:company-logo): " "its title block from 
 grep -F "Drawing title block (user:company-logo): " "$UI_LOG" | tail -1 | grep -qF "STOCK=" ||
   ui_fail "the new drawing's title block has no STOCK field"
 echo "ok   the new drawing's title block has the field"
+ui_expect_new "Drawing title block lines (user:company-logo): 11 thin, styled: dashed_thick scale 2" \
+  "the template's styled line in the new drawing"
 no_refusal
 
 [ -n "$SHOT" ] && ui_capture "$SHOT"

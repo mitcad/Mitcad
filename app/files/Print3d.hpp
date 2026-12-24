@@ -127,6 +127,9 @@ struct PrintSettings {
   // Use the Open Slicer Window (mitcad#1162): a send of a design whose
   // slicer MitCad started is still open goes to that window.
   bool reuseWindow = true;
+  // Merge into One Part (mitcad#5564): the bodies sent as one part, their
+  // solids joined in the file only. Off until turned on.
+  bool mergeOnePart = false;
 
   static PrintSettings load();
   void save() const;
@@ -366,5 +369,11 @@ private:
 QComboBox* slicerComboBox(const QVector<Slicer>& found, const Slicer& current, const QString& noneLabel,
                           QWidget* parent);
 Slicer slicerOf(const QComboBox* combo);
+// The slicers found, into a combo box slicerComboBox made before they were
+// looked for (mitcad#5518): listed as slicerComboBox lists them, the
+// programs chosen by hand meanwhile after them, the first entry named
+// `noneLabel`; the choice stays and no change is told.
+void setFoundSlicers(QComboBox* combo, const QVector<Slicer>& found, const Slicer& current,
+                     const QString& noneLabel);
 
 } // namespace mitcad

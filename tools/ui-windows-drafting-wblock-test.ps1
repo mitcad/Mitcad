@@ -35,6 +35,7 @@ if ($null -ne $exitCode -and "$exitCode" -ne '' -and $exitCode -ne 0) {
   Ui-Fail "drafting Write Block driver failed (exit code $exitCode)"
 }
 Ui-ExpectLog 'Write Block started from the Drawing tab: D1' "the Drawing tab's entry started the command"
+Ui-ExpectLog 'Drafting input goes on: the model is idle' 'an answer given while a job holds the model waits for it (mitcad#6114)'
 Ui-ExpectLog 'Wrote piece.dxf, and the objects are now the block piece' 'the objects were written and converted to a block'
 Ui-ExpectLog 'TestDriver model command: drafting_bind_xref' 'the written file was inserted into another drawing'
 Ui-ExpectLog 'TestDriver: done' 'the inserted block holds the objects'

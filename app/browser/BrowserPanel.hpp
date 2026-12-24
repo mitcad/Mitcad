@@ -25,6 +25,7 @@
 #include "DocumentSnapshot.hpp"
 #include "SketchCurveRows.hpp"
 
+class QRegularExpression;
 class QScrollBar;
 class QTimer;
 class QTreeWidgetItem;
@@ -165,6 +166,13 @@ struct BrowserNode {
     // own Body, Sketch or Datum rows, whose `constructionSet` names the
     // set, moved there from their usual folders.
     ConstructionSet,
+    // Simulation studies (mitcad#1335): the root's Simulation Studies
+    // folder, a row per study (uid and name its name) and under it a row
+    // per support and load (uid and name the item's name, `feature` the
+    // study's, featureType `support` or `load`).
+    SimulationStudies,
+    SimulationStudy,
+    SimulationItem,
     // A component's variants (mitcad#2691, BrowserVariants.hpp): the
     // occurrences of a component inserted with options whose source keeps
     // values per occurrence, and those of its variants (the same source and
@@ -407,6 +415,14 @@ public:
   // Takes effect at the next rebuild; logged "Browser used sketches under
   // their features: on" when it changes.
   void setConsumeSketches(bool on);
+  // While the active command input takes another component's origin
+  // (mitcad#6000, InputDef::takesOtherOrigins: the joint family's origins),
+  // the root's Origin folder rows are selectable and not greyed also while
+  // another component's origin is drawn elsewhere (rootOriginAside), so
+  // that the assembly's own origin can be a side. Applied in place; logged
+  // "Browser root origin rows: selectable for the input" and "...: set
+  // aside" when it changes while the root's origin is set aside.
+  void setOtherOriginsTaken(bool on);
   // The curves listed under the sketches' rows (mitcad#1978), by sketch
   // uid: while a command's active input takes sketch curves, each sketch's
   // rows (in its folder, under its features, in every occurrence) get a
@@ -487,6 +503,11 @@ public:
   // Whether a row's eye shows its item as shown: its light bulb on, not
   // left out by Isolate, not hidden with an occurrence above it.
   static bool eyeShown(const BrowserNode& node);
+  // The simulation study whose results the view shows (mitcad#5924), empty
+  // for none: its row's eye on, every other study's off; kept for the
+  // rebuilds, the rows there are changed now. Logged when it changes:
+  // "Browser study eyes: Static1 on" ("none on").
+  void setSimulationResultsShown(const QString& study);
   // The eye swipe (mitcad#5167): the row of a key eyeSwipePassed gives, as
   // it is now (an invalid node when it has none), and a row's eye drawn on
   // or off before its change runs (the swipe during a command's panel, which
@@ -520,6 +541,12 @@ public:
   // there is one.
   bool revealFeatureAt(const QString& feature, const QString& occurrence);
   bool hasFeatureRows(const QString& feature, const QString& occurrence) const;
+  // For the UI tests (mitcad#6351): scrolls to the first row whose place
+  // logLayout would log as a line that matches (its name, "Browser <path>
+  // at x,y", or its eye, radio button, arrow or badge) and that is not in
+  // sight, as logLayout says; false when there is none, or when a row in
+  // sight matches. A row in a folded folder stays there.
+  bool scrollToPlace(const QRegularExpression& line);
   // The item's own row as revealItem finds it (not a selection set's link
   // to it), the first of several; an invalid node when it has none
   // (Hide/Show of one item, mitcad#2356).
@@ -872,10 +899,10 @@ signals:
   // The eye swipe (mitcad#5167, GitHub mitcad/Mitcad#1700): a press on an
   // eye (eyeClicked, its row toggled as a click) that moves past the drag
   // distance starts it, with the row as it was before the press (and its
-  // key, as nodeOfKey takes it); then each
-  // further row with an eye the pointer passes, up or down, each once (its
-  // key: nodeOfKey); the release ends it, Esc during it cancels it. A swipe
-  // selects nothing.
+  // key, as nodeOfKey takes it); then each further row with an eye the
+  // pointer passes, up or down, that is of the first row's type under the
+  // same parent row (mitcad#6255), each once (its key: nodeOfKey); the
+  // release ends it, Esc during it cancels it. A swipe selects nothing.
   void eyeSwipeStarted(const mitcad::BrowserNode& first, const QString& key);
   void eyeSwipePassed(const QString& key);
   void eyeSwipeEnded(bool cancelled);
@@ -941,6 +968,11 @@ signals:
   // changed.
   void camOperationDropped(const mitcad::BrowserNode& source, const mitcad::BrowserNode& target);
   void camOperationSelected(int operation);
+  // The simulation study whose row, or a row of whose supports, loads or
+  // other items, is selected first after the rows' selection changed
+  // (mitcad#5712: its type's tab in the Simulate workspace); not sent when
+  // no such row is selected.
+  void simulationStudySelected(const QString& study);
   // Body or component rows dragged and let go where they may go
   // (mitcad#2103, dropFor): `sources` the rows dragged (the selected rows
   // of the pressed row's kind when it is one of them, else that row), in
@@ -1017,6 +1049,10 @@ private:
   // A sheet-metal body's rules and Flat Pattern under its row (mitcad#210).
   void addSheetRows(QTreeWidgetItem* bodyRow, const DocumentSnapshot& snapshot, const BrowserNode& body,
                     bool shown);
+  // A body's Infill Zones under its row (mitcad#6068): the feature's row,
+  // edited, renamed and deleted as the timeline's.
+  void addInfillRows(QTreeWidgetItem* bodyRow, const DocumentSnapshot& snapshot, const BrowserNode& body,
+                     bool shown);
   // A constraint set's rows under its row (mitcad#148).
   void addConstraintRows(const DocumentSnapshot& snapshot, const DocumentSnapshot::Feature& feature,
                          QTreeWidgetItem* parent, bool shown);
@@ -1185,6 +1221,11 @@ private:
   // The CAM rows' states as last logged ("Browser CAM: …", mitcad#1013).
   QString m_loggedCam;
   QString m_loggedCamProfiles; // "Browser CAM points profiles: …" (mitcad#2767)
+  QString m_loggedSimulation;
+  // setSimulationResultsShown's study and its line as last logged (mitcad#5924).
+  QString m_simulationResultsShown;
+  QString m_loggedStudyEyes;
+  QString m_loggedSimulationMaterials; // "Browser simulation materials: …" (mitcad#5925)
   QString m_loggedCamPatterns; // "Browser CAM patterns: …" (PT2), once there are some
   QString m_loggedCamErrors;
   QString m_loggedCamCrib;   // "Browser CAM error rows: …" (mitcad#2891)
@@ -1213,6 +1254,8 @@ private:
   // A component other than the root active (mitcad#3322): the root's
   // origin rows greyed and not selectable, as last rebuilt.
   bool m_rootOriginAside = false;
+  bool m_otherOriginsTaken = false; // setOtherOriginsTaken (mitcad#6000)
+  QString m_rootOriginName;         // the root component's name, as last rebuilt
   // The origin's rows greyed by its light bulb or View › Show.
   void styleOriginRows(QTreeWidgetItem* folder);
   QString m_logged;

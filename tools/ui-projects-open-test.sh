@@ -46,7 +46,7 @@ done
 }
 echo "ok   Alpha, Beta, Shelf and loose.mitcad are made"
 
-export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=100
+export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/projects-open.mitcad-ui
 ui_start_display
 ui_start_app --ui=qt --no-mcp --open "$work/Alpha/base.mitcad"

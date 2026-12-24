@@ -62,6 +62,18 @@ QStringList selectionCreateCommands(const Selection& selection, const std::funct
 // Whether the command is enabled is the caller's.
 bool takesWholeSelection(const CommandDef& def, const Selection& selection);
 
+// The Simulate workspace's row (mitcad#5947), titled "Add to study": the
+// commands of the shown study type's tab (`kind`: "static", "thermal",
+// "thermal_stress", ...) the row tries for a selection, in its order.
+// Faces: Temperature, Convection, Radiation, Heat Flux on Thermal; Fixed,
+// Force, Pressure, Frictionless on the others. Bodies: Material, Heat
+// Generation, Radiation on Thermal; Material on the others. Edges and
+// vertices: the commands that take them. Empty for an empty or mixed
+// selection. selectionCreateCommands' `fits` then picks the ones shown.
+QStringList simulationCreateCandidates(const Selection& selection, const QString& kind);
+QStringList simulationCreateCommands(const Selection& selection, const QString& kind,
+                                     const std::function<bool(const QString& id)>& fits);
+
 // The row's log line text: "Extrude | Revolve | Sweep", or "none".
 QString selectionCreateLogText(const QStringList& names);
 
@@ -129,6 +141,10 @@ public:
   // of the group box's frame and title, as AutoselectPanel's. The panel
   // takes it.
   void setSectionTitle(QWidget* title);
+  // The row's title, also once a section title has it (mitcad#5947: the
+  // Create row is "Add to study" in the Simulate workspace).
+  void setRowTitle(const QString& title);
+  QString rowTitle() const { return m_rowTitle; }
   // A name on one or two lines, as the button shows it: a name of several
   // words is broken at the space nearest its middle.
   static QString buttonText(const QString& name);
@@ -159,6 +175,8 @@ private:
   // tells its height for a width; the panel moves nothing on a resize.
   SelectionTileLayout* m_tiles = nullptr;
   bool m_section = false; // setSectionTitle: no frame of its own
+  QWidget* m_sectionTitle = nullptr;
+  QString m_rowTitle;
 };
 
 } // namespace mitcad

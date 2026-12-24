@@ -1,0 +1,61 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "Deburr on the geometry kernel: an 80 x 50 x 20 block whose top falls by 20 degrees from x = 40 on (F2), a 14 mm hole through its level part at (20, 30) (F3) and a 6 mm one at (20, 12) (F4)."},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": {"type": "origin", "plane": "xy"},
+    "corner": [0, 0], "length": 80, "width": 50, "height": 20, "operation": "new_body"}},
+  {"cmd": "add_feature", "def": {"type": "box",
+    "plane": {"type": "fixed", "origin": [40, -1, 20], "normal": [0.3420201433256687, 0, 0.9396926207859084],
+              "x_axis": [0.9396926207859084, 0, -0.3420201433256687]},
+    "corner": [0, 0], "length": 60, "width": 52, "height": 30, "operation": "cut", "participants": ["F1.b0"]}},
+  {"cmd": "add_feature", "def": {"type": "cylinder",
+    "plane": {"type": "fixed", "origin": [0, 0, -1], "normal": [0, 0, 1], "x_axis": [1, 0, 0]},
+    "center": [20, 30], "diameter": 14, "height": 22, "operation": "cut", "participants": ["F1.b0"]}},
+  {"cmd": "add_feature", "def": {"type": "cylinder",
+    "plane": {"type": "fixed", "origin": [0, 0, -1], "normal": [0, 0, 1], "x_axis": [1, 0, 0]},
+    "center": [20, 12], "diameter": 6, "height": 22, "operation": "cut", "participants": ["F1.b0"]}},
+  {"cmd": "cam_machine_put", "machine": {
+    "id": "mill",
+    "machine": {
+      "name": "Mill",
+      "controller": "linuxcnc",
+      "travel": {"min": [0, 0, -200], "max": [600, 400, 0]},
+      "spindle": {"min_rpm": 100, "max_rpm": 12000, "spin_up_seconds": 1, "nose_diameter": 50, "nose_length": 80},
+      "max_feed": 5000,
+      "rapid_feed": 6000,
+      "tool_changer": {"kind": "manual"}
+    },
+    "tools": {"tools": [
+      {"number": 1, "name": "10 mm flat end mill", "shape": {"kind": "flat"}, "diameter": 10,
+       "flute_length": 30, "length": 45, "cutting": {"spindle_rpm": 6000, "feed": 900, "plunge_feed": 200}},
+      {"number": 2, "name": "6 mm 90 degree chamfer mill", "shape": {"kind": "chamfer", "angle": 90, "tip_diameter": 0},
+       "diameter": 6, "flute_length": 3, "length": 45, "cutting": {"spindle_rpm": 9000, "feed": 900, "plunge_feed": 200}},
+      {"number": 3, "name": "6 mm ball end mill", "shape": {"kind": "ball"}, "diameter": 6,
+       "flute_length": 12, "length": 45, "cutting": {"spindle_rpm": 9000, "feed": 900, "plunge_feed": 200}}
+    ]}
+  }},
+  {"cmd": "cam_setup_add", "setup": {"machine": "mill"}},
+
+  {"comment": "Every sharp edge: the block's rim down the ramp, both holes."},
+  {"cmd": "cam_operation_add", "setup": 1, "operation": {"kind": {"type": "deburr"}, "tool": 2, "inputs": []}},
+  {"expect": {"query": {"query": "cam_operation_auto", "setup": 1, "operation": 2},
+    "result": {"values": {"deburr_width": {"value": 0.5, "source": "default"},
+                          "deburr_tip_offset": {"value": 0.5, "source": "sharp_tip"},
+                          "deburr_min_angle": {"value": 40, "source": "default"},
+                          "deburr_clearance": {"value": 1, "source": "default"}}}}},
+  {"comment": "Without the holes up to 10 mm; the outside alone, 0.8 mm wide in two passes."},
+  {"cmd": "cam_operation_add", "setup": 1, "operation": {
+    "kind": {"type": "deburr", "exclude_holes": {}}, "tool": 2, "inputs": []}},
+  {"cmd": "cam_operation_add", "setup": 1, "operation": {
+    "kind": {"type": "deburr", "only": "outside", "width": 0.8, "passes": 2}, "tool": 2, "inputs": []}},
+  {"comment": "With a ball end mill, which has no Tip Offset: the edge across the ramp's top too, its faces turning 20 degrees."},
+  {"cmd": "cam_operation_add", "setup": 1, "operation": {
+    "kind": {"type": "deburr", "min_angle": 15}, "tool": 3, "inputs": []}},
+  {"expect": {"query": {"query": "cam_operation_auto", "setup": 1, "operation": 5},
+    "result": {"values": {"deburr_tip_offset": {"value": 0, "source": "ball"}}}}},
+  {"cmd": "cam_generate", "setup": 1},
+  {"expect": {"query": {"query": "cam_operations", "setup": 1},
+    "result": {"operations": [{"name": "Deburr 1", "state": "up_to_date"}, {"name": "Deburr 2", "state": "up_to_date"},
+      {"name": "Deburr 3", "state": "up_to_date"}, {"name": "Deburr 4", "state": "up_to_date"}]}}},
+  {"expect": {"query": {"query": "cam_simulate", "setup": 1, "resolution": 0.25},
+    "result": {"rapid_cuts": []}}}
+]

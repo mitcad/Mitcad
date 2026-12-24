@@ -29,9 +29,14 @@ its shape, library_previews.part_axis), `appearance` its surface (a finish
 of library_previews.FINISHES, a library appearance id or a definition;
 default: the design's own).
 
+`library_version` (optional, mitcad#6271) is the version of the library
+that the folder is on its own; built alone into a library folder, it is
+written into the manifest. Its notes are the folder's CHANGES.md.
+
 For each design the script is run on a new design (`run --save`), every
 feature of the result must be computed without an error, and so must the
-design in each of its configuration rows (unless --no-rows). Its
+design in each of its configuration rows (unless --no-rows; the rows
+applied in turn on the design opened once, check_design). Its
 manifest entry is made by `mitcad-cli library add` in a library of the
 work folder, so that the mount frames are listed as the application
 lists them, and copied with the design and its preview into --out; the
@@ -51,6 +56,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import library_previews as previews  # noqa: E402
 import library_keep  # noqa: E402
+import library_manifest  # noqa: E402
 
 # The entry's fields `library add` takes as options; the others are
 # copied into the entry after it.
@@ -104,27 +110,45 @@ def failed(report):
             if isinstance(f, dict) and f.get("status") == "error"]
 
 
+def no_failed_feature():
+    """The expectation that no feature of the timeline failed (as `failed`
+    reads a report), with the timeline in the message when it fails."""
+    return {"expect": {"query": {"query": "timeline"}, "at": "features", "none": {"status": "error"},
+                       "explain": [{"query": "timeline"}]}}
+
+
 def check_design(cli, design, scratch, rows=True):
-    """Every feature of the design computed, in each configuration row too."""
-    report = json.loads(run([cli, "info", design, "--json"], f"mitcad-cli info {design}"))
-    problems = failed(report)
-    if problems:
-        raise DesignError(f"{os.path.basename(design)}: " + "; ".join(problems))
+    """Every feature of the design computed, in each configuration row too.
+
+    One `mitcad-cli run` on the design opened once (mitcad#5994: a process
+    per row opened and recomputed the design again for each): the design
+    as saved is checked first, then each row is applied in turn and
+    checked. A row is so applied after the row before it, not on a design
+    freshly opened: the switch from that row is what is computed."""
     if not rows:
+        report = json.loads(run([cli, "info", design, "--json"], f"mitcad-cli info {design}"))
+        problems = failed(report)
+        if problems:
+            raise DesignError(f"{os.path.basename(design)}: " + "; ".join(problems))
         return 0
     table = read_json(design, design).get("configurations") or {}
     names = [row.get("name") for row in table.get("rows") or [] if isinstance(row, dict) and row.get("name")]
+    steps = [{"comment": "the design as saved"}, no_failed_feature()]
     for name in names:
-        script = os.path.join(scratch, "row.json")
-        write_json(script, [{"cmd": "apply_configuration", "name": name}])
-        out = run([cli, "run", script, "--open", design, "--json"], f"row {name} of {os.path.basename(design)}")
-        try:
-            row_report = json.loads(out)
-        except ValueError:
-            row_report = {}
-        problems = failed(row_report)
-        if problems:
-            raise DesignError(f"{os.path.basename(design)}, row {name}: " + "; ".join(problems))
+        steps += [{"comment": f"configuration row {name}"}, {"cmd": "apply_configuration", "name": name},
+                  no_failed_feature()]
+    script = os.path.join(scratch, "rows.json")
+    write_json(script, steps)
+    out = run([cli, "run", script, "--open", design, "--json"],
+              f"{os.path.basename(design)} as saved and in its rows {', '.join(names) or '(none)'}, in turn")
+    try:
+        report = json.loads(out)
+    except ValueError:
+        report = {}
+    problems = failed(report)
+    if problems:
+        raise DesignError(f"{os.path.basename(design)}, row {names[-1] if names else '(none)'}: "
+                          + "; ".join(problems))
     return len(names)
 
 
@@ -225,7 +249,10 @@ def build(cli, folder, out, work, render_worker=None, render=True, rows=True):
     for category in spec.get("categories") or []:
         if category.get("id") not in known:
             manifest.setdefault("categories", []).append(category)
-    write_json(manifest_path, manifest)
+    try:
+        library_manifest.write_manifest(manifest_path, manifest, ensure_ascii=False)
+    except library_manifest.ManifestError as e:
+        raise DesignError(str(e)) from e
     sources = ""
     if spec.get("sources"):
         try:
@@ -234,6 +261,18 @@ def build(cli, folder, out, work, render_worker=None, render=True, rows=True):
         except OSError as e:
             raise DesignError(f"{folder}: its sources cannot be read: {e}")
     return added, sources
+
+
+def set_library_version(folder, out):
+    """The folder's `library_version` into the manifest in `out`, when it
+    names one."""
+    version = read_json(os.path.join(folder, "designs.json"), f"{folder}/designs.json").get("library_version")
+    if version:
+        path = os.path.join(out, "mitcad-library.json")
+        manifest = read_json(path, "the library's manifest")
+        manifest["library_version"] = version
+        write_json(path, manifest)
+        print(f"library version {version}")
 
 
 def main():
@@ -253,9 +292,12 @@ def main():
     cli = os.path.abspath(args.cli) if os.path.exists(args.cli) else args.cli
     worker = os.path.abspath(args.render_worker) if args.render_worker else None
     try:
-        for folder in [os.path.abspath(f) for f in args.designs] or folders(HERE):
+        chosen = [os.path.abspath(f) for f in args.designs] or folders(HERE)
+        for folder in chosen:
             added, _ = build(cli, folder, out, work, worker, not args.no_render, not args.no_rows)
             print(f"{os.path.basename(folder)}: {', '.join(added)}")
+        if len(chosen) == 1:
+            set_library_version(chosen[0], out)
     except DesignError as e:
         sys.exit(f"script_designs: {e}")
 

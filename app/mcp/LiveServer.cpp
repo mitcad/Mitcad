@@ -28,6 +28,7 @@
 #include <QUuid>
 
 #include "MainWindow.hpp"
+#include "agent/AgentContent.hpp"
 #include "cloud/CloudConsent.hpp"
 #include "WindowManager.hpp"
 #include "framework/Ribbon.hpp"
@@ -94,6 +95,9 @@ struct LiveServer::State {
     // The comments this session was last given (mitcad#1119).
     QByteArray commentsGiven;
     QString commentsDocument;
+    // What it may read of the open designs' AI assistant content, as last
+    // given (mitcad#5776).
+    QByteArray disclosureGiven;
     // The guide step's state this session was last given (mitcad#2012).
     QByteArray guideGiven;
     // The camera resource this session was last given and of which design
@@ -166,6 +170,54 @@ struct LiveServer::State {
     return client.chatWindow ? client.chatWindow->chatGate() : nullptr;
   }
 
+  // AI assistant content (mitcad#5776): what every open design may
+  // disclose, as its window says now.
+  QJsonArray disclosures() const {
+    QJsonArray documents;
+    if (manager) {
+      for (MainWindow* window : manager->windows()) {
+        if (window != nullptr && !window->mcpDocumentId().isEmpty()) documents.append(window->agentDisclosure());
+      }
+    }
+    return documents;
+  }
+
+  // The design a client's calls and resources go to now.
+  MainWindow* targetOf(const Client& client) const {
+    return !client.document.isEmpty() && manager ? manager->windowForDocument(client.document)
+                                                 : documentWindow(client);
+  }
+
+  // A client's session told what it may disclose (mitcad#5776): every open
+  // design's approvals and instructions, `target` the design it uses; the
+  // notifications of the resources that changed for it written.
+  void giveDisclosure(Client& client, MainWindow* target, const QJsonArray& documents) {
+    const QJsonObject state{{QStringLiteral("current"), target ? QJsonValue(target->mcpDocumentId()) : QJsonValue()},
+                            {QStringLiteral("documents"), documents}};
+    const QByteArray text = QJsonDocument(state).toJson(QJsonDocument::Compact);
+    if (client.disclosureGiven == text) return;
+    try {
+      const std::string notes(client.session->set_mcp_disclosure(rust::Str(text.constData(), size_t(text.size()))));
+      client.disclosureGiven = text;
+      for (const QByteArray& note : QByteArray::fromStdString(notes).split('\n')) {
+        if (!note.isEmpty()) write(client, note + '\n');
+      }
+    } catch (const std::exception& failure) {
+      qWarning().noquote() << QStringLiteral("MCP: AI assistant content not given to a client: %1")
+                                  .arg(QString::fromUtf8(failure.what()));
+    }
+  }
+
+  // An approval, a revocation or a disabled scope changed: every client
+  // hears of it now, not after the next change of a design.
+  void giveDisclosures() {
+    const QJsonArray documents = disclosures();
+    for (const auto& client : clients) {
+      if (!client->authenticated || !connected(*client)) continue;
+      giveDisclosure(*client, targetOf(*client), documents);
+    }
+  }
+
   void refreshComments() {
     bool pending = false;
     // Replaced and closed designs must not retain an unbounded comments cache.
@@ -173,13 +225,16 @@ struct LiveServer::State {
       if (!manager || !manager->windowForDocument(i.key())) i = comments.erase(i);
       else ++i;
     }
+    const QJsonArray documents = disclosures();
     for (const auto& client : clients) {
       if (!client->authenticated || !connected(*client)) continue;
       // The working context (mitcad#4989), busy or not: the window's tab and
       // sketch, not the model's.
       giveContext(*client, contextWindow(*client));
-      MainWindow* target = !client->document.isEmpty() && manager
-                               ? manager->windowForDocument(client->document) : documentWindow(*client);
+      MainWindow* target = targetOf(*client);
+      // What it may read of AI assistant content (mitcad#5776), before the
+      // comments themselves.
+      giveDisclosure(*client, target, documents);
       if (!target) {
         giveComments(*client, client->document, QJsonDocument(QJsonObject{{QStringLiteral("comments"), QJsonArray{}},
             {QStringLiteral("open"), 0}, {QStringLiteral("document"), client->document},
@@ -506,6 +561,9 @@ struct LiveServer::State {
   // A tool's result back to the client, through the session's pending
   // request.
   void finishTool(Client& client, const QJsonObject& value, bool error) {
+    // The approvals as they are now (mitcad#5776): an answer asked before a
+    // revocation is checked against it when it is delivered.
+    giveDisclosure(client, targetOf(client), disclosures());
     try {
       const QByteArray result = QJsonDocument(value).toJson(QJsonDocument::Compact);
       const std::string response(client.session->finish_mcp(rust::Str(result.constData(), size_t(result.size())), error));
@@ -1021,6 +1079,10 @@ LiveServer::LiveServer(WindowManager* manager, QObject* parent)
     m_state->updateAgents();
   });
   connect(manager, &WindowManager::windowsChanged, this, [this] { m_state->scheduleComments(0); m_state->updateAgents(); });
+  // The user approved, revoked or disabled AI assistant content
+  // (mitcad#5776): every connection hears of it at once.
+  connect(&agent::AgentContent::instance(), &agent::AgentContent::changed, this,
+          [this] { m_state->giveDisclosures(); });
   connect(manager, &WindowManager::activeWindowChanged, this, [this] {
     // Unbound external clients follow focus; chat clients remain document-bound.
     for (const auto& client : m_state->clients) if (client->chat.isEmpty()) client->document.clear();

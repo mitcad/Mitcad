@@ -125,7 +125,10 @@ impl ThreadConversionDef {
     /// hole or shaft of the size, its minor or major diameter written
     /// rounded), that cylinder exactly: those faces then lie on the plain
     /// face and stay as they are, and no sliver of a flank a fraction of a
-    /// micrometre wide is left between them and it.
+    /// micrometre wide is left between them and it. Without such a face of
+    /// the thread's own, a face of the body on such a cylinder (the plain
+    /// stretch of the bore or shaft beside the thread, mitcad#5978) gives
+    /// it, so the plain face continues that stretch without a step.
     fn plain_cylinder(
         &self,
         geometries: &[(Vec<String>, SurfaceGeometry)],
@@ -136,10 +139,19 @@ impl ThreadConversionDef {
             let off = sub(point, origin);
             norm(sub(off, scale(along, dot(off, along))))
         };
-        for (names, surface) in geometries {
-            if !names.iter().any(|n| own.contains(whole(n))) {
-                continue;
-            }
+        // The thread's own faces first, then the plain bore or shaft beside
+        // it (mitcad#5978: a stretch of it past the thread, which stays as
+        // it is and which the plain face then continues).
+        let mut ordered: Vec<&(Vec<String>, SurfaceGeometry)> = geometries
+            .iter()
+            .filter(|(names, _)| names.iter().any(|n| own.contains(whole(n))))
+            .collect();
+        ordered.extend(
+            geometries
+                .iter()
+                .filter(|(names, _)| !names.iter().any(|n| own.contains(whole(n)))),
+        );
+        for (_, surface) in ordered {
             let SurfaceGeometry::Cylinder {
                 origin,
                 axis,

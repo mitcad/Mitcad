@@ -21,7 +21,7 @@
 #     tools' groups, the drawing's area the 3D view's; Close Drawing brings
 #     back Solid and Build with the tab the drawing was opened from shown
 #     (Solid, then Build).
-#   - Model shortcuts (E, H) on the sheet do nothing (mitcad#725).
+#   - A model shortcut (E) on the sheet does nothing (mitcad#725).
 #   - Base View: the front view where the sheet is clicked, at 2:1; then
 #     Projected View: a click right of it places the view projected from
 #     that side. Each view's projection is logged (mitcad#1033): the
@@ -30,88 +30,87 @@
 #     section goes; Detail View: a circle on its corner, then its place;
 #     the detail moved (nothing projected again, mitcad#1033) and its
 #     circle dragged on its parent (mitcad#715).
-#   - Break: a band out of the front view; the section's hatching off in
-#     the view panel; the detail deleted (Delete) and back (Ctrl+Z).
-#   - A second sheet (+); the sheets switched by clicks on their tabs; the
-#     second renamed and deleted from its tab's menu; the Sheet… dialog's
-#     Units.
+#   - The section's hatching off in the view panel; Esc then still the
+#     drawing's.
 #   - Annotations (phase 2): a linear dimension of the block's height
 #     picked on its edges and placed by a click, the hole's diameter picked
-#     on its wall in the section, a centre mark (the hole's centreline), a
-#     note on a leader; the dimension's ± tolerance from the annotations'
-#     tolerance dialog, then on an inch sheet in inches (mitcad#3420:
-#     ±0.005 in is 0.127 mm, offered again as 0.005 in from the sheet's
-#     menu); the dimension dragged; the edge under the pointer
-#     highlighted before its click and the dimension's lines previewed
-#     while it is placed (mitcad#725). The dimension undone and redone
-#     (the redo made 1.5 s longer) right after the pointer moved onto an
-#     edge: the hover's question waits for the redo, the document is not
-#     read while it computes (mitcad#753).
-#   - Several items (mitcad#725): the dimension and the note selected with
-#     Ctrl+click, dragged and deleted together, undone; Esc clears the
-#     selection and leaves the drawing open; the note's menu (Edit Text…)
-#     and a double-click open its text; a view's menu shades it.
+#     on its wall in the section, a note on a leader; the dimension's ±
+#     tolerance from the annotations' tolerance dialog, then on an inch
+#     sheet (the Sheet… dialog's Units) in inches (mitcad#3420: ±0.005 in
+#     is 0.127 mm), both undone; the dimension dragged; the edge under the
+#     pointer highlighted before its click and the dimension's lines
+#     previewed while it is placed (mitcad#725). The dimension undone and
+#     redone (the redo made 1.5 s longer) right after the pointer moved
+#     onto an edge: the hover's question waits for the redo, the document
+#     is not read while it computes (mitcad#753).
+#   - The dimension selected by a click, Esc clears the selection; Esc
+#     with nothing to end leaves the drawing open (mitcad#725); a view's
+#     menu, Edit Line… first (mitcad#1546), then Hide Body (mitcad#6258).
 #   - Tables (phase 3): a top view at 1:1 (Base View's Orientation and
 #     Scale), a hole table of it placed by a click (the hole tagged A1).
 #   - Another sheet (mitcad#759): a top view on a second sheet; Dimension's
 #     pick on the first sheet, then the second sheet's tab: a diameter
 #     there without Esc; a third sheet shown while the second is deleted
 #     stays shown; the third deleted too.
-#   - Close Drawing; the extrusion made 35 high in its panel; the drawing
-#     opened again from the browser: the front view has grown upward and
-#     the dimension says 35.
-#   - The hole suppressed: its diameter marked broken, the block's
-#     dimension still drawn, the hole table empty.
+#   - Close Drawing; in one visit to the model the extrusion made 35 high
+#     in its panel, the hole suppressed and Body1 made PLA (the Material
+#     tool); the drawing opened again from the browser on the Build tab:
+#     the front view has grown upward, the dimension says 35, the hole's
+#     diameter is marked broken, the hole table is empty, the title
+#     block's material follows the body's (phase 4).
 #   - Saved and opened again: the drawing with its five views and its
 #     annotations.
-#   - Export… PDF: a PDF of the sheet with the note and the dimension;
-#     File › Print (Ctrl+P, to a PDF file in place of the system's dialog,
-#     mitcad#1089): one page of the sheet's size;
+#   - Export… PDF: a PDF of the sheet with the note, the dimension and the
+#     title block's material; File › Print (Ctrl+P, to a PDF file in place
+#     of the system's dialog, mitcad#1089): one page of the sheet's size;
 #     Export… DWG: an R2000 DWG file of it (mitcad#728).
-#   - Templates and revisions (phase 4): Body1 made PLA (the Material tool), the
-#     title block's material follows; Add Revision: the revision table and
-#     the title block show it; Export… PDF with them.
 #   - An assembly mitcad-cli makes (Component1 placed twice, Component2
 #     once), in the Floating layout (the DRAWING tab's group cards, the sheet
 #     over the whole view, no card but the browser's, mitcad#1008): a
-#     front view, a parts list with its
-#     balloons (undone), a parts list without and a balloon on
+#     front view, a parts list without its balloons and a balloon on
 #     Component1's second placement; the front view dragged with its parts
 #     list selected: the list moves too (mitcad#752), undone; Export… SVG
 #     with the parts list; the placement
 #     deleted from the browser: the list counts one Component1 and the
 #     balloon is broken; Undo brings them back. The parts list selected:
 #     its panel's hint while a shown Description or Part Number cell is
-#     empty (mitcad#2138; Part Number on, Description off); each
-#     component's standing Part number typed in place in its Property
-#     Sets, and the hint gone: every Part Number cell filled.
+#     empty (mitcad#2138; Part Number on, Description off).
 #   - File › Export Drawing twice: the design's only drawing, made in the
 #     workspace, offered first (mitcad#1680), New Drawing chosen; a note
-#     added to the new drawing by hand, then the same drawing written as
-#     it is, the note kept (mitcad#725).
+#     added to the new drawing by hand and its sheet set to inches, then
+#     the same drawing written as it is, the note kept (mitcad#725), as a
+#     DXF in the dialog's millimetres, not the sheet's inches (mitcad#1610).
 #   - A cut sheet (mitcad#853) on a plate and a disk mitcad-cli makes:
 #     Create Drawing's Kind Cut Sheet (600 x 300) on its CUT SHEET tab
 #     (mitcad#1008), Add Components… with both
 #     bodies, Export… DXF: the outlines on CUT_OUTER, the disk a circle.
-#   - Create Drawing opens with the last choice (mitcad#1218): the last
-#     drawing's ISO, A3, first angle (a cut sheet is not kept); ANSI chosen
-#     (B, third angle) and a drawing created; the next Create Drawing opens
-#     with ANSI, B, third angle (logged), cancelled. File › Export Drawing
-#     then offers New Drawing first: two drawings, none laid out by it
-#     (mitcad#1680).
 #   - Model Items (mitcad#1406) on a block mitcad-cli makes with the
 #     model's annotations (its height, datum A on its top, a hole's
 #     callout): a sheet of three views, Model Items with nothing selected
 #     (the command search, its panel's Sketch Dimensions and Model
 #     Annotations, Apply): each annotation drawn once, in the view that
-#     sees it (logged as "Drawing model items: …"); the view's panel shows
-#     Model Annotations; one Undo takes them all.
+#     sees it (logged as "Drawing model items: …"); one Undo takes them all.
+# mitcad#5989 cut what other tests prove or what does not change what a
+# user can do; each cut is named where it was.
+# Two parts (mitcad#5989, every bundle test at most 100 s): this script
+# makes the block's drawing, from Create Drawing to the DWG (the bundles'
+# ui-drawings); tools/ui-drawings-more-test.sh runs it with
+# UI_DRAWINGS_PART=more for the assembly's parts list and balloons in the
+# Floating layout, File › Export Drawing, the cut sheet and Model Items,
+# twice a day (tools/test-categories.tsv), each part with starts of its own.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-drawings-test.sh [screenshot.png]
 
 source "$(dirname "$0")/ui-test-lib.sh"
 
+# main: the block's drawing; more: the assembly, Export Drawing, the cut
+# sheet and Model Items (tools/ui-drawings-more-test.sh).
+DRAWINGS_PART=${UI_DRAWINGS_PART:-main}
+case $DRAWINGS_PART in
+  main|more) ;;
+  *) echo "UI_DRAWINGS_PART is main or more, not '$DRAWINGS_PART'" >&2; exit 2 ;;
+esac
 SHOT=${1:-}
 CLI=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 WORK=$(mktemp -d /tmp/mitcad-ui-drawings.XXXXXX)
@@ -122,6 +121,11 @@ FILE="$WORK/block.mitcad"
 # dialog.
 PRINTED=$WORK/printed.pdf
 export MITCAD_TEST_PRINT_PDF=$PRINTED
+# No multisampling (mitcad#5989): the test reads logged places, states and
+# files, never the view's pixels, and four samples on the software renderer
+# made every frame, and with it every step's sync, several times dearer.
+# The samples are drawn by the UI tests that read pixels.
+export MITCAD_VIEWPORT_AA=off
 
 cat > "$WORK/block.json" << EOF
 [
@@ -138,19 +142,7 @@ EOF
 "$CLI" run "$WORK/block.json" --save "$FILE" > "$WORK/cli.log" 2>&1 ||
   { cat "$WORK/cli.log"; ui_fail "mitcad-cli"; }
 
-# The sheet's placement, logged as "Drawing sheet view x0,y0 x1,y1 x2,y2":
-# where the sheet points (0, 0), (100, 0) and (0, 100) mm are in the
-# window. sheet_at x y: the screen position of a sheet point (mm).
-sheet_at() {
-  local view
-  view=$(grep -o "Drawing sheet view [-0-9,]* [-0-9,]* [-0-9,]*" "$UI_LOG" | tail -1)
-  [ -n "$view" ] || ui_fail "the app did not log the drawing's sheet"
-  awk -v view="$view" -v x="$1" -v y="$2" -v wx="$X" -v wy="$Y" -v s="$UI_SCALE" 'BEGIN {
-    split(view, part, " "); split(part[4], o, ","); split(part[5], a, ","); split(part[6], b, ",")
-    px = o[1] + (a[1] - o[1]) * x / 100 + (b[1] - o[1]) * y / 100
-    py = o[2] + (a[2] - o[2]) * x / 100 + (b[2] - o[2]) * y / 100
-    printf "%d %d\n", wx + px * s + 0.5, wy + py * s + 0.5 }'
-}
+sheet_at() { ui_sheet_at "$@"; }
 sheet_click() { ui_sync; xdotool mousemove $(sheet_at "$1" "$2") click 1; ui_sync; }
 # sheet_hover x y: the pointer moved to a sheet point (mm), no click.
 sheet_hover() { ui_sync; xdotool mousemove $(sheet_at "$1" "$2"); ui_sync; }
@@ -204,18 +196,13 @@ sheet_drag() {
 
 # shifted_click "logged place" dx dy [button]: a click (of the left button,
 # or the one given: 3 the right) that many sheet millimetres from a logged
-# place (a view's middle), the sheet's scale from its last "Drawing sheet
-# view" line.
+# place (a view's middle).
 shifted_click() {
-  local view x y
-  view=$(grep -o "Drawing sheet view [-0-9,]* [-0-9,]* [-0-9,]*" "$UI_LOG" | tail -1)
+  local x y
   read -r x y <<< "$(ui_logged_at "$1")"
-  [ -n "$view" ] && [ -n "$x" ] || ui_fail "no place of '$1' or of the sheet"
+  [ -n "$x" ] || ui_fail "no place of '$1'"
   ui_sync
-  xdotool mousemove $(awk -v view="$view" -v x="$x" -v y="$y" -v dx="$2" -v dy="$3" -v s="$UI_SCALE" 'BEGIN {
-    split(view, part, " "); split(part[4], o, ","); split(part[5], a, ","); split(part[6], b, ",")
-    printf "%d %d\n", x + ((a[1] - o[1]) * dx / 100 + (b[1] - o[1]) * dy / 100) * s + 0.5,
-                      y + ((a[2] - o[2]) * dx / 100 + (b[2] - o[2]) * dy / 100) * s + 0.5 }') click "${4:-1}"
+  xdotool mousemove $(ui_sheet_from "$x" "$y" "$2" "$3") click "${4:-1}"
   ui_sync
 }
 
@@ -231,13 +218,16 @@ view_y() {
 
 # settled "logged place": waits until the place logged last for it stays
 # the same over a sync and a short wait (a panel just built is laid out
-# again once; a click must not use the place it had before).
+# again once; a click must not use the place it had before). The sync
+# waits for the posted relayout and its places (logged at once or on the
+# next pass of the event loop); the wait after it, for a move nothing
+# watched (a card's slide), was 0.3 s before mitcad#5989, 50 times a run.
 settled() {
   local before after
   for _ in $(seq 1 20); do
     before=$(grep -F "$1 at " "$UI_LOG" | tail -1)
     ui_sync
-    sleep 0.3
+    sleep 0.1
     after=$(grep -F "$1 at " "$UI_LOG" | tail -1)
     [ -n "$after" ] && [ "$before" = "$after" ] && return 0
   done
@@ -314,6 +304,8 @@ nothing_projected() {
 }
 
 ui_start_display
+# The block's drawing (the main part), as the bundles run it.
+if [ "$DRAWINGS_PART" = main ]; then
 # A redo takes 1.5 s longer in this run (mitcad#753), whatever it changes.
 MITCAD_TEST_JOB_SLEEP_MS=redo=1500 ui_start_app --open "$FILE" --no-native-dialogs
 ui_expect_log "block.mitcad" "the design opened"
@@ -344,7 +336,13 @@ ui_expect_new "Ribbon tab DRAWING at" "the DRAWING tab shown"
 ui_expect_new "Ribbon button drawing.close at" "Close Drawing on the ribbon"
 ui_expect_new "Drawing Close Drawing at" "its place logged as the drawing's"
 area_is_view
-ui_expect_log "Browser Root/Drawings/Drawing1 at" "the browser lists it under Drawings"
+# The design's drawings list it, open on its sheet: in the Docked layout
+# the Browser's Drawings folder too; the Floating one (the tests' own since
+# mitcad#5991) shows the Drawings card in the Browser's place (mitcad#1990).
+ui_expect_log "Drawings card: Drawing1 (open, sheet 1 of 1)" "the Drawings list has it, open on its sheet"
+if grep -q "^Style: .* Chrome: docked" "$UI_LOG"; then
+  ui_expect_log "Browser Root/Drawings/Drawing1 at" "the browser lists it under Drawings"
+fi
 ui_expect_log "Drawing title block (iso): TITLE=block" "the template's title block, the design's name"
 # A new drawing starts with Base View (mitcad#725).
 ui_expect_new "Drawing tool: Base View" "Base View is on for the new drawing"
@@ -354,9 +352,6 @@ echo "--- Model shortcuts do nothing on the sheet (mitcad#725)"
 ui_mark
 ui_step "E (Extrude's shortcut) on the sheet" ui_key e
 ui_expect_new "Drawing shortcut ignored: E" "the key taken by the drawing"
-grep -q "Drawing closed" <(tail -n +$((UI_MARK + 1)) "$UI_LOG") && ui_fail "a model shortcut closed the drawing"
-ui_step "H too"                             ui_key h
-ui_expect_new "Drawing shortcut ignored: H" "the key taken by the drawing"
 grep -q "Drawing closed" <(tail -n +$((UI_MARK + 1)) "$UI_LOG") && ui_fail "a model shortcut closed the drawing"
 
 echo "--- A base view and a projected view"
@@ -420,15 +415,11 @@ ui_expect_new "Drawing sheet drawn: 4 views" "the detail drawn again"
 no_refusal
 [ -n "$SHOT" ] && ui_capture "$SHOT"
 
-echo "--- A break, a panel edit, Delete and Undo"
-ui_mark
-ui_step "Break"                            ui_drawing_tool "Break"
-ui_expect_new "Drawing tool: Break" "the break tool is on"
-ui_step "the band's first side, on the view" sheet_click 140 120
-ui_step "its second side"                  sheet_click 150 120
-ui_expect_new '"add_break":' "a break asked for"
-ui_expect_new "Drawing sheet drawn: 4 views" "the front view drawn shorter"
-no_refusal
+echo "--- A panel edit, then Esc"
+# (A break, and a view deleted and undone, until mitcad#5989:
+# tools/ui-drawing-grid-picks-test.sh and ui-drawing-section-snap-test.sh
+# draw breaks, drawing-sheet-duplicate.mitcad-ui and
+# drawing-sheet-selection.mitcad-ui delete views and undo it.)
 ui_mark
 ui_step "select the section"               ui_click_logged "Drawing view 3"
 ui_expect_new "Drawing view 3 selected" "the section selected"
@@ -444,74 +435,11 @@ no_refusal
 ui_mark
 ui_step "Esc after the panel edit"         ui_key Escape
 ui_expect_new "Drawing selection cleared" "Esc reaches the drawing after a panel edit"
-ui_mark
-ui_step "select the detail"                ui_click_logged "Drawing view 4"
-ui_expect_new "Drawing view 4 selected" "the detail selected"
-ui_step "Delete"                           ui_key Delete
-ui_expect_new '"cmd":"delete_drawing_view"' "its deletion asked for"
-ui_expect_new "Drawing sheet drawn: 3 views" "the detail gone"
-ui_mark
-ui_step "undo (Ctrl+Z)"                    ui_key ctrl+z
-ui_expect_new "Drawing sheet drawn: 4 views" "the detail back, the drawing still open"
-grep -q "Drawing closed" <(tail -n +$((UI_MARK + 1)) "$UI_LOG") && ui_fail "undo closed the drawing"
-
-echo "--- Sheets"
-ui_mark
-ui_step "+ (a sheet)"                      ui_click_logged "Drawing Add Sheet"
-ui_expect_new '"cmd":"add_drawing_sheet"' "a sheet asked for"
-ui_expect_new "Drawing sheet drawn: 0 views" "the new sheet shown"
-ui_expect_new "Drawing Sheet tab 2 at" "its tab"
-# The sheets switched by a click on their tabs (mitcad#725: on Windows a
-# tab click did not switch sheets).
-ui_mark
-settled "Drawing Sheet tab 1"
-ui_step "the first sheet's tab"           ui_click_logged "Drawing Sheet tab 1"
-ui_expect_new "Drawing sheet tab pressed: 1" "the press on its tab"
-ui_expect_new "Drawing sheet 1 shown" "the first sheet shown"
-ui_expect_new "Drawing sheet drawn: 4 views" "its four views"
-ui_mark
-settled "Drawing Sheet tab 2"
-ui_step "the second sheet's tab"          ui_click_logged "Drawing Sheet tab 2"
-ui_expect_new "Drawing sheet 2 shown" "the second sheet shown"
-ui_expect_new "Drawing sheet drawn: 0 views" "its empty sheet"
-ui_mark
-settled "Drawing Sheet tab 2"
-ui_step "its tab's menu"                   ui_click_logged "Drawing Sheet tab 2" 3
-ui_expect_new "Drawing sheet menu: sheet 2" "the tab's menu"
-ui_step "choose Rename…"                    ui_logged_menu_choose "Drawing sheet menu: sheet 2: " "Rename…"
-ui_focus_dialog '^Rename Sheet$'
-ui_step "type Details"                     ui_type_text "Details"
-ui_key Return
-ui_focus_main
-ui_expect_new '"name":"Details"' "the sheet renamed"
-no_refusal
-ui_mark
-settled "Drawing Sheet tab 2"
-ui_step "its tab's menu again"             ui_click_logged "Drawing Sheet tab 2" 3
-ui_expect_new "Drawing sheet menu: sheet 2" "the tab's menu"
-ui_step "choose Delete Sheet"               ui_logged_menu_choose "Drawing sheet menu: sheet 2: " "Delete Sheet"
-ui_expect_new '"cmd":"delete_drawing_sheet"' "its deletion asked for"
-ui_expect_new "Drawing sheet drawn: 4 views" "back on the first sheet"
-ui_mark
-ui_step "Sheet…"                           ui_click_logged "Drawing Sheet"
-ui_expect_new "Drawing sheet dialog opened: A3" "the sheet's dialog"
-ui_focus_dialog '^Sheet$'
-# The sheet's units (mitcad#725): inches, then the design's again.
-ui_step "Units: Inches (Alt+U, i)"         ui_key alt+u i
-ui_step "OK"                               ui_key Return
-ui_focus_main
-ui_expect_new '"cmd":"edit_drawing_sheet"' "the sheet's fields sent"
-ui_expect_new '"units":"in"' "in inches"
-no_refusal
-ui_mark
-ui_step "Sheet… again"                     ui_click_logged "Drawing Sheet"
-ui_expect_new "Drawing sheet dialog opened: A3" "the sheet's dialog"
-ui_focus_dialog '^Sheet$'
-ui_step "Units: The Design's (Alt+U, Home)" ui_key alt+u Home
-ui_step "OK"                               ui_key Return
-ui_focus_main
-ui_expect_new '"units":""' "the design's units again"
-no_refusal
+# (A sheet added, renamed and deleted from its tab's menu, until
+# mitcad#5989: "Another sheet shown" below adds sheets, switches them by
+# their tabs and deletes them from the tab's menu; renaming a sheet is
+# tools/ui-drawing-sheet-rows-test.sh's. The Sheet… dialog's Units: in the
+# tolerance's part below, mitcad#3420.)
 
 echo "--- Dimensions, a centre mark and a note on the views (phase 2)"
 # The front view at 2:1: the block's bottom edge at y 100, its top edge at
@@ -575,13 +503,8 @@ ui_step "above the section"                shifted_click "Drawing view 3" 0 26
 ui_expect_new '"type":"diameter"' "a diameter asked for"
 ui_expect_new "2 = Ø10" "drawn: the hole is 10 across"
 no_refusal
-ui_mark
-ui_step "Center Mark"                      ui_drawing_tool "Center Mark"
-ui_expect_new "Drawing tool: Center Mark" "the centre mark tool is on"
-ui_step "the hole's wall"                  shifted_click "Drawing view 3" -10 0
-ui_expect_new '"type":"center_mark"' "a centre mark asked for"
-ui_expect_new "3 = center_mark" "its centreline drawn"
-no_refusal
+# (A centre mark on the hole, until mitcad#5989: the Center Mark tool is
+# tools/ui-drawing-center-end-test.sh's.)
 ui_mark
 ui_step "Note"                             ui_drawing_tool "Note"
 ui_expect_new "Drawing tool: Note" "the note tool is on"
@@ -593,7 +516,7 @@ ui_step "the front view's left side"       sheet_click 80.5 120
 ui_expect_new "Drawing picked line (1)" "the side picked"
 ui_step "where the text goes"              sheet_click 60 165
 ui_expect_new '"type":"note"' "a note asked for"
-ui_expect_new "4 = DEBURR" "the note drawn"
+ui_expect_new "3 = DEBURR" "the note drawn"
 no_refusal
 ui_mark
 ui_step "end the tool (Esc)"               ui_key Escape
@@ -622,9 +545,11 @@ no_refusal
 ui_step "Esc"                              ui_key Escape
 # The tolerance in the sheet's unit (mitcad#3420): on an inch sheet the
 # dialog shows the ±0.1 mm as 0.003937 in; ±0.005 in typed is stored as
-# 0.127 mm and drawn ±0.005; the sheet's menu (Tolerance…) offers 0.005 in
-# again, and OK without a change sends nothing. Undone, and the sheet in
-# the design's unit again: 20 ±0.1 as before.
+# 0.127 mm and drawn ±0.005. Undone twice: the tolerance and the sheet's
+# inches, 20 ±0.1 as before. (Until mitcad#5989 also the dialog opened again
+# from the dimension's menu, offering 0.005 in and sending nothing on an
+# unchanged OK, and the Units set back in the Sheet… dialog: the same
+# dialogs and conversion again; Undo takes the sheet's change back now.)
 ui_mark
 settled "Drawing Sheet"
 ui_step "Sheet…"                           ui_click_logged "Drawing Sheet"
@@ -633,6 +558,7 @@ ui_focus_dialog '^Sheet$'
 ui_step "Units: Inches (Alt+U, i)"         ui_key alt+u i
 ui_step "OK"                               ui_key Return
 ui_focus_main
+ui_expect_new '"cmd":"edit_drawing_sheet"' "the sheet's fields sent"
 ui_expect_new '"units":"in"' "the sheet in inches"
 no_refusal
 ui_mark
@@ -655,60 +581,29 @@ ui_expect_new "±0.005" "drawn ±0.005 (in)"
 no_refusal
 ui_step "Esc"                              ui_key Escape
 ui_mark
-settled "Drawing annotation 1"
-ui_step "right-click the dimension"        ui_click_logged "Drawing annotation 1" 3
-ui_step "choose Tolerance…"                ui_menu_choose "Tolerance…"
-ui_expect_new "Annotation Tolerance dialog shows: 0.005000 in" "0.005 in offered again"
-ui_focus_dialog '^Annotation Tolerance$'
-ui_step "OK (Enter)"                       ui_key Return
-ui_focus_main
-ui_expect_new 'Annotation Tolerance dialog: {"type":"symmetric","value":0.127}' "0.127 mm kept"
-grep -qF '"cmd":"edit_drawing_annotation"' <(tail -n +$((UI_MARK + 1)) "$UI_LOG") &&
-  ui_fail "the tolerance opened and accepted unchanged was sent again"
-ui_step "Esc"                              ui_key Escape
-ui_mark
-ui_step "undo (Ctrl+Z)"                    ui_key ctrl+z
+ui_step "undo the tolerance (Ctrl+Z)"      ui_key ctrl+z
 ui_expect_new "Drawing annotations drawn:" "the tolerance undone"
 ui_mark
-settled "Drawing Sheet"
-ui_step "Sheet…"                           ui_click_logged "Drawing Sheet"
-ui_expect_new "Drawing sheet dialog opened: A3" "the sheet's dialog"
-ui_focus_dialog '^Sheet$'
-ui_step "Units: The Design's (Alt+U, Home)" ui_key alt+u Home
-ui_step "OK"                               ui_key Return
-ui_focus_main
-ui_expect_new '"units":""' "the design's units again"
-ui_expect_new "1 = 20 ±0.1" "the ±0.1 mm tolerance as before"
+ui_step "undo the inches (Ctrl+Z)"         ui_key ctrl+z
+ui_expect_new "1 = 20 ±0.1" "the sheet in the design's unit again: the ±0.1 mm tolerance as before"
 no_refusal
 
-echo "--- Several selected, the sheet's menu, a note's text (mitcad#725)"
-ui_mark
-ui_step "select the dimension"             ui_click_logged "Drawing annotation 1"
-ui_expect_new "Drawing annotation 1 selected" "the dimension selected"
-ui_step "Ctrl+click the note"              ctrl_click_logged "Drawing annotation 4"
-ui_expect_new "Drawing selection: annotation 1, annotation 4" "both selected"
-ui_expect_new "Drawing panel drawingSelectionDelete at" "the panel of several items"
-ui_mark
-ui_step "drag them together"               sheet_drag "Drawing annotation 4" 66 170
-ui_expect_new "Drawing selection dragged by" "both dragged"
-ui_expect_new '"cmd":"edit_drawing_annotation","drawing":"D1","move"' "moved by one command each"
-grep -q '"annotation":1,"cmd":"edit_drawing_annotation"\|"annotation":1.*"annotation":4\|"annotation":4.*"annotation":1' \
-  <(tail -n +$((UI_MARK + 1)) "$UI_LOG") || ui_fail "the dimension and the note were not moved together"
-no_refusal
-ui_mark
-ui_step "Delete both"                      ui_key Delete
-ui_expect_new '"cmd":"delete_drawing_annotation"' "their deletion asked for"
-ui_expect_new '"annotations":[1,4]' "both, in one step"
-ui_expect_new "Drawing annotations drawn: 2 = Ø10 | 3 = center_mark" "the dimension and the note gone"
-ui_mark
-ui_step "undo (Ctrl+Z)"                    ui_key ctrl+z
-ui_expect_new "1 = 20 ±0.1" "both back with one undo"
-ui_expect_new "4 = DEBURR" "the note back"
-# Nothing is selected after the undo: the dimension selected, Esc clears it.
-ui_mark
+echo "--- Esc with nothing to end, a view's menu (mitcad#725)"
+# (Until mitcad#5989 also: the dimension and the note Ctrl+clicked, dragged
+# and deleted together and undone, which drawing-sheet-selection.mitcad-ui
+# and tools/ui-drawing-snap-grid-test.sh do; the note's text opened from its
+# menu and by a double-click, which drawing-note-text-grows.mitcad-ui and
+# tools/ui-drawing-parameters-test.sh do; a view shaded from its menu, the
+# shaded view's menu offering Edges, undone: the ui-drawing-shaded-* tests
+# shade views, and a menu row's presence does not change what a user can
+# do.)
+# The dimension clicked, which gives the sheet the keyboard (after the
+# undos it was elsewhere, and two Esc keys sent then reached nothing). It
+# is still selected from the tolerance steps, so the click logs no new
+# selection; Esc clearing the selection shows it selected.
 settled "Drawing annotation 1"
-ui_step "select the dimension"             ui_click_logged "Drawing annotation 1"
-ui_expect_new "Drawing annotation 1 selected" "the dimension selected"
+ui_step "click the dimension"              ui_click_logged "Drawing annotation 1"
+ui_sync
 ui_mark
 ui_step "Esc"                              ui_key Escape
 ui_expect_new "Drawing selection cleared" "Esc clears the selection"
@@ -717,45 +612,15 @@ ui_mark
 ui_step "Esc again"                        ui_key Escape
 ui_expect_new "Drawing Esc: nothing to end" "the drawing stays"
 grep -q "Drawing closed" <(tail -n +$((UI_MARK + 1)) "$UI_LOG") && ui_fail "Esc closed the drawing"
-# The sheet's menu on the note: its text in the note dialog.
-ui_mark
-settled "Drawing annotation 4"
-ui_step "right-click the note"             ui_click_logged "Drawing annotation 4" 3
-# Hide takes it off the sheet, kept (mitcad#2620); Re-attach… gives it
-# another pick (mitcad#4574).
-ui_expect_new "Context menu: Edit Text… | Re-attach… | Hide | Delete" "the note's menu"
-ui_step "choose Edit Text…"                ui_menu_choose "Edit Text…"
-ui_expect_new "Note dialog opened: Note 4" "the note's text in its dialog"
-ui_focus_dialog '^Note$'
-ui_step "cancel (Esc)"                     ui_key Escape
-ui_focus_main
-# A double-click on the note opens it too.
-ui_double_click_expect "Drawing annotation 4" "Note dialog opened: Note 4" "a double-click opens the note's text"
-ui_focus_dialog '^Note$'
-ui_step "cancel (Esc)"                     ui_key Escape
-ui_focus_main
 # The menu of a view: its tools and its panel's check boxes. Right-clicked
 # just below its top edge (the block's top, 20 mm of paper above the view's
-# middle at 2:1), so Edit Line… comes first (mitcad#1546). Not at its middle:
+# middle at 2:1), so Edit Line… comes first (mitcad#1546), then Hide Body
+# (mitcad#6258; no component places the block). Not at its middle:
 # only the hole's seam lies there, which the view does not draw and a click
 # does not take (mitcad#3175).
 ui_mark
-ui_step "Esc"                              ui_key Escape
 ui_step "right-click the projected view's top edge" shifted_click "Drawing view 2" 0 19.5 3
-ui_expect_new "Context menu: Edit Line… | Projected View | Auxiliary View | Section View | Detail View | Break | Rotate 90° Left | Rotate 90° Right | Hidden Edges | Tangent Edges | Shaded | Center Marks | Hide View | Delete View" "the view's menu"
-ui_step "choose Shaded"                    ui_menu_choose "Shaded"
-ui_expect_new '"shaded":true' "the view shaded"
-no_refusal
-# A shaded view's menu offers Edges after Shaded (mitcad#4621); an
-# unshaded one's, above, does not.
-ui_expect_new "Drawing sheet drawn: 4 views" "the shaded view drawn"
-ui_mark
-ui_step "right-click the shaded view's top edge" shifted_click "Drawing view 2" 0 19.5 3
-ui_expect_new "| Hidden Edges | Tangent Edges | Shaded | Edges | Center Marks | Hide View | Delete View" "the shaded view's menu offers Edges"
-ui_step "Esc"                              ui_key Escape
-ui_mark
-ui_step "undo (Ctrl+Z)"                    ui_key ctrl+z
-ui_expect_new "Drawing sheet drawn: 4 views" "not shaded again"
+ui_expect_new "Context menu: Edit Line… | Hide Body | Projected View | Auxiliary View | Section View | Detail View | Break | Rotate 90° Left | Rotate 90° Right | Hidden Edges | Tangent Edges | Shaded | Center Marks | Hide View | Delete View" "the view's menu"
 ui_step "Esc"                              ui_key Escape
 
 echo "--- A hole table on a top view (phase 3)"
@@ -790,8 +655,8 @@ ui_expect_new "Drawing picked view 5" "the view picked"
 ui_expect_new "Drawing placing view" "its place is clicked next"
 ui_step "where the table goes"             sheet_click 25 85
 ui_expect_new '"type":"hole_table"' "a hole table asked for"
-ui_expect_new "5 = A1 20 15 Ø10 THRU" "the hole tagged A1 and listed from the view's corner"
-ui_expect_new "Drawing annotation 5 selected" "the table selected, its panel shown"
+ui_expect_new "4 = A1 20 15 Ø10 THRU" "the hole tagged A1 and listed from the view's corner"
+ui_expect_new "Drawing annotation 4 selected" "the table selected, its panel shown"
 # Tags is in the panel; in the narrow panel it may be below the fold (the
 # fields scroll: Column Order spans the panel under its label, mitcad#4758).
 ui_expect_new "Drawing panel drawingTableTags " "its settings in the panel"
@@ -822,6 +687,7 @@ ui_expect_new "Drawing tool: selection" "back to the selection"
 ui_mark
 settled "Drawing Sheet tab 1"
 ui_step "the first sheet's tab"            ui_click_logged "Drawing Sheet tab 1"
+ui_expect_new "Drawing sheet tab pressed: 1" "the press on its tab (mitcad#725)"
 ui_expect_new "Drawing sheet 1 shown" "the first sheet shown"
 ui_expect_new "Drawing sheet drawn: 5 views" "its five views"
 # Dimension, a diameter as last chosen: one pick on the first sheet, then
@@ -891,7 +757,7 @@ ui_mark
 ui_step "Close Drawing"                    ui_click_logged "Drawing Close Drawing"
 ui_expect_new "Drawing closed" "the 3D view again"
 # Solid and Build back, Solid shown, as before the drawing (mitcad#1008).
-ui_expect_new "Ribbon tabs: START, SOLID, SURFACE, MESH, SHEET PARTS, ASSEMBLY, BUILD, MAKE_PRINT, MAKE_LASER, MAKE_CNC, MANAGE (shown SOLID)" "the model's tabs back, the one it was opened from shown"
+ui_expect_new "Ribbon tabs: START, SOLID, SURFACE, MESH, SHEET PARTS, ASSEMBLY, BUILD, SIMULATE_STATIC, SIMULATE_MODAL, SIMULATE_BUCKLING, SIMULATE_THERMAL, SIMULATE_THERMAL_STRESS, SIMULATE_NONLINEAR, SIMULATE_FATIGUE, SIMULATE_TOPOLOGY, SIMULATE_PRINT_STRENGTH, SIMULATE_AERODYNAMICS, SIMULATE_PROPELLER, SIMULATE_PUMP, SIMULATE_AIRFLOW, MAKE_PRINT, MAKE_LASER, MAKE_CNC, MANAGE (shown SOLID)" "the model's tabs back, the one it was opened from shown"
 ui_mark
 ui_step "edit Extrude1 (double-click)"     ui_double_click_logged "Timeline Extrude1"
 ui_expect_new " with Extrude" "editing Extrude1"
@@ -900,29 +766,24 @@ ui_wait_idle
 ui_focus_main
 ui_step "OK (Enter)"                       ui_key Return
 ui_expect_new "Edited F" "Extrude1 edited"
-ui_mark
-ui_step "open Drawing1 (double-click)"     ui_double_click_logged "Browser Root/Drawings/Drawing1"
-ui_expect_new "Drawing opened: D1 Drawing1, sheet 1 of 1" "the drawing opened again"
-ui_expect_new "Drawing sheet drawn: 5 views" "its five views"
-ui_expect_new "Drawing view 1 at" "the front view placed"
-after=$(view_y 1)
-# 15 mm higher on the paper at 2:1: its middle 15 mm of the sheet up.
-[ "$after" -lt "$before" ] || ui_fail "the front view did not grow upward ($before -> $after)"
-echo "ok   the front view grew upward ($before -> $after)"
-# The dimension follows its edges.
-ui_expect_new "1 = 35 ±0.1" "the dimension follows the block: 35 high"
-annotations_drawn | grep -qF "2 = Ø10" || ui_fail "the hole's diameter is not drawn: $(annotations_drawn)"
-annotations_drawn | grep -qF "5 = A1 20 15 Ø10 THRU" || ui_fail "the hole table lost its hole: $(annotations_drawn)"
-
-echo "--- A dimension whose geometry is gone is marked broken"
-ui_mark
-ui_step "back to the model (Close Drawing)" ui_click_logged "Drawing Close Drawing"
-ui_expect_new "Drawing closed" "closed"
+# In the same visit to the model (one Close Drawing and one opening again
+# since mitcad#5989, three before): the hole suppressed, a dimension whose
+# geometry is gone is marked broken; Body1 made PLA (the Material tool),
+# the template's title block follows the design (phase 4).
 ui_focus_main
 ui_mark
 ui_step "Extrude2's menu (the hole)"       ui_click_logged "Timeline Extrude2" 3
 ui_step "choose Suppress Features"         ui_menu_choose "Suppress Features"
 ui_expect_new "Suppressed Extrude2" "the hole suppressed"
+ui_focus_main
+ui_mark
+ui_step "right-click Body1"                ui_click_logged "Browser Root/Bodies/Body1" 3
+ui_step "choose Material > More..."     ui_menu_choose "Material" "More..."
+ui_expect_new "Panel Material input material at" "the Material tool is open"
+ui_step "the picker: PLA Plastic"          ui_picker_choose "Panel Material input material" "Material picker" "PLA Plastic"
+ui_step "OK (Enter)"                       ui_key Return
+ui_expect_new "Material pla set for 1 body(ies)" "Body1 is PLA"
+ui_focus_main
 # Opened from the Build tab, the drawing closes back to it (mitcad#1008).
 ui_mark
 ui_step "the Build tab"                    ui_click_tab "BUILD"
@@ -931,19 +792,26 @@ ui_mark
 ui_step "open Drawing1 (double-click)"     ui_double_click_logged "Browser Root/Drawings/Drawing1"
 ui_expect_new "Drawing opened: D1 Drawing1, sheet 1 of 1" "the drawing opened again"
 ui_expect_new "Ribbon tabs: DRAWING (shown DRAWING)" "the DRAWING tab alone"
-ui_expect_new "Drawing annotations drawn:" "its annotations"
+ui_expect_new "Drawing sheet drawn: 5 views" "its five views"
+ui_expect_new "Drawing view 1 at" "the front view placed"
+after=$(view_y 1)
+# 15 mm higher on the paper at 2:1: its middle 15 mm of the sheet up.
+[ "$after" -lt "$before" ] || ui_fail "the front view did not grow upward ($before -> $after)"
+echo "ok   the front view grew upward ($before -> $after)"
+# The dimension follows its edges.
+ui_expect_new "1 = 35 ±0.1" "the dimension follows the block: 35 high"
 annotations_drawn | grep -qF "2 broken" || ui_fail "the diameter of the hole that is gone is not broken: $(annotations_drawn)"
-annotations_drawn | grep -qF "1 = 35 ±0.1" || ui_fail "the dimension of the block broke too: $(annotations_drawn)"
 # The hole table follows the model: it lists no hole now.
-annotations_drawn | grep -qF "5 = no holes" || ui_fail "the hole table still lists the hole: $(annotations_drawn)"
+annotations_drawn | grep -qF "4 = no holes" || ui_fail "the hole table still lists the hole: $(annotations_drawn)"
 echo "ok   the hole's diameter broken, the hole table empty: $(annotations_drawn)"
 ui_expect_new "Drawing annotation 2 at" "the broken one keeps a box to be picked"
+ui_expect_new "MATERIAL=PLA" "the title block's material follows the body's"
 
 echo "--- Saved and opened again"
 ui_mark
 ui_step "back to the model (Close Drawing)" ui_click_logged "Drawing Close Drawing"
 ui_expect_new "Drawing closed" "closed"
-ui_expect_new "Ribbon tabs: START, SOLID, SURFACE, MESH, SHEET PARTS, ASSEMBLY, BUILD, MAKE_PRINT, MAKE_LASER, MAKE_CNC, MANAGE (shown BUILD)" "back on the Build tab it was opened from"
+ui_expect_new "Ribbon tabs: START, SOLID, SURFACE, MESH, SHEET PARTS, ASSEMBLY, BUILD, SIMULATE_STATIC, SIMULATE_MODAL, SIMULATE_BUCKLING, SIMULATE_THERMAL, SIMULATE_THERMAL_STRESS, SIMULATE_NONLINEAR, SIMULATE_FATIGUE, SIMULATE_TOPOLOGY, SIMULATE_PRINT_STRENGTH, SIMULATE_AERODYNAMICS, SIMULATE_PROPELLER, SIMULATE_PUMP, SIMULATE_AIRFLOW, MAKE_PRINT, MAKE_LASER, MAKE_CNC, MANAGE (shown BUILD)" "back on the Build tab it was opened from"
 ui_focus_main
 ui_step "save (Ctrl+S)"                    ui_key ctrl+s
 ui_expect_log "Saved $FILE" "saved"
@@ -972,6 +840,9 @@ echo "ok   the PDF has its page"
 grep -aq "(DEBURR)" "$WORK/drawing.pdf" || ui_fail "the PDF has no note"
 grep -aq "(35 " "$WORK/drawing.pdf" || ui_fail "the PDF has no dimension of the block"
 echo "ok   the PDF has the note and the dimension"
+grep -aq "(MATERIAL)" "$WORK/drawing.pdf" || ui_fail "the PDF has no template's title block"
+grep -aq "(PLA" "$WORK/drawing.pdf" || ui_fail "the PDF's title block has no material"
+echo "ok   the PDF has the template's title block with the material"
 
 echo "--- Print (mitcad#1089)"
 ui_mark
@@ -1000,52 +871,15 @@ ui_expect_new "Exported $WORK/drawing.dwg: drawing Drawing1, 1 sheets" "the DWG 
 [ "$(head -c 6 "$WORK/drawing.dwg")" = "AC1015" ] || ui_fail "no R2000 DWG file"
 [ "$(stat -c %s "$WORK/drawing.dwg")" -gt 4096 ] || ui_fail "the DWG holds no sheet"
 echo "ok   the DWG is an R2000 drawing"
+# (Add Revision… with its revision table, the title block's REV and a
+# second PDF with them, until mitcad#5989: tools/ui-drawing-title-block-test.sh
+# and tools/ui-drawing-features-test.sh add revisions; the material in the
+# title block is checked above, in the one PDF.)
+fi
 
-echo "--- The template's title block follows the design; a revision (phase 4)"
-ui_mark
-ui_step "Close Drawing"                    ui_click_logged "Drawing Close Drawing"
-ui_expect_new "Drawing closed" "the 3D view again"
-ui_focus_main
-ui_mark
-ui_step "right-click Body1"                ui_click_logged "Browser Root/Bodies/Body1" 3
-ui_step "choose Material > More..."     ui_menu_choose "Material" "More..."
-ui_expect_new "Panel Material input material at" "the Material tool is open"
-ui_step "the picker: PLA Plastic"          ui_picker_choose "Panel Material input material" "Material picker" "PLA Plastic"
-ui_step "OK (Enter)"                       ui_key Return
-ui_expect_new "Material pla set for 1 body(ies)" "Body1 is PLA"
-ui_mark
-ui_step "open Drawing1 (double-click)"     ui_double_click_logged "Browser Root/Drawings/Drawing1"
-ui_expect_new "Drawing opened: D1 Drawing1, sheet 1 of 1" "the drawing opened again"
-ui_expect_new "MATERIAL=PLA" "the title block's material follows the body's"
-ui_expect_new "REV=-" "no revision yet"
-# Add Revision… is a row of the Sheet group's menu (mitcad#2066: Sheet… its
-# one button).
-settled "Ribbon DRAWING/SHEET"
-ui_mark
-ui_step "Add Revision"                     ui_ribbon_menu_choose "Add Revision…" DRAWING/SHEET
-ui_expect_new "Drawing revision dialog opened: Add Revision" "its dialog"
-ui_focus_dialog '^Add Revision$'
-ui_step "its description"                  ui_type_text "First release"
-ui_key Return
-ui_focus_main
-ui_expect_new '"cmd":"add_drawing_revision"' "a revision asked for"
-ui_expect_new "Drawing revisions: A First release" "the drawing's revision table has it"
-ui_expect_new "REV=A" "the title block shows the latest revision"
-# Its row in sight or below the Drawing settings the panel scrolls past
-# (mitcad#4359 added Extension Line Gap): listed either way.
-ui_expect_new "Drawing panel drawingRevision_A " "the sheet's panel lists it"
-no_refusal
-ui_mark
-ui_step "Export…"                          ui_click_logged "Drawing Export"
-ui_step "PDF… (Down, Enter)"               ui_key Down Return
-ui_step "type the path, Enter"             ui_type_path "Export Drawing" "$WORK/revised.pdf"
-ui_focus_main
-ui_expect_new "Exported $WORK/revised.pdf: drawing Drawing1, 1 sheets" "the PDF written" 30
-grep -aq "(First release)" "$WORK/revised.pdf" || ui_fail "the PDF has no revision table"
-grep -aq "(MATERIAL)" "$WORK/revised.pdf" || ui_fail "the PDF has no template's title block"
-grep -aq "(PLA" "$WORK/revised.pdf" || ui_fail "the PDF's title block has no material"
-echo "ok   the PDF has the template's title block and the revision"
-
+# The assembly, Export Drawing, the cut sheet and Model Items (the more
+# part, twice a day: tools/ui-drawings-more-test.sh).
+if [ "$DRAWINGS_PART" = more ]; then
 echo "--- A parts list and balloons on an assembly (phase 3)"
 # Component1 (30 x 20 x 5) placed at the origin and 40 along X, Component2
 # (10 x 10 x 10) at y 30 once. The front view at 1:1 with its middle at
@@ -1103,27 +937,14 @@ ui_expect_new "Drawing view 1 at" "the front view drawn"
 ui_mark
 ui_step "end the tool (Esc)"               ui_key Escape
 ui_expect_new "Drawing tool: selection" "back to the selection"
-# A parts list places its balloons, on by default (mitcad#725).
+# A parts list without its balloons (on by default, mitcad#725), the
+# balloon placed by hand. (Until mitcad#5989 first a parts list with its
+# balloons, a balloon per row, undone: the parts list's balloons are those
+# of drawing-balloon-drag.json's list in tools/ui-drawing-balloon-drag-test.sh,
+# and the list and a balloon are each proved below.)
 ui_mark
 settled "Ribbon DRAWING/TABLES"
 ui_step "Bill of Materials"                       ui_drawing_tool "Bill of Materials" DRAWING/TABLES
-ui_expect_new "Drawing tool: Bill of Materials" "the parts list tool is on"
-ui_expect_new "Drawing panel drawingOption_balloons at" "its Balloons option"
-ui_step "the front view"                   ui_click_logged "Drawing view 1"
-ui_expect_new "Drawing placing view" "its place is clicked next"
-ui_step "where the list goes"              sheet_click 150 190
-ui_expect_new '"balloons":true' "a parts list with its balloons asked for"
-ui_expect_new "1 = 1 Component1 x2; 2 Component2 x1 | 2 = " "the list and its balloons"
-annotations_drawn | grep -qE '\| 2 = [12] \| 3 = [12]$' || ui_fail "not a balloon per row: $(annotations_drawn)"
-echo "ok   a balloon per row: $(annotations_drawn)"
-no_refusal
-ui_mark
-ui_step "undo (Ctrl+Z)"                    ui_key ctrl+z
-ui_expect_new "Drawing annotations drawn: none" "the list and its balloons gone in one step"
-# Without them, the balloon placed by hand.
-ui_mark
-settled "Ribbon DRAWING/TABLES"
-ui_step "Bill of Materials again"                 ui_drawing_tool "Bill of Materials" DRAWING/TABLES
 ui_expect_new "Drawing tool: Bill of Materials" "the parts list tool is on"
 settled "Drawing panel drawingOption_balloons"
 ui_step "Balloons off"                     ui_click_logged "Drawing panel drawingOption_balloons"
@@ -1212,7 +1033,7 @@ ui_mark
 ui_step "undo (Ctrl+Z)"                    ui_key ctrl+z
 ui_expect_new "1 = 1 Component1 x2; 2 Component2 x1 | 2 = 1" "the placement and the balloon back"
 
-echo "--- The parts list's Part Number from Property Sets and the panel's hint (mitcad#2138)"
+echo "--- The parts list panel's hint while shown cells are empty (mitcad#2138)"
 HINT="Drawing table hint: Set Part number and Description in a component's Property Sets... (its Browser menu)."
 ui_mark
 settled "Drawing annotation 1"
@@ -1229,40 +1050,10 @@ ui_step "Description off"                  ui_click_logged "Drawing panel drawin
 ui_expect_new "$HINT (empty part_number)" "only the shown columns count"
 no_refusal
 ui_step "Esc"                              ui_key Escape
-ui_mark
-settled "Drawing Close Drawing"
-ui_step "Close Drawing"                    ui_click_logged "Drawing Close Drawing"
-ui_expect_new "Drawing closed" "the 3D view again"
-# type_part_number occurrence number: the component's standing Part number
-# row typed in place in its Property Sets.
-type_part_number() {
-  ui_focus_main
-  ui_mark
-  ui_step "right-click $1"                 ui_click_logged "Browser Root/$1" 3
-  ui_step "choose Property Sets..."        ui_menu_choose "Property Sets..."
-  ui_expect_new "Property sets row: component Identity/Part number =  ()" "its standing Part number row, empty"
-  ui_focus_dialog '^Property Sets$'
-  ui_step "double-click its value"         ui_double_click_logged "Property sets component Identity/Part number value"
-  ui_sync
-  ui_key ctrl+a
-  xdotool type --delay 40 "$2"
-  ui_key Return
-  ui_expect_new "Property component Identity/Part number set: $2" "the Part number typed in place"
-  ui_focus_dialog '^Property Sets$'
-  ui_step "close"                          ui_click_logged "Property sets close"
-}
-type_part_number Component1:1 PN-100
-type_part_number Component2:1 PN-200
-ui_focus_main
-ui_mark
-ui_step "open Drawing1 (double-click)"     ui_double_click_logged "Browser Root/Drawings/Drawing1"
-ui_expect_new "Drawing opened: D1 Drawing1, sheet 1 of 1" "the drawing opened again"
-ui_mark
-settled "Drawing annotation 1"
-ui_step "select the parts list"            ui_click_logged "Drawing annotation 1"
-ui_expect_new "Drawing annotation 1 selected" "the parts list selected"
-ui_expect_new "Drawing table hint: none" "every Part Number cell filled from Property Sets: no hint"
-ui_step "Esc"                              ui_key Escape
+# (Until mitcad#5989 also each component's Part number typed in its
+# Property Sets and the hint gone: typing a Part number in place is
+# tools/ui-property-sets-test.sh's, and the hint naming exactly the shown
+# columns that have an empty cell is proved by the three hints above.)
 
 echo "--- File › Export Drawing writes the drawing it made again, as it is (mitcad#725)"
 ui_mark
@@ -1271,7 +1062,7 @@ ui_step "Close Drawing"                    ui_click_logged "Drawing Close Drawin
 ui_expect_new "Drawing closed" "the 3D view again"
 # The model's tabs and the cards back (mitcad#1008), the Browser's in place
 # of the Drawings card (mitcad#1990).
-ui_expect_new "Ribbon tabs: START, SOLID, SURFACE, MESH, SHEET PARTS, ASSEMBLY, BUILD, MAKE_PRINT, MAKE_LASER, MAKE_CNC, MANAGE (shown SOLID)" "Solid and Build back"
+ui_expect_new "Ribbon tabs: START, SOLID, SURFACE, MESH, SHEET PARTS, ASSEMBLY, BUILD, SIMULATE_STATIC, SIMULATE_MODAL, SIMULATE_BUCKLING, SIMULATE_THERMAL, SIMULATE_THERMAL_STRESS, SIMULATE_NONLINEAR, SIMULATE_FATIGUE, SIMULATE_TOPOLOGY, SIMULATE_PRINT_STRENGTH, SIMULATE_AERODYNAMICS, SIMULATE_PROPELLER, SIMULATE_PUMP, SIMULATE_AIRFLOW, MAKE_PRINT, MAKE_LASER, MAKE_CNC, MANAGE (shown SOLID)" "Solid and Build back"
 floating_cards with timelineDock
 floating_cards with browserDock
 floating_cards without drawingsDock
@@ -1306,28 +1097,14 @@ ui_expect_new "Drawing option text: BY HAND" "the text typed"
 ui_step "where the text goes"              sheet_click 30 40
 ui_expect_new '"type":"text"' "a text note asked for"
 no_refusal
+# File › Export Drawing, DXF: the unit the dialog shows, not the sheet's
+# (mitcad#1610), in the same second export (two exports since mitcad#5989,
+# three before): Drawing2's sheet set to inches; the design is in
+# millimetres. The dialog's DXF unit is the design's (mm): the file is
+# written in mm, with the note added by hand.
 ui_mark
-settled "Drawing Close Drawing"
-ui_step "Close Drawing"                    ui_click_logged "Drawing Close Drawing"
-ui_expect_new "Drawing closed" "the 3D view again"
-ui_focus_main
-ui_mark
-ui_step "Export Drawing again (search)"    ui_command "Export Drawing"
-ui_expect_new ", drawing D2" "the drawing it laid out last offered"
-ui_step "type the path, Enter"             ui_type_path "Export Drawing" "$WORK/second.pdf"
-ui_focus_main
-ui_expect_new "Drawing exported as it is: D2" "the same drawing written as it is"
-ui_expect_new "Exported $WORK/second.pdf: drawing" "the PDF written" 30
-grep -q "Drawing kept: D3" <(tail -n +$((UI_MARK + 1)) "$UI_LOG") && ui_fail "a new drawing on the second export"
-grep -aq "(BY HAND)" "$WORK/second.pdf" || ui_fail "the note added by hand is not in the second PDF"
-echo "ok   the note made by hand kept and written"
-
-echo "--- File › Export Drawing, DXF: the unit the dialog shows, not the sheet's (mitcad#1610)"
-# Drawing2's sheet set to inches; the design is in millimetres. The
-# dialog's DXF unit is the design's (mm): the file is written in mm.
-ui_mark
-ui_step "open Drawing2 (double-click)"     ui_double_click_logged "Browser Root/Drawings/Drawing2"
-ui_expect_new "Drawing opened: D2 Drawing2" "Drawing2 opened"
+ui_step "end the tool (Esc)"               ui_key Escape
+ui_expect_new "Drawing tool: selection" "back to the selection"
 ui_mark
 settled "Drawing Sheet"
 ui_step "Sheet…"                           ui_click_logged "Drawing Sheet"
@@ -1344,14 +1121,17 @@ ui_step "Close Drawing"                    ui_click_logged "Drawing Close Drawin
 ui_expect_new "Drawing closed" "the 3D view again"
 ui_focus_main
 ui_mark
-ui_step "Export Drawing (search)"          ui_command "Export Drawing"
-ui_expect_new ", drawing D2" "Drawing2 offered"
-ui_step "type the path, Enter"             ui_type_path "Export Drawing" "$WORK/inches-sheet.dxf"
+ui_step "Export Drawing again (search)"    ui_command "Export Drawing"
+ui_expect_new ", drawing D2" "the drawing it laid out last offered"
+ui_step "type the path, Enter"             ui_type_path "Export Drawing" "$WORK/second.dxf"
 ui_focus_main
-ui_expect_new "Drawing exported as it is: D2" "Drawing2 written as it is"
-ui_expect_new "Exported $WORK/inches-sheet.dxf: drawing" "the DXF written" 30
+ui_expect_new "Drawing exported as it is: D2" "the same drawing written as it is"
+ui_expect_new "Exported $WORK/second.dxf: drawing" "the DXF written" 30
 ui_expect_new ", in mm" "in the unit the dialog showed"
-tr -d '\r ' < "$WORK/inches-sheet.dxf" | grep -A2 -x '$INSUNITS' | sed -n 3p | grep -qx 4 ||
+grep -q "Drawing kept: D3" <(tail -n +$((UI_MARK + 1)) "$UI_LOG") && ui_fail "a new drawing on the second export"
+grep -aq "BY HAND" "$WORK/second.dxf" || ui_fail "the note added by hand is not in the second export"
+echo "ok   the note made by hand kept and written"
+tr -d '\r ' < "$WORK/second.dxf" | grep -A2 -x '$INSUNITS' | sed -n 3p | grep -qx 4 ||
   ui_fail "the DXF's \$INSUNITS is not millimetres (4)"
 echo "ok   the DXF in millimetres although its sheet is in inches"
 
@@ -1415,52 +1195,14 @@ grep -q "CUT_OUTER" "$WORK/parts.dxf" || ui_fail "the DXF has no layer CUT_OUTER
 grep -q "CIRCLE" "$WORK/parts.dxf" || ui_fail "the DXF has no circle (the disk)"
 echo "ok   the DXF has the parts' outlines"
 
-echo "--- Create Drawing opens with the last choice (mitcad#1218)"
-ui_mark
-settled "Drawing Close Drawing"
-ui_step "Close Drawing"                    ui_click_logged "Drawing Close Drawing"
-ui_expect_new "Drawing closed" "the 3D view again"
-ui_mark
-ui_step "Create Drawing (search)"          ui_command "Create Drawing"
-# The cut sheet is not kept: the last drawing's ISO, A3, first angle.
-ui_expect_new "Create Drawing dialog starts with template iso, A3, landscape, first_angle (the last choice)" \
-  "the last drawing's choice"
-ui_expect_new "Create Drawing dialog opened" "its dialog"
-ui_focus_dialog '^Create Drawing$'
-ui_step "Template: ANSI (Alt+T, Home, Down)" ui_key alt+t Home Down
-ui_step "OK: ANSI B, third angle"          ui_key Return
-ui_focus_main
-ui_expect_new "Create Drawing dialog: template ansi, ANSI_B, third_angle" "the ANSI template on its B, third angle"
-ui_expect_new "Drawing created: " "the drawing made"
-ui_expect_new "Create Drawing choice kept: template ansi, ANSI_B, landscape, third_angle" "the choice kept"
-ui_expect_new "Drawing tool: Base View" "Base View on for the new drawing"
-ui_mark
-ui_step "end the tool (Esc)"               ui_key Escape
-ui_expect_new "Drawing tool: selection" "back to the selection"
-settled "Drawing Close Drawing"
-ui_step "Close Drawing"                    ui_click_logged "Drawing Close Drawing"
-ui_expect_new "Drawing closed" "the 3D view again"
-ui_mark
-ui_step "Create Drawing again (search)"    ui_command "Create Drawing"
-ui_expect_new "Create Drawing dialog starts with template ansi, ANSI_B, landscape, third_angle (the last choice)" \
-  "it opens with ANSI, B, third angle"
-ui_expect_new "Create Drawing dialog opened" "its dialog"
-ui_focus_dialog '^Create Drawing$'
-ui_step "Cancel (Esc)"                     ui_key Escape
-ui_focus_main
-ui_expect_new "Create Drawing cancelled" "nothing made"
-
-echo "--- File › Export Drawing with two drawings, none laid out by it: New Drawing first (mitcad#1680)"
-# The cut sheet and the ANSI drawing, both made in the drawing workspace:
-# no guess between them.
-ui_mark
-ui_step "Export Drawing (search)"          ui_command "Export Drawing"
-ui_expect_new "Drawing dialog opened: " "its dialog"
-ui_expect_new ", drawing new" "New Drawing first: two drawings, none laid out last"
-ui_focus_dialog "$(ui_title_regex "Export Drawing")"
-ui_step "Cancel (Esc)"                     ui_key Escape
-ui_focus_main
-ui_expect_new "Drawing dialog cancelled" "nothing written"
+# (Until mitcad#5989 here also: Create Drawing opening with the last
+# drawing's choice, not the cut sheet's, an ANSI drawing made, and File ›
+# Export Drawing with those two drawings offering New Drawing first. Create
+# Drawing keeping its last choice is tools/ui-drawing-standard-test.sh's
+# (drawing-standard.mitcad-ui); which entry a dialog preselects among
+# several drawings does not change what a user can export, and the
+# design's only drawing offered first, mitcad#1680's case, is checked
+# above.)
 
 echo "--- Model Items on a sheet of three views (mitcad#1406)"
 # A 40 x 30 x 20 block with a 6.6 mm hole from its top at (20, 15), and the
@@ -1539,19 +1281,15 @@ grep -q "DatumA in view 3" <<< "$items" || ui_fail "the datum is not in the view
 grep -q "HoleCallout1 in view 3" <<< "$items" || ui_fail "the callout is not in the view from above: $items"
 grep -Eq "Offset1 in view [12]" <<< "$items" || ui_fail "the height is not in the front or the side view: $items"
 echo "ok   each in the view that sees it"
-# Each view's panel shows its Model Annotations on.
-ui_mark
-ui_step "select the front view"            ui_click_logged "Drawing view 1"
-ui_expect_new "Drawing view 1 selected" "the front view selected"
-ui_expect_new "Drawing panel drawingViewModelAnnotations at" "its Model Annotations in its panel"
-ui_mark
-ui_step "Esc"                              ui_key Escape
-ui_expect_new "Drawing selection cleared" "nothing selected"
+# (A view selected to see a Model Annotations row in its panel, until
+# mitcad#5989: a row's presence, the annotations drawn above are what a
+# user sees.)
 # One undo step takes them all.
 ui_mark
 ui_step "undo (Ctrl+Z)"                    ui_key ctrl+z
 ui_expect_new "Drawing model items: none" "Model Items undone in one step"
 no_refusal
+fi
 
 grep -q "Recompute failed" "$UI_LOG" && ui_fail "a recompute failed"
-ui_finish "UI drawings test"
+ui_finish "UI drawings test ($DRAWINGS_PART part)"

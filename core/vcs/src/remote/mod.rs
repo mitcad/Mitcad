@@ -56,6 +56,7 @@ pub(crate) mod follow;
 use std::collections::{BTreeMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use gix::ObjectId;
 use gix::bstr::ByteSlice;
@@ -64,7 +65,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::{Identity, ProjectRepo, VcsError, absolute, io_error};
 use cli::GitOutput;
-pub use cli::{Control, GitCli, GitVersion, MIN_VERSION, Progress};
+pub use cli::{
+    Control, GitChoice, GitCli, GitEnvironment, GitVersion, MIN_VERSION, Progress, choose_git,
+};
 pub use errors::{ErrorClass, RemoteError, check_url, classify, redact};
 pub use follow::{FollowOutcome, Followed, LeftReason};
 pub use sync::{
@@ -110,6 +113,10 @@ pub struct GitInfo {
     pub version: Option<String>,
     /// git-lfs's version, or None without it.
     pub lfs: Option<String>,
+    /// Why git-lfs's version is not known although git answered: it did
+    /// not answer in time (mitcad#5518). Left out of the JSON when None.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub lfs_error: Option<RemoteError>,
     /// Whether the version is [`MIN_VERSION`] or newer.
     pub supported: bool,
     pub minimum: String,
@@ -120,29 +127,53 @@ pub struct GitInfo {
 /// The git program `git` (else the one [`GitCli::find`] finds), its version
 /// and git-lfs's.
 pub fn git_info(git: Option<&GitCli>) -> GitInfo {
+    info_of(git.cloned().map_or_else(GitCli::find, Ok), None)
+}
+
+/// As [`git_info`] for `git` as found (or why none was), each run of git
+/// stopped after `timeout` without an answer (Preferences, mitcad#5518): a
+/// git that hangs is reported as timed out instead of holding the check
+/// for the idle timeout of remote work.
+pub fn git_info_within(git: Result<GitCli, RemoteError>, timeout: Duration) -> GitInfo {
+    info_of(git, Some(timeout))
+}
+
+fn info_of(git: Result<GitCli, RemoteError>, timeout: Option<Duration>) -> GitInfo {
     let minimum = format!("{}.{}", MIN_VERSION.0, MIN_VERSION.1);
     let missing = |path: Option<String>, error: RemoteError| GitInfo {
         path,
         version: None,
         lfs: None,
+        lfs_error: None,
         supported: false,
         minimum: minimum.clone(),
         error: Some(error),
     };
-    let git = match git.cloned().map_or_else(GitCli::find, Ok) {
+    let git = match git {
         Ok(git) => git,
         Err(error) => return missing(None, error),
     };
+    let git = match timeout {
+        Some(timeout) => git.with_idle_timeout(timeout),
+        None => git,
+    };
     let path = Some(git.program().to_string_lossy().into_owned());
     match git.version() {
-        Ok(version) => GitInfo {
-            path,
-            supported: version.supported(),
-            version: Some(version.text),
-            lfs: git.lfs_version(),
-            minimum: minimum.clone(),
-            error: None,
-        },
+        Ok(version) => {
+            let (lfs, lfs_error) = match git.lfs_version() {
+                Ok(lfs) => (lfs, None),
+                Err(error) => (None, Some(error)),
+            };
+            GitInfo {
+                path,
+                supported: version.supported(),
+                version: Some(version.text),
+                lfs,
+                lfs_error,
+                minimum: minimum.clone(),
+                error: None,
+            }
+        }
         Err(error) => missing(path, error),
     }
 }
@@ -757,6 +788,42 @@ impl ProjectRepo {
                 None
             },
         })
+    }
+
+    /// How many versions HEAD is ahead of and behind its remote-tracking
+    /// reference, as [`Self::remote_info`] counts them; from an earlier read
+    /// of the project while neither moved (mitcad#6128; not for a shallow
+    /// clone, whose history grows under the same commits).
+    pub(crate) fn kept_ahead_behind(
+        &self,
+        repo: &gix::Repository,
+        reads: &mut crate::projects::ProjectReads<'_>,
+    ) -> Result<(Option<usize>, Option<usize>), VcsError> {
+        let branch = branch_of(repo)?;
+        let Some(upstream) = branch
+            .as_deref()
+            .and_then(|branch| self.upstream_of(repo, branch))
+        else {
+            return Ok((None, None));
+        };
+        let (Some(local), Some(remote)) =
+            (head_of(repo)?, reference_id(repo, &upstream.tracking())?)
+        else {
+            return Ok((None, None));
+        };
+        let ids = (local.to_string(), remote.to_string());
+        let shallow = repo.is_shallow();
+        if !shallow && let Some((ahead, behind)) = reads.counts(&ids.0, &ids.1) {
+            return Ok((Some(ahead), Some(behind)));
+        }
+        let counts = (
+            count_only(repo, local, remote)?,
+            count_only(repo, remote, local)?,
+        );
+        if !shallow {
+            reads.keep_counts(&ids.0, &ids.1, counts);
+        }
+        Ok((Some(counts.0), Some(counts.1)))
     }
 
     /// The linked components of the latest version's design files whose

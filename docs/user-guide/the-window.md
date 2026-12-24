@@ -18,9 +18,9 @@ up, or to the left of a panel along the right edge, so that it never
 covers a card or a button, and it is hidden when there is no room. It
 is not in pictures of the view (Export Snapshot, screenshots,
 thumbnails, renders). To hide it, turn off **Show the version in the
-view** in Preferences › General; the window title keeps the version.
+view** in Preferences › 3D View; the window title keeps the version.
 
-To make everything in the window larger, choose **Preferences › Display ›
+To make everything in the window larger, choose **Preferences › Appearance ›
 Interface size**: 100% (the default), 125%, 150%, 175% or 200%. Icons,
 texts, the toolbar, the panels, the floating cards, the dialogs and what
 MitCad draws over the 3D view (the orientation cube, the navigation bar,
@@ -50,7 +50,7 @@ is shown whole on the line under it.
 
 In the Floating layout on Windows and Linux every toolbar button shows a
 short name under its icon; elsewhere the buttons show their icons only,
-and the name of each is in its tooltip. **Preferences › Display ›
+and the name of each is in its tooltip. **Preferences › Appearance ›
 Toolbar labels** chooses **Labels under icons** or **Icons only** for
 every layout; it applies at once. Long names are shortened
 (Create Sketch shows Sketch, 2-Point Rectangle shows Rectangle, Edit
@@ -70,7 +70,7 @@ MitCad starts on it, and you can go back to it at any time. Its page
 covers the view:
 
 - **New Design** makes an empty design in the units for new designs
-  (Preferences › General). **Open…**, **Open Project…** and
+  (Preferences › Design). **Open…**, **Open Project…** and
   **Import…** are the File menu's commands of the same names and do what
   they do. Each card shows its keyboard shortcut. While MitCad Cloud is on,
   Open Project… also offers **Browse Community…**, which shows the
@@ -126,7 +126,9 @@ covers the view:
   files have pushed it out of Open Recent. A file that is no longer where
   it was shows as missing, with the whole warning, its folder and
   **Remove** (below the warning icon), which takes it off the list.
-  Right-click a card to open, pin or remove it. Elsewhere on the Start
+  Right-click a card to open, pin or remove it, or choose **Show in
+  Folder** to open the folder that holds the design in your file manager
+  (off when the file is not on this computer). Elsewhere on the Start
   page a right click shows no menu; the 3D view's menu is there again
   once a design is shown.
 - Click a project to browse it: the path at the top (the project, then
@@ -134,8 +136,8 @@ covers the view:
   one to go in), and its designs as cards with their preview, name, folder
   and when they last changed. Click a card to open the design; it then
   shows under Recent too. In a project on this computer or in a Git
-  repository, right-click a design's card for **Open**, **Pin**,
-  **Rename…** and **Delete**. Rename… asks the new name; a name that
+  repository, right-click a design's card for **Open**, **Pin**, **Show
+  in Folder**, **Rename…** and **Delete**. Rename… asks the new name; a name that
   cannot be used (it is taken, or holds a character a file name cannot
   have) is told in the same dialog, so you can type another. Delete asks
   first. Both work as in the Projects panel: each change is a new version
@@ -251,7 +253,7 @@ action does not run then.
 
 ### Layouts
 
-The **Layout** setting on the Display page of Preferences selects how
+The **Layout** setting on the Appearance page of Preferences selects how
 MitCad arranges the window:
 
 - **Floating** (the default): the panels are cards over a full-window
@@ -279,7 +281,7 @@ line, `--chrome=docked|floating` overrides the setting for one run.
 
 **On macOS.** MitCad has the same interface as on Windows and Linux.
 The menus are in the menu bar at the top of the screen; **Show the menu
-bar in the window** on the Display page of Settings shows them under
+bar in the window** on the Appearance page of Settings shows them under
 the title bar too (off by default).
 
 **The menus (Windows and Linux, both layouts).** There is no menu bar
@@ -338,7 +340,7 @@ of Windows and Linux has the same title bar row and toolbar panel):
   split button's arrow menu and in the **»** menu), its tooltip shows,
   the same as its button's: what it does and its key, or why it cannot
   run now. Each button has a short label under its icon; **Toolbar
-  labels** on the Display page of Preferences turns them off (**Icons
+  labels** on the Appearance page of Preferences turns them off (**Icons
   only**). In a narrow window the groups at the right collapse, the last
   one first: each shows only its first command's icon over its name and
   ˅, and a click on either opens its menu. When even the collapsed groups
@@ -380,7 +382,7 @@ of Windows and Linux has the same title bar row and toolbar panel):
   window's display when its own display is no longer connected). Its
   button at the left, the same entry, or the Float button in the Docked
   layout, puts it back at the bottom of the window. **Restore Default
-  Layout** (Preferences › Display) puts it back too and shows it.
+  Layout** (Preferences › Appearance) puts it back too and shows it.
 - **Full screen** for still more room: **View › Full Screen** or **F11**
   (Windows and Linux) shows the design's window over the whole screen,
   without its window frame and the desktop's taskbar or panels; the
@@ -400,7 +402,13 @@ of Windows and Linux has the same title bar row and toolbar panel):
 - **Workspaces (Windows and Linux; the Docked layout everywhere):** a
   click on the workspace selector lists the workspaces, each with a line
   on what it is for and its tabs; click one to switch (or use the arrow keys and Enter). **Design** has
-  the Solid, Surface, Mesh, Sheet Parts, Assembly, Build and Manage tabs. **Make** has a
+  the Solid, Surface, Mesh, Sheet Parts, Assembly, Build and Manage tabs.
+  **Simulate**, right after Design, has a tab for each study type,
+  **Static · Modal · Buckling · Thermal · Thermal Stress · Nonlinear ·
+  Fatigue · Topology · Print Strength · Aerodynamics · Propeller · Pump ·
+  Airflow**, each with everything its type needs from a new study to the
+  report ([Simulation](simulation.md#simulation)); it opens on Static, or on the study
+  type you used last. **Make** has a
   tab for each manufacturing method, **3D Print · Laser · CNC**, each
   with materials, annotations and inspection; it opens on 3D Print, or on
   the Make tab you used last.
@@ -443,7 +451,7 @@ of Windows and Linux has the same title bar row and toolbar panel):
   MitCad keeps that split for the next start. Double-click the gap to go
   back to the automatic split. A collapsed card gives its height to the
   others.
-- **Browser background** (Preferences › Display, in this layout only):
+- **Browser background** (Preferences › Browser and Timeline, in this layout only):
   **Card** puts the Browser on its card. **Rows** leaves the card out.
   Then each row, and the Browser's header, has a small box of its own,
   as wide as its content. The design shows between and beside the rows.
@@ -459,7 +467,7 @@ of Windows and Linux has the same title bar row and toolbar panel):
   goes back to Rows.
 - **The Browser's width.** With **Rows**, the Browser widens to show the
   longest name in sight in full, and narrows again. It grows up to
-  **Rows at most** (Preferences › Display, beside Browser background, a percentage of the
+  **Rows at most** (Preferences › Browser and Timeline, beside Browser background, a percentage of the
   view's width, by default a third). A longer name is cut short. With
   **Card**, drag the card's right edge to make it wider or narrower;
   MitCad keeps the width for the next start. A name that is cut short
@@ -506,7 +514,9 @@ On a Mac the Docked toolbar's tabs stand in one row. When the window is
 too narrow for all of them, the **Boost development** button first
 shrinks to its rocket and its × (point at it for its name), and then the
 last tabs fold into a **»** after the tabs in sight: click it and choose
-the tab. Start and the tab you are on always stay in sight.
+the tab. Start and the tab you are on always stay in sight. The toolbar's
+tabs elsewhere do the same when a workspace has more of them than the
+window has room for, as **Simulate** has in a narrow window.
 
 In the Docked layout the panels are docks: the Browser, the Timeline, the
 Command panel and, when shown, the Projects, Configuration and Chat
@@ -541,7 +551,7 @@ shows its floating panels; the floating panels of a design in another tab
 are hidden, and those of a design in another window are hidden where the
 active design's lie over them. Choosing that design's tab or window shows
 its panels again where you left them. To go back
-to the default arrangement, choose Preferences › Display › Restore
+to the default arrangement, choose Preferences › Appearance › Restore
 Default Layout: it puts the docks of every window back at once.
 
 A floated Browser or Command panel is a window like any other, with your
@@ -569,6 +579,12 @@ above the Timeline, as wide as the Timeline. The band shows the whole
 text on up to two lines; the tooltip has the rest of a longer one.
 
 - A hint or information shows for 6 seconds, a warning for 10 seconds.
+  To have more time to read, set **Keep messages in the band** in
+  Preferences › Appearance to **15 s (warnings 25 s)**, or to **Until
+  closed**: a message then stays until you close it with **×** or a newer
+  message takes its place.
+- A message does not go while the pointer is over its text. Its time
+  starts again when the pointer leaves.
 - An error stays until you close it with **×** or start the next
   command (a command with a panel, a sketch tool, or an edit of a
   feature). An action such as Undo or a view leaves it.
@@ -593,7 +609,7 @@ text on up to two lines; the tooltip has the rest of a longer one.
   drawing view, is a hint that fades, not an error.
 - To keep hints (such as the tip that shows when you drag a sketch
   point) out of the band, clear **Show hints in the message band** in
-  Preferences › Display; **View › Message History** still lists every
+  Preferences › Appearance; **View › Message History** still lists every
   hint, and warnings, errors and other messages still show in the band.
 
 The **message history** lists this session's messages, the newest
@@ -620,7 +636,7 @@ of the 3D view; **Help › Diagnostics** shows it in either layout.
 
 **Warnings at the pointer.** The band and the status bar may be far from
 where you work, or on another display. To see a warning where you are,
-turn on **Warnings at cursor** on the Display page of **Tools ›
+turn on **Warnings at cursor** on the Appearance page of **Tools ›
 Preferences** (off by default):
 
 - A warning, and an action that MitCad refuses because a command or a
@@ -700,7 +716,7 @@ commands first.
 
 If you do not need the commands you added, you can hide them. Choose
 **Hide Quick-Access Toolbar** in the ⋮ menu, or clear **Show quick-access
-toolbar** in Tools › Preferences › Display (MitCad › Settings… › Display
+toolbar** in Tools › Preferences › Appearance (MitCad › Settings… › Appearance
 on macOS). On Windows and Linux only the commands you added go away; the
 ☰, Home and the default buttons stay. On a Mac the whole group goes away
 (in its Docked layout Undo and Redo stay). To show them again, select
@@ -718,7 +734,7 @@ row of tabs, after the quick-access group. It opens the MitCad page on
 Ko-fi in your web browser.
 
 The small **×** on the button hides it. To show it again, select **Show
-the Boost development button** in Tools › Preferences › Display.
+the Boost development button** in Tools › Preferences › Appearance.
 MitCad keeps your choice for the next start.
 
 ### MitCad on Discord
@@ -730,7 +746,7 @@ your web browser.
 
 The small **×** on the Discord button hides it; hiding Boost development
 leaves it, and hiding it leaves Boost development. To show it again,
-select **Show the Discord button** in Tools › Preferences › Display.
+select **Show the Discord button** in Tools › Preferences › Appearance.
 MitCad keeps your choice for the next start.
 
 ### View and navigation
@@ -900,7 +916,7 @@ Touchpad › Three-finger gestures and set **Swipes** to **Nothing**; then
 reopen Preferences. Taps and four-finger gestures stay with Windows.
 
 In every scheme a pinch zooms about the fingers. A two-finger rotation
-rolls the view (not with a constrained orbit). A two-finger double tap
+rolls the view (not with the Turntable orbit style). A two-finger double tap
 fits everything. A two-finger orbit has a 1.3× motion gain. Pan, zoom
 and mouse drags keep their own sensitivity. A two-finger orbit stops
 when the fingers lift (a pan coasts on), and one taken up again at once
@@ -969,11 +985,40 @@ along each edge; an orbit started inside it turns the view as before.
 This works with every mouse mapping's orbit (the orbit button, F4 + left
 drag, an orbit with keys and no button) and keeps the zoom and the
 target. Where you started decides it for the whole drag, also when the
-cursor continues from the other edge of the screen. With **Constrained
-orbit (Z stays up)** on, the setting does nothing: the orbit keeps Z
-upright everywhere. A trackpad's two-finger orbit and a drag of the
-orientation cube never roll; a two-finger rotation and the cube's curved
-arrows still do.
+cursor continues from the other edge of the screen. It works with every
+**Orbit style** but **Turntable (Z stays up)**, with which the setting
+does nothing: the orbit keeps Z upright everywhere. A trackpad's
+two-finger orbit and a drag of the orientation cube never roll; a
+two-finger rotation and the cube's curved arrows still do.
+
+**Orbit style** on the Navigation page's Mouse and Trackpad tab sets how
+a mouse orbit drag (with every mouse mapping, F4 + left drag and an orbit
+with keys and no button) and the trackpad's two-finger orbit turn the
+view:
+
+- **Free** (the default): the view turns by how far the pointer is from
+  where the drag began: left and right about the screen's upright, up
+  and down about its horizontal, as they were when you pressed. Back
+  where the drag began, the view is as it was.
+- **Turntable (Z stays up)**: left and right turn the view about the
+  design's Z axis, up and down tilt it; Z stays upright and the view
+  never rolls. Settings from before the orbit style with **Constrained
+  orbit (Z stays up)** on open with this style.
+- **Trackball Classic**: each move turns the view a little about the
+  screen's horizontal and vertical axes as they are at that moment, as
+  the classic trackball of many CAD programs does. A straight drag turns
+  about the screen's axis across it; a drag round a circle leaves the
+  view rolled.
+- **Trackball**: the design follows the pointer on a ball in the middle
+  of the view, as if you turned the ball in your hand: the point of the
+  ball you grabbed stays under the pointer. Moved round outside the
+  ball, the pointer rolls the view about its line of sight.
+- **Rounded Arcball**: the same ball, but past its rim the turn eases
+  off smoothly instead of rolling.
+
+**Orbit speed** and **Orbit center** apply to every style. The
+orientation cube's drag keeps its own turn (as Free, or with Z up with
+Turntable) and the 3D mouse its own Navigation mode and **Lock horizon**.
 
 **Orbit center** on the Navigation page of Tools › Preferences
 (MitCad › Settings… on macOS) sets what an orbit turns about:
@@ -1013,8 +1058,8 @@ edge or a corner) or straight onto a face with a standard face view
 Isometric View (7) and the home view always fit. MitCad remembers the
 setting.
 
-**Anti-aliasing**, beside **Camera** in Preferences › Display (Settings
-on macOS), sets how smoothly the 3D view draws the edges of bodies and
+**Anti-aliasing** in Preferences › Graphics (Settings
+on macOS) sets how smoothly the 3D view draws the edges of bodies and
 lines (multisampling):
 
 - **Auto** (the default): four samples per pixel, none on Windows with
@@ -1029,13 +1074,13 @@ lines (multisampling):
 Every open window's view shows a new choice at once, and Cancel puts the
 old one back; OK keeps it on this computer, also for the next start. An
 exported settings file does not carry it, as each computer's graphics
-differ. **Restore Defaults** of the Display page sets Auto again.
+differ. **Restore Defaults** of the Graphics page sets Auto again.
 While the environment variable `MITCAD_VIEWPORT_AA` is set it
 decides instead: the row then shows its choice and cannot be changed.
 The rendered view keeps its own smoothing.
 
 **View › Camera** sets the camera's projection. MitCad remembers it, and
-the same choice is **Camera** in Preferences › Display and in the
+the same choice is **Camera** in Preferences › 3D View and in the
 orientation cube's menu:
 
 - **Orthographic** (the default): parallel lines stay parallel, and a
@@ -1119,12 +1164,12 @@ and move with the cube.
 **Cube Size** makes the cube smaller or larger, with its arrows and the
 house: 75 %, 100 % (the default), 125 % or 150 %. It applies at once and
 MitCad remembers it. The same setting is **Size** after **Orientation
-cube** on the Orientation cube row of Preferences › Display. It comes on top of
+cube** on the Orientation cube row of Preferences › 3D View. It comes on top of
 Interface size, which enlarges the cube with the rest of the window. In
 the Floating layout the cards on the upper right move below a larger
 cube.
 
-**Label height**, after **Size** on the same row of Preferences › Display,
+**Label height**, after **Size** on the same row of Preferences › 3D View,
 makes the names on the cube's faces (FRONT, TOP and the others) taller
 without making the cube larger: 100 % (the default), 110 %, 125 % or
 150 %. Only the letters' height changes; they keep their width, stay in
@@ -1143,7 +1188,7 @@ cube stays in the upper right corner; only in a window too short for that does
 the panel take the room beside the cube, with the cube left of it.
 
 To gain room on a small screen, turn on **Compact view** in Preferences ›
-Display (off by default). It works only in the Floating
+Appearance (off by default). It works only in the Floating
 layout: **Command Search** then moves left in the toolbar panel's tab
 row, and the cube with its house and arrows moves up into the panel's
 upper right corner, beside the tabs; the panel leaves that corner to the
@@ -1165,7 +1210,7 @@ place, the upper right corner; with the cube elsewhere the toolbar panel
 stays whole and Command Search stays at the end of the tab row.
 
 **Hiding the cube.** Clear **Show the orientation cube** in Preferences ›
-Display (on by default) to hide the cube, for example when you turn the
+3D View (on by default) to hide the cube, for example when you turn the
 view with a 3D mouse. Its whole corner goes with it: the house, the
 arrows, the **Pan** and **Zoom** buttons and the handle. Clicks and the
 pointer in that corner then reach the model, and nothing there takes the
@@ -1178,7 +1223,7 @@ standard views with the keys 1 to 7 and View › Standard Views, and with
 a 3D mouse, the mouse and the trackpad. Select the check box again to
 bring the cube back at its place, size and style. The cube's own menu
 has no entry to hide it, as a hidden cube could not bring itself back;
-Restore Defaults on the Display page shows it again.
+Restore Defaults on the 3D View page shows it again.
 
 **Moving the cube.** The cube, with its house and its arrows, can be
 placed anywhere in the 3D view, in both layouts:
@@ -1216,9 +1261,9 @@ clear and comes back as soon as there is room. The panels do not move for
 the cube.
 
 **Reset Cube Position** in the cube's menu, **Reset Position** after
-**Size** on the Orientation cube row of Preferences › Display, or a double-click on
+**Size** on the Orientation cube row of Preferences › 3D View, or a double-click on
 the handle puts the cube back in the upper right corner. Restore Defaults
-(Display) does too.
+(3D View) does too.
 
 The cube is dark glass over a dark background and frosted light glass
 over a light background. Its face names are printed on it. The edges and
@@ -1232,16 +1277,23 @@ and choose **Use Body as Orientation Cube…**, pick a body of the open
 design in the list and click **OK** (Cancel changes nothing). The body
 then takes the cube's place: it is drawn in the corner, small enough to
 fit where the cube was, lined up with the design's axes and turning with
-the view. It works like the cube: each part of the body stands for the
-face, edge or corner of the cube that lies in the same direction from its
-middle, lights up under the pointer, and a click turns the view to that
-direction; a drag still orbits and a right-click opens the same menu. The
-body in the corner never selects or changes anything in the design. When
-you edit the body, the corner shows the change. **Restore Orientation
-Cube** in the same menu brings the standard cube back; it also comes back
-by itself when the body is deleted or another design is opened in the
-window. The choice is for this window and design only and is not saved
-with the design.
+the view; a body of a moved or turned component lies as the design places
+it. It has the colors of its appearances: a face with an appearance of its
+own in that color, the others in the body's (gray for a body without an
+appearance; textures are not drawn). It works like the cube: each part of
+the body stands for the face, edge or corner of the cube that lies in the
+same direction from its middle, lights up under the pointer, and a click
+turns the view to that direction; a drag still orbits and a right-click
+opens the same menu. The body in the corner never selects or changes
+anything in the design.
+
+The body stays the orientation cube in every design and after you restart
+MitCad, until you choose **Restore Orientation Cube** in the same menu,
+which brings the standard cube back in every window. While the design that
+holds the body is open, the corner follows it: when you edit the body or
+change its appearance, the corner shows the change. When you delete the
+body, the corner keeps it as it last was. MitCad keeps its own copy of the
+body on this computer; nothing is saved in your designs.
 
 The **arrow keys** turn the view while the view has the keyboard: click
 in the view first. Left and Right turn the view round to the left or
@@ -1304,7 +1356,7 @@ mouse during the second click makes it a drag. The double-click selects
 nothing and leaves the selection as it is. Help › Keyboard and Mouse
 Overview lists it with the other mouse actions.
 
-**Preferences › Display › Orientation cube** sets how the cube is drawn:
+**Preferences › 3D View › Orientation cube** sets how the cube is drawn:
 
 - **Follow the View** (the default): in the camera's projection. With a
   perspective camera the cube is drawn as with **Perspective**, as if you
@@ -1355,7 +1407,7 @@ turning Anaglyph 3D on leaves the rendered view. **Export Snapshot**
 saves the normal perspective picture, without the red/cyan colors.
 Anaglyph 3D is a user preference; it does not change the design.
 
-Two settings in **Preferences › Display › Anaglyph 3D** set its depth.
+Two settings in **Preferences › 3D View › Anaglyph 3D** set its depth.
 The view shows a change at once:
 
 - **Stereo depth** (1–20 %, default 5 %): how far apart the two eyes
@@ -1365,7 +1417,7 @@ The view shows a change at once:
   the view. What is nearer than it stands out of the screen, and what is
   farther lies behind it.
 
-**Preferences › Display › Focal length** sets how wide the perspective
+**Preferences › 3D View › Focal length** sets how wide the perspective
 camera sees, in millimeters as for a lens on 35 mm film: a short focal
 length shows more around the model and makes near parts look larger; a
 long one sees less and looks flatter. It has two values in one row,
@@ -1385,7 +1437,7 @@ view keep the focal length. Orthographic views and the orientation
 cube's own projections do not change. Cancel in Preferences puts the
 previous values back.
 
-**Preferences › Display › Small circles** sets how finely the view draws
+**Preferences › 3D View › Small circles** sets how finely the view draws
 small holes, circles and arcs:
 
 - **Adaptive** (the default): a small circle gets fewer segments, by its
@@ -1410,6 +1462,8 @@ The **File menu** keeps designs, projects and sharing apart:
   MitCad Cloud), **Open…** (Ctrl+O), **Open Recent** (designs and
   projects; Recover Designs… last) and **Close** (Ctrl+W).
 - **Save** (Ctrl+S), **Save As…** (a folder, a project or MitCad Cloud),
+  **Revert** (drops the unsaved changes,
+  [Saving and recovery](files-and-projects.md#saving-and-recovery)),
   **Save with Description…** (Ctrl+Alt+S, in a project only: it is off
   for a design in no project), **Version History…** (Ctrl+Shift+H) and
   **Design Properties…**.
@@ -1504,7 +1558,7 @@ of the hidden edges stay where they are on the edges while you pan and
 orbit, also on a component placed in an assembly; when you zoom, they are
 laid again at their size on the screen once it has changed by about a
 third. How those two styles draw the hidden edges is the **Hidden edge
-style** setting on the Display page of Tools › Preferences: **Normal
+style** setting on the 3D View page of Tools › Preferences: **Normal
 Dashes** (the default), **Wide Dashes** and **Close Dashes**, whose dashes
 and gaps are 15% longer or shorter than the normal ones at the same zoom,
 or **Solid Line**, a continuous line in a muted indigo that stands apart
@@ -1516,7 +1570,7 @@ remembers the settings.
 
 The edges in sight are drawn thin and blue-gray by default. If small
 fillets, chamfers or edges close together are hard to tell apart, set
-**Body edge color** and **Body edge width** on the Display page of
+**Body edge color** and **Body edge width** on the 3D View page of
 Tools › Preferences: click the color button to choose a darker (or any
 other) color, and choose **Thin** (the default, one pixel of the screen),
 **Medium** or **Thick**. Medium and Thick look equally wide on a 100 % and
@@ -1641,7 +1695,7 @@ In the Floating layout the bar is a small card at the bottom center of
 the view, above the Timeline. In the Docked layout its buttons are at
 the right end of the status bar, at the bottom of the window. It shows in every workspace and in sketches. While a drawing takes
 the view, the bar is hidden with the other cards. To hide the bar, clear
-**Show the navigation bar** on the Display page of Tools › Preferences.
+**Show the navigation bar** on the 3D View page of Tools › Preferences.
 
 #### Zoom to scale
 
@@ -1666,13 +1720,13 @@ pixels per mm. It takes them from the size the system reports for the
 screen, which is often not exact. The dialog says which it uses: *from
 the system* or *calibrated*. For true sizes, calibrate the screen once:
 click **Calibrate Screen…** in the dialog, or **Calibrate…** beside
-**Screen size** on the Display page of Tools › Preferences. The **Screen
+**Screen size** on the 3D View page of Tools › Preferences. The **Screen
 Calibration** dialog draws a line between two ticks; measure it with a
 ruler, type the length in **Measured length** and click **OK**. MitCad
 keeps one calibration for each screen (by its name and place), so a
 window moved to another screen uses that screen's calibration the next
 time you zoom to a scale. **Clear Calibration** goes back to the system's
-size for the screen. **Restore Defaults** on the Display page clears
+size for the screen. **Restore Defaults** on the 3D View page clears
 every calibration, and **Export Settings** carries them with the
 preferences.
 
@@ -1756,7 +1810,7 @@ Orbit Center** do not change it.
 
 With **Lock horizon** on, Z stays upright and the view does not roll:
 the roll axis does nothing. Lock horizon belongs to the 3D mouse alone;
-the mouse's **Constrained orbit (Z stays up)** does not change it.
+the mouse's **Orbit style** does not change it.
 
 In sketch mode the 3D mouse only pans and zooms, in the direction of its
 Navigation mode, until you free its rotation with **Lock Rotation**
@@ -2002,7 +2056,7 @@ x-ray with their outline in the hover color, so that you find a step
 whose faces are hidden, as the pointer over a body's row in the Browser
 finds a hidden body.
 
-**Click adds to the selection in the 3D view** (Preferences › General,
+**Click adds to the selection in the 3D view** (Preferences › Design,
 off by default) selects several items without Ctrl. While it is on, a
 click adds an item to the selection, and a click on a selected item
 removes it, as Ctrl+click does. A click on empty space or Esc clears the
@@ -2075,9 +2129,9 @@ in front of it hides the highlight.
 
 Selected and highlighted edges, sketch curves and face boundaries are
 drawn wider than a plain edge, so that you can see them on a body. They
-are equally wide on a 100 % and a 200 % display. Two settings in
-**Preferences › Display** (MitCad › Settings… › Display on macOS) change
-how the selection looks. Every open window uses them when you click OK
+are equally wide on a 100 % and a 200 % display. The **Colors** section
+of **Preferences › Appearance** (MitCad › Settings… › Appearance on
+macOS) has the settings that change how the selection looks. Every open window uses them when you click OK
 (on macOS, at once):
 
 - **Selection color**: the color of the selection in the view and in
@@ -2090,7 +2144,7 @@ how the selection looks. Every open window uses them when you click OK
   from the blue of unconstrained sketch curves on light and dark
   backgrounds. Changing it leaves Selection color as it is; in a command,
   the selection inputs keep their own colors under the pointer too.
-- **Selected face color** (on the Body edge color row): the color a
+- **Selected face color**: the color a
   selected face, a selected feature's faces, a profile, a plane, a body or
   a component is filled with. Their outlines, and selected edges, curves
   and points, stay in the Selection color, so you can pick a bright
@@ -2100,7 +2154,7 @@ how the selection looks. Every open window uses them when you click OK
   part of it turns brighter than the color you chose (the hover keeps one
   even color). Until you choose one it follows the
   Selection color (the button shows that color); **Restore Defaults** on
-  the Display page makes it follow again.
+  the Appearance page makes it follow again.
 - **Selected line width**: how wide selected and highlighted edges and
   curves are drawn. **Thin**, **Normal** (the default) or **Thick**.
 
@@ -2283,7 +2337,7 @@ opens.
 
 If you hold Ctrl to move the view (for example with Ctrl and a mouse
 drag), turn off **Hold Ctrl to hide the preview** (Tools › Preferences ›
-General; **Hold ⌘ to hide the preview** on macOS). It is on by
+Design; **Hold ⌘ to hide the preview** on macOS). It is on by
 default and kept for the next start. While it is off, Ctrl hides no
 preview: Ctrl held alone, Ctrl with a click, a drag or the wheel all
 leave the preview drawn, and a Ctrl+click still adds or removes an item

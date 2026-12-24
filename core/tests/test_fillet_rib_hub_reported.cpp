@@ -41,6 +41,25 @@
 //     reflection about the XZ plane in a box round each junction (the
 //     earlier roundings alike on both sides), the rounded sides agree with
 //     each other's reflection there too (volume and centre of the section).
+//   - before all that: Fillet1 to Fillet7 built, and Body1 before Fillet8
+//     its own reflection round the junctions (mitcad#6205).
+// The two orders run as two ctests beside each other (`--order`, mitcad#5994),
+// the order alone on the design opened once (the design as saved checked in
+// each), and a third compares their volumes (fillet_rib_hub_orders, at the
+// end); without `--order` one run does both, as before.
+// Before them a run with `--hand-over` evaluates the design from its file
+// (Fillet1 to Fillet7 built, Body1 before Fillet8 valid) and writes its
+// results before Fillet8 to the folder `--results` names, as the import
+// hands its evaluation over to the application. The orders open the design,
+// and reopen it, with that folder as their result store, as the application
+// opens a design: the features before Fillet8, some 20 s of evaluation at
+// each opening, come from it, while Fillet8 and the Fillet added are
+// evaluated anew each time. Without the folder's results (or with those of
+// another build) every feature is evaluated.
+// With `--written` an order writes its design to that file instead of
+// opening it again, and fillet_rib_hub_reopened (at the end) opens it: the
+// Fillet added takes most of an order's time, once for its preview and once
+// more as the design is opened again, so each is a ctest of its own.
 // On a failure (or with `--probe` after the design) the test prints its
 // diagnosis: the earlier roundings' faces by quarter (x and y side), for
 // each junction its edges, the faces at their vertices, the faces beside
@@ -51,6 +70,7 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -67,7 +87,6 @@
 #include <BRepAdaptor_Curve.hxx>
 #include <BRepAdaptor_Surface.hxx>
 #include <BRepAlgoAPI_Common.hxx>
-#include <BRepAlgoAPI_Cut.hxx>
 #include <BRepBndLib.hxx>
 #include <BRepBuilderAPI_MakeEdge.hxx>
 #include <BRepBuilderAPI_MakeVertex.hxx>
@@ -108,6 +127,7 @@
 #include <gp_Trsf.hxx>
 
 #include "mitcad/geometry/geometry.hpp"
+#include "mitcad/geometry/persist.hpp"
 #include "mitcad_bridge/lib.h"
 #include "rust/cxx.h"
 #include "bundled_test.hpp"
@@ -127,6 +147,17 @@ void check(bool condition, const char* expression, int line) {
 }
 
 #define CHECK(expr) check((expr), #expr, __LINE__)
+
+// The time of each step since the one before (mitcad#5994: where the test's
+// time goes, in its log).
+std::chrono::steady_clock::time_point last_step;
+
+void step_time(const char* what) {
+  const std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now();
+  std::printf("step: %s: %.1f s\n", what, std::chrono::duration<double>(now - last_step).count());
+  std::fflush(stdout);
+  last_step = now;
+}
 
 // The reporter's Fillet8 (F43, radius d20 = 2) and where it stands in the
 // timeline: the eighteenth and last feature, after Fillet7 (F39).
@@ -488,135 +519,6 @@ bool mirror_agrees(const Section& a, const Section& b) {
   return std::abs(a.volume - b.volume) <= 1.0e-3 * volume + 1.0e-3 && a.centre.Distance(mirrored(b.centre)) <= 1.0e-2;
 }
 
-// What a rounding changed on a body, for the record: the volume it filled and
-// the volume it took away, each with its centre, from fuzzy booleans of the
-// body after and before it (a body built on the chains turned has its faces
-// rebuilt on the same surfaces, which a boolean without a fuzzy value takes
-// for other faces), integrated to a relative error of 1e-6.
-struct Change {
-  bool made = false;
-  double filled = 0.0;
-  gp_Pnt filled_at;
-  double taken = 0.0;
-  gp_Pnt taken_at;
-};
-
-double precise_volume(const TopoDS_Shape& shape, gp_Pnt& centre) {
-  GProp_GProps props;
-  BRepGProp::VolumeProperties(shape, props, 1.0e-6);
-  const double mass = props.Mass();
-  centre = std::abs(mass) > 1.0e-12 ? props.CentreOfMass() : gp_Pnt();
-  return mass;
-}
-
-// `from` less `less`, the boolean with a fuzzy value of 1e-5.
-bool fuzzy_cut(const TopoDS_Shape& from, const TopoDS_Shape& less, TopoDS_Shape& result) {
-  NCollection_List<TopoDS_Shape> arguments;
-  arguments.Append(from);
-  NCollection_List<TopoDS_Shape> tools;
-  tools.Append(less);
-  BRepAlgoAPI_Cut cut;
-  cut.SetArguments(arguments);
-  cut.SetTools(tools);
-  cut.SetFuzzyValue(1.0e-5);
-  cut.Build();
-  if (!cut.IsDone()) {
-    return false;
-  }
-  result = cut.Shape();
-  return true;
-}
-
-Change change_of(const TopoDS_Shape& before, const TopoDS_Shape& after) {
-  Change out;
-  try {
-    TopoDS_Shape filled;
-    TopoDS_Shape taken;
-    if (!fuzzy_cut(after, before, filled) || !fuzzy_cut(before, after, taken)) {
-      return out;
-    }
-    out.filled = precise_volume(filled, out.filled_at);
-    out.taken = precise_volume(taken, out.taken_at);
-    out.made = true;
-  } catch (const Standard_Failure&) {
-    out.made = false;
-  }
-  return out;
-}
-
-void print_change(const char* what, const Change& c) {
-  if (!c.made) {
-    std::printf("  %s: the change not measured (a boolean failed)\n", what);
-    return;
-  }
-  std::printf("  %s: fills %.6f at (%.4f, %.4f, %.4f), takes away %.6f at (%.4f, %.4f, %.4f), net %.6f\n", what,
-              c.filled, c.filled_at.X(), c.filled_at.Y(), c.filled_at.Z(), c.taken, c.taken_at.X(), c.taken_at.Y(),
-              c.taken_at.Z(), c.filled - c.taken);
-}
-
-// A rounding's own faces on a body (those named by its feature, `prefix`
-// such as "F43:"), on one side of the XZ plane: their area, integrated to a
-// relative error of 1e-7, and the area's centre, with each face's for the
-// record. The mirror image of a rounding is judged by these: they belong to
-// the rounding alone, while the difference of two whole-body volumes carries
-// the integration error of every face of the body, and a boolean between a
-// body and one built on its chains turned matches faces only fuzzily.
-struct Rounding {
-  int faces = 0;
-  double area = 0.0;
-  gp_Pnt centre;
-  std::vector<std::pair<double, gp_Pnt>> each;
-};
-
-Rounding rounding_of(const Shape& body, const std::string& prefix, bool positive_y) {
-  Rounding out;
-  gp_XYZ moment(0.0, 0.0, 0.0);
-  for (int f = 0; f < body.face_count(); ++f) {
-    if (!named(body, f, prefix)) {
-      continue;
-    }
-    GProp_GProps props;
-    BRepGProp::SurfaceProperties(body.face(f), props, 1.0e-7);
-    const double area = props.Mass();
-    if (area <= 0.0) {
-      continue;
-    }
-    const gp_Pnt c = props.CentreOfMass();
-    if ((c.Y() > 0.0) != positive_y) {
-      continue;
-    }
-    ++out.faces;
-    out.area += area;
-    moment += area * c.XYZ();
-    out.each.emplace_back(area, c);
-  }
-  if (out.area > 0.0) {
-    out.centre = gp_Pnt(moment / out.area);
-  }
-  std::sort(out.each.begin(), out.each.end(),
-            [](const std::pair<double, gp_Pnt>& a, const std::pair<double, gp_Pnt>& b) { return a.first > b.first; });
-  return out;
-}
-
-void print_rounding(const char* what, const Rounding& r) {
-  std::printf("  %s: %d face(s), area %.6f at (%.4f, %.4f, %.4f)\n", what, r.faces, r.area, r.centre.X(),
-              r.centre.Y(), r.centre.Z());
-  for (const auto& face : r.each) {
-    std::printf("    face area %.6f at (%.4f, %.4f, %.4f)\n", face.first, face.second.X(), face.second.Y(),
-                face.second.Z());
-  }
-}
-
-// Two roundings agree under the reflection about the XZ plane: the same area
-// of their faces, its centre mirrored.
-bool roundings_mirror(const Rounding& a, const Rounding& b) {
-  if (a.faces == 0 || b.faces == 0) {
-    return false;
-  }
-  return std::abs(a.area - b.area) <= 1.0e-3 * std::max(a.area, b.area) + 1.0e-4 &&
-         a.centre.Distance(mirrored(b.centre)) <= 1.0e-2;
-}
-
 // How far faces are from their reflection about the XZ plane: points sampled
 // on the faces of `from` inside `box` (those named with `prefix`, or all where
 // it is empty; a 5 x 5 grid in each face's parameter range, the points inside
@@ -640,8 +542,8 @@ constexpr double kMirrorTolerance = 1.0e-4;
 // rounding's surfaces (a few micrometres at a corner patch), well below any
 // difference of shape a 2 mm rounding could show. How the kernel splits the
 // rounding into faces near a tangent end may differ between the sides; that
-// changes the faces' areas, not the body's shape, so the areas are printed
-// for the record only.
+// changes the faces' areas, not the body's shape, so the areas are not
+// compared.
 constexpr double kResultMirrorTolerance = 1.0e-2;
 
 Bnd_Box bounds_of(const Box& box) {
@@ -822,10 +724,66 @@ std::string edit_command(const std::string& edge) {
          kBody + R"(", "edges": [)" + quoted(edge) + R"(], "radius": "d20"}})";
 }
 
+// The folder of the results handed over (`--results`), empty without one,
+// and the name they are kept under.
+std::string results;
+const char* const kResultsLabel = "fillet rib hub reported";
+
+// The whole number after `"key":` in `text`, or -1.
+long number_after(const std::string& text, const std::string& key) {
+  const std::string marker = "\"" + key + "\":";
+  const std::size_t at = text.find(marker);
+  return at == std::string::npos ? -1 : std::strtol(text.c_str() + at + marker.size(), nullptr, 10);
+}
+
+// The design of `text` evaluated, what the result store holds of it taken
+// from there.
 rust::Box<mitcad::Document> opened(const std::string& text) {
   rust::Box<mitcad::Document> document = mitcad::load_document(text);
+  if (!results.empty()) {
+    document->set_result_store(results, mitcad::geometry::kernel_build_id(), kResultsLabel);
+  }
   run(*document, R"({"cmd": "recompute"})");
+  if (!results.empty()) {
+    const std::string cache(document->query(R"({"query": "cache"})"));
+    const std::size_t memory = cache.find("\"memory\":");
+    std::printf("opened: %ld result(s) from the store\n",
+                memory == std::string::npos ? -1L : number_after(cache.substr(memory), "restored"));
+  }
   return document;
+}
+
+// `--hand-over`: the design evaluated from its file alone, checked before
+// Fillet8, and its results before Fillet8 written to the folder `folder`
+// (what it held from earlier runs taken out first).
+void hand_over(const std::string& text, const std::string& folder) {
+  rust::Box<mitcad::Document> document = opened(text);
+  if (!set_marker(*document, kBeforeFillet8)) {
+    return;
+  }
+  step_time("the design opened, the marker before Fillet8");
+  for (const auto& feature : kEarlier) {
+    std::string uid = feature[0];
+    uid.pop_back();
+    const std::string entry = timeline_entry(*document, uid);
+    if (!built(entry)) {
+      std::fprintf(stderr, "%s (%s), before Fillet8, is not built: %s\n", feature[1], uid.c_str(),
+                   error_of(entry).c_str());
+      ++failures;
+    }
+  }
+  const auto body = document->body_shape(kBody);
+  CHECK(body != nullptr);
+  if (body) {
+    CHECK(BRepCheck_Analyzer(body->occt()).IsValid());
+    CHECK(closed_shells(body->occt()));
+  }
+  mitcad::result_store_clear(folder);
+  const std::string handed(document->hand_off_results(folder, mitcad::geometry::kernel_build_id(), kResultsLabel));
+  std::printf("handed over: %s\n", handed.c_str());
+  CHECK(number_after(handed, "results") > 0);
+  CHECK(number_after(handed, "failed") == 0);
+  step_time("its results before Fillet8 handed over");
 }
 
 // The command previewed, then committed; preview and commit agree (both
@@ -873,11 +831,13 @@ bool previewed_and_committed(mitcad::Document& document, const std::string& prev
   return preview_ok;
 }
 
-// The design written and opened again: the features built, Body1 as it was.
-void check_reopened(const mitcad::Document& document, const std::vector<std::string>& uids, const char* what) {
-  const auto body = document.body_shape(kBody);
-  const double volume = body ? mitcad::geometry::volume(*body) : -1.0;
-  rust::Box<mitcad::Document> again = opened(std::string(document.to_json()));
+// The file an order writes its design to (`--written`), empty without one.
+std::string written;
+
+// The design of `text` opened: the features built, Body1 with `volume`.
+void check_opened_again(const std::string& text, double volume, const std::vector<std::string>& uids,
+                        const char* what) {
+  rust::Box<mitcad::Document> again = opened(text);
   bool all = true;
   for (const std::string& uid : uids) {
     const std::string entry = timeline_entry(*again, uid);
@@ -894,6 +854,24 @@ void check_reopened(const mitcad::Document& document, const std::vector<std::str
     std::printf("%s, reopened: built, Body1 %.6f (before %.6f)\n", what, after, volume);
     CHECK(std::abs(after - volume) <= 1.0e-6 * std::max(1.0, volume));
     CHECK(BRepCheck_Analyzer(reopened->occt()).IsValid());
+  }
+}
+
+// The design written and opened again: the features built, Body1 as it was.
+// With `--written` it is written to that file for fillet_rib_hub_reopened.
+void check_reopened(const mitcad::Document& document, const std::vector<std::string>& uids, const char* what) {
+  const std::string text(document.to_json());
+  if (written.empty()) {
+    const auto body = document.body_shape(kBody);
+    check_opened_again(text, body ? mitcad::geometry::volume(*body) : -1.0, uids, what);
+    return;
+  }
+  std::ofstream out(std::filesystem::path(written), std::ios::binary);
+  out << text;
+  out.close();
+  if (!out) {
+    std::fprintf(stderr, "cannot write %s\n", written.c_str());
+    ++failures;
   }
 }
 
@@ -1263,12 +1241,84 @@ void diagnose(const Shape& body, const char* what, const std::string& tag, const
   }
 }
 
+// Both orders' Body1 volume and Body1's before Fillet8, as `--volume-out`
+// writes them: whether the file holds them.
+bool read_volumes(const std::string& path, double& volume, double& base) {
+  std::ifstream in(path);
+  return static_cast<bool>(in >> volume >> base);
+}
+
+void write_volumes(const std::string& path, double volume, double base) {
+  if (path.empty()) {
+    return;
+  }
+  std::FILE* out = std::fopen(path.c_str(), "w");
+  if (out == nullptr) {
+    std::fprintf(stderr, "cannot write %s\n", path.c_str());
+    ++failures;
+    return;
+  }
+  std::fprintf(out, "%.17g %.17g\n", volume, base);
+  std::fclose(out);
+}
+
+// The two orders the same material: equal within a thousandth of what they
+// add to Body1 (and a thousandth of a mm³).
+bool orders_agree(double first, double other, double base) {
+  return std::abs(other - first) <= 1.0e-3 * std::abs(other - base) + 1.0e-3;
+}
+
 } // namespace
 
+// `fillet_rib_hub_reported <design> [--probe] [--order saved-first|across-first]
+// [--volume-out <file>] [--written <file>] [--results <folder>] [--hand-over]`:
+// with --hand-over the design evaluated and its results before Fillet8 written to
+// the folder, nothing else; without --order both orders, compared with each
+// other; with it one order alone (mitcad#5994: each its own ctest, so that
+// they run beside each other), its Body1 volume with both junctions rounded
+// written to the file for fillet_rib_hub_orders (below), and with
+// --written its design for fillet_rib_hub_reopened (below).
 MITCAD_BUNDLED_TEST_ARGS(fillet_rib_hub_reported) {
   // (Found by tests/fillet-rib-hub-reported-test.cmake.)
   const std::filesystem::path design = argc > 1 ? std::filesystem::path(argv[1]) : std::filesystem::path();
-  probe = argc > 2 && std::string(argv[2]) == "--probe";
+  std::string order;
+  std::string volume_out;
+  bool handing_over = false;
+  for (int i = 2; i < argc; ++i) {
+    const std::string argument = argv[i];
+    if (argument == "--probe") {
+      probe = true;
+    } else if (argument == "--order" && i + 1 < argc) {
+      order = argv[++i];
+    } else if (argument == "--volume-out" && i + 1 < argc) {
+      volume_out = argv[++i];
+    } else if (argument == "--written" && i + 1 < argc) {
+      written = argv[++i];
+    } else if (argument == "--results" && i + 1 < argc) {
+      results = argv[++i];
+    } else if (argument == "--hand-over") {
+      handing_over = true;
+    } else {
+      std::fprintf(stderr, "fillet_rib_hub_reported: unknown argument %s\n", argument.c_str());
+      return 2;
+    }
+  }
+  if (!order.empty() && order != "saved-first" && order != "across-first") {
+    std::fprintf(stderr, "fillet_rib_hub_reported: --order is saved-first or across-first, not %s\n", order.c_str());
+    return 2;
+  }
+  if (!written.empty() && order.empty()) {
+    std::fputs("fillet_rib_hub_reported: --written needs --order\n", stderr);
+    return 2;
+  }
+  if (handing_over && results.empty()) {
+    std::fputs("fillet_rib_hub_reported: --hand-over needs --results <folder>\n", stderr);
+    return 2;
+  }
+  // The design's Fillet8 first, then the junction across the plane; and
+  // the other order.
+  const bool saved_first = order != "across-first";
+  const bool across_first = order != "saved-first";
   std::error_code missing;
   if (design.empty() || !std::filesystem::is_regular_file(design, missing)) {
     std::puts("fillet rib hub reported: skipped (no design given)");
@@ -1283,10 +1333,21 @@ MITCAD_BUNDLED_TEST_ARGS(fillet_rib_hub_reported) {
   }
 
   // ---- The design as saved, and Body1 before Fillet8 ----
+  last_step = std::chrono::steady_clock::now();
+  if (handing_over) {
+    // (Evaluated from the file, none of it from an earlier run's results.)
+    const std::string folder = std::exchange(results, std::string());
+    hand_over(text, folder);
+    if (failures == 0) {
+      std::puts("fillet rib hub reported: the design evaluated, its results before Fillet8 handed over");
+    }
+    return failures == 0 ? 0 : 1;
+  }
   rust::Box<mitcad::Document> saved_doc = opened(text);
   if (!set_marker(*saved_doc, kBeforeFillet8)) {
     return 1;
   }
+  step_time("the design opened, the marker before Fillet8");
   const auto before = saved_doc->body_shape(kBody);
   CHECK(before != nullptr);
   if (!before) {
@@ -1295,6 +1356,18 @@ MITCAD_BUNDLED_TEST_ARGS(fillet_rib_hub_reported) {
   CHECK(BRepCheck_Analyzer(before->occt()).IsValid());
   const double base = mitcad::geometry::volume(*before);
   const int solids = solids_of(before->occt());
+  // The roundings before Fillet8 are all there: without one of them the
+  // junctions are others than the reporter's, and this test tells nothing of
+  // theirs (mitcad#6205).
+  for (const auto& feature : kEarlier) {
+    const std::string uid = std::string(feature[0]).substr(0, std::string(feature[0]).find(':'));
+    const std::string entry = timeline_entry(*saved_doc, uid);
+    if (!built(entry)) {
+      std::fprintf(stderr, "%s (%s), before Fillet8, is not built: %s\n", feature[1], uid.c_str(),
+                   error_of(entry).c_str());
+      ++failures;
+    }
+  }
   // The saved pick, and the side of its junction.
   const std::vector<int> found = before->find_edges(kSavedEdge);
   CHECK(found.size() == 1);
@@ -1357,11 +1430,20 @@ MITCAD_BUNDLED_TEST_ARGS(fillet_rib_hub_reported) {
   print_deviation("before Fillet8, the faces round the junction across the plane mirrored", input_across_off);
   const bool mirrored_input = symmetric_input && input_saved_off.points > 0 && input_across_off.points > 0 &&
                               std::max(input_saved_off.most, input_across_off.most) <= kMirrorTolerance;
+  // (The reporter's body is its reflection about the plane: an earlier
+  // rounding built otherwise on one side is a fault of its own, and the two
+  // sides' roundings would no longer be compared, mitcad#6205.)
+  if (!mirrored_input) {
+    std::fprintf(stderr, "Body1 before Fillet8 is not its reflection about the XZ plane round the junctions\n");
+    ++failures;
+    print_earlier(*before);
+  }
   if (symmetric_input && !mirrored_input) {
     std::printf("  (Body1 before Fillet8 is not its reflection round the junctions within %.6f mm: the roundings' "
-                "faces are compared for the record only)\n",
+                "faces are not compared mirrored)\n",
                 kMirrorTolerance);
   }
+  step_time("Body1 before Fillet8 measured round the junctions");
 
   // ---- The design as saved: Fillet8 built, its junction rounded ----
   if (!set_marker(*saved_doc, kFeatures)) {
@@ -1375,9 +1457,11 @@ MITCAD_BUNDLED_TEST_ARGS(fillet_rib_hub_reported) {
   if (saved_body) {
     saved_alone = section_of(saved_body->occt(), saved_box, "");
   }
+  step_time("the design as saved, Fillet8 built and measured");
 
   // ---- After Fillet8: the junction across the plane, previewed and added ----
-  {
+  bool first_order_built = false;
+  if (saved_first) {
     const auto at_end = saved_doc->body_shape(kBody);
     double distance = 0.0;
     const int pick = at_end ? nearest_junction_edge(*at_end, mirrored(pick_at), distance) : -1;
@@ -1391,6 +1475,7 @@ MITCAD_BUNDLED_TEST_ARGS(fillet_rib_hub_reported) {
       print_outcome(both, "Fillet8, then the junction across the plane", base);
       check_outcome(both, "Fillet8, then the junction across the plane", solids, base, saved_length + across_length);
       const auto body = saved_doc->body_shape(kBody);
+      first_order_built = both.built && body;
       if (both.built && body) {
         const Section s = section_of(body->occt(), saved_box, "");
         const Section a = section_of(body->occt(), across_box, "");
@@ -1402,84 +1487,98 @@ MITCAD_BUNDLED_TEST_ARGS(fillet_rib_hub_reported) {
       }
     }
   }
-  const auto first_order = saved_doc->body_shape(kBody);
-  const double first_order_volume = first_order ? mitcad::geometry::volume(*first_order) : -1.0;
+  double first_order_volume = -1.0;
+  if (saved_first) {
+    const auto first_order = saved_doc->body_shape(kBody);
+    first_order_volume = first_order ? mitcad::geometry::volume(*first_order) : -1.0;
+    if (!across_first && first_order_built) {
+      write_volumes(volume_out, first_order_volume, base);
+    }
+    step_time(written.empty() ? "after Fillet8, the junction across the plane previewed, added and reopened"
+                              : "after Fillet8, the junction across the plane previewed and added");
+  }
 
   // ---- The other order: Fillet8 edited to the junction across the plane
-  // alone, then the saved pick's junction after it ----
-  rust::Box<mitcad::Document> other = opened(text);
-  if (set_marker(*other, kFeatures) && run(*other, edit_command(across_name))) {
-    const Outcome alone = measure(*other, {kFillet8}, {across_side});
-    print_outcome(alone, "Fillet8 on the junction across the plane alone", base);
-    check_outcome(alone, "Fillet8 on the junction across the plane alone", solids, base, across_length);
-    const auto body = other->body_shape(kBody);
-    if (alone.built && body) {
-      const Section a = section_of(body->occt(), across_box, "");
-      print_sections("each side alone, round its junction", saved_alone, a);
-      // Each side's rounding on its own: its faces (see Rounding), and for
-      // the record what it filled and took away (see Change).
-      const std::string fillet8_faces = std::string(kFillet8) + ":";
-      const Rounding saved_rounding = saved_body ? rounding_of(*saved_body, fillet8_faces, true) : Rounding{};
-      const Rounding across_rounding = rounding_of(*body, fillet8_faces, false);
-      print_rounding("Fillet8 on the saved pick, its faces", saved_rounding);
-      print_rounding("Fillet8 on the junction across the plane alone, its faces", across_rounding);
-      print_change("Fillet8 on the saved pick", saved_body ? change_of(before->occt(), saved_body->occt()) : Change{});
-      print_change("Fillet8 on the junction across the plane alone", change_of(before->occt(), body->occt()));
-      std::printf("  the roundings' faces, area and centre mirrored: %s (for the record: the kernel may split a "
-                  "rounding into faces differently near a tangent end)\n",
-                  roundings_mirror(saved_rounding, across_rounding) ? "alike" : "differ");
-      // Each rounding's faces, and every face round each junction, against
-      // the other side's rounded body, mirrored: the shapes, whatever faces
-      // they are split into.
-      Deviation saved_on_across;
-      Deviation across_on_saved;
-      Deviation saved_round_on_across;
-      Deviation across_round_on_saved;
-      if (saved_body) {
-        saved_on_across = mirror_deviation(*saved_body, saved_box, fillet8_faces, *body);
-        across_on_saved = mirror_deviation(*body, across_box, fillet8_faces, *saved_body);
-        saved_round_on_across = mirror_deviation(*saved_body, saved_box, "", *body);
-        across_round_on_saved = mirror_deviation(*body, across_box, "", *saved_body);
-        print_deviation("Fillet8 on the saved pick, its faces against the other side's rounding mirrored",
-                        saved_on_across);
-        print_deviation("Fillet8 across the plane, its faces against the saved pick's rounding mirrored",
-                        across_on_saved);
-        print_deviation("the faces round the saved pick's rounded junction against the other side mirrored",
-                        saved_round_on_across);
-        print_deviation("the faces round the rounded junction across the plane against the saved side mirrored",
-                        across_round_on_saved);
-      }
-      if (symmetric_input) {
-        CHECK(mirror_agrees(saved_alone, a));
-      }
-      // The roundings are each other's reflection where the faces they meet
-      // are (mirrored_input); elsewhere their ends meet other faces.
-      if (mirrored_input) {
-        CHECK(static_cast<bool>(saved_body));
-        for (const Deviation* d :
-             {&saved_on_across, &across_on_saved, &saved_round_on_across, &across_round_on_saved}) {
-          CHECK(d->points > 0 && d->most <= kResultMirrorTolerance);
+  // alone, then the saved pick's junction after it. With both orders, on
+  // the design opened again; with this order alone, on the design opened
+  // above (its marker back after Fillet8, Fillet8 as saved), which saves
+  // opening it once more ----
+  if (across_first) {
+    rust::Box<mitcad::Document> other = saved_first ? opened(text) : std::move(saved_doc);
+    if (set_marker(*other, kFeatures) && run(*other, edit_command(across_name))) {
+      const Outcome alone = measure(*other, {kFillet8}, {across_side});
+      print_outcome(alone, "Fillet8 on the junction across the plane alone", base);
+      check_outcome(alone, "Fillet8 on the junction across the plane alone", solids, base, across_length);
+      const auto body = other->body_shape(kBody);
+      if (alone.built && body) {
+        const Section a = section_of(body->occt(), across_box, "");
+        print_sections("each side alone, round its junction", saved_alone, a);
+        // Each rounding's faces, and every face round each junction,
+        // against the other side's rounded body, mirrored: the shapes,
+        // whatever faces they are split into. Measured only where they are
+        // checked (below: the faces the roundings meet are each other's
+        // reflection); the record-only measures of the faces' areas and of
+        // the whole-body volumes filled and taken away are gone
+        // (mitcad#5994: they were never asserted, and the volumes cost two
+        // whole-body booleans each).
+        const std::string fillet8_faces = std::string(kFillet8) + ":";
+        Deviation saved_on_across;
+        Deviation across_on_saved;
+        Deviation saved_round_on_across;
+        Deviation across_round_on_saved;
+        if (saved_body && mirrored_input) {
+          saved_on_across = mirror_deviation(*saved_body, saved_box, fillet8_faces, *body);
+          across_on_saved = mirror_deviation(*body, across_box, fillet8_faces, *saved_body);
+          saved_round_on_across = mirror_deviation(*saved_body, saved_box, "", *body);
+          across_round_on_saved = mirror_deviation(*body, across_box, "", *saved_body);
+          print_deviation("Fillet8 on the saved pick, its faces against the other side's rounding mirrored",
+                          saved_on_across);
+          print_deviation("Fillet8 across the plane, its faces against the saved pick's rounding mirrored",
+                          across_on_saved);
+          print_deviation("the faces round the saved pick's rounded junction against the other side mirrored",
+                          saved_round_on_across);
+          print_deviation("the faces round the rounded junction across the plane against the saved side mirrored",
+                          across_round_on_saved);
         }
-      }
-      double distance = 0.0;
-      const int pick = nearest_junction_edge(*body, pick_at, distance);
-      if (pick < 0 || distance > 0.05) {
-        std::fprintf(stderr, "after Fillet8 across the plane: no junction edge at the saved pick (%.4f off)\n",
-                     distance);
-        ++failures;
-      } else {
-        previewed_and_committed(*other, add_command(body->edge_name(pick), false), add_command(body->edge_name(pick)),
-                                "after Fillet8 across the plane, the saved pick's junction");
-        const Outcome both = measure(*other, {kFillet8, kAdded}, {saved_side, across_side});
-        print_outcome(both, "the junction across the plane, then the saved pick's", base);
-        check_outcome(both, "the junction across the plane, then the saved pick's", solids, base,
-                      saved_length + across_length);
-        if (both.built) {
-          CHECK(std::abs(both.volume - first_order_volume) <= 1.0e-3 * std::abs(both.volume - base) + 1.0e-3);
-          check_reopened(*other, {kFillet8, kAdded}, "the junction across the plane, then the saved pick's");
+        if (symmetric_input) {
+          CHECK(mirror_agrees(saved_alone, a));
+        }
+        // The roundings are each other's reflection where the faces they
+        // meet are (mirrored_input); elsewhere their ends meet other faces.
+        if (mirrored_input) {
+          CHECK(static_cast<bool>(saved_body));
+          for (const Deviation* d :
+               {&saved_on_across, &across_on_saved, &saved_round_on_across, &across_round_on_saved}) {
+            CHECK(d->points > 0 && d->most <= kResultMirrorTolerance);
+          }
+        }
+        double distance = 0.0;
+        const int pick = nearest_junction_edge(*body, pick_at, distance);
+        if (pick < 0 || distance > 0.05) {
+          std::fprintf(stderr, "after Fillet8 across the plane: no junction edge at the saved pick (%.4f off)\n",
+                       distance);
+          ++failures;
+        } else {
+          previewed_and_committed(*other, add_command(body->edge_name(pick), false),
+                                  add_command(body->edge_name(pick)),
+                                  "after Fillet8 across the plane, the saved pick's junction");
+          const Outcome both = measure(*other, {kFillet8, kAdded}, {saved_side, across_side});
+          print_outcome(both, "the junction across the plane, then the saved pick's", base);
+          check_outcome(both, "the junction across the plane, then the saved pick's", solids, base,
+                        saved_length + across_length);
+          if (both.built) {
+            if (saved_first) {
+              CHECK(orders_agree(first_order_volume, both.volume, base));
+            } else {
+              write_volumes(volume_out, both.volume, base);
+            }
+            check_reopened(*other, {kFillet8, kAdded}, "the junction across the plane, then the saved pick's");
+          }
         }
       }
     }
+    step_time(written.empty() ? "the other order: Fillet8 across the plane, then the saved pick's junction, reopened"
+                              : "the other order: Fillet8 across the plane, then the saved pick's junction");
   }
 
   if (failures != 0 || probe) {
@@ -1489,8 +1588,81 @@ MITCAD_BUNDLED_TEST_ARGS(fillet_rib_hub_reported) {
     }
   }
   if (failures == 0) {
-    std::puts("fillet rib hub reported: the junction on either side of the XZ plane rounded with 2 mm in either "
-              "order, preview and commit agree, kept on reopening");
+    if (order.empty()) {
+      std::puts("fillet rib hub reported: the junction on either side of the XZ plane rounded with 2 mm in either "
+                "order, preview and commit agree, kept on reopening");
+    } else {
+      std::printf("fillet rib hub reported: the junction on either side of the XZ plane rounded with 2 mm, %s, "
+                  "preview and commit agree, %s\n",
+                  saved_first ? "the saved pick's first" : "the junction across the plane first",
+                  written.empty() ? "kept on reopening" : "the design written");
+    }
+  }
+  return failures == 0 ? 0 : 1;
+}
+
+// `fillet_rib_hub_orders <saved-first file> <across-first file>`: the two
+// orders' Body1 volumes, as `fillet_rib_hub_reported --order ...
+// --volume-out` wrote them, the same material (the check the test makes
+// within one run of both orders). Skipped when either file is not there
+// (the design was not there: neither order wrote it).
+MITCAD_BUNDLED_TEST_ARGS(fillet_rib_hub_orders) {
+  if (argc != 3) {
+    std::fputs("usage: fillet_rib_hub_orders <saved-first file> <across-first file>\n", stderr);
+    return 2;
+  }
+  std::error_code missing;
+  if (!std::filesystem::is_regular_file(argv[1], missing) || !std::filesystem::is_regular_file(argv[2], missing)) {
+    std::puts("fillet rib hub reported: skipped (no volumes of both orders: the design was not there)");
+    return 0;
+  }
+  double first = 0.0;
+  double first_base = 0.0;
+  double other = 0.0;
+  double other_base = 0.0;
+  CHECK(read_volumes(argv[1], first, first_base));
+  CHECK(read_volumes(argv[2], other, other_base));
+  if (failures != 0) {
+    return 1;
+  }
+  std::printf("fillet rib hub orders: Body1 %.6f the saved pick's first, %.6f the junction across the plane first "
+              "(before Fillet8 %.6f)\n",
+              first, other, first_base);
+  CHECK(std::abs(first_base - other_base) <= 1.0e-6 * std::max(1.0, first_base));
+  CHECK(orders_agree(first, other, first_base));
+  return failures == 0 ? 0 : 1;
+}
+
+// `fillet_rib_hub_reopened <design> <volumes> [<results folder>]`: the design
+// an order wrote (`fillet_rib_hub_reported --order ... --written`) opened
+// again: Fillet8 and the Fillet added built, evaluated anew, and Body1 with
+// the volume the order wrote (`--volume-out`). The features before Fillet8
+// come from the folder's results. Skipped when a file is not there (the
+// design was not there: the order wrote neither).
+MITCAD_BUNDLED_TEST_ARGS(fillet_rib_hub_reopened) {
+  if (argc != 3 && argc != 4) {
+    std::fputs("usage: fillet_rib_hub_reopened <design> <volumes> [<results folder>]\n", stderr);
+    return 2;
+  }
+  std::error_code missing;
+  if (!std::filesystem::is_regular_file(argv[1], missing) || !std::filesystem::is_regular_file(argv[2], missing)) {
+    std::puts("fillet rib hub reported: skipped (no design written by an order: the reported one was not there)");
+    return 0;
+  }
+  if (argc == 4) {
+    results = argv[3];
+  }
+  double volume = 0.0;
+  double base = 0.0;
+  CHECK(read_volumes(argv[2], volume, base));
+  if (failures != 0) {
+    return 1;
+  }
+  last_step = std::chrono::steady_clock::now();
+  check_opened_again(read_text(argv[1]), volume, {kFillet8, kAdded}, "both junctions rounded");
+  step_time("the design with both junctions rounded opened again");
+  if (failures == 0) {
+    std::puts("fillet rib hub reported: both junctions' roundings kept on reopening");
   }
   return failures == 0 ? 0 : 1;
 }

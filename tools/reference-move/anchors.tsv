@@ -1404,6 +1404,29 @@ commands-2.md	cam-work-zero-on-a-point-of-the-stocks-box-or-of-the-models-2026-1
 commands.md	drawn-rectangles-edited-as-one-mitcad5357	drawing-annotations	drawn-rectangles-edited-as-one-mitcad5357	Drawn rectangles edited as one (mitcad#5357)
 commands.md	deep-assemblies-import-on-a-stack-of-their-own-mitcad4325	import-export	deep-assemblies-import-on-a-stack-of-their-own-mitcad4325	Deep assemblies import on a stack of their own (mitcad#4325)
 commands.md	movement-levels-of-components-mitcad5279	assemblies	movement-levels-of-components	Movement levels of components (mitcad#5279)
+commands.md	topology-studies-the-rest-mitcad4810	simulation	topology-studies-directions-milling-the-safety-factor-and-occurrences	Topology studies, the rest (mitcad#4810)
+commands.md	simulation-studies-the-solving-device-mitcad3882	simulation	simulation-studies-the-solving-device	Simulation studies: the solving device (mitcad#3882)
+commands.md	simulation-studies-section-14-the-rest-mitcad5178	simulation	simulation-studies-copies-contours-iso-surfaces-views-side-by-side-and-coordinate-systems	Simulation studies: section 14, the rest (mitcad#5178)
+commands.md	simulation-studies-the-reports-chosen-views-and-a-re-solve-mitcad5179	simulation	simulation-studies-the-reports-chosen-views-and-a-re-solve	Simulation studies: the report's chosen views and a re-solve (mitcad#5179)
+commands.md	simulation-studies-criteria-2-and-3-tools-mitcad5180	simulation	simulation-studies-results-on-the-reference-meshes-and-meshing-time	Simulation studies: criteria 2 and 3 tools (mitcad#5180)
+commands-3.md	modal-and-buckling-studies	simulation	modal-and-buckling-studies	Modal and buckling studies
+commands-3.md	simulation-studies-contacts-between-bodies	simulation	simulation-studies-contacts-between-bodies	Simulation studies: contacts between bodies
+commands-3.md	simulation-studies-mesh-convergence-and-the-mortar-tie	simulation	simulation-studies-mesh-convergence-and-the-mortar-tie	Simulation studies: mesh convergence and the mortar tie
+commands-3.md	simulation-studies-heat-through-contacts-thermal-inch-units-mitcad3332	simulation	simulation-studies-heat-through-contacts-thermal-inch-units	Simulation studies: heat through contacts, thermal inch units (mitcad#3332)
+commands-3.md	nonlinear-simulation-studies	simulation	nonlinear-simulation-studies	Nonlinear simulation studies
+commands-3.md	simulation-studies-contacts-that-open-and-slide-bolt-preload	simulation	simulation-studies-contacts-that-open-and-slide-bolt-preload	Simulation studies: contacts that open and slide, bolt preload
+commands-3.md	simulation-studies-bolts-found-on-the-design	simulation	simulation-studies-bolts-found-on-the-design	Simulation studies: bolts found on the design
+commands-3.md	simulation-studies-plasticity-from-the-material-tensile-strength-plastic-bodies-mitcad3354	simulation	simulation-studies-plasticity-from-the-material-tensile-strength-plastic-bodies	Simulation studies: plasticity from the material, tensile strength, plastic bodies (mitcad#3354)
+commands-3.md	simulation-studies-show-mesh-markers-and-the-report	simulation	simulation-studies-show-mesh-markers-and-the-report	Simulation studies: Show Mesh, markers and the report
+commands-3.md	topology-studies-mitcad3281	simulation	topology-studies	Topology studies (mitcad#3281)
+commands-3.md	simulation-studies-beams-shells-and-mixed-models	simulation	simulation-studies-beams-shells-and-mixed-models	Simulation studies: beams, shells and mixed models
+commands-3.md	simulation-studies-the-gpu-mitcad3282	simulation	simulation-studies-the-gpu	Simulation studies: the GPU (mitcad#3282)
+commands-3.md	simulation-studies-bodies-where-their-occurrences-place-them-mitcad3883	simulation	simulation-studies-bodies-where-their-occurrences-place-them	Simulation studies: bodies where their occurrences place them (mitcad#3883)
+commands-3.md	simulation-studies-a-component-placed-more-than-once-mitcad3896	simulation	simulation-studies-a-component-placed-more-than-once	Simulation studies: a component placed more than once (mitcad#3896)
+commands-3.md	simulation-studies-glyphs-probes-sections-whole-body-mesh-sizes-and-the-meshers-reference-mitcad3881	simulation	simulation-studies-glyphs-probes-sections-whole-body-mesh-sizes-and-the-meshers-reference	Simulation studies: glyphs, probes, sections, whole-body mesh sizes and the mesher's reference (mitcad#3881)
+commands-3.md	simulation-studies-build-joints-sheet-metal-shells-and-member-diagrams	simulation	simulation-studies-build-joints-sheet-metal-shells-and-member-diagrams	Simulation studies: BUILD joints, sheet metal shells and member diagrams
+commands-2.md	simulation-studies	simulation	simulation-studies	Simulation studies
+commands-2.md	thermal-simulation-studies	simulation	thermal-simulation-studies	Thermal simulation studies
 commands.md	2d-drafting-mitcad4729	drafting	2d-drafting	2D drafting
 commands.md	a-drawings-model-space-and-its-sheets-paper-spaces-mitcad4734	drafting	a-drawings-model-space-and-its-sheets-paper-spaces	A drawing's model space and its sheets' paper spaces
 commands.md	drafting_add	drafting	drafting_add	`drafting_add`

@@ -1,0 +1,125 @@
+# SPDX-License-Identifier: MIT
+# Settings sync (mitcad#1959), the shared steps of the settings-sync journey
+# against the stand-in service (mitcad-cli cloud test-server --scenario
+# sync; MITCAD_CLOUD_SERVICE, MITCAD_TEST_CLOUD_BROWSER and
+# MITCAD_TEST_KEYCHAIN=off set by the wrapper):
+#   1. Signed in, sync stays off: Preferences › Sync is not checked and
+#      nothing was sent.
+#   2. Turned on with this computer's settings as the new profile Desktop;
+#      another computer's change then arrives, waits while Preferences is
+#      open and applies as it closes.
+#   3. Snap to Grid chosen here is sent; the web then makes this computer
+#      follow Workshop PC: its settings apply live, Undo goes back.
+#   4. The profile based on the organization's: the preview, with only what
+#      changes (mitcad#6355), then its locked setting on General, which
+#      cannot be changed from elsewhere either.
+#   5. Turned off: the settings stay.
+# Screenshots of every step go to ${MITCAD_CLOUD_SHOTS} (the wrapper's
+# folder) for the reviewer of the journeys.
+# Run by tools/ui-settings-sync-test.sh (Linux), tools/ui-windows-settings-
+# sync-test.ps1 (Windows) and tools/ui-macos-settings-sync-test.sh (macOS).
+wait-idle
+set-setting units/newDesigns in
+set-setting appearance/theme light
+
+# 1. Signing in turns nothing on.
+command cloud.sign_in
+focus-dialog '^Sign In to MitCad Cloud$'
+key Return
+wait-log '^Cloud: signed in as Ada Example$' 60
+focus-main
+wait-idle
+command tools.preferences.sync
+focus-dialog '^(Preferences|Settings)$'
+expect-widget-property preferencesSyncEnabled checked false
+expect-never '^Settings sync: '
+screenshot-dialog ${MITCAD_CLOUD_SHOTS}/sync-1-off.png
+
+# 2. This computer's settings as a new profile.
+mark
+button '^Sync this computer' preferencesSyncEnabled
+wait-log '^Preferences sync: 3 profiles$' 30
+screenshot-dialog ${MITCAD_CLOUD_SHOTS}/sync-2-set-up.png
+focus-widget preferencesSyncNewName
+key ctrl+a
+type Desktop
+button '^Turn on Sync' preferencesSyncTurnOn
+wait-log '^Settings sync: started as Desktop, [1-9][0-9]* sent$' 30
+wait-log '^Settings sync: on$' 10
+# The other computer's change waits for the dialog.
+wait-log '^Settings sync: round done, Desktop: [0-9]+ sent, 1 received, ' 30
+wait-log '^Settings sync: changes wait until the open dialog closes$' 10
+expect-widget-property preferencesSyncEnabled checked true
+screenshot-dialog ${MITCAD_CLOUD_SHOTS}/sync-3-on.png
+key Escape
+focus-main
+wait-log '^Settings sync: applied view/showVersion$' 15
+wait-idle
+expect-setting view/showVersion false
+
+# 3. A change here goes out; the web switches this computer; Undo.
+mark
+command view.snap_grid
+wait-log '^Settings sync: round done, Desktop: [1-9][0-9]* sent, ' 30
+wait-log '^Settings sync: switched to Workshop PC on the web$' 30
+wait-log '^Settings sync: applied .*appearance/theme' 15
+wait-log '^Theme: dark ' 10
+expect-setting appearance/theme dark
+expect-setting shortcuts/inspect.measure M
+screenshot ${MITCAD_CLOUD_SHOTS}/sync-4-switched.png
+mark
+command tools.preferences.sync
+focus-dialog '^(Preferences|Settings)$'
+wait-log '^Preferences sync: 3 profiles$' 30
+screenshot-dialog ${MITCAD_CLOUD_SHOTS}/sync-5-undo.png
+mark
+button '^Undo$' preferencesSyncUndo
+wait-log '^Settings sync: follows Desktop, [1-9][0-9]* received$' 30
+wait-log '^Settings sync: applied .*appearance/theme' 15
+wait-log '^Preferences sync: 3 profiles$' 30
+expect-setting appearance/theme light
+
+# 4. The organization's profile under it, with a locked setting.
+focus-dialog '^(Preferences|Settings)$'
+mark
+qt-choice preferencesSyncBase 'Example standard (Example Machines)'
+wait-log '^Settings sync preview: Desktop, 2 changes, 1 locked, 0 at the next start$' 30
+wait-log '^Settings sync preview changes: sketch/fitOnEdit, units/newDesigns$' 10
+focus-dialog '^Settings Profile$'
+screenshot-dialog ${MITCAD_CLOUD_SHOTS}/sync-6-preview.png
+button '^Use as the Base$' syncPreviewTake
+wait-log '^Settings sync: profile changed: base$' 30
+wait-log '^Settings sync: applied .*units/newDesigns' 30
+expect-setting units/newDesigns mm
+wait-log '^Preferences sync: 3 profiles$' 30
+focus-dialog '^(Preferences|Settings)$'
+expect-widget-property preferencesSyncLocked text 'Locked by “Example standard”: Units of new designs'
+screenshot-dialog ${MITCAD_CLOUD_SHOTS}/sync-7-locked.png
+key Escape
+focus-main
+mark
+command tools.preferences.design
+focus-dialog '^(Preferences|Settings)$'
+wait-log "^Preferences: newDesignUnits locked by the organization's profile$" 10
+expect-widget-property newDesignUnits enabled false
+screenshot-dialog ${MITCAD_CLOUD_SHOTS}/sync-8-locked-page.png
+key Escape
+focus-main
+mark
+set-setting units/newDesigns in
+wait-log '^Settings sync: applied units/newDesigns$' 15
+expect-setting units/newDesigns mm
+
+# 5. Off again: the settings stay as they are.
+command tools.preferences.sync
+focus-dialog '^(Preferences|Settings)$'
+mark
+button '^Sync this computer' preferencesSyncEnabled
+wait-log '^Settings sync: off$' 10
+expect-widget-property preferencesSyncEnabled checked false
+screenshot-dialog ${MITCAD_CLOUD_SHOTS}/sync-9-off.png
+key Escape
+focus-main
+expect-setting units/newDesigns mm
+expect-setting appearance/theme light
+expect-never 'TestDriver: FAIL'

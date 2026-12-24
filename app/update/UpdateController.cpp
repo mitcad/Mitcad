@@ -72,7 +72,12 @@ UpdateController::UpdateController(QObject* parent)
     : QObject(parent), m_installation(Installation::detect()), m_row(new UpdateRow(this)) {
   connect(m_row, &UpdateRow::releaseNotesClicked, this, &UpdateController::showReleaseNotes);
   connect(m_row, &UpdateRow::installClicked, this, &UpdateController::install);
+  connect(m_row, &UpdateRow::actionClicked, this, &UpdateController::onTrialAction);
   connect(m_row, &UpdateRow::skipClicked, this, [this] {
+    if (trial() && !fake()) {
+      skipTrial();
+      return;
+    }
     UpdateSettings settings = UpdateSettings::load();
     settings.skippedVersion = m_offer.version;
     settings.save();
@@ -95,6 +100,7 @@ UpdateController::UpdateController(QObject* parent)
   // A test's source never elevates an installation for all users
   // (mitcad#921).
   restrictToUserRights(m_installation, source.testSource, processHasAdministratorRights());
+  restrictTrialInstallation(m_installation, !source.trialChannel.isEmpty());
   m_client = new UpdateClient(source, this);
   connect(m_client, &UpdateClient::checked, this, &UpdateController::onChecked);
   connect(m_client, &UpdateClient::failed, this, &UpdateController::onFailed);
@@ -224,6 +230,10 @@ void UpdateController::check(bool manual, std::optional<UpdateSettings::Channel>
     }
     return;
   }
+  if (trial() && !fake()) {
+    checkTrial(manual);
+    return;
+  }
   // Without a release key built in nothing could be verified
   // (docs/updates.md): no request then, whatever test key is set
   // (mitcad#921). The tests' fake offer verifies nothing.
@@ -262,6 +272,10 @@ void UpdateController::check(bool manual, std::optional<UpdateSettings::Channel>
 }
 
 void UpdateController::onChecked(const UpdateOffer& offer) {
+  if (trial() && !fake()) {
+    onTrialRelease(&offer);
+    return;
+  }
   m_state = State::Idle;
   m_offer = offer;
   UpdateSettings settings = UpdateSettings::load();
@@ -325,6 +339,10 @@ void UpdateController::offer(const UpdateOffer& offer) {
 }
 
 void UpdateController::showReleaseNotes() {
+  if (trial() && !fake()) {
+    showTrialNotes();
+    return;
+  }
   if (m_client->readingReleaseNotes()) {
     qInfo() << "Update: the release notes are being read";
     return;
@@ -352,12 +370,15 @@ void UpdateController::onReleaseNotesRead(const QString& json) {
     openReleasePage();
     return;
   }
+  showNotesWindow(list, m_notesParent.data());
+}
+
+void UpdateController::showNotesWindow(const ReleaseNotesList& list, QWidget* parent) {
   if (m_notesWindow) {
     m_notesWindow->close();
   }
   const QString installed = m_client->source().currentVersion;
-  auto* window = new ReleaseNotesWindow(installed, list, [](const QUrl& url) { openExternalUrl(url); },
-                                        m_notesParent.data());
+  auto* window = new ReleaseNotesWindow(installed, list, [](const QUrl& url) { openExternalUrl(url); }, parent);
   window->setAttribute(Qt::WA_DeleteOnClose);
   m_notesWindow = window;
   qInfo().noquote() << ReleaseNotesWindow::describe(installed, list);
@@ -372,6 +393,11 @@ void UpdateController::openReleasePage() {
 }
 
 void UpdateController::onFailed(const QString& message) {
+  if (trial() && !fake() && m_state == State::Checking) {
+    // The releases' part of a trial's check: the channel's answer stands.
+    onTrialRelease(nullptr);
+    return;
+  }
   const State state = m_state;
   m_state = State::Idle;
   if (state == State::Downloading) {
@@ -385,6 +411,10 @@ void UpdateController::onFailed(const QString& message) {
 
 void UpdateController::install() {
   if (m_state != State::Idle || !installable()) {
+    return;
+  }
+  if (trial() && !fake()) {
+    installTrial();
     return;
   }
   m_state = State::Downloading;
@@ -438,17 +468,24 @@ void UpdateController::fakeStep() {
 void UpdateController::cancelDownload() {
   m_fakeTimer->stop();
   m_client->cancel();
+  ++m_trialRun; // an answer of the trial's channel under way is dropped
   m_state = State::Idle;
 }
 
 void UpdateController::onDownloaded(const QString& path) {
   m_row->showProgress(tr("Verifying MitCad %1…").arg(m_offer.version), 0, 0);
   const UpdateSource& source = m_client->source();
+  const rust::Slice<const std::uint8_t> manifest(reinterpret_cast<const std::uint8_t*>(m_offer.manifest.constData()),
+                                                 static_cast<std::size_t>(m_offer.manifest.size()));
   try {
-    updates::update_verify_download(
-        rust::Slice<const std::uint8_t>(reinterpret_cast<const std::uint8_t*>(m_offer.manifest.constData()),
-                                        static_cast<std::size_t>(m_offer.manifest.size())),
-        rustStr(source.keys.toUtf8()), rustStr(source.platform.toUtf8()), rustStr(path.toUtf8()));
+    if (trial()) {
+      updates::trial_verify_download(manifest, rustStr(source.trialKeys.toUtf8()),
+                                     rustStr(source.trialChannel.toUtf8()), rustStr(source.platform.toUtf8()),
+                                     rustStr(path.toUtf8()));
+    } else {
+      updates::update_verify_download(manifest, rustStr(source.keys.toUtf8()), rustStr(source.platform.toUtf8()),
+                                      rustStr(path.toUtf8()));
+    }
   } catch (const std::exception& e) {
     QFile::remove(path);
     m_state = State::Idle;
@@ -542,6 +579,7 @@ bool UpdateController::mayCloseLastWindow(QWidget* window) {
     return true;
   case State::Checking:
     m_client->cancel();
+    ++m_trialRun;
     m_state = State::Idle;
     return true;
   case State::Installing:

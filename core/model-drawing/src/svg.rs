@@ -54,12 +54,18 @@ fn escape(text: &str) -> String {
 /// mitcad#4683) and dashes in the group's ink (black, or an annotation's
 /// own color, mitcad#3188).
 fn stroke(pen: Pen, ink: &str, widths: &LineWidths) -> String {
+    scaled_stroke(pen, ink, widths, 1.0)
+}
+
+/// [`stroke`] with the dashes and gaps `scale` times as long (mitcad#6007:
+/// a title block line's Pattern Scale).
+fn scaled_stroke(pen: Pen, ink: &str, widths: &LineWidths, scale: f64) -> String {
     let mut s = format!(
         r#" fill="none" stroke="{ink}" stroke-width="{}" stroke-linecap="round" stroke-linejoin="round""#,
         n(pen.width_in(widths))
     );
     if !pen.dashes().is_empty() {
-        let dashes: Vec<String> = pen.dashes().iter().map(|d| n(*d)).collect();
+        let dashes: Vec<String> = pen.dashes_scaled(scale).iter().map(|d| n(*d)).collect();
         let _ = write!(s, r#" stroke-dasharray="{}""#, dashes.join(" "));
     }
     s
@@ -127,7 +133,7 @@ pub fn write_plotted(sheet: &Sheet, plot: Option<&SheetPlot>) -> String {
             .text_color
             .map(|c| format!(r#" fill="{}""#, c.hex()))
             .unwrap_or_default();
-        for item in &group.items {
+        for (index, item) in group.items.iter().enumerate() {
             match item {
                 Item::Line { pen, a, b } => {
                     let _ = writeln!(
@@ -137,7 +143,7 @@ pub fn write_plotted(sheet: &Sheet, plot: Option<&SheetPlot>) -> String {
                         n(h - a[1]),
                         n(b[0]),
                         n(h - b[1]),
-                        stroke(*pen, ink, &sheet.widths)
+                        scaled_stroke(*pen, ink, &sheet.widths, group.dash_scale(index))
                     );
                 }
                 Item::Arc {
@@ -397,8 +403,8 @@ fn plot_paint(out: &mut String, paint: &Paint, gradients: &mut usize, h: f64) ->
 
 /// A sheet's drafting as plotted: each space a group, a viewport's
 /// clipped to its window; each pen group's wipeouts (white), fills,
-/// gradients ([`plot_paint`]), lines, dots and texts in its color, line
-/// weight and opacity.
+/// polylines' widths, gradients ([`plot_paint`]), lines, dots and texts in
+/// its color, line weight and opacity.
 fn plot_groups(out: &mut String, plot: &SheetPlot, h: f64) {
     let mut gradients = 0usize;
     let mut rasters = 0usize;
@@ -440,6 +446,14 @@ fn plot_groups(out: &mut String, plot: &SheetPlot, h: f64) {
                 let _ = writeln!(
                     out,
                     r#"<path d="{d}" fill="{color}" fill-rule="evenodd" stroke="none"/>"#
+                );
+            }
+            // Polylines' widths by the nonzero rule (mitcad#6196).
+            for rings in &group.bands {
+                let d = plot_rings(layer, rings, h);
+                let _ = writeln!(
+                    out,
+                    r#"<path d="{d}" fill="{color}" fill-rule="nonzero" stroke="none"/>"#
                 );
             }
             for gradient in &group.gradients {

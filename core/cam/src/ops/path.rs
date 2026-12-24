@@ -7,7 +7,7 @@ use std::f64::consts::{FRAC_PI_2, TAU};
 
 use cavalier_contours::core::math::{Vector2, is_left, is_left_or_equal};
 use cavalier_contours::polyline::{
-    PlineSource, PlineVertex, Polyline, seg_fast_approx_bounding_box,
+    PlineOrientation, PlineSource, PlineVertex, Polyline, seg_fast_approx_bounding_box,
 };
 use cavalier_contours::shape_algorithms::Shape;
 use cavalier_contours::static_aabb2d_index::{StaticAABB2DIndex, StaticAABB2DIndexBuilder};
@@ -41,7 +41,7 @@ fn reversed_seg(s: &Segment) -> Segment {
 }
 
 /// The point `t` along a segment of length `len`.
-fn seg_point(s: &Segment, len: f64, t: f64) -> [f64; 2] {
+pub(crate) fn seg_point(s: &Segment, len: f64, t: f64) -> [f64; 2] {
     if t <= 0.0 {
         return s.start;
     }
@@ -159,6 +159,21 @@ fn seg_nearest(s: &Segment, p: [f64; 2]) -> ([f64; 2], [f64; 2]) {
     }
 }
 
+/// How far along a segment of length `len` its point `q` lies.
+fn seg_along(s: &Segment, len: f64, q: [f64; 2]) -> f64 {
+    match s.arc {
+        None => dist2(s.start, q).min(len),
+        Some(_) if dist2(s.start, q) <= 1e-9 => 0.0,
+        Some(_) if dist2(s.end, q) <= 1e-9 => len,
+        Some((c, ccw)) => {
+            let a0 = (s.start[1] - c[1]).atan2(s.start[0] - c[0]);
+            let a = (q[1] - c[1]).atan2(q[0] - c[0]);
+            let turned = if ccw { a - a0 } else { a0 - a }.rem_euclid(TAU);
+            (turned * dist2(s.start, c)).min(len)
+        }
+    }
+}
+
 /// The distance from `p` to an outline and which side of it `p` lies on,
 /// by the outline's direction at its nearest point: the cross product of
 /// that direction and the way to `p`, positive on the left of the
@@ -188,6 +203,279 @@ pub(crate) fn inside_region(region: &Region, p: [f64; 2]) -> bool {
     region.outer.contains(p) && !region.islands.iter().any(|i| i.contains(p))
 }
 
+/// A region's outlines made ready to be asked about many points: the same
+/// answers as [`inside_region`] and [`region_distance`], without making the
+/// outlines again for each.
+pub(crate) struct Edges {
+    area: Area,
+    closed: bool,
+    near: Near,
+}
+
+/// The squares of a grid over many boxes, each with the boxes that reach
+/// into it: which ones to look at near a point, without going through all
+/// of them (a 3D level's outline has thousands of pieces).
+struct Squares {
+    lo: [f64; 2],
+    side: f64,
+    nx: usize,
+    ny: usize,
+    /// Where each square's boxes begin in `which`, and the end.
+    from: Vec<u32>,
+    which: Vec<u32>,
+}
+
+impl Squares {
+    /// Fewer boxes than this are as quick to go through.
+    const FEW: usize = 48;
+    const SLACK: f64 = 1e-6;
+
+    /// None for few boxes, or where most of them reach over most squares.
+    fn of(boxes: &[[f64; 4]]) -> Option<Squares> {
+        let n = boxes.len();
+        if n < Squares::FEW {
+            return None;
+        }
+        let mut b = [
+            f64::INFINITY,
+            f64::INFINITY,
+            f64::NEG_INFINITY,
+            f64::NEG_INFINITY,
+        ];
+        for q in boxes {
+            b = [
+                b[0].min(q[0]),
+                b[1].min(q[1]),
+                b[2].max(q[2]),
+                b[3].max(q[3]),
+            ];
+        }
+        let (w, h) = (b[2] - b[0], b[3] - b[1]);
+        if !(w.is_finite() && h.is_finite() && w.max(h) > 1e-3) {
+            return None;
+        }
+        let across = (2.0 * (n as f64).sqrt()).clamp(16.0, 128.0);
+        let side = w.max(h) / across;
+        let lo = [b[0] - 2.0 * Squares::SLACK, b[1] - 2.0 * Squares::SLACK];
+        let nx = (w / side) as usize + 2;
+        let ny = (h / side) as usize + 2;
+        let mut of = Squares {
+            lo,
+            side,
+            nx,
+            ny,
+            from: vec![0; nx * ny + 1],
+            which: Vec::new(),
+        };
+        let spans: Vec<[usize; 4]> = boxes.iter().map(|q| of.span(q, Squares::SLACK)).collect();
+        let total: usize = spans
+            .iter()
+            .map(|s| (s[1] + 1 - s[0]) * (s[3] + 1 - s[2]))
+            .sum();
+        if total > 32 * n + 4 * nx * ny {
+            return None;
+        }
+        for s in &spans {
+            for j in s[2]..=s[3] {
+                for i in s[0]..=s[1] {
+                    of.from[j * nx + i + 1] += 1;
+                }
+            }
+        }
+        for k in 0..nx * ny {
+            of.from[k + 1] += of.from[k];
+        }
+        let mut next = of.from.clone();
+        of.which = vec![0; total];
+        for (n, s) in spans.iter().enumerate() {
+            for j in s[2]..=s[3] {
+                for i in s[0]..=s[1] {
+                    let at = &mut next[j * nx + i];
+                    of.which[*at as usize] = n as u32;
+                    *at += 1;
+                }
+            }
+        }
+        Some(of)
+    }
+
+    /// The columns and rows (`[i0, i1, j0, j1]`, both ends included) a box
+    /// grown by `by` reaches into.
+    fn span(&self, b: &[f64; 4], by: f64) -> [usize; 4] {
+        let at = |v: f64, a: usize, n: usize| {
+            (((v - self.lo[a]) / self.side).floor().max(0.0) as usize).min(n - 1)
+        };
+        [
+            at(b[0] - by, 0, self.nx),
+            at(b[2] + by, 0, self.nx),
+            at(b[1] - by, 1, self.ny),
+            at(b[3] + by, 1, self.ny),
+        ]
+    }
+
+    /// The square `p` lies in, if in any.
+    fn square(&self, p: [f64; 2]) -> Option<(usize, usize)> {
+        let i = ((p[0] - self.lo[0]) / self.side).floor();
+        let j = ((p[1] - self.lo[1]) / self.side).floor();
+        (i >= 0.0 && j >= 0.0 && i < self.nx as f64 && j < self.ny as f64)
+            .then_some((i as usize, j as usize))
+    }
+
+    fn boxes(&self, i: usize, j: usize) -> &[u32] {
+        let n = j * self.nx + i;
+        &self.which[self.from[n] as usize..self.from[n + 1] as usize]
+    }
+}
+
+/// Outlines' segments, each with the box round it (of an arc: round its
+/// whole circle).
+pub(crate) struct Near {
+    segs: Vec<(Segment, [f64; 4])>,
+    squares: Option<Squares>,
+}
+
+/// The box round a segment (of an arc: round its whole circle).
+fn seg_box(s: &Segment) -> [f64; 4] {
+    match s.arc {
+        None => [
+            s.start[0].min(s.end[0]),
+            s.start[1].min(s.end[1]),
+            s.start[0].max(s.end[0]),
+            s.start[1].max(s.end[1]),
+        ],
+        Some((c, _)) => {
+            let r = dist2(s.start, c).max(dist2(s.end, c));
+            [c[0] - r, c[1] - r, c[0] + r, c[1] + r]
+        }
+    }
+}
+
+impl Near {
+    pub(crate) fn of<'a>(contours: impl IntoIterator<Item = &'a Contour>) -> Near {
+        let segs: Vec<(Segment, [f64; 4])> = contours
+            .into_iter()
+            .flat_map(|c| c.segments())
+            .map(|s| (s, seg_box(&s)))
+            .collect();
+        let boxes: Vec<[f64; 4]> = segs.iter().map(|s| s.1).collect();
+        Near {
+            segs,
+            squares: Squares::of(&boxes),
+        }
+    }
+
+    /// The least the distance from `p` to what lies in box `b` can be.
+    fn least(b: &[f64; 4], p: [f64; 2]) -> f64 {
+        let dx = (b[0] - p[0]).max(p[0] - b[2]).max(0.0);
+        let dy = (b[1] - p[1]).max(p[1] - b[3]).max(0.0);
+        dx.hypot(dy) - 1e-9
+    }
+
+    /// The distance from `p` to the nearest segment.
+    pub(crate) fn distance(&self, p: [f64; 2]) -> f64 {
+        let nearer = |d: f64, (s, b): &(Segment, [f64; 4])| {
+            if Near::least(b, p) > d {
+                d
+            } else {
+                d.min(seg_distance(s, p))
+            }
+        };
+        let Some((sq, (ci, cj))) = self.squares.as_ref().and_then(|q| Some((q, q.square(p)?)))
+        else {
+            return self.segs.iter().fold(f64::INFINITY, nearer);
+        };
+        // Ring by ring of squares out from the point's own, until all that
+        // is farther out is farther than the nearest found.
+        let mut d = f64::INFINITY;
+        for k in 0..sq.nx.max(sq.ny) {
+            let (i0, i1) = (ci.saturating_sub(k), (ci + k).min(sq.nx - 1));
+            let (j0, j1) = (cj.saturating_sub(k), (cj + k).min(sq.ny - 1));
+            for j in j0..=j1 {
+                let whole = j + k == cj || j == cj + k;
+                let mut look = |i: usize| {
+                    for &n in sq.boxes(i, j) {
+                        d = nearer(d, &self.segs[n as usize]);
+                    }
+                };
+                if whole {
+                    (i0..=i1).for_each(&mut look);
+                } else {
+                    if ci >= k {
+                        look(ci - k);
+                    }
+                    if k > 0 && ci + k < sq.nx {
+                        look(ci + k);
+                    }
+                }
+            }
+            // How far the ring's outside is (no square beyond the grid's).
+            let edge = |at: f64, c: usize, n: usize, lo: f64| {
+                let low = if c > k {
+                    at - (lo + (c - k) as f64 * sq.side)
+                } else {
+                    f64::INFINITY
+                };
+                let high = if c + k + 1 < n {
+                    lo + (c + k + 1) as f64 * sq.side - at
+                } else {
+                    f64::INFINITY
+                };
+                low.min(high)
+            };
+            let out = edge(p[0], ci, sq.nx, sq.lo[0]).min(edge(p[1], cj, sq.ny, sq.lo[1]));
+            if out - 1e-6 > d {
+                break;
+            }
+        }
+        d
+    }
+
+    /// Whether every segment is at least `need` from `p`.
+    pub(crate) fn all_from(&self, p: [f64; 2], need: f64) -> bool {
+        let far =
+            |(s, b): &(Segment, [f64; 4])| Near::least(b, p) > need || seg_distance(s, p) >= need;
+        let Some(sq) = &self.squares else {
+            return self.segs.iter().all(far);
+        };
+        let by = need.max(0.0) + 1e-6;
+        let [i0, i1, j0, j1] = sq.span(&[p[0], p[1], p[0], p[1]], by);
+        (j0..=j1)
+            .all(|j| (i0..=i1).all(|i| sq.boxes(i, j).iter().all(|&n| far(&self.segs[n as usize]))))
+    }
+}
+
+impl Edges {
+    pub(crate) fn of(region: &Region) -> Edges {
+        Edges {
+            area: Area {
+                outers: vec![Winding::new(region.outer.to_pline())],
+                holes: region
+                    .islands
+                    .iter()
+                    .filter(|i| i.closed)
+                    .map(|i| Winding::new(i.to_pline()))
+                    .collect(),
+                sides: Default::default(),
+            },
+            closed: region.outer.closed,
+            near: Near::of(std::iter::once(&region.outer).chain(&region.islands)),
+        }
+    }
+
+    pub(crate) fn inside(&self, p: [f64; 2]) -> bool {
+        self.closed && self.area.contains(p)
+    }
+
+    pub(crate) fn distance(&self, p: [f64; 2]) -> f64 {
+        self.near.distance(p)
+    }
+
+    /// Whether `p` is inside and at least `need` from every outline.
+    pub(crate) fn clear(&self, p: [f64; 2], need: f64) -> bool {
+        self.near.all_from(p, need) && self.inside(p)
+    }
+}
+
 /// An area bounded by polylines: inside more of the outer ones than of the
 /// holes, so that an outer one inside a hole counts (a pocket closed in by
 /// islands whose rings meet, inside the hole their rings make, mitcad#5918).
@@ -196,6 +484,10 @@ pub(crate) fn inside_region(region: &Region, p: [f64; 2]) -> bool {
 pub(crate) struct Area {
     outers: Vec<Winding>,
     holes: Vec<Winding>,
+    /// Made when first asked: the outlines' pieces in squares, and of the
+    /// squares no piece reaches into whether they lie inside (1 no, 2 yes,
+    /// 0 not known yet).
+    sides: std::sync::OnceLock<Option<(Squares, Vec<std::sync::atomic::AtomicU8>)>>,
 }
 
 impl Area {
@@ -213,6 +505,7 @@ impl Area {
                 .filter(|p| p.polyline.vertex_count() > 1)
                 .map(|p| Winding::new(p.polyline.clone()))
                 .collect(),
+            sides: Default::default(),
         }
     }
 
@@ -224,12 +517,153 @@ impl Area {
                 .iter()
                 .map(|i| Winding::new(i.to_pline()))
                 .collect(),
+            sides: Default::default(),
         }
     }
 
     pub(crate) fn contains(&self, p: [f64; 2]) -> bool {
+        use std::sync::atomic::Ordering::Relaxed;
+        let sides = self.sides.get_or_init(|| {
+            let all = || self.outers.iter().chain(&self.holes);
+            if all().map(|o| o.pline.vertex_count()).sum::<usize>() < Squares::FEW {
+                return None;
+            }
+            let boxes: Vec<[f64; 4]> = all()
+                .flat_map(|o| Contour::from_pline(&o.pline).segments())
+                .map(|s| seg_box(&s))
+                .collect();
+            let squares = Squares::of(&boxes)?;
+            let known = (0..squares.nx * squares.ny)
+                .map(|_| Default::default())
+                .collect();
+            Some((squares, known))
+        });
+        // No outline goes through the square: all of it lies on one side.
+        if let Some((sq, known)) = sides
+            && let Some((i, j)) = sq.square(p)
+            && sq.boxes(i, j).is_empty()
+        {
+            let side = &known[j * sq.nx + i];
+            return match side.load(Relaxed) {
+                0 => {
+                    let inside = self.winds_round(p);
+                    side.store(if inside { 2 } else { 1 }, Relaxed);
+                    inside
+                }
+                s => s == 2,
+            };
+        }
+        self.winds_round(p)
+    }
+
+    /// [`Area::contains`] at the center of each of `nx` by `ny` cells of
+    /// `h`, the first one's corner at `lo`, row by row: between two places
+    /// where the outlines cross a row all of its cells are on one side.
+    pub(crate) fn cells(&self, lo: [f64; 2], h: f64, nx: usize, ny: usize) -> Vec<bool> {
+        let mut crossings: Vec<Vec<f64>> = vec![Vec::new(); ny];
+        for s in self
+            .outers
+            .iter()
+            .chain(&self.holes)
+            .flat_map(|o| Contour::from_pline(&o.pline).segments())
+        {
+            let b = seg_box(&s);
+            let row = |y: f64| (y - lo[1]) / h - 0.5;
+            let j1 = row(b[3] + 1e-9).floor();
+            if j1 < 0.0 {
+                continue;
+            }
+            let j0 = row(b[1] - 1e-9).ceil().max(0.0) as usize;
+            let rows = crossings.iter_mut().enumerate();
+            for (j, at) in rows.take(j1 as usize + 1).skip(j0) {
+                let y = lo[1] + (j as f64 + 0.5) * h;
+                match s.arc {
+                    // (All of its circle: a place too many does no harm.)
+                    Some((c, _)) => {
+                        for r in [dist2(s.start, c), dist2(s.end, c)] {
+                            let w = (r * r - (y - c[1]).powi(2)).max(0.0).sqrt();
+                            at.extend([c[0] - w, c[0] + w]);
+                        }
+                    }
+                    None if (s.end[1] - s.start[1]).abs() < 1e-6 => {
+                        at.extend([s.start[0], s.end[0]]);
+                    }
+                    None => {
+                        let t = (y - s.start[1]) / (s.end[1] - s.start[1]);
+                        at.push(s.start[0] + t.clamp(0.0, 1.0) * (s.end[0] - s.start[0]));
+                    }
+                }
+            }
+        }
+        let mut out = vec![false; nx * ny];
+        for (j, (cells, mut at)) in out.chunks_mut(nx.max(1)).zip(crossings).enumerate() {
+            let center = |i: usize| [lo[0] + (i as f64 + 0.5) * h, lo[1] + (j as f64 + 0.5) * h];
+            at.sort_by(f64::total_cmp);
+            // Before the first crossing the row is outside.
+            let mut from = 0usize;
+            let mut inside = false;
+            for (k, &x) in at.iter().enumerate() {
+                // The cells by the crossing one by one, the stretch from
+                // there to the next as its first cell.
+                let near = (x - lo[0]) / h - 0.5;
+                let (a, b) = ((near - 1e-3).ceil(), (near + 1e-3).floor() + 1.0);
+                let a = (a.max(0.0) as usize).clamp(from, nx);
+                let b = (b.max(0.0) as usize).clamp(a, nx);
+                cells[from..a].fill(inside);
+                for (i, cell) in cells.iter_mut().enumerate().take(b).skip(a) {
+                    *cell = self.contains(center(i));
+                }
+                from = b;
+                let next = at
+                    .get(k + 1)
+                    .map_or(f64::INFINITY, |x| (x - lo[0]) / h - 0.5);
+                inside = from < nx && (from as f64) < next && self.contains(center(from));
+            }
+            cells[from..].fill(false);
+        }
+        out
+    }
+
+    fn winds_round(&self, p: [f64; 2]) -> bool {
         let round = |loops: &[Winding]| loops.iter().filter(|l| l.number(p) != 0).count();
         round(&self.outers) > round(&self.holes)
+    }
+
+    /// The nearest point of the area's edge to `p`: how far, the point and
+    /// the edge's unit normal there, into the area.
+    pub(crate) fn nearest_edge(&self, p: [f64; 2]) -> Option<(f64, [f64; 2], [f64; 2])> {
+        let v = Vector2::new(p[0], p[1]);
+        let mut best: Option<(f64, [f64; 2], [f64; 2])> = None;
+        for (pl, hole) in self
+            .outers
+            .iter()
+            .map(|o| (&o.pline, false))
+            .chain(self.holes.iter().map(|h| (&h.pline, true)))
+        {
+            let Some(c) = pl.closest_point(v, 1e-9) else {
+                continue;
+            };
+            if best.is_some_and(|b| b.0 <= c.distance) {
+                continue;
+            }
+            let i = c.seg_start_index;
+            let t = cavalier_contours::polyline::seg_tangent_vector(
+                pl.at(i),
+                pl.at(pl.next_wrapping_index(i)),
+                c.seg_point,
+            );
+            let l = (t.x * t.x + t.y * t.y).sqrt();
+            if l < 1e-12 {
+                continue;
+            }
+            // The area lies on the left of a counter-clockwise outer
+            // outline and outside a hole.
+            let left = (pl.orientation() == PlineOrientation::CounterClockwise) != hole;
+            let k = if left { 1.0 / l } else { -1.0 / l };
+            let q = [c.seg_point.x, c.seg_point.y];
+            best = Some((c.distance, q, [-t.y * k, t.x * k]));
+        }
+        best
     }
 
     /// The corners of the box round the outer outlines.
@@ -534,6 +968,7 @@ impl RegionIndex {
     }
 
     /// The distance from `p` to the nearest outline ([`region_distance`]).
+    #[cfg(test)]
     pub(crate) fn distance(&self, p: [f64; 2]) -> f64 {
         self.walls.distance(p)
     }
@@ -724,6 +1159,32 @@ impl Path {
             .map(|(i, u)| seg_point(&self.segs[i], self.lens[i], u))
     }
 
+    /// The place of the path nearest `p`: how far along it, and the point
+    /// there (the first of places as near; from the center of an arc, as a
+    /// corner is of the tool center's way round it, the arc's middle).
+    pub(crate) fn nearest(&self, p: [f64; 2]) -> Option<(f64, [f64; 2])> {
+        let mut best: Option<(f64, f64, [f64; 2])> = None;
+        let mut acc = 0.0;
+        for (s, &l) in self.segs.iter().zip(&self.lens) {
+            let (away, t, q) = match s.arc {
+                // As near all along it: its middle, before its neighbours'
+                // ends, as far from its center.
+                Some((c, _)) if dist2(p, c) <= 1e-6 => {
+                    (dist2(s.start, c) - 2e-6, l / 2.0, seg_point(s, l, l / 2.0))
+                }
+                _ => {
+                    let (q, _) = seg_nearest(s, p);
+                    (dist2(p, q), seg_along(s, l, q), q)
+                }
+            };
+            if best.is_none_or(|(b, ..)| away < b) {
+                best = Some((away, acc + t, q));
+            }
+            acc += l;
+        }
+        best.map(|(_, t, q)| (t, q))
+    }
+
     /// The unit tangent at `t` along the path, in its direction.
     pub(crate) fn tangent_at(&self, t: f64) -> [f64; 2] {
         match self.locate(t) {
@@ -815,6 +1276,54 @@ impl Path {
 mod tests {
     use super::*;
 
+    /// An area's cells a row at a time are those whose centers it contains:
+    /// lines aslant and along the rows, arcs, holes, and an outline through
+    /// centers.
+    #[test]
+    fn the_cells_of_an_area_are_those_it_contains() {
+        let blob = |c: [f64; 2], r: f64, waves: f64| {
+            let n = 60;
+            Contour::polygon(
+                &(0..n)
+                    .map(|k| {
+                        let t = TAU * f64::from(k) / f64::from(n);
+                        let r = r * (1.0 + 0.2 * (waves * t).sin());
+                        [c[0] + r * t.cos(), c[1] + r * t.sin()]
+                    })
+                    .collect::<Vec<_>>(),
+            )
+        };
+        let regions = [
+            Region::new(Contour::rectangle([1.0, 1.0], [19.0, 13.0]), vec![]),
+            Region::new(
+                Contour::circle([10.0, 8.0], 7.3),
+                vec![
+                    Contour::circle([9.0, 8.5], 2.0),
+                    blob([13.0, 6.0], 1.1, 3.0),
+                ],
+            ),
+            Region::new(
+                blob([10.0, 8.0], 6.5, 5.0),
+                vec![Contour::rectangle([8.0, 6.0], [11.0, 9.0])],
+            ),
+        ];
+        for region in &regions {
+            let area = Area::of_region(region);
+            for (lo, h) in [([0.0, 0.0], 0.25), ([-1.3, 2.1], 0.17), ([3.0, -2.0], 0.4)] {
+                let (nx, ny) = (90, 80);
+                let cells = area.cells(lo, h, nx, ny);
+                assert_eq!(cells.len(), nx * ny);
+                for (n, &c) in cells.iter().enumerate() {
+                    let p = [
+                        lo[0] + ((n % nx) as f64 + 0.5) * h,
+                        lo[1] + ((n / nx) as f64 + 0.5) * h,
+                    ];
+                    assert_eq!(c, area.contains(p), "{p:?}");
+                }
+            }
+        }
+    }
+
     #[test]
     fn a_slice_of_a_circle_keeps_its_arcs_and_length() {
         let c = Contour::circle([0.0, 0.0], 10.0);
@@ -829,6 +1338,79 @@ mod tests {
         let back = quarter.reversed();
         assert_eq!(back.start(), quarter.end());
         assert!((back.length() - quarter.length()).abs() < 1e-12);
+    }
+
+    #[test]
+    fn an_outline_of_many_pieces_answers_as_going_through_all_of_them() {
+        // A wavy ring of 400 short lines round an island of 90, and arcs.
+        let ring = |n: usize, r: f64, wave: f64| {
+            Contour::polygon(
+                &(0..n)
+                    .map(|k| {
+                        let a = TAU * k as f64 / n as f64;
+                        let r = r + wave * (7.0 * a).sin();
+                        [3.0 + r * a.cos(), -2.0 + 0.7 * r * a.sin()]
+                    })
+                    .collect::<Vec<_>>(),
+            )
+        };
+        let region = Region::new(
+            ring(400, 50.0, 6.0),
+            vec![ring(90, 12.0, 2.0), Contour::circle([32.0, 0.0], 5.0)],
+        );
+        let edges = Edges::of(&region);
+        assert!(edges.near.squares.is_some());
+        let all = Near {
+            segs: Near::of(std::iter::once(&region.outer).chain(&region.islands)).segs,
+            squares: None,
+        };
+        for j in 0..90 {
+            for i in 0..130 {
+                let p = [-62.0 + i as f64 * 0.997, -44.0 + j as f64 * 0.983];
+                let d = all.distance(p);
+                assert_eq!(edges.distance(p), d, "{p:?}");
+                assert_eq!(edges.inside(p), edges.area.winds_round(p), "{p:?}");
+                for need in [0.0, 1.0, d, d + 1e-9, 8.0] {
+                    assert_eq!(
+                        edges.near.all_from(p, need),
+                        all.all_from(p, need),
+                        "{p:?} {need}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn the_nearest_place_is_found_along_lines_and_arcs() {
+        let near = |a: Option<(f64, [f64; 2])>, t: f64, q: [f64; 2]| {
+            let (at, p) = a.unwrap();
+            assert!((at - t).abs() < 1e-9 && dist2(p, q) < 1e-9, "{at} {p:?}");
+        };
+        let r = Path::of(&Contour::rectangle([0.0, 0.0], [40.0, 20.0]));
+        near(r.nearest([12.0, -5.0]), 12.0, [12.0, 0.0]);
+        near(r.nearest([45.0, 7.0]), 47.0, [40.0, 7.0]);
+        // Both ways round a circle.
+        let c = Contour::circle([0.0, 0.0], 10.0);
+        near(
+            Path::of(&c).nearest([0.0, 15.0]),
+            TAU * 10.0 / 4.0,
+            [0.0, 10.0],
+        );
+        let back = Path::of(&c).reversed();
+        near(
+            back.nearest([0.0, 15.0]),
+            TAU * 10.0 * 3.0 / 4.0,
+            [0.0, 10.0],
+        );
+        assert!(Path::default().nearest([0.0, 0.0]).is_none());
+        // From an arc's center: its middle, not an end of its neighbours.
+        let mut corner = Path::default();
+        corner.line([-10.0, -3.0], [0.0, -3.0]);
+        corner.arc([0.0, -3.0], [3.0, 0.0], [0.0, 0.0], true);
+        corner.line([3.0, 0.0], [3.0, 10.0]);
+        let h = 3.0 * std::f64::consts::FRAC_1_SQRT_2;
+        near(corner.nearest([0.0, 0.0]), 10.0 + 3.0 * TAU / 8.0, [h, -h]);
     }
 
     #[test]

@@ -154,3 +154,45 @@ pub fn allow_attachments(doc: &mut Document<MockKernel>) {
         doc.set_policy(owner, policy).unwrap();
     }
 }
+
+/// A C++ source with its adjacent string literals joined (`"a " "b"`
+/// across lines read as `"a b"`), to look for a message of the geometry's
+/// in it.
+pub fn joined_literals(source: &str) -> String {
+    let bytes = source.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'"' {
+            let mut j = i + 1;
+            while j < bytes.len() && bytes[j].is_ascii_whitespace() {
+                j += 1;
+            }
+            if j > i + 1 && j < bytes.len() && bytes[j] == b'"' {
+                i = j + 1;
+                continue;
+            }
+        }
+        out.push(bytes[i]);
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+/// Checks that the geometry still says the notes a feature lists as whole
+/// messages (mitcad#6141): each note is its row of `pieces` put together,
+/// and every piece but those of `put_in` (values, a role's or a corner
+/// type's word) is a text of `source`, the geometry's C++.
+pub fn assert_geometry_words(source: &str, notes: &[&str], pieces: &[&[&str]], put_in: &[&str]) {
+    let source = joined_literals(source);
+    assert_eq!(notes.len(), pieces.len(), "a row of pieces for each note");
+    for (note, row) in notes.iter().zip(pieces) {
+        assert_eq!(row.concat(), *note);
+        for piece in row.iter().filter(|piece| !put_in.contains(piece)) {
+            assert!(
+                source.contains(piece),
+                "the geometry no longer says \"{piece}\" (of \"{note}\")"
+            );
+        }
+    }
+}

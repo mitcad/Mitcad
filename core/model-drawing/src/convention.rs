@@ -1650,13 +1650,34 @@ fn grid_of(work: &[Option<ViewEdge>], slots: &[usize], least: f64) -> EdgeGrid {
 /// The lines whose points come near a curve's, by an [`EdgeGrid`] of
 /// them, but `slot` itself.
 fn near_curve(grid: &EdgeGrid, curve: &ViewCurve, slot: usize) -> Vec<usize> {
-    let mut near = HashSet::new();
+    // Each cell about the curve looked up once (mitcad#6056): its points lie
+    // half a cell apart, so asking the grid about each of them collected the
+    // lines of most cells several times over.
+    let mut cells = Vec::new();
+    let mut last = None;
     for p in fine_points(curve, grid.cell / 2.0, 100_000) {
-        near.extend(grid.near(p));
+        let (kx, ky) = grid.key(p);
+        if last == Some((kx, ky)) {
+            continue;
+        }
+        last = Some((kx, ky));
+        for dx in -1..=1 {
+            for dy in -1..=1 {
+                cells.push((kx + dx, ky + dy));
+            }
+        }
     }
-    near.remove(&slot);
-    let mut near: Vec<usize> = near.into_iter().collect();
+    cells.sort_unstable();
+    cells.dedup();
+    let mut near: Vec<usize> = cells
+        .iter()
+        .filter_map(|k| grid.cells.get(k))
+        .flatten()
+        .copied()
+        .filter(|&edge| edge != slot)
+        .collect();
     near.sort_unstable();
+    near.dedup();
     near
 }
 
@@ -1750,13 +1771,23 @@ fn hidden_under_visible(
         return;
     }
     let grid = grid_of(work, &seen, 4.0 * path_tol);
+    // The visible lines with their shapes, each told once (mitcad#6056);
+    // the loop changes hidden lines only.
+    let seen: HashMap<usize, (ViewCurve, Option<Shape>)> = seen
+        .into_iter()
+        .filter_map(|slot| {
+            let curve = work[slot].as_ref()?.curve.clone();
+            let shape = shape_of(&curve, tol);
+            Some((slot, (curve, shape)))
+        })
+        .collect();
     for slot in hidden {
         let Some(e) = work[slot].clone() else {
             continue;
         };
-        let covers: Vec<ViewCurve> = near_curve(&grid, &e.curve, slot)
+        let covers: Vec<&(ViewCurve, Option<Shape>)> = near_curve(&grid, &e.curve, slot)
             .into_iter()
-            .filter_map(|o| work[o].as_ref().map(|v| v.curve.clone()))
+            .filter_map(|o| seen.get(&o))
             .collect();
         if covers.is_empty() {
             continue;
@@ -1765,7 +1796,7 @@ fn hidden_under_visible(
             Some(Shape::Straight { a, d, length }) => {
                 let spans: Vec<[f64; 2]> = covers
                     .iter()
-                    .filter_map(|c| match shape_of(c, tol)? {
+                    .filter_map(|(_, shape)| match (*shape)? {
                         Shape::Straight {
                             a: ca,
                             d: cd,
@@ -1797,13 +1828,13 @@ fn hidden_under_visible(
             }) => {
                 let gap = tol / radius;
                 let mut spans = Vec::new();
-                for c in &covers {
+                for (_, shape) in &covers {
                     let Some(Shape::Round {
                         center: cc,
                         radius: cr,
                         start: cs,
                         sweep: cw,
-                    }) = shape_of(c, tol)
+                    }) = *shape
                     else {
                         continue;
                     };
@@ -1855,7 +1886,7 @@ fn hidden_under_visible(
                     continue;
                 }
                 let mut gone = vec![false; points.len() - 1];
-                for c in &covers {
+                for (c, _) in &covers {
                     for (g, on) in gone.iter_mut().zip(segments_on(points, c, path_tol)) {
                         *g |= on;
                     }

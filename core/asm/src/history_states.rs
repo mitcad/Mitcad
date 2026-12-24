@@ -364,6 +364,7 @@ pub fn body_sets(
     // has been the same in every state.
     let mut same_since: HashMap<usize, usize> = HashMap::new();
     for k in 0..=history.states.len() {
+        mitcad_reading::step();
         // (In the state after.)
         let since_after = std::mem::take(&mut same_since);
         let same: HashMap<usize, bool> = match k {

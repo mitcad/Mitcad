@@ -12,7 +12,9 @@
 //! The table's box is the box of what the sheet draws of it on the sheet
 //! (its title and its grid, [`table_box`]); a hole table's tags and origin
 //! on its view are left out. A frame or a title block that the sheet's
-//! template does not draw is no outline ([`Outlines::of`]).
+//! template does not draw is no outline ([`Outlines::of`]). With a
+//! revision table in the frame's upper right corner (mitcad#6259) a table
+//! docked to the frame's top there sits flush under it.
 
 use super::P2;
 use super::compose::{self, Bounds};
@@ -38,6 +40,10 @@ pub struct Outlines {
     /// top of the revision table's full room, when the sheet draws a title
     /// block.
     pub title: Option<(P2, P2)>,
+    /// The box of a revision table in the frame's upper right corner with
+    /// all its rows (mitcad#6259), when the sheet's template has one: a
+    /// table at the frame's top sits flush under it.
+    pub revisions: Option<(P2, P2)>,
 }
 
 impl Outlines {
@@ -52,10 +58,12 @@ impl Outlines {
                     let (min, max) = t.title_box(width, height);
                     (min, [max[0], min[1] + t.title_room()])
                 }),
+                revisions: t.corner_table(width, height),
             },
             None => Self {
                 frame: Some(compose::frame(width, height)),
                 title: Some(compose::title_box(width, height)),
+                revisions: None,
             },
         }
     }
@@ -94,8 +102,19 @@ pub fn shift(dock: TableDock, b: &Bounds, outlines: &Outlines) -> Option<[Option
                 UpperRight | LowerRight | Right => Some(hi[0] - b.max[0]),
                 Top | Bottom => None,
             };
+            // The frame's top, or the bottom of a revision table there that
+            // the box would be under (mitcad#6259).
+            let dx = x.unwrap_or(0.0);
+            let top = match outlines.revisions {
+                Some((low, high))
+                    if b.min[0] + dx < high[0] - TOUCH && b.max[0] + dx > low[0] + TOUCH =>
+                {
+                    low[1]
+                }
+                _ => hi[1],
+            };
             let y = match dock.at {
-                UpperLeft | UpperRight | Top => Some(hi[1] - b.max[1]),
+                UpperLeft | UpperRight | Top => Some(top - b.max[1]),
                 LowerLeft | LowerRight | Bottom => Some(lo[1] - b.min[1]),
                 Left | Right => None,
             };
@@ -177,15 +196,20 @@ pub fn snap(b: &Bounds, outlines: &Outlines, reach: f64) -> Option<DockSnap> {
     best.map(|(_, _, snap)| snap)
 }
 
-/// Whether a box flush at a dock may stay there: clear of the title block,
-/// and along the side it is on (overlapping the side's span).
+/// Whether a box flush at a dock may stay there: clear of the title block
+/// and of a revision table in the frame's corner, and along the side it is
+/// on (overlapping the side's span).
 fn fits(dock: TableDock, b: &Bounds, outlines: &Outlines) -> bool {
-    if let Some((lo, hi)) = outlines.title
-        && b.min[0] < hi[0] - TOUCH
-        && b.max[0] > lo[0] + TOUCH
-        && b.min[1] < hi[1] - TOUCH
-        && b.max[1] > lo[1] + TOUCH
-    {
+    let covered = [outlines.title, outlines.revisions]
+        .into_iter()
+        .flatten()
+        .any(|(lo, hi)| {
+            b.min[0] < hi[0] - TOUCH
+                && b.max[0] > lo[0] + TOUCH
+                && b.min[1] < hi[1] - TOUCH
+                && b.max[1] > lo[1] + TOUCH
+        });
+    if covered {
         return false;
     }
     let Some((lo, hi)) = outlines.of_kind(dock.outline) else {
@@ -210,6 +234,7 @@ mod tests {
         Outlines {
             frame: Some(([20.0, 10.0], [410.0, 287.0])),
             title: Some(([230.0, 10.0], [410.0, 71.0])),
+            revisions: None,
         }
     }
 
@@ -284,6 +309,7 @@ mod tests {
         let blank = Outlines {
             frame: None,
             title: None,
+            revisions: None,
         };
         assert_eq!(
             snap(&boxed([308.0, 236.0], [100.0, 49.5]), &blank, REACH),
@@ -301,6 +327,35 @@ mod tests {
         };
         let s = snap(&boxed([309.0, 11.0], [100.0, 30.0]), &framed, REACH).unwrap();
         assert_eq!(s.dock, dock(DockOutline::Frame, DockSpot::LowerRight));
+    }
+
+    #[test]
+    fn a_box_at_the_frame_s_top_sits_under_a_revision_table_there() {
+        // mitcad#6259: a revision table 180 x 25 mm in the frame's upper
+        // right corner, the title block 36 mm high.
+        let corner = Outlines {
+            title: Some(([230.0, 10.0], [410.0, 46.0])),
+            revisions: Some(([230.0, 262.0], [410.0, 287.0])),
+            ..iso()
+        };
+        // Docked before the table was there: moved down under it.
+        let at = dock(DockOutline::Frame, DockSpot::UpperRight);
+        let place = [310.0, 287.0];
+        let b = boxed([310.0, 237.0], [100.0, 50.0]);
+        assert_eq!(docked_place(at, place, &b, &corner), [310.0, 262.0]);
+        // Dragged near the corner under it, it snaps there.
+        let s = snap(&boxed([308.0, 210.0], [100.0, 50.0]), &corner, REACH).unwrap();
+        assert_eq!(s.dock, at);
+        assert_eq!(s.shift, [2.0, 2.0]);
+        // Beside it the frame's top as before.
+        let s = snap(&boxed([100.0, 236.0], [100.0, 49.0]), &corner, REACH).unwrap();
+        assert_eq!(s.dock, dock(DockOutline::Frame, DockSpot::Top));
+        assert_eq!(s.shift, [0.0, 2.0]);
+        // Over it, along the frame's right side: no snap.
+        assert_eq!(
+            snap(&boxed([308.0, 240.0], [100.0, 40.0]), &corner, REACH),
+            None
+        );
     }
 
     #[test]

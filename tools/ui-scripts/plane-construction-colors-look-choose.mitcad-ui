@@ -1,8 +1,10 @@
 # SPDX-License-Identifier: MIT
 # The colours of the second half of the pictures of
-# tools/ui-macos-plane-construction-colors-look-test.sh (mitcad#4770):
+# tools/ui-macos-plane-construction-colors-look-test.sh (mitcad#4770; also
+# run by tools/ui-plane-construction-colors-look-test.sh on Linux and
+# tools/ui-windows-plane-construction-colors-look-test.ps1 on Windows):
 # Plane color #2b323c (a dark one, under which the plane pick's hover cue
-# must stay legible) on the Display page and Construction curve color
+# must stay legible) on the 3D View page and Construction curve color
 # #20a0a0 on the Sketch page, each typed into the color dialog's HTML
 # field. Each page is pictured before and after its choice
 # (${MITCAD_TEST_WORK}/settings-display-default.png, -display-chosen,
@@ -14,12 +16,12 @@
 # Preferences keeping the changes (Return for OK, ctrl+w for the Settings
 # window).
 
-# Display: Plane color.
+# 3D View: Plane color.
 mark
-command tools.preferences.display
+command tools.preferences.view3d
 focus-dialog '^(Preferences|Settings)$'
 wait-idle
-reveal-widget planeColor
+dialog-reveal-widget planeColor
 screenshot-dialog '${MITCAD_TEST_WORK}/settings-display-default.png'
 focus-widget planeColor
 key space
@@ -31,7 +33,7 @@ focus-dialog '^(Preferences|Settings)$'
 wait-log '^Preferences plane color chosen: #2b323c$'
 wait-idle
 expect-widget-property planeColor text '#2b323c'
-reveal-widget planeColor
+dialog-reveal-widget planeColor
 screenshot-dialog '${MITCAD_TEST_WORK}/settings-display-chosen.png'
 key ${MITCAD_TEST_PREFERENCES_DONE}
 expect-dialog-gone '^(Preferences|Settings)$'
@@ -46,7 +48,7 @@ mark
 command tools.preferences.sketch
 focus-dialog '^(Preferences|Settings)$'
 wait-idle
-reveal-widget constructionColor
+dialog-reveal-widget constructionColor
 screenshot-dialog '${MITCAD_TEST_WORK}/settings-sketch-default.png'
 focus-widget constructionColor
 key space
@@ -58,7 +60,7 @@ focus-dialog '^(Preferences|Settings)$'
 wait-log '^Preferences construction curve color chosen: #20a0a0$'
 wait-idle
 expect-widget-property constructionColor text '#20a0a0'
-reveal-widget constructionColor
+dialog-reveal-widget constructionColor
 screenshot-dialog '${MITCAD_TEST_WORK}/settings-sketch-chosen.png'
 key ${MITCAD_TEST_PREFERENCES_DONE}
 expect-dialog-gone '^(Preferences|Settings)$'

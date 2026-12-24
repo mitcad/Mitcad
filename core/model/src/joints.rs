@@ -6332,28 +6332,32 @@ pub(crate) fn dof_report(
         }
     };
     let analysis = mechanism.system.analyze();
+    // The units each joint's sides are on, found once for all the units
+    // (mitcad#6088).
+    let sides: Vec<[Option<Unit>; 2]> = active
+        .iter()
+        .map(|j| [&j.a, &j.b].map(|path| unit_of(assembly, joints, component, path)))
+        .collect();
     let units = mechanism
         .units
         .iter()
         .enumerate()
         .map(|(b, (unit, grounded))| {
-            let mine = |path: &[OccurrenceUid]| {
-                unit_of(assembly, joints, component, path).as_ref() == Some(unit)
-            };
             // A flexible occurrence's own joints move what is inside it,
             // not it (mitcad#1793): those brought in through an occurrence
             // of this unit (nested ones too, mitcad#1805).
             let depth = unit.under.len();
-            let own = |j: &&&ActiveJoint| {
+            let own = |j: &ActiveJoint| {
                 j.under.len() > depth
                     && j.under[..depth] == unit.under[..]
                     && unit.members.contains(&j.under[depth])
             };
             let mut unit_joints: Vec<FeatureUid> = active
                 .iter()
-                .filter(|j| !own(j))
-                .filter(|j| mine(&j.a) != mine(&j.b))
-                .map(|j| j.uid)
+                .zip(&sides)
+                .filter(|(j, _)| !own(j))
+                .filter(|(_, [a, b])| (a.as_ref() == Some(unit)) != (b.as_ref() == Some(unit)))
+                .map(|(j, _)| j.uid)
                 .collect();
             // A constraint set's rows once.
             unit_joints.dedup();

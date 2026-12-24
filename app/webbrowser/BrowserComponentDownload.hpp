@@ -5,12 +5,15 @@
 // updates make them (UpdateClient): HTTPS only, redirects only to HTTPS, no
 // cookies, no cache; the update manifest, then the package into a file.
 // What they bring is verified by the bridge (BrowserComponentInstall.hpp),
-// never here.
+// never here. In a test build a test's own HTTPS server is trusted besides
+// the system's certificates, as for the updates' requests (mitcad#3504).
 
 #include <QByteArray>
 #include <QFile>
+#include <QList>
 #include <QObject>
 #include <QPointer>
+#include <QSslCertificate>
 #include <QString>
 
 class QNetworkAccessManager;
@@ -23,7 +26,9 @@ class BrowserComponentDownload : public QObject {
   Q_OBJECT
 
 public:
-  explicit BrowserComponentDownload(QObject* parent = nullptr);
+  // `testCertificates`: UpdateSource's, a PEM file these requests trust
+  // besides the system's certificates; always empty in a release.
+  explicit BrowserComponentDownload(const QString& testCertificates, QObject* parent = nullptr);
   ~BrowserComponentDownload() override;
 
   // The update manifest at `url`: manifestFetched() or failed().
@@ -45,6 +50,7 @@ private:
   QNetworkReply* get(const QUrl& url);
   void fail(const QString& message);
 
+  QList<QSslCertificate> m_testCertificates;
   QNetworkAccessManager* m_network = nullptr;
   QPointer<QNetworkReply> m_reply;
   QFile m_file;

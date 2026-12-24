@@ -63,7 +63,10 @@ pub use write::{
     dstyle_xdata, version, write, write_block, write_bytes, write_file,
 };
 // The version written (mitcad#5131).
-pub use write::{DxfVersion, LeftOut, in_version, nearest_index, write_block_in, written_version};
+pub use write::{
+    DxfVersion, LeftOut, in_version, nearest_index, regions_left_out, write_block_in,
+    written_version,
+};
 // Write Block (mitcad#5223).
 pub use write::{WblockPaths, WblockSource, wblock_drawing, write_wblock};
 
@@ -195,6 +198,9 @@ mod layout_paper_tests;
 // Objects whose owner is gone left out of a written file (mitcad#5065).
 #[cfg(test)]
 mod orphan_tests;
+// A block's draw order through files (mitcad#6406).
+#[cfg(test)]
+mod draw_order_tests;
 // DXF files a strict reader opens (mitcad#5033).
 #[cfg(test)]
 mod strict_tests;

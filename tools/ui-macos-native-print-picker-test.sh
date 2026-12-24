@@ -12,9 +12,9 @@ ui_init "$1" "$3"
 cli=$2
 export MITCAD_TEST_WORK=$UI_OUT/files
 export MITCAD_PRINT_LIBRARY_DIR=$UI_OUT/library
-mkdir -p "$MITCAD_TEST_WORK" "$MITCAD_PRINT_LIBRARY_DIR" "$MITCAD_SETTINGS_DIR/nocodo.fi"
+mkdir -p "$MITCAD_TEST_WORK" "$MITCAD_PRINT_LIBRARY_DIR" "$MITCAD_SETTINGS_DIR/mitcad.org"
 printf '[print]\nslicerName=Fixture slicer\nslicerProgram=/usr/bin/true\nformat=3mf\n' \
-  > "$MITCAD_SETTINGS_DIR/nocodo.fi/Mitcad.ini"
+  > "$MITCAD_SETTINGS_DIR/mitcad.org/Mitcad.ini"
 cat > "$MITCAD_TEST_WORK/setup.json" <<'JSON'
 [
   {"cmd":"add_feature","def":{"type":"box","plane":"xy","corner":[0,0],"length":20,"width":20,"height":10,"operation":"new_body"}},

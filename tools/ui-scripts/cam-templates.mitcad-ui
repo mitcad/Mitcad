@@ -1,0 +1,106 @@
+# SPDX-License-Identifier: MIT
+# CAM templates (C1, docs/cam.md "Templates"), the input script of
+# tools/ui-cam-templates-test.sh, on tools/ui-scripts/cam-templates.json (a
+# block and a mill with a 10 mm end mill):
+#
+#   1. a setup on the block with a facing;
+#   2. the facing saved as an operation template, the setup as a setup
+#      template;
+#   3. the facing's template inserted after it: its tool is the machine's
+#      T1, nothing asked; the library's unreadable file told; Undo takes
+#      the insert back in one step, Redo puts it again;
+#   4. the machine's T1 made a 12 mm end mill: the template's tool is
+#      made as T2 (the choice moved to T1 and back), and inserted;
+#   5. the setup template made a new setup, opened in its panel.
+wait-idle
+command view.fit
+wait-idle
+mark
+workspace MAKE
+click-logged '^Ribbon tab MAKE_CNC at '
+wait-log '^Ribbon tab shown: MAKE_CNC$'
+
+# 1. The setup and a facing.
+mark
+command make.cam_setup
+wait-log '^CAM setup panel: machine mill$'
+wait-idle
+click-pick 'body F1[.]b0/ at '
+wait-log '^New Setup Bodies: 1 body \[body F1[.]b0\]$' 20
+type-in '^Panel New Setup input top at ' '1 mm'
+key Return
+wait-log '^CAM setup added: Setup 1$'
+mark
+command make.cam_facing
+wait-log '^CAM operation panel facing: setup Setup 1, tool 1$'
+key Return
+wait-log '^CAM operation added: Facing 1 to Setup 1$'
+wait-log '^CAM states: Setup 1: Facing 1 up_to_date$' 30
+
+# 2. Saved as templates.
+mark
+context-menu-logged '^Browser Root/CAM/Setup 1/Facing 1 at ' 'Save as Template…'
+focus-dialog '^Save as Template$'
+key ctrl+a
+type 'Face it'
+key Return
+wait-log '^CAM template saved: Face it [(]operations[)], 1 operation[(]s[)], needs picks: ; .*/cam/templates/m-[0-9a-f]{12}[.]json$'
+mark
+context-menu-logged '^Browser Root/CAM/Setup 1 at ' 'Save Setup as Template…'
+focus-dialog '^Save Setup as Template$'
+key ctrl+a
+type 'Block job'
+key Return
+wait-log '^CAM template saved: Block job [(]setup[)], 1 operation[(]s[)], needs picks: ; .*/cam/templates/m-[0-9a-f]{12}[.]json$'
+
+# 3. Inserted after itself: the same tool.
+mark
+context-menu-logged '^Browser Root/CAM/Setup 1/Facing 1 at ' 'Insert Template After…'
+focus-dialog '^Insert Template$'
+wait-log '^CAM Insert Template: Not read from your library: m-badbadbadbad[.]json: '
+wait-log '^CAM Insert Template plan: Face it; tools: T1 same T1; operations: Facing 1 [(]stock[)]$'
+screenshot-dialog ${MITCAD_TEST_WORK}/templates-same.png
+button '.*' camTemplateInsert
+wait-log '^CAM Insert Template accepted: m-[0-9a-f]{12}, 0 tool answers$'
+wait-log '^CAM template inserted: m-[0-9a-f]{12}, 1 operation[(]s[)] into setup 1; $'
+wait-idle
+mark
+key ctrl+z
+wait-log '^Undo: Insert Template Face it'
+wait-idle
+mark
+key ctrl+shift+z
+wait-log '^Redo: Insert Template Face it'
+wait-idle
+
+# 4. The machine's T1 changed: the template's tool made as T2.
+mark
+model-command '{"cmd":"cam_machine_put","machine":{"id":"mill","machine":{"name":"Bench mill","controller":"linuxcnc","travel":{"min":[-600,-400,-400],"max":[0,0,0]},"spindle":{"min_rpm":100,"max_rpm":8000,"nose_diameter":50,"nose_length":80},"max_feed":5000,"rapid_feed":6000,"tool_changer":{"kind":"manual"}},"tools":{"tools":[{"number":1,"name":"12 mm flat end mill","shape":{"kind":"flat"},"diameter":12,"flute_length":25,"length":40,"cutting":{"spindle_rpm":5000,"feed":800,"plunge_feed":250}}]}}}'
+wait-idle
+mark
+context-menu-logged '^Browser Root/CAM/Setup 1 at ' 'Insert Template…'
+focus-dialog '^Insert Template$'
+wait-log '^CAM Insert Template plan: Face it; tools: T1 make T2; operations: Facing 1 [(]stock[)]$'
+focus-widget camTemplateToolChoice0
+key Down
+wait-log '^CAM Insert Template tool row 0: Use T1 '
+key Up
+wait-log '^CAM Insert Template tool row 0: Make the exact same tool as T2$'
+screenshot-dialog ${MITCAD_TEST_WORK}/templates-make.png
+button '.*' camTemplateInsert
+wait-log '^CAM Insert Template accepted: m-[0-9a-f]{12}, 1 tool answers$'
+wait-log '^CAM template inserted: m-[0-9a-f]{12}, 1 operation[(]s[)] into setup 1; Tools added to the machine: T2[.]$'
+wait-idle
+
+# 5. The setup template: a new setup, opened in its panel.
+mark
+context-menu-logged '^Browser Root/CAM at ' 'Insert Setup Template…'
+focus-dialog '^Insert Setup Template$'
+wait-log '^CAM Insert Template plan: Block job; tools: T1 same T2; operations: Facing 1 [(]stock[)]$'
+button '.*' camTemplateInsert
+wait-log '^CAM template inserted: m-[0-9a-f]{12}, 1 operation[(]s[)] into setup [0-9]+; $'
+wait-log '^Editing CAM setup '
+wait-idle
+screenshot ${MITCAD_TEST_WORK}/templates-setup.png
+key Escape
+wait-idle

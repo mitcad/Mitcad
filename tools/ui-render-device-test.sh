@@ -7,7 +7,7 @@
 #     worker lists one (a build with build-cycles.sh --cuda on a machine
 #     with an NVIDIA GPU), else the CPU; the log names the device and the
 #     devices the worker found.
-#   - Preferences > Display lists the devices; choosing the CPU starts the
+#   - Preferences > Graphics lists the devices; choosing the CPU starts the
 #     worker again on it, which renders; the choice is saved in the user's
 #     settings (render/device).
 #   - Its Automatic item names the device the automatic choice renders on;
@@ -115,7 +115,7 @@ expect_rendered "it renders"
 
 echo "--- Preferences: the CPU"
 ui_mark
-ui_step "preferences, Display (search)" ui_command "Preferences: Display"
+ui_step "preferences, Graphics (search)" ui_command "Preferences: Graphics"
 ui_expect_new "Preferences: render devices auto, cpu" "Preferences lists the automatic choice, the CPU and the GPUs"
 ui_expect_new "Preferences render device at " "the device's list is shown"
 ui_expect_new "Preferences: render device automatic item \"$AUTOMATIC\"; note \"$NOTE\"" \
@@ -155,7 +155,7 @@ ui_expect_new 'View message: There is no render device "CUDA_gone_0000:00:00"' "
 ui_expect_new "Render device: $CPU (asked for CUDA_gone_0000:00:00)" "the CPU renders" 30
 expect_rendered "the CPU renders instead"
 ui_mark
-ui_step "preferences, Display (search)" ui_command "Preferences: Display"
+ui_step "preferences, Graphics (search)" ui_command "Preferences: Graphics"
 ui_expect_new "Preferences: render devices auto, cpu" "Preferences opens"
 grep -F "Preferences: render devices auto, cpu" "$UI_LOG" | tail -1 | grep -qF ", CUDA_gone_0000:00:00" ||
   ui_fail "Preferences does not keep the missing device's choice"
@@ -213,7 +213,7 @@ ui_expect_new "): $OWN" "the picked worker starts" 30
 expect_rendered "the picked worker renders"
 grep -q "Render worker fallback:" "$UI_LOG" && ui_fail "the picked worker gave way: $(grep "Render worker fallback:" "$UI_LOG")"
 ui_mark
-ui_step "preferences, Display (search)" ui_command "Preferences: Display"
+ui_step "preferences, Graphics (search)" ui_command "Preferences: Graphics"
 ui_expect_new "Preferences: render worker shown $OWN" "Preferences shows the picked worker"
 ui_expect_new "Preferences: render devices auto, cpu" "Preferences lists the picked worker's devices"
 ui_focus_dialog '^Preferences$'

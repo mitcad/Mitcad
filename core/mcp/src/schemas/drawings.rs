@@ -52,6 +52,10 @@ pub(super) const COMMANDS: &[&str] = &[
     // Tables' formats kept in a sheet's template (mitcad#5676).
     "save_drawing_table_format",
     "apply_drawing_table_format",
+    // Lines and automatic centre marks hidden in views (mitcad#5933).
+    "show_drawing_lines",
+    "hide_drawing_center_mark",
+    "show_drawing_center_marks",
 ];
 
 /// The named sheet sizes (`SheetSize`).
@@ -116,6 +120,22 @@ fn sheet(description: &str) -> Value {
 
 fn view() -> Value {
     json!({"type": "integer", "minimum": 1, "description": "The view by its id in the drawing (the drawing query lists them)"})
+}
+
+/// Bodies and components a view alone hides (mitcad#6258).
+fn hidden_placements(description: &str) -> Value {
+    json!({
+        "type": "array",
+        "items": {
+            "type": "object",
+            "properties": {
+                "body": {"type": "string", "description": "The body (F2.b0)"},
+                "occurrence": {"type": "string", "description": "The occurrence path that places the body (O1/O4); alone, the component there with everything it places, bodies added later too"}
+            },
+            "additionalProperties": false
+        },
+        "description": description
+    })
 }
 
 /// A point or an offset on the sheet, mm.
@@ -623,10 +643,15 @@ fn drawings(name: &str) -> Option<Value> {
                 "camera": camera(),
                 "inherit_breaks": json!({"type": "boolean", "description": "Inherit Break of a projected view in line with its parent: on, its own breaks across the shared axis give way to the parent's; off, the parent's bands it took stay as its own"}),
                 "edit_break": json!({"type": "object", "properties": {"index": {"type": "integer", "minimum": 0}, "from": {"type": "number"}, "to": {"type": "number"}, "gap": {"type": "number", "minimum": 0}}, "required": ["index"], "additionalProperties": false, "description": "One of its own breaks (by its index in breaks) edited in place: from and to in view mm along its direction (model mm from the component's origin), gap in paper mm; what is left out stays; an overlapping band is refused"}),
-                "thread_symbols": json!({"type": "boolean", "description": "Thread Symbols: its threads drawn by the drawing convention (on) or as their edges show them (off); the view's own, kept through style and orientation changes"})
+                "thread_symbols": json!({"type": "boolean", "description": "Thread Symbols: its threads drawn by the drawing convention (on) or as their edges show them (off); the view's own, kept through style and orientation changes"}),
+                "hidden_placements": hidden_placements("The bodies and components this view alone hides, all of them (an empty list shows them all again); each must be in the view"),
+                "hide_placements": hidden_placements("Bodies and components hidden in the view, or in the views in_views says; they stay in its Bill of Materials"),
+                "show_placements": hidden_placements("Hidden bodies and components shown again, a component with what is hidden within it"),
+                "in_views": json!({"type": "string", "enum": ["this", "all", "others"], "default": "this", "description": "The views hide_placements and show_placements change: this view alone, every view of the drawing that draws what is named (on all its sheets), or all of them but this one; one undo step"})
             },
             "required": ["drawing", "view"],
             "examples": [
+                {"cmd": "edit_drawing_view", "drawing": "D1", "view": 2, "hide_placements": [{"occurrence": "O2"}], "in_views": "others"},
                 {"cmd": "edit_drawing_view", "drawing": "D1", "view": 2, "scale": "1:1", "style": {"hidden_lines": true}},
                 {"cmd": "edit_drawing_view", "drawing": "D1", "view": 1, "move": [10, 0]},
                 {"cmd": "edit_drawing_view", "drawing": "D1", "view": 1, "frame": "assembly"}
@@ -811,7 +836,7 @@ fn drawings(name: &str) -> Option<Value> {
             "examples": [{"cmd": "keep_drawing_model_items", "drawing": "D1", "view": 1}]
         }),
         "edit_drawing_line" => json!({
-            "description": "A width and a pattern for the lines of an edge, a body or an occurrence in one view, or (reset) the view's own lines again. Not on a cut sheet.",
+            "description": "A width, a pattern, a color and whether they are drawn for the lines of an edge, a body or an occurrence in one view, or (reset) the view's own lines again; several edges at once with edges, one undo step (mitcad#5933). A new choice starts as its lines are drawn. Not on a cut sheet.",
             "properties": {
                 "drawing": drawing(),
                 "view": view(),
@@ -820,9 +845,12 @@ fn drawings(name: &str) -> Option<Value> {
                 "body": id("Instead of at: the body (F2.b0)"),
                 "occurrence": id("With body: the occurrence path that places it (O1/O4)"),
                 "edge": id("With body: the edge's topological name"),
+                "edges": json!({"type": "array", "items": {"type": "object", "properties": {"body": {"type": "string"}, "occurrence": {"type": "string"}, "edge": {"type": "string"}}, "required": ["body", "edge"]}, "description": "Instead of at, body, occurrence and edge: several edges of the view, each by its body, occurrence and topological name, given the same choice (result: lines)"}),
                 "width": choice(PEN_WIDTHS, "The lines' width"),
                 "pattern": choice(PEN_PATTERNS, "The lines' pattern"),
-                "reset": flag(false, "The view's own lines again: the choice removed")
+                "shown": flag(true, "Whether the lines are drawn: false leaves them out of the view (its hidden lines too), on the sheet, in print and in the exported files"),
+                "color": choice(&["auto", "red", "yellow", "green", "cyan", "blue", "magenta", "gray"], "The visible lines' color; auto: the sheet's ink"),
+                "reset": flag(false, "The view's own lines again: the choice removed (of a body or an occurrence: the lines of its edges left out drawn again too)")
             },
             "required": ["drawing", "view"],
             "examples": [{"cmd": "edit_drawing_line", "drawing": "D1", "view": 1, "at": [110, 140], "of": "body", "width": "thick"}]
@@ -880,8 +908,9 @@ fn drawings(name: &str) -> Option<Value> {
                 "show_title_block": {"type": "boolean", "description": "Whether the sheet's template draws its title block, its fields and the revision table (mitcad#2325); as it is when left out. A sheet without a title block is refused unless this is true"},
                 "revision_table": {
                     "type": ["object", "null"],
-                    "description": "The template's revision table above the title block (mitcad#5159), drawn once the drawing has a revision; null removes it, as it is when left out. Its rows and its header (5 mm each) must fit in the frame above the block",
+                    "description": "The template's revision table (mitcad#5159), drawn once the drawing has a revision; null removes it, as it is when left out. Its rows and its header (5 mm each) must fit in the frame above the block, or in the frame's upper right corner without overlapping what the block draws",
                     "properties": {
+                        "place": {"type": "string", "enum": ["above_block", "frame_top_right"], "description": "Above the title block, the latest revision on top (default), or in the frame's upper right corner, its header on top and the latest revision at the bottom (mitcad#6259)"},
                         "rows": {"type": "integer", "minimum": 1, "maximum": 50, "description": "How many of the latest revisions it shows (default 4)"},
                         "columns": {
                             "type": "array",
@@ -1008,6 +1037,39 @@ fn drawings(name: &str) -> Option<Value> {
             },
             "required": ["drawing", "annotation"],
             "examples": [{"cmd": "apply_drawing_table_format", "drawing": "D1", "annotation": 3}]
+        }),
+        "show_drawing_lines" => json!({
+            "description": "Show All Lines (mitcad#5933): every line a view's choices leave out (edit_drawing_line's shown false) drawn again, one undo step; nothing to show changes nothing. Result: drawing, view, shown (how many choices).",
+            "properties": {
+                "drawing": drawing(),
+                "view": view()
+            },
+            "required": ["drawing", "view"],
+            "examples": [{"cmd": "show_drawing_lines", "drawing": "D1", "view": 1}]
+        }),
+        "hide_drawing_center_mark" => json!({
+            "description": "Hides one automatic center mark or centerline of a view (mitcad#5933), kept by the model's name of its circle's edge or its round face so it stays hidden when the model changes and while Center Marks is off. One undo step. Refused where the view's Center Marks is off or none lies at at. Result: drawing, view, mark.",
+            "properties": {
+                "drawing": drawing(),
+                "view": view(),
+                "at": p2("A point on the mark's or the centerline's line on the sheet"),
+                "within": number("With at: how far from it the line may lie, sheet mm (default 1.5)"),
+                "body": id("Instead of at: the body (F2.b0)"),
+                "occurrence": id("With body: the occurrence path that places it (O1/O4)"),
+                "edge": id("With body: an edge of the circle a center mark marks"),
+                "face": id("With body: a round face a centerline runs along")
+            },
+            "required": ["drawing", "view"],
+            "examples": [{"cmd": "hide_drawing_center_mark", "drawing": "D1", "view": 1, "at": [110, 140]}]
+        }),
+        "show_drawing_center_marks" => json!({
+            "description": "Show All Center Marks (mitcad#5933): the automatic center marks and centerlines of a view hidden one by one drawn again, one undo step; none hidden changes nothing. Result: drawing, view, shown (how many).",
+            "properties": {
+                "drawing": drawing(),
+                "view": view()
+            },
+            "required": ["drawing", "view"],
+            "examples": [{"cmd": "show_drawing_center_marks", "drawing": "D1", "view": 1}]
         }),
         _ => return None,
     };

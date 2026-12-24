@@ -58,6 +58,8 @@ SHELL = '''
 set -u
 . "$1"
 ui_init "$2" "$3"
+# The stand-in app shows nothing: no picture at its timeout.
+export MITCAD_TEST_FAILURE_PICTURE=
 # A second harness may prepare its private files before it owns Aqua.
 printf '%s\\n' "$UI_ROOT" > "$3/prepared-root.txt"
 UI_TIMEOUT=$4

@@ -1,0 +1,101 @@
+# SPDX-License-Identifier: MIT
+# Previews of views being placed (mitcad#5931) on
+# drawing-view-preview-5931.json: a 40 x 30 x 20 block, Drawing1's front
+# view (view 1) at 1:1 with its box's middle at (100, 150); Preview drawing
+# views while placing on (the default).
+#   1. Base View, Front at 1:2: with the pointer at 300,220 the view's
+#      outline shows there at its scale (place 290,215, a 20 x 10 mm box),
+#      from the projection cache (view 1 looks the same way). Moved to
+#      310,200 nothing is asked again; the click there places view 2 at
+#      300,195 from the cache, one undo step.
+#   2. Projected View from it: with the pointer right of view 2 the right
+#      view's outline (15 x 10 mm at 1:2, kept in line: place y 195) is
+#      worked out in a job once the pointer rests; the click places view 3
+#      in line with view 2.
+#   3. Detail View at 5:1 on view 1: its circle drawn, the pointer at 60,60
+#      shows the detail at 60,60 at 5:1; Esc places nothing.
+# The driver's pointer lands on the nearest pixel of the screen, so the
+# sheet points it gives (and the places that follow them) are those within
+# a pixel: the places are checked to the millimetre, the sizes and scales
+# exactly.
+# Run by tools/ui-drawing-view-preview-5931-test.sh (Linux, the Docked and
+# the Floating layout), tools/ui-windows-drawing-view-preview-5931-test.ps1
+# (Windows) and tools/ui-macos-drawing-view-preview-5931-test.sh (macOS).
+set Q '{"query":"drawing","drawing":"D1","geometry":false}'
+wait-idle
+mark
+dblclick-logged '^Browser Root/Drawings/Drawing1 at '
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 1'
+wait-log '^Drawing view 1 at '
+wait-idle
+
+# 1. Base View, Front at 1:2.
+mark
+command drawing.base_view
+wait-log '^Drawing tool: Base View'
+wait-idle
+qt-choice drawingOption_scale '1:2'
+wait-log '^Drawing option scale: 1:2$'
+wait-idle
+mark
+drawing-sheet-move 300 220
+wait-log '^Drawing view preview: base at (289|290)[.][0-9],(214|215)[.][0-9], 20[.]0 x 10[.]0 mm, scale 0[.]5, [0-9]+ lines, ' 30
+wait-log '^Drawing preview: view outline$'
+wait-idle
+mark
+drawing-sheet-move 310 200
+wait-idle
+expect-no-log '^Drawing view preview: '
+capture-undo-depth before
+mark
+drawing-sheet-click 310 200
+wait-log '^Drawing command: (?=.*"cmd":"add_drawing_view")(?=.*"type":"base")'
+wait-log '^Drawing view 2 at '
+wait-log '^Drawing tool: Projected View'
+expect-no-log '^Drawing command refused'
+wait-idle
+expect-undo-depth ${before} 1
+expect-model-text ${Q} sheets.0.views.1.place '^\[(299|300)(\.[0-9]+)?,(194|195)(\.[0-9]+)?\]$'
+
+# 2. Projected View from view 2: the right view, worked out in a job.
+mark
+drawing-sheet-move 360 201
+wait-log '^Drawing view preview: projected at [0-9.]+,(194|195)[.][0-9], 15[.]0 x 10[.]0 mm, scale 0[.]5, [0-9]+ lines, ' 30
+wait-idle
+mark
+drawing-sheet-click 360 201
+wait-log '^Drawing command: (?=.*"cmd":"add_drawing_view")(?=.*"type":"projected")(?=.*"parent":2)'
+wait-log '^Drawing view 3 at '
+expect-no-log '^Drawing command refused'
+wait-idle
+expect-model-text ${Q} sheets.0.views.2.place ',(194|195)(\.[0-9]+)?\]$'
+key Escape
+wait-idle
+
+# 3. Detail View at 5:1: shown at the pointer, Esc places nothing.
+mark
+command drawing.detail_view
+wait-log '^Drawing tool: Detail View'
+wait-idle
+qt-choice drawingOption_scale '5:1'
+wait-log '^Drawing option scale: 5:1$'
+wait-idle
+mark
+drawing-sheet-click 82 142
+wait-idle
+drawing-sheet-click 87 142
+wait-log '^Drawing placing view$'
+wait-idle
+capture-undo-depth detail
+mark
+drawing-sheet-move 60 60
+wait-log '^Drawing view preview: detail at (59|60)[.][0-9],(59|60)[.][0-9], [0-9.]+ x [0-9.]+ mm, scale 5, [0-9]+ lines, ' 30
+wait-idle
+mark
+key Escape
+wait-idle
+key Escape
+wait-idle
+expect-no-log '"cmd":"add_drawing_view"'
+expect-undo-depth ${detail} 0
+expect-never 'TestDriver: FAIL'

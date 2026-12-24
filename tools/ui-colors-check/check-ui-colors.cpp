@@ -83,6 +83,9 @@ const Allowed kAllowed[] = {
     {"drawings/DrawingWorkspaceLayers.cpp", 8,
      "the 2D drafting index colors 1 to 8 a Color choice names, as their swatches (mitcad#4743): colors of the "
      "drawing, as the model draws them, not UI colors"},
+    {"drawings/PlotStyleTableDialog.cpp", 9,
+     "the Plot Style Table editor's Color choice, black and the index colors 1 to 8 (mitcad#5328): colors a plot "
+     "prints in, as the model writes them, not UI colors"},
     // The view's own artwork and surroundings.
     {"view/ViewCube.cpp", 20,
      "the orientation cube's glass, light and sheen, its materials' black specular and emissive channels, the "
@@ -104,8 +107,9 @@ const Allowed kAllowed[] = {
     {"report/RegionPicker.cpp", 3,
      "Send Feedback on a Region's overlay over any screen content (mitcad#2616): the dimming, the region's "
      "almost clear fill (never wholly clear, so the window keeps the mouse) and the dark plate of its size"},
-    {"view/PrintOverlay.cpp", 2,
-     "the white halo under the thinnest point's marker and the white the overlay's texture is multiplied by"},
+    {"view/AirflowOverlay.cpp", 1, "the white the moving dots' own image is multiplied by"},
+    {"view/PrintOverlay.cpp", 1, "the white halo under the thinnest point's marker"},
+    {"view/ViewCard.cpp", 1, "the white the cards' texture over the view is multiplied by (mitcad#1335: moved from PrintOverlay.cpp)"},
     {"framework/Ribbon.cpp", 1, "the selected tab's light text on the dark accent pill"},
     // Recorded exceptions of the color principles.
     {"sketch/PointMarkers.cpp", 10,
@@ -201,9 +205,27 @@ bool hexIntegerFile(const std::string& relative) {
                      [&relative](const char* file) { return relative == file; });
 }
 
+// The substrings one of which every color literal holds (mitcad#5994: the
+// regex below, run on every line of app/, took two minutes in the Debug
+// build; a line without any of these cannot match it). Each alternative of
+// `literal` names the one it needs: QColor and QColor::from… "QColor", a hex
+// color "#", Quantity_Color and Quantity_NOC_ "Quantity_", qRgb and qRgba
+// "qRgb", colorWith… "colorWith", rgb() and rgba() "rgb", a color name after
+// color: or background: (and background-color:) "color" or "background",
+// braced hex channels and hex integers "0x". The self-test runs every
+// planted source with and without this filter and expects the same lines.
+const char* const kLiteralNeeds[] = {"QColor", "#", "Quantity_", "qRgb", "colorWith", "rgb", "color", "background",
+                                     "0x"};
+
+bool mayHoldLiteral(const std::string& line) {
+  return std::any_of(std::begin(kLiteralNeeds), std::end(kLiteralNeeds),
+                     [&line](const char* needed) { return line.find(needed) != std::string::npos; });
+}
+
 // The color literals of a source: the line of each; with `hexIntegers`
-// every six-digit hex integer as well.
-std::vector<int> literalLines(const std::string& source, bool hexIntegers = false) {
+// every six-digit hex integer as well. `filtered` skips the lines that hold
+// none of kLiteralNeeds (the self-test compares it with the whole scan).
+std::vector<int> literalLines(const std::string& source, bool hexIntegers = false, bool filtered = true) {
   static const std::regex integer("\\b0x[0-9A-Fa-f]{6}\\b");
   static const std::regex literal(
       "QColor\\s*(\\s+[A-Za-z_][A-Za-z0-9_]*)?\\s*[({]\\s*(0x[0-9A-Fa-f]+|[0-9]+)\\s*,"
@@ -224,6 +246,9 @@ std::vector<int> literalLines(const std::string& source, bool hexIntegers = fals
   int number = 0;
   while (std::getline(in, line)) {
     ++number;
+    if (filtered && !mayHoldLiteral(line)) {
+      continue;
+    }
     for (auto it = std::sregex_iterator(line.begin(), line.end(), literal); it != std::sregex_iterator(); ++it) {
       lines.push_back(number);
     }
@@ -306,6 +331,14 @@ int selfTest() {
       std::cerr << "self-test: " << what << ": " << got << " literal(s), expected " << count << "\n";
       ++failures;
     }
+    // The line filter keeps every line the whole scan finds (kLiteralNeeds).
+    for (const bool hexIntegers : {false, true}) {
+      if (literalLines(source, hexIntegers, true) != literalLines(source, hexIntegers, false)) {
+        std::cerr << "self-test: " << what << ": the line filter drops a literal"
+                  << (hexIntegers ? " (with hex integers)" : "") << "\n";
+        ++failures;
+      }
+    }
   };
   expect("hex in a style sheet", "w->setStyleSheet(QStringLiteral(\"color: #1f7aff;\"));", 1);
   expect("hex with alpha", "s = \"#1f7affcc\";", 1);
@@ -337,6 +370,22 @@ int selfTest() {
   expect("a raw string", "s = R\"(a // b #aabbcc)\"; // #ddeeff", 1);
   expect("a character", "c = '\"'; s = \"#aabbcc\";", 1);
   expect("hex integers in a table", "{0x2b3a4a, IconRole::Outline},", 0);
+  // One planted case per alternative the line filter names (mitcad#5994).
+  expect("qRgb", "row[x] = qRgb(10, 20, 30);", 1);
+  expect("qRgb with a space", "row[x] = qRgb (10, 20, 30);", 1);
+  expect("QColor::fromRgb", "c = QColor::fromRgb(10, 20, 30);", 1);
+  expect("fromHslF", "c = QColor::fromHslF(0.1, 0.2, 0.3);", 1);
+  expect("a background name", "s = \"QWidget { background: white; }\";", 1);
+  expect("a background-color name", "s = \"QWidget { background-color: lightgrey; }\";", 1);
+  expect("a color name alone", "s = \"color:black\";", 1);
+  expect("rgb alone", "s = \"rgb(1,2,3)\";", 1);
+  expect("AppKit calibrated red", "c = [NSColor colorWithCalibratedRed:0.2 green:0 blue:0 alpha:1];", 1);
+  expect("AppKit device white", "c = [NSColor colorWithDeviceWhite:1 alpha:1];", 1);
+  expect("an OCCT color of named type", "const Quantity_Color kEdge{0.1, 0.2, 0.3, Quantity_TOC_RGB};", 1);
+  expect("an OCCT color name alone", "c = Quantity_NOC_RED;", 1);
+  expect("braced channels with spaces", "return { 0x2b , 0x86 , 0x7e };", 1);
+  expect("hex with alpha at a line's end", "s = \"#1f7affcc", 1);
+  expect("a line without any", "int a = b + c; s = \"plain text\";", 0);
   if (literalLines("{0x2b3a4a, IconRole::Outline}, // 0xffffff\nx = 0x1f7aff & 0xffff;", true).size() != 2) {
     std::cerr << "self-test: the hex integers of an icon table are not seen\n";
     ++failures;

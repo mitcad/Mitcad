@@ -51,7 +51,7 @@ ShownDimensions::ShownDimensions(OcctViewer& viewer) : QObject(&viewer), m_viewe
 
 void ShownDimensions::setSketches(std::vector<ShownSketch> sketches, double lengthScale, const QString& lengthUnit,
                                   int textMode, NumberStyle decimals, LengthDisplay display,
-                                  NumberStyle angleStyle) {
+                                  NumberStyle angleStyle, const QString& noneReason) {
   m_sketches = std::move(sketches);
   m_lengthScale = lengthScale > 0.0 ? lengthScale : 1.0;
   m_lengthUnit = lengthUnit;
@@ -63,7 +63,9 @@ void ShownDimensions::setSketches(std::vector<ShownSketch> sketches, double leng
   for (const ShownSketch& sketch : m_sketches) {
     shown << QStringLiteral("%1 (%2)").arg(sketch.name).arg(sketch.model.dimensions.size());
   }
-  const QString line = shown.isEmpty() ? QStringLiteral("none") : shown.join(QStringLiteral(", "));
+  const QString none =
+      noneReason.isEmpty() ? QStringLiteral("none") : QStringLiteral("none (%1)").arg(noneReason);
+  const QString line = shown.isEmpty() ? none : shown.join(QStringLiteral(", "));
   if (line != m_loggedShown) {
     m_loggedShown = line;
     qDebug().noquote() << QStringLiteral("Sketch dimensions shown outside sketch mode: %1").arg(line);

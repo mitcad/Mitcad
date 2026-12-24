@@ -4,13 +4,22 @@
 # (F7), a Ø65 shaft (Extrude2 F4) and another Ø60 shaft (Extrude3 F6).
 #   1. Thread1 edited: Faces cleared and the shaft picked again, its size
 #      stays M60x3 6g (the face suggests nothing in an edit); OK, and the
-#      timeline's tooltip still names M60x3 6g.
+#      timeline's tooltip still names M60x3 6g. Then a new Thread, no face
+#      picked: Thread Type NPT starts at Size 1/4 (not 10 inches, the name
+#      of the metric start size, mitcad#6304), trapezoidal, which has no
+#      1/4, at its first size Tr8, ISO metric at 10 again; Cancel.
 #   2. A new Thread, Size 60 and Designation M60x3 chosen by hand, then the
 #      Ø65 shaft picked: M60x3 stays, the preview and the panel's message
 #      warn that the face is 5 mm larger than the thread; OK adds M60x3 6g.
 #   3. A new Thread with nothing chosen, the other Ø60 shaft picked: the
 #      model's whole size table suggests M60x5.5 6g (not M56 or M64, the
-#      nearest coarse first-choice sizes); OK adds it.
+#      nearest coarse first-choice sizes); OK adds it. Thread Type then has
+#      no Rp (ISO 7-1's parallel pipe thread, internal only, mitcad#6297).
+#   4. A Hole tapped with it on the Ø65 shaft's top: Thread Type NPT, then
+#      the taper pipe threads R and Rc, then Rp each start at Size 1/4 (not
+#      6 inches, mitcad#6304). The taper ones are Rc 1/4 and, at Size 1/2,
+#      Rc 1/2, the only Designation, the preview ok (R is a shaft's,
+#      mitcad#6306); Rp at Size 1/2 is Rp 1/2, OK makes the hole.
 # Run by tools/ui-thread-size-test.sh (Linux) and
 # tools/ui-windows-thread-size-test.ps1 (Windows).
 expect-ever 'View area'
@@ -43,6 +52,31 @@ hover-logged '^Timeline Thread1 at '
 expect-timeline-tooltip '(?s)M60x3 6g, external, cosmetic'
 timeline-leave
 
+# Another Thread Type's start size, no face picked.
+mark
+command solid.thread
+expect-log '^Command Thread started'
+wait-idle 30
+expect-choice-text size '^10$'
+mark
+qt-choice input_standard 'ANSI Taper Pipe Threads (NPT)'
+wait-log '^Thread: Thread Type = ANSI Taper Pipe Threads [(]NPT[)]'
+expect-choice-text size '^1/4$'
+expect-choice-text designation '^1/4-18 NPT$'
+mark
+qt-choice input_standard 'ISO Metric Trapezoidal Threads'
+wait-log '^Thread: Thread Type = ISO Metric Trapezoidal Threads'
+expect-choice-text size '^Tr8$'
+mark
+qt-choice input_standard 'ISO Metric profile'
+wait-log '^Thread: Thread Type = ISO Metric profile'
+expect-choice-text size '^10$'
+expect-choice-text designation '^M10x1[.]5$'
+mark
+key Escape
+wait-log '^Command Thread cancelled'
+wait-idle 30
+
 # 2. A size chosen by hand stays when the face is picked.
 mark
 command solid.thread
@@ -72,6 +106,7 @@ wait-log '^Pick places:' 20
 click-pick 'face F6[.]b0/F6:side[(]c1[)]'
 wait-log '^Thread Faces: 1 face'
 wait-log '^Thread size suggested: M60x5[.]5 6g for the face [(].60 mm external[)]$'
+wait-log '^Panel Thread options standard: .*[(]R, Rc[)] [|] Custom$'
 wait-log '^Preview Thread: ok' 30
 wait-idle 30
 expect-no-log '^Preview Thread: ok, warning'
@@ -79,4 +114,55 @@ mark
 button '^OK$'
 wait-log '^Added cosmetic thread M60x5[.]5 6g on 1 face[(]s[)]' 60
 wait-idle 60
+
+# 4. The pipe threads' start size, and the internal one Rp, in a tapped hole.
+mark
+command solid.hole
+expect-log '^Command Hole started'
+wait-idle 30
+click-pick 'face F4[.]b0/F4:end[(]'
+wait-log '^Hole Place On: 1 face'
+wait-idle 30
+mark
+qt-choice input_tap 'Tapped'
+wait-log '^Hole: Hole Tap Type = Tapped'
+wait-idle 30
+expect-choice-text size '^6$'
+mark
+qt-choice input_standard 'ANSI Taper Pipe Threads (NPT)'
+wait-log '^Hole: Thread Type = ANSI Taper Pipe Threads [(]NPT[)]'
+wait-idle 30
+expect-choice-text size '^1/4$'
+mark
+qt-choice input_standard 'ISO Taper Pipe Threads (R, Rc)'
+wait-log '^Hole: Thread Type = ISO Taper Pipe Threads [(]R, Rc[)]'
+wait-log '^Panel Hole options designation: Rc 1/4$'
+wait-log '^Preview Hole: ok' 30
+wait-idle 30
+expect-choice-text size '^1/4$'
+expect-choice-text designation '^Rc 1/4$'
+mark
+qt-choice input_size '1/2'
+wait-log '^Hole: Size = 1/2$'
+wait-log '^Panel Hole options designation: Rc 1/2$'
+wait-log '^Preview Hole: ok' 30
+wait-idle 30
+expect-choice-text designation '^Rc 1/2$'
+mark
+qt-choice input_standard 'ISO Parallel Pipe Threads (Rp)'
+wait-log '^Hole: Thread Type = ISO Parallel Pipe Threads [(]Rp[)]'
+wait-idle 30
+expect-choice-text size '^1/4$'
+expect-choice-text designation '^Rp 1/4$'
+mark
+qt-choice input_size '1/2'
+wait-log '^Hole: Size = 1/2$'
+wait-log '^Preview Hole: ok' 30
+wait-idle 30
+expect-choice-text designation '^Rp 1/2$'
+mark
+button '^OK$'
+wait-log '^Added 1 hole[(]s[)] [(]simple[)], Rp 1/2$' 60
+wait-idle 60
+expect-model-text '{"query":"feature","uid":"F10"}' 'def.thread.standard' '^iso_parallel$'
 expect-never 'TestDriver: FAIL'

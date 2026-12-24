@@ -3,7 +3,8 @@
 // with a source and read back, settings written before the key existed
 // (Auto-update off), the sources a start-up fetch takes, added sources, the
 // community index of the earlier defaults dropped from saved sources
-// (mitcad#4070), Use the installed git program (mitcad#1224), and one
+// (mitcad#4070), a Community library's address dropped and never added
+// (mitcad#6099), Use the installed git program (mitcad#1224), and one
 // repository's URL forms as one source (mitcad#1436).
 #include "UnitTests.hpp"
 #include "files/Libraries.hpp"
@@ -171,6 +172,34 @@ void retiredIndexTests() {
   CHECK(QSettings().value(kKey).toByteArray() == other);
 }
 
+// A Community library's address (mitcad#6099) is no git repository: saved
+// sources drop it, of the default service and of the one set in the
+// preferences, and are written back without it; it is never added.
+void communityLibraryTests() {
+  using namespace mitcad;
+  QSettings().setValue(text("cloud/service"), text("https://cloud.example.invalid"));
+  const QByteArray saved =
+      "[{\"url\":\"https://cloud.mitcad.org/libraries/pneumatic-cylinders\",\"enabled\":true},"
+      "{\"url\":\"https://example.invalid/own.git\",\"enabled\":false,\"autoUpdate\":true},"
+      "{\"url\":\"https://cloud.example.invalid/libraries/gridfinity/\",\"enabled\":true,\"autoUpdate\":true},"
+      "{\"url\":\"https://example.invalid/libraries/gridfinity\",\"enabled\":true}]";
+  QSettings().setValue(kKey, saved);
+  LibrarySettings settings = LibrarySettings::load();
+  CHECK(settings.sources.size() == 2);
+  if (settings.sources.size() == 2) {
+    CHECK(settings.sources[0].url == QStringLiteral("https://example.invalid/own.git"));
+    CHECK(!settings.sources[0].enabled && settings.sources[0].autoUpdate);
+    // Another host's folder of that name is a repository as any other.
+    CHECK(settings.sources[1].url == QStringLiteral("https://example.invalid/libraries/gridfinity"));
+  }
+  CHECK(QJsonDocument::fromJson(QSettings().value(kKey).toByteArray()).array().size() == 2);
+
+  CHECK(!settings.add(text(" https://cloud.example.invalid/libraries/gridfinity ")));
+  CHECK(!settings.add(text("https://cloud.mitcad.org/libraries/gridfinity")));
+  CHECK(settings.sources.size() == 2);
+  QSettings().remove(text("cloud/service"));
+}
+
 // One repository, one source (mitcad#1436, GitHub mitcad/Mitcad#172): the
 // URL forms of one repository have one key, as the model's
 // repository_key, and Add takes no second form of a listed source; the
@@ -271,6 +300,7 @@ int librarySettingsTests() {
   oldSettingsTests();
   addTests();
   retiredIndexTests();
+  communityLibraryTests();
   repositoryTests();
   useGitTests();
   QSettings::setDefaultFormat(format);

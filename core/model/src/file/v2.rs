@@ -191,6 +191,9 @@ struct FileOut<'a> {
     // Sketch blocks (mitcad#2110), when there are any.
     #[serde(skip_serializing_if = "<[crate::sketch::block::SketchBlock]>::is_empty")]
     sketch_blocks: &'a [crate::sketch::block::SketchBlock],
+    // This Design's symbols (mitcad#6225), when there are any.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    symbols: Vec<&'a mitcad_drafting::Symbol>,
     // The user parameters' groups (mitcad#2180), when there are any: every
     // group's path, also of those that hold no parameter, in their order.
     #[serde(skip_serializing_if = "<[String]>::is_empty")]
@@ -216,6 +219,9 @@ struct FileOut<'a> {
     // Construction sets (mitcad#2514), when there are any.
     #[serde(skip_serializing_if = "<[crate::document::ConstructionSet]>::is_empty")]
     construction_sets: &'a [crate::document::ConstructionSet],
+    // Simulation studies (mitcad#1335), when there are any.
+    #[serde(skip_serializing_if = "crate::simulation::SimulationState::is_empty")]
+    simulation: &'a crate::simulation::SimulationState,
     // Purchased items (mitcad#2913), when there are any.
     #[serde(skip_serializing_if = "<[crate::document::PurchasedItem]>::is_empty")]
     purchased_items: &'a [crate::document::PurchasedItem],
@@ -265,12 +271,26 @@ struct FileOut<'a> {
     // are any: an appearance id by feature, of the features the file has.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     feature_appearances: BTreeMap<FeatureUid, &'a str>,
+    // Design Instructions for AI assistants (mitcad#5776), when there are
+    // any: Markdown text. Never an approval to share them, which stays
+    // with each user.
+    #[serde(skip_serializing_if = "str::is_empty")]
+    design_instructions: &'a str,
+    // Mass property overrides (mitcad#5822), when there are any: of the
+    // bodies, components and occurrences the file has.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    mass_overrides: Vec<crate::document::MassOverrideFile>,
     // The design's statistics (mitcad#1088), when anything of them is
     // known. Read apart from the definition (`file/mod.rs`, `load_parts`,
     // which takes it out before the unknown fields), so not in
     // `TOP_FIELDS`.
     #[serde(skip_serializing_if = "super::DesignStatistics::is_empty")]
     statistics: &'a super::DesignStatistics,
+    // The trial version that writes the file (mitcad#5973, `file/origin.rs`);
+    // a release writes none. Read apart from the definition like the
+    // statistics.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    written_by: Option<super::origin::WrittenBy>,
     // The design's preview (mitcad#1539), when it has one: last, after
     // the definition. Read apart from it like the statistics.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -555,6 +575,10 @@ struct BodyOut<'a> {
     // The filament materials of single faces by face name (mitcad#5758).
     #[serde(skip_serializing_if = "Option::is_none")]
     face_materials: Option<&'a BTreeMap<String, String>>,
+    // The relief of its appearances' height images in the 3D print
+    // (mitcad#6169); older versions refuse it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    print_appearance: Option<&'a crate::document::PrintAppearance>,
 }
 
 pub(super) fn save(state: &DocState) -> String {
@@ -582,19 +606,19 @@ pub(super) fn save_with_conversation(
     save_with_shown(state, statistics, preview, conversation, None)
 }
 
-/// [`save_with_conversation`] by a document that knows whether a body
-/// shows the default material's look (mitcad#5654,
-/// `Document::default_look_shown`): when none does, the set of that look
-/// is left out as one nothing names. None: not known, the look counts as
-/// shown (a state read from a file alone).
+/// [`save_with_conversation`] by a document that knows which library
+/// looks its bodies show (mitcad#5654, mitcad#6411,
+/// `Document::looks_shown`): the set of a material's look that none shows
+/// is left out as one nothing names. None: not known, the materials' looks
+/// count as shown (a state read from a file alone).
 pub(super) fn save_with_shown(
     state: &DocState,
     statistics: &super::DesignStatistics,
     preview: Option<&super::DesignPreview>,
     conversation: Option<&Value>,
-    default_look_shown: Option<bool>,
+    looks_shown: Option<&BTreeSet<String>>,
 ) -> String {
-    let looks = library_looks_out(state, default_look_shown);
+    let looks = library_looks_out(state, looks_shown);
     write_file(state, statistics, preview, conversation, &looks, |file| {
         let mut json =
             serde_json::to_string_pretty(file).expect("the design file schema always serializes");
@@ -609,7 +633,10 @@ pub(super) fn save_with_shown(
 /// without any set). A set whose look nothing uses any more stays in the
 /// open design (an undo can bring the look back) but not in the file, and
 /// its images go with it unless something else refers to them.
-fn library_looks_out(state: &DocState, default_look_shown: Option<bool>) -> Vec<&Appearance> {
+fn library_looks_out<'a>(
+    state: &'a DocState,
+    looks_shown: Option<&BTreeSet<String>>,
+) -> Vec<&'a Appearance> {
     if state.library_looks.is_empty() {
         return Vec::new();
     }
@@ -622,7 +649,7 @@ fn library_looks_out(state: &DocState, default_look_shown: Option<bool>) -> Vec<
         |file| serde_json::to_value(file),
     );
     match rest {
-        Ok(rest) => state.library_looks_in_use(&rest, default_look_shown),
+        Ok(rest) => state.library_looks_in_use(&rest, looks_shown),
         // Never: the schema always serializes. Nothing is left out then.
         Err(_) => state.library_looks.iter().collect(),
     }
@@ -802,6 +829,7 @@ fn write_file<T>(
                     face_materials: attributes
                         .map(|a| &a.face_materials)
                         .filter(|faces| !faces.is_empty()),
+                    print_appearance: attributes.and_then(|a| a.print_appearance.as_ref()),
                 }
             })
             .collect(),
@@ -878,6 +906,7 @@ fn write_file<T>(
         gravity: &state.gravity,
         cam: &state.cam,
         sketch_blocks: &state.sketch_blocks,
+        symbols: state.symbols.iter().map(|s| &**s).collect(),
         parameter_groups: state.parameter_groups.paths(),
         parameter_group_properties: state
             .parameter_groups
@@ -902,6 +931,7 @@ fn write_file<T>(
         explode_views: &state.explode_views,
         drawing_book: &state.drawing_book,
         construction_sets: &state.construction_sets,
+        simulation: &state.simulation,
         purchased_items: &state.purchased_items,
         physical_decimals: state.physical_decimals,
         property_forms: &state.property_forms,
@@ -921,7 +951,15 @@ fn write_file<T>(
             .filter(|(uid, _)| state.entry(**uid).is_some())
             .map(|(uid, look)| (*uid, look.as_str()))
             .collect(),
+        design_instructions: &state.design_instructions,
+        mass_overrides: state
+            .mass_overrides
+            .iter()
+            .filter(|(target, _)| state.mass_target_exists(target))
+            .map(|(target, value)| crate::document::MassOverrideFile::of(target, value))
+            .collect(),
         statistics,
+        written_by: super::origin::WrittenBy::this_program(),
         preview,
         conversation,
     };
@@ -1297,6 +1335,9 @@ struct BodyIn {
     // The filament materials of single faces (mitcad#5758).
     #[serde(default)]
     face_materials: BTreeMap<String, String>,
+    // The relief in the 3D print (mitcad#6169).
+    #[serde(default)]
+    print_appearance: Option<crate::document::PrintAppearance>,
 }
 
 fn visible() -> bool {
@@ -1382,7 +1423,7 @@ struct FeatureIn {
     shapes: Option<Value>,
 }
 
-const TOP_FIELDS: [&str; 73] = [
+const TOP_FIELDS: [&str; 77] = [
     "format",
     "version",
     "units",
@@ -1477,6 +1518,8 @@ const TOP_FIELDS: [&str; 73] = [
     "drawing_book",
     // Construction sets (mitcad#2514).
     "construction_sets",
+    // Simulation studies (mitcad#1335).
+    "simulation",
     // Purchased items (mitcad#2913).
     "purchased_items",
     // The decimals of masses, areas and volumes (mitcad#3189).
@@ -1504,6 +1547,12 @@ const TOP_FIELDS: [&str; 73] = [
     "display_states",
     // Appearances that follow features' faces (mitcad#5754).
     "feature_appearances",
+    // Design Instructions for AI assistants (mitcad#5776).
+    "design_instructions",
+    // Mass property overrides (mitcad#5822).
+    "mass_overrides",
+    // This Design's symbols (mitcad#6225).
+    "symbols",
 ];
 
 fn schema(message: impl Into<String>) -> FileError {
@@ -1783,6 +1832,9 @@ pub(super) fn take_unknown_fields(value: &mut Value) -> Vec<String> {
     let Some(top) = value.as_object_mut() else {
         return Vec::new();
     };
+    // Which trial saved it last (mitcad#5973): known, no part of the
+    // definition, and nothing is lost when a save leaves it out.
+    top.remove(super::origin::FIELD);
     let unknown: Vec<String> = top
         .keys()
         .filter(|k| !TOP_FIELDS.contains(&k.as_str()))
@@ -2313,6 +2365,21 @@ pub(super) fn load(value: Value) -> Result<(DocState, Vec<String>), FileError> {
         group_paths.iter().map(String::as_str),
     )
     .map_err(|e| invalid(format!("parameter_groups: {e}")))?;
+    // Simulation studies (mitcad#1335): read tolerantly as CAM's, so that
+    // fields a newer MitCad adds are ignored; each study's own values
+    // checked. A body or a face that is gone is kept: the study's check
+    // reports it.
+    let simulation = match top.remove("simulation") {
+        None | Some(Value::Null) => crate::simulation::SimulationState::default(),
+        Some(value) => {
+            let simulation = serde_json::from_value::<crate::simulation::SimulationState>(value)
+                .map_err(|e| schema(format!("simulation: {e}")))?;
+            simulation
+                .check()
+                .map_err(|e| invalid(format!("simulation: {e}")))?;
+            simulation
+        }
+    };
     // Their form properties (mitcad#2691), by path; set once the
     // parameters are there.
     let group_properties: BTreeMap<String, GroupPropertiesIn> =
@@ -2332,6 +2399,17 @@ pub(super) fn load(value: Value) -> Result<(DocState, Vec<String>), FileError> {
         .collect::<Result<Vec<_>, _>>()?;
     crate::sketch::block::check_blocks(&sketch_blocks)
         .map_err(|e| invalid(format!("sketch_blocks: {e}")))?;
+    // This Design's symbols (mitcad#6225): ids and names once each.
+    let symbols = array(&mut top, "symbols", false)?
+        .into_iter()
+        .enumerate()
+        .map(|(i, value)| {
+            mitcad_drafting::Symbol::from_json(value)
+                .map(std::sync::Arc::new)
+                .map_err(|e| damaged(e, format!("symbols[{i}]")))
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    crate::symbol_library::check_symbols(&symbols).map_err(|e| damaged(e, "symbols".to_owned()))?;
     // Selection sets (mitcad#2192): names once each; members whose items
     // are gone are left out once the state is read.
     let selection_sets = array(&mut top, "selection_sets", false)?
@@ -2591,6 +2669,39 @@ pub(super) fn load(value: Value) -> Result<(DocState, Vec<String>), FileError> {
         Some(value) => serde_json::from_value(value)
             .map_err(|e| schema(format!("feature_appearances: {e}")))?,
     };
+    // Design Instructions for AI assistants (mitcad#5776): text as
+    // `set_design_instructions` keeps it; none in designs saved before.
+    let design_instructions = match top.remove("design_instructions") {
+        None | Some(Value::Null) => String::new(),
+        Some(Value::String(text)) => {
+            let text = crate::document::normalized_instructions(&text);
+            crate::document::check_instructions(&text).map_err(|e| {
+                damaged(
+                    "the design's instructions for AI assistants are damaged".to_owned(),
+                    format!("design_instructions: {e}"),
+                )
+            })?;
+            text
+        }
+        Some(_) => {
+            return Err(damaged(
+                "the design's instructions for AI assistants are damaged: text".to_owned(),
+                "design_instructions: not a text".to_owned(),
+            ));
+        }
+    };
+    // Mass property overrides (mitcad#5822): none in designs saved before;
+    // their targets are checked once the features are read, below.
+    let mass_overrides = array(&mut top, "mass_overrides", false)?
+        .into_iter()
+        .enumerate()
+        .map(|(i, entry)| {
+            serde_json::from_value::<crate::document::MassOverrideFile>(entry)
+                .map_err(|e| schema(format!("mass_overrides[{i}]: {e}")))?
+                .read()
+                .map_err(|e| invalid(format!("mass_overrides[{i}]: {e}")))
+        })
+        .collect::<Result<Vec<_>, FileError>>()?;
     // Drawings (mitcad#707): definitions only; their views are projected
     // when they are asked for, so one whose subject is gone loads and says
     // why.
@@ -2983,6 +3094,13 @@ pub(super) fn load(value: Value) -> Result<(DocState, Vec<String>), FileError> {
                 })
             })
             .transpose()?;
+        // A print appearance within its limits (mitcad#6169).
+        let mut print_appearance = body.print_appearance;
+        if let Some(print) = &mut print_appearance {
+            print
+                .check()
+                .map_err(|e| invalid(format!("bodies[{i}]: print_appearance: {e}")))?;
+        }
         let attributes = BodyAttributes {
             visible: body.visible,
             material: body.material,
@@ -2998,6 +3116,7 @@ pub(super) fn load(value: Value) -> Result<(DocState, Vec<String>), FileError> {
             folder: body.folder.filter(|f| !f.trim().is_empty()),
             grain,
             face_materials: body.face_materials,
+            print_appearance,
         };
         if !attributes.is_default() {
             state.body_attributes.insert(body.uid, attributes);
@@ -3192,6 +3311,7 @@ pub(super) fn load(value: Value) -> Result<(DocState, Vec<String>), FileError> {
     state.gravity = gravity;
     state.cam = cam;
     state.sketch_blocks = sketch_blocks;
+    state.symbols = symbols;
     state.selection_sets = selection_sets;
     state.prune_selection_sets();
     state.decals = decals;
@@ -3248,9 +3368,23 @@ pub(super) fn load(value: Value) -> Result<(DocState, Vec<String>), FileError> {
         }
     }
     state.feature_appearances = feature_appearances;
+    for (i, (target, value)) in mass_overrides.into_iter().enumerate() {
+        if !state.mass_target_exists(&target) {
+            return Err(invalid(format!(
+                "mass_overrides[{i}]: the body, component or occurrence does not exist"
+            )));
+        }
+        if state.mass_overrides.insert(target, value).is_some() {
+            return Err(invalid(format!(
+                "mass_overrides[{i}]: its target is listed more than once"
+            )));
+        }
+    }
     state.thousands_separator = thousands_separator;
     state.display_states = display_states;
+    state.design_instructions = design_instructions;
     state.prune_construction_sets();
+    state.simulation = simulation;
     for (i, drawing) in drawings.iter().enumerate() {
         if !state.assembly.exists(drawing.component) {
             return Err(invalid(format!(

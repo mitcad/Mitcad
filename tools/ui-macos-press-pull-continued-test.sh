@@ -28,7 +28,7 @@ mkdir -p "$files"
   cat "$UI_OUT/setup.log" >&2
   exit 1
 }
-MITCAD_TEST_WORK=$files MITCAD_TEST_STEP_MS=100 MITCAD_TEST_INPUT=$here/ui-scripts/press-pull-continued.mitcad-ui \
+MITCAD_TEST_WORK=$files MITCAD_TEST_INPUT=$here/ui-scripts/press-pull-continued.mitcad-ui \
   ui_run_app press-pull-continued --ui=qt --no-recovery --no-mcp --open "$files/press-pull-continued.mitcad"
 ui_expect_log 'Press Pull opened Revolve1 for its angle' "the tube's end opened Revolve1 at its Angle"
 ui_expect_log 'Press Pull made press pull along the walls, distance 25' "Along the Walls on the bent tube's end"

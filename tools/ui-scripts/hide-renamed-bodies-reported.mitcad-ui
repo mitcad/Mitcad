@@ -7,7 +7,7 @@
 # tools/ui-windows-hide-renamed-bodies-reported-test.ps1):
 #   0. The eight imported features renamed, with letters beyond ASCII and
 #      parentheses in their names.
-#   1. Preferences › Display › Timeline: History list.
+#   1. Preferences › Browser and Timeline › Timeline: History list.
 #   2. Each feature's eye hides its body, one after another, and then shows
 #      it again: the log names each feature as it is named. The name was
 #      once read after the eye's own refresh had replaced the snapshot it
@@ -34,7 +34,7 @@ wait-idle
 
 # 1. The History list under the Browser.
 mark
-command tools.preferences.display
+command tools.preferences.browser
 focus-dialog '^(Preferences|Settings)$'
 qt-choice timelinePresentation 'History list'
 key Return

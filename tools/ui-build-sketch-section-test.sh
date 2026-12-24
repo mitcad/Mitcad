@@ -30,7 +30,7 @@ export MITCAD_LIBRARIES_DIR=$work/cache
 "$cli" run "$here/ui-scripts/build-sketch-section.json" --save "$work/build-sketch-section.mitcad" \
   > "$work/cli.log" 2>&1 || { cat "$work/cli.log"; ui_fail 'mitcad-cli: the design'; }
 
-export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=100 MITCAD_LOG_PICKS=1
+export MITCAD_TEST_WORK=$work MITCAD_LOG_PICKS=1
 export MITCAD_TEST_INPUT=$here/ui-scripts/build-sketch-section.mitcad-ui
 ui_start_display
 ui_start_app --ui=qt --no-mcp --no-native-dialogs --open "$work/build-sketch-section.mitcad"

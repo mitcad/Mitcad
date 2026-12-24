@@ -1,0 +1,104 @@
+# SPDX-License-Identifier: MIT
+# The ISO taper pipe threads' side in the Thread panel (mitcad#6306), on
+# thread-pipe-side.json: a disc with a hole of 11 through it (cut by
+# Extrude2 F4), a shaft of 21 (Extrude3 F6) and another one (Extrude4 F8)
+# threaded Rc 1/4, a hole's thread, by Thread1 (F9), which is refused.
+#   1. Thread1 edited: Designation shows Rc 1/4 and lists it beside the
+#      shaft's R 1/4; Size 1/2 has R 1/2 only; Size 1/4 starts at R 1/4 and
+#      still lists the saved Rc 1/4; OK, and the shaft is threaded R 1/4.
+#   2. A new Thread, Thread Type ISO Taper Pipe Threads (R, Rc) before a
+#      face is picked: R 1/4, both sides listed. The hole's wall picked: Rc
+#      1/4, the only one, the preview ok; Size 1/2 gives Rc 1/2; OK.
+#   3. A new Thread, the shaft picked first, then the same Thread Type: R
+#      1/4, the only one, the preview ok; Size 1/2 gives R 1/2; Cancel.
+# Run by tools/ui-thread-pipe-side-test.sh (Linux).
+expect-ever 'View area'
+wait-idle
+command view.fit
+wait-idle
+
+# 1. A thread saved with the other side's designation.
+mark
+dblclick-logged '^Timeline Thread1 at '
+expect-log '^Editing F9 with Thread'
+wait-log '^Panel Thread options designation: R 1/4 [|] Rc 1/4$'
+wait-idle 60
+expect-choice-text designation '^Rc 1/4$'
+mark
+qt-choice input_size '1/2'
+wait-log '^Thread: Size = 1/2$'
+wait-log '^Panel Thread options designation: R 1/2$'
+expect-choice-text designation '^R 1/2$'
+mark
+qt-choice input_size '1/4'
+wait-log '^Thread: Size = 1/4$'
+wait-log '^Panel Thread options designation: R 1/4 [|] Rc 1/4$'
+expect-choice-text designation '^R 1/4$'
+wait-log '^Preview Thread: ok' 30
+wait-idle 30
+mark
+button '^OK$'
+wait-log '^Edited F9' 60
+wait-idle 60
+expect-model-text '{"query":"feature","uid":"F9"}' status '^ok$'
+expect-model-text '{"query":"feature","uid":"F9"}' def.thread.designation '^R 1/4$'
+
+# 2. The Thread Type first, then a hole's wall.
+mark
+command solid.thread
+expect-log '^Command Thread started'
+wait-log '^Pick places:' 20
+qt-choice input_standard 'ISO Taper Pipe Threads (R, Rc)'
+wait-log '^Thread: Thread Type = ISO Taper Pipe Threads [(]R, Rc[)]'
+wait-log '^Panel Thread options designation: R 1/4 [|] Rc 1/4$'
+expect-choice-text designation '^R 1/4$'
+mark
+click-pick 'face F2[.]b0/F4:side[(]c1[)]'
+wait-log '^Thread Faces: 1 face'
+wait-log '^Panel Thread options designation: Rc 1/4$'
+expect-choice-text designation '^Rc 1/4$'
+wait-log '^Preview Thread: ok' 30
+wait-idle 30
+mark
+qt-choice input_size '1/2'
+wait-log '^Thread: Size = 1/2$'
+wait-log '^Panel Thread options designation: Rc 1/2$'
+expect-choice-text designation '^Rc 1/2$'
+wait-log '^Preview Thread: ok' 30
+wait-idle 30
+mark
+button '^OK$'
+wait-log '^Added cosmetic thread Rc 1/2 Standard on 1 face[(]s[)]' 60
+wait-idle 60
+expect-model-text '{"query":"feature","uid":"F10"}' status '^ok$'
+expect-model-text '{"query":"feature","uid":"F10"}' def.thread.designation '^Rc 1/2$'
+
+# 3. A shaft first, then the Thread Type.
+mark
+command solid.thread
+expect-log '^Command Thread started'
+wait-log '^Pick places:' 20
+click-pick 'face F6[.]b0/F6:side[(]c1[)]'
+wait-log '^Thread Faces: 1 face'
+wait-log '^Preview Thread: ok' 30
+wait-idle 30
+mark
+qt-choice input_standard 'ISO Taper Pipe Threads (R, Rc)'
+wait-log '^Thread: Thread Type = ISO Taper Pipe Threads [(]R, Rc[)]'
+wait-log '^Panel Thread options designation: R 1/4$'
+expect-choice-text size '^1/4$'
+expect-choice-text designation '^R 1/4$'
+wait-log '^Preview Thread: ok' 30
+wait-idle 30
+mark
+qt-choice input_size '1/2'
+wait-log '^Thread: Size = 1/2$'
+wait-log '^Panel Thread options designation: R 1/2$'
+expect-choice-text designation '^R 1/2$'
+wait-log '^Preview Thread: ok' 30
+wait-idle 30
+mark
+key Escape
+wait-log '^Command Thread cancelled'
+wait-idle 30
+expect-never 'TestDriver: FAIL'

@@ -15,6 +15,10 @@
 #      status line says so and the warning goes.
 #   5. Beyond shown: its plane cuts no shown body, and its row's tooltip
 #      says so.
+#   6. A sketch on Body2's top face (z = 10) edited with the Sketch
+#      Palette's Above Sketch cleared: the warning and the history line name
+#      the box as the palette shows it (mitcad#6421); checked again, the
+#      warning goes.
 # Run by tools/ui-section-clip-report-test.sh (Linux) and
 # tools/ui-windows-section-clip-report-test.ps1 (Windows).
 wait-idle 60
@@ -66,4 +70,25 @@ mark
 model-command '{"cmd":"set_analysis_visible","name":"Beyond","visible":true}'
 wait-log '^Browser analysis note Root/Analysis/Beyond: info The plane does not cut any shown body\.$' 30
 expect-no-log '^Section clip warning: '
+
+# 6. Body1 cut at a sketch's plane: Above Sketch cleared, then checked.
+model-command '{"cmd":"sketch.create","plane":{"face":"F4:end(r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]})","body":"F4.b0"},"name":"Halfway"}'
+wait-idle
+mark
+dblclick-logged '^Timeline Halfway at '
+wait-log '^Editing sketch F[0-9]+ \(Halfway\)'
+wait-idle
+expect-no-log '^Section clip warning: '
+mark
+button '^Above Sketch$' paletteShowAbove
+wait-log '^Hide Above Sketch on$'
+wait-log '^Section clip warning: Body1 could not be cut at the sketch plane with Above Sketch cleared; it is shown whole\.$' 30
+expect-log '^Message band: info Above Sketch: Body1 shown whole: the clip failed for the test'
+wait-log '^Status warning: Body1 could not be cut at the sketch plane with Above Sketch cleared; it is shown whole\.$'
+wait-idle
+mark
+button '^Above Sketch$' paletteShowAbove
+wait-log '^Hide Above Sketch off$'
+wait-log '^Section clip warning cleared: Body1 could not be cut at the sketch plane with Above Sketch cleared; it is shown whole\.$' 30
+expect-never 'Hide Above Sketch(:| could)'
 expect-never 'TestDriver: FAIL'

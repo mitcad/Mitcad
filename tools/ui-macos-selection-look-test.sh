@@ -37,7 +37,7 @@ awk '/^key alt\+h$/ { print "focus-widget qt_colorname_lineedit"; next }
 # dialog with its HTML field, which the script types into (the system's
 # color panel has none).
 export MITCAD_TEST_PREFERENCES_DONE=ctrl+w
-MITCAD_TEST_INPUT=$script MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$script \
   ui_run_app selection-look --ui=qt --no-native-dialogs --no-recovery --no-mcp --open "$MITCAD_TEST_WORK/selection-look.mitcad"
 ui_expect_log '^View selection look: color #1f7aff, line width normal; ' 'Normal and the selection blue by default'
 ui_expect_log '^Preferences: selection color #d02090, line width thick' 'Selected line width saved'

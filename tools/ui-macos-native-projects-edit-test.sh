@@ -20,8 +20,8 @@ UI_TIMEOUT=240
 # This workflow edits successive designs in the same Projects outline.
 # Keep that explicit now that new documents normally open in another window;
 # the separate multi-document workflow checks the default window policy.
-mkdir -p "$MITCAD_SETTINGS_DIR/nocodo.fi"
-printf '\n[documents]\nopenInCurrentWindow=true\n' >> "$MITCAD_SETTINGS_DIR/nocodo.fi/Mitcad.ini"
+mkdir -p "$MITCAD_SETTINGS_DIR/mitcad.org"
+printf '\n[documents]\nopenInCurrentWindow=true\n' >> "$MITCAD_SETTINGS_DIR/mitcad.org/Mitcad.ini"
 export MITCAD_TEST_WORK=$UI_OUT/files
 mkdir -p "$MITCAD_TEST_WORK"
 author='UI Tester <ui@example.invalid>'

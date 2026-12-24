@@ -126,6 +126,18 @@ void warn(QWidget* parent, const QString& title, const QString& text, const QStr
 
 } // namespace
 
+// Of framework/AppSettings.hpp, here with the bridge it calls (the unit
+// tests' program compiles AppSettings.cpp without the bridge). Held under a
+// lock in core/vcs, not set in the process environment: remote work looks
+// git up on other threads, and a setenv while another thread reads the
+// environment is undefined behaviour (mitcad#6034). None chosen:
+// MITCAD_GIT as the user's environment has it, else PATH.
+void RemoteSettings::apply() const {
+  const QString chosen = git.trimmed();
+  const QByteArray program = chosen.isEmpty() ? QByteArray() : QDir::toNativeSeparators(chosen).toUtf8();
+  set_git_program(rustStr(program));
+}
+
 // The notice under the toolbar of a newer version of the open file on the
 // remote (R4): Sync Now or Dismiss. Its state is logged ("Remote notice:
 // ..."), the UI tests read it, and where its buttons are.
@@ -1587,7 +1599,7 @@ void RemoteController::afterSync(const QJsonObject& answer) {
     return;
   }
   const QString name = QFileInfo(file).fileName();
-  if (m_host.modified()) {
+  if (m_host.modified() || (m_host.titleBlockChanged && m_host.titleBlockChanged())) {
     // Changed meanwhile: Save compares the file and asks.
     qInfo().noquote() << QStringLiteral("Sync: %1 changed, the open design has unsaved changes").arg(name);
     m_host.status(tr("%1 changed with the sync; your unsaved changes stay open, and Save asks how to keep them.")

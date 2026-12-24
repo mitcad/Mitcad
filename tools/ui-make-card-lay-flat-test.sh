@@ -22,7 +22,6 @@ mkdir -p "$ROOT/build"
 WORK=$(mktemp -d "$ROOT/build/ui-make-card-lay-flat.XXXXXX")
 trap 'ui_cleanup; rm -rf -- "${WORK:?}"' EXIT
 export MITCAD_TEST_WORK=$WORK
-export MITCAD_TEST_STEP_MS=100
 export MITCAD_TEST_INPUT=$here/ui-scripts/make-card-lay-flat.mitcad-ui
 FILE=$WORK/make-card-lay-flat.mitcad
 "$CLI" run "$here/ui-scripts/make-card-lay-flat.json" --save "$FILE" > "$WORK/cli.log" 2>&1 ||

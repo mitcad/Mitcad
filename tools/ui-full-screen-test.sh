@@ -27,7 +27,6 @@ set -uo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 . "$here/ui-test-lib.sh"
 trap 'ui_cleanup' EXIT
-export MITCAD_TEST_STEP_MS=100
 CONF=$UI_CONFIG/Mitcad/Mitcad.conf
 
 # run layout script name: one start of MitCad in the layout, running

@@ -457,6 +457,11 @@ pub fn disk_free(path: &Path) -> Option<u64> {
     ok.then_some(available)
 }
 
+/// The systemd slice of this process: Linux's.
+pub fn own_slice() -> Option<&'static str> {
+    None
+}
+
 /// Cgroups are Linux's.
 pub fn cgroups_available() -> bool {
     false

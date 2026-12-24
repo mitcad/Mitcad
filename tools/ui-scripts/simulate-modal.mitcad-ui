@@ -1,0 +1,138 @@
+# SPDX-License-Identifier: MIT
+# Modal and buckling studies in the Simulate workspace (mitcad#3276, app/COMMANDS.md
+# "The Simulate workspace", "Modal and buckling studies"), the input script of
+# tools/ui-simulate-modal-test.sh and app.ui-windows-simulate-modal, on
+# tools/ui-scripts/simulate-modal.json (a 100 x 20 x 10 block and the
+# material Shop steel with its elastic values and density):
+#
+#   1. the Simulate workspace and its type's tab chosen, New Study of the block with the Type Modal;
+#   2. Study Material: Shop steel; Check: ready without supports or loads
+#      (the free block vibrates);
+#   3. Study Settings: 8 modes; Mesh Settings: a 5 mm element;
+#   4. Solve: meshed and solved, its modes in the log (six rigid ones, then
+#      the first bending mode);
+#   5. Results: the panel has the modes; Animate moves the first mode's
+#      shape; Escape stops it;
+#   6. a second study, Buckling: Check names the supports and loads it
+#      lacks; Fixed on a side face and Pressure on the top; solved, its
+#      load multipliers in the log.
+wait-idle
+command view.fit
+wait-idle
+
+# 1. The Simulate workspace and New Study, Modal.
+mark
+# The Simulate workspace (mitcad#5712) and its Modal tab, the study's type.
+workspace SIMULATE
+click-logged '^Ribbon tab SIMULATE_MODAL at '
+wait-log '^Ribbon tab shown: SIMULATE_MODAL$'
+mark
+click-logged '^Browser Root/Bodies/Body1 at '
+wait-log 'Selected: 1 '
+command simulate.new_study
+wait-log '^Command New Study started'
+key Return
+wait-log '^Simulation study added: Modal1$'
+wait-log '^Simulation study type of Modal1: modal$'
+
+# 2. Study Material: Shop steel; Check: ready without supports and loads.
+mark
+click-logged '^Browser Root/Bodies/Body1 at '
+wait-log 'Selected: 1 '
+command simulate.material
+wait-log '^Command Study Material started'
+wait-log '^Simulation material panel: shop_steel$'
+key Return
+wait-log '^Simulation material of Modal1: shop_steel for F1[.]b0$'
+mark
+command simulate.check
+wait-log '^Simulation check Modal1: ready$'
+
+# 3. Study Settings: 8 modes; Mesh Settings: a 5 mm element.
+mark
+command simulate.study_settings
+wait-log '^Command Study Settings started'
+wait-log '^Simulation settings panel: Modal1 modal$'
+type-in '^Panel Study Settings input modes at ' '8'
+key Return
+wait-log '^Simulation settings of Modal1: [{]"modes":8[}]$'
+mark
+command simulate.mesh_settings
+wait-log '^Command Mesh Settings started'
+type-in '^Panel Mesh Settings input max_size at ' '5 mm'
+key Return
+wait-log '^Simulation mesh settings of Modal1: .*"max_size":5'
+
+# 4. Solve: the modes read from the log.
+mark
+command simulate.solve
+wait-log '^Simulation solve Modal1 started$' 60
+wait-log '^Simulation solved Modal1: 8 load case[(]s[)], solved$' 180
+wait-log '^Simulation modes of Modal1: (Mode [1-6]: [^;]*, rigid; ){6}Mode 7: [0-9.e+]+ Hz; Mode 8: [0-9.e+]+ Hz$'
+
+# 5. Results: the first mode; Animate; Escape stops it.
+mark
+command simulate.results
+wait-log '^Simulation results panel: Modal1, solved$'
+wait-log '^Simulation results overlay: Modal1 Mode 1 von_mises, '
+mark
+click-logged '^Panel Results input animate at '
+wait-log '^Simulation animation: Modal1 Mode 1, [0-9]+ vertices$'
+mark
+key Escape
+wait-log '^Simulation animation: stopped$'
+wait-idle
+
+# 6. A buckling study: what it lacks named, then given; solved. New Study
+# has no Type choice (mitcad#5947): the study is of the tab shown.
+mark
+click-logged '^Ribbon tab SIMULATE_BUCKLING at '
+wait-log '^Ribbon tab shown: SIMULATE_BUCKLING$'
+click-logged '^Browser Root/Bodies/Body1 at '
+wait-log 'Selected: 1 '
+command simulate.new_study
+wait-log '^Command New Study started'
+key Return
+wait-log '^Simulation study added: Buckling1$'
+wait-log '^Simulation study type of Buckling1: buckling$'
+# A study's own tab is its type's (mitcad#5712).
+wait-log '^Ribbon tab shown: SIMULATE_BUCKLING$'
+mark
+command simulate.check
+wait-log '^Simulation check Buckling1: .*the study has no supports; the study has no loads$'
+mark
+click-logged '^Browser Root/Bodies/Body1 at '
+wait-log 'Selected: 1 '
+command simulate.material
+wait-log '^Command Study Material started'
+key Return
+wait-log '^Simulation material of Buckling1: shop_steel for F1[.]b0$'
+mark
+click-pick-offset 'face F1[.]b0/F1:side' 0 0 '^face F1:side'
+wait-log '^Selected: 1 face'
+command simulate.fixed
+wait-log '^Command Fixed started'
+key Return
+wait-log '^Simulation support added in Buckling1: Fixed1 fixed$'
+mark
+click-pick-offset 'face F1[.]b0/F1:top' 0 0 '^face F1:top'
+wait-log '^Selected: 1 face'
+command simulate.pressure
+wait-log '^Command Pressure started'
+key Return
+wait-log '^Simulation load added in Buckling1: Pressure1 pressure$'
+mark
+command simulate.check
+wait-log '^Simulation check Buckling1: ready$'
+mark
+command simulate.mesh_settings
+wait-log '^Command Mesh Settings started'
+type-in '^Panel Mesh Settings input max_size at ' '5 mm'
+key Return
+wait-log '^Simulation mesh settings of Buckling1: .*"max_size":5'
+mark
+command simulate.solve
+wait-log '^Simulation solve Buckling1 started$' 60
+wait-log '^Simulation solved Buckling1: 4 load case[(]s[)], solved$' 180
+wait-log '^Simulation modes of Buckling1: Mode 1: .[0-9.e+-]+(, reversed)?; Mode 2: '
+expect-never 'TestDriver: FAIL|Simulation study refused|Simulation settings refused|Simulation material refused|Simulation mesh settings refused|Simulation solve [^ ]+ (refused|stopped)'

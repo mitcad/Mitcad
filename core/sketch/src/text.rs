@@ -47,6 +47,47 @@ pub struct PlacedContour {
     /// (the text's stored edges, [`crate::StoredGlyph::edges`],
     /// mitcad#2930); empty: an edge per piece.
     pub edges: Vec<usize>,
+    /// A single-line font's stroke, drawn once from end to end: a line that
+    /// bounds nothing (`strokes_of`).
+    pub stroke: bool,
+}
+
+/// The strokes of a contour that runs out and back along itself, as a
+/// single-line font draws them: each piece once, in runs that join end to
+/// end (a T's bar, then its stem). None for a contour that encloses
+/// anything.
+fn strokes_of(parts: &[Curve2]) -> Option<Vec<Vec<Curve2>>> {
+    let ends = |part: &Curve2| {
+        let control = bezier(part);
+        Some((*control.first()?, *control.last()?))
+    };
+    let back = |out: &Curve2, part: &Curve2| {
+        let (a, b) = (bezier(out), bezier(part));
+        a.len() == b.len()
+            && a.iter()
+                .zip(b.iter().rev())
+                .all(|(p, q)| dist(*p, *q) <= 1e-9 * (1.0 + p[0].abs() + p[1].abs()))
+    };
+    // The pieces gone out along and not come back yet: a walk round a tree
+    // comes back along each before the ones before it.
+    let mut out: Vec<&Curve2> = Vec::new();
+    let mut runs: Vec<Vec<Curve2>> = Vec::new();
+    let mut goes_on = false;
+    for part in parts {
+        ends(part)?;
+        if out.last().is_some_and(|last| back(last, part)) {
+            out.pop();
+            goes_on = false;
+            continue;
+        }
+        out.push(part);
+        match runs.last_mut() {
+            Some(run) if goes_on => run.push(part.clone()),
+            _ => runs.push(vec![part.clone()]),
+        }
+        goes_on = true;
+    }
+    (out.is_empty() && !runs.is_empty()).then_some(runs)
 }
 
 /// A text laid out: the font its outlines come from and its contours.
@@ -77,6 +118,24 @@ pub struct TextOutline {
     /// smaller than its `height` to fit its frame (mitcad#5708), mm; None
     /// at its own height.
     pub fitted: Option<f64>,
+    /// The characters it laid out, by glyph number (a contour's
+    /// `CurveId::Glyph::glyph` is the index here), and its height (mm, the
+    /// text's own; see `fitted`): what a V-Carve names a letter by when
+    /// its strokes are too narrow (mitcad#5836). Empty for a QR code.
+    pub characters: Vec<char>,
+    pub height: f64,
+}
+
+impl TextOutline {
+    /// The character of glyph number `glyph`, when it has one.
+    pub fn character(&self, glyph: u32) -> Option<char> {
+        self.characters.get(usize::try_from(glyph).ok()?).copied()
+    }
+
+    /// The height it was laid out at (mm): Fit to Frame's, else its own.
+    pub fn laid_height(&self) -> f64 {
+        self.fitted.unwrap_or(self.height)
+    }
 }
 
 /// A glyph contour that bounds no profile ([`TextOutline::dropped`]): the
@@ -96,6 +155,7 @@ impl TextOutline {
     pub fn region_curves(&self) -> Vec<RegionCurve> {
         self.contours
             .iter()
+            .filter(|c| !c.stroke)
             .filter_map(|c| {
                 let (parts, edges) = single_pieces(&c.parts, &c.edges);
                 Some(RegionCurve {
@@ -1477,6 +1537,7 @@ fn placed_outline(
                     },
                     parts,
                     edges: Vec::new(),
+                    stroke: false,
                 });
                 continue;
             }
@@ -1504,12 +1565,54 @@ fn placed_outline(
         // Overlapping strokes of the glyph merged into the outline of the
         // area the font fills (mitcad#3465, `text_overlap`).
         let count = u32::try_from(glyphs.glyphs[k].contours.len()).unwrap_or(u32::MAX);
-        match super::text_overlap::merge(&glyph_contours, count) {
-            Some(merged) => {
-                merged_any = true;
-                contours.extend(merged);
+        // A single-line font's strokes enclose no area: the merging would
+        // leave nothing of them.
+        let strokes: Vec<Option<Vec<Vec<Curve2>>>> = glyph_contours
+            .iter()
+            .map(|c| strokes_of(&c.parts))
+            .collect();
+        if strokes.iter().any(Option::is_some) {
+            merged_any = true;
+            let (mut own, mut lines) = (Vec::new(), Vec::new());
+            for (contour, runs) in glyph_contours.iter().zip(strokes) {
+                match runs {
+                    Some(runs) => lines.push((contour, runs)),
+                    None => own.push(contour.clone()),
+                }
             }
-            None => contours.extend(glyph_contours.iter().cloned()),
+            let own = super::text_overlap::merge(&own, count).unwrap_or(own);
+            // The first run keeps its contour's name, the others are named
+            // after every contour of the glyph.
+            let mut next = own
+                .iter()
+                .filter_map(|c| super::text_overlap::contour_index(&c.id))
+                .map(|j| j.saturating_add(1))
+                .fold(count, u32::max);
+            contours.extend(own);
+            for (contour, runs) in lines {
+                for (r, parts) in runs.into_iter().enumerate() {
+                    let id = if r == 0 {
+                        contour.id.clone()
+                    } else {
+                        next = next.saturating_add(1);
+                        super::text_overlap::renumbered(&contour.id, next - 1)
+                    };
+                    contours.push(PlacedContour {
+                        id,
+                        parts,
+                        edges: Vec::new(),
+                        stroke: true,
+                    });
+                }
+            }
+        } else {
+            match super::text_overlap::merge(&glyph_contours, count) {
+                Some(merged) => {
+                    merged_any = true;
+                    contours.extend(merged);
+                }
+                None => contours.extend(glyph_contours.iter().cloned()),
+            }
         }
         unmerged.extend(glyph_contours);
     }
@@ -1523,6 +1626,8 @@ fn placed_outline(
         lines: line_count,
         unmerged: merged_any.then_some(unmerged),
         fitted: None,
+        characters: chars.to_vec(),
+        height: text.height,
     })
 }
 
@@ -1778,6 +1883,7 @@ pub fn letter_contours(outline: &TextOutline) -> std::collections::BTreeSet<Curv
     let polygons: Vec<(CurveId, Vec<P2>, P2)> = outline
         .contours
         .iter()
+        .filter(|c| !c.stroke)
         .filter_map(|c| {
             let curve = composite(&c.parts)?;
             let (lo, hi) = curve.domain();

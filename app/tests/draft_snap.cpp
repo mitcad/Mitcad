@@ -101,6 +101,7 @@ int draftSnapTests() {
       {"insertion", SnapMarker::Insertion, "Insertion"},
       {"nearest", SnapMarker::Nearest, "Nearest"},
       {"parallel", SnapMarker::Parallel, "Parallel"},
+      {"origin", SnapMarker::Point, "Origin"},
   };
   for (const Kind& k : kinds) {
     const DraftSnap s = DraftSnap::fromAnswer(QJsonObject{{QStringLiteral("point"), xy(10.0, 0.0)},

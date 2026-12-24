@@ -33,7 +33,7 @@ work=$(mktemp -d "$root/build/ui-extrude-cut-taper-hang.XXXXXX")
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 "$cli" run "$here/ui-scripts/extrude-cut-taper-hang.json" --save "$work/extrude-cut-taper-hang.mitcad" || exit 1
 mkdir -p "$work/autosave"
-export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=100
+export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_AUTOSAVE_SECONDS=2 MITCAD_AUTOSAVE_DIR=$work/autosave
 export MITCAD_TEST_INPUT=$here/ui-scripts/extrude-cut-taper-hang.mitcad-ui
 ui_start_display

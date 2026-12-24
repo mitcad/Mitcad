@@ -36,6 +36,8 @@
 
 #include "DragProxy.hpp"
 #include "LengthUnits.hpp"
+#include "NoteChart.hpp"
+#include "NoteTable.hpp"
 #include "NoticeLevel.hpp"
 #include "RememberedValues.hpp"
 #include "Selection.hpp"
@@ -72,7 +74,21 @@ public:
   // An item in words for text a person sees (mitcad#1741): its kind and
   // its owner's name ("Face of Body1", "Profile of Sketch2", "Origin XY",
   // "Extrude1"); never a topological name, a region key or an id.
+  // An origin plane, axis or point of a component other than the active
+  // one is named with its occurrence ("Origin YZ of B:1"), the root's own
+  // while the active component's origin is drawn elsewhere with the root's
+  // name (mitcad#6000: the joint family's origins take them).
   QString itemText(const SelectionItem& item) const;
+  // The occurrence the active component's origin is drawn and picked at
+  // (component_origin::drawnAt, mitcad#3322); empty while the root's origin
+  // is the one drawn (the root active, or the component placed where the
+  // root is or nowhere) and without a window. An origin item without an
+  // occurrence is then the root's own only while this is not empty.
+  virtual QString originDrawnAt() const { return QString(); }
+  // An origin datum's `label` ("Origin YZ", or the name Preferences gives
+  // it) with the occurrence it is another component's origin at ("Origin
+  // YZ of B:1"), or the root's name for the root's own (itemText).
+  QString ofOtherOrigin(const SelectionItem& item, const QString& label) const;
   // The expression to show for a parameter of feature `owner`: its own
   // dimensions show their expression, other parameters their name.
   QString valueText(const QJsonValue& slot, const QString& owner) const;
@@ -410,9 +426,12 @@ struct ViewZone {
   bool filled = false;
   // A filled zone's opacity (0-1).
   float fill = 0.22F;
+  // Its name drawn beside it (a CAM height plane's, "Clearance Z15"); none
+  // when empty.
+  QString label;
   friend bool operator==(const ViewZone& a, const ViewZone& b) {
     if (a.role != b.role || a.closed != b.closed || a.filled != b.filled || a.fill != b.fill ||
-        a.points.size() != b.points.size()) {
+        a.label != b.label || a.points.size() != b.points.size()) {
       return false;
     }
     for (std::size_t i = 0; i < a.points.size(); ++i) {
@@ -462,8 +481,22 @@ struct InputNote {
   // that cannot tell the pointer over a row paints nothing.
   QJsonArray places{};
   Selection hover{};
+  // A line chart under the text (mitcad#3354: Load–Displacement's curve,
+  // NoteChart.hpp); none without points.
+  NoteChart chart{};
+  // A table between the notice and the chart (mitcad#6123: a flow study's
+  // numbers and its kept results side by side, NoteTable.hpp); none without
+  // lines.
+  NoteTable table{};
+  // What each line of the table is about in the view (mitcad#6149: a
+  // support of a load case's reactions), by the line's place: highlighted
+  // while the pointer is over the line, instead of the row's own `hover`.
+  // Shorter than the table: the lines after it are about nothing.
+  QVector<Selection> lineHover{};
 
-  bool isEmpty() const { return text.isEmpty() && actions.isEmpty() && notice.isEmpty(); }
+  bool isEmpty() const {
+    return text.isEmpty() && actions.isEmpty() && notice.isEmpty() && chart.isEmpty() && table.isEmpty();
+  }
 };
 
 // A mark in a value field (InputDef::markFor, mitcad#980: a Hole field
@@ -556,6 +589,11 @@ struct InputDef {
   // its free edges (openingEdgeItem, mitcad#1927: Patch, the surface
   // features' edges); other inputs never take such an item.
   bool takesOpenings = false;
+  // Outline picks (AF3b P3: the milling Contour's Outlines, 2D Chamfer's
+  // Edges, Pocket's and Adaptive Clearing's Areas): edges win farther
+  // from the pointer (OcctViewer::setEdgesFirst, kOutlineEdgeSensitivity),
+  // the face only where no edge is near.
+  bool edgesFirst = false;
   // The check that decides how such an input keeps a picked free edge
   // (mitcad#1955, Whole Opening): on, as its whole opening
   // (wholeOpeningItem); off, as the single edge (freeEdgeItem). Empty: the
@@ -563,7 +601,8 @@ struct InputDef {
   QString wholeOpeningCheck;
   // Such an input keeps a picked free edge as that single edge, never as
   // its whole opening (mitcad#2820: Surface Sweep's Path, Surface Loft's
-  // Rail, whose edges run end to end; withFreeEdges).
+  // Rail, whose edges run end to end; Measure's Selection 1 and 2,
+  // mitcad#6374; withFreeEdges).
   bool freeEdgesOnly = false;
   int min = 1;
   int max = 1;
@@ -657,6 +696,14 @@ struct InputDef {
   // window selection stay what they are. A pick OK refuses stays as a
   // plain click leaves it.
   bool shiftClickApplies = false;
+  // Selection: also takes the origin plane, axis or point of a component
+  // other than the active one, picked from that component's Origin folder
+  // in the Browser at its occurrence, and the root's origin while another
+  // component is active (mitcad#6000: the joint family's origins, whose
+  // sides carry their occurrence path). Other inputs refuse them
+  // (CommandHost::originRefusal, mitcad#3322); a loaded origin item of
+  // such an input keeps its occurrence, the empty one the root's.
+  bool takesOtherOrigins = false;
   // Selection of one item (max 1) that also holds several items of one of
   // these kinds, added by Ctrl + click (Cmd + click on macOS) (mitcad#4419:
   // Measure's Selection 1, several edges or sketch curves and their Total
@@ -754,10 +801,15 @@ struct InputDef {
   // place (sketch::placePick, "@x,y") where it snapped to no point (a
   // curve's middle, a quadrant, a crossing, the grid).
   bool sketchSnaps = false;
+  // With sketchSnaps in a 3D sketch (mitcad#6144: Move/Copy there): what
+  // else than `filter` the snaps find in the view (bodies' vertices, edges
+  // and faces, other sketches' geometry, construction points). The view
+  // picks it for them; the input itself never takes it.
+  SelectFilter snapKinds;
   // Selection of bodies the command consumes (Combine's tools without Keep
   // Tools, mitcad#561): while the input is active, a picked body that the
   // preview removes stays drawn where other occurrences show it, as a tool
-  // overlay (BodyDisplay::Style::Tool, CutTool for a cut) that a click
+  // overlay (BodyDisplay::Style::Tool, CutTool for a cut: neutral) that a click
   // picks, so that the same body can be picked in another occurrence.
   bool toolOverlays = false;
 
@@ -779,8 +831,8 @@ struct InputDef {
   // and Cancel keep nothing.
   bool remembered = false;
   // Value, choice or check: offers right-click › Make Default (D16,
-  // framework/PanelDefaults.hpp) unless false (CAM's Setup and Tool: the
-  // command picks them from the design).
+  // framework/PanelDefaults.hpp) unless false (CAM's Setup, Machine and
+  // Tool: the command picks them from the design).
   bool makeDefault = true;
   // Check or choice that shows a saved setting itself (mitcad#4700:
   // Project's Project the Face's Edges into a Sketch on a Face and
@@ -813,11 +865,11 @@ struct InputDef {
   // a standard or the tool's specification sets.
   bool defaultDistance = false;
   // The preference the input's value or starting value comes from
-  // (mitcad#3246: a PreferenceLink's id, framework/PreferenceLinks.hpp): a
-  // new feature's panel shows its settings button after the field. Not
-  // needed for a `defaultDistance` input (Default distance) or the
-  // Operation of a command with `autoOperation` (Extrude starts with),
-  // which have theirs (framework/PreferenceLinks.hpp, preferenceLinkOf).
+  // (mitcad#3246: a PreferenceLink's id, framework/PreferenceLinks.hpp):
+  // the card's title row settings button opens it (mitcad#5827,
+  // settingsLinkOf, by its card-level link). Not needed for a
+  // `defaultDistance` input (Default distance) or the Operation of a
+  // command with `autoOperation` (Extrude starts with), which have theirs.
   QString preferenceLink;
   // A handle in the view that drags the value; none when it returns none.
   std::function<std::optional<Manipulator>(const CommandState&, const CommandContext&)>
@@ -1144,6 +1196,11 @@ struct InputDef {
   // with their names and labels.
   bool rowsOnOneLine = false;
   QString rowJoiner;
+  // List: its rows are the design's (mitcad#6149: a load case's, one per
+  // load of the study), set by the panel: no name, no remove button, and
+  // with rowsOnOneLine a child whose label follows its row (withLabel)
+  // keeps the label before its field.
+  bool fixedRows = false;
   // Shown on the line of the input before it, after its field and without
   // a label of its own (mitcad#656: a reference's distance beside the
   // edge it is measured from, Flip beside Offset), hidden and shown on
@@ -1257,6 +1314,9 @@ struct InputDef {
   double sliderMinimum = 0.0;
   double sliderMaximum = 0.0;
   int sliderDecimals = 2;
+  // The slider's greatest value in a state, where it follows the results
+  // (mitcad#6152: a thermal study's last time); none: sliderMaximum.
+  std::function<double(const CommandState&)> sliderMaximumFor;
   bool hasSlider() const { return type == Type::Value && sliderMaximum > sliderMinimum; }
   // Text: a box of several lines (mitcad#2029: Edit Text's Text), a few
   // lines tall and growing with its content up to a limit, where Enter
@@ -1273,6 +1333,12 @@ struct InputDef {
   // `none`, `length` or `angle`, `formula_help`'s `variable_unit`); empty:
   // a plain number.
   QString formulaVariableUnit;
+  // Text or Note: what the user writes in it, or what the note says, is not
+  // for agents (mitcad#6274: Add Comment's text and its images' names, which
+  // an agent reads only once they are approved). Live MCP gives the input as
+  // `withheld` without its text, its pictures have the field blank, and
+  // ui_log leaves the text out. A note's buttons stay.
+  bool privateFromAgents = false;
 
   InputDef& withTooltip(const QString& tip) {
     tooltip = tip;
@@ -1350,6 +1416,10 @@ struct InputDef {
     rowJoiner = joiner;
     return *this;
   }
+  InputDef& withFixedRows() {
+    fixedRows = true;
+    return *this;
+  }
   InputDef& withAccepts(std::function<bool(const SelectionItem&)> extra) {
     test = std::move(extra);
     return *this;
@@ -1362,6 +1432,10 @@ struct InputDef {
   // (targetScope, mitcad#3545).
   InputDef& withTargetScope() {
     targetScope = true;
+    return *this;
+  }
+  InputDef& withEdgesFirst(bool on = true) {
+    edgesFirst = on;
     return *this;
   }
   InputDef& withOpenings(const QString& wholeCheck = QString()) {
@@ -1387,6 +1461,10 @@ struct InputDef {
   }
   InputDef& withMultiLine() {
     multiLine = true;
+    return *this;
+  }
+  InputDef& withPrivateFromAgents() {
+    privateFromAgents = true;
     return *this;
   }
   InputDef& withSketchesBehind() {
@@ -1603,6 +1681,10 @@ struct InputDef {
     shiftClickApplies = true;
     return *this;
   }
+  InputDef& withOtherOrigins() {
+    takesOtherOrigins = true;
+    return *this;
+  }
   InputDef& withChoiceIcons(const QHash<QString, QString>& icons) {
     choiceIcons = icons;
     return *this;
@@ -1760,6 +1842,13 @@ struct InputDef {
     sliderDecimals = decimals;
     return *this;
   }
+  // A slider from 0 to an end that follows the state, in a thousand steps.
+  InputDef& withSliderTo(std::function<double(const CommandState&)> most) {
+    sliderMinimum = 0.0;
+    sliderMaximum = 1.0;
+    sliderMaximumFor = std::move(most);
+    return *this;
+  }
   InputDef& withStepMinimum(double least, bool above = false) {
     stepMinimum = least;
     stepAboveMinimum = above;
@@ -1808,6 +1897,16 @@ struct InputDef {
   bool clickPoints = false;
   InputDef& withClickPoints() {
     clickPoints = true;
+    return *this;
+  }
+  // Selection: whether the view draws a pick in the input's color; unset:
+  // every pick (mitcad#6169: Print Appearance's relief stands for the
+  // picks it covers, and a face left out of its whole body is none). The
+  // picks of such an input take no clicks themselves: a click on a whole
+  // body picked is on its face there.
+  std::function<bool(const SelectionItem&, const CommandState&)> drawsPick;
+  InputDef& withDrawnPicks(std::function<bool(const SelectionItem&, const CommandState&)> drawn) {
+    drawsPick = std::move(drawn);
     return *this;
   }
   // Its picks get no faint copy through the bodies (mitcad#4533: Mount
@@ -2132,6 +2231,10 @@ struct Inspection {
   QString text;       // the answer, rich text for the panel
   QString log;        // the answer in a line, for the log (UI tests)
   QString error;      // the model could not answer
+  // Warning notices of the answer ({level, message, places}), shown in the
+  // panel's message while there is no error; the pointer over it paints
+  // their places (mitcad#3655: a connector's screw heads that touch).
+  QJsonArray notices;
   // The error only says which input the command waits for next (mitcad#2819:
   // Build's next placement before its click): the panel shows it as a
   // hint, not as a failure, and OK stays off until the input is given.
@@ -2549,6 +2652,13 @@ struct CommandDef {
   // planar face writes at once): called when the command is run, before
   // the panel opens; true when it did the work, and no panel opens.
   std::function<bool()> runsAtOnce;
+  // A model command whose OK the host does for some of its inputs
+  // (mitcad#6002: New Component's In Its Own File asks for the file and
+  // runs its steps through the main window): called on OK before anything
+  // else. None: the usual OK (the root-with-bodies question, then
+  // `build`'s commands); true: done, the panel closes; false: nothing was
+  // done (cancelled, or refused and said why), the panel stays open.
+  std::function<std::optional<bool>(const CommandState&, CommandHost&)> okBy;
   // Commands that run model commands of their own (BUILD, mitcad#375),
   // with `inspect` as their preview: OK (Enter) calls `apply`, which runs
   // them through the main window (each its own undo step, or one step for
@@ -2703,15 +2813,17 @@ struct CommandDef {
   // rested, or at the next change of the inputs.
   std::function<Built(const CommandState&, const CommandContext&)> lightPreview;
   std::function<void(bool ok, const QString& error, CommandState&, CommandHost&)> lightPreviewShown;
-  // With lightPreview, a preview of the pointer alone (mitcad#1713, owner
-  // 14.11.2026: Flex draws a dashed line to the pointer and works the route
-  // out only once the pointer rests on a place a node can take): a move
+  // With lightPreview, a preview of the pointer alone (mitcad#1713: Flex's
+  // route follows the pointer over the places a node can take): a move
   // neither takes the feature's shown preview away nor asks for it again
   // (the feature's preview does not follow the pointer); `lightPreviewMoved`
   // is called (the command draws what costs no model call), and the light
   // preview runs at once when this returns true for the state after the
-  // move (a live route), else once the pointer has rested 300 ms. One model
-  // request at most: a move while the model computes waits for the rest.
+  // move (live), else once the pointer has rested 300 ms. It is computed on
+  // the model's worker where the host can, the view going on, and what the
+  // command drew stays until `lightPreviewShown` replaces it in place
+  // (mitcad#1952). One at a time: moves meanwhile ask for one more once it
+  // ends, of the pointer's last place; a click, a value and OK stop it.
   std::function<bool(const CommandState&, const CommandContext&)> lightPreviewLive;
   std::function<void(CommandState&, CommandHost&)> lightPreviewMoved;
   std::function<Built(const CommandState&, const CommandContext&)> build;
@@ -2928,8 +3040,9 @@ struct CommandDef {
   bool extendedToolPreview = false;
   // The preview's tool always removes material, whatever the definition's
   // `operation` says (Hole, mitcad#1743: a hole cuts; Cell Grid, Dogbone,
-  // Kerf Cuts and Router Edge, mitcad#4891): drawn see-through
-  // red over the result as a cut's tool is, not blue.
+  // Kerf Cuts and Router Edge, mitcad#4891): what it removes is
+  // drawn see-through red over the result as a cut's is, not blue
+  // (mitcad#6251, CommandSessionCut.cpp).
   bool cutPreview = false;
   // The bodies the preview makes told apart (mitcad#2691: Split for Print
   // Bed's pieces and pins), by a made body's uid: a piece is drawn in one
@@ -2944,6 +3057,21 @@ struct CommandDef {
   // that reads what that window edits (mitcad#2691: Table Pattern's
   // tables).
   bool parametersButton = false;
+  // The settings its card's title row settings button opens (mitcad#5827:
+  // a PreferenceLink's id, framework/PreferenceLinks.hpp), between Edit
+  // Parameters and Help. Empty: derived from the inputs (settingsLinkOf:
+  // `autoOperation`, an input's `preferenceLink`, a `defaultDistance`
+  // length), so that most commands need none.
+  QString settingsLink;
+  // Its selection rows go beside their labels where they fit there whole
+  // (mitcad#6089: Extrude's card): their small buttons (▸, ✕) stand 4 px
+  // from the field, as the buttons beside a choice do, and a row counts the
+  // form's spacing between a label and its field in its minimum
+  // (ReadableFieldBox::setSpacingCounted), so that beside its label it
+  // always has the room "Selecting…" needs and goes under it otherwise. An
+  // empty row that stands for something (`emptyShows`: Along's Sketch
+  // normal) says "Selecting…" alone where both do not fit.
+  bool compactSelectionRows = false;
   // Where the handles (the value inputs' manipulators) and `viewLines`,
   // worked out in the part's own coordinates (its feature's component's),
   // are seen in the design: the occurrence its placement was picked in

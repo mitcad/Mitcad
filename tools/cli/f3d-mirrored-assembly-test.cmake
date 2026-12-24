@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: MIT
+cmake_minimum_required(VERSION 3.24)
 # A mirrored assembly and a profile centred on a wedge (mitcad#4256): a
 # frame assembly of MITCAD_F3D_BACKUP (never committed), found by its
 # content id (the first 8 hex digits of its SHA-256), with the five
@@ -34,7 +35,12 @@
 # relationships come in: 26 parametric, 24 skipped, 38 of 38 rows.
 # Skipped when the design is not there.
 #
-# cmake -DCLI=<mitcad-cli> -P f3d-mirrored-assembly-test.cmake
+# With WORK (mitcad#5920: 82 to 117 s in the bundle checks), the import's
+# report and trace are written there and its items of 1 s or more, the
+# trace's steps of 5 s or more and what the copies of the other documents
+# evaluated and took are printed, where its time goes.
+#
+# cmake -DCLI=<mitcad-cli> [-DWORK=<folder>] -P f3d-mirrored-assembly-test.cmake
 
 if(NOT DEFINED CLI)
   message(FATAL_ERROR "f3d-mirrored-assembly-test.cmake needs -DCLI=...")
@@ -79,8 +85,28 @@ if(design STREQUAL "")
   return()
 endif()
 
-execute_process(COMMAND "${CLI}" import-f3d "${design}"
+set(report_arguments "")
+if(DEFINED WORK)
+  file(MAKE_DIRECTORY "${WORK}")
+  set(report_arguments --report "${WORK}/report.json")
+  set(ENV{MITCAD_IMPORT_TRACE} 1)
+endif()
+string(TIMESTAMP began "%s" UTC)
+execute_process(COMMAND "${CLI}" import-f3d "${design}" ${report_arguments}
   RESULT_VARIABLE code OUTPUT_VARIABLE out ERROR_VARIABLE err)
+string(TIMESTAMP ended "%s" UTC)
+if(DEFINED WORK)
+  unset(ENV{MITCAD_IMPORT_TRACE})
+  math(EXPR wall "${ended} - ${began}")
+  message("${label}: imported in ${wall} s of the wall clock")
+  file(WRITE "${WORK}/trace.log" "${err}")
+  include("${CMAKE_CURRENT_LIST_DIR}/slow-steps.cmake")
+  if(EXISTS "${WORK}/report.json")
+    file(READ "${WORK}/report.json" report)
+    mitcad_slow_items("${label}" "${report}")
+  endif()
+  mitcad_slow_trace_steps("${label}" "${WORK}/trace.log")
+endif()
 if(NOT code EQUAL 0)
   message(FATAL_ERROR "${label}: the import of ${design_id} failed (${code}):\n${out}\n${err}")
 endif()

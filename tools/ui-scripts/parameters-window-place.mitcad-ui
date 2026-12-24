@@ -1,0 +1,79 @@
+# SPDX-License-Identifier: MIT
+# The Parameters window's place, size and dragged column widths kept
+# (mitcad#6043, GitHub mitcad/Mitcad#1867) on parameters-window-place.json,
+# on a display split into two screens side by side, the design's window on
+# the left one:
+#   1. The first opening ever: the default size 1200 x 530, no dragged
+#      column widths.
+#   2. The window moved onto the right screen (1700,100) and resized to
+#      1100 x 600, Name's column dragged 60 px wider by its header's edge.
+#   3. Closed (its place, size and Name's width saved) and opened again:
+#      back at the same place and size with Name's dragged width, not
+#      centered over the design's window again.
+#   4. A new design's own Parameters window: at the same place and size
+#      with Name's dragged width.
+# Run by tools/ui-parameters-window-place-test.sh, which then starts the
+# application again (parameters-window-place-reopen.mitcad-ui) and checks
+# the widths the windows logged.
+expect-ever 'View area'
+wait-idle
+
+# 1. The first opening ever.
+mark
+command solid.parameters
+wait-log '^Parameters dialog opened$'
+focus-dialog '^Parameters( |$)'
+wait-log '^Parameters window opened at -?[0-9]+,-?[0-9]+ size 1200x530 [(]default size[)], wholly on a screen; dragged column widths: none$'
+wait-log '^Parameters edge of header name at '
+wait-idle
+
+# 2. Onto the right screen, another size, Name's column wider.
+# (wait-log reads no "TestDriver: " lines; step 3's "closed at 1700,100"
+# shows the move.)
+dialog-move 1700 100
+wait-idle
+mark
+dialog-resize 1100 600
+wait-log '^Parameters edge of header name at '
+wait-idle
+mark
+dialog-drag-logged '^Parameters edge of header name at ' 0 0 60 0
+wait-idle
+
+# 3. Closed and opened again.
+mark
+button '^OK$'
+focus-main
+expect-dialog-gone '^Parameters( |$)'
+wait-log '^Parameters window closed at 1700,100 size 1100x600; dragged column widths: name [0-9]+$'
+wait-idle
+mark
+command solid.parameters
+wait-log '^Parameters dialog opened$'
+focus-dialog '^Parameters( |$)'
+wait-log '^Parameters window opened at 1700,100 size 1100x600 [(]kept[)], wholly on a screen; dragged column widths: name [0-9]+$'
+wait-idle
+mark
+button '^OK$'
+focus-main
+expect-dialog-gone '^Parameters( |$)'
+wait-log '^Parameters window closed at 1700,100 size 1100x600; '
+wait-idle
+
+# 4. Another design's Parameters window.
+mark
+command file.new_design
+wait-log '^Document window created: ' 30
+wait-idle
+mark
+command solid.parameters
+wait-log '^Parameters dialog opened$'
+focus-dialog '^Parameters( |$)'
+wait-log '^Parameters window opened at 1700,100 size 1100x600 [(]kept[)], wholly on a screen; dragged column widths: name [0-9]+$'
+wait-idle
+mark
+button '^OK$'
+focus-main
+expect-dialog-gone '^Parameters( |$)'
+wait-log '^Parameters window closed at 1700,100 size 1100x600; '
+expect-never 'TestDriver: FAIL'

@@ -1,0 +1,95 @@
+# SPDX-License-Identifier: MIT
+# Edit Named View… (mitcad#5476, Cloud report #2111), the first part of the
+# shared input scripts of tools/ui-named-view-angles-test.sh (Linux) and
+# tools/ui-windows-named-view-angles-test.ps1 (Windows; mitcad#5507), on
+# the 60 x 40 x 20 mm block the harness makes (views.mitcad in
+# MITCAD_TEST_WORK) with a named view Detail that looks at the front:
+#   1. A named view's Browser menu has Edit Named View… after Update with
+#      Current View; it opens the panel with Pitch, Yaw and Roll read from
+#      the view (0, 0, 0 for the front), and the 3D view shows the view.
+#      Pitch 20, Yaw -30 previews the view from the front right above; OK
+#      changes the named view (one undo step, Change Named View Detail);
+#      Show View then turns the view there.
+#   2. Opened again, the panel reads 20, -30, 0; a Roll typed and Cancel
+#      (Esc) put back the view shown before the panel, the named view
+#      unchanged.
+#   3. Undo gives the front again; the angles typed again and saved (the
+#      harness then reads the file). named-view-angles-reopen.mitcad-ui
+#      goes on with the design opened again.
+# The view Detail as Pitch 20, Yaw -30, Roll 0 gives it: the camera looks
+# along (-0.470, 0.814, -0.342), up (-0.171, 0.296, 0.940).
+set TURNED 'Camera direction -0[.]47 0[.]814 -0[.]342 up -0[.]171 0[.]296 0[.]94 '
+expect-ever 'Opened .*views[.]mitcad' 60
+wait-idle 600
+expect-ever 'Camera direction -0[.]577 0[.]577 -0[.]577 ' 30
+expect-ever '^Browser Root/Named Views at ' 30
+click-logged '^Browser Root/Named Views at '
+focus-widget modelBrowserTree
+key Right
+expect-ever '^Browser Root/Named Views/Detail at ' 20
+
+# --- 1. Edit Named View…: Pitch 20, Yaw -30.
+mark
+context-menu-logged '^Browser Root/Named Views/Detail at ' keep-open
+wait-log '^Context menu: Show View [|] Update with Current View [|] Edit Named View(…|[.][.][.]) [|] Rename [|] Delete' 10
+popup 'Edit Named View…'
+wait-log '^Editing named view Detail with Edit Named View' 10
+wait-log '^Edit Named View Detail: pitch 0, yaw 0, roll 0$' 10
+wait-log 'Camera direction 0 1 0 up 0 0 1 ' 10
+mark
+type-in '^Panel Edit Named View input pitch at ' '20'
+type-in '^Panel Edit Named View input yaw at ' '-30'
+wait-log ${TURNED} 10
+key Return
+wait-log '^Changed named view Detail: pitch 20, yaw -30, roll 0$' 10
+wait-log 'Done Edit Named View' 10
+wait-idle
+mark
+command view.top
+wait-log 'Camera direction 0 0 -1 up 0 1 0 ' 10
+mark
+dblclick-logged '^Browser Root/Named Views/Detail at '
+wait-log ${TURNED} 10
+
+# --- 2. Opened again, Cancel.
+mark
+command view.top
+wait-log 'Camera direction 0 0 -1 up 0 1 0 ' 10
+mark
+context-menu-logged '^Browser Root/Named Views/Detail at ' 'Edit Named View…'
+wait-log '^Editing named view Detail with Edit Named View' 10
+wait-log '^Edit Named View Detail: pitch 20, yaw -30, roll 0$' 10
+wait-log ${TURNED} 10
+mark
+type-in '^Panel Edit Named View input roll at ' '45'
+wait-log 'Camera direction -0[.]47 0[.]814 -0[.]342 up ' 10
+mark
+key Escape
+wait-log '^Edit Named View: the view before it restored$' 10
+wait-log 'Camera direction 0 0 -1 up 0 1 0 ' 10
+wait-idle
+expect-no-log 'Changed named view Detail: pitch 20, yaw -30, roll 45'
+
+# --- 3. Undo, the angles again, saved.
+mark
+key ctrl+z
+wait-log 'Undo: Change Named View Detail' 10
+wait-idle
+mark
+dblclick-logged '^Browser Root/Named Views/Detail at '
+wait-log 'Camera direction 0 1 0 up 0 0 1 ' 10
+mark
+context-menu-logged '^Browser Root/Named Views/Detail at ' 'Edit Named View…'
+wait-log '^Edit Named View Detail: pitch 0, yaw 0, roll 0$' 10
+type-in '^Panel Edit Named View input pitch at ' '20'
+type-in '^Panel Edit Named View input yaw at ' '-30'
+wait-log ${TURNED} 10
+key Return
+wait-log '^Changed named view Detail: pitch 20, yaw -30, roll 0$' 10
+wait-log 'Done Edit Named View' 10
+wait-idle
+mark
+key ctrl+s
+wait-log 'Saved .*views[.]mitcad' 30
+wait-idle
+expect-never 'Recompute failed|OCCT view event failed'

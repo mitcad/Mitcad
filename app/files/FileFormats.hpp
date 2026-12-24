@@ -24,6 +24,7 @@ enum class FileKind {
   Gltf,    // .glb, .gltf: mesh bodies, the node tree as components (mitcad#1826)
   Board,   // .kicad_pcb: a circuit board linked with its components (mitcad#2648)
   Sldprt,  // .sldprt, .sldasm: a new document with the part's bodies or the assembly's components (mitcad#2929)
+  Xt,      // .x_t, .x_b: a new document with the XT file's bodies or its assembly's components (mitcad#5979)
 };
 
 FileKind fileKind(const QString& path);

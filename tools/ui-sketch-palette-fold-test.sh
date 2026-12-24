@@ -1,25 +1,35 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
-# check-all sources: app/sketch/SketchPalette.cpp app/sketch/SketchPalette.hpp app/sketch/PaletteSections.cpp
+# check-all sources: app/sketch/SketchPalette.cpp app/sketch/SketchPalette.hpp app/sketch/PaletteSections.cpp app/sketch/SketchController.cpp
 # check-all sources: app/sketch/PaletteSections.hpp app/MainWindow.cpp app/framework/FloatingLayout.cpp
 # check-all sources: core/sketch tools/cli
 # The Sketch Palette's folding section headings in the Floating layout
 # (mitcad#5526), through the real UI, in the window size of the report
 # (1480 x 766), where the Command card starts below the orientation cube
 # and its palette scrolls (mitcad#2872):
-#   - The sketch opens: Settings, Create, Modify and Constraints have their
+#   - The sketch opens: Settings, Show, Snap to (mitcad#5804), Create, Modify
+#     and Constraints have their
 #     headings, all shown (the lower ones may be scrolled out of sight);
 #     the card's height, whether the palette scrolls and how many tools
 #     are in sight are logged.
 #   - A click on Settings' heading folds it: its rows are out of sight,
-#     the card is no taller than before, Create's heading comes into sight
-#     and more tools (Create, Modify, Constraints) are in sight than
-#     before; where the folded palette fits its view, every tool is. A
-#     second click unfolds it, a third folds it again.
-#   - Finished and edited again (the next sketch): Settings is still folded;
-#     after a restart too. Unfolded at the end, as at first.
+#     the card is no taller than before. Show and Snap to, between Settings
+#     and Create, are folded too: Create's heading comes into sight and
+#     more tools (Create, Modify, Constraints) are in sight than before;
+#     where the folded palette fits its view, every tool is. A second
+#     click on Settings unfolds it, a third folds it again.
+#   - Finished and edited again (the next sketch): Settings, Show and Snap
+#     to are still folded; after a restart too. Unfolded then (Snap to,
+#     Show, Settings), as at first.
 #   - Finish Sketch and Cancel Sketch stay below the palette's view, 12 px
 #     apart.
+#   - Show and Snap to (mitcad#5804), each a section of its own between
+#     Settings and Create, open at first: Show's heading below Settings',
+#     Snap to's below Show's; Show folded, its boxes (Dimensions, Bodies,
+#     Above Sketch) are out of sight and Snap to's Grid still has a place;
+#     Snap to folded, Grid is out of sight; each kept folded in the next
+#     sketch (its own setting: sketchPalette/folded/show, …/snapTo), and
+#     unfolded again. No palette row is cut.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-sketch-palette-fold-test.sh
@@ -150,7 +160,7 @@ ui_step "click the Settings heading"     ui_click_logged "Palette heading Settin
 ui_expect_new "Palette section Settings folded" "Settings folds"
 ui_sync
 expect_heading Settings folded "the Settings heading is folded"
-ui_expect_new "Palette paletteGrid out of sight" "Settings' rows are out of sight"
+ui_expect_new "Palette paletteConstruction out of sight" "Settings' rows are out of sight"
 palette_fit "Settings folded"
 ui_sync
 folded_height=$(card_height)
@@ -158,14 +168,29 @@ echo "     Command card height $folded_height, Settings folded: the palette $FIT
 [ "$folded_height" -le "$open_height" ] ||
   ui_fail "the card grew when Settings folded ($open_height -> $folded_height)"
 echo "ok   the card is no taller with Settings folded"
-# The fold moves the tools up: Create's heading follows Settings' folded
-# one in sight, and more tool buttons are in sight than before the fold.
-expect_heading Create shown "Create's heading is in sight below the folded Settings"
+# Show and Snap to (mitcad#5804) sit between Settings and Create: their
+# headings come next in sight, and folded too, the options are out of the
+# way.
+ui_mark
+ui_step "click the Show heading"         ui_click_logged "Palette heading Show"
+ui_expect_new "Palette section Show folded" "Show folds"
+ui_sync
+ui_mark
+ui_step "click the Snap to heading"      ui_click_logged "Palette heading Snap to"
+ui_expect_new "Palette section Snap to folded" "Snap to folds"
+ui_sync
+expect_heading Show folded "the Show heading is folded, in sight"
+expect_heading "Snap to" folded "the Snap to heading is folded, in sight"
+palette_fit "the option sections folded"
+# The folds move the tools up: Create's heading follows Snap to's folded
+# one in sight, and more tool buttons are in sight than with the option
+# sections shown.
+expect_heading Create shown "Create's heading is in sight below the folded option sections"
 folded_tools=$(tools_in_sight)
-echo "     tools in sight: $open_tools with Settings shown, $folded_tools with Settings folded"
+echo "     tools in sight: $open_tools with the option sections shown, $folded_tools with them folded"
 [ "$folded_tools" -gt "$open_tools" ] ||
-  ui_fail "folding Settings brought no more tools into sight ($open_tools -> $folded_tools)"
-echo "ok   folding Settings brings more tools into sight"
+  ui_fail "folding the option sections brought no more tools into sight ($open_tools -> $folded_tools)"
+echo "ok   folding the option sections brings more tools into sight"
 # Where the folded palette's height fits the room under the cube, every
 # tool shows without the scroll bar; in a shorter room the lowest still
 # scroll (logged above with the palette's fit).
@@ -198,6 +223,8 @@ ui_step "finish the sketch"              ui_click_logged "Palette Finish Sketch"
 ui_expect_new "Sketch finished" "the sketch is finished"
 open_sketch "the next sketch"
 expect_heading Settings folded "Settings is still folded in the next sketch"
+expect_heading Show folded "Show is still folded in the next sketch"
+expect_heading "Snap to" folded "Snap to is still folded in the next sketch"
 expect_heading Create shown "Create is still shown"
 ui_expect_log "Sketch footer palette gap 12" "Finish Sketch and Cancel Sketch keep 12 px apart"
 
@@ -207,10 +234,78 @@ ui_start_app --chrome=floating --open "$FILE"
 window_1480
 open_sketch "after a restart"
 expect_heading Settings folded "Settings is still folded after a restart"
+expect_heading Show folded "Show is still folded after a restart"
+expect_heading "Snap to" folded "Snap to is still folded after a restart"
+# Unfolded from the bottom up, so that each heading stays where it was
+# logged: Snap to, Show, then Settings.
+ui_mark
+ui_step "click the Snap to heading"      ui_click_logged "Palette heading Snap to"
+ui_expect_new "Palette section Snap to shown" "Snap to unfolds after the restart"
+ui_sync
+ui_mark
+ui_step "click the Show heading"         ui_click_logged "Palette heading Show"
+ui_expect_new "Palette section Show shown" "Show unfolds after the restart"
+ui_sync
 ui_mark
 ui_step "click the Settings heading"     ui_click_logged "Palette heading Settings"
 ui_expect_new "Palette section Settings shown" "Settings unfolds after the restart"
 ui_sync
 expect_heading Settings shown "Settings is shown again"
+
+echo "--- Show and Snap to (mitcad#5804)"
+ui_mark
+ui_step "the window 1480 x 960"          xdotool windowsize "$UI_WINDOW" $((1480 * UI_SCALE)) $((960 * UI_SCALE))
+ui_expect_new "Floating cards: window 1480x960" "a taller window, so that the option sections are in sight"
+ui_sync
+ui_mark
+ui_step "click the Settings heading"     ui_click_logged "Palette heading Settings"
+ui_expect_new "Palette section Settings folded" "Settings folds"
+ui_mark
+ui_step "click the Settings heading"     ui_click_logged "Palette heading Settings"
+ui_expect_new "Palette section Settings shown" "and unfolds: the places are logged again"
+expect_heading Show shown "Show has a folding heading, shown at first"
+expect_heading "Snap to" shown "Snap to has a folding heading, shown at first"
+settings_y=$(ui_logged_at "Palette heading Settings" | cut -d' ' -f2)
+show_y=$(ui_logged_at "Palette heading Show" | cut -d' ' -f2)
+snap_y=$(ui_logged_at "Palette heading Snap to" | cut -d' ' -f2)
+echo "     headings at y: Settings $settings_y, Show $show_y, Snap to $snap_y"
+[ "$settings_y" -lt "$show_y" ] && [ "$show_y" -lt "$snap_y" ] ||
+  ui_fail "not Settings, Show, then Snap to from the top"
+echo "ok   Settings, Show, then Snap to"
+ui_expect_new "Palette rows cut: none" "no palette row is cut"
+for box in paletteDimensions paletteAxes paletteConstraints palettePoints paletteProfiles paletteOpenEnds \
+           paletteShowUnconstrained paletteShowBodies paletteShowAbove paletteGrid paletteExtensions paletteAlignment; do
+  ui_expect_new "Palette $box at " "$box has a place"
+done
+ui_mark
+ui_step "click the Show heading"         ui_click_logged "Palette heading Show"
+ui_expect_new "Palette section Show folded" "Show folds"
+ui_sync
+for box in paletteDimensions paletteShowBodies paletteShowAbove; do
+  ui_expect_new "Palette $box out of sight" "$box is folded away with Show"
+done
+ui_expect_new "Palette paletteGrid at " "Snap to's Grid still has a place"
+expect_heading Show folded "the Show heading is folded"
+ui_mark
+ui_step "click the Snap to heading"      ui_click_logged "Palette heading Snap to"
+ui_expect_new "Palette section Snap to folded" "Snap to folds"
+ui_sync
+ui_expect_new "Palette paletteGrid out of sight" "Grid is folded away with Snap to"
+ui_mark
+ui_step "finish the sketch"              ui_click_logged "Palette Finish Sketch"
+ui_expect_new "Sketch finished" "the sketch is finished"
+open_sketch "the next sketch"
+expect_heading Show folded "Show is still folded in the next sketch"
+expect_heading "Snap to" folded "Snap to is still folded in the next sketch"
+expect_heading Settings shown "Settings is still shown"
+ui_mark
+ui_step "click the Show heading"         ui_click_logged "Palette heading Show"
+ui_expect_new "Palette section Show shown" "Show unfolds"
+ui_mark
+ui_step "click the Snap to heading"      ui_click_logged "Palette heading Snap to"
+ui_expect_new "Palette section Snap to shown" "Snap to unfolds"
+ui_sync
+ui_expect_new "Palette paletteShowBodies at " "Bodies has a place again"
+ui_expect_new "Palette paletteGrid at " "Grid has a place again"
 
 ui_finish "UI Sketch Palette folding headings"

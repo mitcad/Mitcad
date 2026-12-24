@@ -122,7 +122,7 @@ impl PartBodies {
 fn not_read(data: &[u8], why: &str) -> String {
     match mitcad_xt::read::header(data).ok().and_then(|h| h.version) {
         Some(v) if !mitcad_xt::schema::version_checked(v) => format!(
-            "the stored body could not be read: XT data of modeller version {}, which this import does not read",
+            "the stored body could not be read: XT data of modeler version {}, which this import does not read",
             mitcad_xt::schema::major_version(v)
         ),
         _ => format!("the stored body could not be read: {why}"),
@@ -520,7 +520,7 @@ mod tests {
         assert_eq!(
             warnings(cut(testdata::version_17_cube(0.01, true))),
             vec![
-                "the stored body could not be read: XT data of modeller version 17, which this \
+                "the stored body could not be read: XT data of modeler version 17, which this \
                  import does not read"
                     .to_owned()
             ]

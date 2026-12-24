@@ -1,0 +1,65 @@
+# SPDX-License-Identifier: MIT
+# Unfold and Refold of chosen arcs of a contour roll (mitcad#5722, GitHub
+# #1793; app/COMMANDS.md "Unfold of chosen arcs of a contour roll"), on
+# sheet-contour-roll-unfold.json (the U channel F4 rolled along a line, an
+# arc and a line; its arcs: the section's two bends, slots 0 and 1, then
+# the path's arc, slot 2):
+#   1. Unfold: a face of the roll as the Fixed Face, a face of one of the
+#      section's bends picked in Bends (the model names the arc it lies
+#      on); OK adds Unfold1 (F5) with that arc, which the roll's chart holds
+#      open while the roll stays rolled.
+#   2. Refold: the newest Unfold chosen; OK adds Refold1 (F6), and no arc
+#      of the roll is open any more.
+# Run by tools/ui-sheet-contour-roll-arcs-test.sh (Linux).
+expect-ever 'View area'
+wait-idle
+command view.iso
+wait-idle
+command view.fit
+wait-idle 30
+
+# 1. Unfold of a bend of the roll's section.
+mark
+command sheet.unfold
+wait-log '^Command Unfold started' 30
+wait-idle
+mark
+click-logged '^Panel Unfold input stationary at [0-9]+,[0-9]+$'
+wait-log '^Pick places:' 30
+wait-idle
+click-pick 'face F4[.]b0/F4:side[(]c([1-5]|[7-9]|1[01])[)]'
+wait-log '^Unfold Fixed Face: 1 face' 30
+wait-idle 60
+mark
+click-logged '^Panel Unfold input bends at [0-9]+,[0-9]+$'
+wait-log '^Pick places:' 30
+wait-idle
+click-pick 'face F4[.]b0/F4:side[(]c(2|4|8|10)[)]'
+wait-log '^Unfold Bends: 1 face' 30
+wait-log '^Preview Unfold: ok' 60
+wait-idle 60
+mark
+button '^OK$'
+wait-log '^Added Unfold as F5$' 60
+wait-idle 60
+expect-never 'Failed features: [^n]'
+expect-model-text '{"query":"feature","uid":"F5"}' 'def.bends.0.feature' '^F4$'
+expect-model-text '{"query":"feature","uid":"F5"}' 'def.bends.0.slot' '^[01]$'
+expect-model-text '{"query":"sheet_state","body":"F4.b0"}' 'status' '^valid$'
+expect-model-text '{"query":"sheet_state","body":"F4.b0"}' 'charts.0.embedding.type' '^rolled$'
+expect-model-text '{"query":"sheet_state","body":"F4.b0"}' 'charts.0.embedding.opened.0' '^[01]$'
+
+# 2. Refold of that Unfold.
+mark
+command sheet.refold
+wait-log '^Command Refold started' 30
+wait-idle
+mark
+button '^OK$'
+wait-log '^Added Refold as F6$' 60
+wait-idle 60
+expect-never 'Failed features: [^n]'
+expect-model-text '{"query":"sheet_state","body":"F4.b0"}' 'status' '^valid$'
+expect-model-text '{"query":"sheet_state","body":"F4.b0"}' 'charts.0.embedding.type' '^rolled$'
+expect-model-text '{"query":"sheet_state","body":"F4.b0"}' 'charts.0.embedding.opened' '^null$'
+expect-never 'TestDriver: FAIL'

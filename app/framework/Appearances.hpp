@@ -49,10 +49,15 @@ struct AppearanceMap {
   // (mitcad#4093, the model's `amount`); kDefaultDisplacementAmount when
   // it has none. The displacement map only.
   double amount = 0.5;
+  // Whether the views draw it. Not the height image of a set of a texture
+  // source that has a normal map too (mitcad#6169): the normal map is the
+  // same relief, which would show twice. It is for Print Appearance.
+  bool drawn = true;
 
   bool operator==(const AppearanceMap& o) const {
     return present == o.present && path == o.path && embedded == o.embedded && imageSha256 == o.imageSha256 &&
-           file == o.file && channel == o.channel && factor == o.factor && amount == o.amount;
+           file == o.file && channel == o.channel && factor == o.factor && amount == o.amount &&
+           drawn == o.drawn;
   }
   bool operator!=(const AppearanceMap& o) const { return !(*this == o); }
 };

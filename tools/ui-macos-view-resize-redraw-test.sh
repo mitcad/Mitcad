@@ -24,7 +24,6 @@ if [ "$#" != 2 ]; then
 fi
 ui_init "$1" "$2"
 UI_TIMEOUT=180
-export MITCAD_TEST_STEP_MS=100
 
 for layout in floating docked; do
   echo "--- $layout: the view drawn again after each resize"

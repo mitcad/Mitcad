@@ -549,6 +549,7 @@ box	feature	solid-features	solid-features	prose	Envelope
 box	feature	solid-features	drawing-views	prose	Hidden views and annotations, and the sheets' contents (mitcad#2620)
 box	feature	solid-features	app-and-agents	prose	Trace Image (mitcad#2674)
 box	feature	solid-features	holes-machine-elements	prose	Gear Drive: housing, lists, edit in place and the worm drive (mitcad#2827)
+build_clashes	query	build	build	example	A connector's fasteners keep clear of each other
 build_connect	command	build	build	prose	BUILD: a connector's fasteners in its holes (mitcad#3653)
 build_connect	command	build	build	example	A connector's side and slot: Flip and Slot (mitcad#3654)
 build_connect	command	build	build	row	Commands
@@ -597,6 +598,7 @@ build_edit	command	build	build	prose	BUILD: drags and travel limits (mitcad#2088
 build_edit	command	build	build	prose	BUILD: profiles in parallel (mitcad#2201)
 build_edit	command	build	build	prose	BUILD: carriages that move together (mitcad#2274)
 build_edit	command	build	build	prose	Panels in the cut list and wood grain
+build_edit	command	build	build	example	A connector's fasteners taken off and put in again
 build_end_cap	command	build	build	example	End caps
 build_end_caps	query	build	build	prose	End caps
 build_end_meets	query	build	build	prose	Commands

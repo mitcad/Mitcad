@@ -16,7 +16,7 @@ use serde_json::{Value, json};
 use super::{Document, ModelError, SetupFrame, invalid};
 use crate::cam::nest::{CamNest, NestSheetRef};
 use crate::cam::outline::WorkFrame;
-use crate::cam::{CamInput, CamSetup, MAX_SETUPS, RestSource, SetupRef, Stock, Wcs, WcsOrigin};
+use crate::cam::{CamInput, CamSetup, MAX_SETUPS, SetupRef, Stock, Wcs, WcsOrigin};
 use crate::ids::BodyUid;
 use crate::kernel::Kernel;
 use crate::transform::Transform;
@@ -257,11 +257,7 @@ impl<K: Kernel> Document<K> {
                         op.generated = None;
                     }
                     for op in &mut setup.operations {
-                        if let crate::cam::OperationKind::Rest {
-                            source: RestSource::Operation { operation },
-                            ..
-                        } = &mut op.kind
-                        {
+                        if let Some(operation) = op.kind.followed_operation_mut() {
                             *operation = operation.and_then(|old| {
                                 renamed.iter().find(|(o, _)| *o == old).map(|(_, n)| *n)
                             });

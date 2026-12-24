@@ -24,9 +24,38 @@
 #       more room.
 #   ui_language_part CODE
 #       A language's test: MitCad with --language CODE runs
-#       language-<CODE>.mitcad-ui, then ui_language_floating CODE.
+#       language-<CODE>.mitcad-ui, then ui_language_floating CODE. A script
+#       marked "# Layouts: Floating" (mitcad#5990) checks only what the
+#       language's texts decide (the tabs' captions, the command search, the
+#       language choice, a model message): one start, in the Floating
+#       layout with the labels under the icons (the default layout, where
+#       captions have the least room), in place of two starts of the same
+#       steps. The first start also makes the language's start checks
+#       (ui_language_start_run).
+#   ui_language_start_run NAME CODE SCRIPT [ARGUMENTS...]
+#       The language's start checks (mitcad#6038, in place of a start
+#       test of its own, mitcad#2793, which started MitCad once more only
+#       for them; removed in mitcad#6092): the
+#       start ui_language_run NAME makes with --language CODE runs
+#       tools/ui-scripts/language-start.mitcad-ui first (every menu of the
+#       window filled as when it opens, Qt's own file dialog opened and
+#       closed again) and SCRIPT's steps after it, with
+#       MITCAD_LOG_UNTRANSLATED=1. The application's log up to SCRIPT's
+#       first step (its start, the menus and the file dialog) is checked
+#       as the start test checked it (ui_check_language_start,
+#       tools/ui-language-start-log.sh): MitCad started in the language,
+#       Qt's catalogue of the language loaded, no text of MitCad's the
+#       menus show untranslated or found only without its context (notes
+#       with MITCAD_UNTRANSLATED_ALLOWED=1, an integration branch's
+#       bundle), Qt's file dialog's labels translated.
+#
+# The driver's pacing (mitcad#5990): a 10 ms tick and a 60 ms settle after
+# an input in place of the 100 ms tick and the 250 ms settle these runs had
+# (the chat test's pacing, mitcad#5330, is 10 and 50): the steps wait for
+# the app's own signals (wait-idle, wait-log, expects).
 
-export MITCAD_TEST_STEP_MS=100
+export MITCAD_TEST_STEP_MS=10
+export MITCAD_TEST_SETTLE_MS=60
 export MITCAD_TEST_PREFERENCES_DONE=Escape # closes the Preferences dialog unchanged
 UI_LANGUAGE_CONF=$XDG_CONFIG_HOME/Mitcad/Mitcad.conf
 
@@ -34,20 +63,49 @@ ui_language_run() {
   local name=$1 script=$2 dir
   shift 2
   dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-  export MITCAD_TEST_INPUT=$dir/ui-scripts/$script.mitcad-ui
+  # A script by its name in tools/ui-scripts/, or a file by its path (the
+  # steps ui_language_start_run puts together).
+  case $script in
+  */*) export MITCAD_TEST_INPUT=$script ;;
+  *) export MITCAD_TEST_INPUT=$dir/ui-scripts/$script.mitcad-ui ;;
+  esac
   [ -f "$MITCAD_TEST_INPUT" ] || ui_fail "$name: no language smoke-test script at $MITCAD_TEST_INPUT"
   echo "--- $name"
   ui_start_app --ui=qt --no-mcp "$@"
-  for _ in $(seq 1 600); do
+  for _ in $(seq 1 2400); do
     kill -0 "$UI_RUNNER" 2> /dev/null || break
-    sleep 0.2
+    sleep 0.05
   done
   kill -0 "$UI_RUNNER" 2> /dev/null && ui_fail "$name: the language driver timed out"
   wait "$UI_RUNNER" ||
     ui_fail "$name: the language driver failed: $(grep -E 'TestDriver|Language:' "$UI_LOG" | tail -8)"
   UI_RUNNER=""
-  ui_expect_log 'TestDriver: done' "$name: the steps of $script"
+  ui_expect_log 'TestDriver: done' "$name: the steps of ${script##*/}"
   grep -E '^Language: |^Preferences: language ' "$UI_LOG" | sed 's/^/     /'
+}
+
+ui_language_start_run() {
+  local name=$1 code=$2 script=$3 dir start steps last part
+  shift 3
+  dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+  . "$dir/ui-language-start-log.sh"
+  start=$dir/ui-scripts/language-start.mitcad-ui
+  [ -f "$dir/ui-scripts/$script.mitcad-ui" ] ||
+    ui_fail "$name: no language smoke-test script at $dir/ui-scripts/$script.mitcad-ui"
+  steps=$UI_CACHE/$script-with-start.mitcad-ui
+  part=$UI_CACHE/$script-start.log
+  { cat "$start" && echo && cat "$dir/ui-scripts/$script.mitcad-ui"; } > "$steps" ||
+    ui_fail "$name: the start's steps and $script's could not be put together in $steps"
+  # The driver logs each step as "TestDriver: line <n>: ..."; the lines of
+  # the language's own script come after the start's and the empty line.
+  last=$(($(wc -l < "$start") + 1))
+  export MITCAD_LOG_UNTRANSLATED=1
+  ui_language_run "$name" "$steps" "$@"
+  unset MITCAD_LOG_UNTRANSLATED
+  awk -v last="$last" '/^TestDriver: line [0-9]+: / { split($3, at, ":"); if (at[1] + 0 > last) exit } { print }' \
+    "$UI_LOG" > "$part"
+  grep -q '^TestDriver: line ' "$part" || ui_fail "$code: the start's steps did not run"
+  ui_check_language_start "$code" "$part" || ui_fail "$code: language start checks failed"
 }
 
 ui_language_floating() {
@@ -65,7 +123,15 @@ ui_language_part() {
   ui_start_display
   # The scripts expect the language as --language chose it.
   export MITCAD_TEST_LANGUAGE_REASON=--language
-  ui_language_run "$code" "language-$code" "--language=$code"
+  if grep -q '^# Layouts: Floating$' "$(dirname "${BASH_SOURCE[0]}")/ui-scripts/language-$code.mitcad-ui" 2> /dev/null; then
+    mkdir -p "$(dirname "$UI_LANGUAGE_CONF")"
+    printf '[appearance]\nribbonLabels=labels\n' > "$UI_LANGUAGE_CONF"
+    ui_language_start_run "$code" "$code" "language-$code" "--language=$code" --chrome=floating
+    echo "ok   $code: translated tabs, command search and model message, in the Floating layout with labels under the icons"
+    ui_finish "$code: UI language test"
+    return
+  fi
+  ui_language_start_run "$code" "$code" "language-$code" "--language=$code"
   echo "ok   $code: translated tabs, command search and model message"
   ui_language_floating "$code"
   ui_finish "$code: UI language test"

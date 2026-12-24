@@ -5,6 +5,7 @@
 
 #include <cmath>
 #include <optional>
+#include <vector>
 
 #include <QJsonArray>
 #include <QJsonObject>
@@ -62,8 +63,21 @@ inline QString pointNear(const SketchModel& model, const QJsonObject& result, co
 // tangentArc: LineArcs.hpp.
 // The arc from `a` through `m` to `b`.
 std::optional<Curve2> arcThrough(const V2& a, const V2& m, const V2& b);
-// The direction a curve leaves its end point `point` with (outwards).
+// A curve that ends at a point and the direction it leaves the point with
+// (outwards: the way it would go on past it).
+struct LeavingCurve {
+  QString curve;
+  V2 direction;
+};
+// The open curves (not the sketch's axes) that end at `point`, in the
+// sketch's order; construction ones only with `construction`.
+std::vector<LeavingCurve> leavingCurves(const SketchModel& model, const QString& point, bool construction = true);
+// The direction a curve leaves its end point `point` with (outwards), and
+// the curve in `curve`. Where several curves end there (mitcad#6010), the
+// one leaving nearest the way to `toward` (nearestLeaving, as the model's
+// `sketch.arc` chooses), else the first.
 std::optional<V2> leavingDirection(const SketchModel& model, const QString& point,
-                                   QString* curve = nullptr);
+                                   QString* curve = nullptr, const std::optional<V2>& toward = std::nullopt,
+                                   bool construction = true);
 
 } // namespace mitcad::sketch

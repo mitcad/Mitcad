@@ -1,0 +1,54 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "Trace on the geometry kernel: an 80 x 60 x 10 plate with a 3 mm wide slot 4 deep from (10, 50) to (70, 50) (F2), and on its top the sketch F4 with an open line from (10, 10) to (70, 10) (c1) and a circle of 20 mm round (30, 30) (c4)."},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": {"type": "origin", "plane": "xy"},
+    "corner": [0, 0], "length": 80, "width": 60, "height": 10, "operation": "new_body"}},
+  {"cmd": "add_feature", "def": {"type": "box",
+    "plane": {"type": "fixed", "origin": [0, 0, 6], "normal": [0, 0, 1], "x_axis": [1, 0, 0]},
+    "corner": [10, 48.5], "length": 60, "width": 3, "height": 5, "operation": "cut", "participants": ["F1.b0"]}},
+  {"expect": {"body": "F1.b0", "volume": 47280}},
+  {"cmd": "add_feature", "def": {"type": "construction_plane", "definition": {"type": "offset", "plane": "xy", "distance": 10}}},
+  {"cmd": "sketch.create", "plane": "F3"},
+  {"cmd": "sketch.add_line", "sketch": "F4", "start": [10, 10], "end": [70, 10]},
+  {"cmd": "sketch.add_circle", "sketch": "F4", "center": [30, 30], "diameter": 20},
+  {"cmd": "cam_machine_put", "machine": {
+    "id": "router",
+    "machine": {
+      "name": "Bench router",
+      "controller": "grbl",
+      "travel": {"min": [0, 0, -120], "max": [600, 400, 0]},
+      "spindle": {"min_rpm": 8000, "max_rpm": 24000, "spin_up_seconds": 2, "nose_diameter": 50, "nose_length": 80},
+      "max_feed": 5000,
+      "rapid_feed": 6000,
+      "tool_changer": {"kind": "manual"}
+    },
+    "tools": {"tools": [
+      {"number": 1, "name": "3 mm flat end mill", "shape": {"kind": "flat"}, "diameter": 3,
+       "flute_length": 12, "length": 25, "cutting": {"spindle_rpm": 18000, "feed": 800, "plunge_feed": 200}},
+      {"number": 2, "name": "90 deg engraver", "shape": {"kind": "engraver", "angle": 90, "tip_diameter": 0.2}, "diameter": 6,
+       "flute_length": 8, "length": 30, "cutting": {"spindle_rpm": 18000, "feed": 600, "plunge_feed": 200}}
+    ]}
+  }},
+  {"cmd": "cam_setup_add", "setup": {"machine": "router"}},
+
+  {"comment": "The whole sketch with the V-bit, 0.8 mm wide lines: (0.8 - 0.2) / 2 = 0.3 mm deep."},
+  {"cmd": "cam_operation_add", "setup": 1, "operation": {
+    "kind": {"type": "trace", "line_width": 0.8}, "tool": 2, "inputs": [{"kind": "sketch", "sketch": "F4"}]}},
+  {"expect": {"query": {"query": "cam_operation_auto", "setup": 1, "operation": 2},
+    "tolerance": 1e-6,
+    "result": {"values": {"bottom": {"value": -0.3, "source": "lines"},
+                          "trace_line_width": {"value": 0.8, "source": "set"},
+                          "trace_depth": {"value": 0.3, "source": "set"}}}}},
+  {"cmd": "cam_generate", "setup": 1},
+  {"expect": {"query": {"query": "cam_operations", "setup": 1},
+    "result": {"operations": [{"name": "Trace 1", "state": "up_to_date"}]}}},
+  {"expect": {"query": {"query": "cam_simulate", "setup": 1, "result": "remaining", "resolution": 0.25},
+    "tolerance": 1e-6,
+    "result": {"rapid_cuts": [], "lowest": -0.3}}},
+
+  {"comment": "An engraved line with nothing given: 0.2 mm below the part's top."},
+  {"expect": {"query": {"query": "cam_operation_auto", "setup": 1, "changes": {
+      "kind": {"type": "trace"}, "tool": 1, "inputs": [{"kind": "curves", "sketch": "F4", "curves": ["c1"]}]}},
+    "tolerance": 1e-6,
+    "result": {"values": {"bottom": {"value": -0.2, "source": "lines"}}}}}
+]

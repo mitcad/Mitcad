@@ -61,7 +61,13 @@ ShapePtr blend_bevels(const std::string& feature, const Shape& body, const Shape
 // faces tangentially (not rest on an edge). `others`, where given, is the
 // cross-section of the blends of edges `sections` does not name (edges a
 // tangent chain brought in).
+// With `over_walk` a blend whose both ends are conics takes its surface over
+// the walk's own degree and knots, degree 2 across, where that comes within
+// a tenth of the fit of the conics (mitcad#6082: the valleys of tubes, whose
+// Gordon surfaces of 7 x 699 poles made every boolean on them slow); else
+// the Gordon surface, as without it.
 ShapePtr reweight_blends(const std::string& feature, const Shape& body, const Shape& rolled,
-                         const std::map<std::string, BlendSection>& sections, const BlendSection* others = nullptr);
+                         const std::map<std::string, BlendSection>& sections, const BlendSection* others = nullptr,
+                         bool over_walk = false);
 
 } // namespace mitcad::geometry::detail

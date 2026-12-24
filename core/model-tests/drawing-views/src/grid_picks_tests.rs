@@ -8,6 +8,9 @@
 //! (`label_at`) and its letters' (`letter_at`), so that a dragged label or
 //! letter lands its anchor on the grid; a detail's letter beside its
 //! circle is dragged and put back on its own as a section's letters are.
+//! With a `slide` a point stays on the line along it (mitcad#6124): a
+//! section's line's end turned onto an angle, an offset section's end along
+//! its leg and its leg across itself, and the section edited there.
 
 use serde_json::{Value, json};
 
@@ -540,4 +543,107 @@ fn a_details_letter_is_dragged_and_put_back_on_its_own() {
         why.contains("only a section, a detail or an auxiliary view"),
         "{why}"
     );
+}
+
+/// Whether a section's line's corners in the `drawing` query are these.
+fn same_corners(value: &Value, corners: &[[f64; 2]]) -> bool {
+    let got: Vec<[f64; 2]> = value.as_array().unwrap().iter().map(point).collect();
+    got.len() == corners.len() && got.iter().zip(corners).all(|(a, b)| near2(*a, *b))
+}
+
+#[test]
+fn a_point_slides_along_a_direction_to_the_grids_line() {
+    let mut doc = front_view();
+    // Off: as given.
+    let answer = snap_point(&doc, [95.3, 137.4], json!({"slide": [0, 1]}), false);
+    assert_eq!(answer, json!({"at": [95.3, 137.4], "snapped": false}));
+
+    grid_on(&mut doc, 5.0);
+    // Along the sheet's y and x: the other coordinate stays.
+    let answer = snap_point(&doc, [95.3, 137.4], json!({"slide": [0, 1]}), false);
+    assert_eq!(answer["snapped"], true, "{answer}");
+    assert!(near(answer["grid"].as_f64().unwrap(), 5.0), "{answer}");
+    assert!(near2(point(&answer["at"]), [95.3, 135.0]), "{answer}");
+    let at = landed(&doc, [103.9, 117.3], json!({"slide": [-2, 0]}));
+    assert!(near2(at, [105.0, 117.3]), "{at:?}");
+    // On a diagonal through a grid point: the next grid point on it.
+    let at = landed(&doc, [113.6, 123.6], json!({"slide": [1, 1]}));
+    assert!(near2(at, [115.0, 125.0]), "{at:?}");
+    // Through no grid point: x on the grid, on the line still.
+    let at = landed(&doc, [113.6, 122.1], json!({"slide": [1, -1]}));
+    assert!(near2(at, [115.0, 120.7]), "{at:?}");
+    // Steeper than a diagonal: y on the grid.
+    let at = landed(&doc, [100.0, 121.0], json!({"slide": [1, 2]}));
+    assert!(near2(at, [99.5, 120.0]), "{at:?}");
+    // Free (Shift or Alt): as given.
+    let answer = snap_point(&doc, [95.3, 137.4], json!({"slide": [0, 1]}), true);
+    assert_eq!(answer, json!({"at": [95.3, 137.4], "snapped": false}));
+
+    // Refused in words.
+    for (extra, words) in [
+        (json!({"slide": [1, 0], "along": "x"}), "not both"),
+        (json!({"slide": [0, 0]}), "has a length"),
+    ] {
+        let mut wrong = json!({"drawing": "D1", "at": [1, 1]});
+        for (k, v) in extra.as_object().unwrap() {
+            wrong[k] = v.clone();
+        }
+        let why = doc
+            .query(&json!({"query": "drawing_snap", "point": wrong}).to_string())
+            .unwrap_err()
+            .to_string();
+        assert!(why.contains(words), "{why}");
+    }
+}
+
+#[test]
+fn a_sections_line_is_edited_where_the_grid_puts_its_end_and_its_leg() {
+    let mut doc = front_view();
+    grid_on(&mut doc, 5.0);
+    // A straight section off the grid: its end dragged stays upright and
+    // lands on the grid's line across it.
+    let straight = section(&mut doc);
+    let end = landed(&doc, [95.3, 133.8], json!({"slide": [0, 28.8]}));
+    assert!(near2(end, [95.3, 135.0]), "{end:?}");
+    command(
+        &mut doc,
+        json!({"cmd": "edit_drawing_view", "drawing": "D1", "view": straight,
+               "line": [[95.3, 105], end]}),
+    );
+    let corners = view(&doc, straight)["cut_line"]["corners"].clone();
+    assert!(
+        same_corners(&corners, &[[95.3, 105.0], [95.3, 135.0]]),
+        "{corners}"
+    );
+
+    // An offset section: its last end along its leg, that leg across
+    // itself, the jog following.
+    let path = [
+        [82.3, 118.4],
+        [101.6, 118.4],
+        [101.6, 127.2],
+        [119.4, 127.2],
+    ];
+    let offset = command(
+        &mut doc,
+        json!({"cmd": "add_drawing_view", "drawing": "D1", "type": "section", "parent": 1,
+               "path": path, "cut": "offset", "at": [101.3, 220]}),
+    )["view"]
+        .as_u64()
+        .unwrap();
+    let end = landed(&doc, [116.2, 127.2], json!({"slide": [1, 0]}));
+    assert!(near2(end, [115.0, 127.2]), "{end:?}");
+    let middle = landed(
+        &doc,
+        [(101.6 + 115.0) / 2.0, 124.1],
+        json!({"slide": [0, 1]}),
+    );
+    assert!(near2(middle, [108.3, 125.0]), "{middle:?}");
+    let moved = [path[0], path[1], [101.6, middle[1]], [end[0], middle[1]]];
+    command(
+        &mut doc,
+        json!({"cmd": "edit_drawing_view", "drawing": "D1", "view": offset, "path": moved}),
+    );
+    let corners = view(&doc, offset)["cut_line"]["corners"].clone();
+    assert!(same_corners(&corners, &moved), "{corners}");
 }

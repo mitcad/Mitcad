@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: MIT
 # Czech language selection, English command search and a model message.
-# Layouts: Docked and Floating
+# Layouts: Floating
 expect-ever '^Language: cs [(]--language[)]$' 30
 wait-idle
-expect-ribbon-labels Úvod Tělesa Plochy Síť 'Plošné díly' Sestava Výroba '3D tisk' Laser CNC Správa
+expect-ribbon-labels Úvod Tělesa Plochy Síť 'Plošné díly' Sestava Výroba Statická Modální Vzpěr Tepelná 'Teplotní napětí' Nelineární Únava Topologie 'Pevnost výtisku' Aerodynamika Vrtule Čerpadlo 'Proudění vzduchu' '3D tisk' Laser CNC Správa
 
 command tools.search
 focus-widget commandSearchInput

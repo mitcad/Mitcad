@@ -6,6 +6,8 @@
 
 namespace mitcad::eye_swipe {
 
+bool sameGroup(const Group& first, const Group& row) { return first.type == row.type && first.parent == row.parent; }
+
 Pass pass(const Row& row, bool show) {
   // Dimmed rows keep their own click's rules (toggleIsolated,
   // showHiddenParents): a swipe passes them by.
@@ -65,6 +67,8 @@ QString endLine(const QString& first, bool show, const QStringList& set, const Q
   }
   return line;
 }
+
+QString otherGroupLine(const QString& row) { return QStringLiteral("Eye swipe row %1: other group").arg(row); }
 
 QString takenBackLine(const QString& first, int rows) {
   return QStringLiteral("Eye swipe %1: taken back %2").arg(first).arg(rows);

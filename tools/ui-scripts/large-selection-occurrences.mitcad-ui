@@ -1,0 +1,172 @@
+# SPDX-License-Identifier: MIT
+# Window selections over nested repeated components (mitcad#5721, GitHub
+# mitcad/Mitcad#1799), on the scene tools/ui-large-selection-nested-test.sh
+# makes: Asm (Asm:1, O1) in the root, Row (Row:1, O2) in it, Cell (Cell:1,
+# O3) in Row with one 10 mm cube F2.b0; Cell:2 (O4) 30 mm along Y in Row,
+# Row:2 (O5) 60 mm along Y in Asm. Seen from the top (X to the right, Y up)
+# the four cubes stand in a column:
+#   O1/O2/O3 at y 0..10, O1/O2/O4 at y 30..40, O1/O5/O3 at y 60..70,
+#   O1/O5/O4 at y 90..100 (each x 0..10).
+# The windows go from one model point's place to another's, both beside the
+# column (empty space: a drag on a body would drag its component):
+#   W1  x -20..30, y 20..80: holds O1/O2/O4 and O1/O5/O3 whole.
+#   W2  x -20..30, y 35..80: holds O1/O5/O3, crosses O1/O2/O4.
+#   W3  x -20..30, y 5..20: crosses O1/O2/O3.
+# Left to right a window takes what it holds, right to left also what it
+# crosses (docs/user-guide.md, Selection), whether it is dragged up or down.
+# Here the windows from left to right are dragged down the view, the ones
+# from right to left up it; all four directions are
+# window-selection-directions.mitcad-ui's (mitcad#6111). Each occurrence is
+# checked by its path in the "Selected:" line, with the default filters (every kind but
+# bodies: a window keeps its edges), Only Bodies, Only Edges and
+# Unrestricted (a window keeps its bodies). A window that keeps one kind
+# names only the owners of the kinds it tried ("Window pick named: <n> of
+# <m> owner(s), <k> item(s), one kind"). Replacing, adding with Ctrl,
+# clearing with Esc while the highlights are drawn, and the view navigated
+# after a clear: nothing cleared comes back, and the memory stays.
+expect-ever 'View area'
+wait-idle
+command view.top
+command view.fit
+wait-idle
+capture-footprint start
+
+# The default filters: W1 either way keeps the edges of the two cubes it
+# holds, none of the others; W2 from right to left the crossed cube's too.
+mark
+drag-view-points -20,80,5 30,20,5
+wait-log '^Selected: [0-9]+ edges \['
+expect-log '^Selected: [0-9]+ edges .*of F2[.]b0 in O1/O2/O4[];]'
+expect-log '^Selected: [0-9]+ edges .*of F2[.]b0 in O1/O5/O3[];]'
+expect-no-log '^Selected: .*in O1/(O2/O3|O5/O4)[];]'
+expect-log '^Window pick named: [0-9]+ of [0-9]+ owner\(s\), [0-9]+ item\(s\), one kind$'
+mark
+focus-main
+key Escape
+wait-log '^Selected: nothing$'
+mark
+drag-view-points 30,20,5 -20,80,5
+wait-log '^Selected: [0-9]+ edges \['
+expect-log '^Selected: [0-9]+ edges .*of F2[.]b0 in O1/O2/O4[];]'
+expect-log '^Selected: [0-9]+ edges .*of F2[.]b0 in O1/O5/O3[];]'
+expect-no-log '^Selected: .*in O1/(O2/O3|O5/O4)[];]'
+mark
+focus-main
+key Escape
+wait-log '^Selected: nothing$'
+mark
+drag-view-points 30,35,5 -20,80,5
+wait-log '^Selected: [0-9]+ edges \['
+expect-log '^Selected: [0-9]+ edges .*of F2[.]b0 in O1/O2/O4[];]'
+expect-log '^Selected: [0-9]+ edges .*of F2[.]b0 in O1/O5/O3[];]'
+expect-no-log '^Selected: .*in O1/(O2/O3|O5/O4)[];]'
+mark
+focus-main
+key Escape
+wait-log '^Selected: nothing$'
+
+# Only Bodies: W2 from left to right takes the cube it holds, from right to
+# left also the one it crosses.
+mark
+command view.selection_filter_only_bodies
+wait-log '^Selection filters: only Bodies$'
+mark
+drag-view-points -20,80,5 30,35,5
+wait-log '^Selected: 1 body \[body F2[.]b0 in O1/O5/O3\]$'
+expect-selection 1 0
+mark
+focus-main
+key Escape
+wait-log '^Selected: nothing$'
+mark
+drag-view-points 30,35,5 -20,80,5
+wait-log '^Selected: 2 bodies \[body F2[.]b0 in O1/(O2/O4|O5/O3); body F2[.]b0 in O1/(O2/O4|O5/O3)\]$'
+expect-log '^Selected: 2 bodies .*in O1/O2/O4[];]'
+expect-log '^Selected: 2 bodies .*in O1/O5/O3[];]'
+expect-selection 2 0
+# W2 from left to right replaces them (no key) with the cube it holds (a
+# window that selects what is selected already logs no new line, so the
+# replacement selects another set); then W3 from right to left with Ctrl
+# adds the cube it crosses.
+mark
+drag-view-points -20,80,5 30,35,5
+wait-log '^Selected: 1 body \[body F2[.]b0 in O1/O5/O3\]$'
+expect-selection 1 0
+mark
+drag-view-points 30,5,5 -20,20,5 left ctrl
+wait-log '^Selected: 2 bodies \['
+expect-log '^Selected: 2 bodies .*in O1/O2/O3[];]'
+expect-log '^Selected: 2 bodies .*in O1/O5/O3[];]'
+expect-no-log '^Selected: .*in O1/(O2/O4|O5/O4)[];]'
+expect-selection 2 0
+# Esc at once, while the highlights may still be drawn: cleared.
+mark
+focus-main
+key Escape
+wait-log '^Selected: nothing$'
+expect-selection 0 0
+
+# Only Edges: W1 takes edges of the two cubes it holds and none of the
+# others; W2 from right to left the crossed cube's edges too.
+mark
+command view.selection_filter_only_edges
+wait-log '^Selection filters: only Edges$'
+mark
+drag-view-points -20,80,5 30,20,5
+wait-log '^Selected: [0-9]+ edges \['
+expect-log '^Selected: [0-9]+ edges .*of F2[.]b0 in O1/O2/O4[];]'
+expect-log '^Selected: [0-9]+ edges .*of F2[.]b0 in O1/O5/O3[];]'
+expect-no-log '^Selected: .*in O1/(O2/O3|O5/O4)[];]'
+mark
+focus-main
+key Escape
+wait-log '^Selected: nothing$'
+mark
+drag-view-points 30,35,5 -20,80,5
+wait-log '^Selected: [0-9]+ edges \['
+expect-log '^Selected: [0-9]+ edges .*of F2[.]b0 in O1/O2/O4[];]'
+expect-log '^Selected: [0-9]+ edges .*of F2[.]b0 in O1/O5/O3[];]'
+expect-no-log '^Selected: .*in O1/(O2/O3|O5/O4)[];]'
+mark
+focus-main
+key Escape
+wait-log '^Selected: nothing$'
+
+# Unrestricted: a window keeps the bodies, and names only their two
+# owners, not the faces, edges and vertices it also held.
+mark
+command view.selection_filter_unrestricted
+wait-log '^Selection filters: unrestricted$'
+mark
+drag-view-points -20,80,5 30,20,5
+wait-log '^Selected: 2 bodies \[body F2[.]b0 in O1/(O2/O4|O5/O3); body F2[.]b0 in O1/(O2/O4|O5/O3)\]$'
+expect-log '^Selected: 2 bodies .*in O1/O2/O4[];]'
+expect-log '^Selected: 2 bodies .*in O1/O5/O3[];]'
+expect-log '^Window pick named: 2 of [0-9]+ owner\(s\), 2 item\(s\), one kind$'
+mark
+focus-main
+key Escape
+wait-log '^Selected: nothing$'
+mark
+drag-view-points 30,35,5 -20,80,5
+wait-log '^Selected: 2 bodies \[body F2[.]b0 in O1/(O2/O4|O5/O3); body F2[.]b0 in O1/(O2/O4|O5/O3)\]$'
+expect-log '^Window pick named: 2 of [0-9]+ owner\(s\), 2 item\(s\), one kind$'
+mark
+focus-main
+key Escape
+wait-log '^Selected: nothing$'
+
+# Cleared items never come back: the view turned, zoomed and dragged with
+# the middle button, then back to the top and fitted, nothing selected.
+mark
+command view.iso
+wheel-view-point 5,50,5 -2
+drag-view-point 5,50,5 40 0 middle
+command view.top
+command view.fit
+wait-idle
+sleep 500
+expect-no-log '^Selected: [0-9]'
+expect-selection 0 0
+expect-footprint-within start 200
+expect-never 'TestDriver: FAIL|OCCT view event failed'

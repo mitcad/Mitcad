@@ -113,6 +113,10 @@ public:
   // (the layer is); the next load() writes the pins short again where that
   // keeps their groups. Returns how many pins were taken out.
   int clearGroup(LayoutUserLayer* layer, const QString& tab, const QString& group) const;
+  // Whether Reset This Group would change anything (mitcad#6257): a change
+  // of the group in `layer` (LayoutUserLayer::groupChanged) or a pin in it.
+  // The entry's enabled state in every menu that has it.
+  bool groupResettable(const LayoutUserLayer& layer, const QString& tab, const QString& group) const;
 
 private:
   // A pin: the command and the group it is pinned in (empty: the command

@@ -308,8 +308,7 @@ impl<K: Kernel> Document<K> {
         prefix: &[OccurrenceUid],
         uid: OccurrenceUid,
     ) -> Option<crate::transform::Transform> {
-        crate::joints::flexed_step(&self.result.joints.flexed, prefix, uid)
-            .or_else(|| self.placement(uid))
+        crate::joints::flexed_step(self.shown_flexed(), prefix, uid).or_else(|| self.placement(uid))
     }
 
     /// The chain of flexible occurrences, from `occurrence` on, through

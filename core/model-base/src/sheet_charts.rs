@@ -545,13 +545,7 @@ impl SheetEmbedding {
                     .collect(),
                 ..l.clone()
             }),
-            Self::Rolled(r) => Self::Rolled(RolledEmbedding {
-                centre: t.apply_point(r.centre),
-                axis: t.apply_vector(r.axis),
-                radial_start: t.apply_vector(r.radial_start),
-                angular_direction: t.apply_vector(r.angular_direction),
-                ..r.clone()
-            }),
+            Self::Rolled(r) => Self::Rolled(r.transformed(t)),
         }
     }
 }
@@ -750,6 +744,11 @@ pub struct OpenedBend {
     /// same panel so that refolding restores the folded placement exactly.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stationary: Option<PanelId>,
+    /// On a Contour Roll, the point of its blank (chart coordinates) whose
+    /// region `by` held fixed (mitcad#6200); its Refold holds the same
+    /// region. None: the roll's start stayed in place.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stationary_at: Option<[f64; 2]>,
 }
 
 /// A curved panel laid flat by a sheet Unfold of its own, with no bends

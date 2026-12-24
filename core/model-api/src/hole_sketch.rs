@@ -69,6 +69,7 @@ impl<K: Kernel> HoleSketchOps<K> for Document<K> {
                     sketch,
                     points: Vec::new(),
                     all: true,
+                    start: None,
                 };
             }
             let added = doc.add_feature_to(&hole, name, component)?;

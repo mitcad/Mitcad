@@ -46,6 +46,19 @@ mod community_open;
 
 // The scratch folders' guard (mitcad#5025).
 mod scratch_folders;
+// Instructions for AI assistants in a published design (mitcad#5776).
+mod instructions_5776;
+// Settings sync: the catalogue against the application's sources, the
+// merge, and computers on one profile (mitcad#1959).
+mod settings_catalogue;
+mod settings_merge;
+mod settings_sync;
+// Votes on and reports of Community components (mitcad#1962).
+mod library_votes;
+// A trial version's channel (mitcad#5973).
+mod trials;
+// MitCad's libraries for Pro and Enterprise subscribers (mitcad#6093).
+mod subscriber_libraries;
 
 /// Where the tests' scratch folders are made: under the build folder,
 /// never /tmp.
@@ -403,9 +416,27 @@ fn open_fetches_readable_files_and_hides_restricted_ones() {
         "Ben Example"
     );
     assert!(tree["designs"][0]["version"]["time"].is_i64());
+    // Designs untouched since an earlier read are not read again
+    // (mitcad#6128); written long enough ago for their times to tell.
+    let hour_ago = std::time::SystemTime::now() - std::time::Duration::from_secs(3600);
+    for design in ["housing.mitcad", "shaft.mitcad"] {
+        std::fs::File::options()
+            .write(true)
+            .open(root.join(design))
+            .and_then(|file| file.set_modified(hour_ago))
+            .expect("the file's time");
+    }
+    let row = || ok(json!({"cmd": "project_tree", "root": root.to_string_lossy()}));
+    assert_eq!(row()["read"]["files"], 2);
+    let again = row();
+    assert_eq!(again["read"]["files"], 0);
+    assert_eq!(again["designs"][0]["changed"], false);
+    assert_eq!(again["designs"][1]["changed"], false);
     edit(&root, "housing.mitcad", "changed");
-    let changed = ok(json!({"cmd": "project_tree", "root": root.to_string_lossy()}));
+    let changed = row();
     assert_eq!(changed["designs"][0]["changed"], true);
+    assert_eq!(changed["designs"][1]["changed"], false);
+    assert_eq!(changed["read"]["files"], 1);
 }
 
 #[test]

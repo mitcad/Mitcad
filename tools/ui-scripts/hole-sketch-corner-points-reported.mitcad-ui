@@ -1,0 +1,80 @@
+# SPDX-License-Identifier: MIT
+# Hole at the corner points of a finished sketch (mitcad#5963, cloud report
+# #2301) on the reported design, as tools/ui-hole-sketch-corner-points-test.sh
+# opens it when the private test files have it: its first sketch F1 on XY
+# holds a 60 x 60 square of construction lines whose corners (the lines'
+# end points) lie at (+-30, +-30, 0), on the plane of the first body's
+# bottom face. Show sketch points is off (the preference's default). Seen
+# from below, as the report shows it:
+#   1. Hole, Placement By Pick: the corners drawn with their markers while
+#      Place On takes the picks, and a click on a corner takes that sketch
+#      point; Esc.
+#   2. Hole, Placement From Sketch: Sketch Points takes a click on each of
+#      the four corners; Flip (the body lies on the side the sketch's
+#      normal points to); OK adds one Hole of 4 holes; saved.
+expect-ever 'View area'
+wait-idle
+command view.bottom
+wait-idle
+command view.fit
+wait-idle
+
+# 1. By Pick: a click on a corner takes the sketch point.
+mark
+command solid.hole
+expect-log '^Command Hole started'
+wait-log '^Sketch points shown for the input: on$' 30
+wait-idle 30
+expect-sketch-point-markers F1 drawn
+mark
+click-view-point 30,30,0
+wait-log '^Hole Place On: 1 sketch point' 30
+wait-idle 30
+expect-no-log '^Hole Place On: 1 (face|sketch curve)'
+mark
+key Escape
+wait-log '^Command Hole cancelled$' 30
+wait-idle 30
+
+# 2. From Sketch: the four corners in Sketch Points, one Hole of 4 holes.
+mark
+command solid.hole
+expect-log '^Command Hole started'
+wait-idle 30
+qt-choice input_placement 'From Sketch'
+wait-idle 30
+expect-sketch-point-markers F1 drawn
+mark
+click-view-point -30,-30,0
+wait-log '^Hole Sketch Points: 1 sketch point' 30
+wait-idle 30
+mark
+click-view-point 30,-30,0
+wait-log '^Hole Sketch Points: 2 sketch points' 30
+wait-idle 30
+mark
+click-view-point 30,30,0
+wait-log '^Hole Sketch Points: 3 sketch points' 30
+wait-idle 30
+mark
+click-view-point -30,30,0
+wait-log '^Hole Sketch Points: 4 sketch points' 30
+# The sketch's normal (+Z) points away from the body, which rises from the
+# sketch's plane, so the hole along the normal's reverse cuts nothing; Flip
+# turns it into the body.
+wait-log '^Preview Hole: failed: the hole does not cut into any participant body' 60
+wait-idle 30
+mark
+click-logged '^Panel Hole input flip at '
+wait-log '^Hole: Flip = on$' 20
+wait-log '^Preview Hole: ok' 60
+wait-idle 30
+mark
+key Return
+wait-log '^Added 4 hole[(]s[)]' 60
+wait-idle 60
+expect-no-log '^Hole: OK refused'
+mark
+command file.save
+wait-log '^Saved ' 30
+wait-idle

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 """A rounding of the chain where a slanted cylinder meets a loft, on a
-reported design (mitcad#5447, MitCad Cloud reports #2038 and #2094; never
-committed).
+reported design (mitcad#5447 and mitcad#5595, MitCad Cloud reports #2038
+and #2094; never committed).
 
 The designs lie in `cloud-2038/` under MITCAD_MITCAD_REPORTED, found by their
 content ids (the first 8 hex digits of their SHA-256): DESIGNS, the
@@ -12,24 +12,53 @@ reporter rounded: six edges on the first design) by their names, adds a
 constant fillet of them with Tangent Chain on and Rolling Ball corners, and
 asks the fillet's feature:
 
-- built (status ok), or
-- refused in words: the message a person reads holds none of the geometry
-  kernel's raw text (a name of the kernel's own such as
-  "TopoDS_Builder::Add", mitcad#5447's first picture); where it says the
+- where BUILT names the design and the radius: built (status ok or
+  warning), the body still a valid solid (check_geometry), its volume
+  within VOLUME_TOLERANCE mm3 of BUILT's and its faces BUILT's (the
+  rounding is concave: it adds material). On the first design the chain
+  runs on along the edges where the sphere meets the loft, up to two
+  vertices where the sphere and the loft meet at 1.7 degrees and go on
+  tangent; the rounding vanishes there. Before mitcad#5595 the kernel could
+  not end it at those vertices at 1 mm ("the rounding's surface and the
+  face at the end do not intersect": no face there besides the rounding's
+  own two, and the corner cut the rounding with one of its own faces).
+- elsewhere built, or refused in words: the message a person reads holds
+  none of the geometry kernel's raw text (a name of the kernel's own such
+  as "TopoDS_Builder::Add", mitcad#5447's first picture); where it says the
   rounding is wider than a face beside its edge, it paints the edge and the
   face, and where it names several faces also the place of the edge where
-  the rounding reaches past a face's far edge (a point among its places:
-  the narrow faces are looked for with the reach at each place of the edge,
-  not with the largest reach of the whole chain), and at 1 mm
-  it names no more faces than the faces beside the edges the rounding
-  reaches across there (before mitcad#5447 a spot where the cylinder runs
-  nearly tangent into the loft made every face beside the chain narrow:
-  "(and 11 more such faces)").
+  the rounding reaches past a face's far edge (a point among its places,
+  or the vertex where it meets the rounding of another edge: the narrow
+  faces are looked for with the reach at each place of the edge, not with
+  the largest reach of the whole chain), and at 1 mm it names no
+  more faces than the faces beside the edges the rounding reaches across
+  there (before mitcad#5447 a spot where the cylinder runs nearly tangent
+  into the loft made every face beside the chain narrow: "(and 11 more such
+  faces)").
 
-Each case's outcome is printed. Skipped when the folder or a design is not
-there.
+On the simplified design (two intersecting cylinders, the reporter's third
+file) the curve where the two cylinders meet (TUBES: the edges between
+their faces) is rounded with 1 and 3 mm too, built or refused in words as
+above.
+
+On the cleaned design (BUILT) the chain must be built at 1 and 3 mm
+(mitcad#5695): status ok or warning, the body still a valid solid
+(check_geometry), its volume within VOLUME_TOLERANCE mm3 of BUILT's and
+its faces BUILT's (the rounding is concave: it adds material). There the
+cylinder's and the sphere's sections in the loft's flat end run within 5
+and 2 micrometres of the end's outline, leaving two pieces of that end
+beside the chain, 1.2 and 1.5 mm long and at most 0.008 mm wide, on which
+the geometry kernel's walk failed. Fillet now takes such faces, narrower
+than the import's tolerance of 0.01 mm, out and sews the faces round them
+into the edges they stand for (geometry/src/dressup.cpp,
+sew_narrow_faces), and the rounding runs between the cylinder and the
+loft. Before mitcad#5695 both radii were refused in words.
+
+Each case's outcome is printed. Skipped when the folder or the design is
+not there. Each design is a test of its own (`--design`, mitcad#6363).
 
   python3 fillet-sharp-spot-chain-reported-test.py --cli <mitcad-cli> --work <folder>
+      --design first|cleaned|simplified
 """
 
 import argparse
@@ -45,9 +74,28 @@ SKIP = "fillet sharp spot chain reported: skipped"
 BODY = "F30.b0"
 LOFT = ("F99:",)
 CYLINDER = ("F100:", "F103:")
-# (design's content id, its label, the radii rounded)
-DESIGNS = (("304b9caa", "the first design", (1.0, 3.0)),
-           ("edc5c150", "the simplified design", (1.0,)))
+# The simplified design's two cylinders: the joint tube and the end tube.
+TUBES = (("F96:",), ("F100:",))
+# --design: (the design's content id, its label, the radii rounded)
+DESIGNS = {"first": ("304b9caa", "the first design", (1.0, 3.0)),
+           "cleaned": ("0274fbc8", "the cleaned design", (1.0, 3.0)),
+           "simplified": ("edc5c150", "the simplified design", (1.0, 3.0))}
+# The chain's roundings that must be built: (design, radius) to the body's
+# volume (mm3) and faces after it. The first design and the simplified one
+# (mitcad#5595), before: 58430.2277 mm3 and 22 faces, 74175.9520 and 16. The
+# cleaned design (mitcad#5695), before: 64656.7383 mm3 and 16 faces (14 with
+# its narrow pieces sewn); the geometry kernel's rounding alone gives 20
+# faces at both radii, the fillet's result 18, two of its faces joined with
+# their neighbours (the volume the same).
+BUILT = {("304b9caa", 1.0): (58432.6902, 37),
+         ("304b9caa", 3.0): (58452.3918, 37),
+         ("0274fbc8", 1.0): (64659.3420, 18),
+         ("0274fbc8", 3.0): (64680.0713, 18),
+         ("edc5c150", 1.0): (74176.4768, 20),
+         ("edc5c150", 3.0): (74180.6599, 20)}
+VOLUME_TOLERANCE = 0.05
+# The radii of the simplified design's cylinders' curve.
+TUBE_RADII = (1.0, 3.0)
 NARROW = "is wider than the face beside its edge"
 MORE_FACES = re.compile(r"\(and (\d+) more such faces?\)")
 # A name of the geometry kernel's own: a word with an underscore that does
@@ -55,31 +103,83 @@ MORE_FACES = re.compile(r"\(and (\d+) more such faces?\)")
 KERNEL_NAME = re.compile(r"(?<![A-Za-z0-9_])[A-Z][A-Za-z0-9]*_[A-Za-z0-9_]+")
 # At 1 mm the faces the rounding reaches across at the sharp spot only.
 MOST_FACES_AT_1 = 4
+BODIES = {"query": "bodies", "properties": True}
+CHECK = {"query": "check_geometry", "bodies": [BODY], "intersections": False}
 
 
-def chain_edges(cli, work, design, label):
-    """The names of the edges between the loft's and the cylinder's faces."""
-    _, edges = run(cli, work, f"{label} edges".replace(" ", "-"), design, [], query={"query": "edges", "body": BODY})
+def between(names, first, second):
+    """The names of the edges between a face of `first`'s features and one
+    of `second`'s."""
+    return [n for n in names if any(p in n for p in first) and any(p in n for p in second)]
+
+
+def body_state(case, bodies, checked):
+    """BODY's volume and faces, and whether the checker finds it a valid
+    solid."""
+    listed = bodies.get("bodies", bodies) if isinstance(bodies, dict) else bodies
+    found = [b for b in listed or [] if isinstance(b, dict) and b.get("uid") == BODY]
+    check(len(found) == 1, f"{case}: no single {BODY} in the bodies: {listed}")
+    volume = found[0].get("volume")
+    if volume is None:
+        volume = (found[0].get("properties") or {}).get("volume")
+    check(isinstance(volume, (int, float)), f"{case}: {BODY} has no volume: {found[0]}")
+    body = (checked or {}).get("bodies", [{}])[0]
+    return float(volume), body.get("faces"), body.get("kind") == "solid" and bool(body.get("valid")), body
+
+
+def edges_and_body(cli, work, design, label):
+    """The names of BODY's edges, and BODY's volume, faces and validity."""
+    _, (edges, bodies, checked) = run(cli, work, f"{label} edges".replace(" ", "-"), design, [],
+                                      query=[{"query": "edges", "body": BODY}, BODIES, CHECK])
     check(isinstance(edges, list), f"{label}: the edges query gave {edges!r}")
-    names = [e.get("name") or "" for e in edges]
-    chain = [n for n in names if any(p in n for p in LOFT) and any(p in n for p in CYLINDER)]
+    return [e.get("name") or "" for e in edges], body_state(label, bodies, checked)
+
+
+def chain_edges(names, label):
+    """The names of the edges between the loft's and the cylinder's faces."""
+    chain = between(names, LOFT, CYLINDER)
     check(chain, f"{label}: no edge of {BODY} between the loft and the cylinder; the loft's edges: "
                  f"{[n for n in names if any(p in n for p in LOFT)][:40]}")
     return chain
 
 
-def rounded(cli, work, design, label, edges, radius):
-    case = f"{label} {radius:g} mm"
+def tube_edges(names, label):
+    """The names of the edges between the two cylinders' faces."""
+    curve = between(names, TUBES[0], TUBES[1])
+    check(curve, f"{label}: no edge of {BODY} between the two cylinders; the edges of either: "
+                 f"{[n for n in names if any(p in n for p in TUBES[0] + TUBES[1])][:40]}")
+    return curve
+
+
+def rounded(cli, work, design, case, edges, radius, before=None, expected=None):
+    """The fillet of `edges` with `radius`; with `expected` (BODY's volume
+    and faces after it, BUILT's) it must be built (mitcad#5595), `before`
+    BODY's volume and faces before it."""
     steps = [{"cmd": "add_feature", "uid": "F5447",
               "def": {"type": "fillet", "body": BODY, "edges": edges, "radius": radius}}]
-    _, feature = run(cli, work, case.replace(" ", "-"), design, steps,
-                     query={"query": "feature", "uid": "F5447"})
+    _, (feature, bodies, checked) = run(cli, work, case.replace(" ", "-"), design, steps,
+                                        query=[{"query": "feature", "uid": "F5447"}, BODIES, CHECK])
     check(isinstance(feature, dict), f"{case}: the feature query gave {feature!r}")
     status = feature.get("status")
-    if status in ("ok", "warning"):
-        print(f"ok   {case}: the chain of {len(edges)} edges rounded ({status})")
-        return
     errors = [n for n in feature.get("notices") or [] if n.get("level") == "error"]
+    if expected is not None:
+        check(status in ("ok", "warning"),
+              f"{case}: the rounding of the chain is not built ({status}): "
+              f"{[e.get('message') for e in errors] or feature}")
+        volume, faces, valid, body = body_state(case, bodies, checked)
+        volume0, faces0, _, _ = before
+        check(valid, f"{case}: {BODY} is not a valid solid after the rounding: {body}")
+        check(abs(volume - expected[0]) <= VOLUME_TOLERANCE,
+              f"{case}: {BODY}'s volume after the rounding is {volume:.4f} mm3 (before {volume0:.4f}), "
+              f"not {expected[0]:.4f}")
+        check(faces == expected[1],
+              f"{case}: {BODY} has {faces} faces after the rounding (before {faces0}), not {expected[1]}")
+        print(f"ok   {case}: the chain of {len(edges)} edges rounded ({status}), {volume0:.4f} to "
+              f"{volume:.4f} mm3, {faces0} to {faces} faces, valid")
+        return
+    if status in ("ok", "warning"):
+        print(f"ok   {case}: the {len(edges)} edges rounded ({status})")
+        return
     check(errors, f"{case}: status {status!r} without an error notice: {feature}")
     message = errors[0].get("message") or ""
     places = errors[0].get("places") or []
@@ -92,10 +192,11 @@ def rounded(cli, work, design, label, edges, radius):
         check({"edge", "face"} <= kinds,
               f"{case}: the narrow face's words paint no edge and face: {message!r} {places}")
         # A point of the edge is painted where the rounding's reach changes
-        # along it; where the face is narrower than the rounding all along
-        # the edge (the reach there is the radius itself), the edge is the
-        # place, and then one face only is named.
-        check("point" in kinds or not more,
+        # along it, the vertex where the face stops it at its corner with
+        # the rounding of another edge; where the face is narrower than the
+        # rounding all along the edge (the reach there is the radius
+        # itself), the edge is the place, and then one face only is named.
+        check(kinds & {"point", "vertex"} or not more,
               f"{case}: several faces named narrow, but no place of the edge painted: {message!r} {places}")
         if radius <= 1.0 and more:
             check(int(more.group(1)) + 1 <= MOST_FACES_AT_1,
@@ -107,16 +208,26 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--cli", required=True)
     parser.add_argument("--work", required=True)
+    parser.add_argument("--design", required=True, choices=sorted(DESIGNS))
     args = parser.parse_args()
-    for design_id, label, radii in DESIGNS:
-        work = os.path.join(args.work, design_id)
-        design = find_design(work, FOLDER, SKIP, ids=(design_id,))
-        if design is None:
-            return 0
-        edges = chain_edges(args.cli, work, design, label)
-        print(f"{label}: {len(edges)} edges between the loft and the cylinder")
-        for radius in radii:
-            rounded(args.cli, work, design, label, edges, radius)
+    design_id, label, radii = DESIGNS[args.design]
+    work = os.path.join(args.work, design_id)
+    design = find_design(work, FOLDER, SKIP, ids=(design_id,))
+    if design is None:
+        return 0
+    names, before = edges_and_body(args.cli, work, design, label)
+    check(before[2], f"{label}: {BODY} is not a valid solid before the rounding: {before[3]}")
+    edges = chain_edges(names, label)
+    print(f"{label}: {len(edges)} edges between the loft and the cylinder; {BODY} {before[0]:.4f} mm3, "
+          f"{before[1]} faces")
+    for radius in radii:
+        rounded(args.cli, work, design, f"{label} {radius:g} mm", edges, radius, before,
+                BUILT.get((design_id, radius)))
+    if args.design == "simplified":
+        curve = tube_edges(names, label)
+        print(f"{label}: {len(curve)} edges between the two cylinders")
+        for radius in TUBE_RADII:
+            rounded(args.cli, work, design, f"{label} cylinders {radius:g} mm", curve, radius)
     return 0
 
 

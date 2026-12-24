@@ -62,7 +62,7 @@ void DrawingWorkspace::reportDraftFonts() {
 
   QJsonObject answer;
   try {
-    answer = m_host.model().queryObject(QJsonObject{{QStringLiteral("query"), QStringLiteral("drafting_fonts")},
+    answer = readModel().queryObject(QJsonObject{{QStringLiteral("query"), QStringLiteral("drafting_fonts")},
                                                     {QStringLiteral("drawing"), m_drawing}});
   } catch (const std::exception& error) {
     qDebug().noquote() << QStringLiteral("Drafting fonts not read: %1").arg(QString::fromUtf8(error.what()));

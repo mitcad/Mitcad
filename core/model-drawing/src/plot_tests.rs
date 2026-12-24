@@ -4,7 +4,8 @@
 //! PDF and compared with the picture the model's lines make through the
 //! viewports; a viewport's dashes with `$PSLTSCALE` on and off; points by
 //! `$PDMODE` and `$PDSIZE`; annotative objects in a 1:50 and a 1:5
-//! viewport at the same paper size; plot styles and the plot's paper.
+//! viewport at the same paper size; plot styles and the plot's paper; a
+//! polyline's width filled (mitcad#6196).
 
 use std::sync::Arc;
 
@@ -17,7 +18,9 @@ use super::plot::{SheetPlot, plot_page, sheet_plot};
 use super::sheet::{Sheet, font_size};
 use super::svg;
 use super::trim_number;
-use mitcad_model::drafting::entity::{Common, EntityKind, Line, LinetypeRef, Lineweight, Point};
+use mitcad_model::drafting::entity::{
+    Common, EntityKind, Line, LinetypeRef, Lineweight, Point, Polyline, Vertex,
+};
 use mitcad_model::drafting::plot::{PlotPaper, PlotSettings};
 use mitcad_model::drafting::tables::BlockDef;
 use mitcad_model::drafting::{AnnoScale, Annotative, Drafting, Entity, Handle, ScaleRep, SpaceId};
@@ -528,6 +531,53 @@ fn plot_styles_and_the_plots_paper() {
         plot.warnings
     );
     assert!(content.contains("1 0 0 RG"), "{content}");
+}
+
+/// A polyline 40 long and 4 wide in a 1:1 viewport (mitcad#6196) is a
+/// filled area 40 by 4 on the sheet, in the PDF and in the SVG, not a thin
+/// line.
+#[test]
+fn a_polyline_s_width_is_plotted_filled() {
+    let mut d = Drafting::new();
+    let common = Common::on(d.tables.current_layer);
+    let kind = EntityKind::Polyline(Polyline {
+        vertices: vec![Vertex::at([10.0, 20.0]), Vertex::at([50.0, 20.0])],
+        closed: false,
+        width: 4.0,
+        linetype_gen: false,
+        curve: None,
+    });
+    d.add(&SpaceId::Model, common, kind).unwrap();
+    // The window's middle (50, 50) lies at (100, 100) on the sheet.
+    let window = [[0.0, 0.0], [100.0, 100.0]];
+    let views = json!([viewport(1, window, 1.0, [100.0, 100.0], &[])]);
+    let drawing = drawing(d, views);
+    let (plot, content) = plotted(&drawing);
+    let groups: Vec<_> = plot.layers.iter().flat_map(|l| &l.groups).collect();
+    assert!(groups.iter().all(|g| g.lines.is_empty()), "{groups:?}");
+    assert_eq!(groups.iter().map(|g| g.bands.len()).sum::<usize>(), 1);
+    let view = viewports(&content)[0];
+    let corners: Vec<P2> = segments(view).iter().flat_map(|(a, b)| [*a, *b]).collect();
+    let reach = |k: usize| {
+        let of = |f: fn(f64, f64) -> f64, from: f64| corners.iter().map(|p| p[k]).fold(from, f);
+        (of(f64::min, f64::INFINITY), of(f64::max, f64::NEG_INFINITY))
+    };
+    let ((x0, x1), (y0, y1)) = (reach(0), reach(1));
+    assert!(near(x0, 60.0) && near(x1, 100.0), "{view}");
+    assert!(near(y0, 68.0) && near(y1, 72.0), "{view}");
+    assert!(view.lines().any(|l| l == "f"), "filled: {view}");
+    assert!(!view.lines().any(|l| l == "S"), "not stroked: {view}");
+    let (w, h) = drawing.sheets[0].dimensions();
+    let sheet = Sheet {
+        width: w,
+        height: h,
+        title: "Plot".to_owned(),
+        groups: Vec::new(),
+        widths: Default::default(),
+    };
+    let svg = svg::write_plotted(&sheet, Some(&plot));
+    assert!(svg.contains(r#"fill-rule="nonzero""#), "{svg}");
+    assert!(!svg.contains("<polyline"), "{svg}");
 }
 
 #[test]

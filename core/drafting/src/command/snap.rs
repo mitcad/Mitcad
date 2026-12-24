@@ -24,6 +24,9 @@ pub enum SnapOverride {
     Node,
     Insertion,
     Nearest,
+    /// The origin of the user coordinate system, or the world's
+    /// (mitcad#5932).
+    Origin,
     /// No snap for the next point.
     None,
     /// A temporary tracking point: the next point is tracked from it.
@@ -32,7 +35,7 @@ pub enum SnapOverride {
 
 /// What is typed for each snap override: its short name first (as the
 /// prompt shows it), then other names.
-const SNAP_NAMES: [(SnapOverride, &[&str]); 15] = [
+const SNAP_NAMES: [(SnapOverride, &[&str]); 16] = [
     (SnapOverride::Endpoint, &["end", "endpoint"]),
     (SnapOverride::Midpoint, &["mid", "midpoint"]),
     (SnapOverride::Intersection, &["int", "intersection"]),
@@ -46,6 +49,7 @@ const SNAP_NAMES: [(SnapOverride, &[&str]); 15] = [
     (SnapOverride::Node, &["nod", "node"]),
     (SnapOverride::Insertion, &["ins", "insertion"]),
     (SnapOverride::Nearest, &["nea", "nearest"]),
+    (SnapOverride::Origin, &["ori", "origin"]),
     (SnapOverride::None, &["non", "none"]),
     (SnapOverride::Tracking, &["tt", "tk", "tracking"]),
 ];

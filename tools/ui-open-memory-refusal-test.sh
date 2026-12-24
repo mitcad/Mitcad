@@ -40,7 +40,7 @@ cli run "$work/block.json" --save "$work/bracket.mitcad"
 cli run "$work/block.json" --save "$work/gear.mitcad"
 echo "ok   the designs are made"
 
-export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=100
+export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/open-memory-refusal.mitcad-ui
 ui_start_display
 ui_start_app --ui=qt --no-mcp --no-native-dialogs

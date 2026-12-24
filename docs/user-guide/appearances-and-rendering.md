@@ -225,7 +225,9 @@ creases and gaps. **Displacement** is a gray height image: white stands
 rendered view and Render Image show it as relief of the surface: the
 light and the shadows follow the heights, the shape of the body stays
 as it is. The shaded view, the drawings and the exports do not show the
-displacement. A design with a displacement image, or with a texture
+displacement; a 3D print gets it as real relief with
+[Print Appearance](outputs.md#print-appearance-textures-as-relief-in-the-print).
+A design with a displacement image, or with a texture
 without a base color image, does not open in MitCad versions from
 before them.
 
@@ -498,8 +500,8 @@ material's properties in three groups:
 
 - **Mechanical:** Young's modulus, Poisson's ratio, yield strength,
   tensile strength (the ultimate one), elongation at break (how far a
-  test piece stretches before it breaks, in % of its length) and the
-  stress–strain curve.
+  test piece stretches before it breaks, in % of its length), endurance
+  limit, the stress–strain curve and the S-N curve.
 - **Thermal:** maximum service temperature, coefficient of thermal
   expansion, thermal conductivity and specific heat capacity (the heat a
   kilogram takes to warm by one degree).
@@ -512,7 +514,7 @@ is never taken as 0. Type a value and press Enter or leave the field to
 save it; empty the field to take the value away. Under the fields the
 manager says where the values came from, when it knows, and reminds you
 that the values are typical: check them against your supplier's data.
-MitCad does not compute anything with these values yet. They are shown
+[Simulation](simulation.md) calculates with them. They are shown
 on the material, in **Physical Properties** (the values of each body's
 material), in a bill of materials (type a property's name, for example
 *Young's modulus*, in a Bill of Materials table's **More Columns**) and
@@ -529,13 +531,23 @@ stress; the curve is saved once both values of every point are given.
 is not given. A curve that is not valid is refused under the fields,
 saying what is wrong.
 
+**S-N curve and endurance limit.** The curve of a fatigue test, in the
+same kind of table: *Cycles*, how many times a smooth, polished test piece
+stood the stress one way and the other, and *Stress amplitude* in the
+design's stress unit. The cycles must grow from each point to the next and
+the stress must fall. The *Endurance limit* is the stress amplitude the
+test piece stands without end; leave it empty when the material has none,
+as many aluminum alloys do. A
+[Fatigue study](simulation.md#fatigue-studies-how-long-a-part-lasts)
+counts with both.
+
 **Units.** The values are shown in the design's units: in a metric
 design the density is in g/cm³, the modulus and the strength in MPa and
 the expansion coefficient in µm/(m·°C), the thermal conductivity in
 W/(m·K) and the specific heat in J/(kg·K); in an inch design (Change
 Active Units › in) they are in lb/in³, psi, µin/(in·°F), BTU/(h·ft·°F)
 and BTU/(lb·°F). The elongation is in % in both.
-Temperatures are in °C or °F as you choose in **Preferences › General ›
+Temperatures are in °C or °F as you choose in **Preferences › Design ›
 Temperature unit**, whatever the design's units.
 
 **Browse Material Dataset…** (the last entry of **New ▾**) starts a
@@ -566,7 +578,8 @@ files](../material-files.md#the-woods-and-panels)). A wood has its density
 and Young's modulus, a panel its density (and its modulus from another
 source, below). The metals' and printing
 materials' tensile strengths are the dataset's own; three metals have
-none, and no material of the dataset has a stress–strain curve (refer to
+none, and no material of the dataset has a stress–strain curve, an S-N
+curve or an endurance limit (refer to
 [Materials as JSON and CSV files](../material-files.md#tensile-strengths)).
 The thermal conductivities
 are MitCad's own too, each from a public source; a material no public
@@ -814,6 +827,15 @@ textured, high temperature, engineering, adhesive cool and cool plate that
 every filament has a bed temperature for, so the slicer does not fall
 back to a plate that a material does not print on. A warning says when a
 filament has no bed temperature for the plate you chose.
+
+**Nozzle type.** A print project for Bambu Studio says which nozzle the
+printer has (hardened steel, for example), so that the slicer checks the
+nozzle against the filaments that need a hard one. A printer brought in
+from an older slicer preset may not say it: then the project takes the
+nozzle type from Bambu Studio's own preset of the printer, when Bambu
+Studio is installed on this computer. When neither has it and a filament
+needs a hard nozzle, a warning asks you to bring the printer in again
+with **Import from Slicer…**.
 
 **Edit printers and processes.** In **Send to Slicer**, open the
 Printer or Process picker and choose its last row, **Edit printers…** or
@@ -1232,16 +1254,17 @@ these textures open the design with a warning and show the color of the
 appearance.
 
 The design keeps a fetched texture only while it uses the appearance: on
-a body or a face, as the appearance of a component or of a material, or
-in an expression that a body or a face follows. The appearance of the
-default material is used while a body without a material and without an
-appearance of its own shows it. When nothing uses the
-appearance any more (for example, you set a body back to **Default**, or
-give the only body another appearance or another material),
-MitCad does not save the texture in the design file, and the file is
-small again. Until you close the design, the texture stays available:
-**Undo** back to the appearance shows the texture, and the next save keeps
-it. If you set the appearance again after you open the design again,
+a body or a face, as the appearance of a component, or in an expression
+that a body or a face follows. The appearance of a material is used while
+a body made of that material shows it on at least one face. The same
+applies to the default material (Steel), which a body without a material
+is made of. The other appearances that a material offers are used only
+where you set them. When nothing uses the appearance any more (for
+example, you set a body back to **Default**, or give the only body made of
+Brass another appearance), MitCad does not save the texture in the design
+file, and the file is small again. Until you close the design, the
+texture stays available: **Undo** back to the appearance shows the
+texture, and the next save keeps it. If you set the appearance again after you open the design again,
 MitCad takes the texture from the texture cache, or fetches it as the
 first time.
 
@@ -1268,41 +1291,48 @@ has the texture too, if the design has it.
 
 <!-- library-textures -->
 
-| Appearance | Texture | One repeat | Download | License | Note |
-|---|---|---|---|---|---|
-| Steel - Satin | [ambientCG Metal009](https://ambientcg.com/view?id=Metal009) | 500 mm (chosen) | 16.7 MB | CC0-1.0 |  |
-| Aluminum - Anodized | [ambientCG Metal050C](https://ambientcg.com/view?id=Metal050C) | 500 mm (chosen) | 10.7 MB | CC0-1.0 |  |
-| Brass - Polished | [ambientCG Metal048A](https://ambientcg.com/view?id=Metal048A) | 500 mm (chosen) | 6.4 MB | CC0-1.0 | No brass set: a clean gold of brass's hue |
-| Copper | [ambientCG Metal047A](https://ambientcg.com/view?id=Metal047A) | 500 mm (chosen) | 13.4 MB | CC0-1.0 |  |
-| Iron - Cast | [ambientCG Metal052B](https://ambientcg.com/view?id=Metal052B) | 500 mm (chosen) | 10.3 MB | CC0-1.0 |  |
-| Plastic - Black | [ambientCG Plastic012A](https://ambientcg.com/view?id=Plastic012A) | 500 mm (chosen) | 26.7 MB | CC0-1.0 |  |
-| Rubber | [ambientCG Rubber004](https://ambientcg.com/view?id=Rubber004) | 750 mm | 30.5 MB | CC0-1.0 |  |
-| Wood - Oak | [Poly Haven oak_veneer_01](https://polyhaven.com/a/oak_veneer_01) | 1830 mm | 11.2 MB | CC0-1.0 |  |
-| Chrome | [ambientCG Metal049A](https://ambientcg.com/view?id=Metal049A) | 500 mm (chosen) | 7.2 MB | CC0-1.0 |  |
-| Gold - Polished | [ambientCG Metal034](https://ambientcg.com/view?id=Metal034) | 500 mm (chosen) | 8.8 MB | CC0-1.0 |  |
-| Steel - Polished | [ambientCG Metal044A](https://ambientcg.com/view?id=Metal044A) | 500 mm (chosen) | 9.1 MB | CC0-1.0 |  |
-| Wood - Walnut | [Poly Haven walnut_veneer](https://polyhaven.com/a/walnut_veneer) | 1800 mm | 8.4 MB | CC0-1.0 |  |
-| Wood - Maple | [Poly Haven white_maple_veneer](https://polyhaven.com/a/white_maple_veneer) | 1000 mm | 7.5 MB | CC0-1.0 |  |
-| Wood - Birch | [ambientCG Wood090A](https://ambientcg.com/view?id=Wood090A) | 1400 mm | 16.9 MB | CC0-1.0 | Poly Haven has no birch |
-| Wood - Cedar | [Poly Haven rosewood_veneer_02](https://polyhaven.com/a/rosewood_veneer_02) | 1000 mm | 8.4 MB | CC0-1.0 | No cedar set: the closest reddish veneer |
-| Wood - Cherry | [Poly Haven cherry_veneer](https://polyhaven.com/a/cherry_veneer) | 1000 mm | 7.1 MB | CC0-1.0 |  |
-| Wood - Douglas Fir | [ambientCG Wood048](https://ambientcg.com/view?id=Wood048) | 800 mm | 24.4 MB | CC0-1.0 | No Douglas fir set: a flat-sawn softwood |
-| Wood - Eucalyptus | [Poly Haven okoume_veneer](https://polyhaven.com/a/okoume_veneer) | 1000 mm | 9.4 MB | CC0-1.0 | No eucalyptus set: the closest pale reddish veneer |
-| Wood - Pine | [ambientCG Wood096](https://ambientcg.com/view?id=Wood096) | 500 mm | 19.6 MB | CC0-1.0 | Poly Haven's pines are stained or coated |
-| Wood - Teak | [Poly Haven teak_veneer](https://polyhaven.com/a/teak_veneer) | 1000 mm | 10.1 MB | CC0-1.0 |  |
-| Chipboard | [ambientCG Chipboard005](https://ambientcg.com/view?id=Chipboard005) | 500 mm (chosen) | 28.1 MB | CC0-1.0 |  |
-| MDF | [ambientCG Chipboard002](https://ambientcg.com/view?id=Chipboard002) | 500 mm (chosen) | 33.4 MB | CC0-1.0 | No MDF set: the finest chipboard |
-| OSB | [Poly Haven oriented_strand_board](https://polyhaven.com/a/oriented_strand_board) | 2510 mm | 14.8 MB | CC0-1.0 |  |
-| Plywood - Birch | [Poly Haven plywood](https://polyhaven.com/a/plywood) | 500 mm | 13.4 MB | CC0-1.0 |  |
-| Plywood - Eucalyptus | [Poly Haven okoume_veneer](https://polyhaven.com/a/okoume_veneer) | 1000 mm | 9.4 MB | CC0-1.0 | No eucalyptus set: okoume, a plywood veneer |
-| Plywood - Pine | [ambientCG Wood096](https://ambientcg.com/view?id=Wood096) | 500 mm | 19.6 MB | CC0-1.0 | Poly Haven's pines are stained or coated |
-| Plywood - Spruce | [ambientCG Wood032](https://ambientcg.com/view?id=Wood032) | 800 mm (chosen) | 23.6 MB | CC0-1.0 | No spruce set: a light softwood |
+| Appearance | Texture | One repeat | Download | Relief | License | Note |
+|---|---|---|---|---|---|---|
+| Steel - Satin | [ambientCG Metal009](https://ambientcg.com/view?id=Metal009) | 500 mm (chosen) | 16.7 MB | 0.1 mm | CC0-1.0 |  |
+| Aluminum - Anodized | [ambientCG Metal050C](https://ambientcg.com/view?id=Metal050C) | 500 mm (chosen) | 10.7 MB | 0.1 mm | CC0-1.0 |  |
+| Brass - Polished | [ambientCG Metal048A](https://ambientcg.com/view?id=Metal048A) | 500 mm (chosen) | 6.4 MB | flat | CC0-1.0 | No brass set: a clean gold of brass's hue |
+| Copper | [ambientCG Metal047A](https://ambientcg.com/view?id=Metal047A) | 500 mm (chosen) | 13.4 MB | 0.1 mm | CC0-1.0 |  |
+| Iron - Cast | [ambientCG Metal052B](https://ambientcg.com/view?id=Metal052B) | 500 mm (chosen) | 10.3 MB | 0.3 mm | CC0-1.0 |  |
+| Plastic - Black | [ambientCG Plastic012A](https://ambientcg.com/view?id=Plastic012A) | 500 mm (chosen) | 26.7 MB | 0.1 mm | CC0-1.0 |  |
+| Rubber | [ambientCG Rubber004](https://ambientcg.com/view?id=Rubber004) | 750 mm | 30.5 MB | 0.2 mm | CC0-1.0 |  |
+| Wood - Oak | [Poly Haven oak_veneer_01](https://polyhaven.com/a/oak_veneer_01) | 1830 mm | 12.6 MB | 0.2 mm | CC0-1.0 |  |
+| Chrome | [ambientCG Metal049A](https://ambientcg.com/view?id=Metal049A) | 500 mm (chosen) | 7.2 MB | flat | CC0-1.0 |  |
+| Gold - Polished | [ambientCG Metal034](https://ambientcg.com/view?id=Metal034) | 500 mm (chosen) | 8.8 MB | 0.05 mm | CC0-1.0 |  |
+| Steel - Polished | [ambientCG Metal044A](https://ambientcg.com/view?id=Metal044A) | 500 mm (chosen) | 9.1 MB | 0.05 mm | CC0-1.0 |  |
+| Wood - Walnut | [Poly Haven walnut_veneer](https://polyhaven.com/a/walnut_veneer) | 1800 mm | 14.5 MB | 0.3 mm | CC0-1.0 |  |
+| Wood - Maple | [Poly Haven white_maple_veneer](https://polyhaven.com/a/white_maple_veneer) | 1000 mm | 12.0 MB | 0.15 mm | CC0-1.0 |  |
+| Wood - Birch | [ambientCG Wood090A](https://ambientcg.com/view?id=Wood090A) | 1400 mm | 16.9 MB | 0.2 mm | CC0-1.0 | Poly Haven has no birch |
+| Wood - Cedar | [Poly Haven rosewood_veneer_02](https://polyhaven.com/a/rosewood_veneer_02) | 1000 mm | 13.2 MB | 0.2 mm | CC0-1.0 | No cedar set: the closest reddish veneer |
+| Wood - Cherry | [Poly Haven cherry_veneer](https://polyhaven.com/a/cherry_veneer) | 1000 mm | 12.0 MB | 0.2 mm | CC0-1.0 |  |
+| Wood - Douglas Fir | [ambientCG Wood048](https://ambientcg.com/view?id=Wood048) | 800 mm | 24.4 MB | 0.5 mm | CC0-1.0 | No Douglas fir set: a flat-sawn softwood |
+| Wood - Eucalyptus | [Poly Haven okoume_veneer](https://polyhaven.com/a/okoume_veneer) | 1000 mm | 14.7 MB | 0.2 mm | CC0-1.0 | No eucalyptus set: the closest pale reddish veneer |
+| Wood - Pine | [ambientCG Wood096](https://ambientcg.com/view?id=Wood096) | 500 mm | 19.6 MB | 0.4 mm | CC0-1.0 | Poly Haven's pines are stained or coated |
+| Wood - Teak | [Poly Haven teak_veneer](https://polyhaven.com/a/teak_veneer) | 1000 mm | 15.4 MB | 0.2 mm | CC0-1.0 |  |
+| Chipboard | [ambientCG Chipboard005](https://ambientcg.com/view?id=Chipboard005) | 500 mm (chosen) | 28.1 MB | 0.5 mm | CC0-1.0 |  |
+| MDF | [ambientCG Chipboard002](https://ambientcg.com/view?id=Chipboard002) | 500 mm (chosen) | 33.4 MB | 0.3 mm | CC0-1.0 | No MDF set: the finest chipboard |
+| OSB | [Poly Haven oriented_strand_board](https://polyhaven.com/a/oriented_strand_board) | 2510 mm | 21.3 MB | 1 mm | CC0-1.0 |  |
+| Plywood - Birch | [Poly Haven plywood](https://polyhaven.com/a/plywood) | 500 mm | 20.5 MB | 0.2 mm | CC0-1.0 |  |
+| Plywood - Eucalyptus | [Poly Haven okoume_veneer](https://polyhaven.com/a/okoume_veneer) | 1000 mm | 14.7 MB | 0.2 mm | CC0-1.0 | No eucalyptus set: okoume, a plywood veneer |
+| Plywood - Pine | [ambientCG Wood096](https://ambientcg.com/view?id=Wood096) | 500 mm | 19.6 MB | 0.4 mm | CC0-1.0 | Poly Haven's pines are stained or coated |
+| Plywood - Spruce | [ambientCG Wood032](https://ambientcg.com/view?id=Wood032) | 800 mm (chosen) | 23.6 MB | 0.4 mm | CC0-1.0 | No spruce set: a light softwood |
 
 *One repeat* is the size of the texture on the body. *(chosen)* means
-that the source gives no size, so MitCad chose one for the material. A
-download from ambientCG is a zip with more maps than MitCad uses; the
-design embeds only the base color, normal, roughness, metalness and
-ambient occlusion maps. MitCad is not made or endorsed by Poly Haven or
+that the source gives no size, so MitCad chose one for the material.
+*Relief* is the height that the texture's displacement image stands for;
+[Print Appearance](outputs.md#print-appearance-textures-as-relief-in-the-print)
+offers it as its Depth. *Flat* means that the image has no relief. The
+rendered view does not show the displacement image of these textures,
+because their normal image already gives the same relief. A download from
+ambientCG is a zip with more maps than MitCad uses; the design embeds only
+the base color, normal, roughness, metalness, ambient occlusion and
+displacement maps. A design with a texture from before MitCad fetched
+displacement images gets the image when Print Appearance first needs it.
+MitCad is not made or endorsed by Poly Haven or
 ambientCG.
 
 ### The rendered view
@@ -1632,13 +1662,15 @@ Intel and AMD GPUs render on the CPU in the releases. The 3D view still
 draws on them through OpenGL. The Windows release, too, renders on
 NVIDIA GPUs through CUDA only.
 
-**Preferences › Display › Render device** selects the device. It is a
+**Preferences › Graphics › Render device** selects the device. It is a
 setting of the machine, not of the design. A design moves between
 machines, a GPU does not. The setting offers Automatic, the CPU and
 each GPU of this machine. Automatic takes the first GPU. If there is no
 GPU, Automatic takes the CPU. The Automatic item names the device it
 takes, for example *Automatic (CPU: …)* or *Automatic (NVIDIA GeForce
-RTX 3080 (CUDA))*.
+RTX 3080 (CUDA))*. The first time Preferences opens in a session the
+devices are listed while Preferences already shows; until then a GPU
+chosen before reads *Looking…*.
 
 If the list has no GPU, a note under the setting says why. The
 setting's tooltip says the same. The note names the GPUs that this
@@ -1658,7 +1690,7 @@ setting.
 `auto`. The command does not read the settings of the application.
 `mitcad-cli render --list-devices` lists the devices.
 
-**Preferences › Display › Render worker** selects the renderer program.
+**Preferences › Graphics › Render worker** selects the renderer program.
 **Shipped** is the default. **Choose a Worker…** picks a worker that you
 built yourself, for example an OptiX worker that uses the ray tracing
 cores of NVIDIA RTX cards. MitCad keeps the choice, and the device list

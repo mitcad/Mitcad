@@ -120,3 +120,11 @@ mod sketch_kind_messages_4840_tests;
 // Midpoint on three points: the third held at the middle of the other two
 // as a Symmetry about it (mitcad#5711, GitHub mitcad/Mitcad#1775).
 mod sketch_midpoint_three_points_5711_tests;
+
+// Symmetry of a line's ends about a point of an ellipse or an elliptical
+// arc, its major point or a point held on it (mitcad#6371, GitHub
+// mitcad/Mitcad#1898).
+mod sketch_symmetry_ellipse_point_6371_tests;
+// Perpendicular of a horizontal line and a fixed one parallel to it: the
+// Horizontal is named, and without it the line turns (mitcad#6365).
+mod sketch_perpendicular_fixed_6365_tests;

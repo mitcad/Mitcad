@@ -1,0 +1,155 @@
+# SPDX-License-Identifier: MIT
+# Sketch repair for imported outlines (mitcad#5835, its UI test
+# mitcad#5917) through the real UI, the input script of
+# tools/ui-sketch-repair-test.sh, on the messy drawings the runner writes to
+# ${MITCAD_TEST_WORK}: messy.svg (100 x 100 mm: a 30 mm square left open by
+# 0.03 mm with one side drawn twice, two 20 mm squares overlapping) and
+# messy.dxf (a 30 mm square open by 0.04 mm with its right side drawn twice,
+# and beside it a bow tie: an outline crossing itself):
+#   1. File > Import of messy.svg into a new design, Insert SVG's panel OK:
+#      1 open and 2 closed outlines, Clean Up... offered.
+#   2. Check Sketch in Sketch1: 2 loose ends, 2 crossings, 1 duplicate, a
+#      row for each place; V-Carve Overlaps tells the crossings as overlaps
+#      V-Carve takes; Cancel leaves the undo history as it was. (Show is
+#      clicked in 6: the curves it selects would be the next repair's.)
+#   3. Clean Up... with Merge Regions: 1 open and 2 closed outlines before,
+#      none open and 2 closed after, no problems left; OK is one undo step,
+#      Undo takes it back and Redo makes it again.
+#   4. File > Import of messy.dxf, Insert DXF's dialog OK: 1 open and 1
+#      closed outline, Clean Up... offered.
+#   5. Join Open Ends... in Sketch2: 1 open and 1 closed outline before,
+#      none open and 2 closed after, one pair of ends joined; one undo step.
+#   6. Check Sketch in Sketch2: the bow tie crossing itself and the doubled
+#      side, a row each; Show on the first row zooms the view to the
+#      crossing; Cancel adds no undo step.
+# ASCII only: the "..." of a command's name is matched by ".?".
+wait-idle
+
+# 1. Insert SVG into a new design.
+mark
+command file.import
+focus-dialog '^Import$'
+key ctrl+a
+type "${MITCAD_TEST_WORK}/messy.svg"
+sleep 300
+key Return
+wait-log '^Insert SVG panel opened: ' 30
+focus-main
+wait-idle
+mark
+key Return
+wait-log '^Insert SVG: scale 1, lower left at \(0, 0\), bands off$' 30
+wait-log '^Inserted messy\.svg into Sketch1: ' 30
+wait-log '^Inserted messy\.svg outlines: 1 open, 2 closed, Clean Up offered$'
+wait-idle
+
+# 2. Check Sketch, its rows and Show.
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F1 \(Sketch1\)'
+wait-idle
+capture-undo-depth before
+mark
+command sketch.check
+wait-log '^Command Check Sketch started'
+wait-log '^Panel Check Sketch note: Loose ends: 2\. Crossings: 2\. Self-intersections: 0\. Duplicates: 1\. Zero-length pieces: 0\.$' 30
+wait-log '^Panel Check Sketch note place_0: Loose end \[Show\]$'
+wait-log '^Panel Check Sketch note place_1: Loose end \[Show\]$'
+wait-log '^Panel Check Sketch note place_2: Outlines cross \[Show\]$'
+wait-log '^Panel Check Sketch note place_3: Outlines cross \[Show\]$'
+wait-log '^Panel Check Sketch note place_4: Curve on another \[Show\]$'
+expect-no-log '^Panel Check Sketch note place_5: '
+wait-idle
+mark
+invoke-widget input_v_carve click
+wait-log '^Panel Check Sketch note: Loose ends: 2\. Crossings: 0\. Self-intersections: 0\. Duplicates: 1\. Zero-length pieces: 0\. 2 overlap(\(s\)|s) of closed outlines V-Carve takes\.$' 30
+wait-log '^Panel Check Sketch note place_2: Overlap V-Carve takes \[Show\]$'
+wait-idle
+mark
+key Escape
+wait-log '^Command Check Sketch cancelled'
+wait-idle
+expect-undo-depth ${before} 0
+
+# 3. Clean Up with Merge Regions: one undo step.
+mark
+command sketch.clean_up
+wait-log '^Command Clean Up.? started'
+wait-log '^Panel Clean Up.? note: Open outlines: 1 before, 0 after\. ' 30
+wait-idle
+mark
+invoke-widget input_merge_regions click
+wait-log '^Panel Clean Up.? note: Open outlines: 1 before, 0 after\. Closed outlines: 2 before, 2 after\.\n[\s\S]*\nNo problems found\.$' 30
+wait-idle
+# No mark before OK: the preview already shows the step in the steps bar,
+# whose line is not written again when OK keeps it.
+key Return
+wait-log '^Clean Up: tolerance 0[.]05( mm)?, bridge off, merge regions on, fit off, v-carve off$'
+wait-idle
+expect-undo-depth ${before} 1
+mark
+command edit.undo
+wait-log '^Undo: Clean Up in Sketch1$' 30
+wait-idle
+expect-undo-depth ${before} 0
+mark
+command edit.redo
+wait-log '^Redo: Clean Up in Sketch1$' 30
+wait-idle
+expect-undo-depth ${before} 1
+mark
+command sketch.finish
+wait-log '^Sketch finished'
+wait-idle
+
+# 4. Insert DXF into a sketch of its own.
+mark
+command file.import
+focus-dialog '^Import$'
+key ctrl+a
+type "${MITCAD_TEST_WORK}/messy.dxf"
+sleep 300
+key Return
+wait-log '^Insert DXF OK at ' 30
+focus-dialog '^Insert DXF$'
+dialog-click-logged '^Insert DXF OK at '
+focus-main
+wait-log '^Inserted messy\.dxf into Sketch2: ' 30
+wait-log '^Inserted messy\.dxf outlines: 1 open, 1 closed, Clean Up offered$'
+wait-idle
+
+# 5. Join Open Ends: the counts before and after, one undo step.
+dblclick-logged '^Timeline Sketch2 at '
+wait-log '^Editing sketch F[0-9]+ \(Sketch2\)'
+wait-idle
+capture-undo-depth joined
+mark
+command sketch.join_open_ends
+wait-log '^Command Join Open Ends.? started'
+wait-log '^Panel Join Open Ends.? note: Open outlines: 1 before, 0 after\. Closed outlines: 1 before, 2 after\.\nJoins 1 pair(\(s\))? of ends\.$' 30
+wait-idle
+key Return
+wait-log '^Join Open Ends: tolerance 0[.]05( mm)?, bridge off$'
+wait-idle
+expect-undo-depth ${joined} 1
+
+# 6. Check Sketch: the outline crossing itself.
+mark
+command sketch.check
+wait-log '^Command Check Sketch started'
+wait-log '^Panel Check Sketch note: Loose ends: 0\. Crossings: 0\. Self-intersections: 1\. Duplicates: 1\. Zero-length pieces: 0\.$' 30
+wait-log '^Panel Check Sketch note place_0: Outline crosses itself \[Show\]$'
+wait-log '^Panel Check Sketch note place_1: Curve on another \[Show\]$'
+wait-log '^Panel Check Sketch action place_0\.0 at '
+wait-idle
+mark
+click-logged '^Panel Check Sketch action place_0\.0 at '
+wait-log '^Sketch view to the selection: zoom$'
+wait-idle
+mark
+key Escape
+wait-log '^Command Check Sketch cancelled'
+wait-idle
+expect-undo-depth ${joined} 1
+command sketch.finish
+wait-log '^Sketch finished'
+expect-never 'Recompute failed|TestDriver: FAIL|Could not import'

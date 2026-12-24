@@ -3,7 +3,7 @@
 # Drawing1 with one empty A3 sheet and a line from 0,-50 to 100,-50 in its
 # model space; the wrapper starts MitCad on the Light theme.
 #   1. The Model tab on the theme's light background: the line in black.
-#   2. Preferences › Display: Model space background Custom, #202020 typed
+#   2. Preferences › Drawings: Model space background Custom, #202020 typed
 #      into the color dialog's HTML field; Sheet paper Custom, #fff0c0.
 #      The Model tab painted again at once: the line's ink white along it,
 #      the chosen background beside it. The sheet's paper in its color.
@@ -41,7 +41,7 @@ expect-drafting-ink '${MITCAD_TEST_WORK}/background-theme.png' 0 5 10,-44 90,-44
 
 # 2. A dark model space background and a colored paper.
 mark
-command tools.preferences.display
+command tools.preferences.drawings
 focus-dialog '^(Preferences|Settings)$'
 look-picture background-preferences-display dialog
 qt-choice draftModelBackground 'Custom'
@@ -101,7 +101,7 @@ click-logged '^Drawing Model tab at '
 wait-log '^Drawing model space shown: D1'
 wait-idle
 mark
-command tools.preferences.display
+command tools.preferences.drawings
 focus-dialog '^(Preferences|Settings)$'
 qt-choice draftModelBackground 'Follow the theme'
 qt-choice draftPaper 'White'

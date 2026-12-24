@@ -27,7 +27,7 @@ UI_TIMEOUT=400
 export MITCAD_TEST_WORK=$UI_OUT/files
 rm -rf "$MITCAD_TEST_WORK"
 mkdir -p "$MITCAD_TEST_WORK"
-MITCAD_TEST_INPUT=$here/ui-scripts/form.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$here/ui-scripts/form.mitcad-ui \
   ui_run_app form --ui=qt --no-recovery --no-mcp
 ui_expect_log 'Form edit Move in Form1: done' 'a face of the cage moved, one undo step'
 ui_expect_log 'Form edit Extrude in Form1: done' 'the face extruded'

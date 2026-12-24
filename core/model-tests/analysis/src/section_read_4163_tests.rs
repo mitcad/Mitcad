@@ -1,34 +1,27 @@
 // SPDX-License-Identifier: MIT
-//! The sketch's section read gives way to the user's edit within a bound
-//! while a body's section runs long (mitcad#4163): the kernel cannot stop
-//! inside one face's intersection with the plane, so the body's section goes
-//! on past the read's cancel (`Kernel::continued_section_curves`) and the
-//! next read takes it. Here the mock kernel's section takes 2 s, deaf to any
-//! cancel, as one slow face of a large assembly: the read the edit cancels
-//! returns at once, the edit is made, and the next reads complete with the
-//! section the first one started, not started again; what they keep stays
-//! valid.
+//! The sketch's section read gives way to the user's edit while a body's
+//! section runs long (mitcad#4163): the kernel cannot stop inside one face's
+//! intersection with the plane, so the body's section goes on past the
+//! read's cancel (`Kernel::continued_section_curves`) and the next read
+//! takes it. Here the mock kernel's section runs until the test opens it,
+//! deaf to any cancel, as one slow face of a large assembly: the read the
+//! edit cancels returns and the edit is made while the section still runs,
+//! and the next reads complete with the section the first one started, not
+//! started again; what they keep stays valid. The tests look at that order,
+//! not at the time it takes, which a busy machine stretches.
 
 use std::collections::BTreeSet;
 use std::sync::Arc;
 use std::thread::JoinHandle;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use serde_json::{Value, json};
 
 use mitcad_model::Document;
 use mitcad_model::RecomputeMonitor;
 use mitcad_model::ids::{BodyUid, FeatureUid};
-use mitcad_model::testing::MockKernel;
+use mitcad_model::testing::{MockKernel, SectionHold};
 use mitcad_model_api::DocumentApi;
-
-/// How long the mock kernel's section of a body takes, deaf to the cancel.
-const SECTION_TIME: Duration = Duration::from_secs(2);
-
-/// How long the edit may wait for the read it cancels: the ticket's "about
-/// a second". Not times MITCAD_TEST_TIME_SCALE (mitcad#2683): below
-/// `SECTION_TIME`, which the edit waited for before.
-const BOUND: Duration = Duration::from_secs(1);
 
 fn command(doc: &mut Document<MockKernel>, command: Value) -> Value {
     let result = doc
@@ -107,12 +100,13 @@ fn two_blocks() -> (Document<MockKernel>, String) {
     (doc, sketch)
 }
 
-/// [`two_blocks`] whose kernel's sections take [`SECTION_TIME`] each on a
-/// thread of their own, deaf to any cancel.
-fn slow_two_blocks() -> (Document<MockKernel>, String) {
+/// [`two_blocks`] whose kernel's sections run, each on a thread of its own
+/// and deaf to any cancel, until the hold is opened.
+fn slow_two_blocks() -> (Document<MockKernel>, String, Arc<SectionHold>) {
     let (doc, sketch) = two_blocks();
-    doc.kernel().continued_section_time.set(Some(SECTION_TIME));
-    (doc, sketch)
+    let hold = Arc::new(SectionHold::default());
+    *doc.kernel().continued_section_hold.borrow_mut() = Some(Arc::clone(&hold));
+    (doc, sketch, hold)
 }
 
 fn bodies(items: &[Value]) -> BTreeSet<String> {
@@ -122,16 +116,21 @@ fn bodies(items: &[Value]) -> BTreeSet<String> {
         .collect()
 }
 
-/// A monitor that another thread cancels `after` from now, as the user's
-/// edit cancels the background read; the thread gives when it did.
-fn cancelled_after(after: Duration) -> (Arc<RecomputeMonitor>, JoinHandle<Instant>) {
+/// A monitor that another thread cancels soon after a section began, as the
+/// user's edit cancels the background read while the kernel cuts a body;
+/// the thread gives whether one began.
+fn cancelled_in_a_section(hold: &Arc<SectionHold>) -> (Arc<RecomputeMonitor>, JoinHandle<bool>) {
     let monitor = Arc::new(RecomputeMonitor::new());
     let canceller = {
         let monitor = Arc::clone(&monitor);
+        let hold = Arc::clone(hold);
         std::thread::spawn(move || {
-            std::thread::sleep(after);
+            let begun = hold.wait_begun();
+            // The read waits for the section by now, most of the time; one
+            // cancelled earlier gives way too.
+            std::thread::sleep(Duration::from_millis(50));
             monitor.cancel();
-            Instant::now()
+            begun
         })
     };
     (monitor, canceller)
@@ -152,25 +151,23 @@ fn an_edit_waits_little_while_a_bodys_section_runs_long() {
         plane_section(&doc, &sketch)
     };
     assert_eq!(full.len(), 8, "{full:?}");
-    let (mut doc, sketch) = slow_two_blocks();
+    let (mut doc, sketch, hold) = slow_two_blocks();
     let before = sections(&doc);
 
     // The read runs under the job's monitor; the user's edit cancels it
     // while the kernel cuts the first body.
-    let (monitor, canceller) = cancelled_after(Duration::from_millis(200));
-    doc.set_monitor(Some(monitor.clone()));
+    let (monitor, canceller) = cancelled_in_a_section(&hold);
+    doc.set_monitor(Some(monitor));
     let answer = doc.query(&section_request(&sketch));
     assert!(answer.is_err(), "a cancelled read answered {answer:?}");
     doc.set_monitor(None);
     // The edit is applied once the read returned.
     add_line(&mut doc, &sketch);
-    let edited = Instant::now();
-    let cancelled = canceller.join().unwrap();
-    let waited = edited.duration_since(cancelled);
     assert!(
-        waited < BOUND,
-        "the edit waited {waited:?} for the read it cancelled (the section takes {SECTION_TIME:?})"
+        hold.holds(),
+        "the edit waited for the section of the read it cancelled"
     );
+    assert!(canceller.join().unwrap(), "a section began");
     assert_eq!(
         sections(&doc),
         before + 1,
@@ -185,6 +182,7 @@ fn an_edit_waits_little_while_a_bodys_section_runs_long() {
     // The next read (under a monitor, as the application's) takes the
     // first body's section the cancelled read left, without cutting it
     // again, and answers in full, as a read never cancelled.
+    hold.open();
     doc.set_monitor(Some(Arc::new(RecomputeMonitor::new())));
     let next = plane_section(&doc, &sketch);
     doc.set_monitor(None);
@@ -211,43 +209,30 @@ fn the_section_completes_over_a_few_edits() {
         let (doc, sketch) = two_blocks();
         plane_section(&doc, &sketch)
     };
-    let (mut doc, sketch) = slow_two_blocks();
+    let (mut doc, sketch, hold) = slow_two_blocks();
     let before = sections(&doc);
-    let start = Instant::now();
-    for _ in 0..5 {
-        let (monitor, canceller) = cancelled_after(Duration::from_millis(300));
+    for edit in 1..=5 {
+        let (monitor, canceller) = cancelled_in_a_section(&hold);
         doc.set_monitor(Some(monitor));
         let answer = doc.query(&section_request(&sketch));
         doc.set_monitor(None);
+        assert!(
+            answer.is_err(),
+            "edit {edit}: a cancelled read answered {answer:?}"
+        );
         add_line(&mut doc, &sketch);
-        let edited = Instant::now();
-        let cancelled = canceller.join().unwrap();
-        // A read that completed before the cancel came answers.
-        if let Ok(answer) = answer {
-            let answer: Vec<Value> = serde_json::from_str::<Value>(&answer)
-                .unwrap()
-                .as_array()
-                .unwrap()
-                .clone();
-            assert_eq!(answer, full);
-            continue;
-        }
-        let waited = edited.duration_since(cancelled);
-        assert!(waited < BOUND, "an edit waited {waited:?}");
+        assert!(hold.holds(), "edit {edit} waited for the section");
+        assert!(canceller.join().unwrap(), "a section began");
+        // The first body's section goes on; no read started it again.
+        assert_eq!(sections(&doc), before + 1, "edit {edit}");
+        assert_eq!(doc.kernel().continued_sections.len(), 1, "edit {edit}");
     }
-    // Five edits of 0.3 s, 1.5 s: the reads gave way each time, and the
-    // sections went on.
+    // The edits pause and the section returns: the read takes it and cuts
+    // the second body.
+    hold.open();
     let answer = plane_section(&doc, &sketch);
     assert_eq!(answer, full);
     assert_eq!(sections(&doc), before + 2, "each body cut once");
-    // Not times MITCAD_TEST_TIME_SCALE (mitcad#2683): below the two
-    // sections' `SECTION_TIME`, a third one started again and the edits'
-    // 1.5 s.
-    assert!(
-        start.elapsed() < 2 * SECTION_TIME + Duration::from_secs(3),
-        "{:?}: the sections were not started again",
-        start.elapsed()
-    );
 }
 
 /// The edit changed the body whose section the cancelled read left: the
@@ -268,19 +253,20 @@ fn a_section_left_for_a_changed_body_is_not_taken() {
         BTreeSet::from(["F2.b0".to_owned(), "F4.b0".to_owned()]),
         "{higher:?}"
     );
-    let (mut doc, sketch) = slow_two_blocks();
+    let (mut doc, sketch, hold) = slow_two_blocks();
     let before = sections(&doc);
-    let (monitor, canceller) = cancelled_after(Duration::from_millis(200));
+    let (monitor, canceller) = cancelled_in_a_section(&hold);
     doc.set_monitor(Some(monitor));
     let answer = doc.query(&section_request(&sketch));
     doc.set_monitor(None);
-    canceller.join().unwrap();
+    assert!(canceller.join().unwrap(), "a section began");
     assert!(answer.is_err(), "a cancelled read answered {answer:?}");
     assert_eq!(doc.kernel().continued_sections.len(), 1);
 
     // The first block made higher (the sketch's plane, offset from its top
     // face, moves with it): both bodies are cut as they are now.
     command(&mut doc, edit);
+    hold.open();
     doc.set_monitor(Some(Arc::new(RecomputeMonitor::new())));
     let next = plane_section(&doc, &sketch);
     doc.set_monitor(None);

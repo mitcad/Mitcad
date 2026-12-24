@@ -623,7 +623,7 @@ command: the application reads and writes the file.
 
 | Query | Fields | Result |
 |---|---|---|
-| `parameters_csv` | | `csv`: MitCad's table of all parameters, `parameters`: their number |
+| `parameters_csv` | `kinds` (optional: a list of `user`, `model` and `reference`; only the parameters of these kinds, all when left out) | `csv`: MitCad's table of the parameters, `parameters`: the number of rows written; with `kinds` also `use_left_out`: how many of the written parameters use, in their expression or limits, a parameter the table leaves out |
 | `parameters_csv_preview` | `csv` | what `import_parameters_csv` would do (the answer below); nothing changes |
 
 | Command | Fields | Result |
@@ -655,6 +655,18 @@ Columns are found by their names in the header (any case, any order);
   (with expressions such as `'6qt'`). The import reads it directly; MitCad
   does not write it. Its expressions are in the language of
   [Values](core.md#values), which reads those of `.f3d` designs.
+
+To take the shared values of one design to another without the parameters
+of its features, export the user parameters alone:
+
+```json
+{"query": "parameters_csv", "kinds": ["user"]}
+```
+
+The header, the columns and the rows are those of the whole table, so the
+import reads the text as any other. A parameter counted in `use_left_out`
+uses a name the other design may lack (the import then takes its `value`)
+or have as its own parameter (the import then uses that one).
 
 An import takes the rows as the `.f3d` import takes a design's
 parameters (`core/import-replay/src/params.rs`):
@@ -744,9 +756,12 @@ references, a cycle and unknown names; existing parameters changed as
 their rows say, limits given to a model and a user parameter, a new one
 clamped, a wrong limit refused; tables refused; a text row exported and
 imported again, a text row taking its value, type errors refused),
-`api::parameters_csv::tests` (the query, the preview and the command);
+`api::parameters_csv::tests` (the query, the preview and the command; the
+user parameters alone taken to another design);
 `tools/ui-parameters-csv-test.sh` (Change Parameters' Export and Import
-with its preview, a maximum that clamps a dimension).
+with its preview, a maximum that clamps a dimension),
+`tools/ui-parameters-export-user-test.sh` (Export's menu, the user
+parameters exported and imported into another design).
 
 ## Tables
 
@@ -1490,13 +1505,41 @@ the choosers' JSON) and `core/model/src/document/component_options.rs`
   change (`set_parameter` of the bound parameter) goes through. A constant
   that a later change of a bound value does not allow is moved in the
   evaluation, with a warning on the part.
+- **The rows of a closed table** (**Only these rows**; not its open
+  options). An option in `parameters` chooses the row as the row's name in
+  `config` does: the row sets its other parameters too (a pin's Size
+  brings its diameter and length), at the insert, at a later change and
+  when a bound value changes. Without `config` the values may name only
+  some of the options: when one row alone has them, it gives the others
+  (listed in `moves`).
+  - Refused in words, with nothing changed: values that no row has
+    together (`Pin: no row of its table has Size M9 (its rows have M6, M8,
+    M10)`, `… has Length 40 mm with Size M6 (its rows have 20 mm there)`),
+    and a value of a parameter that the row sets otherwise, given with the
+    option (`D 7 mm does not go with Size M8: that row has D 8 mm`). The
+    `configure` and `form` queries refuse neither: they answer the values
+    moved to a row, with the `moves`.
+  - A change to another row, by its option or its `config`, lets go of the
+    component's own constants that go with a row: the parameters the row
+    sets, and with `config` also the options. A value given in the same
+    command, one bound to this design's parameters, an open option and the
+    cut length stay. A `config` that an option bound to this design's
+    parameters does not allow is refused (`Size follows a parameter of this
+    design, so the row M6 cannot be chosen: …`).
+  - A parameter that the row sets may still be given a value of its own in
+    a command without an option of the rows.
 - **Parts list and designation.** A library part's record (`library`:
-  `config`, `designation`, `part_number`, `supplier_url`) follows its
+  `config`, `designation`, `part_number`, `supplier_url`,
+  `supplier_parts`) follows its
   combination: the row whose option values it has (the row it starts from
-  first) gives its own designation, part number and page; any other
-  combination takes the library's pattern with the option values in
+  first) gives its own designation, part number, page and suppliers'
+  articles, as when the row is chosen by its name; any other combination
+  has no articles and takes the library's pattern with the option values in
   braces (`Board {Color} {Length}` → `Board Black 800`), else the name and
-  standard followed by the option values. A BUILD part's designation is
+  standard followed by the option values. `{standard}` is the row's own
+  standard, whichever way the row was chosen (the source keeps the rows'
+  standards and articles, [Sources](build.md#sources)); a row with several is named by
+  the one the component was inserted with, else its first. A BUILD part's designation is
   BUILD's, with its options and `{L}`.
 - **A design with components.** A design with components inserted linked
   with `parameters` or `config` keeps its components, joints and motion
@@ -1560,17 +1603,25 @@ commands](linked-designs.md#library-commands)):
 Rust: `mitcad_model::part_options::{PartValue, OptionMove, BrokenRule,
 ConfiguredSource, Naming, Combination, configure, configure_state,
 combination, options_json, configure_json, command_value, is_bound,
-part_values}`; `Document::{set_component_parameters, component_options,
+part_values, check_given, check_row, released, length_parameter}`; `Document::{set_component_parameters, component_options,
 component_configure_json, component_configure_json_in}` with
 `OptionsChange`, `OptionsChanged` and `ComponentOptions`;
-`InsertOptions::{parameters, config}`.
+`InsertOptions::{parameters, config}`; a closed table's row by its
+options is `Configurations::{take_row_columns, take_only_row, no_row_text,
+column_conflict}`
+(`core/model-base/src/configurations/rules/closed_rows.rs`).
 
 Tests: `core/model-tests/links/src/component_options_tests.rs` (library
 parts bound and constant, the cascade's moves, a bound value that breaks
 a rule, two components of one source, the parts list's designation, the
-`configure` query, a linked design with options) and
+`configure` query, a linked design with options),
+`core/model-tests/links/src/insert_row_options_6281_tests.rs` (a closed
+table's row by its name and by its option: the same box, volume and
+designation, inserted and changed; the refusals; a bound option),
 `core/model-tests/build-frames/src/options_tests.rs` (a BUILD part's cut
-length through `parameters`).
+length through `parameters`) and
+`core/model-tests/build-frames/src/row_options_6281_tests.rs` (the same
+for `build_place`, `build_edit` and a member by two points).
 
 ### Which components have options
 
@@ -1675,8 +1726,8 @@ was:
 
 | Level | Computed (only with `computed`) | Library |
 |---|---|---|
-| body | `Volume`, `Area`, `Mass` (its material's density), `Material`, `Thickness` (a sheet metal body's at the marker: its Sheet Rules' thickness) | |
-| component | `Volume`, `Area`, `Mass` (its own bodies and those of every occurrence below it, each placement counted, [An assembly's Volume, Area and Mass](construction-measure.md#volume-area-and-mass-of-a-component)), `Length` (a BUILD member's), `Kind` ([Bill of Materials kinds](drawing-annotations.md#bills-of-materials)), `Thickness` (its own sheet metal bodies' when they all have the same; none when they differ or it has none) | `Designation`, `Supplier`, `Part number`, `Library`, `Version`; a BUILD part's `Material`, `Grade`, `Finish` |
+| body | `Volume`, `Area`, `Mass` (its material's density), `Material`, `Thickness` (a sheet metal body's at the marker: its Sheet Rules' thickness), `File name` (its component's, [A design's file name as a computed value](#a-designs-file-name-as-a-computed-value)) | |
+| component | `Volume`, `Area`, `Mass` (its own bodies and those of every occurrence below it, each placement counted, [An assembly's Volume, Area and Mass](construction-measure.md#volume-area-and-mass-of-a-component)), `Length` (a BUILD member's), `Kind` ([Bill of Materials kinds](drawing-annotations.md#bills-of-materials)), `Thickness` (its own sheet metal bodies' when they all have the same; none when they differ or it has none), `File name` (the root's the design file's, a linked component's its linked file's, none for a component kept in the design; [A design's file name as a computed value](#a-designs-file-name-as-a-computed-value)) | `Designation`, `Supplier`, `Part number`, `Library`, `Version`; a BUILD part's `Material`, `Grade`, `Finish` |
 | occurrence | its component's, inherited | its component's, inherited |
 
 A stored value of the same set and key as a library value overrides it
@@ -1742,8 +1793,8 @@ A `text` value may name, in braces as a title block field does, a
 parameter (`{param:Length}`, a user or a model parameter) or another
 property of the same owner (`{Key}`, a key in any set, the first stored
 one; `{Set/Key}`), the computed ones included (`{Mass}`, `{Volume}`,
-`{Area}`, `{Length}`, `{Thickness}`; a body's `{Material}`, a component's
-`{Kind}`; a component's `{Mass}`, `{Volume}` and `{Area}` the totals with
+`{Area}`, `{Length}`, `{Thickness}`, `{File name}`; a body's `{Material}`, a
+component's `{Kind}`; a component's `{Mass}`, `{Volume}` and `{Area}` the totals with
 its sub-components'). An occurrence's reference reads its own values,
 then its component's; its computed ones are its component's. Only a
 `text` value refers: a value of another type is read as that type.
@@ -2044,7 +2095,7 @@ beside lengths, a parts list's Mass column, both exported),
 `core/model-tests/drawing/src/property_formats_4791_tests.rs`; the Linux
 UI test `ui-property-formats`
 (`tools/ui-scripts/property-formats.mitcad-ui`). The window:
-[app/COMMANDS.md](../../../../app/COMMANDS.md#decimals-of-physical-properties-mitcad3189).
+[app/COMMANDS.md](../../../../app/COMMANDS-3.md#decimals-of-physical-properties-mitcad3189).
 
 ### Property forms
 
@@ -2118,7 +2169,7 @@ refusing the whole form by field; one undo step; a populated form
 reopened with a material number's leading zeros and a yes/no; an
 occurrence's inherited values; a quantity and an own type; refused
 definitions). The window:
-[app/COMMANDS.md](../../../../app/COMMANDS.md#property-forms-mitcad3247).
+[app/COMMANDS.md](../../../../app/COMMANDS-3.md#property-forms-mitcad3247).
 
 ### Design properties
 
@@ -2132,7 +2183,7 @@ The design's summary and statistics (File › Design Properties…,
 
 | Query | Fields | Result |
 |---|---|---|
-| `design_properties` | | `set` (`Summary`), `summary`: `title`, `subject`, `author`, `keywords`, `comments` (empty where not set), `statistics`: `created`, `last_saved`, `last_saved_by`, `last_saved_with` (null where not known) |
+| `design_properties` | | `set` (`Summary`), `summary`: `title`, `subject`, `author`, `keywords`, `comments` (empty where not set), `statistics`: `created`, `last_saved`, `last_saved_by`, `last_saved_with` (null where not known), `open_seconds`, `active_seconds` (the totals up to the last save; 0 where the file has none); `session_counted`: `open_seconds`, `active_seconds` (what of the session open now those totals hold) |
 
 **Summary.** Title, Subject, Author, Keywords and Comments are the root
 component's property set `Summary` (keys `Title`, `Subject`, `Author`,
@@ -2166,17 +2217,30 @@ change them.
   when saved again.
 - `mitcad-cli` and the MCP server's `document_save` write the
   statistics as the design has them, without stamping them.
+- `open_seconds` and `active_seconds` are how long the design has been
+  open and worked on, all sessions together, in seconds; left out of the
+  file while 0. The application counts the open session
+  and tells the document (`Document::set_session_time`); a stamped save
+  that changes the file adds what the totals do not hold yet, which the
+  query gives as `session_counted`. Time alone is no change of the
+  design, and a design closed without saving keeps its old totals. A
+  design read from its file again in the same window (Revert) goes on
+  with its session (`Document::continue_session`). An earlier MitCad
+  ignores the two fields, and drops them when it saves the design.
 
 Tests: `core/model-tests/files/src/design_properties_tests.rs` (the
 summary saved and read back, one undo step, an imported value kept; the
 statistics written by a stamped save, kept by a save that changes
 nothing, a file without statistics read with `created` unknown, an empty
-design's file created at its first save),
+design's file created at its first save; the totals added to by each
+session once, across a failed save, Revert and reopening; statistics
+with fields of another version),
 `template_tests::a_title_block_falls_back_to_the_design_summary`
 (`core/model-tests/drawing`), `file::statistics::tests`;
 `tools/ui-property-sets-test.sh` and `app.ui-windows-property-sets`
 (Design Properties… sets Title and Author, Property Sets shows them on
-the root).
+the root); `app/tests/work_time.cpp` and `tools/ui-work-time-test.sh`
+(the application's count, the totals through Save and reopening).
 
 ## Parameters and properties in drawings' texts
 
@@ -2340,4 +2404,70 @@ their warnings).
 The `properties` query's `units` and `material_properties_by_units` are
 described in [Units, decimals and material
 values](construction-measure.md#units-decimals-and-material-values).
+
+## A design's file name as a computed value
+
+`File name` (`text`, read-only, source `computed`, never stored) is the
+last key of the `Computed` set ([Properties](#properties)):
+
+| Owner | `File name` |
+|---|---|
+| the root component and its bodies | the design's file name: what `set_file_name` gave last; a design read from a file (`Document::from_json_at`, `load_design`) and one saved by a stamped save or Save As (`save_file_stamped`, `save_file_previewed`, `save_file_as_previewed`) take their file's name, without the folder and the last extension, by the path rules of the platform MitCad runs on (`\` is a character of a name on Linux and macOS); none while nothing gave one (a new document of the API) |
+| a linked component, its occurrences (inherited) and its bodies | its linked file's name (`ExternalLink::path`, `/` or `\` between folders on every platform), without the last extension |
+| a component kept in the design, its occurrences and bodies | none |
+
+The name is the file's name on disk with every character kept: spaces,
+those at its start and end too, dots and symbols. Only the last extension
+is left out, so the file `A.mitcad.mitcad` has the File name `A.mitcad`.
+A name that is empty or spaces only counts as none. A Part number, a
+Supplier or a Designation that refers to it (`{File name}`) keeps the
+spaces in a parts list too, as in `property_sets`.
+
+It is read wherever the other computed keys are: `property_sets` with
+`computed`, `{File name}` and `{Computed/File name}` in a property's value
+([Values that refer to other values](#values-that-refer-to-other-values):
+a stored property named `File name` comes first, as any stored value
+does), a `parts_list` column and a drawing's parts list column
+`File name`, a parts list row's `part_number` when the Part number refers
+to it, a title block field or a drawing's note `{File name}` (the
+drawing's component's; `{name}` and the other title block names give what
+they gave), and `property_search` (`File name = BR-100`). A linked
+design's own value that refers to `{File name}` comes into the linking
+design as written ([Linked designs' properties](#linked-designs-properties))
+and is filled in there with the linked file's name. A plain `save_file`
+(a copy, a version) leaves the name; no file name is written into the
+design file.
+
+| Command | Fields | Result |
+|---|---|---|
+| `set_file_name` | `name`: the design file's name without its folder and `.mitcad`, or the name the window shows for a design never saved. It is kept as given: the extension is the caller's to leave out (a `.mitcad` still at its end belongs to the name). `null`, empty, spaces only or left out: none | `file_name` (the name it has now, or `null`); no undo step, not saved, the design unchanged. Internal: given by the application, refused to external clients |
+
+```json
+{"cmd": "set_file_name", "name": "BR-100 bracket"}
+→ {"file_name": "BR-100 bracket"}
+```
+
+The application gives it the name its root drawing's `{name}` shows
+(`MainWindow::drawingTitle`: the file's name without the last extension, a
+design never saved its window's name) whenever that name changes (open,
+save, Save As, a rename or a move of the file) and to each new document,
+so the two always agree.
+
+Code: `core/model/src/document/file_names.rs` (`set_file_name`,
+`component_file_name`, `body_file_name`, `own_file_stem` for the design's
+own file, `file_stem` for a linked one), the computed values
+in `core/model/src/document/properties.rs` (`COMPUTED_KEYS`,
+`derived_properties`, `component_computed_values`), the names taken on
+open and save in `core/model/src/file/mod.rs`,
+`core/model-api/src/file_names.rs`; the application's
+`MainWindow::tellModelFileName` (`app/drawings/MainWindowDrawings.cpp`).
+Tests: `core/model-tests/links/src/file_name_6006_tests.rs` (the root
+told, saved, saved as and opened; a component kept in the design; a stored
+`File name`; a linked component's Property Sets, Bill of Materials,
+drawing parts list, and the title block of a drawing made in the linked
+file itself),
+`core/model-tests/links/src/file_name_exact_6155_tests.rs` (names with
+spaces at their ends, several dots and symbols, given, saved, saved as,
+opened and linked; a file renamed on disk) and the unit tests
+of `file_names.rs`.
 

@@ -107,6 +107,13 @@
 //! circle alone: the curves apart from it are left out, and the selection
 //! is inferred ([`curves::closed_apart`]).
 //!
+//! A linked arc whose records count it in pieces the loop's curves cut its
+//! whole circle into, and not the arc (mitcad#6282: a projected hole's rim
+//! that a later change of the model opened), is read as that circle; a
+//! region of the sketch now that the arc's opening runs through is taken
+//! with the loop's inside, and the selection is inferred
+//! ([`opened_circles`]).
+//!
 //! Where a profile has curves the rule cannot use (a kind it does not follow,
 //! or cuts the file contradicts) or selects nothing, its loops select the regions whose outer
 //! loops share most of their curves (at least half of the two together),
@@ -234,6 +241,27 @@ pub(crate) fn stale_curves(loops: &Value) -> Option<(usize, usize)> {
     (!gone.is_empty()).then_some((gone.len(), all.len()))
 }
 
+/// Whether a decoded loop (`_f3d_profile_loops`) of the sketch's `curves`
+/// no longer closes though every curve it names is still in the sketch
+/// (mitcad#5112): the sketch, or the model its projected curves follow,
+/// changed after the item was made. A revolution's loop of an arc and its
+/// chord, both projected edges of the face the sketch is on, lost the
+/// chord's middle when a later cut notched that face. The gap is wider than
+/// the import's geometric tolerance (a narrower one is the curves' own
+/// noise). `construction` and `linked` are [`mapped_with`]'s.
+pub(crate) fn opened(
+    loops: &Value,
+    curves: &HashMap<String, Geometry>,
+    construction: &HashSet<String>,
+    linked: &HashSet<String>,
+) -> bool {
+    profiles_of(loops).is_some_and(|profiles| {
+        profiles.iter().any(|p| {
+            by_geometry(p, curves, construction, linked, &[]).is_some_and(|read| read.opened)
+        })
+    })
+}
+
 /// A region of Mitcad's sketch as [`mapped_regions`] sees it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct RegionView {
@@ -348,13 +376,24 @@ pub(crate) fn mapped_with(
             continue;
         }
         let geometric = by_geometry(p, curves, construction, linked, regions);
-        let found_nothing = matches!(&geometric, Some((found, ..)) if found.is_empty());
-        let geometric = geometric.filter(|(f, ..)| !f.is_empty());
+        let found_nothing = matches!(&geometric, Some(read) if read.regions.is_empty());
+        let geometric = geometric.filter(|read| !read.regions.is_empty());
+        // A linked arc that was a whole circle when the profile was made
+        // (mitcad#6282): inferred, before the readings below, which would
+        // take the arc's own pieces for the circle's. Also where the loops
+        // close as they are, by pieces of the arc that no cuts number as
+        // the file does.
+        let complete = geometric.as_ref().is_some_and(|read| read.complete);
+        if let Some(found) = opened_circles(p, curves, construction, linked, regions, complete) {
+            exact = false;
+            out.extend(found);
+            continue;
+        }
         // Records numbered as the sketch was cut before a later edit: exact
         // where every reading of them that closes the loops selects the
         // same regions (mitcad#4545; a piece sticking out of the loop can
         // leave the rule above selecting nothing).
-        let read = (!geometric.as_ref().is_some_and(|(_, complete, _)| *complete))
+        let read = (!geometric.as_ref().is_some_and(|read| read.complete))
             .then(|| readings(p, curves, construction, regions))
             .flatten();
         if let Some(read) = read {
@@ -362,10 +401,10 @@ pub(crate) fn mapped_with(
             continue;
         }
         match geometric {
-            Some((found, complete, bridged)) => {
-                exact &= complete;
-                inferred &= complete || bridged;
-                out.extend(found);
+            Some(read) => {
+                exact &= read.complete;
+                inferred &= read.complete || read.inferred;
+                out.extend(read.regions);
             }
             None => {
                 // A profile older than its sketch's last edit whose loops
@@ -407,18 +446,29 @@ pub(crate) fn mapped_with(
     (!out.is_empty()).then(|| (out.into_iter().collect(), exact, inferred))
 }
 
-/// The regions inside a profile's loops, whether every record of its
-/// loops took part (found in the sketch, its piece numbered), and whether
-/// the loops that did not are each one closed with lines where its records
-/// of curves the sketch no longer has were (inferred, mitcad#4267); None
-/// when a curve it lists that the sketch has is no line, arc or circle.
+/// What [`by_geometry`] reads of a profile.
+struct ByGeometry {
+    /// The regions (indices) inside its loops.
+    regions: Vec<usize>,
+    /// Every record of its loops took part (found in the sketch, its piece
+    /// numbered).
+    complete: bool,
+    /// The loops that are not complete are each closed with lines where
+    /// their records of curves the sketch no longer has were (mitcad#4267).
+    inferred: bool,
+    /// A loop whose every record took part does not close ([`opened`]).
+    opened: bool,
+}
+
+/// The regions inside a profile's loops and how they were read; None when a
+/// curve it lists that the sketch has is no line, arc or circle.
 fn by_geometry(
     p: &Profile,
     curves: &HashMap<String, Geometry>,
     construction: &HashSet<String>,
     linked: &HashSet<String>,
     regions: &[RegionView],
-) -> Option<(Vec<usize>, bool, bool)> {
+) -> Option<ByGeometry> {
     // The curves of the whole profile, and of the whole sketch, for the
     // records whose curve the other curves of their loop do not cut into
     // as many pieces as the file counts (built when one needs them).
@@ -440,6 +490,8 @@ fn by_geometry(
     // curves the sketch no longer has, and loops not complete otherwise.
     let mut inferred = false;
     let mut unknown = false;
+    // Whether a loop of curves that are all there does not close ([`opened`]).
+    let mut opened = false;
     // The loops that lost curves and do not close without them: the
     // points each of their listed pieces is walked from and to (see
     // `joins` below), and the range of `listed` that holds their pieces.
@@ -939,6 +991,12 @@ fn by_geometry(
                     lines.len()
                 );
             }
+            // (Lines in cm, the tolerance in mm.)
+            let wide = |(c, a, b): &(Curve, f64, f64)| {
+                let (p, q) = (c.point(*a), c.point(*b));
+                (p[0] - q[0]).hypot(p[1] - q[1]) * 10.0 > crate::refs::geometric_tolerance()
+            };
+            opened |= !ghosts && complete && lines.iter().any(wide);
             listed.extend(lines);
             bridged = true;
         }
@@ -1052,10 +1110,15 @@ fn by_geometry(
         }
     }
     if listed.is_empty() {
-        return Some((Vec::new(), false, false));
+        return Some(ByGeometry {
+            regions: Vec::new(),
+            complete: false,
+            inferred: false,
+            opened,
+        });
     }
-    Some((
-        regions
+    Some(ByGeometry {
+        regions: regions
             .iter()
             .enumerate()
             .filter(|(_, r)| {
@@ -1070,8 +1133,9 @@ fn by_geometry(
             .map(|(i, _)| i)
             .collect(),
         complete,
-        inferred && !unknown,
-    ))
+        inferred: inferred && !unknown,
+        opened,
+    })
 }
 
 /// Whether the pieces close up into loops ([`closes`]), also with the
@@ -1981,6 +2045,166 @@ fn same_piece(a: &(Curve, f64, f64), b: &(Curve, f64, f64)) -> bool {
     once(vec![a.clone(), b.clone()]).len() == 1
 }
 
+/// The regions a profile selects whose loops list pieces of circles that
+/// are open arcs now (mitcad#6282: the rim of a hole, projected into the
+/// sketch, which a second hole through its side opened after the profile
+/// was made). The records number the pieces of the whole circle, whose
+/// first piece holds the circle's start; the arc, which starts at its
+/// opening, is cut into one piece more, and read by those the loop closed
+/// along the far side of the circle.
+///
+/// Every record names a curve the sketch has, at least one of them a linked
+/// arc that the loop's other curves do not cut as the file counts; with
+/// each such arc taken as its whole circle, the loop's own curves cut every
+/// curve of it as the file counts, and the pieces the records name close.
+/// The regions are those inside the loops, and those that the opening of
+/// such an arc runs through where the loop runs along it: the sketch has no
+/// boundary there any more, so that region holds the loop's inside. None
+/// where any of this does not hold; the caller's selection is inferred.
+///
+/// `complete`: the loops close as the sketch is cut now. An arc's piece can
+/// close them the wrong way round (the far side of the rim for the near
+/// one, both being piece 2), so such an arc is still taken as its circle,
+/// but only where the curves of the profile and those of the sketch do not
+/// cut it as the file counts either: a count they give is the file's own.
+fn opened_circles(
+    p: &Profile,
+    curves: &HashMap<String, Geometry>,
+    construction: &HashSet<String>,
+    linked: &HashSet<String>,
+    regions: &[RegionView],
+    complete: bool,
+) -> Option<Vec<usize>> {
+    // Whether the profile's curves, or the sketch's, cut `c` into `count`.
+    let counted = |id: &str, c: &Curve, count: usize| {
+        let cut_by = |ids: &mut dyn Iterator<Item = &str>| {
+            let cutters: Vec<Curve> = ids
+                .filter(|o| *o != id)
+                .filter_map(|o| Curve::of(curves.get(o)?))
+                .collect();
+            pieces(c, &cutters.iter().collect::<Vec<_>>()).len() == count
+        };
+        let listed: HashSet<&str> = p
+            .loops
+            .iter()
+            .chain(p.children.iter().flatten())
+            .flat_map(|l| l.pieces.iter())
+            .filter_map(|r| r.id.as_deref())
+            .collect();
+        cut_by(&mut listed.into_iter())
+            || cut_by(
+                &mut curves
+                    .keys()
+                    .map(String::as_str)
+                    .filter(|o| !construction.contains(*o)),
+            )
+    };
+    // Each loop's records, and its curves, each once, the opened circles
+    // whole (with the arc they are now).
+    type Record<'a> = (&'a Piece, &'a str, Curve);
+    type Taken<'a> = (&'a str, Curve, Option<Curve>);
+    let mut loops: Vec<(Vec<Record>, Vec<Taken>)> = Vec::new();
+    for l in &p.loops {
+        let named: Vec<Record> = l
+            .pieces
+            .iter()
+            .map(|r| {
+                let id = r.id.as_deref()?;
+                Some((r, id, Curve::of(curves.get(id)?)?))
+            })
+            .collect::<Option<_>>()?;
+        let mut taken: Vec<Taken> = Vec::new();
+        for (r, id, c) in &named {
+            if taken.iter().any(|(t, ..)| t == id) {
+                continue;
+            }
+            let others: Vec<&Curve> = named
+                .iter()
+                .filter(|(_, o, _)| o != id)
+                .map(|(.., c)| c)
+                .collect();
+            let g = &curves[*id];
+            let whole = (linked.contains(*id)
+                && g.geometry_type.as_deref() == Some("Arc3D")
+                && pieces(c, &others).len() != r.pieces
+                && !(complete && counted(id, c, r.pieces)))
+            .then(|| {
+                Curve::of(&Geometry {
+                    geometry_type: Some("Circle3D".into()),
+                    ..g.clone()
+                })
+            })
+            .flatten();
+            taken.push(match whole {
+                Some(whole) => (*id, whole, Some(c.clone())),
+                None => (*id, c.clone(), None),
+            });
+        }
+        loops.push((named, taken));
+    }
+    if !loops
+        .iter()
+        .any(|(_, taken)| taken.iter().any(|(.., arc)| arc.is_some()))
+    {
+        return None;
+    }
+    let mut all: Vec<Stretch> = Vec::new();
+    // The middle of each opening the loops run along (sketch cm).
+    let mut openings: Vec<curves::P> = Vec::new();
+    for (named, taken) in &loops {
+        let mut listed: Vec<Stretch> = Vec::new();
+        for (r, id, _) in named {
+            let (_, c, arc) = taken.iter().find(|(t, ..)| t == id)?;
+            let others: Vec<&Curve> = taken
+                .iter()
+                .filter(|(o, ..)| o != id)
+                .map(|(_, c, _)| c)
+                .collect();
+            let cuts = pieces(c, &others);
+            if cuts.len() != r.pieces {
+                return None;
+            }
+            let &(t0, t1) = cuts.get(r.piece.checked_sub(1)?)?;
+            if let Some(arc) = arc {
+                // (The opening runs on from the arc's end to its start.)
+                let (from, to) = (c.param(arc.point(1.0)), c.param(arc.point(0.0)));
+                let middle = from + 0.5 * (to - from).rem_euclid(1.0);
+                if (middle - t0).rem_euclid(1.0) < t1 - t0 {
+                    openings.push(c.point(middle));
+                }
+            }
+            listed.push((c.clone(), t0, t1));
+        }
+        if !closes_once(&listed) {
+            return None;
+        }
+        all.extend(listed);
+    }
+    let found: Vec<usize> = regions
+        .iter()
+        .enumerate()
+        .filter(|(_, r)| {
+            r.inside
+                .is_some_and(|q| inside(&all, [q[0] / 10.0, q[1] / 10.0]))
+                || openings.iter().any(|m| {
+                    let m = [10.0 * m[0], 10.0 * m[1]];
+                    r.rings.split_first().is_some_and(|(outline, holes)| {
+                        in_ring(outline, m) && !holes.iter().any(|h| in_ring(h, m))
+                    })
+                })
+        })
+        .map(|(i, _)| i)
+        .collect();
+    if crate::tracing() {
+        eprintln!(
+            "import: a profile's linked arcs read as the whole circles its records count: \
+             {} openings run through, regions {found:?}",
+            openings.len()
+        );
+    }
+    (!found.is_empty()).then_some(found)
+}
+
 /// Whether a profile older than its sketch's last edit (a record names a
 /// curve the sketch no longer has) encloses no part of any region of the
 /// sketch now (mitcad#4983): the box around the curves of the sketch its
@@ -2271,6 +2495,50 @@ mod tests {
             rec("c0", 1), rec("c1", 1), rec("c2", 1), rec("c3", 1), rec("c5", 1)]}],
             "children": []}]);
         assert_eq!(mapped(&loops, &curves, &regions), Some((vec![0], true)));
+        assert!(!opened(&loops, &curves, &HashSet::new(), &HashSet::new()));
+    }
+
+    /// mitcad#5112: a loop of curves the sketch still has, whose chord was
+    /// shortened after the item was made, no longer closes; the same loop
+    /// with its whole chord closes, a gap within the import's tolerance is
+    /// the curves' noise, and a loop that lost a curve is told by that
+    /// curve ([`stale_curves`]), not so.
+    #[test]
+    fn a_loop_whose_curves_are_all_there_but_no_longer_meet_is_opened() {
+        // The square's top line from its right end to `x` (cm).
+        let to = |x: f64| {
+            HashMap::from([
+                ("c0".to_owned(), line([0.0, 0.0], [4.0, 0.0])),
+                ("c1".to_owned(), line([4.0, 0.0], [4.0, 4.0])),
+                ("c2".to_owned(), line([4.0, 4.0], [x, 4.0])),
+                ("c3".to_owned(), line([0.0, 4.0], [0.0, 0.0])),
+                ("c4".to_owned(), circle([2.0, 2.0], 1.0)),
+            ])
+        };
+        let of = |curves: Value| {
+            json!([{"loops": [{"outer": true, "curves": curves},
+                              {"outer": false, "curves": [rec("c4", 1)]}], "children": []}])
+        };
+        let whole = of(json!([
+            rec("c0", 1),
+            rec("c1", 1),
+            rec("c2", 1),
+            rec("c3", 1)
+        ]));
+        let reads = |loops: &Value, x: f64| opened(loops, &to(x), &HashSet::new(), &HashSet::new());
+        assert!(reads(&whole, 1.0));
+        assert!(!reads(&whole, 0.0));
+        // 0.005 mm, within the default tolerance of 0.01 mm.
+        assert!(!reads(&whole, 0.0005));
+        let gone = json!({"primary": 9, "secondary": 0, "piece": 1, "pieces": 1});
+        let lost = of(json!([rec("c0", 1), rec("c1", 1), gone, rec("c3", 1)]));
+        assert!(!reads(&lost, 1.0));
+        assert!(!opened(
+            &json!([]),
+            &to(1.0),
+            &HashSet::new(),
+            &HashSet::new()
+        ));
     }
 
     /// mitcad#4016: a loop around a slot also names the middle piece (2 of
@@ -3056,6 +3324,80 @@ mod tests {
             ),
         );
         assert_ne!(mapped_inferred(&loops, &crossing, &regions), Some(true));
+    }
+
+    /// mitcad#6282: two circles of 7 mm, 5 mm apart, whose lens the profile
+    /// lists: piece 2 of 2 of the one and piece 1 of 2 of the other, a
+    /// projected rim. A hole of 3.5 mm on the first circle's centre has
+    /// opened the rim since, and its own projection is an open arc too, so
+    /// that lens and hole are one region of the sketch now. The arc is cut
+    /// into three pieces, and read by those the loop closed around the
+    /// rim's far side; read as the circle the records count, the loop is
+    /// the lens, and the region its opening runs through is taken. The same
+    /// turned round, where the file numbers the pieces the other way: the
+    /// rim's far side is piece 2 of the arc then, and closes the loop with
+    /// the first circle's piece, so the arc's own pieces read as complete.
+    #[test]
+    fn a_projected_rim_opened_since_is_read_as_its_whole_circle() {
+        for side in [-1.0f64, 1.0] {
+            let arc = |x: f64, r: f64, reference: [f64; 2], end: f64| Geometry {
+                geometry_type: Some("Arc3D".into()),
+                center: Some([side * x, 0.0, 0.0]),
+                radius: Some(r),
+                normal: Some([0.0, 0.0, 1.0]),
+                reference_vector: Some([-side * reference[0], -side * reference[1], 0.0]),
+                start_angle: Some(0.0),
+                end_angle: Some(end),
+                ..Geometry::default()
+            };
+            let curves = HashMap::from([
+                ("c0".to_owned(), circle([side * 2.0, 0.0], 0.35)),
+                // The hole's arc and the rim, each open inside the other.
+                (
+                    "c1".to_owned(),
+                    arc(2.0, 0.175, [-0.903_571, -0.428_437], 5.397_66),
+                ),
+                (
+                    "c2".to_owned(),
+                    arc(2.5, 0.35, [0.976_786, 0.214_219], 5.851_401),
+                ),
+            ]);
+            let ring = |x: f64, r: f64| -> Vec<[f64; 2]> {
+                (0..64)
+                    .map(|k| {
+                        let a = f64::from(k) * std::f64::consts::TAU / 64.0;
+                        [side * x + r * a.cos(), r * a.sin()]
+                    })
+                    .collect()
+            };
+            let region = |x: f64, rings: Vec<Vec<[f64; 2]>>| RegionView {
+                inside: Some([side * x, 0.0]),
+                outer: None,
+                rings,
+            };
+            let regions = vec![
+                // The lens and the hole (their inside point in the hole).
+                region(20.2, vec![ring(21.0, 2.4)]),
+                // The rest of the first circle, and of the rim.
+                region(17.5, vec![ring(17.5, 0.5)]),
+                region(26.0, vec![ring(26.0, 2.0)]),
+            ];
+            let (first, rim) = if side < 0.0 { (2, 1) } else { (1, 2) };
+            let loops = json!([{"loops": [{"outer": true, "curves": [
+                rec_n("c0", first, 2), rec_n("c2", rim, 2)]}], "children": []}]);
+            let linked = HashSet::from(["c1".to_owned(), "c2".to_owned()]);
+            assert_eq!(
+                mapped_with(&loops, &curves, &HashSet::new(), &linked, &regions),
+                Some((vec![0], false, true)),
+                "side {side}"
+            );
+            // An arc of the sketch's own is no opened circle.
+            assert_ne!(
+                mapped_linked(&loops, &curves, &HashSet::new(), &regions).map(|(r, _)| r),
+                Some(vec![0]),
+                "side {side}"
+            );
+        }
     }
 
     /// mitcad#5150: a strip between two lines 2 mm apart, from a circle of

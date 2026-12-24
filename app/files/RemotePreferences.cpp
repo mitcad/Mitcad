@@ -11,6 +11,7 @@
 #include <QFormLayout>
 #include <QHeaderView>
 #include <QHBoxLayout>
+#include <QJsonDocument>
 #include <QJsonObject>
 #include <QLabel>
 #include <QLineEdit>
@@ -25,6 +26,7 @@
 #include <QVBoxLayout>
 #include <QtLogging>
 
+#include "../framework/BackgroundCheck.hpp"
 #include "../framework/Json.hpp"
 #include "Keychain.hpp"
 #include "LiveBrokers.hpp"
@@ -240,6 +242,7 @@ void RemotePreferencesBox::logGeometry() {
 }
 
 void RemotePreferencesBox::detect() {
+  const int check = m_checks.start(); // an answer still on its way is dropped
   const QString program = QDir::fromNativeSeparators(m_git->text().trimmed());
   if (program.isEmpty() && !m_settings.git.isEmpty()) {
     // What remote work finds now is still the program set before.
@@ -247,24 +250,58 @@ void RemotePreferencesBox::detect() {
     m_found->setToolTip(m_found->text());
     return;
   }
-  const rust::String json = git_info_at(rustStr(program.toUtf8()));
-  const QJsonObject info = parseObject(json);
-  QString text;
+  // git and git-lfs are started off the UI thread (mitcad#5518): a
+  // real-time scanner checks each program start, and Preferences shows at
+  // once meanwhile.
+  m_found->setText(tr("Looking…"));
+  m_found->setToolTip(QString());
+  // The environment (MITCAD_GIT, PATH, what git runs with) taken here, on
+  // the UI thread, which alone sets variables: the check
+  // reads none of the process's environment while it runs.
+  const QByteArray environment = environmentForCheck();
+  const QByteArray temp = QDir::tempPath().toUtf8();
+  runBackgroundCheck(
+      this, QStringLiteral("Preferences git check"),
+      [program, environment, temp] {
+        const rust::String json = git_info_at(rustStr(program.toUtf8()), rustStr(environment), rustStr(temp));
+        return QString::fromUtf8(json.data(), static_cast<qsizetype>(json.size()));
+      },
+      [this, check](const QString& json) {
+        if (m_checks.isLatest(check)) {
+          showFound(json);
+        }
+      });
+}
+
+QString RemotePreferencesBox::foundText(const QString& json) {
+  const QJsonObject info = QJsonDocument::fromJson(json.toUtf8()).object();
   if (!info.value(QStringLiteral("error")).isNull()) {
-    text = info.value(QStringLiteral("error")).toObject().value(QStringLiteral("message")).toString();
-  } else {
-    const QString lfs = info.value(QStringLiteral("lfs")).toString();
-    text = tr("git %1 at %2").arg(info.value(QStringLiteral("version")).toString(),
-                                  QDir::toNativeSeparators(info.value(QStringLiteral("path")).toString()));
-    text += lfs.isEmpty() ? tr(", without git-lfs") : tr(", git-lfs %1").arg(lfs);
-    if (!info.value(QStringLiteral("supported")).toBool()) {
-      text += QLatin1Char(' ') + tr("(older than %1, which MitCad is tested with)")
-                                     .arg(info.value(QStringLiteral("minimum")).toString());
-    }
+    // A git that did not answer in time says so in its message (mitcad#5518).
+    return info.value(QStringLiteral("error")).toObject().value(QStringLiteral("message")).toString();
   }
+  const QString lfs = info.value(QStringLiteral("lfs")).toString();
+  QString text = tr("git %1 at %2").arg(info.value(QStringLiteral("version")).toString(),
+                                        QDir::toNativeSeparators(info.value(QStringLiteral("path")).toString()));
+  if (info.contains(QStringLiteral("lfs_error"))) {
+    // git-lfs did not answer in time: not known, rather than missing.
+    text += tr(", git-lfs did not answer in time");
+  } else {
+    text += lfs.isEmpty() ? tr(", without git-lfs") : tr(", git-lfs %1").arg(lfs);
+  }
+  if (!info.value(QStringLiteral("supported")).toBool()) {
+    text += QLatin1Char(' ') + tr("(older than %1, which MitCad is tested with)")
+                                   .arg(info.value(QStringLiteral("minimum")).toString());
+  }
+  return text;
+}
+
+void RemotePreferencesBox::showFound(const QString& json) {
+  const QString text = foundText(json);
   m_found->setText(text);
   m_found->setToolTip(text);
   qInfo().noquote() << QStringLiteral("Preferences: cloud: %1").arg(text);
+  // The line may wrap now: the known brokers list's height again.
+  logGeometry();
 }
 
 void RemotePreferencesBox::listBrokers() {

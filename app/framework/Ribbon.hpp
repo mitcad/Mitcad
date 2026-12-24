@@ -105,8 +105,10 @@ public:
   // MAKE_PRINT, MAKE_LASER, MAKE_CNC, MANAGE (shown BUILD)". While the
   // drawing's Model tab shows its model space (`modelSpace`, mitcad#5348)
   // its DRAFTING tab takes the DRAWING tab's place, "Ribbon tabs: DRAFTING
-  // (shown DRAFTING)", and the sheet's comes back with a sheet's tab.
-  void setDrawingMode(bool open, bool cutSheet = false, bool modelSpace = false);
+  // (shown DRAFTING)", and the sheet's comes back with a sheet's tab. Its
+  // Sketch Mode (`sketchMode`, mitcad#5926) shows the SKETCH MODE tab in
+  // DRAFTING's place, "Ribbon tabs: SKETCH MODE (shown SKETCH MODE)".
+  void setDrawingMode(bool open, bool cutSheet = false, bool modelSpace = false, bool sketchMode = false);
   // The Render workspace (the selector's, mitcad#1990, mitcad#2082): its RENDER tab alone
   // in the bar while on, as a drawing's is; off, Design's tabs come back
   // with the one shown before. Logged as "Ribbon tabs: RENDER (shown
@@ -303,7 +305,12 @@ public:
   QRect panelCutout() const { return m_panelCutout; }
 
   // The workspaces of the toolbar panel (setPanel, mitcad#1990): DESIGN
-  // (SOLID, SURFACE, MESH, SHEET PARTS, ASSEMBLY, BUILD and MANAGE), MAKE (MAKE_PRINT,
+  // (SOLID, SURFACE, MESH, SHEET PARTS, ASSEMBLY, BUILD and MANAGE), SIMULATE
+  // (a tab per study type: SIMULATE_STATIC, SIMULATE_MODAL,
+  // SIMULATE_BUCKLING, SIMULATE_THERMAL, SIMULATE_THERMAL_STRESS,
+  // SIMULATE_NONLINEAR, SIMULATE_FATIGUE, SIMULATE_TOPOLOGY and
+  // SIMULATE_PRINT_STRENGTH, and the flow studies' SIMULATE_AERODYNAMICS, SIMULATE_PROPELLER,
+  // SIMULATE_PUMP and SIMULATE_AIRFLOW; mitcad#5712, mitcad#6074), MAKE (MAKE_PRINT,
   // MAKE_LASER and MAKE_CNC: manufacturing, the owner 18.11.2026), RENDER (its
   // RENDER tab, while the workspace is chosen: setRenderMode) and DRAWING
   // (a drawing's or a cut sheet's tab, while one is open). The tab row
@@ -321,7 +328,7 @@ public:
   // The workspace shown: DRAWING while a drawing's tab is there, else the
   // model's (DESIGN at first).
   QString workspace() const;
-  // The selector's choice (setPanel or setWorkspaceSelector): DESIGN or MAKE shows that
+  // The selector's choice (setPanel or setWorkspaceSelector): DESIGN, SIMULATE or MAKE shows that
   // workspace's tabs and the one of them shown last (its first at first),
   // logged as "Ribbon workspace: MAKE (tabs MAKE)"; while a drawing is open
   // or Render is shown it asks the window to close the drawing or end the
@@ -334,7 +341,7 @@ public:
   // The selector's list, as a click on it opens it: each workspace with its
   // icon, its name ("Current" by the one shown), a line on it and its tabs;
   // one without tabs (all hidden in the tabs' menu) disabled. Logged as
-  // "Ribbon workspace menu: Design (current) | Make | Render | Drawing" and
+  // "Ribbon workspace menu: Design (current) | Simulate | Make | Render | Drawing" and
   // each entry's place, "Ribbon workspace entry MAKE at x,y".
   void openWorkspaceMenu();
   // setPanel: the model's workspace's tab shown last (the Start page left
@@ -375,6 +382,9 @@ public:
   // there, out of sight (another workspace's) or folded into the tab row's
   // ».
   QRect tabGlobalRect(const QString& tab) const;
+  // Whether a tab of the shown workspace is folded into the tab row's »
+  // (mitcad#2079, mitcad#6074).
+  bool isTabFolded(const QString& tab) const;
 
   // Preferences › Display › Toolbar labels (mitcad#1936, framework/
   // RibbonLabels): each command button with a short label under its icon
@@ -408,8 +418,8 @@ public:
   // box, ticked when the command has a button on the toolbar (its own in
   // the layout, a submenu's split button, or the user's pin); OK keeps the
   // group visibility and button changes in the user's layer. Reset Toolbar:
-  // the tab's changes and pins dropped
-  // ("Toolbar reset: SOLID").
+  // the tab's changes and pins dropped ("Toolbar reset: SOLID"), at once:
+  // the menus and the dialog ask first (confirmResetToolbar).
   void customizeToolbar(const QString& tab);
   void resetToolbar(const QString& tab);
   // Reset This Group of a group caption's menu (mitcad#3291, GitHub
@@ -417,7 +427,8 @@ public:
   // default has them (LayoutUserLayer::resetGroup) and its pins cleared
   // (ToolbarPins::clearGroup); its place among the tab's groups, its
   // visibility and every other group's changes and pins stay. Logged as
-  // "Toolbar group reset: SKETCH/CREATE (2 pins cleared)".
+  // "Toolbar group reset: SKETCH/CREATE (2 pins cleared)". At once: the
+  // menus ask first (confirmResetGroup).
   void resetGroup(const QString& tab, const QString& group);
   // The + after the last tab, which opens the tabs' menu: in the ribbon's
   // tab row (Classic), placed by whoever hosts tabBar() (the title bar) in
@@ -494,7 +505,7 @@ signals:
   void tabChanged(const QString& tab);
   // The selector asks the window (setWorkspace, mitcad#1990): DRAWING to
   // open a drawing, RENDER to turn the rendered view on (setRenderMode),
-  // DESIGN or MAKE to close the drawing open or end the rendered view.
+  // DESIGN, SIMULATE or MAKE to close the drawing open or end the rendered view.
   void workspaceRequested(const QString& workspace);
   // A split button shows another variant of its family (mitcad#3202).
   void splitVariantChanged(const QString& path);
@@ -537,6 +548,9 @@ private:
     // group collapses, the last one first).
     QList<QPointer<QToolButton>> pinButtons;
     QList<int> pinWidths;
+    // The gaps beside the buttons kept apart (spaceApart), with the first
+    // k pinned buttons shown, k = 0 .. its pins; not in ownRowWidth.
+    QList<int> gapWidths;
     int ownRowWidth = 0;
     int minWidth = 0;
     int rowMargins = 0;
@@ -545,6 +559,7 @@ private:
     // command's icon over its caption; a click opens its menu.
     QPointer<QToolButton> collapsedButton;
     bool overflowed = false;    // setPanel: in the page's » menu
+    bool keep = false;          // never collapsed nor in the » (LayoutGroup::keep)
     // The collapsed button's label as last logged (mitcad#5503), empty
     // while the group is whole or the labels are off.
     QString collapsedLabel;
@@ -618,6 +633,12 @@ private:
   // or the pins made again. Logged with the layout as `Ribbon button gap
   // <left id> <right id> <px>`.
   void spaceApart(QWidget* row);
+  // Whether a row's button is of a command kept apart.
+  bool keptApart(const QWidget* button) const;
+  // The width of a group's gaps with its first `pins` pinned buttons shown:
+  // a folded button takes its gap with it (mitcad#6154). With `place` the
+  // gaps between the buttons left in sight are shown and the others hidden.
+  int apartGaps(const GroupInfo& info, int pins, bool place) const;
   static QStringList rowKeys(const QWidget* row, bool shown = false);
   QStringList defaultRowKeys(const QString& place, const QWidget* row) const;
   QStringList groupRowKeys(const QString& tab, const QString& group) const;
@@ -628,7 +649,8 @@ private:
   // A command row's menu (the ⋮ button, a right-click, the Menu key), a
   // pinned button's or a group's own button's (a right-click): Pin to
   // Toolbar (Unpin from Toolbar when it is pinned on the tab) and Change
-  // Keyboard Shortcut…, the toolbar's and the layout's entries, and last
+  // Keyboard Shortcut…, the toolbar's and the layout's entries, Reset This
+  // Group of the row's group (addResetGroupEntry), and last
   // Add to (Remove from) Quick Access (setQuickAccessEntries); logged as "Toolbar menu
   // SOLID/CREATE solid.sweep: Pin to Toolbar | Change Keyboard Shortcut…".
   // From the keyboard its first entry is chosen.
@@ -638,8 +660,8 @@ private:
   // Move Group Right (the order of the tab's groups, kept in the user's
   // layer), Show on Toolbar ▸ with the group's buttons the user removed
   // (the way back where a group menu's rows have no row menu: macOS's
-  // native menus), Reset This Group (resetGroup, mitcad#3291: disabled
-  // while the group has no changes and no pins), then Customize Toolbar…
+  // native menus), Reset This Group (addResetGroupEntry, mitcad#3291:
+  // disabled while the group has no changes and no pins), then Customize Toolbar…
   // and Reset Toolbar. Logged as
   // "Ribbon caption menu SOLID/MODIFY: Move Group Left | ... " and
   // "Ribbon group SOLID/MODIFY removed buttons: solid.shell" ("none"); a
@@ -685,9 +707,25 @@ private:
   // view with the Start page, a tab's page rearranges the docks,
   // mitcad#2077).
   void removeTabShowing(int index, int page);
+  // Whether Reset Toolbar of `tab` would change something, a group's button
+  // order alone included (mitcad#6026): the enabled state of its menu
+  // entries and of Customize Toolbar…'s button (mitcad#6386).
+  bool toolbarResettable(const QString& tab) const;
   // Customize Toolbar… and Reset Toolbar of `tab` in a menu (the tabs' menu,
   // a command row's menu).
   void addToolbarEntries(QMenu* menu, const QString& tab);
+  // Reset This Group of a group in a menu (its caption's, a button's or a
+  // command row's, mitcad#6257): enabled as ToolbarPins::groupResettable
+  // says; chosen, it asks and then resets.
+  void addResetGroupEntry(QMenu* menu, const QString& tab, const QString& group);
+  // The questions before Reset Toolbar and Reset This Group (mitcad#6257,
+  // GitHub #1861, #1862): a layout change has no Undo, so a warning says
+  // what is lost and what stays; Reset, or Cancel (the default). True to
+  // reset. Logged as "Toolbar reset asked: SOLID", "Toolbar reset
+  // cancelled: SOLID" and "Toolbar group reset asked: SKETCH/CREATE",
+  // "Toolbar group reset cancelled: SKETCH/CREATE".
+  bool confirmResetToolbar(QWidget* parent, const QString& tab);
+  bool confirmResetGroup(QWidget* parent, const QString& tab, const QString& group);
   // Whether `at` (the ribbon's coordinates) is an empty part of the toolbar
   // panel (mitcad#5007): the tab row's free room, the page around and
   // between the group cards, a card's room that is no button or name; not
@@ -707,11 +745,12 @@ private:
   // either. Logged when a group's folded pins change: "Ribbon pinned
   // folded SOLID/CREATE: solid.sweep" ("... folded SOLID/CREATE: none").
   void fitGroups();
-  // The Classic tabs' row (the macOS Docked toolbar, mitcad#2079,
-  // docs/ui-conventions.md 13): the room left for the tabs after the
-  // workspace block and the row's other widgets, Boost
-  // development compact first when the tabs would not all fit, then the
-  // tabs folding into their » (PillTabBar::setRoom). scheduleFitTabRow:
+  // The tabs' row (the macOS Docked toolbar's, mitcad#2079,
+  // docs/ui-conventions.md 13; the toolbar panel's, mitcad#6074): the room
+  // left for the tabs after the workspace block and the row's other
+  // widgets, Boost development compact first (the panel: the search field
+  // at its least width) when the tabs would not all fit, then the tabs
+  // folding into their » (FoldingTabBar::setRoom). scheduleFitTabRow:
   // once, a moment later, when a widget of the row changed.
   void fitTabRow();
   void scheduleFitTabRow();
@@ -742,6 +781,11 @@ private:
   // out of it; the selector shows the workspace, enabled but while
   // sketching; "Ribbon workspace: ..." logged when it changed.
   void applyWorkspaceTabs();
+  // The tabs' visibility alone of applyWorkspaceTabs: each tab in sight
+  // when it is a mode's, START outside the panel, or of the workspace
+  // shown. Also before the tab shown is set again after the model tabs
+  // were put back (updateModelTabs, mitcad#5712).
+  void applyWorkspaceTabVisibility();
   // setPanel: the model tab shown belongs to another workspace (shown by
   // the code, a hidden tab's fallback): that workspace is shown.
   void followCurrentTab();
@@ -815,7 +859,7 @@ private:
   QWidget* m_panelTabRow = nullptr;          // the tabs, their + and the search field
   QWidget* m_panelBody = nullptr;            // the card: the tab row and the groups
   QToolButton* m_workspaceButton = nullptr;  // the selector (mitcad#1990)
-  QString m_workspace;                       // DESIGN or MAKE: the model's workspace
+  QString m_workspace;                       // DESIGN, SIMULATE or MAKE: the model's workspace
   QHash<QString, int> m_workspacePage;       // the page shown last, by workspace
   QString m_loggedWorkspace;                 // as "Ribbon workspace: ..." told it last
   QString m_loggedPanelHeight;               // as "Ribbon panel height ..." told it last
@@ -871,6 +915,9 @@ public:
   void setToolbarIcon();
 
 protected:
+  // Its right-click menu, where it has one, also while it is disabled
+  // (requestDisabledButtonMenu, mitcad#6386).
+  bool event(QEvent* event) override;
   void paintEvent(QPaintEvent* event) override;
   void changeEvent(QEvent* event) override;
   void mousePressEvent(QMouseEvent* event) override;

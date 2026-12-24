@@ -9,7 +9,7 @@
 # check-all sources: tools/ui-scripts/plane-construction-colors-restore.mitcad-ui
 # Plane color and Construction curve color (mitcad#4680, mitcad#4770) on
 # macOS, where Preferences is the Settings window: the colours sit in its
-# Display and Sketch panes, and a change is saved as it is made. The shared
+# 3D View and Sketch panes, and a change is saved as it is made. The shared
 # steps of tools/ui-plane-construction-colors-test.sh (Linux) on the design
 # mitcad-cli makes (tools/ui-scripts/plane-construction-colors.json):
 #   - the Floating layout on a fresh profile
@@ -19,7 +19,7 @@
 #     and in sketch mode;
 #   - the Docked layout, MitCad started again on the same settings
 #     (tools/ui-scripts/plane-construction-colors-restore.mitcad-ui): both
-#     colours drawn at the start; Restore Defaults of Display and then of
+#     colours drawn at the start; Restore Defaults of 3D View and then of
 #     Sketch give the default colours back, the construction lines' the
 #     same as the first run's.
 # The pictures of both reported cases are app.ui-macos-plane-construction-colors-look
@@ -58,7 +58,7 @@ construction_colors() {
 }
 
 echo '=== First start, Floating'
-MITCAD_TEST_INPUT=$script MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$script \
   ui_run_app plane-construction-colors --ui=qt --chrome=floating --no-native-dialogs --no-recovery --no-mcp \
   --open "$design"
 ui_expect_log '^Preferences: plane color #505a64$' 'floating: Plane color saved from the Settings window'
@@ -74,10 +74,10 @@ else
 fi
 
 echo '=== Second start, Docked'
-MITCAD_TEST_INPUT=$here/ui-scripts/plane-construction-colors-restore.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$here/ui-scripts/plane-construction-colors-restore.mitcad-ui \
   ui_run_app plane-construction-colors-restore --ui=qt --chrome=docked --no-native-dialogs --no-recovery --no-mcp \
   --open "$design"
-ui_expect_log '^Preferences: restore defaults, current group: display$' 'docked: Restore Defaults of the Display pane'
+ui_expect_log '^Preferences: restore defaults, current group: view3d$' 'docked: Restore Defaults of the 3D View pane'
 ui_expect_log '^Preferences: restore defaults, current group: sketch$' 'docked: Restore Defaults of the Sketch pane'
 ui_expect_log '^TestDriver: done' 'docked: the choices kept after a restart, Restore Defaults gives the defaults back'
 ui_expect_no_log 'TestDriver: FAIL' 'docked: no failed step'

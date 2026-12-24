@@ -175,7 +175,7 @@ Ui-ExpectNew 'Libraries menu: ' 'the Libraries menu opened'
 $line = Ui-LoggedAfter 'Libraries menu: '
 $menu = $line.Substring($line.IndexOf('Libraries menu: ') + 'Libraries menu: '.Length)
 $expected = "Insert from Library$e | - | Components in This Design$e | Publish to Library$e | Library Manager$e | " +
-            "Submit to Community Library$e | - | Material Library$e | Thread Library$e | Printer Library$e | Process Library$e | Machine Library$e | Tool Library$e | - | Library Sources$e"
+            "Submit to Community Library$e | - | Material Library$e | Thread Library$e | Symbol Library$e | Printer Library$e | Process Library$e | Machine Library$e | Tool Library$e | - | Library Sources$e"
 if ($menu -ne $expected) { Ui-Fail "the Libraries menu is '$menu', expected '$expected'" }
 Write-Host 'ok   the Libraries menu in its four groups'
 Ui-Step 'close the menus (Escape)'       { Ui-Key 'Escape'; Ui-Key 'Escape'; Ui-Key 'Escape' }

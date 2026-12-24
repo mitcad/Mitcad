@@ -24,6 +24,7 @@
 #include <QLineEdit>
 #include <QPalette>
 #include <QPixmap>
+#include <QPointer>
 #include <QPushButton>
 #include <QStringList>
 #include <QTreeWidget>
@@ -83,26 +84,6 @@ QString shownOf(const QVector<ProjectRow>& rows, ProjectPickerOptions::Mode mode
     }
   }
   return lines.join(QLatin1Char('\n'));
-}
-
-// How long each project's read took (ProjectsTree.cpp's `read_ms`), for
-// the log: "<folder> project_tree <n> ms, presets <n> ms".
-QString readTimesOf(const QJsonObject& answer) {
-  QStringList parts;
-  for (const QJsonValue& value : answer.value(QStringLiteral("projects")).toArray()) {
-    const QJsonObject entry = value.toObject();
-    const QString name = entry.value(QStringLiteral("root")).toString().section(QLatin1Char('/'), -1);
-    const QJsonObject times = entry.value(QStringLiteral("read_ms")).toObject();
-    if (times.isEmpty()) {
-      parts << QStringLiteral("%1 not read as a project").arg(name);
-      continue;
-    }
-    parts << QStringLiteral("%1 project_tree %2 ms, presets %3 ms")
-                 .arg(name)
-                 .arg(times.value(QStringLiteral("tree")).toInteger())
-                 .arg(times.value(QStringLiteral("presets")).toInteger());
-  }
-  return parts.isEmpty() ? QStringLiteral("none") : parts.join(QStringLiteral(" | "));
 }
 
 // The design files' suffix.
@@ -361,6 +342,8 @@ std::optional<ProjectPickerResult> pickInProjects(QWidget* parent, const Project
   QString shown;
   std::optional<QJsonObject> waitingRead;
   bool reading = false;
+  // The last read started: a child of the dialog until it closes.
+  QPointer<RemoteTask> readTask;
   bool madeWhileReading = false;
   QString loggedChosen;
 
@@ -518,10 +501,11 @@ std::optional<ProjectPickerResult> pickInProjects(QWidget* parent, const Project
 
   // The projects read: their rows, the preselection. `early`: what earlier
   // reads found, shown until this picker's own read ends (mitcad#5090);
-  // nothing then when none of them is offered. A later read rebuilds the
-  // rows only when what they show changed, keeping what is open, current
-  // and selected; not under a folder's name being typed (it waits until
-  // the editor ends).
+  // nothing then when none of them is offered, or when the list, one of
+  // projects or places, lacks the project it starts at (mitcad#6356). A
+  // later read rebuilds the rows only when what they show changed, keeping
+  // what is open, current and selected; not under a folder's name being
+  // typed (it waits until the editor ends).
   const std::function<void(const QJsonObject&, bool)> fill = [&](const QJsonObject& answer, bool early) {
     // Its time on the UI thread, with the steps' timing (mitcad#5372).
     const ScopedTiming timing("project picker rows");
@@ -534,6 +518,16 @@ std::optional<ProjectPickerResult> pickInProjects(QWidget* parent, const Project
     const QString error =
         answer.value(QStringLiteral("error")).toObject().value(QStringLiteral("message")).toString();
     if (early && rows.isEmpty()) {
+      return;
+    }
+    // Without the design's own project, the list's first one would be
+    // selected, and the picker's own read would keep it: a quick Save put
+    // the design there (mitcad#6356).
+    if (early && mode != Mode::Design && !options.root.isEmpty() &&
+        std::none_of(rows.cbegin(), rows.cend(),
+                     [&options](const ProjectRow& row) { return sameRoot(row.root, options.root); })) {
+      qInfo().noquote()
+          << QStringLiteral("Project picker %1: the earlier reads lack its project, waiting for its own read").arg(title);
       return;
     }
     const bool again = projectsRead;
@@ -1039,6 +1033,7 @@ std::optional<ProjectPickerResult> pickInProjects(QWidget* parent, const Project
         QStringLiteral("project_tree"),
         [known, folder, hidden](const SyncControl&) { return readProjects(known, folder, hidden, QString()); },
         &dialog);
+    readTask = task;
     QObject::connect(task, &RemoteTask::finished, &dialog, [&, task] {
       const QJsonObject answer = task->answer();
       task->deleteLater();
@@ -1051,7 +1046,7 @@ std::optional<ProjectPickerResult> pickInProjects(QWidget* parent, const Project
       qInfo().noquote() << QStringLiteral("Project picker %1: projects read in %2 ms: %3")
                                .arg(title)
                                .arg(readClock.elapsed())
-                               .arg(readTimesOf(answer));
+                               .arg(readTimesText(answer));
       if (madeWhileReading) {
         qInfo().noquote() << QStringLiteral("Project picker %1: a folder was made meanwhile, reading again").arg(title);
         startRead();
@@ -1088,6 +1083,13 @@ std::optional<ProjectPickerResult> pickInProjects(QWidget* parent, const Project
   logPlaces();
   prepareModal(&dialog);
   execDialog(&dialog);
+  // A read still running ends on its own (mitcad#6064), so that Cancel, Open
+  // or Save does not wait for a slow or large project. What it finds is
+  // remembered for the next opening (readProjects); its answer reaches this
+  // function's state no more.
+  if (readTask != nullptr && readTask->isRunning()) {
+    readTask->endOnItsOwn(parent);
+  }
   // The editor's end calls into this function's state no more.
   tree->editorClosed = nullptr;
   if (!closed) {

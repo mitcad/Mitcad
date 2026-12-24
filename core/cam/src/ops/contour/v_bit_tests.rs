@@ -45,6 +45,7 @@ fn op(contours: Vec<Contour>, side: Side, bottom: f64, step_down: f64) -> Contou
             spindle_rpm: 18000.0,
             feed: 600.0,
             plunge_feed: 200.0,
+            ramp_feed: None,
         },
         entry: Entry::Plunge,
         tabs: None,

@@ -9,6 +9,8 @@
 
 #include <QCoreApplication>
 #include <QDateTime>
+#include <QRegularExpression>
+#include <QScopedValueRollback>
 #include <QThread>
 #include <QtLogging>
 
@@ -89,6 +91,9 @@ QString keptText(const QString& text) {
 // by the handler before it): passed on to the previous handler only.
 thread_local bool t_handling = false;
 
+// logWithheld's line, while it is logged: where its withheld part starts.
+thread_local qsizetype t_withheldFrom = -1;
+
 // Whether the previous handler gets only warnings and worse (mitcad#2213):
 // when stderr is a terminal, so that a run started from a terminal does not
 // print a line for every action, unless MITCAD_LOG_STDERR=1 asks for every
@@ -161,6 +166,7 @@ void handle(QtMsgType type, const QMessageLogContext& context, const QString& me
   line.text = keptText(message);
   line.time = QDateTime::currentMSecsSinceEpoch();
   line.thread = threadName();
+  line.withheldFrom = t_withheldFrom;
   QtMessageHandler previous = nullptr;
   bool quiet = false;
   {
@@ -238,6 +244,40 @@ std::vector<LogLine> logLines(quint64 since, int limit, quint64* next, bool* dro
     found.erase(found.begin(), found.end() - static_cast<std::ptrdiff_t>(most));
   }
   return found;
+}
+
+QString agentLogText(const QString& text) {
+  if (!text.startsWith(QLatin1String("Comment")) && !text.startsWith(QLatin1String("Add Comment")) &&
+      !text.startsWith(QLatin1String("Markup attached"))) {
+    return text;
+  }
+  // What stays: which line it is, the comment's id and status.
+  static const QRegularExpression withheld(QStringLiteral(
+      "^(?:Comment dialog(?: answers)?: |Comment command: |Comments details: "
+      "|Comments? (?:row )?C\\d+(?: reply \\d+)?(?: image A\\d+| resolution)?: "
+      "(?:(?:open|addressed|resolved)(?:,? orphaned)?, )?"
+      "|(?:Add )?Comments?(?: [a-z]+)* images?(?: [a-z]+)*: |Markup attached: )"));
+  const QRegularExpressionMatch match = withheld.match(text);
+  if (!match.hasMatch()) {
+    return text;
+  }
+  return match.captured() + QStringLiteral("(a comment's text, not shown to AI assistants)");
+}
+
+QString agentLogText(const LogLine& line) {
+  if (line.withheldFrom < 0) {
+    return agentLogText(line.text);
+  }
+  return line.text.left(line.withheldFrom) + QStringLiteral("(not shown to AI assistants)");
+}
+
+void logWithheld(const QString& shown, const QString& withheld, QtMsgType type) {
+  const QScopedValueRollback<qsizetype> from(t_withheldFrom, shown.size());
+  if (type == QtDebugMsg) {
+    qDebug().noquote() << shown + withheld;
+  } else {
+    qInfo().noquote() << shown + withheld;
+  }
 }
 
 QString formatLogLine(const LogLine& line) {

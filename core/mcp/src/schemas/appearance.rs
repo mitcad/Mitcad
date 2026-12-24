@@ -38,6 +38,8 @@ pub(super) const COMMANDS: &[&str] = &[
     "embed_library_texture",
     // An appearance that follows a feature's faces (mitcad#5754).
     "set_feature_appearance",
+    // The relief of a body's appearances in the 3D print (mitcad#6169).
+    "set_print_appearance",
 ];
 
 /// A body, `F<n>.b<n>`.
@@ -201,7 +203,7 @@ fn material_fields() -> Value {
         "slicer": object("A slicer's own keys by slicer id ({\"<slicer>\": {\"<key>\": value}}); a key's null removes it"),
         "variants": {"type": "array", "items": {"type": "object", "properties": {"printer": {"type": "string"}, "nozzle": {"type": "number"}, "filament": {"type": "object"}, "slicer": {"type": "object"}}, "required": ["printer"], "additionalProperties": false}, "description": "Every variant (values for one printer and nozzle), in the place of those it has"},
         "variant": {"type": "object", "properties": {"printer": {"type": "string"}, "nozzle": {"type": "number"}, "filament": {"type": "object"}, "remove": {"type": "boolean"}}, "required": ["printer"], "additionalProperties": false, "description": "One variant set (made when missing; a filament key's null removed) or removed (remove: true), after variants"},
-        "properties": {"type": "object", "properties": {"youngs_modulus": {"type": ["number", "null"]}, "poissons_ratio": {"type": ["number", "null"]}, "yield_strength": {"type": ["number", "null"]}, "tensile_strength": {"type": ["number", "null"]}, "elongation": {"type": ["number", "null"], "description": "Elongation at break, %"}, "max_service_temperature": {"type": ["number", "null"]}, "thermal_expansion": {"type": ["number", "null"]}, "thermal_conductivity": {"type": ["number", "null"]}, "specific_heat": {"type": ["number", "null"], "description": "Specific heat capacity, J/(kg*K)"}, "stress_strain_curve": {"type": ["array", "null"], "items": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2}, "description": "[strain, true stress in MPa] points from the yield point on; null or [] takes it away"}}, "additionalProperties": false, "description": "Mechanical and thermal properties given (a null takes one away; model_reference {\"section\": \"Material properties\"})"},
+        "properties": {"type": "object", "properties": {"youngs_modulus": {"type": ["number", "null"]}, "poissons_ratio": {"type": ["number", "null"]}, "yield_strength": {"type": ["number", "null"]}, "tensile_strength": {"type": ["number", "null"]}, "elongation": {"type": ["number", "null"], "description": "Elongation at break, %"}, "tensile_strength_xy": {"type": ["number", "null"], "description": "A printed part's tensile strength along its layers, MPa (a print strength study takes it before tensile_strength, the raw plastic's)"}, "tensile_strength_z": {"type": ["number", "null"], "description": "A printed part's tensile strength across its layers, MPa"}, "youngs_modulus_z": {"type": ["number", "null"], "description": "A printed part's Young's modulus across its layers, MPa"},"max_service_temperature": {"type": ["number", "null"]}, "thermal_expansion": {"type": ["number", "null"]}, "thermal_conductivity": {"type": ["number", "null"]}, "specific_heat": {"type": ["number", "null"], "description": "Specific heat capacity, J/(kg*K)"}, "stress_strain_curve": {"type": ["array", "null"], "items": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2}, "description": "[strain, true stress in MPa] points from the yield point on; null or [] takes it away"}, "endurance_limit": {"type": ["number", "null"], "description": "Endurance limit of a smooth specimen, fully reversed, MPa"}, "sn_curve": {"type": ["array", "null"], "items": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2}, "description": "[cycles, fully reversed stress amplitude in MPa] points of a smooth specimen, for fatigue studies; null or [] takes it away"}}, "additionalProperties": false, "description": "Mechanical and thermal properties given (a null takes one away; model_reference {\"section\": \"Material properties\"})"},
         "reference": {"type": ["object", "null"], "properties": {"source": {"type": "string"}, "material": {"type": "string"}, "grade": {"type": "string"}, "revision": {"type": "string"}}, "required": ["source"], "description": "Where its values came from (null takes it away)"},
         "dataset": text("create_material only: the bundled material dataset's entry it starts from (aluminum/6061/t6)")
     })
@@ -443,6 +445,23 @@ pub(super) fn spec(name: &str) -> Option<Value> {
             },
             "required": ["features"],
             "examples": [{"cmd": "set_feature_appearance", "features": ["F4"], "appearance": "paint_red"}]
+        }),
+        "set_print_appearance" => json!({
+            "description": "Gives a solid body a print appearance: the height images of its faces' appearances come into the 3D print as relief, outwards from planes and cylinders. It is kept with the body; the body's shape, volume and drawings stay as they are, and only an export with print_textures writes the relief. The print_appearance query tells what a setting does on each face first. One undo step. Result: print_appearance (the setting in force, null without one).",
+            "properties": {
+                "uid": body("The solid body"),
+                "setting": {"type": ["object", "null"], "properties": {
+                    "depth": {"type": "number", "minimum": 0, "maximum": 20, "description": "How far the height image's white stands above its black, mm; 0 takes the relief away"},
+                    "detail": {"type": "number", "minimum": 0.05, "maximum": 10, "default": 0.4, "description": "The step of the triangles' grid, mm"},
+                    "scope": {"type": "string", "enum": ["all_but", "only"], "default": "all_but", "description": "all_but: every face of the body but those in faces, also faces made later; only: those in faces"},
+                    "faces": {"type": "array", "items": {"type": "string"}, "description": "Faces of the body by their topological names"},
+                    "exclude": {"type": "array", "items": {"type": "string", "enum": ["holes", "threads", "machine_elements", "fits_and_joints", "print_bed_face", "fillets_and_chamfers", "emboss"]}, "description": "Kinds of faces that stay smooth; left out: the first five"}
+                }, "required": ["depth"], "description": "The print appearance; null or left out takes the body's own away"}
+            },
+            "required": ["uid"],
+            "examples": [{"cmd": "set_print_appearance", "uid": "F2.b0", "setting": {"depth": 0.6}},
+                         {"cmd": "set_print_appearance", "uid": "F2.b0", "setting": {"depth": 0.4, "detail": 0.3, "faces": ["F2:end(r{c1})"], "exclude": ["holes", "threads", "emboss"]}},
+                         {"cmd": "set_print_appearance", "uid": "F2.b0", "setting": null}]
         }),
         _ => return None,
     };

@@ -40,7 +40,7 @@ sleep 300
 
 # 1. The History list under the Browser, the Construction folder open.
 mark
-command tools.preferences.display
+command tools.preferences.browser
 focus-dialog '^(Preferences|Settings)$'
 qt-choice timelinePresentation 'History list'
 key Return
@@ -94,6 +94,10 @@ expect-log '^Construction shown: Plane1, Plane2, Plane3, Plane4, Plane5, Plane6$
 # (not all six: the column is shared with the History list).
 wait-log '^Browser Root/Construction/Plane[2-6] at ' 30
 sleep 300
+# The drags from here on are coarser, 16 moves, still several to a row, so
+# that each boundary is visited (mitcad#6063); the one above, down through
+# five planes, has a few pixels to a move, as reported.
+set-env MITCAD_TEST_DRAG_STEPS 16
 mark
 drag-logged '^History marker at ' '^History row Plane2 at ' 0 3
 wait-log '^Marker at 3 of 13$'
@@ -212,7 +216,8 @@ capture scrollMax '^History list scroll [0-9]+ of ([0-9]+)$'
 expect-less 0 ${scrollMax}
 expect-near ${bottom} ${scrollMax} 0 0
 mark
-set-env MITCAD_TEST_DRAG_STEPS 60
+# (Each move near an edge scrolls the rows one step.)
+set-env MITCAD_TEST_DRAG_STEPS 30
 drag-logged '^History marker at ' '^History list top edge at '
 wait-log '^Floating left column released$'
 wait-log '^History marker drag released at [0-9]+: [0-9]+ boundaries, 0 back$'
@@ -268,7 +273,7 @@ sleep 500
 # the hold let go, the column laid out after it; then the Construction
 # folder folded lays the column out as usual: the Browser's card shorter.
 mark
-set-env MITCAD_TEST_DRAG_STEPS 40
+set-env MITCAD_TEST_DRAG_STEPS 16
 drag-logged '^History marker at ' '^History row Plane4 at ' 400 3
 wait-log '^Marker at 5 of 13$'
 wait-log '^Floating left column released$'
@@ -329,7 +334,7 @@ expect-less ${browserLow} ${browserHigh}
 
 # 8. The strip again.
 mark
-command tools.preferences.display
+command tools.preferences.browser
 focus-dialog '^(Preferences|Settings)$'
 qt-choice timelinePresentation 'Strip'
 key Return

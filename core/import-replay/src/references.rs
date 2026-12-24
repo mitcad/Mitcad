@@ -178,6 +178,19 @@ enum KeptBy {
     ForContext,
 }
 
+/// Writes one trace line with its newline in one write, as `recompute.rs`
+/// does (mitcad#2673), so that a line another thread writes at the same
+/// moment (the kernel's trace) does not land inside it (mitcad#5798). (A
+/// log, as `eprintln!`: the translations' message scan passes its text by.)
+macro_rules! stderr_line {
+    ($($arg:tt)*) => {{
+        use std::io::Write as _;
+        let mut text = format!($($arg)*);
+        text.push('\n');
+        let _ = std::io::stderr().lock().write_all(text.as_bytes());
+    }};
+}
+
 impl KeptBy {
     /// Writes the rule in words into the trace (a trace text, not a
     /// message a person sees).
@@ -595,6 +608,26 @@ impl Linker {
                             e.seconds,
                             e.longest
                         );
+                        // What it took of the document's own results
+                        // instead (mitcad#6081; a second arrangement of
+                        // those the first one's copy has, mitcad#5920),
+                        // and what differed where it could not.
+                        let apart: Vec<String> = copies
+                            .results
+                            .apart
+                            .iter()
+                            .map(|(uid, why)| {
+                                let name = doc.feature(*uid).map_or("?", |f| f.name.as_str());
+                                format!("{name}: {why}")
+                            })
+                            .collect();
+                        eprintln!(
+                            "import: [{:.2}] the copy in {}: {} results taken from its document; the first evaluated apart in each component: [{}]",
+                            crate::trace_clock(),
+                            doc.assembly().name(inserted.component),
+                            copies.results.taken,
+                            apart.join("; ")
+                        );
                     }
                     // Its sketches and construction features shown or
                     // hidden as in the document's own import (mitcad#2449).
@@ -768,7 +801,10 @@ impl Linker {
                 let names = |set: &std::collections::BTreeSet<ComponentUid>| {
                     set.iter().map(|c| a.name(*c)).collect::<Vec<_>>()
                 };
-                eprintln!(
+                // Each line in one write (mitcad#5798): `eprintln!` writes
+                // a line's pieces one by one, and a line the kernel writes
+                // from another thread at that moment lands inside it.
+                stderr_line!(
                     "import: copies keep a component of their own for the positions inside: {:?}",
                     names(&why.touched)
                 );
@@ -778,9 +814,19 @@ impl Linker {
                         .filter(|(_, b)| **b == by)
                         .map(|(c, _)| *c)
                         .collect();
-                    eprint!("import: copies keep a component of their own as ");
-                    by.trace_words();
-                    eprintln!(": {:?}", names(&set));
+                    let set = names(&set);
+                    // The rule's words as `KeptBy::trace_words` writes them.
+                    match by {
+                        KeptBy::PlacedApart => stderr_line!(
+                            "import: copies keep a component of their own as the positions inside place occurrences in it differently along its paths: {set:?}"
+                        ),
+                        KeptBy::Hidden => stderr_line!(
+                            "import: copies keep a component of their own as the design hides occurrences in it: {set:?}"
+                        ),
+                        KeptBy::ForContext => stderr_line!(
+                            "import: copies keep a component of their own as a copy for a reference's context needs it: a reference is in one occurrence of it and an earlier one of the same item in another: {set:?}"
+                        ),
+                    }
                 }
                 let alike: std::collections::BTreeSet<ComponentUid> = self
                     .alike
@@ -788,21 +834,21 @@ impl Linker {
                     .copied()
                     .filter(|c| a.exists(*c) && !why.touched.contains(c))
                     .collect();
-                eprintln!(
+                stderr_line!(
                     "import: copies share the components every copy places the occurrences in alike (mitcad#5174): {:?}",
                     names(&alike)
                 );
-                eprintln!(
+                stderr_line!(
                     "import: copies keep a component of their own for the bodies named without a context: {:?}",
                     names(&why.named_bodies)
                 );
                 for document in &why.named_documents {
-                    eprintln!(
+                    stderr_line!(
                         "import: copies keep no component of their own for document {document}: its entities named without a context are seen through the original's path (mitcad#5053)"
                     );
                 }
             }
-            None => eprintln!("import: every copy is a whole one (nothing shared)"),
+            None => stderr_line!("import: every copy is a whole one (nothing shared)"),
         }
         let also = why
             .map(|w| {
@@ -893,9 +939,10 @@ impl Linker {
                 Ok((_, copy)) => {
                     if crate::tracing() {
                         eprintln!(
-                            "import: {} made unique inside a copy: {} features copied",
+                            "import: {} made unique inside a copy: {} features copied, {} results taken",
                             doc.assembly().occurrence_name(occurrence),
-                            copy.features.len()
+                            copy.features.len(),
+                            copy.results.taken
                         );
                     }
                     self.register_copy(doc, &copy, report);
@@ -1479,33 +1526,57 @@ fn plan_inside<K: Kernel>(
 /// A `capture_position` feature per component for the positions inside
 /// filled components of one captured position (named `name`), where the
 /// timeline's marker is: the features made, and why each position not
-/// placed was left out.
+/// placed was left out. All of them in one step with one recompute
+/// (mitcad#5920: a captured position of the ten-document design has up to 27
+/// such components, and a step each took 4 s of its item); where one is
+/// refused, each in a step of its own.
 fn capture_inside<K: Kernel>(
     doc: &mut Document<K>,
     placed: &BTreeMap<ComponentUid, Vec<(OccurrenceUid, Transform)>>,
     name: Option<&str>,
     out: &mut LinkOutcome,
 ) -> (Vec<FeatureUid>, Vec<String>) {
+    let defs: Vec<(ComponentUid, usize, Result<FeatureDef<ValueInput>, String>)> = placed
+        .iter()
+        .map(|(component, list)| {
+            let def = json!({"type": "capture_position", "positions": list
+                .iter()
+                .map(|(o, t)| json!({"occurrence": o.to_string(), "transform": matrix_rows(t)}))
+                .collect::<Vec<_>>()});
+            let def = serde_json::from_value(def).map_err(|e| e.to_string());
+            (*component, list.len(), def)
+        })
+        .collect();
+    if defs.len() > 1 && defs.iter().all(|(_, _, def)| def.is_ok()) {
+        let label = format!("Add {}", name.unwrap_or("Position"));
+        let together = doc.add_features_with(&label, |batch| {
+            let mut added = Vec::with_capacity(defs.len());
+            for (component, _, def) in &defs {
+                if let Ok(def) = def {
+                    added.push(batch.add(def, name, *component)?.uid);
+                }
+            }
+            Ok(added)
+        });
+        if let Ok(added) = together {
+            out.positions += defs.iter().map(|(_, count, _)| count).sum::<usize>();
+            return (added, Vec::new());
+        }
+    }
     let mut added = Vec::new();
     let mut left_out = Vec::new();
-    for (component, list) in placed {
-        let def = json!({"type": "capture_position", "positions": list
-            .iter()
-            .map(|(o, t)| json!({"occurrence": o.to_string(), "transform": matrix_rows(t)}))
-            .collect::<Vec<_>>()});
-        let result = serde_json::from_value::<FeatureDef<ValueInput>>(def)
-            .map_err(|e| e.to_string())
-            .and_then(|def| {
-                doc.add_feature_to(&def, name, Some(*component))
-                    .or_else(|_| doc.add_feature_to(&def, None, Some(*component)))
-                    .map_err(|e| e.to_string())
-            });
+    for (component, count, def) in defs {
+        let result = def.and_then(|def| {
+            doc.add_feature_to(&def, name, Some(component))
+                .or_else(|_| doc.add_feature_to(&def, None, Some(component)))
+                .map_err(|e| e.to_string())
+        });
         match result {
             Ok(feature) => {
-                out.positions += list.len();
+                out.positions += count;
                 added.push(feature.uid);
             }
-            Err(e) => left_out.extend(list.iter().map(|_| e.clone())),
+            Err(e) => left_out.extend(std::iter::repeat_n(e, count)),
         }
     }
     (added, left_out)
@@ -1806,7 +1877,8 @@ fn named_body_owners(
 /// What a fill of another document (`first`: each occurrence and feature
 /// of the document with its copy) and a copy of that copy (`level`, which
 /// shares what it does not copy, mitcad#4905) make of the document's
-/// occurrences and features: the copy's own, else the shared one.
+/// occurrences and features: the copy's own, else the shared one. The
+/// results are those the second copy took (mitcad#5920).
 fn through(first: &ComponentCopy, level: &ComponentCopy) -> ComponentCopy {
     ComponentCopy {
         occurrences: first
@@ -1819,6 +1891,8 @@ fn through(first: &ComponentCopy, level: &ComponentCopy) -> ComponentCopy {
             .iter()
             .map(|(f, c)| (*f, level.features.get(c).copied().unwrap_or(*c)))
             .collect(),
+        results: level.results.clone(),
+        ..ComponentCopy::default()
     }
 }
 
@@ -3213,14 +3287,14 @@ mod sharing_tests {
             &mut made,
             &ComponentCopy {
                 occurrences: HashMap::from([(o(5), o(15)), (o(6), o(6))]),
-                features: HashMap::new(),
+                ..ComponentCopy::default()
             },
         );
         note_made(
             &mut made,
             &ComponentCopy {
                 occurrences: HashMap::from([(o(5), o(25))]),
-                features: HashMap::new(),
+                ..ComponentCopy::default()
             },
         );
         assert_eq!(made, std::collections::BTreeSet::from([o(15), o(25)]));
@@ -3253,17 +3327,60 @@ mod sharing_tests {
                 (FeatureUid(1), FeatureUid(21)),
                 (FeatureUid(2), FeatureUid(22)),
             ]),
+            ..ComponentCopy::default()
         };
         // The level copied the first occurrence and feature, shared the
         // others.
         let level = ComponentCopy {
             occurrences: HashMap::from([(OccurrenceUid(11), OccurrenceUid(31))]),
             features: HashMap::from([(FeatureUid(21), FeatureUid(41))]),
+            ..ComponentCopy::default()
         };
         let made = through(&first, &level);
         assert_eq!(made.occurrences[&OccurrenceUid(1)], OccurrenceUid(31));
         assert_eq!(made.occurrences[&OccurrenceUid(2)], OccurrenceUid(12));
         assert_eq!(made.features[&FeatureUid(1)], FeatureUid(41));
         assert_eq!(made.features[&FeatureUid(2)], FeatureUid(22));
+    }
+
+    #[test]
+    fn a_captured_positions_components_are_placed_in_one_step() {
+        // (mitcad#5920) Two holders with a pin each: one captured position
+        // places both pins, a feature in each holder, one step of the
+        // design.
+        use mitcad_model::testing::MockKernel;
+        let mut doc = Document::new(MockKernel::default());
+        let mut placed: BTreeMap<ComponentUid, Vec<(OccurrenceUid, Transform)>> = BTreeMap::new();
+        for (x, name) in [(0.0, "Left"), (100.0, "Right")] {
+            let (holder, _) = doc
+                .add_component(
+                    Some(name),
+                    ComponentUid::ROOT,
+                    Transform::translation([x, 0.0, 0.0]),
+                )
+                .unwrap();
+            let (_, pin) = doc
+                .add_component(Some("Pin"), holder, Transform::IDENTITY)
+                .unwrap();
+            placed.insert(
+                holder,
+                vec![(pin, Transform::translation([0.0, 0.0, x + 7.0]))],
+            );
+        }
+        let (depth, recomputes) = (doc.undo_depth(), doc.recompute_count());
+        let mut out = LinkOutcome::default();
+        let (added, left_out) = capture_inside(&mut doc, &placed, Some("Position1"), &mut out);
+        assert!(left_out.is_empty(), "{left_out:?}");
+        assert_eq!(out.positions, 2);
+        assert_eq!(doc.undo_depth(), depth + 1);
+        assert_eq!(doc.recompute_count(), recomputes + 1);
+        let holders: Vec<ComponentUid> = added
+            .iter()
+            .map(|f| doc.feature(*f).unwrap().component)
+            .collect();
+        assert_eq!(holders, placed.keys().copied().collect::<Vec<_>>());
+        for (pin, there) in placed.values().flatten() {
+            assert_eq!(doc.placement(*pin), Some(*there));
+        }
     }
 }

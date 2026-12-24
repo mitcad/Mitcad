@@ -35,6 +35,10 @@ fn machine(changer: ToolChanger) -> Machine {
         table: None,
         lathe: None,
         tool_change_z: None,
+        // Far beyond any machine's: the feeds alone (the machine time's
+        // slowing has its own test).
+        acceleration: Some(1e12),
+        corner_tolerance: None,
     }
 }
 
@@ -134,7 +138,10 @@ fn each_operations_time_is_its_toolpaths_duration() {
     );
     for (timed, op) in t.operations.iter().zip(&p.operations) {
         assert!(
-            near(timed.duration, op.toolpath.duration(m.rapid_feed) * 60.0),
+            near(
+                timed.duration,
+                op.toolpath.machine_duration(m.motion()) * 60.0
+            ),
             "{}: {} s",
             timed.name,
             timed.duration
@@ -282,4 +289,24 @@ fn without_a_machine_rapids_are_5000_and_no_spin_up() {
     assert!(t.events.iter().all(|e| !matches!(e, Event::SpinUp { .. })));
     assert_eq!(t.operations[0].moves[4].feed, 5000.0);
     assert_eq!(t.operator_stops, 2);
+}
+
+#[test]
+fn the_machine_time_slows_for_the_acceleration() {
+    let mut m = machine(ToolChanger::Controller);
+    let p = program();
+    let at = |m: &Machine| {
+        timeline(
+            &p,
+            &TimelineSettings {
+                machine: Some(m),
+                work_origin: None,
+            },
+        )
+        .total
+    };
+    let quick = at(&m);
+    m.acceleration = None;
+    let slow = at(&m);
+    assert!(slow > quick + 0.01, "{slow} s at 600 mm/s^2, {quick} s");
 }

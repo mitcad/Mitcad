@@ -28,7 +28,7 @@ use mitcad_vec3::vec2::{add as add2, dot as dot2, norm as len2, scale as mul2, s
 
 use super::P2;
 use super::annotate::{
-    AnnotationType, Frame, Seen, ViewAnnotation, angle_rays, linear_axes, mid, moved,
+    AnnotationType, Frame, Seen, SeenEllipse, ViewAnnotation, angle_rays, linear_axes, mid, moved,
     ordinate_axes, placed_at, unit2,
 };
 use super::compose::Bounds;
@@ -132,7 +132,13 @@ pub fn gauge(annotation: &ViewAnnotation, seen: &[Seen], frame: &Frame<'_>) -> O
                 radius,
                 across,
                 ..
-            } => side_line(annotation, frame, center, radius, across),
+            }
+            | Seen::Ellipse(SeenEllipse {
+                center,
+                radius,
+                across,
+                ..
+            }) => side_line(annotation, frame, center, radius, across),
             Seen::Axis { a, b, radius } => side_line(
                 annotation,
                 frame,

@@ -1,0 +1,73 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "Boundary Surface through chains of tangent curves offsets and thickens (mitcad#5969, GitHub mitcad/Mitcad#1847), the reported case built from its commands. A 3D sketch (F1) of two tangent chains, at x = 0 the line c11 from (0, 0, 0) up to (0, 0, 30), the arc c12 of radius 10 about (0, 10, 30) on to (0, 10, 40) and the line c13 on to (0, 40, 40); at x = 80 the line c14 from (80, 0, 0) to (80, 0, 25), the arc c15 of radius 20 about (80, 20, 25) on to (80, 20, 45) and the line c16 on to (80, 50, 45); and the lines c17 from (0, 0, 0) to (80, 0, 0) and c18 from (0, 40, 40) to (80, 50, 45) between the chains' ends. Joined at each curve's own parameter speed, each chain was a curve tangent at its joins but only C0 in its parameter; the network's face was C0 there, and the kernel's offset refuses a C0 face, so Offset Surface by 0.01 mm and Thicken by 2 mm failed, blaming curvature (the smallest radius is 9.9 mm). Each chain is now one curve by arc length, C1 across its joins."},
+  {"cmd": "add_feature", "def": {"type": "spatial_sketch", "support": "xy",
+    "points": [
+      {"id": "p1", "at": [0, 0, 0]}, {"id": "p2", "at": [0, 0, 30]}, {"id": "p3", "at": [0, 10, 30]},
+      {"id": "p4", "at": [0, 10, 40]}, {"id": "p5", "at": [0, 40, 40]},
+      {"id": "p6", "at": [80, 0, 0]}, {"id": "p7", "at": [80, 0, 25]}, {"id": "p8", "at": [80, 20, 25]},
+      {"id": "p9", "at": [80, 20, 45]}, {"id": "p10", "at": [80, 50, 45]}],
+    "curves": [
+      {"id": "c11", "type": "line", "start": "p1", "end": "p2"},
+      {"id": "c12", "type": "arc", "center": "p3", "start": "p2", "end": "p4", "normal": [-1, 0, 0]},
+      {"id": "c13", "type": "line", "start": "p4", "end": "p5"},
+      {"id": "c14", "type": "line", "start": "p6", "end": "p7"},
+      {"id": "c15", "type": "arc", "center": "p8", "start": "p7", "end": "p9", "normal": [-1, 0, 0]},
+      {"id": "c16", "type": "line", "start": "p9", "end": "p10"},
+      {"id": "c17", "type": "line", "start": "p1", "end": "p6"},
+      {"id": "c18", "type": "line", "start": "p5", "end": "p10"}]}},
+
+  {"comment": "BoundarySurface1 (F2): the network, the chains one way and the lines crossing them. One face, which runs through all four curves (the fit refuses a face that leaves a curve by more than 1e-3 mm, so its status ok says so)."},
+  {"cmd": "add_feature", "def": {"type": "boundary_surface",
+    "u": [{"sketch": "F1", "curves": ["c11", "c12", "c13"]}, {"sketch": "F1", "curves": ["c14", "c15", "c16"]}],
+    "v": [{"sketch": "F1", "curves": ["c17"]}, {"sketch": "F1", "curves": ["c18"]}]}},
+  {"expect": {"feature": "F2", "status": "ok"}},
+  {"expect": {"body": "F2.b0", "faces": 1, "edges": 4, "has_face": "F2:boundary"}},
+
+  {"comment": "The reported failures: Offset Surface by 0.01 mm (F3) and by 2 mm (F4), Thicken by 2 mm (F5), each now built."},
+  {"cmd": "add_feature", "def": {"type": "offset_surface", "body": "F2.b0", "distance": 0.01}},
+  {"expect": {"feature": "F3", "status": "ok"}},
+  {"expect": {"body": "F3.b0", "faces": 1, "has_face": "F3:offset(F2:boundary)"}},
+  {"cmd": "add_feature", "def": {"type": "offset_surface", "body": "F2.b0", "distance": 2}},
+  {"expect": {"feature": "F4", "status": "ok"}},
+  {"expect": {"body": "F4.b0", "faces": 1, "has_face": "F4:offset(F2:boundary)"}},
+  {"cmd": "add_feature", "def": {"type": "thicken", "bodies": ["F2.b0"], "thickness": 2, "operation": "new_body"}},
+  {"expect": {"feature": "F5", "status": "ok"}},
+  {"expect": {"body": "F5.b0", "faces": 6, "has_face": "F5:back(F2:boundary)"}},
+
+  {"comment": "A one-way Boundary Surface (F6) through the same two chains, lofted through them: its face is C1 across the chains' joins too, and offsets by 0.01 mm (F7)."},
+  {"cmd": "add_feature", "def": {"type": "boundary_surface",
+    "u": [{"sketch": "F1", "curves": ["c11", "c12", "c13"]}, {"sketch": "F1", "curves": ["c14", "c15", "c16"]}]}},
+  {"expect": {"feature": "F6", "status": "ok"}},
+  {"expect": {"body": "F6.b0", "faces": 1, "has_face": "F6:boundary"}},
+  {"cmd": "add_feature", "def": {"type": "offset_surface", "body": "F6.b0", "distance": 0.01}},
+  {"expect": {"feature": "F7", "status": "ok"}},
+
+  {"comment": "The reporter's controls, unchanged: a surface Loft (F8) through the same chains with Tangent Edges Merge, offset by 0.01 mm (F9) and thickened by 2 mm (F10); a network of the two arcs alone (F12, the lines of F11 between the arcs' ends) offset by 0.01 mm (F13)."},
+  {"cmd": "add_feature", "def": {"type": "loft", "sections": [
+    {"type": "curves", "sketch": "F1", "curves": ["c11", "c12", "c13"]},
+    {"type": "curves", "sketch": "F1", "curves": ["c14", "c15", "c16"]}],
+    "surface": true, "operation": "new_body", "tangent_edges": "merge"}},
+  {"expect": {"feature": "F8", "status": "ok"}},
+  {"cmd": "add_feature", "def": {"type": "offset_surface", "body": "F8.b0", "distance": 0.01}},
+  {"expect": {"feature": "F9", "status": "ok"}},
+  {"cmd": "add_feature", "def": {"type": "thicken", "bodies": ["F8.b0"], "thickness": 2, "operation": "new_body"}},
+  {"expect": {"feature": "F10", "status": "ok"}},
+  {"cmd": "add_feature", "def": {"type": "spatial_sketch", "support": "xy",
+    "points": [
+      {"id": "p1", "at": [0, 0, 30]}, {"id": "p2", "at": [80, 0, 25]},
+      {"id": "p3", "at": [0, 10, 40]}, {"id": "p4", "at": [80, 20, 45]}],
+    "curves": [
+      {"id": "c5", "type": "line", "start": "p1", "end": "p2"},
+      {"id": "c6", "type": "line", "start": "p3", "end": "p4"}]}},
+  {"cmd": "add_feature", "def": {"type": "boundary_surface",
+    "u": [{"sketch": "F1", "curves": ["c12"]}, {"sketch": "F1", "curves": ["c15"]}],
+    "v": [{"sketch": "F11", "curves": ["c5"]}, {"sketch": "F11", "curves": ["c6"]}]}},
+  {"expect": {"feature": "F12", "status": "ok"}},
+  {"cmd": "add_feature", "def": {"type": "offset_surface", "body": "F12.b0", "distance": 0.01}},
+  {"expect": {"feature": "F13", "status": "ok"}},
+
+  {"comment": "Shell (F14) of the network's thickened solid (F5): its front face, the network's face moved 2 mm, removed and a wall of 0.5 mm inside. The network's faces reach the shell C1 and it is built (the reporter's own design, which ran to the kernel's time limit, could not be shared)."},
+  {"cmd": "add_feature", "def": {"type": "shell", "body": "F5.b0", "faces": ["F5:front(F2:boundary)"], "inside": 0.5}},
+  {"expect": {"feature": "F14", "status": "ok"}}
+]

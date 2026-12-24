@@ -236,7 +236,7 @@ echo "--- A comment thread with an agent (mitcad#2010): the shared steps"
 ui_stop_app
 "$CLI" run "$ROOT/tools/ui-scripts/comments-empty.json" --save "$WORK/empty.mitcad" > "$WORK/cli.log" 2>&1 ||
   { cat "$WORK/cli.log"; ui_fail "mitcad-cli (the empty design)"; }
-export MITCAD_TEST_WORK=$WORK MITCAD_TEST_STEP_MS=100
+export MITCAD_TEST_WORK=$WORK
 export MITCAD_TEST_INPUT=$ROOT/tools/ui-scripts/comments-thread.mitcad-ui
 ui_start_app --ui=qt --no-mcp --open "$WORK/empty.mitcad"
 for _ in $(seq 1 900); do

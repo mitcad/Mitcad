@@ -133,6 +133,27 @@ pub(crate) fn flexed_transform(
     flexed.then(|| inverse(&target_at).after(&source_at))
 }
 
+/// A link's transform as the sketches see it: [`OccurrenceLinkExt::transform`],
+/// or [`flexed_transform`] when a step of either path is inside a flexible
+/// occurrence (mitcad#1805), whose placements `flexed` gives.
+pub(crate) fn seen_transform(
+    link: &OccurrenceLink,
+    assembly: &Assembly,
+    component: ComponentUid,
+    placement: &mut dyn FnMut(OccurrenceUid) -> Transform,
+    flexed: &crate::joints::Flexed,
+) -> Result<Transform, String> {
+    let plain = link.transform(assembly, component, &mut *placement)?;
+    let target = link.target_path(assembly, component)?;
+    Ok(flexed_transform(
+        &link.source.0,
+        &target,
+        &mut *placement,
+        &mut |prefix, o| crate::joints::flexed_step(flexed, prefix, o),
+    )
+    .unwrap_or(plain))
+}
+
 /// `given` when it leads from the root to `component`, else the first path
 /// to it in a depth-first walk of the occurrence tree (where the
 /// application shows the component's sketches). Fails for a component

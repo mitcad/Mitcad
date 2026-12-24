@@ -67,8 +67,10 @@ std::optional<CommentImageFile> captureAndAnnotate(QWidget* parent, QWidget* vie
 // With `offerRemove` (an image of a comment or a reply in the Comments
 // panel, mitcad#3549) it offers Remove Image, which closes it and returns
 // true: the caller removes that image; false when it was closed otherwise.
+// `agentTitle`: the window's title for an agent, in place of a `title` with
+// the image's name (mitcad#6272).
 bool showCommentImage(QWidget* parent, const QByteArray& bytes, const QString& title, const QString& name,
-                      bool offerRemove = false);
+                      bool offerRemove = false, const QString& agentTitle = QString());
 
 // A small picture of an image, at most `size`; null when its bytes are no
 // image.

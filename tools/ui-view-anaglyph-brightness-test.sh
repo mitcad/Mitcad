@@ -27,7 +27,7 @@ mkdir -p "$root/build"
 work=$(mktemp -d "$root/build/ui-view-anaglyph-brightness.XXXXXX")
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 unset MITCAD_GRAPHICS_FALLBACK MITCAD_GRAPHICS_RESTARTS MITCAD_GRAPHICS_TRIED QT_XCB_GL_INTEGRATION QT_QPA_PLATFORM
-export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=100
+export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/view-anaglyph-brightness.mitcad-ui
 "$cli" run "$here/ui-scripts/view-anaglyph.json" --save "$work/block.mitcad" || exit 1
 ui_start_display

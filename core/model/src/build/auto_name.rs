@@ -10,13 +10,14 @@
 //! is named after the part and its target, and follows their names
 //! (mitcad#2088).
 
-use std::collections::BTreeMap;
+use std::collections::BTreeSet;
 
-use super::part_info::{designation, part_values};
+use super::part_info::designation_of;
 use super::{LibrarySourceDef, SourceId};
 use crate::document::DocState;
 use crate::features::{FeatureDef, JointDef, ValueInput};
 use crate::ids::{ComponentUid, FeatureUid, OccurrenceUid};
+use crate::part_options::{self, PartValue};
 
 /// Whether `name` is `designation`, or `designation (k)` as
 /// `DocState::free_component_name` makes a name unique.
@@ -38,13 +39,14 @@ pub fn is_automatic_name(name: &str, designation: &str) -> bool {
 struct Made<'a> {
     source: SourceId,
     def: &'a LibrarySourceDef,
-    config: Option<&'a str>,
-    values: BTreeMap<String, f64>,
+    config: Option<String>,
+    values: Vec<(String, PartValue)>,
+    pinned: BTreeSet<String>,
 }
 
 impl Made<'_> {
     fn designation(&self) -> String {
-        designation(self.def, self.config, &self.values)
+        designation_of(self.def, self.config.as_deref(), &self.values, &self.pinned)
     }
 
     fn same(&self, other: &Made<'_>) -> bool {
@@ -57,11 +59,13 @@ fn made_of(state: &DocState, part: FeatureUid) -> Option<Made<'_>> {
     let FeatureDef::DerivedPart(def) = &state.entry(part)?.def else {
         return None;
     };
+    let (values, pinned) = part_options::part_values(def, &state.parameters, part);
     Some(Made {
         source: def.source,
         def: state.library_sources.get(def.source)?,
-        config: def.config.as_deref(),
-        values: part_values(def, &state.parameters),
+        config: state.part_row(part),
+        values,
+        pinned,
     })
 }
 

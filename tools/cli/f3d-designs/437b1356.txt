@@ -41,28 +41,35 @@
 # intersection up to the top face, each end then cut by the top alone) and
 # walks an end's run on past the spine's end across the side's seam as one
 # piece (mitcad#5540; core/import/docs/f3d-rounds-4.md). With the patch's
-# first version Fillet7 came in parametric (bundle dev-1077), but on the
-# land at the seam the run on was two pieces and the one before the seam
-# was not cut by the top: two faces up to 0.063 mm above the top face, and
-# the final body 0.0267 mm off the file's there. Its second version builds
-# that land as every other one (two faces of 0.2768 mm2, the file's; OCCT
-# lab). That run also showed the final body's volume 1.41e-4 below the
-# file's (4084.2645 mm3 against 4084.8409; before Fillet7 within 0.067
-# mm3, and the item's geometric check put its main faces within 0.01 mm of
-# the file's) and 164 faces against the file's 126. The row stays a
-# diagnosis (imported, its problems shown, not failures), not out of the
-# test, until the run with the second version shows whether that volume
-# gap remains and where it comes from. Without port patch 5540 (bundle
-# dev-1163) the kernel's build of all 42 edges failed at the corners in
-# 2.64 s and made no try at the tight tolerances; the rest of definition
+# first version (bundle dev-1077) two faces at the land on the seam ran up
+# to 0.063 mm above the top face; its second version builds that land as
+# every other one (two faces of 0.2768 mm2, the file's). In the bundle
+# checks of 23.12.2026 the final body's volume is 1.65e-5 below the file's
+# (4084.7736 mm3 against 4084.8409) and its surface at most 0.0021 mm off.
+# It had 162 faces there against the file's 126 (mitcad#6284). The floor's
+# rounding (#11) was three faces where the file has one: the middle had
+# rational sections of degree 2, the pieces past the lips quasi-angular
+# ones of degree 6 (surfaces of other forms, their ends 0.383 mm apart
+# along v), so the faces' join left them: 12 more in the six grooves (96
+# against 84 before #24). Fillet7's contact passed from one of them to the
+# next four times in each groove, where the join keeps a rounding's pieces
+# apart, so its rounding along the floor was five faces where the file has
+# one: 24 more. Port patch 6284 makes the three pieces one surface, the
+# faces' join takes them as one face, and Fillet7 runs along it in one: no
+# face difference is left to accept, so the row gives none.
+# Without port patch 5540 (bundle dev-1163) the kernel's build of all 42
+# edges failed at the corners in 2.64 s and made no try at the tight
+# tolerances; the rest of definition
 # 1's time went to the fillet's ways past the narrow faces (the land at
 # the top narrower than the rounding reaches), whose first search alone
 # took 9 to 25 s for the smaller definitions and found nothing to fill.
 # Those ways were not the cut: the kernel's corners were (mitcad#5540).
-# The probe prints each of the dressup's tries as it starts and ends and
-# writes the inputs of the definitions the kernel failed or that were cut
-# short (today's state before Fillet7, for the OCCT lab; mitcad#5650,
-# core/import/docs/f3d-rounds-4.md).
+# A probe (a second import that printed the dressup's tries and wrote the
+# inputs of the definitions the kernel failed; mitcad#5650) stood here until
+# mitcad#6170: with port patch 5540 the kernel builds Fillet7 as asked, at
+# the first try and in both imports, so the probe wrote no inputs any more.
+# The check time is the median of that run alone in four bundle checks since
+# then (47, 52, 52 and 54 s).
 # GeometricRelationship1's (#3) inputs are inferred from the history, not
 # read. The skipped items: the component's insertion (#2, no geometry),
 # Fillet2 (#8, all its references lost, no change in the file), Fillet4
@@ -71,5 +78,4 @@
 parametric: #0,#1,#3,#4,#5,#6,#7,#9,#10,#11,#12,#15,#16,#17,#18,#19,#20,#21,#22,#23,#24
 inferred: #3
 volume tolerance: 1e-4
-diagnosis: Fillet7 (#24) is built by the kernel with port patch 5540; whether the final body now agrees with the file's in volume (1.41e-4 below it with the patch's first version) and its surface (0.0267 mm off at the land on the seam then), and how its faces compare (164 against 126), is read from this output (mitcad#5540)
-probe: MITCAD_DRESSUP_TRIES=starts MITCAD_IMPORT_DRESSUPS=437b1356.dressups
+check time: 52

@@ -30,7 +30,7 @@
 use super::{Document, ModelError, invalid};
 use crate::features::flex::{FlexNode, FlexSupport};
 use crate::features::{GeomRef, ValueInput};
-use crate::flex::FlexSection;
+use crate::flex::{FlexSection, RouteSample};
 use crate::flex_drape::{
     DRAPE_DEFAULT_DAMPING, DrapeContact, DrapeNodesSpec, DrapePort, DrapeStepSpec, drape_segment,
 };
@@ -109,6 +109,10 @@ pub(crate) struct HangSession<S> {
     /// substep, seconds.
     active: Vec<usize>,
     carry: f64,
+    /// Where it was let hang from (`restart`): the item's route, and each
+    /// node's share of the route's length (0 to 1) and its place there.
+    route: Vec<RouteSample>,
+    route_nodes: Vec<(f64, Vec3)>,
 }
 
 /// The hanging item as the commands answer.
@@ -293,13 +297,55 @@ impl<S> HangSession<S> {
                 region.max[axis] = region.max[axis].min(at + reach);
             }
         }
-        self.active = self
+        let needed: Vec<usize> = self
             .obstacles
             .iter()
             .enumerate()
             .filter(|(_, o)| o.bounds.is_none_or(|b| b.overlaps(&region, resting)))
             .map(|(k, _)| k)
             .collect();
+        // Fewer than a step has already: those stay (more is never wrong),
+        // as the kernel meshes each new set of them, which held the item
+        // still for a moment at every grab and pin (mitcad#1952). (Both in
+        // ascending order.)
+        if self.active.is_empty() || needed.iter().any(|k| self.active.binary_search(k).is_err()) {
+            self.active = needed;
+        }
+    }
+
+    /// Lets it hang again from its route (mitcad#1952): the chain back
+    /// along the route it was let hang from, still, each node where it was
+    /// there; its pins, its length and its damping stay.
+    fn restart(&mut self) {
+        let count = self.points.len();
+        let last = count - 1;
+        let line: Vec<Vec3> = self.route.iter().map(|sample| sample.point).collect();
+        self.points = resample(&line, count);
+        let nodes = self.nodes.len();
+        for (k, (node, (share, at))) in self.nodes.iter_mut().zip(&self.route_nodes).enumerate() {
+            node.index = if k == 0 {
+                0
+            } else if k + 1 == nodes {
+                last
+            } else {
+                ((share * last as f64).round() as usize).min(last)
+            };
+            node.moved = false;
+            self.points[node.index] = *at;
+        }
+        self.velocities = Vec::new();
+        self.normals = output_normals(&self.route, &self.points);
+        self.contacts = vec![None; count];
+        self.grab = None;
+        self.carry = 0.0;
+        let pins: Vec<String> = self
+            .nodes
+            .iter()
+            .filter(|n| n.pinned)
+            .map(|n| n.id.clone())
+            .collect();
+        // (The ids are the session's own: no error.)
+        let _ = self.set_pins(&pins);
     }
 
     /// Makes the chain `length` long: its points evenly along it as it is
@@ -527,6 +573,12 @@ impl<K: Kernel> Document<K> {
             damping,
             active: Vec::new(),
             carry: 0.0,
+            route: output.samples.clone(),
+            route_nodes: output
+                .nodes
+                .iter()
+                .map(|n| (n.along / length, n.point))
+                .collect(),
         };
         session.set_pins(&pins)?;
         let state = session.state(0.0);
@@ -656,11 +708,13 @@ impl<K: Kernel> Document<K> {
         Ok(s.state(step.time))
     }
 
-    /// Pins the nodes `pins` (ids; the others let go), makes the item
-    /// `length` long and the air hold it back by `damping` (0 to 1), each
-    /// when given. A new damping alone does not wake a chain at rest.
+    /// Lets the item hang again from its route when `restart`, then pins
+    /// the nodes `pins` (ids; the others let go), makes the item `length`
+    /// long and the air hold it back by `damping` (0 to 1), each when
+    /// given. A new damping alone does not wake a chain at rest.
     pub fn flex_hang_set(
         &mut self,
+        restart: bool,
         pins: Option<Vec<String>>,
         length: Option<f64>,
         damping: Option<f64>,
@@ -674,6 +728,9 @@ impl<K: Kernel> Document<K> {
         }
         let damping = damping.map(checked_damping).transpose()?;
         let s = self.hang_mut()?;
+        if restart {
+            s.restart();
+        }
         if let Some(length) = length {
             s.set_length(length);
         }
@@ -724,6 +781,7 @@ impl<K: Kernel> Document<K> {
         session.revision = self.revision;
         session.at_rest = false;
         session.still = 0.0;
+        session.active.clear(); // indices of the bodies before
         session.reach();
         *self
             .hang_session

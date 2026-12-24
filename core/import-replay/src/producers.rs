@@ -214,7 +214,7 @@ impl<K: Kernel> Importer<'_, K> {
     }
 
     /// A fillet's or chamfer's edge given by its fingerprint among the
-    /// replay's edges ([`refs::dressup_edge_match`]), on the bodies of the
+    /// replay's edges ([`refs::dressup_edge_match_on`]), on the bodies of the
     /// item that made the edge's body first: bodies that touch have edges
     /// in the same place, and the file's edge is on one of them. Where
     /// those bodies do not hold it, among the edges of all bodies.
@@ -225,11 +225,11 @@ impl<K: Kernel> Importer<'_, K> {
     ) -> Result<Vec<refs::FoundEdge>, refs::DressupEdgeFailure> {
         let bodies = self.edge_bodies(fp);
         let mut result = if !bodies.is_empty()
-            && let Ok(found) = refs::dressup_edge_match(&replay.only(&bodies), fp)
+            && let Ok(found) = refs::dressup_edge_match_on(self.doc, &replay.only(&bodies), fp)
         {
             Ok(found)
         } else {
-            refs::dressup_edge_match(replay, fp)
+            refs::dressup_edge_match_on(self.doc, replay, fp)
         };
         if !unstated_names::in_no_state(fp) {
             return result;

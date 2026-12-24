@@ -12,6 +12,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import lctest  # noqa: E402
 
+FONT = os.path.join(lctest.REPO, "core", "model", "data", "fonts", "LiberationSans-Regular.ttf")
+
 LAYOUT = {
     "version": 1,
     "tabs": [{"tab": "SOLID", "groups": [{"group": "CREATE", "entries": [
@@ -89,6 +91,33 @@ void defineOptional(CommandDef& def) {
         status, lines = self.check("ribbon-labels.py", "--base", "base")
         self.assertEqual(status, 0, lines)
         self.assertIn("ribbon-labels: the branch changes no app source, layout or label scan", lines)
+
+    def test_english_short_labels_over_the_room(self):
+        # bundle-dev-1156: a new short label of the table wider than the
+        # room under the icon, measured in the repository's
+        # Liberation Sans (80 px there, 84 px in the checks' Noto Sans).
+        self.fixture()
+        old = '    {"solid.short_label", QT_TRANSLATE_NOOP("RibbonLabel", "Short")},\n'
+        wide = old + '    {"solid.old_wide", QT_TRANSLATE_NOOP("RibbonLabel", "Momentaufnahme")},\n'
+        labels = LABELS.replace(old, wide)
+        self.base({"app/framework/RibbonLabels.cpp": labels})
+        self.commit({"app/framework/RibbonLabels.cpp": labels.replace(wide, wide + (
+            '    {"sheet.insert_parts", QT_TRANSLATE_NOOP("RibbonLabel", "Insert Sheet Parts")},\n'
+            '    {"sheet.edit_rules", QT_TRANSLATE_NOOP("RibbonLabel", "Sheet Rules Edit")},\n'))})
+        status, lines = self.check("ribbon-labels.py", "--base", "base", "--font", FONT)
+        self.assertEqual(status, 1, lines)
+        over = [line for line in self.findings(lines) if ": en: " in line and ": warning: " not in line]
+        self.assertEqual(len(over), 1, lines)
+        self.assertTrue(over[0].startswith("app/framework/RibbonLabels.cpp:5: en: sheet.insert_parts's short label "
+                                           '"Insert Sheet Parts" is 80 px of 75'), over[0])
+        warned = [line for line in lines if ": warning: en: " in line]
+        self.assertEqual(len(warned), 1, lines)
+        self.assertIn('sheet.edit_rules\'s short label "Sheet Rules Edit" is 74 px of 75', warned[0])
+        # The whole tree: the label the branch did not add too.
+        status, lines = self.check("ribbon-labels.py", "--all", "--font", FONT)
+        over = [line for line in self.findings(lines) if ": en: " in line and ": warning: " not in line]
+        self.assertEqual([line.split(": ")[2].split("'")[0] for line in over], ["solid.old_wide", "sheet.insert_parts"],
+                         lines)
 
 
 if __name__ == "__main__":

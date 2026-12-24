@@ -71,6 +71,10 @@ public:
     std::function<QString()> filePath;
     // Whether it has unsaved changes.
     std::function<bool()> modified;
+    // Whether a drawing's title block is being edited with changes that the
+    // design does not have yet (mitcad#6418): a sync then does not open the
+    // design again.
+    std::function<bool()> titleBlockChanged;
     // Save (with its version); false when cancelled or failed.
     std::function<bool()> save;
     // Who records versions (files/MainWindowVersions.cpp), none when

@@ -345,7 +345,12 @@ fn make_hole_operations_plans_a_spot_and_a_drill_a_group() {
         &mut doc,
         json!({"cmd": "cam_setup_edit", "setup": 1, "changes": {"stock_material": "aluminium_6061"}}),
     );
-    let plan = query(&doc, json!({"query": "cam_hole_plan", "setup": 1}));
+    // Not tapped here (that is the next test's: this machine is too fast
+    // for a tap).
+    let plan = query(
+        &doc,
+        json!({"query": "cam_hole_plan", "setup": 1, "tap": false}),
+    );
     let rows = plan["rows"].as_array().unwrap();
     assert!(!rows.is_empty(), "{plan:#}");
     let ops = plan["operations"].as_array().unwrap();
@@ -368,7 +373,7 @@ fn make_hole_operations_plans_a_spot_and_a_drill_a_group() {
     let first = rows.iter().find(|r| r["ticked"] == json!(true)).unwrap()["group"].clone();
     let fewer = query(
         &doc,
-        json!({"query": "cam_hole_plan", "setup": 1, "skip_groups": [first]}),
+        json!({"query": "cam_hole_plan", "setup": 1, "skip_groups": [first], "tap": false}),
     );
     assert_eq!(
         fewer["operations"].as_array().unwrap().len(),
@@ -527,4 +532,281 @@ fn the_spot_tool_is_a_spot_drill_at_hand_first() {
     );
     assert_eq!(plan["spot"]["number"], json!(9), "{plan:#}");
     assert_eq!(plan["spot"]["depth"], json!(2.25), "{plan:#}");
+}
+
+/// Make Hole Operations taps the tapped groups after their drills (H7a,
+/// 2026-12-15): a Tap of the same holes (Same Thread) to the thread's
+/// depth, with a cutting tap of the thread at hand, else one made to it
+/// (its tap drill the plan's drill, named to be checked); off with
+/// `tap: false`. Added and generated, the drilled-first check passes and
+/// the program taps.
+#[test]
+fn make_hole_operations_taps_the_tapped_holes() {
+    let mut doc = tapped_plate();
+    command(
+        &mut doc,
+        json!({"cmd": "cam_setup_edit", "setup": 1, "changes": {"stock_material": "aluminium_6061"}}),
+    );
+    let plan = query(&doc, json!({"query": "cam_hole_plan", "setup": 1}));
+    let ops = plan["operations"].as_array().unwrap();
+    let tap = ops.last().unwrap();
+    assert_eq!(tap["name"], json!("Tap M6x1 - 6H"), "{plan:#}");
+    assert_eq!(tap["kind"]["cycle"], json!("tapping"), "{plan:#}");
+    assert_eq!(
+        tap["kind"]["holes"]["mode"],
+        json!("same_thread"),
+        "{plan:#}"
+    );
+    let drill = ops
+        .iter()
+        .find(|o| {
+            o["kind"]["holes"]["mode"] == json!("same_thread") && o["kind"]["cycle"].is_null()
+        })
+        .unwrap_or_else(|| panic!("{plan:#}"));
+    // The blind hole's drill ends in its point at the floor (Z-8): a tap
+    // could go to where the 118° drill is still 5 mm wide.
+    assert_eq!(drill["depths"]["bottom"], json!(-8.0), "{plan:#}");
+    let wide = -8.0 + 2.5 / 59f64.to_radians().tan();
+    let cleared = |clearance: f64| {
+        let clear = query(
+            &doc,
+            json!({"query": "cam_hole_plan", "setup": 1, "tap_clearance": clearance}),
+        );
+        clear["operations"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|o| o["kind"]["cycle"] == json!("tapping"))
+            .unwrap_or_else(|| panic!("{clear:#}"))["depths"]["bottom"]
+            .as_f64()
+            .unwrap()
+    };
+    // Tap Clear of Blind Bottom keeps it that much higher (a blind hole).
+    assert!((cleared(0.0) - wide).abs() < 2e-3, "{}", cleared(0.0));
+    assert!((cleared(1.0) - wide - 1.0).abs() < 2e-3);
+    // Left out, the program had `G33.1 Z-6.498 K1`, down to that width,
+    // though a rigid tap runs on past it (mitcad#6477): three pitches now.
+    let bottom = tap["depths"]["bottom"].as_f64().unwrap();
+    assert!((bottom - wide - 3.0).abs() < 2e-3, "{plan:#}");
+    assert!(
+        plan["rows"]
+            .to_string()
+            .contains("The tap stops three pitches above the blind bottom"),
+        "{plan:#}"
+    );
+    // No tap anywhere: one made to the thread.
+    let made = plan["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|t| t["tool"]["shape"]["kind"] == json!("tap"))
+        .unwrap_or_else(|| panic!("{plan:#}"));
+    assert_eq!(
+        made["tool"]["name"],
+        json!("M6x1 tap (made, check)"),
+        "{plan:#}"
+    );
+    assert_eq!(made["tool"]["shape"]["pitch"], json!(1.0), "{plan:#}");
+    assert_eq!(made["tool"]["shape"]["tap_drill"], json!(5.0), "{plan:#}");
+    assert_eq!(made["tool"]["number"], tap["tool"], "{plan:#}");
+    let row = plan["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["tap"].is_object())
+        .unwrap_or_else(|| panic!("{plan:#}"));
+    assert!(
+        row["note"]
+            .as_str()
+            .unwrap()
+            .contains("tap drill, then tapped"),
+        "{plan:#}"
+    );
+    // This machine's slowest speed is too fast for the tap: said.
+    let message = plan["message"].as_str().unwrap();
+    assert!(
+        message.contains("gets no speeds: This tap should run at"),
+        "{plan:#}"
+    );
+    // Off: no Tap, and the row says so.
+    let off = query(
+        &doc,
+        json!({"query": "cam_hole_plan", "setup": 1, "tap": false}),
+    );
+    assert!(
+        off["operations"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|o| o["kind"]["cycle"] != json!("tapping")),
+        "{off:#}"
+    );
+    assert!(
+        off.to_string().contains("Tap Threaded Holes is off"),
+        "{off:#}"
+    );
+    // Added, generated (the drilled-first check passes) and posted.
+    // The tap's speeds by hand, as on this machine (its slowest speed).
+    let mut batch: Vec<Value> = plan["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| {
+            let mut tool = t["tool"].clone();
+            if tool["shape"]["kind"] == json!("tap") {
+                tool["cutting"] = json!({"spindle_rpm": 8000, "feed": 8000, "plunge_feed": 8000});
+            }
+            json!({"cmd": "cam_tool_put", "machine": t["machine"], "tool": tool})
+        })
+        .collect();
+    batch.extend(
+        ops.iter()
+            .map(|o| json!({"cmd": "cam_operation_add", "setup": 1, "operation": o})),
+    );
+    command(&mut doc, Value::Array(batch));
+    let generated = command(&mut doc, json!({"cmd": "cam_generate", "setup": 1}));
+    let states: Vec<&Value> = generated["setups"][0]["operations"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|o| &o["state"])
+        .collect();
+    assert!(
+        states.iter().all(|s| **s == json!("up_to_date")),
+        "{generated:#}"
+    );
+    // On a fresh plate, a tap of the thread in the machine is taken.
+    let machine = made["machine"].clone();
+    let mut doc = tapped_plate();
+    command(
+        &mut doc,
+        json!({"cmd": "cam_tool_put", "machine": machine, "tool": {
+            "number": 40, "name": "M6 spiral flute tap", "shape": {"kind": "tap", "pitch": 1.0},
+            "diameter": 6, "flute_length": 20, "length": 60}}),
+    );
+    let again = query(&doc, json!({"query": "cam_hole_plan", "setup": 1}));
+    let tap = again["operations"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|o| o["kind"]["cycle"] == json!("tapping"))
+        .unwrap_or_else(|| panic!("{again:#}"));
+    assert_eq!(tap["tool"], json!(40), "{again:#}");
+}
+
+/// A drilling with Auto Top starts where the earlier operations cut the
+/// stock down about its holes (user 2026-12-15, answer 6b): after a
+/// Facing to Z-2 at Z-2, with its Retract 2 above; without the Facing
+/// (suppressed), at the stock's top; with a Top of its own, there.
+#[test]
+fn a_drilling_starts_where_the_stock_is_cut_down() {
+    let mut doc = tapped_plate();
+    command(
+        &mut doc,
+        json!({"cmd": "cam_setup_edit", "setup": 1, "changes": {"post": {"canned_cycles": true}}}),
+    );
+    let face = command(
+        &mut doc,
+        json!({"cmd": "cam_operation_add", "setup": 1, "operation": {
+            "kind": {"type": "facing"}, "tool": 1, "depths": {"bottom": -2}}}),
+    )["operation"]
+        .clone();
+    let plan = query(
+        &doc,
+        json!({"query": "cam_hole_plan", "setup": 1, "spot": false, "tap": false}),
+    );
+    let mut batch: Vec<Value> = plan["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| {
+            let mut tool = t["tool"].clone();
+            if tool.get("cutting").is_none_or(Value::is_null) {
+                tool["cutting"] = json!({"spindle_rpm": 8000, "feed": 500, "plunge_feed": 300});
+            }
+            json!({"cmd": "cam_tool_put", "machine": t["machine"], "tool": tool})
+        })
+        .collect();
+    batch.extend(
+        plan["operations"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|o| json!({"cmd": "cam_operation_add", "setup": 1, "operation": o})),
+    );
+    command(&mut doc, Value::Array(batch));
+    let generated = command(&mut doc, json!({"cmd": "cam_generate", "setup": 1}));
+    let drills: Vec<&Value> = generated["setups"][0]["operations"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|o| o["name"].as_str().unwrap_or("").starts_with("Drill"))
+        .collect();
+    assert!(!drills.is_empty(), "{generated:#}");
+    for d in &drills {
+        assert_eq!(d["state"], json!("up_to_date"), "{generated:#}");
+        assert!(
+            d["notes"].to_string().contains("Starts at Z-2,"),
+            "{generated:#}"
+        );
+    }
+    let text = query(&doc, json!({"query": "cam_post", "setup": 1}))["text"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    // Plain moves on this machine: down to the Retract, 2 above.
+    assert!(text.contains("G0 Z0\n"), "{text}");
+    // A drilling the Facing already cut below (to Z-1, the Facing at Z-2):
+    // the stock's top as before, with a note, no failure.
+    let shallow = command(
+        &mut doc,
+        json!({"cmd": "cam_operation_add", "setup": 1, "operation": {
+            "kind": {"type": "drill", "cycle": "spot"}, "tool": drills_tool(&plan),
+            "inputs": [{"kind": "point", "at": {"point": [20, 20, 10]}}],
+            "depths": {"bottom": -1}}}),
+    )["operation"]
+        .clone();
+    let generated = command(&mut doc, json!({"cmd": "cam_generate", "setup": 1}));
+    let spot = generated["setups"][0]["operations"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|o| o["id"] == shallow)
+        .unwrap();
+    assert_eq!(spot["state"], json!("up_to_date"), "{generated:#}");
+    assert!(
+        spot["notes"].to_string().contains("only drills air"),
+        "{generated:#}"
+    );
+    command(
+        &mut doc,
+        json!({"cmd": "cam_operation_delete", "operation": shallow}),
+    );
+    // Without the Facing: the stock's top, as before.
+    command(
+        &mut doc,
+        json!({"cmd": "cam_operation_edit", "operation": face, "changes": {"suppressed": true}}),
+    );
+    let generated = command(&mut doc, json!({"cmd": "cam_generate", "setup": 1}));
+    for d in generated["setups"][0]["operations"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|o| o["name"].as_str().unwrap_or("").starts_with("Drill"))
+    {
+        assert!(
+            !d["notes"].to_string().contains("Starts at"),
+            "{generated:#}"
+        );
+    }
+    let text = query(&doc, json!({"query": "cam_post", "setup": 1}))["text"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert!(!text.contains("G0 Z0\n"), "{text}");
+}
+
+/// The tool of a plan's first operation.
+fn drills_tool(plan: &Value) -> Value {
+    plan["operations"][0]["tool"].clone()
 }

@@ -32,7 +32,6 @@ if [ "$UI_FAILURES" -gt 0 ]; then
 fi
 UI_TIMEOUT=300
 export MITCAD_TEST_WORK=$WORK
-export MITCAD_TEST_STEP_MS=100
 export MITCAD_NO_UPDATE_CHECK=1
 design=$WORK/timber-edge.mitcad
 "$CLI" run "$here/ui-scripts/timber-edge.json" --save "$design" > "$UI_OUT/setup.log" 2>&1 || {

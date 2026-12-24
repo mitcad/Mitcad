@@ -43,7 +43,7 @@ use crate::joints::{
     origin_frame, path_component,
 };
 use crate::kernel::{BoundingBox, Cylinder, Kernel};
-use crate::recompute::{Cache, Recomputed, recompute};
+use crate::recompute::Recomputed;
 use crate::transform::Transform;
 use mitcad_vec3::dot;
 use mitcad_vec3::{add, distance, scale, sub, unit};
@@ -152,18 +152,27 @@ pub struct MountInput {
     pub offset: Option<ValueInput>,
     #[serde(default)]
     pub flip: bool,
+    /// How the part's size is chosen (mitcad#6398, `mount_size.rs`): by
+    /// the diameter of the hole it goes into; left out: as its row and
+    /// options say.
+    #[serde(default)]
+    pub size: Option<super::mount_size::MountSize>,
 }
 
 /// What a mount placement picked: geometry of an occurrence (a path from
 /// the active component, uids or names; empty: its own geometry), where it
 /// was clicked and the way towards the viewer, both in the active
-/// component's coordinates.
+/// component's coordinates; or, instead of `geometry`, `frame`: one of the
+/// occurrence's mount frames by its name (mitcad#6398).
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct MountAt {
     #[serde(default)]
     pub occurrence: String,
-    pub geometry: GeomRef,
+    #[serde(default)]
+    pub geometry: Option<GeomRef>,
+    #[serde(default)]
+    pub frame: Option<String>,
     #[serde(default)]
     pub point: Option<Vec3>,
     #[serde(default)]
@@ -208,6 +217,13 @@ pub struct MountPlan {
     /// An edge placement's (mitcad#3997): the target's edge frame and the
     /// cell along its edge.
     pub edge: Option<EdgePlace>,
+    /// The hole's (or the shaft's) mount frame the part goes on, by its
+    /// name, when it is one, and its diameter, mm, when known
+    /// (mitcad#6398).
+    pub target_frame: Option<String>,
+    pub target_diameter: Option<f64>,
+    /// The size chosen by the hole's diameter (mitcad#6398).
+    pub size: Option<super::mount_size::FittedSize>,
 }
 
 /// An edge placement (mitcad#3997): a part with a grid placed beside a
@@ -968,20 +984,51 @@ fn number(value: f64) -> String {
 }
 
 /// What a target gives a frame: a plane, an axis (a cylinder's when it is
-/// a cylindrical face) or nothing a part mounts on.
+/// a cylindrical face; with its diameter, a cylinder's or a circular
+/// edge's) or nothing a part mounts on.
 enum TargetClass {
     Plane,
-    Axis(Option<Cylinder>),
+    Axis(Option<Cylinder>, Option<f64>),
     Other(String),
 }
 
-/// A placement's context: the part, what was picked, the inputs' values.
+/// Where a hole or shaft frame goes (mitcad#6398): side b, the frame there
+/// in the picked component's coordinates, the mount frame it is (its name)
+/// when it is one, and the hole's or shaft's diameter when known.
+struct AxisPlace {
+    b: JointOrigin,
+    at: Transform,
+    frame: Option<String>,
+    diameter: Option<f64>,
+}
+
+/// A hole's mount frame (mitcad#6398): its component, its joint origin,
+/// where it is in that component (its z out of the hole's face) and its
+/// diameter when it gives one.
+#[derive(Debug, Clone, PartialEq)]
+pub struct HoleFrame {
+    pub component: ComponentUid,
+    pub feature: FeatureUid,
+    pub at: Transform,
+    pub diameter: Option<f64>,
+}
+
+/// Whether a frame is at `origin` with its z along `out` (mitcad#6398):
+/// the hole's end a pick gives is that frame's.
+fn frame_there(frame: &Transform, origin: Vec3, out: Vec3) -> bool {
+    let [at, _, _, z] = frame_parts(frame);
+    distance(at, origin) <= super::mount_setup::MOUNT_TOLERANCE && dot(z, out) >= 1.0 - 1e-9
+}
+
+/// A placement's context: the part, what was picked (its geometry, a named
+/// frame's joint origin), the inputs' values.
 struct Aim<'a> {
     label: &'a str,
     host: ComponentUid,
     path: Vec<OccurrenceUid>,
     target: ComponentUid,
     target_name: String,
+    geometry: GeomRef,
     /// The click and the way towards the viewer, in the target
     /// component's coordinates.
     point: Option<Vec3>,
@@ -992,14 +1039,14 @@ struct Aim<'a> {
 }
 
 impl<K: Kernel> Document<K> {
-    /// A design's mount frames, evaluated.
-    pub(super) fn design_mounts(&self, source: &DocState) -> Result<Vec<SourceMount>, ModelError> {
-        let result = recompute(
-            &self.kernel,
-            source,
-            &mut Cache::default(),
-            self.monitor.as_ref(),
-        )?;
+    /// The mount frames of the design `source` (read from `file`),
+    /// evaluated.
+    pub(super) fn design_mounts(
+        &self,
+        source: &DocState,
+        file: &str,
+    ) -> Result<Vec<SourceMount>, ModelError> {
+        let result = self.recompute_linked(source, file)?;
         let mut mounts = evaluated_mounts(source, &result);
         measure_feet(&self.kernel, source, &result, &mut mounts);
         Ok(mounts)
@@ -1011,16 +1058,17 @@ impl<K: Kernel> Document<K> {
     /// `source`, its design in the values it has, as the first insert
     /// measured them, so that a second insert onto a grid with a height is
     /// checked as the first. The height is the part's above the frame, so
-    /// the frames' coordinates do not matter.
+    /// the frames' coordinates do not matter. `file` names the design's file.
     pub(super) fn measure_source_feet(
         &self,
         source: &DocState,
+        file: &str,
         mounts: &mut [SourceMount],
     ) -> Result<(), ModelError> {
         if !mounts.iter().any(wants_height) {
             return Ok(());
         }
-        let measured = self.design_mounts(source)?;
+        let measured = self.design_mounts(source, file)?;
         for mount in mounts.iter_mut().filter(|m| wants_height(m)) {
             mount.part_height = measured
                 .iter()
@@ -1072,7 +1120,7 @@ impl<K: Kernel> Document<K> {
     fn target_class(&self, geometry: &GeomRef) -> TargetClass {
         let of_datum = |datum: Datum| match datum {
             Datum::Plane(_) => TargetClass::Plane,
-            Datum::Axis(_) => TargetClass::Axis(None),
+            Datum::Axis(_) => TargetClass::Axis(None, None),
             Datum::Point(_) => TargetClass::Other("a point".to_owned()),
         };
         match geometry {
@@ -1082,7 +1130,7 @@ impl<K: Kernel> Document<K> {
                 None => TargetClass::Other(format!("{uid}, which has no result at the marker")),
             },
             GeomRef::FixedPlane { .. } | GeomRef::Mount { .. } => TargetClass::Plane,
-            GeomRef::FixedAxis { .. } => TargetClass::Axis(None),
+            GeomRef::FixedAxis { .. } => TargetClass::Axis(None, None),
             GeomRef::Face { body, face } => {
                 let mut r = self.resolver();
                 let shape = match r.shape(*body) {
@@ -1096,7 +1144,9 @@ impl<K: Kernel> Document<K> {
                 match self.kernel().face_geometry(&shape, &face) {
                     Ok(SurfaceGeometry::Plane { .. }) => TargetClass::Plane,
                     Ok(SurfaceGeometry::Cylinder { .. } | SurfaceGeometry::Cone { .. }) => {
-                        TargetClass::Axis(self.kernel().face_cylinder(&shape, &face).ok())
+                        let cylinder = self.kernel().face_cylinder(&shape, &face).ok();
+                        let diameter = cylinder.as_ref().map(|c| 2.0 * c.radius);
+                        TargetClass::Axis(cylinder, diameter)
                     }
                     Ok(other) => TargetClass::Other(format!("a {} face", other.kind())),
                     Err(e) => TargetClass::Other(crate::notice::about_place(
@@ -1116,7 +1166,9 @@ impl<K: Kernel> Document<K> {
                     Err(e) => return TargetClass::Other(e),
                 };
                 match self.kernel().edge_geometry(&shape, &edge) {
-                    Ok(crate::datum::CurveGeometry::Circle { .. }) => TargetClass::Axis(None),
+                    Ok(crate::datum::CurveGeometry::Circle { radius, .. }) => {
+                        TargetClass::Axis(None, Some(2.0 * radius))
+                    }
                     Ok(other) => TargetClass::Other(format!("a {} edge", other.kind())),
                     Err(e) => TargetClass::Other(crate::notice::about_place(
                         crate::notice::NoticePlace::edge(edge.to_string()),
@@ -1183,7 +1235,7 @@ impl<K: Kernel> Document<K> {
         if input.frame.is_none()
             && !input.flip
             && rotate.abs() < 1e-12
-            && let Some(edge) = self.edge_target(mounts, &aim, &input.at.geometry)
+            && let Some(edge) = self.edge_target(mounts, &aim, &aim.geometry)
         {
             let at = placement.after(&edge.at);
             let placed = at
@@ -1207,39 +1259,44 @@ impl<K: Kernel> Document<K> {
                 offset: input.offset.clone(),
                 grid: None,
                 edge: Some(place),
+                target_frame: None,
+                target_diameter: None,
+                size: None,
             });
         }
         // A foot away from a baseplate grid stands by the part's face frame
         // when it has one (a bin's base: its foot frame is at the height it
         // seats in a socket, so on a flat face the bin would sink by that).
-        let own =
-            if own.spec.kind == MountKind::Foot && !self.foot_on_grid(&aim, &input.at.geometry) {
-                mounts
-                    .iter()
-                    .find(|m| m.spec.kind == MountKind::Face)
-                    .unwrap_or(own)
-            } else {
-                own
-            };
+        let own = if own.spec.kind == MountKind::Foot && !self.foot_on_grid(&aim, &aim.geometry) {
+            mounts
+                .iter()
+                .find(|m| m.spec.kind == MountKind::Face)
+                .unwrap_or(own)
+        } else {
+            own
+        };
+        let (mut target_frame, mut target_diameter) = (None, None);
         let (b, at_local, grid) = match own.spec.kind {
             MountKind::Face | MountKind::Grid => {
-                let (b, at) = self.face_target(&aim, &input.at.geometry)?;
+                let (b, at) = self.face_target(&aim, &aim.geometry)?;
                 (b, at, None)
             }
             MountKind::Hole | MountKind::Shaft => {
-                let (b, at) = self.axis_target(&aim, &input.at.geometry)?;
-                (b, at, None)
+                let place = self.axis_target(&aim, &aim.geometry, own.spec.kind)?;
+                target_frame = place.frame;
+                target_diameter = place.diameter;
+                (place.b, place.at, None)
             }
             // On the ground (a fixed plane, mitcad#2868: Place Component's
             // click on no geometry) or on a flat face with no baseplate grid
             // under the click, a foot stands as a face frame does, at the
             // click, turned by any angle: there are no cells.
-            MountKind::Foot if !self.foot_on_grid(&aim, &input.at.geometry) => {
-                let (b, at) = self.face_target(&aim, &input.at.geometry)?;
+            MountKind::Foot if !self.foot_on_grid(&aim, &aim.geometry) => {
+                let (b, at) = self.face_target(&aim, &aim.geometry)?;
                 (b, at, None)
             }
             MountKind::Foot => {
-                let (b, at, grid) = self.grid_target(&aim, &input.at.geometry, own)?;
+                let (b, at, grid) = self.grid_target(&aim, &aim.geometry, own)?;
                 (b, at, Some(grid))
             }
         };
@@ -1259,6 +1316,105 @@ impl<K: Kernel> Document<K> {
             offset: input.offset.clone(),
             grid,
             edge: None,
+            target_frame,
+            target_diameter,
+            size: None,
+        })
+    }
+
+    /// The diameter of the hole a placement goes into (mitcad#6398): its
+    /// mount frame's, else its round wall's or its rim's; None when the
+    /// pick gives none. Refused as [`Document::plan_mount`] refuses it.
+    pub(super) fn hole_diameter_at(
+        &self,
+        input: &MountInput,
+        label: &str,
+    ) -> Result<Option<f64>, ModelError> {
+        let (aim, _) = self.mount_aim(input, label)?;
+        self.axis_target(&aim, &aim.geometry, MountKind::Shaft)
+            .map(|place| place.diameter)
+    }
+
+    /// The hole mount frame a reference names (mitcad#6398): its joint
+    /// origin, or the frame of a derived part one of its component's joint
+    /// origins is on; None for anything else.
+    pub fn hole_frame(&self, geometry: &GeomRef) -> Option<HoleFrame> {
+        let component = self.owner_of(geometry)?;
+        let frames = self.frames_under(component);
+        let found = self.frame_picked(&frames, geometry)?;
+        (found.frame.spec.kind == MountKind::Hole).then(|| HoleFrame {
+            component,
+            feature: found.frame.feature,
+            at: found.local,
+            diameter: found.frame.spec.diameter_mm(),
+        })
+    }
+
+    /// The hole mount frame of `component` itself where a hole opens
+    /// (mitcad#6398): at `mouth` within the mount tolerance, its z along
+    /// `out`, both in the component's coordinates.
+    pub fn hole_frame_at(
+        &self,
+        component: ComponentUid,
+        mouth: Vec3,
+        out: Vec3,
+    ) -> Option<HoleFrame> {
+        let found = self.frames_under(component).into_iter().find(|f| {
+            f.frame.spec.kind == MountKind::Hole
+                && f.frame.path.is_empty()
+                && frame_there(&f.local, mouth, out)
+        })?;
+        Some(HoleFrame {
+            component,
+            feature: found.frame.feature,
+            at: found.local,
+            diameter: found.frame.spec.diameter_mm(),
+        })
+    }
+
+    /// The mount frame of `frames` a pick names: its joint origin, or the
+    /// frame of a derived part its joint origin is on (`F7:mount(hole)`).
+    fn frame_picked<'f>(&self, frames: &'f [FrameAt], geometry: &GeomRef) -> Option<&'f FrameAt> {
+        let own = |f: &&FrameAt| f.frame.path.is_empty();
+        match geometry {
+            GeomRef::Datum(uid) => frames.iter().filter(own).find(|f| f.frame.feature == *uid),
+            GeomRef::Mount { .. } => frames.iter().filter(own).find(|f| {
+                self.feature(f.frame.feature).is_some_and(|entry| {
+                    matches!(&entry.def, FeatureDef::JointOrigin(def) if def.geometry == *geometry)
+                })
+            }),
+            _ => None,
+        }
+    }
+
+    /// A hole or shaft frame's target that is a mount frame (mitcad#6398):
+    /// the frame's joint origin, turned over with `flip`.
+    fn on_axis_frame(
+        &self,
+        aim: &Aim<'_>,
+        found: &FrameAt,
+        flip: bool,
+    ) -> Result<AxisPlace, ModelError> {
+        let mut over = FrameOverride::default();
+        if flip {
+            over.z_axis = Some(scale(frame_parts(&found.local)[3], -1.0));
+        }
+        let at = found
+            .at
+            .after(&inverse(&found.local))
+            .after(&apply_override(&found.local, &over).map_err(invalid)?);
+        let mut path = aim.path.clone();
+        path.extend(found.frame.path.iter().copied());
+        Ok(AxisPlace {
+            b: JointOrigin {
+                occurrence: OccurrencePath(path),
+                geometry: GeomRef::Datum(found.frame.feature),
+                direction: None,
+                frame_override: (over != FrameOverride::default()).then_some(over),
+            },
+            at,
+            frame: Some(found.frame.spec.name.clone()),
+            diameter: found.frame.spec.diameter_mm(),
         })
     }
 
@@ -1272,20 +1428,49 @@ impl<K: Kernel> Document<K> {
     ) -> Result<(Aim<'a>, Transform), ModelError> {
         let a = &self.state.assembly;
         let host = a.active;
-        let path = find_path_from(a, host, &input.at.occurrence).ok_or_else(|| {
+        let mut path = find_path_from(a, host, &input.at.occurrence).ok_or_else(|| {
             invalid(format!(
                 "no occurrence {} in {}",
                 input.at.occurrence,
                 a.name(host)
             ))
         })?;
-        let target = path_component(a, host, &path).map_err(invalid)?;
-        if let Some(owner) = self.owner_of(&input.at.geometry)
+        let mut target = path_component(a, host, &path).map_err(invalid)?;
+        let geometry = match (&input.at.geometry, &input.at.frame) {
+            (Some(geometry), None) => geometry.clone(),
+            // A mount frame by its name (mitcad#6398), also one of a
+            // component placed in the occurrence's.
+            (None, Some(name)) => {
+                let frames = self.frames_under(target);
+                let Some(found) = frames.iter().find(|f| f.frame.spec.name == *name) else {
+                    let of = a.name(target);
+                    if frames.is_empty() {
+                        return Err(invalid(format!("{of} has no mount frames")));
+                    }
+                    let names: Vec<String> =
+                        frames.iter().map(|f| f.frame.spec.name.clone()).collect();
+                    return Err(invalid(format!(
+                        "{of} has no mount frame {name} (its frames: {})",
+                        and_list(&names)
+                    )));
+                };
+                path.extend(found.frame.path.iter().copied());
+                target = path_component(a, host, &path).map_err(invalid)?;
+                GeomRef::Datum(found.frame.feature)
+            }
+            _ => {
+                return Err(invalid(
+                    "a placement goes on picked geometry or on a mount frame named by `frame`: \
+                     give one of them",
+                ));
+            }
+        };
+        if let Some(owner) = self.owner_of(&geometry)
             && owner != target
         {
             return Err(invalid(format!(
                 "{} is in {}, not in {}",
-                input.at.geometry,
+                geometry,
                 a.name(owner),
                 a.name(target)
             )));
@@ -1312,6 +1497,7 @@ impl<K: Kernel> Document<K> {
             toward: input.at.toward.and_then(unit).map(|t| back.apply_vector(t)),
             path,
             target,
+            geometry,
             rotate,
             offset,
             flip: input.flip,
@@ -1495,7 +1681,7 @@ impl<K: Kernel> Document<K> {
     ) -> Result<(JointOrigin, Transform), ModelError> {
         match self.target_class(geometry) {
             TargetClass::Plane => {}
-            TargetClass::Axis(_) => {
+            TargetClass::Axis(..) => {
                 return Err(invalid(format!(
                     "{} lies on a face: pick a flat face or a plane, not a round one",
                     aim.label
@@ -1528,14 +1714,35 @@ impl<K: Kernel> Document<K> {
     /// A hole or shaft mount's target: an axis (a cylindrical face, a
     /// circular edge, an axis), at the end of a cylinder towards the viewer
     /// (`toward`; the other with `flip`) with z out of that end, else at
-    /// the edge's centre with z towards the viewer.
+    /// the edge's centre with z towards the viewer. A shaft frame (`own`)
+    /// goes on a hole's mount frame and a hole frame on a shaft's
+    /// (mitcad#6398): the frame picked, turned over with `flip`; and the
+    /// hole frame of the picked part at the end of the hole a shaft goes
+    /// in from, so that a click on the hole's rim or wall finds it.
     fn axis_target(
         &self,
         aim: &Aim<'_>,
         geometry: &GeomRef,
-    ) -> Result<(JointOrigin, Transform), ModelError> {
-        let cylinder = match self.target_class(geometry) {
-            TargetClass::Axis(cylinder) => cylinder,
+        own: MountKind,
+    ) -> Result<AxisPlace, ModelError> {
+        let frames = self.frames_under(aim.target);
+        if let Some(found) = self.frame_picked(&frames, geometry) {
+            return match (own, found.frame.spec.kind) {
+                (MountKind::Shaft, MountKind::Hole) | (MountKind::Hole, MountKind::Shaft) => {
+                    self.on_axis_frame(aim, found, aim.flip)
+                }
+                (MountKind::Shaft, _) => Err(invalid(format!(
+                    "{} goes into a hole: the mount frame picked is no hole's",
+                    aim.label
+                ))),
+                _ => Err(invalid(format!(
+                    "{} goes onto a shaft: the mount frame picked is no shaft's",
+                    aim.label
+                ))),
+            };
+        }
+        let (cylinder, diameter) = match self.target_class(geometry) {
+            TargetClass::Axis(cylinder, diameter) => (cylinder, diameter),
             TargetClass::Plane => {
                 return Err(invalid(format!(
                     "{} goes into a hole or onto a shaft: pick its round face or its rim",
@@ -1573,6 +1780,16 @@ impl<K: Kernel> Document<K> {
                 }
             }
         };
+        if own == MountKind::Shaft
+            && matches!(geometry, GeomRef::Face { .. } | GeomRef::Edge { .. })
+            && let Some(found) = frames
+                .iter()
+                .find(|f| f.frame.spec.kind == MountKind::Hole && frame_there(&f.at, rim, out))
+        {
+            let mut place = self.on_axis_frame(aim, found, false)?;
+            place.diameter = place.diameter.or(diameter);
+            return Ok(place);
+        }
         let mut over = FrameOverride::default();
         if dot(out, z) < 1.0 - 1e-9 {
             over.z_axis = Some(out);
@@ -1583,7 +1800,12 @@ impl<K: Kernel> Document<K> {
             over.shift = Some(s);
         }
         let at = apply_override(&local, &over).map_err(invalid)?;
-        Ok((self.side_b(aim, geometry, over), at))
+        Ok(AxisPlace {
+            b: self.side_b(aim, geometry, over),
+            at,
+            frame: None,
+            diameter,
+        })
     }
 
     fn side_b(&self, aim: &Aim<'_>, geometry: &GeomRef, over: FrameOverride) -> JointOrigin {
@@ -1780,10 +2002,10 @@ impl<K: Kernel> Document<K> {
             return None;
         }
         let (aim, placement) = self.mount_aim(input, label).ok()?;
-        if !self.foot_on_grid(&aim, &input.at.geometry) {
+        if !self.foot_on_grid(&aim, &aim.geometry) {
             return None;
         }
-        let found = self.foot_cells(&aim, &input.at.geometry, own).ok()?;
+        let found = self.foot_cells(&aim, &aim.geometry, own).ok()?;
         let problem = foot_problem(&aim, own, &found);
         let mut taken: Vec<[u32; 2]> = found.taken.iter().map(|(c, _)| *c).collect();
         taken.sort_unstable();
@@ -1880,11 +2102,24 @@ impl<K: Kernel> Document<K> {
         options: Option<MountOptions<'_>>,
         input: Option<&MountInput>,
     ) -> Result<MountPreview, ModelError> {
-        let (state, name) = self.mount_source(source, options)?;
-        let mounts = self.design_mounts(&state)?;
+        // The size the hole asks for (mitcad#6398); refused as a placement
+        // is, the part then shown as its row and options say.
+        let sized = input.map_or(Ok(None), |input| self.size_by_hole(source, options, input));
+        let (size, refused) = match sized {
+            Ok(size) => (size, None),
+            Err(e) => (None, Some(e.to_string())),
+        };
+        let (state, name) = self.sized_source(source, options, size.as_ref())?;
+        let mounts = self.design_mounts(&state, &name)?;
         let plan = input.map(|input| {
-            self.plan_mount(&mounts, input, &name)
-                .map_err(|e| e.to_string())
+            if let Some(refused) = refused {
+                return Err(refused);
+            }
+            let mut plan = self
+                .plan_mount(&mounts, input, &name)
+                .map_err(|e| e.to_string())?;
+            plan.size = size;
+            Ok(plan)
         });
         let zones = input.and_then(|input| self.foot_zones(&mounts, input, &name));
         Ok(MountPreview {
@@ -1907,7 +2142,11 @@ impl<K: Kernel> Document<K> {
         options: Option<MountOptions<'_>>,
         input: Option<&MountInput>,
     ) -> Result<Vec<K::Shape>, ModelError> {
-        let (state, name) = self.mount_source(source, options)?;
+        let size = match input {
+            Some(input) => self.size_by_hole(source, options, input)?,
+            None => None,
+        };
+        let (state, name) = self.sized_source(source, options, size.as_ref())?;
         let (bodies, mounts) = self.design_shapes(&state, &name)?;
         let world = match input {
             Some(input) => {
@@ -1929,7 +2168,7 @@ impl<K: Kernel> Document<K> {
     /// The part's design, in `options` when it is inserted with options: in
     /// its row, with the values set and its rules' cascade run, as
     /// `insert_component` configures it.
-    fn mount_source(
+    pub(super) fn mount_source(
         &self,
         source: MountSource<'_>,
         options: Option<MountOptions<'_>>,

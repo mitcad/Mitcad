@@ -47,7 +47,7 @@ sleep 300
 
 # 3. Import Settings… of the older file.
 mark
-command tools.preferences.display
+command tools.preferences.appearance
 focus-dialog '^(Preferences|Settings)$'
 button '^Import Settings$' preferencesImportSettings
 focus-dialog '^Choose a Settings File$'

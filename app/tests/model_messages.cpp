@@ -10,6 +10,7 @@
 
 #include <cstdio>
 #include <cstring>
+#include <iterator>
 #include <vector>
 
 #include <QDir>
@@ -170,6 +171,23 @@ void wholeMessagesHaveNoEnglishWord(const mitcad::ModelMessageCatalogue& all, co
       "section 2: an edge found as 3 edges after a change in Extrude3. MitCad used all of them; Auto Fix in the feature's context menu writes them into the feature and clears this warning",
       "section 2: a vertex found as 2 vertices after a change in Extrude3. MitCad used all of them; Auto Fix in the feature's context menu writes them into the feature and clears this warning",
       "section 2: a region found as 2 regions after a change in Extrude3. MitCad built from all of them; Auto Fix in the feature's context menu writes them into the feature and clears this warning",
+      // mitcad#6130: the geometry's notes a feature warns with: the Shell's
+      // (the first two the reporter's), and one of each of the others.
+      "the inside of the wall runs past a face, which is too small or too tightly curved for it to follow",
+      "a rounding over 2 faces closes up at this wall thickness, which is not less than its radius; the inside of "
+      "the wall meets in an edge there",
+      "the inside of the wall runs past 3 faces, which are too small or too tightly curved for it to follow",
+      "a rounding closes up at this wall thickness, which is not less than its radius; the inside of the wall meets "
+      "in an edge there",
+      "the wall does not fit under a face; it is left solid there",
+      "the wall does not fit under 5 faces; the body is left solid there",
+      "the wall is thinner than 2 mm beside a face: down to 1.55 mm (0.45 mm less)",
+      "the wall is thinner than 2 mm beside 4 faces: down to 1.55 mm (0.45 mm less)",
+      "The fillet hangs 0.3 mm past the edge of the face beside it, where a fillet of concave edges only fills the "
+      "corner between its faces. Check the result.",
+      "the chamfer leaves 2 small pieces of a face it takes away, which could not be removed: check the result",
+      "the start of the rib's curves has no bodies to be continued to; it stays where it is drawn",
+      "the item is shown in straight pieces here: its solid could not be made smooth along the route",
   };
   // The English words of these messages (the values kept as they are,
   // Extrude2 and 0.005, are no words of these).
@@ -207,11 +225,30 @@ void wholeMessagesHaveNoEnglishWord(const mitcad::ModelMessageCatalogue& all, co
       QStringLiteral("vertices"),
       // mitcad#1688.
       QStringLiteral("section"),
+      // mitcad#6130.
+      QStringLiteral("are"),        QStringLiteral("beside"),       QStringLiteral("between"),
+      QStringLiteral("bodies"),     QStringLiteral("chamfer"),      QStringLiteral("check"),
+      QStringLiteral("closes"),     QStringLiteral("concave"),      QStringLiteral("corner"),
+      QStringLiteral("curved"),     QStringLiteral("down"),         QStringLiteral("drawn"),
+      QStringLiteral("fillet"),     QStringLiteral("fills"),        QStringLiteral("fit"),
+      QStringLiteral("follow"),     QStringLiteral("hangs"),        QStringLiteral("here"),
+      QStringLiteral("inside"),     QStringLiteral("it"),           QStringLiteral("leaves"),
+      QStringLiteral("left"),       QStringLiteral("less"),         QStringLiteral("meets"),
+      QStringLiteral("only"),       QStringLiteral("past"),         QStringLiteral("pieces"),
+      QStringLiteral("radius"),     QStringLiteral("result"),       QStringLiteral("rounding"),
+      QStringLiteral("route"),      QStringLiteral("runs"),         QStringLiteral("shown"),
+      QStringLiteral("small"),      QStringLiteral("smooth"),       QStringLiteral("solid"),
+      QStringLiteral("start"),      QStringLiteral("stays"),        QStringLiteral("straight"),
+      QStringLiteral("takes"),      QStringLiteral("than"),         QStringLiteral("there"),
+      QStringLiteral("thickness"),  QStringLiteral("thinner"),      QStringLiteral("tightly"),
+      QStringLiteral("too"),        QStringLiteral("under"),        QStringLiteral("wall"),
+      QStringLiteral("where"),      QStringLiteral("which"),
   };
   const QRegularExpression notLetters(QStringLiteral("[^\\p{L}]+"));
   for (const char* message : messages) {
-    const QString shown = all.translate(QString::fromUtf8(message),
-                                        [&translator](const char* s) { return translator.translate("ModelMessage", s); });
+    const QString shown = all.translate(QString::fromUtf8(message), [&translator](const char* s, int count) {
+      return translator.translate("ModelMessage", s, nullptr, count);
+    });
     const QStringList words = shown.split(notLetters, Qt::SkipEmptyParts);
     for (const QString& word : words) {
       if (kEnglish.contains(word.toLower())) {
@@ -220,6 +257,178 @@ void wholeMessagesHaveNoEnglishWord(const mitcad::ModelMessageCatalogue& all, co
         ++failures;
         break;
       }
+    }
+  }
+}
+
+// The notes the geometry words and a feature passes on (mitcad#6141: the
+// Shell's was shown as "%1 is not %2" in Japanese with English clauses in
+// it), as the geometry says them, each with the template it is matched to:
+// a whole message in core/ (GEOMETRY_NOTES, GEOMETRY_INFOS and
+// DRESSUP_FINDINGS beside the feature, whose tests hold them to the
+// geometry's words).
+struct GeometryNote {
+  const char* message;
+  const char* source;
+};
+const GeometryNote kGeometryNotes[] = {
+    // The reported design's: a rounding of 1.5 under a wall of 2.
+    {"a rounding closes up at this wall thickness, which is not less than its radius; the inside of the wall meets in "
+     "an edge there",
+     "a rounding closes up at this wall thickness, which is not less than its radius; the inside of the wall meets in "
+     "an edge there"},
+    {"a rounding over 3 faces closes up at this wall thickness, which is not less than its radius; the inside of the "
+     "wall meets in an edge there",
+     "a rounding over %n faces closes up at this wall thickness, which is not less than its radius; the inside of the "
+     "wall meets in an edge there"},
+    {"the wall does not fit under a face; it is left solid there",
+     "the wall does not fit under a face; it is left solid there"},
+    {"the wall does not fit under 4 faces; the body is left solid there",
+     "the wall does not fit under %n faces; the body is left solid there"},
+    {"the inside of the wall runs past a face, which is too small or too tightly curved for it to follow",
+     "the inside of the wall runs past a face, which is too small or too tightly curved for it to follow"},
+    {"the inside of the wall runs past 2 faces, which are too small or too tightly curved for it to follow",
+     "the inside of the wall runs past %n faces, which are too small or too tightly curved for it to follow"},
+    {"the wall is thinner than 2.5 mm beside a face: down to 1.41 mm (1.09 mm less)",
+     "the wall is thinner than %1 mm beside a face: down to %2 mm (%3 mm less)"},
+    {"the wall is thinner than 2.5 mm beside 6 faces: down to 1.41 mm (1.09 mm less)",
+     "the wall is thinner than %1 mm beside %n faces: down to %2 mm (%3 mm less)"},
+    // (mitcad#6268)
+    {"the wall could not be measured beside a face; it may not be as thick as given there",
+     "the wall could not be measured beside a face; it may not be as thick as given there"},
+    {"the wall could not be measured beside 8 faces; it may not be as thick as given there",
+     "the wall could not be measured beside %n faces; it may not be as thick as given there"},
+    // Fillet and Chamfer.
+    {"the fillet is built 0.1 % smaller than asked and leaves a sliver of a face it should take away: at its exact "
+     "size the geometry kernel cannot build it",
+     "the fillet is built 0.1 % smaller than asked and leaves a sliver of a face it should take away: at its exact "
+     "size the geometry kernel cannot build it"},
+    {"the miter corner type shapes nothing here: no three bevelled edges meet at a vertex",
+     "the miter corner type shapes nothing here: no three bevelled edges meet at a vertex"},
+    {"the chamfer leaves a small piece of a face it takes away, which could not be removed: check the result",
+     "the chamfer leaves a small piece of a face it takes away, which could not be removed: check the result"},
+    {"the fillet leaves 2 small pieces of a face it takes away, which could not be removed: check the result",
+     "the fillet leaves %n small pieces of a face it takes away, which could not be removed: check the result"},
+    // What the check of their results found: one to three findings, each a
+    // message of its own, one with a count of the other places.
+    {"The fillet reaches 0.35 mm out of the body, where a fillet of convex edges only takes material away: it folds "
+     "back on itself or ends in a spike there. Check the result.",
+     "%1. Check the result."},
+    {"The fillet runs onto a face beside it and leaves an edge there, 35 degrees between the faces (and 2 more edges). "
+     "The fillet cuts a face it runs over down to a sliver: it leaves a notch there (and 1 more). Check the result.",
+     "%1. %2. Check the result."},
+    {"A face of the chamfer reaches 0.35 mm into the body, where a chamfer of concave edges only adds material: it "
+     "folds back on itself or ends in a spike there (and on 2 more faces). The chamfer hangs 1.2 mm past the edge of "
+     "the face beside it, where a chamfer of concave edges only fills the corner between its faces (and on 1 more "
+     "face). A face beside the chamfer is turned over on its surface (it faces into the body), where the chamfer hangs "
+     "out past it (and 1 more face). Check the result.",
+     "%1. %2. %3. Check the result."},
+    // The rib, the web and the flexible route.
+    {"the start of the rib's curves meets no face of the bodies when continued along its curve; it stays where it is "
+     "drawn",
+     "the start of the rib's curves meets no face of the bodies when continued along its curve; it stays where it is "
+     "drawn"},
+    {"an end of the web's curves has no bodies to be continued to; it stays where it is drawn",
+     "an end of the web's curves has no bodies to be continued to; it stays where it is drawn"},
+    {"the item is shown in straight pieces here: its solid could not be made smooth along the route",
+     "the item is shown in straight pieces here: its solid could not be made smooth along the route"},
+    // What is no warning (mitcad#6153): the information and the panel's
+    // remarks of a fillet or a chamfer; the joined faces' as it is shown,
+    // without their names.
+    {"the fillet is built 0.1 % smaller than asked: at its exact size it takes a face away, which the geometry kernel "
+     "cannot build",
+     "the fillet is built 0.1 % smaller than asked: at its exact size it takes a face away, which the geometry kernel "
+     "cannot build"},
+    {"The fillet's tangent chain stops where other sharp edges meet: an edge that continues it is left sharp.",
+     "The fillet's tangent chain stops where other sharp edges meet: an edge that continues it is left sharp."},
+    {"The fillet's tangent chain stops where other sharp edges meet: 3 edges that continue it are left sharp.",
+     "The fillet's tangent chain stops where other sharp edges meet: %n edges that continue it are left sharp."},
+    {"the chamfer is built 0.1 % smaller than asked: at its exact size it takes a face away, which the geometry kernel "
+     "cannot build",
+     "the chamfer is built 0.1 % smaller than asked: at its exact size it takes a face away, which the geometry kernel "
+     "cannot build"},
+    {"The chamfer's tangent chain stops where other sharp edges meet: an edge that continues it is left sharp.",
+     "The chamfer's tangent chain stops where other sharp edges meet: an edge that continues it is left sharp."},
+    {"The chamfer's tangent chain stops where other sharp edges meet: 3 edges that continue it are left sharp.",
+     "The chamfer's tangent chain stops where other sharp edges meet: %n edges that continue it are left sharp."},
+    {"where a tangent continuous rounding meets a curvature continuous corner, the corner is tangent continuous (G1) "
+     "to it, curvature continuous (G2) elsewhere",
+     "where a tangent continuous rounding meets a curvature continuous corner, the corner is tangent continuous (G1) "
+     "to it, curvature continuous (G2) elsewhere"},
+    {"the rounding is kept as the bodies stored in the imported file have it, although its edges end up to 0.35 mm "
+     "away from where they meet",
+     "the rounding is kept as the bodies stored in the imported file have it, although its edges end up to %1 mm away "
+     "from where they meet"},
+    {"the rounding is kept as the bodies stored in the imported file have it, although it does not close cleanly",
+     "the rounding is kept as the bodies stored in the imported file have it, although it does not close cleanly"},
+    {"the faces lie on one surface but stay apart: joined, the body would not be valid",
+     "the faces lie on one surface but stay apart: joined, the body would not be valid"},
+};
+
+// The joined faces' information with the names the geometry gives it: only
+// matched, its names being the same in every language (mitcad#6153).
+const GeometryNote kNamedGeometryNotes[] = {
+    {"the faces F2:side(c1), F4:side(c3)#2 lie on one surface but stay apart: joined, the body would not be valid",
+     "the faces %1 lie on one surface but stay apart: joined, the body would not be valid"},
+};
+
+void geometryNotesMatch(const mitcad::ModelMessageCatalogue& all) {
+  std::vector<GeometryNote> notes(std::begin(kGeometryNotes), std::end(kGeometryNotes));
+  notes.insert(notes.end(), std::begin(kNamedGeometryNotes), std::end(kNamedGeometryNotes));
+  for (const GeometryNote& note : notes) {
+    const mitcad::ModelMessageMatch found = all.match(QString::fromUtf8(note.message));
+    if (!found.found() || std::strcmp(all.source(found.index), note.source) != 0) {
+      std::fprintf(stderr, "model_messages.cpp: \"%s\" is matched to \"%s\", not to \"%s\"\n", note.message,
+                   found.found() ? all.source(found.index) : "", note.source);
+      ++failures;
+    }
+  }
+}
+
+// Each of them whole in the catalogue's language, also what is inside it:
+// none of these English words, which no language of ours writes, is left,
+// its numbers kept; Japanese, Chinese and Korean write no Latin letters in
+// them but the unit's and the G of G1 and G2 (continuity).
+void geometryNotesAreWhole(const mitcad::ModelMessageCatalogue& all, const QTranslator& translator, const char* file) {
+  static const QRegularExpression english(
+      QStringLiteral("\\b(the|which|where|there|its|wall|rounding|closes|leaves|stays|drawn|beside)\\b"),
+      QRegularExpression::CaseInsensitiveOption);
+  static const QRegularExpression latin(QStringLiteral("[A-Za-z]+"));
+  static const QRegularExpression number(QStringLiteral("[0-9]+\\.[0-9]+"));
+  const QString name = QString::fromLatin1(file);
+  const bool noLatin = name.contains(QStringLiteral("_ja.")) || name.contains(QStringLiteral("_zh_CN.")) ||
+                       name.contains(QStringLiteral("_ko."));
+  // (A bundle checked before its texts are translated, mitcad#1335: a note
+  // with a template not translated yet is not read.)
+  const bool allowed = qEnvironmentVariable("MITCAD_UNTRANSLATED_ALLOWED") == QLatin1String("1");
+  for (const GeometryNote& note : kGeometryNotes) {
+    bool missing = false;
+    const QString message = QString::fromUtf8(note.message);
+    const QString shown = all.translate(message, [&](const char* source, int count) {
+      const QString text = translator.translate("ModelMessage", source, nullptr, count);
+      missing = missing || text.isEmpty();
+      return text;
+    });
+    if (missing && allowed) {
+      continue;
+    }
+    QString left = missing ? QStringLiteral("(a template not translated)") : english.match(shown).captured();
+    if (left.isEmpty() && noLatin) {
+      for (QRegularExpressionMatchIterator it = latin.globalMatch(shown); it.hasNext() && left.isEmpty();) {
+        const QString word = it.next().captured();
+        left = word == QLatin1String("mm") || word == QLatin1String("G") ? QString() : word;
+      }
+    }
+    // (The template's own "0.1 %" may take the language's decimal comma;
+    // the other numbers are values.)
+    for (QRegularExpressionMatchIterator it = number.globalMatch(message); it.hasNext() && left.isEmpty();) {
+      const QString value = it.next().captured();
+      left = value == QLatin1String("0.1") || shown.contains(value) ? QString() : value + QStringLiteral(" (lost)");
+    }
+    if (!left.isEmpty()) {
+      std::fprintf(stderr, "model_messages.cpp: %s: \"%s\" is shown as \"%s\": %s\n", file, note.message,
+                   shown.toUtf8().constData(), left.toUtf8().constData());
+      ++failures;
     }
   }
 }
@@ -329,6 +538,40 @@ int modelMessageTests() {
     CHECK(plural.translate(QStringLiteral("2 edges of Fillet2 were left out"),
                            [](const char*) { return QStringLiteral("POMINIĘTO KRAWĘDZIE (%n) %1"); }) ==
           QStringLiteral("POMINIĘTO KRAWĘDZIE (2) Fillet2"));
+  }
+
+  // mitcad#6130: a template of one or two words does not take a sentence of
+  // several clauses. The reporter's line, a note of the geometry that was no
+  // template, was shown half in Japanese by "%1 is not %2".
+  {
+    const char* const general[] = {"%1 is not %2", "%1: %2", "the wall is closed; open it"};
+    const ModelMessageCatalogue few(general, 3);
+    const auto japanese = [](const char* source) {
+      if (std::strcmp(source, "%1 is not %2") == 0) {
+        return QStringLiteral("%1は%2ではありません");
+      }
+      if (std::strcmp(source, "the wall is closed; open it") == 0) {
+        return QStringLiteral("壁が閉じています。開いてください");
+      }
+      return QString::fromUtf8(source);
+    };
+    const QString reported =
+        QStringLiteral("a rounding over 2 faces closes up at this wall thickness, which is not less than its radius; "
+                       "the inside of the wall meets in an edge there");
+    bool english = false;
+    CHECK(few.translate(reported, japanese, &english) == reported && english);
+    // After a lead-in and among other lines too.
+    CHECK(few.translate(QStringLiteral("the edge is not a line\n") + reported, japanese) ==
+          QStringLiteral("the edgeはa lineではありません\n") + reported);
+    // A value without clauses is taken as before, and so is one that is a
+    // message of its own, "; " in it or not.
+    CHECK(few.translate(QStringLiteral("Edge 2 is not Edge 3"), japanese) ==
+          QStringLiteral("Edge 2はEdge 3ではありません"));
+    CHECK(few.translate(QStringLiteral("this is not the wall is closed; open it"), japanese) ==
+          QStringLiteral("thisは壁が閉じています。開いてくださいではありません"));
+    // A template without words puts none in: its value is translated in turn.
+    CHECK(few.translate(QStringLiteral("Shell1: the wall is closed; open it"), japanese) ==
+          QStringLiteral("Shell1: 壁が閉じています。開いてください"));
   }
 
   // The placeholders.
@@ -515,6 +758,9 @@ int modelMessageTests() {
   // Every tested catalogue translates every model template.
   const QDir folder(QStringLiteral(MITCAD_TEST_TRANSLATIONS_DIR));
   const ModelMessageCatalogue all(mitcad::kModelMessageTemplates, mitcad::kModelMessageTemplateCount);
+  // The list the application matches with, the plural forms in it.
+  const std::vector<const char*> countedSources = mitcad::modelMessageTemplates();
+  const ModelMessageCatalogue counted(countedSources.data(), static_cast<int>(countedSources.size()));
   const struct {
     const char* file;
     bool marked;
@@ -545,6 +791,7 @@ int modelMessageTests() {
                    {"mitcad_da.qm", false, false},
                    {"mitcad_et.qm", false, false},
                    {"mitcad_tr.qm", false, false},
+                   {"mitcad_vi.qm", false, false},
                    {"mitcad_xx.qm", true, false}};
   for (const auto& language : languages) {
     QTranslator translator;
@@ -609,7 +856,7 @@ int modelMessageTests() {
     const QString plane = translated(QStringLiteral("plane a face: the face is on several bodies; name the body"));
     CHECK(driven.contains(QStringLiteral("(d3)")));
     if (language.noEnglishWords) {
-      wholeMessagesHaveNoEnglishWord(all, translator);
+      wholeMessagesHaveNoEnglishWord(counted, translator);
       const QStringList englishWords{QStringLiteral("a"),         QStringLiteral("an"),       QStringLiteral("the"),
                                      QStringLiteral("driven"),    QStringLiteral("dimension"), QStringLiteral("face"),
                                      QStringLiteral("plane"),     QStringLiteral("measures"), QStringLiteral("body"),
@@ -710,6 +957,8 @@ int modelMessageTests() {
       }
     }
     CHECK(plurals.size() >= 50);
+    // mitcad#6141: the geometry's notes, each matched to its own template.
+    geometryNotesMatch(withPlurals);
     for (const char* source : plurals) {
       // The message for 7 of them, each other value a name.
       QString message = QString::fromUtf8(source);
@@ -730,18 +979,50 @@ int modelMessageTests() {
                                  "mitcad_uk.qm", "mitcad_pt_BR.qm", "mitcad_es.qm", "mitcad_de.qm",
                                  "mitcad_fr.qm", "mitcad_pl.qm", "mitcad_hu.qm", "mitcad_cs.qm",
                                  "mitcad_ko.qm", "mitcad_pt_PT.qm", "mitcad_bg.qm", "mitcad_ro.qm",
-                                 "mitcad_hr.qm", "mitcad_el.qm", "mitcad_nl.qm", "mitcad_ga.qm", "mitcad_lv.qm", "mitcad_mt.qm", "mitcad_lt.qm", "mitcad_sv.qm", "mitcad_sk.qm", "mitcad_sl.qm", "mitcad_da.qm", "mitcad_et.qm", "mitcad_tr.qm"};
+                                 "mitcad_hr.qm", "mitcad_el.qm", "mitcad_nl.qm", "mitcad_ga.qm", "mitcad_lv.qm", "mitcad_mt.qm", "mitcad_lt.qm", "mitcad_sv.qm", "mitcad_sk.qm", "mitcad_sl.qm", "mitcad_da.qm", "mitcad_et.qm", "mitcad_tr.qm", "mitcad_vi.qm"};
     for (const char* file : files) {
       QTranslator translator;
       CHECK(translator.load(folder.filePath(QString::fromLatin1(file))));
       for (const char* source : plurals) {
         for (const int count : {1, 2, 5}) {
           if (translator.translate("ModelMessage", source, nullptr, count).isEmpty()) {
-            std::fprintf(stderr, "model_messages.cpp: %s has no form for %d of \"%s\"\n", file, count, source);
-            ++failures;
+            // (A note where the bundle's texts are not translated yet, as
+            // the templates above, mitcad#1335.)
+            const bool allowed = qEnvironmentVariable("MITCAD_UNTRANSLATED_ALLOWED") == QLatin1String("1");
+            std::fprintf(stderr, "model_messages.cpp: %s has no form for %d of \"%s\"%s\n", file, count, source,
+                         allowed ? " (allowed before the bundle's texts are translated)" : "");
+            if (!allowed) {
+              ++failures;
+            }
           }
         }
       }
+      // mitcad#6141: and the geometry's notes whole in the language.
+      geometryNotesAreWhole(withPlurals, translator, file);
+    }
+    // mitcad#6130: the reporter's two lines, notes of the geometry, each
+    // its own template's and wholly Japanese, the count in it.
+    {
+      const QString past = QStringLiteral("the inside of the wall runs past a face, which is too small or too tightly "
+                                          "curved for it to follow");
+      const QString closing = QStringLiteral("a rounding over 2 faces closes up at this wall thickness, which is not "
+                                             "less than its radius; the inside of the wall meets in an edge there");
+      const auto one = withPlurals.match(past);
+      CHECK(one.found() && past == QString::fromUtf8(withPlurals.source(one.index)));
+      const auto two = withPlurals.match(closing);
+      CHECK(two.found() && two.count == 2 && two.values.isEmpty());
+      const auto thinner = withPlurals.match(
+          QStringLiteral("the wall is thinner than 2 mm beside 4 faces: down to 1.55 mm (0.45 mm less)"));
+      CHECK(thinner.count == 4 &&
+            thinner.values == (QStringList{QStringLiteral("2"), QStringLiteral("1.55"), QStringLiteral("0.45")}));
+      QTranslator japanese;
+      CHECK(japanese.load(folder.filePath(QStringLiteral("mitcad_ja.qm"))));
+      const QString shown =
+          withPlurals.translate(past + QLatin1Char('\n') + closing, [&japanese](const char* source, int count) {
+            return japanese.translate("ModelMessage", source, nullptr, count);
+          });
+      CHECK(!shown.contains(QRegularExpression(QStringLiteral("[A-Za-z]"))));
+      CHECK(shown.count(QLatin1Char('\n')) == 1 && shown.section(QLatin1Char('\n'), 1).contains(QLatin1Char('2')));
     }
     QTranslator hungarian;
     CHECK(hungarian.load(folder.filePath(QStringLiteral("mitcad_hu.qm"))));

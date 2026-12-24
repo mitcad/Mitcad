@@ -67,11 +67,13 @@ fn a_negative_axis_distance_comes_in_signed_with_the_file_s_side() {
                 a: mitcad_model::sketch::Ref::Point(origin),
                 b: mitcad_model::sketch::Ref::Point(corner),
                 signed: true,
+                reversed: false,
             },
             DimensionKind::VerticalDistance {
                 a: mitcad_model::sketch::Ref::Point(origin),
                 b: mitcad_model::sketch::Ref::Point(corner),
                 signed: true,
+                reversed: false,
             },
         ]
     );
@@ -99,11 +101,13 @@ fn a_positive_axis_distance_keeps_the_plain_form() {
                 a: mitcad_model::sketch::Ref::Point(corner),
                 b: mitcad_model::sketch::Ref::Point(origin),
                 signed: false,
+                reversed: false,
             },
             DimensionKind::VerticalDistance {
                 a: mitcad_model::sketch::Ref::Point(corner),
                 b: mitcad_model::sketch::Ref::Point(origin),
                 signed: false,
+                reversed: false,
             },
         ]
     );

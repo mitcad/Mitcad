@@ -24,7 +24,7 @@ else
 fi
 sed "s/^ENTER_SKETCH$/$enter/" "$here/ui-scripts/sketch-polygon-dimensions.mitcad-ui" \
   > "$MITCAD_TEST_WORK/workflow.mitcad-ui"
-MITCAD_TEST_INPUT=$MITCAD_TEST_WORK/workflow.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$MITCAD_TEST_WORK/workflow.mitcad-ui \
   ui_run_app polygon-dimensions --ui="$frontend" --no-recovery --no-mcp --open "$MITCAD_TEST_WORK/polygons.mitcad"
 ui_expect_log '^TestDriver: done' "$frontend: typed sizes, sides-only input and single-step Undo/Redo"
 ui_expect_no_log 'TestDriver: FAIL' "$frontend: no failed drawing assertions"

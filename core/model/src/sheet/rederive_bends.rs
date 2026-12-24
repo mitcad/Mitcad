@@ -237,57 +237,15 @@ pub(super) fn across_bends<K: Kernel>(
         .filter(|p| matches!(p.domain, SheetDomainRef::Bend(b) if touched.contains(&b)))
         .map(|p| p.embedding.clone())
         .collect();
-    // Each group of charts that develops into one plane with the touched
-    // bends open is cut in one operation, as `sheet_cut` cuts.
-    let mut remaining = lost;
-    let mut state = state;
-    while !remaining.is_empty() {
-        let stationary = stationary_panel(&state, &remaining)
-            .ok_or("the material it removed is on no panel's side of a bend")?;
-        let open: Vec<BendId> = touched
-            .iter()
-            .copied()
-            .filter(|b| state.bends.iter().any(|r| r.id == *b))
-            .collect();
-        let mut work = state.clone();
-        let targets: BTreeMap<BendId, bool> = open.iter().map(|b| (*b, true)).collect();
-        reconfigure(&mut work, thickness, stationary, &targets)?;
-        let fixed = work
-            .charts
-            .iter()
-            .find(|p| p.domain == SheetDomainRef::Panel(stationary))
-            .ok_or("the stationary panel has no chart")?
-            .embedding
-            .clone();
-        let mut tools = Vec::new();
-        let mut rest = Vec::new();
-        for (domain, regions) in remaining {
-            let map = work
-                .charts
-                .iter()
-                .find(|p| p.domain == domain)
-                .and_then(|p| planar_map(&p.embedding, &fixed).ok());
-            match map {
-                Some(map) => tools.extend(mapped_regions(&regions, map)),
-                None => rest.push((domain, regions)),
-            }
-        }
-        if tools.is_empty() {
-            return Err("the material it removed does not develop into one plane".into());
-        }
-        let tools = merged(ctx, SheetDomainRef::Panel(stationary), tools, &mut slot)?;
-        let outcome = developed_cut(
-            ctx,
-            &state,
-            thickness,
-            stationary,
-            &open,
-            &tools,
-            &format!("{name}'s cut"),
-        )?;
-        state = outcome.state;
-        remaining = rest;
-    }
+    let state = cut_lost(
+        ctx,
+        state,
+        thickness,
+        &touched,
+        lost,
+        &format!("{name}'s cut"),
+        &mut slot,
+    )?;
     // The rebuilt sheet, and how it differs from the feature's result.
     let geometry = kernel(ctx.kernel.sheet_shape(
         &SheetShapeSpec {
@@ -364,6 +322,63 @@ pub(super) fn across_bends<K: Kernel>(
     Ok(Some(derived))
 }
 
+/// The material `lost` of each chart (regions in its own coordinates) cut
+/// from the sheet through its thickness, the folded bends `touched` opened
+/// for it and folded again. `what` names the cut in refusals.
+pub(super) fn cut_lost<K: Kernel>(
+    ctx: &mut EvalContext<'_, K>,
+    mut state: SheetState,
+    thickness: f64,
+    touched: &[BendId],
+    lost: Vec<(SheetDomainRef, Vec<MaterialRegion>)>,
+    what: &str,
+    slot: &mut u32,
+) -> Result<SheetState, Failure> {
+    // Each group of charts that develops into one plane with the touched
+    // bends open is cut in one operation, as `sheet_cut` cuts.
+    let mut remaining = lost;
+    while !remaining.is_empty() {
+        let stationary = stationary_panel(&state, &remaining)
+            .ok_or("the material it removed is on no panel's side of a bend")?;
+        let open: Vec<BendId> = touched
+            .iter()
+            .copied()
+            .filter(|b| state.bends.iter().any(|r| r.id == *b))
+            .collect();
+        let mut work = state.clone();
+        let targets: BTreeMap<BendId, bool> = open.iter().map(|b| (*b, true)).collect();
+        reconfigure(&mut work, thickness, stationary, &targets)?;
+        let fixed = work
+            .charts
+            .iter()
+            .find(|p| p.domain == SheetDomainRef::Panel(stationary))
+            .ok_or("the stationary panel has no chart")?
+            .embedding
+            .clone();
+        let mut tools = Vec::new();
+        let mut rest = Vec::new();
+        for (domain, regions) in remaining {
+            let map = work
+                .charts
+                .iter()
+                .find(|p| p.domain == domain)
+                .and_then(|p| planar_map(&p.embedding, &fixed).ok());
+            match map {
+                Some(map) => tools.extend(mapped_regions(&regions, map)),
+                None => rest.push((domain, regions)),
+            }
+        }
+        if tools.is_empty() {
+            return Err("the material it removed does not develop into one plane".into());
+        }
+        let tools = merged(ctx, SheetDomainRef::Panel(stationary), tools, slot)?;
+        let outcome = developed_cut(ctx, &state, thickness, stationary, &open, &tools, what)?;
+        state = outcome.state;
+        remaining = rest;
+    }
+    Ok(state)
+}
+
 /// Material regions smaller than this (mm2) are rounding, not material.
 const MINIMUM_AREA: f64 = 1e-9;
 
@@ -394,7 +409,7 @@ fn stationary_panel(
 
 /// The faces of `shape` on a folded bend's front (or back) cylinder, as
 /// material regions in the bend's chart.
-fn cylinder_footprint<K: Kernel>(
+pub(super) fn cylinder_footprint<K: Kernel>(
     ctx: &EvalContext<'_, K>,
     shape: &K::Shape,
     c: &CylinderEmbedding,
@@ -421,7 +436,7 @@ fn cylinder_footprint<K: Kernel>(
 
 /// `base` less `footprint` in one chart's coordinates, without slivers of
 /// rounding.
-fn difference<K: Kernel>(
+pub(super) fn difference<K: Kernel>(
     ctx: &EvalContext<'_, K>,
     domain: SheetDomainRef,
     base: Vec<MaterialRegion>,

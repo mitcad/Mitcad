@@ -185,3 +185,39 @@ mod dependencies_5752_tests;
 // Drawing Only designs (mitcad#5815): no model geometry, linked into an
 // assembly, their purchased items counted per placement and no part row.
 mod drawing_only_5815_tests;
+// The computed File name (mitcad#6006): the design's file name, a linked
+// component's file name, filled in properties, BOMs and title blocks.
+mod file_name_6006_tests;
+// The File name exactly as on disk (mitcad#6155): spaces at its ends, dots
+// and symbols kept, the design's own and a linked component's.
+mod file_name_exact_6155_tests;
+// The names of the bodies of a component linked with options or in a row
+// of its design's table, a file's and a library's (mitcad#6286).
+mod option_body_names_6286_tests;
+// A supplier's order list from the Bill of Materials (mitcad#6166): a line
+// per article, own suppliers, choices kept with the design, packs.
+mod order_list_6166_tests;
+// Convert to Features keeps a body's mass overrides, its places in
+// selection sets and its name's formula (mitcad#6308).
+mod convert_keeps_6308_tests;
+// The looks of the bodies of a component linked with options when a value
+// alone takes a body away (mitcad#6301).
+mod option_body_looks_6301_tests;
+// What names a body of a component linked with options by its number (a
+// name, a mass override, a feature, a selection set) when a value takes
+// another body away (mitcad#6305).
+mod option_body_numbers_6305_tests;
+// Convert to Features keeps the part's bodies in Display States and
+// construction sets, the appearance given to its feature and the feature's
+// place in selection sets (mitcad#6311).
+mod convert_keeps_6311_tests;
+// A library component's option given in `parameters` takes its table row's
+// other values and standard as the row's name does; values no row has
+// together are refused (mitcad#6281).
+mod insert_row_options_6281_tests;
+// The suppliers' articles of a library component with options are its row's,
+// as when the row is chosen by its name (mitcad#6298).
+mod insert_row_articles_6298_tests;
+// The print appearance of inserted, linked and library components
+// (mitcad#6169).
+mod inserted_print_appearance_6169_tests;

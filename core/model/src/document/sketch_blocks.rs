@@ -44,7 +44,7 @@ impl DocState {
             .ok_or_else(|| invalid(format!("there is no block {block}")))
     }
 
-    fn block(&self, id: u32) -> Result<&SketchBlock, ModelError> {
+    pub(super) fn block(&self, id: u32) -> Result<&SketchBlock, ModelError> {
         self.sketch_blocks
             .iter()
             .find(|b| b.id == id)
@@ -108,7 +108,7 @@ impl DocState {
     }
 
     /// A sketch edit inside a document edit, recorded as a step of `kind`.
-    fn edit_sketch_in<T>(
+    pub(super) fn edit_sketch_in<T>(
         &mut self,
         sketch: FeatureUid,
         kind: Option<&str>,
@@ -145,7 +145,7 @@ impl DocState {
     /// Every instance of block `changed` made again from it: in the blocks
     /// that hold it (and so on outward), then in the sketches. Returns how
     /// many constraints of sketches lost their geometry.
-    fn follow_block(&mut self, changed: u32) -> Result<usize, ModelError> {
+    pub(super) fn follow_block(&mut self, changed: u32) -> Result<usize, ModelError> {
         let mut todo = vec![changed];
         let mut done: BTreeSet<u32> = BTreeSet::new();
         while let Some(b) = todo.pop() {

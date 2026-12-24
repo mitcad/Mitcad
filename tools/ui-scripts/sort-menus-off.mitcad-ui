@@ -25,7 +25,7 @@ invoke-widget 'layoutMenu_VISUAL STYLE' aboutToShow
 wait-log '^Menu sorted VIEW/VISUAL STYLE: (.*[|] )?Shaded [|] Shaded with Hidden Edges [|] '
 wait-idle
 mark
-command tools.preferences.general
+command tools.preferences.appearance
 focus-dialog '^(Preferences|Settings)$'
 expect-widget-property sortMenus checked true
 button '^Sort menus alphabetically$' sortMenus

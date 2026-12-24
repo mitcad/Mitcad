@@ -22,7 +22,6 @@ fi
 ui_init "$1" "$2"
 ui_fixture_documents
 
-export MITCAD_TEST_STEP_MS=100
 UI_TIMEOUT=1800
 recorded=$UI_OUT/lookups-recorded.tsv
 : > "$recorded"

@@ -23,7 +23,6 @@ CLI=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$ROOT/build"
 WORK=$(mktemp -d "$ROOT/build/ui-sketch-convert-curve.XXXXXX")
 trap 'ui_cleanup; rm -rf -- "${WORK:?}"' EXIT
-export MITCAD_TEST_STEP_MS=100
 export MITCAD_TEST_INPUT=$WORK/workflow.mitcad-ui
 sed "s/^ENTER_SKETCH$/dblclick-logged '^Timeline Sketch1 at '/" \
   "$here/ui-scripts/sketch-convert-curve.mitcad-ui" > "$MITCAD_TEST_INPUT"

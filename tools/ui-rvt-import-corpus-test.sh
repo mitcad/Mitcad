@@ -62,8 +62,9 @@ done
 # The import's own time, from the links skipped to its report (it builds
 # the project's 12,000 and more elements as features in the import
 # process), is CPU time and grows with the machine's load (mitcad#4524,
-# mitcad#4523): about 95 s at the fastest in the checks of December 2026,
-# 250 s usually, 734 s on a check's busy machine. Its wait is this test's
+# mitcad#4523): about 80 s at the fastest in the checks of December 2026
+# before its elements were evaluated and its results written on several
+# threads (mitcad#6084), 734 s on a check's busy machine. Its wait is this test's
 # time limit (896 s) less the other steps' known-good 42 s and a margin:
 # 800 s, so that an import past it fails here with its step named rather
 # than at the limit.
@@ -72,6 +73,10 @@ ui_expect_new "Import report: $NAME: " "the project's report" 800
 echo "ok   the project's import took $((SECONDS - import_start)) s"
 report=$(grep "Import report: $NAME: " "$UI_LOG" | tail -1)
 echo "ok   ${report#*: }"
+# Where the import process's time went, by its steps (mitcad#6084), for the
+# check's log; no time is asserted.
+times=$(grep "Import times of $NAME: " "$UI_LOG" | tail -1)
+echo "ok   times: ${times#*"$NAME: "}"
 close_report
 ui_expect_new "Imported $NAME: " "the elements' bodies" 300
 # Where the window's own part of the open went, the view's parts too

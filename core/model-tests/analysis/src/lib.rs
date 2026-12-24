@@ -92,8 +92,8 @@ mod measured_parameter_4708_tests;
 // Measured Parameter while a sub-component is active: picks' paths from
 // the feature's component (mitcad#4787).
 mod measured_parameter_4787_tests;
-// The sketch's section read gives way to an edit within a bound while a
-// body's section runs long, the section going on past the cancel
+// The sketch's section read gives way to an edit while a body's section
+// runs long, the section going on past the cancel
 // (mitcad#4163).
 mod section_read_4163_tests;
 // A sheet body's Flat Pattern boundary lengths in the measure query
@@ -105,3 +105,27 @@ mod measured_parameter_5597_tests;
 // Measured Parameter of several faces' boundary and of a sheet's Flat
 // Pattern boundary (mitcad#5629).
 mod measured_parameter_5629_tests;
+// Measured Parameter of one face's boundary, a point's X, Y and Z and a
+// pair's Δx, Δy and Δz (mitcad#6005).
+mod measured_parameter_6005_tests;
+// Mass property overrides in Physical Properties, the Center of Mass
+// marker, Property Sets and the bill of materials (mitcad#5822).
+mod mass_override_5822_tests;
+// Surface Type Analysis: faces by the type of their surface, kept, saved
+// and queried (mitcad#5960).
+mod surface_type_tests;
+// Airflow studies: estimated, solved, drawn and refused (mitcad#6076).
+mod airflow_study_tests;
+// A parameter's range of a flow study: its steps on copies of the design,
+// failures, refusals and a stop on the way (mitcad#6123).
+mod simulation_range_tests;
+// A simulation study's load cases, forces by geometry, reactions and the mesh
+// before the solve (mitcad#6149).
+mod simulation_loads_6149_tests;
+// Measure on a single open edge of a surface body (mitcad#6374).
+mod measure_open_edge_6374_tests;
+// Wood in a simulation study: what its numbers assume, in Check, the results
+// and the report.
+mod simulation_wood_tests;
+// Interference pairs whose overlap could not be computed (mitcad#6392).
+mod interference_uncomputed_6392_tests;

@@ -3,6 +3,7 @@
 # check-all sources: app/drawings app/framework/TestDriver.cpp app/framework/TestDriverModel.cpp tools/cli
 # check-all sources: core/model-api/src/drafting_layers.rs core/drafting/src/layers.rs core/drafting/src/properties.rs
 # check-all sources: core/model/src/drawing tools/ui-scripts/drafting-layers.mitcad-ui tools/ui-scripts/drafting-layers.json
+# check-all sources: app/MainWindow.cpp app/framework/MessageLog.cpp app/browser/DocumentHost.hpp
 # The 2D drafting layers and the Properties palette (mitcad#4743): the
 # shared input script tools/ui-scripts/drafting-layers.mitcad-ui of
 # tools/ui-drafting-layers-test.sh in the Qt frontend: New Layer, VP Freeze
@@ -20,7 +21,7 @@ UI_TIMEOUT=180
 export MITCAD_TEST_WORK=$UI_OUT/files
 mkdir -p "$MITCAD_TEST_WORK"
 "$cli" run "$here/ui-scripts/drafting-layers.json" --save "$MITCAD_TEST_WORK/drafting.mitcad" || exit 1
-MITCAD_TEST_INPUT=$here/ui-scripts/drafting-layers.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$here/ui-scripts/drafting-layers.mitcad-ui \
   ui_run_app drafting-layers --ui=qt --no-recovery --no-mcp --open "$MITCAD_TEST_WORK/drafting.mitcad"
 ui_expect_log '"cmd":"drafting_add_layer"' 'New Layer added a layer'
 ui_expect_log '^TestDriver: model text layers[.]name=Layer1[.]viewport_frozen = true$' 'VP Freeze froze Layer1 in view 1'

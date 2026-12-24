@@ -24,6 +24,7 @@ fn cutting() -> Cutting {
         spindle_rpm: 12000.0,
         feed: 1000.0,
         plunge_feed: 300.0,
+        ramp_feed: None,
     }
 }
 

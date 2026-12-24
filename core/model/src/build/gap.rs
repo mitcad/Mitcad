@@ -101,11 +101,13 @@ impl DocState {
     /// `Document::part_info` reads it).
     fn build_length(&self, component: ComponentUid) -> Option<(ParamId, f64)> {
         let record = self.assembly.component(component)?.build.as_ref()?;
-        let FeatureDef::DerivedPart(def) = &self.entry(record.part?)?.def else {
+        let part = record.part?;
+        let FeatureDef::DerivedPart(def) = &self.entry(part)?.def else {
             return None;
         };
         let source = self.library_sources.get(record.source?)?;
-        let meta = BuildMeta::read_row(source.build.as_ref()?, def.config.as_deref()).ok()?;
+        let meta =
+            BuildMeta::read_row(source.build.as_ref()?, self.part_row(part).as_deref()).ok()?;
         let id = *def.parameters.get(&meta.length.as_ref()?.parameter)?;
         Some((id, self.parameters.value(id)?))
     }

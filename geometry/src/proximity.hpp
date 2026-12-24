@@ -27,6 +27,7 @@
 #include <gp_Dir.hxx>
 #include <gp_Lin.hxx>
 #include <gp_Pnt.hxx>
+#include <gp_Pnt2d.hxx>
 
 namespace mitcad::geometry::detail {
 
@@ -45,6 +46,12 @@ public:
 
 private:
   friend bool within_distance(const Proximity& a, const Proximity& b, double limit);
+  friend bool may_come_within(const Proximity& a, const Proximity& b, double limit);
+  // The pairs of vertices, edges and faces whose boxes (or their pieces')
+  // come within `limit`, in BRepExtrema_DistShapeShape's order, until
+  // `take` (the two parts with their boxes) says true: whether one did.
+  template <class Take>
+  static bool any_near_pair(const Proximity& a, const Proximity& b, double limit, Take&& take);
   // Whether a vertex of `points` lies inside this solid, as
   // BRepExtrema_DistShapeShape classifies it.
   bool holds_vertex_of(const Proximity& points) const;
@@ -82,6 +89,13 @@ private:
 bool within_distance(const Proximity& a, const Proximity& b, double limit);
 bool within_distance(const TopoDS_Shape& a, const TopoDS_Shape& b, double limit);
 
+// Whether within_distance could be true, told by the boxes alone, nothing
+// measured (mitcad#6377): false only where the shapes are surely farther
+// apart than `limit`, true where they may or do come within it. The measure
+// of two spline edges is a search over every pair of their spans, whatever
+// their distance.
+bool may_come_within(const Proximity& a, const Proximity& b, double limit);
+
 // A surface points are projected on again and again: whether points lie
 // on it as a projection of each (GeomAPI_ProjectPointOnSurf on the whole
 // surface) tells, the projection set up once for all of them, and a point
@@ -98,7 +112,15 @@ public:
   // no points or no surface).
   bool holds(const std::vector<gp_Pnt>& points, double tolerance);
 
+  // The parameters of the point's nearest foot on the surface, as
+  // GeomAPI_ProjectPointOnSurf(point, surface) gives them (mitcad#6377);
+  // none where it finds none.
+  std::optional<gp_Pnt2d> foot(const gp_Pnt& point);
+
 private:
+  // The projection performed for `point`, set up the first time.
+  GeomAPI_ProjectPointOnSurf& projected(const gp_Pnt& point);
+
   occ::handle<Geom_Surface> surface_;
   Bnd_Box poles_; // void where the surface is not bounded
   std::unique_ptr<GeomAPI_ProjectPointOnSurf> projection_;

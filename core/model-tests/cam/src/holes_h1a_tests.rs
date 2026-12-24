@@ -31,6 +31,19 @@ mod setup_sheet_a9_tests;
 // (mitcad#5406).
 #[path = "holes_plan_stock_top_5406_tests.rs"]
 mod holes_plan_stock_top_5406_tests;
+// CAM templates (idea C1).
+#[path = "templates_c1_tests.rs"]
+mod templates_c1_tests;
+
+// Helical Bore: its holes, their bottoms and Make Hole Operations
+// (mitcad#6014).
+#[path = "helical_bore_6014_tests.rs"]
+mod helical_bore_6014_tests;
+
+// What the operations before a drilling leave, each worked out once
+// (mitcad#6477).
+#[path = "earlier_operations_6477_tests.rs"]
+mod earlier_operations_6477_tests;
 
 /// A cylindrical face of the plate: its axis from `low` along `direction`.
 #[allow(clippy::too_many_arguments)]

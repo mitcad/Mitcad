@@ -45,6 +45,24 @@ double normal_angle(const TopoDS_Edge& edge, const TopoDS_Face& a, const TopoDS_
 // True when two different faces meet tangentially along the whole edge.
 bool is_smooth(const TopoDS_Edge& edge, const TopoDS_Face& a, const TopoDS_Face& b);
 
+// The face's outward normal where the edge on it is at relative parameter
+// t, as normal_on_edge gives it; where the face has no normal there (its
+// surface degenerates at that point of the edge: a surface of revolution
+// on its axis, a rounding that narrows to a point, a patch whose
+// derivatives are parallel at a corner), the limit the normal tends to
+// along the edge, from the normals at two points a little inside the edge
+// towards its middle (n(s) = n0 + s n' + ...: n0 = 2 n(s) - n(2s)).
+// None where the face has no curve of the edge or no normal near the point
+// either, or where the normal turns too fast there to be extrapolated. For
+// the rules that sort edges into tangent chains (EdgeContinuations,
+// mitcad#5921); normal_on_edge stays strict for every other operation.
+std::optional<gp_Dir> normal_near_edge(const TopoDS_Face& face, const TopoDS_Edge& edge, double t);
+
+// normal_angle with the normals of normal_near_edge; none where either
+// cannot be found.
+std::optional<double> normal_angle_near(const TopoDS_Edge& edge, const TopoDS_Face& a, const TopoDS_Face& b,
+                                        double t);
+
 // The faces plus every face connected to them through smooth edges, as a
 // tangent chain selection grows.
 std::vector<int> tangent_closure(const Shape& body, std::vector<int> faces);

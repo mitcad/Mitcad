@@ -20,7 +20,6 @@ root=$(cd "$here/.." && pwd)
 mkdir -p "$root/build"
 work=$(mktemp -d "$root/build/ui-dxf-layer-sketches.XXXXXX")
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
-export MITCAD_TEST_STEP_MS=100
 export MITCAD_TEST_INPUT=$here/ui-scripts/dxf-layer-sketches.mitcad-ui
 ui_start_display
 

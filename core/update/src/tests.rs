@@ -8,6 +8,9 @@ use std::path::PathBuf;
 
 use super::*;
 
+// Trial packages' manifests (mitcad#5973).
+mod trial;
+
 fn key(label: &str) -> SigningKey {
     SigningKey::from_bytes(&Sha256::digest(label.as_bytes()).into())
 }

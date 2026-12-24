@@ -1075,5 +1075,5 @@ once, mitcad#875), `tools/ui-rvt-import-test.sh` (the test projects) and
 `tools/ui-rvt-import-corpus-test.sh` (the MIT project, a test of its own
 since mitcad#4802 with a time limit of 896 s from its known-good time: it
 waits up to 800 s for the project's report and prints the time its import
-took; that import is CPU time and took 4.2 times its fastest under a
+took; it runs twice a day, mitcad#6061; that import is CPU time and took 4.2 times its fastest under a
 check's load, mitcad#4524).

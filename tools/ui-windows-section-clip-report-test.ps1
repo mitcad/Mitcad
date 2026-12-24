@@ -10,7 +10,8 @@
 # row's warning style and tooltip; hiding the analysis withdraws both; the
 # Section Analysis panel's section reports it too, and its plane past the
 # body gives the panel's status line text; an analysis that cuts no shown
-# body says so in its row's tooltip.
+# body says so in its row's tooltip; at a sketch's plane the warning names
+# the palette's Above Sketch (mitcad#6421).
 #
 # Usage: powershell -ExecutionPolicy Bypass -File tools\ui-windows-section-clip-report-test.ps1 -App build\dev\mitcad.exe -Cli build\dev\tools\cli\mitcad-cli.exe [-Out dir] [-QtBin dir]
 param(

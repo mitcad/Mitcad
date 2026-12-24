@@ -5,26 +5,33 @@
 #include <cmath>
 #include <cstdio>
 #include <memory>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
 
 #include <Adaptor3d_Curve.hxx>
+#include <Adaptor3d_CurveOnSurface.hxx>
 #include <Adaptor3d_Surface.hxx>
+#include <BRepAdaptor_Curve.hxx>
+#include <BRepAdaptor_Surface.hxx>
 #include <BRepBndLib.hxx>
 #include <BRepCheck_Analyzer.hxx>
 #include <BRepCheck_Result.hxx>
 #include <BRepCheck_Status.hxx>
 #include <BRepBuilderAPI_ModifyShape.hxx>
 #include <BRepLib.hxx>
+#include <BRepLib_ValidateEdge.hxx>
 #include <BRepTools.hxx>
 #include <BRepTools_Modification.hxx>
 #include <BRep_Builder.hxx>
 #include <BRep_Tool.hxx>
 #include <Bnd_Box.hxx>
+#include <GCPnts_AbscissaPoint.hxx>
 #include <Geom2dAPI_Interpolate.hxx>
 #include <Geom2d_BSplineCurve.hxx>
 #include <Geom2d_Curve.hxx>
+#include <Geom2dAdaptor_Curve.hxx>
 #include <GeomAdaptor_Curve.hxx>
 #include <GeomAdaptor_Surface.hxx>
 #include <GeomConvert_ApproxCurve.hxx>
@@ -34,10 +41,13 @@
 #include <Geom_Curve.hxx>
 #include <NCollection_DataMap.hxx>
 #include <NCollection_HArray1.hxx>
+#include <NCollection_IndexedDataMap.hxx>
+#include <NCollection_List.hxx>
 #include <Precision.hxx>
 #include <Standard_ErrorHandler.hxx>
 #include <Standard_Failure.hxx>
 #include <Standard_NotImplemented.hxx>
+#include <TopExp.hxx>
 #include <TopExp_Explorer.hxx>
 #include <TopLoc_Location.hxx>
 #include <TopTools_ShapeMapHasher.hxx>
@@ -264,6 +274,70 @@ occ::handle<Geom_Surface> placed_surface(const TopoDS_Face& face) {
   return occ::down_cast<Geom_Surface>(surface->Transformed(location.Transformation()));
 }
 
+// How far an edge's curves on `faces` lie off its curve at the same
+// parameters, at most, by OCCT's exact check (both curves of a seam);
+// `checked` false where a curve could not be checked.
+double curves_apart(const TopoDS_Edge& edge, const NCollection_List<TopoDS_Shape>& faces, bool& checked) {
+  double worst = 0.0;
+  const occ::handle<Adaptor3d_Curve> reference = new BRepAdaptor_Curve(edge);
+  for (const TopoDS_Shape& shape_face : faces) {
+    const TopoDS_Face& face = TopoDS::Face(shape_face);
+    const occ::handle<Geom_Surface> surface = BRep_Tool::Surface(face);
+    const bool seam = BRep_Tool::IsClosed(edge, face);
+    for (const TopAbs_Orientation sense : {TopAbs_FORWARD, TopAbs_REVERSED}) {
+      if (sense == TopAbs_REVERSED && !seam) {
+        continue;
+      }
+      double first = 0.0;
+      double last = 0.0;
+      const occ::handle<Geom2d_Curve> pcurve =
+          BRep_Tool::CurveOnSurface(TopoDS::Edge(edge.Oriented(sense)), face, first, last);
+      if (pcurve.IsNull() || surface.IsNull()) {
+        checked = false;
+        continue;
+      }
+      const occ::handle<Adaptor3d_CurveOnSurface> on_surface = new Adaptor3d_CurveOnSurface(
+          new Geom2dAdaptor_Curve(pcurve, first, last), new GeomAdaptor_Surface(surface));
+      BRepLib_ValidateEdge validate(reference, on_surface, true);
+      validate.SetExactMethod(true);
+      validate.Process();
+      if (validate.IsDone()) {
+        worst = std::max(worst, validate.GetMaxDistance());
+      } else {
+        checked = false;
+      }
+    }
+  }
+  return worst;
+}
+
+// The edges SameParameter left not same-parameter whose curves all lie,
+// by the exact check, within the tolerance the bend gave them, marked
+// same-parameter (mitcad#5803). The bend's tolerance bounds how far apart
+// they can lie (the old curves' distance, stretched, and the fits); an edge
+// whose curves lay as far apart before the bend is not re-fitted by
+// SameParameter, which then keeps it only where its tolerance is half as
+// large again as the distance it samples. Returns how many were marked.
+int mark_same_parameter(const TopoDS_Shape& shape) {
+  int marked = 0;
+  NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher> faces_of_edges;
+  TopExp::MapShapesAndAncestors(shape, TopAbs_EDGE, TopAbs_FACE, faces_of_edges);
+  BRep_Builder builder;
+  for (int i = 1; i <= faces_of_edges.Extent(); ++i) {
+    const TopoDS_Edge& edge = TopoDS::Edge(faces_of_edges.FindKey(i));
+    if (BRep_Tool::Degenerated(edge) || BRep_Tool::SameParameter(edge) || !BRep_Tool::SameRange(edge)) {
+      continue;
+    }
+    bool checked = true;
+    const double apart = curves_apart(edge, faces_of_edges.FindFromIndex(i), checked);
+    if (checked && apart <= BRep_Tool::Tolerance(edge)) {
+      builder.SameParameter(edge, true);
+      ++marked;
+    }
+  }
+  return marked;
+}
+
 // A 2D curve through `exact` over [first, last] at the same parameters: a
 // B-spline through its points at evenly spaced parameters, more of them
 // until the surface's points of the two are within `tolerance`.
@@ -311,7 +385,7 @@ public:
     Bnd_Box box;
     BRepBndLib::Add(shape, box);
     if (box.IsVoid()) {
-      return failed("the shape has no bounds");
+      return failed("the shape has no bounds", kNoExtent);
     }
     double x0 = 0.0, y0 = 0.0, z0 = 0.0, x1 = 0.0, y1 = 0.0, z1 = 0.0;
     box.Get(x0, y0, z0, x1, y1, z1);
@@ -319,7 +393,7 @@ public:
     // same everywhere there.)
     const double turn = m_mapper.jacobian(gp_Pnt((x0 + x1) / 2.0, (y0 + y1) / 2.0, (z0 + z1) / 2.0)).determinant();
     if (!(std::abs(turn) > 0.0)) {
-      return failed("the map flattens space at the shape's middle");
+      return failed("the map flattens space at the shape's middle", "the bend would flatten the body");
     }
     m_inside_out = turn < 0.0;
     for (TopExp_Explorer it(shape, TopAbs_FACE); it.More(); it.Next()) {
@@ -328,6 +402,43 @@ public:
         return false; // (prepare_face says why)
       }
     }
+    // Each edge's faces: its curves on them are its old ones (or fitted
+    // within the tolerance on a laid face), so they lie off its new curve by
+    // as much as those faces' new surfaces lie off the map's image.
+    NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher> faces_of_edges;
+    TopExp::MapShapesAndAncestors(shape, TopAbs_EDGE, TopAbs_FACE, faces_of_edges);
+    const auto faces_error = [&](const TopoDS_Shape& edge) {
+      double worst = 0.0;
+      if (const NCollection_List<TopoDS_Shape>* faces = faces_of_edges.Seek(edge)) {
+        for (const TopoDS_Shape& face : *faces) {
+          if (const FaceImage* image = m_faces.Seek(face)) {
+            worst = std::max(worst, image->error);
+          }
+        }
+      }
+      return worst;
+    };
+    // How far the edge's curves on its faces lie off its curve at the same
+    // parameters, at most, measured, and at least its tolerance
+    // (mitcad#5803: a joined body's edge whose curve on a flat face lay off
+    // its curve by a little more than its tolerance in places, so its bent
+    // edge's tolerance fell short by some micrometres).
+    const auto apart = [&](const TopoDS_Edge& edge) {
+      double worst = BRep_Tool::Tolerance(edge);
+      if (const NCollection_List<TopoDS_Shape>* faces = faces_of_edges.Seek(edge)) {
+        bool checked = true;
+        worst = std::max(worst, curves_apart(edge, *faces, checked));
+      }
+      return worst;
+    };
+    // The most the map lengthens lengths along the curve.
+    const auto stretch_along = [&](const occ::handle<Geom_Curve>& curve, double first, double last) {
+      double most = 0.0;
+      for (int k = 0; k <= 8; ++k) {
+        most = std::max(most, m_mapper.jacobian(curve->Value(first + (last - first) * k / 8.0)).stretch());
+      }
+      return most;
+    };
     for (TopExp_Explorer it(shape, TopAbs_EDGE); it.More(); it.Next()) {
       const TopoDS_Edge& edge = TopoDS::Edge(it.Current());
       if (BRep_Tool::Degenerated(edge) || m_curves.IsBound(edge)) {
@@ -338,7 +449,7 @@ public:
       double last = 0.0;
       occ::handle<Geom_Curve> curve = BRep_Tool::Curve(edge, location, first, last);
       if (curve.IsNull() || !(last > first)) {
-        return failed("an edge has no curve or no range");
+        return failed("an edge has no curve or no range", kNoCurve, edge);
       }
       if (!location.IsIdentity()) {
         curve = occ::down_cast<Geom_Curve>(curve->Transformed(location.Transformation()));
@@ -349,7 +460,9 @@ public:
         if (const occ::handle<Geom_Curve> exact = m_laid_curves(curve); !exact.IsNull()) {
           CurveImage mapped;
           mapped.curve = exact;
-          mapped.stretch = m_mapper.jacobian(curve->Value(first)).stretch();
+          mapped.stretch = stretch_along(curve, first, last);
+          mapped.faces_error = faces_error(edge);
+          mapped.apart = apart(edge);
           m_curves.Bind(edge, mapped);
           continue;
         }
@@ -359,13 +472,17 @@ public:
       GeomConvert_ApproxCurve approximation(image, m_tolerance, GeomAbs_C1, 200, 11);
       if (!approximation.HasResult() || !(approximation.MaxError() <= std::max(10.0 * m_tolerance, 1.0e-5))) {
         return failed(std::string("an edge's curve could not be approximated (") +
-                      (approximation.HasResult() ? "error " + std::to_string(approximation.MaxError()) : "no result") +
-                      ", tolerance " + std::to_string(m_tolerance) + ")");
+                          (approximation.HasResult() ? "error " + std::to_string(approximation.MaxError())
+                                                     : "no result") +
+                          ", tolerance " + std::to_string(m_tolerance) + ")",
+                      "an edge's bent curve could not be fitted closely enough", edge);
       }
       CurveImage mapped;
       mapped.curve = approximation.Curve();
       mapped.error = approximation.MaxError();
-      mapped.stretch = m_mapper.jacobian(curve->Value(first)).stretch();
+      mapped.stretch = stretch_along(curve, first, last);
+      mapped.faces_error = faces_error(edge);
+      mapped.apart = apart(edge);
       m_curves.Bind(edge, mapped);
     }
     return true;
@@ -397,7 +514,14 @@ public:
       return false;
     }
     C = image->curve;
-    Tol = BRep_Tool::Tolerance(E) * image->stretch + image->error + 2.0 * m_tolerance;
+    // The edge's only tolerance (BRepTools_Modifier does not take
+    // NewCurve2d's): its new curve and its curves on its faces' new surfaces
+    // each lie within their fit of the map's images, which lie as far apart
+    // as the old curves, stretched (mitcad#5803: without the faces' fit and
+    // the old curves' measured distance, an edge whose curves SameParameter
+    // could not reparametrize stayed not same-parameter, and the bent body
+    // was invalid).
+    Tol = image->apart * image->stretch + image->error + image->faces_error + 2.0 * m_tolerance;
     return true;
   }
 
@@ -430,6 +554,9 @@ public:
           },
           first, last, image->surface, m_tolerance);
       if (C.IsNull()) {
+        // (Said in words by mapped_solid when the modifier stops on it.)
+        failed("an edge could not be laid onto its face's surface", "an edge could not be laid onto its bent face", E);
+        m_failure_places.push_back(F);
         throw Standard_Failure("an edge could not be laid onto its face's surface");
       }
       return true;
@@ -466,13 +593,15 @@ private:
   struct CurveImage {
     occ::handle<Geom_Curve> curve;
     double error = 0.0;
-    double stretch = 1.0; // how much the map lengthens lengths at its start
+    double stretch = 1.0; // the most the map lengthens lengths along it
+    double faces_error = 0.0; // the largest fit of its faces' new surfaces
+    double apart = 0.0; // how far its old curves lie apart, at least its tolerance
   };
 
   bool prepare_face(const TopoDS_Face& face) {
     const occ::handle<Geom_Surface> surface = placed_surface(face);
     if (surface.IsNull()) {
-      return failed("a face has no surface");
+      return failed("a face has no surface", kNoSurface, face);
     }
     double u0 = 0.0;
     double u1 = 0.0;
@@ -480,7 +609,7 @@ private:
     double v1 = 0.0;
     BRepTools::UVBounds(face, u0, u1, v0, v1);
     if (!(u1 > u0) || !(v1 > v0)) {
-      return failed("a face has no parameter range");
+      return failed("a face has no parameter range", kNoSurface, face);
     }
     FaceImage image;
     std::optional<LaidFace> laid;
@@ -512,7 +641,8 @@ private:
         normal = du.Crossed(dv);
       }
       if (!(std::abs(normal.Dot(mapped)) > 0.0)) {
-        return failed("a laid face's surface stands across the map's image of it");
+        return failed("a laid face's surface stands across the map's image of it",
+                      "a flat face would stand across its bent place", face);
       }
       image.surface = laid->surface;
       image.parameters = laid->parameters;
@@ -547,9 +677,11 @@ private:
     GeomConvert_ApproxSurface approximation(mapped, m_tolerance, GeomAbs_C1, GeomAbs_C1, 11, 11, 100, 1);
     if (!approximation.HasResult() || !(approximation.MaxError() <= std::max(10.0 * m_tolerance, 1.0e-5))) {
       return failed(std::string("a face's surface could not be approximated (") +
-                    (approximation.HasResult() ? "error " + std::to_string(approximation.MaxError()) : "no result") +
-                    ", tolerance " + std::to_string(m_tolerance) + ", type " +
-                    std::to_string(static_cast<int>(GeomAdaptor_Surface(surface).GetType())) + ")");
+                        (approximation.HasResult() ? "error " + std::to_string(approximation.MaxError())
+                                                   : "no result") +
+                        ", tolerance " + std::to_string(m_tolerance) + ", type " +
+                        std::to_string(static_cast<int>(GeomAdaptor_Surface(surface).GetType())) + ")",
+                    "a face's bent surface could not be fitted closely enough", face);
     }
     image.surface = approximation.Surface();
     image.error = approximation.MaxError();
@@ -560,17 +692,35 @@ private:
     return true;
   }
 
-  bool failed(const std::string& why) {
+  // The words of the steps that fail for want of geometry in the input.
+  static constexpr const char* kNoExtent = "the body has no extent to bend";
+  static constexpr const char* kNoCurve = "an edge of the body has no curve to bend";
+  static constexpr const char* kNoSurface = "a face of the body has no surface to bend";
+
+  // `why` for the trace and the detail, `words` for a person, the input's
+  // face or edge it is about.
+  bool failed(const std::string& why, const char* words, const TopoDS_Shape& place = TopoDS_Shape()) {
     m_failure = why;
+    m_failure_words = words;
+    m_failure_places.clear();
+    if (!place.IsNull()) {
+      m_failure_places.push_back(place);
+    }
     return false;
   }
 
 public:
-  // Why prepare() failed.
+  // Why prepare() failed, or why the modifier stopped on a curve that could
+  // not be laid (NewCurve2d): the trace's text, the words, the input's
+  // faces and edges it is about; empty otherwise.
   const std::string& failure() const { return m_failure; }
+  const std::string& failure_words() const { return m_failure_words; }
+  const std::vector<TopoDS_Shape>& failure_places() const { return m_failure_places; }
 
 private:
   std::string m_failure;
+  std::string m_failure_words;
+  std::vector<TopoDS_Shape> m_failure_places;
   const Mapper& m_mapper;
   LaidFaces m_laid;
   LaidCurves m_laid_curves;
@@ -610,6 +760,46 @@ std::string check_report(const TopoDS_Shape& shape) {
   return report.empty() ? "(no sub-shape status)" : report;
 }
 
+// The edges SameParameter left not same-parameter (their status is the
+// faces', which check_report does not read): each one's length, tolerance
+// and how far its curve on each face lies off its curve at the same
+// parameters, with the kinds of the curve and the surface (mitcad#5803).
+// The edges in `edges`, the first few.
+std::string unsame_edges(const TopoDS_Shape& shape, std::vector<TopoDS_Shape>& edges) {
+  std::string report;
+  NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher> faces_of_edges;
+  TopExp::MapShapesAndAncestors(shape, TopAbs_EDGE, TopAbs_FACE, faces_of_edges);
+  for (int i = 1; i <= faces_of_edges.Extent() && edges.size() < 3; ++i) {
+    const TopoDS_Edge& edge = TopoDS::Edge(faces_of_edges.FindKey(i));
+    if (BRep_Tool::Degenerated(edge) || BRep_Tool::SameParameter(edge)) {
+      continue;
+    }
+    edges.push_back(edge);
+    const BRepAdaptor_Curve curve(edge);
+    bool checked = true;
+    const double apart = curves_apart(edge, faces_of_edges.FindFromIndex(i), checked);
+    report += " [edge not same-parameter: length " + std::to_string(GCPnts_AbscissaPoint::Length(curve)) +
+              ", tolerance " + std::to_string(BRep_Tool::Tolerance(edge)) + ", curve type " +
+              std::to_string(static_cast<int>(curve.GetType())) + ", exactly apart " + std::to_string(apart) +
+              (checked ? "" : " (not every curve checked)") + ", same range " +
+              (BRep_Tool::SameRange(edge) ? "yes" : "no");
+    for (const TopoDS_Shape& shape_face : faces_of_edges.FindFromIndex(i)) {
+      const TopoDS_Face& face = TopoDS::Face(shape_face);
+      double off = 0.0;
+      const BRepAdaptor_Curve on_face(edge, face);
+      for (int k = 0; k <= 22; ++k) {
+        const double t = curve.FirstParameter() + (curve.LastParameter() - curve.FirstParameter()) * k / 22.0;
+        off = std::max(off, curve.Value(t).Distance(on_face.Value(t)));
+      }
+      report += "; off face (surface type " +
+                std::to_string(static_cast<int>(BRepAdaptor_Surface(face, false).GetType())) + ") by " +
+                std::to_string(off);
+    }
+    report += "]";
+  }
+  return report;
+}
+
 // The shape with each solid's material inside it: a solid turned where
 // BRepLib::OrientClosedSolid finds it inside-out, the solids of a compound
 // each so. OrientClosedSolid reverses the handle it is given, so the turned
@@ -644,45 +834,92 @@ public:
   }
 };
 
+// The words of a modifier that stopped for another reason.
+constexpr const char* kNotRebuilt = "its faces could not be rebuilt on their bent surfaces";
+
 } // namespace
 
 ShapePtr mapped_solid(const Shape& shape, const SpaceMap& map, const LaidFaces& laid, double tolerance,
-                      const LaidCurves& curves) {
-  if (shape.occt().IsNull()) {
-    trace("no shape to bend");
+                      const LaidCurves& curves, MapFailure* failure) {
+  // Each failing step on stderr, and in `failure` where the caller wants it
+  // (mitcad#5803: the stderr of the application on Windows is read by no
+  // one, so a report there showed only that the bend failed).
+  const auto failed = [&](const std::string& traced, const std::string& words,
+                          const std::vector<TopoDS_Shape>& places = {}) -> ShapePtr {
+    trace(traced);
+    if (failure != nullptr) {
+      failure->words = words;
+      failure->detail = traced;
+      failure->places = places;
+    }
     return nullptr;
+  };
+  if (shape.occt().IsNull()) {
+    return failed("no shape to bend", "there is no body to bend");
   }
+  occ::handle<Bend> bend;
   try {
     OCC_CATCH_SIGNALS
     Bnd_Box box;
     BRepBndLib::Add(shape.occt(), box);
     if (box.IsVoid()) {
-      trace("the shape to bend has no bounds");
-      return nullptr;
+      return failed("the shape to bend has no bounds", "the body has no extent to bend");
     }
     const double size = std::max(1.0, std::sqrt(box.SquareExtent()));
     const Mapper mapper(map, 1.0e-5 * size);
-    const occ::handle<Bend> bend = new Bend(mapper, laid, tolerance, curves);
+    bend = new Bend(mapper, laid, tolerance, curves);
     if (!bend->prepare(shape.occt())) {
-      trace("not prepared: " + bend->failure());
-      return nullptr;
+      return failed("not prepared: " + bend->failure(), bend->failure_words(), bend->failure_places());
     }
     trace("prepared: " + std::to_string(shape.face_count()) + " faces, tolerance " + std::to_string(tolerance));
     Bending bending(shape.occt(), bend);
     if (!bending.IsDone() || bending.Shape().IsNull()) {
-      trace("the modifier failed");
-      return nullptr;
+      // (Where it stopped on an edge that could not be laid, that is said.)
+      return bend->failure_words().empty()
+                 ? failed("the modifier failed", kNotRebuilt)
+                 : failed("the modifier failed: " + bend->failure(), bend->failure_words(), bend->failure_places());
     }
     const TopoDS_Shape bent = bending.Shape();
     BRepLib::SameParameter(bent, tolerance, true);
+    if (const int marked = mark_same_parameter(bent); marked > 0) {
+      trace("same-parameter within the bend's tolerance: " + std::to_string(marked) + " edges");
+    }
     BRepLib::UpdateTolerances(bent);
     // (The faces turned over as the map turns space; each solid's material
     // made sure to lie inside it. OrientClosedSolid turns the handle it is
     // given, so the turned solids make up the result.)
     const TopoDS_Shape result = material_inside(bent);
     if (!is_valid(result)) {
-      trace("the result is not valid: " + check_report(result));
-      return nullptr;
+      // The checker's first finding in the detail, and the input's face it
+      // is about where it is one of the bent faces (check_report's statuses
+      // of every sub-shape in the trace).
+      std::string found;
+      std::vector<TopoDS_Shape> places;
+      if (const std::optional<CheckFinding> finding = check_finding(result)) {
+        found = finding->text;
+        const TopoDS_Shape face = finding->face();
+        for (int i = 0; i < shape.face_count() && !face.IsNull(); ++i) {
+          if (bending.ModifiedShape(shape.face(i)).IsSame(face)) {
+            places.push_back(shape.face(i));
+            break;
+          }
+        }
+      }
+      // The input's edges that stayed not same-parameter, as places too.
+      std::vector<TopoDS_Shape> unsame;
+      const std::string unsame_text = unsame_edges(result, unsame);
+      if (!unsame.empty()) {
+        for (TopExp_Explorer it(shape.occt(), TopAbs_EDGE); it.More(); it.Next()) {
+          const TopoDS_Shape image = bending.ModifiedShape(it.Current());
+          for (const TopoDS_Shape& edge : unsame) {
+            if (image.IsSame(edge)) {
+              places.push_back(it.Current());
+            }
+          }
+        }
+      }
+      return failed("the result is not valid: " + check_report(result) + found + unsame_text,
+                    "its bent faces do not make a valid body", places);
     }
     trace("built");
     FaceNamer namer(result);
@@ -695,9 +932,13 @@ ShapePtr mapped_solid(const Shape& shape, const SpaceMap& map, const LaidFaces& 
     return namer.shape();
   } catch (const Cancelled&) {
     throw;
-  } catch (const Standard_Failure& failure) {
-    trace(std::string("OCCT failed: ") + failure.what());
-    return nullptr;
+  } catch (const Standard_Failure& occt_failure) {
+    // An edge that could not be laid onto its bent face (NewCurve2d) is said
+    // so; any other failure of the modifier in general words.
+    const bool unlaid = !bend.IsNull() && !bend->failure_words().empty();
+    return failed(std::string("OCCT failed: ") + occt_failure.what(),
+                  unlaid ? bend->failure_words() : std::string(kNotRebuilt),
+                  unlaid ? bend->failure_places() : std::vector<TopoDS_Shape>());
   } catch (const std::exception& error) {
     trace(std::string("failed: ") + error.what());
     throw;

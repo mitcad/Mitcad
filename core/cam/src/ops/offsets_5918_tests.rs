@@ -472,6 +472,7 @@ fn contour_op(contours: Vec<Contour>, side: Side) -> ContourOp {
             spindle_rpm: 18000.0,
             feed: 1000.0,
             plunge_feed: 300.0,
+            ramp_feed: None,
         },
         entry: Entry::Plunge,
         tabs: None,
@@ -1007,10 +1008,16 @@ fn roughing_inside_a_boundary_of_letters_keeps_the_center_off_them() {
             depths: o.depths,
             heights: o.heights,
             stock_to_leave: 0.0,
+            floor_stock: None,
             cutting: o.cutting,
             entry: Entry::Plunge,
             adaptive: None,
             tolerance: None,
+            stock_contours: None,
+            stock_offset: None,
+            fine_step_down: None,
+            deep_first: false,
+            wide_where_shallow: false,
         };
         let p = roughing(&r, &surface, tool).unwrap_or_else(|e| panic!("{what}: {}", e.message));
         let walls = Walls::new(Some(&boundary.outer), &boundary.islands);

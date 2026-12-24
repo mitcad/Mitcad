@@ -501,6 +501,50 @@ impl CutScope {
         dropped
     }
 
+    /// Drops its exclusions, of components and of bodies, at the
+    /// occurrence paths `at` picks (mitcad#6250).
+    pub(crate) fn drop_exclusions_at(&mut self, at: &dyn Fn(&[OccurrenceUid]) -> bool) {
+        if let TargetScope::Automatic { excluded, .. } = &mut self.targets {
+            excluded.retain(|t| !at(&t.occurrence.0));
+        }
+        let (TargetScope::Automatic {
+            excluded_bodies, ..
+        }
+        | TargetScope::Explicit {
+            excluded_bodies, ..
+        }) = &mut self.targets;
+        excluded_bodies.retain(|b| !at(&b.occurrence.0));
+    }
+
+    /// Drops everything but its context at the occurrence paths `at` picks:
+    /// its exclusions there ([`CutScope::drop_exclusions_at`]), the
+    /// components an explicit scope includes there with the bodies it cuts
+    /// by name (mitcad#3230), and where the cut lay against them. Returns
+    /// the included paths dropped, which the cut loses; an exclusion lost
+    /// changes nothing it cuts elsewhere.
+    pub(crate) fn drop_places_at(
+        &mut self,
+        at: &dyn Fn(&[OccurrenceUid]) -> bool,
+    ) -> Vec<OccurrencePath> {
+        self.drop_exclusions_at(at);
+        let mut dropped = Vec::new();
+        if let TargetScope::Explicit {
+            included, bodies, ..
+        } = &mut self.targets
+        {
+            bodies.retain(|b| !at(&b.occurrence.0));
+            included.retain(|t| {
+                let gone = at(&t.occurrence.0);
+                if gone {
+                    dropped.push(t.occurrence.clone());
+                }
+                !gone
+            });
+        }
+        self.frames.retain(|f| !at(&f.occurrence.0));
+        dropped
+    }
+
     /// Every stored place, the context first, for the edits that move
     /// them: Move to Component and moving an occurrence to another parent.
     pub(crate) fn places_mut(&mut self) -> Vec<PlaceMut<'_>> {
@@ -715,6 +759,13 @@ pub const KEPT_WHOLE_ONLY: &str = "The cut would only take away whole bodies of 
 /// cut would take away whole (mitcad#4329).
 pub const KEPT_WHOLE_ROW: &str = "Lies wholly inside the cut, so it is left as it is.";
 
+/// What an automatic scope leaves out of the assembly shown around a design
+/// edited in place (mitcad#6250), as its row's reason: that assembly is
+/// there for picks and measures only, and the saved design does not have
+/// it.
+pub const AROUND_THE_DESIGN: &str =
+    "Part of the assembly around the design, so it is left out; the cut changes only the design.";
+
 /// What an automatic scope leaves alone that moves against the cut's own
 /// occurrence through joints (mitcad#1667), as its row's reason.
 pub(crate) const MOVES_THROUGH_JOINTS: &str =
@@ -722,7 +773,8 @@ pub(crate) const MOVES_THROUGH_JOINTS: &str =
 
 /// The reason on the row of a target the scope names at an occurrence that
 /// no longer places its component (moved elsewhere or deleted;
-/// mitcad#5911). The feature's error names both for agents.
+/// mitcad#5911). The feature's failure ([`SCOPE_PLACE_GONE_FAILURE`])
+/// names both in its detail for agents.
 pub const SCOPE_PLACE_GONE: &str =
     "This occurrence is no longer where the cut was set up: check it again.";
 
@@ -738,6 +790,26 @@ pub const SCOPE_OWN_ELSEWHERE: &str =
 /// The reason on the row of an occurrence whose excluded body is now in
 /// another component (mitcad#5911).
 pub const SCOPE_BODY_GONE: &str = "An excluded body is no longer in this component.";
+
+// The feature's failures of a stale scope (mitcad#5967): what a person
+// reads in the timeline, the Browser and the panel, in words; the
+// failure's detail keeps the occurrence, component and body ids for agents.
+
+/// The failure of a cut whose scope or context names an occurrence that no
+/// longer places the component it was set up for (moved elsewhere or
+/// deleted).
+pub const SCOPE_PLACE_GONE_FAILURE: &str = "An occurrence the cut is set up for is no longer where it was: edit the cut and check its Affected components again.";
+
+/// The failure of a cut whose scope or context names an occurrence not
+/// placed at the cut's point of the timeline.
+pub const SCOPE_NOT_PLACED_FAILURE: &str = "An occurrence the cut is set up for is not placed at this point of the timeline: move the cut after it or leave it out of the Affected components.";
+
+/// The failure of a cut whose explicit scope includes its own component at
+/// another occurrence than the one the cut is made in.
+pub const SCOPE_OWN_ELSEWHERE_FAILURE: &str = "The cut's own component is cut in its own definition: include it in the Affected components at the occurrence the cut is made in.";
+
+/// The failure of a cut whose excluded body is now in another component.
+pub const SCOPE_BODY_GONE_FAILURE: &str = "An excluded body is no longer in the component it was left out of: edit the cut and check its Affected components again.";
 
 /// Which occurrences the design's joints let move against each other
 /// (mitcad#1667). A unit is what the joint solver moves as one: an
@@ -900,6 +972,11 @@ pub(crate) fn assembly_key<S>(env: &Env<'_, S>) -> u128 {
             .option(c.created_by, |k, uid| {
                 k.u64(uid.0);
             });
+        // The assembly around a design edited in place is left out
+        // (mitcad#6250); every other design's key is as it was.
+        if c.in_place {
+            key.str("in_place");
+        }
     }
     key.u64(a.occurrences.len() as u64);
     for o in &a.occurrences {
@@ -916,6 +993,14 @@ pub(crate) fn assembly_key<S>(env: &Env<'_, S>) -> u128 {
     key.finish()
 }
 
+/// Whether an occurrence of `path` is no longer in the design: an exclusion
+/// there leaves nothing alone (mitcad#1236, mitcad#6250). A path whose
+/// occurrences all exist but that places another component is no such one:
+/// it is a choice gone stale.
+pub(crate) fn place_gone(assembly: &Assembly, path: &[OccurrenceUid]) -> bool {
+    path.iter().any(|uid| assembly.occurrence(*uid).is_none())
+}
+
 /// Where `target` lies in the design at this point, its placements read
 /// one by one when `record` (an automatic scope, or one listing every
 /// candidate); a saved explicit scope reads them through its
@@ -925,12 +1010,17 @@ fn resolve<K: Kernel>(
     target: &ComponentTarget,
     record: bool,
 ) -> Result<Transform, String> {
+    // In words for a person, the ids in the detail (mitcad#5967).
     let actual =
-        crate::joints::path_component(ctx.env.assembly, ComponentUid::ROOT, &target.occurrence.0)?;
+        crate::joints::path_component(ctx.env.assembly, ComponentUid::ROOT, &target.occurrence.0)
+            .map_err(|detail| crate::notice::said(SCOPE_PLACE_GONE_FAILURE, detail))?;
     if actual != target.component {
-        return Err(format!(
-            "occurrence {} no longer places component {}",
-            target.occurrence, target.component
+        return Err(crate::notice::said(
+            SCOPE_PLACE_GONE_FAILURE,
+            format!(
+                "occurrence {} no longer places component {}",
+                target.occurrence, target.component
+            ),
         ));
     }
     if record {
@@ -944,13 +1034,15 @@ fn resolve<K: Kernel>(
 
 /// Where `target` lies in the design at this point, without reading it:
 /// its occurrences' placements, each available here. Its path is not
-/// checked against its component ([`resolve`] does).
+/// checked against its component ([`resolve`] does). Its failure says it
+/// in words, the occurrence's id in the detail (mitcad#5967).
 fn world_of<S>(env: &Env<'_, S>, target: &ComponentTarget) -> Result<Transform, String> {
     let mut transform = Transform::IDENTITY;
     for uid in &target.occurrence.0 {
         let Some(placed) = env.placements.get(uid) else {
-            return Err(format!(
-                "occurrence {uid} is unavailable at this timeline position"
+            return Err(crate::notice::said(
+                SCOPE_NOT_PLACED_FAILURE,
+                format!("occurrence {uid} is unavailable at this timeline position"),
             ));
         };
         transform = transform.after(placed);
@@ -1437,7 +1529,18 @@ impl CutScope {
             // checked, so that a cut through linked hardware stays as it
             // was.
             let machined = !own && (readonly || occurrences != 1);
-            let reason = if machined {
+            // The assembly around a design edited in place (mitcad#6250) is
+            // not the design's: an automatic scope never reaches it, so the
+            // cut is the same in the mode, saved and opened on its own.
+            let around = !own
+                && ctx
+                    .env
+                    .assembly
+                    .component(component)
+                    .is_some_and(|c| c.in_place);
+            let reason = if automatic && around {
+                Some(AROUND_THE_DESIGN.to_owned())
+            } else if machined {
                 automatic.then(|| {
                     if readonly {
                         MACHINE_LINKED.to_owned()
@@ -1509,14 +1612,19 @@ impl CutScope {
         for (target, exclusion) in stored {
             // An exclusion of an occurrence not placed at this timeline
             // position (its maker comes later or is suppressed) leaves
-            // nothing alone here (mitcad#1236).
-            if exclusion && unplaced(ctx, &target) {
+            // nothing alone here (mitcad#1236); nor does one of an
+            // occurrence the design does not have (mitcad#6250: designs
+            // saved from Edit in Place named the assembly around them).
+            if exclusion
+                && (unplaced(ctx, &target) || place_gone(ctx.env.assembly, &target.occurrence.0))
+            {
                 continue;
             }
             if let Err(message) = resolve(ctx, &target, !narrow) {
-                // The feature's error names the occurrence and component
-                // for agents; the row, under the component's name, says
-                // it in words (mitcad#5911).
+                // The feature's error says it in words, its detail naming
+                // the occurrence and component for agents (mitcad#5967);
+                // the row, under the component's name, says it in words
+                // too (mitcad#5911).
                 error.get_or_insert(message);
                 if !report
                     .rows
@@ -1542,9 +1650,12 @@ impl CutScope {
                 .iter()
                 .find(|t| t.component == self.context.component && **t != self.context)
         {
-            let message = format!(
-                "component {} is cut in its own definition; include it at the context occurrence {}",
-                target.component, self.context.occurrence
+            let message = crate::notice::said(
+                SCOPE_OWN_ELSEWHERE_FAILURE,
+                format!(
+                    "component {} is cut in its own definition; include it at the context occurrence {}",
+                    target.component, self.context.occurrence
+                ),
             );
             error.get_or_insert(message);
             report.rows.push(row(
@@ -1555,17 +1666,24 @@ impl CutScope {
         }
         for body in self.excluded_bodies() {
             // A body not made yet at this position, or consumed before it,
-            // leaves nothing alone (mitcad#1236); one in another component
-            // is a stale choice.
+            // leaves nothing alone (mitcad#1236), nor does one at an
+            // occurrence the design does not have (mitcad#6250); one in
+            // another component is a stale choice.
+            if place_gone(ctx.env.assembly, &body.occurrence.0) {
+                continue;
+            }
             if ctx
                 .env
                 .owners
                 .get(&body.body)
                 .is_some_and(|owner| *owner != body.component)
             {
-                let message = format!(
-                    "excluded body {} is no longer in component {}",
-                    body.body, body.component
+                let message = crate::notice::said(
+                    SCOPE_BODY_GONE_FAILURE,
+                    format!(
+                        "excluded body {} is no longer in component {}",
+                        body.body, body.component
+                    ),
                 );
                 error.get_or_insert(message);
                 report.rows.push(row(

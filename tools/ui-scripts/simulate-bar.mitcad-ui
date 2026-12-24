@@ -1,0 +1,242 @@
+# SPDX-License-Identifier: MIT
+# The Simulate bar and card per study type (mitcad#5947, app/COMMANDS.md
+# "Simulate: the bar and the card per study type"), the input script of
+# tools/ui-simulate-bar-test.sh, tools/ui-windows-simulate-bar-test.ps1
+# and tools/ui-macos-simulate-bar-test.sh, run in the Floating and the
+# Docked layout on tools/ui-scripts/simulate.json (a block, a cylinder and
+# the material Shop steel), in a 1024 x 768 window:
+#
+#   1. the bar per tab: Edit Study only in the Study menu, its place the
+#      type's settings or Copy Study, the types' own commands buttons, no
+#      menu arrow under a group of one command;
+#   2. Simulate chosen, the labels under the icons, every strength and
+#      thermal type's tab shown once with its Solve button (mitcad#6479; the
+#      wrappers read that no group of them collapses), Airflow from the » of
+#      the tabs that do not fit;
+#   3. before a study: Solve, Copy Study and Results disabled, their
+#      tooltips saying what is missing; Hide Results without results;
+#   4. New Study on the Static tab: its name Static1 offered, no Type
+#      choice, the warning that simulation is experimental; then Results
+#      disabled until a solve, Contact until the
+#      study has two bodies;
+#   5. the card's row on the Static tab: "Add to study" with Fixed, Force,
+#      Pressure, Frictionless for a face;
+#   6. the Thermal tab: New Study offers Thermal1; the card's row for a
+#      face (Temperature, Convection, Radiation, Heat Flux) and for a body
+#      (Study Material, Heat Generation, Radiation); Radiation on the whole
+#      body; the supports and Find Bolts disabled for a thermal study;
+#   7. the Browser: editing Static1 from the Thermal tab shows the Static
+#      tab first.
+expect-ever 'View area' 30
+window-resize 1024 768
+wait-idle
+expect-ever '^Ribbon workspace at ' 30
+
+# 1. The bar per tab, as built.
+expect-ever '^Ribbon group SIMULATE_STATIC/STUDY buttons: simulate[.]new_study, simulate[.]copy_study$' 30
+expect-ever '^Ribbon group SIMULATE_STATIC/CONTACTS buttons: simulate[.]contact, simulate[.]bolt$' 30
+expect-ever '^Ribbon group SIMULATE_MODAL/STUDY buttons: simulate[.]new_study, simulate[.]study_settings$' 30
+expect-ever '^Ribbon group SIMULATE_BUCKLING/STUDY buttons: simulate[.]new_study, simulate[.]study_settings$' 30
+expect-ever '^Ribbon group SIMULATE_THERMAL/STUDY buttons: simulate[.]new_study, simulate[.]thermal_settings$' 30
+expect-ever '^Ribbon group SIMULATE_THERMAL/RESULTS buttons: simulate[.]results, simulate[.]temperature_history$' 30
+expect-ever '^Ribbon group SIMULATE_THERMAL/THERMAL buttons: simulate[.]temperature, simulate[.]convection, simulate[.]heat_flux$' 30
+expect-ever '^Ribbon group SIMULATE_THERMAL_STRESS/STUDY buttons: simulate[.]new_study, simulate[.]copy_study$' 30
+expect-ever '^Ribbon group SIMULATE_THERMAL_STRESS/CONTACTS buttons: simulate[.]contact, simulate[.]bolt$' 30
+expect-ever '^Ribbon group SIMULATE_NONLINEAR/STUDY buttons: simulate[.]new_study, simulate[.]nonlinear_settings$' 30
+expect-ever '^Ribbon group SIMULATE_NONLINEAR/MATERIALS buttons: simulate[.]material, simulate[.]plasticity$' 30
+expect-ever '^Ribbon group SIMULATE_NONLINEAR/RESULTS buttons: simulate[.]results$' 30
+expect-ever '^Ribbon group SIMULATE_TOPOLOGY/STUDY buttons: simulate[.]new_study$' 30
+expect-ever '^Ribbon group SIMULATE_TOPOLOGY/MESH buttons: simulate[.]topology_settings$' 30
+expect-ever '^Ribbon group SIMULATE_TOPOLOGY/RESULTS buttons: simulate[.]results, simulate[.]topology_body$' 30
+expect-ever '^Ribbon group SIMULATE_PRINT_STRENGTH/STUDY buttons: simulate[.]new_study, simulate[.]print_settings$' 30
+expect-ever '^Ribbon group SIMULATE_PRINT_STRENGTH/CONTACTS caption plain: one command$' 30
+# A group of one command: its caption plain, no menu (every workspace).
+expect-ever '^Ribbon group SIMULATE_MODAL/MATERIALS caption plain: one command$' 30
+expect-ever '^Ribbon group SIMULATE_MODAL/CONTACTS caption plain: one command$' 30
+expect-ever '^Ribbon group SIMULATE_THERMAL/CONTACTS caption plain: one command$' 30
+expect-ever '^Ribbon group SIMULATE_NONLINEAR/CONTACTS caption plain: one command$' 30
+expect-ever '^Ribbon group SIMULATE_TOPOLOGY/MATERIALS caption plain: one command$' 30
+
+# 2. Simulate, the labels under the icons, every type's tab shown, with its
+# Solve button in sight (mitcad#6479).
+mark
+click-logged '^Ribbon workspace at '
+wait-log '^Ribbon workspace entry SIMULATE at '
+key Down
+key Return
+wait-log '^Ribbon workspace chosen: SIMULATE$'
+wait-log '^Ribbon tab shown: SIMULATE_STATIC$'
+wait-idle
+command tools.preferences.display
+focus-dialog '^(Preferences|Settings)$'
+qt-choice ribbonLabels 'Icons only'
+key Return
+focus-main
+wait-idle
+mark
+command tools.preferences.display
+focus-dialog '^(Preferences|Settings)$'
+qt-choice ribbonLabels 'Labels under icons'
+key Return
+focus-main
+wait-log '^Ribbon labels: labels [(]rows '
+wait-idle
+wait-log '^Ribbon tab SIMULATE_TOPOLOGY at '
+mark
+click-logged '^Ribbon tab SIMULATE_MODAL at '
+wait-log '^Ribbon tab shown: SIMULATE_MODAL$'
+wait-log '^Ribbon button simulate[.]solve at '
+wait-idle
+mark
+click-logged '^Ribbon tab SIMULATE_BUCKLING at '
+wait-log '^Ribbon tab shown: SIMULATE_BUCKLING$'
+wait-log '^Ribbon button simulate[.]solve at '
+wait-idle
+mark
+click-logged '^Ribbon tab SIMULATE_THERMAL at '
+wait-log '^Ribbon tab shown: SIMULATE_THERMAL$'
+wait-log '^Ribbon button simulate[.]solve at '
+wait-idle
+mark
+click-logged '^Ribbon tab SIMULATE_THERMAL_STRESS at '
+wait-log '^Ribbon tab shown: SIMULATE_THERMAL_STRESS$'
+wait-log '^Ribbon button simulate[.]solve at '
+wait-idle
+mark
+click-logged '^Ribbon tab SIMULATE_NONLINEAR at '
+wait-log '^Ribbon tab shown: SIMULATE_NONLINEAR$'
+wait-log '^Ribbon button simulate[.]solve at '
+wait-idle
+mark
+click-logged '^Ribbon tab SIMULATE_TOPOLOGY at '
+wait-log '^Ribbon tab shown: SIMULATE_TOPOLOGY$'
+wait-log '^Ribbon button simulate[.]solve at '
+wait-idle
+# Thirteen tabs in 1024 px (mitcad#6074, mitcad#6150): the last ones are in the » after the
+# tabs in sight; the one chosen there is shown and comes into sight.
+expect-ever '^Ribbon tab SIMULATE_AIRFLOW folded$' 30
+mark
+click-logged '^Ribbon tabs more at '
+wait-log '^Ribbon tabs more menu: .*SIMULATE_AIRFLOW$'
+popup Airflow
+wait-log '^Ribbon tab shown: SIMULATE_AIRFLOW$'
+wait-log '^Ribbon tab SIMULATE_AIRFLOW at '
+wait-log '^Ribbon button simulate[.]solve at '
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/simulate-bar-${MITCAD_TEST_LAYOUT}-tabs-folded.png'
+mark
+click-logged '^Ribbon tab SIMULATE_STATIC at '
+wait-log '^Ribbon tab shown: SIMULATE_STATIC$'
+wait-log '^Ribbon button simulate[.]solve at '
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/simulate-bar-${MITCAD_TEST_LAYOUT}-static.png'
+
+# 3. Before a study: what is missing, in words.
+expect-command-enabled simulate.new_study true
+expect-command-enabled simulate.solve false
+expect-command-tooltip simulate.solve '^Solve: make a study first with New Study$'
+expect-command-enabled simulate.copy_study false
+expect-command-tooltip simulate.copy_study '^Copy Study: make a study first with New Study$'
+expect-command-enabled simulate.results false
+expect-command-tooltip simulate.results '^Results: make a study first with New Study$'
+expect-command-enabled simulate.hide_results false
+expect-command-tooltip simulate.hide_results '^Hide Results: no results are shown$'
+
+# 4. New Study on the Static tab: Static1 offered, no Type choice.
+mark
+click-logged '^Browser Root/Bodies/Body1 at '
+wait-log 'Selected: 1 '
+command simulate.new_study
+wait-log '^Command New Study started'
+wait-idle
+wait-log '^Panel New Study input kind at [0-9-]+,[0-9-]+ [(]hidden[)]$'
+expect-widget-property input_name text Static1
+# The warning's box, one, with nothing to answer: OK is there at once.
+wait-log '^Panel New Study note experimental:  [(]warning: MitCad Simulate is experimental: its results can be wrong[.] .*[)]$'
+screenshot '${MITCAD_TEST_WORK}/simulate-bar-${MITCAD_TEST_LAYOUT}-new-study.png'
+key Return
+wait-log '^Simulation study added: Static1$'
+wait-log '^Simulation study type of Static1: static$'
+wait-idle
+expect-command-enabled simulate.solve true
+expect-command-enabled simulate.copy_study true
+expect-command-enabled simulate.results false
+expect-command-tooltip simulate.results '^Results: solve the study first$'
+expect-command-enabled simulate.contact false
+expect-command-tooltip simulate.contact '^Contact: the study needs two bodies$'
+expect-command-enabled simulate.temperature false
+expect-command-tooltip simulate.temperature '^Temperature: make a thermal study first with New Study$'
+expect-command-enabled simulate.fixed true
+expect-command-enabled simulate.find_bolts true
+expect-command-enabled simulate.cancel false
+expect-command-tooltip simulate.cancel '^Cancel Solve: no study is being solved$'
+
+# 5. The card's row for a face on the Static tab.
+key Escape
+wait-idle
+mark
+click-pick-offset 'face F1[.]b0/F1:side' 0 0 '^face F1:side'
+wait-log '^Selected: 1 face'
+wait-log '^Selection card add to study: Fixed [|] Force [|] Pressure [|] Frictionless$'
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/simulate-bar-${MITCAD_TEST_LAYOUT}-card-static.png'
+
+# 6. The Thermal tab: Thermal1 offered; the card's row for a face and a body.
+key Escape
+wait-idle
+mark
+click-logged '^Ribbon tab SIMULATE_THERMAL at '
+wait-log '^Ribbon tab shown: SIMULATE_THERMAL$'
+wait-idle
+mark
+click-logged '^Browser Root/Bodies/Body1 at '
+wait-log 'Selected: 1 '
+command simulate.new_study
+wait-log '^Command New Study started'
+wait-idle
+expect-widget-property input_name text Thermal1
+key Return
+wait-log '^Simulation study added: Thermal1$'
+wait-log '^Simulation study type of Thermal1: thermal$'
+wait-idle
+expect-command-enabled simulate.temperature true
+expect-command-enabled simulate.fixed false
+expect-command-tooltip simulate.fixed '^Fixed: a thermal study takes no supports or loads$'
+expect-command-enabled simulate.find_bolts false
+expect-command-tooltip simulate.find_bolts '^Find Bolts: make a static or thermal stress study first with New Study$'
+key Escape
+wait-idle
+mark
+click-pick-offset 'face F1[.]b0/F1:side' 0 0 '^face F1:side'
+wait-log '^Selected: 1 face'
+wait-log '^Selection card add to study: Temperature [|] Convection [|] Radiation [|] Heat Flux$'
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/simulate-bar-${MITCAD_TEST_LAYOUT}-card-thermal.png'
+key Escape
+wait-idle
+mark
+click-logged '^Browser Root/Bodies/Body1 at '
+wait-log 'Selected: 1 '
+wait-log '^Selection card add to study: Study Material [|] Heat Generation [|] Radiation$'
+# Radiation on the picked body: the whole body kept, not its faces.
+command simulate.radiation
+wait-log '^Command Radiation started'
+key Return
+wait-log '^Simulation thermal condition added in Thermal1: Radiation1 radiation$'
+wait-log '^Simulation thermal condition Radiation1 on whole bodies: F1[.]b0$'
+wait-idle
+key Escape
+wait-idle
+
+# 7. Editing Static1 from the Browser on the Thermal tab shows its tab.
+mark
+dblclick-logged '^Browser Root/Simulation Studies/Static1 at '
+wait-log '^Ribbon tab shown: SIMULATE_STATIC$'
+# An edit logs "Editing simulation study Static1 with New Study", not
+# "Command New Study started".
+wait-log '^Editing simulation study Static1 with New Study$'
+wait-log '^Panel New Study input kind at [0-9-]+,[0-9-]+ [(]hidden[)]$'
+expect-widget-property input_name text Static1
+key Escape
+wait-idle
+expect-never 'TestDriver: FAIL'

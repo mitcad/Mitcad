@@ -10,6 +10,11 @@
 //! the flat disc of `radius - corner` at the tip and the torus of the
 //! corner round it.
 //!
+//! A chamfer mill or an engraving cutter is a cone ([`Flank`]): the flat
+//! disc of its tip, the flank rising from the disc's rim to the radius, the
+//! cylinder above. Grown by a stock to leave, its tip's rim is rounded by
+//! it, the flank tangent to the rounding.
+//!
 //! **The drop-cutter** is exact for the triangles: the cutter comes down
 //! its axis and stops at the highest of its contacts with each triangle's
 //! corners, edges and inside ([`Surface::drop_cutter`]):
@@ -19,20 +24,26 @@
 //! - the inside of a triangle touches the cutter where the cutter's normal
 //!   is the triangle's: the corner circle's point toward the uphill side
 //!   and down the triangle's normal by the corner radius, in closed form;
-//!   it counts when that point is inside the triangle;
+//!   it counts when that point is inside the triangle. A cone on a
+//!   triangle steeper than its flank touches with the flank's upper rim;
 //! - along an edge the tip's height `z(s) - h(d(s))` is concave in the
 //!   edge's parameter (the end's height is convex and growing in the
 //!   distance, which is convex along a line), so its highest point is the
-//!   only one: in closed form for a ball (a cylinder round the edge) and a
-//!   flat end mill (the end of the chord the disc cuts), by golden section
-//!   for a bull nose (to 1e-13 of the edge's parameter).
+//!   only one: in closed form for a ball (a cylinder round the edge), a
+//!   flat end mill (the end of the chord the disc cuts) and a cone (the
+//!   hyperbola the edge's upright plane cuts from the flank), by golden
+//!   section for a bull nose and a grown cone (to 1e-13 of the edge's
+//!   parameter).
 //!
 //! Each contact gives the surface's normal there (the triangle's, or the
 //! cutter's at the contact turned round), so that the finishing operations
 //! can split their work by the surface's slope.
 
+use std::collections::HashMap;
+
 use serde::{Deserialize, Serialize};
 
+use super::zlevel::segment_distance;
 use crate::CamError;
 use crate::collision::TriMesh;
 use crate::tool::{Tool, ToolShape};
@@ -44,6 +55,19 @@ use crate::toolpath::P3;
 pub struct SurfaceCutter {
     pub radius: f64,
     pub corner: f64,
+    /// A chamfer mill's or an engraving cutter's cone; none: the end mills.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub flank: Option<Flank>,
+}
+
+/// The cone of a chamfer mill or an engraving cutter.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Flank {
+    /// The radius of the flat disc at the tip, 0 for a sharp one.
+    pub tip: f64,
+    /// The flank's angle from the horizontal (radians): 45 degrees for a
+    /// 90-degree cutter, 60 for a 60-degree one.
+    pub slope: f64,
 }
 
 /// How far beyond the radius a point still counts as on the rim (mm).
@@ -51,21 +75,32 @@ const RIM: f64 = 1e-9;
 
 impl SurfaceCutter {
     pub fn flat(radius: f64) -> SurfaceCutter {
-        SurfaceCutter {
-            radius,
-            corner: 0.0,
-        }
+        SurfaceCutter::bull(radius, 0.0)
     }
 
     pub fn ball(radius: f64) -> SurfaceCutter {
-        SurfaceCutter {
-            radius,
-            corner: radius,
-        }
+        SurfaceCutter::bull(radius, radius)
     }
 
     pub fn bull(radius: f64, corner: f64) -> SurfaceCutter {
-        SurfaceCutter { radius, corner }
+        SurfaceCutter {
+            radius,
+            corner,
+            flank: None,
+        }
+    }
+
+    /// A chamfer mill or an engraving cutter: `angle` its included angle
+    /// (degrees), `tip` the radius of its flat tip.
+    pub fn cone(radius: f64, tip: f64, angle: f64) -> SurfaceCutter {
+        SurfaceCutter {
+            radius,
+            corner: 0.0,
+            flank: Some(Flank {
+                tip,
+                slope: (90.0 - angle / 2.0).to_radians(),
+            }),
+        }
     }
 
     /// The cutter of a flat, ball or bull nose end mill.
@@ -83,6 +118,24 @@ impl SurfaceCutter {
         }
     }
 
+    /// The cutter of an end mill as [`SurfaceCutter::of_tool`] has it, or
+    /// of a chamfer mill or an engraving cutter.
+    pub fn of_tool_or_v_bit(tool: &Tool) -> Result<SurfaceCutter, CamError> {
+        let ToolShape::VBit {
+            angle,
+            tip_diameter,
+        } = tool.shape
+        else {
+            return SurfaceCutter::of_tool(tool);
+        };
+        tool.validate().map_err(CamError::new)?;
+        Ok(SurfaceCutter::cone(
+            tool.radius(),
+            tip_diameter / 2.0,
+            angle,
+        ))
+    }
+
     /// The cutter grown by `by` all round: its surface `by` farther out,
     /// its tip `by` lower. A tip of the grown cutter at a height puts the
     /// cutter's own tip `by` higher, `by` off the surface the grown one
@@ -91,20 +144,33 @@ impl SurfaceCutter {
         SurfaceCutter {
             radius: self.radius + by,
             corner: self.corner + by,
+            flank: self.flank,
         }
     }
 
     /// The radius of the flat disc of the end.
     pub fn flat_radius(&self) -> f64 {
-        (self.radius - self.corner).max(0.0)
+        match self.flank {
+            Some(f) => f.tip,
+            None => (self.radius - self.corner).max(0.0),
+        }
     }
 
     fn is_ball(&self) -> bool {
-        self.corner >= self.radius - 1e-12
+        self.flank.is_none() && self.corner >= self.radius - 1e-12
     }
 
     fn is_flat(&self) -> bool {
-        self.corner <= 1e-12
+        self.flank.is_none() && self.corner <= 1e-12
+    }
+
+    /// Where a cone's flank starts, from the axis and over the tip: at the
+    /// end of the rounding of its tip's rim.
+    fn flank_start(&self, f: &Flank) -> [f64; 2] {
+        [
+            f.tip + self.corner * f.slope.sin(),
+            self.corner * (1.0 - f.slope.cos()),
+        ]
     }
 
     /// How far above the tip the end is at `d` from the axis; none
@@ -118,6 +184,12 @@ impl SurfaceCutter {
             return Some(0.0);
         }
         let r = self.corner;
+        if let Some(f) = &self.flank {
+            let [from, over] = self.flank_start(f);
+            if d >= from {
+                return Some(over + (d - from) * f.slope.tan());
+            }
+        }
         let e = (d - a).min(r);
         Some(r - (r * r - e * e).max(0.0).sqrt())
     }
@@ -129,6 +201,17 @@ impl SurfaceCutter {
         if !(self.corner.is_finite() && self.corner >= 0.0 && self.corner <= self.radius + 1e-12) {
             return Err(CamError::new(
                 "The tool's corner radius must be within its radius.",
+            ));
+        }
+        if let Some(f) = &self.flank
+            && !(f.tip.is_finite()
+                && f.tip >= 0.0
+                && f.slope > 0.0
+                && f.slope < std::f64::consts::FRAC_PI_2
+                && self.flank_start(f)[0] <= self.radius + 1e-12)
+        {
+            return Err(CamError::new(
+                "The tool's tip must be narrower than the tool and its angle between 0 and 180 degrees.",
             ));
         }
         Ok(())
@@ -155,6 +238,9 @@ struct Facet {
     p: [P3; 3],
     /// The unit normal turned up; none for a triangle without area.
     n: Option<[f64; 3]>,
+    /// Whether the triangle itself faces up (its corners counter-clockwise
+    /// seen from above).
+    up: bool,
     lo: [f64; 2],
     hi: [f64; 2],
     top: f64,
@@ -183,6 +269,45 @@ fn cross(a: P3, b: P3) -> P3 {
 
 fn sub(a: P3, b: P3) -> P3 {
     [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
+}
+
+/// A level area of the surface facing up ([`Surface::level_areas`]): its
+/// height and its triangles.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct LevelArea {
+    pub z: f64,
+    pub facets: Vec<u32>,
+}
+
+/// The most a level strip may be from a curved face and be taken as a
+/// piece of it (mm): a little more than the bodies' meshes are from their
+/// faces (0.005 mm).
+const CURVED_SAG: f64 = 0.006;
+
+/// The most a mesh turns from one triangle of a curved face to the next
+/// (radians): a little more than the bodies' meshes do (10 degrees).
+const GENTLE: f64 = 0.21;
+
+/// An edge of the mesh by its ends to 0.01 µm, whichever way it runs.
+type EdgeKey = ([i64; 3], [i64; 3]);
+
+fn edge_key(a: P3, b: P3) -> EdgeKey {
+    let at = |p: P3| p.map(|v| (v * 1e5).round() as i64);
+    let (a, b) = (at(a), at(b));
+    if a <= b { (a, b) } else { (b, a) }
+}
+
+/// The distance from `q` to a triangle, both seen from above.
+pub(crate) fn plan_distance(p: &[P3; 3], q: [f64; 2]) -> f64 {
+    if inside_triangle(p, q) {
+        return 0.0;
+    }
+    (0..3)
+        .map(|k| {
+            let (a, b) = (p[k], p[(k + 1) % 3]);
+            segment_distance(q, [a[0], a[1]], [b[0], b[1]])
+        })
+        .fold(f64::INFINITY, f64::min)
 }
 
 impl Surface {
@@ -222,7 +347,15 @@ impl Surface {
                     max[k] = max[k].max(q[k]);
                 }
             }
-            facets.push(Facet { p, n, lo, hi, top });
+            let up = c[2] > 0.0;
+            facets.push(Facet {
+                p,
+                n,
+                up,
+                lo,
+                hi,
+                top,
+            });
         }
         if facets.is_empty() {
             return Err(CamError::new(
@@ -288,6 +421,156 @@ impl Surface {
         out
     }
 
+    /// The level areas facing up, highest first: the level triangles that
+    /// share edges are one area. A level strip of a curved face (the top of
+    /// a round, the bottom of a groove, meshed with a triangle's edge on
+    /// each side of it) is none: it lies within [`CURVED_SAG`] of a curve
+    /// that goes on into the triangles beside it.
+    pub(crate) fn level_areas(&self) -> Vec<LevelArea> {
+        let level = |f: &Facet| f.up && f.n.is_some_and(|n| n[2] > 1.0 - 1e-9);
+        let height = |f: &Facet| (f.p[0][2] + f.p[1][2] + f.p[2][2]) / 3.0;
+        // The triangles at each edge of the level ones.
+        let mut edges: HashMap<EdgeKey, Vec<u32>> = HashMap::new();
+        for f in self.facets.iter().filter(|f| level(f)) {
+            for k in 0..3 {
+                edges.entry(edge_key(f.p[k], f.p[(k + 1) % 3])).or_default();
+            }
+        }
+        for (i, f) in self.facets.iter().enumerate() {
+            if f.n.is_none() {
+                continue;
+            }
+            for k in 0..3 {
+                if let Some(at) = edges.get_mut(&edge_key(f.p[k], f.p[(k + 1) % 3])) {
+                    at.push(i as u32);
+                }
+            }
+        }
+        let mut seen = vec![false; self.facets.len()];
+        let mut out = Vec::new();
+        for start in 0..self.facets.len() {
+            if seen[start] || !level(&self.facets[start]) {
+                continue;
+            }
+            seen[start] = true;
+            let mut facets = vec![start as u32];
+            let mut z = height(&self.facets[start]);
+            let mut area = 0.0;
+            let mut round = 0.0;
+            // The edges on into gently sloping triangles, and their angles
+            // weighted by the edges' lengths.
+            let mut gentle = 0.0;
+            let mut turned = 0.0;
+            let mut next = 0;
+            while next < facets.len() {
+                let i = facets[next];
+                next += 1;
+                let f = &self.facets[i as usize];
+                z = z.max(height(f));
+                area += cross(sub(f.p[1], f.p[0]), sub(f.p[2], f.p[0]))[2] / 2.0;
+                for k in 0..3 {
+                    let (a, b) = (f.p[k], f.p[(k + 1) % 3]);
+                    let mut border = true;
+                    let mut slope: Option<f64> = None;
+                    for &j in edges.get(&edge_key(a, b)).into_iter().flatten() {
+                        if j == i {
+                            continue;
+                        }
+                        let beside = &self.facets[j as usize];
+                        if level(beside) {
+                            border = false;
+                            if !seen[j as usize] {
+                                seen[j as usize] = true;
+                                facets.push(j);
+                            }
+                        } else if beside.up
+                            && let Some(n) = beside.n
+                        {
+                            slope = Some(n[2].clamp(-1.0, 1.0).acos());
+                        }
+                    }
+                    if border {
+                        let length = (b[0] - a[0]).hypot(b[1] - a[1]);
+                        round += length;
+                        if let Some(s) = slope.filter(|s| *s <= GENTLE) {
+                            gentle += length;
+                            turned += length * s;
+                        }
+                    }
+                }
+            }
+            if gentle > 0.3 * round {
+                // How far a curve through the edges of a strip as wide,
+                // turning by that angle from one triangle to the next, is
+                // from the strip.
+                let width = 2.0 * area / round;
+                if width / 2.0 * (turned / gentle / 4.0).tan() <= CURVED_SAG {
+                    continue;
+                }
+            }
+            facets.sort_unstable();
+            out.push(LevelArea { z, facets });
+        }
+        out.sort_by(|a, b| b.z.total_cmp(&a.z));
+        out
+    }
+
+    /// How many triangles there are: an area's are numbers below it.
+    pub(crate) fn facet_count(&self) -> usize {
+        self.facets.len()
+    }
+
+    /// The corners of a triangle.
+    pub(crate) fn facet(&self, index: u32) -> &[P3; 3] {
+        &self.facets[index as usize].p
+    }
+
+    /// Whether one of the triangles `marked` is within `reach` of `p` seen
+    /// from above.
+    pub(crate) fn near(&self, marked: &[bool], p: [f64; 2], reach: f64) -> bool {
+        let (i0, j0) = self.bin_of([p[0] - reach, p[1] - reach]);
+        let (i1, j1) = self.bin_of([p[0] + reach, p[1] + reach]);
+        (j0..=j1).any(|j| {
+            (i0..=i1).any(|i| {
+                self.bins[j * self.nx + i].iter().any(|&index| {
+                    marked[index as usize]
+                        && plan_distance(&self.facets[index as usize].p, p) <= reach
+                })
+            })
+        })
+    }
+
+    /// The triangles near the box `[lo, hi]` in XY, by their number.
+    pub(crate) fn touching(&self, lo: [f64; 2], hi: [f64; 2]) -> Vec<u32> {
+        self.candidates(lo, hi)
+    }
+
+    /// [`Surface::flats`] with at least `area` of level triangles (mm2)
+    /// each: heights within 0.001 mm of the highest of them count as one.
+    pub(crate) fn wide_flats(&self, area: f64) -> Vec<f64> {
+        let mut level: Vec<(f64, f64)> = self
+            .facets
+            .iter()
+            .filter(|f| f.n.is_some_and(|n| n[2] > 1.0 - 1e-9))
+            .map(|f| {
+                let c = cross(sub(f.p[1], f.p[0]), sub(f.p[2], f.p[0]));
+                ((f.p[0][2] + f.p[1][2] + f.p[2][2]) / 3.0, 0.5 * c[2].abs())
+            })
+            .collect();
+        level.sort_by(|a, b| b.0.total_cmp(&a.0));
+        let mut out: Vec<(f64, f64)> = Vec::new();
+        for (z, a) in level {
+            match out.last_mut() {
+                Some(last) if last.0 - z <= 1e-3 => last.1 += a,
+                _ => out.push((z, a)),
+            }
+        }
+        out.into_iter()
+            .filter(|f| f.1 >= area)
+            .map(|f| f.0)
+            .collect()
+    }
+
     /// The triangles whose boxes meet the box `[lo, hi]` in XY.
     fn candidates(&self, lo: [f64; 2], hi: [f64; 2]) -> Vec<u32> {
         let (i0, j0) = self.bin_of(lo);
@@ -339,6 +622,50 @@ impl Surface {
     }
 }
 
+impl Surface {
+    /// Whether `cutter` comes to rest higher than `z` at `xy`: what
+    /// [`Surface::drop_cutter`] says, sooner.
+    pub(crate) fn rests_above(&self, cutter: &SurfaceCutter, xy: [f64; 2], z: f64) -> bool {
+        let [x, y] = xy;
+        let rr = cutter.radius + RIM;
+        if x + rr < self.min[0]
+            || x - rr > self.max[0]
+            || y + rr < self.min[1]
+            || y - rr > self.max[1]
+        {
+            return false;
+        }
+        let above = |found: Option<Contact>| found.is_some_and(|c| c.z > z);
+        let (i0, j0) = self.bin_of([x - rr, y - rr]);
+        let (i1, j1) = self.bin_of([x + rr, y + rr]);
+        (j0..=j1).any(|j| {
+            (i0..=i1).any(|i| {
+                self.bins[j * self.nx + i].iter().any(|&index| {
+                    let f = &self.facets[index as usize];
+                    // No contact with a triangle can be above its highest
+                    // corner. (In several bins: once, in its first here.)
+                    if f.top <= z
+                        || f.hi[0] < x - rr
+                        || f.lo[0] > x + rr
+                        || f.hi[1] < y - rr
+                        || f.lo[1] > y + rr
+                    {
+                        return false;
+                    }
+                    let (fi, fj) = self.bin_of(f.lo);
+                    if (fi.max(i0), fj.max(j0)) != (i, j) {
+                        return false;
+                    }
+                    (0..3).any(|k| {
+                        above(vertex_contact(cutter, xy, f.p[k]))
+                            || above(edge_contact(cutter, xy, f.p[k], f.p[(k + 1) % 3]))
+                    }) || above(facet_contact(cutter, xy, f))
+                })
+            })
+        })
+    }
+}
+
 /// Contacts this close in height are the same height (mm).
 const TIE: f64 = 1e-12;
 
@@ -377,7 +704,22 @@ const RIM_BAND: f64 = 1e-6;
 fn contact_normal(c: &SurfaceCutter, xy: [f64; 2], p: P3, d: f64, tip: f64) -> [f64; 3] {
     let a = c.flat_radius();
     let sharp = c.corner <= 1e-12;
-    let on_flat = if sharp {
+    if let Some(f) = &c.flank
+        && d >= 1e-15
+        && d >= c.flank_start(f)[0] - RIM_BAND
+    {
+        // The flank's own normal; level at its upper rim, as on a flat end
+        // mill's: a wall it runs along.
+        let (out, up) = if d >= c.radius - RIM_BAND {
+            (1.0, 0.0)
+        } else {
+            f.slope.sin_cos()
+        };
+        return [-(p[0] - xy[0]) / d * out, -(p[1] - xy[1]) / d * out, up];
+    }
+    let on_flat = if c.flank.is_some() {
+        d <= a + 1e-12
+    } else if sharp {
         d < c.radius - RIM_BAND
     } else {
         d <= a + 1e-12
@@ -426,6 +768,15 @@ fn facet_contact(c: &SurfaceCutter, xy: [f64; 2], f: &Facet) -> Option<Contact> 
         (0.0, 0.0)
     };
     let plane = n[0] * f.p[0][0] + n[1] * f.p[0][1] + n[2] * f.p[0][2];
+    if let Some(flank) = &c.flank
+        && s > flank.slope.sin()
+    {
+        // Steeper than the flank: the flank's upper rim, uphill, touches.
+        let over = c.height_at(c.radius)?;
+        let z = (plane - n[0] * xy[0] - n[1] * xy[1] + c.radius * s) / n[2] - over;
+        let rim = [xy[0] + c.radius * ux, xy[1] + c.radius * uy];
+        return inside_triangle(&f.p, rim).then_some(Contact { z, normal: n });
+    }
     let z = (plane - n[0] * xy[0] - n[1] * xy[1] + a * s + r * (1.0 - n[2])) / n[2];
     let cc = [xy[0] + a * ux - r * n[0], xy[1] + a * uy - r * n[1]];
     inside_triangle(&f.p, cc).then_some(Contact { z, normal: n })
@@ -468,9 +819,15 @@ fn edge_contact(c: &SurfaceCutter, xy: [f64; 2], p0: P3, p1: P3) -> Option<Conta
         return None;
     }
     let m = (p1[2] - p0[2]) / lh;
+    // Between `lo` and `hi` the edge is within the reach: rounding may not
+    // take it past the rim. A flat end mill rests on the very end of the
+    // chord, and lost that contact where the distance came out a digit
+    // longer (mitcad#6226).
     let tip_at = |s: f64| {
         let ds = s - s0;
-        c.height_at((w * w + ds * ds).sqrt())
+        // (On the rim itself rounding puts it a hair past the reach: still
+        // a contact, or a flat end would go down beside the edge.)
+        c.height_at((w * w + ds * ds).sqrt().min(reach))
             .map_or(f64::NEG_INFINITY, |h| p0[2] + m * s - h)
     };
     let s = if c.is_ball() {
@@ -486,6 +843,29 @@ fn edge_contact(c: &SurfaceCutter, xy: [f64; 2], p0: P3, p1: P3) -> Option<Conta
             s0 - rho
         } else {
             s0.clamp(lo, hi)
+        }
+    } else if let (Some(f), true) = (&c.flank, c.corner <= 1e-12) {
+        // Over the tip's disc the edge's own climb counts, to the end of
+        // the chord; on the flank as far as it climbs less than the edge,
+        // to the rim where the edge is the steeper.
+        let chord = (f.tip * f.tip - w * w).max(0.0).sqrt();
+        let rise = f.slope.tan();
+        let along = if m.abs() >= rise {
+            rho
+        } else {
+            (w * m.abs() / (rise * rise - m * m).sqrt())
+                .max(chord)
+                .min(rho)
+        };
+        if m > 0.0 {
+            s0 + along
+        } else if m < 0.0 {
+            s0 - along
+        } else if chord > 0.0 {
+            // Level over the disc: any place of the chord.
+            s0.clamp(lo, hi).clamp(s0 - chord, s0 + chord)
+        } else {
+            s0
         }
     } else {
         golden_max(lo, hi, tip_at)
@@ -715,6 +1095,43 @@ pub(crate) mod tests {
         assert!(got >= want - 1e-12 && got - want < 1e-9, "{got} not {want}");
     }
 
+    /// A flat end mill beside a sloping edge rests with its rim on it,
+    /// wherever the axis is: the contact is not lost to rounding, which
+    /// left holes in the walls' corners (mitcad#6226).
+    #[test]
+    fn a_flat_end_mill_keeps_its_rim_on_a_sloping_edge() {
+        let r = 3.0;
+        // The corner of a box with a draft angle, the side of a cone and
+        // the corner of a leaning block.
+        for (p0, p1) in [
+            ([-10.0, -7.0, 0.0], [-11.05, -8.05, -12.0]),
+            ([0.0, 0.0, 0.0], [9.469, 3.214, -20.0]),
+            ([3.0, 3.0, 10.0], [0.0, 0.0, 0.0]),
+        ] {
+            // A sliver on the edge: its inside is only the edge itself.
+            let mesh = mesh_of(&[[p0, p1, [p1[0], p1[1], p1[2] - 1e-12]]]);
+            let surface = Surface::new(&mesh).unwrap();
+            let (dx, dy) = (p1[0] - p0[0], p1[1] - p0[1]);
+            for i in 1..40 {
+                let t = f64::from(i) / 40.0;
+                let on = [p0[0] + t * dx, p0[1] + t * dy];
+                // The axis a radius from the point, the edge's lower end
+                // on the axis's side: the point is the chord's upper end.
+                for k in -44..=44 {
+                    let a = dy.atan2(dx) + f64::from(2 * k).to_radians();
+                    let xy = [on[0] + r * a.cos(), on[1] + r * a.sin()];
+                    let got = surface.drop_cutter(&SurfaceCutter::flat(r), xy).unwrap();
+                    let want = p0[2] + t * (p1[2] - p0[2]);
+                    assert!(
+                        (got.z - want).abs() < 1e-5,
+                        "{} not {want} at {xy:?}",
+                        got.z
+                    );
+                }
+            }
+        }
+    }
+
     /// On a sphere's mesh (every corner on the sphere): where the cutter's
     /// corner circle points at a corner of the mesh, through the sphere's
     /// center, the cutter rests on the sphere exactly; elsewhere never
@@ -771,6 +1188,171 @@ pub(crate) mod tests {
         }
     }
 
+    /// The cutters with a cone: sharp, with a flat tip, and one grown by a
+    /// stock to leave.
+    fn cones() -> [SurfaceCutter; 4] {
+        [
+            SurfaceCutter::cone(3.0, 0.0, 90.0),
+            SurfaceCutter::cone(5.0, 1.0, 60.0),
+            SurfaceCutter::cone(4.0, 0.5, 120.0),
+            SurfaceCutter::cone(5.0, 1.0, 90.0).grown(0.4),
+        ]
+    }
+
+    #[test]
+    fn a_cones_end_rises_from_its_tip_to_its_rim() {
+        let c = SurfaceCutter::cone(5.0, 1.0, 90.0);
+        for (d, h) in [(0.0, 0.0), (1.0, 0.0), (2.5, 1.5), (5.0, 4.0)] {
+            assert!((c.height_at(d).unwrap() - h).abs() < 1e-12, "{d}");
+        }
+        assert!(c.height_at(5.1).is_none());
+        // Grown: 0.4 off its flat and off its flank, as far as its rim.
+        let g = c.grown(0.4);
+        let slope = std::f64::consts::FRAC_PI_4;
+        assert!((g.height_at(0.5).unwrap() - 0.0).abs() < 1e-12);
+        for d in [2.0, 3.5, 5.0] {
+            // A flank's point moved out along its normal, the tip 0.4 lower.
+            let q = [d + 0.4 * slope.sin(), (d - 1.0) + 0.4 - 0.4 * slope.cos()];
+            assert!((g.height_at(q[0]).unwrap() - q[1]).abs() < 1e-12, "{d}");
+        }
+        // Convex and growing: the drop-cutter's edges rest on that.
+        for c in cones() {
+            let h = |i: i32| c.height_at(c.radius * f64::from(i) / 400.0).unwrap();
+            for i in 1..400 {
+                assert!(h(i) >= h(i - 1) - 1e-12 && h(i + 1) + h(i - 1) >= 2.0 * h(i) - 1e-9);
+            }
+        }
+    }
+
+    /// On a plane less steep than the flank the tip's rim touches, on a
+    /// steeper one the flank's upper rim.
+    #[test]
+    fn a_cone_rests_on_a_tilted_plane() {
+        for degrees in [0.0_f64, 20.0, 44.0, 46.0, 70.0] {
+            let gx = degrees.to_radians().tan();
+            let surface = Surface::new(&plane(1.5, gx, 0.0, 40.0)).unwrap();
+            for c in cones() {
+                let got = surface.drop_cutter(&c, [2.0, -1.0]).unwrap();
+                // The end's highest touch, by trying every distance.
+                let want = (0..=200_000)
+                    .map(|i| c.radius * f64::from(i) / 200_000.0)
+                    .map(|d| 1.5 + gx * (2.0 + d) - c.height_at(d).unwrap())
+                    .fold(f64::NEG_INFINITY, f64::max);
+                assert!(
+                    (got.z - want).abs() < 1e-4,
+                    "{c:?} on {degrees}: {got:?}, {want}"
+                );
+                assert!(got.z >= want - 1e-9, "{c:?} on {degrees}: too low");
+                assert!((got.slope() - degrees).abs() < 1e-6, "{c:?}: {got:?}");
+            }
+        }
+    }
+
+    /// A block's top edge under a 90-degree cutter: the flank on the edge,
+    /// as 2D Chamfer places it.
+    #[test]
+    fn a_cones_flank_rests_on_a_blocks_edge() {
+        let corner = |x: f64, y: f64, z: f64| [x, y, z];
+        let (a, b) = (-20.0, 20.0);
+        // The top at Z 0 for X below 0, its wall down to -10.
+        let block = mesh_of(&[
+            [corner(a, a, 0.0), corner(0.0, a, 0.0), corner(0.0, b, 0.0)],
+            [corner(a, a, 0.0), corner(0.0, b, 0.0), corner(a, b, 0.0)],
+            [
+                corner(0.0, a, -10.0),
+                corner(0.0, b, -10.0),
+                corner(0.0, b, 0.0),
+            ],
+            [
+                corner(0.0, a, -10.0),
+                corner(0.0, b, 0.0),
+                corner(0.0, a, 0.0),
+            ],
+        ]);
+        let surface = Surface::new(&block).unwrap();
+        let c = SurfaceCutter::cone(5.0, 0.5, 90.0);
+        for x in [0.75, 2.0, 4.5] {
+            let got = surface.drop_cutter(&c, [x, 1.0]).unwrap();
+            assert!((got.z + (x - 0.5)).abs() < 1e-9, "{x}: {got:?}");
+            assert!((got.slope() - 45.0).abs() < 1e-6, "{x}: {got:?}");
+        }
+        // Over the top: on its tip.
+        let got = surface.drop_cutter(&c, [-3.0, 1.0]).unwrap();
+        assert!(got.z.abs() < 1e-12 && got.slope() < 1e-9, "{got:?}");
+    }
+
+    /// Triangles in every position against a search over their points:
+    /// never lower than a point allows, and as high as the best.
+    #[test]
+    fn a_cone_rests_on_triangles_in_any_position() {
+        let mut seed = 7_u64;
+        let mut next = |lo: f64, hi: f64| {
+            seed = seed
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
+            lo + (hi - lo) * ((seed >> 33) as f64 / f64::from(1_u32 << 31))
+        };
+        let mut touched = 0;
+        for _ in 0..60 {
+            let t: [P3; 3] =
+                std::array::from_fn(|_| [next(-6.0, 6.0), next(-6.0, 6.0), next(-9.0, 9.0)]);
+            let surface = Surface::new(&mesh_of(&[t])).unwrap();
+            let xy = [next(-4.0, 4.0), next(-4.0, 4.0)];
+            for c in cones() {
+                let mut want = f64::NEG_INFINITY;
+                let n = 300;
+                for i in 0..=n {
+                    for j in 0..=n - i {
+                        let (u, v) = (f64::from(i) / f64::from(n), f64::from(j) / f64::from(n));
+                        let p: P3 = std::array::from_fn(|k| {
+                            t[0][k] * (1.0 - u - v) + t[1][k] * u + t[2][k] * v
+                        });
+                        if let Some(h) = c.height_at((p[0] - xy[0]).hypot(p[1] - xy[1])) {
+                            want = want.max(p[2] - h);
+                        }
+                    }
+                }
+                let got = surface.drop_cutter(&c, xy).map(|c| c.z);
+                if want == f64::NEG_INFINITY {
+                    continue;
+                }
+                touched += 1;
+                let got = got.unwrap();
+                assert!(
+                    got >= want - 1e-9,
+                    "{c:?} at {xy:?} on {t:?}: {got}, {want}"
+                );
+                // (The search's own step on the steepest triangle.)
+                assert!(got - want < 0.6, "{c:?} at {xy:?} on {t:?}: {got}, {want}");
+            }
+        }
+        assert!(touched > 100, "{touched}");
+    }
+
+    #[test]
+    fn a_v_bit_drops_only_where_it_is_asked_for() {
+        let mut t = Tool::flat_end_mill(1, 6.0);
+        assert_eq!(
+            SurfaceCutter::of_tool_or_v_bit(&t).unwrap(),
+            SurfaceCutter::flat(3.0)
+        );
+        t.shape = ToolShape::VBit {
+            angle: 90.0,
+            tip_diameter: 0.4,
+        };
+        assert_eq!(
+            SurfaceCutter::of_tool_or_v_bit(&t).unwrap(),
+            SurfaceCutter::cone(3.0, 0.2, 90.0)
+        );
+        // The finishing operations keep their end mills.
+        assert!(SurfaceCutter::of_tool(&t).is_err());
+        assert!(SurfaceCutter::cone(3.0, 3.5, 90.0).validate().is_err());
+        assert!(SurfaceCutter::cone(3.0, 0.0, 180.0).validate().is_err());
+        for c in cones() {
+            c.validate().unwrap();
+        }
+    }
+
     #[test]
     fn only_milling_cutters_drop() {
         let mut t = Tool::flat_end_mill(1, 6.0);
@@ -791,5 +1373,70 @@ pub(crate) mod tests {
         t.shape = ToolShape::Drill { point_angle: 118.0 };
         assert!(SurfaceCutter::of_tool(&t).is_err());
         assert!(Surface::new(&TriMesh::default()).is_err());
+    }
+
+    /// The short test says what the drop-cutter does, for flat, bull and
+    /// ball ends over a sphere.
+    #[test]
+    fn rests_above_agrees_with_the_drop_cutter() {
+        let surface = Surface::new(&sphere([0.0, 0.0, -10.0], 10.0, 12, 24)).unwrap();
+        for cutter in [
+            SurfaceCutter::flat(3.0),
+            SurfaceCutter::flat(3.0).grown(0.5),
+            SurfaceCutter::ball(4.0),
+        ] {
+            for k in 0..900 {
+                let p = [(k % 30) as f64 - 14.7, (k / 30) as f64 - 14.3];
+                let rest = surface.drop_cutter(&cutter, p).map(|c| c.z);
+                for z in [-15.0, -8.0, -3.0, -0.5, 0.1] {
+                    assert_eq!(
+                        surface.rests_above(&cutter, p, z),
+                        rest.is_some_and(|r| r > z),
+                        "{p:?} {z}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_flat_end_never_loses_the_edge_under_its_rim() {
+        // One slope, 45 degrees up along Y, that ends at X 0: past its end
+        // the disc rests on the slope's own edge, where its rim crosses it.
+        let mesh = mesh_of(&[
+            [[0.0, 0.0, 0.0], [0.0, 40.0, 40.0], [-40.0, 0.0, 0.0]],
+            [[-40.0, 0.0, 0.0], [0.0, 40.0, 40.0], [-40.0, 40.0, 40.0]],
+        ]);
+        let surface = Surface::new(&mesh).unwrap();
+        for r in [1.5, 3.0, 5.0] {
+            let cutter = SurfaceCutter::flat(r);
+            for k in 0..2000 {
+                let x = r * (k % 40) as f64 / 41.3 + 0.01;
+                let y = 6.0 + 0.4472 * (k / 40) as f64;
+                let z = y + (r * r - x * x).sqrt();
+                let rest = surface.drop_cutter(&cutter, [x, y]).unwrap().z;
+                assert!((rest - z).abs() < 1e-6, "{r} {x} {y}: {rest}, not {z}");
+                assert!(surface.rests_above(&cutter, [x, y], z - 1e-6));
+            }
+        }
+    }
+
+    #[test]
+    fn small_flats_are_left_out_of_the_wide_ones() {
+        let at = |z: f64, size: f64| [[0.0, 0.0, z], [size, 0.0, z], [0.0, size, z]];
+        // 50 mm2, 0.5 mm2, and two of 8 mm2 that count as one.
+        let mesh = mesh_of(&[
+            at(-1.0, 10.0),
+            at(-2.0, 1.0),
+            at(-3.0, 4.0),
+            at(-3.0005, 4.0),
+        ]);
+        let surface = Surface::new(&mesh).unwrap();
+        let wide = surface.wide_flats(10.0);
+        assert_eq!(wide.len(), 2, "{wide:?}");
+        assert!(
+            (wide[0] + 1.0).abs() < 1e-9 && (wide[1] + 3.0).abs() < 1e-9,
+            "{wide:?}"
+        );
     }
 }

@@ -20,7 +20,6 @@ design=$UI_ROOT/handle-field-focus.mitcad
   > "$UI_OUT/setup.log" 2>&1 || { cat "$UI_OUT/setup.log" >&2; exit 1; }
 
 export MITCAD_TEST_INPUT=$here/ui-scripts/handle-field-focus-macos.mitcad-ui
-export MITCAD_TEST_STEP_MS=100
 UI_TIMEOUT=240
 for layout in floating docked; do
   ui_run_app "handle-field-focus-$layout" --ui=qt --no-recovery --no-mcp "--chrome=$layout" --open "$design"

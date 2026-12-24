@@ -37,7 +37,7 @@ cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
 work=$(mktemp -d "$root/build/ui-parameter-grouping.XXXXXX")
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
-export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=100
+export MITCAD_TEST_WORK=$work
 for design in first second; do
   "$cli" run "$here/ui-scripts/parameter-grouping.json" --save "$work/grouping-$design.mitcad" > "$work/cli-$design.log" 2>&1 ||
     { cat "$work/cli-$design.log"; ui_fail "mitcad-cli: the $design design"; exit 1; }

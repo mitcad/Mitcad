@@ -22,7 +22,7 @@ expect-ever '^Language: de [(]--language[)]$' 30
 wait-idle
 
 # 1. The tabs.
-expect-ribbon-labels Start Volumenkörper Flächen Netz Plattenteile Baugruppe Bauen 3D-Druck Laser CNC Verwalten
+expect-ribbon-labels Start Volumenkörper Flächen Netz Plattenteile Baugruppe Bauen Statisch Modal Knicken Thermisch Wärmespannung Nichtlinear Ermüdung Topologie Druckteil Aerodynamik Propeller Pumpe Luftströmung 3D-Druck Laser CNC Verwalten
 
 # 2. The English name in the command search; Preferences opens in German.
 command tools.search
@@ -81,7 +81,7 @@ expect-dialog-gone '^Erscheinungsbilder$'
 # 5. The labels under the icons: Icons only first, then the labels, so that
 #    the ribbon logs each group's labels as it paints them (elided ones end
 #    in "…") after the mark.
-command tools.preferences.display
+command tools.preferences.appearance
 focus-dialog '^Einstellungen$'
 qt-choice ribbonLabels 'Nur Symbole'
 key Return
@@ -89,7 +89,7 @@ focus-main
 wait-idle
 
 mark
-command tools.preferences.display
+command tools.preferences.appearance
 focus-dialog '^Einstellungen$'
 qt-choice ribbonLabels 'Beschriftung unter Symbolen'
 key Return
@@ -107,6 +107,12 @@ expect-log '^Ribbon group CUT SHEET/CLOSE DRAWING labels: Schließen$'
 expect-log '^Ribbon group ASSEMBLY/ASSEMBLE labels: Komponente, Gelenk, As-built, Ursprung, Starr, Abhängigkeit, Antreiben, Animieren'
 expect-log '^Ribbon group ASSEMBLY/INSERT labels: Bibliothek, Einfügen$'
 expect-log '^Ribbon group SOLID/ASSEMBLE labels: Komponente, Gelenk, Abhängigkeit, (Modus|Mode)$'
+# The Simulate workspace's long names (mitcad#1335) have short labels.
+# Copy Study took Edit Study's button (mitcad#5947), in English until
+# translated.
+expect-log '^Ribbon group SIMULATE_STATIC/STUDY labels: Neue Studie, (Copy Study|Studie kopieren|Kopieren)$'
+expect-log '^Ribbon group SIMULATE_STATIC/MATERIALS labels: Material$'
+expect-log '^Ribbon group SIMULATE_STATIC/MESH labels: Netz$'
 # The Mesh tab's Modify group (mitcad#5250): Combine Meshes' short label.
 expect-log '^Ribbon group MESH/MODIFY labels: Kombinieren, Netz versetzen, Netz ausrichten, Ebenenschnitt, Segmentieren$'
 expect-no-log '^Ribbon group .* labels: .*…'

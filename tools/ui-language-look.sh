@@ -37,7 +37,6 @@ DIR=$(cd "$DIR" && pwd)
 trap 'ui_cleanup' EXIT
 export MITCAD_TEST_INPUT
 MITCAD_TEST_INPUT=$(cd "$(dirname "$0")" && pwd)/ui-scripts/look-language-layout.mitcad-ui
-export MITCAD_TEST_STEP_MS=100
 
 # shot marker name: when the script's step "sleep <marker>" has started
 # (within a minute: Preferences may take long to open on a loaded machine),

@@ -3,6 +3,7 @@
 #include "CamHolePlanDialog.hpp"
 
 #include "../framework/PanelDefaults.hpp"
+#include "../framework/InputTurn.hpp"
 
 #include <exception>
 
@@ -39,7 +40,8 @@ CamHolePlanDialog::CamHolePlanDialog(Host host, int setup, std::optional<double>
   setWindowTitle(tr("Make Hole Operations"));
   auto* layout = new QVBoxLayout(this);
   auto* intro = new QLabel(tr("The setup's holes in groups. Tick the ones to drill: one Spot starts every drill, "
-                              "then one Drill a group, each kept to its group as the model changes. Tools not in "
+                              "then one Drill a group, each kept to its group as the model changes. Where no drill "
+                              "fits, choose an end mill: the group is milled with a Helical Bore. Tools not in "
                               "the machine are put in it."),
                            this);
   intro->setWordWrap(true);
@@ -64,7 +66,7 @@ CamHolePlanDialog::CamHolePlanDialog(Host host, int setup, std::optional<double>
                              .arg(group)
                              .arg(item->checkState() == Qt::Checked ? QStringLiteral("ticked")
                                                                     : QStringLiteral("unticked"));
-    QMetaObject::invokeMethod(this, [this] { ask(); }, Qt::QueuedConnection);
+    afterEventWhenReadable(this, [this] { ask(); });
   });
   m_table->setEditTriggers(QAbstractItemView::NoEditTriggers);
   m_table->horizontalHeader()->setSectionResizeMode(Note, QHeaderView::Stretch);
@@ -88,6 +90,23 @@ CamHolePlanDialog::CamHolePlanDialog(Host host, int setup, std::optional<double>
   m_spotTools->setObjectName(QStringLiteral("camHolePlanSpotTool"));
   spotRow->addWidget(m_spotTools, 1);
   layout->addLayout(spotRow);
+  // Tapping after the drills (H7a): on unless turned off last time.
+  m_tap = new QCheckBox(tr("Tap Threaded Holes"), this);
+  m_tap->setObjectName(QStringLiteral("camHolePlanTap"));
+  m_tap->setChecked(settings.value(QStringLiteral("cam/holePlanTap"), true).toBool());
+  m_tap->setToolTip(tr("One Tap for each tapped group, after the drills"));
+  auto* tapRow = new QHBoxLayout;
+  tapRow->addWidget(m_tap);
+  tapRow->addWidget(new QLabel(tr("Tap Clear of Blind Bottom"), this));
+  m_tapClearance = new QLineEdit(this);
+  m_tapClearance->setObjectName(QStringLiteral("camHolePlanTapClearance"));
+  m_tapClearance->setPlaceholderText(tr("3 pitches"));
+  m_tapClearance->setToolTip(
+      tr("How far taps keep above a blind hole's bottom (mm); empty: at least three pitches"));
+  m_tapClearance->setText(settings.value(QStringLiteral("cam/holePlanTapClearance")).toString());
+  tapRow->addWidget(m_tapClearance);
+  tapRow->addStretch(1);
+  layout->addLayout(tapRow);
 
   m_summary = new QLabel(this);
   m_summary->setObjectName(QStringLiteral("camHolePlanSummary"));
@@ -99,6 +118,8 @@ CamHolePlanDialog::CamHolePlanDialog(Host host, int setup, std::optional<double>
   buttons->button(QDialogButtonBox::Ok)->setObjectName(QStringLiteral("camHolePlanOk"));
   connect(buttons, &QDialogButtonBox::accepted, this, [this] {
     QSettings().setValue(QStringLiteral("cam/holePlanSpot"), m_spot->isChecked());
+    QSettings().setValue(QStringLiteral("cam/holePlanTap"), m_tap->isChecked());
+    QSettings().setValue(QStringLiteral("cam/holePlanTapClearance"), m_tapClearance->text().trimmed());
     qInfo().noquote() << QStringLiteral("CAM Make Hole Operations accepted: %1 operations, %2 tools")
                              .arg(m_plan.value(QStringLiteral("operations")).toArray().size())
                              .arg(m_plan.value(QStringLiteral("tools")).toArray().size());
@@ -108,11 +129,13 @@ CamHolePlanDialog::CamHolePlanDialog(Host host, int setup, std::optional<double>
   layout->addWidget(buttons);
 
   connect(m_spot, &QCheckBox::toggled, this, [this] { ask(); });
+  connect(m_tap, &QCheckBox::toggled, this, [this] { ask(); });
+  connect(m_tapClearance, &QLineEdit::editingFinished, this, [this] { ask(); });
   connect(m_spotDiameter, &QLineEdit::editingFinished, this, [this] { ask(); });
   connect(m_spotTools, &QComboBox::currentIndexChanged, this, [this] {
     if (!m_filling) {
       m_spotTool = m_spotTools->currentData().toInt();
-      QMetaObject::invokeMethod(this, [this] { ask(); }, Qt::QueuedConnection);
+      afterEventWhenReadable(this, [this] { ask(); });
     }
   });
   resize(900, 520);
@@ -123,6 +146,7 @@ void CamHolePlanDialog::ask() {
   QJsonObject asked{{QStringLiteral("query"), QStringLiteral("cam_hole_plan")},
                     {QStringLiteral("setup"), m_setup},
                     {QStringLiteral("spot"), m_spot->isChecked()},
+                    {QStringLiteral("tap"), m_tap->isChecked()},
                     {QStringLiteral("tool_search"),
                      QJsonObject{{QStringLiteral("skip"),
                                   QJsonArray::fromStringList(
@@ -156,6 +180,14 @@ void CamHolePlanDialog::ask() {
     chosen.append(QJsonObject{{QStringLiteral("group"), it.key()}, {QStringLiteral("tool"), it.value()}});
   }
   asked.insert(QStringLiteral("tools"), chosen);
+  {
+    bool clearOk = false;
+    const double clear = m_tapClearance->text().trimmed().toDouble(&clearOk);
+    // Empty: the plan's own; 0 is a value.
+    if (clearOk && clear >= 0.0) {
+      asked.insert(QStringLiteral("tap_clearance"), clear);
+    }
+  }
   if (m_spotTool > 0) {
     asked.insert(QStringLiteral("spot_tool"), m_spotTool);
   }
@@ -200,13 +232,19 @@ void CamHolePlanDialog::fill() {
     m_table->setItem(r, Depth,
                      new QTableWidgetItem(tr("%1 %2").arg(number(row.value(QStringLiteral("depth")).toDouble()),
                                                           endWords)));
-    // The drill: the suggestion, or one of the machine's drills.
+    // The drill: the suggestion, or one of the machine's drills (or end
+    // mills, for a Helical Bore).
     auto* tools = new QComboBox(m_table);
     tools->setObjectName(QStringLiteral("camHolePlanTool%1").arg(group));
     const QJsonObject tool = row.value(QStringLiteral("tool")).toObject();
     const QJsonObject pick = tool.value(QStringLiteral("pick")).toObject();
+    // Bored with an end mill down a helix (mitcad#6014).
+    const QJsonObject bore = row.value(QStringLiteral("bore")).toObject();
+    const bool bored = str(row, "operation") == QStringLiteral("helical_bore");
     QString suggested;
-    if (row.contains(QStringLiteral("number")) && !m_chosen.contains(group)) {
+    if (bored && !m_chosen.contains(group) && !bore.isEmpty()) {
+      suggested = tr("Helical Bore, T%1 %2").arg(bore.value(QStringLiteral("number")).toInt()).arg(str(bore, "name"));
+    } else if (row.contains(QStringLiteral("number")) && !m_chosen.contains(group)) {
       suggested = tr("T%1 %2").arg(row.value(QStringLiteral("number")).toInt()).arg(str(pick, "name"));
     } else if (!pick.isEmpty()) {
       suggested = tr("%1 (from %2)").arg(str(pick, "name"), str(pick, "place"));
@@ -223,6 +261,21 @@ void CamHolePlanDialog::fill() {
       tools->addItem(tr("T%1 %2").arg(t.value(QStringLiteral("number")).toInt()).arg(str(t, "name")),
                      t.value(QStringLiteral("number")).toInt());
     }
+    // The machine's end mills narrower than the holes: a Helical Bore,
+    // offered where no drill fits (`bore`).
+    if (!bore.isEmpty()) {
+      const double diameter = row.value(QStringLiteral("diameter")).toDouble();
+      for (const QJsonValue& value : m_tools) {
+        const QJsonObject t = value.toObject();
+        const QString kind = str(t.value(QStringLiteral("shape")).toObject(), "kind");
+        if ((kind != QStringLiteral("flat") && kind != QStringLiteral("bull")) ||
+            !(t.value(QStringLiteral("diameter")).toDouble() < diameter)) {
+          continue;
+        }
+        tools->addItem(tr("Helical Bore, T%1 %2").arg(t.value(QStringLiteral("number")).toInt()).arg(str(t, "name")),
+                       t.value(QStringLiteral("number")).toInt());
+      }
+    }
     if (m_chosen.contains(group)) {
       const int at = tools->findData(m_chosen.value(group));
       tools->setCurrentIndex(at >= 0 ? at : 0);
@@ -237,7 +290,7 @@ void CamHolePlanDialog::fill() {
       }
       qInfo().noquote() << QStringLiteral("CAM Make Hole Operations group %1 tool %2").arg(group).arg(number);
       // After this signal: the table's rows (this box too) are made again.
-      QMetaObject::invokeMethod(this, [this] { ask(); }, Qt::QueuedConnection);
+      afterEventWhenReadable(this, [this] { ask(); });
     });
     m_table->setCellWidget(r, Drill, tools);
     // The note: why not drilled, the thread or counterbore left for later,
@@ -249,8 +302,13 @@ void CamHolePlanDialog::fill() {
     if (row.contains(QStringLiteral("note"))) {
       note << str(row, "note");
     }
-    if (!refused && (tool.contains(QStringLiteral("oversize")) || pick.isEmpty())) {
+    if (!refused && !bored && (tool.contains(QStringLiteral("oversize")) || pick.isEmpty())) {
       note << str(tool, "message");
+    }
+    // How it is tapped (H7a): the tap taken, or the one made.
+    const QJsonObject tap = row.value(QStringLiteral("tap")).toObject();
+    if (!refused && !tap.isEmpty()) {
+      note << str(tap, "message");
     }
     auto* noteItem = new QTableWidgetItem(note.join(QLatin1Char(' ')));
     noteItem->setToolTip(str(tool, "message"));

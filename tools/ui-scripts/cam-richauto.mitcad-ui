@@ -1,0 +1,141 @@
+# SPDX-License-Identifier: MIT
+# The RichAuto DSP controller (mitcad#6457, docs/cam.md "Post-processors"),
+# the shared input script of tools/ui-cam-richauto-test.sh (Linux),
+# tools/ui-windows-cam-richauto-test.ps1 and
+# tools/ui-macos-cam-richauto-test.sh, each in the Floating and the Docked
+# layout, on tools/ui-scripts/cam-richauto.json (a router on grbl whose
+# tools are changed by hand, Setup 1 with Facing 1 and Facing 2, a tool
+# each):
+#
+#   1. Setup 1's Controller: RichAuto DSP over the machine's grbl; back to
+#      the machine's;
+#   2. Edit Machine's Controller: RichAuto DSP kept by the machine;
+#   3. Post Process… of the setup: refused in words, as its second tool is
+#      changed by hand; nothing written;
+#   4. Post Process… on Facing 1's row: facing.cnc;
+#   5. the machine with a tool changer: Post Process… writes setup.cnc;
+#   6. Save as My Post… in Post Process: what the controller does not take
+#      is ticked; the copy writes mine.cnc (the wrappers compare it with
+#      setup.cnc).
+wait-idle
+wait-log '^Browser CAM: Setup 1 \[Facing 1 [a-z_]+, Facing 2 [a-z_]+\]$' 30
+
+mark
+# Make's workspace first in the Floating toolbar panel (mitcad#1990).
+workspace MAKE
+click-logged '^Ribbon tab MAKE_CNC at '
+wait-log '^Ribbon tab shown: MAKE_CNC$'
+
+# 1. The setup's own controller.
+mark
+dblclick-logged '^Browser Root/CAM/Setup 1 at '
+wait-log '^Editing CAM setup Setup 1 with New Setup'
+qt-choice input_dialect 'RichAuto DSP'
+wait-idle
+expect-choice-text dialect '^RichAuto DSP$'
+key Return
+wait-log '^CAM setup edited: Setup 1$'
+wait-idle
+expect-model-text '{"query":"cam_setups"}' 'setups.0.dialect' '^richauto_dsp$'
+expect-model-text '{"query":"cam_setups"}' 'setups.0.effective_dialect' '^richauto_dsp$'
+model-command '{"cmd":"cam_setup_edit","setup":1,"changes":{"dialect":null}}'
+wait-idle
+expect-model-text '{"query":"cam_setups"}' 'setups.0.effective_dialect' '^grbl$'
+
+# 2. The machine's controller, kept and shown again.
+mark
+command make.cam_machines
+focus-dialog '^Machines and Tools$'
+wait-log '^CAM machine shown: router: '
+button '.*' camEditMachine
+focus-dialog '^Edit Machine$'
+qt-choice camMachineController 'RichAuto DSP'
+mark
+button '^OK$'
+wait-log '^CAM machine set: router$'
+expect-model-text '{"query": "cam_machines"}' machines.id=router.machine.controller '^richauto_dsp$'
+focus-dialog '^Machines and Tools$'
+button '.*' camEditMachine
+focus-dialog '^Edit Machine$'
+expect-widget-property camMachineController currentText 'RichAuto DSP'
+key Escape
+focus-dialog '^Machines and Tools$'
+key Escape
+wait-log '^CAM machines dialog closed$'
+
+# 3. The setup's two tools by hand: refused, nothing written.
+mark
+command make.cam_generate
+wait-log '^CAM states: Setup 1: .*up_to_date$' 60
+expect-never 'CAM generate .* failed'
+mark
+command make.cam_post
+focus-dialog '^Post Process$'
+wait-log '^CAM post dialog: setup Setup 1, richauto_dsp, millimetres$'
+button '^Post'
+wait-log '^CAM post refused: RichAuto DSP cannot stop a program for a tool change by hand: post the operations of each tool as a program of their own[.]$' 60
+# (macOS shows a message box without its title: the text then.)
+focus-dialog '^Post Process$|^Could not write the program of Setup 1:'
+button '^OK$'
+wait-idle
+expect-no-log '^CAM post written|^CAM post recorded'
+
+# 4. One operation: its tool is in the spindle when the program starts.
+mark
+context-menu-logged '^Browser Root/CAM/Setup 1/Facing 1 at ' 'Post Process…'
+focus-dialog '^Post Process$'
+wait-log '^CAM post dialog: setup Setup 1, richauto_dsp, millimetres$'
+button '^Post'
+focus-dialog '^Save G-code$'
+focus-widget fileNameEdit
+key Ctrl+a
+type "${MITCAD_TEST_WORK}/facing.cnc"
+key Return
+wait-log '^CAM post written: .*facing[.]cnc: richauto_dsp, millimetres, [1-9][0-9]* lines$' 30
+expect-file "${MITCAD_TEST_WORK}/facing.cnc"
+
+# 5. The setup with the controller's tool changer.
+model-command '{"cmd":"cam_machine_put","machine":{"id":"router","machine":{"name":"Router","controller":"richauto_dsp","travel":{"min":[0,0,-300],"max":[600,400,0]},"spindle":{"min_rpm":100,"max_rpm":24000,"spin_up_seconds":2,"nose_diameter":60,"nose_length":80},"max_feed":6000,"rapid_feed":6000,"tool_changer":{"kind":"controller"}},"tools":{"tools":[{"number":1,"name":"10 mm flat end mill","shape":{"kind":"flat"},"diameter":10,"flute_length":25,"length":40,"cutting":{"spindle_rpm":8000,"feed":1000,"plunge_feed":300}},{"number":2,"name":"6 mm flat end mill","shape":{"kind":"flat"},"diameter":6,"flute_length":15,"length":30,"cutting":{"spindle_rpm":9000,"feed":800,"plunge_feed":200}}]}}}'
+wait-idle
+mark
+command make.cam_generate
+wait-log '^CAM states: Setup 1: .*up_to_date$' 60
+mark
+command make.cam_post
+focus-dialog '^Post Process$'
+button '^Post'
+focus-dialog '^Save G-code$'
+focus-widget fileNameEdit
+key Ctrl+a
+type "${MITCAD_TEST_WORK}/setup.cnc"
+key Return
+wait-log '^CAM post written: .*setup[.]cnc: richauto_dsp, millimetres, [1-9][0-9]* lines$' 30
+wait-log '^CAM post recorded: setup 1$'
+expect-file "${MITCAD_TEST_WORK}/setup.cnc"
+
+# 6. The copy: its limits ticked, its program.
+mark
+command make.cam_post
+focus-dialog '^Post Process$'
+button '.*' camPostSaveAsMyPost
+focus-dialog '^Save as My Post$'
+wait-log '^CAM my post dialog: My RichAuto DSP, milling$'
+expect-widget-property camMyPostMillimetersOnly checked true
+expect-widget-property camMyPostNoManualChange checked true
+expect-widget-property camMyPostFlatArcs checked true
+button '.*' camMyPostSave
+wait-log '^CAM my post saved: my:my-richauto-dsp, version 1$'
+expect-model-text '{"query": "cam_my_post_template", "dialect": "my:my-richauto-dsp"}' post.milling.millimeters_only '^true$'
+expect-model-text '{"query": "cam_my_post_template", "dialect": "my:my-richauto-dsp"}' post.milling.no_manual_change '^true$'
+expect-model-text '{"query": "cam_my_post_template", "dialect": "my:my-richauto-dsp"}' post.milling.flat_arcs '^true$'
+focus-dialog '^Post Process$'
+mark
+button '^Post'
+focus-dialog '^Save G-code$'
+focus-widget fileNameEdit
+key Ctrl+a
+type "${MITCAD_TEST_WORK}/mine.cnc"
+key Return
+wait-log '^CAM post written: .*mine[.]cnc: my:my-richauto-dsp, millimetres, [1-9][0-9]* lines$' 30
+expect-file "${MITCAD_TEST_WORK}/mine.cnc"
+expect-never 'TestDriver: FAIL|CAM my post refused|CAM my post not copied|CAM setup refused'

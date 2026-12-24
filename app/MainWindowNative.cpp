@@ -550,6 +550,8 @@ void MainWindow::createNativeWindow() {
   callbacks.messageNoticeHovered = [this](const QString& uid) {
     QTimer::singleShot(0, this, [this, uid] { previewNoticePlaces(QStringLiteral("message band"), uid); });
   };
+  // And holds the message shown in full (mitcad#6253), as over the Qt band.
+  callbacks.messageTextHovered = [this](bool over) { m_messages->setPointerOver(over); };
   m_nativeWindow = std::make_unique<NativeMacWindow>(this, std::move(callbacks));
   // Rename in the Browser and timeline menus, and a double-click on a body
   // or a component, name the row in the visible AppKit outline or ask in
@@ -1276,7 +1278,7 @@ bool MainWindow::modelCommandAsync(const QJsonObject& request, QObject* context,
       noteRemarks(name, result.answer);      // what the feature's panel pointed out (mitcad#2810)
       noteLinkMessages(name, result.answer); // own values a design linked with options lost (mitcad#4253)
       noteInserted(name, result.answer);     // its rows come in folded (mitcad#5418)
-      m_locks->activity();
+      m_activity->work();
     } else if (result.cancelled) {
       showHint(tr("Computation canceled."));
       qInfo().noquote() << QStringLiteral("Command %1 cancelled").arg(name);

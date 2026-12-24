@@ -7,6 +7,7 @@
 #include <utility>
 
 #include <QCoreApplication>
+#include <QCryptographicHash>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -28,8 +29,10 @@ constexpr char kSourcesKey[] = "tutorials/sources";
 // (mitcad#2679).
 constexpr char kTrustedSourcesKey[] = "tutorials/trusted_sources";
 constexpr char kTrustedCoursesKey[] = "tutorials/trusted_courses";
-// tutorials/progress/<id> (mitcad#2346).
+// tutorials/progress/<key> (mitcad#2346, mitcad#2680).
 constexpr char kProgressKey[] = "tutorials/progress/";
+// Set once the progress of 0.95 and earlier has its courses' keys.
+constexpr char kProgressPerCourseKey[] = "tutorials/progress_per_course";
 
 // A setting's JSON array of strings, each once, without empty ones.
 QStringList stringList(const QSettings& settings, const char* key) {
@@ -215,6 +218,38 @@ std::optional<InstalledTutorial> installedTutorial(const QString& root, const QS
   return installed;
 }
 
+QString sourceTutorialKey(const QString& url, const QString& id) {
+  if (id.isEmpty() || tutorialFromPublicSource(url)) {
+    return id;
+  }
+  const QByteArray source = QCryptographicHash::hash(repositoryKey(url).toUtf8(), QCryptographicHash::Sha256).toHex();
+  return QStringLiteral("_source/%1/%2").arg(QString::fromLatin1(source.left(16)), id);
+}
+
+QString cloudLessonKey(const QString& course, const QString& lesson) {
+  return lesson.isEmpty() ? QString() : QStringLiteral("_cloud/%1/%2").arg(course.toLower(), lesson);
+}
+
+QString tutorialKey(const QString& root, const QString& folder) {
+  const QString id = QFileInfo(folder).fileName();
+  if (tutorialInCloudStore(root, folder)) {
+    // <root>/_cloud/<course>/tutorials/<lesson>
+    const QString store = QFileInfo(QDir(root).filePath(QStringLiteral("_cloud"))).canonicalFilePath();
+    const QString inStore = QDir(store).relativeFilePath(QFileInfo(folder).canonicalFilePath());
+    return cloudLessonKey(inStore.section(QLatin1Char('/'), 0, 0), id);
+  }
+  const std::optional<InstalledTutorial> installed = installedTutorial(QFileInfo(folder).absolutePath(), id);
+  return sourceTutorialKey(installed ? installed->url : QString(), id);
+}
+
+QString tutorialDesignsFolder(const QString& key) {
+  const QString given = qEnvironmentVariable("MITCAD_TUTORIALS_WORK_DIR");
+  const QString root = given.isEmpty() ? QDir(QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation))
+                                             .filePath(QStringLiteral("tutorial-designs"))
+                                       : QDir::cleanPath(given);
+  return QDir(root).filePath(key);
+}
+
 int compareVersions(const QString& a, const QString& b) {
   const QStringList left = a.trimmed().split(QLatin1Char('.'));
   const QStringList right = b.trimmed().split(QLatin1Char('.'));
@@ -271,9 +306,9 @@ QString TutorialProgress::words() const {
   return QStringLiteral("in progress");
 }
 
-TutorialProgress loadTutorialProgress(const QString& id) {
+TutorialProgress loadTutorialProgress(const QString& key) {
   const QJsonObject json =
-      QJsonDocument::fromJson(QSettings().value(QLatin1String(kProgressKey) + id).toString().toUtf8()).object();
+      QJsonDocument::fromJson(QSettings().value(QLatin1String(kProgressKey) + key).toString().toUtf8()).object();
   TutorialProgress progress;
   const QString state = json.value(QStringLiteral("state")).toString();
   if (state == QLatin1String("done")) {
@@ -286,16 +321,56 @@ TutorialProgress loadTutorialProgress(const QString& id) {
   return progress;
 }
 
-void saveTutorialProgress(const QString& id, const TutorialProgress& progress) {
+void saveTutorialProgress(const QString& key, const TutorialProgress& progress) {
   if (progress.state == TutorialProgress::State::NotStarted) {
-    forgetTutorialProgress(id);
+    forgetTutorialProgress(key);
     return;
   }
-  QSettings().setValue(QLatin1String(kProgressKey) + id,
+  QSettings().setValue(QLatin1String(kProgressKey) + key,
                        QString::fromUtf8(QJsonDocument(progress.toJson()).toJson(QJsonDocument::Compact)));
 }
 
-void forgetTutorialProgress(const QString& id) { QSettings().remove(QLatin1String(kProgressKey) + id); }
+void forgetTutorialProgress(const QString& key) { QSettings().remove(QLatin1String(kProgressKey) + key); }
+
+int keepEarlierTutorialProgress(const QString& root) {
+  QSettings settings;
+  if (settings.value(QLatin1String(kProgressPerCourseKey)).toBool()) {
+    return 0;
+  }
+  settings.beginGroup(QStringLiteral("tutorials/progress"));
+  const QStringList ids = settings.childKeys();
+  settings.endGroup();
+  const QDir store(QDir(root).filePath(QStringLiteral("_cloud")));
+  const QStringList courses = store.entryList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name);
+  int kept = 0;
+  for (const QString& id : ids) {
+    QStringList keys;
+    if (const std::optional<InstalledTutorial> installed = installedTutorial(root, id)) {
+      keys << sourceTutorialKey(installed->url, id);
+    }
+    for (const QString& course : courses) {
+      if (QFileInfo(store.filePath(QStringLiteral("%1/tutorials/%2").arg(course, id))).isDir()) {
+        keys << cloudLessonKey(course, id);
+      }
+    }
+    // The public repository's, or of a tutorial no longer installed: where
+    // it is.
+    const bool stays = keys.isEmpty() || keys.contains(id);
+    keys.removeAll(id);
+    const QVariant progress = settings.value(QLatin1String(kProgressKey) + id);
+    for (const QString& key : std::as_const(keys)) {
+      if (!settings.contains(QLatin1String(kProgressKey) + key)) {
+        settings.setValue(QLatin1String(kProgressKey) + key, progress);
+        ++kept;
+      }
+    }
+    if (!stays) {
+      settings.remove(QLatin1String(kProgressKey) + id);
+    }
+  }
+  settings.setValue(QLatin1String(kProgressPerCourseKey), true);
+  return kept;
+}
 
 bool tutorialProgressFromCall(const QJsonObject& args, TutorialProgress* progress, QString* error) {
   if (args.value(QStringLiteral("done")).toBool()) {
@@ -325,6 +400,10 @@ bool tutorialProgressFromCall(const QJsonObject& args, TutorialProgress* progres
 QString ListedTutorial::id() const { return tutorial.value(QStringLiteral("id")).toString(); }
 
 QString ListedTutorial::language() const { return tutorial.value(QStringLiteral("language")).toString(); }
+
+QString ListedTutorial::key() const {
+  return course.isEmpty() ? sourceTutorialKey(url, id()) : cloudLessonKey(course, id());
+}
 
 QList<ListedTutorial> listedTutorials(const QJsonArray& sources, const QStringList& configured) {
   QStringList keys;

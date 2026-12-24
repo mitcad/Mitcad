@@ -31,16 +31,15 @@ mkdir -p "$MITCAD_TEST_WORK"
 unset MITCAD_TEST_COLOR_SCHEME
 # On macOS Qt names the settings folder by the organization domain
 # (main.cpp).
-mkdir -p "$MITCAD_SETTINGS_DIR/nocodo.fi"
+mkdir -p "$MITCAD_SETTINGS_DIR/mitcad.org"
 LOOK='outline accent yes, fill accent no, icon shown yes'
 for run in "docked light" "docked dark" "floating light" "floating dark"; do
   read -r layout theme <<< "$run"
   name=palette-checked-look-$layout-$theme
   echo "=== The $layout layout, the $theme theme"
   # Written afresh for each start: one [appearance] group (mitcad#2196).
-  printf '[appearance]\ntheme=%s\nribbonLabels=icons\n' "$theme" > "$MITCAD_SETTINGS_DIR/nocodo.fi/Mitcad.ini"
+  printf '[appearance]\ntheme=%s\nribbonLabels=icons\n' "$theme" > "$MITCAD_SETTINGS_DIR/mitcad.org/Mitcad.ini"
   MITCAD_TEST_PALETTE_THEME=$theme MITCAD_TEST_INPUT=$here/ui-scripts/sketch-palette-checked-look.mitcad-ui \
-    MITCAD_TEST_STEP_MS=100 \
     ui_run_app "$name" --ui=qt --no-recovery --no-mcp "--chrome=$layout" \
     --open "$MITCAD_TEST_WORK/palette-checked-look.mitcad"
   ui_expect_log "^Theme: $theme \\(preference" "$name: the $theme theme is taken"

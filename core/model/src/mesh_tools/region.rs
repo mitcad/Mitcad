@@ -164,8 +164,9 @@ pub fn remove(
         let along_rim = |lp: &[u32]| {
             (0..lp.len()).any(|i| kept_rim.contains(&edge_key(lp[i], lp[(i + 1) % lp.len()])))
         };
-        let (filled, _) = super::repair::fill_holes(&mut out, f64::INFINITY, Some(&along_rim));
-        removed.holes_filled = filled;
+        // No weld tolerance here: a fan's centre is made wherever it lies.
+        let fill = super::repair::fill_holes(&mut out, f64::INFINITY, 0.0, Some(&along_rim));
+        removed.holes_filled = fill.filled;
     }
     Ok((out, removed))
 }

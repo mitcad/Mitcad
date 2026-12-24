@@ -18,7 +18,7 @@ The application is `mitcad`, on Windows `mitcad.exe`. Its options:
   One file, not together with `--open`.
 - `--chrome=docked|floating`: puts the panels in docks, or as cards over
   the 3D view, for this run. The default is the Layout selected in
-  Preferences › Display, else floating.
+  Preferences › Appearance, else floating.
 - `--debug-log [file.log]`, `--debug-log=file`: writes a debug log for
   this run ([Debug log](preferences-and-diagnostics.md#debug-log)). It goes to the file given, or to a
   new file in the log folder.
@@ -35,7 +35,7 @@ Environment variables:
 | `MITCAD_LOG_STDERR=1` | A terminal MitCad was started from shows every line of its log, not only warnings and errors ([Debug log](preferences-and-diagnostics.md#debug-log)) |
 | `MITCAD_LANGUAGE` | `en`, `fi`, `hu`: the language of the interface, over Preferences; `--language` comes first |
 | `MITCAD_PROJECTS_DIR` | Where New Project puts projects, instead of Documents/Mitcad |
-| `MITCAD_GIT` | The git program when it is not on `PATH`. Preferences › Git sets it for the application |
+| `MITCAD_GIT` | The git program when it is not on `PATH`. A program chosen in Preferences › Git is used instead of it |
 | `MITCAD_LIBRARIES_DIR` | Where fetched component libraries are kept |
 | `MITCAD_TEXTURES_DIR` | Where the texture sources' thumbnails and fetched maps are kept |
 
@@ -64,8 +64,11 @@ AppImage, `MitCad.AppImage cli <command>` runs it.
   - `--time-limit S` imports the rest of the items as the file's bodies
     after S seconds. The S seconds count once from the start, for the
     design, the documents it refers to and any try run again after a
-    hang; bringing in the stored bodies and saving come after them
-  - `--hang-limit S` interrupts a geometry kernel that hangs
+    hang; bringing in the stored bodies and saving come after them. If
+    the file is not read by then, the import fails; it always gets at
+    least 30 seconds to read the file
+  - `--hang-limit S` interrupts a geometry kernel that hangs. The import
+    fails if reading the file makes no progress for S seconds
   - `--no-verify` does not use the file's history at all. The history
     does more than check the replay: it also chooses the profiles, edges
     and bodies that the decoded items leave open. It also gives an item
@@ -108,8 +111,11 @@ AppImage, `MitCad.AppImage cli <command>` runs it.
   report measures the bodies. `--expected` checks the bodies, timeline, parameters and
   sketches against given values. When they differ, the exit code is 1.
 - `export part.mitcad result.step [--bodies …] [--schema ap214|ap242]
-  [--unit mm|in|…] [--refinement low|medium|high] [--ascii]`: exports a
-  design. A `.3mf` file holds the solid and mesh bodies as the parts of
+  [--unit mm|in|…] [--refinement low|medium|high] [--ascii]
+  [--print-textures]`: exports a design. `--print-textures` (3MF and
+  STL) writes the relief of the bodies'
+  [print appearances](outputs.md#print-appearance-textures-as-relief-in-the-print);
+  without it the bodies are smooth. A `.3mf` file holds the solid and mesh bodies as the parts of
   one object. A `.usdz` file holds the shown bodies with their
   appearances, with the textures relative to the design's folder. A
   `.glb` or `.gltf` file is the file File › Export writes
@@ -217,3 +223,14 @@ AppImage, `MitCad.AppImage cli <command>` runs it.
   off, MitCad releases your locks. The locks of others stay.
   - `lock status` lists them
   - `lock release --force` removes them
+- `ai-content part.mitcad` lists what AI assistants may read of a design
+  and what waits for your review: its instructions and its project's,
+  comments, replies and resolutions ([Work with an agent through
+  comments](work-with-an-agent-through-comments.md)). With an item of the
+  list, such as `comment:C1`:
+  - `show comment:C1` shows it
+  - `approve comment:C1` shows it, then asks you to type `approve`. It
+    works only at a terminal, not from a script. An item with images also
+    needs `--images folder`. MitCad writes the images there, for you to
+    look at first.
+  - `revoke comment:C1` takes the approval back

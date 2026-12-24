@@ -10,7 +10,13 @@
 # Placed by the paths inside now, all 15 rows are constraints; their
 # flips and offset signs are chosen where the file places the
 # occurrences (inferred).
+# The check script holds the checks of the former test
+# cli.f3d_relationship_contexts (mitcad#6053), which imported the design and
+# its five documents a second time: the five documents linked, the replay
+# matching, and all 15 rows of the six relationships in.
 parametric: #2,#5,#7,#9,#10,#12
 inferred: #2,#5,#7,#9,#10,#12
 check memory: 3212
 check time: 233
+check script: f3d-relationship-contexts-test.cmake
+own test: up to 244 s in the bundle checks of 22.12.2026 (mitcad#6060)

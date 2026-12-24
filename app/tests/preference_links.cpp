@@ -1,33 +1,49 @@
 // SPDX-License-Identifier: MIT
 // A field's preference link (mitcad#3246, GitHub mitcad/Mitcad#857): the
 // mapping from fields to settings names each setting by its page's id and
-// its control's object name; the inputs that have a preference behind them
-// get theirs (Default distance, Extrude's Operation, a link of its own) and
-// an edit or another input none; the button names the setting and says when
-// it applies in its tooltip and accessible name, and a click, Return or
-// Space opens it in the window the button is in; Preferences shows the
+// its control's object name; a command card's settings button (mitcad#5827)
+// opens the settings behind its inputs (Extrude's for its automatic
+// Operation, Default distance, a link of its own), new and edited alike,
+// and a card without such inputs has none; the button names the setting
+// and says when it applies in its tooltip and accessible name, and a
+// click, Return, Enter or Space opens it in the window the button is in,
+// never the window's own Return or Enter; Tab gives it the keyboard, a
+// click and a window that becomes active do not, and its focus ring shows
+// in the light and the dark theme (mitcad#6317); a card in a window of its
+// own takes the keyboard from the design's window for it (mitcad#6453);
+// Preferences shows the
 // setting on its page: its sub-tab opened, its label and control painted as
 // a search match, the keyboard given, and the search's earlier looks put
 // back.
 #include "UnitTests.hpp"
 #include "framework/Command.hpp"
+#include "framework/GlassCard.hpp"
 #include "framework/PreferenceLinks.hpp"
 #include "framework/PreferencesSearch.hpp"
 #include "framework/Theme.hpp"
 
+#include <algorithm>
 #include <cstdio>
+#include <cstdlib>
 #include <initializer_list>
 #include <set>
 #include <string>
+#include <utility>
 
 #include <QApplication>
 #include <QCheckBox>
+#include <QColor>
 #include <QComboBox>
 #include <QCoreApplication>
 #include <QFormLayout>
+#include <QImage>
 #include <QKeyEvent>
 #include <QLabel>
+#include <QLineEdit>
 #include <QListWidget>
+#include <QPalette>
+#include <QPixmap>
+#include <QPoint>
 #include <QTabWidget>
 #include <QVBoxLayout>
 #include <QWidget>
@@ -60,7 +76,10 @@ void tableTests() {
   for (const PreferenceLink& link : PreferenceLinks::all()) {
     CHECK(ids.insert(link.id).second);
     const QString page = QLatin1String(link.page);
-    CHECK(page == QLatin1String("general") || page == QLatin1String("sketch"));
+    // The pages since mitcad#5812: the Extrude card's and the Selection
+    // card's own, Design and Sketch.
+    CHECK(page == QLatin1String("extrude") || page == QLatin1String("selection_card") ||
+          page == QLatin1String("design") || page == QLatin1String("sketch"));
     CHECK(QLatin1String(link.control).size() > 0);
     CHECK(PreferenceLinks::find(QLatin1String(link.id)) == &link);
   }
@@ -76,8 +95,9 @@ void tableTests() {
   // The targets the reported case and the second case name.
   CHECK(QLatin1String(profiles->page) == QLatin1String("sketch"));
   CHECK(QLatin1String(profiles->control) == QLatin1String("showProfilesOnOpen"));
-  CHECK(QLatin1String(extrude->page) == QLatin1String("general"));
+  CHECK(QLatin1String(extrude->page) == QLatin1String("extrude"));
   CHECK(QLatin1String(extrude->control) == QLatin1String("preferencesExtrudeStart"));
+  CHECK(QLatin1String(distance->page) == QLatin1String("design"));
   CHECK(QLatin1String(distance->control) == QLatin1String("preferencesDefaultDistance"));
 
   // The setting's label as Preferences shows it: no mnemonic, no colon.
@@ -89,7 +109,8 @@ void tableTests() {
 #else
   const QString window = QStringLiteral("Preferences");
 #endif
-  CHECK(PreferenceLinks::settingPath(*extrude) == window + QStringLiteral(" › General › Extrude starts with"));
+  CHECK(PreferenceLinks::settingPath(*extrude) == window + QStringLiteral(" › Extrude › Extrude starts with"));
+  CHECK(PreferenceLinks::settingPath(*distance) == window + QStringLiteral(" › Design › Default distance"));
   CHECK(PreferenceLinks::settingPath(*profiles) ==
         window + QStringLiteral(" › Sketch › Show profiles when a sketch opens"));
   // It says that the setting gives the starting value, and when.
@@ -119,9 +140,9 @@ void tableTests() {
 }
 
 void inputTests() {
-  CommandDef extrude;
-  extrude.autoOperation = true;
-  CommandDef revolve; // an Operation without the automatic choice
+  // A card's settings button (mitcad#5827): the settings behind the card,
+  // derived from its command's inputs, the same for a new feature and an
+  // edit (settingsLinkOf takes no editing flag).
   const InputDef operation = choiceInput(QStringLiteral("operation"), QStringLiteral("Operation"),
                                          {{QStringLiteral("new_body"), QStringLiteral("New Body")}},
                                          QStringLiteral("new_body"));
@@ -130,19 +151,114 @@ void inputTests() {
           .withDefaultDistance();
   const InputDef angle =
       valueInput(QStringLiteral("angle"), QStringLiteral("Angle"), ValueKind::Angle, QStringLiteral("90 deg"));
+  const InputDef face = checkInput(QStringLiteral("project_face"), QStringLiteral("Project Face"))
+                            .withPreferenceLink(QLatin1String(kProjectFaceLink));
   const InputDef own = checkInput(QStringLiteral("shown"), QStringLiteral("Shown"))
                            .withPreferenceLink(QLatin1String(kShowProfilesLink));
 
-  CHECK(preferenceLinkOf(extrude, operation, false) == QLatin1String(kExtrudeStartLink));
-  CHECK(preferenceLinkOf(extrude, distance, false) == QLatin1String(kDefaultDistanceLink));
-  CHECK(preferenceLinkOf(revolve, distance, false) == QLatin1String(kDefaultDistanceLink));
-  CHECK(preferenceLinkOf(revolve, own, false) == QLatin1String(kShowProfilesLink));
-  // No preference behind it: no link.
-  CHECK(preferenceLinkOf(revolve, operation, false).isEmpty());
-  CHECK(preferenceLinkOf(extrude, angle, false).isEmpty());
-  // An edit keeps its own values.
-  CHECK(preferenceLinkOf(extrude, operation, true).isEmpty());
-  CHECK(preferenceLinkOf(extrude, distance, true).isEmpty());
+  // Extrude: the automatic Operation names the card's settings ahead of
+  // its Default distance.
+  CommandDef extrude;
+  extrude.autoOperation = true;
+  extrude.inputs = {operation, distance, angle};
+  CHECK(settingsLinkOf(extrude) == QLatin1String(kExtrudeSettingsLink));
+  // Chamfer, Offset Face and the rest: Default distance, also in a list's
+  // rows (Chamfer's sets).
+  CommandDef chamfer;
+  const InputDef sets = listInput(QStringLiteral("sets"), QStringLiteral("Sets"), {distance}, QString(), QString());
+  chamfer.inputs = {angle, sets};
+  CHECK(settingsLinkOf(chamfer) == QLatin1String(kDistanceSettingsLink));
+  CommandDef offsetFace;
+  offsetFace.inputs = {operation, distance};
+  CHECK(settingsLinkOf(offsetFace) == QLatin1String(kDistanceSettingsLink));
+  // Project: its box's own link, by its card-level row.
+  CommandDef project;
+  project.inputs = {angle, face};
+  CHECK(settingsLinkOf(project) == QLatin1String(kProjectSettingsLink));
+  // A link with no card-level row of its own: itself.
+  CommandDef other;
+  other.inputs = {own};
+  CHECK(settingsLinkOf(other) == QLatin1String(kShowProfilesLink));
+  CHECK(cardLinkOf(QLatin1String(kExtrudeStartLink)) == QLatin1String(kExtrudeSettingsLink));
+  CHECK(cardLinkOf(QLatin1String(kDefaultDistanceLink)) == QLatin1String(kDistanceSettingsLink));
+  CHECK(cardLinkOf(QLatin1String(kProjectFaceLink)) == QLatin1String(kProjectSettingsLink));
+  CHECK(cardLinkOf(QLatin1String(kShowProfilesLink)) == QLatin1String(kShowProfilesLink));
+  // An Operation without the automatic choice, an angle: no settings.
+  CommandDef revolve;
+  revolve.inputs = {operation, angle};
+  CHECK(settingsLinkOf(revolve).isEmpty());
+  // A link the command names itself wins.
+  revolve.settingsLink = QLatin1String(kExtrudeSettingsLink);
+  CHECK(settingsLinkOf(revolve) == QLatin1String(kExtrudeSettingsLink));
+
+  // The card-level rows: on the setting's page today, at its control,
+  // named "Settings: …" with a sentence that fits an edit too.
+  for (const char* id :
+       {kExtrudeSettingsLink, kDistanceSettingsLink, kProjectSettingsLink, kSelectionCardSettingsLink}) {
+    const PreferenceLink* link = PreferenceLinks::find(QLatin1String(id));
+    CHECK(link != nullptr);
+    if (link == nullptr) {
+      continue;
+    }
+    CHECK(link->applies == PreferenceApplies::Card);
+    CHECK(PreferenceLinks::accessibleName(*link) == QStringLiteral("Settings: ") + PreferenceLinks::settingPath(*link));
+    CHECK(PreferenceLinks::tooltip(*link).startsWith(PreferenceLinks::accessibleName(*link)));
+    CHECK(!PreferenceLinks::tooltip(*link).contains(QStringLiteral("an edit keeps")));
+    CHECK(!PreferenceLinks::tooltip(*link).contains(QLatin1Char('&')));
+  }
+  const PreferenceLink* extrudeCard = PreferenceLinks::find(QLatin1String(kExtrudeSettingsLink));
+  const PreferenceLink* distanceCard = PreferenceLinks::find(QLatin1String(kDistanceSettingsLink));
+  const PreferenceLink* projectCard = PreferenceLinks::find(QLatin1String(kProjectSettingsLink));
+  CHECK(extrudeCard != nullptr && QLatin1String(extrudeCard->control) == QLatin1String("preferencesExtrudeStart"));
+  CHECK(distanceCard != nullptr &&
+        QLatin1String(distanceCard->control) == QLatin1String("preferencesDefaultDistance"));
+  CHECK(projectCard != nullptr && QLatin1String(projectCard->control) == QLatin1String("projectFaceOnCreate"));
+  // Each card row is on its field row's page, at its control, with its
+  // label: it follows the field row wherever Preferences holds the setting.
+  for (const auto& [field, card] : {std::make_pair(kExtrudeStartLink, kExtrudeSettingsLink),
+                                    std::make_pair(kDefaultDistanceLink, kDistanceSettingsLink),
+                                    std::make_pair(kProjectFaceLink, kProjectSettingsLink)}) {
+    const PreferenceLink* fieldRow = PreferenceLinks::find(QLatin1String(field));
+    const PreferenceLink* cardRow = PreferenceLinks::find(QLatin1String(card));
+    CHECK(fieldRow != nullptr && cardRow != nullptr);
+    if (fieldRow == nullptr || cardRow == nullptr) {
+      continue;
+    }
+    CHECK(cardLinkOf(QLatin1String(field)) == QLatin1String(card));
+    CHECK(QLatin1String(cardRow->page) == QLatin1String(fieldRow->page));
+    CHECK(QLatin1String(cardRow->pageName) == QLatin1String(fieldRow->pageName));
+    CHECK(QLatin1String(cardRow->control) == QLatin1String(fieldRow->control));
+    CHECK(QLatin1String(cardRow->label) == QLatin1String(fieldRow->label));
+    CHECK(QLatin1String(cardRow->when) != QLatin1String(fieldRow->when));
+  }
+  // mitcad#5812's pages (mitcad#6009): Extrude's card its own page,
+  // Chamfer and the other Default distance cards Design.
+  CHECK(extrudeCard != nullptr && QLatin1String(extrudeCard->page) == QLatin1String("extrude"));
+  CHECK(distanceCard != nullptr && QLatin1String(distanceCard->page) == QLatin1String("design"));
+  CHECK(projectCard != nullptr && QLatin1String(projectCard->page) == QLatin1String("sketch"));
+
+  // The Selection card's (mitcad#6009): no command's inputs name it; its
+  // own page under Work, at the button whose menu checks the lines, named
+  // by that button's text there.
+  const PreferenceLink* selectionCard = PreferenceLinks::find(QLatin1String(kSelectionCardSettingsLink));
+  CHECK(selectionCard != nullptr);
+  if (selectionCard == nullptr) {
+    return;
+  }
+  CHECK(QLatin1String(selectionCard->page) == QLatin1String("selection_card"));
+  CHECK(QLatin1String(selectionCard->control) == QLatin1String("selectionCardFields"));
+#ifdef Q_OS_MACOS
+  const QString window = QStringLiteral("Settings");
+#else
+  const QString window = QStringLiteral("Preferences");
+#endif
+  CHECK(PreferenceLinks::settingPath(*selectionCard) == window + QStringLiteral(" › Selection card › Lines"));
+  CHECK(PreferenceLinks::accessibleName(*selectionCard) ==
+        QStringLiteral("Settings: ") + window + QStringLiteral(" › Selection card › Lines"));
+  CHECK(PreferenceLinks::tooltip(*selectionCard).contains(QStringLiteral("Which lines the card shows")));
+  for (const CommandDef* def : {&extrude, &chamfer, &offsetFace, &project, &other, &revolve}) {
+    CHECK(settingsLinkOf(*def) != QLatin1String(kSelectionCardSettingsLink));
+  }
 }
 
 struct Opened {
@@ -206,11 +322,23 @@ void buttonTests() {
     flush();
     CHECK(inFirst.count == before + 1);
   }
-  // Return is the button's, not a window's shortcut.
-  QKeyEvent shortcut(QEvent::ShortcutOverride, Qt::Key_Return, Qt::NoModifier);
-  shortcut.ignore();
-  QCoreApplication::sendEvent(profiles, &shortcut);
-  CHECK(shortcut.isAccepted());
+  // Held down, Return opens it once.
+  {
+    const int before = inFirst.count;
+    QKeyEvent again(QEvent::KeyPress, Qt::Key_Return, Qt::NoModifier, QString(), true);
+    QCoreApplication::sendEvent(profiles, &again);
+    flush();
+    CHECK(inFirst.count == before);
+  }
+  // Return, the keypad's Enter and Space are the button's, not a window's
+  // shortcut (the card's OK).
+  for (const int key : {int(Qt::Key_Return), int(Qt::Key_Enter), int(Qt::Key_Space)}) {
+    QKeyEvent shortcut(QEvent::ShortcutOverride, key,
+                       key == Qt::Key_Enter ? Qt::KeyboardModifiers(Qt::KeypadModifier) : Qt::NoModifier);
+    shortcut.ignore();
+    QCoreApplication::sendEvent(profiles, &shortcut);
+    CHECK(shortcut.isAccepted());
+  }
 
   // A button in the other window opens it there.
   auto* other = new QWidget(&second);
@@ -219,10 +347,137 @@ void buttonTests() {
   if (extrude != nullptr) {
     extrude->click();
     flush();
-    CHECK(inSecond.count == 1 && inSecond.page == QStringLiteral("general") &&
+    CHECK(inSecond.count == 1 && inSecond.page == QStringLiteral("extrude") &&
           inSecond.control == QStringLiteral("preferencesExtrudeStart"));
   }
   CHECK(!PreferenceLinks::open(QStringLiteral("no_such_setting"), profiles));
+}
+
+// How far two colors are apart in their channels, at most.
+int apart(const QColor& a, const QColor& b) {
+  return std::max({std::abs(a.red() - b.red()), std::abs(a.green() - b.green()), std::abs(a.blue() - b.blue())});
+}
+
+// The keyboard on a card's settings button (mitcad#6317).
+void focusTests() {
+  // A window whose only widget that Tab reaches is the button, as a card in
+  // a window of its own without a value field: it becomes active and the
+  // button does not take the keyboard.
+  QWidget card;
+  auto* layout = new QVBoxLayout(&card);
+  PreferenceLinkButton* button = PreferenceLinkButton::create(QLatin1String(kExtrudeSettingsLink), &card);
+  CHECK(button != nullptr);
+  if (button == nullptr) {
+    return;
+  }
+  layout->addWidget(button);
+  card.show();
+  card.activateWindow();
+  flush();
+  CHECK(QApplication::activeWindow() == &card);
+  CHECK(card.focusWidget() == nullptr);
+  CHECK(!button->hasFocus());
+
+  // Tab gives it the keyboard; another window (Preferences) takes it and
+  // the card gives it back to the button.
+  button->setFocus(Qt::TabFocusReason);
+  CHECK(button->hasFocus());
+  {
+    QWidget preferences;
+    auto* rows = new QVBoxLayout(&preferences);
+    auto* setting = new QLineEdit;
+    rows->addWidget(setting);
+    preferences.show();
+    preferences.activateWindow();
+    setting->setFocus(Qt::OtherFocusReason);
+    flush();
+    CHECK(QApplication::activeWindow() == &preferences);
+    CHECK(!button->hasFocus());
+    preferences.hide();
+    card.activateWindow();
+    flush();
+  }
+  CHECK(QApplication::activeWindow() == &card);
+  CHECK(button->hasFocus());
+
+  // Its ring in the accent at every edge, and none without the keyboard, in
+  // the light and the dark theme: the plain button of a command card's title
+  // row, then the flat one of the Selection card, whose style sheet leaves
+  // its own palette without a background colour (mitcad#6453: the dark
+  // theme's accent on a light card).
+  auto* field = new QLineEdit;
+  layout->addWidget(field);
+  flush();
+  for (const auto& [flat, dark] : {std::pair(false, false), std::pair(false, true), std::pair(true, false),
+                                   std::pair(true, true)}) {
+    if (flat) {
+      setFlatCardButton(button);
+    }
+    const QPalette palette = themePalette(dark);
+    card.setPalette(palette);
+    const QColor accent = accentColor(palette);
+    CHECK(isDarkPalette(surfacePalette(button)) == dark);
+    CHECK(contrastRatio(accent, palette.color(QPalette::Window)) >= 3.0);
+    for (const bool focused : {true, false}) {
+      if (focused) {
+        button->setFocus(Qt::TabFocusReason);
+      } else {
+        field->setFocus(Qt::OtherFocusReason);
+      }
+      flush();
+      CHECK(button->hasFocus() == focused);
+      const QImage shot = card.grab(button->geometry()).toImage();
+      CHECK(shot.width() > 8 && shot.height() > 8);
+      if (shot.width() <= 8 || shot.height() <= 8) {
+        continue;
+      }
+      const QPoint middle = shot.rect().center();
+      for (const QPoint& edge : {QPoint(middle.x(), 0), QPoint(middle.x(), shot.height() - 1), QPoint(0, middle.y()),
+                                 QPoint(shot.width() - 1, middle.y())}) {
+        CHECK((apart(shot.pixelColor(edge), accent) <= 24) == focused);
+      }
+    }
+  }
+}
+
+// The keyboard given to the button from the design's window, whose card is a
+// window of its own (mitcad#6453: the Selection card, reached by Tab from
+// the 3D view): the card's window becomes the active one after the button
+// asked for the keyboard, and the button keeps it.
+void otherWindowTests() {
+  QWidget design;
+  auto* rows = new QVBoxLayout(&design);
+  auto* view = new QLineEdit;
+  rows->addWidget(view);
+  auto* card = new GlassCard(&design);
+  PreferenceLinkButton* button = PreferenceLinkButton::create(QLatin1String(kSelectionCardSettingsLink));
+  CHECK(button != nullptr);
+  if (button == nullptr) {
+    return;
+  }
+  card->setContent(button);
+  card->setWindowed(true);
+  design.show();
+  design.activateWindow();
+  view->setFocus(Qt::OtherFocusReason);
+  card->show();
+  flush();
+  // The card that shows takes no keyboard.
+  design.activateWindow();
+  flush();
+  CHECK(button->isVisible() && button->window() == card);
+  CHECK(QApplication::activeWindow() == &design);
+  CHECK(view->hasFocus() && !button->hasFocus());
+
+  button->giveKeyboard(Qt::TabFocusReason);
+  flush();
+  CHECK(QApplication::activeWindow() == card);
+  CHECK(button->hasFocus());
+
+  // Back in the design's window the view has it again.
+  design.activateWindow();
+  flush();
+  CHECK(view->hasFocus() && !button->hasFocus());
 }
 
 // A page as Preferences builds them: a form with a label row and a check
@@ -306,6 +561,8 @@ int preferenceLinksTests() {
   tableTests();
   inputTests();
   buttonTests();
+  focusTests();
+  otherWindowTests();
   showTests();
   return failures;
 }

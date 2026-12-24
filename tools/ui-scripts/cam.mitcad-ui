@@ -15,7 +15,8 @@
 #      total drawn); Setup 1's eye hides its toolpaths (one undo step,
 #      kept in the design) and Undo shows them again;
 #   4. h changed: every operation out of date, drawn muted;
-#   5. Simulate (the player dock) to the next operation and its end, the
+#   5. Simulate (the player dock) to the next operation and its end, its
+#      section (I8) along Y and Z, flipped and off; the
 #      tool drawn, the stock as cut drawn compared with the block (S6, the
 #      comparison logged at the end), and with Stock Color Thickness at
 #      the end shaded by the material left over the block (its summary
@@ -28,9 +29,10 @@
 #   8. the Browser's CAM rows: Drill 1 dragged before Facing 1, Contour 1
 #      suppressed from its menu, Pocket 1 opened in its panel by a double
 #      click;
-#   9. the 3-axis operations (phase 3): 3D Roughing and Waterline
-#      Finishing from their panels on the setup's bodies within the stock,
-#      generated up to date with the others;
+#   9. the 3-axis operations (phase 3): 3D Roughing, Waterline and
+#      Horizontal Finishing from their panels on the setup's bodies within the stock,
+#      generated up to date with the others; Round Finishing's panel
+#      with the Radial pattern, added and undone (mitcad#6017);
 #  10. machine limits without a position, a second setup with its own
 #      machine position, and the spatial check after saving and clearing it.
 wait-idle
@@ -185,6 +187,20 @@ wait-log '^CAM player at ([0-9.]+) s of \1: end$'
 wait-log '^CAM remaining material: Setup 1: max [0-9.]+, mean [0-9.]+, gouge [0-9.]+, beside [0-9.]+, [0-9]+ place\(s\)$'
 wait-log '^CAM stock overlay: [1-9][0-9]* vertices, [1-9][0-9]* triangles, by the material left$'
 set-setting camPlayer/stockColour 0
+# The section (I8): on, the stock cut upright along Y through its middle,
+# its face drawn; level at Z; the other side kept; off again.
+mark
+button '.*' camPlayerSectionOn
+wait-log '^CAM section: Y = -?[0-9.]+, [1-9][0-9]* places, [0-9]+ cut into the part$'
+wait-log '^CAM section face: [1-9][0-9]* triangles$'
+qt-choice camPlayerSectionAxis 'Z'
+wait-log '^CAM section: Z = -?[0-9.]+, [1-9][0-9]* nodes, [0-9]+ cut into the part$'
+button '.*' camPlayerSectionFlip
+wait-log '^CAM section: Z = -?[0-9.]+, [1-9][0-9]* nodes, [0-9]+ cut into the part, flipped$'
+button '.*' camPlayerSectionOn
+wait-log '^CAM section: off$'
+wait-log '^CAM section face: none$'
+focus-widget camPlayerSlider
 key Escape
 wait-log '^CAM simulate closed$'
 wait-log '^CAM stock overlay: none$'
@@ -218,6 +234,9 @@ command make.cam_post
 focus-dialog '^Post Process$'
 wait-log '^CAM post dialog: the notice that CAM is highly experimental is shown$'
 wait-log '^CAM post dialog: setup Setup 1, grbl, millimetres$'
+# The whole job's setup sheet written beside the program (setup sheets
+# SS5): ticked at first.
+expect-widget-property camPostSheet checked true
 qt-choice camPostDialect 'grbl'
 button '^Post'
 wait-log '^CAM post held: Setup 1, 2 problem[(]s[)]: Pocket 1: the tool cuts into the part.* [|] Drill 1: the tool cuts into the part' 60
@@ -234,6 +253,10 @@ key Return
 wait-log '^CAM post written: .*setup1[.]nc: grbl, millimetres, [1-9][0-9]* lines$' 30
 wait-log '^CAM post written anyway: 2 problem[(]s[)] listed at its start$'
 expect-file "${MITCAD_TEST_WORK}/setup1.nc"
+# Its sheet, with the setup's two pictures (SS4) rendered offscreen.
+wait-log '^CAM setup sheet pictures: 1600 x 1000, 2 placed, [0-9]+ ms$'
+wait-log '^CAM setup sheet written with the post: .*setup1 - setup sheet[.]html$'
+expect-file "${MITCAD_TEST_WORK}/setup1 - setup sheet.html"
 
 # 7. Machines and Tools…: a 3 mm flat end mill added as tool 3.
 mark
@@ -284,13 +307,43 @@ mark
 command make.cam_waterline_finish
 wait-log '^Command Waterline Finishing started'
 wait-log '^CAM operation panel waterline_finish: setup Setup 1, tool 1$'
+# Descent: down the walls in one ramp (mitcad#6016).
+qt-choice input_descent 'Ramp'
+wait-idle
+expect-widget-property label_descent_angle text 'Ramping Angle'
+expect-widget-property label_descent_stepdown text 'Maximum Ramp Stepdown'
+expect-widget-property label_descent_feed text 'Ramp Feedrate'
 key Return
 wait-log '^CAM operation added: Waterline Finishing 1 to Setup 1$'
+expect-model-text '{"query":"cam_operations","setup":"Setup 1"}' 'operations.5.kind.ramp.angle' '^2( deg)?$'
+
+mark
+command make.cam_horizontal_finish
+wait-log '^Command Horizontal Finishing started'
+wait-log '^CAM operation panel horizontal_finish: setup Setup 1, tool 1$'
+key Return
+wait-log '^CAM operation added: Horizontal Finishing 1 to Setup 1$'
 
 mark
 command make.cam_generate
-wait-log '^CAM generate Setup 1: .*; 3D Roughing 1 up_to_date, [1-9][0-9]* moves, [^;]*; Waterline Finishing 1 up_to_date, [1-9][0-9]* moves, ' 120
-wait-log '^CAM states: Setup 1: .*3D Roughing 1 up_to_date, Waterline Finishing 1 up_to_date$' 30
+wait-log '^CAM generate Setup 1: .*; 3D Roughing 1 up_to_date, [1-9][0-9]* moves, [^;]*; Waterline Finishing 1 up_to_date, [1-9][0-9]* moves, [^;]*; Horizontal Finishing 1 up_to_date, [1-9][0-9]* moves, ' 120
+wait-log '^CAM states: Setup 1: .*3D Roughing 1 up_to_date, Waterline Finishing 1 up_to_date, Horizontal Finishing 1 up_to_date$' 30
+
+# Round Finishing (mitcad#6017): its Stepover Radius only with the Radial
+# pattern; added, then undone, so that the setup is as before.
+mark
+command make.cam_round_finish
+wait-log '^Command Round Finishing started'
+wait-log '^CAM operation panel round_finish: setup Setup 1, tool 1$'
+wait-log '^Panel Round Finishing input round_center at ' 10
+wait-log '^Panel Round Finishing input stepover_radius at [-0-9,]+ [(]hidden[)]$' 10
+qt-choice input_round_pattern 'Radial'
+type-in '^Panel Round Finishing input stepover_radius at [-0-9,]+$' '10 mm'
+key Return
+wait-log '^CAM operation added: Round Finishing 1 to Setup 1$'
+mark
+command edit.undo
+wait-log '^CAM states: Setup 1: .*3D Roughing 1 up_to_date, Waterline Finishing 1 up_to_date, Horizontal Finishing 1 up_to_date$' 30
 
 # 10. The setup without a machine position still checks spindle and feed.
 model-command '{"cmd":"cam_operation_edit","operation":2,"changes":{"cutting":{"spindle_rpm":30000,"feed":6000}}}'

@@ -156,6 +156,7 @@ fn a_slot_gives_its_middle_and_its_full_rounded_span() {
                 a: Ref::Point(origin),
                 b: Ref::Mid(s.centre_line),
                 signed: true,
+                reversed: false,
             },
         );
         assert!((x - centre[0]).abs() < 1e-6, "{x}");
@@ -184,6 +185,7 @@ fn driving_the_middle_and_the_tip_span_moves_and_sizes_the_slot() {
             a: Ref::Point(origin),
             b: Ref::Mid(s.centre_line),
             signed: false,
+            reversed: false,
         },
         25.0,
     );
@@ -193,6 +195,7 @@ fn driving_the_middle_and_the_tip_span_moves_and_sizes_the_slot() {
             a: Ref::Point(origin),
             b: Ref::Mid(s.centre_line),
             signed: false,
+            reversed: false,
         },
         10.0,
     );
@@ -359,6 +362,7 @@ fn removing_or_splitting_the_curve_takes_its_midpoint_s_dimensions() {
                 a: Ref::Point(p),
                 b: Ref::Mid(l),
                 signed: false,
+                reversed: false,
             },
             None,
             true,
@@ -426,6 +430,7 @@ fn a_slot_dimensioned_from_midpoints_converts_and_solves_to_the_same_places() {
                 a: Ref::Point(origin),
                 b: Ref::Mid(s.centre_line),
                 signed: false,
+                reversed: false,
             },
             25.0,
         );
@@ -435,6 +440,7 @@ fn a_slot_dimensioned_from_midpoints_converts_and_solves_to_the_same_places() {
                 a: Ref::Point(origin),
                 b: Ref::Mid(s.centre_line),
                 signed: false,
+                reversed: false,
             },
             10.0,
         );

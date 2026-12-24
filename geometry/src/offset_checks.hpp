@@ -7,10 +7,15 @@
 // geometry library; defined in surface_offsets.cpp.
 
 #include <string>
+#include <vector>
 
 #include <Bnd_Box.hxx>
 #include <TopoDS_Face.hxx>
 #include <TopoDS_Shape.hxx>
+
+namespace mitcad::geometry {
+class Shape;
+} // namespace mitcad::geometry
 
 namespace mitcad::geometry::detail {
 
@@ -35,5 +40,16 @@ bool box_inside(const Bnd_Box& inner, const Bnd_Box& outer);
 // reaching further is one OCCT left at the size it extends faces to while
 // it trims them (about 10^7 mm): untrimmed.
 constexpr double kOffsetReach = 23.0;
+
+// The words of a refusal of the kernel's offset for a face whose surface
+// is only C0 continuous (BRepOffset_C0Geometry, mitcad#5969): `said` (the
+// refusal's start, "offset surface: the faces could not be offset") and
+// that a face has a crease, for the person; for agents `feature` ("offset
+// surface") and the names of the faces among `faces` of `body` (all its
+// faces when empty) whose surface is C0, painted. Offset Surface and
+// Thicken blamed curvature for it, though the distance was a thousandth of
+// the smallest radius.
+std::string creased_offset_error(const Shape& body, const std::vector<int>& faces, const std::string& said,
+                                 const std::string& feature);
 
 } // namespace mitcad::geometry::detail

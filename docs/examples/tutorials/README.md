@@ -19,8 +19,37 @@ tutorials/
     index.html             its first page
     images/result.png      the picture of its result on its card
   sketch-extrude-ko/       the same lesson in Korean ("language": "ko")
+  drafting-2d/             2D drafting: the Model tab, layers, snaps, edits,
+                           dimensions, Plot to Sheet, Model Space View, a PDF
+  drawing-part/            a drawing of a supplied design (designs/bracket.mitcad):
+                           views, a section, a detail, center marks, dimensions,
+                           a title block, a change of the bracket, a PDF
+  assembly-bottom-up/      Bottom up (Component-Assembly): designs of their own
+                           in a project, Linked and Copy, Update Link, versions
+  assembly-hybrid/         Hybrid: New Component and activation in one design,
+                           occurrences, versions, Bottom up or Hybrid
 tools/check-tutorials.py   checks every manifest (run by the CI)
 ```
+
+## The lessons
+
+| Lesson | What it teaches | Checked by the page |
+|---|---|---|
+| `sketch-extrude` | A sketch and an extrude | Each step, and the block |
+| `drafting-2d` | A plate drawn at full size on a drawing's Model tab, put on sheets at 1:1 and 1:2, exported as a PDF | The Drawing workspace, the Model tab (the Drafting tab shown), Plot to Sheet and PDF… as guide steps; the rest as checkpoints with pictures of the plate and the sheet |
+| `drawing-part` | A drawing of a supplied design, a bracket, followed through a change of the bracket, exported as a PDF | The bracket opened, each view's and annotation's tool as a guide step, the change of the bracket by its volume; a picture of the expected sheet |
+| `assembly-bottom-up` | Component designs in a project, Insert Component Linked and Copy, Update Link, versions and releases | The assembly's name and saved state, the plate and the pins by their volumes, the revised pin linked and the copy unchanged; a picture of the expected project and Browser to check after reopening |
+| `assembly-hybrid` | New Component and activation in one Hybrid design, occurrences sharing an edit, versions, and Bottom up or Hybrid | The design's name and saved state, each body in its component, both occurrences changed; a picture of the expected project and Browser to check after reopening |
+
+The four later lessons share `lesson.js` and `lesson.css`, a copy in each
+lesson's folder (a tutorial holds only its own files). A lesson's page
+gives its parts as `window.LESSON`; each part is guide steps (MitCad
+outlines the target and waits for it) and checkpoints (free work, then
+**Done**, which reads the design where the page can). A guide step that a
+MitCad or a layout refuses becomes a checkpoint with the same text, so the
+lesson goes on. Work the guide cannot see (typing on the drafting command
+line, a dialog's fields, a design in another tab) is a checkpoint with
+the steps written out and, where it helps, a picture of the result.
 
 A lesson in another language is a tutorial of its own, with its own id
 and its `language`: MitCad's Start page shows the tutorials in its

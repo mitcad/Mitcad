@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # check-all sources: app/commands/ConstructCommands.cpp app/commands/CommandSupport.cpp app/OcctViewer.cpp
+# check-all sources: app/commands/InspectCommands.cpp core/cpp/bridge/analysis.cpp
+# check-all sources: app/commands/SurfaceTypeAnalysis.cpp geometry/src/surface_type.cpp
 # check-all sources: geometry/src/datum.cpp core/model/src/features/construction core/model/src/sheet tools/cli
 # check-all sources: app/MainWindowMcpUi.cpp core/model-api/src/face_lists.rs core/mcp core/ffi/src/mcp.rs
 # A hole cut from a sketch circle as a round face through the real UI
@@ -16,9 +18,17 @@
 # refused them, while Measure took the wall.
 #   1. Axis Through Cylinder/Cone/Torus on the cut's wall: the axis through
 #      (39, 10, 15), the middle of the flange's thickness, along X.
-#   2. Point at Center of Circle/Sphere/Torus on the wall's rim on the
+#   2. Measure on the wall (mitcad#6252): a cylindrical face with Diameter
+#      8 mm and Radius (before: a face with its Area). The wall shows as a
+#      strip about 15 pixels wide between its two rims, and Measure takes
+#      edges too, so that a click there takes a rim: the wall is selected
+#      first with Select Only Faces on, where step 1's list, of faces
+#      alone, has its place.
+#   3. Point at Center of Circle/Sphere/Torus on the wall's rim on the
 #      flange's front: (40, 10, 15).
-#   3. Through live MCP (mitcad#1863), the actual bridge `mitcad-cli mcp
+#   4. Measure on that rim (mitcad#6252): a circular edge with Diameter
+#      8 mm, Radius and Circumference (before: an edge with its Length).
+#   5. Through live MCP (mitcad#1863), the actual bridge `mitcad-cli mcp
 #      --connect` driven from the shell (jq): the `faces` query calls the
 #      wall a cylinder and the `edges` query its rims circles; ui_command
 #      takes the wall for Axis Through Cylinder/Cone/Torus and the rim for
@@ -145,7 +155,27 @@ grep -E "Added axis Axis1: origin \(39, 10, 15\), direction \(-?1, 0, 0\)" "$UI_
   ui_fail "Axis1 is not the hole's axis: $(grep 'Added axis' "$UI_LOG" | tail -1)"
 echo "ok   Axis1 through the hole"
 
-echo "--- 2. Point at Center of Circle/Sphere/Torus on the wall's B-spline rim"
+echo "--- 2. Measure on the cut's B-spline wall, selected first (mitcad#6252)"
+# The pick place is step 1's: no list is logged with no command open.
+ui_mark
+ui_step "Select Only Faces (search)"       ui_command "Select Only Faces"
+ui_expect_new "Selection filters: only Faces" "faces only"
+ui_mark
+ui_step "select the cut's wall"            ui_click_pick "$WALL"
+ui_expect_new "Selected: 1 face" "the wall selected"
+ui_mark
+ui_step "measure (I)"                      ui_key i
+ui_expect_new "Command Measure started" "Measure started"
+ui_expect_new "Panel Measure result Selection 1: cylindrical face (spline): Diameter = 8 mm, Radius = 4 mm, Area = " \
+  "the wall's diameter and radius"
+ui_step "cancel (Esc)"                     ui_key Escape
+ui_expect_new "Command Measure cancelled" "Measure cancelled"
+ui_step "clear the selection (Esc)"        ui_key Escape
+ui_mark
+ui_step "Unrestricted Selection (search)"  ui_command "Unrestricted Selection"
+ui_expect_new "Selection filters: unrestricted" "every kind again"
+
+echo "--- 3. Point at Center of Circle/Sphere/Torus on the wall's B-spline rim"
 ui_mark
 ui_step "point at center (search)"         ui_command "Point at Center of Circle/Sphere/Torus"
 ui_step "pick the rim on the front"        ui_click_pick "$RIM"
@@ -154,7 +184,16 @@ ui_step "OK (Enter)"                       ui_key Return
 ui_expect_new "Added point Point1: point (40, 10, 15)" "Point1 at the rim's centre"
 [ -n "$SHOT" ] && ui_capture "$SHOT"
 
-echo "--- 3. The same through MCP, the wall and the rim without a geometry field (mitcad#1863)"
+echo "--- 4. Measure on the wall's B-spline rim (mitcad#6252)"
+ui_mark
+ui_step "measure (I)"                      ui_key i
+ui_expect_new "Command Measure started" "Measure started"
+ui_step "pick the rim on the front"        ui_click_pick "$RIM"
+ui_expect_new "Panel Measure result Selection 1: circular edge: Diameter = 8 mm, Radius = 4 mm, Circumference = 25.133 mm" \
+  "the rim's diameter, radius and circumference"
+ui_step "cancel (Esc)"                     ui_key Escape
+
+echo "--- 5. The same through MCP, the wall and the rim without a geometry field (mitcad#1863)"
 bridge_open
 mcp_request initialize '{"protocolVersion": "2025-11-25", "capabilities": {},
   "clientInfo": {"name": "mitcad-round-faces", "version": "1"}}'

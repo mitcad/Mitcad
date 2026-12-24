@@ -1,0 +1,1238 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Fillets: a rounding's end cut by the face at the end and run along the
+edge its other contact ends on, the face at the end grown up to both
+(mitcad#3375).
+
+The case: a fin 0.54 wide on a nut's cylinder, its top's inner edge
+rounded with 2 first (the ball rolling on the top's far edge, an end face
+at each tip tangent to the cylinder), then the convex edge that rounding
+leaves along the fin's side, with 2 (after 3375's other patch, one contour
+from tip to tip). At each tip the end vertex has three faces: the fin's
+side and the end face, which the rounding rolls on, and the cylinder. The
+contact on the side ends on its edge with the cylinder through the
+vertex; the contact on the end face ends on its edge with the concave
+rounding, which runs to the vertex of four faces (end face, cylinder,
+concave rounding, the rim's torus); the end face meets the cylinder along
+a tangent edge between the two vertices. PerformIntersectionAtEnd handed
+the end to PerformMoreThreeCorner for that tangent edge, and its filled
+plate left an open, unorientable shell.
+
+Near the vertex of four faces those faces are tangent to each other: the
+edge with the concave rounding lies within 2.3 um of the blend's surface
+from the contact on it to where the blend's cut by the cylinder reaches
+it (P), and within 2.3 um of the cylinder from P to the vertex.
+
+- ChFi3d_EndAlongTangentArc (ChFi3d_Builder_C1.cxx, new), tried in
+  ChFi3d_Builder::PerformOneCorner after ChFi3d_EndOnFacesBeyond and
+  before PerformIntersectionAtEnd, for roundings only: at a vertex of
+  three faces (Fa and Fb
+  rolled on, Fv at the end) where the contact on Fa ends on Aa (Fa | Fv)
+  through the vertex and the contact on Fb on Ab (Fb | W, W not at the
+  vertex), Ab running to a vertex U of Fv and an edge Et (Fb | Fv) joining
+  the end vertex and U: P is the point along Ab, from the contact to U,
+  where its distances to the blend's surface and to Fv's are alike, each
+  at most 0.005, Ab within that of the blend before P and of Fv after it.
+  The blend's surface, grown on every side (GeomLib::ExtendSurfByLength on
+  a copy, the parameters of the part it grows from kept), is cut by Fv
+  from the contact on Aa to P (ChFi3d_ComputeCurves) and ends along Ab's
+  curve from P to the contact on Ab, on W; Fv's new edge with W runs along
+  Ab's curve from P to U. The 2d curves of those pieces on the grown blend
+  and on Fv are their projected points interpolated at the curve's own
+  parameters. Et goes, cut at its vertices, and Ab from U. A contact's
+  tolerance is made again with what its point needs (the walk left 0.947
+  on the side's contact, which lies on its arc, its face and the blend
+  within 1e-7; ChFiDS_CommonPoint::SetTolerance only raises it). Where
+  the corner is not of that kind, or a point or the cut is not found, the
+  data structure is left as it was. With MITCAD_TRACE_FILLET_WALK set it
+  prints P, the distances, the orientations and the contacts.
+
+On the same body built from cylinders placed where they belong (the port
+test's; the lab case moves them there) those ends were built, but the end
+face's wire at the second tip crossed itself: the contact's curve on it
+looped 4 um across near the spine's vertex where the edges turn. The walk
+takes the ball whose contacts' mid-point M lies in the guide's normal
+plane; beyond that vertex the edge bends up with a curvature of 14 (54
+where the guide's knot there was taken out) and M lies 0.097 from it, so
+k (M - G).n (G the guide's point, k and n its curvature and principal
+normal) reached 2.8 and 4.0: the normal planes turn faster than the ball
+moves and the sections run back. The walk stepped over those 0.03 mm, but
+the approximation's sections between its points ran back and on again.
+
+- ChFi3d_NoteGuideFolds (ChFi3d_Builder_2.cxx, new): after a constant
+  rounding's stripe along an open spine is built (ChFi3d_Builder::Compute),
+  where the contacts' curves on the faces of a walked piece cross
+  themselves, the stretch and the contacts' mid-points about it are noted
+  (per thread). The stripe is computed again, and ChFi3d_EaseGuideAtFolds
+  (new, after the guide is built in PerformSetOfKPart) replaces the stretch
+  where k (M - G).n exceeds 0.5, with as little around it as needed, by the
+  quintic matching the guide's point and first two derivatives at both
+  ends, its parameters kept; only where its own k (M - G).n stays below 0.5
+  and it stays within a twentieth of M's distance from the guide (1e-3 at
+  least). The second computation is kept only where it builds and no curve
+  loops; otherwise the stripe is computed as before.
+
+With the patch the fin's side is rounded with 2 valid, 12 faces, 0.11556
+taken away, tolerances at most 0.0076 (0.0082 on the placed body, its
+guide eased 3.4 and 3.1 um off its course at the tips), the tip pieces
+0.356 and 0.358 (the stored 0.359) and the end faces' rests 0.046 and
+0.047 (the stored 0.045).
+
+Upstream: new.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 3375.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
+index 4f8752e8..4af7a210 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
+@@ -156,6 +156,13 @@ extern void ChFi3d_ResultChron(OSD_Chronometer& ch, double& time);
+ extern bool ChFi3d_GettraceCHRON();
+ #endif
+ 
++// The loops of a built stripe's contacts' curves, noted for its guide to be
++// eased there, and forgotten (ChFi3d_Builder_2.cxx, mitcad#3375).
++int  ChFi3d_NoteGuideFolds(const occ::handle<ChFiDS_Stripe>& Stripe,
++                           const TopOpeBRepDS_DataStructure& DStr,
++                           const bool                        Note);
++void ChFi3d_ForgetGuideFolds();
++
+ // The fold stripes' mode and whether a contact line of a spine folds over itself
+ // (ChFi3d_Builder_2.cxx, mitcad#2228): Compute's second pass for the stripes that failed.
+ bool ChFi3d_SetFoldStripes(const bool On);
+@@ -12645,6 +12652,77 @@ void ChFi3d_Builder::Compute(const Message_ProgressRange& theRange)
+         noteFailure(itel.Value(), blendFailure(itel.Value()));
+       }
+     }
++    // A built stripe whose contacts' curves on the faces loop where its
++    // guide bends faster than the balls move: computed again with its guide
++    // eased there (ChFi3d_NoteGuideFolds, ChFi3d_EaseGuideAtFolds); as
++    // before where that fails or still loops (mitcad#3375).
++    if (aBuilt && aAtFolds == 0 && itel.Value()->Spine()->ErrorStatus() == ChFiDS_Ok)
++    {
++      int aLoops = 0;
++      try
++      {
++        OCC_CATCH_SIGNALS
++        aLoops = ChFi3d_NoteGuideFolds(itel.Value(), myDS->DS(), true);
++      }
++      catch (Standard_Failure const&)
++      {
++        aLoops = 0;
++      }
++      if (aLoops > 0)
++      {
++        const auto aComputeAgain = [&]() {
++          itel.Value()->Reset();
++          itel.Value()->Spine()->SetErrorStatus(ChFiDS_Ok);
++          myWalkOnEdge = false;
++          bool aComputed = true;
++          try
++          {
++            OCC_CATCH_SIGNALS
++            done = true;
++            PerformSetOfSurf(itel.ChangeValue());
++            aComputed = done;
++          }
++          catch (Standard_Failure const& anException)
++          {
++            if (!ChFi3d_IsComputationFailure(anException))
++            {
++              ChFi3d_ForgetGuideFolds();
++              throw;
++            }
++            aComputed = false;
++          }
++          return aComputed && itel.Value()->Spine()->ErrorStatus() == ChFiDS_Ok;
++        };
++        bool aEased = aComputeAgain();
++        ChFi3d_ForgetGuideFolds();
++        if (aEased)
++        {
++          try
++          {
++            OCC_CATCH_SIGNALS
++            aEased = ChFi3d_NoteGuideFolds(itel.Value(), myDS->DS(), false) == 0;
++          }
++          catch (Standard_Failure const&)
++          {
++            aEased = false;
++          }
++        }
++        if (!OSD_Environment("MITCAD_TRACE_FILLET_WALK").Value().IsEmpty())
++        {
++          std::fprintf(stderr, "fillet walk: the stripe computed again with its guide eased at %d loops: %s\n",
++                       aLoops, aEased ? "kept" : "computed as before");
++        }
++        if (!aEased && !aComputeAgain())
++        {
++          if (itel.Value()->Spine()->ErrorStatus() == ChFiDS_Ok)
++          {
++            itel.Value()->Spine()->SetErrorStatus(ChFiDS_Error);
++          }
++          badstripes.Append(itel.Value());
++          noteFailure(itel.Value(), blendFailure(itel.Value()));
++        }
++      }
++    }
+     if (myRollingInverseWalks != aRollingInverseWalks)
+     {
+       aRollingInverseStripes.Append(itel.Value());
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+index 0f2f8040..f48775c8 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+@@ -30243,6 +30243,359 @@ static bool ChFi3d_KPartJointOfCrossingRoundings(TopOpeBRepDS_DataStructure&
+   return true;
+ }
+ 
++//=======================================================================
++// (mitcad#3375) The folds of a rounding's guide. The walk takes the ball
++// whose contacts' mid-point M lies in the guide's normal plane; where the
++// guide bends towards M faster than 1 / |M - G| (G its point),
++// k (M - G).n > 1, the normal planes turn faster than the ball moves and
++// the sections run back for a while as the guide's parameter grows
++// (ChFi3d_UnfoldGuide). The walk steps over such a stretch, but the
++// approximation's sections between its points run back and on again: the
++// surface folds over itself there and its contacts' curves on the faces
++// loop. A fin's side rounded with 2 from tip to tip, its edge bending up
++// from the vertex near each tip with a curvature of 14 (54 where the
++// guide's knot at the vertex was taken out), the mid-point 0.097 from it:
++// the end face's wire crossed itself 4 um across, the face not valid.
++// A stripe so built is computed again (ChFi3d_Builder::Compute) with its
++// guide eased there (ChFi3d_EaseGuideAtFolds): the mid-points read from
++// the first computation's contacts about each loop, kept per thread as the
++// builder's other walk settings.
++//=======================================================================
++namespace
++{
++struct ChFi3d_GuideFold
++{
++  const ChFiDS_Spine* Spine;
++  std::vector<double> W;
++  std::vector<gp_Pnt> M;
++};
++
++std::vector<ChFi3d_GuideFold>& ChFi3d_GuideFolds()
++{
++  static thread_local std::vector<ChFi3d_GuideFold> aFolds;
++  return aFolds;
++}
++
++//! The stretch [Lo, Hi] of the parameters where the curve C over [F, L]
++//! crosses itself; false where it does not.
++bool ChFi3d_CrossingsOf(const occ::handle<Geom2d_Curve>& C, const double F, const double L, double& Lo, double& Hi)
++{
++  Lo = RealLast();
++  Hi = -RealLast();
++  if (C.IsNull() || !(L > F))
++  {
++    return false;
++  }
++  Geom2dAPI_InterCurveCurve anInter(new Geom2d_TrimmedCurve(C, F, L), 1.e-10);
++  for (int i = 1; i <= anInter.NbPoints(); i++)
++  {
++    const double u1 = anInter.Intersector().Point(i).ParamOnFirst();
++    const double u2 = anInter.Intersector().Point(i).ParamOnSecond();
++    Lo = std::min({Lo, u1, u2});
++    Hi = std::max({Hi, u1, u2});
++  }
++  for (int i = 1; i <= anInter.NbSegments(); i++)
++  {
++    const IntRes2d_IntersectionSegment& aSeg = anInter.Intersector().Segment(i);
++    if (aSeg.HasFirstPoint())
++    {
++      Lo = std::min({Lo, aSeg.FirstPoint().ParamOnFirst(), aSeg.FirstPoint().ParamOnSecond()});
++      Hi = std::max({Hi, aSeg.FirstPoint().ParamOnFirst(), aSeg.FirstPoint().ParamOnSecond()});
++    }
++    if (aSeg.HasLastPoint())
++    {
++      Lo = std::min({Lo, aSeg.LastPoint().ParamOnFirst(), aSeg.LastPoint().ParamOnSecond()});
++      Hi = std::max({Hi, aSeg.LastPoint().ParamOnFirst(), aSeg.LastPoint().ParamOnSecond()});
++    }
++  }
++  return Hi >= Lo;
++}
++} // namespace
++
++//=======================================================================
++// function : ChFi3d_NoteGuideFolds
++// purpose  : The loops of the contacts' curves on the faces of Stripe's
++//            walked pieces (a constant rounding's, its spine not closed),
++//            how many; with Note, each noted with the contacts' mid-points
++//            about it (its width ten times and a tenth of the radius on
++//            each side, within the piece) for ChFi3d_EaseGuideAtFolds.
++//            (Used by ChFi3d_Builder::Compute, mitcad#3375.)
++//=======================================================================
++int ChFi3d_NoteGuideFolds(const occ::handle<ChFiDS_Stripe>&  Stripe,
++                          const TopOpeBRepDS_DataStructure&  DStr,
++                          const bool                         Note)
++{
++  if (Stripe.IsNull() || Stripe->Spine().IsNull() || Stripe->SetOfSurfData().IsNull())
++  {
++    return 0;
++  }
++  const occ::handle<ChFiDS_FilSpine> fsp = occ::down_cast<ChFiDS_FilSpine>(Stripe->Spine());
++  if (fsp.IsNull() || !fsp->IsConstant() || fsp->IsPeriodic())
++  {
++    return 0;
++  }
++  const double R      = fsp->Radius();
++  int          aCount = 0;
++  const occ::handle<NCollection_HSequence<occ::handle<ChFiDS_SurfData>>>& aSeq = Stripe->SetOfSurfData();
++  for (int i = 1; i <= aSeq->Length(); i++)
++  {
++    const occ::handle<ChFiDS_SurfData>& SD = aSeq->Value(i);
++    if (SD.IsNull() || SD->IsOnCurve1() || SD->IsOnCurve2() || SD->Surf() <= 0)
++    {
++      continue;
++    }
++    double aLo = RealLast(), aHi = -RealLast();
++    for (int k = 1; k <= 2; k++)
++    {
++      const ChFiDS_FaceInterference& Fi = SD->Interference(k);
++      double                         lo, hi;
++      if (ChFi3d_CrossingsOf(Fi.PCurveOnFace(), Fi.FirstParameter(), Fi.LastParameter(), lo, hi))
++      {
++        aLo = std::min(aLo, lo);
++        aHi = std::max(aHi, hi);
++      }
++    }
++    if (!(aHi >= aLo))
++    {
++      continue;
++    }
++    aCount++;
++    if (!Note)
++    {
++      continue;
++    }
++    const ChFiDS_FaceInterference& F1 = SD->Interference(1);
++    const ChFiDS_FaceInterference& F2 = SD->Interference(2);
++    if (F1.LineIndex() <= 0 || F2.LineIndex() <= 0)
++    {
++      continue;
++    }
++    const occ::handle<Geom_Curve>& C1 = DStr.Curve(F1.LineIndex()).Curve();
++    const occ::handle<Geom_Curve>& C2 = DStr.Curve(F2.LineIndex()).Curve();
++    if (C1.IsNull() || C2.IsNull())
++    {
++      continue;
++    }
++    const double aWidth = 10. * (aHi - aLo) + 0.1 * R;
++    const double w0     = std::max({aLo - aWidth, F1.FirstParameter(), F2.FirstParameter()});
++    const double w1     = std::min({aHi + aWidth, F1.LastParameter(), F2.LastParameter()});
++    if (!(w1 > w0))
++    {
++      continue;
++    }
++    ChFi3d_GuideFold aFold;
++    aFold.Spine  = Stripe->Spine().get();
++    const int  n = 200;
++    for (int j = 0; j <= n; j++)
++    {
++      const double w = w0 + (w1 - w0) * j / n;
++      aFold.W.push_back(w);
++      aFold.M.push_back(gp_Pnt((C1->Value(w).XYZ() + C2->Value(w).XYZ()) / 2.));
++    }
++    if (ChFi3d_TracingWalkOnSpine())
++    {
++      std::fprintf(stderr,
++                   "fillet walk: contacts' curves loop from w %.9g to %.9g: the guide noted from w %.9g to %.9g\n",
++                   aLo, aHi, w0, w1);
++    }
++    ChFi3d_GuideFolds().push_back(aFold);
++  }
++  return aCount;
++}
++
++//=======================================================================
++// function : ChFi3d_ForgetGuideFolds
++// purpose  : Forgets the folds ChFi3d_NoteGuideFolds noted (mitcad#3375).
++//=======================================================================
++void ChFi3d_ForgetGuideFolds()
++{
++  ChFi3d_GuideFolds().clear();
++}
++
++//=======================================================================
++// function : ChFi3d_EaseGuideAtFolds
++// purpose  : (mitcad#3375) The guide of Spine about each fold noted for
++//            it (ChFi3d_NoteGuideFolds): where k (M - G).n exceeds 0.5
++//            there, the mid-points M as noted, that stretch is replaced,
++//            with as little around it as needed, by the quintic matching
++//            the guide's point and first two derivatives at both ends (its
++//            parameters kept), taken only where it stays below 0.5 and
++//            within 1e-3 of the guide. The blend is the same rolling ball:
++//            the guide only says which ball each section is.
++//=======================================================================
++static void ChFi3d_EaseGuideAtFolds(const occ::handle<ChFiDS_ElSpine>& HES,
++                                    const occ::handle<ChFiDS_Spine>&   Spine,
++                                    const double                       Tol)
++{
++  if (HES.IsNull() || Spine.IsNull() || HES->IsPeriodic() || HES->GetType() != GeomAbs_BSplineCurve)
++  {
++    return;
++  }
++  ChFiDS_ElSpine& ES = *HES;
++  const double    WF = ES.FirstParameter(), WL = ES.LastParameter();
++  // k (M - P).n of a curve at w.
++  const auto aFoldAt = [](const Adaptor3d_Curve& C, const double w, const gp_Pnt& M) {
++    gp_Pnt P;
++    gp_Vec d1, d2;
++    C.D2(w, P, d1, d2);
++    const double s2 = d1.SquareMagnitude();
++    if (s2 < gp::Resolution())
++    {
++      return RealLast();
++    }
++    const gp_Vec K = (d2 - d1 * (d2.Dot(d1) / s2)) / s2;
++    return K.Dot(gp_Vec(P, M));
++  };
++  const occ::handle<Geom_BSplineCurve> anOld = ES.BSpline();
++  if (anOld.IsNull())
++  {
++    return;
++  }
++  occ::handle<Geom_BSplineCurve> aGuide = anOld;
++  for (const ChFi3d_GuideFold& aFold : ChFi3d_GuideFolds())
++  {
++    if (aFold.Spine != Spine.get() || aFold.W.size() < 3)
++    {
++      continue;
++    }
++    const double aLow = std::max(aFold.W.front(), WF + 0.01 * (WL - WF));
++    const double aUp  = std::min(aFold.W.back(), WL - 0.01 * (WL - WF));
++    if (!(aUp - aLow > 10. * Tol))
++    {
++      continue;
++    }
++    // (The mid-point at w, between the noted ones.)
++    const auto aMid = [&aFold](const double w) {
++      const std::vector<double>& W = aFold.W;
++      const size_t               j =
++        std::min<size_t>(W.size() - 2, size_t(std::upper_bound(W.begin(), W.end(), w) - W.begin()) - 1);
++      const double t = (w - W[j]) / (W[j + 1] - W[j]);
++      return gp_Pnt(aFold.M[j].XYZ() * (1. - t) + aFold.M[j + 1].XYZ() * t);
++    };
++    // The stretch where the guide folds.
++    const GeomAdaptor_Curve aC(aGuide);
++    const int               n    = 400;
++    double                  aMax = -RealLast();
++    double                  aOff = 0.; // (the mid-points' farthest from the guide)
++    double                  a = RealLast(), b = -RealLast();
++    for (int j = 0; j <= n; j++)
++    {
++      const double w = aLow + (aUp - aLow) * j / n;
++      const double f = aFoldAt(aC, w, aMid(w));
++      aOff           = std::max(aOff, aC.Value(w).Distance(aMid(w)));
++      aMax           = std::max(aMax, f);
++      if (f > 0.5)
++      {
++        a = std::min(a, w);
++        b = std::max(b, w);
++      }
++    }
++    if (aMax < 0.9 || !(b >= a))
++    {
++      if (ChFi3d_TracingWalkOnSpine())
++      {
++        std::fprintf(stderr, "fillet walk: guide from w %.9g to %.9g not eased: k (M - G).n up to %.3g\n", aLow,
++                     aUp, aMax);
++      }
++      continue;
++    }
++    // (Within a twentieth of the mid-points' distance from the guide of it,
++    // a thousandth at least.)
++    const double aDev = std::max({1.e-3, 10. * Tol, 0.05 * aOff});
++    // The quintic over [wa, wb], as little around [a, b] as needed.
++    const double aStep = (aUp - aLow) / n;
++    a                  = std::max(aLow, a - aStep);
++    b                  = std::min(aUp, b + aStep);
++    double s           = std::max(0.25 * (b - a), 2. * aStep);
++    bool   aDone       = false;
++    for (int k = 0; k < 40 && !aDone; k++, s *= 1.3)
++    {
++      const double wa = std::max(aLow, a - s), wb = std::min(aUp, b + s);
++      const double L  = wb - wa;
++      gp_Pnt       Pa, Pb;
++      gp_Vec       Va, Vb, Aa, Ab;
++      aGuide->D2(wa, Pa, Va, Aa);
++      aGuide->D2(wb, Pb, Vb, Ab);
++      NCollection_Array1<gp_Pnt> aPoles(1, 6);
++      aPoles(1) = Pa;
++      aPoles(2) = Pa.Translated(Va * (L / 5.));
++      aPoles(3) = Pa.Translated(Va * (2. * L / 5.) + Aa * (L * L / 20.));
++      aPoles(4) = Pb.Translated(Vb * (-2. * L / 5.) + Ab * (L * L / 20.));
++      aPoles(5) = Pb.Translated(Vb * (-L / 5.));
++      aPoles(6) = Pb;
++      NCollection_Array1<double> aKnots(1, 2);
++      NCollection_Array1<int>    aMults(1, 2);
++      aKnots(1) = wa;
++      aKnots(2) = wb;
++      aMults(1) = aMults(2) = 6;
++      const occ::handle<Geom_BSplineCurve> aQuintic = new Geom_BSplineCurve(aPoles, aKnots, aMults, 5);
++      const GeomAdaptor_Curve              aQ(aQuintic);
++      double                               aMaxQ = -RealLast(), aMaxDev = 0.;
++      for (int j = 0; j <= 200; j++)
++      {
++        const double w = wa + L * j / 200;
++        aMaxQ          = std::max(aMaxQ, aFoldAt(aQ, w, aMid(w)));
++        aMaxDev        = std::max(aMaxDev, aQuintic->Value(w).Distance(aGuide->Value(w)));
++      }
++      if (aMaxDev > aDev)
++      {
++        break;
++      }
++      if (aMaxQ >= 0.5)
++      {
++        if (wa <= aLow && wb >= aUp)
++        {
++          break;
++        }
++        continue;
++      }
++      // The guide with the quintic in [wa, wb], its parameters kept.
++      try
++      {
++        OCC_CATCH_SIGNALS
++        const occ::handle<Geom_BSplineCurve> aBefore = occ::down_cast<Geom_BSplineCurve>(aGuide->Copy());
++        const occ::handle<Geom_BSplineCurve> anAfter = occ::down_cast<Geom_BSplineCurve>(aGuide->Copy());
++        aBefore->Segment(aGuide->FirstParameter(), wa);
++        anAfter->Segment(wb, aGuide->LastParameter());
++        GeomConvert_CompCurveToBSplineCurve aConcat(aBefore);
++        if (!aConcat.Add(aQuintic, 1.e-7, true) || !aConcat.Add(anAfter, 1.e-7, true))
++        {
++          break;
++        }
++        const occ::handle<Geom_BSplineCurve> aNew = aConcat.BSplineCurve();
++        bool aKept = !aNew.IsNull() && std::abs(aNew->FirstParameter() - aGuide->FirstParameter()) < 1.e-9
++                     && std::abs(aNew->LastParameter() - aGuide->LastParameter()) < 1.e-9;
++        for (int j = 0; j <= 40 && aKept; j++)
++        {
++          const double w    = WF + (WL - WF) * j / 40;
++          const gp_Pnt aRef = (w > wa && w < wb) ? aQuintic->Value(w) : aGuide->Value(w);
++          aKept             = aNew->Value(w).Distance(aRef) < 1.e-7;
++        }
++        if (ChFi3d_TracingWalkOnSpine())
++        {
++          std::fprintf(stderr,
++                       "fillet walk: guide eased from w %.9g to %.9g (k (M - G).n up to %.3g, then %.3g, %.3g off "
++                       "the guide)%s\n",
++                       wa, wb, aMax, aMaxQ, aMaxDev, aKept ? "" : ": its parameters not kept, left as it was");
++        }
++        if (aKept)
++        {
++          aGuide = aNew;
++        }
++        aDone = true;
++      }
++      catch (Standard_Failure const&)
++      {
++        break;
++      }
++    }
++  }
++  if (aGuide != anOld)
++  {
++    ES.SetCurve(aGuide);
++  }
++}
++
+ void ChFi3d_Builder::PerformSetOfKPart(occ::handle<ChFiDS_Stripe>& Stripe, const bool Simul)
+ {
+   TopOpeBRepDS_DataStructure&      DStr  = myDS->ChangeDS();
+@@ -31038,6 +31391,10 @@ void ChFi3d_Builder::PerformSetOfKPart(occ::handle<ChFiDS_Stripe>& Stripe, const
+     // (A guide the balls' contacts lie beyond the turn of: the walk's own,
+     // ChFi3d_UnfoldGuide.)
+     ChFi3d_UnfoldGuide(ILES.Value(), Spine, myDS->DS(), tolesp);
++    // (A guide that bends faster than the balls move where the stripe's
++    // contacts looped, the stripe computed again: ChFi3d_EaseGuideAtFolds,
++    // mitcad#3375.)
++    ChFi3d_EaseGuideAtFolds(ILES.Value(), Spine, tolesp);
+   }
+   if (Spine->Mode() == ChFiDS_ConstThroatWithPenetrationChamfer)
+   {
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx
+index df06290f..2e292756 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx
+@@ -11741,6 +11741,661 @@ static bool ChFi3d_EndOnFan(TopOpeBRepDS_DataStructure&         DStr,
+   return true;
+ }
+ 
++//=======================================================================
++// function : ChFi3d_EndAlongTangentArc
++// purpose  : (mitcad#3375) The end of a rounding at a vertex Vtx of three
++//            faces, the two it rolls on (F1, F2) and the face at the end
++//            Fv, where the contact on one side (on Fa) ends on the arc Aa
++//            between Fa and Fv through Vtx and the contact on the other
++//            side (on Fb) ends on an arc Ab between Fb and a face W that
++//            is not at Vtx, Ab running to a vertex U of Fv, and Fb meets
++//            Fv along an edge Et from Vtx to U, tangentially. Near U, Fb,
++//            W and Fv are tangent to each other, and Ab runs within the
++//            tolerance of the blend's surface from the contact on it up to
++//            where the blend's cut by Fv's surface reaches it (P), and
++//            within the tolerance of Fv from there to U. The blend is cut
++//            by Fv's surface from the contact on Aa to P and ends along Ab
++//            from P to the contact on Ab; Fv grows up to that cut and to Ab
++//            from P to U (its new edge with W), and Et goes. (A fin's top
++//            edge rounded concave first, its ball wider than the top
++//            leaving an end face at each tip tangent to the nut's cylinder;
++//            the convex edge it leaves along the fin's side rounded next:
++//            the side's rounding ends at each tip on the cylinder, which
++//            grows over a strip of the side and the end face a few
++//            micrometres thick.) False, the data structure unchanged, where
++//            the corner is not of that kind or a point or a cut is not
++//            found.
++//=======================================================================
++
++static bool ChFi3d_EndAlongTangentArc(TopOpeBRepDS_DataStructure&         DStr,
++                                      const occ::handle<ChFiDS_Stripe>&   theStripe,
++                                      const occ::handle<ChFiDS_SurfData>& Fd,
++                                      const bool                          isfirst,
++                                      const TopoDS_Vertex&                Vtx,
++                                      const ChFiDS_Map&                   EFMap,
++                                      const ChFiDS_Map&                   VFMap,
++                                      const double                        tol3d,
++                                      const double                        tol2d)
++{
++  const bool aTrace = !OSD_Environment("MITCAD_TRACE_FILLET_WALK").Value().IsEmpty();
++  const auto why    = [aTrace](const char* theWhy) {
++    if (aTrace)
++    {
++      std::fprintf(stderr, "fillet end along a tangent arc: not taken, %s\n", theWhy);
++    }
++    return false;
++  };
++  // (Roundings only: the end's arc lies on the blend's surface because the
++  // ball touches the faces tangentially there; a chamfer's does not.)
++  if (occ::down_cast<ChFiDS_FilSpine>(theStripe->Spine()).IsNull() || !VFMap.Contains(Vtx) || Fd->Surf() == 0)
++  {
++    return false;
++  }
++  const TopoDS_Face F[2] = {TopoDS::Face(DStr.Shape(Fd->IndexOfS1())), TopoDS::Face(DStr.Shape(Fd->IndexOfS2()))};
++  if (F[0].IsSame(F[1]))
++  {
++    return false;
++  }
++  const auto holds = [](const TopoDS_Shape& S, const TopoDS_Shape& X, const TopAbs_ShapeEnum T) {
++    for (TopExp_Explorer ex(S, T); ex.More(); ex.Next())
++    {
++      if (ex.Current().IsSame(X))
++      {
++        return true;
++      }
++    }
++    return false;
++  };
++  // The faces at the vertex: the two the rounding rolls on and Fv.
++  TopoDS_Face Fv;
++  int         nAt = 0;
++  for (NCollection_List<TopoDS_Shape>::Iterator it(VFMap(Vtx)); it.More(); it.Next())
++  {
++    bool seen = false;
++    for (NCollection_List<TopoDS_Shape>::Iterator jt(VFMap(Vtx)); jt.More(); jt.Next())
++    {
++      if (&jt.Value() == &it.Value())
++      {
++        break;
++      }
++      seen = seen || jt.Value().IsSame(it.Value());
++    }
++    if (seen)
++    {
++      continue;
++    }
++    nAt++;
++    if (!it.Value().IsSame(F[0]) && !it.Value().IsSame(F[1]))
++    {
++      Fv = TopoDS::Face(it.Value());
++    }
++  }
++  if (nAt != 3 || Fv.IsNull())
++  {
++    return false;
++  }
++  const auto facesOf = [&EFMap](const TopoDS_Edge& E, TopoDS_Face& G1, TopoDS_Face& G2) {
++    if (!EFMap.Contains(E))
++    {
++      return false;
++    }
++    for (NCollection_List<TopoDS_Shape>::Iterator it(EFMap(E)); it.More(); it.Next())
++    {
++      if (G1.IsNull())
++      {
++        G1 = TopoDS::Face(it.Value());
++      }
++      else if (!it.Value().IsSame(G1))
++      {
++        if (!G2.IsNull() && !G2.IsSame(it.Value()))
++        {
++          return false;
++        }
++        G2 = TopoDS::Face(it.Value());
++      }
++    }
++    return !G1.IsNull() && !G2.IsNull();
++  };
++  ChFiDS_CommonPoint* CV[2] = {&Fd->ChangeVertex(isfirst, 1), &Fd->ChangeVertex(isfirst, 2)};
++  if (!CV[0]->IsOnArc() || !CV[1]->IsOnArc())
++  {
++    return false;
++  }
++  int ka = -1;
++  for (int k = 0; k < 2 && ka < 0; k++)
++  {
++    TopoDS_Face G1, G2;
++    if (holds(CV[k]->Arc(), Vtx, TopAbs_VERTEX) && facesOf(CV[k]->Arc(), G1, G2)
++        && ((G1.IsSame(F[k]) && G2.IsSame(Fv)) || (G2.IsSame(F[k]) && G1.IsSame(Fv))))
++    {
++      ka = k;
++    }
++  }
++  if (ka < 0)
++  {
++    return why("no contact ends on the edge with the face at the end through the vertex");
++  }
++  const int         kb = 1 - ka;
++  const TopoDS_Edge Aa = CV[ka]->Arc();
++  const TopoDS_Edge Ab = CV[kb]->Arc();
++  TopoDS_Face       W, aG2;
++  if (holds(Ab, Vtx, TopAbs_VERTEX) || !facesOf(Ab, W, aG2))
++  {
++    return why("the other contact's arc runs through the vertex or has no two faces");
++  }
++  if (W.IsSame(F[kb]))
++  {
++    W = aG2;
++  }
++  else if (!aG2.IsSame(F[kb]))
++  {
++    return why("the other contact's arc is not on its face");
++  }
++  if (W.IsSame(Fv) || holds(W, Vtx, TopAbs_VERTEX))
++  {
++    return why("the face across the other contact's arc is at the vertex");
++  }
++  // U: Ab's vertex on Fv; Et: Fb's edge with Fv from Vtx to U.
++  TopoDS_Vertex aAb1, aAb2;
++  TopExp::Vertices(Ab, aAb1, aAb2);
++  TopoDS_Vertex U;
++  for (const TopoDS_Vertex& aX : {aAb1, aAb2})
++  {
++    if (!aX.IsNull() && holds(Fv, aX, TopAbs_VERTEX))
++    {
++      U = aX;
++    }
++  }
++  if (U.IsNull() || U.IsSame(Vtx))
++  {
++    return why("the other contact's arc does not run to a vertex of the face at the end");
++  }
++  TopoDS_Edge Et;
++  for (TopExp_Explorer ex(F[kb], TopAbs_EDGE); ex.More(); ex.Next())
++  {
++    const TopoDS_Edge& E = TopoDS::Edge(ex.Current());
++    if (holds(E, Vtx, TopAbs_VERTEX) && holds(E, U, TopAbs_VERTEX) && holds(Fv, E, TopAbs_EDGE))
++    {
++      Et = E;
++    }
++  }
++  if (Et.IsNull())
++  {
++    return why("no edge of the faces from the vertex to the arc's vertex");
++  }
++  // The blend's surface grown on every side (a copy; GeomLib keeps the
++  // parameters of the part it grows from): the cut by Fv runs past the end
++  // section, and Ab past the side of the contact on it.
++  const int                              Isurf = Fd->Surf();
++  const occ::handle<Geom_BSplineSurface> aBS   = occ::down_cast<Geom_BSplineSurface>(DStr.Surface(Isurf).Surface());
++  if (aBS.IsNull())
++  {
++    return why("the blend's surface is no B-spline");
++  }
++  gp_Pnt2d sQ[2];
++  for (int k = 0; k < 2; k++)
++  {
++    const ChFiDS_FaceInterference& FI = Fd->Interference(k + 1);
++    if (FI.PCurveOnSurf().IsNull())
++    {
++      return false;
++    }
++    sQ[k] = FI.PCurveOnSurf()->Value(FI.Parameter(isfirst));
++  }
++  const gp_Pnt aQ[2]   = {CV[0]->Point(), CV[1]->Point()};
++  const double aLength = 2. * aQ[0].Distance(aQ[1]);
++  if (aLength <= Precision::Confusion())
++  {
++    return false;
++  }
++  occ::handle<Geom_BoundedSurface> anExt = occ::down_cast<Geom_BoundedSurface>(aBS->Copy());
++  for (int iSide = 0; iSide < 4; iSide++)
++  {
++    const bool sideU = iSide < 2, sideAfter = (iSide % 2) == 1;
++    if ((sideU && aBS->IsUPeriodic()) || (!sideU && aBS->IsVPeriodic()))
++    {
++      continue;
++    }
++    try
++    {
++      OCC_CATCH_SIGNALS
++      GeomLib::ExtendSurfByLength(anExt, aLength, 1, sideU, sideAfter);
++    }
++    catch (Standard_Failure const&)
++    {
++      return why("the blend's surface does not grow");
++    }
++    if (anExt.IsNull())
++    {
++      return false;
++    }
++  }
++  for (int k = 0; k < 2; k++)
++  {
++    if (anExt->Value(sQ[k].X(), sQ[k].Y()).Distance(aQ[k]) > tol3d)
++    {
++      return why("the grown surface moved the end section");
++    }
++  }
++  // P: along Ab from the contact on it to U, where Ab passes from the
++  // blend's surface to Fv's (both distances alike there).
++  const occ::handle<Geom_Surface> aSv = BRep_Tool::Surface(Fv);
++  double                          af = 0., al = 0.;
++  const occ::handle<Geom_Curve>   aCb = BRep_Tool::Curve(Ab, af, al);
++  if (aCb.IsNull() || aSv.IsNull())
++  {
++    return false;
++  }
++  const double wQb = CV[kb]->ParameterOnArc();
++  const double wU  = BRep_Tool::Parameter(U, Ab);
++  const auto   distTo = [](const occ::handle<Geom_Surface>& S, const gp_Pnt& X) {
++    GeomAPI_ProjectPointOnSurf aProj(X, S);
++    return aProj.NbPoints() > 0 ? aProj.LowerDistance() : Precision::Infinite();
++  };
++  const int aN    = 64;
++  double    wP    = wQb, hBest = Precision::Infinite();
++  double    wLo   = wQb, wHi = wU;
++  for (int round = 0; round < 3; round++)
++  {
++    const double wA = wLo, wB = wHi;
++    for (int i = 0; i <= aN; i++)
++    {
++      const double w  = wA + (wB - wA) * i / aN;
++      const gp_Pnt X  = aCb->Value(w);
++      const double h  = std::max(distTo(anExt, X), distTo(aSv, X));
++      if (h < hBest)
++      {
++        hBest = h;
++        wP    = w;
++      }
++    }
++    // (The next round around the best point, within the arc's stretch.)
++    const double wMin = std::min(wQb, wU), wMax = std::max(wQb, wU);
++    const double step = std::abs(wB - wA) / aN;
++    wLo               = std::min(wMax, std::max(wMin, wP - (wB > wA ? step : -step)));
++    wHi               = std::min(wMax, std::max(wMin, wP + (wB > wA ? step : -step)));
++  }
++  // (Near U the faces are tangent to each other: Ab lies a few micrometres
++  // off the blend and off Fv, 2.3 at the fin's tips, well within MitCad's
++  // geometric tolerance of 0.01; the end's new edges and P carry that
++  // distance as their tolerance.)
++  const double aTolEnd = std::max(10. * tol3d, 5.e-3);
++  if (aTrace)
++  {
++    const gp_Pnt X = aCb->Value(wP);
++    std::fprintf(stderr,
++                 "fillet end along a tangent arc: P (%.6f %.6f %.6f), off the blend and the face at the end by "
++                 "%.3g, the arc from %.6f to %.6f (P at %.6f)\n",
++                 X.X(),
++                 X.Y(),
++                 X.Z(),
++                 hBest,
++                 wQb,
++                 wU,
++                 wP);
++  }
++  if (hBest > aTolEnd || std::abs(wP - wQb) <= Precision::PConfusion() || std::abs(wP - wU) <= Precision::PConfusion())
++  {
++    return why("the arc does not pass from the blend to the face at the end within the tolerance");
++  }
++  // Ab from the contact to P within the tolerance of the blend, from P to U
++  // within that of Fv.
++  double aDevB = 0., aDevG = 0.;
++  for (int i = 0; i <= 16; i++)
++  {
++    aDevB = std::max(aDevB, distTo(anExt, aCb->Value(wQb + (wP - wQb) * i / 16.)));
++    aDevG = std::max(aDevG, distTo(aSv, aCb->Value(wP + (wU - wP) * i / 16.)));
++  }
++  if (aTrace)
++  {
++    std::fprintf(stderr, "fillet end along a tangent arc: the arc off the blend by %.3g, off the face at the end by %.3g\n", aDevB, aDevG);
++  }
++  if (aDevB > aTolEnd || aDevG > aTolEnd)
++  {
++    return why("the arc leaves the blend or the face at the end");
++  }
++  const gp_Pnt P    = aCb->Value(wP);
++  const double tolP = std::max(tol3d, 1.5 * std::max(hBest, std::max(aDevB, aDevG)));
++  // The cut by Fv's surface from the contact on Aa to P.
++  double                    aaf = 0., aal = 0.;
++  const TopoDS_Face         FvF = TopoDS::Face(Fv.Oriented(TopAbs_FORWARD));
++  const occ::handle<Geom2d_Curve> aPcAa = BRep_Tool::CurveOnSurface(Aa, FvF, aaf, aal);
++  if (aPcAa.IsNull())
++  {
++    return false;
++  }
++  const gp_Pnt2d gQa = aPcAa->Value(CV[ka]->ParameterOnArc());
++  GeomAPI_ProjectPointOnSurf aProjV(P, aSv);
++  GeomAPI_ProjectPointOnSurf aProjS(P, anExt);
++  if (aProjV.NbPoints() == 0 || aProjS.NbPoints() == 0)
++  {
++    return false;
++  }
++  double gu = 0., gv = 0., su = 0., sv = 0.;
++  aProjV.LowerDistanceParameters(gu, gv);
++  aProjS.LowerDistanceParameters(su, sv);
++  if (aSv->IsUPeriodic())
++  {
++    gu = ElCLib::InPeriod(gu, gQa.X() - 0.5 * aSv->UPeriod(), gQa.X() + 0.5 * aSv->UPeriod());
++  }
++  if (aSv->IsVPeriodic())
++  {
++    gv = ElCLib::InPeriod(gv, gQa.Y() - 0.5 * aSv->VPeriod(), gQa.Y() + 0.5 * aSv->VPeriod());
++  }
++  const gp_Pnt2d gP(gu, gv), sP(su, sv);
++  occ::handle<Geom_Curve>   aCA;
++  occ::handle<Geom2d_Curve> aPcSA, aPcGA;
++  double                    aTolA = tol3d;
++  {
++    occ::handle<BRepAdaptor_Surface> HBg = new BRepAdaptor_Surface(FvF);
++    double                           gu1 = 0., gu2 = 0., gv1 = 0., gv2 = 0.;
++    ChFi3d_Boite(gQa, gP, gu1, gu2, gv1, gv2);
++    ChFi3d_BoundFac(*HBg, gu1, gu2, gv1, gv2);
++    double eu1 = 0., eu2 = 0., ev1 = 0., ev2 = 0.;
++    anExt->Bounds(eu1, eu2, ev1, ev2);
++    occ::handle<GeomAdaptor_Surface> HSs = new GeomAdaptor_Surface(anExt, eu1, eu2, ev1, ev2);
++    NCollection_Array1<double>       Pd(1, 4), Pf(1, 4);
++    Pd(1) = sQ[ka].X();
++    Pd(2) = sQ[ka].Y();
++    Pd(3) = gQa.X();
++    Pd(4) = gQa.Y();
++    Pf(1) = sP.X();
++    Pf(2) = sP.Y();
++    Pf(3) = gP.X();
++    Pf(4) = gP.Y();
++    try
++    {
++      OCC_CATCH_SIGNALS
++      if (!ChFi3d_ComputeCurves(HSs, HBg, Pd, Pf, aCA, aPcSA, aPcGA, tol3d, tol2d, aTolA))
++      {
++        return why("no cut by the face at the end");
++      }
++    }
++    catch (Standard_Failure const&)
++    {
++      return why("the cut by the face at the end raised");
++    }
++  }
++  if (aCA.IsNull() || aCA->Value(aCA->FirstParameter()).Distance(aQ[ka]) > aCA->Value(aCA->LastParameter()).Distance(aQ[ka]))
++  {
++    return why("the cut by the face at the end runs the other way");
++  }
++  // The arc's pieces: from P to the contact (the blend's end there, on W)
++  // and from P to U (Fv's new edge with W), each on the arc's curve.
++  const TopoDS_Face               WF    = TopoDS::Face(W.Oriented(TopAbs_FORWARD));
++  double                          pbf = 0., pbl = 0.;
++  const occ::handle<Geom2d_Curve> aPcAbW = BRep_Tool::CurveOnSurface(Ab, WF, pbf, pbl);
++  if (aPcAbW.IsNull())
++  {
++    return false;
++  }
++  const occ::handle<Geom_TrimmedCurve> aCB = new Geom_TrimmedCurve(aCb, std::min(wP, wQb), std::max(wP, wQb));
++  const occ::handle<Geom_TrimmedCurve> aCG = new Geom_TrimmedCurve(aCb, std::min(wP, wU), std::max(wP, wU));
++  // (A piece's 2d curve on a surface it lies on within the tolerance: its
++  // points projected, interpolated at the piece's own parameters, each in
++  // the period of the one before.)
++  const auto pcurveOn = [&](const occ::handle<Geom_TrimmedCurve>& C, const occ::handle<Geom_Surface>& S, const gp_Pnt2d& theNear) {
++    occ::handle<Geom2d_Curve>                aRes;
++    const int                                aNb = 17;
++    occ::handle<NCollection_HArray1<gp_Pnt2d>> aUV = new NCollection_HArray1<gp_Pnt2d>(1, aNb);
++    occ::handle<NCollection_HArray1<double>>   aT  = new NCollection_HArray1<double>(1, aNb);
++    gp_Pnt2d                                   aPrev = theNear;
++    for (int i = 0; i < aNb; i++)
++    {
++      const double t = C->FirstParameter() + (C->LastParameter() - C->FirstParameter()) * i / (aNb - 1);
++      GeomAPI_ProjectPointOnSurf aPr(C->Value(t), S);
++      if (aPr.NbPoints() == 0 || aPr.LowerDistance() > aTolEnd)
++      {
++        return aRes;
++      }
++      double u = 0., v = 0.;
++      aPr.LowerDistanceParameters(u, v);
++      if (S->IsUPeriodic())
++      {
++        u = ElCLib::InPeriod(u, aPrev.X() - 0.5 * S->UPeriod(), aPrev.X() + 0.5 * S->UPeriod());
++      }
++      if (S->IsVPeriodic())
++      {
++        v = ElCLib::InPeriod(v, aPrev.Y() - 0.5 * S->VPeriod(), aPrev.Y() + 0.5 * S->VPeriod());
++      }
++      aPrev = gp_Pnt2d(u, v);
++      aUV->SetValue(i + 1, aPrev);
++      aT->SetValue(i + 1, t);
++    }
++    Geom2dAPI_Interpolate anI(aUV, aT, false, Precision::PConfusion());
++    anI.Perform();
++    if (anI.IsDone())
++    {
++      aRes = anI.Curve();
++    }
++    return aRes;
++  };
++  occ::handle<Geom2d_Curve> aPcSB = pcurveOn(aCB, anExt, sP);
++  occ::handle<Geom2d_Curve> aPcGG = pcurveOn(aCG, aSv, gP);
++  if (aPcSB.IsNull() || aPcGG.IsNull())
++  {
++    return why("the arc's pieces do not project");
++  }
++  {
++    // (On a periodic face, the piece's 2d curve in the period of U's point.)
++    const gp_Pnt2d aUuv = BRep_Tool::Parameters(U, FvF);
++    const gp_Vec2d aShift(aPcGG->Value(wU), aUuv);
++    if (aShift.Magnitude() > Precision::PConfusion())
++    {
++      aPcGG = occ::down_cast<Geom2d_Curve>(aPcGG->Translated(aShift));
++    }
++  }
++  // Orientations, in the faces taken FORWARD: Fv's wire goes on from Aa at
++  // the contact into the cut and from it into Fv's new edge to U, in the
++  // direction Aa had towards the vertex; W's wire runs along the arc's
++  // pieces as along the arc.
++  bool aaLeaves = false;
++  {
++    bool found = false;
++    for (TopExp_Explorer ex(FvF, TopAbs_EDGE); ex.More() && !found; ex.Next())
++    {
++      if (ex.Current().IsSame(Aa))
++      {
++        TopoDS_Vertex v1, v2;
++        TopExp::Vertices(TopoDS::Edge(ex.Current().Oriented(TopAbs_FORWARD)), v1, v2);
++        aaLeaves = (ex.Current().Orientation() == TopAbs_FORWARD) == v1.IsSame(Vtx);
++        found    = true;
++      }
++    }
++    if (!found)
++    {
++      return false;
++    }
++  }
++  TopAbs_Orientation abInW = TopAbs_FORWARD;
++  {
++    bool found = false;
++    for (TopExp_Explorer ex(WF, TopAbs_EDGE); ex.More() && !found; ex.Next())
++    {
++      if (ex.Current().IsSame(Ab))
++      {
++        abInW = ex.Current().Orientation();
++        found = true;
++      }
++    }
++    if (!found || (abInW != TopAbs_FORWARD && abInW != TopAbs_REVERSED))
++    {
++      return false;
++    }
++  }
++  const bool               gFirstIsP = wP < wU;
++  const bool               bFirstIsP = wP < wQb;
++  const TopAbs_Orientation etA_G     = aaLeaves ? TopAbs_REVERSED : TopAbs_FORWARD;
++  const TopAbs_Orientation etG_F     = (!aaLeaves == gFirstIsP) ? TopAbs_FORWARD : TopAbs_REVERSED;
++  const TopAbs_Orientation etB_W     = abInW;
++  const TopAbs_Orientation etG_W     = abInW;
++  const TopAbs_Orientation etA_S =
++    TopAbs::Reverse(TopAbs::Compose(TopAbs::Compose(etA_G, Fv.Orientation()), Fd->Orientation()));
++  const TopAbs_Orientation etB_S =
++    TopAbs::Reverse(TopAbs::Compose(TopAbs::Compose(etB_W, W.Orientation()), Fd->Orientation()));
++  if (aTrace)
++  {
++    std::fprintf(stderr,
++                 "fillet end along a tangent arc: cut on the face at the end %d on the blend %d; the arc's piece on its "
++                 "face %d on the blend %d; the new edge on the face at the end %d on the arc's face %d (faces %d %d)\n",
++                 (int)etA_G,
++                 (int)etA_S,
++                 (int)etB_W,
++                 (int)etB_S,
++                 (int)etG_F,
++                 (int)etG_W,
++                 (int)Fv.Orientation(),
++                 (int)W.Orientation());
++  }
++
++  if (aTrace)
++  {
++    for (int k = 0; k < 2; k++)
++    {
++      double ef = 0., el = 0.;
++      const occ::handle<Geom_Curve> aCk = BRep_Tool::Curve(CV[k]->Arc(), ef, el);
++      std::fprintf(stderr,
++                   "fillet end along a tangent arc: contact %d tolerance %.3g, its section point on the grown surface off by %.3g, "
++                   "off its arc's point %.3g, off its face %.3g, off the face at the end %.3g\n",
++                   k,
++                   CV[k]->Tolerance(),
++                   anExt->Value(sQ[k].X(), sQ[k].Y()).Distance(aQ[k]),
++                   aCk.IsNull() ? -1. : aCk->Value(CV[k]->ParameterOnArc()).Distance(aQ[k]),
++                   distTo(BRep_Tool::Surface(F[k]), aQ[k]),
++                   distTo(aSv, aQ[k]));
++    }
++    const gp_Pnt2d aA0 = aPcSA->Value(aCA->FirstParameter()), aA1 = aPcSA->Value(aCA->LastParameter());
++    const gp_Pnt2d aG0 = aPcGA->Value(aCA->FirstParameter()), aG1 = aPcGA->Value(aCA->LastParameter());
++    std::fprintf(stderr,
++                 "fillet end along a tangent arc: the cut's ends off on the blend %.3g %.3g, on the face %.3g %.3g; tolerance %.3g\n",
++                 anExt->Value(aA0.X(), aA0.Y()).Distance(aCA->Value(aCA->FirstParameter())),
++                 anExt->Value(aA1.X(), aA1.Y()).Distance(aCA->Value(aCA->LastParameter())),
++                 aSv->Value(aG0.X(), aG0.Y()).Distance(aCA->Value(aCA->FirstParameter())),
++                 aSv->Value(aG1.X(), aG1.Y()).Distance(aCA->Value(aCA->LastParameter())),
++                 aTolA);
++  }
++  // Into the data structure. (A contact's tolerance what its point needs:
++  // the walk can leave one much larger, 0.95 at the fin's tips, where the
++  // point lies on its arc, its face and the blend within 1e-7.)
++  for (int k = 0; k < 2; k++)
++  {
++    double                        ef = 0., el = 0.;
++    const occ::handle<Geom_Curve> aCk = BRep_Tool::Curve(CV[k]->Arc(), ef, el);
++    if (aCk.IsNull())
++    {
++      return false;
++    }
++    const double aNeed = std::max({anExt->Value(sQ[k].X(), sQ[k].Y()).Distance(aQ[k]),
++                                   aCk->Value(CV[k]->ParameterOnArc()).Distance(aQ[k]),
++                                   distTo(BRep_Tool::Surface(F[k]), aQ[k])});
++    if (aNeed > aTolEnd)
++    {
++      return why("a contact's point lies off its arc, its face or the blend");
++    }
++    const double aTolK = std::max(tol3d, 2. * aNeed);
++    if (aTolK < CV[k]->Tolerance() && !CV[k]->IsVertex() && !CV[k]->IsOnSeamArc())
++    {
++      // (ChFiDS_CommonPoint's tolerance only grows: the point made again.)
++      const ChFiDS_CommonPoint anOld = *CV[k];
++      CV[k]->Reset();
++      CV[k]->SetPoint(anOld.Point());
++      if (anOld.HasVector())
++      {
++        CV[k]->SetVector(anOld.Vector());
++      }
++      CV[k]->SetParameter(anOld.Parameter());
++      CV[k]->SetArc(aTolK, anOld.Arc(), anOld.ParameterOnArc(), anOld.TransitionOnArc());
++    }
++  }
++  DStr.ChangeSurface(Isurf) = TopOpeBRepDS_Surface(anExt, DStr.Surface(Isurf).Tolerance());
++  theStripe->SetIndexPoint(ChFi3d_IndexPointInDS(Fd->Vertex(isfirst, 1), DStr), isfirst, 1);
++  theStripe->SetIndexPoint(ChFi3d_IndexPointInDS(Fd->Vertex(isfirst, 2), DStr), isfirst, 2);
++  theStripe->InDS(isfirst);
++  const int  iQa   = theStripe->IndexPoint(isfirst, ka + 1);
++  const int  iQb   = theStripe->IndexPoint(isfirst, kb + 1);
++  const bool isVa  = Fd->Vertex(isfirst, ka + 1).IsVertex();
++  const bool isVb  = Fd->Vertex(isfirst, kb + 1).IsVertex();
++  const int  iP    = DStr.AddPoint(TopOpeBRepDS_Point(P, tolP));
++  if (aTrace)
++  {
++    std::fprintf(stderr,
++                 "fillet end along a tangent arc: points %d %d (vertex %d %d) tolerances %.3g %.3g, contacts %.3g %.3g\n",
++                 iQa,
++                 iQb,
++                 (int)isVa,
++                 (int)isVb,
++                 isVa ? -1. : DStr.Point(iQa).Tolerance(),
++                 isVb ? -1. : DStr.Point(iQb).Tolerance(),
++                 CV[ka]->Tolerance(),
++                 CV[kb]->Tolerance());
++  }
++  const int  IFv   = DStr.AddShape(Fv);
++  const int  IW    = DStr.AddShape(W);
++  // The cut on Fv: from the contact on Aa to P.
++  {
++    const int Ic = DStr.AddCurve(TopOpeBRepDS_Curve(aCA, std::max(aTolA, tolP)));
++    DStr.ChangeCurveInterferences(Ic).Append(ChFi3d_FilPointInDS(TopAbs_FORWARD, Ic, iQa, aCA->FirstParameter(), isVa));
++    DStr.ChangeCurveInterferences(Ic).Append(ChFi3d_FilPointInDS(TopAbs_REVERSED, Ic, iP, aCA->LastParameter()));
++    DStr.ChangeShapeInterferences(IFv).Append(ChFi3d_FilCurveInDS(Ic, IFv, aPcGA, etA_G));
++    DStr.ChangeSurfaceInterferences(Isurf).Append(ChFi3d_FilCurveInDS(Ic, Isurf, aPcSA, etA_S));
++  }
++  // The blend's end along the arc: between P and the contact on Ab, on W.
++  {
++    const int Ic = DStr.AddCurve(TopOpeBRepDS_Curve(aCB, tolP));
++    DStr.ChangeCurveInterferences(Ic).Append(
++      bFirstIsP ? ChFi3d_FilPointInDS(TopAbs_FORWARD, Ic, iP, aCB->FirstParameter())
++                : ChFi3d_FilPointInDS(TopAbs_FORWARD, Ic, iQb, aCB->FirstParameter(), isVb));
++    DStr.ChangeCurveInterferences(Ic).Append(
++      bFirstIsP ? ChFi3d_FilPointInDS(TopAbs_REVERSED, Ic, iQb, aCB->LastParameter(), isVb)
++                : ChFi3d_FilPointInDS(TopAbs_REVERSED, Ic, iP, aCB->LastParameter()));
++    DStr.ChangeShapeInterferences(IW).Append(ChFi3d_FilCurveInDS(Ic, IW, aPcAbW, etB_W));
++    DStr.ChangeSurfaceInterferences(Isurf).Append(ChFi3d_FilCurveInDS(Ic, Isurf, aPcSB, etB_S));
++  }
++  // Fv's new edge with W: from P to U along the arc.
++  {
++    const int Ic = DStr.AddCurve(TopOpeBRepDS_Curve(aCG, tolP));
++    const int iU = DStr.AddShape(U);
++    DStr.ChangeCurveInterferences(Ic).Append(
++      gFirstIsP ? ChFi3d_FilPointInDS(TopAbs_FORWARD, Ic, iP, aCG->FirstParameter())
++                : ChFi3d_FilPointInDS(TopAbs_FORWARD, Ic, iU, aCG->FirstParameter(), true));
++    DStr.ChangeCurveInterferences(Ic).Append(
++      gFirstIsP ? ChFi3d_FilPointInDS(TopAbs_REVERSED, Ic, iU, aCG->LastParameter(), true)
++                : ChFi3d_FilPointInDS(TopAbs_REVERSED, Ic, iP, aCG->LastParameter()));
++    DStr.ChangeShapeInterferences(IFv).Append(ChFi3d_FilCurveInDS(Ic, IFv, aPcGG, etG_F));
++    DStr.ChangeShapeInterferences(IW).Append(ChFi3d_FilCurveInDS(Ic, IW, aPcAbW, etG_W));
++  }
++  // Et goes, cut at its vertices; so does the arc from its contact to U,
++  // which the two pieces above replace.
++  for (const TopoDS_Edge& aDrop : {Et, Ab})
++  {
++    TopoDS_Edge E = aDrop;
++    E.Orientation(TopAbs_FORWARD);
++    const int IE = DStr.AddShape(E);
++    for (TopExp_Explorer exv(E, TopAbs_VERTEX); exv.More(); exv.Next())
++    {
++      const TopoDS_Vertex& aV = TopoDS::Vertex(exv.Current());
++      if (aDrop.IsSame(Ab) && !aV.IsSame(U))
++      {
++        continue;
++      }
++      const int IV  = DStr.AddShape(aV);
++      bool      has = false;
++      for (NCollection_List<occ::handle<TopOpeBRepDS_Interference>>::Iterator itI(DStr.ShapeInterferences(IE));
++           itI.More() && !has;
++           itI.Next())
++      {
++        has = itI.Value()->GeometryType() == TopOpeBRepDS_VERTEX && itI.Value()->Geometry() == IV;
++      }
++      if (!has)
++      {
++        DStr.ChangeShapeInterferences(IE).Append(
++          ChFi3d_FilVertexInDS(TopAbs::Reverse(aV.Orientation()), IE, IV, BRep_Tool::Parameter(aV, E)));
++      }
++    }
++  }
++  return true;
++}
++
+ //=======================================================================
+ // function : ChFi3d_Segment2d
+ // purpose  : The straight 2d curve from P0 to P1 with the parameters of a
+@@ -14724,6 +15379,14 @@ void ChFi3d_Builder::PerformOneCorner(const int Index, const bool thePrepareOnSa
+       // up to it, mitcad#2713.)
+       return;
+     }
++    if (!inters && !isRolledEnd && !isRolledPast && !isSliverEnd && aRideSide == 0
++        && ChFi3d_EndAlongTangentArc(DStr, stripe, Fd, isfirst, Vtx, myEFMap, myVFMap, tolapp3d, tol2d))
++    {
++      // (The rounding cut by the face at the end and ended along the arc
++      // its other contact ends on, the face at the end grown up to both,
++      // mitcad#3375.)
++      return;
++    }
+     if (!inters)
+     {
+       PerformIntersectionAtEnd(Index);

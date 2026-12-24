@@ -17,7 +17,7 @@ use mitcad_model::file::{DRAFTING_DIR, PROJECT_MARKER, brep_path, chunk_path};
 use serde::Serialize;
 
 use crate::tree::{brep_sha256, chunk_sha256};
-use crate::{Identity, MITCAD_VERSION, ProjectRepo, VcsError, chain, io_error, is_design_file};
+use crate::{Identity, ProjectRepo, VcsError, chain, io_error, is_design_file, mitcad_version};
 
 /// How often a commit is tried: another commit may move the branch
 /// between building the tree and moving the branch, or hold its lock.
@@ -852,8 +852,10 @@ fn full_message(message: &str, paths: &[String], renames: &[(String, String)]) -
     } else {
         message.to_owned()
     };
-    let mut message =
-        format!("{message}\n\nMitcad-Version: {MITCAD_VERSION}\nMitcad-Format: {DESIGN_FORMAT}\n");
+    let mut message = format!(
+        "{message}\n\nMitcad-Version: {}\nMitcad-Format: {DESIGN_FORMAT}\n",
+        mitcad_version()
+    );
     for (from, to) in renames {
         // JSON keeps filenames containing newlines or quotes in one trailer.
         let pair = serde_json::to_string(&[from, to]).expect("two paths serialize");

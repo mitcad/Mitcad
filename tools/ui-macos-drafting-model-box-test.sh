@@ -22,7 +22,7 @@ UI_TIMEOUT=300
 export MITCAD_TEST_WORK=$UI_OUT/files
 mkdir -p "$MITCAD_TEST_WORK"
 "$cli" run "$here/ui-scripts/drafting-model-box.json" --save "$MITCAD_TEST_WORK/box.mitcad" || exit 1
-MITCAD_TEST_INPUT=$here/ui-scripts/drafting-model-box.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$here/ui-scripts/drafting-model-box.mitcad-ui \
   ui_run_app drafting-model-box --ui=qt --no-recovery --no-mcp --open "$MITCAD_TEST_WORK/box.mitcad"
 ui_expect_log 'Drawing tool Rectangle runs rectangle in the model space' "the ribbon's Rectangle ran on the Model tab"
 ui_expect_log '"undo":"Rectangle in the model space of ' 'the rectangle drawn by clicks'

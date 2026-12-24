@@ -3,6 +3,7 @@
 # check-all sources: app/drawings app/framework/TestDriver.cpp app/framework/TestDriverModel.cpp tools/cli
 # check-all sources: core/model-api/src/drafting_layers.rs core/drafting/src/layers.rs core/drafting/src/properties.rs
 # check-all sources: core/model/src/drawing tools/ui-scripts/drafting-layers.mitcad-ui tools/ui-scripts/drafting-layers.json
+# check-all sources: app/MainWindow.cpp app/framework/MessageLog.cpp app/browser/DocumentHost.hpp
 # The 2D drafting layers and the Properties palette (mitcad#4743) through
 # the real UI, the shared input script tools/ui-scripts/drafting-layers.mitcad-ui
 # (also run by tools/ui-windows-drafting-layers-test.ps1 and
@@ -24,7 +25,7 @@ mkdir -p "$root/build"
 work=$(mktemp -d "$root/build/ui-drafting-layers.XXXXXX")
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 "$cli" run "$here/ui-scripts/drafting-layers.json" --save "$work/drafting.mitcad" || exit 1
-export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=100
+export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/drafting-layers.mitcad-ui
 ui_start_display
 ui_start_app --ui=qt --no-mcp --open "$work/drafting.mitcad"

@@ -1,0 +1,816 @@
+// SPDX-License-Identifier: MIT
+//! Aerodynamics studies without a kernel (mitcad#6073): the file form, the
+//! checks and the keys; a modelled glider's triangles read, balanced,
+//! calculated and kept in the results folder; the values typed over the
+//! ones read; and the document's side with the mock kernel, whose bodies
+//! are no aircraft.
+
+use mitcad_aero::{Control, ControlKind, Role};
+use mitcad_airfoil::Outline;
+use mitcad_vec3::{self as v3, Vec3};
+use serde_json::json;
+
+use super::aerodynamics::*;
+use super::cache::ResultsFolder;
+use super::*;
+use crate::Document;
+use crate::analysis::PhysicalProperties;
+use crate::document::{AircraftSkin, PreparedAerodynamics};
+use crate::testing::{MockKernel, unique_temp_dir};
+use crate::transform::Transform;
+
+/// The aerodynamics crate's own modelled wings.
+#[path = "../../../aero/tests/aero/loft.rs"]
+#[allow(dead_code)]
+mod modelled;
+
+use modelled::{Rib, loft, rib};
+
+/// A glider of 1.6 m: a wing in two halves, a tailplane with its elevator
+/// as a body behind a gap, a fin, and a box as its battery. In the
+/// design it flies along -x, its middle at y = 50.
+pub(super) fn glider() -> SimulationStudy {
+    serde_json::from_value(json!({
+        "name": "Aerodynamics1", "kind": "aerodynamics",
+        "bodies": [{"body": "F1.b0"}, {"body": "F2.b0"}, {"body": "F3.b0"},
+                   {"body": "F4.b0"}, {"body": "F5.b0"}, {"body": "F6.b0"}],
+        "aerodynamics": {
+            "surfaces": [
+                {"name": "Wing", "role": "wing", "bodies": [{"body": "F1.b0"}, {"body": "F2.b0"}]},
+                {"name": "Tailplane", "role": "tailplane", "bodies": [{"body": "F3.b0"}]},
+                {"name": "Fin", "role": "fin", "bodies": [{"body": "F5.b0"}]}
+            ],
+            "controls": [
+                {"name": "Elevator", "kind": "elevator", "surface": "Tailplane",
+                 "bodies": [{"body": "F4.b0"}]},
+                {"name": "Ailerons", "kind": "aileron", "surface": "Wing",
+                 "from": 0.55, "to": 0.95, "hinge": 0.75}
+            ]
+        }
+    }))
+    .unwrap()
+}
+
+/// The same study with every section by one source.
+fn all_by(source: Source, mut study: SimulationStudy) -> SimulationStudy {
+    for surface in &mut study.aerodynamics.surfaces {
+        surface.section_source = Some(source);
+    }
+    study
+}
+
+/// All by the estimate, whose curves are smooth: for what holds whatever
+/// the sections are.
+pub(super) fn estimated(study: SimulationStudy) -> SimulationStudy {
+    all_by(Source::Estimate, study)
+}
+
+fn weight(mass: f64, center: Vec3, moment: f64) -> Option<PhysicalProperties> {
+    Some(PhysicalProperties {
+        volume: 1.0,
+        area: 1.0,
+        mass,
+        center_of_mass: center,
+        inertia: [[moment, 0.0, 0.0], [0.0, moment, 0.0], [0.0, 0.0, moment]],
+        principal_moments: [moment; 3],
+        principal_axes: GLOBAL_AXES,
+    })
+}
+
+/// The bodies of [`glider`].
+pub(super) fn bodies() -> Vec<AircraftBody> {
+    let wing = Outline::naca4(0.04, 0.4, 0.10);
+    let thin = Outline::naca4(0.0, 0.4, 0.09);
+    let rise = 5.0_f64.to_radians();
+    let ribs = [
+        rib([0.0, 0.0, 0.0], 200.0, 2.0),
+        rib([0.0, 400.0, 400.0 * rise.tan()], 200.0, 2.0),
+        rib([30.0, 800.0, 800.0 * rise.tan()], 140.0, 2.0),
+    ];
+    let right = loft(&wing, &ribs, rise, false);
+    let left = modelled::mirrored(&right);
+    let piece = |from: f64, to: f64| {
+        let ribs = [-250.0, 250.0].map(|y| Rib {
+            from,
+            to,
+            ..rib([650.0, y, 20.0], 100.0, 0.0)
+        });
+        loft(&thin, &ribs, 0.0, false)
+    };
+    let fin = [
+        rib([630.0, 0.0, 20.0], 130.0, 0.0),
+        rib([690.0, 0.0, 200.0], 80.0, 0.0),
+    ];
+    let fin = loft(&thin, &fin, 0.0, true);
+    let body = |name: &str, solid, properties| AircraftBody {
+        name: name.to_owned(),
+        solid,
+        properties,
+        has_material: true,
+    };
+    let mut all = vec![
+        body("Left", left, weight(0.12, [85.0, -370.0, 32.0], 6000.0)),
+        body("Right", right, weight(0.12, [85.0, 370.0, 32.0], 6000.0)),
+        body(
+            "Tail",
+            piece(0.0, 0.69),
+            weight(0.02, [685.0, 0.0, 20.0], 400.0),
+        ),
+        body(
+            "Elevator",
+            piece(0.71, 1.0),
+            weight(0.01, [735.0, 0.0, 20.0], 200.0),
+        ),
+        body("Fin", fin, weight(0.01, [710.0, 0.0, 90.0], 30.0)),
+        body(
+            "Battery",
+            Default::default(),
+            weight(0.32, [-10.0, 0.0, 0.0], 100.0),
+        ),
+    ];
+    for body in &mut all {
+        for p in &mut body.solid.points {
+            p[1] += 50.0;
+        }
+        if let Some(p) = &mut body.properties {
+            p.center_of_mass[1] += 50.0;
+        }
+    }
+    all
+}
+
+fn read(study: &SimulationStudy) -> ReadAircraft {
+    read_aircraft(study, &bodies(), &Control::none()).expect("an aircraft")
+}
+
+fn solved(study: &SimulationStudy) -> AerodynamicsResults {
+    let aircraft = read(study);
+    let balance = balance(study, &bodies(), &aircraft.frame, 1.6);
+    solve_aerodynamics(
+        &study.aerodynamics,
+        "0a1b".to_owned(),
+        &aircraft,
+        &balance,
+        &Control::none(),
+    )
+    .expect("solved")
+    .0
+}
+
+#[test]
+fn the_file_form_keeps_what_is_set() {
+    let study = glider();
+    study.check().unwrap();
+    assert_eq!(study.aerodynamics.temperature, 15.0);
+    let written = serde_json::to_value(&study).unwrap();
+    let kept = &written["aerodynamics"];
+    assert_eq!(kept["surfaces"][0]["role"], "wing");
+    assert_eq!(kept["controls"][1]["hinge"], 0.75);
+    assert!(kept.get("mass").is_none() && kept.get("speed").is_none());
+    // The usual wanted margin is not written, as in older files.
+    assert_eq!(study.aerodynamics.target_margin, 0.1);
+    assert!(kept.get("target_margin").is_none());
+    // Nor is the usual source of the sections' data: the trained model for
+    // the wing, the estimate for the tailplane and the fin.
+    let by: Vec<SectionsBy> = study
+        .aerodynamics
+        .surfaces
+        .iter()
+        .map(StudySurface::sections_by)
+        .collect();
+    let [model, estimate] = [SectionsBy::Model, SectionsBy::Estimate];
+    assert_eq!(by, [model, estimate, estimate]);
+    assert!(kept["surfaces"][0].get("section_source").is_none());
+    let named = serde_json::to_value(estimated(glider())).unwrap();
+    let surface = &named["aerodynamics"]["surfaces"][2];
+    assert_eq!(surface["section_source"], "estimate");
+    assert_eq!(
+        serde_json::from_value::<SimulationStudy>(named).unwrap(),
+        estimated(glider())
+    );
+    assert_eq!(
+        serde_json::from_value::<SimulationStudy>(written).unwrap(),
+        study
+    );
+    // A study of another kind is written as before.
+    let other = serde_json::to_value(super::tests::study()).unwrap();
+    assert!(other.get("aerodynamics").is_none());
+}
+
+#[test]
+fn checks_refuse_in_words() {
+    let refused = |change: &dyn Fn(&mut StudyAerodynamics)| {
+        let mut study = glider();
+        change(&mut study.aerodynamics);
+        study.check().unwrap_err()
+    };
+    let told = |change: &dyn Fn(&mut StudyAerodynamics), wanted: &str| {
+        assert_eq!(refused(change), format!("Aerodynamics1: {wanted}"));
+    };
+    told(
+        &|a| a.fuselage = a.surfaces[0].bodies.clone(),
+        "the fuselage: body F1.b0 is already another part of the aircraft",
+    );
+    told(
+        &|a| a.fuselage = serde_json::from_value(json!([{"body": "F9.b0"}])).unwrap(),
+        "the fuselage: body F9.b0: its body is not one of the study's bodies",
+    );
+    told(
+        &|a| a.surfaces[1].name = "Wing".to_owned(),
+        "Wing is listed more than once",
+    );
+    told(
+        &|a| a.controls[1].surface = "Canard".to_owned(),
+        "Ailerons: there is no surface Canard",
+    );
+    told(
+        &|a| a.controls[1].hinge = None,
+        "Ailerons: it needs a body, or its two ends and its hinge",
+    );
+    told(
+        &|a| a.controls[1].to = Some(0.5),
+        "Ailerons: it must end farther out than it begins",
+    );
+    told(
+        &|a| a.controls[0].kind = ControlKind::Rudder,
+        "Elevator: a rudder is on a fin",
+    );
+    told(
+        &|a| a.speed = Some(150.0),
+        "the speed must be above 0 and at most 100 m/s",
+    );
+    told(
+        &|a| a.target_margin = 0.6,
+        "the wanted stability margin must be from 0 to 0.5 of the mean chord",
+    );
+    told(
+        &|a| a.up = Some([0.0; 3]),
+        "the direction up must not be zero",
+    );
+    told(
+        &|a| {
+            a.mass = Some(0.1);
+            a.added_masses = vec![AddedMass {
+                name: "Battery".to_owned(),
+                mass: 0.2,
+                at: [0.0; 3],
+            }];
+        },
+        "the added masses weigh 0.2 kg, more than the whole aircraft's 0.1 kg",
+    );
+    let row = |angle: f64, lift: f64| StudySectionRow {
+        reynolds: 1e5,
+        angle,
+        lift,
+        drag: 0.02,
+        moment: 0.0,
+    };
+    assert!(
+        refused(&|a| a.surfaces[0].section = vec![row(0.0, 0.2)])
+            .starts_with("Aerodynamics1: Wing: its section's table: "),
+    );
+    let mut plain = super::tests::study();
+    plain.aerodynamics.speed = Some(10.0);
+    assert_eq!(
+        plain.check().unwrap_err(),
+        "Bracket: only an aerodynamics study takes an aircraft's surfaces, flight and mass"
+    );
+    // Kept, but not to be solved yet.
+    let mut empty = glider();
+    empty.aerodynamics.controls.clear();
+    empty.aerodynamics.surfaces.remove(0);
+    empty.aerodynamics.surfaces[0].bodies.clear();
+    empty.check().unwrap();
+    assert_eq!(
+        empty.aerodynamics.problems(),
+        ["no wing is chosen", "Tailplane has no body"]
+    );
+}
+
+#[test]
+fn the_keys_follow_what_changes_the_results() {
+    let values = glider().aerodynamics;
+    let body = KeyedBody {
+        version: 7,
+        placement: Transform::IDENTITY,
+        density: 1.24,
+        has_material: true,
+    };
+    let (key, read) = (
+        aerodynamics_key(&values, &[body]),
+        surfaces_key(&values, &[body]),
+    );
+    assert_eq!(key.len(), 32);
+    let heavier = KeyedBody {
+        density: 2.7,
+        ..body
+    };
+    assert_ne!(aerodynamics_key(&values, &[heavier]), key);
+    // The outside stays.
+    assert_eq!(surfaces_key(&values, &[heavier]), read);
+    let mut faster = values.clone();
+    faster.speed = Some(12.0);
+    assert_ne!(aerodynamics_key(&faster, &[body]), key);
+    let other = all_by(Source::Model, glider()).aerodynamics;
+    assert_ne!(aerodynamics_key(&other, &[body]), key);
+    assert_eq!(surfaces_key(&faster, &[body]), read);
+    // The wanted margin only reads the results.
+    let mut steadier = values.clone();
+    steadier.target_margin = 0.2;
+    assert_eq!(aerodynamics_key(&steadier, &[body]), key);
+    let changed = KeyedBody { version: 8, ..body };
+    assert_ne!(surfaces_key(&values, &[changed]), read);
+}
+
+/// The directions, the middle, the controls and the masses of the
+/// modelled glider.
+#[test]
+fn a_glider_is_read_and_balanced() {
+    let study = glider();
+    let aircraft = read(&study);
+    assert_eq!(aircraft.frame.aft, [1.0, 0.0, 0.0]);
+    assert_eq!(aircraft.frame.up, [0.0, 0.0, 1.0]);
+    assert!((v3::dot(aircraft.frame.origin, [0.0, 1.0, 0.0]) - 50.0).abs() < 1e-6);
+    let wing = &aircraft.surfaces[0].surface;
+    assert_eq!((wing.role, wing.mirrored), (Role::Wing, true));
+    assert!((wing.span() - 1.6).abs() < 0.02, "{}", wing.span());
+    assert!((wing.area() - 0.2975).abs() < 0.004, "{}", wing.area());
+    // In the study's order.
+    let [elevator, ailerons] = &aircraft.controls[..] else {
+        panic!("{:?}", aircraft.controls);
+    };
+    assert_eq!((elevator.surface, ailerons.surface), (1, 0));
+    assert!((elevator.hinge - 0.70).abs() < 0.01, "{elevator:?}");
+    assert!(elevator.from < 1e-6 && (elevator.to - 1.0).abs() < 1e-6);
+    assert_eq!((ailerons.from, ailerons.hinge), (0.55, 0.75));
+
+    // By hand: 0.6 kg, Σ m x = 0.12·85·2 + 0.02·685 + 0.01·735 + 0.01·710
+    // − 0.32·10 = 45.35 g·m.
+    let found = balance(&study, &bodies(), &aircraft.frame, 1.6);
+    assert!(found.notes.is_empty(), "{:?}", found.notes);
+    let mass = found.mass.expect("a mass");
+    assert!((mass.mass - 0.6).abs() < 1e-12);
+    assert!(
+        (mass.center[0] - 0.04535 / 0.6).abs() < 1e-9,
+        "{:?}",
+        mass.center
+    );
+    assert!(mass.center[1].abs() < 1e-9);
+    // The wings' part of the roll inertia: 2 · 0.12 · 0.37².
+    assert!(mass.inertia[0][0] > 0.0329 && mass.inertia[0][0] < 0.05);
+
+    // A typed mass is spread as the bodies are, a typed center taken.
+    let mut typed = study.clone();
+    typed.aerodynamics.mass = Some(1.2);
+    let twice = balance(&typed, &bodies(), &aircraft.frame, 1.6);
+    let heavy = twice.mass.expect("a mass");
+    assert!((heavy.center[0] - mass.center[0]).abs() < 1e-12);
+    assert!((heavy.inertia[1][1] / mass.inertia[1][1] - 2.0).abs() < 1e-9);
+    assert_eq!(
+        twice.notes,
+        [
+            "The bodies weigh 0.6 kg by their materials. They are counted 2.00 times as heavy, so that the aircraft weighs 1.2 kg."
+        ]
+    );
+    typed.aerodynamics.center_of_gravity = Some([70.0, 80.0, 10.0]);
+    let moved = balance(&typed, &bodies(), &aircraft.frame, 1.6);
+    assert!((moved.mass.expect("a mass").center[1] - 0.03).abs() < 1e-12);
+    assert!(moved.notes[1].starts_with("The center of gravity lies 30 mm to the right"));
+
+    // Added masses move the center; bodies without a mass need a typed one.
+    let mut added = study.clone();
+    added.aerodynamics.added_masses = vec![AddedMass {
+        name: "Motor".to_owned(),
+        mass: 0.2,
+        at: [-124.65, 50.0, 0.0],
+    }];
+    let with = balance(&added, &bodies(), &aircraft.frame, 1.6);
+    let center = with.mass.expect("a mass").center[0];
+    assert!(
+        (center - (0.04535 - 0.02493) / 0.8).abs() < 1e-9,
+        "{center}"
+    );
+    let mut light = bodies();
+    for body in &mut light {
+        body.properties = None;
+    }
+    assert_eq!(balance(&study, &light, &aircraft.frame, 1.6).mass, None);
+    typed.aerodynamics.center_of_gravity = None;
+    assert_eq!(balance(&typed, &light, &aircraft.frame, 1.6).mass, None);
+}
+
+/// Half the wing modelled: its image counts in the mass.
+#[test]
+fn a_mirrored_half_weighs_twice() {
+    let mut study = glider();
+    let wing = &mut study.aerodynamics.surfaces[0];
+    wing.bodies.remove(0);
+    wing.mirror = true;
+    let aircraft = read(&study);
+    assert!(aircraft.surfaces[0].surface.mirrored);
+    let mut all = bodies();
+    // The left half stands in the study for nothing now.
+    all[0].properties = None;
+    let found = balance(&study, &all, &aircraft.frame, 1.6);
+    let mass = found.mass.expect("a mass");
+    assert!((mass.mass - 0.6).abs() < 1e-12);
+    assert!(mass.center[1].abs() < 0.001, "{:?}", mass.center);
+    assert!(mass.inertia[0][1].abs() < 1e-4);
+}
+
+/// Half the wing modelled: the pictures have the other half too, its outside
+/// outside.
+#[test]
+fn a_mirrored_half_is_shown_whole() {
+    let mut study = glider();
+    let wing = &mut study.aerodynamics.surfaces[0];
+    wing.bodies.remove(0);
+    wing.mirror = true;
+    let mirrored = study.aerodynamics.mirrored_bodies(&study);
+    assert_eq!(mirrored, [&study.bodies[1]]);
+    let frame = read(&study).frame;
+    // The design's middle is at y = 50.
+    let half = AircraftSkin {
+        surface: Some("Wing".to_owned()),
+        points: vec![[0.0, 50.0, 0.0], [10.0, 450.0, 35.0], [200.0, 450.0, 35.0]],
+        triangles: vec![[0, 1, 2]],
+    };
+    let other = half.mirrored(&frame);
+    let near = |a: Vec3, b: Vec3| assert!(v3::distance(a, b) < 1e-3, "{a:?} {b:?}");
+    near(other.points[0], [0.0, 50.0, 0.0]);
+    near(other.points[1], [10.0, -350.0, 35.0]);
+    assert_eq!(other.triangles, [[0, 2, 1]]);
+    assert_eq!(other.surface, half.surface);
+    // A wing with both halves modelled has no image.
+    let whole = glider();
+    assert!(whole.aerodynamics.mirrored_bodies(&whole).is_empty());
+}
+
+#[test]
+fn typed_values_take_the_read_ones_places() {
+    let mut study = glider();
+    study.aerodynamics.surfaces[0].stations = vec![
+        StudyStation {
+            at: 1.0,
+            chord: Some(120.0),
+            twist: Some(0.5),
+        },
+        StudyStation {
+            at: 0.3,
+            chord: None,
+            twist: Some(3.0),
+        },
+    ];
+    let before = read(&glider());
+    let after = read(&study);
+    let (old, new) = (
+        &before.surfaces[0].surface.stations,
+        &after.surfaces[0].surface.stations,
+    );
+    assert_eq!(new.len(), old.len() + 1);
+    let (last, own) = (old[old.len() - 1], new[new.len() - 1]);
+    assert!((own.chord - 0.12).abs() < 1e-12);
+    assert!((own.twist.to_degrees() - 0.5).abs() < 1e-9);
+    // The quarter chord stays.
+    let quarter = |s: &mitcad_aero::Station| s.leading[0] + 0.25 * s.chord;
+    assert!((quarter(&own) - quarter(&last)).abs() < 1e-12);
+    assert_eq!(after.typed[0].iter().filter(|t| t[1]).count(), 2);
+    assert_eq!(after.typed[0].last(), Some(&[true, true]));
+}
+
+/// A thick root's highest lift comes out too high: told.
+#[test]
+fn a_thick_wing_is_told() {
+    let mut all = bodies();
+    let ribs = [
+        rib([0.0, -750.0, 0.0], 200.0, 0.0),
+        rib([0.0, 850.0, 0.0], 200.0, 0.0),
+    ];
+    all[0].solid = loft(&Outline::naca4(0.02, 0.4, 0.22), &ribs, 0.0, false);
+    let mut study = glider();
+    study.aerodynamics.surfaces[0].bodies.remove(1);
+    let thick = read_aircraft(&study, &all, &Control::none()).expect("an aircraft");
+    assert_eq!(
+        thick.notes(),
+        [
+            "Wing: its section is 22 % thick. Above 18 % the highest lift comes out too high, so the real stall speed is higher."
+        ]
+    );
+    assert!(read(&glider()).notes().is_empty());
+}
+
+/// An outline the trained section model does not know, bent by a fifth of
+/// its chord, is told; not when its data come from the estimate or a table.
+#[test]
+fn an_unknown_section_is_told() {
+    let mut all = bodies();
+    let ribs = [
+        rib([0.0, -750.0, 0.0], 200.0, 0.0),
+        rib([0.0, 850.0, 0.0], 200.0, 0.0),
+    ];
+    all[0].solid = loft(&Outline::naca4(0.2, 0.4, 0.10), &ribs, 0.0, false);
+    let mut study = glider();
+    study.aerodynamics.surfaces[0].bodies.remove(1);
+    let notes = |study: &SimulationStudy| {
+        read_aircraft(study, &all, &Control::none())
+            .expect("an aircraft")
+            .notes()
+    };
+    let told = notes(&study);
+    assert_eq!(told.len(), 1, "{told:?}");
+    assert!(
+        told[0].starts_with("Wing: the trained section model does not know"),
+        "{told:?}"
+    );
+    assert!(notes(&estimated(study)).is_empty());
+}
+
+/// The neutral point by the usual sources, by the trained model alone and by
+/// the estimate alone, worked out apart: 100, 80 and 112 mm. Whichever a
+/// study uses, its results give the spread, say so, and advise from the
+/// foremost one.
+#[test]
+fn the_neutral_point_is_given_with_its_spread() {
+    let near = |found: f64, wanted: f64, within: f64| {
+        assert!((1000.0 * found - wanted).abs() < within, "{found} {wanted}");
+    };
+    for (study, own, highest) in [
+        (glider(), 100.0, 1.29),
+        (all_by(Source::Model, glider()), 80.0, 1.29),
+        (estimated(glider()), 112.5, 1.17),
+    ] {
+        let results = solved(&study);
+        let aero = &results.aero;
+        let stall = aero.stall.as_ref().expect("a stall speed").lift;
+        let neutral = aero.neutral_point.expect("a neutral point");
+        println!("{stall:.3} {neutral} {:?}", results.neutral_spread);
+        assert!((stall - highest).abs() < 0.06, "{stall}");
+        near(neutral, own, 9.0);
+        let spread = results.neutral_spread.expect("a spread");
+        near(spread.by_model, 80.0, 10.0);
+        near(spread.by_estimate, 112.5, 6.0);
+        assert!(spread.front <= neutral && neutral <= spread.rear);
+        assert!(spread.front <= spread.by_model && spread.by_estimate <= spread.rear);
+        let told = |start: &str| aero.warnings.iter().any(|w| w.starts_with(start));
+        assert!(told(
+            "The trained section model and the estimate put the neutral point"
+        ));
+        let chord = aero.reference.chord;
+        let [foremost, rearmost] = aero.usual_center.expect("usual centers");
+        assert!((foremost - (spread.front - 0.15 * chord)).abs() < 1e-12);
+        assert!((rearmost - (spread.front - 0.05 * chord)).abs() < 1e-12);
+        let advice = balance_advice(&study.aerodynamics, &results).expect("an advice");
+        let wanted = 1000.0 * (spread.front - 0.1 * chord);
+        assert!((advice.center_of_gravity[0] - wanted).abs() < 1e-6);
+        let note = advice.note.expect("a sentence");
+        assert!(note.starts_with("Counted from the foremost neutral point"));
+        let used: Vec<SectionsBy> = results.section_data.iter().map(|s| s.source).collect();
+        let named: Vec<SectionsBy> = study
+            .aerodynamics
+            .surfaces
+            .iter()
+            .map(StudySurface::sections_by)
+            .collect();
+        assert_eq!(used, named);
+    }
+}
+
+/// Solved, kept in the folder, and colored along the span.
+#[test]
+fn a_glider_is_calculated_and_kept() {
+    let results = solved(&glider());
+    let aero = &results.aero;
+    // Weight over ½ ρ S CLmax, with a highest lift between 1.0 and 1.4.
+    let stall = aero.stall.as_ref().expect("a stall speed");
+    assert!((1.0..1.4).contains(&stall.lift), "{stall:?}");
+    let speed = (2.0 * 0.6 * 9.80665 / (aero.density * aero.reference.area * stall.lift)).sqrt();
+    assert!(
+        (stall.speed / speed - 1.0).abs() < 0.03,
+        "{stall:?} {speed}"
+    );
+    let level = aero.level.expect("level flight");
+    assert!(level.speed > stall.speed && level.lift_to_drag > 8.0);
+    // Its center of gravity lies in front of the neutral point.
+    let margin = aero.stability_margin.expect("a margin");
+    let behind = aero.neutral_point.expect("a neutral point") - 0.04535 / 0.6;
+    assert!((margin * aero.reference.chord - behind).abs() < 1e-9);
+    assert!((0.05..0.2).contains(&margin), "{margin}");
+    let place = results.design_place(0.1);
+    assert!((place[0] - 100.0).abs() < 1e-9 && (place[1] - 50.0).abs() < 1e-6);
+    assert!(aero.warnings.iter().any(|w| w.contains("No fuselage")));
+
+    // Along the wing: alike on both sides, less at the tips.
+    let along = |points: &[Vec3]| {
+        let places = results.between_strips("Wing", points).expect("a wing");
+        let strips = aero.strips.len();
+        assert!(
+            places
+                .iter()
+                .all(|&(one, other, t)| one < strips && other < strips && (0.0..=1.0).contains(&t)),
+            "{places:?}"
+        );
+        results.along_span(&aero.in_flight, AlongSpan::LiftPerSpan, &places)
+    };
+    let values = along(&[
+        [50.0, 50.0, 0.0],
+        [50.0, 450.0, 35.0],
+        [50.0, -350.0, 35.0],
+        [60.0, 845.0, 70.0],
+    ]);
+    assert!(
+        (values[1] - values[2]).abs() < 1e-6 * values[1],
+        "{values:?}"
+    );
+    assert!(values[3] < 0.5 * values[0], "{values:?}");
+    assert!(results.between_strips("Canard", &[]).is_none());
+
+    let folder = ResultsFolder::new(unique_temp_dir("aerodynamics-cache"));
+    let path = folder.write_light(&results).unwrap();
+    assert!(path.ends_with("0a1b.aero.json"));
+    let kept = folder.read_light::<AerodynamicsResults>("0a1b").unwrap();
+    assert_eq!(kept, Some(results));
+    assert_eq!(folder.files().unwrap().len(), 1);
+    assert_eq!(folder.clear().unwrap(), 1);
+}
+
+/// The model the solve leaves gives the stored flight again, and the advice
+/// names the battery with its new place in the design: with it there, the
+/// aircraft has the wanted margin. By the estimate and counted from its own
+/// neutral point: the trained model's moves with the elevator that balances
+/// the aircraft.
+#[test]
+fn a_solved_glider_answers_and_advises() {
+    let mut study = estimated(glider());
+    // The battery as an added mass and not as a body.
+    let mut all = bodies();
+    all[5].properties = None;
+    study.aerodynamics.added_masses = vec![AddedMass {
+        name: "Battery".to_owned(),
+        mass: 0.32,
+        at: [-10.0, 50.0, 0.0],
+    }];
+    study.aerodynamics.target_margin = 0.12;
+    let solve = |study: &SimulationStudy| {
+        let aircraft = read(study);
+        let balance = balance(study, &all, &aircraft.frame, 1.6);
+        solve_aerodynamics(
+            &study.aerodynamics,
+            "0a1b".to_owned(),
+            &aircraft,
+            &balance,
+            &Control::none(),
+        )
+        .expect("solved")
+    };
+    let (mut results, model) = solve(&study);
+    results.neutral_spread = None;
+    let live = live_aircraft(model, &results).expect("a solved aircraft");
+    let found = live
+        .at(live.solved(), &Control::none())
+        .expect("the solved flight");
+    let level = results.aero.level.expect("a level flight");
+    assert!((found.forces.drag / level.drag - 1.0).abs() < 1e-7);
+    assert!((found.load_factor.expect("a mass") - 1.0).abs() < 1e-7);
+
+    let advice = balance_advice(&study.aerodynamics, &results).expect("an advice");
+    let neutral = results.aero.neutral_point.expect("a neutral point");
+    let chord = results.aero.reference.chord;
+    // By hand: the center of gravity to the neutral point less 12 % of the
+    // chord, the battery 0.6 / 0.32 times as far.
+    let shift = 1000.0 * (neutral - 0.12 * chord - 0.04535 / 0.6);
+    assert!((advice.aft - shift).abs() < 1e-6, "{advice:?}");
+    let moved = advice.move_mass.as_ref().expect("a mass to move");
+    assert_eq!(moved.name, "Battery");
+    assert!((moved.aft - shift * 0.6 / 0.32).abs() < 1e-6);
+    assert!((moved.to[0] + 10.0 - moved.aft).abs() < 1e-6 && moved.to[1] == 50.0);
+    // Without a fuselage nobody knows whether it fits.
+    assert_eq!((advice.enough, &advice.note), (None, &None));
+    assert!(advice.text.contains("move Battery"), "{}", advice.text);
+
+    study.aerodynamics.added_masses[0].at = moved.to;
+    let (mut balanced, _) = solve(&study);
+    balanced.neutral_spread = None;
+    let margin = balanced.aero.stability_margin.expect("a margin");
+    assert!((margin - 0.12).abs() < 0.01, "{margin}");
+    let again = balance_advice(&study.aerodynamics, &balanced).expect("an advice");
+    assert!(again.aft.abs() < 2.0, "{again:?}");
+    // Without an added mass it still says how far the center must move.
+    study.aerodynamics.added_masses.clear();
+    let bare = balance_advice(&study.aerodynamics, &results).expect("an advice");
+    assert!(bare.move_mass.is_none() && bare.enough.is_none());
+}
+
+/// The document's side: a study named by its type, its problems, a body
+/// that is no wing refused in words, and a cancelled solve.
+#[test]
+fn the_document_keeps_an_aerodynamics_study() {
+    let mut doc = Document::new(MockKernel::default());
+    let block: crate::features::FeatureDef<crate::ValueInput> = serde_json::from_value(json!({
+        "type": "box", "plane": {"type": "origin", "plane": "xy"},
+        "corner": [0, 0], "length": 200, "width": 1000, "height": 20, "operation": "new_body"
+    }))
+    .unwrap();
+    doc.add_feature(&block, None).unwrap();
+    let body = StudyBody {
+        body: doc.bodies()[0].uid,
+        occurrence: Default::default(),
+    };
+    let mut study = SimulationStudy::new("", vec![body.clone()]);
+    study.kind = StudyKind::Aerodynamics;
+    let name = doc.add_simulation_study(study).unwrap();
+    assert_eq!(name, "Aerodynamics1");
+    assert_eq!(doc.simulation_check(&name).unwrap(), ["no wing is chosen"]);
+    let why = doc.simulation_surfaces(&name).err().unwrap().to_string();
+    assert!(why.contains("no wing is chosen"), "{why}");
+    let key = doc.simulation_key(&name).unwrap();
+    let mut with = doc.simulation_study(&name).unwrap().clone();
+    with.aerodynamics.surfaces = vec![StudySurface {
+        name: "Wing".to_owned(),
+        role: Role::Wing,
+        bodies: vec![body],
+        mirror: false,
+        stations: Vec::new(),
+        section: Vec::new(),
+        section_source: None,
+    }];
+    with.aerodynamics.forward = Some([-1.0, 0.0, 0.0]);
+    with.aerodynamics.up = Some([0.0, 0.0, 1.0]);
+    doc.edit_simulation_study(&name, with).unwrap();
+    assert!(doc.simulation_check(&name).unwrap().is_empty());
+    assert_ne!(doc.simulation_key(&name).unwrap(), key);
+    // A box is no wing.
+    let why = doc.simulation_surfaces(&name).err().unwrap().to_string();
+    assert!(why.starts_with("Aerodynamics1: Wing: "), "{why}");
+    let Ok(PreparedAerodynamics::Job(job)) = doc.prepare_aerodynamics_solve(&name, None) else {
+        panic!("a job");
+    };
+    assert_eq!(job.progress(), None);
+    job.cancel();
+    assert_eq!(
+        job.run().unwrap_err(),
+        "Aerodynamics1: the analysis was cancelled"
+    );
+    assert!(doc.aerodynamics_results(&name).is_none());
+    // Another flight needs a solve.
+    let why = doc.live_aerodynamics(&name).err().unwrap().to_string();
+    assert_eq!(why, "Aerodynamics1: solve it first");
+    assert!(matches!(
+        doc.prepare_simulation_solve(&name, None),
+        Err(e) if e.to_string().contains("without a mesh")
+    ));
+}
+
+/// The sections read are cut along the flight; the air across a wing swept
+/// by 25° meets them thicker and more bent by 1/cos 25°, so without lift at
+/// 1.103 times the cut's angle (thin airfoil theory; seen along the flight
+/// that is the cut's own angle again). A straight wing keeps its cut. And a
+/// swept wing without a tailplane is told to fly faster than the numbers.
+#[test]
+fn a_swept_wings_sections_are_those_across_the_sweep() {
+    let study = estimated(glider());
+    let tan = 25.0_f64.to_radians().tan();
+    let mut aircraft = read(&study);
+    let across = |aircraft: &ReadAircraft, values: &StudyAerodynamics, times: f64| {
+        let model = aircraft_model(values, aircraft, None, &Control::none()).expect("a model");
+        let zero = aircraft.surfaces[0].outlines[0].zero_lift();
+        assert!(zero.to_degrees() < -3.5, "{zero}");
+        let found = model.aircraft.sections[0].at(times * zero, 2.0e5, 0.0);
+        assert!(found.attached_lift.abs() < 0.004, "{found:?}");
+    };
+    across(&aircraft, &study.aerodynamics, 1.0);
+    for station in &mut aircraft.surfaces[0].surface.stations {
+        let quarter = tan * station.leading[1].abs();
+        station.leading[0] = quarter - 0.25 * station.chord;
+    }
+    across(
+        &aircraft,
+        &study.aerodynamics,
+        1.0 / 25.0_f64.to_radians().cos(),
+    );
+
+    // The tailplane's own balance hides the camber's.
+    assert_eq!(swept_alone(&aircraft), None);
+    aircraft.surfaces.remove(1);
+    let told = swept_alone(&aircraft).expect("told");
+    assert!(told.contains("swept and has no tailplane"), "{told}");
+    let mut straight = read(&study);
+    straight.surfaces.remove(1);
+    assert_eq!(swept_alone(&straight), None);
+}
+
+/// NACA TN 1270, tables II and III: a rough leading edge takes 18 to 30 % of
+/// a wing's highest lift, which makes the stall speed 11 to 19 % higher. The
+/// study's stall speed stays a smooth wing's, so its results say so.
+#[test]
+fn a_rough_wings_stall_speed_is_told_to_be_too_low() {
+    let told = |study: &SimulationStudy| {
+        let aero = solved(study).aero;
+        assert!(aero.stall.is_some());
+        let warned = |w: &String| w.contains("rough surface") && w.contains("10 to 20 % higher");
+        aero.warnings.iter().filter(|w| warned(w)).count()
+    };
+    let mut study = estimated(glider());
+    assert_eq!(told(&study), 0);
+    study.aerodynamics.rough_surface = true;
+    assert_eq!(told(&study), 1);
+}

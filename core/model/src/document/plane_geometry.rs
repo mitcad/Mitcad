@@ -31,7 +31,6 @@ use crate::features::FeatureDef;
 use crate::fingerprint::Fingerprint;
 use crate::ids::{BodyUid, FeatureUid, OccurrenceUid};
 use crate::kernel::{BoundingBox, Curve3, ElementKind, Kernel};
-use crate::links::OccurrenceLinkExt;
 use crate::profile::SketchFrame;
 use crate::recompute::{Change, Version, Versioned};
 use crate::sketch::geometry::{Curve2, P2};
@@ -417,7 +416,10 @@ impl<K: Kernel> Document<K> {
     /// tolerance (lines, arcs, circles, ellipses, splines), and every vertex
     /// in it. Bodies of other components count where an occurrence shows
     /// them, as `sketch.project` with `occurrence` takes them (mitcad#100),
-    /// when the design policy lets the sketch reference them.
+    /// when the design policy lets the sketch reference them. While a sketch
+    /// edit holds the placements (mitcad#6125), a body that a rolled-back
+    /// feature moves relative to the sketch's component counts where the
+    /// view draws it (mitcad#6140).
     pub fn plane_geometry(&self, sketch: FeatureUid) -> Result<Vec<PlaneItem>, ModelError> {
         self.sketch_body_geometry(sketch, false)
     }
@@ -588,14 +590,6 @@ impl<K: Kernel> Document<K> {
         let component = self.state.features[position].component;
         let bodies = self.versioned_bodies_before(position);
         let assembly = &self.state.assembly;
-        let placements = &self.result.placements;
-        let mut placement = |o: OccurrenceUid| {
-            placements.get(&o).copied().unwrap_or_else(|| {
-                assembly
-                    .occurrence(o)
-                    .map_or(Transform::IDENTITY, |o| o.transform)
-            })
-        };
         let own_policy = self.policy(component);
         // Isolate leaves out of the view what it does not show, so out of
         // the picks and snaps too (mitcad#1702); the key follows, as it
@@ -641,23 +635,14 @@ impl<K: Kernel> Document<K> {
             else {
                 continue;
             };
-            let Ok(to_sketch) = link.transform(assembly, component, &mut placement) else {
+            // Where the sketch's recompute sees it, or, when a feature a
+            // sketch edit rolled back moves it, where the view draws it
+            // (mitcad#6140): no snap mark away from the body.
+            let Ok(to_sketch) = self.evaluated_link_transform(component, &link) else {
                 continue;
             };
-            // Inside flexible occurrences where they have it, as the
-            // sketch's recompute sees it (mitcad#1805).
-            let flexed = &self.result.joints.flexed;
-            let to_sketch = link
-                .target_path(assembly, component)
-                .ok()
-                .and_then(|target| {
-                    crate::links::flexed_transform(
-                        &link.source.0,
-                        &target,
-                        &mut placement,
-                        &mut |prefix, o| crate::joints::flexed_step(flexed, prefix, o),
-                    )
-                })
+            let to_sketch = self
+                .moved_link_transform(component, &link, &to_sketch)
                 .unwrap_or(to_sketch);
             seen.push(Seen {
                 body: instance.body,

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # check-all sources: app/files app/projects app/framework/QuickAccessGroup.cpp
+# check-all sources: core/vcs core/ffi/src/vcs.rs core/ffi/src/remote.rs core/ffi/src/diff.rs
 # Saving versions (P12d) through the real UI, checked with the system's git:
 #   1. Save to Project of an untitled design: New Project (the folder
 #      typed, the author git's settings give), its name typed in the
@@ -22,16 +23,7 @@
 #      (the project's repository's) instead of git's.
 #   5. A file renamed outside MitCad: opened, its display state follows,
 #      and Save records the rename as a version of its own, then the change.
-#   6. Save to Project of a file outside projects (saved there through
-#      the project picker's Another Folder..., mitcad#176): its folder made
-#      a project; another one saved into a new project (its file stays).
-#   7. Without git's user.name and user.email: an older project without
-#      versions opened asks for the author; cancelled, nothing is added to
-#      its folder (its design opens without versions); given, Preferences
-#      keep it as the default author and the project shows on the Start
-#      page (mitcad#5750). New Project asks for the author in its own
-#      fields.
-#   8. Version History (P12e; each Save above kept a preview): the renamed
+#   6. Version History (P12e; each Save above kept a preview): the renamed
 #      file's ten versions newest first with what each changed, the latest
 #      with its preview compared with the one before; an older one compared
 #      with the open design (a change not saved) and with the geometry;
@@ -41,133 +33,22 @@
 #      has the restore as a new version, the file is the old version's,
 #      and Save asks nothing after it; Open of an older version as an
 #      untitled design, which Save As keeps in its project (the picker).
-#   9. When the version that keeps bytes about to be written over cannot
-#      be recorded (HEAD detached, the index locked; mitcad#114): Save as
-#      New Version of a change made outside, Restore over such a change
-#      and Save and Restore of unsaved changes stop with an error saying
-#      why, the file's bytes and HEAD as they were (Save and Restore: the
-#      changes saved, without a version); with the version recorded,
-#      Restore writes over the file; a status that cannot be read stops
-#      Save.
+# Save to Project of files outside projects and the author asked for are in
+# tools/ui-version-save-to-project-test.sh, versions that cannot be recorded
+# in tools/ui-version-preservation-test.sh (mitcad#6064).
 #
 # No test uses the user's identity: git's global configuration is the test's
 # own (GIT_CONFIG_GLOBAL, GIT_CONFIG_NOSYSTEM), and HOME is the test's, so
 # the projects' default folder (Documents/Mitcad) is too.
-# Runs headless on Xvfb (see ui-test-lib.sh); Qt's own file dialogs
-# (--no-native-dialogs), so paths can be typed into them.
+# Runs headless on Xvfb (see ui-test-lib.sh, ui-version-lib.sh); Qt's own
+# file dialogs (--no-native-dialogs), so paths can be typed into them.
 # Usage: tools/ui-version-test.sh
-# check-all sources: core/vcs core/ffi/src/vcs.rs core/ffi/src/remote.rs core/ffi/src/diff.rs
 
-source "$(dirname "$0")/ui-test-lib.sh"
+source "$(dirname "$0")/ui-version-lib.sh"
 
-command -v git > /dev/null || { echo "git is required (apt-get install git)" >&2; exit 2; }
-
-WORK=$(mktemp -d /tmp/mitcad-ui-version.XXXXXX)
-trap 'ui_cleanup; rm -rf "$WORK"' EXIT
-export HOME=$WORK/home
-mkdir -p "$HOME"
-DOCUMENTS=$HOME/Documents/Mitcad
-export GIT_CONFIG_GLOBAL=$WORK/gitconfig
-export GIT_CONFIG_NOSYSTEM=1
-unset EMAIL GIT_AUTHOR_NAME GIT_AUTHOR_EMAIL GIT_COMMITTER_NAME GIT_COMMITTER_EMAIL GIT_DIR GIT_WORK_TREE
-printf '[user]\n\tname = Git Test\n\temail = git-test@example.invalid\n' > "$GIT_CONFIG_GLOBAL"
-export MITCAD_TEST_AUTOSAVE_SECONDS=2
-SETTINGS=$XDG_CONFIG_HOME/Mitcad/Mitcad.conf
-# Versions' previews (P12e), in the test's application data.
-THUMBNAILS=$XDG_DATA_HOME/Mitcad/Mitcad/thumbnails
+export MITCAD_TEST_AUTOSAVE_SECONDS=1
 PROJECT=$DOCUMENTS/bracket
 FILE=$PROJECT/block.mitcad
-
-# in_git folder git-arguments...: the system's git in a project.
-in_git() {
-  local folder=$1
-  shift
-  git -C "$folder" "$@"
-}
-
-# expect_git folder "git arguments" expected description
-expect_git() {
-  local actual
-  # shellcheck disable=SC2086
-  actual=$(in_git "$1" $2 2>&1) || ui_fail "$4: git $2: $actual"
-  [ "$actual" = "$3" ] || ui_fail "$4: git $2 gives '$actual', expected '$3'"
-  echo "ok   $4"
-}
-
-# commits folder: the number of versions in the project.
-commits() { in_git "$1" rev-list --count HEAD; }
-
-expect_commits() {
-  [ "$(commits "$1")" = "$2" ] || ui_fail "$3: $(commits "$1") versions in $1, expected $2"
-  echo "ok   $3"
-}
-
-expect_clean() {
-  local status
-  status=$(in_git "$1" status --porcelain 2>&1)
-  [ -z "$status" ] || ui_fail "$2: git status in $1: $status"
-  echo "ok   $2"
-}
-
-# file_d3 project [value]: prints d3 of a project file, or sets it (as
-# another program would change the file).
-file_d3() {
-  python3 - "$@" << 'EOF'
-import json, sys
-
-doc = json.load(open(sys.argv[1]))
-values = [p for p in doc['parameters'] if p['name'] == 'd3']
-if len(sys.argv) > 2:
-    values[0]['value'] = float(sys.argv[2])
-    values[0]['expression'] = '%g mm' % float(sys.argv[2])
-    with open(sys.argv[1], 'w') as f:
-        f.write(json.dumps(doc, indent=2) + '\n')
-else:
-    print([p['value'] for p in values])
-EOF
-}
-
-# type_text text: replaces the text of the focused dialog's field (ui_type_text).
-type_text() { ui_type_text "$1"; }
-
-# type_path title path: the path typed into Qt's file dialog (ui_type_path), accepted.
-type_path() {
-  ui_type_path "$1" "$2"
-  ui_focus_main
-}
-
-# save_as_elsewhere path: Save As while a project is current: the project
-# picker (mitcad#176), then Another Folder... and the path typed into the
-# file dialog.
-save_as_elsewhere() {
-  ui_step "save as (Ctrl+Shift+S)"       ui_key ctrl+shift+s
-  # Save As's places (mitcad#2628): a design of a project starts at A
-  # project; Continue (Enter) shows the project picker.
-  ui_expect_new "Save As dialog place: projects" "Save As starts at A project" 20
-  ui_focus_dialog '^Save As$'
-  ui_step "a project (Enter)"             ui_key Return
-  ui_expect_new "Project picker Save in a Project: a place, reading the projects" "the project picker"
-  ui_focus_dialog '^Save in a Project$'
-  ui_step "another folder (Alt+A)"       ui_key alt+a
-  ui_expect_new "Project picker Save in a Project: another folder" "the file dialog instead"
-  ui_step "outside projects"             type_path "Save As" "$1"
-}
-
-# no_new_since "text" description: nothing logged with the text since the mark.
-no_new_since() {
-  tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -qF -- "$1" && ui_fail "$2: '$1' logged"
-  echo "ok   $2"
-}
-
-expect_exit() {
-  for _ in $(seq 1 50); do
-    kill -0 "$UI_RUNNER" 2> /dev/null || break
-    sleep 0.2
-  done
-  kill -0 "$UI_RUNNER" 2> /dev/null && ui_fail "$1: Mitcad did not exit"
-  UI_RUNNER=""
-  echo "ok   $1"
-}
 
 ui_start_display
 
@@ -383,129 +264,8 @@ expect_commits "$PROJECT" $((versions + 2)) "two versions more"
 expect_git "$PROJECT" "log --follow --format=%s -- plate.mitcad" "$(in_git "$PROJECT" log --format=%s | grep -v '^Create project')" \
   "git follows the rename back to the first version"
 expect_clean "$PROJECT" "git status is clean"
-
-echo "--- Save to Project of a file outside projects: its folder"
-SINGLE=$WORK/single
-mkdir -p "$SINGLE"
-ui_mark
-save_as_elsewhere "$SINGLE/part.mitcad"
-ui_expect_new "Saved $SINGLE/part.mitcad" "saved"
-ui_expect_new "Version status: none" "no version history there"
-ui_expect_new "Project indicator: not in a project" "the indicator says so"
-no_new_since "Version recorded" "and no version"
-ui_mark
-ui_step "save to project (search)"       ui_command "Save to Project"
-ui_expect_new "Project picker Save to Project: a place, reading the projects" "the project picker"
-ui_focus_dialog '^Save to Project$'
-ui_step "a new project (Alt+P)"          ui_key alt+p
-ui_expect_new "Project picker Save to Project: new project" "New Project... chosen in the picker"
-ui_expect_new "New Project dialog: $SINGLE" "the design's own folder offered"
-ui_focus_dialog '^Save to Project$'
-ui_expect_new "New Project dialog: folder $SINGLE: designs" "a folder of designs"
-ui_step "create (Enter)"                 ui_key Return
-ui_expect_new "New Project: created $SINGLE: version " "the folder is a project"
-ui_expect_new "Recorded $SINGLE/part.mitcad in the project $SINGLE" "the design recorded"
-ui_focus_main
-first=$(in_git "$SINGLE" log --reverse --format='%s|%an' | head -1)
-[ "$first" = "Create project single|Git Test" ] || ui_fail "the folder's first version is '$first'"
-echo "ok   the folder's first version"
-expect_git "$SINGLE" "ls-files -- part.mitcad" "part.mitcad" "the design is in it"
-expect_clean "$SINGLE" "git status is clean"
-
-echo "--- Save to Project: into a new project, the file it came from stays"
-OTHER=$WORK/other
-mkdir -p "$OTHER"
-ui_mark
-save_as_elsewhere "$OTHER/gear.mitcad"
-ui_expect_new "Saved $OTHER/gear.mitcad" "saved"
-ui_mark
-ui_step "save to project (search)"       ui_command "Save to Project"
-ui_expect_new "Project picker Save to Project: a place, reading the projects" "the project picker"
-ui_focus_dialog '^Save to Project$'
-ui_step "a new project (Alt+P)"          ui_key alt+p
-ui_expect_new "Project picker Save to Project: new project" "New Project... chosen in the picker"
-ui_focus_dialog '^Save to Project$'
-ui_step "the folder (Alt+F)"             ui_key alt+f
-ui_step "a new one, named after it"      type_text "$DOCUMENTS/gear"
-ui_expect_new "New Project dialog: folder $DOCUMENTS/gear: missing" "a new folder"
-ui_step "create (Enter)"                 ui_key Return
-ui_expect_new "Save to Project: $DOCUMENTS/gear/gear.mitcad saved in $DOCUMENTS/gear" "saved in the new project"
-ui_focus_main
-[ -e "$OTHER/gear.mitcad" ] || ui_fail "the file it came from is gone"
-echo "ok   the file it came from stays"
-expect_git "$DOCUMENTS/gear" "log --format=%s" "Save gear.mitcad
-Create project gear" "the new project's versions"
-expect_clean "$DOCUMENTS/gear" "git status is clean"
 ui_key ctrl+q # exit
 expect_exit "exited"
-
-echo "--- Without git's user: an older project asks for the author; cancelled, nothing is added"
-: > "$GIT_CONFIG_GLOBAL"
-export XDG_CONFIG_HOME=$WORK/config
-SETTINGS=$XDG_CONFIG_HOME/Mitcad/Mitcad.conf
-KEEP=$WORK/keep
-CLI=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
-"$CLI" project init "$KEEP" --no-history > "$WORK/cli.log" 2>&1 || { cat "$WORK/cli.log"; ui_fail "mitcad-cli project init"; }
-cp "$SINGLE/part.mitcad" "$KEEP/part.mitcad"
-ui_start_app --no-native-dialogs
-# open_project folder: Open Project of a folder typed into the folder dialog
-# (the project picker's Another Folder..., mitcad#176).
-open_project() {
-  ui_mark
-  ui_step "open project (search)"        ui_command "Open Project"
-  ui_expect_new "Project picker Open a Project: a project, reading the projects" "the project picker"
-  ui_focus_dialog '^Open a Project$'
-  ui_step "another folder (Alt+A)"       ui_key alt+a
-  ui_expect_new "Project picker Open a Project: another folder" "the folder dialog instead"
-  ui_focus_dialog '^Open Project$'
-  type_text "$1"
-  ui_key Return
-}
-open_project "$KEEP"
-ui_expect_new "Open Project: $KEEP: project" "an older project without versions"
-ui_expect_new "Version author dialog: git has none" "the author is asked"
-ui_focus_dialog '^Version Author$'
-ui_step "cancel (Esc)"                   ui_key Escape
-ui_focus_main
-ui_expect_new "Version author dialog cancelled" "cancelled"
-[ ! -e "$KEEP/.git" ] || ui_fail "a repository was made"
-echo "ok   no repository in its folder"
-ui_expect_new "Opened $KEEP/part.mitcad" "its design opened without versions"
-
-echo "--- Without git's user: given once, kept as Preferences' default author"
-open_project "$KEEP"
-ui_expect_new "Version author dialog: git has none" "the author is asked"
-ui_focus_dialog '^Version Author$'
-ui_step "type the name"                  type_text "Asked Author"
-ui_step "the email (Tab)"                ui_key Tab
-ui_step "type the email"                 type_text "asked@example.invalid"
-ui_step "OK (Enter)"                     ui_key Return
-ui_focus_main
-ui_expect_new "Version history started in $KEEP: version " "its history started"
-# A Local project now: Open Project shows its designs on the Start page,
-# none opened (mitcad#5750).
-ui_expect_new "Open Project: $KEEP shown on the Start page, no design opened" "a Local project, on the Start page"
-expect_git "$KEEP" "log --format=%an|%ae" "Asked Author|asked@example.invalid" "by the author given"
-grep -q '^name=Asked Author' "$SETTINGS" && grep -q '^email=asked@example.invalid' "$SETTINGS" ||
-  ui_fail "the author is not in the settings"
-echo "ok   kept in the settings"
-ui_mark
-ui_step "new project (search)"           ui_command "New Project"
-# New Project opens the Start page's add card (mitcad#2336); its More
-# Options... is the dialog.
-ui_expect_new "Start page add card more at" "the add card of Projects"
-ui_step "more options"                   ui_click_logged "Start page add card more"
-ui_expect_new "New Project dialog: $DOCUMENTS/Project1" "Project1 is free"
-ui_focus_dialog '^New Project$'
-ui_step "create (Enter)"                 ui_key Return
-ui_expect_new "New project $DOCUMENTS/Project1" "a new project, its author the default one"
-ui_expect_new "Open Project: no designs in $DOCUMENTS/Project1" "an empty project (mitcad#145)"
-ui_focus_main
-expect_git "$DOCUMENTS/Project1" "log --format=%s|%an|%ae" "Create project Project1|Asked Author|asked@example.invalid" \
-  "by Preferences' author"
-ui_key ctrl+q # exit
-expect_exit "exited"
-
 
 echo "--- Version History: the versions, what each changed, comparisons"
 FILE=$PROJECT/plate.mitcad
@@ -648,126 +408,5 @@ expect_git "$PROJECT" "log -1 --format=%s" "Save plate-v11.mitcad" "recorded"
 expect_clean "$PROJECT" "git status is clean"
 ui_key ctrl+q # exit
 expect_exit "exited"
-
-echo "--- Failed preservation stops Save and Restore (mitcad#114)"
-# Separate copies keep the earlier history/count assertions meaningful.
-# These exercise the actual UI overwrite paths, with both skipped commits
-# and errors acquiring the index lock, without a fake commit implementation.
-ORIGINAL_PROJECT=$PROJECT
-for failure in detached index-lock; do
-  for operation in save restore save-and-restore; do
-    PROJECT=$WORK/preservation-$failure-$operation
-    cp -a "$ORIGINAL_PROJECT" "$PROJECT"
-    FILE=$PROJECT/plate.mitcad
-    head_before=$(in_git "$PROJECT" rev-parse HEAD)
-    if [ "$operation" = restore ]; then
-      ui_start_app --open "$FILE" --no-native-dialogs
-    else
-      ui_start_app --open "$FILE" --set d3=36 --no-native-dialogs
-    fi
-    ui_expect_log "Opened $FILE" "preservation scenario opened"
-    if [ "$operation" != save-and-restore ]; then
-      file_d3 "$FILE" 40 # unrecorded bytes about to be overwritten
-      bytes_before=$(sha256sum "$FILE")
-    fi
-    if [ "$failure" = detached ]; then
-      in_git "$PROJECT" checkout --detach
-      why="The version of plate.mitcad was not recorded: HEAD is detached"
-      saved_why="Saved plate.mitcad, but the version was not recorded: HEAD is detached"
-    else
-      : > "$PROJECT/.git/index.lock"
-      why="The version of plate.mitcad could not be recorded: cannot lock the index"
-      saved_why="Saved plate.mitcad, but the version could not be recorded: cannot lock the index"
-    fi
-    ui_mark
-    if [ "$operation" = save ]; then
-      ui_key ctrl+s
-      ui_expect_new "Save conflict: $FILE changed outside MitCad" "external change found"
-      ui_focus_dialog '^MitCad$'
-      ui_key n
-      ui_focus_main
-      ui_expect_new "Could not preserve the external changes of plate.mitcad. Save canceled. $why" \
-        "Save refused failed preservation, saying why" 20
-    else
-      ui_key ctrl+shift+h
-      ui_expect_new "Version History selected v12" "latest design version selected"
-      ui_focus_dialog '^Version History - plate.mitcad$'
-      ui_key Down # v11 has d3=36, distinct from the external d3=40
-      if [ "$operation" = save-and-restore ]; then
-        ui_key Down # v10 has d3=33, distinct from the unsaved d3=36
-      fi
-      ui_key alt+r
-      ui_focus_dialog '^Restore Version$'
-      ui_key Return
-      ui_focus_main
-      if [ "$operation" = restore ]; then
-        ui_expect_new "Could not preserve the external changes of plate.mitcad. Restore canceled. $why" \
-          "Restore refused failed preservation, saying why" 20
-      else
-        # The unsaved design is written to the file (its bytes before are
-        # the latest version's), but no version holds it: the restore,
-        # which would write over it, stops with an error saying why.
-        ui_expect_new "$saved_why" "the changes saved, without a version" 20
-        ui_expect_new "Restore canceled: your changes are saved in plate.mitcad, but not as a version. $why" \
-          "Save-and-Restore stops when saving a version fails, saying why" 20
-        [ "$(file_d3 "$FILE")" = "[36.0]" ] || ui_fail "unsaved design was replaced by restore"
-        echo "ok   the file keeps the design as saved"
-      fi
-      no_new_since "Version restored:" "no restore performed"
-      no_new_since "Opened $FILE" "open design was not replaced"
-    fi
-    if [ "$operation" != save-and-restore ]; then
-      [ "$(sha256sum "$FILE")" = "$bytes_before" ] || ui_fail "external bytes overwritten by $operation"
-    fi
-    [ "$(in_git "$PROJECT" rev-parse HEAD)" = "$head_before" ] || ui_fail "failed preservation moved HEAD"
-    echo "ok   $failure blocks $operation without losing bytes"
-    ui_stop_app
-    rm -f "$PROJECT/.git/index.lock"
-  done
-done
-
-echo "--- Restore preserves an external version successfully"
-PROJECT=$WORK/preservation-successful-restore
-cp -a "$ORIGINAL_PROJECT" "$PROJECT"
-FILE=$PROJECT/plate.mitcad
-ui_start_app --open "$FILE" --no-native-dialogs
-ui_expect_log "Opened $FILE" "successful preservation scenario opened"
-file_d3 "$FILE" 40
-ui_mark
-ui_key ctrl+shift+h
-ui_expect_new "Version History selected v12" "latest version selected"
-ui_focus_dialog '^Version History - plate.mitcad$'
-ui_key Down
-ui_key alt+r
-ui_focus_dialog '^Restore Version$'
-ui_key Return
-ui_focus_main
-ui_expect_new "Version restored: plate.mitcad v11" "Restore succeeds after preserving external bytes"
-ui_expect_new "Opened $FILE" "restored file opened"
-[ "$(file_d3 "$FILE")" = "[36.0]" ] || ui_fail "requested version was not restored"
-[ "$(in_git "$PROJECT" show HEAD~1:plate.mitcad | python3 -c 'import json, sys; print([p["value"] for p in json.load(sys.stdin)["parameters"] if p["name"] == "d3"])')" = "[40.0]" ] ||
-  ui_fail "external bytes missing from the preserved version"
-echo "ok   Restore retains external bytes in history before overwriting"
-ui_stop_app
-
-echo "--- Save fails closed when status cannot read HEAD"
-PROJECT=$WORK/preservation-status-error
-cp -a "$ORIGINAL_PROJECT" "$PROJECT"
-FILE=$PROJECT/plate.mitcad
-ui_start_app --open "$FILE" --set d3=36 --no-native-dialogs
-ui_expect_log "Opened $FILE" "status-error scenario opened"
-file_d3 "$FILE" 40
-bytes_before=$(sha256sum "$FILE")
-cp "$PROJECT/.git/HEAD" "$WORK/status-head"
-# Opening the repo and reading identity still work; resolving HEAD for the
-# status request fails because this well-formed reference has no object.
-printf '0000000000000000000000000000000000000001\n' > "$PROJECT/.git/HEAD"
-ui_mark
-ui_key ctrl+s
-ui_expect_new "Could not check plate.mitcad before saving:" "status failure cancels Save"
-[ "$(sha256sum "$FILE")" = "$bytes_before" ] || ui_fail "status failure overwrote external bytes"
-no_new_since "Save conflict: new version" "no overwrite was permitted"
-cp "$WORK/status-head" "$PROJECT/.git/HEAD"
-ui_stop_app
 
 ui_finish "UI version test"

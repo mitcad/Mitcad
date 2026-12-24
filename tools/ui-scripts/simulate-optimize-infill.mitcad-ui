@@ -1,0 +1,123 @@
+# SPDX-License-Identifier: MIT
+# Optimize Infill in the Simulate workspace (mitcad#6068, app/COMMANDS.md
+# "The Simulate workspace: Optimize Infill"), the input script of
+# tools/ui-simulate-optimize-infill-test.sh,
+# tools/ui-windows-simulate-optimize-infill-test.ps1 and
+# tools/ui-macos-simulate-optimize-infill-test.sh, run in the Floating and
+# the Docked layout on tools/ui-scripts/simulate-optimize-infill.json (a
+# 40 x 20 x 20 block with its print settings and the print strength study
+# PrintStrength1, ready to solve):
+#
+#   1. the Print Strength tab; Optimize Infill: off at first, its empty
+#      fields taking the study's 20 % infill, 2 wall loops and 0.45 mm
+#      lines; 2 to 3 wall loops, 2 mm voxels, 30 iterations;
+#   2. Check: ready; Solve: both wall loop counts tried, the zones found;
+#   3. Results: Infill zones colored, the legend listing each zone's
+#      density and share;
+#   4. Use in Print Settings: InfillZones1 in one undo step, its row under
+#      the body in the Browser, the study's results still current; selected
+#      in the Browser, its zones' outlines in the view;
+#   5. the row double-clicked: Infill Zones, the first zone's density
+#      changed;
+#   6. File > Export: a 3MF for PrusaSlicer (the wrappers read its modifier
+#      volumes).
+expect-ever 'View area' 30
+window-resize 1280 800
+wait-idle
+set-setting export/type 3mf
+command view.fit
+wait-idle
+
+# 1. The Print Strength tab and Optimize Infill.
+workspace SIMULATE
+wait-idle
+ribbon-tab SIMULATE_STATIC
+wait-idle
+mark
+ribbon-tab SIMULATE_PRINT_STRENGTH
+wait-log '^Ribbon tab shown: SIMULATE_PRINT_STRENGTH$'
+wait-idle
+expect-command-enabled simulate.optimize_infill true
+mark
+command simulate.optimize_infill
+wait-log '^Command Optimize Infill started'
+wait-log '^Simulation infill panel: PrintStrength1: off, infill 20 %, wall loops 2, line width 0[.]45$'
+type-in '^Panel Optimize Infill input wall_loops_from at ' '2'
+type-in '^Panel Optimize Infill input wall_loops_to at ' '3'
+type-in '^Panel Optimize Infill input voxel_size at ' '2'
+type-in '^Panel Optimize Infill input max_iterations at ' '30'
+screenshot '${MITCAD_TEST_WORK}/simulate-optimize-infill-${MITCAD_TEST_LAYOUT}-panel.png'
+key Return
+wait-log '^Simulation infill settings of PrintStrength1: [{]"max_iterations":30,"voxel_size":2,"wall_loops":[[]2,3[]][}]$'
+wait-idle
+
+# 2. Check and Solve.
+mark
+command simulate.check
+wait-log '^Simulation check PrintStrength1: ready$'
+mark
+command simulate.solve
+wait-log '^Simulation solve PrintStrength1 started$' 60
+wait-log '^Simulation solved PrintStrength1: 1 load case[(]s[)], solved$' 300
+wait-log '^Simulation infill of PrintStrength1: [23] wall loops, zones [0-9. ]+ %, stiffness gain [-0-9.]+, tried 2 3, lower safety (none|material|layer|material layer)$'
+wait-idle
+
+# 3. The zones in Results.
+mark
+command simulate.results
+wait-log '^Simulation results panel: PrintStrength1, solved$'
+wait-log '^Simulation results overlay: PrintStrength1 .*print_safety, [0-9]+ vertices, [0-9]+ triangles, '
+mark
+qt-choice input_quantity 'Infill zones'
+wait-log '^Simulation results overlay: PrintStrength1 .*infill_zones, [0-9]+ vertices, [0-9]+ triangles, '
+wait-log '^Simulation legend: .*; zones [0-9.]+ %: [0-9]+ % of the infill'
+screenshot '${MITCAD_TEST_WORK}/simulate-optimize-infill-${MITCAD_TEST_LAYOUT}-zones.png'
+key Escape
+wait-idle
+
+# 4. Use in Print Settings: one undo step, the Browser's row.
+capture-undo-depth used
+mark
+command simulate.use_print_settings
+wait-log '^Simulation infill used: PrintStrength1: InfillZones1 on F1[.]b0, [1-5] zones, [23] wall loops$' 60
+wait-idle
+expect-undo-depth ${used} 1
+expect-ever '^Browser Root/Bodies/Body1/InfillZones1 at ' 30
+capture-model-text zones '{"query":"timeline"}' 'features.name=InfillZones1.uid'
+expect-model-text '{"query":"feature","uid":"${zones}"}' def.body '^F1[.]b0$'
+expect-model-text '{"query":"simulation_results","study":"PrintStrength1"}' current '^true$'
+mark
+click-logged '^Browser Root/Bodies/Body1/InfillZones1 at '
+wait-log '^Feature inputs highlighted: InfillZones1 edges [1-9][0-9]*$' 30
+mark
+key Escape
+wait-log '^Feature inputs highlighted: none$' 30
+wait-idle
+
+# 5. Its panel from the Browser.
+mark
+dblclick-logged '^Browser Root/Bodies/Body1/InfillZones1 at '
+wait-log '^Editing ${zones} with Infill Zones' 30
+wait-log '^Preview Infill Zones: ok' 60
+type-in '^Panel Infill Zones input density_1 at ' '12.5'
+wait-idle
+key Return
+wait-idle
+expect-model-text '{"query":"feature","uid":"${zones}"}' def.zones.0.density '^12[.]5$'
+
+# 6. A 3MF for a slicer.
+mark
+command file.export
+focus-dialog '^Export$'
+wait-log 'Export dialog opened: .*type 3mf'
+key ctrl+a
+type "${MITCAD_TEST_WORK}/zones-${MITCAD_TEST_LAYOUT}.3mf"
+sleep 300
+qt-choice exportSlicer 'PrusaSlicer'
+focus-widget exportSlicer
+sleep 300
+key Return
+focus-main
+wait-log 'Exported ${MITCAD_TEST_WORK:re}/zones-${MITCAD_TEST_LAYOUT}\.3mf: 3mf, ' 60
+expect-file "${MITCAD_TEST_WORK}/zones-${MITCAD_TEST_LAYOUT}.3mf"
+expect-never 'TestDriver: FAIL|Simulation infill settings refused|Simulation infill use refused|Simulation print values not read|Simulation solve [^ ]+ (refused|stopped)'

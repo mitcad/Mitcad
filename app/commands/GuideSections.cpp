@@ -97,6 +97,7 @@ const GuideSection kGuideSections[] = {
     {"inspect.curvature_map", "Zebra, Curvature Map, Isocurve Analysis and Environment Map"},
     {"inspect.isocurve_analysis", "Zebra, Curvature Map, Isocurve Analysis and Environment Map"},
     {"inspect.environment_map", "Zebra, Curvature Map, Isocurve Analysis and Environment Map"},
+    {"inspect.surface_type_analysis", "Surface Type Analysis"},
     {"inspect.curvature_comb", "Curvature Comb"},
     {"inspect.check_geometry", "Check Geometry"},
     {"inspect.properties", "Physical Properties and Center of Mass"},
@@ -156,6 +157,7 @@ const GuideSection kGuideSections[] = {
     {"surface.patch", "Patch, Stitch and Thicken"},
     {"surface.stitch", "Patch, Stitch and Thicken"},
     {"surface.thicken", "Patch, Stitch and Thicken"},
+    {"surface.flatten", "Patch, Stitch and Thicken"},
     {"surface.midsurface", "Midsurface"},
     {"surface.reference_edges", "Reference Geometry and Reference Edges"},
     {"surface.reference_faces", "Reference Geometry and Reference Edges"},
@@ -200,9 +202,25 @@ const GuideSection kGuideSections[] = {
     {"insert.decal", "Decals"},
     {"make.split_for_bed", "Split for Print Bed"},
     {"make.print_regions", "Print Regions: colors and pieces"},
+    {"make.infill_zones", "Infill Zones: different infill in one body"},
+    {"simulate.optimize_infill", "Optimize Infill: more infill where the loads need it"},
+    {"simulate.wind", "Airflow: the drag and the flow around a part"},
+    {"simulate.airflow_results", "Airflow: the drag and the flow around a part"},
     {"make.cam_setup", "CNC machining"},
     {"make.cam_router_edge", "CNC machining"},
     {"make.cam_points_profile", "CNC machining"},
+    // Insert Sheet Parts' panel (mitcad#5795).
+    {"sheet.insert_parts_panel", "Insert Sheet Parts"},
+    // Aerodynamics studies and Test Flight (mitcad#6073, mitcad#6077).
+    {"simulate.aircraft_surfaces", "Aerodynamics: how a model aircraft flies"},
+    {"simulate.aircraft_controls", "Aerodynamics: how a model aircraft flies"},
+    {"simulate.aircraft_balance", "Aerodynamics: how a model aircraft flies"},
+    {"simulate.aircraft_conditions", "Aerodynamics: how a model aircraft flies"},
+    {"simulate.aerodynamics_results", "Aerodynamics: how a model aircraft flies"},
+    {"simulate.flight_modes", "Aerodynamics: how a model aircraft flies"},
+    {"simulate.test_flight", "Test Flight: fly the design with the keyboard"},
+    // Print Appearance (mitcad#6169).
+    {"make.print_appearance", "Print Appearance: textures as relief in the print"},
 };
 // clang-format on
 

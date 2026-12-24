@@ -137,6 +137,8 @@ impl LinkResolver for Installed {
             url: "https://example.org/boxes.git".to_owned(),
             rev: V1.to_owned(),
             label: "v1.0.0".to_owned(),
+            license: "MIT".to_owned(),
+            access: "everyone".to_owned(),
             components: vec![InstalledComponent {
                 id: "cable_box".to_owned(),
                 name: "Cable box".to_owned(),

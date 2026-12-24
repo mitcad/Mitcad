@@ -1,0 +1,74 @@
+# SPDX-License-Identifier: MIT
+# mitcad#6373 (cloud report 2398): Insert Component asks Linked or Copy at
+# once, on both ways in. The shared input script of
+# tools/ui-insert-component-wait-test.sh (Linux) and
+# tools/ui-windows-insert-component-wait-test.ps1. The runner made the Local
+# project Rain with the open design (an empty active Component1) and
+# ${MITCAD_TEST_COMMON} (a regular expression of its file name: two
+# sketches, no bodies, no configuration rows), and set
+# MITCAD_TEST_SLOW_PROJECT=Rain=${MITCAD_TEST_HOLD}: while that file is
+# there every read of the project waits, a slow project for as long as the
+# order matters.
+#   1. Assemble > Component: the project picker shows the projects of the
+#      earlier read while its own read is held. Insert closes it and the
+#      Insert Component dialog comes with the read still held (before, the
+#      window stood still until every project was read), and without
+#      evaluating the design.
+#   2. The design dropped from the Projects panel onto the 3D view, the
+#      project's read still held, while a job computes the model: what it
+#      waits for is said, and once the job is done the dialog comes.
+wait-idle
+expect-ever '^Projects row Rain at ' 30
+click-logged '^Projects row Rain at '
+focus-widget projectsTree
+key Right
+wait-log '^Projects row Rain/${MITCAD_TEST_COMMON} at ' 10
+focus-main
+wait-idle
+
+# 1. The picker, its read held from here on.
+replace-file '${MITCAD_TEST_HOLD}' '${MITCAD_TEST_HOLD_SOURCE}'
+mark
+command insert.component
+focus-dialog '^Insert from a Project$' 30
+wait-log '^Project picker Insert from a Project: shown from earlier reads, ' 10
+wait-log '^Project picker row Rain/${MITCAD_TEST_COMMON} at ' 10
+dialog-click-logged '^Project picker row Rain/${MITCAD_TEST_COMMON} at '
+wait-log '^Project picker selected Rain/${MITCAD_TEST_COMMON}$' 10
+button '^Insert$'
+wait-log '^Project picker Insert from a Project: chose .*${MITCAD_TEST_COMMON}$' 10
+wait-log '^Insert Component read ${MITCAD_TEST_COMMON} in [0-9]+ ms, not evaluated$' 10
+wait-log '^Insert Component asked: ${MITCAD_TEST_COMMON}$' 10
+expect-file '${MITCAD_TEST_HOLD}'
+expect-no-log-now '^Project picker Insert from a Project: projects read in '
+focus-dialog '^Insert Component$|^Insert ${MITCAD_TEST_COMMON} linked' 20
+key Return
+focus-main
+wait-log '^Insert Component: linked, whole design$' 10
+wait-log '^Inserted component .+ \(linked\) from ${MITCAD_TEST_COMMON}$' 30
+wait-idle 30
+
+# 2. The drop while the model computes.
+mark
+hold-model-job true
+wait-log '^Computing test hold started$' 10
+drag-logged-to-view-point-now '^Projects row Rain/${MITCAD_TEST_COMMON} at ' 0,0,0
+wait-log '^Projects panel: ${MITCAD_TEST_COMMON} dropped on the 3D view at [0-9]+,[0-9]+$' 10
+wait-log '^Dropped ${MITCAD_TEST_COMMON} waits until the design is computed$' 10
+# A hint: the message band logs it, the status line logs no hints.
+wait-log '^Message band: hint ${MITCAD_TEST_COMMON} comes in when the design is computed\.$' 10
+expect-model-busy true
+expect-no-log-now '^Insert Component asked: '
+hold-model-job false
+wait-log '^Insert Component read ${MITCAD_TEST_COMMON} in [0-9]+ ms, not evaluated$' 20
+wait-log '^Insert Component asked: ${MITCAD_TEST_COMMON}$' 10
+expect-file '${MITCAD_TEST_HOLD}'
+focus-dialog '^Insert Component$|^Insert ${MITCAD_TEST_COMMON} linked' 20
+button '^Copy$'
+button '^OK$'
+focus-main
+wait-log '^Insert Component: copy$' 10
+wait-log '^Inserted component .+ \(copy\) from ${MITCAD_TEST_COMMON}$' 30
+wait-idle 30
+remove-file '${MITCAD_TEST_HOLD}'
+expect-never 'TestDriver: FAIL'

@@ -397,8 +397,11 @@ pub enum Constraint {
     /// normal, at the parameter `at` gives. The parameter is the curve's
     /// own: 0 to 1 from the start to the end of a line, the angle (from the
     /// x axis) on a circle or an arc, the ellipse parameter on an ellipse
-    /// or an elliptical arc, the spline parameter on a spline. The offset
-    /// itself is not an entity: what a sketch computes from the solved
+    /// or an elliptical arc, the spline parameter on a spline. Past a
+    /// spline's end (an [`OffsetAt::Along`] range that reaches beyond it)
+    /// the spline runs on straight along its end tangent, `S(end) + (t -
+    /// end) S'(end)`, as a sharp offset's corner does (mitcad#5533). The
+    /// offset itself is not an entity: what a sketch computes from the solved
     /// curve after the solve (an offset of a spline) stays exactly where
     /// the point is.
     PointOnOffset {

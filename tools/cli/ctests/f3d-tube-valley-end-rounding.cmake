@@ -7,7 +7,9 @@
 # the failed corner and the rounding's tries, keeps the kernel's inputs for
 # the OCCT lab in its work folder and imports the design once more with the
 # join of pieces over other ranges of u left out, for the comparison;
-# skipped without the design.
+# also the suppressed rounding of three tubes' rims on a plane before it,
+# built without a failed kernel build (mitcad#6082); skipped without the
+# design.
 add_test(NAME cli.f3d_tube_valley_end_rounding
   COMMAND "${CMAKE_COMMAND}" "-DCLI=$<TARGET_FILE:mitcad-cli>"
           "-DWORK=${CMAKE_CURRENT_BINARY_DIR}/f3d-tube-valley-end-rounding"

@@ -212,6 +212,21 @@ impl DocState {
         }
     }
 
+    /// The steps that move the body `old` move `new`, which took its place
+    /// in its component (Convert to Features, mitcad#6325).
+    pub(super) fn replace_explode_body(&mut self, old: BodyUid, new: BodyUid) {
+        for body in self
+            .explode_views
+            .iter_mut()
+            .flat_map(|view| &mut view.steps)
+            .flat_map(|step| &mut step.bodies)
+        {
+            if *body == old {
+                *body = new;
+            }
+        }
+    }
+
     /// Explode views follow an occurrence moved to another parent
     /// (Reparent Occurrence, mitcad#2328; `DocState::follow`): a path of a
     /// step, or of a direction's or axis' geometry, that leads through

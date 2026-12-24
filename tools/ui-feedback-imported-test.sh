@@ -52,7 +52,7 @@ stop_server() {
   SERVER=""
 }
 trap 'stop_server; ui_cleanup; rm -rf -- "${work:?}"' EXIT
-export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=100
+export MITCAD_TEST_WORK=$work
 REPORTS=$XDG_DATA_HOME/Mitcad/Mitcad/reports
 
 # wait_driver what: waits for the driver's run of the application to end.

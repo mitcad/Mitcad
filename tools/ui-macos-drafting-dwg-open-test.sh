@@ -23,7 +23,7 @@ export MITCAD_TEST_WORK=$UI_OUT/files
 mkdir -p "$MITCAD_TEST_WORK"
 "$cli" import-dwg --write-test "$MITCAD_TEST_WORK/plan.dwg" --version R2018 --case 2d || exit 1
 export MITCAD_DRAFTING_DWG=$MITCAD_TEST_WORK/plan.dwg
-MITCAD_TEST_INPUT=$here/ui-scripts/drafting-dwg-open.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$here/ui-scripts/drafting-dwg-open.mitcad-ui \
   ui_run_app drafting-dwg-open --ui=qt --no-recovery --no-mcp
 ui_expect_log '^Opened plan[.]dwg as the drawing plan: ' 'the .dwg opened as a drawing'
 ui_expect_log '^Drawing model space shown: D1' 'the Model tab showed its model space'

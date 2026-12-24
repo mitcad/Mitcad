@@ -187,7 +187,7 @@ std::optional<NewDesignPresetAnswer> askNewDesignPreset(QWidget* parent, const N
   if (offer.remember) {
     remember = new QCheckBox(QObject::tr("&Remember my choice"), &box);
     remember->setObjectName(QStringLiteral("newDesignPresetRemember"));
-    remember->setToolTip(QObject::tr("Default design preset on the General page of Tools › Preferences asks again"));
+    remember->setToolTip(QObject::tr("Default design preset on the Design page of Tools › Preferences asks again"));
     box.setCheckBox(remember);
   }
   box.setEscapeButton(cancel);

@@ -62,6 +62,12 @@ public:
   void start();
   // Ends git; the answer's error is then of the class "cancelled".
   void cancel();
+  // For a dialog that closes while its task runs (mitcad#6064): as the
+  // dialog's child the task would be waited for as the dialog goes, and the
+  // window would freeze that long. The task goes to the topmost parent of
+  // `owner` (the main window; the application without one), nobody hears
+  // its finished() any more, and it deletes itself when it ends.
+  void endOnItsOwn(QObject* owner);
   // Started and not finished: waiting in its queue, or running.
   bool isRunning() const;
   // Started and waiting for the project's earlier tasks.

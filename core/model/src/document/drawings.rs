@@ -289,6 +289,32 @@ impl DocState {
                         *p = path(p);
                     }
                 }
+                // What each view alone hides (mitcad#6258): the bodies and
+                // occurrences.
+                for hidden in &mut view.hidden_placements {
+                    hidden.body = hidden.body.map(body);
+                    if let Some(p) = &mut hidden.occurrence {
+                        *p = path(p);
+                    }
+                }
+                // The automatic centre marks hidden (mitcad#5933): their
+                // bodies, occurrences, edges and faces.
+                for mark in &mut view.hidden_marks {
+                    mark.body = body(mark.body);
+                    if let Some(p) = &mut mark.occurrence {
+                        *p = path(p);
+                    }
+                    if let Some(edge) = &mark.edge
+                        && let Ok(mapped) = renamed(edge.to_string()).parse()
+                    {
+                        mark.edge = Some(mapped);
+                    }
+                    if let Some(face) = &mark.face
+                        && let Ok(mapped) = renamed(face.to_string()).parse()
+                    {
+                        mark.face = Some(mapped);
+                    }
+                }
             }
             // A cut sheet's parts (mitcad#853): their bodies, occurrences
             // and faces.
@@ -518,6 +544,23 @@ impl<K: Kernel> Document<K> {
                 mitcad_drafting::hatch::follow::apply(drafting, dimensions);
             }
         }
+        // Paper Size symbols measure the same on paper in every model space
+        // view (mitcad#6225): a view made or its scale changed gives them a
+        // representation at its scale. The model space is looked at only
+        // when there is a scale it had no view of before.
+        let factors = drawing.model_view_factors();
+        let had = old.model_view_factors();
+        if factors.iter().any(|f| {
+            !had.iter()
+                .any(|g| mitcad_drafting::annotation::same_factor(*f, *g))
+        }) && drawing
+            .drafting
+            .get()
+            .is_some_and(|d| d.lacks_symbol_scales(&factors))
+        {
+            let drafting = drawing.drafting_mut().map_err(invalid)?;
+            drafting.add_symbol_scales(&factors);
+        }
         let Some(changes) = changed.changes_from(old) else {
             return Ok(());
         };
@@ -549,6 +592,8 @@ impl<K: Kernel> Document<K> {
         changed.uid = uid;
         changed.component = old.component;
         changed.name = changed.name.trim().to_owned();
+        // Pasted model space views numbered (mitcad#6105).
+        changed.number_model_space_views();
         changed.relink_local_sections(Some(old)).map_err(invalid)?;
         changed.reletter(renamed, false);
         self.check_drawing_name(&changed, Some(uid))?;

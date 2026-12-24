@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: MIT
 cmake_minimum_required(VERSION 3.24)
 # Move Face, Offset Face and Press Pull on the reported designs of GitHub
-# #714, #727, #731, #769 and #817 (mitcad#2568, mitcad#2667, mitcad#2742; follow-up of
+# #714, #727, #731, #769, #817 and #1832 (mitcad#2568, mitcad#2667, mitcad#2742,
+# mitcad#5838; follow-up of
 # mitcad#2543, mitcad#2547, mitcad#2548 and mitcad#2632; never committed):
 # their archives in `github-714/`, `github-727/`, `github-731/`, `github-817/` and
 # `github-769/` under MITCAD_MITCAD_REPORTED (the issues' numbers; also found
@@ -34,6 +35,17 @@ cmake_minimum_required(VERSION 3.24)
 #   same, into the wall and near the base through it: the rib ends at the
 #   wall and the wall and the base stay whole (volumes, and sections through
 #   the rib and across the wall), previewed, committed and recomputed.
+# - #1832 (mitcad#5838, mitcad#5843; archive in `github-1832/`): a block
+#   standing on a curved cradle whose inner arc runs tangentially into a
+#   flat base, its end moved by the saved MoveFace1 3.95 along y past that
+#   tangent edge, and offset by Offset Face the same: the block trimmed by
+#   the body, meeting the flat base past the tangent edge (volumes and the
+#   section just above the base grown by the block, no step face), never
+#   the block's foot carried on along the arc's surface off the flat base.
+#   Its scripts are in `move-face-reported/` under SCRIPTS, outside the
+#   scripts every cli.script_round_trip test replays on its own
+#   (script-round-trip-tests.cmake): they run only on the opened reported
+#   design, so a round trip of them would only be skipped.
 #
 # Every script runs even when one fails, and the failures are listed
 # together at the end. A design whose archive is not there is skipped with a
@@ -100,6 +112,7 @@ reported_design(filleted "ba115373" "d9329e38" github-727 github-632)
 reported_design(stepped "a98288ab" "1c9b95b5" github-731 github-635)
 reported_design(arc_end "9fdd9b10" "43eff249" github-769)
 reported_design(rib "630fdf22" "dd1f1d89" github-817)
+reported_design(cradle "3028516d" "9c7fb3bc" github-1832)
 
 # Each script with the design it runs on.
 set(cases
@@ -117,7 +130,9 @@ set(cases
   "move_face_reported769_angled|${arc_end}"
   "move_face_reported769_overhang|${arc_end}"
   "move_face_reported817_move|${rib}"
-  "move_face_reported817_offset|${rib}")
+  "move_face_reported817_offset|${rib}"
+  "move-face-reported/move_face_reported1832_move|${cradle}"
+  "move-face-reported/move_face_reported1832_offset|${cradle}")
 
 set(ran 0)
 set(failures "")
@@ -131,7 +146,13 @@ foreach(entry IN LISTS cases)
     continue()
   endif()
   math(EXPR ran "${ran} + 1")
-  execute_process(COMMAND "${CLI}" run "${SCRIPTS}/${script}.json" --open "${design}"
+  # The trim past a smooth edge (#1832) traced: a failure shows why each
+  # way of moving the faces in the feature's column gave no body.
+  set(trace "")
+  if(script MATCHES "1832")
+    set(trace "MITCAD_SHELL_TRACE=1")
+  endif()
+  execute_process(COMMAND "${CMAKE_COMMAND}" -E env ${trace} "${CLI}" run "${SCRIPTS}/${script}.json" --open "${design}"
                   RESULT_VARIABLE status OUTPUT_VARIABLE out ERROR_VARIABLE err)
   if(status EQUAL 0)
     message(STATUS "ok   ${script}")

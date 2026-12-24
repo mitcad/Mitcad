@@ -354,6 +354,51 @@ pub fn suggest(
     answer
 }
 
+/// Whether a tool cuts a Helical Bore: a flat or bull nose end mill.
+pub fn bores(tool: &CamTool) -> bool {
+    tool.engine()
+        .is_ok_and(|t| t.shape.flat_bottom() && t.flat_width() > 0.0)
+}
+
+/// The most of a hole's diameter a bore's end mill takes by choice: wider,
+/// the chips have little room (a narrower hole still gets one).
+const BORE_SHARE: f64 = 0.8;
+/// How much wider than the end mill a hole must be to be bored (mm).
+const BORE_ROOM: f64 = 0.05;
+
+/// The end mill at hand (the setup's and the machine's tools) that bores
+/// holes of `diameter` whose floor is `depth` under the stock's top
+/// (mitcad#6014): the widest up to [`BORE_SHARE`] of the hole, else the
+/// widest that fits in it; reaching the floor. `{number, name, from,
+/// place, diameter}`.
+pub fn bore_pick(
+    places: &[Place],
+    search: &ToolSearch,
+    diameter: f64,
+    depth: f64,
+) -> Option<Value> {
+    let mut best: Option<(bool, f64, &Place, &CamTool)> = None;
+    for place in places
+        .iter()
+        .filter(|p| matches!(p.key.as_str(), "setup" | "machine") && !search.skip.contains(&p.key))
+    {
+        for t in place.tools.iter().map(|t| &t.tool) {
+            if !bores(t) || t.diameter > diameter - BORE_ROOM || t.length + EPS < depth {
+                continue;
+            }
+            let roomy = t.diameter <= diameter * BORE_SHARE + EPS;
+            if best.is_none_or(|(r, d, _, _)| (roomy && !r) || (roomy == r && t.diameter > d + EPS))
+            {
+                best = Some((roomy, t.diameter, place, t));
+            }
+        }
+    }
+    best.map(|(_, _, place, t)| {
+        json!({"number": t.number, "name": t.name, "from": place.key, "place": place.name,
+               "diameter": t.diameter})
+    })
+}
+
 /// The cone of a tool that can spot: its half angle (radians) and the
 /// diameter of its tip; a spot drill or a chamfer mill only.
 fn spot_cone(tool: &CamTool) -> Option<(f64, f64)> {
@@ -518,6 +563,91 @@ pub fn spot_pick(places: &[Place], search: &ToolSearch, diameter: f64, above: f6
     }
     answer
 }
+/// Make Hole Operations' tap for a tapped group (H7a, 2026-12-15): a
+/// cutting tap of the thread's size (its diameter within 0.05 mm of the
+/// major diameter), pitch and hand, its flutes at least `depth` long. A
+/// tool at hand first (this setup's, the machine's, the crib's), then the
+/// libraries', in the places' order, then the shortest flutes. A forming
+/// tap is never taken: it wants a bigger drill than a cutting tap's.
+pub fn tap_pick(
+    places: &[Place],
+    search: &ToolSearch,
+    major: f64,
+    pitch: f64,
+    left_hand: bool,
+    depth: f64,
+) -> Value {
+    let at_hand = |p: &Place| matches!(p.key.as_str(), "setup" | "machine" | "crib");
+    let matches_thread = |t: &CamTool| {
+        matches!(t.shape, ToolKind::Tap { pitch: p, left_hand: l, forming: false, .. }
+            if (p - pitch).abs() < 1e-3 && l == left_hand)
+            && (t.diameter - major).abs() < 0.05 + EPS
+    };
+    let mut best: Option<Found> = None;
+    let mut short: Option<Found> = None;
+    for (rank, p) in places
+        .iter()
+        .enumerate()
+        .filter(|(_, p)| !search.skip.contains(&p.key))
+    {
+        for t in p.tools.iter().filter(|t| matches_thread(&t.tool)) {
+            let f = Found {
+                place: p,
+                rank,
+                tool: t,
+            };
+            let key = |x: &Found| (!at_hand(x.place), x.rank);
+            if t.tool.flute_length + EPS < depth {
+                if short.is_none() {
+                    short = Some(f);
+                }
+                continue;
+            }
+            let better = match &best {
+                None => true,
+                Some(b) => {
+                    let (fk, bk) = (key(&f), key(b));
+                    if fk != bk {
+                        fk < bk
+                    } else {
+                        f.tool.tool.flute_length < b.tool.tool.flute_length - EPS
+                    }
+                }
+            };
+            if better {
+                best = Some(f);
+            }
+        }
+    }
+    let size = format!(
+        "M{}x{}{}",
+        number_words(major),
+        number_words(pitch),
+        if left_hand { " LH" } else { "" }
+    );
+    match best {
+        Some(f) => json!({
+            "pick": found_json(&f, depth),
+            "message": format!("{} taps them ({} {}).", where_words(&f), size, f.tool.tool.name),
+        }),
+        None => json!({
+            "make": {"diameter": major, "pitch": pitch, "left_hand": left_hand,
+                     "flute_length": (depth + 2.0 * pitch).ceil()},
+            "message": match short {
+                Some(s) => format!(
+                    "{}'s {} mm flutes are shorter than the {} mm thread: an {size} tap is made to the holes (check it).",
+                    where_words(&s),
+                    number_words(s.tool.tool.flute_length),
+                    number_words(depth)
+                ),
+                None => format!(
+                    "No {size} cutting tap in the places searched: one is made to the holes (check it)."
+                ),
+            },
+        }),
+    }
+}
+
 /// The `cam_hole_plan` query's asks (Make Hole Operations…, HR2): the
 /// diameters taken (a Drill panel's Diameter Range), HR1's search, Spot +
 /// Drill (`spot`, on when left out) and the Spot Diameter (the smallest
@@ -541,6 +671,15 @@ pub struct HolePlanAsk {
     pub tools: Vec<GroupTool>,
     #[serde(default)]
     pub spot_tool: Option<u32>,
+    /// Tap the tapped groups after their drills (H7a; on when left out).
+    #[serde(default)]
+    pub tap: Option<bool>,
+    /// How far a tap keeps above a blind hole's bottom (mm, user
+    /// 2026-12-15). Left out: at least three pitches above the last of the
+    /// hole's full width, as a rigid tap runs on past its Bottom
+    /// (mitcad#6477). Through holes are tapped to their bottom.
+    #[serde(default)]
+    pub tap_clearance: Option<f64>,
     /// The material a made tool's speeds are for when the setup has none
     /// (the user's made default Stock Material, user 2026-12-14); the
     /// setup itself is not changed.
@@ -548,7 +687,9 @@ pub struct HolePlanAsk {
     pub material: Option<crate::cam::WorkMaterial>,
 }
 
-/// A group's tool chosen in Make Hole Operations (a machine tool number).
+/// A group's tool chosen in Make Hole Operations (a machine tool number):
+/// a drill, or an end mill, which bores the group (a Helical Bore,
+/// mitcad#6014).
 #[derive(Debug, Clone, Copy, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct GroupTool {

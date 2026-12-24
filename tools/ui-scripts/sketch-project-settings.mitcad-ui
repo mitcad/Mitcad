@@ -6,8 +6,8 @@
 # as a fresh installation has them (the wrapper sets
 # MITCAD_SKETCH_PROJECT_FACE=1, the preference's own default):
 #   1. Project in Sketch3: Project the Face's Edges into a Sketch on a Face
-#      checked, with its settings button, Geometry Type Normal; nothing in
-#      the panel clipped.
+#      checked, the card's settings button before Help (mitcad#5827),
+#      Geometry Type Normal; nothing in the panel clipped.
 #   2. The line picked as normal geometry; Construction chosen in the panel
 #      (saved, the sketch's Construction (X) mode left off); the circle
 #      picked as construction geometry, the line kept normal.
@@ -44,7 +44,8 @@ mark
 command sketch.project
 wait-log '^Command Project started' 10
 wait-log '^Project starts with Geometry Type Normal \(saved\)$' 10
-wait-log '^Panel Project project_face settings button: project_face_on_create$' 10
+wait-log '^Panel Project settings button: project_settings$' 10
+wait-log '^Panel Project title row: (parameters, )?settings, help$' 10
 wait-log '^Panel Project inputs: none clipped$' 10
 wait-idle
 expect-widget-property box_project_face checked true

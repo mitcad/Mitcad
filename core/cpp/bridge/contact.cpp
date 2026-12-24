@@ -31,4 +31,8 @@ rust::Vec<std::uint8_t> tool_contacts(const geometry::Shape& tool, const ShapeLi
   return contacts;
 }
 
+bool touch_within(const geometry::Shape& a, const geometry::Shape& b, double distance) {
+  return geometry::touch_within(a, b, distance);
+}
+
 } // namespace mitcad::bridge

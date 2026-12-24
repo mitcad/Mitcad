@@ -48,6 +48,58 @@ std::vector<Loaded>& loadedLayouts() {
 HKL g_previous = nullptr;
 bool g_activated = false;
 
+// AltGr as Windows holds it: Ctrl and the right Alt (mitcad#5457).
+constexpr int kAltGrKeys[] = {VK_CONTROL, VK_LCONTROL, VK_MENU, VK_RMENU};
+constexpr BYTE kKeyDown = 0x80;
+
+// What a layout types at a place with AltGr held; empty when nothing.
+QString altGrCharacter(HKL layout, UINT virtualKey, UINT scan) {
+  BYTE state[256] = {};
+  for (const int key : kAltGrKeys) {
+    state[key] = kKeyDown;
+  }
+  wchar_t characters[8] = {};
+  const int count = ToUnicodeEx(virtualKey, scan, state, characters, 8, 0x4, layout);
+  return count > 0 ? QString::fromWCharArray(characters, count) : QString();
+}
+
+// The GUI thread's key state before postKey held AltGr in it.
+BYTE g_keyState[256] = {};
+bool g_altGrHeld = false;
+
+bool holdAltGr() {
+  if (g_altGrHeld) {
+    return true;
+  }
+  if (!GetKeyboardState(g_keyState)) {
+    return false;
+  }
+  BYTE state[256] = {};
+  for (int key = 0; key < 256; ++key) {
+    state[key] = g_keyState[key];
+  }
+  for (const int key : kAltGrKeys) {
+    state[key] = static_cast<BYTE>(state[key] | kKeyDown);
+  }
+  g_altGrHeld = SetKeyboardState(state) != 0;
+  return g_altGrHeld;
+}
+
+void letAltGrGo() {
+  if (!g_altGrHeld) {
+    return;
+  }
+  g_altGrHeld = false;
+  BYTE state[256] = {};
+  if (!GetKeyboardState(state)) {
+    return;
+  }
+  for (const int key : kAltGrKeys) {
+    state[key] = g_keyState[key];
+  }
+  SetKeyboardState(state);
+}
+
 const wchar_t* layoutId(const QString& layout) {
   if (layout == QLatin1String("us")) {
     return L"00000409";
@@ -57,6 +109,9 @@ const wchar_t* layoutId(const QString& layout) {
   }
   if (layout == QLatin1String("ua")) {
     return L"00000422";
+  }
+  if (layout == QLatin1String("de")) {
+    return L"00000407";
   }
   return nullptr;
 }
@@ -68,6 +123,9 @@ LANGID languageOf(const QString& layout) {
   if (layout == QLatin1String("ru")) {
     return 0x0419;
   }
+  if (layout == QLatin1String("de")) {
+    return 0x0407;
+  }
   return 0x0422;
 }
 
@@ -77,6 +135,9 @@ QString layoutWords(const QString& layout) {
   }
   if (layout == QLatin1String("ru")) {
     return QStringLiteral("Russian");
+  }
+  if (layout == QLatin1String("de")) {
+    return QStringLiteral("German");
   }
   return QStringLiteral("Ukrainian");
 }
@@ -245,10 +306,18 @@ UINT fileScanCode(const FileTables* tables, UINT virtualKey) {
   return 0;
 }
 
-// What a layout file types for a virtual key without modifiers, empty when
-// nothing (as ToUnicodeEx with an empty key state).
-QString fileCharacter(const FileTables* tables, UINT virtualKey) {
-  const BYTE column = tables->charModifiers->modifierNumber[0];
+// kbd.h's modifier bits of AltGr: KBDCTRL | KBDALT.
+constexpr WORD kAltGrBits = 2 | 4;
+
+// What a layout file types for a virtual key with the modifier bits held (0:
+// none), empty when nothing (as ToUnicodeEx with that key state).
+QString fileCharacter(const FileTables* tables, UINT virtualKey, WORD modifierBits = 0) {
+  if (modifierBits > tables->charModifiers->maxModifierBits) {
+    return QString();
+  }
+  // SHFT_INVALID (0x0F) is past every table's columns.
+  const BYTE* columns = tables->charModifiers->modifierNumber;
+  const BYTE column = columns[modifierBits];
   for (const FileVkToCharTable* table = tables->vkToCharTable; table->rows != nullptr; ++table) {
     if (column >= table->modifications) {
       continue;
@@ -269,8 +338,20 @@ QString fileCharacter(const FileTables* tables, UINT virtualKey) {
   return QString();
 }
 
+// The key with AltGr held: its character, as Qt reports it (Ctrl and Alt).
+bool withAltGr(const QString& text, const QString& layout, LayoutKey& typed, QString& error) {
+  if (text.isEmpty()) {
+    error = QStringLiteral("the %1 keyboard layout types no character with AltGr at that place")
+                .arg(layoutWords(layout));
+    return false;
+  }
+  typed.text = text;
+  typed.modifiers = Qt::ControlModifier | Qt::AltModifier;
+  return true;
+}
+
 // layoutKeyAt from the layouts' files, where no layout can be loaded.
-bool fileKeyAt(const QString& layout, int key, LayoutKey& typed, QString& error) {
+bool fileKeyAt(const QString& layout, int key, LayoutKey& typed, QString& error, bool altGr) {
   const FileTables* us = loadLayoutFile(QStringLiteral("us"), error);
   if (us == nullptr) {
     return false;
@@ -298,7 +379,7 @@ bool fileKeyAt(const QString& layout, int key, LayoutKey& typed, QString& error)
   typed.key = static_cast<int>(typed.text.at(0).toUpper().unicode());
   typed.nativeScanCode = scan;
   typed.nativeVirtualKey = virtualKey;
-  return true;
+  return !altGr || withAltGr(fileCharacter(target, virtualKey, kAltGrBits), layout, typed, error);
 }
 
 bool latinKey(int key) { return (key >= Qt::Key_A && key <= Qt::Key_Z) || (key >= Qt::Key_0 && key <= Qt::Key_9); }
@@ -322,14 +403,14 @@ void tellWindow(QWindow* window, HKL hkl) {
 
 bool knownLayout(const QString& layout) { return layoutId(layout) != nullptr; }
 
-bool layoutKeyAt(const QString& layout, int key, LayoutKey& typed, QString& error) {
+bool layoutKeyAt(const QString& layout, int key, LayoutKey& typed, QString& error, bool altGr) {
   typed = LayoutKey();
   if (!latinKey(key)) {
     error = QStringLiteral("the key is no Latin letter or digit");
     return false;
   }
   if (!layoutsLoadHere()) {
-    return fileKeyAt(layout, key, typed, error);
+    return fileKeyAt(layout, key, typed, error, altGr);
   }
   HKL us = loadLayout(QStringLiteral("us"), error);
   if (us == nullptr) {
@@ -364,15 +445,15 @@ bool layoutKeyAt(const QString& layout, int key, LayoutKey& typed, QString& erro
   typed.key = static_cast<int>(typed.text.at(0).toUpper().unicode());
   typed.nativeScanCode = scan;
   typed.nativeVirtualKey = virtualKey;
-  return true;
+  return !altGr || withAltGr(altGrCharacter(target, virtualKey, scan), layout, typed, error);
 }
 
 // Only where layouts can be made the GUI thread's; otherwise the driver
 // sends the keys read from the layouts' files.
 bool postsNativeKeys() { return layoutsLoadHere(); }
 
-bool postKey(QWindow* window, const QString& layout, int key, LayoutKey& typed, QString& error) {
-  if (!layoutKeyAt(layout, key, typed, error)) {
+bool postKey(QWindow* window, const QString& layout, int key, LayoutKey& typed, QString& error, bool altGr) {
+  if (!layoutKeyAt(layout, key, typed, error, altGr)) {
     return false;
   }
   if (window == nullptr) {
@@ -401,6 +482,15 @@ bool postKey(QWindow* window, const QString& layout, int key, LayoutKey& typed, 
     }
     tellWindow(window, target);
   }
+  // Posted keys do not change the thread's key state: AltGr is held there
+  // while Qt's event loop takes this key. With Ctrl held too the key comes
+  // as WM_KEYDOWN, not WM_SYSKEYDOWN, as from a keyboard.
+  if (!altGr) {
+    letAltGrGo();
+  } else if (!holdAltGr()) {
+    error = QStringLiteral("AltGr could not be held for the window");
+    return false;
+  }
   // The key's repeat count 1 and its scan code; the release with its
   // previous state down and its transition up, as a keyboard's.
   const quint32 down = 1u | (typed.nativeScanCode << 16);
@@ -414,6 +504,7 @@ bool postKey(QWindow* window, const QString& layout, int key, LayoutKey& typed, 
 }
 
 void endKeys(QWindow* window) {
+  letAltGrGo();
   if (g_activated) {
     g_activated = false;
     if (g_previous != nullptr && GetKeyboardLayout(0) != g_previous) {

@@ -25,7 +25,7 @@ export MITCAD_TEST_WORK=$UI_OUT/files
 rm -rf "$MITCAD_TEST_WORK"
 mkdir -p "$MITCAD_TEST_WORK"
 "$cli" run "$here/ui-scripts/sketches-through-bodies.json" --save "$MITCAD_TEST_WORK/through.mitcad" || exit 1
-MITCAD_TEST_INPUT=$here/ui-scripts/sketches-through-bodies.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$here/ui-scripts/sketches-through-bodies.mitcad-ui \
   ui_run_app sketches-through-bodies --ui=qt --no-recovery --no-mcp --open "$MITCAD_TEST_WORK/through.mitcad"
 ui_expect_log '^Sketches through the bodies: F2 4 curve' 'the finished sketch and its profile drawn through the block'
 ui_expect_log '^Added extrude \(Join\)' 'the hidden profile picked and joined to the block'

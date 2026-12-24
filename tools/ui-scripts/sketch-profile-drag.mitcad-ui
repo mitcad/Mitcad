@@ -64,14 +64,14 @@ expect-profiles 100
 expect-undo-depth ${baseline} 1
 key ctrl+z
 # Releasing a drag must respect the palette's hidden-profiles option.
-button '^Show profiles$' paletteProfiles
+button '^Profiles$' paletteProfiles
 expect-profiles 0
 sketch-pointer press 5 2.5
 sketch-pointer move 10 7.5
 expect-profiles 0
 sketch-pointer release 10 7.5
 expect-profiles 0
-button '^Show profiles$' paletteProfiles
+button '^Profiles$' paletteProfiles
 expect-profiles 100
 # A modal dialog can steal the release: its interruption must flush too.
 key ctrl+z

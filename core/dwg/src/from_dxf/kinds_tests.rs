@@ -1,19 +1,16 @@
 // SPDX-License-Identifier: MIT
-//! Regions, image definition reactors, annotative context data and an
-//! object kept as stored of another version (mitcad#4877): written from
-//! their groups and read back by the reader, the oracle, in every
-//! version. A file a drawing gives leaves its regions out (DWG TrueView's
-//! modeler stops on them as written, [`refused`]); with
-//! `MITCAD_DXF_PROBE_DIR` set, each such file is kept under `4877/`
+//! Regions, image definition reactors and annotative context data
+//! (mitcad#4877): written from their groups and read back by the reader,
+//! the oracle, in every version; a region with its body's text form up to
+//! R2010 and with its binary form, in the file's data storage, from R2013
+//! on. With `MITCAD_DXF_PROBE_DIR` set, each file is kept under `4877/`
 //! (`kinds-k-<version>.dwg`, R2007's in its own container) for a strict
-//! reader's check.
+//! reader's check up to R2010; the bodies of the later ones are made-up
+//! bytes, no modeller's.
 
 use mitcad_dxf::Pair;
 
 use super::*;
-// The regions' layout: written too, though left out of a file
-// ([`refused`]).
-use super::write_refused_too as write;
 use crate::to_dxf::context::{ALDIM, BLKREF, HATCH, MTEXT, RADIM, TEXT};
 use crate::to_dxf::convert;
 
@@ -49,6 +46,22 @@ point $-1 -1 $-1 10 0 0 #\n\
 point $-1 -1 $-1 10 10 0 #\n\
 point $-1 -1 $-1 0 10 0 #\n\
 End-of-ASM-data\n";
+
+/// The revision of the region's body in the binary form.
+const REVISION: &str = "{0123ABCD-89EF-4567-8899-AABBCCDDEEFF}";
+
+/// A body in the binary form: its magic and bytes of every value (what a
+/// modeller reads in them is not the file's matter).
+fn binary_body() -> Vec<u8> {
+    let mut body = b"ASM BinaryFile4".to_vec();
+    body.extend((0..5000u32).map(|k| (k * 7 % 256) as u8));
+    body
+}
+
+/// Whether a file of `v` has its regions' bodies in the binary form.
+fn binary(v: Version) -> bool {
+    v >= Version::R2013
+}
 
 /// The kinds of this file's drawing.
 const KINDS: [&str; 8] = [
@@ -87,15 +100,16 @@ fn with_head(default: bool, own: &[(i32, &str)]) -> Vec<(i32, String)> {
     out
 }
 
-/// The region and the objects, each in the reader's groups.
-fn kinds() -> Vec<Record> {
-    let mut region = groups(&[
-        (100, "AcDbEntity"),
-        (8, "0"),
-        (100, "AcDbModelerGeometry"),
-        (70, "1"),
-    ]);
-    region.extend(crate::solid::dxf_lines(SQUARE.as_bytes()));
+/// The region, in the form a file of `v` has it, and the objects, each in
+/// the reader's groups.
+fn kinds(v: Version) -> Vec<Record> {
+    let mut region = groups(&[(100, "AcDbEntity"), (8, "0"), (100, "AcDbModelerGeometry")]);
+    if binary(v) {
+        region.extend(groups(&[(290, "0"), (2, REVISION)]));
+    } else {
+        region.extend(groups(&[(70, "1")]));
+        region.extend(crate::solid::dxf_lines(SQUARE.as_bytes()));
+    }
     let dimension = |sub: &str, b293: &str, at: [&str; 2]| -> Vec<(i32, String)> {
         let mut out = with_head(
             false,
@@ -232,9 +246,10 @@ fn record_text(kind: &str, handle: &str, owner: &str, list: &[(i32, String)]) ->
 }
 
 /// The drawing: the tables, a dimension's block, the region in the model
-/// space, a scale and the objects of [`kinds`], and a dimension's
-/// context data in the fewer groups the drafting crate writes (59).
-fn drawing() -> Vec<Pair> {
+/// space, a scale and the objects of [`kinds`], a dimension's context
+/// data in the fewer groups the drafting crate writes (59), and the
+/// region's body in the data section when it is the binary form.
+fn drawing(v: Version) -> Vec<Pair> {
     let mut text = String::from(
         "0\nSECTION\n2\nHEADER\n9\n$ACADVER\n1\nAC1015\n9\n$INSUNITS\n70\n4\n0\nENDSEC\n\
 0\nSECTION\n2\nTABLES\n\
@@ -263,7 +278,7 @@ fn drawing() -> Vec<Pair> {
 0\nENDSEC\n\
 0\nSECTION\n2\nENTITIES\n",
     );
-    let records = kinds();
+    let records = kinds(v);
     let (entities, objects): (Vec<&Record>, Vec<&Record>) =
         records.iter().partition(|r| r.0 == "REGION");
     for (kind, handle, owner, list) in entities {
@@ -285,7 +300,19 @@ fn drawing() -> Vec<Pair> {
         "C",
         &with_head(true, &[(2, "*D1"), (10, "5"), (20, "6")]),
     ));
-    text.push_str("0\nENDSEC\n0\nEOF\n");
+    text.push_str("0\nENDSEC\n");
+    if binary(v) {
+        text.push_str("0\nSECTION\n2\nACDSDATA\n0\nACDSRECORD\n90\n0\n2\nAcDbDs::ID\n");
+        text.push_str("280\n10\n320\n32\n2\nASM_Data\n280\n15\n");
+        let body = binary_body();
+        text.push_str(&format!("94\n{}\n", body.len()));
+        for chunk in body.chunks(127) {
+            let hex: String = chunk.iter().map(|b| format!("{b:02X}")).collect();
+            text.push_str(&format!("310\n{hex}\n"));
+        }
+        text.push_str("0\nENDSEC\n");
+    }
+    text.push_str("0\nEOF\n");
     mitcad_dxf::tokenize(text.as_bytes()).unwrap()
 }
 
@@ -375,26 +402,20 @@ fn compare(want: &[(i32, String)], got: &[(i32, String)]) -> Result<(), String> 
     Ok(())
 }
 
-/// With `MITCAD_DXF_PROBE_DIR` set, the file of a version is kept for a
-/// strict reader's check (R2007's in its own container, as every R2007
-/// file is written).
+/// Keeps the file of a version for a strict reader's check (R2007's in its
+/// own container, as every R2007 file is written).
 fn probe(v: Version, bytes: &[u8]) {
-    let Some(dir) = std::env::var_os("MITCAD_DXF_PROBE_DIR") else {
-        return;
-    };
-    let dir = std::path::PathBuf::from(dir).join("4877");
-    std::fs::create_dir_all(&dir).unwrap();
-    std::fs::write(dir.join(format!("kinds-k-{}.dwg", v.name())), bytes).unwrap();
+    super::probe_file_tests::keep("kinds-k", v, bytes);
 }
 
 /// Each kind written and read back gives its groups again, in every
 /// version; the drafting crate's fewer groups of a dimension's context
-/// data are written with what they lack as files have it. The file a
-/// drawing gives leaves the region out, counted, and the rest in.
+/// data are written with what they lack as files have it. A region's body
+/// in the binary form comes back byte for byte from the data storage.
 #[test]
 fn regions_reactors_and_context_data_come_back_in_every_version() {
-    let pairs = drawing();
     for v in VERSIONS {
+        let pairs = drawing(v);
         let written = write(&pairs, &options(v)).unwrap_or_else(|e| panic!("{v}: {e}"));
         for kind in written.left_out.keys() {
             assert!(
@@ -403,16 +424,7 @@ fn regions_reactors_and_context_data_come_back_in_every_version() {
                 written.warnings
             );
         }
-        let file = super::write(&pairs, &options(v)).unwrap_or_else(|e| panic!("{v}: {e}"));
-        assert_eq!(file.left_out.get("REGION"), Some(&1), "{v}");
-        for kind in file.left_out.keys() {
-            assert!(
-                kind == "REGION" || !KINDS.contains(&kind.as_str()),
-                "{v}: {kind} left out: {:?}",
-                file.warnings
-            );
-        }
-        probe(v, &file.bytes);
+        probe(v, &written.bytes);
         let again = convert(&written.bytes).unwrap_or_else(|e| panic!("{v}: {e}"));
         assert_eq!(again.failed, 0, "{v}: {:?}", again.warnings);
         assert_eq!(again.entities.get("REGION"), Some(&1), "{v}");
@@ -420,7 +432,14 @@ fn regions_reactors_and_context_data_come_back_in_every_version() {
             assert!(!again.kept_raw.contains_key(kind), "{v}: {kind} kept");
         }
         let recs = records(&again.pairs);
-        for (kind, handle, _, want) in kinds() {
+        let bodies = Doc::parse(&again.pairs).unwrap().bodies;
+        let want: Vec<(u64, Vec<u8>)> = if binary(v) {
+            vec![(0x32, binary_body())]
+        } else {
+            Vec::new()
+        };
+        assert!(bodies.into_iter().eq(want), "{v}: the region's body");
+        for (kind, handle, _, want) in kinds(v) {
             let got = find(&recs, kind, handle).unwrap_or_else(|| panic!("{v}: no {kind}"));
             let got = from_first_marker(got);
             let (want, got) = if kind == "REGION" {
@@ -448,10 +467,10 @@ fn regions_reactors_and_context_data_come_back_in_every_version() {
     }
 }
 
-/// A region without its modeler data's lines (its record in DXF's data
-/// section, R2013 on) is left out and said.
+/// A region without its body in the version's form (its lines up to R2010,
+/// its record in DXF's data section from R2013 on) is left out and said.
 #[test]
-fn a_region_without_its_lines_is_left_out() {
+fn a_region_without_its_body_is_left_out() {
     let text = record_text(
         "REGION",
         "33",
@@ -464,23 +483,31 @@ fn a_region_without_its_lines_is_left_out() {
             (2, "{00000000-0000-0000-0000-000000000000}"),
         ]),
     );
-    let mut pairs = drawing();
-    let extra = mitcad_dxf::tokenize(text.as_bytes()).unwrap();
-    // Into the ENTITIES section, after the region there.
-    let at = pairs
-        .iter()
-        .position(|p| p.code == 0 && p.value == "REGION")
-        .unwrap();
-    for (k, p) in extra.into_iter().enumerate() {
-        pairs.insert(at + k, p);
+    for v in [Version::R2010, Version::R2018] {
+        let mut pairs = drawing(v);
+        // Into the ENTITIES section, before the region there.
+        let at = pairs
+            .iter()
+            .position(|p| p.code == 0 && p.value == "REGION")
+            .unwrap();
+        let extra = mitcad_dxf::tokenize(text.as_bytes()).unwrap();
+        pairs.splice(at..at, extra);
+        let written = write(&pairs, &options(v)).unwrap();
+        assert_eq!(
+            written.left_out.get("REGION"),
+            Some(&1),
+            "{v}: {:?}",
+            written.left_out
+        );
+        assert!(
+            written
+                .warnings
+                .iter()
+                .any(|w| w.contains(region::WITHOUT_BODY)),
+            "{v}: {:?}",
+            written.warnings
+        );
+        let again = convert(&written.bytes).unwrap();
+        assert_eq!(again.entities.get("REGION"), Some(&1), "{v}");
     }
-    let written = write(&pairs, &options(Version::R2018)).unwrap();
-    assert_eq!(
-        written.left_out.get("REGION"),
-        Some(&1),
-        "{:?}",
-        written.left_out
-    );
-    let again = convert(&written.bytes).unwrap();
-    assert_eq!(again.entities.get("REGION"), Some(&1));
 }

@@ -1,0 +1,300 @@
+# SPDX-License-Identifier: MIT
+# Project Body References as Construction (mitcad#6365, GitHub
+# mitcad/Mitcad#1834) for the snaps and holds that
+# sketch-body-reference-construction.mitcad-ui leaves out, on
+# sketch-body-reference-holds.json, the box checked. Each action is one undo
+# step, which one undo takes back with what it projected.
+# In Sketch2 (F6), on a plane through a cylinder round (-30, 20), a block
+# and a sphere round (90, 20):
+#   1. A line to the cylinder's axis: the caps' round edge projected as
+#      construction geometry, the line's end held on its center.
+#   2. A line to the sphere's center: the face's section as construction
+#      geometry, the line's end held on its center.
+# In Sketch3 (F7), on the block's top face (its back edge at y 40, its
+# right edge at x 60):
+#   3. Perpendicular between the Horizontal line c1 and the back edge is
+#      refused for the Horizontal; Replace swaps it out and projects the
+#      edge as construction geometry.
+#   4. The circle c7 copied and pasted with its center on the back edge: the
+#      edge projected as construction geometry, the center held on it.
+#   5. The end p6 of the free line c4 dragged onto the back edge: likewise.
+#   6. The end p11 of the Vertical line c10 dragged onto the right edge,
+#      which it cannot reach: not held, and no projection is left.
+#   7. The projected geometry hidden by the palette's filter, a pick on the
+#      back edge is the body's edge, not the curve projected before.
+#      Parallel to it reuses that projection: a construction one (the same
+#      type), then a normal one made with the box cleared (the opposite
+#      type), which stays normal.
+# It leaves the box cleared, as the next layout's start expects it.
+# Run by tools/ui-sketch-body-reference-holds-test.sh in the Floating and the
+# Docked layout.
+expect-ever 'View area'
+wait-idle
+mark
+dblclick-logged '^Timeline Sketch2 at '
+wait-log '^Editing sketch F6 \(Sketch2\)'
+key F6
+wait-idle
+expect-widget-property paletteBodyReferenceConstruction checked false
+mark
+button '^Project Body References as Construction$' paletteBodyReferenceConstruction
+wait-log '^Palette: Project Body References as Construction checked$'
+capture-undo-depth round
+
+# The drawing tool's first look reads the edges out of the plane and the
+# section, off the UI thread.
+mark
+command sketch.line
+wait-log '^Sketch tool Line'
+wait-idle
+sketch-move -10 5
+wait-log '^Sketch body geometry out of the plane: [1-9]'
+wait-log '^Sketch section geometry: [1-9][0-9]* curve'
+wait-idle
+
+# 1. The round edge's center.
+mark
+sketch-click -10 5
+sketch-click -29.8 20.2
+wait-log '^Added line c[0-9]+ from '
+key Escape
+key Escape
+wait-log '^Sketch tool ended: Line'
+expect-log '^Projected the body edge E\{.*: c[0-9]+ as construction geometry$'
+expect-log '^Held p[0-9]+ coincident with p[0-9]+, the projected center of E\{'
+expect-log '^Sketch Sketch2: 1 linked projection\(s\)'
+expect-no-log ' not added: '
+wait-idle
+expect-undo-depth ${round} 1
+expect-model-text '{"query":"sketch","uid":"F6"}' 'entities' '"construction":true'
+command edit.undo
+wait-idle
+expect-undo-depth ${round} 0
+expect-model-text '{"query":"sketch","uid":"F6"}' 'projections' '^(\[\]|null)$'
+expect-model-text '{"query":"sketch","uid":"F6"}' 'entities' '^(\[\]|null)$'
+
+# 2. The section's center.
+mark
+command sketch.line
+wait-log '^Sketch tool Line'
+wait-idle
+sketch-move 70 5
+sketch-click 70 5
+sketch-click 90.2 20.2
+wait-log '^Added line c[0-9]+ from '
+key Escape
+key Escape
+wait-log '^Sketch tool ended: Line'
+expect-log '^Projected the section of the body face F2:.*: c[0-9]+ as construction geometry$'
+expect-log '^Held p[0-9]+ coincident with p[0-9]+, the section center of F2:'
+expect-log '^Sketch Sketch2: 1 linked projection\(s\)'
+expect-no-log ' not added: '
+wait-idle
+expect-undo-depth ${round} 1
+expect-model-text '{"query":"sketch","uid":"F6"}' 'entities' '"construction":true'
+command edit.undo
+wait-idle
+expect-undo-depth ${round} 0
+expect-model-text '{"query":"sketch","uid":"F6"}' 'projections' '^(\[\]|null)$'
+expect-model-text '{"query":"sketch","uid":"F6"}' 'entities' '^(\[\]|null)$'
+mark
+command sketch.finish
+wait-log '^Sketch finished'
+wait-idle
+
+mark
+dblclick-logged '^Timeline Sketch3 at '
+wait-log '^Editing sketch F7 \(Sketch3\)'
+key F6
+wait-idle
+expect-widget-property paletteBodyReferenceConstruction checked true
+capture-undo-depth holds
+
+# 3. A constraint that replaces the one that blocks it.
+mark
+command sketch.constraint.perpendicular
+wait-log '^Sketch tool Perpendicular$'
+wait-idle
+sketch-click 14 12
+sketch-click 50 39.8
+wait-log '^Constraint perpendicular refused: ' 20
+wait-log '^Sketch conflict replace offered: k[0-9]+$' 10
+wait-log '^Message band action Replace at ' 10
+wait-idle
+expect-undo-depth ${holds} 0
+expect-model-text '{"query":"sketch","uid":"F7"}' 'projections' '^(\[\]|null)$'
+mark
+click-logged '^Message band action Replace at '
+wait-log '^Sketch conflict replaced: k[0-9]+ by k[0-9]+$' 20
+expect-log '^Projected the body edge E\{.*: c[0-9]+ as construction geometry$'
+expect-log '^Added constraint perpendicular '
+wait-idle
+expect-undo-depth ${holds} 1
+expect-model-text '{"query":"sketch","uid":"F7"}' 'entities' '"construction":true'
+# The line turned about its middle (17, 12), its 14 mm kept.
+capture-model-number turnedStart '{"query":"sketch","uid":"F7"}' 'entities.id=p2.at.1'
+expect-near ${turnedStart} 5 1e-6 0.001
+capture-model-number turnedEnd '{"query":"sketch","uid":"F7"}' 'entities.id=p3.at.1'
+expect-near ${turnedEnd} 19 1e-6 0.001
+key Escape
+key Escape
+wait-log '^Sketch tool ended: Perpendicular'
+wait-idle
+command edit.undo
+wait-idle
+expect-undo-depth ${holds} 0
+expect-model-text '{"query":"sketch","uid":"F7"}' 'projections' '^(\[\]|null)$'
+
+# 4. A pasted point.
+mark
+sketch-click 49 10
+expect-selection 1 0
+mark
+command sketch.copy
+wait-log '^Copied c7 from Sketch3: .*base point at \(45, 10\)$'
+mark
+command sketch.paste
+wait-log '^Sketch tool Paste'
+sketch-move 50 30
+sketch-move 52 36
+sketch-click 52 39.8
+wait-log '^Pasted p[0-9]+, c[0-9]+ into Sketch3 at '
+expect-log '^Projected the body edge E\{.*: c[0-9]+ as construction geometry$'
+expect-log '^Held p[0-9]+ on c[0-9]+, the projected edge E\{'
+expect-log '^Paste of p[0-9]+ dropped on on body edge E\{'
+expect-no-log ' not added: '
+wait-idle
+expect-undo-depth ${holds} 1
+expect-model-text '{"query":"sketch","uid":"F7"}' 'entities' '"construction":true'
+command edit.undo
+wait-idle
+expect-undo-depth ${holds} 0
+expect-model-text '{"query":"sketch","uid":"F7"}' 'projections' '^(\[\]|null)$'
+
+# 5. A dragged point.
+mark
+sketch-pointer press 20 26
+sketch-pointer move 22 30
+sketch-pointer move 24 35
+sketch-pointer move 26 39.8
+wait-log '^Drag snap of p6: on body edge E\{'
+sketch-pointer release 26 39.8
+wait-log '^Drag of p6 dropped on on body edge E\{.*: held there$'
+expect-log '^Projected the body edge E\{.*: c[0-9]+ as construction geometry$'
+expect-log '^Held p6 on c[0-9]+, the projected edge E\{'
+expect-no-log ' not added: '
+wait-idle
+expect-undo-depth ${holds} 1
+expect-model-text '{"query":"sketch","uid":"F7"}' 'entities' '"construction":true'
+capture-model-number dragged '{"query":"sketch","uid":"F7"}' 'entities.id=p6.at.1'
+expect-near ${dragged} 40 1e-6 0.001
+command edit.undo
+wait-idle
+expect-undo-depth ${holds} 0
+expect-model-text '{"query":"sketch","uid":"F7"}' 'projections' '^(\[\]|null)$'
+capture-model-number undragged '{"query":"sketch","uid":"F7"}' 'entities.id=p6.at.1'
+expect-near ${undragged} 26 1e-6 0.001
+
+# 6. A dragged point that its constraints keep off the edge.
+mark
+sketch-pointer press 44 30
+sketch-pointer move 50 30
+sketch-pointer move 55 29
+sketch-pointer move 59.8 28
+wait-log '^Drag snap of p11: on body edge E\{'
+sketch-pointer release 59.8 28
+wait-log '^Drag of p11 dropped on on body edge E\{.*: nothing added$'
+expect-log '^Constraint coincident on .* not added: '
+wait-idle
+expect-model-text '{"query":"sketch","uid":"F7"}' 'projections' '^(\[\]|null)$'
+expect-undo-depth ${holds} 1
+command edit.undo
+wait-idle
+expect-undo-depth ${holds} 0
+
+# 7. Reuse. The projected geometry hidden first.
+mark
+button '^Filter$' paletteSymbolFilter
+wait-log '^Palette symbol filter opened: .*; Projected geometry \(x\)$' 10
+button '^Projected geometry$' paletteSymbolFilterProjected
+wait-log '^Palette symbol filter choices: .*; Projected geometry \( \)$' 10
+button '^OK$' paletteSymbolFilterOk
+wait-log '^Sketch symbol filter: on; hidden: none; projected geometry hidden ' 10
+wait-idle
+
+# The same type: a construction projection.
+mark
+command sketch.point
+wait-log '^Sketch tool Point$'
+wait-idle
+sketch-click 50 39.8
+wait-log '^Added point p[0-9]+ at '
+key Escape
+wait-log '^Sketch tool ended: Point'
+capture guide '^Projected the body edge E\{.*: (c[0-9]+) as construction geometry$'
+wait-idle
+expect-undo-depth ${holds} 1
+mark
+command sketch.constraint.parallel
+wait-log '^Sketch tool Parallel$'
+wait-idle
+sketch-click 13 21.8
+sketch-click 40 39.8
+wait-log '^Added constraint parallel '
+key Escape
+wait-log '^Sketch tool ended: Parallel$'
+expect-log '^Reused the projection of the body edge E\{.*: ${guide}$'
+expect-no-log '^Projected the body edge'
+wait-idle
+expect-undo-depth ${holds} 2
+expect-model-text '{"query":"sketch","uid":"F7"}' 'projections.1' '^null$'
+expect-model-text '{"query":"sketch","uid":"F7"}' 'entities.id=${guide}.construction' '^true$'
+command edit.undo
+wait-idle
+command edit.undo
+wait-idle
+expect-undo-depth ${holds} 0
+expect-model-text '{"query":"sketch","uid":"F7"}' 'projections' '^(\[\]|null)$'
+
+# The opposite type: a normal projection, the box then checked.
+mark
+button '^Project Body References as Construction$' paletteBodyReferenceConstruction
+wait-log '^Palette: Project Body References as Construction unchecked$'
+mark
+command sketch.point
+wait-log '^Sketch tool Point$'
+wait-idle
+sketch-click 50 39.8
+wait-log '^Added point p[0-9]+ at '
+key Escape
+wait-log '^Sketch tool ended: Point'
+capture normal '^Projected the body edge E\{.*: (c[0-9]+)$'
+wait-idle
+expect-undo-depth ${holds} 1
+mark
+button '^Project Body References as Construction$' paletteBodyReferenceConstruction
+wait-log '^Palette: Project Body References as Construction checked$'
+mark
+command sketch.constraint.parallel
+wait-log '^Sketch tool Parallel$'
+wait-idle
+sketch-click 13 21.8
+sketch-click 40 39.8
+wait-log '^Added constraint parallel '
+key Escape
+wait-log '^Sketch tool ended: Parallel$'
+expect-log '^Reused the projection of the body edge E\{.*: ${normal}$'
+expect-no-log '^Projected the body edge'
+wait-idle
+expect-undo-depth ${holds} 2
+expect-model-text '{"query":"sketch","uid":"F7"}' 'projections.1' '^null$'
+expect-model-text '{"query":"sketch","uid":"F7"}' 'entities' '^(?!.*"construction":true)'
+
+mark
+button '^Project Body References as Construction$' paletteBodyReferenceConstruction
+wait-log '^Palette: Project Body References as Construction unchecked$'
+expect-setting sketch/projectBodyReferencesAsConstruction false
+command sketch.finish
+wait-log '^Sketch finished'
+wait-idle
+expect-never 'Recompute failed|TestDriver: FAIL'

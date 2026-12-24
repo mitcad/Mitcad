@@ -105,7 +105,11 @@ void WindowManager::setActiveWindow(MainWindow* window) {
   // theirs with their tabs (MainWindow::setPagePanelsShown).
   if (!m_nativeUi) coverFloatingPanelsBy(window);
   if (m_active == window) return;
+  // Only the design in the active window is worked on (mitcad#6378), from
+  // the moment its window or tab is chosen.
+  if (m_active) m_active->pauseWorkTime();
   m_active = window;
+  window->noteWork();
   emit activeWindowChanged(window);
   emit windowsChanged();
 }
@@ -235,7 +239,7 @@ void WindowManager::present(MainWindow* window) {
 }
 
 bool WindowManager::reusable(MainWindow* window) const {
-  return window != nullptr && window->emptyUntitledDesign();
+  return window != nullptr && !window->m_madeWithNewDesign && window->emptyUntitledDesign();
 }
 
 MainWindow* WindowManager::newWindow(MainWindow* source) {
@@ -246,7 +250,8 @@ MainWindow* WindowManager::newWindow(MainWindow* source) {
 
 MainWindow* WindowManager::newDocument(MainWindow* source, const QString& preset) {
   // A window with no design open (mitcad#2142) is reusable: its empty
-  // untitled design waits under the Start page.
+  // untitled design waits under the Start page. One made with New Design
+  // is not (mitcad#6295): another New Design adds a document.
   const bool current = QSettings().value(QStringLiteral("documents/openInCurrentWindow"), false).toBool();
   if (source != nullptr && (reusable(source) || current)) {
     if (source->deferForNativeCommand([this, source, preset] { newDocument(source, preset); })) return nullptr;
@@ -257,6 +262,7 @@ MainWindow* WindowManager::newDocument(MainWindow* source, const QString& preset
     }
     QPointer<MainWindow> guarded = source;
     if (!source->maybeSave() || !guarded || !guarded->installEmptyDocument(QString(), nullptr, preset) || !guarded) return nullptr;
+    guarded->m_madeWithNewDesign = true;
     present(guarded);
     qInfo() << "New document";
     // The new design's own hint, as New gave it before several documents
@@ -269,6 +275,7 @@ MainWindow* WindowManager::newDocument(MainWindow* source, const QString& preset
     window->deleteLater();
     return nullptr;
   }
+  window->m_madeWithNewDesign = true;
   // The new window's untitled design is in the default units for new
   // designs (mitcad#1036), as a reused window's (installEmptyDocument).
   qInfo().noquote() << QStringLiteral("New design in %1").arg(GeneralSettings::load().newDesignUnits);
@@ -368,9 +375,10 @@ MainWindow* WindowManager::openFile(MainWindow* source, const QString& path, QSt
   // A window that waits for a design (none, or its empty untitled one under
   // the Start page) and computes for a moment or opens another design right
   // now is reused, or not, once it is free: not left behind as an empty tab
-  // beside a new one for this design (mitcad#3821). Open in the current
+  // beside a new one for this design (mitcad#3821). A design made with New
+  // Design stays, so nothing waits for it (mitcad#6295). Open in the current
   // window always waits for its window.
-  if (target != nullptr && (current || target->untitledAndUnchanged()) &&
+  if (target != nullptr && (current || (!target->m_madeWithNewDesign && target->untitledAndUnchanged())) &&
       (target->modelBusy() || m_openingWindows.contains(target))) {
     QPointer<MainWindow> waiting = target;
     qInfo().noquote() << QStringLiteral("Open waits for %1 to be free").arg(handle(target));

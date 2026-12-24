@@ -35,8 +35,9 @@ if (-not $cli) { Ui-Fail "no mitcad-cli.exe beside $($script:UiApp)" }
 $work = Join-Path $script:UiOut 'files'
 Remove-Item -Recurse -Force $work -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force $work | Out-Null
-# Part:1 (O1, C1): Sketch1 (F1) 30 x 20, Extrude1 (F2) 10 up: Body1
-# (F2.b0). Shield:1 (O2, C2): Box1 (F3, F3.b0) at y = -12 to -10. Cover:1
+# Part:1 (O1, C1): Sketch1 (F1) 30 x 20, Extrude1 (F2) 10 up: its body
+# Part (F2.b0). Shield:1 (O2, C2): Box1 (F3, its body Shield F3.b0) at
+# y = -12 to -10. Cover:1
 # (O3, C3), empty and active, beside them in the root.
 $rect = 'r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}'
 $lines = @('[',

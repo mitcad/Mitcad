@@ -39,6 +39,8 @@ use crate::CamError;
 use crate::program::{Coolant, SpindleDirection};
 
 pub mod check;
+// Drilling on the spindle's axis, the part turning.
+pub mod drill;
 pub mod lathe;
 pub mod ops;
 pub mod post;
@@ -67,7 +69,11 @@ pub mod timeline;
 #[cfg(test)]
 mod axes_tests;
 #[cfg(test)]
+mod drill_tests;
+#[cfg(test)]
 mod live_tests;
+#[cfg(test)]
+mod tap_tests;
 #[cfg(test)]
 mod tests;
 // Live tools on the sub-spindle and its machine data (mitcad#2375).
@@ -130,6 +136,7 @@ pub use check::{
 // LinuxCNC on a lathe (mitcad#2425).
 pub use check::{Control, check_program_as};
 pub use drawn::{TurretShown, ZoneShown, turret_shown, zones_shown};
+pub use drill::{DrillOp, DrilledHole, Pecking, TapOp, drill, in_drilled, tap};
 pub use lathe::{Lathe, LatheAxes, MillTurn, StationBody, SubBody, SubSpindle, TurretBody};
 pub use live::{LiveOp, LiveSide, LiveSim, simulate_live};
 pub use ops::{
@@ -183,6 +190,12 @@ pub enum TurnMove {
     /// A threading move, synchronised with the spindle: `lead` mm per
     /// revolution (G32).
     Thread { to: PXZ, lead: f64 },
+    /// Tapping on the spindle's axis, `pitch` mm per revolution. Always two
+    /// of them, one after the other: in to the thread's end, where the
+    /// spindle reverses, and straight back to where it started. A post
+    /// writes both as its one synchronised tapping block (LinuxCNC's
+    /// G33.1) or refuses them; never as plain feeds.
+    Tap { to: PXZ, pitch: f64 },
 }
 
 impl TurnMove {
@@ -191,7 +204,8 @@ impl TurnMove {
             TurnMove::Rapid { to }
             | TurnMove::Line { to, .. }
             | TurnMove::Arc { to, .. }
-            | TurnMove::Thread { to, .. } => to,
+            | TurnMove::Thread { to, .. }
+            | TurnMove::Tap { to, .. } => to,
         }
     }
 
@@ -201,6 +215,7 @@ impl TurnMove {
             TurnMove::Rapid { .. } => None,
             TurnMove::Line { feed, .. } | TurnMove::Arc { feed, .. } => Some(feed),
             TurnMove::Thread { lead, .. } => Some(lead),
+            TurnMove::Tap { pitch, .. } => Some(pitch),
         }
     }
 }
@@ -680,6 +695,16 @@ impl TurningProgram {
                 }
                 None => {}
             }
+            // On the axis a constant surface speed is the spindle's fastest.
+            if matches!(op.tool.kind, TurningToolKind::Drill { .. })
+                && !matches!(op.spindle, TurnSpindle::Rpm { .. })
+            {
+                return Err(CamError::new(format!(
+                    "{}: drilling on center turns at a constant speed.",
+                    op.name
+                )));
+            }
+            drill::check_tapping(op)?;
             if !matches!(op.path.moves.first(), None | Some(TurnMove::Rapid { .. })) {
                 return Err(CamError::new(format!(
                     "The toolpath of {} must start with a rapid.",

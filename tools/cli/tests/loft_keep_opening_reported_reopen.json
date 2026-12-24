@@ -1,0 +1,19 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "mitcad#5928: the reported design after loft_keep_opening_reported.json, saved and opened again: Loft1 keeps its opening with the Tangent end at Body2's face (the same hollow volume, nine faces, valid), and recomputes the same."},
+  {"expect": {"bodies": 3}},
+  {"expect": {"feature": "Loft1", "status": "ok"}},
+  {"expect": {"body": "F6.b0", "volume": 76857.611628, "tolerance": 1e-5, "faces": 9}},
+  {"expect": {"query": {"query": "check_geometry", "bodies": ["F6.b0"], "intersections": false},
+    "result": {"bodies": [{"valid": true}]}}},
+  {"comment": "mitcad#6051: Plane2 (F7) and Plane3 (F8), the planes through the bend the first script added, saved with the design: the section there still one face with exactly one hole, of the area of the Tangent loft (loft_keep_opening_reported.json)."},
+  {"expect": {"feature": "F7", "status": "ok"}},
+  {"expect": {"feature": "F8", "status": "ok"}},
+  {"expect": {"query": {"query": "section", "plane": "F7", "bodies": ["F6.b0"]},
+    "result": {"bodies": [{"faces": 1, "holes": 1, "area": 3927.482812}]}, "tolerance": 1e-5}},
+  {"cmd": "recompute", "all": true},
+  {"expect": {"feature": "Loft1", "status": "ok"}},
+  {"expect": {"body": "F6.b0", "volume": 76857.611628, "tolerance": 1e-5, "faces": 9}},
+  {"expect": {"query": {"query": "section", "plane": "F8", "bodies": ["F6.b0"]},
+    "result": {"bodies": [{"faces": 1, "holes": 1, "area": 3930.345987}]}, "tolerance": 1e-5}}
+]

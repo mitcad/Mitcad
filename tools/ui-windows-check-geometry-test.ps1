@@ -24,7 +24,6 @@ $output = Ui-Run $Cli run (Join-Path $PSScriptRoot 'ui-scripts/check-geometry.js
 if ($LASTEXITCODE -ne 0) { Ui-Fail "mitcad-cli: the open box was not made: $($output -join ' / ')" }
 $env:MITCAD_TEST_WORK = $work
 $env:MITCAD_TEST_STEP_MS = '100'
-$env:MITCAD_LOG_PICKS = '1'
 $env:MITCAD_TEST_INPUT = Join-Path $PSScriptRoot 'ui-scripts/check-geometry.mitcad-ui'
 Ui-StartApp 'check-geometry' @('--ui=qt', '--no-mcp', '--open', $design)
 $null = $script:UiProcess.Handle

@@ -121,6 +121,17 @@ ShapePtr shell(const std::string& feature, const Shape& body, const ShellSpec& s
 // the faces still turn about the plane or their fixed edges, or are drafted
 // from their parting line. A draft on
 // both sides of the plane needs it to cross the plane.
+// With `move_parting_line` (mitcad#5972: the Draft command's Move Parting
+// Line; about the plane only, refused with `fixed_edges` or
+// `parting_edges`) the faces of each side turn about the plane parallel to
+// the fixed plane through their farthest point along that side's pull
+// direction (measured over all the side's drafted faces, their tangent
+// chain with them, so that they stay flush): they keep their size at that
+// far end and lean out towards the fixed plane by the angle. One-sided,
+// about the faces' far end along the pull direction. On both sides, where
+// the sides grow by different amounts (unequal lengths either side of the
+// plane, or two angles), they meet at the fixed plane with a step face
+// lying in it, named `<feature>:step`.
 struct DraftSpec {
   std::vector<std::string> faces;
   Tool plane; // Plane or Face
@@ -132,6 +143,7 @@ struct DraftSpec {
   std::vector<std::string> parting_edges;
   bool other_side = false;
   std::optional<std::array<double, 3>> pull;
+  bool move_parting_line = false;
 };
 
 ShapePtr draft(const std::string& feature, const Shape& body, const DraftSpec& spec);

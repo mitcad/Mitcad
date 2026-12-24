@@ -78,6 +78,11 @@ bool take(ComponentEdit& edit, const forms::Form& form, const QJsonObject& comma
 // form's row (insertConfig). True when `config` changed: the form is to be
 // read again.
 bool followRow(ComponentEdit& edit, const forms::Form& form);
+// The constants the design's rules moved (the form's `moves`) taken as the
+// values tried, so that OK sends what the form shows: a command refuses
+// values that no row of a closed table has together (mitcad#6281). A
+// formula stays, and an option without a value of its own.
+void takeMoves(ComponentEdit& edit, const QJsonObject& answer);
 // A binding edited (the form's fx): a formula binds the option, a constant
 // chooses it, empty drops its value (the row's holds).
 void bind(ComponentEdit& edit, const QString& option, const QString& expression);
@@ -151,6 +156,9 @@ QJsonObject libraryFormQuery(const LibraryEdit& edit, const forms::Form* form = 
 // `configure` (a value, null drops it) and `apply_configuration` (the row,
 // its values: the values tried go). False for any other command.
 bool take(LibraryEdit& edit, const QJsonObject& command);
+// The values the design's rules moved taken as those tried, as for
+// ComponentEdit (mitcad#6281).
+void takeMoves(LibraryEdit& edit, const QJsonObject& answer);
 // insert_component's `parameters`: the values tried as constant expressions
 // of their fields.
 QJsonObject insertParameters(const LibraryEdit& edit, const forms::Form& form);

@@ -38,7 +38,6 @@ printf '[user]\n\tname = Ada Tester\n\temail = ada@example.invalid\n[init]\n\tde
   > "$GIT_CONFIG_GLOBAL"
 export MITCAD_PROJECTS_DIR=$work/projects
 mkdir -p "$MITCAD_PROJECTS_DIR"
-export MITCAD_TEST_STEP_MS=100
 export MITCAD_TEST_INPUT=$here/ui-scripts/bom-sort-filter.mitcad-ui
 
 # The project Bench of the two designs, its first version recorded.

@@ -1,8 +1,12 @@
 // SPDX-License-Identifier: MIT
-//! Neutral binary XT data: the header, the schemas (the base schema and
-//! the differences a file embeds), and the nodes.
+//! XT data: the header, the schemas (the base schema and the differences a
+//! file embeds), and the nodes, in neutral binary or the text form
+//! (mitcad#5979). Both forms give the same nodes in the same order: one
+//! node reading (`Nodes`) on each form's primitives (`Input`); `.x_t` and
+//! `.x_b` files may begin with a block of `**`-lines that ends with
+//! `**END_OF_HEADER` ([`XtFile::read`]).
 //!
-//! Layout (big-endian): `PS\0\0`; the modeller's text (a short length and
+//! Neutral binary layout (big-endian): `PS\0\0`; the modeller's text (a short length and
 //! the characters); the schema's name (an int length and the characters);
 //! with an embedded schema (`SCH_<modeller>_<schema>_<base>`) the number
 //! of node types (a short); the user field size (an int). Then the nodes,
@@ -112,6 +116,18 @@ pub struct Header {
     /// its schema (13006).
     pub base_schema: Option<u32>,
     pub user_field_size: u32,
+    /// The form the data was read in.
+    pub form: Form,
+}
+
+/// The form of XT data.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Form {
+    /// Neutral binary (big-endian, `PS\0\0`): `.x_b` files and the data
+    /// `.sldprt` files embed.
+    NeutralBinary,
+    /// The text form (`T`): `.x_t` files.
+    Text,
 }
 
 /// A field's value. Integers of every width are `Int`; arrays keep their
@@ -312,14 +328,101 @@ impl XtFile {
     /// Parses neutral binary XT data (bytes after the end are ignored).
     pub fn parse(data: &[u8]) -> Result<XtFile, XtError> {
         let _p = crate::profile::scope("parse");
-        Parser { data, at: 0 }.file()
+        let mut input = Binary { data, at: 0 };
+        let header = input.header()?;
+        input.file(header)
+    }
+
+    /// Reads an XT file (mitcad#5979): the text form (`.x_t`) or neutral
+    /// binary (`.x_b`), with or without the file's header block (the
+    /// `**`-lines up to `**END_OF_HEADER`, which an application writes
+    /// before the data).
+    pub fn read(data: &[u8]) -> Result<XtFile, XtError> {
+        let _p = crate::profile::scope("parse");
+        let data = after_header_block(data)?;
+        if data.first() == Some(&b'T') {
+            let mut input = Text::new(data);
+            let header = input.header()?;
+            input.file(header)
+        } else {
+            let mut input = Binary { data, at: 0 };
+            let header = input.header()?;
+            input.file(header)
+        }
     }
 }
 
 /// The header of neutral binary XT data alone: what an import names when
 /// the nodes after it do not read (the modeller version).
 pub fn header(data: &[u8]) -> Result<Header, XtError> {
-    Parser { data, at: 0 }.header()
+    Binary { data, at: 0 }.header()
+}
+
+/// The header of an XT file of either form ([`XtFile::read`]) alone.
+pub fn file_header(data: &[u8]) -> Result<Header, XtError> {
+    let data = after_header_block(data)?;
+    if data.first() == Some(&b'T') {
+        Text::new(data).header()
+    } else {
+        header(data)
+    }
+}
+
+/// The data after a file's header block (the lines from `**` to the one
+/// of `**END_OF_HEADER`), the data itself when it has none.
+fn after_header_block(data: &[u8]) -> Result<&[u8], XtError> {
+    if !data.starts_with(b"**") {
+        return Ok(data);
+    }
+    const END: &[u8] = b"**END_OF_HEADER";
+    let at = data
+        .windows(END.len())
+        .position(|w| w == END)
+        .ok_or_else(|| XtError::Invalid("the file's header block does not end".into()))?;
+    let line_end = data[at..]
+        .iter()
+        .position(|&c| c == b'\n')
+        .map_or(data.len(), |n| at + n);
+    let mut rest = &data[line_end..];
+    while let [b'\r' | b'\n', more @ ..] = rest {
+        rest = more;
+    }
+    Ok(rest)
+}
+
+/// The base schema a schema's name gives against (13006 in
+/// `SCH_2501213_25001_13006`), when the file embeds its schema.
+fn base_schema_of(schema: &str) -> Option<u32> {
+    let parts: Vec<&str> = schema.split('_').collect();
+    if parts.len() >= 4 {
+        parts[3].parse::<u32>().ok()
+    } else {
+        None
+    }
+}
+
+/// A header from its fields as the data gives them.
+fn header_of(
+    form: Form,
+    modeller: String,
+    schema: String,
+    base_schema: Option<u32>,
+    user_field_size: u32,
+) -> Header {
+    let kind = kind_of(&modeller);
+    let version = modeller
+        .split_whitespace()
+        .last()
+        .and_then(|v| v.parse::<u32>().ok());
+    Header {
+        modeller,
+        schema,
+        kind,
+        version,
+        base_schema,
+        user_field_size,
+        form,
+    }
 }
 
 /// What XT data holds, from its modeller's text alone, the first field of
@@ -348,12 +451,13 @@ fn kind_of(modeller: &str) -> TransmitKind {
 /// Most nodes a file may hold; real partitions hold a few hundred thousand.
 const MAX_NODES: usize = 50_000_000;
 
-struct Parser<'a> {
+/// Neutral binary XT data being read.
+struct Binary<'a> {
     data: &'a [u8],
     at: usize,
 }
 
-impl Parser<'_> {
+impl Binary<'_> {
     fn left(&self) -> usize {
         self.data.len() - self.at
     }
@@ -415,7 +519,9 @@ impl Parser<'_> {
             .take(4)
             .map_err(|_| XtError::NotNeutralBinary("too short".into()))?;
         if magic != b"PS\0\0" {
-            let why = if magic.starts_with(b"PS\0\x01") {
+            // (The bare binary form begins with `B`, a typed one with
+            // `PS\0\x01` and the machine's description.)
+            let why = if magic.starts_with(b"PS\0\x01") || magic.first() == Some(&b'B') {
                 "a machine-dependent binary form"
             } else if magic.first() == Some(&b'T') || magic.starts_with(b"**") {
                 "the text form"
@@ -425,51 +531,71 @@ impl Parser<'_> {
             return Err(XtError::NotNeutralBinary(why.into()));
         }
         let n = usize::try_from(self.i16()?)
-            .map_err(|_| XtError::Invalid("a negative modeller text length".into()))?;
+            .map_err(|_| XtError::Invalid("a negative modeler text length".into()))?;
         let modeller = latin1(self.take(n)?);
         let n = usize::try_from(self.i32()?)
             .map_err(|_| XtError::Invalid("a negative schema name length".into()))?;
         let schema = latin1(self.take(n)?);
-        let parts: Vec<&str> = schema.split('_').collect();
-        let base_schema = if parts.len() >= 4 {
-            parts[3].parse::<u32>().ok()
-        } else {
-            None
-        };
+        let base_schema = base_schema_of(&schema);
         if base_schema.is_some() {
             // The number of node types: not needed to read the nodes.
             self.i16()?;
         }
         let user_field_size = u32::try_from(self.i32()?)
             .map_err(|_| XtError::Invalid("a negative user field size".into()))?;
-        let kind = kind_of(&modeller);
-        let version = modeller
-            .split_whitespace()
-            .last()
-            .and_then(|v| v.parse::<u32>().ok());
-        Ok(Header {
+        Ok(header_of(
+            Form::NeutralBinary,
             modeller,
             schema,
-            kind,
-            version,
             base_schema,
             user_field_size,
-        })
+        ))
     }
+}
+
+/// The primitives of one form of XT data, neutral binary ([`Binary`]) or
+/// text ([`Text`]): what the node reading ([`Nodes`]) and the schema
+/// differences, the same in both forms, read with.
+trait Input {
+    /// Where the reader is: bytes (binary) or characters (text, line
+    /// breaks left out) from the data's start.
+    fn position(&self) -> usize;
+    /// A count or the "same as the base" flag of the schema differences
+    /// (binary: a byte; text: a number).
+    fn read_small(&mut self) -> Result<u8, XtError>;
+    /// An edit letter of the schema differences (`C`, `D`, `I`, `A`, `Z`).
+    fn read_letter(&mut self) -> Result<u8, XtError>;
+    /// A field description's transmit flag (binary: a byte; text: `T` or
+    /// `F`).
+    fn read_flag(&mut self) -> Result<bool, XtError>;
+    /// A short integer: a node type, a pointer class.
+    fn read_short(&mut self) -> Result<i16, XtError>;
+    /// An integer: a variable-length node's length.
+    fn read_int(&mut self) -> Result<i32, XtError>;
+    /// A pointer index or a positive count.
+    fn read_ptr(&mut self) -> Result<u32, XtError>;
+    /// A short string: its length and its characters.
+    fn read_short_string(&mut self) -> Result<String, XtError>;
+    /// The `n` integers of a node's user fields.
+    fn read_user_fields(&mut self, n: usize) -> Result<(), XtError>;
+    /// One element of a field.
+    fn read_element(&mut self, ty: FieldType) -> Result<Value, XtError>;
+    /// An array field of `n` elements.
+    fn read_array(&mut self, ty: FieldType, n: usize) -> Result<Value, XtError>;
 
     /// A field as the schema differences describe it.
     fn field_description(&mut self) -> Result<Field, XtError> {
-        let name = self.short_string()?;
-        let ptr_class = self.i16()?;
-        let n_elts = self.ptr()?;
+        let name = self.read_short_string()?;
+        let ptr_class = self.read_short()?;
+        let n_elts = self.read_ptr()?;
         let ty = if ptr_class != 0 {
             FieldType::Pointer
         } else {
-            let code = self.short_string()?;
+            let code = self.read_short_string()?;
             FieldType::from_code(&code)
                 .ok_or_else(|| XtError::Invalid("a field of an unknown type".into()))?
         };
-        let transmitted = if n_elts == 1 { self.u8()? != 0 } else { true };
+        let transmitted = if n_elts == 1 { self.read_flag()? } else { true };
         Ok(Field {
             name,
             ty,
@@ -484,22 +610,22 @@ impl Parser<'_> {
     fn embedded_schema(&mut self, node_type: u16) -> Result<NodeSchema, XtError> {
         let Some(base) = schema::base().get(&node_type) else {
             // A type the base schema does not have: described in full.
-            let count = usize::from(self.u8()?);
-            let name = self.short_string()?;
-            let _description = self.short_string()?;
+            let count = usize::from(self.read_small()?);
+            let name = self.read_short_string()?;
+            let _description = self.read_short_string()?;
             let fields = (0..count)
                 .map(|_| self.field_description())
                 .collect::<Result<Vec<_>, _>>()?;
             return Ok(NodeSchema { name, fields });
         };
-        let count = self.u8()?;
+        let count = self.read_small()?;
         if count == 0xff {
             return Ok(base.clone());
         }
         let mut fields = Vec::with_capacity(usize::from(count));
         let mut next_base = 0;
         loop {
-            match self.u8()? {
+            match self.read_letter()? {
                 b'Z' => break,
                 b'C' => {
                     let f = base.fields.get(next_base).ok_or_else(|| {
@@ -532,9 +658,47 @@ impl Parser<'_> {
             fields,
         })
     }
+}
+
+impl Input for Binary<'_> {
+    fn position(&self) -> usize {
+        self.at
+    }
+
+    fn read_small(&mut self) -> Result<u8, XtError> {
+        self.u8()
+    }
+
+    fn read_letter(&mut self) -> Result<u8, XtError> {
+        self.u8()
+    }
+
+    fn read_flag(&mut self) -> Result<bool, XtError> {
+        Ok(self.u8()? != 0)
+    }
+
+    fn read_short(&mut self) -> Result<i16, XtError> {
+        self.i16()
+    }
+
+    fn read_int(&mut self) -> Result<i32, XtError> {
+        self.i32()
+    }
+
+    fn read_ptr(&mut self) -> Result<u32, XtError> {
+        self.ptr()
+    }
+
+    fn read_short_string(&mut self) -> Result<String, XtError> {
+        self.short_string()
+    }
+
+    fn read_user_fields(&mut self, n: usize) -> Result<(), XtError> {
+        self.take(n.saturating_mul(4)).map(|_| ())
+    }
 
     /// One element of a field.
-    fn element(&mut self, ty: FieldType) -> Result<Value, XtError> {
+    fn read_element(&mut self, ty: FieldType) -> Result<Value, XtError> {
         Ok(match ty {
             FieldType::Byte | FieldType::Char | FieldType::Logical => {
                 Value::Int(i64::from(self.u8()?))
@@ -550,7 +714,7 @@ impl Parser<'_> {
     }
 
     /// An array field of `n` elements.
-    fn array(&mut self, ty: FieldType, n: usize) -> Result<Value, XtError> {
+    fn read_array(&mut self, ty: FieldType, n: usize) -> Result<Value, XtError> {
         if n.saturating_mul(ty.min_bytes()) > self.left() {
             return Err(XtError::Truncated(self.data.len()));
         }
@@ -582,9 +746,12 @@ impl Parser<'_> {
             }
         })
     }
+}
 
-    fn file(&mut self) -> Result<XtFile, XtError> {
-        let header = self.header()?;
+/// The node reading both forms share, on [`Input`]'s primitives: the
+/// schema differences, the nodes and their fields, to the terminator.
+trait Nodes: Input {
+    fn file(&mut self, header: Header) -> Result<XtFile, XtError> {
         let embedded = header.base_schema.is_some();
         if !embedded && !header.schema.ends_with("_13006") {
             // Only the base schema itself can be read without the file's
@@ -597,14 +764,14 @@ impl Parser<'_> {
         let mut nodes = Vec::new();
         let mut by_index = NodeMap::default();
         loop {
-            let raw = self.i16()?;
+            let raw = self.read_short()?;
             let node_type = u16::try_from(raw)
                 .ok()
                 .filter(|t| *t > 0)
                 .ok_or_else(|| XtError::Invalid("a node of an invalid type".into()))?;
             if node_type == 1 {
                 // The terminator: type 1 and index 0.
-                self.ptr()?;
+                self.read_ptr()?;
                 break;
             }
             if let std::collections::hash_map::Entry::Vacant(slot) = schemas.entry(node_type) {
@@ -621,7 +788,7 @@ impl Parser<'_> {
             }
             let s = &schemas[&node_type];
             let variable = if s.variable() {
-                let n = self.i32()?;
+                let n = self.read_int()?;
                 Some(
                     usize::try_from(n)
                         .map_err(|_| XtError::Invalid("a node of a negative length".into()))?,
@@ -629,25 +796,25 @@ impl Parser<'_> {
             } else {
                 None
             };
-            let index = self.ptr()?;
+            let index = self.read_ptr()?;
             let fields = s.fields.clone();
             let mut values = Vec::with_capacity(fields.len());
             for f in &fields {
                 let v = match f.n_elts {
-                    0 => self.element(f.ty)?,
+                    0 => self.read_element(f.ty)?,
                     1 => {
                         if f.transmitted {
-                            self.array(f.ty, variable.unwrap_or(0))?
+                            self.read_array(f.ty, variable.unwrap_or(0))?
                         } else {
                             Value::Absent
                         }
                     }
-                    n => self.array(f.ty, n as usize)?,
+                    n => self.read_array(f.ty, n as usize)?,
                 };
                 values.push(v);
             }
             if header.user_field_size > 0 && schema::visible(node_type) {
-                self.take(4 * header.user_field_size as usize)?;
+                self.read_user_fields(header.user_field_size as usize)?;
             }
             if by_index.insert(index, nodes.len()).is_some() {
                 return Err(XtError::Invalid("two nodes have the same index".into()));
@@ -666,7 +833,296 @@ impl Parser<'_> {
             nodes,
             schemas,
             by_index,
-            length: self.at,
+            length: self.position(),
+        })
+    }
+}
+
+impl<T: Input> Nodes for T {}
+
+/// The integer the text form writes as `?` (unset).
+const NULL_INT: i64 = -32764;
+
+/// XT data in the text form being read (mitcad#5979): its characters from
+/// the `T` flag, line breaks left out (the data is cut into records of
+/// about 80 characters wherever it is, inside a number too: the breaks
+/// are not significant).
+///
+/// Every number is followed by one space; a character field (a single
+/// character) and a logical (`T` or `F`) are not. An unset number, and an
+/// unset vector, interval or box as a whole, is a `?` without a space.
+/// Pointers and counts are written as their values (binary adds one). A
+/// string is its length, a space and its characters: a header's two, a
+/// field description's short strings and every character array (whose
+/// length is the node's).
+struct Text {
+    chars: Vec<u8>,
+    at: usize,
+}
+
+impl Text {
+    fn new(data: &[u8]) -> Text {
+        Text {
+            chars: data
+                .iter()
+                .copied()
+                .filter(|&c| c != b'\n' && c != b'\r')
+                .collect(),
+            at: 0,
+        }
+    }
+
+    fn left(&self) -> usize {
+        self.chars.len() - self.at
+    }
+
+    fn truncated(&self) -> XtError {
+        XtError::Truncated(self.chars.len())
+    }
+
+    fn next_char(&mut self) -> Result<u8, XtError> {
+        let c = *self.chars.get(self.at).ok_or_else(|| self.truncated())?;
+        self.at += 1;
+        Ok(c)
+    }
+
+    /// Passes over spaces (a separator the writer moved to the next record
+    /// is one; a number never begins with one).
+    fn skip_spaces(&mut self) {
+        while self.chars.get(self.at) == Some(&b' ') {
+            self.at += 1;
+        }
+    }
+
+    /// A number's characters and the space after it; None for `?`.
+    fn token(&mut self) -> Result<Option<(usize, usize)>, XtError> {
+        self.skip_spaces();
+        match self.chars.get(self.at) {
+            None => return Err(self.truncated()),
+            Some(b'?') => {
+                self.at += 1;
+                return Ok(None);
+            }
+            Some(_) => {}
+        }
+        let start = self.at;
+        while self.chars.get(self.at).is_some_and(|&c| c != b' ') {
+            self.at += 1;
+        }
+        let end = self.at;
+        if self.at < self.chars.len() {
+            self.at += 1;
+        }
+        Ok(Some((start, end)))
+    }
+
+    fn integer(&mut self) -> Result<i64, XtError> {
+        let Some((start, end)) = self.token()? else {
+            return Ok(NULL_INT);
+        };
+        std::str::from_utf8(&self.chars[start..end])
+            .ok()
+            .and_then(|s| s.parse::<i64>().ok())
+            .ok_or_else(|| XtError::Invalid("a number that does not read".into()))
+    }
+
+    /// A double: written shortest (`1e3`, `.025`, `-.2`, `762e-6`).
+    fn real(&mut self) -> Result<f64, XtError> {
+        let Some((start, end)) = self.token()? else {
+            return Ok(NULL_REAL);
+        };
+        std::str::from_utf8(&self.chars[start..end])
+            .ok()
+            .and_then(|s| s.parse::<f64>().ok())
+            .ok_or_else(|| XtError::Invalid("a number that does not read".into()))
+    }
+
+    /// `n` doubles of one value (a vector, an interval, a box): all unset
+    /// when the data gives one `?` for them.
+    fn reals(&mut self, n: usize) -> Result<Vec<f64>, XtError> {
+        self.skip_spaces();
+        if self.chars.get(self.at) == Some(&b'?') {
+            self.at += 1;
+            return Ok(vec![NULL_REAL; n]);
+        }
+        (0..n).map(|_| self.real()).collect()
+    }
+
+    fn vector(&mut self) -> Result<[f64; 3], XtError> {
+        let v = self.reals(3)?;
+        Ok([v[0], v[1], v[2]])
+    }
+
+    fn count(&mut self) -> Result<usize, XtError> {
+        usize::try_from(self.integer()?).map_err(|_| XtError::Invalid("a negative length".into()))
+    }
+
+    /// A logical: `T` or `F`.
+    fn logical(&mut self) -> Result<bool, XtError> {
+        match self.next_char()? {
+            b'T' => Ok(true),
+            b'F' | b'?' => Ok(false),
+            _ => Err(XtError::Invalid(
+                "a logical value that is neither true nor false".into(),
+            )),
+        }
+    }
+
+    /// A string of `n` characters, its escapes read as what they stand for:
+    /// `\0` a null character, `\n` and `\r` the line breaks, `\\` a
+    /// backslash, `\9` nine spaces (the space compression of the format's
+    /// version 14).
+    fn string(&mut self, n: usize) -> Result<String, XtError> {
+        if n / 9 > self.left() {
+            return Err(self.truncated());
+        }
+        let mut s = String::with_capacity(n.min(self.left()));
+        let mut count = 0;
+        while count < n {
+            let c = self.next_char()?;
+            if c != b'\\' {
+                s.push(char::from(c));
+                count += 1;
+                continue;
+            }
+            match self.next_char()? {
+                b'0' => s.push('\0'),
+                b'n' => s.push('\n'),
+                b'r' => s.push('\r'),
+                b'9' => {
+                    s.push_str("         ");
+                    count += 8;
+                }
+                other => s.push(char::from(other)),
+            }
+            count += 1;
+        }
+        Ok(s)
+    }
+
+    fn header(&mut self) -> Result<Header, XtError> {
+        if self.next_char().ok() != Some(b'T') {
+            return Err(XtError::NotNeutralBinary("no XT header".into()));
+        }
+        let n = self.count()?;
+        let modeller = self.string(n)?;
+        let n = self.count()?;
+        let schema = self.string(n)?;
+        let base_schema = base_schema_of(&schema);
+        if base_schema.is_some() {
+            // The number of node types: not needed to read the nodes.
+            self.integer()?;
+        }
+        let user_field_size = u32::try_from(self.integer()?)
+            .map_err(|_| XtError::Invalid("a negative user field size".into()))?;
+        Ok(header_of(
+            Form::Text,
+            modeller,
+            schema,
+            base_schema,
+            user_field_size,
+        ))
+    }
+}
+
+impl Input for Text {
+    fn position(&self) -> usize {
+        self.at
+    }
+
+    fn read_small(&mut self) -> Result<u8, XtError> {
+        u8::try_from(self.integer()?)
+            .map_err(|_| XtError::Invalid("a count of the schema out of range".into()))
+    }
+
+    fn read_letter(&mut self) -> Result<u8, XtError> {
+        self.next_char()
+    }
+
+    fn read_flag(&mut self) -> Result<bool, XtError> {
+        self.logical()
+    }
+
+    fn read_short(&mut self) -> Result<i16, XtError> {
+        i16::try_from(self.integer()?)
+            .map_err(|_| XtError::Invalid("a short number out of range".into()))
+    }
+
+    fn read_int(&mut self) -> Result<i32, XtError> {
+        i32::try_from(self.integer()?).map_err(|_| XtError::Invalid("a number out of range".into()))
+    }
+
+    fn read_ptr(&mut self) -> Result<u32, XtError> {
+        match self.integer()? {
+            NULL_INT => Ok(0),
+            v => u32::try_from(v).map_err(|_| XtError::Invalid("a negative node index".into())),
+        }
+    }
+
+    fn read_short_string(&mut self) -> Result<String, XtError> {
+        let n = self.count()?;
+        self.string(n)
+    }
+
+    fn read_user_fields(&mut self, n: usize) -> Result<(), XtError> {
+        for _ in 0..n {
+            self.integer()?;
+        }
+        Ok(())
+    }
+
+    fn read_element(&mut self, ty: FieldType) -> Result<Value, XtError> {
+        Ok(match ty {
+            FieldType::Char => Value::Int(i64::from(self.next_char()?)),
+            FieldType::Logical => Value::Int(i64::from(self.logical()?)),
+            FieldType::Byte
+            | FieldType::Short
+            | FieldType::Unicode
+            | FieldType::Int
+            | FieldType::Tag => Value::Int(self.integer()?),
+            FieldType::Pointer => Value::Ptr(self.read_ptr()?),
+            FieldType::Real => Value::Real(self.real()?),
+            FieldType::Interval => Value::Reals(self.reals(2)?),
+            FieldType::Vector | FieldType::Hvec => Value::Vector(self.vector()?),
+            FieldType::Box => Value::Reals(self.reals(6)?),
+        })
+    }
+
+    fn read_array(&mut self, ty: FieldType, n: usize) -> Result<Value, XtError> {
+        // Every element takes a character at least (a string's nine spaces
+        // two).
+        if ty != FieldType::Char && n > self.left() {
+            return Err(self.truncated());
+        }
+        Ok(match ty {
+            FieldType::Char => Value::Text(self.string(n)?),
+            FieldType::Logical => Value::Ints(
+                (0..n)
+                    .map(|_| self.logical().map(i64::from))
+                    .collect::<Result<_, _>>()?,
+            ),
+            FieldType::Byte
+            | FieldType::Short
+            | FieldType::Unicode
+            | FieldType::Int
+            | FieldType::Tag => {
+                Value::Ints((0..n).map(|_| self.integer()).collect::<Result<_, _>>()?)
+            }
+            FieldType::Pointer => {
+                Value::Ptrs((0..n).map(|_| self.read_ptr()).collect::<Result<_, _>>()?)
+            }
+            FieldType::Real => Value::Reals((0..n).map(|_| self.real()).collect::<Result<_, _>>()?),
+            FieldType::Interval | FieldType::Box => {
+                let per = if ty == FieldType::Interval { 2 } else { 6 };
+                let mut all = Vec::with_capacity(n * per);
+                for _ in 0..n {
+                    all.extend(self.reals(per)?);
+                }
+                Value::Reals(all)
+            }
+            FieldType::Vector | FieldType::Hvec => {
+                Value::Vectors((0..n).map(|_| self.vector()).collect::<Result<_, _>>()?)
+            }
         })
     }
 }
@@ -686,7 +1142,7 @@ mod tests {
             let mut w = Writer::default();
             w.ptr(v);
             let bytes = w.bytes();
-            let mut p = Parser {
+            let mut p = Binary {
                 data: &bytes,
                 at: 0,
             };

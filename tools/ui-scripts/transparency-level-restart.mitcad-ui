@@ -1,12 +1,12 @@
 # SPDX-License-Identifier: MIT
-# Preferences › Display › Default transparency (mitcad#3250, GitHub
+# Preferences › 3D View › Default transparency (mitcad#3250, GitHub
 # mitcad/Mitcad#898), the start after transparency-level.mitcad-ui (which
 # left it at 5 %), in the Docked layout, on the same design
 # (transparency-level.json, its bodies opaque again: the first start saved
 # no design):
-#   1. Kept across the restart: Preferences › Display shows 5 %.
+#   1. Kept across the restart: Preferences › 3D View shows 5 %.
 #   2. Body1 and the nested Inner:1 made transparent: drawn at 5 %.
-#   3. Restore Defaults › Current Group (Display): 75 % again, saved, and the
+#   3. Restore Defaults › Current Group (3D View): 75 % again, saved, and the
 #      two bodies drawn at 75 % at once.
 # Preferences is a dialog on Windows and Linux (applied with OK) and the
 # Settings window on macOS (applied as it changes).
@@ -18,7 +18,7 @@ expect-setting view/transparency 5
 
 # 1. Kept across the restart.
 mark
-command tools.preferences.display
+command tools.preferences.view3d
 focus-dialog '^(Preferences|Settings)$'
 wait-idle
 focus-widget preferencesTransparency
@@ -38,16 +38,16 @@ wait-log '^View transparent: 2 bodies$'
 wait-log '^View transparent faces: 2 bodies at 5%$'
 wait-idle
 
-# 3. Restore Defaults of the Display group: 75 %.
+# 3. Restore Defaults of the 3D View group: 75 %.
 mark
-command tools.preferences.display
+command tools.preferences.view3d
 focus-dialog '^(Preferences|Settings)$'
 button '^Restore Defaults$' preferencesRestoreDefaults
-popup 'Current Group (Display)'
-wait-log '^Preferences restore defaults asked: Restore the defaults of the Display settings[?]'
-focus-dialog '^(Restore Defaults|Restore the defaults of (the Display|all) settings[?])$'
+popup 'Current Group (3D View)'
+wait-log '^Preferences restore defaults asked: Restore the defaults of the 3D View settings[?]'
+focus-dialog '^(Restore Defaults|Restore the defaults of (the 3D View|all) settings[?])$'
 button '^Restore Defaults$'
-wait-log '^Preferences: restore defaults, current group: display$'
+wait-log '^Preferences: restore defaults, current group: view3d$'
 focus-dialog '^(Preferences|Settings)$'
 wait-idle
 expect-widget-property preferencesTransparency value 75

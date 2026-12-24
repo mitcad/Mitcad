@@ -6,7 +6,7 @@
 # The model space on a sheet (mitcad#5584): the shared input script
 # tools/ui-scripts/drafting-plot-to-sheet-5584.mitcad-ui on the design
 # that mitcad-cli makes (tools/ui-scripts/drafting-plot-to-sheet-5584.json:
-# one A3 sheet, an empty model space): a 200 x 100 rectangle drawn on the
+# one A3 sheet with a base view, an empty model space): a 200 x 100 rectangle drawn on the
 # Model tab, Plot to Sheet cancelled, then its area placed at 1:10 (a
 # 20 x 10 frame where it was placed), Model Space View fitting the model
 # into a frame drawn by two corners, and its panel's Scale set to 1:5.
@@ -25,7 +25,7 @@ UI_TIMEOUT=420
 export MITCAD_TEST_WORK=$UI_OUT/files
 mkdir -p "$MITCAD_TEST_WORK"
 "$cli" run "$here/ui-scripts/drafting-plot-to-sheet-5584.json" --save "$MITCAD_TEST_WORK/plot.mitcad" || exit 1
-MITCAD_TEST_INPUT=$here/ui-scripts/drafting-plot-to-sheet-5584.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$here/ui-scripts/drafting-plot-to-sheet-5584.mitcad-ui \
   ui_run_app drafting-plot-to-sheet-5584 --ui=qt --no-recovery --no-mcp --open "$MITCAD_TEST_WORK/plot.mitcad"
 ui_expect_log 'Drawing plot to sheet cancelled' 'Plot to Sheet cancelled with Esc'
 ui_expect_log 'at 150,150, scale 1:10, frame 140,145 to 160,155' 'the area placed at 1:10'

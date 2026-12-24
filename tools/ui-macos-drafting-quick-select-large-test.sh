@@ -35,7 +35,7 @@ awk 'BEGIN {
   printf "0\nENDSEC\n0\nEOF\n"
 }' > "$MITCAD_TEST_WORK/plan.dxf"
 export MITCAD_DRAFTING_DXF=$MITCAD_TEST_WORK/plan.dxf
-MITCAD_TEST_INPUT=$here/ui-scripts/drafting-quick-select-large.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$here/ui-scripts/drafting-quick-select-large.mitcad-ui \
   ui_run_app drafting-quick-select-large --ui=qt --no-recovery --no-mcp --open "$MITCAD_TEST_WORK/drafting.mitcad"
 ui_expect_log '^Drawing model space shown: D2$' 'the Model tab showed the model space'
 ui_expect_log ', 100000 entities, pixel ' 'the model space of 100 000 lines was drawn'

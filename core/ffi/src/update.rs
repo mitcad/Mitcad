@@ -129,7 +129,56 @@ mod ffi {
         fn notes(self: &UpdateNotesRange) -> String;
         /// The next page's HTTPS address from a reply's Link header, or "".
         fn update_next_page_url(link: &str) -> String;
+
+        /// Trial versions (mitcad#5973): what a MitCad Cloud channel's
+        /// answer offers the running trial, its manifest verified with the
+        /// trial key; the JSON of `mitcad_update::trial_check`.
+        fn trial_check(
+            answer: &[u8],
+            keys: &str,
+            channel: &str,
+            current: &str,
+            platform: &str,
+            skipped: &str,
+        ) -> Result<String>;
+        /// Verifies a trial's manifest again, then its downloaded file.
+        fn trial_verify_download(
+            manifest: &[u8],
+            keys: &str,
+            channel: &str,
+            platform: &str,
+            path: &str,
+        ) -> Result<()>;
+        /// Whether the release has come out since the trial was made:
+        /// newer than `base` (the release the channel's newest build was
+        /// made from), or than the trial itself when `base` is "".
+        fn trial_release_since(release: &str, base: &str, current: &str) -> bool;
     }
+}
+
+fn trial_check(
+    answer: &[u8],
+    keys: &str,
+    channel: &str,
+    current: &str,
+    platform: &str,
+    skipped: &str,
+) -> Result<String, UpdateError> {
+    mitcad_update::trial_check(answer, keys, channel, current, platform, skipped)
+}
+
+fn trial_verify_download(
+    manifest: &[u8],
+    keys: &str,
+    channel: &str,
+    platform: &str,
+    path: &str,
+) -> Result<(), UpdateError> {
+    mitcad_update::verify_trial_download(manifest, keys, channel, platform, Path::new(path))
+}
+
+fn trial_release_since(release: &str, base: &str, current: &str) -> bool {
+    mitcad_update::release_since_trial(release, base, current).unwrap_or(false)
 }
 
 /// The bridge's handle of a [`mitcad_update::NotesRange`].

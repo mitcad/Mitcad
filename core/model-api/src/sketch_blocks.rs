@@ -76,7 +76,7 @@ fn failed(error: ModelError) -> ApiError {
 
 /// A block command's answer: the sketch's edit as a sketch command's, with
 /// the block, the instance and the sketch.
-fn answer<K: Kernel>(doc: &Document<K>, edit: &BlockEdit) -> Value {
+pub(super) fn answer<K: Kernel>(doc: &Document<K>, edit: &BlockEdit) -> Value {
     let def = edit
         .sketch
         .and_then(|s| match doc.feature(s).map(|f| &f.def) {

@@ -1855,6 +1855,83 @@ fn a_sketch_after_a_holes_sizes_is_its_own() {
     assert!(items.iter().any(|i| i["name"] == "Sketch8"), "{items:?}");
 }
 
+/// A hole's record after its sizes: its type, two numbers, its standard, an
+/// empty string, a zero and the depth at each of its points.
+fn hole_record(kind: u32, depths: &[(u32, f64)]) -> Vec<u8> {
+    let mut out = Vec::new();
+    for v in [kind, 0, 3] {
+        out.extend_from_slice(&u32::to_le_bytes(v));
+    }
+    out.extend_from_slice(&[0xff, 0xfe, 0xff, 2, b'I', 0, b'S', 0]);
+    out.extend_from_slice(&[0xff, 0xfe, 0xff, 0]);
+    out.extend_from_slice(&0u32.to_le_bytes());
+    let count = u32::try_from(depths.len()).expect("few points");
+    out.extend_from_slice(&count.to_le_bytes());
+    for (point, depth) in depths {
+        out.extend_from_slice(&point.to_le_bytes());
+        out.extend_from_slice(&depth.to_le_bytes());
+    }
+    out.extend_from_slice(&[0; 24]);
+    out
+}
+
+/// A through hole has no drill point, and is as deep as its record says it
+/// was cut, where that is more than its size (one that leaves by a round
+/// face, mitcad#2930); its size stays where the record is missing, says
+/// less or gives its points different depths. A blind hole keeps its size
+/// and its drill point.
+#[test]
+fn a_through_hole_is_as_deep_as_it_was_cut_and_has_no_drill_point() {
+    let flat = std::f64::consts::PI;
+    let deeper = [(0, 0.006), (2, 0.005_999_5)];
+    for (thru, record, depth, tip) in [
+        (true, hole_record(230, &deeper), 0.6, Some(flat)),
+        (true, Vec::new(), 0.3, Some(flat)),
+        (true, hole_record(230, &[(0, 0.002)]), 0.3, Some(flat)),
+        (
+            true,
+            hole_record(230, &[(0, 0.006), (2, 0.005)]),
+            0.3,
+            Some(flat),
+        ),
+        // (Not a record: its points' numbers do not rise.)
+        (
+            true,
+            hole_record(230, &[(2, 0.006), (0, 0.006)]),
+            0.3,
+            Some(flat),
+        ),
+        (false, hole_record(220, &deeper), 0.3, Some(2.0)),
+        (false, Vec::new(), 0.3, Some(2.0)),
+    ] {
+        let (_, stored) = holed_plate(true);
+        let mut d = plate(true);
+        let mut s = Stream::new(true);
+        s.declare("moHoleWzd_c");
+        s.named("Ø5.0 (5) Diameter Hole1", 0x4000_0000, HOLE.0);
+        s.reference(0x10);
+        s.name("Sketch3", 0x4000_0000);
+        s.sketch(&[(0.01, -0.02)], &[], Some(TOP), [0.0, 0.0, -0.003]);
+        s.declare("moLengthParameter_c");
+        let prefix = if thru { "Thru " } else { "" };
+        s.dimension(&format!("{prefix}Hole Dia."), 0.005);
+        s.reference(0x60);
+        s.dimension(&format!("{prefix}Hole Depth"), 0.003);
+        if !thru {
+            s.declare("moAngleParameter_c");
+            s.dimension("Drill Angle", 2.0);
+        }
+        d.extend_from_slice(&s.bytes[2..]);
+        d.extend_from_slice(&record);
+        let design = super::design::design_with(&d, "plate", &stored);
+        let items = design.dump["timeline"]["items"].as_array().unwrap();
+        let h = &items.last().unwrap()["detail"];
+        let read = h["extentDefinition"]["distance"]["value"].as_f64().unwrap();
+        assert!((read - depth).abs() < 1e-9, "{thru} {record:?}: {read}");
+        assert_eq!(h["tipAngle"]["value"].as_f64(), tip, "{thru} {record:?}");
+    }
+}
+
 /// A Russian part's through hole (mitcad#4797): its sizes `Диаметр
 /// сквозного отверстия` and `Глубина сквозного отверстия` are read as
 /// `Thru Hole Dia.` and `Thru Hole Depth`, and the sketch after them is the
@@ -2397,6 +2474,60 @@ fn a_cut_through_all_both_ways() {
     }
 }
 
+/// A square extruded 3 mm to its first side and 5 mm to its second
+/// (mitcad#2930): both depths, MitCad's first side along the sketch's
+/// normal, so the two change places where the first side is reversed. With
+/// one direction by its end condition a `D2` is noted, not taken.
+#[test]
+fn an_extrusion_blind_on_both_sides_of_its_sketch() {
+    let block = |two_sides: bool, reversed: bool| {
+        let mut s = Stream::new(true);
+        s.declare("moProfileFeature_c");
+        s.name("Sketch1", 0x4000_0000);
+        s.sketch(
+            &[(0.0, 0.0), (0.04, 0.0), (0.04, 0.04), (0.0, 0.04)],
+            &[
+                Segment::Line(0, 1),
+                Segment::Line(1, 2),
+                Segment::Line(2, 3),
+                Segment::Line(3, 0),
+            ],
+            Some(TOP),
+            [0.0, 0.0, 0.0],
+        );
+        s.declare("moExtrusion_c");
+        s.name("Boss-Extrude1", 0x4000_0140);
+        if two_sides {
+            s.blind_both_ways(reversed);
+        } else {
+            s.end_condition(0, reversed);
+        }
+        s.declare("ParallelPlaneDistanceDim_c");
+        s.dimension("D1", 0.003);
+        s.reference(0x30);
+        s.dimension("D2", 0.005);
+        let design = design(&s.bytes, "block");
+        let items = design.dump["timeline"]["items"].as_array().unwrap();
+        let detail = items.last().unwrap()["detail"].clone();
+        (detail, design.features[1].notes.clone())
+    };
+    let depth = |detail: &serde_json::Value, side: &str| {
+        assert_eq!(detail[side]["_type"], "DistanceExtentDefinition");
+        detail[side]["distance"]["value"].as_f64().unwrap()
+    };
+    for (reversed, one, two) in [(false, 0.3, 0.5), (true, 0.5, 0.3)] {
+        let (detail, notes) = block(true, reversed);
+        assert_eq!(detail["extentType"], "TwoSidesFeatureExtentType");
+        assert!((depth(&detail, "extentOne") - one).abs() < 1e-12);
+        assert!((depth(&detail, "extentTwo") - two).abs() < 1e-12);
+        assert!(notes.is_empty(), "{notes:?}");
+    }
+    let (detail, notes) = block(false, false);
+    assert_eq!(detail["extentType"], "OneSideFeatureExtentType");
+    assert!((depth(&detail, "extentOne") - 0.3).abs() < 1e-12);
+    assert_eq!(notes.len(), 1, "{notes:?}");
+}
+
 /// Without a depth, a blind end condition read is a look-alike: the first
 /// object laid out as an end condition that is neither blind nor
 /// mid-plane is taken, whatever follows its type.
@@ -2833,4 +2964,85 @@ fn a_tree_in_the_model_stream_or_not_read_yet() {
         "the part keeps no feature tree for its configuration"
     );
     assert!(tree_stream(&other, 1).is_some());
+}
+
+/// Coordinate systems named after their datums (`DEF`) beside a chamfer, a
+/// split line and a fillet declared earlier (mitcad#2930, NIST's CTC 2,
+/// CTC 4 and FTC 8): the code's lowest bit leaves out the chamfer's and the
+/// split line's classes, and what is left (a point, a coordinate system)
+/// changes no body whichever it is. A code that may be a feature's, or
+/// none, leaves them of an unknown type.
+#[test]
+fn a_datum_s_name_is_reference_geometry() {
+    let node = |name: &str, class: Option<&str>, reference: Option<u32>, code: u32| archive::Node {
+        name: name.into(),
+        class: class.map(Into::into),
+        reference,
+        start: 0,
+        end: 0,
+        code,
+        id: 7,
+    };
+    let resolved = |code: u32| {
+        let mut nodes = vec![
+            node("Point1", Some("moRefPoint_c"), None, 0xc000_0000),
+            node("ABC", Some("moCoordSys_c"), None, 0xc000_0000),
+            node("Chamfer1", Some("Chamfer_c"), None, 0xc000_0001),
+            node("Split Line1", Some("moPLine_c"), None, 0xc000_0001),
+            node("DEF", None, Some(40), code),
+        ];
+        archive::resolve(&mut nodes);
+        nodes[4].class.clone()
+    };
+    assert_eq!(
+        resolved(0xc000_0000).as_deref(),
+        Some(archive::REFERENCE_GEOMETRY)
+    );
+    // The bit set: a chamfer or a split line, not told apart.
+    assert_eq!(resolved(0xc000_0001), None);
+    assert_eq!(resolved(0), None);
+    // One class left is that class.
+    let mut nodes = vec![
+        node("Fillet1", Some("Fillet_c"), None, 0xc000_0000),
+        node("Chamfer1", Some("Chamfer_c"), None, 0xc000_0001),
+        node("Bore edge", None, Some(40), 0xc000_0001),
+    ];
+    archive::resolve(&mut nodes);
+    assert_eq!(nodes[2].class.as_deref(), Some("Chamfer_c"));
+}
+
+/// A sketched bend of sheet metal (`moSM3dBend_c`, mitcad#5923: the
+/// reporter's sheet metal part of 2006 in GitHub #1840) is listed as a
+/// sketched bend rather than as another feature; its bend (`moOneBend_c`
+/// right after it) is part of it, not a feature of its own. On a body no
+/// base flange made it is not translated and the history not replayed
+/// (mitcad#6212: one of a base flange's plate is a fold,
+/// `sheet::tests::a_sketched_bend_of_a_plate`).
+#[test]
+fn a_sketched_bend_is_listed_as_not_translated_with_its_bend() {
+    let mut d = plate(false);
+    let mut s = Stream::new(false);
+    s.declare("moSM3dBend_c");
+    s.name("Sketched Bend1", 0x4000_0000);
+    s.declare("moOneBend_c");
+    s.name("SketchBend1", 0x4000_0000);
+    d.extend_from_slice(&s.bytes[2..]);
+    let design = design(&d, "plate");
+    assert!(!design.replayable());
+    let bend = design
+        .features
+        .iter()
+        .find(|f| f.name == "Sketched Bend1")
+        .expect("the sketched bend is listed");
+    assert_eq!(bend.kind, Kind::Other("sketched bend"));
+    assert!(!bend.translated);
+    assert_eq!(
+        bend.notes,
+        ["a sketched bend on a sheet no flat base flange read made is not translated yet"]
+    );
+    assert!(
+        design.features.iter().all(|f| f.name != "SketchBend1"),
+        "{:?}",
+        design.features
+    );
 }

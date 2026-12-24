@@ -26,8 +26,13 @@ cmake_minimum_required(VERSION 3.24)
 #
 # The design is imported up to the item (--last-item 65, without the final
 # bodies' comparison: --no-compare), and the test checks that Fillet15
-# comes in parametric. While it fails it prints what tells why (none of
-# these changes a result, docs/development.md):
+# comes in parametric. On the way it evaluates the suppressed Fillet3
+# (item 41, feature F42), the rims of three tubes on a plane, each of which
+# starts with an edge 1e-6 mm long: the test checks that it comes in
+# parametric and that no kernel build of it fails (mitcad#6082; before port
+# patch 6082 six builds of 2.8 to 3.9 s failed before the seventh built,
+# 23.1 s in all). While it fails it prints what tells why (none of these
+# changes a result, docs/development.md):
 #
 # - Fillet14's face join: its pieces taken onto one surface or left apart,
 #   and the joined faces' edges joined at their pieces' joints' ends
@@ -50,6 +55,15 @@ cmake_minimum_required(VERSION 3.24)
 # apart, as in bundle-dev-982), into dump-same-u/, steps-same-u.log and
 # report-same-u.txt, and the test prints how Fillet15 came in there. That
 # run changes results and decides nothing: the test fails on the first.
+#
+# The same import checks a kernel build not made twice (mitcad#6069): before
+# port patch 6082 the geometry kernel failed the three contours of Fillet3
+# (F42) at the default tolerances with the tangent chains' edges added, and
+# gave the same contours of the selection alone the same 3.6 s again before
+# the tight tolerances built it. Now its first build succeeds and none is
+# left out; should one fail again, the test says whether it was also made
+# twice. Fillet3 and the suppressed Fillet1 (F38) come in with their
+# definitions.
 #
 # Skipped when the design is not there.
 #
@@ -166,10 +180,66 @@ endfunction()
 import_traced("" "" err out)
 item_row(row "${out}" ${item})
 item_row(row_before "${out}" 64)
+
+# Fillet3's kernel builds (mitcad#6069): before port patch 6082 six failed at
+# the default tolerances (the edges with their chains, those 0.1 % smaller,
+# the selection alone, each in the sets' order and in the body's), and the
+# selection alone in the sets' order is the same build as the first. None
+# fails now (checked below); where all of them fail again, that one is to be
+# left out.
+set(repeated "")
+string(REPLACE ";" "," flat "${err}")
+string(REGEX MATCHALL "dressup-tries: +F42 rounding, defaults[^\n]*the kernel did not build it[^\n]*" made_builds "${flat}")
+list(LENGTH made_builds made_count)
+string(REGEX MATCHALL "dressup-tries: +F42 rounding, defaults[^\n]*the kernel's build left out[^\n]*" left_builds "${flat}")
+list(LENGTH left_builds left_count)
+string(REGEX MATCH "dressup-tries: F42 fillet, whole: [^\n]*" whole "${flat}")
+message("${label}: Fillet3's kernel builds that failed: ${made_count}, left out as failed before: ${left_count}; ${whole}")
+if(made_count GREATER 5)
+  string(APPEND repeated "\n  Fillet3 (F42): a kernel build that failed before was made again (mitcad#6069): "
+                         "${made_count} failed (at most 5 expected), ${left_count} left out")
+endif()
+foreach(suppressed IN ITEMS "Fillet1:F38" "Fillet3:F42")
+  string(REPLACE ":" ";" suppressed "${suppressed}")
+  list(GET suppressed 0 suppressed_name)
+  list(GET suppressed 1 suppressed_feature)
+  if(NOT out MATCHES "\n +[0-9]+ ${suppressed_name} [^\n]* parametric +-> ${suppressed_feature} in [^\n]*suppressed in the file")
+    string(APPEND repeated "\n  ${suppressed_name} did not come in as the suppressed feature ${suppressed_feature} with its definition")
+  endif()
+endforeach()
+if(NOT repeated STREQUAL "")
+  shown_lines(tries "${err}" "dressup-tries: +F42[^\n]*" "" 40)
+  message(FATAL_ERROR "${label}: FAIL${repeated}${tries}\n  the import's standard error: ${WORK}/steps.log")
+endif()
+
 # (The row: "65 Fillet15  FilletFeature  parametric -> F66 in Component1
 # (verified): ...".)
+# (mitcad#6082) The rims' rounding: parametric, and built by the kernel each
+# time it was asked.
+item_row(row_rims "${out}" 41)
+string(REPLACE ";" "," flat "${err}")
+string(REGEX MATCHALL "dressup-tries: +F42 rounding, [^\n]*" rims_builds "${flat}")
+string(REGEX MATCHALL "dressup-tries: +F42 rounding, [^\n]*the kernel did not build it[^\n]*" rims_failed "${flat}")
+list(LENGTH rims_builds rims_build_count)
+list(LENGTH rims_failed rims_failed_count)
+set(rims_wrong "")
+if(NOT row_rims MATCHES "Fillet3" OR NOT row_rims MATCHES " parametric +-> F42 in ")
+  string(APPEND rims_wrong "\n  Fillet3: ${row_rims}")
+endif()
+if(rims_build_count EQUAL 0)
+  string(APPEND rims_wrong "\n  Fillet3: no kernel build of it in the trace")
+elseif(rims_failed_count GREATER 0)
+  string(APPEND rims_wrong "\n  Fillet3: ${rims_failed_count} of its ${rims_build_count} kernel builds failed")
+endif()
+if(NOT rims_wrong STREQUAL "")
+  shown_lines(rims_tries "${err}" "(dressup-tries: +F42|Timing evaluate F42)[^\n]*" "" 40)
+  message("${label}: FAIL (the three tubes' rims)${rims_wrong}${rims_tries}")
+endif()
 if(row MATCHES "${name}" AND row MATCHES " parametric +-> ${feature} in ")
-  message("${label}: ok (${row})")
+  if(NOT rims_wrong STREQUAL "")
+    message(FATAL_ERROR "${label}: ${name} is right, the three tubes' rims are not (above)")
+  endif()
+  message("${label}: ok (${row}; ${row_rims}; ${rims_build_count} kernel builds of it, none failed)")
   return()
 endif()
 

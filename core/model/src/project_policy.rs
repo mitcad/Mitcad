@@ -20,6 +20,13 @@
 //!   them. A design that does not match stays as it is; from then on only
 //!   changes toward the policy are accepted in it.
 //!
+//! - **Stored names that became built-in** (mitcad#5953): an own preset
+//!   saved before a built-in preset took its name (`Drawing`, `Drawing
+//!   Only`, mitcad#5815) is read as `<name> (own)`
+//!   ([`stored_presets_from_json`], [`ProjectPolicy::from_stored_json`]),
+//!   not refused with the whole list; a name typed now is still checked
+//!   ([`check_preset_name`]).
+//!
 //! The model knows no project: the document is given its project's policy
 //! (`Document::set_project_policy`, the bridge reads it from the marker of
 //! the project a design file is in, [`of_file`]).
@@ -99,21 +106,62 @@ pub fn check_preset_name(name: &str) -> Result<String, String> {
     if name.chars().any(char::is_control) {
         return Err("a preset's name cannot hold line breaks or tabs".to_owned());
     }
+    if built_in_name(name) {
+        return Err(format!(
+            "{name} is the name of a built-in preset; choose another name"
+        ));
+    }
+    Ok(name.to_owned())
+}
+
+/// Whether `name` (trimmed) is a built-in preset's id or label, in any
+/// case, or `Custom`.
+fn built_in_name(name: &str) -> bool {
     let lower = name.to_lowercase();
-    let taken = BUILT_IN
+    BUILT_IN
         .iter()
         .chain(["defaults", "custom", "component"].iter())
         .any(|id| *id == lower)
         || BUILT_IN
             .iter()
             .filter_map(|id| built_in_label(id))
-            .any(|label| label.to_lowercase() == lower);
-    if taken {
-        return Err(format!(
-            "{name} is the name of a built-in preset; choose another name"
-        ));
+            .any(|label| label.to_lowercase() == lower)
+}
+
+/// A stored own preset read under a new name (mitcad#5953): its name
+/// became a built-in preset's after it was saved (`Drawing` and `Drawing
+/// Only`, mitcad#5815), so it is told apart as `<name> (own)`, or
+/// `<name> (own 2)` and on when that is taken.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RenamedPreset {
+    /// The name as stored.
+    pub from: String,
+    /// The name it is read and used under.
+    pub to: String,
+}
+
+impl RenamedPreset {
+    /// What happened, in words.
+    pub fn notice(&self) -> String {
+        let RenamedPreset { from, to } = self;
+        format!("the own preset {from} is now named {to}: {from} is the name of a built-in preset")
     }
-    Ok(name.to_owned())
+}
+
+/// The name a stored own preset whose name is a built-in preset's is read
+/// under: `<name> (own)`, else `<name> (own 2)`, `(own 3)`, … the first
+/// `taken` says no preset has.
+fn renamed_preset_name(name: &str, taken: impl Fn(&str) -> bool) -> String {
+    (1_usize..)
+        .map(|n| {
+            if n == 1 {
+                format!("{name} (own)")
+            } else {
+                format!("{name} (own {n})")
+            }
+        })
+        .find(|candidate| !taken(candidate))
+        .unwrap_or_default()
 }
 
 /// A list of own presets as JSON: `[{"name", "policy": {nine settings}}]`.
@@ -131,21 +179,65 @@ pub fn presets_to_json(presets: &[OwnPreset]) -> Value {
 /// [`MAX_OWN_PRESETS`], each policy's settings true or false (missing ones
 /// are their general default).
 pub fn presets_from_json(value: &Value) -> Result<Vec<OwnPreset>, String> {
+    read_presets(value, false).map(|(presets, _)| presets)
+}
+
+/// Reads a stored list of own presets (mitcad#5953: the user's own as
+/// saved, a project's design policy's), as [`presets_from_json`], except
+/// that a preset whose name has become a built-in preset's since it was
+/// saved is kept under a new name ([`RenamedPreset`]), not refused with
+/// the whole list. Names typed from now on are checked by
+/// [`presets_from_json`].
+pub fn stored_presets_from_json(
+    value: &Value,
+) -> Result<(Vec<OwnPreset>, Vec<RenamedPreset>), String> {
+    read_presets(value, true)
+}
+
+/// The own presets, and with `stored` those renamed (see
+/// [`stored_presets_from_json`]).
+fn read_presets(
+    value: &Value,
+    stored: bool,
+) -> Result<(Vec<OwnPreset>, Vec<RenamedPreset>), String> {
     let list = match value {
-        Value::Null => return Ok(Vec::new()),
+        Value::Null => return Ok((Vec::new(), Vec::new())),
         Value::Array(list) => list,
         _ => return Err("own presets must be a list".to_owned()),
     };
     if list.len() > MAX_OWN_PRESETS {
         return Err(format!("at most {MAX_OWN_PRESETS} own presets are kept"));
     }
+    // The names as stored: a new name is none of them.
+    let stored_names: Vec<String> = list
+        .iter()
+        .filter_map(|item| item.get("name").and_then(Value::as_str))
+        .map(|name| name.trim().to_lowercase())
+        .collect();
     let mut out: Vec<OwnPreset> = Vec::new();
+    let mut renamed: Vec<RenamedPreset> = Vec::new();
     for item in list {
         let name = item
             .get("name")
             .and_then(Value::as_str)
             .ok_or("an own preset needs a \"name\"")?;
-        let name = check_preset_name(name)?;
+        let name = match check_preset_name(name) {
+            Ok(name) => name,
+            Err(_) if stored && built_in_name(name.trim()) => {
+                let from = name.trim().to_owned();
+                let to = renamed_preset_name(&from, |candidate| {
+                    let lower = candidate.to_lowercase();
+                    stored_names.contains(&lower)
+                        || out.iter().any(|p| p.name.to_lowercase() == lower)
+                });
+                renamed.push(RenamedPreset {
+                    from,
+                    to: to.clone(),
+                });
+                to
+            }
+            Err(problem) => return Err(problem),
+        };
         if out
             .iter()
             .any(|p| p.name.to_lowercase() == name.to_lowercase())
@@ -156,7 +248,7 @@ pub fn presets_from_json(value: &Value) -> Result<Vec<OwnPreset>, String> {
             .map_err(|e| format!("the preset {name}: {e}"))?;
         out.push(OwnPreset { name, policy });
     }
-    Ok(out)
+    Ok((out, renamed))
 }
 
 /// A policy from an object of settings (missing ones are their general
@@ -406,6 +498,20 @@ impl ProjectPolicy {
     /// one of them). Soft keeps no list. Own presets nothing names are not
     /// kept.
     pub fn from_json(value: &Value) -> Result<Self, String> {
+        Self::read(value, false).map(|(policy, _)| policy)
+    }
+
+    /// Reads a project's design policy as stored (its project's marker,
+    /// mitcad#5953), as [`ProjectPolicy::from_json`], except that an own
+    /// preset stored with it whose name has become a built-in preset's
+    /// since is kept under a new name ([`stored_presets_from_json`]), and
+    /// `default` and `allowed` naming it name it so. Returns the policy and
+    /// the own presets of it so renamed.
+    pub fn from_stored_json(value: &Value) -> Result<(Self, Vec<RenamedPreset>), String> {
+        Self::read(value, true)
+    }
+
+    fn read(value: &Value, stored: bool) -> Result<(Self, Vec<RenamedPreset>), String> {
         let object = value
             .as_object()
             .ok_or("\"design_policy\" must be an object")?;
@@ -414,10 +520,16 @@ impl ProjectPolicy {
                 return Err(format!("the design policy has no setting `{key}`"));
             }
         }
-        let given = presets_from_json(object.get("presets").unwrap_or(&Value::Null))?;
+        let (given, renamed) = read_presets(object.get("presets").unwrap_or(&Value::Null), stored)?;
         let mut presets: Vec<OwnPreset> = Vec::new();
         let mut resolve = |name: &str| -> Result<String, String> {
             let name = name.trim();
+            // Stored before the name was a built-in preset's: the own
+            // preset of that name, under its new one (mitcad#5953).
+            let name = renamed
+                .iter()
+                .find(|r| r.from.to_lowercase() == name.to_lowercase())
+                .map_or(name, |r| r.to.as_str());
             if let Some(id) = BUILT_IN
                 .iter()
                 .find(|id| **id == name || (name == "defaults" && **id == "hybrid"))
@@ -479,12 +591,20 @@ impl ProjectPolicy {
                 ));
             }
         }
-        Ok(Self {
-            default,
-            enforced,
-            allowed,
-            presets,
-        })
+        // Only the renamed presets the policy keeps are said.
+        let renamed = renamed
+            .into_iter()
+            .filter(|r| presets.iter().any(|p| p.name == r.to))
+            .collect();
+        Ok((
+            Self {
+                default,
+                enforced,
+                allowed,
+                presets,
+            },
+            renamed,
+        ))
     }
 
     /// The policy of a preset of the project: built in, stored with it, or
@@ -703,6 +823,17 @@ pub fn presets_from_any(value: &Value) -> Result<Vec<OwnPreset>, String> {
     match value {
         Value::Object(map) => presets_from_json(map.get("presets").unwrap_or(&Value::Null)),
         other => presets_from_json(other),
+    }
+}
+
+/// Reads `{"presets": [...]}` or a bare list of own presets as stored
+/// (mitcad#5953, [`stored_presets_from_json`]): with those renamed.
+pub fn stored_presets_from_any(
+    value: &Value,
+) -> Result<(Vec<OwnPreset>, Vec<RenamedPreset>), String> {
+    match value {
+        Value::Object(map) => stored_presets_from_json(map.get("presets").unwrap_or(&Value::Null)),
+        other => stored_presets_from_json(other),
     }
 }
 

@@ -73,14 +73,16 @@ wait-idle
 expect-no-log '^Drawing command refused'
 screenshot '${MITCAD_TEST_WORK}/hangul-paths-drawing.png'
 
-# 3. The drawing exported as PDF, SVG and DXF under Hangul names.
+# 3. The drawing exported as PDF, SVG and DXF under Hangul names. Each
+#    typed path is checked in its field before Return (mitcad#6038: in
+#    place of a fixed pause of 300 ms).
 mark
 command drawing.export_pdf
 focus-dialog '^Export Drawing$'
 focus-widget fileNameEdit
 key ctrl+a
 type '${HP_FOLDER}/${HP_EXPORT}.pdf'
-sleep 300
+expect-widget-property fileNameEdit text '${HP_FOLDER}/${HP_EXPORT}.pdf'
 key Return
 expect-dialog-gone '^Export Drawing$'
 focus-main
@@ -94,7 +96,7 @@ focus-dialog '^Export Drawing$'
 focus-widget fileNameEdit
 key ctrl+a
 type '${HP_FOLDER}/${HP_EXPORT}.svg'
-sleep 300
+expect-widget-property fileNameEdit text '${HP_FOLDER}/${HP_EXPORT}.svg'
 key Return
 expect-dialog-gone '^Export Drawing$'
 focus-main
@@ -108,7 +110,7 @@ focus-dialog '^Export Drawing$'
 focus-widget fileNameEdit
 key ctrl+a
 type '${HP_FOLDER}/${HP_EXPORT}.dxf'
-sleep 300
+expect-widget-property fileNameEdit text '${HP_FOLDER}/${HP_EXPORT}.dxf'
 key Return
 expect-dialog-gone '^Export Drawing$'
 focus-main
@@ -132,7 +134,7 @@ command file.save_as
 focus-dialog '^Save As$'
 key ctrl+a
 type '${HP_FOLDER}/${HP_COPY}'
-sleep 300
+expect-widget-property saveAsPath text '${HP_FOLDER}/${HP_COPY}'
 key Return
 focus-main
 wait-log '^Saved .*[/\\]${HP_COPY:re}$' 30
@@ -154,7 +156,7 @@ wait-log '^Open dialog place: computer$' 10
 focus-widget openPath
 key ctrl+a
 type '${HP_FOLDER}/${HP_NAME}'
-sleep 300
+expect-widget-property openPath text '${HP_FOLDER}/${HP_NAME}'
 key Return
 wait-log '^Open dialog: chose file .*[/\\]${HP_NAME:re}$' 10
 focus-main

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #include "TestDriver.hpp"
 #include "../MainWindow.hpp"
+#include "../agent/ChatPanel.hpp"
 #include "../mcp/AssistantSetup.hpp"
 #include "../mcp/AgentFolders.hpp"
 #include "../mcp/ConnectAssistantDialog.hpp"
@@ -1028,6 +1029,11 @@ QString writeChatRows(const QString& path, int* count) {
   }
   if (panel == nullptr) {
     return QStringLiteral("no chat panel is shown");
+  }
+  // A streamed answer's last pieces as the panel's render timer draws them
+  // a moment later (mitcad#6038: the test waited 500 ms for it).
+  if (auto* chat = qobject_cast<agent::ChatPanel*>(panel)) {
+    chat->drawPendingRows();
   }
   static const QStringList kRows{QStringLiteral("chatUser"), QStringLiteral("chatAnswer"), QStringLiteral("chatNotice"),
                                  QStringLiteral("chatApprovalText")};

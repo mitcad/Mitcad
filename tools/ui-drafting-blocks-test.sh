@@ -4,6 +4,7 @@
 # check-all sources: core/model-api/src/drafting_blocks.rs core/model-api/src/drafting_line.rs core/model-api/src/drafting_view.rs core/drafting/src/blocks core/drafting/src/blocks.rs core/drafting/src/command core/drafting/src/render.rs
 # check-all sources: tools/ui-scripts/drafting-blocks.mitcad-ui tools/ui-scripts/drafting-blocks.json
 # check-all sources: tools/ui-scripts/drafting-blocks-library.json core/drafting/src/xref.rs core/model/src/file/mod.rs
+# check-all sources: core/model/src/drawing/drafting_def.rs core/model-drawing/src/sheet.rs
 # 2D drafting blocks in a drawing's model space (mitcad#4747) through the
 # real UI, the shared input script tools/ui-scripts/drafting-blocks.mitcad-ui
 # (also run by tools/ui-windows-drafting-blocks-test.ps1 and
@@ -30,7 +31,7 @@ work=$(mktemp -d "$root/build/ui-drafting-blocks.XXXXXX")
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 "$cli" run "$here/ui-scripts/drafting-blocks.json" --save "$work/drafting.mitcad" || exit 1
 "$cli" run "$here/ui-scripts/drafting-blocks-library.json" --save "$work/library.mitcad" || exit 1
-export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=100
+export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/drafting-blocks.mitcad-ui
 ui_start_display
 ui_start_app --ui=qt --no-mcp --open "$work/drafting.mitcad"

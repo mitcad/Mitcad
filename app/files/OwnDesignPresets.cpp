@@ -3,7 +3,11 @@
 
 #include <exception>
 
+#include <QJsonArray>
 #include <QJsonDocument>
+#include <QJsonValue>
+#include <QObject>
+#include <QSettings>
 #include <QStringList>
 #include <QtLogging>
 
@@ -39,16 +43,46 @@ bool hand(const QList<OwnDesignPreset>& presets, QString* error) {
 
 } // namespace
 
-void applyOwnDesignPresets() {
-  const QList<OwnDesignPreset> presets = ownDesignPresets();
-  QString error;
-  if (!hand(presets, &error)) {
-    qWarning().noquote() << QStringLiteral("Own design presets not used: %1").arg(error);
-    return;
+QStringList applyOwnDesignPresets() {
+  QList<OwnDesignPreset> presets = ownDesignPresets();
+  QJsonArray renamed;
+  try {
+    // As saved: a preset whose name a built-in preset has taken since is
+    // kept under a new name (mitcad#5953), not refused with the list.
+    const QByteArray json = QJsonDocument(ownDesignPresetsJson(presets)).toJson(QJsonDocument::Compact);
+    renamed = parseObject(read_own_design_presets(rustStr(json))).value(QStringLiteral("renamed")).toArray();
+  } catch (const std::exception& e) {
+    qWarning().noquote() << QStringLiteral("Own design presets not used: %1").arg(errorText(e));
+    return {};
+  }
+  QStringList notices;
+  if (!renamed.isEmpty()) {
+    // Saved under the new names, so that it is said once; the preference
+    // Default design preset follows its preset.
+    QSettings settings;
+    const QString remembered = settings.value(QStringLiteral("documents/newDesignPreset")).toString();
+    for (const QJsonValue& value : renamed) {
+      const QString from = value.toObject().value(QStringLiteral("from")).toString();
+      const QString to = value.toObject().value(QStringLiteral("to")).toString();
+      for (OwnDesignPreset& preset : presets) {
+        if (preset.name.trimmed() == from) {
+          preset.name = to;
+        }
+      }
+      if (!isBuiltInDesignPresetId(remembered) && remembered.trimmed().compare(from, Qt::CaseInsensitive) == 0) {
+        settings.setValue(QStringLiteral("documents/newDesignPreset"), to);
+      }
+      qInfo().noquote() << QStringLiteral("Own design preset renamed: %1 is now %2 (%1 is a built-in preset)")
+                               .arg(from, to);
+      notices << QObject::tr("Your own design preset %1 is now named %2: %1 is the name of a built-in preset.")
+                     .arg(from, to);
+    }
+    writeOwnDesignPresets(presets);
   }
   if (!presets.isEmpty()) {
     qDebug().noquote() << QStringLiteral("Own design presets: %1").arg(namesText(presets));
   }
+  return notices;
 }
 
 bool storeOwnDesignPresets(const QList<OwnDesignPreset>& presets, QString* error) {

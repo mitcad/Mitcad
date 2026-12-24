@@ -242,6 +242,13 @@ int contextMenuTests() {
   CHECK(!path.takesWholeOpenings(state));
   state.setChecked(QStringLiteral("whole_opening"), true);
   CHECK(!path.takesWholeOpenings(state));
+
+  // As the measure query's selection takes it (mitcad#6374).
+  const QJsonObject measured = freeEdgeReference(freeEdge);
+  CHECK(measured.size() == 3 && measured.value(QStringLiteral("body")).toString() == QStringLiteral("F2.b0"));
+  CHECK(measured.value(QStringLiteral("opening")).toObject() == wall);
+  CHECK(measured.value(QStringLiteral("at")).toArray() == (QJsonArray{10.0, 0.0, 5.0}));
+  CHECK(freeEdgeReference(edge).isEmpty() && freeEdgeReference(opening).isEmpty());
   return failures;
 }
 MITCAD_UNIT_TEST(contextMenuTests);

@@ -47,6 +47,11 @@ void MainWindow::updateSelectionCreate() {
   // None on the Make tab: the Make section is the card's there (mitcad#1178).
   const bool makeTab =
       m_ribbon != nullptr && Ribbon::workspaceOfTab(m_ribbon->currentTab()) == QLatin1String("MAKE");
+  // In the Simulate workspace the shown tab's commands (mitcad#5947), titled
+  // "Add to study": its study's conditions, not Design's Create commands.
+  const QString studyKind = simulationTabKind();
+  m_selectionCreate->setRowTitle(studyKind.isEmpty() ? tr("Create")
+                                                     : tr("Add to study", "selection card: the Simulate tab's row"));
   if (m_mode == Mode::Idle && !m_selection.isEmpty() && !makeTab) {
     const Selection selection = m_selection;
     // Enabled as the ribbon shows it (updateActions, isAvailable): no query
@@ -56,7 +61,9 @@ void MainWindow::updateSelectionCreate() {
       const QAction* action = def != nullptr ? m_registry->action(id) : nullptr;
       return action != nullptr && action->isEnabled() && takesWholeSelection(*def, selection);
     };
-    for (const QString& id : selectionCreateCommands(selection, fits)) {
+    const QStringList ids = studyKind.isEmpty() ? selectionCreateCommands(selection, fits)
+                                                : simulationCreateCommands(selection, studyKind, fits);
+    for (const QString& id : ids) {
       const CommandDef* def = m_registry->find(id);
       entries.append(SelectionCreatePanel::Entry{def->id, def->name, def->icon, def->tooltip});
       names << def->name;
@@ -64,9 +71,13 @@ void MainWindow::updateSelectionCreate() {
   }
   const bool changed = m_selectionCreate->setEntries(entries);
   const QString logged = selectionCreateLogText(names);
-  if (logged != m_loggedSelectionCreate) {
-    m_loggedSelectionCreate = logged;
-    qDebug().noquote() << QStringLiteral("Selection card create: %1").arg(logged);
+  // "Selection card create: Extrude | Revolve", in the Simulate workspace
+  // "Selection card add to study: Fixed | Force" (mitcad#5947).
+  const QString row = studyKind.isEmpty() ? QStringLiteral("create") : QStringLiteral("add to study");
+  const QString seen = studyKind.isEmpty() ? logged : row + QStringLiteral(": ") + logged;
+  if (seen != m_loggedSelectionCreate) {
+    m_loggedSelectionCreate = seen;
+    qDebug().noquote() << QStringLiteral("Selection card %1: %2").arg(row, logged);
   }
   // The Component row under it (mitcad#4355), on the same terms.
   const bool componentChanged = updateSelectionComponent(m_mode == Mode::Idle && !m_selection.isEmpty() && !makeTab);

@@ -61,3 +61,14 @@ mod support_regions_4406_tests;
 // Faces coloured on their own as a slicer's multi-filament painting
 // (mitcad#4348).
 mod painted_faces_tests;
+// Infill Zones: the slicers' modifier volumes, the estimate, and Use in
+// Print Settings of a study's optimised infill (mitcad#6068).
+mod infill_zones_6068_tests;
+// Send to Slicer's Merge into One Part: the bodies as one 3MF part or one
+// STL mesh, their solids joined in the export only (mitcad#5564).
+mod merge_one_part_5564_tests;
+// Print Appearance: the appearances' height images as relief in the 3MF and
+// STL files (mitcad#6169).
+mod print_appearance_6169_tests;
+// A print strength study of bodies printed otherwise (mitcad#5986).
+mod print_strength_bodies_tests;

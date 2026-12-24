@@ -684,6 +684,13 @@ impl<K: Kernel> Document<K> {
         self.sheet_reference_kept_json(body, face, edge, at, None)
     }
 
+    /// The `sheet_reference` query for a point of a contour roll's blank
+    /// (`blank_at`, mitcad#6200): the face of the roll's body it lies on
+    /// and the point there.
+    pub fn sheet_blank_place_json(&self, body: BodyUid, at: [f64; 2]) -> Result<Value, String> {
+        crate::sheet::pick::blank_place(self.sheet_at(body)?.0, at)
+    }
+
     /// [`Self::sheet_reference_json`] with the boundary an edit loaded for
     /// the wall (`boundary` of the query, mitcad#3726): without a point
     /// picked, it chooses which piece of a wall of several the answer

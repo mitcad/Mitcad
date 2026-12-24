@@ -92,9 +92,9 @@ Write-Host "--- Hide Above Sketch on Body1's top face"
 Ui-Mark
 Ui-Step 'edit Sketch3 (double-click)'       { Ui-DoubleClickLogged 'Timeline Sketch3' }
 Ui-ExpectNew 'Editing sketch F6 (Sketch3)' "the sketch on Body1's top face"
-Ui-ExpectNew 'Palette paletteHideAbove at' 'the option is in the palette'
+Ui-ExpectNew 'Palette paletteShowAbove at' 'the option is in the palette'
 Ui-Mark
-Ui-Step 'check Hide Above Sketch'           { Ui-ClickLogged 'Palette paletteHideAbove' }
+Ui-Step 'clear Above Sketch'                { Ui-ClickLogged 'Palette paletteShowAbove' }
 Ui-ExpectNew 'Hide Above Sketch on' 'on'
 Ui-ExpectNew 'Section caps: 1 face(s)' "Body2's cut face as a cap, not Body1's top face"
 # The sketch looks at its plane: back to the isometric view, so that

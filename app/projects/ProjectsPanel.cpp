@@ -51,6 +51,7 @@
 #include "../files/SyncState.hpp"
 #include "../framework/AppSettings.hpp"
 #include "../framework/ChromeStyle.hpp"
+#include "../framework/Theme.hpp"
 #include "../framework/Diagnostics.hpp"
 #include "../framework/Dialogs.hpp"
 #include "../framework/GlassCard.hpp"
@@ -213,8 +214,12 @@ QStringList droppedFiles(const QMimeData* data) {
 class LoggedMenu {
 public:
   explicit LoggedMenu(QWidget* parent) : m_menu(parent) {}
-  void add(const QString& icon, const QString& text, std::function<void()> call) {
+  void add(const QString& icon, const QString& text, std::function<void()> call, const QString& tip = QString()) {
     QAction* action = m_menu.addAction(icon.isEmpty() ? QIcon() : themeIcon(icon), text);
+    if (!tip.isEmpty()) {
+      action->setToolTip(tip);
+      m_menu.setToolTipsVisible(true);
+    }
     QObject::connect(action, &QAction::triggered, &m_menu, std::move(call));
     m_entries << QString(text).remove(QLatin1Char('&'));
   }
@@ -388,7 +393,7 @@ protected:
     QTreeWidget::paintEvent(event);
     if (topLevelItemCount() == 0 && !m_emptyText.isEmpty()) {
       QPainter painter(viewport());
-      painter.setPen(palette().color(QPalette::PlaceholderText));
+      painter.setPen(themeColor(quietTextRole(), palette()));
       painter.drawText(emptyTextRect(), Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap, m_emptyText);
     }
   }
@@ -2338,6 +2343,10 @@ void ProjectsPanel::contextMenu(const QPoint& at) {
   if (item != nullptr && type == RowType::Design && healthy) {
     menu.add(QString(), tr("Open"), [this] { openCurrent(); });
     menu.add(QStringLiteral("edit"), tr("Rename"), [this] { renameCurrent(); });
+    // A copy of its own (mitcad#6254).
+    menu.add(QStringLiteral("copy"), tr("Duplicate Design…"),
+             [this, root, path = pathOf(item)] { emit duplicateRequested(root, path); },
+             tr("Makes a separate copy of the saved design; unsaved changes are not included"));
     menu.add(QStringLiteral("delete"), tr("Delete"), [this] { deleteCurrent(); });
     menu.add(QStringLiteral("version-history"), tr("Version History…"),
              [this, root, path = pathOf(item)] { emit versionHistoryRequested(root, path); });

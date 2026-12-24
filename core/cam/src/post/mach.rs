@@ -11,7 +11,7 @@
 //! drilling cycles (G81, G83, G73 with G98, G80).
 
 use super::grbl::work_offset;
-use super::{CycleStyle, Job, Output, PostProcessor, ToolChange};
+use super::{CycleStyle, Job, Output, PostProcessor, Tapping, ToolChange};
 use crate::CamError;
 
 pub struct Mach3;
@@ -100,6 +100,12 @@ impl PostProcessor for Mach4 {
     }
     fn canned_cycles(&self) -> CycleStyle {
         CycleStyle::Modal
+    }
+    /// Its standard tapping, `G84` / `G74`, in a floating holder (H2b).
+    /// Rigid tapping (G84.2 / G84.3) is not written: not tested on a
+    /// Mach4 machine.
+    fn tapping(&self, rigid: bool) -> Option<Tapping> {
+        (!rigid).then_some(Tapping::Canned)
     }
     fn extension(&self) -> &'static str {
         "tap"

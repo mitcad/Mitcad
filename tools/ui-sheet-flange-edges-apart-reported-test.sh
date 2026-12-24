@@ -61,7 +61,7 @@ fi
 design=$work/reported.mitcad
 cp "$design_source" "$design" || ui_fail 'the reported design was not copied'
 
-export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=100
+export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/sheet-flange-edges-apart-reported.mitcad-ui
 ui_start_display
 ui_start_app --ui=qt --no-mcp --open "$design"

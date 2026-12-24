@@ -26,7 +26,6 @@ $design = Join-Path $work 'stepped.mitcad'
 if ($LASTEXITCODE -ne 0) { Ui-Fail 'the stepped block was not made' }
 $env:MITCAD_TEST_WORK = $work
 $env:MITCAD_TEST_STEP_MS = '100'
-$env:MITCAD_LOG_PICKS = '1'
 $env:MITCAD_TEST_INPUT = Join-Path $PSScriptRoot 'ui-scripts/extrude-face-to-object.mitcad-ui'
 Ui-StartApp 'extrude-face-to-object' @('--ui=qt', '--no-mcp', '--open', $design)
 $null = $script:UiProcess.Handle

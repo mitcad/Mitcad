@@ -507,7 +507,7 @@ fn a_layer_is_frozen_in_one_model_space_viewport_only() {
     assert_eq!(frozen["frozen_layers"], json!([walls]));
     assert_eq!(
         undo_label(&doc),
-        format!("Change the layers of view {} of Drawing1", views[0])
+        "Change the layers of Model Space View 1 of Drawing1"
     );
     let in_view = |doc: &Document<MockKernel>, view: u64| {
         let answer = query(

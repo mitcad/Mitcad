@@ -19,10 +19,11 @@
 #   - Part active: its block is drawn normally, the shield is a ghost.
 #     Seen from the front, a click where the shield covers the block takes
 #     the block's front face (the active component first); with Preferences
-#     > Display, Pick the active component first (Alt+K) off, the shield's
+#     > Design, Pick the active component first (Alt+K) off, the shield's
 #     face.
-#   - Preferences > Display, Ghost inactive components off: no ghosts with
-#     Cover active; on again: the ghosts are back. The settings are saved.
+#   - Preferences > Browser and Timeline, Ghost inactive components off:
+#     no ghosts with Cover active; on again: the ghosts are back. The
+#     settings are saved.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-inactive-ghost-test.sh [screenshot.png]
@@ -36,8 +37,8 @@ FILE=$WORK/ghosts.mitcad
 CONF=$UI_CONFIG/Mitcad/Mitcad.conf
 trap 'ui_cleanup; rm -rf "$WORK"' EXIT
 
-# Part:1 (O1, C1): Sketch1 (F1) 30 x 20, Extrude1 (F2) 10 up: Body1
-# (F2.b0). Shield:1 (O2, C2): Box1 (F3, F3.b0). Cover:1 (O3, C3), empty and
+# Part:1 (O1, C1): Sketch1 (F1) 30 x 20, Extrude1 (F2) 10 up: the body
+# Part (F2.b0). Shield:1 (O2, C2): Box1 (F3, the body Shield F3.b0). Cover:1 (O3, C3), empty and
 # active, beside them in the root.
 cat > "$WORK/model.json" << 'EOF'
 [
@@ -60,16 +61,16 @@ cat > "$WORK/model.json" << 'EOF'
 EOF
 "$CLI" run "$WORK/model.json" --save "$FILE" > "$WORK/cli.log" 2>&1 || { cat "$WORK/cli.log"; ui_fail "mitcad-cli"; }
 
-# preferences "key" "logged line": Preferences > Display, a check box
-# toggled by its key, OK.
+# preferences "page" "key" "logged line": Preferences on that page, a check
+# box toggled by its key, OK.
 preferences() {
   ui_mark
-  ui_step "preferences, Display (search)" ui_command "Preferences: Display"
+  ui_step "preferences, $1 (search)" ui_command "Preferences: $1"
   ui_focus_dialog '^Preferences$'
-  ui_step "toggle ($1)"                   ui_key "$1"
+  ui_step "toggle ($2)"                   ui_key "$2"
   ui_step "OK (Enter)"                    ui_key Return
   ui_focus_main
-  ui_expect_new "$2" "${2#Preferences: }"
+  ui_expect_new "$3" "${3#Preferences: }"
 }
 
 ui_start_display
@@ -134,7 +135,7 @@ ui_step "click where the shield covers the block" ui_click_logged "Body F2.b0 in
 ui_expect_new "Pick priority: active Part:1" "the active component's item taken first"
 ui_expect_new "Selected: 1 face [face F2:side(" "the block's front face, behind the shield's ghost"
 ui_step "clear the selection (Esc)"      ui_key Escape
-preferences alt+k "Preferences: active component first in picks off"
+preferences Design alt+k "Preferences: active component first in picks off"
 grep -q '^activePickPriority=false' "$CONF" || ui_fail "the pick priority is not saved off"
 echo "ok   saved off"
 ui_mark
@@ -143,7 +144,7 @@ ui_expect_new "of F3.b0 in O2]" "the nearest item, the shield's face, taken"
 tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -q "Pick priority:" && ui_fail "a pick priority with the setting off"
 echo "ok   no pick priority"
 ui_step "clear the selection (Esc)"      ui_key Escape
-preferences alt+k "Preferences: active component first in picks on"
+preferences Design alt+k "Preferences: active component first in picks on"
 grep -q '^activePickPriority=true' "$CONF" || ui_fail "the pick priority is not saved on"
 echo "ok   saved on"
 
@@ -152,11 +153,11 @@ ui_mark
 ui_step "activate Cover (radio)"         ui_click_logged "Browser radio Root/Cover:1"
 ui_expect_new "Activated Cover" "Cover active"
 ui_expect_new "View inactive ghosts: 2 bodies (active Cover:1)" "the block and the shield ghosts"
-preferences alt+g "Preferences: ghost inactive components off"
+preferences "Browser and Timeline" alt+g "Preferences: ghost inactive components off"
 ui_expect_new "View inactive ghosts: none" "no ghosts with Cover active"
 grep -q '^ghostInactive=false' "$CONF" || ui_fail "the setting is not saved off"
 echo "ok   saved off"
-preferences alt+g "Preferences: ghost inactive components on"
+preferences "Browser and Timeline" alt+g "Preferences: ghost inactive components on"
 ui_expect_new "View inactive ghosts: 2 bodies (active Cover:1)" "the ghosts again"
 grep -q '^ghostInactive=true' "$CONF" || ui_fail "the setting is not saved on"
 echo "ok   saved on"

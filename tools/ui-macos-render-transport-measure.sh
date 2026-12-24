@@ -59,8 +59,8 @@ with open(sys.argv[3], "a") as output:
     output.write("build_mode=" + mode + "\n")
 CONTEXT
 then exit 2; fi
-mkdir -p "$MITCAD_SETTINGS_DIR/nocodo.fi"
-printf '[render]\ndevice=%s\n' "$device" > "$MITCAD_SETTINGS_DIR/nocodo.fi/Mitcad.ini"
+mkdir -p "$MITCAD_SETTINGS_DIR/mitcad.org"
+printf '[render]\ndevice=%s\n' "$device" > "$MITCAD_SETTINGS_DIR/mitcad.org/Mitcad.ini"
 script="$UI_OUT/transport.script"
 rm -f "$UI_OUT/rendered.png"
 cat > "$script" <<'DRIVER'

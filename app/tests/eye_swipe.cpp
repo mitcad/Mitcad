@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: MIT
-// The Browser's eye swipe (mitcad#5167, GitHub mitcad/Mitcad#1700): what a
-// swipe does with each row it passes (rows of mixed states end in the first
-// row's new state; rows dimmed by Isolate, hidden by an occurrence above or
-// following Show When are left), its undo step's name, each row passed
-// once, its log lines and the scrolling at the rows' edges; its calls in
-// the order they came while the model is busy, one undo step (mitcad#5186).
-// Through the real UI: tools/ui-browser-test.sh, "Eye swipe".
+// The Browser's eye swipe (mitcad#5167, GitHub mitcad/Mitcad#1700): which
+// rows a swipe takes (the first row's type under the same parent row,
+// mitcad#6255, GitHub mitcad/Mitcad#1855), what it does with each (rows of
+// mixed states end in the first row's new state; rows dimmed by Isolate,
+// hidden by an occurrence above or following Show When are left), its undo
+// step's name, each row passed once, its log lines and the scrolling at the
+// rows' edges; its calls in the order they came while the model is busy, one
+// undo step (mitcad#5186). Through the real UI: tools/ui-browser-test.sh,
+// "Eye swipe", and tools/ui-browser-eye-swipe-group-test.sh.
 #include "UnitTests.hpp"
 #include "browser/EyeSwipe.hpp"
 
@@ -40,6 +42,36 @@ Row row(bool shown) {
 } // namespace
 
 int eyeSwipeTests() {
+  // Only rows of the first row's type under the same parent row
+  // (mitcad#6255); the numbers stand for Browser row types.
+  constexpr int kOrigin = 1;
+  constexpr int kBodies = 2;
+  constexpr int kBody = 3;
+  constexpr int kSketch = 4;
+  constexpr int kComponent = 5;
+  const QString root = QStringLiteral("component@");
+  const Group body{kBody, QStringLiteral("bodies@")};
+  const Group bodyBeside{kBody, QStringLiteral("bodies@")};
+  const Group bodyElsewhere{kBody, QStringLiteral("bodies@O1")}; // another component's Bodies
+  const Group sketch{kSketch, QStringLiteral("sketches@")};
+  CHECK(sameGroup(body, bodyBeside));
+  CHECK(!sameGroup(body, bodyElsewhere));
+  CHECK(!sameGroup(body, sketch));
+  // Rows of one parent, each a type of its own: Origin alone.
+  const Group origin{kOrigin, root};
+  const Group bodies{kBodies, root};
+  const Group component{kComponent, root};
+  CHECK(!sameGroup(origin, bodies));
+  CHECK(!sameGroup(origin, component));
+  CHECK(!sameGroup(bodies, component));
+  // Components beside each other, not one inside another; rows at the top.
+  const Group componentInside{kComponent, QStringLiteral("component@O1")};
+  CHECK(sameGroup(component, component));
+  CHECK(!sameGroup(component, componentInside));
+  const Group top{kComponent, QString()};
+  CHECK(sameGroup(top, top));
+  CHECK(!sameGroup(top, component));
+
   // Mixed states: a swipe that hides sets the shown rows, leaves the
   // hidden ones; one that shows the other way round.
   CHECK(pass(row(true), false) == Pass::Set);
@@ -86,6 +118,8 @@ int eyeSwipeTests() {
         QStringLiteral("Eye swipe Root/Bodies/Pin 1: hidden 3 (Pin 2, Pin 3, Pin 4)"));
   CHECK(endLine(QStringLiteral("Root/Bodies/Pin 1"), true, {}, {QStringLiteral("Pin 5")}) ==
         QStringLiteral("Eye swipe Root/Bodies/Pin 1: shown 0; left 1 (Pin 5)"));
+  CHECK(otherGroupLine(QStringLiteral("Root/Sketches/Sketch1")) ==
+        QStringLiteral("Eye swipe row Root/Sketches/Sketch1: other group"));
   CHECK(takenBackLine(QStringLiteral("Root/Bodies/Pin 1"), 4) ==
         QStringLiteral("Eye swipe Root/Bodies/Pin 1: taken back 4"));
 

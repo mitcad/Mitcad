@@ -728,6 +728,18 @@ impl SketchEdit<'_> {
             return self.edit_offset_sides(offset, Some(value), None, None, false);
         }
         let i = self.dimension_index(id)?;
+        // A plain negative number for a horizontal or vertical distance
+        // puts its point on the other side (mitcad#5804): kept as its
+        // size, the direction turned around.
+        let size = if self.def.dimensions[i].kind.stored_direction().is_some() {
+            crate::directions::absolute_of_negative(value)
+        } else {
+            None
+        };
+        if size.is_some() {
+            self.def.dimensions[i].kind.turn_direction();
+        }
+        let value = size.as_ref().unwrap_or(value);
         self.tangent_across_when_driving(i)?;
         self.keep_circle_cap(i);
         let d = &self.def.dimensions[i];
@@ -916,63 +928,22 @@ impl SketchEdit<'_> {
         Ok(())
     }
 
-    /// Makes a horizontal or vertical distance signed (its value is the
-    /// offset `b - a`, which may be negative) or unsigned (its size),
-    /// keeping the point where it is (mitcad#409): where `b` lies on the
-    /// negative side of `a`, a driving value is negated, a constant as a
-    /// number and an expression as `-(…)` (or without the `-(…)` it
-    /// already has). A driven one only measures the other way.
-    pub fn set_signed(&mut self, id: ConstraintUid, signed: bool) -> Result<(), String> {
+    /// `sketch.set_signed`, kept for older scripts (mitcad#409): every
+    /// horizontal and vertical distance keeps its direction now
+    /// (mitcad#5804), so that a negative value puts its point on the other
+    /// side and none is refused for its sign; there is no signed or
+    /// unsigned to switch between. A horizontal or vertical distance is
+    /// left as it is, the point where it is; another kind is refused.
+    pub fn set_signed(&mut self, id: ConstraintUid, _signed: bool) -> Result<(), String> {
         let i = self.dimension_index(id)?;
-        let mut kind = self.def.dimensions[i].kind.clone();
-        let flag = match &mut kind {
-            DimensionKind::HorizontalDistance { signed, .. }
-            | DimensionKind::VerticalDistance { signed, .. } => signed,
-            _ => {
-                return Err(format!(
-                    "dimension {id} is not a horizontal or vertical distance"
-                ));
+        match self.def.dimensions[i].kind {
+            DimensionKind::HorizontalDistance { .. } | DimensionKind::VerticalDistance { .. } => {
+                Ok(())
             }
-        };
-        if *flag == signed {
-            return Ok(());
+            _ => Err(format!(
+                "dimension {id} is not a horizontal or vertical distance"
+            )),
         }
-        *flag = true;
-        let solved = self.solved()?;
-        let offset = measure_in(&kind, &solved, &self.def.constraints)
-            .ok_or("the dimension cannot be measured")?;
-        // The positions as they are now, which the stored ones may not be
-        // after parameter changes: the solve after the switch starts from
-        // them, so an unsigned dimension keeps its point on this side.
-        solved.store(&mut self.def.entities);
-        if let DimensionKind::HorizontalDistance { signed: s, .. }
-        | DimensionKind::VerticalDistance { signed: s, .. } = &mut kind
-        {
-            *s = signed;
-        }
-        let value = self.def.dimensions[i].value;
-        self.def.dimensions[i].kind = kind;
-        let Some(param) = value else {
-            return Ok(());
-        };
-        let current = self.params.value(param).unwrap_or(0.0);
-        if offset >= 0.0 || current == 0.0 {
-            return Ok(());
-        }
-        let p = self
-            .params
-            .get(param)
-            .ok_or_else(|| format!("parameter {} does not exist", self.params.name(param)))?;
-        let own = self.params.owner(param) == Some(self.owner());
-        let negated = if own && p.expr().is_constant() {
-            ValueInput::Number(-current)
-        } else if own {
-            ValueInput::Name(negate_expression(p.expression()))
-        } else {
-            // Another parameter by name: an expression of its own now.
-            ValueInput::Name(format!("-{}", p.name()))
-        };
-        self.set_dimension(id, &negated)
     }
 
     pub fn set_text_position(&mut self, id: ConstraintUid, at: P2) -> Result<(), String> {
@@ -1493,8 +1464,9 @@ impl SketchEdit<'_> {
     /// (mitcad#1563), for the constraints and dimensions whose geometry
     /// all moves (`moved`: the points that move). By a quarter turn (or
     /// three) a horizontal one becomes vertical and the other way round; a
-    /// half turn keeps them; a signed distance's points swap where the
-    /// turn would change its sign. By any other angle the horizontal and
+    /// half turn keeps them; a horizontal or vertical distance's stored
+    /// direction turns around where the turn would change the sign of its
+    /// offset (mitcad#5804). By any other angle the horizontal and
     /// vertical lines are held parallel or perpendicular to the first of
     /// them instead, a horizontal or vertical distance between two points
     /// level or plumb becomes their distance, and the other directional
@@ -1536,31 +1508,8 @@ impl SketchEdit<'_> {
             if !c.kind.refs().iter().all(&inside) {
                 continue;
             }
-            let swapped = match &c.kind {
-                K::Horizontal { line } => K::Vertical { line: *line },
-                K::Vertical { line } => K::Horizontal { line: *line },
-                K::HorizontalPoints { a, b } => K::VerticalPoints { a: *a, b: *b },
-                K::VerticalPoints { a, b } => K::HorizontalPoints { a: *a, b: *b },
-                K::EqualSpacing {
-                    anchors,
-                    mode: mode @ (SpacingMode::Horizontal | SpacingMode::Vertical),
-                    direction,
-                } => K::EqualSpacing {
-                    anchors: anchors.clone(),
-                    mode: if *mode == SpacingMode::Horizontal {
-                        SpacingMode::Vertical
-                    } else {
-                        SpacingMode::Horizontal
-                    },
-                    direction: *direction,
-                },
-                // A level or plumb handle (mitcad#3619).
-                K::HandleHorizontal { handle } => K::HandleVertical { handle: *handle },
-                K::HandleVertical { handle } => K::HandleHorizontal { handle: *handle },
-                // A level or plumb control polygon segment (mitcad#4706).
-                K::SegmentHorizontal { segment } => K::SegmentVertical { segment: *segment },
-                K::SegmentVertical { segment } => K::SegmentHorizontal { segment: *segment },
-                _ => continue,
+            let Some(swapped) = quarter_turned(&c.kind) else {
+                continue;
             };
             if exact {
                 if turns % 2 == 1 {
@@ -1579,9 +1528,19 @@ impl SketchEdit<'_> {
         let mut changes: Vec<(usize, DimensionKind)> = Vec::new();
         let mut aligned: Vec<String> = Vec::new();
         for (i, d) in self.def.dimensions.iter().enumerate() {
-            let (a, b, horizontal, signed) = match d.kind {
-                DimensionKind::HorizontalDistance { a, b, signed } => (a, b, true, signed),
-                DimensionKind::VerticalDistance { a, b, signed } => (a, b, false, signed),
+            let (a, b, horizontal, signed, reversed) = match d.kind {
+                DimensionKind::HorizontalDistance {
+                    a,
+                    b,
+                    signed,
+                    reversed,
+                } => (a, b, true, signed, reversed),
+                DimensionKind::VerticalDistance {
+                    a,
+                    b,
+                    signed,
+                    reversed,
+                } => (a, b, false, signed, reversed),
                 _ => continue,
             };
             // A midpoint moves with its curve (mitcad#4587).
@@ -1591,19 +1550,29 @@ impl SketchEdit<'_> {
             if exact {
                 // A quarter turn counter-clockwise takes (dx, dy) to
                 // (-dy, dx), three of them to (dy, -dx): where the new
-                // offset is the old one negated, a signed distance
-                // measures from its other point.
+                // offset is the old one negated, the stored direction
+                // turns around (mitcad#5804), so that the value holds.
                 let (now_horizontal, negated) = match turns {
                     1 => (!horizontal, !horizontal),
                     2 => (horizontal, true),
                     3 => (!horizontal, horizontal),
                     _ => (horizontal, false),
                 };
-                let (a, b) = if negated && signed { (b, a) } else { (a, b) };
+                let reversed = reversed != (negated && signed);
                 let kind = if now_horizontal {
-                    DimensionKind::HorizontalDistance { a, b, signed }
+                    DimensionKind::HorizontalDistance {
+                        a,
+                        b,
+                        signed,
+                        reversed,
+                    }
                 } else {
-                    DimensionKind::VerticalDistance { a, b, signed }
+                    DimensionKind::VerticalDistance {
+                        a,
+                        b,
+                        signed,
+                        reversed,
+                    }
                 };
                 if kind != d.kind {
                     changes.push((i, kind));
@@ -1615,7 +1584,12 @@ impl SketchEdit<'_> {
                 } else {
                     (pb[1] - pa[1], pb[0] - pa[0])
                 };
-                if !signed && across.abs() <= 1e-9 * along.abs().max(1.0) {
+                // A distance between the points holds the size: not a
+                // value below zero, which the distance would refuse.
+                let not_negative = d
+                    .value
+                    .is_none_or(|p| self.params.value(p).is_some_and(|v| v >= 0.0));
+                if not_negative && across.abs() <= 1e-9 * along.abs().max(1.0) {
                     changes.push((i, DimensionKind::Distance { a, b }));
                     aligned.push(d.id.to_string());
                 } else {
@@ -4511,7 +4485,9 @@ impl SketchEdit<'_> {
     /// copy meet, each copied line is parallel to its original at the
     /// distance, each arc shares its original's centre with a construction
     /// line of that length across the gap. A chain with an ellipse or a
-    /// spline is derived: computed from its source after every solve.
+    /// spline is derived: computed from its source after every solve. So is
+    /// a chain with a curve such an offset computes (mitcad#6368), also a
+    /// line or an arc of it: it follows that offset.
     pub fn offset(
         &mut self,
         curves: &[EntityUid],
@@ -4776,15 +4752,8 @@ impl SketchEdit<'_> {
         d: f64,
         round: bool,
     ) -> Result<(ConstraintUid, Vec<EntityUid>), String> {
-        for c in curves {
-            self.editable(*c)?;
-        }
         let solved = self.offset_solve()?;
         let chain = self.chain(curves, &solved)?;
-        // A curve taken in place of the same one picked (mitcad#741).
-        for (c, _) in &chain.curves {
-            self.editable(*c)?;
-        }
         self.report.warnings.extend(chain.warnings.iter().cloned());
         let exact = match chain.curves.as_slice() {
             [(id, _)] if matches!(self.curve(*id)?.kind, EntityKind::Circle { .. }) => true,
@@ -4794,7 +4763,14 @@ impl SketchEdit<'_> {
                 })
             }),
         };
-        if !exact {
+        // The solver knows no curve a derived offset computes, so nothing can
+        // hold an exact offset to one: the offset of such a curve is computed
+        // too, after the first (mitcad#6368).
+        let computed = chain
+            .curves
+            .iter()
+            .any(|(id, _)| self.computing_offset(*id).is_some());
+        if computed || !exact {
             return self.derived_offset(&chain.curves, chain.closed, distance, d, false);
         }
         let mut sources: Vec<(Curve2, bool)> = Vec::new();
@@ -6067,29 +6043,41 @@ pub fn point_input(value: &serde_json::Value) -> Result<PointInput, String> {
     }
 }
 
-/// `-(expression)`, or the expression inside when it is that already, so
-/// that switching a dimension back and forth does not nest negations.
-fn negate_expression(expression: &str) -> String {
-    let text = expression.trim();
-    if let Some(inner) = text.strip_prefix("-(").and_then(|t| t.strip_suffix(')')) {
-        // The parentheses must enclose all of it: `-(a) * (b)` is not one.
-        let mut depth = 0i32;
-        let enclosed = inner.chars().all(|c| {
-            match c {
-                '(' => depth += 1,
-                ')' => depth -= 1,
-                _ => {}
-            }
-            depth >= 0
-        });
-        if enclosed && depth == 0 {
-            return inner.trim().to_owned();
-        }
-    }
-    format!("-({text})")
-}
-
 /// The message a person reads of an error's text (its tail left out).
 fn notice_message(text: &str) -> String {
     mitcad_model_base::notice::user_message(text)
+}
+
+/// A level or plumb constraint after a quarter turn: a horizontal one is
+/// vertical then and the other way round; None for one that means the same
+/// in any direction. Also a 3D sketch's planar relations (mitcad#6144,
+/// `crate::spatial_move`).
+pub(crate) fn quarter_turned(kind: &ConstraintKind) -> Option<ConstraintKind> {
+    use ConstraintKind as K;
+    Some(match kind {
+        K::Horizontal { line } => K::Vertical { line: *line },
+        K::Vertical { line } => K::Horizontal { line: *line },
+        K::HorizontalPoints { a, b } => K::VerticalPoints { a: *a, b: *b },
+        K::VerticalPoints { a, b } => K::HorizontalPoints { a: *a, b: *b },
+        K::EqualSpacing {
+            anchors,
+            mode: mode @ (SpacingMode::Horizontal | SpacingMode::Vertical),
+            direction,
+        } => K::EqualSpacing {
+            anchors: anchors.clone(),
+            mode: if *mode == SpacingMode::Horizontal {
+                SpacingMode::Vertical
+            } else {
+                SpacingMode::Horizontal
+            },
+            direction: *direction,
+        },
+        // A level or plumb handle (mitcad#3619).
+        K::HandleHorizontal { handle } => K::HandleVertical { handle: *handle },
+        K::HandleVertical { handle } => K::HandleHorizontal { handle: *handle },
+        // A level or plumb control polygon segment (mitcad#4706).
+        K::SegmentHorizontal { segment } => K::SegmentVertical { segment: *segment },
+        K::SegmentVertical { segment } => K::SegmentHorizontal { segment: *segment },
+        _ => return None,
+    })
 }

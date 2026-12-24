@@ -55,7 +55,7 @@ fi
 # A copy to open: the test files stay as they are.
 cp "$design" "$work/spring.mitcad"
 
-export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=100 MITCAD_LOG_PICKS=1
+export MITCAD_TEST_WORK=$work MITCAD_LOG_PICKS=1
 export MITCAD_TEST_INPUT=$here/ui-scripts/sweep-mixed-path-reported.mitcad-ui
 ui_start_display
 

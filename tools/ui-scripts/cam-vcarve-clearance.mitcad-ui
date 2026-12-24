@@ -1,0 +1,135 @@
+# SPDX-License-Identifier: MIT
+# V-Carve Clearance in the CNC panel (mitcad#5844; app/COMMANDS.md "V-Carve
+# Clearance in the CNC panel"), the input script of
+# tools/ui-cam-vcarve-clearance-test.sh on
+# tools/ui-scripts/cam-vcarve-clearance.json (Setup 1 on a router with a
+# 6 mm flat end mill (1), a pointed 90-degree engraving cutter (2), a 2 mm
+# flat end mill (3) and a 6 mm bull nose end mill (4); an area 12 x 10 mm
+# on F3), in the layout the runner chose:
+#
+#   1. a new V-Carve of the area with a Flat Depth: its Clearance Tools list
+#      the flat end mills largest first (not the bull nose one); the note
+#      about the ridges a pointed V-bit leaves offers the 6 mm end mill and
+#      its button ticks it; the 2 mm one ticked too; Finish adds the V-Carve
+#      and both clearances, the larger first, before it, in one undo step
+#      (the toolpaths Finish computes afterwards are a step of their own,
+#      Generate Toolpaths);
+#   2. the 6 mm one's clearance opened from the Browser in its own panel:
+#      its V-Carve, Tool and Allowance, no picks, Top or Bottom; its
+#      Allowance set to 0.2 mm;
+#   3. Generate: the three operations up to date, largest end mill first;
+#   4. the V-Carve opened again: both tools ticked; the 2 mm one unticked,
+#      Finish deletes its clearance and keeps the other with its Allowance.
+wait-idle
+command view.fit
+wait-idle
+
+mark
+workspace MAKE
+click-logged '^Ribbon tab MAKE_CNC at '
+wait-log '^Ribbon tab shown: MAKE_CNC$'
+
+# 1. A new V-Carve with two clearance tools.
+mark
+command make.cam_v_carve
+wait-log '^Command V-Carve started'
+expect-choice-text setup '^Setup 1$'
+expect-choice-text tool '^2: 90 degree engraver$'
+expect-ever '^Panel V-Carve label vcarve_clear_1: 1: 6 mm flat end mill$' 10
+expect-ever '^Panel V-Carve label vcarve_clear_2: 3: 2 mm flat end mill$' 10
+expect-never '^Panel V-Carve label vcarve_clear_[0-9]+: 4: 6 mm bull nose end mill$'
+click-pick 'profile F3/'
+wait-log '^V-Carve Areas: 1 profile'
+reveal-widget input_top
+wait-idle
+type-in '^Panel V-Carve input top at ' '0 mm'
+mark
+reveal-widget input_vcarve_flat_depth
+wait-idle
+type-in '^Panel V-Carve input vcarve_flat_depth at ' '1 mm'
+key Tab
+wait-log '^Panel V-Carve vcarve_flat_depth note: A pointed V-bit leaves ridges on a flat floor: 1: 6 mm flat end mill can clear it flat first[.]$' 30
+wait-log '^Panel V-Carve note vcarve_clearance_offer: +\[Use 1: 6 mm flat end mill\]$' 30
+reveal-widget input_vcarve_clearance_offer
+wait-idle
+click-logged '^Panel V-Carve action vcarve_clearance_offer[.]0 at '
+wait-log '^CAM V-Carve clearance tool offered and ticked: 1: 6 mm flat end mill$' 10
+wait-idle
+expect-widget-property input_vcarve_clear_1 checked true
+expect-widget-property input_vcarve_clear_2 checked false
+reveal-widget input_vcarve_clear_2
+wait-idle
+click-logged '^Panel V-Carve input vcarve_clear_2 at '
+wait-idle
+expect-widget-property input_vcarve_clear_2 checked true
+capture-undo-depth start
+key Return
+wait-log '^CAM V-Carve clearances of V-Carve 1: added 1: 6 mm flat end mill, 3: 2 mm flat end mill; kept none; deleted none$' 30
+wait-log '^CAM operation added: V-Carve 1 to Setup 1$' 30
+expect-model-text '{"query":"cam_operations","setup":"Setup 1"}' 'operations.0.name' '^V-Carve Clearance 1$'
+expect-model-text '{"query":"cam_operations","setup":"Setup 1"}' 'operations.0.kind.type' '^v_carve_clearance$'
+expect-model-text '{"query":"cam_operations","setup":"Setup 1"}' 'operations.0.tool' '^1$'
+expect-model-text '{"query":"cam_operations","setup":"Setup 1"}' 'operations.1.name' '^V-Carve Clearance 2$'
+expect-model-text '{"query":"cam_operations","setup":"Setup 1"}' 'operations.1.tool' '^3$'
+expect-model-text '{"query":"cam_operations","setup":"Setup 1"}' 'operations.2.name' '^V-Carve 1$'
+expect-model-text '{"query":"cam_operations","setup":"Setup 1"}' 'operations.2.kind.type' '^v_carve$'
+wait-log '^CAM panel Generate: operation ' 30
+wait-log '^CAM generate Setup 1: ' 120
+wait-idle
+# The V-Carve with its clearances one undo step, the toolpaths computed
+# after it (Generate Toolpaths) the next.
+expect-undo-depth ${start} 2
+expect-model-text '{"query":"document"}' 'undo' '^Generate Toolpaths$'
+
+# 2. The 6 mm end mill's clearance in its own panel: its Allowance.
+mark
+dblclick-logged '^Browser Root/CAM/Setup 1/V-Carve Clearance 1 at '
+wait-log '^Editing CAM operation V-Carve Clearance 1 with V-Carve Clearance$'
+expect-choice-text vcarve_of '^V-Carve 1$'
+expect-choice-text tool '^1: 6 mm flat end mill$'
+expect-ever '^Panel V-Carve Clearance options tool: 1: 6 mm flat end mill [|] 3: 2 mm flat end mill' 10
+expect-never '^Panel V-Carve Clearance options tool: .*(bull nose|engraver)'
+expect-never '^Panel V-Carve Clearance input (geometry|top|bottom) at '
+reveal-widget input_stock_to_leave
+wait-idle
+type-in '^Panel V-Carve Clearance input stock_to_leave at ' '0.2 mm'
+key Return
+wait-log '^CAM operation edited: V-Carve Clearance 1 in Setup 1$' 30
+expect-model-text '{"query":"cam_operations","setup":"Setup 1"}' 'operations.0.stock_to_leave' '^0[.]2 mm$'
+wait-log '^CAM panel Generate: operation ' 30
+wait-idle
+
+# 3. Generate: largest end mill first, all three up to date.
+mark
+command make.cam_generate
+wait-log '^CAM generate Setup 1: V-Carve Clearance 1 up_to_date, [1-9][0-9]* moves, .*; V-Carve Clearance 2 up_to_date, [1-9][0-9]* moves, .*; V-Carve 1 up_to_date, [1-9][0-9]* moves, ' 120
+expect-never 'CAM generate Setup 1: .*failed'
+
+# 4. The V-Carve again: the 2 mm end mill unticked, its clearance deleted,
+# the other kept with its Allowance.
+mark
+dblclick-logged '^Browser Root/CAM/Setup 1/V-Carve 1 at '
+wait-log '^Editing CAM operation V-Carve 1 with V-Carve$'
+wait-idle
+expect-widget-property input_vcarve_clear_1 checked true
+expect-widget-property input_vcarve_clear_2 checked true
+reveal-widget input_vcarve_clear_2
+wait-idle
+click-logged '^Panel V-Carve input vcarve_clear_2 at '
+wait-idle
+expect-widget-property input_vcarve_clear_2 checked false
+capture-undo-depth edit
+key Return
+wait-log '^CAM V-Carve clearances of V-Carve 1: added none; kept V-Carve Clearance 1; deleted V-Carve Clearance 2$' 30
+wait-log '^CAM operation edited: V-Carve 1 in Setup 1$' 30
+expect-model-text '{"query":"cam_operations","setup":"Setup 1"}' 'operations.0.name' '^V-Carve Clearance 1$'
+expect-model-text '{"query":"cam_operations","setup":"Setup 1"}' 'operations.0.stock_to_leave' '^0[.]2 mm$'
+expect-model-text '{"query":"cam_operations","setup":"Setup 1"}' 'operations.1.name' '^V-Carve 1$'
+# The V-Carve follows its clearances' tools: Finish computes it again, a
+# step of its own after the edit's one.
+wait-log '^CAM panel Generate: operation ' 30
+wait-log '^CAM generate Setup 1: ' 120
+wait-idle
+expect-undo-depth ${edit} 2
+expect-model-text '{"query":"document"}' 'undo' '^Generate Toolpaths$'
+expect-never 'TestDriver: FAIL|CAM operation refused|CAM setup refused'

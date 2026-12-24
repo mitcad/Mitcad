@@ -67,6 +67,16 @@
 # shows them too, and writes each offset's exact input into the designs'
 # work folder (`MITCAD_OFFSET_DUMP`, the binary one for the OCCT lab). It
 # fails nothing.
+# Its first output (bundle-dev-1194): of the regions' 2.0 to 2.7 s, 1.5 to
+# 2.1 s went to reading which side of the moved face and of the faces
+# around it the material lies on, by classifiers of the whole body, each
+# working through the thread's faces that run over all the turns. The
+# regions now read it from how the body's solid holds each face.
+# The kernel's offset itself (2.1 to 2.8 s, not valid) went on the thread's
+# faces, none of which moves: since OCCT port patch 5946 only the moved
+# faces and those that meet them are offset, and the offset is valid in the
+# OCCT lab in 0.15 s at most, so the regions are not needed. The probe
+# stays until a check has shown definitions 2 and 3 under 4 s.
 probe: MITCAD_OFFSET_DUMP=f3d-designs
 face difference: 3
 parametric: #2,#3,#4,#5,#6,#8,#9,#10,#12,#13,#14,#15

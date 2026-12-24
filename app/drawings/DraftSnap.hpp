@@ -47,7 +47,8 @@ struct DraftSnap {
   QPointF point;
   // The object snap that holds it (endpoint, midpoint, center, node,
   // quadrant, intersection, apparent_intersection, extension, insertion,
-  // perpendicular, tangent, nearest, parallel); empty when none does.
+  // perpendicular, tangent, nearest, parallel, origin); empty when none
+  // does.
   QString snap;
   // The guide that holds it when no object snap does (polar, ortho,
   // tracking, grid); empty when none does.
@@ -69,7 +70,7 @@ struct DraftSnap {
 };
 
 // The marker a drafting snap is drawn with: the sketch's square for an
-// end, its triangle for a middle, its circle for a centre, its diamond for
+// end and for the origin (as the sketch marks its origin), its triangle for a middle, its circle for a centre, its diamond for
 // a quadrant, its x in the square for an intersection (also an apparent
 // one, and where two guides cross), its small x on a curve for an
 // extension and one guide; the drafting snaps' own for a tangent, a

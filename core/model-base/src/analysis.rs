@@ -103,6 +103,11 @@ pub struct Measurement {
     /// The coordinates of a vertex.
     pub point: Option<Vec3>,
     pub circle: Option<CircleMeasure>,
+    /// The radius of the cylindrical face a closed edge that is no circle
+    /// goes once round (mitcad#6404: the rim of a hole out of a ball or a
+    /// slanted plane), the face's own; None between two cylindrical faces
+    /// and for anything else. Never the edge's: it has no `circle`.
+    pub wall_radius: Option<f64>,
     /// A face's total boundary length (mitcad#3551): its outer boundary
     /// and every hole's added together, each edge once, seams left out.
     pub boundary_length: Option<f64>,
@@ -141,6 +146,17 @@ pub struct Interference<S> {
     pub shape: S,
 }
 
+/// What [`crate::Kernel::interference_check`] found.
+#[derive(Debug, Clone)]
+pub struct InterferenceCheck<S> {
+    pub pairs: Vec<Interference<S>>,
+    /// The pairs whose overlap could not be computed (mitcad#6392), by
+    /// their indices in the list asked about: the boolean failed, or came
+    /// out empty although a point lies inside both bodies. Not known to be
+    /// clear of each other.
+    pub uncomputed: Vec<(usize, usize)>,
+}
+
 /// The intersection of a body with a plane.
 #[derive(Debug, Clone)]
 pub struct Section<S> {
@@ -152,6 +168,9 @@ pub struct Section<S> {
     pub face_count: usize,
     pub length: f64,
     pub area: f64,
+    /// The inner loops of the faces (mitcad#6051): one for each opening or
+    /// passage of the solids the plane passes through.
+    pub hole_count: usize,
 }
 
 /// Options of [`crate::Kernel::compare_step`].
@@ -196,6 +215,14 @@ pub struct CompareOptions {
     ///
     /// [`Kernel::compare_shapes`]: crate::kernel::Kernel::compare_shapes
     pub resolution: f64,
+    /// Measure both sides' volumes ([`Comparison::volume_a`] and
+    /// [`Comparison::volume_b`], 0 without).
+    /// [`Kernel::compare_shapes`] only: the .f3d and .sldprt imports' final
+    /// comparison has measured the bodies already, and their volumes took
+    /// near a third of its time (mitcad#6072).
+    ///
+    /// [`Kernel::compare_shapes`]: crate::kernel::Kernel::compare_shapes
+    pub volumes: bool,
 }
 
 /// The default [`CompareOptions::resolution`], mm (the geometry's own
@@ -212,6 +239,7 @@ impl Default for CompareOptions {
             booleans_above: 0.0,
             b_sliver_width: 0.0,
             resolution: COMPARE_RESOLUTION,
+            volumes: true,
         }
     }
 }

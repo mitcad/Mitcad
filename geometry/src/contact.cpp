@@ -81,4 +81,13 @@ std::vector<ToolContact> tool_contacts(const Shape& tool, const std::vector<cons
   });
 }
 
+bool touch_within(const Shape& a, const Shape& b, double distance) {
+  return detail::run("touch within", [&] {
+    // The body of more faces first: its face boxes are kept with it for the
+    // next question about it.
+    return a.face_count() >= b.face_count() ? detail::shapes_touch_within(a, b, distance)
+                                            : detail::shapes_touch_within(b, a, distance);
+  });
+}
+
 } // namespace mitcad::geometry

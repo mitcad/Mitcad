@@ -28,7 +28,7 @@ trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 cp "$here/ui-scripts/drafting-images-site.png" "$work/site.png" || exit 1
 "$cli" run "$here/ui-scripts/drafting-images-plan.json" --save "$work/plan.mitcad" || exit 1
 "$cli" plot "$work/plan.mitcad" "$work/plan.pdf" || exit 1
-export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=100
+export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/drafting-images.mitcad-ui
 ui_start_display
 ui_start_app --ui=qt --no-mcp --open "$work/drafting.mitcad"

@@ -4,7 +4,8 @@
 //! corner whichever profile was placed first, at coincident ends and at a
 //! butt, its wall towards the middle of a side with two slots, else the
 //! canonical way across the side (+Z, else +Y, else +X). Flip puts the wall
-//! on the other edge and Flip again back, undo restoring it; Slot 1, Slot 2
+//! on the other edge and Flip again back, undo restoring it, and
+//! `build_parts` says which way it is (mitcad#6326); Slot 1, Slot 2
 //! and Each put it on those slot frames (Each one connector on each, in one
 //! undo step); slots are counted by number with ten or more on a side; a
 //! connector edited with Flip and Slot keeps them through a save, a reopen
@@ -376,6 +377,19 @@ fn kept(doc: &Document<MockKernel>, c: ComponentUid) -> (bool, Option<u32>) {
     (record.connector_flip, record.connector_slot)
 }
 
+/// The `flip` that `build_parts` answers for a component.
+fn told_flip(doc: &Document<MockKernel>, c: ComponentUid) -> Value {
+    let answer = query(doc, json!({"query": "build_parts"}));
+    let uid = json!(c.to_string());
+    answer["parts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["component"] == uid)
+        .unwrap_or_else(|| panic!("{c} in {answer}"))["flip"]
+        .clone()
+}
+
 /// The wall bracket's box at the coincident 30 corner: in the inner corner
 /// (against T's inner side y = 15 and Q's underside z = 985), its wall
 /// towards +X by default (the canonical way across a side of one slot),
@@ -493,6 +507,35 @@ fn flip_moves_the_side_wall_to_the_other_edge_and_back() {
     all_ok(&doc);
     check_box(&doc, c, min, max, "undone twice");
     assert_eq!(kept(&doc, c), (false, None));
+}
+
+#[test]
+fn build_parts_tells_a_connector_s_flip_from_its_record() {
+    // mitcad#6326: the Flip command sends the opposite of this `flip`, so a
+    // connector it turned must read true for the next Flip to put it back.
+    let (mut doc, _) = coincident(true);
+    let id = only_junction(&doc);
+    // Flipped by build_edit, and back.
+    let c = component(&connect(
+        &mut doc,
+        json!({"junction": id, "part": part("wall-bracket")}),
+    ));
+    assert_eq!(told_flip(&doc, c), json!(false), "placed");
+    edit(&mut doc, json!({"component": c.to_string(), "flip": true}));
+    assert_eq!(told_flip(&doc, c), json!(true), "flipped by build_edit");
+    edit(&mut doc, json!({"component": c.to_string(), "flip": false}));
+    assert_eq!(told_flip(&doc, c), json!(false), "flipped back");
+    doc.undo();
+    all_ok(&doc);
+    assert_eq!(told_flip(&doc, c), json!(true), "undone");
+    // Flipped by build_connect, and back.
+    let c = component(&connect(
+        &mut doc,
+        json!({"junction": id, "part": part("wall-bracket"), "flip": true}),
+    ));
+    assert_eq!(told_flip(&doc, c), json!(true), "flipped by build_connect");
+    edit(&mut doc, json!({"component": c.to_string(), "flip": false}));
+    assert_eq!(told_flip(&doc, c), json!(false), "connected, flipped back");
 }
 
 /// The wall bracket's box on slot `slot` of the two-slot corner: its wall

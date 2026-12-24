@@ -19,7 +19,7 @@ wait-log '^Preferences: navigation [^,]*, orbit speed 1[.]5,' 10
 expect-setting view/orbitCenter cursor
 expect-setting view/orbitSpeed 1.5
 focus-main
-command tools.preferences.display
+command tools.preferences.appearance
 focus-dialog '^Settings$'
 qt-choice preferencesTheme 'Dark'
 wait-log '^Preferences: theme dark$' 10

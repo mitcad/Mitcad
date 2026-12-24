@@ -241,9 +241,12 @@ impl<'a> SketchEdit<'a> {
         if !def.text_numbers.is_empty() {
             def.refresh_text_numbers(params);
         }
+        // The horizontal and vertical distances without a stored direction
+        // (an import's, mitcad#5804) take it from where their points are.
+        def.settle_directions();
         let next_entity = def.next_entity().0;
         let next_constraint = def.next_constraint().0;
-        Self {
+        let mut edit = Self {
             def,
             params,
             owner,
@@ -259,7 +262,11 @@ impl<'a> SketchEdit<'a> {
             change: conflict::Change::Other,
             changing: Vec::new(),
             space: None,
-        }
+        };
+        // A plain negative number saved with one of them (an older
+        // design's signed dimension) becomes its size the other way round.
+        edit.settle_saved_negatives();
+        edit
     }
 
     /// Where the sketch lies, as its last evaluation placed it
@@ -646,6 +653,23 @@ impl<'a> SketchEdit<'a> {
         // line its cap is on (mitcad#3971).
         let mut kind = kind;
         self.place_circle_cap(&mut kind, None);
+        // A horizontal or vertical distance measures toward where its
+        // point is now (mitcad#5804), unless the command gives the
+        // direction (`signed`, `reversed`); a plain negative number turns
+        // it around and is kept as its size.
+        if kind.stored_direction().is_none()
+            && let Some((a, b, axis)) = kind.axis_points()
+        {
+            let offset = self.position(b)?[axis] - self.position(a)?[axis];
+            kind.settle_direction(offset);
+        }
+        let size = value
+            .filter(|_| !driven && kind.stored_direction().is_some())
+            .and_then(crate::directions::absolute_of_negative);
+        if size.is_some() {
+            kind.turn_direction();
+        }
+        let value = size.as_ref().or(value);
         let mut dimension: Dimension<ParamId> = Dimension::new(id, kind, None);
         if !driven {
             let measured;

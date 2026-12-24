@@ -20,7 +20,7 @@ UI_TIMEOUT=180
 export MITCAD_TEST_WORK=$UI_OUT/files
 mkdir -p "$MITCAD_TEST_WORK"
 "$cli" run "$here/ui-scripts/sheet-unfold-fillet.json" --save "$MITCAD_TEST_WORK/unfold.mitcad" || exit 1
-MITCAD_TEST_INPUT=$here/ui-scripts/sheet-unfold-fillet.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$here/ui-scripts/sheet-unfold-fillet.mitcad-ui \
   ui_run_app sheet-unfold-fillet --ui=qt --no-recovery --no-mcp --open "$MITCAD_TEST_WORK/unfold.mitcad"
 ui_expect_log '^Panel Unfold error: sheet Unfold needs the sheet' 'the Unfold panel says why it fails'
 ui_expect_log '^TestDriver: done' 'the Unfold panel names the fillet in words, without ids'

@@ -19,7 +19,6 @@
 #include <QJsonDocument>
 #include <QRect>
 #include <QStringList>
-#include <QTimer>
 #include <QtLogging>
 
 #include "../browser/DocumentHost.hpp"
@@ -78,7 +77,7 @@ bool DrawingWorkspace::openPickList(int view, const QPointF& at, const QPoint& p
   addWanted(query, toolOptions());
   QJsonObject answer;
   try {
-    answer = m_host.model().queryObject(query);
+    answer = readModel().queryObject(query);
   } catch (const std::exception&) {
     return false; // the release's click says why
   }

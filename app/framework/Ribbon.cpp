@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "Ribbon.hpp"
+#include "DisabledButtonMenu.hpp"
 #include "RibbonFit.hpp"
 
 #include <algorithm>
@@ -35,6 +36,7 @@
 #include <QLineEdit>
 #include <QMargins>
 #include <QMenu>
+#include <QMessageBox>
 #include <QMouseEvent>
 #include <QPaintEvent>
 #include <QResizeEvent>
@@ -63,6 +65,7 @@
 #include "CommandLayout.hpp"
 #include "CommandRegistry.hpp"
 #include "CubeNest.hpp"
+#include "Dialogs.hpp"
 #include "Icons.hpp"
 #include "MenuSort.hpp"
 #include "PlaceWatcher.hpp"
@@ -113,6 +116,25 @@ const QString kAssembly = QStringLiteral("ASSEMBLY");
 // menu stays there as second places).
 const QString kMesh = QStringLiteral("MESH");
 const QString kManage = QStringLiteral("MANAGE");
+// Structural and thermal analysis (mitcad#1335): the Simulate workspace's
+// tabs, one per study type (mitcad#5712, the owner 19.12.2026), each with
+// everything a study of that type needs from New Study to its report.
+const QString kSimStatic = QStringLiteral("SIMULATE_STATIC");
+const QString kSimModal = QStringLiteral("SIMULATE_MODAL");
+const QString kSimBuckling = QStringLiteral("SIMULATE_BUCKLING");
+const QString kSimThermal = QStringLiteral("SIMULATE_THERMAL");
+const QString kSimThermalStress = QStringLiteral("SIMULATE_THERMAL_STRESS");
+const QString kSimNonlinear = QStringLiteral("SIMULATE_NONLINEAR");
+const QString kSimTopology = QStringLiteral("SIMULATE_TOPOLOGY");
+// Print Strength (mitcad#5986): a part as printed, after Topology.
+const QString kSimPrintStrength = QStringLiteral("SIMULATE_PRINT_STRENGTH");
+// The flow studies (mitcad#6074), a tab each after Print Strength.
+const QString kSimAerodynamics = QStringLiteral("SIMULATE_AERODYNAMICS");
+const QString kSimPropeller = QStringLiteral("SIMULATE_PROPELLER");
+const QString kSimPump = QStringLiteral("SIMULATE_PUMP");
+const QString kSimAirflow = QStringLiteral("SIMULATE_AIRFLOW");
+// Fatigue (mitcad#6150): a static study's loads repeated, after Nonlinear.
+const QString kSimFatigue = QStringLiteral("SIMULATE_FATIGUE");
 // The tabs' data: the index of their page.
 constexpr int kSolidPage = 0;
 constexpr int kSketchPage = 1;
@@ -135,25 +157,57 @@ constexpr int kMakeLaserPage = 11;
 constexpr int kMakeCncPage = 12;
 constexpr int kAssemblyPage = 13;
 constexpr int kMeshPage = 14;
-constexpr int kDraftingPage = 15;
+// The Simulate workspace's tabs (mitcad#5712), in the study types' order.
+constexpr int kSimStaticPage = 15;
+constexpr int kSimModalPage = 16;
+constexpr int kSimBucklingPage = 17;
+constexpr int kSimThermalPage = 18;
+constexpr int kSimThermalStressPage = 19;
+constexpr int kSimNonlinearPage = 20;
+constexpr int kSimTopologyPage = 21;
+// DRAFTING (mitcad#5348), after the Simulate tabs.
+constexpr int kDraftingPage = 22;
+// The Print Strength tab (mitcad#5986): a page after DRAFTING's, its tab
+// after Topology in the bar.
+constexpr int kSimPrintStrengthPage = 23;
+// The flow studies' tabs (mitcad#6074), after Print Strength.
+constexpr int kSimAerodynamicsPage = 24;
+constexpr int kSimPropellerPage = 25;
+constexpr int kSimPumpPage = 26;
+constexpr int kSimAirflowPage = 27;
+// The Fatigue tab (mitcad#6150): a page after the flow studies', its tab
+// after Nonlinear in the bar.
+constexpr int kSimFatiguePage = 28;
+// Sketch Mode on a drawing's Model tab (mitcad#5926): the Design sketch's
+// tools on the drawing's own entities, in the DRAFTING tab's place while
+// on; a page after the Simulate tabs'.
+const QString kSketchMode = QStringLiteral("SKETCH MODE");
+constexpr int kSketchModePage = 29;
 // The tabs of a mode (a sketch, a drawing, the Render workspace): their
 // names in the accent colour.
 bool isModeTab(int page) {
   return page == kSketchPage || page == kDrawingPage || page == kCutSheetPage || page == kRenderPage ||
-         page == kDraftingPage;
+         page == kDraftingPage || page == kSketchModePage;
 }
 // The toolbar panel's workspaces (Ribbon::setPanel, mitcad#1990).
 const QString kDesignWorkspace = QStringLiteral("DESIGN");
 const QString kMakeWorkspace = QStringLiteral("MAKE");
+// Simulation (mitcad#5712, the owner 19.12.2026): a workspace of its own
+// after Design, its tabs the study types.
+const QString kSimulateWorkspace = QStringLiteral("SIMULATE");
 const QString kRenderWorkspace = QStringLiteral("RENDER");
 const QString kDrawingWorkspace = QStringLiteral("DRAWING");
 // The model's workspaces: their tabs stay in the bar (shown or hidden by
 // the selector), unlike Render's and a drawing's, which are alone there.
 bool isModelWorkspace(const QString& workspace) {
-  return workspace == kDesignWorkspace || workspace == kMakeWorkspace;
+  return workspace == kDesignWorkspace || workspace == kSimulateWorkspace || workspace == kMakeWorkspace;
 }
 // A model workspace's first tab, shown when it is chosen the first time.
-int firstPageOfWorkspace(const QString& workspace) { return workspace == kMakeWorkspace ? kMakePrintPage : kSolidPage; }
+int firstPageOfWorkspace(const QString& workspace) {
+  return workspace == kMakeWorkspace       ? kMakePrintPage
+         : workspace == kSimulateWorkspace ? kSimStaticPage
+                                           : kSolidPage;
+}
 // A page's tab by its internal name.
 const QString& tabName(int page) {
   switch (page) {
@@ -167,6 +221,8 @@ const QString& tabName(int page) {
     return kCutSheet;
   case kDraftingPage:
     return kDrafting;
+  case kSketchModePage:
+    return kSketchMode;
   case kMakePrintPage:
     return kMakePrint;
   case kMakeLaserPage:
@@ -187,6 +243,32 @@ const QString& tabName(int page) {
     return kMesh;
   case kRenderPage:
     return kRender;
+  case kSimStaticPage:
+    return kSimStatic;
+  case kSimModalPage:
+    return kSimModal;
+  case kSimBucklingPage:
+    return kSimBuckling;
+  case kSimThermalPage:
+    return kSimThermal;
+  case kSimThermalStressPage:
+    return kSimThermalStress;
+  case kSimNonlinearPage:
+    return kSimNonlinear;
+  case kSimTopologyPage:
+    return kSimTopology;
+  case kSimPrintStrengthPage:
+    return kSimPrintStrength;
+  case kSimAerodynamicsPage:
+    return kSimAerodynamics;
+  case kSimPropellerPage:
+    return kSimPropeller;
+  case kSimPumpPage:
+    return kSimPump;
+  case kSimAirflowPage:
+    return kSimAirflow;
+  case kSimFatiguePage:
+    return kSimFatigue;
   default:
     return kSolid;
   }
@@ -222,6 +304,45 @@ int modelPage(const QString& tab) {
   }
   if (tab == kMesh) {
     return kMeshPage;
+  }
+  if (tab == kSimStatic) {
+    return kSimStaticPage;
+  }
+  if (tab == kSimModal) {
+    return kSimModalPage;
+  }
+  if (tab == kSimBuckling) {
+    return kSimBucklingPage;
+  }
+  if (tab == kSimThermal) {
+    return kSimThermalPage;
+  }
+  if (tab == kSimThermalStress) {
+    return kSimThermalStressPage;
+  }
+  if (tab == kSimNonlinear) {
+    return kSimNonlinearPage;
+  }
+  if (tab == kSimTopology) {
+    return kSimTopologyPage;
+  }
+  if (tab == kSimPrintStrength) {
+    return kSimPrintStrengthPage;
+  }
+  if (tab == kSimAerodynamics) {
+    return kSimAerodynamicsPage;
+  }
+  if (tab == kSimPropeller) {
+    return kSimPropellerPage;
+  }
+  if (tab == kSimPump) {
+    return kSimPumpPage;
+  }
+  if (tab == kSimAirflow) {
+    return kSimAirflowPage;
+  }
+  if (tab == kSimFatigue) {
+    return kSimFatiguePage;
   }
   return kSolidPage;
 }
@@ -390,11 +511,40 @@ public:
     return QSize(text + 34, macCaptionHeight(font()));
   }
 
+  // A group whose menu holds a single command (mitcad#5947,
+  // docs/ui-conventions.md "The ribbon"): the caption is plain text, with no
+  // ˅, no hover and no menu (its one command is the group's button). Its
+  // right-click still gives the group's layout menu, and a collapsed group
+  // still opens the menu.
+  void setPlain(bool plain) {
+    if (m_plain != plain) {
+      m_plain = plain;
+      setAttribute(Qt::WA_Hover, !plain);
+      update();
+    }
+  }
+  bool isPlain() const { return m_plain; }
+
 protected:
+  void mousePressEvent(QMouseEvent* event) override {
+    if (m_plain && event->button() == Qt::LeftButton) {
+      event->accept();
+      return;
+    }
+    QToolButton::mousePressEvent(event);
+  }
+
   void paintEvent(QPaintEvent*) override {
     QPainter painter(this);
     painter.setRenderHint(QPainter::Antialiasing);
     const QPalette pal = palette();
+    if (m_plain) {
+      const QFont small = captionFont(font());
+      painter.setFont(small);
+      painter.setPen(textTint(pal, 190));
+      painter.drawText(rect(), Qt::AlignCenter, text());
+      return;
+    }
     if (isDown()) {
       painter.setPen(Qt::NoPen);
       painter.setBrush(textTint(pal, 36));
@@ -417,6 +567,7 @@ protected:
 
 private:
   QString m_widest;
+  bool m_plain = false;
 };
 
 // The labels' font and a command button's shown label (defined with the
@@ -626,20 +777,290 @@ int keepWholeCaption(QWidget* caption) {
   return width;
 }
 
-// The workspace tabs as a macOS segmented control: a capsule track with the
-// selected segment as a raised pill. It stays a QTabBar so that the tabs keep
-// their behaviour and signals.
-class SegmentedTabBar : public QTabBar {
+// A tab row that folds (mitcad#2079: Docked's ten tabs in a 1024 px window;
+// mitcad#6074: the toolbar panel's, for the Simulate workspace's twelve).
+// The tabs at the end of a row too narrow for all of them fold into a »
+// after the last tab in sight, whose menu lists them; the first tab in sight
+// (Start in the pills' row) and the shown one never fold. QTabBar's scroll
+// buttons kept the shown tab in sight by scrolling the first ones away. A
+// folded tab is laid out zero wide (tabSizeHint), so QTabBar keeps its
+// index, its signals and its accessible name. The room comes from the row
+// (setRoom, Ribbon::fitTabRow); without one every tab is in sight. The bar
+// is as wide as its tabs in sight and the », so that the + follows the » as
+// it follows the last tab of a wide row.
+class FoldingTabBar : public QTabBar {
+  Q_DECLARE_TR_FUNCTIONS(mitcad::Ribbon)
+
 public:
-  explicit SegmentedTabBar(QWidget* parent = nullptr) : QTabBar(parent) {
+  explicit FoldingTabBar(QWidget* parent = nullptr) : QTabBar(parent) {
     setDrawBase(false);
     setExpanding(false);
     setFocusPolicy(Qt::NoFocus);
+    // The tabs fold instead of scrolling (mitcad#2079).
     setUsesScrollButtons(false);
     setMouseTracking(true);
     setAttribute(Qt::WA_Hover);
-    setFixedHeight(tabHeight(font()));
+    m_more = new MoreButton(this);
+    m_more->setObjectName(QStringLiteral("ribbonTabsMore"));
+    m_more->setToolTip(tr("More tabs that do not fit"));
+    m_more->setAccessibleName(tr("More tabs"));
+    m_more->hide();
+    connect(m_more, &QToolButton::clicked, this, [this] { openMoreMenu(); });
+    // Another shown tab may let others fold or unfold.
+    connect(this, &QTabBar::currentChanged, this, [this] { relayout(); });
   }
+
+  // The tabs folded into the » (mitcad#2079), in the row's order.
+  bool isFolded(int index) const {
+    const std::vector<bool> folds = folded(m_room);
+    return index >= 0 && index < static_cast<int>(folds.size()) && folds[static_cast<size_t>(index)];
+  }
+  QToolButton* moreButton() const { return m_more; }
+
+  // The room the row has for the tabs and the » (Ribbon::fitTabRow); none
+  // given yet: every tab in sight.
+  void setRoom(int room) {
+    if (room != m_room) {
+      m_room = room;
+      relayout();
+    }
+  }
+  // Called when the tabs' own widths may have changed (a tab added,
+  // removed, shown, hidden or renamed): the row works out their room again.
+  void setLaidOut(std::function<void()> laidOut) { m_laidOut = std::move(laidOut); }
+
+  // Every tab in sight, unfolded.
+  int wholeWidth() const {
+    int width = 0;
+    for (int i = 0; i < count(); ++i) {
+      if (isTabVisible(i)) {
+        width += naturalWidth(i);
+      }
+    }
+    return width;
+  }
+  // The first tab in sight, the shown one and the »: what never folds.
+  int foldedMinimum() const {
+    const int first = firstVisible();
+    int width = first >= 0 ? naturalWidth(first) : 0;
+    const int shown = currentIndex();
+    if (shown >= 0 && shown != first && isTabVisible(shown)) {
+      width += naturalWidth(shown);
+    }
+    if (visibleCount() > 2) {
+      width += moreWidth();
+    }
+    return width;
+  }
+
+  // The tabs in sight and the » after them, in the room given: QTabBar's
+  // own hint kept the room of the hidden tabs of the other workspaces, which
+  // left a gap between the last tab and the + after it (mitcad#1990).
+  QSize sizeHint() const override {
+    const std::vector<bool> folds = folded(m_room);
+    int width = 0;
+    bool any = false;
+    for (int i = 0; i < count(); ++i) {
+      if (!isTabVisible(i)) {
+        continue;
+      }
+      if (folds[static_cast<size_t>(i)]) {
+        any = true;
+      } else {
+        width += naturalWidth(i);
+      }
+    }
+    return QSize(width + (any ? moreWidth() : 0), rowHeight());
+  }
+  QSize minimumSizeHint() const override { return sizeHint(); }
+
+protected:
+  // A tab's width with its name whole, and the tabs' height.
+  virtual int naturalWidth(int index) const = 0;
+  virtual int rowHeight() const = 0;
+
+  QSize tabSizeHint(int index) const override {
+    return QSize(isFolded(index) ? 0 : naturalWidth(index), rowHeight());
+  }
+  QSize minimumTabSizeHint(int index) const override { return tabSizeHint(index); }
+
+  // The » right after the last tab in sight, as high as the tabs.
+  void tabLayoutChange() override {
+    QTabBar::tabLayoutChange();
+    placeMore();
+    if (wholeWidth() != m_laidOutWidth) {
+      m_laidOutWidth = wholeWidth();
+      if (m_laidOut) {
+        m_laidOut();
+      }
+    }
+  }
+  void resizeEvent(QResizeEvent* event) override {
+    QTabBar::resizeEvent(event);
+    placeMore();
+  }
+
+private:
+  // The », painted as an unselected tab is (the hover's tint), its glyph in
+  // the tabs' secondary text.
+  class MoreButton : public QToolButton {
+  public:
+    explicit MoreButton(QWidget* parent) : QToolButton(parent) {
+      setAutoRaise(true);
+      setFocusPolicy(Qt::NoFocus);
+      setAttribute(Qt::WA_Hover);
+      setText(QStringLiteral("»"));
+    }
+
+  protected:
+    void paintEvent(QPaintEvent*) override {
+      QPainter painter(this);
+      painter.setRenderHint(QPainter::Antialiasing);
+      const WindowColors colors = windowColors(palette());
+      const QRectF box = QRectF(rect()).adjusted(1.5, 2.5, -1.5, -2.5);
+      painter.setPen(Qt::NoPen);
+      if (isDown() || underMouse()) {
+        QColor fill = colors.text;
+        fill.setAlpha(isDown() ? 36 : 18);
+        painter.setBrush(fill);
+        painter.drawRoundedRect(box, kControlRadius, kControlRadius);
+      }
+      QFont big = font();
+      if (big.pointSizeF() > 0) {
+        big.setPointSizeF(big.pointSizeF() * 1.2);
+      }
+      painter.setFont(big);
+      painter.setPen(colors.secondaryText);
+      painter.drawText(rect(), Qt::AlignCenter, text());
+    }
+  };
+
+  int moreWidth() const { return rowHeight(); }
+  int firstVisible() const {
+    for (int i = 0; i < count(); ++i) {
+      if (isTabVisible(i)) {
+        return i;
+      }
+    }
+    return -1;
+  }
+  int visibleCount() const {
+    int visible = 0;
+    for (int i = 0; i < count(); ++i) {
+      visible += isTabVisible(i) ? 1 : 0;
+    }
+    return visible;
+  }
+
+  // Which tabs fold in a row this wide: none when all fit; else, after
+  // the room of the first tab, the shown one and the », the tabs from the
+  // left as long as they fit, and every one after the first that does not.
+  std::vector<bool> folded(int room) const {
+    std::vector<bool> folds(static_cast<size_t>(count()), false);
+    if (room < 0 || wholeWidth() <= room) {
+      return folds;
+    }
+    const int first = firstVisible();
+    const int shown = currentIndex();
+    room -= moreWidth() + (first >= 0 ? naturalWidth(first) : 0);
+    if (shown >= 0 && shown != first && isTabVisible(shown)) {
+      room -= naturalWidth(shown);
+    }
+    bool full = false;
+    for (int i = 0; i < count(); ++i) {
+      if (i == first || i == shown || !isTabVisible(i)) {
+        continue;
+      }
+      full = full || naturalWidth(i) > room;
+      if (full) {
+        folds[static_cast<size_t>(i)] = true;
+      } else {
+        room -= naturalWidth(i);
+      }
+    }
+    return folds;
+  }
+
+  // QTabBar lays its tabs out again on a change of a property such as
+  // this one (QTabBarPrivate::refresh); the shown tab is not one. The
+  // row places the + again after the bar's new width.
+  void relayout() {
+    if (m_room < 0) {
+      return; // no room given: nothing folds
+    }
+    setElideMode(Qt::ElideNone);
+    updateGeometry();
+  }
+
+  void placeMore() {
+    // Not yet made: QTabBar lays its tabs out in the constructor's setters.
+    if (m_more == nullptr) {
+      return;
+    }
+    const std::vector<bool> folds = folded(m_room);
+    const bool any = std::find(folds.cbegin(), folds.cend(), true) != folds.cend();
+    if (!any) {
+      m_more->hide();
+      return;
+    }
+    int end = 0;
+    for (int i = 0; i < count(); ++i) {
+      if (tabRect(i).width() > 0) {
+        end = std::max(end, tabRect(i).right() + 1);
+      }
+    }
+    m_more->setGeometry(end, 0, moreWidth(), rowHeight());
+    m_more->show();
+    m_more->raise();
+  }
+
+  // The folded tabs by name; the one chosen is shown (and so in sight).
+  void openMoreMenu() {
+    auto* menu = new QMenu(m_more);
+    menu->setObjectName(QStringLiteral("ribbonTabsMoreMenu"));
+    connect(menu, &QMenu::aboutToHide, menu, &QObject::deleteLater);
+    const std::vector<bool> folds = folded(m_room);
+    QStringList names;
+    for (int i = 0; i < count(); ++i) {
+      if (!folds[static_cast<size_t>(i)]) {
+        continue;
+      }
+      const QString name = tabText(i);
+      names << tabName(tabData(i).toInt());
+      const QPointer<FoldingTabBar> self(this);
+      menu->addAction(name, this, [self, name] {
+        // By name: the tabs may have changed while the menu was open.
+        if (self == nullptr) {
+          return;
+        }
+        for (int tab = 0; tab < self->count(); ++tab) {
+          if (self->tabText(tab) == name) {
+            self->setCurrentIndex(tab);
+            break;
+          }
+        }
+      });
+    }
+    // "Ribbon tabs more menu: MAKE_CNC, MANAGE": the entries in order.
+    qDebug().noquote() << QStringLiteral("Ribbon tabs more menu: %1").arg(names.join(QStringLiteral(", ")));
+    menu->popup(m_more->mapToGlobal(m_more->rect().bottomLeft()));
+  }
+
+  QToolButton* m_more = nullptr;
+  int m_room = -1;
+  int m_laidOutWidth = -1;
+  std::function<void()> m_laidOut;
+};
+
+// The workspace tabs as a macOS segmented control: a capsule track with the
+// selected segment as a raised pill. It stays a QTabBar so that the tabs keep
+// their behaviour and signals. In the toolbar panel's row the last tabs fold
+// when it is too narrow for all (FoldingTabBar, Ribbon::fitTabRow); the
+// title bar's row and a tab's own row (createPanelTabBar) give no room, and
+// nothing folds there.
+class SegmentedTabBar : public FoldingTabBar {
+public:
+  explicit SegmentedTabBar(QWidget* parent = nullptr) : FoldingTabBar(parent) { setFixedHeight(tabHeight(font())); }
 
   // The toolbar panel's tabs (Ribbon::setPanel, mitcad#1990): plain names
   // without the track, the shown one on a filled rectangle of the accent.
@@ -660,15 +1081,15 @@ public:
   }
 
 protected:
-  QSize tabSizeHint(int index) const override {
-    // 8 px each side of the name (15 before the Start tab, mitcad#1258; 11
-    // before the seven model tabs, mitcad#1975): the title row holds the
-    // seven tabs and the + of their menu in a window of about 1000 px. The
-    // panel's: 11 px, a workspace's few tabs (mitcad#1990).
-    return m_panelStyle ? QSize(fontMetrics().horizontalAdvance(tabText(index)) + 22 + arrowRoom(index),
-                                panelTabHeight(font()))
-                        : QSize(fontMetrics().horizontalAdvance(tabText(index)) + 16, tabHeight(font()));
+  // 8 px each side of the name (15 before the Start tab, mitcad#1258; 11
+  // before the seven model tabs, mitcad#1975): the title row holds the
+  // seven tabs and the + of their menu in a window of about 1000 px. The
+  // panel's: 11 px, a workspace's few tabs (mitcad#1990).
+  int naturalWidth(int index) const override {
+    const int name = fontMetrics().horizontalAdvance(tabText(index));
+    return m_panelStyle ? name + 22 + arrowRoom(index) : name + 16;
   }
+  int rowHeight() const override { return m_panelStyle ? panelTabHeight(font()) : tabHeight(font()); }
   void mousePressEvent(QMouseEvent* event) override {
     // A press on a step's arrow chooses no tab.
     const int index = tabAt(event->position().toPoint());
@@ -678,20 +1099,6 @@ protected:
     }
     QTabBar::mousePressEvent(event);
   }
-  QSize minimumTabSizeHint(int index) const override { return tabSizeHint(index); }
-  // As wide as the tabs in sight: QTabBar's own hint kept the room of the
-  // hidden tabs of the other workspaces, which left a gap between the last
-  // tab and the + after it (mitcad#1990).
-  QSize sizeHint() const override {
-    int width = 0;
-    for (int i = 0; i < count(); ++i) {
-      if (isTabVisible(i)) {
-        width += tabSizeHint(i).width();
-      }
-    }
-    return QSize(width, m_panelStyle ? panelTabHeight(font()) : tabHeight(font()));
-  }
-  QSize minimumSizeHint() const override { return sizeHint(); }
 
   void leaveEvent(QEvent* event) override {
     QTabBar::leaveEvent(event);
@@ -717,7 +1124,7 @@ protected:
     painter.drawRoundedRect(track, kControlRadius, kControlRadius);
     const int hovered = tabAt(mapFromGlobal(QCursor::pos()));
     for (int i = 0; i < count(); ++i) {
-      if (!isTabVisible(i)) {
+      if (!isTabVisible(i) || tabRect(i).width() <= 0) {
         continue;
       }
       const QRectF pill = QRectF(tabRect(i)).adjusted(2.5, 2.5, -2.5, -2.5);
@@ -753,8 +1160,8 @@ private:
     const int hovered = tabAt(mapFromGlobal(QCursor::pos()));
     const QColor accent = accentColor(pal);
     for (int i = 0; i < count(); ++i) {
-      if (!isTabVisible(i)) {
-        continue;
+      if (!isTabVisible(i) || tabRect(i).width() <= 0) {
+        continue; // another workspace's, or folded
       }
       // The tab without its step's arrow, which is painted after it.
       QRect tab = tabRect(i);
@@ -813,126 +1220,17 @@ private:
 // The workspace tabs of the Classic presentation, the Docked chrome's
 // (mitcad#251): small semibold names, the selected one on a pill of the
 // window's accent colour; SKETCH's name in the accent colour.
-//
-// A row too narrow for every tab (mitcad#2079: Docked's ten tabs in a
-// 1024 px window; the Classic presentation is the macOS Docked toolbar's
-// since mitcad#2082) folds the tabs at its right end into a » after the last
-// tab in sight, whose menu lists them; the first tab (Start) and the shown
-// one never fold. QTabBar's scroll buttons kept the shown tab in sight by
-// scrolling Start and Solid away. A folded tab is laid out zero wide
-// (tabSizeHint), so QTabBar keeps its index, its signals and its
-// accessible name. The room comes from the row (setRoom, Ribbon::
-// fitTabRow); the bar is as wide as its tabs in sight and the », so that
-// the + follows the » as it follows the last tab of a wide row.
-class PillTabBar : public QTabBar {
-  Q_DECLARE_TR_FUNCTIONS(mitcad::Ribbon)
-
+// A row too narrow for every tab folds the last ones (FoldingTabBar; the
+// Classic presentation is the macOS Docked toolbar's since mitcad#2082).
+class PillTabBar : public FoldingTabBar {
 public:
-  explicit PillTabBar(QWidget* parent = nullptr) : QTabBar(parent) {
-    setDrawBase(false);
-    setExpanding(false);
-    setFocusPolicy(Qt::NoFocus);
-    // The tabs fold instead of scrolling (mitcad#2079).
-    setUsesScrollButtons(false);
+  explicit PillTabBar(QWidget* parent = nullptr) : FoldingTabBar(parent) {
     setElideMode(Qt::ElideNone);
-    setMouseTracking(true);
-    setAttribute(Qt::WA_Hover);
-    m_more = new MoreButton(this);
-    m_more->setObjectName(QStringLiteral("ribbonTabsMore"));
-    m_more->setToolTip(tr("More tabs that do not fit"));
-    m_more->setAccessibleName(tr("More tabs"));
-    m_more->hide();
-    connect(m_more, &QToolButton::clicked, this, [this] { openMoreMenu(); });
-    // Another shown tab may let others fold or unfold.
-    connect(this, &QTabBar::currentChanged, this, [this] { relayout(); });
     // As wide as its hint: the row gives it its room (setRoom).
     setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
   }
 
-  // The tabs folded into the » (mitcad#2079), in the row's order.
-  bool isFolded(int index) const {
-    const std::vector<bool> folds = folded(m_room);
-    return index >= 0 && index < static_cast<int>(folds.size()) && folds[static_cast<size_t>(index)];
-  }
-  QToolButton* moreButton() const { return m_more; }
-
-  // The room the row has for the tabs and the » (Ribbon::fitTabRow); none
-  // given yet: every tab in sight.
-  void setRoom(int room) {
-    if (room != m_room) {
-      m_room = room;
-      relayout();
-    }
-  }
-  // Called when the tabs' own widths may have changed (a tab added,
-  // removed, shown, hidden or renamed): the row works out their room again.
-  void setLaidOut(std::function<void()> laidOut) { m_laidOut = std::move(laidOut); }
-
-  // Every tab in sight, unfolded.
-  int wholeWidth() const {
-    int width = 0;
-    for (int i = 0; i < count(); ++i) {
-      if (isTabVisible(i)) {
-        width += naturalWidth(i);
-      }
-    }
-    return width;
-  }
-  // Start, the shown tab and the »: what never folds.
-  int foldedMinimum() const {
-    const int first = firstVisible();
-    int width = first >= 0 ? naturalWidth(first) : 0;
-    const int shown = currentIndex();
-    if (shown >= 0 && shown != first && isTabVisible(shown)) {
-      width += naturalWidth(shown);
-    }
-    if (visibleCount() > 2) {
-      width += moreWidth();
-    }
-    return width;
-  }
-
-  // The tabs in sight and the » after them, in the room given.
-  QSize sizeHint() const override {
-    const std::vector<bool> folds = folded(m_room);
-    int width = 0;
-    bool any = false;
-    for (int i = 0; i < count(); ++i) {
-      if (!isTabVisible(i)) {
-        continue;
-      }
-      if (folds[static_cast<size_t>(i)]) {
-        any = true;
-      } else {
-        width += naturalWidth(i);
-      }
-    }
-    return QSize(width + (any ? moreWidth() : 0), rowHeight());
-  }
-  QSize minimumSizeHint() const override { return sizeHint(); }
-
 protected:
-  QSize tabSizeHint(int index) const override {
-    return QSize(isFolded(index) ? 0 : naturalWidth(index), rowHeight());
-  }
-  QSize minimumTabSizeHint(int index) const override { return tabSizeHint(index); }
-
-  // The » right after the last tab in sight, as high as the tabs.
-  void tabLayoutChange() override {
-    QTabBar::tabLayoutChange();
-    placeMore();
-    if (wholeWidth() != m_laidOutWidth) {
-      m_laidOutWidth = wholeWidth();
-      if (m_laidOut) {
-        m_laidOut();
-      }
-    }
-  }
-  void resizeEvent(QResizeEvent* event) override {
-    QTabBar::resizeEvent(event);
-    placeMore();
-  }
-
   void leaveEvent(QEvent* event) override {
     QTabBar::leaveEvent(event);
     update();
@@ -984,153 +1282,12 @@ protected:
   }
 
 private:
-  // The », painted as an unselected tab is (the hover's tint), its glyph in
-  // the tabs' secondary text.
-  class MoreButton : public QToolButton {
-  public:
-    explicit MoreButton(QWidget* parent) : QToolButton(parent) {
-      setAutoRaise(true);
-      setFocusPolicy(Qt::NoFocus);
-      setAttribute(Qt::WA_Hover);
-      setText(QStringLiteral("»"));
-    }
-
-  protected:
-    void paintEvent(QPaintEvent*) override {
-      QPainter painter(this);
-      painter.setRenderHint(QPainter::Antialiasing);
-      const WindowColors colors = windowColors(palette());
-      const QRectF box = QRectF(rect()).adjusted(1.5, 2.5, -1.5, -2.5);
-      painter.setPen(Qt::NoPen);
-      if (isDown() || underMouse()) {
-        QColor fill = colors.text;
-        fill.setAlpha(isDown() ? 36 : 18);
-        painter.setBrush(fill);
-        painter.drawRoundedRect(box, kControlRadius, kControlRadius);
-      }
-      QFont big = font();
-      if (big.pointSizeF() > 0) {
-        big.setPointSizeF(big.pointSizeF() * 1.2);
-      }
-      painter.setFont(big);
-      painter.setPen(colors.secondaryText);
-      painter.drawText(rect(), Qt::AlignCenter, text());
-    }
-  };
-
   // 8 px each side of the name, as the title row's tabs (mitcad#2079: 12
   // before, which left Docked's ten tabs no room at 1024 px).
-  int naturalWidth(int index) const {
+  int naturalWidth(int index) const override {
     return QFontMetrics(tabFont()).horizontalAdvance(tabText(index)) + 16;
   }
-  int rowHeight() const { return QFontMetrics(tabFont()).height() + 10; }
-  int moreWidth() const { return rowHeight(); }
-  int firstVisible() const {
-    for (int i = 0; i < count(); ++i) {
-      if (isTabVisible(i)) {
-        return i;
-      }
-    }
-    return -1;
-  }
-  int visibleCount() const {
-    int visible = 0;
-    for (int i = 0; i < count(); ++i) {
-      visible += isTabVisible(i) ? 1 : 0;
-    }
-    return visible;
-  }
-
-  // Which tabs fold in a row this wide: none when all fit; else, after
-  // the room of the first tab, the shown one and the », the tabs from the
-  // left as long as they fit, and every one after the first that does not.
-  std::vector<bool> folded(int room) const {
-    std::vector<bool> folds(static_cast<size_t>(count()), false);
-    if (room < 0 || wholeWidth() <= room) {
-      return folds;
-    }
-    const int first = firstVisible();
-    const int shown = currentIndex();
-    room -= moreWidth() + (first >= 0 ? naturalWidth(first) : 0);
-    if (shown >= 0 && shown != first && isTabVisible(shown)) {
-      room -= naturalWidth(shown);
-    }
-    bool full = false;
-    for (int i = 0; i < count(); ++i) {
-      if (i == first || i == shown || !isTabVisible(i)) {
-        continue;
-      }
-      full = full || naturalWidth(i) > room;
-      if (full) {
-        folds[static_cast<size_t>(i)] = true;
-      } else {
-        room -= naturalWidth(i);
-      }
-    }
-    return folds;
-  }
-
-  // QTabBar lays its tabs out again on a change of a property such as
-  // this one (QTabBarPrivate::refresh); the shown tab is not one. The
-  // row places the + again after the bar's new width.
-  void relayout() {
-    setElideMode(Qt::ElideNone);
-    updateGeometry();
-  }
-
-  void placeMore() {
-    // Not yet made: QTabBar lays its tabs out in the constructor's setters.
-    if (m_more == nullptr) {
-      return;
-    }
-    const std::vector<bool> folds = folded(m_room);
-    const bool any = std::find(folds.cbegin(), folds.cend(), true) != folds.cend();
-    if (!any) {
-      m_more->hide();
-      return;
-    }
-    int end = 0;
-    for (int i = 0; i < count(); ++i) {
-      if (tabRect(i).width() > 0) {
-        end = std::max(end, tabRect(i).right() + 1);
-      }
-    }
-    m_more->setGeometry(end, 0, moreWidth(), rowHeight());
-    m_more->show();
-    m_more->raise();
-  }
-
-  // The folded tabs by name; the one chosen is shown (and so in sight).
-  void openMoreMenu() {
-    auto* menu = new QMenu(m_more);
-    menu->setObjectName(QStringLiteral("ribbonTabsMoreMenu"));
-    connect(menu, &QMenu::aboutToHide, menu, &QObject::deleteLater);
-    const std::vector<bool> folds = folded(m_room);
-    QStringList names;
-    for (int i = 0; i < count(); ++i) {
-      if (!folds[static_cast<size_t>(i)]) {
-        continue;
-      }
-      const QString name = tabText(i);
-      names << tabName(tabData(i).toInt());
-      const QPointer<PillTabBar> self(this);
-      menu->addAction(name, this, [self, name] {
-        // By name: the tabs may have changed while the menu was open.
-        if (self == nullptr) {
-          return;
-        }
-        for (int tab = 0; tab < self->count(); ++tab) {
-          if (self->tabText(tab) == name) {
-            self->setCurrentIndex(tab);
-            break;
-          }
-        }
-      });
-    }
-    // "Ribbon tabs more menu: MAKE_CNC, MANAGE": the entries in order.
-    qDebug().noquote() << QStringLiteral("Ribbon tabs more menu: %1").arg(names.join(QStringLiteral(", ")));
-    menu->popup(m_more->mapToGlobal(m_more->rect().bottomLeft()));
-  }
+  int rowHeight() const override { return QFontMetrics(tabFont()).height() + 10; }
 
 public:
   // The pills' font (docs/ui-conventions.md §10: 0.92 DemiBold), the shown
@@ -1144,12 +1301,6 @@ public:
     small.setLetterSpacing(QFont::PercentageSpacing, 105);
     return small;
   }
-
-private:
-  QToolButton* m_more = nullptr;
-  int m_room = -1;
-  int m_laidOutWidth = -1;
-  std::function<void()> m_laidOut;
 };
 
 // The toolbar panel's workspace selector (Ribbon::setPanel, mitcad#1990): a
@@ -1169,7 +1320,7 @@ public:
     setFocusPolicy(Qt::NoFocus);
     setAttribute(Qt::WA_Hover);
     setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Expanding);
-    setToolTip(tr("Workspace: switches the toolbar between Design, Make, Render and Drawing"));
+    setToolTip(tr("Workspace: switches the toolbar between Design, Simulate, Make, Render and Drawing"));
     setAccessibleName(tr("Workspace"));
   }
 
@@ -1517,6 +1668,9 @@ QIcon workspaceIcon(const QString& workspace) {
   if (workspace == QLatin1String("MAKE")) {
     return themeIcon(QStringLiteral("print-3d"));
   }
+  if (workspace == QLatin1String("SIMULATE")) { // mitcad#5712
+    return themeIcon(QStringLiteral("simulate-study"));
+  }
   if (workspace == QLatin1String("RENDER")) {
     return themeIcon(QStringLiteral("render-image"));
   }
@@ -1733,6 +1887,11 @@ public:
   QSize minimumSizeHint() const override { return sizeHint(); }
 
 protected:
+  // Its right-click menu also while its command is unavailable (mitcad#6386).
+  bool event(QEvent* event) override {
+    return requestDisabledButtonMenu(this, event) || QToolButton::event(event);
+  }
+
   // Through the style, with or without the label, with the icon of
   // commandButtonIcon (mitcad#2092).
   void paintEvent(QPaintEvent*) override {
@@ -2239,11 +2398,35 @@ namespace {
     QT_TRANSLATE_NOOP("RibbonName", "Nest"), QT_TRANSLATE_NOOP("RibbonName", "Cutting"),
     // Manage's Libraries, the design's side of the libraries (mitcad#2774).
     QT_TRANSLATE_NOOP("RibbonName", "Libraries"),
+    // The Simulate workspace and its groups (mitcad#1335).
+    QT_TRANSLATE_NOOP("RibbonName", "Simulate"), QT_TRANSLATE_NOOP("RibbonName", "Study"),
+    QT_TRANSLATE_NOOP("RibbonName", "Supports"), QT_TRANSLATE_NOOP("RibbonName", "Loads"),
+    QT_TRANSLATE_NOOP("RibbonName", "Solve"), QT_TRANSLATE_NOOP("RibbonName", "Results"),
     // Manage's Share, publishing the open design (mitcad#2777).
     QT_TRANSLATE_NOOP("RibbonName", "Share"),
+    // The Simulate workspace's thermal conditions (mitcad#3277).
+    QT_TRANSLATE_NOOP("RibbonName", "Thermal"),
+    // The Simulate workspace's contacts and bolts (mitcad#3278).
+    QT_TRANSLATE_NOOP("RibbonName", "Contacts"),
+    // The Simulate workspace's tabs, the study types (mitcad#5712; Thermal
+    // above).
+    QT_TRANSLATE_NOOP("RibbonName", "Static"), QT_TRANSLATE_NOOP("RibbonName", "Modal"),
+    QT_TRANSLATE_NOOP("RibbonName", "Buckling"), QT_TRANSLATE_NOOP("RibbonName", "Thermal Stress"),
+    QT_TRANSLATE_NOOP("RibbonName", "Nonlinear"), QT_TRANSLATE_NOOP("RibbonName", "Topology"),
+    // Print Strength's tab (mitcad#5986).
+    QT_TRANSLATE_NOOP("RibbonName", "Print Strength"),
+    // The flow studies' tabs (mitcad#6074).
+    QT_TRANSLATE_NOOP("RibbonName", "Aerodynamics"), QT_TRANSLATE_NOOP("RibbonName", "Propeller"),
+    QT_TRANSLATE_NOOP("RibbonName", "Pump"), QT_TRANSLATE_NOOP("RibbonName", "Airflow"),
+    // Aerodynamics' Test Flight and Flight Modes (mitcad#6077).
+    QT_TRANSLATE_NOOP("RibbonName", "Flight"),
+    // The Fatigue tab (mitcad#6150).
+    QT_TRANSLATE_NOOP("RibbonName", "Fatigue"),
     // The drawing's Model tab's own tab and its groups (mitcad#5348).
     QT_TRANSLATE_NOOP("RibbonName", "Drafting"), QT_TRANSLATE_NOOP("RibbonName", "Draw"),
-    QT_TRANSLATE_NOOP("RibbonName", "Layers")};
+    QT_TRANSLATE_NOOP("RibbonName", "Layers"),
+    // The Model tab's Sketch Mode (mitcad#5926).
+    QT_TRANSLATE_NOOP("RibbonName", "Sketch Mode")};
 
 // Subgroups shown by another name than their key, which stays in the
 // layout and the user's layer (a "/" would split a place's path): the
@@ -2255,10 +2438,27 @@ const std::pair<const char*, const char*> kSubgroupCaptions[] = {
 
 // Tabs shown by another name than their key: the Make workspace's tabs
 // (the owner, 18.11.2026) are keyed MAKE_PRINT, MAKE_LASER and MAKE_CNC,
-// apart from groups of those names, and shown as 3D Print, Laser and CNC
-// (captions among kRibbonNames).
+// apart from groups of those names, and shown as 3D Print, Laser and CNC;
+// the Simulate workspace's (mitcad#5712) SIMULATE_STATIC and the rest,
+// shown by their study type as New Study names it (captions among
+// kRibbonNames).
 const std::pair<const char*, const char*> kTabCaptions[] = {
-    {"MAKE_PRINT", "3D Print"}, {"MAKE_LASER", "Laser"}, {"MAKE_CNC", "CNC"}};
+    {"MAKE_PRINT", "3D Print"},
+    {"MAKE_LASER", "Laser"},
+    {"MAKE_CNC", "CNC"},
+    {"SIMULATE_STATIC", "Static"},
+    {"SIMULATE_MODAL", "Modal"},
+    {"SIMULATE_BUCKLING", "Buckling"},
+    {"SIMULATE_THERMAL", "Thermal"},
+    {"SIMULATE_THERMAL_STRESS", "Thermal Stress"},
+    {"SIMULATE_NONLINEAR", "Nonlinear"},
+    {"SIMULATE_TOPOLOGY", "Topology"},
+    {"SIMULATE_PRINT_STRENGTH", "Print Strength"},
+    {"SIMULATE_AERODYNAMICS", "Aerodynamics"},
+    {"SIMULATE_PROPELLER", "Propeller"},
+    {"SIMULATE_PUMP", "Pump"},
+    {"SIMULATE_AIRFLOW", "Airflow"},
+    {"SIMULATE_FATIGUE", "Fatigue"}};
 
 // A tab's caption key for a key of kTabCaptions; the key itself otherwise.
 QString captionKey(const QString& key) {
@@ -2375,6 +2575,10 @@ void RibbonButton::setLabelShown(bool shown) {
   m_labelShown = shown;
   updateGeometry();
   update();
+}
+
+bool RibbonButton::event(QEvent* event) {
+  return requestDisabledButtonMenu(this, event) || QToolButton::event(event);
 }
 
 void RibbonButton::mousePressEvent(QMouseEvent* event) {
@@ -2736,8 +2940,25 @@ void Ribbon::createPages() {
   m_pages->addWidget(createPage(kAssembly));
   // MESH (mitcad#5250), after SURFACE in the bar.
   m_pages->addWidget(createPage(kMesh));
+  // The Simulate workspace's tabs (mitcad#1335, one per study type since
+  // mitcad#5712), after BUILD in the bar.
+  for (const QString& tab : {kSimStatic, kSimModal, kSimBuckling, kSimThermal, kSimThermalStress, kSimNonlinear,
+                             kSimTopology}) {
+    m_pages->addWidget(createPage(tab));
+  }
   // DRAFTING (mitcad#5348): a drawing's tab while its Model tab is shown.
   m_pages->addWidget(createPage(kDrafting));
+  // Print Strength (mitcad#5986), after Topology in the bar.
+  m_pages->addWidget(createPage(kSimPrintStrength));
+  // The flow studies (mitcad#6074), after Print Strength in the bar.
+  for (const QString& tab : {kSimAerodynamics, kSimPropeller, kSimPump, kSimAirflow}) {
+    m_pages->addWidget(createPage(tab));
+  }
+  // Fatigue (mitcad#6150), after Nonlinear in the bar.
+  m_pages->addWidget(createPage(kSimFatigue));
+  // SKETCH MODE (mitcad#5926): the Model tab's Sketch Mode, in DRAFTING's
+  // place while on.
+  m_pages->addWidget(createPage(kSketchMode));
 }
 
 void Ribbon::rebuild() {
@@ -2803,12 +3024,17 @@ void Ribbon::rebuild() {
 
 QStringList Ribbon::modelTabOrder() const {
   // START, SOLID, SURFACE, MESH (mitcad#5250) and SHEET PARTS
-  // (mitcad#1975), ASSEMBLY (mitcad#2690), BUILD (mitcad#375), MAKE_PRINT,
-  // MAKE_LASER and MAKE_CNC (mitcad#1049, the owner 18.11.2026) and MANAGE
-  // (mitcad#1975) in the layout's order; SKETCH comes after them while
-  // sketching, a drawing's tab alone.
-  static const QStringList model = {kStart,      kSolid,    kSurface,   kMesh,      kSheetParts, kAssembly,
-                                    kBuild,      kMakePrint, kMakeLaser, kMakeCnc,  kManage};
+  // (mitcad#1975), ASSEMBLY (mitcad#2690), BUILD (mitcad#375), the
+  // Simulate workspace's study types (mitcad#1335, mitcad#5712),
+  // MAKE_PRINT, MAKE_LASER and MAKE_CNC (mitcad#1049, the owner
+  // 18.11.2026) and MANAGE (mitcad#1975) in the layout's order; SKETCH
+  // comes after them while sketching, a drawing's tab alone.
+  static const QStringList model = {kStart,      kSolid,         kSurface,          kMesh,        kSheetParts,
+                                    kAssembly,   kBuild,         kSimStatic,        kSimModal,    kSimBuckling,
+                                    kSimThermal, kSimThermalStress, kSimNonlinear,  kSimFatigue,
+                                    kSimTopology, kSimPrintStrength,
+                                    kSimAerodynamics, kSimPropeller, kSimPump,      kSimAirflow,
+                                    kMakePrint,  kMakeLaser,     kMakeCnc,          kManage};
   // Those the user hid (mitcad#1975) are left out; Start never is.
   QStringList hidden = CommandLayoutStore::instance().userLayer().hiddenTabs;
   hidden.removeAll(kStart);
@@ -2855,7 +3081,22 @@ void Ribbon::addModelTabs() {
              : page == kAssemblyPage   ? tr("Assembly: components, joints, constraints, motion and exploded views")
              : page == kMeshPage       ? tr("Mesh: mesh bodies inserted, repaired, changed and converted to solids and surfaces")
              : page == kManagePage     ? tr("Manage: the design's parameters, configurations, materials and rules")
-                                       : tr("Solid modeling"));
+             : page == kSimStaticPage  ? tr("Static: the bodies' displacements and stresses under supports and loads")
+             : page == kSimModalPage   ? tr("Modal: the bodies' natural frequencies and mode shapes")
+             : page == kSimBucklingPage ? tr("Buckling: the load multipliers at which the bodies buckle, and their shapes")
+             : page == kSimThermalPage ? tr("Thermal: the bodies' temperatures and heat flows under thermal conditions")
+             : page == kSimThermalStressPage
+                 ? tr("Thermal Stress: the stresses of the bodies expanded by their temperatures")
+             : page == kSimNonlinearPage ? tr("Nonlinear: large displacements and yielding in load steps")
+             : page == kSimFatiguePage   ? tr("Fatigue: the life of the bodies under a load that repeats")
+             : page == kSimTopologyPage  ? tr("Topology: the material that carries the loads most stiffly")
+             : page == kSimPrintStrengthPage
+                 ? tr("Print Strength: a 3D printed part's stresses and safety factors as printed from its print settings")
+             : page == kSimAerodynamicsPage ? tr("Aerodynamics: an aircraft's lift, drag and stability, and a test flight")
+             : page == kSimPropellerPage ? tr("Propeller: a propeller's thrust, torque and power, standing still and in flight")
+             : page == kSimPumpPage ? tr("Pump: a centrifugal pump impeller's best flow, head, power and suction head")
+             : page == kSimAirflowPage ? tr("Airflow: the air or water flowing past the bodies, their drag and lift")
+                 : tr("Solid modeling"));
     inserted.append(key);
   };
   if (order.contains(kSolid)) {
@@ -2871,7 +3112,10 @@ void Ribbon::addModelTabs() {
 }
 
 QStringList Ribbon::hideableTabs() {
-  return {kSolid, kSurface, kMesh, kSheetParts, kAssembly, kBuild, kMakePrint, kMakeLaser, kMakeCnc, kManage};
+  return {kSolid,        kSurface,          kMesh,         kSheetParts,  kAssembly,  kBuild,
+          kSimStatic,    kSimModal,         kSimBuckling,  kSimThermal,  kSimThermalStress,
+          kSimNonlinear, kSimFatigue,       kSimTopology,  kSimPrintStrength, kSimAerodynamics, kSimPropeller,
+          kSimPump,      kSimAirflow,       kMakePrint,    kMakeLaser,   kMakeCnc,   kManage};
 }
 
 void Ribbon::setTabContent(const QString& tab, QWidget* leading, QWidget* trailing) {
@@ -3191,6 +3435,12 @@ void Ribbon::updateModelTabs() {
       }
     }
     addModelTabs();
+    // The other workspaces' tabs out of sight before the tab shown is set,
+    // and the bar's scroll measured again for those in sight
+    // (applyWorkspaceTabVisibility): each tab put back was in sight, and Qt
+    // scrolled the bar at each insertion to keep the tab shown (SKETCH,
+    // last) in the row of all of them (mitcad#5712).
+    applyWorkspaceTabVisibility();
     int index = tabOfPage(shownPage);
     m_tabs->setCurrentIndex(index >= 0 ? index : fallbackTab());
   }
@@ -3213,30 +3463,39 @@ void Ribbon::updateModelTabs() {
   TestSync::singleShot(0, this, [this] { logLayout(); });
 }
 
+bool Ribbon::toolbarResettable(const QString& tab) const {
+  return !groupsOf(tab).isEmpty() && CommandLayoutStore::instance().userLayer().tabChanged(tab);
+}
+
 void Ribbon::addToolbarEntries(QMenu* menu, const QString& tab) {
-  const LayoutUserLayer& layer = CommandLayoutStore::instance().userLayer();
-  const QString prefix = tab + QLatin1Char('/');
-  const bool changed = layer.pins.contains(tab) ||
-                       std::any_of(layer.hiddenGroups.cbegin(), layer.hiddenGroups.cend(),
-                                   [&prefix](const QString& place) { return place.startsWith(prefix); }) ||
-                       std::any_of(layer.submenuButtons.keyBegin(), layer.submenuButtons.keyEnd(),
-                                   [&prefix](const QString& place) { return place.startsWith(prefix); }) ||
-                       std::any_of(layer.changes.begin(), layer.changes.end(), [&prefix, &tab](const LayoutChange& change) {
-                         return change.place.startsWith(prefix) ||
-                                (change.op == LayoutChange::Op::Group && change.place == tab);
-                       });
-  const bool hasGroups = !groupsOf(tab).isEmpty();
   QAction* customize = menu->addAction(tr("Customize Toolbar…"));
-  customize->setEnabled(hasGroups);
+  customize->setEnabled(!groupsOf(tab).isEmpty());
   QAction* reset = menu->addAction(tr("Reset Toolbar"));
-  reset->setEnabled(hasGroups && changed);
+  reset->setEnabled(toolbarResettable(tab));
   connect(customize, &QAction::triggered, this, [this, tab] {
     closePopups();
     TestSync::singleShot(0, this, [this, tab] { customizeToolbar(tab); });
   });
   connect(reset, &QAction::triggered, this, [this, tab] {
     closePopups();
-    TestSync::singleShot(0, this, [this, tab] { resetToolbar(tab); });
+    TestSync::singleShot(0, this, [this, tab] {
+      if (confirmResetToolbar(window(), tab)) {
+        resetToolbar(tab);
+      }
+    });
+  });
+}
+
+void Ribbon::addResetGroupEntry(QMenu* menu, const QString& tab, const QString& group) {
+  QAction* reset = menu->addAction(tr("Reset This Group"));
+  reset->setEnabled(m_pins.groupResettable(CommandLayoutStore::instance().userLayer(), tab, group));
+  connect(reset, &QAction::triggered, this, [this, tab, group] {
+    closePopups();
+    TestSync::singleShot(0, this, [this, tab, group] {
+      if (confirmResetGroup(window(), tab, group)) {
+        resetGroup(tab, group);
+      }
+    });
   });
 }
 
@@ -3385,6 +3644,53 @@ QPoint Ribbon::pageFreePoint() const {
     }
   }
   return {-1, -1};
+}
+
+namespace {
+
+// The warning before a reset of the toolbar's layout, which has no Undo
+// (mitcad#6257): true when Reset was chosen. Enter and Escape cancel.
+bool confirmReset(QWidget* parent, const QString& title, const QString& question, const QString& detail) {
+  QMessageBox box(QMessageBox::Warning, title, question, QMessageBox::Cancel, parent);
+  box.setObjectName(QStringLiteral("toolbarResetQuestion"));
+  box.setInformativeText(detail);
+  QPushButton* reset = box.addButton(Ribbon::tr("&Reset"), QMessageBox::DestructiveRole);
+  box.setDefaultButton(QMessageBox::Cancel);
+  box.setEscapeButton(QMessageBox::Cancel);
+  prepareModal(&box);
+  execDialog(&box);
+  return box.clickedButton() == reset;
+}
+
+} // namespace
+
+bool Ribbon::confirmResetToolbar(QWidget* parent, const QString& tab) {
+  qDebug().noquote() << QStringLiteral("Toolbar reset asked: %1").arg(tab);
+  const QString detail =
+      tr("Your changes to this tab are lost: hidden groups, the order of groups and buttons, commands and "
+         "buttons you moved, added or removed, submenu buttons and pins. Undo does not bring them back.") +
+      QStringLiteral("\n\n") + tr("Kept: your changes to the other tabs and the menus, and which tabs are hidden.");
+  const bool yes = confirmReset(parent, tr("Reset Toolbar"), tr("Reset the %1 tab?").arg(displayName(tab)), detail);
+  if (!yes) {
+    qDebug().noquote() << QStringLiteral("Toolbar reset cancelled: %1").arg(tab);
+  }
+  return yes;
+}
+
+bool Ribbon::confirmResetGroup(QWidget* parent, const QString& tab, const QString& group) {
+  const QString place = key(tab, group);
+  qDebug().noquote() << QStringLiteral("Toolbar group reset asked: %1").arg(place);
+  const QString detail =
+      tr("Your changes to this group are lost: commands and buttons you moved, added or removed, the order of "
+         "buttons, submenu buttons and pins. Undo does not bring them back.") +
+      QStringLiteral("\n\n") +
+      tr("Kept: the group's place on the tab, whether it is shown, and your changes to the other groups.");
+  const bool yes =
+      confirmReset(parent, tr("Reset This Group"), tr("Reset the %1 group?").arg(displayName(group)), detail);
+  if (!yes) {
+    qDebug().noquote() << QStringLiteral("Toolbar group reset cancelled: %1").arg(place);
+  }
+  return yes;
 }
 
 void Ribbon::resetToolbar(const QString& tab) {
@@ -3559,11 +3865,24 @@ void Ribbon::customizeToolbar(const QString& tab) {
   QPushButton* reset = buttons->addButton(tr("Reset Toolbar"), QDialogButtonBox::ResetRole);
   reset->setObjectName(QStringLiteral("customizeReset"));
   reset->setAutoDefault(false);
+  // Enabled as the menus' Reset Toolbar is (mitcad#6386), also when another
+  // window changes the layout meanwhile; ticks not yet kept with OK are no
+  // change to reset.
+  reset->setEnabled(toolbarResettable(tab));
+  connect(&CommandLayoutStore::instance(), &CommandLayoutStore::changed, reset,
+          [this, reset, tab] { reset->setEnabled(toolbarResettable(tab)); });
   column->addWidget(buttons);
   connect(buttons, &QDialogButtonBox::accepted, dialog, &QDialog::accept);
   connect(buttons, &QDialogButtonBox::rejected, dialog, &QDialog::reject);
-  connect(reset, &QPushButton::clicked, this, [this, dialog, tab] {
-    dialog->reject();
+  // Asked over the dialog (mitcad#6257): cancelled, it stays with its ticks.
+  const QPointer<QDialog> customizing(dialog);
+  connect(reset, &QPushButton::clicked, this, [this, customizing, tab] {
+    if (!confirmResetToolbar(customizing.data(), tab)) {
+      return;
+    }
+    if (!customizing.isNull()) {
+      customizing->reject();
+    }
     resetToolbar(tab);
   });
   connect(dialog, &QDialog::accepted, this, [tab, rows, groupRows, submenuRows] {
@@ -4024,6 +4343,8 @@ QWidget* Ribbon::createGroup(const QString& tab, const QString& group, GroupInfo
           buttonMenu->addSeparator();
         }
         addToolbarEntries(buttonMenu, tab);
+        buttonMenu->addSeparator();
+        addResetGroupEntry(buttonMenu, tab, path.section(QLatin1Char('/'), 1, 1));
         qDebug().noquote() << QStringLiteral("Toolbar menu %1: %2").arg(path, menuEntries(buttonMenu));
         buttonMenu->popup(button->mapToGlobal(at));
       });
@@ -4079,6 +4400,24 @@ QWidget* Ribbon::finishGroup(QWidget* widget, QWidget* row, QToolButton* menuBut
   menuButton->setMenu(menu);
   endHoverAfterMenu(menuButton, menu, key(tab, group));
   m_groupButtons.insert(key(tab, group), menuButton);
+  // A menu of a single command (mitcad#5947): a plain caption, no ˅ and no
+  // menu to open, in every workspace. The menu stays the caption's, for the
+  // collapsed group's button.
+  if (auto* caption = dynamic_cast<GroupCaption*>(menuButton)) {
+    int entries = 0;
+    int commands = 0;
+    for (const QAction* row : menu->actions()) {
+      if (!row->isSeparator() && row->isVisible()) {
+        ++entries;
+        commands += commandOfRow(row).isEmpty() ? 0 : 1;
+      }
+    }
+    const bool single = entries == 1 && commands == 1;
+    caption->setPlain(single);
+    if (single) {
+      qDebug().noquote() << QStringLiteral("Ribbon group %1 caption plain: one command").arg(key(tab, group));
+    }
+  }
   // Its right-click: the group's own menu of the layout (mitcad#1991), its
   // order among the tab's groups and the buttons the user removed.
   menuButton->setContextMenuPolicy(Qt::CustomContextMenu);
@@ -4132,6 +4471,12 @@ void Ribbon::sizeGroup(GroupInfo* info, int buttonCount) {
   QLayout* rowLayout = row->layout();
   info->pinButtons.clear();
   info->pinWidths.clear();
+  // The gaps are counted apart from the row (gapWidths): out of it while it
+  // is measured.
+  for (QWidget* gap : row->findChildren<QWidget*>(QLatin1String(kApartGapName), Qt::FindDirectChildrenOnly)) {
+    gap->setVisible(false);
+  }
+  rowLayout->invalidate();
   int pinned = 0;
   for (int i = 0; i < rowLayout->count(); ++i) {
     auto* button = qobject_cast<QToolButton*>(rowLayout->itemAt(i)->widget());
@@ -4143,6 +4488,11 @@ void Ribbon::sizeGroup(GroupInfo* info, int buttonCount) {
     }
   }
   info->ownRowWidth = std::max(0, rowLayout->sizeHint().width() - pinned);
+  const int pins = static_cast<int>(info->pinButtons.size());
+  info->gapWidths.clear();
+  for (int shown = 0; shown <= pins; ++shown) {
+    info->gapWidths.append(apartGaps(*info, shown, shown == pins));
+  }
   if (mac) {
     const int caption = info->collapsedWidth - 8;
     info->minWidth = caption;
@@ -4162,6 +4512,9 @@ int Ribbon::groupWidth(const GroupInfo& info, int pins) {
   int row = info.ownRowWidth;
   for (int i = 0; i < pins && i < info.pinWidths.size(); ++i) {
     row += info.pinWidths[i];
+  }
+  if (!info.gapWidths.isEmpty()) {
+    row += info.gapWidths[std::clamp(pins, 0, static_cast<int>(info.gapWidths.size()) - 1)];
   }
   return std::max(info.minWidth, row + info.rowMargins);
 }
@@ -4349,6 +4702,9 @@ QMenu* Ribbon::showRowMenu(QWidget* over, const QString& tab, const QString& pla
       });
     });
   }
+  // The row's group as the default has it (mitcad#6257, GitHub #1862), as
+  // its caption's menu offers it.
+  addResetGroupEntry(menu, tab, groupPlace.section(QLatin1Char('/'), 1, 1));
   // The quick-access group (mitcad#1990): the command added to it, or
   // taken out, last in the menu.
   if (m_quickAccessEntries) {
@@ -4531,12 +4887,7 @@ void Ribbon::showCaptionMenu(const QString& tab, const QString& group, const QPo
   showAction->setEnabled(!removedIds.isEmpty());
   // Reset This Group (mitcad#3291, GitHub #1006): this group as the
   // default has it, its pins cleared; its place and the other groups stay.
-  QAction* resetGroupAction = menu->addAction(tr("Reset This Group"));
-  resetGroupAction->setEnabled(store.userLayer().groupChanged(tab, group) || !m_pins.pins(tab, group).isEmpty());
-  connect(resetGroupAction, &QAction::triggered, this, [this, tab, group] {
-    closePopups();
-    TestSync::singleShot(0, this, [this, tab, group] { resetGroup(tab, group); });
-  });
+  addResetGroupEntry(menu, tab, group);
   menu->addSeparator();
   addToolbarEntries(menu, tab);
   qDebug().noquote() << QStringLiteral("Ribbon caption menu %1: %2").arg(place, menuEntries(menu));
@@ -4673,6 +5024,12 @@ void Ribbon::orderRow(const QString& place, QWidget* row) {
   qDebug().noquote() << QStringLiteral("Ribbon group %1 button order: %2").arg(place, ordered.join(QStringLiteral(", ")));
 }
 
+bool Ribbon::keptApart(const QWidget* button) const {
+  const QString id = rowButtonCommand(button);
+  const CommandDef* def = id.isEmpty() ? nullptr : m_registry.find(id);
+  return def != nullptr && def->spacedApart;
+}
+
 void Ribbon::spaceApart(QWidget* row) {
   auto* layout = row != nullptr ? qobject_cast<QHBoxLayout*>(row->layout()) : nullptr;
   if (layout == nullptr) {
@@ -4684,21 +5041,16 @@ void Ribbon::spaceApart(QWidget* row) {
     gap->hide();
     gap->deleteLater();
   }
-  const auto apart = [this](const QWidget* button) {
-    const QString id = rowButtonCommand(button);
-    const CommandDef* def = id.isEmpty() ? nullptr : m_registry.find(id);
-    return def != nullptr && def->spacedApart;
-  };
   const QWidget* previous = nullptr;
   for (int i = 0; i < layout->count(); ++i) {
     QWidget* button = layout->itemAt(i)->widget();
     if (button == nullptr || !button->property(kButtonKeyProperty).isValid()) {
       continue;
     }
-    if (previous != nullptr && (apart(previous) || apart(button))) {
+    if (previous != nullptr && (keptApart(previous) || keptApart(button))) {
       // Not a spacing of the layout: the gap goes with the buttons when the
-      // group is collapsed, and the row's width (the fit, the overflow)
-      // counts it.
+      // group is collapsed or the button beside it folds (apartGaps), and
+      // the group's width (the fit, the overflow) counts it.
       auto* gap = new QWidget(row);
       gap->setObjectName(QLatin1String(kApartGapName));
       gap->setFixedSize(uiRoomSize(kKeptApartGap), 1);
@@ -4709,6 +5061,52 @@ void Ribbon::spaceApart(QWidget* row) {
     }
     previous = button;
   }
+}
+
+int Ribbon::apartGaps(const GroupInfo& info, int pins, bool place) const {
+  const QLayout* layout = info.buttons != nullptr ? info.buttons->layout() : nullptr;
+  if (layout == nullptr) {
+    return 0;
+  }
+  int width = 0;
+  int pin = 0;
+  const QWidget* previous = nullptr;
+  // The first gap since the last button in sight; the ones after it stand
+  // beside folded buttons.
+  QWidget* between = nullptr;
+  QList<QWidget*> gaps;
+  QList<QWidget*> kept;
+  for (int i = 0; i < layout->count(); ++i) {
+    QWidget* widget = layout->itemAt(i)->widget();
+    if (widget == nullptr) {
+      continue;
+    }
+    if (widget->objectName() == QLatin1String(kApartGapName)) {
+      gaps.append(widget);
+      if (between == nullptr) {
+        between = widget;
+      }
+      continue;
+    }
+    if (!widget->property(kButtonKeyProperty).isValid()) {
+      continue;
+    }
+    if (widget->property(kPinIdProperty).isValid() && pin++ >= pins) {
+      continue; // folded
+    }
+    if (previous != nullptr && between != nullptr && (keptApart(previous) || keptApart(widget))) {
+      width += between->width();
+      kept.append(between);
+    }
+    previous = widget;
+    between = nullptr;
+  }
+  if (place) {
+    for (QWidget* gap : std::as_const(gaps)) {
+      gap->setVisible(kept.contains(gap));
+    }
+  }
+  return width;
 }
 
 void Ribbon::addButtonMoves(QMenu* menu, const QWidget* button) {
@@ -5065,8 +5463,8 @@ QSize Ribbon::minimumSizeHint() const {
   }
   // The tabs fold below their preferred width (mitcad#2079). Requiring every tab's
   // natural width here moves the whole ribbon into QToolBar's overflow.
-  const auto* pills = dynamic_cast<const PillTabBar*>(m_tabs);
-  const int tabs = pills != nullptr ? pills->foldedMinimum() : m_tabs->minimumSizeHint().width();
+  const auto* folding = dynamic_cast<const FoldingTabBar*>(m_tabs);
+  const int tabs = folding != nullptr ? folding->foldedMinimum() : m_tabs->minimumSizeHint().width();
   return QSize(std::max(tabs + 8, 160), content.height());
 }
 
@@ -5082,27 +5480,37 @@ void Ribbon::scheduleFitTabRow() {
 }
 
 void Ribbon::fitTabRow() {
-  auto* pills = dynamic_cast<PillTabBar*>(m_tabs);
-  if (m_tabRow == nullptr || pills == nullptr) {
+  auto* tabs = dynamic_cast<FoldingTabBar*>(m_tabs);
+  // The Classic presentation's row, or the toolbar panel's (mitcad#6074).
+  QBoxLayout* row = m_panel ? (m_panelTabRow != nullptr ? qobject_cast<QBoxLayout*>(m_panelTabRow->layout()) : nullptr)
+                            : m_tabRow;
+  if (row == nullptr || tabs == nullptr) {
     return;
   }
   // The row's width less what its other widgets take: each at the width
   // the row gives it (its layout item's hint, which keeps a fixed width:
-  // the + is narrower by its own hint), Boost development (BoostButton) at
-  // its whole one, and the row's spacing after each. The Discord pill
+  // the + is narrower by its own hint; in the panel its least width, as the
+  // search field narrows before a tab folds), Boost development
+  // (BoostButton) at its whole one, and the row's spacing after each. The Discord pill
   // (DiscordButton, mitcad#2123, mitcad#2159: its mark and its ×) is as
   // compact as it gets: its fixed width is counted while it shows, so the
   // tabs fold for it, never squeezed.
   const QMargins margins = layout()->contentsMargins();
   int room = width() - margins.left() - margins.right();
-  // The workspace block beside the row (setWorkspaceSelector, mitcad#2082:
-  // the macOS Docked toolbar), unless the row is alone over the Start page.
-  if (!m_panel && m_workspaceButton != nullptr && !m_workspaceButton->isHidden()) {
+  if (m_panel) {
+    // The row's own margins, the right one with a cut-out's shift.
+    const QMargins own = row->contentsMargins();
+    room -= own.left() + own.right();
+  }
+  // The workspace block beside the row (setPanel; setWorkspaceSelector,
+  // mitcad#2082: the macOS Docked toolbar), unless the row is alone over
+  // the Start page.
+  if (m_workspaceButton != nullptr && !m_workspaceButton->isHidden()) {
     room -= m_workspaceButton->sizeHint().width() + kPanelBlockGap;
   }
   QList<BoostButton*> boosts;
-  for (int i = 0; i < m_tabRow->count(); ++i) {
-    QLayoutItem* item = m_tabRow->itemAt(i);
+  for (int i = 0; i < row->count(); ++i) {
+    QLayoutItem* item = row->itemAt(i);
     QWidget* widget = item->widget();
     if (widget == nullptr || widget == m_tabs || widget->isHidden()) {
       continue;
@@ -5111,20 +5519,20 @@ void Ribbon::fitTabRow() {
       boosts << boost;
       room -= boost->wideWidth();
     } else {
-      room -= item->sizeHint().width();
+      room -= m_panel ? item->minimumSize().width() : item->sizeHint().width();
     }
-    room -= m_tabRow->spacing();
+    room -= row->spacing();
   }
   // Boost development gives up its name before any tab folds; it takes
   // its whole width back once every tab fits beside it.
-  const bool compact = pills->wholeWidth() > room;
+  const bool compact = tabs->wholeWidth() > room;
   for (BoostButton* boost : std::as_const(boosts)) {
     boost->setCompact(compact);
     if (compact) {
       room += boost->wideWidth() - boost->compactWidth();
     }
   }
-  pills->setRoom(std::max(0, room));
+  tabs->setRoom(std::max(0, room));
 }
 
 void Ribbon::resizeEvent(QResizeEvent* event) {
@@ -5255,12 +5663,14 @@ int Ribbon::fitPage(QList<GroupInfo>& infos, int fixed, int available, std::vect
   const CommandLayout& defaults = CommandLayoutStore::instance().defaults();
   std::vector<RibbonFitGroup> groups(count);
   for (std::size_t i = 0; i < count; ++i) {
-    const GroupInfo& info = infos[static_cast<int>(i)];
+    GroupInfo& info = infos[static_cast<int>(i)];
     RibbonFitGroup& group = groups[i];
     if (const LayoutTab* defaultTab = defaults.tab(info.tab)) {
       for (std::size_t place = 0; place < defaultTab->groups.size(); ++place) {
         if (defaultTab->groups[place].key == info.group) {
           group.rank = static_cast<int>(place);
+          info.keep = defaultTab->groups[place].keep;
+          group.keep = info.keep;
           break;
         }
       }
@@ -5331,6 +5741,7 @@ int Ribbon::fitPage(QList<GroupInfo>& infos, int fixed, int available, std::vect
         folded << button->property(kPinIdProperty).toString();
       }
     }
+    apartGaps(info, shown[i], true); // a folded button's gap with it
     // Logged only as it shows: the folds of a hidden ribbon are none the
     // user sees, and once it shows, its fit logs them.
     if (folded != info.folded && isVisible()) {
@@ -5369,13 +5780,17 @@ void Ribbon::fitOverflow(QWidget* page, QList<GroupInfo>& infos, int total, int 
     return;
   }
   // From the right, while even the collapsed groups do not fit, with room
-  // for the » once one goes; the first group always stays.
+  // for the » once one goes; the first group always stays, and a kept one
+  // (mitcad#6479: Solve).
   const auto count = static_cast<std::size_t>(infos.size());
   std::vector<bool> out(count, false);
   int used = total;
   if (used > available) {
     used += spacing + more->sizeHint().width();
     for (std::size_t i = count; i-- > 1 && used > available;) {
+      if (infos[static_cast<int>(i)].keep) {
+        continue;
+      }
       used -= widths[i] + spacing;
       out[i] = true;
     }
@@ -5747,19 +6162,29 @@ void Ribbon::setTabRowOnly(bool on) {
   updateGeometry();
 }
 
-QStringList Ribbon::workspaces() { return {kDesignWorkspace, kMakeWorkspace, kRenderWorkspace, kDrawingWorkspace}; }
+QStringList Ribbon::workspaces() {
+  return {kDesignWorkspace, kSimulateWorkspace, kMakeWorkspace, kRenderWorkspace, kDrawingWorkspace};
+}
 
 QString Ribbon::workspaceOfTab(const QString& tab) {
   if (tab == kRender) {
     return kRenderWorkspace;
   }
-  if (tab == kDrawing || tab == kCutSheet || tab == kDrafting) {
+  if (tab == kDrawing || tab == kCutSheet || tab == kDrafting || tab == kSketchMode) {
     return kDrawingWorkspace;
   }
   // Make is a workspace of its own again (the owner, 18.11.2026):
   // manufacturing, apart from modeling.
   if (tab == kMakePrint || tab == kMakeLaser || tab == kMakeCnc) {
     return kMakeWorkspace;
+  }
+  // Simulation is a workspace of its own (mitcad#5712, the owner
+  // 19.12.2026), a tab per study type.
+  if (tab == kSimStatic || tab == kSimModal || tab == kSimBuckling || tab == kSimThermal ||
+      tab == kSimThermalStress || tab == kSimNonlinear || tab == kSimTopology || tab == kSimPrintStrength ||
+      tab == kSimAerodynamics || tab == kSimPropeller || tab == kSimPump || tab == kSimAirflow ||
+      tab == kSimFatigue) {
+    return kSimulateWorkspace;
   }
   if (tab == kSolid || tab == kSurface || tab == kMesh || tab == kSheetParts || tab == kAssembly || tab == kBuild ||
       tab == kManage) {
@@ -5771,6 +6196,9 @@ QString Ribbon::workspaceOfTab(const QString& tab) {
 QString Ribbon::workspaceTitle(const QString& workspace) {
   if (workspace == kMakeWorkspace) {
     return tr("Make");
+  }
+  if (workspace == kSimulateWorkspace) {
+    return tr("Simulate");
   }
   if (workspace == kRenderWorkspace) {
     return tr("Render");
@@ -5789,7 +6217,8 @@ QString Ribbon::workspace() const {
 }
 
 bool Ribbon::drawingTabShown() const {
-  return tabOfPage(kDrawingPage) >= 0 || tabOfPage(kCutSheetPage) >= 0 || tabOfPage(kDraftingPage) >= 0;
+  return tabOfPage(kDrawingPage) >= 0 || tabOfPage(kCutSheetPage) >= 0 || tabOfPage(kDraftingPage) >= 0 ||
+         tabOfPage(kSketchModePage) >= 0;
 }
 
 bool Ribbon::renderTabShown() const { return tabOfPage(kRenderPage) >= 0; }
@@ -5819,24 +6248,60 @@ QStringList Ribbon::tabsOfWorkspace(const QString& workspace) const {
   return tabs;
 }
 
+void Ribbon::applyWorkspaceTabVisibility() {
+  if (!m_workspaces || m_tabs == nullptr) {
+    return;
+  }
+  // Hiding a tab may make Qt show another one: not followed.
+  const QScopedValueRollback<bool> applying(m_applyingWorkspace, true);
+  bool changed = false;
+  for (int i = 0; i < m_tabs->count(); ++i) {
+    const int page = m_tabs->tabData(i).toInt();
+    // The Start tab is the title row's Home in the toolbar panel, and
+    // first in the Docked tab row (no Home there, mitcad#2082).
+    const bool shown =
+        isModeTab(page) || (page == kStartPage ? !m_panel : workspaceOfTab(tabName(page)) == m_workspace);
+    if (m_tabs->isTabVisible(i) != shown) {
+      m_tabs->setTabVisible(i, shown);
+      changed = true;
+    }
+  }
+  if (changed) {
+    // The bar's scroll measured again for the tabs in sight. QTabBar
+    // scrolls to keep the tab shown in sight whenever a tab is inserted,
+    // and a tab put back (updateModelTabs) is in sight until this hides it;
+    // hiding one does not measure the scroll again. While sketching, the
+    // model tabs put back before SKETCH left the bar scrolled by the width
+    // of the other workspaces' tabs (631 px with the Simulate workspace's
+    // seven, mitcad#5712): every tab drawn and logged that far left of the
+    // bar, SKETCH outside it. A resize lays the tabs out and scrolls to the
+    // tab shown again, back to none when they fit, as the bar's own tabs
+    // do (as wide as the tabs in sight). Before it, the first tab in sight
+    // shown for a moment, quietly: QTabBar scrolls back to it whatever its
+    // version's rule for a bar that fits, and the tab shown is in sight from
+    // there.
+    const int shown = m_tabs->currentIndex();
+    int first = -1;
+    for (int i = 0; i < m_tabs->count() && first < 0; ++i) {
+      if (m_tabs->isTabVisible(i)) {
+        first = i;
+      }
+    }
+    if (first >= 0 && shown >= 0 && first != shown && m_tabs->isTabVisible(shown)) {
+      const QSignalBlocker quiet(m_tabs);
+      m_tabs->setCurrentIndex(first);
+      m_tabs->setCurrentIndex(shown);
+    }
+    QResizeEvent resize(m_tabs->size(), m_tabs->size());
+    QCoreApplication::sendEvent(m_tabs, &resize);
+  }
+}
+
 void Ribbon::applyWorkspaceTabs() {
   if (!m_workspaces || m_tabs == nullptr) {
     return;
   }
-  {
-    // Hiding a tab may make Qt show another one: not followed.
-    const QScopedValueRollback<bool> applying(m_applyingWorkspace, true);
-    for (int i = 0; i < m_tabs->count(); ++i) {
-      const int page = m_tabs->tabData(i).toInt();
-      // The Start tab is the title row's Home in the toolbar panel, and
-      // first in the Docked tab row (no Home there, mitcad#2082).
-      const bool shown =
-          isModeTab(page) || (page == kStartPage ? !m_panel : workspaceOfTab(tabName(page)) == m_workspace);
-      if (m_tabs->isTabVisible(i) != shown) {
-        m_tabs->setTabVisible(i, shown);
-      }
-    }
-  }
+  applyWorkspaceTabVisibility();
   // The bar as wide as this workspace's tabs, the + right after the last.
   m_tabs->updateGeometry();
   // A tab with its own row (setTabRow) shows it in place of the tabs.
@@ -5848,7 +6313,7 @@ void Ribbon::applyWorkspaceTabs() {
     // Locked while sketching (a sketch is the model's, mitcad#1990).
     selector->setEnabled(!sketching);
     selector->setToolTip(sketching ? tr("Finish the sketch to switch the workspace")
-                                   : tr("Workspace: switches the toolbar between Design, Make, Render and Drawing"));
+                                   : tr("Workspace: switches the toolbar between Design, Simulate, Make, Render and Drawing"));
   }
   const QString line = QStringLiteral("Ribbon workspace: %1 (tabs %2)")
                            .arg(shown, tabsOfWorkspace(shown).join(QStringLiteral(", ")));
@@ -5906,9 +6371,15 @@ void Ribbon::setWorkspace(const QString& workspace) {
     // The drawing closes, or the rendered view ends (the window,
     // workspaceRequested); its tab goes and the model's come back with
     // this workspace's (setDrawingMode, setRenderMode).
-    m_workspace = workspace;
-    m_pageBeforeDrawing = page;
+    const QString workspaceBefore = std::exchange(m_workspace, workspace);
+    const int pageBefore = std::exchange(m_pageBeforeDrawing, page);
     emit workspaceRequested(workspace);
+    if (drawingTabShown()) {
+      // The drawing stays (its title block is edited on, mitcad#6417):
+      // closed later, it leads back to where it was opened from.
+      m_workspace = workspaceBefore;
+      m_pageBeforeDrawing = pageBefore;
+    }
     return;
   }
   int index = tabOfPage(page);
@@ -6196,8 +6667,13 @@ QRect Ribbon::panelFreeCorner() const {
   // left beside the tabs (mitcad#3093): the row's left edge and the width
   // its layout asks for with its usual margins (the shift a cut-out gave
   // its right margin taken off).
-  const int tabRowEnd = m_panelTabRow->mapTo(this, QPoint(0, 0)).x() + m_panelTabRow->layout()->sizeHint().width() -
-                        m_panelTabRowShift;
+  // Every tab in sight counts, also the folded ones (mitcad#6074): the
+  // tabs never fold for the cube, and a row that folds has no free corner.
+  int tabRowEnd = m_panelTabRow->mapTo(this, QPoint(0, 0)).x() + m_panelTabRow->layout()->sizeHint().width() -
+                  m_panelTabRowShift;
+  if (const auto* folding = dynamic_cast<const FoldingTabBar*>(m_tabs); folding != nullptr && !folding->isHidden()) {
+    tabRowEnd += folding->wholeWidth() - folding->sizeHint().width();
+  }
   // Right of everything the groups' row shows (the groups, a tab's own
   // content, the »), with the row's own margin after them.
   int groupsEnd = m_panelBody->mapTo(this, QPoint(0, 0)).x();
@@ -6251,6 +6727,7 @@ void Ribbon::setPanelCutout(const QRect& cutout) {
       m_panelTabRow->layout()->setContentsMargins(kPanelPad, 4, kPanelPad + shift, 4);
       qDebug().noquote() << (shift == 0 ? QStringLiteral("Ribbon search moved left: none")
                                         : QStringLiteral("Ribbon search moved left: %1").arg(shift));
+      scheduleFitTabRow();
     }
   }
   update();
@@ -6348,11 +6825,12 @@ bool Ribbon::eventFilter(QObject* watched, QEvent* event) {
       button != nullptr && button->property(kPinIdProperty).isValid() && dragPinned(button, event)) {
     return true;
   }
-  // A widget of the Docked tabs' row shown, hidden or resized: the tabs'
-  // room again (mitcad#2079).
-  if (m_tabRow != nullptr && watched != m_tabs &&
+  // A widget of the tabs' row, or the workspace block beside it, shown,
+  // hidden or resized: the tabs' room again (mitcad#2079).
+  if (watched != m_tabs &&
       (event->type() == QEvent::Show || event->type() == QEvent::Hide || event->type() == QEvent::Resize)) {
-    if (auto* widget = qobject_cast<QWidget*>(watched); widget != nullptr && m_tabRow->indexOf(widget) >= 0) {
+    if (auto* widget = qobject_cast<QWidget*>(watched);
+        widget != nullptr && (tabRowHolds(widget) || (m_panel && widget == m_workspaceButton))) {
       scheduleFitTabRow();
     }
   }
@@ -6500,11 +6978,14 @@ void Ribbon::setSketchMode(bool sketching) {
   }
 }
 
-void Ribbon::setDrawingMode(bool open, bool cutSheet, bool modelSpace) {
-  // A cut sheet's tab, the Model tab's (mitcad#5348) or the sheet's.
-  const int page = cutSheet ? kCutSheetPage : modelSpace ? kDraftingPage : kDrawingPage;
+void Ribbon::setDrawingMode(bool open, bool cutSheet, bool modelSpace, bool sketchMode) {
+  // A cut sheet's tab, the Model tab's (mitcad#5348; its Sketch Mode's,
+  // mitcad#5926) or the sheet's.
+  const int page = cutSheet     ? kCutSheetPage
+                   : modelSpace ? (sketchMode ? kSketchModePage : kDraftingPage)
+                                : kDrawingPage;
   int shown = -1;
-  for (const int drawingPage : {kDrawingPage, kCutSheetPage, kDraftingPage}) {
+  for (const int drawingPage : {kDrawingPage, kCutSheetPage, kDraftingPage, kSketchModePage}) {
     if (shown < 0) {
       shown = tabOfPage(drawingPage);
     }
@@ -6529,7 +7010,9 @@ void Ribbon::setDrawingMode(bool open, bool cutSheet, bool modelSpace) {
     const int index = m_tabs->addTab(displayName(tabName(page)));
     m_tabs->setTabData(index, page);
     m_tabs->setTabTextColor(index, accentColor(palette()));
-    m_tabs->setTabToolTip(index, cutSheet     ? tr("Cut Sheet: the tools of the cut sheet open")
+    m_tabs->setTabToolTip(index, cutSheet ? tr("Cut Sheet: the tools of the cut sheet open")
+                                 : page == kSketchModePage
+                                     ? tr("Sketch Mode: the sketch tools on the drawing's model space")
                                  : modelSpace ? tr("Drafting: the 2D drafting commands of the drawing's model space")
                                               : tr("Drawing: the tools of the drawing open"));
     {
@@ -6650,9 +7133,10 @@ QStringList Ribbon::layoutLines() const {
         lines << QStringLiteral("Ribbon tab %1 out of sight").arg(id);
         continue;
       }
-      // Docked's row too narrow for every tab (mitcad#2079): "Ribbon tab
+      // A row too narrow for every tab (mitcad#2079, mitcad#6074): "Ribbon tab
       // MANAGE folded", in the menu of the » ("Ribbon tabs more at x,y").
-      if (const auto* pills = dynamic_cast<const PillTabBar*>(m_tabs); pills != nullptr && pills->isFolded(i)) {
+      if (const auto* folding = dynamic_cast<const FoldingTabBar*>(m_tabs);
+          folding != nullptr && folding->isFolded(i)) {
         lines << QStringLiteral("Ribbon tab %1 folded").arg(id);
         continue;
       }
@@ -6824,9 +7308,9 @@ QStringList Ribbon::layoutLines() const {
     }
   }
   // The » of the folded tabs (mitcad#2079): "Ribbon tabs more at x,y".
-  if (const auto* pills = dynamic_cast<const PillTabBar*>(m_tabs);
-      pills != nullptr && pills->isVisible() && pills->moreButton()->isVisible()) {
-    const QToolButton* more = pills->moreButton();
+  if (const auto* folding = dynamic_cast<const FoldingTabBar*>(m_tabs);
+      folding != nullptr && folding->isVisible() && folding->moreButton()->isVisible()) {
+    const QToolButton* more = folding->moreButton();
     const QPoint center = more->mapTo(window(), more->rect().center());
     lines << QStringLiteral("Ribbon tabs more at %1,%2").arg(center.x()).arg(center.y());
   }
@@ -6840,14 +7324,20 @@ QStringList Ribbon::layoutLines() const {
   // tab ends at x 270, + starts at x 274", so that a test sees the + right
   // after the workspace's tabs.
   if (m_panel && m_tabs->isVisible() && m_tabsButton != nullptr && m_tabsButton->isVisible()) {
+    // Where the last tab in sight ends, or the » after it (mitcad#6074); a
+    // folded tab has no width.
     int last = -1;
     for (int i = 0; i < m_tabs->count(); ++i) {
-      if (m_tabs->isTabVisible(i)) {
+      if (m_tabs->isTabVisible(i) && m_tabs->tabRect(i).width() > 0) {
         last = i;
       }
     }
     if (last >= 0) {
-      const int end = m_tabs->mapTo(window(), QPoint(m_tabs->tabRect(last).right() + 1, 0)).x();
+      const auto* folding = dynamic_cast<const FoldingTabBar*>(m_tabs);
+      const QToolButton* more = folding != nullptr ? folding->moreButton() : nullptr;
+      const int right = more != nullptr && more->isVisible() ? more->geometry().right() + 1
+                                                             : m_tabs->tabRect(last).right() + 1;
+      const int end = m_tabs->mapTo(window(), QPoint(right, 0)).x();
       const int plus = m_tabsButton->mapTo(window(), QPoint(0, 0)).x();
       lines << QStringLiteral("Ribbon tabs gap %1: last tab ends at x %2, + starts at x %3")
                    .arg(workspace())
@@ -6886,6 +7376,22 @@ QStringList Ribbon::layoutLines() const {
     const QPoint arrow = button->mapTo(window(), QPoint(button->width() - kSplitArrowWidth / 2 - 1, y));
     lines << QStringLiteral("Ribbon split %1 at %2,%3").arg(it.key()).arg(direct.x()).arg(direct.y());
     lines << QStringLiteral("Ribbon split %1 arrow at %2,%3").arg(it.key()).arg(arrow.x()).arg(arrow.y());
+  }
+  // The shown page's submenus without a split button (mitcad#1991), for
+  // their right-click (mitcad#6257): "Ribbon menu button
+  // SKETCH/CREATE/Lines at x,y".
+  if (const QWidget* page = m_pages->currentWidget()) {
+    const QString prefix = QStringLiteral("ribbonMenuButton_");
+    for (const QToolButton* button : page->findChildren<QToolButton*>()) {
+      if (!button->isVisible() || !button->objectName().startsWith(prefix)) {
+        continue;
+      }
+      const QPoint center = button->mapTo(window(), button->rect().center());
+      lines << QStringLiteral("Ribbon menu button %1 at %2,%3")
+                   .arg(button->objectName().mid(prefix.size()))
+                   .arg(center.x())
+                   .arg(center.y());
+    }
   }
   // The shown page's pinned commands' buttons (mitcad#1001), in their own
   // groups (mitcad#1084): "Ribbon pinned SOLID/CREATE/solid.sweep at x,y".
@@ -6986,8 +7492,11 @@ QString Ribbon::workspaceOfName(const QString& name) {
 }
 
 QStringList Ribbon::guideTabs() {
-  return {kStart,     kSolid,   kSurface, kMesh,   kSheetParts, kAssembly, kBuild,    kMakePrint,
-          kMakeLaser, kMakeCnc, kManage,  kSketch, kDrawing,    kCutSheet, kDrafting, kRender};
+  return {kStart,        kSolid,       kSurface,    kMesh,        kSheetParts, kAssembly,
+          kBuild,        kSimStatic,   kSimModal,   kSimBuckling, kSimThermal, kSimThermalStress,
+          kSimNonlinear, kSimFatigue,  kSimTopology, kSimPrintStrength, kSimAerodynamics, kSimPropeller,
+          kSimPump,      kSimAirflow,  kMakePrint,  kMakeLaser,   kMakeCnc,    kManage,
+          kSketch,       kDrawing,     kCutSheet,   kDrafting,    kSketchMode, kRender};
 }
 
 QString Ribbon::tabOfName(const QString& name) {
@@ -7055,13 +7564,27 @@ QRect Ribbon::tabGlobalRect(const QString& tab) const {
   if (!m_tabs->isVisible() || !m_tabs->isTabVisible(index)) {
     return QRect();
   }
-  // Docked's row too narrow for every tab (mitcad#2079): a tab folded
+  // A row too narrow for every tab (mitcad#2079): a tab folded
   // into the » is not in sight.
-  if (const auto* pills = dynamic_cast<const PillTabBar*>(m_tabs); pills != nullptr && pills->isFolded(index)) {
+  if (const auto* folding = dynamic_cast<const FoldingTabBar*>(m_tabs);
+      folding != nullptr && folding->isFolded(index)) {
     return QRect();
   }
   const QRect place = m_tabs->tabRect(index);
   return QRect(m_tabs->mapToGlobal(place.topLeft()), place.size());
+}
+
+bool Ribbon::isTabFolded(const QString& tab) const {
+  const auto* folding = dynamic_cast<const FoldingTabBar*>(m_tabs);
+  if (folding == nullptr || !folding->isVisible()) {
+    return false;
+  }
+  for (int i = 0; i < folding->count(); ++i) {
+    if (tabName(folding->tabData(i).toInt()) == tab) {
+      return folding->isTabVisible(i) && folding->isFolded(i);
+    }
+  }
+  return false;
 }
 
 QString subgroupDisplayName(const QString& subgroup) { return subgroupTitle(subgroup); }

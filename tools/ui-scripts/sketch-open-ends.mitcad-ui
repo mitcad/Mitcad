@@ -3,23 +3,31 @@
 # mitcad/Mitcad#1810) on sketch-open-ends.json (Sketch1: a slot whose upper
 # line ends at p7 (37, 5), 3 mm short of the right arc's end p4 (40, 5), and
 # two lines on their own):
-#   1. Sketch1 opens with Show Open Ends unchecked: no marks, no count.
+#   1. Sketch1 opens with Show Open Ends unchecked: no marks, no count
+#      (nothing saved yet at the first start; at the Docked layout's, left
+#      unchecked by the start before it).
 #   2. Checked: six open ends marked and "Open ends: 6" at the row's right.
 #   3. The line's end dragged onto the arc's (a snapped drag joins them):
 #      four, the slot's two marks gone.
 #   4. Undo: six again; Redo: four.
 #   5. Fit and a dark view background: the four marks drawn on it.
-#   6. Finished and edited again: unchecked, no marks; checked: four.
-#   7. Unchecked: no marks, the count hidden.
-# Run by tools/ui-sketch-open-ends-test.sh (Linux), in the Floating and the
-# Docked layout.
+#   6. Finished and edited again: still checked, four marks and their count
+#      (mitcad#6296, GitHub mitcad/Mitcad#1893).
+#   7. Unchecked: no marks, the count hidden; finished and edited again:
+#      still unchecked.
+#   8. Checked and left so for the next start.
+# Run by tools/ui-sketch-open-ends-test.sh (Linux),
+# tools/ui-macos-sketch-open-ends-test.sh (macOS) and
+# tools/ui-windows-sketch-open-ends-test.ps1 (Windows), in the Floating and
+# the Docked layout.
 expect-ever 'View area'
 wait-idle
 
-# 1. Unchecked as the edit starts.
+# 1. Unchecked: nothing saved, or saved so.
 mark
 dblclick-logged '^Timeline Sketch1 at '
 wait-log '^Editing sketch F1 \(Sketch1\)'
+wait-log '^Sketch Sketch1 opens with Show open ends off$'
 command view.fit
 wait-idle
 expect-widget-property paletteOpenEnds checked false
@@ -28,7 +36,7 @@ wait-log '^Sketch open ends drawn: none$' 10
 
 # 2. Checked: six marks and their count.
 mark
-button '^Show Open Ends$' paletteOpenEnds
+button '^Open Ends$' paletteOpenEnds
 wait-log '^Show Open Ends on, 6 open ends$'
 wait-log '^Sketch Palette open ends: Open ends: 6$'
 wait-log '^Sketch open ends drawn: 6 on a (light|dark) background$'
@@ -79,7 +87,33 @@ wait-idle
 expect-widget-property paletteOpenEndsCount text 'Open ends: 4'
 screenshot '${MITCAD_TEST_WORK}/sketch-open-ends-dark.png'
 
-# 6. A new edit starts unchecked.
+# 6. Finished and edited again: still checked, the marks drawn and counted
+# as the edit opens (mitcad#6296).
+mark
+command sketch.finish
+wait-log '^Sketch finished$'
+wait-idle
+expect-setting sketch/showOpenEnds true
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F1 \(Sketch1\)'
+wait-log '^Sketch Sketch1 opens with Show open ends on$'
+wait-log '^Sketch Palette open ends: Open ends: 4$'
+wait-log '^Sketch open ends drawn: 4 on a dark background$' 10
+wait-idle
+expect-widget-property paletteOpenEnds checked true
+expect-widget-property paletteOpenEndsCount visible true
+expect-widget-property paletteOpenEndsCount text 'Open ends: 4'
+
+# 7. Unchecked: no marks, no count, and so in the next edit too.
+mark
+button '^Open Ends$' paletteOpenEnds
+wait-log '^Show Open Ends off, 4 open ends$'
+wait-log '^Sketch Palette open ends: hidden$'
+wait-log '^Sketch open ends drawn: none$'
+wait-idle
+expect-widget-property paletteOpenEndsCount visible false
+expect-setting sketch/showOpenEnds false
 mark
 command sketch.finish
 wait-log '^Sketch finished$'
@@ -87,23 +121,20 @@ wait-idle
 mark
 dblclick-logged '^Timeline Sketch1 at '
 wait-log '^Editing sketch F1 \(Sketch1\)'
+wait-log '^Sketch Sketch1 opens with Show open ends off$'
+wait-log '^Sketch open ends drawn: none$' 10
 wait-idle
 expect-widget-property paletteOpenEnds checked false
 expect-widget-property paletteOpenEndsCount visible false
-mark
-button '^Show Open Ends$' paletteOpenEnds
-wait-log '^Show Open Ends on, 4 open ends$'
-wait-log '^Sketch Palette open ends: Open ends: 4$'
-wait-idle
 
-# 7. Unchecked: no marks, no count.
+# 8. Checked and left so, which the next start reads
+# (sketch-open-ends-small-window.mitcad-ui).
 mark
-button '^Show Open Ends$' paletteOpenEnds
-wait-log '^Show Open Ends off, 4 open ends$'
-wait-log '^Sketch Palette open ends: hidden$'
-wait-log '^Sketch open ends drawn: none$'
+button '^Open Ends$' paletteOpenEnds
+wait-log '^Show Open Ends on, 4 open ends$'
 wait-idle
-expect-widget-property paletteOpenEndsCount visible false
+expect-setting sketch/showOpenEnds true
+mark
 command sketch.finish
 wait-log '^Sketch finished$'
 wait-idle

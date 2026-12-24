@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 pub(super) const COMMANDS: &[&str] = &["drafting_snap_settings"];
 
 /// The object snaps, as the API names them.
-const SNAP_KINDS: [&str; 13] = [
+const SNAP_KINDS: [&str; 14] = [
     "endpoint",
     "midpoint",
     "center",
@@ -25,6 +25,7 @@ const SNAP_KINDS: [&str; 13] = [
     "tangent",
     "nearest",
     "parallel",
+    "origin",
 ];
 
 /// The schema of a command of this family, None for another.

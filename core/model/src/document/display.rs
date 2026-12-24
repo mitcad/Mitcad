@@ -79,6 +79,42 @@ pub struct DisplayState {
     /// None in designs saved before.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub scoped: BTreeMap<String, HiddenKinds>,
+    /// The occurrences whose Origin folder's eye draws their component's
+    /// origin where they place it, whatever component is active
+    /// (mitcad#6001, `occurrence_origins.rs`), by their paths from the root
+    /// (`O1/O4`). None in designs saved before.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub occurrence_origins: BTreeSet<String>,
+}
+
+impl DisplayState {
+    /// What is kept of the body `old` is that of `new`, which took its place
+    /// in its component (Convert to Features, mitcad#6325): its place in the
+    /// isolation and its row's Selectable, in each occurrence.
+    pub(super) fn replace_body(&mut self, old: BodyUid, new: BodyUid) {
+        let mut replaced = false;
+        for item in &mut self.isolated {
+            if item.body == Some(old) {
+                item.body = Some(new);
+                replaced = true;
+            }
+        }
+        if replaced {
+            // In the order Isolate keeps them.
+            self.isolated.sort();
+        }
+        if self.unselectable.iter().any(|item| item.body == Some(old)) {
+            self.unselectable = std::mem::take(&mut self.unselectable)
+                .into_iter()
+                .map(|mut item| {
+                    if item.body == Some(old) {
+                        item.body = Some(new);
+                    }
+                    item
+                })
+                .collect();
+        }
+    }
 }
 
 /// A component's Browser folder with an eye of its own (mitcad#1771): its

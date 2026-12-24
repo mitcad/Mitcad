@@ -28,7 +28,7 @@
 #   9. Body1 revealed, then Shaded with Visible Edges Only again: the reveal
 #      ends with the style.
 #  10. The look with other colors (mitcad#5425): the style again, a light
-#      Hover color (#ffc8ff) chosen in Preferences › Display, Body1
+#      Hover color (#ffc8ff) chosen in Preferences › Appearance, Body1
 #      revealed (4-light-hover.png); the dark background, Body1 revealed
 #      (5-dark-light-hover.png); the default Hover color again, Body1
 #      revealed on the dark background (6-dark.png). The background, the
@@ -155,7 +155,7 @@ wait-log '^Visual style Shaded with Hidden Edges on Hover$' 20
 expect-setting view/style 7
 wait-idle
 mark
-command tools.preferences.display
+command tools.preferences.appearance
 focus-dialog '^(Preferences|Settings)$'
 focus-widget hoverColor
 key space
@@ -194,7 +194,7 @@ view-pointer move 50 50 none
 wait-log '^View hover reveal: hidden$' 20
 wait-idle
 mark
-command tools.preferences.display
+command tools.preferences.appearance
 focus-dialog '^(Preferences|Settings)$'
 focus-widget hoverColor
 key space

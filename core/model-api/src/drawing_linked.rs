@@ -270,6 +270,7 @@ fn draw_in_source<K: Kernel>(
         drawing: drawing.name.clone(),
         kind: view.kind.key().to_owned(),
         label: sheet.label(view.id),
+        model_space: view.model_space_number,
         sheet: si,
         scale,
         scale_notation,
@@ -400,6 +401,12 @@ pub(super) fn linked_view_json<K: Kernel>(
             value["source_kind"] = json!(d.kind);
             value["source_label"] = json!(d.label);
             value["source_sheet"] = json!(d.sheet);
+            // Its view a model space view (mitcad#5591): its Source line
+            // names it Model Space View with its number there (mitcad#6105).
+            if let Some(number) = d.model_space {
+                value["source_model_space"] = json!(true);
+                value["source_model_space_number"] = json!(number);
+            }
             if !d.warnings.is_empty() {
                 value["warnings"] = json!(d.warnings);
             }
@@ -669,8 +676,15 @@ fn drawing_json(d: &SourceDrawing) -> Value {
         .views
         .iter()
         .map(|v| {
-            json!({"view": v.id, "type": v.kind, "sheet": v.sheet, "sheet_name": v.sheet_name,
-                   "label": v.label})
+            let mut value = json!({"view": v.id, "type": v.kind, "sheet": v.sheet,
+                                   "sheet_name": v.sheet_name, "label": v.label});
+            // A model space view (mitcad#5591), named Model Space View with
+            // its number (mitcad#6105).
+            if let Some(number) = v.model_space {
+                value["model_space"] = json!(true);
+                value["model_space_number"] = json!(number);
+            }
+            value
         })
         .collect();
     json!({"drawing": d.uid, "name": d.name, "component_name": d.component, "sheets": d.sheets,
@@ -767,6 +781,7 @@ mod tests {
             drawing: "Drawing1".to_owned(),
             kind: "base".to_owned(),
             label: None,
+            model_space: None,
             sheet: 0,
             scale: 1.0,
             scale_notation: None,

@@ -48,6 +48,7 @@
 #include <Geom_ConicalSurface.hxx>
 #include <Geom_CylindricalSurface.hxx>
 #include <Geom_Ellipse.hxx>
+#include <Geom_Line.hxx>
 #include <Geom_Plane.hxx>
 #include <Geom_ElementarySurface.hxx>
 #include <Geom_RectangularTrimmedSurface.hxx>
@@ -226,8 +227,22 @@ occ::handle<Geom2d_Curve> line_on(const occ::handle<Geom_Curve>& curve, double f
 // from that copy towards the other one, which lies a period away (a ring,
 // canonical_walked, mitcad#4927). None where its pcurves or the projection
 // are missing.
+std::optional<gp_Pnt2d> seam_side_uv(const TopoDS_Edge& edge, const TopoDS_Face& face,
+                                     const occ::handle<Geom_Surface>& surface);
+
 std::optional<double> seam_side(const TopoDS_Edge& edge, const TopoDS_Face& face,
                                 const occ::handle<Geom_Surface>& surface) {
+  const std::optional<gp_Pnt2d> side = seam_side_uv(edge, face, surface);
+  if (!side) {
+    return std::nullopt;
+  }
+  return side->X();
+}
+
+// The parameters (u, v) on `surface` of that point (seam_side): for a tube's
+// seam (mitcad#5958), which may run along either parameter.
+std::optional<gp_Pnt2d> seam_side_uv(const TopoDS_Edge& edge, const TopoDS_Face& face,
+                                     const occ::handle<Geom_Surface>& surface) {
   double first = 0.0;
   double last = 0.0;
   const occ::handle<Geom2d_Curve> own = BRep_Tool::CurveOnSurface(edge, face, first, last);
@@ -252,7 +267,7 @@ std::optional<double> seam_side(const TopoDS_Edge& edge, const TopoDS_Face& face
   double u = 0.0;
   double v = 0.0;
   projection.LowerDistanceParameters(u, v);
-  return u;
+  return gp_Pnt2d(u, v);
 }
 
 // The pcurve of `curve` (global coordinates, from `first` to `last`) on
@@ -305,6 +320,13 @@ public:
     // the seam's two pcurves lies on the side of the period where the face
     // lies next to it (seam_side).
     bool ring = false;
+    // (mitcad#5958) A tube's side (exact_surfaces' Around): closed on its
+    // one seam round the surface's u or v, `window` that parameter on the
+    // seam. Each of the seam's two pcurves lies on the side of the period
+    // where the face lies next to it (seam_side_uv), the face's other
+    // pcurves in the period from `window` on.
+    Around around = Around::None;
+    double window = 0.0;
   };
   struct Edge {
     occ::handle<Geom_Curve> curve; // in global coordinates
@@ -316,6 +338,11 @@ public:
     bool seam_line = false;
     double v0 = 0.0;
     double dv = 1.0;
+    // (mitcad#5958) A tube's seam on the iso line of its face's new surface
+    // through it (tube_seam): u = `iso` (the face Around U), the surface's v
+    // then v0 + dv * t, or v = `iso` (Around V), its u then v0 + dv * t.
+    bool iso_seam = false;
+    double iso = 0.0;
   };
   ShapeData<Face> faces;
   ShapeData<Edge> edges;
@@ -383,6 +410,13 @@ public:
       // where the face lies beside it.)
       C = new Geom2d_Line(gp_Pnt2d(0.0, edge->v0), gp_Dir2d(0.0, edge->dv));
     }
+    if (face != nullptr && edge != nullptr && edge->iso_seam && face->around != Around::None &&
+        BRep_Tool::IsClosed(E, F)) {
+      // (mitcad#5958) Exactly the iso line; the period below puts each copy
+      // where the face lies beside it.
+      C = face->around == Around::U ? new Geom2d_Line(gp_Pnt2d(edge->iso, edge->v0), gp_Dir2d(0.0, edge->dv))
+                                    : new Geom2d_Line(gp_Pnt2d(edge->v0, edge->iso), gp_Dir2d(edge->dv, 0.0));
+    }
     if (C.IsNull() && face != nullptr && lines > 0.0) {
       C = line_on(curve, first, last, surface, lines, tolerance);
     }
@@ -409,6 +443,27 @@ public:
           return false;
         }
         reference.SetX(*side);
+      }
+      if (face->around != Around::None) {
+        // (mitcad#5958) A tube's pcurves in the period from its seam on:
+        // each copy of the seam where the face lies beside it, the others
+        // half a period on.
+        const bool in_u = face->around == Around::U;
+        const double period = in_u ? surface->UPeriod() : surface->VPeriod();
+        double at = face->window + 0.5 * period;
+        if (BRep_Tool::IsClosed(E, F)) {
+          const std::optional<gp_Pnt2d> side = seam_side_uv(E, F, surface);
+          if (!side) {
+            return false;
+          }
+          const double off = (in_u ? side->X() : side->Y()) - face->window;
+          at = face->window + off - std::floor(off / period) * period;
+        }
+        if (in_u) {
+          reference.SetX(at);
+        } else {
+          reference.SetY(at);
+        }
       }
     } else {
       double f = 0.0;
@@ -807,12 +862,9 @@ std::optional<Canonical::Face> analytic_face(const TopoDS_Face& face, double exa
   if (surface->IsKind(STANDARD_TYPE(Geom_RectangularTrimmedSurface))) {
     surface = occ::down_cast<Geom_RectangularTrimmedSurface>(surface)->BasisSurface();
   }
-  if (!spline_surface(surface)) {
-    return std::nullopt;
-  }
-  GeomConvert_SurfToAnaSurf convert(surface);
-  occ::handle<Geom_Surface> analytic = convert.ConvertToAnalytical(exact);
-  if (analytic.IsNull() || !analytic->IsKind(STANDARD_TYPE(Geom_ElementarySurface)) || convert.Gap() > exact) {
+  // (Shared with surface_type.cpp, mitcad#5960.)
+  const occ::handle<Geom_Surface> analytic = spline_analytic(surface, exact);
+  if (analytic.IsNull()) {
     return std::nullopt;
   }
   std::optional<Canonical::Face> out = placed(face, surface, analytic, exact, seam_away);
@@ -1464,6 +1516,33 @@ std::optional<Canonical::Edge> analytic_edge(const TopoDS_Edge& edge, double exa
       gap = to_circle.Gap();
     }
   }
+  // (mitcad#5958) OCCT takes a circle or an ellipse where it lies nearer
+  // than the line, also one that is all but straight: a side's edge swept
+  // along a line, straight within a few micrometres, became a circle of
+  // radius 7.9e6 mm, its ends then placed millions of mm from its vertices
+  // (the circle's parameters lose their precision at that radius). A conic
+  // wider than a thousand times the edge's chord where a line lies within
+  // `exact` is taken as that line.
+  if (done && !analytic.IsNull() && gap <= exact &&
+      (analytic->IsKind(STANDARD_TYPE(Geom_Circle)) || analytic->IsKind(STANDARD_TYPE(Geom_Ellipse)))) {
+    constexpr double kFlat = 1000.0;
+    const occ::handle<Geom_Ellipse> ellipse = occ::down_cast<Geom_Ellipse>(analytic);
+    const double radius = !ellipse.IsNull() ? ellipse->MajorRadius() : occ::down_cast<Geom_Circle>(analytic)->Radius();
+    const double chord = curve->Value(first).Distance(curve->Value(last));
+    if (radius > kFlat * chord) {
+      GeomConvert_CurveToAnaCurve to_line(curve);
+      to_line.SetConvType(GeomConvert_Target);
+      to_line.SetTarget(GeomAbs_Line);
+      occ::handle<Geom_Curve> line;
+      Canonical::Edge on_line;
+      if (to_line.ConvertToAnalytical(exact, line, first, last, on_line.first, on_line.last) && !line.IsNull() &&
+          line->IsKind(STANDARD_TYPE(Geom_Line)) && to_line.Gap() <= exact) {
+        analytic = line;
+        out = on_line;
+        gap = to_line.Gap();
+      }
+    }
+  }
   if (!done || analytic.IsNull() || gap > exact || spline_curve(analytic) || !(out.first < out.last)) {
     return std::nullopt;
   }
@@ -1716,6 +1795,96 @@ std::optional<Canonical::Edge> ring_seam(const TopoDS_Edge& seam, const occ::han
   // on a circle, -t on a line.)
   out.v0 = reversed ? iso->ReversedParameter(0.0) : 0.0;
   out.dv = reversed ? -1.0 : 1.0;
+  return out;
+}
+
+// (mitcad#5958) The seam `seam` of a tube's side (a face closed round its
+// new surface's u or v on that one seam, exact_surfaces' Around) on the
+// surface's iso line through it, u = `iso` (`around` U: a line along a
+// cylinder or an extrusion) or v = `iso` (V: a circle round a torus' or a
+// revolution's axis), from where its first vertex lies on it to where its
+// last does, running the edge's way. Its pcurves are then that line exactly
+// on either side of the period, as a ring's seam's (ring_seam): projected,
+// the points of the swept seam, up to the sweep's tolerance off the line,
+// could come out on either side of the surface's own seam. None where the
+// edge's middle or a vertex lies farther than ten times `exact` (and the
+// vertex's tolerance) from the line, the edge is closed, or the line's
+// points are not the surface's along the iso line at the parameters the
+// pcurve gives them.
+std::optional<Canonical::Edge> tube_seam(const TopoDS_Edge& seam, const occ::handle<Geom_Surface>& surface,
+                                         Around around, double iso, double exact) {
+  const TopoDS_Edge forward = TopoDS::Edge(seam.Oriented(TopAbs_FORWARD));
+  TopoDS_Vertex start;
+  TopoDS_Vertex end;
+  TopExp::Vertices(forward, start, end);
+  if (around == Around::None || start.IsNull() || end.IsNull() || start.IsSame(end)) {
+    return std::nullopt;
+  }
+  double first = 0.0;
+  double last = 0.0;
+  TopLoc_Location location;
+  occ::handle<Geom_Curve> old = BRep_Tool::Curve(forward, location, first, last);
+  if (old.IsNull() || !(first < last)) {
+    return std::nullopt;
+  }
+  if (!location.IsIdentity()) {
+    old = occ::down_cast<Geom_Curve>(old->Transformed(location.Transformation()));
+  }
+  const bool in_u = around == Around::U;
+  const occ::handle<Geom_Curve> iso_line = in_u ? surface->UIso(iso) : surface->VIso(iso);
+  if (iso_line.IsNull()) {
+    return std::nullopt;
+  }
+  // Which way the edge runs along the line: its tangent at its middle.
+  gp_Pnt middle;
+  gp_Vec along;
+  old->D1(0.5 * (first + last), middle, along);
+  double at = 0.0;
+  double off = 0.0;
+  if (!nearest_on(iso_line, middle, at, off) || off > 10.0 * exact) {
+    return std::nullopt;
+  }
+  gp_Pnt on;
+  gp_Vec tangent;
+  iso_line->D1(at, on, tangent);
+  const bool reversed = along.Dot(tangent) < 0.0;
+  const occ::handle<Geom_Curve> line = reversed ? iso_line->Reversed() : iso_line;
+  Canonical::Edge out;
+  for (const auto& end_of : {std::make_pair(start, &out.first), std::make_pair(end, &out.last)}) {
+    double distance = 0.0;
+    if (!nearest_on(line, BRep_Tool::Pnt(end_of.first), *end_of.second, distance) ||
+        distance > 10.0 * exact + BRep_Tool::Tolerance(end_of.first)) {
+      return std::nullopt;
+    }
+  }
+  if (line->IsPeriodic() && out.last <= out.first) {
+    out.last += line->Period();
+  }
+  if (!(out.first < out.last)) {
+    return std::nullopt;
+  }
+  // The line's middle lies on the edge.
+  GeomAPI_ProjectPointOnCurve back(line->Value(0.5 * (out.first + out.last)), old, first, last);
+  if (back.NbPoints() == 0 || back.LowerDistance() > 10.0 * exact + BRep_Tool::Tolerance(forward)) {
+    return std::nullopt;
+  }
+  out.curve = line;
+  out.iso_seam = true;
+  out.iso = iso;
+  // (The reversed line's parameter t is the iso line's c - t: 2 pi - t on a
+  // circle, -t on a line.)
+  out.v0 = reversed ? iso_line->ReversedParameter(0.0) : 0.0;
+  out.dv = reversed ? -1.0 : 1.0;
+  // The surface's points at the pcurve's parameters are the line's.
+  constexpr int kChecks = 8;
+  for (int k = 0; k <= kChecks; ++k) {
+    const double t = out.first + (out.last - out.first) * k / kChecks;
+    const double running = out.v0 + out.dv * t;
+    const gp_Pnt point = in_u ? surface->Value(iso, running) : surface->Value(running, iso);
+    if (point.Distance(line->Value(t)) > kExact) {
+      return std::nullopt;
+    }
+  }
   return out;
 }
 
@@ -2000,6 +2169,21 @@ ShapePtr modified(const Shape& result, const occ::handle<Canonical>& modificatio
       continue;
     }
     if (std::optional<Canonical::Edge> on_seam = ring_seam(seam, converted_surface(face, *analytic), analytic->exact)) {
+      modification->edges.Bind(seam, *on_seam);
+    }
+  }
+  // (mitcad#5958) A tube's seam on its new surface's iso line through it.
+  for (const int i : changed) {
+    const TopoDS_Face& face = result.face(i);
+    const Canonical::Face* analytic = modification->faces.Seek(face);
+    TopoDS_Edge seam;
+    if (analytic == nullptr || analytic->around == Around::None || seams_of(face, seam) != 1 ||
+        modification->edges.IsBound(seam)) {
+      continue;
+    }
+    if (std::optional<Canonical::Edge> on_seam =
+            tube_seam(seam, converted_surface(face, *analytic), analytic->around, analytic->window,
+                      std::max(analytic->exact, kExact))) {
       modification->edges.Bind(seam, *on_seam);
     }
   }
@@ -3145,7 +3329,15 @@ ShapePtr canonical_walked(const Shape& input, const Shape& result) {
   }
 }
 
-ShapePtr exact_surfaces(const Shape& result, const std::vector<ExactSurface>& faces, double exact) {
+ShapePtr exact_surfaces(const Shape& result, const std::vector<ExactSurface>& faces, double exact,
+                        std::string* refused) {
+  // (mitcad#5958) What failed, for the caller's trace.
+  const auto refuse = [&](const std::string& why) -> ShapePtr {
+    if (refused != nullptr) {
+      *refused = why;
+    }
+    return nullptr;
+  };
   try {
     OCC_CATCH_SIGNALS
     const occ::handle<Canonical> modification = new Canonical();
@@ -3154,18 +3346,19 @@ ShapePtr exact_surfaces(const Shape& result, const std::vector<ExactSurface>& fa
     for (const ExactSurface& given : faces) {
       if (given.face < 0 || given.face >= result.face_count() || given.surface.IsNull() ||
           std::find(changed.begin(), changed.end(), given.face) != changed.end()) {
-        return nullptr;
+        return refuse("a face given is not one of the body's, or given twice");
       }
       const TopoDS_Face& face = result.face(given.face);
-      for (TopExp_Explorer edges(face, TopAbs_EDGE); edges.More(); edges.Next()) {
-        if (BRep_Tool::IsClosed(TopoDS::Edge(edges.Current()), face)) {
-          return nullptr;
-        }
+      const std::string names = trace_names(result.face_names(given.face));
+      // (mitcad#5958) A tube's side on its one seam; any other face on none.
+      TopoDS_Edge seam;
+      if (seams_of(face, seam) != (given.around == Around::None ? 0 : 1)) {
+        return refuse(names + " closes on another number of seams than given");
       }
       TopLoc_Location location;
       occ::handle<Geom_Surface> surface = BRep_Tool::Surface(face, location);
       if (surface.IsNull()) {
-        return nullptr;
+        return refuse(names + " has no surface");
       }
       if (surface->IsKind(STANDARD_TYPE(Geom_RectangularTrimmedSurface))) {
         surface = occ::down_cast<Geom_RectangularTrimmedSurface>(surface)->BasisSurface();
@@ -3175,7 +3368,7 @@ ShapePtr exact_surfaces(const Shape& result, const std::vector<ExactSurface>& fa
       const occ::handle<Geom_Surface> exact_surface =
           occ::down_cast<Geom_Surface>(given.surface->Transformed(location.Transformation().Inverted()));
       if (exact_surface.IsNull()) {
-        return nullptr;
+        return refuse(names + ": its surface could not be moved into the face's frame");
       }
       // The face's own surface lies on the given one, over the face.
       double u0 = 0.0;
@@ -3189,24 +3382,50 @@ ShapePtr exact_surfaces(const Shape& result, const std::vector<ExactSurface>& fa
           const gp_Pnt point = surface->Value(u0 + (u1 - u0) * i / kGrid, v0 + (v1 - v0) * j / kGrid);
           GeomAPI_ProjectPointOnSurf projection(point, exact_surface);
           if (projection.NbPoints() == 0 || projection.LowerDistance() > exact) {
-            return nullptr;
+            char text[128];
+            std::snprintf(text, sizeof(text), " lies %.3g off its given surface (%.3g allowed)",
+                          projection.NbPoints() == 0 ? -1.0 : projection.LowerDistance(), exact);
+            return refuse(names + text);
           }
         }
       }
-      std::optional<Canonical::Face> on = placed(face, surface, exact_surface, exact, true);
+      // (A tube's side covers the whole period: the surface keeps its seam.)
+      std::optional<Canonical::Face> on = placed(face, surface, exact_surface, exact, given.around == Around::None);
       if (!on) {
-        return nullptr;
+        return refuse(names + " could not be placed on its given surface (its middle off it, or no room for the "
+                              "surface's seam)");
       }
       on->exact = exact;
+      if (given.around != Around::None) {
+        // (mitcad#5958) The period starts at the seam: its middle's
+        // parameter round the tube on the new surface.
+        const bool in_u = given.around == Around::U;
+        if (!(in_u ? on->surface->IsUPeriodic() : on->surface->IsVPeriodic())) {
+          return refuse(names + ": its surface does not repeat round the tube");
+        }
+        const BRepAdaptor_Curve along(seam);
+        gp_Pnt middle = along.Value(0.5 * (along.FirstParameter() + along.LastParameter()));
+        middle.Transform(location.Transformation().Inverted());
+        GeomAPI_ProjectPointOnSurf projection(middle, on->surface);
+        if (projection.NbPoints() == 0 || projection.LowerDistance() > 10.0 * exact) {
+          return refuse(names + ": its seam lies off its surface");
+        }
+        double u = 0.0;
+        double v = 0.0;
+        projection.LowerDistanceParameters(u, v);
+        on->around = given.around;
+        on->window = in_u ? u : v;
+      }
       modification->faces.Bind(face, *on);
       changed.push_back(given.face);
     }
     if (changed.empty()) {
-      return nullptr;
+      return refuse("no face given");
     }
-    return modified(result, modification, changed, exact);
-  } catch (const Standard_Failure&) {
-    return nullptr;
+    return modified(result, modification, changed, exact, refused);
+  } catch (const Standard_Failure& failure) {
+    const char* message = failure.what();
+    return refuse(std::string("the geometry kernel failed (") + (message != nullptr ? message : "") + ")");
   }
 }
 
@@ -3541,6 +3760,18 @@ ShapePtr spindle_revolutions(const Shape& shape) {
   } catch (const Standard_Failure&) {
     return nullptr;
   }
+}
+
+occ::handle<Geom_Surface> spline_analytic(const occ::handle<Geom_Surface>& surface, double exact) {
+  if (surface.IsNull() || !spline_surface(surface)) {
+    return {};
+  }
+  GeomConvert_SurfToAnaSurf convert(surface);
+  occ::handle<Geom_Surface> analytic = convert.ConvertToAnalytical(exact);
+  if (analytic.IsNull() || !analytic->IsKind(STANDARD_TYPE(Geom_ElementarySurface)) || convert.Gap() > exact) {
+    return {};
+  }
+  return analytic;
 }
 
 } // namespace mitcad::geometry::detail

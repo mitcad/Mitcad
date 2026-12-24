@@ -18,9 +18,9 @@
 // process (mitcad#2874: a hang inside the graphics driver), every thread's
 // stack and state, beside the session log as hang-<time>-<pid>.dmp, and
 // logs "Hang dump written: <path>"; once per session, on a thread of its
-// own, not in the teardown, not without a session log, not with
-// MITCAD_HANG_DUMP=0. The session log keeps the newest ones as it keeps
-// crash dumps (SessionLog::prune).
+// own, after the recovery copies, not in the teardown, not without a
+// session log, not with MITCAD_HANG_DUMP=0. The session log keeps the
+// newest ones as it keeps crash dumps (SessionLog::prune).
 // The dump is written by a thread started with the watchdog (mitcad#5587:
 // a thread started only once the UI thread hangs inside a graphics driver
 // may never run, and the reported session logged nothing about its dump in
@@ -29,12 +29,20 @@
 // "Hang dump not finished after N s: <why>" (its thread never started
 // writing, or Windows' MiniDumpWriteDump has not returned).
 //
+// The first thing at a hang is the recovery copies (mitcad#5863,
+// setRecoveryWriter): every changed design's last finished state, written by
+// a thread of its own started with the watchdog, on every platform. The
+// dump and the message box below wait for them, at most 10 s ("Recovery
+// copies not finished after N s").
+//
 // A graphics failure the 3D view cannot recover from (noteGraphicsLost,
 // mitcad#5587) is told in the window's message band; where the UI thread
-// does not answer after it (the window then cannot be drawn), the first
-// hang's line is followed on Windows by the same words in a system message
-// box, shown by a thread of its own (once per session, "Graphics failure
-// told in a system message box: the window does not answer").
+// does not answer after it (the window then cannot be drawn), a system
+// message box says it on Windows (graphicsLostText), shown by a thread of
+// its own, once per session, logged "Graphics failure told in a system
+// message box, as the window does not answer: <its words>". It names the
+// recovery copies only when they are there. Other systems have no such box:
+// "Graphics failure not told, as the window does not answer: <the words>".
 //
 // The threshold: MITCAD_HANG_WATCHDOG_MS (milliseconds; 0 turns it off),
 // else 5000 ms; off by default under the UI tests (MITCAD_TEST_INPUT,
@@ -54,7 +62,9 @@
 // rest of the run (main's LogScope) and stops just before the session
 // log's clean end.
 
+#include <atomic>
 #include <condition_variable>
+#include <functional>
 #include <memory>
 #include <mutex>
 
@@ -67,8 +77,8 @@ class QTimer;
 
 namespace mitcad {
 
-// A thread started with the watchdog that waits for one errand (Windows,
-// HangWatchdog.cpp).
+// A thread started with the watchdog that waits for one errand
+// (HangWatchdog.cpp).
 class HangStandby;
 
 class HangWatchdog : public QObject {
@@ -120,10 +130,16 @@ public:
   private:
     QString m_outer;
   };
-  // The 3D view lost its graphics until MitCad restarts (mitcad#5587): the
-  // message the user was shown, said again in a system message box where
-  // the UI thread hangs after it (Windows). Any thread.
-  static void noteGraphicsLost(const QString& message);
+  // The 3D view lost its graphics until MitCad restarts (mitcad#5587): a
+  // hang after it is told in a system message box (Windows). Any thread.
+  static void noteGraphicsLost();
+  // The box's words; `copies`: every changed design has its recovery copy.
+  static QString graphicsLostText(bool copies);
+
+  // What writes the recovery copies at a hang (mitcad#5863), on a thread of
+  // the watchdog's: true when every changed design has its copy, and there
+  // is one. It must not wait for the UI thread.
+  void setRecoveryWriter(std::function<bool()> write);
 
 private:
   void beat();
@@ -131,6 +147,10 @@ private:
   // Under m_mutex, in the teardown: the step's warning when it is over its
   // limit ("" none).
   QString checkStep();
+  // Under m_mutex: a hang's recovery copies asked for; and what waits for
+  // them (the dump, the message box) once they are done or late.
+  void writeCopies();
+  void afterCopies();
 
   int m_threshold = 0;
   QTimer* m_timer = nullptr;
@@ -145,8 +165,15 @@ private:
   qint64 m_dumpAskedAt = 0;  // steady ms of that
   bool m_dumpLateTold = false; // "Hang dump not finished" logged
   bool m_lostTold = false;   // the graphics failure's message box shown
-  // Started with the watchdog on Windows (mitcad#5587): the dump's thread
-  // and the message box's.
+  std::function<bool()> m_writeCopies;
+  // The recovery copies of the last hang (a CopiesState), shared with the
+  // thread that writes them, and since when; m_afterCopies: something waits.
+  std::shared_ptr<std::atomic<int>> m_copies;
+  qint64 m_copiesAskedAt = 0;
+  bool m_afterCopies = false;
+  // Started with the watchdog: the recovery copies' thread (mitcad#5863),
+  // and on Windows (mitcad#5587) the dump's and the message box's.
+  std::shared_ptr<HangStandby> m_recoveryStandby;
   std::shared_ptr<HangStandby> m_dumpStandby;
   std::shared_ptr<HangStandby> m_noticeStandby;
   bool m_stopping = false;

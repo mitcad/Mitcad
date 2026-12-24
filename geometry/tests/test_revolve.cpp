@@ -89,7 +89,7 @@ void test_axes() {
   across.regions = {rectangle(1, -5, 0, 10, 30)};
   CHECK(near(volume(*revolve(across)), kPi * 25 * 30 / 2, 1e-5));
   across.angle1 = kPi;
-  CHECK(throws_with([&] { revolve(across); }, "crosses the revolve axis"));
+  CHECK(throws_with([&] { revolve(across); }, "a profile reaches 5\xC2\xA0mm past the revolve axis"));
   across.axis = gp_Ax1(gp_Pnt(0, 10, 0), gp_Dir(0, 0, 1));
   CHECK(throws_with([&] { revolve(across); }, "passes through profile"));
   // Square to the sketch plane beside the profile (mitcad#5352): the turn
@@ -236,6 +236,55 @@ void test_side_along_two_lines() {
   CHECK(full->find_faces(first) == full->find_faces(second));
 }
 
+// A profile across the axis up to an object (mitcad#5888): the rectangle
+// (-5, 0)-(5, 30) about the Y axis (turning from +x towards -z) up to the
+// YZ plane, which goes through the axis: each half is parted at the axis
+// and reaches the plane after a quarter turn, on its own side, so the
+// result is the quarter turn of both halves, half the cylinder of radius
+// 5. Up to a plate whose side lies on the ray at 200 degrees from +x: the
+// half at x < 0 reaches it after 20 degrees, the half at x > 0 only after
+// 200, where the halves would overlap: refused, naming the overhang. A
+// full turn and a half turn are refused as before.
+void test_across_the_axis_to_object() {
+  RevolveSpec across = tube(0);
+  across.regions = {rectangle(1, -5, 0, 10, 30)};
+  Target plane;
+  plane.plane = gp_Pln(gp_Pnt(0, 0, 0), gp_Dir(1, 0, 0));
+  across.target = plane;
+  const ShapePtr half = revolve(across);
+  CHECK(near(volume(*half), kPi * 25 * 30 / 2, 1e-5));
+  CHECK(!half->find_faces(start_cap("F3", 1)).empty() && !half->find_faces(end_cap("F3", 1)).empty());
+  const BoundingBox box = bounding_box(*half);
+  CHECK(near(box.min.X(), -5, 1e-5) && near(box.max.X(), 5, 1e-5) && near(box.min.Z(), -5, 1e-5) &&
+        near(box.max.Z(), 5, 1e-5));
+
+  // The plate x in [0, 20], z in [-1, 0] turned 200 degrees about +Y.
+  const double a = 200.0 * kPi / 180.0;
+  Affine turn;
+  turn.linear = {{{std::cos(a), 0.0, std::sin(a)}, {0.0, 1.0, 0.0}, {-std::sin(a), 0.0, std::cos(a)}}};
+  const ShapePtr plate = move_shape(*extrude("F9", {rectangle(1, 0, -5, 20, 40)}, -1, 0), turn);
+  Target body;
+  body.kind = Target::Kind::Body;
+  body.body = plate;
+  across.target = body;
+  CHECK(throws_with([&] { revolve(across); },
+                    "a profile reaches 5\xC2\xA0mm past the revolve axis, and the turn up to the object is half a turn"));
+
+  across.target.reset();
+  across.angle1 = 2 * kPi;
+  CHECK(throws_with([&] { revolve(across); }, "a profile reaches 5\xC2\xA0mm past the revolve axis"));
+  across.angle1 = 1.5 * kPi;
+  CHECK(throws_with([&] { revolve(across); }, "it can only turn less than half a turn"));
+
+  // An overhang below 0.005 mm: two digits, as decimals (mitcad#6110).
+  across.angle1 = kPi;
+  across.regions = {rectangle(1, -0.00001, 0, 10, 30)};
+  CHECK(throws_with([&] { revolve(across); },
+                    "a profile reaches 0.00001\xC2\xA0mm past the revolve axis; it can only turn less than half a turn"));
+  across.regions = {rectangle(1, -0.00324, 0, 10, 30)};
+  CHECK(throws_with([&] { revolve(across); }, "a profile reaches 0.0032\xC2\xA0mm past the revolve axis"));
+}
+
 } // namespace
 
 void revolve_tests() {
@@ -244,6 +293,7 @@ void revolve_tests() {
   guarded("test_to_object", test_to_object);
   guarded("test_touching_regions", test_touching_regions);
   guarded("test_side_along_two_lines", test_side_along_two_lines);
+  guarded("test_across_the_axis_to_object", test_across_the_axis_to_object);
 }
 
 } // namespace test

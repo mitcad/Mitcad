@@ -2,7 +2,8 @@
 # check-all sources: app/commands/ShaftSplineCommands.cpp core/model/src/features/shaft_spline.rs core/model/src/features/shaft_spline app/framework/TestDriver.cpp tools/cli tools/ui-scripts/shaft-spline.mitcad-ui tools/ui-scripts/shaft-spline.json
 # Shaft Spline (mitcad#2646) in the build VM, as tools/ui-shaft-spline-test.sh on Linux: the
 # shared steps tools/ui-scripts/shaft-spline.mitcad-ui on the design that
-# mitcad-cli makes (tools/ui-scripts/shaft-spline.json). A shaft's side picked: Teeth filled from its diameter, a close fit, the spline added.
+# mitcad-cli makes (tools/ui-scripts/shaft-spline.json). A shaft's side picked: Teeth filled from its diameter, a close fit, the spline added;
+# two hubs' splines edited keep their mates (mitcad#6401).
 #
 # Usage: powershell -ExecutionPolicy Bypass -File tools\ui-windows-shaft-spline-test.ps1 -App build\dev\mitcad.exe -Cli build\dev\tools\cli\mitcad-cli.exe [-Out dir] [-QtBin dir]
 param(

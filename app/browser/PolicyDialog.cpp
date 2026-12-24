@@ -273,7 +273,7 @@ PolicyDialog::PolicyDialog(Query query, const QString& component, QWidget* paren
     setWarningStyleSheet(row.count, QStringLiteral("QPushButton { color: %1; }"));
     row.explanation = new QLabel(text.explanation, this);
     row.explanation->setWordWrap(true);
-    row.explanation->setEnabled(false);
+    setRoleStyleSheet(row.explanation, ColorRole::TextSecondary); // quiet, not greyed (mitcad#6415)
     grid->addWidget(row.box, line, 0);
     grid->addWidget(row.count, line++, 1, Qt::AlignRight);
     grid->addWidget(row.explanation, line++, 0, 1, 2);
@@ -311,7 +311,7 @@ PolicyDialog::PolicyDialog(Query query, const QString& component, QWidget* paren
     grid->addWidget(m_movementCount, line++, 1, Qt::AlignRight);
     m_movementExplanation = new QLabel(this);
     m_movementExplanation->setWordWrap(true);
-    m_movementExplanation->setEnabled(false);
+    setRoleStyleSheet(m_movementExplanation, ColorRole::TextSecondary);
     grid->addWidget(m_movementExplanation, line++, 0, 1, 2);
     m_movement->setCurrentIndex(
         std::max(0, m_movement->findData(m_initial.value(QStringLiteral("movement")).toString(QStringLiteral("free")))));

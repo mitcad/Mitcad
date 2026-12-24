@@ -23,6 +23,7 @@ class QEvent;
 class QKeyEvent;
 class QLabel;
 class QLineEdit;
+class QMenu;
 class QPushButton;
 class QScrollArea;
 class QTabWidget;
@@ -107,6 +108,31 @@ private:
   bool m_fittingColumns = false;
   bool m_columnsByUser = false;
 
+  // The window's place, size and dragged column widths kept across
+  // closes, designs and restarts (mitcad#6043, GitHub mitcad/Mitcad#1867),
+  // as the Configurations window keeps its place: one place for every
+  // design's Parameters window (parameters/geometry), saved when it is
+  // closed and when its design window closes with it open, restored when
+  // it is made and at each opening again (where any Parameters window was
+  // last closed; Qt would otherwise center it over its design's window
+  // again), then kept on a connected screen and within it. The widths of
+  // the columns the user dragged (parameters/columnWidths, by the columns'
+  // log names) come back as the widths those columns want: Comment still
+  // takes the free width and a window too narrow for them narrows them as
+  // any column (fitParameterColumns). A natively presented window saves
+  // nothing. The first opening ever keeps the default size and the fitted
+  // columns.
+  void hideEvent(QHideEvent* event) override;
+  void saveWindowPlace();
+  // The dragged widths from the settings, unless dragged in this window.
+  void readColumnWidths();
+  // The window's place, size and dragged widths for the log (UI tests).
+  QString placeText() const;
+  QString draggedWidthsText() const;
+  bool m_placed = false;        // shown on the screen once
+  bool m_placeKept = false;     // its place and size came from the settings
+  std::vector<int> m_keptWidths; // by parameter_columns; 0 for not dragged
+
   DocumentHost& m_host;
   QTreeWidget* m_table = nullptr;
   QLineEdit* m_filter = nullptr;
@@ -145,11 +171,14 @@ private:
   QString m_loggedPreview;
   QString m_loggedLimited;
 
-  // The parameters as CSV (mitcad#666): Export writes Mitcad's table to a
-  // file; Import reads Mitcad's table or the .f3d application's parameter
-  // table, shows what it would add, change, rename, refuse and skip, and
-  // imports it as one undo step. Not while a sketch or a panel is open.
-  void exportParameters();
+  // The parameters as CSV (mitcad#666): Export's menu writes Mitcad's table
+  // to a file, of the user parameters alone, for another design, or of all
+  // (mitcad#6294); Import reads Mitcad's table or the .f3d application's
+  // parameter table, shows what it would add, change, rename, refuse and
+  // skip, and imports it as one undo step. Not while a sketch or a panel is
+  // open.
+  void exportParameters(bool userOnly);
+  void fillExportMenu(QMenu* menu);
   void importParameters();
   QPushButton* m_import = nullptr;
   QPushButton* m_export = nullptr;

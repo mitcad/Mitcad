@@ -10,6 +10,12 @@
 #include <vector>
 
 #include <BRepAdaptor_Curve.hxx>
+#include <BRepAdaptor_Surface.hxx>
+#include <BRepExtrema_DistShapeShape.hxx>
+#include <GeomAbs_SurfaceType.hxx>
+#include <NCollection_IndexedMap.hxx>
+#include <TopTools_ShapeMapHasher.hxx>
+#include <TopExp.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
 #include <BRepBuilderAPI_MakeWire.hxx>
 #include <BRepBuilderAPI_MakeVertex.hxx>
@@ -128,6 +134,25 @@ int wire_count(const TopoDS_Face& face) {
   return count;
 }
 
+// The one hole of a face section (Keep Opening, mitcad#5928), refused in
+// words naming the section (`which`) where the face has none or several.
+TopoDS_Wire only_hole(const TopoDS_Face& face, const std::string& which) {
+  const TopoDS_Wire outer = BRepTools::OuterWire(face);
+  std::vector<TopoDS_Wire> holes;
+  for (TopExp_Explorer w(face, TopAbs_WIRE); w.More(); w.Next()) {
+    if (!w.Current().IsSame(outer)) {
+      holes.push_back(TopoDS::Wire(w.Current()));
+    }
+  }
+  if (holes.empty()) {
+    throw std::invalid_argument(which + ": the face has no opening to keep");
+  }
+  if (holes.size() > 1) {
+    throw std::invalid_argument(which + ": the face has more than one opening; keeping the opening needs one");
+  }
+  return holes.front();
+}
+
 Prepared prepare(const std::string& feature, const LoftSection& section, std::size_t index) {
   const std::string which = "section " + std::to_string(index + 1);
   Prepared prepared;
@@ -167,8 +192,10 @@ Prepared prepare(const std::string& feature, const LoftSection& section, std::si
     const TopoDS_Face face = body->face(faces.front());
     // A face with holes lofts its outer boundary, as a face without them
     // (mitcad#1183); the face itself, holes and all, stays what tangent and
-    // smooth ends measure from.
-    prepared.named.wire = BRepTools::OuterWire(face);
+    // smooth ends measure from. Keep Opening's opening (mitcad#5928) lofts
+    // the face's hole instead, a tangent end following the faces next to
+    // the hole's edges (the walls of the opening).
+    prepared.named.wire = section.opening ? only_hole(face, which) : BRepTools::OuterWire(face);
     for (TopExp_Explorer e(prepared.named.wire, TopAbs_EDGE); e.More(); e.Next()) {
       if (const std::optional<std::string> name = body->name_of_edge(e.Current())) {
         prepared.named.edges.emplace_back(TopoDS::Edge(e.Current()), face_name(feature, "side", *name));
@@ -289,6 +316,77 @@ std::string sections_listed(std::size_t count) {
   return listed + " and " + std::to_string(count);
 }
 
+// The opening's loft `inner` cut out of the outside's `outer` (a hollow
+// loft's, mitcad#3207, and Keep Opening's, mitcad#5928): one valid solid,
+// refused where the cut leaves pieces or where the opening's wall reaches
+// through the outer wall between the sections (less cut away than the
+// opening holds, by more than 1e-5 of the outside's volume).
+ShapePtr cut_opening(const ShapePtr& outer, const ShapePtr& inner) {
+  const BooleanResult cut = boolean(BooleanOp::Cut, {outer.get()}, *inner);
+  if (cut.pieces.size() != 1) {
+    throw std::runtime_error("the loft's opening cuts its walls apart");
+  }
+  // Where the opening's wall reaches through the outer wall between the
+  // sections, less is cut away than the opening holds.
+  const ShapePtr& hollow = cut.pieces.front().shape;
+  const double whole = detail::volume_of(outer->occt());
+  const double left = detail::volume_of(hollow->occt()) + detail::volume_of(inner->occt());
+  if (std::abs(whole - left) > 1.0e-5 * whole) {
+    throw std::invalid_argument("the loft's opening runs through its outer wall between the sections");
+  }
+  return detail::run("loft", [&] { return detail::finished(*hollow, "the loft"); });
+}
+
+ShapePtr lofted(const LoftSpec& spec, bool walls, const std::vector<std::size_t>& numbers = {});
+
+// The matching points of a loft of an outside and an opening (a hollow
+// loft's, Keep Opening's; mitcad#6198): the two are lofted on their own,
+// each matched at the matches whose points lie on its outlines, with their
+// numbers among all of them for the refusals. `outer` and `holes`: each
+// section's outer outline and its hole's. A match that joins an outline to
+// a hole is refused in words.
+struct SplitMatches {
+  std::vector<std::vector<gp_Pnt>> outside;
+  std::vector<std::size_t> outside_numbers;
+  std::vector<std::vector<gp_Pnt>> opening;
+  std::vector<std::size_t> opening_numbers;
+};
+
+SplitMatches split_matches(const std::vector<std::vector<gp_Pnt>>& matches, const std::vector<TopoDS_Wire>& outer,
+                           const std::vector<TopoDS_Wire>& holes) {
+  // The model's geometric tolerance (mitcad#224).
+  constexpr double kOnSection = 0.01;
+  const auto away = [](const gp_Pnt& p, const TopoDS_Wire& wire) {
+    BRepExtrema_DistShapeShape distance(BRepBuilderAPI_MakeVertex(p).Vertex(), wire);
+    return distance.IsDone() && distance.NbSolution() > 0 ? distance.Value()
+                                                          : std::numeric_limits<double>::infinity();
+  };
+  SplitMatches split;
+  for (std::size_t m = 0; m < matches.size(); ++m) {
+    const std::string which = "matching point " + std::to_string(m + 1);
+    if (matches[m].size() != outer.size()) {
+      throw std::invalid_argument(which + " has no point on every section");
+    }
+    std::size_t on_holes = 0;
+    for (std::size_t i = 0; i < outer.size(); ++i) {
+      const double to_outer = away(matches[m][i], outer[i]);
+      const double to_hole = away(matches[m][i], holes[i]);
+      if (std::min(to_outer, to_hole) > kOnSection) {
+        throw std::invalid_argument(placed_error(
+            which + " does not lie on " + (i == 0 ? "the first profile" : "the second profile"),
+            which + " does not lie on section " + std::to_string(i + 1), {point_place(matches[m][i])}));
+      }
+      on_holes += to_hole < to_outer ? 1 : 0;
+    }
+    if (on_holes != 0 && on_holes != outer.size()) {
+      throw std::invalid_argument(which + " joins the outer outline of one profile to the opening of the other");
+    }
+    (on_holes == 0 ? split.outside : split.opening).push_back(matches[m]);
+    (on_holes == 0 ? split.outside_numbers : split.opening_numbers).push_back(m + 1);
+  }
+  return split;
+}
+
 // A hollow loft (mitcad#3207): two sketch regions of one hole each. Their
 // outer loops are lofted into the outside, their holes into the opening, as
 // any loft of those loops (ruled or smooth, edges merged or kept), and the
@@ -297,7 +395,8 @@ std::string sections_listed(std::size_t count) {
 // the holes' segments, the caps start(<key>) and end(<key>) the rings the cut
 // leaves of the outside's caps. The opening must stay inside the outside
 // all the way between the sections. Its own limits are refused naming the
-// sections, all of which have a hole (makes_hollow).
+// sections, all of which have a hole (makes_hollow). Matching points
+// (mitcad#6198) match the outside or the opening, whichever they lie on.
 ShapePtr hollow_loft(const LoftSpec& spec) {
   const std::string sections = sections_listed(spec.sections.size());
   if (spec.sections.size() != 2) {
@@ -317,26 +416,31 @@ ShapePtr hollow_loft(const LoftSpec& spec) {
     std::vector<Loop>& loops = opening.sections[i].region.loops;
     loops.erase(loops.begin());
   }
-  const ShapePtr outer = loft(outside);
-  const ShapePtr inner = loft(opening);
-  const BooleanResult cut = boolean(BooleanOp::Cut, {outer.get()}, *inner);
-  if (cut.pieces.size() != 1) {
-    throw std::runtime_error("the loft's opening cuts its walls apart");
+  SplitMatches split;
+  if (!spec.matches.empty()) {
+    split = detail::run("loft", [&] {
+      std::vector<TopoDS_Wire> outer;
+      std::vector<TopoDS_Wire> holes;
+      for (std::size_t i = 0; i < 2; ++i) {
+        const LoftSection& around = outside.sections[i];
+        const LoftSection& hole = opening.sections[i];
+        outer.push_back(BRepTools::OuterWire(make_profile(around.frame, around.region).face));
+        holes.push_back(BRepTools::OuterWire(make_profile(hole.frame, hole.region).face));
+      }
+      return split_matches(spec.matches, outer, holes);
+    });
   }
-  // Where the opening's wall reaches through the outer wall between the
-  // sections, less is cut away than the opening holds.
-  const ShapePtr& hollow = cut.pieces.front().shape;
-  const double whole = detail::volume_of(outer->occt());
-  const double left = detail::volume_of(hollow->occt()) + detail::volume_of(inner->occt());
-  if (std::abs(whole - left) > 1.0e-5 * whole) {
-    throw std::invalid_argument("the loft's opening runs through its outer wall between the sections");
-  }
-  return detail::run("loft", [&] { return detail::finished(*hollow, "the loft"); });
+  outside.matches = split.outside;
+  opening.matches = split.opening;
+  return cut_opening(lofted(outside, false, split.outside_numbers), lofted(opening, false, split.opening_numbers));
 }
 
-} // namespace
-
-ShapePtr loft(const LoftSpec& spec) {
+// The loft through the sections; `walls` (Keep Opening, mitcad#5928): one
+// of opening_loft's two, two face sections skinned with their walls
+// (SkinSection::walls) whatever their ends. `numbers`: the matches' numbers
+// in the refusals where they are some of a loft's (split_matches); empty:
+// 1, 2, ...
+ShapePtr lofted(const LoftSpec& spec, bool walls, const std::vector<std::size_t>& numbers) {
   const std::size_t count = spec.sections.size();
   if (count < 2) {
     throw std::invalid_argument("a loft needs two or more sections");
@@ -436,7 +540,53 @@ ShapePtr loft(const LoftSpec& spec) {
       throw std::invalid_argument("a ruled loft through more than two sections has no Reverse Edge Pairing");
     }
   }
-  const bool skinned = imposed || hermite || spec.reverse_pairing;
+  // Matching points and inner sections crossed at right angles
+  // (mitcad#4669): skinned, the sections matched at the points (as along
+  // rails) and the derivative across a crossed section along its normal.
+  // Along a centre line OCCT's pipe shell matches the sections itself,
+  // whatever edges it is given (BRepFill_PipeShell runs its own
+  // BRepFill_CompatibleWires over them), and takes no derivative at a
+  // section, so neither can be held there (mitcad#6198).
+  const bool matching = !spec.matches.empty();
+  const bool crossing = !spec.perpendicular_at.empty();
+  if (matching) {
+    if (!spec.rails.empty()) {
+      throw std::invalid_argument("a loft matches its sections by its rails or by matching points, not both");
+    }
+    if (!spec.centerline.empty()) {
+      throw std::invalid_argument("unsupported: matching points of a loft along a centre line");
+    }
+    for (std::size_t m = 0; m < spec.matches.size(); ++m) {
+      if (spec.matches[m].size() != count) {
+        throw std::invalid_argument("matching point " + std::to_string(m + 1) + " has no point on every section");
+      }
+    }
+  }
+  if (crossing) {
+    for (const std::size_t i : spec.perpendicular_at) {
+      if (i == 0 || i + 1 >= count) {
+        throw std::invalid_argument("only an inner section is crossed at right angles; the first and the last "
+                                    "take end conditions");
+      }
+    }
+    if (spec.ruled) {
+      throw std::invalid_argument("a ruled loft runs straight between its sections and crosses none at right "
+                                  "angles");
+    }
+    if (!spec.centerline.empty()) {
+      throw std::invalid_argument("unsupported: a loft along a centre line crossing an inner section at right "
+                                  "angles");
+    }
+  }
+  // (mitcad#6198) A ruled loft through more than two sections, or closed,
+  // is OCCT's ruled one, a face from section to section per edge, of the
+  // sections matched at the points.
+  const bool ruled_matched = matching && spec.ruled && (count > 2 || spec.closed);
+  // Keep Opening's lofts (mitcad#5928) are skinned with free ends too, so
+  // that a side along an edge the sections share is left out
+  // (SkinSection::walls).
+  const bool skinned =
+      imposed || hermite || spec.reverse_pairing || (matching && !ruled_matched) || crossing || walls;
   return detail::run("loft", [&] {
     std::vector<Prepared> sections;
     for (std::size_t i = 0; i < count; ++i) {
@@ -504,7 +654,7 @@ ShapePtr loft(const LoftSpec& spec) {
       std::vector<detail::SkinSection> skin;
       for (const Prepared& section : sections) {
         skin.push_back({section.shape, section.point, section.normal, section.body, section.face, section.sources,
-                        TopoDS_Face()});
+                        TopoDS_Face(), walls});
       }
       skin.front().end_face = start_face;
       skin.back().end_face = end_face;
@@ -522,8 +672,40 @@ ShapePtr loft(const LoftSpec& spec) {
       // End conditions and rails: OCCT's through-sections cannot impose
       // them; free ends without rails keep its results.
       const std::vector<detail::SkinSection> skin = skin_of();
+      // (mitcad#4669) The matching points, and the planes of the inner
+      // sections crossed at right angles: a region's or a chain's plane, a
+      // planar face's.
+      detail::SkinExtra extra;
+      extra.matches = spec.matches;
+      extra.numbers = numbers;
+      extra.crossing.assign(count, std::nullopt);
+      for (const std::size_t i : spec.perpendicular_at) {
+        const Prepared& section = sections[i];
+        std::optional<gp_Dir> normal = section.normal;
+        if (!normal && !section.face.IsNull()) {
+          const BRepAdaptor_Surface surface(section.face);
+          if (surface.GetType() == GeomAbs_Plane) {
+            normal = surface.Plane().Axis().Direction();
+          }
+        }
+        if (!normal) {
+          throw std::invalid_argument("section " + std::to_string(i + 1) +
+                                      " does not lie in a plane, so the loft cannot cross it at right angles");
+        }
+        extra.crossing[i] = normal;
+      }
       result = detail::skinned_loft(skin, spec.start, spec.end, spec.rails, named->named, first, last, spec.closed,
-                                    spec.solid, false, aligned && spec.rails.empty(), spec.reverse_pairing);
+                                    spec.solid, false, aligned && spec.rails.empty() && !matching,
+                                    spec.reverse_pairing, extra);
+    } else if (ruled_matched) {
+      detail::SkinExtra extra;
+      extra.matches = spec.matches;
+      extra.numbers = numbers;
+      detail::PointMatched matched = detail::matched_at_points(skin_of(), named->named, extra, spec.solid);
+      if (spec.closed) {
+        matched.sections.push_back(matched.sections.front());
+      }
+      result = detail::through_sections(matched.sections, matched.named, first, last, true, false, spec.solid);
     } else if (!spec.centerline.empty()) {
       result = along_centerline(spec, sections, named->named, first, last);
     } else {
@@ -576,6 +758,154 @@ ShapePtr loft(const LoftSpec& spec) {
       }
     }
     return detail::finished(*result, "the loft");
+  });
+}
+
+// Keep Opening (mitcad#5928, LoftSpec::keep_opening): the outer boundaries
+// of two planar faces of one hole each lofted into the outside and their
+// holes into the opening, both with their walls, the opening cut out of
+// the outside (cut_opening). What it cannot take is refused in words, a
+// face naming its section, so that an edit that leaves a face without its
+// opening fails there instead of filling it.
+ShapePtr opening_loft(const LoftSpec& spec) {
+  const std::size_t count = spec.sections.size();
+  if (!spec.solid) {
+    throw std::invalid_argument("a surface loft has no opening to keep");
+  }
+  if (count != 2) {
+    throw std::invalid_argument(sections_listed(count) + ": keeping the opening needs exactly two sections");
+  }
+  if (spec.closed || !spec.centerline.empty() || !spec.rails.empty()) {
+    throw std::invalid_argument("keeping the opening needs an open loft without rails or a center line");
+  }
+  const auto free_or_tangent = [](const LoftEnd& end) {
+    return end.kind == LoftEnd::Kind::Free || end.kind == LoftEnd::Kind::Tangent;
+  };
+  if (!free_or_tangent(spec.start) || !free_or_tangent(spec.end) ||
+      (spec.start.kind == LoftEnd::Kind::Tangent && spec.end.kind == LoftEnd::Kind::Tangent)) {
+    throw std::invalid_argument("keeping the opening takes free ends or a tangent end at one of them");
+  }
+  for (std::size_t i = 0; i < count; ++i) {
+    const LoftSection& section = spec.sections[i];
+    const std::string which = "section " + std::to_string(i + 1);
+    if (section.kind != LoftSection::Kind::Face || !section.body) {
+      throw std::invalid_argument(which + ": keeping the opening needs a face of a body");
+    }
+    const std::vector<int> faces = section.body->find_faces(section.face);
+    if (faces.size() != 1) {
+      const std::string why = faces.empty() ? " does not exist" : " is in several pieces";
+      throw std::invalid_argument(face_error(section.face, which + ": the face" + why,
+                                             which + ": face " + section.face + why));
+    }
+    const TopoDS_Face face = section.body->face(faces.front());
+    if (BRepAdaptor_Surface(face).GetType() != GeomAbs_Plane) {
+      throw std::invalid_argument(which + ": keeping the opening needs a planar face");
+    }
+    only_hole(face, which);
+  }
+  LoftSpec outside = spec;
+  outside.keep_opening = false;
+  LoftSpec opening = outside;
+  for (LoftSection& section : opening.sections) {
+    section.opening = true;
+  }
+  // Matching points on the outer boundaries or on the openings
+  // (mitcad#6198), as a hollow loft's.
+  SplitMatches split;
+  if (!spec.matches.empty()) {
+    split = detail::run("loft", [&] {
+      std::vector<TopoDS_Wire> outlines;
+      std::vector<TopoDS_Wire> holes;
+      for (std::size_t i = 0; i < count; ++i) {
+        const LoftSection& section = spec.sections[i];
+        const TopoDS_Face face = section.body->face(section.body->find_faces(section.face).front());
+        outlines.push_back(BRepTools::OuterWire(face));
+        holes.push_back(only_hole(face, "section " + std::to_string(i + 1)));
+      }
+      return split_matches(spec.matches, outlines, holes);
+    });
+  }
+  outside.matches = split.outside;
+  opening.matches = split.opening;
+  const ShapePtr outer = lofted(outside, true, split.outside_numbers);
+  const ShapePtr inner = lofted(opening, true, split.opening_numbers);
+  return cut_opening(outer, inner);
+}
+
+} // namespace
+
+ShapePtr loft(const LoftSpec& spec) {
+  if (spec.keep_opening) {
+    return opening_loft(spec);
+  }
+  return lofted(spec, false);
+}
+
+std::vector<std::vector<gp_Pnt>> loft_connections(const LoftSpec& spec, const Shape& loft) {
+  return detail::run("loft connection lines", [&] {
+    // What lies on a section: a region's face (its holes' edges too), a
+    // face section's face, a chain's curves, a point.
+    std::vector<TopoDS_Shape> on_sections;
+    for (std::size_t i = 0; i < spec.sections.size(); ++i) {
+      const LoftSection& section = spec.sections[i];
+      switch (section.kind) {
+      case LoftSection::Kind::Region:
+        on_sections.push_back(make_profile(section.frame, section.region).face);
+        break;
+      case LoftSection::Kind::Face:
+        if (section.body) {
+          const std::vector<int> faces = section.body->find_faces(section.face);
+          if (faces.size() == 1) {
+            on_sections.push_back(section.body->face(faces.front()));
+          }
+        }
+        break;
+      case LoftSection::Kind::Point:
+        on_sections.push_back(BRepBuilderAPI_MakeVertex(section.point).Vertex());
+        break;
+      case LoftSection::Kind::Chain:
+        on_sections.push_back(chain_wire(spec.feature, section.chain, "section " + std::to_string(i + 1)).wire);
+        break;
+      }
+    }
+    // The model's geometric tolerance (mitcad#224).
+    static constexpr double kOnSection = 0.01;
+    constexpr int kSteps = 16;
+    std::vector<std::vector<gp_Pnt>> lines;
+    NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> edges;
+    TopExp::MapShapes(loft.occt(), TopAbs_EDGE, edges);
+    for (int e = 1; e <= edges.Extent(); ++e) {
+      const TopoDS_Edge& edge = TopoDS::Edge(edges(e));
+      if (BRep_Tool::Degenerated(edge)) {
+        continue;
+      }
+      const BRepAdaptor_Curve curve(edge);
+      const double first = curve.FirstParameter();
+      const double last = curve.LastParameter();
+      // On a section where it lies on that one section all along: a line
+      // through three sections evenly apart has its middle on the middle
+      // one (mitcad#6198).
+      std::vector<TopoDS_Shape> along;
+      for (const double share : {0.5, 0.25, 0.75}) {
+        along.push_back(BRepBuilderAPI_MakeVertex(curve.Value(first + (last - first) * share)).Shape());
+      }
+      const bool on_a_section =
+          std::any_of(on_sections.begin(), on_sections.end(), [&along](const TopoDS_Shape& section) {
+            return std::all_of(along.begin(), along.end(), [&section](const TopoDS_Shape& point) {
+              BRepExtrema_DistShapeShape distance(point, section);
+              return distance.IsDone() && distance.NbSolution() > 0 && distance.Value() <= kOnSection;
+            });
+          });
+      if (on_a_section) {
+        continue;
+      }
+      std::vector<gp_Pnt> points;
+      for (int k = 0; k <= kSteps; ++k) {
+        points.push_back(curve.Value(first + (last - first) * k / kSteps));
+      }
+      lines.push_back(std::move(points));
+    }
+    return lines;
   });
 }
 

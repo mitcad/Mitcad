@@ -176,6 +176,31 @@ impl SavedDisplay {
     }
 }
 
+impl DocState {
+    /// What the Display States keep of the body `old` is that of `new`,
+    /// which took its place in its component (Convert to Features,
+    /// mitcad#6311): its light bulb, and its place among the items the view
+    /// was isolated to.
+    pub(crate) fn replace_display_body(&mut self, old: BodyUid, new: BodyUid) {
+        for saved in &mut self.display_states {
+            if let Some(shown) = saved.bodies.remove(&old) {
+                saved.bodies.insert(new, shown);
+            }
+            let mut replaced = false;
+            for item in &mut saved.isolated {
+                if item.body == Some(old) {
+                    item.body = Some(new);
+                    replaced = true;
+                }
+            }
+            if replaced {
+                // In the order Isolate keeps them.
+                saved.isolated.sort();
+            }
+        }
+    }
+}
+
 /// What names a Display State besides the named views (mitcad#5538): the
 /// render shots and the drawing views that show by it.
 #[derive(Debug, Clone, Default, PartialEq)]

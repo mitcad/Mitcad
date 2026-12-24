@@ -48,9 +48,9 @@ for scheme in light dark; do
   export MITCAD_SETTINGS_DIR=$UI_ROOT/settings-$scheme
   # Send to Slicer's 3MF, whose Purge volumes row opens the table; nothing
   # is sent. QSettings uses the macOS organization domain.
-  mkdir -p "$MITCAD_SETTINGS_DIR/nocodo.fi"
+  mkdir -p "$MITCAD_SETTINGS_DIR/mitcad.org"
   printf '[print]\nslicerName=Fixture slicer\nslicerProgram=/usr/bin/true\nformat=3mf\n' \
-    > "$MITCAD_SETTINGS_DIR/nocodo.fi/Mitcad.ini"
+    > "$MITCAD_SETTINGS_DIR/mitcad.org/Mitcad.ini"
   MITCAD_TEST_COLOR_SCHEME=$scheme MITCAD_TEST_INPUT=$here/ui-scripts/native-macos-print-history.mitcad-ui \
     ui_run_app "$scheme" --ui=native --no-recovery --no-mcp --open "$MITCAD_TEST_WORK/print-history.mitcad"
   ui_expect_log 'TestDriver: done' "$scheme: native history wheel and print-cell pointer actions completed"

@@ -17,7 +17,11 @@
 #      upgrade to the newest package, removal. The images of
 #      LINUX_PACKAGES_REFUSING (systems older than the payload's glibc) must
 #      refuse the install. A table of the results at the end. The images are
-#      pulled from their registries (network).
+#      pulled from their registries (network): those missing here, or with
+#      LINUX_PACKAGES_PULL=newer (the release's run) a newer image of the
+#      same name too. Each system's steps and seconds also go into
+#      <packages dir>/clean-systems.tsv, which
+#      tools/linux-packages-release-check.sh reads for its record.
 # Two packages of different releases make the upgrade step:
 #   packaging/linux/make-linux-packages.sh --version X --release 1 <AppDir> <dir>
 #   packaging/linux/make-linux-packages.sh --version X --release 2 <AppDir> <dir>
@@ -50,6 +54,11 @@ HERE=$(dirname "$(readlink -f "$0")")
 # supported releases.
 IMAGES=${LINUX_PACKAGES_IMAGES:-"docker.io/library/debian:13 docker.io/library/ubuntu:24.04 docker.io/library/ubuntu:26.04 registry.fedoraproject.org/fedora:43 registry.fedoraproject.org/fedora:44 registry.opensuse.org/opensuse/leap:16.0 registry.opensuse.org/opensuse/tumbleweed"}
 REFUSING=${LINUX_PACKAGES_REFUSING:-"docker.io/library/debian:12 registry.opensuse.org/opensuse/leap:15.6"}
+PULL=${LINUX_PACKAGES_PULL:-missing}
+case $PULL in
+  missing | newer | always) ;;
+  *) echo "LINUX_PACKAGES_PULL is missing, newer or always, got: $PULL" >&2; exit 2 ;;
+esac
 
 fail() { echo "FAIL: $*" >&2; exit 1; }
 newest() { find "$DIR" -maxdepth 1 -name "$1" -printf '%f\n' 2> /dev/null | sort -V | tail -1; }
@@ -133,9 +142,36 @@ version_of() {
 }
 results=()
 failed=0
+# The systems' steps for the record (tools/linux-packages-release-check.sh):
+# one row a system, each step's state (ok, failed, refused, skipped, or -
+# where the run did not get there), the seconds of its container run, the
+# first failure's step and message, and its log.
+TABLE=$DIR/clean-systems.tsv
+printf 'image\texpect\tstatus\tseconds\tsystem\tinstall\tfiles\tcli\tdesktop\tlaunch\tupgrade\tremove\tfailure\tlog\n' > "$TABLE"
+# table_row <image> <expect> <status> <seconds> <log>: the image's row of
+# the table, from the RESULT lines of its log.
+table_row() {
+  awk -F' ' -v image="$1" -v expect="$2" -v status="$3" -v seconds="$4" -v logfile="$5" '
+    $1 == "RESULT" {
+      detail = $0
+      sub(/^RESULT [^ ]+ [^ ]+ ?/, "", detail)
+      gsub(/\t/, " ", detail)
+      state[$2] = $3
+      if ($2 == "system") system_text = detail
+      else if ($3 == "failed" && failure == "") failure = $2 ": " detail
+    }
+    END {
+      if (system_text == "") system_text = "-"
+      if (failure == "") failure = (status == "ok") ? "-" : "no step ran: the container did not start or the image did not pull"
+      printf "%s\t%s\t%s\t%s\t%s", image, expect, status, seconds, system_text
+      n = split("install files cli desktop launch upgrade remove", steps, " ")
+      for (i = 1; i <= n; i++) printf "\t%s", (steps[i] in state) ? state[steps[i]] : "-"
+      printf "\t%s\t%s\n", failure, logfile
+    }' "$5"
+}
 # run_image <image> <expect>: one clean system.
 run_image() {
-  local image=$1 expect=$2 family old new log name status
+  local image=$1 expect=$2 family old new log name status start seconds
   case $image in
     *debian* | *ubuntu*) family=deb old=$(oldest 'mitcad_*.deb') new=$DEB ;;
     *fedora*) family=dnf old=$(oldest 'mitcad-*.rpm') new=$RPM ;;
@@ -143,14 +179,25 @@ run_image() {
     *) echo "no package family for $image" >&2; return 1 ;;
   esac
   name=${image##*/}
-  [ -n "$new" ] || { results+=("$name	no package of its format"); return 0; }
+  if [ -z "$new" ]; then
+    results+=("$name	no package of its format")
+    printf '%s\t%s\tno package\t0\t-\t-\t-\t-\t-\t-\t-\t-\tno package of its format\t-\n' "$image" "$expect" >> "$TABLE"
+    return 0
+  fi
   log=$DIR/clean-system-${name//[:\/]/-}.log
   echo "== $image ($family, $old -> $new)"
-  "$ENGINE" run --rm --pull=missing -v "$(readlink -f "$DIR"):/packages:ro" \
+  start=$(date +%s)
+  "$ENGINE" run --rm --pull="$PULL" -v "$(readlink -f "$DIR"):/packages:ro" \
     -v "$HERE/linux-packages-clean-system.sh:/clean-system.sh:ro" "$image" \
     bash /clean-system.sh "$family" "/packages/$old" "/packages/$new" "$(version_of "$new")" "$expect" > "$log" 2>&1
   status=$?
+  seconds=$(($(date +%s) - start))
   grep '^RESULT\|^     ' "$log" | sed 's/^/   /'
+  if [ "$status" = 0 ]; then
+    table_row "$image" "$expect" ok "$seconds" "$log" >> "$TABLE"
+  else
+    table_row "$image" "$expect" failed "$seconds" "$log" >> "$TABLE"
+  fi
   if [ "$status" != 0 ]; then
     failed=1
     results+=("$name	FAILED: $(grep '^RESULT .* failed' "$log" | head -1 | cut -d' ' -f2-) (log $log)")

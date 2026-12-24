@@ -999,3 +999,58 @@ fn turned_frame(frame: SketchFrame, axis: &Axis, angle: f64) -> Result<SketchFra
         y_axis: rotate(frame.y_axis, d, angle),
     })
 }
+
+/// The geometry's refusals of a sketch profile (`revolve.cpp`) and of a body
+/// face (`face_revolve.cpp`) that reaches past the axis, listed here as whole
+/// messages with the size as their value, so that each is a template of the
+/// model's messages, as Offset Face's
+/// [`super::offset_face::GEOMETRY_REFUSALS`] (mitcad#6110). The geometry is
+/// C++, whose texts the template list is not made from; without these a
+/// person reading another language saw them in English. A test checks that
+/// the geometry still says them, and no others.
+pub const GEOMETRY_REFUSALS: [&str; 4] = [
+    "a profile reaches {}\u{a0}mm past the revolve axis; it can only turn less than half a turn",
+    "a profile reaches {}\u{a0}mm past the revolve axis, and the turn up to the object is half a turn or more",
+    "the face reaches {}\u{a0}mm past the revolve axis; it can only turn less than half a turn",
+    "the face reaches {}\u{a0}mm past the revolve axis, and the turn up to the object is half a turn or more",
+];
+
+#[cfg(test)]
+mod tests {
+    use super::GEOMETRY_REFUSALS;
+
+    /// The messages a C++ source makes as `"<before>" +
+    /// detail::overhang_text(…) + "<after>"`, in its order, the size and its
+    /// unit written as the listed refusals write them.
+    fn overhang_messages(source: &str) -> Vec<String> {
+        let source = source.split_whitespace().collect::<Vec<_>>().join(" ");
+        let parts: Vec<&str> = source.split("\" + detail::overhang_text(").collect();
+        parts
+            .windows(2)
+            .map(|pair| {
+                let before = pair[0].rsplit('"').next().unwrap_or_default();
+                let after = pair[1]
+                    .split_once(") + \"")
+                    .and_then(|(_, text)| text.split_once('"'))
+                    .map_or("", |(text, _)| text);
+                format!("{before}{{}}\u{a0}mm{after}")
+            })
+            .collect()
+    }
+
+    /// The refusals listed are the geometry's (mitcad#6110): every message
+    /// with an overhang in `revolve.cpp` and `face_revolve.cpp`, whole, and
+    /// the no-break space and unit that `overhang_text` puts after the size.
+    #[test]
+    fn the_listed_refusals_are_the_geometrys() {
+        let profiles = include_str!("../../../../geometry/src/revolve.cpp");
+        let faces = include_str!("../../../../geometry/src/face_revolve.cpp");
+        assert!(
+            profiles.contains(r#"return out + "\xC2\xA0mm";"#),
+            "overhang_text no longer ends with a no-break space and mm"
+        );
+        let mut said = overhang_messages(profiles);
+        said.extend(overhang_messages(faces));
+        assert_eq!(said, GEOMETRY_REFUSALS);
+    }
+}

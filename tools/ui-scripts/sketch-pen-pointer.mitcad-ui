@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-# Preferences › Display › Sketch pen pointer (mitcad#3911; setting
+# Preferences › Sketch › Sketch pen pointer (mitcad#3911; setting
 # view/sketchPenPointer, off by default since mitcad#4442) on
 # construction-cursor.json (Sketch1 F1 on XY, 3DSketch1 F2, empty, last).
 # Read from the view's cursor lines (OcctViewer::updateCursor,
@@ -9,7 +9,8 @@
 #   2. On in Sketch1: saved, the idle pen (mitcad#3609) at once; the Line
 #      tool keeps the arrow (Sketch precision cross off) with its icon; Esc
 #      ends the tool and the pen is back; off again: the arrow at once.
-#   3. High-contrast pointer on in Sketch1: the high-contrast arrow at
+#   3. High-contrast pointer (Preferences › Appearance) on in Sketch1: the
+#      high-contrast arrow at
 #      once, also in Line, and again after Esc; never the pen. Finish
 #      Sketch.
 #   4. 3DSketch1 edited: the high-contrast arrow, no pen; High-contrast
@@ -27,7 +28,7 @@ wait-idle
 
 # 1. Off by default: the arrow in Sketch1.
 mark
-command tools.preferences.display
+command tools.preferences.sketch
 focus-dialog '^(Preferences|Settings)$'
 wait-idle
 focus-widget sketchPenPointer
@@ -47,7 +48,7 @@ expect-no-log '^Sketch cursor: pen'
 
 # 2. On in Sketch1: the pen at once; the Line tool's arrow; off again.
 mark
-command tools.preferences.display
+command tools.preferences.sketch
 focus-dialog '^(Preferences|Settings)$'
 wait-idle
 focus-widget sketchPenPointer
@@ -71,7 +72,7 @@ key Escape
 wait-log '^Sketch cursor: pen, hot spot 2,21, 24x24, ratio [0-9.]+, [0-9]+x[0-9]+ device pixels$'
 wait-idle
 mark
-command tools.preferences.display
+command tools.preferences.sketch
 focus-dialog '^(Preferences|Settings)$'
 wait-idle
 focus-widget sketchPenPointer
@@ -88,7 +89,7 @@ expect-no-log '^Sketch cursor: pen'
 
 # 3. High-contrast pointer on in Sketch1: its arrow, never the pen.
 mark
-command tools.preferences.display
+command tools.preferences.appearance
 focus-dialog '^(Preferences|Settings)$'
 wait-idle
 focus-widget highContrastPointer
@@ -126,7 +127,7 @@ wait-log '^3D sketch frame at '
 wait-idle
 expect-no-log '^Sketch cursor: pen'
 mark
-command tools.preferences.display
+command tools.preferences.appearance
 focus-dialog '^(Preferences|Settings)$'
 wait-idle
 focus-widget highContrastPointer
@@ -139,7 +140,7 @@ wait-log '^Preferences: high-contrast pointer off$'
 wait-log '^3D view cursor: arrow$'
 wait-idle
 mark
-command tools.preferences.display
+command tools.preferences.sketch
 focus-dialog '^(Preferences|Settings)$'
 wait-idle
 focus-widget sketchPenPointer

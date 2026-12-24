@@ -294,13 +294,16 @@ impl<K: Kernel> RetiltCrateOps<K> for Document<K> {
                 info.name
             )));
         };
-        let mut values = crate::parts::part_values(def, self.parameters());
+        let mut values = crate::parts::part_option_values(def, self.parameters());
         let mut length_now = info.length.map_or(f64::NAN, |(_, l)| l);
         if let Some(LengthInput::Value(value)) = length {
             length_now = value_in(self, value, Unit::MM)?;
         }
-        values.insert(meta.parameter.clone(), length_now);
-        let values: Vec<(String, f64)> = values.into_iter().collect();
+        values.insert(
+            meta.parameter.clone(),
+            mitcad_model::part_options::PartValue::Number(length_now),
+        );
+        let values: Vec<_> = values.into_iter().collect();
         let label = source.label();
         let state = crate::parts::source_state(source, def.config.as_deref(), &values)
             .map_err(|e| refuse(format!("{label}: {e}")))?;

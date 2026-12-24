@@ -33,7 +33,7 @@ trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 "$cli" run "$here/ui-scripts/build-gear-drive.json" --save "$work/shaft.mitcad" > "$work/cli.log" 2>&1 ||
   { cat "$work/cli.log"; ui_fail 'mitcad-cli: the shaft'; }
 
-export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=100
+export MITCAD_TEST_WORK=$work
 ui_start_display
 for type in planetary train rack bevel worm crown; do
   echo "--- $type"

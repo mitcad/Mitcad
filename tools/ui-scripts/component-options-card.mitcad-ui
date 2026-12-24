@@ -7,7 +7,9 @@
 # published in the group Size, its foot frame's footprint the cells.
 #   1. Insert from Library: the bin's form, its row Single; Insert starts
 #      Place Component, whose card shows the same form, with no text box
-#      above it, its own fields in the form's columns (mitcad#5567).
+#      above it, its own fields in the form's columns (mitcad#5567), or all
+#      under their labels where they have not the room in the form's
+#      column, ending where the form's controls end (mitcad#5731).
 #   2. The pointer over the cells before a click (mitcad#3997): the grid's
 #      cells drawn, the preview on the cell under it, cell (1, 1) then
 #      (2, 1); a click on the first cell: the bin's foot on cell (1, 1)
@@ -56,11 +58,14 @@ wait-idle
 # mitcad#5567: no intro box above the options before a pick (the view's
 # hint says where to click and what Enter does); the card's own fields and
 # the form's controls in one column, Mount Frame's drop-down and the form's
-# Size starting and ending at one x, Place On's ✕ ending there too.
-wait-log '^Panel Place Component input columns from [0-9]+ to [0-9]+$' 30
+# Size ending at one x, Place On's ✕ ending there too. mitcad#5731: the
+# card's rows all on their lines in the form's column (Mount Frame then
+# starting where Size does), or, where the card's widest field (Rotate's
+# value with its buttons) has not the room there, as in the 262 px
+# Floating card, all under their labels, never a column of their own.
+wait-log '^Panel Place Component (input columns from [0-9]+ to [0-9]+|inputs under their labels, ending at [0-9]+)$' 30
 wait-idle
 expect-widget-property commandResult visible false
-expect-widgets-edges both input_frame parameterFormField_Size
 expect-widgets-edges right input_frame clear_at parameterFormField_Size
 
 # 2. The pointer over the cells, then the first cell clicked: the bin's foot

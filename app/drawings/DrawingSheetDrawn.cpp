@@ -58,7 +58,7 @@ std::optional<QJsonObject> DrawingWorkspace::askDrawn(QPointF at, bool snap) {
     addWanted(query, toolOptions());
   }
   try {
-    const QJsonObject answer = m_host.model().queryObject(query);
+    const QJsonObject answer = readModel().queryObject(query);
     if (!isDrawnAnswer(answer)) {
       return std::nullopt;
     }

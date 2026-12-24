@@ -3,7 +3,8 @@
 //!
 //! A **sheet template** is data, not code: the frame's margins, the title
 //! block's size, its lines and its fields, where ISO 5456-2's projection
-//! symbol goes, and whether a revision table sits above the block. A field
+//! symbol goes, and whether a revision table sits above the block or in the
+//! frame's upper right corner. A field
 //! is a cell with a small label and a text whose names in braces are filled
 //! in from the design when the sheet is drawn (`{title}`, `{material}`,
 //! `{mass}`, `{Set/Key}`: `model-api/src/drawing_templates.rs`), so the block follows
@@ -28,6 +29,7 @@ use std::path::{Path, PathBuf};
 // drawing definitions), under their old paths.
 pub use mitcad_model::drawing::template_def::*;
 
+use super::annotate::sketch_pen;
 use super::compose::{fitted, fitted_in, projection_symbol};
 use super::sheet::{Anchor, Group, Item, Pen, face_of};
 use super::{P2, Projection};
@@ -134,8 +136,17 @@ fn title_block(filled: &Filled, width: f64, height: f64) -> Vec<Group> {
         });
     }
     block.rect(Pen::Frame, min, max);
+    // Each line with its Width and Pattern, as a line drawn on the sheet
+    // takes them, its dashes by its Pattern Scale (mitcad#6007); a bare
+    // line thin and continuous, as before.
     for l in &t.title_block.lines {
-        block.line(Pen::Thin, at([l[0], l[1]]), at([l[2], l[3]]));
+        let [x0, y0, x1, y1] = l.points;
+        block.scaled_line(
+            sketch_pen(l.pen()),
+            at([x0, y0]),
+            at([x1, y1]),
+            l.pattern_scale,
+        );
     }
     for (field, value) in t.title_block.fields.iter().zip(&filled.values) {
         let lo = at(field.at);
@@ -169,14 +180,39 @@ fn title_block(filled: &Filled, width: f64, height: f64) -> Vec<Group> {
     if let Some(layout) = &t.revision_table
         && !filled.revisions.is_empty()
     {
-        out.push(revision_table(
-            &filled.revisions,
-            layout,
-            [min[0], max[1]],
-            max[0],
-        ));
+        let columns = layout.widths(max[0] - min[0]);
+        let place = match t.corner_table(width, height) {
+            // In the frame's upper right corner (mitcad#6259): its header
+            // on the frame's top.
+            Some((lo, hi)) => TablePlace {
+                left: lo[0],
+                right: hi[0],
+                header: hi[1],
+                down: true,
+            },
+            // Above the block: its header on the block's top, its right
+            // edge on the block's.
+            None => TablePlace {
+                left: layout.own_width().map_or(min[0], |w| max[0] - w),
+                right: max[0],
+                header: max[1],
+                down: false,
+            },
+        };
+        out.push(revision_table(&filled.revisions, layout, columns, &place));
     }
     out
+}
+
+/// Where a revision table is drawn on a sheet.
+struct TablePlace {
+    left: f64,
+    right: f64,
+    /// The y its header row starts from.
+    header: f64,
+    /// Whether its rows run down from there (in the frame's corner,
+    /// mitcad#6259) or up (above the title block).
+    down: bool,
 }
 
 /// Where a field's texts start across its cell whose left edge is at
@@ -189,26 +225,38 @@ fn field_x(field: &TemplateField, left: f64) -> (f64, Anchor) {
     }
 }
 
-/// A revision table above a title block whose upper left corner is
-/// `corner` and right edge `right`: its header (the layout's headings,
-/// REV, DESCRIPTION, DATE, BY when it has none) at the bottom, the latest
-/// `rows` revisions above it, the latest on top. Its columns are the
-/// layout's (mitcad#5159), else MitCad's; it spans the block while the
-/// description takes the rest, else it is as wide as its columns, its
-/// right edge on the block's.
+/// A revision table at its place: its header (the layout's headings, REV,
+/// DESCRIPTION, DATE, BY when it has none), then the latest `rows`
+/// revisions in order, the latest farthest from the header: above a title
+/// block the header at the bottom and the latest on top, in the frame's
+/// corner the header on top and the latest at the bottom (mitcad#6259).
+/// Its `columns` are the layout's (mitcad#5159), else MitCad's; it spans
+/// the block's width while the description takes the rest, else it is as
+/// wide as its columns.
 fn revision_table(
     revisions: &[Revision],
     layout: &RevisionLayout,
-    corner: P2,
-    right: f64,
+    columns: [f64; 4],
+    place: &TablePlace,
 ) -> Group {
-    let [block_left, bottom] = corner;
-    let columns = layout.widths(right - block_left);
-    let left = layout.own_width().map_or(block_left, |w| right - w);
+    let (left, right) = (place.left, place.right);
     let headings = layout.headings();
     let shown = &revisions[revisions.len().saturating_sub(layout.rows.max(1))..];
     let lines = shown.len() + 1;
-    let top = bottom + REVISION_ROW * lines as f64;
+    let full = REVISION_ROW * lines as f64;
+    let (bottom, top) = if place.down {
+        (place.header - full, place.header)
+    } else {
+        (place.header, place.header + full)
+    };
+    // The bottom of a row, the header row 0.
+    let row_bottom = |i: usize| {
+        if place.down {
+            top - REVISION_ROW * (i + 1) as f64
+        } else {
+            bottom + REVISION_ROW * i as f64
+        }
+    };
     let mut g = Group::new("revision-table");
     g.rect(Pen::Thin, [left, bottom], [right, top]);
     let mut x = left;
@@ -231,7 +279,7 @@ fn revision_table(
         }
     };
     row(
-        bottom,
+        row_bottom(0),
         [
             headings[0].as_str(),
             headings[1].as_str(),
@@ -241,7 +289,7 @@ fn revision_table(
     );
     for (i, r) in shown.iter().enumerate() {
         row(
-            bottom + REVISION_ROW * (i + 1) as f64,
+            row_bottom(i + 1),
             [
                 r.letter.as_str(),
                 r.description.as_str(),
@@ -641,13 +689,13 @@ mod tests {
             width,
         };
         own.revision_table = Some(RevisionLayout {
-            rows: 3,
             columns: vec![
                 column("REV.", Some(15.0)),
                 column("CHANGE", None),
                 column("DATE", Some(30.0)),
                 column("APPROVED", Some(35.0)),
             ],
+            ..RevisionLayout::new(3)
         });
         own.check().unwrap();
         let (texts, xs) = drawn_table(&own);
@@ -717,11 +765,75 @@ mod tests {
         assert!(error.contains("do not fit"), "{error}");
         high.revision_table = None;
         high.fits(420.0, 297.0).unwrap();
+        // Its rows alone higher than the frame: no block goes under them,
+        // so fewer rows is what fits (mitcad#6259).
+        let mut rows = iso.clone();
+        rows.revision_table = Some(RevisionLayout::new(50));
+        let error = rows.fits(297.0, 210.0).unwrap_err();
+        assert!(
+            error.ends_with(
+                "on a 297\u{a0}×\u{a0}210\u{a0}mm sheet. Show at most 29 revision rows."
+            ),
+            "{error}"
+        );
+        rows.revision_table = Some(RevisionLayout::new(29));
+        rows.fits(297.0, 210.0).unwrap();
         // A block wider than the frame.
         let mut broad = iso;
         broad.title_block.width = 300.0;
         broad.size = Some(SheetSize::A4);
         assert!(broad.check().unwrap_err().contains("do not fit"));
+    }
+
+    #[test]
+    fn a_corner_table_leaves_the_views_the_band_under_it() {
+        // mitcad#6259. ISO on A3 (its frame 20 to 410 by 10 to 287, its
+        // block 180 x 36): the table above the block, then in the corner.
+        let mut t = built_in().remove(0);
+        assert_eq!(t.corner_table(420.0, 297.0), None);
+        assert_eq!(t.free_band(420.0, 297.0), (71.0, 287.0));
+        let place = |t: &mut SheetTemplate, place: RevisionPlace| {
+            if let Some(table) = t.revision_table.as_mut() {
+                table.place = place;
+            }
+        };
+        place(&mut t, RevisionPlace::FrameTopRight);
+        let corner = Some(([230.0, 262.0], [410.0, 287.0]));
+        assert_eq!(t.corner_table(420.0, 297.0), corner);
+        assert_eq!(t.free_band(420.0, 297.0), (46.0, 262.0));
+        assert_eq!((t.revision_room(), t.title_room()), (0.0, 36.0));
+        t.fits(420.0, 297.0).unwrap();
+        // A block 255 mm high fits under none above it, and its top edge
+        // would run through the table in the corner.
+        t.title_block.height = 255.0;
+        let error = t.fits(420.0, 297.0).unwrap_err();
+        assert!(
+            error.ends_with(
+                "its revision table (180\u{a0}×\u{a0}25\u{a0}mm) in the frame's upper right \
+                 corner overlaps its title block (180\u{a0}×\u{a0}255\u{a0}mm). Make the title \
+                 block at most 252\u{a0}mm high, or show at most 3 revision rows."
+            ),
+            "{error}"
+        );
+        // As high as the frame, its cells along the bottom: nothing drawn
+        // there, and the views' band from the cells to the table.
+        t.title_block.height = 277.0;
+        t.fits(420.0, 297.0).unwrap();
+        assert_eq!(t.free_band(420.0, 297.0), (46.0, 262.0));
+        // A cell under the table: refused.
+        t.title_block.fields[0].at = [100.0, 250.0];
+        let error = t.fits(420.0, 297.0).unwrap_err();
+        assert!(error.contains("overlaps its title block"), "{error}");
+        // A line through it too.
+        t.title_block.fields[0].at = [0.0, 0.0];
+        t.title_block
+            .lines
+            .push(BlockLine::plain([90.0, 0.0, 90.0, 277.0]));
+        assert!(t.fits(420.0, 297.0).is_err());
+        // Without its title block the table goes too.
+        t.show_title_block = false;
+        assert_eq!(t.corner_table(420.0, 297.0), None);
+        assert_eq!(t.free_band(420.0, 297.0), (10.0, 287.0));
     }
 
     #[test]

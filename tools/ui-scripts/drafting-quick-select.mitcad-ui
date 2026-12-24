@@ -107,9 +107,11 @@ wait-idle
 expect-model-text '{"query":"drafting_pick","drawing":"D1","at":[14,30],"tolerance":0.5}' 'entity.type' '^INSERT$'
 expect-model-text '{"query":"drafting_pick","drawing":"D1","at":[14,50],"tolerance":0.5}' 'entity' '^null$'
 
-# 1. Quick Select: the circles on Holes; Erase takes them.
+# 1. Quick Select: the circles on Holes; Erase takes them. (The command
+#    line's steps are typed with a dash before the name: qselect alone opens
+#    its dialog, mitcad#5453.)
 mark
-type qselect
+type -qselect
 key Return
 wait-log '^Drafting command line: (?=.*"command":"qselect")(?=.*"prompt":"Apply to")'
 type drawing

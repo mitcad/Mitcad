@@ -136,6 +136,22 @@ pub mod ffi {
         /// Reverse Edge Pairing of open chains (mitcad#4438); the faces
         /// above are a Tangent end's at a chain too.
         reverse_pairing: bool,
+        /// Keep Opening of two face sections (mitcad#5928).
+        keep_opening: bool,
+        /// Matching points (mitcad#4669): one after another, as many per
+        /// match as there are sections, in their order; three numbers a
+        /// point (the bridge carries no vector of arrays).
+        matches: Vec<f64>,
+        /// The inner sections crossed at right angles (mitcad#4669).
+        perpendicular_at: Vec<usize>,
+    }
+
+    /// A loft's connection lines (mitcad#4669): their points one after
+    /// another, three numbers a point, `counts` holding how many points
+    /// each has.
+    struct LoftLines {
+        points: Vec<f64>,
+        counts: Vec<usize>,
     }
 
     /// `section` 0 circular, 1 square, 2 triangular; `thickness` 0 for a
@@ -254,6 +270,15 @@ pub mod ffi {
             input: &RibInput,
             bodies: &ShapeList,
         ) -> Result<SharedPtr<Shape>>;
+        /// A built loft's connection lines (mitcad#4669).
+        fn loft_lines(
+            feature: &str,
+            input: &LoftInput,
+            frames: &[Frame],
+            regions: &[Region],
+            bodies: &ShapeList,
+            loft: &Shape,
+        ) -> Result<LoftLines>;
     }
 }
 
@@ -481,7 +506,7 @@ fn sweep_with(
     })
 }
 
-pub fn loft(spec: &LoftSpec<'_, SharedPtr<Shape>>) -> Result<SharedPtr<Shape>, KernelError> {
+fn loft_inputs(spec: &LoftSpec<'_, SharedPtr<Shape>>) -> Result<LoftInputs, KernelError> {
     let mut frames = Vec::new();
     let mut regions = Vec::new();
     let mut bodies = Vec::new();
@@ -597,13 +622,72 @@ pub fn loft(spec: &LoftSpec<'_, SharedPtr<Shape>>) -> Result<SharedPtr<Shape>, K
         start_quarters: spec.start.quarters,
         end_quarters: spec.end.quarters,
         reverse_pairing: spec.reverse_pairing,
+        keep_opening: spec.keep_opening,
+        // Matching points and inner sections crossed at right angles
+        // (mitcad#4669).
+        matches: spec.matches.iter().flatten().flatten().copied().collect(),
+        perpendicular_at: spec.perpendicular_at.clone(),
     };
+    Ok(LoftInputs {
+        input,
+        frames,
+        regions,
+        bodies,
+    })
+}
+
+/// A loft's input to the bridge with the sections' frames, regions and
+/// bodies passed along.
+struct LoftInputs {
+    input: ffi::LoftInput,
+    frames: Vec<profile::ffi::Frame>,
+    regions: Vec<profile::ffi::Region>,
+    bodies: Vec<SharedPtr<Shape>>,
+}
+
+pub fn loft(spec: &LoftSpec<'_, SharedPtr<Shape>>) -> Result<SharedPtr<Shape>, KernelError> {
+    let LoftInputs {
+        input,
+        frames,
+        regions,
+        bodies,
+    } = loft_inputs(spec)?;
     // OCCT's lofts (through sections, the pipe shell along a centerline) do
     // not look at their progress range (mitcad#1922).
     let feature = spec.feature.to_string();
     abandonable(move || {
         ffi::loft_solid(&feature, &input, &frames, &regions, &shape_list(&bodies)).map_err(failed)
     })
+}
+
+/// The connection lines of `tool`, a loft built from `spec` (mitcad#4669).
+pub fn loft_connections(
+    tool: &SharedPtr<Shape>,
+    spec: &LoftSpec<'_, SharedPtr<Shape>>,
+) -> Result<Vec<Vec<[f64; 3]>>, KernelError> {
+    occt(tool)?;
+    let LoftInputs {
+        input,
+        frames,
+        regions,
+        bodies,
+    } = loft_inputs(spec)?;
+    let lines = ffi::loft_lines(
+        &spec.feature.to_string(),
+        &input,
+        &frames,
+        &regions,
+        &shape_list(&bodies),
+        tool,
+    )
+    .map_err(failed)?;
+    // Whole points of three numbers; each count takes that many points.
+    let mut points = lines.points.as_chunks::<3>().0.iter().copied();
+    Ok(lines
+        .counts
+        .iter()
+        .map(|&count| points.by_ref().take(count).collect())
+        .collect())
 }
 
 pub fn pipe(spec: &PipeSpec<'_>) -> Result<SharedPtr<Shape>, KernelError> {

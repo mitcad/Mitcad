@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: MIT
 # The drafting command line's input history, U typed, a variable typed and
-# Match Properties (mitcad#5228) on drafting-command-history.json:
+# Match Properties (mitcad#5228), and the command history shown and copied
+# (mitcad#5239), on drafting-command-history.json:
 # Drawing1 with one A3 sheet, a line on layer Walls at y 40 and one on
 # layer 0 at y 80 in its paper space.
 #   1. LTSCALE typed alone: its value 1 the default, 2 taken, one undo
@@ -11,6 +12,11 @@
 #   4. U undoes the circle through the window's Undo; LTSCALE stays 2.
 #   5. MA: the line on Walls the source, ALL the destinations: the line on
 #      layer 0 takes layer Walls; Esc ends it, one undo step.
+#   6. The command history (mitcad#5239): nothing of it shown until the
+#      button at the line's end opens it; Select All and Copy give every
+#      prompt with its answer; a letter typed in it goes to the line, whose
+#      command it lists as it runs; Esc in the idle line closes it; F2
+#      opens it and closes it again, the line keeping the keys.
 # Run by tools/ui-windows-drafting-command-history-test.ps1 (Windows),
 # tools/ui-drafting-command-history-test.sh (Linux, hidden Xvfb) and
 # tools/ui-macos-drafting-command-history-test.sh (macOS).
@@ -106,5 +112,45 @@ key Escape
 wait-log '^Drafting command line: (?=.*"ended":"cancelled")(?=.*"undo":"Match Properties in the paper space of Sheet1 of Drawing1")'
 # (An entity's layer by its handle: Walls, the layer the design adds, is 8.)
 expect-model-text '{"query":"drafting_pick","drawing":"D1","sheet":0,"at":[300,80],"tolerance":0.5}' 'entity.layer' '^8$'
+expect-no-log '^Drawing command refused'
+wait-idle
+
+# 6. The command history shown over the sheet and copied.
+expect-no-widget draft_command_history
+mark
+click-logged '^Drawing command history button at '
+wait-log '^Drafting command history opened by button: [0-9]+ lines$'
+expect-widget-property draft_command_history_button checked true
+expect-focus-widget draft_command_history_text
+expect-widgets-disjoint draft_command_history draft_command_line
+look-picture command-history-history-shown
+key ctrl+a
+key ctrl+c
+expect-clipboard '(?s)\ACommand: LTSCALE\r?\nNew value for LTSCALE <1>: 2\r?\n.*Command: c\r?\nCenter point [^\r\n]*: 200,150\r?\nRadius[^\r\n]*: 10\r?\n.*: \*Cancel\*\r?\n.*Command: u\r?\n.*Command: ma\r?\nSource object[^\r\n]*: 300,40\r?\n'
+# A letter typed in it is the line's; the history stays and lists it.
+mark
+type l
+expect-focus-widget draft_command_field
+key Return
+wait-log '^Drafting command line: (?=.*"command":"line")(?=.*"prompt":"First point")'
+expect-widget-property draft_command_history visible true
+key Escape
+wait-log '^Drafting command line: (?=.*"ended":"cancelled")'
+expect-widget-property draft_command_history visible true
+key Escape
+wait-log '^Drafting command history closed by Esc$'
+expect-no-widget draft_command_history
+expect-widget-property draft_command_history_button checked false
+# F2 opens it with the line's last answers, and closes it.
+mark
+key F2
+wait-log '^Drafting command history opened by F2: [0-9]+ lines$'
+key ctrl+a
+key ctrl+c
+expect-clipboard '(?s)\ACommand: LTSCALE\r?\n.*Command: l\r?\nFirst point[^\r\n]*: \*Cancel\*\Z'
+key F2
+wait-log '^Drafting command history closed by F2$'
+expect-no-widget draft_command_history
+expect-focus-widget draft_command_field
 expect-no-log '^Drawing command refused'
 expect-never 'TestDriver: FAIL'

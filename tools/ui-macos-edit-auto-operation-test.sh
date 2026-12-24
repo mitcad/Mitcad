@@ -93,8 +93,8 @@ PY
     # MITCAD_SETTINGS_DIR the app's INI file is under its organization's
     # domain on macOS).
     export MITCAD_SETTINGS_DIR=$UI_ROOT/settings-$run
-    mkdir -p "$MITCAD_SETTINGS_DIR/nocodo.fi"
-    printf '[extrude]\nstartOperation=new_body\n' > "$MITCAD_SETTINGS_DIR/nocodo.fi/Mitcad.ini"
+    mkdir -p "$MITCAD_SETTINGS_DIR/mitcad.org"
+    printf '[extrude]\nstartOperation=new_body\n' > "$MITCAD_SETTINGS_DIR/mitcad.org/Mitcad.ini"
   fi
   MITCAD_TEST_STEP_MS=20 MITCAD_TEST_RECOMPUTE_DELAY_MS=$delay \
     MITCAD_TEST_INPUT=$input \

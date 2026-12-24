@@ -3,7 +3,8 @@
 // as the label reads (mitcad#5364): in Turkish the Choice Free, the Step Down
 // field, Grain and Post Process; in Latvian the setup of the Stock Material
 // messages and the Setup Sheet; in Lithuanian the feminine Stock to Leave; in
-// Danish one word for a CAM setup.
+// Danish one word for a CAM setup; in Vietnamese the gears, the grain and the
+// setup (mitcad#5655).
 #include "UnitTests.hpp"
 
 #include <cstdio>
@@ -122,7 +123,7 @@ const Quote kLithuanianQuotes[] = {
 };
 
 const Label kDanishLabels[] = {
-    {"RibbonLabel", "New Setup", "Ny opspænding"},
+    {"RibbonLabel", "New Setup", "Ny opspænd."},
     {"mitcad::MainWindow", "New Setup", "Ny opspænding"},
     {"mitcad::MainWindow", "Setup Sheet", "Opspændingsark"},
 };
@@ -131,6 +132,36 @@ const Quote kDanishQuotes[] = {
     {"mitcad::MainWindow", "Add a setup first: New Setup.", "ny opspænding", {"opsætning"}},
     {"ModelMessage", "The setup has no machine.", "opspænding", {"opsætning"}},
     {"ModelMessage", "A setup uses the machine: choose another machine for it first.", "opspænding", {"opsætning"}},
+};
+
+// Vietnamese (mitcad#5655): the gears, the grain and the CAM words the
+// contributed catalogues had in another sense.
+const Label kVietnameseLabels[] = {
+    {"Choice", "Spur", "Răng thẳng"},
+    {"Choice", "Rack", "Thanh răng"},
+    {"Choice", "Bevel Pair", "Cặp bánh răng côn"},
+    {"Choice", "Stake", "Hàn xuyên"},
+    {"Choice", "Close", "Khít"},
+    {"Choice", "Bead", "Chỉ tròn"},
+    {"DrawingTools", "Fillet", "Hàn góc"},
+    {"mitcad", "Insert", "Mảnh dao"},
+    {"QObject", "Panel", "Tấm"},
+    {"QObject", "Grain Direction", "Hướng vân"},
+    {"mitcad::MainWindow", "New Setup", "Thiết lập mới"},
+    {"mitcad::MainWindow", "Setup Sheet", "Phiếu thiết lập"},
+    {"mitcad::MainWindow", "Step Down", "Chiều sâu lớp cắt"},
+    {"mitcad::MainWindow", "Stock to Leave", "Lượng dư để lại"},
+    {"mitcad::MainWindow", "Post Process", "Hậu xử lý"},
+    {"mitcad::MainWindow", "Settings", "Cài đặt"},
+};
+
+const Quote kVietnameseQuotes[] = {
+    {"ModelMessage", "Grain: along its height", "vân", {"hạt"}},
+    {"ModelMessage", "Bevel Mesh", "ăn khớp", {"lưới", "vát"}},
+    {"ModelMessage", "Rack Joint", "thanh răng", {"xếp", "giá đỡ"}},
+    {"ModelMessage", "Router Edge has nothing to cut", "phay cạnh", {"định tuyến", "router"}},
+    {"ModelMessage", "Parting off needs a parting tool.", "cắt đứt", {"cắt rời", "dụng cụ"}},
+    {"ModelMessage", "The setup is not on a lathe.", "thiết lập", {"cấu hình"}},
 };
 
 template <typename T>
@@ -143,6 +174,7 @@ const Language kLanguages[] = {
     {"lv", kLatvianLabels, sizeOf(kLatvianLabels), kLatvianQuotes, sizeOf(kLatvianQuotes)},
     {"lt", kLithuanianLabels, sizeOf(kLithuanianLabels), kLithuanianQuotes, sizeOf(kLithuanianQuotes)},
     {"da", kDanishLabels, sizeOf(kDanishLabels), kDanishQuotes, sizeOf(kDanishQuotes)},
+    {"vi", kVietnameseLabels, sizeOf(kVietnameseLabels), kVietnameseQuotes, sizeOf(kVietnameseQuotes)},
 };
 
 void languageTests(const Language& language) {

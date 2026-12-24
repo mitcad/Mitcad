@@ -67,6 +67,22 @@ pub enum CycleKind {
     /// In one go with a dwell at the bottom (G82, H2a): spot drilling,
     /// counterboring.
     Dwell,
+    /// Tapping a right-hand thread (H2b): down at the spindle speed times
+    /// the pitch, the spindle reversed at the bottom, back out at the same
+    /// feed (G84; rigid on LinuxCNC: G33.1). Never written as the moves
+    /// alone: without the spindle reversing they would break the tap. Nor
+    /// with a live tool on a lathe, whose posts have no such cycle.
+    Tap,
+    /// Tapping a left-hand thread (G74; rigid on LinuxCNC: G33.1 with the
+    /// spindle counter-clockwise).
+    TapLeft,
+    /// Reaming (H2c): in and out at the feed (G85).
+    Ream,
+    /// Boring with a dwell at the bottom, out at the feed (G89, H2c).
+    BoreDwell,
+    /// Boring with a rapid out, the spindle turning on (H2c): always
+    /// written as its moves, never as G86, which would stop the spindle.
+    BoreStop,
 }
 
 impl CycleKind {
@@ -77,7 +93,25 @@ impl CycleKind {
             CycleKind::Peck => "G83",
             CycleKind::ChipBreak => "G73",
             CycleKind::Dwell => "G82",
+            CycleKind::Tap => "G84",
+            CycleKind::TapLeft => "G74",
+            CycleKind::Ream => "G85",
+            CycleKind::BoreDwell => "G89",
+            CycleKind::BoreStop => "G86",
         }
+    }
+
+    /// Whether it taps (H2b): a cycle the moves can never stand in for.
+    pub fn taps(&self) -> bool {
+        matches!(self, CycleKind::Tap | CycleKind::TapLeft)
+    }
+
+    /// Whether it is a reaming or boring cycle (H2c).
+    pub fn bores(&self) -> bool {
+        matches!(
+            self,
+            CycleKind::Ream | CycleKind::BoreDwell | CycleKind::BoreStop
+        )
     }
 }
 
@@ -104,6 +138,13 @@ pub struct DrillCycle {
     /// only when not zero.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub dwell: f64,
+    /// A tapping cycle's pitch (mm per turn, H2b); zero for the others.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub pitch: f64,
+    /// A tapping cycle cut rigid, the feed locked to the spindle (H2b);
+    /// else in a floating holder.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub rigid: bool,
 }
 
 fn is_zero(v: &f64) -> bool {
@@ -179,6 +220,164 @@ impl Toolpath {
             at = Some(m.to());
         }
         total
+    }
+}
+
+/// The controller a machine time is estimated for:
+/// its acceleration (mm/s^2, per axis), the most it may leave the path at
+/// a corner (the G64 P tolerance, mm) and its rapid speed (mm/min).
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Motion {
+    pub accel: f64,
+    pub tolerance: f64,
+    pub rapid: f64,
+}
+
+impl Motion {
+    /// A machine's acceleration when none is given (mm/s^2): a small
+    /// milling machine's.
+    pub const ACCEL: f64 = 600.0;
+    /// The corner tolerance when none is given (mm): the G64 P the
+    /// LinuxCNC post writes.
+    pub const TOLERANCE: f64 = 0.01;
+
+    /// The defaults at a rapid rate (mm/min).
+    pub fn at_rapid(rapid: f64) -> Motion {
+        Motion {
+            accel: Motion::ACCEL,
+            tolerance: Motion::TOLERANCE,
+            rapid,
+        }
+    }
+}
+
+impl Toolpath {
+    /// The time the moves take on a controller that slows down for corners
+    /// and arcs (`motion`), in minutes: each move held to its feed (or the
+    /// rapid), an arc to `sqrt(a_n r)`, each corner to `sqrt(a_n R)` for
+    /// the blend arc its tolerance allows (radius `T cos(d/2) / (1 -
+    /// cos(d/2))` for a turn `d`, at most what half of either move holds),
+    /// the speed rising and falling at the acceleration between them. With
+    /// `a_n` and the acceleration along arcs half the machine's, it times
+    /// measured programs within 4 % of the LinuxCNC timing sim (machine
+    /// time 30-40 % over [`Toolpath::duration`]'s).
+    pub fn machine_duration(&self, motion: Motion) -> f64 {
+        self.machine_move_times(motion).iter().sum::<f64>() / 60.0
+    }
+
+    /// Each move's share of [`Toolpath::machine_duration`], in seconds, one
+    /// per move (the first, from a place not known, and moves of no length
+    /// take 0).
+    pub fn machine_move_times(&self, motion: Motion) -> Vec<f64> {
+        let mut times = vec![0.0; self.moves.len()];
+        let a = motion.accel.max(1e-6);
+        let a_n = 0.5 * a;
+        // Each move: its length, top speed (mm/s), acceleration along it and
+        // its tangents (XY, unit) at the start and the end.
+        struct Piece {
+            index: usize,
+            len: f64,
+            v: f64,
+            acc: f64,
+            t0: [f64; 3],
+            t1: [f64; 3],
+        }
+        let mut pieces: Vec<Piece> = Vec::new();
+        let mut at: Option<P3> = None;
+        for (index, m) in self.moves.iter().enumerate() {
+            let Some(from) = at else {
+                at = Some(m.to());
+                continue;
+            };
+            let len = move_length(from, m);
+            at = Some(m.to());
+            if len < 1e-9 {
+                continue;
+            }
+            match *m {
+                Move::Rapid { to } | Move::Line { to, .. } => {
+                    let rate = match *m {
+                        Move::Line { feed, .. } => feed,
+                        _ => motion.rapid,
+                    };
+                    let t = [
+                        (to[0] - from[0]) / len,
+                        (to[1] - from[1]) / len,
+                        (to[2] - from[2]) / len,
+                    ];
+                    pieces.push(Piece {
+                        index,
+                        len,
+                        v: (rate / 60.0).max(1e-6),
+                        acc: a,
+                        t0: t,
+                        t1: t,
+                    });
+                }
+                Move::Arc {
+                    to,
+                    center,
+                    ccw,
+                    feed,
+                } => {
+                    let r = (from[0] - center[0]).hypot(from[1] - center[1]).max(1e-9);
+                    let tan = |p: P3| {
+                        let (dx, dy) = ((p[0] - center[0]) / r, (p[1] - center[1]) / r);
+                        if ccw { [-dy, dx, 0.0] } else { [dy, -dx, 0.0] }
+                    };
+                    pieces.push(Piece {
+                        index,
+                        len,
+                        v: (feed / 60.0).min((a_n * r).sqrt()).max(1e-6),
+                        acc: 0.5 * a,
+                        t0: tan(from),
+                        t1: tan(to),
+                    });
+                }
+            }
+        }
+        let n = pieces.len();
+        if n == 0 {
+            return times;
+        }
+        // The speed at each joint: stopped at the ends, at most what the
+        // corner allows.
+        let mut vj = vec![0.0; n + 1];
+        for i in 0..n - 1 {
+            let (p, q) = (&pieces[i], &pieces[i + 1]);
+            let dot = (p.t1[0] * q.t0[0] + p.t1[1] * q.t0[1] + p.t1[2] * q.t0[2]).clamp(-1.0, 1.0);
+            let turn = dot.acos();
+            let v = if turn < 1e-4 {
+                f64::INFINITY
+            } else if motion.tolerance <= 0.0 || turn > 170f64.to_radians() {
+                0.0
+            } else {
+                let half = 0.5 * turn;
+                let r = (motion.tolerance * half.cos() / (1.0 - half.cos()))
+                    .min(0.5 * p.len.min(q.len) / half.tan());
+                (a_n * r).sqrt()
+            };
+            vj[i + 1] = v.min(p.v).min(q.v);
+        }
+        for i in 0..n {
+            let p = &pieces[i];
+            vj[i + 1] = f64::min(vj[i + 1], (vj[i] * vj[i] + 2.0 * p.acc * p.len).sqrt());
+        }
+        for i in (0..n).rev() {
+            let p = &pieces[i];
+            vj[i] = f64::min(vj[i], (vj[i + 1] * vj[i + 1] + 2.0 * p.acc * p.len).sqrt());
+        }
+        for (i, p) in pieces.iter().enumerate() {
+            let (v0, v1, vm, acc) = (vj[i], vj[i + 1], p.v, p.acc);
+            let peak = ((2.0 * acc * p.len + v0 * v0 + v1 * v1) / 2.0).sqrt();
+            times[p.index] = if peak <= vm {
+                (2.0 * peak - v0 - v1) / acc
+            } else {
+                let d = (2.0 * vm * vm - v0 * v0 - v1 * v1) / (2.0 * acc);
+                (2.0 * vm - v0 - v1) / acc + (p.len - d) / vm
+            };
+        }
+        times
     }
 }
 
@@ -382,6 +581,52 @@ impl PathBuilder {
 
 #[cfg(test)]
 mod tests {
+    use super::{Motion, Move, Toolpath};
+
+    #[test]
+    fn machine_duration_counts_the_speeding_up_and_the_corners() {
+        let m = Motion {
+            accel: 600.0,
+            tolerance: 0.01,
+            rapid: 12000.0,
+        };
+        // 100 mm at 60 mm/s from rest to rest: 100/60 s and 0.1 s lost to
+        // speeding up and slowing down (60/600 s each way, half the time).
+        let line = Toolpath {
+            moves: vec![
+                Move::Rapid {
+                    to: [0.0, 0.0, 0.0],
+                },
+                Move::Line {
+                    to: [100.0, 0.0, 0.0],
+                    feed: 3600.0,
+                },
+            ],
+            ..Default::default()
+        };
+        let t = line.machine_duration(m) * 60.0;
+        assert!((t - (100.0 / 60.0 + 0.1)).abs() < 1e-9, "{t}");
+        // A square corner costs more than going straight on.
+        let corner = Toolpath {
+            moves: vec![
+                Move::Rapid {
+                    to: [0.0, 0.0, 0.0],
+                },
+                Move::Line {
+                    to: [50.0, 0.0, 0.0],
+                    feed: 3600.0,
+                },
+                Move::Line {
+                    to: [50.0, 50.0, 0.0],
+                    feed: 3600.0,
+                },
+            ],
+            ..Default::default()
+        };
+        assert!(corner.machine_duration(m) * 60.0 > t + 0.05);
+        assert!(corner.machine_duration(m) > corner.duration(12000.0));
+    }
+
     use super::*;
 
     #[test]

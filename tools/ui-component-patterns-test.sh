@@ -29,7 +29,6 @@ work=$(mktemp -d "$root/build/ui-component-patterns.XXXXXX")
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 "$cli" run "$here/ui-scripts/component-patterns.json" --save "$work/component-patterns.mitcad" \
   > "$work/cli.log" 2>&1 || { cat "$work/cli.log"; echo "FAIL: mitcad-cli: the design"; exit 1; }
-export MITCAD_TEST_STEP_MS=100
 export MITCAD_TEST_INPUT=$here/ui-scripts/component-patterns.mitcad-ui
 export MITCAD_TEST_WORK=$work
 ui_start_display

@@ -1,0 +1,16 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT. The UI test of thermal studies over time (mitcad#6152, tools/ui-simulate-thermal-over-time-test.sh): a 20 x 10 x 10 block of a material with its density, specific heat and conductivity, and a steady thermal study of it: a heater inside, air at 20 °C on every face, two probes. Its volume over its surface is 2 mm, so it warms towards 24 °C above the air (3e5 W/m³ x 0.002 m / 25 W/(m²·K)) with a time constant of 7850 x 460 x 0.002 / 25 = 288.9 s."},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": {"type": "origin", "plane": "xy"},
+    "corner": [0, 0], "length": 20, "width": 10, "height": 10, "operation": "new_body"}},
+  {"cmd": "create_material", "id": "shop_steel", "name": "Shop steel", "density": 7.85, "class": "metal",
+    "properties": {"youngs_modulus": 210000, "poissons_ratio": 0.3, "yield_strength": 235,
+                   "thermal_expansion": 12, "thermal_conductivity": 50, "specific_heat": 460}},
+  {"cmd": "set_body_material", "uid": "F1.b0", "material": "shop_steel", "appearance": "keep"},
+  {"cmd": "add_simulation_study", "name": "Thermal1", "kind": "thermal", "bodies": ["Body1"],
+    "mesh": {"max_size": 5},
+    "probes": [{"name": "P1", "at": [10, 5, 5]}, {"name": "P2", "at": [19, 9, 9]}],
+    "thermal": [
+      {"name": "Heater1", "type": "heat_generation", "power": 300000},
+      {"name": "Air1", "bodies": ["F1.b0"], "type": "convection", "coefficient": 25, "ambient": 20}]},
+  {"expect": {"bodies": 1}}
+]

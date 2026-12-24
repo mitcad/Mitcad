@@ -1,0 +1,79 @@
+# SPDX-License-Identifier: MIT
+# A new turning operation with Side Bore made default (mitcad#6329,
+# app/COMMANDS-3.md "Make Default"), the input script of
+# tools/ui-cam-turning-made-side-test.sh, on
+# tools/ui-scripts/cam-turning-made-side.json (a tube on a lathe with an
+# outside and an inside threading tool, a turning tool and a boring bar):
+#
+#   1. The reported case: Threading starts Outside with the outside tool;
+#      Bore made its default Side, a new Threading starts with the inside
+#      tool, and OK saves the operation with it;
+#   2. Turn Roughing the same way: the boring bar, another kind of tool, not
+#      the same kind for the other side.
+wait-idle
+command view.fit
+wait-idle
+
+mark
+workspace MAKE
+click-logged '^Ribbon tab MAKE_CNC at '
+wait-log '^Ribbon tab shown: MAKE_CNC$'
+
+# 1. Threading.
+mark
+command make.cam_turn_thread
+wait-log '^Command Threading started'
+wait-log '^CAM turning panel turn_thread: setup Setup 1, tool 1$'
+expect-choice-text side '^Outside$'
+expect-choice-text tool '^1: Thread$'
+mark
+qt-choice input_side 'Bore'
+wait-idle
+expect-choice-text tool '^2: Inside thread$'
+mark
+context-menu-logged '^Panel Threading input side at ' 'Make Default'
+wait-log '^Make Default Threading Side: inside$'
+mark
+key Escape
+wait-log '^Command Threading cancelled'
+mark
+command make.cam_turn_thread
+wait-log '^Command Threading started'
+wait-log '^CAM turning panel turn_thread: setup Setup 1, tool 2$'
+expect-choice-text side '^Bore$'
+expect-choice-text tool '^2: Inside thread$'
+type-in '^Panel Threading input diameter at ' '20 mm'
+type-in '^Panel Threading input z_start at ' '0 mm'
+type-in '^Panel Threading input z_end at ' '-8 mm'
+wait-idle
+mark
+key Return
+wait-log '^CAM operation added: Threading 1 to Setup 1$'
+expect-model-text '{"query":"cam_operations","setup":1}' 'operations.0.kind.side' '^inside$'
+expect-model-text '{"query":"cam_operations","setup":1}' 'operations.0.tool' '^2$'
+
+# 2. Turn Roughing.
+mark
+command make.cam_turn_rough
+wait-log '^Command Turn Roughing started'
+wait-log '^CAM turning panel turn_rough: setup Setup 1, tool 3$'
+mark
+qt-choice input_side 'Bore'
+wait-idle
+expect-choice-text tool '^4: Boring$'
+mark
+context-menu-logged '^Panel Turn Roughing input side at ' 'Make Default'
+wait-log '^Make Default Turn Roughing Side: inside$'
+mark
+key Escape
+wait-log '^Command Turn Roughing cancelled'
+mark
+command make.cam_turn_rough
+wait-log '^Command Turn Roughing started'
+wait-log '^CAM turning panel turn_rough: setup Setup 1, tool 4$'
+expect-choice-text side '^Bore$'
+expect-choice-text tool '^4: Boring$'
+mark
+key Escape
+wait-log '^Command Turn Roughing cancelled'
+expect-never 'TestDriver: FAIL|CAM operation refused'

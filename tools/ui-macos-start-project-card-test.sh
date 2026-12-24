@@ -39,7 +39,7 @@ unset MITCAD_TEST_CLOUD_ENABLED
 export MITCAD_CLOUD_AVAILABLE=1 # MitCad Cloud available for the run whatever this computer's preference says (mitcad#2988)
 MITCAD_CLOUD_SERVICE=$(cat "$work/address") MITCAD_TEST_KEYCHAIN=off MITCAD_START_PAGE=1 \
   MITCAD_TEST_CLOUD_BROWSER="curl -s -L -o /dev/null" MITCAD_TEST_LOG_URLS=1 \
-  MITCAD_TEST_INPUT=$here/ui-scripts/start-project-card.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+  MITCAD_TEST_INPUT=$here/ui-scripts/start-project-card.mitcad-ui \
   ui_run_app start-project-card --ui=qt --no-recovery --no-mcp --no-native-dialogs
 ui_expect_log '^Start page project card: Terrace; tags none; draft$' 'the card shows a draft'
 ui_expect_log '^Start page project card tags: garden \| deck$' 'the pencil edits the tags'

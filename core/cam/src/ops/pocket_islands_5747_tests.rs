@@ -166,6 +166,7 @@ fn op(region: Region) -> PocketOp {
             spindle_rpm: 18000.0,
             feed: 1000.0,
             plunge_feed: 300.0,
+            ramp_feed: None,
         },
         entry: Entry::Plunge,
         adaptive: None,

@@ -66,6 +66,9 @@ std::optional<double> plainLength(const QString& text, const QString& bareUnit, 
 QString lengthInUnit(double millimetres, const QString& unit);
 QString areaInUnit(double squareMillimetres, const QString& unit);
 QString volumeInUnit(double cubicMillimetres, const QString& unit);
+// How far something turned, for a message (mitcad#6065): "30.5°", one
+// decimal, and two under 1° so that a turn of 0.01° or more never reads 0°.
+QString turnInDegrees(double degrees);
 // A coordinate in the design's unit without the unit ("0.5"), for points.
 QString coordinateInUnit(double millimetres, const QString& unit);
 

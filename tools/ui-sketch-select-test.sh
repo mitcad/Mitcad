@@ -133,8 +133,47 @@ cycle() {
 
 # window_over left|right: a window over the whole view, dragged to the left
 # (from the lower right: also what it crosses) or to the right.
+# In the Floating layout (the tests' own since mitcad#5991) the cards lie
+# over the view and the view's corners are under them (a press there went
+# to the timeline's card, mitcad#5989): the window runs between the free
+# room's upper right (left of the command card, below the ribbon's row)
+# and its lower left (below the Browser card, above the navigation bar and
+# the message band), from the upper right when it goes to the left.
 window_over() {
-  if [ "$1" = left ]; then
+  if grep -q "^Style: .* Chrome: floating" "$UI_LOG"; then
+    local area vx vy vw vh it ib cards top bottom right left low card i fx fy tx ty
+    area=$(grep -o "View area [0-9]* [0-9]* [0-9]* [0-9]*" "$UI_LOG" | tail -1)
+    read -r _ _ vx vy vw vh <<< "$area"
+    # (No line: the zeros after it.)
+    read -r _ _ _ _ it _ ib _ <<< "$(grep -o '^View overlay insets [0-9]* [0-9]* [0-9]* [0-9]*' "$UI_LOG" | tail -1) 0 0 0 0 0 0 0 0"
+    cards=$(grep -o '^Floating cards: .*' "$UI_LOG" | tail -1)
+    top=$((vy + it + 14)) bottom=$((vy + vh - ib)) right=$((vx + vw - 14)) left=$((vx + 24))
+    for card in navigationBar messageBandCard; do
+      low=$(sed -n "s/.* $card [0-9]*,\([0-9]*\) .*/\1/p" <<< "$cards")
+      [ -n "$low" ] && [ "$low" -lt "$bottom" ] && bottom=$low
+    done
+    bottom=$((bottom - 14))
+    card=$(sed -n 's/.* commandDock \([0-9]*\),.*/\1/p' <<< "$cards")
+    [ -n "$card" ] && right=$((card - 14))
+    # Left of the Browser card only below it.
+    low=$(sed -n 's/.* browserDock [0-9]*,\([0-9]*\) [0-9]*x\([0-9]*\).*/\1 \2/p' <<< "$cards")
+    if [ -n "$low" ]; then
+      read -r card low <<< "$low"
+      [ $((card + low)) -lt "$bottom" ] || ui_fail "no free room left of everything below the Browser card: $cards"
+    fi
+    if [ "$1" = left ]; then
+      fx=$right fy=$top tx=$left ty=$bottom
+    else
+      fx=$left fy=$bottom tx=$right ty=$top
+    fi
+    ui_apart $((X + fx * UI_SCALE)) $((Y + fy * UI_SCALE))
+    xdotool mousemove $((X + fx * UI_SCALE)) $((Y + fy * UI_SCALE)) mousedown 1
+    for i in 1 2 3 4 5; do
+      xdotool mousemove $((X + (fx + (tx - fx) * i / 5) * UI_SCALE)) $((Y + (fy + (ty - fy) * i / 5) * UI_SCALE))
+      sleep 0.05
+    done
+    xdotool mouseup 1
+  elif [ "$1" = left ]; then
     ui_view_drag 1 97 97 3 3
   else
     ui_view_drag 1 3 3 97 97

@@ -1,0 +1,194 @@
+# SPDX-License-Identifier: MIT
+# Edit Sketch of a component that only a joint after its sketch places
+# (mitcad#6125, Cloud #2345), on jointed-component-sketch.json: Pulley:1
+# (O2) with Sketch1 (F2) and 3DSketch1 (F3), put at (60, 10, 5) by the
+# rigid Joint1 (F4) at the end of the timeline.
+#   1. Edit Sketch of Sketch1 from the timeline: from the first frame its
+#      frame, its curves and its dimensions are where the joint has
+#      Pulley:1 (before, the curves were drawn at the design's origin).
+#   2. Its dimension dragged: neither the curves nor the dimensions move
+#      (before, the dimensions jumped to the curves).
+#   3. Finish Sketch: the timeline is at its end and Pulley:1 where Joint1
+#      places it.
+#   4. Edit Sketch again, the dimension dragged, Cancel Sketch: the same.
+#   5. 3DSketch1 edited and left: its frame, curves and dimensions there
+#      too, Pulley:1 as before.
+#   6. The axle's geometry in Sketch1 (mitcad#6140): the axle's middle is
+#      at (-60, -10) in the sketch as shown. Project of its end face and a
+#      line's end snapped to the centre of its end edge give a circle
+#      there, without a link, each with a note why (before, a circle round
+#      the sketch's origin), and it stays there after Finish Sketch.
+#      Preferences › Display's Show hints in the message band is off from
+#      here on: Project's note is information, shown in the band all the
+#      same (mitcad#6314; before, a hint, kept out of it).
+#   7. A point of 3DSketch1 on the axle's end edge, not attached: its note
+#      is shown at the same level as Project's. Seen from the isometric
+#      corner: from above, step 6's circle in Sketch1 lies on the edge and
+#      the point snaps to it, a curve of its own component, attached.
+# "Edited sketch F2 in the design" is logged when either place changes.
+# Run by tools/ui-jointed-component-sketch-test.sh (Linux),
+# tools/ui-windows-jointed-component-sketch-test.ps1 and
+# tools/ui-macos-jointed-component-sketch-test.sh.
+wait-idle 30
+expect-ever '^Timeline Sketch1 at ' 30
+
+# 1. Opened at the joint's place.
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F2 [(]Sketch1[)]' 30
+expect-log '^Sketch frame in the design [(]at O2[)]: origin [(]60[.]0+, 10[.]0+, 5[.]0+[)]'
+expect-log '^Edited sketch F2 in the design: curves from [(]60[.]000, 10[.]000, 5[.]000[)], dimensions from [(]60[.]000, 10[.]000, 5[.]000[)]$'
+wait-idle
+
+# 2. The dimension dragged from its text's place in the sketch: nothing else
+# moves. (sketch-drag waits for the sketch's places as the view rests;
+# drag-from would take the last ones logged, also from before a glide.)
+mark
+sketch-drag 15 9 15 -10
+wait-log '^Moved dimension k[0-9]+ to ' 20
+wait-idle
+expect-no-log '^Edited sketch F2 in the design: '
+
+# 3. Finish Sketch.
+mark
+command sketch.finish
+wait-log '^Sketch finished' 30
+wait-idle
+expect-model-text '{"query":"timeline"}' marker '^4$'
+expect-model-text '{"query":"components"}' 'occurrences.name=Pulley:1.world.0.3' '^(?:60(?:[.]0000[0-9]*)?|59[.]9999[0-9]*)$'
+expect-model-text '{"query":"components"}' 'occurrences.name=Pulley:1.world.1.3' '^(?:10(?:[.]0000[0-9]*)?|9[.]9999[0-9]*)$'
+expect-model-text '{"query":"components"}' 'occurrences.name=Pulley:1.world.2.3' '^(?:5(?:[.]0000[0-9]*)?|4[.]9999[0-9]*)$'
+
+# 4. Again, left with Cancel Sketch after a change.
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F2 [(]Sketch1[)]' 30
+expect-log '^Edited sketch F2 in the design: curves from [(]60[.]000, 10[.]000, 5[.]000[)], dimensions from [(]60[.]000, 10[.]000, 5[.]000[)]$'
+wait-idle
+mark
+sketch-drag 15 -10 15 9
+wait-log '^Moved dimension k[0-9]+ to ' 20
+wait-idle
+command sketch.cancel
+wait-log '^Sketch cancelled: Sketch1, [1-9][0-9]* step[(]s[)] taken back$' 30
+wait-idle
+expect-model-text '{"query":"timeline"}' marker '^4$'
+expect-model-text '{"query":"components"}' 'occurrences.name=Pulley:1.world.0.3' '^(?:60(?:[.]0000[0-9]*)?|59[.]9999[0-9]*)$'
+
+# 5. The 3D sketch.
+mark
+dblclick-logged '^Timeline 3DSketch1 at '
+wait-log '^Editing 3D sketch F3 [(]3DSketch1[)]' 30
+expect-log '^3D sketch frame in the design: origin [(]60[.]0+, 10[.]0+, 5[.]0+[)]'
+expect-log '^Edited sketch F3 in the design: curves from [(]60[.]000, 10[.]000, 5[.]000[)], dimensions from [(]60[.]000, 10[.]000, 5[.]000[)]$'
+wait-idle
+mark
+command sketch.cancel
+wait-log '^Sketch cancelled: 3DSketch1, 0 step[(]s[)] taken back$' 30
+wait-idle
+expect-model-text '{"query":"timeline"}' marker '^4$'
+expect-model-text '{"query":"components"}' 'occurrences.name=Pulley:1.world.0.3' '^(?:60(?:[.]0000[0-9]*)?|59[.]9999[0-9]*)$'
+
+# 6. The axle's end face projected, and a line snapped to its end edge.
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F2 [(]Sketch1[)]' 30
+key F6
+wait-idle
+mark
+command tools.preferences.display
+focus-dialog '^(Preferences|Settings)$'
+wait-idle
+focus-widget messageBandHints
+expect-widget-property messageBandHints checked true
+key space
+expect-widget-property messageBandHints checked false
+# OK by Return from the empty search field (mitcad#2187).
+focus-widget preferencesSearch
+key Return
+focus-main
+wait-log '^Message band hints kept out$'
+wait-idle
+mark
+command sketch.project
+wait-log '^Command Project started' 10
+wait-idle
+sketch-click -56 -13
+wait-log '^Project Geometry: .* applied$' 30
+expect-log '^Project note: projected where it is shown, without Projection Link: '
+expect-log '^Status info: projected where it is shown, without Projection Link: '
+expect-log '^Message band full: info projected where it is shown, without Projection Link: '
+expect-no-log '^Message band( kept out| full)?: hint projected where it is shown'
+wait-idle
+expect-model-text '{"query":"sketch","uid":"F2"}' 'entities.type=circle.geometry.center.0' '^-(?:60(?:[.]0000[0-9]*)?|59[.]9999[0-9]*)$'
+expect-model-text '{"query":"sketch","uid":"F2"}' 'entities.type=circle.geometry.center.1' '^-(?:10(?:[.]0000[0-9]*)?|9[.]9999[0-9]*)$'
+expect-model-text '{"query":"sketch","uid":"F2"}' 'projections.0' '^null$'
+key Escape
+wait-log '^Closed Project after ' 10
+wait-idle
+command edit.undo
+wait-idle
+mark
+command sketch.line
+wait-log '^Sketch tool Line'
+wait-idle
+sketch-move -20 35
+wait-log '^Sketch body geometry out of the plane: [1-9]' 30
+wait-idle
+mark
+sketch-click -20 35
+sketch-click -59.8 -9.8
+wait-log '^Added line c[0-9]+ from ' 30
+key Escape
+key Escape
+wait-log '^Sketch tool ended: Line'
+expect-log '^Projection note: projected where it is shown, without Projection Link: '
+# The line's message is information, alone and with the tool's prompt after
+# it (mitcad#6322; before, a hint).
+expect-log '^Sketch notice: projected where it is shown, without Projection Link: '
+expect-log '^Sketch notice level: info$'
+expect-log '^Status info: projected where it is shown, without Projection Link: '
+expect-log '^Status info: projected where it is shown, .* Esc ends the tool; Enter accepts typed values[.]$'
+expect-no-log '^Message band( kept out| full)?: hint projected where it is shown'
+expect-log '^Held p[0-9]+ coincident with p[0-9]+, the projected center of E\{'
+expect-no-log ' not added: '
+wait-idle
+mark
+command sketch.finish
+wait-log '^Sketch finished' 30
+wait-idle
+expect-model-text '{"query":"timeline"}' marker '^4$'
+expect-model-text '{"query":"sketch","uid":"F2"}' 'entities.type=circle.geometry.center.0' '^-(?:60(?:[.]0000[0-9]*)?|59[.]9999[0-9]*)$'
+expect-model-text '{"query":"sketch","uid":"F2"}' 'entities.type=circle.geometry.center.1' '^-(?:10(?:[.]0000[0-9]*)?|9[.]9999[0-9]*)$'
+expect-model-text '{"query":"sketch","uid":"F2"}' 'projections.0' '^null$'
+
+# 7. A 3D sketch's point on the axle's end edge, away from Sketch1's circle
+# in the view: its note at the level of Project's.
+mark
+dblclick-logged '^Timeline 3DSketch1 at '
+wait-log '^Editing 3D sketch F3 [(]3DSketch1[)]' 30
+wait-idle
+command view.iso
+wait-idle
+command view.fit
+wait-idle
+mark
+command sketch.point
+wait-log '^3D sketch tool Point: started'
+wait-idle
+sleep 300
+mark
+# On the near side, between the edge's start (10, 0) and its middle (-10, 0).
+click-view-point 0,-10,100
+wait-log '^3D sketch snap: On Edge: edge E\{' 10
+wait-log '^3D sketch Point: made p[0-9]+' 30
+expect-log '^3D sketch note: the point is where it was placed, not attached: '
+expect-log '^Status info: the point is where it was placed, not attached: '
+expect-log '^Message band full: info the point is where it was placed, not attached: '
+wait-idle
+mark
+command sketch.cancel
+wait-log '^Sketch cancelled: 3DSketch1, 1 step[(]s[)] taken back$' 30
+wait-idle
+expect-model-text '{"query":"timeline"}' marker '^4$'
+expect-never 'Recompute failed|OCCT view event failed|TestDriver: FAIL'

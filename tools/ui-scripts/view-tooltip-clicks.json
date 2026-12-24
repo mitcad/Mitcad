@@ -1,0 +1,15 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A design for tools/ui-scripts/view-tooltip-clicks.mitcad-ui (mitcad#4105): a box (Extrude1, F2) 200 x 200 mm from (-100, -100) whose top face lies on XY, 20 mm deep, under everything else; Sketch2 (F3) on XY with a line c1 from (-80, 60) to (-40, 60) whose length k1 = 40 has its value at (-60, 50), and a line from that value's place to (20, 10), down to the right at a slope of one half (a 3D view tooltip shows down to the right of the pointer, so the line runs under the tip of k1 at any zoom); Sketch2 shows its dimensions outside sketch mode; a comment C1 pinned to the point (-40, -40, 0) on the box's top face, left of its middle, so the pin's tip, which runs about 250 px to the right of the pin, stays on the face. The box is of aluminum (a body without a material has no mass, and the Center of Mass leaves it out), so the Center of Mass is the box's middle (0, 0, -10)."},
+  {"cmd": "sketch.create", "plane": "xy"},
+  {"cmd": "sketch.add_rectangle", "sketch": "F1", "corner": [-100, -100], "width": 200, "height": 200},
+  {"cmd": "add_feature", "def": {"type": "extrude", "profiles": [{"sketch": "F1", "region": "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}],
+    "extent": {"type": "distance", "distance": -20}, "operation": "new_body"}},
+  {"cmd": "sketch.create", "plane": "xy"},
+  {"cmd": "sketch.add_line", "sketch": "F3", "start": [-80, 60], "end": [-40, 60]},
+  {"cmd": "sketch.add_line", "sketch": "F3", "start": [-60, 50], "end": [20, 10]},
+  {"cmd": "sketch.add_dimension", "sketch": "F3", "dimension": {"type": "length", "line": "c1"}, "value": 40, "text": [-60, 50]},
+  {"cmd": "set_sketch_dimensions_shown", "sketch": "F3", "shown": true},
+  {"cmd": "add_comment", "text": "Round this corner", "target": {"at": [-40, -40, 0]}},
+  {"cmd": "set_body_material", "uid": "F2.b0", "material": "aluminum"}
+]

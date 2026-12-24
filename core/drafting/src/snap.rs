@@ -2,7 +2,8 @@
 //! Where a click at the pointer lands in a drafting space (mitcad#4738):
 //! object snaps (end, middle, centre, node, quadrant, intersection,
 //! apparent intersection, extension, insertion, perpendicular, tangent,
-//! nearest, parallel), object snap tracking from acquired points, polar
+//! nearest, parallel, and the origin: mitcad#5932), object snap tracking
+//! from acquired points, polar
 //! tracking with an increment angle, ortho and the snap grid, as one query
 //! over the space's spatial index ([`snap`]).
 //!
@@ -80,11 +81,16 @@ pub enum SnapKind {
     Nearest,
     /// On the path from the base point parallel to an acquired line.
     Parallel,
+    /// The origin of the user coordinate system (what `0,0` typed at a
+    /// point prompt means), and the world's origin when the user
+    /// coordinate system is another (mitcad#5932): with or without an
+    /// entity there.
+    Origin,
 }
 
 impl SnapKind {
     /// Every object snap.
-    pub const ALL: [SnapKind; 13] = [
+    pub const ALL: [SnapKind; 14] = [
         SnapKind::Endpoint,
         SnapKind::Midpoint,
         SnapKind::Center,
@@ -98,6 +104,7 @@ impl SnapKind {
         SnapKind::Tangent,
         SnapKind::Nearest,
         SnapKind::Parallel,
+        SnapKind::Origin,
     ];
 
     /// Its name as the hint at the pointer shows it.
@@ -116,6 +123,7 @@ impl SnapKind {
             SnapKind::Tangent => "Tangent",
             SnapKind::Nearest => "Nearest",
             SnapKind::Parallel => "Parallel",
+            SnapKind::Origin => "Origin",
         }
     }
 
@@ -136,6 +144,7 @@ impl SnapKind {
             SnapOverride::Node => SnapKind::Node,
             SnapOverride::Insertion => SnapKind::Insertion,
             SnapOverride::Nearest => SnapKind::Nearest,
+            SnapOverride::Origin => SnapKind::Origin,
             SnapOverride::None | SnapOverride::Tracking => return None,
         })
     }
@@ -177,9 +186,10 @@ pub struct SnapSettings {
 }
 
 impl Default for SnapSettings {
-    /// A new drawing's: Endpoint, Center, Intersection and Extension
-    /// running, tracking and polar tracking at 90° on, ortho and the grid
-    /// off, the grid 10 units.
+    /// A new drawing's: Endpoint, Center, Intersection, Extension and
+    /// Origin (mitcad#5932) running, tracking and polar tracking at 90°
+    /// on, ortho and the grid off, the grid 10 units. A drawing saved with
+    /// settings of its own keeps its running list.
     fn default() -> Self {
         SnapSettings {
             object_snaps: true,
@@ -188,6 +198,7 @@ impl Default for SnapSettings {
                 SnapKind::Center,
                 SnapKind::Intersection,
                 SnapKind::Extension,
+                SnapKind::Origin,
             ],
             tracking: true,
             polar: true,

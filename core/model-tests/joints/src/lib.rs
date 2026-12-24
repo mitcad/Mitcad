@@ -163,3 +163,18 @@ mod offsets_from_faces_5789_tests;
 // A row measured from faces at a distance keeps it: a box 5 mm from a
 // linked plate's end follows the end through Update Link (mitcad#5927).
 mod offset_kept_distance_5927_tests;
+// Constraints between origin planes: a component's YZ aligned with another
+// component's YZ and with the assembly's own (mitcad#6000).
+mod origin_plane_constraints_6000_tests;
+// Asking before keeping a change that moves components off assembly
+// constraints that hold now (mitcad#5818).
+mod constraint_questions_5818_tests;
+// A sketch of a component that only a later joint places is edited where the
+// joint has it (mitcad#6125).
+mod held_sketch_placements_6125_tests;
+// Geometry of another component taken into such a sketch: on the edge as
+// shown, or refused in words (mitcad#6140).
+mod moved_projection_6140_tests;
+// A pin placed on another part's hole mount frame, and sized by the hole
+// (mitcad#6398).
+mod hole_frames_6398_tests;

@@ -1,0 +1,72 @@
+# SPDX-License-Identifier: MIT
+# Get Missing Libraries in Components in This Design (mitcad#6099), against
+# the stand-in service (its scenario library-versions). The wrapper,
+# tools/ui-library-get-missing-test.sh, made the design: a bracket of a git
+# library (MITCAD_TEST_GIT_LIBRARY) and the Hex bolt of the Community
+# library example-bolts at 1.0.0 and at 1.1.0, none of them in the library
+# cache of this run.
+#   1. The Library Sources as the fault left them: the Community library's
+#      address alone, which the settings drop when they are read.
+#   2. Get Missing Libraries, not signed in: the git library is fetched, the
+#      sign-in question answered No gets no Community library.
+#   3. Again, answered Yes: signed in, both versions the design uses are
+#      got from MitCad Cloud, nothing by git.
+#   4. Library Sources: the git library alone.
+expect-ever 'View area'
+wait-idle
+
+# 1. The Community library's address among the saved sources.
+set-setting libraries/sources '[{"url":"${MITCAD_CLOUD_SERVICE}/libraries/example-bolts","enabled":true}]'
+
+# 2. Not signed in: No.
+mark
+command tools.library_parts
+focus-dialog '^Components in This Design$'
+wait-log '^Library part .*: test-brackets [0-9a-f]+, .*library not on this computer' 10
+wait-log '^Library part .*: example-bolts [0-9a-f]+, .*library not on this computer' 10
+button '^Get Missing Libraries$'
+focus-dialog '^Get Missing Libraries$'
+button '^Yes$'
+wait-log '^Library fetched: library Test brackets [(]test-brackets[)] from ${MITCAD_TEST_GIT_LIBRARY:re}; ' 30
+wait-log '^Components in This Design: getting example-bolts needs a sign-in$' 30
+focus-dialog '^Get Library$'
+button '^No$'
+focus-dialog '^Components in This Design$'
+wait-log '^Components in This Design: Community libraries not got: not signed in$' 10
+expect-log '^Library sources: a Community library.s address removed '
+expect-log '^Library part .*: test-brackets v1\.0\.0 [(][0-9a-f]+[)], .*newest version$'
+expect-no-log '^Library fetch failed'
+expect-no-log '^Components in This Design: getting example-bolts [0-9]'
+
+# 3. Again: signed in, both versions got.
+mark
+button '^Get Missing Libraries$'
+focus-dialog '^Get Missing Libraries$'
+button '^Yes$'
+focus-dialog '^Get Library$'
+button '^Yes$'
+focus-dialog '^Sign In to MitCad Cloud$'
+wait-log '^Cloud sign-in: shown$'
+key Return
+wait-log '^Cloud sign-in: signed in as ' 60
+focus-dialog '^Components in This Design$'
+wait-log '^Components in This Design: got example-bolts 1\.0\.0 from the Community library$' 60
+wait-log '^Components in This Design: got example-bolts 1\.1\.0 from the Community library$' 60
+wait-log '^Library part .*: example-bolts v1\.0\.0 [(][0-9a-f]+[)], .*a newer version is fetched$' 10
+wait-log '^Library part .*: example-bolts v1\.1\.0 [(][0-9a-f]+[)], .*newest version$' 10
+expect-no-log '^Library fetch failed'
+expect-no-log '^Library fetched: '
+key Escape
+focus-main
+wait-idle
+
+# 4. The sources: the git library alone.
+mark
+command tools.libraries
+focus-dialog '^Library Sources$'
+wait-log '^Library source ${MITCAD_TEST_GIT_LIBRARY:re} [(]on[)]: Test brackets ' 10
+expect-no-log '^Library source .*/libraries/example-bolts'
+expect-setting libraries/sources '[{"autoUpdate":false,"enabled":true,"url":"${MITCAD_TEST_GIT_LIBRARY}"}]'
+key Escape
+focus-main
+expect-never 'TestDriver: FAIL'

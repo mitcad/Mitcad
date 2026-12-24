@@ -31,7 +31,7 @@ use mitcad_model::ids::{BodyUid, OccurrenceUid};
 use mitcad_model::test_support::{extrude, num};
 use mitcad_model::testing::MockKernel;
 use mitcad_model::transform::Transform;
-use mitcad_model_api::DocumentApi;
+use mitcad_model_api::{DocumentApi, UrdfExportApi};
 
 fn command(doc: &mut Document<MockKernel>, command: Value) -> Value {
     let text = command.to_string();
@@ -521,6 +521,24 @@ fn urdf_options_are_checked() {
     assert!(refused(&mut m.doc, json!({"package": "My Arm"})).contains("no ROS package name"));
     assert!(refused(&mut m.doc, json!({"effort": 0})).contains("effort"));
     assert!(refused(&mut m.doc, json!({"bodies": [m.bodies["A"]]})).contains("does not apply"));
+    // The visible bodies, the design's or a Display State's (mitcad#6147):
+    // refused by name, nothing written.
+    command(
+        &mut m.doc,
+        json!({"cmd": "add_display_state", "name": "One"}),
+    );
+    for (extra, field) in [
+        (json!({"display_state": "One"}), "display_state"),
+        (
+            json!({"display_state": "One", "visible": true}),
+            "display_state",
+        ),
+        (json!({"visible": true}), "visible"),
+    ] {
+        let e = refused(&mut m.doc, extra);
+        assert!(e.contains(&format!("{field} does not apply")), "{e}");
+    }
+    assert!(!dir.join("arm").exists());
     let step = dir.join("arm.step");
     let e = m
         .doc
@@ -538,4 +556,86 @@ fn urdf_options_are_checked() {
     );
     let text = std::fs::read_to_string(dir.join("my_arm/urdf/arm.urdf")).unwrap();
     assert!(text.contains("effort=\"5\" velocity=\"0.5\""), "{result}");
+}
+
+/// The options of body files, the print bed and slicers are refused by
+/// name and nothing is written (mitcad#6158); `plan` too, which writes
+/// nothing in the other formats.
+#[test]
+fn urdf_refuses_the_options_that_do_not_apply() {
+    let mut m = arm();
+    let dir = temp_dir();
+    let path = dir.join("arm.urdf");
+    let body = m.bodies["A"].to_string();
+    for (field, value) in [
+        ("plan", json!(true)),
+        ("occurrences", json!({body.as_str(): ["A:1"]})),
+        ("whole", json!(["A:1"])),
+        ("bed_face", json!({"body": body, "occurrence": "A:1"})),
+        ("center", json!(true)),
+        ("drop", json!(false)),
+        ("auto_orient", json!(false)),
+        ("spacing", json!(5)),
+        ("print_materials", json!({body.as_str(): "pla"})),
+    ] {
+        let mut request = json!({"cmd": "export", "path": path, "format": "urdf"});
+        request[field] = value;
+        let error = m.doc.command(&request.to_string()).unwrap_err().to_string();
+        assert!(
+            error.contains(&format!("as it moves: {field} does not apply")),
+            "{error}"
+        );
+        assert!(!dir.join("arm").exists(), "{field}");
+    }
+}
+
+/// Every file of the package goes through the check before the first is
+/// written (mitcad#6158).
+#[test]
+fn urdf_checks_every_file_before_it_writes_one() {
+    let mut m = arm();
+    let dir = temp_dir();
+    let package = dir.join("arm");
+    let request =
+        json!({"cmd": "export", "path": dir.join("arm.urdf"), "format": "urdf"}).to_string();
+    // The last file refused: none is written.
+    let error = m
+        .doc
+        .export_urdf_checked(&request, |file| {
+            if file.ends_with("CMakeLists.txt") {
+                Err("not there".to_owned())
+            } else {
+                Ok(())
+            }
+        })
+        .unwrap_err();
+    assert_eq!(error.to_string(), "not there");
+    assert!(!package.exists());
+
+    let seen = std::cell::RefCell::new(BTreeSet::new());
+    let result = m
+        .doc
+        .export_urdf_checked(&request, |file| {
+            assert!(!package.exists());
+            seen.borrow_mut().insert(std::path::PathBuf::from(file));
+            Ok(())
+        })
+        .unwrap();
+    let mut written: BTreeSet<std::path::PathBuf> = result["meshes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|name| package.join("meshes").join(name.as_str().unwrap()))
+        .collect();
+    written.insert(package.join("urdf").join("arm.urdf"));
+    written.insert(package.join("package.xml"));
+    written.insert(package.join("CMakeLists.txt"));
+    assert_eq!(seen.into_inner(), written);
+    assert!(written.iter().all(|file| file.is_file()));
+    // Another format is not this export.
+    let step = json!({"cmd": "export", "path": dir.join("arm.step"), "format": "step"});
+    m.doc
+        .export_urdf_checked(&step.to_string(), |_| Ok(()))
+        .unwrap_err();
+    assert!(!dir.join("arm.step").exists());
 }

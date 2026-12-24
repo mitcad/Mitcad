@@ -12,9 +12,12 @@ import subprocess
 import sys
 import tempfile
 
+from ui_design_locks import fresh_folder
+
 
 def prepare(cli, directory, environment=None):
-    directory.mkdir(parents=True, exist_ok=True)
+    # Without the lock of a run stopped while bom.mitcad was open (mitcad#6030).
+    fresh_folder(directory)
     # A repeated CTest run must exercise writing, not an old export or
     # an unexpected overwrite question. Remove only this fixture's outputs.
     for name in ("grouped.csv", "separate.csv", "grouped.pdf"):

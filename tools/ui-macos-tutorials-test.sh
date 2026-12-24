@@ -31,7 +31,7 @@ export MITCAD_BROWSER_COMPONENT_DIR=$4
 # test run all the same.
 export MITCAD_TEST_UNSANDBOXED_TUTORIALS=1
 UI_TIMEOUT=300
-MITCAD_TEST_INPUT=$MITCAD_TEST_WORK/tutorials.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$MITCAD_TEST_WORK/tutorials.mitcad-ui \
   ui_run_app tutorials --ui=qt --no-native-dialogs --no-recovery --no-mcp
 ui_expect_log '^TestDriver: quit' 'the tutorial was opened, guided and left'
 ui_expect_no_log 'TestDriver: FAIL' 'all the tutorials'"'"' assertions passed'
@@ -48,7 +48,7 @@ own=$UI_ROOT/runs/example
 export MITCAD_SETTINGS_DIR=$own/settings MITCAD_AUTOSAVE_DIR=$own/autosave
 export MITCAD_PROJECTS_DIR=$own/projects MITCAD_THUMBNAIL_DIR=$own/thumbnails MITCAD_CRASH_DIR=$own/crashes
 mkdir -p "$MITCAD_SETTINGS_DIR" "$MITCAD_AUTOSAVE_DIR" "$MITCAD_PROJECTS_DIR" "$MITCAD_THUMBNAIL_DIR" || exit 1
-MITCAD_TEST_INPUT=$example_work/example.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$example_work/example.mitcad-ui \
   ui_run_app tutorials-example --ui=qt --no-native-dialogs --no-recovery --no-mcp
 ui_expect_log '^TestDriver: quit' 'the example tutorial was taken to its end'
 ui_expect_no_log 'TestDriver: FAIL' 'all the example tutorial'"'"'s assertions passed'
@@ -64,7 +64,7 @@ own=$UI_ROOT/runs/reading
 export MITCAD_SETTINGS_DIR=$own/settings MITCAD_AUTOSAVE_DIR=$own/autosave
 export MITCAD_PROJECTS_DIR=$own/projects MITCAD_THUMBNAIL_DIR=$own/thumbnails MITCAD_CRASH_DIR=$own/crashes
 mkdir -p "$MITCAD_SETTINGS_DIR" "$MITCAD_AUTOSAVE_DIR" "$MITCAD_PROJECTS_DIR" "$MITCAD_THUMBNAIL_DIR" || exit 1
-MITCAD_TEST_INPUT=$reading_work/reading.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$reading_work/reading.mitcad-ui \
   ui_run_app tutorials-reading --ui=qt --no-native-dialogs --no-recovery --no-mcp
 ui_expect_log '^TestDriver: quit' 'the reading tutorial read the design and was refused the rest'
 ui_expect_no_log 'TestDriver: FAIL' 'all the reading tutorial'"'"'s assertions passed'

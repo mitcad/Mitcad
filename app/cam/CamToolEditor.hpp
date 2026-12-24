@@ -90,6 +90,7 @@ struct CamToolEditorOptions {
   bool numbered = false;  // a machine's tool: its number above the tabs
   bool lathe = false;     // a lathe's tools: its kinds, turret station, offset
   bool mills = false;     // a lathe that mills: its live tools too
+  bool library = false;   // a standard library's tool: milling and lathe kinds
   int number = 1;
   QList<int> taken;       // the numbers of the crib's other tools
   QStringList own;        // the fields a crib entry keeps as its own

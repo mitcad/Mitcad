@@ -15,6 +15,7 @@
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QLabel>
+#include <QMessageBox>
 #include <QPushButton>
 #include <QSlider>
 #include <QTimer>
@@ -23,6 +24,7 @@
 #include <QtLogging>
 
 #include "framework/Command.hpp"
+#include "framework/Dialogs.hpp"
 #include "framework/PanelTree.hpp"
 #include "framework/TestSync.hpp"
 
@@ -73,6 +75,36 @@ QString axisText(const QJsonObject& axis) {
   }
   const QString occurrence = axis.value(QStringLiteral("occurrence_name")).toString();
   return occurrence.isEmpty() ? ExplodeViewDialog::tr("geometry") : ExplodeViewDialog::tr("geometry of %1").arg(occurrence);
+}
+
+// What Auto Explode does with the steps a view has (mitcad#6261).
+enum class AutoSteps { Cancel, Replace, AddAfter };
+
+// Asked before Auto Explode changes a view with steps. Cancel is the
+// default, so that Enter or Esc after a click by accident changes nothing.
+AutoSteps askAutoSteps(QWidget* parent, const QString& view, int steps) {
+  QMessageBox box(QMessageBox::Question, ExplodeViewDialog::tr("Auto Explode"),
+                  ExplodeViewDialog::tr("Auto Explode replaces the %n step(s) of %1.", nullptr, steps).arg(view),
+                  QMessageBox::Cancel, parent);
+  box.setObjectName(QStringLiteral("explodeAutoQuestion"));
+  // The view's name as it is, never as markup.
+  box.setTextFormat(Qt::PlainText);
+  // Worded to fit any number of steps.
+  box.setInformativeText(ExplodeViewDialog::tr(
+      "Replace what is there, or add the new steps after it. Undo brings back what was replaced."));
+  QPushButton* replace = box.addButton(ExplodeViewDialog::tr("&Replace"), QMessageBox::AcceptRole);
+  replace->setObjectName(QStringLiteral("explodeAutoReplace"));
+  QPushButton* add = box.addButton(ExplodeViewDialog::tr("&Add after Existing"), QMessageBox::AcceptRole);
+  add->setObjectName(QStringLiteral("explodeAutoAddAfter"));
+  box.setDefaultButton(QMessageBox::Cancel);
+  box.setEscapeButton(QMessageBox::Cancel);
+  qDebug().noquote() << QStringLiteral("Auto Explode %1: asked (%2 step(s))").arg(view, QString::number(steps));
+  prepareModal(&box);
+  execDialog(&box);
+  if (box.clickedButton() == replace) {
+    return AutoSteps::Replace;
+  }
+  return box.clickedButton() == add ? AutoSteps::AddAfter : AutoSteps::Cancel;
 }
 
 } // namespace
@@ -139,7 +171,8 @@ ExplodeViewDialog::ExplodeViewDialog(ExplodeViewHost host, const QString& view, 
   m_factor->setToolTip(tr("Auto Explode moves each component by its size times this"));
   m_auto = new QPushButton(tr("A&uto Explode"), this);
   m_auto->setObjectName(QStringLiteral("explodeAuto"));
-  m_auto->setToolTip(tr("Steps that move each component out from the assembly's center, in place of the view's"));
+  m_auto->setToolTip(tr("Moves each component out from the assembly's center, in place of the view's steps or after "
+                        "them"));
   mac::auxiliaryButton(m_auto);
   auto* factorLabel = new QLabel(tr("&Factor"), this);
   factorLabel->setBuddy(m_factor);
@@ -474,12 +507,30 @@ void ExplodeViewDialog::autoExplode() {
   if (!m_host.ready()) {
     return;
   }
+  play(0);
+  // The steps the view has now are replaced only when the user says so
+  // (mitcad#6261); no view yet, or one without steps: no question.
+  readViews();
+  const int existing = static_cast<int>(entry().value(QStringLiteral("steps")).toArray().size());
+  AutoSteps choice = AutoSteps::Replace;
+  if (existing > 0) {
+    choice = askAutoSteps(this, m_view, existing);
+    if (choice == AutoSteps::Cancel) {
+      qDebug().noquote() << QStringLiteral("Auto Explode cancelled");
+      return;
+    }
+    if (!m_host.ready()) {
+      return;
+    }
+  }
   QJsonObject command{{QStringLiteral("cmd"), QStringLiteral("auto_explode")},
                       {QStringLiteral("factor"), m_factor->value()}};
   if (!m_view.isEmpty()) {
     command.insert(QStringLiteral("name"), m_view);
   }
-  play(0);
+  if (choice == AutoSteps::AddAfter) {
+    command.insert(QStringLiteral("append"), true);
+  }
   QJsonObject result;
   if (m_host.run(command, &result)) {
     const QString name = result.value(QStringLiteral("name")).toString();
@@ -487,6 +538,11 @@ void ExplodeViewDialog::autoExplode() {
                               .arg(name)
                               .arg(result.value(QStringLiteral("steps")).toInt())
                               .arg(m_factor->value());
+    if (existing > 0) {
+      qDebug().noquote() << QStringLiteral("Auto Explode %1: %2")
+                                .arg(name, choice == AutoSteps::AddAfter ? QStringLiteral("added after")
+                                                                         : QStringLiteral("replaced"));
+    }
     showView(name);
   }
 }

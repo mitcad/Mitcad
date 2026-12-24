@@ -1,0 +1,135 @@
+# SPDX-License-Identifier: MIT
+# My Part Numbers (mitcad#6168), the user's own list of suppliers' part
+# numbers, on a design with the library screw ISO 4762 M6x20 and an empty
+# list. The runner writes numbers.csv: M5x16 and M6x20 (by its other
+# standard, DIN 912) of Screw Shop, a supplier no library knows, and a size
+# no library has.
+#   1. Preferences > Suppliers: the empty group; Import... shows two new
+#      rows and the one not matched with its reason; Import saves.
+#   2. The same file again: both the same, nothing to import.
+#   3. Export... writes the list (checked by the runner).
+#   4. Screw Shop checked among the shops; Insert from Library's Supplier
+#      filters start with it and leave its two sizes, with its numbers.
+#   5. The Bill of Materials shows the number, marked as the user's own,
+#      and its product page.
+#   6. Remove: asked first, Cancel keeps the numbers; then none are left.
+# Run by tools/ui-my-part-numbers-test.sh (Linux).
+expect-ever 'View area'
+wait-idle
+# No region, so no shops of its own: the default is the machine's country,
+# and one of them (the United States) has a shop in the list.
+set-setting suppliers/region ''
+
+# 1. The group, then the import.
+mark
+command tools.preferences.suppliers
+focus-dialog '^(Preferences|Settings)$'
+wait-log '^My Part Numbers: none$'
+expect-widget-property myPartNumbersExport enabled false
+expect-widget-property myPartNumbersRemove enabled false
+expect-widget-property supplierShops count 0
+mark
+button '^Import$' myPartNumbersImport
+focus-dialog '^Import Part Numbers$'
+focus-widget fileNameEdit
+key ctrl+a
+type "${MITCAD_TEST_WORK}/numbers.csv"
+key Return
+wait-log '^My Part Numbers import read: 2 new, 0 changed, 0 the same, 1 not matched$'
+expect-log '^My Part Numbers row not matched: line 4, ISO 4762 M6x21: .+'
+focus-dialog '^Import Part Numbers$'
+expect-widget-property partNumberImportCounts text 'New: 2. Changed: 0. The same: 0. Not matched: 1.'
+expect-widget-property partNumberImportUnmatched rowCount 1
+expect-mnemonics-unique
+button '^Import$' partNumberImportAccept
+wait-log '^My Part Numbers imported: 2 new, 0 changed$'
+wait-log '^My Part Numbers: Screw Shop 2$'
+focus-dialog '^(Preferences|Settings)$'
+expect-widget-property supplierShops count 1
+expect-widget-property myPartNumbersExport enabled true
+
+# 2. The same file again changes nothing.
+mark
+button '^Import$' myPartNumbersImport
+focus-dialog '^Import Part Numbers$'
+focus-widget fileNameEdit
+key ctrl+a
+type "${MITCAD_TEST_WORK}/numbers.csv"
+key Return
+wait-log '^My Part Numbers import read: 0 new, 0 changed, 2 the same, 1 not matched$'
+focus-dialog '^Import Part Numbers$'
+expect-widget-property partNumberImportAccept enabled false
+button '^Cancel$'
+expect-dialog-gone '^Import Part Numbers$'
+expect-no-log '^My Part Numbers imported: '
+
+# 3. Export.
+mark
+focus-dialog '^(Preferences|Settings)$'
+button '^Export$' myPartNumbersExport
+focus-dialog '^Export Part Numbers$'
+focus-widget fileNameEdit
+key ctrl+a
+type "${MITCAD_TEST_WORK}/exported.csv"
+key Return
+wait-log '^My Part Numbers exported: '
+
+# 4. The shop checked, then the filters of Insert from Library.
+mark
+focus-dialog '^(Preferences|Settings)$'
+expect-mnemonics-unique
+focus-widget supplierShops
+key Space
+button '^OK$'
+wait-log '^Preferences: suppliers region none, shops Screw Shop$'
+focus-main
+wait-idle
+mark
+command insert.library_component
+focus-dialog '^Insert from Library$'
+wait-log '^Part picker supplier to start: Screw Shop$'
+focus-widget librarySearch
+type '4762'
+wait-log '^Library browser selected mitcad-parts/iso4762: version '
+wait-log '^Library filters start: Standard All, Supplier Screw Shop: 2 of [0-9]+ rows$'
+wait-log '^Library browser row .*; supplier part numbers Screw Shop 0061 (5 16|6 20) \(my number\)'
+key Escape
+focus-main
+wait-idle
+
+# 5. The bill of materials.
+mark
+command build.parts_list
+focus-dialog '^Bill of Materials$'
+wait-log '^Build BOM row: 1 x ISO 4762 M6x20$'
+expect-log '^Build BOM product pages: ISO 4762 M6x20: .*https://shop[.]example/0061-6-20'
+button '^Copy as CSV$'
+expect-clipboard '(?m)^1,"?ISO 4762 M6x20"?,.*Screw Shop 0061 6 20 \(my number\)'
+key Escape
+focus-main
+wait-idle
+
+# 6. Remove, asked first.
+mark
+command tools.preferences.suppliers
+focus-dialog '^(Preferences|Settings)$'
+wait-log '^My Part Numbers: Screw Shop 2$'
+click-row myPartNumbersSuppliers 0
+mark
+button '^Remove$' myPartNumbersRemove
+focus-dialog '^Remove Part Numbers$'
+button '^Cancel$'
+expect-dialog-gone '^Remove Part Numbers$'
+expect-no-log '^My Part Numbers removed: '
+focus-dialog '^(Preferences|Settings)$'
+button '^Remove$' myPartNumbersRemove
+focus-dialog '^Remove Part Numbers$'
+button '^Remove$'
+wait-log '^My Part Numbers removed: Screw Shop, 2$'
+wait-log '^My Part Numbers: none$'
+focus-dialog '^(Preferences|Settings)$'
+expect-widget-property supplierShops count 0
+key Escape
+focus-main
+wait-idle
+expect-never 'TestDriver: FAIL'

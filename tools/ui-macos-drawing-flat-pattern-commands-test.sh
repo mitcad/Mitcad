@@ -19,7 +19,7 @@ UI_TIMEOUT=180
 export MITCAD_TEST_WORK=$UI_OUT/files
 mkdir -p "$MITCAD_TEST_WORK"
 "$cli" run "$here/ui-scripts/drawing-flat-pattern-commands.json" --save "$MITCAD_TEST_WORK/plate.mitcad" || exit 1
-MITCAD_TEST_INPUT=$here/ui-scripts/drawing-flat-pattern-commands.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$here/ui-scripts/drawing-flat-pattern-commands.mitcad-ui \
   ui_run_app drawing-flat-pattern-commands --ui=qt --no-recovery --no-mcp --open "$MITCAD_TEST_WORK/plate.mitcad"
 ui_expect_log '^Drawing tool: Flat Pattern View' 'Flat Pattern View from the Create menu'
 ui_expect_log '^Drawing Flat Pattern placed: view 1 of F3.b0' 'Create Drawing of Flat Pattern from the Flat Pattern row'

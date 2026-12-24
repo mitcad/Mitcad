@@ -94,9 +94,8 @@ public:
 
   static constexpr int kMargin = 12;
   static constexpr int kGap = 8;
-  // The message band's margins around its content, and the stub's opacity.
+  // The message band's margins around its content.
   static constexpr QMargins kBandMargins = QMargins(16, 6, 8, 6);
-  static constexpr qreal kStubOpacity = 0.8;
   // What a dragged boundary leaves of a left card's content at least (a
   // row; mitcad#1020).
   static constexpr int kSplitMinimumContent = 24;

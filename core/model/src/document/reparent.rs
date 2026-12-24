@@ -806,6 +806,9 @@ fn rewrite_references(
                     updates.push(analysis.name.clone());
                 }
             }
+            // Bodies and faces by uid and name (mitcad#5960): no
+            // occurrence path.
+            AnalysisDef::SurfaceType(_) => {}
         }
     }
     for (i, item) in state.display.isolated.iter().enumerate() {
@@ -1630,6 +1633,8 @@ fn take_changes(state: &mut DocState, changes: &Rewritten) {
             AnalysisDef::CurvatureComb(_) => {}
             // Rewritten whole below (mitcad#3867).
             AnalysisDef::Symmetry(_) => {}
+            // No occurrence path (mitcad#5960).
+            AnalysisDef::SurfaceType(_) => {}
         }
     }
     for (i, moved) in &changes.minimum_distances {

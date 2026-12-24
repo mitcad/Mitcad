@@ -31,6 +31,9 @@
 //! and the setup's frames are hidden as they are made; the preview tells
 //! the move from where the component is to where it goes; a slot's centre
 //! is halfway between its arcs.
+//!
+//! The preview with a setup still to be made reads the frames the component
+//! has as well, as the mount will (mitcad#6095).
 
 use std::collections::BTreeSet;
 
@@ -825,4 +828,64 @@ fn a_slots_centre_is_halfway_between_its_arcs() {
     }
     // Two arcs without the straight edges between them are no slot.
     assert!(slot_centre(&[arc_a.clone(), arc_b], [0.0, 0.0, 1.0], &arc_a).is_none());
+}
+
+// mitcad#6095.
+
+#[test]
+fn the_setups_preview_is_where_the_mount_puts_a_component_with_another_face() {
+    // A plate with a face frame on its +X side and no holes yet, its
+    // underside and a hole picked: the preview with the picks and the one
+    // after the setup is made lie on the underside alike.
+    let mut doc = design();
+    let profile = first(&mut doc, "p40", [0.0, 0.0, 0.0], 1000.0);
+    let made = bracket(&mut doc, "Plate", 5.5, false);
+    let host = doc.active_component();
+    command(
+        &mut doc,
+        json!({"cmd": "activate_component", "component": made.to_string()}),
+    )
+    .unwrap();
+    doc.add_feature(
+        &def(json!({"type": "joint_origin",
+                    "geometry": {"origin": [20, 0, 2], "normal": [1, 0, 0], "x_axis": [0, 0, 1]},
+                    "mount": {"name": "side", "kind": "face"}})),
+        Some("mount:side"),
+    )
+    .unwrap();
+    command(
+        &mut doc,
+        json!({"cmd": "activate_component", "component": host.to_string()}),
+    )
+    .unwrap();
+    let (face, hole) = plate_picks(&mut doc, made);
+    let mut fields = mount_fields(&profile, made, 100.0, json!({}));
+    fields.as_object_mut().unwrap().remove("cmd");
+    fields["query"] = json!("build_mount_preview");
+    let mut picked = fields.clone();
+    picked["setup"] = json!({"face": face, "holes": [hole]});
+    let before = query(&doc, picked);
+    assert_eq!(before["face"], "base", "{before}");
+    command(
+        &mut doc,
+        json!({"cmd": "build_mount_setup", "component": made.to_string(),
+               "face": face, "holes": [hole]}),
+    )
+    .unwrap();
+    let after = query(&doc, fields);
+    assert_eq!(after["face"], "base", "{after}");
+    assert_eq!(after["holes"].as_array().unwrap().len(), 1, "{after}");
+    let same = |a: &Value, b: &Value| {
+        ["origin", "x", "y", "z"].iter().all(|key| {
+            (0..3).all(|i| (a[key][i].as_f64().unwrap() - b[key][i].as_f64().unwrap()).abs() < EPS)
+        })
+    };
+    assert!(
+        same(&before["placement"], &after["placement"]),
+        "{before}\n{after}"
+    );
+    assert!(
+        same(&before["holes"][0]["at"], &after["holes"][0]["at"]),
+        "{before}\n{after}"
+    );
 }

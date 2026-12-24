@@ -13,6 +13,13 @@ pub mod ffi {
         symmetry: u8,
     }
 
+    /// [`mitcad_model::kernel::SymmetricPlane`]: `plane` -1 for none.
+    struct SymmetryPlane {
+        plane: i32,
+        tested: bool,
+        ran_out: bool,
+    }
+
     unsafe extern "C++" {
         include!("bridge/symmetry_check.hpp");
         include!("bridge/trycatch.hpp");
@@ -30,6 +37,17 @@ pub mod ffi {
             normal: [f64; 3],
             tolerance: f64,
         ) -> Result<Vec<SymmetryFace>>;
+
+        /// The first of the planes through `origin` with `normals` (x, y, z
+        /// of each in turn) that every face is symmetric about, a yes or no
+        /// per plane within a limit of work (`geometry::symmetric_plane`,
+        /// mitcad#6117).
+        fn symmetric_plane(
+            shape: &Shape,
+            origin: [f64; 3],
+            normals: &[f64],
+            tolerance: f64,
+        ) -> Result<SymmetryPlane>;
 
         /// The centroid of the area of the faces of a name (every piece of
         /// it together) as x, y, z; a name that finds no face is an error.

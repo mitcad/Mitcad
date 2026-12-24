@@ -75,6 +75,9 @@ pub(crate) use positions::{
 };
 // Constraint rows a later Move or captured position moves off (mitcad#3727).
 mod moved_off;
+// A copied design's results taken for its copy (mitcad#6081).
+mod copied;
+pub(crate) use copied::{Copied, CopyMaps, CopySources, WithinDesign};
 
 /// Identity of a computed result, sketch output or body shape: a
 /// fingerprint of what made it (see the module comment).
@@ -356,6 +359,9 @@ pub struct Output<S> {
     pub pocket_joint: Option<crate::features::pocket_insert::PocketJointFrames>,
     /// A derived part's mount frames (mitcad#375).
     pub mounts: Option<crate::features::derived_part::Mounts>,
+    /// The bodies of its source's design that a derived part's bodies are
+    /// (mitcad#6301, [`crate::features::FeatureOutput::source_bodies`]).
+    pub source_bodies: Vec<String>,
     pub end_tilts: [Option<crate::features::derived_part::Tilt>; 2],
     /// Reference parameters it measured (a bound length, mitcad#375).
     pub measured: Vec<(ParamId, f64)>,
@@ -448,6 +454,13 @@ pub struct Output<S> {
     /// bodies they came from (mitcad#5759,
     /// [`crate::features::FeatureOutput::kept_faces`]).
     pub kept_faces: BTreeMap<BodyUid, Vec<crate::features::KeptFace>>,
+    /// The names a derived part's bodies have in its design (mitcad#6286,
+    /// [`crate::features::FeatureOutput::source_names`]).
+    pub source_names: Vec<String>,
+    /// The folds between the faces of a Flatten's flat body (mitcad#6260,
+    /// [`crate::features::FeatureOutput::folds`]). Not kept in the result
+    /// store (Flatten is not storable).
+    pub folds: Vec<crate::kernel::FlattenFold>,
 }
 
 /// The edges each feature has found by their names ([`Cache::found_edges`],
@@ -535,7 +548,9 @@ pub enum Read {
     /// The output of an earlier feature (its tool), None without one.
     Output(FeatureUid, Option<Version>),
     Datum(FeatureUid, Option<Version>),
-    /// A body of another component (linked geometry, mitcad#100).
+    /// A body of another component (linked geometry, mitcad#100), or one the
+    /// feature changes with the component that owns it, which may be the
+    /// feature's own (`sheet::footprint`).
     BodyIn(ComponentUid, BodyUid, Option<Version>),
     /// Every body of another component.
     BodiesIn(ComponentUid, Vec<(BodyUid, Version)>),
@@ -611,6 +626,39 @@ pub enum Read {
     /// never takes the preview's result, whose reads change with every
     /// placement, as its own: its own evaluation reads what the scope names.
     ListsTargets,
+    /// The regions an extrusion's profiles found in a sketch, the sketch's
+    /// frame and its linked projections that do not follow their sources
+    /// (mitcad#6080): it holds while these are the same, so that a change
+    /// elsewhere in the sketch (another text) leaves the extrusion's result
+    /// as it is, and a projection that is lost does not.
+    Profiles(Box<crate::features::ProfileRead>),
+    /// The numbers of a derived part's bodies (mitcad#6305): the bodies of
+    /// its design they are, and the number its component's link gave each
+    /// (`Assembly::part_numbers`). It holds while they have these numbers:
+    /// the link recording a body under the number it already has changes
+    /// nothing.
+    PartNumbers(FeatureUid, Vec<String>, Vec<u32>),
+    /// That a Split Body did not list its pieces for the open command's
+    /// panel (mitcad#5920): a point inside each took seconds on a body with
+    /// a hollow middle, and only the command's preview of the feature shows
+    /// them ([`crate::features::Env::lists_targets`]). It holds everywhere
+    /// but in that preview, which evaluates the split with the list. The
+    /// split is the same with the list and without, so a result's version
+    /// does not tell them apart ([`output_version`]), and the preview's
+    /// result stands for the feature's own.
+    PiecesUnlisted,
+}
+
+/// The numbers `assembly` gives the bodies `sources` of the derived part
+/// `part`, whose feature is `entry`, for [`Read::PartNumbers`].
+fn part_numbers_of(
+    assembly: &crate::assembly::Assembly,
+    entry: Option<&FeatureEntry>,
+    part: FeatureUid,
+    sources: &[String],
+) -> Vec<u32> {
+    let component = entry.map_or(ComponentUid::ROOT, |f| f.component);
+    assembly.part_numbers(component, part, sources)
 }
 
 /// What [`Read::PositionProblem`] records of a saved Position: None when it
@@ -757,13 +805,22 @@ impl Read {
             }
             // The open command's preview listing every target (mitcad#5464).
             Self::ListsTargets => env.lists_targets,
+            Self::PiecesUnlisted => !env.lists_targets,
+            Self::Profiles(read) => env
+                .sketches
+                .get(&read.sketch)
+                .is_some_and(|s| read.holds(s.version, &s.value)),
+            Self::PartNumbers(part, sources, numbers) => {
+                let entry = env.feature(*part).map(|f| &**f);
+                part_numbers_of(env.assembly, entry, *part, sources) == *numbers
+            }
         }
     }
 
     /// Writes the read to a version's fingerprint: a parameter by its name
     /// (ids are numbered anew when a project is read), the rest by ids and
     /// versions.
-    fn fingerprint(&self, fingerprint: &mut Fingerprint, params: &Parameters) {
+    pub(crate) fn fingerprint(&self, fingerprint: &mut Fingerprint, params: &Parameters) {
         fn version(fingerprint: &mut Fingerprint, version: Option<Version>) {
             fingerprint.option(version, |f, v| {
                 f.u128(v);
@@ -906,6 +963,15 @@ impl Read {
             Self::ListsTargets => {
                 fingerprint.u8(27);
             }
+            Self::Profiles(read) => read.fingerprint(fingerprint.u8(28)),
+            // (Not told: `output_version` leaves it out.)
+            Self::PiecesUnlisted => {}
+            Self::PartNumbers(part, sources, numbers) => {
+                fingerprint.u8(29).u64(part.0).u64(sources.len() as u64);
+                for (source, number) in sources.iter().zip(numbers) {
+                    fingerprint.str(source).u32(*number);
+                }
+            }
         }
     }
 }
@@ -941,8 +1007,13 @@ pub(crate) fn output_version(
     params: &Parameters,
 ) -> Version {
     let mut fingerprint = Fingerprint::new("output");
-    fingerprint.u64(uid.0).u128(def).u64(reads.len() as u64);
-    for read in reads {
+    // (What a result left out for a preview to list is no input of it.)
+    let inputs = || reads.iter().filter(|r| !matches!(r, Read::PiecesUnlisted));
+    fingerprint
+        .u64(uid.0)
+        .u128(def)
+        .u64(inputs().count() as u64);
+    for read in inputs() {
         read.fingerprint(&mut fingerprint, params);
     }
     fingerprint.finish()
@@ -1032,6 +1103,10 @@ pub struct Cache<S> {
     /// evaluated on the recompute's own thread. Not forked: a fork's
     /// recomputes use none.
     pub(crate) workers: usize,
+    /// Whether the workers also share out the independent chains of one
+    /// component's features (mitcad#6084, `recompute/ahead.rs`). Not
+    /// forked.
+    pub(crate) split_components: bool,
     /// Where the next recompute that goes through the timeline from its
     /// start puts the bodies no later feature changes (mitcad#881,
     /// `recompute/final_bodies.rs`); taken by the next recompute, which
@@ -1058,6 +1133,15 @@ pub struct Cache<S> {
     /// drops them, forks and Recompute All keep them, and a recompute reads
     /// them as they were when it began.
     pub(crate) edge_places: Arc<EdgePlaces>,
+    /// The results of the design a command copies into this one
+    /// (mitcad#6081, `recompute/copied.rs`): set only while the copy's
+    /// recompute runs; not forked.
+    pub(crate) copied: Option<Copied<S>>,
+    /// What the kernel answered of the symmetry of mirrored components'
+    /// contents (mitcad#6117): a mirror of components is evaluated anew by
+    /// every recompute, and the OK after its preview, or a later edit, takes
+    /// the answer known. Shared with forks; Recompute All asks again.
+    pub(crate) symmetry: Arc<crate::features::component_pattern::SymmetryAnswers>,
 }
 
 /// Results kept per feature: enough for a few undo steps and value changes.
@@ -1079,10 +1163,13 @@ impl<S> Default for Cache<S> {
             written_from: Vec::new(),
             preview: None,
             workers: ahead::default_workers(),
+            split_components: false,
             final_bodies: None,
             found_edges: Arc::default(),
             gone_edges: Arc::default(),
             edge_places: Arc::default(),
+            copied: None,
+            symmetry: Arc::default(),
         }
     }
 }
@@ -1154,10 +1241,13 @@ impl<S> Cache<S> {
             written_from: Vec::new(),
             preview: None,
             workers: 1,
+            split_components: false,
             final_bodies: None,
             found_edges: Arc::clone(&self.found_edges),
             gone_edges: Arc::clone(&self.gone_edges),
             edge_places: Arc::clone(&self.edge_places),
+            copied: None,
+            symmetry: Arc::clone(&self.symmetry),
         }
     }
 
@@ -1208,6 +1298,17 @@ impl<S> Cache<S> {
             gone_edges,
             ..Self::default()
         }
+    }
+
+    /// The empty cache to evaluate the design `state` of a file with, as
+    /// opening the file makes the document's ([`crate::Document::from_state`]):
+    /// the edges its features found and where they were, from the file, and
+    /// `store` behind it (a linked design's, mitcad#6131).
+    pub(crate) fn for_design(state: &DocState, store: Option<ResultStore>) -> Self {
+        let mut cache = Self::with_gone_edges(Arc::clone(&state.found_edges));
+        cache.edge_places = Arc::clone(&state.edge_places);
+        cache.store = store;
+        cache
     }
 
     /// Keeps the edges a result of feature `uid` found by their names
@@ -1385,6 +1486,7 @@ impl<S: Clone> Recomputed<S> {
             gone_pieces: self.gone_pieces.clone(),
             machined: self.machined.clone(),
             preview_tool: self.preview_tool.clone(),
+            preview_lines: self.preview_lines.clone(),
             resume: None,
             position_reads: self.position_reads.clone(),
         }
@@ -1555,6 +1657,7 @@ impl<S> Cache<S> {
             budget: self.budget,
             stats: self.stats,
             workers: self.workers,
+            split_components: self.split_components,
             found_edges: Arc::clone(&self.found_edges),
             gone_edges: Arc::clone(&self.gone_edges),
             edge_places: Arc::clone(&self.edge_places),
@@ -1687,6 +1790,10 @@ pub struct Recomputed<S> {
     /// mitcad#712): made by a recompute for [`Cache::preview`] only, never
     /// cached.
     pub preview_tool: Option<S>,
+    /// What lines the open command's preview draws of the previewed feature
+    /// ([`crate::features::Evaluate::preview_lines`], mitcad#4669: a loft's
+    /// connection lines): made as `preview_tool` is, never cached.
+    pub preview_lines: Vec<Vec<[f64; 3]>>,
     /// What a later recompute needs to go on after this one's features
     /// (mitcad#841, [`recompute_after`]); None when it cannot.
     pub(crate) resume: Option<ResumePoint<S>>,
@@ -1738,6 +1845,7 @@ impl<S> Default for Recomputed<S> {
             changed_pieces: BTreeMap::new(),
             gone_pieces: BTreeMap::new(),
             preview_tool: None,
+            preview_lines: Vec::new(),
             resume: None,
             machined: crate::assembly_cut::Machined::default(),
             position_reads: Arc::default(),
@@ -1906,6 +2014,7 @@ pub(crate) fn recompute_after<K: Kernel>(
                 planner: None,
                 found_edges: Arc::clone(&cache.found_edges),
                 edge_places: Arc::clone(&cache.edge_places),
+                symmetry: Arc::clone(&cache.symmetry),
                 positions: Arc::clone(&positions),
             }
         }
@@ -1950,6 +2059,7 @@ pub(crate) fn recompute_after<K: Kernel>(
                 planner: None,
                 found_edges: Arc::clone(&cache.found_edges),
                 edge_places: Arc::clone(&cache.edge_places),
+                symmetry: Arc::clone(&cache.symmetry),
                 positions: Arc::clone(&positions),
             }
         }
@@ -2026,6 +2136,7 @@ pub(crate) fn recompute_after<K: Kernel>(
         planner: _,
         found_edges: _,
         edge_places: _,
+        symmetry: _,
         positions: _,
     } = walk;
     let all = match resumed {
@@ -2207,6 +2318,8 @@ struct Walk<'s, S> {
     /// the cache held them when this one began (mitcad#4547): what the
     /// features read ([`Env::edge_places`]).
     edge_places: Arc<EdgePlaces>,
+    /// The cache's symmetry answers (mitcad#6117, [`Env::symmetry`]).
+    symmetry: Arc<crate::features::component_pattern::SymmetryAnswers>,
     /// The saved Positions the features see geometry in (mitcad#3395),
     /// evaluated before the walk ([`Env::positions`]).
     positions: Arc<PositionStates<S>>,
@@ -2215,6 +2328,8 @@ struct Walk<'s, S> {
 /// Where a feature's result came from, for the recompute's lists.
 enum Came {
     Cache,
+    /// The design it was copied from (mitcad#6081).
+    Copied,
     /// The result store, read in this long.
     Store(Duration),
     /// An evaluation that took this long.
@@ -2323,9 +2438,25 @@ fn step<K: Kernel>(
     // are still packed as it reads them, mitcad#886: `EvalContext::body`.)
     let mut env = walk.env(state, entry, &own, run.written_from);
     env.lists_targets = lists_targets;
-    let (output, came) = match found {
-        Ok(found) => found,
-        Err(def_fp) => {
+    // In a copy of another design: that design's result of the feature,
+    // where all it read holds here, under the copy's names (mitcad#6081).
+    let alike = cache.alike(entry, &env);
+    let taken = match (&found, &alike) {
+        (Err(def_fp), Some(alike)) => cache.taken(kernel, entry, *def_fp, alike, env.params),
+        _ => None,
+    };
+    let (output, came) = match (found, taken) {
+        (Ok(found), _) => found,
+        (Err(_), Some(output)) => {
+            if let Some(ahead) = &mut ahead
+                && cache.would_trim(output_bytes(kernel, &output))
+            {
+                ahead.release();
+            }
+            cache.insert(kernel, entry, output.clone());
+            (output, Came::Copied)
+        }
+        (Err(def_fp), None) => {
             if let Some(monitor) = monitor {
                 monitor.evaluating(&entry.name);
                 // Its time, where the monitor gives it one (mitcad#4929,
@@ -2378,17 +2509,30 @@ fn step<K: Kernel>(
             (output, Came::Evaluated(time))
         }
     };
+    match &alike {
+        Some(alike) => cache.note_alike(alike, &output),
+        // (A sketch may be the same all the same, mitcad#5920.)
+        None => cache.note_same(entry, &output),
+    }
     // What the open command's preview shows of its feature besides the
     // result (mitcad#712): made for the preview only, against what the
     // feature saw, whether its result was cached or not, and kept out
     // of the cache.
-    let preview_tool = (cache.preview == Some(entry.uid) && output.result.is_ok()).then(|| {
+    // So the lines it draws (mitcad#4669: a loft's connection lines).
+    let preview = (cache.preview == Some(entry.uid) && output.result.is_ok()).then(|| {
         let mut ctx = EvalContext::new(kernel, entry.uid, env);
-        entry.def.evaluator::<K>().preview_tool(&mut ctx)
+        let evaluator = entry.def.evaluator::<K>();
+        let tool = evaluator.preview_tool(&mut ctx);
+        let lines = match output.tool.as_ref() {
+            Some(built) => evaluator.preview_lines(&mut ctx, built),
+            None => Vec::new(),
+        };
+        (tool, lines)
     });
     drop(own);
-    if let Some(tool) = preview_tool {
+    if let Some((tool, lines)) = preview {
         walk.done.preview_tool = tool;
+        walk.done.preview_lines = lines;
     }
     // The edges it found, for a later recompute's refusal of one of them
     // that is gone (mitcad#3673).
@@ -2406,7 +2550,7 @@ fn step<K: Kernel>(
         walk.settle_unpacked();
     }
     match came {
-        Came::Cache => {}
+        Came::Cache | Came::Copied => {}
         Came::Store(time) => {
             walk.done.restore_times.push(time);
             walk.done.restored.push(entry.uid);
@@ -2489,6 +2633,7 @@ impl<'s, S> Walk<'s, S> {
             conditions: &state.bindings.suppressed_when,
             found_edges: &self.found_edges,
             edge_places: &self.edge_places,
+            symmetry: &self.symmetry,
             positions: &self.positions,
             body_names: &state.body_names,
             lists_targets: false,
@@ -2512,6 +2657,7 @@ impl<'s, S: Clone + Send + Sync> Walk<'s, S> {
             planner: None,
             found_edges: Arc::clone(&self.found_edges),
             edge_places: Arc::clone(&self.edge_places),
+            symmetry: Arc::clone(&self.symmetry),
             positions: Arc::clone(&self.positions),
         }
     }
@@ -2936,6 +3082,10 @@ pub(crate) fn read_holds<S>(
         Read::PositionProblem(id, key) => {
             positions.is_some_and(|p| position_problem_key(p, *id) == *key)
         }
+        // The numbers of a derived part's bodies (mitcad#6305).
+        Read::PartNumbers(part, sources, numbers) => {
+            part_numbers_of(&state.assembly, state.entry(*part), *part, sources) == *numbers
+        }
         // What earlier features made and the assembly: the same.
         _ => true,
     }
@@ -3096,7 +3246,7 @@ pub(crate) fn place(
 
 /// Whether `MITCAD_LOG_TIMING` (not `0`) asks for a line on standard error
 /// per evaluated feature (mitcad#2444), as the application's timing lines.
-fn log_timing() -> bool {
+pub(crate) fn log_timing() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| {
         std::env::var_os("MITCAD_LOG_TIMING").is_some_and(|v| v != "0" && !v.is_empty())
@@ -3248,6 +3398,7 @@ fn evaluate<K: Kernel>(
             placements: produced.placements,
             pocket_joint: produced.pocket_joint,
             mounts: (!produced.mounts.is_empty()).then(|| std::sync::Arc::new(produced.mounts)),
+            source_bodies: produced.source_bodies,
             end_tilts: produced.end_tilts,
             measured: produced.measured,
             split_pieces,
@@ -3281,6 +3432,8 @@ fn evaluate<K: Kernel>(
             curve_equations: produced.curve_equations,
             unmirrored: produced.unmirrored,
             kept_faces: produced.kept_faces,
+            source_names: produced.source_names,
+            folds: produced.folds,
         },
         Err(message) => Output {
             sheet_rules: None,
@@ -3314,6 +3467,7 @@ fn evaluate<K: Kernel>(
             placements: Vec::new(),
             pocket_joint: None,
             mounts: None,
+            source_bodies: Vec::new(),
             end_tilts: [None; 2],
             measured: Vec::new(),
             split_pieces: None,
@@ -3349,6 +3503,8 @@ fn evaluate<K: Kernel>(
             curve_equations: None,
             unmirrored: Vec::new(),
             kept_faces: BTreeMap::new(),
+            source_names: Vec::new(),
+            folds: Vec::new(),
         },
     };
     Arc::new(output)

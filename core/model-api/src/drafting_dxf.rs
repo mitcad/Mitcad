@@ -35,8 +35,8 @@ use mitcad_model::Document;
 use mitcad_model::drafting::dxf::constraints::{export_notes, not_carried};
 use mitcad_model::drafting::dxf::{
     DxfVersion, LayoutOut, LayoutPaper, LayoutRead, LeftOut, PaperOut, ViewportOut, WblockPaths,
-    WblockSource, WriteOptions, in_version, layout_object, layout_paper, read_file, viewport_ucs,
-    viewport_window, write_bytes, write_wblock, written_version,
+    WblockSource, WriteOptions, in_version, layout_object, layout_paper, read_file,
+    regions_left_out, viewport_ucs, viewport_window, write_bytes, write_wblock, written_version,
 };
 use mitcad_model::drafting::entity::EntityKind;
 use mitcad_model::drafting::handle::Handle;
@@ -486,6 +486,9 @@ pub(crate) fn model_space_view(
         sketch: Vec::new(),
         lines: Vec::new(),
         body_edges: Vec::new(),
+        sketches: Vec::new(),
+        hidden_marks: Vec::new(),
+        hidden_placements: Vec::new(),
         explode: None,
         hidden: false,
         scope: None,
@@ -493,6 +496,8 @@ pub(crate) fn model_space_view(
         isometric_hidden_lines: false,
         inherit_breaks: false,
         thread_symbols: true,
+        // Given by the document (mitcad#6105).
+        model_space_number: None,
     }
 }
 
@@ -716,7 +721,8 @@ fn export<K: Kernel>(
         None => {
             let (formed, left): (Cow<'_, Drafting>, LeftOut) = match chosen {
                 Some(_) => in_version(d, &written),
-                None => (Cow::Borrowed(d), LeftOut::default()),
+                // Its own version leaves out only regions (mitcad#6171).
+                None => (Cow::Borrowed(d), regions_left_out(d, &written)),
             };
             let n = options.layouts.len();
             let bytes = write_bytes(d, &options);

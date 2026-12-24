@@ -1,15 +1,27 @@
 // SPDX-License-Identifier: MIT
 #include "mitcad/analysis/interference.hpp"
 
-#include <string>
+#include <algorithm>
+#include <functional>
+#include <optional>
+#include <utility>
+#include <vector>
 
+#include <BOPAlgo_Builder.hxx>
 #include <BRepAlgoAPI_Common.hxx>
 #include <BRepBndLib.hxx>
+#include <BRep_Tool.hxx>
 #include <Bnd_Box.hxx>
 #include <GProp_GProps.hxx>
 #include <Message_ProgressScope.hxx>
-#include <TopExp_Explorer.hxx>
 #include <NCollection_List.hxx>
+#include <Standard_Failure.hxx>
+#include <Standard_OutOfMemory.hxx>
+#include <TopAbs_ShapeEnum.hxx>
+#include <TopExp_Explorer.hxx>
+
+#include "convert.hpp"
+#include "shared_room.hpp"
 
 namespace mitcad::analysis {
 
@@ -20,10 +32,22 @@ namespace {
   throw Error("the interference check was cancelled");
 }
 
+// How far inside both bodies a point must lie before it shows that they
+// overlap (mitcad#6097), mm; more where their faces are given less exactly.
+// Bodies made to touch along curved faces dip into each other by about a
+// micrometre: a fillet weld's legs are laid on a pipe in straight steps of
+// a quarter of the leg, 0.001 mm under a pipe 140 mm across for a 3 mm leg.
+constexpr double kInsideBoth = 2.0e-3;
+
+double inside_both(const TopoDS_Shape& a, const TopoDS_Shape& b, double fuzzy) {
+  return std::max(kInsideBoth,
+                  2.0 * (BRep_Tool::MaxTolerance(a, TopAbs_FACE) + BRep_Tool::MaxTolerance(b, TopAbs_FACE) + fuzzy));
+}
+
 } // namespace
 
-std::vector<Interference> interferences(const std::vector<TopoDS_Shape>& bodies,
-                                        const InterferenceOptions& options, const Message_ProgressRange& range) {
+InterferenceCheck check_interferences(const std::vector<TopoDS_Shape>& bodies, const InterferenceOptions& options,
+                                      const Message_ProgressRange& range) {
   std::vector<TopoDS_Shape> solids;
   std::vector<Bnd_Box> boxes;
   for (const TopoDS_Shape& body : bodies) {
@@ -36,7 +60,17 @@ std::vector<Interference> interferences(const std::vector<TopoDS_Shape>& bodies,
     boxes.push_back(box);
   }
 
-  std::vector<Interference> result;
+  // The bodies' classifiers, kept for all their pairs.
+  std::vector<detail::PointsInside> inside;
+  std::vector<bool> meshes;
+  inside.reserve(solids.size());
+  meshes.reserve(solids.size());
+  for (const TopoDS_Shape& body : solids) {
+    inside.emplace_back(body);
+    meshes.push_back(detail::has_mesh_faces(body));
+  }
+
+  InterferenceCheck result;
   // One step per body, its pairs with the bodies after it inside: a
   // cancel stops the check between two pairs and inside a pair's boolean.
   Message_ProgressScope all(range, "Interference", static_cast<double>(solids.size() > 0 ? solids.size() : 1));
@@ -71,28 +105,61 @@ std::vector<Interference> interferences(const std::vector<TopoDS_Shape>& bodies,
       if (options.fuzzy > 0.0) {
         common.SetFuzzyValue(options.fuzzy);
       }
-      common.Build(pair);
+      // The pair's common volume; none when it could not be computed, which
+      // is told apart from no overlap, and the pairs after it are still
+      // checked (mitcad#6392).
+      std::optional<double> volume;
+      try {
+        common.Build(pair);
+        if (!pairs.UserBreak() && common.IsDone() && !common.HasErrors()) {
+          volume = volume_properties(common.Shape()).Mass();
+          // An empty result is not trusted alone (mitcad#6097: a ring joined
+          // with a collar and a pin wider than its eye had one, without an
+          // error): a point inside both bodies tells that they overlap, and
+          // the check says so instead of answering that they do not.
+          if ((!TopExp_Explorer(common.Shape(), TopAbs_SOLID).More() || *volume <= 0.0) && !meshes[i] &&
+              !meshes[j] && common.Builder() != nullptr) {
+            const std::function<bool()> stop = [&pairs] { return pairs.UserBreak(); };
+            if (detail::share_room({solids[i], boxes[i], inside[i]}, {solids[j], boxes[j], inside[j]},
+                                   *common.Builder(), inside_both(solids[i], solids[j], options.fuzzy), stop)) {
+              volume.reset();
+            }
+          }
+        }
+      } catch (const Standard_OutOfMemory&) {
+        throw;
+      } catch (const Standard_Failure&) {
+        volume.reset();
+      }
       if (pairs.UserBreak()) {
         stopped();
       }
-      if (!common.IsDone() || common.HasErrors()) {
-        throw Error("interference of bodies " + std::to_string(i) + " and " + std::to_string(j) +
-                    " could not be computed");
+      if (!volume) {
+        result.uncomputed.emplace_back(i, j);
+        continue;
       }
-      const GProp_GProps props = volume_properties(common.Shape());
-      if (props.Mass() > options.min_volume) {
+      if (*volume > options.min_volume) {
         Interference overlap;
         overlap.first = i;
         overlap.second = j;
-        overlap.volume = props.Mass();
+        overlap.volume = *volume;
         if (options.keep_shapes) {
           overlap.common = common.Shape();
         }
-        result.push_back(overlap);
+        result.pairs.push_back(overlap);
       }
     }
   }
   return result;
+}
+
+std::vector<Interference> interferences(const std::vector<TopoDS_Shape>& bodies,
+                                        const InterferenceOptions& options, const Message_ProgressRange& range) {
+  InterferenceCheck check = check_interferences(bodies, options, range);
+  if (!check.uncomputed.empty()) {
+    throw Error("the overlap of two of the bodies could not be computed");
+  }
+  return std::move(check.pairs);
 }
 
 } // namespace mitcad::analysis

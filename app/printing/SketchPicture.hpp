@@ -62,4 +62,9 @@ bool sketchPrintsAnything(const sketch::SketchModel& model);
 // coincident points, which every joined end has.
 bool printsConstraint(const QString& type);
 
+// The constraint symbols sketchPicture draws with options.constraints, as
+// (the entity each stands beside, its type), in the order they are drawn
+// (mitcad#5894: a Tangent between two curves prints one beside each).
+std::vector<std::pair<QString, QString>> sketchConstraintSymbols(const sketch::SketchModel& model);
+
 } // namespace mitcad::printing

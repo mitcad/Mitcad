@@ -353,6 +353,7 @@ pub(crate) fn merge(contours: &[PlacedContour], count: u32) -> Option<Vec<Placed
             id: renumbered(&template, number),
             parts,
             edges: Vec::new(),
+            stroke: false,
         });
     }
     out.sort_by_key(|c| contour_index(&c.id));
@@ -360,7 +361,7 @@ pub(crate) fn merge(contours: &[PlacedContour], count: u32) -> Option<Vec<Placed
 }
 
 /// The contour's index of a glyph contour's name.
-fn contour_index(id: &CurveId) -> Option<u32> {
+pub(crate) fn contour_index(id: &CurveId) -> Option<u32> {
     match id {
         CurveId::Glyph { contour, .. } => Some(*contour),
         _ => None,
@@ -368,7 +369,7 @@ fn contour_index(id: &CurveId) -> Option<u32> {
 }
 
 /// A glyph contour's name with another contour index.
-fn renumbered(id: &CurveId, number: u32) -> CurveId {
+pub(crate) fn renumbered(id: &CurveId, number: u32) -> CurveId {
     match id {
         CurveId::Glyph { text, glyph, .. } => CurveId::Glyph {
             text: *text,

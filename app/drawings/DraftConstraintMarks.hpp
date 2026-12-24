@@ -76,6 +76,18 @@ struct DraftConstraintDynamic {
   QString state;
 };
 
+// An annotational dimensional constraint's label (mitcad#5926): the
+// renderer draws the constraint as a dimension; here its label is only
+// where it is picked and its value edited (a double-click), the middle of
+// the label at `at` (the space's coordinates).
+struct DraftConstraintLabel {
+  QString constraint;
+  QString kind;
+  QString name;
+  QString expression;
+  QPointF at;
+};
+
 struct DraftConstraintMarks {
   // Whether the answer had any (a space with constraints).
   bool present = false;
@@ -88,6 +100,8 @@ struct DraftConstraintMarks {
   int groups = 0;
   int unmet = 0;
   int fully = 0;
+  // The annotational constraints' labels (mitcad#5926).
+  QVector<DraftConstraintLabel> labels;
 };
 
 // The answer's `constraints` read; none present for an empty object.
@@ -120,6 +134,10 @@ struct DraftConstraintHit {
   QString name;
   QString expression;
   QRectF box;
+  // An annotational constraint's label (mitcad#5926; `dynamic` too, so
+  // that it is picked and edited as a value): drawn by the renderer, not
+  // as a mark.
+  bool annotational = false;
 };
 
 // What the marks drawn are.
@@ -149,7 +167,9 @@ DraftConstraintPlaced placeDraftConstraintMarks(QPainter* painter, const DraftCo
 
 // What the log says of the marks drawn, for the UI tests: "symbols:
 // horizontal, parallel; dynamic: d1=80; unmet 0; fully constrained 1",
-// "symbols: hidden" and "dynamic: hidden" while hidden.
+// "symbols: hidden" and "dynamic: hidden" while hidden; the annotational
+// constraints' labels after it, "; annotational: d2=40", when there are
+// any (mitcad#5926).
 QString draftConstraintMarksText(const DraftConstraintMarks& marks, const QVector<DraftConstraintHit>& hits);
 
 // The mark under a widget point: the last drawn (the topmost) first.

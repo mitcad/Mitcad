@@ -31,6 +31,10 @@
 //!   in a model space viewport, `$MSLTSCALE` with the annotation scale in
 //!   the model space); a paper space's patterns in paper millimetres. A
 //!   pattern shorter than two pixels on the screen is drawn continuous.
+//! - **Polylines with a width** (mitcad#6196) filled at it, in the
+//!   drawing's units: each segment from its start to its end width, the
+//!   corners between them joined, dashed by the line type along their
+//!   middle; one narrower than a pixel as its line.
 //! - **Points** by `$PDMODE` and [`Header::point_size`] (`$PDSIZE`).
 //! - **Block references** with their block's entities moved, scaled and
 //!   turned (a dimension's block too), by-block properties and layer 0
@@ -64,7 +68,7 @@ use mitcad_geom2d::geometry::{Curve2, P2};
 
 use crate::entity::{
     Color, Entity, EntityKind, Gradient, Hatch, Insert, LinetypeRef, Lineweight, PlotStyleRef,
-    Text, Transparency, is_default,
+    Polyline, Text, Transparency, is_default,
 };
 use crate::handle::Handle;
 use crate::header::Header;
@@ -184,6 +188,11 @@ pub struct PenGroup {
     /// Filled areas, each its rings (even-odd).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub fills: Vec<Vec<Vec<f64>>>,
+    /// The areas polylines' widths cover (mitcad#6196), each its rings,
+    /// all counter-clockwise and overlapping: filled by the nonzero rule,
+    /// so that what several rings cover is filled once.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub bands: Vec<Vec<Vec<f64>>>,
     /// Points drawn as a dot of the pen.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub dots: Vec<f64>,
@@ -223,6 +232,7 @@ impl PenGroup {
     fn is_empty(&self) -> bool {
         self.lines.is_empty()
             && self.fills.is_empty()
+            && self.bands.is_empty()
             && self.dots.is_empty()
             && self.texts.is_empty()
             && self.wipeouts.is_empty()
@@ -358,13 +368,17 @@ pub fn render_view(
     known: &HashSet<ChunkToken>,
     skip: &dyn Fn(&Entity) -> bool,
 ) -> Option<ViewTiles> {
-    render_with(drafting, space, spec, known, &[], skip, None, false)
+    render_with(drafting, space, spec, known, &[], skip, None, None, false)
 }
 
 /// [`render_view`] with every token the asker holds as it names them
 /// (`held`, mitcad#5132): the annotational constraints' tile
 /// ([`CONSTRAINTS_TOKEN`] and its number) comes back by token alone when
-/// the asker holds it, as a chunk's does.
+/// the asker holds it, as a chunk's does. `sheet` is the key of the paper
+/// space a model space viewport lies in (None for a space's own view):
+/// while a block or an external reference is edited in place in that paper
+/// space, all the viewport shows is drawn faded, as the rest of the sheet
+/// is (mitcad#6121).
 pub fn render_view_holding(
     drafting: &Drafting,
     space: &SpaceId,
@@ -372,14 +386,16 @@ pub fn render_view_holding(
     known: &HashSet<ChunkToken>,
     held: &[String],
     skip: &dyn Fn(&Entity) -> bool,
+    sheet: Option<&str>,
 ) -> Option<ViewTiles> {
-    render_with(drafting, space, spec, known, held, skip, None, false)
+    render_with(drafting, space, spec, known, held, skip, sheet, None, false)
 }
 
 /// [`render_view_holding`] of a sheet shown with its plot styles
 /// (mitcad#5225, [`crate::plot::display_view`]): drawn with the pens of
 /// its plot style table, otherwise as the screen draws it (layers that do
 /// not plot shown, locked ones faded, line weights as `$LWDISPLAY` says).
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn render_display(
     drafting: &Drafting,
     space: &SpaceId,
@@ -387,9 +403,20 @@ pub(crate) fn render_display(
     known: &HashSet<ChunkToken>,
     held: &[String],
     skip: &dyn Fn(&Entity) -> bool,
+    sheet: Option<&str>,
     pens: &PlotPens,
 ) -> Option<ViewTiles> {
-    render_with(drafting, space, spec, known, held, skip, Some(pens), true)
+    render_with(
+        drafting,
+        space,
+        spec,
+        known,
+        held,
+        skip,
+        sheet,
+        Some(pens),
+        true,
+    )
 }
 
 /// [`render_view`] for a plot (mitcad#4749, [`crate::plot`]): every
@@ -408,13 +435,15 @@ pub(crate) fn render_plot(
         &HashSet::new(),
         &[],
         skip,
+        None,
         Some(pens),
         false,
     )
 }
 
-/// The view's tiles; `plot` the pens of a plot, or with `display` of a
-/// sheet shown with its plot styles.
+/// The view's tiles; `sheet` the paper space a model space viewport lies
+/// in, `plot` the pens of a plot, or with `display` of a sheet shown with
+/// its plot styles.
 #[allow(clippy::too_many_arguments)]
 fn render_with(
     drafting: &Drafting,
@@ -423,6 +452,7 @@ fn render_with(
     known: &HashSet<ChunkToken>,
     held: &[String],
     skip: &dyn Fn(&Entity) -> bool,
+    sheet: Option<&str>,
     plot: Option<&PlotPens>,
     display: bool,
 ) -> Option<ViewTiles> {
@@ -433,12 +463,18 @@ fn render_with(
         spec.window.width().max(spec.window.height()).max(1e-9) / 1000.0
     };
     let mut renderer = Renderer::new(drafting, space, spec, pixel);
+    // The sheet the viewport lies on has an edit in place open (mitcad#6121).
+    renderer.beside_edit = sheet.is_some_and(|key| {
+        let edit = drafting.tables.block_edit.as_ref();
+        edit.is_some_and(|e| e.paper.as_deref() == Some(key))
+    });
     if plot.is_some() {
         renderer.plot = plot;
         renderer.display = display;
         // A plot draws the drawing as it is, a block edited in place too.
         if !display {
             renderer.editing = None;
+            renderer.beside_edit = false;
         }
     }
     let shown = store.view(&spec.window, pixel);
@@ -682,7 +718,8 @@ struct Pen {
     /// take.
     alpha: Option<u8>,
     linetype: Option<Handle>,
-    /// On a locked layer, or drawn through a reference on one.
+    /// On a locked layer, or drawn through a reference on one; or beside
+    /// a block or an external reference edited in place.
     faded: bool,
     /// The color's index for a plot (mitcad#4749): 1 to 255, 7 for the
     /// ink, 0 for a true color.
@@ -697,9 +734,26 @@ impl Pen {
         if !self.faded {
             return self.alpha;
         }
-        let own = f64::from(self.alpha.unwrap_or(u8::MAX));
-        Some((own * LOCKED_FADE).round() as u8)
+        Some(faded_alpha(self.alpha))
     }
+}
+
+/// The opacity something faded is drawn with, `own` its own (None opaque).
+pub fn faded_alpha(own: Option<u8>) -> u8 {
+    (f64::from(own.unwrap_or(u8::MAX)) * LOCKED_FADE).round() as u8
+}
+
+/// Whether the screen draws an entity of `space` faded, as the renderer
+/// draws those of the space's own view: on a locked layer, or beside the
+/// block or external reference edited in place in that space. For the
+/// entities a sheet draws itself instead of the renderer (mitcad#6137).
+pub fn faded_on_screen(tables: &Tables, space: &SpaceId, entity: &Entity) -> bool {
+    let locked = tables
+        .layers
+        .get(entity.common.layer)
+        .is_some_and(|l| l.locked);
+    let edit = tables.block_edit.as_ref();
+    locked || edit.is_some_and(|e| e.space() == *space && !e.is_working(entity.handle))
 }
 
 /// The key of a tile's pen group.
@@ -782,6 +836,14 @@ fn merge_cut(out: &mut TileBuilder, part: TileBuilder, region: &Region) {
                     .push(cut.iter().map(|r| flat(r.as_slice())).collect());
             }
         }
+        for band in &g.bands {
+            let rings: Vec<Vec<P2>> = band.iter().map(|r| points(r.as_slice())).collect();
+            let cut = region.cut_bands(&rings);
+            if !cut.is_empty() {
+                dst.bands
+                    .push(cut.iter().map(|r| flat(r.as_slice())).collect());
+            }
+        }
         for [x, y] in g.dots.as_chunks::<2>().0 {
             if region.shows([*x, *y]) {
                 dst.dots.extend([*x, *y]);
@@ -856,7 +918,7 @@ fn cross(a: P2, b: P2) -> f64 {
 
 /// How many segments draw a turn of `sweep` radians on a radius within
 /// `tolerance`.
-fn segments(radius: f64, sweep: f64, tolerance: f64) -> usize {
+pub(crate) fn segments(radius: f64, sweep: f64, tolerance: f64) -> usize {
     if !(radius.is_finite() && radius > 0.0 && sweep.is_finite()) {
         return 1;
     }
@@ -1025,6 +1087,82 @@ fn dash_polyline(
     }
 }
 
+/// Where a segment with a width is dashed (mitcad#6196): the fractions along
+/// it each dash runs between and those of its dots. `points` are its
+/// middle's, evenly spaced along the segment.
+fn dash_spans(points: &[P2], dashes: &Dashes) -> (Vec<(f64, f64)>, Vec<f64>) {
+    let mut reached = Vec::with_capacity(points.len());
+    let mut total = 0.0;
+    reached.push(total);
+    for w in points.windows(2) {
+        total += dist(w[0], w[1]);
+        reached.push(total);
+    }
+    if reached.len() < 2 {
+        return (Vec::new(), Vec::new());
+    }
+    // The pattern laid along a ruler as long as the segment.
+    let plain = Dashes {
+        pattern: dashes.pattern.clone(),
+        period: dashes.period,
+        marks: Vec::new(),
+    };
+    let (mut lines, mut dots) = (Vec::new(), Vec::new());
+    dash_polyline(
+        &[[0.0, 0.0], [total, 0.0]],
+        &plain,
+        0.0,
+        &mut lines,
+        &mut dots,
+    );
+    let steps = (reached.len() - 1) as f64;
+    let fraction = |at: f64| {
+        let i = reached
+            .partition_point(|r| *r <= at)
+            .clamp(1, reached.len() - 1);
+        let (a, b) = (reached[i - 1], reached[i]);
+        let part = if b > a {
+            ((at - a) / (b - a)).clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        ((i - 1) as f64 + part) / steps
+    };
+    let spans = lines
+        .iter()
+        .filter(|l| l.len() >= 4)
+        .map(|l| (fraction(l[0]), fraction(l[l.len() - 2])))
+        .collect();
+    let bars = dots
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|p| fraction(p[0]))
+        .collect();
+    (spans, bars)
+}
+
+/// A ring turned counter-clockwise; None when it has no area.
+fn counter_clockwise(mut ring: Vec<P2>) -> Option<Vec<P2>> {
+    let o = *ring.first()?;
+    let area: f64 = ring
+        .windows(2)
+        .map(|w| {
+            cross(
+                [w[0][0] - o[0], w[0][1] - o[1]],
+                [w[1][0] - o[0], w[1][1] - o[1]],
+            )
+        })
+        .sum();
+    if !area.is_finite() || area == 0.0 {
+        return None;
+    }
+    if area < 0.0 {
+        ring.reverse();
+    }
+    Some(ring)
+}
+
 /// The length of a polyline.
 fn length(points: &[P2]) -> f64 {
     points.windows(2).map(|w| dist(w[0], w[1])).sum()
@@ -1051,6 +1189,10 @@ struct Renderer<'a> {
     /// working entities drawn as they are, the reference it was opened
     /// through hidden, everything else faded.
     editing: Option<&'a crate::blocks::BlockEdit>,
+    /// A model space viewport on a sheet whose paper space has a block or
+    /// an external reference edited in place (mitcad#6121): all it shows
+    /// is beside the edit, so drawn faded.
+    beside_edit: bool,
     /// The annotation scale factor the view shows annotative objects at
     /// (mitcad#4901): a viewport's, the model space's current one, 1 on
     /// paper.
@@ -1068,6 +1210,10 @@ struct Renderer<'a> {
     /// The pens are a sheet's shown with its plot styles (mitcad#5225):
     /// the rest as the screen draws it.
     display: bool,
+    /// A polyline with a width is drawn with the line along its middle too
+    /// (mitcad#6196): a highlight's or a preview's, which is filled
+    /// see-through.
+    middle_lines: bool,
 }
 
 impl<'a> Renderer<'a> {
@@ -1087,11 +1233,13 @@ impl<'a> Renderer<'a> {
                 .block_edit
                 .as_ref()
                 .filter(|edit| edit.space() == *space),
+            beside_edit: false,
             view_annotation: drafting.view_annotation_factor(space, spec.viewport_scale),
             annotation: drafting.annotation_factor(),
             text_encoding: text_encoding(&drafting.header),
             plot: None,
             display: false,
+            middle_lines: false,
         }
     }
 
@@ -1264,6 +1412,7 @@ impl<'a> Renderer<'a> {
             }
             pen.faded |= !edit.is_working(entity.handle);
         }
+        pen.faded |= self.beside_edit;
         match &entity.kind {
             EntityKind::Insert(insert) => {
                 let child = Inherit {
@@ -1418,6 +1567,9 @@ impl<'a> Renderer<'a> {
                 let ring: Vec<P2> = [a, b, d, c].iter().map(|p| map.apply(*p)).collect();
                 group.fills.push(vec![flat(&ring)]);
             }
+            EntityKind::Polyline(p) if crate::wide::is_wide(p) => {
+                self.wide_polyline(p, map, tolerance, dashes.as_ref(), group);
+            }
             // Its boundary, or its whole frame while not clipped
             // (mitcad#5316).
             EntityKind::Wipeout(w) => {
@@ -1469,6 +1621,75 @@ impl<'a> Renderer<'a> {
                 }
                 Outline::Nothing => {}
             },
+        }
+    }
+
+    /// A polyline with a width (mitcad#6196, [`crate::wide`]): the area it
+    /// covers, a dashed one's by its dashes along each segment's middle (a
+    /// dot a line across it). A segment narrower than a pixel is its line.
+    fn wide_polyline(
+        &self,
+        p: &Polyline,
+        map: &Affine,
+        tolerance: f64,
+        dashes: Option<&Dashes>,
+        group: &mut PenGroup,
+    ) {
+        let segments = crate::wide::segments(p);
+        let mut rings: Vec<Vec<P2>> = Vec::new();
+        // Whether each segment is filled up to its start and its end, where
+        // its corners join it to the next.
+        let mut filled = vec![[false; 2]; segments.len()];
+        for (s, ends) in segments.iter().zip(&mut filled) {
+            let middle: Vec<P2> = s
+                .middle(tolerance)
+                .into_iter()
+                .map(|q| map.apply(q))
+                .collect();
+            let wide = s.widest() * map.stretch() >= self.pixel;
+            if !wide || self.middle_lines {
+                stroke_into(middle.clone(), dashes, group);
+            }
+            if !wide {
+                continue;
+            }
+            let Some(d) = dashes.filter(|d| length(&middle) / d.period <= MAX_PERIODS) else {
+                s.band(0.0, 1.0, tolerance, &mut rings);
+                *ends = [true, true];
+                continue;
+            };
+            let (spans, bars) = dash_spans(&middle, d);
+            for (from, to) in spans {
+                s.band(from, to, tolerance, &mut rings);
+                ends[0] |= from <= 1e-9;
+                ends[1] |= to >= 1.0 - 1e-9;
+            }
+            for at in bars {
+                let [a, b] = s.across(at);
+                group.lines.push(flat(&[map.apply(a), map.apply(b)]));
+            }
+            // A complex line type's shapes and texts alone.
+            if !d.marks.is_empty() {
+                let marks = Dashes {
+                    pattern: d.pattern.iter().map(|v| -v.abs()).collect(),
+                    period: d.period,
+                    marks: d.marks.clone(),
+                };
+                dash_polyline(&middle, &marks, 0.0, &mut group.lines, &mut group.dots);
+            }
+        }
+        for (i, j, ring) in crate::wide::joints(&segments, p.closed) {
+            if filled[i][1] && filled[j][0] {
+                rings.push(ring);
+            }
+        }
+        let band: Vec<Vec<f64>> = rings
+            .into_iter()
+            .filter_map(|r| counter_clockwise(r.into_iter().map(|q| map.apply(q)).collect()))
+            .map(|r| flat(&r))
+            .collect();
+        if !band.is_empty() {
+            group.bands.push(band);
         }
     }
 
@@ -1649,7 +1870,6 @@ impl<'a> Renderer<'a> {
             let base = map.apply(family.base);
             let offset = map.vector(family.offset);
             let spacing = offset[0] * normal[0] + offset[1] * normal[1];
-            let shift = offset[0] * dir[0] + offset[1] * dir[1];
             if spacing.abs() <= 0.0 || spacing.is_nan() {
                 continue;
             }
@@ -1674,8 +1894,10 @@ impl<'a> Renderer<'a> {
                 return;
             }
             let dashes = {
-                let scale = map.stretch();
-                let pattern: Vec<f64> = family.dashes.iter().map(|d| d * scale).collect();
+                // As long as the map makes lengths along these lines: in
+                // a reference of unequal scales each direction has its
+                // own (mitcad#6492).
+                let pattern: Vec<f64> = family.dashes.iter().map(|d| d * dir_len).collect();
                 let period: f64 = pattern.iter().map(|d| d.abs()).sum();
                 (!pattern.is_empty()
                     && period > 2.0 * self.pixel
@@ -1708,9 +1930,10 @@ impl<'a> Renderer<'a> {
                     let b = [origin[0] + dir[0] * pair[1], origin[1] + dir[1] * pair[1]];
                     match &dashes {
                         Some(d) => {
-                            // The dashes start at the family's line's
-                            // origin, moved along by `shift` each line.
-                            let phase = pair[0] - shift * k;
+                            // The dashes start at the line's own origin,
+                            // which `offset` moved along the line already
+                            // (a staggered pattern, mitcad#6483).
+                            let phase = pair[0];
                             dash_polyline(&[a, b], d, phase, &mut group.lines, &mut group.dots);
                         }
                         None => group.lines.push(flat(&[a, b])),
@@ -1941,7 +2164,8 @@ pub fn render_selected(
     } else {
         spec.window.width().max(spec.window.height()).max(1e-9) / 1000.0
     };
-    let renderer = Renderer::new(drafting, space, spec, pixel);
+    let mut renderer = Renderer::new(drafting, space, spec, pixel);
+    renderer.middle_lines = true;
     let mut out = TileBuilder::default();
     let mut more = false;
     'chunks: for chunk in &store.view(&spec.window, pixel).chunks {
@@ -1962,6 +2186,7 @@ pub fn render_selected(
     for g in out.groups {
         group.lines.extend(g.lines);
         group.fills.extend(g.fills);
+        group.bands.extend(g.bands);
         group.dots.extend(g.dots);
         group.texts.extend(g.texts);
     }
@@ -1986,7 +2211,8 @@ pub fn render_entities(
     } else {
         spec.window.width().max(spec.window.height()).max(1e-9) / 1000.0
     };
-    let renderer = Renderer::new(drafting, space, spec, pixel);
+    let mut renderer = Renderer::new(drafting, space, spec, pixel);
+    renderer.middle_lines = true;
     let mut out = TileBuilder::default();
     let mut more = false;
     for h in handles {
@@ -2013,6 +2239,7 @@ pub fn render_entities(
     for g in out.groups {
         group.lines.extend(g.lines);
         group.fills.extend(g.fills);
+        group.bands.extend(g.bands);
         group.dots.extend(g.dots);
         group.texts.extend(g.texts);
     }
@@ -2034,3 +2261,15 @@ pub use constraints::{CONSTRAINTS_TOKEN, constraints_token};
 mod underlay;
 pub use underlay::ImagePaint;
 pub(crate) use underlay::inside as inside_ring;
+
+// Dashed hatch patterns in references of unequal scales (mitcad#6492).
+#[cfg(test)]
+mod hatch_scale_tests;
+
+// Polylines with a width (mitcad#6196).
+#[cfg(test)]
+mod wide_tests;
+
+// Staggered hatch patterns (mitcad#6483).
+#[cfg(test)]
+mod hatch_stagger_tests;

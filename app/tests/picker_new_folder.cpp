@@ -49,6 +49,20 @@ void freeNameTests() {
   CHECK(freeFolderName(QStringLiteral("Kansio"), {QStringLiteral("Kansio")}) == QStringLiteral("Kansio 2"));
 }
 
+// Duplicate Design's name (mitcad#6254).
+void copyNameTests() {
+  const QString plate = QStringLiteral("plate");
+  CHECK(freeCopyName(plate, {}) == QStringLiteral("plate 2"));
+  CHECK(freeCopyName(plate, {QStringLiteral("plate.mitcad"), QStringLiteral("base.mitcad")}) ==
+        QStringLiteral("plate 2"));
+  CHECK(freeCopyName(plate, {QStringLiteral("plate.mitcad"), QStringLiteral("Plate 2.MITCAD")}) ==
+        QStringLiteral("plate 3"));
+  // Only a design's name takes it.
+  CHECK(freeCopyName(plate, {QStringLiteral("plate 2.step"), QStringLiteral("plate 2")}) ==
+        QStringLiteral("plate 2"));
+  CHECK(freeCopyName(QStringLiteral("v1.2"), {QStringLiteral("v1.2.mitcad")}) == QStringLiteral("v1.2 2"));
+}
+
 void nameTests() {
   CHECK(folderNameOf(QStringLiteral("Brackets")) == QStringLiteral("Brackets"));
   CHECK(folderNameOf(QStringLiteral("  Brackets  ")) == QStringLiteral("Brackets"));
@@ -98,6 +112,7 @@ void blockedTests() {
 int pickerNewFolderTests() {
   failures = 0;
   freeNameTests();
+  copyNameTests();
   nameTests();
   blockedTests();
   return failures;

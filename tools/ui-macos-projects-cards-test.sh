@@ -38,21 +38,21 @@ cat >> "$UI_OUT/docked.mitcad-ui" <<'DRIVER'
 # (`least`, mitcad#1590).
 fit-main-frame 916 394 least
 expect-main-frame 916 394 least
-expect-ribbon-labels Start Solid Surface Mesh 'Sheet Parts' Assembly Build '3D Print' Laser CNC Manage
+expect-ribbon-labels Start Solid Surface Mesh 'Sheet Parts' Assembly Build Static Modal Buckling Thermal 'Thermal Stress' Nonlinear Fatigue Topology 'Print Strength' Aerodynamics Propeller Pump Airflow '3D Print' Laser CNC Manage
 expect-projects-layout ${MITCAD_TEST_PROJECT_COUNT}
 focus-widget projectsTree
 key Home Right
 expect-projects-layout ${MITCAD_TEST_PROJECT_COUNT}
 key End
 expect-projects-layout ${MITCAD_TEST_PROJECT_COUNT}
-expect-ribbon-labels Start Solid Surface Mesh 'Sheet Parts' Assembly Build '3D Print' Laser CNC Manage
+expect-ribbon-labels Start Solid Surface Mesh 'Sheet Parts' Assembly Build Static Modal Buckling Thermal 'Thermal Stress' Nonlinear Fatigue Topology 'Print Strength' Aerodynamics Propeller Pump Airflow '3D Print' Laser CNC Manage
 screenshot ${MITCAD_TEST_SHOTS}/short-frame.png
 # Below the width of all group captions: the toolbar panel puts the groups
 # that do not fit even collapsed into its page's » menu (it has no Classic
 # scroll arrows); every caption in sight whole, with its group's menu.
 fit-main-frame 500 394 least
 expect-main-frame 500 394 least
-expect-ribbon-labels Start Solid Surface Mesh 'Sheet Parts' Assembly Build '3D Print' Laser CNC Manage
+expect-ribbon-labels Start Solid Surface Mesh 'Sheet Parts' Assembly Build Static Modal Buckling Thermal 'Thermal Stress' Nonlinear Fatigue Topology 'Print Strength' Aerodynamics Propeller Pump Airflow '3D Print' Laser CNC Manage
 screenshot ${MITCAD_TEST_SHOTS}/ribbon-overflow.png
 DRIVER
 for chrome in floating docked; do
@@ -123,10 +123,10 @@ for count in $project_counts; do
         else
           # Shown at the start, as for a user who turned it on (mitcad#1020:
           # hidden until then, also with projects configured), in the
-          # macOS settings file nocodo.fi/Mitcad.ini, for both layouts
+          # macOS settings file mitcad.org/Mitcad.ini, for both layouts
           # (the Floating top bar has its own choice, mitcad#1990).
-          mkdir -p "$MITCAD_SETTINGS_DIR/nocodo.fi"
-          printf '[projects]\npanel=true\npanelTopBar=true\n' > "$MITCAD_SETTINGS_DIR/nocodo.fi/Mitcad.ini"
+          mkdir -p "$MITCAD_SETTINGS_DIR/mitcad.org"
+          printf '[projects]\npanel=true\npanelTopBar=true\n' > "$MITCAD_SETTINGS_DIR/mitcad.org/Mitcad.ini"
         fi
         export MITCAD_TEST_SHOTS=$UI_OUT/$count-$chrome-${scale}x-$scheme
         mkdir -p "$MITCAD_TEST_SHOTS"

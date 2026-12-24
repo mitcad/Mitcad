@@ -16,7 +16,14 @@
 # without the corpus.
 #
 # cmake -DCLI=<mitcad-cli> -DWORK=<folder> [-DRUNNER=<mitcad_run_parallel>]
-#       -P iam-corpus.cmake
+#       [-DASSEMBLY=<id> | -DLEAVE=<id>,...] -P iam-corpus.cmake
+#
+# In tests of its own (mitcad#6060; tools/cli/CMakeLists.txt): with ASSEMBLY
+# only the files with that content id (the first 8 hex digits of their
+# SHA-256; copies of a project hold the same assembly beside their own
+# parts, and each copy is checked) are checked, iam.corpus_assembly.<id>;
+# with LEAVE the files with those ids are left out, iam.corpus, and named
+# by id in a line. Together they check every file.
 #
 # With RUNNER, each file is checked in a child process of its own (this
 # script with -DFILE=<file>), several at once, and the lines come in the
@@ -118,6 +125,43 @@ list(SORT files)
 if(NOT files)
   message("iam corpus: skipped (set MITCAD_IAM_CORPUS or MITCAD_IPT_CORPUS to folders of .iam files)")
   return()
+endif()
+if(DEFINED ASSEMBLY OR DEFINED LEAVE)
+  if(DEFINED ASSEMBLY AND DEFINED LEAVE)
+    message(FATAL_ERROR "iam-corpus.cmake: ASSEMBLY (one assembly) and LEAVE (all but some) are not for the same run")
+  endif()
+  string(REPLACE "," ";" leave "${LEAVE}")
+  set(kept)
+  set(left_ids)
+  foreach(file IN LISTS files)
+    file(SHA256 "${file}" sum)
+    string(SUBSTRING "${sum}" 0 8 id)
+    list(FIND leave "${id}" left)
+    if(DEFINED ASSEMBLY)
+      if(id STREQUAL "${ASSEMBLY}")
+        list(APPEND kept "${file}")
+      endif()
+    elseif(left GREATER -1)
+      list(APPEND left_ids "${id}")
+    else()
+      list(APPEND kept "${file}")
+    endif()
+  endforeach()
+  set(files "${kept}")
+  if(left_ids)
+    list(LENGTH left_ids left_count)
+    list(REMOVE_DUPLICATES left_ids)
+    list(JOIN left_ids ", " left_shown)
+    message("iam corpus: ${left_count} files left to iam.corpus_assembly.<id>: ${left_shown}")
+  endif()
+  if(NOT files)
+    if(DEFINED ASSEMBLY)
+      message("iam corpus: skipped (no assembly ${ASSEMBLY} in the corpus)")
+    else()
+      message("iam corpus: skipped (every assembly of the corpus has a test of its own)")
+    endif()
+    return()
+  endif()
 endif()
 
 file(REMOVE_RECURSE "${WORK}")

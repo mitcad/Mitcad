@@ -28,7 +28,7 @@ mkdir -p "$MITCAD_TEST_WORK"
 design=$MITCAD_TEST_WORK/warned.mitcad
 "$cli" run "$here/ui-scripts/timeline-auto-fix.json" --save "$design" > "$UI_OUT/setup.log" 2>&1 ||
   { cat "$UI_OUT/setup.log"; echo 'FAIL: mitcad-cli run timeline-auto-fix.json' >&2; exit 1; }
-MITCAD_TEST_INPUT=$here/ui-scripts/acknowledge-warning.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$here/ui-scripts/acknowledge-warning.mitcad-ui \
   ui_run_app acknowledge-warning --ui=qt --no-recovery --no-mcp --no-native-dialogs --open "$design"
 ui_expect_log '^Acknowledged warning of Extrude1$' 'Acknowledge Warning in the timeline menu'
 ui_expect_log '^Showing warning again of Extrude1$' 'Show Warning Again in the timeline menu'

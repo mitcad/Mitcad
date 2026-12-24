@@ -148,7 +148,7 @@ fn vector_image(out: &mut Drawing, shapes: &[Shape]) {
     }
 }
 
-const PENS: [Pen; 14] = [
+const PENS: [Pen; 20] = [
     Pen::Thick,
     Pen::Hidden,
     Pen::Thin,
@@ -163,6 +163,13 @@ const PENS: [Pen; 14] = [
     Pen::Phantom,
     Pen::PhantomThick,
     Pen::PhantomExtraThick,
+    // A drawing sketch's patterns (mitcad#5811).
+    Pen::Dotted,
+    Pen::DottedThick,
+    Pen::DottedExtraThick,
+    Pen::DashDot,
+    Pen::DashDotThick,
+    Pen::DashDotExtraThick,
 ];
 
 fn colour(pen: Pen) -> i16 {
@@ -173,6 +180,8 @@ fn colour(pen: Pen) -> i16 {
         Pen::Hatch => 9,
         Pen::Chain | Pen::ChainThick | Pen::ChainExtraThick => 1,
         Pen::Phantom | Pen::PhantomThick | Pen::PhantomExtraThick => 6,
+        Pen::Dotted | Pen::DottedThick | Pen::DottedExtraThick => 4,
+        Pen::DashDot | Pen::DashDotThick | Pen::DashDotExtraThick => 5,
     }
 }
 
@@ -232,6 +241,8 @@ fn line_type_description(name: &str) -> &'static str {
         "DASHED" => "Dashed __ __ __",
         "CHAIN" => "Long dash dotted ____ . ____ .",
         "PHANTOM" => "Long dash double dotted ____ . . ____ . .",
+        "DOT" => "Dotted . . . . . . . .",
+        "DASHDOT" => "Dash dotted __ . __ . __ .",
         _ => "",
     }
 }
@@ -262,16 +273,19 @@ pub fn drawing(sheet: &Sheet) -> Drawing {
     out.layers.push(Layer::new("TEXT"));
     let p = |q: [f64; 2]| Point2::new(q[0], q[1]);
     for group in &sheet.groups {
-        for item in &group.items {
+        for (index, item) in group.items.iter().enumerate() {
             match item {
                 Item::Line { pen, a, b } => {
                     let layer = layer_for(&mut out, &sheet.widths, group, Some(*pen));
-                    out.push(
+                    // A title block line's Pattern Scale as its own
+                    // linetype scale (mitcad#6007).
+                    out.push_scaled(
                         layer,
                         Geometry::Line {
                             start: p(*a),
                             end: p(*b),
                         },
+                        group.dash_scale(index),
                     );
                 }
                 Item::Arc {

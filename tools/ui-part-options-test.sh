@@ -111,6 +111,7 @@ ui_focus_dialog '^Library Sources$'
 ui_expect_new "Library source added: $LIB" "the source added"
 ui_step "Fetch All (Alt+F)"                ui_key alt+f
 ui_expect_new "Library fetched: library Test options (test-options) from $LIB" "fetched" 30
+ui_library_fetched '^Library Sources$'
 ui_step "close (Alt+C)"                    ui_key alt+c
 ui_focus_main
 

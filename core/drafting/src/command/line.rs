@@ -23,6 +23,7 @@ use crate::clipboard::Clip;
 use crate::handle::Handle;
 use crate::inquiry::Report;
 use crate::space::{Drafting, SpaceId};
+use crate::symbols::SymbolSource;
 use crate::units::DrawingUnits;
 use crate::xref::XrefFiles;
 
@@ -245,6 +246,7 @@ struct Givens {
     files: Option<Arc<XrefFiles>>,
     undo_state: UndoState,
     shown: Option<crate::named_views::ViewWindow>,
+    symbols: Option<Arc<SymbolSource>>,
 }
 
 impl Running {
@@ -257,6 +259,7 @@ impl Running {
         command.given_selection(&self.selection_at_start);
         command.given_objects(&self.selection);
         command.given_shown(givens.shown);
+        command.given_symbols(givens.symbols);
         command
     }
 }
@@ -397,6 +400,9 @@ pub struct CommandLine {
     /// What the view shows of the space the caller works in (mitcad#5226:
     /// View's Save); what the caller set.
     shown: Option<crate::named_views::ViewWindow>,
+    /// The symbol libraries Add Symbol places from (mitcad#6225); what the
+    /// caller set.
+    symbols: Option<Arc<SymbolSource>>,
 }
 
 impl Default for CommandLine {
@@ -436,6 +442,7 @@ impl CommandLine {
             viewport_layers: None,
             viewport_frozen: Arc::default(),
             shown: None,
+            symbols: None,
         }
     }
 
@@ -464,6 +471,13 @@ impl CommandLine {
     /// value.
     pub fn set_shown(&mut self, shown: Option<crate::named_views::ViewWindow>) {
         self.shown = shown;
+    }
+
+    /// Sets the symbol libraries and the sheets' views Add Symbol works
+    /// with (mitcad#6225). A command running gets them when it is given a
+    /// value.
+    pub fn set_symbols(&mut self, symbols: Option<SymbolSource>) {
+        self.symbols = symbols.map(Arc::new);
     }
 
     /// Lets the external reference commands read drawing files, relative
@@ -652,6 +666,7 @@ impl CommandLine {
         let selection_at_start = self.selection.handles().to_vec();
         command.given_selection(&selection_at_start);
         command.given_shown(self.shown);
+        command.given_symbols(self.symbols.clone());
         // A viewport shows the model space: in a paper space there is none.
         let viewport = match space {
             SpaceId::Model => self.viewport,
@@ -936,7 +951,14 @@ impl CommandLine {
                         last_point,
                         cursor,
                     };
-                    read_typed_in(&text, request, &typing)
+                    // A step that reads some texts its own way (mitcad#6225),
+                    // not while a point modifier takes its points.
+                    let own = self
+                        .running
+                        .as_ref()
+                        .filter(|_| self.modifier.is_none())
+                        .and_then(|r| r.command.typed_as(&text));
+                    read_typed_in(&text, own.as_ref().unwrap_or(request), &typing)
                 }
             }
             Input::Enter => enter(),
@@ -981,6 +1003,7 @@ impl CommandLine {
         let parameters = Arc::clone(&self.parameters);
         let files = self.files.clone();
         let shown = self.shown;
+        let symbols = self.symbols.clone();
         let used_outside = Arc::clone(&self.used_outside);
         let undo_state = self.undo_state;
         let viewport_frozen = Arc::clone(&self.viewport_frozen);
@@ -993,6 +1016,8 @@ impl CommandLine {
         run.command.given_undo(undo_state);
         // What the view shows now (mitcad#5226).
         run.command.given_shown(shown);
+        // The symbol libraries as they are now (mitcad#6225).
+        run.command.given_symbols(symbols);
         // The drawing before the value, when it has constraints to keep
         // (mitcad#4753).
         let unkept = (!drafting.constraints.is_empty()).then(|| drafting.clone());
@@ -1192,6 +1217,7 @@ impl CommandLine {
             files: self.files.clone().filter(|_| files),
             undo_state: self.undo_state,
             shown: self.shown,
+            symbols: self.symbols.clone(),
         }
     }
 

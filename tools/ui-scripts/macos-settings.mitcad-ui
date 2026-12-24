@@ -8,7 +8,7 @@ command view.environment.gradient
 focus-main
 key ctrl+,
 focus-dialog '^Settings$'
-command tools.preferences.display
+command tools.preferences.view3d
 focus-dialog '^Settings$'
 expect-widget-property preferencesCamera currentIndex 0
 expect-widget-property preferencesBackground currentIndex 0
@@ -43,7 +43,7 @@ expect-setting view/background 2
 focus-main
 key ctrl+,
 focus-dialog '^Settings$'
-command tools.preferences.display
+command tools.preferences.view3d
 focus-dialog '^Settings$'
 expect-widget-property preferencesCamera currentIndex 0
 expect-widget-property preferencesBackground currentIndex 2
@@ -106,21 +106,24 @@ command tools.preferences.navigation
 focus-dialog '^Settings$'
 expect-widget-property settingsSavedNote noteShown false
 expect-setting view/constrainedOrbit false
+# The orbit style (mitcad#5956) in place of Constrained orbit: Turntable
+# saves Constrained orbit on beside it.
 mark
-focus-widget navigationConstrainedOrbit
-key Space
+qt-choice navigationOrbitStyle 'Turntable (Z stays up)'
 wait-log '^Settings: saved note shown'
+expect-setting view/orbitStyle turntable
 expect-setting view/constrainedOrbit true
 expect-widget-property settingsSavedNote noteShown true
 expect-widget-property settingsSavedNote text 'Changes are saved automatically'
 wait-log '^Settings: saved note faded' 10
 expect-widget-property settingsSavedNote noteShown false
 mark
-key Space
+qt-choice navigationOrbitStyle 'Free'
 wait-log '^Settings: saved note shown'
+expect-setting view/orbitStyle free
 expect-setting view/constrainedOrbit false
 # Stereo depth and convergence save with the note too (mitcad#1610).
-command tools.preferences.display
+command tools.preferences.view3d
 focus-dialog '^Settings$'
 mark
 focus-widget preferencesStereoDepth

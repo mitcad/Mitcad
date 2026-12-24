@@ -95,6 +95,8 @@ fn axes_program() -> TurningProgram {
             bottom: -4.0,
             peck: 0.0,
             feed: 100.0,
+            pitch: 0.0,
+            rigid: false,
         }],
     };
     let tilted = Toolpath {
@@ -370,6 +372,8 @@ fn axes_lathe(y: bool, b: bool) -> Machine {
             ..Lathe::default()
         }),
         tool_change_z: None,
+        acceleration: None,
+        corner_tolerance: None,
     }
 }
 

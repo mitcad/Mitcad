@@ -410,21 +410,31 @@ pub fn face(
     Ok(t)
 }
 
-/// A flange's or plate's dimension record (`b1377779…`): after the header
-/// the two points it measures between (cm, model coordinates) and, among
-/// the references after them, its parameter *(seen)*.
+/// A flange's or plate's dimension record (`b1377779…`): u32, u16 and a list
+/// of points (kind 2; no header of its own, so the points start at byte 22
+/// in every version), the first two those it measures between (cm, model
+/// coordinates); among the references after them its parameter *(seen in
+/// parts of majors 20 to 30)*.
 pub const DIMENSION: [u8; 16] = type_id("b1377779d2116794a00049803603c8c9");
 /// An edge of a feature's edge list (`82695c37…`): a B-rep naming id, not
 /// decoded *(seen)*.
 pub const EDGE_ITEM: [u8; 16] = type_id("82695c37d111516b0008a1ba32a3dc09");
 
+/// Where the points of a dimension record start.
+const DIMENSION_POINTS: usize = 22;
+
+/// The two points a dimension record measures between.
+fn dimension_points(record: &[u8]) -> Option<([f64; 3], [f64; 3])> {
+    let mut r = dc::Reader::at(record, DIMENSION_POINTS);
+    let mut point = || Some([r.f64().ok()?, r.f64().ok()?, r.f64().ok()?]);
+    Some((point()?, point()?))
+}
+
 /// The points and parameter of a dimension record.
 fn dimension(cx: &Context, record: usize) -> Option<([f64; 3], [f64; 3], usize)> {
     let b = cx.dc.bytes(record);
-    let mut r = dc::Reader::at(b, cx.dc.header_len());
-    let a = [r.f64().ok()?, r.f64().ok()?, r.f64().ok()?];
-    let e = [r.f64().ok()?, r.f64().ok()?, r.f64().ok()?];
-    let param = (r.pos..b.len().saturating_sub(3)).find_map(|k| {
+    let (a, e) = dimension_points(b)?;
+    let param = (DIMENSION_POINTS + 48..b.len().saturating_sub(3)).find_map(|k| {
         let v = u32::from_le_bytes([b[k], b[k + 1], b[k + 2], b[k + 3]]);
         dc::reference(v)
             .filter(|&p| v & 0x8000_0000 != 0 && p < cx.dc.len())
@@ -778,18 +788,7 @@ pub fn corner(
     // feature starts from (mitcad#242): a round's sets are its slot 0's
     // edge sets (each's first reference its edges), a chamfer's one set its
     // slot 0.
-    let slots = cx.slots(record)?;
-    let slot0 = slots.first().copied().flatten();
-    let roots: Vec<usize> = if round {
-        cx.list(slot0.filter(|&r| cx.dc.is(r, &crate::features::FILLET_SETS)))
-            .unwrap_or_default()
-            .into_iter()
-            .filter(|&s| cx.dc.is(s, &crate::features::FILLET_SET))
-            .filter_map(|s| cx.dc.fields(s).reference().ok().flatten())
-            .collect()
-    } else {
-        slot0.into_iter().collect()
-    };
+    let roots = crate::features::edge_roots(cx, record, round)?;
     let mut errors = Vec::new();
     if let Some(sets) = dressup["edgeSets"].as_array_mut() {
         if roots.len() != sets.len() {
@@ -1018,5 +1017,24 @@ mod tests {
         assert_eq!(t[0].1, "Default_KFactor");
         assert_eq!(k_value(&t[2].1), Some(0.44));
         assert_eq!(k_value("1.5 ul"), None);
+    }
+
+    /// A dimension record's points follow the list's head, the same in every
+    /// version (mitcad#6194: those of files with the longer record header
+    /// were read four bytes on, and no flange of theirs was).
+    #[test]
+    fn a_dimensions_points_follow_the_lists_head() {
+        let mut b = vec![0u8; 6];
+        for v in [0x3000_0002u32, 2, 2, 0x1000_0000] {
+            b.extend(v.to_le_bytes());
+        }
+        for v in [0.3f64, -1.2, 0.0, 0.3, -1.633, 0.25] {
+            b.extend(v.to_le_bytes());
+        }
+        assert_eq!(
+            dimension_points(&b),
+            Some(([0.3, -1.2, 0.0], [0.3, -1.633, 0.25]))
+        );
+        assert_eq!(dimension_points(&b[..60]), None);
     }
 }

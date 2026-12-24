@@ -1,0 +1,8 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A design for tools/ui-scripts/altgr-text-fields.mitcad-ui (mitcad#5457): the user parameter width = 10 mm without a comment, and Sketch1 on XY with two free points that frame the view's fit at (-30, -22) and (30, 22)."},
+  {"cmd": "add_parameter", "name": "width", "unit": "mm", "expression": "10 mm"},
+  {"cmd": "sketch.create"},
+  {"cmd": "sketch.add_point", "sketch": "F1", "at": [-30, -22]},
+  {"cmd": "sketch.add_point", "sketch": "F1", "at": [30, 22]}
+]

@@ -919,6 +919,38 @@ fn cube_writer(
     (w, sketch)
 }
 
+/// The cube's design with a direct edit after its extrusion (mitcad#6194): a
+/// group whose one edit, `Move1`, moves a face 100 mm along -x, from the
+/// history state 670 to 675.
+pub fn direct_edit_design(major: u8) -> Vec<([u8; 16], Vec<u8>)> {
+    use crate::direct_edit::{DIRECT_EDIT, EDIT_KIND, MOVE_CLASS};
+    let (mut w, _) = cube_writer(major, 0, 1, 1, None);
+    let item = w.list_of(crate::naming::FACE_ITEM, &[]);
+    let faces = w.list_of(crate::features::FACES, &[item]);
+    let kind = w.enumeration(EDIT_KIND, 2, 2);
+    let motion = w.transform([
+        [1.0, 0.0, 0.0, -10.0],
+        [0.0, 1.0, 0.0, 0.0],
+        [0.0, 0.0, 1.0, 0.0],
+        [0.0, 0.0, 0.0, 1.0],
+    ]);
+    let mut slots = vec![None; 13];
+    slots[0] = Some(faces);
+    slots[1] = Some(kind);
+    slots[12] = Some(motion);
+    let (edit, node) = w.feature(&slots);
+    w.label(edit, "Move1", &[], crate::dc::type_id(MOVE_CLASS));
+    let mut b = w.header(None);
+    b.extend_from_slice(&(-1i32).to_le_bytes());
+    b.extend_from_slice(&list(2, &[edit]));
+    b.extend_from_slice(&[0; 4]);
+    let group = w.push(DIRECT_EDIT, b);
+    w.label(group, "Direct Edit1", &[edit], [0; 16]);
+    w.top.push(group);
+    w.states(&[(node, 670, 675)]);
+    w.finish()
+}
+
 /// The cube's design with the browser's light bulbs (mitcad#2649): the
 /// cube's sketch (`Sketch1`) under its extrusion, hidden as the files keep
 /// it or shown with `used_shown`; then at the top of the browser two
@@ -1215,7 +1247,9 @@ pub fn thread_design(major: u8, full: bool, modeled: bool) -> Vec<([u8; 16], Vec
         size.extend_from_slice(&text(t));
     }
     w.push(crate::features::THREAD_SIZE, size);
-    w.label(thread, "Thread1", &[], [1; 16]);
+    // (Named in the saving program's language: its class tells its kind.)
+    let class = crate::dc::type_id("0619aa28d411c77a6000c4a4cae1fbb0");
+    w.label(thread, "Gewinde1", &[], class);
     w.top.push(thread);
     w.states(&[(node, 2, 1)]);
     w.finish()
@@ -2115,12 +2149,13 @@ pub enum PatternDirections {
 /// A 1 cm square on XY extruded by 1 cm (a new body) and a rectangular
 /// pattern of the extrusion (mitcad#288): counts `d4` = 3 (and `d6` = 2),
 /// spacings `d5` = 10 mm (and `d7` = 20 mm), the directions stored as
-/// `directions` says, four booleans per direction (the first set when
-/// `set`), no pattern direction record.
+/// `directions` says, four booleans per direction (each setting's of the
+/// first direction, then of the second; `set` those that are set, by their
+/// place among them), no pattern direction record.
 pub fn feature_pattern_design(
     major: u8,
     directions: PatternDirections,
-    set: bool,
+    set: &[usize],
 ) -> Vec<([u8; 16], Vec<u8>)> {
     let mut w = DesignWriter::new(major);
     let length = w.unit(LENGTH, 1.0);
@@ -2154,6 +2189,10 @@ pub fn feature_pattern_design(
     let n = w.number(10.0, mm);
     let spacing = w.parameter("d5", length, n, 1.0);
     let mut props = vec![count, spacing];
+    let booleans = match directions {
+        PatternDirections::Vectors => 8,
+        PatternDirections::Path(_) => 4,
+    };
     match directions {
         PatternDirections::Vectors => {
             let one = w.direction([0.75f64.sqrt(), 0.0, -0.5]);
@@ -2193,8 +2232,8 @@ pub fn feature_pattern_design(
             props.push(path);
         }
     }
-    for k in 0..4 {
-        let b = w.boolean(set && k == 0);
+    for k in 0..booleans {
+        let b = w.boolean(set.contains(&k));
         props.push(b);
     }
     // The elements left out: with two directions the third along the
@@ -2322,5 +2361,199 @@ pub fn open_wire(points: &[[f64; 3]]) -> Vec<u8> {
             .bool(false)
             .end();
     }
+    w.finish()
+}
+
+/// A drilled hole of diameter `d0` = 6 mm, `d1` = 10 mm deep, with a
+/// thread size whose context is the hole (`M6x1`, class `6H`, its minor
+/// diameter's limits `5,153` and `4.917` mm, one written with a decimal
+/// comma, and its pitch), as tapped holes have (mitcad#6020: the hole's
+/// diameter parameter is then the tap drill); without `tapped` no thread
+/// size.
+pub fn tapped_hole_design(major: u8, tapped: bool) -> Vec<([u8; 16], Vec<u8>)> {
+    let mut w = DesignWriter::new(major);
+    let length = w.unit(LENGTH, 1.0);
+    let mm = w.unit(METRE, 1e-3);
+    let n = w.number(6.0, mm);
+    let d0 = w.parameter("d0", length, n, 0.6);
+    let n = w.number(10.0, mm);
+    let d1 = w.parameter("d1", length, n, 1.0);
+    let form = w.enumeration(crate::features::ENUM_HOLE, 3, 0);
+    let extent = w.enumeration(ENUM_EXTENT, 12, 1);
+    let mut slots = vec![Some(form), Some(d0), Some(d1)];
+    slots.resize(9, None);
+    slots.push(Some(extent));
+    let (hole, node) = w.feature(&slots);
+    if tapped {
+        let mut size = w.header(Some(hole));
+        size.extend_from_slice(&0u32.to_le_bytes());
+        for t in ["6", "M6x1", "ISO Metric profile", ""] {
+            size.extend_from_slice(&text(t));
+        }
+        size.extend_from_slice(&0u32.to_le_bytes());
+        for t in ["", "", "", "", "6H", "5,153", "4.917", "1"] {
+            size.extend_from_slice(&text(t));
+        }
+        w.push(crate::features::THREAD_SIZE, size);
+    }
+    w.label(
+        hole,
+        "Hole1",
+        &[],
+        crate::dc::type_id("1a7d751fd2119c54a00020803603c8c9"),
+    );
+    w.top.push(hole);
+    w.states(&[(node, 2, 1)]);
+    w.finish()
+}
+
+/// A drilled hole of diameter `d0` = 7.95 mm, `d1` = 8.9 mm deep, placed on
+/// the plane x = -17.5 mm whose stored normal is +x, drilled against that
+/// normal or with `reversed` along it (mitcad#6193). With `taper` it is
+/// tapped with a taper pipe thread (`1/8 - 27 NPT`) `d2` = 6.924 mm deep,
+/// its taper `d3` and the bore's diameter where it ends `d4` = 8.304 mm, the
+/// record of its size written as the parts seen have it.
+pub fn placed_hole_design(major: u8, reversed: bool, taper: bool) -> Vec<([u8; 16], Vec<u8>)> {
+    let mut w = DesignWriter::new(major);
+    let length = w.unit(LENGTH, 1.0);
+    let mm = w.unit(METRE, 1e-3);
+    let size = |w: &mut DesignWriter, name: &str, value: f64| {
+        let n = w.number(value, mm);
+        w.parameter(name, length, n, value / 10.0)
+    };
+    let d0 = size(&mut w, "d0", 7.95);
+    let d1 = size(&mut w, "d1", 8.9);
+    let mut slots = vec![None; 24];
+    if taper {
+        slots[20] = Some(size(&mut w, "d2", 6.924));
+        slots[23] = Some(size(&mut w, "d4", 8.304));
+        let angle = w.unit(ANGLE, 1.0);
+        let deg = w.unit(DEGREE, 1.0);
+        let full = 2.0 * (1.0f64 / 32.0).atan();
+        let n = w.number(full.to_degrees(), deg);
+        slots[22] = Some(w.parameter("d3", angle, n, full));
+    }
+    slots[0] = Some(w.enumeration(crate::features::ENUM_HOLE, 3, 0));
+    slots[1] = Some(d0);
+    slots[2] = Some(d1);
+    slots[8] = Some(w.transform([
+        [0.0, 0.0, 1.0, -1.75],
+        [1.0, 0.0, 0.0, 0.0],
+        [0.0, 1.0, 0.0, 0.0],
+        [0.0, 0.0, 0.0, 1.0],
+    ]));
+    slots[9] = Some(w.enumeration(ENUM_EXTENT, 12, 1));
+    slots[16] = Some(w.direction([1.0, 0.0, 0.0]));
+    slots[17] = Some(w.boolean(reversed));
+    let (hole, node) = w.feature(&slots);
+    if taper {
+        let mut thread = w.header(Some(hole));
+        thread.extend_from_slice(&0u32.to_le_bytes());
+        for t in ["1/8", "0.037037037037037", "NPT", ""] {
+            thread.extend_from_slice(&text(t));
+        }
+        thread.extend_from_slice(&0u32.to_le_bytes());
+        for t in [
+            "",
+            "",
+            "",
+            "1/8 - 27 NPT",
+            "0.405",
+            "27",
+            "0.36351",
+            "0.1615",
+            "0.3736",
+            "0.2639",
+            "0.38",
+            "0.1111",
+            "0.35656",
+            "0.1285",
+            "0.3924",
+            "0.1898",
+            "0.37537",
+            "0.02963",
+            "0.3339",
+            "0.313",
+        ] {
+            thread.extend_from_slice(&text(t));
+        }
+        w.push(crate::features::TAPER_THREAD_SIZE, thread);
+    }
+    w.label(
+        hole,
+        "Hole1",
+        &[],
+        crate::dc::type_id("1a7d751fd2119c54a00020803603c8c9"),
+    );
+    w.top.push(hole);
+    w.states(&[(node, 2, 1)]);
+    w.finish()
+}
+
+/// A hole of 5 mm from (0, -12.5, 0) mm along +Y and a circular pattern of
+/// it (mitcad#6193): count `d2` = 2, angle `d3` = 90°, about the X axis
+/// through (19.5, 0, 0) mm; `against`: turned against that axis. The
+/// settings lie in the order the parts seen have.
+pub fn circular_pattern_design(major: u8, against: bool) -> Vec<([u8; 16], Vec<u8>)> {
+    let mut w = DesignWriter::new(major);
+    let length = w.unit(LENGTH, 1.0);
+    let mm = w.unit(METRE, 1e-3);
+    let n = w.number(5.0, mm);
+    let diameter = w.parameter("d0", length, n, 0.5);
+    let n = w.number(3.0, mm);
+    let depth = w.parameter("d1", length, n, 0.3);
+    let mut slots = vec![None; 24];
+    slots[0] = Some(w.enumeration(crate::features::ENUM_HOLE, 3, 0));
+    slots[1] = Some(diameter);
+    slots[2] = Some(depth);
+    slots[8] = Some(w.transform([
+        [0.0, 1.0, 0.0, 2.2],
+        [0.0, 0.0, 1.0, -1.25],
+        [1.0, 0.0, 0.0, 0.0],
+        [0.0, 0.0, 0.0, 1.0],
+    ]));
+    slots[9] = Some(w.enumeration(ENUM_EXTENT, 12, 1));
+    slots[16] = Some(w.direction([0.0, 1.0, 0.0]));
+    slots[17] = Some(w.boolean(true));
+    let (hole, node) = w.feature(&slots);
+    w.label(
+        hole,
+        "Hole1",
+        &[],
+        crate::dc::type_id("1a7d751fd2119c54a00020803603c8c9"),
+    );
+    w.top.push(hole);
+
+    let before = w.boolean(false);
+    let count = w.integer("d2", 2);
+    let angle = w.unit(ANGLE, 1.0);
+    let deg = w.unit(DEGREE, 1.0);
+    let n = w.number(90.0, deg);
+    let angle = w.parameter("d3", angle, n, std::f64::consts::FRAC_PI_2);
+    let axis = w.work_axis([1.95, 0.0, 0.0], [1.0, 0.0, 0.0]);
+    let setting = w.enumeration(crate::features::CIRCULAR_SETTING, 3, 3);
+    let sense = w.boolean(against);
+    let after = [w.boolean(false), w.boolean(false)];
+    let mut b = w.header(None);
+    let pattern_node = w.node;
+    b.extend_from_slice(&2i32.to_le_bytes());
+    b.extend_from_slice(&0u32.to_le_bytes());
+    b.extend_from_slice(&list(2, &[]));
+    b.extend_from_slice(&0u32.to_le_bytes());
+    b.extend_from_slice(&list(2, &[hole]));
+    for p in [
+        before, count, angle, axis, setting, sense, after[0], after[1],
+    ] {
+        b.extend_from_slice(&r(p));
+    }
+    let pattern = w.push(crate::dc::type_id("31719706d211323260002cab01f31bb0"), b);
+    w.label(
+        pattern,
+        "Circular Pattern1",
+        &[],
+        crate::dc::type_id("9426c2b6d211263660002cab01f31bb0"),
+    );
+    w.top.push(pattern);
+    w.states(&[(node, 2, 1), (pattern_node, 3, 2)]);
     w.finish()
 }

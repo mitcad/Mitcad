@@ -55,7 +55,9 @@
 //! placements or the assembly in its last result, or of what a feature of
 //! another component in the window made) waits: the recompute evaluates
 //! it in order once what it reads is there, and the later features of its
-//! component in the window too. The rest of each component's features in
+//! component in the window too. (A feature that changes a body records it
+//! with the component that owns it: its own component's body is no reason to
+//! wait, mitcad#6231.) The rest of each component's features in
 //! the window are a worker's job, in timeline order. A window is
 //! evaluated ahead only when at least two components have a feature there
 //! that the cache likely lacks (no result of its definition whose reads of
@@ -65,6 +67,20 @@
 //! cache likely has gets no worker. The barriers keep the workers from
 //! evaluating what would not be taken; the condition above keeps the
 //! result right where they miss something.
+//!
+//! **Chains of a component** (mitcad#6084). The features an import adds in
+//! one command are often many elements of one component that have nothing
+//! to do with each other: a sketch and its extrusion each. Asked to
+//! (`Cache::split_components`, `Document::set_split_components`; off by
+//! default), a window with fewer components than workers cuts a component's
+//! features into chains ([`chains`]): features that name one another, or
+//! an earlier feature that made bodies, are in one chain, so no body is
+//! read by two of them. The chains the cache lacks something of are dealt
+//! out to the component's share of the workers, each worker's in timeline
+//! order. It is done only where every feature of the component in the
+//! window names the bodies it reads ([`names_its_bodies`]); a component
+//! with another one stays one job. The condition above holds for each
+//! result as before, so the split changes the time only.
 //!
 //! **Threads and memory.** At most `Cache::workers` threads evaluate at
 //! once (OCCT's booleans use every core inside an operation already),
@@ -98,8 +114,10 @@ use super::{
     never_cached, output_bytes, step,
 };
 use crate::document::DocState;
-use crate::features::{Env, FeatureDef, FeatureEntry};
-use crate::ids::{ComponentUid, FeatureUid};
+use crate::features::extrude::Operation;
+use crate::features::loft::LoftSectionDef;
+use crate::features::{Env, FeatureDef, FeatureEntry, SketchPlane};
+use crate::ids::{BodyUid, ComponentUid, FeatureUid};
 use crate::kernel::Kernel;
 use crate::monitor::{Cancelled, RecomputeMonitor};
 use crate::parameters::{ParamId, Parameters};
@@ -155,7 +173,8 @@ pub(super) struct Window {
     /// Where it ends: at a barrier, the marker or the end of the timeline.
     pub(super) end: usize,
     /// The features each worker job evaluates, in timeline order: one job
-    /// per component, the jobs by their first feature.
+    /// per component (or several of independent chains of its features),
+    /// the jobs by their first feature.
     jobs: Vec<Vec<usize>>,
 }
 
@@ -255,6 +274,10 @@ impl<S> Cache<S> {
                     Read::Sketch(uid, version) if before(uid).is_some() => {
                         done.sketches.get(uid).map(|s| s.version) == *version
                     }
+                    Read::Profiles(read) if before(&read.sketch).is_some() => done
+                        .sketches
+                        .get(&read.sketch)
+                        .is_some_and(|s| read.holds(s.version, &s.value)),
                     Read::Datum(uid, version) if before(uid).is_some() => {
                         done.datums.get(uid).map(|d| d.version) == *version
                     }
@@ -285,9 +308,9 @@ pub(super) fn plan<S>(
     start: usize,
     total: usize,
 ) -> Window {
-    // Each component's features evaluated ahead, and whether the cache
-    // likely lacks one of them.
-    let mut jobs: BTreeMap<ComponentUid, (Vec<usize>, bool)> = BTreeMap::new();
+    // Each component's features evaluated ahead, each with whether the
+    // cache likely lacks it.
+    let mut jobs: BTreeMap<ComponentUid, Vec<(usize, bool)>> = BTreeMap::new();
     let mut waiting: BTreeSet<ComponentUid> = BTreeSet::new();
     let mut end = start;
     while end < total {
@@ -298,23 +321,151 @@ pub(super) fn plan<S>(
                 Role::Waits => {
                     waiting.insert(entry.component);
                 }
+                // Taken from the design it is copied from (mitcad#6081).
+                Role::Ahead if cache.copied.as_ref().is_some_and(|c| c.serves(entry)) => {}
                 Role::Ahead if !waiting.contains(&entry.component) => {
-                    let job = jobs.entry(entry.component).or_default();
-                    job.0.push(end);
-                    job.1 |= cache.likely_lacks(entry, walk, state, start);
+                    let lacks = cache.likely_lacks(entry, walk, state, start);
+                    jobs.entry(entry.component).or_default().push((end, lacks));
                 }
                 Role::Ahead => {}
             }
         }
         end += 1;
     }
-    let mut jobs: Vec<Vec<usize>> = jobs
+    let lacking: Vec<Vec<(usize, bool)>> = jobs
         .into_values()
-        .filter(|(_, lacks)| *lacks)
-        .map(|(positions, _)| positions)
+        .filter(|features| features.iter().any(|(_, lacks)| *lacks))
         .collect();
+    // The workers each component's chains may have.
+    let share = if cache.split_components {
+        cache.workers / lacking.len().max(1)
+    } else {
+        1
+    };
+    let mut jobs: Vec<Vec<usize>> = Vec::new();
+    for features in lacking {
+        let split = (share >= 2)
+            .then(|| chains(state, &features, start))
+            .flatten();
+        match split {
+            Some(chains) => jobs.extend(dealt(chains, share)),
+            None => jobs.push(features.into_iter().map(|(position, _)| position).collect()),
+        }
+    }
     jobs.sort_by_key(|positions| positions[0]);
     Window { end, jobs }
+}
+
+/// The independent chains of a component's `features` in the window that
+/// begins at `start` (positions in timeline order, each with whether the
+/// cache likely lacks it): the features that name one another, or the same
+/// earlier feature that made bodies, together, by their first feature;
+/// those the cache has whole are left out. None when a feature may read
+/// bodies it does not name.
+fn chains(state: &DocState, features: &[(usize, bool)], start: usize) -> Option<Vec<Vec<usize>>> {
+    // Whether two chains must not both read the feature: one in the window
+    // or an earlier one that made bodies (a kernel operation may set flags
+    // on the shapes it reads). A sketch or construction geometry before the
+    // window is only data.
+    let binds = |uid: FeatureUid| match state.feature_index.position(&state.features, uid) {
+        Some(p) if p < start => state.features[p].def.info().creates_bodies(),
+        _ => true,
+    };
+    // Each feature's chain, by an earlier feature of it (its own index: the
+    // chain's first).
+    let mut chain: Vec<usize> = (0..features.len()).collect();
+    let mut named: HashMap<FeatureUid, usize> = HashMap::new();
+    for (i, (position, _)) in features.iter().enumerate() {
+        let entry = &state.features[*position];
+        if !names_its_bodies(&entry.def) {
+            return None;
+        }
+        let references = entry.def.info().references().features;
+        for uid in std::iter::once(entry.uid).chain(references) {
+            if !binds(uid) {
+                continue;
+            }
+            let other = *named.entry(uid).or_insert(i);
+            let (a, b) = (first_of(&mut chain, i), first_of(&mut chain, other));
+            chain[a.max(b)] = a.min(b);
+        }
+    }
+    let mut chains: BTreeMap<usize, (Vec<usize>, bool)> = BTreeMap::new();
+    for (i, (position, lacks)) in features.iter().enumerate() {
+        let of = chains.entry(first_of(&mut chain, i)).or_default();
+        of.0.push(*position);
+        of.1 |= *lacks;
+    }
+    Some(
+        chains
+            .into_values()
+            .filter(|(_, lacks)| *lacks)
+            .map(|(positions, _)| positions)
+            .collect(),
+    )
+}
+
+/// The first feature of the chain `i` is in, the way to it shortened.
+fn first_of(chain: &mut [usize], mut i: usize) -> usize {
+    while chain[i] != i {
+        chain[i] = chain[chain[i]];
+        i = chain[i];
+    }
+    i
+}
+
+/// The chains dealt out in turn to at most `jobs` jobs, each job's features
+/// in timeline order: the recompute takes the results in that order, so
+/// every job has some of the next ones.
+fn dealt(chains: Vec<Vec<usize>>, jobs: usize) -> Vec<Vec<usize>> {
+    let count = jobs.min(chains.len());
+    let mut dealt = vec![Vec::new(); count];
+    for (i, chain) in chains.into_iter().enumerate() {
+        dealt[i % count].extend(chain);
+    }
+    for job in &mut dealt {
+        job.sort_unstable();
+    }
+    dealt
+}
+
+/// Whether every body the feature reads or changes is one its definition
+/// names ([`crate::features::FeatureInfo::references`]): the features an
+/// import builds its elements of. Any other feature is taken as reading
+/// every body of its component.
+fn names_its_bodies(def: &FeatureDef) -> bool {
+    let named = |operation: Operation, participants: &[BodyUid]| {
+        operation == Operation::NewBody || !participants.is_empty()
+    };
+    match def {
+        FeatureDef::Sketch(s) => {
+            s.projections.is_empty()
+                && s.origin.is_none()
+                && s.plane_link.is_none()
+                && matches!(
+                    s.plane,
+                    SketchPlane::Xy
+                        | SketchPlane::Xz
+                        | SketchPlane::Yz
+                        | SketchPlane::Construction(_)
+                )
+        }
+        FeatureDef::Extrude(e) => named(e.operation, &e.participants) && !e.reads_unnamed_bodies(),
+        FeatureDef::Revolve(r) => named(r.operation, &r.participants),
+        FeatureDef::Sweep(s) => named(s.operation, &s.participants),
+        // (A section of a sketch's curves may search every body for the
+        // curved face the sketch lies on.)
+        FeatureDef::Loft(l) => {
+            named(l.operation, &l.participants)
+                && l.sections
+                    .iter()
+                    .all(|s| matches!(s, LoftSectionDef::Profile { .. }))
+        }
+        FeatureDef::Pipe(p) => named(p.operation, &p.participants),
+        FeatureDef::Base(b) => named(b.operation, &b.participants),
+        FeatureDef::Combine(c) => c.target.is_some(),
+        _ => false,
+    }
 }
 
 /// How the feature `entry` takes part in the window that begins at
@@ -373,8 +524,13 @@ fn role<S>(
         || matches!(def, FeatureDef::EndCap(_))
         || newest.is_some_and(|output| {
             output.reads.iter().any(|read| match read {
-                Read::BodyIn(..)
-                | Read::BodiesIn(..)
+                // A body the feature changes is recorded with the component
+                // that owns it, its own too (`sheet::footprint`): that one
+                // is with its worker as any body it reads (mitcad#6231).
+                Read::BodyIn(component, body, _) => {
+                    *component != entry.component || made_by_another(body.feature)
+                }
+                Read::BodiesIn(..)
                 | Read::Placement(..)
                 | Read::Flexed(..)
                 // A saved Position's (mitcad#3395).
@@ -389,6 +545,7 @@ fn role<S>(
                 | Read::Datum(uid, _)
                 | Read::Output(uid, _)
                 | Read::SheetRules(uid, _) => made_by_another(*uid),
+                Read::Profiles(read) => made_by_another(read.sketch),
                 Read::Body(body, _) | Read::Sheet(body, _) => made_by_another(body.feature),
                 _ => false,
             })
@@ -420,9 +577,9 @@ struct Job<'s, S> {
     /// first: the worker takes the first whose reads hold, as the cache
     /// does.
     cached: Vec<Vec<Arc<Output<S>>>>,
-    /// The timeline at the window's start, which the worker goes on from
-    /// with its own features.
-    walk: Walk<'s, S>,
+    /// The timeline at the window's start, the same for every job: the
+    /// worker goes on from a copy of its own with the job's features.
+    walk: Arc<Walk<'s, S>>,
     send: mpsc::Sender<Message<S>>,
     monitor: Arc<RecomputeMonitor>,
 }
@@ -576,6 +733,8 @@ pub(super) fn run_window<K: Kernel>(
     let mut lanes = Vec::with_capacity(window.jobs.len());
     let mut lane_of = HashMap::new();
     let mut jobs = VecDeque::with_capacity(window.jobs.len());
+    // (One copy here; each worker makes its job's from it on its thread.)
+    let from = Arc::new(walk.snapshot());
     for positions in &window.jobs {
         let (send, receive) = mpsc::channel();
         let monitor = Arc::new(match run.monitor {
@@ -591,7 +750,7 @@ pub(super) fn run_window<K: Kernel>(
                 .iter()
                 .map(|p| cache.candidates(&state.features[*p]))
                 .collect(),
-            walk: walk.snapshot(),
+            walk: from.clone(),
             send,
             monitor: monitor.clone(),
         });
@@ -602,6 +761,7 @@ pub(super) fn run_window<K: Kernel>(
             closed: false,
         });
     }
+    drop(from);
     let queue = Mutex::new(jobs);
     std::thread::scope(|scope| -> Result<bool, Cancelled> {
         let mut workers = Vec::new();
@@ -671,10 +831,14 @@ fn speculate<K: Kernel>(
     let Job {
         positions,
         cached,
-        mut walk,
+        walk,
         send,
         monitor,
     } = job;
+    let mut walk = {
+        let from = walk;
+        from.snapshot()
+    };
     for (position, cached) in positions.into_iter().zip(cached) {
         if monitor.is_cancelled() {
             return;

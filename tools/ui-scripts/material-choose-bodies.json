@@ -1,6 +1,6 @@
 [
   {"comment": "SPDX-License-Identifier: MIT"},
-  {"comment": "The design of tools/ui-material-choose-bodies-test.sh (mitcad#3485): a component Bracket (C1) of two blocks, Body1 (F1.b0) made of Test nylon and Body2 (F2.b0) hidden, its material bound to Test water by an expression, with a child component Insert (C2) whose block (F3.b0) is Test nylon; Bracket placed twice. Test birch is a material of the design that no body uses."},
+  {"comment": "The design of tools/ui-material-choose-bodies-test.sh (mitcad#3485): a component Bracket (C1) of two blocks, Bracket (F1.b0, named after its component) made of Test nylon and Body1 (F2.b0) hidden, its material bound to Test water by an expression, with a child component Insert (C2) whose block (F3.b0) is Test nylon; Bracket placed twice. Test birch is a material of the design that no body uses."},
   {"cmd": "create_component", "name": "Bracket"},
   {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [0, 0],
     "length": 20, "width": 20, "height": 10, "operation": "new_body"}},

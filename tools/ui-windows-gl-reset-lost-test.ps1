@@ -26,12 +26,16 @@ $design = Join-Path $script:UiOut 'design.mitcad'
 if ($LASTEXITCODE -ne 0) { Ui-Fail 'the design was not made' }
 $env:MITCAD_TEST_STEP_MS = '100'
 $work = Join-Path $script:UiOut 'run'
+# Empty at the start, as the Linux test's folder of its own is: a
+# saved-as.mitcad left by an earlier run in the same build folder made Save
+# As ask whether to replace it, and nothing was saved.
+Remove-Item -Recurse -Force $work -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force $work | Out-Null
-$autosave = Join-Path $work 'autosave'
-New-Item -ItemType Directory -Force $autosave | Out-Null
+# The recovery folder the library gives to the app (mitcad#6347).
+$script:UiAutosave = Join-Path $work 'autosave'
+New-Item -ItemType Directory -Force $script:UiAutosave | Out-Null
 Copy-Item $design (Join-Path $work 'first.mitcad') -Force
 $env:MITCAD_TEST_WORK = $work
-$env:MITCAD_AUTOSAVE_DIR = $autosave
 $env:MITCAD_TEST_INPUT = Join-Path $PSScriptRoot 'ui-scripts/gl-reset-lost.mitcad-ui'
 # The hang watchdog on, above a slow step of a software renderer: a hang
 # after the reset is logged.

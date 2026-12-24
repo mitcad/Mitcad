@@ -90,6 +90,11 @@ pub fn check_lathe(
     }
     for (i, op) in program.operations.iter().enumerate() {
         let name = &op.name;
+        // On the axis a drill or a tap is inside the part and the chuck's bore.
+        let drills = matches!(
+            op.tool.kind,
+            super::TurningToolKind::Drill { .. } | super::TurningToolKind::Tap { .. }
+        );
         let mut say = |message: String, at: Option<[f64; 3]>| {
             out.push(Finding {
                 message,
@@ -179,6 +184,7 @@ pub fn check_lathe(
                 if let Some(cz) = placement.chuck_z
                     && chuck.is_none()
                     && z < cz - 1e-9
+                    && !(drills && p[0].abs() < 1e-6)
                     && p[0] < lathe.chuck_diameter.max(0.0) / 2.0 + 1e-9
                 {
                     chuck = Some(p);
@@ -899,7 +905,8 @@ pub enum Control {
     /// radius mode, is refused), feeds per minute and per revolution G94
     /// and G95 (G98 and G99 are its canned cycles' return levels and are
     /// refused), the spindle's limit as D in the G96 block, threads as G33
-    /// with their lead K (along the move) in every block and no F, tool
+    /// with their lead K (along the move) in every block and no F, tapping
+    /// on the axis as G33.1 with Z and K alone, tool
     /// changes with M6 and the tool table's offsets (G43, G43 H, G49), path
     /// blending (G61, G64 P) and incremental arc centres (G91.1). It knows
     /// no cycles here (G70, G71, G76, the drilling cycles), no G32, no G50,
@@ -907,6 +914,10 @@ pub enum Control {
     /// interpolation and no C axis.
     LinuxCnc,
 }
+
+/// LinuxCNC's synchronised tapping (G33.1) as the motion in force, in
+/// tenths as the codes with a decimal are read.
+const TAPPING: u32 = 331;
 
 /// [`check_program_with`] read as `control` does.
 pub fn check_program_as(
@@ -1504,6 +1515,12 @@ pub fn check_program_as(
                 // Incremental arc centres, LinuxCNC's default (mitcad#2425);
                 // nothing else with a decimal there.
                 911 if lcnc => {}
+                // Its synchronised tapping: a motion of its own.
+                331 if lcnc => {
+                    motion = Some(TAPPING);
+                    drilling = None;
+                    continue;
+                }
                 _ if lcnc => {
                     return Err(fail(
                         n,
@@ -1671,6 +1688,42 @@ pub fn check_program_as(
         let Some(mo) = motion else {
             return Err(fail(n, "a move without a motion (G0 to G3)".to_owned()));
         };
+        // Tapping (G33.1): in along Z to the thread's end and back out to
+        // where it started, both in this one block.
+        if mo == TAPPING {
+            if let Some((w, _)) = ws
+                .iter()
+                .find(|(w, _)| !matches!(*w, 'N' | 'G' | 'Z' | 'K'))
+            {
+                return Err(fail(
+                    n,
+                    format!("{w} with G33.1, which taps along Z alone here (Z and K)"),
+                ));
+            }
+            if css {
+                return Err(fail(n, "tapping at a constant surface speed".to_owned()));
+            }
+            if !main_running {
+                return Err(fail(n, "tapping with the spindle stopped".to_owned()));
+            }
+            let (Some(z), Some(pitch)) = (z, num('K')?) else {
+                return Err(fail(n, "G33.1 needs its Z and its pitch (K)".to_owned()));
+            };
+            let (Some(fx), Some(fz)) = (at[0], at[1]) else {
+                return Err(fail(
+                    n,
+                    "tapping from where the tool is not known".to_owned(),
+                ));
+            };
+            let pitch = pitch * scale;
+            for to in [[fx, z * scale], [fx, fz]] {
+                check.moves.push(ReadMove {
+                    line: n,
+                    motion: TurnMove::Tap { to, pitch },
+                });
+            }
+            continue;
+        }
         // X as a diameter (mitcad#2425): LinuxCNC reads it as a radius
         // until G7.
         if x.is_some() && !diameter {

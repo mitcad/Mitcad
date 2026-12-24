@@ -3,12 +3,14 @@
 // GravityLogic.hpp): the design's direction and the hanging item as the
 // model answers (its chain, its nodes and pins, the point nearest to a
 // press), pins toggled, one step in flight with nothing queued, the time a
-// step simulates, the commands, where a left press goes while an item
+// step simulates, what is shown between two steps' answers (evenly, however
+// unevenly they come, mitcad#1952), the commands, where a left press goes while an item
 // hangs, the marker's arrow on the screen and the log line of a hanging
 // item.
 #include "UnitTests.hpp"
 #include "gravity/GravityLogic.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 
@@ -190,6 +192,106 @@ void stepTests() {
   CHECK(times.count() == 2 && times.text() == QStringLiteral("steps of 4.0 ms on average, 6.0 ms at most"));
 }
 
+// A hose of two points falling: its answer after `time` simulated seconds
+// more, `height` high.
+Hanging fallen(double height, double time) {
+  Hanging hanging;
+  hanging.flex = QStringLiteral("F2");
+  hanging.frames.resize(2);
+  hanging.frames[0].point = {0.0, 0.0, height};
+  hanging.frames[1].point = {10.0, 0.0, height};
+  hanging.time = time;
+  return hanging;
+}
+
+// What is shown between the steps' answers (mitcad#1952).
+void playbackTests() {
+  HangPlayback playback;
+  CHECK(playback.frames().empty() && approx(playback.behind(), 0.0));
+  playback.advance(0.1); // nothing to show yet
+  CHECK(playback.frames().empty());
+  playback.reset(fallen(100.0, 0.0));
+  CHECK(playback.frames().size() == 2 && same(playback.frames()[0].point, {0.0, 0.0, 100.0}));
+  // An answer is gone to, not jumped to; between the two on the way; then
+  // it waits there for the next.
+  playback.push(fallen(90.0, 1.0 / 60.0));
+  CHECK(same(playback.frames()[0].point, {0.0, 0.0, 100.0}) && approx(playback.behind(), 1.0 / 60.0));
+  playback.advance(0.008);
+  const double way = playback.frames()[1].point[2];
+  CHECK(way < 99.0 && way > 91.0 && approx(playback.frames()[1].point[0], 10.0));
+  CHECK(approx(playback.frames()[1].along, 10.0) && same(playback.frames()[0].tangent, {1.0, 0.0, 0.0}));
+  playback.advance(1.0);
+  CHECK(same(playback.frames()[0].point, {0.0, 0.0, 90.0}) && approx(playback.behind(), 0.0));
+  // A pin set: the newest answer again, nothing simulated.
+  playback.push(fallen(90.0, 0.0));
+  CHECK(same(playback.frames()[0].point, {0.0, 0.0, 90.0}) && approx(playback.behind(), 0.0));
+  // Another number of points (another length): shown at once.
+  Hanging longer = fallen(80.0, 1.0 / 60.0);
+  longer.frames.push_back(longer.frames.back());
+  playback.push(longer);
+  CHECK(playback.frames().size() == 3 && same(playback.frames()[0].point, {0.0, 0.0, 80.0}));
+
+  // Falling 1 mm a millisecond of the simulation, its answers unevenly
+  // spaced (every third one 8 ms late) and of other numbers of substeps (6,
+  // 6, 5 of 1/360 s), frames every 4 ms: drawn at the last answer it stands
+  // for some frames and jumps 14 mm or more in others; played back it goes
+  // down in every frame, by about as much in each.
+  playback.reset(fallen(0.0, 0.0));
+  double simulated = 0.0;
+  double shown = 0.0;
+  double least = 1e300;
+  double most = 0.0;
+  int next = 16;
+  int step = 0;
+  for (int ms = 4; ms <= 2000; ms += 4) {
+    playback.advance(0.004);
+    if (ms >= next) {
+      const double time = (step % 3 == 2 ? 5.0 : 6.0) / 360.0;
+      simulated += time;
+      playback.push(fallen(-1000.0 * simulated, time));
+      ++step;
+      next = 16 * (step + 1) + (step % 3 == 2 ? 8 : 0);
+    }
+    const double now = -playback.frames()[0].point[2];
+    if (ms > 500) { // its speed known by then
+      least = std::min(least, now - shown);
+      most = std::max(most, now - shown);
+    }
+    shown = now;
+    CHECK(now <= 1000.0 * simulated + 1e-9); // never ahead of the model
+  }
+  CHECK(least > 2.5 && most < 5.5);
+  CHECK(playback.behind() < 0.05);
+
+  // A model that takes 60 ms for a step of 1/30 s: as much slower, evenly.
+  playback.reset(fallen(0.0, 0.0));
+  simulated = 0.0;
+  shown = 0.0;
+  least = 1e300;
+  most = 0.0;
+  for (int ms = 4; ms <= 4000; ms += 4) {
+    playback.advance(0.004);
+    if (ms % 60 == 0) {
+      simulated += 1.0 / 30.0;
+      playback.push(fallen(-1000.0 * simulated, 1.0 / 30.0));
+    }
+    const double now = -playback.frames()[0].point[2];
+    if (ms > 2000) {
+      least = std::min(least, now - shown);
+      most = std::max(most, now - shown);
+    }
+    shown = now;
+  }
+  CHECK(least > 1.7 && most < 2.8);
+
+  // The frames drawn, for the log line of its rest.
+  FramePace pace;
+  CHECK(pace.text() == QStringLiteral("0 frame(s) drawn, at most 0 ms apart"));
+  pace.add(16.2);
+  pace.add(21.4);
+  CHECK(pace.count() == 2 && pace.text() == QStringLiteral("2 frame(s) drawn, at most 21 ms apart"));
+}
+
 void commandTests() {
   const QJsonObject face{{QStringLiteral("body"), QStringLiteral("F1.b0")}, {QStringLiteral("face"), QStringLiteral("F1:top")}};
   QJsonObject cmd = setCommand(face, QString(), false);
@@ -221,6 +323,9 @@ void commandTests() {
         !cmd.contains(QStringLiteral("length")));
   cmd = hangLengthCommand(150.0);
   CHECK(approx(cmd.value(QStringLiteral("length")).toDouble(), 150.0) && !cmd.contains(QStringLiteral("pins")));
+  cmd = hangRestartCommand();
+  CHECK(cmd.value(QStringLiteral("cmd")).toString() == QStringLiteral("flex.hang_set") &&
+        cmd.value(QStringLiteral("restart")).toBool() && cmd.size() == 2);
   CHECK(hangLockCommand().value(QStringLiteral("cmd")).toString() == QStringLiteral("flex.hang_lock"));
   CHECK(hangCancelCommand().value(QStringLiteral("cmd")).toString() == QStringLiteral("flex.hang_cancel"));
 }
@@ -274,6 +379,7 @@ int gravityLogicTests() {
   wishTests();
   directionTests();
   stepTests();
+  playbackTests();
   commandTests();
   pressTests();
   markerTests();

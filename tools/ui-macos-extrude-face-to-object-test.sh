@@ -29,7 +29,7 @@ mkdir -p "$files"
   cat "$UI_OUT/setup.log" >&2
   exit 1
 }
-MITCAD_TEST_WORK=$files MITCAD_TEST_STEP_MS=100 MITCAD_LOG_PICKS=1 \
+MITCAD_TEST_WORK=$files MITCAD_LOG_PICKS=1 \
   MITCAD_TEST_INPUT=$here/ui-scripts/extrude-face-to-object.mitcad-ui \
   ui_run_app extrude-face-to-object --ui=qt --no-recovery --no-mcp --open "$files/stepped.mitcad"
 ui_expect_log 'Extrude Profiles: 1 face [[]face F2:end[(]' 'the lower top is the profile'

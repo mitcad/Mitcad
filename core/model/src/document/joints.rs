@@ -254,10 +254,14 @@ impl<K: Kernel> Document<K> {
             .filter(|(_, v)| v.is_some())
             .map(|(m, _)| (uid, *m))
             .collect();
-        let parameters = self.apply(|state| {
-            let created = state.edit_feature(uid, &def)?;
-            state.release_linked(&driven)?;
-            Ok((format!("Drive {name}"), created))
+        // Motion along a joint is not asked about as a move off assembly
+        // constraints (mitcad#5818).
+        let parameters = self.with_constraint_breaks_allowed(|doc| {
+            doc.apply(|state| {
+                let created = state.edit_feature(uid, &def)?;
+                state.release_linked(&driven)?;
+                Ok((format!("Drive {name}"), created))
+            })
         })?;
         Ok(Driven {
             parameters,

@@ -13,7 +13,8 @@
 //! it on one computer finds it after the same version is fetched on
 //! another.
 
-use std::path::PathBuf;
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
 
 use gix::ObjectId;
 use gix::objs::tree::EntryKind;
@@ -24,6 +25,26 @@ use super::manifest::{LIBRARY_MANIFEST, Manifest, valid_path};
 use super::{LibraryCache, LibraryRepo, reference_edit, version_order};
 use crate::VcsError;
 use crate::remote::{check_url, https};
+
+/// The file in a clone's folder that says which of its versions MitCad
+/// Cloud gives to subscribers only (mitcad#6093): version → `pro` or
+/// `enterprise`. Beside the repository, not in it: the version's commit
+/// stays the same on every computer. It is only told (a badge, an agent's
+/// answer); reading a version never looks at it.
+const ACCESS_FILE: &str = "mitcad-access.json";
+
+/// Whether a library version's access level needs a subscription.
+pub fn is_closed(access: &str) -> bool {
+    matches!(access, "pro" | "enterprise")
+}
+
+/// The levels recorded in the clone's folder `dir`, by version.
+fn access_levels(dir: &Path) -> BTreeMap<String, String> {
+    std::fs::read(dir.join(ACCESS_FILE))
+        .ok()
+        .and_then(|data| serde_json::from_slice::<BTreeMap<String, String>>(&data).ok())
+        .unwrap_or_default()
+}
 
 /// The most files a kept snapshot may have.
 const MAX_SNAPSHOT_FILES: usize = 20_000;
@@ -187,7 +208,51 @@ impl LibraryCache {
     }
 }
 
+impl LibraryCache {
+    /// Records who gets the kept version `version` of the library at `url`
+    /// from MitCad Cloud (`everyone`, `pro` or `enterprise`, mitcad#6093).
+    /// Nothing when the library is not kept here.
+    pub fn keep_access(&self, url: &str, version: &str, access: &str) -> Result<(), VcsError> {
+        let url = check_url(url).map_err(|e| VcsError::Command(e.to_string()))?;
+        let dir = self.dir_for(&url);
+        if !dir.join("HEAD").is_file() {
+            return Ok(());
+        }
+        let before = access_levels(&dir);
+        let mut levels = before.clone();
+        let version = version.trim().to_owned();
+        if is_closed(access) {
+            levels.insert(version, access.to_owned());
+        } else {
+            levels.remove(&version);
+        }
+        if levels == before {
+            return Ok(());
+        }
+        let path = dir.join(ACCESS_FILE);
+        let data = serde_json::to_vec(&levels).map_err(|e| VcsError::Command(e.to_string()))?;
+        mitcad_model::file::write_atomically(&path, &data)
+            .map_err(|e| crate::io_error("write", &path, e))
+    }
+}
+
 impl LibraryRepo {
+    /// Who gets this clone's version tagged `label` (`v1.2.0`) from MitCad
+    /// Cloud: `pro` or `enterprise` as recorded when it was got, `everyone`
+    /// for any other version, "" when its licence says that it is a
+    /// subscriber library's and no level was recorded (mitcad#6093).
+    pub fn access_of(&self, label: &str, license: Option<&str>) -> String {
+        let version = label.strip_prefix('v').unwrap_or(label);
+        if let Some(level) = access_levels(self.dir()).remove(version) {
+            return level;
+        }
+        if license.is_some_and(super::manifest::is_part_library_license) {
+            String::new()
+        } else {
+            "everyone".to_owned()
+        }
+    }
+
     /// How many files commit `commit` holds, in all its folders.
     fn blob_count(&self, commit: ObjectId) -> Result<usize, VcsError> {
         let mut trees = vec![self.repo.find_commit(commit)?.tree()?.id];

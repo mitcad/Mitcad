@@ -15,6 +15,7 @@
 #include <QMouseEvent>
 #include <QStringList>
 
+#include "DraftChoices.hpp"
 #include "DraftCommandLine.hpp"
 #include "DraftFonts.hpp"
 #include "DraftTextEditor.hpp"
@@ -87,6 +88,8 @@ void DrawingWorkspace::setUpDraftText() {
                                 {QStringLiteral("paragraphs"), paragraphs}};
         return draftingQuery(query).value(QStringLiteral("text")).toString();
       });
+  // The formatting toolbar's Color is the drawing panel's (mitcad#5248).
+  m_draftTextEditor->setColors({[] { return colorChoice(QJsonValue(), QString(), true); }, showColor, chosenColor});
   connect(m_draftLine, &DraftCommandLine::responded, this,
           [this](const QJsonObject& response) { draftTextAsked(response); });
   connect(m_draftTextEditor, &DraftTextEditor::committed, this, [this](const QString& text) { giveDraftText(text); });

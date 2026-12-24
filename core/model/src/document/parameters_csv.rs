@@ -40,7 +40,9 @@ use crate::expr::{
 };
 use crate::kernel::Kernel;
 use crate::parameters::{ParameterError, unit_for};
-use crate::parameters_csv::{self, CsvFormat, CsvRow, CsvTable, free_name, identifiers, rename_in};
+use crate::parameters_csv::{
+    self, CsvExport, CsvFormat, CsvRow, CsvTable, free_name, identifiers, rename_in,
+};
 use mitcad_model_base::internal::parameters::{expression_dims, expression_is_text};
 
 /// What an import does with a row.
@@ -229,6 +231,13 @@ impl CsvImport {
 impl<K: Kernel> Document<K> {
     /// The parameters as Mitcad's CSV table.
     pub fn parameters_csv(&self) -> String {
+        self.export_parameters_csv(None).csv
+    }
+
+    /// The parameters as Mitcad's CSV table, with `kinds` only those of
+    /// these kinds (mitcad#6294: the user parameters alone, for another
+    /// design), and what the table holds.
+    pub fn export_parameters_csv(&self, kinds: Option<&[ParamKind]>) -> CsvExport {
         // The `favorite` column is published (mitcad#2691).
         let published = self
             .state
@@ -237,7 +246,7 @@ impl<K: Kernel> Document<K> {
             .map(|p| p.id())
             .filter(|id| self.state.is_published(*id))
             .collect();
-        parameters_csv::write(&self.state.parameters, &published)
+        parameters_csv::write(&self.state.parameters, &published, kinds)
     }
 
     /// What importing a parameter CSV would do; nothing changes.

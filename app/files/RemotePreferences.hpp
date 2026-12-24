@@ -15,6 +15,7 @@
 #include <QGroupBox>
 
 #include "../framework/AppSettings.hpp"
+#include "../framework/BackgroundCheck.hpp"
 
 class QCheckBox;
 class QLabel;
@@ -33,6 +34,10 @@ class RemotePreferencesBox : public QGroupBox {
 public:
   explicit RemotePreferencesBox(QWidget* parent = nullptr);
 
+  // The found-git line for git_info_at's JSON answer: the program, its
+  // version and git-lfs's, or why there is none (a timeout too).
+  static QString foundText(const QString& json);
+
   // The settings with the box's choices, to save when Preferences is
   // accepted.
   RemoteSettings chosen() const;
@@ -49,8 +54,10 @@ private:
   // above the bottom of the area its window gives the page.
   void logGeometry();
   // Shows the git program the field names (or the one found) and its
-  // version.
+  // version, looked for off the UI thread (mitcad#5518): "Looking…" until
+  // the check answers; a newer check's answer wins.
   void detect();
+  void showFound(const QString& json);
   // Lists the known brokers (users from this session or the keychain).
   void listBrokers();
   void signOut();
@@ -71,6 +78,7 @@ private:
   QPushButton* m_signOut = nullptr;
   QPushButton* m_forget = nullptr;
   bool m_geometryLogPending = false;
+  BackgroundChecks m_checks;
 };
 
 } // namespace mitcad

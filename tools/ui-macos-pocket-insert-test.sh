@@ -17,7 +17,7 @@ export MITCAD_TEST_WORK=$UI_OUT/files
 mkdir -p "$MITCAD_TEST_WORK"
 design=$MITCAD_TEST_WORK/pocket-insert.mitcad
 "$2" run "$here/ui-scripts/pocket-insert.json" --save "$design"   > "$UI_OUT/setup.log" 2>&1 || { cat "$UI_OUT/setup.log" >&2; exit 1; }
-MITCAD_TEST_STEP_MS=100 MITCAD_TEST_INPUT=$here/ui-scripts/pocket-insert.mitcad-ui   ui_run_app pocket-insert --ui=qt --no-recovery --no-mcp --open "$design"
+MITCAD_TEST_INPUT=$here/ui-scripts/pocket-insert.mitcad-ui   ui_run_app pocket-insert --ui=qt --no-recovery --no-mcp --open "$design"
 ui_expect_log 'TestDriver: done' 'three pockets cut and one edited'
 ui_expect_no_log '^TestDriver: FAIL' 'no failed driver assertion'
 [ "$UI_FAILURES" = 0 ] || exit 1

@@ -3,10 +3,12 @@
 // mitcad#539): a block's side turned a quarter about the edge it has on the
 // X axis, to two sides and a full turn; a ring's top turned about a line
 // in its plane outside it, its hole kept; faces that are not planar, not
-// there, crossed by the axis or pierced by it refused. Up to an object
-// (mitcad#5751): the reported split tube's face turned up to the other
-// piece's turned end, a block's side up to a plane, a face and a body, and
-// targets the turn never reaches refused.
+// there or pierced by the axis refused. Up to an object (mitcad#5751): the
+// reported split tube's face turned up to the other piece's turned end, a
+// block's side up to a plane, a face and a body, and targets the turn
+// never reaches refused. Across the axis (mitcad#5888): the face parted at
+// the axis for a turn of less than half and up to an object, refused for
+// more, naming how far it reaches past the axis.
 
 #include <cmath>
 #include <string>
@@ -150,9 +152,13 @@ void test_refusals() {
                     "is not planar"));
   CHECK(throws_with([&] { revolve_face(*rod, spec_of(face_name("F2", "top"), kXAxis, 1.0)); }, "has no face"));
   const ShapePtr block = extrude("F2", {rectangle(1, 0, 0, 60, 40)}, 0, 20);
+  // The axis across the side in its middle (mitcad#5888): parted there for
+  // a turn of less than half, refused for more, naming the overhang.
   const gp_Ax1 upright(gp_Pnt(30.0, 0.0, 0.0), gp_Dir(0.0, 0.0, 1.0));
-  CHECK(throws_with([&] { revolve_face(*block, spec_of(side("F2", 1, 0), upright, 1.0)); },
-                    "crosses the revolve axis"));
+  CHECK_NEAR(volume_of(*revolve_face(*block, spec_of(side("F2", 1, 0), upright, 1.0))),
+             1.0 / 2.0 * (30.0 * 30.0 + 30.0 * 30.0) * 20.0);
+  CHECK(throws_with([&] { revolve_face(*block, spec_of(side("F2", 1, 0), upright, 4.0)); },
+                    "the face reaches 30\xC2\xA0mm past the revolve axis"));
   const gp_Ax1 through(gp_Pnt(30.0, 20.0, 0.0), gp_Dir(0.0, 0.0, 1.0));
   CHECK(throws_with([&] { revolve_face(*block, spec_of(end_cap("F2", 1), through, 1.0)); },
                     "passes through face"));
@@ -285,6 +291,121 @@ void test_up_to_plane_face_and_body() {
   CHECK(block->face_count() == 6);
 }
 
+// A face across the axis (mitcad#5888, MitCad Cloud report #2269: a split
+// channel whose outer wall leans a little past the edge its piece turns
+// about).
+
+// The shape turned by `angle` about the line through (0, 0, z) along X.
+ShapePtr turned_about_x(const Shape& shape, double angle, double z) {
+  Affine map;
+  const double c = std::cos(angle);
+  const double s = std::sin(angle);
+  map.linear = {{{1.0, 0.0, 0.0}, {0.0, c, -s}, {0.0, s, c}}};
+  map.translation = {0.0, z * s, z * (1.0 - c)};
+  return move_shape(shape, map);
+}
+
+// The block's side at y = 0 (z from 0 to 20) about the line z = 5 along X,
+// which crosses it, 15 mm of the face on one side and 5 on the other: each
+// part turns on its own side, so a quarter turn is a quarter of the
+// cylinder of radius 15 and one of radius 5, 60 long, as two sides
+// (a quarter and an eighth) are; a full turn and half a turn are refused,
+// naming the overhang. Up to the plane through the axis at 60 degrees
+// (from +z towards -y), which each part reaches after 60 degrees on its
+// own side: a sixth of each cylinder. Up to a plate whose face lies on the
+// ray at 200 degrees: the part below the axis reaches it after 20 degrees,
+// the one above only after 200, where the parts would overlap: refused.
+void test_face_across_the_axis() {
+  const ShapePtr block = extrude("F2", {rectangle(1, 0, 0, 60, 40)}, 0, 20);
+  const std::string face = side("F2", 1, 0);
+  const gp_Ax1 axis(gp_Pnt(0.0, 0.0, 5.0), gp_Dir(1.0, 0.0, 0.0));
+  const double squares = 15.0 * 15.0 + 5.0 * 5.0;
+  double x0, y0, z0, x1, y1, z1;
+
+  const ShapePtr quarter = revolve_face(*block, spec_of(face, axis, kPi / 2.0));
+  CHECK(BRepCheck_Analyzer(quarter->occt()).IsValid());
+  CHECK_NEAR(volume_of(*quarter), kPi / 4.0 * squares * 60.0);
+  // From +z towards -y above the axis, from -z towards +y below it.
+  bounds(quarter->occt(), x0, y0, z0, x1, y1, z1);
+  CHECK_NEAR_TOL(y0, -15.0, 1e-7);
+  CHECK_NEAR_TOL(y1, 5.0, 1e-7);
+  CHECK_NEAR_TOL(z0, 0.0, 1e-7);
+  CHECK_NEAR_TOL(z1, 20.0, 1e-7);
+  // The caps of the two parts meet only along the axis line, where four
+  // faces meet: each cap is two pieces of its name (#0, #1), which
+  // find_faces gives together.
+  CHECK(!quarter->find_faces(face_name("F3", "start", face)).empty());
+  CHECK(!quarter->find_faces(face_name("F3", "end", face)).empty());
+  FaceRevolveSpec two = spec_of(face, axis, kPi / 2.0);
+  two.angle2 = kPi / 4.0;
+  CHECK_NEAR(volume_of(*revolve_face(*block, two)), 3.0 * kPi / 8.0 * squares * 60.0);
+  CHECK(throws_with([&] { revolve_face(*block, spec_of(face, axis, 2.0 * kPi)); },
+                    "the face reaches 5\xC2\xA0mm past the revolve axis; it can only turn less than half a turn"));
+  CHECK(throws_with([&] { revolve_face(*block, spec_of(face, axis, kPi)); },
+                    "the face reaches 5\xC2\xA0mm past the revolve axis"));
+  two.angle1 = 3.0 * kPi / 4.0;
+  CHECK(throws_with([&] { revolve_face(*block, two); }, "the face reaches 5\xC2\xA0mm past the revolve axis"));
+
+  // Up to the plane through the axis at 60 degrees.
+  const double a = kPi / 3.0;
+  FaceRevolveSpec up_to = spec_of(face, axis, 0.0);
+  Target plane;
+  plane.plane = gp_Pln(gp_Pnt(0.0, 0.0, 5.0), gp_Dir(0.0, -std::cos(a), -std::sin(a)));
+  up_to.target = plane;
+  const ShapePtr sixth = revolve_face(*block, up_to);
+  CHECK(BRepCheck_Analyzer(sixth->occt()).IsValid());
+  CHECK_NEAR(volume_of(*sixth), kPi / 6.0 * squares * 60.0);
+  CHECK(sixth->find_faces(face_name("F3", "unreached", face)).empty());
+  CHECK_NEAR(volume_of(*revolve_face(*block, spec_of(face, axis, a))), volume_of(*sixth));
+
+  // Up to the plate x in [-10, 70], y in [-1, 0], z from the axis to 35,
+  // turned 200 degrees about the axis.
+  Target plate;
+  plate.kind = Target::Kind::Body;
+  plate.body = turned_about_x(*extrude("F6", {rectangle(1, -10, -1, 80, 1)}, 5, 35), 200.0 * kPi / 180.0, 5.0);
+  up_to.target = plate;
+  CHECK(throws_with([&] { revolve_face(*block, up_to); },
+                    "the face reaches 5\xC2\xA0mm past the revolve axis, and the turn up to the object is half a turn"));
+  CHECK(block->face_count() == 6);
+}
+
+// The reported case in short (MitCad Cloud report #2269): a 60 x 41 block
+// from y = -1 to 40, split at z = 70, its upper piece turned by 23 or 30
+// degrees about the line through (0, 0, 70) along X, which crosses the
+// split faces 1 mm from their edge at y = -1. The lower piece's split face
+// turned up to the upper piece's facing end: the parts on each side of
+// the axis reach it after the same angle, the wedge of both (the angle
+// times the sum of the parts' squared reaches over two, times 60); the
+// angle control gives the same solid. The bodies stay as they were.
+void test_split_block_across_the_axis() {
+  const Region outline = rectangle(1, 0, -1, 60, 41);
+  const ShapePtr lower = extrude("F2", {outline}, 0, 70);
+  const ShapePtr upright = extrude("F4", {outline}, 70, 130);
+  const std::string face = end_cap("F2", 1);
+  const gp_Ax1 axis(gp_Pnt(0.0, 0.0, 70.0), gp_Dir(1.0, 0.0, 0.0));
+  for (const double degrees : {23.0, 30.0}) {
+    const double angle = degrees * kPi / 180.0;
+    const double wedge = angle / 2.0 * (40.0 * 40.0 + 1.0 * 1.0) * 60.0;
+    FaceRevolveSpec spec = spec_of(face, axis, 0.0);
+    Target facing;
+    facing.kind = Target::Kind::Face;
+    facing.body = turned_about_x(*upright, angle, 70.0);
+    facing.face = start_cap("F4", 1);
+    spec.target = facing;
+    const ShapePtr bend = revolve_face(*lower, spec);
+    CHECK(BRepCheck_Analyzer(bend->occt()).IsValid());
+    CHECK_NEAR(volume_of(*bend), wedge);
+    // (Caps in pieces at the axis line, as above.)
+    CHECK(!bend->find_faces(face_name("F3", "start", face)).empty());
+    CHECK(!bend->find_faces(face_name("F3", "end", face)).empty());
+    CHECK(bend->find_faces(face_name("F3", "unreached", face)).empty());
+    const ShapePtr by_angle = revolve_face(*lower, spec_of(face, axis, angle));
+    CHECK(BRepCheck_Analyzer(by_angle->occt()).IsValid());
+    CHECK_NEAR(volume_of(*by_angle), wedge);
+  }
+  CHECK_NEAR(volume_of(*lower), 60.0 * 41.0 * 70.0);
+}
+
 } // namespace
 
 void face_revolve_tests() {
@@ -293,6 +414,8 @@ void face_revolve_tests() {
   guarded("test_refusals", test_refusals);
   guarded("test_split_tube_up_to_the_turned_end", test_split_tube_up_to_the_turned_end);
   guarded("test_up_to_plane_face_and_body", test_up_to_plane_face_and_body);
+  guarded("test_face_across_the_axis", test_face_across_the_axis);
+  guarded("test_split_block_across_the_axis", test_split_block_across_the_axis);
 }
 
 } // namespace test

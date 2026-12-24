@@ -6,6 +6,7 @@
 #include <cctype>
 #include <cmath>
 #include <cstdio>
+#include <functional>
 #include <map>
 #include <memory>
 #include <optional>
@@ -27,6 +28,7 @@
 #include <BRepTools.hxx>
 #include <BRep_Builder.hxx>
 #include <BRep_Tool.hxx>
+#include <BSplCLib.hxx>
 #include <GeomAPI_IntCS.hxx>
 #include <GeomAPI_Interpolate.hxx>
 #include <GeomAPI_ProjectPointOnCurve.hxx>
@@ -45,6 +47,7 @@
 #include <Geom_SurfaceOfRevolution.hxx>
 #include <Geom_TrimmedCurve.hxx>
 #include <NCollection_Array1.hxx>
+#include <NCollection_Array2.hxx>
 #include <NCollection_HArray1.hxx>
 #include <Precision.hxx>
 #include <ShapeBuild_ReShape.hxx>
@@ -1993,13 +1996,217 @@ occ::handle<Geom_BSplineCurve> rail_piece(const std::vector<gp_Pnt>& points, con
   return interpolate.Curve();
 }
 
+// (mitcad#6082) The conic blend surface over the walk's own spline basis:
+// across it each section's conic as it is (degree 2: its contact on A, the
+// corner its tangents meet in with the middle weight, its contact on B),
+// along it the walked surface's degree and knots, the contacts and the
+// corners interpolated at the basis's Schoenberg points. The contact lines
+// are the walked surface's sides, curves of that basis, so they come out as
+// they are. Gordon's construction through the same curves takes three times
+// their degrees and joins their knots: a valley of two tubes whose walk has
+// 42 poles of degree 11 came to 7 x 699 poles of degree 6 x 24, and every
+// boolean across it took seconds.
+//
+// The walk runs on A from lo_a to hi_a and on B from lo_b to hi_b;
+// `across_at(a, b, v)` is the normal of the ball's own section plane through
+// the contacts a and b, `section_across(normal, a, b)` the conic in a plane
+// (its middle pole the corner). An end's conic lies in the plane of the face
+// the blend ends on (`end_low`, `end_high` its normal), which need not be
+// the ball's section plane there: over the first and the last `reach` of the
+// walk, where the Gordon surface has its next section, the sections' planes
+// turn from the one to the other. (In any plane through the two contacts the
+// conic is tangent to both faces.) Knots are added where the turning ends
+// and where the surface strays from the sections.
+//
+// Null where the surface does not come within a tenth of kFit of its
+// sections: the caller goes on with the Gordon surface.
+occ::handle<Geom_BSplineSurface> conics_over_walk(
+    const occ::handle<Geom_Curve>& guide_a, const occ::handle<Geom_Curve>& guide_b, double lo_a, double hi_a,
+    double lo_b, double hi_b, double reach, const gp_Dir& end_low, const gp_Dir& end_high,
+    const std::function<gp_Dir(const gp_Pnt&, const gp_Pnt&, double)>& across_at,
+    const std::function<occ::handle<Geom_BSplineCurve>(const gp_Dir&, const gp_Pnt&, const gp_Pnt&)>&
+        section_across) {
+  const occ::handle<Geom_BSplineCurve> walk = occ::down_cast<Geom_BSplineCurve>(guide_a);
+  if (walk.IsNull() || walk->IsPeriodic() || !(reach > 0.0) || 2.0 * reach >= hi_a - lo_a) {
+    return nullptr;
+  }
+  const int degree = walk->Degree();
+  // The inner knots with their multiplicities. One hard by an end (a walk's
+  // knot 0.00001 from the end's plane) is left out: over so short a piece
+  // the curves run on from the piece before it.
+  std::map<double, int> inner;
+  const double hard_by = 1.0e-4 * (hi_a - lo_a);
+  for (int k = 1; k <= walk->NbKnots(); ++k) {
+    if (walk->Knot(k) > lo_a + hard_by && walk->Knot(k) < hi_a - hard_by) {
+      inner[walk->Knot(k)] = std::min(walk->Multiplicity(k), degree);
+    }
+  }
+  // A knot of the multiplicity, or the one hard by it raised to it.
+  const auto add_knot = [&](double at, int multiplicity) {
+    for (auto& [knot, count] : inner) {
+      if (std::abs(knot - at) <= hard_by) {
+        count = std::max(count, multiplicity);
+        return;
+      }
+    }
+    inner[at] = multiplicity;
+  };
+  // A section: its contacts, and its corner with the middle weight w as
+  // (w x, w y, w z, w).
+  using Row = std::array<double, 10>;
+  const auto on_b = [&](double v) { return lo_b + (v - lo_a) * (hi_b - lo_b) / (hi_a - lo_a); };
+  const auto own_across = [&](double v) {
+    return gp_Vec(across_at(guide_a->Value(v), guide_b->Value(on_b(v)), 0.5 * (v + on_b(v))));
+  };
+  // How far each end's plane is turned from the ball's own section there.
+  const auto turned = [&](const gp_Dir& end, double v) {
+    const gp_Vec own = own_across(v);
+    const gp_Vec there(end);
+    const gp_Vec turn = (there.Dot(own) < 0.0 ? there.Reversed() : there) - own;
+    return turn.Magnitude() > 1.0e-7 ? turn : gp_Vec(0.0, 0.0, 0.0);
+  };
+  const gp_Vec turn_low = turned(end_low, lo_a);
+  const gp_Vec turn_high = turned(end_high, hi_a);
+  // ((1 - x)^3 is twice differentiable where it ends, as the knot of
+  // continuity C2 added there.)
+  const auto share = [reach](double from_end) {
+    const double left = std::clamp(1.0 - from_end / reach, 0.0, 1.0);
+    return left * left * left;
+  };
+  if (turn_low.Magnitude() > 0.0) {
+    add_knot(lo_a + reach, std::max(1, degree - 2));
+  }
+  if (turn_high.Magnitude() > 0.0) {
+    add_knot(hi_a - reach, std::max(1, degree - 2));
+  }
+  const auto row_at = [&](double v) {
+    const gp_Pnt a = guide_a->Value(v);
+    const gp_Pnt b = guide_b->Value(on_b(v));
+    gp_Vec across = own_across(v) + turn_low * share(v - lo_a) + turn_high * share(hi_a - v);
+    const gp_Vec chord(a, b);
+    across -= chord * (across.Dot(chord) / chord.SquareMagnitude()); // (the plane through both contacts)
+    const occ::handle<Geom_BSplineCurve> section = section_across(gp_Dir(across), a, b);
+    if (section.IsNull() || section->NbPoles() != 3) {
+      throw std::runtime_error("a fillet's cross-section is not a conic");
+    }
+    const double w = section->Weight(2);
+    const gp_XYZ corner = section->Pole(2).XYZ() * w;
+    return Row{a.X(), a.Y(), a.Z(), corner.X(), corner.Y(), corner.Z(), w, b.X(), b.Y(), b.Z()};
+  };
+  constexpr int kRounds = 6;
+  constexpr int kRow = 10;
+  double off = 0.0;
+  int count = 0;
+  for (int round = 0; round < kRounds; ++round) {
+    throw_if_cancelled();
+    const int spans = static_cast<int>(inner.size()) + 1;
+    NCollection_Array1<double> knots(1, spans + 1);
+    NCollection_Array1<int> mults(1, spans + 1);
+    knots(1) = lo_a;
+    mults(1) = degree + 1;
+    int k = 1;
+    count = degree + 1;
+    for (const auto& [knot, multiplicity] : inner) {
+      ++k;
+      knots(k) = knot;
+      mults(k) = multiplicity;
+      count += multiplicity;
+    }
+    knots(spans + 1) = hi_a;
+    mults(spans + 1) = degree + 1;
+    NCollection_Array1<double> flat(1, count + degree + 1);
+    BSplCLib::KnotSequence(knots, mults, flat);
+    NCollection_Array1<double> at(1, count);
+    BSplCLib::BuildSchoenbergPoints(degree, flat, at);
+    NCollection_Array1<int> orders(1, count);
+    orders.Init(0);
+    NCollection_Array1<double> values(1, kRow * count);
+    for (int i = 1; i <= count; ++i) {
+      const Row row = row_at(std::clamp(at(i), lo_a, hi_a));
+      for (int j = 0; j < kRow; ++j) {
+        values(kRow * (i - 1) + j + 1) = row[static_cast<std::size_t>(j)];
+      }
+    }
+    int problem = 0;
+    BSplCLib::Interpolate(degree, flat, at, orders, kRow, values.ChangeFirst(), problem);
+    if (problem != 0) {
+      return nullptr;
+    }
+    NCollection_Array2<gp_Pnt> poles(1, 3, 1, count);
+    NCollection_Array2<double> weights(1, 3, 1, count);
+    for (int i = 1; i <= count; ++i) {
+      const auto value = [&](int j) { return values(kRow * (i - 1) + j); };
+      const double w = value(7);
+      if (!(w > 1.0e-3)) {
+        return nullptr;
+      }
+      poles(1, i) = gp_Pnt(value(1), value(2), value(3));
+      poles(2, i) = gp_Pnt(value(4) / w, value(5) / w, value(6) / w);
+      poles(3, i) = gp_Pnt(value(8), value(9), value(10));
+      weights(1, i) = 1.0;
+      weights(2, i) = w;
+      weights(3, i) = 1.0;
+    }
+    NCollection_Array1<double> across_knots(1, 2);
+    across_knots(1) = 0.0;
+    across_knots(2) = 1.0;
+    NCollection_Array1<int> across_mults(1, 2);
+    across_mults.Init(3);
+    const occ::handle<Geom_BSplineSurface> surface =
+        new Geom_BSplineSurface(poles, weights, across_knots, knots, across_mults, mults, 2, degree);
+    // Between the interpolated sections: the surface's conic there against
+    // the section's, pole by pole, span by span. (Of the same form, they are
+    // no farther apart than their poles and weights.)
+    off = 0.0;
+    std::vector<double> split;
+    for (int span = 1; span <= spans; ++span) {
+      double worst = 0.0;
+      const int samples = 2 * degree + 1;
+      for (int i = 0; i < samples; ++i) {
+        const double v = knots(span) + (knots(span + 1) - knots(span)) * (i + 0.5) / samples;
+        const occ::handle<Geom_BSplineCurve> made = occ::down_cast<Geom_BSplineCurve>(surface->VIso(v));
+        const Row row = row_at(v);
+        const double w = made->Weight(2);
+        const gp_XYZ corner = made->Pole(2).XYZ() * w - gp_XYZ(row[3], row[4], row[5]);
+        worst = std::max({worst, made->Pole(1).Distance(gp_Pnt(row[0], row[1], row[2])),
+                          corner.Modulus() + std::abs(w - row[6]),
+                          made->Pole(3).Distance(gp_Pnt(row[7], row[8], row[9]))});
+      }
+      off = std::max(off, worst);
+      if (worst > 0.1 * kFit) {
+        split.push_back(0.5 * (knots(span) + knots(span + 1)));
+      }
+    }
+    if (split.empty()) {
+      if (chamfer_trace_on()) {
+        std::fprintf(stderr,
+                     "dressup-trace: conic re-cut: a blend surface over its walk's knots: 3 x %d poles of degree "
+                     "2 x %d, within %.3g mm of its sections\n",
+                     count, degree, off);
+      }
+      return surface;
+    }
+    for (const double v : split) {
+      add_knot(v, 1);
+    }
+  }
+  if (chamfer_trace_on()) {
+    std::fprintf(stderr,
+                 "dressup-trace: conic re-cut: no blend surface over its walk's knots: %.3g mm off its sections with "
+                 "%d poles along the walk\n",
+                 off, count);
+  }
+  return nullptr;
+}
+
 // (Defined after reweight_blends.)
 ShapePtr with_vertices_tightened(ShapePtr recut, bool valid);
 
 } // namespace
 
 ShapePtr reweight_blends(const std::string& feature, const Shape& body, const Shape& rolled,
-                         const std::map<std::string, BlendSection>& sections, const BlendSection* others) {
+                         const std::map<std::string, BlendSection>& sections, const BlendSection* others,
+                         bool over_walk) {
   // A rolling ball blend face to give the conic cross-sections.
   struct Stripe {
     int face = -1; // of the rolled body
@@ -2323,6 +2530,8 @@ ShapePtr reweight_blends(const std::string& feature, const Shape& body, const Sh
     double hi_b = stripe.v1;
     occ::handle<Geom_BSplineCurve> low;
     occ::handle<Geom_BSplineCurve> high;
+    gp_Dir across_low; // the normals of the planes they lie in
+    gp_Dir across_high;
     // A closed blend (round a closed edge, mitcad#5074) runs from its seam
     // round to it: the conic there at both ends of the walk (a period apart
     // where the walked surface is periodic), the seam taking that conic.
@@ -2401,9 +2610,10 @@ ShapePtr reweight_blends(const std::string& feature, const Shape& body, const Sh
       }
       const gp_Pnt a = guide_a->Value(va);
       const gp_Pnt b = guide_b->Value(vb);
-      const occ::handle<Geom_BSplineCurve> section = section_curve(
-          plane ? plane->Axis().Direction() : across_at(a, b, (va + vb) / 2), a, face_a, b, face_b, stripe.kind);
+      const gp_Dir across = plane ? plane->Axis().Direction() : across_at(a, b, (va + vb) / 2);
+      const occ::handle<Geom_BSplineCurve> section = section_curve(across, a, face_a, b, face_b, stripe.kind);
       (at_low ? low : high) = section;
+      (at_low ? across_low : across_high) = across;
       (at_low ? lo_a : hi_a) = va;
       (at_low ? lo_b : hi_b) = vb;
       if (replacements.count(end) > 0) {
@@ -2439,6 +2649,22 @@ ShapePtr reweight_blends(const std::string& feature, const Shape& body, const Sh
     const double turn = turning(guide_a, inner_lo, inner_hi);
     const int count =
         std::clamp(static_cast<int>(std::ceil(turn / kTurnPerSection)), kInnerSections, kMostSections);
+    if (over_walk && stripe.seam < 0 && !low.IsNull() && !high.IsNull()) {
+      try {
+        OCC_CATCH_SIGNALS
+        stripe.surface = conics_over_walk(
+            guide_a, guide_b, lo_a, hi_a, lo_b, hi_b, (inner_hi - inner_lo) / (count + 1), across_low, across_high,
+            across_at, [&](const gp_Dir& across, const gp_Pnt& a, const gp_Pnt& b) {
+              return section_curve(across, a, face_a, b, face_b, stripe.kind);
+            });
+      } catch (const Cancelled&) {
+        throw;
+      } catch (const std::exception& e) { // (Standard_Failure too)
+        if (chamfer_trace_on()) {
+          std::fprintf(stderr, "dressup-trace: conic re-cut: no blend surface over its walk's knots: %s\n", e.what());
+        }
+      }
+    }
     std::vector<occ::handle<Geom_Curve>> profiles;
     profiles.push_back(low.IsNull() ? occ::handle<Geom_Curve>(iso_section(stripe.v0)) : occ::handle<Geom_Curve>(low));
     for (int k = 1; k <= count; ++k) {

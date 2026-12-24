@@ -5,6 +5,13 @@
 #      module 1.25: the pick fills Teeth with 50, the most whose major
 #      diameter m (z + 1) = 63.75 fits the shaft; the preview builds.
 #   2. Fit f, then OK: the spline is added and no feature fails.
+#   3. A hub's spline that mates its shaft's in their own component (Pair)
+#      edited from the timeline, the root active (mitcad#6401): Mate With
+#      holds the shaft's spline and the sizes hide; Length 10, OK: the mate
+#      stays, without a link.
+#   4. The same for a hub in another component than its shaft, linked where
+#      the hub is seen on the shaft, its second occurrence: the mate and
+#      both ends of its link stay.
 # Run by tools/ui-shaft-spline-test.sh (Linux),
 # tools/ui-windows-shaft-spline-test.ps1 (Windows) and
 # tools/ui-macos-shaft-spline-test.sh (macOS).
@@ -34,4 +41,51 @@ mark
 button '^OK$'
 wait-log '^Added shaft spline \(ISO 4156 Involute\)$' 60
 wait-idle
+expect-never 'Failed features: [^n]'
+
+# 3. The hub's spline edited in the shaft's own component.
+expect-model-text '{"query":"feature","uid":"F6"}' 'def.length' '^null$'
+mark
+context-menu-logged '^Timeline ShaftSpline2 at ' 'Edit Feature'
+wait-log '^Preview Shaft Spline: ok' 60
+wait-idle
+expect-widget-property select_mate text '1 selected'
+expect-widget-property input_standard visible false
+mark
+type-in '^Panel Shaft Spline input length at ' '10 mm'
+wait-log '^Preview Shaft Spline: ok' 60
+wait-idle
+mark
+button '^OK$'
+wait-log '^Edited F6$' 60
+wait-idle
+expect-model-text '{"query":"feature","uid":"F6"}' 'status' '^ok$'
+expect-model-text '{"query":"feature","uid":"F6"}' 'def.length' '^(?!null$)'
+expect-model-text '{"query":"feature","uid":"F6"}' 'def.mate' '^F3$'
+expect-model-text '{"query":"feature","uid":"F6"}' 'def.standard' '^null$'
+expect-model-text '{"query":"feature","uid":"F6"}' 'def.mate_link' '^null$'
+expect-never 'Failed features: [^n]'
+
+# 4. The hub's spline edited in another component than the shaft's.
+expect-model-text '{"query":"feature","uid":"F11"}' 'def.length' '^null$'
+mark
+context-menu-logged '^Timeline ShaftSpline4 at ' 'Edit Feature'
+wait-log '^Preview Shaft Spline: ok' 60
+wait-idle
+expect-widget-property select_mate text '1 selected'
+expect-widget-property input_standard visible false
+mark
+type-in '^Panel Shaft Spline input length at ' '10 mm'
+wait-log '^Preview Shaft Spline: ok' 60
+wait-idle
+mark
+button '^OK$'
+wait-log '^Edited F11$' 60
+wait-idle
+expect-model-text '{"query":"feature","uid":"F11"}' 'status' '^ok$'
+expect-model-text '{"query":"feature","uid":"F11"}' 'def.length' '^(?!null$)'
+expect-model-text '{"query":"feature","uid":"F11"}' 'def.mate' '^F8$'
+expect-model-text '{"query":"feature","uid":"F11"}' 'def.standard' '^null$'
+expect-model-text '{"query":"feature","uid":"F11"}' 'def.mate_link.source' '^O2$'
+expect-model-text '{"query":"feature","uid":"F11"}' 'def.mate_link.target' '^O4$'
 expect-never 'Failed features: [^n]'

@@ -1,0 +1,8 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT. tools/ui-fillet-walk-stop-places-test.sh (mitcad#5890): on MitCad Cloud report #2272's design (opened with --open, never committed), the reporter's 2 mm fillet of the 14-edge tangent chain round the drafted plate's bottom, its lug and its boss, saved with the design as it fails (Walk, F19): the geometry kernel's walk stops part of the way."},
+  {"cmd": "add_feature", "uid": "F19", "name": "Walk", "def": {"type": "fillet", "body": "F3.b0",
+    "edges": ["E{F2:side(c4[c19,c3+c23])|F2:start(r{c2[c23,c23]#0,c3[c6+c23,c4+c23],c23[c2,c3+c4],c23[c3+c6,c2]})#0}"],
+    "radius": 2}},
+  {"expect": {"feature": "F19", "status": "error",
+    "error_contains": "the geometry kernel could not keep the rounding between face"}}
+]

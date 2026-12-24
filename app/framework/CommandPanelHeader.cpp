@@ -23,6 +23,7 @@
 #include <QPushButton>
 #include <QRect>
 #include <QSizePolicy>
+#include <QStringList>
 #include <QToolButton>
 #include <QWidget>
 #include <QtLogging>
@@ -89,17 +90,48 @@ void CommandPanel::addHeaderAction(QAction* action) {
   if (action == nullptr || header == nullptr) {
     return;
   }
-  // "command_solid.parameters": "parameters".
-  const QString id = action->objectName().section(QLatin1Char('.'), -1);
   auto* button = new QToolButton(this);
-  button->setObjectName(QStringLiteral("commandHeader_") + id);
   button->setDefaultAction(action);
   button->setToolButtonStyle(Qt::ToolButtonIconOnly);
   button->setAutoRaise(true);
   // The keyboard stays in the value fields, as with OK and Cancel.
   button->setFocusPolicy(Qt::NoFocus);
-  header->addWidget(button);
+  // "command_solid.parameters": "parameters".
+  addHeaderButton(button, action->objectName().section(QLatin1Char('.'), -1));
+}
+
+void CommandPanel::addHeaderStop(QToolButton* button, const QString& id) {
+  if (button == nullptr || m_titleRow == nullptr) {
+    return;
+  }
+  button->setParent(this);
+  addHeaderButton(button, id);
+  m_headerStop = button;
+  // Tab from it goes on in the panel's order (stepFocus).
+  button->installEventFilter(this);
+}
+
+void CommandPanel::addHeaderButton(QToolButton* button, const QString& id) {
+  button->setObjectName(QStringLiteral("commandHeader_") + id);
+  m_titleRow->addWidget(button);
   new HeaderButtonPlace(button, QStringLiteral("Panel %1 %2").arg(m_def.name, id));
+}
+
+void CommandPanel::logTitleRow() const {
+  const QBoxLayout* header = m_titleRow;
+  if (header == nullptr) {
+    return;
+  }
+  const QString prefix = QStringLiteral("commandHeader_");
+  QStringList ids;
+  for (int i = 0; i < header->count(); ++i) {
+    const QLayoutItem* item = header->itemAt(i);
+    const QWidget* widget = item != nullptr ? item->widget() : nullptr;
+    if (widget != nullptr && widget->objectName().startsWith(prefix)) {
+      ids << widget->objectName().mid(prefix.size());
+    }
+  }
+  qDebug().noquote() << QStringLiteral("Panel %1 title row: %2").arg(m_def.name, ids.join(QStringLiteral(", ")));
 }
 
 void CommandPanel::addSection(QWidget* section, std::function<QStringList()> places) {
@@ -146,10 +178,50 @@ int CommandPanel::inputControlsNeed() {
   return widest > 0 ? widest + labelSpacing() : 0;
 }
 
-void CommandPanel::alignInputs(const QWidget* reference, int controlsStart, int controlsEnd) {
+int CommandPanel::inputFieldsNeed() {
+  int widest = 0;
+  for (const auto& row : m_rows) {
+    // The fields beside their labels in the panel's own form, as
+    // inputControlsNeed's labels, of the rows shown now: the least width the
+    // form keeps a field beside its label at (a layout's least width of a
+    // widget: its minimum width where it has one, else its minimum size
+    // hint, or its size hint where it does not shrink below it).
+    if (row->form != m_form || row->label == nullptr || row->label == row->title || row->label->text().isEmpty() ||
+        row->field == nullptr || row->field->isHidden()) {
+      continue;
+    }
+    const QWidget* field = row->field;
+    int least = 0;
+    if (field->minimumWidth() > 0) {
+      least = field->minimumWidth();
+    } else if (field->sizePolicy().horizontalPolicy() != QSizePolicy::Ignored) {
+      least = (field->sizePolicy().horizontalPolicy() & QSizePolicy::ShrinkFlag) != 0
+                  ? field->minimumSizeHint().width()
+                  : std::max(field->sizeHint().width(), field->minimumSizeHint().width());
+    }
+    widest = std::max(widest, least);
+  }
+  return widest;
+}
+
+void CommandPanel::sayInputNeeds() {
+  if (m_columnsReference.isNull()) {
+    return;
+  }
+  const int controls = inputControlsNeed();
+  const int fields = inputFieldsNeed();
+  if (controls != m_saidControlsNeed || fields != m_saidFieldsNeed) {
+    m_saidControlsNeed = controls;
+    m_saidFieldsNeed = fields;
+    emit inputNeedsChanged();
+  }
+}
+
+void CommandPanel::alignInputs(const QWidget* reference, int controlsStart, int controlsEnd, bool inLine) {
   m_columnsReference = reference;
   m_columnsStart = controlsStart;
   m_columnsEnd = controlsEnd;
+  m_columnsInLine = inLine;
   m_columnsTries = 0;
   if (!m_columnsQueued) {
     m_columnsQueued = true;
@@ -165,7 +237,13 @@ void CommandPanel::applyInputColumns() {
   QWidget* host = m_form->parentWidget();
   const QRect area = m_form->geometry();
   const QWidget* reference = m_columnsReference.data();
-  const bool wanted = reference != nullptr && m_columnsStart >= 0 && m_columnsEnd > m_columnsStart;
+  // The section's controls' end known: the panel's fields end there; on
+  // their lines from the section's controls' start while the section keeps
+  // the panel's rows there, else under their labels, as the section's own
+  // rows are (mitcad#5731: some of the panel's rows beside their labels at
+  // a column no row of the section used, others under them).
+  const bool wanted = reference != nullptr && m_columnsEnd > 0;
+  const bool inLine = wanted && m_columnsInLine && m_columnsStart >= 0 && m_columnsEnd > m_columnsStart;
   int label = 0;
   int right = 0;
   if (wanted) {
@@ -180,10 +258,18 @@ void CommandPanel::applyInputColumns() {
       }
       return;
     }
-    const int start = host->mapFromGlobal(reference->mapToGlobal(QPoint(m_columnsStart, 0))).x();
     const int end = host->mapFromGlobal(reference->mapToGlobal(QPoint(m_columnsEnd, 0))).x();
-    label = std::max(0, start - area.left() - labelSpacing());
+    if (inLine) {
+      const int start = host->mapFromGlobal(reference->mapToGlobal(QPoint(m_columnsStart, 0))).x();
+      label = std::max(0, start - area.left() - labelSpacing());
+    }
     right = std::clamp(area.left() + area.width() - end, 0, area.width() / 2);
+  }
+  // Every row beside its label, or every row under it: never some of each
+  // (the form wraps a long row on its own otherwise).
+  const QFormLayout::RowWrapPolicy policy = wanted && !inLine ? QFormLayout::WrapAllRows : QFormLayout::WrapLongRows;
+  if (m_form->rowWrapPolicy() != policy) {
+    m_form->setRowWrapPolicy(policy);
   }
   for (const auto& row : m_rows) {
     if (row->form == m_form && row->label != nullptr && row->label != row->title) {
@@ -198,16 +284,21 @@ void CommandPanel::applyInputColumns() {
   if (oldRight != right) {
     m_form->setContentsMargins(left, top, right, bottom);
   }
-  const QString line = wanted ? QStringLiteral("Panel %1 input columns from %2 to %3")
+  const QString line = inLine ? QStringLiteral("Panel %1 input columns from %2 to %3")
                                     .arg(m_def.name)
                                     .arg(area.left() + label + labelSpacing())
                                     .arg(area.left() + area.width() - right)
-                              : QStringLiteral("Panel %1 input columns of its own").arg(m_def.name);
+                       : wanted ? QStringLiteral("Panel %1 inputs under their labels, ending at %2")
+                                      .arg(m_def.name)
+                                      .arg(area.left() + area.width() - right)
+                                : QStringLiteral("Panel %1 input columns of its own").arg(m_def.name);
   if (line != m_loggedColumns) {
     m_loggedColumns = line;
     qDebug().noquote() << line;
     scheduleLogLayout();
   }
+  // The rows' needs as they are shown now (a row shown or hidden since).
+  sayInputNeeds();
 }
 
 } // namespace mitcad

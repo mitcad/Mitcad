@@ -77,6 +77,7 @@
 #include "mitcad/analysis/measure.hpp"
 #include "mitcad/analysis/properties.hpp"
 #include "mitcad/geometry/cancel.hpp"
+#include "mitcad/geometry/datum.hpp"
 #include "mitcad/geometry/guard.hpp"
 #include "mitcad/geometry/query.hpp"
 #include "mitcad/geometry/shape.hpp"
@@ -118,6 +119,8 @@ struct Selected {
   TopoDS_Shape shape;
   std::string kind;
   std::size_t count = 1;
+  // The edge's index in the body, of one edge selected by its name; -1 else.
+  int edge = -1;
 };
 
 const char* kind_of(const TopoDS_Shape& shape) {
@@ -138,15 +141,17 @@ Selected select(const geometry::Shape& shape, const std::string& name) {
     throw std::runtime_error("the body has no shape");
   }
   if (name.empty()) {
-    return {shape.occt(), kind_of(shape.occt()), 1};
+    return {shape.occt(), kind_of(shape.occt()), 1, -1};
   }
   Selected result;
   std::vector<TopoDS_Shape> found;
   if (name.rfind("E{", 0) == 0) {
     result.kind = "edge";
-    for (const int i : shape.find_edges(name)) {
+    const std::vector<int> edges = shape.find_edges(name);
+    for (const int i : edges) {
       found.push_back(shape.edge(i));
     }
+    result.edge = edges.size() == 1 ? edges.front() : -1;
   } else if (name.rfind("V{", 0) == 0) {
     result.kind = "vertex";
     for (const int i : shape.find_vertices(name)) {
@@ -164,6 +169,41 @@ Selected select(const geometry::Shape& shape, const std::string& name) {
   result.count = found.size();
   result.shape = compound(found);
   return result;
+}
+
+// The circle of one measured face or edge: the stored one, or the one
+// MitCad recognises within 1e-6 mm in a face or edge stored as another type
+// (mitcad#6252: the B-spline walls and rims of holes showed no diameter), as
+// face_geometry and edge_geometry read it.
+std::optional<analysis::Circle> measured_circle(const TopoDS_Shape& shape) {
+  if (const std::optional<analysis::Circle> stored = analysis::circle(shape)) {
+    return stored;
+  }
+  if (shape.ShapeType() == TopAbs_EDGE) {
+    const std::optional<geometry::EdgeCircle> found = geometry::edge_circle(TopoDS::Edge(shape));
+    if (!found) {
+      return std::nullopt;
+    }
+    const gp_Pnt center = found->circle.Location();
+    const gp_Dir axis = found->circle.Axis().Direction();
+    analysis::Circle result;
+    result.center = {center.X(), center.Y(), center.Z()};
+    result.axis = {axis.X(), axis.Y(), axis.Z()};
+    result.radius = found->circle.Radius();
+    result.sweep = found->sweep;
+    return result;
+  }
+  if (shape.ShapeType() != TopAbs_FACE) {
+    return std::nullopt;
+  }
+  // The kind is kept by the face: a large free-form face is looked at once.
+  const TopoDS_Face& face = TopoDS::Face(shape);
+  const char* found = geometry::analytic_kind(face);
+  const std::string kind = found != nullptr ? found : "";
+  if (kind != "cylinder" && kind != "sphere") {
+    return std::nullopt;
+  }
+  return analysis::circle(face, geometry::analytic_surface(face));
 }
 
 analysis::Plane plane_of(const AnalysisPlane& plane) {
@@ -938,7 +978,7 @@ std::vector<analysis::Plane> planes_of(const ShapeList& shapes, rust::Slice<cons
 } // namespace
 
 std::shared_ptr<geometry::Shape> AnalysisInterferences::shape(std::size_t index) const {
-  return std::make_shared<geometry::Shape>(m_found.at(index).common);
+  return std::make_shared<geometry::Shape>(m_found.pairs.at(index).common);
 }
 
 std::shared_ptr<geometry::Shape> AnalysisSection::curves() const {
@@ -1007,12 +1047,18 @@ AnalysisMeasure analysis_measure(const geometry::Shape& shape, rust::Str name) {
       result.point = xyz(analysis::point(selected.shape));
     }
     if (selected.count == 1 && (selected.kind == "face" || selected.kind == "edge")) {
-      if (const std::optional<analysis::Circle> circle = analysis::circle(selected.shape)) {
+      if (const std::optional<analysis::Circle> circle = measured_circle(selected.shape)) {
         result.has_circle = true;
         result.center = xyz(circle->center);
         result.axis = xyz(circle->axis);
         result.radius = circle->radius;
         result.sweep = circle->sweep;
+      } else if (selected.edge >= 0) {
+        // A hole's rim that is no circle: the hole's wall (mitcad#6404).
+        if (const std::optional<gp_Cylinder> wall = geometry::rim_cylinder(shape, selected.edge)) {
+          result.has_wall = true;
+          result.wall_radius = wall->Radius();
+        }
       }
     }
     return result;
@@ -1116,7 +1162,8 @@ std::unique_ptr<AnalysisInterferences> analysis_interferences(const ShapeList& b
     // query in a model job, Kernel::interruptible), between pairs and
     // inside a pair's boolean.
     geometry::CancelRange stop;
-    return std::make_unique<AnalysisInterferences>(analysis::interferences(occt(bodies), options, stop.range()));
+    return std::make_unique<AnalysisInterferences>(
+        analysis::check_interferences(occt(bodies), options, stop.range()));
   });
 }
 
@@ -1241,7 +1288,7 @@ AnalysisComparison analysis_compare_step(const ShapeList& bodies, rust::Str path
 AnalysisComparison analysis_compare_shapes(const ShapeList& a, const ShapeList& b,
                                            std::size_t samples, double fuzzy, double seconds,
                                            double booleans_above, double b_sliver_width,
-                                           double resolution) {
+                                           double resolution, bool volumes) {
   return guarded("comparison", [&] {
     const std::vector<TopoDS_Shape> mine = occt(a);
     const std::vector<TopoDS_Shape> theirs = occt(b);
@@ -1256,6 +1303,8 @@ AnalysisComparison analysis_compare_shapes(const ShapeList& a, const ShapeList& 
     options.b_sliver_width = b_sliver_width;
     // (A point within it of the other side is measured there, mitcad#5394.)
     options.resolution = resolution > 0.0 ? resolution : 0.0;
+    // (Without them the result's volumes are 0, mitcad#6072.)
+    options.volumes = volumes;
     const analysis::Comparison c = analysis::compare(compound(mine), compound(theirs), options);
     AnalysisComparison result{};
     result.volume_a = c.volume_a;

@@ -348,4 +348,15 @@ QString newFolderPath(const QString& parent, const QString& typed) {
   return parent.isEmpty() ? name : parent + QLatin1Char('/') + name;
 }
 
+QString designFolder(const Card& card) {
+  if (card.missing || card.path.isEmpty()) {
+    return {};
+  }
+  const QFileInfo info(card.path);
+  if (!info.isAbsolute() || !info.isFile()) {
+    return {};
+  }
+  return cleaned(info.absolutePath());
+}
+
 } // namespace mitcad::start

@@ -78,13 +78,28 @@ impl TurnStock {
     /// or a boring bar covers its nose's circle and, behind it, its edge as
     /// far as it cuts deep; a grooving or parting insert its width.
     pub(super) fn cut(&mut self, tool: &TurningTool, tip: PXZ) -> f64 {
+        if let TurningToolKind::Drill {
+            diameter,
+            point_angle,
+            tip_diameter,
+        } = tool.kind
+        {
+            return self.cut_drill([0.5 * diameter, 0.5 * tip_diameter], point_angle, tip);
+        }
+        // A tap opens a narrower hole to its tap drill, its thread not shown.
+        if let TurningToolKind::Tap { drill, .. } = tool.kind {
+            return self.cut_drill([0.5 * drill, 0.0], 180.0, tip);
+        }
         let r = tool.nose_radius;
         let half = 0.5 * self.step();
         let round = r > half;
         let edge = tool.max_depth.max(2.0 * r).max(2.0 * half);
         let mut deepest: f64 = 0.0;
         let (hi_z, outside) = match tool.kind {
-            TurningToolKind::Threading { .. } | TurningToolKind::Live => return 0.0,
+            TurningToolKind::Threading { .. }
+            | TurningToolKind::Drill { .. }
+            | TurningToolKind::Tap { .. }
+            | TurningToolKind::Live => return 0.0,
             TurningToolKind::Turning => (tip[1] + edge, true),
             TurningToolKind::Boring { .. } => (tip[1] + edge, false),
             TurningToolKind::Grooving { width, inside } => (tip[1] + width, !inside),
@@ -150,6 +165,43 @@ impl TurnStock {
             } else if reach > self.inner[i] {
                 deepest = deepest.max(reach.min(self.outer[i]) - self.inner[i]);
                 self.inner[i] = reach.min(self.outer[i]);
+            }
+        }
+        deepest
+    }
+}
+
+impl TurnStock {
+    /// [`TurnStock::cut`] for a drill `r` in radius, `flat` its tip's, at
+    /// `tip`, its body behind it: on the axis it opens the hole to its
+    /// point's cone and its radius; off the axis it takes what is outside
+    /// its near side, as the part turns past it.
+    fn cut_drill(&mut self, [r, flat]: [f64; 2], point_angle: f64, tip: PXZ) -> f64 {
+        let slope = (0.5 * point_angle).to_radians().tan();
+        let off = tip[0].abs();
+        let mut deepest: f64 = 0.0;
+        for i in self.nodes(tip[1], f64::INFINITY) {
+            let (inner, outer) = (self.inner[i], self.outer[i]);
+            if outer <= inner {
+                continue;
+            }
+            let wide = if point_angle >= 180.0 - 1e-9 {
+                r
+            } else {
+                (flat + (self.z[i] - tip[1]).max(0.0) * slope).min(r)
+            };
+            if off <= 1e-6 {
+                if wide > inner {
+                    let to = wide.min(outer);
+                    deepest = deepest.max(to - inner);
+                    self.inner[i] = to;
+                }
+            } else {
+                let near = (off - wide).max(inner);
+                if near < outer {
+                    deepest = deepest.max(outer - near);
+                    self.outer[i] = near;
+                }
             }
         }
         deepest

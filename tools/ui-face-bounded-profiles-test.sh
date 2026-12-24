@@ -11,7 +11,6 @@ mkdir -p "$ROOT/build"
 WORK=$(mktemp -d "$ROOT/build/ui-face-profiles.XXXXXX")
 trap 'ui_cleanup; rm -rf -- "${WORK:?}"' EXIT
 export MITCAD_TEST_WORK=$WORK
-export MITCAD_TEST_STEP_MS=100
 "$fixture" --write-fixture "$WORK" "$here/ui-scripts" || exit 1
 ui_start_display
 for scenario in face-bounded-profiles face-bounded-whole-face face-bounded-open-face; do

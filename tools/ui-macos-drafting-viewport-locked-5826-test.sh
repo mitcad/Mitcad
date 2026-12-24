@@ -19,7 +19,7 @@ UI_TIMEOUT=300
 export MITCAD_TEST_WORK=$UI_OUT/files
 mkdir -p "$MITCAD_TEST_WORK"
 "$cli" run "$here/ui-scripts/drafting-viewport-locked-5826.json" --save "$MITCAD_TEST_WORK/views.mitcad" || exit 1
-MITCAD_TEST_INPUT=$here/ui-scripts/drafting-viewport-locked-5826.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$here/ui-scripts/drafting-viewport-locked-5826.mitcad-ui \
   ui_run_app drafting-viewport-locked-5826 --ui=qt --no-recovery --no-mcp --open "$MITCAD_TEST_WORK/views.mitcad"
 ui_expect_log 'model space view 1 panel note: Display Locked' 'the note shown while the frame has Display Locked'
 ui_expect_log '^TestDriver: done' 'a model space view'"'"'s Display Locked note'

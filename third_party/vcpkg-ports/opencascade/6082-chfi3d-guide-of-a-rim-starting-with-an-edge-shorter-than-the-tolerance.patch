@@ -1,0 +1,96 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Fillets: the guide of a contour whose first edge is shorter than the
+approximation's tolerance runs along the edges after it (mitcad#6082).
+
+Where three tubes and a plane meet in almost one point, the plane's rims
+start with an edge 1e-6 long. ChFi3d_PerformElSpine took a first edge
+shorter than the tolerance (1e-4 at the kernel's defaults) for one used up
+by an analytic piece, whatever edges came after it, and gave the guide of
+the whole rim, an arc of an ellipse 40 long, the chord between its ends
+(the straight line mitcad#5627 gave a guide that is itself that short;
+before, such a guide had no curve). The sections square to that chord
+turned away from the ball's past the rim's ends until the contacts ran off
+without bound, the approximation of the walk split its range up to its
+5000 pieces, seconds for each rim, and threw "Geom_BSplineSurface: Weights
+values too small". With finer tolerances the short edge counted as an edge
+and the rounding was built.
+
+Now such an edge is left out of the guide's curve while an edge longer
+than the tolerance is left after it; the guide starts at the next edge,
+no farther from the spine than the tolerance, and its vertex is
+still given to the guide with the tangent there (as 3782 does for a
+chamfer's sliver). Where the contour's last edge is that short too, it is
+left out with the first. A guide that is itself no longer than the
+tolerance keeps 5627's chord; a closed guide is as it was, and so is one
+whose last edge alone is that short (joined to the guide; 3433's and
+3739's roundings end in one beside a torus's seam and build on it).
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 6082.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
+index 7e0d8284..7e301cde 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
+@@ -9232,6 +9232,59 @@ Standard_EXPORT void ChFi3d_PerformElSpine(occ::handle<ChFiDS_ElSpine>& HES,
+       Wrefdeb = Spine->FirstParameter(IF);
+     }
+   }
++  // A guide whose stretch on its first edge is shorter than the tolerance,
++  // with longer edges after it (a rim that starts with an edge 1e-6 long,
++  // left where three tubes and a plane meet in almost one point): that edge
++  // is left out of the guide's curve, which starts with the next edge, as
++  // far from the spine as the tolerance at most. Else an edge that short
++  // counts as used up by an analytic piece (cepadur, below), and the guide
++  // of the whole rim, 40 long and curved, was the chord between its ends:
++  // its sections past the rim's ends turned until the ball's contacts ran
++  // off without bound, and their approximation failed after 5000 pieces
++  // (mitcad#6082). Where the last edge is that short too, it is left out
++  // with the first: the guide's extension would continue a span of its
++  // length. A guide that is itself no longer than the tolerance stays the
++  // chord between its ends (mitcad#5627), and one whose last edge alone is
++  // that short is as it was: a rounding that ends in such an edge beside a
++  // torus's seam (port patches 3433 and 3739) builds on that guide.
++  if (!periodic && !ES.IsPeriodic() && !aWhollyOff && aPreDeb == 0.)
++  {
++    // The vertex between edge theKept and the one left out beside it, with
++    // the tangent of theKept there, is still given to the guide.
++    const auto keepVertex = [&](const int theKept, const bool theAtItsEnd) {
++      const TopoDS_Edge&            anE = IsOffset ? Spine->OffsetEdges(theKept) : Spine->Edges(theKept);
++      double                        aF = 0., aL = 0.;
++      const occ::handle<Geom_Curve> aC = BRep_Tool::Curve(anE, aF, aL);
++      if (aC.IsNull())
++      {
++        return false;
++      }
++      gp_Pnt aP;
++      gp_Vec aT;
++      aC->D1(theAtItsEnd == (anE.Orientation() != TopAbs_REVERSED) ? aL : aF, aP, aT);
++      if (aT.Magnitude() <= gp::Resolution())
++      {
++        return false;
++      }
++      aSliverVertices.push_back(gp_Ax1(aP, aT));
++      return true;
++    };
++    bool aFirstOut = false;
++    while (IL > IF && Spine->LastParameter(IF) - std::max(nwf, Spine->FirstParameter(IF)) < tol
++           && Wreffin - Spine->LastParameter(IF) > tol && keepVertex(IF + 1, false))
++    {
++      IF++;
++      Wrefdeb   = Spine->FirstParameter(IF);
++      aFirstOut = true;
++    }
++    while (aFirstOut && aPreFin == 0. && IL > IF
++           && std::min(nwl, Spine->LastParameter(IL)) - Spine->FirstParameter(IL) < tol
++           && Spine->FirstParameter(IL) - Wrefdeb > tol && keepVertex(IL - 1, true))
++    {
++      IL--;
++      Wreffin = Spine->LastParameter(IL);
++    }
++  }
+   //
+   Spine->D1(WF, PDeb, VrefDeb);
+   Spine->D1(WL, PFin, VrefFin);

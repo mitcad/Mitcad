@@ -37,8 +37,9 @@
 //
 // cli.offset_across_seams_rib_state (mitcad#4974,
 // tools/cli/offset-across-seams-rib-state-test.cmake) does all of it on the
-// reported design where MITCAD_F3D_CORPUS has it: the import with the dump,
-// this probe writing the case into its own build folder, and this test on
+// reported design where MITCAD_F3D_CORPUS has it: the import writing the
+// stored bodies before the offset (MITCAD_IMPORT_DRESSUPS_STATES,
+// mitcad#6053), this probe writing the case into its own build folder, and this test on
 // that case, so that the case need not be stored first.
 
 #include <algorithm>

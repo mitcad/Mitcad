@@ -27,6 +27,8 @@
 //! History, which removes the features, first writes each link as face
 //! appearances of the faces it paints (mitcad#5800,
 //! [`Document::with_linked_face_appearances`]), so they look the same.
+//! Convert to Features gives a part's link to the features that take its
+//! place (mitcad#6311, [`DocState::replace_part_look`]).
 //!
 //! **Which bodies are read** (mitcad#5800): a body's shape at the marker
 //! is what the last feature that set it made, so a feature's faces can be
@@ -37,7 +39,8 @@
 use std::collections::BTreeSet;
 use std::str::FromStr;
 
-use super::{BodyAttributes, Document, ModelError, invalid};
+use super::browser::has_visibility;
+use super::{BodyAttributes, DocState, Document, ModelError, invalid};
 use crate::features::FeatureDef;
 use crate::features::renamed::faces_found;
 use crate::ids::{BodyUid, FeatureUid};
@@ -347,6 +350,60 @@ impl<K: Kernel> Document<K> {
                 .faces(shape)
                 .map(|faces| faces.into_iter().map(|face| face.names).collect())
                 .unwrap_or_default(),
+        }
+    }
+}
+
+/// Whether a feature can make or change faces of a body: not a sketch,
+/// construction geometry or a curve (what has a light bulb of its own),
+/// nor a rule, a measured parameter or a body taken out.
+fn may_have_faces(def: &FeatureDef) -> bool {
+    !(has_visibility(def)
+        || matches!(
+            def,
+            FeatureDef::SheetRules(_)
+                | FeatureDef::PlasticRule(_)
+                | FeatureDef::MeasuredParameter(_)
+                | FeatureDef::RemoveBody(_)
+        ))
+}
+
+impl DocState {
+    /// The appearance linked to `part` goes to the features `made` that take
+    /// its place and make its faces (Convert to Features, mitcad#6311): the
+    /// faces it painted show it still, and those the features make later
+    /// take it. It comes before the appearances the features brought from
+    /// the part's source, as it did on the part, and so it does before the
+    /// source's face appearances on a body of `bodies` (body i of the part
+    /// and the body it became) that had no attributes on the part: called
+    /// before the attributes the part's bodies have replace the copied ones.
+    pub(super) fn replace_part_look(
+        &mut self,
+        part: FeatureUid,
+        made: &[FeatureUid],
+        bodies: &[BodyUid],
+    ) {
+        let Some(look) = self.feature_appearances.remove(&part) else {
+            return;
+        };
+        for uid in made {
+            if self.entry(*uid).is_some_and(|e| may_have_faces(&e.def)) {
+                self.feature_appearances.insert(*uid, look.clone());
+            }
+        }
+        for (body, i) in bodies.iter().zip(0u32..) {
+            if self.body_attributes.contains_key(&BodyUid::new(part, i)) {
+                continue;
+            }
+            let Some(attributes) = self.body_attributes.get_mut(body) else {
+                continue;
+            };
+            attributes.face_appearances.clear();
+            attributes.face_appearance_exprs.clear();
+            attributes.face_materials.clear();
+            if attributes.is_default() {
+                self.body_attributes.remove(body);
+            }
         }
     }
 }

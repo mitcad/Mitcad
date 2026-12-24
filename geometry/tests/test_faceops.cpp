@@ -111,11 +111,19 @@ void test_shell() {
   chain.inside = 1;
   const ShapePtr opened = shell("F5", *rounded, chain);
   CHECK(faces_named(*opened, side("F2", 1, 1)) == 0);
-  // Without the chain, the open front ends smoothly into the kept rounding,
-  // where the offset cannot close the wall: an error (before the port's
-  // patch 0100, the kernel's offset gave the block itself, unshelled).
+  // Without the chain, the open front ends smoothly into the kept rounding:
+  // the wall ends there on a strip 1 mm wide square to the front, at its end
+  // (x = 55), and at the front itself beside the three other walls. The
+  // cavity is the block inside its walls with the rounding's offset, 4 mm in
+  // radius, and the opening's 1 mm in front of it. (Before the port's patch
+  // 6287 an error; before patch 0100 the kernel's offset gave the block
+  // itself, unshelled.)
   chain.tangent_chain = false;
-  CHECK(throws_with([&] { shell("F5", *rounded, chain); }, "shell failed"));
+  const ShapePtr front_open = shell("F5", *rounded, chain);
+  CHECK_NEAR(volume(*front_open), kBlock - 20.0 * (25.0 - kPi * 25.0 / 4.0) -
+                                      18.0 * (58.0 * 38.0 - (16.0 - kPi * 16.0 / 4.0) + 54.0 * 1.0));
+  CHECK(BRepCheck_Analyzer(front_open->occt()).IsValid());
+  CHECK(faces_named(*front_open, side("F2", 1, 0)) == 0);
 
   // Rounded outside (K45 shell_rounded): the Minkowski sum of the block and a
   // 2 mm ball below the open top, less the block.

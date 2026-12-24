@@ -30,7 +30,7 @@ make_build_line_frame_fixture "$cli" "$here/ui-scripts" "$work" > "$work/setup.l
   exit 1
 }
 
-export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=100
+export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/build-line-frame.mitcad-ui
 ui_start_display
 ui_start_app --ui=qt --no-mcp --no-native-dialogs --open "$work/build-line-frame.mitcad"

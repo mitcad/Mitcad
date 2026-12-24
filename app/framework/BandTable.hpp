@@ -10,15 +10,21 @@
 // cells are painted without the selected state (TableCellDelegate), so
 // that a style with selection colours of its own does not show them
 // either. The band spans the table's columns, so it scrolls with them.
+// The band marks rows, never a cell, so Space acts on the selected rows
+// whichever cell is current (setSpaceAction, mitcad#5853).
 // The Annotations window's table is one (view/AnnotationsWindow.cpp); the
 // unit test annotation_table_band (app.unit) paints a selected row on a
 // palette whose highlight is pure red.
 #pragma once
 
 #include <algorithm>
+#include <functional>
+#include <utility>
 
+#include <QAbstractItemView>
 #include <QHeaderView>
 #include <QItemSelectionModel>
+#include <QKeyEvent>
 #include <QPaintEvent>
 #include <QPainter>
 #include <QPalette>
@@ -39,6 +45,14 @@ public:
     setItemDelegate(new TableCellDelegate<QStyledItemDelegate>(this));
   }
 
+  // What Space does to the selected rows (mitcad#5853), instead of ticking
+  // the current cell's check box, which has no mark: the same in every
+  // column, once per press (not again while the key is held). With no row
+  // selected Space selects the current one, so that its band shows what the
+  // next Space changes. Space with Ctrl, Shift, Alt or Meta, and Space in a
+  // cell being edited, stay the table's.
+  void setSpaceAction(std::function<void()> action) { m_spaceAction = std::move(action); }
+
   // The band of a selected `row` in the viewport's coordinates: the row's
   // height less 1 px above and below, the columns' width less
   // panel::kRowInset at each side. Empty for a row that is not selected or
@@ -58,6 +72,24 @@ public:
   }
 
 protected:
+  void keyPressEvent(QKeyEvent* event) override {
+    const bool plain = (event->modifiers() & ~Qt::KeypadModifier) == Qt::NoModifier;
+    if (!m_spaceAction || event->key() != Qt::Key_Space || !plain || state() == QAbstractItemView::EditingState ||
+        selectionModel() == nullptr) {
+      QTableWidget::keyPressEvent(event);
+      return;
+    }
+    event->accept();
+    if (event->isAutoRepeat()) {
+      return;
+    }
+    if (selectionModel()->hasSelection()) {
+      m_spaceAction();
+    } else if (currentIndex().isValid()) {
+      selectionModel()->select(currentIndex(), QItemSelectionModel::ClearAndSelect | QItemSelectionModel::Rows);
+    }
+  }
+
   void initViewItemOption(QStyleOptionViewItem* option) const override {
     QTableWidget::initViewItemOption(option);
     for (const QPalette::ColorGroup group : {QPalette::Active, QPalette::Inactive, QPalette::Disabled}) {
@@ -87,6 +119,9 @@ protected:
     }
     QTableWidget::paintEvent(event);
   }
+
+private:
+  std::function<void()> m_spaceAction;
 };
 
 } // namespace mitcad

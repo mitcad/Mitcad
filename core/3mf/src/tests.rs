@@ -319,6 +319,7 @@ fn settings_go_with_the_model_and_read_back() {
         )],
         unit: Unit::Millimeter,
         objects: Vec::new(),
+        modifiers: Vec::new(),
     };
     let data = write(&model).unwrap();
     let xml = model_xml(&data);
@@ -1260,4 +1261,205 @@ fn meshes_too_large_for_one_file_are_refused_in_words() {
         .to_string();
     assert!(error.contains("about 120.0 million triangles"), "{error}");
     assert_eq!(check_model_size(10_000 * 8, 10_000 * 12), Ok(()));
+}
+
+// mitcad#6068: modifier volumes as each slicer's project keeps them
+// (`crate::modifiers`) are read as modifiers of the part they lie in, in
+// its coordinates, not as parts.
+fn zoned(parts: Vec<Part>) -> Model {
+    Model {
+        name: "Zoned".to_owned(),
+        parts,
+        ..Model::default()
+    }
+}
+
+fn modifier(name: &str, mesh: Mesh, density: f64) -> Modifier {
+    Modifier {
+        name: name.to_owned(),
+        part: 0,
+        mesh,
+        density,
+        metadata: Vec::new(),
+    }
+}
+
+/// The part of the Bambu Studio family's settings for objects `parts`.
+fn bambu_settings(object: u32, parts: &[(u32, &str, &str)]) -> Vec<u8> {
+    let parts: String = parts
+        .iter()
+        .map(|(id, subtype, density)| {
+            format!(
+                "<part id=\"{id}\" subtype=\"{subtype}\"><metadata key=\"name\" value=\"P{id}\"/>\
+                 <metadata key=\"sparse_infill_density\" value=\"{density}\"/></part>"
+            )
+        })
+        .collect();
+    format!("<?xml version=\"1.0\"?><config><object id=\"{object}\">{parts}</object></config>")
+        .into_bytes()
+}
+
+#[test]
+fn modifier_objects_are_placed_with_their_part_and_read_back() {
+    let turned = Placement {
+        linear: [[0.0, -1.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0]],
+        translation: [30.0, 5.0, 0.0],
+    };
+    let mut model = zoned(vec![
+        part(
+            "Body",
+            cube([0.0; 3], 10.0),
+            Some([1.0, 0.0, 0.0]),
+            vec![Placement::IDENTITY, turned],
+        ),
+        part(
+            "Other",
+            cube([20.0, 0.0, 0.0], 5.0),
+            None,
+            vec![Placement::IDENTITY],
+        ),
+    ]);
+    model.modifiers = vec![
+        modifier("Low", cube([-1.0; 3], 12.0), 10.0),
+        modifier("High", cube([2.0; 3], 4.0), 40.0),
+    ];
+    // The ids of the parts (2, 3), the object (4), the modifiers (5, 6).
+    assert_eq!(modifier_object_id(2, 0, 0), 5);
+    assert_eq!(modifier_object_id(2, 1, 1), 6);
+    model.files = vec![(
+        "Metadata/model_settings.config".to_owned(),
+        bambu_settings(
+            4,
+            &[
+                (2, "normal_part", "20%"),
+                (5, "modifier_part", "10%"),
+                (6, "modifier_part", "40%"),
+                (3, "normal_part", "20%"),
+            ],
+        ),
+    )];
+    let data = write(&model).unwrap();
+    // Each placement of the part places its modifiers after it.
+    let xml = model_xml(&data);
+    let placed: Vec<&str> = xml
+        .split("<component objectid=\"")
+        .skip(1)
+        .map(|s| &s[..1])
+        .collect();
+    assert_eq!(placed, ["2", "5", "6", "2", "5", "6", "3"]);
+    let back = read(&data).unwrap();
+    let names: Vec<&str> = back.parts.iter().map(|p| p.name.as_str()).collect();
+    assert_eq!(names, ["Body", "Other"]);
+    assert_eq!(back.parts[0].placements, model.parts[0].placements);
+    // One of each, though placed twice, with the settings' name.
+    assert_eq!(back.modifiers.len(), 2);
+    for (read, (name, density)) in back.modifiers.iter().zip([("P5", 10.0), ("P6", 40.0)]) {
+        assert_eq!(
+            (read.name.as_str(), read.part, read.density),
+            (name, 0, density)
+        );
+    }
+    assert_eq!(back.modifiers[1].mesh, model.modifiers[1].mesh);
+
+    // Without the settings that make them modifiers they are parts.
+    model.files.clear();
+    let plain = read(&write(&model).unwrap()).unwrap();
+    assert_eq!((plain.parts.len(), plain.modifiers.len()), (4, 0));
+}
+
+#[test]
+fn modifier_runs_of_a_mesh_are_joined_and_split_again() {
+    let mut mesh = cube([0.0; 3], 10.0);
+    mesh.triangle_paint = vec![TrianglePaint {
+        attribute: paint::PRUSA_SUPPORTS.to_owned(),
+        values: vec!["4".to_owned(); 12],
+    }];
+    let run = modifiers::join(&mut mesh, &cube([2.0; 3], 4.0));
+    assert_eq!(run, (12, 23));
+    assert_eq!(mesh.vertices.len(), 16);
+    assert_eq!(mesh.triangle_paint[0].values[12], "");
+    let mut model = zoned(vec![part("Body", mesh, None, vec![Placement::IDENTITY])]);
+    model.namespaces = vec![(
+        "slic3rpe".to_owned(),
+        "http://schemas.slic3r.org/3mf/2017/06".to_owned(),
+    )];
+    let settings = |last: usize| {
+        format!(
+            "<?xml version=\"1.0\"?><config><object id=\"2\" instances_count=\"1\">\
+             <volume firstid=\"0\" lastid=\"11\">\
+             <metadata type=\"volume\" key=\"volume_type\" value=\"ModelPart\"/></volume>\
+             <volume firstid=\"12\" lastid=\"{last}\">\
+             <metadata type=\"volume\" key=\"name\" value=\"Dense\"/>\
+             <metadata type=\"volume\" key=\"volume_type\" value=\"ParameterModifier\"/>\
+             <metadata type=\"volume\" key=\"fill_density\" value=\"42.5%\"/></volume>\
+             </object></config>"
+        )
+        .into_bytes()
+    };
+    let file = "Metadata/Slic3r_PE_model.config".to_owned();
+    model.files = vec![(file.clone(), settings(23))];
+    let back = read(&write(&model).unwrap()).unwrap();
+    assert_eq!(back.parts[0].mesh.triangles, cube([0.0; 3], 10.0).triangles);
+    assert_eq!(back.parts[0].mesh.triangle_paint[0].values.len(), 12);
+    assert_eq!(back.modifiers.len(), 1);
+    assert_eq!(back.modifiers[0].name, "Dense");
+    assert_eq!(back.modifiers[0].density, 42.5);
+    assert!((back.modifiers[0].mesh.volume() - 64.0).abs() < 1e-9);
+    assert_eq!(
+        back.modifiers[0].mesh.triangles,
+        cube([2.0; 3], 4.0).triangles
+    );
+    // A run that is not the mesh's, or not closed, splits nothing.
+    for last in [40, 20] {
+        model.files = vec![(file.clone(), settings(last))];
+        let back = read(&write(&model).unwrap()).unwrap();
+        assert_eq!(back.parts[0].mesh.triangles.len(), 24);
+        assert!(back.modifiers.is_empty());
+    }
+}
+
+#[test]
+fn an_infill_mesh_is_read_by_its_own_settings() {
+    let mut model = zoned(vec![part(
+        "Body",
+        cube([0.0; 3], 10.0),
+        None,
+        vec![Placement::IDENTITY],
+    )]);
+    model.namespaces = vec![(
+        "cura".to_owned(),
+        "http://software.ultimaker.com/xml/cura/3mf/2015/10".to_owned(),
+    )];
+    let mut dense = modifier("Dense", cube([2.0; 3], 4.0), 60.0);
+    dense.metadata = vec![
+        ("cura:infill_mesh".to_owned(), "True".to_owned()),
+        ("cura:infill_sparse_density".to_owned(), "60".to_owned()),
+    ];
+    model.modifiers = vec![dense];
+    let back = read(&write(&model).unwrap()).unwrap();
+    assert_eq!(back.parts.len(), 1);
+    assert_eq!(back.modifiers.len(), 1);
+    assert_eq!(back.modifiers[0].name, "Dense");
+    assert_eq!(back.modifiers[0].density, 60.0);
+}
+
+#[test]
+fn a_placement_and_its_inverse_undo_each_other() {
+    let placement = Placement {
+        linear: [[0.0, -2.0, 0.0], [1.0, 0.5, 0.0], [0.0, 0.25, 3.0]],
+        translation: [4.0, -5.0, 6.0],
+    };
+    let both = placement.inverse().expect("not flat").after(&placement);
+    for r in 0..3 {
+        for c in 0..3 {
+            let one = f64::from(u8::from(r == c));
+            assert!((both.linear[r][c] - one).abs() < 1e-12);
+        }
+        assert!(both.translation[r].abs() < 1e-12);
+    }
+    let flat = Placement {
+        linear: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 0.0]],
+        translation: [0.0; 3],
+    };
+    assert_eq!(flat.inverse(), None);
 }

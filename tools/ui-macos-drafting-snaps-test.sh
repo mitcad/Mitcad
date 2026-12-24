@@ -21,7 +21,7 @@ UI_TIMEOUT=180
 export MITCAD_TEST_WORK=$UI_OUT/files
 mkdir -p "$MITCAD_TEST_WORK"
 "$cli" run "$here/ui-scripts/drafting-snaps.json" --save "$MITCAD_TEST_WORK/drafting.mitcad" || exit 1
-MITCAD_TEST_INPUT=$here/ui-scripts/drafting-snaps.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$here/ui-scripts/drafting-snaps.mitcad-ui \
   ui_run_app drafting-snaps --ui=qt --no-recovery --no-mcp --open "$MITCAD_TEST_WORK/drafting.mitcad"
 ui_expect_log '^Drafting snap click: intersection at 70,100( \([0-9]+ acquired\))?$' "Line's end snapped to the intersection"
 ui_expect_log '^Drafting snap click: tracking at 300,50 \(2 acquired\)$' 'the point tracked from two acquired ends'

@@ -30,7 +30,7 @@ mkdir -p "$files"
   cat "$UI_OUT/setup.log" >&2
   exit 1
 }
-MITCAD_TEST_WORK=$files MITCAD_TEST_STEP_MS=100 MITCAD_LOG_PICKS=1 \
+MITCAD_TEST_WORK=$files MITCAD_LOG_PICKS=1 \
   MITCAD_TEST_INPUT=$here/ui-scripts/extrude-cylinder-face.mitcad-ui \
   ui_run_app extrude-cylinder-face --ui=qt --no-recovery --no-mcp --open "$files/cylinder.mitcad"
 ui_expect_log 'profile F3/r[{]c1[[]c4,c2[]],c2[[]c1,c3[]],c3[[]c2,c4[]],c4[[]c3,c1[]][}] in O1 at 13[01][.][0-9],-66[.][0-9],55[.]0' \

@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <limits>
 #include <utility>
 
@@ -16,6 +17,17 @@ QString number(double value, int decimals) {
   const QString text = QString::number(value, 'f', decimals);
   const QString zero = QString::number(0.0, 'f', decimals);
   return text == QStringLiteral("-") + zero ? zero : text;
+}
+
+// The lengths along a chain and its directions, from its points.
+void alongPoints(std::vector<Hanging::Frame>& frames) {
+  const std::size_t count = frames.size();
+  for (std::size_t i = 0; i < count; ++i) {
+    frames[i].along = i == 0 ? 0.0 : frames[i - 1].along + length(sub(frames[i].point, frames[i - 1].point));
+    const Vec3& before = frames[i == 0 ? 0 : i - 1].point;
+    const Vec3& after = frames[std::min(i + 1, count - 1)].point;
+    frames[i].tangent = unit(sub(after, before)).value_or(Vec3{1.0, 0.0, 0.0});
+  }
 }
 
 } // namespace
@@ -135,20 +147,12 @@ std::optional<Hanging> Hanging::read(const QJsonObject& answer) {
     if (i < normals.size()) {
       frame.normal = vecOf(normals.at(i)).value_or(frame.normal);
     }
-    if (!out.frames.empty()) {
-      frame.along = out.frames.back().along + gravity::length(sub(frame.point, out.frames.back().point));
-    }
     out.frames.push_back(frame);
   }
-  const std::size_t count = out.frames.size();
-  if (count < 2) {
+  if (out.frames.size() < 2) {
     return std::nullopt;
   }
-  for (std::size_t i = 0; i < count; ++i) {
-    const Vec3& before = out.frames[i == 0 ? 0 : i - 1].point;
-    const Vec3& after = out.frames[std::min(i + 1, count - 1)].point;
-    out.frames[i].tangent = unit(sub(after, before)).value_or(Vec3{1.0, 0.0, 0.0});
-  }
+  alongPoints(out.frames);
   for (const QJsonValue& value : answer.value(QStringLiteral("touching")).toArray()) {
     out.touching.push_back(value.toBool());
   }
@@ -268,6 +272,10 @@ QJsonObject hangDampingCommand(double damping) {
   return {{QStringLiteral("cmd"), QStringLiteral("flex.hang_set")}, {QStringLiteral("damping"), damping}};
 }
 
+QJsonObject hangRestartCommand() {
+  return {{QStringLiteral("cmd"), QStringLiteral("flex.hang_set")}, {QStringLiteral("restart"), true}};
+}
+
 QJsonObject hangLockCommand() { return {{QStringLiteral("cmd"), QStringLiteral("flex.hang_lock")}}; }
 
 QJsonObject hangCancelCommand() { return {{QStringLiteral("cmd"), QStringLiteral("flex.hang_cancel")}}; }
@@ -367,6 +375,102 @@ bool StepGate::begin() {
 void StepGate::end() { m_busy = false; }
 
 void StepGate::reset() { *this = StepGate(); }
+
+void HangPlayback::reset(const Hanging& now) {
+  m_known.clear();
+  m_known.push_back({0.0, now.frames});
+  m_shown = now.frames;
+  m_at = 0.0;
+  m_simulated = 0.0;
+  m_real = 0.0;
+  m_since = 0.0;
+}
+
+void HangPlayback::push(const Hanging& next) {
+  if (m_known.empty() || m_known.back().frames.size() != next.frames.size()) {
+    reset(next);
+    return;
+  }
+  const double time = std::isfinite(next.time) ? next.time : 0.0;
+  if (time <= 0.0) {
+    // Nothing simulated (a pin, the damping, a step shorter than a
+    // substep): where the newest is, its real time the next step's.
+    m_known.back().frames = next.frames;
+    show();
+    return;
+  }
+  // A fifth of the way to this step's times: a single slow one changes the
+  // speed little.
+  constexpr double share = 0.2;
+  const bool first = m_simulated <= 0.0;
+  m_simulated = first ? time : m_simulated + share * (time - m_simulated);
+  // (The first step's real time says nothing of the speed: the kernel
+  // meshes the bodies around in it.)
+  m_real = first ? time : m_real + share * (m_since - m_real);
+  m_since = 0.0;
+  m_known.push_back({m_known.back().at + time, next.frames});
+}
+
+double HangPlayback::behind() const { return m_known.empty() ? 0.0 : std::max(0.0, m_known.back().at - m_at); }
+
+void HangPlayback::advance(double seconds) {
+  if (m_known.empty() || !std::isfinite(seconds) || seconds <= 0.0) {
+    return;
+  }
+  m_since += seconds;
+  const double left = behind();
+  if (left <= 0.0 || m_simulated <= 0.0) {
+    return; // nothing newer to go to: it stays where it is
+  }
+  // The model's own speed, a little more or less as what is shown is
+  // farther behind the newest answer or nearer to it than a step and a
+  // quarter: neither running out of answers nor falling behind them.
+  const double wanted = 1.25 * m_simulated;
+  const double speed = m_simulated / std::max(m_real, 1.0e-3);
+  const double hurry = std::clamp(1.0 + 0.3 * (left - wanted) / wanted, 0.7, 2.0);
+  m_at = std::min(m_at + seconds * std::min(speed, 1.0) * hurry, m_known.back().at);
+  show();
+}
+
+void HangPlayback::show() {
+  // The first answer at or after the clock, and the one before it.
+  std::size_t next = 0;
+  while (next + 1 < m_known.size() && m_known[next].at < m_at) {
+    ++next;
+  }
+  if (next == 0) {
+    m_shown = m_known.front().frames;
+    return;
+  }
+  if (next > 1) {
+    m_known.erase(m_known.begin(), m_known.begin() + static_cast<std::ptrdiff_t>(next - 1));
+  }
+  const Known& from = m_known[0];
+  const Known& to = m_known[1];
+  const double span = to.at - from.at;
+  const double t = span > 0.0 ? std::clamp((m_at - from.at) / span, 0.0, 1.0) : 1.0;
+  if (t >= 1.0) {
+    m_shown = to.frames;
+    return;
+  }
+  m_shown.resize(to.frames.size());
+  for (std::size_t i = 0; i < m_shown.size(); ++i) {
+    const Hanging::Frame& a = from.frames[i];
+    const Hanging::Frame& b = to.frames[i];
+    m_shown[i].point = add(scaled(a.point, 1.0 - t), scaled(b.point, t));
+    m_shown[i].normal = unit(add(scaled(a.normal, 1.0 - t), scaled(b.normal, t))).value_or(b.normal);
+  }
+  alongPoints(m_shown);
+}
+
+void FramePace::add(double milliseconds) {
+  ++m_count;
+  m_most = std::max(m_most, milliseconds);
+}
+
+QString FramePace::text() const {
+  return QStringLiteral("%1 frame(s) drawn, at most %2 ms apart").arg(m_count).arg(number(m_most, 0));
+}
 
 // ---------------------------------------------------------------------------
 // Commands of the direction

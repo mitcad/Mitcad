@@ -4,10 +4,33 @@ This is a chapter of the [MitCad user guide](../user-guide.md#contents).
 
 ### Preferences
 
-**Tools › Preferences** holds the settings of MitCad. It has one page
-for each kind of setting: General, Navigation, Display, Cache, Git,
-Updates, 3D Print, Diagnostics, Textures, AI Assistants, Fonts, Sketch,
-Suppliers, Assembly, MitCad Cloud and Links. **Links** has **Open MitCad
+**Tools › Preferences** holds the settings of MitCad. The page list on
+the left shows the pages under five group headings:
+
+- **Look**: Appearance, 3D View, Browser and Timeline, Graphics
+- **Work**: General, Design, Sketch, Assembly, Drawings, 3D Print,
+  Extrude, Selection card
+- **Files**: Files and Saving, Git, Cache, Textures, Fonts, Suppliers
+- **Input**: Navigation
+- **Connect**: MitCad Cloud, [Sync](#settings-sync), Links, AI Assistants,
+  Updates, Diagnostics
+
+A heading only names its group; you cannot choose it. MitCad Cloud, Sync
+and Links show only when MitCad Cloud is available. Each page starts with
+its name and, beside it, a line that says what it holds. On a longer page, the rows
+of one subject are under a section heading, for example **Camera**,
+**Orientation cube** and **Light sources** on 3D View. The settings of
+one command card have a page named after the card: **Extrude** and
+**Selection card**. The Extrude page notes that **Default distance**,
+which Extrude, Chamfer and Offset start with, is on the Design page.
+
+Earlier versions had a long Display page and a General page with many
+kinds of settings. Their settings are now on the pages of their
+subjects; their names, values and shortcuts did not change. Command
+search still finds the pages by the old names: "display" lists the pages
+that hold the settings of the Display page.
+
+**Links** has **Open MitCad
 Cloud links** (on: an **Open in MitCad** link on MitCad Cloud's pages,
 of a project or of a tutorial's lesson, opens in MitCad while MitCad
 Cloud is on, see [Tutorials](tutorials.md#tutorials)) and **Ask before opening a
@@ -29,7 +52,9 @@ Command search finds each page by its name or by what it sets, for example "auto
 "slicer" or "git". The result shows as *Preferences: Cache* and so on.
 The window opens no larger than the screen, and you can resize it.
 
-The settings of the Navigation and Display pages apply at once to every
+The settings of the Navigation page and the settings that were on the
+Display page (now on the Look pages, Drawings, Extrude, Selection card
+and some on Design and Sketch) apply at once to every
 open design, whichever design you opened Preferences from, and they are
 kept for the next start. A choice made in one design's View menu (its
 visual style, camera, background or grid) changes that design and is
@@ -40,11 +65,12 @@ Preferences, such as your mouse mapping.
 Preferences opens. Type a few words: a setting matches when each word is
 in its label, in one of its choices (for example "dark" finds the Theme)
 or in its tooltip, in any order. The page list shows how many settings
-match on each page, for example *Display (3)*, and grays the pages without
-a match; you can still open them. The matching settings are highlighted,
+match on each page, for example *3D View (3)*, and grays the pages without
+a match; you can still open them. Section headings do not count as
+matches. The matching settings are highlighted,
 and a tab with a match is marked. Return goes to the first match, Esc
 clears the field, and Down goes to the page list. The words stay while
-Preferences is open. Chosen from Command search, *Preferences: General*
+Preferences is open. Chosen from Command search, *Preferences: Design*
 found by "temperature" opens with that word in the field.
 
 On macOS, the same pages are in the **Settings** window
@@ -69,7 +95,7 @@ only other settings. In the macOS Settings window, which has no OK, a
 does not interrupt you while you move a slider, and it goes away when
 you set the value back.
 
-**Sort menus alphabetically** (General page) is off by default: the
+**Sort menus alphabetically** (Appearance page, **Menus and toolbars**) is off by default: the
 toolbar's menus, the visual styles of **Visual Style** on the navigation
 bar and of **View › Visual Style**, and the context menus of the view,
 the browser and the timeline list their commands in the order they are
@@ -89,7 +115,7 @@ on the toolbar still runs its own command. Turn sorting off to see the
 configured order and separators the next time a menu opens. MitCad
 remembers the choice when it restarts.
 
-**Environment** (Display page; **View background** in the macOS Settings
+**Environment** (3D View page; **View background** in the macOS Settings
 window) sets the background of the 3D view. Its default on every
 platform is **Follow System** (in the list: *Automatic Background (follow
 system)*). Follow System follows MitCad's theme, the same as the window
@@ -100,7 +126,7 @@ System (your computer in dark or light mode), Dark or Light, and after
 changes with it at once. The other backgrounds (Gradient, Light, White,
 Dark, Custom) stay as you choose them, whatever the theme.
 
-**Brightness in Dark** (Display page, on the **Theme** row) sets how
+**Brightness in Dark** (Appearance page, on the **Theme** row) sets how
 brightly the 3D view lights shaded bodies while MitCad's theme is dark
 (Dark, or System with your computer in dark mode), so that light bodies
 do not glare against the dark window. It goes from 40 % to 100 % of the
@@ -113,36 +139,45 @@ and the highlights of the selection and the hover keep their colors. The
 setting is yours, not the design's: it applies to every design you
 open, while the appearances of bodies and faces stay in the design. The
 rendered view keeps the exposure of **Render Environment**. **Restore
-Defaults** of the Display page sets it back to 75 %.
+Defaults** of the Appearance page sets it back to 75 %.
 
 The table that follows lists the pages. Each page has a chapter in this
 guide that explains its settings.
 
 | Page | What it sets | Refer to |
 |---|---|---|
-| **General** | The **Language** of the interface. The *Import tolerance* of imported files. **Autosave**: on or off, 1 to 60 minutes, the folder with Open Folder. **Default units for new designs**: mm, cm, m, in or ft (mm by default), and under it **Default sketch length decimal places** for each unit ([Sketch decimals for new designs](browser-timeline-and-parameters.md#sketch-decimals-for-new-designs)). **Ask to activate the component of a picked face**. **Show the version in the view** (on by default). **Show used sketches under their features** (off by default; see [Browser](browser-timeline-and-parameters.md#browser)), and with it **Show sketch buttons on feature rows** (off by default) and **Open a sketch from its button with**: Double-click (the default) or Single click. **Extrude starts with**: Operation from the bodies it touches (the default) or New Body (see [Extrude](create-features.md#extrude)). **Default distance**: the distance new extrusions, chamfers and offsets start with, in the unit of Default units for new designs; Off (0) by default (see [Default distance](browser-timeline-and-parameters.md#default-distance)). **Lock designs outside projects while editing** (on by default; see [Edit locks](files-and-projects.md#edit-locks)). **Save of a new design**: Ask (the default), On this computer or To a project (see [Saving and recovery](files-and-projects.md#saving-and-recovery)). | [Import](import-and-export.md#import), [Saving and recovery](files-and-projects.md#saving-and-recovery), [Units](browser-timeline-and-parameters.md#units), [Components](components-and-assemblies.md#components), [The window](the-window.md#the-window), [Layouts](the-window.md#layouts), [Extrude](create-features.md#extrude), [Default distance](browser-timeline-and-parameters.md#default-distance) |
-| **Navigation** | The mouse scheme for orbit, pan and zoom | [View and navigation](the-window.md#view-and-navigation) |
-| **Display** | **Camera**, **Orientation cube** (with its **Style**, **Size**, **Label height**, **Show the orientation cube** and **Compact view**), **Focal length** (perspective and **Anaglyph 3D**), **Theme** (with **Brightness in Dark**), **Interface size**, **Text size**, **Icon size**, **Font**, **Anaglyph 3D** (**Stereo depth**, **Convergence**), **Selection color**, **Selected face color**, **Selected line width**, **Hidden edge style**, **Body edge color**, **Body edge width**, **Ignore body appearances in wireframe styles**, **Layout**, **Timeline** ([The History list](browser-timeline-and-parameters.md#the-history-list)), **Browser row spacing**, **History list row spacing**, **Browser background** (with **Rows at most**), **Browser Activate button** and **Browser Show eye**, **Ghost inactive components**, **Pick the active component first**, **Highlight the active component in the Browser**, **Component colors** (the palette, None to turn the colors off in the Browser and the timeline, and its eight swatches), **Default transparency**, **High-contrast pointer**, **Sketch pen pointer**, **Sketch precision cross**, **Use drop-down lists for Extrude options**, **Selection card** (the lines the card shows: Component, Body, Area, Volume, Mass, Material and Totals; see [Inspect](modify-features.md#inspect-measure-annotations-and-section-analysis)), **Small circles**, **Origin planes**, **Plane color**, **Screen size** (**Calibrate…**: see [Zoom to scale](the-window.md#zoom-to-scale)), **Light sources** (see [Light sources](#light-sources)) | [The window](the-window.md#the-window), [View and navigation](the-window.md#view-and-navigation), [Selection](the-window.md#selection), [Layouts](the-window.md#layouts), [Components](components-and-assemblies.md#components), [Browser](browser-timeline-and-parameters.md#browser) |
-
-| **Display** | **Camera**, **Orientation cube** (with its **Style**, **Size**, **Label height**, **Show the orientation cube** and **Compact view**), **Focal length** (perspective and **Anaglyph 3D**), **Theme** (with **Brightness in Dark**), **Interface size**, **Text size**, **Icon size**, **Font**, **Anaglyph 3D** (**Stereo depth**, **Convergence**), **Selection color**, **Selected face color**, **Hover color**, **Selected line width**, **Hidden edge style**, **Body edge color**, **Body edge width**, **Ignore body appearances in wireframe styles**, **Layout**, **Timeline** ([The History list](browser-timeline-and-parameters.md#the-history-list)), **Browser row spacing**, **History list row spacing**, **Browser background** (with **Rows at most**), **Browser Activate button** and **Browser Show eye**, **Ghost inactive components**, **Pick the active component first**, **Highlight the active component in the Browser**, **Default transparency**, **High-contrast pointer**, **Sketch pen pointer**, **Sketch precision cross**, **Use drop-down lists for Extrude options**, **Selection card** (the lines the card shows: Component, Body, Area, Volume, Mass, Material and Totals; see [Inspect](modify-features.md#inspect-measure-annotations-and-section-analysis)), **Small circles**, **Origin planes**, **Plane color**, **Screen size** (**Calibrate…**: see [Zoom to scale](the-window.md#zoom-to-scale)), **Light sources** (see [Light sources](#light-sources)) | [The window](the-window.md#the-window), [View and navigation](the-window.md#view-and-navigation), [Selection](the-window.md#selection), [Layouts](the-window.md#layouts), [Components](components-and-assemblies.md#components) |
-
-| **Display** | **Camera**, **Orientation cube** (with its **Style**, **Size**, **Show the orientation cube** and **Compact view**), **Focal length** (perspective and **Anaglyph 3D**), **Theme** (with **Brightness in Dark**), **Interface size**, **Text size**, **Icon size**, **Font**, **Anaglyph 3D** (**Stereo depth**, **Convergence**), **Selection color**, **Selected face color**, **Hover color**, **Selected line width**, **Hidden edge style**, **Body edge color**, **Body edge width**, **Ignore body appearances in wireframe styles**, **Layout**, **Timeline** ([The History list](browser-timeline-and-parameters.md#the-history-list)), **Browser row spacing**, **History list row spacing**, **Browser background** (with **Rows at most**), **Browser Activate button** and **Browser Show eye**, **Ghost inactive components**, **Pick the active component first**, **Highlight the active component in the Browser**, **Component colors** (the palette, None to turn the colors off in the Browser and the timeline, and its eight swatches), **Default transparency**, **High-contrast pointer**, **Sketch pen pointer**, **Sketch precision cross**, **Selection card** (the lines the card shows: Component, Body, Area, Volume, Mass, Material and Totals; see [Inspect](modify-features.md#inspect-measure-annotations-and-section-analysis)), **Small circles**, **Origin planes**, **Plane color**, **Screen size** (**Calibrate…**: see [Zoom to scale](the-window.md#zoom-to-scale)), **Light sources** (see [Light sources](#light-sources)) | [The window](the-window.md#the-window), [View and navigation](the-window.md#view-and-navigation), [Selection](the-window.md#selection), [Layouts](the-window.md#layouts), [Components](components-and-assemblies.md#components), [Browser](browser-timeline-and-parameters.md#browser) |
-| **Cache** | The cache of computed results: on or off, the size, the folder, **Clear**, the memory limit | [Cache of computed results](#cache-of-computed-results) |
-| **Git** | The git program, the default author, the defaults of projects, live updates, the broker, **Known brokers** | [Sharing a project](files-and-projects.md#sharing-a-project), [Live updates](files-and-projects.md#live-updates) |
-| **Updates** | The automatic check for updates: on or off. Pre-releases: offered or not. **Check for Updates…**: a check now, its result on the page | [Updates](#updates) |
+| **Appearance** | **Theme** (with **Brightness in Dark**), **Interface size**, **Text size**, **Icon size**, **Font**. **Layout** (see [Layouts](the-window.md#layouts)), **Compact view** and, in the Docked layout, **Panel layouts**. **Sort menus alphabetically** (off by default), **Show quick-access toolbar**, **Toolbar labels**, **Restore Default Layout**, **Show the menu bar**, **Show the Boost development button**, **Show the Discord button** and **Show the menu bar in the window**. **Selection color**, **Selected line width**, **Hover color**, **Selected face color**, **Component colors** (the palette, None to turn the colors off in the Browser and the timeline, and its eight swatches). **High-contrast pointer**, **Show hints in the message band**, **Keep messages in the band** (6 s, 15 s or Until closed), **Warnings at cursor** (with **Show for** and **Position of warning**) | [The window](the-window.md#the-window), [Layouts](the-window.md#layouts), [Quick access](the-window.md#quick-access), [Messages and their history](the-window.md#messages-and-their-history), [Selection](the-window.md#selection), [Components](components-and-assemblies.md#components), [Browser](browser-timeline-and-parameters.md#browser) |
+| **3D View** | **Camera**, **Focal length** (perspective and **Anaglyph 3D**), **Anaglyph 3D** (**Stereo depth**, **Convergence**). **Orientation cube** (with its **Style**, **Size**, **Reset Position** and **Label height**) and **Show the orientation cube**. **Environment** (the view's background, with **Custom top** and **Custom bottom**). **Light sources** (see [Light sources](#light-sources)). **Hidden edge style**, **Body edge color**, **Body edge width**, **Ignore body appearances in wireframe styles**, **Default transparency**, **Small circles**. **Origin planes** and **Plane color**. **Show the navigation bar** (on by default) and **Show the version in the view** (on by default). **Screen size** (**Calibrate…**: see [Zoom to scale](the-window.md#zoom-to-scale)) | [View and navigation](the-window.md#view-and-navigation), [The window](the-window.md#the-window), [Browser](browser-timeline-and-parameters.md#browser) |
+| **Browser and Timeline** | **Browser row spacing**, **Browser background** (with **Rows at most**), **Browser Activate button** and **Browser Show eye**. **Show used sketches under their features** (off by default), and with it **Show sketch buttons on feature rows** (off by default) and **Open a sketch from its button with**: Double-click (the default) or Single click. **Show design policy in the Browser**. **Ghost inactive components** and **Highlight the active component in the Browser** (off by default). **Timeline** ([The History list](browser-timeline-and-parameters.md#the-history-list)), **History list row spacing**, **Sketch steps** | [Browser](browser-timeline-and-parameters.md#browser), [Timeline](browser-timeline-and-parameters.md#timeline), [Components](components-and-assemblies.md#components) |
+| **Graphics** | **Anti-aliasing**, **Render device**, **Render worker**, **Use the GPU for large simulations** | [View and navigation](the-window.md#view-and-navigation), [Render device](appearances-and-rendering.md#render-device) |
+| **General** | The **Language** of the interface. **Start action** and **Quit MitCad when the last design is closed**. **Open in the current window**, **Open designs in** and **Ctrl+Tab switches** | [Language](#language), [The Start tab](the-window.md#the-start-tab), [Several designs at once](files-and-projects.md#several-designs-at-once) |
+| **Design** | **Default units for new designs**: mm, cm, m, in or ft (mm by default), and under it **Default sketch length decimal places** for each unit ([Sketch decimals for new designs](browser-timeline-and-parameters.md#sketch-decimals-for-new-designs)). **Temperature unit**. **Default design preset**. **Ground first component** (off by default): grounds a new design's Component1, and the first component you make in a design that has none. The first component you insert into an empty assembly is grounded with this setting on or off (see [Components](components-and-assemblies.md#components)). The *Import tolerance* of imported files. **Default distance**: the distance new extrusions, chamfers and offsets start with, in the unit of Default units for new designs; Off (0) by default (see [Default distance](browser-timeline-and-parameters.md#default-distance)). **Hold Ctrl to hide the preview**. **Ask to activate the component of a picked face**, **Click adds to the selection in the 3D view** and **Pick the active component first** | [Units](browser-timeline-and-parameters.md#units), [Import](import-and-export.md#import), [Default distance](browser-timeline-and-parameters.md#default-distance), [Components](components-and-assemblies.md#components), [Selection](the-window.md#selection) |
+| **Sketch** | **Scale the sketch to its first dimension**: on or off. **Click adds to the selection in sketches**: on or off (off by default). **Keep the selection after a constraint**: on or off (on by default; the same setting as the Sketch Palette's *Keep Selection*; see [Constraints](sketches.md#constraints)). **Esc leaves an unchanged sketch**: on or off (off by default; see Finish Sketch in [Shortcuts](commands-and-shortcuts.md#shortcuts)). **Show profiles when a sketch opens**: on or off (on by default; see [Sketch mode](sketches.md#sketch-mode)). **Profile fill** and **Opacity**: the color (the usual light blue until you choose one) and the opacity, 0 to 60 % (40 % by default; 0 % shows the outlines only), that every sketch's regions are shaded with, the sketch you edit and the finished sketches shown in the design; *Show profiles* turns the shading of the sketch you edit on or off (see [Sketch mode](sketches.md#sketch-mode)). **Project the face's edges into a sketch on a face**: on or off (on by default; see [Sketch mode](sketches.md#sketch-mode)). **Hide planes while sketching**: on or off (on by default; on, a 2D sketch hides the origin planes and construction planes while you edit it, and its axes and points stay; see [Sketch mode](sketches.md#sketch-mode)). **Hide a sketch when a feature uses it**: None, All features (the default) or Non-construction features (None: a sketch stays shown when a feature such as Extrude starts to use it, until you hide it with its eye; Non-construction features: it stays shown while only construction features such as Helix Curve or Plane Along Path use it; see [Browser](browser-timeline-and-parameters.md#browser)). **Hide construction geometry of finished sketches**: on or off (off by default; on, the sketches shown that you do not edit leave their construction curves out of the view, and a command whose input takes sketch curves shows them until it ends; see [Sketch mode](sketches.md#sketch-mode)). **Look at the sketch plane when a sketch opens**: on or off (on by default; off, a 2D sketch you create or edit opens in the view you had, unless its plane is seen almost edge-on; see [Sketch mode](sketches.md#sketch-mode)). **Apply Fit on sketch edit**: on or off (off by default; on, Edit Sketch frames the sketch as Fit does; see [Sketch mode](sketches.md#sketch-mode)). **Fit zoom**: 25 to 400 % (100 % by default: the Fit view; enabled while Apply Fit on sketch edit is on). **Circle and arc dimensions**: Auto (the default: a diameter for a circle, a radius for an arc), Radius or Diameter (see [Dimensions](sketches.md#dimensions)). **Pause alignment hints with**: *Alt or Shift* (the default), *Alt*, or *Shift*: the key that pauses Line Extensions and Point Alignment while a drawing tool runs; with one key chosen, the other key's Pointer move gestures move the view while a 2D sketch tool runs (see [Snaps and auto constraints](sketches.md#snaps-and-auto-constraints)). **Dimension text**: Value (the default), Name or Name = value: what a sketch dimension shows; the open sketches follow at once (see [Dimensions](sketches.md#dimensions)). **Remember variants** and **Share variants with toolbar**: on or off (both off by default; see [Sketch mode](sketches.md#sketch-mode)). The gear at the right of the Sketch Palette's title opens this page. **Snap to alignment guides**: on or off (on by default; off, Point Alignment's guides are shown but the cursor does not snap to them and they add no constraint; see [Snaps and auto constraints](sketches.md#snaps-and-auto-constraints)). **Custom style for fully constrained curves**: on or off (off by default: the automatic look). **Constrained curve color** and **Constrained line width** (Thin, Normal or Thick; Normal and a green by default): the look of fully constrained curves while the custom style is on, kept while it is off (see [Sketch mode](sketches.md#sketch-mode)). **Construction curve color**: the color of free construction curves (the orange by default; see [Sketch mode](sketches.md#sketch-mode)). **Projected line width**: Thin (the default, as wide as the other curves), Normal or Thick: how wide projected curves are drawn (see [Sketch mode](sketches.md#sketch-mode)). **Fade bodies**: 10 to 95 % (90 % by default): how see-through Fade Bodies of a sketch's context menu makes the bodies ([Sketch mode](sketches.md#sketch-mode)). **Value field width**: 6 characters up to the width the value fields have by default (the default, as many digits as that width holds with your font): how many characters a drawing tool's value field for a length, an angle or a count makes room for when it shows; fewer keep more of the sketch in view. A longer value or expression still widens the field while you type, and it shrinks back when the text gets shorter. A change applies from the next tool you start; the Text tool's field and the dimension editor keep their widths. **Show viewport size**: on or off (off by default; on, the 2D sketch editor shows the width and height the view spans; see [Sketch mode](sketches.md#sketch-mode)). **Trim trailing zeros from sketch lengths**, **Sketch angle decimal places** (0 to 12, 4 by default) and **Trim trailing zeros from sketch angles**: what new designs start with (off, 4, off by default; see [Sketch decimals for new designs](browser-timeline-and-parameters.md#sketch-decimals-for-new-designs)). **Show sketch points**: on or off (off by default; on, every sketch draws its end, center and sketch points, the edited one, the finished ones shown and 3D sketches, and the Sketch Palette's *Show points* starts checked; see [Sketch mode](sketches.md#sketch-mode)). **Show center points**: on or off (on by default; off, while *Show points* is off a circle's, arc's or ellipse's center point is not drawn either, and you can still point at it, snap to it, drag it and select it; see [Sketch mode](sketches.md#sketch-mode)). **Show Autoselect after sketching**: on or off (on by default; off, the selection card leaves out Autoselect's groups of a finished sketch's areas; see [Selection](the-window.md#selection)). **Add constraints while drawing**: on or off (on by default; off, the drawing tools' snaps and inferences place points without adding constraints, and a snap to the origin gives a free point; see [Snaps and auto constraints](sketches.md#snaps-and-auto-constraints)). **Project body references as construction**: on or off (off by default; on, the curves MitCad projects from a body by itself, for a drawing tool's snap, Point, a paste or drag, Sketch Dimension or a constraint, are construction geometry that bounds no profile; Project keeps its own Geometry Type; the same setting as the Sketch Palette's *Project Body References as Construction*; see [Sketch mode](sketches.md#sketch-mode)). **Dark value fields on a dark view**: on or off (off by default; on, the value fields a sketch shows over the view while you draw or edit a dimension, with their name labels, the fx and step arrows and the R/Ø switch, are dark with light text while the view's background is dark (a dark **Environment** on the 3D View page, or Follow System with a dark theme); on a light background they stay light). **Sketch pen pointer** and **Sketch precision cross**: on or off (off by default): a pen as the pointer while you sketch, and a slim cross while a sketch tool is active (see [Sketch mode](sketches.md#sketch-mode)) | [Dimensions](sketches.md#dimensions), [Selection in sketch mode](sketches.md#selection-in-sketch-mode) |
+| **Assembly** | **When the picks are in another component than the active one**: Ask (the default), Use the component that holds both, or Keep the active component. **Component activation action**: None (the default), Collapse previous, collapse target, Collapse previous, expand target, Collapse target, or Expand target (see [Browser](browser-timeline-and-parameters.md#browser)). **Start Edit in Place from a linked component's row**: on or off (off by default; on, a linked component's Browser row has an Edit in Place button, and a double-click on the row in an Assembly design starts Edit in Place; see [Components and assemblies](components-and-assemblies.md#components-and-assemblies)). **Warn when no component is grounded**: off by default; on, a design that places components with none of them grounded shows a warning in the message band when it opens (see [Components](components-and-assemblies.md#components)). **Warn after dragging a component** (off by default): a drag in the view that moved components shows how far they moved, with Undo, Reset Pose or Put Back (see [Dragging components](components-and-assemblies.md#dragging-components)). **Name new joints after their type** and under it **Rename a joint when its type changes**; **Name new motion links after their type** and under it **Rename a motion link when its type changes**: off by default; on, a new joint is named Revolute1 rather than Joint1 and a new motion link Gears1 rather than MotionLink1, and with the second on too a changed Type renames it while its name is automatic; the second is available only while the first is checked (see [Joints and constraints](components-and-assemblies.md#joints-and-constraints), [Motion links](components-and-assemblies.md#motion-links)) | [Joints and constraints](components-and-assemblies.md#joints-and-constraints), [Browser](browser-timeline-and-parameters.md#browser) |
+| **Drawings** | **Classic drafting selection** (off by default). **Preview drawing views while placing** (on by default; off, a new drawing view, Plot to Sheet and Model Space View show only a quick box or frame while you place them). **Always show corners in drawings** and **Corner dot size**. **Model space background**, **Sheet paper** and **Around the sheet** | [2D drafting: the Model tab](outputs.md#2d-drafting-the-model-tab), [2D drafting: selecting and grips](outputs.md#2d-drafting-selecting-and-grips) |
 | **3D Print** | The slicer | [3D printing](outputs.md#3d-printing) |
-| **Diagnostics** | **Write a debug log** | [Debug log](#debug-log) |
+| **Extrude** | **Extrude starts with**: Operation from the bodies it touches (the default) or New Body. **Use drop-down lists for Extrude options**. A note on the page says that **Default distance**, which Extrude, Chamfer and Offset start with, is on the Design page | [Extrude](create-features.md#extrude), [Default distance](browser-timeline-and-parameters.md#default-distance) |
+| **Selection card** | **Selection card** › **Lines**: the lines the card shows: Component, Body, Area, Volume, Mass, Material and Totals | [Inspect](modify-features.md#inspect-measure-annotations-and-section-analysis) |
+| **Files and Saving** | Autosave: **Save recovery data every** 1 to 60 minutes (on or off), the **Recovery folder** with Open Folder. **Lock designs outside projects while editing** (on by default; see [Edit locks](files-and-projects.md#edit-locks)). **Save of a new design**: Ask (the default), On this computer or To a project. **Quick Snapshot format**: PNG (the default) or JPEG. **Idle after**: 1 to 120 minutes (10 by default) without a key, click or command, after which a design's Active time in Design Properties stops until you work again (see [Components](components-and-assemblies.md#components)); the edit lock of a project has an idle time of its own | [Saving and recovery](files-and-projects.md#saving-and-recovery), [Edit locks](files-and-projects.md#edit-locks), [Inspect](modify-features.md#inspect-measure-annotations-and-section-analysis) |
+| **Git** | The git program, the default author, the defaults of projects, live updates, the broker, **Known brokers** | [Sharing a project](files-and-projects.md#sharing-a-project), [Live updates](files-and-projects.md#live-updates) |
+| **Cache** | The cache of computed results: on or off, the size, the folder, **Clear**, the memory limit | [Cache of computed results](#cache-of-computed-results) |
 | **Textures** | The *Local Folders* of the texture sources. *Allow texture sources on the internet* | [Textures](appearances-and-rendering.md#textures) |
+| **Fonts** | The folders of font files that the font chooser of Edit Text and V-Carve lists | [Text, fonts and QR codes](sketches.md#text-fonts-and-qr-codes) |
+| **Suppliers** | Your region, and the shops the supplier filters start with | [Your region and shops](libraries.md#your-region-and-shops) |
+| **Navigation** | The mouse scheme for orbit, pan and zoom | [View and navigation](the-window.md#view-and-navigation) |
+| **MitCad Cloud** | MitCad Cloud on or off, your account and the terms (only when MitCad Cloud is available) | [MitCad Cloud projects](files-and-projects.md#mitcad-cloud-projects) |
+| **Sync** | This computer's settings synced through a profile in MitCad Cloud (only when MitCad Cloud is available) | [Settings sync](#settings-sync) |
+| **Links** | **Open MitCad Cloud links**, **Ask before opening a MitCad Cloud link**, **Make This MitCad Open Links** (only when MitCad Cloud is available) | [Preferences](#preferences), [MitCad Cloud projects](files-and-projects.md#mitcad-cloud-projects) |
 | **AI Assistants** | Connect AI Assistant…, and the folders that an AI assistant connected through MCP can save to and open from | [mcp.md](../mcp.md) |
-| **Fonts** | The folders of font files that the font chooser of Edit Text lists | [Text, fonts and QR codes](sketches.md#text-fonts-and-qr-codes) |
-| **Sketch** | **Scale the sketch to its first dimension**: on or off. **Click adds to the selection in sketches**: on or off (off by default). **Keep the selection after a constraint**: on or off (on by default; the same setting as the Sketch Palette's *Keep selection*; see [Constraints](sketches.md#constraints)). **Esc leaves an unchanged sketch**: on or off (off by default; see Finish Sketch in [Shortcuts](commands-and-shortcuts.md#shortcuts)). **Show profiles when a sketch opens**: on or off (on by default; see [Sketch mode](sketches.md#sketch-mode)). **Profile fill** and **Opacity**: the color (the usual light blue until you choose one) and the opacity, 0 to 60 % (40 % by default; 0 % shows the outlines only), that every sketch's regions are shaded with, the sketch you edit and the finished sketches shown in the design; *Show profiles* turns the shading of the sketch you edit on or off (see [Sketch mode](sketches.md#sketch-mode)). **Project the face's edges into a sketch on a face**: on or off (on by default; see [Sketch mode](sketches.md#sketch-mode)). **Hide planes while sketching**: on or off (on by default; on, a 2D sketch hides the origin planes and construction planes while you edit it, and its axes and points stay; see [Sketch mode](sketches.md#sketch-mode)). **Hide a sketch when a feature uses it**: None, All features (the default) or Non-construction features (None: a sketch stays shown when a feature such as Extrude starts to use it, until you hide it with its eye; Non-construction features: it stays shown while only construction features such as Helix Curve or Plane Along Path use it; see [Browser](browser-timeline-and-parameters.md#browser)). **Hide construction geometry of finished sketches**: on or off (off by default; on, the sketches shown that you do not edit leave their construction curves out of the view, and a command whose input takes sketch curves shows them until it ends; see [Sketch mode](sketches.md#sketch-mode)). **Look at the sketch plane when a sketch opens**: on or off (on by default; off, a 2D sketch you create or edit opens in the view you had, unless its plane is seen almost edge-on; see [Sketch mode](sketches.md#sketch-mode)). **Apply Fit on sketch edit**: on or off (off by default; on, Edit Sketch frames the sketch as Fit does; see [Sketch mode](sketches.md#sketch-mode)). **Fit zoom**: 25 to 400 % (100 % by default: the Fit view; enabled while Apply Fit on sketch edit is on). **Circle and arc dimensions**: Auto (the default: a diameter for a circle, a radius for an arc), Radius or Diameter (see [Dimensions](sketches.md#dimensions)). **Pause alignment hints with**: *Alt or Shift* (the default), *Alt*, or *Shift*: the key that pauses Line extensions and Point alignment while a drawing tool runs; with one key chosen, the other key's Pointer move gestures move the view while a 2D sketch tool runs (see [Snaps and auto constraints](sketches.md#snaps-and-auto-constraints)). **Snap to alignment guides**: on or off (on by default; off, Point alignment's guides are shown but the cursor does not snap to them and they add no constraint; see [Snaps and auto constraints](sketches.md#snaps-and-auto-constraints)). **Custom style for fully constrained curves**: on or off (off by default: the automatic look). **Constrained curve color** and **Constrained line width** (Thin, Normal or Thick; Normal and a green by default): the look of fully constrained curves while the custom style is on, kept while it is off (see [Sketch mode](sketches.md#sketch-mode)). **Construction curve color**: the color of free construction curves (the orange by default; see [Sketch mode](sketches.md#sketch-mode)). **Projected line width**: Thin (the default, as wide as the other curves), Normal or Thick: how wide projected curves are drawn (see [Sketch mode](sketches.md#sketch-mode)). **Fade bodies**: 10 to 95 % (90 % by default): how see-through Fade Bodies of a sketch's context menu makes the bodies ([Sketch mode](sketches.md#sketch-mode)). **Value field width**: 6 characters up to the width the value fields have by default (the default, as many digits as that width holds with your font): how many characters a drawing tool's value field for a length, an angle or a count makes room for when it shows; fewer keep more of the sketch in view. A longer value or expression still widens the field while you type, and it shrinks back when the text gets shorter. A change applies from the next tool you start; the Text tool's field and the dimension editor keep their widths. **Show viewport size**: on or off (off by default; on, the 2D sketch editor shows the width and height the view spans; see [Sketch mode](sketches.md#sketch-mode)). **Trim trailing zeros from sketch lengths**, **Sketch angle decimal places** (0 to 12, 4 by default) and **Trim trailing zeros from sketch angles**: what new designs start with (off, 4, off by default; see [Sketch decimals for new designs](browser-timeline-and-parameters.md#sketch-decimals-for-new-designs)). **Show sketch points**: on or off (off by default; on, every sketch draws its end, center and sketch points, the edited one, the finished ones shown and 3D sketches, and the Sketch Palette's *Show points* starts checked; see [Sketch mode](sketches.md#sketch-mode)). **Show center points**: on or off (on by default; off, while *Show points* is off a circle's, arc's or ellipse's center point is not drawn either, and you can still point at it, snap to it, drag it and select it; see [Sketch mode](sketches.md#sketch-mode)). **Show Autoselect after sketching**: on or off (on by default; off, the selection card leaves out Autoselect's groups of a finished sketch's areas; see [Selection](the-window.md#selection)). **Add constraints while drawing**: on or off (on by default; off, the drawing tools' snaps and inferences place points without adding constraints, and a snap to the origin gives a free point; see [Snaps and auto constraints](sketches.md#snaps-and-auto-constraints)). **Dark value fields on a dark view**: on or off (off by default; on, the value fields a sketch shows over the view while you draw or edit a dimension, with their name labels, the fx and step arrows and the R/Ø switch, are dark with light text while the view's background is dark (a dark **Environment** on the Display page, or Follow System with a dark theme); on a light background they stay light) | [Dimensions](sketches.md#dimensions), [Selection in sketch mode](sketches.md#selection-in-sketch-mode) |
-| **Assembly** | **When the picks are in another component than the active one**: Ask (the default), Use the component that holds both, or Keep the active component. **Component activation action**: None (the default), Collapse previous, collapse target, Collapse previous, expand target, Collapse target, or Expand target (see [Browser](browser-timeline-and-parameters.md#browser)). **Start Edit in Place from a linked component's row**: on or off (off by default; on, a linked component's Browser row has an Edit in Place button, and a double-click on the row in an Assembly design starts Edit in Place; see [Components and assemblies](components-and-assemblies.md#components-and-assemblies)). **Name new joints after their type** and under it **Rename a joint when its type changes**; **Name new motion links after their type** and under it **Rename a motion link when its type changes**: off by default; on, a new joint is named Revolute1 rather than Joint1 and a new motion link Gears1 rather than MotionLink1, and with the second on too a changed Type renames it while its name is automatic; the second is available only while the first is checked (see [Joints and constraints](components-and-assemblies.md#joints-and-constraints), [Motion links](components-and-assemblies.md#motion-links)) | [Joints and constraints](components-and-assemblies.md#joints-and-constraints), [Browser](browser-timeline-and-parameters.md#browser) |
+| **Updates** | The automatic check for updates: on or off. Pre-releases: offered or not. **Check for Updates…**: a check now, its result on the page | [Updates](#updates) |
+| **Diagnostics** | **Write a debug log** | [Debug log](#debug-log) |
 
 **Taking your settings to another computer.** **Export Settings…**, beside
 Restore Defaults, saves your settings to a `.mitcad-settings` file. Choose
 the groups to save: Preferences, Navigation and 3D mouse, Keyboard
 shortcuts, the pins of the navigation bar, the toolbar and the quick-access
-group, the toolbar's and panels' layout, and the library sources. Recent
+group, the toolbar's and panels' layout, the library sources, and My
+Library's symbols and thread sizes. Recent
 files and the folders and programs of this computer are left out unless
 you check them. The file is plain text and the same on every platform.
 On the other computer, **Import Settings…** reads the file and shows what
@@ -151,7 +186,9 @@ replace that computer's settings of the same groups; the others stay. A
 folder or program of the file that the computer does not have is listed,
 skipped and not written. The settings apply at once; the language, the
 sizes, the font and the layout take effect when MitCad starts again. A
-file from a newer MitCad is refused: update MitCad first.
+file from a newer MitCad is refused: update MitCad first. My Library is
+not replaced: the file's symbols and thread sizes are added to that
+computer's, in place of the same ones there, and its others stay.
 
 The toolbar's and panels' layout group carries the left column's split,
 the widths of the Command, Browser, inspector, Projects and drawings
@@ -170,7 +207,7 @@ are. A file from an earlier MitCad, without the Docked panels or the
 Projects choice, leaves those of the other computer as they are.
 
 
-**Layout.** The **Layout** setting of the Display page selects how the
+**Layout.** The **Layout** setting of the Appearance page selects how the
 window is arranged. **Docked** puts the panels in docks around the 3D
 view. **Floating** puts the panels as cards over a full-window 3D view.
 Floating is the default. On Windows and Linux nothing stays above the
@@ -187,17 +224,17 @@ about it. Cancel keeps MitCad open. **Later** keeps the selection for
 the next start. `--chrome=docked|floating` on the command line replaces
 the setting for one run.
 
-**Components on the Display page.** The Display page also has **Ghost
-inactive components**, **Pick the active component first** and
-**Highlight the active component in the Browser** (off by default). Each
-of them can be set to off. Refer to [Components](components-and-assemblies.md#components) and
+**Components in Preferences.** The Browser and Timeline page has **Ghost
+inactive components** and **Highlight the active component in the
+Browser** (off by default), and the Design page has **Pick the active
+component first**. Each of them can be set to off. Refer to [Components](components-and-assemblies.md#components) and
 [Browser](browser-timeline-and-parameters.md#browser).
 
-**Navigation bar on the Display page.** **Show the navigation bar** is on
+**Navigation bar on the 3D View page.** **Show the navigation bar** is on
 by default. Clear it to hide the bar at the bottom of the view. Refer to
 [View and navigation](the-window.md#view-and-navigation).
 
-**Orientation cube on the Display page.** **Show the orientation cube**
+**Orientation cube on the 3D View page.** **Show the orientation cube**
 is on by default. Clear it to hide the cube with its house, arrows,
 **Pan** and **Zoom** buttons and handle in every window; Home, the keys 1
 to 7, View › Standard Views and a 3D mouse still turn the view. Refer to
@@ -236,8 +273,8 @@ source, MitCad asks. If you answer No, MitCad asks for nothing from the
 internet. *Allow texture sources on the internet* on the Textures page
 changes the answer later. Refer to [Textures](appearances-and-rendering.md#textures).
 
-**Fonts.** The font chooser of Edit Text lists the bundled Droid Sans
-and the installed fonts. Then it lists the font files of the **Font
+**Fonts.** The font chooser of Edit Text, V-Carve and Trace lists the bundled Droid Sans
+and Relief SingleLine CAD (single lines, for engraving) and the installed fonts. Then it lists the font files of the **Font
 folders** of **Preferences › Fonts** and their subfolders (**Add…**
 chooses a folder, **Remove** takes the selected ones off the list). Each
 font has a preview in the theme's text color. **File…** beside the chooser selects any font file
@@ -256,6 +293,70 @@ the open design to these folders and open designs from them. There are
 none until you add one: **Add…** chooses a folder, **Remove** takes the
 selected ones off the list (the files stay). Connect in Connect AI
 Assistant adds its folder too. Refer to [mcp.md](../mcp.md).
+
+### Settings sync
+
+**Preferences › Sync** keeps the settings of your computers the same
+through a profile in MitCad Cloud. It needs a MitCad Cloud account.
+
+Sync is off until you turn it on, on each computer. Signing in does not
+turn it on: until then MitCad sends none of your settings and changes none
+of them.
+
+To turn it on, check **Sync this computer's settings** and choose one:
+
+- **Upload this computer's settings as a new profile**: give the profile a
+  name, for example *Desktop*.
+- **Use an existing profile on this computer**: MitCad first shows each
+  setting that would change, with its value now and in the profile. **Keep
+  This Computer's Settings** changes nothing.
+
+Then click **Turn on Sync…**. Checking the box alone does not turn sync on.
+If you click **OK** before **Turn on Sync…**, MitCad asks whether to turn
+sync on or leave it off.
+
+From then on, a setting that you change here shows on your other computers
+that follow the same profile, usually within seconds. A computer that
+follows another profile keeps its own settings. If you change the same
+setting on two computers at the same time, the change saved last stays.
+While Preferences is open, changes from other computers wait until you
+close it. A setting that you change there keeps your value, and the others
+take the profile's. A few settings, such as the language, take effect when MitCad
+starts again, and the status bar says so.
+
+On the page you can also:
+
+- rename **This computer**
+- choose another profile under **Follows the profile**; MitCad shows what
+  changes first
+- make, rename, duplicate and delete profiles (**New Profile…**, **Manage
+  Profiles**), or open them in your browser with **Manage on the Web**
+- choose what the profile holds, for example **Units and defaults** or
+  **Keyboard shortcuts**. **Panel layout, without window positions** is off
+  at first
+- keep the keyboard shortcuts that you change here for this operating
+  system only
+- see when the settings were last synced, and sync them with **Sync Now**
+
+If you make this computer follow another profile on the web, its settings
+change here at once. **Undo** on the page goes back.
+
+**What never leaves the computer:** window sizes and places, recent files,
+folders and programs, the render device, caches, usage counts, and every
+key, password and AI service address. A component library in a folder of
+your computer, or one whose address holds a password or token, stays too.
+
+**Organization profiles.** An organization can share a profile. Follow it
+directly, copy it to your own profiles (**Manage Profiles › Copy to My
+Profiles…**), or choose it under **Based on**: its settings then apply
+where your profile has none. The organization can lock settings. A locked
+setting is grayed on its page in Preferences, which says who set it, and
+it goes back if you change it another way.
+
+Clear **Sync this computer's settings** to turn sync off here. Your
+settings stay as they are, and the profile stays in MitCad Cloud. When you
+sign out, sync pauses. It goes on when you sign in again with the same
+account.
 
 ### Light sources
 
@@ -279,7 +380,7 @@ degrees of a turn but keeps its color, so its edges and small steps on it
 stay visible, in the light and the dark theme. This shine is the modeling
 view's only: the appearances saved in the design and the rendered view
 keep their own. To change the lights,
-open the **Light sources** section at the end of the Display page of
+open the **Light sources** section of the 3D View page of
 Preferences (or search for *light*). Each of the three lights has a check
 box that turns it on or off, a **Horizontal Angle** (0° is from where you
 look, positive from the right, 180° from behind the model), a **Vertical
@@ -288,7 +389,7 @@ Angle** (0° level with your eye, positive from above), a **Color** and an
 **Preview** under them shows a sphere and a box lit as you set the lights,
 and the view takes each change at once. In the Preferences dialog OK
 keeps the change and Cancel puts the lights back; the Settings window
-keeps each change as you make it. **Restore Defaults** of the Display page
+keeps each change as you make it. **Restore Defaults** of the 3D View page
 brings back the lights above.
 
 The lights are yours, not the design's: they apply to every design and
@@ -302,7 +403,7 @@ Image (lit by **Render Environment**), drawings or printing.
 
 ### Language
 
-The **Language** setting of the General page selects the language of
+The **Language** setting of the General page (**Language** section) selects the language of
 MitCad's menus, toolbar, panels and dialogs: **Automatic**, **English**,
 or a language MitCad has, listed by its own name. **Deutsch** is German,
 **Français** is French, **Italiano** is Italian, **Polski** is Polish,
@@ -325,6 +426,7 @@ or a language MitCad has, listed by its own name. **Deutsch** is German,
 **Dansk** is Danish,
 **Eesti** is Estonian,
 **Türkçe** is Turkish,
+**Tiếng Việt** is Vietnamese,
 **Suomi** is Finnish, **Español** is Spanish,
 **Português (Brasil)** is Brazilian Portuguese, **日本語** is Japanese,
 **Українська** is Ukrainian and
@@ -347,8 +449,8 @@ Use `--language en`, `--language bg`, `--language cs`, `--language da`, `--langu
 `--language el`, `--language es`, `--language et`, `--language fi`, `--language fr`,
 `--language ga`, `--language hr`, `--language hu`, `--language it`, `--language ja`,
 `--language ko`, `--language lt`, `--language lv`, `--language mt`, `--language nl`,
-`--language pl`, `--language pt_BR`, `--language sk`, `--language sl`, `--language sv` or `--language tr`
-to select a language for one run.
+`--language pl`, `--language pt_BR`, `--language sk`, `--language sl`, `--language sv`, `--language tr`
+or `--language vi` to select a language for one run.
 
 ### Cache of computed results
 
@@ -522,6 +624,59 @@ identifies the user or the machine:
 MitCad uses HTTPS only. It obeys a redirect only from HTTPS to HTTPS,
 at most five. GitHub's downloads redirect to its CDN. More:
 [updates.md](../updates.md).
+
+### Trial versions
+
+A trial version is a MitCad with work that is not released yet, for the
+people who agreed to try it. You get it as a member of a trial channel in
+MitCad Cloud. It installs beside your released MitCad, and you can use
+both. Its windows are titled **MitCad Trial** with the channel's name, for
+example `MitCad Trial — simulation`, and **Help › About MitCad** shows the
+channel and the version.
+
+- **Preferences.** The trial starts with a copy of your preferences. What
+  you change later in one of the two does not change the other. You sign
+  in to MitCad Cloud in the trial separately.
+- **Files and links.** Your `.mitcad` files and MitCad Cloud links go on
+  opening in the released MitCad. Open a design in the trial with
+  **File › Open**.
+- **Designs.** The first time the trial saves over a design it did not
+  make, it keeps the design as it was beside it, for example
+  `bracket (before trial).mitcad`, and says so. A released MitCad may not be
+  able to open a design saved by a trial that uses new features; it then
+  says that the design is from a trial. Go back to the copy in that case.
+- **Feedback.** Reports you send from the trial say which trial they are
+  from.
+
+**Updates.** The trial gets its newer versions from its channel. It asks
+once a day, or when you click **Help › Check for Updates…**, and installs
+nothing without asking. For this you have to be signed in to MitCad Cloud
+with your account, and the account has to be a member of the channel. The
+notice says when something is in the way: you are not signed in, you are
+no longer a member, the channel is closed, or the trial terms wait for
+you to accept them. It also says when the version you run has been
+withdrawn, with the reason. That version goes on working, but do not rely
+on it for designs you need.
+
+When a release newer than your trial comes out, the notice says so and
+opens the release's page. The release is installed beside the trial.
+
+Some versions of a channel are **untested**: they were made without
+running MitCad's tests. MitCad asks once whether you want those. Your
+trial versions in MitCad Cloud turn them off again.
+
+**What is sent.** Unlike the released MitCad's check, a trial's check is
+made with your account: MitCad Cloud sees who asks, for which channel, on
+which system and with which version.
+
+**Linux.** A trial needs a system about as new as the one it was made on.
+If it does not start on an older one, use the released MitCad there.
+
+**Windows.** Install the trial just for yourself. A trial that was
+installed for all users does not update itself.
+
+To remove a trial, uninstall **MitCad Trial** with the channel's name
+(Windows) or delete its AppImage (Linux). Your designs and the released MitCad stay.
 
 ### Feedback and error reports
 

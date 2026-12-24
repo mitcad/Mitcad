@@ -12,7 +12,9 @@
 # (mitcad#4576, GitHub mitcad/Mitcad#1580), through the real UI on a design
 # that mitcad-cli makes (tools/ui-scripts/timeline-slow-rename.json:
 # Sketch1, Extrude1, Plane1):
-#   - The strip in the Floating and the Docked layout (the shared input
+# In the Floating layout (the Docked one:
+# tools/ui-timeline-slow-rename-docked-test.sh, twice a day, mitcad#6063):
+#   - The strip (the shared input
 #     script tools/ui-scripts/timeline-slow-rename.mitcad-ui): a first
 #     click selects and opens no editor; a second click on the selected
 #     feature after the double-click interval opens the strip's editor,
@@ -25,13 +27,18 @@
 #     as a person's click does); with Fillet's panel open the slow second
 #     click is refused as the menu's Rename, once in the band, and opens
 #     no editor (mitcad#5426).
-#   - The History list in both layouts (timeline-slow-rename-list.mitcad-ui,
+#   - The History list (timeline-slow-rename-list.mitcad-ui,
 #     the History list chosen in the settings): the same in the rows, the
 #     editor in the row; a click on the selected row's eye renames nothing.
 #   - The Timeline in its own window (View › Panels › Timeline in Separate
-#     Window) in both layouts, with real pointer input: the slow second
+#     Window), with real pointer input: the slow second
 #     click opens the editor there and Enter renames; a click on another
 #     feature right after a second click cancels it.
+# The double-click interval is the test's (MITCAD_TEST_DOUBLE_CLICK_MS,
+# mitcad#6063): short in the shared scripts, whose driver sends a
+# double-click as one, so that a wait longer than it is short too; long with
+# the real pointer, where the second and the next click must both reach the
+# application within it, however loaded the machine.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-timeline-slow-rename-test.sh
@@ -39,11 +46,23 @@ set -uo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
+
+# The layout this run checks: Floating, the default one. The Docked pass is
+# a test of its own, tools/ui-timeline-slow-rename-docked-test.sh, which
+# runs this script with docked, twice a day (mitcad#6063).
+UI_LAYOUT_PASS=${UI_LAYOUT_PASS:-floating}
+# The double-click interval of the shared scripts and of the real pointer's
+# part (milliseconds), and there a pause longer than it (seconds).
+SCRIPT_INTERVAL=200
+POINTER_INTERVAL=1200
+POINTER_PAUSE=1.5
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
 work=$(mktemp -d "$root/build/ui-timeline-slow-rename.XXXXXX")
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
-export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=100
+# The driver's own tick (mitcad#5994): the "longer than a double-click"
+# windows are the scripts' sleeps, three of the interval, not the tick.
+export MITCAD_TEST_WORK=$work
 design=$work/slow-rename.mitcad
 "$cli" run "$here/ui-scripts/timeline-slow-rename.json" --save "$design" > "$work/cli.log" 2>&1 ||
   { cat "$work/cli.log"; ui_fail "mitcad-cli: the design"; exit 1; }
@@ -68,6 +87,7 @@ run_script() {
   local name=$1 layout=$2 edits
   echo "=== $name, $layout"
   export MITCAD_TEST_INPUT=$here/ui-scripts/$name.mitcad-ui
+  export MITCAD_TEST_DOUBLE_CLICK_MS=$SCRIPT_INTERVAL
   ui_start_app --ui=qt --no-mcp --no-native-dialogs "--chrome=$layout" --open "$design"
   for _ in $(seq 1 900); do
     kill -0 "$UI_RUNNER" 2> /dev/null || break
@@ -79,6 +99,7 @@ run_script() {
   unset MITCAD_TEST_INPUT
   ui_expect_log 'TestDriver: done' "$name, $layout: the script ran to its end"
   # (ui_expect_log matches a fixed text, not a pattern.)
+  ui_expect_log "Double-click interval: $SCRIPT_INTERVAL ms" "$name, $layout: the scripts' double-click interval"
   ui_expect_log 'Renamed Extrude1 to Block' "$name, $layout: the slow second click renamed Extrude1"
   ui_expect_log 'Renamed Sketch1 to Profile' "$name, $layout: F2 and Enter renamed Sketch1 (mitcad#4695)"
   edits=$(count '^Editing F2 with Extrude')
@@ -124,7 +145,9 @@ window_run() {
   local layout=$1 at sketch plane
   echo "=== The Timeline in its own window, $layout"
   presentation strip
+  export MITCAD_TEST_DOUBLE_CLICK_MS=$POINTER_INTERVAL
   ui_start_app --ui=qt --no-mcp --no-native-dialogs "--chrome=$layout" --open "$design"
+  ui_expect_log "Double-click interval: $POINTER_INTERVAL ms" "$layout: the pointer's double-click interval"
   ui_mark
   WINDOW_MARK=$UI_MARK
   ui_step "Timeline in Separate Window (search)" ui_command "Timeline in Separate Window"
@@ -135,7 +158,7 @@ window_run() {
   ui_mark
   xdotool mousemove $at click 1
   ui_sync
-  sleep 1 # longer than a double-click
+  sleep "$POINTER_PAUSE" # longer than a double-click
   ui_sync
   grep -q '^Renaming ' < <(tail -n +$((UI_MARK + 1)) "$UI_LOG") && ui_fail "$layout: the first click opened an editor"
   echo "ok   $layout: the first click selects, no editor"
@@ -152,10 +175,10 @@ window_run() {
   plane=$(window_at Plane1) || ui_failed_within "$plane"
   xdotool mousemove $sketch click 1
   ui_sync
-  sleep 1
+  sleep "$POINTER_PAUSE"
   ui_mark
   xdotool mousemove $sketch click 1 mousemove $plane click 1
-  sleep 1
+  sleep "$POINTER_PAUSE"
   ui_sync
   ui_expect_new "Timeline slow click on Sketch1 cancelled" "$layout: the click on Plane1 cancels Sketch1's rename"
   grep -q '^Renaming ' < <(tail -n +$((UI_MARK + 1)) "$UI_LOG") &&
@@ -165,13 +188,8 @@ window_run() {
 }
 
 presentation strip
-run_script timeline-slow-rename floating
-presentation strip
-run_script timeline-slow-rename docked
+run_script timeline-slow-rename "$UI_LAYOUT_PASS"
 presentation list
-run_script timeline-slow-rename-list floating
-presentation list
-run_script timeline-slow-rename-list docked
-window_run floating
-window_run docked
+run_script timeline-slow-rename-list "$UI_LAYOUT_PASS"
+window_run "$UI_LAYOUT_PASS"
 ui_finish 'UI timeline slow second click rename'

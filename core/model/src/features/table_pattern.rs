@@ -691,6 +691,11 @@ fn adopt<K: Kernel>(ctx: &mut EvalContext<'_, K>, reads: Vec<Read>) {
         ctx.reads.push(match read {
             Read::Param(id, _) => Read::Param(id, env.params.read_bits(id)),
             Read::Sketch(uid, _) => Read::Sketch(uid, env.sketches.get(&uid).map(|s| s.version)),
+            // Regions of the row's sketch (mitcad#6080): the design's whole.
+            Read::Profiles(read) => {
+                let version = env.sketches.get(&read.sketch).map(|s| s.version);
+                Read::Sketch(read.sketch, version)
+            }
             read => read,
         });
     }

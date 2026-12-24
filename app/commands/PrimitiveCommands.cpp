@@ -6,11 +6,15 @@
 // PlaceInputs.hpp): on an axis, at a point, or on a face or a plane at
 // distances from two of its edges; a box also turns about its axis.
 #include <cmath>
+#include <exception>
 #include <initializer_list>
+#include <optional>
 
 #include <QCoreApplication>
 #include <QJsonArray>
 
+#include "../browser/DocumentHost.hpp"
+#include "../framework/CommandSession.hpp"
 #include "CommandFactories.hpp"
 #include "CommandSupport.hpp"
 #include "PlaceInputs.hpp"
@@ -286,6 +290,11 @@ CommandDef newComponentCommand(const CommandContext& context) {
   const auto fromBodies = [](const CommandState& s) {
     return s.choice(QStringLiteral("type")) == QStringLiteral("bodies");
   };
+  // An empty component in a design file of its own, inserted linked
+  // (mitcad#6002).
+  const auto ownFile = [fromBodies](const CommandState& s) {
+    return !fromBodies(s) && s.checked(QStringLiteral("own_file"));
+  };
   def.inputs = {
       choiceInput(QStringLiteral("type"), QObject::tr("Type"),
                   {{QStringLiteral("empty"), QStringLiteral("Empty Component")},
@@ -295,14 +304,49 @@ CommandDef newComponentCommand(const CommandContext& context) {
       textInput(QStringLiteral("name"), QObject::tr("Name"))
           .withTooltip(QObject::tr("Empty: Component1, Component2, …"))
           .withVisible([fromBodies](const CommandState& s) { return !fromBodies(s); }),
+      checkInput(QStringLiteral("own_file"), QObject::tr("In Its Own File"))
+          .withTooltip(QObject::tr("Writes the new component as a Component design file and inserts it linked"))
+          .withVisible([fromBodies](const CommandState& s) { return !fromBodies(s); }),
       checkInput(QStringLiteral("activate"), QObject::tr("Activate"), true)
           .withTooltip(QObject::tr("New features go into the new component"))
-          .withVisible([fromBodies](const CommandState& s) { return !fromBodies(s); }),
+          .withVisible([fromBodies, ownFile](const CommandState& s) { return !fromBodies(s) && !ownFile(s); }),
+      // In place of Activate while In Its Own File is checked: a linked
+      // component cannot be active, its design is edited in place instead.
+      checkInput(QStringLiteral("edit_in_place"), QObject::tr("Edit in Place"), true)
+          .withTooltip(QObject::tr("Edits the new linked component's design inside this design after OK"))
+          .withVisible(ownFile),
       selectionInput(QStringLiteral("bodies"), QObject::tr("Bodies"), SelectKind::Body, 1, 0)
           .withTooltip(QObject::tr("Each body becomes a component of its own, where it is"))
           .withVisible(fromBodies),
   };
-  def.build = [](const CommandState& state, const CommandContext&) {
+  // In Its Own File starts checked in an Assembly design, cleared in the
+  // other presets and in a custom design (mitcad#6002).
+  def.init = [](CommandState& state, const CommandContext& model) {
+    QString preset;
+    try {
+      preset = model.queryObject({{QStringLiteral("query"), QStringLiteral("components")}})
+                   .value(QStringLiteral("design_preset"))
+                   .toString();
+    } catch (const std::exception&) {
+      // Unknown: the in-design component, as before.
+    }
+    state.setChecked(QStringLiteral("own_file"), preset == QStringLiteral("assembly"));
+  };
+  // With In Its Own File: the main window asks for the file, writes the
+  // empty Component design there and links the new component to it, as
+  // one undo step, then starts Edit in Place when asked (mitcad#6002).
+  def.okBy = [ownFile](const CommandState& state, CommandHost& host) -> std::optional<bool> {
+    if (!ownFile(state)) {
+      return std::nullopt;
+    }
+    auto* document = dynamic_cast<DocumentHost*>(&host);
+    if (document == nullptr) {
+      return false;
+    }
+    return document->newComponentInOwnFile(state.text(QStringLiteral("name")).trimmed(),
+                                           state.checked(QStringLiteral("edit_in_place")));
+  };
+  def.build = [ownFile](const CommandState& state, const CommandContext&) {
     Built result;
     if (state.choice(QStringLiteral("type")) == QStringLiteral("bodies")) {
       result.def = {{QStringLiteral("commands"),
@@ -312,9 +356,14 @@ CommandDef newComponentCommand(const CommandContext& context) {
       return result;
     }
     // A new empty component has the general defaults, everything allowed
-    // (mitcad#421).
+    // (mitcad#421). In its own file (mitcad#6002) it has the Component
+    // preset and is not activated; okBy runs that, this definition only
+    // says what it makes.
     QJsonObject command{{QStringLiteral("cmd"), QStringLiteral("create_component")},
-                        {QStringLiteral("activate"), state.checked(QStringLiteral("activate"))}};
+                        {QStringLiteral("activate"), !ownFile(state) && state.checked(QStringLiteral("activate"))}};
+    if (ownFile(state)) {
+      command.insert(QStringLiteral("policy"), QStringLiteral("part"));
+    }
     const QString name = state.text(QStringLiteral("name")).trimmed();
     if (!name.isEmpty()) {
       command.insert(QStringLiteral("name"), name);

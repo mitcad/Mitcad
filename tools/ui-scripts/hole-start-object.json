@@ -1,0 +1,15 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "Holes of one sketch started on the top faces of two bodies (mitcad#6134, cloud report #2348), the design of tools/ui-hole-start-object-test.sh. All geometry is synthetic. F1: a box 40 x 40 x 20 at the origin (F1.b0), its top face F1:top at z = 20. F2: a box 40 x 40 x 35 from x = 60 (F2.b0), its top face F2:top at z = 35. F3: Sketch1 on XY, under both, with the points p1 (10, 10) and p2 (30, 30) under the first and p3 (70, 10) and p4 (90, 30) under the second."},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [0, 0],
+    "length": 40, "width": 40, "height": 20, "operation": "new_body"}},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [60, 0],
+    "length": 40, "width": 40, "height": 35, "operation": "new_body"}},
+  {"expect": {"bodies": 2, "body": "F1.b0", "volume": 32000, "has_face": "F1:top"}},
+  {"expect": {"body": "F2.b0", "volume": 56000, "has_face": "F2:top"}},
+  {"cmd": "sketch.create", "plane": "xy"},
+  {"cmd": "sketch.add_point", "sketch": "F3", "at": [10, 10]},
+  {"cmd": "sketch.add_point", "sketch": "F3", "at": [30, 30]},
+  {"cmd": "sketch.add_point", "sketch": "F3", "at": [70, 10]},
+  {"cmd": "sketch.add_point", "sketch": "F3", "at": [90, 30]}
+]

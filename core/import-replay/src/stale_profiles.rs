@@ -23,8 +23,23 @@
 //! error stays the note's cause: a profile none of whose curves the sketch
 //! has is said before it, as before (mitcad#379); a profile that lost only
 //! some of its curves leaves the note as it was.
+//!
+//! A profile can also lose its closure with every curve still in the sketch
+//! (mitcad#5112, [`crate::profiles::opened`]): a curve of it was shortened,
+//! or a projected one follows an edge that a later change of the model cut.
+//! The import closes the gap with a line and turns or extrudes that; where
+//! the result is not the file's, the item is broken in the design itself:
+//! the file's result is from before that change and no profile in it gives
+//! that result. The note says so ([`OPENED`]) instead of what the guesses
+//! failed on.
 
 use crate::{halts, symptom};
+
+/// The note of an item whose decoded definition built a result that is not
+/// the file's and whose profile no longer closes (mitcad#5112).
+pub(crate) const OPENED: &str = "the item is broken in the design itself: its profile no \
+     longer closes, because its sketch or the model changed after the item was made, and the \
+     result the file stores is from before that change";
 
 /// The note of an item whose definitions gave no state (`last_error`)
 /// and whose profile names `all` curves, `gone` of which its sketch no

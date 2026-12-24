@@ -1,0 +1,34 @@
+# SPDX-License-Identifier: MIT
+[package]
+name = "mitcad-flow"
+description = "Airflow around bodies (mitcad#6076): a lattice Boltzmann solver on boxes of cells nested around the body, on the CPU or the GPU, with its forces, streamlines and vortices"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lib]
+name = "mitcad_flow"
+
+# Below the model, beside the finite element solver: no OCCT, no kernel, no
+# model types. Bodies come in as closed triangle surfaces.
+[dependencies]
+mitcad-vec3 = { path = "../vec3" }
+mitcad-voxel = { path = "../voxel" }
+# The air by height and temperature, shared by the flow studies
+# (mitcad#6074).
+mitcad-airfoil = { path = "../airfoil" }
+# The GPU backend: compute shaders over Vulkan, Metal and DX12.
+mitcad-gpu = { path = "../gpu", optional = true }
+
+[dev-dependencies]
+# The kernels parsed and validated without a GPU (wgpu's own shader
+# compiler, MIT OR Apache-2.0, already a dependency of wgpu).
+naga = { version = "30.0.2", features = ["wgsl-in"] }
+
+[features]
+# The GPU backend is built by default; without it every solve runs on the
+# CPU.
+default = ["gpu"]
+gpu = ["dep:mitcad-gpu"]

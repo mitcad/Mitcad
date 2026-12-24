@@ -39,6 +39,8 @@ void MainWindow::setUpLibraryTextures() {
   host.makeSource = [](const QString& id) { return makeLibraryTextureSource(id); };
   host.ready = [this] { return m_mode == Mode::Idle && !modelBusy(); };
   m_libraryTextures = new LibraryTextures(std::move(host), this);
+  // The Print Appearance card waits for a height image (mitcad#6169).
+  connect(m_libraryTextures, &LibraryTextures::changed, this, [this] { printAppearanceTexturesChanged(); });
 }
 
 void MainWindow::noteLibraryLooks(const QJsonArray& appearances, const QSet<QString>& used) const {
@@ -52,7 +54,8 @@ QString MainWindow::embedLibraryTexture(const QString& look, const QJsonObject& 
                             {QStringLiteral("appearance"), look},
                             {QStringLiteral("texture"), texture}};
   const QString design = m_mcpDocumentId;
-  if (modelBusy() || m_mode != Mode::Idle) {
+  // Print Appearance has no preview in the model and waits for the set.
+  if (modelBusy() || (m_mode != Mode::Idle && !printAppearanceOpen())) {
     // A job computes the model, or a command panel or a sketch is open
     // (its preview is its own): embedded once that is over, in the same
     // design.

@@ -1366,6 +1366,40 @@ fn hidden_arcs_on_one_circle_are_one_arc() {
     assert_eq!(simplified(&edges, 1.0), edges);
 }
 
+/// The lines near a curve are those near each of its points (mitcad#6056:
+/// the cells about it are looked up once, not again for each point), but
+/// the curve's own.
+#[test]
+fn the_lines_near_a_curve_are_those_near_each_of_its_points() {
+    let mut edges = Vec::new();
+    for k in 0..40 {
+        let y = f64::from(k) * 0.7;
+        edges.push(line([0.0, y], [30.0, y + f64::from(k % 5)]));
+        edges.push(arc([f64::from(k), 10.0], 1.0 + 0.2 * y, 0.0, 4.0));
+    }
+    let snake = (0..60)
+        .map(|k| [f64::from(k) * 0.5, 12.0 + (f64::from(k) * 0.4).sin() * 9.0])
+        .collect();
+    edges.push(polyline(ViewEdgeKind::Sharp, snake));
+    let work: Vec<Option<ViewEdge>> = edges.into_iter().map(Some).collect();
+    let slots: Vec<usize> = (0..work.len()).collect();
+    let grid = grid_of(&work, &slots, 0.5);
+    let mut some = 0;
+    for slot in slots {
+        let curve = &work[slot].as_ref().unwrap().curve;
+        let mut each: Vec<usize> = fine_points(curve, grid.cell / 2.0, 100_000)
+            .into_iter()
+            .flat_map(|p| grid.near(p))
+            .filter(|&other| other != slot)
+            .collect();
+        each.sort_unstable();
+        each.dedup();
+        some += usize::from(!each.is_empty() && each.len() + 1 < work.len());
+        assert_eq!(near_curve(&grid, curve, slot), each, "line {slot}");
+    }
+    assert!(some > 0, "every line near all the others or none");
+}
+
 // --- Coincident polylines and splines, hidden under visible (mitcad#2780) --
 
 /// A spline through `points` (of degree 1: the convention reads its
@@ -2176,7 +2210,7 @@ fn a_threads_crests_and_end_take_its_bodys_pen_and_its_roots_stay_thin() {
     };
     let drawn = with_threads(&projection, &front(), &[shaft_thread()]).edges;
     let styled = crate::compose::LinePens {
-        bodies: vec![(0, Pen::ExtraThick)],
+        bodies: vec![(0, Pen::ExtraThick.into())],
         ..crate::compose::LinePens::default()
     };
     let plain = crate::compose::LinePens::default();
@@ -2255,7 +2289,7 @@ fn a_threads_crest_circle_end_on_takes_its_bodys_pen() {
     };
     let drawn = with_threads(&projection, &right(), &[thread]).edges;
     let styled = crate::compose::LinePens {
-        bodies: vec![(0, Pen::ExtraThick)],
+        bodies: vec![(0, Pen::ExtraThick.into())],
         ..crate::compose::LinePens::default()
     };
     let arcs: Vec<(f64, Pen)> = drawn
@@ -2460,7 +2494,7 @@ fn a_threads_crests_take_the_edges_and_the_bodys_pen_and_its_roots_stay_thin() {
     );
     assert!(misses.is_empty(), "{misses:?}");
     let body = crate::compose::LinePens {
-        bodies: vec![(0, Pen::ExtraThick)],
+        bodies: vec![(0, Pen::ExtraThick.into())],
         ..crate::compose::LinePens::default()
     };
     let lines: Vec<(P2, P2, ViewEdgeKind, Pen)> = drawn
@@ -2520,7 +2554,7 @@ fn a_threads_crests_take_the_edges_and_the_bodys_pen_and_its_roots_stay_thin() {
                 across: [1.0, 0.0],
                 arc: None,
             }),
-            Pen::ExtraThick,
+            Pen::ExtraThick.into(),
         )],
         tolerance: 0.01,
         ..crate::compose::LinePens::default()

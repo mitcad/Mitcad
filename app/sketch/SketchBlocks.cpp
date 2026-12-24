@@ -379,7 +379,7 @@ void SketchController::insertBlock() {
     chosen = blocks.first().toObject();
   } else {
     // The design's blocks, each with a small picture of it.
-    QMenu menu(&m_viewer);
+    QMenu menu(&m_viewer.viewWidget());
     QVector<QAction*> actions;
     for (const QJsonValue& value : blocks) {
       const QJsonObject block = value.toObject();

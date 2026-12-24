@@ -50,6 +50,9 @@ mod files;
 // The designs that do not match a project's design policy (mitcad#4973).
 mod design_policy;
 pub use files::LARGE_FILE;
+// What a project's earlier reads found that still holds (mitcad#6128).
+pub(crate) mod reads;
+pub use reads::{ProjectReads, keep_reads_in};
 
 use std::fmt::Write;
 use std::path::{Path, PathBuf};

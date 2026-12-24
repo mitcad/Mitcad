@@ -74,14 +74,18 @@
 #include <Geom_RectangularTrimmedSurface.hxx>
 #include <Geom_Surface.hxx>
 #include <NCollection_Array1.hxx>
+#include <NCollection_DataMap.hxx>
 #include <Precision.hxx>
 #include <Standard_Failure.hxx>
 #include <TopExp.hxx>
 #include <TopExp_Explorer.hxx>
 #include <TopLoc_Location.hxx>
+#include <TopTools_ShapeMapHasher.hxx>
 #include <TopoDS.hxx>
 #include <TopoDS_Edge.hxx>
+#include <TopoDS_Shape.hxx>
 #include <TopoDS_Vertex.hxx>
+#include <gp.hxx>
 #include <gp_Dir2d.hxx>
 #include <gp_Mat.hxx>
 #include <gp_Pnt2d.hxx>
@@ -558,10 +562,22 @@ public:
            !Precision::IsInfinite(v_.first) && !Precision::IsInfinite(v_.last);
   }
 
+  // Takes `points` points in each piece at most, across the face and along
+  // its boundary (quick_area).
+  void limit_points(int points) { most_points_ = points; }
+
+  // The pieces the surface alone is cut into, both ways together.
+  static std::size_t surface_pieces(const TopoDS_Face& face) {
+    const BRepAdaptor_Surface surface(face, true);
+    return (surface_breaks(surface, true).size() + 1) * (surface_breaks(surface, false).size() + 1);
+  }
+
   // The face's sums of the integrands wanted (the volume's before the
   // divergence theorem's factors, volume_of).
   Pair run() {
     describe(surface_, u_, v_);
+    u_.points = std::min(u_.points, most_points_);
+    v_.points = std::min(v_.points, most_points_);
     u_.breaks = surface_breaks(surface_, true);
     v_.breaks = surface_breaks(surface_, false);
     u_.finish();
@@ -623,6 +639,7 @@ public:
     cost.evaluations = evaluations_;
     cost.across_u = along_u_;
     cost.clamped = clamped_;
+    cost.next_curves = next_curves_;
     return cost;
   }
 
@@ -846,7 +863,7 @@ private:
       }
     }
     const bool curve_angular = angular_curve(type);
-    const int points = std::max({curve_points(curve), u_.points, v_.points});
+    const int points = std::min(std::max({curve_points(curve), u_.points, v_.points}), most_points_);
     const Rule& rule = gauss_rule(points);
     const std::vector<double> spans = curve_breaks(curve);
     std::vector<double> cuts;
@@ -925,16 +942,32 @@ private:
   // Each curve's end is joined to the start of a curve beginning at the same
   // vertex (the nearest, where several do) by a straight segment, where the
   // two lie apart on the surface; on a closed loop the segments add nothing.
+  // (The curves by the vertex they begin at, in their order: looked for
+  // among all of the face's curves, a plate's top round a dense drawing's
+  // regions, 20 121 edges, took 7 s, mitcad#6127.)
   void close_gaps(const std::vector<Piece>& pieces) {
+    NCollection_DataMap<TopoDS_Shape, std::vector<std::size_t>, TopTools_ShapeMapHasher> starts;
+    for (std::size_t j = 0; j < pieces.size(); ++j) {
+      if (pieces[j].from.IsNull()) {
+        continue;
+      }
+      if (std::vector<std::size_t>* at = starts.ChangeSeek(pieces[j].from)) {
+        at->push_back(j);
+      } else {
+        starts.Bind(pieces[j].from, std::vector<std::size_t>{j});
+      }
+    }
     std::vector<bool> taken(pieces.size(), false);
     for (const Piece& piece : pieces) {
-      if (piece.to.IsNull()) {
+      const std::vector<std::size_t>* from_here = piece.to.IsNull() ? nullptr : starts.Seek(piece.to);
+      if (from_here == nullptr) {
         continue;
       }
       std::size_t next = pieces.size();
       double nearest = 0.0;
-      for (std::size_t j = 0; j < pieces.size(); ++j) {
-        if (taken[j] || pieces[j].from.IsNull() || !pieces[j].from.IsSame(piece.to)) {
+      for (const std::size_t j : *from_here) {
+        ++next_curves_;
+        if (taken[j]) {
           continue;
         }
         const double d = piece.end.Distance(pieces[j].start);
@@ -967,10 +1000,12 @@ private:
   Direction u_;
   Direction v_;
   bool along_u_ = true;
+  int most_points_ = kMaxPoints;
   std::vector<Query> queries_;
   std::size_t curves_ = 0;
   std::size_t points_ = 0;
   std::size_t clamped_ = 0;
+  std::size_t next_curves_ = 0;
   mutable std::size_t evaluations_ = 0;
 };
 
@@ -1003,6 +1038,23 @@ std::optional<FaceIntegrals> integrate_face_both(const TopoDS_Face& face, const 
   }
   const Sums volume = volume_of(total.volume);
   return FaceIntegrals{FaceProps(at, volume), FaceProps(at, total.surface), FaceProps(at, negated(volume))};
+}
+
+std::optional<double> quick_area(const TopoDS_Face& face) {
+  // Below this many pieces a face's exact integral is quick.
+  constexpr std::size_t kManyPieces = 100;
+  constexpr int kQuickPoints = 3;
+  const GeomAbs_SurfaceType type = BRepAdaptor_Surface(face, false).GetType();
+  if ((type != GeomAbs_BSplineSurface && type != GeomAbs_BezierSurface) ||
+      FaceIntegrator::surface_pieces(face) < kManyPieces) {
+    return std::nullopt;
+  }
+  FaceIntegrator integrator(face, gp::Origin(), false, true);
+  if (!integrator.finite()) {
+    return std::nullopt;
+  }
+  integrator.limit_points(kQuickPoints);
+  return integrator.run().surface.m;
 }
 
 } // namespace mitcad::analysis::detail

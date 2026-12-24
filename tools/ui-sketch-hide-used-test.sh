@@ -23,7 +23,7 @@ root=$(cd "$here/.." && pwd)
 mkdir -p "$root/build"
 work=$(mktemp -d "$root/build/ui-sketch-hide-used.XXXXXX")
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
-export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=100
+export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/sketch-hide-used.mitcad-ui
 ui_start_display
 

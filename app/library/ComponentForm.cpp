@@ -111,6 +111,18 @@ bool followRow(ComponentEdit& edit, const forms::Form& form) {
   return true;
 }
 
+void takeMoves(ComponentEdit& edit, const QJsonObject& answer) {
+  const QJsonArray moves = answer.value(key("moves")).toArray();
+  for (const QJsonValue& value : moves) {
+    const QJsonObject move = value.toObject();
+    const QString option = move.value(key("option")).toString();
+    const auto tried = edit.now.constFind(option);
+    if (tried != edit.now.constEnd() && !isFormula(tried.value())) {
+      edit.now.insert(option, move.value(key("to_expression")));
+    }
+  }
+}
+
 void bind(ComponentEdit& edit, const QString& option, const QString& expression) {
   const QString trimmed = expression.trimmed();
   if (trimmed.isEmpty()) {
@@ -360,6 +372,25 @@ bool take(LibraryEdit& edit, const QJsonObject& made) {
     return true;
   }
   return false;
+}
+
+void takeMoves(LibraryEdit& edit, const QJsonObject& answer) {
+  const QJsonArray moves = answer.value(key("moves")).toArray();
+  if (moves.isEmpty()) {
+    return;
+  }
+  const forms::Form form = forms::readForm(answer);
+  for (const QJsonValue& value : moves) {
+    const QJsonObject move = value.toObject();
+    const QString option = move.value(key("option")).toString();
+    if (!edit.values.contains(option)) {
+      continue;
+    }
+    // A text as `configure` takes it, not quoted; a number with its unit.
+    const forms::Field* field = form.field(option);
+    edit.values.insert(option, field != nullptr && field->value.isString() ? field->value
+                                                                           : move.value(key("to_expression")));
+  }
 }
 
 QJsonObject insertParameters(const LibraryEdit& edit, const forms::Form& form) {

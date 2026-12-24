@@ -1,0 +1,169 @@
+# SPDX-License-Identifier: MIT
+# Insert SVG's placement panel by its handles in the view (mitcad#5709,
+# mitcad#5901, mitcad#5904), on core/model/data/svg/logo.svg (100 x 60 mm),
+# which the wrapper copies to ${MITCAD_TEST_WORK}/logo.svg, in a new, empty
+# design seen from the top (x right, y up):
+#   1. Insert SVG, the file typed into its dialog: the panel, for a new
+#      sketch on XY. Scale 0.5 and Lower left at (-40, -12) typed: 50 x 30 mm
+#      to (10, 18), clear of the cards and the bars of both layouts, each
+#      corner's knob at its corner, the middle's square at (-15, 3).
+#   2. The top right corner dragged out: a larger Scale, the opposite corner
+#      (the lower left) kept, the aspect ratio kept, the knobs at the
+#      corners.
+#   3. Typed back; the bottom left corner dragged out: the upper right
+#      corner kept.
+#   4. Typed back; the middle's square dragged 60 pixels right and 40 up:
+#      Scale and the size stay, Lower left at X and Y change by the sketch
+#      distance those pixels make (to the drag's step and three pixels),
+#      each knob at its corner, the square at the middle.
+#   5. OK inserts it there into Sketch1 as one undo step.
+# "Manipulator Insert SVG ... at x,y" is where a handle is grabbed; "Handle
+# world" gives an arrow's knob and the square's point in the design, to six
+# places. Run by tools/ui-macos-svg-place-test.sh (macOS) and
+# tools/ui-windows-svg-place-test.ps1 (Windows) in the Docked and the
+# Floating layout, and by tools/ui-svg-place-small-screen-test.sh on Linux
+# on a screen of 1024 x 768; Linux otherwise: tools/ui-svg-test.sh,
+# tools/ui-svg-place-*.sh.
+expect-ever 'View area' 30
+wait-idle
+mark
+command view.top
+wait-log '^Camera direction 0 0 -1 up 0 1 0 ' 30
+wait-idle
+capture-undo-depth start
+
+# 1. The file, then the panel's values.
+mark
+command insert.svg
+focus-dialog '^Insert SVG$'
+key ctrl+a
+type "${MITCAD_TEST_WORK}/logo.svg"
+sleep 300
+key Return
+wait-log '^Insert SVG panel opened: 100 x 60 mm, .*, into a new sketch$'
+focus-main
+wait-log '^Insert SVG preview: scale 1, lower left at \(0, 0\), 100 x 60 mm, upper right at \(100, 60\)$'
+wait-log '^Panel Insert SVG input y at '
+wait-idle
+mark
+type-in '^Panel Insert SVG input scale at ' 0.5
+type-in '^Panel Insert SVG input x at ' -40
+type-in '^Panel Insert SVG input y at ' -12
+wait-log '^Insert SVG preview: scale 0[.]5, lower left at \(-40, -12\), 50 x 30 mm, upper right at \(10, 18\)$'
+wait-log '^Handle world Insert SVG scale[.]0: origin .*, knob -40[.]0+,18[.]0+,-?0[.]0+, color '
+wait-log '^Handle world Insert SVG scale[.]1: origin .*, knob 10[.]0+,18[.]0+,-?0[.]0+, color '
+wait-log '^Handle world Insert SVG scale[.]2: origin .*, knob 10[.]0+,-12[.]0+,-?0[.]0+, color '
+wait-log '^Handle world Insert SVG scale[.]3: origin .*, knob -40[.]0+,-12[.]0+,-?0[.]0+, color '
+wait-log '^Handle world Insert SVG x\+y: plane at -15[.]0+,3[.]0+,-?0[.]0+, color '
+wait-idle
+# The box and the room its handles are dragged into, beside the panel and
+# the cards on a small screen too (mitcad#6351). The box reaches higher than
+# the drags do: the top right corner's handle then lies below the view cube's
+# corner with its buttons, also in the Docked layout's view of 460 x 483
+# pixels on Windows, where a press on Zoom took the drag.
+mark
+view-frame-box -65,-40,0 40,60,0
+wait-log '^Manipulator Insert SVG scale[.]1 at '
+wait-log '^Manipulator Insert SVG scale[.]3 at '
+wait-idle
+
+# 2. The top right corner, out along the diagonal.
+mark
+drag-from '^Manipulator Insert SVG scale[.]1 at ' 50 -30
+wait-log '^Manipulator Insert SVG scale dragged to '
+capture s '^Manipulator Insert SVG scale dragged to ([-0-9.e+]+)$'
+expect-less 0.5 ${s}
+wait-log '^Insert SVG preview: scale ${s:re}, lower left at \(-40, -12\), '
+capture u '^Insert SVG preview: scale ${s:re}, .*, upper right at \(([-0-9.e+]+), '
+capture v '^Insert SVG preview: scale ${s:re}, .*, upper right at \([-0-9.e+]+, ([-0-9.e+]+)\)$'
+capture-model-number eu '{"query":"evaluate","expression":"100 * ${s} - 40","kind":"unitless"}' value
+capture-model-number ev '{"query":"evaluate","expression":"60 * ${s} - 12","kind":"unitless"}' value
+expect-near ${u} ${eu} 0 0.001
+expect-near ${v} ${ev} 0 0.001
+wait-log '^Handle world Insert SVG scale[.]0: origin .*, knob -40[.]0+,${v:re}[.]?0*,-?0[.]0+, color '
+wait-log '^Handle world Insert SVG scale[.]1: origin .*, knob ${u:re}[.]?0*,${v:re}[.]?0*,-?0[.]0+, color '
+wait-log '^Handle world Insert SVG scale[.]2: origin .*, knob ${u:re}[.]?0*,-12[.]0+,-?0[.]0+, color '
+wait-log '^Handle world Insert SVG scale[.]3: origin .*, knob -40[.]0+,-12[.]0+,-?0[.]0+, color '
+wait-idle
+
+# 3. Typed back, then the bottom left corner out the other way.
+mark
+type-in '^Panel Insert SVG input scale at ' 0.5
+wait-log '^Insert SVG preview: scale 0[.]5, lower left at \(-40, -12\), 50 x 30 mm, upper right at \(10, 18\)$'
+wait-log '^Handle world Insert SVG scale[.]1: origin .*, knob 10[.]0+,18[.]0+,-?0[.]0+, color '
+wait-idle
+mark
+drag-from '^Manipulator Insert SVG scale[.]3 at ' -50 30
+wait-log '^Manipulator Insert SVG scale dragged to '
+capture s '^Manipulator Insert SVG scale dragged to ([-0-9.e+]+)$'
+expect-less 0.5 ${s}
+wait-log '^Insert SVG preview: scale ${s:re}, '
+capture x '^Insert SVG preview: scale ${s:re}, lower left at \(([-0-9.e+]+), '
+capture y '^Insert SVG preview: scale ${s:re}, lower left at \([-0-9.e+]+, ([-0-9.e+]+)\), '
+capture u '^Insert SVG preview: scale ${s:re}, .*, upper right at \(([-0-9.e+]+), '
+capture v '^Insert SVG preview: scale ${s:re}, .*, upper right at \([-0-9.e+]+, ([-0-9.e+]+)\)$'
+expect-near ${u} 10 0 0.001
+expect-near ${v} 18 0 0.001
+expect-less ${x} -40
+expect-less ${y} -12
+wait-log '^Handle world Insert SVG scale[.]3: origin .*, knob ${x:re}[.]?0*,${y:re}[.]?0*,-?0[.]0+, color '
+wait-idle
+
+# 4. Typed back, then the middle's square: 60 pixels right, 40 up. The
+# sketch distance those make, by the knobs' places on the screen.
+mark
+type-in '^Panel Insert SVG input scale at ' 0.5
+type-in '^Panel Insert SVG input x at ' -40
+type-in '^Panel Insert SVG input y at ' -12
+wait-log '^Insert SVG preview: scale 0[.]5, lower left at \(-40, -12\), 50 x 30 mm, upper right at \(10, 18\)$'
+wait-log '^Handle world Insert SVG x\+y: plane at -15[.]0+,3[.]0+,-?0[.]0+, color '
+wait-idle
+capture left '^Arrow knob Insert SVG scale[.]3 at (-?[0-9]+),-?[0-9]+$'
+capture right '^Arrow knob Insert SVG scale[.]2 at (-?[0-9]+),-?[0-9]+$'
+capture top '^Arrow knob Insert SVG scale[.]0 at -?[0-9]+,(-?[0-9]+)$'
+capture bottom '^Arrow knob Insert SVG scale[.]3 at -?[0-9]+,(-?[0-9]+)$'
+mark
+drag-from '^Manipulator Insert SVG x\+y at ' 60 -40
+wait-log '^Manipulator Insert SVG x\+y dragged to '
+capture step '^Manipulator Insert SVG x drag step ([-0-9.e+]+) '
+capture x '^Manipulator Insert SVG x\+y dragged to ([-0-9.e+]+), '
+capture y '^Manipulator Insert SVG x\+y dragged to [-0-9.e+]+, ([-0-9.e+]+)$'
+capture-model-number ex '{"query":"evaluate","expression":"60 * 50 / (${right} - ${left}) - 40","kind":"unitless"}' value
+capture-model-number ey '{"query":"evaluate","expression":"40 * 30 / (${bottom} - ${top}) - 12","kind":"unitless"}' value
+capture-model-number most '{"query":"evaluate","expression":"${step} + 3 * 50 / (${right} - ${left})","kind":"unitless"}' value
+expect-near ${x} ${ex} 0 ${most}
+expect-near ${y} ${ey} 0 ${most}
+expect-less -40 ${x}
+expect-less -12 ${y}
+wait-log '^Insert SVG preview: scale 0[.]5, lower left at \(${x:re}, ${y:re}\), 50 x 30 mm, '
+capture u '^Insert SVG preview: scale 0[.]5, .*, upper right at \(([-0-9.e+]+), '
+capture v '^Insert SVG preview: scale 0[.]5, .*, upper right at \([-0-9.e+]+, ([-0-9.e+]+)\)$'
+capture-model-number eu '{"query":"evaluate","expression":"${x} + 50","kind":"unitless"}' value
+capture-model-number ev '{"query":"evaluate","expression":"${y} + 30","kind":"unitless"}' value
+expect-near ${u} ${eu} 0 0.001
+expect-near ${v} ${ev} 0 0.001
+wait-log '^Handle world Insert SVG scale[.]0: origin .*, knob ${x:re}[.]?0*,${v:re}[.]?0*,-?0[.]0+, color '
+wait-log '^Handle world Insert SVG scale[.]1: origin .*, knob ${u:re}[.]?0*,${v:re}[.]?0*,-?0[.]0+, color '
+wait-log '^Handle world Insert SVG scale[.]2: origin .*, knob ${u:re}[.]?0*,${y:re}[.]?0*,-?0[.]0+, color '
+wait-log '^Handle world Insert SVG scale[.]3: origin .*, knob ${x:re}[.]?0*,${y:re}[.]?0*,-?0[.]0+, color '
+wait-idle
+capture mx '^Handle world Insert SVG x\+y: plane at ([-0-9.]+),'
+capture my '^Handle world Insert SVG x\+y: plane at [-0-9.]+,([-0-9.]+),'
+capture-model-number ex '{"query":"evaluate","expression":"(${x} + ${u}) / 2","kind":"unitless"}' value
+capture-model-number ey '{"query":"evaluate","expression":"(${y} + ${v}) / 2","kind":"unitless"}' value
+expect-near ${mx} ${ex} 0 0.001
+expect-near ${my} ${ey} 0 0.001
+screenshot '${MITCAD_TEST_WORK}/svg-place-dragged.png'
+
+# 5. OK: inserted there, one undo step.
+mark
+button '^OK$'
+wait-log '^Insert SVG: scale 0[.]5, lower left at \(${x:re}, ${y:re}\), bands off$'
+wait-log '^Inserted logo[.]svg into Sketch1: .*, 50 x 30 mm'
+wait-idle
+expect-undo-depth ${start} 1
+mark
+command edit.undo
+wait-log '^Undo: Insert logo[.]svg$'
+wait-idle
+expect-undo-depth ${start} 0

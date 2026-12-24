@@ -6,7 +6,7 @@
 # Small circles (mitcad#879) through the real UI, on a plate that
 # mitcad-cli makes: 60 x 40 x 3 with a hole of 2 mm through it.
 #   1. The app starts with the view's small circles Adaptive (the default).
-#   2. Preferences > Display > Small circles: Full Detail (kept in the
+#   2. Preferences > 3D View > Small circles: Full Detail (kept in the
 #      settings); the open design's shown body is meshed again ("1 bodies
 #      meshed again with small circles full detail"), with more triangles
 #      than in Adaptive.
@@ -43,12 +43,12 @@ EOF
 "$CLI" run "$WORK/plate.json" --save "$FILE" > "$WORK/cli.log" 2>&1 ||
   { cat "$WORK/cli.log"; ui_fail "mitcad-cli"; }
 
-# small_circles keys "logged line": Preferences > Display, Small circles
+# small_circles keys "logged line": Preferences > 3D View, Small circles
 # (Alt+M) moved by the keys, OK.
 small_circles() {
   local logged=${*: -1}
   ui_mark
-  ui_step "preferences, Display (search)"  ui_command "Preferences: Display"
+  ui_step "preferences, 3D View (search)"  ui_command "Preferences: 3D View"
   ui_focus_dialog '^Preferences$'
   ui_step "Small circles (Alt+M)"          ui_key alt+m
   ui_expect_new "Preferences small circles focused: " "the keyboard in Small circles"

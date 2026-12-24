@@ -180,6 +180,9 @@ mod item_seconds_4796_tests;
 // Past the history's last state, an item after one that fell back is not
 // tried against states that are not there (mitcad#4919).
 mod no_state_left_4919_tests;
+// Only some timeline items replayed: the others take the file's bodies, and
+// each one replayed starts from the file's state before it (mitcad#5992).
+mod replay_only_5992_tests;
 // A stored state with a face narrower than the geometric tolerance: taken
 // out before the next item runs on it, and its note says so (mitcad#4822).
 mod sliver_faces_4822_tests;
@@ -198,3 +201,21 @@ mod foreign_origin_plane_5112_tests;
 // The copies of another document's components evaluated on the recompute's
 // workers while the import fills them, as one thread does (mitcad#5920).
 mod fill_workers_5920_tests;
+// A split face and a rib as the .sldprt reader gives them: the faces it
+// split named, the rib's ends run on to the body (mitcad#2930).
+mod sldprt_split_and_rib_2930_tests;
+// An extrusion read whole from the file whose result the geometry kernel
+// refuses has no other profiles tried after it (mitcad#6053).
+mod read_extrusion_refused_6053_tests;
+// An item whose profile no longer closes in its sketch, broken in the design
+// itself: the stored bodies, and its note says so (mitcad#5112).
+mod opened_profile_5112_tests;
+// A join whose tool touches its body along an edge only, one body as the
+// file keeps it (mitcad#6282).
+mod join_at_an_edge_6282_tests;
+// An .ipt hole of a thread size: its diameter parameter is its tap drill,
+// and it comes in bored to it, untapped (mitcad#6020).
+mod ipt_tapped_hole_6020_tests;
+// A large assembly's import keeps one undo step as it goes, and the time
+// limit ends the walk over the timeline (mitcad#5976).
+mod undo_and_time_limit_5976_tests;

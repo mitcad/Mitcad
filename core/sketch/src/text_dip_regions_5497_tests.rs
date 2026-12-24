@@ -235,11 +235,14 @@ fn a_letter_edge_of_two_bezier_pieces_cut_by_a_circle_meets_its_arcs() {
                 line([-0.3, 7.5], left),
             ],
             edges: Vec::new(),
+            stroke: false,
         }],
         dropped: Vec::new(),
         lines: 1,
         unmerged: None,
         fitted: None,
+        characters: Vec::new(),
+        height: 7.5,
     };
     let letter = outline.region_curves();
     assert_eq!(letter.len(), 1);

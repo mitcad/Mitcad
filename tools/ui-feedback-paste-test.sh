@@ -23,7 +23,6 @@ mkdir -p "$ROOT/build"
 WORK=$(mktemp -d "$ROOT/build/ui-feedback-paste.XXXXXX")
 trap 'ui_cleanup; rm -rf -- "${WORK:?}"' EXIT
 export MITCAD_TEST_WORK=$WORK
-export MITCAD_TEST_STEP_MS=100
 export MITCAD_TEST_INPUT=$here/ui-scripts/feedback-paste.mitcad-ui
 printf 'Pasted words' > "$WORK/clip.txt"
 "$CLI" run "$here/ui-scripts/feedback-region.json" --save "$WORK/paste.mitcad" || exit 1

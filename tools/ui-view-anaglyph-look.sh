@@ -56,7 +56,7 @@ shoot() {
     echo "screenshot-view $DIR/anaglyph-$state-view.png"
     echo 'stay'
   } > "$script"
-  export MITCAD_TEST_WORK=$DIR MITCAD_TEST_STEP_MS=100 MITCAD_TEST_INPUT=$script
+  export MITCAD_TEST_WORK=$DIR MITCAD_TEST_INPUT=$script
   ui_start_app --ui=qt --no-mcp --open "$DIR/block.mitcad"
   for _ in $(seq 1 600); do
     grep -q -e 'TestDriver: done' -e 'TestDriver: FAIL' "$UI_LOG" && break

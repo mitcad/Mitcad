@@ -33,7 +33,7 @@ mkdir -p "$files"
   cat "$UI_OUT/setup.log" >&2
   exit 1
 }
-MITCAD_TEST_WORK=$files MITCAD_TEST_STEP_MS=100 MITCAD_TEST_INPUT=$here/ui-scripts/sketch-curved-face-edges.mitcad-ui \
+MITCAD_TEST_WORK=$files MITCAD_TEST_INPUT=$here/ui-scripts/sketch-curved-face-edges.mitcad-ui \
   ui_run_app sketch-curved-face-edges --ui=qt --no-recovery --no-mcp --open "$files/faces.mitcad"
 ui_expect_log 'Projected the body edge E[{]F2:side[(]c2' "the cylinder's top arc projected by the preselected Coincident"
 ui_expect_log 'Coincident picked the body edge E[{]F4:side[(]c4' "the cone's straight edge picked in Coincident"

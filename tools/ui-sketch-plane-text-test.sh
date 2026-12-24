@@ -6,8 +6,8 @@
 # What a sketch lies on (mitcad#4296, GitHub mitcad/Mitcad#1456), through
 # the real UI, on a design mitcad-cli makes: Base on the root's XY plane,
 # Lifted on Plane1, Plate:1 (a sub-component) with Profile on its own XY
-# plane extruded into Body1, and Linked, a root sketch on the top face of
-# Body1 in Plate:1 (linked, mitcad#100). For Base, Lifted and Linked:
+# plane extruded into its body Plate, and Linked, a root sketch on the top
+# face of Plate in Plate:1 (linked, mitcad#100). For Base, Lifted and Linked:
 #   - the Browser's sketch row's tooltip ("Browser sketch plane <path>:
 #     On: …"), read as the tooltip shows;
 #   - the Timeline's tooltip ("Timeline tooltip details: … | On: …");
@@ -28,9 +28,10 @@ FILE=$WORK/planes.mitcad
 trap 'ui_cleanup; rm -rf "$WORK"' EXIT
 
 # Base (F1) on XY, Plane1 (F2) 15 mm up, Lifted (F3) on it; Plate:1 (O1)
-# with Profile (F4) 30 x 20, Extrude1 (F5) 10 up: Body1 (F5.b0); Linked
-# (F6) in the root on Body1's top face, picked at Plate:1. Plate takes
-# attachments, the root may attach (mitcad#220).
+# with Profile (F4) 30 x 20, Extrude1 (F5) 10 up: the body Plate (F5.b0,
+# named after its component); Linked (F6) in the root on Plate's top face,
+# picked at Plate:1. Plate takes attachments, the root may attach
+# (mitcad#220).
 R='r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}'
 cat > "$WORK/model.json" << EOF
 [
@@ -67,7 +68,7 @@ ui_expect_log "Timeline Linked at" "the timeline lists Linked"
 
 # The three sketches, their Browser paths and what each lies on.
 NAMES=(Base Lifted Linked)
-PLANES=("On: XY plane of Origin" "On: Plane1" "On: a face of Body1 in Plate:1")
+PLANES=("On: XY plane of Origin" "On: Plane1" "On: a face of Plate in Plate:1")
 
 echo "--- The Browser's tooltips"
 for i in 0 1 2; do

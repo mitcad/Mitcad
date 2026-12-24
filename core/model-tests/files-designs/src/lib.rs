@@ -83,3 +83,6 @@ mod drafting_only_store_reported_5929_tests;
 // projections and to inspect each reference of Extrude2's distance
 // (mitcad#5898).
 mod linked_source_parameters_reported_5898_tests;
+// The reporter's sketch of cloud report #2323: a Tangent Arc from a point
+// where two arcs meet continues the one on the side it ends (mitcad#6010).
+mod sketch_tangent_arc_joint_reported_6010_tests;

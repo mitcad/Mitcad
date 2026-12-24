@@ -1,0 +1,148 @@
+# SPDX-License-Identifier: MIT
+# The Design sketch editor on the drawing sheet (mitcad#5845) on
+# drawing-sketch-editor.json: Drawing1's top view at 2:1 holds the empty
+# Sketch1 and is turned 30 degrees on the sheet.
+#   1. Sketch1 double-clicked in the Drawings card: the Design sketch
+#      editor opens on the sheet with the view's map (scale 2, turn 30),
+#      the Sketch tab and the Sketch Palette.
+#   2. The Sketch tab's Line, Center Diameter Circle and 2-Point Rectangle
+#      draw in the view-local sketch where the sheet is clicked: the
+#      model's own map puts their points back where the clicks were.
+#   3. Horizontal/Vertical holds the line horizontal in the sketch, and
+#      Sketch Dimension gives it 15 mm.
+#   4. A click with no tool selects the circle, Delete deletes it.
+#   5. Finish Sketch: the edit is one undo step (Edit Sketch1); the Sketch
+#      tab and the palette go.
+#   6. Opened again, a line drawn, Cancel Sketch: the sketch as it was.
+# Sheet points are in sheet millimetres (y up), clear of the view and of
+# the sketch's axes.
+# Run by tools/ui-drawing-sketch-editor-test.sh (Linux, hidden Xvfb).
+wait-idle
+mark
+dblclick-logged '^Browser Root/Drawings/Drawing1 at '
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 1'
+wait-log '^Drawings card Drawing1/Sheet1 . Sketch1 at '
+wait-idle
+
+# 1. Opened in the Design sketch editor.
+mark
+dblclick-logged '^Drawings card Drawing1/Sheet1 . Sketch1 at '
+wait-log '^Drawing sketch opened: Sketch1 in view 1$'
+wait-log '^Drawing sketch editor map: scale 2, turn 30, '
+wait-log '^Drawing sketch editor: opened Sketch1 [(]view 1, scale 2, turn 30, '
+wait-log '^Drawing sketch editor: Sketch tab and Sketch Palette shown for Sketch1$'
+wait-log '^Sketch view '
+wait-idle
+screenshot-widget drawingSheet '${MITCAD_TEST_WORK}/editor-1.png'
+
+# 2. A line, a circle and a rectangle.
+mark
+command sketch.line
+wait-log '^Sketch tool Line'
+drawing-sheet-click 110 240
+drawing-sheet-click 150 240
+wait-idle
+focus-widget drawingSheet
+key Escape
+wait-idle
+expect-model-text '{"query":"drawing_sketch","drawing":"D1","view":1,"sketch":1}' 'curves.0.line.0.0' '^(109[.][5-9][0-9]*|110([.][0-4][0-9]*)?)$'
+expect-model-text '{"query":"drawing_sketch","drawing":"D1","view":1,"sketch":1}' 'curves.0.line.0.1' '^(239[.][5-9][0-9]*|240([.][0-4][0-9]*)?)$'
+expect-model-text '{"query":"drawing_sketch","drawing":"D1","view":1,"sketch":1}' 'curves.0.line.1.0' '^(149[.][5-9][0-9]*|150([.][0-4][0-9]*)?)$'
+expect-model-text '{"query":"drawing_sketch","drawing":"D1","view":1,"sketch":1}' 'curves.0.line.1.1' '^(239[.][5-9][0-9]*|240([.][0-4][0-9]*)?)$'
+mark
+command sketch.circle
+wait-log '^Sketch tool Center Diameter Circle'
+drawing-sheet-click 190 240
+drawing-sheet-click 200 240
+wait-idle
+expect-model-text '{"query":"drawing_sketch","drawing":"D1","view":1,"sketch":1}' 'curves.1.arc.center.0' '^(189[.][5-9][0-9]*|190([.][0-4][0-9]*)?)$'
+# The radius is the distance of two clicks: the sheet shows about one pixel
+# per millimetre here and each click lands within half a pixel, so 10 mm
+# within 1 mm.
+expect-model-text '{"query":"drawing_sketch","drawing":"D1","view":1,"sketch":1}' 'curves.1.arc.radius' '^((9|10)([.][0-9]*)?|11)$'
+mark
+command sketch.rectangle
+wait-log '^Sketch tool 2-Point Rectangle'
+drawing-sheet-click 230 230
+drawing-sheet-click 260 250
+wait-idle
+focus-widget drawingSheet
+key Escape
+wait-idle
+expect-model-text '{"query":"drawing_sketch","drawing":"D1","view":1,"sketch":1}' 'curves.5.id' '^c[0-9]+$'
+expect-model-text '{"query":"drawing_sketch","drawing":"D1","view":1,"sketch":1}' 'curves.6.id' '^null$'
+screenshot-widget drawingSheet '${MITCAD_TEST_WORK}/editor-2.png'
+
+# 3. The line held horizontal in the sketch, then 15 mm long.
+mark
+command sketch.constraint.horizontal_vertical
+wait-log '^Sketch tool Horizontal/Vertical' 10
+drawing-sheet-click 130 240
+wait-log '^Added constraint horizontal k[0-9]+ on c[0-9]+' 20
+wait-idle
+focus-widget drawingSheet
+key Escape
+wait-idle
+mark
+command sketch.dimension
+wait-log '^Sketch tool Sketch Dimension'
+drawing-sheet-click 130 240
+wait-log '^Sketch Dimension prompt: click where the value goes'
+drawing-sheet-click 130 225
+wait-log '^Sketch value editor at '
+key ctrl+a
+type 15
+key Return
+wait-log '^Added dimension k[0-9]+ '
+wait-idle
+focus-widget drawingSheet
+key Escape
+wait-idle
+expect-model-text '{"query":"drawing_sketch","drawing":"D1","view":1,"sketch":1}' 'dimensions.0.value' '^15( mm)?$'
+expect-model-text '{"query":"drawing_sketch","drawing":"D1","view":1,"sketch":1,"form":"sketch"}' 'constraints.type=horizontal.type' '^horizontal$'
+screenshot-widget drawingSheet '${MITCAD_TEST_WORK}/editor-3.png'
+
+# 4. The circle selected by a click with no tool, then deleted.
+mark
+drawing-sheet-click 200 240
+wait-log '^Drawing sketch editor picked c[0-9]+$'
+wait-log '^Drawing sketch editor selection: c[0-9]+$'
+focus-widget drawingSheet
+key Delete
+wait-idle
+expect-model-text '{"query":"drawing_sketch","drawing":"D1","view":1,"sketch":1}' 'curves.5.id' '^null$'
+
+# 5. Finish Sketch: one undo step.
+mark
+command sketch.finish
+wait-log '^Drawing sketch editor: closed$'
+wait-log '^Drawing command: (?=.*"cmd":"merge_undo")(?=.*"label":"Edit Sketch1")'
+wait-log '^Drawing sketch finished: Sketch1$'
+wait-log '^Drawing sketch editor: Sketch tab and Sketch Palette closed$'
+wait-idle
+expect-model-text '{"query":"document"}' 'undo' '^Edit Sketch1$'
+
+# 6. Opened again, a line drawn, Cancel Sketch: the sketch as it was.
+mark
+dblclick-logged '^Drawings card Drawing1/Sheet1 . Sketch1 at '
+wait-log '^Drawing sketch editor: opened Sketch1 '
+wait-idle
+command sketch.line
+wait-log '^Sketch tool Line'
+drawing-sheet-click 110 200
+drawing-sheet-click 150 200
+wait-idle
+focus-widget drawingSheet
+key Escape
+wait-idle
+expect-model-text '{"query":"drawing_sketch","drawing":"D1","view":1,"sketch":1}' 'curves.5.id' '^c[0-9]+$'
+mark
+command sketch.cancel
+wait-log '^Drawing sketch editor: closed$'
+wait-log '^Drawing sketch cancelled: Sketch1$'
+wait-idle
+expect-model-text '{"query":"drawing_sketch","drawing":"D1","view":1,"sketch":1}' 'curves.5.id' '^null$'
+expect-model-text '{"query":"drawing_sketch","drawing":"D1","view":1,"sketch":1}' 'dimensions.0.value' '^15( mm)?$'
+expect-model-text '{"query":"document"}' 'undo' '^Edit Sketch1$'
+expect-no-log '^Sketch command .* refused'
+expect-never 'TestDriver: FAIL'

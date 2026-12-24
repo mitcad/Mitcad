@@ -6,7 +6,7 @@ not list is left out, and said so, also the Gridfinity designs of
 tools/libraries, which MitCad Cloud's Community library publishes; such a
 folder given with --designs is refused, before anything is made. Then a
 dry generation of the default version (2.13.0): make-parts-library.py's
-main with its generators and the library check replaced by stand-ins (the
+main with its generators, the library index and check replaced by stand-ins (the
 materials and print profiles copied as in a real run): no folder of
 designs is built, its out folder has no gridfinity/ folder, no Gridfinity
 design or preview, and its manifest, README.md and SOURCES.md and the
@@ -121,8 +121,8 @@ def main():
         check(stopped is not None and "not a folder of the parts library's designs" in stopped,
               f"the Gridfinity folder given with --designs is not refused: {stopped}")
 
-        # A dry generation of 2.13.0: the generators and the library check
-        # are stand-ins, the folders of designs as make-parts-library.py
+        # A dry generation of 2.13.0: the generators, the library index and
+        # check are stand-ins, the folders of designs as make-parts-library.py
         # chooses them, the materials and print profiles copied.
         library = os.path.join(scratch, "parts")
         os.makedirs(library)
@@ -153,7 +153,8 @@ def main():
         finally:
             sys.argv = saved_argv
         check(stopped is None, f"the dry generation stopped: {stopped}\n{out}")
-        check(steps == ["make-fastener-library.py", "make-profile-library.py", "the library check"],
+        check(steps == ["make-fastener-library.py", "make-profile-library.py", "the library index",
+                        "the library check"],
               f"the dry generation's steps: {steps}")
         check(all(os.path.basename(f) in parts.PARTS_DESIGN_FOLDERS for f in built),
               f"folders outside the list built into the parts library: {built}")

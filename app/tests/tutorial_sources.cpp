@@ -8,12 +8,14 @@
 #include "tutorials/TutorialSources.hpp"
 
 #include <cstdio>
+#include <utility>
 
 #include <QCoreApplication>
 #include <QDir>
 #include <QFile>
 #include <QJsonArray>
 #include <QJsonObject>
+#include <QSet>
 #include <QSettings>
 #include <QTemporaryDir>
 
@@ -113,6 +115,157 @@ void progressTests() {
     CHECK(!tutorialProgressFromCall(wrong, &progress, &error));
     CHECK(!error.isEmpty());
   }
+}
+
+// Two courses with a lesson of the same id (mitcad#2680): each has its own
+// progress and its own folder for the copies of its starting designs, by
+// where MitCad installed it and as its card finds it; so have a source's
+// tutorial and the public repository's of that id.
+void courseKeyTests() {
+  QTemporaryDir store;
+  CHECK(store.isValid());
+  const QDir root(store.path());
+  const auto install = [&root](const QString& folder, const QByteArray& source) {
+    CHECK(root.mkpath(folder));
+    if (!source.isEmpty()) {
+      QFile mark(root.filePath(folder + QStringLiteral("/.mitcad-tutorial-source.json")));
+      CHECK(mark.open(QIODevice::WriteOnly));
+      mark.write(source);
+    }
+    return root.filePath(folder);
+  };
+  const QByteArray fromPublic = R"({"url": "https://github.com/mitcad/tutorials.git", "rev": "0123"})";
+  const QString id = QStringLiteral("first-sketch");
+  const QStringList folders{
+      install(QStringLiteral("_cloud/course-one/tutorials/first-sketch"), QByteArray()),
+      // A record its package brings along does not make a lesson another's.
+      install(QStringLiteral("_cloud/course-two/tutorials/first-sketch"), fromPublic),
+      install(QStringLiteral("own/first-sketch"), R"({"url": "/courses/own", "rev": "0123"})"),
+      install(QStringLiteral("first-sketch"), fromPublic),
+      install(QStringLiteral("unknown/first-sketch"), QByteArray())};
+  QStringList keys;
+  for (const QString& folder : folders) {
+    keys << tutorialKey(store.path(), folder);
+  }
+  CHECK(QSet<QString>(keys.cbegin(), keys.cend()).size() == keys.size());
+  // The public repository's tutorials keep the progress recorded before.
+  CHECK(keys.at(3) == id);
+
+  // The card finds the same key as the open tutorial.
+  ListedTutorial listed;
+  listed.tutorial = QJsonObject{{QStringLiteral("id"), id}};
+  listed.course = QStringLiteral("course-one");
+  CHECK(listed.key() == keys.at(0));
+  listed.course = QStringLiteral("course-two");
+  CHECK(listed.key() == keys.at(1));
+  listed.course.clear();
+  listed.url = QStringLiteral("/courses/own/");
+  CHECK(listed.key() == keys.at(2));
+  listed.url = QStringLiteral("https://www.github.com/mitcad/tutorials");
+  CHECK(listed.key() == keys.at(3));
+
+  // Progress: each its own, forgotten alone.
+  for (int i = 0; i < keys.size(); ++i) {
+    TutorialProgress progress;
+    progress.state = TutorialProgress::State::InProgress;
+    progress.step = i + 1;
+    progress.steps = 8;
+    saveTutorialProgress(keys.at(i), progress);
+  }
+  for (int i = 0; i < keys.size(); ++i) {
+    CHECK(loadTutorialProgress(keys.at(i)).step == i + 1);
+  }
+  forgetTutorialProgress(keys.at(0));
+  CHECK(loadTutorialProgress(keys.at(0)).state == TutorialProgress::State::NotStarted);
+  for (int i = 1; i < keys.size(); ++i) {
+    CHECK(loadTutorialProgress(keys.at(i)).step == i + 1);
+    forgetTutorialProgress(keys.at(i));
+  }
+
+  // Starting designs: a folder each, inside the tutorials' designs folder.
+  const bool given = qEnvironmentVariableIsSet("MITCAD_TUTORIALS_WORK_DIR");
+  const QByteArray before = qgetenv("MITCAD_TUTORIALS_WORK_DIR");
+  const QString work = root.filePath(QStringLiteral("work"));
+  qputenv("MITCAD_TUTORIALS_WORK_DIR", work.toUtf8());
+  QSet<QString> designs;
+  for (const QString& key : std::as_const(keys)) {
+    const QString folder = tutorialDesignsFolder(key);
+    CHECK(folder.startsWith(work + QLatin1Char('/')) && QDir::cleanPath(folder) == folder);
+    designs << folder;
+  }
+  CHECK(designs.size() == keys.size());
+  if (given) {
+    qputenv("MITCAD_TUTORIALS_WORK_DIR", before);
+  } else {
+    qunsetenv("MITCAD_TUTORIALS_WORK_DIR");
+  }
+}
+
+// Progress saved by 0.95 (mitcad#2346: by the id alone) is found by the
+// cards of this version (mitcad#2680: by course and id): the public
+// repository's, another source's and a MitCad Cloud lesson's; once, so that
+// later progress is never taken for an earlier version's.
+void earlierProgressTests() {
+  QTemporaryDir store;
+  CHECK(store.isValid());
+  const QDir root(store.path());
+  const auto install = [&root](const QString& id, const QByteArray& url) {
+    CHECK(root.mkpath(id));
+    QFile mark(root.filePath(id + QStringLiteral("/.mitcad-tutorial-source.json")));
+    CHECK(mark.open(QIODevice::WriteOnly));
+    mark.write("{\"url\": \"" + url + "\", \"rev\": \"0123\"}");
+  };
+  install(QStringLiteral("sketch-extrude"), "https://github.com/mitcad/tutorials.git");
+  install(QStringLiteral("own-lesson"), "/courses/own");
+  install(QStringLiteral("own-again"), "/courses/own");
+  CHECK(root.mkpath(QStringLiteral("_cloud/course-one/tutorials/cloud-lesson")));
+  const auto card = [](const char* url, const char* course, const char* id) {
+    ListedTutorial listed;
+    listed.url = QLatin1String(url);
+    listed.course = QLatin1String(course);
+    listed.tutorial = QJsonObject{{QStringLiteral("id"), QLatin1String(id)}};
+    return listed.key();
+  };
+  const QString fromPublic = card("https://github.com/mitcad/tutorials", "", "sketch-extrude");
+  const QString own = card("/courses/own", "", "own-lesson");
+  const QString again = card("/courses/own", "", "own-again");
+  const QString lesson = card("", "course-one", "cloud-lesson");
+
+  // As 0.95 wrote it.
+  QSettings().remove(QStringLiteral("tutorials/progress"));
+  QSettings().remove(QStringLiteral("tutorials/progress_per_course"));
+  const auto earlier = [](const char* id, const char* progress) {
+    QSettings().setValue(QStringLiteral("tutorials/progress/") + QLatin1String(id), QString::fromLatin1(progress));
+  };
+  earlier("sketch-extrude", R"({"state":"done"})");
+  earlier("own-lesson", R"({"state":"done"})");
+  earlier("own-again", R"({"state":"done"})");
+  earlier("cloud-lesson", R"({"state":"in_progress","step":3,"steps":8})");
+  earlier("not-installed", R"({"state":"done"})");
+  // This version's own progress wins.
+  TutorialProgress second;
+  second.state = TutorialProgress::State::InProgress;
+  second.step = 2;
+  saveTutorialProgress(again, second);
+
+  CHECK(keepEarlierTutorialProgress(store.path()) == 2);
+  CHECK(loadTutorialProgress(fromPublic).state == TutorialProgress::State::Done);
+  CHECK(loadTutorialProgress(own).state == TutorialProgress::State::Done);
+  CHECK(loadTutorialProgress(again) == second);
+  CHECK(loadTutorialProgress(lesson).words() == QStringLiteral("in progress (step 3 of 8)"));
+  CHECK(loadTutorialProgress(QStringLiteral("not-installed")).state == TutorialProgress::State::Done);
+  // Not the public repository's tutorial of that id.
+  CHECK(loadTutorialProgress(QStringLiteral("own-lesson")).state == TutorialProgress::State::NotStarted);
+  CHECK(loadTutorialProgress(QStringLiteral("cloud-lesson")).state == TutorialProgress::State::NotStarted);
+
+  // Once: progress of the public repository's tutorial stays its own when
+  // another source's of that id is installed over it.
+  forgetTutorialProgress(own);
+  earlier("own-lesson", R"({"state":"done"})");
+  CHECK(keepEarlierTutorialProgress(store.path()) == 0);
+  CHECK(loadTutorialProgress(own).state == TutorialProgress::State::NotStarted);
+  CHECK(loadTutorialProgress(QStringLiteral("own-lesson")).state == TutorialProgress::State::Done);
+  QSettings().remove(QStringLiteral("tutorials/progress"));
 }
 
 // The Start page's list (mitcad#2346): the sources in the settings' order,
@@ -223,6 +376,8 @@ int tutorialSourcesTests() {
   installedTests();
   versionTests();
   progressTests();
+  courseKeyTests();
+  earlierProgressTests();
   listingTests();
   pageRuleTests();
   QSettings::setDefaultFormat(format);

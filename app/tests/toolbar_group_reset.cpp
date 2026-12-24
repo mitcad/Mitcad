@@ -10,7 +10,9 @@
 // included (a pin in Constraints of a command moved there from Create stays
 // in Constraints although Create holds the command again). The result is
 // read back after a restart, a group without changes or pins has nothing
-// to reset, and Reset Toolbar still resets the whole tab.
+// to reset (ToolbarPins::groupResettable, the entry's enabled state in the
+// caption's and the buttons' menus, mitcad#6257: a change or a pin alone
+// enables it), and Reset Toolbar still resets the whole tab.
 #include "UnitTests.hpp"
 #include "framework/CommandLayout.hpp"
 #include "framework/ToolbarPins.hpp"
@@ -184,6 +186,8 @@ void checkReset(const CommandLayout& defaults, const CommandLayout& layout, cons
   // although Create, the first group, holds Dimension again.
   const ToolbarPins pins = ToolbarPins::load(placed, store);
   CHECK(pins.pins(kSketch, kCreate).isEmpty());
+  CHECK(!pins.groupResettable(layer, kSketch, kCreate));
+  CHECK(pins.groupResettable(layer, kSketch, kConstraints));
   CHECK(pins.pins(kSketch, kConstraints) == (QStringList{kDimension, kConcentric, kFix}));
   CHECK(placed(kDimension).group == kCreate);
 }
@@ -199,6 +203,21 @@ void groupResetTests() {
     const CommandLayout& defaults = first.defaults();
     // Nothing to reset in the default.
     CHECK(!LayoutUserLayer().groupChanged(kSketch, kCreate));
+    {
+      // A pin alone, or a change alone, is something to reset.
+      ToolbarPins alone = ToolbarPins::load(placed, store);
+      CHECK(!alone.groupResettable(first.userLayer(), kSketch, kCreate));
+      CHECK(alone.pin(kSketch, kCreate, kCircle2pt));
+      CHECK(!first.userLayer().groupChanged(kSketch, kCreate));
+      CHECK(alone.groupResettable(first.userLayer(), kSketch, kCreate));
+      CHECK(!alone.groupResettable(first.userLayer(), kSketch, kConstraints));
+      LayoutUserLayer unpinned = first.userLayer();
+      CHECK(alone.clearGroup(&unpinned, kSketch, kCreate) == 1);
+      first.setUserLayer(unpinned);
+      const ToolbarPins none = ToolbarPins::load(placed, store);
+      CHECK(!none.groupResettable(first.userLayer(), kSketch, kCreate));
+      CHECK(none.groupResettable(customized(defaults), kSketch, kCreate));
+    }
 
     first.setUserLayer(customized(defaults));
     CHECK(first.userLayer().groupChanged(kSketch, kCreate));

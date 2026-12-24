@@ -51,7 +51,11 @@ void SketchEntityShape::Compute(const occ::handle<PrsMgr_PresentationManager>& m
                                 const occ::handle<Prs3d_Presentation>& presentation, const int mode) {
   if (mode == kBatchedMode) {
     // Nothing of its own: its batch takes what it draws (prepare()) at its
-    // next update and draws it.
+    // next update and draws it. Displayed without a presentation
+    // (displayWithoutPresentation): its highlights have theirs from now on.
+    if (presentation.IsNull()) {
+      myHasOwnPresentations = true;
+    }
     redraw();
     return;
   }
@@ -269,12 +273,16 @@ void SketchEntityBatches::add(const occ::handle<SketchEntityShape>& member, Grap
     return;
   }
   const std::pair<int, int> binKey(static_cast<int>(layer), static_cast<int>(priority));
-  if (const auto known = m_where.find(member.get()); known != m_where.end()) {
-    if (known->second.bin == binKey) {
+  // Looked up and, when new, placed at once (mitcad#5495: twice before,
+  // for each of a dense drawing's 77 813 members).
+  auto place = m_where.try_emplace(member.get());
+  if (!place.second) {
+    if (place.first->second.bin == binKey) {
       changed(member.get());
       return;
     }
     remove(member.get());
+    place = m_where.try_emplace(member.get());
   }
   Bin& bin = m_bins[binKey];
   bin.layer = layer;
@@ -286,7 +294,9 @@ void SketchEntityBatches::add(const occ::handle<SketchEntityShape>& member, Grap
   batch->members.push_back(member);
   batch->dirty = true;
   m_dirty = true;
-  m_where[member.get()] = Place{batch, binKey, member.get()};
+  place.first->second.batch = batch;
+  place.first->second.bin = binKey;
+  place.first->second.member = member.get();
   member->setBatches(this);
   // What a new member draws is taken at the next update with the others
   // (prepare(), stale until then); one moved here keeps what it took.

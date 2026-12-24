@@ -27,8 +27,10 @@ cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 # by the next run).
 work=$root/build/ui-translucent-style
 mkdir -p "$work"
+# Without the design locks of a run stopped while its design was open (mitcad#6030).
+ui_clear_design_locks "$work"
 trap 'ui_cleanup' EXIT
-export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=100
+export MITCAD_TEST_WORK=$work
 "$cli" run "$here/ui-scripts/translucent-style.json" --save "$work/translucent.mitcad" || exit 1
 ui_start_display
 

@@ -958,6 +958,27 @@ stays the cause in the note: a profile none of whose curves the sketch has
 is said before it (mitcad#379), and a profile that lost only some of its
 curves leaves the note as it was.
 
+A profile can also stop closing with every curve still in its sketch
+(mitcad#5112): a curve of it was shortened, or a projected one follows an
+edge that a later change of the model cut. The import closes such a gap with
+a line, which often gives the item's result (mitcad#3766). Where the result
+is not the file's, the item is broken in the design itself: the original
+application cannot solve it either and keeps its result from before the
+change. The item keeps that stored result, and its note says "the item is
+broken in the design itself: its profile no longer closes, because its
+sketch or the model changed after the item was made, and the result the file
+stores is from before that change" (`OPENED` in `stale_profiles`, told by
+`opened` in `core/import-replay/src/profiles.rs`: every curve the loop names
+is in the sketch, and a gap is wider than the import's geometric tolerance).
+The case it was made for is a pipe elbow's quarter-turn revolution (content
+id `0e1db50b`, Revolve1, item 50) of an arc and its chord, both projected
+edges of a socket's end face that a later cut notched: the profile as it was
+adds 47926 mm³ at the face's place now, the file's result 45471 mm³ about 3 mm
+back in the socket. Its row in `tools/cli/f3d-designs/` names it `broken in
+the design:`. Tests: `core.import-replay`
+(`a_loop_whose_curves_are_all_there_but_no_longer_meet_is_opened`) and
+`core.import` (`opened_profile_5112_tests.rs`).
+
 The case it was made for is a full-turn revolution cut of a backup design
 (Revolve2, item 34; content id `920a1cef`): its one profile record names
 a curve its sketch no longer has, and the sketch's two linked closed
@@ -1099,8 +1120,10 @@ tolerance at some point) or the width is measured wrongly (an edge's 3D
 curve off its face). For Fillet4, a rounding whose walk gets past the
 0.53 mm corner edges of the spline face of revolution.
 
-The narrow test on the stored design, `cli.f3d_cleaned_stored_states`
-(`tools/cli/f3d-cleaned-stored-states-test.py`), holds the items as they
+The narrow test on the stored design
+(`tools/cli/f3d-cleaned-stored-states-test.py`; `cli.f3d_cleaned_stored_states`
+until mitcad#6053, now run by `cli.f3d_frame_corner_roundings` on its import
+of the same design) holds the items as they
 are, so that a change to either shows:
 
 - the import reaches its end (50 items);

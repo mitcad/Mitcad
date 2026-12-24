@@ -239,6 +239,7 @@ fn a_sketch_like_the_reported_one_gets_every_tangent_held_and_no_handle_moves() 
             a: o,
             b: Ref::Point(fit[1]),
             signed: false,
+            reversed: false,
         },
     );
     for p in &fit[2..] {
@@ -249,6 +250,7 @@ fn a_sketch_like_the_reported_one_gets_every_tangent_held_and_no_handle_moves() 
                 a: o,
                 b,
                 signed: false,
+                reversed: false,
             },
         );
         as_is(
@@ -257,6 +259,7 @@ fn a_sketch_like_the_reported_one_gets_every_tangent_held_and_no_handle_moves() 
                 a: o,
                 b,
                 signed: false,
+                reversed: false,
             },
         );
     }
@@ -277,6 +280,7 @@ fn a_sketch_like_the_reported_one_gets_every_tangent_held_and_no_handle_moves() 
             a: o,
             b: Ref::Point(far),
             signed: false,
+            reversed: false,
         },
     );
     as_is(&mut edit, DimensionKind::Length { line });

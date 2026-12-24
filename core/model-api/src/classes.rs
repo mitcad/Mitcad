@@ -634,6 +634,14 @@ const COMMANDS: &[(&str, ApiClass)] = &[
     ("set_occurrence_parameters", Model),
     // A fit point spline's tangent handle (mitcad#2627).
     ("sketch.set_spline_tangent", Model),
+    // Simulation studies (mitcad#1335): a solve that names a results folder
+    // or a VTK file writes files (`command_class_with`).
+    ("add_simulation_study", Model),
+    ("edit_simulation_study", Model),
+    ("delete_simulation_study", Model),
+    ("copy_simulation_study", Model),
+    ("solve_simulation_study", Model),
+    ("clear_simulation_cache", FileIo),
     // Circuit boards linked from their .kicad_pcb files (mitcad#2648): both
     // read the board file and its 3D models.
     ("insert_board", FileIo),
@@ -650,6 +658,10 @@ const COMMANDS: &[(&str, ApiClass)] = &[
     // The user's fixture library (FX2): design files of its folder.
     ("cam_fixture_save", FileIo),
     ("cam_fixture_insert", FileIo),
+    // CAM templates (idea C1): files of the user's library's folder.
+    ("cam_template_save", FileIo),
+    ("cam_template_insert", FileIo),
+    ("cam_template_delete", FileIo),
     // Trace Image: an image reference traced into a sketch's curves
     // (mitcad#2674).
     ("trace_image_reference", Model),
@@ -693,6 +705,8 @@ const COMMANDS: &[(&str, ApiClass)] = &[
     // Section hatching per body on a drawing sheet (mitcad#3135,
     // `drawing_hatches.rs`).
     ("edit_drawing_hatch", Model),
+    // Contacts of a simulation study found on the design (mitcad#3283).
+    ("find_simulation_contacts", Model),
     // The order a sheet's bends are made in (mitcad#3124).
     ("set_bend_order", Model),
     // A drawing sheet moved to another place, its tab dragged (mitcad#3187).
@@ -754,6 +768,8 @@ const COMMANDS: &[(&str, ApiClass)] = &[
     ("delete_assembly_position", Model),
     ("show_assembly_position", Model),
     ("set_projection_position", Model),
+    // Library fasteners and modelled threads found as bolts (mitcad#3355).
+    ("find_simulation_bolts", Model),
     // Shop drawings of the wooden parts: a sheet per part (mitcad#2604,
     // `casework/shop.rs`).
     ("add_shop_drawings", Model),
@@ -805,6 +821,10 @@ const COMMANDS: &[(&str, ApiClass)] = &[
     // Where a sketch of a component placed several times was made
     // (mitcad#4478): display state.
     ("set_sketch_place", Model),
+    // A topology study's optimised shape made a body (mitcad#3281).
+    ("make_simulation_topology_body", Model),
+    // A study's optimised infill used in the design (mitcad#6068).
+    ("use_simulation_infill", Model),
     // Project Sketch Again: a whole sketch's projection brought up to date
     // (mitcad#4678).
     ("sketch.project_sketch_again", Model),
@@ -989,6 +1009,72 @@ const COMMANDS: &[(&str, ApiClass)] = &[
     ("sketch.clean_up", Model),
     // Recognize Threads' conversion to cosmetic threads (mitcad#5749).
     ("convert_threads", Model),
+    // The eye of an occurrence's Origin folder (mitcad#6001): display state.
+    ("set_occurrence_origin_visible", Model),
+    // Design Instructions for AI assistants (mitcad#5776): text in the
+    // design; an agent's change is never approved for agents.
+    ("set_design_instructions", Model),
+    // Insert Sheet Parts (mitcad#5795): the source sketch reads the
+    // drawing; the parts are the model's.
+    ("sheet.insert_source", FileIo),
+    ("sheet.parts_from_sketch", Model),
+    // Parametric sketches under a drawing view (mitcad#5811,
+    // `drawing_sketches.rs`).
+    ("add_drawing_sketch", Model),
+    ("edit_drawing_sketch", Model),
+    ("delete_drawing_sketch", Model),
+    // The design's file name, given by the application from its file
+    // (mitcad#6006): an external client cannot set it.
+    ("set_file_name", Internal),
+    // Leaders and offsets between a sheet's views (mitcad#5816).
+    ("add_drawing_link", Model),
+    ("edit_drawing_link", Model),
+    ("delete_drawing_link", Model),
+    // Mass property overrides (mitcad#5822, `mass_overrides.rs`).
+    ("override_mass_properties", Model),
+    ("restore_mass_properties", Model),
+    // Edit as Sketch of a V-Carve's typed text (mitcad#5836).
+    ("cam_operation_text_to_sketch", Model),
+    // Lines and automatic centre marks hidden in drawing views
+    // (mitcad#5933, `drawing_lines.rs`).
+    ("show_drawing_lines", Model),
+    ("hide_drawing_center_mark", Model),
+    ("show_drawing_center_marks", Model),
+    // Asking before keeping a change that moves components off assembly
+    // constraints (mitcad#5818): the window's question and its Continue,
+    // which an external client, never asked, does not send.
+    ("set_constraint_questions", Internal),
+    ("break_constraints", Internal),
+    // Bodies written into a Zip for a manufacturing service's quote
+    // (mitcad#2043).
+    ("export_quote_package", FileIo),
+    // Move/Copy in a 3D sketch (mitcad#6144).
+    ("sketch3d.move", Model),
+    // My Part Numbers (mitcad#6168): a file of the user's library folder.
+    ("import_my_part_numbers", FileIo),
+    ("remove_my_part_numbers", FileIo),
+    // Flow studies' parameters, kept results and ranges (mitcad#6123).
+    ("set_simulation_parameters", Model),
+    ("change_simulation_parameters", Model),
+    ("keep_simulation_result", Model),
+    ("rename_simulation_result", Model),
+    ("delete_simulation_result", Model),
+    ("use_simulation_values", Model),
+    ("solve_simulation_range", Model),
+    // A study meshed without solving it (mitcad#6149).
+    ("mesh_simulation_study", Model),
+    // The Symbol Library (mitcad#6225): My Library is the program's own
+    // folder, no file a client names; a library file is.
+    ("symbol.add", Model),
+    ("symbol.place", Model),
+    ("symbol.update", Model),
+    ("symbol.edit", Model),
+    ("symbol.delete", Model),
+    ("symbol.copy", Model),
+    ("symbol.import", FileIo),
+    ("symbol.export", FileIo),
+    // The relief of a body's appearances in the 3D print (mitcad#6169).
+    ("set_print_appearance", Model),
 ];
 
 /// Every query (its `query`) with its class. A `cache` query with `disk`
@@ -1244,6 +1330,8 @@ const QUERIES: &[(&str, ApiClass)] = &[
     ("cam_dialects", Model),
     ("cam_library", FileIo),
     ("cam_fixture_library", FileIo),
+    ("cam_templates", FileIo),
+    ("cam_template_plan", FileIo),
     ("cam_table_from_file", FileIo),
     // The stock simulation (mitcad#1013, phase 3).
     ("cam_simulate", Model),
@@ -1305,6 +1393,8 @@ const QUERIES: &[(&str, ApiClass)] = &[
     ("decal_outline", Model),
     // The design's end caps and a preview of capping ends (mitcad#2243).
     ("build_end_caps", Model),
+    // The connectors' fasteners that touch (mitcad#6316).
+    ("build_clashes", Model),
     // Exploded views (mitcad#2113).
     ("explode_views", Model),
     ("explode_view", Model),
@@ -1360,6 +1450,15 @@ const QUERIES: &[(&str, ApiClass)] = &[
     ("cam_height_of", Model),
     // A CAM operation's Auto Bottom before it is kept (mitcad#2792).
     ("cam_auto_bottom", Model),
+    // Simulation studies (mitcad#1335): the results of this session; the
+    // results folder read by path.
+    ("simulation_studies", Model),
+    ("simulation_check", Model),
+    ("simulation_results", Model),
+    ("simulation_cache", FileIo),
+    ("simulation_field", Model),
+    // A topology study's optimised shape (mitcad#3281).
+    ("simulation_topology_shape", Model),
     // A linked circuit board's options (mitcad#2648).
     ("board_options", Model),
     // Turn Threading's panel (mitcad#2782).
@@ -1385,6 +1484,7 @@ const QUERIES: &[(&str, ApiClass)] = &[
     ("cam_cutting_calculate", Model),
     ("cam_timeline", Model),
     ("cam_setup_sheet", Model),
+    ("cam_setup_sheet_labels", Model),
     ("cam_hole_plan", Model),
     ("cam_playback", Model),
     ("cam_tools_place", Model),
@@ -1410,6 +1510,10 @@ const QUERIES: &[(&str, ApiClass)] = &[
     ("check_geometry", Model),
     // Where Used of a parameter (mitcad#3112).
     ("parameter_uses", Model),
+    // Show Mesh and a simulation study's report (mitcad#3352): the
+    // session's results.
+    ("simulation_mesh", Model),
+    ("simulation_report", Model),
     // A thread size's undercut from the public tables (mitcad#3137).
     ("thread_undercut", Model),
     // A sheet's bend table in the bends' order (mitcad#3124).
@@ -1467,6 +1571,10 @@ const QUERIES: &[(&str, ApiClass)] = &[
     ("build_mount_preview", Model),
     ("build_mount_holes", Model),
     ("build_mounts", Model),
+    // A simulation study's glyphs in the view (mitcad#3881).
+    ("simulation_glyphs", Model),
+    // One body's analysis mesh checks (mitcad#3881).
+    ("simulation_mesh_body", Model),
     // Thread libraries of one's own (mitcad#4520): their list files read.
     ("thread_library", FileIo),
     ("thread_library_import", FileIo),
@@ -1549,8 +1657,81 @@ const QUERIES: &[(&str, ApiClass)] = &[
     // The blocks Insert can take from a DXF, DWG or MitCad file
     // (mitcad#5810).
     ("drafting_file_blocks", FileIo),
+    // A new drawing view's preview while it is placed (mitcad#5931).
+    ("drawing_view_preview", Model),
     // The threads modelled as grooves in a body (mitcad#5749).
     ("recognize_threads", Model),
+    // Design Instructions for AI assistants (mitcad#5776): MCP answers it
+    // with what the user approved only.
+    ("design_instructions", Model),
+    ("agent_instructions", Model),
+    // Where a sketch lies, without its geometry (mitcad#5910).
+    ("sketch_plane_def", Model),
+    // A drawing's layers for Insert Sheet Parts (mitcad#5795): reads it.
+    ("sheet_source_info", FileIo),
+    // A drawing view's parametric sketch (mitcad#5811).
+    ("drawing_sketch", Model),
+    // A sheet's leaders and offsets between its views, and the point of a
+    // model space view's drafting a click takes (mitcad#5816).
+    ("drawing_links", Model),
+    ("drafting_viewport_snap", Model),
+    // An offset's distance shown and typed (mitcad#6174).
+    ("drawing_link_distance", Model),
+    // Mass property overrides (mitcad#5822).
+    ("mass_overrides", Model),
+    // The automatic centre mark at a point of a drawing's view
+    // (mitcad#5933, `drawing_lines.rs`).
+    ("drawing_center_mark", Model),
+    // The rows of assembly constraints a refused change would move off
+    // (mitcad#5818).
+    ("constraint_question", Model),
+    // What Quick Select's dialog offers for its choices (mitcad#5453).
+    ("drafting_quick_select_choices", Model),
+    // Mass property values checked while they are typed (mitcad#6172).
+    ("check_mass_properties", Model),
+    // Surface Type Analysis (mitcad#5960).
+    ("surface_type_analysis", Model),
+    // The Bill of Materials as one supplier's order list (mitcad#6166).
+    ("order_list", Model),
+    // My Part Numbers (mitcad#6168): read from the user's library folder.
+    ("my_part_numbers", FileIo),
+    // The body under a point of a drawing's view (mitcad#6258).
+    ("drawing_body_at", Model),
+    // A print strength study's print values (mitcad#5986).
+    ("simulation_print", Model),
+    // The blades found on a propeller study's bodies (mitcad#6074).
+    ("simulation_blade", Model),
+    // Airflow studies (mitcad#6076).
+    ("simulation_airflow_estimate", Model),
+    ("simulation_flow_lines", Model),
+    ("simulation_vortices", Model),
+    // The impeller read off a pump study's bodies (mitcad#6075).
+    ("simulation_impeller", Model),
+    // The aircraft found on an aerodynamics study's bodies (mitcad#6073).
+    ("simulation_surfaces", Model),
+    // A test flight and the aircraft's own motions (mitcad#6077).
+    ("simulation_flight", Model),
+    ("simulation_flight_modes", Model),
+    // A solved aircraft at any angle, speed and deflection (mitcad#6077).
+    ("simulation_air_forces", Model),
+    // Flow studies' parameters, kept results and ranges (mitcad#6123).
+    ("simulation_parameters", Model),
+    ("simulation_comparison", Model),
+    ("simulation_range", Model),
+    ("simulation_range_estimate", Model),
+    // The elements a study's sizes give (mitcad#6149).
+    ("simulation_mesh_estimate", Model),
+    // Fatigue studies' S-N curves and load histories (mitcad#6150).
+    ("simulation_fatigue_curve", Model),
+    ("simulation_load_history", FileIo),
+    // The Symbol Library (mitcad#6225); its import reads a file.
+    ("symbols", Model),
+    ("symbol_picture", Model),
+    ("symbol_selection", Model),
+    ("symbol_origin", Model),
+    ("symbol_import", FileIo),
+    // What a print appearance does on a body's faces (mitcad#6169).
+    ("print_appearance", Model),
 ];
 
 fn class_in(table: &[(&str, ApiClass)], name: &str) -> Option<ApiClass> {
@@ -1602,10 +1783,24 @@ fn texture_path(texture: Option<&serde_json::Value>) -> Option<String> {
         .map(path_of)
 }
 
+/// The font file an operation's fields choose for a V-Carve's typed text
+/// (mitcad#6177): the path given as text. The record of a file whose letters
+/// the design keeps (an object) reads nothing.
+fn typed_text_font(fields: Option<&serde_json::Value>) -> Option<String> {
+    fields?.get("inputs")?.as_array()?.iter().find_map(|input| {
+        input
+            .pointer("/text/font_file")?
+            .as_str()
+            .filter(|path| !path.is_empty())
+            .map(str::to_owned)
+    })
+}
+
 /// The file a call would read, when its class depends on it (mitcad#383):
 /// the texture path of `create_appearance` and `edit_appearance` (an image
 /// not embedded), the `environment.image` path of `set_render_settings`,
-/// and sketch font files, including those inside feature definitions.
+/// and sketch font files, including those inside feature definitions, and
+/// a font file chosen for a V-Carve's typed text (mitcad#6177).
 /// None for every other call, and for these when they name no file.
 pub fn file_path_read(request: &serde_json::Value) -> Option<String> {
     match request.get("cmd")?.as_str()? {
@@ -1620,6 +1815,8 @@ pub fn file_path_read(request: &serde_json::Value) -> Option<String> {
             .as_str()
             .filter(|path| !path.is_empty())
             .map(str::to_owned),
+        "cam_operation_add" => typed_text_font(request.get("operation")),
+        "cam_operation_edit" => typed_text_font(request.get("changes")),
         // An image reference's image read from its path (mitcad#782).
         "insert_image_reference" | "edit_image_reference" => {
             request.get("path")?.as_str().map(str::to_owned)
@@ -1692,6 +1889,8 @@ pub fn command_class_with(request: &serde_json::Value) -> Option<ApiClass> {
             | "sketch.import_points"
             | "insert_decal"
             | "edit_decal"
+            | "cam_operation_add"
+            | "cam_operation_edit"
     ) {
         return Some(if file_path_read(request).is_some() {
             FileIo
@@ -1720,6 +1919,16 @@ pub fn command_class_with(request: &serde_json::Value) -> Option<ApiClass> {
         && request
             .get("frame")
             .is_some_and(serde_json::Value::is_object)
+    {
+        return Some(Remote);
+    }
+    // A connector's fasteners put in again are read from its library, as
+    // the design's sources went with the last of them (mitcad#6316).
+    if name == "build_edit"
+        && request
+            .get("fasteners")
+            .and_then(serde_json::Value::as_bool)
+            == Some(true)
     {
         return Some(Remote);
     }
@@ -1782,6 +1991,17 @@ pub fn command_class_with(request: &serde_json::Value) -> Option<ApiClass> {
     {
         return Some(Model);
     }
+    // A solve that reads and writes a results folder or writes a VTK file
+    // (mitcad#1335).
+    if name == "solve_simulation_study"
+        && (request.get("cache").is_some() || request.get("vtk").is_some())
+    {
+        return Some(FileIo);
+    }
+    // So does a parameter's range with a results folder (mitcad#6123).
+    if name == "solve_simulation_range" && request.get("cache").is_some() {
+        return Some(FileIo);
+    }
     // An installed library's component inserted (mitcad#2691): the
     // library resolver reads only the libraries on this computer and never
     // fetches; a design file stays file IO.
@@ -1835,6 +2055,19 @@ pub fn query_class_with(request: &serde_json::Value) -> Option<ApiClass> {
     {
         return Some(FileIo);
     }
+    // An operation's fields that choose a font file for a typed text
+    // (mitcad#6177): the letters are read from it.
+    if ["changes", "operation"]
+        .iter()
+        .any(|field| typed_text_font(request.get(*field)).is_some())
+    {
+        return Some(FileIo);
+    }
+    // `simulation_results` with a results folder reads its files
+    // (mitcad#5924).
+    if name == "simulation_results" && request.get("cache").is_some() {
+        return Some(FileIo);
+    }
     query_class(name)
 }
 
@@ -1886,6 +2119,38 @@ pub fn uninstalled_library(
     } else {
         format!("{} {}", wanted.library, wanted.rev.trim())
     })
+}
+
+/// What getting the library a call reads takes, for MCP's refusal of one
+/// that is not installed ([`uninstalled_library`], mitcad#6093): the
+/// subscription in words when it is a subscriber library, as the versions
+/// on this computer were got with, else as a part of `document` under the
+/// Part Library Licence says; None for any other library.
+pub fn subscription_needed<K: mitcad_model::kernel::Kernel>(
+    resolver: Option<&dyn mitcad_model::LinkResolver>,
+    document: Option<&mitcad_model::Document<K>>,
+    request: &serde_json::Value,
+) -> Option<&'static str> {
+    let wanted = library_read(request)?;
+    match resolver
+        .and_then(|resolver| resolver.library_subscription(&wanted))
+        .as_deref()
+    {
+        Some("pro") => return Some("a MitCad Pro or Enterprise subscription"),
+        Some("enterprise") => return Some("a MitCad Enterprise subscription"),
+        _ => {}
+    }
+    document?
+        .state()
+        .assembly
+        .components
+        .iter()
+        .filter_map(|component| component.library.as_ref())
+        .any(|library| {
+            library.library == wanted.library
+                && mitcad_model::library::is_part_library_license(&library.license)
+        })
+        .then_some("a MitCad subscription")
 }
 
 /// The class of a query (its `query`), or None for a name the API lacks.
@@ -2313,6 +2578,41 @@ mod tests {
     }
 
     #[test]
+    fn a_font_file_chosen_for_a_typed_text_is_file_io() {
+        let fields = |file: serde_json::Value| {
+            json!({"inputs": [{"kind": "stock"}, {"kind": "text", "at": {"point": [0, 0, 0]},
+                   "text": {"words": "A", "height": 10, "font_file": file}}]})
+        };
+        let add = |file| json!({"cmd": "cam_operation_add", "setup": 1, "operation": fields(file)});
+        let edit =
+            |file| json!({"cmd": "cam_operation_edit", "operation": 1, "changes": fields(file)});
+        let auto = |file| {
+            json!({"query": "cam_operation_auto", "setup": 1, "operation": 1,
+                   "changes": fields(file)})
+        };
+        let bottom =
+            |file| json!({"query": "cam_auto_bottom", "setup": 1, "operation": fields(file)});
+        let path = json!("outside/font.ttf");
+        for request in [add(path.clone()), edit(path.clone())] {
+            assert_eq!(command_class_with(&request), Some(FileIo), "{request}");
+            assert_eq!(
+                file_path_read(&request).as_deref(),
+                Some("outside/font.ttf")
+            );
+        }
+        for request in [auto(path.clone()), bottom(path)] {
+            assert_eq!(query_class_with(&request), Some(FileIo), "{request}");
+        }
+        // The record of a file whose letters the design keeps, or none.
+        for file in [json!({"path": "outside/font.ttf"}), json!(""), json!(null)] {
+            assert_eq!(command_class_with(&add(file.clone())), Some(Model));
+            assert_eq!(command_class_with(&edit(file.clone())), Some(Model));
+            assert_eq!(query_class_with(&auto(file.clone())), Some(Model));
+            assert_eq!(query_class_with(&bottom(file)), Some(Model));
+        }
+    }
+
+    #[test]
     fn editing_a_stored_file_font_cannot_implicitly_read_it_through_mcp() {
         let text = json!({"id": "t1", "text": "A", "at": [0, 0], "height": 10,
             "font": "Synthetic", "font_file": {"path": "missing.ttf", "index": 0, "licence": ""},
@@ -2423,6 +2723,14 @@ mod tests {
         assert_eq!(FileIo.name(), "file IO");
     }
 
+    #[test]
+    fn a_connectors_fasteners_put_in_again_read_a_library() {
+        for (on, class) in [(true, Remote), (false, Model)] {
+            let request = json!({"cmd": "build_edit", "component": "C1", "fasteners": on});
+            assert_eq!(command_class_with(&request), Some(class), "{on}");
+        }
+    }
+
     /// What MCP lists (mitcad#714): the model's own commands, and those
     /// that are the model's own in a form without a file or a library.
     #[test]
@@ -2529,6 +2837,17 @@ mod tests {
         let configure = json!({"query": "configure", "library": library, "values": {"Width": 90}});
         assert_eq!(query_class_with(&configure), Some(Model));
         assert_eq!(query_class_with(&json!({"query": "bodies"})), Some(Model));
+        // A study's results read from a results folder (mitcad#5924).
+        assert_eq!(
+            query_class_with(&json!({"query": "simulation_results", "study": "Bracket"})),
+            Some(Model)
+        );
+        assert_eq!(
+            query_class_with(
+                &json!({"query": "simulation_results", "study": "Bracket", "cache": "results"})
+            ),
+            Some(FileIo)
+        );
         // Installed: nothing refused. Not installed, or another version:
         // the library, as the refusal names it.
         let resolver: &dyn mitcad_model::LinkResolver = &Installed;

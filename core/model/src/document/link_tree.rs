@@ -96,7 +96,6 @@ use crate::joints::Motion;
 use crate::kernel::Kernel;
 use crate::parameters::ParamId;
 use crate::policy::Policy;
-use crate::recompute::{Cache, recompute};
 use crate::transform::Transform;
 
 /// A design read to link with its components: its root's own bodies and
@@ -417,17 +416,17 @@ pub(super) type RestPose<S> = (DocState, crate::recompute::Recomputed<S>, Option
 /// line saying so (`file` names the design in it). A mechanism whose rest
 /// values do not hold together (a closed loop that cannot close with every
 /// free motion at rest) would else lose those relationships: the parts
-/// they place would come in loose and could not move together. `cache`
-/// serves all the evaluations.
+/// they place would come in loose and could not move together. One read
+/// ([`Document::linked_read`]) serves all the evaluations; a cancel stops
+/// them.
 pub(super) fn rest_pose<K: Kernel>(
-    kernel: &K,
+    document: &Document<K>,
     source: &DocState,
-    cache: &mut Cache<K::Shape>,
-    monitor: Option<&Arc<crate::monitor::RecomputeMonitor>>,
     file: &str,
 ) -> Result<RestPose<K::Shape>, ModelError> {
+    let mut read = document.linked_read(source, file);
     let posed = at_rest(source);
-    let result = recompute(kernel, &posed, cache, monitor)?;
+    let result = read.recompute(&posed)?;
     let held = holding_relations(&posed, &result);
     let failing: BTreeSet<FeatureUid> = source.features[..source.marker.min(source.features.len())]
         .iter()
@@ -442,7 +441,7 @@ pub(super) fn rest_pose<K: Kernel>(
         return Ok((posed, result, None));
     }
     let mut saved = at_rest_but(source, &kept);
-    let mut again = recompute(kernel, &saved, cache, monitor)?;
+    let mut again = read.recompute(&saved)?;
     // Only the mechanisms that hold so: one that fails as the file has it
     // too stays at rest.
     let now = holding_relations(&saved, &again);
@@ -453,7 +452,7 @@ pub(super) fn rest_pose<K: Kernel>(
     let only = mechanism_joints(source, &recovered);
     if only != kept {
         saved = at_rest_but(source, &only);
-        again = recompute(kernel, &saved, cache, monitor)?;
+        again = read.recompute(&saved)?;
     }
     if holding_relations(&saved, &again).len() <= held.len() {
         return Ok((posed, result, None));
@@ -1114,13 +1113,11 @@ impl<K: Kernel> Document<K> {
         top: Option<&LinkTop>,
     ) -> Result<TreeRead, ModelError> {
         let kernel = &self.kernel;
-        // A cancel (P7) stops this too.
-        let monitor = self.monitor.as_ref();
         // Its joints at rest (mitcad#2695): what the file was left driven
         // or dragged to moves nothing here; a mechanism that does not hold
-        // at rest keeps its saved values (mitcad#2902).
-        let (posed, result, rest_line) =
-            rest_pose(kernel, source, &mut Cache::default(), monitor, path)?;
+        // at rest keeps its saved values (mitcad#2902). A cancel (P7) stops
+        // this too.
+        let (posed, result, rest_line) = rest_pose(self, source, path)?;
         let source = &posed;
         let mut mounts = super::mounts::evaluated_mounts(source, &result);
         super::mounts::measure_feet(kernel, source, &result, &mut mounts);
@@ -1236,6 +1233,14 @@ impl<K: Kernel> Document<K> {
                         *body,
                         &shape.value,
                         origin,
+                        &mut look,
+                    );
+                    // Its print appearance (mitcad#6169).
+                    super::print_appearance::add_print_appearance(
+                        kernel,
+                        source,
+                        &super::made_from::made_chain_in(&made, *body),
+                        &shape.value,
                         &mut look,
                     );
                     looks.push(look);

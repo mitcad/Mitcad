@@ -110,6 +110,12 @@ GProp_GProps volume_properties(const TopoDS_Shape& shape, bool only_closed = fal
                                bool skip_shared = false);
 GProp_GProps surface_properties(const TopoDS_Shape& shape, bool skip_shared = false);
 
+// Each face's area for sharing out points over a shape (mm²), on all cores:
+// a free-form face of many spans by few points in each, near
+// surface_properties' area but not to its precision, the others exactly as
+// it gives them (mitcad#6072).
+std::vector<double> sampling_areas(const std::vector<TopoDS_Face>& faces);
+
 // volume_properties(shape, only_closed) and surface_properties(shape) from
 // one pass over the faces (each point of a face evaluated once for both),
 // each the same to the last bit as the call alone (mitcad#4882: the

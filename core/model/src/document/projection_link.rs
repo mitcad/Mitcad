@@ -27,6 +27,18 @@ impl<K: Kernel> Document<K> {
         out
     }
 
+    /// Runs `command` (a linked `sketch.project`) so that geometry which a
+    /// feature after the sketch moves relative to the sketch's component is
+    /// projected where a sketch edit shows it, without the link, and the
+    /// report's notes say so (mitcad#6140); outside it such a projection is
+    /// refused.
+    pub fn unlinking_moved<T>(&mut self, command: impl FnOnce(&mut Self) -> T) -> T {
+        let before = std::mem::replace(&mut self.unlink_moved, true);
+        let out = command(self);
+        self.unlink_moved = before;
+        out
+    }
+
     /// Projection Link (mitcad#3836): the projections of the sketch that
     /// list any of `entities` follow their sources again (`linked`) or keep
     /// their entities where they are, remembering the sources; one undo

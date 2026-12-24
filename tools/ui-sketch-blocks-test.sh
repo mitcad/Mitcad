@@ -9,8 +9,9 @@
 # mitcad-cli makes (tools/ui-scripts/sketch-blocks.json: a slot): Create
 # Block of the slot's outline, two instances inserted, one placed by a
 # coincident and an angle, the block edited in place (the slot longer) and
-# every instance following, one exploded. The steps are
-# tools/ui-scripts/sketch-blocks.mitcad-ui, which
+# every instance following, one exploded; then the Browser's Sketch Blocks
+# (mitcad#6412): the block renamed and deleted, with Undo and Redo. The
+# steps are tools/ui-scripts/sketch-blocks.mitcad-ui, which
 # tools/ui-windows-sketch-blocks-test.ps1 runs on Windows and
 # tools/ui-macos-sketch-blocks-test.sh on macOS.
 #
@@ -24,7 +25,7 @@ cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
 work=$(mktemp -d "$root/build/ui-sketch-blocks.XXXXXX")
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
-export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=100
+export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/sketch-blocks.mitcad-ui
 "$cli" run "$here/ui-scripts/sketch-blocks.json" --save "$work/slot.mitcad" || exit 1
 ui_start_display
@@ -40,5 +41,8 @@ ui_expect_log 'Inserted block Slot into Sketch1 as instance k8 at (60, 30), turn
 ui_expect_log 'Block instance k7 of Slot: 30.000 mm along its direction' 'an instance followed the edited block'
 ui_expect_log 'Block instance k8 of Slot: 30.000 mm along its direction' 'the placed instance followed the edited block'
 ui_expect_log 'Exploded instance k7 of block Slot in Sketch1' 'Explode Block'
-ui_expect_log 'TestDriver: done' 'sketch blocks made, inserted, edited and exploded'
+ui_expect_log 'Renamed Slot to Groove' 'the block renamed from the Browser'
+ui_expect_log 'Deleted block Groove' 'the block deleted from the Browser'
+ui_expect_log 'Browser Sketch Blocks: none' 'its row gone with it'
+ui_expect_log 'TestDriver: done' 'sketch blocks made, inserted, edited, exploded, renamed and deleted'
 ui_finish 'UI sketch blocks'

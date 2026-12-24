@@ -68,18 +68,6 @@ Write-Host "ok   the part made"
 
 $invariant = [Globalization.CultureInfo]::InvariantCulture
 
-# Sheet-At x y: the window point of a sheet point (mm), from the logged
-# "Drawing sheet view x0,y0 x1,y1 x2,y2" (sheet points (0, 0), (100, 0),
-# (0, 100)).
-function Sheet-At([double]$X, [double]$Y) {
-  $view = Ui-LastMatch 'Drawing sheet view ([-0-9.,]+ [-0-9.,]+ [-0-9.,]+)'
-  if (-not $view) { Ui-Fail 'the app did not log the drawing''s sheet' }
-  $p = $view -split ' ' | ForEach-Object { , ($_ -split ',' | ForEach-Object { [double]::Parse($_, $invariant) }) }
-  $px = $p[0][0] + ($p[1][0] - $p[0][0]) * $X / 100 + ($p[2][0] - $p[0][0]) * $Y / 100
-  $py = $p[0][1] + ($p[1][1] - $p[0][1]) * $X / 100 + ($p[2][1] - $p[0][1]) * $Y / 100
-  return @([int][Math]::Round($px), [int][Math]::Round($py))
-}
-
 # Section-At x z: the window point of the part's point (x, z) in the
 # section at 2:1, whose box (the part's cut, 64 x 20) has its middle at the
 # logged "Drawing view 2 at x,y".
@@ -87,12 +75,7 @@ function Section-At([double]$X, [double]$Z) {
   $middle = Ui-LastMatch 'Drawing view 2 at (-?[0-9]+,-?[0-9]+)'
   if (-not $middle) { Ui-Fail 'the app did not log where the section is' }
   $m = $middle -split ',' | ForEach-Object { [double]::Parse($_, $invariant) }
-  $origin = Sheet-At 0 0
-  $unit = Sheet-At 100 100
-  $sx = ($unit[0] - $origin[0]) / 100.0
-  $sy = ($unit[1] - $origin[1]) / 100.0
-  $px = [int][Math]::Round($m[0] + $sx * 2 * ($X - 32))
-  $py = [int][Math]::Round($m[1] + $sy * 2 * ($Z - 10))
+  $px, $py = Ui-SheetFrom $m[0] $m[1] (2 * ($X - 32)) (2 * ($Z - 10))
   Write-Host "     section $X,$Z -> window $px,$py (view 2's middle at $middle)"
   return @($px, $py)
 }

@@ -27,7 +27,7 @@ mkdir -p "$MITCAD_TEST_WORK"
 design=$MITCAD_TEST_WORK/open-curve.mitcad
 "$cli" run "$here/ui-scripts/extrude-thin-open-curve.json" --save "$design" > "$UI_OUT/setup.log" 2>&1 ||
   { cat "$UI_OUT/setup.log"; echo 'FAIL: mitcad-cli run extrude-thin-open-curve.json' >&2; exit 1; }
-MITCAD_TEST_INPUT=$here/ui-scripts/extrude-thin-open-curve.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$here/ui-scripts/extrude-thin-open-curve.mitcad-ui \
   ui_run_app extrude-thin-open-curve --ui=qt --no-recovery --no-mcp --open "$design"
 ui_expect_log '^Extrude Profiles: open sketch curve taken, Type set to Thin Extrude' 'the open spline sets Thin Extrude'
 ui_expect_log '^Added thin extrude \(New Body\), distance 10' 'the wall along the spline is added'

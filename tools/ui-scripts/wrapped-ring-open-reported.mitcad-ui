@@ -1,0 +1,20 @@
+# SPDX-License-Identifier: MIT
+# mitcad#6112: the reported design of a ring joined of eleven wrapped tiles
+# (MitCad Cloud report 2249) opened as a user opens it, to its first frame.
+# The runner (tools/ui-wrapped-ring-open-reported-test.sh) copied it to
+# ${MITCAD_TEST_WORK}/ring.mitcad; while it opens the runner takes two
+# pictures of the progress dialog, and afterwards it reads the open's stages.
+#   1. Opened in this window with its progress dialog, to the design shown
+#      and its first frame drawn; no line of the hang watchdog meanwhile.
+expect-ever 'View area'
+wait-idle
+set-setting documents/openInCurrentWindow true
+mark
+open-file '${MITCAD_TEST_WORK}/ring.mitcad'
+wait-log '^Progress dialog shown: ring\.mitcad$' 60
+wait-log '^Opened ${MITCAD_TEST_WORK:re}/ring\.mitcad$' 300
+wait-log '^Open ring\.mitcad: first frame [0-9]+ ms after it began$' 60
+expect-log '^Open ring\.mitcad: [0-9]+ ms: read '
+expect-no-log '^UI not responding for '
+wait-idle 60
+quit

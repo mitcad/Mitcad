@@ -46,7 +46,6 @@
 #include <QPainterPath>
 #include <QPen>
 #include <QPolygonF>
-#include <QTimer>
 #include <QTransform>
 
 #include "../browser/DocumentHost.hpp"
@@ -122,6 +121,7 @@ QPolygonF plotCorners(const QRectF& r, const std::function<QPointF(const QPointF
 // The design's undo depth (the `document` query's), -1 when not known.
 int plotUndoDepth(const DocumentHost& host) {
   try {
+    refuseWhileHeld(host);
     return host.model()
         .queryObject(QJsonObject{{QStringLiteral("query"), QStringLiteral("document")}})
         .value(QStringLiteral("undo_depth"))
@@ -208,6 +208,7 @@ bool DrawingWorkspace::plotTakes(const QJsonObject& input) const {
 
 QJsonObject DrawingWorkspace::plotInput(const QJsonObject& input) {
   const QString kind = input.value(QStringLiteral("input")).toString();
+  dropLinkTarget();
   QJsonObject response;
   if (!m_plot.active) {
     response = beginPlot(typedPlotCommand(input.value(QStringLiteral("text")).toString()) == 2);
@@ -230,6 +231,7 @@ QJsonObject DrawingWorkspace::plotInput(const QJsonObject& input) {
 }
 
 void DrawingWorkspace::plotShow(const QJsonObject& response) {
+  dropLinkTarget();
   qDebug().noquote() << QStringLiteral("Drafting command line: %1")
                             .arg(QString::fromUtf8(QJsonDocument(response).toJson(QJsonDocument::Compact)));
   m_draftLine->showResponse(response);
@@ -264,6 +266,19 @@ QJsonObject DrawingWorkspace::beginPlot(bool fromSheet) {
   } else {
     m_plot.step = PlotStep::Corner;
     qDebug().noquote() << QStringLiteral("Drawing plot to sheet started");
+    // The whole drawing shown while its area is picked (mitcad#5591), with
+    // the margin Zoom Extents leaves; the view before it given back by
+    // plotEnd when no view is placed.
+    const QRectF whole = extents->normalized();
+    if (m_draftCanvas != nullptr && (whole.width() > 0.0 || whole.height() > 0.0)) {
+      if (m_draftCanvas->placed()) {
+        m_plot.modelViewBefore = m_draftCanvas->shownWindow();
+      }
+      const double margin = 0.05 * std::max(whole.width(), whole.height());
+      m_draftCanvas->showWindow(whole.adjusted(-margin, -margin, margin, margin));
+      qDebug().noquote() << QStringLiteral("Drawing plot to sheet: the Model tab shows the extents %1")
+                                .arg(plotRectText(*extents));
+    }
   }
   updatePlot();
   return plotPrompt();
@@ -323,7 +338,12 @@ QJsonObject DrawingWorkspace::plotPrompt(const QString& message) const {
     answerDefault = plotFits() ? tr("Fit") : m_plot.scale;
     break;
   case PlotStep::Place: {
-    if (!plotFits()) {
+    if (m_plot.basePoint) {
+      // Placed by its base point (mitcad#5816).
+      text = plotFits() && plotRatio() > 0.0
+                 ? tr("Point on the sheet for the base point, fitted at %1").arg(viewportScaleText(plotRatio()))
+                 : tr("Point on the sheet for the base point at %1").arg(m_plot.scale);
+    } else if (!plotFits()) {
       text = tr("Center of the view at %1").arg(m_plot.scale);
     } else if (plotRatio() > 0.0) {
       text = tr("Center of the view, fitted at %1").arg(viewportScaleText(plotRatio()));
@@ -333,13 +353,23 @@ QJsonObject DrawingWorkspace::plotPrompt(const QString& message) const {
     options.append(plotOptionJson(QStringLiteral("scale"), tr("Scale")));
     if (!plotFits()) {
       options.append(plotOptionJson(QStringLiteral("fit"), tr("Fit")));
-    } else {
+    } else if (!m_plot.basePoint) {
       // Enter places it where Fit puts it, in the sheet's free area.
       answerDefault = tr("Fit");
+    }
+    // A point of the drafting placed on the click instead of the view's
+    // middle (mitcad#5816), or the middle again.
+    if (m_plot.basePoint) {
+      options.append(plotOptionJson(QStringLiteral("center"), tr("Center")));
+    } else {
+      options.append(plotOptionJson(QStringLiteral("basepoint"), tr("Base Point")));
     }
     options.append(plotOptionJson(QStringLiteral("sheet"), tr("Sheet")));
     break;
   }
+  case PlotStep::BasePoint:
+    text = tr("Point of the drafting that goes where you click on the sheet");
+    break;
   case PlotStep::FrameCorner:
     text = plotFits() ? tr("First corner of the view's frame")
                       : tr("First corner of the view's frame at %1").arg(m_plot.scale);
@@ -393,11 +423,32 @@ QJsonObject DrawingWorkspace::plotPoint(const QPointF& at) {
     }
     return plotAreaChosen(window);
   }
-  case PlotStep::Place:
+  case PlotStep::Place: {
     if (m_modelShown) {
       return plotPrompt(tr("Click on the sheet where the view goes."));
     }
-    return placePlot(at);
+    // On a design view, the point its Line's clicks snap to: a symbol's
+    // base point onto a centerline's point (mitcad#5816).
+    QPointF target = at;
+    QString why;
+    if (m_plot.basePoint) {
+      const std::optional<QJsonObject> end = linkEndAt(at, &target, &why);
+      if (!end) {
+        target = at;
+      }
+    }
+    return placePlot(target);
+  }
+  case PlotStep::BasePoint:
+    if (!m_modelShown) {
+      return plotPrompt(tr("Click the base point on the Model tab."));
+    }
+    m_plot.basePoint = at;
+    qDebug().noquote() << QStringLiteral("Drawing plot to sheet base point %1").arg(plotPointText(at));
+    showModelSpace(false);
+    m_plot.step = PlotStep::Place;
+    updatePlot();
+    return plotPrompt();
   case PlotStep::FrameCorner:
     if (m_modelShown) {
       return plotPrompt(tr("Pick the frame's corners on the sheet."));
@@ -477,6 +528,9 @@ QJsonObject DrawingWorkspace::plotText(const QString& text) {
     m_plot.step = m_plot.afterScale;
     return plotPrompt();
   case PlotStep::Place:
+    if (m_plot.basePoint) {
+      return plotPrompt(tr("Click where the base point goes on the sheet."));
+    }
     if (plotFits()) {
       return placePlot(std::nullopt);
     }
@@ -488,6 +542,7 @@ QJsonObject DrawingWorkspace::plotText(const QString& text) {
   case PlotStep::NamedView:
   case PlotStep::FrameCorner:
   case PlotStep::FrameOpposite:
+  case PlotStep::BasePoint:
     break;
   }
   return plotPrompt();
@@ -566,6 +621,20 @@ QJsonObject DrawingWorkspace::plotOption(const QString& id) {
     }
     return plotPrompt();
   }
+  // Base Point (mitcad#5816): a point of the drafting picked on the Model
+  // tab, with its snaps (a block reference's too), goes where the sheet
+  // is clicked; Center places it by its middle again.
+  if (id == QLatin1String("basepoint") && m_plot.step == PlotStep::Place) {
+    m_plot.step = PlotStep::BasePoint;
+    showModelSpace(true);
+    updatePlot();
+    return plotPrompt();
+  }
+  if (id == QLatin1String("center") && m_plot.step == PlotStep::Place) {
+    m_plot.basePoint.reset();
+    updatePlot();
+    return plotPrompt();
+  }
   if (id == QLatin1String("sheet") && !m_plot.fromSheet) {
     // Another sheet: the new one added goes, the choice is asked again.
     takeBackAddedSheet();
@@ -590,6 +659,10 @@ QJsonObject DrawingWorkspace::plotAreaChosen(const QRectF& window) {
 }
 
 QJsonObject DrawingWorkspace::plotUseSheet(int sheet) {
+  // The title block edited on the sheet left is kept first (mitcad#6418).
+  if (sheet != m_sheet && !keepTitleBlock()) {
+    return plotPrompt(mitcad::modelMessage(m_host.lastError()));
+  }
   takeBackAddedSheet();
   m_plot.newSheet = false;
   m_plot.sheet = sheet;
@@ -655,6 +728,9 @@ void DrawingWorkspace::plotSheetShown() {
 }
 
 QJsonObject DrawingWorkspace::plotUseNewSheet(const QString& size) {
+  if (!keepTitleBlock()) { // as plotUseSheet (mitcad#6418)
+    return plotPrompt(mitcad::modelMessage(m_host.lastError()));
+  }
   takeBackAddedSheet();
   m_plot.size = size;
   m_plot.newSheet = true;
@@ -711,6 +787,15 @@ bool DrawingWorkspace::takeBackAddedSheet() {
 
 void DrawingWorkspace::fetchPlotTiles(const QRectF& window) {
   m_plot.tiles.clear();
+  // Preview drawing views while placing off (mitcad#5931): the frame
+  // alone follows the pointer, nothing of the model space is read for it;
+  // its unit from the drawing's answer.
+  if (!m_viewPreviewsOn) {
+    m_plot.mmPerUnit = millimetresPerUnit(m_answer.value(QStringLiteral("drafting_units")).toObject());
+    qDebug().noquote() << QStringLiteral("Drawing plot preview: off, the frame alone, %1 mm per unit")
+                              .arg(plotNumber(m_plot.mmPerUnit));
+    return;
+  }
   DraftingViewKey key;
   key.space = QStringLiteral("plot");
   key.window = window;
@@ -796,7 +881,14 @@ std::optional<ViewportPlacement> DrawingWorkspace::plotPlacement() const {
       return std::nullopt;
     }
     std::optional<QPointF> place;
-    if (m_plot.pointer && m_plot.pointerOnSheet) {
+    if (m_plot.basePoint) {
+      // Placed by its base point (mitcad#5816): that point where the click
+      // takes it (mitcad#6174: snapped on a view), the view's middle off it.
+      if (m_linkTarget.at) {
+        const double k = ratio * m_plot.mmPerUnit;
+        place = *m_linkTarget.at - (*m_plot.basePoint - m_plot.window.center()) * k;
+      }
+    } else if (m_plot.pointer && m_plot.pointerOnSheet) {
       place = m_plot.pointer;
     } else if (plotFits()) {
       place = m_plot.fitPlace;
@@ -880,7 +972,16 @@ QJsonObject DrawingWorkspace::placePlot(std::optional<QPointF> at) {
                       {QStringLiteral("sheet"), m_plot.sheet},
                       {QStringLiteral("window"), rectCornersJson(m_plot.window)}};
   QPointF place;
-  if (at) {
+  if (at && m_plot.basePoint) {
+    // Its base point on the click (mitcad#5816): placed once, by that
+    // point, at the scale shown.
+    const QPointF model = *m_plot.basePoint;
+    place = *at - (model - m_plot.window.center()) * (ratio * m_plot.mmPerUnit);
+    command.insert(QStringLiteral("anchor"),
+                   QJsonObject{{QStringLiteral("model"), QJsonArray{model.x(), model.y()}},
+                               {QStringLiteral("at"), QJsonArray{at->x(), at->y()}}});
+    command.insert(QStringLiteral("scale"), ratio);
+  } else if (at) {
     place = *at;
     command.insert(QStringLiteral("place"), QJsonArray{place.x(), place.y()});
     command.insert(QStringLiteral("scale"), ratio);
@@ -939,7 +1040,7 @@ QJsonObject DrawingWorkspace::placePlot(std::optional<QPointF> at) {
   const QJsonObject ended = plotEnd(true);
   // The view selected: its panel's Scale changes it at once.
   if (view != 0) {
-    QTimer::singleShot(0, this, [this, view] {
+    afterEvent([this, view] {
       if (isOpen() && !m_modelShown) {
         selectNow(view, 0);
       }
@@ -978,7 +1079,7 @@ QJsonObject DrawingWorkspace::placeModelSpaceView(const QRectF& frame) {
                                  plotRectText(rectOfCorners(result.value(QStringLiteral("frame"))).value_or(frame)));
   const QJsonObject ended = plotEnd(true);
   if (view != 0) {
-    QTimer::singleShot(0, this, [this, view] {
+    afterEvent([this, view] {
       if (isOpen() && !m_modelShown) {
         selectNow(view, 0);
       }
@@ -989,13 +1090,20 @@ QJsonObject DrawingWorkspace::placeModelSpaceView(const QRectF& frame) {
 
 QJsonObject DrawingWorkspace::plotEnd(bool placed, const QString& message) {
   const bool fromSheet = m_plot.fromSheet;
+  const std::optional<QRectF> modelViewBefore = m_plot.modelViewBefore;
   if (!placed) {
     takeBackAddedSheet();
   }
   m_plot = PlotState();
+  dropLinkTarget();
   if (!placed) {
     qDebug().noquote() << QStringLiteral("Drawing %1 cancelled")
                               .arg(fromSheet ? QStringLiteral("model space view") : QStringLiteral("plot to sheet"));
+    // The Model tab as the user had zoomed it (mitcad#5591).
+    if (modelViewBefore && m_draftCanvas != nullptr) {
+      m_draftCanvas->zoomWindow(*modelViewBefore);
+      qDebug().noquote() << QStringLiteral("Drawing plot to sheet: the Model tab's view given back");
+    }
   }
   updatePlot();
   QJsonObject response{{QStringLiteral("command"), QString()},
@@ -1012,6 +1120,8 @@ void DrawingWorkspace::plotPointer(std::optional<QPointF> at, bool onSheet) {
   }
   m_plot.pointer = at;
   m_plot.pointerOnSheet = onSheet;
+  // The base point's place on the sheet (mitcad#6174).
+  linkTargetMoved(onSheet ? at : std::nullopt);
   if (onSheet) {
     m_sheetView->update();
   } else if (m_draftCanvas != nullptr) {
@@ -1028,11 +1138,42 @@ void DrawingWorkspace::updatePlot() {
   }
   // The panel after the input's handling: a choice of its own may have
   // sent it.
-  QTimer::singleShot(0, this, [this] {
+  afterEvent([this] {
     if (isOpen()) {
       fillPanel();
     }
   });
+}
+
+void DrawingWorkspace::paintPlacedView(QPainter& painter, const std::function<QPointF(const QPointF&)>& toWidget,
+                                       const DraftingTiles* tiles, const ViewportPlacement& placement,
+                                       double mmPerUnit, const QRectF& frame) const {
+  const QColor background = m_sheetView->paperColor();
+  const QColor color = viewColor(ColorRole::SketchPreview, draftBackgroundIsDark(background));
+  painter.save();
+  painter.setRenderHint(QPainter::Antialiasing, true);
+  painter.setBrush(Qt::NoBrush);
+  if (tiles != nullptr) {
+    // The model's curves in the frame, as the sheet draws a viewport's
+    // (paintSheetDrafting): a model point p at place + (p - middle) × k.
+    const double k = placement.scale * mmPerUnit;
+    const QPointF middle = placement.window.center();
+    const QTransform toSheet = QTransform::fromTranslate(-middle.x(), -middle.y()) * QTransform::fromScale(k, k) *
+                               QTransform::fromTranslate(placement.place.x(), placement.place.y());
+    const QTransform toDevice = toSheet * plotTransformOf(toWidget);
+    QPainterPath clip;
+    clip.addRect(placement.window);
+    painter.save();
+    painter.setClipPath(toDevice.map(clip), Qt::IntersectClip);
+    painter.setOpacity(0.8);
+    tiles->paint(painter, toDevice, m_sheetView->pixelsPerMillimetre(), color, background);
+    painter.restore();
+  }
+  QPen dashed(color, 1.0, Qt::DashLine);
+  dashed.setCosmetic(true);
+  painter.setPen(dashed);
+  painter.drawPolygon(plotCorners(frame, toWidget));
+  painter.restore();
 }
 
 void DrawingWorkspace::paintPlotPreview(QPainter& painter, const std::function<QPointF(const QPointF&)>& toWidget,
@@ -1067,22 +1208,8 @@ void DrawingWorkspace::paintPlotPreview(QPainter& painter, const std::function<Q
   }
   const std::optional<ViewportPlacement> placement = plotPlacement();
   if (placement) {
-    // The model's curves in the frame, as the sheet draws a viewport's
-    // (paintSheetDrafting): a model point p at place + (p - middle) × k.
-    const double k = placement->scale * m_plot.mmPerUnit;
-    const QPointF middle = placement->window.center();
-    const QTransform toSheet = QTransform::fromTranslate(-middle.x(), -middle.y()) * QTransform::fromScale(k, k) *
-                               QTransform::fromTranslate(placement->place.x(), placement->place.y());
-    const QTransform toDevice = toSheet * plotTransformOf(toWidget);
-    QPainterPath clip;
-    clip.addRect(placement->window);
-    painter.save();
-    painter.setClipPath(toDevice.map(clip), Qt::IntersectClip);
-    painter.setOpacity(0.8);
-    m_plot.tiles.paint(painter, toDevice, m_sheetView->pixelsPerMillimetre(), color, background);
-    painter.restore();
-    painter.setPen(dashed);
-    painter.drawPolygon(plotCorners(viewportFrame(*placement, m_plot.mmPerUnit), toWidget));
+    paintPlacedView(painter, toWidget, &m_plot.tiles, *placement, m_plot.mmPerUnit,
+                    viewportFrame(*placement, m_plot.mmPerUnit));
   } else if (m_plot.fromSheet && m_plot.step == PlotStep::FrameOpposite && m_plot.first && m_plot.pointer &&
              m_plot.pointerOnSheet) {
     painter.setPen(dashed);
@@ -1112,6 +1239,7 @@ QString DrawingWorkspace::plotStepText() const {
     case PlotStep::Sheet:
     case PlotStep::SheetSize:
     case PlotStep::Place:
+    case PlotStep::BasePoint:
       break;
     }
     return QString();
@@ -1131,8 +1259,13 @@ QString DrawingWorkspace::plotStepText() const {
   case PlotStep::Scale:
     return tr("Step 3 of 4, Scale: choose a scale, or Fit to the Sheet.");
   case PlotStep::Place:
+    if (m_plot.basePoint) {
+      return tr("Step 4 of 4: click where the base point goes; on a view, its points and centerlines snap.");
+    }
     return plotFits() ? tr("Step 4 of 4: click on the sheet to place it (Enter places it fitted to the sheet).")
                       : tr("Step 4 of 4: click on the sheet to place it at %1.").arg(scale);
+  case PlotStep::BasePoint:
+    return tr("Step 4 of 4, Base Point: click the point of the drafting that goes where you click on the sheet.");
   case PlotStep::FrameCorner:
   case PlotStep::FrameOpposite:
     break;
@@ -1162,7 +1295,7 @@ void DrawingWorkspace::fillPlotPanel() {
     area->setToolTip(tr("What of the model space the view shows"));
     connect(area, &QComboBox::activated, this, [this, area](int index) {
       const QString value = area->itemData(index).toString();
-      QTimer::singleShot(0, this, [this, value] {
+      afterEvent([this, value] {
         if (!m_plot.active) {
           return;
         }
@@ -1197,7 +1330,7 @@ void DrawingWorkspace::fillPlotPanel() {
     sheet->setToolTip(tr("The sheet the view goes on; its tab opens when placing starts"));
     connect(sheet, &QComboBox::activated, this, [this, sheet](int index) {
       const QString value = sheet->itemData(index).toString();
-      QTimer::singleShot(0, this, [this, value] {
+      afterEvent([this, value] {
         if (!m_plot.active) {
           return;
         }
@@ -1230,7 +1363,7 @@ void DrawingWorkspace::fillPlotPanel() {
       size->setToolTip(tr("The new sheet's size"));
       connect(size, &QComboBox::activated, this, [this, size](int index) {
         const QString value = size->itemData(index).toString();
-        QTimer::singleShot(0, this, [this, value] {
+        afterEvent([this, value] {
           if (m_plot.active && m_plot.newSheet && value != m_plot.size) {
             plotShow(plotUseNewSheet(value));
           }
@@ -1249,7 +1382,7 @@ void DrawingWorkspace::fillPlotPanel() {
                         ? tr("The whole drawing fitted into the frame, or the scale it is shown at whole")
                         : tr("Fitted into the sheet's free area, or the scale it is placed at"));
   watchScale(scale, [this](const QString& chosen) {
-    QTimer::singleShot(0, this, [this, chosen] {
+    afterEvent([this, chosen] {
       if (m_plot.active && setPlotScale(chosen)) {
         plotShow(plotPrompt());
       }

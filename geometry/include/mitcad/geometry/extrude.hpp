@@ -3,6 +3,7 @@
 
 // Extrusion of sketch profiles into solids with named faces.
 
+#include <cstddef>
 #include <optional>
 #include <string>
 #include <vector>
@@ -97,6 +98,9 @@ struct ExtrudeSide {
 //   mid(<region>)              what remains of the start cap between two
 //                              sides of different shape
 // A side face that a taper bends at the start is two pieces (#0, #1).
+// Regions that fill holes of others are swept as one area (mitcad#6080): its
+// caps hold the names of all of them, and the curves between them sweep no
+// face.
 struct ExtrudeFeatureSpec {
   std::string feature;
   Frame frame;
@@ -121,5 +125,15 @@ struct ExtrudeFeatureSpec {
 };
 
 ShapePtr extrude_feature(const ExtrudeFeatureSpec& spec);
+
+// The parts of one extrusion (each profile region's solid) in groups that
+// may touch, as indices into `parts`: extrude_feature fuses the parts of a
+// group and leaves the groups apart (mitcad#2719). Parts whose boxes meet
+// share a group; with `straight` (walls along the direction alone, no
+// taper and no thin walls: the parts lie over regions that share no area)
+// only when their edges may meet as well: their boxes do, and two straight
+// edges come within their tolerances of each other (mitcad#6127), so that
+// the nested regions of a detailed drawing are not all fused (mitcad#5889).
+std::vector<std::vector<std::size_t>> extrude_part_groups(const std::vector<ShapePtr>& parts, bool straight);
 
 } // namespace mitcad::geometry

@@ -4,7 +4,9 @@
 //! the design's library sources (`crate::build::LibrarySources`). The
 //! source's design is evaluated with the configuration row `config` and
 //! the `parameters` set, its visible bodies are copied in (`<F>.b<i>`, in
-//! the source's order, faces `<F>:part(<the source's face>)`), and a
+//! the source's order, faces `<F>:part(<the source's face>)`; the part of a
+//! linked component keeps each body's number while others come and go,
+//! `Assembly::part_numbers`, mitcad#6305), and a
 //! cut-to-length part's ends are cut: end A at z = 0 and end B at z = L,
 //! by `angle` from square about the section axis `tilt`. The length is the
 //! outer length, the long point (mitcad#443): each cut plane runs through
@@ -369,6 +371,22 @@ impl<'a, K: Kernel> EvalContext<'a, K> {
             .push(Read::Source(id, found.and_then(LibrarySourceDef::version)));
         found.ok_or_else(|| format!("library source {id} is not in the design"))
     }
+
+    /// The numbers of this derived part's bodies, the bodies `sources` of
+    /// its design (`Assembly::part_numbers`, mitcad#6305), read for the
+    /// cache.
+    fn part_numbers(&mut self, sources: &[String]) -> Vec<u32> {
+        let numbers = self
+            .env
+            .assembly
+            .part_numbers(self.component(), self.uid, sources);
+        self.reads.push(Read::PartNumbers(
+            self.uid,
+            sources.to_vec(),
+            numbers.clone(),
+        ));
+        numbers
+    }
 }
 
 /// A source's design evaluated: its visible bodies placed in its
@@ -382,6 +400,9 @@ pub struct Evaluated<S> {
     /// Each body's name as the source names it (empty for a body it gives
     /// no name).
     pub names: Vec<String>,
+    /// Each body as a design that links the source records it
+    /// (`Instance::source_key`, mitcad#6301).
+    pub sources: Vec<String>,
     pub mounts: BTreeMap<String, Transform>,
     /// The frames of the source's joints that hold, in its coordinates,
     /// by [`joint_frame_name`] (mitcad#2948): a part of a library design
@@ -398,6 +419,23 @@ pub(crate) fn joint_frame_name(joint: FeatureUid, b: bool) -> String {
 }
 
 impl<S> Evaluated<S> {
+    /// The bodies have the numbers `numbers` (one per body, in order,
+    /// mitcad#6305): their names and what they are in the source are listed
+    /// by number, empty for a number no body has.
+    fn list_by_number(&mut self, numbers: &[u32]) {
+        for texts in [&mut self.names, &mut self.sources] {
+            let mut listed = Vec::new();
+            for (text, number) in std::mem::take(texts).into_iter().zip(numbers) {
+                let at = *number as usize;
+                if listed.len() <= at {
+                    listed.resize_with(at + 1, String::new);
+                }
+                listed[at] = text;
+            }
+            *texts = listed;
+        }
+    }
+
     /// Only the bodies of these names, in their order (mitcad#2909: one
     /// part of a library design of several parts); all when `names` is
     /// empty. Returns how many of the names no body has.
@@ -412,6 +450,8 @@ impl<S> Evaluated<S> {
         self.ids.retain(|_| *flags.next().unwrap_or(&false));
         let mut flags = keep.iter();
         self.names.retain(|_| *flags.next().unwrap_or(&false));
+        let mut flags = keep.iter();
+        self.sources.retain(|_| *flags.next().unwrap_or(&false));
         names.iter().filter(|n| !self.names.contains(n)).count()
     }
 }
@@ -423,14 +463,10 @@ impl<S> Evaluated<S> {
 pub fn configured(
     source: &LibrarySourceDef,
     config: Option<&str>,
-    values: &[(String, f64)],
+    values: &[(String, PartValue)],
 ) -> Result<DocState, String> {
-    let values: Vec<(String, PartValue)> = values
-        .iter()
-        .map(|(name, value)| (name.clone(), PartValue::Number(*value)))
-        .collect();
     let pinned: BTreeSet<String> = values.iter().map(|(name, _)| name.clone()).collect();
-    Ok(crate::part_options::configure(source, config, &values, &pinned)?.state)
+    Ok(crate::part_options::configure(source, config, values, &pinned)?.state)
 }
 
 /// Evaluates a source's state with the kernel.
@@ -460,6 +496,7 @@ pub fn evaluate_source<K: Kernel>(
     let mut bodies = Vec::new();
     let mut ids = Vec::new();
     let mut names = Vec::new();
+    let mut sources = Vec::new();
     // Named as the design names them (its stored names, else `Body<n>`).
     let display = crate::document::display_names(state, &result);
     for instance in assembly.instances(&placement, &owned) {
@@ -477,6 +514,7 @@ pub fn evaluate_source<K: Kernel>(
             (instance.path.is_empty() && instance.transform.is_identity()).then_some(instance.body),
         );
         names.push(display.get(&instance.body).cloned().unwrap_or_default());
+        sources.push(instance.source_key());
         bodies.push(if instance.transform.is_identity() {
             shape.value.clone()
         } else {
@@ -564,6 +602,7 @@ pub fn evaluate_source<K: Kernel>(
         bodies,
         ids,
         names,
+        sources,
         mounts,
         joints,
     })
@@ -848,6 +887,10 @@ impl<K: Kernel> Evaluate<K> for DerivedPartDef {
             let joints = std::mem::take(&mut at_length.joints);
             at_length.mounts.extend(joints);
         }
+        // A body keeps its number while a value takes others away
+        // (mitcad#6305).
+        let numbers = ctx.part_numbers(&at_length.sources);
+        at_length.list_by_number(&numbers);
         let tilts = [false, true].map(|end| {
             self.ends.end(end).map(|cut| {
                 shared_mitre_tilt(ctx, &at_length.mounts, cut.angle, end)
@@ -866,7 +909,7 @@ impl<K: Kernel> Evaluate<K> for DerivedPartDef {
         let prefix = format!("{uid}:part");
         let end_name = |b: bool| FaceName::new(uid, if b { "end_b" } else { "end_a" }, None);
         let mut changes = Vec::with_capacity(bodies.len());
-        for (i, body) in bodies.iter().enumerate() {
+        for (body, number) in bodies.iter().zip(numbers) {
             // Square ends take the end names; angled ones get them from
             // their cuts.
             let mut renames = Vec::new();
@@ -922,12 +965,14 @@ impl<K: Kernel> Evaluate<K> for DerivedPartDef {
                 ];
                 shape = cut_box(ctx, &shape, k, &cut.kind, origin, cut.x, cut.y, size)?;
             }
-            changes.push(BodyChange::Set(BodyUid::new(uid, i as u32), shape));
+            changes.push(BodyChange::Set(BodyUid::new(uid, number), shape));
         }
         Ok(FeatureOutput {
             changes,
+            source_bodies: at_length.sources,
             mounts: at_length.mounts,
             end_tilts: tilts,
+            source_names: at_length.names,
             ..FeatureOutput::default()
         })
     }

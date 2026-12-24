@@ -393,6 +393,17 @@ InputDef originInput(const QString& id, const QString& label, const QString& tip
   return selectionInput(id, label, kOriginKinds, min, 1).withTooltip(tip).withAccepts(givesFrame);
 }
 
+// An origin of a joint's or a constraint's side (mitcad#6000): Joint's
+// Origin A and B, As-Built Joint's Motion Origin, Constraint's and each
+// Constraint Set row's Geometry 1 and 2. A side carries its occurrence's
+// path, so it also takes another component's origin plane, axis or point
+// from that component's Origin folder in the Browser, and the root's own
+// while another component is active (InputDef::takesOtherOrigins). Joint
+// Origin, a feature of the active component, keeps originInput.
+InputDef sideOriginInput(const QString& id, const QString& label, const QString& tip, int min = 1) {
+  return originInput(id, label, tip, min).withOtherOrigins();
+}
+
 // The occurrence the pick of `side` lies in, by its path from the root;
 // none while that side has no pick.
 std::optional<QString> sideOccurrence(const CommandState& state, const QString& side) {
@@ -630,6 +641,9 @@ QVector<InputDef> directionInputs(const QString& input, const QString& label, co
   };
   InputDef pick =
       selectionInput(direction, label, kinds, 0, 1).withTooltip(tip).withAccepts(givesDirection).withVisible(shown);
+  // The origin's component's own origin axis or plane from its Origin
+  // folder too, whichever component that is (mitcad#6000).
+  pick.withOtherOrigins();
   pick.withPickRule([kinds](const CommandState&) { return kinds; }, onOrigin)
       .withRefusedHint([onOrigin](const SelectionItem& item, const CommandState& state) {
         return onOrigin(item, state)
@@ -2310,12 +2324,12 @@ CommandDef jointCommand(const CommandContext& context) {
   };
   def.inputs = {
       // Never B's occurrence when picked again (mitcad#3082).
-      apartFromSecond(originInput(QStringLiteral("a"), QObject::tr("Origin A"),
+      apartFromSecond(sideOriginInput(QStringLiteral("a"), QObject::tr("Origin A"),
                                   QObject::tr("A face, edge, point, axis or plane of the component that moves onto B"))
                           .withGhosts(ghostUntilPicked(QStringLiteral("b")))
                           .withOnPick(facePoint(QStringLiteral("a")), false),
                       QObject::tr("That is on the component of origin B: pick origin A on another component.")),
-      apartFrom(originInput(QStringLiteral("b"), QObject::tr("Origin B"),
+      apartFrom(sideOriginInput(QStringLiteral("b"), QObject::tr("Origin B"),
                             QObject::tr("A face, edge, point, axis or plane of another component"))
                     .withOnPick(facePoint(QStringLiteral("b")), false),
                 QStringLiteral("a"),
@@ -2859,7 +2873,7 @@ CommandDef asBuiltJointCommand(const CommandContext& context) {
   def.inputs += {
       // A click on a planar face near a corner or an edge's point picks
       // that point aimed along the face (mitcad#5789).
-      originInput(QStringLiteral("origin"), QObject::tr("Motion Origin"),
+      sideOriginInput(QStringLiteral("origin"), QObject::tr("Motion Origin"),
                   QObject::tr("Where the free motions turn and slide (B's coordinates when none)"), 0)
           .withOnPick(
               [](const SelectionItem& raw, CommandState& state, const CommandContext& context) {
@@ -3694,24 +3708,6 @@ namespace {
 const QString kRows = QStringLiteral("rows");
 const QString kAuto = QStringLiteral("auto");
 
-const Choices kConstraintTypes = {{QStringLiteral("align"), QStringLiteral("Align")},
-                                  {QStringLiteral("angle"), QStringLiteral("Angle")},
-                                  {QStringLiteral("center"), QStringLiteral("Center")},
-                                  {QStringLiteral("tangent"), QStringLiteral("Tangent")},
-                                  {QStringLiteral("insert"), QStringLiteral("Insert")},
-                                  {QStringLiteral("insert_axis"), QStringLiteral("Insert (Axis)")}};
-
-// A type's fixed choice label in English (automaticTypeLabel translates
-// it); the type itself when the table has none, empty for none.
-QString typeLabel(const QString& type) {
-  for (const auto& [value, label] : kConstraintTypes) {
-    if (value == type) {
-      return label;
-    }
-  }
-  return type;
-}
-
 // A row's reference as the model takes it: a path from the component.
 std::optional<QJsonObject> rowOrigin(const CommandState& row, const QString& input, const QStringList& paths) {
   const Selection& items = row.items(input);
@@ -4185,20 +4181,20 @@ CommandDef constraintCommand(const CommandContext& context) {
       listInput(
           kRows, QObject::tr("Constraints"),
           {apartFromGeometry2(
-               originInput(QStringLiteral("a"), QObject::tr("Geometry 1"),
+               sideOriginInput(QStringLiteral("a"), QObject::tr("Geometry 1"),
                            QObject::tr("A face, edge, point, axis or plane of the component that moves"))
                    .withGhosts(ghostUntilPicked(QStringLiteral("b")))),
            apartFromGeometry1(
-               originInput(QStringLiteral("b"), QObject::tr("Geometry 2"),
+               sideOriginInput(QStringLiteral("b"), QObject::tr("Geometry 2"),
                            QObject::tr("Geometry of another component that geometry 1 is held against"))),
            choiceInput(QStringLiteral("type"), QObject::tr("Type"), {}, kAuto)
                .withTooltip(QObject::tr("What the row holds; Automatic follows the picks"))
                .withChoices([&context](const CommandState& row) {
                  Choices choices;
                  const QString inferred = inferredType(row, context);
-                 choices.append({kAuto, automaticTypeLabel(typeLabel(inferred))});
+                 choices.append({kAuto, automaticTypeLabel(constraintTypeLabel(inferred))});
                  // The types in the interface language (mitcad#3938).
-                 choices += shownChoices(kConstraintTypes);
+                 choices += shownChoices(constraintTypes());
                  return choices;
                }),
            apartFromGeometry1(selectionInput(QStringLiteral("b2"), QObject::tr("Second Face"), SelectKind::Face, 0, 1)
@@ -4368,15 +4364,15 @@ CommandDef singleConstraintCommand(const CommandContext& context) {
           .withChoices([&context](const CommandState& state) {
             Choices choices;
             const QString inferred = inferredType(state, context);
-            choices.append({kAuto, automaticTypeLabel(typeLabel(inferred))});
+            choices.append({kAuto, automaticTypeLabel(constraintTypeLabel(inferred))});
             // The types in the interface language (mitcad#3938).
-            choices += shownChoices(kConstraintTypes);
+            choices += shownChoices(constraintTypes());
             return choices;
           }),
-      apartFromGeometry2(originInput(QStringLiteral("a"), QObject::tr("Geometry 1"),
+      apartFromGeometry2(sideOriginInput(QStringLiteral("a"), QObject::tr("Geometry 1"),
                                      QObject::tr("A face, edge, point, axis or plane of the component that moves"))
                              .withGhosts(ghostUntilPicked(QStringLiteral("b")))),
-      apartFromGeometry1(originInput(QStringLiteral("b"), QObject::tr("Geometry 2"),
+      apartFromGeometry1(sideOriginInput(QStringLiteral("b"), QObject::tr("Geometry 2"),
                                      QObject::tr("Geometry of another component that geometry 1 is held against"))),
       apartFromGeometry1(selectionInput(QStringLiteral("b2"), QObject::tr("Second Face"), SelectKind::Face, 0, 1)
                              .withTooltip(QObject::tr("Geometry 1 is centered between geometry 2 and this face"))

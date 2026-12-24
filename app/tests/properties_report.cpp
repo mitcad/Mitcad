@@ -439,6 +439,72 @@ void decimalsTests() {
   CHECK(propertiesRowCells(automatic, 0, plain).value(4) == QStringLiteral("200 cm³"));
 }
 
+// Mass property overrides (mitcad#5822): a battery's and a motor's
+// component overrides stand for their bodies (no material) in the model's
+// total, which the summary shows; a steel body's own manual mass says so
+// with its calculated one; bodies counted by different overrides stay in
+// rows of their own.
+void massOverrideTests() {
+  QJsonObject battery = box(QStringLiteral("F2.b0"), QStringLiteral("Body1"), QString(), 0.0, {-10, -10, 0},
+                            {10, 10, 10});
+  battery.insert(QStringLiteral("covered_by"), 0);
+  battery.insert(QStringLiteral("counted_mass"), 0.25);
+  QJsonObject motor = box(QStringLiteral("F4.b0"), QStringLiteral("Body2"), QString(), 0.0, {90, -10, 0},
+                          {110, 10, 10});
+  motor.insert(QStringLiteral("covered_by"), 1);
+  motor.insert(QStringLiteral("counted_mass"), 0.75);
+  QJsonObject servo = box(QStringLiteral("F6.b0"), QStringLiteral("Body3"), QStringLiteral("steel"), 7.85,
+                          {0, 0, 0}, {20, 20, 20});
+  servo.insert(QStringLiteral("mass"), 0.3);
+  servo.insert(QStringLiteral("counted_mass"), 0.3);
+  servo.insert(QStringLiteral("calculated"), QJsonObject{{QStringLiteral("mass"), 8000 * 7.85e-6}});
+  servo.insert(QStringLiteral("mass_override"),
+               QJsonObject{{QStringLiteral("target"),
+                            QJsonObject{{QStringLiteral("body"), QStringLiteral("F6.b0")},
+                                        {QStringLiteral("name"), QStringLiteral("Body3")}}},
+                           {QStringLiteral("stored"), QJsonObject{{QStringLiteral("mass"), 0.3}}},
+                           {QStringLiteral("manual"), QJsonArray{QStringLiteral("mass")}}});
+  const auto group = [](const QString& name, double mass, double x) {
+    return QJsonObject{{QStringLiteral("target"), QJsonObject{{QStringLiteral("name"), name}}},
+                       {QStringLiteral("mass"), mass},
+                       {QStringLiteral("center_of_mass"), xyz(x, 0, 5)},
+                       {QStringLiteral("manual"), QJsonArray{QStringLiteral("mass")}},
+                       {QStringLiteral("bodies"), 1}};
+  };
+  const QJsonObject answer{
+      {QStringLiteral("bodies"), QJsonArray{battery, motor, servo}},
+      {QStringLiteral("overrides"),
+       QJsonArray{group(QStringLiteral("Battery"), 0.25, 0), group(QStringLiteral("Motor"), 0.75, 100)}},
+      {QStringLiteral("total"), QJsonObject{{QStringLiteral("mass"), 1.3},
+                                            {QStringLiteral("center_of_mass"), xyz(60, 0, 5)},
+                                            {QStringLiteral("overridden"), 3}}}};
+  const PropertiesReport report = propertiesReport(answer, kNames);
+  const PropertiesSummary& s = report.summary;
+  // The model's total, each override once; the covered bodies are no
+  // bodies without a material.
+  CHECK(nearly(s.mass, 1.3));
+  CHECK(s.center.has_value() && nearly((*s.center)[0], 60));
+  CHECK(s.withoutMaterial == 0);
+  CHECK(s.overridden == 3);
+  CHECK(s.overrides.size() == 2);
+  // Equal blocks counted by different overrides: rows of their own.
+  CHECK(report.rows.size() == 3);
+  CHECK(report.bodies[0].coveredBy == QStringLiteral("Battery"));
+  CHECK(!report.bodies[0].hasMass);
+  CHECK(report.bodies[2].manualMass && report.bodies[2].hasMass);
+  CHECK(propertiesRowCells(report, 2, kMm).value(3) == QStringLiteral("0.300 kg (manual)"));
+  const PropertiesGroups servoGroups = propertiesGroups(report.bodies[2], kMm);
+  CHECK(servoGroups.physical.contains(qMakePair(QStringLiteral("Mass"), QStringLiteral("0.300 kg (manual)"))));
+  CHECK(servoGroups.physical.contains(qMakePair(QStringLiteral("Calculated mass"), QStringLiteral("0.063 kg"))));
+  const PropertiesGroups batteryGroups = propertiesGroups(report.bodies[0], kMm);
+  CHECK(batteryGroups.physical.contains(
+      qMakePair(QStringLiteral("Counted in"), QStringLiteral("The manual mass properties of Battery"))));
+  const QVector<QPair<QString, QString>> summary = propertiesSummaryValues(s, kMm);
+  CHECK(summary.contains(qMakePair(QStringLiteral("Mass"), QStringLiteral("1.300 kg"))));
+  CHECK(summary.contains(qMakePair(QStringLiteral("Manual mass properties"), QStringLiteral("3"))));
+  CHECK(summary.contains(qMakePair(QStringLiteral("Mass of Battery"), QStringLiteral("0.250 kg (manual)"))));
+}
+
 } // namespace
 
 int propertiesReportTests() {
@@ -449,6 +515,7 @@ int propertiesReportTests() {
   inchCubeTests();
   overrideTests();
   decimalsTests();
+  massOverrideTests();
   return failures;
 }
 MITCAD_UNIT_TEST(propertiesReportTests);

@@ -26,7 +26,7 @@ cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
 work=$(mktemp -d "$root/build/ui-fillet-wheel-busy.XXXXXX")
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
-export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=100
+export MITCAD_TEST_WORK=$work
 # The held preview stands for a quick one that the notches outrun
 # (mitcad#1407), not for a slow one that a typed value drops after two
 # seconds (mitcad#1788, mitcad#5452): the drop waits longer than the run

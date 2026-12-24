@@ -28,7 +28,7 @@ cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
 work=$(mktemp -d "$root/build/ui-context-menu-fits.XXXXXX")
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
-export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=100
+export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/context-menu-fits.mitcad-ui
 "$cli" run "$here/ui-scripts/context-menu-fits-bracket.json" --save "$work/Bracket.mitcad" || exit 1
 (cd "$work" && "$cli" run "$here/ui-scripts/context-menu-fits.json" --save "$work/menus.mitcad") || exit 1

@@ -1,0 +1,197 @@
+# SPDX-License-Identifier: MIT
+# Load cases, a force into a slanted face, a rotation, the mesh before the
+# solve, the reactions beside the loads and a contact's conductance in the
+# Simulate workspace (mitcad#6149, app/COMMANDS.md "The Simulate workspace:
+# load cases, forces by geometry, reactions and the mesh before the solve"),
+# the input script of tools/ui-simulate-loads-test.sh,
+# tools/ui-windows-simulate-loads-test.ps1 and
+# tools/ui-macos-simulate-loads-test.sh, run in the Floating and the Docked
+# layout on tools/ui-scripts/simulate-loads.json in a 1280 x 800 window:
+#
+#   1. Force on the bar's slanted end, Normal to Face, 100 N;
+#   2. Rotation about the cylinder's axis, 3000 rpm: its glyph in the view;
+#   3. Load Cases: Working with both loads, Limit with 1.5 times the force
+#      alone; their rows in the Browser;
+#   4. a new load's panel has the Load Case choice now;
+#   5. Mesh Settings: the study's sizes fit in memory, tiny ones do not;
+#   6. Generate Mesh: Show Mesh on it before any solve;
+#   7. Solve on that mesh, and Results: Working's reactions equal its loads,
+#      the wall marked while the pointer is on its line; Limit's after
+#      switching to it;
+#   8. the thermal study's contact given a conductance.
+#
+# The numbers: the end's normal is (cos 10, 0, sin 10), so the force is
+# (-98.5, 0, -17.4) N; the bar turning about x = -30 pulls with 611.0 N
+# along x.
+expect-ever 'View area' 30
+window-resize 1280 800
+wait-idle
+command view.fit
+wait-idle
+mark
+workspace SIMULATE
+wait-log '^Ribbon tab shown: SIMULATE_'
+wait-idle
+# The Static tab is the workspace's first and may be the one shown already;
+# then nothing is logged for it.
+ribbon-tab SIMULATE_STATIC
+wait-idle
+expect-command-enabled simulate.load_cases false
+expect-command-tooltip simulate.load_cases ': add a load to the study first$'
+expect-command-tooltip simulate.show_mesh ': generate the mesh or solve the study first$'
+
+# 1. A force straight into the slanted end.
+mark
+click-pick-offset 'face F1[.]b0/F1:side1' 0 0 '^face F1:side1'
+wait-log '^Selected: 1 face'
+command simulate.force
+wait-log '^Command Force started'
+qt-choice input_direction 'Normal to Face'
+wait-idle
+type-in '^Panel Force input size at ' '100'
+screenshot '${MITCAD_TEST_WORK}/simulate-loads-${MITCAD_TEST_LAYOUT}-force.png'
+mark
+button '^OK$'
+wait-log '^Simulation load added in Bar: Force1 force$'
+wait-log '^Simulation glyphs: Bar 1 support[(]s[)], 1 load[(]s[)], 0 contact side[(]s[)]; [1-9][0-9]* symbols, [1-9][0-9]* arrows, 0 hatched '
+wait-idle
+
+# 2. The bar turning about the cylinder's axis.
+mark
+command simulate.rotation
+wait-log '^Command Rotation started'
+click-pick-offset 'face F3[.]b0/F3:side0' 0 0 '^face F3:side0'
+wait-idle
+type-in '^Panel Rotation input speed at ' '3000'
+mark
+button '^OK$'
+wait-log '^Simulation load added in Bar: Rotation1 rotation$'
+wait-log '^Simulation glyphs: Bar 1 support[(]s[)], 2 load[(]s[)], '
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/simulate-loads-${MITCAD_TEST_LAYOUT}-glyphs.png'
+expect-command-enabled simulate.load_cases true
+
+# 3. Two load cases.
+mark
+command simulate.load_cases
+wait-log '^Command Load Cases started'
+wait-log '^Load cases panel: Bar, 2 load[(]s[)], 0 case[(]s[)]$'
+wait-log '^Panel Load Cases note cases_note: No load cases: every load acts together[.]'
+mark
+click-logged '^Panel Load Cases action cases_note[.]0 at '
+wait-log '^Load case added in the panel: Case 1$'
+wait-log '^Panel Load Cases label loads[.]0[.]acts: Force1$'
+wait-log '^Panel Load Cases label loads[.]1[.]acts: Rotation1$'
+wait-idle
+type-in '^Panel Load Cases input name at ' 'Working'
+mark
+click-logged '^Panel Load Cases action cases_note[.]0 at '
+wait-log '^Load case added in the panel: Case [12]$'
+wait-idle
+type-in '^Panel Load Cases input name at ' 'Limit'
+type-in '^Panel Load Cases input loads[.]0[.]factor at ' '1.5'
+mark
+click-logged '^Panel Load Cases input loads[.]1[.]acts at '
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/simulate-loads-${MITCAD_TEST_LAYOUT}-cases.png'
+mark
+button '^OK$'
+wait-log '^Simulation load cases of Bar: Working [[]Force1, Rotation1[]]; Limit [[]Force1 × 1[.]5[]]$'
+wait-log '^Browser simulation: .*Bar [[]Wall fixed, Force1 force, Rotation1 rotation, Working case [(]Force1, Rotation1[)], Limit case [(]Force1 × 1[.]5[)][]] ready'
+wait-idle
+# Opened again: the cases as they were kept.
+mark
+command simulate.load_cases
+wait-log '^Load cases panel: Bar, 2 load[(]s[)], 2 case[(]s[)]$'
+qt-choice input_load_case 'Limit'
+wait-log '^Load case shown in the panel: Limit$'
+key Escape
+wait-idle
+
+# 4. A load added beside the cases says which it joins.
+mark
+command simulate.gravity
+wait-log '^Command Gravity started'
+wait-log '^Panel Gravity input load_case at [0-9]+,[0-9]+$'
+key Escape
+wait-idle
+
+# 5. What the sizes give, before any mesh.
+mark
+command simulate.mesh_settings
+wait-log '^Command Mesh Settings started'
+wait-log '^Simulation mesh estimate of Bar: [1-9][0-9]* elements, fits$' 60
+wait-log '^Panel Mesh Settings note estimate: About [0-9.,]+ elements'
+mark
+type-in '^Panel Mesh Settings input max_size at ' '0.05 mm'
+wait-log '^Simulation mesh estimate of Bar: [1-9][0-9]* elements, too large$' 60
+wait-log '^Panel Mesh Settings note estimate: More than [0-9.,]+ elements.*Solving it needs about '
+screenshot '${MITCAD_TEST_WORK}/simulate-loads-${MITCAD_TEST_LAYOUT}-estimate.png'
+key Escape
+wait-idle
+
+# 6. The mesh alone, shown.
+mark
+command simulate.generate_mesh
+wait-log '^Simulation mesh of Bar started$'
+wait-log '^Simulation mesh of Bar: [1-9][0-9]* elements, meshed$' 120
+wait-log '^Command Show Mesh started'
+wait-log '^Simulation mesh panel: Bar, meshed$'
+wait-log '^Simulation markers: Bar 10 worst elements, lowest quality [0-9.e-]+$'
+screenshot '${MITCAD_TEST_WORK}/simulate-loads-${MITCAD_TEST_LAYOUT}-mesh.png'
+mark
+button '^OK$'
+wait-log '^Simulation mesh kept: Simulation results overlay: Bar +element_quality, '
+wait-idle
+
+# 7. Solved, and each case's reactions beside its loads.
+mark
+command simulate.solve
+wait-log '^Simulation solve Bar started$' 60
+wait-log '^Simulation solved Bar: 2 load case[(]s[)], solved$' 180
+wait-idle
+mark
+command simulate.results
+wait-log '^Simulation results panel: Bar, solved$'
+wait-log '^Panel Results table reactions: Force X [(]N[)] [|] .*; Wall: -512[.]5 [|] 0[.]0 [|] 17[.]4 [|] .*; Sum of the reactions: -512[.]5 [|] 0[.]0 [|] 17[.]4 [|] .*; Sum of the loads: 512[.]5 [|] 0[.]0 [|] -17[.]4 [|] '
+wait-idle
+mark
+hover-logged '^Panel Results line reactions[.]0 at '
+wait-log '^Panel Results note reactions hovered: 0 places, 1 items$'
+screenshot '${MITCAD_TEST_WORK}/simulate-loads-${MITCAD_TEST_LAYOUT}-reactions.png'
+mark
+qt-choice input_load_case 'Limit'
+wait-log '^Panel Results table reactions: Force X [(]N[)] [|] .*; Wall: 147[.]7 [|] 0[.]0 [|] 26[.]0 [|] .*; Sum of the reactions: 147[.]7 [|] 0[.]0 [|] 26[.]0 [|] .*; Sum of the loads: -147[.]7 [|] 0[.]0 [|] -26[.]0 [|] '
+mark
+button '^OK$'
+wait-log '^Simulation results kept: Simulation results overlay: Bar '
+wait-idle
+
+# 8. A contact that resists the heat. The Browser's rows are more than its
+# card holds: all collapsed, then the thermal study's alone opened.
+expect-ever '^Browser Root at ' 30
+mark
+context-menu-logged '^Browser Root at ' 'Collapse All'
+wait-log '^Browser collapsed all$' 10
+wait-idle
+expect-ever '^Browser arrow Root/Simulation Studies at ' 30
+mark
+click-logged '^Browser arrow Root/Simulation Studies at '
+wait-log '^Browser row expanded: Root/Simulation Studies$'
+wait-idle
+expect-ever '^Browser arrow Root/Simulation Studies/Heat at ' 30
+mark
+click-logged '^Browser arrow Root/Simulation Studies/Heat at '
+wait-log '^Browser row expanded: Root/Simulation Studies/Heat$'
+wait-idle
+mark
+dblclick-logged '^Browser Root/Simulation Studies/Heat/Contact1 at '
+wait-log '^Editing simulation contact Contact1 with Contact'
+wait-idle
+type-in '^Panel Contact input conductance at ' '4000'
+mark
+button '^OK$'
+wait-log '^Simulation contact edited in Heat: Contact1 bonded$'
+wait-log '^Simulation contact Contact1 conductance: 4000$'
+wait-idle
+expect-never 'TestDriver: FAIL|Simulation (load|contact|load cases|mesh settings) refused|Simulation mesh of [^ ]+ (refused|stopped|not read)|Simulation mesh estimate refused|Simulation glyphs not read|Simulation solve [^ ]+ (refused|stopped)'

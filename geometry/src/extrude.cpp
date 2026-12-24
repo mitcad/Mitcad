@@ -2,24 +2,38 @@
 #include "mitcad/geometry/extrude.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstddef>
+#include <cstdio>
+#include <cstdlib>
 #include <limits>
 #include <optional>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
+#include <BRepAdaptor_Curve.hxx>
 #include <BRepAdaptor_Surface.hxx>
 #include <BRepAlgoAPI_Fuse.hxx>
 #include <BRepBndLib.hxx>
 #include <BRepBuilderAPI_GTransform.hxx>
 #include <BRep_Builder.hxx>
 #include <BRepPrimAPI_MakePrism.hxx>
+#include <BRep_Tool.hxx>
 #include <Bnd_Box.hxx>
+#include <GeomAbs_CurveType.hxx>
+#include <NCollection_IndexedMap.hxx>
 #include <NCollection_List.hxx>
 #include <Precision.hxx>
+#include <TopAbs_ShapeEnum.hxx>
+#include <TopExp.hxx>
+#include <TopExp_Explorer.hxx>
+#include <TopTools_ShapeMapHasher.hxx>
+#include <TopoDS.hxx>
 #include <TopoDS_Compound.hxx>
+#include <TopoDS_Edge.hxx>
 #include <TopoDS_Shape.hxx>
 #include <gp_GTrsf.hxx>
 #include <gp_Mat.hxx>
@@ -30,7 +44,9 @@
 #include "canonical.hpp"
 #include "face_join.hpp"
 #include "history.hpp"
+#include "profile_fill.hpp"
 #include "sweep.hpp"
+#include "union_groups.hpp"
 #include "util.hpp"
 
 namespace mitcad::geometry {
@@ -56,6 +72,53 @@ ShapePtr prism(const ExtrudeSpec& spec, const Frame& frame, const Region& region
 } // namespace
 
 namespace {
+
+// Whether MITCAD_BOOLEAN_TRACE asks for the phases of an extrusion on
+// standard error, as the booleans' phases (boolean.cpp's tracing): its
+// parts made, their grouping, their fuse, the check of the result and the
+// join of sides on one surface (mitcad#5889: the outline set of a dense
+// nested drawing raised onto a plate took minutes, and the evaluation's
+// time alone did not say in which phase).
+bool extrude_tracing() {
+  static const bool on = [] {
+#ifdef _MSC_VER
+    char* value = nullptr;
+    std::size_t length = 0;
+    if (_dupenv_s(&value, &length, "MITCAD_BOOLEAN_TRACE") != 0 || value == nullptr) {
+      return false;
+    }
+    std::free(value);
+    return true;
+#else
+    return std::getenv("MITCAD_BOOLEAN_TRACE") != nullptr;
+#endif
+  }();
+  return on;
+}
+
+// One line of an extrusion's phases ("extrude-trace: parts=… total=…
+// parts=s grouping=s …"), written when it ends.
+class PhaseLine {
+public:
+  PhaseLine() : m_start(std::chrono::steady_clock::now()), m_last(m_start) {}
+  void mark(const char* phase) {
+    const auto now = std::chrono::steady_clock::now();
+    m_line += " " + std::string(phase) + "=" + std::to_string(std::chrono::duration<double>(now - m_last).count());
+    m_last = now;
+  }
+  void note(const std::string& text) { m_line += " " + text; }
+  ~PhaseLine() {
+    const double total = std::chrono::duration<double>(std::chrono::steady_clock::now() - m_start).count();
+    std::fprintf(stderr, "extrude-trace: total=%f%s\n", total, m_line.c_str());
+  }
+  PhaseLine(const PhaseLine&) = delete;
+  PhaseLine& operator=(const PhaseLine&) = delete;
+
+private:
+  std::string m_line;
+  std::chrono::steady_clock::time_point m_start;
+  std::chrono::steady_clock::time_point m_last;
+};
 
 // Below 90 degrees by a margin; steeper tapers fold the sides over. 85
 // degrees itself is allowed (radians, with rounding).
@@ -114,8 +177,30 @@ std::vector<detail::SweepFace> profile_faces(const ExtrudeFeatureSpec& spec, con
     }
     return faces;
   }
-  std::vector<detail::SweepFace> faces = detail::region_faces(spec.feature, spec.frame, spec.regions);
-  return merge ? detail::merged(faces) : faces;
+  // Touching profiles to be one face (a taper): merged as faces, which also
+  // joins the edges that continue each other.
+  if (merge) {
+    return detail::merged(detail::region_faces(spec.feature, spec.frame, spec.regions));
+  }
+  // Regions that fill others' holes swept as one face (mitcad#6080), its caps
+  // named after all of them, as the fuse of their solids names them.
+  const detail::FilledRegions filled = detail::filled_regions(spec.regions);
+  std::vector<detail::SweepFace> faces = detail::region_faces(spec.feature, spec.frame, filled.regions);
+  if (!filled.names.empty()) {
+    for (detail::SweepFace& face : faces) {
+      NameList names;
+      for (const std::string& region : face.regions) {
+        const auto all = filled.names.find(region);
+        if (all == filled.names.end()) {
+          names.push_back(region);
+        } else {
+          names.insert(names.end(), all->second.begin(), all->second.end());
+        }
+      }
+      face.regions = std::move(names);
+    }
+  }
+  return faces;
 }
 
 // Whether a one-sided extrusion up to an object turns round to reach it
@@ -293,10 +378,157 @@ ShapePtr apart(const std::vector<ShapePtr>& parts) {
   return namer.shape();
 }
 
+// Where an edge of a part lies: its box (with the shapes' tolerances), and
+// for a straight edge its ends and how far from the line between them it
+// counts as met (the largest of its own and its vertices' tolerances).
+struct EdgePlace {
+  Bnd_Box box;
+  bool straight = false;
+  gp_XYZ from;
+  gp_XYZ to;
+  double reach = 0.0;
+};
+
+// Where a shape's edges lie, from the geometry; empty when an edge has no
+// box (a degenerated edge), so that the caller keeps the whole shape's box.
+std::vector<EdgePlace> edge_places(const TopoDS_Shape& shape) {
+  NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> edges;
+  TopExp::MapShapes(shape, TopAbs_EDGE, edges);
+  std::vector<EdgePlace> places;
+  places.reserve(static_cast<std::size_t>(edges.Extent()));
+  for (int i = 1; i <= edges.Extent(); ++i) {
+    EdgePlace place;
+    BRepBndLib::Add(edges(i), place.box, false);
+    if (place.box.IsVoid()) {
+      return {};
+    }
+    place.box.Enlarge(Precision::Confusion());
+    const TopoDS_Edge& edge = TopoDS::Edge(edges(i));
+    if (BRep_Tool::Degenerated(edge)) {
+      places.push_back(place);
+      continue;
+    }
+    const BRepAdaptor_Curve curve(edge);
+    if (curve.Is3DCurve() && curve.GetType() == GeomAbs_Line && !Precision::IsInfinite(curve.FirstParameter()) &&
+        !Precision::IsInfinite(curve.LastParameter())) {
+      place.straight = true;
+      place.from = curve.Value(curve.FirstParameter()).XYZ();
+      place.to = curve.Value(curve.LastParameter()).XYZ();
+      place.reach = BRep_Tool::Tolerance(edge);
+      for (TopExp_Explorer vertex(edge, TopAbs_VERTEX); vertex.More(); vertex.Next()) {
+        place.reach = std::max(place.reach, BRep_Tool::Tolerance(TopoDS::Vertex(vertex.Current())));
+      }
+    }
+    places.push_back(place);
+  }
+  return places;
+}
+
+// The distance of a point from the segment between `from` and `to`.
+double point_distance(const gp_XYZ& point, const gp_XYZ& from, const gp_XYZ& to) {
+  const gp_XYZ along = to - from;
+  const double square = along.SquareModulus();
+  const double t = square > 0.0 ? std::clamp((point - from).Dot(along) / square, 0.0, 1.0) : 0.0;
+  return (from + along * t - point).Modulus();
+}
+
+// The distance between the segments a0 a1 and b0 b1: from an end of one to
+// the other, or, where the lines' nearest points lie within both, between
+// the lines.
+double segment_distance(const gp_XYZ& a0, const gp_XYZ& a1, const gp_XYZ& b0, const gp_XYZ& b1) {
+  double distance = std::min({point_distance(a0, b0, b1), point_distance(a1, b0, b1), point_distance(b0, a0, a1),
+                              point_distance(b1, a0, a1)});
+  const gp_XYZ along_a = a1 - a0;
+  const gp_XYZ along_b = b1 - b0;
+  const gp_XYZ across = along_a.Crossed(along_b);
+  const double square = across.SquareModulus();
+  if (square > 0.0) {
+    const gp_XYZ between = b0 - a0;
+    const double s = between.Crossed(along_b).Dot(across) / square;
+    const double t = between.Crossed(along_a).Dot(across) / square;
+    if (s >= 0.0 && s <= 1.0 && t >= 0.0 && t <= 1.0) {
+      distance = std::min(distance, std::abs(between.Dot(across)) / std::sqrt(square));
+    }
+  }
+  return distance;
+}
+
+// Whether two edges may meet: their boxes do, and where both are straight
+// they come within their tolerances of each other. (The box of a slanting
+// edge is mostly empty: two outlines of a detailed drawing that run beside
+// each other, slanting, have edges whose boxes meet everywhere though the
+// outlines lie apart, mitcad#6127.)
+bool may_meet(const EdgePlace& a, const EdgePlace& b) {
+  if (a.box.IsOut(b.box)) {
+    return false;
+  }
+  if (!a.straight || !b.straight) {
+    return true;
+  }
+  return segment_distance(a.from, a.to, b.from, b.to) <= a.reach + b.reach + 2.0 * Precision::Confusion();
+}
+
+// Whether an edge of one part may meet an edge of the other: only the edges
+// within the other part's box are compared.
+bool edges_may_meet(const std::vector<EdgePlace>& a, const Bnd_Box& box_a, const std::vector<EdgePlace>& b,
+                    const Bnd_Box& box_b) {
+  std::vector<const EdgePlace*> near;
+  for (const EdgePlace& edge : b) {
+    if (!edge.box.IsOut(box_a)) {
+      near.push_back(&edge);
+    }
+  }
+  if (near.empty()) {
+    return false;
+  }
+  for (const EdgePlace& edge : a) {
+    if (edge.box.IsOut(box_b)) {
+      continue;
+    }
+    for (const EdgePlace* other : near) {
+      if (may_meet(edge, *other)) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+// Whether the faces share no vertex, and so no edge either: faces that each
+// have their own topology (region_faces' of separate regions), unlike those
+// of one merged face.
+bool share_nothing(const std::vector<detail::SweepFace>& faces) {
+  ShapeMap earlier;
+  for (const detail::SweepFace& face : faces) {
+    ShapeMap own;
+    TopExp::MapShapes(face.face, TopAbs_VERTEX, own);
+    for (int i = 1; i <= own.Extent(); ++i) {
+      if (earlier.Contains(own(i))) {
+        return false;
+      }
+    }
+    for (int i = 1; i <= own.Extent(); ++i) {
+      earlier.Add(own(i));
+    }
+  }
+  return true;
+}
+
 // The parts in groups that may touch: a part is in the group of every part
 // whose box (with the shapes' tolerances) meets its own, directly or
 // through others; the parts of different groups lie apart.
-std::vector<std::vector<ShapePtr>> touching_groups(const std::vector<ShapePtr>& parts) {
+//
+// `straight`: the parts are those of an extrusion whose walls all run along
+// its direction from one start (no taper, no thin walls), each over its own
+// region of the profiles, whose regions share no area. Two such parts touch
+// only where their regions' boundaries do, and there their edges on the
+// start meet; so parts whose boxes meet but none of whose edges may meet
+// (may_meet) lie apart. A detailed drawing's regions nest (an outline round
+// the artwork, islands in its holes, mitcad#5889): the outer region's box
+// holds every other one, and the boxes alone put all the parts into one
+// fuse; the edges' boxes alone still fused some 80 of its 271 parts that
+// all lie apart (mitcad#6127).
+std::vector<std::vector<std::size_t>> touching_groups(const std::vector<ShapePtr>& parts, bool straight) {
   std::vector<Bnd_Box> boxes;
   boxes.reserve(parts.size());
   for (const ShapePtr& part : parts) {
@@ -306,6 +538,28 @@ std::vector<std::vector<ShapePtr>> touching_groups(const std::vector<ShapePtr>& 
     box.Enlarge(Precision::Confusion());
     boxes.push_back(box);
   }
+  // Where the edges lie, found once a part's box meets another's.
+  std::vector<std::optional<std::vector<EdgePlace>>> edges(parts.size());
+  const auto edges_of = [&edges, &parts](std::size_t i) -> const std::vector<EdgePlace>& {
+    if (!edges[i]) {
+      edges[i] = edge_places(parts[i]->occt());
+    }
+    return *edges[i];
+  };
+  const auto may_touch = [&](std::size_t i, std::size_t j) {
+    if (boxes[i].IsVoid() || boxes[j].IsVoid()) {
+      return true;
+    }
+    if (boxes[i].IsOut(boxes[j])) {
+      return false;
+    }
+    if (!straight) {
+      return true;
+    }
+    const std::vector<EdgePlace>& a = edges_of(i);
+    const std::vector<EdgePlace>& b = edges_of(j);
+    return a.empty() || b.empty() || edges_may_meet(a, boxes[i], b, boxes[j]);
+  };
   std::vector<std::size_t> group(parts.size());
   for (std::size_t i = 0; i < parts.size(); ++i) {
     group[i] = i;
@@ -319,21 +573,22 @@ std::vector<std::vector<ShapePtr>> touching_groups(const std::vector<ShapePtr>& 
   };
   for (std::size_t i = 0; i < parts.size(); ++i) {
     for (std::size_t j = i + 1; j < parts.size(); ++j) {
-      if (boxes[i].IsVoid() || boxes[j].IsVoid() || !boxes[i].IsOut(boxes[j])) {
+      // (Parts already in one group are not compared again.)
+      if (root(i) != root(j) && may_touch(i, j)) {
         group[root(j)] = root(i);
       }
     }
   }
-  std::vector<std::vector<ShapePtr>> groups;
+  std::vector<std::vector<std::size_t>> groups;
   std::vector<std::size_t> roots;
   for (std::size_t i = 0; i < parts.size(); ++i) {
     const std::size_t r = root(i);
     const auto at = std::find(roots.begin(), roots.end(), r);
     if (at == roots.end()) {
       roots.push_back(r);
-      groups.push_back({parts[i]});
+      groups.push_back({i});
     } else {
-      groups[static_cast<std::size_t>(at - roots.begin())].push_back(parts[i]);
+      groups[static_cast<std::size_t>(at - roots.begin())].push_back(i);
     }
   }
   return groups;
@@ -344,15 +599,28 @@ std::vector<std::vector<ShapePtr>> touching_groups(const std::vector<ShapePtr>& 
 // and with detailed profiles it, its merge of faces and the naming of its
 // result took most of the preview's time. Parts that may touch are fused
 // as before.
-ShapePtr fused_parts(const std::vector<ShapePtr>& parts) {
-  const std::vector<std::vector<ShapePtr>> groups = touching_groups(parts);
+ShapePtr fused_parts(const std::vector<ShapePtr>& parts, bool straight, PhaseLine* trace) {
+  const std::vector<std::vector<std::size_t>> groups = touching_groups(parts, straight);
+  if (trace != nullptr) {
+    trace->note("groups=" + std::to_string(groups.size()));
+    trace->mark("grouping");
+  }
   if (groups.size() < 2) {
     return detail::fused(parts, "the extrusion");
   }
   std::vector<ShapePtr> pieces;
   pieces.reserve(groups.size());
-  for (const std::vector<ShapePtr>& group : groups) {
-    pieces.push_back(group.size() == 1 ? group.front() : detail::fused(group, "the extrusion"));
+  for (const std::vector<std::size_t>& group : groups) {
+    if (group.size() == 1) {
+      pieces.push_back(parts[group.front()]);
+      continue;
+    }
+    std::vector<ShapePtr> members;
+    members.reserve(group.size());
+    for (const std::size_t i : group) {
+      members.push_back(parts[i]);
+    }
+    pieces.push_back(detail::fused(members, "the extrusion"));
   }
   return apart(pieces);
 }
@@ -361,12 +629,24 @@ ShapePtr fused_parts(const std::vector<ShapePtr>& parts) {
 // point (a circle touching another profile's curve) make parts that touch
 // along a line, which the fuse joins into a shell that cannot be oriented:
 // then the parts stay apart, as those of profiles apart from each other do.
-ShapePtr joined(const std::vector<ShapePtr>& parts) {
+ShapePtr joined(const std::vector<ShapePtr>& parts, bool straight, PhaseLine* trace) {
   try {
+    const ShapePtr fused = fused_parts(parts, straight, trace);
+    if (trace != nullptr) {
+      trace->mark("fuse");
+    }
+    const ShapePtr checked = detail::finished(*fused, "the extrusion");
+    if (trace != nullptr) {
+      trace->mark("finished");
+    }
     // (The sides of touching profiles on one surface joined, which the
     // fuse's exact merge leaves apart when their curves lie a few 1e-7 mm
     // apart: arcs of one circle, mitcad#1261.)
-    return detail::join_same_surfaces(detail::finished(*fused_parts(parts), "the extrusion"));
+    ShapePtr result = detail::join_same_surfaces_of_parts(checked);
+    if (trace != nullptr) {
+      trace->mark("same-surfaces");
+    }
+    return result;
   } catch (const std::runtime_error& error) {
     if (parts.size() < 2 || std::string(error.what()).find("produced an invalid shape") == std::string::npos) {
       throw;
@@ -376,6 +656,10 @@ ShapePtr joined(const std::vector<ShapePtr>& parts) {
 }
 
 } // namespace
+
+std::vector<std::vector<std::size_t>> extrude_part_groups(const std::vector<ShapePtr>& parts, bool straight) {
+  return touching_groups(parts, straight);
+}
 
 namespace detail {
 
@@ -419,6 +703,14 @@ ShapePtr target_side(const std::string& feature, const SweepFace& face, const Ta
     // A taper along a direction off the sketch normal (mitcad#539).
     if (std::abs(std::abs(neutral->Axis().Direction().Dot(along)) - 1.0) > 1.0e-12) {
       throw std::invalid_argument("unsupported: a taper up to an object along a direction off the sketch normal");
+    }
+  }
+  // Up to a plane parallel to the face, straight to it (mitcad#6080): the
+  // prism's far cap lies on the plane, so nothing is swept past it and cut
+  // off again (a text's letters up to a plane, each cut off its own prism).
+  if (!neutral) {
+    if (const std::optional<double> distance = even_reach(target, along, face.face)) {
+      return named_prism(face, gp_Vec(along) * *distance, near, far);
     }
   }
   // Past the target, then back to where it is reached.
@@ -483,6 +775,10 @@ ShapePtr extrude_feature(const ExtrudeFeatureSpec& spec) {
     throw std::invalid_argument("the extrusion direction lies in the sketch plane");
   }
   return detail::run("extrude", [&] {
+    std::optional<PhaseLine> trace;
+    if (extrude_tracing()) {
+      trace.emplace();
+    }
     // The start: a plane parallel to the sketch, an oblique plane, or a
     // curved face the profile is projected onto (mitcad#1848).
     double offset = spec.start_offset;
@@ -549,12 +845,26 @@ ShapePtr extrude_feature(const ExtrudeFeatureSpec& spec) {
       }
       gp_Trsf place;
       place.SetTranslation(gp_Vec(normal) * offset + gp_Vec(direction) * low);
-      for (const detail::SweepFace& face : profile_faces(spec, spec.side1, false)) {
+      const std::vector<detail::SweepFace> faces = profile_faces(spec, spec.side1, false);
+      if (trace) {
+        trace->mark("profiles");
+      }
+      parts.resize(faces.size());
+      const auto make = [&](std::size_t k) {
+        const detail::SweepFace& face = faces[k];
         const NameList start = detail::cap_names(spec.feature, "start", face);
         const NameList end = detail::cap_names(spec.feature, "end", face);
-        parts.push_back(detail::named_prism(detail::transformed(face, place),
-                                            gp_Vec(direction) * length, two ? end : start,
-                                            two ? start : end));
+        parts[k] = detail::named_prism(detail::transformed(face, place), gp_Vec(direction) * length,
+                                       two ? end : start, two ? start : end);
+      };
+      // (The prisms of faces that share nothing beside each other,
+      // mitcad#6127.)
+      if (faces.size() > 1 && share_nothing(faces)) {
+        detail::parallel_jobs(faces.size(), make);
+      } else {
+        for (std::size_t k = 0; k < faces.size(); ++k) {
+          make(k);
+        }
       }
     } else {
       // The plane the sides start from.
@@ -596,7 +906,17 @@ ShapePtr extrude_feature(const ExtrudeFeatureSpec& spec) {
         }
       }
     }
-    return joined(parts);
+    if (trace) {
+      int faces = 0;
+      for (const ShapePtr& part : parts) {
+        faces += part->face_count();
+      }
+      trace->note("parts=" + std::to_string(parts.size()) + " faces=" + std::to_string(faces));
+      trace->mark("made");
+    }
+    // Walls along the direction alone: no taper, no thin walls (both
+    // sides are thin or neither); touching_groups says why.
+    return joined(parts, !taper && !spec.side1.thin.has_value(), trace ? &*trace : nullptr);
   });
 }
 

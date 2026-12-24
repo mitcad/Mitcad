@@ -55,12 +55,15 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <functional>
+#include <future>
 #include <iostream>
 #include <iterator>
 #include <map>
 #include <set>
 #include <sstream>
 #include <string>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -503,16 +506,30 @@ int checkLanguages(const fs::path& list, bool write) {
   int problems = 0;
   std::set<std::string> codes;
   std::map<std::string, int> counts;
-  for (const Listed& entry : listed) {
-    codes.insert(entry.code);
+  // Each language's two catalogues are read and examined once, by a task of
+  // their own (mitcad#5990: the catalogues are 77 MB together and the
+  // languages do not depend on each other); the lines they write are kept
+  // and printed in the list's order.
+  struct EntryResult {
+    std::string err;
+    std::string out;
+    int problems = 0;
+    bool counted = false;
+    int unfinished = 0;
+  };
+  const auto checkEntry = [&](const Listed& entry) {
+    EntryResult result;
+    std::ostringstream err;
+    std::string parseError;
     const fs::path file = folder / ("mitcad_" + entry.code + ".ts");
     bool read = false;
     const std::string ts = readFile(file, read);
     Catalogue catalogue;
-    if (!read || !parse(ts, catalogue, error)) {
-      std::cerr << file.string() << ": " << (read ? error : std::string("missing")) << "\n";
-      ++problems;
-      continue;
+    if (!read || !parse(ts, catalogue, parseError)) {
+      err << file.string() << ": " << (read ? parseError : std::string("missing")) << "\n";
+      ++result.problems;
+      result.err = err.str();
+      return result;
     }
     Counts found = examine(catalogue);
     if (entry.code == "en") {
@@ -520,48 +537,69 @@ int checkLanguages(const fs::path& list, bool write) {
       found.problems.insert(found.problems.end(), plural.begin(), plural.end());
     }
     for (const std::string& problem : found.problems) {
-      std::cerr << file.string() << ": " << problem << "\n";
+      err << file.string() << ": " << problem << "\n";
     }
-    problems += static_cast<int>(found.problems.size());
+    result.problems += static_cast<int>(found.problems.size());
     if (found.obsolete > 0) {
-      std::cerr << file.string() << ": " << found.obsolete
-                << " obsolete or vanished entries (refresh it with tools/translations-update.cmake, which drops them)\n";
-      ++problems;
+      err << file.string() << ": " << found.obsolete
+          << " obsolete or vanished entries (refresh it with tools/translations-update.cmake, which drops them)\n";
+      ++result.problems;
     }
     // The model's messages of the language (mitcad#1284), counted with it.
     const fs::path model = folder / ("model_" + entry.code + ".ts");
     if (fs::exists(model)) {
       const std::string modelText = readFile(model, read);
       Catalogue modelCatalogue;
-      if (!read || !parse(modelText, modelCatalogue, error)) {
-        std::cerr << model.string() << ": " << (read ? error : std::string("cannot read")) << "\n";
-        ++problems;
+      if (!read || !parse(modelText, modelCatalogue, parseError)) {
+        err << model.string() << ": " << (read ? parseError : std::string("cannot read")) << "\n";
+        ++result.problems;
       } else {
         const Counts modelFound = examine(modelCatalogue);
         for (const std::string& problem : modelFound.problems) {
-          std::cerr << model.string() << ": " << problem << "\n";
+          err << model.string() << ": " << problem << "\n";
         }
-        problems += static_cast<int>(modelFound.problems.size());
+        result.problems += static_cast<int>(modelFound.problems.size());
         if (modelFound.obsolete > 0) {
-          std::cerr << model.string() << ": " << modelFound.obsolete
-                    << " obsolete or vanished entries (refresh it with tools/translations-update.cmake)\n";
-          ++problems;
+          err << model.string() << ": " << modelFound.obsolete
+              << " obsolete or vanished entries (refresh it with tools/translations-update.cmake)\n";
+          ++result.problems;
         }
         found.unfinished += modelFound.unfinished;
         found.finished += modelFound.finished;
       }
     }
-    counts[entry.code] = found.unfinished;
-    std::cout << entry.code << ": " << found.finished << " translated, " << found.unfinished << " unfinished (baseline "
-              << entry.baseline << ")\n";
+    result.counted = true;
+    result.unfinished = found.unfinished;
+    result.out = entry.code + ": " + std::to_string(found.finished) + " translated, " +
+                 std::to_string(found.unfinished) + " unfinished (baseline " + std::to_string(entry.baseline) + ")\n";
     if (!write && found.unfinished > entry.baseline) {
-      std::cerr << file.string() << ": " << found.unfinished << " unfinished entries, more than the baseline "
-                << entry.baseline << " of " << list.string() << "\n";
-      ++problems;
+      err << file.string() << ": " << found.unfinished << " unfinished entries, more than the baseline "
+          << entry.baseline << " of " << list.string() << "\n";
+      ++result.problems;
     } else if (!write && found.unfinished < entry.baseline) {
-      std::cerr << file.string() << ": " << found.unfinished << " unfinished entries: lower its baseline in "
-                << list.string() << " from " << entry.baseline << " to " << found.unfinished << "\n";
-      ++problems;
+      err << file.string() << ": " << found.unfinished << " unfinished entries: lower its baseline in "
+          << list.string() << " from " << entry.baseline << " to " << found.unfinished << "\n";
+      ++result.problems;
+    }
+    result.err = err.str();
+    return result;
+  };
+  // At most a few languages at a time: a parsed catalogue holds several
+  // copies of its file.
+  const std::size_t width = std::max<std::size_t>(1, std::min<std::size_t>(6, std::thread::hardware_concurrency()));
+  for (std::size_t first = 0; first < listed.size(); first += width) {
+    const std::size_t last = std::min(listed.size(), first + width);
+    std::vector<std::future<EntryResult>> tasks;
+    for (std::size_t i = first; i < last; ++i) {
+      codes.insert(listed[i].code);
+      tasks.push_back(std::async(std::launch::async, checkEntry, std::cref(listed[i])));
+    }
+    for (std::size_t i = first; i < last; ++i) {
+      const EntryResult result = tasks[i - first].get();
+      std::cerr << result.err;
+      std::cout << result.out;
+      problems += result.problems;
+      if (result.counted) counts[listed[i].code] = result.unfinished;
     }
   }
   std::error_code walkError;

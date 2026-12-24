@@ -33,13 +33,32 @@
 //! sketched profile is a standalone Contour Flange's chain
 //! (`contour::chain_sheet`) whose every curve between two lines is replaced
 //! by the hits' virtual sharps, each of the Tooling Radius.
+//!
+//! The replaced bend's reliefs follow the hits (mitcad#6029). Beside each
+//! end of the bend's seam on a wall where the wall's material goes on
+//! beside the end (a bend ending inside the sheet), the material the old
+//! bend relief took is given back and the relief is cut again from the
+//! outermost hit's seam: the relief of the replaced bend's feature (a
+//! Flange's, a Bend's, a Fold's or a Contour Flange's own), else the rules'
+//! bend relief, its depth behind the hit's line and out past the material
+//! as a Flange cuts it ([`end_relief`]). Where the wall's material beside
+//! the end stops before that line (a flange on part of an edge at Edge:
+//! the panel's edge is the old seam's line), the old relief is filled in
+//! and none is cut: nothing lies beside the hits' ends. The rules' corner
+//! relief (when the rules relieve flange corners) is cut where an outermost
+//! hit meets another bend at a corner of its wall, as a Flange's corner
+//! takes it. Each wall runs on over its seam with the bend, which a corner
+//! relief may have shortened, not over its whole edge ([`seam_ends`]).
 
 use mitcad_vec3::{add, distance, dot, scale, sub};
 
-use super::bends::{BendMetrics, add_bend_strip, construction, port_frame_between, side};
+use super::bends::{
+    BendMetrics, add_bend_strip, construction, port_frame_between, relief_tool, side,
+};
 use super::contour::{Chain, chain_sheet};
 use super::*;
 use crate::features::FeatureInputs;
+use crate::features::sheet::Relief;
 use crate::features::sheet_bump::{DEFAULT_DEVIATION, MAX_HITS, SheetBumpBendDef, values_refusal};
 use crate::features::sheet_contour::{ContourSide, SheetContourDef, rules_of};
 use crate::sketch::geometry as g2;
@@ -946,23 +965,83 @@ fn edge_of(
     }
 }
 
-/// The wall `panel` run on past its edge `piece` by `reach` in its plane:
-/// a strip of the edge's length united with the panel (the generated curves
-/// `slot` to `slot + 3`); its new edge, `slot + 2`. Its own edge when the
-/// reach is none.
+/// Where the bend `strip` meets the wall `panel`: the wall's edge on the
+/// seam and the seam's ends in the wall's chart, in the edge's direction.
+/// The seam may cover only part of the edge: a corner relief cut with the
+/// bend developed takes the end of the bend's strip off up to its far seam,
+/// not the wall beyond it (mitcad#6029). That cut trims the wall in the
+/// same operation, so the wall's edge is the one the seam names now (the
+/// edge may be split where the shortened strip ends, its pieces numbered
+/// again), and the seam's span is read on it to the modelling tolerance
+/// (the trim returns its lines and seams with their own parameters).
+fn seam_ends(
+    state: &SheetState,
+    strip: SheetDomainRef,
+    panel: PanelId,
+) -> Result<(CurvePieceRef, (P2, P2)), String> {
+    let refused = || {
+        "a wall beside the bend no longer meets it along one straight edge: the bend cannot be \
+         replaced by bump bends"
+            .to_string()
+    };
+    let mut found = state
+        .joins
+        .iter()
+        .flat_map(|j| [(&j.first, &j.second), (&j.second, &j.first)])
+        .filter(|(here, there)| {
+            here.boundary.domain == SheetDomainRef::Panel(panel) && there.boundary.domain == strip
+        });
+    let here = match (found.next(), found.next()) {
+        (Some((here, _)), None) => here.clone(),
+        _ => return Err(refused()),
+    };
+    let edge = edge_of(state, panel, &here.boundary.piece)?;
+    let (a, b) = line(&edge)?;
+    let length = g2::dist(a, b);
+    let at = |t: f64| crate::sheet::BoundedCurve2Ext::point(&edge.curve, t).map_err(|_| refused());
+    let (p, q) = (at(here.span.first)?, at(here.span.last)?);
+    // On the edge, to the tolerance; a seam over the whole edge keeps the
+    // edge's own ends exactly.
+    const CLOSE: f64 = 1e-6;
+    let on_edge = |x: P2| {
+        let t = g2::dot(g2::sub(x, a), g2::sub(b, a)) / length;
+        let off = g2::dist(x, g2::add(a, g2::scale(g2::sub(b, a), t / length)));
+        (-CLOSE..=length + CLOSE).contains(&t) && off <= CLOSE
+    };
+    if length <= CLOSE || !on_edge(p) || !on_edge(q) || g2::dist(p, q) <= CLOSE {
+        return Err(refused());
+    }
+    let snap = |x: P2| {
+        [a, b]
+            .into_iter()
+            .find(|e| g2::dist(*e, x) <= CLOSE)
+            .unwrap_or(x)
+    };
+    let (p, q) = (snap(p), snap(q));
+    let ends = if g2::dot(g2::sub(q, p), g2::sub(b, a)) < 0.0 {
+        (q, p)
+    } else {
+        (p, q)
+    };
+    Ok((here.boundary.piece, ends))
+}
+
+/// The wall `panel` run on past the seam `a`–`b` on its edge `piece` by
+/// `reach` in its plane: a strip of the seam's length united with the panel
+/// (the generated curves `slot` to `slot + 3`); its new edge, `slot + 2`.
+/// Its own edge when the reach is none.
 fn run_on<K: Kernel>(
     ctx: &mut EvalContext<'_, K>,
     state: &mut SheetState,
     panel: PanelId,
     piece: &CurvePieceRef,
+    (a, b): (P2, P2),
     reach: f64,
     slot: u32,
 ) -> Result<CurvePieceRef, String> {
     if reach <= TOLERANCE {
         return Ok(piece.clone());
     }
-    let edge = edge_of(state, panel, piece)?;
-    let (a, b) = line(&edge)?;
     // Outward: right of the edge's direction (the material lies on the
     // left of every loop, `develop::orient`).
     let along = g2::unit(g2::sub(b, a));
@@ -994,6 +1073,211 @@ fn run_on<K: Kernel>(
         return Err("a wall beside the bend does not run on to the first bump bend".into());
     }
     Ok(generated(ctx.uid, slot + 2))
+}
+
+/// How far past a relief's width beside a seam's end the material beside
+/// the end is looked for, mm.
+const PROBE: f64 = 1e-3;
+
+/// What one end of a replaced bend's seam on a wall takes (mitcad#6029), in
+/// the seam's own frame: `x` across the seam (0 its line, growing out of
+/// the wall's material towards the bend; the outermost hit's seam lies at
+/// the wall's run-on `reach`), `y` along it.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(super) struct EndRelief {
+    /// The material the old bend's relief took beside the end, given back
+    /// up to where the hit's relief begins: its least and greatest corners.
+    pub(super) refill: Option<(P2, P2)>,
+    /// Whether the hit's relief is cut beside the end: the material beside
+    /// it runs on past where that relief begins.
+    pub(super) cut: bool,
+}
+
+/// Where the material running from `from` along `x` at `y` ends before
+/// `to`, found to far below the modelling tolerance; none when it runs on
+/// to `to`.
+fn material_until(inside: &dyn Fn(P2) -> bool, y: f64, from: f64, to: f64) -> Option<f64> {
+    const STEP: f64 = 0.25;
+    if to <= from {
+        return None;
+    }
+    let steps = ((to - from) / STEP).ceil().max(1.0) as usize;
+    let mut last = from;
+    for k in 1..=steps {
+        let x = from + (to - from) * k as f64 / steps as f64;
+        if !inside([x, y]) {
+            let (mut lo, mut hi) = (last, x);
+            for _ in 0..60 {
+                let mid = (lo + hi) / 2.0;
+                if inside([mid, y]) {
+                    lo = mid;
+                } else {
+                    hi = mid;
+                }
+            }
+            return Some((lo + hi) / 2.0);
+        }
+        last = x;
+    }
+    None
+}
+
+/// The end at `y = end` of a replaced bend's seam (the seam over `y` below
+/// it when `upper`, above it otherwise) whose outermost hit lies at `reach`,
+/// with a bend relief `width` wide beside the end and `depth` behind the
+/// seam's line: none when the wall's material does not go on beside the
+/// end (`inside`, in the seam's frame). The old relief's notch (beside the
+/// end, from `depth` behind the old line) is given back up to `reach -
+/// depth`, where the hit's relief begins, or to where the material beside
+/// it stops; the hit's relief is cut where the material runs on past that.
+/// Where the material stops is taken at the outline's own corner
+/// (`corners`, the `x` of the outline's vertices) found there: `inside`
+/// counts points within 1e-7 of the outline as material, and a refill that
+/// overshoots the outline by that much leaves the trim an edge of the
+/// trim's own tolerance (mitcad#6029).
+pub(super) fn end_relief(
+    inside: &dyn Fn(P2) -> bool,
+    (end, upper): (f64, bool),
+    reach: f64,
+    (width, depth): (f64, f64),
+    corners: &[f64],
+) -> Option<EndRelief> {
+    const SNAP: f64 = 1e-5;
+    let outward = if upper { 1.0 } else { -1.0 };
+    let probe = -depth / 2.0;
+    let beside = end + outward * (width + PROBE);
+    if !inside([probe, beside]) {
+        return None;
+    }
+    let back = reach - depth;
+    let stop = material_until(inside, beside, probe, back).map(|s| {
+        corners
+            .iter()
+            .copied()
+            .filter(|c| (c - s).abs() <= SNAP)
+            .min_by(|a, b| (a - s).abs().total_cmp(&(b - s).abs()))
+            .unwrap_or(s)
+    });
+    let top = stop.map_or(back, |s| s.min(back));
+    let notch = !inside([probe, end + outward * width / 2.0]);
+    let (lo, hi) = if upper {
+        (end, end + width)
+    } else {
+        (end - width, end)
+    };
+    Some(EndRelief {
+        refill: (notch && top > -depth + TOLERANCE).then_some(([-depth, lo], [top, hi])),
+        cut: stop.is_none_or(|s| back < s - TOLERANCE),
+    })
+}
+
+/// The bend reliefs beside the ends of a replaced bend's seam `a`–`b` on
+/// the wall `panel` (its chart's coordinates) follow the outermost hit,
+/// `reach` past the seam (mitcad#6029, [`end_relief`]): the old reliefs'
+/// material given back (generated curves `slots[0]` on), the hit's cut
+/// (`slots[1]` on).
+fn reliefs_follow<K: Kernel>(
+    ctx: &mut EvalContext<'_, K>,
+    state: &mut SheetState,
+    panel: PanelId,
+    (a, b): (P2, P2),
+    reach: f64,
+    relief: &Relief<f64>,
+    slots: [u32; 2],
+) -> Result<(), String> {
+    let length = g2::dist(a, b);
+    if length <= TOLERANCE {
+        return Ok(());
+    }
+    let along = g2::unit(g2::sub(b, a));
+    // Out of the wall's material (left of every loop, `develop::orient`).
+    let across = [along[1], -along[0]];
+    let to_local = Isometry2 {
+        origin: [-g2::dot(a, across), -g2::dot(a, along)],
+        x_axis: [across[0], along[0]],
+        y_axis: [across[1], along[1]],
+    };
+    let patch = chart(state, panel)?.clone();
+    let inside = |p: P2| {
+        let q = g2::add(a, g2::add(g2::scale(across, p[0]), g2::scale(along, p[1])));
+        patch
+            .regions
+            .iter()
+            .any(|r| crate::sheet::flat::contains(r, q))
+    };
+    let corners: Vec<f64> = patch
+        .regions
+        .iter()
+        .flat_map(|r| &r.loops)
+        .flat_map(|l| &l.edges)
+        .filter_map(|e| crate::sheet::BoundedCurve2Ext::ends(&e.curve).ok())
+        .flat_map(|(p, q)| [p, q])
+        .map(|p| to_local.point(p)[0])
+        .collect();
+    let size = (relief.cut_width(), relief.cut_depth());
+    let ends = [(0.0, false), (length, true)]
+        .map(|end| (end, end_relief(&inside, end, reach, size, &corners)));
+    let domain = SheetDomainRef::Panel(panel);
+    let mut refills = Vec::new();
+    for (k, (_, made)) in ends.iter().enumerate() {
+        if let Some((min, max)) = made.and_then(|m| m.refill) {
+            refills.push(rectangle(ctx.uid, slots[0] + 4 * k as u32, min, max)?);
+        }
+    }
+    if !refills.is_empty() {
+        let count = patch.regions.len();
+        trim_with_lineage(
+            ctx,
+            state,
+            &[domain],
+            SheetTrimOperation::Union,
+            &refills,
+            &[to_local],
+            Some(domain),
+        )?;
+        // A refill that did not join the wall is a computation that failed.
+        // A square notch meets its refill only along their common edges; a
+        // Round relief's leaves the wall's material in the corners beside
+        // its tip, which the refill overlaps (mitcad#6230).
+        if chart(state, panel)?.regions.len() > count {
+            return Err(
+                "the bend relief beside an end of the replaced bend could not be filled in \
+                 again: try a Round bend relief for the replaced bend"
+                    .into(),
+            );
+        }
+    }
+    let (lo, hi) = bounds(&patch)?;
+    let far = [lo, [lo[0], hi[1]], hi, [hi[0], lo[1]]]
+        .iter()
+        .map(|p| to_local.point(*p)[0])
+        .fold(reach, f64::max)
+        + 1.0;
+    let mut tools = Vec::new();
+    for (k, ((end, upper), made)) in ends.iter().enumerate() {
+        if made.is_some_and(|m| m.cut) {
+            tools.push(relief_tool(
+                ctx.uid,
+                slots[1] + 4 * k as u32,
+                relief,
+                reach,
+                *end,
+                *upper,
+                far,
+            )?);
+        }
+    }
+    if !tools.is_empty() {
+        trim(
+            ctx,
+            state,
+            &[domain],
+            SheetTrimOperation::Difference,
+            &tools,
+            &[to_local],
+        )?;
+    }
+    Ok(())
 }
 
 /// An existing bend replaced by its hits.
@@ -1077,6 +1361,13 @@ fn on_bend<K: Kernel>(
     let angle = bend.signed_angle / count as f64;
     let reach = (inside - limits.tooling) * (angle.abs() / 2.0).tan();
     let cylinder = bend.folded_embedding.clone();
+    // Each wall's edge on the seam and the seam's ends, which the walls run
+    // on from and where its reliefs are (mitcad#6029), and the relief its
+    // feature cut there.
+    let (fixed_piece, fixed_seam) = seam_ends(&state, strip, fixed)?;
+    let (moving_piece, moving_seam) = seam_ends(&state, strip, moving)?;
+    let relief = super::relief::bend_relief_of(ctx, id.feature, &rules)
+        .unwrap_or_else(|| rules.bend_relief.clone());
     // The bend goes: its strip, its record, its seams.
     state.bends.retain(|b| b.id != id);
     state.charts.retain(|p| p.domain != strip);
@@ -1084,8 +1375,26 @@ fn on_bend<K: Kernel>(
         .joins
         .retain(|p| p.first.boundary.domain != strip && p.second.boundary.domain != strip);
     state.lineage.retain(|l| l.boundary.domain != strip);
-    let fixed_edge = run_on(ctx, &mut state, fixed, &bend.stationary.piece, reach, 0)?;
-    let moving_edge = run_on(ctx, &mut state, moving, &bend.moving.piece, reach, 4)?;
+    let fixed_edge = run_on(ctx, &mut state, fixed, &fixed_piece, fixed_seam, reach, 0)?;
+    let moving_edge = run_on(
+        ctx,
+        &mut state,
+        moving,
+        &moving_piece,
+        moving_seam,
+        reach,
+        4,
+    )?;
+    reliefs_follow(ctx, &mut state, fixed, fixed_seam, reach, &relief, [10, 20])?;
+    reliefs_follow(
+        ctx,
+        &mut state,
+        moving,
+        moving_seam,
+        reach,
+        &relief,
+        [30, 60],
+    )?;
     let metrics = BendMetrics::new(angle, Some(limits.tooling), &rules)?;
     let uid = ctx.uid;
     let mut panel = fixed;
@@ -1189,6 +1498,24 @@ fn on_bend<K: Kernel>(
             )?;
         }
     }
+    // The rules' corner relief where an outermost hit meets another bend at
+    // a corner of its wall (mitcad#6029).
+    let hit = |slot: usize| BendId {
+        feature: uid,
+        slot: slot as u32,
+    };
+    let mut corners = super::relief::corners_with(&state, &rules, fixed, hit(0));
+    corners.extend(super::relief::corners_with(
+        &state,
+        &rules,
+        moving,
+        hit(count - 1),
+    ));
+    let state = super::relief::flange_corner_reliefs(ctx, state, &rules, &corners).map_err(|_| {
+        "the sheet rules' corner relief does not fit where an outermost bump bend meets the bend \
+         beside it: make Corner Relief Width smaller"
+            .to_string()
+    })?;
     let mut output = publish(ctx, state, &rules, None)?;
     tell(ctx, std::slice::from_ref(&made), &limits);
     if d.compare {

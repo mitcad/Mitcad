@@ -74,7 +74,7 @@ setup "$2" > "$UI_OUT/setup.log" 2>&1 || {
 newer=$(git -C "$elsewhere" rev-parse HEAD)
 older=$(git -C "$projects/Yard" rev-parse HEAD)
 
-MITCAD_TEST_WORK=$files MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_WORK=$files \
   MITCAD_TEST_INPUT=$here/ui-scripts/git-background-sync.mitcad-ui \
   ui_run_app git-background-sync --ui=qt --no-recovery --no-mcp --open "$projects/Desk/other.mitcad"
 ui_expect_log 'TestDriver: done' 'the shared steps'

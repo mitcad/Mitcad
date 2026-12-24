@@ -24,24 +24,47 @@ const QHash<QString, OpSection>& sectionTable() {
     put(OpSection::Geometry,
         {"bodies", "live", "plane_c", "plane_b", "sub_spindle", "spindle_order", "geometry", "text_left_out",
          "hole_mode", "hole_min", "hole_max", "hole_same_depth", "hole_same_top", "hole_partial", "hole_fix",
-         "stock_contours", "extension_method", "stock_offset", "side", "flipped_outlines", "rest_source",
-         "rest_operation", "from_tool", "slope", "chamfer_width", "chamfer_tip_offset", "chamfer_clearance"});
+         "stock_contours", "extension_method", "stock_offset", "side", "flipped_outlines", "rest_machining",
+         "rest_source", "rest_operation", "from_tool", "slope", "chamfer_width", "chamfer_tip_offset", "chamfer_clearance",
+         // A V-Carve Clearance's V-Carve (mitcad#5844).
+         "vcarve_of",
+         // Round Finishing's center (mitcad#6017).
+         "round_center",
+         // A Deburr's edges and how wide they are broken.
+         "deburr_edges", "deburr_only", "deburr_no_holes", "deburr_hole_min", "deburr_hole_max",
+         "deburr_min_angle", "deburr_width", "deburr_tip_offset",
+         // A Trace's side of its lines and its typed text.
+         "trace_sideways", "trace_text", "trace_font", "trace_text_height", "trace_text_angle", "trace_text_align",
+         "trace_text_valign", "trace_text_at",
+         // Thread Milling's thread.
+         "thread_standard", "thread_size", "thread_diameter", "thread_pitch", "thread_starts", "thread_side",
+         "thread_hand"});
     put(OpSection::Tool, {"tool", "tool_from_holes", "oversize_ok"});
     put(OpSection::FeedsAndSpeeds,
-        {"coolant", "calc_material", "calc_note", "spindle_rpm", "feed", "plunge_feed", "feed_per_rev"});
-    put(OpSection::Depths, {"top", "bottom", "auto_bottom_from_selection", "legacy_auto_bottom", "pick_top",
-                            "pick_bottom", "chamfer_diameter", "height_pick", "height_pick_note", "height_fix"});
+        {"coolant", "width_of_cut", "width_of_cut_percent", "width_of_cut_length", "height_of_cut",
+         "height_of_cut_percent", "height_of_cut_length", "calc_material", "calc_note", "spindle_rpm", "feed",
+         "plunge_feed", "ramp_feed", "feed_per_rev"});
+    put(OpSection::Depths, {"trace_line_width", "trace_axial_offset", "top", "bottom", "auto_bottom_from_selection",
+                            "legacy_auto_bottom", "pick_top", "pick_bottom", "chamfer_diameter", "height_pick",
+                            "height_pick_note", "height_fix"});
     put(OpSection::Passes,
-        {"step_down", "finishing_stepdowns", "finishing_stepdown", "stepover", "optimal_load", "max_engagement",
-         "min_cutting_radius", "adaptive", "angle", "stock_to_leave", "axial_stock_to_leave", "finishing",
+        {"step_down", "descent", "descent_angle", "descent_stepdown", "descent_feed", "finishing_stepdowns", "finishing_stepdown", "stepover", "optimal_load", "max_engagement",
+         "min_cutting_radius", "adaptive", "fine_steps", "deep_first",
+         "fine_step_down", "wide_where_shallow", "angle", "stock_to_leave", "axial_stock_to_leave", "finishing",
          "finishing_count", "finishing_stepover", "finish_feedrate", "repeat_finishing_pass", "finishing_overlap",
-         "finish_only_at_final_depth", "direction", "order_by_depth", "order_by_step", "facing_rows", "one_way"});
+         "finish_only_at_final_depth", "bore_pitch", "bore_angle", "bore_finish", "bore_finish_stock", "bore_finish_feed",
+         "direction", "order_by_depth", "order_by_step", "facing_rows", "one_way",
+         "round_pattern", "round_order", "stepover_radius", "trace_both_ways", "trace_repeat",
+         "trace_preserve_order", "deburr_passes", "deburr_clearance", "thread_tip_radius", "thread_depth", "thread_passes", "thread_schedule",
+         "thread_spring_passes", "thread_break_through", "thread_already_drilled"});
     put(OpSection::Drilling,
-        {"drill_cycle", "hole_order", "drill_dwell", "peck_reduction", "min_peck", "tip_through", "break_through", "canned"});
-    put(OpSection::Tabs, {"tabs", "tab_layout", "tab_count", "tab_spacing", "tab_width", "tab_height"});
+        {"drill_cycle", "rigid_tapping", "already_drilled", "hole_order", "drill_dwell", "peck_reduction", "min_peck", "tip_through", "break_through", "canned"});
+    put(OpSection::Tabs, {"tabs", "tab_layout", "tab_count", "tab_spacing", "tab_positions", "tab_shape", "tab_width",
+                          "tab_height"});
     put(OpSection::Entry,
         {"contour_ramp", "contour_ramp_angle", "contour_ramp_stepdown", "contour_ramp_feed", "entry", "ramp_angle",
          "helix_diameter", "helix_radius", "helix_angle", "min_ramp_diameter", "max_ramp_stepdown", "ramp_clearance",
+         "predrill_positions",
          "lead", "lead_kind", "lead_radius", "lead_linear", "lead_out_same", "lead_out_kind", "lead_out_radius",
          "lead_out_linear", "entry_positions", "tangential_extension"});
     put(OpSection::Heights,
@@ -61,8 +84,14 @@ const QHash<QString, OpSection>& sectionTable() {
 OpSection operationSectionOf(const QString& id, bool* known) {
   const auto& table = sectionTable();
   const auto found = table.find(id);
+  // A V-Carve's own values and its Clearance Tools rows (`vcarve_clear_1`
+  // and on), under their heading (mitcad#5844).
+  const bool vcarve = found == table.end() && id.startsWith(QStringLiteral("vcarve_"));
   if (known != nullptr) {
-    *known = found != table.end();
+    *known = found != table.end() || vcarve;
+  }
+  if (vcarve) {
+    return OpSection::VCarve;
   }
   return found != table.end() ? found.value() : OpSection::More;
 }
@@ -79,6 +108,8 @@ QString operationSectionHeading(OpSection section) {
     return QCoreApplication::translate("CamOperationSections", "Feeds and speeds");
   case OpSection::Depths:
     return QCoreApplication::translate("CamOperationSections", "Depths");
+  case OpSection::VCarve:
+    return QCoreApplication::translate("CamOperationSections", "V-Carve");
   case OpSection::Passes:
     return QCoreApplication::translate("CamOperationSections", "Passes");
   case OpSection::Drilling:
@@ -129,6 +160,8 @@ QString operationSectionRemembered(OpSection section, bool drill) {
     return QStringLiteral("cam_op.feeds");
   case OpSection::Depths:
     return QStringLiteral("cam_op.depths");
+  case OpSection::VCarve:
+    return QStringLiteral("cam_op.v_carve");
   case OpSection::Passes:
     return QStringLiteral("cam_op.passes");
   case OpSection::Drilling:

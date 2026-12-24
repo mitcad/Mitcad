@@ -40,7 +40,7 @@ sed -e "s/^ENTER_SKETCH$/dblclick-logged '^Timeline Sketch1 at '/" \
 # script types into (the system's color panel has none).
 export MITCAD_TEST_PREFERENCES_DONE=ctrl+w
 export MITCAD_TEST_SELECTION='#00ffff' MITCAD_TEST_BACKGROUND=dark MITCAD_TEST_BACKGROUND_SETTING=3
-MITCAD_TEST_INPUT=$script MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$script \
   ui_run_app sketch-constraint-pick-color --ui=qt --no-native-dialogs --no-recovery --no-mcp \
   --open "$MITCAD_TEST_WORK/pick-color.mitcad"
 ui_expect_log '^Preferences: selection color #00ffff, line width normal$' \

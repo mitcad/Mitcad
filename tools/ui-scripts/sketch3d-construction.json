@@ -1,0 +1,12 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The design of the 3D sketch Construction (X) UI test (mitcad#5957; tools/ui-sketch3d-construction-test.sh, tools/ui-scripts/sketch3d-construction.mitcad-ui), drawn as the reporter's design of MitCad Cloud report 2299 is: 3DSketch1 (F1) on XY with a route of five lines from the origin, c3 (p1 to p2), c5 (to p4), c7 (to p6), c9 (to p8) and c11 (to p10), each from the end the one before made, and a fitted spline c12 through the same six points."},
+  {"cmd": "sketch3d.create", "support": "xy"},
+  {"cmd": "sketch3d.add_line", "sketch": "F1", "start": [0, 0, 0], "end": [84.4, 0, 0], "start_source": "origin"},
+  {"cmd": "sketch3d.add_line", "sketch": "F1", "start": "p2", "end": [84.4, 130, 0]},
+  {"cmd": "sketch3d.add_line", "sketch": "F1", "start": "p4", "end": [84.4, 130, 115.9]},
+  {"cmd": "sketch3d.add_line", "sketch": "F1", "start": "p6", "end": [-20.7, 130, 115.9]},
+  {"cmd": "sketch3d.add_line", "sketch": "F1", "start": "p8", "end": [-25.2, 19.9, 115.9]},
+  {"cmd": "sketch3d.add_spline", "sketch": "F1", "points": ["p1", "p2", "p4", "p6", "p8", "p10"]},
+  {"expect": {"feature": "3DSketch1", "status": "ok"}}
+]

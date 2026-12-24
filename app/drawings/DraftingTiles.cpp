@@ -285,6 +285,12 @@ DraftingTile parseDraftingTile(const QJsonObject& tile) {
         addPolyline(pen.fills, ring.toArray(), true);
       }
     }
+    pen.bands.setFillRule(Qt::WindingFill);
+    for (const QJsonValue& band : group.value(QStringLiteral("bands")).toArray()) {
+      for (const QJsonValue& ring : band.toArray()) {
+        addPolyline(pen.bands, ring.toArray(), true);
+      }
+    }
     for (const QJsonValue& wipeout : group.value(QStringLiteral("wipeouts")).toArray()) {
       addPolyline(pen.wipeouts, wipeout.toArray(), true);
     }
@@ -439,6 +445,11 @@ void DraftingTiles::paint(QPainter& painter, const QTransform& toDevice, double 
         painter.setPen(Qt::NoPen);
         painter.setBrush(color);
         painter.drawPath(toDevice.map(pen.fills));
+      }
+      if (!pen.bands.isEmpty()) {
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(color);
+        painter.drawPath(toDevice.map(pen.bands));
       }
       if (!pen.lines.isEmpty()) {
         // A weight in millimetres on the paper; the thinnest line one

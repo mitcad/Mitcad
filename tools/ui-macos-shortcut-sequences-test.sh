@@ -43,7 +43,7 @@ export MITCAD_LOG_KEYS=1
 design=$MITCAD_TEST_WORK/sequences.mitcad
 "$cli" run "$here/ui-scripts/shortcut-sequences.json" --save "$design" > "$UI_OUT/setup.log" 2>&1 ||
   { cat "$UI_OUT/setup.log"; echo 'FAIL: mitcad-cli run shortcut-sequences.json' >&2; exit 1; }
-MITCAD_TEST_INPUT=$here/ui-scripts/shortcut-sequences.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$here/ui-scripts/shortcut-sequences.mitcad-ui \
   ui_run_app shortcut-sequences --ui=qt --no-recovery --no-mcp --no-native-dialogs --open "$design"
 ui_expect_log '^Keyboard Shortcuts recording ended by Enter$' 'Enter ends a recording and keeps G, L'
 ui_expect_log '^Keyboard Shortcuts conflict: E \(Extrude\) is the start of E, X \(Keyboard and Mouse Overview\)' \
@@ -57,13 +57,13 @@ for file in "$MITCAD_TEST_WORK/MitCad keyboard shortcuts.pdf" "$MITCAD_TEST_PRIN
 done
 ui_expect_log '^TestDriver: done' 'every step of the key sequences passed'
 ui_expect_no_log 'TestDriver: FAIL' 'no failed key sequence assertion'
-MITCAD_TEST_INPUT=$here/ui-scripts/shortcut-sequences-menu.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$here/ui-scripts/shortcut-sequences-menu.mitcad-ui \
   ui_run_app shortcut-sequences-menu --ui=qt --no-recovery --no-mcp --no-native-dialogs --open "$design"
 ui_expect_log '^Keyboard Shortcuts key: Keyboard and Mouse Overview \| .* = G, L$' 'G, L given to the menu command'
 ui_expect_log '^Shortcut overview: [0-9]+ command shortcuts$' 'G, L runs the menu command'
 ui_expect_log '^TestDriver: done' 'the menu bar shows and runs the sequence'
 ui_expect_no_log 'TestDriver: FAIL' 'no failed menu bar assertion'
-MITCAD_TEST_INPUT=$here/ui-scripts/shortcut-sequences-wait.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$here/ui-scripts/shortcut-sequences-wait.mitcad-ui \
   ui_run_app shortcut-sequences-wait --ui=qt --no-recovery --no-mcp --no-native-dialogs --open "$design"
 ui_expect_log '^Shortcut sequence after the pause: G, R$' 'G, R and a pause start 2-Point Rectangle'
 ui_expect_log '^Shortcut sequence: G, R, R$' 'G, R, R starts 2-Point Rounded Rectangle'
@@ -77,7 +77,7 @@ ui_expect_no_log 'TestDriver: FAIL' 'no failed waiting sequence assertion'
 # (UCKeyTranslate), and the key goes to Qt as key-down and key-up NSEvents
 # (platform/macos/KeyboardLayoutMac.mm); the user's input source is not
 # changed. The key log's lines are the record of what Qt gives.
-MITCAD_TEST_INPUT=$here/ui-scripts/key-layout-system.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$here/ui-scripts/key-layout-system.mitcad-ui \
   ui_run_app shortcut-sequences-layouts --ui=qt --no-recovery --no-mcp --no-native-dialogs --open "$design"
 grep -aE '^(Key layout |Key of another script: )' "$UI_LOG_FILE" | sort -u | sed 's/^/record (macOS) /'
 ui_expect_log '^Key layout ru: the place of G \(native scan code 0, native virtual key 5\) types U\+041F' \

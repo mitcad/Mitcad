@@ -730,3 +730,57 @@ fn a_mount_frame_is_where_the_source_puts_it_in_the_new_values() {
     run(&mut doc, json!({"cmd": "undo"}));
     assert!(near(&at(&top(&doc, &inserted["occurrence"]), 2), 30.0));
 }
+
+/// Another occurrence of a component the design has (mitcad#2691) is the
+/// first of an empty subassembly as any insert is (mitcad#5831): grounded
+/// there as its base by `ground_first`, the first one in the root grounded
+/// as it was, a later one in the subassembly free.
+#[test]
+fn a_reused_component_is_grounded_as_the_first_of_an_empty_subassembly() {
+    let mut doc = shelf();
+    let insert_first = |doc: &mut Document<MockKernel>| {
+        run(
+            doc,
+            json!({"cmd": "insert_component", "library": part(),
+                   "parameters": {"Width": "80 mm"}, "ground_first": true}),
+        )
+    };
+    let first = insert_first(&mut doc);
+    assert_eq!(
+        first["grounded"]["occurrence"], first["occurrence"],
+        "{first}"
+    );
+    // An empty Rack, active.
+    let rack = run(&mut doc, json!({"cmd": "create_component", "name": "Rack"}));
+    let rack: ComponentUid = rack["component"].as_str().unwrap().parse().unwrap();
+    assert_eq!(doc.active_component(), rack);
+    let again = insert_first(&mut doc);
+    assert_eq!(again["reused"], true, "{again}");
+    assert_eq!(component(&again), component(&first));
+    assert_eq!(
+        doc.assembly()
+            .occurrence(occurrence(&again))
+            .unwrap()
+            .parent,
+        rack
+    );
+    assert_eq!(
+        again["grounded"]["occurrence"], again["occurrence"],
+        "{again}"
+    );
+    assert!(
+        doc.assembly()
+            .occurrence(occurrence(&first))
+            .unwrap()
+            .grounded
+    );
+    // Rack has one now: the next is free.
+    let third = insert_first(&mut doc);
+    assert!(third.get("grounded").is_none(), "{third}");
+    assert!(
+        !doc.assembly()
+            .occurrence(occurrence(&third))
+            .unwrap()
+            .grounded
+    );
+}

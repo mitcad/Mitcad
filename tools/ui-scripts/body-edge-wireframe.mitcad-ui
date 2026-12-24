@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-# Preferences › Display › Ignore body appearances in wireframe styles
+# Preferences › 3D View › Ignore body appearances in wireframe styles
 # (mitcad#5819, GitHub mitcad/Mitcad#1819) on body-edge-wireframe.json: the
 # drilled block F1.b0 in a dark appearance, the cylinder F3.b0 at Default,
 # the transparent block F4.b0 at Default, the component Pin's block F5.b0
@@ -37,7 +37,7 @@ wait-idle
 
 # 2. The toggle on: every body in Body edge color, in the three styles.
 mark
-command tools.preferences.display
+command tools.preferences.view3d
 focus-dialog '^(Preferences|Settings)$'
 wait-idle
 expect-widget-property preferencesBodyEdgeIgnoreAppearances checked false
@@ -91,7 +91,7 @@ wait-log '^Document window created: ' 30
 wait-idle
 expect-document-windows 2
 mark
-command tools.preferences.display
+command tools.preferences.view3d
 focus-dialog '^(Preferences|Settings)$'
 wait-idle
 expect-widget-property preferencesBodyEdgeIgnoreAppearances checked true
@@ -107,7 +107,7 @@ wait-log '^View wireframe edges F1[.]b0 \(wireframe with visible edges only\): #
 wait-log '^View wireframe edges F5[.]b0@[^ ]+ \(wireframe with visible edges only\): #(?!${MITCAD_TEST_EDGE_HEX}$)[0-9a-f]{6}$'
 wait-idle
 mark
-command tools.preferences.display
+command tools.preferences.view3d
 focus-dialog '^(Preferences|Settings)$'
 wait-idle
 focus-widget preferencesBodyEdgeIgnoreAppearances

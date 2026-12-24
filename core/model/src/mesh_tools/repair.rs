@@ -2,7 +2,13 @@
 //! Repair of a mesh (mitcad#1871), in this order:
 //!
 //! 1. Vertices within the tolerance of a vertex kept before them are that
-//!    vertex (the nearest; the first stays where it is).
+//!    vertex (the nearest; the first stays where it is). Where that would
+//!    leave an edge on other than two triangles in a mesh whose every edge
+//!    is on two as it is (walls thinner than the tolerance pressed
+//!    together), the mesh keeps its topology instead, as Convert Mesh's
+//!    Faceted solid welds it (mitcad#6190): only edges no longer than the
+//!    tolerance collapse, so that the weld tears no hole into a closed mesh
+//!    and pinches no piece off it.
 //! 2. Triangles that welding left with two corners the same are taken out
 //!    (degenerate), and of triangles on the same three vertices all but the
 //!    first (duplicates).
@@ -27,12 +33,37 @@
 //!    step 3 made of a vertex where surfaces touched, which a later weld
 //!    joins again, mitcad#4291): such an ear is not clipped.
 //!
-//! What it did is counted in a [`RepairReport`], which says it in words.
+//!    The repaired mesh welded again at the tolerance (as Convert Mesh's
+//!    Faceted solid welds it) keeps every edge on at most two triangles
+//!    (mitcad#5980): the holes are found and filled with step 3's copies
+//!    joined again, as such a weld joins them, so that a hole passing a
+//!    point where surfaces touch is filled as the loops it makes there and
+//!    no fan runs through two copies of one point; the vertices where
+//!    separate fans still touch are then separated again. A fan's centre
+//!    within the tolerance of a vertex (a hole about the tolerance across)
+//!    would be welded into that vertex, so no such centre is made: the fan
+//!    is one from a corner of the loop whose new edges are all free, and
+//!    without one the hole is left open and counted. A triangle standing
+//!    alone (none of its edges on another triangle) is removed before the
+//!    fill: its rim filled would be the same triangle the other way round,
+//!    two triangles on three points, which such a weld leaves as the one
+//!    triangle with its three edges open.
+//! 6. Closed pieces that are flat and enclose no volume are removed and
+//!    counted (mitcad#6190): two layers of triangles, as the weld makes of
+//!    a thin wall in a mesh that is open elsewhere, or the fill of a flat
+//!    open piece in its own plane. No solid can have them. A mesh of
+//!    nothing else is left as it is.
+//!
+//! What it did is counted in a [`RepairReport`], which says it in words,
+//! with the edges of one triangle it left open (the rims of holes larger
+//! than the size to fill, the widest of them, and edges on no closed loop).
 
 use std::collections::{HashMap, HashSet};
 
 use mitcad_vec3::{add, cross, dot, scale, sub};
 
+use super::collapse::collapse_short_edges;
+use super::flat_pieces::flat_pieces;
 use super::{Point, TriangleMesh, area, corners, edge_key, edge_triangles, size, submesh};
 
 /// The longest loop a hole fill takes (edges).
@@ -48,7 +79,7 @@ pub struct RepairOptions {
 }
 
 /// What [`repair`] did, counted.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct RepairReport {
     pub welded: usize,
     pub degenerate: usize,
@@ -65,9 +96,31 @@ pub struct RepairReport {
     /// Triangles taken out where a piece turned over onto its other side
     /// (mitcad#4291).
     pub one_sided: usize,
+    /// Triangles taken out before the fill because none of their edges is
+    /// on another triangle (mitcad#5980).
+    pub lone: usize,
+    /// Flat closed pieces without volume taken out (mitcad#6190).
+    pub flat: usize,
     pub holes_filled: usize,
-    /// Holes larger than the size, or too long a loop, left open.
+    /// Holes larger than the size left open.
     pub holes_left: usize,
+    /// The widest of the holes larger than the size (the diagonal of the
+    /// box of its rim, mm; 0 without one): a size to fill at least this
+    /// fills them all (mitcad#5980).
+    pub widest_left: f64,
+    /// Holes of more than [`MAX_HOLE_EDGES`] edges left open.
+    pub holes_too_long: usize,
+    /// Holes about the tolerance across left open: a fan's centre would
+    /// lie within the tolerance of a vertex, and no fan from a corner of
+    /// the hole is free (mitcad#5980).
+    pub holes_too_small: usize,
+    /// Edges of one triangle on no closed loop (where open edges do not
+    /// join up into a hole's rim), left open.
+    pub unclosed_edges: usize,
+    /// Edges of one triangle in the repaired mesh, its vertices at one
+    /// point counted as one (as a later weld joins them): what Convert
+    /// Mesh's Faceted solid finds open.
+    pub open_edges: usize,
 }
 
 impl RepairReport {
@@ -128,11 +181,26 @@ impl RepairReport {
             "Turned 1 triangle to face the same way as its neighbors",
             format!("Turned {plural_count} triangles to face the same way as their neighbors"),
         );
+        let plural_count = self.lone;
+        said(
+            plural_count,
+            "Removed 1 triangle standing alone (none of its edges on another triangle)",
+            format!(
+                "Removed {plural_count} triangles standing alone (none of their edges on another \
+                 triangle)"
+            ),
+        );
         let plural_count = self.holes_filled;
         said(
             plural_count,
             "Filled 1 hole in the mesh",
             format!("Filled {plural_count} holes in the mesh"),
+        );
+        let plural_count = self.flat;
+        said(
+            plural_count,
+            "Removed 1 flat piece with nothing inside",
+            format!("Removed {plural_count} flat pieces with nothing inside"),
         );
         let plural_count = self.holes_left;
         said(
@@ -140,10 +208,102 @@ impl RepairReport {
             "1 hole larger than the size to fill was left open",
             format!("{plural_count} holes larger than the size to fill were left open"),
         );
+        // What would fill them (mitcad#5980): the widest, rounded up to a
+        // micrometre so that a size of that fills it.
+        if self.holes_left > 0 {
+            let widest = micrometres_up(self.widest_left);
+            lines.push(format!(
+                "The widest hole left open is {widest} mm across: a Largest Hole of at least that \
+                 fills it"
+            ));
+        }
+        let mut said = |n: usize, one: &str, many: String| match n {
+            0 => {}
+            1 => lines.push(one.to_owned()),
+            _ => lines.push(many),
+        };
+        let plural_count = self.holes_too_long;
+        said(
+            plural_count,
+            "1 hole with more than 4096 edges was left open",
+            format!("{plural_count} holes with more than 4096 edges were left open"),
+        );
+        let plural_count = self.holes_too_small;
+        said(
+            plural_count,
+            "1 hole too small to fill at the weld tolerance was left open",
+            format!("{plural_count} holes too small to fill at the weld tolerance were left open"),
+        );
+        let unclosed = self.unclosed_edges;
+        if unclosed > 0 {
+            lines.push(format!(
+                "Edges of one triangle only that make no closed rim, left open: {unclosed}"
+            ));
+        }
+        let open = self.open_edges;
+        if open > 0 {
+            lines.push(format!(
+                "Edges of one triangle only left in the mesh: {open}"
+            ));
+        }
         if lines.is_empty() {
             lines.push("the mesh needed no repair".to_owned());
         }
         lines
+    }
+}
+
+/// A length in mm rounded up to a micrometre, without trailing zeros:
+/// `12.346`, `10`; never less than the length as a size read back.
+fn micrometres_up(mm: f64) -> String {
+    let mut up = (mm * 1000.0).ceil();
+    if up / 1000.0 < mm {
+        up += 1.0;
+    }
+    let text = format!("{:.3}", up / 1000.0);
+    text.trim_end_matches('0').trim_end_matches('.').to_owned()
+}
+
+/// The vertices of a mesh in cells of the tolerance, to find those within
+/// it of a point as a weld at the tolerance would (mitcad#5980).
+struct Near {
+    tolerance: f64,
+    cells: HashMap<[i64; 3], Vec<u32>>,
+}
+
+impl Near {
+    fn cell(&self, p: Point) -> [i64; 3] {
+        std::array::from_fn(|i| (p[i] / self.tolerance).floor() as i64)
+    }
+
+    fn add(&mut self, v: u32, p: Point) {
+        let cell = self.cell(p);
+        self.cells.entry(cell).or_default().push(v);
+    }
+
+    /// The vertices within the tolerance of `p`, the nearest first.
+    fn within(&self, points: &[Point], p: Point) -> Vec<u32> {
+        let c = self.cell(p);
+        let limit = self.tolerance * self.tolerance;
+        let mut found: Vec<(f64, u32)> = Vec::new();
+        for dx in -1..=1 {
+            for dy in -1..=1 {
+                for dz in -1..=1 {
+                    let Some(near) = self.cells.get(&[c[0] + dx, c[1] + dy, c[2] + dz]) else {
+                        continue;
+                    };
+                    for &k in near {
+                        let d = sub(p, points[k as usize]);
+                        let d2 = dot(d, d);
+                        if d2 <= limit {
+                            found.push((d2, k));
+                        }
+                    }
+                }
+            }
+        }
+        found.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
+        found.into_iter().map(|(_, k)| k).collect()
     }
 }
 
@@ -253,25 +413,34 @@ pub(crate) struct FillEdges {
     /// Each vertex's first vertex at the same point.
     point: Vec<u32>,
     taken: HashSet<(u32, u32)>,
+    /// With a tolerance above 0, the mesh's vertices and the fans' centres
+    /// made, so that no centre is made within the tolerance of a vertex
+    /// (which a weld at the tolerance would join to it, mitcad#5980).
+    near: Option<Near>,
 }
 
 impl FillEdges {
-    pub(crate) fn new(mesh: &TriangleMesh) -> Self {
-        let mut first: HashMap<[u64; 3], u32> = HashMap::with_capacity(mesh.vertices.len());
-        let point = mesh
-            .vertices
-            .iter()
-            .enumerate()
-            // -0.0 and 0.0 are one point.
-            .map(|(i, p)| {
-                *first
-                    .entry(p.map(|c| (c + 0.0).to_bits()))
-                    .or_insert(i as u32)
-            })
-            .collect();
+    /// The edges of `mesh`; with `tolerance` above 0 no fan's centre is
+    /// made within it of a vertex of the mesh or of another centre.
+    pub(crate) fn new(mesh: &TriangleMesh, tolerance: f64) -> Self {
+        let point = same_points(&mesh.vertices);
+        let near = (tolerance > 0.0).then(|| {
+            let mut near = Near {
+                tolerance,
+                cells: HashMap::new(),
+            };
+            let used: HashSet<u32> = mesh.triangles.iter().flatten().copied().collect();
+            let mut used: Vec<u32> = used.into_iter().collect();
+            used.sort_unstable();
+            for v in used {
+                near.add(v, mesh.vertices[v as usize]);
+            }
+            near
+        });
         let mut edges = Self {
             point,
             taken: HashSet::new(),
+            near,
         };
         edges.add(&mesh.triangles);
         edges
@@ -302,6 +471,20 @@ impl FillEdges {
     }
 }
 
+/// Each vertex's first vertex at the same point (-0.0 and 0.0 one point).
+fn same_points(points: &[Point]) -> Vec<u32> {
+    let mut first: HashMap<[u64; 3], u32> = HashMap::with_capacity(points.len());
+    points
+        .iter()
+        .enumerate()
+        .map(|(i, p)| {
+            *first
+                .entry(p.map(|c| (c + 0.0).to_bits()))
+                .or_insert(i as u32)
+        })
+        .collect()
+}
+
 /// The loop as loops that pass each vertex once: where it comes back to a
 /// vertex, the part since it was there is a loop of its own (in the same
 /// direction). A loop that does not is itself.
@@ -330,21 +513,34 @@ pub(crate) fn simple_loops(lp: &[u32]) -> Vec<Vec<u32>> {
     loops
 }
 
+/// Why [`fill_loop`] left a loop open.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Unfilled {
+    /// Fewer than 3 or more than [`MAX_HOLE_EDGES`] edges.
+    TooLong,
+    /// No ear free, and the fan's centre would lie within the tolerance
+    /// of a vertex with no fan from a corner free (mitcad#5980).
+    TooSmall,
+}
+
 /// Triangles that close the loop (vertex indices into `points`, in the
 /// loop's fill direction); `points` gains a centre vertex when no ear is
 /// free. An ear whose new edge `edges` does not leave free, or with two
-/// corners at one point, is not free. None for a loop too long to fill.
+/// corners at one point, is not free. Where the centre would lie within
+/// `edges`' tolerance of a vertex, the fan is one from a corner of what is
+/// left of the loop whose new edges are free, the nearest to the centre
+/// first; without one the loop is left open, as is a loop too long to fill.
 pub(crate) fn fill_loop(
     points: &mut Vec<Point>,
     lp: &[u32],
     edges: &mut FillEdges,
-) -> Option<Vec<[u32; 3]>> {
+) -> Result<Vec<[u32; 3]>, Unfilled> {
     let n = lp.len();
     if !(3..=MAX_HOLE_EDGES).contains(&n) {
-        return None;
+        return Err(Unfilled::TooLong);
     }
     if n == 3 {
-        return Some(vec![[lp[0], lp[1], lp[2]]]);
+        return Ok(vec![[lp[0], lp[1], lp[2]]]);
     }
     // The loop's plane by Newell's method; its normal follows the loop.
     let mut normal = [0.0; 3];
@@ -367,6 +563,8 @@ pub(crate) fn fill_loop(
         .collect();
     let mut remaining: Vec<usize> = (0..n).collect();
     let mut triangles = Vec::with_capacity(n - 2);
+    // The ears' new edges, given back when the loop is left open.
+    let mut diagonals: Vec<(u32, u32)> = Vec::new();
     let cross2 = |o: [f64; 2], a: [f64; 2], b: [f64; 2]| {
         (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
     };
@@ -416,8 +614,18 @@ pub(crate) fn fill_loop(
         let Some((_, i)) = best else {
             // No free ear (the loop folds in its plane): a fan to its centre.
             let rest: Vec<u32> = remaining.iter().map(|&k| lp[k]).collect();
-            triangles.extend(fan(points, &rest));
-            return Some(triangles);
+            return match fan(points, &rest, edges) {
+                Some(fan) => {
+                    triangles.extend(fan);
+                    Ok(triangles)
+                }
+                None => {
+                    for diagonal in &diagonals {
+                        edges.taken.remove(diagonal);
+                    }
+                    Err(Unfilled::TooSmall)
+                }
+            };
         };
         let (a, b, c) = (
             remaining[(i + m - 1) % m],
@@ -427,24 +635,72 @@ pub(crate) fn fill_loop(
         triangles.push([lp[a], lp[b], lp[c]]);
         let diagonal = edges.key(lp[a], lp[c]);
         edges.taken.insert(diagonal);
+        diagonals.push(diagonal);
         remaining.remove(i);
     }
     triangles.push([lp[remaining[0]], lp[remaining[1]], lp[remaining[2]]]);
-    Some(triangles)
+    Ok(triangles)
 }
 
-/// A fan of triangles from a new vertex at the loop's centre.
-fn fan(points: &mut Vec<Point>, lp: &[u32]) -> Vec<[u32; 3]> {
+/// A fan of triangles from a new vertex at the loop's centre; where a weld
+/// at `edges`' tolerance would join that centre to a vertex (mitcad#5980),
+/// a fan from a corner of the loop whose new edges are free instead, the
+/// corners nearest to the centre tried first; None without one.
+fn fan(points: &mut Vec<Point>, lp: &[u32], edges: &mut FillEdges) -> Option<Vec<[u32; 3]>> {
     let mut centre = [0.0; 3];
     for &k in lp {
         centre = add(centre, points[k as usize]);
     }
     let centre = scale(centre, 1.0 / lp.len() as f64);
+    if let Some(near) = &edges.near
+        && !near.within(points, centre).is_empty()
+    {
+        let mut corners: Vec<(f64, usize)> = lp
+            .iter()
+            .enumerate()
+            .map(|(at, &v)| {
+                let d = sub(points[v as usize], centre);
+                (dot(d, d), at)
+            })
+            .collect();
+        corners.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
+        return corners
+            .into_iter()
+            .find_map(|(_, at)| corner_fan(lp, at, edges));
+    }
     let c = points.len() as u32;
     points.push(centre);
-    (0..lp.len())
-        .map(|i| [lp[i], lp[(i + 1) % lp.len()], c])
-        .collect()
+    if let Some(near) = &mut edges.near {
+        near.add(c, centre);
+    }
+    Some(
+        (0..lp.len())
+            .map(|i| [lp[i], lp[(i + 1) % lp.len()], c])
+            .collect(),
+    )
+}
+
+/// The fan of triangles from the loop's corner `at` to each of its edges
+/// that do not end there, in the loop's fill direction; None where a new
+/// edge from the corner is not free or a triangle would have two corners
+/// at one point.
+fn corner_fan(lp: &[u32], at: usize, edges: &FillEdges) -> Option<Vec<[u32; 3]>> {
+    let n = lp.len();
+    let apex = lp[at];
+    let next = lp[(at + 1) % n];
+    let previous = lp[(at + n - 1) % n];
+    if edges.point(next) == edges.point(apex) || edges.point(previous) == edges.point(apex) {
+        return None;
+    }
+    // Every corner but the apex and its two neighbours gets a new edge.
+    if !(2..n - 1).all(|j| edges.free(apex, lp[(at + j) % n])) {
+        return None;
+    }
+    Some(
+        (1..n - 1)
+            .map(|j| [lp[(at + j) % n], lp[(at + j + 1) % n], apex])
+            .collect(),
+    )
 }
 
 /// The diagonal of the box of the loop's points: how large a hole is.
@@ -456,36 +712,111 @@ pub(crate) fn loop_size(points: &[Point], lp: &[u32]) -> f64 {
 /// Which holes a fill takes besides their size (a loop's vertices).
 pub(crate) type HoleFilter<'a> = &'a dyn Fn(&[u32]) -> bool;
 
+/// What [`fill_holes`] did: the holes filled and those left open, by why.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub(crate) struct HoleFill {
+    pub filled: usize,
+    /// Holes larger than the size to fill.
+    pub too_large: usize,
+    /// The widest of them (the diagonal of the box of its rim, mm).
+    pub widest: f64,
+    /// Holes of more than [`MAX_HOLE_EDGES`] edges.
+    pub too_long: usize,
+    /// Holes too small to fill at the tolerance ([`Unfilled::TooSmall`]).
+    pub too_small: usize,
+    /// Edges of one triangle on no closed loop (not filled).
+    pub unclosed: usize,
+}
+
 /// Fills the holes of the mesh up to `max_hole` across (those `only` takes,
-/// all when None); the number filled and left.
+/// all when None), no fan's centre within `tolerance` of a vertex (none
+/// checked at 0); what it filled and left.
 pub(crate) fn fill_holes(
     mesh: &mut TriangleMesh,
     max_hole: f64,
+    tolerance: f64,
     only: Option<HoleFilter<'_>>,
-) -> (usize, usize) {
+) -> HoleFill {
+    let open = edge_triangles(&mesh.triangles)
+        .values()
+        .filter(|t| t.len() == 1)
+        .count();
     let loops = boundary_loops(&mesh.triangles);
-    let mut edges = FillEdges::new(mesh);
-    let (mut filled, mut left) = (0, 0);
+    let on_loops: usize = loops.iter().map(Vec::len).sum();
+    let mut fill = HoleFill {
+        unclosed: open.saturating_sub(on_loops),
+        ..HoleFill::default()
+    };
+    let mut edges = FillEdges::new(mesh, tolerance);
     for whole in loops {
         if only.is_some_and(|only| !only(&whole)) {
             continue;
         }
         for lp in simple_loops(&whole) {
-            if loop_size(&mesh.vertices, &lp) > max_hole {
-                left += 1;
+            let size = loop_size(&mesh.vertices, &lp);
+            if size > max_hole {
+                fill.too_large += 1;
+                fill.widest = fill.widest.max(size);
                 continue;
             }
             match fill_loop(&mut mesh.vertices, &lp, &mut edges) {
-                Some(mut triangles) => {
+                Ok(mut triangles) => {
                     edges.add(&triangles);
                     mesh.triangles.append(&mut triangles);
-                    filled += 1;
+                    fill.filled += 1;
                 }
-                None => left += 1,
+                Err(Unfilled::TooLong) => fill.too_long += 1,
+                Err(Unfilled::TooSmall) => fill.too_small += 1,
             }
         }
     }
-    (filled, left)
+    fill
+}
+
+/// A mesh's triangles on welded vertices, those with two corners the same
+/// and all but the first on the same three vertices left out.
+struct Distinct {
+    triangles: Vec<[u32; 3]>,
+    /// Each triangle's number in the mesh.
+    source: Vec<usize>,
+    /// Triangles left out with two corners the same.
+    degenerate: usize,
+    /// Triangles left out on the same three vertices as one before them.
+    duplicate: usize,
+}
+
+impl Distinct {
+    /// The triangles of `mesh` on the vertices `map` gives each of its own.
+    fn of(mesh: &TriangleMesh, map: &[u32]) -> Self {
+        let mut distinct = Self {
+            triangles: Vec::with_capacity(mesh.triangles.len()),
+            source: Vec::with_capacity(mesh.triangles.len()),
+            degenerate: 0,
+            duplicate: 0,
+        };
+        let mut seen: HashSet<[u32; 3]> = HashSet::new();
+        for (t, tri) in mesh.triangles.iter().enumerate() {
+            let w = tri.map(|v| map[v as usize]);
+            if w[0] == w[1] || w[1] == w[2] || w[0] == w[2] {
+                distinct.degenerate += 1;
+                continue;
+            }
+            let mut key = w;
+            key.sort_unstable();
+            if !seen.insert(key) {
+                distinct.duplicate += 1;
+                continue;
+            }
+            distinct.triangles.push(w);
+            distinct.source.push(t);
+        }
+        distinct
+    }
+}
+
+/// Whether every edge is on exactly two of at least four triangles.
+fn is_closed(triangles: &[[u32; 3]]) -> bool {
+    triangles.len() >= 4 && edge_triangles(triangles).values().all(|t| t.len() == 2)
 }
 
 /// The mesh repaired (see the module docs), with what was done.
@@ -497,31 +828,39 @@ pub fn repair(
         return Err("the mesh has no triangles".to_owned());
     }
     let mut report = RepairReport::default();
-    // 1. Weld.
-    let (points, map) = weld(&mesh.vertices, options.tolerance);
+    // 1. Weld; 2. degenerate and duplicate triangles out.
+    let (mut points, mut map) = weld(&mesh.vertices, options.tolerance);
+    let mut distinct = Distinct::of(mesh, &map);
+    if options.tolerance > 0.0 && !is_closed(&distinct.triangles) {
+        // The weld leaves the mesh open or not manifold: one closed as it
+        // is keeps its topology, only its short edges collapse
+        // (mitcad#6190). Any other keeps the weld, and is mended below.
+        let same = same_points(&mesh.vertices);
+        let exact = Distinct::of(mesh, &same);
+        if is_closed(&exact.triangles) {
+            let kept = collapse_short_edges(&mesh.vertices, &exact.triangles, options.tolerance);
+            points = kept.points;
+            map = same.iter().map(|&v| kept.vertex[v as usize]).collect();
+            distinct = Distinct {
+                triangles: kept.triangles,
+                source: kept.source.iter().map(|&t| exact.source[t]).collect(),
+                degenerate: exact.degenerate + 2 * kept.collapsed,
+                duplicate: exact.duplicate,
+            };
+        }
+    }
     let used: HashSet<u32> = mesh.triangles.iter().flatten().copied().collect();
     let welded_used: HashSet<u32> = used.iter().map(|&v| map[v as usize]).collect();
     report.welded = used.len() - welded_used.len();
-    // 2. Degenerate and duplicate triangles; `source` keeps each kept
-    // triangle's input number for the orientation count.
-    let mut triangles: Vec<[u32; 3]> = Vec::with_capacity(mesh.triangles.len());
-    let mut source: Vec<usize> = Vec::with_capacity(mesh.triangles.len());
-    let mut seen: HashSet<[u32; 3]> = HashSet::new();
-    for (t, tri) in mesh.triangles.iter().enumerate() {
-        let w = tri.map(|v| map[v as usize]);
-        if w[0] == w[1] || w[1] == w[2] || w[0] == w[2] {
-            report.degenerate += 1;
-            continue;
-        }
-        let mut key = w;
-        key.sort_unstable();
-        if !seen.insert(key) {
-            report.duplicate += 1;
-            continue;
-        }
-        triangles.push(w);
-        source.push(t);
-    }
+    report.degenerate = distinct.degenerate;
+    report.duplicate = distinct.duplicate;
+    // `source` keeps each kept triangle's input number for the orientation
+    // count.
+    let Distinct {
+        triangles,
+        mut source,
+        ..
+    } = distinct;
     let mut out = TriangleMesh {
         vertices: points,
         triangles,
@@ -549,7 +888,8 @@ pub fn repair(
         out.triangles = keep.iter().map(|&t| out.triangles[t]).collect();
         source = keep.iter().map(|&t| source[t]).collect();
     }
-    report.split = split_fans(&mut out);
+    let mut copies = split_fans(&mut out);
+    report.split = copies.len();
     // 4. Orientation; a piece that cannot be oriented loses the triangles
     // where it turns over onto its other side, and the rest is oriented
     // again.
@@ -567,11 +907,32 @@ pub fn repair(
     }
     report.unorientable = unorientable;
     turn_over(&mut out, &flips);
-    // 5. Holes.
+    // 5. Holes, found and filled with the copies joined again, as a weld at
+    // the tolerance joins them (mitcad#5980): a hole that passes a point
+    // where surfaces touch is filled as the loops it makes there, and no
+    // fan runs through two copies of one point. Where separate fans still
+    // touch after the fill, their vertex is separated again.
     if let Some(max_hole) = options.max_hole {
-        let (filled, left) = fill_holes(&mut out, max_hole, None);
-        report.holes_filled = filled;
-        report.holes_left = left;
+        join_copies(&mut out, &copies);
+        // A triangle standing alone is no hole's rim: filled, its rim would
+        // be the triangle again the other way round, which a weld leaves as
+        // the one triangle, its edges open (mitcad#5980). It is removed.
+        let alone = standing_alone(&out.triangles);
+        report.lone = alone.iter().filter(|&&a| a).count();
+        if report.lone > 0 {
+            let keep: Vec<usize> = (0..out.triangles.len()).filter(|&t| !alone[t]).collect();
+            out.triangles = keep.iter().map(|&t| out.triangles[t]).collect();
+            source = keep.iter().map(|&t| source[t]).collect();
+        }
+        let fill = fill_holes(&mut out, max_hole, options.tolerance, None);
+        report.holes_filled = fill.filled;
+        report.holes_left = fill.too_large;
+        report.widest_left = fill.widest;
+        report.holes_too_long = fill.too_long;
+        report.holes_too_small = fill.too_small;
+        report.unclosed_edges = fill.unclosed;
+        copies = split_fans(&mut out);
+        report.split = copies.len();
     }
     // The cut made a piece open, so it was oriented as an open one: closed
     // again by the fills, it is turned outwards.
@@ -581,20 +942,70 @@ pub fn repair(
         turn_over(&mut out, &flips);
     }
     // Turned from the input: the welded input triangle runs the other way
-    // (the fills come after the input's triangles).
+    // (the fills come after the input's triangles; a separated copy of a
+    // vertex is that vertex).
+    let original: HashMap<u32, u32> = copies.iter().copied().collect();
+    // 6. Flat closed pieces without volume out (mitcad#6190).
+    let (flat, pieces) = flat_pieces(&out, options.tolerance);
+    report.flat = pieces;
     report.flipped = source
         .iter()
         .zip(&out.triangles)
-        .filter(|(s, tri)| {
+        .zip(&flat)
+        .filter(|((s, tri), flat)| {
             let input = mesh.triangles[**s].map(|v| map[v as usize]);
-            !same_turn(&input, tri)
+            let output = tri.map(|v| original.get(&v).copied().unwrap_or(v));
+            !**flat && !same_turn(&input, &output)
         })
         .count();
-    let out = submesh(&out, |_| true);
+    let out = submesh(&out, |t| !flat[t]);
     if out.triangles.is_empty() {
         return Err("no triangles are left after the repair".to_owned());
     }
+    report.open_edges = open_edges_at_points(&out);
     Ok((out, report))
+}
+
+/// The triangles' copies of vertices (each `(copy, vertex)`) back to their
+/// vertices; the copies stay in the list of vertices, unused.
+fn join_copies(mesh: &mut TriangleMesh, copies: &[(u32, u32)]) {
+    if copies.is_empty() {
+        return;
+    }
+    let original: HashMap<u32, u32> = copies.iter().copied().collect();
+    for tri in &mut mesh.triangles {
+        for corner in tri.iter_mut() {
+            if let Some(&v) = original.get(corner) {
+                *corner = v;
+            }
+        }
+    }
+}
+
+/// Whether each triangle stands alone: none of its edges is on another.
+fn standing_alone(triangles: &[[u32; 3]]) -> Vec<bool> {
+    let edges = edge_triangles(triangles);
+    triangles
+        .iter()
+        .map(|tri| (0..3).all(|k| edges[&edge_key(tri[k], tri[(k + 1) % 3])].len() == 1))
+        .collect()
+}
+
+/// Edges of one triangle, vertices at one point counted as one (as a weld
+/// joins the copies of a vertex), triangles with two corners at one point
+/// left out.
+fn open_edges_at_points(mesh: &TriangleMesh) -> usize {
+    let point = same_points(&mesh.vertices);
+    let at_points: Vec<[u32; 3]> = mesh
+        .triangles
+        .iter()
+        .map(|tri| tri.map(|v| point[v as usize]))
+        .filter(|t| t[0] != t[1] && t[1] != t[2] && t[0] != t[2])
+        .collect();
+    edge_triangles(&at_points)
+        .values()
+        .filter(|t| t.len() == 1)
+        .count()
 }
 
 /// The triangles `flips` marks turned over.
@@ -612,8 +1023,8 @@ fn same_turn(a: &[u32; 3], b: &[u32; 3]) -> bool {
 }
 
 /// A vertex where separate fans of triangles touch becomes one vertex per
-/// fan (the first fan keeps it); the number of vertices added.
-fn split_fans(mesh: &mut TriangleMesh) -> usize {
+/// fan (the first fan keeps it); the vertices added, each `(copy, vertex)`.
+fn split_fans(mesh: &mut TriangleMesh) -> Vec<(u32, u32)> {
     let edges = edge_triangles(&mesh.triangles);
     let mut around: Vec<Vec<usize>> = vec![Vec::new(); mesh.vertices.len()];
     for (t, tri) in mesh.triangles.iter().enumerate() {
@@ -624,6 +1035,7 @@ fn split_fans(mesh: &mut TriangleMesh) -> usize {
     // The fans are found on the triangles as they are, then renamed.
     let mut renames: Vec<(usize, u32, u32)> = Vec::new();
     let mut points = mesh.vertices.clone();
+    let mut added: Vec<(u32, u32)> = Vec::new();
     for (v, fan) in around.iter().enumerate() {
         if fan.len() < 2 {
             continue;
@@ -661,12 +1073,13 @@ fn split_fans(mesh: &mut TriangleMesh) -> usize {
             }
             let copy = *copies.entry(g).or_insert_with(|| {
                 points.push(points[v]);
-                (points.len() - 1) as u32
+                let copy = (points.len() - 1) as u32;
+                added.push((copy, v as u32));
+                copy
             });
             renames.push((t, v as u32, copy));
         }
     }
-    let added = points.len() - mesh.vertices.len();
     mesh.vertices = points;
     for (t, v, copy) in renames {
         for corner in &mut mesh.triangles[t] {

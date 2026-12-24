@@ -2,12 +2,18 @@
 // Construction geometry queries: surfaces, curves and points of named
 // sub-shapes, paths and datum display shapes.
 
+#include <cmath>
+#include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
+#include <BRepAdaptor_Curve.hxx>
 #include <BRepAdaptor_Surface.hxx>
 #include <BRepBuilderAPI_MakeEdge.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
+#include <BRepBuilderAPI_NurbsConvert.hxx>
+#include <BRep_Tool.hxx>
 #include <GeomAdaptor_Surface.hxx>
 #include <GeomConvert.hxx>
 #include <Geom_BSplineCurve.hxx>
@@ -24,10 +30,18 @@
 #include <NCollection_Array1.hxx>
 #include <NCollection_Array2.hxx>
 #include <TopAbs_ShapeEnum.hxx>
+#include <TopExp_Explorer.hxx>
+#include <TopLoc_Location.hxx>
+#include <TopoDS.hxx>
+#include <TopoDS_Edge.hxx>
+#include <TopoDS_Face.hxx>
 #include <gp.hxx>
+#include <gp_Ax1.hxx>
 #include <gp_Ax2.hxx>
 #include <gp_Ax3.hxx>
 #include <gp_Lin.hxx>
+#include <gp_Trsf.hxx>
+#include <gp_Vec.hxx>
 
 #include "check.hpp"
 
@@ -332,6 +346,115 @@ void test_recognised_geometries_by_index() {
   }
 }
 
+// Only the first ask for a spline face's kind looks at its surface
+// (mitcad#6062: the test for a plane ran at every ask, before the kept
+// answers, and each pick near a worm took a good part of a second). Shown by
+// a surface changed in place between two asks, which nothing else does: the
+// face keeps its first answer, a new face on the same surface gets its own.
+void test_kind_of_a_spline_face_is_kept() {
+  NCollection_Array2<gp_Pnt> wavy(1, 4, 1, 4);
+  for (int i = 1; i <= 4; ++i) {
+    for (int j = 1; j <= 4; ++j) {
+      wavy(i, j) = gp_Pnt(i * 10.0, j * 10.0, ((i + 2 * j) % 3) * 4.0);
+    }
+  }
+  NCollection_Array1<double> knots(1, 2);
+  knots(1) = 0.0;
+  knots(2) = 1.0;
+  NCollection_Array1<int> multiplicities(1, 2);
+  multiplicities(1) = 4;
+  multiplicities(2) = 4;
+  const TopoDS_Face face =
+      face_on(new Geom_BSplineSurface(wavy, knots, knots, multiplicities, multiplicities, 3, 3), 0.0, 1.0, 0.0, 1.0);
+  CHECK(kind_of(face) == "none");
+  TopLoc_Location location;
+  const occ::handle<Geom_BSplineSurface> surface =
+      occ::down_cast<Geom_BSplineSurface>(BRep_Tool::Surface(face, location));
+  CHECK(!surface.IsNull());
+  if (surface.IsNull()) {
+    return;
+  }
+  const auto flatten = [&surface](double height) {
+    for (int i = 1; i <= 4; ++i) {
+      for (int j = 1; j <= 4; ++j) {
+        surface->SetPole(i, j, gp_Pnt(i * 10.0, j * 10.0, height * ((i + 2 * j) % 3)));
+      }
+    }
+  };
+  flatten(0.0);
+  CHECK(kind_of(face) == "none");
+  // A plane stored as a spline is kept as a plane, moved elsewhere too.
+  const TopoDS_Face flat = face_on(surface, 0.0, 1.0, 0.0, 1.0);
+  CHECK(kind_of(flat) == "plane");
+  flatten(4.0);
+  CHECK(kind_of(flat) == "plane");
+  gp_Trsf move;
+  move.SetTranslation(gp_Vec(5.0, 0.0, 0.0));
+  CHECK(kind_of(TopoDS::Face(flat.Moved(TopLoc_Location(move)))) == "plane");
+}
+
+// The circle Measure shows the diameter of (mitcad#6252): a B-spline circle
+// and arcs have the exact ones' centre, axis, radius and sweep, also turned
+// round and moved; an ellipse, a straight spline and a spline 1e-5 mm off a
+// circle have none.
+void test_edge_circles() {
+  const auto spline = [](const occ::handle<Geom_Curve>& curve, double first, double last) {
+    return GeomConvert::CurveToBSplineCurve(new Geom_TrimmedCurve(curve, first, last));
+  };
+  const occ::handle<Geom_Circle> rim = new Geom_Circle(gp_Ax2(gp_Pnt(1, 2, 3), gp_Dir(1, 2, 2)), 3.1);
+  // Whole, a quarter, and an arc of more than half a turn over the circle's
+  // own start.
+  const std::vector<std::pair<double, double>> ranges{{0.0, 2.0 * kPi}, {0.3, 0.3 + 0.5 * kPi}, {2.0, 2.0 + 1.6 * kPi}};
+  gp_Trsf move;
+  move.SetRotation(gp_Ax1(gp_Pnt(5, 0, 0), gp_Dir(0, 1, 0)), 0.7);
+  for (const auto& [first, last] : ranges) {
+    const TopoDS_Edge exact = BRepBuilderAPI_MakeEdge(rim, first, last).Edge();
+    const TopoDS_Edge stored = BRepBuilderAPI_MakeEdge(spline(rim, first, last)).Edge();
+    CHECK(BRepAdaptor_Curve(stored).GetType() == GeomAbs_BSplineCurve);
+    for (const bool reversed : {false, true}) {
+      for (const bool moved : {false, true}) {
+        const auto placed = [&](const TopoDS_Edge& edge) {
+          const TopoDS_Shape turned = reversed ? edge.Reversed() : TopoDS_Shape(edge);
+          return TopoDS::Edge(moved ? turned.Moved(TopLoc_Location(move)) : turned);
+        };
+        const std::optional<EdgeCircle> wanted = edge_circle(placed(exact));
+        const std::optional<EdgeCircle> found = edge_circle(placed(stored));
+        CHECK(wanted && std::abs(wanted->circle.Radius() - 3.1) < 1e-12 &&
+              std::abs(wanted->sweep - (last - first)) < 1e-9);
+        CHECK(found.has_value());
+        if (wanted && found) {
+          CHECK(found->circle.Location().Distance(wanted->circle.Location()) < 1e-6);
+          CHECK(found->circle.Axis().Direction().IsEqual(wanted->circle.Axis().Direction(), 1e-6));
+          CHECK(std::abs(found->circle.Radius() - 3.1) < 1e-6);
+          CHECK(std::abs(found->sweep - wanted->sweep) < 1e-6);
+        }
+      }
+    }
+  }
+  // A whole one is a whole turn to the last digits: Diameter, not Radius,
+  // is a Measurement's default for it.
+  const std::optional<EdgeCircle> whole =
+      edge_circle(BRepBuilderAPI_MakeEdge(spline(rim, 0.0, 2.0 * kPi)).Edge());
+  CHECK(whole && whole->sweep >= 2.0 * kPi - 1e-9);
+
+  const occ::handle<Geom_Ellipse> ellipse = new Geom_Ellipse(gp_Ax2(gp_Pnt(0, 0, 0), gp_Dir(0, 0, 1)), 4.0, 2.0);
+  CHECK(!edge_circle(BRepBuilderAPI_MakeEdge(ellipse).Edge()));
+  CHECK(!edge_circle(BRepBuilderAPI_MakeEdge(spline(ellipse, 0.0, 2.0 * kPi)).Edge()));
+  const TopoDS_Edge segment = BRepBuilderAPI_MakeEdge(gp_Pnt(0, 0, 0), gp_Pnt(3, 4, 0)).Edge();
+  CHECK(!edge_circle(segment));
+  TopExp_Explorer straight(BRepBuilderAPI_NurbsConvert(segment).Shape(), TopAbs_EDGE);
+  CHECK(straight.More());
+  if (straight.More()) {
+    CHECK(is_straight(TopoDS::Edge(straight.Current())));
+    CHECK(!edge_circle(TopoDS::Edge(straight.Current())));
+  }
+  // An ellipse whose radii differ by 2e-5 mm lies 1e-5 mm off its nearest
+  // circle.
+  const occ::handle<Geom_Ellipse> nearly = new Geom_Ellipse(gp_Ax2(gp_Pnt(0, 0, 0), gp_Dir(0, 0, 1)), 3.10001, 3.09999);
+  CHECK(!edge_circle(BRepBuilderAPI_MakeEdge(spline(nearly, 0.0, 2.0 * kPi)).Edge()));
+  CHECK(!edge_circle(TopoDS_Edge()));
+}
+
 } // namespace
 
 void datum_tests() {
@@ -342,6 +465,8 @@ void datum_tests() {
   test_face_points_and_display();
   test_round_faces_stored_as_other_surfaces();
   test_recognised_geometries_by_index();
+  test_kind_of_a_spline_face_is_kept();
+  test_edge_circles();
 }
 
 } // namespace test

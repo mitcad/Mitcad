@@ -1185,7 +1185,17 @@ fn schema_of(name: &str, live: bool) -> Value {
 #[test]
 fn the_sketch_commands_have_schemas_with_expression_coordinates() {
     let line = schema_of("sketch.add_line", true);
-    assert_eq!(line["required"], json!(["cmd", "sketch", "end"]));
+    assert_eq!(line["required"], json!(["cmd", "end"]));
+    // On a design sketch or on a drawing sketch (mitcad#6233).
+    assert_eq!(
+        line["oneOf"],
+        json!([{"required": ["sketch"]}, {"required": ["drawing_sketch"]}])
+    );
+    // A command a drawing sketch does not take has the one form.
+    let spline = schema_of("sketch.spline", true);
+    assert_eq!(spline["required"], json!(["cmd", "sketch", "points"]));
+    assert!(spline.get("oneOf").is_none());
+    assert!(spline["properties"].get("drawing_sketch").is_none());
     let end = &line["properties"]["end"];
     assert_eq!(
         end["oneOf"][1]["items"]["type"],

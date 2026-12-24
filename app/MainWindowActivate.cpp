@@ -22,7 +22,9 @@
 // origin plane, axis or point, picked from its Origin folder in the
 // Browser (mitcad#3322), asks as its other planes do; kept in the active
 // component, an input does not take it (originRefusal), as the model
-// would read the active component's own.
+// would read the active component's own; the joint family's origins
+// (Joint, As-Built Joint, Constraint, Constraint Set; mitcad#6000) take it,
+// as their sides carry the occurrence's path.
 #include "MainWindow.hpp"
 
 #include <exception>
@@ -102,7 +104,7 @@ bool MainWindow::askToActivatePicked(const SelectionItem& item, const QString& r
     qDebug().noquote() << QStringLiteral("Activate component answer: keep in %1%2").arg(question.active, again);
   }
   if (answer.dontAskAgain) {
-    // Preferences > General asks again.
+    // Preferences > Design asks again.
     saveAskToActivateComponent(false);
     qDebug().noquote() << QStringLiteral("Preferences: ask to activate the component of a picked face off");
   }
@@ -168,9 +170,11 @@ void MainWindow::pickComing(const CommandDef& def, const InputDef& input, const 
   askToActivatePicked(item, QString(), madeBy(def.featureType));
 }
 
-QString MainWindow::originRefusal(const SelectionItem& item) const {
-  return component_origin::foreignOriginRefusal(m_snapshot, item);
+QString MainWindow::originRefusal(const SelectionItem& item, bool takesOtherOrigins) const {
+  return component_origin::originRefusal(m_snapshot, item, takesOtherOrigins);
 }
+
+QString MainWindow::originDrawnAt() const { return originOccurrence(); }
 
 bool MainWindow::activateForPick(const CommandDef& def, const InputDef& input, const SelectionItem& item) {
   // An agent's request never activates by itself: it gets the model's

@@ -42,6 +42,7 @@
 #include "CloudAddress.hpp"
 #include "CloudSection.hpp"
 #include "ProjectDesignPolicySection.hpp"
+#include "ProjectInstructionsSection.hpp"
 #include "ProjectDialogs.hpp"
 #include "ProjectStorage.hpp"
 #include "Projects.hpp"
@@ -247,6 +248,8 @@ private:
   QLabel* m_numberingNote = nullptr;
   // The design policy (mitcad#4973): for everyone, a version when changed.
   ProjectDesignPolicySection* m_designPolicy = nullptr;
+  // Project instructions for AI assistants (mitcad#5776).
+  ProjectInstructionsSection* m_instructions = nullptr;
 };
 
 ProjectSettingsDialog::ProjectSettingsDialog(QWidget* parent, QString root, const ProjectSettingsHost& host)
@@ -420,6 +423,23 @@ ProjectSettingsDialog::ProjectSettingsDialog(QWidget* parent, QString root, cons
   };
   m_designPolicy = new ProjectDesignPolicySection(m_root, std::move(policyHost));
   layout->addWidget(m_designPolicy);
+
+  // Project instructions for AI assistants (mitcad#5776): Markdown for
+  // every design of the project, for everyone (a version).
+  ProjectInstructionsSection::Host instructionsHost;
+  instructionsHost.author = [this] { return author(); };
+  instructionsHost.problem = [this](const QString& problem) { m_problem->setText(problem); };
+  instructionsHost.written = [this](const QString& commit) {
+    read();
+    if (!commit.isEmpty() && m_host.versionRecorded) {
+      m_host.versionRecorded();
+    }
+    if (m_host.settingsChanged) {
+      m_host.settingsChanged(m_settings);
+    }
+  };
+  m_instructions = new ProjectInstructionsSection(m_root, std::move(instructionsHost));
+  layout->addWidget(m_instructions);
 
   m_problem = note();
   setErrorStyleSheet(m_problem);
@@ -606,6 +626,8 @@ void ProjectSettingsDialog::read() {
   }
   // The design policy and the designs that do not match it (mitcad#4973).
   m_designPolicy->read(shared);
+  // The instructions for AI assistants (mitcad#5776).
+  m_instructions->read(shared);
   m_fields->m_test->setVisible(true);
   m_fields->m_test->setEnabled(static_cast<bool>(m_host.testBroker));
   const QJsonObject local = m_settings.value(QStringLiteral("local")).toObject();

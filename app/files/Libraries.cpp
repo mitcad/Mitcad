@@ -27,9 +27,22 @@ QJsonObject failed(const QString& message) {
 
 // The settings (LibrarySettings, the defaults) are in LibrarySettings.cpp.
 
+namespace {
+
+// My Library's folder, as the model answered it.
+QString& libraryFolder() {
+  static QString folder;
+  return folder;
+}
+
+} // namespace
+
+QString myLibraryFolder() { return libraryFolder(); }
+
 void configureLibraries() {
   try {
     const QJsonObject answer = parseObject(configure_libraries(""));
+    libraryFolder() = answer.value(QStringLiteral("print_library")).toString();
     qDebug().noquote() << QStringLiteral("Libraries in %1").arg(answer.value(QStringLiteral("root")).toString());
   } catch (const std::exception& e) {
     qWarning().noquote() << QStringLiteral("Libraries not set up: %1").arg(errorText(e));
@@ -82,7 +95,9 @@ QList<QJsonObject> fetchLibraries(QWidget* parent, const QStringList& urls) {
   QList<QJsonObject> answers;
   QProgressDialog progress(QObject::tr("Fetching libraries…"), QObject::tr("Cancel"), 0, int(urls.size()), parent);
   progress.setWindowTitle(QObject::tr("Fetch Libraries"));
-  prepareModal(&progress);
+  // The dialog that asked waits: its buttons would start a second fetch, and
+  // its Close would end it under this one (mitcad#6204).
+  progress.setWindowModality(Qt::WindowModal);
   prepareProgressDialog(&progress);
   progress.setMinimumDuration(300);
   progress.setAutoClose(false);
@@ -117,27 +132,60 @@ QList<QJsonObject> fetchLibraries(QWidget* parent, const QStringList& urls) {
   return answers;
 }
 
-QString licenseNote(const QString& license) {
+namespace {
+
+// The licences MitCad knows (the core's `licenses`, read once).
+const QJsonArray& knownLicenses() {
   static QJsonArray licenses;
   if (licenses.isEmpty()) {
     licenses = libraryCommand({{QStringLiteral("cmd"), QStringLiteral("licenses")}})
                    .value(QStringLiteral("licenses"))
                    .toArray();
   }
-  for (const QJsonValue& value : licenses) {
+  return licenses;
+}
+
+QJsonObject knownLicense(const QString& license) {
+  for (const QJsonValue& value : knownLicenses()) {
     const QJsonObject entry = value.toObject();
     if (entry.value(QStringLiteral("id")).toString().compare(license.trimmed(), Qt::CaseInsensitive) == 0) {
-      return mitcad::modelMessage(entry.value(QStringLiteral("note")).toString());
+      return entry;
     }
   }
   return {};
 }
 
+} // namespace
+
+QString licenseNote(const QString& license) {
+  const QString note = knownLicense(license).value(QStringLiteral("note")).toString();
+  return note.isEmpty() ? QString() : mitcad::modelMessage(note);
+}
+
+QString licenseName(const QString& license) {
+  const QString name = knownLicense(license).value(QStringLiteral("name")).toString();
+  return name.isEmpty() ? license : name;
+}
+
+bool isPartLibraryLicense(const QString& license) {
+  const QJsonObject entry = knownLicense(license);
+  return !entry.isEmpty() && !entry.value(QStringLiteral("offered")).toBool();
+}
+
+QStringList offeredLicenses() {
+  QStringList ids;
+  for (const QJsonValue& value : knownLicenses()) {
+    const QJsonObject entry = value.toObject();
+    if (entry.value(QStringLiteral("offered")).toBool()) {
+      ids << entry.value(QStringLiteral("id")).toString();
+    }
+  }
+  return ids;
+}
+
 QStringList acceptedLicenses() {
   QStringList ids;
-  const QJsonArray licenses =
-      libraryCommand({{QStringLiteral("cmd"), QStringLiteral("licenses")}}).value(QStringLiteral("licenses")).toArray();
-  for (const QJsonValue& value : licenses) {
+  for (const QJsonValue& value : knownLicenses()) {
     ids << value.toObject().value(QStringLiteral("id")).toString();
   }
   return ids;

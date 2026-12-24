@@ -70,6 +70,12 @@ struct Cutouts {
   // regions, which touch one another along faces past a tooth's two sides,
   // leave solids of no volume beside the one body, which are dropped.
   bool past_pointed_ends = false;
+  // Whether the regions are cut out again one after another (fill_openings,
+  // mitcad#6249): the countersinks of a row of holes continued past their
+  // face run into one another, and only in the open space, where the
+  // dressup is not; in one cut the geometry kernel would work those
+  // intersections out as well.
+  bool one_by_one = false;
 };
 
 // The body with the cut-outs filled and the protrusions taken away that a
@@ -87,6 +93,48 @@ struct Cutouts {
 // past the face's surface. None when no region is found.
 std::optional<Cutouts> fill_cutouts(const Shape& body, const std::vector<int>& owner, double contact,
                                     double reach);
+
+// Holes opening on a planar face beside concave selected edges that a
+// dressup of those edges runs over (mitcad#6249): the inner boundaries of
+// the face, every edge of them convex, within `contact` of the face's
+// selected edges. fill_cutouts takes a hole as the one side of every wall it
+// is on, which a countersink running into a bore, or a hole through a plate
+// with the open space under it, is not; and a countersink wide enough cuts
+// a rounding right through to the wall it rises on, so that the geometry
+// kernel, which ends the rounding on the hole's rim, cannot close it.
+//
+// Whether there is such a hole.
+bool reaches_openings(const Shape& body, const std::vector<int>& owner, double contact);
+
+// The body with those holes closed at their face, a plug as deep as half the
+// hole's first step at most and a quarter of `contact`: a dressup of concave
+// edges only adds material on the face's outer side, so how the hole goes on
+// under the plug does not matter. `recut` is each hole's walls at the face
+// continued out of it, less the body: what the dressup adds is cut by them
+// (a countersink's cone goes on widening), and nothing the body had is
+// taken away, also where the walls continued run into it. Walls square to
+// the face (a bore, a slot of any outline) go on straight; others (one cone,
+// the planes of a tapered pocket) along their own surfaces. A hole whose
+// walls continued do not hold the space of its plug is left open. None
+// when no hole is closed.
+std::optional<Cutouts> fill_openings(const Shape& body, const std::vector<int>& owner, double contact);
+
+// The body `made` (a dressup of `input` over holes, fill_openings) with its
+// edges joined at the points left on them (mitcad#6249): a vertex where only
+// two edges meet, both between the same two faces and going on in one curve,
+// and where `input` had no such vertex. Two ways such points came about:
+// - a corner of `input` is gone: at a wall's top end, once the rounding of
+//   its foot has taken the wall away there, the flat top's edge along the
+//   body's end ran on past it in two pieces;
+// - a body used on the way touched an edge it leaves as it is: the box that
+//   bounds the space filled past a narrow wall, a countersink's cone that
+//   goes on over the wall, and the rounding cut away again inside that cone
+//   (the curve where a tube meets the rounding at its end, left in pieces).
+// A later rounding failed there: one that takes such an edge took one of its
+// pieces, and the geometry kernel could not end it in the edge's middle; one
+// whose contact reached past the point met the same face on both sides of
+// it. Null where there is no such vertex or the joined body is not valid.
+ShapePtr joined_at_points_left(const Shape& made, const Shape& input);
 
 // Chamfers wider than a narrow face beside their edges (mitcad#1232): the
 // body with the narrow faces continued past their far edges, so that the
@@ -162,6 +210,19 @@ using OverflowReachAt = std::function<double(const Shape&, int, int, int, double
 // dressup). A face without such a plane is left out; none when no face has
 // one.
 //
+// In every try, a face that ends in a point (a far edge running into its
+// selected edge) at a vertex from which the chain goes straight on along
+// one other selected edge that is not the face's but lies on its surface
+// keeps its regions on its own side of the plane square to its edge there,
+// and the faces at that vertex do not clip its regions at corners
+// (mitcad#5873: a pocket's wall
+// narrowing to nothing where a slanted floor crosses the top, the boss's
+// wall below the same edge line going on past the crossing; the space past
+// the wall's far edge, bounded by its plane, ran on along the next edge,
+// which lies in that plane, and was never taken). The overhang cut out with
+// such a region (what a concave rounding adds over the face beyond) keeps to
+// that side too.
+//
 // `report`, where given, tells after the search what it found
 // (OverflowFound), for the tries of one body (over_narrow_faces,
 // mitcad#4855). With `past_known_empty` the spaces past the far edges are
@@ -180,13 +241,41 @@ using OverflowReachAt = std::function<double(const Shape&, int, int, int, double
 // a piece that reaches past the box of a wall it touches and lies farther
 // from the selected edges than `contact` (mitcad#4855): one the dressup
 // reaches would be put back over it, and one within the box is a piece the
-// cut left inside the space searched, not the body going on past it.
+// cut left inside the space searched, not the body going on past it. And
+// only where the face such a wall rises from is a plane that parts the two
+// pieces, the one holding the edges on the face's material side, the one
+// apart past it (mitcad#5988: a thread's turns apart, which passed the two
+// checks before, had the rounding on the rest run to the time limit).
+//
+// `parts`, where given, keeps the parts of the body cut out round the
+// regions (OverflowParts) for the next search of the same body.
 struct OverflowFound;
+struct OverflowParts;
 std::optional<Cutouts> fill_overflow(const Shape& body, const std::vector<int>& owner, double contact,
                                      double steepness, bool walls_too, bool at_corners = false,
                                      const OverflowReach* reach = nullptr, bool sectors = false,
                                      bool short_ends = false, bool past_known_empty = false,
-                                     OverflowFound* report = nullptr);
+                                     OverflowFound* report = nullptr, OverflowParts* parts = nullptr);
+
+// The parts of a body within the boxes fill_overflow looks for its regions
+// in (mitcad#4396), kept for all the faces of a search and, passed on, for
+// the next tries of the same body (mitcad#4855): with each edge at a corner
+// apart every edge of every face is looked for in one and the same box, and
+// the part was cut out of the whole body again for each. A part is taken
+// where its box holds the box asked for; a region lies wholly within that, so
+// its boolean with the part is that with the body.
+struct OverflowParts {
+  struct Part {
+    // (Min x, y, z, max x, y, z.)
+    std::array<double, 6> within;
+    TopoDS_Shape part;
+  };
+  std::vector<Part> parts;
+  // How many times a part was asked for, and found among those kept (for
+  // the tests).
+  int asked = 0;
+  int kept = 0;
+};
 
 // What fill_overflow found on a body (mitcad#4855). Each try past the
 // narrow faces costs a search; most of a chamfer's tries found nothing
@@ -240,6 +329,17 @@ struct OverflowFound {
   int apart_within_box = 0;
   int apart_reached = 0;
   int apart_taken = 0;
+  // (A piece refused as not parted from the selected edges' piece by the
+  // plane of the face its wall rises from, mitcad#5988.)
+  int apart_across_face = 0;
+  // Where the search's time went, in seconds, for the try's line in the
+  // trace (mitcad#4855): the regions looked for, the body filled and the
+  // walls taken away, its faces joined, and the rest (the pieces apart, the
+  // checker). A step not reached is 0.
+  double seconds_regions = 0.0;
+  double seconds_booleans = 0.0;
+  double seconds_joined = 0.0;
+  double seconds_checked = 0.0;
 };
 
 // Where a chamfer (or a fillet: `role`) of the selected edges (`owner`)
@@ -254,7 +354,14 @@ struct OverflowFound {
 // for the first such edge and face (with how many more), for an error when
 // the dressup cannot be built so (mitcad#1232, mitcad#1819). Empty when
 // there is none. `cause`, where given, follows in both texts: why the faces
-// beyond cannot meet it (kFreeformCause, mitcad#1849).
+// beyond cannot meet it (kFreeformCause, mitcad#1849). kFreeformCause
+// follows only where the face named is a B-spline or Bezier surface; where
+// it is not (another face beside the edges is free-form), it gives way to
+// the words that the face narrows to nothing where the chain goes on past
+// it and that dressing that face's far edges in the same feature too can
+// build it, where the face ends in a point there (ends_in_point) at an end
+// of its edge that another selected edge goes on from, else to nothing
+// (mitcad#5873).
 //
 // With `reach_at` (a fillet's, mitcad#5447) a face counts as narrow only
 // where a far edge lies within the reach at its nearest place of the edge
@@ -265,14 +372,27 @@ struct OverflowFound {
 // reaches beside them, are not named. Where that reach changes along the
 // edge, the place of the edge where it reaches past the far edge is one of
 // the places too.
+//
+// `freeform_words`, where given, becomes what the same call with the cause
+// kFreeformCause gives, from the one search (mitcad#6377: whether the cause
+// applies is known only after the ways past the narrow face have run, and
+// the search was made again for it).
 std::string overflow_failure(const Shape& body, const std::vector<int>& owner, double contact,
                              const char* role = "chamfer", const OverflowReach* reach = nullptr,
-                             const char* cause = nullptr, const OverflowReachAt* reach_at = nullptr);
+                             const char* cause = nullptr, const OverflowReachAt* reach_at = nullptr,
+                             std::string* freeform_words = nullptr);
+
+// How many times fill_overflow and overflow_failure have measured a far edge
+// of a face against the selected edges in this process (for the tests,
+// mitcad#6377): each pair once, whatever the try, the copy of the body or
+// the dressup's size, and none farther apart than the dressup reaches.
+long rim_measures();
 
 // overflow_failure's cause where a face beside the edges is a free-form
 // B-spline surface (no plane, cylinder, cone, sphere or torus within 1e-4),
 // which the dressup past narrow faces cannot continue past its far edge
-// (mitcad#1849). In words, no names.
+// (mitcad#1849). In words, no names. overflow_failure gives it only where
+// the face it names is such a face (mitcad#5873).
 inline constexpr const char* kFreeformCause =
     ": the face beside its edge is a free-form surface, which cannot be continued past its far edge";
 
@@ -311,6 +431,9 @@ bool put_walls_back(Cutouts& cutouts, const Shape& chamfered, const std::string&
 // not one valid solid; then, where only the merge made it invalid,
 // `unmerged` (when given and still null) gets the result with those pieces
 // apart (mitcad#1613), for the caller to take when nothing else builds.
+// The dressup's vertices whose tolerance reaches across a gap of 1e-5 mm or
+// more to a region's edge are first cut down, on a copy, to what their
+// edges need (vertices_reaching_across, mitcad#6087), where that builds.
 ShapePtr cut_out_again(const ShapePtr& rounded, const Cutouts& cutouts, const Shape& input,
                        ShapePtr* unmerged = nullptr);
 
@@ -354,7 +477,16 @@ struct FacesBeyondGrown {
   // bending away from the material, mitcad#2419) and no material taken
   // away.
   bool filled = false;
+  // Whether a narrow face replaced has sharp far edges beside its tangent
+  // ones (`partly`, mitcad#6249).
+  bool partly = false;
 };
+
+// Whether a face beside a concave selected edge goes on only partly into a
+// face beyond (mitcad#6249): within `contact` of the edge, one of its far
+// edges goes on tangentially into a round face and another is a convex
+// corner (a wall under a tube cut shorter than the wall is long).
+bool partly_tangent_far_edges(const Shape& body, const std::vector<int>& owner, double contact);
 
 // The body for the rounding of the selected edges (`owner`, by edge: the
 // set index, negative for none) reaching `contact` along their faces, with
@@ -368,6 +500,13 @@ struct FacesBeyondGrown {
 // face, or the material to take away (the space to fill) is not bounded by
 // the narrow face, the face beyond and the other face's surface (and those
 // walls) near the edge.
+//
+// `partly` (mitcad#6249): a narrow face with a tangent far edge may have
+// convex ones too, where the face beyond ends before the narrow one does (a
+// tube on a longer wall). The face beyond's surface takes the narrow face's
+// place along the whole edge, so that the ball keeps to one surface all
+// along; past the convex far edges the new face is as narrow as the old
+// one was, continued and cut by the faces there (over_narrow_faces).
 //
 // `rising` (mitcad#2352, GitHub #620): instead, a narrow face beside a
 // convex selected edge whose far edges across it (those wholly nearer the
@@ -385,7 +524,7 @@ struct FacesBeyondGrown {
 // beside a ledge 1 wide before a face rising at 55 degrees left a sharp
 // edge, with no error).
 std::optional<FacesBeyondGrown> faces_beyond_grown(const Shape& body, const std::vector<int>& owner,
-                                                   double contact, bool rising = false);
+                                                   double contact, bool rising = false, bool partly = false);
 
 // The material that a rounding of a concave picked edge (`edge` of `body`,
 // a straight line) adds under the edge's other face (`face`, a plane: the

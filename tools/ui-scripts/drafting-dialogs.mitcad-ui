@@ -1,0 +1,265 @@
+# SPDX-License-Identifier: MIT
+# The Quick Select and Image Adjust dialogs of 2D drafting (mitcad#5453) on
+# drafting-dialogs.json: Drawing1 whose model space has circles of radius 3
+# on the layer Holes at 10,10 and 30,10 and on layer 0 at 50,10, saved
+# beside site.png and plan.pdf. Each dialog is opened as a user opens it:
+#   0. The image (site.png at 10,60) and the PDF page (plan.pdf at 300,0)
+#      attached at the command line.
+#   1. Quick Select… from the Drafting tab: Circle, Layer, = Holes, OK: the
+#      two circles on Holes selected, the status bar says how many.
+#   2. qselect typed: the dialog again, Current selection its default;
+#      Entire drawing, Image, Select All: the image selected.
+#   3. The drawing area's context menu: Image Adjust…; Fade 80 shows on the
+#      view at once (its preview), Cancel puts it back: no undo step.
+#   4. imageadjust typed with the image selected: Brightness 70 and Fade 30,
+#      OK: the image's values, one undo step.
+#   5. The Properties section's Image Adjust…: Reset, OK: the image as
+#      attached, one more undo step.
+#   6. Quick Select from the panel: the PDF page; pdfadjust typed:
+#      Monochrome, OK: one undo step.
+#   7. Both dialogs in the dark theme (pictures), cancelled.
+#   8. -qselect typed: the command line's steps, no dialog.
+# Run by tools/ui-windows-drafting-dialogs-test.ps1 (Windows),
+# tools/ui-drafting-dialogs-test.sh (Linux, hidden Xvfb) and
+# tools/ui-macos-drafting-dialogs-test.sh (macOS).
+color-scheme light
+wait-idle
+mark
+dblclick-logged '^Browser Root/Drawings/Drawing1 at '
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 1'
+wait-log '^Drawing Model tab at '
+wait-log '^Drawing command line at '
+wait-idle
+mark
+click-logged '^Drawing Model tab at '
+wait-log '^Drawing model space shown: D1'
+wait-log '^Drafting drawing area at '
+wait-idle
+
+# The command line takes the keys (as tools/ui-scripts/drafting-command-line.mitcad-ui).
+mark
+click-logged '^Drawing command line at '
+focus-widget draft_command_field
+key shift
+expect-focus-widget draft_command_field
+wait-log '^Drafting commands: '
+wait-idle
+
+# 0. The image and the PDF page attached.
+mark
+type iat
+key Return
+wait-log '^Drafting command line: (?=.*"command":"imageattach")(?=.*"prompt":"Image file to attach")'
+type site.png
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Insertion point")'
+type 10,60
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Scale")'
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Rotation")'
+key Return
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Attach Image in the model space of Drawing1")'
+expect-model-text '{"query":"drafting_images","drawing":"D1"}' 'images.kind=image.placed.0.fade' '^0$'
+wait-idle
+mark
+type pdfattach
+key Return
+wait-log '^Drafting command line: (?=.*"command":"pdfattach")(?=.*"prompt":"PDF file to attach")'
+type plan.pdf
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Page number")'
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Insertion point")'
+type 300,0
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Scale")'
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Rotation")'
+key Return
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Attach PDF in the model space of Drawing1")'
+# drafting_images leaves monochrome out while it is off; the page starts at contrast 100.
+expect-model-text '{"query":"drafting_images","drawing":"D1"}' 'images.kind=pdf.placed.0.contrast' '^100$'
+expect-no-log '^Drawing command refused'
+wait-idle
+
+# 1. Quick Select… from the Drafting tab: the circles on Holes.
+mark
+command drafting.qselect
+focus-dialog '^Quick Select$'
+wait-log '^Quick Select dialog opened on the model space$'
+wait-log '^Quick Select dialog choices: Multiple, layer, '
+look-picture dialogs-quick-select-light dialog
+qt-choice quickSelectType 'Circle'
+wait-log '^Quick Select dialog choices: CIRCLE, layer, 4 operators, [0-9]+ values$'
+qt-choice quickSelectValueList 'Holes'
+look-picture dialogs-quick-select-filled dialog
+button '^OK$' quickSelectOk
+expect-dialog-gone '^Quick Select$'
+focus-main
+wait-log '^Quick Select dialog filter: (?=.*"type":"CIRCLE")(?=.*"property":"layer")(?=.*"operator":"equals")(?=.*"value":"Holes")(?=.*"apply":"include")'
+wait-log '^Quick Select dialog found 2 entities, 2 selected$'
+wait-log '^Quick Select dialog closed: OK$'
+expect-model-text '{"query":"drafting_selection","drawing":"D1"}' 'count' '^2$'
+expect-no-log '^Drawing command refused'
+wait-idle
+
+# 2. qselect typed: the dialog; the whole drawing's image, by Select All.
+mark
+focus-widget draft_command_field
+type qselect
+key Return
+wait-log '^Drafting dialog from the command line: qselect$'
+focus-dialog '^Quick Select$'
+# Something is selected: Current selection is the default.
+expect-widget-property quickSelectScope currentText 'Current selection'
+qt-choice quickSelectScope 'Entire drawing'
+qt-choice quickSelectType 'Image'
+wait-log '^Quick Select dialog choices: IMAGE, '
+qt-choice quickSelectOperator 'Select All'
+button '^OK$' quickSelectOk
+expect-dialog-gone '^Quick Select$'
+focus-main
+wait-log '^Quick Select dialog found 1 entities, 1 selected$'
+expect-model-text '{"query":"drafting_selection","drawing":"D1"}' 'count' '^1$'
+wait-idle
+
+# 3. The drawing area's menu: Image Adjust…; its preview, then Cancel.
+mark
+capture-undo-depth before
+context-menu-logged '^Drafting drawing area at ' 'Image Adjust…'
+wait-log '^Drafting context menu: Quick Select…, Image Adjust…, Export as Symbol…$'
+focus-dialog '^Image Adjust$'
+wait-log '^Image Adjust dialog for 1 image[(]s[)]$'
+wait-log '^Image Adjust dialog opened: brightness 50, contrast 50, fade 0$'
+look-picture dialogs-image-adjust-light dialog
+focus-widget imageAdjustFade
+key ctrl+a
+type 80
+key Tab
+wait-log '^Image Adjust dialog values: brightness 50, contrast 50, fade 80$'
+wait-log '^Image Adjust preview: (?=.*"fade":80)'
+wait-log '^Drawing command: (?=.*"cmd":"drafting_adjust_image")(?=.*"fade":80)'
+look-picture dialogs-image-adjust-preview
+button '^Cancel$' imageAdjustCancel
+expect-dialog-gone '^Image Adjust$'
+focus-main
+wait-log '^Image Adjust closed by Cancel: [1-9][0-9]* step[(]s[)] taken back$'
+expect-model-text '{"query":"drafting_images","drawing":"D1"}' 'images.kind=image.placed.0.fade' '^0$'
+expect-undo-depth ${before} 0
+wait-idle
+
+# 4. imageadjust typed with the image selected: Brightness 70, Fade 30.
+mark
+focus-widget draft_command_field
+type imageadjust
+key Return
+wait-log '^Drafting dialog from the command line: imageadjust$'
+focus-dialog '^Image Adjust$'
+focus-widget imageAdjustBrightness
+key ctrl+a
+type 70
+key Tab
+focus-widget imageAdjustFade
+key ctrl+a
+type 30
+key Tab
+wait-log '^Image Adjust dialog values: brightness 70, contrast 50, fade 30$'
+button '^OK$' imageAdjustOk
+expect-dialog-gone '^Image Adjust$'
+focus-main
+wait-log '^Image Adjust kept: [1-9][0-9]* step[(]s[)] as one$'
+expect-model-text '{"query":"drafting_images","drawing":"D1"}' 'images.kind=image.placed.0.brightness' '^70$'
+expect-model-text '{"query":"drafting_images","drawing":"D1"}' 'images.kind=image.placed.0.fade' '^30$'
+expect-undo-depth ${before} 1
+expect-model-text '{"query":"document"}' 'undo' '^Adjust images$'
+expect-no-log '^Drawing command refused'
+wait-idle
+
+# 5. The Properties section's Image Adjust…: Reset, OK.
+mark
+reveal-widget draftImageAdjust
+click-logged '^Drawing panel draftImageAdjust at '
+focus-dialog '^Image Adjust$'
+wait-log '^Image Adjust dialog opened: brightness 70, contrast 50, fade 30$'
+button '^Reset$' imageAdjustReset
+wait-log '^Image Adjust dialog values: brightness 50, contrast 50, fade 0$'
+button '^OK$' imageAdjustOk
+expect-dialog-gone '^Image Adjust$'
+focus-main
+wait-log '^Image Adjust kept: '
+expect-model-text '{"query":"drafting_images","drawing":"D1"}' 'images.kind=image.placed.0.brightness' '^50$'
+expect-model-text '{"query":"drafting_images","drawing":"D1"}' 'images.kind=image.placed.0.fade' '^0$'
+expect-undo-depth ${before} 2
+wait-idle
+
+# 6. The PDF page by the panel's Quick Select; pdfadjust typed: Monochrome.
+mark
+reveal-widget draftQuickSelect
+click-logged '^Drawing panel draftQuickSelect at '
+focus-dialog '^Quick Select$'
+qt-choice quickSelectScope 'Entire drawing'
+qt-choice quickSelectType 'PDF Underlay'
+wait-log '^Quick Select dialog choices: PDFUNDERLAY, '
+qt-choice quickSelectOperator 'Select All'
+button '^OK$' quickSelectOk
+expect-dialog-gone '^Quick Select$'
+focus-main
+wait-log '^Quick Select dialog found 1 entities, 1 selected$'
+wait-idle
+mark
+focus-widget draft_command_field
+type pdfadjust
+key Return
+wait-log '^Drafting dialog from the command line: pdfadjust$'
+focus-dialog '^PDF Adjust$'
+wait-log '^Image Adjust dialog opened: contrast 100, fade 0, monochrome no$'
+look-picture dialogs-pdf-adjust-light dialog
+button '^Monochrome$' imageAdjustMonochrome
+wait-log '^Image Adjust dialog values: contrast 100, fade 0, monochrome yes$'
+button '^OK$' imageAdjustOk
+expect-dialog-gone '^PDF Adjust$'
+focus-main
+wait-log '^Image Adjust kept: '
+expect-model-text '{"query":"drafting_images","drawing":"D1"}' 'images.kind=pdf.placed.0.monochrome' '^true$'
+expect-undo-depth ${before} 3
+expect-no-log '^Drawing command refused'
+wait-idle
+
+# 7. The dialogs in the dark theme, for the pictures; cancelled.
+mark
+color-scheme dark
+wait-idle
+command drafting.qselect
+focus-dialog '^Quick Select$'
+wait-log '^Quick Select dialog choices: '
+look-picture dialogs-quick-select-dark dialog
+button '^Cancel$' quickSelectCancel
+expect-dialog-gone '^Quick Select$'
+focus-main
+wait-log '^Quick Select dialog closed: Cancel$'
+wait-idle
+mark
+focus-widget draft_command_field
+type pdfadjust
+key Return
+focus-dialog '^PDF Adjust$'
+look-picture dialogs-pdf-adjust-dark dialog
+button '^Cancel$' imageAdjustCancel
+expect-dialog-gone '^PDF Adjust$'
+focus-main
+wait-log '^Image Adjust closed by Cancel: 0 step[(]s[)] taken back$'
+expect-undo-depth ${before} 3
+color-scheme light
+wait-idle
+
+# 8. A dash before the name: the command line's steps, as before.
+mark
+focus-widget draft_command_field
+type -qselect
+key Return
+wait-log '^Drafting command line: (?=.*"command":"qselect")(?=.*"prompt":"Apply to")'
+key Escape
+wait-log '^Drafting command line: (?=.*"ended")'
+expect-no-log '^Drafting dialog from the command line'
+wait-idle

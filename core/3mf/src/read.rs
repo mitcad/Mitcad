@@ -8,6 +8,9 @@
 //! own (`3D/Objects/object_1.model`). Objects without a `name` take the
 //! name a slicer's settings file of the package gives them
 //! (`Metadata/model_settings.config`, `Metadata/Slic3r_PE_model.config`).
+//! The modifier volumes that set an infill density (mitcad#6068,
+//! [`crate::modifiers`]) are no parts: they are read as
+//! [`Model::modifiers`] of the parts they lie in.
 
 use std::collections::HashMap;
 
@@ -16,7 +19,7 @@ use roxmltree::{Document, Node};
 
 use crate::{
     BuildObject, CORE_NAMESPACE, Error, ImportRead, MODEL_CONTENT_TYPE, MODEL_RELATIONSHIP, Mesh,
-    Model, PRODUCTION_NAMESPACE, Part, Placement,
+    Model, Modifier, PRODUCTION_NAMESPACE, Part, Placement, modifiers,
 };
 
 /// How deep components may nest.
@@ -87,6 +90,9 @@ enum Object {
         /// Why the mesh is no closed solid, for [`read_for_import`]'s
         /// warning (the part's name goes before it).
         problem: Option<String>,
+        /// The infill density it sets as an infill mesh, percent
+        /// (mitcad#6068).
+        infill: Option<f64>,
     },
     Components {
         name: Option<String>,
@@ -169,6 +175,8 @@ fn find_entry<'a>(archive: &'a Archive, name: &str) -> Option<&'a Entry> {
 #[derive(Default)]
 struct SettingsNames {
     objects: HashMap<u32, (Option<String>, HashMap<u32, String>)>,
+    /// The modifier volumes (mitcad#6068).
+    modifiers: modifiers::Settings,
 }
 
 impl SettingsNames {
@@ -189,6 +197,7 @@ impl SettingsNames {
             let Ok(document) = Document::parse(&text) else {
                 continue;
             };
+            names.modifiers.add(&document);
             let id =
                 |node: &Node<'_, '_>| -> Option<u32> { node.attribute("id")?.trim().parse().ok() };
             for object in document
@@ -496,7 +505,30 @@ impl Reader {
             .rev()
             .map(|(item, &(key, p))| (key, p, 0, item, None))
             .collect();
+        // The modifier volumes met (mitcad#6068): the object, its name and
+        // density, its placement, and the build item with the part and
+        // placement before it there.
+        type Met = (Key, String, f64, Placement, usize, Option<(usize, usize)>);
+        let mut met: Vec<Met> = Vec::new();
+        let mut modifiers: Vec<Modifier> = Vec::new();
         while let Some((key, placement, depth, item, owner)) = stack.pop() {
+            if let Object::Mesh { name, infill, .. } = &objects[&key] {
+                let top = (items[item].0.0 == 0).then_some(items[item].0.1);
+                let found = infill.map(|density| (None, density)).or_else(|| {
+                    [top, owner]
+                        .into_iter()
+                        .flatten()
+                        .find_map(|object| settings.modifiers.part(object, key.1))
+                });
+                if let Some((own, density)) = found {
+                    let name = own
+                        .or_else(|| name.clone())
+                        .unwrap_or_else(|| format!("Object {}", key.1));
+                    let before = built[item].components.last().copied();
+                    met.push((key, name, density, placement, item, before));
+                    continue;
+                }
+            }
             let owner = if key.0 == 0 { Some(key.1) } else { owner };
             let index = match part_of.get(&key) {
                 Some(&index) => Some(index),
@@ -526,6 +558,10 @@ impl Reader {
                     };
                     if let Some(problem) = problem.take() {
                         warnings.push(format!("{name}: {problem}"));
+                    }
+                    // The modifiers among its own triangles (mitcad#6068).
+                    if key.0 == 0 {
+                        modifiers.extend(settings.modifiers.split(key.1, mesh, parts.len()));
                     }
                     parts.push(Part {
                         name,
@@ -557,6 +593,40 @@ impl Reader {
                 stack.push((child, placement.after(&inner), depth + 1, item, owner));
             }
         }
+        // Each modifier once per part it lies in, in the part's coordinates:
+        // the part before it in its object, else the object's first.
+        let mut taken: Vec<(Key, usize)> = Vec::new();
+        for (key, name, density, placement, item, before) in met {
+            let Some((part, k)) = before.or_else(|| built[item].components.first().copied()) else {
+                continue;
+            };
+            if taken.contains(&(key, part)) {
+                continue;
+            }
+            taken.push((key, part));
+            let (Some(Object::Mesh { mesh, .. }), Some(back)) =
+                (objects.get(&key), parts[part].placements[k].inverse())
+            else {
+                continue;
+            };
+            let within = back.after(&placement);
+            modifiers.push(Modifier {
+                name,
+                part,
+                // Where it lies as its part does, as it is written.
+                mesh: if placement == parts[part].placements[k] {
+                    mesh.clone()
+                } else {
+                    mesh.placed(&within)
+                },
+                density,
+                metadata: Vec::new(),
+            });
+        }
+        if parts.is_empty() {
+            return Err(error("the build has only modifier volumes"));
+        }
+        built.retain(|object| !object.components.is_empty());
         let first = built[0].name.clone();
         // One item is the model's one object.
         if built.len() == 1 {
@@ -567,6 +637,7 @@ impl Reader {
                 name: title.unwrap_or(first),
                 parts,
                 objects: built,
+                modifiers,
                 ..Model::default()
             },
             materials,
@@ -681,12 +752,25 @@ impl Reader {
                     Err(e) => return Err(e),
                 },
             };
+            // Its own metadata, as a slicer's per-model settings
+            // (mitcad#6068).
+            let metadata: Vec<(String, String)> = object
+                .children()
+                .filter(|n| core(n, "metadatagroup"))
+                .flat_map(|group| group.children())
+                .filter(|n| core(n, "metadata"))
+                .filter_map(|n| {
+                    let value = n.text().unwrap_or_default().to_owned();
+                    Some((n.attribute("name")?.to_owned(), value))
+                })
+                .collect();
             return Ok(Object::Mesh {
                 name,
                 color,
                 material,
                 mesh: out,
                 problem,
+                infill: modifiers::infill_mesh(&metadata),
             });
         }
         let Some(list) = object.children().find(|n| core(n, "components")) else {

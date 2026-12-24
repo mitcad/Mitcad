@@ -14,10 +14,21 @@
 #   2. OK keeps it as CurvatureComb1 in the Analysis folder, shown with its
 #      marker and its portion under the limit (mitcad#3636); the light bulb
 #      hides and shows it; a double-click edits it, Esc leaves it as it was.
-#   3. Sketch2 edited, the palette's Curvature Comb checked: the spline's
-#      comb with its one inflection at (55, 0); its end point dragged up, the
-#      comb read again at the drag's steps and after it, the inflection
-#      moved. Unchecked: no comb.
+#   3. Sketch2 edited, Inspect > Curvature Comb in it (mitcad#5804: the
+#      Sketch Palette has no Curvature Comb box any more): the panel opens
+#      over the sketch, which stays open; the spline picked, its comb with
+#      its one inflection at (55, 0). OK keeps CurvatureComb2, one undo
+#      step, drawn by the sketch itself; its end point dragged up, the comb
+#      read again at the drag's steps and after it, the inflection moved.
+#      Its light bulb takes the sketch's comb away and brings it back;
+#      Cancel Sketch takes CurvatureComb2 back with the sketch's steps.
+#   4. The same in an open 3D sketch (mitcad#6229): 3DSketch1, made here
+#      with an S-shaped spline through (40, 30, 0), (50, 38, 5),
+#      (60, 22, -5) and (70, 30, 0), whose middle is (55, 30, 0). The comb
+#      kept from Inspect > Curvature Comb is drawn by the 3D sketch, read
+#      again at the steps of a drag of the spline's end and after it, its
+#      tightest bend another one then; Cancel Sketch takes the kept comb
+#      back with the drag.
 expect-ever 'View area' 600
 wait-idle 600
 command view.fit
@@ -76,8 +87,10 @@ click-logged '^Browser eye Root/Analysis/CurvatureComb1 at '
 wait-log '^Visibility Root/Analysis/CurvatureComb1: hidden' 20
 wait-idle 60
 
-# --- 3. The comb in sketch mode, following a drag.
+# --- 3. Inspect > Curvature Comb in the open sketch, following a drag
+# (mitcad#5804).
 expect-ever '^Timeline Sketch2 at ' 30
+capture-undo-depth before_sketch
 mark
 dblclick-logged '^Timeline Sketch2 at '
 wait-log '^Editing sketch F3 \(Sketch2\)' 30
@@ -85,20 +98,109 @@ wait-idle
 # Fit the sketch before dragging its rightmost endpoint beside the panels.
 command view.fit
 wait-idle
+# The panel opens over the sketch, which stays open; the spline picked
+# where it crosses its middle, (55, 0).
 mark
-button '^Curvature Comb$' paletteCurvatureComb
-wait-log '^Curvature comb on' 20
+command inspect.curvature_comb
+wait-log '^Command Curvature Comb started' 20
+expect-no-log '^Sketch finished'
+click-view-point 55,0,0
+wait-log '^Curvature Comb Curves: 1 sketch curve' 20
+wait-log '^Inspect Curvature Comb: 1 curve[(]s[)], 24 teeth each, 1 inflection[(]s[)] at [(]55, 0, 0[)], ' 60
+wait-idle 60
+# OK keeps it, one step inside the sketch's range; the sketch draws its
+# comb itself.
+capture-undo-depth before_sketch_ok
+mark
+button '^OK$'
+wait-log '^Kept Curvature Comb as CurvatureComb2' 30
+wait-log '^Sketch kept curvature comb CurvatureComb2: c[0-9]+$' 30
 wait-log '^Sketch curvature comb: c[0-9]+: 1 curve[(]s[)], 24 teeth each, 1 inflection[(]s[)] at [(]55, 0, 0[)], minimum radius [0-9.]+ mm, scale [0-9.]+, tightest [0-9.]+ mm at [(][^)]*[)][*]$' 30
-wait-idle
+wait-idle 60
+expect-undo-depth ${before_sketch_ok} 1
+expect-model-text '{"query":"analyses"}' 'name=CurvatureComb2.name' '^CurvatureComb2$'
 screenshot-view '${MITCAD_TEST_WORK}/curvature-comb-sketch.png'
+# The spline's end dragged: the comb follows at the drag's steps.
 mark
 sketch-drag 70 0 70 12
 wait-log '^Sketch curvature comb: c[0-9]+: 1 curve[(]s[)], 24 teeth each, (no inflection|1 inflection[(]s[)] at [(](?!55, 0, 0[)]))' 30
 expect-log '^Sketch curvature comb [(]dragging[)]: c[0-9]+: 1 curve[(]s[)], 24 teeth each, '
 wait-idle
 screenshot-view '${MITCAD_TEST_WORK}/curvature-comb-dragged.png'
+# Its light bulb takes the sketch's comb away and brings it back.
 mark
-button '^Curvature Comb$' paletteCurvatureComb
-wait-log '^Curvature comb off' 20
+click-logged '^Browser eye Root/Analysis/CurvatureComb2 at '
+wait-log '^Visibility Root/Analysis/CurvatureComb2: hidden' 20
+wait-log '^Sketch kept curvature comb: none$' 20
+wait-idle 60
+mark
+click-logged '^Browser eye Root/Analysis/CurvatureComb2 at '
+wait-log '^Visibility Root/Analysis/CurvatureComb2: shown' 20
+wait-log '^Sketch kept curvature comb CurvatureComb2: c[0-9]+$' 20
+wait-idle 60
+# Cancel Sketch takes the analysis back with the sketch's steps.
+mark
+command sketch.cancel
+wait-log '^Sketch cancelled: Sketch2, [1-9][0-9]* step\(s\) taken back$' 30
+wait-log '^Sketch kept curvature comb: none$' 20
+wait-idle 60
+expect-undo-depth ${before_sketch} 0
+expect-model-text '{"query":"analyses"}' 'name=CurvatureComb2.name' '^null$'
+expect-model-text '{"query":"analyses"}' 'name=CurvatureComb1.name' '^CurvatureComb1$'
+
+# --- 4. Inspect > Curvature Comb in an open 3D sketch, following a drag
+# (mitcad#6229).
+mark
+model-command '{"cmd":"sketch3d.create","support":"xy"}'
+capture-model-text spatial '{"query":"timeline"}' 'features.name=3DSketch1.uid'
+model-command '{"cmd":"sketch3d.add_spline","sketch":"${spatial}","points":[[40,30,0],[50,38,5],[60,22,-5],[70,30,0]]}'
+capture-model-text spline_end '{"query":"sketch3d","uid":"${spatial}"}' 'curves.0.points.3'
+wait-log '^Timeline 3DSketch1 at ' 30
+wait-idle 60
+capture-undo-depth before_spatial
+mark
+dblclick-logged '^Timeline 3DSketch1 at '
+wait-log '^Editing 3D sketch ${spatial} [(]3DSketch1[)]' 30
+wait-log '^3D sketch entity ${spatial}/${spline_end} at ' 30
 wait-idle
+command view.fit
+wait-idle
+# The panel opens over the 3D sketch, which stays open; the spline picked
+# at its middle.
+mark
+command inspect.curvature_comb
+wait-log '^Command Curvature Comb started' 20
+expect-no-log '^Sketch finished'
+click-view-point 55,30,0
+wait-log '^Curvature Comb Curves: 1 sketch curve' 20
+wait-log '^Inspect Curvature Comb: 1 curve[(]s[)], 24 teeth each, ' 60
+wait-idle 60
+capture-undo-depth before_spatial_ok
+mark
+button '^OK$'
+wait-log '^Kept Curvature Comb as CurvatureComb2' 30
+wait-log '^3D sketch kept curvature comb CurvatureComb2: c[0-9]+$' 30
+wait-log '^3D sketch curvature comb: c[0-9]+: 1 curve[(]s[)], 24 teeth each, .*minimum radius [0-9.]+ mm, ' 30
+capture still_radius '^3D sketch curvature comb: c[0-9]+: .*minimum radius ([0-9.]+) mm, '
+wait-idle 60
+expect-undo-depth ${before_spatial_ok} 1
+# The spline's end dragged on the sketch's XY plane: the comb is read again
+# at the drag's steps, and after it for the curve the drag left.
+mark
+drag-from '^3D sketch entity ${spatial}/${spline_end} at ' 0 -60
+wait-log '^3D sketch drag: started ${spline_end} '
+wait-log '^3D sketch curvature comb [(]dragging[)]: c[0-9]+: 1 curve[(]s[)], 24 teeth each, .*minimum radius (?!${still_radius:re} mm)[0-9.]+ mm, ' 30
+wait-log '^3D sketch drag: ${spline_end} taken; ' 30
+wait-log '^3D sketch curvature comb: c[0-9]+: 1 curve[(]s[)], 24 teeth each, .*minimum radius (?!${still_radius:re} mm)[0-9.]+ mm, ' 30
+wait-idle 60
+expect-undo-depth ${before_spatial_ok} 2
+# Cancel Sketch takes the drag and the kept comb back.
+mark
+command sketch.cancel
+wait-log '^Sketch cancelled: 3DSketch1, [1-9][0-9]* step\(s\) taken back$' 30
+wait-log '^3D sketch kept curvature comb: none$' 20
+wait-idle 60
+expect-undo-depth ${before_spatial} 0
+expect-model-text '{"query":"analyses"}' 'name=CurvatureComb2.name' '^null$'
+expect-model-text '{"query":"analyses"}' 'name=CurvatureComb1.name' '^CurvatureComb1$'
 expect-never 'Recompute failed|OCCT view event failed|TestDriver: FAIL|Curvature comb: '

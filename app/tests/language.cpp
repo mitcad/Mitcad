@@ -179,6 +179,17 @@ int languageTests() {
   choice = chooseLanguage({}, {}, QStringLiteral("tr"), englishSystem, withTurkish);
   CHECK(choice.code == QStringLiteral("tr") && choice.reason == QStringLiteral("preference"));
 
+  const QStringList withVietnamese{QStringLiteral("fi"), QStringLiteral("vi")};
+  const QString vietnameseTag = QStringLiteral("vi-VN");
+  choice = chooseLanguage({}, {}, {}, {vietnameseTag, QStringLiteral("en-US")}, withVietnamese);
+  CHECK(choice.code == QStringLiteral("vi") && choice.reason.startsWith(QStringLiteral("automatic: ")));
+  choice = chooseLanguage(QStringLiteral("vi"), {}, {}, englishSystem, withVietnamese);
+  CHECK(choice.code == QStringLiteral("vi") && choice.reason == QStringLiteral("--language"));
+  choice = chooseLanguage({}, QStringLiteral("vi"), {}, englishSystem, withVietnamese);
+  CHECK(choice.code == QStringLiteral("vi") && choice.reason == QStringLiteral("MITCAD_LANGUAGE"));
+  choice = chooseLanguage({}, {}, QStringLiteral("vi"), englishSystem, withVietnamese);
+  CHECK(choice.code == QStringLiteral("vi") && choice.reason == QStringLiteral("preference"));
+
   const QStringList regionalLanguages{QStringLiteral("bg"), QStringLiteral("el"), QStringLiteral("hr"),
                                       QStringLiteral("hu"), QStringLiteral("ro")};
   for (const char* locale : {"bg-BG", "el-GR", "hr-HR", "hu-HU", "ro-RO"}) {
@@ -227,6 +238,7 @@ int languageTests() {
   checkGlyphs(QFontDatabase::SimplifiedChinese, QStringLiteral("简体中文拉伸草图俯视图"), "Simplified Chinese");
   checkGlyphs(QFontDatabase::Korean, QStringLiteral("한국어스케치도면"), "Korean");
   checkGlyphs(QFontDatabase::Cyrillic, QStringLiteral("БългарскиЧертежЩъ"), "Bulgarian");
+  checkGlyphs(QFontDatabase::Vietnamese, QStringLiteral("TiếngViệtĐùnđặctrưngữộẫẳỗỡ"), "Vietnamese");
   checkGlyphs(QFontDatabase::Greek, QStringLiteral("ΕλληνικάΣχέδιοΌψη"), "Greek");
 
   // A status line composed of the catalogue's own texts is in the
@@ -842,6 +854,26 @@ int languageTests() {
     CHECK(qt.translate("QFileDialog", "File &name:") == QStringLiteral("Dosya a&dı:"));
     CHECK(!qt.translate("QFileDialog", "Look in:").isEmpty());
     CHECK(!qt.translate("QFileDialog", "Files of type:").isEmpty());
+  }
+  // Vietnamese (mitcad#5655) uses one form for every count. The pinned Qt
+  // has no Vietnamese catalogue: MitCad's supplement gives its dialogs.
+  {
+    const QString file = folder.filePath(QStringLiteral("mitcad_vi.qm"));
+    CHECK(mitcad::catalogueText(file, "LanguageName", "English") == QStringLiteral("Tiếng Việt"));
+    CHECK(mitcad::catalogueText(file, "QObject", "Extrude") == QStringLiteral("Đùn"));
+    CHECK(mitcad::catalogueText(file, "ViewCube", "RIGHT") == QStringLiteral("PHẢI"));
+    CHECK(mitcad::catalogueText(file, "ViewCube", "TOP") == QStringLiteral("TRÊN"));
+    QTranslator catalogue;
+    CHECK(catalogue.load(file));
+    for (const int count : {0, 1, 2, 17}) {
+      CHECK(catalogue.translate("mitcad::BrowserPanel", "%n point(s)", nullptr, count) == QStringLiteral("%n điểm"));
+    }
+    QTranslator qt;
+    CHECK(qt.load(folder.filePath(QStringLiteral("qtbase_vi.qm"))));
+    CHECK(!qt.translate("QFileDialog", "File &name:").isEmpty());
+    CHECK(!qt.translate("QFileDialog", "Look in:").isEmpty());
+    CHECK(!qt.translate("QFileDialog", "Files of type:").isEmpty());
+    CHECK(qt.translate("QPlatformTheme", "Cancel") == QStringLiteral("Hủy"));
   }
   // English's plural forms (mitcad#1756): a count says "1 degree of
   // freedom" and "17 degrees of freedom", never "degree(s)"; the other

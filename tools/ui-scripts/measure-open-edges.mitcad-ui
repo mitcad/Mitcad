@@ -1,0 +1,94 @@
+# SPDX-License-Identifier: MIT
+# Measure picks and measures single open edges of surface bodies
+# (mitcad#6374, GitHub mitcad/Mitcad#1902), on
+# tools/ui-scripts/measure-open-edges.json: Body1 (F1.b0), a 40 x 30 x 20
+# box without its top face, its rim's four edges open at z = 20, and beside
+# it a tube (F5.b0) of radius 10, an open circle at each end. Run by
+# tools/ui-measure-open-edges-test.sh (Linux),
+# tools/ui-windows-measure-open-edges-test.ps1 (Windows) and
+# tools/ui-macos-measure-open-edges-test.sh (macOS). From the top:
+#   1. as reported: Measure with Faces, Edges and Vertices, the pointer over
+#      one open edge of the box highlights that edge, not the face beside
+#      it, and a click picks it: its
+#      Length in the panel, the view's label and the history, which name it
+#      an open edge; its row offers Copy alone, no Make Parameter;
+#   2. against a second pick: the tube's open circle (its Circumference and
+#      Diameter), then a named edge of the box 20 mm under the rim;
+#   3. Ctrl + click adds up two open edges and a named one, the row lights
+#      all three, a Ctrl + click on a picked open edge takes it out;
+#   4. with no command, the selection card shows an open edge's Length.
+expect-ever 'View area'
+wait-idle
+command view.iso
+wait-idle
+command view.fit
+wait-idle
+
+# 1. One open edge.
+mark
+command inspect.measure
+expect-log '^Command Measure started'
+wait-log '^Pick edge F1[.]b0/[{]"at":\[20,0,20\],"opening":[{]"faces":' 20
+wait-idle
+hover-logged '^Pick edge F1[.]b0/[{]"at":\[20,0,20\],"opening":'
+wait-log '^Command hover: edge [{]"at":\[20,0,20\][^ ]* of F1[.]b0'
+click-pick 'edge F1[.]b0/[{]"at":\[20,0,20\][^ ]* at '
+wait-log '^Measure Selection 1: 1 edge [[]edge [{]"at":\[20,0,20\][^ ]* of F1[.]b0'
+wait-log '^Panel Measure result Selection 1: straight edge [(]open[)]: Length = 40 mm'
+wait-log '^Measure readout: 0 lines [(][)], 1 callouts [(]pick1: Length = 40 mm[)]'
+wait-log '^Measure history row [0-9]+: Open edge of [^:]+: Length 40 mm$'
+expect-no-log ' not taken: '
+wait-idle
+mark
+context-menu-logged '^Panel Measure result 1 Length at ' 'Copy'
+wait-log '^Context menu: Copy$'
+expect-no-log 'Make Parameter'
+
+# 2. Against a second pick.
+mark
+click-pick 'edge F5[.]b0/[{]"at":\[[^]]*,20\][^ ]* at '
+wait-log '^Measure Selection 2: 1 edge [[]edge [{]"at":\[[^]]*,20\][^ ]* of F5[.]b0'
+wait-log '^Panel Measure result Selection 2: circular edge [(]open[)]: .*Circumference = 62[.]832 mm'
+wait-log '^Panel Measure result Selection 2: circular edge [(]open[)]: .*Diameter = 20 mm'
+wait-log '^Measure history row [0-9]+: Open edge of [^:]+ ↔ Open edge of [^:]+: '
+mark
+click-pick 'edge F1[.]b0/E[{]F1:bottom[|]F1:side0[}] at'
+wait-log '^Measure Selection 2: 1 edge'
+wait-log '^Panel Measure result values: .*Minimum distance = 20 mm'
+key Escape
+expect-log '^Command Measure cancelled$'
+
+# 3. Several edges, two of them open.
+mark
+command inspect.measure
+expect-log '^Command Measure started'
+click-pick 'edge F1[.]b0/[{]"at":\[20,0,20\][^ ]* at ' ctrl
+wait-log '^Measure Selection 1: 1 edge'
+mark
+click-pick 'edge F1[.]b0/[{]"at":\[40,15,20\][^ ]* at ' ctrl
+wait-log '^Measure Selection 1: 2 edges'
+wait-log '^Panel Measure result Selection 1: 2 edges: Total length = 70 mm$'
+mark
+click-pick 'edge F1[.]b0/E[{]F1:bottom[|]F1:side0[}] at' ctrl
+wait-log '^Measure Selection 1: 3 edges'
+wait-log '^Panel Measure result Selection 1: 3 edges: Total length = 110 mm$'
+wait-log '^Measure history row [0-9]+: 3 edges of [^:]+: Total length 110 mm$'
+mark
+hover-logged '^Panel Measure result 1 Total length at '
+wait-log '^Notice hover highlighted: .*[(]3 drawn[)]$'
+mark
+click-pick 'edge F1[.]b0/[{]"at":\[40,15,20\][^ ]* at ' ctrl
+wait-log '^Measure Selection 1: 2 edges'
+wait-log '^Panel Measure result Selection 1: 2 edges: Total length = 80 mm$'
+key Escape
+expect-log '^Command Measure cancelled$'
+wait-idle
+
+# 4. The selection card, with no command.
+mark
+idle-pick-places
+wait-log '^Pick edge F1[.]b0/[{]"at":\[20,0,20\],"opening":[{]"faces":' 20
+click-pick 'edge F1[.]b0/[{]"at":\[20,0,20\][^ ]* at '
+wait-log '^Selected: 1 edge [[]edge [{]"at":\[20,0,20\][^ ]* of F1[.]b0' 20
+wait-log '^Idle card measurements: Length: 40 mm$' 20
+expect-never 'Recompute failed|OCCT view event failed|TestDriver: FAIL'

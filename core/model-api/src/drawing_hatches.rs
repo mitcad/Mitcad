@@ -21,6 +21,7 @@ use serde::{Deserialize, Deserializer};
 use serde_json::{Value, json};
 
 use super::ApiError;
+use super::drawing_annotations::ViewAt;
 use super::drawings::{Evaluated, Shown};
 use super::prelude::*;
 use mitcad_model::Document;
@@ -117,6 +118,18 @@ fn inside(face: &[Vec<P2>], p: P2) -> bool {
     crossings % 2 == 1
 }
 
+/// The body whose cut face holds a view point, none where the view cuts
+/// none.
+pub(super) fn cut_body_at<'v>(view: &'v ViewAt<'_>, point: P2) -> Option<&'v Shown> {
+    let projection = &view.placed.projection;
+    projection
+        .cuts
+        .iter()
+        .enumerate()
+        .filter(|(_, face)| inside(face, point))
+        .find_map(|(k, _)| projection.cut_source(k).and_then(|i| view.shown.get(i)))
+}
+
 /// The document's methods of this module used across the api (mitcad#777).
 pub(super) trait DrawingHatchesOps<K: Kernel> {
     /// `edit_drawing_hatch`: one undo step (`Edit hatching on Sheet1 of
@@ -166,14 +179,7 @@ impl<K: Kernel> DrawingHatchesLocal<K> for Document<K> {
         let seen = self.view_at(drawing, si, evaluated, id).map_err(ApiError)?;
         // A body left whole has no cut face: its edge is picked.
         let point = seen.placed.map.view_point(at);
-        let projection = &seen.placed.projection;
-        let cut = projection
-            .cuts
-            .iter()
-            .enumerate()
-            .filter(|(_, face)| inside(face, point))
-            .find_map(|(k, _)| projection.cut_source(k).and_then(|i| seen.shown.get(i)))
-            .map(|s| (s.body, OccurrencePath(s.path.clone())));
+        let cut = cut_body_at(&seen, point).map(|s| (s.body, OccurrencePath(s.path.clone())));
         if let Some(found) = cut {
             return Ok(found);
         }

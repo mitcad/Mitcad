@@ -59,7 +59,7 @@ cli version save "$shop/bracket.mitcad" -m "The bracket" --author "$author"
 cli run "$work/block.json" --save "$loose/gear.mitcad"
 echo "ok   the designs are made"
 
-export MITCAD_TEST_WORK=$work MITCAD_TEST_SHOP=$shop MITCAD_TEST_LOOSE=$loose MITCAD_TEST_STEP_MS=100
+export MITCAD_TEST_WORK=$work MITCAD_TEST_SHOP=$shop MITCAD_TEST_LOOSE=$loose
 export MITCAD_TEST_INPUT=$here/ui-scripts/open-save-places.mitcad-ui
 ui_start_display
 ui_start_app --ui=qt --no-mcp --no-native-dialogs

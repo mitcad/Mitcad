@@ -1,0 +1,8 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT. Modal and buckling studies in the Simulate workspace (mitcad#3276, tools/ui-simulate-modal-test.sh, app.ui-windows-simulate-modal): a 100 x 20 x 10 block (Box1, F1) and a material with the elastic values and the density an analysis needs."},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": {"type": "origin", "plane": "xy"},
+    "corner": [0, 0], "length": 100, "width": 20, "height": 10, "operation": "new_body"}},
+  {"cmd": "create_material", "id": "shop_steel", "name": "Shop steel", "density": 7.85, "class": "metal",
+    "properties": {"youngs_modulus": 210000, "poissons_ratio": 0.3, "yield_strength": 235}},
+  {"expect": {"bodies": 1}}
+]

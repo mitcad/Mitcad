@@ -64,6 +64,9 @@ const LAYOUTS: &[(&str, &[&str])] = &[
     // The images' reactors and raster variables (mitcad#5219).
     ("IMAGEDEF_REACTOR", &["AcDbRasterImageDefReactor"]),
     ("RASTERVARIABLES", &["AcDbRasterVariables"]),
+    // A block's draw order and the named page setups (mitcad#6406).
+    ("SORTENTSTABLE", &["AcDbSortentsTable"]),
+    ("PLOTSETTINGS", &["AcDbPlotSettings"]),
 ];
 
 /// The classes of kinds an object may be kept of, as real files' CLASSES

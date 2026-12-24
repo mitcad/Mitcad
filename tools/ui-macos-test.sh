@@ -56,8 +56,8 @@ fi
 
 # This fixture measures the solid's rendered colours against its background.
 # Keep layout-grid lines out of that image comparison.
-mkdir -p "$MITCAD_SETTINGS_DIR/nocodo.fi"
-printf '[view]\ngrid=false\n' > "$MITCAD_SETTINGS_DIR/nocodo.fi/Mitcad.ini"
+mkdir -p "$MITCAD_SETTINGS_DIR/mitcad.org"
+printf '[view]\ngrid=false\n' > "$MITCAD_SETTINGS_DIR/mitcad.org/Mitcad.ini"
 
 echo '--- Demo block'
 ui_run_app demo --ui=qt --demo --screenshot "$UI_OUT/demo.png"
@@ -139,9 +139,9 @@ if [ ! -x "$worker" ]; then
   ui_fail "View > Rendered: no render worker $worker next to the app"
 else
   # main.cpp sets the macOS organization domain and forces QSettings'
-  # IniFormat for these private settings, so the path is nocodo.fi/Mitcad.ini.
-  mkdir -p "$MITCAD_SETTINGS_DIR/nocodo.fi"
-  printf '\n[render]\ndevice=cpu\n' >> "$MITCAD_SETTINGS_DIR/nocodo.fi/Mitcad.ini"
+  # IniFormat for these private settings, so the path is mitcad.org/Mitcad.ini.
+  mkdir -p "$MITCAD_SETTINGS_DIR/mitcad.org"
+  printf '\n[render]\ndevice=cpu\n' >> "$MITCAD_SETTINGS_DIR/mitcad.org/Mitcad.ini"
   rm -f "$UI_OUT/rendered.png"
   script=$UI_OUT/render.script
   cat > "$script" << 'EOF'

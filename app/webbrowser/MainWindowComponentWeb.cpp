@@ -13,9 +13,11 @@
 #include "../MainWindow.hpp"
 
 #include <algorithm>
+#include <atomic>
 #include <exception>
 #include <functional>
 #include <limits>
+#include <memory>
 #include <optional>
 #include <utility>
 
@@ -36,6 +38,7 @@
 #include <QProgressDialog>
 #include <QScopeGuard>
 #include <QStandardPaths>
+#include <QThread>
 #include <QTimer>
 #include <QtLogging>
 
@@ -46,6 +49,7 @@
 #include "../browser/BrowserController.hpp"
 #include "../files/FileFormats.hpp"
 #include "../files/LibraryDialogs.hpp"
+#include "../framework/BackgroundCheck.hpp"
 #include "../framework/CommandRegistry.hpp"
 #include "../framework/Dialogs.hpp"
 #include "../framework/FitToScreen.hpp"
@@ -85,29 +89,102 @@ LoadedModule& loadedModule() {
   return loaded;
 }
 
-// This run's replacement of the component in use (mitcad#2842): the
-// background check's (updateBrowserComponent) or the one Tutorials starts
-// for a component too old to show tutorials (replaceTutorialBrowserComponent),
-// never both at once. The module loaded stays in use until MitCad starts
-// again; `installed` is the version installed beside it, used from then.
+// This run's download of a component, one at a time in the process: the
+// first one (downloadBrowserComponent), or the replacement of the component
+// in use (mitcad#2842), the background check's (updateBrowserComponent) or
+// the one Tutorials starts for a component too old to show tutorials
+// (replaceTutorialBrowserComponent). The module loaded stays in use until
+// MitCad starts again; `installed` is the version installed beside it, used
+// from then.
 struct ComponentReplacement {
   QPointer<QObject> download; // the check or download under way
+  // Its package is verified and unpacked on the thread pool (mitcad#6292),
+  // which goes on when the window that asked for it is closed.
+  bool installing = false;
   QString installed;
+  bool busy() const { return installing || !download.isNull(); }
 };
 ComponentReplacement& componentReplacement() {
   static ComponentReplacement replacement;
   return replacement;
 }
 
+// For the UI tests (mitcad#6292), in a test build only
+// (MITCAD_UPDATE_TEST_HOOKS): an installation waits on its thread while
+// MITCAD_TEST_BROWSER_INSTALL_HOLD is set, two minutes at the most, so that
+// a test works in MitCad while it lasts and then lets it go on.
+void holdInstallationForTest(const std::function<bool()>& stopped) {
+  const char* const hold = "MITCAD_TEST_BROWSER_INSTALL_HOLD";
+  if (!updateTestHooksBuiltIn() || qEnvironmentVariableIsEmpty(hold)) {
+    return;
+  }
+  qInfo().noquote() << QStringLiteral("Component from Web: the installation is held for the test");
+  for (int waited = 0; waited < 120000 && !stopped() && !qEnvironmentVariableIsEmpty(hold); waited += 50) {
+    QThread::msleep(50);
+  }
+}
+
+// What an installation came to: the component now in use from the
+// components' folder, or nothing with the reason.
+struct BrowserInstall {
+  std::optional<BrowserComponentInfo> component;
+  QString error;
+};
+
+// The downloaded package `zip` of `offer` verified, unpacked and made the
+// one in use in the components' folder, on the thread pool (mitcad#6292:
+// hundreds of megabytes, which held the UI thread for 19 s); the package's
+// file is removed after. `loaded` is the version this run uses, when the
+// new one replaces it: it stays, and the older ones are removed. `done` runs
+// on the UI thread, also when the window that asked is gone. A quit stops
+// the installation at its next file (nothing of it stays; the next run
+// downloads it again), rather than keeping the process until it is over.
+void installDownloadedPackage(const QByteArray& manifest, const UpdateSource& source, const BrowserOffer& offer,
+                              const QString& zip, const QString& loaded,
+                              const std::function<void(const BrowserInstall&)>& done) {
+  QCoreApplication* app = QCoreApplication::instance();
+  const auto quits = std::make_shared<std::atomic<bool>>(false);
+  const QMetaObject::Connection quitting =
+      QObject::connect(app, &QCoreApplication::aboutToQuit, app, [quits] { quits->store(true); });
+  componentReplacement().installing = true;
+  runBackgroundCheck(
+      app, QStringLiteral("web browser component installation"),
+      [manifest, keys = source.keys, platform = source.platform, offer, zip, loaded, quits,
+       root = browserComponentsRoot()] {
+        const std::function<bool()> stopped = [quits] { return quits->load(); };
+        holdInstallationForTest(stopped);
+        BrowserInstall install;
+        const bool installed = installBrowserPackage(manifest, keys, platform, kComponentBrowserAbi, offer, zip, root,
+                                                     &install.error, stopped);
+        QFile::remove(zip);
+        if (installed) {
+          install.component = installedBrowserComponent(root, &install.error);
+          if (!loaded.isEmpty()) {
+            removeOldBrowserComponents(root, loaded);
+          }
+        }
+        return install;
+      },
+      [quitting, version = offer.version, loaded, done](const BrowserInstall& install) {
+        QObject::disconnect(quitting);
+        componentReplacement().installing = false;
+        if (install.component && !loaded.isEmpty()) {
+          componentReplacement().installed = version;
+        }
+        done(install);
+      });
+}
+
 // The package of `offer` downloaded with a progress dialog over `window`
-// (its Cancel stops it), verified against `manifest` with the release key,
-// unpacked and made the one in use in the components' folder (from the
-// next start when a module is loaded already): `done` gets the installed
-// component, or nothing with the reason (empty when the user cancelled). A
-// failed download is told by `download`'s failed(), which the caller
-// handles. `download` is deleted once it is over.
+// (its Cancel stops it), then installed (installDownloadedPackage, `loaded`
+// its): the dialog stays until that is over, busy and without Cancel.
+// `done` gets the installed component, or nothing with the reason (empty
+// when the user cancelled), unless `window` is gone. A failed download is
+// told by `download`'s failed(), which the caller handles. `download` is
+// deleted once it is over.
 void downloadBrowserPackage(QWidget* window, BrowserComponentDownload* download, const QByteArray& manifest,
-                            const UpdateSource& source, const BrowserOffer& offer, const QString& title,
+                            const UpdateSource& source, const BrowserOffer& offer, const QString& loaded,
+                            const QString& title,
                             const std::function<void(const std::optional<BrowserComponentInfo>&, const QString&)>& done) {
   const QString root = browserComponentsRoot();
   QDir().mkpath(root);
@@ -115,8 +192,12 @@ void downloadBrowserPackage(QWidget* window, BrowserComponentDownload* download,
   auto* progress =
       new QProgressDialog(QCoreApplication::translate("MainWindow", "Downloading the web browser component…"),
                           QCoreApplication::translate("MainWindow", "Cancel"), 0, 1000, window);
+  progress->setObjectName(QStringLiteral("browserComponentProgress"));
   progress->setWindowTitle(title);
   progress->setMinimumDuration(0);
+  // The whole package received is not the end (mitcad#6292).
+  progress->setAutoClose(false);
+  progress->setAutoReset(false);
   prepareProgressDialog(progress);
   progress->setValue(0);
   QObject::connect(progress, &QProgressDialog::canceled, download, [download, progress, done] {
@@ -133,21 +214,31 @@ void downloadBrowserPackage(QWidget* window, BrowserComponentDownload* download,
     }
   });
   QObject::connect(download, &BrowserComponentDownload::downloaded, window,
-                   [download, progress, manifest, source, offer, root, done](const QString& path) {
-    progress->deleteLater();
-    download->deleteLater();
-    QString installError;
-    const bool installed = installBrowserPackage(manifest, source.keys, source.platform, kComponentBrowserAbi, offer,
-                                                 path, root, &installError);
-    QFile::remove(path);
-    if (!installed) {
-      qWarning().noquote() << QStringLiteral("Component from Web: %1").arg(installError);
-      done(std::nullopt, installError);
-      return;
-    }
-    QString problem;
-    const std::optional<BrowserComponentInfo> component = installedBrowserComponent(root, &problem);
-    done(component, component ? QString() : problem);
+                   [window, download, progress, manifest, source, offer, loaded, done](const QString& path) {
+    // Closing the dialog now only hides it: the package is here.
+    QObject::disconnect(progress, &QProgressDialog::canceled, download, nullptr);
+    progress->setCancelButton(nullptr);
+    progress->setLabelText(QCoreApplication::translate("MainWindow", "Installing the web browser component…"));
+    progress->setRange(0, 0);
+    // The download object stays until the end: while it is there, no other
+    // download starts.
+    installDownloadedPackage(manifest, source, offer, path, loaded,
+                             [window = QPointer<QWidget>(window), download = QPointer<QObject>(download),
+                              progress = QPointer<QProgressDialog>(progress), done](const BrowserInstall& install) {
+      if (progress) {
+        progress->hide();
+        progress->deleteLater();
+      }
+      if (download) {
+        download->deleteLater();
+      }
+      if (!install.component) {
+        qWarning().noquote() << QStringLiteral("Component from Web: %1").arg(install.error);
+      }
+      if (window) {
+        done(install.component, install.component ? QString() : install.error);
+      }
+    });
   });
   download->download(offer.url, zip, offer.size);
 }
@@ -200,6 +291,11 @@ CreateComponentBrowserFunction loadBrowserModule(const BrowserComponentInfo& com
   const auto guards = reinterpret_cast<tutorialrules::TutorialPageGuardsFunction>(
       library->resolve(tutorialrules::kTutorialPageGuardsSymbol));
   loaded.tutorialGuards = guards != nullptr ? guards() : 0;
+  // For the UI tests (mitcad#6292), in a test build only: the module taken
+  // as one that keeps these rules, such as one too old for tutorials.
+  if (updateTestHooksBuiltIn() && qEnvironmentVariableIsSet("MITCAD_TEST_TUTORIAL_RULES")) {
+    loaded.tutorialGuards = qEnvironmentVariableIntValue("MITCAD_TEST_TUTORIAL_RULES");
+  }
   // Not part of the interface either (mitcad#2679): a module without it
   // shows only the tutorials of MitCad's own source.
   loaded.tutorialIsolation = reinterpret_cast<tutorialrules::TutorialPageIsolationFunction>(
@@ -514,7 +610,14 @@ void MainWindow::downloadBrowserComponent(const QString& why, const QString& tit
     sheetInformation(this, title, tr("No web browser component is published for this kind of computer."));
     return;
   }
-  auto* download = new BrowserComponentDownload(this);
+  if (componentReplacement().busy()) {
+    // Another window's: both would write the same files (mitcad#6292).
+    sheetInformation(this, title,
+                     tr("MitCad is downloading the web browser component already. Try again in a moment."));
+    return;
+  }
+  auto* download = new BrowserComponentDownload(source.testCertificates, this);
+  componentReplacement().download = download;
   m_browserDownload = download;
   connect(download, &BrowserComponentDownload::failed, this, [this, download, title](const QString& message) {
     download->deleteLater();
@@ -556,7 +659,7 @@ void MainWindow::downloadBrowserComponent(const QString& why, const QString& tit
       download->deleteLater();
       return;
     }
-    downloadBrowserPackage(this, download, manifest, source, offer, title,
+    downloadBrowserPackage(this, download, manifest, source, offer, QString(), title,
                            [this, title, then](const std::optional<BrowserComponentInfo>& component,
                                                const QString& problem) {
       if (component) {
@@ -590,7 +693,7 @@ void MainWindow::replaceTutorialBrowserComponent(const BrowserComponentInfo& com
                         "web browser component again."));
     return;
   }
-  if (!replacement.download.isNull() || !m_browserDownload.isNull()) {
+  if (replacement.busy() || !m_browserDownload.isNull()) {
     sheetInformation(this, title,
                      lead + QLatin1Char(' ') +
                          tr("MitCad is checking for a newer one already. Open the tutorial again in a moment."));
@@ -608,7 +711,7 @@ void MainWindow::replaceTutorialBrowserComponent(const BrowserComponentInfo& com
   }
   qInfo().noquote() << QStringLiteral("Tutorials: the web browser component %1 is too old; checking for a newer one")
                            .arg(component.version);
-  auto* download = new BrowserComponentDownload(this);
+  auto* download = new BrowserComponentDownload(source.testCertificates, this);
   replacement.download = download;
   m_browserDownload = download;
   const QString installedVersion = component.version;
@@ -648,7 +751,7 @@ void MainWindow::replaceTutorialBrowserComponent(const BrowserComponentInfo& com
       download->deleteLater();
       return;
     }
-    downloadBrowserPackage(this, download, manifest, source, offer, title,
+    downloadBrowserPackage(this, download, manifest, source, offer, installedVersion, title,
                            [this, title, lead, installedVersion](const std::optional<BrowserComponentInfo>& installed,
                                                                  const QString& problem) {
       if (!installed) {
@@ -657,9 +760,7 @@ void MainWindow::replaceTutorialBrowserComponent(const BrowserComponentInfo& com
         }
         return;
       }
-      componentReplacement().installed = installed->version;
       // The one loaded stays until MitCad starts again.
-      removeOldBrowserComponents(browserComponentsRoot(), installedVersion);
       qInfo().noquote() << QStringLiteral("Tutorials: the web browser component %1 replaces %2 from the next start")
                                .arg(installed->version, installedVersion);
       offerRestartForBrowserComponent(title);
@@ -682,7 +783,7 @@ void MainWindow::updateBrowserComponent(const BrowserComponentInfo& component) {
   // Tutorials started (mitcad#2842), nor after one was installed.
   static bool checked = false;
   ComponentReplacement& replacement = componentReplacement();
-  if (checked || !replacement.download.isNull() || !replacement.installed.isEmpty()) {
+  if (checked || replacement.busy() || !replacement.installed.isEmpty()) {
     return;
   }
   checked = true;
@@ -690,7 +791,7 @@ void MainWindow::updateBrowserComponent(const BrowserComponentInfo& component) {
   if (source.platform.isEmpty() || source.keys.isEmpty()) {
     return;
   }
-  auto* download = new BrowserComponentDownload(this);
+  auto* download = new BrowserComponentDownload(source.testCertificates, this);
   replacement.download = download;
   connect(download, &BrowserComponentDownload::failed, download, &QObject::deleteLater);
   const QString installedVersion = component.version;
@@ -709,26 +810,50 @@ void MainWindow::updateBrowserComponent(const BrowserComponentInfo& component) {
     const QString root = browserComponentsRoot();
     const QString zip = QDir(root).filePath(offer.version + QStringLiteral(".download.zip"));
     connect(download, &BrowserComponentDownload::downloaded, this,
-            [this, download, manifest, source, offer, root, installedVersion](const QString& path) {
-      download->deleteLater();
-      QString installError;
-      const bool installed = installBrowserPackage(manifest, source.keys, source.platform, kComponentBrowserAbi, offer,
-                                                   path, root, &installError);
-      QFile::remove(path);
-      if (!installed) {
-        qWarning().noquote() << QStringLiteral("Component from Web: the update of the web browser component failed: %1")
-                                    .arg(installError);
-        return;
-      }
-      componentReplacement().installed = offer.version;
-      removeOldBrowserComponents(root, installedVersion);
-      showStatus(tr("The web browser component was updated; MitCad uses it from its next start."),
-                 NoticeLevel::Information);
+            [this, download, manifest, source, offer, installedVersion](const QString& path) {
+      // On the thread pool: the user works on meanwhile, in the Move/Copy
+      // of the part just inserted (mitcad#6292).
+      installDownloadedPackage(manifest, source, offer, path, installedVersion,
+                               [window = QPointer<MainWindow>(this),
+                                download = QPointer<QObject>(download)](const BrowserInstall& install) {
+        if (download) {
+          download->deleteLater();
+        }
+        if (!install.component) {
+          qWarning().noquote()
+              << QStringLiteral("Component from Web: the update of the web browser component failed: %1")
+                     .arg(install.error);
+          return;
+        }
+        if (window) {
+          window->showStatus(tr("The web browser component was updated; MitCad uses it from its next start."),
+                             NoticeLevel::Information);
+        }
+      });
     });
     download->download(offer.url, zip, offer.size);
   });
   download->fetchManifest(source.manifestUrl);
 }
+
+namespace {
+
+// Whether an occurrence is grounded, by its uid at any level of the
+// `components` query's answer.
+bool webOccurrenceGrounded(const QJsonArray& level, const QString& uid) {
+  for (const QJsonValue& value : level) {
+    const QJsonObject placed = value.toObject();
+    if (placed.value(QStringLiteral("uid")).toString() == uid) {
+      return placed.value(QStringLiteral("grounded")).toBool();
+    }
+    if (webOccurrenceGrounded(placed.value(QStringLiteral("children")).toArray(), uid)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+} // namespace
 
 bool MainWindow::insertWebDownload(const QString& path, QString* error) {
   const QString file = QFileInfo(path).fileName();
@@ -744,10 +869,14 @@ bool MainWindow::insertWebDownload(const QString& path, QString* error) {
   const auto moveAfter = qScopeGuard([this] {
     m_webImporting = false;
     if (m_webMovePending) {
-      QTimer::singleShot(0, this, [this] { startWebDownloadMove(); });
+      afterEventWhenReadable(*this, this, [this] { startWebDownloadMove(); });
     }
   });
   leaveStartPage();
+  // An earlier download that was the base and gets no Move (Move starts on
+  // the last one brought in): grounded where it came in, before this one
+  // (mitcad#5831).
+  groundWebBase();
   const QString name = webComponentName(file);
   const QString partNumber = webPartNumber(name);
   const QString absolute = QFileInfo(path).absoluteFilePath();
@@ -848,6 +977,21 @@ bool MainWindow::insertWebDownload(const QString& path, QString* error) {
   m_webMoveDepth = depth;
   m_webMoveLabel = tr("Insert %1").arg(file);
   m_webMovePending = true;
+  // Its component's first occurrence (mitcad#5831): grounded as the base
+  // once Move has placed it (groundWebBase), so that the placement still
+  // joins the insert's step. Not one placed by Mount Component's joint.
+  if (made.value(QStringLiteral("first")).toBool() && !m_webMountNext && !occurrence.isEmpty()) {
+    // The preference Ground first component has grounded it already when it
+    // is on (mitcad#6175): freed for Move then (freeWebBase).
+    const bool grounded = webOccurrenceGrounded(queryObject({{QStringLiteral("query"), QStringLiteral("components")}})
+                                                    .value(QStringLiteral("occurrences"))
+                                                    .toArray(),
+                                                occurrence);
+    m_webBase = WebBase{occurrence, m_webMoveLabel, depth, designId(), grounded};
+    qInfo().noquote() << QStringLiteral("Component from Web: %1 is the first occurrence; %2")
+                             .arg(shownName, grounded ? QStringLiteral("grounded by the preference")
+                                                      : QStringLiteral("grounded once placed"));
+  }
   return true;
 }
 
@@ -869,21 +1013,98 @@ QJsonArray webOccurrenceTransform(const QJsonArray& level, const QString& uid) {
   return {};
 }
 
-// Whether an occurrence is grounded, by its uid at any level.
-bool webOccurrenceGrounded(const QJsonArray& level, const QString& uid) {
+// An occurrence's Browser name (Base:1), by its uid at any level; empty when
+// it is not there.
+QString webOccurrenceName(const QJsonArray& level, const QString& uid) {
   for (const QJsonValue& value : level) {
     const QJsonObject placed = value.toObject();
     if (placed.value(QStringLiteral("uid")).toString() == uid) {
-      return placed.value(QStringLiteral("grounded")).toBool();
+      return placed.value(QStringLiteral("name")).toString();
     }
-    if (webOccurrenceGrounded(placed.value(QStringLiteral("children")).toArray(), uid)) {
-      return true;
+    const QString inside = webOccurrenceName(placed.value(QStringLiteral("children")).toArray(), uid);
+    if (!inside.isEmpty()) {
+      return inside;
     }
   }
-  return false;
+  return {};
 }
 
 } // namespace
+
+void MainWindow::groundWebBase() {
+  if (!m_webBase) {
+    return;
+  }
+  const WebBase base = *std::exchange(m_webBase, std::nullopt);
+  if (base.design != designId()) {
+    qInfo().noquote() << QStringLiteral("Component from Web: %1 not grounded as the base: the design changed")
+                             .arg(base.occurrence);
+    return;
+  }
+  QJsonArray occurrences;
+  try {
+    occurrences =
+        queryObject({{QStringLiteral("query"), QStringLiteral("components")}}).value(QStringLiteral("occurrences")).toArray();
+  } catch (const std::exception& e) {
+    qWarning().noquote() << QStringLiteral("Component from Web: the base not grounded: %1").arg(errorText(e));
+    return;
+  }
+  // Taken back meanwhile (an undo), or grounded or freed by hand since:
+  // nothing to do.
+  const QString name = webOccurrenceName(occurrences, base.occurrence);
+  const bool grounded = webOccurrenceGrounded(occurrences, base.occurrence);
+  if (name.isEmpty() || grounded != base.grounded) {
+    qInfo().noquote() << QStringLiteral("Component from Web: %1 not grounded as the base: no longer in the design, or "
+                                        "grounded or freed by hand")
+                             .arg(base.occurrence);
+    return;
+  }
+  // Grounded by the preference with its insert, and not freed for a Move
+  // (mitcad#6175): only said.
+  if (grounded) {
+    showGroundedBase({{QStringLiteral("occurrence"), base.occurrence}, {QStringLiteral("name"), name}});
+    return;
+  }
+  const int depth = undoDepth();
+  if (!runModelCommand(cmd("ground_occurrence", {{QStringLiteral("occurrence"), base.occurrence},
+                                                 {QStringLiteral("grounded"), true}}))) {
+    qInfo().noquote() << QStringLiteral("Component from Web: %1 not grounded as the base: %2")
+                             .arg(base.occurrence, m_lastError);
+    return;
+  }
+  // One undo step with the insert (and the placement folded into it) while
+  // that is the step right before; a Move kept in the timeline stays a step
+  // of its own, and so does the grounding then.
+  if (base.insertDepth >= 0 && depth == base.insertDepth + 1 && undoDepth() > depth) {
+    runModelCommand(cmd("merge_undo", {{QStringLiteral("depth"), base.insertDepth},
+                                       {QStringLiteral("label"), base.label}}));
+  }
+  showGroundedBase({{QStringLiteral("occurrence"), base.occurrence}, {QStringLiteral("name"), name}});
+}
+
+void MainWindow::freeWebBase() {
+  if (!m_webBase || !m_webBase->grounded || m_webBase->occurrence != m_webMoveOccurrence ||
+      m_webBase->design != designId()) {
+    return;
+  }
+  // Only while the insert is the step right before, which takes this in;
+  // otherwise it stays grounded and its Move stays in the timeline.
+  const int depth = undoDepth();
+  if (m_webBase->insertDepth < 0 || depth != m_webBase->insertDepth + 1) {
+    return;
+  }
+  if (!runModelCommand(cmd("ground_occurrence", {{QStringLiteral("occurrence"), m_webBase->occurrence},
+                                                 {QStringLiteral("grounded"), false}}))) {
+    qInfo().noquote() << QStringLiteral("Component from Web: %1 not freed for Move: %2")
+                             .arg(m_webBase->occurrence, m_lastError);
+    return;
+  }
+  if (undoDepth() > depth) {
+    runModelCommand(cmd("merge_undo", {{QStringLiteral("depth"), m_webBase->insertDepth},
+                                       {QStringLiteral("label"), m_webBase->label}}));
+  }
+  m_webBase->grounded = false;
+}
 
 QStringList MainWindow::webTimelineFeatures() const {
   QStringList uids;
@@ -999,10 +1220,12 @@ void MainWindow::startWebDownloadMove() {
     // Taken back meanwhile (an undo before the inspection closed).
     qInfo().noquote() << QStringLiteral("Component from Web: Move did not start for %1: it is no longer in the design")
                              .arg(m_webMoveName);
+    m_webBase.reset();
     return;
   }
   if (m_mode != Mode::Idle) {
     qInfo().noquote() << QStringLiteral("Component from Web: Move did not start for %1").arg(m_webMoveName);
+    groundWebBase(); // where it came in (mitcad#5831)
     return;
   }
   QWidget* top = window();
@@ -1016,6 +1239,7 @@ void MainWindow::startWebDownloadMove() {
   if (m_webMountNext) {
     m_webMountNext = false;
     m_webMoveNote.clear();
+    m_webBase.reset(); // placed by the mount's joint (mitcad#5831)
     qInfo().noquote() << QStringLiteral("Component from Web: Mount Component on %1").arg(m_webMoveName);
     arriveForMount(m_webMoveComponent, m_webMoveOccurrence, item.occurrence);
     startCommand(QStringLiteral("build.mount"), {item}, nullptr);
@@ -1024,6 +1248,9 @@ void MainWindow::startWebDownloadMove() {
     }
     return;
   }
+  // A base the preference grounded is free while Move places it, as it is
+  // without the preference (mitcad#6175).
+  freeWebBase();
   // OK keeps where it was moved as the occurrence's own placement, joined
   // to the insert's undo step, as Paste does (mitcad#5477); Cancel leaves
   // it where the insert put it.
@@ -1038,9 +1265,13 @@ void MainWindow::startWebDownloadMove() {
     if (committed) {
       placeWebDownload(placement);
     }
+    // The first occurrence grounded as the base where Move left it, or
+    // where it came in after Cancel (mitcad#5831).
+    groundWebBase();
   });
   if (m_mode != Mode::Command) {
     qInfo().noquote() << QStringLiteral("Component from Web: Move did not start for %1").arg(m_webMoveName);
+    groundWebBase();
   } else if (!m_webMoveNote.isEmpty()) {
     // The parents the insert showed (mitcad#1995) and the isolation it
     // joined (mitcad#4050): said with Move's start,

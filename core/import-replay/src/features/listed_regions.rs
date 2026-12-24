@@ -28,7 +28,13 @@
 //!   material before it; no region it does not list is emptied, unless
 //!   something after it may have emptied it.
 //!
-//! A later addition does not excuse a region: new material in a region it
+//! A later addition that takes regions of the same sketch as its file lists
+//! them (`_profile_listed`) accounts for the new material in those, where
+//! this one's list reads by its edges too (mitcad#2930: two bosses of one
+//! sketch, 8 mm and 4 mm high, each listing its own outline; the first was
+//! given both).
+//!
+//! Any other later addition does not excuse a region: new material in a region it
 //! does not list, or a listed one the stored bodies keep, may be that
 //! later item's or a stale list's, which the stored bodies do not tell
 //! apart; the choice by the stored bodies stays (three parts whose first
@@ -220,6 +226,8 @@ struct Seen {
     vacant: bool,
     counts: (usize, usize),
     emptied_later: bool,
+    /// An addition: a later one takes the region by its file's list.
+    filled_later: bool,
     checked: bool,
 }
 
@@ -233,6 +241,7 @@ impl Default for Seen {
             vacant: false,
             counts: (0, 0),
             emptied_later: false,
+            filled_later: false,
             checked: true,
         }
     }
@@ -262,7 +271,7 @@ fn disagreement(cut: bool, seen: &[Seen]) -> Option<String> {
             Some(format!(
                 "a region of {area:.1} mm2 it lists holds new material in the stored bodies at {hits} of its {with} points only, and nothing after it empties material there"
             ))
-        } else if !r.listed && r.new {
+        } else if !r.listed && r.new && !r.filled_later {
             Some(format!(
                 "a region of {area:.1} mm2 it does not list holds new material in the stored bodies at {hits} of its {with} points"
             ))
@@ -337,6 +346,17 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
             .iter()
             .filter(|(s, _)| *s == sketch)
             .filter_map(|(_, loops)| self.mapped_set_of(loops, sketch))
+            .flat_map(|s| s.keys)
+            .collect();
+        // Those later additions take as their file lists them, where this
+        // one's list reads by its edges too (a point or a box may stand for
+        // one piece of a region only).
+        let later_filled: Vec<String> = later
+            .filled
+            .iter()
+            .filter(|(s, _)| *s == sketch && !cut && kind == "regions")
+            .filter_map(|(_, loops)| self.mapped_set_of(loops, sketch))
+            .filter(|s| s.exact)
             .flat_map(|s| s.keys)
             .collect();
         // A later cut listing regions of another sketch: where it reached
@@ -714,6 +734,7 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                 vacant: test.vacant[k],
                 counts: test.counts[k],
                 emptied_later: emptied_later(i) || deeper[k],
+                filled_later: later_filled.contains(&key(i)),
                 checked: checked(i),
             })
             .collect();
@@ -949,6 +970,18 @@ mod tests {
         let why = disagreement(false, &[filled, other]).expect("it disagrees");
         assert!(why.contains("does not list holds new material"), "{why}");
         assert!(why.contains("at 81 of its 81 points"), "{why}");
+        // Unless that later one's own list names the region (two bosses of
+        // one sketch, mitcad#2930); a listed region stays the item's own.
+        let next = Seen {
+            filled_later: true,
+            ..other
+        };
+        assert_eq!(disagreement(false, &[filled, next]), None);
+        let missing = Seen {
+            filled_later: true,
+            ..kept
+        };
+        assert!(disagreement(false, &[filled, missing]).is_some());
     }
 
     #[test]

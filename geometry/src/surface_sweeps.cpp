@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <limits>
 #include <memory>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -43,6 +44,7 @@
 #include <TopoDS_Shell.hxx>
 #include <TopoDS_Wire.hxx>
 #include <gp_Ax3.hxx>
+#include <gp_Dir.hxx>
 #include <gp_Dir2d.hxx>
 #include <gp_Pnt.hxx>
 #include <gp_Pnt2d.hxx>
@@ -50,6 +52,7 @@
 #include <gp_Vec.hxx>
 #include <gp_Vec2d.hxx>
 
+#include "exact_pipe_sides.hpp"
 #include "history.hpp"
 #include "loft_merge.hpp"
 #include "spine.hpp"
@@ -60,6 +63,9 @@ namespace mitcad::geometry {
 namespace {
 
 constexpr double kFullTurn = 6.28318530717958647692;
+
+// How closely a surface sweep's pipe shells approximate their sides (3D).
+constexpr double kSheetTolerance = 1.0e-4;
 
 // A chain's wire and the curve each of its edges comes from.
 struct ChainWire {
@@ -394,26 +400,80 @@ bool has_role(const std::string& name, const std::string& feature, const std::ve
   return false;
 }
 
+// Whether the spine runs in no plane: neither in one plane nor along one
+// straight line (along which the pipe shell's sides are as they were).
+bool in_no_plane(const detail::Spine& spine) {
+  if (spine.plane_normal() || spine.edge_count() == 0) {
+    return false;
+  }
+  const gp_Dir first = spine.edge_tangent(0, 0.0);
+  for (int i = 0; i < spine.edge_count(); ++i) {
+    if (!spine.edge_straight(i) || !spine.edge_tangent(i, 0.0).IsParallel(first, 1.0e-9)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// (mitcad#5971) The pipe shell's sides along the straight and circular
+// pieces of `spine` (in no plane, swept in `mode`, the carried or the
+// corrected Frenet one) on their exact surfaces, as a solid sweep's
+// (exact_piece_sides: a plane, cylinder, cone or torus where the curve and
+// the piece give one, else the curve's extrusion or revolution surface;
+// each side checked against the side built, within twice the pipe's
+// tolerance, and traced with MITCAD_SWEEP_TRACE). The sheet is open: its
+// conversion is refused where a changed side or a side beside one does not
+// check valid, its area moves or its boundary moves past what the fit
+// explains, which also holds its open edges where they were; the volume
+// check exact_surfaces makes for a solid does not apply. The sides are
+// named after their curves as the pipe shell's are. Null where no side
+// changes.
+ShapePtr exact_sheet_sides(BRepOffsetAPI_MakePipeShell& pipe, const ChainWire& chain, const detail::Spine& spine,
+                           const detail::PipeMode& mode, const std::string& feature) {
+  detail::FaceNamer namer(pipe.Shape());
+  detail::NamedWire loop;
+  loop.wire = chain.wire;
+  for (const auto& [edge, curve] : chain.edges) {
+    const std::string name = face_name(feature, "side", curve);
+    namer.generated(pipe, edge, name);
+    loop.edges.emplace_back(edge, name);
+  }
+  // (The pieces of a side along the path's pieces keep one name each until
+  // SheetParts numbers them, as exact_piece_sides matches them by it.)
+  const ShapePtr built = namer.shape_with_face_names();
+  // (The pipe shell starts at the curves: at the spine's start.)
+  return detail::exact_piece_sides(*built, spine, 0.0, {loop}, mode, kSheetTolerance);
+}
+
 // The pipe shell of a chain along a spine starting at its section, in the
 // orientation's mode.
 TopoDS_Shape pipe_of(const ChainWire& chain, const TopoDS_Wire& spine, const Path& path,
                      SweepOrientation orientation, SheetParts& parts, const std::string& feature) {
   BRepOffsetAPI_MakePipeShell pipe(spine);
-  pipe.SetTolerance(1.0e-4, 1.0e-4, 1.0e-2);
+  pipe.SetTolerance(kSheetTolerance, 1.0e-4, 1.0e-2);
+  // The spine measured and the mode in which the sides along its lines and
+  // arcs are put on their exact surfaces afterwards (mitcad#5971): the
+  // carried or the corrected Frenet one, as a solid sweep's.
+  std::optional<detail::Spine> measured;
+  std::optional<detail::PipeMode> exact_mode;
   if (orientation == SweepOrientation::Parallel) {
     pipe.SetMode(gp_Ax2(gp::Origin(), gp::DZ(), gp::DX()));
   } else {
-    const detail::Spine measured(spine);
-    const detail::PipeMode mode = detail::perpendicular_mode(measured, path);
+    measured.emplace(spine);
+    const detail::PipeMode mode = detail::perpendicular_mode(*measured, path);
     if (mode.kind == detail::PipeMode::Kind::Binormal) {
       pipe.SetMode(mode.binormal);
-    } else if (const std::optional<detail::PipeMode> carried = detail::carried_mode(measured)) {
+    } else if (const std::optional<detail::PipeMode> carried = detail::carried_mode(*measured)) {
       // (mitcad#3489) Along a smooth open path in no plane that runs
       // straight at a point, the frames carried along it, as a solid
       // sweep's.
       detail::set_mode(pipe, *carried);
+      exact_mode = carried;
     } else {
       pipe.SetMode(false);
+      if (mode.kind == detail::PipeMode::Kind::CorrectedFrenet) {
+        exact_mode = mode;
+      }
     }
   }
   // Mitred from a turn of 1e-4 rad on, as the pipes' mitres (port patch 1662).
@@ -422,6 +482,16 @@ TopoDS_Shape pipe_of(const ChainWire& chain, const TopoDS_Wire& spine, const Pat
   detail::build(pipe);
   if (!pipe.IsDone()) {
     throw std::runtime_error("the curves could not be swept along the path");
+  }
+  if (exact_mode && in_no_plane(*measured)) {
+    if (const ShapePtr exact = exact_sheet_sides(pipe, chain, *measured, *exact_mode, feature)) {
+      for (int k = 0; k < exact->face_count(); ++k) {
+        for (const std::string& name : exact->face_names(k)) {
+          parts.name(exact->face(k), name);
+        }
+      }
+      return exact->occt();
+    }
   }
   parts.name(pipe, feature, chain);
   return pipe.Shape();

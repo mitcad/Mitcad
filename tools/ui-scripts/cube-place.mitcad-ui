@@ -111,13 +111,18 @@ focus-main
 key Escape
 wait-idle
 expect-cube-place top-right 0 150
+# The Escape's "Command canceled." hint faded before the cube moves again,
+# as at the start: its row narrows the free area until then, and a drag
+# during its fade lands on another inset (mitcad#5993: on the driver's
+# default tick the drag of part 7 came before the fade).
+wait-log '^Message band freed: hint Command canceled[.] \(faded\)$' 15
 
 # 6. Compact view acts only at the default place.
 mark
 click-logged '^Ribbon tab ASSEMBLY at '
 wait-log '^Ribbon tab shown: ASSEMBLY$'
 wait-idle
-command tools.preferences.display
+command tools.preferences.appearance
 focus-dialog '^(Preferences|Settings)$'
 focus-widget preferencesCompactView
 key Space
@@ -140,7 +145,7 @@ expect-cube-place top-right 0 0
 expect-cube-corner nested at-right
 screenshot '${MITCAD_TEST_WORK}/cube-place-compact-reset.png'
 mark
-command tools.preferences.display
+command tools.preferences.appearance
 focus-dialog '^(Preferences|Settings)$'
 focus-widget preferencesCompactView
 key Space

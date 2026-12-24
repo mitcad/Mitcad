@@ -4,12 +4,14 @@
 # check-all sources: app/commands/LoftEnds.cpp app/MainWindow.cpp app/framework/CommandRegistry.cpp
 # check-all sources: app/browser/TimelineHistoryList.cpp core/model/src/features/loft.rs tools/cli
 # check-all sources: tools/ui-scripts/loft-edit-inputs.mitcad-ui tools/ui-scripts/loft-edit-inputs.json
+# check-all sources: app/commands/LoftPanelExtras.cpp app/framework/Selection.cpp
 # Saved lofts edited in their panels (mitcad#4625, GitHub mitcad/Mitcad#1608)
 # through the real UI, from the timeline's strip and its History list: a
 # loft of four profiles along a Centerline of three curves, a loft whose
 # rails are chained differently and a surface loft along a Centerline open
 # in Loft and Surface Loft and keep their inputs through OK; a loft with a
-# rail of fixed geometry names it in the notice. The shared input script
+# rail of fixed geometry opens with the rail as a kept row (mitcad#4669),
+# kept through OK and then removed. The shared input script
 # tools/ui-scripts/loft-edit-inputs.mitcad-ui (also run by
 # tools/ui-windows-loft-edit-inputs-test.ps1 and
 # tools/ui-macos-loft-edit-inputs-test.sh, mitcad#4669) on a design that
@@ -40,5 +42,6 @@ wait "$UI_RUNNER" || { cat "$UI_LOG" >&2; exit 1; }
 ui_expect_log 'Edited F9' 'the loft along a three-curve centerline edited without a change'
 ui_expect_log 'Edited F11' 'the loft with rails chained differently edited without a change'
 ui_expect_log 'Edited F12' 'the surface loft along a centerline edited without a change'
-ui_expect_log 'TestDriver: done' 'the inputs kept, the fixed rail named, in the strip and the History list'
+ui_expect_log 'Edited F13' 'the loft with a fixed rail edited, the rail kept and then removed'
+ui_expect_log 'TestDriver: done' 'the inputs kept, the fixed rail kept or removed, in the strip and the History list'
 ui_finish 'UI loft edit inputs'

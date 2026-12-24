@@ -210,6 +210,13 @@ QJsonObject CommandSession::scriptState() {
   for (const Slot& slot : slotsOf(true)) {
     const InputDef& input = *slot.def;
     QJsonObject entry{{QStringLiteral("label"), input.label}, {QStringLiteral("type"), typeName(input.type)}};
+    if (input.privateFromAgents) {
+      // That it is there, as ui_dialog's read says it (mitcad#6274).
+      entry.insert(QStringLiteral("withheld"), true);
+      entry.insert(QStringLiteral("note"), QStringLiteral("Not shown to AI assistants"));
+      inputs.insert(slot.key, entry);
+      continue;
+    }
     switch (input.type) {
     case InputDef::Type::Value: {
       entry.insert(QStringLiteral("text"), m_state.text(slot.key));

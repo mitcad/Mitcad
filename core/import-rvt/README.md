@@ -19,6 +19,11 @@ IFC import of links and references) and `mitcad-import-base` (the
 progress, the default geometric tolerance), not on the `.f3d` replay.
 
 Tests: `cargo test -p mitcad-import-rvt` (ctest `core.import-rvt`): the
-unit tests in `src/`, and `tests/corpus/` (one test binary: `rvt_corpus.rs`, `rvt_rails.rs`,
-`rvt_mullion_trims.rs`), which read `MITCAD_RVT_CORPUS` and skip
-without it.
+unit tests in `src/`, and `tests/corpus/` (one test binary), which reads
+`MITCAD_RVT_CORPUS` and skips without it. Its tests are in `main.rs`, one
+per project: each reads its project once and runs every check of it
+(`project.rs`, mitcad#6058), also after one has failed, and prints each
+one's time. The checks are the functions of `rvt_corpus.rs`,
+`rvt_rails.rs` and `rvt_mullion_trims.rs`; a new check of a project goes
+into the project's list in `main.rs`, not into a `#[test]` of its own,
+which would read the project again.

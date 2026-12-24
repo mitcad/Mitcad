@@ -14,6 +14,7 @@ use crate::geometry::{
 };
 use crate::parts::PartInfo;
 use crate::prelude::*;
+use crate::wood::Members;
 use mitcad_model::Document;
 use mitcad_model::ids::{ComponentUid, OccurrenceUid};
 use mitcad_model::kernel::{BoundingBox, Kernel};
@@ -150,9 +151,10 @@ pub trait JunctionCutsBuild<K: Kernel> {
     /// passes through, and how many it has (mitcad#521): the shaft from
     /// `from` to `to` along the unit `axis` from `entry` (in the BUILD
     /// host), its points every half millimetre (from half a millimetre in)
-    /// in a member's material.
+    /// in a member's material. The members are looked up in `known`.
     fn shaft_members(
         &self,
+        known: &Members<'_, K>,
         junction: &str,
         entry: V3,
         axis: V3,
@@ -164,6 +166,7 @@ pub trait JunctionCutsBuild<K: Kernel> {
 impl<K: Kernel> JunctionCutsBuild<K> for Document<K> {
     fn shaft_members(
         &self,
+        known: &Members<'_, K>,
         junction: &str,
         entry: V3,
         axis: V3,
@@ -179,7 +182,7 @@ impl<K: Kernel> JunctionCutsBuild<K> for Document<K> {
         let met = members
             .iter()
             .filter(|c| {
-                let Some(m) = self.member(**c) else {
+                let Some(m) = known.get(**c) else {
                     return false;
                 };
                 let length = m

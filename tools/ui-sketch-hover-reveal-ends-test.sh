@@ -23,7 +23,7 @@ cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
 work=$(mktemp -d "$root/build/ui-sketch-hover-reveal-ends.XXXXXX")
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
-export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=100
+export MITCAD_TEST_WORK=$work
 # A rest of 1.5 s and a linger of 5 s, as in ui-sketch-hover-reveal-test.sh.
 export MITCAD_TEST_REVEAL_MS=1500 MITCAD_TEST_REVEAL_LINGER_MS=5000
 export MITCAD_TEST_INPUT=$here/ui-scripts/sketch-hover-reveal-ends.mitcad-ui

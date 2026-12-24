@@ -438,7 +438,7 @@ if (Test-Path $coloredPath) {
 $null = Check-Shot 'component-restored'
 
 Write-Host '--- The orientation cube''s projection (mitcad#766, mitcad#774)'
-# Each choice of Preferences > Display > Orientation cube, read from settings
+# Each choice of Preferences > 3D View > Orientation cube, read from settings
 # of the run's own: the front view orthographic, then perspective; a click
 # on the cube's top face from the isometric view in the perspective view,
 # then in the orthographic one. The Perspective cube in the Floating
@@ -601,12 +601,12 @@ if ($null -ne $followIsoPersp -and $null -ne $perspIso) {
   }
 }
 
-# The preference saved: Preferences > Display, Orientation cube two entries
+# The preference saved: Preferences > 3D View, Orientation cube two entries
 # down from Follow the View, OK.
 $preferenceSettings = Cube-Settings 'cube-preference'
 $preferenceScript = Join-Path $Out 'cube-preference.script'
 @'
-command tools.preferences.display
+command tools.preferences.view3d
 focus-dialog '^Preferences$'
 focus-widget preferencesCubeProjection
 key Down Down
@@ -963,7 +963,7 @@ wait-idle
 dblclick-logged '^Timeline Sketch2 at '
 wait-log 'Editing sketch F4 \(Sketch2\)'
 mark
-click-logged 'Palette paletteHideAbove at'
+click-logged 'Palette paletteShowAbove at'
 wait-log 'Hide Above Sketch on'
 wait-log 'Section caps: 1 face\(s\)' 30
 $(Section-Shot 'opened')

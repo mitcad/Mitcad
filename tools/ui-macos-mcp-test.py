@@ -271,7 +271,7 @@ def _run_locked(app, cli, out, ui, gui_options):
         gitconfig = work / "gitconfig"
         gitconfig.write_text("", encoding="utf-8")
         env["GIT_CONFIG_GLOBAL"] = str(gitconfig)
-        settings = work / "settings" / "nocodo.fi"
+        settings = work / "settings" / "mitcad.org"
         settings.mkdir(parents=True)
         # This workflow replaces a dirty document and rejects its old handle.
         # Multi-document tests separately check the default new-window policy.
@@ -350,6 +350,9 @@ def _run_locked(app, cli, out, ui, gui_options):
                     sock.sendall(json.dumps(message).encode("utf-8") + b"\n")
                     check(socket_json(reader) == {"authenticated": False}, "Unauthenticated connection was accepted")
 
+            # The CLI gives an instance 500 ms to answer: less than a frame at
+            # the start takes where OpenGL is Apple's software renderer.
+            wait_for(lambda: len(public_instances(cli, env)) == 1, "the GUI's discovery", gui)
             listed = public_instances(cli, env)
             check(len(listed) == 1 and listed[0]["instance"] == endpoint["instance"], "CLI did not discover the GUI")
             check(endpoint["token"] not in json.dumps(listed), "Public discovery exposed authentication material")

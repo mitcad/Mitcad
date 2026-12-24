@@ -32,7 +32,6 @@ trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
   { cat "$work/cli.log"; echo "FAIL: mitcad-cli: the design"; exit 1; }
 # The script with the inserted design's path.
 sed "s|@PART@|$work/part.mitcad|" "$here/ui-scripts/hidden-parent-insert.mitcad-ui" > "$work/hidden-parent-insert.mitcad-ui"
-export MITCAD_TEST_STEP_MS=100
 export MITCAD_TEST_INPUT=$work/hidden-parent-insert.mitcad-ui
 export MITCAD_TEST_WORK=$work
 ui_start_display

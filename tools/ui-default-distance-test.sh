@@ -147,7 +147,7 @@ here=$(cd "$(dirname "$0")" && pwd)
   > "$WORK/cli-start-offset.log" 2>&1 || { cat "$WORK/cli-start-offset.log"; exit 1; }
 for layout in floating docked; do
   echo "=== Extrude's start Offset, $layout"
-  MITCAD_TEST_INPUT=$here/ui-scripts/extrude-start-default.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+  MITCAD_TEST_INPUT=$here/ui-scripts/extrude-start-default.mitcad-ui \
     ui_start_app --ui=qt --no-mcp --chrome="$layout" --open "$WORK/start-offset.mitcad"
   for _ in $(seq 1 1500); do
     kill -0 "$UI_RUNNER" 2>/dev/null || break

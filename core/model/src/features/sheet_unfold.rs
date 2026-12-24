@@ -20,6 +20,12 @@ pub struct SheetUnfoldDef<P = ParamId> {
     pub body: BodyUid,
     /// The panel held fixed while the selected bends are developed.
     pub stationary: PanelId,
+    /// With `bends` arcs of a Contour Roll, the point of the roll's blank
+    /// (chart coordinates, mm) where the fixed face was picked: the region
+    /// of the roll it lies in stays in place (mitcad#6200). None: the
+    /// roll's start stays. Of no effect on other sheets.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stationary_at: Option<[f64; 2]>,
     /// The bends to open; unselected bends keep their folded shape. Empty:
     /// the curved panel `stationary` is laid flat (mitcad#3393).
     pub bends: Vec<BendId>,
@@ -47,6 +53,7 @@ impl<P> SheetUnfoldDef<P> {
         SheetUnfoldDef {
             body: copy,
             stationary: copy,
+            stationary_at: copy,
             bends: clone,
             marker: phantom,
         }

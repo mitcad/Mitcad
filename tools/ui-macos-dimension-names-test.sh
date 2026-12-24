@@ -19,7 +19,8 @@ fi
 case "$4" in qt|native) frontend=$4 ;; *) echo "expected qt or native" >&2; exit 2 ;; esac
 cli=$2
 ui_init "$1" "$3"
-UI_TIMEOUT=150
+# A frame takes up to a second where OpenGL is Apple's software renderer.
+UI_TIMEOUT=300
 export MITCAD_TEST_WORK=$UI_OUT/files
 mkdir -p "$MITCAD_TEST_WORK"
 cat > "$MITCAD_TEST_WORK/setup.json" <<'JSON'
@@ -43,8 +44,8 @@ JSON
 if [ "$frontend" = native ]; then
   # This process's INI only: cover Shift orbit/Option zoom independently of
   # the fresh Qt default (Option orbit/Shift zoom), preserving user settings.
-  mkdir -p "$MITCAD_SETTINGS_DIR/nocodo.fi"
-  printf '[view]\nnavigationScheme=trackpad-shift\n' > "$MITCAD_SETTINGS_DIR/nocodo.fi/Mitcad.ini"
+  mkdir -p "$MITCAD_SETTINGS_DIR/mitcad.org"
+  printf '[view]\nnavigationScheme=trackpad-shift\n' > "$MITCAD_SETTINGS_DIR/mitcad.org/Mitcad.ini"
   scenario=$here/ui-scripts/macos-native-dimension-names.mitcad-ui
   cat > "$MITCAD_TEST_WORK/entry.mitcad-ui" <<'NATIVE'
 expect-setting view/navigationScheme trackpad-shift

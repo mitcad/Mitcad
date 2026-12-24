@@ -27,7 +27,7 @@ UI_TIMEOUT=240
 export MITCAD_TEST_WORK=$UI_OUT/files
 rm -rf "$MITCAD_TEST_WORK"
 mkdir -p "$MITCAD_TEST_WORK"
-MITCAD_TEST_INPUT=$here/ui-scripts/macro-record.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$here/ui-scripts/macro-record.mitcad-ui \
   ui_run_app macro-record --ui=qt --no-recovery --no-mcp --no-native-dialogs
 ui_expect_log '^Macro: recorded add_feature \(4 steps\)$' 'the sketch, the extrusion and the fillet recorded'
 ui_expect_log '^Script: ran [0-9]+ steps from ' 'Run Script built the block again'

@@ -17,7 +17,7 @@ namespace mitcad {
 const QStringList& textureSetMapNames() {
   static const QStringList names = {QStringLiteral("base_color"), QStringLiteral("normal"),
                                     QStringLiteral("roughness"), QStringLiteral("metalness"),
-                                    QStringLiteral("occlusion")};
+                                    QStringLiteral("occlusion"),  QStringLiteral("displacement")};
   return names;
 }
 

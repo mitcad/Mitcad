@@ -1,0 +1,92 @@
+# SPDX-License-Identifier: MIT
+# Select Chain in the Pocket and Adaptive Clearing panels (AF3b P1), the
+# input script of tools/ui-cam-select-chain-pocket-test.sh, on the plate of
+# tools/ui-scripts/cam-select-chain.json (60 x 40 x 10, a 30 x 20 pocket
+# 4 mm deep, its floor F2:bottom, a round hole, Setup 1 on a router):
+#
+#   1. Adaptive Clearing: Select Chain on a floor edge of the pocket picks
+#      the floor's outline, its four edges at the floor's height;
+#   2. Pocket offers Select Chain on the same edge too;
+#   3. Rest Machining (faces and profiles only) does not.
+#   4. Bolder outline picks (AF3b P4): in step 1 the picked floor edges
+#      are drawn 3 px wider than Selected line width over a darker rim,
+#      lifted over the floor and the wall they lie between, so that they
+#      measure wider than 5.5 px in the view's frame (2 px before: the
+#      faces hid half of the line), and the hover's edges are as wide
+#      while the Areas take picks; Fillet's pick of the same edge keeps
+#      the plain look (4 px, Selection color, no rim).
+wait-idle
+command view.fit
+wait-idle
+
+mark
+workspace MAKE
+click-logged '^Ribbon tab MAKE_CNC at '
+wait-log '^Ribbon tab shown: MAKE_CNC$'
+
+# 1. Adaptive Clearing: the floor's outline from one floor edge.
+mark
+command make.cam_adaptive
+wait-log '^Command Adaptive Clearing started'
+qt-choice input_setup 'Setup 1'
+# 4. The hover's edges as wide as the outline picks' (AF3b P4).
+wait-log '^View edges first: on [(]hover edges [0-9.]+ px[)]$'
+mark
+click-logged '^Pick edge F1[.]b0/E[{]F2:bottom[|]F2:side[0-3][}] at ' right
+wait-log '^Context menu: '
+expect-log '^Context menu: Select Chain [|] '
+popup 'Select Chain'
+wait-log '^Select Chain: 4 edges round F2:bottom: E[{]F2:bottom[|]F2:side[0-3][}], E[{]F2:bottom[|]F2:side[0-3][}], E[{]F2:bottom[|]F2:side[0-3][}], E[{]F2:bottom[|]F2:side[0-3][}]$' 30
+wait-log '^Adaptive Clearing Areas: 4 edges ' 30
+expect-no-log '^Adaptive Clearing Areas: [5-9] '
+# 4. The floor's outline bolder, over a rim, lifted over its faces.
+wait-log '^View highlight line: edge [0-9.]+ px [(]4 x ratio [0-9.]+[)], color #0068ff; plain edges 1 px; outline pick, rim [0-9.]+ px #00347f$'
+wait-log '^View outline picks lifted: [1-9][0-9]* lines by [0-9.]+ mm$'
+wait-idle
+view-line-width outline 5.5 'edge F1[.]b0/E[{]F2:bottom[|]F2:side2[}]'
+key Escape
+key Escape
+wait-log '^Command Adaptive Clearing cancelled'
+
+# 2. Pocket: Select Chain on the floor edge too.
+mark
+command make.cam_pocket
+wait-log '^Command Pocket started'
+qt-choice input_setup 'Setup 1'
+mark
+click-logged '^Pick edge F1[.]b0/E[{]F2:bottom[|]F2:side[0-3][}] at ' right
+wait-log '^Context menu: '
+expect-log '^Context menu: Select Chain [|] '
+popup 'Select Chain'
+wait-log '^Select Chain: 4 edges round F2:bottom: ' 30
+wait-log '^Pocket Areas: 4 edges ' 30
+key Escape
+key Escape
+wait-log '^Command Pocket cancelled'
+
+# 3. Rest Machining takes no edges: no Select Chain.
+mark
+command make.cam_rest
+wait-log '^Command Rest Machining started'
+qt-choice input_setup 'Setup 1'
+click-logged '^Pick edge F1[.]b0/E[{]F2:bottom[|]F2:side[0-3][}] at ' right
+wait-log '^Context menu: '
+expect-no-log '^Context menu: .*Select Chain'
+key Escape
+key Escape
+wait-log '^Command Rest Machining cancelled'
+
+# 4. Fillet: the same edge in the plain look (no rim, no wider line, not
+# lifted).
+mark
+workspace DESIGN
+command solid.fillet
+wait-log '^Command Fillet started'
+click-logged '^Pick edge F1[.]b0/E[{]F2:bottom[|]F2:side2[}] at '
+wait-log '^Fillet Edges: 1 edge'
+wait-log '^View highlight line: edge [0-9.]+ px [(]4 x ratio [0-9.]+[)], color #1f7aff; plain edges 1 px$'
+expect-no-log '^View outline picks lifted: '
+key Escape
+key Escape
+wait-log '^Command Fillet cancelled'
+expect-never 'TestDriver: FAIL'

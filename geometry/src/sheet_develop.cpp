@@ -42,6 +42,7 @@
 #include <TopoDS_Vertex.hxx>
 #include <TopoDS_Wire.hxx>
 #include <gp_Ax2d.hxx>
+#include <gp_Ax3.hxx>
 #include <gp_Cone.hxx>
 #include <gp_Cylinder.hxx>
 #include <gp_Mat.hxx>
@@ -50,6 +51,7 @@
 #include <math_Matrix.hxx>
 #include <math_Vector.hxx>
 
+#include "face_flat.hpp"
 #include "mitcad/geometry/datum.hpp"
 #include "sheet_curve.hpp"
 #include "sheet_oblique_cone.hpp"
@@ -353,12 +355,23 @@ double wrapped(double angle) {
 struct Track {
   TopoDS_Edge edge;
   double first = 0, last = 0;
+  // The range starts or ends inside the edge, where it is split (Flatten,
+  // mitcad#6260), not at a vertex.
+  bool split_first = false, split_last = false;
   std::vector<double> params;
   std::vector<gp_Pnt> points;
   std::vector<double> raw, angle;
 
   double middle() const { return angle[angle.size() / 2]; }
 };
+
+// The edge's vertices at the ends of the range; null at an end inside the
+// edge.
+void track_vertices(const Track& track, TopoDS_Vertex& first, TopoDS_Vertex& last) {
+  TopExp::Vertices(track.edge, first, last);
+  if (track.split_first) first.Nullify();
+  if (track.split_last) last.Nullify();
+}
 
 struct FaceTracks {
   std::vector<Track> tracks;
@@ -405,24 +418,288 @@ enum class EdgeKind { Generator, Circle, Other };
 // (mitcad#4131).
 constexpr double kApex = 1.0e-5;
 
+// How a cut along a generator reads the faces' surface (mitcad#6260).
+struct CutChart {
+  std::function<double(const gp_Pnt&)> raw_angle; // round the axis
+  std::function<bool(const gp_Pnt&)> at_apex;
+  std::function<double(const gp_Pnt&)> height; // along the generator
+  std::function<double(const gp_Pnt&)> lever;  // how far a radian is round the axis there, mm
+  bool about_apex = false;                     // the chart is a cone's, about its apex
+  bool front_up = true;                        // FlatFace::front_up
+};
+
+// A point is on the cut within this (mm).
+constexpr double kOnCut = 1.0e-6;
+
+// A side of the cut: from `low` to `high` along the generator.
+struct CutSide {
+  gp_Pnt low, high;
+};
+
+// The part [a, b] of a track, read again.
+Track track_part(const Track& whole, double a, double b, const CutChart& chart) {
+  const BRepAdaptor_Curve curve(whole.edge);
+  Track part;
+  part.edge = whole.edge;
+  part.first = a;
+  part.last = b;
+  part.split_first = a > whole.first || whole.split_first;
+  part.split_last = b < whole.last || whole.split_last;
+  for (int i = 0; i <= kSamples; ++i) {
+    const double t = i == kSamples ? b : a + (b - a) * i / kSamples;
+    const double at = (t - whole.first) / (whole.last - whole.first) * kSamples;
+    const std::size_t j = static_cast<std::size_t>(std::clamp(std::round(at), 0.0, double(kSamples)));
+    const gp_Pnt p = curve.Value(t);
+    const double raw = chart.at_apex(p) ? whole.raw[j] : chart.raw_angle(p);
+    part.params.push_back(t);
+    part.points.push_back(p);
+    part.raw.push_back(raw);
+    part.angle.push_back(whole.angle[j] + wrapped(raw - whole.raw[j]));
+  }
+  return part;
+}
+
+// The tracks split at the cuts of their edges.
+void split_tracks(std::vector<Track>& tracks, const detail::EdgeCuts& cuts, const CutChart& chart) {
+  if (cuts.empty()) return;
+  std::vector<Track> parts;
+  for (Track& track : tracks) {
+    const double least = 1.0e-9 * (track.last - track.first);
+    std::vector<double> at{track.first};
+    std::vector<double> inside;
+    for (const auto& [edge, t] : cuts) {
+      if (edge.IsSame(track.edge)) inside.push_back(t);
+    }
+    std::sort(inside.begin(), inside.end());
+    for (const double t : inside) {
+      if (t > at.back() + least && t < track.last - least) at.push_back(t);
+    }
+    if (at.size() == 1) {
+      parts.push_back(std::move(track));
+      continue;
+    }
+    at.push_back(track.last);
+    for (std::size_t i = 0; i + 1 < at.size(); ++i) parts.push_back(track_part(track, at[i], at[i + 1], chart));
+  }
+  tracks = std::move(parts);
+}
+
+// Without the seams the face lies on both sides of: the wire runs up such
+// an edge and back down, in one place of the chart.
+void drop_slits(std::vector<Track>& tracks) {
+  std::vector<char> gone(tracks.size(), 0);
+  for (std::size_t i = 0; i < tracks.size(); ++i) {
+    for (std::size_t j = i + 1; j < tracks.size() && !gone[i]; ++j) {
+      const Track &a = tracks[i], &b = tracks[j];
+      const double least = 1.0e-9 * (a.last - a.first);
+      if (gone[j] || !a.edge.IsSame(b.edge) || std::abs(a.first - b.first) > least ||
+          std::abs(a.last - b.last) > least || std::abs(a.middle() - b.middle()) > 1.0e-6) {
+        continue;
+      }
+      gone[i] = gone[j] = 1;
+    }
+  }
+  std::size_t kept = 0;
+  for (std::size_t i = 0; i < tracks.size(); ++i) {
+    if (gone[i]) continue;
+    if (kept != i) tracks[kept] = std::move(tracks[i]);
+    ++kept;
+  }
+  tracks.resize(kept);
+}
+
+// Where a track crosses or touches the generator at the angle `at` inside
+// its range.
+std::vector<double> crossings(const Track& track, double at, const CutChart& chart) {
+  const BRepAdaptor_Curve curve(track.edge);
+  const auto off = [&](double t) {
+    const double sample = (t - track.first) / (track.last - track.first) * kSamples;
+    const std::size_t j = static_cast<std::size_t>(std::clamp(std::round(sample), 0.0, double(kSamples)));
+    const gp_Pnt p = curve.Value(t);
+    if (chart.at_apex(p)) return track.angle[j] - at;
+    return track.angle[j] + wrapped(chart.raw_angle(p) - track.raw[j]) - at;
+  };
+  // -1 or 1 for the side of the cut a sample lies on, 0 on it.
+  std::vector<int> side;
+  std::vector<double> value;
+  for (std::size_t i = 0; i < track.angle.size(); ++i) {
+    value.push_back(track.angle[i] - at);
+    const bool on = chart.at_apex(track.points[i]) || std::abs(value[i]) * chart.lever(track.points[i]) <= kOnCut;
+    side.push_back(on ? 0 : value[i] > 0 ? 1 : -1);
+  }
+  std::vector<double> found;
+  const auto bisect = [&](double a, double b, int side_a) {
+    for (int k = 0; k < 100 && b > a; ++k) {
+      const double m = (a + b) / 2;
+      if (m <= a || m >= b) break;
+      ((off(m) > 0 ? 1 : -1) == side_a ? a : b) = m;
+    }
+    found.push_back((a + b) / 2);
+  };
+  const auto inside = [&](std::size_t i) {
+    // Far enough from the range's ends to be a place of its own.
+    constexpr double kApart = 1.0e-4;
+    return track.points[i].Distance(track.points.front()) > kApart &&
+           track.points[i].Distance(track.points.back()) > kApart;
+  };
+  const std::size_t n = side.size();
+  for (std::size_t i = 0; i < n; ++i) {
+    if (side[i] == 0) {
+      // A stretch on the cut: its two ends.
+      std::size_t j = i;
+      while (j + 1 < n && side[j + 1] == 0) ++j;
+      if (inside(i)) found.push_back(track.params[i]);
+      if (j > i && inside(j)) found.push_back(track.params[j]);
+      i = j;
+      continue;
+    }
+    if (i + 1 < n && side[i + 1] == -side[i]) bisect(track.params[i], track.params[i + 1], side[i]);
+    // Nearest the cut here, on one side of it at the samples: it may still
+    // reach it between them.
+    if (i == 0 || i + 1 == n || side[i - 1] != side[i] || side[i + 1] != side[i]) continue;
+    const double here = std::abs(value[i]), before = std::abs(value[i - 1]), after = std::abs(value[i + 1]);
+    if (here > before || here > after || here > (before - here) + (after - here)) continue;
+    double a = track.params[i - 1], b = track.params[i + 1];
+    for (int k = 0; k < 100; ++k) {
+      const double p = a + (b - a) / 3, q = b - (b - a) / 3;
+      (side[i] * off(p) > side[i] * off(q) ? a : b) = side[i] * off(p) > side[i] * off(q) ? p : q;
+    }
+    const double nearest = (a + b) / 2;
+    const double left = side[i] * off(nearest) * chart.lever(curve.Value(nearest));
+    if (left > kOnCut) continue;
+    if (left >= -kOnCut) {
+      found.push_back(nearest);
+      continue;
+    }
+    bisect(track.params[i - 1], nearest, side[i]);
+    bisect(nearest, track.params[i + 1], -side[i]);
+  }
+  return found;
+}
+
+// A face that closes round its axis opened along the generator at the angle
+// `raw` instead of at its own seam: its edges split where they cross it, the
+// ones before it moved on by a turn, the own seam gone. `at` is the angle
+// the face then starts at, `splits` where edges were split. The sides of the
+// cut, empty where the generator is the own seam (nothing is changed).
+std::vector<CutSide> open_along(std::vector<Track>& tracks, double raw, const CutChart& chart, double& at,
+                                detail::EdgeCuts& splits) {
+  double low = std::numeric_limits<double>::infinity(), high = -low, reach = 0;
+  for (const Track& track : tracks) {
+    for (std::size_t i = 0; i < track.angle.size(); ++i) {
+      low = std::min(low, track.angle[i]);
+      high = std::max(high, track.angle[i]);
+      reach = std::max(reach, chart.lever(track.points[i]));
+    }
+  }
+  if (!(high - low >= 2 * kPi - 1.0e-7)) {
+    throw std::invalid_argument("the face does not close round its axis, so it needs no seam");
+  }
+  at = raw + 2 * kPi * std::ceil((low - raw) / (2 * kPi));
+  if (std::min(at - low, low + 2 * kPi - at) * reach <= kOnCut) return {};
+  for (const Track& track : tracks) {
+    throw_if_cancelled();
+    for (const double t : crossings(track, at, chart)) splits.emplace_back(track.edge, t);
+  }
+  split_tracks(tracks, splits, chart);
+  // The outline as (angle, height) before anything moves, to tell where the
+  // generator runs on the face.
+  std::vector<std::vector<std::pair<double, double>>> outline;
+  for (const Track& track : tracks) {
+    std::vector<std::pair<double, double>> line;
+    for (std::size_t i = 0; i < track.angle.size(); ++i) {
+      line.emplace_back(track.angle[i], chart.height(track.points[i]));
+    }
+    outline.push_back(std::move(line));
+  }
+  // Where the outline meets the generator, and its edges along it.
+  std::vector<std::pair<double, gp_Pnt>> stops;
+  std::vector<std::pair<double, double>> along;
+  for (Track& track : tracks) {
+    TopoDS_Vertex first_vertex, last_vertex;
+    track_vertices(track, first_vertex, last_vertex);
+    double farthest = 0;
+    for (std::size_t i = 0; i < track.angle.size(); ++i) {
+      if (chart.at_apex(track.points[i])) continue;
+      const double off = (track.angle[i] - at) * chart.lever(track.points[i]);
+      if (std::abs(off) > std::abs(farthest)) farthest = off;
+    }
+    for (const bool start : {true, false}) {
+      const std::size_t i = start ? 0 : track.points.size() - 1;
+      const TopoDS_Vertex& v = start ? first_vertex : last_vertex;
+      const gp_Pnt p = v.IsNull() ? track.points[i] : BRep_Tool::Pnt(v);
+      if (chart.at_apex(p) || std::abs(track.angle[i] - at) * chart.lever(p) <= kOnCut) {
+        stops.emplace_back(chart.height(p), p);
+      }
+    }
+    bool before = farthest < 0;
+    if (std::abs(farthest) <= kOnCut) {
+      const double a = chart.height(track.points.front()), b = chart.height(track.points.back());
+      along.emplace_back(std::min(a, b), std::max(a, b));
+      // An edge along the cut: the material on the left of the way the wire
+      // runs, seen from outside.
+      const bool up = (b > a) != (track.edge.Orientation() == TopAbs_REVERSED);
+      before = (up == chart.about_apex) != chart.front_up;
+    }
+    if (before) {
+      for (double& a : track.angle) a += 2 * kPi;
+    }
+  }
+  drop_slits(tracks);
+  std::sort(stops.begin(), stops.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+  std::vector<CutSide> sides;
+  for (std::size_t i = 0; i + 1 < stops.size(); ++i) {
+    if (stops[i + 1].first - stops[i].first <= kOnCut) continue;
+    const double middle = (stops[i].first + stops[i + 1].first) / 2;
+    if (std::any_of(along.begin(), along.end(), [&](const auto& a) { return a.first < middle && middle < a.second; })) {
+      continue;
+    }
+    bool inside = false;
+    for (const auto& line : outline) {
+      for (std::size_t k = 1; k < line.size(); ++k) {
+        const auto &a = line[k - 1], &b = line[k];
+        if ((a.second > middle) == (b.second > middle)) continue;
+        const double angle = a.first + (b.first - a.first) * (middle - a.second) / (b.second - a.second);
+        if (angle > at) inside = !inside;
+      }
+    }
+    if (inside) sides.push_back({stops[i].second, stops[i + 1].second});
+  }
+  if (sides.empty()) throw std::runtime_error("the face could not be cut along the seam");
+  return sides;
+}
+
+// What Flatten asks of the development of one face (mitcad#6260), and the
+// outline it gets.
+struct FlatRequest {
+  std::optional<gp_Pnt> seam;
+  detail::EdgeCuts cuts;
+  detail::FlatFace face;
+};
+
+std::vector<TopoDS_Face> faces_named(const Shape& shape, const std::vector<std::string>& names) {
+  std::vector<TopoDS_Face> faces;
+  for (const std::string& name : names) {
+    const std::vector<int> found = shape.find_faces(name);
+    if (found.empty()) throw std::invalid_argument("the body has no such face");
+    for (const int f : found) {
+      const TopoDS_Face face = shape.face(f);
+      const bool listed = std::any_of(faces.begin(), faces.end(), [&](const TopoDS_Face& g) { return g.IsSame(face); });
+      if (!listed) faces.push_back(face);
+    }
+  }
+  return faces;
+}
+
 // The faces developed: at the neutral surface of a sheet (`own_surface`
 // false, sheet_face_development), or at their own surface with a cone's
-// apex allowed (face_development, mitcad#4131).
-SheetFaceDevelopment developed_faces(const Shape& shape, const std::vector<std::string>& names, double neutral_depth,
-                                     double thickness, bool own_surface) {
+// apex allowed (face_development, mitcad#4131); with `flat` one face at its
+// own surface, its outline told edge by edge (flat_face, mitcad#6260).
+SheetFaceDevelopment developed_faces(const Shape& shape, const std::vector<TopoDS_Face>& faces, double neutral_depth,
+                                     double thickness, bool own_surface, FlatRequest* flat = nullptr) {
   {
     detail::require_finite("the neutral surface's depth", neutral_depth);
     detail::require_positive("the sheet's thickness", thickness);
-    std::vector<TopoDS_Face> faces;
-    for (const std::string& name : names) {
-      const std::vector<int> found = shape.find_faces(name);
-      if (found.empty()) throw std::invalid_argument("the body has no such face");
-      for (const int f : found) {
-        const TopoDS_Face face = shape.face(f);
-        const bool listed = std::any_of(faces.begin(), faces.end(), [&](const TopoDS_Face& g) { return g.IsSame(face); });
-        if (!listed) faces.push_back(face);
-      }
-    }
     if (faces.empty()) throw std::invalid_argument("no face to develop");
     const Support support = support_of(faces.front());
     for (const TopoDS_Face& face : faces) {
@@ -687,6 +964,36 @@ SheetFaceDevelopment developed_faces(const Shape& shape, const std::vector<std::
         }
       }
     }
+    // Flatten (mitcad#6260): the edges split where asked, the face opened
+    // along the generator asked for.
+    const bool about_apex = support.cone || support.oblique;
+    std::vector<CutSide> cut_sides;
+    double cut_at = 0;
+    if (flat) {
+      flat->face.front_up = result.inner_is_front == about_apex;
+      CutChart reading;
+      reading.raw_angle = raw_angle;
+      reading.at_apex = at_apex;
+      reading.about_apex = about_apex;
+      reading.front_up = flat->face.front_up;
+      reading.height = [&](const gp_Pnt& p) {
+        return about_apex ? support.origin.Distance(p) : gp_Vec(support.origin, p).Dot(axis);
+      };
+      reading.lever = [&](const gp_Pnt& p) {
+        if (support.oblique) return support.origin.Distance(p);
+        const gp_Vec d(support.origin, p);
+        return (d - d.Dot(axis) * axis).Magnitude();
+      };
+      std::vector<Track>& tracks = tracked.front().tracks;
+      if (flat->seam) {
+        if (at_apex(*flat->seam)) {
+          throw std::invalid_argument("the seam's point is the cone's apex, which every line of the face runs through");
+        }
+        cut_sides = open_along(tracks, raw_angle(*flat->seam), reading, cut_at, flat->face.splits);
+      }
+      split_tracks(tracks, flat->cuts, reading);
+      drop_slits(tracks);
+    }
     // The faces turned by whole turns to meet at their shared edges, from
     // the first; where they meet again further round, they stay apart (the
     // seam of faces closing round the axis).
@@ -730,7 +1037,7 @@ SheetFaceDevelopment developed_faces(const Shape& shape, const std::vector<std::
       for (const auto& track : face.tracks) {
         if (!along_generator(track)) continue;
         TopoDS_Vertex first_vertex, last_vertex;
-        TopExp::Vertices(track.edge, first_vertex, last_vertex);
+        track_vertices(track, first_vertex, last_vertex);
         for (const TopoDS_Vertex& v : {first_vertex, last_vertex}) {
           if (!v.IsNull()) snaps.push_back({v, track.angle.front() + face.shift});
         }
@@ -760,13 +1067,17 @@ SheetFaceDevelopment developed_faces(const Shape& shape, const std::vector<std::
         }
         if (generator) continue;
         TopoDS_Vertex first_vertex, last_vertex;
-        TopExp::Vertices(track.edge, first_vertex, last_vertex);
+        track_vertices(track, first_vertex, last_vertex);
         for (const double a : {vertex_angle(face, track, first_vertex, 0),
                                vertex_angle(face, track, last_vertex, static_cast<std::size_t>(kSamples))}) {
           low = std::min(low, a);
           high = std::max(high, a);
         }
       }
+    }
+    if (!cut_sides.empty()) {
+      low = cut_at;
+      high = cut_at + 2 * kPi;
     }
     if (!(high >= low)) throw std::invalid_argument("the faces have no edges to develop");
     result.turn = high - low;
@@ -892,13 +1203,52 @@ SheetFaceDevelopment developed_faces(const Shape& shape, const std::vector<std::
           }
           if (read.wall) {
             TopoDS_Vertex first_vertex, last_vertex;
-            TopExp::Vertices(track.edge, first_vertex, last_vertex);
+            track_vertices(track, first_vertex, last_vertex);
             for (const TopoDS_Vertex& v : {first_vertex, last_vertex}) {
               if (!v.IsNull()) walled.emplace_back(v, *read.wall);
             }
           }
         }
         reads[f].push_back(std::move(read));
+      }
+    }
+    if (flat) {
+      // The chart's plane where it touches the face, along the generator it
+      // starts at.
+      gp_Vec chart_x(result.angular_direction), chart_y(axis);
+      gp_Pnt chart_origin = result.origin.Translated(result.neutral_radius * gp_Vec(result.radial_start));
+      if (support.oblique) {
+        const detail::ObliqueCone::Generator g = skew.generator(0);
+        const double phi = development->phi(0);
+        const gp_Vec side = (g.dg - g.dg.Dot(g.g) * g.g).Normalized();
+        chart_x = std::cos(phi) * g.g - std::sin(phi) * side;
+        chart_y = std::sin(phi) * g.g + std::cos(phi) * side;
+        chart_origin = skew.apex;
+      } else if (support.cone) {
+        chart_x = sin_angle * gp_Vec(result.radial_start) + cos_angle * axis;
+        chart_y = gp_Vec(result.angular_direction);
+        chart_origin = result.origin;
+      }
+      flat->face.plane = gp_Pln(gp_Ax3(chart_origin, gp_Dir(chart_x.Crossed(chart_y)), gp_Dir(chart_x)));
+      flat->face.closed = result.closed;
+      flat->face.about_apex = about_apex;
+      for (const CutSide& side : cut_sides) {
+        for (const bool left : {true, false}) {
+          const double angle = left ? 0.0 : 2 * kPi;
+          detail::FlatEdge line;
+          line.start = chart(side.low, angle);
+          line.end = chart(side.high, angle);
+          line.last = line.to = line.start.Distance(line.end);
+          line.curve = new Geom2d_Line(line.start, gp_Dir2d(gp_Vec2d(line.start, line.end)));
+          // The material lies past the first side and before the second.
+          const bool up = (flat->face.front_up == about_apex) == left;
+          line.reversed = !up;
+          line.straight = true;
+          for (int k = 0; k <= detail::kFlatSamples; ++k) {
+            line.points.push_back(line.curve->Value(line.last * k / detail::kFlatSamples));
+          }
+          flat->face.edges.push_back(std::move(line));
+        }
       }
     }
     for (std::size_t f = 0; f < tracked.size(); ++f) {
@@ -927,7 +1277,7 @@ SheetFaceDevelopment developed_faces(const Shape& shape, const std::vector<std::
         // The edge's ends at its vertices, where the edges of a loop meet
         // exactly (an edge's curve may end up to its tolerance from them).
         TopoDS_Vertex first_vertex, last_vertex;
-        TopExp::Vertices(track.edge, first_vertex, last_vertex);
+        track_vertices(track, first_vertex, last_vertex);
         // At a generator's end, the generator's angle.
         const auto at_vertex = [&](const TopoDS_Vertex& v, std::size_t i) {
           const gp_Pnt p = v.IsNull() ? track.points[i] : BRep_Tool::Pnt(v);
@@ -936,9 +1286,40 @@ SheetFaceDevelopment developed_faces(const Shape& shape, const std::vector<std::
         };
         const auto [start_angle, start] = at_vertex(first_vertex, 0);
         const auto [end_angle, end] = at_vertex(last_vertex, kSamples);
+        const BRepAdaptor_Curve curve(track.edge);
+        const auto exact = [&](double t) {
+          const double at = (t - track.first) / (track.last - track.first) * kSamples;
+          const std::size_t i = static_cast<std::size_t>(std::clamp(std::round(at), 0.0, double(kSamples)));
+          const gp_Pnt p = curve.Value(t);
+          const double angle = track.angle[i] + (at_apex(p) ? 0.0 : wrapped(raw_angle(p) - track.raw[i]));
+          return developed(p, angle + turned, nullptr);
+        };
+        // The piece [a, b] of the edge for Flatten (mitcad#6260).
+        const auto tell = [&](double a, double b, const occ::handle<Geom2d_Curve>& flat_curve, double from, double to,
+                              const gp_Pnt2d& at_a, const gp_Pnt2d& at_b) {
+          if (!flat) return;
+          detail::FlatEdge piece;
+          piece.edge = track.edge;
+          piece.first = a;
+          piece.last = b;
+          piece.reversed = track.edge.Orientation() == TopAbs_REVERSED;
+          piece.curve = flat_curve;
+          piece.from = from;
+          piece.to = to;
+          piece.start = at_a;
+          piece.end = at_b;
+          piece.straight = read.kind == EdgeKind::Generator || (read.kind == EdgeKind::Circle && !support.cone);
+          piece.round = read.kind == EdgeKind::Circle && support.cone;
+          for (int k = 0; k <= detail::kFlatSamples; ++k) {
+            piece.points.push_back(exact(k == detail::kFlatSamples ? b : a + (b - a) * k / detail::kFlatSamples));
+          }
+          flat->face.edges.push_back(std::move(piece));
+        };
         if (read.kind == EdgeKind::Generator || (read.kind == EdgeKind::Circle && !support.cone)) {
           // A generator, or a circle round a cylinder's axis: a line.
           edges.push_back(chart_line(start, end));
+          tell(track.first, track.last, new Geom2d_Line(start, gp_Dir2d(gp_Vec2d(start, end))), 0.0,
+               start.Distance(end), start, end);
           continue;
         }
         if (read.kind == EdgeKind::Circle) {
@@ -949,16 +1330,9 @@ SheetFaceDevelopment developed_faces(const Shape& shape, const std::vector<std::
           const double b = sin_angle * end_angle;
           const occ::handle<Geom2d_Circle> circle = new Geom2d_Circle(gp_Ax2d(gp_Pnt2d(0, 0), gp_Dir2d(1, 0)), rho);
           edges.push_back(detail::export_sheet_curve(circle, {std::min(a, b), std::max(a, b)}));
+          tell(track.first, track.last, circle, a, b, start, end);
           continue;
         }
-        const BRepAdaptor_Curve curve(track.edge);
-        const auto exact = [&](double t) {
-          const double at = (t - track.first) / (track.last - track.first) * kSamples;
-          const std::size_t i = static_cast<std::size_t>(std::clamp(std::round(at), 0.0, double(kSamples)));
-          const gp_Pnt p = curve.Value(t);
-          const double angle = track.angle[i] + wrapped(raw_angle(p) - track.raw[i]);
-          return developed(p, angle + turned, nullptr);
-        };
         // Each span where the edge's curve is twice continuous on its own
         // (a spline's knots of lower continuity change its speed, which no
         // cubic through evenly spaced points follows).
@@ -968,11 +1342,15 @@ SheetFaceDevelopment developed_faces(const Shape& shape, const std::vector<std::
         for (int k = 1; k <= spans; ++k) {
           const double a = std::max(track.first, bounds(k)), b = std::min(track.last, bounds(k + 1));
           if (!(b > a)) continue;
+          // (An end inside the edge where it is split lies on a knot.)
+          if (flat && b - a <= 1.0e-9 * (track.last - track.first)) continue;
           const occ::handle<Geom2d_BSplineCurve> developed_curve = fitted(exact, a, b);
           if (a == track.first) developed_curve->SetPole(1, start);
           if (b == track.last) developed_curve->SetPole(developed_curve->NbPoles(), end);
           edges.push_back(detail::export_sheet_curve(developed_curve,
                                                      {developed_curve->FirstParameter(), developed_curve->LastParameter()}));
+          tell(a, b, developed_curve, developed_curve->FirstParameter(), developed_curve->LastParameter(),
+               a == track.first ? start : exact(a), b == track.last ? end : exact(b));
         }
       }
       result.faces.push_back(std::move(edges));
@@ -986,11 +1364,28 @@ SheetFaceDevelopment developed_faces(const Shape& shape, const std::vector<std::
 SheetFaceDevelopment sheet_face_development(const Shape& shape, const std::vector<std::string>& names,
                                             double neutral_depth, double thickness) {
   return detail::run("sheet face development",
-                     [&] { return developed_faces(shape, names, neutral_depth, thickness, false); });
+                     [&] { return developed_faces(shape, faces_named(shape, names), neutral_depth, thickness, false); });
 }
 
 SheetFaceDevelopment face_development(const Shape& shape, const std::string& face) {
-  return detail::run("face development", [&] { return developed_faces(shape, {face}, 0.0, 1.0, true); });
+  return detail::run("face development",
+                     [&] { return developed_faces(shape, faces_named(shape, {face}), 0.0, 1.0, true); });
+}
+
+detail::FlatFace detail::flat_face(const TopoDS_Face& face, const std::optional<gp_Pnt>& seam, const EdgeCuts& cuts) {
+  FlatRequest request;
+  request.seam = seam;
+  request.cuts = cuts;
+  // The face alone: no plate behind it to look for, no faces across its
+  // edges to cut the neutral surface.
+  const Shape alone(face);
+  (void)developed_faces(alone, {face}, 0.0, 1.0, true, &request);
+  return std::move(request.face);
+}
+
+occ::handle<Geom2d_Curve> detail::fitted_flat_curve(const std::function<gp_Pnt2d(double)>& exact, double first,
+                                                    double last) {
+  return fitted(exact, first, last);
 }
 
 bool develops_flat(const TopoDS_Face& face) {

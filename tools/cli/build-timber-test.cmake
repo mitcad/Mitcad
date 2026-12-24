@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: MIT
+cmake_minimum_required(VERSION 3.24)
 # The timber parts of Mitcad's generated parts library (mitcad#478)
 # through mitcad-cli. The library is a folder made by
 # tools/libraries/make-profile-library.py (or make-parts-library.py; a

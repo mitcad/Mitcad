@@ -17,7 +17,9 @@
 #      (-commenter-hide-planes-off); Finish Sketch after each. The setting
 #      is on again at the end.
 # The wrapper puts it into the script once for each colour and background
-# (tools/ui-macos-plane-construction-colors-look-test.sh), setting
+# (tools/ui-macos-plane-construction-colors-look-test.sh,
+# tools/ui-plane-construction-colors-look-test.sh on Linux,
+# tools/ui-windows-plane-construction-colors-look-test.ps1), setting
 # MITCAD_TEST_LOOK and MITCAD_TEST_LOOK_BACKGROUND with set-env before it.
 mark
 command view.environment.${MITCAD_TEST_LOOK_BACKGROUND}

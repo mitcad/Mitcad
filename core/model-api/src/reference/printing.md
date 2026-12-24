@@ -930,7 +930,9 @@ built-in (read-only) or the user's own, saved in a library or not yet.
   `print_library`, the library forms above (`library` given as `base`,
   `user` or `project`, `based_on` as a library's item),
   `copy_from_print_library`, `update_from_print_library`,
-  `decline_print_library_update` and `save_to_print_library` only when the
+  `decline_print_library_update` and `save_to_print_library`, and the
+  user's list of suppliers' part numbers
+  ([My Part Numbers](linked-designs.md#my-part-numbers)) only when the
   user allows it (Preferences › AI Assistants › Agents may use my print
   libraries); otherwise they are refused in words naming that preference.
   It fills in `project` with the open design's own project folder and
@@ -2906,3 +2908,289 @@ Tests: `a_two_extruder_project_names_its_bed_surface_filaments_and_variants`
 `the_bed_surface_is_the_bambu_family_s_bed_type` (`print_keys::tests`) and
 `cli.h2d_project_settings_reported` (the reported four-plate design, when
 the test files are there).
+
+## Infill Zones: infill_zones
+
+An `infill_zones` feature gives zones of a solid or mesh body infill
+densities of their own, for the slicer. The feature changes no geometry:
+the body stays as it is. A print strength study's
+[`use_simulation_infill`](simulation.md#simulation-studies-an-optimized-infill)
+makes it, a 3MF import of a slicer's modifier volumes makes it, and it can
+be written with `add_feature` and `edit_feature`. Code:
+`core/model/src/features/infill_zones.rs` (the feature),
+`core/model/src/document/infill_zones.rs` (which zones count),
+`core/model/src/print_files/infill_zones.rs` (the export),
+`core/3mf/src/modifiers.rs` (the slicers' formats).
+
+```json
+{"cmd": "add_feature", "def": {"type": "infill_zones", "body": "F2.b0",
+  "zones": [{"density": 40, "share": 0.25,
+             "vertices": [[0, 0, 0], [10, 0, 0], [0, 10, 0], [0, 0, 10]],
+             "triangles": [[0, 2, 1], [0, 1, 3], [0, 3, 2], [1, 2, 3]]}]}}
+```
+
+| Field | Value |
+|---|---|
+| `body` | a solid or mesh body |
+| `zones` | 1 to 20 zones, in order: where two overlap the later one counts |
+| `zones[].density` | the infill density, 0 to 100 % |
+| `zones[].share` | its part of the infill's volume, 0 to 1, for the estimate; left out, worked out from the zones' volumes |
+| `zones[].vertices`, `zones[].triangles` | a closed mesh facing outwards, mm in the body's component's coordinates |
+
+It is refused in words: no zone or too many, a density or share out of
+range, a mesh that is not closed or faces inwards ("zone 2: its mesh is not
+closed"), a body that is neither a solid nor a mesh body.
+
+**Which zones count.** The body's last Infill Zones feature that is built,
+not suppressed and before the timeline marker. Outside its zones the
+body's own `fill_density` stays. The zones go with the body and its plate;
+they stay where they were made when a later feature changes the body.
+`print_settings` of the body gives them as `infill_zones`
+(`{feature, name, zones: [{density, share}], mean}`), and `print_estimate`
+counts them and gives the same per body.
+
+**Shown in the view.** The build keeps contour lines of the zones as the
+feature's inputs (`feature_inputs`, `edges`), of every zone but the first
+when there are several (the first is most often the whole part); a preview
+gives them as `support_outlines`. The timeline's entry has `infill_zones`
+(`{body, densities}`).
+
+**The 3MF export** with a `dialect` writes each zone as the slicer's
+modifier volume, which sets the density alone:
+
+| `dialect` | The zone | Its density |
+|---|---|---|
+| `prusaslicer` | a `<volume>` of the object with `volume_type` `ParameterModifier` in `Metadata/Slic3r_PE_model.config` | `fill_density` |
+| `bambu_studio`, `orcaslicer`, `qidi_studio` | a mesh object of its own, a `<part subtype="modifier_part">` in `Metadata/model_settings.config` | `sparse_infill_density` |
+| `cura` | a mesh object with `cura:infill_mesh`, its place in the order in `cura:infill_mesh_order`, no walls, top or bottom of its own | `cura:infill_sparse_density` |
+
+The keys are those the slicers' own readers take (named in
+`core/3mf/src/modifiers.rs`). A 3MF without a dialect is written without
+the zones and says so in the export's `warnings`; STL and OBJ have none.
+
+**Read back.** A 3MF import takes modifier volumes that set an infill
+density out of the bodies and makes them Infill Zones of the body they
+belong to, in the import's undo step; zones the feature refuses (a mesh
+that is not closed) are left out with a warning.
+
+Limits: in the Bambu family's slicers and in Cura a modifier also changes
+another part it overlaps in the same object, and a zone may reach a voxel
+outside its body; a modifier volume without an infill density is read as
+before.
+
+Tests: `core/model-tests/print/src/infill_zones_6068_tests.rs` (every
+dialect written and read back, import, estimate, print settings),
+`core/3mf/src/tests.rs`, `cli.simulation_infill_zones`.
+
+## Bodies sent as one part
+
+`export` with `"merge": true` (3MF and STL; Send to Slicer's Merge into
+One Part) writes the bodies as one part: a 3MF file's bodies are one
+object of one part with one mesh, an STL file's one mesh. The solid
+bodies, each at every placement written, are joined as Combine's Join
+joins them (the kernel's union, within the design's join tolerance when
+it has one); bodies that do not touch stay apart in the mesh, still one
+part. The join is the export's alone: the design's bodies and their
+shapes stay as they are. Mesh bodies, surface bodies and solids the union
+cannot take go into the part as they are (a body the union of all fails
+on is left out of it one at a time), each with a warning
+`<body> goes into the one part as it is, not joined: <why>`. On the print
+bed the part is one piece: it lies on a print bed face as an occurrence
+sent whole does (a piece with several faces lists its `choices`, and
+`bed_face` chooses one), else by the automatic orientation, and
+`center` and `drop` apply to it. Colours stay as shown: a joined face
+takes its body's face colour, else its body's, and a triangle whose
+colour is not the part's carries its own. With a `dialect`, the part
+prints with one material: bodies whose print settings (with
+`print_materials`) name different materials are refused, and the part
+takes the first body's settings. The support marks of a joined body are
+not written, nor with `print_textures` its print appearance
+([Print appearances](#print-appearances)): the union's faces are smooth (a
+warning says so); a body that goes in as it is keeps its relief. The
+[infill zones](#infill-zones-infill_zones) of every body in the part are
+written as the part's, where the design places them. Not with `whole`, nor
+with `plates` or `plate` (print plates keep their own pieces).
+
+The result's `merged` says what was done: `name` (the part's, the file's
+name), `joined` and `joined_names` (the bodies in the union), `apart`
+(`{body, name, reason}` of each body that went in as it is), `triangles`
+and `volume` (mm³, 3MF) of the part. `bodies` and a 3MF file's `meshes`
+still list each body written.
+
+```json
+{"cmd": "export", "path": "Design.3mf", "format": "3mf", "bodies": ["F2.b0", "F4.b0", "F6.b0"],
+ "on_bed": true, "merge": true, "dialect": "bambu_studio"}
+```
+
+Tests: `bodies_sent_as_one_part_are_one_object_of_one_part_and_the_design_stays`,
+`bodies_sent_as_one_part_are_one_stl_mesh`,
+`without_merge_the_files_are_as_before`,
+`a_mesh_body_and_solids_the_union_cannot_take_go_in_as_they_are` and
+`one_part_prints_with_one_material_and_only_3mf_and_stl_take_it`
+(`core/model-tests/print/src/merge_one_part_5564_tests.rs`), and the UI
+script `tools/ui-scripts/body-process-send-merged.mitcad-ui`.
+
+## A print project's nozzle type
+
+`core/model/src/print_files/bambu.rs` (`preset_printer_values`): a Bambu
+Studio print project's `nozzle_type`. The slicer
+lays the file's keys over its built-in defaults, whose nozzle type is
+undefined (a nozzle of hardness 0); a key the file leaves out is not
+always filled from the printer's installed preset (the slicer's command
+line left it at the default), and a filament whose `required_nozzle_HRC`
+is above 0 is then reported on every plate as harder than the nozzle.
+Bambu Studio up to 02.08.03 reads the key; from 02.08.04 on it ignores it,
+and its printer presets do not have it.
+
+- A printer that keeps `nozzle_type` (in its kept block, `raw`, or its
+  Bambu Studio keys, `slicer`) writes its own.
+- A printer that does not (one imported from a preset that did not have
+  it) gets the value of Bambu Studio's own preset of the printer, found
+  among the installed slicers' data folders as for its extruders
+  (`printer_settings_id`, else the profile's name, the kept block's
+  preset or its base, else its `printer_model`;
+  `installed::printer_preset_values`), as the preset gives it (an entry
+  per nozzle variant). It is the preset's value, so the printer's entry of
+  `different_settings_to_system` does not name it. The keys taken this
+  way are `print_files::PRESET_PRINTER_KEYS`.
+- Neither, and a filament needs a harder nozzle than 0: a warning with the
+  key `nozzle_type` ("the printer's settings do not say its nozzle type,
+  …: import the printer from the slicer again").
+
+OrcaSlicer and QIDI Studio projects are not changed.
+
+Tests: `a_two_extruder_project_gets_its_nozzle_type_from_the_slicers_preset`
+(`core/model-tests/print/src/slicer_project_form_tests.rs`),
+`a_printers_preset_values_are_read_through_its_bases`
+(`print_files::installed::tests`); the written project's printer, nozzle
+rows, plate and filaments of the reported four-plate design without the
+slicer: `cli.h2d_project_settings_reported`. Whether the slicer then slices
+that design is a diagnosis script run by hand where Bambu Studio is
+installed, not a ctest (`tools/cli/h2d-project-slice-reported-test.py`: a
+fresh export sliced by the slicer's command line, up to 45 minutes; it
+compares the slicer's own records with the export: each plate's bed
+surface, objects and their places, filaments and nozzles).
+
+What a project leaves to the slicer, by the loader of Bambu Studio
+02.09.02.65 (`BambuStudio.cpp`, `PrintConfig.cpp` and `bbs_3mf.cpp`; read
+23.12.2026, not yet confirmed by a run). An imported project's own
+`filament_map` is kept and written back:
+
+- `filament_map` (an extruder per filament, from 1), `filament_volume_map`
+  (each filament's nozzle volume type, by number) and
+  `filament_nozzle_map`: the slicer fills in a missing list, and in its
+  automatic modes it chooses each filament's extruder and nozzle itself.
+- `filament_map_mode` (`Auto For Flush`, `Auto For Match`, `Manual`,
+  `Nozzle Manual` or `Default`): `Auto For Flush` when missing, so no
+  extruder is claimed that the design does not name.
+- `extruder_ams_count` (a text per extruder, `<slots>#<units>` joined by
+  `|`, as `1#0|4#1`): the command line writes its own in the automatic
+  modes on a printer of two extruders.
+- A plate's own bed surface (`bed_type` in `model_settings.config`, named
+  as `curr_bed_type` names it): a plate without one takes the project's,
+  and MitCad has one per project.
+
+`filament_self_index` is not left out: without it the slicer takes one
+entry, 1, finds no nozzle values for the second filament and reports that
+on every plate.
+
+## Print appearances
+
+A body's print appearance brings the height images of its
+faces' appearances ([Texture map sets](app-and-agents.md#texture-map-sets),
+`displacement`) into the 3D print as relief. It is an attribute of the
+body, kept as its print orientation is: saved with the design, undone in
+one step, no feature of the timeline and nothing recomputed. The relief is
+made on the exported mesh only, when an export asks for it with
+`print_textures`; volumes, drawings and every other export are as without
+it.
+
+| Command | Fields | Result |
+|---|---|---|
+| `set_print_appearance` | `uid` (a solid body), `setting` (below; null or left out takes the body's own away) | `print_appearance` as the `bodies` query gives it; one undo step unless nothing changes |
+
+`setting`:
+
+| Field | Value |
+|---|---|
+| `depth` | mm, 0 to 20: how high the image's brightest place stands above the face; its darkest place lies on the face. 0: no relief |
+| `detail` | mm, 0.05 to 10, default 0.4: the longest side of the grid of triangles on faces with relief |
+| `scope` | `all_but` (default: every face of the body but `faces`, so faces a later edit makes too) or `only` (`faces` alone) |
+| `faces` | topological names of faces, followed through later edits as a face's appearance is; default none |
+| `exclude` | the kinds of faces that stay smooth; default the first five below |
+
+| Kind | The faces |
+|---|---|
+| `holes` | of Hole features, and every hollow cylinder or cone that goes half way round its axis or more, whatever made it |
+| `threads` | of modeled threads, and faces with a cosmetic one, outside threads too |
+| `machine_elements` | of gears, pulleys, bearings and shaft splines |
+| `fits_and_joints` | of snap fits, lips and grooves, finger joints, mortises and tenons, T-nut slots and wood joints |
+| `print_bed_face` | the body lies on as the export lays it on the bed |
+| `fillets_and_chamfers` | of fillets and chamfers |
+| `emboss` | of embosses |
+
+```json
+{"cmd": "set_print_appearance", "uid": "F1.b0", "setting": {"depth": 0.4, "faces": ["F1:top"]}}
+{"cmd": "set_print_appearance", "uid": "F1.b0"}
+{"query": "print_appearance", "body": "F1.b0", "setting": {"depth": 0.4, "detail": 1}, "mesh": 50000}
+{"cmd": "export", "path": "plate.3mf", "bodies": ["F1.b0"], "print_textures": true}
+```
+
+- **Which faces have relief** is decided when the relief is made, by the
+  features that made a face (through patterns, mirrors and splits) and its
+  geometry, so a hole added after the setting stays smooth. Only planes
+  and cylinders have relief; the others stay smooth whatever is excluded.
+- **The relief** stands outwards from the modeled face. A plane takes the
+  image where the rendered view shows it; a cylinder is unrolled round its
+  axis, the repeat of a full one adjusted to a whole number round it. The
+  image's own darkest to brightest value is stretched over the depth, so
+  the relief is as high as `depth` says whatever the image's contrast; an
+  image of one brightness gives none. Points on an edge between a face with
+  relief and a smooth one stay where they are to the last digit, and the
+  body stays closed.
+- **`bodies`** lists `print_appearance` for a body with relief: the
+  setting's fields and `own` (false for one it takes from the body it was
+  made from or its linked source). A pattern's copy takes its source's; a
+  linked design's body and a library part's bring theirs, until one is set
+  here.
+- **`print_appearance`** (query) says what a setting does, before or after
+  it is set: `body`; optional `setting` (in place of the body's own),
+  `appearance` (an id: the picked faces asked about in another
+  appearance), `design_folder` (for images beside the design) and `mesh`
+  (the most triangles of the mesh wanted; none without it). It answers
+  `body`, `name`, `on`, `setting`, the numbers of faces `faces`, `picked`,
+  `relief`, `left_out` (excluded), `curved` (neither plane nor cylinder),
+  `no_image` and `flat`, `kinds` (picked faces of each kind, excluded or
+  not), `without_image` and `flat_images`
+  (`[{"appearance", "name"}]`, an empty id for a face without one),
+  `amounts` (`[{"appearance", "name", "amount"}]`, the images' own depths,
+  mm), `triangles` (about how many the export writes) and with `mesh`
+  `mesh`: `detail` (the one used, coarser than asked when the mesh would
+  be larger), `placements` (twelve numbers each, three rows of a matrix
+  with its translation last) and `groups` (`state`: `relief`, `smooth` or
+  `not_picked`, `color`, and `positions`, nine numbers a triangle in the
+  body's coordinates).
+- **`export`** with `"print_textures": true` (3MF and STL; another format
+  refuses it) writes the relief, with plates, print projects, colors and
+  support regions too. A body without a print appearance, and every export
+  without the field, is written byte for byte as before. A body that
+  `merge` joins with others is written smooth, with a warning
+  ([Bodies sent as one part](#bodies-sent-as-one-part)). Warnings name the
+  bodies whose appearance has no height image or a flat one. An image file
+  beside the design is found by `design_folder`; MCP's `model_export`
+  refuses a design that needs one, as its other exports of external images
+  do. More than 8 million triangles on a body, and a relief that is open
+  or crosses itself, are refused with the body's name in words; nothing is
+  written then.
+- **Images** are PNG or JPEG (baseline and progressive), decoded in the
+  core, at most 2^26 pixels.
+
+Code: `core/model/src/document/print_appearance.rs` (the setting),
+`core/model/src/exchange/print_textures.rs` (the faces and heights),
+`core/model/src/mesh_tools/relief.rs` (the mesh),
+`core/model-api/src/print_appearances.rs`. Tests:
+`core/model-tests/print/src/print_appearance_6169_tests.rs`,
+`core/model-tests/links/src/inserted_print_appearance_6169_tests.rs`
+(copies, saving, links), the unit tests beside the code and
+`cli.print_appearance` (the kernel's bodies: each kind alone, smooth faces
+to the last bit, the files byte for byte).

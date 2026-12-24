@@ -364,7 +364,7 @@ fn a_driven_dimensions_table_parameter_is_its_reference() {
 #[test]
 fn pattern_directions_without_a_direction_record_are_read() {
     use mitcad_ipt::testdesign::{PatternDirections, feature_pattern_design};
-    let pattern = |major: u8, directions: PatternDirections, set: bool| {
+    let pattern = |major: u8, directions: PatternDirections, set: &[usize]| {
         let records = feature_pattern_design(major, directions, set);
         let dc = Definitions::from_records(major, &records);
         let design = mitcad_ipt::design::design(&dc, DisplayUnit::Mm, "pattern.ipt", None);
@@ -388,7 +388,7 @@ fn pattern_directions_without_a_direction_record_are_read() {
         v.len() == 3 && (0..3).all(|k| (v[k] - e[k]).abs() < 1e-12)
     };
     for major in [16, 24, 28] {
-        let (d, notes) = pattern(major, PatternDirections::Vectors, false);
+        let (d, notes) = pattern(major, PatternDirections::Vectors, &[]);
         assert!(
             close(&d["directionOne"], [0.75f64.sqrt(), 0.0, -0.5]),
             "{d}"
@@ -396,22 +396,41 @@ fn pattern_directions_without_a_direction_record_are_read() {
         assert!(close(&d["directionTwo"], [0.0, 0.0, -1.0]), "{d}");
         assert_eq!(d["quantityOne"]["name"], "d4", "{d}");
         assert_eq!(d["distanceTwo"]["name"], "d7", "{d}");
+        assert_eq!(d["isSymmetricInDirectionOne"], false, "{d}");
+        assert_eq!(d["isSymmetricInDirectionTwo"], false, "{d}");
+        assert!(d.get("_ipt_sense").is_none(), "{d}");
         // The third element along the first direction, second along the
         // second: element 2 + 3 x 1.
         assert_eq!(d["suppressedElementsIds"], serde_json::json!([5]), "{d}");
         assert!(notes.is_empty(), "{notes:?}");
-        let (d, notes) = pattern(major, PatternDirections::Vectors, true);
+        let (d, notes) = pattern(major, PatternDirections::Vectors, &[0]);
         assert!(d.get("directionOne").is_none(), "{d}");
         assert!(
             notes.iter().any(|n| n.contains("found with the history")),
             "{notes:?}"
         );
+        // The last setting of each direction is its symmetric one
+        // (mitcad#6193): the directions stay read, and which elements are
+        // left out is not (their numbers are not known then).
+        for (set, symmetric) in [(6, [true, false]), (7, [false, true])] {
+            let (d, notes) = pattern(major, PatternDirections::Vectors, &[set]);
+            assert!(close(&d["directionTwo"], [0.0, 0.0, -1.0]), "{d}");
+            assert_eq!(d["isSymmetricInDirectionOne"], symmetric[0], "{d}");
+            assert_eq!(d["isSymmetricInDirectionTwo"], symmetric[1], "{d}");
+            assert!(d.get("_ipt_sense").is_none(), "{d}");
+            assert!(d.get("suppressedElementsIds").is_none(), "{d}");
+            assert!(
+                notes.iter().any(|n| n.contains("skipped elements")),
+                "{notes:?}"
+            );
+        }
     }
-    let (d, _) = pattern(16, PatternDirections::Path(false), false);
+    let (d, _) = pattern(16, PatternDirections::Path(false), &[]);
     assert!(close(&d["directionOne"], [-1.0, 0.0, 0.0]), "{d}");
     assert!(d.get("directionTwo").is_none(), "{d}");
+    assert!(d.get("isSymmetricInDirectionTwo").is_none(), "{d}");
     assert_eq!(d["suppressedElementsIds"], serde_json::json!([]), "{d}");
-    let (d, _) = pattern(16, PatternDirections::Path(true), false);
+    let (d, _) = pattern(16, PatternDirections::Path(true), &[]);
     assert!(close(&d["directionOne"], [1.0, 0.0, 0.0]), "{d}");
 }
 

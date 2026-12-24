@@ -1,0 +1,65 @@
+# SPDX-License-Identifier: MIT
+# Previews of views being placed turned off (mitcad#5931) on
+# drawing-view-preview-5931.json, started with Preview drawing views while
+# placing off in the settings (as saved before a restart):
+#   1. Base View with the pointer on the sheet: no preview asked of the
+#      model; the click places the view as before, one undo step.
+#   2. Detail View: its circle drawn, the pointer shows only the quick
+#      dashed box, no preview asked; Esc places nothing.
+# Run by tools/ui-drawing-view-preview-5931-test.sh (Linux).
+wait-idle
+mark
+dblclick-logged '^Browser Root/Drawings/Drawing1 at '
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 1'
+wait-log '^Drawing view 1 at '
+wait-idle
+
+# 1. Base View: placed without a preview.
+mark
+command drawing.base_view
+wait-log '^Drawing tool: Base View'
+wait-idle
+qt-choice drawingOption_scale '1:2'
+wait-log '^Drawing option scale: 1:2$'
+wait-idle
+mark
+drawing-sheet-move 300 220
+wait-idle
+drawing-sheet-move 310 200
+wait-idle
+expect-no-log '^Drawing view preview'
+expect-no-log '^Drawing preview: view outline$'
+capture-undo-depth before
+mark
+drawing-sheet-click 310 200
+wait-log '^Drawing command: (?=.*"cmd":"add_drawing_view")(?=.*"type":"base")'
+wait-log '^Drawing view 2 at '
+expect-no-log '^Drawing command refused'
+wait-idle
+expect-undo-depth ${before} 1
+key Escape
+wait-idle
+
+# 2. Detail View: the quick box only.
+mark
+command drawing.detail_view
+wait-log '^Drawing tool: Detail View'
+wait-idle
+mark
+drawing-sheet-click 82 142
+wait-idle
+drawing-sheet-click 87 142
+wait-log '^Drawing placing view$'
+wait-idle
+mark
+drawing-sheet-move 60 60
+wait-log '^Drawing preview: view box$'
+wait-idle
+expect-no-log '^Drawing view preview'
+mark
+key Escape
+wait-idle
+key Escape
+wait-idle
+expect-no-log '"cmd":"add_drawing_view"'
+expect-never 'TestDriver: FAIL'

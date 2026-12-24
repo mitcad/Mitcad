@@ -4,8 +4,8 @@
 # tools/ui-windows-isolated-insert-test.ps1 (Windows) and
 # tools/ui-macos-isolated-insert-test.sh (macOS), on the design
 # tools/ui-scripts/hidden-parent-insert.json makes: Fairlead:1 (O1) in the
-# root with Body1, Post:1 (O2) in Fairlead, the root active. The download
-# (MITCAD_TEST_WEB_FILE) is PB300_mount.step, a 10 mm box
+# root with its body Fairlead, Post:1 (O2) in Fairlead, the root active.
+# The download (MITCAD_TEST_WEB_FILE) is PB300_mount.step, a 10 mm box
 # (tools/ui-scripts/isolated-insert-part.json).
 #   1. Fairlead:1 isolated from its row (Browser › Isolate), the root
 #      active.

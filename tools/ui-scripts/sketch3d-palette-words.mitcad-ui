@@ -9,7 +9,11 @@
 #      topological name or a coordinate.
 #   2. The pointer over the row's words paints the reference curve and the
 #      edge it follows (the notice hover's places, 2 drawn).
-#   3. The pointer leaving the row clears them; Finish Sketch.
+#   3. The pointer leaving the row clears them.
+#   4. The settings button at the right end of the palette's title row
+#      (mitcad#5804, mitcad#6229) opens Preferences on the whole Sketch
+#      page, no setting singled out; closed with Esc, the 3D sketch is
+#      still open. Finish Sketch.
 # Run by tools/ui-sketch3d-palette-words-test.sh (Linux) and
 # tools/ui-windows-sketch3d-palette-words-test.ps1 (Windows).
 expect-ever 'View area'
@@ -41,6 +45,23 @@ leave-widget 'sketch3dRow ${REF}'
 wait-log '^3D sketch palette hover: none$'
 wait-log '^Notice hover highlighted: none$'
 wait-idle
+
+# 4. The palette's settings button: Preferences > Sketch.
+reveal-widget sketch3dSettingsButton
+expect-widget-whole sketch3dSettingsButton
+mark
+button '.' sketch3dSettingsButton
+wait-log '^Preference page sketch opened$'
+focus-dialog '^Preferences$'
+wait-log '^Preferences opened: '
+expect-no-log '^Preferences setting shown: '
+expect-widget-property sketchDimensionText visible true
+expect-widget-property showProfilesOnOpen visible true
+key Escape
+expect-dialog-gone '^Preferences$'
+focus-main
+wait-idle
+expect-no-log '^Sketch finished'
 mark
 command sketch.finish
 wait-log '^Sketch finished'

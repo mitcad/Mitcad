@@ -44,7 +44,6 @@ web_browser=${UI_WEB_BROWSER:-$build/browser-component}
 mkdir -p "$root/build"
 work=$(mktemp -d "$root/build/ui-gl-failure.XXXXXX")
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
-export MITCAD_TEST_STEP_MS=100
 
 "$cli" run "$here/ui-scripts/gl-failure.json" --save "$work/design.mitcad" > "$work/cli.log" 2>&1 ||
   { cat "$work/cli.log"; ui_fail 'mitcad-cli could not make the design'; exit 1; }

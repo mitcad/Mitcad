@@ -19,7 +19,8 @@ frames, the Rod's `rod` shaft frame at the rod end's shoulder (z towards
 the tip) and an ISO 6432 cylinder's `clevis` hole frame at its rear pin.
 The geometry is built from box and cylinder primitives, whose positions
 and sizes are expressions of the parameters; the only sketches are a
-hexagon nut's and single points that frames stand on.
+hexagon nut's and points that frames stand on. Every body is made of a
+material of MATERIALS (Script.make_of).
 """
 
 import json
@@ -84,12 +85,25 @@ class Script:
         self.steps = []
         self.env = env
         self.n = 0
+        self.materials = set()
 
     def comment(self, text):
         self.steps.append({"comment": text})
 
     def cmd(self, command, **fields):
         self.steps.append({"cmd": command, **fields})
+
+    def make_of(self, body, material):
+        """The body made of a material of MATERIALS, brought into the design
+        the first time, and showing its look. Every body needs one: a look
+        alone gives no density, stiffness or strength (mitcad#6271)."""
+        name, density, look, properties = MATERIALS[material]
+        if material not in self.materials:
+            self.materials.add(material)
+            self.cmd("create_material", id=material, name=name, density=density, appearance=look,
+                     **{"class": "metal"}, properties=properties)
+        self.cmd("set_body_material", uid=body, material=material)
+        self.cmd("set_body_appearance", uid=body, appearance=look)
 
     def add(self, definition, name=None):
         """A feature with the next uid, given in the step so that what
@@ -147,6 +161,20 @@ class Script:
         z_axis, x_axis = self.PLANE_AXES[plane]
         return self.add({"type": "joint_origin", "geometry": {"sketch": uid, "point": point},
                          "frame_override": {"z_axis": z_axis, "x_axis": x_axis}, "mount": mount}, name)
+
+    def hole_frames(self, plane, points, z_axis, diameter):
+        """The mount holes of a face (mitcad#6095): the hole frames `hole_1`,
+        `hole_2`, ... with the diameter given at the points of one sketch on
+        `plane`, which lies in the face, their z the face frame's (out of the
+        component) and their x the component's."""
+        sketch = Sketch(plane, self.env)
+        ids = [sketch.point(u, v) for u, v in points]
+        uid = self.add(sketch.definition(), "Mount hole points")
+        for i, point in enumerate(ids, 1):
+            self.add({"type": "joint_origin", "geometry": {"sketch": uid, "point": point},
+                      "frame_override": {"z_axis": z_axis, "x_axis": [1, 0, 0]},
+                      "mount": {"name": f"hole_{i}", "kind": "hole", "joint": "rigid", "diameter": diameter}},
+                     f"Mount hole {i} frame")
 
     def joint(self, **fields):
         """add_joint takes the next uid itself: one is left for it."""
@@ -344,9 +372,29 @@ MOUNTING_ROWS = [
      54, 30, 37, 110],
 ]
 
-ALUMINIUM = "aluminum_anodized"
-ROD_STEEL = "steel_polished"
-STEEL = "steel_satin"
+# The physical materials (mitcad#6271): id -> name, density in g/cm3, look,
+# properties in MPa (Poisson's ratio without a unit). SOURCES.md says which
+# makers' data sheets they are from and which strengths are left out for
+# want of a source. The standards fix no materials.
+TUBE_ALUMINUM = "aluminum_6063_t5"
+CAST_ALUMINUM = "aluminum_46100"
+ROD_C45 = "steel_c45"
+ROD_STAINLESS = "stainless_1_4305"
+TUBE_STAINLESS = "stainless_1_4301"
+STEEL = "steel_unalloyed"
+MATERIALS = {
+    TUBE_ALUMINUM: ("Aluminum EN AW-6063 T5", 2.7, "aluminum_anodized",
+                     {"youngs_modulus": 69000, "poissons_ratio": 0.33, "yield_strength": 110, "tensile_strength": 160}),
+    CAST_ALUMINUM: ("Aluminum casting alloy EN AC-46100", 2.75, "aluminum_anodized",
+                     {"youngs_modulus": 75000, "poissons_ratio": 0.33, "yield_strength": 140, "tensile_strength": 240}),
+    ROD_C45: ("Steel C45 (1.0503)", 7.85, "steel_polished",
+              {"youngs_modulus": 210000, "poissons_ratio": 0.3, "yield_strength": 305, "tensile_strength": 580}),
+    ROD_STAINLESS: ("Stainless steel 1.4305", 7.9, "steel_polished",
+                    {"youngs_modulus": 200000, "poissons_ratio": 0.3, "yield_strength": 190, "tensile_strength": 500}),
+    TUBE_STAINLESS: ("Stainless steel 1.4301", 7.9, "steel_satin",
+                     {"youngs_modulus": 200000, "poissons_ratio": 0.3, "yield_strength": 190, "tensile_strength": 500}),
+    STEEL: ("Steel, unalloyed", 7.85, "steel_satin", {"youngs_modulus": 210000, "poissons_ratio": 0.3}),
+}
 
 
 # ---------------------------------------------------------------------
@@ -359,11 +407,11 @@ def cylinder_options(s, bores, default_bore, group):
     s.param("Stroke", "100 mm", "mm", group, "How far the rod moves out", min="1 mm", max="2000 mm")
 
 
-def rod_component(s, start, piston_d, piston_l, rod_top, rod_d):
+def rod_component(s, start, piston_d, piston_l, rod_top, rod_d, material):
     """The Rod: a piston on the plane `start`, the rod from it up to the
     rod end's shoulder at Rod_Out, the rod thread beyond, and the frame
     `rod` at the shoulder (z towards the tip). `rod_top` is the rod's
-    height from `start`."""
+    height from `start`, `material` what the Rod is made of."""
     s.cmd("create_component", name="Rod")
     s.comment("The Rod, retracted: its piston at the bottom of the bore, its rod through the front.")
     p = s.plane("Piston plane", start)
@@ -373,7 +421,7 @@ def rod_component(s, start, piston_d, piston_l, rod_top, rod_d):
     s.cylinder("Piston rod", p, [0, 0], rod_d, rod_top, "join", body)
     t = s.plane("Thread plane", "Rod_Out")
     s.cylinder("Rod thread", t, [0, 0], "Thread_D", "Thread_L", "join", body)
-    s.cmd("set_body_appearance", uid=body, appearance=ROD_STEEL)
+    s.make_of(body, material)
     s.comment("The rod end's frame: at its shoulder, z towards the tip; a rod clevis or a rod eye goes on it.")
     s.add({"type": "joint_origin", "geometry": "xy", "offset": "Rod_Out",
            "mount": {"name": "rod", "kind": "shaft", "joint": "rigid"}}, "Rod end frame")
@@ -466,7 +514,7 @@ def iso15552_script():
     s.comment("The ports on the +x side, Port_Pos from each cover's end face (the plane's x is -z).")
     s.cylinder("Front port", port, ["Port_Pos", 0], "Port_Drill", "Port_Depth + 1 mm", "cut", body)
     s.cylinder("Rear port", port, ["Total_L - Port_Pos", 0], "Port_Drill", "Port_Depth + 1 mm", "cut", body)
-    s.cmd("set_body_appearance", uid=body, appearance=ALUMINIUM)
+    s.make_of(body, TUBE_ALUMINUM)
     s.cmd("activate_component", component="C0")
 
     s.comment("The face frames of the covers, z out of each face; the mountings go on them. The front one is the "
@@ -477,7 +525,7 @@ def iso15552_script():
            "mount": {"name": "rear", "kind": "face", "joint": "rigid"}}, "Rear frame")
 
     rod_component(s, "Cover_L - Total_L + 0.5 mm", "Bore - 0.4 mm", "Piston_L",
-                  "Rod_Out - Cover_L + Total_L - 0.5 mm", "Rod_D")
+                  "Rod_Out - Cover_L + Total_L - 0.5 mm", "Rod_D", ROD_C45)
     slider(s)
     form_and_rows(s, "ISO 15552", [r[0] for r in rows], "Cylinder",
                   "A double-acting pneumatic cylinder of ISO 15552; the rod moves within the stroke.",
@@ -545,7 +593,7 @@ def iso6432_script():
     s.cylinder("Rod hole", head_in, [0, 0], "Rod_D + 0.4 mm", "Head_L + Nose_L + 1 mm", "cut", body)
     s.cylinder("Front port", port, ["Head_L / 2", 0], "Port_Drill", "Port_Depth + 1 mm", "cut", body)
     s.cylinder("Rear port", port, ["-Rear_Z - Head_L / 2", 0], "Port_Drill", "Port_Depth + 1 mm", "cut", body)
-    s.cmd("set_body_appearance", uid=body, appearance=ALUMINIUM)
+    s.make_of(body, TUBE_STAINLESS)
     s.comment("The nut at the nose's end, a hexagon across Nut_AF.")
     nut_sketch = Sketch("xy", env)
     region = nut_sketch.polygon(hexagon("Nut_AF"))
@@ -557,7 +605,7 @@ def iso6432_script():
     s.cmd("rename_body", uid=nut_body, name="Nut")
     nut_plane = s.plane("Nut plane", "Nose_L - Nut_H - 1 mm")
     s.cylinder("Nut thread", nut_plane, [0, 0], "Nose_D", "Nut_H + 2 mm", "cut", nut_body)
-    s.cmd("set_body_appearance", uid=nut_body, appearance=STEEL)
+    s.make_of(nut_body, STEEL)
     s.cmd("activate_component", component="C0")
 
     s.comment("The head's face frame (z out of it, the nose through a plate and the nut behind it), the first "
@@ -566,7 +614,8 @@ def iso6432_script():
            "mount": {"name": "front", "kind": "face", "joint": "rigid"}}, "Front frame")
     s.point_frame("Clevis frame", "xz", "0", "-Pin_Z", {"name": "clevis", "kind": "hole", "joint": "revolute"})
 
-    rod_component(s, "Cap_Top + 0.5 mm", "Bore - 0.4 mm", "Piston_L", "Rod_Out - Cap_Top - 0.5 mm", "Rod_D")
+    rod_component(s, "Cap_Top + 0.5 mm", "Bore - 0.4 mm", "Piston_L", "Rod_Out - Cap_Top - 0.5 mm", "Rod_D",
+                  ROD_STAINLESS)
     slider(s)
     form_and_rows(s, "ISO 6432", [r[0] for r in rows], "Cylinder",
                   "A round double-acting pneumatic cylinder of ISO 6432; the rod moves within the stroke.",
@@ -615,7 +664,7 @@ def iso21287_script():
     four_holes(s, rear, "Hole_Spacing", "Mount_Drill", "Mount_Depth", body, "Rear thread")
     s.cylinder("Front port", port, ["Port_Pos", 0], "Port_Drill", "Port_Depth + 1 mm", "cut", body)
     s.cylinder("Rear port", port, ["Total_L - Port_Pos", 0], "Port_Drill", "Port_Depth + 1 mm", "cut", body)
-    s.cmd("set_body_appearance", uid=body, appearance=ALUMINIUM)
+    s.make_of(body, TUBE_ALUMINUM)
     s.cmd("activate_component", component="C0")
 
     s.comment("The face frames of both ends, z out of each face, the front one first.")
@@ -625,7 +674,7 @@ def iso21287_script():
            "mount": {"name": "rear", "kind": "face", "joint": "rigid"}}, "Rear frame")
 
     rod_component(s, "Wall_L - Total_L + 0.5 mm", "Bore - 0.4 mm", "Piston_L",
-                  "Rod_Out - Wall_L + Total_L - 0.5 mm", "Rod_D")
+                  "Rod_Out - Wall_L + Total_L - 0.5 mm", "Rod_D", ROD_STAINLESS)
     slider(s)
     form_and_rows(s, "ISO 21287", [r[0] for r in rows], "Cylinder",
                   "A compact double-acting pneumatic cylinder of ISO 21287; the rod moves within the stroke.",
@@ -650,9 +699,9 @@ def mounting_start(s, title, text):
     lookups(s, "ISO_15552_Mountings", columns, "Dimensions")
 
 
-def mounting_end(s, body, name, label, help_text, features):
+def mounting_end(s, body, name, label, help_text, features, material=STEEL):
     s.cmd("rename_body", uid=body, name=name)
-    s.cmd("set_body_appearance", uid=body, appearance=STEEL)
+    s.make_of(body, material)
     s.cmd("set_parameter", name="Bore", label="Bore", help="The bore of the ISO 15552 cylinder it is for, in mm.")
     s.cmd("set_parameter_group_properties", group="Mounting", label=label, help=help_text, published=True)
     s.cmd("set_parameter_group_properties", group="Dimensions", collapsed=True)
@@ -672,7 +721,8 @@ def mounting_env():
 def foot_script():
     s = Script(mounting_env())
     mounting_start(s, "ISO 15552 foot mounting", "a foot screwed to a cover of an ISO 15552 cylinder, its "
-                   "frame `cylinder` on the cover's face frame, its frame `base` on the face it stands on.")
+                   "frame `cylinder` on the cover's face frame, its frame `base` on the face it stands on, its hole "
+                   "frames `hole_1` and `hole_2` at the foot's holes there.")
     s.comment("The upright plate against the cover (its face at z = 0, the cylinder on +z), the foot along its "
               "bottom towards -z, the cylinder's axis Axis_H above the foot's base.")
     plate = s.plane("Plate back", "-Foot_T")
@@ -692,8 +742,12 @@ def foot_script():
            "mount": {"name": "cylinder", "kind": "face", "joint": "rigid"}}, "Cylinder frame")
     s.add({"type": "joint_origin", "geometry": "xz", "offset": "-Axis_H", "flip": True,
            "mount": {"name": "base", "kind": "face", "joint": "rigid"}}, "Base frame")
+    s.comment("The foot's holes on the base, z out of it: with the base Build's mount setup (mitcad#6095).")
+    base = s.plane("Base", "-Axis_H", "xz")
+    s.hole_frames(base, [["Foot_Spacing / 2", "Foot_Offset"], ["-Foot_Spacing / 2", "Foot_Offset"]], [0, -1, 0],
+                  "Foot_Hole")
     mounting_end(s, body, "Foot", "ISO 15552 foot mounting", "A foot for a cover of an ISO 15552 cylinder.",
-                 ["Plate", "Foot hole 2", "Pilot hole", "Base frame"])
+                 ["Plate", "Foot hole 2", "Pilot hole", "Base frame", "Mount hole 2 frame"])
     return s.steps
 
 
@@ -701,7 +755,7 @@ def flange_script():
     s = Script(mounting_env())
     mounting_start(s, "ISO 15552 flange mounting", "a flange screwed to the front or the rear cover of an ISO "
                    "15552 cylinder, its frame `cylinder` on the cover's face frame, its frame `mount` on the face "
-                   "it is screwed to.")
+                   "it is screwed to, its hole frames `hole_1` to `hole_4` at the flange's holes there.")
     s.comment("The flange against the cover (its face at z = 0, the cylinder on +z), the pilot's recess through "
               "it.")
     back = s.plane("Flange back", "-Flange_T")
@@ -710,16 +764,19 @@ def flange_script():
     body = f"{first}.b0"
     four_holes(s, holes, "Hole_Spacing", "Screw_Hole", "Flange_T + 2 mm", body, "Screw hole")
     s.cylinder("Pilot hole", holes, [0, 0], "Pilot_D + 1 mm", "Flange_T + 2 mm", "cut", body)
-    for i, (x, y) in enumerate((("Flange_Spacing / 2", "Flange_R / 2"), ("-Flange_Spacing / 2", "Flange_R / 2"),
-                                ("-Flange_Spacing / 2", "-Flange_R / 2"), ("Flange_Spacing / 2", "-Flange_R / 2")), 1):
+    corners = [["Flange_Spacing / 2", "Flange_R / 2"], ["-Flange_Spacing / 2", "Flange_R / 2"],
+               ["-Flange_Spacing / 2", "-Flange_R / 2"], ["Flange_Spacing / 2", "-Flange_R / 2"]]
+    for i, (x, y) in enumerate(corners, 1):
         s.cylinder(f"Flange hole {i}", holes, [x, y], "Flange_Hole", "Flange_T + 2 mm", "cut", body)
     s.add({"type": "joint_origin", "geometry": "xy",
            "mount": {"name": "cylinder", "kind": "face", "joint": "rigid"}}, "Cylinder frame")
     s.add({"type": "joint_origin", "geometry": "xy", "offset": "-Flange_T", "flip": True,
            "mount": {"name": "mount", "kind": "face", "joint": "rigid"}}, "Mount frame")
+    s.comment("The flange's holes on that face, z out of it: with it Build's mount setup (mitcad#6095).")
+    s.hole_frames(back, corners, [0, 0, -1], "Flange_Hole")
     mounting_end(s, body, "Flange", "ISO 15552 flange mounting",
                  "A flange for the front or the rear cover of an ISO 15552 cylinder.",
-                 ["Flange", "Pilot hole", "Flange hole 4", "Mount frame"])
+                 ["Flange", "Pilot hole", "Flange hole 4", "Mount frame", "Mount hole 4 frame"])
     return s.steps
 
 
@@ -746,7 +803,7 @@ def rear_clevis_script():
            "mount": {"name": "cylinder", "kind": "face", "joint": "rigid"}}, "Cylinder frame")
     s.point_frame("Pin frame", "yz", "Clevis_Reach", "0", {"name": "pin", "kind": "hole", "joint": "revolute"})
     mounting_end(s, body, "Rear clevis", "ISO 15552 rear clevis", "A clevis for the rear cover of an ISO 15552 "
-                 "cylinder.", ["Lugs", "Gap", "Pin hole", "Pin frame"])
+                 "cylinder.", ["Lugs", "Gap", "Pin hole", "Pin frame"], CAST_ALUMINUM)
     return s.steps
 
 

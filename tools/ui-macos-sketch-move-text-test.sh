@@ -26,7 +26,7 @@ mkdir -p "$MITCAD_TEST_WORK"
 "$cli" run "$here/ui-scripts/sketch-move-text.json" --save "$MITCAD_TEST_WORK/text.mitcad" || exit 1
 sed "s/^ENTER_SKETCH$/dblclick-logged '^Timeline Sketch1 at '/" "$here/ui-scripts/sketch-move-text.mitcad-ui" \
   > "$MITCAD_TEST_WORK/workflow.mitcad-ui"
-MITCAD_TEST_INPUT=$MITCAD_TEST_WORK/workflow.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$MITCAD_TEST_WORK/workflow.mitcad-ui \
   ui_run_app sketch-move-text --ui=qt --no-recovery --no-mcp --open "$MITCAD_TEST_WORK/text.mitcad"
 ui_expect_log '^TestDriver: done' 'a text moved with Move/Copy, dragged and placed by its Position'
 ui_expect_no_log 'TestDriver: FAIL' 'no failed step'

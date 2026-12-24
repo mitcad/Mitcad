@@ -1,0 +1,412 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Fillets: a rounding whose contact on one face runs under the foot of a boss
+just before its end, at a face at the end square to the edge, runs on
+straight to that end and is cut there by the foot (mitcad#6214).
+
+The case: a rib 3 wide and 5 high standing on a floor square against a wall
+N, the concave edge between the rib's top and N rounded with 10. A slotted
+boss stands on N, its foot chamfered: a cone B whose circle Eb on N runs
+0.17 above the contact's line at one of the rib's sides and 1.04 below it at
+the other, Fe. So the contact leaves N across Eb 2.7 before the rounding's
+end and does not come back into N; B does not reach the edge's end vertex V.
+SplitKPart ends the piece P where the contact leaves N, and the corner at V
+found no end of that contact on the faces there ("OneCorner : bouchon non
+ecrit").
+
+ChFi3d_KPartCutToEndOverGap (0502, mitcad#237) makes such an end where the
+face at the end cuts the blend along the spine before its contact comes back:
+Fe cuts it from W, where the other contact reaches Fe's edge Eq, to Q, where
+the blend, B and Fe meet, and B from Q to P. It looked for a piece P whose
+other contact ends on no arc; here the blend is one piece, its other contact
+on Eq at the end already, and none was found. And with Fe square to the spine
+W and Q lie in one section: Fe's cut has no length along the spine, which it
+wanted.
+
+- ChFi3d_KPartCutToEndOverGap: P is also the piece at the end whose other
+  contact ends on Eq while its contact on N leaves N before that section; it
+  is cut back to the section where it leaves N (only with Fe square to the
+  spine, next).
+- ChFi3d_KPartCutToEndOverGap: Fe square to the spine (the blend's section at
+  W lies in Fe's surface), for roundings that B's side cuts
+  (ChFi3d_RisesFromFace, mitcad#5126): Q is the point of B's cut in that
+  section nearest to the contact on N, on B itself. One piece is added, cut
+  by B from P to Q, its end the whole section from W to Q. The rest is as
+  for the other ends of this function: Fe's edge with N is prolonged beyond V
+  to Q', where Fe meets Eb, a new edge from Q to Q' bounds B and Fe, Eb is cut
+  at Q', the spine's edge ends at V, and the end is a free boundary, which
+  needs no corner. Q' must lie beyond V, so that Fe grows; ends where it lies
+  on Fe's edge with N are left as before.
+- ChFi3d_CapOnSquareEndFace (new, after ChFi3d_MakeExtremities, which makes
+  the end section's curve): that section bounds Fe, which grows up to it, on
+  the side of Eq's part that stays (as PerformOneCorner puts its cap).
+- PerformSetOfSurf: a piece the face beyond cuts up to the new vertex Q at a
+  free-boundary end is not taken for a contact that stops at a concave edge
+  while the other goes on. The two contacts' parameters compared there are of
+  different curves on such a piece; at the spine's first end the stripe was
+  computed twice more and the edges its end adds came in three times.
+
+Ends where Fe is not square to the spine, chamfers, and ends whose contact
+stays on N are made as before.
+
+Upstream: new.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/fillet-end-under-the-foot-of-a-boss-6214.md.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+index 427620d5..b86df880 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+@@ -15551,6 +15551,14 @@ static bool ChFi3d_SameAnalyticSurface(const occ::handle<Geom_Surface>& S1, cons
+ //            removed; the spine's edge goes up to V. The pieces lie on
+ //            P's surface, one face with it. Returns true when the pieces
+ //            are added.
++//            Where Fe is square to the spine (the section of the blend at W
++//            lies in it), W and Q lie in one section and Fe's cut has no
++//            length along the spine: B alone cuts the blend, from Q to P,
++//            and that section, from W to Q, is the stripe's end, the cap on
++//            Fe (ChFi3d_CapOnSquareEndFace). For roundings that B's side
++//            cuts (ChFi3d_RisesFromFace): a rib's top rounded into a wall
++//            where the foot of a boss on the wall covers the end of the
++//            contact on it (mitcad#6214).
+ //=======================================================================
+ static bool ChFi3d_KPartCutToEndOverGap(
+   TopOpeBRepDS_DataStructure&                                             DStr,
+@@ -15598,6 +15606,31 @@ static bool ChFi3d_KPartCutToEndOverGap(
+       }
+     }
+   }
++  // (Or the piece at the end itself: its contact leaves N across an arc away
++  // from V, and its other contact ends on an arc at V, the face at the end's.
++  // Only for an end square to the spine, below.)
++  bool isWhole = false;
++  if (iP == 0)
++  {
++    const int                           k = isFirst ? 1 : nP;
++    const occ::handle<ChFiDS_SurfData>& D = LSD.Value(k);
++    const auto atV = [&](const ChFiDS_CommonPoint& CPx) {
++      return TopExp::FirstVertex(TopoDS::Edge(CPx.Arc())).IsSame(V) || TopExp::LastVertex(TopoDS::Edge(CPx.Arc())).IsSame(V);
++    };
++    for (int s = 1; s <= 2 && iP == 0; s++)
++    {
++      const ChFiDS_CommonPoint& CPs = D->Vertex(isFirst, s);
++      const ChFiDS_CommonPoint& CPo = D->Vertex(isFirst, 3 - s);
++      if (CPs.IsOnArc() && !CPs.IsVertex() && CPo.IsOnArc() && !CPo.IsVertex() && D->Index(s) > 0
++          && D->Index(s) == Full->Index(s) && D->Index(3 - s) == Full->Index(3 - s) && EFMap.Contains(CPs.Arc())
++          && !atV(CPs) && atV(CPo))
++      {
++        iP      = k;
++        ons     = s;
++        isWhole = true;
++      }
++    }
++  }
+   if (iP == 0 || Full->Index(3 - ons) <= 0)
+   {
+     return false;
+@@ -15748,9 +15781,45 @@ static bool ChFi3d_KPartCutToEndOverGap(
+   {
+     return false;
+   }
+-  const double WP = isFirst ? P->FirstSpineParam() : P->LastSpineParam();
++  double WP = isFirst ? P->FirstSpineParam() : P->LastSpineParam();
++  // (P reaching the end with its other contact: the section where its contact
++  // leaves N, on that contact's line. Past W, the contact leaves N only beyond
++  // the end, and the end is OCCT's.)
++  double tP = 0.;
++  if (isWhole)
++  {
++    if (!P->Vertex(isFirst, opp).Arc().IsSame(Eq) || !ChFi3d_KPartLineParam(DStr, Full, opp, CPP.Point(), tP)
++        || !sectionAt(tP, WP) || (isFirst ? WP - WW : WW - WP) <= 10. * tol3d)
++    {
++      return false;
++    }
++  }
+   // Q: where the blend, B and Fe meet, between W and P, the nearest to W;
+   // within the blend between its contacts.
++  // (Fe square to the spine: the section at W lies in Fe, and Q is the point
++  // of B's cut in it, the nearest to the contact on N.)
++  bool   isSquare = false;
++  gp_Pnt aPNW;
++  if (double tNW = 0.;
++      !occ::down_cast<ChFiDS_FilSpine>(Spine).IsNull() && ChFi3d_KPartLineParam(DStr, Full, ons, Spine->Value(WW), tNW)
++      && !ChFi3d_RisesFromFace(DStr, Spine, P, Eb, N, B))
++  {
++    aPNW                = DStr.Curve(Full->Interference(ons).LineIndex()).Curve()->Value(tNW);
++    const gp_Pnt2d uvN  = Full->Interference(ons).PCurveOnSurf()->Value(tNW);
++    const gp_Pnt2d uvO  = Full->Interference(opp).PCurveOnSurf()->Value(tW);
++    isSquare            = true;
++    for (int i = 0; i <= 4 && isSquare; i++)
++    {
++      const double               a = 0.25 * i;
++      GeomAPI_ProjectPointOnSurf aPr(
++        S->Value(uvO.X() + a * (uvN.X() - uvO.X()), uvO.Y() + a * (uvN.Y() - uvO.Y())), SE);
++      isSquare = aPr.NbPoints() > 0 && aPr.LowerDistance() <= 10. * tol3d;
++    }
++  }
++  if (isWhole && !isSquare)
++  {
++    return false;
++  }
+   gp_Pnt Q;
+   double tQ = 0., WQ = 0.;
+   {
+@@ -15772,8 +15841,18 @@ static bool ChFi3d_KPartCutToEndOverGap(
+       {
+         const gp_Pnt X  = anICS.Point(j);
+         double       tX = 0., WX = 0.;
+-        if (!ChFi3d_KPartLineParam(DStr, Full, opp, X, tX) || !sectionAt(tX, WX)
+-            || (WX - WW) * (WP - WX) <= Precision::Confusion() || (found && std::abs(WX - WW) >= std::abs(WQ - WW)))
++        if (!ChFi3d_KPartLineParam(DStr, Full, opp, X, tX) || !sectionAt(tX, WX))
++        {
++          continue;
++        }
++        if (isSquare)
++        {
++          if (std::abs(WX - WW) > 10. * tol3d || (found && X.Distance(aPNW) >= Q.Distance(aPNW)))
++          {
++            continue;
++          }
++        }
++        else if ((WX - WW) * (WP - WX) <= Precision::Confusion() || (found && std::abs(WX - WW) >= std::abs(WQ - WW)))
+         {
+           continue;
+         }
+@@ -15800,6 +15879,18 @@ static bool ChFi3d_KPartCutToEndOverGap(
+     {
+       return false;
+     }
++    if (isSquare)
++    {
++      // (Q on B itself, not on its surface beyond another edge of it; and
++      // the section where B cuts it before the other contact.)
++      BRepClass_FaceClassifier aCls(B, Q, 10. * tol3d);
++      if (aCls.State() != TopAbs_IN && aCls.State() != TopAbs_ON)
++      {
++        return false;
++      }
++      tQ = tW;
++      WQ = WW;
++    }
+   }
+   // The pieces before P lie between the end and Q's section.
+   for (int i = 1; i <= nP; i++)
+@@ -15843,6 +15934,26 @@ static bool ChFi3d_KPartCutToEndOverGap(
+       return false;
+     }
+   }
++  if (isSquare)
++  {
++    // (Fe grows: Q' beyond V from Ef, not on it, where Eb, a hole's rim,
++    // would end on Fe or beside it and Fe be cut back.)
++    double                        fe = 0., le = 0.;
++    const occ::handle<Geom_Curve> CEf = BRep_Tool::Curve(Ef, fe, le);
++    if (CEf.IsNull())
++    {
++      return false;
++    }
++    const gp_Pnt                aPV = BRep_Tool::Pnt(V);
++    const gp_Pnt                aPf = CEf->Value(fe), aPl = CEf->Value(le);
++    const gp_Pnt                aFar = aPf.Distance(aPV) < aPl.Distance(aPV) ? aPl : aPf;
++    GeomAPI_ProjectPointOnCurve aPr(Qp, CEf, fe, le);
++    if ((aPr.NbPoints() > 0 && aPr.LowerDistance() <= 10. * tol3d) || Qp.Distance(aPV) <= 10. * tol3d
++        || Qp.Distance(aFar) <= Qp.Distance(aPV))
++    {
++      return false;
++    }
++  }
+   occ::handle<Geom_Curve> CQ;
+   {
+     GeomInt_IntSS anInter;
+@@ -15963,22 +16074,53 @@ static bool ChFi3d_KPartCutToEndOverGap(
+   aCutEdges.Append(Eb);
+   aCutEdges.Append(Ef);
+   const occ::handle<ChFiDS_SurfData> aNone;
++  if (isSquare)
++  {
++    // (The section at W is the piece's end: its other contact ends on Eq.)
++    anEndQb.CPO = anEndW.CPO;
++  }
++  const ChFiDS_CommonPoint aCPOld = P->Vertex(isFirst, opp);
++  const double             aTOld  = P->Interference(opp).Parameter(isFirst);
++  if (isWhole)
++  {
++    // (P goes up to the section where its contact leaves N.)
++    P->ChangeVertex(isFirst, opp).Reset();
++    P->ChangeVertex(isFirst, opp).SetPoint(CO->Value(tP));
++    P->ChangeInterference(opp).SetParameter(tP, isFirst);
++  }
+   const occ::handle<ChFiDS_SurfData> Ge =
+-    isFirst ? ChFi3d_KPartCutPiece(DStr, Spine, Full, ons, N, Fe, WW, WQ, aNone, aNone, tol3d, &anEndW, &anEndQe, &aCutEdges)
+-            : ChFi3d_KPartCutPiece(DStr, Spine, Full, ons, N, Fe, WQ, WW, aNone, aNone, tol3d, &anEndQe, &anEndW, &aCutEdges);
++    isSquare  ? aNone
++    : isFirst ? ChFi3d_KPartCutPiece(DStr, Spine, Full, ons, N, Fe, WW, WQ, aNone, aNone, tol3d, &anEndW, &anEndQe, &aCutEdges)
++              : ChFi3d_KPartCutPiece(DStr, Spine, Full, ons, N, Fe, WQ, WW, aNone, aNone, tol3d, &anEndQe, &anEndW, &aCutEdges);
+   const occ::handle<ChFiDS_SurfData> Gb =
+-    Ge.IsNull() ? Ge
++    Ge.IsNull() && !isSquare ? Ge
+     : isFirst   ? ChFi3d_KPartCutPiece(DStr, Spine, Full, ons, N, B, WQ, WP, aNone, P, tol3d, &anEndQb, nullptr, &aCutEdges)
+                 : ChFi3d_KPartCutPiece(DStr, Spine, Full, ons, N, B, WP, WQ, P, aNone, tol3d, nullptr, &anEndQb, &aCutEdges);
+   if (Gb.IsNull())
+   {
++    P->ChangeVertex(isFirst, opp) = aCPOld;
++    P->ChangeInterference(opp).SetParameter(aTOld, isFirst);
+     return false;
+   }
++  if (isWhole)
++  {
++    if (isFirst)
++    {
++      P->FirstSpineParam(WP);
++    }
++    else
++    {
++      P->LastSpineParam(WP);
++    }
++  }
+   // (One face with P: on its surface, the same analytic one.)
+   if (ChFi3d_SameAnalyticSurface(DStr.Surface(P->Surf()).Surface(), DStr.Surface(Gb->Surf()).Surface()))
+   {
+     Gb->ChangeSurf(P->Surf());
+-    Ge->ChangeSurf(P->Surf());
++    if (!isSquare)
++    {
++      Ge->ChangeSurf(P->Surf());
++    }
+   }
+   // The pieces before P make way for the cut ones.
+   if (isFirst)
+@@ -15988,7 +16130,10 @@ static bool ChFi3d_KPartCutToEndOverGap(
+       LSD.Remove(1);
+     }
+     LSD.Prepend(Gb);
+-    LSD.Prepend(Ge);
++    if (!isSquare)
++    {
++      LSD.Prepend(Ge);
++    }
+   }
+   else
+   {
+@@ -15997,7 +16142,10 @@ static bool ChFi3d_KPartCutToEndOverGap(
+       LSD.Remove(LSD.Length());
+     }
+     LSD.Append(Gb);
+-    LSD.Append(Ge);
++    if (!isSquare)
++    {
++      LSD.Append(Ge);
++    }
+   }
+   // Fe grows up to its cut: its edge with N prolonged beyond V to Q'.
+   {
+@@ -16095,6 +16243,81 @@ static bool ChFi3d_KPartCutToEndOverGap(
+   return true;
+ }
+ 
++//=======================================================================
++// function : ChFi3d_CapOnSquareEndFace
++// purpose  : The end of a stripe that ChFi3d_KPartCutToEndOverGap cut up to
++//            a face at the end Fe square to the spine: its end section, from
++//            the point where the other contact reaches Fe's edge Eq to the
++//            new vertex where the face beyond's cut meets Fe, bounds Fe,
++//            which grows up to it. (Such an end alone has a point at a
++//            vertex on no arc on one side and one on an arc on the other.)
++//=======================================================================
++static void ChFi3d_CapOnSquareEndFace(TopOpeBRepDS_DataStructure&       DStr,
++                                      const occ::handle<ChFiDS_Stripe>& Stripe,
++                                      const bool                        isFirst,
++                                      const ChFiDS_Map&                 EFMap,
++                                      const double                      tol3d)
++{
++  const occ::handle<ChFiDS_Spine>& aSpine = Stripe->Spine();
++  if (aSpine.IsNull() || aSpine->IsPeriodic() || aSpine->Status(isFirst) != ChFiDS_FreeBoundary
++      || Stripe->SetOfSurfData().IsNull() || Stripe->SetOfSurfData()->IsEmpty())
++  {
++    return;
++  }
++  const occ::handle<ChFiDS_SurfData>& SD = isFirst ? Stripe->SetOfSurfData()->First() : Stripe->SetOfSurfData()->Last();
++  int opp = 0;
++  for (int s = 1; s <= 2; s++)
++  {
++    const ChFiDS_CommonPoint& CPn = SD->Vertex(isFirst, 3 - s);
++    const ChFiDS_CommonPoint& CPo = SD->Vertex(isFirst, s);
++    if (CPn.IsVertex() && !CPn.IsOnArc() && CPo.IsOnArc() && !CPo.IsVertex() && SD->Index(s) > 0
++        && CPn.Point().Distance(CPo.Point()) > 10. * tol3d)
++    {
++      opp = s;
++    }
++  }
++  const int ic = Stripe->Curve(isFirst);
++  if (opp == 0 || ic <= 0 || DStr.Curve(ic).Curve().IsNull())
++  {
++    return;
++  }
++  const ChFiDS_CommonPoint& CPo = SD->Vertex(isFirst, opp);
++  const TopoDS_Edge         Eq  = TopoDS::Edge(CPo.Arc());
++  const TopoDS_Face         Fe  = otherFace(EFMap, Eq, TopoDS::Face(DStr.Shape(SD->Index(opp))));
++  if (Fe.IsNull())
++  {
++    throw Standard_Failure("CapOnSquareEndFace : no face at the end");
++  }
++  TopoDS_Face FeF = Fe;
++  FeF.Orientation(TopAbs_FORWARD);
++  // (The curve runs from side 1's point to side 2's: its side on Fe is the
++  // one of Eq's part that stays.)
++  TopAbs_Orientation anOri = TopAbs::Compose(edgeInFace(Eq, FeF).Orientation(), CPo.TransitionOnArc());
++  if (opp == 1)
++  {
++    anOri = TopAbs::Reverse(anOri);
++  }
++  double p1 = 0., p2 = 0.;
++  Stripe->Parameters(isFirst, p1, p2);
++  const occ::handle<Geom_Surface> SE = BRep_Tool::Surface(FeF);
++  for (int i = 0; i <= 4; i++)
++  {
++    // (The section lies in Fe; another end's does not.)
++    GeomAPI_ProjectPointOnSurf aPr(DStr.Curve(ic).Curve()->Value(p1 + 0.25 * i * (p2 - p1)), SE);
++    if (aPr.NbPoints() == 0 || aPr.LowerDistance() > 10. * tol3d)
++    {
++      return;
++    }
++  }
++  const occ::handle<Geom2d_Curve> aPC = GeomProjLib::Curve2d(DStr.Curve(ic).Curve(), p1, p2, SE);
++  if (aPC.IsNull())
++  {
++    throw Standard_Failure("CapOnSquareEndFace : the cap has no curve on the face at the end");
++  }
++  const int IF = DStr.AddShape(Fe);
++  DStr.ChangeShapeInterferences(IF).Append(ChFi3d_FilCurveInDS(ic, IF, aPC, anOri));
++}
++
+ // (Defined below.)
+ static bool ChFi3d_KPartSpineParamOf(const TopOpeBRepDS_DataStructure&   DStr,
+                                      const occ::handle<ChFiDS_Spine>&    Spine,
+@@ -34969,6 +35192,14 @@ void ChFi3d_Builder::PerformSetOfSurf(occ::handle<ChFiDS_Stripe>& Stripe, const
+           {
+             continue;
+           }
++          // (Not a piece the face beyond cuts from there up to the vertex made
++          // for it at the rounding's end, ChFi3d_KPartCutToEndOverGap: that end
++          // is made, and the cut's parameters are not the other contact's.)
++          if (SD->Vertex(!aFirst, s).IsVertex() && !SD->Vertex(!aFirst, s).IsOnArc()
++              && sp->Status(!aFirst) == ChFiDS_FreeBoundary)
++          {
++            continue;
++          }
+           const TopoDS_Edge E = TopoDS::Edge(CP.Arc());
+           bool              atEnd = false;
+           for (TopExp_Explorer exV(E, TopAbs_VERTEX); exV.More(); exV.Next())
+@@ -35226,6 +35457,10 @@ void ChFi3d_Builder::PerformSetOfSurf(occ::handle<ChFiDS_Stripe>& Stripe, const
+     // walked on a torus about it: that torus (mitcad#4679).
+     ChFi3d_WalkedOpenPiecesOnTori(DStr, Stripe, myEVIMap, 1.e-3);
+     ChFi3d_MakeExtremities(Stripe, DStr, myEFMap, tolapp3d, tol2d);
++    // The end sections that cap a face at the end square to the spine
++    // (mitcad#6214).
++    ChFi3d_CapOnSquareEndFace(DStr, Stripe, true, myEFMap, tolapp3d);
++    ChFi3d_CapOnSquareEndFace(DStr, Stripe, false, myEFMap, tolapp3d);
+     // Roundings walked over slight concave creases: cut by the face beyond
+     // the crease instead, the stripe split there (RoundingOverSlightCreases).
+     if (!aCutToPoints && !aNarrowCut)

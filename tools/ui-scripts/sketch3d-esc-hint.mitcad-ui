@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # How to leave a 3D sketch tool (mitcad#2721, GitHub mitcad/Mitcad#791): the
-# 3D Sketch Palette's tool hint says what Esc does next and that Esc returns
+# 3D sketch tool's hint (on the hint line, mitcad#5804) says what Esc does next and that Esc returns
 # to selecting sketch geometry, in a new 3D sketch on XZ of an empty design.
 #   - Point (no chain): Esc leaves the tool at once; a field's Esc first.
 #   - Line waiting for its start: Esc leaves the tool.
@@ -31,7 +31,7 @@ wait-idle
 mark
 command sketch.point
 wait-log '^3D sketch tool Point: started'
-wait-log '^3D Sketch Palette hint: Point: click where it goes.* Esc leaves the tool and returns to selecting sketch geometry[.] In a field, Esc takes the typed value back first[.]'
+wait-log '^3D Sketch tool hint: Point: click where it goes.* Esc leaves the tool and returns to selecting sketch geometry[.] In a field, Esc takes the typed value back first[.]'
 wait-idle
 mark
 key Escape
@@ -43,15 +43,15 @@ expect-no-log '^Sketch finished'
 mark
 command sketch.line
 wait-log '^3D sketch tool Line: started; on the XY plane'
-wait-log '^3D Sketch Palette hint: Line: click its start[.].* Esc leaves the tool and returns to selecting sketch geometry[.]'
+wait-log '^3D Sketch tool hint: Line: click its start[.].* Esc leaves the tool and returns to selecting sketch geometry[.]'
 wait-idle
-expect-no-log '^3D Sketch Palette hint: .*In a field'
+expect-no-log '^3D Sketch tool hint: .*In a field'
 
 # Its start at the origin: Esc ends the chain, the next one leaves.
 mark
 click-logged '^3D sketch frame at '
 wait-log '^3D sketch Line: pending point 1 at '
-wait-log '^3D Sketch Palette hint: Line: click its end.* Esc ends the chain and the tool waits for a new start; the next Esc leaves the tool and returns to selecting sketch geometry[.] In a field, Esc takes the typed value back first[.]'
+wait-log '^3D Sketch tool hint: Line: click its end.* Esc ends the chain and the tool waits for a new start; the next Esc leaves the tool and returns to selecting sketch geometry[.] In a field, Esc takes the typed value back first[.]'
 wait-log '^3D sketch field dx at '
 wait-idle
 mark
@@ -76,7 +76,7 @@ wait-log '^3D sketch Esc: field dz back to its measurement'
 key Escape
 wait-log '^3D sketch Esc: Line pending points dropped'
 wait-log '^3D sketch Line: chain ended'
-wait-log '^3D Sketch Palette hint: Line: click its start[.].* Esc leaves the tool and returns to selecting sketch geometry[.]'
+wait-log '^3D Sketch tool hint: Line: click its start[.].* Esc leaves the tool and returns to selecting sketch geometry[.]'
 wait-idle
 mark
 key Escape

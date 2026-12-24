@@ -348,6 +348,7 @@ bool CommandSession::redrawPreview() {
   preview.tool = earlier.tool;
   preview.toolShape = earlier.toolShape;
   preview.toolPlacements = earlier.toolPlacements;
+  preview.removedMaterial = earlier.removedMaterial;
   // The same exact preview: the basis of a drag proxy stays (mitcad#636).
   preview.toolMesh = earlier.toolMesh;
   preview.state = earlier.state;

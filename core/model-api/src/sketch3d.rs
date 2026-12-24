@@ -54,8 +54,11 @@ use mitcad_model::sketch::spatial_inputs::{SpatialDrawnInputs, SpatialInputPoint
 use mitcad_model::sketch::spatial_planar::planar_view;
 // Mirror and patterns (mitcad#4707).
 use mitcad_model::sketch::spatial_pattern::{
-    SpatialPatternAxis, SpatialPatternDirection, SpatialPatternKind, SpatialPatternRef,
+    SpatialLine, SpatialPatternAxis, SpatialPatternDirection, SpatialPatternKind, SpatialPatternRef,
 };
+// Move/Copy (mitcad#6144).
+use mitcad_model::GeomRef;
+use mitcad_model::sketch::spatial_move::{SpatialHeld, SpatialHeldBy, SpatialMap};
 use mitcad_model::sketch::{ConstraintUid, Ref, SketchText, TextAlign, TextVAlign};
 use mitcad_model::{Document, PlanarConversion, SketchConversion, SpatialEditError};
 
@@ -88,6 +91,12 @@ named_enum! {
             /// Fix it where it is.
             #[serde(default)]
             fixed: bool,
+            /// A source of another component that a feature after the sketch
+            /// moves relative to the sketch's component (mitcad#6140): the
+            /// point stays where it is given, not attached, and `notes` say
+            /// so; left out, it is refused.
+            #[serde(default)]
+            unlink_if_moved: bool,
         },
         "sketch3d.add_line" => AddLine {
             sketch: FeatureUid,
@@ -115,6 +124,9 @@ named_enum! {
             /// `axis` and `offsets` along its x, y and normal.
             #[serde(default)]
             frame: Option<Value>,
+            /// As `sketch3d.add_point`'s, for both sources (mitcad#6140).
+            #[serde(default)]
+            unlink_if_moved: bool,
         },
         "sketch3d.add_arc" => AddArc {
             sketch: FeatureUid,
@@ -146,6 +158,9 @@ named_enum! {
             start_source: Option<Value>,
             #[serde(default)]
             end_source: Option<Value>,
+            /// As `sketch3d.add_point`'s, for both sources (mitcad#6140).
+            #[serde(default)]
+            unlink_if_moved: bool,
         },
         "sketch3d.add_circle" => AddCircle {
             sketch: FeatureUid,
@@ -238,6 +253,10 @@ named_enum! {
             /// including it in true 3D.
             #[serde(default)]
             projected: bool,
+            /// As `sketch3d.add_point`'s: the point is left as it is
+            /// (mitcad#6140).
+            #[serde(default)]
+            unlink_if_moved: bool,
         },
         "sketch3d.include" => Include {
             sketch: FeatureUid,
@@ -441,7 +460,39 @@ named_enum! {
             #[serde(default)]
             axes: Option<Vec<PatternAxisInput>>,
         },
+        // Move/Copy (mitcad#6144): points and curves moved once, rigidly.
+        "sketch3d.move" => Move {
+            sketch: FeatureUid,
+            /// Points and curves (`p3`, `c4`); a curve's points go with it.
+            entities: Vec<String>,
+            /// Translate: `[dx, dy, dz]` in the sketch's frame (mm).
+            #[serde(default)]
+            by: Option<Value>,
+            /// Point to Point: the move by `to` − `from`, each an existing
+            /// point or a position, read before the move.
+            #[serde(default)]
+            from: Option<Value>,
+            #[serde(default)]
+            to: Option<Value>,
+            #[serde(default)]
+            rotate: Option<SpatialRotation>,
+            #[serde(default)]
+            copy: bool,
+        },
     }
+}
+
+/// A turn of `sketch3d.move` (mitcad#6144).
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct SpatialRotation {
+    /// `{"frame": "z"}` or `{"reference": …}` as a circular pattern's axis,
+    /// also a straight line of the sketch itself; the sketch's Z axis when
+    /// left out.
+    #[serde(default)]
+    axis: Option<SpatialPatternRef>,
+    /// Radians, counter-clockwise looking against the axis.
+    angle: f64,
 }
 
 /// A rectangular pattern's direction in a command (mitcad#4707).
@@ -789,7 +840,7 @@ fn names<T: ToString>(items: &[T]) -> Vec<String> {
 /// `sketch.project` takes them, for geometry of another component picked
 /// where an occurrence shows it: the record's link is made from those
 /// paths (none for the sketch's own component).
-fn source_input<K: Kernel>(
+fn read_source<K: Kernel>(
     doc: &Document<K>,
     sketch: FeatureUid,
     value: &Value,
@@ -836,13 +887,62 @@ fn source_input<K: Kernel>(
     SpatialSource::from_json(value).map_err(ApiError)
 }
 
-/// An optional source of a command ([`source_input`]).
-fn optional_source<K: Kernel>(
+/// Why a reference is refused (mitcad#6140).
+const MOVED_REFERENCE: &str = "a later feature, such as a joint, moves the picked geometry \
+    relative to the sketch's component, so a reference to it would not stay where the geometry is \
+    shown";
+
+/// What a point drawn on such geometry says (mitcad#6140).
+const MOVED_UNATTACHED: &str = "the point is where it was placed, not attached: a later feature, \
+    such as a joint, moves the picked geometry relative to the sketch's component";
+
+/// Whether a feature that the sketch edit rolled back moves a source of
+/// another component relative to the sketch's (mitcad#6140): the reference
+/// would have it where it is before that feature, not where it is shown.
+fn moved_later<K: Kernel>(doc: &Document<K>, sketch: FeatureUid, source: &SpatialSource) -> bool {
+    source
+        .link()
+        .is_some_and(|link| doc.link_moved_later(sketch, link))
+}
+
+/// A source of a command ([`read_source`]) that a record follows: refused
+/// when it would not be where it is shown ([`moved_later`]).
+fn source_input<K: Kernel>(
+    doc: &Document<K>,
+    sketch: FeatureUid,
+    value: &Value,
+) -> Result<SpatialSource, ApiError> {
+    let source = read_source(doc, sketch, value)?;
+    if moved_later(doc, sketch, &source) {
+        return Err(ApiError(MOVED_REFERENCE.to_owned()));
+    }
+    Ok(source)
+}
+
+/// The source of a point drawn or attached by a command, if it has one
+/// ([`source_input`]). With `unlink` one that would be refused is left out,
+/// and `notes` say once that the point is not attached (mitcad#6140).
+fn drawn_source<K: Kernel>(
     doc: &Document<K>,
     sketch: FeatureUid,
     value: Option<&Value>,
+    unlink: bool,
+    notes: &mut Vec<String>,
 ) -> Result<Option<SpatialSource>, ApiError> {
-    value.map(|v| source_input(doc, sketch, v)).transpose()
+    let Some(value) = value else {
+        return Ok(None);
+    };
+    let source = read_source(doc, sketch, value)?;
+    if !moved_later(doc, sketch, &source) {
+        return Ok(Some(source));
+    }
+    if !unlink {
+        return Err(ApiError(MOVED_REFERENCE.to_owned()));
+    }
+    if notes.is_empty() {
+        notes.push(MOVED_UNATTACHED.to_owned());
+    }
+    Ok(None)
 }
 
 /// The linked reference records of a sketch (mitcad#1543): each
@@ -1528,10 +1628,13 @@ impl<K: Kernel> Sketch3dOps<K> for Document<K> {
                 at,
                 source,
                 fixed,
+                unlink_if_moved,
             } => {
-                let source = optional_source(self, sketch, source.as_ref())?;
+                let mut notes = Vec::new();
+                let source =
+                    drawn_source(self, sketch, source.as_ref(), unlink_if_moved, &mut notes)?;
                 let drawn = SpatialDrawnInputs::default();
-                let ((point, inputs), report) = edit(self, sketch, "Add Point", |e| {
+                let ((point, inputs), mut report) = edit(self, sketch, "Add Point", |e| {
                     let SpatialPointInput::At(at) = drawn.read(e, "at", &at)? else {
                         return Err("\"at\" is a position [x, y, z], not a point id".to_owned());
                     };
@@ -1545,6 +1648,7 @@ impl<K: Kernel> Sketch3dOps<K> for Document<K> {
                     let inputs = drawn.finish(e, &[("at", None, point)])?;
                     Ok((point, inputs))
                 })?;
+                report.notes.extend(notes);
                 let mut value = report_json(&report);
                 value["made"] = json!([point_name(point)]);
                 put_coordinates(&mut value, &inputs);
@@ -1562,6 +1666,7 @@ impl<K: Kernel> Sketch3dOps<K> for Document<K> {
                 start_source,
                 end_source,
                 frame,
+                unlink_if_moved,
             } => {
                 let frame = frame
                     .as_ref()
@@ -1569,10 +1674,14 @@ impl<K: Kernel> Sketch3dOps<K> for Document<K> {
                     .transpose()
                     .map_err(ApiError)?;
                 let axis = axis_of(axis, sense, "axis").map_err(ApiError)?;
-                let start_source = optional_source(self, sketch, start_source.as_ref())?;
-                let end_source = optional_source(self, sketch, end_source.as_ref())?;
+                let mut notes = Vec::new();
+                let mut source = |value: Option<&Value>| {
+                    drawn_source(self, sketch, value, unlink_if_moved, &mut notes)
+                };
+                let start_source = source(start_source.as_ref())?;
+                let end_source = source(end_source.as_ref())?;
                 let drawn = SpatialDrawnInputs::default();
-                let ((made, inputs), report) = edit(self, sketch, "Add Line", |e| {
+                let ((made, inputs), mut report) = edit(self, sketch, "Add Line", |e| {
                     let request = SegmentRequest {
                         start: drawn.read(e, "start", &start)?,
                         end: drawn.read(e, "end", &end)?,
@@ -1588,6 +1697,7 @@ impl<K: Kernel> Sketch3dOps<K> for Document<K> {
                     let inputs = drawn.finish(e, &known)?;
                     Ok((made, inputs))
                 })?;
+                report.notes.extend(notes);
                 let mut value = report_json(&report);
                 value["made"] = json!([curve_name(made.line)]);
                 value["start"] = json!(point_name(made.start));
@@ -1611,6 +1721,7 @@ impl<K: Kernel> Sketch3dOps<K> for Document<K> {
                 arc_length,
                 start_source,
                 end_source,
+                unlink_if_moved,
             } => {
                 let normal_axis =
                     axis_of(normal_axis, normal_sense, "normal_axis").map_err(ApiError)?;
@@ -1621,10 +1732,14 @@ impl<K: Kernel> Sketch3dOps<K> for Document<K> {
                     .map(|t| place_only("through", t))
                     .transpose()
                     .map_err(ApiError)?;
-                let start_source = optional_source(self, sketch, start_source.as_ref())?;
-                let end_source = optional_source(self, sketch, end_source.as_ref())?;
+                let mut notes = Vec::new();
+                let mut source = |value: Option<&Value>| {
+                    drawn_source(self, sketch, value, unlink_if_moved, &mut notes)
+                };
+                let start_source = source(start_source.as_ref())?;
+                let end_source = source(end_source.as_ref())?;
                 let drawn = SpatialDrawnInputs::default();
-                let ((made, inputs), report) = edit(self, sketch, "Add Arc", |e| {
+                let ((made, inputs), mut report) = edit(self, sketch, "Add Arc", |e| {
                     let center = center
                         .as_ref()
                         .map(|c| drawn.read(e, "center", c))
@@ -1651,6 +1766,7 @@ impl<K: Kernel> Sketch3dOps<K> for Document<K> {
                     let inputs = drawn.finish(e, &known)?;
                     Ok((made, inputs))
                 })?;
+                report.notes.extend(notes);
                 let mut value = report_json(&report);
                 value["made"] = json!([curve_name(made.arc)]);
                 value["center"] = json!(point_name(made.center));
@@ -2088,9 +2204,15 @@ impl<K: Kernel> Sketch3dOps<K> for Document<K> {
                 point,
                 source,
                 projected,
+                unlink_if_moved,
             } => {
                 let point = point_id(&point).map_err(ApiError)?;
-                let source = source_input(self, sketch, &source)?;
+                let mut notes = Vec::new();
+                let Some(source) =
+                    drawn_source(self, sketch, Some(&source), unlink_if_moved, &mut notes)?
+                else {
+                    return Ok(json!({"made": [], "notes": notes}));
+                };
                 let ((id, reference), report) = edit(self, sketch, "Attach", |e| {
                     let id = e.attach_as(point, source, projected)?;
                     let reference = e.def.constraint(id).and_then(|c| match c.kind {
@@ -2382,6 +2504,18 @@ impl<K: Kernel> Sketch3dOps<K> for Document<K> {
                 let mut value = report_json(&report);
                 value["pattern"] = json!(id.to_string());
                 value
+            }
+            Sketch3dCommand::Move {
+                sketch,
+                entities,
+                by,
+                from,
+                to,
+                rotate,
+                copy,
+            } => {
+                let how = MoveInput::read(self, sketch, by, from, to, rotate)?;
+                move_entities(self, sketch, &entities, &how, copy)?
             }
         })
     }
@@ -2923,5 +3057,242 @@ fn paste<K: Kernel>(
     if !warnings.is_empty() {
         value["warnings"] = json!(warnings);
     }
+    Ok(value)
+}
+
+// ---- Move/Copy (mitcad#6144) ----
+
+/// A point of a move, read before it: an existing point or a position in
+/// the sketch's frame.
+enum MovePlace {
+    Point(EntityUid),
+    At([f64; 3]),
+}
+
+/// How `sketch3d.move` moves.
+enum MoveInput {
+    By([f64; 3]),
+    Between {
+        from: MovePlace,
+        to: MovePlace,
+    },
+    /// About an axis found before the edit.
+    About(SpatialLine, f64),
+    /// About a line of the sketch itself.
+    AboutOwn(EntityUid, f64),
+}
+
+/// Three coordinates of a move, which is made once: one written as an
+/// expression cannot follow parameters.
+fn move_numbers(value: &Value, field: &str) -> Result<[f64; 3], String> {
+    if value.is_string()
+        || value
+            .as_array()
+            .is_some_and(|xyz| xyz.iter().any(Value::is_string))
+    {
+        return Err(notice::said(
+            "a move is read once, so it cannot follow parameters: give numbers",
+            format!(
+                "\"{field}\" of a move is read once, so it cannot follow parameters: give numbers"
+            ),
+        ));
+    }
+    match serde_json::from_value::<[f64; 3]>(value.clone()) {
+        Ok(xyz) if xyz.iter().all(|v| v.is_finite()) => Ok(xyz),
+        _ => Err(notice::said(
+            "a move in a 3D sketch takes three coordinates",
+            format!("\"{field}\" is three numbers [x, y, z] in the sketch's frame"),
+        )),
+    }
+}
+
+impl MovePlace {
+    /// `"p3"` or `[x, y, z]`.
+    fn read(value: &Value, field: &str) -> Result<Self, String> {
+        match value.as_str().map(point_id) {
+            Some(Ok(id)) => Ok(Self::Point(id)),
+            _ => move_numbers(value, field).map(Self::At),
+        }
+    }
+
+    fn position(&self, e: &SpatialEdit<'_>) -> Result<[f64; 3], String> {
+        match self {
+            Self::Point(id) => e.position(*id),
+            Self::At(at) => Ok(*at),
+        }
+    }
+}
+
+impl MoveInput {
+    /// The one way a command gives; an axis that is no line of the sketch
+    /// itself is found here, before the edit.
+    fn read<K: Kernel>(
+        doc: &Document<K>,
+        sketch: FeatureUid,
+        by: Option<Value>,
+        from: Option<Value>,
+        to: Option<Value>,
+        rotate: Option<SpatialRotation>,
+    ) -> Result<Self, ApiError> {
+        match (by, from, to, rotate) {
+            (Some(by), None, None, None) => move_numbers(&by, "by").map(Self::By).map_err(ApiError),
+            (None, Some(from), Some(to), None) => Ok(Self::Between {
+                from: MovePlace::read(&from, "from").map_err(ApiError)?,
+                to: MovePlace::read(&to, "to").map_err(ApiError)?,
+            }),
+            (None, None, None, Some(SpatialRotation { axis, angle })) => {
+                if !angle.is_finite() {
+                    return Err(ApiError("the angle of a turn is not finite".to_owned()));
+                }
+                let axis = axis.unwrap_or(SpatialPatternRef::Frame(SpatialAxis::Z));
+                let reference = match &axis {
+                    SpatialPatternRef::Frame(axis) => {
+                        let direction = axis.place([0.0; 2], 1.0);
+                        let line = SpatialLine {
+                            origin: [0.0; 3],
+                            direction,
+                        };
+                        return Ok(Self::About(line, angle));
+                    }
+                    SpatialPatternRef::Reference(value) => {
+                        serde_json::from_value::<GeomRef>(value.clone()).map_err(|e| {
+                            ApiError(notice::said(
+                                "the axis of a turn is an axis, a straight or circular edge or a \
+                                 straight sketch line",
+                                format!("\"rotate.axis\" is not a reference: {e}"),
+                            ))
+                        })?
+                    }
+                };
+                match &reference {
+                    GeomRef::SketchCurves {
+                        sketch: own,
+                        curves,
+                    } if *own == sketch => match curves.as_slice() {
+                        [line] => Ok(Self::AboutOwn(*line, angle)),
+                        _ => Err(ApiError("a turn has one line as its axis".to_owned())),
+                    },
+                    _ => doc
+                        .spatial_axis(sketch, &reference)
+                        .map(|line| Self::About(line, angle))
+                        .map_err(|e| ApiError(e.to_string())),
+                }
+            }
+            _ => Err(ApiError(notice::said(
+                "a move is a distance, two points or a turn: give one of them",
+                "give \"by\", \"from\" and \"to\", or \"rotate\"",
+            ))),
+        }
+    }
+
+    /// The rigid map, read in the sketch as it is before the move.
+    fn map(&self, e: &SpatialEdit<'_>, entities: &[Ref]) -> Result<SpatialMap, String> {
+        let about = |line: SpatialLine, angle: f64| {
+            SpatialMap::rotation(line.origin, line.direction, angle)
+                .ok_or_else(|| "the axis of the turn has no direction".to_owned())
+        };
+        match self {
+            Self::By(by) => Ok(SpatialMap::translation(*by)),
+            Self::Between { from, to } => {
+                let (a, b) = (from.position(e)?, to.position(e)?);
+                Ok(SpatialMap::translation(mitcad_vec3::sub(b, a)))
+            }
+            Self::About(line, angle) => about(*line, *angle),
+            Self::AboutOwn(line, angle) => about(e.turn_axis(*line, entities)?, *angle),
+        }
+    }
+}
+
+/// What held a move short of its images, in words.
+fn held_words(held: &SpatialHeld) -> String {
+    if held.points.is_empty() {
+        return "a relation holds the plane of an arc or circle, so it does not turn with the rest"
+            .to_owned();
+    }
+    let short = held.short;
+    match held.by {
+        SpatialHeldBy::Fixed => {
+            format!("the move stops {short:.2} mm short: a fixed point holds the geometry")
+        }
+        SpatialHeldBy::Linked => {
+            format!(
+                "the move stops {short:.2} mm short: a link to other geometry holds the geometry"
+            )
+        }
+        SpatialHeldBy::SketchPlane => format!(
+            "the move stops {short:.2} mm short: On Sketch Plane keeps the geometry in the sketch \
+             plane"
+        ),
+        SpatialHeldBy::Relation => format!(
+            "the move stops {short:.2} mm short: a relation or dimension to geometry that stays \
+             holds the geometry"
+        ),
+    }
+}
+
+/// Moves or copies points and curves of a 3D sketch once, as one undo step;
+/// `held` and a warning when the relations kept them from where the move
+/// takes them.
+fn move_entities<K: Kernel>(
+    doc: &mut Document<K>,
+    sketch: FeatureUid,
+    entities: &[String],
+    how: &MoveInput,
+    copy: bool,
+) -> Result<Value, ApiError> {
+    let entities = entities
+        .iter()
+        .map(|item| match item.parse::<Ref>() {
+            Ok(r @ (Ref::Point(_) | Ref::Curve(_))) => Ok(r),
+            _ => Err(ApiError(notice::said(
+                "Move/Copy in a 3D sketch takes points, lines, arcs, circles and splines",
+                format!("\"{item}\" is no point or curve id like \"p3\" or \"c4\""),
+            ))),
+        })
+        .collect::<Result<Vec<Ref>, ApiError>>()?;
+    if copy {
+        let (made, report) = edit(doc, sketch, "Copy", |e| {
+            let map = how.map(e, &entities)?;
+            e.copy_moved(&entities, &map)
+        })?;
+        let mut value = report_json(&report);
+        value["made"] = json!(names(&made));
+        return Ok(value);
+    }
+    let (moved, report) = edit(doc, sketch, "Move", |e| {
+        let map = how.map(e, &entities)?;
+        e.move_entities(&entities, &map)
+    })?;
+    let mut value = report_json(&report);
+    let Some(held) = doc
+        .spatial_sketch_def(sketch)
+        .and_then(|def| moved.held(def))
+    else {
+        return Ok(value);
+    };
+    let by = match held.by {
+        SpatialHeldBy::Fixed => "fixed",
+        SpatialHeldBy::Linked => "link",
+        SpatialHeldBy::SketchPlane => "sketch_plane",
+        SpatialHeldBy::Relation => "relation",
+    };
+    let points: Vec<String> = held.points.iter().map(|p| point_name(*p)).collect();
+    let unturned: Vec<String> = held.unturned.iter().map(|c| curve_name(*c)).collect();
+    let relations = names(&held.relations);
+    let words = held_words(&held);
+    let detail = format!(
+        "{words} (held by {}: {}; short: {})",
+        by,
+        relations.join(", "),
+        [points.as_slice(), unturned.as_slice()].concat().join(", ")
+    );
+    value["held"] = json!({
+        "short": held.short,
+        "by": by,
+        "relations": relations,
+        "points": points,
+        "unturned": unturned,
+    });
+    value["warnings"] = json!([notice::said(words, detail)]);
     Ok(value)
 }

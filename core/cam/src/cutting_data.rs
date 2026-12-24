@@ -379,6 +379,9 @@ const MC: f64 = 0.25;
 const EFFICIENCY: f64 = 0.8;
 /// The share of the spindle's power a suggestion may take.
 const POWER_SHARE: f64 = 0.8;
+/// A cut past this (kW) on a machine whose spindle power is not given is
+/// said (user 2026-12-15): about what a small mill's spindle gives.
+const UNKNOWN_POWER_NOTE_KW: f64 = 1.5;
 /// The most a light stepover may raise the feed.
 const MAX_THINNING: f64 = 2.0;
 /// Below this stepover (share of D) the thinning stays at its value here.
@@ -858,6 +861,14 @@ pub fn calculate(request: &CalcRequest) -> Result<CalcResult, String> {
             }
             used = power(ap, feed);
         }
+    }
+    // No spindle power given: a heavy cut is said (user 2026-12-15), as
+    // nothing holds it to the spindle.
+    if machine.power_kw.is_none_or(|k| k <= 0.0) && used > UNKNOWN_POWER_NOTE_KW {
+        notes.push(format!(
+            "This cut takes about {} kW and the machine's spindle power is not given: check your spindle gives it, or give its power in Edit Machine to have the cut held to it.",
+            short((used * 10.0).round() / 10.0)
+        ));
     }
     let feed = floor_to(feed, 1.0).max(1.0);
     let plunge_share = if material.wood() { 0.5 } else { 0.3 };

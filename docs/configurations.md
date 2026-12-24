@@ -320,6 +320,11 @@ expression of the **parent** design's parameters:
 - `config` (a row) gives the starting values, and `parameters`
   overrides them. `derived_part.parameters`, which BUILD's cut length
   `L` uses today, is the same field.
+- In a closed table an option in `parameters` chooses the row, as the
+  row's name does (mitcad#6281): the row's parameter columns and its
+  standard come with it, also when the option is changed later. Values
+  that no row has together, and a column's value that is not the chosen
+  row's, are refused with the option's name.
 - Options belong to the inserted **component**, not to an occurrence.
   All occurrences of the component share the options. A second
   configuration is a second component, which the component picker makes, as

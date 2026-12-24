@@ -30,6 +30,9 @@
 //! - **Tree only:** a joint that would close a loop is left out with a
 //!   warning; a unit that no joint leads to from the base is fixed to the
 //!   base where it is, with a warning.
+//! - **Mass overrides** (mitcad#5822): a body's own replaces its values; a
+//!   component's or an occurrence's stands once for its bodies, which
+//!   all lie in one link: a link holds whole top-level occurrences.
 //! - Lengths in metres, angles in radians, masses in kilograms, inertia
 //!   in kg·m². The pure writer ([`robot_xml`]) takes a [`Robot`]; the
 //!   document side ([`Document::export_urdf`]) builds it.
@@ -109,6 +112,11 @@ pub struct UrdfPlan {
 }
 
 impl UrdfPlan {
+    /// The files the export writes, in their order (mitcad#6158).
+    pub fn files(&self) -> impl Iterator<Item = &Path> {
+        self.files.iter().map(|(path, _)| path.as_path())
+    }
+
     pub fn existing_files(&self) -> Result<Vec<&Path>, ModelError> {
         let mut existing = Vec::new();
         for (path, _) in &self.files {
@@ -904,6 +912,21 @@ impl<K: Kernel> Document<K> {
             let into_link = inverse(&frames[unit]);
             let mut visuals = Vec::new();
             let mut parts: Vec<PhysicalProperties> = Vec::new();
+            // Mass overrides (mitcad#5822): the overridden components'
+            // placements in this link, each wholly in it, as a link holds
+            // whole top-level occurrences: the override, and the bodies'
+            // properties at their densities and at one density for all, and
+            // whether each had a material.
+            #[allow(clippy::type_complexity)]
+            let mut groups: BTreeMap<
+                Vec<OccurrenceUid>,
+                (
+                    crate::document::MassOverride,
+                    Vec<PhysicalProperties>,
+                    Vec<PhysicalProperties>,
+                    bool,
+                ),
+            > = BTreeMap::new();
             for instance in placed_bodies.get(unit).map_or(&[][..], Vec::as_slice) {
                 let Some(view) = view_of(instance.body) else {
                     continue;
@@ -949,23 +972,69 @@ impl<K: Kernel> Document<K> {
                 // Its mass where the link has it.
                 let at = (!instance.path.is_empty()).then_some(instance.path.as_slice());
                 let (material, source) = self.body_material(instance.body, at);
-                if source == crate::MaterialSource::Default {
+                // The override that counts for it (mitcad#5822).
+                let applied = self.applied_mass_override(instance.body, &instance.path, 0);
+                let has_material = source != crate::MaterialSource::Default;
+                if !has_material && applied.is_none() {
                     without_material += 1;
                     default_density = Some((material.name.clone(), material.density));
                 }
-                let key = (instance.body, material.density.to_bits());
-                let local = match properties.get(&key) {
-                    Some(found) => *found,
-                    None => {
-                        let found = self
-                            .kernel()
-                            .physical_properties(view.shape, material.density)
-                            .map_err(|e| invalid(super::body_failure(&view.name, view.uid, &e)))?;
-                        properties.insert(key, found);
-                        found
+                let mut measure = |density: f64| -> Result<PhysicalProperties, ModelError> {
+                    let key = (instance.body, density.to_bits());
+                    if let Some(found) = properties.get(&key) {
+                        return Ok(placed(found, &to_link));
                     }
+                    let found = self
+                        .kernel()
+                        .physical_properties(view.shape, density)
+                        .map_err(|e| invalid(super::body_failure(&view.name, view.uid, &e)))?;
+                    properties.insert(key, found);
+                    Ok(placed(&found, &to_link))
                 };
-                parts.push(placed(&local, &to_link));
+                match applied {
+                    None => parts.push(measure(material.density)?),
+                    Some(crate::document::AppliedMass {
+                        value, depth: None, ..
+                    }) => {
+                        // A body's own: its estimate from its own volume.
+                        let calculated =
+                            measure(if has_material { material.density } else { 1.0 })?;
+                        parts.push(
+                            crate::document::overridden_properties(
+                                &value,
+                                Some(&calculated),
+                                &to_link,
+                            )
+                            .properties,
+                        );
+                    }
+                    Some(crate::document::AppliedMass {
+                        value,
+                        depth: Some(depth),
+                        ..
+                    }) => {
+                        let weighed = measure(material.density)?;
+                        let uniform = measure(1.0)?;
+                        let group = groups
+                            .entry(instance.path[..depth].to_vec())
+                            .or_insert_with(|| (value, Vec::new(), Vec::new(), true));
+                        group.1.push(weighed);
+                        group.2.push(uniform);
+                        group.3 &= has_material;
+                    }
+                }
+            }
+            // Each overridden placement once, its estimate from its bodies
+            // at their densities, or at one density for all when one has
+            // no material.
+            for (prefix, (value, weighed, uniform, all_material)) in &groups {
+                let calculated =
+                    crate::analysis::combine(if *all_material { weighed } else { uniform });
+                let place = into_link.after(&self.path_transform(prefix));
+                parts.push(
+                    crate::document::overridden_properties(value, Some(&calculated), &place)
+                        .properties,
+                );
             }
             let total = crate::analysis::combine(&parts);
             let weighed = total.mass > 0.0;

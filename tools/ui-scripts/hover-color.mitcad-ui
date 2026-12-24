@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-# Preferences › Display › Hover color (mitcad#3270, GitHub
+# Preferences › Appearance › Hover color (mitcad#3270, GitHub
 # mitcad/Mitcad#1100) on selection-look.json: a block (F1.b0) and Sketch1
 # (F3) with a line from (10, 10) to (50, 10) over it.
 #   ${MITCAD_TEST_HOVER_BEFORE}: the hover's color the run starts with (the
@@ -31,7 +31,7 @@ wait-idle
 
 # 2. Hover color: the color dialog's HTML field, OK in both.
 mark
-command tools.preferences.display
+command tools.preferences.appearance
 focus-dialog '^(Preferences|Settings)$'
 focus-widget hoverColor
 key space

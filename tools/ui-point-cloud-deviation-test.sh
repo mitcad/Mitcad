@@ -32,6 +32,8 @@ shot=${1:-}
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 work=$root/build/ui-point-cloud-deviation
 mkdir -p "$work"
+# Without the design locks of a run stopped while its design was open (mitcad#6030).
+ui_clear_design_locks "$work"
 trap 'ui_cleanup' EXIT
 file=$work/deviation-part.mitcad
 "$cli" run "$here/ui-scripts/point-cloud-deviation.json" --save "$file" > "$work/cli.log" 2>&1 ||
@@ -44,7 +46,6 @@ for x in 4 8 12 16; do
     printf '%s %s 10.5\n%s %s 0.3\n' "$x" "$y" "$x" "$y" >> "$work/scan.xyz"
   done
 done
-export MITCAD_TEST_STEP_MS=100
 export MITCAD_TEST_INPUT=$here/ui-scripts/point-cloud-deviation.mitcad-ui
 export MITCAD_TEST_WORK=$work
 ui_start_display

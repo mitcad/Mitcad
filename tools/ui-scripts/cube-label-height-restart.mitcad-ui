@@ -35,7 +35,7 @@ capture tallX ' FRONT: label height 150 %, letters [0-9.]+ x [0-9.]+ centred at 
 capture tallY ' FRONT: label height 150 %, letters [0-9.]+ x [0-9.]+ centred at [0-9.]+,([0-9.]+) '
 capture-view-image '${MITCAD_TEST_WORK}/${MITCAD_TEST_CHROME}-after-restart.png'
 mark
-command tools.preferences.display
+command tools.preferences.view3d
 focus-dialog '^(Preferences|Settings)$'
 expect-widget-property preferencesCubeProjection currentIndex 0
 expect-widget-property preferencesCubeSize currentIndex 0
@@ -72,12 +72,16 @@ expect-cube-corner ${MITCAD_TEST_COMPACT_CORNER}
 
 # 4. The defaults again.
 mark
-command tools.preferences.display
+command tools.preferences.view3d
 focus-dialog '^(Preferences|Settings)$'
 qt-choice preferencesCubeSize '100 %'
 wait-log '^Orientation cube size 100 %$'
 qt-choice preferencesCubeLabelHeight '100 %'
 wait-log '^Orientation cube label height 100 %$'
+# Compact view is on the Appearance page (list row 1).
+click-row preferencesPages 1
+expect-widget-property preferencesPages currentRow 1
+wait-idle
 focus-widget preferencesCompactView
 key Space
 expect-widget-property preferencesCompactView checked false

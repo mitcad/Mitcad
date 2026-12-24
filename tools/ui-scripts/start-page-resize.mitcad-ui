@@ -1,0 +1,72 @@
+# SPDX-License-Identifier: MIT
+# The window resized while the Start page shows (mitcad#6376, GitHub
+# mitcad/Mitcad#1890: the orientation cube's Home, Pan and Zoom buttons
+# flashed above the page while a window edge was dragged). Every resize
+# places the cube's controls of the view under the page, and each raises
+# itself; the page must be above them again before anything else runs, so in
+# every frame.
+#   1. The Start tab at launch; the order of the view's children watched.
+#   2. The window's height, width and both changed in steps, as an edge and
+#      a corner are dragged, then maximized and restored: none of the
+#      view's controls above the page at any turn of the event loop.
+#   3. New Design: the Home, Pan and Zoom buttons show at the cube and work.
+# Run by tools/ui-start-page-resize-test.sh (Linux) and
+# tools/ui-windows-start-page-resize-test.ps1 (Windows), Floating and
+# Docked, with MITCAD_START_PAGE=1.
+
+# 1. The page at launch.
+expect-ever '^Start page at launch: shown$' 30
+expect-ever '^Start page shown$' 30
+expect-ever '^View home at ' 30
+wait-idle
+expect-widget-property startPage visible true
+window-resize 1000 700
+wait-idle
+watch-start-page-order
+
+# 2. The bottom edge, the right edge, the corner.
+window-resize 1000 680
+window-resize 1000 655
+window-resize 1000 630
+window-resize 960 630
+window-resize 915 630
+window-resize 880 600
+window-resize 940 660
+window-state maximized
+wait-idle
+window-state normal
+wait-idle
+window-resize 1000 700
+wait-idle
+expect-start-page-on-top
+expect-widget-property startPage visible true
+
+# 3. New Design: the cube's buttons at the cube.
+reveal-widget startPageAction_file.new_design
+wait-idle
+mark
+click-logged '^Start page action New Design at '
+wait-log '^New design in mm$' 30
+wait-log '^Start page hidden$' 10
+wait-idle
+expect-widget-property startPage visible false
+expect-widget-property viewHome visible true
+expect-widget-property orientationCubePan visible true
+expect-widget-property orientationCubeZoom visible true
+expect-widgets-disjoint orientationCubePan viewHome
+expect-widgets-disjoint orientationCubePan orientationCubeZoom
+mark
+drag-from '^Orientation cube Pan control at ' -50 40
+wait-log '^Orientation cube Pan control released$'
+wait-log '^Orientation cube Pan control moved the view: ' 30
+wait-idle
+mark
+drag-from '^Orientation cube Zoom control at ' 0 60
+wait-log '^Orientation cube Zoom control released$'
+wait-log '^Orientation cube Zoom control moved the view: ' 30
+wait-idle
+mark
+click-logged '^View home at '
+wait-log '^View home$'
+wait-idle
+expect-never 'TestDriver: FAIL'

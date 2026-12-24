@@ -20,6 +20,16 @@ if(BUILD_TESTING AND NOT WIN32)
     set_tests_properties(repo.light-checks-reference-lint PROPERTIES
       REQUIRED_FILES "${PROJECT_SOURCE_DIR}/tools/reference-move/reflib.py")
     set_tests_properties(repo.light-checks-ribbon-labels PROPERTIES
-      REQUIRED_FILES "${PROJECT_SOURCE_DIR}/tools/command-labels/command-labels.py")
+      REQUIRED_FILES "${PROJECT_SOURCE_DIR}/tools/command-labels/command-labels.py;${PROJECT_SOURCE_DIR}/core/model/data/fonts/LiberationSans-Regular.ttf")
+    # Every Windows UI test and their library (mitcad#6347).
+    file(GLOB mitcad_windows_ui_scripts CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/tools/ui-windows-*.ps1")
+    set_tests_properties(repo.light-checks-ui-windows-env PROPERTIES
+      REQUIRED_FILES "${mitcad_windows_ui_scripts}")
+    # The crates' registrations (mitcad#6474).
+    set_tests_properties(repo.light-checks-crate-reads PROPERTIES
+      REQUIRED_FILES "${PROJECT_SOURCE_DIR}/core/CMakeLists.txt")
+    # The labels' widths are measured in the repository's own font.
+    set_tests_properties(repo.light-checks-ribbon-width PROPERTIES
+      REQUIRED_FILES "${PROJECT_SOURCE_DIR}/tools/command-labels/command-labels.py;${PROJECT_SOURCE_DIR}/core/model/data/fonts/LiberationSans-Regular.ttf")
   endif()
 endif()

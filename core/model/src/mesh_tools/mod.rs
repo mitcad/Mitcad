@@ -33,7 +33,9 @@
 //!   growths, lassos and brushes for multicolour printing, or split into
 //!   closed pieces at flat borders;
 //! - [`support_marks`] (mitcad#4406): the triangles faces and projected
-//!   sketch profiles mark as support enforcers or blockers.
+//!   sketch profiles mark as support enforcers or blockers;
+//! - [`relief`] (mitcad#6169): the triangles of planes and cylinders made
+//!   fine and moved outwards by a height (Print Appearance).
 //!
 //! The features (`features/mesh_tools.rs`) make new mesh and surface bodies
 //! of their results; the mesh they start from stays as it was.
@@ -59,6 +61,12 @@ pub mod smooth;
 pub mod print_regions;
 // Support regions' marks: support enforcers and blockers (mitcad#4406).
 pub mod support_marks;
+// Repair Mesh on thin walls: the weld that keeps a closed mesh closed, and
+// the closed pieces without volume (mitcad#6190).
+pub(crate) mod collapse;
+pub(crate) mod flat_pieces;
+// The relief of an appearance's height image (mitcad#6169).
+pub mod relief;
 
 #[cfg(test)]
 mod shape_tests;

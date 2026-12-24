@@ -122,6 +122,10 @@ FINISHES = {
     # its shape.
     "black_oxide": {"id": "black_oxide", "name": "Steel - Black oxide", "based_on": "steel_satin",
                     "base_color": [0.24, 0.24, 0.25], "roughness": 0.22},
+    # Zinc plated with a yellow chromate, the usual finish of Grade 8 inch
+    # fasteners (mitcad#6333): a pale, slightly brownish gold.
+    "zinc_yellow_chromate": {"id": "zinc_yellow_chromate", "name": "Steel - Zinc yellow-chromate plated",
+                             "based_on": "steel_satin", "base_color": [0.78, 0.66, 0.36], "roughness": 0.3},
     "brass": "brass_polished",
 }
 

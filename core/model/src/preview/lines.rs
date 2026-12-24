@@ -35,7 +35,7 @@ use mitcad_preview::raster::ACCENT;
 use mitcad_preview::{Background, Camera, Projection, RenderArgs};
 use mitcad_vec3::{Vec3, cross, scale, unit};
 
-use super::{elapsed, invalid};
+use super::{LazyBodyNames, elapsed, invalid};
 use crate::document::{Document, ModelError};
 use crate::drawing::{P2, ViewCurve, ViewProjection, ViewSpec};
 use crate::exchange::BodyKind;
@@ -170,17 +170,28 @@ impl<K: Kernel> Document<K> {
         let mut shapes: Vec<K::Shape> = Vec::new();
         let mut owner: Vec<usize> = Vec::new();
         let mut bodies: Vec<BodyUid> = Vec::new();
+        // The names only for a warning or the job's progress, made once;
+        // a set beside the list (mitcad#5994: both were quadratic in the
+        // bodies).
+        let names = LazyBodyNames::new(self);
+        let mut listed = std::collections::BTreeSet::new();
         for (index, instance) in plan.instances.iter().enumerate() {
-            self.picture_step(index, plan.instances.len(), instance.body)?;
+            self.picture_step(index, plan.instances.len(), instance.body, &names)?;
             let Some(shape) = self.body_shape(instance.body) else {
                 continue;
             };
-            let name = self.body_name(instance.body);
+            let not_drawn = |e: &dyn std::fmt::Display| {
+                format!(
+                    "{} ({}) is not drawn: {e}",
+                    names.name(instance.body),
+                    instance.body
+                )
+            };
             match self.kernel().body_kind(shape) {
                 Ok(BodyKind::Empty) => continue,
                 Ok(_) => {}
                 Err(e) => {
-                    warnings.push(format!("{name} ({}) is not drawn: {e}", instance.body));
+                    warnings.push(not_drawn(&e));
                     continue;
                 }
             }
@@ -193,14 +204,14 @@ impl<K: Kernel> Document<K> {
                 {
                     Ok(placed) => placed,
                     Err(e) => {
-                        warnings.push(format!("{name} ({}) is not drawn: {e}", instance.body));
+                        warnings.push(not_drawn(&e));
                         continue;
                     }
                 }
             };
             shapes.push(placed);
             owner.push(index);
-            if !bodies.contains(&instance.body) {
+            if listed.insert(instance.body) {
                 bodies.push(instance.body);
             }
         }

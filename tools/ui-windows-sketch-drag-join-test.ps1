@@ -8,7 +8,8 @@
 # the design that mitcad-cli makes (tools/ui-scripts/sketch-drag-join.json):
 # an open polyline drawn with the Line tool, its last point dragged onto
 # its first with Shift held (not held there) and without (held there, the
-# profile closed, one undo step with the drag).
+# profile closed, one undo step with the drag); and a hold that the model
+# refuses, told as a warning (mitcad#6322).
 #
 # Usage: powershell -ExecutionPolicy Bypass -File tools\ui-windows-sketch-drag-join-test.ps1 -App build\dev\mitcad.exe -Cli build\dev\tools\cli\mitcad-cli.exe [-Out dir] [-QtBin dir]
 param(
@@ -35,6 +36,7 @@ if ($null -ne $exitCode -and "$exitCode" -ne '' -and $exitCode -ne 0) {
 }
 Ui-ExpectLog 'off (Shift or Alt)' 'Shift turns the drag snap off'
 Ui-ExpectLog ': held there' 'the point dropped on the first point is held there'
+Ui-ExpectLog 'Status warning: Coincident not added: ' 'a refused hold is a warning'
 Ui-ExpectLog 'TestDriver: done' 'a dragged point snaps and is held where it is dropped, not with Shift'
 Ui-StopApp
 Write-Host 'PASS: sketch drag snaps and holds the dropped point'

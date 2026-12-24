@@ -1,0 +1,14 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT. The Simulate workspace's contacts that open and slide and bolt preload's UI test (mitcad#3278, tools/ui-simulate-contact-test.sh): a 40 x 40 x 10 base plate (Box1, F1), a 10 x 10 x 40 block standing on its middle (Box2, F2, a body of its own; x and y 15 to 25; tall rather than squat, as a body's elements are a twentieth of its box's diagonal: 2.1 mm rather than the 1.4 mm of a 25 mm block, so that the solve of the preload and the load case has far fewer unknowns than the 25 mm block's 43 000, mitcad#3722) and a material with the elastic values a static study needs. The block is centred on the plate (mitcad#3722) so that the bolt connector from its top to the plate's top stands upright: off the middle, the connector leaned and pulled the block sideways harder than its friction holds, and the preload had no equilibrium. It is narrow enough that the points a click on the plate's top is tried at (its middle, its triangles' inscribed circles' centres and middles, at x and y 11.7, 13.3, 26.7 and 28.3) lie beside it, some of them in front of it from the view's eye at +x -y whichever way the face is split."},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": {"type": "origin", "plane": "xy"},
+    "corner": [0, 0], "length": 40, "width": 40, "height": 10, "operation": "new_body"}},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": {"origin": [0, 0, 10], "normal": [0, 0, 1], "x_axis": [1, 0, 0]},
+    "corner": [15, 15], "length": 10, "width": 10, "height": 40, "operation": "new_body"}},
+  {"cmd": "create_material", "id": "shop_steel", "name": "Shop steel", "density": 7.85, "class": "metal",
+    "properties": {"youngs_modulus": 210000, "poissons_ratio": 0.3, "yield_strength": 235}},
+  {"comment": "Both bodies made of a material with a density only, their look kept, so that the study is ready only once Study Material has given each of them Shop steel: the built-in steel has its elastic values since mitcad#5713. The Browser logs the study's line when it changes, so with the block of the built-in steel the study was ready after the base plate's material already."},
+  {"cmd": "create_material", "id": "plain_iron", "name": "Plain iron", "density": 7.87, "class": "metal"},
+  {"cmd": "set_body_material", "uid": "F1.b0", "material": "plain_iron", "appearance": "keep"},
+  {"cmd": "set_body_material", "uid": "F2.b0", "material": "plain_iron", "appearance": "keep"},
+  {"expect": {"bodies": 2}}
+]

@@ -247,6 +247,10 @@ them in this order:
    `copy`) are new bodies without one until it is assigned. Check each body's
    `print_bed_face` in `bodies`. A direction from `set_print_orientation`
    serves as well (`print_orientation` in `bodies`).
+   For a wood grain or another texture as real relief, give the body an
+   appearance with a `displacement` image and `set_print_appearance`, check
+   it with the `print_appearance` query, and export with
+   `"print_textures": true`; holes, threads and fits stay smooth.
 2. **Plates**: `add_print_plate`, then `place_on_plate` with the bodies
    or occurrences and their `count`. An item is on one plate at most, so
    a test plate (a fit coupon, a first piece to try) needs its own copy of

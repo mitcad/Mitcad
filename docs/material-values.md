@@ -15,7 +15,8 @@ a page a site refuses to serve to automated readers was read from its copy
 in the Internet Archive, whose address is given). Values of one alloy are
 given to each of its tempers and conditions when the source gives one
 value for the alloy; no value is taken from another alloy or material,
-guessed, or computed from other values. An entry no public source was
+guessed, or computed from other values, but for the woods' [Poisson's
+ratio](#poissons-ratio), an assumption. An entry no public source was
 found to give a value for is listed as missing and has none. The values of
 the thermal conductivities of mitcad#3333 are listed by alloy in
 [material-files.md](material-files.md#thermal-conductivities) and are not
@@ -26,9 +27,13 @@ Conditions worth knowing:
 - **Thermal expansion:** the mean over about 20 to 100 °C where the source
   gives it; the copper-nickels', the bronzes', beryllium copper's,
   brass's and glass's over about 20 to 300 °C, the only range those
-  sources give; MakeItFrom's (the carbon and low-alloy steels and the cast
-  irons) without a stated range; the woods' parallel to the grain, a
+  sources give; MakeItFrom's (the carbon and low-alloy steels and the
+  ductile irons) without a stated range; the woods' parallel to the grain, a
   figure for wood in general.
+- **Gray iron** (and so the built-in Cast Iron): its thermal expansion and
+  conductivity are a figure for gray cast iron in general, the same for every
+  grade. The pages of its grades that were used first give a Young's modulus
+  and an elongation that no gray iron has.
 - **Specific heat:** at room temperature (20 to 27 °C) or the mean over 0
   to 100 °C as the source gives it; the woods' at 12 % moisture content.
 - **Maximum service temperature:** only where a source states one as such:
@@ -42,27 +47,34 @@ Conditions worth knowing:
 - **Young's modulus, Poisson's ratio, yield strength, elongation** of the
   printing materials: the bulk polymer's (a material maker's data sheet or
   a reference table) unless the source is a filament maker's data sheet of
-  printed specimens (PLA's). The bulk yield strengths of ABS and ASA are
+  printed specimens. The bulk yield strengths of ABS and ASA are
   left out: they are above the dataset's own tensile strengths of those
-  entries. The woods' Poisson's ratio is the USDA Wood Handbook's µLR
-  (public domain); the panels' Young's modulus is the bending modulus
+  entries. The panels' Young's modulus is the bending modulus
   along the length or face grain.
+- **PLA, PETG, ABS and ASA** have both Young's moduli, along and across the
+  layers, from one data sheet of printed specimens each: from two different
+  plastics PLA came out stiffer across its layers than along them.
+- **Nylon** has the values of polyamide 6 that has taken up moisture from
+  room air (about 23 °C and 50 % humidity). Dry nylon, fresh from the
+  printer or a dryer, is about three times stiffer and twice as strong.
+- **PLA's yield strength** is of printed specimens. A sheet whose metric
+  and imperial values disagree gave it before.
 - **The built-in materials' own entries:** copper is C11000 (electrolytic
   tough pitch copper, annealed, temper OS050 for its strengths), brass
   C26000 (cartridge brass 70/30, annealed), glass soda-lime float glass,
   water liquid water at 20 °C, and the standard resin a standard
   photopolymer resin, post-cured (a resin maker's grey resin; its thermal
-  expansion and conductivity are the same maker's clear standard resin's,
-  the grey one not being listed).
+  expansion and conductivity are the same maker's clear standard resins',
+  the grey one not being listed; the conductivity is Clear Resin V2's,
+  within the 0.25 to 0.35 W/(m·K) the maker gives for unfilled resins, which
+  Clear Resin V5's 0.54 is not).
 
 Left out on purpose: water's volumetric expansion coefficient (the
 property is the linear one), aluminum 2014's specific heat (its source
 marks it as estimated from similar alloys), a supplier's figures for HY-80
 and HY-100 whose metric and imperial values disagree, and ranges a source
 gives instead of a value (ASTM A514's conductivity and maximum service
-temperature, A588's conductivity; ABS's Young's modulus from a reference table,
-for which a filament maker's data sheet gives a single value that is
-used).
+temperature, A588's conductivity).
 
 ## Thermal expansion
 
@@ -78,11 +90,7 @@ used).
 | `carbonsteel/aisi_1020/hot`, `carbonsteel/aisi_1020/cold`, `carbonsteel/aisi_1020/stress_rel`, `carbonsteel/aisi_1020/annealed`, `carbonsteel/aisi_1020/norm` | 12 µm/(m·°C) | makeitfrom-com-1 |
 | `carbonsteel/ansi_1045/hot`, `carbonsteel/ansi_1045/cold`, `carbonsteel/ansi_1045/stress_rel`, `carbonsteel/ansi_1045/annealed`, `carbonsteel/ansi_1045/norm` | 12 µm/(m·°C) | makeitfrom-com-2 |
 | `carbonsteel/astm_a36/default` | 11 µm/(m·°C) | makeitfrom-com-3 |
-| `castiron/astm_a159/g1800` | 13 µm/(m·°C) | makeitfrom-com-4 |
-| `castiron/astm_a159/g2500` | 14 µm/(m·°C) | makeitfrom-com-5 |
-| `castiron/astm_a159/g3000` | 12 µm/(m·°C) | makeitfrom-com-6 |
-| `castiron/astm_a159/g3500` | 14 µm/(m·°C) | makeitfrom-com-7 |
-| `castiron/astm_a159/g4000` | 14 µm/(m·°C) | makeitfrom-com-8 |
+| `castiron/astm_a159/g1800`, `castiron/astm_a159/g2500`, `castiron/astm_a159/g3000`, `castiron/astm_a159/g3500`, `castiron/astm_a159/g4000` | 10.8 µm/(m·°C) | engineering-toolbox-2 |
 | `castiron/astm_a536/grade_100-70-03` | 11 µm/(m·°C) | makeitfrom-com-12 |
 | `castiron/astm_a536/grade_120-90-02` | 11 µm/(m·°C) | makeitfrom-com-13 |
 | `castiron/astm_a536/grade_60-40-18` | 11 µm/(m·°C) | makeitfrom-com-9 |
@@ -178,11 +186,6 @@ Sources:
 - `makeitfrom-com-20`: MakeItFrom.com - ASTM A572 Grade 50 (S 355 GP) HSLA Steel (read via Internet Archive snapshot; makeitfrom.com refuses automated fetching), https://web.archive.org/web/20250815124452/https://www.makeitfrom.com/material-properties/ASTM-A572-Grade-50-S-355-GP-HSLA-Steel
 - `makeitfrom-com-21`: MakeItFrom.com - ASTM A588 HSLA Steel (read via Internet Archive snapshot; makeitfrom.com refuses automated fetching), https://web.archive.org/web/20260214072125/https://www.makeitfrom.com/material-properties/ASTM-A588-HSLA-Steel
 - `makeitfrom-com-3`: MakeItFrom.com - ASTM A36 (SS400, S275) Structural Carbon Steel (read via Internet Archive snapshot; makeitfrom.com refuses automated fetching), https://web.archive.org/web/20260204021403/https://www.makeitfrom.com/material-properties/ASTM-A36-SS400-S275-Structural-Carbon-Steel
-- `makeitfrom-com-4`: MakeItFrom.com - SAE-ASTM Grade G1800 (F10004) Grey Cast Iron (read via Internet Archive snapshot; makeitfrom.com refuses automated fetching), https://web.archive.org/web/20260413090247/https://www.makeitfrom.com/material-properties/SAE-ASTM-Grade-G1800-F10004-Grey-Cast-Iron
-- `makeitfrom-com-5`: MakeItFrom.com - SAE-ASTM Grade G2500 (F10005) Grey Cast Iron (read via Internet Archive snapshot; makeitfrom.com refuses automated fetching), https://web.archive.org/web/20260413083044/https://www.makeitfrom.com/material-properties/SAE-ASTM-Grade-G2500-F10005-Grey-Cast-Iron
-- `makeitfrom-com-6`: MakeItFrom.com - SAE-ASTM Grade G3000 (F10006) Grey Cast Iron (read via Internet Archive snapshot; makeitfrom.com refuses automated fetching), https://web.archive.org/web/20251214173915/https://www.makeitfrom.com/material-properties/SAE-ASTM-Grade-G3000-F10006-Grey-Cast-Iron
-- `makeitfrom-com-7`: MakeItFrom.com - SAE-ASTM Grade G3500 (F10007) Grey Cast Iron (read via Internet Archive snapshot; makeitfrom.com refuses automated fetching), https://web.archive.org/web/20260414090032/https://www.makeitfrom.com/material-properties/SAE-ASTM-Grade-G3500-F10007-Grey-Cast-Iron
-- `makeitfrom-com-8`: MakeItFrom.com - SAE-ASTM Grade G4000 (F10008) Grey Cast Iron (read via Internet Archive snapshot; makeitfrom.com refuses automated fetching), https://web.archive.org/web/20260417152737/https://www.makeitfrom.com/material-properties/SAE-ASTM-Grade-G4000-F10008-Grey-Cast-Iron
 - `makeitfrom-com-9`: MakeItFrom.com - ASTM Grade 60-40-18 (SAE D4018, ISO 400-18, EN-JS 1025) Ductile Cast Iron (read via Internet Archive snapshot; makeitfrom.com refuses automated fetching), https://web.archive.org/web/20260905051107/https://www.makeitfrom.com/material-properties/ASTM-Grade-60-40-18-SAE-D4018-ISO-400-18-EN-JS-1025-Ductile-Cast-Iron
 - `pilkington-north-america-1`: Pilkington North America - Technical Bulletin ATS-129 Properties of Soda-Lime Silica Float Glass (04/2025), https://www.pilkington.com/-/media/pilkington/site-content/usa/window-manufacturers/technical-bulletins/ats-129---properties-of-soda-lime-silica-float-glass.pdf
 - `rolled-alloys-1`: Rolled Alloys - 15-5 PH Data Sheet, https://www.rolledalloys.com/wp-content/uploads/15-5_Data-Sheet-rolled-alloys.pdf
@@ -346,11 +349,7 @@ Sources:
 | `3dprinting/petg/default` | 0.21 W/(m·K) | eastman-1 |
 | `brass` | 70 BTU/(h·ft·°F) | copper-development-assoc-6 |
 | `carbonsteel/astm_a36/default` | 50 W/(m·K) | makeitfrom-com-1 |
-| `castiron/astm_a159/g1800` | 43 W/(m·K) | makeitfrom-com-2 |
-| `castiron/astm_a159/g2500` | 42 W/(m·K) | makeitfrom-com-3 |
-| `castiron/astm_a159/g3000` | 41 W/(m·K) | makeitfrom-com-4 |
-| `castiron/astm_a159/g3500` | 41 W/(m·K) | makeitfrom-com-5 |
-| `castiron/astm_a159/g4000` | 41 W/(m·K) | makeitfrom-com-6 |
+| `castiron/astm_a159/g1800`, `castiron/astm_a159/g2500`, `castiron/astm_a159/g3000`, `castiron/astm_a159/g3500`, `castiron/astm_a159/g4000` | 52 W/(m·K) | engineering-toolbox-1 |
 | `castiron/astm_a536/grade_100-70-03` | 31 W/(m·K) | makeitfrom-com-10 |
 | `castiron/astm_a536/grade_120-90-02` | 31 W/(m·K) | makeitfrom-com-11 |
 | `castiron/astm_a536/grade_60-40-18` | 36 W/(m·K) | makeitfrom-com-7 |
@@ -377,7 +376,7 @@ Sources:
 | `panel/plywood_eucalyptus` | 0.13 W/(m·K) | guangxi-fushui-jinlun-wo-1 |
 | `panel/plywood_pine` | 0.13 W/(m·K) | engineering-toolbox-2 |
 | `panel/plywood_spruce` | 0.11 W/(m·K) | finnish-forest-industrie-1 |
-| `resin_standard` | 0.54 W/(m·K) | formlabs-support-1 |
+| `resin_standard` | 0.28 W/(m·K) | formlabs-support-1 (Clear Resin V2) |
 | `stainlesssteel/15-5ph/h900`, `stainlesssteel/15-5ph/h1025`, `stainlesssteel/15-5ph/h1150` | 10.6 BTU/(h·ft·°F) | rolled-alloys-1 |
 | `stainlesssteel/17-4ph/h900`, `stainlesssteel/17-4ph/h1025`, `stainlesssteel/17-4ph/h1150` | 18.4 W/(m·K) | azom-2 |
 | `stainlesssteel/17-7ph/th1050` | 16.9 W/(m·K) | cleveland-cliffs-2 |
@@ -432,11 +431,6 @@ Sources:
 - `makeitfrom-com-13`: MakeItFrom.com - ASTM A302 Grade A Mn-Mo Steel (read via Internet Archive snapshot; makeitfrom.com refuses automated fetching), https://web.archive.org/web/20240914005125/https://www.makeitfrom.com/material-properties/ASTM-A302-Grade-A-Mn-Mo-Steel
 - `makeitfrom-com-14`: MakeItFrom.com - ASTM A302 Grade B Mn-Mo Steel (read via Internet Archive snapshot; makeitfrom.com refuses automated fetching), https://web.archive.org/web/20260413084044/https://www.makeitfrom.com/material-properties/ASTM-A302-Grade-B-Mn-Mo-Steel
 - `makeitfrom-com-15`: MakeItFrom.com - ASTM A572 Grade 50 (S 355 GP) HSLA Steel (read via Internet Archive snapshot; makeitfrom.com refuses automated fetching), https://web.archive.org/web/20250815124452/https://www.makeitfrom.com/material-properties/ASTM-A572-Grade-50-S-355-GP-HSLA-Steel
-- `makeitfrom-com-2`: MakeItFrom.com - SAE-ASTM Grade G1800 (F10004) Grey Cast Iron (read via Internet Archive snapshot; makeitfrom.com refuses automated fetching), https://web.archive.org/web/20260413090247/https://www.makeitfrom.com/material-properties/SAE-ASTM-Grade-G1800-F10004-Grey-Cast-Iron
-- `makeitfrom-com-3`: MakeItFrom.com - SAE-ASTM Grade G2500 (F10005) Grey Cast Iron (read via Internet Archive snapshot; makeitfrom.com refuses automated fetching), https://web.archive.org/web/20260413083044/https://www.makeitfrom.com/material-properties/SAE-ASTM-Grade-G2500-F10005-Grey-Cast-Iron
-- `makeitfrom-com-4`: MakeItFrom.com - SAE-ASTM Grade G3000 (F10006) Grey Cast Iron (read via Internet Archive snapshot; makeitfrom.com refuses automated fetching), https://web.archive.org/web/20251214173915/https://www.makeitfrom.com/material-properties/SAE-ASTM-Grade-G3000-F10006-Grey-Cast-Iron
-- `makeitfrom-com-5`: MakeItFrom.com - SAE-ASTM Grade G3500 (F10007) Grey Cast Iron (read via Internet Archive snapshot; makeitfrom.com refuses automated fetching), https://web.archive.org/web/20260414090032/https://www.makeitfrom.com/material-properties/SAE-ASTM-Grade-G3500-F10007-Grey-Cast-Iron
-- `makeitfrom-com-6`: MakeItFrom.com - SAE-ASTM Grade G4000 (F10008) Grey Cast Iron (read via Internet Archive snapshot; makeitfrom.com refuses automated fetching), https://web.archive.org/web/20260417152737/https://www.makeitfrom.com/material-properties/SAE-ASTM-Grade-G4000-F10008-Grey-Cast-Iron
 - `makeitfrom-com-7`: MakeItFrom.com - ASTM Grade 60-40-18 (SAE D4018, ISO 400-18, EN-JS 1025) Ductile Cast Iron (read via Internet Archive snapshot; makeitfrom.com refuses automated fetching), https://web.archive.org/web/20260905051107/https://www.makeitfrom.com/material-properties/ASTM-Grade-60-40-18-SAE-D4018-ISO-400-18-EN-JS-1025-Ductile-Cast-Iron
 - `makeitfrom-com-8`: MakeItFrom.com - ASTM Grade 65-45-12 (SAE D4512, ISO 450-10) Ductile Cast Iron (read via Internet Archive snapshot; makeitfrom.com refuses automated fetching), https://web.archive.org/web/20250815121130/https://www.makeitfrom.com/material-properties/ASTM-Grade-65-45-12-SAE-D4512-ISO-450-10-Ductile-Cast-Iron
 - `makeitfrom-com-9`: MakeItFrom.com - ASTM Grade 80-55-06 (SAE D5506) Ductile Cast Iron (read via Internet Archive snapshot; makeitfrom.com refuses automated fetching), https://web.archive.org/web/20260414095850/https://www.makeitfrom.com/material-properties/ASTM-Grade-80-55-06-SAE-D5506-Ductile-Cast-Iron
@@ -525,12 +519,12 @@ Sources:
 
 | Entries | Value | Source |
 |---|---|---|
-| `3dprinting/abs/default` | 2030 MPa | ultimaker-1 |
-| `3dprinting/asa/default` | 2600 MPa | ineos-styrolution-2 |
+| `3dprinting/abs/default` | 2247 MPa | polymaker-polylite-abs-1 |
+| `3dprinting/asa/default` | 2379 MPa | polymaker-polylite-asa-1 |
 | `3dprinting/hips/default` | 1800 MPa | ineos-styrolution-1 |
-| `3dprinting/nylon/default` | 2.4 GPa | engineering-toolbox-1 |
-| `3dprinting/petg/default` | 2100 MPa | eastman-1 |
-| `3dprinting/pla/default` | 2308 MPa | forward-am-1 |
+| `3dprinting/nylon/default` | 1200 MPa | basf-1 |
+| `3dprinting/petg/default` | 1684 MPa | polymaker-polymax-petg-1 |
+| `3dprinting/pla/default` | 3427 MPa | polymaker-polylite-pla-1 |
 | `3dprinting/polycarbonate/default` | 2400 MPa | covestro-1 |
 | `brass` | 16000 ksi | copper-development-assoc-2 |
 | `copper` | 17000 ksi | copper-development-assoc-1 |
@@ -550,20 +544,21 @@ Sources:
 - `copper-development-assoc-2`: Copper Development Association - alloys.copper.org, C26000 data, https://alloys.copper.org/alloy/C26000
 - `covestro-1`: Covestro - Makrolon 2405 product data sheet (ISO values; copy hosted by OKW), https://www.okw.ch/it/PC/RW_Makrolon_2405_en.pdf
 - `eastman-1`: Eastman - Eastar copolyester 6763 Technical Data Sheet (copy hosted by a distributor), https://irp.cdn-website.com/111de763/files/uploaded/Eastman+Eastar-6763-copolyester+TDS.pdf
-- `engineering-toolbox-1`: Engineering ToolBox - Polymers - Physical Properties, https://www.engineeringtoolbox.com/polymer-properties-d_1222.html
+- `basf-1`: BASF - Ultramid B3S R03 Uncolored (polyamide 6) product page, tensile modulus conditioned in room air (3500 MPa when dry), ISO 527-1/-2, https://products-asia.basf.com/products/ultramid-b3s-r03-uncolored-polyamide
+- `polymaker-polylite-abs-1`: Polymaker - PolyLite ABS technical data sheet V5.5 (file PolyLite_ABS_TDS_EN_V5.4.pdf), Young's modulus (X-Y), ISO 527, GB/T 1040, specimens printed with 2 shells, 3 top and bottom layers and 100 % infill, https://cdn.shopify.com/s/files/1/0548/7299/7945/files/PolyLite_ABS_TDS_EN_V5.4.pdf
+- `polymaker-polylite-asa-1`: Polymaker - PolyLite ASA technical data sheet V6.0 (file PolyLite_ASA_TDS_EN_V5.4.pdf), Young's modulus (X-Y), ISO 527, GB/T 1040, specimens printed with 2 shells, 3 top and bottom layers and 100 % infill, https://cdn.shopify.com/s/files/1/0548/7299/7945/files/PolyLite_ASA_TDS_EN_V5.4.pdf
+- `polymaker-polylite-pla-1`: Polymaker - PolyLite PLA technical data sheet V5.4, Young's modulus (X-Y), ISO 527, GB/T 1040, specimens printed with 2 shells, 3 top and bottom layers and 100 % infill, https://cdn.shopify.com/s/files/1/0548/7299/7945/files/PolyLite_PLA_TDS_EN_V5.4.pdf
+- `polymaker-polymax-petg-1`: Polymaker - PolyMax PETG technical data sheet V5.4, Young's modulus (X-Y), ISO 527, https://cdn.shopify.com/s/files/1/0548/7299/7945/files/PolyMax_PETG_TDS_EN_V5.4.pdf
 - `finnish-forest-industrie-1`: Finnish Forest Industries Federation - Handbook of Finnish Plywood (2002, hosted by Koskisen), Table 3-2, https://koskisen.fi/wp-content/uploads/materials/Handbook-of-Finnish-Plywood.pdf
 - `finnish-forest-industrie-2`: Finnish Forest Industries Federation - Handbook of Finnish Plywood (2002, hosted by Koskisen), Tables 3-5/3-6, https://koskisen.fi/wp-content/uploads/materials/Handbook-of-Finnish-Plywood.pdf
 - `formlabs-1`: Formlabs - Grey Resin V5 store page, Material Properties table, https://formlabs.com/store/materials/grey-resin/
-- `forward-am-1`: Forward AM (BASF) - Ultrafuse PLA Extended TDS, version 1.4 (link via MatterHackers), https://www.matterhackers.com/r/u8sJ8y
 - `guangxi-fushui-jinlun-wo-1`: Guangxi Fushui Jinlun Woods Co. - Declaration of Performance FSJL-DoP-Plywood-2022001, Eucalyptus throughout hardwood plywood 3.6-5.5 mm (EN 636-2), via Kingfisher/diy.com, https://media.diy.com/is/content/Kingfisher/5022652849849_DOP_ENpdf
 - `ibuilt-1`: IBuilt - Structural Plywood Guide (August 2023), sold by Bunnings, https://media.bunnings.com.au/api/public/content/e7bfec9f66d0471188b8265c017ddaa6
 - `ineos-styrolution-1`: INEOS Styrolution - Styrolution PS 486N (High Impact Polystyrene) data sheet (copy hosted by Shanghai Susheng), https://sushengpolymer.com/media/pdf/bsuFCg_Styrolution-PS-486N.pdf
-- `ineos-styrolution-2`: INEOS Styrolution - Luran S 757R (ASA) technical data sheet, revision 12/12/2018 (copy hosted by plasticker.de), https://plasticker.de/docs/recybase/35956_1735808178.pdf
 - `pilkington-north-america-1`: Pilkington North America - Technical Bulletin ATS-129 Properties of Soda-Lime Silica Float Glass (04/2025), https://www.pilkington.com/-/media/pilkington/site-content/usa/window-manufacturers/technical-bulletins/ats-129---properties-of-soda-lime-silica-float-glass.pdf
 - `sonae-arauco-1`: Sonae Arauco - AGEPAN OSB 3 Ecoboard technical datasheet (May 2025), https://www.sonaearauco.com/media/vfbdvmt5/en-tds-agepan_osb_3_ecoboard.pdf
 - `swiss-krono-1`: SWISS KRONO - SWISSSPAN P2 product datasheet 10173_EN (2021), https://www.swisskrono.com/fileadmin/esign/SWISSSPAN-P2_ProductDatasheet_10173_EN_352799.pdf
 - `swiss-krono-2`: SWISS KRONO - SWISSMDF product datasheet 10186_ES (2021, Spanish edition), https://www.swisskrono.com/fileadmin/esign/SWISSMDF_HojaDeDatosDeProducto_10186_ES_348567.pdf
-- `ultimaker-1`: Ultimaker - ABS technical data sheet, https://www.utwente.nl/en/rpl/Data%20sheets/Ultimaker%203/ABS.pdf
 
 **Missing** (1): `water`.
 
@@ -572,39 +567,48 @@ Sources:
 | Entries | Value | Source |
 |---|---|---|
 | `3dprinting/abs/default` | 0.35 | professional-plastics-1 |
+| `3dprinting/asa/default` | 0.367 | nanyang-technological-university-1 |
 | `3dprinting/nylon/default` | 0.39 | professional-plastics-1 |
+| `3dprinting/petg/default` | 0.4 | kaunas-university-of-technology-1 |
 | `3dprinting/pla/default` | 0.35 | forward-am-1 |
 | `3dprinting/polycarbonate/default` | 0.37 | professional-plastics-1 |
 | `brass` | 0.33 | austral-wright-metals-2 |
 | `copper` | 0.33 | austral-wright-metals-1 |
 | `glass` | 0.22 | pilkington-north-america-1 |
-| `wood/birch` | 0.426 | usda-forest-products-lab-1 |
-| `wood/cedar` | 0.378 | usda-forest-products-lab-1 |
-| `wood/cherry` | 0.392 | usda-forest-products-lab-1 |
-| `wood/douglas_fir` | 0.292 | usda-forest-products-lab-1 |
-| `wood/maple` | 0.424 | usda-forest-products-lab-1 |
-| `wood/oak` | 0.369 | usda-forest-products-lab-1 |
-| `wood/walnut` | 0.495 | usda-forest-products-lab-1 |
+| `wood/birch`, `wood/cedar`, `wood/cherry`, `wood/douglas_fir`, `wood/maple`, `wood/oak`, `wood/walnut` | 0.33 | mitcad-wood-assumption |
+
+The woods' value is an assumption, not a measured one. A study calculates
+wood as equally stiff in every direction. The measured ratios belong to a
+calculation with a stiffness of its own along, around and across the
+grain: in MitCad's, walnut's 0.495 would make wood held at its sides 34
+times stiffer than its Young's modulus instead of 1.5 times. The measured
+ratios along the grain and across the growth rings (µLR,
+`usda-forest-products-lab-1`), kept for a calculation that can use them:
+birch 0.426, cedar 0.378, cherry 0.392, Douglas fir 0.292, maple 0.424,
+oak 0.369, walnut 0.495.
 
 Sources:
 
 - `austral-wright-metals-1`: Austral Wright Metals - ETP Copper Alloy C11000 technical data, https://www.australwright.com.au/technical-data/alloys/copper-brass/c11000-etp-copper/
 - `austral-wright-metals-2`: Austral Wright Metals - Copper Alloys 70-30 Brass UNS C26000 technical data, https://www.australwright.com.au/technical-data/alloys/copper-brass/c26000-70-30-brass/
 - `forward-am-1`: Forward AM (BASF) - Ultrafuse PLA Extended TDS, version 1.4 (link via MatterHackers), https://www.matterhackers.com/r/u8sJ8y
+- `kaunas-university-of-technology-1`: Kaunas University of Technology, J. Ciganas and G. Janušas - Investigation of Dynamic Mechanical Properties of PETG Thermoplastic (2023), Table 1 (sheet and filament PETG; the slides do not say how the ratio was found, and their bulk and shear moduli agree with it; read 22.12.2026), https://mechanic.ktu.edu/wp-content/uploads/sites/296/2023/05/P.5.pdf
+- `mitcad-wood-assumption`: MitCad's assumption for wood as equally stiff in every direction (above)
+- `nanyang-technological-university-1`: Nanyang Technological University, Y. L. Yap, W. Toh et al. - Finite element analysis of 3D-printed acrylonitrile styrene acrylate (ASA) with ultrasonic material characterization, International Journal of Computational Materials Science and Engineering, Table 4: ν12 0.367 ± 0.009 measured with strain gauges on printed specimens, raster 0°/90° (0.349 with the raster 0°; read 22.12.2026), https://dr.ntu.edu.sg/server/api/core/bitstreams/4f758a95-e70a-4056-8d0e-f72ba5f80ffa/content
 - `pilkington-north-america-1`: Pilkington North America - Technical Bulletin ATS-129 Properties of Soda-Lime Silica Float Glass (04/2025), https://www.pilkington.com/-/media/pilkington/site-content/usa/window-manufacturers/technical-bulletins/ats-129---properties-of-soda-lime-silica-float-glass.pdf
 - `professional-plastics-1`: Professional Plastics - Mechanical Properties of Plastic Materials (table), https://www.professionalplastics.com/professionalplastics/content/downloads/MechanicalPropertiesofPlastics.pdf
 - `usda-forest-products-lab-1`: USDA Forest Products Laboratory - Wood Handbook FPL-GTR-190 (2010), Chapter 5 Mechanical Properties of Wood, Table 5-2 (verbatim reproduction in CED Engineering course S04-019; FPL's own server refused automated download), https://www.cedengineering.com/userfiles/S04-019%20-%20Wood%20as%20An%20Engineering%20Material%20-%20Mechanical%20Properties%20of%20Wood%20-%20US.pdf
 
-**Missing** (15): `3dprinting/hips/default`, `3dprinting/petg/default`, `3dprinting/asa/default`, `panel/chipboard`, `panel/mdf_raw`, `panel/osb3`, `panel/plywood_birch`, `panel/plywood_eucalyptus`, `panel/plywood_pine`, `panel/plywood_spruce`, `wood/eucalyptus`, `wood/pine`, `wood/teak`, `water`, `resin_standard`.
+**Missing** (13): `3dprinting/hips/default`, `panel/chipboard`, `panel/mdf_raw`, `panel/osb3`, `panel/plywood_birch`, `panel/plywood_eucalyptus`, `panel/plywood_pine`, `panel/plywood_spruce`, `wood/eucalyptus`, `wood/pine`, `wood/teak`, `water`, `resin_standard`.
 
 ## Yield strength
 
 | Entries | Value | Source |
 |---|---|---|
 | `3dprinting/hips/default` | 24 MPa | ineos-styrolution-1 |
-| `3dprinting/nylon/default` | 45 MPa | engineering-toolbox-1 |
+| `3dprinting/nylon/default` | 45 MPa | basf-1 |
 | `3dprinting/petg/default` | 50 MPa | eastman-1 |
-| `3dprinting/pla/default` | 35.9 MPa | sd3d-1 |
+| `3dprinting/pla/default` | 49.5 MPa | ultimaker-1 |
 | `3dprinting/polycarbonate/default` | 65 MPa | covestro-1 |
 | `brass` | 15 ksi | copper-development-assoc-2 |
 | `copper` | 10 ksi | copper-development-assoc-1 |
@@ -615,9 +619,9 @@ Sources:
 - `copper-development-assoc-2`: Copper Development Association - alloys.copper.org, C26000 data, https://alloys.copper.org/alloy/C26000
 - `covestro-1`: Covestro - Makrolon 2405 product data sheet (ISO values; copy hosted by OKW), https://www.okw.ch/it/PC/RW_Makrolon_2405_en.pdf
 - `eastman-1`: Eastman - Eastar copolyester 6763 Technical Data Sheet (copy hosted by a distributor), https://irp.cdn-website.com/111de763/files/uploaded/Eastman+Eastar-6763-copolyester+TDS.pdf
-- `engineering-toolbox-1`: Engineering ToolBox - Young's Modulus, Tensile Strength and Yield Strength Values for some Materials, https://www.engineeringtoolbox.com/young-modulus-d_417.html
+- `basf-1`: BASF - Ultramid B3S R03 Uncolored (polyamide 6) product page, yield stress conditioned in room air (90 MPa when dry), ISO 527-1/-2, https://products-asia.basf.com/products/ultramid-b3s-r03-uncolored-polyamide
 - `ineos-styrolution-1`: INEOS Styrolution - Styrolution PS 486N (High Impact Polystyrene) data sheet (copy hosted by Shanghai Susheng), https://sushengpolymer.com/media/pdf/bsuFCg_Styrolution-PS-486N.pdf
-- `sd3d-1`: SD3D - PLA (Polylactic Acid) Technical Data Sheet (hosted by Harvard SEAS 3D printing lab), https://3dp.seas.harvard.edu/files/2023/01/PLAMDS.pdf
+- `ultimaker-1`: Ultimaker - PLA technical data sheet version 3.006 (28/02/2017), tensile stress at yield, ISO 527, specimens printed flat at 90 % infill, https://www.utwente.nl/en/rpl/Data%20sheets/Ultimaker%203/PLA.pdf
 
 **Missing** (27): `castiron/astm_a159/g1800`, `castiron/astm_a159/g2500`, `castiron/astm_a159/g3000`, `castiron/astm_a159/g3500`, `castiron/astm_a159/g4000`, `3dprinting/abs/default`, `3dprinting/asa/default`, `panel/chipboard`, `panel/mdf_raw`, `panel/osb3`, `panel/plywood_birch`, `panel/plywood_eucalyptus`, `panel/plywood_pine`, `panel/plywood_spruce`, `wood/birch`, `wood/cedar`, `wood/cherry`, `wood/douglas_fir`, `wood/eucalyptus`, `wood/maple`, `wood/oak`, `wood/pine`, `wood/teak`, `wood/walnut`, `glass`, `water`, `resin_standard`.
 
@@ -666,4 +670,71 @@ Sources:
 - `s-polytec-1`: S-Polytec - Technical Data Sheet Polystyrene sheets (high impact polystyrene), https://www.s-polytec.de/media/attachment/file/d/a/data_sheet_ps-sheets.pdf
 
 **Missing** (24): `castiron/astm_a159/g1800`, `castiron/astm_a159/g2500`, `castiron/astm_a159/g3000`, `castiron/astm_a159/g3500`, `castiron/astm_a159/g4000`, `panel/chipboard`, `panel/mdf_raw`, `panel/osb3`, `panel/plywood_birch`, `panel/plywood_eucalyptus`, `panel/plywood_pine`, `panel/plywood_spruce`, `wood/birch`, `wood/cedar`, `wood/cherry`, `wood/douglas_fir`, `wood/eucalyptus`, `wood/maple`, `wood/oak`, `wood/pine`, `wood/teak`, `wood/walnut`, `glass`, `water`.
+
+## Tensile strength along layers
+
+A printed part's tensile strength along its layers, the material's own
+strength in a Print Strength study: "Tensile strength (X-Y)" of the same
+data sheets and specimens as the strength across the layers below (ISO
+527, 100 % infill; read 23.12.2026). The entries' tensile strength above is
+the raw plastic's (PLA 65, PETG 53, ABS 40, ASA 55 MPa). PETG's sheet is of
+a toughened grade.
+
+| Entries | Value | Source |
+|---|---|---|
+| `3dprinting/abs/default` | 33.4 MPa | polymaker-polylite-abs-1 |
+| `3dprinting/asa/default` | 43.8 MPa | polymaker-polylite-asa-1 |
+| `3dprinting/petg/default` | 37.9 MPa | polymaker-polymax-petg-1 |
+| `3dprinting/pla/default` | 52.3 MPa | polymaker-polylite-pla-1 |
+
+Sources: as for the tensile strength across layers.
+
+**Missing** (3): `3dprinting/hips/default`, `3dprinting/nylon/default`, `3dprinting/polycarbonate/default`.
+
+## Tensile strength across layers (mitcad#5986)
+
+A printed part's tensile strength along the build direction, the layer
+adhesion of a Print Strength study, from specimens printed and pulled
+across their layers (a filament maker's data sheet; read 22.12.2026).
+Only the printing materials take it.
+
+| Entries | Value | Source |
+|---|---|---|
+| `3dprinting/abs/default` | 29.7 MPa | polymaker-polylite-abs-1 |
+| `3dprinting/asa/default` | 32 MPa | polymaker-polylite-asa-1 |
+| `3dprinting/petg/default` | 29.4 MPa | polymaker-polymax-petg-1 |
+| `3dprinting/pla/default` | 40.5 MPa | polymaker-polylite-pla-1 |
+
+Sources:
+
+- `polymaker-polylite-abs-1`: Polymaker - PolyLite ABS technical data sheet V5.5 (file PolyLite_ABS_TDS_EN_V5.4.pdf), ISO 527, GB/T 1040, specimens printed with 2 shells, 3 top and bottom layers and 100 % infill, https://cdn.shopify.com/s/files/1/0548/7299/7945/files/PolyLite_ABS_TDS_EN_V5.4.pdf
+- `polymaker-polylite-asa-1`: Polymaker - PolyLite ASA technical data sheet V6.0 (file PolyLite_ASA_TDS_EN_V5.4.pdf), same tests and specimens, https://cdn.shopify.com/s/files/1/0548/7299/7945/files/PolyLite_ASA_TDS_EN_V5.4.pdf
+- `polymaker-polylite-pla-1`: Polymaker - PolyLite PLA technical data sheet V5.4, same tests and specimens, https://cdn.shopify.com/s/files/1/0548/7299/7945/files/PolyLite_PLA_TDS_EN_V5.4.pdf
+- `polymaker-polymax-petg-1`: Polymaker - PolyMax PETG technical data sheet V5.4, ISO 527, https://cdn.shopify.com/s/files/1/0548/7299/7945/files/PolyMax_PETG_TDS_EN_V5.4.pdf
+
+**Missing** (3): `3dprinting/hips/default`, `3dprinting/nylon/default`, `3dprinting/polycarbonate/default`.
+
+## Young's modulus across layers (mitcad#5986)
+
+A printed part's Young's modulus along the build direction, the Print
+Strength study's transversely isotropic solid, from the same data sheets
+and specimens as the tensile strength across layers. Its modulus along the
+layers stays the entry's Young's modulus above, which for PLA and ABS is
+another source's: PLA's (2308 MPa) is below the PLA data sheet's modulus
+across layers, ABS's (2030 MPa) slightly below the ABS one's, so a study
+of them is a little stiffer across the layers than along them. The same
+data sheets give a modulus along the layers too (PLA 3426.9 MPa, ABS
+2246.6 MPa, ASA 2379 MPa), not used while the entries keep their present
+sources.
+
+| Entries | Value | Source |
+|---|---|---|
+| `3dprinting/abs/default` | 2080.9 MPa | polymaker-polylite-abs-1 |
+| `3dprinting/asa/default` | 1965 MPa | polymaker-polylite-asa-1 |
+| `3dprinting/petg/default` | 1603 MPa | polymaker-polymax-petg-1 |
+| `3dprinting/pla/default` | 3064.9 MPa | polymaker-polylite-pla-1 |
+
+Sources: as for the tensile strength across layers.
+
+**Missing** (3): `3dprinting/hips/default`, `3dprinting/nylon/default`, `3dprinting/polycarbonate/default`.
 

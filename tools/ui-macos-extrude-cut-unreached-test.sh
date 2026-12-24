@@ -30,7 +30,7 @@ design=$UI_OUT/files/extrude-cut-unreached.mitcad
 
 for layout in docked floating; do
   echo "--- $layout"
-  MITCAD_TEST_WORK=$UI_OUT/files MITCAD_TEST_STEP_MS=100 \
+  MITCAD_TEST_WORK=$UI_OUT/files \
     MITCAD_TEST_INPUT=$here/ui-scripts/extrude-cut-unreached.mitcad-ui \
     ui_run_app "extrude-cut-unreached-$layout" --ui=qt --no-recovery --no-mcp --chrome=$layout --open "$design"
   ui_expect_log 'Cut targets status: Affected components could not be found: ' "$layout: the list says why in words"

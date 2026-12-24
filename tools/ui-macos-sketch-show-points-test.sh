@@ -30,14 +30,13 @@ fi
 cli=$2
 ui_init "$1" "${3:-ui-macos-sketch-show-points}"
 export MITCAD_TEST_WORK=$UI_OUT/files
-export MITCAD_TEST_STEP_MS=100
 mkdir -p "$MITCAD_TEST_WORK"
 "$cli" run "$here/ui-scripts/sketch-show-points.json" --save "$MITCAD_TEST_WORK/points.mitcad" \
   > "$UI_OUT/setup.log" 2>&1 || { cat "$UI_OUT/setup.log" >&2; exit 1; }
 # The palette's Show points as it was saved before mitcad#3625: true no
 # longer turns the markers on.
-mkdir -p "$MITCAD_SETTINGS_DIR/nocodo.fi"
-printf '[sketch]\nshowPoints=true\n' >> "$MITCAD_SETTINGS_DIR/nocodo.fi/Mitcad.ini"
+mkdir -p "$MITCAD_SETTINGS_DIR/mitcad.org"
+printf '[sketch]\nshowPoints=true\n' >> "$MITCAD_SETTINGS_DIR/mitcad.org/Mitcad.ini"
 UI_TIMEOUT=240
 
 echo "=== First start"

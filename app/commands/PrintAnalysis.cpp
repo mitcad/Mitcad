@@ -846,8 +846,20 @@ QString printOverlayLog(const PrintOverlay& overlay) {
     marker += QStringLiteral(", marker %1 at (%2, %3, %4)")
                   .arg(overlay.thickestLabel, plain(t[0]), plain(t[1]), plain(t[2]));
   }
-  if (!overlay.shaded.empty() && !overlay.thicknessValues.empty()) {
+  if (!overlay.surfaceTypes.empty()) {
+    // Surface Type Analysis' classes (mitcad#5960), each with its
+    // triangles and color.
+    QStringList classes;
+    for (const PrintOverlay::ClassCount& found : overlay.surfaceTypes) {
+      classes << QStringLiteral("%1 %2 %3")
+                     .arg(static_cast<qulonglong>(found.triangles))
+                     .arg(found.word, found.color.name());
+    }
+    marker += QStringLiteral(", surface types %1").arg(classes.join(QStringLiteral(", ")));
+  } else if (!overlay.shaded.empty() && !overlay.thicknessValues.empty()) {
     marker += QStringLiteral(", thickness %1 piece(s)").arg(static_cast<qulonglong>(overlay.shaded.size() / 9));
+  } else if (!overlay.shaded.empty() && overlay.printAppearance) {
+    marker += QStringLiteral(", relief %1 triangle(s)").arg(static_cast<qulonglong>(overlay.shaded.size() / 9));
   } else if (!overlay.shaded.empty()) {
     marker += QStringLiteral(", curvature %1 triangle(s)").arg(static_cast<qulonglong>(overlay.shaded.size() / 9));
   }

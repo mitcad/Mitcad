@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
+#include <functional>
+#include <utility>
+
 #include <QElapsedTimer>
 #include <QJsonArray>
 #include <QJsonObject>
@@ -29,7 +32,8 @@ class ImportProgress;
 // an .rvt project's elements by level (import_rvt, mitcad#274),
 // a SolidCraft design with its history (import_solidcraft, mitcad#450), or
 // a .dwg drawing's 3D content (import_dwg, mitcad#453), a .3dm model's
-// bodies and blocks (import_3dm, mitcad#1715),
+// bodies and blocks (import_3dm, mitcad#1715), an XT file's bodies or
+// assembly (import_xt, mitcad#5979),
 // in a process of its own: the application runs itself with
 // --import-worker, and a crash of the geometry kernel cannot take the
 // window with it. The import runs to its end; a progress dialog shows the
@@ -83,6 +87,12 @@ public:
   // next file of the batch (takeProgress, adoptProgress): one dialog for
   // the whole batch.
   void setKeepProgress(bool keep) { m_keepProgress = keep; }
+  // Calls its argument now, or once it may (`context` gone by then: never):
+  // how the import's end is told. Set before start(); a window whose model
+  // a job holds takes it once the job has ended (mitcad#6319). The results'
+  // folder and this object last until then.
+  using Delivery = std::function<void(QObject* context, std::function<void()> tell)>;
+  void setDelivery(Delivery delivery) { m_delivery = std::move(delivery); }
   // The import's progress dialog, which it no longer owns (null when it
   // has none): its buttons do nothing until an import adopts it; the
   // caller deletes it otherwise.
@@ -156,6 +166,8 @@ private:
   void cancel();
   void tick();
   void done(bool ok, const QString& error);
+  // Emits finished() through m_delivery, once; this object goes after it.
+  void tell(bool ok, const QByteArray& design, const QJsonObject& result, const QString& error);
 
   QString m_path;
   QJsonObject m_options; // more options of the import (finishReferences, linksListed)
@@ -203,6 +215,7 @@ private:
   QString m_failure;   // the worker's own message why it failed (import-failed)
   bool m_stopping = false;
   bool m_finished = false;
+  Delivery m_delivery; // setDelivery
 };
 
 // The worker process: imports the file given after --import-worker and

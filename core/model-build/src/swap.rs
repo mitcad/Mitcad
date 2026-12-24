@@ -5,7 +5,8 @@
 //! junction, in one undo step. A wood screw or nail becomes another wood
 //! fastener, sized from the members it joins unless a row is named, with
 //! the warnings `build_connect` gives; a connector's nut or screw becomes
-//! another fastener of its kind.
+//! another fastener of its kind, moved along its elongated hole where it
+//! would touch another (`clearance.rs`).
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -15,7 +16,7 @@ use crate::connect::evaluated;
 use crate::parts::{as_input, designation, inherit_appearance};
 use crate::place::{PartInput, SourceUse, edit_part, own_frame, refuse};
 use crate::prelude::*;
-use crate::wood::{Fastening, WoodSize, axis_frame};
+use crate::wood::{Fastening, Members, WoodSize, axis_frame};
 use crate::{BuildRole, SourceId};
 use mitcad_model::features::{FeatureDef, FrameOverride, GeomRef};
 use mitcad_model::ids::{ComponentUid, FeatureUid};
@@ -71,6 +72,13 @@ pub trait SwapBuild<K: Kernel> {
     /// BUILD host: its joint's frame on that member (`build_connect`'s
     /// `frame_override`).
     fn entry_point(&self, joint: FeatureUid) -> Option<crate::geometry::V3>;
+
+    /// [`SwapBuild::entry_point`] with the member looked up in `known`.
+    fn entry_point_in(
+        &self,
+        known: &Members<'_, K>,
+        joint: FeatureUid,
+    ) -> Option<crate::geometry::V3>;
 }
 
 impl<K: Kernel> SwapBuild<K> for Document<K> {
@@ -256,7 +264,8 @@ impl<K: Kernel> SwapBuild<K> for Document<K> {
             warnings,
             designation: shown,
         };
-        self.apply(|state| {
+        let depth = self.undo_depth();
+        let out = self.apply(|state| {
             let id = source_id(state, &source);
             for swap in &swaps {
                 edit_part(state, swap.part, |def| {
@@ -289,10 +298,24 @@ impl<K: Kernel> SwapBuild<K> for Document<K> {
                 }
             }
             Ok((undo, out))
-        })
+        })?;
+        // A connector's fasteners keep clear of each other in their new
+        // size (mitcad#6316), in the same undo step.
+        if !wood {
+            crate::clearance::clear_placed(self, &out.components, depth)?;
+        }
+        Ok(out)
     }
 
     fn entry_point(&self, joint: FeatureUid) -> Option<crate::geometry::V3> {
+        self.entry_point_in(&Members::new(self), joint)
+    }
+
+    fn entry_point_in(
+        &self,
+        known: &Members<'_, K>,
+        joint: FeatureUid,
+    ) -> Option<crate::geometry::V3> {
         let entry = self.feature(joint)?;
         let FeatureDef::Joint(j) = &entry.def else {
             return None;
@@ -304,7 +327,7 @@ impl<K: Kernel> SwapBuild<K> for Document<K> {
             &j.b.occurrence.0,
         )
         .ok()?;
-        Some(self.member(through)?.placement.apply_point(origin))
+        Some(known.get(through)?.placement.apply_point(origin))
     }
 }
 

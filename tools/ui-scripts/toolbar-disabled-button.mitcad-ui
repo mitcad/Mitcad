@@ -1,0 +1,96 @@
+# SPDX-License-Identifier: MIT
+# The right-click menu of a disabled toolbar button (mitcad#6386, GitHub
+# #1862), run in the layout the wrapper starts (Floating and Docked), in a
+# new empty design, where Revolve, Sweep and Rectangular Pattern are
+# unavailable:
+#   1. Revolve's own button: a left click does nothing; the right-click
+#      menu is an enabled button's, Reset This Group in it disabled while
+#      Create is unchanged. Move Button Left from it moves the button;
+#      Reset This Group from it then asks and gives the order back.
+#   2. Sweep pinned in Create: Unpin from Toolbar from its button's menu.
+#   3. The Pattern split button (Customize Toolbar…): Reset This Group from
+#      its menu takes it off the toolbar again.
+# Run by tools/ui-toolbar-disabled-button-test.sh (Linux) and
+# tools/ui-windows-toolbar-disabled-button-test.ps1 (Windows).
+expect-ever 'View area' 30
+wait-idle
+expect-ever '^Ribbon button solid\.revolve at ' 30
+wait-idle
+
+# 1. A command's own button.
+expect-widget-property ribbon_solid.revolve enabled false
+mark
+click-logged '^Ribbon button solid\.revolve at '
+wait-idle
+sleep 300
+expect-no-log '^Command Revolve '
+expect-no-qt-popup
+mark
+context-menu-logged '^Ribbon button solid\.revolve at ' keep-open disabled
+wait-log '^Toolbar menu SOLID/CREATE solid\.revolve: '
+expect-popup-entries '^Pin to Toolbar \(disabled\) \| .*Change Keyboard Shortcut[^|]* \| Customize Toolbar[^|]* \| Reset Toolbar \(disabled\) \| Move Button Left \| Move Button Right \| Remove from Toolbar \| Move to Group[^|]* \| Also Show in Group[^|]* \| Reset This Group \(disabled\)( \| .*)?$'
+key Escape
+wait-idle
+mark
+context-menu-logged '^Ribbon button solid\.revolve at ' 'Move Button Left' disabled
+wait-log '^Layout: moved the button solid\.revolve in SOLID/CREATE: sketch\.create, solid\.revolve, solid\.extrude, solid\.hole$'
+wait-log '^Ribbon groups made again from the layout$'
+wait-log '^Ribbon button solid\.revolve at '
+wait-idle
+sleep 300
+expect-widget-property ribbon_solid.revolve enabled false
+mark
+context-menu-logged '^Ribbon button solid\.revolve at ' 'Reset This Group' disabled
+focus-dialog '^(Reset This Group|Reset the Create group[?])$'
+button '^Reset$'
+focus-main
+wait-log '^Toolbar group reset: SOLID/CREATE \(0 pins cleared\)$'
+wait-log '^Ribbon groups made again from the layout$'
+wait-log '^Ribbon button solid\.revolve at '
+wait-idle
+expect-no-log '^Ribbon group SOLID/CREATE button order: '
+sleep 300
+
+# 2. A pinned button.
+mark
+click-logged '^Ribbon SOLID/CREATE at '
+wait-log '^Ribbon menu SOLID/CREATE: '
+row-menu solid.sweep
+wait-log '^Toolbar menu SOLID/CREATE solid\.sweep: Pin to Toolbar'
+popup 'Pin to Toolbar'
+wait-log '^Pinned to toolbar: Sweep '
+wait-log '^Ribbon pinned SOLID/CREATE/solid\.sweep at '
+wait-idle
+sleep 300
+expect-widget-property ribbonPinned_solid.sweep enabled false
+mark
+context-menu-logged '^Ribbon pinned SOLID/CREATE/solid\.sweep at ' 'Unpin from Toolbar' disabled
+wait-log '^Toolbar menu SOLID/CREATE solid\.sweep: Unpin from Toolbar .*[|] Reset This Group( [|] .*)?$'
+wait-log '^Unpinned: Sweep '
+wait-log '^Ribbon group SOLID/CREATE pinned: none$'
+wait-idle
+sleep 300
+
+# 3. A split button.
+mark
+context-menu-logged '^Ribbon tab SOLID at ' 'Customize Toolbar'
+focus-dialog '^Customize Toolbar$'
+focus-widget customize_solid.rectangular_pattern
+key space
+key Return
+focus-main
+wait-log '^Customize Toolbar SOLID: solid\.rectangular_pattern on'
+wait-log '^Ribbon groups made again from the layout$'
+wait-log '^Ribbon split SOLID/CREATE/Pattern at '
+wait-idle
+sleep 300
+expect-widget-property ribbon_solid.rectangular_pattern enabled false
+mark
+context-menu-logged '^Ribbon split SOLID/CREATE/Pattern at ' 'Reset This Group' disabled
+wait-log '^Toolbar menu SOLID/CREATE/Pattern solid\.rectangular_pattern: .*[|] Reset This Group( [|] .*)?$'
+focus-dialog '^(Reset This Group|Reset the Create group[?])$'
+button '^Reset$'
+focus-main
+wait-log '^Toolbar group reset: SOLID/CREATE \(0 pins cleared\)$'
+wait-log '^Ribbon group SOLID/CREATE buttons: sketch\.create, solid\.extrude, solid\.revolve, solid\.hole$'
+wait-idle

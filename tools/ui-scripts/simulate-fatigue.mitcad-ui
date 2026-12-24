@@ -1,0 +1,195 @@
+# SPDX-License-Identifier: MIT
+# Fatigue studies in the Simulate workspace (mitcad#6150, app/COMMANDS.md "The
+# Simulate workspace: Fatigue"), the input script of
+# tools/ui-simulate-fatigue-test.sh, tools/ui-windows-simulate-fatigue-test.ps1
+# and tools/ui-macos-simulate-fatigue-test.sh, run in the Floating and the
+# Docked layout on tools/ui-scripts/simulate-fatigue.json (a plate with a
+# hole and its static study Plate, not solved yet), in a 1280 x 800 window:
+#
+#   1. the Fatigue tab and New Study: Fatigue1 of the static study Plate;
+#   2. Fatigue Settings: the S-N curve and what each factor does to it, the
+#      part made as good as the smooth specimen;
+#   3. Load Cycles: the load case Service reversed, and a history read from
+#      a file of two columns (simulate-fatigue-load.csv, copied to the work
+#      folder by the runner);
+#   4. Solve: the static study on the way, the verdict in words;
+#   5. Fatigue Results: the life on the bodies with its lowest place marked,
+#      the numbers, the S-N chart and the load cycles; the damage;
+#   6. the study's eye hides the colors and shows them again;
+#   7. more cycles: the verdict follows without a solve, the plate cracks;
+#   8. the static study changed: the results are out of date.
+expect-ever 'View area' 30
+window-resize 1280 800
+wait-idle
+command view.fit
+wait-idle
+
+# 1. The Fatigue tab, New Study.
+mark
+workspace SIMULATE
+wait-log '^Ribbon tab shown: SIMULATE_'
+wait-idle
+mark
+ribbon-tab SIMULATE_FATIGUE
+wait-log '^Ribbon tab shown: SIMULATE_FATIGUE$'
+wait-idle
+expect-ever '^Ribbon group SIMULATE_FATIGUE/STUDY buttons: simulate[.]new_study, simulate[.]fatigue_cycles, simulate[.]fatigue_settings' 30
+expect-command-enabled simulate.fatigue_cycles false
+expect-command-enabled simulate.fatigue_results false
+mark
+command simulate.new_study
+wait-log '^Command New Study started'
+wait-log '^Panel New Study options static_study: Plate$'
+key Return
+wait-log '^Simulation study added: Fatigue1$'
+wait-log '^Simulation study type of Fatigue1: fatigue$'
+expect-command-enabled simulate.fatigue_cycles true
+expect-command-enabled simulate.fatigue_settings true
+expect-command-enabled simulate.fatigue_results false
+expect-command-enabled simulate.force false
+
+# 2. The part's factors and the curve they give.
+mark
+command simulate.fatigue_settings
+wait-log '^Fatigue settings panel: Fatigue1$'
+wait-log '^Panel Fatigue Settings chart factors: Cycles / Stress amplitude [(]MPa[)]: curves Smooth specimen, Part; [0-9]+ points, '
+wait-log '^Panel Fatigue Settings table factors: Smooth specimen.s endurance limit: 80 MPa; Surface finish: '
+wait-idle
+mark
+qt-choice input_finish 'Polished'
+qt-choice input_loading 'Bending'
+qt-choice input_reliability '50 %'
+wait-log '^Panel Fatigue Settings table factors: .*; Notch: .*; Part.s endurance limit: 80 MPa$'
+screenshot '${MITCAD_TEST_WORK}/simulate-fatigue-${MITCAD_TEST_LAYOUT}-settings.png'
+mark
+button '^OK$'
+wait-log '^Fatigue settings of Fatigue1: [{].*"finish":"polished".*"study":"Plate"'
+wait-idle
+
+# 3. The load cycles.
+mark
+command simulate.fatigue_cycles
+wait-log '^Fatigue load cycles panel: Fatigue1, 0 load cycles, 2 load cases$'
+wait-log '^Panel Load Cycles note source: The loads of Plate repeat[.]$'
+wait-log '^Panel Load Cycles note steady: All loads of a load case come and go together[.]'
+wait-idle
+qt-choice input_events.0.load_case 'Service'
+type-in '^Panel Load Cycles input events[.]0[.]cycles at ' '10000'
+wait-idle
+mark
+button '.*' add_events
+wait-log '^Panel Load Cycles input events[.]1[.]type at '
+qt-choice input_events.1.type 'History from a File'
+wait-log '^Panel Load Cycles action events[.]1[.]history[.]0 at '
+qt-choice input_events.1.load_case 'Service'
+wait-idle
+mark
+click-logged '^Panel Load Cycles action events[.]1[.]history[.]0 at '
+focus-dialog '^Load History$'
+key ctrl+a
+type "${MITCAD_TEST_WORK}/simulate-fatigue-load.csv"
+sleep 300
+key Return
+focus-main
+wait-log '^Load history of row 2: 2 columns, 0 turning points$' 20
+wait-log '^Panel Load Cycles options events[.]1[.]column: .* [|] time [|] load$'
+wait-idle
+mark
+qt-choice input_events.1.column 'load'
+wait-log '^Load history of row 2: 2 columns, 3 turning points$'
+wait-log '^Panel Load Cycles note events[.]1[.]history: simulate-fatigue-load[.]csv: 3 turning point'
+type-in '^Panel Load Cycles input events[.]1[.]cycles at ' '10000'
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/simulate-fatigue-${MITCAD_TEST_LAYOUT}-cycles.png'
+mark
+button '^OK$'
+wait-log '^Fatigue load cycles of Fatigue1: reversed 10000, history 10000$'
+wait-idle
+
+# 4. Solve: the static study first, then the damage.
+mark
+command simulate.solve
+wait-log '^Simulation solve Fatigue1 started$' 60
+wait-log '^Fatigue solved: Fatigue1: Lasts the 20 000 cycles [0-9.]+ times: a crack starts after about [0-9 ]+$' 120
+wait-idle
+
+# 5. The results on the bodies and in the panel.
+mark
+command simulate.fatigue_results
+wait-log '^Simulation results panel: Fatigue1, solved$'
+wait-log '^Fatigue verdict of Fatigue1: Lasts the 20 000 cycles '
+wait-log '^Panel Fatigue Results table numbers: Life: [0-9].*cycles; Lasts the load cycles: .* times; Damage: 0[.][0-9]+; '
+wait-log '^Panel Fatigue Results chart curve: Cycles / Stress amplitude [(]MPa[)]: curves Smooth specimen, Part; '
+wait-log '^Panel Fatigue Results table events: Cycles [|] Amplitude [|] Mean [|] Life [|] Damage; '
+wait-idle
+expect-ever '^Simulation markers: Fatigue1 min [0-9].*cycles$' 10
+expect-ever '^Simulation legend: Life: [0-9].*cycles to 1.000.000.000 cycles or more' 10
+screenshot '${MITCAD_TEST_WORK}/simulate-fatigue-${MITCAD_TEST_LAYOUT}-life.png'
+mark
+qt-choice input_quantity 'Damage'
+wait-log '^Simulation results overlay: Fatigue1 .*damage, [0-9]+ vertices, [0-9]+ triangles, '
+wait-log '^Simulation legend: Damage: '
+wait-log '^Simulation markers: Fatigue1 max '
+wait-idle
+mark
+qt-choice input_quantity 'Life'
+wait-log '^Simulation legend: Life: '
+wait-idle
+mark
+button '^OK$'
+wait-log '^Simulation results kept in the view: Fatigue1$'
+wait-idle
+
+# 6. The study's eye. The Browser's rows are more than its card holds: all
+# collapsed, then the studies alone opened, so that the eye is in view.
+expect-ever '^Browser Root at ' 30
+mark
+context-menu-logged '^Browser Root at ' 'Collapse All'
+wait-log '^Browser collapsed all$' 10
+wait-idle
+expect-ever '^Browser arrow Root/Simulation Studies at ' 30
+mark
+click-logged '^Browser arrow Root/Simulation Studies at '
+wait-log '^Browser row expanded: Root/Simulation Studies$'
+wait-log '^Browser eye Root/Simulation Studies/Fatigue1 at ' 30
+wait-idle
+mark
+click-logged '^Browser eye Root/Simulation Studies/Fatigue1 at '
+wait-log '^Simulation results shown: none$'
+wait-idle
+mark
+click-logged '^Browser eye Root/Simulation Studies/Fatigue1 at '
+wait-log '^Simulation results shown: Fatigue1 life$'
+wait-idle
+
+# 7. A thousand times as many cycles: counted again from the static study's
+# results without a solve.
+mark
+command simulate.fatigue_cycles
+wait-log '^Fatigue load cycles panel: Fatigue1, 2 load cycles, 2 load cases$'
+type-in '^Panel Load Cycles input events[.]0[.]cycles at ' '10000000'
+wait-idle
+button '^OK$'
+wait-log '^Fatigue load cycles of Fatigue1: reversed 10000000, history 10000$'
+wait-idle
+mark
+command simulate.fatigue_results
+wait-log '^Simulation results panel: Fatigue1, solved$'
+wait-log '^Fatigue verdict of Fatigue1: Cracks after about [0-9 ]+ cycles, before the 10 010 000 asked for$'
+wait-idle
+button '^OK$'
+wait-log '^Simulation results kept in the view: Fatigue1$'
+wait-idle
+
+# 8. The static study's mesh changed: out of date, said in the panel.
+mark
+model-command '{"cmd":"edit_simulation_study","name":"Plate","mesh":{"max_size":8,"curvature":8}}'
+wait-idle
+mark
+command simulate.fatigue_results
+wait-log '^Simulation results panel: Fatigue1, out of date$'
+wait-log '^Panel Fatigue Results note stale: .*[[]Solve[]] [(]warning: The design or the static study changed since these results were solved[.][)]$'
+wait-idle
+key Escape
+wait-idle
+expect-never 'TestDriver: FAIL|Simulation study refused|Fatigue study [^ ]+ refused|Load history of row [0-9]+ refused|Flow study query|Simulation solve [^ ]+ (refused|stopped)'

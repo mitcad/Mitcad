@@ -8,7 +8,7 @@
 //! is used; the format's facts are the specification's, as the reader has
 //! them.
 //!
-//! What is written, in every version of [`VERSIONS`]:
+//! What is written, in every version of [`VERSIONS`] but where it says so:
 //!
 //! - the table controls and entries: block records (with their blocks'
 //!   own data and their entities), layers, text styles, line types, named
@@ -21,46 +21,46 @@
 //!   with their attributes and attribute definitions, texts, multiline
 //!   texts, leaders, tolerances, dimensions of every kind and arc length
 //!   dimensions, hatches, viewports, multilines, images and wipeouts,
-//!   tables ([`table`]); regions with their modeler data's text form
+//!   tables in R2007 ([`table`]); regions with their body's text form up
+//!   to R2010 and its binary form, in the data storage, from R2013 on
 //!   ([`region`]);
 //! - the objects the reader decodes ([`objects`]): dictionaries (with a
 //!   default too), placeholders, dictionary variables, layouts with their
-//!   plot settings, groups, multiline styles, image definitions, scales,
-//!   extended records (MitCad's constraint records among them), table
-//!   styles ([`table`]), fields and the field list from R2004 ([`field`]:
+//!   plot settings, the view they plot and from R2004 on their viewports,
+//!   groups, multiline styles, image definitions, scales, extended
+//!   records (MitCad's constraint records among them), table styles from
+//!   R2004 ([`table`]), fields and the field list from R2004 ([`field`]:
 //!   a field's evaluated text as it was, MitCad does not evaluate fields),
 //!   image definition reactors and the annotative context data of texts,
 //!   multiline texts, aligned and radial dimensions, block references
-//!   and hatches ([`context`]);
-//! - multileader styles, and from R2007 on multileaders and their
+//!   and hatches ([`context`]), the draw order of a block's entities, the
+//!   raster variables and named page setups (mitcad#6406);
+//! - multileader styles from R2007 on, and in R2007 multileaders and their
 //!   annotative context data ([`mleader`]); a file of R2000 or R2004 has
-//!   no multileaders, so these are left out of it and counted (the
-//!   drafting crate's `.dxf` gives them there as leaders with their texts
-//!   or block references, its `.dwg` none);
+//!   none of them, so they are left out of it and counted (the drafting
+//!   crate's `.dxf` and `.dwg` give the multileaders there as leaders with
+//!   their texts or block references);
 //! - an object or entity kept as stored (`{MITCAD_DWG`, the reader's
 //!   [`crate::to_dxf`] keeps the objects it does not decode so: proxies, the
 //!   associative framework's constraint groups, variables, dependencies and
 //!   networks), its stored bytes as they were, under its own type, when the
-//!   file is written in the version they were stored in
-//!   ([`Options::kept_version`]); in a file of another version it is left
-//!   out (its layout as a proxy object of its class, [`proxy`], is
-//!   refused as written, like the kinds [`refused`]);
+//!   file is written in the version they were stored in (the group's own,
+//!   else [`Options::kept_version`]); an object stored in R2007 or R2010
+//!   goes into a file of R2013 as a proxy object of its class, its data,
+//!   strings and handles as they were ([`proxy`]);
 //! - each object's extended data, reactors and extension dictionary.
 //!
-//! What is left out and counted in [`Written::left_out`] (the reader reads
-//! none of it, so it cannot be verified, or the version has no place for
-//! it): a region without its modeler data's lines (its record in the
-//! binary form), the context data of other kinds (a hatch's per view, a
-//! multiline text's with columns, the other dimensions'), fields and the
-//! field list in R2000 (which has none), tables, table styles and
-//! multileader styles in R2000 (none there either), an entity kept as stored of
-//! another version, multileaders and their context data in R2000 and
-//! R2004, and any other object or entity without a layout here. Left out
-//! of every version besides, though laid out here ([`refused`]): the kinds
-//! DWG TrueView refuses as their layouts are written, tables and table
-//! styles, multileaders, their styles and context data, regions written
-//! from their modeler data's lines (its modeler stops on them), and an
-//! object kept as stored of another version as a proxy object.
+//! What is left out and counted in [`Written::left_out`], each with the
+//! reason: what the version has no place for (tables, table styles, fields
+//! and the field list in R2000; multileaders, their styles and context
+//! data in R2000 and R2004); a region without its body in the version's
+//! form; the context data of other kinds (a hatch's per view, a multiline
+//! text's with columns, the other dimensions'); what is kept as stored and
+//! does not go into the version as a proxy ([`proxy::NOT_WRITTEN`]); any
+//! other object or entity without a layout here; and the kinds whose
+//! layout in the version could not be checked against another program's
+//! drawing ([`refused`]): tables in R2004 and from R2010 on, multileaders
+//! and their context data from R2010 on.
 //!
 //! The file: R2000 ([`COMPLETE`]) is written whole, as
 //! [`crate::write::drawing`] writes it (the header variables in full, the
@@ -69,11 +69,11 @@
 //! ([`crate::write::assemble_r2004`]: the header variables in full, the
 //! auxiliary header, an empty preview, the summary and application
 //! information from R2007 on, no file dependencies, the revision history,
-//! the object free space and template records and from R2013 an empty
-//! data storage); R2007 in its own container ([`crate::r2007::assemble`]:
-//! the same sections as R2010's but the data storage, with its
-//! Reed-Solomon codes, its pages' checksums and the CRCs of its pages, its
-//! maps and its file header).
+//! the object free space and template records and from R2013 the data
+//! storage with the regions' bodies, [`crate::datastore`]); R2007 in its
+//! own container ([`crate::r2007::assemble`]: the same sections as
+//! R2010's but the data storage, with its Reed-Solomon codes, its pages'
+//! checksums and the CRCs of its pages, its maps and its file header).
 
 mod common;
 mod context;
@@ -91,6 +91,10 @@ mod views;
 mod kinds_tests;
 #[cfg(test)]
 mod mleader_tests;
+#[cfg(test)]
+mod order_tests;
+#[cfg(test)]
+mod probe_file_tests;
 #[cfg(test)]
 mod table_tests;
 #[cfg(test)]
@@ -164,26 +168,32 @@ pub struct Written {
     pub warnings: Vec<String>,
 }
 
-/// The kinds left out of every version (mitcad#4877): DWG TrueView
-/// refuses a file with them as their layouts are written here, or stops
-/// on it, so a drawing that opened before they were written still opens.
-/// Their layouts stay, for their tests ([`write_refused_too`]) and the
-/// work on them. Kept as stored, in the version they came in, they go
-/// back as they were.
-pub fn refused(kind: &str) -> bool {
-    matches!(
-        kind,
-        "ACAD_TABLE"
-            | "TABLESTYLE"
-            | "MULTILEADER"
-            | "MLEADERSTYLE"
-            | "ACDB_MLEADEROBJECTCONTEXTDATA_CLASS"
-            | "REGION"
-    )
+/// The kinds left out of a file of `v` though laid out here
+/// (mitcad#4877): no drawing of the format's own of that version was
+/// there to check the layout against, and one wrong record makes a
+/// strict reader refuse the whole file. Two wrong records were found
+/// against the specification and the format's drawings and mended
+/// (mitcad#6406): a text cell of R2004 lacked its field's handle, and the
+/// class records of tables and multileaders their flags, version, object
+/// count and application. Whether that was all, a strict reader's opening
+/// of the `layout-*` probe files tells. A table is checked in R2007 only
+/// (none read is of R2004 or of R2010 or later), a multileader and its
+/// context data likewise. Their layouts stay, for their tests
+/// ([`write_refused_too`]) and the work on them. Kept as stored, in the
+/// version they came in, they go back as they were. A version that has
+/// no such kind at all is not this list's
+/// ([`mleader::needs_r2007`], [`table::needs_r2004`]).
+pub fn refused(kind: &str, v: Version) -> bool {
+    match kind {
+        "ACAD_TABLE" => v == Version::R2004 || v >= Version::R2010,
+        "MULTILEADER" | "ACDB_MLEADEROBJECTCONTEXTDATA_CLASS" => v >= Version::R2010,
+        _ => false,
+    }
 }
 
 /// Why a kind [`refused`] is left out.
-pub const REFUSED: &str = "other programs refuse a file with it as it is written now";
+pub const REFUSED: &str =
+    "its layout in this version is not checked against another program's drawing";
 
 /// Writes a drawing's DXF groups as a `.dwg` file.
 pub fn write(pairs: &[Pair], options: &Options) -> Result<Written, DwgError> {
@@ -205,9 +215,10 @@ fn write_with(pairs: &[Pair], options: &Options, refused_too: bool) -> Result<Wr
             v.name()
         )));
     }
-    let doc = Doc::parse(pairs)?;
+    let mut doc = Doc::parse(pairs)?;
     let mut cx = Cx::new(v, options.kept_version.unwrap_or(v), &doc);
     cx.refused_too = refused_too;
+    cx.bodies = std::mem::take(&mut doc.bodies);
     cx.plan(&doc);
     cx.write_all(&doc);
     let time = options.time.unwrap_or_else(|| {
@@ -216,6 +227,7 @@ fn write_with(pairs: &[Pair], options: &Options, refused_too: bool) -> Result<Wr
             .map_or(0.0, |t| t.as_secs_f64())
     });
     let objects = std::mem::take(&mut cx.out);
+    let bodies: Vec<(u64, Vec<u8>)> = std::mem::take(&mut cx.bodies_out).into_iter().collect();
     let bytes = if v == COMPLETE {
         let header = cx.header_r2000(&doc, time, &objects);
         crate::write::assemble_r2000(
@@ -232,15 +244,12 @@ fn write_with(pairs: &[Pair], options: &Options, refused_too: bool) -> Result<Wr
         if v == Version::R2007 {
             crate::r2007::assemble(vars, &cx.classes, &objects, date, doc.metric(), header.seed)
         } else {
-            crate::write::assemble_r2004(
-                v,
-                vars,
-                &cx.classes,
-                &objects,
-                date,
-                doc.metric(),
-                header.seed,
-            )
+            let content = crate::write::Content {
+                classes: &cx.classes,
+                objects: &objects,
+                bodies: &bodies,
+            };
+            crate::write::assemble_r2004(v, vars, &content, date, doc.metric(), header.seed)
         }
     };
     Ok(Written {
@@ -258,6 +267,9 @@ fn write_with(pairs: &[Pair], options: &Options, refused_too: bool) -> Result<Wr
 /// (R2010 on) and its bytes from its type on.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Stored {
+    /// The version its bytes are of, when the group names it (1, a
+    /// `$ACADVER`); None: the drawing's ([`Options::kept_version`]).
+    pub version: Option<Version>,
     pub type_code: u16,
     pub handle_bits: Option<usize>,
     pub bytes: Vec<u8>,
@@ -344,11 +356,15 @@ impl Rec {
                         }
                     }
                     "MITCAD_DWG" => {
+                        let mut version = None;
                         let mut type_code = None;
                         let mut handle_bits = None;
                         let mut bytes = Vec::new();
                         for (code, value) in &inner {
                             match code {
+                                1 => {
+                                    version = Version::from_id(&value.trim().to_ascii_uppercase());
+                                }
                                 70 => type_code = value.trim().parse::<u16>().ok(),
                                 90 => handle_bits = value.trim().parse::<usize>().ok(),
                                 310 => bytes.extend(unhex(value)),
@@ -359,6 +375,7 @@ impl Rec {
                             && !bytes.is_empty()
                         {
                             rec.stored = Some(Stored {
+                                version,
                                 type_code,
                                 handle_bits,
                                 bytes,
@@ -582,6 +599,9 @@ pub(crate) struct Doc {
     pub blocks: Vec<Block>,
     pub entities: Vec<Ent>,
     pub objects: Vec<Rec>,
+    /// The bodies of the data section (`ACDSDATA`, R2013 on), by their
+    /// entities' handles.
+    pub bodies: BTreeMap<u64, Vec<u8>>,
 }
 
 /// Groups an entity list's followers with their entities.
@@ -652,6 +672,7 @@ impl Doc {
                         }
                         doc.classes.push(Class {
                             number: 500 + doc.classes.len() as u16,
+                            flags: g.id(90, 0) as u16,
                             app_name: g.text(3),
                             cpp_name: g.text(2),
                             dxf_name: name,
@@ -716,6 +737,28 @@ impl Doc {
                         .into_iter()
                         .map(|r| Rec::parse(&r.kind, r.pairs))
                         .collect();
+                }
+                // Each record's entity (320) and its body's bytes (310).
+                "ACDSDATA" => {
+                    for r in records(sec.pairs) {
+                        if r.kind != "ACDSRECORD" {
+                            continue;
+                        }
+                        let owner = r
+                            .pairs
+                            .iter()
+                            .find(|p| p.code == 320)
+                            .map_or(0, |p| hex_handle(&p.value));
+                        let body: Vec<u8> = r
+                            .pairs
+                            .iter()
+                            .filter(|p| p.code == 310)
+                            .flat_map(|p| unhex(&p.value))
+                            .collect();
+                        if owner != 0 && crate::solid::is_binary(&body) {
+                            doc.bodies.insert(owner, body);
+                        }
+                    }
                 }
                 _ => {}
             }
@@ -792,6 +835,10 @@ fn known_class(kind: &str) -> Option<(&'static str, bool)> {
         "ACDB_MLEADEROBJECTCONTEXTDATA_CLASS" => ("AcDbMLeaderObjectContextData", false),
         // mitcad#4877: image definition reactors, annotative context data.
         "IMAGEDEF_REACTOR" => ("AcDbRasterImageDefReactor", false),
+        // mitcad#6406.
+        "SORTENTSTABLE" => ("AcDbSortentsTable", false),
+        "RASTERVARIABLES" => ("AcDbRasterVariables", false),
+        "PLOTSETTINGS" => ("AcDbPlotSettings", false),
         k => crate::to_dxf::context::KINDS
             .iter()
             .find(|(name, _)| *name == k)
@@ -837,6 +884,8 @@ fn fixed_code(kind: &str) -> Option<u16> {
         // Also with a class listed: a strict reader takes a layout of its
         // class's number as of the wrong type.
         "LAYOUT" => 0x52,
+        // As every drawing read has it, its class listed too (mitcad#6406).
+        "ACDBPLACEHOLDER" => 0x50,
         // mitcad#4877.
         "REGION" => 0x25,
         _ => return None,
@@ -886,13 +935,25 @@ pub(crate) struct Cx {
     /// groups lack them.
     pub made_linetypes: Vec<(String, u64)>,
     /// The applications made when the groups lack them (`ACAD_MLEADERVER`
-    /// for the multileader styles of R2007, [`mleader::NEW_FORMAT_APP`]).
+    /// for the multileaders and their styles of R2007,
+    /// [`mleader::NEW_FORMAT_APP`]).
     pub made_appids: Vec<(String, u64)>,
     /// The line types in their control's list (a multiline style's lines
     /// name theirs by its index there before R2018).
     pub linetype_order: Vec<u64>,
     /// The multiline styles by upper-case name.
     pub mline_styles: HashMap<String, u64>,
+    /// The viewports of each block record, in its entities' order: a
+    /// layout of R2004 on lists those of its block.
+    pub viewports: HashMap<u64, Vec<u64>>,
+    /// The handles of the groups' `OBJECTS` (a table cell's field is among
+    /// them, mitcad#6406).
+    pub objects: HashSet<u64>,
+    /// The bodies of the groups' data section, by their entities'
+    /// handles, and those of the entities written, for the file's data
+    /// storage (R2013 on).
+    pub bodies: BTreeMap<u64, Vec<u8>>,
+    pub bodies_out: BTreeMap<u64, Vec<u8>>,
 }
 
 impl Cx {
@@ -925,6 +986,7 @@ impl Cx {
             if let Some((cpp, entity)) = known_class(&kind) {
                 classes.push(Class {
                     number: 500 + classes.len() as u16,
+                    flags: 0,
                     app_name: "ObjectDBX Classes".to_string(),
                     cpp_name: cpp.to_string(),
                     dxf_name: kind,
@@ -986,6 +1048,10 @@ impl Cx {
             made_appids: Vec::new(),
             linetype_order: Vec::new(),
             mline_styles: HashMap::new(),
+            viewports: HashMap::new(),
+            objects: doc.objects.iter().map(|o| o.handle).collect(),
+            bodies: BTreeMap::new(),
+            bodies_out: BTreeMap::new(),
         }
     }
 
@@ -1098,11 +1164,16 @@ impl Cx {
                 self.block_of.insert(record, k);
             }
         }
-        // The application whose extended data marks a multileader style
-        // of R2007 as laid out in the new format.
+        // The application whose extended data marks a multileader and its
+        // style of R2007 as laid out in the new format.
+        let blocks = doc.blocks.iter().flat_map(|b| &b.entities);
         if mleader::needs_new_format_app(self.v)
-            && (self.refused_too || !refused("MLEADERSTYLE"))
-            && doc.objects.iter().any(|o| o.kind == "MLEADERSTYLE")
+            && (doc.objects.iter().any(|o| o.kind == "MLEADERSTYLE")
+                || doc
+                    .entities
+                    .iter()
+                    .chain(blocks)
+                    .any(|e| e.rec.kind == "MULTILEADER"))
             && self.name("APPID", mleader::NEW_FORMAT_APP) == 0
         {
             let h = self.handle();
@@ -1134,6 +1205,9 @@ impl Cx {
                 let h = self.handle_of(&e.rec, (1, k, j));
                 if entities::supported(self, &e.rec) {
                     list.push(h);
+                    if e.rec.kind == "VIEWPORT" {
+                        self.viewports.entry(record).or_default().push(h);
+                    }
                 }
             }
             self.owned.entry(record).or_default().extend(list);
@@ -1143,6 +1217,9 @@ impl Cx {
             if entities::supported(self, &e.rec) {
                 let space = self.space_of(&e.rec);
                 self.owned.entry(space).or_default().push(h);
+                if e.rec.kind == "VIEWPORT" {
+                    self.viewports.entry(space).or_default().push(h);
+                }
             }
         }
     }
@@ -1210,7 +1287,13 @@ impl Cx {
             let mode = if space == self.model { 2 } else { 1 };
             self.write_list(&list, &handles, mode, space, |j| (2, 0, j));
         }
-        for o in &doc.objects {
+        // Those that name others only where the file has them come last
+        // (mitcad#6406).
+        let (last, first): (Vec<&Rec>, Vec<&Rec>) = doc
+            .objects
+            .iter()
+            .partition(|o| matches!(o.kind.as_str(), "SORTENTSTABLE" | "PLOTSETTINGS"));
+        for o in first.into_iter().chain(last) {
             objects::write(self, o);
         }
     }
@@ -1515,8 +1598,14 @@ pub(crate) fn stored_object(
 }
 
 impl Cx {
-    /// Writes a record kept as stored, when the file is of its version;
-    /// true when written.
+    /// The version an object kept as stored has its bytes of.
+    pub fn stored_in(&self, st: &Stored) -> Version {
+        st.version.unwrap_or(self.kept_version)
+    }
+
+    /// Writes a record kept as stored: in the file's version as it was,
+    /// of another as a proxy ([`proxy`]) or left out, counted. True when
+    /// the record was one kept as stored.
     pub fn stored(&mut self, rec: &Rec, handle: u64) -> bool {
         self.stored_at(rec, handle, None)
     }
@@ -1527,16 +1616,15 @@ impl Cx {
         let Some(st) = &rec.stored else {
             return false;
         };
-        if self.kept_version != self.v {
-            // An object as a proxy of its class (mitcad#4877): refused by
-            // DWG TrueView as written, so only for its layout's tests.
-            if self.refused_too && proxy::object(self, rec, handle) {
-                return true;
+        let from = self.stored_in(st);
+        if from != self.v {
+            // As a proxy of its class, its data as it was (mitcad#4877).
+            if !proxy::write(self, rec, handle, place) {
+                self.leave(
+                    &format!("{} (stored in {})", rec.kind, from.name()),
+                    proxy::NOT_WRITTEN,
+                );
             }
-            self.leave(
-                &format!("{} (stored in {})", rec.kind, self.kept_version.name()),
-                "an object kept as stored is written back only in the version it was stored in",
-            );
             return true;
         }
         // Its class's number now, by its type's name (a proxy keeps its
@@ -1549,6 +1637,7 @@ impl Cx {
         let linked = match place.filter(|_| self.v <= Version::R2000) {
             Some(place) => match relinked(&st.bytes, self.v, place) {
                 Ok(bytes) => Some(Stored {
+                    version: st.version,
                     type_code: st.type_code,
                     handle_bits: st.handle_bits,
                     bytes,

@@ -902,6 +902,63 @@ impl Code {
         }
         out
     }
+
+    /// The code words of a plain section's page (encoding 1, not
+    /// interleaved) of `len` bytes of data as stored, as the format's own
+    /// R2007 files make them (mitcad#4877, found on every plain page the
+    /// meta data names in `dwg/samples/a`): the data padded with zeros to
+    /// a multiple of 8, the last word's rest filled with the file's
+    /// padding bytes ([`Random::padding`]) from their first.
+    fn plain_words(&self, data: &[u8], padding: &[u8]) -> Vec<u8> {
+        let aligned = round_up(data.len(), 8);
+        let blocks = aligned.div_ceil(self.k).max(1);
+        let mut words = data.to_vec();
+        words.resize(aligned, 0);
+        let fill = blocks * self.k - aligned;
+        let bytes = padding.iter().copied().cycle();
+        words.extend(bytes.chain(std::iter::repeat(0)).take(fill));
+        words
+    }
+
+    /// A plain section's page (encoding 1) of `data` as the format's own
+    /// R2007 files have it (mitcad#4877): the data padded with zeros to a
+    /// multiple of 8, then the parity bytes of each code word of k bytes
+    /// ([`Code::plain_words`]: the last word filled with the padding
+    /// bytes), then the padding bytes from their first (the last word's
+    /// fill, and the page's rest), cut at `size` bytes, the page's size.
+    /// Never shorter than the data and the parity bytes.
+    pub(crate) fn plain_page(&self, data: &[u8], padding: &[u8], size: usize) -> Vec<u8> {
+        let words = self.plain_words(data, padding);
+        let aligned = round_up(data.len(), 8);
+        let mut out = words[..aligned].to_vec();
+        for word in words.chunks(self.k) {
+            out.extend(self.parity(word));
+        }
+        let size = size.max(round_up(out.len(), 0x20));
+        let room = size - out.len();
+        out.extend(padding.iter().copied().cycle().take(room));
+        out.resize(size, 0);
+        out
+    }
+
+    /// Whether a plain section's page holds its code words as
+    /// [`Code::plain_page`] lays them out: `page` its bytes (at least its
+    /// data and parity bytes), `len` the size of its data as stored,
+    /// `padding` the file's padding bytes (the last word's fill, which a
+    /// short page does not hold whole).
+    pub(crate) fn plain_page_holds(&self, page: &[u8], len: usize, padding: &[u8]) -> bool {
+        let r = 255 - self.k;
+        let aligned = round_up(len, 8);
+        let blocks = aligned.div_ceil(self.k).max(1);
+        if page.len() < aligned + r * blocks {
+            return false;
+        }
+        let words = self.plain_words(&page[..aligned], padding);
+        words
+            .chunks(self.k)
+            .enumerate()
+            .all(|(b, word)| self.parity(word)[..] == page[aligned + r * b..aligned + r * (b + 1)])
+    }
 }
 
 /// The order the checksums and CRCs of R2007 read their data in: each 8
@@ -1120,6 +1177,16 @@ impl Random {
         let room = len.saturating_sub(out.len());
         out.extend(padding.cycle().take(room));
     }
+
+    /// The padding bytes ([`Random::pad`]'s), once: the format's own files
+    /// fill a plain page's last code word and the page's rest with them
+    /// ([`Code::plain_page`]).
+    fn padding(&self) -> Vec<u8> {
+        self.table[..0x80]
+            .iter()
+            .flat_map(|x| x.to_le_bytes())
+            .collect()
+    }
 }
 
 /// The bits of an encoded value's low half (5.11).
@@ -1333,7 +1400,9 @@ fn header_page(
 /// of [`crate::write::data_sections`]: the meta data, the file header
 /// (compressed, repeated as many times as its three code words hold), the
 /// page map and its copy, the data pages (compressed sections compressed
-/// and coded (255, 251), interleaved; the others as they are), the section
+/// and coded (255, 251), interleaved; the others coded and not
+/// interleaved, their parity bytes after their data and the padding bytes
+/// after those, [`Code::plain_page`]), the section
 /// map and its copy, and the file header's copy at the end. Pages are
 /// numbered from 3, as in the format's own files. Each page's checksum
 /// ([`data_checksum`]) and CRC ([`data_crc`]), the maps' CRCs and the file
@@ -1353,8 +1422,17 @@ pub(crate) fn assemble(
     seed: u64,
 ) -> Vec<u8> {
     let v = crate::Version::R2007;
-    let sections = crate::write::data_sections(v, header, classes, objects, date, metric, seed);
+    let content = crate::write::Content {
+        classes,
+        objects,
+        // R2007 has no data storage: its bodies are in their entities.
+        bodies: &[],
+    };
+    let sections = crate::write::data_sections(v, header, &content, date, metric, seed);
     let (system, data_code) = (Code::system(), Code::data());
+    // The padding bytes of the file's random encoding: the fill of a plain
+    // page's last code word.
+    let padding = Random::new(seed).padding();
     // The data pages, numbered from 3; each section's page entries
     // (offset, page size, number, size, compressed size, checksum, CRC).
     let mut pages: Vec<Vec<u8>> = Vec::new();
@@ -1384,8 +1462,10 @@ pub(crate) fn assemble(
                 bytes.resize(round_up(bytes.len(), 0x20), 0);
                 (bytes, len, crc)
             } else {
-                let mut bytes = chunk.to_vec();
-                bytes.resize(round_up((max * 255).div_ceil(251), 0x20), 0);
+                // Coded, not interleaved, the page sized as if its whole
+                // room were coded ([`Code::plain_page`]).
+                let size = round_up((max * 255).div_ceil(251), 0x20);
+                let bytes = data_code.plain_page(chunk, &padding, size);
                 (bytes, chunk.len(), data_crc(chunk))
             };
             first_page.entry(s.name).or_insert(pages.len());
@@ -1549,7 +1629,9 @@ pub(crate) fn assemble(
 /// Checks an R2007 file as a strict reader may: the file header's CRC and
 /// that of its data as stored, its checking sequence's CRC, its check
 /// data's CRCs and its encoded CRC seeds, the maps' CRCs, each data page's
-/// checksum and CRC, and the sections as [`read`] reads them. The writer
+/// checksum and CRC, a plain page's code words ([`Code::plain_page_holds`],
+/// their last word's fill the padding bytes of the file's random seed),
+/// and the sections as [`read`] reads them. The writer
 /// checks its own files so ([`assemble`]); the tests check the format's own
 /// files so too (`the_sample_files_codes_and_checksums`).
 pub(crate) fn check(file: &[u8]) -> Result<(), DwgError> {
@@ -1619,6 +1701,8 @@ pub(crate) fn check(file: &[u8]) -> Result<(), DwgError> {
     if data_crc(&map_stored) != g(0xd0) || data_crc(&map) != g(0xa8) {
         return Err(corrupt("the section map's CRCs"));
     }
+    let data_code = Code::data();
+    let padding = Random::new(g(0x100)).padding();
     let mut at = 0;
     while at + 0x40 <= map.len() {
         let name_length = u64_at(&map, at + 0x20)? as usize;
@@ -1639,6 +1723,14 @@ pub(crate) fn check(file: &[u8]) -> Result<(), DwgError> {
             let blocks = round_up(compressed, 8).div_ceil(251);
             let coded = page_bytes(file, page_at, blocks * 255)
                 .ok_or_else(|| corrupt(format!("page {id} past the end")))?;
+            // A plain page's code words: their parity bytes after its data,
+            // its last word filled with the padding bytes.
+            if !interleaved
+                && compressed > 0
+                && !data_code.plain_page_holds(coded, compressed, &padding)
+            {
+                return Err(corrupt(format!("page {id}'s code words")));
+            }
             let raw = rs_data(coded, blocks, 251, interleaved)?;
             let raw = raw
                 .get(..compressed)
@@ -1794,6 +1886,56 @@ pub(crate) fn walk(file: &[u8]) -> Walked {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A plain section's page (mitcad#4877) as the format's own files lay
+    /// it out: the data first, then each code word's parity bytes, then
+    /// the padding bytes from their first; the last word is the data's rest
+    /// and the padding bytes after the parity, also in a page too short to
+    /// hold that word whole; the reader reads the data back, and a parity
+    /// byte changed no longer holds. (`the_sample_files_codes_and_checksums`
+    /// checks the layout on the format's own files through [`check`].)
+    #[test]
+    fn plain_pages_carry_their_parity_after_their_data() {
+        let code = Code::data();
+        let padding = Random::new(0x1234_5678_9abc_def0).padding();
+        assert_eq!(padding.len(), 0x200);
+        // Three words: 600 bytes in a page of 0x300 bytes' room.
+        let data: Vec<u8> = (0..600).map(|i| (i * 7 + 3) as u8).collect();
+        let size = round_up((0x300 * 255usize).div_ceil(251), 0x20);
+        let page = code.plain_page(&data, &padding, size);
+        assert_eq!(page.len(), size);
+        assert_eq!(&page[..600], &data[..]);
+        for (b, word) in data.chunks(251).take(2).enumerate() {
+            assert_eq!(&page[600 + 4 * b..604 + 4 * b], &code.parity(word)[..]);
+        }
+        let mut last = data[502..].to_vec();
+        last.extend_from_slice(&padding[..3 * 251 - 600]);
+        assert_eq!(&page[608..612], &code.parity(&last)[..]);
+        assert_eq!(&page[612..size], &padding[..size - 612]);
+        assert!(code.plain_page_holds(&page, 600, &padding));
+        let raw = rs_data(&page, 3, 251, false).unwrap();
+        assert_eq!(&raw[..600], &data[..]);
+        let mut broken = page.clone();
+        broken[601] ^= 1;
+        assert!(!code.plain_page_holds(&broken, 600, &padding));
+        // One word of 88 bytes in a page of 0xa0: the page ends in the
+        // middle of the word's fill.
+        let short: Vec<u8> = (0..88).map(|i| i as u8).collect();
+        let size = round_up((0x80 * 255usize).div_ceil(251), 0x20);
+        assert_eq!(size, 0xa0);
+        let page = code.plain_page(&short, &padding, size);
+        assert_eq!(page.len(), 0xa0);
+        let mut word = short.clone();
+        word.extend_from_slice(&padding[..251 - 88]);
+        assert_eq!(&page[88..92], &code.parity(&word)[..]);
+        assert_eq!(&page[92..], &padding[..0xa0 - 92]);
+        assert!(code.plain_page_holds(&page, 88, &padding));
+        // Data not a multiple of 8: padded with zeros before the parity.
+        let odd: Vec<u8> = vec![9; 13];
+        let page = code.plain_page(&odd, &padding, 0xa0);
+        assert_eq!(&page[13..16], &[0, 0, 0]);
+        assert!(code.plain_page_holds(&page, 13, &padding));
+    }
 
     /// Every code word [`Code`] makes vanishes at α^1 to α^(255 - k), byte
     /// i the coefficient of x^i; the parity bytes of the data 1, 0, 0, …

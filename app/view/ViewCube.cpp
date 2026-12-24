@@ -343,19 +343,23 @@ public:
 
   // The body that stands for the cube (setViewCubeBody, mitcad#5825); null
   // or empty: the cube. True when it changed.
-  bool setBody(std::shared_ptr<const CubeBodyMesh> body) {
+  // Its triangles are grouped by the colour each is drawn in (mitcad#6379).
+  bool setBody(std::shared_ptr<const CubeBodyMesh> body, const CubeBodyColors& colors) {
     if (body && body->empty()) {
       body.reset();
     }
-    if (body == m_body) {
+    if (body == m_body && (!body || colors == m_bodyColors)) {
       return false;
     }
     m_body = std::move(body);
+    m_bodyColors = m_body ? colors : CubeBodyColors();
+    m_bodyGroups = m_body ? cubeBodyColorGroups(*m_body, m_bodyColors) : std::vector<CubeBodyColorGroup>();
     SetToUpdate();
     return true;
   }
 
   bool showsBody() const { return m_body != nullptr; }
+  int bodyColorCount() const { return static_cast<int>(m_bodyGroups.size()); }
 
   void setDark(bool dark) {
     if (dark != m_dark) {
@@ -457,7 +461,7 @@ public:
       const occ::handle<AIS_ViewCube> self(this);
       for (int part = V3d_Xpos; part <= int(V3d_XnegYnegZneg); ++part) {
         const auto orientation = static_cast<V3d_TypeOfOrientation>(part);
-        const occ::handle<Graphic3d_ArrayOfTriangles> triangles = bodyTriangles(&orientation, 0.0);
+        const occ::handle<Graphic3d_ArrayOfTriangles> triangles = bodyTriangles(orientation, 0.0);
         if (triangles.IsNull()) {
           continue;
         }
@@ -500,12 +504,13 @@ public:
       computeAxes(prs);
     }
     if (m_body) {
-      // The body instead of the faces and bevels (mitcad#5825).
-      const occ::handle<Graphic3d_ArrayOfTriangles> triangles = bodyTriangles(nullptr, 0.0);
-      if (!triangles.IsNull()) {
+      // The body instead of the faces and bevels (mitcad#5825), a group for
+      // each of its colours (mitcad#6379).
+      for (const CubeBodyColorGroup& colored : m_bodyGroups) {
         occ::handle<Graphic3d_Group> group = prs->NewGroup();
-        group->SetGroupPrimitivesAspect(m_bodyAspect);
-        group->AddPrimitiveArray(triangles);
+        group->SetGroupPrimitivesAspect(colored.color.isValid() ? bodyAspect(occtColor(colored.color))
+                                                                : m_bodyAspect);
+        group->AddPrimitiveArray(bodyTriangles(colored));
       }
       return;
     }
@@ -547,7 +552,7 @@ public:
     const V3d_TypeOfOrientation part = cubeOwner->MainOrientation();
     // A body's part (mitcad#5825) a little above the body, as a face's.
     const occ::handle<Graphic3d_ArrayOfTriangles> triangles =
-        m_body ? bodyTriangles(&part, 0.6) : (IsBoxSide(part) ? face(part, 0.6, false) : partTriangles(part));
+        m_body ? bodyTriangles(part, 0.6) : (IsBoxSide(part) ? face(part, 0.6, false) : partTriangles(part));
     if (!triangles.IsNull()) {
       group->AddPrimitiveArray(triangles);
     }
@@ -555,13 +560,18 @@ public:
   }
 
 private:
+  // A body in the cube's place (mitcad#5825): opaque, lit as the faces; both
+  // sides drawn, so that a surface body shows from behind too.
+  static occ::handle<Graphic3d_AspectFillArea3d> bodyAspect(const Quantity_Color& color) {
+    occ::handle<Graphic3d_AspectFillArea3d> aspect = litAspect(color, kFaceAmbient, kFaceDiffuse, 0.0);
+    aspect->SetFaceCulling(Graphic3d_TypeOfBackfacingModel_DoubleSided);
+    return aspect;
+  }
+
   void setGlass() {
-    // A body in the cube's place (mitcad#5825): opaque in the glass's
-    // bevel colour, which stands apart from the background in both styles,
-    // lit as the faces; both sides drawn, so that a surface body shows from
-    // behind too.
-    m_bodyAspect = litAspect(occtColor(glassFor(m_dark).bevel), kFaceAmbient, kFaceDiffuse, 0.0);
-    m_bodyAspect->SetFaceCulling(Graphic3d_TypeOfBackfacingModel_DoubleSided);
+    // A body without an appearance: the glass's bevel colour, which stands
+    // apart from the background in both styles.
+    m_bodyAspect = bodyAspect(occtColor(glassFor(m_dark).bevel));
     if (m_style == CubeStyle::Plain) {
       // The faces' colour, opaque, lit as the faces' white material times
       // their texture (faceAspect), so that a bevel and a face facing the
@@ -640,31 +650,43 @@ private:
     }
   }
 
-  // The body's triangles (mitcad#5825), all or one part's (`only`), scaled
-  // into the sphere inside the cube's box, `lift` outwards along their
-  // normals, in the cube's own perspective if any; null for none.
-  occ::handle<Graphic3d_ArrayOfTriangles> bodyTriangles(const V3d_TypeOfOrientation* only, double lift) const {
-    if (!m_body) {
-      return occ::handle<Graphic3d_ArrayOfTriangles>();
+  // A triangle of the body (mitcad#5825), scaled into the sphere inside the
+  // cube's box, `lift` outwards along its normal, in the cube's own
+  // perspective if any.
+  void addBodyTriangle(Graphic3d_ArrayOfTriangles& out, const CubeBodyTriangle& triangle, double lift) const {
+    const double scale = mySize * 0.5 + myBoxFacetExtension;
+    const gp_Dir normal(triangle.normal);
+    for (const gp_XYZ& corner : triangle.corners) {
+      out.AddVertex(gp_Pnt(warped(corner * scale + triangle.normal * lift)), normal);
     }
-    const std::size_t count = only != nullptr ? m_body->trianglesOf(*only) : m_body->triangles.size();
+    const int first = out.VertexNumber() - 2;
+    out.AddEdges(first, first + 1, first + 2);
+  }
+
+  // The body's triangles of one part of the cube; null for none.
+  occ::handle<Graphic3d_ArrayOfTriangles> bodyTriangles(V3d_TypeOfOrientation part, double lift) const {
+    const std::size_t count = m_body ? m_body->trianglesOf(part) : 0;
     if (count == 0) {
       return occ::handle<Graphic3d_ArrayOfTriangles>();
     }
-    const double scale = mySize * 0.5 + myBoxFacetExtension;
     const int vertices = static_cast<int>(3 * count);
     occ::handle<Graphic3d_ArrayOfTriangles> out =
         new Graphic3d_ArrayOfTriangles(vertices, vertices, Graphic3d_ArrayFlags_VertexNormal);
     for (const CubeBodyTriangle& triangle : m_body->triangles) {
-      if (only != nullptr && triangle.target != *only) {
-        continue;
+      if (triangle.target == part) {
+        addBodyTriangle(*out, triangle, lift);
       }
-      const gp_Dir normal(triangle.normal);
-      for (const gp_XYZ& corner : triangle.corners) {
-        out->AddVertex(gp_Pnt(warped(corner * scale + triangle.normal * lift)), normal);
-      }
-      const int first = out->VertexNumber() - 2;
-      out->AddEdges(first, first + 1, first + 2);
+    }
+    return out;
+  }
+
+  // The body's triangles of one colour (mitcad#6379).
+  occ::handle<Graphic3d_ArrayOfTriangles> bodyTriangles(const CubeBodyColorGroup& colored) const {
+    const int vertices = static_cast<int>(3 * colored.triangles.size());
+    occ::handle<Graphic3d_ArrayOfTriangles> out =
+        new Graphic3d_ArrayOfTriangles(vertices, vertices, Graphic3d_ArrayFlags_VertexNormal);
+    for (const std::size_t index : colored.triangles) {
+      addBodyTriangle(*out, m_body->triangles[index], 0.0);
     }
     return out;
   }
@@ -790,7 +812,9 @@ private:
   std::map<std::string, occ::handle<Graphic3d_Texture2D>> m_textures; // by glass, style, height and name
   ViewCubeFit m_fit; // frames a click's turn (mitcad#2684)
   std::shared_ptr<const CubeBodyMesh> m_body; // in the cube's place (mitcad#5825)
-  occ::handle<Graphic3d_AspectFillArea3d> m_bodyAspect;
+  CubeBodyColors m_bodyColors;                  // its appearances' (mitcad#6379)
+  std::vector<CubeBodyColorGroup> m_bodyGroups; // its triangles by them
+  occ::handle<Graphic3d_AspectFillArea3d> m_bodyAspect; // of a body without an appearance
 };
 
 } // namespace
@@ -897,9 +921,14 @@ void setViewCubeFit(AIS_ViewCube& cube, ViewCubeFit fit) {
   }
 }
 
-bool setViewCubeBody(AIS_ViewCube& cube, std::shared_ptr<const CubeBodyMesh> body) {
+bool setViewCubeBody(AIS_ViewCube& cube, std::shared_ptr<const CubeBodyMesh> body, const CubeBodyColors& colors) {
   auto* glass = dynamic_cast<GlassViewCube*>(&cube);
-  return glass != nullptr && glass->setBody(std::move(body));
+  return glass != nullptr && glass->setBody(std::move(body), colors);
+}
+
+int viewCubeBodyColorCount(const AIS_ViewCube& cube) {
+  const auto* glass = dynamic_cast<const GlassViewCube*>(&cube);
+  return glass != nullptr ? glass->bodyColorCount() : 0;
 }
 
 bool viewCubeShowsBody(const AIS_ViewCube& cube) {

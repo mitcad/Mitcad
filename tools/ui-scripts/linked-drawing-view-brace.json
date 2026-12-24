@@ -1,10 +1,17 @@
 [
   {"comment": "SPDX-License-Identifier: MIT"},
-  {"comment": "The linked design of tools/ui-linked-drawing-view-test.sh (mitcad#3661): a 40 x 30 x 20 mm box at the origin, Body1, with its drawing Brace (D1, A3): a front view at 1:1 (view 1) and a note BRACE. All geometry is synthetic."},
+  {"comment": "The linked design of tools/ui-linked-drawing-view-test.sh (mitcad#3661): a 40 x 30 x 20 mm box at the origin, Body1, with its drawing Brace (D1, A3): a front view at 1:1 (view 1), a note BRACE and a 1:1 view of the 100 x 50 rectangle in its model space (view 2, Model Space View 1, mitcad#6105). All geometry is synthetic."},
   {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [0, 0],
     "length": 40, "width": 30, "height": 20, "operation": "new_body"}},
   {"expect": {"bodies": 1}},
   {"cmd": "add_drawing", "name": "Brace", "size": "A3"},
   {"cmd": "add_drawing_view", "drawing": "D1", "type": "base", "direction": "front", "at": [150, 120], "scale": "1:1"},
-  {"cmd": "add_drawing_annotation", "drawing": "D1", "type": "text", "at": [140, 90], "text": "BRACE"}
+  {"cmd": "add_drawing_annotation", "drawing": "D1", "type": "text", "at": [140, 90], "text": "BRACE"},
+  {"cmd": "drafting_add", "drawing": "D1", "entities": [
+    {"type": "LINE", "start": [0, 0], "end": [100, 0]},
+    {"type": "LINE", "start": [100, 0], "end": [100, 50]},
+    {"type": "LINE", "start": [100, 50], "end": [0, 50]},
+    {"type": "LINE", "start": [0, 50], "end": [0, 0]}
+  ]},
+  {"cmd": "drafting_add_viewport", "drawing": "D1", "sheet": 0, "window": [[0, 0], [100, 50]], "place": [300, 200], "scale": 1}
 ]

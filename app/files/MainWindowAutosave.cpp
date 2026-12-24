@@ -10,6 +10,7 @@
 #include "../MainWindow.hpp"
 #include "../WindowManager.hpp"
 
+#include <algorithm>
 #include <cstddef>
 #include <exception>
 #include <functional>
@@ -33,6 +34,7 @@
 #include <QtLogging>
 
 #include "../cloud/CloudController.hpp"
+#include "../drawings/DrawingWorkspace.hpp"
 #include "../framework/Dialogs.hpp"
 #include "../framework/AppSettings.hpp"
 #include "../framework/Json.hpp"
@@ -47,6 +49,19 @@
 #include "RemoteController.hpp"
 
 namespace mitcad {
+namespace {
+
+// The state of `document` for a recovery copy written later, on any thread
+// (mitcad#5863); `marker` where an open edit puts the timeline marker back.
+std::function<QByteArray()> finishedDesign(const Document& document, int marker) {
+  auto state = std::make_shared<rust::Box<RecoveryState>>(document.recovery_state(marker));
+  return [state] {
+    const rust::String json = (*state)->design_json();
+    return QByteArray(json.data(), static_cast<qsizetype>(json.size()));
+  };
+}
+
+} // namespace
 
 void MainWindow::createAutosave() {
   m_autosave = new AutosaveManager(this);
@@ -69,6 +84,11 @@ void MainWindow::createAutosave() {
     }
     return QString();
   };
+  // The selection card's reads give way to any use of the document, and
+  // modelBusy does not count them: the timer's look at the document stopped
+  // them each time, and the window waited for that (mitcad#6488). They end
+  // by themselves; the timer looks again then.
+  m_autosave->waits = [this] { return m_documentSession->readsGiveWay(); };
   m_autosave->state = [this] {
     const QJsonObject document = queryObject({{QStringLiteral("query"), QStringLiteral("document")}});
     return AutosaveManager::State{document.value(QStringLiteral("modified")).toBool(),
@@ -83,6 +103,9 @@ void MainWindow::createAutosave() {
                                           : document.to_json();
     return AutosaveManager::Snapshot{QByteArray(json.data(), static_cast<qsizetype>(json.size())),
                                      documentName(), m_filePath};
+  };
+  m_autosave->finished = [this] {
+    return AutosaveManager::Finished{finishedDesign(idleDocument(), autosaveMarker()), documentName(), m_filePath};
   };
   // The results computed since the last save go to the result store with
   // each autosave (mitcad#1796): taken here with the snapshot, written on
@@ -113,6 +136,7 @@ void MainWindow::createAutosave() {
     }
     return QString();
   };
+  m_sourceAutosave->waits = m_autosave->waits;
   m_sourceAutosave->state = [this] {
     const Document& source = m_inPlaceHolder ? *m_document : **m_inPlaceKept;
     const QByteArray request = compactJson({{QStringLiteral("query"), QStringLiteral("document")}});
@@ -129,6 +153,14 @@ void MainWindow::createAutosave() {
     return AutosaveManager::Snapshot{QByteArray(data.data(), static_cast<qsizetype>(data.size())),
                                      QFileInfo(path).fileName(), path};
   };
+  m_sourceAutosave->finished = [this] {
+    const Document& source = m_inPlaceHolder ? *m_document : **m_inPlaceKept;
+    const QString path = m_inPlaceHolder ? m_inPlaceFile : m_inPlaceKeptFile;
+    return AutosaveManager::Finished{finishedDesign(source, m_inPlaceHolder ? autosaveMarker() : -1),
+                                     QFileInfo(path).fileName(), path};
+  };
+  // The state after each finished change is kept in memory (mitcad#5863).
+  connect(m_documentSession, &DocumentSession::changed, this, &MainWindow::holdRecoveryState);
   m_autosave->apply(GeneralSettings::load());
   m_sourceAutosave->apply(GeneralSettings::load());
   m_viewController->generalChanged = [this] {
@@ -137,9 +169,11 @@ void MainWindow::createAutosave() {
     m_sourceAutosave->apply(settings);
     applyCacheSettings(); // the result store (P7d)
     m_remote->settingsChanged(); // the git program, remote checks (P12 remote)
-    // Lock designs outside projects (mitcad#5170): every window's design.
+    // Lock designs outside projects (mitcad#5170) and Idle after
+    // (mitcad#6378): every window's design.
     const QList<MainWindow*> windows = m_windowManager != nullptr ? m_windowManager->windows() : QList<MainWindow*>{this};
     for (MainWindow* window : windows) {
+      window->m_workTime.setIdleAfter(settings.idleMilliseconds());
       if (window->m_locks != nullptr) {
         window->m_locks->fileLocksChanged();
       }
@@ -171,15 +205,45 @@ void MainWindow::writeRecoveryCopy(bool ending) {
   }
 }
 
+void MainWindow::holdRecoveryState() {
+  // An open command's panel may have a preview in the model, and says so
+  // only once it is applied: the state before the command stays until the
+  // command ends (its refresh comes here again).
+  if (m_autosave == nullptr || m_session || modelBusy()) {
+    return;
+  }
+  const QJsonObject& document = m_documentSession->documentInfo();
+  m_autosave->holdState({document.value(QStringLiteral("modified")).toBool(),
+                         static_cast<quint64>(document.value(QStringLiteral("revision")).toInteger()),
+                         autosaveMarker()});
+  // A design edited in place here has a recovery of its own.
+  if (m_sourceAutosave != nullptr && (m_inPlaceHolder || m_inPlaceKept)) {
+    try {
+      AutosaveManager::State source = m_sourceAutosave->state();
+      source.marker = m_inPlaceHolder ? autosaveMarker() : -1;
+      m_sourceAutosave->holdState(source);
+    } catch (const std::exception& e) {
+      // Nothing may leave a slot; the next change tries again.
+      qWarning().noquote() << QStringLiteral("Recovery state not kept: %1").arg(errorText(e));
+    }
+  }
+}
+
 void MainWindow::writeRecoveryCopiesAfterGraphicsReset() {
-  // Every window's 3D view finds the same reset: the copies once for it.
+  const QList<MainWindow*> windows =
+      m_windowManager != nullptr ? m_windowManager->windows() : QList<MainWindow*>{this};
+  // Every window's 3D view finds the same reset, and a view that is lost
+  // comes here again: the copies once for it, unless a design changed since
+  // or its copy failed (mitcad#5863).
   static QElapsedTimer last;
-  if (last.isValid() && last.elapsed() < 10000) {
+  const bool written = std::all_of(windows.begin(), windows.end(), [](const MainWindow* window) {
+    return (window->m_autosave == nullptr || window->m_autosave->copyCurrent()) &&
+           (window->m_sourceAutosave == nullptr || window->m_sourceAutosave->copyCurrent());
+  });
+  if (written && last.isValid() && last.elapsed() < 10000) {
     return;
   }
   last.start();
-  const QList<MainWindow*> windows =
-      m_windowManager != nullptr ? m_windowManager->windows() : QList<MainWindow*>{this};
   qInfo().noquote() << QStringLiteral("Graphics reset: writing the recovery copy of %1 open design(s)")
                            .arg(windows.size());
   for (MainWindow* window : windows) {
@@ -191,6 +255,11 @@ void MainWindow::closeForSessionEnd(QCloseEvent* event) {
   // A command's preview is not the user's yet (autosave writes none): it
   // goes first, as at every close; an open edit is written as it ends.
   cancelCommands();
+  // A title block being edited goes into the design, as with Done, and so
+  // into its recovery copy: nothing can be asked now (mitcad#6418).
+  if (!modelBusy() && drawingOpen() && !m_drawingWorkspace->keepTitleBlock()) {
+    qInfo().noquote() << QStringLiteral("Session end: the title block being edited was not kept");
+  }
   writeRecoveryCopy(true);
   if (modelBusy()) {
     // The job's design cannot be written: the last autosave stays its
@@ -338,8 +407,11 @@ bool MainWindow::restoreRecovered(RecoverableSession& session) {
       }
       const QByteArray links = compactJson({{QStringLiteral("cmd"), QStringLiteral("update_links")},
                                             {QStringLiteral("base"), QFileInfo(path).absolutePath()}});
+      useResultStore(*document, QFileInfo(path).fileName());
       const AttachedJob attached(*document, job);
-      messages = parseObject(document->command(rustStr(links))).value(QStringLiteral("messages")).toArray();
+      const QJsonObject followed = parseObject(document->command(rustStr(links)));
+      messages = followed.value(QStringLiteral("messages")).toArray();
+      reportLinkedDesigns(followed, name);
     }
     return document;
   };

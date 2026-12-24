@@ -8,8 +8,9 @@
 //! analyses (mitcad#2638, `accessibility_analyses.rs`), interference
 //! checks (mitcad#2664), thickness analyses (mitcad#2639,
 //! `thickness_analysis.rs`), curvature combs (mitcad#3636,
-//! `curvature_comb_analysis.rs`) and symmetry checks (mitcad#3867,
-//! `symmetry_analysis.rs`), listed in the
+//! `curvature_comb_analysis.rs`), symmetry checks (mitcad#3867,
+//! `symmetry_analysis.rs`) and surface type analyses (mitcad#5960,
+//! `surface_type_analysis.rs`), listed in the
 //! browser's Analysis folder and saved in the design file. They change no
 //! geometry: adding, editing, renaming, showing, hiding and deleting one is
 //! an undo step that recomputes nothing.
@@ -101,6 +102,9 @@ pub enum AnalysisDef {
     /// Solid bodies' faces by how their mirror images in a plane lie on
     /// the same body's faces (mitcad#3867, `symmetry_analysis.rs`).
     Symmetry(super::SymmetryAnalysis),
+    /// The faces of bodies, or faces picked, by the type of their surface
+    /// (mitcad#5960, `surface_type_analysis.rs`).
+    SurfaceType(super::SurfaceTypeAnalysis),
 }
 
 impl AnalysisDef {
@@ -129,6 +133,7 @@ impl AnalysisDef {
             Self::Thickness(_) => "Thickness",
             Self::CurvatureComb(_) => "CurvatureComb",
             Self::Symmetry(_) => "Symmetry",
+            Self::SurfaceType(_) => "SurfaceType",
         }
     }
 }
@@ -863,6 +868,10 @@ impl Analysis {
                     .check()
                     .map_err(|e| format!("{}: {e}", self.name))?;
             }
+            // mitcad#5960
+            AnalysisDef::SurfaceType(types) => {
+                types.check().map_err(|e| format!("{}: {e}", self.name))?;
+            }
         }
         Ok(())
     }
@@ -1202,6 +1211,14 @@ impl<K: Kernel> Document<K> {
                             }
                             Err(error) => value["error"] = json!(error),
                         },
+                        // Why a body or a face is not there (mitcad#5960);
+                        // the classes are the `surface_type_analysis`
+                        // query's.
+                        AnalysisDef::SurfaceType(types) => {
+                            if let Err(error) = self.surface_type_targets(types) {
+                                value["error"] = json!(error);
+                            }
+                        }
                     }
                     value
                 })
@@ -1272,6 +1289,11 @@ impl<K: Kernel> Document<K> {
             AnalysisDef::Symmetry(symmetry) => {
                 self.symmetry_plane(symmetry)
                     .map_err(|e| invalid(format!("the symmetry check: {e}")))?;
+            }
+            // mitcad#5960
+            AnalysisDef::SurfaceType(types) => {
+                self.surface_type_targets(types)
+                    .map_err(|e| invalid(format!("the surface type analysis: {e}")))?;
             }
         }
         Ok(())

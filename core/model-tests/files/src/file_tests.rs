@@ -214,6 +214,28 @@ fn a_file_can_be_written_with_another_marker() {
     assert_eq!(restored.to_json(), part().doc.to_json());
 }
 
+/// The state a recovery copy is written from (mitcad#5863): the design as it
+/// was when the state was taken, written on another thread, whatever the
+/// document has become since.
+#[test]
+fn a_recovery_state_is_the_design_as_it_was_taken() {
+    let mut b = part(); // eight features, the marker at 7
+    let (whole, revision) = (b.doc.to_json(), b.doc.revision());
+    let taken = b.doc.recovery_state(None);
+    // An edit rolled back to the third feature keeps the marker it restores.
+    b.doc.set_marker(3).unwrap();
+    assert_ne!(b.doc.to_json(), whole);
+    assert_ne!(b.doc.revision(), revision);
+    let restoring = b.doc.recovery_state(Some(7));
+    assert_eq!(b.doc.marker(), 3);
+    let (taken, restoring) = std::thread::spawn(move || (taken.to_json(), restoring.to_json()))
+        .join()
+        .unwrap();
+    assert_eq!(taken, whole);
+    assert_eq!(restoring, whole);
+    assert_eq!(load(&taken).unwrap().to_json(), whole);
+}
+
 /// The example of the module documentation.
 const EXAMPLE: &str = r#"{
   "format": "mitcad",

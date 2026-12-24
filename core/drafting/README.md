@@ -17,7 +17,8 @@ per mouse move or per repaint.
 | `kinds` | The further entities' structs (`AttDef`, `Solid`, `Image`, `MLine`, `Region`, `Tolerance`, `ArcDimension`, `MLeader`, `TableEntity`, `Viewport`) and what each takes on the plane; a region's loops beside its body as the file has it (mitcad#5218) |
 | `styles` | The further table entries: multiline, multileader and table styles, groups and image definitions (`MLineStyle`, `MLeaderStyle`, `TableStyle`, `Group`, `ImageDef`) |
 | `raw` | What is kept as the file has it: `RawGroup` (a DXF group), `Attached` (an extension dictionary, reactors, other applications' 102 groups and extended data by application), `RawEntity` (an unknown entity with the records that follow it) and `RawObject` (a table record or object by handle) |
-| `outline` | What an entity takes on the plane (`Outline`): its curves on `mitcad-geom2d` (a polyline's bulges as arcs), a hatch's area, the box of a text, a dimension or a block reference, a point or a line without end, an unknown entity's proxy graphics (`proxy`, mitcad#4752); a text's box laid out in its style's font, width factor and slant as kept in `Entity::text_face` (`TextFace`, set by `Drafting::place`, mitcad#5015; `text_box`, `mtext_box`, `drawn_box`); the entity's `StoreItem` and `Spatial` from `Entity::outline` |
+| `wide` | The area a polyline's width covers (mitcad#6196): each segment's band and the joints at its corners, for the renderer and the outline |
+| `outline` | What an entity takes on the plane (`Outline`): its curves on `mitcad-geom2d` (a polyline's bulges as arcs, the area its width covers), a hatch's area, the box of a text, a dimension or a block reference, a point or a line without end, an unknown entity's proxy graphics (`proxy`, mitcad#4752); a text's box laid out in its style's font, width factor and slant as kept in `Entity::text_face` (`TextFace`, set by `Drafting::place`, mitcad#5015; `text_box`, `mtext_box`, `drawn_box`); the entity's `StoreItem` and `Spatial` from `Entity::outline` |
 | `tables` | `Tables`: layers, line types, text styles, dimension styles and blocks (`BlockDef` with its own `Store<Entity>`), each a `Table` by handle with case-free names, the current layer and styles, and a block reference's extent (`Tables::insert_extent`); also the further styles, groups, image definitions and the file's `CLASSES`; `Tables::new` and `Tables::for_measurement` give a new drawing its defaults (its line types from the ISO or the imperial set, `ISO_LINETYPES`, `IMPERIAL_LINETYPES`, mitcad#4900), `Tables::load_linetype` another of the set, `Tables::empty` none (a file's own) |
 | `space` | `Drafting`: the header, the tables (shared by snapshots), the model space and the paper spaces by sheet key, each a `Store<Entity>`, the raw objects (`Drafting::objects`, a `Store<RawObject>`) and the handle seed; `SpaceId`; `Drafting::new_in` (a new drawing in a unit), `Drafting::mm_per_unit` (a space's millimeters per unit) |
 | `save` | The saved form: `SavedDrafting` (a manifest of tables, blocks and each space's chunks), chunk files `.mitcad/drafting/<aa>/<sha256>.json` with one entity per line in a `ChunkStore`, `save` writing only the chunks whose tokens changed (`SaveCache`), `save_inline` for a design of one file, `load` checking every chunk file, `FileError` in words; the raw objects in chunk files of their own (`mitcad-drafting-objects`); version 3 with the header, versions 1 and 2 still load (millimeters, their `CHAIN` named `CENTER`) |
@@ -51,7 +52,7 @@ per mouse move or per repaint.
 | `audit` | Audit (mitcad#4757): `audit` (each `Defect` found, named in words, and fixed when asked: the handle seed, layer 0, current entries, blocks holding themselves, invalid geometry, missing blocks, images, layers, line types, styles and entities, lost constraints), `check` (on a copy), `invalid_geometry`, `Audited` with its `Report` |
 | `overkill` | Overkill (mitcad#4757): `overkill` (of the entities given, duplicates within a tolerance and agreeing in the properties not ignored erased, the first in draw order kept; collinear lines and arcs of one circle within, overlapping or meeting end to end combined; bound entities kept), `OverkillOptions`, `Ignore`, `Overkilled` with its `Report` |
 | `layers::manage`, `layers::states` | Layer delete, merge and tools, layer states (mitcad#5224): `delete_layers` (`LayerEntities` moved or erased; layer 0, Defpoints, the current layer and a reference's layers refused), `merge_layers` (every space and block), a deleted layer forgotten by viewports, Unisolate, Layer Previous and the states; `Tables::all_layers` (`AllLayers`), `picked_layers` (`PickedLayers`), `edit_layers`, `change_to_current`, each one Layer Previous step; `save_layer_state`, `restore_layer_state` (a `StateProperty` mask, the layers not in it turned off when asked, VP Freeze for the caller's viewport), `rename_layer_state`, `describe_layer_state`, `delete_layer_state`, `import_layer_states` (by layer name), read and written in place in `Drafting::objects` as DXF keeps them (the LAYER table's `ACAD_LAYERSTATES` dictionary of `XRECORD`s); the Layer command and the layer tools of the command line in `command/layer_cmds.rs` |
-| `region` | Regions (mitcad#5218, "Regions" below): a region's loops (`RegionLoop`, the area on each loop's left), `Region::area`, `perimeter`, `contains`; Boundary (`boundary_at`, `BoundaryObject`, `loop_polyline`), Region (`make_regions`), the booleans (`combine`, `region_boolean`, `RegionOp`); `sat`: the body a file keeps read into loops (the text form, a newer file's binary form) and written from them up to R2010 (`body_groups`, `groups_in`, `left_out_of`) |
+| `region` | Regions (mitcad#5218, "Regions" below): a region's loops (`RegionLoop`, the area on each loop's left), `Region::area`, `perimeter`, `contains`; Boundary (`boundary_at`, `BoundaryObject`, `loop_polyline`), Region (`make_regions`), the booleans (`combine`, `region_boolean`, `RegionOp`); `sat`: the body a file keeps read into loops (the text form, a newer file's binary form) and written from them: the text form up to R2010 (`sat_text`, `body_groups`), the binary form for the data storage section from R2013 (`sab_bytes`, `stored_groups`, mitcad#5369; `written` and `unwritten` choose per version, keeping a file's stored body, mitcad#5251, mitcad#6171) |
 | `matching` | Match Properties' special properties (mitcad#5228, mitcad#5324): `match_entity` copies the general properties and the special ones (`MatchProperty::Text` … `Multileader`) between entities of the kinds that have them, for the command line's Match Properties and `drafting_match_properties` alike; `copies` tells whether a property passes from one kind to another |
 
 ## The store
@@ -249,31 +250,50 @@ records and every object kept, the named views and every viewport
 table entry (the active viewport, a tiled configuration's tiles, the
 named configurations; read from a `.dwg` or `.dxf` and kept as raw
 objects, mitcad#4877); fields and the field list from R2004, each
-field's evaluated text as it was (fields are not evaluated). Left out of
-every version, counted in `left_out`, are the kinds DWG TrueView refuses
-as `mitcad-dwg` lays them out (`from_dxf::refused`): tables and table
-styles, multileaders (not as leaders either: `without_multileaders`),
-their styles and context data, and regions written from their modeler
-data's lines. Objects a `.dwg` gave that the read kept
-as stored (proxies, the format's constraint groups) go back as they
-were when the file is written in the version they came in, and are left
-out of another version (as proxy objects of their classes they are
-refused as written, mitcad#4877). R2000 is
+field's evaluated text as it was (fields are not evaluated); regions in
+every version, table styles from R2004, multileader styles from R2007,
+and in R2007 tables and multileaders with their context data. Left out
+of the other versions, counted in `left_out`, are the kinds whose layout
+there is not checked against another program's drawing
+(`from_dxf::refused`): tables in R2004 and from R2010 on, multileaders
+and their context data from R2010 on (not as leaders either:
+`without_multileaders`). In R2000 and R2004, which have
+no multileaders, the `.dwg` has each multileader as the DXF writer's
+form of the version gives it, its older equivalent: a leader with its
+multiline text or block reference, linked both ways (`in_dwg_form`);
+the multileader styles an R2004 drawing's DXF groups carry are left out
+of it, said. Objects a `.dwg` gave that the read kept as stored
+(proxies, the format's constraint groups) go back as they were when the
+file is written in the version they came in; from R2007 or R2010 they go
+into an R2013 file as proxy objects with their data, and are left out of
+the other versions, said (mitcad#4877). R2000 is
 written whole, R2004 to R2018 with the sections the DWG read reads;
 `DwgWritten::left_out` names what was left out (`core/dwg/README.md`,
-"2D drawings from DXF's groups"). Tests: `src/dwg/write_tests.rs` (the 2D test
+"2D drawings from DXF's groups"), `DwgWritten::notes` in words what the
+version's form left out or wrote otherwise (mitcad#5249). A multiline
+text's columns go as the version keeps them: a text per column in R2000
+and R2004, the text with its linked column texts in R2007 to R2013
+(`ACAD_MTEXT_COLUMNS`, read back into one text), and in R2018 the
+text's own fields, written from the R2018 groups' embedded object and
+read back as it, so the text comes back as one text in columns with no
+note (mitcad#5254; tests in `src/dxf/mtext_tests.rs`).
+Tests: `src/dwg/write_tests.rs` (the 2D test
 drawing of every version written, compared with the drawing in the
 version's form, MitCad's constraints and a kept constraint group, each
-read back by the DWG read; tables and their styles left out, fields and
-the field list back, with `MITCAD_DXF_PROBE_DIR` kept as `4877/tables-<version>` and
-`4877/table-fields-<version>`), `src/dwg/view_tests.rs` (the views' test
+read back by the DWG read; tables back from R2007 and their styles from
+R2004 on, fields and the field list back, regions back in every version,
+with `MITCAD_DXF_PROBE_DIR` kept as `4877/tables-<version>`,
+`4877/table-fields-<version>` and `4877/regions-<version>`),
+`src/dwg/view_tests.rs` (the views' test
 drawing of every version and a `.dxf` drawing's views and viewports
 through `.dwg` and `.dxf`) and `src/dwg/mleader_tests.rs` (an annotative
-multileader with a scale added left out of the `.dwg` of every version,
+multileader with a scale added back from R2007 with its style and
+context data, left out of the `.dwg` of R2010 on,
 counted, the drawing keeping it, kept as
 `4877/mleader-annotative-<version>.dwg` with `MITCAD_DXF_PROBE_DIR`; in
-R2000 and R2004 the `.dxf`'s leader with its hook line and its text,
-linked both ways, kept as `4877/mleader-<version>.dwg` and `.dxf`).
+R2000 and R2004 the `.dxf`'s and the `.dwg`'s leader with its hook line
+and its text, linked both ways, kept as `4877/mleader-<version>.dwg` and
+`.dxf`).
 
 ## The renderer
 
@@ -302,6 +322,18 @@ a view drops its tiles when it changes.
   viewport, `$MSLTSCALE` with the annotation scale in the model space);
   in a paper space in paper millimeters. A pattern shorter than two pixels
   is drawn continuous, and so is a curve of more than 20 000 periods.
+- **Polylines with a width** (mitcad#6196) are filled at their size in the
+  drawing's units, in block references scaled with them: `wide` gives
+  each segment's band (from its start width to its end width, along a line
+  or an arc, square at its ends) and each corner's joint (a miter up to
+  four half widths from the vertex, else cut straight across). A tile keeps
+  them as `PenGroup::bands`, rings that overlap, all counter-clockwise, for
+  the nonzero rule, so that a polyline crossing itself or another stays
+  filled and a see-through one is painted once. A dashed line type dashes
+  the band along each segment; a segment narrower than a pixel is drawn as
+  its line. The views, the PDF and the SVG fill the same bands, a clip
+  boundary cuts them (`Region::cut_bands`), and `Outline` finds a click
+  by them.
 - **Points** by `$PDMODE` (dot, nothing, plus, cross, tick, with a circle
   or a square) and `Header::point_size`.
 - **Block references** with their blocks' entities moved, scaled and
@@ -310,6 +342,10 @@ a view drops its tiles when it changes.
   texts; a block's entities are found through its own index.
 - **Hatches:** solid ones filled; a pattern's lines cut to the boundary
   loops (even-odd), filled where they are denser than the screen shows.
+  In a block reference a family's dashes are scaled by what the reference
+  does to lengths along that family's lines, so with unequal X and Y scales
+  a brick pattern's joints stay as high as their courses (mitcad#6492,
+  `render/hatch_scale_tests.rs`).
 - **Texts** as runs from their baseline's start with their height, turn
   and box width, a multiline text a run per line; the app paints them.
 - Construction lines are cut to the window; other kinds are drawn by their
@@ -318,7 +354,15 @@ a view drops its tiles when it changes.
 Tests: `render/tests.rs` (dashes by each scale, point styles, line
 weights, colors and layers, windows and culling, tiles by token after an
 edit, a hundred thousand lines, block references, construction lines,
-hatches, texts).
+hatches, texts), `render/wide_tests.rs` (polylines with a width: constant,
+tapered, on an arc, closed, dashed, in a scaled reference, clipped, picked).
+
+A pattern's line `k` has its origin at `base + offset * k`, and its dashes
+start there: `offset` holds the stagger along the line as well as the
+distance across it, so the joints of a brick pattern stand half a brick
+apart from course to course (mitcad#6483, `render/hatch_stagger_tests.rs`:
+a brick bond whole and zoomed in on a part of a large one, a stagger of a
+third turned in a mirrored reference).
 
 ## Selection and grips
 
@@ -506,7 +550,11 @@ explodes and edits blocks:
   `block_changed` updates the references' extents and attributes in every
   space, innermost blocks first. The renderer hides the reference edited
   through and fades the rest of the space while `Tables::block_edit` is
-  set.
+  set; edited in a sheet's paper space, also what the sheet's model space
+  viewports show (`render_view_holding`'s `sheet`, mitcad#6121).
+  What a sheet draws itself of its paper space (its lines, arcs,
+  circles and plain texts) fades by the same rule, `faded_on_screen`, to
+  the same opacity, `faded_alpha` (mitcad#6137).
 - The snaps reach into references (`snap_in`): the near rectangle is
   mapped into each copy's block coordinates, the block's chunks are
   queried, nested references followed to the renderer's depth; at most
@@ -806,9 +854,10 @@ the first deleted, moved, a new sheet in its place; `AC1027` and
 reader).
 
 Tests: `src/dxf/write_tests.rs` (units and header kept, the fidelity
-file written back, every further kind, leaders, multileaders, tables
-and their styles, complex line types, UCSs, annotative scales,
-clockwise hatch edges, layouts, write block, and the 2D DXF corpus of
+file written back, every further kind (the region MitCad cannot read left
+out of R2013 and kept in R2010), leaders, multileaders, tables and their
+styles, complex line types, UCSs, annotative scales, clockwise hatch
+edges, layouts, write block, and the 2D DXF corpus of
 `MITCAD_DXF2D_CORPUS`: each file read, written and read again with the
 same entities per space and block), `src/dxf/viewports.rs`.
 
@@ -841,7 +890,12 @@ view styles and the dynamic blocks' evaluation graphs and their nodes,
 mitcad#5205, else a fixed type's number) and no data,
 then other applications' groups and its extended data. The drawing
 keeps the object as it was. A placeholder has no subclass and stays as
-it is. Tests: `src/dxf/kept_object_tests.rs` (every version, R2000 to
+it is. A block's draw order (`SORTENTSTABLE`, mitcad#6406) keeps each
+entity's sort handle, a group 5 after its subclass marker, and is written
+without the entities the file does not have (`W::draw_order`); the
+drawing keeps their entries for an undone erase
+(`src/dxf/draw_order_tests.rs`). Tests: `src/dxf/kept_object_tests.rs`
+(every version, R2000 to
 R2018, with `MITCAD_DXF_PROBE_DIR` under `5165/<version>/`, named in
 `5165/manifest-<drawing>.tsv`).
 
@@ -885,7 +939,8 @@ manifests under the folder name, one result line each, and a file of an
 earlier run that no manifest names is not probed. Batch L's exports
 (mitcad#5312) go there too: the clips (`5215/`, the api test
 `drafting_xref_edit_5215_tests.rs`), regions (`5218/`,
-`src/region/tests.rs`), images and a PDF underlay (`5219/`,
+`src/region/tests.rs`; regions alone, for a picture, `6171/`,
+`src/region/stored_6171_tests.rs`), images and a PDF underlay (`5219/`,
 `drafting_images_5219_tests.rs`), rich multiline texts (`5222/`,
 `src/dxf/mtext_tests.rs`, a manifest per file), Write Block's block,
 objects and entire drawing (`5223/`, `src/dxf/wblock_tests.rs`, a
@@ -942,7 +997,7 @@ do not plot are left out, and locked layers are not faded.
 - A style's own line type (`linetype` 0 to 30, `plot::table::fixed_linetype`)
   dashes its objects in multiples of the pen's width on paper (ISO
   128's types 02 to 15 as 17 to 30); 31 and above plot the object's own.
-- **Page setups** (`plot/setup.rs`): a DXF file's `PLOTSETTINGS` objects
+- **Page setups** (`plot/setup.rs`): a DXF or `.dwg` file's `PLOTSETTINGS` objects
   (named page setups) and its layouts' plot settings stay raw objects;
   `page_setups` reads them: device (2), paper name (4) and size (44,
   45), margins (40 to 43), flags (70: 16 a standard scale, 32 plot
@@ -1167,9 +1222,9 @@ What MitCad does with them (`dxf/native_constraints.rs`,
 
 - a DWG read (and a DXF read of an AC1024 drawing whose proxies keep
   their bytes) reads a group of a space as MitCad's constraints when its
-  network holds only it and variables, its geometry is lines, arcs and
-  circles of that space, its kinds have a MitCad form and its
-  dimensional constraints are dynamic: coincident (point coincidence,
+  network holds only it and variables, its geometry is lines, arcs,
+  circles and polylines' segments of that space, its kinds have a MitCad
+  form and its dimensional constraints are dynamic: coincident (point coincidence,
   point on curve), collinear, concentric, equal (length, radius), fix,
   parallel, perpendicular, tangent, horizontal, vertical, horizontal and
   vertical distance, radius or diameter by its dimension's kind. The
@@ -1177,10 +1232,19 @@ What MitCad does with them (`dxf/native_constraints.rs`,
   expressions do not read, or that does not give what the geometry
   measures, becomes its value; both counted). The group's network with
   all it owns, its dictionary's entry, the reactors naming them and the
-  dynamic dimensions leave the drawing (`NativeRead::notes`);
-- a group of a block, with a rigid set or a polyline, with a kind or an
-  annotational dimension MitCad has no form for, or of a layout not
-  known, is kept as it is and counted in the import's notes; a DXF
+  dynamic dimensions leave the drawing (`NativeRead::notes`). A line or
+  arc node on a polyline's segment holds that segment (`segment N`) and
+  its implicit start and end points are the segment's vertices
+  (`vertex N`; a clockwise arc segment's node starts at the segment's
+  end). The dependency names the segment by its vertices' ids, which
+  MitCad's polylines do not keep, so the segment is the one whose
+  geometry is the node's (exactly one; a polyline with it twice keeps the
+  group). The format's own coincidence of two segments' ends at the
+  vertex they share is one vertex of MitCad's polyline and is not read;
+- a group of a block, with a rigid set, with a node on a polyline
+  segment's middle or an arc segment's center (no part of MitCad's
+  polylines), with a kind or an annotational dimension MitCad has no form
+  for, or of a layout not known, is kept as it is and counted in the import's notes; a DXF
   file's are kept as raw objects with their dictionaries
   (`FileConstraints::read_note`); a `.dwg` drawing's come as
   `ACAD_PROXY_OBJECT`s of their class (`mitcad-dwg`'s
@@ -1452,6 +1516,17 @@ under `mitcad_testfiles/dwg` and `dwg-2d`, and the DXF files of
 | `dwg-2d`: both files (R2018) | every dynamic block class listed, no object of any (their DXF twins in `dxf-2d` list 6 classes, no dynamic block) |
 | the other R2004, R2010, R2013 and R2018 files | no constraint parameter class |
 | the R2000 and R2007 files | none can: constraint parameters came with R2010 |
+
+Checked again on 22.12.2026: no DWG or DXF file has been added to
+`mitcad_testfiles` since. The public, MIT-licensed dynamic block samples
+of the ACadSharp library (`samples/dynamic-blocks`, one DWG and one DXF
+per kind: alignment, base point, flip, linear, lookup, point, polar,
+rotation, visibility and XY parameters) hold none of these kinds either:
+their DXF files have no constraint parameter and no constraint group,
+and the lookup sample lists the properties table class with no object.
+They do hold rotation, polar and point parameters and an array action
+(mitcad#5241's kinds), so they are candidates for that ticket once stored
+in `mitcad_testfiles` with their journal.
 
 A file holding each kind (made by a program that authors dynamic blocks
 and saved as DWG or DXF, or a public file whose licence allows keeping
@@ -1836,11 +1911,84 @@ regions could not be read: they are kept as stored and not drawn*).
   own vertex and curve (`straight-curve`, `ellipse-curve`, an exact
   `intcurve-curve` ending, as a version-400 intcurve does, with its safe
   interval and three discontinuity counts after the parameter curves),
-  masked and cut into groups of 255 characters never next to a space.
-  The `.dwg` writer's region layout takes these lines as they are
-  (regions are still left out of `.dwg` files, mitcad#4877). R2013 and later files keep bodies in the data storage
-  section, which the writer does not write: a region without a stored
-  body is left out of them (`LeftOut::regions`).
+  masked, a group 1 per line. A spline's record goes over many lines as a
+  strict writer's do (mitcad#6387): five knots a line, a control point a
+  line, a line per closing field, so no line passes 255 characters and
+  none is cut into groups 3. Before, a long spline was one line cut inside
+  a number, and the strict viewer did not restore a body of the probe set
+  in R2000 and R2010 (73006); a body MitCad wrote so is written anew by a
+  save (`sat::cut_by_mitcad`), another writer's is kept. The `.dwg` writer's region layout takes these lines as they are
+  up to R2010, and the data section's body from R2013 on (mitcad#4877).
+- **The body in R2013 and later** (mitcad#5251, mitcad#5369): these
+  files keep bodies in their data storage section. The entity holds only
+  `AcDbModelerGeometry`, 290 1 (it has a body there) and the body's
+  identifier (2), made from its handle and its bytes
+  (`sat::stored_groups`, mitcad#6288), and the writer collects each
+  region's body by
+  its handle as it writes the entity (`sat::written`, `W::asm_data`) for
+  the `ACDSDATA` section after `OBJECTS` (`dxf/write/data_storage.rs`,
+  written only when a region has a body there): its version and its
+  writer's number (70 2, 71 8), the six schemas files of these versions carry
+  (the bodies', the thumbnails' and four of single properties), and a
+  record per region (`ACDSRECORD`: the bodies' schema, 90 0; the
+  identifier naming the entity by its handle, 320; the data, 94 its size,
+  310 its bytes in upper-case hexadecimal, 127 to a group). A region read
+  from such a file keeps its bytes (`Region::stored`, hexadecimal text in
+  the saved form) and its entity's groups and is written back with them;
+  a move, scale or mirror clears them (`sat::written` picks the body per
+  version: the file's form when it has the version's, else one from the
+  loops, else none). No `3DSOLID` or `BODY` is
+  kept (they are not read), so regions are the section's only bodies. A
+  body made from the loops is in the binary form of version 21800,
+  R2013's (`sat::sab_bytes`):
+  the older magic (`OLDER_MAGIC` of `mitcad_asm`), the version, no record count, two entities saved
+  (the header record and the body), the flags 12, the product, modeller
+  version and date, units 1 and the tolerances; the header record with
+  the release, then the records the text form numbers, each with its
+  attribute, history and pattern fields: the body (no placement), lump,
+  shell, a forward double-sided face (`out`), the plane, loops, coedges
+  (forward, no parameter curve), edges with their parameters along their
+  curves (a line from 0 to its length, an arc from 0 by its turn about
+  the normal up or down, an elliptical arc's parameters, negated about
+  the downward normal, a spline's knot domain) and the convexity
+  `unknown`, the curves (straight, ellipse, `exact_int_cur`, the binary
+  form's name for the text form's `exactcur`: its version 21500, its full
+  form 0, the B-spline, fit tolerance 0, no surfaces or parameter curves,
+  an unbounded safe interval, four counts of 0, an empty interval from 1
+  to 0 and two values of 0), vertices (end 0) and points, and the end
+  marker `End-of-ASM-data`.
+- **Checked against strict writers' bodies** (mitcad#6171): the `.dwg`
+  drawings of R2013 and R2018 in the test files hold bodies and the data
+  storage section in binary form. From them: the older magic with version
+  21800, no record count, two entities, the flags 12 (R2018's bodies: 22300
+  and 4) and the marker `End-of-ASM-data`; bodies without a placement
+  (written so by a strict writer too); the exact spline's layout above,
+  the same with the versions 21500 and 22502; and the section's six
+  schemas, its version 2 and the numbers 2 to 5 of the four single
+  properties.
+- **Checked against a strict writer's DXF files** (mitcad#6288): one
+  drawing with three regions, one with a hole, saved in R2010, R2013 and
+  R2018 (a public set under CC0; not in the repository). As MitCad wrote
+  them already: every group code of the section, `HandleAttribute` 1
+  (282), the region's entity without group 70, and bodies of version
+  21800 with the flags 12, in the R2018 file too. Corrected from them: the
+  entity's 290, which is 1 when the body is in the section (MitCad wrote
+  0), its identifier, which each region has (MitCad wrote a null one),
+  and the section's 71, which is 8 beside six schemas (so not their
+  count). A region read with 290 0 gets its groups anew when it is saved
+  (`says_stored`). Not in them: a spline, so its version 21500 inside a
+  body of version 21800 rests on the `.dwg` drawings.
+- **Regions left out** (mitcad#6171): a region with no body and no loops
+  that make one (`LeftOut::regions`, *1 region without a shape left out*),
+  and one whose body MitCad could not read in a version that keeps bodies
+  in the other place (`LeftOut::unread_regions`, *1 region that could not
+  be read left out: a DXF file of R2013 keeps a region's shape in another
+  form*): an entity with the text in R2013 or later, or without any body
+  before it, is none a strict reader takes. `sat::unwritten` says which;
+  `in_version` counts them for a version chosen, `regions_left_out` for
+  the drawing's own (`drafting_export_dxf` and Write Block without a
+  version), the `.dwg` writer in its `left_out`. A `.dxf` reference that
+  holds one is not edited in place (`xref/edit.rs`, `check_dxf_whole`).
 
 Tests: `region/tests.rs` (Boundary as polylines and regions with an
 island, a point outside refused, Region of each closed kind and a loop
@@ -1848,15 +1996,43 @@ of lines, the booleans overlapping, touching, disjoint and with a hole,
 the command line's Boundary and Subtract, a region moved, scaled,
 mirrored, exploded and measured, a file's region read from the text form
 and from a data storage record and drawn, an unreadable body kept, a
-made region written and read back in R2000 and R2010 and left out of
-R2018, the written body's layout (a square's whole text, the header's
-record count, the placement, a spline record's end; mitcad#5369), long records in groups 3, Hatch taking a region, regions whose
+made region written and read back in R2000, R2010 and R2018, the
+written body's layout (a square's whole text, the header's
+record count, the placement, a spline record's end; mitcad#5369), a long
+spline's record with no line cut (mitcad#6387), Hatch taking a region, regions whose
 body is damaged counted by their handles and in the note and written
 back as stored; the strict reader's probe drawing of mitcad#5312: regions
 made by Boundary, Region and each boolean, a round and a square hole
-among them, written in R2000 and R2010 and read back with their loops
-and areas, kept with `MITCAD_DXF_PROBE_DIR` as
-`5218/<version>/regions.dxf` named in `5218/manifest.tsv`).
+among them, written in R2000, R2010, R2013 and R2018 and read back with
+their loops and areas, kept with `MITCAD_DXF_PROBE_DIR` as
+`5218/<version>/regions.dxf` named in `5218/manifest.tsv`; the binary
+body of mitcad#5369: a square's header and records token by token, every
+region made each way read back from its binary body with its pointers in
+range, ellipses, a spline, a clockwise arc and clockwise round and
+elliptical holes read back with their areas and the spline's record end,
+a made region in the data storage section of R2013 and R2018 (the
+entity's groups, the section after the objects with its schemas, the
+record by the region's handle, the bytes in groups of 127, read back and
+written again), and a region read from an R2000 file written in R2018's
+data storage); `region/data_storage_tests.rs` (mitcad#5251: a made
+region with a hole written as R2013 and R2018 with the section's counts,
+schemas and data record and read back with its loops, a file's region
+kept through a DXF save in its own version and R2013 and through the
+saved form, written from its loops as R2010 and once moved);
+`region/stored_6171_tests.rs` (mitcad#6171: an unread region of an older
+file left out from R2013 on and one of a newer file before it, kept in
+the other versions, one without a body left out of all, the counts and
+words, the drawing's own version with a block, the `.dwg` writer's count;
+the strict reader's drawings of regions alone, with a spline and a
+rational spline, kept with `MITCAD_DXF_PROBE_DIR` as
+`6171/<version>/curves.dxf`, and beside it a file for each of its five
+bodies alone and one for a long spline (mitcad#6387), all named in
+`6171/manifest.tsv`; a spline's record line by line, and a body MitCad
+wrote with a line cut written anew while another writer's is kept);
+`region/strict_layout_6288_tests.rs` (mitcad#6288: the entity's flag and
+identifiers, the section's groups one by one up to its first record, a
+file laid out as the strict writer's read and kept, a region written
+with 290 0 repaired by a save).
 
 ## Edit Spline
 
@@ -1997,3 +2173,71 @@ report packages take the chunk files along (`refers_to_store`,
 
 Tests: `core/model-tests/files-designs/src/drafting_only_store_reported_5929_tests.rs`,
 `core/vcs/src/tests/drafting_4734.rs`.
+
+## Sketch Mode's Dimension
+
+The Model tab's Sketch Mode (mitcad#5926) runs the drafting commands with
+the Design sketch's tools; its Dimension is the command
+`sketch_dimension` (`command/sketch_dim_cmd.rs`): what is picked gives the
+kind (a line its length, a circle its diameter, an arc its radius, a
+second line clicked at the placement step the angle, *Points* a distance),
+then the label's place, then the value or expression. It adds a
+dimensional constraint through `constraint::add` as `DCON` does, but in
+the annotational form (`Form::Annotational`, `text_at` the place clicked),
+so that the renderer draws and plots it in every view of the model space.
+The view's marks (`constraint::marks::marks`) give each annotational
+constraint's label as a `LabelMark` (`labels`), where the app picks it and
+edits its value; the renderer, not the marks, draws it.
+
+Tests: `command/sketch_dim_cmd_tests.rs`,
+`core/model-tests/api/src/drafting_sketch_mode_5926_tests.rs`.
+
+## Quick Select's dialog choices and the dash before a command
+
+The app's Quick Select dialog (mitcad#5453) offers what the command line's
+Quick Select offers as options, step by step: `quick_select::types_present`,
+`properties` and `operators` as before, and `quick_select::choices::values`,
+the values a property can be chosen from (the drawing's layers, line types,
+the standard line weights, the standard colors with the other colors the
+entities looked at have, a block reference's blocks, a hatch's patterns, an
+image's files, a type's styles; none where the value is typed), each written
+as Quick Select reads it back. `Filter::append` adds what include or exclude
+finds to the selection (the dialog's Append to current selection). The
+command line's `Registry::find` passes a dash before a command's name over
+(`-qselect`, as the established programs type a command's command line form;
+an alias of its own with the dash comes first), so that the app can open a
+dialog for the name typed alone and run the steps for the name with the dash.
+
+Tests: `src/quick_select/choices_tests.rs`,
+`core/model-tests/api/src/drafting_dialogs_5453_tests.rs`.
+
+## Symbols
+
+`symbols.rs` (mitcad#6225) holds a symbol of the Symbol Library: a block as
+a `Clip` (its entities, the blocks it holds, layers, line types and styles)
+with an id, a version, a name, a group, search words, a size and, when it
+was made in a sketch, that sketch's own block (`SketchForm`, opaque JSON
+here), so that it goes into another sketch with its constraints.
+
+- `from_drafting` makes one of selected entities, `Drafting::place_symbol`
+  places it as a block reference and marks its block with where it came from
+  (`SymbolMark`: library, id, version). A block of the same mark is used
+  again; a newer version comes beside it under a free name, so that nothing
+  placed changes. `Drafting::update_symbol` puts the library's form into the
+  marked block.
+- A Paper Size symbol is an annotative block; a True Size one is drawn in
+  the drawing's unit, and on a sheet at the scale of the view beside it
+  (`SymbolPlaces`, given by the caller).
+- `symbols/search.rs` ranks a search: every word found, the best match
+  first, then the ones used last.
+- `symbols/standard.rs` reads the MitCad set from `symbols/standard/*.txt`,
+  15 kB of text with the connections of each symbol on a 2.5 mm grid; its
+  header describes the format. A symbol is added as a few lines there, its
+  name in `app/symbols/SymbolTexts.cpp`.
+- `library_text` and `read_library` are the library file's form, also of a
+  single symbol in My Library's folder.
+- `command/symbol_cmd.rs` is the command line's `symbol` (`SY`).
+
+Tests: `src/symbols/tests.rs` (the set read whole, on its grid and at its
+size), `src/command/symbol_cmd_tests.rs`,
+`core/model-tests/api/src/symbols_6225_tests.rs`.

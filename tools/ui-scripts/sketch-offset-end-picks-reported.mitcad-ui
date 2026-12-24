@@ -1,0 +1,129 @@
+# SPDX-License-Identifier: MIT
+# The reported case of GitHub mitcad/Mitcad#1896 on its own design
+# (mitcad#6428; its Sketch1): the ellipse c297 about the sketch's origin,
+# its major-axis end p298 free at (1.120, 52.260), and the construction line
+# c288 from p287 (0, 49), held on the computed end p140 of another ellipse's
+# derived offset, to p289 (0, 54) on a circle: its middle at (0, 51.5).
+#   1. Midpoint clicked: p298, then the line at its middle.
+#   2. Midpoint clicked: the line away from its middle, then p298.
+#   3. The two selected, then Midpoint.
+#   4. Symmetry clicked: the line's upper end, its lower end (where p140
+#      lies too), then p298: refused before, now on the line's own ends.
+#   5. Midpoint clicked on the same three, the lower end first.
+# Each puts p298 at (0, 51.5) and is undone. The view is zoomed to 20 px per
+# mm at a pixel ratio of 1: the line is 100 px long, p298 22 px beside it.
+# Run by tools/ui-sketch-offset-end-picks-test.sh when the private test
+# files have the design.
+expect-ever 'View area'
+wait-idle
+expect-ever '^Timeline Sketch1 at '
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F1 \(Sketch1\)' 30
+key F6
+wait-idle
+view-scale 0.05 0,51.5,0
+wait-idle
+capture-undo-depth before
+
+# 1. The ellipse's point, then the line at its middle.
+mark
+command sketch.constraint.midpoint
+wait-log '^Sketch tool Midpoint$' 10
+sketch-click 1.12 52.26
+sketch-click 0 51.5
+wait-log '^Added constraint midpoint k[0-9]+ on p298, c288$' 20
+wait-idle
+capture-model-number x '{"query": "sketch", "uid": "F1"}' entities.id=p298.at.0
+capture-model-number y '{"query": "sketch", "uid": "F1"}' entities.id=p298.at.1
+expect-near ${x} 0 0 0.001
+expect-near ${y} 51.5 0 0.001
+screenshot '${MITCAD_TEST_WORK}/sketch-offset-end-picks-reported.png'
+mark
+key Escape
+wait-log '^Sketch tool ended: Midpoint$' 10
+command edit.undo
+wait-idle
+expect-undo-depth ${before} 0
+
+# 2. The line, then the point.
+mark
+command sketch.constraint.midpoint
+wait-log '^Sketch tool Midpoint$' 10
+sketch-click 0 50.2
+sketch-click 1.12 52.26
+wait-log '^Added constraint midpoint k[0-9]+ on c288, p298$' 20
+wait-idle
+capture-model-number x '{"query": "sketch", "uid": "F1"}' entities.id=p298.at.0
+capture-model-number y '{"query": "sketch", "uid": "F1"}' entities.id=p298.at.1
+expect-near ${x} 0 0 0.001
+expect-near ${y} 51.5 0 0.001
+mark
+key Escape
+wait-log '^Sketch tool ended: Midpoint$' 10
+command edit.undo
+wait-idle
+expect-undo-depth ${before} 0
+
+# 3. Selected first.
+sketch-click 1.12 52.26
+expect-selection 1 0
+sketch-click 0 50.2 ctrl
+expect-selection 2 0
+mark
+command sketch.constraint.midpoint
+wait-log '^Added constraint midpoint k[0-9]+ on p298, c288$' 20
+wait-idle
+capture-model-number x '{"query": "sketch", "uid": "F1"}' entities.id=p298.at.0
+capture-model-number y '{"query": "sketch", "uid": "F1"}' entities.id=p298.at.1
+expect-near ${x} 0 0 0.001
+expect-near ${y} 51.5 0 0.001
+key Escape
+expect-selection 0 0
+command edit.undo
+wait-idle
+expect-undo-depth ${before} 0
+
+# 4. Symmetry of the line's ends about the ellipse's point.
+mark
+command sketch.constraint.symmetric
+wait-log '^Sketch tool Symmetry$' 10
+sketch-click 0 54
+sketch-click 0 49
+wait-log '^Symmetry takes p287, not the offset.s p140 at the same place$' 10
+sketch-click 1.12 52.26
+wait-log '^Added constraint symmetric k[0-9]+ on p289, p287, p298$' 20
+wait-idle
+capture-model-number x '{"query": "sketch", "uid": "F1"}' entities.id=p298.at.0
+capture-model-number y '{"query": "sketch", "uid": "F1"}' entities.id=p298.at.1
+expect-near ${x} 0 0 0.001
+expect-near ${y} 51.5 0 0.001
+mark
+key Escape
+wait-log '^Sketch tool ended: Symmetry$' 10
+command edit.undo
+wait-idle
+expect-undo-depth ${before} 0
+
+# 5. Midpoint on the same three points.
+mark
+command sketch.constraint.midpoint
+wait-log '^Sketch tool Midpoint$' 10
+sketch-click 0 49
+wait-log '^Midpoint takes p287, not the offset.s p140 at the same place$' 10
+sketch-click 0 54
+sketch-click 1.12 52.26
+wait-log '^Added constraint symmetric k[0-9]+ on p287, p289, p298$' 20
+wait-log '^Midpoint held a point at the middle of two points$' 10
+wait-idle
+capture-model-number x '{"query": "sketch", "uid": "F1"}' entities.id=p298.at.0
+capture-model-number y '{"query": "sketch", "uid": "F1"}' entities.id=p298.at.1
+expect-near ${x} 0 0 0.001
+expect-near ${y} 51.5 0 0.001
+mark
+key Escape
+wait-log '^Sketch tool ended: Midpoint$' 10
+command edit.undo
+wait-idle
+expect-undo-depth ${before} 0
+expect-never 'TestDriver: FAIL'

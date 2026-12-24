@@ -10,14 +10,17 @@ cmake_minimum_required(VERSION 3.24)
 # 100 (Extrude1 F2), a text in the bundled font, height 15, on its side
 # developed (Sketch2 F3), joined 5 out along the side's normals (Extrude2
 # F4), and ten saved Fillets of 0.25 (F5 ... F14) on the end faces of the
-# other letters. Opened by mitcad-cli run with each script, which previews
-# and commits the Fillet of one letter's end face, Tangent Chain on, Rolling
-# Ball corners, and saves the design (--save):
+# other letters. Opened once by mitcad-cli run, each letter's script in turn
+# (mitcad#6052; the design opened again for each letter took most of the
+# test's time), which previews and commits the Fillet of one letter's end
+# face, Tangent Chain on, Rolling Ball corners, on the design as reported
+# (the letter before taken back by undo):
 #   fillet_wrapped_text_reported_w.json    the w (glyph 8);
 #   fillet_wrapped_text_reported_t1.json   the first t (glyph 16);
 #   fillet_wrapped_text_reported_t2.json   the second t (glyph 19);
-# each saved design then opened again with
-# fillet_wrapped_text_reported_reopen.json.
+# then opened-design/fillet_wrapped_text_reported_together.json rounds the
+# three letters one after another and the design is saved (--save) and opened
+# again with fillet_wrapped_text_reported_reopen.json.
 #
 # MitCad Cloud report #1324 (mitcad#3680, mitcad#3885): its archive in
 # `cloud-1324/`. The same rod and text in Droid Sans, height 20, Extrude2
@@ -25,18 +28,18 @@ cmake_minimum_required(VERSION 3.24)
 # included):
 #   fillet_wrapped_text_reported_1324_t1.json   the first t (glyph 16);
 #   fillet_wrapped_text_reported_1324_t2.json   the second t (glyph 19);
-# each saved design opened again with
-# fillet_wrapped_text_reported_1324_reopen.json.
+# opened-design/fillet_wrapped_text_reported_1324_together.json both, the
+# saved design opened again with fillet_wrapped_text_reported_1324_reopen.json.
 #
 # Each rounding one closed valid body (a result the kernel finds invalid or
 # open is an error of the feature), the saved fillets still without a note;
-# each reopened design every feature recomputed, the new Fillet and the
+# each reopened design every feature recomputed, the new Fillets and the
 # saved ones without a note. A design whose archive is not there is left
 # out (said in the output); skipped when neither is there.
 #
 # The time goes into recomputing the designs: each run's open evaluates every
 # feature (about 10 s of a release build's work per open on the build
-# machine, the first Fillet the costliest), a letter's run adds its Fillet's
+# machine, the first Fillet the costliest), a letter adds its Fillet's
 # preview (1-2 s, the commit reuses it). The reopen scripts ask for no
 # Recompute All of their own: the open already evaluates every feature of
 # the loaded design, and the second recompute doubled each reopen
@@ -46,12 +49,12 @@ cmake_minimum_required(VERSION 3.24)
 # every Fillet: it doubled the test's time until it compared the contacts'
 # boxes first and asked each pair once (mitcad#4916).
 #
-# Where the time goes (mitcad#4916): each of the ten runs has the timing
+# Where the time goes (mitcad#4916): each of the four runs has the timing
 # traces of slow-steps.cmake and run's --timings, its standard error and
-# output in WORK/steps-<script>.log (the reopens' steps-<reopen>-<letter>.log),
+# output in WORK/steps-<run>.log,
 # and prints its wall-clock time, how long its features' evaluations took
 # together (their count, the slowest) and its features, fillet tries and
-# script steps of 1 s or more; at the end the ten runs' total and the
+# script steps of 1 s or more; at the end the runs' total and the
 # slowest run. Every run, the bundle checks' included, so names the run
 # and the feature that take the time, with no run of its own to measure it.
 # Each run's line and the end also say how long its fillets took in the
@@ -59,7 +62,7 @@ cmake_minimum_required(VERSION 3.24)
 # surfaces and in the results' joins, removal of pieces and check. In
 # bundle-dev-971 (on the build machine beside a build, with a branch that
 # converted the walked faces again after each face it refused) the
-# fillets' whole tries took 449 s of the ten runs: 195 s the kernel's
+# fillets' whole tries took 449 s of the ten runs there were then: 195 s the kernel's
 # roundings, 72 s the results, and the 182 s between them went into
 # putting the walked faces on their surfaces (the try "faces put on their
 # surfaces" times that step on its own now); the text's Extrude2 took
@@ -232,11 +235,21 @@ function(timed_run name)
   set_property(GLOBAL APPEND PROPERTY fillet_wrapped_results "${results_ms}")
 endfunction()
 
-# Rounds each letter of a design with its script and opens the saved
-# design again with the reopen script, each run timed (timed_run). With
-# MITCAD_FILLET_WRAPPED_BODIES naming a folder (a run to look into a
-# failure, mitcad#3885), the design's body is written there first; a
-# rounding that fails writes it into WORK.
+# The steps of the script file `path`, without the array's brackets.
+function(steps_of out path)
+  file(READ "${path}" text)
+  string(REGEX REPLACE "^[ \t\r\n]*\\[" "" text "${text}")
+  string(REGEX REPLACE "\\][ \t\r\n]*$" "" text "${text}")
+  set(${out} "${text}" PARENT_SCOPE)
+endfunction()
+
+# Rounds the letters of a design in one opening: each letter's script
+# (`prefix`<letter>.json) on the design as reported, the one before taken
+# back, then all of them one after another
+# (opened-design/`prefix`together.json); the saved design opened again with
+# the reopen script, both runs timed (timed_run). With MITCAD_FILLET_WRAPPED_BODIES naming a folder (a run to
+# look into a failure, mitcad#3885), the design's body is written there
+# first; a rounding that fails writes it into WORK.
 function(round_letters design prefix reopen)
   set(bodies "$ENV{MITCAD_FILLET_WRAPPED_BODIES}")
   if(NOT bodies STREQUAL "")
@@ -244,24 +257,29 @@ function(round_letters design prefix reopen)
     export_body(ok "${design}" "${bodies}/${prefix}body.brep")
     message(STATUS "the body before the roundings: ${bodies}/${prefix}body.brep (written: ${ok})")
   endif()
+  set(steps "")
   foreach(letter IN LISTS ARGN)
-    set(script "${prefix}${letter}")
-    set(saved "${WORK}/rounded-${script}.mitcad")
-    timed_run("${script}" "${SCRIPTS}/${script}.json" --open "${design}" --save "${saved}")
-    if(NOT run_status EQUAL 0)
-      set(body "${WORK}/${script}-body.brep")
-      export_body(ok "${design}" "${body}")
-      message(FATAL_ERROR "${script} failed (${run_status}); the body before the rounding: ${body} (written: ${ok})\n"
-                          "${run_output}${run_tail}\n(whole log: ${run_log})")
-    endif()
-    message(STATUS "ok   ${script}")
-    timed_run("${reopen}-${letter}" "${SCRIPTS}/${reopen}.json" --open "${saved}")
-    if(NOT run_status EQUAL 0)
-      message(FATAL_ERROR "${reopen} (${letter}) failed (${run_status}):\n${run_output}${run_tail}\n"
-                          "(whole log: ${run_log})")
-    endif()
-    message(STATUS "ok   ${reopen} (${letter})")
+    steps_of(letter_steps "${SCRIPTS}/${prefix}${letter}.json")
+    string(APPEND steps "${letter_steps},\n  {\"cmd\": \"undo\"},\n")
   endforeach()
+  steps_of(together "${SCRIPTS}/opened-design/${prefix}together.json")
+  string(APPEND steps "${together}")
+  set(script "${WORK}/${prefix}letters.json")
+  file(WRITE "${script}" "[${steps}]\n")
+  set(saved "${WORK}/rounded-${prefix}letters.mitcad")
+  timed_run("${prefix}letters" "${script}" --open "${design}" --save "${saved}")
+  if(NOT run_status EQUAL 0)
+    set(body "${WORK}/${prefix}body.brep")
+    export_body(ok "${design}" "${body}")
+    message(FATAL_ERROR "${script} failed (${run_status}); the body before the roundings: ${body} (written: ${ok})\n"
+                        "${run_output}${run_tail}\n(whole log: ${run_log})")
+  endif()
+  message(STATUS "ok   ${prefix}letters: ${ARGN}, each alone and together")
+  timed_run("${reopen}" "${SCRIPTS}/${reopen}.json" --open "${saved}")
+  if(NOT run_status EQUAL 0)
+    message(FATAL_ERROR "${reopen} failed (${run_status}):\n${run_output}${run_tail}\n(whole log: ${run_log})")
+  endif()
+  message(STATUS "ok   ${reopen}")
 endfunction()
 
 find_by_id(zip_995 "${reported}/github-995" "*.zip" "${archive_995}")

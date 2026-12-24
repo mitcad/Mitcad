@@ -119,6 +119,7 @@ mod tests {
                 spindle_rpm: 18000.0,
                 feed: 1500.0,
                 plunge_feed: 500.0,
+                ramp_feed: None,
             },
             one_pass,
         }

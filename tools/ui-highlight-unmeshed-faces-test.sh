@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/OcctViewer.cpp app/OcctViewer.hpp app/view/ViewTessellation.hpp
 # check-all sources: app/framework/DisplayMeshes.cpp app/MainWindow.cpp tools/cli
+# check-all sources: app/view/ViewEdges.cpp app/view/ViewEdges.hpp
 # check-all sources: tools/ui-scripts/highlight-unmeshed-faces.mitcad-ui tools/ui-scripts/highlight-unmeshed-faces.json
 # Highlights of faces the display job could not mesh (mitcad#4562; GitHub
 # mitcad/Mitcad#1592: the timeline's hover of a feature whose body had such
@@ -13,6 +14,7 @@
 # triangulation, as OCCT's mesher leaves a face it fails on:
 #   - the opening's display meshing says a body has faces that could not
 #     be meshed;
+#   - the side hovered in the view, nothing selected (mitcad#6083);
 #   - the timeline's hover of Extrude1 highlights its 3 faces, and its
 #     selection the whole body, the side left unfilled both times;
 #   - the body hidden (mitcad#4652), the timeline's hover of Extrude1 still
@@ -31,7 +33,7 @@ cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
 work=$(mktemp -d "$root/build/ui-highlight-unmeshed-faces.XXXXXX")
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
-export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=100
+export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/highlight-unmeshed-faces.mitcad-ui
 export MITCAD_TEST_DISPLAY_MESH_FAIL=cylinder MITCAD_MESH_TRACE=1
 export MITCAD_HANG_WATCHDOG_MS=15000
@@ -47,6 +49,7 @@ done
 kill -0 "$UI_RUNNER" 2> /dev/null && { ui_fail 'unmeshed faces driver timed out'; exit 1; }
 wait "$UI_RUNNER" || { cat "$UI_LOG" >&2; exit 1; }
 ui_expect_log 'faces that could not be meshed (not drawn)' 'the cylinder drawn without its side'
+ui_expect_log 'Idle hover: face F2:side' 'the side hovered in the view'
 ui_expect_log 'Timeline hover highlighted: F2 3' "the timeline's hover highlights the 3 faces"
 ui_expect_log 'View highlight faces without a mesh left unfilled: 1' 'the side left unfilled'
 ui_expect_log 'View body highlights: F2.b0' 'the selection highlights the body'

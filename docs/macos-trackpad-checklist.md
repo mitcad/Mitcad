@@ -21,7 +21,9 @@ off.
       orbit uses. Check that Option does not swap the horizontal and the
       vertical direction (if it does, the orbit goes sideways for a vertical
       scroll); horizontal scroll turns about the vertical axis.
-- [ ] Orbit with "Constrained orbit (Z stays up)" on: Z stays up.
+- [ ] Orbit with the Orbit style "Turntable (Z stays up)": Z stays up.
+      With "Trackball Classic", "Trackball" and "Rounded Arcball" the
+      orbit turns as their tooltips say.
 - [ ] The orbit follows the fingers smoothly, also slowly and on a long
       part seen along its length (no steps of whole pixels), and stops when
       the fingers lift: no coasting, also when Option is let go first (no
@@ -36,7 +38,7 @@ off.
       not change it.
 - [ ] Two-finger rotation rolls the view and the model turns with the fingers
       (clockwise fingers, clockwise model; flip `kRollDirection` if not). Not
-      with the constrained orbit.
+      with the Turntable orbit style.
 - [ ] Two-finger double tap fits the whole design.
 - [ ] A pinch starting on the canvas keeps zooming
       when the pointer crosses a floating card. A pinch starting on a card
@@ -129,7 +131,7 @@ mitcad#1571-#1573) sends application events; these need the real devices.
       including after restarting the app.
 - [ ] Shift + two-finger scroll orbits in both directions and stops when
       the fingers lift, also when Shift is released first. Repeat with
-      constrained orbit on.
+      the Turntable orbit style.
 - [ ] Option or Command + scroll zooms; plain scroll pans and pinch zooms.
       Mouse button shortcuts and Shift + click selection still work as in
       the default Trackpad scheme.

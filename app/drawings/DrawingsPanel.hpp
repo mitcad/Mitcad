@@ -49,14 +49,23 @@ namespace mitcad::drawings {
 // "Drawings card sheet 1: Frame | Title Block | Base View 1 [Dimension 3]
 // | Section View 2 (A-A) (hidden)", "Drawings card Drawing1/Sheet1 › Base
 // View 1 at x,y" for the rows in sight, "Drawings card eye click Base
-// View 1" and "Drawings card selected Base View 1" (or "the sheet").
+// View 1" and "Drawings card selected Base View 1" (or "the sheet"), and
+// "Drawings card tooltip: Base View 1" when a row's tooltip is asked for.
+//
+// A view's parametric sketches (mitcad#5811) are rows under it after its
+// annotations, by their names: a double-click (or the right-click menu's
+// Edit Sketch) opens one for editing on the sheet, its eye leaves it off
+// the sheet or draws it again; logged in the sheet's rows as "Base View 1
+// [Dimension 3] {Sketch1, Sketch2 (hidden)}" and "Drawings card edit
+// sketch Sketch1".
 class DrawingsPanel : public QWidget {
   Q_OBJECT
 
 public:
   struct Hooks {
-    // Opens a drawing ("D1") over the view.
-    std::function<void(const QString& drawing)> open;
+    // Opens a drawing ("D1") over the view; false when the one open stays
+    // (its title block is edited on, mitcad#6418).
+    std::function<bool(const QString& drawing)> open;
     // Shows a sheet (0-based) of the drawing open.
     std::function<void(int sheet)> showSheet;
     // Create Drawing (the command file.create_drawing's run).
@@ -81,6 +90,11 @@ public:
     // the sheet tab's menu and Add Sheet, for the sheet (0-based) of the
     // drawing, open or not.
     std::function<void(const QString& drawing, int sheet, const QPoint& at)> sheetMenu;
+    // A view's parametric sketch (mitcad#5811): its row double-clicked or
+    // its menu's Edit Sketch, to edit it on the sheet; its eye, drawn on
+    // the sheet or not (one undo step).
+    std::function<void(const QString& drawing, int sheet, int view, int sketch)> editSketch;
+    std::function<void(const QString& drawing, int view, int sketch, bool hidden)> hideSketch;
   };
 
   explicit DrawingsPanel(Hooks hooks, QWidget* parent = nullptr);
@@ -108,7 +122,7 @@ protected:
   bool eventFilter(QObject* watched, QEvent* event) override;
 
 private:
-  enum class Kind { Drawing, Sheet, Frame, TitleBlock, View, Annotation };
+  enum class Kind { Drawing, Sheet, Frame, TitleBlock, View, Annotation, Sketch };
 
   // A row's drawing, its sheet (-1: the drawing's own row), its kind, and
   // the view's or the annotation's id (0 for other rows).
@@ -117,6 +131,8 @@ private:
   static Kind kindOf(const QTreeWidgetItem* item);
   static int viewOf(const QTreeWidgetItem* item);
   static int annotationOf(const QTreeWidgetItem* item);
+  // A sketch's row's sketch id (mitcad#5811; 0 for other rows).
+  static int sketchOf(const QTreeWidgetItem* item);
   // A row's key for its folding kept across the rebuilds ("D1/0/v2").
   static QString keyOf(const QTreeWidgetItem* item);
   // The sheet's rows under its row (mitcad#2620); the open sheet's logged.
@@ -129,6 +145,8 @@ private:
   void contextMenu(const QPoint& at);
   // A view's or an annotation's eye clicked: hidden, or shown again.
   void eyeClicked(QTreeWidgetItem* item);
+  // A sketch's row: Edit Sketch (mitcad#5811).
+  void editSketch(QTreeWidgetItem* item);
   QRect eyeRect(QTreeWidgetItem* item) const;
   void logSelected(const QTreeWidgetItem* item);
 

@@ -2,34 +2,37 @@
 
 [Behavior index](README.md) · [UI standard](../ui-conventions.md)
 
-### A field's preference link
+### A card's settings button
 
-A command panel field or a Sketch Palette option whose value, or
-starting value, a saved preference gives (mitcad#3246, GitHub
-mitcad/Mitcad#857; `PreferenceLinkButton`, app/COMMANDS.md "A field's
-preference link") has a settings button after it:
+A command card whose command has settings in Preferences (the saved
+preference a field's value or starting value comes from, mitcad#3246,
+GitHub mitcad/Mitcad#857) has one settings button in its title row
+(mitcad#5827; `PreferenceLinkButton`, app/COMMANDS.md "A card's settings
+button"), for a new feature and an edit alike, and none after its fields.
+The Sketch Palette and the 3D Sketch Palette have one too (mitcad#5804;
+`PreferencePageButton`):
 
-- **Look:** the `settings` icon at a row's size (16), a flat button (the
-  cards' flat small button in Floating, `setFlatCardButton`), 4 px after
-  the field on its line, vertically centred; never a text. A value
-  field's minimum width counts it, so that the value stays whole beside
-  it. Only a field a preference drives has one: an edit, which keeps its
-  own values, and every other field none.
+- **Place:** between Edit Parameters and Help, which stays last; in the
+  palettes, which have no Help, at the title row's right end.
+- **Look:** the `settings` icon, a flat icon-only button as the title
+  row's other buttons; never a text.
 - **Words:** its tooltip's first line, which is also its accessible name,
   names the setting by the window, its page and the setting's own label
-  as Preferences shows them (*Starting value: Preferences › General ›
-  Extrude starts with*; *Settings* on macOS); *Starting value:* for a
-  setting that gives the value a new feature or sketch starts with,
-  *Current and starting value:* for one that also acts on what is open.
-  The second line, also its accessible description, says when it applies
-  in a sentence (*A new extrusion starts with it; an edit keeps its own.*).
-- **Keys:** a Tab stop after its field (in a panel, in the panel's own Tab
-  order); Space, Return and Enter press it, never the panel's OK.
+  as Preferences shows them (*Settings: Preferences › General › Extrude
+  starts with*; the window is *Settings* on macOS). The second line, also
+  in its accessible description, says what the setting does in a sentence
+  that fits an edit too (*The operation a new extrusion starts with; the
+  open card keeps its own choices.*). The palettes' says the page: *Opens
+  Preferences › Sketch*.
+- **Keys:** the last Tab stop of the card, after its fields (mitcad#6317);
+  Space, Return and Enter press it, never the card's OK. In the palettes
+  Tab reaches it and Space presses it. A click leaves the keyboard where
+  it was.
 - **What it does:** opens Preferences (Settings on macOS, raised where it
   is open on another page) on the setting's page and sub-tab, the setting
   in view, painted as a search match with its label and given the
-  keyboard. The open command or sketch and its typed values stay as they
-  are.
+  keyboard; from the palettes, the whole Sketch page. The open command or
+  sketch and its typed values stay as they are.
 
 ### A field's action button
 
@@ -57,9 +60,10 @@ mitcad/Mitcad#1648), in the Docked and the Floating layout and on every
 platform alike:
 
 - **Place:** the last button of the title row, at its right end, after
-  the panel's other title row buttons (Edit Parameters, mitcad#564); the
-  title keeps the rest of the row. It is in the title row also where the
-  pick prompt shows under the title (`CommandDef::pickPromptAbove`).
+  the panel's other title row buttons (Edit Parameters, mitcad#564, then
+  the settings button above); the title keeps the rest of the row. It is
+  in the title row also where the pick prompt shows under the title
+  (`CommandDef::pickPromptAbove`).
 - **Look:** a flat icon-only tool button (`commandHeader_help`) with the
   `help-mark` icon (a question mark in a circle, the icon of the parameter
   form's help), nothing painted until hovered, as the title row's other

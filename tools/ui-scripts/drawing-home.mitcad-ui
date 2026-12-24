@@ -1,0 +1,88 @@
+# SPDX-License-Identifier: MIT
+# Home while a drawing is open (mitcad#6381, GitHub mitcad/Mitcad#1890)
+# through the real UI, on drawing-home.json: a box with Drawing1 (D1) and
+# the cut sheet CutSheet1 (D2). A drawing's tab is alone in the ribbon,
+# without START, and Home did nothing.
+#   1. Drawing1 opened: the DRAWING tab alone, as before. Home: the
+#      drawing closes, the Start page shows. The design's tab leads back to
+#      the 3D view with the model's tabs.
+#   2. The same with the cut sheet, whose tab is CUT SHEET.
+#   3. Home without a drawing: the page, no drawing closed.
+# Run by tools/ui-drawing-home-test.sh (Linux) and
+# tools/ui-windows-drawing-home-test.ps1 (Windows), Floating and Docked.
+expect-ever '^View home at ' 30
+expect-ever '^Ribbon tab START at ' 30
+expect-ever '^Document tab shown at ' 30
+window-resize 1280 800
+wait-idle
+
+# 1. Home from the drawing.
+mark
+dblclick-logged '^Browser Root/Drawings/Drawing1 at '
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 1$'
+wait-log '^Ribbon tabs: DRAWING [(]shown DRAWING[)]$'
+wait-idle
+expect-widget-property drawingWorkspace visible true
+mark
+click-logged '^Ribbon tab START at '
+wait-log '^Title row: Home$'
+wait-log '^Start page: the drawing closed$'
+wait-log '^Drawing closed$'
+wait-log '^Start page shown$'
+wait-idle
+expect-widget-property startPage visible true
+expect-widget-property drawingWorkspace visible false
+mark
+click-logged '^Document tab shown at '
+wait-log '^Start page left by the design.s tab$'
+wait-log '^Start page left for SOLID$'
+wait-log '^Start page hidden$'
+wait-log '^Toolbar panel after the Start page: shown at '
+wait-idle
+expect-widget-property startPage visible false
+expect-widget-property drawingWorkspace visible false
+expect-widget-property viewHome visible true
+expect-widget-property ribbonWorkspace visible true
+
+# 2. Home from the cut sheet.
+mark
+dblclick-logged '^Browser Root/Drawings/CutSheet1 at '
+wait-log '^Drawing opened: D2 CutSheet1, '
+wait-log '^Ribbon tabs: CUT SHEET [(]shown CUT SHEET[)]$'
+wait-idle
+expect-widget-property drawingWorkspace visible true
+mark
+click-logged '^Ribbon tab START at '
+wait-log '^Title row: Home$'
+wait-log '^Start page: the drawing closed$'
+wait-log '^Drawing closed$'
+wait-log '^Start page shown$'
+wait-idle
+expect-widget-property startPage visible true
+expect-widget-property drawingWorkspace visible false
+mark
+click-logged '^Document tab shown at '
+wait-log '^Start page left by the design.s tab$'
+wait-log '^Start page left for SOLID$'
+wait-log '^Start page hidden$'
+wait-log '^Toolbar panel after the Start page: shown at '
+wait-idle
+expect-widget-property startPage visible false
+expect-widget-property drawingWorkspace visible false
+expect-widget-property viewHome visible true
+
+# 3. Home without a drawing.
+mark
+click-logged '^Ribbon tab START at '
+wait-log '^Title row: Home$'
+wait-log '^Start page shown$'
+wait-idle
+expect-no-log '^(Start page: the drawing closed|Drawing closed)$'
+expect-widget-property startPage visible true
+mark
+click-logged '^Document tab shown at '
+wait-log '^Start page hidden$'
+wait-log '^Toolbar panel after the Start page: shown at '
+wait-idle
+expect-widget-property startPage visible false
+expect-never 'TestDriver: FAIL'

@@ -6,8 +6,8 @@
 // the direction of gravity as the model gives it, a Flex item let hang as
 // the model answers (its chain, its nodes and pins), the commands both
 // take, what the Let It Hang panel wants, where a left press goes while an
-// item hangs, the one step in flight and the time a step simulates. Qt
-// Core only, no view:
+// item hangs, the one step in flight, the time a step simulates and where
+// the item is shown between two steps. Qt Core only, no view:
 // the controller (GravityController.hpp) draws and drives it, the unit
 // tests (app/tests/gravity_logic.cpp) check it.
 
@@ -131,6 +131,9 @@ QJsonObject hangStepCommand(double seconds, const std::optional<std::pair<Vec3, 
 QJsonObject hangPinsCommand(const QStringList& pins);
 QJsonObject hangLengthCommand(double length);
 QJsonObject hangDampingCommand(double damping);
+// The item back along its route and let hang again from there, its pins,
+// length and damping kept (the panel's Drop Again, mitcad#1952).
+QJsonObject hangRestartCommand();
 QJsonObject hangLockCommand();
 QJsonObject hangCancelCommand();
 
@@ -191,7 +194,9 @@ private:
 };
 
 // One step in flight at a time, never more queued: a tick while a step is
-// computed only notes that another is wanted.
+// computed only notes that another is wanted, which then starts as soon as
+// the answer is in (not at the next tick: a step a little longer than a tick
+// would halve the steps' rate).
 class StepGate {
 public:
   // True when a step may start now; it is then in flight until end().
@@ -209,6 +214,61 @@ private:
   bool m_missed = false;
   int m_started = 0;
   int m_skipped = 0;
+};
+
+// Where the hanging item is shown while it moves (mitcad#1952). The steps'
+// answers come unevenly (a step takes as long as it takes) and each
+// simulates another number of whole substeps, so that an item drawn where
+// the last answer has it stutters. This plays the answers back: each has
+// its place on the simulation's clock, the clock of what is shown runs
+// evenly behind the newest one by about a step, and the item is shown
+// between the two answers either side of it. Where the model cannot keep up
+// with real time the clock runs as much slower, evenly too.
+class HangPlayback {
+public:
+  // Shows the item where it is now, at once (let hang, put back on its
+  // route, at rest); its speed starts again.
+  void reset(const Hanging& now);
+  // The model's answer: the item `time` simulated seconds after the one
+  // before. An answer of another number of points (another length) is shown
+  // at once; one that simulated nothing takes the newest one's place.
+  void push(const Hanging& next);
+  // `seconds` of real time have passed.
+  void advance(double seconds);
+  // The item as it is shown now (empty before reset).
+  const std::vector<Hanging::Frame>& frames() const { return m_shown; }
+  // How far what is shown is behind the newest answer, simulated seconds.
+  double behind() const;
+
+private:
+  struct Known {
+    double at = 0.0; // on the simulation's clock
+    std::vector<Hanging::Frame> frames;
+  };
+  void show();
+  // The newest last; the first is the one before what is shown.
+  std::vector<Known> m_known;
+  std::vector<Hanging::Frame> m_shown;
+  double m_at = 0.0; // the clock of what is shown
+  // The usual simulated and real time of a step (running averages), and
+  // the real time since the last answer.
+  double m_simulated = 0.0;
+  double m_real = 0.0;
+  double m_since = 0.0;
+};
+
+// The frames drawn while it moves, for the log line of its rest: "97
+// frame(s) drawn, at most 21 ms apart".
+class FramePace {
+public:
+  // A frame is drawn, `milliseconds` after the one before.
+  void add(double milliseconds);
+  QString text() const;
+  int count() const { return m_count; }
+
+private:
+  int m_count = 0;
+  double m_most = 0.0;
 };
 
 // --- The model's commands of the direction (reference/assemblies.md, "Gravity")

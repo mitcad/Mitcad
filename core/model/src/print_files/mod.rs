@@ -60,6 +60,8 @@ pub use bambu::version as bambu_version;
 mod cura;
 // Geometry-only and print-project delivery (mitcad#2008).
 mod delivery;
+// A body's Infill Zones as modifier volumes (mitcad#6068).
+pub(crate) mod infill_zones;
 pub use delivery::{
     CURA_NOTE, Capabilities, Common, Delivery, MIXED_NONE_MESSAGE, Readiness, Status, capabilities,
     check_job, choose, chooses, common, delivery_of, prefill, readiness,
@@ -788,6 +790,9 @@ pub(crate) struct Shared<'a> {
     /// The printer's extruders as the slicer's own preset of it has them
     /// (mitcad#2207), when the document found it.
     pub extruders: Option<usize>,
+    /// The values of [`PRESET_PRINTER_KEYS`] in the slicer's own preset of
+    /// the printer (mitcad#5785), those the document found.
+    pub preset_values: BTreeMap<String, Value>,
     /// Whether the export writes filament changes at print heights that
     /// change to filaments of their own slots (mitcad#1596: the Bambu
     /// family's manual changes).
@@ -900,6 +905,7 @@ impl<'a> Shared<'a> {
             overrides,
             purge,
             extruders: None,
+            preset_values: BTreeMap::new(),
             layer_changes: !extra.is_empty(),
             paint_slots,
         }
@@ -1044,18 +1050,43 @@ pub fn export_plates(
         purge,
         plates,
         &ChangeExport::default(),
-        None,
+        &SlicerPrinter::default(),
     )
 }
+
+/// What an export takes from the receiving slicer's own preset of the
+/// design's printer, when the document finds that preset among the
+/// installed slicers' (`installed::printer_extruders`,
+/// `installed::printer_preset_values`): its extruders (mitcad#2207) and
+/// its values of [`PRESET_PRINTER_KEYS`] (mitcad#5785).
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct SlicerPrinter {
+    pub extruders: Option<usize>,
+    pub values: BTreeMap<String, Value>,
+}
+
+/// Printer keys a Bambu Studio project takes from the slicer's own preset
+/// of the printer when the design's printer does not keep them
+/// (mitcad#5785). The file's keys are laid over the slicer's built-in
+/// defaults; a key the project leaves out is the printer preset's only
+/// where the loader fills it from the installed preset, which the
+/// slicer's command line did not do for the reported project:
+/// `nozzle_type` was the default, undefined, a nozzle of hardness 0, below
+/// the filaments' `required_nozzle_HRC`, and every plate reported that its
+/// filament is harder than the nozzle. A printer imported from a preset
+/// that did not have the key (an older one) keeps none.
+pub const PRESET_PRINTER_KEYS: &[&str] = &["nozzle_type"];
 
 /// [`export_plates`] with the filament changes and pauses at print heights
 /// of its plates (mitcad#1596, `layer_events.rs`): the Bambu family gets a
 /// filament slot for each filament changed to that no part prints with,
 /// and its prime tower off when every plate's parts print with one
-/// filament (`bambu.rs`, `manual_changes_only`). `extruders`: the
-/// printer's extruders as the slicer's own preset of it has them
-/// (mitcad#2207), which the Bambu family's purge table and multiplier
-/// follow when the design's printer lists fewer nozzles.
+/// filament (`bambu.rs`, `manual_changes_only`). `printer`: what the
+/// slicer's own preset of the printer has ([`SlicerPrinter`]): its
+/// extruders (mitcad#2207), which the Bambu family's purge table and
+/// multiplier follow when the design's printer lists fewer nozzles, and
+/// the values of [`PRESET_PRINTER_KEYS`] a Bambu Studio project gets when
+/// the design's printer has none (mitcad#5785).
 #[allow(clippy::too_many_arguments)]
 pub fn export_print(
     dialect: Dialect,
@@ -1065,7 +1096,7 @@ pub fn export_print(
     purge: &[PurgeOverride],
     plates: &[ExportPlate<'_>],
     changes: &ChangeExport,
-    extruders: Option<usize>,
+    printer: &SlicerPrinter,
 ) -> ExportOutput {
     let extra: Vec<&EffectivePrint> = match dialect {
         Dialect::BambuStudio | Dialect::OrcaSlicer | Dialect::QidiStudio => {
@@ -1102,7 +1133,8 @@ pub fn export_print(
         return out;
     }
     let mut shared = Shared::new(dialect, parts, purge, &extra);
-    shared.extruders = extruders;
+    shared.extruders = printer.extruders;
+    shared.preset_values.clone_from(&printer.values);
     let mut out = match dialect {
         Dialect::BambuStudio | Dialect::OrcaSlicer | Dialect::QidiStudio => {
             bambu::export(&shared, model_name, objects, plates)

@@ -201,4 +201,26 @@ void loadPartingFaces(const QJsonObject& feature, const Selection& faces, Comman
   state.setItems(kPartingFaces, draftTypeOf(feature) == kPartingLine ? faces : Selection{});
 }
 
+const QString kMovePartingLine = QStringLiteral("move_parting_line");
+
+InputDef movePartingLineInput() {
+  return checkInput(kMovePartingLine, QObject::tr("Move Parting Line"), false)
+      .withTooltip(QObject::tr("Keep the faces' size at their far ends and lean them out towards the plane"))
+      .withVisible(movePartingLineShown);
+}
+
+bool movePartingLineShown(const CommandState& state) {
+  return draftAboutPlane(state) && state.items(QStringLiteral("fixed_edges")).isEmpty();
+}
+
+void writeMovePartingLine(const CommandState& state, QJsonObject& def) {
+  if (movePartingLineShown(state) && state.checked(kMovePartingLine)) {
+    def.insert(kMovePartingLine, true);
+  }
+}
+
+void loadMovePartingLine(const QJsonObject& feature, CommandState& state) {
+  state.setChecked(kMovePartingLine, feature.value(kMovePartingLine).toBool());
+}
+
 } // namespace mitcad::cmd

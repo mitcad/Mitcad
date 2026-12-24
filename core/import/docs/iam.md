@@ -69,6 +69,12 @@ bodies must bring them (a part without geometry is one whose file holds
 none; the import says why, with what a converted assembly's translation
 report says of it, mitcad#1913); files that are not in the corpus
 (library parts, files of other projects) are reported, not failed.
+The assemblies that take 20 to 70 s each in a bundle check have a test of
+their own, `iam.corpus_assembly.<id>`, by content id (every copy of the
+file in the corpus; the list is `iam_own_assemblies` in
+[tools/cli/CMakeLists.txt](../../../tools/cli/CMakeLists.txt)), and
+`iam.corpus` checks all the others (mitcad#6060); an assembly whose file
+changes gets another id and is back in `iam.corpus`.
 
 Results (dev build, 2026-10-09) on a private project tree of 166
 assemblies: see [core/ipt/README.md](../../ipt/README.md#results-on-the-assemblies).

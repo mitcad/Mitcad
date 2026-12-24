@@ -428,6 +428,10 @@ pub struct EditInput {
     /// `lines.corners`; with `set` or on the frame's own component.
     #[serde(default)]
     pub corners: Option<crate::conditions::Corners>,
+    /// A connector's fasteners (mitcad#6316, `connect.rs`, `refasten`): put
+    /// into it anew where it stands, or taken off; on its own.
+    #[serde(default)]
+    pub fasteners: Option<bool>,
 }
 
 /// A panel's edge banding as `build_edit` takes it (mitcad#2604, step 5):
@@ -742,6 +746,64 @@ pub fn side_offset<K: Kernel>(doc: &Document<K>, component: ComponentUid) -> Opt
     // Rounded to the nanometre, and never -0.
     let offset = (offset * 1e6).round() / 1e6;
     Some(if offset.abs() < 1e-9 { 0.0 } else { offset })
+}
+
+/// Where a profile's axis meets its end A and its end B, as `at.from` means
+/// them (mitcad#6293), in the profile's coordinates: end A across from the
+/// origin of the frame `side` a part stands on, end B the profile's length
+/// from there `along` the side ([`slide_of`]); no end B for a part without
+/// a length.
+pub(crate) fn from_ends_of(info: &PartInfo, side: &Transform, along: V3) -> (V3, Option<V3>) {
+    let axis = info
+        .mount("end_a")
+        .map_or(side.translation, |end| end.translation);
+    let start = add(axis, scale(along, dot(sub(side.translation, axis), along)));
+    let end = info.length.map(|(_, l)| add(start, scale(along, l)));
+    (start, end)
+}
+
+/// The ends of what a part on a side or a rail is placed on, the end A and
+/// end B its record's `from` names (mitcad#6293: `build_parts`'
+/// `from_ends`, which the BUILD Placement panel marks in the view), in the
+/// design's coordinates; none for a part placed otherwise.
+pub fn side_from_ends<K: Kernel>(
+    doc: &Document<K>,
+    component: ComponentUid,
+) -> Option<(V3, Option<V3>)> {
+    let info = doc.part_info(component)?;
+    info.record.from?;
+    let joint = doc.feature(info.record.joint?)?;
+    let FeatureDef::Joint(j) = &joint.def else {
+        return None;
+    };
+    let motion = match j.kind {
+        JointKind::Slider => j.slide_axis.motion(),
+        JointKind::Cylindrical => Motion::Tz,
+        _ => return None,
+    };
+    let GeomRef::Mount { name, .. } = &j.b.geometry else {
+        return None;
+    };
+    let on = &j.b.occurrence.0;
+    let target =
+        mitcad_model::internal::joints::path_component(doc.assembly(), joint.component, on).ok()?;
+    let target = doc.part_info(target)?;
+    let side = target.mount(name)?;
+    let [_, x, y, z] = parts(side);
+    let along = match motion {
+        Motion::Tx => x,
+        Motion::Ty => y,
+        _ => z,
+    };
+    let (a, b) = from_ends_of(&target, side, along);
+    let mut path = doc
+        .assembly()
+        .paths_to(joint.component)
+        .into_iter()
+        .next()?;
+    path.extend(on.iter().copied());
+    let world = doc.path_transform(&path);
+    Some((world.apply_point(a), b.map(|b| world.apply_point(b))))
 }
 
 /// The shift of a frame `turned` on a plane or a face (its frame override
@@ -1228,10 +1290,15 @@ impl<K: Kernel> PlaceBuild<K> for Document<K> {
                         .library_sources
                         .find(&read.library, &read.component, &read.rev)
                     {
-                        Some(id) => (
-                            state.library_sources.get(id).cloned().expect("found"),
-                            false,
-                        ),
+                        Some(id) => {
+                            let mut kept = state.library_sources.get(id).cloned().expect("found");
+                            // Saved without its rows' standards and
+                            // articles (mitcad#6281, mitcad#6298): the part
+                            // placed now is named by them, and `make_part`
+                            // keeps them.
+                            kept.take_rows(&read);
+                            (kept, false)
+                        }
                         None => (
                             LibrarySourceDef::from_library(state.library_sources.next_id(), &read)
                                 .map_err(refuse)?,
@@ -1246,7 +1313,21 @@ impl<K: Kernel> PlaceBuild<K> for Document<K> {
                 def.label()
             )));
         };
-        let meta = BuildMeta::read_row(build, part.config.as_deref())
+        // Its block of the row its options' values choose (mitcad#6280);
+        // values that cannot be read are refused where they are planned.
+        let row = if part.parameters.is_empty() {
+            part.config.clone()
+        } else {
+            match crate::parts::source_option_values(self, &def, &part.parameters) {
+                Ok(chosen) => mitcad_model::internal::build::part_row(
+                    &def,
+                    part.config.as_deref(),
+                    &chosen.values.into_iter().collect(),
+                ),
+                Err(_) => part.config.clone(),
+            }
+        };
+        let meta = BuildMeta::read_row(build, row.as_deref())
             .map_err(|e| refuse(format!("{}: {e}", def.label())))?;
         let design = def
             .design
@@ -1260,12 +1341,16 @@ impl<K: Kernel> PlaceBuild<K> for Document<K> {
                 def.label()
             )));
         }
-        Ok(SourceUse {
+        let mut source = SourceUse {
             def,
             new,
             meta,
             config: part.config.clone(),
-        })
+        };
+        // The row its option values choose, as if it was named
+        // (mitcad#6281).
+        crate::parts::take_chosen_row(self, &mut source, &part.parameters)?;
+        Ok(source)
     }
 
     fn build_place(&mut self, input: &PlaceInput) -> Result<Placed, ModelError> {
@@ -1517,7 +1602,13 @@ impl<K: Kernel> PlaceCrateOps<K> for Document<K> {
         input: &PlaceInput,
         measured: Option<f64>,
     ) -> Result<Plan, ModelError> {
-        let source = self.source_use(&input.part)?;
+        // The command's own values with the part's (they win), so that both
+        // choose the row (mitcad#6281). A sketch's section takes none.
+        let mut part = input.part.clone();
+        if part.section.is_none() {
+            part.parameters.extend(input.parameters.clone());
+        }
+        let source = self.source_use(&part)?;
         let label = source.def.label();
         match source.meta.role {
             BuildRole::Panel => {
@@ -2161,7 +2252,7 @@ impl<K: Kernel> PlaceCrateOps<K> for Document<K> {
             base.spacing = None;
             base.part = PartInput {
                 source: Some(source_id),
-                config: base.part.config.clone(),
+                config: source.config.clone(),
                 ..PartInput::default()
             };
             serde_json::to_value(&base).unwrap_or_default()
@@ -2174,7 +2265,7 @@ impl<K: Kernel> PlaceCrateOps<K> for Document<K> {
                 standard: &source.def.standard,
                 name: &label,
                 fallback: "{name} {config}",
-                rows: None,
+                rows: Some(&source.def.rows),
                 chosen: "",
             },
             &shown,
@@ -3818,8 +3909,8 @@ pub(crate) fn make_part(
     active: ComponentUid,
 ) -> Result<Placed, ModelError> {
     let source_id = plan.source.def.id;
-    if plan.source.new && state.library_sources.get(source_id).is_none() {
-        state.library_sources.0.push(plan.source.def.clone());
+    if plan.source.new || state.library_sources.get(source_id).is_some() {
+        state.library_sources.keep(&plan.source.def);
     }
     let wanted = plan.name.clone().unwrap_or_else(|| {
         if plan.designation.is_empty() {
@@ -4108,7 +4199,8 @@ pub trait EditBuild<K: Kernel> {
     /// [`EditBuild::build_edit`] with the warnings it gives, in words
     /// (mitcad#5983): the joints of a frame along sketch lines that its
     /// `corners` treats anew and cannot make as asked, as the placing
-    /// with those corners says them; none for any other edit.
+    /// with those corners says them; those of a connector's `fasteners` put
+    /// in, as connecting it says them; none for any other edit.
     fn build_edit_warned(
         &mut self,
         input: &EditInput,
@@ -4125,6 +4217,10 @@ impl<K: Kernel> EditBuild<K> for Document<K> {
         input: &EditInput,
     ) -> Result<(Vec<String>, Vec<String>), ModelError> {
         let component = self.component_by_ref(&input.component)?;
+        // A connector's fasteners put in or taken off (mitcad#6316).
+        if let Some(on) = input.fasteners {
+            return crate::connect::refasten(self, component, input, on);
+        }
         // A frame along sketch lines edited as one (mitcad#5579): `set`, or
         // its own component; its joints' warnings (mitcad#5983).
         if let Some(edited) =
@@ -4149,6 +4245,15 @@ impl<K: Kernel> EditBuild<K> for Document<K> {
             let label = self.undo_label().unwrap_or("Edit").to_owned();
             crate::conditions::ConditionsCrateOps::refresh_joints(self, component, false)?;
             self.merge_undo(depth, &label);
+        }
+        // A connector's fastener of another size keeps clear of the others
+        // (mitcad#6316), in the same undo step.
+        if (input.config.is_some() || !input.parameters.is_empty())
+            && self
+                .part_info(component)
+                .is_some_and(|i| i.record.role == BuildRole::Fastener)
+        {
+            crate::clearance::clear_placed(self, &[component], depth)?;
         }
         Ok((changed, Vec::new()))
     }
@@ -4240,7 +4345,7 @@ impl<K: Kernel> EditOnceOps<K> for Document<K> {
         }
         // A spacing set is edited as one (mitcad#478).
         if let Some(spacing) = &input.spacing {
-            return self.edit_set(component, spacing, input.config.as_ref());
+            return self.edit_set(component, spacing, input.config.as_ref(), &input.parameters);
         }
         // A member along an edge: its edge, face, offsets, lie and row
         // (mitcad#1814).
@@ -4342,6 +4447,10 @@ impl<K: Kernel> EditOnceOps<K> for Document<K> {
                 source.label()
             )));
         }
+        // The row its option values choose, as if it was named, and the
+        // values that go with the row it leaves (mitcad#6281).
+        let chosen =
+            crate::parts::edited_row(self, &info, input.config.as_deref(), &input.parameters)?;
         // The part's own end machining.
         let machining = match &input.machining {
             Some(list) => {
@@ -4769,13 +4878,15 @@ impl<K: Kernel> EditOnceOps<K> for Document<K> {
                 })?;
                 changed.push("ends".to_owned());
             }
-            if let Some(config) = &input.config {
-                let config = config.clone();
+            if let Some(row) = &chosen.row {
                 // Its material follows the row (mitcad#1817: a pine row is
-                // pine).
-                let before = state.library_material_of(part);
-                edit_part(state, part, |def| def.config = Some(config))?;
-                state.follow_library_material(part, before.as_deref());
+                // pine) and its options (mitcad#6280) as with every edit.
+                edit_part(state, part, |def| {
+                    def.config = Some(row.clone());
+                    def.parameters.retain(|name, _| !chosen.gone.contains(name));
+                })?;
+            }
+            if input.config.is_some() {
                 changed.push("config".to_owned());
             }
             if !input.parameters.is_empty() {

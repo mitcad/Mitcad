@@ -1,0 +1,15 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT. The Simulate workspace's Find Bolts' UI test (mitcad#3355, tools/ui-simulate-bolts-test.sh, which writes the folder of the test's fastener library, made by the generator, in place of @LIBRARY@): two plates 30 x 30 x 8 (Box1 F1 from z = -8 to 0, Box2 F2 from z = -16 to -8) with a 5.5 mm clearance hole (Cylinder1 F3, cut from the plates only), an ISO 4762 M5x20 of the library inserted through them in its own coordinates (its head on the upper plate), and a material with the elastic values a static study needs."},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": {"origin": [0, 0, -8], "normal": [0, 0, 1], "x_axis": [1, 0, 0]},
+    "corner": [-15, -15], "length": 30, "width": 30, "height": 8, "operation": "new_body"}},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": {"origin": [0, 0, -16], "normal": [0, 0, 1], "x_axis": [1, 0, 0]},
+    "corner": [-15, -15], "length": 30, "width": 30, "height": 8, "operation": "new_body"}},
+  {"cmd": "add_feature", "def": {"type": "cylinder",
+    "plane": {"origin": [0, 0, 1], "normal": [0, 0, 1], "x_axis": [1, 0, 0]},
+    "center": [0, 0], "diameter": 5.5, "height": -22, "operation": "cut", "participants": ["F1.b0", "F2.b0"]}},
+  {"cmd": "insert_component", "library": {"id": "mitcad-parts", "url": "@LIBRARY@", "rev": "v1.0.0",
+    "component": "iso4762", "config": "M5x20"}},
+  {"cmd": "create_material", "id": "shop_steel", "name": "Shop steel", "density": 7.85, "class": "metal",
+    "properties": {"youngs_modulus": 210000, "poissons_ratio": 0.3, "yield_strength": 235}},
+  {"expect": {"bodies": 3}}
+]

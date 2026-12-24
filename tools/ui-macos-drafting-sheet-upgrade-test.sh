@@ -41,7 +41,7 @@ if not first.search(text):
 with open(sys.argv[2], "w", encoding="utf-8") as out:
     out.write(first.sub(lambda m: m.group(1) + " " + sketch, text, count=1))
 EOF
-MITCAD_TEST_INPUT=$here/ui-scripts/drafting-sheet-upgrade.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$here/ui-scripts/drafting-sheet-upgrade.mitcad-ui \
   ui_run_app drafting-sheet-upgrade --ui=qt --no-recovery --no-mcp --open "$MITCAD_TEST_WORK/before.mitcad"
 ui_expect_log '^Drawing opened: D1 Drawing1, sheet 1 of 2' 'the design of before opened'
 ui_expect_log '^TestDriver: sheet ink sheet-upgraded[.]png: ' "the upgraded sheet's line and arc drawn where they lie"

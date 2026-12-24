@@ -1,0 +1,238 @@
+// SPDX-License-Identifier: MIT
+// Simulation results in the 3D view (mitcad#1335, app/COMMANDS.md "The
+// Simulate workspace"): the outside of a study's results mesh as the
+// `simulation_field` query gives it (points moved by the displacement
+// times the scale, a value per point, triangles), the colour scale from
+// the lowest value to the highest, and the log lines the UI tests read.
+// Plain Qt: the overlay that draws it is view/SimulationResultsOverlay.cpp.
+#pragma once
+
+#include <memory>
+#include <vector>
+
+#include <QColor>
+#include <QJsonObject>
+#include <QString>
+#include <QStringList>
+
+#include "FlowScene.hpp"
+#include "InfillResults.hpp"
+
+namespace mitcad::simulate {
+
+struct AirflowPicture; // AirflowResults.hpp (mitcad#6076)
+
+// A marker in the results view (mitcad#3352): the place of the lowest or
+// highest value shown, or of the lowest or highest one that is not (inside
+// the bodies, or cut away by a section), or one of the worst elements of Show
+// Mesh with its quality (the radius ratio).
+struct ResultsMarker {
+  enum class Kind { Lowest, Highest, HiddenLowest, HiddenHighest, Worst };
+  Kind kind = Kind::Lowest;
+  float x = 0.0f;
+  float y = 0.0f;
+  float z = 0.0f;
+  double value = 0.0; // a hidden one's value, a worst element's radius ratio
+};
+
+// A probe of the study labeled in the results view (mitcad#3881): its
+// name, where it is drawn (moved with the deformed shape) and the shown
+// quantity's value there; none outside the bodies.
+struct ResultsProbe {
+  QString name;
+  float x = 0.0f;
+  float y = 0.0f;
+  float z = 0.0f;
+  double value = 0.0;
+  bool hasValue = false;
+  // Inside a body, but never at the asked temperature (mitcad#6152, Time to
+  // reach a temperature): no value either.
+  bool notReached = false;
+  // Inside a body whose value is not known there (a body without a yield
+  // strength has no safety factor).
+  bool unknown = false;
+};
+
+// An iso-surface of the shown quantity (mitcad#5178): its value and its
+// triangles, nine floats each (three points), drawn in the value's color.
+struct ResultsIso {
+  double value = 0.0;
+  std::vector<float> points;
+};
+
+struct ResultsMesh {
+  std::vector<float> points;  // x, y, z per vertex
+  std::vector<float> values;  // one per vertex; not a number where it is not known
+  // Whether some vertex has no value (a body without a yield strength has no
+  // safety factor): drawn in the bodies' gray, not on the scale.
+  bool withoutValue = false;
+  std::vector<int> triangles; // three vertices each, from 0
+  // Show Mesh (mitcad#3352): the element edges on the outside, two
+  // vertices each; the markers of the lowest and highest values (the
+  // `min_at` and `max_at` of simulation_field) or of the worst elements
+  // (simulation_mesh's `worst`), drawn while `showMarkers` is set.
+  std::vector<int> edges;
+  // The surface's sharp edges (creaseEdges), two vertices each: drawn while
+  // `edges` has none, since the colors are not shaded (mitcad#6074).
+  std::vector<int> creases;
+  std::vector<ResultsMarker> markers;
+  bool showMarkers = false;
+  // The study's probes labeled (simulation_field's `probes`), and a
+  // section's cut face: its last `cutTriangles` triangles (mitcad#3881).
+  std::vector<ResultsProbe> probes;
+  int cutTriangles = 0;
+  double min = 0.0;
+  double max = 0.0;
+  QString study;
+  QString loadCase;
+  QString quantity; // von_mises, displacement, ...
+  QString unit;     // mm or MPa
+  double scale = 0.0;
+  // The legend's title (the quantity's name, translated, and the load
+  // case), set by the window; whether the results are of the design as
+  // it is now.
+  QString title;
+  bool current = true;
+  // The viewer's options (mitcad#5178): iso-surfaces, the undeformed
+  // outline (segments, six floats each), another study or load case shown
+  // beside (its name and load case; one range over both), the legend's
+  // range (automatic: the values' own; fixed: `rangeMin` to `rangeMax`)
+  // and its bands (0: smooth colors; 2 or more: that many flat bands).
+  std::vector<ResultsIso> isoSurfaces;
+  std::vector<float> outline;
+  QString besideStudy;
+  QString besideCase;
+  bool fixedRange = false;
+  double rangeMin = 0.0;
+  double rangeMax = 0.0;
+  int bands = 0;
+  // Said after the legend's last line (mitcad#6152: which color stands for
+  // the places that never reach the temperature).
+  QString note;
+  // A printed part's infill zones (mitcad#6068), of the quantities
+  // infill_zones and infill_density: the legend lists them.
+  std::vector<InfillZone> zones;
+  // What a flow study draws beside its colored bodies, or alone (arrows,
+  // lines, marked points; mitcad#6074), and that it has no deformation: the
+  // legend's last line then says nothing of one.
+  FlowScene scene;
+  bool rigid = false;
+  // An airflow's (mitcad#6076): its first `plainVertices` vertices, the
+  // bodies' surface, drawn in the bodies' own color and not on the scale
+  // (Air speed colors the lines and a section, not the bodies); its
+  // vortices and moving dots.
+  int plainVertices = 0;
+  // A shape and not a field over it (a topology study's): lit in the scale's
+  // middle color.
+  bool oneColor = false;
+  std::shared_ptr<const AirflowPicture> airflow;
+  // What a panel sets, drawn before any solve (MainWindow::showFlowSetting),
+  // and no result: the legend does not ask to check it.
+  bool setting = false;
+  // A fatigue study's (mitcad#6150): the colors by the values' logarithms (a
+  // life in cycles), and the value that stands for itself and everything
+  // over it (0: none), written "1 000 000 000 cycles or more".
+  bool logarithmic = false;
+  double orMore = 0.0;
+
+  int vertices() const { return static_cast<int>(points.size() / 3); }
+  // The range the colors span: the fixed one, else the values'.
+  double colorMin() const { return fixedRange ? rangeMin : min; }
+  double colorMax() const { return fixedRange ? rangeMax : max; }
+  // Where `value` lies on the colors (0 to 1): on the range, banded.
+  double colorAt(double value) const;
+  // A value of the mesh as the legend writes it (legendValue), with "or
+  // more" at the largest value told.
+  QString valueText(double value) const;
+  int triangleCount() const { return static_cast<int>(triangles.size() / 3); }
+  bool empty() const { return triangles.empty() && scene.empty(); }
+  // Whether the legend shows the color scale: colored bodies, or lines
+  // colored by a value.
+  bool hasScale() const { return !triangles.empty() || scene.coloredLines(); }
+  // The answer of `simulation_field` or `simulation_mesh`; empty when the
+  // study is neither solved nor meshed or its arrays do not agree.
+  static ResultsMesh of(const QJsonObject& field);
+  // "Simulation results overlay: Bracket Service von_mises, 480 vertices,
+  // 640 triangles, 0.42 to 61.8 MPa", "Simulation results overlay: none".
+  QString log() const;
+  // A marker's label in the view: "Max 61.8 MPa", "Min 0.42 MPa" (the
+  // mesh's highest and lowest values in its unit), "0.12" (a worst
+  // element's radius ratio); a hidden value's as hiddenTexts.
+  QString markerLabel(const ResultsMarker& marker) const;
+  // The values beyond the shown ones that nothing drawn shows: "highest
+  // inside: 70 MPa", with a section "highest not shown: 70 MPa".
+  QStringList hiddenTexts() const;
+  // "Simulation markers: Bracket min 0.42 MPa, max 61.8 MPa", "Simulation
+  // markers: Bracket 3 worst elements, lowest quality 0.12", "Simulation
+  // markers: none" (none shown): the log line the UI tests read.
+  QString markersLog() const;
+  // A probe's label in the view (mitcad#3881): "P1 12.3 MPa", "P1 outside
+  // the bodies".
+  QString probeLabel(const ResultsProbe& probe) const;
+  // "Simulation probes: Bracket P1 12.3 MPa, P2 outside", "Simulation
+  // probes: none"; "Simulation section: Bracket 120 cut triangles",
+  // "Simulation section: none": the log lines the UI tests read.
+  QString probesLog() const;
+  QString sectionLog() const;
+  // "Simulation view options: Bracket 2 iso-surfaces, outline 12
+  // segments, beside Fine, fixed range 0 MPa to 50 MPa, 5 bands",
+  // "Simulation view options: none" (mitcad#5178): the UI tests' line.
+  QString optionsLog() const;
+};
+
+// Where a value lies on the scale, 0 at `min` and 1 at `max`, clamped;
+// the middle when the scale has no width.
+double scaleOf(double value, double min, double max);
+
+// `t` (0 to 1) put on the middle of its band when the scale has `bands`
+// flat bands (mitcad#5178); `t` itself for fewer than two.
+double bandedScale(double t, int bands);
+
+// The scale's colour at `t` (0 to 1): from `low` through `mid` (at 0.5) to
+// `high`, mixed in sRGB.
+QColor scaleColor(double t, const QColor& low, const QColor& mid, const QColor& high);
+
+// A unit normal per vertex: the area-weighted mean of its triangles'.
+std::vector<float> vertexNormals(const ResultsMesh& mesh);
+
+// The edges, two vertices each, where the surface turns by more than
+// `degrees` or ends. Vertices at the same place count as one: a surface made
+// face by face has its own along the faces' borders.
+std::vector<int> creaseEdges(const ResultsMesh& mesh, double degrees = 30.0);
+
+// A value as the legend writes it: three significant digits, the unit
+// after a space ("61.8 MPa", "0.00512 mm"); a number of cycles in full
+// ("84 100 cycles").
+QString legendValue(double value, const QString& unit);
+
+// A number of cycles in full to three digits, its thousands apart by
+// no-break spaces: "84 100", "1 000 000 000", "0.25" under one.
+QString cyclesText(double cycles);
+
+// The legend card's texts: its title, the lowest and highest values under
+// the colour bar's ends, and its last line (the deformation's scale, and
+// "out of date" when the design changed since the solve).
+struct LegendText {
+  QString title;
+  QString low;
+  QString high;
+  QString footer;
+  // A line for each infill zone (mitcad#6068), "15 %: 52 % of the infill",
+  // drawn under the last line, each with its color.
+  QStringList zones;
+  // A flow study's lines under it: what its arrows and lines are.
+  QStringList scene;
+  // The last line, grey: that simulation is experimental; empty for a
+  // picture that is no result. Neither in the log nor in the words.
+  QString notice;
+};
+LegendText legendText(const ResultsMesh& mesh);
+// "Simulation legend: Von Mises stress, Service: 0.42 MPa to 61.8 MPa;
+// Deformation ×12.5": the log line the UI tests read; an infill's zones
+// after it, "; zones 15 %: 52 % of the infill, ...".
+QString legendLog(const LegendText& text);
+// The legend under a report picture's caption (mitcad#5179): "0 MPa to
+// 61.8 MPa; Deformation ×12.5; 8 bands".
+QString legendWords(const LegendText& text);
+
+} // namespace mitcad::simulate

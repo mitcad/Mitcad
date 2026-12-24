@@ -25,17 +25,29 @@
 //! `mitcad_vcs::library::LibraryCache::keep_snapshot`), so the component
 //! is pinned in the design as every library component is.
 //!
+//! MitCad's own libraries for Pro and Enterprise subscribers (mitcad#6093;
+//! the service's mitcad-cloud#172): their pictures and metadata are public
+//! and listed when the search asks (`subscriber`); each version has its
+//! access level, and only a subscription that covers it downloads it. The
+//! service alone decides that, before any file: its refusal is the class
+//! `subscription_required`. A version in the library cache is answered from
+//! there and never asked about, whatever became of the subscription.
+//!
 //! The JSON commands (`core/model-api/src/reference/linked-designs.md`, "Library Manager
 //! and the Community library"): `community_groups`, `library_components`,
 //! `library_info`, `my_libraries`, `library_placement`, `library_changes`,
-//! `library_submit` and `community_library_fetch`.
+//! `library_submit` and `community_library_fetch`. A web page's link to a
+//! component (`mitcad://library/insert`, [`crate::link`], mitcad#6182) is
+//! looked up by [`link_target`].
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use mitcad_vcs::library::LibraryCache;
-use mitcad_vcs::library::edit::submit_problems;
+use mitcad_vcs::library::edit::{place_text, submit_problems};
+use mitcad_vcs::library::index::LIBRARY_INDEX;
 use mitcad_vcs::library::manifest::{LIBRARY_MANIFEST, Manifest, read_json};
+use mitcad_vcs::library::snapshot::is_closed;
+use mitcad_vcs::library::{LibraryCache, LibraryRepo};
 use mitcad_vcs::remote::Control;
 use serde_json::{Value, json};
 
@@ -53,7 +65,7 @@ pub const MAX_LIMIT: u32 = 48;
 /// The largest file of a library version downloaded.
 const MAX_FILE: u64 = 64 << 20;
 
-fn text<'a>(command: &'a Value, name: &str) -> Option<&'a str> {
+pub(crate) fn text<'a>(command: &'a Value, name: &str) -> Option<&'a str> {
     command
         .get(name)
         .and_then(Value::as_str)
@@ -61,18 +73,55 @@ fn text<'a>(command: &'a Value, name: &str) -> Option<&'a str> {
         .filter(|value| !value.is_empty())
 }
 
-fn needed<'a>(command: &'a Value, name: &str) -> Result<&'a str> {
+pub(crate) fn needed<'a>(command: &'a Value, name: &str) -> Result<&'a str> {
     text(command, name).ok_or_else(|| CloudError::invalid(format!("the command needs \"{name}\"")))
 }
 
-/// A library's id as a path segment (`a-z`, `0-9`, `-`, as manifests have
-/// them).
-fn library_segment(id: &str) -> Result<String> {
-    if (2..=64).contains(&id.len())
+/// Whether `id` is a library's id in the Community library: 2 to 64 of
+/// `a-z`, `0-9` and `-`, as manifests have them.
+pub fn is_library(id: &str) -> bool {
+    (2..=64).contains(&id.len())
         && id
             .bytes()
             .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
-    {
+}
+
+/// Whether `id` is a component's id as the service takes it: 1 to 64
+/// letters, digits, `.`, `_` and `-`, starting with a letter or digit.
+pub fn is_component(id: &str) -> bool {
+    id.len() <= 64
+        && id.starts_with(|c: char| c.is_ascii_alphanumeric())
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'))
+}
+
+/// Whether `text` names a library's version as the service takes it: one
+/// to four numbers of at most nine digits (`2.0.0`, also `v2.0.0`), and a
+/// label after `-` (`2.0.0-rc1`), 1 to 40 letters, digits, `.` and `-`
+/// starting with a letter or digit.
+pub fn is_version(text: &str) -> bool {
+    let text = text.strip_prefix('v').unwrap_or(text);
+    let (numbers, label) = match text.split_once('-') {
+        Some((numbers, label)) => (numbers, Some(label)),
+        None => (text, None),
+    };
+    numbers.split('.').count() <= 4
+        && numbers
+            .split('.')
+            .all(|n| (1..=9).contains(&n.len()) && n.bytes().all(|b| b.is_ascii_digit()))
+        && label.is_none_or(|label| {
+            label.len() <= 40
+                && label.starts_with(|c: char| c.is_ascii_alphanumeric())
+                && label
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-'))
+        })
+}
+
+/// A library's id as a path segment ([`is_library`]).
+pub(crate) fn library_segment(id: &str) -> Result<String> {
+    if is_library(id) {
         Ok(id.to_owned())
     } else {
         Err(CloudError::invalid("not a library of MitCad Cloud"))
@@ -100,7 +149,10 @@ pub fn library_url(service: &Service, library: &str) -> String {
 }
 
 /// `GET /community-groups`: the curated tree, or with `q` the groups whose
-/// name or synonyms hold it.
+/// name or synonyms hold it. Beside them `subscriber_libraries_shown`
+/// (mitcad#6093, the service's mitcad-cloud#177): whether the application
+/// shows the caller the Pro and Enterprise libraries at all; false when the
+/// service does not say it.
 pub fn groups(service: &Service, q: &str) -> Result<Value> {
     let q: String = q.trim().chars().take(MAX_QUERY).collect();
     let path = if q.is_empty() {
@@ -108,8 +160,17 @@ pub fn groups(service: &Service, q: &str) -> Result<Value> {
     } else {
         format!("community-groups?q={}", encode(&q))
     };
-    public(service, &path, json_of)
+    let mut tree: Value = public(service, &path, json_of)?;
+    if let Some(tree) = tree.as_object_mut() {
+        let shown = tree.get(LIBRARIES_SHOWN).and_then(Value::as_bool) == Some(true);
+        tree.insert(LIBRARIES_SHOWN.to_owned(), json!(shown));
+    }
+    Ok(tree)
 }
+
+/// The field of the groups' answer that shows the caller the Pro and
+/// Enterprise libraries.
+const LIBRARIES_SHOWN: &str = "subscriber_libraries_shown";
 
 /// What the catalogue is asked: words, a group (its id or path), a
 /// library, a page.
@@ -118,6 +179,9 @@ pub struct ComponentSearch {
     pub text: String,
     pub category: String,
     pub library: String,
+    /// MitCad's Pro and Enterprise libraries too (mitcad#6093); without it
+    /// the service lists the open ones only.
+    pub subscriber: bool,
     pub cursor: String,
     pub limit: u32,
 }
@@ -136,6 +200,9 @@ impl ComponentSearch {
         }
         if !self.library.is_empty() {
             query.push(format!("library={}", encode(&self.library)));
+        }
+        if self.subscriber {
+            query.push("subscriber=true".to_owned());
         }
         let limit = if self.limit == 0 {
             24
@@ -167,6 +234,70 @@ pub fn library(service: &Service, library: &str) -> Result<Value> {
         &format!("libraries/{}", library_segment(library)?),
         json_of,
     )
+}
+
+/// The access level of a version, a card or a page (mitcad#6093);
+/// `everyone` for a service that names none.
+fn access_of(value: &Value) -> &str {
+    value["access"].as_str().unwrap_or("everyone")
+}
+
+/// Whether a subscription of level `have` ("" none) opens a version of
+/// level `need`: Enterprise includes the Pro libraries.
+fn covers(have: &str, need: &str) -> bool {
+    match need {
+        "pro" => is_closed(have),
+        "enterprise" => have == "enterprise",
+        _ => true,
+    }
+}
+
+/// The level of the account's subscription in force: "" for none, also
+/// signed out; None when the service did not say.
+fn subscription_level(service: &Service) -> Option<String> {
+    if !has_account(service) {
+        return Some(String::new());
+    }
+    match session::with_api(service, |api| api.get_json("account/subscription")) {
+        Ok(record) if record["active"].as_bool() == Some(true) => {
+            Some(record["level"].as_str().unwrap_or("").to_owned())
+        }
+        Ok(_) => Some(String::new()),
+        // The subscriptions are off.
+        Err(error) if error.class == ErrorClass::NotFound => Some(String::new()),
+        Err(_) => None,
+    }
+}
+
+/// Marks each version of a library's page with `can_fetch` (mitcad#6093):
+/// whether the caller may download it; null when it is not known (the
+/// download then says). The page itself says so of its current version
+/// only, so that the account's subscription is asked (once, `level`) for a
+/// version that does not follow from it.
+fn mark_fetchable(page: &mut Value, level: impl Fn() -> Option<String>) {
+    let shown = if page["current"].is_object() {
+        access_of(&page["current"]).to_owned()
+    } else {
+        access_of(page).to_owned()
+    };
+    let allowed = page["can_fetch"].as_bool();
+    let manages = page["can_manage"].as_bool() == Some(true);
+    let mut asked: Option<Option<String>> = None;
+    for version in page["versions"].as_array_mut().into_iter().flatten() {
+        let need = access_of(version).to_owned();
+        let opened = is_closed(&shown) && allowed == Some(true) && covers(&shown, &need);
+        let fetch = if !is_closed(&need) || manages || opened {
+            Some(true)
+        } else if is_closed(&shown) && allowed == Some(false) && covers(&need, &shown) {
+            Some(false)
+        } else {
+            asked
+                .get_or_insert_with(&level)
+                .as_deref()
+                .map(|have| covers(have, &need))
+        };
+        version["can_fetch"] = json!(fetch);
+    }
 }
 
 /// The newest version sent and its review, from a library's page: its
@@ -224,6 +355,97 @@ pub fn snapshot(service: &Service, library: &str, version: &str) -> Result<Value
     public(service, &path, json_of)
 }
 
+/// What a link names that the service does not have, by `code`
+/// (`library_missing`, `version_missing`, `component_missing`), which the
+/// app says in words.
+fn missing(code: &str, message: &str) -> CloudError {
+    CloudError::new(ErrorClass::NotFound, message).with_detail(json!({"code": code}))
+}
+
+/// `link_target` of `mitcad://library/insert` (mitcad#6182): the component
+/// a web page's link names, looked up in the library's page and in the
+/// manifest of that version, without a sign-in; none of the library's files
+/// is fetched. `target` has `kind` `library_component`, `title` (the
+/// component's name), `author` (the publisher's), the `library` (`key`,
+/// `name`, its `versions` as `library_info` lists them), the `component` as
+/// the catalogue's card gives one, at the link's version, and the link's
+/// `version`, `row` (null without one) and `copy`. Whether the version has
+/// that row shows once its files are here: the table is in the design.
+pub fn link_target(
+    service: &Service,
+    library: &str,
+    version: &str,
+    component: &str,
+    row: Option<&str>,
+    copy: bool,
+) -> Result<Value> {
+    let gone = |error: CloudError, code: &str, message: &str| match error.class {
+        ErrorClass::NotFound | ErrorClass::Forbidden => missing(code, message),
+        _ => error,
+    };
+    let page = self::library(service, library).map_err(|error| {
+        gone(
+            error,
+            "library_missing",
+            "the library is not in the Community library",
+        )
+    })?;
+    // Only what Insert from Library offers: approved, and not hidden as
+    // broken.
+    let offered = page["versions"].as_array().into_iter().flatten().find(|v| {
+        v["version"].as_str() == Some(version)
+            && v["state"].as_str().is_none_or(|s| s == "approved")
+            && v["hidden"].as_bool() != Some(true)
+    });
+    let no_version = "the Community library does not offer that version of the library";
+    let Some(offered) = offered else {
+        return Err(missing("version_missing", no_version));
+    };
+    let snapshot = snapshot(service, library, version)
+        .map_err(|error| gone(error, "version_missing", no_version))?;
+    let manifest: Manifest =
+        serde_json::from_value(snapshot["manifest"].clone()).map_err(|_| {
+            CloudError::new(
+                ErrorClass::Other,
+                "MitCad Cloud sent a library version that cannot be read",
+            )
+        })?;
+    let Some(found) = manifest.component(component) else {
+        return Err(missing(
+            "component_missing",
+            "the component is not in that version of the library",
+        ));
+    };
+    let category = manifest
+        .component_groups(found)
+        .first()
+        .map(|group| place_text(&group.names))
+        .unwrap_or_default();
+    // Where the service serves a component's picture, as its cards name it.
+    let preview = if found.preview.is_empty() {
+        Value::Null
+    } else {
+        json!(format!(
+            "/api/v1/libraries/{library}/components/{component}/preview"
+        ))
+    };
+    Ok(json!({"target": {
+        "kind": "library_component",
+        "title": found.name,
+        "author": page["publisher"]["name"].as_str().unwrap_or_default(),
+        "library": {"key": library, "name": manifest.name, "versions": page["versions"]},
+        "component": {
+            "library": {"key": library, "name": manifest.name, "version": version,
+                        "official": page["official"].as_bool().unwrap_or(false),
+                        "access": access_of(offered)},
+            "key": found.id, "name": found.name, "standard": found.standard,
+            "category": category, "licence": manifest.license_of(found).unwrap_or_default(),
+            "tags": found.keywords, "preview_url": preview,
+        },
+        "version": version, "row": row, "copy": copy,
+    }}))
+}
+
 fn bytes_of(response: reqwest::blocking::Response) -> Result<Vec<u8>> {
     use std::io::Read;
     if !response.status().is_success() {
@@ -271,10 +493,14 @@ fn read_manifest(dir: &Path) -> Result<Manifest> {
     read_json(&data, LIBRARY_MANIFEST).map_err(CloudError::invalid)
 }
 
-/// The files of a library folder that make its version: the manifest,
-/// its licence's text, each component's design and previews.
+/// The files of a library folder that make its version: the manifest, the
+/// index of its designs when it has one (mitcad#6102), its licence's text,
+/// each component's design and previews.
 fn library_files(dir: &Path, manifest: &Manifest) -> Vec<String> {
     let mut paths = vec![LIBRARY_MANIFEST.to_owned()];
+    if dir.join(LIBRARY_INDEX).is_file() {
+        paths.push(LIBRARY_INDEX.to_owned());
+    }
     for licence in ["LICENSE", "LICENSE.md", "LICENSE.txt"] {
         if dir.join(licence).is_file() {
             paths.push(licence.to_owned());
@@ -415,18 +641,23 @@ fn changes_command(service: &Service, command: &Value) -> Result<Value> {
 /// sentence for a library check, a taken id, a version sent before, a
 /// project that is not public.
 fn refusal(error: CloudError) -> CloudError {
-    let own_words = matches!(
-        error.code(),
-        Some(
-            "library_check"
-                | "reserved_name"
-                | "version_exists"
-                | "not_public"
-                | "no_manifest"
-                | "library_taken"
-        )
-    );
-    if !own_words {
+    in_service_words(
+        error,
+        &[
+            "library_check",
+            "reserved_name",
+            "version_exists",
+            "not_public",
+            "no_manifest",
+            "library_taken",
+        ],
+    )
+}
+
+/// A refusal with one of `codes` in the service's own sentence (its short
+/// `message`); any other as it is.
+pub(crate) fn in_service_words(error: CloudError, codes: &[&str]) -> CloudError {
+    if !error.code().is_some_and(|code| codes.contains(&code)) {
         return error;
     }
     let said = error
@@ -539,8 +770,8 @@ fn submit_command(service: &Service, command: &Value, control: Option<&Control>)
     workcopy::copy_brep_store(&dir, &stage)?;
     // Copies of the library's files, which keep their own.
     let queued = copy.save_copies(&paths)?;
-    let client = concat!("MitCad ", env!("CARGO_PKG_VERSION"));
-    let uploaded = session::with_api(service, |api| copy.upload(api, control, client))?;
+    let client = mitcad_appinfo::program();
+    let uploaded = session::with_api(service, |api| copy.upload(api, control, &client))?;
     if !copy.state.queue.is_empty() {
         return Err(CloudError::new(
             ErrorClass::Network,
@@ -574,7 +805,9 @@ fn submit_command(service: &Service, command: &Value, control: Option<&Control>)
 /// clone of its address; the answer names what a design pins (`url`,
 /// `rev`) and the version. A version kept before is answered from the
 /// cache without downloading its files again (mitcad#4070, `cached`);
-/// the current one is asked of the library's page first.
+/// the current one is asked of the library's page first. A Pro or
+/// Enterprise version without a subscription that covers it is refused by
+/// its file list, before anything is downloaded (mitcad#6093).
 fn fetch_command(service: &Service, command: &Value) -> Result<Value> {
     let library = needed(command, "library")?;
     let cache = PathBuf::from(needed(command, "cache")?);
@@ -590,8 +823,12 @@ fn fetch_command(service: &Service, command: &Value) -> Result<Value> {
         return Ok(json!({
             "library": library,
             "name": cached.manifest.name,
-            "licence": cached.manifest.license.unwrap_or_default(),
+            "licence": cached.manifest.license.clone().unwrap_or_default(),
             "version": wanted,
+            "access": LibraryRepo::open(&cached.kept.dir)
+                .map(|repo| repo.access_of(&cached.kept.tag, cached.manifest.license.as_deref()))
+                .ok()
+                .filter(|access| !access.is_empty()),
             "url": url,
             "rev": cached.kept.rev,
             "tag": cached.kept.tag,
@@ -638,14 +875,20 @@ fn fetch_command(service: &Service, command: &Value) -> Result<Value> {
             }
         }
     }
-    let kept = LibraryCache::new(&cache)
+    let library_cache = LibraryCache::new(&cache);
+    let kept = library_cache
         .keep_snapshot(&url, &version, time, &files)
         .map_err(|e| CloudError::new(ErrorClass::Other, e.to_string()))?;
+    // Its access level beside it (mitcad#6093), told with the version from
+    // then on; the version is kept and usable also when that fails.
+    let access = access_of(&snapshot["version"]).to_owned();
+    let _ = library_cache.keep_access(&url, &version, &access);
     Ok(json!({
         "library": library,
         "name": snapshot["name"],
         "licence": snapshot["licence"],
         "version": version,
+        "access": access,
         "url": url,
         "rev": kept.rev,
         "tag": kept.tag,
@@ -664,6 +907,7 @@ pub(crate) fn command(name: &str, command: &Value, control: Option<&Control>) ->
                 text: text(command, "q").unwrap_or("").to_owned(),
                 category: text(command, "category").unwrap_or("").to_owned(),
                 library: text(command, "library").unwrap_or("").to_owned(),
+                subscriber: command["subscriber"].as_bool() == Some(true),
                 cursor: text(command, "cursor").unwrap_or("").to_owned(),
                 limit: command
                     .get("limit")
@@ -673,7 +917,8 @@ pub(crate) fn command(name: &str, command: &Value, control: Option<&Control>) ->
             components(&service, &search)
         }
         "library_info" => {
-            let page = library(&service, needed(command, "library")?)?;
+            let mut page = library(&service, needed(command, "library")?)?;
+            mark_fetchable(&mut page, || subscription_level(&service));
             Ok(
                 json!({"review": newest_review(&page), "approved": approved_version(&page),
                       "library": page}),
@@ -720,6 +965,66 @@ mod tests {
         );
     }
 
+    /// mitcad#6093: Enterprise opens the Pro versions too; what the page
+    /// says of its current version decides those it covers, and the
+    /// account's subscription is asked once, only for the others.
+    #[test]
+    fn each_version_says_whether_it_can_be_fetched() {
+        let page = |current: &str, can_fetch: bool, versions: &[&str]| {
+            let versions: Vec<Value> = versions.iter().map(|a| json!({"access": a})).collect();
+            json!({"current": {"access": current}, "can_fetch": can_fetch, "versions": versions})
+        };
+        let marked = |mut page: Value, level: Option<&str>| -> (Vec<Value>, usize) {
+            let asked = std::cell::Cell::new(0);
+            mark_fetchable(&mut page, || {
+                asked.set(asked.get() + 1);
+                level.map(str::to_owned)
+            });
+            let fetch = page["versions"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|v| v["can_fetch"].clone())
+                .collect();
+            (fetch, asked.get())
+        };
+        // The page's own answer is enough.
+        assert_eq!(
+            marked(page("pro", true, &["pro", "pro"]), None),
+            (vec![json!(true), json!(true)], 0)
+        );
+        assert_eq!(
+            marked(page("enterprise", true, &["enterprise", "pro"]), None),
+            (vec![json!(true), json!(true)], 0)
+        );
+        assert_eq!(
+            marked(page("pro", false, &["pro", "enterprise"]), None),
+            (vec![json!(false), json!(false)], 0)
+        );
+        // A Pro subscriber at an Enterprise library with an older Pro version.
+        assert_eq!(
+            marked(
+                page("enterprise", false, &["enterprise", "pro", "pro"]),
+                Some("pro")
+            ),
+            (vec![json!(false), json!(true), json!(true)], 1)
+        );
+        // A library released as open: its closed versions stay closed.
+        let released = ["everyone", "pro"];
+        assert_eq!(
+            marked(page("everyone", true, &released), Some("")),
+            (vec![json!(true), json!(false)], 1)
+        );
+        assert_eq!(
+            marked(page("everyone", true, &released), None),
+            (vec![json!(true), Value::Null], 1)
+        );
+        // A service that names no levels: every version is everyone's.
+        let mut old = json!({"versions": [{"version": "1.0.0"}]});
+        mark_fetchable(&mut old, || None);
+        assert_eq!(old["versions"][0]["can_fetch"], true);
+    }
+
     #[test]
     fn ids_and_versions_stay_in_their_segments() {
         assert!(library_segment("example-bolts").is_ok());
@@ -727,6 +1032,39 @@ mod tests {
         assert!(library_segment("A").is_err());
         assert_eq!(version_segment("1.2.0").unwrap(), "1.2.0");
         assert!(version_segment("1/2").is_err());
+    }
+
+    /// The service's own rules (mitcad#6182, a link's values).
+    #[test]
+    fn a_links_ids_and_versions_are_the_services() {
+        for good in ["1", "1.2.0", "v2.0.0", "2026.11", "1.0.0-rc1", "1.0-a.b-c"] {
+            assert!(is_version(good), "{good}");
+        }
+        for bad in [
+            "",
+            "v",
+            "1.",
+            ".1",
+            "1..2",
+            "1.2.3.4.5",
+            "1234567890",
+            "1.0.0-",
+            "1.0.0--a",
+            "1.0.0+b",
+            "latest",
+            "1_0",
+        ] {
+            assert!(!is_version(bad), "{bad}");
+        }
+        for good in ["a", "iso4762", "Hex_Bolt.2"] {
+            assert!(is_component(good), "{good}");
+        }
+        for bad in ["", ".", "..", "-a", "a/b", "a b"] {
+            assert!(!is_component(bad), "{bad}");
+        }
+        assert!(is_library("mitcad-parts"));
+        assert!(!is_library("a"));
+        assert!(!is_library("Bolts"));
     }
 
     #[test]

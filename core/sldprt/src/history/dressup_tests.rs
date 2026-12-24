@@ -1704,3 +1704,72 @@ fn a_thin_extrusion_of_the_older_class_is_a_wall() {
     let t = d["thinExtrudeWallThicknessOne"]["value"].as_f64().unwrap();
     assert!((t - 0.2).abs() < 1e-12, "{d}");
 }
+
+/// A tree kept in a model stream (a part of 2006, mitcad#5923): the part's
+/// class declared first (`moPart_c`), then face records, each of its
+/// entries (feature id, stamp, place) with two zero words between the
+/// stamp and the place where `zeros` is set.
+fn model_stream_records(records: &[&[(u32, u32, &[i32])]], zeros: bool) -> Vec<u8> {
+    let mut d = vec![0xff, 0xff, 1, 0, 8, 0];
+    d.extend_from_slice(b"moPart_c");
+    d.extend_from_slice(&[0; 16]);
+    for entries in records {
+        for _ in 0..2 {
+            d.extend_from_slice(&[0x7d, 0xc3, 0x94, 0x25, 0xad, 0x49, 0xb2, 0x54]);
+        }
+        d.extend_from_slice(&[0, 0]);
+        for (feature, stamp, place) in *entries {
+            d.extend_from_slice(&[0xd5, 0x80, 0, 0, 0xd1, 0x80, 0xd3, 0]);
+            d.extend_from_slice(&feature.to_le_bytes());
+            d.extend_from_slice(&stamp.to_le_bytes());
+            if zeros {
+                d.extend_from_slice(&[0; 8]);
+            }
+            for v in *place {
+                d.extend_from_slice(&v.to_le_bytes());
+            }
+        }
+        d.extend_from_slice(&[0; 24]);
+    }
+    d
+}
+
+/// The face records of a part of 2006 (mitcad#5923, the reporter's parts of
+/// GitHub #1840): two zero words between each entry's stamp and its place,
+/// which the stored faces' ids do not keep. A shell's removed face, the
+/// extrusion's start face (`0, 0`), names the stored face `…, 0, 0, 0` (not
+/// its end face `…, 0, 1, 0`); a fillet's record of an edge in fours names
+/// the two side faces it lay between. A model stream whose entries keep no
+/// such words (an end face's `0, 0`, then the next entry) reads as before.
+#[test]
+fn records_of_a_part_of_2006_name_faces_without_the_zero_words() {
+    let stamp = i64::from(STAMP);
+    let start: &[(u32, u32, &[i32])] = &[(EXTRUDE, STAMP, &[0, 0]), (34, 7, &[3])];
+    let d = model_stream_records(&[start], true);
+    let keys = faces::faces_named(&d, 0, d.len());
+    assert_eq!(keys.len(), 1);
+    assert_eq!(keys[0].tail, vec![0, 0]);
+    assert!(keys[0].delimited);
+    assert!(keys[0].names(&[40, 30, stamp, 0, 0, 0]));
+    assert!(!keys[0].names(&[40, 30, stamp, 0, 1, 0]));
+    // A fillet's edge between the sides 1 and 4, from the start face to
+    // the end face.
+    let edge: &[(u32, u32, &[i32])] = &[
+        (EXTRUDE, STAMP, &[1]),
+        (EXTRUDE, STAMP, &[4]),
+        (EXTRUDE, STAMP, &[0, 0]),
+        (EXTRUDE, STAMP, &[1, 0]),
+    ];
+    let d = model_stream_records(&[edge], true);
+    let pairs = faces::edge_face_pairs(&d, 0, d.len(), 99);
+    assert_eq!(pairs.len(), 1);
+    assert!(pairs[0].0.names(&[74, 30, stamp, 0, 1]));
+    assert!(pairs[0].1.names(&[74, 30, stamp, 0, 4]));
+    assert!(!pairs[0].0.names(&[74, 30, stamp, 0, 0, 0, 1]));
+    // Without the zero words: the end face's place is its own two values.
+    let d = model_stream_records(&[start], false);
+    let keys = faces::faces_named(&d, 0, d.len());
+    assert_eq!(keys.len(), 1);
+    assert_eq!(keys[0].tail, vec![0, 0]);
+    assert!(keys[0].names(&[40, 30, stamp, 0, 0, 0]));
+}

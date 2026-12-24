@@ -3,7 +3,8 @@
 // stays while the pointer moves on the hovered item, closes once it leaves
 // the item's area (or, without an area, moves off the pointer's own place),
 // lets the pointer through to the view under it (also when it is shown
-// again with other words), and an empty text hides it.
+// again with other words, and when the system fades or rolls its tooltips
+// in, mitcad#6350), and an empty text hides it.
 #include "UnitTests.hpp"
 #include "view/ViewToolTip.hpp"
 
@@ -14,8 +15,10 @@
 #include <QThread>
 #include <QToolTip>
 #include <QWidget>
+#include <QWindow>
 
 #include <cstdio>
+#include <memory>
 
 namespace {
 
@@ -38,17 +41,61 @@ void moveTo(QWidget& view, const QPoint& at) {
   QApplication::sendEvent(&view, &move);
 }
 
+// A tooltip window that shows and takes the pointer: Qt's tooltip or the
+// picture it animates the tooltip in with, both of the tooltip type.
+bool aTipTakesPointer() {
+  const QList<QWidget*> windows = QApplication::topLevelWidgets();
+  for (const QWidget* window : windows) {
+    if (window->isVisible() && window->windowType() == Qt::ToolTip &&
+        (window->windowHandle() == nullptr ||
+         !window->windowHandle()->flags().testFlag(Qt::WindowTransparentForInput))) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// The system's tooltip animation as the test needs it, as it was at the end.
+class TooltipEffects {
+public:
+  TooltipEffects(bool fade, bool roll) {
+    QApplication::setEffectEnabled(Qt::UI_General, true);
+    // Off first: switching the fade on switches the roll on with it.
+    QApplication::setEffectEnabled(Qt::UI_FadeTooltip, false);
+    QApplication::setEffectEnabled(Qt::UI_AnimateTooltip, roll);
+    if (fade) {
+      QApplication::setEffectEnabled(Qt::UI_FadeTooltip, true);
+    }
+  }
+  ~TooltipEffects() {
+    QApplication::setEffectEnabled(Qt::UI_FadeTooltip, m_fade);
+    QApplication::setEffectEnabled(Qt::UI_AnimateTooltip, m_roll);
+    QApplication::setEffectEnabled(Qt::UI_General, m_general);
+  }
+  TooltipEffects(const TooltipEffects&) = delete;
+  TooltipEffects& operator=(const TooltipEffects&) = delete;
+
+private:
+  // isEffectEnabled is false for every effect while UI_General is off.
+  const bool m_general = QApplication::isEffectEnabled(Qt::UI_General);
+  const bool m_fade = QApplication::isEffectEnabled(Qt::UI_FadeTooltip);
+  const bool m_roll = QApplication::isEffectEnabled(Qt::UI_AnimateTooltip);
+};
+
 } // namespace
 
 int viewToolTipTests() {
   using namespace mitcad;
   int failures = 0;
-  const auto check = [&failures](bool condition, const char* message) {
+  const auto checkAt = [&failures](int line, bool condition, const char* message) {
     if (!condition) {
-      std::fprintf(stderr, "view_tooltip: %s\n", message);
+      std::fprintf(stderr, "view_tooltip.cpp:%d: check failed: %s\n", line, message);
       ++failures;
     }
   };
+#define check(condition, message) checkAt(__LINE__, condition, message)
+  // Without an animation, whatever this system has.
+  auto effects = std::make_unique<TooltipEffects>(false, false);
   QWidget view;
   view.setMouseTracking(true);
   view.resize(240, 200);
@@ -94,6 +141,38 @@ int viewToolTipTests() {
   settle();
   check(!QToolTip::isVisible(), "an empty text hides the tip");
   check(!shownToolTipPassesPointer(), "no tip is shown to let the pointer through");
+
+  // With the system's tooltip animation on, Qt shows a picture of the tip
+  // first and the tip's own window up to 150 ms later: no window of either
+  // takes the pointer at any time (mitcad#6350). Faded in, and rolled in as
+  // Windows has it by default.
+  for (const bool fade : {true, false}) {
+    effects.reset(); // the system's own back before the next
+    effects = std::make_unique<TooltipEffects>(fade, true);
+    check(QApplication::isEffectEnabled(fade ? Qt::UI_FadeTooltip : Qt::UI_AnimateTooltip),
+          "the tooltip animation is on");
+    showViewToolTip(view.mapToGlobal(QPoint(50, 48)),
+                    fade ? QStringLiteral("d2 = 20 mm") : QStringLiteral("d3 = 20 mm"), &view, item);
+#ifndef Q_OS_MACOS
+    // Rolled in, the tip's own window is never there at once: the check
+    // below does see the animation.
+    check(fade || !QToolTip::isVisible(), "a tip rolled in shows its picture first");
+#endif
+    bool taken = aTipTakesPointer();
+    QElapsedTimer waited;
+    waited.start();
+    while (!QToolTip::isVisible() && waited.elapsed() < 5000) {
+      QCoreApplication::processEvents(QEventLoop::AllEvents, 5);
+      taken = taken || aTipTakesPointer();
+    }
+    check(QToolTip::isVisible(), "the tip shows after its animation");
+    check(!taken && !aTipTakesPointer(), "neither the tip nor its picture takes the pointer");
+    check(shownToolTipPassesPointer(), "the animated tip lets the pointer through to the view");
+    moveTo(view, QPoint(60, 90));
+    settle();
+    check(!QToolTip::isVisible(), "leaving the item closes the animated tip");
+  }
+#undef check
   return failures;
 }
 

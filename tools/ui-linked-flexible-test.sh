@@ -34,7 +34,7 @@ sed "s|@SOURCE@|$work/linked-flexible-source.mitcad|" "$here/ui-scripts/linked-f
 "$cli" run "$work/linked-flexible-holder.json" --save "$work/holder.mitcad" > "$work/cli.log" 2>&1 ||
   { cat "$work/cli.log"; ui_fail 'mitcad-cli: the holder'; exit 1; }
 [ -f "$work/holder.mitcad" ] || { ui_fail 'the holder was not made'; exit 1; }
-export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=100
+export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/linked-flexible.mitcad-ui
 ui_start_display
 ui_start_app --ui=qt --no-mcp --open "$work/holder.mitcad"

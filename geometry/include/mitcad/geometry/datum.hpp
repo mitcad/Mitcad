@@ -12,6 +12,8 @@
 #include <Geom_Surface.hxx>
 #include <TopoDS_Edge.hxx>
 #include <TopoDS_Face.hxx>
+#include <gp_Circ.hxx>
+#include <gp_Cylinder.hxx>
 #include <gp_Dir.hxx>
 #include <gp_Pln.hxx>
 #include <gp_Pnt.hxx>
@@ -87,7 +89,8 @@ occ::handle<Geom_Surface> analytic_surface(const TopoDS_Face& face);
 // "sphere" or "torus" for a face on one of them or within 1e-6 mm of one
 // (planar splines as face_plane, the rest as analytic_surface reads them);
 // null for other faces and a mesh body's triangles. The answers for faces
-// stored as other surfaces are kept by the face's shape.
+// stored as other surfaces, planes too, are kept by the face's shape: only
+// the first ask looks at the surface.
 const char* analytic_kind(const TopoDS_Face& face);
 
 // Whether an edge runs on a circle: a circle or an arc, or a curve stored
@@ -173,5 +176,26 @@ ShapePtr point_shape(const gp_Pnt& point);
 // a planar face (reference.hpp's face_plane). Null for other faces, a mesh
 // body's triangles and a face without area.
 std::optional<gp_Pnt> flat_face_middle(const TopoDS_Face& face);
+
+// The circle an edge runs on and how far round it goes (mitcad#6252).
+struct EdgeCircle {
+  gp_Circ circle;     // in the edge's place; the edge's parameter runs counter-clockwise about its axis
+  double sweep = 0.0; // radians, 2 pi for a whole circle
+};
+
+// The circle of a circle or an arc, or of a curve stored as another type
+// within 1e-6 mm of one, as is_circular reads it: what Measure shows the
+// diameter of. Null for other edges, a straight spline among them.
+std::optional<EdgeCircle> edge_circle(const TopoDS_Edge& edge);
+
+// The cylinder a rim goes round (mitcad#6404): edge i's, where the edge is
+// closed, is no circle (edge_circle) and goes once all the way round the
+// only cylindrical face of the two beside it, as the line where a hole
+// leaves a ball or a slanted plane does. The face's own cylinder, in the
+// face's place, or the one its stored surface lies within 1e-6 mm of
+// (analytic_kind); nothing is fitted to the edge. Null for every other
+// edge: between two cylindrical faces, whose diameter is meant is not
+// known.
+std::optional<gp_Cylinder> rim_cylinder(const Shape& shape, int edge);
 
 } // namespace mitcad::geometry

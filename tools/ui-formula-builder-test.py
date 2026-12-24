@@ -12,12 +12,15 @@ import tempfile
 # path; ui_macos_lock lives beside it.
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from ui_macos_lock import run_gui
+from ui_design_locks import fresh_folder, leave_stopped_run_lock
 
 
 def main():
     app, cli, directory = sys.argv[1:4]
-    out = Path(directory).resolve()
-    out.mkdir(parents=True, exist_ok=True)
+    # Every run is one after a run stopped while formula.mitcad was open:
+    # its lock is cleared before the design is opened (mitcad#6030).
+    leave_stopped_run_lock(Path(directory).resolve() / "formula.mitcad")
+    out = fresh_folder(Path(directory).resolve())
     environment = dict(os.environ)
     if len(sys.argv) > 4:
         environment["PATH"] = sys.argv[4] + os.pathsep + environment.get("PATH", "")

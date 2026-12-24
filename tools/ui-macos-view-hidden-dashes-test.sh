@@ -22,7 +22,7 @@ mkdir -p "$UI_OUT/files"
   cat "$UI_OUT/setup.log" >&2
   exit 1
 }
-MITCAD_TEST_WORK=$UI_OUT/files MITCAD_TEST_STEP_MS=100 MITCAD_TEST_INPUT=$here/ui-scripts/view-hidden-dashes.mitcad-ui \
+MITCAD_TEST_WORK=$UI_OUT/files MITCAD_TEST_INPUT=$here/ui-scripts/view-hidden-dashes.mitcad-ui \
   ui_run_app view-hidden-dashes --ui=qt --no-recovery --no-mcp --open "$UI_OUT/files/boxes.mitcad"
 ui_expect_log 'TestDriver: done' 'a pan and an orbit keep the hidden-edge dashes, a zoom lays them again'
 ui_expect_no_log '^TestDriver: FAIL' 'no failed driver assertion'

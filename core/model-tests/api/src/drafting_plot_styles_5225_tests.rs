@@ -131,6 +131,12 @@ fn a_table_made_in_the_drawing_is_plotted_written_and_loaded_back() {
     let answer = setup(&doc, json!({"table": "pens.ctb"}));
     assert_eq!(answer["table"]["kind"], "color", "{answer}");
     assert_eq!(answer["table"]["styles"][0]["name"], "Color_1");
+    // Each style's color, for the editor's swatches (mitcad#5328): 7, the
+    // ink, white.
+    assert_eq!(answer["table"]["styles"].as_array().unwrap().len(), 255);
+    assert_eq!(answer["table"]["styles"][0]["index_rgb"], "#ff0000");
+    assert_eq!(answer["table"]["styles"][6]["index_rgb"], "#ffffff");
+    assert_eq!(answer["table"]["styles"][254]["index_rgb"], "#ffffff");
     assert_eq!(answer["sheets"][0]["settings"]["display_plot_styles"], true);
 
     // Written as a .ctb file and loaded back under its name.

@@ -1,0 +1,39 @@
+# SPDX-License-Identifier: MIT
+# The user parameters exported by parameters-export-user.mitcad-ui imported
+# into another design (mitcad#6294, GitHub mitcad/Mitcad#1891,
+# parameters-import-user.json: d1, d2, d3 and a user parameter Width of its
+# own): the preview has no row of a model parameter, Width changes, the
+# others are added, and d1, d2 and d3 stay as they are. Run by
+# tools/ui-parameters-export-user-test.sh.
+expect-ever 'View area'
+wait-idle
+mark
+command solid.parameters
+wait-log '^Parameters dialog opened$'
+focus-dialog '^Parameters( |$)'
+wait-log '^Parameters Width name at '
+wait-idle
+mark
+button '.*' parametersImport
+focus-dialog '^Import Parameters from CSV$'
+focus-widget fileNameEdit
+key ctrl+a
+type "${MITCAD_TEST_WORK}/user-parameters.csv"
+key Return
+wait-log '^Parameters import preview of user-parameters[.]csv: 3 to add, 1 to change$'
+wait-log '^Parameters import row Width: change \('
+wait-log '^Parameters import row Half: add Width / 2 = 15 mm$'
+wait-log '^Parameters import row Deep: add d1 [+] 5 mm = 15 mm$'
+wait-log '^Parameters import row Seen: add d3 [*] 2 = 10 mm$'
+focus-dialog '^Import Parameters$'
+expect-no-log '^Parameters import row d[0-9]'
+mark
+button '.*' parametersImportAccept
+wait-log '^Imported parameters from user-parameters[.]csv: 3 to add, 1 to change$'
+wait-idle
+focus-dialog '^Parameters( |$)'
+wait-log 'd1 = 10 mm \(10 mm\); d2 = 10 mm \(10 mm\); d3 = 5 mm \(5 mm\)'
+button '^OK$'
+focus-main
+expect-dialog-gone '^Parameters( |$)'
+expect-never 'TestDriver: FAIL'

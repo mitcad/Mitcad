@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <exception>
 #include <future>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <thread>
@@ -148,9 +149,12 @@ rust::Box<Document> newDesignDocument() {
   // With the preferences' sketch display for new designs (mitcad#3618) as
   // its initial state; refused (it never should be), as before.
   const QString display = newDesignSketchDisplayText();
-  rust::Box<Document> document = [&units, &display] {
+  // Its Component1:1 grounded by Ground first component (mitcad#6033).
+  const bool groundFirst = GeneralSettings::load().groundFirstComponent;
+  rust::Box<Document> document = [&units, &display, groundFirst] {
     try {
-      return new_design_document_with(rustStr(units.toUtf8()), rustStr(QByteArray()), rustStr(display.toUtf8()));
+      return new_design_document_with(rustStr(units.toUtf8()), rustStr(QByteArray()), rustStr(display.toUtf8()),
+                                      groundFirst);
     } catch (const std::exception& e) {
       qWarning().noquote() << QStringLiteral("The new design's sketch display was not taken: %1").arg(errorText(e));
       return new_design_document_in(rustStr(units.toUtf8()));
@@ -159,6 +163,10 @@ rust::Box<Document> newDesignDocument() {
   qInfo().noquote() << QStringLiteral("New design sketch display: %1").arg(display);
   showNewDesignOrigin(*document);
   return document;
+}
+
+void applyGroundFirstComponent() {
+  set_ground_first_component(GeneralSettings::load().groundFirstComponent);
 }
 
 bool newDesignWithOrigin() { return qEnvironmentVariable("MITCAD_NEW_DESIGN_VIEW").trimmed() != QLatin1String("0"); }
@@ -317,6 +325,10 @@ std::shared_ptr<geometry::Shape> DocumentSession::previewToolShape() const {
   return displayShape(idleDocument().preview_tool_shape());
 }
 
+std::shared_ptr<geometry::Shape> DocumentSession::previewRemovedShape(std::size_t index) const {
+  return displayShape(idleDocument().preview_removed_shape(index));
+}
+
 int DocumentSession::undoDepth() const {
   return query({{QStringLiteral("query"), QStringLiteral("document")}}).toObject()
       .value(QStringLiteral("undo_depth")).toInt();
@@ -348,7 +360,15 @@ DocumentSession::Snapshot DocumentSession::snapshot() const {
   return result;
 }
 
+bool DocumentSession::runReadJob(const QString& label, const QString& stage, const Job& job, JobLog log) {
+  m_nextJobReads = true;
+  return runJob(label, stage, job, log);
+}
+
 bool DocumentSession::runJob(const QString& label, const QString& stage, const Job& job, JobLog log) {
+  // This job's alone (runReadJob): taken before anything below may start
+  // another one.
+  const bool readsOnly = std::exchange(m_nextJobReads, false);
   // A job in the background gives way (mitcad#1121). None starts while a
   // long step on the UI thread lets the event loop turn (an open showing
   // its design, mitcad#5372): busy until the step's end.
@@ -379,7 +399,9 @@ bool DocumentSession::runJob(const QString& label, const QString& stage, const J
   }
   QElapsedTimer clock;
   clock.start();
-  noteModelChange(); // the kept reads go (mitcad#5649)
+  if (!readsOnly) {
+    noteModelChange(); // the kept reads go (mitcad#5649)
+  }
   m_jobLabel = label;
   m_job = &state;
   emit busyChanged(true);
@@ -548,6 +570,11 @@ void DocumentSession::keepRead(const QByteArray& request, const QJsonValue& answ
   m_keptReads.answers.insert(request, answer);
 }
 
+bool DocumentSession::refreshReadsCurrent() const {
+  return !busy() && m_refreshReadsAt != 0 && m_refreshReadsAt == m_modelChanges &&
+         m_refreshReadsOf == &*m_state.document;
+}
+
 namespace {
 
 // Whether the window refreshes everything after the command (a roll of the
@@ -571,7 +598,11 @@ QJsonObject DocumentSession::command(const QJsonObject& request) {
   // The profiles the refresh after a roll of the timeline reads (mitcad#5649).
   const bool profiles = readsProfilesAfter(name);
   const QByteArray profilesJson = profiles ? compactJson(profilesRead()) : QByteArray();
-  std::string profilesAnswer;
+  std::optional<QJsonArray> profilesAnswer;
+  // And what else that refresh reads (mitcad#5714), asked while the
+  // document is still this thread's.
+  const RefreshReads refreshReads = profiles && m_refreshReads ? m_refreshReads() : RefreshReads{};
+  bool refreshRead = false;
   // This job's start counts one change; another one by the time the read is
   // kept (a job started at this one's end) and the read is not kept.
   const quint64 changesBefore = m_modelChanges;
@@ -584,7 +615,7 @@ QJsonObject DocumentSession::command(const QJsonObject& request) {
                             : name;
   DisplayMeshing meshing;
   const bool done = runJob(label, commandStage(name), [&document, &json, &answer, display, &meshing, &profilesJson,
-                                                       &profilesAnswer](ModelJob& job) {
+                                                       &profilesAnswer, &refreshReads, &refreshRead](ModelJob& job) {
     // The bodies as the view shows them before the command: the meshes of
     // the faces it leaves as they were (mitcad#635).
     const DisplayShapes before = display ? shownBodyShapes(document) : DisplayShapes();
@@ -598,15 +629,27 @@ QJsonObject DocumentSession::command(const QJsonObject& request) {
     // shapes only, never the document: from here until the read is taken
     // below, only that thread uses the document. Left unread (empty) when
     // the model refuses it.
-    std::future<std::string> reading;
+    std::future<std::optional<QJsonArray>> reading;
     if (!profilesJson.isEmpty()) {
       const Document* reader = &document;
-      reading = std::async(std::launch::async, [reader, &profilesJson]() -> std::string {
+      reading = std::async(std::launch::async, [reader, &profilesJson, &refreshReads]() -> std::optional<QJsonArray> {
+        std::optional<QJsonArray> listed;
         try {
-          return std::string(reader->query(rustStr(profilesJson)));
+          const QJsonDocument read = parseJson(reader->query(rustStr(profilesJson)));
+          if (read.isArray()) {
+            listed = read.array();
+          }
         } catch (const std::exception&) {
-          return std::string();
+          return std::nullopt;
         }
+        if (listed && refreshReads.besideMeshing) {
+          try {
+            refreshReads.besideMeshing(*reader, *listed);
+          } catch (...) {
+            // The refresh makes what is missing.
+          }
+        }
+        return listed;
       });
     }
     if (display) {
@@ -617,6 +660,17 @@ QJsonObject DocumentSession::command(const QJsonObject& request) {
     if (reading.valid()) {
       profilesAnswer = reading.get();
     }
+    // Only now, with the meshing over: these reads may measure the bodies'
+    // shapes, which the meshing writes into (a cancelled one may go on in
+    // the background).
+    if (profilesAnswer && refreshReads.afterMeshing && !job.control().is_cancelled()) {
+      try {
+        refreshReads.afterMeshing(document, *profilesAnswer);
+        refreshRead = true;
+      } catch (...) {
+        // The refresh reads it all, as before.
+      }
+    }
   }, JobLog::WhenSlow);
   if (!done) {
     throw ComputationCancelled();
@@ -624,12 +678,19 @@ QJsonObject DocumentSession::command(const QJsonObject& request) {
   timing.finish();
   logDisplayMeshing(meshing, name);
   QJsonObject result = parseObject(answer);
-  if (!profilesAnswer.empty() && m_modelChanges == changesBefore + 1) {
+  if (profilesAnswer && m_modelChanges == changesBefore + 1) {
     // For the refresh that follows (MainWindow::query), while nothing else
     // changes the document.
-    const QJsonDocument read = QJsonDocument::fromJson(QByteArray::fromStdString(profilesAnswer));
-    if (read.isArray()) {
-      keepRead(profilesJson, QJsonValue(read.array()));
+    keepRead(profilesJson, QJsonValue(*profilesAnswer));
+    if (refreshRead) {
+      // Until the event loop turns: only the caller's own refresh takes them.
+      m_refreshReadsAt = m_modelChanges;
+      m_refreshReadsOf = &*m_state.document;
+      QTimer::singleShot(0, this, [this, at = m_refreshReadsAt] {
+        if (m_refreshReadsAt == at) {
+          m_refreshReadsAt = 0;
+        }
+      });
     }
   }
   noteForMacro(request);
@@ -964,6 +1025,13 @@ bool DocumentSession::readsGiveWay() const {
   return m_async && m_async->givesWayToAll && m_job == &m_async->job;
 }
 
+bool DocumentSession::refusesReads() const {
+  if (!busy()) {
+    return false;
+  }
+  return !m_async || !m_async->yields || m_async->yielding || m_job != &m_async->job;
+}
+
 bool DocumentSession::yieldBackgroundJob() {
   if (!m_async || !m_async->yields || m_job != &m_async->job) {
     return !busy();
@@ -989,7 +1057,11 @@ bool DocumentSession::yieldBackgroundJob() {
   // stood still until it stopped, which a report saw for over 90 s).
   if (!m_worker->waitFor(kBlockFor)) {
     const QString label = m_async->label;
-    const QElapsedTimer clock = m_async->clock;
+    // The wait's own time, not the job's (mitcad#6488): with the clock of a
+    // job that had run for seconds, the progress dialog was due as the wait
+    // began, and it took the window's keys away.
+    QElapsedTimer clock;
+    clock.start();
     ModelJob& job = m_async->job;
     if (m_eventsWhileYielding && !m_eventsWhileYielding()) {
       // Inside a frame of the view: no event loop there.

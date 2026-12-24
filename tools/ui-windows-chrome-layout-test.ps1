@@ -24,7 +24,7 @@
 #      Configuration) nor the Timeline; no place between two
 #      cards is logged, and with the plate zoomed in to fill the view, a
 #      click on the bar's free stretch stays the bar's (nothing selected).
-#      Preferences > Display > Layout Docked asks Restart MitCad, Later
+#      Preferences > Appearance > Layout Docked asks Restart MitCad, Later
 #      keeps it in the settings for the next start.
 #   2. Floating again is the window's layout: saved, no question.
 #   3. A sketch on XY clicked in the view as a user would: Create Sketch's
@@ -38,8 +38,9 @@
 #      (MITCAD_TEST_NO_RESTART=1 logs the command) with the run's settings
 #      options and the design, without --chrome.
 #   5. The next start is Docked by the preference: no cards; Preferences
-#      shows the Browser background there too (mitcad#429); Floating and
-#      the Card background chosen together, Later.
+#      shows the Browser background there too (mitcad#429); the Card
+#      background chosen on Browser and Timeline, then Floating on
+#      Appearance, Later.
 #   6. The next start is Floating by the preference, with the Card
 #      background as chosen (mitcad#2144: a saved Card stays Card): the
 #      cards at the default size, in a narrow and a wide window; a click on
@@ -70,9 +71,11 @@ public static class LayoutTestWindow {
 }
 '@
 
-# Popups close at once in session 0: the Display page by a key of the
-# test's own; Create Sketch by its default Alt+S. The top view by F7.
-Ui-Init $App $Out $QtBin @{ 'tools.preferences.display' = 'F8'; 'view.top' = 'F7' } -StepPause 0
+# Popups close at once in session 0: the Appearance and the Browser and
+# Timeline pages by keys of the test's own; Create Sketch by its default
+# Alt+S. The top view by F7.
+Ui-Init $App $Out $QtBin @{ 'tools.preferences.appearance' = 'F8'; 'tools.preferences.browser' = 'Shift+F8';
+  'view.top' = 'F7' } -StepPause 0
 
 $work = Join-Path $script:UiOut 'chrome-layout'
 Remove-Item -Recurse -Force $work -ErrorAction SilentlyContinue
@@ -101,19 +104,26 @@ $ini = Join-Path $script:UiSettings 'Mitcad\Mitcad.ini'
 # The restart is logged, not started: the test starts the next run itself.
 $env:MITCAD_TEST_NO_RESTART = '1'
 
-# Choose-Layout key [background]: Preferences on its Display page (F8), the
-# Layout (Alt+L) set with the key (Home: Docked, End: Floating), the Browser
-# background (Alt+B) with the other key if given (Home: Card, End: Rows), OK.
+# Choose-Layout key [background]: with the background key given, first
+# Preferences on its Browser and Timeline page (Shift+F8), the Browser
+# background (Alt+B) set with it (Home: Card, End: Rows), OK; then
+# Preferences on its Appearance page (F8), the Layout (Alt+L) set with the
+# key (Home: Docked, End: Floating), OK.
 function Choose-Layout([string]$Key, [string]$Background = '') {
   Ui-Mark
-  Ui-Step 'Preferences: Display (F8)'      { Ui-Key 'F8' }
-  Ui-ExpectNew 'Preferences opened: Display, ' 'Preferences on its Display page'
+  if ($Background) {
+    Ui-Step 'Preferences: Browser and Timeline (Shift+F8)' { Ui-Key 'shift+F8' }
+    Ui-ExpectNew 'Preferences opened: Browser and Timeline, ' 'Preferences on its Browser and Timeline page'
+    Ui-FocusDialog '^Preferences$'
+    Ui-ExpectNew 'Preferences browser background at ' 'the Browser background shown on the Browser and Timeline page'
+    Ui-Step "Browser background (Alt+B, $Background)" { Ui-Key 'alt+b'; Ui-Key $Background }
+    Ui-Step 'OK (Enter)'                   { Ui-Key 'Return' }
+    Ui-FocusMain
+  }
+  Ui-Step 'Preferences: Appearance (F8)'   { Ui-Key 'F8' }
+  Ui-ExpectNew 'Preferences opened: Appearance, ' 'Preferences on its Appearance page'
   Ui-FocusDialog '^Preferences$'
   Ui-Step "Layout (Alt+L, $Key)"           { Ui-Key 'alt+l'; Ui-Key $Key }
-  if ($Background) {
-    Ui-ExpectNew 'Preferences browser background at ' 'the Browser background shown on the Display page'
-    Ui-Step "Browser background (Alt+B, $Background)" { Ui-Key 'alt+b'; Ui-Key $Background }
-  }
   Ui-Step 'OK (Enter)'                     { Ui-Key 'Return' }
   Ui-FocusMain
 }
@@ -349,7 +359,7 @@ function Sketch-OnXy {
 # is below the place's edge (mitcad#696): wheel steps over the palette scroll
 # it to its end, and it logs its places again when it scrolls.
 function Click-PaletteFinish {
-  Ui-WheelLogged 'Palette paletteHideAbove' -10
+  Ui-WheelLogged 'Palette paletteShowAbove' -10
   # The scroll handled and its places logged (watched; mitcad#870: a fixed
   # 300 ms before the sync before).
   Ui-Sync

@@ -24,7 +24,6 @@ ui_init "$1" "${3:-ui-macos-sketch-face-outline}"
 # The preference's own default, on (the library turns it off).
 export MITCAD_SKETCH_PROJECT_FACE=1
 export MITCAD_TEST_WORK=$UI_OUT/files
-export MITCAD_TEST_STEP_MS=100
 mkdir -p "$MITCAD_TEST_WORK"
 "$cli" run "$here/ui-scripts/sketch-face-outline.json" --save "$MITCAD_TEST_WORK/block.mitcad" \
   > "$UI_OUT/setup.log" 2>&1 || { cat "$UI_OUT/setup.log" >&2; exit 1; }

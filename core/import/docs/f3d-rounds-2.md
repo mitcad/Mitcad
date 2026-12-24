@@ -17,7 +17,7 @@ contour it stopped at:
 | Where OCCT stops | The import's note (after "fillet failed; ") |
 |---|---|
 | no start section | the geometry kernel finds no start for the rounding along *edge*: no ball of the radius touches both faces there |
-| the walk between the two faces | the rounding along *edge* stops part of the way: the geometry kernel's walk between the two faces fails |
+| the walk between the two faces | the rounding along *edge* stops part of the way on *the edge where it stopped* at *point*: the geometry kernel could not keep the rounding between face *f1* and face *f2*, which meet there (since mitcad#5890, `walk_failure`: that edge, the chain's other edges, the two faces and the point are its places; before: "... stops part of the way: the geometry kernel's walk between the two faces fails") |
 | the walk rolling on an edge | the rounding along *edge* stops part of the way where it rolls on an edge of a neighbouring face |
 | a twisted surface | the rounding's surface along *edge* twists: the radius is larger than a face's curvature there |
 | an exception in the rounding's computation | the geometry kernel's computation of the rounding along *edge* fails |

@@ -7,6 +7,8 @@
 // of a hanging item asks for the same set again.
 
 #include <algorithm>
+#include <array>
+#include <bitset>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -542,26 +544,45 @@ private:
     if (m_n <= m_skip + 1) {
       return;
     }
+    // A cell's key: its place on each axis times a prime of the axis, the
+    // three together. Those of the cells round a point, by axis (one cell
+    // before, its own, one after).
+    using Parts = std::array<std::array<std::int64_t, 3>, 3>;
     const double cell = m_apart;
-    const auto key = [cell](const gp_XYZ& p, int dx, int dy, int dz) {
-      const auto c = [cell](double v, int d) {
-        return static_cast<std::int64_t>(std::floor(v / cell)) + d;
-      };
-      const std::int64_t x = c(p.X(), dx);
-      const std::int64_t y = c(p.Y(), dy);
-      const std::int64_t z = c(p.Z(), dz);
-      return (x * 73856093) ^ (y * 19349663) ^ (z * 83492791);
+    const auto parts_of = [cell](const gp_XYZ& p) {
+      constexpr std::array<std::int64_t, 3> primes = {73856093, 19349663, 83492791};
+      const std::array<double, 3> at = {p.X(), p.Y(), p.Z()};
+      Parts parts{};
+      for (std::size_t axis = 0; axis < 3; ++axis) {
+        const auto own = static_cast<std::int64_t>(std::floor(at[axis] / cell));
+        parts[axis] = {(own - 1) * primes[axis], own * primes[axis], (own + 1) * primes[axis]};
+      }
+      return parts;
     };
+    // The keys there are, a bit each (some share one): most of the 27 cells
+    // round a point are empty and need no search (mitcad#1952: a long item
+    // has 400 points, each looked round once a substep).
+    const auto bit_of = [](std::int64_t key) {
+      return static_cast<std::size_t>((static_cast<std::uint64_t>(key) * 0x9E3779B97F4A7C15ULL) >> 52);
+    };
+    std::bitset<4096> present;
     m_cells.clear();
     for (int i = 0; i < m_n; ++i) {
-      m_cells.emplace_back(key(el(m_x, i), 0, 0, 0), i);
+      const Parts parts = parts_of(el(m_x, i));
+      const std::int64_t key = parts[0][1] ^ parts[1][1] ^ parts[2][1];
+      m_cells.emplace_back(key, i);
+      present.set(bit_of(key));
     }
     std::sort(m_cells.begin(), m_cells.end());
     for (int i = 0; i < m_n; ++i) {
-      for (int dx = -1; dx <= 1; ++dx) {
-        for (int dy = -1; dy <= 1; ++dy) {
-          for (int dz = -1; dz <= 1; ++dz) {
-            const std::int64_t at = key(el(m_x, i), dx, dy, dz);
+      Parts parts = parts_of(el(m_x, i));
+      for (std::size_t dx = 0; dx < 3; ++dx) {
+        for (std::size_t dy = 0; dy < 3; ++dy) {
+          for (std::size_t dz = 0; dz < 3; ++dz) {
+            const std::int64_t at = parts[0][dx] ^ parts[1][dy] ^ parts[2][dz];
+            if (!present.test(bit_of(at))) {
+              continue;
+            }
             const auto first = std::lower_bound(m_cells.begin(), m_cells.end(), std::make_pair(at, -1));
             for (auto found = first; found != m_cells.end() && found->first == at; ++found) {
               const int j = found->second;
@@ -577,6 +598,7 @@ private:
               const gp_XYZ fix = d * ((l - m_apart) / (l * w));
               el(m_x, i) = el(m_x, i) + fix * el(m_w, i);
               el(m_x, j) = el(m_x, j) - fix * el(m_w, j);
+              parts = parts_of(el(m_x, i)); // it moved: the cells round where it is
             }
           }
         }

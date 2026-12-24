@@ -4,6 +4,9 @@
 //! `warnings` (the import's notes), without their handles, which the
 //! answer's `unread_regions` gives with their count and the note, for
 //! agents and the log; a file whose regions all read has no such note.
+//! Exported in a version that keeps a region's body in another form
+//! (mitcad#6171), the drawing's own or one chosen, they are left out and
+//! the export's `notes` say so; in one that keeps it so they are written.
 
 use serde_json::{Value, json};
 
@@ -96,4 +99,54 @@ fn regions_whose_body_does_not_read_are_counted_in_the_import_notes() {
             .all(|w| !w.as_str().unwrap_or_default().contains("regions could")),
         "{answer}"
     );
+}
+
+#[test]
+fn an_export_that_cannot_keep_an_unread_region_says_so_in_its_notes() {
+    let dir = unique_temp_dir("drafting-unread-regions-6171");
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("regions.dxf");
+    std::fs::write(&path, dxf_text(&[("2B", &["body line"])])).unwrap();
+    let mut doc = Document::new(MockKernel::default());
+    let answer = command(
+        &mut doc,
+        json!({"cmd": "drafting_import_dxf", "path": path.to_str().unwrap()}),
+    );
+    let drawing = answer["drawing"].clone();
+    let out = dir.join("out.dxf");
+    // The file names no version, so the drawing's own is R2013's.
+    for (version, left_out) in [
+        (None, Some("R2013")),
+        (Some("r2018"), Some("R2018")),
+        (Some("r2010"), None),
+    ] {
+        let mut export = json!({"cmd": "drafting_export_dxf", "drawing": drawing,
+                                "path": out.to_str().unwrap()});
+        if let Some(v) = version {
+            export["version"] = json!(v);
+        }
+        let exported = command(&mut doc, export);
+        let notes: Vec<&str> = exported["notes"]
+            .as_array()
+            .unwrap_or_else(|| panic!("{exported}"))
+            .iter()
+            .filter_map(Value::as_str)
+            .filter(|n| n.contains("region"))
+            .collect();
+        let text = std::fs::read_to_string(&out).unwrap();
+        match left_out {
+            Some(label) => {
+                let note = format!(
+                    "1 region that could not be read left out: a DXF file of {label} keeps a \
+                     region's shape in another form"
+                );
+                assert_eq!(notes, [note.as_str()], "{exported}");
+                assert!(!text.contains("\nREGION\n"), "{version:?}");
+            }
+            None => {
+                assert!(notes.is_empty(), "{exported}");
+                assert!(text.contains("\nbody line\n"), "{version:?}");
+            }
+        }
+    }
 }

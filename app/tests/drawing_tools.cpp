@@ -49,8 +49,15 @@ int drawingToolsTests() {
   QStringList names;
   for (const DrawingToolDef& tool : drawingTools()) {
     names << tool.name;
-    CHECK(!tool.icon.isEmpty() && !tool.tooltip.isEmpty() && !tool.hint.isEmpty());
-    CHECK(tool.command != nullptr);
+    // Finish Sketch and Cancel Sketch (mitcad#5811) wait for no click and
+    // run the open sketch's own steps, no command of the picks.
+    const bool closesSketch = tool.id == QStringLiteral("drawing.sketch_finish") ||
+                              tool.id == QStringLiteral("drawing.sketch_cancel");
+    CHECK(!tool.icon.isEmpty() && !tool.tooltip.isEmpty() && (closesSketch || !tool.hint.isEmpty()));
+    CHECK(closesSketch == (tool.command == nullptr));
+    CHECK(!closesSketch || tool.pick == SheetPick::None);
+    // Cancel Sketch alone is kept apart from its neighbours (mitcad#6154).
+    CHECK(tool.spacedApart == (tool.id == QStringLiteral("drawing.sketch_cancel")));
     CHECK(tool.tooltip.size() <= 80);
     CHECK(tool.place == !tool.placeHint.isEmpty());
   }
@@ -69,7 +76,14 @@ int drawingToolsTests() {
                               QStringLiteral("Bill of Materials"), QStringLiteral("Bend Table"),
                               QStringLiteral("Balloon"), QStringLiteral("Custom Table"),
                               QStringLiteral("Weld Symbol"), QStringLiteral("Propose Welds"),
-                              QStringLiteral("Edge Break Symbol")}));
+                              QStringLiteral("Edge Break Symbol"),
+                              // Drawing sketches (mitcad#5811).
+                              QStringLiteral("Drawing Sketch"), QStringLiteral("Sketch Line"),
+                              QStringLiteral("Sketch Circle"), QStringLiteral("Sketch Rectangle"),
+                              QStringLiteral("Project"), QStringLiteral("Sketch Constraint"),
+                              QStringLiteral("Sketch Dimension"), QStringLiteral("Line Type"), QStringLiteral("Hide"),
+                              QStringLiteral("Hatch Fill"), QStringLiteral("Delete Sketch Item"),
+                              QStringLiteral("Finish Sketch"), QStringLiteral("Cancel Sketch")}));
   // The annotations' and the tables' tools pick on views (the model says
   // what) or take a view, and show their icons only; the views' tools
   // their names too.
@@ -84,7 +98,10 @@ int drawingToolsTests() {
                             tool.id == QStringLiteral("drawing.hatch") ||
                             tool.id == QStringLiteral("drawing.custom_table") ||
                             tool.pick == SheetPick::ViewThenPlace ||
-                            drawsOutside(tool.pick)));
+                            drawsOutside(tool.pick) ||
+                            // The open sketch's tools (mitcad#5811), all
+                            // but Finish Sketch and Cancel Sketch.
+                            (isSketchTool(tool.id) && tool.pick != SheetPick::None)));
     groups << toolGroup(tool);
   }
   // The bar's groups (mitcad#725): Create, Geometry, Dimensions, Text,
@@ -94,8 +111,9 @@ int drawingToolsTests() {
   // with Weld Symbol and Propose Welds (mitcad#2350) and Edge Break Symbol
   // (mitcad#3793); Tables with Bend Table (mitcad#3124); Geometry with
   // Hatch (mitcad#3323), Circle and Rectangle (mitcad#4685); Create with
-  // Auxiliary View (mitcad#5184).
-  CHECK(groups.count(0) == 7 && groups.count(1) == 9 && groups.count(2) == 4 && groups.count(3) == 3 &&
+  // Auxiliary View (mitcad#5184); Geometry with Drawing Sketch and the
+  // open sketch's twelve tools (mitcad#5811).
+  CHECK(groups.count(0) == 7 && groups.count(1) == 22 && groups.count(2) == 4 && groups.count(3) == 3 &&
         groups.count(4) == 6 && groups.count(5) == 5);
   CHECK(toolGroupName(0) == QStringLiteral("Create") && toolGroupName(1) == QStringLiteral("Geometry") &&
         toolGroupName(2) == QStringLiteral("Dimensions") && toolGroupName(3) == QStringLiteral("Text") &&
@@ -1122,7 +1140,12 @@ int drawingToolsTests() {
   CHECK(widthChoices().at(1).first == QStringLiteral("thick") &&
         widthChoices().at(2).first == QStringLiteral("extra_thick") &&
         widthChoices().at(2).second == QStringLiteral("Extra Thick"));
-  CHECK(patternChoices().size() == 4 && patternChoices().first().first == QStringLiteral("continuous"));
+  CHECK(patternChoices().size() == 6 && patternChoices().first().first == QStringLiteral("continuous"));
+  // Dotted and Dash Dot (mitcad#5811).
+  CHECK(patternChoices().at(4).first == QStringLiteral("dotted") &&
+        patternChoices().at(4).second == QStringLiteral("Dotted") &&
+        patternChoices().at(5).first == QStringLiteral("dash_dotted") &&
+        patternChoices().at(5).second == QStringLiteral("Dash Dot"));
   CHECK(patternChoices().at(1).first == QStringLiteral("dashed") &&
         patternChoices().at(1).second == QStringLiteral("Dashed") &&
         patternChoices().at(2).first == QStringLiteral("chain") &&
@@ -1172,6 +1195,98 @@ int drawingToolsTests() {
     CHECK(lineStylesText(lines) ==
           QStringLiteral("edge E{a|b} of F2.b0 in O1 thick phantom; occurrence O1 thin chain"));
     CHECK(lineStylesText(QJsonArray()) == QStringLiteral("none"));
+    // Color, Show line and several edges (mitcad#5933).
+    LineLook look;
+    look.color = QStringLiteral("red");
+    look.shown = false;
+    QJsonObject withLook = lineLookEdit(QStringLiteral("D1"), 2, pick, QStringLiteral("edge"), look);
+    CHECK(withLook.value(QStringLiteral("color")).toString() == QStringLiteral("red"));
+    CHECK(withLook.value(QStringLiteral("shown")).toBool(true) == false);
+    CHECK(withLook.value(QStringLiteral("width")).toString() == QStringLiteral("thick"));
+    CHECK(withLook.value(QStringLiteral("edge")).toString() == QStringLiteral("E{a|b}"));
+    withLook = lineLookEdit(QStringLiteral("D1"), 2, pick, QStringLiteral("edge"), LineLook(), true);
+    CHECK(withLook.value(QStringLiteral("reset")).toBool() && !withLook.contains(QStringLiteral("color")) &&
+          !withLook.contains(QStringLiteral("shown")));
+    const QJsonObject second{{QStringLiteral("body"), QStringLiteral("F2.b0")},
+                             {QStringLiteral("edge"), QStringLiteral("E{c|d}")}};
+    const QJsonObject third{{QStringLiteral("body"), QStringLiteral("F4.b0")},
+                            {QStringLiteral("occurrence"), QStringLiteral("O2")},
+                            {QStringLiteral("edge"), QStringLiteral("E{e|f}")}};
+    CHECK(sameEdgePick(pick, pick) && !sameEdgePick(pick, second));
+    const QJsonObject several =
+        lineLookEdit(QStringLiteral("D1"), 2, pick, QStringLiteral("edge"), look, false, {pick, second, third});
+    const QJsonArray edges = several.value(QStringLiteral("edges")).toArray();
+    CHECK(edges.size() == 3);
+    CHECK(!several.contains(QStringLiteral("edge")) && !several.contains(QStringLiteral("body")));
+    CHECK(edges.at(0).toObject().value(QStringLiteral("occurrence")).toString() == QStringLiteral("O1"));
+    CHECK(edges.at(1).toObject().value(QStringLiteral("edge")).toString() == QStringLiteral("E{c|d}"));
+    CHECK(!edges.at(1).toObject().contains(QStringLiteral("occurrence")));
+    CHECK(edges.at(2).toObject().value(QStringLiteral("body")).toString() == QStringLiteral("F4.b0"));
+    // Its body's choice takes no other edges.
+    CHECK(!lineLookEdit(QStringLiteral("D1"), 2, pick, QStringLiteral("body"), look, false, {second})
+               .contains(QStringLiteral("edges")));
+    QJsonArray looked = lines;
+    QJsonObject first = looked.at(0).toObject();
+    first.insert(QStringLiteral("color"), QStringLiteral("blue"));
+    first.insert(QStringLiteral("shown"), false);
+    looked.replace(0, first);
+    const auto ownLook = lineLookOf(looked, pick, QStringLiteral("edge"));
+    CHECK(ownLook && ownLook->color == QStringLiteral("blue") && !ownLook->shown &&
+          ownLook->pattern == QStringLiteral("phantom"));
+    const auto plainLook = lineLookOf(lines, pick, QStringLiteral("component"));
+    CHECK(plainLook && plainLook->color == QStringLiteral("auto") && plainLook->shown);
+    CHECK(lineStylesText(looked) ==
+          QStringLiteral("edge E{a|b} of F2.b0 in O1 thick phantom blue hidden; occurrence O1 thin chain"));
+    // Hide on an automatic centre mark (mitcad#5933).
+    const QJsonObject hide = centerMarkHide(
+        QStringLiteral("D1"), 2,
+        QJsonObject{{QStringLiteral("body"), QStringLiteral("F2.b0")}, {QStringLiteral("face"), QStringLiteral("F2:side(c1)")}});
+    CHECK(hide.value(QStringLiteral("cmd")).toString() == QStringLiteral("hide_drawing_center_mark"));
+    CHECK(hide.value(QStringLiteral("face")).toString() == QStringLiteral("F2:side(c1)") &&
+          !hide.contains(QStringLiteral("edge")) && !hide.contains(QStringLiteral("occurrence")));
+    CHECK(centerMarkHide(QStringLiteral("D1"), 2, QJsonObject()).isEmpty());
+    // Hide Body, Hide Component and Show Hidden (mitcad#6258).
+    const QJsonObject hiddenPlace{{QStringLiteral("occurrence"), QStringLiteral("O2")}};
+    const QJsonObject inOthers =
+        placementsEdit(QStringLiteral("D1"), 2, true, QJsonArray{hiddenPlace}, QStringLiteral("others"));
+    CHECK(inOthers.value(QStringLiteral("cmd")).toString() == QStringLiteral("edit_drawing_view") &&
+          inOthers.value(QStringLiteral("in_views")).toString() == QStringLiteral("others"));
+    CHECK(inOthers.value(QStringLiteral("hide_placements")).toArray() == QJsonArray{hiddenPlace} &&
+          !inOthers.contains(QStringLiteral("show_placements")));
+    const QJsonObject showOne = placementsEdit(QStringLiteral("D1"), 2, false, QJsonArray{hiddenPlace}, QStringLiteral("this"));
+    CHECK(showOne.value(QStringLiteral("show_placements")).toArray() == QJsonArray{hiddenPlace} &&
+          !showOne.contains(QStringLiteral("hide_placements")));
+    CHECK(placementsEdit(QStringLiteral("D1"), 2, true, QJsonArray(), QStringLiteral("all")).isEmpty());
+    const QJsonObject showAll = placementsShowAll(QStringLiteral("D1"), 2);
+    CHECK(showAll.value(QStringLiteral("hidden_placements")).isArray() &&
+          showAll.value(QStringLiteral("hidden_placements")).toArray().isEmpty());
+    // Show Hidden's names: a component's, a body's with its component's, a
+    // body's alone; one the design has no more is left out.
+    const auto placed = [](const char* body, const char* occurrence) {
+      QJsonObject out;
+      if (body != nullptr) {
+        out.insert(QStringLiteral("body"), QLatin1String(body));
+      }
+      if (occurrence != nullptr) {
+        out.insert(QStringLiteral("occurrence"), QLatin1String(occurrence));
+      }
+      return out;
+    };
+    const auto named = [](const QJsonValue& name, const QJsonValue& occurrence, bool gone) {
+      return QJsonObject{{QStringLiteral("name"), name}, {QStringLiteral("occurrence_name"), occurrence}, {QStringLiteral("gone"), gone}};
+    };
+    const auto rows = hiddenPlacements(QJsonObject{
+        {QStringLiteral("hidden_placements"),
+         QJsonArray{placed(nullptr, "O2"), placed("F2.b0", "O1"), placed("F6.b0", nullptr), placed("F9.b0", nullptr)}},
+        {QStringLiteral("hidden_placement_names"),
+         QJsonArray{named(QJsonValue(), QStringLiteral("Pin:1"), false),
+                    named(QStringLiteral("Body1"), QStringLiteral("Plate:1"), false),
+                    named(QStringLiteral("Body3"), QJsonValue(), false), named(QStringLiteral("F9.b0"), QJsonValue(), true)}}});
+    CHECK(rows.size() == 3);
+    CHECK(rows.value(0).first == QStringLiteral("Pin:1") && rows.value(0).second == placed(nullptr, "O2"));
+    CHECK(rows.value(1).first == QStringLiteral("Body1 (Plate:1)") && rows.value(1).second == placed("F2.b0", "O1"));
+    CHECK(rows.value(2).first == QStringLiteral("Body3"));
+    CHECK(hiddenPlacements(QJsonObject()).isEmpty());
   }
   command = annotationEdit(QStringLiteral("D1"), 3, QStringLiteral("width"), QStringLiteral("thick"));
   CHECK(command.value(QStringLiteral("width")).toString() == QStringLiteral("thick"));

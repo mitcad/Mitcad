@@ -2,7 +2,8 @@
 // One Open and one Save As (mitcad#2628, files/PlaceDialogs.hpp,
 // files/RecentEntries.hpp): Open…'s places with and without MitCad Cloud,
 // a typed path, the Projects page's projects and designs with Read-only,
-// the Git address; Save As…'s places and its typed file; File › Open
+// the Git address; Save As…'s places, its typed file and its width for the
+// proposed path (mitcad#5899); File › Open
 // Recent's entries with their kinds, icons, tooltips and order.
 #include "UnitTests.hpp"
 #include "files/PlaceDialogs.hpp"
@@ -11,13 +12,20 @@
 #include <cstdio>
 #include <optional>
 
+#include <QApplication>
 #include <QCheckBox>
 #include <QCoreApplication>
 #include <QDir>
+#include <QFileInfo>
+#include <QFont>
+#include <QFontMetrics>
 #include <QKeyEvent>
 #include <QLineEdit>
 #include <QListWidget>
 #include <QPushButton>
+#include <QRect>
+#include <QScreen>
+#include <QSize>
 #include <QString>
 #include <QStringList>
 #include <QTemporaryDir>
@@ -221,6 +229,180 @@ void openDialogTests() {
   }
 }
 
+// A design's path under the root, `folders` nested folders deep.
+QString nestedPath(int folders) {
+  QString path = QDir::rootPath() + QStringLiteral("designs");
+  for (int i = 0; i < folders; ++i) {
+    path += QStringLiteral("/folder-%1").arg(i, 2, 10, QLatin1Char('0'));
+  }
+  return path + QStringLiteral("/bracket.mitcad");
+}
+
+// The shallowest nested path whose text in `font` is at least `width`
+// pixels wide.
+QString nestedPathWider(const QFont& font, int width) {
+  const QFontMetrics metrics(font);
+  int folders = 0;
+  while (metrics.horizontalAdvance(QDir::toNativeSeparators(nestedPath(folders))) < width && folders < 400) {
+    ++folders;
+  }
+  return nestedPath(folders);
+}
+
+// Whether the shown `field` shows its whole text without scrolling it: the
+// cursor at the end stands the text's width right of the cursor at the
+// start. Painting (grab) scrolls the text to the cursor, as on screen.
+bool showsWhole(QLineEdit* field) {
+  const QString text = field->text();
+  field->setCursorPosition(static_cast<int>(text.size()));
+  static_cast<void>(field->grab());
+  const QRect end = field->inputMethodQuery(Qt::ImCursorRectangle).toRect();
+  field->setCursorPosition(0);
+  static_cast<void>(field->grab());
+  const QRect start = field->inputMethodQuery(Qt::ImCursorRectangle).toRect();
+  return end.x() - start.x() >= QFontMetrics(field->font()).horizontalAdvance(text) - 1;
+}
+
+// Whether the shown `field` shows its text and the room after it whole.
+bool showsWithRoom(QLineEdit* field) {
+  const QString text = field->text();
+  field->setText(text + QString(SaveAsPlacesDialog::kPathRoom, QLatin1Char('x')));
+  const bool whole = showsWhole(field);
+  field->setText(text);
+  return whole;
+}
+
+SaveAsPlacesOptions widthOptions(const QString& path) {
+  SaveAsPlacesOptions options;
+  options.path = path;
+  options.name = QStringLiteral("bracket.mitcad");
+  return options;
+}
+
+// Save As's path shown whole with room for ten more characters, the first
+// time This computer appears (mitcad#5899): a short path keeps the opening
+// size; a long one widens the window once, as needed; a path wider than
+// the screen fills the screen's usable width and scrolls; switching places,
+// typing and the user's own size are left alone.
+void saveAsWidthTests() {
+  SaveAsPlacesDialog shortDialog(widthOptions(QDir::rootPath() + QStringLiteral("a/bracket.mitcad")));
+  CHECK(shortDialog.size() == QSize(560, 260));
+  shortDialog.show();
+  CHECK(shortDialog.size() == QSize(560, 260));
+  auto* shortPath = shortDialog.findChild<QLineEdit*>(QStringLiteral("saveAsPath"));
+  CHECK(shortPath != nullptr);
+  if (shortPath == nullptr) {
+    return;
+  }
+  CHECK(showsWithRoom(shortPath));
+  const int opening = shortPath->width();
+  const QFont font = shortPath->font();
+  const QRect area = shortDialog.screen()->availableGeometry();
+  shortDialog.hide();
+
+  // A long path that fits the screen: opened on This computer.
+  const QString longFile = nestedPathWider(font, opening);
+  SaveAsPlacesDialog longDialog(widthOptions(longFile));
+  CHECK(longDialog.width() > 560);
+  CHECK(longDialog.height() == 260);
+  longDialog.show();
+  auto* longPath = longDialog.findChild<QLineEdit*>(QStringLiteral("saveAsPath"));
+  CHECK(longPath != nullptr);
+  if (longPath != nullptr) {
+    CHECK(longDialog.frameGeometry().width() < area.width());
+    CHECK(longPath->text() == QDir::toNativeSeparators(longFile));
+    CHECK(longPath->selectedText() == longPath->text());
+    CHECK(showsWithRoom(longPath));
+    // As needed: not wider than the path and its room ask for, give or take
+    // the clear button.
+    CHECK(longPath->width() < QFontMetrics(font).horizontalAdvance(longPath->text()) +
+                                  (SaveAsPlacesDialog::kPathRoom + 10) * QFontMetrics(font).averageCharWidth() + 80);
+    // Typing and switching places back and forth leave the size alone.
+    const QSize fitted = longDialog.size();
+    longPath->setText(longPath->text() + QStringLiteral("-with-a-longer-name"));
+    longDialog.showPlace(QStringLiteral("projects"));
+    longDialog.showPlace(QStringLiteral("computer"));
+    CHECK(longDialog.size() == fitted);
+    // So does the user's own size.
+    longDialog.resize(fitted.width() - 120, fitted.height() + 20);
+    longDialog.showPlace(QStringLiteral("projects"));
+    longDialog.showPlace(QStringLiteral("computer"));
+    CHECK(longDialog.size() == QSize(fitted.width() - 120, fitted.height() + 20));
+    // The typed name, a name only and the suffix work as before.
+    longPath->setText(QStringLiteral("plate"));
+    const std::optional<SaveAsPlacesChoice> named = longDialog.current();
+    CHECK(named && named->path == QFileInfo(longFile).absolutePath() + QStringLiteral("/plate.mitcad"));
+  }
+  longDialog.hide();
+
+  // The same path, opened on A project (a project's design) and switched
+  // to This computer while shown: widened then, once.
+  SaveAsPlacesOptions projectOptions = widthOptions(longFile);
+  projectOptions.place = QStringLiteral("projects");
+  SaveAsPlacesDialog switched(projectOptions);
+  CHECK(switched.size() == QSize(560, 260));
+  switched.show();
+  CHECK(switched.size() == QSize(560, 260));
+  switched.showPlace(QStringLiteral("computer"));
+  CHECK(switched.width() > 560);
+  CHECK(switched.height() == 260);
+  CHECK(switched.frameGeometry().width() <= area.width());
+  CHECK(area.contains(switched.frameGeometry().topLeft()));
+  if (auto* path = switched.findChild<QLineEdit*>(QStringLiteral("saveAsPath"))) {
+    CHECK(showsWithRoom(path));
+    const QSize fitted = switched.size();
+    path->setText(path->text() + QStringLiteral("-with-a-longer-name"));
+    switched.showPlace(QStringLiteral("projects"));
+    switched.showPlace(QStringLiteral("computer"));
+    CHECK(switched.size() == fitted);
+  } else {
+    CHECK(false);
+  }
+  switched.hide();
+
+  // Larger text: measured in the field's font.
+  const QFont normal = QApplication::font();
+  QFont large = normal;
+  if (normal.pointSizeF() > 0) {
+    large.setPointSizeF(normal.pointSizeF() * 1.5);
+  } else {
+    large.setPixelSize(normal.pixelSize() * 3 / 2);
+  }
+  QApplication::setFont(large);
+  {
+    const QString scaledFile = nestedPathWider(large, opening);
+    SaveAsPlacesDialog scaled(widthOptions(scaledFile));
+    scaled.show();
+    auto* path = scaled.findChild<QLineEdit*>(QStringLiteral("saveAsPath"));
+    CHECK(path != nullptr);
+    if (path != nullptr && scaled.frameGeometry().width() < area.width()) {
+      CHECK(showsWithRoom(path));
+    }
+    scaled.hide();
+  }
+  QApplication::setFont(normal);
+
+  // Wider than the screen: the window fills its usable width, the field
+  // takes the room, and the whole path stays in it to scroll through.
+  const QString hugeFile = nestedPathWider(font, area.width() + 200);
+  SaveAsPlacesDialog huge(widthOptions(hugeFile));
+  CHECK(huge.width() <= area.width());
+  huge.show();
+  CHECK(huge.frameGeometry().width() <= area.width());
+  CHECK(huge.width() > 560);
+  if (auto* path = huge.findChild<QLineEdit*>(QStringLiteral("saveAsPath"))) {
+    CHECK(path->width() > opening);
+    CHECK(path->text() == QDir::toNativeSeparators(hugeFile));
+    CHECK(!showsWhole(path));
+    const std::optional<SaveAsPlacesChoice> whole = huge.current();
+    CHECK(whole && whole->action == SaveAsPlacesChoice::Action::File);
+    CHECK(whole && whole->path == QDir::cleanPath(hugeFile));
+  } else {
+    CHECK(false);
+  }
+  huge.hide();
+}
+
 void saveAsDialogTests() {
   QTemporaryDir dir;
   const QString base = QDir::cleanPath(dir.path());
@@ -263,6 +445,8 @@ void saveAsDialogTests() {
   CHECK(chosen && chosen->action == SaveAsPlacesChoice::Action::Cloud);
   CHECK(chosen && chosen->place == QStringLiteral("cloud"));
   CHECK(cloud.result() == QDialog::Accepted);
+
+  saveAsWidthTests();
 }
 
 // Enter pressed in the field that has the keyboard, as a user (and the UI

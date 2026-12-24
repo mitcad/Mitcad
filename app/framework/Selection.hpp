@@ -2,8 +2,10 @@
 #pragma once
 
 #include <array>
+#include <cstddef>
 #include <functional>
 #include <optional>
+#include <vector>
 
 #include <QFlags>
 #include <QHashFunctions>
@@ -135,6 +137,17 @@ bool isFixedPlane(const SelectionItem& item);
 // Whether a definition's reference is a fixed plane.
 bool isFixedPlaneRef(const QJsonValue& ref);
 
+// A place clicked, kept as a point of its own (mitcad#6197): a point owned
+// by "fixed" whose name is its reference `{"point": [x, y, z]}` as compact
+// JSON, in the coordinates of its occurrence's component, so that
+// `reference()` gives it back unchanged and two places on one edge are two
+// items. Nothing in the view picks one; a CAM Contour's Tab Positions keep
+// each click so.
+SelectionItem fixedPointItem(const std::array<double, 3>& at, const QString& occurrence = QString());
+bool isFixedPoint(const SelectionItem& item);
+// Where it is, in its component's coordinates; none for any other item.
+std::optional<std::array<double, 3>> fixedPointOf(const SelectionItem& item);
+
 // A derived part's mount frame of a definition (`{"mount":
 // "F7:mount(end_a)"}`, a BUILD joint's origin) as an item (mitcad#1885): a
 // plane owned by "mount" whose name is the frame's reference text, so that
@@ -199,6 +212,17 @@ inline std::optional<std::array<double, 3>> freeEdgePoint(const SelectionItem& i
   }
   return std::array<double, 3>{at[0].toDouble(), at[1].toDouble(), at[2].toDouble()};
 }
+// A single free edge as the measure query's selection takes it
+// (mitcad#6374): `{"body": ..., "opening": {...}, "at": [x, y, z]}`; empty
+// for any other item.
+inline QJsonObject freeEdgeReference(const SelectionItem& item) {
+  if (!isFreeEdge(item)) {
+    return {};
+  }
+  QJsonObject reference = QJsonDocument::fromJson(item.name.toUtf8()).object();
+  reference.insert(QStringLiteral("body"), item.owner);
+  return reference;
+}
 // The whole opening of a single free edge, the edge's point kept in `at`
 // (so that Whole Opening turned off takes that edge again); any other item
 // as it is.
@@ -225,6 +249,19 @@ inline SelectionItem singleFreeEdgeItem(const SelectionItem& item) {
 
 // Order in which a window selection prefers kinds: it keeps one kind.
 SelectKind preferredKind(const Selection& items);
+// The kinds in the order preferredKind tries them (mitcad#5721: the view
+// names a window's owners kind by kind in this order and stops at the
+// first kind it takes). A kind not listed is never kept by a window.
+const std::array<SelectKind, 15>& preferredKindOrder();
+// What a window that keeps one kind keeps of the owners it held
+// (mitcad#5721), each known by its kind alone (`kinds`, in the window's
+// order): kind by kind in preferredKindOrder(), `resolve(i)` names and tests
+// owner i (none: refused), its items kept once each in the window's order;
+// the first kind with items is the one kept and no owner of a later kind is
+// resolved. The same items as resolving every owner and keeping those of
+// preferredKind() of them.
+Selection itemsOfFirstKind(const std::vector<SelectKind>& kinds,
+                           const std::function<std::optional<SelectionItem>(std::size_t)>& resolve);
 
 // Selection inputs keep each model item once (mitcad#199). A profile is a
 // region of a sketch: the occurrence that places the sketch in the view is
@@ -380,5 +417,22 @@ struct PickNotice {
   }
   bool operator!=(const PickNotice& other) const { return !(*this == other); }
 };
+
+// A saved input that a panel's pickers cannot show, kept as saved
+// (mitcad#4669: a loft's rail of fixed geometry, a point section given as
+// coordinates, a profile of curves with portions): a feature item owned by
+// "kept" whose name is the saved value as compact JSON, so that
+// `reference()` gives it back unchanged, and whose geometry says what it
+// is ("fixed_path", "curves", "fixed_point", "profile_curves", "section",
+// "match"). The panel lists it among the input's picks in words ("Fixed
+// path, kept as saved"), to keep, remove, or replace by picking. Nothing in
+// the view picks one, nor draws it.
+SelectionItem keptInputItem(const QJsonValue& saved, const QString& what);
+bool isKeptInput(const SelectionItem& item);
+// The saved value of such an item; undefined for any other item.
+QJsonValue keptInputValue(const SelectionItem& item);
+// Such an item in words, in the interface language: "Fixed path, kept as
+// saved".
+QString keptInputText(const SelectionItem& item);
 
 } // namespace mitcad

@@ -156,6 +156,18 @@ after the replay: 15
 # state gives the file's result but for the file's sliver of the start
 # face at the edge's start (0.0024 mm2, 0.015 mm off), on input the
 # same at both ends: the stored body ends the rounding by the edge's
-# direction, which the definition does not carry. Whether the booleans
-# should still run for this plate is the owner's decision.
+# direction, which the definition does not carry.
+# The owner's decision (22.12.2026, mitcad#5907): the plate's deviation is
+# accepted as explained, this plate only (the stored body of 229 faces;
+# the other bodies keep the import's 0.01 mm). The import measures it by
+# its points alone up to 0.025 mm: the 0.0216 mm measured with a margin
+# of 0.0034 mm for the sampling (the replay's samples gave 0.0155 mm, the
+# file's 0.0216 mm), within the row's surface deviation. Its booleans and
+# the trace's cut of it no longer run: 7.39 s after the replay in
+# bundle-dev-1212's check of 22.12.2026, within the row's 15 s (28.38 s in
+# bundle-dev-1209's, without the accepted deviation). Comparing the final
+# bodies took 4.96 s of it, the plate 3.95 s (15.51 s before)
+# (mitcad#6086).
+accepted deviation: 0.025 mm on the stored body of 229 faces: the file's own rounding #38 ends otherwise at one of the tab's two mirrored ends (a sliver at its edge's start) and #39 follows it there, while the replay builds both ends alike
 probe: MITCAD_IMPORT_DUMP=5ef2dbd5.items MITCAD_IMPORT_DUMP_ITEMS=Fillet12,Fillet13
+own test: up to 74 s in the bundle checks of 22.12.2026 (mitcad#6060)

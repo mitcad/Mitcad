@@ -24,7 +24,7 @@ UI_TIMEOUT=300
 export MITCAD_TEST_WORK=$UI_OUT/files
 mkdir -p "$MITCAD_TEST_WORK"
 "$cli" run "$here/ui-scripts/sketch-solid-edges.json" --save "$MITCAD_TEST_WORK/solid-edges.mitcad" || exit 1
-MITCAD_TEST_INPUT=$here/ui-scripts/sketch-solid-edges.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$here/ui-scripts/sketch-solid-edges.mitcad-ui \
   ui_run_app sketch-solid-edges --ui=qt --no-recovery --no-mcp --open "$MITCAD_TEST_WORK/solid-edges.mitcad"
 ui_expect_log '^Sketches through the bodies: F1 8 curve' 'the finished sketch and its two profiles drawn through the bodies'
 ui_expect_log '^TestDriver: view line solid: ' 'the edges read from the view'

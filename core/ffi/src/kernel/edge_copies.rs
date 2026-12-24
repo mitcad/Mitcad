@@ -30,5 +30,17 @@ pub mod ffi {
         /// name, none for an empty text (mitcad#3475); an error in words
         /// for not one name per free curve or two names the same.
         fn with_free_curve_names(shape: &Shape, curves: &[String]) -> Result<SharedPtr<Shape>>;
+        /// The one free edge the opening picks (its index among the open
+        /// boundaries, the faces that narrow its edges down, x, y, z of
+        /// each point), copied as the only edge of a new shape, named after
+        /// `curve` (mitcad#6374); an error in words when it picks none or
+        /// several.
+        fn free_edge_copy(
+            body: &Shape,
+            index: i32,
+            faces: &[String],
+            at: &[f64],
+            curve: &str,
+        ) -> Result<SharedPtr<Shape>>;
     }
 }

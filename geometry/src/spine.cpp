@@ -33,7 +33,11 @@
 #include <BRepTools.hxx>
 #include <BRepTools_WireExplorer.hxx>
 #include <BRepFill_TypeOfContact.hxx>
+#include <ElCLib.hxx>
+#include <GeomAPI_Interpolate.hxx>
 #include <GeomAPI_PointsToBSpline.hxx>
+#include <NCollection_HArray1.hxx>
+#include <gp_Ax2.hxx>
 #include <ShapeAnalysis_Surface.hxx>
 #include <ShapeExtend_WireData.hxx>
 #include <ShapeFix_Wire.hxx>
@@ -803,28 +807,18 @@ std::optional<PipeMode> carried_mode(const Spine& spine) {
   if (!frenet_undefined(spine)) {
     return std::nullopt;
   }
-  // Stations along each curve, about 64 along the spine, and the greatest
-  // curvature met there.
-  std::vector<double> stations;
+  // The greatest curvature along the curves, at about 64 points along the
+  // spine (each curve's ends among them).
   double tightest = 0.0;
-  const double apart = 1.0e-9 * std::max(1.0, length);
   for (int i = 0; i < edges; ++i) {
-    const double start = spine.edge_start(i);
     const double piece = spine.edge_length(i);
     const int steps = std::clamp(static_cast<int>(std::ceil(64.0 * piece / length)), 4, 64);
     for (int k = 0; k <= steps; ++k) {
-      const double local = piece * static_cast<double>(k) / steps;
-      if (const std::optional<std::pair<double, gp_Dir>> bend = spine.edge_bend(i, local)) {
+      if (const std::optional<std::pair<double, gp_Dir>> bend =
+              spine.edge_bend(i, piece * static_cast<double>(k) / steps)) {
         tightest = std::max(tightest, bend->first);
       }
-      const double s = std::min(length, start + local);
-      if (stations.empty() || s > stations.back() + apart) {
-        stations.push_back(s);
-      }
     }
-  }
-  if (stations.size() < 2) {
-    return std::nullopt;
   }
   // The curve beside the spine through the frames' normals, nearer to it
   // than a quarter of its tightest bend's radius, so that each plane square
@@ -833,26 +827,115 @@ std::optional<PipeMode> carried_mode(const Spine& spine) {
   if (tightest > 0.0) {
     beside = std::min(beside, 0.25 / tightest);
   }
-  const std::vector<gp_Ax3> frames = follow_frames(spine, 0.0, any_normal(spine.tangent(0.0)), stations);
-  NCollection_Array1<gp_Pnt> points(1, static_cast<int>(frames.size()));
-  NCollection_Array1<double> parameters(1, static_cast<int>(frames.size()));
-  for (std::size_t i = 0; i < frames.size(); ++i) {
-    points.SetValue(static_cast<int>(i) + 1,
-                    frames[i].Location().Translated(gp_Vec(frames[i].XDirection()) * beside));
-    parameters.SetValue(static_cast<int>(i) + 1, stations[i]);
+  // (mitcad#5958) The curve a piece of the spine at a time, each piece
+  // starting where the one before ends: along a line the line beside it and
+  // along a circular arc the circle that the point beside it turns on about
+  // the arc's axis (the frames carried along a line move straight along it,
+  // along an arc turn about its axis: exactly), along any other curve a
+  // spline through the frames carried along it, its tangents at its ends
+  // the frames' own. One spline fitted through the frames along the whole
+  // spine wavered where a line meets an arc (the spine's curvature jumps
+  // there, the fit is C2): the frames turned by about 1.5e-4 rad along a
+  // line, a square profile's sides there 4.6e-4 mm off their planes.
+  const auto failed = [] { return std::runtime_error("the frames along the path could not be built"); };
+  BRepBuilderAPI_MakeWire guide;
+  int spans = 0;
+  gp_Pnt at = spine.point(0.0).Translated(gp_Vec(any_normal(spine.tangent(0.0))) * beside);
+  for (int i = 0; i < edges; ++i) {
+    const double start = spine.edge_start(i);
+    const double piece = spine.edge_length(i);
+    if (piece <= Precision::Confusion()) {
+      continue;
+    }
+    const std::optional<gp_Circ> arc = spine.edge_circle(i);
+    TopoDS_Edge edge;
+    gp_Pnt to;
+    if (spine.edge_straight(i)) {
+      to = at.Translated(gp_Vec(spine.edge_tangent(i, 0.0)) * piece);
+      BRepBuilderAPI_MakeEdge make(at, to);
+      if (!make.IsDone()) {
+        throw failed();
+      }
+      edge = make.Edge();
+    } else if (arc && piece < (kTwoPi - 1.0e-6) * arc->Radius()) {
+      const gp_Dir axis = arc->Axis().Direction();
+      const gp_Pnt& origin = arc->Location();
+      const gp_Pnt centre = origin.Translated(gp_Vec(axis) * gp_Vec(origin, at).Dot(gp_Vec(axis)));
+      const double radius = centre.Distance(at);
+      if (radius <= Precision::Confusion()) {
+        throw failed();
+      }
+      const gp_Circ around(gp_Ax2(centre, axis, gp_Dir(gp_Vec(centre, at))), radius);
+      const double angle = piece / arc->Radius();
+      to = ElCLib::Value(angle, around);
+      BRepBuilderAPI_MakeEdge make(around, 0.0, angle);
+      if (!make.IsDone()) {
+        throw failed();
+      }
+      edge = make.Edge();
+    } else {
+      // The frames carried from the curve's point at the piece's start.
+      const gp_Vec t0(spine.edge_tangent(i, 0.0));
+      gp_Vec off(spine.edge_point(i, 0.0), at);
+      off -= t0 * off.Dot(t0);
+      if (off.Magnitude() <= Precision::Confusion()) {
+        throw failed();
+      }
+      const int steps = std::clamp(static_cast<int>(std::ceil(128.0 * piece / length)), 16, 128);
+      std::vector<double> stations;
+      for (int k = 0; k <= steps; ++k) {
+        stations.push_back(std::min(length, start + piece * static_cast<double>(k) / steps));
+      }
+      const std::vector<gp_Ax3> frames = follow_frames(spine, start, gp_Dir(off), stations);
+      const occ::handle<NCollection_HArray1<gp_Pnt>> points = new NCollection_HArray1<gp_Pnt>(1, steps + 1);
+      const occ::handle<NCollection_HArray1<double>> parameters = new NCollection_HArray1<double>(1, steps + 1);
+      for (int k = 0; k <= steps; ++k) {
+        const gp_Ax3& frame = frames[static_cast<std::size_t>(k)];
+        points->SetValue(k + 1, k == 0 ? at : frame.Location().Translated(gp_Vec(frame.XDirection()) * beside));
+        parameters->SetValue(k + 1, piece * static_cast<double>(k) / steps);
+      }
+      // The curve's tangent per unit of the spine's arc length: the
+      // spine's, shortened where the point beside it lies towards the
+      // centre of the bend (frames that do not twist turn their x as
+      // dx/ds = -(x . k n) t).
+      const auto pace = [&](double local, const gp_Ax3& frame) {
+        double stretch = 1.0;
+        if (const std::optional<std::pair<double, gp_Dir>> bend = spine.edge_bend(i, local)) {
+          stretch -= beside * bend->first * gp_Vec(bend->second).Dot(gp_Vec(frame.XDirection()));
+        }
+        return gp_Vec(spine.edge_tangent(i, local)) * stretch;
+      };
+      GeomAPI_Interpolate interpolate(points, parameters, false, Precision::Confusion());
+      interpolate.Load(pace(0.0, frames.front()), pace(piece, frames.back()), false);
+      interpolate.Perform();
+      if (!interpolate.IsDone() || interpolate.Curve().IsNull()) {
+        throw failed();
+      }
+      const occ::handle<Geom_BSplineCurve> curve = interpolate.Curve();
+      spans += curve->NbKnots() - 1;
+      to = points->Value(steps + 1);
+      BRepBuilderAPI_MakeEdge make(curve);
+      if (!make.IsDone()) {
+        throw failed();
+      }
+      edge = make.Edge();
+    }
+    guide.Add(edge);
+    if (!guide.IsDone()) {
+      throw failed();
+    }
+    at = to;
   }
-  // Within a millionth of a radian of the frames.
-  GeomAPI_PointsToBSpline fit(points, parameters, 3, 8, GeomAbs_C2, std::max(1.0e-7, 1.0e-6 * beside));
-  if (!fit.IsDone() || fit.Curve().IsNull()) {
-    throw std::runtime_error("the frames along the path could not be built");
+  if (!guide.IsDone()) {
+    throw failed();
   }
   PipeMode mode;
   mode.kind = PipeMode::Kind::Carried;
-  mode.auxiliary = BRepBuilderAPI_MakeWire(BRepBuilderAPI_MakeEdge(fit.Curve()).Edge()).Wire();
+  mode.auxiliary = guide.Wire();
   mode.curvilinear = false;
   // (Along an auxiliary curve OCCT approximates the swept surfaces in at
   // most 30 pieces by default; the frames' law follows the curve's spans.)
-  mode.max_segments = std::max(30, 4 * (curve_spans(spine.wire()) + fit.Curve()->NbKnots() - 1));
+  mode.max_segments = std::max(30, 4 * (curve_spans(spine.wire()) + spans));
   return mode;
 }
 

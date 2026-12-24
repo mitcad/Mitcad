@@ -45,7 +45,6 @@ work=$(mktemp -d "$root/build/ui-blend-curve-ends.XXXXXX")
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export QT_QPA_PLATFORMTHEME=gtk3
 unset GTK_THEME MITCAD_TEST_COLOR_SCHEME
-export MITCAD_TEST_STEP_MS=100
 "$cli" run "$here/ui-scripts/sketch-blend-curve.json" --save "$work/sketch.mitcad" || exit 1
 "$cli" run "$here/ui-scripts/blend-curve-ends.json" --save "$work/solid.mitcad" || exit 1
 # The Sketch script enters the sketch by the timeline row, as

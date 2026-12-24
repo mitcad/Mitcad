@@ -224,6 +224,14 @@ DraftConstraintMarks parseDraftConstraintMarks(const QJsonObject& json) {
   out.groups = json.value(QStringLiteral("groups")).toInt();
   out.unmet = json.value(QStringLiteral("unmet")).toInt();
   out.fully = json.value(QStringLiteral("fully")).toInt();
+  // The annotational constraints' labels (mitcad#5926).
+  for (const QJsonValue& v : json.value(QStringLiteral("labels")).toArray()) {
+    const QJsonObject o = v.toObject();
+    out.labels.append(DraftConstraintLabel{
+        o.value(QStringLiteral("constraint")).toString(), o.value(QStringLiteral("kind")).toString(),
+        o.value(QStringLiteral("name")).toString(), o.value(QStringLiteral("expression")).toString(),
+        pointOf(o.value(QStringLiteral("at")))});
+  }
   return out;
 }
 
@@ -285,7 +293,7 @@ DraftConstraintPlaced placeDraftConstraintMarks(QPainter* painter, const DraftCo
       continue;
     }
     const QRectF box = labelBox(layout.label, width(d.text));
-    out.hits.append(DraftConstraintHit{d.constraint, d.kind, true, d.name, d.expression, box});
+    out.hits.append(DraftConstraintHit{d.constraint, d.kind, true, d.name, d.expression, box, false});
     if (painter == nullptr) {
       continue;
     }
@@ -319,6 +327,24 @@ DraftConstraintPlaced placeDraftConstraintMarks(QPainter* painter, const DraftCo
     painter->drawText(box, Qt::AlignCenter, d.text);
   }
 
+  // The annotational constraints' labels (mitcad#5926): the renderer draws
+  // them as dimensions; here only the place they are picked by, outlined
+  // while picked or under the pointer.
+  for (const DraftConstraintLabel& l : marks.labels) {
+    const QPointF at = toWidget(l.at);
+    if (!reach.contains(at)) {
+      continue;
+    }
+    const QRectF box = labelBox(at, width(QStringLiteral("%1=%2").arg(l.name, l.expression)));
+    out.hits.append(DraftConstraintHit{l.constraint, l.kind, true, l.name, l.expression, box, true});
+    if (painter == nullptr || (l.constraint != selected && l.constraint != hovered)) {
+      continue;
+    }
+    painter->setPen(QPen(l.constraint == selected ? look.selected : look.hovered, 1.0));
+    painter->setBrush(Qt::NoBrush);
+    painter->drawRoundedRect(box, 3.0, 3.0);
+  }
+
   // The symbols: a row per point, in the order they come.
   QVector<std::pair<QPointF, QVector<const DraftConstraintSymbol*>>> rows;
   QHash<QString, int> rowOf;
@@ -341,7 +367,7 @@ DraftConstraintPlaced placeDraftConstraintMarks(QPainter* painter, const DraftCo
       const DraftConstraintSymbol& s = *symbols.at(i);
       const QRectF box(at.x() + kSymbolOffset + i * (kDraftSymbolSize + kDraftSymbolGap), at.y() + kSymbolOffset,
                        kDraftSymbolSize, kDraftSymbolSize);
-      out.hits.append(DraftConstraintHit{s.constraint, s.kind, false, QString(), QString(), box});
+      out.hits.append(DraftConstraintHit{s.constraint, s.kind, false, QString(), QString(), box, false});
       if (painter == nullptr) {
         continue;
       }
@@ -379,8 +405,11 @@ DraftConstraintPlaced placeDraftConstraintMarks(QPainter* painter, const DraftCo
 QString draftConstraintMarksText(const DraftConstraintMarks& marks, const QVector<DraftConstraintHit>& hits) {
   QStringList symbols;
   QStringList values;
+  QStringList labels;
   for (const DraftConstraintHit& hit : hits) {
-    if (hit.dynamic) {
+    if (hit.annotational) {
+      labels.append(QStringLiteral("%1=%2").arg(hit.name, hit.expression));
+    } else if (hit.dynamic) {
       values.append(QStringLiteral("%1=%2").arg(hit.name, hit.expression));
     } else {
       symbols.append(hit.kind);
@@ -399,11 +428,17 @@ QString draftConstraintMarksText(const DraftConstraintMarks& marks, const QVecto
   const QString shownValues = !marks.dynamicShown ? QStringLiteral("hidden")
                               : values.isEmpty()  ? QStringLiteral("none")
                                                   : values.join(QStringLiteral(", "));
-  return QStringLiteral("symbols: %1; dynamic: %2; unmet %3; conflicting %4; fully constrained %5")
-      .arg(shownSymbols, shownValues)
-      .arg(marks.unmet)
-      .arg(conflicting)
-      .arg(marks.fully);
+  const QString text = QStringLiteral("symbols: %1; dynamic: %2; unmet %3; conflicting %4; fully constrained %5")
+                           .arg(shownSymbols, shownValues)
+                           .arg(marks.unmet)
+                           .arg(conflicting)
+                           .arg(marks.fully);
+  // The annotational constraints' labels (mitcad#5926), only when there are
+  // any, so that the line is as before without them.
+  if (labels.isEmpty()) {
+    return text;
+  }
+  return text + QStringLiteral("; annotational: %1").arg(labels.join(QStringLiteral(", ")));
 }
 
 std::optional<DraftConstraintHit> draftConstraintHitAt(const QVector<DraftConstraintHit>& hits, const QPointF& at) {

@@ -9,7 +9,7 @@
 //! the file has; without a history only the first, which is not a guess,
 //! is used.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use mitcad_dump::{
     ChamferDetail, CoilDetail, Definition, Detail, EdgeSet, EmbossDetail, ExtrudeDetail,
@@ -66,6 +66,10 @@ use offset_left_out::derived_left_out;
 // The regions a `.sldprt` extrusion's file lists, taken where the stored
 // bodies agree with them (mitcad#5499).
 mod listed_regions;
+
+// Where the results of a derived offset meet, measured along the solved
+// curves (mitcad#5533).
+mod offset_joints;
 
 /// Items whose candidates depend on the bodies before them (edges found
 /// against the replay, faces extruded), so a fallback before them may make
@@ -600,6 +604,11 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
         // out, so that a corpus run's log tells why without a run of its own.
         let mut derived_miss: Option<f64> = None;
         let mut derived_refused = false;
+        // Where the derived offsets' results meet: the file's joints may lie
+        // along the curves from MitCad's (mitcad#5533).
+        let derived_joints = offset_joints::joints(&parts.entities, &parts.offsets);
+        // The model's first refusal of a sketch with them kept (mitcad#5533).
+        let mut derived_refusal: Option<String> = None;
         // Level 1 searches one variant only (mitcad#723): the first whose
         // sketch solves with everything inactive, where the import before
         // inactive items solved without constraints. A variant that does not
@@ -740,6 +749,7 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                     positions: &parts.positions,
                     reference_points: &reference_points,
                     entities,
+                    joints: if keep_derived { &derived_joints } else { &[] },
                 };
                 // The sketch with the constraints and dimensions of
                 // `off` inactive; patterns and offsets named there are
@@ -1096,6 +1106,15 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                             }
                             if !keep_derived {
                                 notes.push(derived_left_out(derived_miss, derived_refused));
+                                // Why the model refused it, in its own
+                                // words, where no solve with it was made
+                                // (mitcad#5533).
+                                if let Some(why) = derived_refusal
+                                    .as_deref()
+                                    .filter(|_| derived_miss.is_none())
+                                {
+                                    notes.push(offset_joints::refusal_note(why));
+                                }
                             }
                             // Patterns and offsets the file's own positions
                             // do not keep cannot be inactive: left out.
@@ -1170,6 +1189,9 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                             }
                             if keep_derived && has_derived {
                                 derived_refused = true;
+                                if derived_refusal.is_none() {
+                                    derived_refusal = Some(e.clone());
+                                }
                             }
                             last = e;
                             break;
@@ -2926,7 +2948,34 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
             })
             .collect();
         let mut first: Vec<RegionSet> = Vec::new();
-        if !measured.is_empty() && measured.len() == profiles.len() {
+        // By the boundaries the file selected (mitcad#6194).
+        let outlined = regions_in_outlines(profiles, regions);
+        if let Some((chosen, whole)) = &outlined {
+            if crate::tracing() {
+                eprintln!(
+                    "import:   {} selected boundaries hold {} of {} regions, {:.3} mm2",
+                    profiles.len(),
+                    chosen.len(),
+                    regions.len(),
+                    chosen.iter().map(|&i| regions[i].area).sum::<f64>()
+                );
+            }
+            let set = RegionSet {
+                keys: chosen.iter().map(|&i| key(&regions[i])).collect(),
+                area: chosen.iter().map(|&i| regions[i].area).sum(),
+                parts: chosen
+                    .iter()
+                    .map(|&i| (regions[i].centroid, regions[i].area))
+                    .collect(),
+                measured: !whole,
+                ..RegionSet::default()
+            };
+            if *whole {
+                return Ok(vec![set]);
+            }
+            first = vec![set];
+        }
+        if outlined.is_none() && !measured.is_empty() && measured.len() == profiles.len() {
             // Each profile's regions of its area and centroid: several
             // when the sketch has regions alike (rings of one area about
             // one centre), and then each choice of regions apart from
@@ -3071,6 +3120,12 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                     probed.push(set);
                 }
             }
+            let narrow: std::collections::HashSet<String> = regions
+                .iter()
+                .filter(|r| narrower_than(r, refs::geometric_tolerance()))
+                .map(&key)
+                .collect();
+            probed = area_sets_before_short_probes(probed, target, &narrow);
         }
         let mut all = RegionSet {
             keys: order.iter().map(|r| key(r)).collect(),
@@ -3144,11 +3199,9 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
         self.mapped_set_of(loops, sketch)
     }
 
-    /// [`Importer::mapped_set`] of the decoded loops `loops`.
-    fn mapped_set_of(&self, loops: &Value, sketch: i64) -> Option<RegionSet> {
-        let info = self.sketches.get(&sketch)?;
-        let output = self.doc.sketch_output(info.uid)?;
-        let regions = &output.region_info;
+    /// The file's curves of the sketch at timeline item `sketch`, as
+    /// [`crate::profiles::mapped_with`] reads them.
+    fn file_curves(&self, sketch: i64) -> Option<FileCurves> {
         let detail = self
             .dump
             .timeline_items()
@@ -3159,12 +3212,58 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                 Some(Detail::Sketch(s)) => Some(s),
                 _ => None,
             })?;
-        let curves: HashMap<String, Geometry> = detail
-            .curves
-            .iter()
-            .flatten()
-            .filter_map(|c| Some((c.id.clone()?, c.geometry.clone()?)))
-            .collect();
+        let ids = |keep: &dyn Fn(&mitcad_dump::SketchCurve) -> bool| {
+            detail
+                .curves
+                .iter()
+                .flatten()
+                .filter(|c| keep(c))
+                .filter_map(|c| c.id.clone())
+                .collect()
+        };
+        Some(FileCurves {
+            curves: detail
+                .curves
+                .iter()
+                .flatten()
+                .filter_map(|c| Some((c.id.clone()?, c.geometry.clone()?)))
+                .collect(),
+            construction: ids(&|c| {
+                c.is_construction == Some(true) || c.is_center_line == Some(true)
+            }),
+            linked: ids(&|c| c.is_linked == Some(true) || c.is_reference == Some(true)),
+        })
+    }
+
+    /// Whether the profile of an extrusion or revolution (item `index`) no
+    /// longer closes in its sketch, though the sketch has every curve it
+    /// names ([`crate::profiles::opened`], mitcad#5112).
+    pub(crate) fn profile_opened(&self, index: i64, detail: &Detail) -> bool {
+        let (profile, other) = match detail {
+            Detail::Extrude(d) => (&d.profile, &d.other),
+            Detail::Revolve(d) => (&d.profile, &d.other),
+            _ => return false,
+        };
+        let Some(loops) = other.get("_f3d_profile_loops") else {
+            return false;
+        };
+        let Ok((sketch, _)) = self.profile_sketch(&profiles_of(profile, other), index) else {
+            return false;
+        };
+        self.file_curves(sketch)
+            .is_some_and(|c| crate::profiles::opened(loops, &c.curves, &c.construction, &c.linked))
+    }
+
+    /// [`Importer::mapped_set`] of the decoded loops `loops`.
+    fn mapped_set_of(&self, loops: &Value, sketch: i64) -> Option<RegionSet> {
+        let info = self.sketches.get(&sketch)?;
+        let output = self.doc.sketch_output(info.uid)?;
+        let regions = &output.region_info;
+        let FileCurves {
+            curves,
+            construction,
+            linked,
+        } = self.file_curves(sketch)?;
         let back: HashMap<&str, &str> = info
             .ids
             .iter()
@@ -3203,13 +3302,6 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                     .collect(),
             })
             .collect();
-        let construction: std::collections::HashSet<String> = detail
-            .curves
-            .iter()
-            .flatten()
-            .filter(|c| c.is_construction == Some(true) || c.is_center_line == Some(true))
-            .filter_map(|c| c.id.clone())
-            .collect();
         if crate::tracing() {
             // The sketch as the model solved it: its curves and regions.
             for (uid, c) in &output.solved.curves {
@@ -3225,16 +3317,6 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                 eprintln!("import:   region {} of {:.1} mm2", r.profile.key, r.area);
             }
         }
-        // The linked curves (projections of the model's edges), whose cuts
-        // a later change of the model can make newer than the profile
-        // (mitcad#5150).
-        let linked: std::collections::HashSet<String> = detail
-            .curves
-            .iter()
-            .flatten()
-            .filter(|c| c.is_linked == Some(true) || c.is_reference == Some(true))
-            .filter_map(|c| c.id.clone())
-            .collect();
         let (chosen, exact, inferred) =
             crate::profiles::mapped_with(loops, &curves, &construction, &linked, &views)?;
         // Slivers narrower than the import's tolerance (twice their area
@@ -4432,6 +4514,10 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
     /// state to settle them: the regions a quarter of whose points, turned
     /// about the axis (`axis`, the revolve's definition) to any of four
     /// angles, lie in the final bodies, where no later item adds material.
+    /// A `cut`'s are the regions it emptied: fewer than half of their turned
+    /// points in the bodies before it are still in the final ones (NIST's
+    /// FTC 6: a half circle on a face turned about its straight side, where
+    /// the replay's first choice was the rest of the face, mitcad#2930).
     /// None where nothing is found, the sketch has one region, or the set
     /// is `first`'s.
     pub(crate) fn revolved_set(
@@ -4440,6 +4526,7 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
         sketch: i64,
         axis: &Value,
         first: Option<&RegionSet>,
+        cut: bool,
     ) -> Option<RegionSet> {
         if (self.oracle.enabled && !self.past_states) || self.may_remove_after(index).adds {
             return None;
@@ -4481,6 +4568,21 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
         };
         let inner = interior_points(regions);
         let kernel = self.doc.kernel();
+        let current: Vec<&K::Shape> = if cut {
+            crate::body_scope::bodies(self.doc)
+                .iter()
+                .map(|b| b.shape)
+                .collect()
+        } else {
+            Vec::new()
+        };
+        // A cut's sketch often lies on a face: its points are turned off
+        // the sketch's plane.
+        let from = if cut {
+            std::f64::consts::FRAC_PI_4
+        } else {
+            0.0
+        };
         let mut made = Vec::new();
         for (i, r) in regions.iter().enumerate() {
             if inner[i].is_none() {
@@ -4491,7 +4593,7 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                 .iter()
                 .flat_map(|&p| {
                     let q = frame.point(p);
-                    (0..4).map(move |k| (q, f64::from(k) * std::f64::consts::FRAC_PI_2))
+                    (0..4).map(move |k| (q, from + f64::from(k) * std::f64::consts::FRAC_PI_2))
                 })
                 .map(|(q, t)| turn(q, t))
                 .collect();
@@ -4499,6 +4601,26 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
             for shape in &finals {
                 let found = kernel.points_inside(shape, &points).ok()?;
                 inside.iter_mut().zip(found).for_each(|(a, b)| *a |= b);
+            }
+            if cut {
+                let mut had = vec![false; points.len()];
+                for shape in &current {
+                    let found = kernel.points_inside(shape, &points).ok()?;
+                    had.iter_mut().zip(found).for_each(|(a, b)| *a |= b);
+                }
+                if crate::tracing() {
+                    eprintln!(
+                        "import:   revolved region of {:.1} mm2: {} of its {} turned points in the bodies before it, {} of them in the stored bodies",
+                        r.area,
+                        had.iter().filter(|b| **b).count(),
+                        points.len(),
+                        had.iter().zip(&inside).filter(|(h, s)| **h && **s).count()
+                    );
+                }
+                if emptied(&had, &inside) {
+                    made.push(i);
+                }
+                continue;
             }
             let hits = inside.chunks(4).filter(|c| c.iter().any(|b| *b)).count();
             if crate::tracing() {
@@ -4604,6 +4726,19 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                     _,
                 ) => {}
                 (_, Some(Detail::Extrude(d))) => {
+                    // The regions its file lists, where it takes them so,
+                    // and their sketch.
+                    let listed = || {
+                        let sketch =
+                            profiles_of(&d.profile, &d.other)
+                                .iter()
+                                .find_map(|r| match r {
+                                    Reference::Profile(p) => p.sketch_timeline_index.flatten(),
+                                    _ => None,
+                                })?;
+                        d.other.get("_profile_listed")?;
+                        Some((sketch, d.other.get("_f3d_profile_loops")?.clone()))
+                    };
                     if matches!(Self::operation(d.operation.as_deref()), "cut" | "intersect") {
                         // A later cut's walls tell where it reached; one
                         // without may have reached anywhere.
@@ -4617,22 +4752,9 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                             later.unwalled = true;
                             // Where it takes the regions its file lists,
                             // those tell where it reached (mitcad#5499).
-                            let sketch =
-                                profiles_of(&d.profile, &d.other)
-                                    .iter()
-                                    .find_map(|r| match r {
-                                        Reference::Profile(p) => p.sketch_timeline_index.flatten(),
-                                        _ => None,
-                                    });
-                            match (
-                                d.other.get("_profile_listed"),
-                                d.other.get("_f3d_profile_loops"),
-                                sketch,
-                            ) {
-                                (Some(_), Some(loops), Some(sketch)) => {
-                                    later.listed.push((sketch, loops.clone()));
-                                }
-                                _ => later.unknown_reach = true,
+                            match listed() {
+                                Some(regions) => later.listed.push(regions),
+                                None => later.unknown_reach = true,
                             }
                         }
                         // Its reach: one side's distance (mm); None for
@@ -4656,6 +4778,7 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                         later.cuts.push((walls, reach));
                     } else {
                         later.adds = true;
+                        later.filled.extend(listed());
                     }
                 }
                 // A hole empties material only; a pattern of cuts and holes
@@ -4871,7 +4994,7 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                 };
                 // Some of the slivers alone too, where the area the change
                 // asks for tells which (mitcad#5944).
-                let kept = slivers_by_area(&chosen, &set.slivers, target_area);
+                let kept = slivers_by_area(&chosen, &set.slivers, target_area, tolerance);
                 if crate::tracing()
                     && let Some(kept) = &kept
                 {
@@ -4901,6 +5024,31 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
             Some(o) if o.starts_with("Intersect") => "intersect",
             _ => "new_body",
         }
+    }
+
+    /// The item's operation where the replay stands: a join made while the
+    /// import has no solid body yet makes the first one (mitcad#6011). The
+    /// file builds it so: a join whose tool meets no body is a new body
+    /// (the `.f3d` rule, and the `.ipt` parts whose first feature, a
+    /// revolution or an extrusion, is stored as a join), while MitCad's
+    /// join refuses to run without a body ("there is no body to join"), so
+    /// such a first feature came in as the file's stored body. With no
+    /// solid at all there is nothing for the join to take in: the new body
+    /// is what the file's operation does, not a guess.
+    pub(crate) fn operation_here(&self, op: Option<&str>) -> &'static str {
+        match Self::operation(op) {
+            "join" if self.no_solid_body() => "new_body",
+            operation => operation,
+        }
+    }
+
+    /// Whether the import has made no solid body yet (bodies of the
+    /// document from before the import are not its own, `body_scope`).
+    fn no_solid_body(&self) -> bool {
+        let kernel = self.doc.kernel();
+        crate::body_scope::bodies(self.doc)
+            .iter()
+            .all(|b| kernel.solids(b.shape).map_or(true, |s| s.is_empty()))
     }
 
     /// The bodies a join, cut or intersection works on, to try in turn:
@@ -5539,6 +5687,17 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                     }
                     return Ok(curves_gone);
                 }
+                // The item names no sketch, its profile faces of bodies
+                // alone, and the last sketch before it, taken as a guess,
+                // has no regions (mitcad#6282: a sketch of one point between
+                // the face and its extrusion): the faces' definitions, as
+                // where no sketch comes before it.
+                Err(_) if last_sketch && !faces.is_empty() => {
+                    if let Some(g) = self.guesses.as_mut() {
+                        g.done = true;
+                    }
+                    return Ok(faces);
+                }
                 Err(error) => return Err(error),
             };
             // The regions the decoded profile loops select first (mitcad#96).
@@ -5566,7 +5725,7 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
             }),
         );
         let sketch_uid = self.sketches[&sketch].uid.to_string();
-        let operation = Self::operation(
+        let operation = self.operation_here(
             d.operation
                 .as_deref()
                 .or(raw.and_then(|r| r.operation.clone().flatten()).as_deref()),
@@ -5635,9 +5794,28 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
             .filter(|_| by_stored)
             .map(|listed| {
                 let later = self.may_remove_after(index);
-                crate::timed_step("the regions the file lists", || {
+                let set = crate::timed_step("the regions the file lists", || {
                     self.listed_set(listed, sketch, operation, reach, &later, false)
-                })
+                });
+                // Its last list, which holds those regions and more, where
+                // the stored bodies agree with that too (they do with the
+                // first where a later item may have emptied the rest;
+                // mitcad#2930).
+                let Some(fuller) = d
+                    .other
+                    .get("_profile_listed_fuller")
+                    .filter(|_| set.is_ok())
+                else {
+                    return set;
+                };
+                let both_sides = self.cut_both_sides;
+                let more = crate::timed_step("the regions the file lists", || {
+                    self.listed_set(fuller, sketch, operation, reach, &later, false)
+                });
+                if more.is_err() {
+                    self.cut_both_sides = both_sides;
+                }
+                more.or(set)
             });
         // A later use whose listed regions are taken as they are
         // (`_profile_listed`, mitcad#5199) and whose chooser lists contours
@@ -5792,6 +5970,15 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
         // A cut whose history state keeps every body as it was and has
         // bodies more (mitcad#4300): the file kept its tool as new bodies.
         let cut_as_new = operation == "cut" && self.oracle.enabled && self.state_only_adds(index);
+        // A join of one body whose tool may lie wholly outside it, against
+        // it along an edge only (mitcad#6282): the body the file joins it
+        // to, and the volume the item's state adds.
+        let joined_apart = (operation == "join" && !join_as_new && !surface && self.oracle.enabled)
+            .then(|| self.participants(&d.participant_bodies))
+            .and_then(|bodies| match <[String; 1]>::try_from(bodies) {
+                Ok([target]) => Some((target, self.history_change(index)?)),
+                Err(_) => None,
+            });
 
         // Extents: (extent, flip, guess, length swept in mm when known).
         let mut extents: Vec<ExtentChoice> = Vec::new();
@@ -6424,6 +6611,17 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                     candidates.extend(with_participants(&m, &participant_options));
                 }
                 candidates.extend(with_participants(&c, &participant_options));
+                // The file joins a tool that touches the body only along an
+                // edge to it as one body; MitCad's join makes it a body of
+                // its own.
+                if decoded
+                    && set.keys.len() == 1
+                    && let Some((target, change)) = &joined_apart
+                    && let Some(length) = swept
+                    && adds_whole_prism(*change, length * set.area)
+                {
+                    candidates.push(joined_at_an_edge(&c, target));
+                }
                 // Which side of an open chain the file's side one is: the
                 // other one is tried next (the history settles it).
                 if wall_curves.is_some() {
@@ -7796,7 +7994,7 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
         let mapped = self.mapped_first(&mut sets, &d.other, sketch);
         let info = self.sketches[&sketch].clone();
         let axes = self.revolve_axes(&d.axis, &info)?;
-        let operation = Self::operation(d.operation.as_deref());
+        let operation = self.operation_here(d.operation.as_deref());
         let participant_options =
             self.participant_options(index, &d.participant_bodies, operation, info.uid);
         let ext = d
@@ -7924,10 +8122,11 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
         let mut mapped = mapped;
         if full_turn
             && d.other.get("_profile_by_stored_bodies") == Some(&json!(true))
-            && matches!(operation, "new_body" | "join")
+            && matches!(operation, "new_body" | "join" | "cut")
             && !(mapped && sets.first().is_some_and(|s| s.exact))
             && let Some((axis, _)) = axes.first()
-            && let Some(set) = self.revolved_set(index, sketch, axis, sets.first())
+            && let Some(set) =
+                self.revolved_set(index, sketch, axis, sets.first(), operation == "cut")
         {
             sets.insert(0, set);
             mapped = false;
@@ -8153,7 +8352,7 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
             .and_then(Value::as_object)
             .map(|m| Reference::from_map(m.clone()));
         let axes = self.revolve_axes(&axis, &info)?;
-        let operation = Self::operation(d.operation.as_deref());
+        let operation = self.operation_here(d.operation.as_deref());
         // The bodies the file names (mitcad#235): without them all bodies
         // came first, and on a body of hundreds of faces that try alone
         // ran out of memory.
@@ -9009,6 +9208,7 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                     // are no input of the file's operation: the other edges
                     // come first (the history checks them).
                     if let Some((subset, lost)) = without_stale_edges(&fingerprints)
+                        .or_else(|| without_earlier_edge(&fingerprints))
                         && let Ok((mut c, _)) =
                             self.dressup_by_fingerprints(&subset, sections, make, false)
                     {
@@ -10124,6 +10324,33 @@ fn without_stale_edges<'a>(
     (dropped > 0 && kept.iter().any(|s| !s.is_empty())).then_some((kept, dropped))
 }
 
+/// The edges of a suppressed dressup's sets without the one the decoder
+/// found only some states before the state the item would work on
+/// (mitcad#6282: a rounding of a bore's two rims, one of which an item
+/// between took away; the original application lists the other edge alone):
+/// the file no longer has that edge at the item. Asked only where the
+/// replay did not find every edge. None where there is no such edge, or
+/// more than one (which of them the replay lacks is not known then), or no
+/// other.
+fn without_earlier_edge<'a>(
+    sets: &[Vec<&'a Fingerprint>],
+) -> Option<(Vec<Vec<&'a Fingerprint>>, usize)> {
+    let earlier = |fp: &Fingerprint| {
+        fp.f3d
+            .as_ref()
+            .and_then(|f| f.found.as_deref())
+            .is_some_and(mitcad_f3d_design::inputs::found_before_suppressed)
+    };
+    if sets.iter().flatten().filter(|fp| earlier(fp)).count() != 1 {
+        return None;
+    }
+    let kept: Vec<Vec<&Fingerprint>> = sets
+        .iter()
+        .map(|s| s.iter().copied().filter(|fp| !earlier(fp)).collect())
+        .collect();
+    kept.iter().any(|s| !s.is_empty()).then_some((kept, 1))
+}
+
 /// Whether every edge of a set is one the stream decoder named (its
 /// recipe and entities) with its middle and length. An edge of a face the
 /// set selects (a `bounded_face` recipe, which the decoder turned into
@@ -10247,6 +10474,47 @@ pub(crate) fn surface_candidates(mut candidates: Vec<Candidate>) -> Vec<Candidat
         }
     }
     kept
+}
+
+/// Relative tolerance of an item's change of volume against its prism's
+/// (mitcad#6282).
+const WHOLE_PRISM: f64 = 1e-4;
+
+/// Whether a join's state adds the whole of its tool, a prism of `volume`
+/// (mm³): no part of the tool lies in the body already.
+fn adds_whole_prism(change: f64, volume: f64) -> bool {
+    volume > 0.0 && (change - volume).abs() <= WHOLE_PRISM * volume
+}
+
+/// The join `c` of an extrusion with the body `target` its tool touches
+/// only along an edge or at a point (mitcad#6282: a ring on the end of an
+/// adapter, their circles sharing an arc). Two solids that share no face
+/// are not one solid, so MitCad's extrusion makes the tool a body of its
+/// own; the file keeps both in the one body, and a later join closes them
+/// into one solid. The extrusion as a new body, then a join of the two that
+/// stays one body (`one_body`), as every join of a file's bodies that do
+/// not touch comes in (mitcad#2986). The profile, the extent, the operation
+/// and the body are the file's own, as in `c`.
+fn joined_at_an_edge(c: &Candidate, target: &str) -> Candidate {
+    let mut joined = c.clone();
+    for def in joined.defs.iter_mut().filter(|d| d["type"] == "extrude") {
+        def["operation"] = json!("new_body");
+        if let Some(o) = def.as_object_mut() {
+            o.remove("participants");
+        }
+    }
+    let tool = format!("${}.b0", joined.defs.len() - 1);
+    joined
+        .defs
+        .push(json!({"type": "combine", "target": target, "tools": [tool],
+        "operation": "join", "keep_tools": false, "one_body": true}));
+    let note = "joined where it touches the body along an edge only, both in one body as the file \
+                keeps them";
+    joined.note = Some(match &c.note {
+        Some(n) => format!("{n}; {note}"),
+        None => note.to_owned(),
+    });
+    joined
 }
 
 pub fn with_participants(c: &Candidate, options: &[Vec<String>]) -> Vec<Candidate> {
@@ -10629,21 +10897,25 @@ fn largest_group<'a>(edges: &[&'a SetGone]) -> Vec<&'a SetGone> {
     best
 }
 
-/// Of `regions`, the keys of the slivers: those narrower than the import's
-/// tolerance `tolerance` (mm), twice their area over their boundary's
-/// length, where a wider one is among them; none where every region is a
-/// sliver (mitcad#4069, mitcad#5500).
-fn slivers_among(regions: &[&Region], tolerance: f64) -> Vec<String> {
+/// Whether the region `r` is narrower than `tolerance` (mm): twice its
+/// area over its sampled boundary's length ([`slivers_among`]).
+fn narrower_than(r: &Region, tolerance: f64) -> bool {
     let length = |ring: &[[f64; 2]]| {
         ring.iter()
             .zip(ring.iter().cycle().skip(1))
             .map(|(p, q)| (p[0] - q[0]).hypot(p[1] - q[1]))
             .sum::<f64>()
     };
-    let wide = |r: &Region| {
-        let boundary = length(&r.outline) + r.holes.iter().map(|h| length(h)).sum::<f64>();
-        2.0 * r.area > tolerance * boundary
-    };
+    let boundary = length(&r.outline) + r.holes.iter().map(|h| length(h)).sum::<f64>();
+    2.0 * r.area <= tolerance * boundary
+}
+
+/// Of `regions`, the keys of the slivers: those narrower than the import's
+/// tolerance `tolerance` (mm), twice their area over their boundary's
+/// length, where a wider one is among them; none where every region is a
+/// sliver (mitcad#4069, mitcad#5500).
+fn slivers_among(regions: &[&Region], tolerance: f64) -> Vec<String> {
+    let wide = |r: &Region| !narrower_than(r, tolerance);
     if !regions.iter().any(|r| wide(r)) {
         return Vec::new();
     }
@@ -10672,16 +10944,28 @@ fn slivers_among(regions: &[&Region], tolerance: f64) -> Vec<String> {
 /// 1.3e-4 rad apart and the arc across them: its state's side wall lies on
 /// the one line, and without the wedge the replay's lay on the other, which
 /// moved the corner with the arc 0.12 mm along it.
+///
+/// A speck, a sliver smaller than a square of the import's tolerance
+/// `tolerance` (mm) on a side, is no part of that choice and is never kept
+/// (mitcad#5975): no area the change asks for tells it, and a point inside
+/// it tells nothing of its material. Counted with the others, its area
+/// made half the smallest sliver's too small for any choice to come that
+/// close: once a triangle of 3e-9 mm² beside the half ring was a region,
+/// Extrude2's probed set held four slivers, none was kept, and Extrude2
+/// took the set without the wedge (0.25 mm³ short of its state, and
+/// within the volume tolerance).
 fn slivers_by_area(
     chosen: &[&Region],
     slivers: &[String],
     target: Option<f64>,
+    tolerance: f64,
 ) -> Option<Vec<String>> {
     let target = target.filter(|t| t.is_finite() && *t > 0.0)?;
+    let speck = tolerance * tolerance;
     let sliver: Vec<(String, f64)> = chosen
         .iter()
         .map(|r| (r.profile.key.to_string(), r.area))
-        .filter(|(k, _)| slivers.contains(k))
+        .filter(|(k, a)| slivers.contains(k) && a.abs() >= speck)
         .collect();
     if sliver.len() < 2 || sliver.len() > 12 {
         return None;
@@ -10813,6 +11097,91 @@ fn area_subsets(areas: &[f64], target: f64, k: usize) -> Vec<Vec<usize>> {
     };
     search.visit(0, 0.0, &mut Vec::new());
     search.best.into_iter().map(|(_, c)| c).collect()
+}
+
+/// The region sets `sets` (the probed ones, then those of the area the
+/// change asks for, [`area_subsets`]) with each probed set of slivers alone
+/// (its regions all in `narrow`, narrower than the import's tolerance,
+/// [`narrower_than`]) and smaller than the area the change asks of the
+/// sketch's regions (`target`, mm²) after the sets of that area that hold
+/// all its regions (mitcad#5975). A distance extent's change is at most its
+/// profile's area times the length it sweeps, so a profile smaller than
+/// `target` (by more than the 5 % the area search allows) cannot make the
+/// change: the probe found some of its regions and missed others (a point
+/// inside a sliver tells little of its material), and the sets that add
+/// the missing area to them come first.
+///
+/// Those sets take over what the probe found, too (mitcad#6087). A probed
+/// set counts as making the state's own change, whatever its size, and the
+/// candidates are ranked by how near their change comes to the state's: the
+/// short set came first again whatever its place here, and was not left out
+/// as too small to make the change ([`crate::feasible_any`]). Without the
+/// probe it is judged by its own prism.
+///
+/// The report #1997 design's Extrude8 cuts a half ring 1.8e-4 mm wide and a
+/// strip 9e-5 mm wide (0.031 mm² over 25 mm), and with them a triangle of
+/// 3e-9 mm² between the ring's arc and two lines that meet just outside
+/// it. The probe finds the triangle alone; taken alone it cut 8e-8 mm³ of
+/// the file's 0.775, and within the tolerance of the file's faces
+/// everywhere it was taken, the half ring left standing. Without the
+/// triangle the half ring and the strip left it standing as a prism of
+/// three faces the file's state does not have.
+fn area_sets_before_short_probes(
+    mut sets: Vec<RegionSet>,
+    target: f64,
+    narrow: &std::collections::HashSet<String>,
+) -> Vec<RegionSet> {
+    if !target.is_finite() || target <= 0.0 {
+        return sets;
+    }
+    // (The area search's tolerance, `area_subsets`.)
+    let tolerance = 0.05 * target;
+    let of_target: Vec<bool> = sets
+        .iter()
+        .map(|s| s.probe.is_none() && s.guess && (s.area - target).abs() <= tolerance)
+        .collect();
+    let mut placed = vec![false; sets.len()];
+    let mut order = Vec::with_capacity(sets.len());
+    for i in 0..sets.len() {
+        if placed[i] {
+            continue;
+        }
+        let short = sets[i].probe.is_some()
+            && !sets[i].keys.is_empty()
+            && sets[i].keys.iter().all(|k| narrow.contains(k))
+            && sets[i].area < target - tolerance;
+        if short {
+            let holding: Vec<usize> = (0..sets.len())
+                .filter(|&j| of_target[j] && sets[i].keys.iter().all(|k| sets[j].keys.contains(k)))
+                .collect();
+            if !holding.is_empty() {
+                let found = sets[i].probe.take();
+                for j in holding {
+                    sets[j].probe = sets[j].probe.or(found);
+                    if !placed[j] {
+                        placed[j] = true;
+                        order.push(j);
+                    }
+                }
+            }
+        }
+        placed[i] = true;
+        order.push(i);
+    }
+    let mut slots: Vec<Option<RegionSet>> = sets.into_iter().map(Some).collect();
+    order.into_iter().filter_map(|i| slots[i].take()).collect()
+}
+
+/// The file's curves of a sketch ([`Importer::file_curves`]).
+struct FileCurves {
+    /// Their geometry by their ids.
+    curves: HashMap<String, Geometry>,
+    /// The ids of the construction curves and centre lines.
+    construction: HashSet<String>,
+    /// The ids of the linked curves (projections of the model's edges),
+    /// whose cuts a later change of the model can make newer than the
+    /// profile (mitcad#5150).
+    linked: HashSet<String>,
 }
 
 /// A feature's profile references: a list, or one profile (external dumps
@@ -11099,6 +11468,17 @@ pub struct LaterRemovals {
     /// An item that may empty material anywhere whose reach is not told:
     /// no walls read and no regions listed (mitcad#5499).
     pub unknown_reach: bool,
+    /// The later additions that take the regions their file lists, as
+    /// `listed` holds the later cuts (mitcad#2930).
+    pub filled: Vec<(i64, Value)>,
+}
+
+/// Whether a cut emptied a region: of its points with material before it
+/// (`before`), and there are some, fewer than half keep it (`after`).
+fn emptied(before: &[bool], after: &[bool]) -> bool {
+    let with = before.iter().filter(|b| **b).count();
+    let kept = before.iter().zip(after).filter(|(b, a)| **b && **a).count();
+    with > 0 && kept * 2 < with
 }
 
 impl LaterRemovals {
@@ -11313,6 +11693,9 @@ struct SketchCheck<'a> {
     positions: &'a [(u32, [f64; 2])],
     reference_points: &'a std::collections::HashSet<u32>,
     entities: &'a [Value],
+    /// Where the results of the derived offsets kept meet
+    /// ([`offset_joints::joints`]): measured from the solved curves.
+    joints: &'a [offset_joints::Joint],
 }
 
 impl SketchCheck<'_> {
@@ -11327,6 +11710,20 @@ impl SketchCheck<'_> {
     /// little.
     fn within(&self, output: Option<&SketchOutput>, def: &Value) -> (f64, bool) {
         let error = output.map_or(f64::INFINITY, |o| {
+            // The joints of derived offsets' results by how far the file's
+            // points lie from the solved curves there (mitcad#5533).
+            if !self.joints.is_empty() {
+                let slack = self
+                    .unlocked
+                    .then_some((self.reference_points, REFERENCE_SLACK));
+                return offset_joints::error(
+                    self.positions,
+                    &o.solved.points,
+                    &o.solved.curves,
+                    self.joints,
+                    slack,
+                );
+            }
             if self.unlocked {
                 sketch::position_error_slack(
                     self.positions,
@@ -11621,10 +12018,66 @@ fn crossings(polygon: &[[f64; 2]], y: f64, out: &mut Vec<f64>) {
     }
 }
 
+/// The regions inside the boundaries the file selected (`_ipt_loops`,
+/// mitcad#6194), by index, and whether each boundary is one region whole.
+/// The sketch's other curves may cut a selected boundary into any number of
+/// regions (a disc across three lines into six), and two boundaries may
+/// share some (a disc and a rectangle across its edge, both selected: each
+/// region counts once, as the file's extrusion adds their union). None
+/// without boundaries, or where the regions inside one do not make up its
+/// area (a curve of it is missing in the sketch).
+fn regions_in_outlines(profiles: &[Reference], regions: &[Region]) -> Option<(Vec<usize>, bool)> {
+    let outlines: Vec<(f64, Vec<Vec<[f64; 2]>>)> = profiles
+        .iter()
+        .map(|p| match p {
+            Reference::Profile(p) => {
+                let loops = p.outline.as_ref().filter(|l| !l.is_empty())?;
+                let loops = loops
+                    .iter()
+                    .map(|l| l.iter().map(|q| [mm(q[0]), mm(q[1])]).collect())
+                    .collect();
+                Some((p.area? * 100.0, loops))
+            }
+            _ => None,
+        })
+        .collect::<Option<_>>()?;
+    if outlines.is_empty() {
+        return None;
+    }
+    let inside = interior_points(regions);
+    let mut chosen: Vec<usize> = Vec::new();
+    let mut whole = true;
+    for (area, loops) in &outlines {
+        // (Even-odd over its loops: a hole's inside is not its.)
+        let own: Vec<usize> = (0..regions.len())
+            .filter(|&i| {
+                inside[i]
+                    .is_some_and(|p| loops.iter().filter(|l| in_polygon(l, p)).count() % 2 == 1)
+            })
+            .collect();
+        let sum: f64 = own.iter().map(|&i| regions[i].area).sum();
+        if own.is_empty() || (sum - area).abs() > 1e-3 * area.abs().max(1e-6) {
+            return None;
+        }
+        whole &= own.len() == 1;
+        for i in own {
+            if !chosen.contains(&i) {
+                chosen.push(i);
+            }
+        }
+    }
+    chosen.sort_unstable();
+    Some((chosen, whole))
+}
+
 /// A point inside each region: inside its outer outline but not in one of
 /// its holes; the centroid when it is, else the middle of the widest
 /// stretch of a horizontal scan line inside it; None when the region is
-/// too thin to find one.
+/// too thin to find one. A centroid so near the outline that the chord it is
+/// sampled as may put it on the wrong side of its arc gives way to the
+/// widest stretch clear of the outline, where there is one (mitcad#6194: the
+/// centroid of a quarter of a ring from 23.5 to 28.5 mm lies 0.02 mm inside
+/// the inner circle, and between its chord and its arc).
 pub(crate) fn interior_points(regions: &[Region]) -> Vec<Option<[f64; 2]>> {
     regions
         .iter()
@@ -11633,7 +12086,13 @@ pub(crate) fn interior_points(regions: &[Region]) -> Vec<Option<[f64; 2]>> {
             let own = |p: [f64; 2]| {
                 in_polygon(&r.outline, p) && !r.holes.iter().any(|h| in_polygon(h, p))
             };
-            if own(r.centroid) {
+            let clear = |p: [f64; 2]| {
+                std::iter::once(&r.outline)
+                    .chain(&r.holes)
+                    .all(|poly| clear_of_arcs(poly, p))
+            };
+            let centred = own(r.centroid);
+            if centred && clear(r.centroid) {
                 return Some(r.centroid);
             }
             // The widest stretch of a scan line inside it.
@@ -11654,12 +12113,12 @@ pub(crate) fn interior_points(regions: &[Region]) -> Vec<Option<[f64; 2]>> {
                         continue;
                     }
                     let p = [(a + b) / 2.0, y];
-                    if own(p) {
+                    if own(p) && (!centred || clear(p)) {
                         best = Some((b - a, p));
                     }
                 }
             }
-            best.map(|(_, p)| p)
+            best.map(|(_, p)| p).or(centred.then_some(r.centroid))
         })
         .collect()
 }
@@ -11950,19 +12409,32 @@ fn takes_material(regions: &[(f64, usize, usize)], reach: f64, volume: f64) -> b
 fn polygon_distance(polygon: &[[f64; 2]], p: [f64; 2]) -> f64 {
     let n = polygon.len();
     (0..n)
-        .map(|i| {
-            let (a, b) = (polygon[i], polygon[(i + 1) % n]);
-            let ab = [b[0] - a[0], b[1] - a[1]];
-            let ap = [p[0] - a[0], p[1] - a[1]];
-            let len2 = ab[0] * ab[0] + ab[1] * ab[1];
-            let t = if len2 > 0.0 {
-                ((ap[0] * ab[0] + ap[1] * ab[1]) / len2).clamp(0.0, 1.0)
-            } else {
-                0.0
-            };
-            (ap[0] - t * ab[0]).hypot(ap[1] - t * ab[1])
-        })
+        .map(|i| edge_distance(polygon[i], polygon[(i + 1) % n], p))
         .fold(f64::INFINITY, f64::min)
+}
+
+/// The distance from a point to the segment from `a` to `b`.
+fn edge_distance(a: [f64; 2], b: [f64; 2], p: [f64; 2]) -> f64 {
+    let ab = [b[0] - a[0], b[1] - a[1]];
+    let ap = [p[0] - a[0], p[1] - a[1]];
+    let len2 = ab[0] * ab[0] + ab[1] * ab[1];
+    let t = if len2 > 0.0 {
+        ((ap[0] * ab[0] + ap[1] * ab[1]) / len2).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    (ap[0] - t * ab[0]).hypot(ap[1] - t * ab[1])
+}
+
+/// Whether a point is farther from each edge of a sampled outline than the
+/// arc the edge may be a chord of strays from it (0.022 of the chord, as
+/// [`tool_samples`]).
+fn clear_of_arcs(polygon: &[[f64; 2]], p: [f64; 2]) -> bool {
+    let n = polygon.len();
+    (0..n).all(|i| {
+        let (a, b) = (polygon[i], polygon[(i + 1) % n]);
+        edge_distance(a, b, p) > 0.022 * (b[0] - a[0]).hypot(b[1] - a[1])
+    })
 }
 
 /// Calls `f` with each set of `k` of `n` indices, in lexicographic order,
@@ -12100,6 +12572,42 @@ pub(crate) fn loop_regions_left_empty(
 mod tests {
     use super::*;
 
+    /// mitcad#6282: a ring of 16 to 19 mm radius, 2.9 mm high, joined to an
+    /// adapter it touches along an arc only: the state adds the whole ring.
+    /// A ring that reaches into the adapter adds less.
+    #[test]
+    fn a_join_that_adds_its_whole_prism_lies_outside_its_body() {
+        let ring = std::f64::consts::PI * (19.0f64.powi(2) - 16.0f64.powi(2)) * 2.9;
+        assert!(adds_whole_prism(956.614_98, ring));
+        assert!(!adds_whole_prism(956.614_98 - 1.0, ring));
+        assert!(!adds_whole_prism(-ring, ring));
+        assert!(!adds_whole_prism(0.0, 0.0));
+    }
+
+    /// Its definition: the extrusion a new body, then a join with the body
+    /// the file names that stays one body, every other input as read.
+    #[test]
+    fn a_join_at_an_edge_is_a_new_body_joined_as_one() {
+        let mut c = Candidate::new(json!({"type": "extrude", "operation": "join",
+            "profiles": [{"sketch": "F1", "region": "r"}], "participants": ["F2.b0"],
+            "extent": {"type": "distance", "distance": "2.9 mm"}}));
+        c.input_provenance = InputProvenance::Read;
+        let joined = joined_at_an_edge(&c, "F2.b0");
+        assert_eq!(
+            joined.defs,
+            vec![
+                json!({"type": "extrude", "operation": "new_body",
+                    "profiles": [{"sketch": "F1", "region": "r"}],
+                    "extent": {"type": "distance", "distance": "2.9 mm"}}),
+                json!({"type": "combine", "target": "F2.b0", "tools": ["$0.b0"],
+                    "operation": "join", "keep_tools": false, "one_body": true}),
+            ]
+        );
+        assert_eq!(joined.input_provenance, InputProvenance::Read);
+        assert!(!joined.guess);
+        assert_eq!(c.defs.len(), 1);
+    }
+
     #[test]
     fn a_state_that_keeps_every_body_and_adds_some_only_adds() {
         // A cut's part whose state keeps the sheet (its faces split
@@ -12144,6 +12652,60 @@ mod tests {
             (polygon_distance(&[[0.0, 0.0], [2.0, 0.0], [2.0, 2.0]], [1.0, -1.0]) - 1.0).abs()
                 < 1e-12
         );
+    }
+
+    /// A revolved cut's region (mitcad#2930).
+    #[test]
+    fn a_region_is_emptied_where_most_of_its_material_is_gone() {
+        let (t, f) = (true, false);
+        // Turned off the face it lies on, half of its points were in air.
+        assert!(emptied(&[t, f, t, f], &[f, f, f, f]));
+        assert!(emptied(&[t, t, t, f], &[t, f, f, f]));
+        // Half or more of it kept, or nothing there before.
+        assert!(!emptied(&[t, t, f, f], &[t, f, f, f]));
+        assert!(!emptied(&[t, t, t, t], &[t, t, t, t]));
+        assert!(!emptied(&[f, f, f, f], &[f, f, f, f]));
+        // Material a later item added is none of what was there.
+        assert!(emptied(&[t, f], &[f, t]));
+    }
+
+    /// Two circles about one centre, quartered by two lines (mitcad#6194):
+    /// the centroid of a quarter of the ring lies 0.02 mm inside the inner
+    /// circle, between its arc and the chord it is sampled as.
+    #[test]
+    fn a_ring_quarters_point_lies_in_the_ring_not_beside_its_arc() {
+        use mitcad_model::EntityUid;
+        use mitcad_model::sketch::geometry::Curve2;
+        use mitcad_model::sketch::regions::{RegionCurve, regions};
+        let circle = |radius: f64| Curve2::Circle {
+            center: [0.0, 0.0],
+            radius,
+            start: 0.0,
+        };
+        let line = |a: [f64; 2], b: [f64; 2]| Curve2::Line { a, b };
+        let curves: Vec<RegionCurve> = [
+            circle(23.5),
+            circle(28.5),
+            line([-28.5, 0.0], [28.5, 0.0]),
+            line([0.0, -28.5], [0.0, 28.5]),
+        ]
+        .into_iter()
+        .zip(1..)
+        .map(|(c, id)| RegionCurve::new(EntityUid(id), c))
+        .collect();
+        let found = regions(&curves);
+        assert_eq!(found.len(), 8);
+        for (r, p) in found.iter().zip(interior_points(&found)) {
+            let p = p.expect("a point inside");
+            let away = p[0].hypot(p[1]);
+            if r.area < 300.0 {
+                assert!(r.centroid[0].hypot(r.centroid[1]) < 23.5);
+                assert!(away > 23.5 && away < 28.5, "{p:?}");
+            } else {
+                // Well inside: the centroid as before.
+                assert_eq!(p, r.centroid);
+            }
+        }
     }
 
     #[test]
@@ -12867,6 +13429,32 @@ mod tests {
         assert!(without_stale_edges(&[vec![&found]]).is_none());
     }
 
+    /// mitcad#6282: of a suppressed rounding's two edges, the one the decoder
+    /// found ten states before the item is left out; not where two are so,
+    /// where it is the only edge, or for an item that is not suppressed.
+    #[test]
+    fn a_suppressed_dressups_edge_of_an_earlier_state_is_left_out() {
+        let edge = |found: &str| Fingerprint {
+            mid_point: Some([0.0; 3]),
+            f3d: Some(mitcad_dump::FingerprintF3d {
+                found: Some(found.to_owned()),
+                ..Default::default()
+            }),
+            ..Fingerprint::default()
+        };
+        let there = edge("body.smbh before item 142 (suppressed in the file)");
+        let earlier = edge("body.smbh 10 states before item 142 (suppressed in the file)");
+        let built = edge("body.smbh 10 states before item 142");
+        let sets = vec![vec![&there, &earlier]];
+        assert!(without_stale_edges(&sets).is_none());
+        let (kept, dropped) = without_earlier_edge(&sets).unwrap();
+        assert_eq!(dropped, 1);
+        assert_eq!(kept, vec![vec![&there]]);
+        assert!(without_earlier_edge(&[vec![&there, &earlier, &earlier]]).is_none());
+        assert!(without_earlier_edge(&[vec![&earlier]]).is_none());
+        assert!(without_earlier_edge(&[vec![&there, &built]]).is_none());
+    }
+
     /// The trace of an extent's face the replay does not have as it is
     /// (mitcad#5112) gives where the decoder found it, its component, the
     /// occurrence's move and the face's point and plane in mm (the file's
@@ -13089,19 +13677,19 @@ mod inside_along_tests {
         let wide = left.area + middle.area + right.area;
         let key = |r: &Region| r.profile.key.to_string();
         assert_eq!(
-            slivers_by_area(&chosen, &slivers, Some(wide + narrow_strip.area)),
+            slivers_by_area(&chosen, &slivers, Some(wide + narrow_strip.area), 0.01),
             Some(vec![key(narrow_strip)])
         );
         assert_eq!(
-            slivers_by_area(&chosen, &slivers, Some(wide + wide_strip.area + 1e-4)),
+            slivers_by_area(&chosen, &slivers, Some(wide + wide_strip.area + 1e-4), 0.01),
             Some(vec![key(wide_strip)])
         );
-        assert_eq!(slivers_by_area(&chosen, &slivers, None), None);
-        assert_eq!(slivers_by_area(&chosen, &slivers, Some(wide)), None);
+        assert_eq!(slivers_by_area(&chosen, &slivers, None, 0.01), None);
+        assert_eq!(slivers_by_area(&chosen, &slivers, Some(wide), 0.01), None);
         let both = wide + wide_strip.area + narrow_strip.area;
-        assert_eq!(slivers_by_area(&chosen, &slivers, Some(both)), None);
+        assert_eq!(slivers_by_area(&chosen, &slivers, Some(both), 0.01), None);
         assert_eq!(
-            slivers_by_area(&chosen, &slivers, Some(wide - 0.0015)),
+            slivers_by_area(&chosen, &slivers, Some(wide - 0.0015), 0.01),
             None
         );
         // One sliver: all or none, as the two variants have it.
@@ -13112,7 +13700,8 @@ mod inside_along_tests {
             slivers_by_area(
                 &one,
                 &one_sliver,
-                Some(left.area + middle.area + wide_strip.area)
+                Some(left.area + middle.area + wide_strip.area),
+                0.01
             ),
             None
         );
@@ -13126,7 +13715,7 @@ mod inside_along_tests {
             slivers: slivers.clone(),
             ..RegionSet::default()
         };
-        let kept = slivers_by_area(&chosen, &slivers, Some(wide + narrow_strip.area));
+        let kept = slivers_by_area(&chosen, &slivers, Some(wide + narrow_strip.area), 0.01);
         let variants = probed.clone().variants_keeping(kept.as_deref());
         assert_eq!(variants.len(), 3);
         assert_eq!(variants[0].keys.len(), 5);
@@ -13141,5 +13730,229 @@ mod inside_along_tests {
         // Without a choice, the two variants as before.
         assert_eq!(probed.clone().variants_keeping(None).len(), 2);
         assert_eq!(probed.variants_keeping(Some(slivers.as_slice())).len(), 2);
+    }
+
+    /// mitcad#5975: the regions of the test above with a third strip, its
+    /// area set to a speck's (3e-9 mm², a triangle beside a half ring in
+    /// the report #1997 design), below a square of the tolerance (1e-4 mm²).
+    /// The speck takes no part in the choice: the area the change asks for
+    /// still keeps the strip it holds, and never the speck, whichever way
+    /// the target holds it. With the speck counted, half its area was the
+    /// most a choice could be off, and none was kept.
+    #[test]
+    fn a_speck_among_the_slivers_leaves_the_choice_to_the_others() {
+        use mitcad_model::EntityUid;
+        use mitcad_model::sketch::geometry::Curve2;
+        use mitcad_model::sketch::regions::{RegionCurve, regions};
+        let line = |uid: u32, a: [f64; 2], b: [f64; 2]| {
+            RegionCurve::new(EntityUid(uid), Curve2::Line { a, b })
+        };
+        let curves = vec![
+            line(1, [0.0, 0.0], [20.0, 0.0]),
+            line(2, [20.0, 0.0], [20.0, 10.0]),
+            line(3, [20.0, 10.0], [0.0, 10.0]),
+            line(4, [0.0, 10.0], [0.0, 0.0]),
+            line(5, [10.0, 0.0], [10.0, 10.0]),
+            line(6, [10.0004, 0.0], [10.0004, 10.0]),
+            line(7, [15.0, 0.0], [15.0, 10.0]),
+            line(8, [15.0002, 0.0], [15.0002, 10.0]),
+            line(9, [5.0, 0.0], [5.0, 10.0]),
+            line(10, [5.0001, 0.0], [5.0001, 10.0]),
+        ];
+        let found = regions(&curves);
+        let region = |from: f64, to: f64| {
+            found
+                .iter()
+                .find(|r| r.area > from && r.area < to)
+                .unwrap_or_else(|| panic!("no region of {from} to {to} mm²"))
+        };
+        let wide_strip = region(0.003, 0.005);
+        let narrow_strip = region(0.0015, 0.003);
+        let mut speck = region(0.0005, 0.0015).clone();
+        speck.area = 3e-9;
+        let wide_regions: Vec<&Region> = found.iter().filter(|r| r.area > 1.0).collect();
+        assert_eq!(wide_regions.len(), 4);
+        let mut chosen: Vec<&Region> = wide_regions.clone();
+        chosen.extend([wide_strip, narrow_strip, &speck]);
+        let slivers = slivers_among(&chosen, 0.01);
+        assert_eq!(slivers.len(), 3);
+        let wide: f64 = wide_regions.iter().map(|r| r.area).sum();
+        let key = |r: &Region| r.profile.key.to_string();
+        for target in [
+            wide + narrow_strip.area,
+            wide + narrow_strip.area + speck.area,
+        ] {
+            assert_eq!(
+                slivers_by_area(&chosen, &slivers, Some(target), 0.01),
+                Some(vec![key(narrow_strip)])
+            );
+        }
+        // A target that holds every sliver that counts, or none: no choice.
+        let both = wide + wide_strip.area + narrow_strip.area;
+        assert_eq!(slivers_by_area(&chosen, &slivers, Some(both), 0.01), None);
+        assert_eq!(slivers_by_area(&chosen, &slivers, Some(wide), 0.01), None);
+        // A set of the wide regions, the narrow strip and no speck comes
+        // between the one with all three slivers and the one with none.
+        let probed = RegionSet {
+            keys: chosen.iter().map(|r| key(r)).collect(),
+            guess: true,
+            area: chosen.iter().map(|r| r.area).sum(),
+            parts: chosen.iter().map(|r| (r.centroid, r.area)).collect(),
+            probe: Some((1.0, 1999.0)),
+            slivers: slivers.clone(),
+            ..RegionSet::default()
+        };
+        let kept = slivers_by_area(&chosen, &slivers, Some(wide + narrow_strip.area), 0.01);
+        let variants = probed.variants_keeping(kept.as_deref());
+        assert_eq!(variants.len(), 3);
+        assert_eq!(variants[0].keys.len(), 7);
+        assert_eq!(variants[1].keys.len(), 5);
+        assert!(variants[1].keys.contains(&key(narrow_strip)));
+        assert!(!variants[1].keys.contains(&key(&speck)));
+        assert_eq!(variants[2].keys.len(), 4);
+    }
+}
+
+#[cfg(test)]
+mod short_probe_5975_tests {
+    use super::*;
+
+    fn set(keys: &[&str], area: f64, probed: bool) -> RegionSet {
+        RegionSet {
+            keys: keys.iter().map(|k| k.to_string()).collect(),
+            guess: true,
+            area,
+            probe: probed.then_some((-1.0, -0.775)),
+            ..RegionSet::default()
+        }
+    }
+
+    fn keys(sets: &[RegionSet]) -> Vec<Vec<String>> {
+        sets.iter().map(|s| s.keys.clone()).collect()
+    }
+
+    /// mitcad#5975: a cut whose change asks for 0.031 mm² of its sketch's
+    /// regions (a half ring of 0.0282, a strip of 0.0027 and a triangle of
+    /// 3.4e-9 mm², all narrower than the tolerance). The probe finds the
+    /// triangle alone; the sets of the change's area that hold it come
+    /// before it, the one that does not hold it after. A probed set of the
+    /// change's area, one with a wide region, or one with no area set
+    /// holding it keeps its place; so does every set without a target.
+    #[test]
+    fn a_probed_set_of_slivers_short_of_the_change_comes_after_its_area_sets() {
+        let narrow: std::collections::HashSet<String> = ["ring", "strip", "triangle", "wedge"]
+            .iter()
+            .map(|k| k.to_string())
+            .collect();
+        let target = 0.031;
+        let sets = vec![
+            set(&["triangle"], 3.4e-9, true),
+            set(&["ring", "strip"], 0.0309, false),
+            set(&["ring", "strip", "triangle"], 0.0309, false),
+            set(&["ring", "wedge"], 0.0317, false),
+        ];
+        let ordered = area_sets_before_short_probes(sets.clone(), target, &narrow);
+        assert_eq!(
+            keys(&ordered),
+            vec![
+                vec!["ring", "strip", "triangle"],
+                vec!["triangle"],
+                vec!["ring", "strip"],
+                vec!["ring", "wedge"],
+            ]
+        );
+        // What the probe found goes to the set that holds it (mitcad#6087).
+        assert_eq!(ordered[0].probe, Some((-1.0, -0.775)));
+        assert!(ordered[1..].iter().all(|s| s.probe.is_none()));
+
+        // No target, or one the probed set makes: as they were.
+        assert_eq!(
+            keys(&area_sets_before_short_probes(
+                sets.clone(),
+                f64::NAN,
+                &narrow
+            )),
+            keys(&sets)
+        );
+        assert_eq!(
+            keys(&area_sets_before_short_probes(
+                sets.clone(),
+                3.4e-9,
+                &narrow
+            )),
+            keys(&sets)
+        );
+        // A wide region among the probed ones: the probe saw it.
+        let mut wide = sets.clone();
+        wide[0] = set(&["triangle", "block"], 3.4e-9, true);
+        wide[2] = set(&["block", "ring", "strip", "triangle"], 0.0309, false);
+        assert_eq!(
+            keys(&area_sets_before_short_probes(
+                wide.clone(),
+                target,
+                &narrow
+            )),
+            keys(&wide)
+        );
+        // No set of the change's area holds the probed regions.
+        let apart = vec![
+            set(&["strip", "wedge"], 0.0062, true),
+            set(&["ring", "strip"], 0.0309, false),
+        ];
+        assert_eq!(
+            keys(&area_sets_before_short_probes(
+                apart.clone(),
+                target,
+                &narrow
+            )),
+            keys(&apart)
+        );
+        assert_eq!(
+            area_sets_before_short_probes(apart, target, &narrow)[0].probe,
+            Some((-1.0, -0.775))
+        );
+    }
+
+    /// mitcad#6087: the probe found the strip and the triangle on one side
+    /// of the sketch and the triangle alone on the other. Both counted as
+    /// making the state's change of -0.775 mm³, so the strip and the
+    /// triangle were cut first and taken, the half ring left standing (46
+    /// faces against 41). The one set of the change's area that holds them
+    /// has what the probe found now, and the short sets have only their own
+    /// prisms of 25 mm, which cannot make the change.
+    #[test]
+    fn short_probes_of_both_sides_leave_their_change_to_the_area_set() {
+        let narrow: std::collections::HashSet<String> = ["ring", "strip", "triangle", "speck"]
+            .iter()
+            .map(|k| k.to_string())
+            .collect();
+        let change = -0.775;
+        let sets = vec![
+            RegionSet {
+                probe: Some((1.0, change)),
+                ..set(&["strip", "triangle"], 0.0027, true)
+            },
+            set(&["triangle"], 3.4e-9, true),
+            set(&["ring", "strip"], 0.0310, false),
+            set(&["ring", "strip", "triangle"], 0.0310, false),
+            set(&["ring", "strip", "speck"], 0.0310, false),
+        ];
+        let ordered = area_sets_before_short_probes(sets, 0.031, &narrow);
+        assert_eq!(
+            keys(&ordered),
+            vec![
+                vec!["ring", "strip", "triangle"],
+                vec!["strip", "triangle"],
+                vec!["triangle"],
+                vec!["ring", "strip"],
+                vec!["ring", "strip", "speck"],
+            ]
+        );
+        assert_eq!(ordered[0].probe, Some((1.0, change)));
+        assert!(ordered[1..].iter().all(|s| s.probe.is_none()));
+        for short in &ordered[1..3] {
+            assert!(!crate::can_change(-25.0 * short.area, change));
+        }
+        assert!(crate::can_change(-25.0 * ordered[0].area, change));
     }
 }

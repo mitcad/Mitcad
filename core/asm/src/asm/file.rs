@@ -243,6 +243,7 @@ impl AsmFile {
                 match tz.next_token() {
                     Ok(Token::End) => break,
                     Ok(tok) => {
+                        mitcad_reading::tick();
                         if tok == Token::SubStart {
                             subtypes.push(tokens.len());
                         }
@@ -280,8 +281,11 @@ impl AsmFile {
     /// The record a pointer refers to, if any. Pointers past the live
     /// entities of an `.smbh` skip the history section *(verified: the
     /// bulletins of the delta states point at copies of the same entity
-    /// type)*.
+    /// type)*. Everything that walks a blob (the conversion, the names, the
+    /// comparison of states) follows its pointers here, so here a long read
+    /// moves on and can be stopped (`mitcad_reading`, mitcad#6090).
     pub fn record_of(&self, p: i64) -> Option<usize> {
+        mitcad_reading::tick();
         let mut i = usize::try_from(p).ok()?;
         if let Some(h) = &self.history_section
             && i >= h.start

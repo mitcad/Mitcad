@@ -6,7 +6,9 @@
 // path saved reversed stays reversed. Two saved sections of sketch curves
 // on one plane, which a new loft's picks would make one section, stay two
 // while curves added to one join it. The notice names the input that still
-// blocks an edit, numbered as the panel lists it, without ids.
+// blocks an edit, numbered as the panel lists it, without ids. Inputs the
+// panel cannot show are kept picks written as saved while alone, replaced
+// by picks beside them (mitcad#4669).
 #include "UnitTests.hpp"
 #include "commands/LoftEdit.hpp"
 
@@ -226,6 +228,48 @@ void panelTests() {
   CHECK(!loftPanelEdits(surface, LoftPanel::Solid));
 }
 
+// Inputs the panel cannot show (mitcad#4669): a kept pick holds the saved
+// value unchanged, says what it is in words, is written alone as saved,
+// and gives way to picks beside it.
+void keptTests() {
+  const QJsonObject line{{QStringLiteral("start"), QJsonArray{-10, 0, 0}},
+                         {QStringLiteral("end"), QJsonArray{-10, 0, 20}}};
+  const SelectionItem rail = keptPath(line);
+  CHECK(mitcad::isKeptInput(rail));
+  CHECK(rail.geometry == QStringLiteral("fixed_path"));
+  CHECK(mitcad::keptInputValue(rail) == QJsonValue(line));
+  CHECK(rail.reference() == QJsonValue(line));
+  CHECK(mitcad::keptInputText(rail) == QStringLiteral("Fixed path, kept as saved"));
+  CHECK(keptAlone(Selection{rail}) == QJsonValue(line));
+  // A curve picked beside it replaces it.
+  const Selection both{rail, curve(QStringLiteral("F10"), QStringLiteral("c4"))};
+  CHECK(keptAlone(both).isUndefined());
+  CHECK(withoutKept(both) == (Selection{curve(QStringLiteral("F10"), QStringLiteral("c4"))}));
+  CHECK(keptAlone(Selection()).isUndefined());
+  CHECK(!mitcad::isKeptInput(curve(QStringLiteral("F10"), QStringLiteral("c4"))));
+  CHECK(mitcad::keptInputValue(curve(QStringLiteral("F10"), QStringLiteral("c4"))).isUndefined());
+
+  // A point section given as coordinates, a profile of curves, and a
+  // section of sketch curves, each in its own words.
+  const QJsonObject point{{QStringLiteral("type"), QStringLiteral("point")},
+                          {QStringLiteral("point"), QJsonObject{{QStringLiteral("point"), QJsonArray{0, 0, 40}}}}};
+  CHECK(keptSectionWhat(point) == QStringLiteral("fixed_point"));
+  CHECK(mitcad::keptInputText(keptSection(point)) == QStringLiteral("Fixed point, kept as saved"));
+  CHECK(keptSection(point).reference() == QJsonValue(point));
+  const QJsonObject profile{{QStringLiteral("type"), QStringLiteral("profile_curves")}};
+  CHECK(keptSectionWhat(profile) == QStringLiteral("profile_curves"));
+  CHECK(mitcad::keptInputText(keptSection(profile)) == QStringLiteral("Profile of curves, kept as saved"));
+  const QJsonObject curves{{QStringLiteral("type"), QStringLiteral("curves")}};
+  CHECK(keptSectionWhat(curves) == QStringLiteral("curves"));
+  CHECK(keptSectionWhat(QJsonObject{{QStringLiteral("type"), QStringLiteral("face")}}) == QStringLiteral("section"));
+  // A match of fixed points.
+  const QJsonObject match{{QStringLiteral("points"), QJsonArray{QJsonObject{{QStringLiteral("point"),
+                                                                              QJsonArray{10, 0, 0}}}}}};
+  const SelectionItem matchItem = mitcad::keptInputItem(match, QStringLiteral("match"));
+  CHECK(mitcad::keptInputText(matchItem) == QStringLiteral("Matching points, kept as saved"));
+  CHECK(keptAlone(Selection{matchItem}) == QJsonValue(match));
+}
+
 } // namespace
 
 int loftEditTests() {
@@ -235,6 +279,7 @@ int loftEditTests() {
   sectionTests();
   blockerTests();
   panelTests();
+  keptTests();
   return failures;
 }
 MITCAD_UNIT_TEST(loftEditTests);

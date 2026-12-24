@@ -10,7 +10,8 @@
 #   1. Edit Materials: Shop steel's Young's modulus typed in psi, the
 #      design's unit, shown in psi again and kept in MPa (the saved file);
 #      its tensile strength typed and a point of its stress-strain curve
-#      added in the curve's table (mitcad#3353), saved in MPa.
+#      added in the curve's table (mitcad#3353), saved in MPa; the S-N curve
+#      found by the search and a point added to it (mitcad#6150).
 #   2. New > Browse Material Dataset...: the dataset searched for "6061
 #      t6", Aluminum 6061, T6 picked, its values shown in psi and lb/in3,
 #      created in This design with its values and source, and saved.
@@ -106,6 +107,24 @@ ui_expect_new "Material Shop steel (design) stress_strain_curve = 0.0012 36000 p
   "the point saved when both of its values are given, the stress in psi"
 ui_expect_new "Stress–strain curve 0.0012 36000 psi" "the curve shown in psi"
 
+echo "--- 1c. An S-N curve point, the field found by the search (mitcad#6150)"
+ui_mark
+ui_step "search 'S-N curve'"               ui_click_logged "Materials settings search"
+xdotool type --delay 40 "S-N curve"
+ui_expect_new "Materials sn_curve add at " "the S-N curve found, with its Add Point"
+ui_mark
+ui_step "Add Point"                        ui_click_logged "Materials sn_curve add"
+xdotool type --delay 40 "1000"
+ui_step "Tab to the stress amplitude"      ui_key Tab
+xdotool type --delay 40 "50000"
+ui_step "Enter"                            ui_key Return
+ui_expect_new "Material Shop steel (design) sn_curve = 1000 50000 psi" "the S-N point saved, its stress in psi"
+ui_mark
+ui_step "clear the search"                 ui_click_logged "Materials settings search"
+ui_key ctrl+a
+ui_key BackSpace
+ui_expect_new "Materials property youngs_modulus at " "every field shown again"
+
 echo "--- 2. Browse Material Dataset...: Aluminum 6061, T6 into This design"
 ui_mark
 ui_step "New"                              ui_click_logged "Materials new"
@@ -143,6 +162,10 @@ saved_material "Aluminum 6061, T6" '.properties.yield_strength | round' '241' "i
 saved_material "Shop steel" '.properties.tensile_strength | round' '400' "Shop steel's tensile strength kept in MPa"
 saved_material "Shop steel" '.properties.stress_strain_curve | map([.[0], (.[1] | round)])' '[[0.0012,248]]' \
   "Shop steel's curve kept with its stress in MPa"
+# mitcad#6150: 50 000 psi is 344.7 MPa.
+# + 0: a number read is printed as the file has it, 1000.0; a sum is not.
+saved_material "Shop steel" '.properties.sn_curve | map([.[0] + 0, (.[1] | round)])' '[[1000,345]]' \
+  "Shop steel's S-N curve kept with its stress in MPa"
 saved_material "Aluminum 6061, T6" '.properties.tensile_strength | round' '262' "its tensile strength in MPa"
 
 echo "--- 3. Import...: a CSV, one invalid row reported"

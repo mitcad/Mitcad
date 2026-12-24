@@ -7,7 +7,7 @@
 # check-all sources: tools/ui-scripts/body-edge-wireframe.mitcad-ui tools/ui-scripts/body-edge-wireframe.json
 # check-all sources: tools/ui-scripts/body-edge-wireframe-restart.mitcad-ui app/view/PreferencesRestore.cpp
 # check-all sources: app/view/PreferencesTransfer.cpp app/framework/SettingsTransfer.cpp
-# Preferences › Display › Body edge color and Body edge width (mitcad#3839,
+# Preferences › 3D View › Body edge color and Body edge width (mitcad#3839,
 # GitHub mitcad/Mitcad#1235) through the real UI, the input script
 # tools/ui-scripts/body-edge-look.mitcad-ui on a design that mitcad-cli
 # makes (tools/ui-scripts/selection-look.json):
@@ -33,7 +33,7 @@
 #     its palette while on; turned off and on again from a second design
 #     window, the first window's bodies follow;
 #   - Docked, started again (body-edge-wireframe-restart.mitcad-ui): still
-#     on; Display's Restore Defaults turns it off.
+#     on; 3D View's Restore Defaults turns it off.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-body-edge-look-test.sh
@@ -45,6 +45,8 @@ cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 # One folder of its own under build/, written again by each run.
 work=$root/build/ui-body-edge-look
 mkdir -p "$work"
+# Without the design locks of a run stopped while its design was open (mitcad#6030).
+ui_clear_design_locks "$work"
 trap 'ui_cleanup' EXIT
 export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=30
 export MITCAD_TEST_INPUT=$here/ui-scripts/body-edge-look.mitcad-ui
@@ -100,5 +102,5 @@ run_wireframe floating body-edge-wireframe.mitcad-ui
 ui_expect_log "Preferences: body edges color #000060, width medium, appearances ignored in wireframe" \
   "floating: Ignore body appearances in wireframe styles saved on"
 run_wireframe docked body-edge-wireframe-restart.mitcad-ui
-ui_expect_log "Preferences: restore defaults, current group: display" "docked: Display's Restore Defaults"
+ui_expect_log "Preferences: restore defaults, current group: view3d" "docked: 3D View's Restore Defaults"
 ui_finish 'UI body edge look'

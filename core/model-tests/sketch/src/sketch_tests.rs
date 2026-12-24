@@ -1672,40 +1672,53 @@ fn a_signed_point_dimension_follows_its_angle_through_all_quadrants() {
     );
     let unsigned = unsigned["dimensions"][0].as_str().unwrap().to_owned();
     let s = sketch(&d, "F1");
+    // One added without a direction takes it from where its point is
+    // (mitcad#5804): toward the left here, measuring the size.
     assert!(close(measured(&s, &unsigned), -cos210), "{s}");
-    assert!(dimension(&s, &unsigned).get("signed").is_none(), "{s}");
+    assert_eq!(dimension(&s, &unsigned)["reversed"], true, "{s}");
 }
 
 #[test]
-fn an_unsigned_point_dimension_still_refuses_a_negative_value() {
-    // As before: the sign flip of `r * cos(a)` is an error of the sketch.
-    let (mut d, _) = polar_ray(false);
-    command(
-        &mut d,
-        json!({"cmd": "set_parameter", "name": "a", "value": "120 deg"}),
-    );
-    let s = sketch(&d, "F1");
-    let error = s["error"].as_str().unwrap_or_default();
-    assert!(error.contains("must not be negative"), "{s}");
+fn a_point_dimension_added_without_a_sign_follows_its_angle_too() {
+    // mitcad#5804: no value is refused for its sign; the sign flip of
+    // `r * cos(a)` puts the point on the other side of the centre.
+    let (mut d, [h, v]) = polar_ray(false);
+    for degrees in [120.0, 210.0, 300.0, 30.0] {
+        command(
+            &mut d,
+            json!({"cmd": "set_parameter", "name": "a", "value": format!("{degrees} deg")}),
+        );
+        let s = sketch(&d, "F1");
+        assert!(s["error"].is_null(), "{degrees}: {s}");
+        let t = f64::to_radians(degrees);
+        let [x, y] = point_at(&s, "p3");
+        assert!(
+            close(x, 5.0 + 50.0 * t.cos()) && close(y, -2.0 + 50.0 * t.sin()),
+            "{degrees}: ({x}, {y})"
+        );
+        assert!(close(measured(&s, &h), 50.0 * t.cos()), "{degrees}: {s}");
+        assert!(close(measured(&s, &v), 50.0 * t.sin()), "{degrees}: {s}");
+    }
 }
 
 #[test]
-fn signed_point_dimensions_round_trip_and_older_files_are_unchanged() {
+fn point_dimensions_round_trip_with_their_direction() {
     let (mut d, [h, v]) = polar_ray(true);
     command(
         &mut d,
         json!({"cmd": "set_parameter", "name": "a", "value": "250 deg"}),
     );
     let (plain, _) = polar_ray(false);
-    for (doc, signed) in [(&d, true), (&plain, false)] {
+    for doc in [&d, &plain] {
         let json = doc.to_json();
         let value: Value = serde_json::from_str(&json).unwrap();
         let dimensions = value["features"][0]["dimensions"].as_array().unwrap();
         assert_eq!(dimensions.len(), 2, "{json}");
         for dimension in dimensions {
-            // Only a signed dimension has the field: an unsigned one is
-            // saved as before.
-            assert_eq!(dimension.get("signed").is_some(), signed, "{dimension}");
+            // Every one is saved with its direction stored (mitcad#5804):
+            // toward `b`, both made at 30 degrees.
+            assert_eq!(dimension["signed"], true, "{dimension}");
+            assert!(dimension.get("reversed").is_none(), "{dimension}");
         }
         let mut loaded = Document::from_json(&json, MockKernel::default()).unwrap();
         assert_eq!(loaded.to_json(), json, "saving again gives the same file");
@@ -1748,7 +1761,7 @@ fn set_signed(d: &mut Document<MockKernel>, id: &str, signed: bool) {
 }
 
 #[test]
-fn switching_a_distance_signed_keeps_its_point_where_it_is() {
+fn set_signed_leaves_a_distance_as_it_is() {
     // A ray from the fixed p1 at (0, 0) to p3 at (-30, 20), left of p1.
     let mut d = with_sketch();
     command(
@@ -1779,66 +1792,20 @@ fn switching_a_distance_signed_keeps_its_point_where_it_is() {
         assert!(close(measured(&s, &v), vy), "{s}");
     };
     check(&d, -30.0, 30.0, 20.0);
-
-    // Signed: the value becomes the offset -30, the point stays; the
-    // vertical one is positive and keeps its value.
-    set_signed(&mut d, &h, true);
-    set_signed(&mut d, &v, true);
-    check(&d, -30.0, -30.0, 20.0);
+    // Added toward the left, the horizontal one measures `a - b`
+    // (mitcad#5804).
     let s = sketch(&d, "F1");
-    assert_eq!(dimension_entry(&s, &h)["signed"], true, "{s}");
-    assert_eq!(dimension_entry(&s, &v)["signed"], true, "{s}");
-    // One undo step each: undo makes it unsigned with its size again.
-    command(&mut d, json!({"cmd": "undo"}));
-    command(&mut d, json!({"cmd": "undo"}));
-    check(&d, -30.0, 30.0, 20.0);
-    assert!(
-        dimension_entry(&sketch(&d, "F1"), &h)
-            .get("signed")
-            .is_none()
-    );
-    command(&mut d, json!({"cmd": "redo"}));
-    command(&mut d, json!({"cmd": "redo"}));
-    check(&d, -30.0, -30.0, 20.0);
-    // Switching again changes nothing.
-    set_signed(&mut d, &h, true);
-    check(&d, -30.0, -30.0, 20.0);
+    assert_eq!(dimension_entry(&s, &h)["reversed"], true, "{s}");
+    assert!(dimension_entry(&s, &v).get("reversed").is_none(), "{s}");
 
-    // Unsigned again: the size, on the side where the point is.
-    set_signed(&mut d, &h, false);
-    check(&d, -30.0, 30.0, 20.0);
-    assert!(
-        dimension_entry(&sketch(&d, "F1"), &h)
-            .get("signed")
-            .is_none()
-    );
-
-    // An expression is negated as -(...), and switching back takes the
-    // negation off instead of nesting another.
-    command(
-        &mut d,
-        json!({"cmd": "add_parameter", "name": "r", "value": "50 mm"}),
-    );
-    command(
-        &mut d,
-        json!({"cmd": "sketch.set_dimension", "sketch": "F1", "dimension": h, "value": "r * 0.6"}),
-    );
-    check(&d, -30.0, 30.0, 20.0);
-    set_signed(&mut d, &h, true);
-    check(&d, -30.0, -30.0, 20.0);
-    let s = sketch(&d, "F1");
-    assert_eq!(dimension_entry(&s, &h)["expression"], "-(r * 0.6)", "{s}");
-    command(
-        &mut d,
-        json!({"cmd": "set_parameter", "name": "r", "value": "100 mm"}),
-    );
-    check(&d, -60.0, -60.0, 20.0);
-    set_signed(&mut d, &h, false);
-    check(&d, -60.0, 60.0, 20.0);
-    let s = sketch(&d, "F1");
-    assert_eq!(dimension_entry(&s, &h)["expression"], "r * 0.6", "{s}");
-
-    // A dimension using another parameter gets an expression of its own.
+    // Kept for older scripts: either way it leaves the dimension, its
+    // value and its point as they are.
+    for signed in [true, false] {
+        set_signed(&mut d, &h, signed);
+        set_signed(&mut d, &v, signed);
+        check(&d, -30.0, 30.0, 20.0);
+    }
+    // A bigger value moves the point further on its own side.
     command(
         &mut d,
         json!({"cmd": "add_parameter", "name": "w", "value": "40 mm"}),
@@ -1848,17 +1815,12 @@ fn switching_a_distance_signed_keeps_its_point_where_it_is() {
         json!({"cmd": "sketch.set_dimension", "sketch": "F1", "dimension": h, "value": "w"}),
     );
     check(&d, -40.0, 40.0, 20.0);
-    set_signed(&mut d, &h, true);
-    check(&d, -40.0, -40.0, 20.0);
-    let s = sketch(&d, "F1");
-    assert_eq!(dimension_entry(&s, &h)["expression"], "-w", "{s}");
     command(
         &mut d,
         json!({"cmd": "set_parameter", "name": "w", "value": "10 mm"}),
     );
     assert!(close(at(&d)[0], -10.0), "{:?}", at(&d));
-
-    // A driven one only measures the other way.
+    // A driven one measures the size too, toward where its point is.
     let driven = command(
         &mut d,
         json!({"cmd": "sketch.add_dimension", "sketch": "F1", "driven": true,
@@ -1866,11 +1828,8 @@ fn switching_a_distance_signed_keeps_its_point_where_it_is() {
     );
     let driven = driven["dimensions"][0].as_str().unwrap().to_owned();
     assert!(close(measured(&sketch(&d, "F1"), &driven), 10.0));
-    set_signed(&mut d, &driven, true);
-    assert!(close(measured(&sketch(&d, "F1"), &driven), -10.0));
-    assert!(close(at(&d)[0], -10.0), "{:?}", at(&d));
 
-    // Only horizontal and vertical distances have a sign.
+    // Only horizontal and vertical distances are taken.
     let length = command(
         &mut d,
         json!({"cmd": "sketch.add_dimension", "sketch": "F1", "driven": true,
@@ -1885,14 +1844,6 @@ fn switching_a_distance_signed_keeps_its_point_where_it_is() {
         error.contains("not a horizontal or vertical distance"),
         "{error}"
     );
-    // A negative value for a new unsigned distance is refused (the sketch
-    // Dimension tool then adds it signed).
-    let error = rejected(
-        &mut d,
-        json!({"cmd": "sketch.add_dimension", "sketch": "F1", "value": -5,
-               "dimension": {"type": "vertical_distance", "a": "p1", "b": "p3"}}),
-    );
-    assert!(error.contains("must not be negative"), "{error}");
 }
 
 #[test]
@@ -1944,9 +1895,11 @@ fn a_distance_switched_after_parameter_changes_keeps_its_point() {
         assert!(close(measured(&s, &v), vy), "{s}");
         assert_eq!(dimension_entry(&s, &v)["expression"], expression, "{s}");
     };
+    // Either way the dimension stays as it is (mitcad#5804): it measures
+    // `b - a`, below zero here, with its expression unchanged.
     let below = 50.0 * t.sin();
     set_signed(&mut d, &v, false);
-    check(&d, -below, "-(r * sin(a))");
+    check(&d, below, "r * sin(a)");
     set_signed(&mut d, &v, true);
     check(&d, below, "r * sin(a)");
 }

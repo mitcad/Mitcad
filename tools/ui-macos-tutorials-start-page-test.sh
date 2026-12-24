@@ -48,7 +48,7 @@ for case in launch closed modified; do
     export MITCAD_SETTINGS_DIR=$own/settings MITCAD_AUTOSAVE_DIR=$own/autosave
     export MITCAD_PROJECTS_DIR=$own/projects MITCAD_THUMBNAIL_DIR=$own/thumbnails MITCAD_CRASH_DIR=$own/crashes
     mkdir -p "$MITCAD_SETTINGS_DIR" "$MITCAD_AUTOSAVE_DIR" "$MITCAD_PROJECTS_DIR" "$MITCAD_THUMBNAIL_DIR" || exit 1
-    MITCAD_START_PAGE=$start_page MITCAD_TEST_INPUT=$MITCAD_TEST_WORK/$case.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+    MITCAD_START_PAGE=$start_page MITCAD_TEST_INPUT=$MITCAD_TEST_WORK/$case.mitcad-ui \
       ui_run_app "tutorials-$case-$layout" --ui=qt --no-native-dialogs --no-recovery --no-mcp --chrome="$layout"
     ui_expect_log '^TestDriver: quit' "the example tutorial was done to its end over the Start page ($case, $layout)"
     ui_expect_no_log 'TestDriver: FAIL' "all its assertions passed ($case, $layout)"

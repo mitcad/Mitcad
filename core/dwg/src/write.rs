@@ -86,6 +86,7 @@ mod code {
 pub fn classes() -> Vec<Class> {
     let class = |number, cpp: &str, dxf: &str| Class {
         number,
+        flags: 0,
         app_name: "ObjectDBX Classes".into(),
         cpp_name: cpp.into(),
         dxf_name: dxf.into(),
@@ -1772,7 +1773,7 @@ pub(crate) fn assemble_r2000(
     metric: bool,
 ) -> Vec<u8> {
     const LOCATORS: usize = 5;
-    let classes = crate::classes::write(classes, V);
+    let classes = crate::classes::write_counted(classes, objects, V);
     let header_at = 0x19 + 9 * LOCATORS + 2 + 16;
     let classes_at = header_at + header.len();
     // 0x200 bytes of padding after the classes (R13C3 on).
@@ -1950,7 +1951,7 @@ fn app_info(v: Version) -> Vec<u8> {
     le32(&mut out, 2);
     small_text(&mut out, v, "AppInfoDataList");
     le32(&mut out, 3);
-    let version = env!("CARGO_PKG_VERSION");
+    let version = mitcad_appinfo::version();
     for text in [
         format!("MitCad {version}"),
         "This file was last saved by MitCad.".to_string(),
@@ -2040,22 +2041,37 @@ fn object_free_space(v: Version, objects: usize, date: (i32, i32)) -> Vec<u8> {
     out
 }
 
+/// What a file of R2004 on holds.
+#[derive(Clone, Copy)]
+pub(crate) struct Content<'a> {
+    pub classes: &'a [Class],
+    /// The objects' bytes, by handle.
+    pub objects: &'a BTreeMap<u64, Vec<u8>>,
+    /// The bodies the data storage keeps (R2013 on), by their entities'
+    /// handles in rising order.
+    pub bodies: &'a [(u64, Vec<u8>)],
+}
+
 /// The data sections of a file of R2004 on, in the order of their pages:
 /// the summary and the application information (R2007 on), an empty
-/// preview, no file dependencies, the data storage (R2013 on, no records),
-/// the revision history, the objects, the free space and template
-/// records, the object map, the classes, the auxiliary header and the
-/// header variables.
+/// preview, no file dependencies, the data storage (R2013 on, with the
+/// bodies it keeps), the revision history, the objects, the free space and
+/// template records, the object map, the classes, the auxiliary header and
+/// the header variables.
 pub(crate) fn data_sections(
     v: Version,
     header: Vec<u8>,
-    classes: &[Class],
-    objects: &BTreeMap<u64, Vec<u8>>,
+    content: &Content,
     date: (i32, i32),
     metric: bool,
     seed: u64,
 ) -> Vec<DataSection> {
     use crate::container as c;
+    let Content {
+        classes,
+        objects,
+        bodies,
+    } = *content;
     // The objects start with 0x0dca.
     let (object_data, map) =
         crate::objmap::object_stream(objects, 0x0dcau32.to_le_bytes().to_vec(), 0);
@@ -2099,7 +2115,7 @@ pub(crate) fn data_sections(
     let app =
         (v >= Version::R2007).then(|| DataSection::plain("AcDb:AppInfo", app_info(v), next(), 0));
     let storage = (v >= Version::R2013)
-        .then(|| DataSection::packed(c::DATA_STORAGE, crate::datastore::write(&[]), next()));
+        .then(|| DataSection::packed(c::DATA_STORAGE, crate::datastore::write(bodies), next()));
     let deps = DataSection::plain("AcDb:FileDepList", deps, next(), 2);
     // In the order of the pages of the format's own drawings.
     out.extend(summary);
@@ -2117,7 +2133,11 @@ pub(crate) fn data_sections(
         ),
         DataSection::packed("AcDb:Template", template, 5),
         DataSection::packed(c::HANDLES, crate::objmap::write(&map), 4),
-        DataSection::packed(c::CLASSES, crate::classes::write(classes, v), 3),
+        DataSection::packed(
+            c::CLASSES,
+            crate::classes::write_counted(classes, objects, v),
+            3,
+        ),
         DataSection::packed("AcDb:AuxHeader", aux_header(v, date, seed), 2),
         DataSection::packed(c::HEADER, header, 1),
     ]);
@@ -2149,8 +2169,7 @@ fn r2004_system_page(kind: u32, data: &[u8]) -> Vec<u8> {
 pub(crate) fn assemble_r2004(
     v: Version,
     header: Vec<u8>,
-    classes: &[Class],
-    objects: &BTreeMap<u64, Vec<u8>>,
+    content: &Content,
     date: (i32, i32),
     metric: bool,
     seed: u64,
@@ -2158,7 +2177,7 @@ pub(crate) fn assemble_r2004(
     use crate::container as c;
     let maintenance = crate::header::maintenance_of(v);
     let number = version_number(v);
-    let sections = data_sections(v, header, classes, objects, date, metric, seed);
+    let sections = data_sections(v, header, content, date, metric, seed);
     // The data pages, numbered from 1, from 0x100 on.
     let mut pages: Vec<Vec<u8>> = Vec::new();
     let mut address = 0x100u64;

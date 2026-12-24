@@ -77,7 +77,11 @@ bool dialogFits(QWidget* window, const QSize& most, QString& detail) {
   detail = QStringLiteral("frame %1,%2 %3x%4 in the available %5,%6 %7x%8")
                .arg(frame.x()).arg(frame.y()).arg(frame.width()).arg(frame.height())
                .arg(available.x()).arg(available.y()).arg(available.width()).arg(available.height());
-  if (!available.adjusted(-1, -1, 1, 1).contains(frame)) {
+  // A dialog held to a size may be larger than a screen smaller than that
+  // size (mitcad#6349: 1366 x 690, the smallest supported screen's room, on
+  // a test desktop of 1024 x 768): its size alone is checked there.
+  const bool roomy = !most.isValid() || (available.width() >= most.width() && available.height() >= most.height());
+  if (roomy && !available.adjusted(-1, -1, 1, 1).contains(frame)) {
     return false;
   }
   if (most.isValid() && (window->width() > most.width() || window->height() > most.height())) {

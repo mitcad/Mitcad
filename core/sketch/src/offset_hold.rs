@@ -39,18 +39,33 @@
 //! Coincidents above hold on the same offset, else at a contact of its own
 //! on the line.
 //!
-//! A trimmed inner corner (where two results cross and are cut) moves along
-//! both as the source changes and is refused in words, as are the inner
-//! control points of a result spline, a Tangent with a round corner arc or
-//! of a curve other than a circle or an arc, and every other constraint or
-//! dimension on what an offset computes.
+//! A trimmed inner corner (where two results cross and are cut,
+//! mitcad#5533) moves along both as the source changes: a point there is
+//! held on the exact offsets of both source curves, each with a parameter
+//! of its own, so it stays where they cross; past a spline's end (a sharp
+//! corner, where its offset runs on straight along the end tangent) along
+//! that run on. Refused in words are such a sharp corner past an
+//! elliptical arc's end, the inner control points of a result spline, a
+//! Tangent with a round corner arc or of a curve other than a circle or an
+//! arc, and every other constraint or dimension on what an offset computes.
+//!
+//! The source of an offset may be a curve another derived offset computes
+//! (mitcad#6368), which is no solver curve either. An offset of an offset
+//! runs along the same normals, so its place is on the exact offset of the
+//! first source curve, `p = S(t) + (d1 ± d2) n(t)`: every hold above is
+//! written on that curve by the distances together (`Holds::root`). What
+//! follows a corner the first offset trims has no such place (the corner is
+//! no point of the solve) and is refused in words: the later offset's round
+//! corner about it and its ends there.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use mitcad_solver::{Constraint as S, EntityId, OffsetAt, PointId};
 
 use super::geometry::{Curve2, P2, add, cross, dist, norm, perp, scale, sub};
-use super::offset::{Computed, Join, Made, SketchOffset, compute_stored, linked, made_curve};
+use super::offset::{
+    Computed, Join, Made, SketchOffset, TOLERANCE, compute_stored, linked, made_curve,
+};
 use super::{ConstraintKind, Entity, EntityIndex, EntityKind, Ref};
 use crate::ids::EntityUid;
 use crate::parameters::ParamId;
@@ -72,8 +87,35 @@ struct Now<'a> {
     forward: Vec<bool>,
     /// Each source curve's geometry where the solve starts.
     sources: Vec<Curve2>,
+    /// For each source curve another derived offset computes (mitcad#6368),
+    /// that offset's position and which of its curves it is.
+    first: Vec<Option<(usize, By)>>,
     /// The signed distance, to the right of the chain.
     d: f64,
+}
+
+/// Which curve of a derived offset one is: a result, by its position, or
+/// the round corner after one.
+#[derive(Debug, Clone, Copy)]
+enum By {
+    Result(usize),
+    Corner(usize),
+}
+
+/// A place on the offset of a source curve as the solve takes it
+/// (mitcad#6368): on the offset of a curve of the sketch, by all the
+/// distances between them.
+struct Root<'n> {
+    /// The curve of the sketch, and its geometry where the solve starts.
+    curve: EntityUid,
+    source: &'n Curve2,
+    /// The signed distance along that curve's own left normal.
+    left: f64,
+    /// 1 when the source curve asked for runs as this one does, else -1.
+    sense: f64,
+    /// The parameter on it and the range the place is kept in.
+    t: f64,
+    range: Option<(f64, f64)>,
 }
 
 /// The derived offsets of a sketch where its solve starts, to hold points
@@ -91,9 +133,9 @@ pub(crate) struct Ids<'a> {
     pub at: &'a dyn Fn(EntityUid) -> Option<P2>,
 }
 
-/// A hold's solver constraint, and where it puts the point when the solve
-/// starts.
-type Held = (S, Option<P2>);
+/// A hold's solver constraints (two at a trimmed inner corner, one
+/// elsewhere), and where it puts the point when the solve starts.
+type Held = (Vec<S>, Option<P2>);
 
 /// The points of the sketch a hold moves where the solve starts, each to
 /// where the hold puts it: all of them or, when one may not move, none.
@@ -102,6 +144,30 @@ pub(crate) type Moves = Vec<(EntityUid, P2)>;
 /// A place on a result curve: the index of its source curve, the source
 /// parameter there and the range a place on that part is kept in.
 type Part = (usize, f64, Option<(f64, f64)>);
+
+/// Why a point cannot be held at a place of an offset of another offset
+/// (mitcad#6368): the place follows a corner the first offset trims.
+fn follows_a_corner(id: &dyn std::fmt::Display, offset: &SketchOffset<ParamId>) -> String {
+    crate::said(
+        "a point cannot be held at this place of an offset of another offset: it follows a \
+         corner where the first offset is trimmed; put the point elsewhere on the offset's curves",
+        format!(
+            "{id}: a point cannot be held at this place of offset {}: it follows a corner where \
+             the offset it is made from is trimmed; put the point elsewhere on the offset's curves",
+            offset.id
+        ),
+    )
+}
+
+/// The exact offset point of `source` at `t` by `left` along its left
+/// normal, and the unit offset direction there (the left normal times the
+/// side).
+fn offset_on(source: &Curve2, left: f64, t: f64) -> (P2, P2) {
+    let [c, d1, _] = source.eval(t);
+    let speed = norm(d1).max(1e-300);
+    let n = scale(perp(d1), 1.0 / speed);
+    (add(c, scale(n, left)), scale(n, left.signum()))
+}
 
 /// Why a constraint or dimension on what a derived offset computes is
 /// refused (mitcad#2278): all but a Coincident of a point of the sketch and
@@ -174,36 +240,56 @@ pub(crate) fn tangent_pair(
 
 impl<'a> Holds<'a> {
     /// Computes each derived offset of `offsets` from its sources as `curve`
-    /// has them where the solve starts.
+    /// has them where the solve starts, or as an offset before it computes
+    /// them (mitcad#6368).
     pub(crate) fn new(
         offsets: &[DerivedOffset<'a>],
         entities: &'a [Entity],
         curve: &dyn Fn(EntityUid) -> Option<Curve2>,
     ) -> Result<Self, String> {
         let index = EntityIndex::new(entities);
-        let mut out = Vec::new();
+        let mut out: Vec<Now<'a>> = Vec::new();
+        // What the offsets so far compute.
+        let mut made: BTreeMap<EntityUid, (usize, By, Curve2)> = BTreeMap::new();
         for o in offsets {
             let offset = o.offset;
             let d = if offset.left { -o.distance } else { o.distance };
             let mut curves = BTreeMap::new();
             let mut sources = Vec::new();
+            let mut first = Vec::new();
             for c in &offset.curves {
-                let geometry = curve(*c).ok_or_else(|| {
-                    format!(
-                        "{}: c{} is computed by another offset; a point cannot be held on an \
-                         offset of it",
-                        offset.id, c.0
-                    )
-                })?;
+                let (geometry, by) = match made.get(c) {
+                    Some((n, by, geometry)) => (geometry.clone(), Some((*n, *by))),
+                    None => {
+                        let geometry = curve(*c).ok_or_else(|| {
+                            format!(
+                                "{}: c{} is computed by another offset; a point cannot be held \
+                                 on an offset of it",
+                                offset.id, c.0
+                            )
+                        })?;
+                        (geometry, None)
+                    }
+                };
+                first.push(by);
                 curves.insert(*c, geometry.clone());
                 sources.push(geometry);
             }
             let computed = compute_stored(offset, &index, &curves, d)?;
+            for (k, (m, r)) in computed.made.iter().zip(&offset.results).enumerate() {
+                made.insert(*r, (out.len(), By::Result(k), made_curve(m)));
+            }
+            for (j, m) in &computed.corners {
+                if let Some(c) = offset.corners.iter().find(|c| c.join as usize == *j) {
+                    made.insert(c.arc, (out.len(), By::Corner(*j), made_curve(m)));
+                }
+            }
             out.push(Now {
                 offset,
                 computed,
                 forward: offset.directions(&index),
                 sources,
+                first,
                 d,
             });
         }
@@ -233,11 +319,12 @@ impl<'a> Holds<'a> {
         kind: &ConstraintKind,
         derived: &BTreeSet<EntityUid>,
         ids: &Ids<'_>,
-    ) -> Result<(S, Moves), String> {
+    ) -> Result<(Vec<S>, Moves), String> {
         let is_result = |u: EntityUid| self.offsets.iter().any(|n| n.offset.results.contains(&u));
         if let Some(pair) = tangent_pair(id, kind, derived, &self.index, &is_result) {
             let (circle, curve) = pair?;
-            return self.tangent(id, circle, curve, ids);
+            let (s, moves) = self.tangent(id, circle, curve, ids)?;
+            return Ok((vec![s], moves));
         }
         let is = |u: EntityUid| derived.contains(&u);
         let first = || {
@@ -254,7 +341,7 @@ impl<'a> Holds<'a> {
                 return Err(refusal(id, Ref::Curve(line)));
             }
             let s = self.perpendicular(id, curve, line, at, ids)?;
-            return Ok((s, Moves::new()));
+            return Ok((vec![s], Moves::new()));
         }
         // A point of the sketch's own, not a curve's midpoint (mitcad#3356).
         let ConstraintKind::Coincident {
@@ -303,10 +390,9 @@ impl<'a> Holds<'a> {
         if now.forward[i] { -now.d } else { now.d }
     }
 
-    /// Where on source curve `i` its parameter `t` is: at its start or end
+    /// Where on a source curve its parameter `t` is: at its start or end
     /// when it is one, else the parameter itself.
-    fn param_at(now: &Now<'_>, i: usize, t: f64) -> OffsetAt {
-        let curve = &now.sources[i];
+    fn param_at(curve: &Curve2, t: f64) -> OffsetAt {
         let (lo, hi) = curve.domain();
         let tiny = 1e-9 * (hi - lo).abs().max(1.0);
         if !curve.is_closed() && (t - lo).abs() <= tiny {
@@ -321,16 +407,176 @@ impl<'a> Holds<'a> {
     /// The exact offset point of source curve `i` at `t`, and the unit
     /// offset direction there (its left normal times the side).
     fn offset_point(now: &Now<'_>, i: usize, t: f64) -> (P2, P2) {
-        let [c, d1, _] = now.sources[i].eval(t);
-        let speed = norm(d1).max(1e-300);
-        let n = scale(perp(d1), 1.0 / speed);
-        let left = Self::left(now, i);
-        (add(c, scale(n, left)), scale(n, left.signum()))
+        offset_on(&now.sources[i], Self::left(now, i), t)
     }
 
-    /// The source curve's id and solver curve of source index `i`.
-    fn source(now: &Now<'_>, i: usize, ids: &Ids<'_>) -> Result<EntityId, String> {
-        (ids.curve)(now.offset.curves[i])
+    // Offsets of derived offsets (mitcad#6368).
+    /// The place at `t` on source curve `i` of `now`, offset by `left` along
+    /// its own left normal and kept in `range`, on a curve of the sketch:
+    /// the source curve itself, or, where another derived offset computes
+    /// it, that one's source by both distances, and so on. None where it has
+    /// no such place: on the arc of a round corner, and where the first
+    /// offset runs on straight past its source's end.
+    fn root<'n>(
+        &'n self,
+        now: &'n Now<'a>,
+        i: usize,
+        left: f64,
+        t: f64,
+        range: Option<(f64, f64)>,
+    ) -> Option<Root<'n>> {
+        let source = &now.sources[i];
+        let Some((n, by)) = now.first[i] else {
+            // All round a closed curve: free.
+            let (lo, hi) = source.domain();
+            let tiny = 1e-9 * (hi - lo);
+            let whole = |r: &(f64, f64)| {
+                source.is_periodic() && (r.0 - lo).abs() <= tiny && (r.1 - hi).abs() <= tiny
+            };
+            return Some(Root {
+                curve: now.offset.curves[i],
+                source,
+                left,
+                sense: 1.0,
+                t,
+                range: range.filter(|r| !whole(r)),
+            });
+        };
+        let By::Result(k) = by else {
+            return None;
+        };
+        let first = &self.offsets[n];
+        let (part, u) = Self::on_first(first, k, source, t)?;
+        let (j, u0, u1) = first.computed.spans[k][part];
+        let along = |c: &Curve2, t: f64| c.eval(t)[1];
+        let (a, b) = (along(source, t), along(&first.sources[j], u));
+        let sense = if a[0] * b[0] + a[1] * b[1] < 0.0 {
+            -1.0
+        } else {
+            1.0
+        };
+        let total = Self::left(first, j) + sense * left;
+        let apart = dist(
+            offset_on(source, left, t).0,
+            offset_on(&first.sources[j], total, u).0,
+        );
+        if apart > TOLERANCE * (20.0 + left.abs()) {
+            return None;
+        }
+        // What of the range is on the same part of the first source.
+        let range = range.map(|(lo, hi)| {
+            let end = |at: f64, other: f64| match Self::on_first(first, k, source, at) {
+                Some((q, u)) if q == part => u,
+                _ => other,
+            };
+            let (a, b) = (end(lo, u0), end(hi, u1));
+            (a.min(b), a.max(b))
+        });
+        let mut root = self.root(first, j, total, u, range)?;
+        root.sense *= sense;
+        Some(root)
+    }
+
+    /// Where the place at `t` on result `k` of `first`, whose geometry is
+    /// `made`, is on what that result is the offset of: the position of the
+    /// part of its source in [`Computed::spans`] and the parameter there. A
+    /// line and an arc also past their ends, as they run on there.
+    fn on_first(first: &Now<'_>, k: usize, made: &Curve2, t: f64) -> Option<(usize, f64)> {
+        let parts = first.computed.spans.get(k)?;
+        let &(_, t0, _) = parts.first()?;
+        let &(_, _, t1) = parts.last()?;
+        let turn = std::f64::consts::TAU;
+        let (lo, hi) = made.domain();
+        match made {
+            // It runs along the chain, as its part of the source does.
+            Curve2::Line { .. } => Some((0, t0 + t * (t1 - t0))),
+            // The same angles, but for whole turns.
+            Curve2::Arc { .. } => {
+                let turns = ((t0 + t1 - lo - hi) / 2.0 / turn).round();
+                Some((0, t + turns * turn))
+            }
+            Curve2::Circle { .. } => {
+                let turns = (((t0 + t1) / 2.0 - t) / turn).round();
+                Some((0, t + turns * turn))
+            }
+            _ => {
+                let tiny = 1e-9 * (hi - lo).abs().max(1.0);
+                if (t - lo).abs() <= tiny {
+                    return Some((0, t0));
+                }
+                if (t - hi).abs() <= tiny {
+                    return Some((parts.len() - 1, t1));
+                }
+                let at = made.point(t);
+                parts
+                    .iter()
+                    .enumerate()
+                    .map(|(q, &(j, a, b))| {
+                        let (u, gap) = nearest(|u| Self::offset_point(first, j, u).0, a, b, at);
+                        (q, u, gap)
+                    })
+                    .min_by(|x, y| x.2.total_cmp(&y.2))
+                    .map(|(q, u, _)| (q, u))
+            }
+        }
+    }
+
+    /// The end at `t` of source curve `i` of `now`, offset by `left`, on a
+    /// curve of the sketch: that curve, the distance along its left normal
+    /// and which of its ends. A round corner's arc of the first offset ends
+    /// where the curves beside it do. None where it is no end of a curve of
+    /// the sketch: at a corner the first offset trims.
+    fn root_end(
+        &self,
+        now: &Now<'_>,
+        i: usize,
+        left: f64,
+        t: f64,
+    ) -> Option<(EntityUid, f64, OffsetAt)> {
+        let source = &now.sources[i];
+        let (lo, hi) = source.domain();
+        let tiny = 1e-9 * (hi - lo).abs().max(1.0);
+        if (t - lo).abs() > tiny && (t - hi).abs() > tiny {
+            return None;
+        }
+        let Some((n, by)) = now.first[i] else {
+            return Some((now.offset.curves[i], left, Self::param_at(source, t)));
+        };
+        let first = &self.offsets[n];
+        match by {
+            By::Result(k) => {
+                let (part, u) = Self::on_first(first, k, source, t)?;
+                let j = first.computed.spans[k][part].0;
+                let (a, b) = (source.eval(t)[1], first.sources[j].eval(u)[1]);
+                let sense = if a[0] * b[0] + a[1] * b[1] < 0.0 {
+                    -1.0
+                } else {
+                    1.0
+                };
+                self.root_end(first, j, Self::left(first, j) + sense * left, u)
+            }
+            By::Corner(j) => {
+                let (a, (_, ta), b, (_, tb), _) = self.corner_sides(first, j).ok()?;
+                let after = first.computed.next.get(j).copied().flatten()?;
+                let at = source.point(t);
+                let before_end = dist(at, first.computed.ends[j].1);
+                let after_start = dist(at, first.computed.ends[after].0);
+                let (side, u) = if before_end <= after_start {
+                    (a, ta)
+                } else {
+                    (b, tb)
+                };
+                let share = Self::corner_share(first, left);
+                self.root_end(first, side, Self::left(first, side) * share, u)
+            }
+        }
+    }
+
+    /// The radius of the offset by `left` of a round corner's arc of `first`
+    /// (its left normal points at the corner), as a share of that arc's.
+    fn corner_share(first: &Now<'_>, left: f64) -> f64 {
+        let radius = first.d.abs();
+        (radius - left) / radius
     }
 
     /// A point of the sketch on a curve the offset computes: a result, or a
@@ -346,14 +592,28 @@ impl<'a> Holds<'a> {
         if let Some(k) = now.offset.results.iter().position(|r| *r == c) {
             let (i, t, range) =
                 Self::part_near(now, k, at).map_err(|why| format!("{}: {why}", now.offset.id))?;
+            let left = Self::left(now, i);
+            // The offset of another offset's round corner (mitcad#6368): an
+            // arc about the same corner.
+            if let Some((n, By::Corner(j))) = now.first[i] {
+                let first = &self.offsets[n];
+                let share = Self::corner_share(first, left);
+                return self.on_corner(first, j, share, p, at, ids);
+            }
             let place = Self::offset_point(now, i, t).0;
+            let root = self
+                .root(now, i, left, t, range)
+                .ok_or_else(|| follows_a_corner(&now.offset.id, now.offset))?;
             return Ok((
-                S::PointOnOffset {
+                vec![S::PointOnOffset {
                     point: p,
-                    curve: Self::source(now, i, ids)?,
-                    left: Self::left(now, i),
-                    at: OffsetAt::Along { t, range },
-                },
+                    curve: (ids.curve)(root.curve)?,
+                    left: root.left,
+                    at: OffsetAt::Along {
+                        t: root.t,
+                        range: root.range,
+                    },
+                }],
                 Some(place),
             ));
         }
@@ -363,7 +623,26 @@ impl<'a> Holds<'a> {
             .iter()
             .find(|k| k.arc == c)
             .ok_or_else(|| format!("c{} is not a curve of offset {}", c.0, now.offset.id))?;
-        let (a, a_at, b, b_at, k) = self.corner_sides(now, corner.join as usize)?;
+        self.on_corner(now, corner.join as usize, 1.0, p, at, ids)
+    }
+
+    /// A point of the sketch on the round corner after result `j` of `now`,
+    /// or on an offset of its arc (mitcad#6368) whose radius is `share` of
+    /// the arc's.
+    fn on_corner(
+        &self,
+        now: &Now<'_>,
+        j: usize,
+        share: f64,
+        p: PointId,
+        at: P2,
+        ids: &Ids<'_>,
+    ) -> Result<Held, String> {
+        let (a, a_at, b, b_at, k) = self.corner_sides(now, j)?;
+        // About a corner another offset computes: no point of the solve.
+        if now.first[a].is_some() || now.first[b].is_some() {
+            return Err(follows_a_corner(&now.offset.id, now.offset));
+        }
         let corner_at = (ids.at)(k).unwrap_or_else(|| now.sources[a].eval(a_at.1)[0]);
         let ua = Self::offset_point(now, a, a_at.1).1;
         let ub = Self::offset_point(now, b, b_at.1).1;
@@ -381,20 +660,20 @@ impl<'a> Holds<'a> {
         let between = add(scale(ua, 1.0 - s), scale(ub, s));
         let place = add(
             corner_at,
-            scale(between, now.d.abs() / norm(between).max(1e-300)),
+            scale(between, share * now.d.abs() / norm(between).max(1e-300)),
         );
         Ok((
-            S::PointOnOffsetCorner {
+            vec![S::PointOnOffsetCorner {
                 point: p,
                 corner: (ids.point)(k)?,
-                a: Self::source(now, a, ids)?,
+                a: (ids.curve)(now.offset.curves[a])?,
                 a_at: a_at.0,
-                a_left: Self::left(now, a),
-                b: Self::source(now, b, ids)?,
+                a_left: share * Self::left(now, a),
+                b: (ids.curve)(now.offset.curves[b])?,
                 b_at: b_at.0,
-                b_left: Self::left(now, b),
+                b_left: share * Self::left(now, b),
                 s,
-            },
+            }],
             Some(place),
         ))
     }
@@ -554,13 +833,25 @@ impl<'a> Holds<'a> {
             Some(ends) => std::iter::once((center, place)).chain(ends).collect(),
             None => Vec::new(),
         };
+        // The offset of another offset's round corner is one too
+        // (mitcad#6368).
+        let root = self.root(now, i, left, t, range).ok_or_else(|| {
+            format!(
+                "{id}: {} is a round corner of an offset of a spline or an ellipse: a circle or \
+                 an arc is held tangent to the offset's other curves, not to its round corners",
+                Ref::Curve(c)
+            )
+        })?;
         Ok((
             S::TangentToOffset {
                 circle: (ids.curve)(circle)?,
-                curve: Self::source(now, i, ids)?,
-                left,
-                side,
-                at: OffsetAt::Along { t, range },
+                curve: (ids.curve)(root.curve)?,
+                left: root.left,
+                side: side * root.sense,
+                at: OffsetAt::Along {
+                    t: root.t,
+                    range: root.range,
+                },
             },
             moves,
         ))
@@ -593,9 +884,9 @@ impl<'a> Holds<'a> {
         let corner = if now.forward[a] { e } else { s };
         Ok((
             a,
-            (Self::param_at(now, a, ta), ta),
+            (Self::param_at(&now.sources[a], ta), ta),
             b,
-            (Self::param_at(now, b, tb), tb),
+            (Self::param_at(&now.sources[b], tb), tb),
             corner,
         ))
     }
@@ -622,12 +913,12 @@ impl<'a> Holds<'a> {
                 EntityKind::Arc { center, .. } | EntityKind::Circle { center, .. }
                     if center == q =>
                 {
-                    let source = self.index.get(offset.curves[first]);
-                    return match source.map(|s| &s.kind) {
-                        Some(EntityKind::Arc { center, .. }) => {
-                            Ok((S::Coincident(p, (ids.point)(*center)?), (ids.at)(*center)))
-                        }
-                        _ => Err(refusal(id, Ref::Point(q))),
+                    return match self.root_center(now, first) {
+                        Some(center) => Ok((
+                            vec![S::Coincident(p, (ids.point)(center)?)],
+                            (ids.at)(center),
+                        )),
+                        None => Err(refusal(id, Ref::Point(q))),
                     };
                 }
                 _ => {}
@@ -649,8 +940,11 @@ impl<'a> Holds<'a> {
             };
             let j = corner.join as usize;
             if center == q {
-                let (.., k) = self.corner_sides(now, j)?;
-                return Ok((S::Coincident(p, (ids.point)(k)?), (ids.at)(k)));
+                let (a, _, b, _, k) = self.corner_sides(now, j)?;
+                if now.first[a].is_some() || now.first[b].is_some() {
+                    return Err(follows_a_corner(id, offset));
+                }
+                return Ok((vec![S::Coincident(p, (ids.point)(k)?)], (ids.at)(k)));
             }
             if start != q && end != q {
                 continue;
@@ -684,6 +978,28 @@ impl<'a> Holds<'a> {
              ellipse computes: hold the point on the offset's curve or at its end instead",
             Ref::Point(q)
         ))
+    }
+
+    /// The point of the sketch that is the centre of the arc source curve
+    /// `i` of `now` is, or, where another derived offset computes that arc
+    /// (mitcad#6368), of what it is the offset of: an arc, or the corner a
+    /// round corner goes round.
+    fn root_center(&self, now: &Now<'_>, i: usize) -> Option<EntityUid> {
+        match now.first[i] {
+            None => match self.index.get(now.offset.curves[i]).map(|s| &s.kind) {
+                Some(EntityKind::Arc { center, .. }) => Some(*center),
+                _ => None,
+            },
+            Some((n, By::Result(k))) => {
+                let first = &self.offsets[n];
+                self.root_center(first, first.computed.spans.get(k)?.first()?.0)
+            }
+            Some((n, By::Corner(j))) => {
+                let first = &self.offsets[n];
+                let (a, _, b, _, corner) = self.corner_sides(first, j).ok()?;
+                (first.first[a].is_none() && first.first[b].is_none()).then_some(corner)
+            }
+        }
     }
 
     // Perpendicular to a curve of a derived offset (mitcad#3902).
@@ -793,18 +1109,31 @@ impl<'a> Holds<'a> {
             && (hi - dhi).abs() <= 1e-9 * (dhi - dlo);
         let round_whole = matches!(now.computed.made.get(k), Some(Made::Circle { .. }));
         let range = (!(whole_closed || round_whole)).then_some((lo, hi));
+        let root = self
+            .root(now, i, Self::left(now, i), t, range)
+            .ok_or_else(|| {
+                crate::said(
+                    "Perpendicular does not take the round corner of an offset of a spline or an \
+                     ellipse",
+                    format!("{id}: {} is a round corner of an offset", Ref::Curve(curve)),
+                )
+            })?;
         Ok(S::OffsetPerpendicular {
             line: (ids.curve)(line)?,
-            curve: Self::source(now, i, ids)?,
-            left: Self::left(now, i),
-            at: OffsetAt::Along { t, range },
+            curve: (ids.curve)(root.curve)?,
+            left: root.left,
+            at: OffsetAt::Along {
+                t: root.t,
+                range: root.range,
+            },
         })
     }
 
     /// A point of the sketch at the start (`last` false) or the end of
     /// result `k` along the chain: where nothing follows it there (an
     /// outer end), at a round corner or at a smooth join, at the exact
-    /// offset of that end of its source curve; at a trimmed corner refused.
+    /// offset of that end of its source curve; at a trimmed corner where
+    /// the two offsets cross ([`Self::at_crossing`]).
     #[allow(clippy::too_many_arguments)]
     fn at_end(
         &self,
@@ -817,18 +1146,13 @@ impl<'a> Holds<'a> {
         ids: &Ids<'_>,
     ) -> Result<Held, String> {
         let links = linked(&now.computed.next);
-        let join = links
+        let link = links
             .iter()
-            .position(|&(j, after)| if last { j == k } else { after == k })
-            .and_then(|n| now.computed.joins.get(n).copied());
-        if join == Some(Join::Trim) {
-            return Err(format!(
-                "{id}: {} is a trimmed inner corner of offset {}, where two of its curves cross \
-                 and are cut: it moves along both as the source changes, so a point cannot be \
-                 held there; use a point on one of the offset's curves or at its end",
-                Ref::Point(q),
-                now.offset.id
-            ));
+            .position(|&(j, after)| if last { j == k } else { after == k });
+        let join = link.and_then(|n| now.computed.joins.get(n).copied());
+        if let (Some(Join::Trim), Some(n)) = (join, link) {
+            let (before, after) = links[n];
+            return self.at_crossing(id, now, before, after, p, q, ids);
         }
         let parts = &now.computed.spans[k];
         let (i, t) = if last {
@@ -838,15 +1162,129 @@ impl<'a> Holds<'a> {
             let &(i, t, _) = parts.first().ok_or("an offset curve has no parts")?;
             (i, t)
         };
+        let left = Self::left(now, i);
+        let (curve, left, at) = match now.first[i] {
+            None => (
+                now.offset.curves[i],
+                left,
+                Self::param_at(&now.sources[i], t),
+            ),
+            Some(_) => self
+                .root_end(now, i, left, t)
+                .ok_or_else(|| follows_a_corner(id, now.offset))?,
+        };
         Ok((
-            S::PointOnOffset {
+            vec![S::PointOnOffset {
                 point: p,
-                curve: Self::source(now, i, ids)?,
-                left: Self::left(now, i),
-                at: Self::param_at(now, i, t),
-            },
+                curve: (ids.curve)(curve)?,
+                left,
+                at,
+            }],
             Some(Self::offset_point(now, i, t).0),
         ))
+    }
+
+    // Points at trimmed inner corners of derived offsets (mitcad#5533).
+    /// A point of the sketch at the trimmed inner corner between result
+    /// `before` and result `after` along the chain, where their offsets
+    /// cross and both are cut: on the exact offset of each of the two
+    /// source curves there, each with a parameter of its own free along
+    /// its source, so that the point is where the two offsets cross as the
+    /// source changes (two holds of two equations each on the point and the
+    /// two parameters), starting where the offset's corner is. A line's
+    /// offset runs on along its line and an arc's round its circle, so
+    /// these are free without bounds; a spline's stays within its source's
+    /// range, but where the corner is past its end (a sharp corner, whose
+    /// offset runs on straight along the end tangent) it reaches along that
+    /// run on, as the solver's spline does past an end. An elliptical
+    /// arc's runs round its ellipse in the solver, not straight on: a sharp
+    /// corner past its end is refused in words.
+    #[allow(clippy::too_many_arguments)]
+    fn at_crossing(
+        &self,
+        id: &dyn std::fmt::Display,
+        now: &Now<'_>,
+        before: usize,
+        after: usize,
+        p: PointId,
+        q: EntityUid,
+        ids: &Ids<'_>,
+    ) -> Result<Held, String> {
+        let gone = "an offset curve has no parts";
+        let &(i, _, t) = now
+            .computed
+            .spans
+            .get(before)
+            .and_then(|s| s.last())
+            .ok_or(gone)?;
+        let &(j, u, _) = now
+            .computed
+            .spans
+            .get(after)
+            .and_then(|s| s.first())
+            .ok_or(gone)?;
+        // Where the offset's corner is: its first result's end along the
+        // chain.
+        let place = now
+            .computed
+            .ends
+            .get(before)
+            .map_or_else(|| Self::offset_point(now, i, t).0, |e| e.1);
+        let mut held = Vec::with_capacity(2);
+        for (k, t) in [(i, t), (j, u)] {
+            let root = self
+                .root(now, k, Self::left(now, k), t, None)
+                .ok_or_else(|| follows_a_corner(id, now.offset))?;
+            let (source, t) = (root.source, root.t);
+            let (t, range) = match source {
+                Curve2::Line { .. }
+                | Curve2::Circle { .. }
+                | Curve2::Arc { .. }
+                | Curve2::Ellipse { .. } => (t, None),
+                _ => {
+                    let (lo, hi) = source.domain();
+                    let tiny = 1e-9 * (hi - lo).abs().max(1.0);
+                    let at_lo = t <= lo + tiny;
+                    let at_hi = t >= hi - tiny;
+                    if !(at_lo || at_hi) {
+                        (t, Some((lo, hi)))
+                    } else if matches!(source, Curve2::EllipticalArc { .. }) {
+                        return Err(format!(
+                            "{id}: {} is a sharp corner of offset {} where its curves run on \
+                             straight past the end of an elliptical arc to cross: a point \
+                             cannot be held there; use a point on one of the offset's curves or \
+                             at its end",
+                            Ref::Point(q),
+                            now.offset.id
+                        ));
+                    } else {
+                        // Along the straight run on past the end: how far
+                        // the corner is along the end's tangent, in the
+                        // spline's parameter.
+                        let end = if at_hi { hi } else { lo };
+                        let [_, d1, _] = source.eval(end);
+                        let from = sub(place, offset_on(source, root.left, end).0);
+                        let along = (from[0] * d1[0] + from[1] * d1[1])
+                            / (d1[0] * d1[0] + d1[1] * d1[1]).max(1e-300);
+                        let reach = 10.0 * (hi - lo);
+                        if at_hi {
+                            let t = hi + along.max(0.0);
+                            (t, Some((lo, t + reach)))
+                        } else {
+                            let t = lo + along.min(0.0);
+                            (t, Some((t - reach, hi)))
+                        }
+                    }
+                }
+            };
+            held.push(S::PointOnOffset {
+                point: p,
+                curve: (ids.curve)(root.curve)?,
+                left: root.left,
+                at: OffsetAt::Along { t, range },
+            });
+        }
+        Ok((held, Some(place)))
     }
 }
 

@@ -12,7 +12,7 @@
 #      layout just above the timeline's card (and the message band's row).
 #   3. A click at its place reaches the view: the selection (Body1, from
 #      the browser) is cleared.
-#   4. Preferences > General > Show the version in the view (Alt+E) off
+#   4. Preferences > 3D View > Show the version in the view (Alt+W) off
 #      hides it at once, the title keeps the version; on shows it again.
 # The view's picture without the watermark is checked on Linux.
 #
@@ -25,7 +25,7 @@ param(
 
 . (Join-Path $PSScriptRoot 'ui-windows-lib.ps1')
 
-Ui-Init $App $Out $QtBin @{ 'tools.preferences.general' = 'F8' } -StepPause 0
+Ui-Init $App $Out $QtBin @{ 'tools.preferences.view3d' = 'F8' } -StepPause 0
 
 # Placed: the watermark's last place, @(bx, by, bw, bh, vx, vy, vw, vh): its
 # box and the view's in the window's coordinates.
@@ -45,14 +45,14 @@ function Expect-Title([string]$Layout) {
   Write-Host "ok   ${Layout}: the window title ends in the version: $title"
 }
 
-# Toggle-Preference layout on|off: Preferences on its General page, Show
-# the version in the view (Alt+E), OK.
+# Toggle-Preference layout on|off: Preferences on its 3D View page, Show
+# the version in the view (Alt+W; Alt+E is Convergence's on 3D View), OK.
 function Toggle-Preference([string]$Layout, [string]$State) {
   Ui-Mark
-  Ui-Step 'Preferences: General (F8)'      { Ui-Key 'F8' }
-  Ui-ExpectNew 'Preferences opened: General, ' "${Layout}: Preferences on its General page"
+  Ui-Step 'Preferences: 3D View (F8)'      { Ui-Key 'F8' }
+  Ui-ExpectNew 'Preferences opened: 3D View, ' "${Layout}: Preferences on its 3D View page"
   Ui-FocusDialog '^Preferences$'
-  Ui-Step 'Show the version in the view (Alt+E)' { Ui-Key 'alt+e' }
+  Ui-Step 'Show the version in the view (Alt+W)' { Ui-Key 'alt+w' }
   Ui-Step 'OK (Enter)'                     { Ui-Key 'Return' }
   Ui-FocusMain
   Ui-ExpectNew "Preferences: show the version in the view $State" "${Layout}: the preference saved ($State)"

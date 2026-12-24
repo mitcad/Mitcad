@@ -6,8 +6,10 @@
 //! for folders, SSH addresses, and when the preference Use the installed
 //! git program is on.
 //!
-//! The program is `MITCAD_GIT` when set (the application sets it from
-//! Preferences), else the first `git` on `PATH` (absolute folders only, so
+//! The program is the one the application chose in Preferences
+//! ([`choose_git`], held under a lock, never written to the process
+//! environment: mitcad#6034), else `MITCAD_GIT` when set, else the first
+//! `git` on `PATH` (absolute folders only, so
 //! a project's own folder never provides one), and on Windows also Git for
 //! Windows where it installs itself, or macOS package-manager folders.
 //! Apple's git launcher is used only with installed developer tools, so it
@@ -31,9 +33,9 @@ use std::ffi::OsString;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
+use std::sync::{Mutex, PoisonError, RwLock};
 use std::time::{Duration, Instant};
 
 use serde::Serialize;
@@ -169,13 +171,104 @@ pub struct GitCli {
     /// More environment for git (tests: a fake SSH command).
     env: Vec<(OsString, OsString)>,
     idle_timeout: Duration,
+    /// The environment taken beforehand ([`GitEnvironment`]); None: the
+    /// process's own, read at each run.
+    taken: Option<GitEnvironment>,
+}
+
+/// The process's environment and temporary folder, taken on the thread
+/// that sets the environment (Preferences' check, mitcad#5518): a run with
+/// it reads nothing of the process's environment, so that another thread
+/// may set a variable meanwhile (`setenv` while another thread reads the
+/// environment is undefined behaviour in C).
+#[derive(Debug, Clone, Default)]
+pub struct GitEnvironment {
+    pub variables: Vec<(OsString, OsString)>,
+    /// Where `git --version` and `git lfs version` run.
+    pub temp: PathBuf,
+}
+
+impl GitEnvironment {
+    fn get(&self, name: &str) -> Option<OsString> {
+        self.variables
+            .iter()
+            .find(|(key, _)| {
+                if cfg!(windows) {
+                    key.eq_ignore_ascii_case(name)
+                } else {
+                    key == name
+                }
+            })
+            .map(|(_, value)| value.clone())
+    }
+}
+
+/// The git program chosen in the application (Preferences › Git), held
+/// under a lock instead of in the process environment (mitcad#6034): the
+/// UI thread changes it while remote work on other threads looks git up,
+/// and `setenv` while another thread reads the environment is undefined
+/// behaviour in C. A lookup takes the path once; a [`GitCli`] found keeps
+/// it, so a run goes on with the program it was started with.
+#[derive(Debug, Default)]
+pub struct GitChoice(RwLock<Option<PathBuf>>);
+
+impl GitChoice {
+    pub const fn new() -> Self {
+        Self(RwLock::new(None))
+    }
+
+    /// Chooses `program`; None or an empty path: none, git is looked up as
+    /// without the application (`MITCAD_GIT`, else `PATH`).
+    pub fn set(&self, program: Option<PathBuf>) {
+        let program = program.filter(|program| !program.as_os_str().is_empty());
+        *self.0.write().unwrap_or_else(PoisonError::into_inner) = program;
+    }
+
+    /// The program chosen, or None.
+    pub fn get(&self) -> Option<PathBuf> {
+        self.0
+            .read()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+}
+
+/// The application's choice, which [`GitCli::find`] reads.
+static CHOSEN: GitChoice = GitChoice::new();
+
+/// Sets the git program remote work uses from now on (the application's
+/// preference; None: the one `MITCAD_GIT` or `PATH` gives). Runs already
+/// going keep theirs. Writes nothing to the process environment.
+pub fn choose_git(program: Option<PathBuf>) {
+    CHOSEN.set(program);
 }
 
 impl GitCli {
-    /// The git program: `MITCAD_GIT`, else `PATH`, else (Windows) where Git
-    /// for Windows installs itself.
+    /// The git program: the application's choice ([`choose_git`]), else
+    /// `MITCAD_GIT`, else `PATH`, else (Windows) where Git for Windows
+    /// installs itself.
     pub fn find() -> Result<Self, RemoteError> {
-        locate(std::env::var_os("MITCAD_GIT"), std::env::var_os("PATH")).map(Self::at)
+        Self::find_with(&CHOSEN)
+    }
+
+    /// As [`GitCli::find`] with `choice` as the application's choice.
+    pub fn find_with(choice: &GitChoice) -> Result<Self, RemoteError> {
+        let setting = choice
+            .get()
+            .map(PathBuf::into_os_string)
+            .or_else(|| std::env::var_os("MITCAD_GIT"));
+        locate(setting, std::env::var_os("PATH"), None).map(Self::at)
+    }
+
+    /// As [`GitCli::find`] in `taken` instead of the process's environment,
+    /// which git then runs with too.
+    pub fn find_in(taken: &GitEnvironment) -> Result<Self, RemoteError> {
+        let setting = CHOSEN
+            .get()
+            .map(PathBuf::into_os_string)
+            .or_else(|| taken.get("MITCAD_GIT"));
+        locate(setting, taken.get("PATH"), Some(taken))
+            .map(|program| Self::at(program).with_environment(taken.clone()))
     }
 
     /// The git program at `program`.
@@ -184,7 +277,22 @@ impl GitCli {
             program: program.into(),
             env: Vec::new(),
             idle_timeout: IDLE_TIMEOUT,
+            taken: None,
         }
+    }
+
+    /// git runs with `taken` alone (and the variables of `with_env`), in
+    /// its temporary folder; nothing of the process's environment is read.
+    pub fn with_environment(mut self, taken: GitEnvironment) -> Self {
+        self.taken = Some(taken);
+        self
+    }
+
+    /// The temporary folder: the taken one, else the process's.
+    fn temp_dir(&self) -> PathBuf {
+        self.taken
+            .as_ref()
+            .map_or_else(std::env::temp_dir, |taken| taken.temp.clone())
     }
 
     pub fn program(&self) -> &Path {
@@ -206,7 +314,7 @@ impl GitCli {
 
     /// `git --version`.
     pub fn version(&self) -> Result<GitVersion, RemoteError> {
-        let output = self.run(Some(&std::env::temp_dir()), &["--version"], None)?;
+        let output = self.run(Some(&self.temp_dir()), &["--version"], None)?;
         GitVersion::parse(&output.stdout).ok_or_else(|| {
             RemoteError::new(
                 ErrorClass::GitMissing,
@@ -219,16 +327,25 @@ impl GitCli {
         })
     }
 
-    /// The version of git-lfs (`3.4.1`), or None without it.
-    pub fn lfs_version(&self) -> Option<String> {
+    /// The version of git-lfs (`3.4.1`), or None without it; an error when
+    /// it did not answer within the idle timeout (mitcad#5518), so that a
+    /// slow git-lfs is not taken for a missing one.
+    pub fn lfs_version(&self) -> Result<Option<String>, RemoteError> {
         // In the temporary folder, not where MitCad was started: no
         // repository's configuration there (an alias named lfs).
-        let output = self
-            .run(Some(&std::env::temp_dir()), &["lfs", "version"], None)
-            .ok()?;
-        let version = output.stdout.trim().strip_prefix("git-lfs/")?;
-        let version = version.split_whitespace().next()?;
-        output.success.then(|| version.to_owned())
+        let output = match self.run(Some(&self.temp_dir()), &["lfs", "version"], None) {
+            Ok(output) => output,
+            Err(error) if error.class == ErrorClass::TimedOut => return Err(error),
+            Err(_) => return Ok(None),
+        };
+        let version = output
+            .stdout
+            .trim()
+            .strip_prefix("git-lfs/")
+            .and_then(|version| version.split_whitespace().next());
+        Ok(version
+            .filter(|_| output.success)
+            .map(|version| version.to_owned()))
     }
 
     /// Runs git with `args` in `dir` (None: the current folder). A failed
@@ -249,6 +366,12 @@ impl GitCli {
         let args = checked.arguments(args);
         let args = args.as_slice();
         let mut command = Command::new(&self.program);
+        if let Some(taken) = &self.taken {
+            // A cleared environment is not read from the process's.
+            command
+                .env_clear()
+                .envs(taken.variables.iter().map(|(k, v)| (k, v)));
+        }
         command
             .args(CONFIGURATION)
             .args(trust::NEUTRAL)
@@ -532,7 +655,12 @@ pub(crate) fn progress_of(line: &str) -> Option<(String, Option<u8>)> {
 pub(crate) fn locate(
     setting: Option<OsString>,
     path: Option<OsString>,
+    taken: Option<&GitEnvironment>,
 ) -> Result<PathBuf, RemoteError> {
+    let variable_of = |name: &str| match taken {
+        Some(taken) => taken.get(name),
+        None => std::env::var_os(name),
+    };
     let mut extra = Vec::new();
     if cfg!(windows) {
         for (variable, folder) in [
@@ -540,7 +668,7 @@ pub(crate) fn locate(
             ("ProgramW6432", "Git\\cmd"),
             ("LOCALAPPDATA", "Programs\\Git\\cmd"),
         ] {
-            if let Some(base) = std::env::var_os(variable) {
+            if let Some(base) = variable_of(variable) {
                 extra.push(PathBuf::from(base).join(folder));
             }
         }
@@ -550,7 +678,13 @@ pub(crate) fn locate(
         extra.extend(["/opt/homebrew/bin", "/usr/local/bin", "/opt/local/bin"].map(PathBuf::from));
         // xcode-select -p only reads the selected directory; unlike the
         // /usr/bin/git launcher it never offers to install developer tools.
-        let installed = Command::new("/usr/bin/xcode-select")
+        let mut select = Command::new("/usr/bin/xcode-select");
+        if let Some(taken) = taken {
+            select
+                .env_clear()
+                .envs(taken.variables.iter().map(|(k, v)| (k, v)));
+        }
+        let installed = select
             .arg("-p")
             .output()
             .ok()

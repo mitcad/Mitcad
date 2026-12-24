@@ -150,6 +150,14 @@ struct Body {
 // once built; builds on other threads may read it at once.
 struct Healed;
 
+// The curves the builder gave the edges of B-spline, Bezier, extruded and
+// offset faces by walking their loops, by the faces' content, for bodies
+// built again or sharing faces with one built before (mitcad#6072: the body a
+// part's feature history starts from is mostly the stored final one, and its
+// walk took as long again). Builds on several threads may use one.
+struct WalkedFaces;
+std::shared_ptr<WalkedFaces> walked_faces();
+
 // Bodies of at least this many faces keep and reuse what was healed.
 constexpr std::size_t kMinReuseFaces = 256;
 
@@ -167,6 +175,10 @@ struct BuildOptions {
   // .f3d import's watchdog, mitcad#82). Not called while a step of OCCT's
   // does not return. May be empty.
   std::function<void()> progress;
+  // Asked as ShapeFix advances, from its thread: true ends the build, which
+  // then gives no shape (the .f3d import's file is no longer read,
+  // mitcad#6090). Once true it stays so. May be empty.
+  std::function<bool()> stopped;
   // Keep what the builds of the body's other states can take from this one
   // (BuildResult::healed; a valid solid of at least kMinReuseFaces faces).
   bool keep = false;
@@ -178,6 +190,9 @@ struct BuildOptions {
   std::vector<std::shared_ptr<const Healed>> bases;
   // The smallest body (faces) that keeps and reuses what was healed.
   std::size_t reuse_min_faces = kMinReuseFaces;
+  // The faces' walks of other builds, which this one takes where its faces
+  // are the same, and adds its own to; null: the build's own only.
+  std::shared_ptr<WalkedFaces> walked;
   // The edges of a face on a walked rolling-ball surface that run along one
   // of its contact lines (its iso lines u = first and u = last) get that
   // iso line as their curve on the face, not healing's projection (set by
@@ -229,6 +244,9 @@ struct BuildReport {
   // edge's projection with a search of the whole surface (mitcad#4954;
   // counted in the body's first build).
   int walked_curves = 0;
+  // Of them, those taken from the walk of the same face before
+  // (BuildOptions::walked, mitcad#6072).
+  int walked_before = 0;
   std::vector<std::string> messages;
   // What each step of the build took (seconds), in the steps' order: built,
   // healed, oriented, checked, healed again, measured, boxed, checked again,
@@ -238,7 +256,9 @@ struct BuildReport {
   // Where the build went, in words: each step's seconds (built, healed,
   // checked, measured), the build before healing split into its curves,
   // surfaces, rolling-ball blends walked and faces' loops walked, and the
-  // edges healing projects by surface kind (mitcad#4954). Kept whether the
+  // edges healing projects by surface kind (mitcad#4954), and how many
+  // points the walk and healing found from the one before, near it, and by
+  // a search of a whole surface, and why (mitcad#6072). Kept whether the
   // import's trace is on or not, so that a slow body names its slow step
   // in every run; the trace prints it too.
   std::string build_steps;

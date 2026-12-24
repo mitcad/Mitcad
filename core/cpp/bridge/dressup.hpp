@@ -18,10 +18,12 @@ struct CornerSetback;
 enum class ChamferCornerKind : std::uint8_t;
 
 // `contact_line_rides` (mitcad#5622): the fillet built inside a
-// geometry::ContactLineRidesScope.
+// geometry::ContactLineRidesScope; `imported` (mitcad#5974): inside a
+// geometry::ImporterFilletScope too.
 std::shared_ptr<geometry::Shape> fillet(rust::Str feature, const geometry::Shape& body,
                                         rust::Slice<const FilletSet> sets, bool rolling_ball_corners,
-                                        rust::Slice<const CornerSetback> setbacks, bool contact_line_rides);
+                                        rust::Slice<const CornerSetback> setbacks, bool contact_line_rides,
+                                        bool imported);
 std::shared_ptr<geometry::Shape> chamfer(rust::Str feature, const geometry::Shape& body,
                                          rust::Slice<const ChamferSet> sets, ChamferCornerKind corner,
                                          rust::Slice<const CornerSetback> setbacks);

@@ -500,6 +500,15 @@ struct LocalExtras {
   std::vector<TopoDS_Shape> changed;
   // The pieces of the tools' faces the result keeps.
   std::size_t tool_pieces = 0;
+  // Take a body of any size, however many of its faces are near the tools
+  // (local_boolean_pieces: the work saved is that of the tool's copies).
+  bool any_size = false;
+  // `changed` with the body's face each piece comes from (-1: a tool's).
+  std::vector<LocalPiece> made;
+  // The body's near faces (their indices) the result does not hold as they
+  // were, and those it does.
+  std::vector<int> taken;
+  std::vector<int> near_kept;
 };
 
 // Pieces connected through edges that are not section edges have the same
@@ -546,18 +555,21 @@ std::optional<LocalResult> local(const Shape& body, const std::vector<NamedTool>
   }
   ShapeMap body_faces;
   TopExp::MapShapes(body.occt(), TopAbs_FACE, body_faces);
-  if (body_faces.Extent() < kLocalFaces) {
+  const bool any_size = extras != nullptr && extras->any_size;
+  if (body_faces.Extent() < kLocalFaces && !any_size) {
     trace.note("whole=few-faces");
     return std::nullopt;
   }
+
+  // Whether the ordinary boolean would take the body were it not for
+  // `any_size` (with the check of the near faces below).
+  bool small_body = body_faces.Extent() < kLocalFaces;
 
   // The tools' boxes; several tools only apart from each other (so no two
   // touch or overlap).
   std::vector<Bnd_Box> tool_boxes;
   for (const NamedTool& tool : tools) {
-    Bnd_Box tool_box;
-    BRepBndLib::Add(tool.shape, tool_box, false);
-    tool_box.Enlarge(1.0e-3 * std::max(1.0, std::sqrt(tool_box.SquareExtent())));
+    const Bnd_Box tool_box = local_tool_box(tool.shape);
     for (const Bnd_Box& other : tool_boxes) {
       if (!tool_box.IsOut(other)) {
         trace.note("whole=tools-meet");
@@ -576,7 +588,8 @@ std::optional<LocalResult> local(const Shape& body, const std::vector<NamedTool>
                                  [&](const Bnd_Box& tool_box) { return box.IsOut(tool_box); });
     (out ? far_faces : near_faces).push_back(f.Current());
   }
-  if (near_faces.empty() || 2 * near_faces.size() > static_cast<std::size_t>(body_faces.Extent())) {
+  small_body = small_body || 2 * near_faces.size() > static_cast<std::size_t>(body_faces.Extent());
+  if (near_faces.empty() || (!any_size && small_body)) {
     trace.note("whole=near=" + std::to_string(near_faces.size()) + "-of-" + std::to_string(body_faces.Extent()));
     return std::nullopt;
   }
@@ -904,6 +917,14 @@ std::optional<LocalResult> local(const Shape& body, const std::vector<NamedTool>
       const bool same_side =
           piece.face.Orientation() == pieces[static_cast<std::size_t>(piece.same)].face.Orientation();
       if (same_side != cut) {
+        // (The ordinary boolean gives such a face the names of both, this
+        // one the body's: a body that only `any_size` brought here is left
+        // to the ordinary one, whose names its references hold. A boss's
+        // grooves that end on the block's top made such faces, mitcad#6079.)
+        if (any_size && small_body) {
+          trace.note("whole=face-of-both");
+          return std::nullopt;
+        }
         kept.push_back(piece.face);
         kept_origins.push_back({piece.face, piece.origin, -1, TopoDS_Shape()});
       }
@@ -1077,11 +1098,18 @@ std::optional<LocalResult> local(const Shape& body, const std::vector<NamedTool>
     }
   }
   if (extras != nullptr) {
+    ShapeMap as_they_were;
     for (const Kept& piece : kept_origins) {
       extras->tool_pieces += piece.origin < 0 ? std::size_t{1} : std::size_t{0};
       if (!body_faces.Contains(piece.face)) {
         extras->changed.push_back(piece.face);
+        extras->made.push_back({TopoDS::Face(piece.face), piece.origin});
+      } else {
+        as_they_were.Add(piece.face);
       }
+    }
+    for (const TopoDS_Shape& face : near_faces) {
+      (as_they_were.Contains(face) ? extras->near_kept : extras->taken).push_back(body_faces.FindIndex(face) - 1);
     }
     if (extras->finish) {
       namer.finish();
@@ -1094,6 +1122,23 @@ std::optional<LocalResult> local(const Shape& body, const std::vector<NamedTool>
 }
 
 } // namespace
+
+Bnd_Box local_tool_box(const TopoDS_Shape& tool) {
+  Bnd_Box box;
+  BRepBndLib::Add(tool, box, false);
+  box.Enlarge(1.0e-3 * std::max(1.0, std::sqrt(box.SquareExtent())));
+  return box;
+}
+
+std::optional<LocalPieces> local_boolean_pieces(const Shape& body, const NamedTool& tool, LocalOperation operation) {
+  LocalExtras extras;
+  extras.any_size = true;
+  std::optional<LocalResult> done = local(body, {tool}, operation, false, &extras);
+  if (!done) {
+    return std::nullopt;
+  }
+  return LocalPieces{done->shape, std::move(extras.made), std::move(extras.taken), std::move(extras.near_kept)};
+}
 
 LocalResult local_boolean(const Shape& body, const TopoDS_Shape& tool, LocalOperation operation,
                           const std::string& tool_name, bool edge_names) {

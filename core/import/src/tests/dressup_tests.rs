@@ -1601,3 +1601,74 @@ fn parting_line_drafts_come_in_with_the_edges_at_the_parting_tool() {
         json!([name(&sides[0], &top), name(&sides[1], &top)])
     );
 }
+
+/// A shell whose removed face the `.ipt` decoder named takes that face, also
+/// without a history; a named face that is not on the replay's body leaves
+/// the removed faces to the history (mitcad#6194).
+#[test]
+fn a_shell_removes_the_face_the_file_names() {
+    let kernel = || TestKernel {
+        face_listing: true,
+        ..TestKernel::default()
+    };
+    let base = vec![
+        rectangle_sketch(0),
+        extrude(1, 0, "NewBodyFeatureOperation", "d2"),
+    ];
+    let mut reference = Document::new(kernel());
+    import_design(
+        &mut reference,
+        &timeline_dump(base.clone()),
+        &mut NoGeometry,
+        &Options::default(),
+    );
+    let top = reference.bodies()[0]
+        .shape
+        .faces
+        .iter()
+        .find(|f| f.role == "end")
+        .cloned()
+        .expect("a top face");
+    let on_top = face_point(&top).map(|x| x / 10.0);
+    let run = |point: [f64; 3]| {
+        let mut items = base.clone();
+        items.push(
+            json!({"index": 2, "name": "Shell1", "objectType": "ShellFeature",
+            "detail": {"inputEntities": [
+                           {"kind": "body", "objectType": "BRepBody",
+                            "_f3d": {"producer": 1, "body_index": 0}},
+                           {"kind": "face", "objectType": "BRepFace",
+                            "geometry": {"type": "Plane"}, "point_on_face": point,
+                            "_f3d": {"recipe": "bounded_face"}}],
+                       "insideThickness": {"kind": "parameter", "value": 0.1},
+                       "isTangentChain": false, "shellType": "SharpOffsetShellType",
+                       "_ipt_removed_faces": 1}}),
+        );
+        let mut doc = Document::new(kernel());
+        let report = import_design(
+            &mut doc,
+            &timeline_dump(items),
+            &mut NoGeometry,
+            &Options::default(),
+        );
+        (doc, report)
+    };
+    let (doc, report) = run(on_top);
+    let shell = &report.items[2];
+    assert_eq!(shell.outcome, Outcome::Parametric, "{}", report.text());
+    assert_eq!(shell.input_provenance, Some(InputProvenance::Read));
+    let value: Value = serde_json::from_str(
+        &doc.query(&json!({"query": "feature", "uid": shell.features[0]}).to_string())
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(value["def"]["faces"], json!([top.to_string()]));
+
+    let (_, report) = run([500.0, 500.0, 500.0]);
+    assert_ne!(
+        report.items[2].outcome,
+        Outcome::Parametric,
+        "{}",
+        report.text()
+    );
+}

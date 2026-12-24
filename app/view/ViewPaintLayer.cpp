@@ -888,6 +888,29 @@ void ViewPaintLayer::putBackPicture() {
   m_context->SetZLayer(m_picture, Graphic3d_ZLayerId_TopOSD);
 }
 
+void ViewPaintLayer::paintOver(QImage& frame) const {
+  if (!m_shown || m_widget || frame.isNull()) {
+    return;
+  }
+  // On a cleared picture of its own first, as for a frame of the view: what
+  // it paints may replace pixels rather than blend with them.
+  QImage picture(frame.size(), QImage::Format_ARGB32_Premultiplied);
+  if (picture.isNull()) {
+    return;
+  }
+  picture.setDevicePixelRatio(frame.devicePixelRatio());
+  picture.fill(Qt::transparent);
+  {
+    QPainter painter(&picture);
+    painter.setRenderHint(QPainter::Antialiasing);
+    painter.setFont(m_view.font());
+    painter.setPen(m_view.palette().color(QPalette::WindowText));
+    m_paint(painter);
+  }
+  QPainter over(&frame);
+  over.drawImage(QPointF(0.0, 0.0), picture);
+}
+
 void ViewPaintLayer::paint(const QSize& pixels) {
   ScopedTiming timing("view paint layer");
   timing.setDetail(m_name);

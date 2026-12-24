@@ -11,7 +11,7 @@ cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$here/../build"
 work=$(mktemp -d "$here/../build/ui-sketch-offset-linked-projections.XXXXXX")
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
-export MITCAD_TEST_INPUT=$work/offset.mitcad-ui MITCAD_TEST_STEP_MS=100
+export MITCAD_TEST_INPUT=$work/offset.mitcad-ui
 
 cat > "$work/model.json" <<'EOF'
 [

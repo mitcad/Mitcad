@@ -83,7 +83,11 @@ pub(super) fn check_command(
 ) -> Result<Value, VcsError> {
     let dir = folder(command)?;
     let manifest = read_manifest(&dir)?;
-    let problems = check_folder(&dir, &manifest, cache);
+    let mut problems = check_folder(&dir, &manifest, cache);
+    // The index of its designs, when it has one (mitcad#6102).
+    if let Some(problem) = super::index::folder_problem(&dir, &manifest) {
+        problems.errors.push(problem);
+    }
     Ok(json!({
         "dir": dir.to_string_lossy(),
         "id": manifest.id,
@@ -252,11 +256,14 @@ fn resolve_reference(
     match other.component(id) {
         None => Resolved::Missing,
         Some(item) => Resolved::Found(
-            repo.read(commit, &item.path)
-                .ok()
-                .flatten()
-                .and_then(|data| String::from_utf8(data).ok())
-                .map(|text| row_names(&text))
+            super::index::Designs::new(&repo, commit)
+                .read(item)
+                .map(|read| {
+                    build::rows(&read.json)
+                        .into_iter()
+                        .map(|row| row.name)
+                        .collect()
+                })
                 .unwrap_or_default(),
         ),
     }
@@ -302,9 +309,14 @@ pub(super) fn init_command(command: &Value) -> Result<Value, VcsError> {
     if !dir.join("LICENSE").exists()
         && let Some(license) = &license
     {
+        let text = if super::manifest::is_part_library_license(license) {
+            super::manifest::PART_LIBRARY_LICENSE_URL.to_owned()
+        } else {
+            format!("https://spdx.org/licenses/{license}.html")
+        };
         let note = format!(
             "The designs in this library are licensed under {license}.\n\
-             The license's text: https://spdx.org/licenses/{license}.html\n"
+             The license's text: {text}\n"
         );
         write(&dir.join("LICENSE"), note.as_bytes())?;
         written.push("LICENSE".to_owned());
@@ -511,9 +523,16 @@ pub(super) fn add_command(command: &Value) -> Result<Value, VcsError> {
         dir.join(LIBRARY_MANIFEST),
         manifest_text(&manifest).into_bytes(),
     ));
+    // The index of a library that has one follows its design (mitcad#6102).
+    let index = super::index::with_design(&dir, &manifest, &component, design);
+    let indexed = index.is_some();
+    files.extend(index);
     let mut transaction = FileTransaction::prepare(&dir, &files)?;
     transaction.apply()?;
     written.push(LIBRARY_MANIFEST.to_owned());
+    if indexed {
+        written.push(super::index::LIBRARY_INDEX.to_owned());
+    }
     let mut problems = check_folder(&dir, &manifest, None);
     problems.warnings.extend(transaction.commit());
     Ok(json!({

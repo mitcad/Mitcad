@@ -11,6 +11,7 @@
 #      and OK commits it with the override still in the definition.
 #   2. Placement of the arm: From Middle to End A with the Offset as
 #      loaded keeps it where it is, now 340 from end A, in one undo step.
+#      End A and End B are marked at the upright's ends (mitcad#6293).
 #   3. Placement again: Offset 50 mm from End A moves it there, in one
 #      undo step.
 # Run by tools/ui-joint-placement-edit-test.sh (Linux),
@@ -56,6 +57,8 @@ wait-log '^Pick places:' 20
 click-pick 'face F4[.]b0/'
 wait-log '^BUILD placement of C3: from middle, offset 100' 30
 wait-log '^Inspect Placement: C3 from middle, offset 100.* [(]kept in place[)]$' 30
+wait-log '^Preview marker Placement End A world [^,]+,[^,]+,(-?0|[^,]+e-[0-9]+) at ' 30
+wait-log '^Preview marker Placement End B world [^,]+,[^,]+,500 at ' 30
 wait-idle
 mark
 qt-choice input_from 'End A'

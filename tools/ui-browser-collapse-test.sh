@@ -171,7 +171,7 @@ grep -q "Recompute failed" "$UI_LOG" && ui_fail "a recompute failed"
 
 echo "--- A design saved with a component active opens with it active (mitcad#1678)"
 ui_stop_app
-# Bracket (C1) with Cylinder1 (F1), left active when saved.
+# Bracket (C1) with Cylinder1 (F1, body Bracket), left active when saved.
 cat > "$WORK/active.json" << 'EOF'
 [
   {"cmd": "create_component", "name": "Bracket"},
@@ -187,7 +187,7 @@ ui_start_app --open "$WORK/active.mitcad"
 ui_expect_log "Opened with C1 active, as saved (unmodified)" \
   "Bracket is active as saved, the design unmodified"
 ui_expect_log "Browser opened expanded: " "a small design opens expanded"
-ui_expect_log "Browser Root/Bracket:1/Bodies/Body1 at" "Bracket's rows are open"
+ui_expect_log "Browser Root/Bracket:1/Bodies/Bracket at" "Bracket's rows are open"
 ui_sync
 # The empty design of the start had its Component1 active: the view's
 # active component is Bracket's now.
@@ -206,7 +206,8 @@ expect_none "Activated " "nothing was activated by hand"
 
 echo "--- A design longer than the browser opens folded (mitcad#426)"
 ui_stop_app
-# Part1..Part16, each a component with a cylinder of its own: 4 rows of
+# Part1..Part16, each a component with a cylinder of its own (its body
+# named as the component, mitcad#5791): 4 rows of
 # the root and 3 of each part (its row, Bodies, the body), more than the
 # browser shows.
 {
@@ -236,7 +237,7 @@ echo "ok   Part1 is folded"
 ui_mark
 ui_step "open Part1"                     arrow "Root/Part1:1"
 ui_expect_new "Browser Root/Part1:1/Bodies at" "its Bodies folder is in sight"
-expect_none "Browser Root/Part1:1/Bodies/Body1 at" "and folded"
+expect_none "Browser Root/Part1:1/Bodies/Part1 at" "and folded"
 ui_mark
 ui_step "right-click Part1's Bodies"     ui_click_logged "Browser Root/Part1:1/Bodies" 3
 ui_step "choose Collapse All"            ui_menu_choose "Collapse All"

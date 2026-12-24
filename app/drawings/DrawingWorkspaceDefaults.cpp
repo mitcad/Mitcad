@@ -12,8 +12,8 @@
 //   drafting_set_variables, one undo step;
 // - the Properties section's header of the Model tab's selection: its type
 //   filter ("All (5)", "Line (3)"; a type chosen narrows the selection to
-//   its entities) and Quick Select and Select Objects, which start the
-//   command line's qselect and select.
+//   its entities) and Quick Select… (its dialog, mitcad#5453) and Select
+//   Objects (the command line's select).
 #include "DrawingWorkspace.hpp"
 
 #include <algorithm>
@@ -42,6 +42,7 @@
 #include "../framework/UiSizes.hpp"
 #include "DraftChoices.hpp"
 #include "DraftLayerList.hpp"
+#include "../browser/DocumentHost.hpp"
 
 namespace mitcad::drawings {
 namespace {
@@ -187,10 +188,10 @@ void DrawingWorkspace::showDraftLayerProperties(int view) {
   // Each change one model command, after the signal that asked for it
   // (a rename's edit ends first), then the list filled again.
   const auto apply = [this, &dialog, fill](const QJsonObject& command) {
-    QTimer::singleShot(0, &dialog, [this, command, fill] {
-      run(command);
-      fill();
-    });
+    QTimer::singleShot(0, &dialog, onceReadable(m_host, &dialog, [this, command, fill] {
+                         run(command);
+                         fill();
+                       }));
   };
   connect(list, &DraftLayerList::toggled, &dialog,
           [drawing, view, apply](const QString& layer, const QString& key, bool value) {
@@ -247,16 +248,20 @@ QWidget* DrawingWorkspace::draftSelectTools(const QString& name) {
     line->addWidget(b);
     return b;
   };
-  QToolButton* quick = button("draftQuickSelect", "quick-select", tr("Quick Select"),
-                              tr("Selects the entities of a type whose property matches a value, on the command line"));
+  // Quick Select's dialog (mitcad#5453), as the Drafting tab's Quick
+  // Select… opens it.
+  QToolButton* quick = button("draftQuickSelect", "quick-select", tr("Quick Select…"),
+                              tr("Selects the entities of a type whose property matches a value"));
   QToolButton* pick = button("draftSelectObjects", "select", tr("Select Objects"),
                              tr("Makes the entities picked in the view the selection; Enter ends"));
-  connect(quick, &QToolButton::clicked, this, [this] { startDraftCommand(QStringLiteral("qselect")); });
+  connect(quick, &QToolButton::clicked, this, [this] {
+    afterEvent([this] { openDraftQuickSelect(); });
+  });
   // Select Objects starts from nothing selected: with a selection there,
   // Select would take it at once (noun-verb).
   connect(pick, &QToolButton::clicked, this, [this] {
     const QString drawing = m_drawing;
-    QTimer::singleShot(0, this, [this, drawing] {
+    afterEvent([this, drawing] {
       if (!isOpen()) {
         return;
       }
@@ -390,7 +395,7 @@ void DrawingWorkspace::addDraftDefaultsSection() {
   addFittedRow(tr("Color"), colors);
   connect(colors, &QComboBox::activated, this, [this, colors, color, set](int index) {
     const QString key = colors->itemData(index).toString();
-    QTimer::singleShot(0, this, [this, key, color, set] {
+    afterEvent([this, key, color, set] {
       const QJsonValue chosen = chosenColor(key, this, color);
       if (chosen.isUndefined()) {
         fillPanel();

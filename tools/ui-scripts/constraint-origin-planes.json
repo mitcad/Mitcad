@@ -1,0 +1,18 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The design of the origin-plane constraints UI test (mitcad#6000; tools/ui-constraint-origin-planes-test.sh): Root with A:1 (O1, C1) placed at (60, 40, 30), not turned, with a 10 x 10 x 10 box (F1.b0) at its origin, and B:1 (O2, C2, grounded) turned 180 degrees about Z and placed at (-20, 0, 0), with a 20 x 20 x 5 box (F2.b0) at its origin. A's YZ plane is x = 60 with the normal +X, B's is x = -20 with the normal -X, so the two face each other. Root is active. All geometry is synthetic."},
+  {"cmd": "create_component", "name": "A", "transform": [[1, 0, 0, 60], [0, 1, 0, 40], [0, 0, 1, 30]]},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [0, 0],
+    "length": 10, "width": 10, "height": 10, "operation": "new_body"}},
+  {"cmd": "activate_component", "component": "Root"},
+  {"cmd": "create_component", "name": "B",
+   "transform": {"translation": [-20, 0, 0], "rotation": {"axis": [0, 0, 1], "angle": 3.141592653589793}}},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [0, 0],
+    "length": 20, "width": 20, "height": 5, "operation": "new_body"}},
+  {"cmd": "activate_component", "component": "Root"},
+  {"cmd": "ground_occurrence", "occurrence": "B:1"},
+  {"expect": {"feature": "F1", "status": "ok"}},
+  {"expect": {"feature": "F2", "status": "ok"}},
+  {"expect": {"query": {"query": "components"}, "result": {"active": "C0",
+    "occurrences": [{"uid": "O1", "path": "A:1"}, {"uid": "O2", "path": "B:1"}]}}}
+]

@@ -1097,7 +1097,7 @@ void TestDriver::testDeviceScroll() {
     settings.scheme = NavigationScheme::Trackpad;
     settings.animate = false;
     settings.zoomToCursor = false;
-    settings.constrainedOrbit = true; // a vertical orbit alone changes the elevation
+    settings.orbitStyle = OrbitStyle::Turntable; // a vertical orbit alone changes the elevation
     settings.reverseZoom = false;
     settings.reversePanHorizontal = false;
     settings.reversePanVertical = false;

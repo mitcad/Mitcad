@@ -86,7 +86,7 @@ mark
 focus-dialog '^Machines and Tools$'
 button '.*' camAddTool
 focus-dialog '^Add Tool$'
-wait-log '^CAM tool dialog: lathe kinds: turning, boring, grooving, parting, threading$'
+wait-log '^CAM tool dialog: lathe kinds: turning, boring, grooving, parting, threading, drill, spot_drill, countersink, reamer, tap$'
 button '^OK$'
 wait-log '^CAM tool set: lathe T1 20 mm turning tool$' 30
 

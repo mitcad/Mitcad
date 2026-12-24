@@ -10,7 +10,8 @@
 // left to slot nuts, rivet nuts set in a tube's wall (mitcad#4373: offered
 // when no slot lies under the holes), and screws put in them when asked.
 // The preview names
-// each hole and its screw (`build_mount_preview`) and draws the component
+// each hole and its screw (`build_mount_preview`), marks the profile's End A
+// and End B (mitcad#6293) and draws the component
 // where it goes; Mount places it and closes the panel, Shift+click on the
 // side mounts at once (mitcad#4533). A component brought in From Library…
 // or From Web… stands at the view's middle, isolated while its face and
@@ -888,6 +889,22 @@ bool slotUnderHoles(const CommandState& state, const CommandContext& model) {
     }
   }
   return false;
+}
+
+// The profile's ends From names (build_mount_preview's `from_ends`,
+// mitcad#6293) of a mount whose own preview failed (a hole that meets no
+// wall there): asked with no holes and no screws, so that the marks stay
+// while the fields are put right; null when the side cannot say either.
+QJsonValue fromEndsAlone(QJsonObject request, const CommandContext& model) {
+  request.insert(kHole, QJsonObject{{QStringLiteral("kind"), QStringLiteral("none")}});
+  request.remove(QStringLiteral("hardware"));
+  request.remove(QStringLiteral("repeat"));
+  request.insert(QStringLiteral("query"), QStringLiteral("build_mount_preview"));
+  try {
+    return model.queryObject(request).value(QStringLiteral("from_ends"));
+  } catch (const std::exception&) {
+    return QJsonValue();
+  }
 }
 
 // The setup's request: the face and the holes picked on the component.
@@ -1832,6 +1849,7 @@ CommandDef buildMountCommand(DocumentHost& host, const CommandContext& context, 
     } catch (const std::exception& error) {
       result.error = errorText(error);
       result.log = QStringLiteral("not previewed: %1").arg(modelText(error));
+      result.report = {{QStringLiteral("markers"), build::fromEndMarkers(fromEndsAlone(*request, model))}};
       return result;
     }
     // The component drawn where it goes (mitcad#4533), not also where it
@@ -1881,7 +1899,13 @@ CommandDef buildMountCommand(DocumentHost& host, const CommandContext& context, 
                            static_cast<int>(repeatCopies.size()))
                    .arg(state.expression(kSpacing).toHtmlEscaped());
     }
-    result.report = {{QStringLiteral("markers"), markersJson(markers)}};
+    // End A and End B at the profile's ends, as From names them
+    // (mitcad#6293), beside the holes' numbers.
+    QJsonArray marks = markersJson(markers);
+    for (const QJsonValue& end : build::fromEndMarkers(answer.value(QStringLiteral("from_ends")))) {
+      marks.append(end);
+    }
+    result.report = {{QStringLiteral("markers"), marks}};
     result.text = lines.join(QStringLiteral("<br>"));
     result.log = QStringLiteral("mount %1 on %2 %3 from %4 %5: %6")
                      .arg(str(answer, "name"), str(answer, "side"), state.expression(kOffset), state.choice(kFrom))

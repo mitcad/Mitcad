@@ -39,6 +39,11 @@
 //! [`Document::persist_results`] is told is too quick, unless restoring it
 //! is cheaper than evaluating it again (below).
 //!
+//! **Linked designs** (mitcad#6131): a linked design read again takes its
+//! results from the store of the document that reads it and writes what it
+//! evaluated there at once, by the same rules, under its own file's name
+//! (`document/linked_results.rs`).
+//!
 //! **Base features** (mitcad#887) are stored like other features, also
 //! those that only bring in their bodies, although their definitions hold
 //! the bodies' B-rep data: evaluating one reads that data and then names
@@ -338,6 +343,13 @@ enum StoredRead {
     CutScope(Box<crate::features::extrude_scope::ScopePlaces>, Hex),
     // The open command's preview listing every target (mitcad#5464).
     ListsTargets,
+    // The regions an extrusion takes of a sketch, the sketch's version and
+    // what they found (mitcad#6080).
+    Profiles(FeatureUid, Vec<crate::topo::RegionKey>, Hex, Hex),
+    // The numbers of a derived part's bodies (mitcad#6305).
+    PartNumbers(FeatureUid, Vec<String>, Vec<u32>),
+    // A Split Body that did not list its pieces (mitcad#5920).
+    PiecesUnlisted,
 }
 
 impl StoredRead {
@@ -377,6 +389,13 @@ impl StoredRead {
             Read::PositionProblem(id, key) => Self::PositionProblem(*id, hex(key)),
             Read::CutScope(places, key) => Self::CutScope(places.clone(), Hex(*key)),
             Read::ListsTargets => Self::ListsTargets,
+            Read::Profiles(p) => {
+                Self::Profiles(p.sketch, p.regions.clone(), Hex(p.version), Hex(p.key))
+            }
+            Read::PartNumbers(part, sources, numbers) => {
+                Self::PartNumbers(*part, sources.clone(), numbers.clone())
+            }
+            Read::PiecesUnlisted => Self::PiecesUnlisted,
         }
     }
 
@@ -418,6 +437,18 @@ impl StoredRead {
             Self::PositionProblem(id, key) => Read::PositionProblem(*id, version(key)),
             Self::CutScope(places, key) => Read::CutScope(places.clone(), key.0),
             Self::ListsTargets => Read::ListsTargets,
+            Self::Profiles(sketch, regions, version, key) => {
+                Read::Profiles(Box::new(crate::features::ProfileRead {
+                    sketch: *sketch,
+                    regions: regions.clone(),
+                    version: version.0,
+                    key: key.0,
+                }))
+            }
+            Self::PartNumbers(part, sources, numbers) => {
+                Read::PartNumbers(*part, sources.clone(), numbers.clone())
+            }
+            Self::PiecesUnlisted => Read::PiecesUnlisted,
         })
     }
 }
@@ -626,6 +657,8 @@ pub(crate) fn storable(def: &FeatureDef) -> bool {
         FeatureDef::CurveThroughPoints(_) => false,
         // Measured parameters (mitcad#4708): only a value, measured again.
         FeatureDef::MeasuredParameter(_) => false,
+        // Flatten (mitcad#6260): its folds are found again with its body.
+        FeatureDef::Flatten(_) => false,
         // Base features too, also those that only bring in bodies
         // (mitcad#887): a stored body keeps the names evaluating derives.
         _ => true,
@@ -742,6 +775,116 @@ pub(crate) fn in_parallel<T: Sync, R: Send>(items: &[T], work: impl Fn(&T) -> R 
     done.sort_unstable_by_key(|(at, _)| *at);
     done.into_iter().map(|(_, result)| result).collect()
 }
+
+/// The stack of a thread that reads shapes for a store: as a recompute's
+/// workers have.
+const KERNEL_STACK: usize = 64 << 20;
+
+/// `work` done on each item with a fork of `kernel` of the thread's own, on
+/// as many threads as the machine has (at most one per item), the results
+/// in the items' order (mitcad#6084: an import's results read and written);
+/// on this thread with `kernel` itself where it cannot fork. The shapes the
+/// items hold are only read. A panic in `work` goes on in the caller.
+pub(crate) fn on_kernels<K: Kernel, T: Sync, R: Send>(
+    kernel: &K,
+    items: &[T],
+    work: impl Fn(&K, &T) -> R + Sync,
+) -> Vec<R> {
+    let threads = std::thread::available_parallelism()
+        .map_or(1, std::num::NonZeroUsize::get)
+        .min(items.len());
+    let forks: Vec<K> = if threads > 1 {
+        (0..threads).map_while(|_| kernel.fork()).collect()
+    } else {
+        Vec::new()
+    };
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let run = |kernel: &K| {
+        let mut done = Vec::new();
+        loop {
+            let at = next.fetch_add(1, Ordering::Relaxed);
+            let Some(item) = items.get(at) else {
+                break done;
+            };
+            done.push((at, work(kernel, item)));
+        }
+    };
+    let mut done: Vec<(usize, R)> = std::thread::scope(|scope| {
+        let run = &run;
+        let workers: Vec<_> = forks
+            .into_iter()
+            .filter_map(|fork| {
+                std::thread::Builder::new()
+                    .name("mitcad-store-writer".to_owned())
+                    .stack_size(KERNEL_STACK)
+                    .spawn_scoped(scope, move || fork.worker_thread(|| run(&fork)))
+                    .ok()
+            })
+            .collect();
+        // (No fork, or no thread to be had: everything here.)
+        let here = if workers.is_empty() {
+            run(kernel)
+        } else {
+            Vec::new()
+        };
+        workers
+            .into_iter()
+            .flat_map(|worker| {
+                worker
+                    .join()
+                    .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
+            })
+            .chain(here)
+            .collect()
+    });
+    done.sort_unstable_by_key(|(at, _)| *at);
+    done.into_iter().map(|(_, result)| result).collect()
+}
+
+/// Whether a store takes the feature's result: it succeeded, its kind is
+/// stored, and it is one of bodies (not a sketch, construction geometry or
+/// a move of occurrences).
+pub(crate) fn takes<S>(entry: &FeatureEntry, output: &Output<S>) -> bool {
+    output.result.is_ok()
+        && output.sketch.is_none()
+        && output.datum.is_none()
+        && output.placements.is_empty()
+        && storable(&entry.def)
+}
+
+impl PersistReport {
+    /// Counts a result written (its file's bytes and its shapes) or why it
+    /// was not.
+    pub(crate) fn add(&mut self, written: Result<(u64, usize), String>, quick: bool) {
+        match written {
+            Ok((bytes, shapes)) => {
+                self.results += 1;
+                self.quick += usize::from(quick);
+                self.shapes += shapes;
+                self.bytes += bytes;
+            }
+            Err(error) => {
+                self.failed += 1;
+                self.errors.push(error);
+            }
+        }
+    }
+}
+
+impl PendingResult {
+    /// Its shapes compressed, to be put in one store or more
+    /// ([`ResultStore::put`]).
+    pub(crate) fn packed(mut self) -> PackedResult {
+        for shape in &mut self.variant.shapes {
+            *shape = miniz_oxide::deflate::compress_to_vec_zlib(shape, LEVEL);
+        }
+        PackedResult(self)
+    }
+}
+
+/// A result with its shapes compressed ([`PendingResult::packed`]).
+#[derive(Debug, Clone)]
+pub(crate) struct PackedResult(PendingResult);
 
 /// The shapes of the bodies a found result sets, still packed (mitcad#858;
 /// [`Changes::unpacked`] unpacks them when something first reads them).
@@ -1102,14 +1245,22 @@ impl ResultStore {
     }
 
     fn finish_from(&self, pending: PendingResult, start: Instant) -> Result<(u64, usize), String> {
-        let PendingResult {
+        self.put_from(pending.packed(), start)
+    }
+
+    /// Writes a result whose shapes are compressed to the store, as
+    /// [`ResultStore::finish`] does.
+    pub(crate) fn put(&self, packed: PackedResult) -> Result<(u64, usize), String> {
+        self.put_from(packed, Instant::now())
+    }
+
+    fn put_from(&self, packed: PackedResult, start: Instant) -> Result<(u64, usize), String> {
+        let PackedResult(PendingResult {
             key: file_key,
-            meta,
-            mut variant,
-        } = pending;
-        for shape in &mut variant.shapes {
-            *shape = miniz_oxide::deflate::compress_to_vec_zlib(shape, LEVEL);
-        }
+            mut meta,
+            variant,
+        }) = packed;
+        meta.document.clone_from(&self.label);
         let shape_count = variant.shapes.len();
         let path = self.path(file_key);
         // The variants stored before for other inputs stay, if this build
@@ -1418,6 +1569,8 @@ fn restore<K: Kernel>(
         placements: Vec::new(),
         pocket_joint: None,
         mounts: None,
+        // Not stored: a derived part is not storable.
+        source_bodies: Vec::new(),
         end_tilts: [None; 2],
         measured: Vec::new(),
         split_pieces: head.split_pieces.clone().map(std::sync::Arc::new),
@@ -1457,6 +1610,10 @@ fn restore<K: Kernel>(
         // Not stored: a Mirror of components is not storable (mitcad#5521).
         unmirrored: Vec::new(),
         kept_faces: head.kept_faces.clone(),
+        // Not stored: a derived part is not storable (mitcad#6286).
+        source_names: Vec::new(),
+        // Not stored: a Flatten is not storable (mitcad#6260).
+        folds: Vec::new(),
     })
 }
 

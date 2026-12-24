@@ -1,0 +1,270 @@
+# SPDX-License-Identifier: MIT
+# The Symbol Library in a sketch (mitcad#6225) on symbols-sketch.json
+# (Sketch1: a slot between (0, 0) and (20, 0), a shorter one between
+# (0, -20) and (10, -20)), with an empty My Library:
+#   0. With nothing selected, Export as Symbol and Update from Library ask
+#      for the selection with a hint (mitcad#6444).
+#   1. Export as Symbol of the first slot's outline: refused without a
+#      name; Angle in the group Marks/Plates of My Library, its base point
+#      clicked on the slot's left centre. No undo step (the design is as it
+#      was); what was drawn stays.
+#   2. The first slot again into This Design as Own, saved by Enter in the
+#      Name field: one undo step.
+#   3. Add Symbol's card finds Angle by its search word; Space turns it, one
+#      is placed by typed X and Y, the next by a click on the left centre;
+#      Esc ends the tool, Close the card.
+#   4. The quick search by its key Y: Esc closes it; "lamp" lists Lamp
+#      first, Enter puts it on the pointer; the status bar says that its
+#      tag was left out.
+#   5. Angle exported again from the shorter slot, by Enter in the view: the
+#      question before it replaces the library's, whose group and search
+#      words the card took over with the name. The placed ones stay until
+#      Update from Library in the right-click menu; undo takes it back. A
+#      symbol as its library has it is said as information.
+#   6. The Symbol Library window: Own renamed and regrouped, copied to My
+#      Library, deleted from This Design; My Library exported as a file and
+#      read back into This Design.
+#   7. The cards in the dark theme, for the look review.
+# Run in the Floating and the Docked layout by tools/ui-symbols-sketch-test.sh
+# (Linux), tools/ui-windows-symbols-sketch-test.ps1 (Windows) and
+# tools/ui-macos-symbols-sketch-test.sh (macOS).
+expect-ever 'View area'
+wait-idle
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F1 \(Sketch1\)'
+command view.fit
+wait-idle
+capture-undo-depth baseline
+
+# 0. Nothing is selected.
+mark
+command sketch.export_symbol
+wait-log '^Message band: hint Export as Symbol: select the geometry of the symbol first[.]$'
+command sketch.update_symbol
+wait-log '^Message band: hint Update from Library: select a symbol placed from a library first[.]$'
+expect-no-log '^Export as Symbol card shown'
+
+# 1. Export as Symbol into My Library.
+mark
+sketch-dblclick 10 3
+wait-idle
+command sketch.export_symbol
+wait-log '^Export as Symbol card shown: [0-9]+ objects, base point at 10,-?0$'
+button '.*' symbolExportOk
+wait-log '^Export as Symbol refused: Type a name for the symbol[.]$'
+focus-widget symbolExportName
+type Angle
+focus-widget symbolExportGroup
+type Marks/Plates
+focus-widget symbolExportWords
+type 'bracket plate'
+qt-choice symbolExportLibrary 'My Library'
+sketch-click 0 0
+wait-log '^Export as Symbol base point: -?0,-?0$'
+look-picture symbols-export-sketch-light
+button '.*' symbolExportOk
+wait-log '^Export as Symbol saved: Angle in my$'
+wait-log '^Message band: info Saved the symbol in My Library[.]$'
+wait-log '^Export as Symbol card closed$'
+wait-idle
+expect-undo-depth ${baseline} 0
+expect-model-text '{"query":"symbols","libraries":["my"]}' 'symbols.name=Angle.group' '^Marks/Plates$'
+
+# 2. Into This Design: one undo step.
+mark
+sketch-dblclick 10 3
+wait-idle
+command sketch.export_symbol
+wait-log '^Export as Symbol card shown: '
+focus-widget symbolExportName
+type Own
+key Return
+wait-log '^Export as Symbol saved: Own in design$'
+wait-log '^Message band: info Saved the symbol in This Design[.]$'
+wait-idle
+expect-undo-depth ${baseline} 1
+
+# 3. Add Symbol's card.
+mark
+command sketch.add_symbol
+wait-log '^Add Symbol card shown: 66 symbols$'
+look-picture symbols-add-sketch-light
+focus-widget symbolFilter
+type bracket
+wait-log '^Add Symbol lists: Angle$'
+key Return
+wait-log '^Add Symbol chosen: Angle$'
+wait-log '^Sketch tool Add Symbol$'
+key space
+wait-log '^Add Symbol turned to 90°$'
+type 60
+key Tab
+type 0
+key Return
+wait-log '^Placed symbol my:[^ ]+ in Sketch1 as instance k[0-9]+ at \(60, 0\), turned 90°$'
+wait-idle
+mark
+sketch-click 0 0
+wait-log '^Placed symbol my:[^ ]+ in Sketch1 as instance k[0-9]+ at \(-?0, -?0\), turned 90°$'
+wait-idle
+expect-undo-depth ${baseline} 3
+key Escape
+wait-log '^Sketch tool ended: Add Symbol$'
+button '.*' symbolBrowserClose
+wait-log '^Add Symbol card closed$'
+
+# 4. The quick search.
+focus-widget modelView
+mark
+key y
+wait-log '^Symbol search shown at '
+key Escape
+wait-log '^Symbol search closed$'
+expect-no-qt-popup
+expect-no-log '^Sketch tool Add Symbol$'
+mark
+key y
+wait-log '^Symbol search shown at '
+type lamp
+wait-log '^Symbol search lists: Lamp( [|]|$)'
+look-picture symbols-search-sketch-light popup
+key Return
+wait-log '^Symbol search chosen: Lamp$'
+wait-log '^Sketch tool Add Symbol$'
+type 60
+key Tab
+type 40
+key Return
+wait-log '^Placed symbol mitcad:el-lamp in Sketch1 as instance k[0-9]+ at \(60, 40\), turned 0°$'
+wait-log '^Sketch notice: Placed without 1 '
+wait-idle
+key Escape
+wait-log '^Sketch tool ended: Add Symbol$'
+expect-undo-depth ${baseline} 4
+
+# 5. The library's symbol replaced; the placed ones follow on request.
+command view.fit
+wait-idle
+mark
+sketch-dblclick 5 -17
+wait-idle
+command sketch.export_symbol
+wait-log '^Export as Symbol card shown: '
+focus-widget symbolExportName
+type Angle
+qt-choice symbolExportLibrary 'My Library'
+sketch-click 0 -20
+wait-log '^Export as Symbol base point: -?0,-20$'
+focus-widget modelView
+key Return
+focus-dialog '^Export as Symbol$|has a symbol named'
+button '^Yes$'
+focus-main
+wait-log '^Export as Symbol saved: Angle in my$'
+wait-idle
+expect-undo-depth ${baseline} 4
+expect-model-text '{"query":"symbols","libraries":["my"]}' 'symbols.name=Angle.version' '^2$'
+expect-model-text '{"query":"symbols","libraries":["my"]}' 'symbols.name=Angle.group' '^Marks/Plates$'
+expect-model-text '{"query":"symbols","libraries":["my"]}' 'symbols.name=Angle.words' '^bracket plate$'
+mark
+sketch-click 63 5
+wait-idle
+sketch-click 63 5 right
+wait-log '^Context menu: .*Export as Symbol….*Update from Library' 10
+popup 'Update from Library'
+wait-log '^Update from Library in Sketch1: updated$'
+# Information, as in a drawing (mitcad#6449).
+wait-log '^Message band: info Updated every one of this symbol in the design.s sketches[.]$'
+wait-idle
+expect-undo-depth ${baseline} 5
+mark
+sketch-click 63 5
+wait-idle
+command sketch.update_symbol
+wait-log '^Update from Library in Sketch1: up to date$'
+wait-log '^Message band: info The symbol is as its library has it now[.]$'
+mark
+command edit.undo
+wait-idle
+expect-undo-depth ${baseline} 4
+sketch-click 63 5
+wait-idle
+command sketch.update_symbol
+wait-log '^Update from Library in Sketch1: updated$'
+wait-idle
+
+# 6. The Symbol Library window.
+mark
+command tools.symbol_library
+focus-dialog '^Symbol Library$'
+wait-log '^Symbol Library: This Design: Own [|] My Library: Marks/Plates/Angle [|] MitCad: 64 symbols$'
+click-row symbolLibraryTree 0/0
+button '.*' symbolLibraryEdit
+focus-dialog '^Edit Symbol$'
+focus-widget symbolEditName
+key ctrl+a
+type Elbow
+focus-widget symbolEditGroup
+type Marks
+key Return
+wait-log '^Symbol Library edit: done$'
+focus-dialog '^Symbol Library$'
+wait-log '^Symbol Library: This Design: Marks/Elbow [|] '
+click-row symbolLibraryTree 0/0/0
+button '.*' symbolLibraryToMy
+wait-log '^Symbol Library copy: done$'
+wait-log '^Symbol Library: This Design: Marks/Elbow [|] My Library: Marks/Elbow, Marks/Plates/Angle [|] '
+click-row symbolLibraryTree 0/0/0
+button '.*' symbolLibraryDelete
+wait-log '^Symbol Library delete: done$'
+wait-log '^Symbol Library: This Design: none [|] '
+look-picture symbols-library-light dialog
+mark
+click-row symbolLibraryTree 1
+button '.*' symbolLibraryExport
+focus-dialog '^Export Library$'
+focus-widget fileNameEdit
+key ctrl+a
+type "${MITCAD_TEST_WORK}/mine.mitcad-symbols"
+key Return
+wait-log '^Symbol Library export: done$'
+expect-file '${MITCAD_TEST_WORK}/mine.mitcad-symbols'
+focus-dialog '^Symbol Library$'
+click-row symbolLibraryTree 0
+button '.*' symbolLibraryImport
+focus-dialog '^Import Library$'
+focus-widget fileNameEdit
+key ctrl+a
+type "${MITCAD_TEST_WORK}/mine.mitcad-symbols"
+key Return
+wait-log '^Symbol Library import: done$'
+wait-log '^Symbol Library: This Design: Marks/Elbow, Marks/Plates/Angle [|] My Library: Marks/Elbow, Marks/Plates/Angle [|] '
+focus-dialog '^Symbol Library$'
+button '^Close$'
+focus-main
+wait-idle
+
+# 7. The dark theme.
+color-scheme dark
+wait-idle
+mark
+command sketch.add_symbol
+# The last search is not kept.
+wait-log '^Add Symbol card shown: 68 symbols$'
+look-picture symbols-add-sketch-dark
+button '.*' symbolBrowserClose
+wait-log '^Add Symbol card closed$'
+mark
+sketch-dblclick 10 3
+wait-idle
+command sketch.export_symbol
+wait-log '^Export as Symbol card shown: '
+look-picture symbols-export-sketch-dark
+key Escape
+wait-log '^Export as Symbol card closed$'
+color-scheme light
+wait-idle
+command sketch.finish
+wait-log '^Sketch finished'
+expect-never 'TestDriver: FAIL'

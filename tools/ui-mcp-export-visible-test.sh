@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/MainWindowMcp.cpp core/mcp/src/export_plan.rs core/ffi/src/mcp.rs
 # check-all sources: core/model/src/exchange.rs core/model-api/src/exchange.rs
+# check-all sources: core/mcp/src/package_export.rs core/mcp/src/workspace.rs
 # A live MCP agent's model_export without bodies writes the bodies the
 # design shows (mitcad#5702, GitHub #1788), through the live bridge
 # (mitcad-cli mcp --connect), on the reported design: two disjoint
@@ -9,12 +10,21 @@
 #   1. F4.b0 hidden with set_body_visible (the bodies query says visible
 #      false): a plain 3MF, a 3MF for Bambu Studio and an STL without
 #      bodies answer bodies ["F2.b0"] and hold that box alone in the file;
-#      "bodies": [] writes both; a hidden body listed is written.
+#      "bodies": [] writes both; a hidden body listed is written. A URDF
+#      package whose folder is a link out of the folder for designs is
+#      refused with overwrite, the link's target as it was; one whose
+#      folders are not there yet is written (mitcad#6158).
+#      A Display State saved then and F4.b0 shown again (mitcad#6142,
+#      GitHub #1871): an STL and a 3MF with "display_state" write F2.b0
+#      alone, both boxes stay shown and no undo step is made.
 #   2. Print Regions in paint mode on F2.b0 hides it: a 3MF for Bambu
 #      Studio without bodies, with PLA chosen for the painted mesh, writes
 #      the painted mesh alone, filaments [1, 2].
 #   3. Nothing shown: an STL and a 3MF are refused, an existing file kept
 #      as it was with overwrite and no new file made.
+#   4. A URDF package named with "package" (mitcad#6147): written; its
+#      folder there already, refused without overwrite with its files
+#      kept, and replaced with it.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-mcp-export-visible-test.sh
@@ -205,6 +215,40 @@ written all.stl '.min == [0, 0, 0] and .max == [30, 10, 5]' "all.stl holds both 
 export_file listed.stl stl '{"bodies": ["F4.b0"]}'
 expect_result '.result.bodies == ["F4.b0"]' "a hidden body listed is written"
 written listed.stl '.min == [20, 0, 0] and .max == [30, 10, 5]' "listed.stl is that box"
+mkdir -p "$WORK/elsewhere"
+printf 'kept as it was' > "$WORK/elsewhere/package.xml"
+ln -s "$WORK/elsewhere" "$DESIGNS/linked"
+mcp_call model_export "$(jq -cn --arg d "$DOC" \
+  '{document: $d, path: "linked.urdf", format: "urdf", overwrite: true}')"
+[ "$(jq -r '.result.isError // false' "$WORK/answer.json")" = true ] ||
+  ui_fail "a linked package folder was not refused: $(head -c 2000 "$WORK/answer.json")"
+expect_result '.error | tostring | contains("not in a folder for designs")' "a URDF package in a linked folder is refused"
+[ "$(ls -A "$WORK/elsewhere")" = package.xml ] || ui_fail "the refused package wrote into the linked folder"
+[ "$(cat "$WORK/elsewhere/package.xml")" = "kept as it was" ] || ui_fail "the refused package replaced package.xml"
+echo "ok   the linked folder is as it was"
+export_file fresh.urdf urdf
+expect_result '.exported == true and .result.package == "fresh"' "a URDF package in new folders is written"
+[ -f "$DESIGNS/fresh/urdf/fresh.urdf" ] || ui_fail "fresh/urdf/fresh.urdf was not written"
+
+echo "--- 1b. A Display State's bodies, without applying it"
+model_cmd '[{"cmd": "add_display_state", "name": "One"},
+  {"cmd": "set_body_visible", "uid": "F4.b0", "visible": true}]'
+mcp_tool model_query "$(jq -cn --arg d "$DOC" '{document: $d, query: {query: "document"}}')"
+UNDO=$(jq -c '.result | [.undo_depth, .undo]' "$WORK/result.json")
+for format in stl 3mf; do
+  export_file "state.$format" "$format" '{"display_state": "One"}'
+  expect_result '.exported == true and .result.bodies == ["F2.b0"]' "$format by the Display State writes F2.b0 alone"
+done
+written state.stl '.min == [0, 0, 0] and .max == [10, 10, 5]' "state.stl is the box at x 0 to 10 alone"
+written state.3mf '.meshes == 1' "state.3mf holds one box"
+mcp_tool model_query "$(jq -cn --arg d "$DOC" '{document: $d, query: {query: "document"}}')"
+[ "$(jq -c '.result | [.undo_depth, .undo]' "$WORK/result.json")" = "$UNDO" ] ||
+  ui_fail "the export changed the undo history from $UNDO: $(head -c 2000 "$WORK/result.json")"
+echo "ok   no undo step was made"
+mcp_tool model_query "$(jq -cn --arg d "$DOC" '{document: $d, query: {query: "bodies"}}')"
+expect_result '[.result[] | {(.uid): (.visible != false)}] | add == {"F2.b0": true, "F4.b0": true}' \
+  "both boxes are still shown"
+model_cmd '{"cmd": "set_body_visible", "uid": "F4.b0", "visible": false}'
 
 echo "--- 2. Print Regions hides its source: the painted mesh alone"
 model_cmd '{"cmd": "add_feature", "def": {"type": "print_regions", "body": "F2.b0",
@@ -240,6 +284,26 @@ done
 [ -e "$DESIGNS/none.stl" ] && ui_fail "a refused export made none.stl"
 [ -e "$DESIGNS/none.3mf" ] && ui_fail "a refused export made none.3mf"
 echo "ok   no file was made or replaced"
+
+echo "--- 4. A URDF package's folder: replaced only with overwrite"
+model_cmd '{"cmd": "set_body_visible", "uid": "F2.b0", "visible": true}'
+# urdf_arguments overwrite: robot.urdf's export as the package arm.
+urdf_arguments() {
+  jq -cn --arg d "$DOC" --argjson o "$1" \
+    '{document: $d, path: "robot.urdf", format: "urdf", package: "arm", effort: 50, velocity: 2, overwrite: $o}'
+}
+mcp_tool model_export "$(urdf_arguments false)"
+expect_result '.exported == true and .result.package == "arm"' "the package arm is written"
+[ -e "$DESIGNS/arm/urdf/robot.urdf" ] || ui_fail "arm/urdf/robot.urdf was not written"
+printf 'kept as it was' > "$DESIGNS/arm/package.xml"
+mcp_call model_export "$(urdf_arguments false)"
+[ "$(jq -r '.result.isError // false' "$WORK/answer.json")" = true ] ||
+  ui_fail "an existing package folder was not refused: $(head -c 2000 "$WORK/answer.json")"
+expect_result '.error | tostring | contains("package folder arm exists")' "an existing package folder is refused"
+[ "$(cat "$DESIGNS/arm/package.xml")" = "kept as it was" ] || ui_fail "the refused export replaced arm/package.xml"
+mcp_tool model_export "$(urdf_arguments true)"
+grep -q '<name>arm</name>' "$DESIGNS/arm/package.xml" || ui_fail "overwrite did not replace arm/package.xml"
+echo "ok   with overwrite the package is replaced"
 bridge_close
 ui_stop_app
 echo "PASS"

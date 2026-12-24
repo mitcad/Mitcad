@@ -9,7 +9,7 @@
 # in an L: the bracket by default on the first slot with its wall towards
 # the side's middle, Flip and the F key over the view put the wall on the
 # other edge and back, Tab steps Slot to slot 2, Each Slot connects one on
-# each slot.
+# each slot, the Flip command turns the bracket and puts it back.
 #
 # Usage: powershell -ExecutionPolicy Bypass -File tools\ui-windows-build-connector-side-test.ps1 -App build\dev\mitcad.exe -Cli build\dev\tools\cli\mitcad-cli.exe [-Out dir] [-QtBin dir]
 param(
@@ -78,6 +78,6 @@ Ui-ExpectLog "Connector: F reverses Flip (by the key's position)" "a Russian lay
 Ui-ExpectLog 'Connector: Tab steps Slot' 'Tab steps Slot'
 Ui-ExpectLog ', flipped, slot 2' 'connected on slot 2, flipped'
 Ui-ExpectLog ', flipped, each slot (2)' 'one connected on each slot'
-Ui-ExpectLog 'TestDriver: done' 'Flip and Slot through the Connector panel'
+Ui-ExpectLog 'TestDriver: done' 'Flip and Slot through the Connector panel, the Flip command turns the bracket and puts it back'
 Ui-StopApp
 Write-Host 'PASS: connector side and slot'

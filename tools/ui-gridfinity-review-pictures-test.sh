@@ -21,6 +21,13 @@
 # width differ. A look review takes the pictures from there (look-reviews/
 # in the test files) and judges them against docs/ui-conventions.md.
 #
+# In the bundle checks (mitcad#5989, tests over 100 s): the narrow window
+# of the Floating layout (of the Docked one in its -docked run), light and
+# dark, without the loading tiles, about a quarter of the look's starts.
+# Every variant and the tiles are tools/ui-gridfinity-review-pictures-all-
+# test.sh's (REVIEW_ALL=1), in the twice-daily checks; the look's own
+# variants list REVIEW_VARIANTS says which it takes.
+#
 # Runs headless on Xvfb (see ui-test-lib.sh, through the look script).
 # Usage: tools/ui-gridfinity-review-pictures-test.sh
 set -uo pipefail
@@ -31,6 +38,21 @@ if [ -n "${MITCAD_UI_LOG_DIR:-}" ]; then
 else
   pictures=$root/build/ui-gridfinity-review-pictures
 fi
+# The variants this run takes: every one in the -all run (in a folder of
+# its own, beside this one's in the same check), else the narrow window's
+# light and dark of one layout.
+if [ "${REVIEW_ALL:-0}" = 1 ]; then
+  pictures=$pictures-all
+  export REVIEW_VARIANTS=""
+else
+  case ${UI_PASS_SUFFIX-} in
+  *docked*) bundle_layout=docked ;;
+  *) bundle_layout=floating ;;
+  esac
+  export REVIEW_VARIANTS="$bundle_layout-narrow-light $bundle_layout-narrow-dark"
+fi
+# taken VARIANT: whether this run takes the variant.
+taken() { [ -z "$REVIEW_VARIANTS" ] || [[ " $REVIEW_VARIANTS " == *" $1 "* ]]; }
 mkdir -p "$pictures/logs"
 started=$pictures/started.stamp
 touch "$started"
@@ -52,6 +74,7 @@ for layout in floating docked; do
   for width in narrow wide; do
     for theme in light dark; do
       variant=$layout-$width-$theme
+      taken "$variant" || continue
       picture=$pictures/placing-card-$variant.png
       [ -s "$picture" ] || fail "no picture placing-card-$variant.png"
       [ "$picture" -nt "$started" ] || fail "placing-card-$variant.png is an earlier run's, not this one's"
@@ -59,6 +82,7 @@ for layout in floating docked; do
         fail "$variant: Place On did not take the picks with the accent fill and Selecting… (library-$variant.log)"
       echo "ok   $picture: Place On takes the picks"
     done
+    taken "$layout-$width-light" && taken "$layout-$width-dark" || continue
     cmp -s "$pictures/placing-card-$layout-$width-light.png" "$pictures/placing-card-$layout-$width-dark.png" &&
       fail "placing-card-$layout-$width-dark.png is the light picture"
   done

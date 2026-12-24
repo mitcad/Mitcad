@@ -4,13 +4,15 @@
 //! too), placeholders, dictionary variables, layouts with their plot
 //! settings, groups, multiline styles, image definitions, scales and
 //! extended records; table styles ([`super::table`]), fields and the
-//! field list from R2004 ([`super::field`]); multileader styles and from
-//! R2007 on a multileader's context data ([`super::mleader`]); image
+//! field list from R2004 ([`super::field`]); from R2007 on multileader
+//! styles and a multileader's context data ([`super::mleader`]); image
 //! definition reactors and the annotative context data of other kinds
-//! ([`super::context`]); an object kept as stored written back as it was,
-//! in another version as a proxy ([`super::proxy`]). The other objects
-//! without a layout here are left out, and so is a multileader's context
-//! data in R2000 and R2004, which have no multileaders.
+//! ([`super::context`]); a block's draw order, the raster variables and
+//! named page setups (mitcad#6406); an object kept as stored written back as it was,
+//! from R2007 or R2010 into R2013 as a proxy ([`super::proxy`]). The other
+//! objects without a layout here are left out, and so are the kinds the
+//! version has no place for or whose layout in it is not checked
+//! ([`super::refused`]).
 
 use crate::Version;
 use crate::fixture::ObjectWriter;
@@ -24,7 +26,12 @@ pub(super) fn write(cx: &mut Cx, rec: &Rec) {
         0 => cx.handle(),
         h => h,
     };
-    if rec.stored.is_some() {
+    if let Some(stored) = &rec.stored {
+        // The viewport entity headers' control, as groups made before
+        // mitcad#6406 keep it: the tables' writer has made the file's.
+        if stored.type_code == crate::objects::VP_ENT_HDR_CONTROL {
+            return;
+        }
         cx.stored(rec, handle);
         return;
     }
@@ -37,7 +44,7 @@ pub(super) fn write(cx: &mut Cx, rec: &Rec) {
         cx.leave(kind, super::table::BEFORE_R2004);
         return;
     }
-    if super::refused(kind) && !cx.refused_too {
+    if super::refused(kind, cx.v) && !cx.refused_too {
         cx.leave(kind, super::REFUSED);
         return;
     }
@@ -60,6 +67,9 @@ pub(super) fn write(cx: &mut Cx, rec: &Rec) {
             | "MLEADERSTYLE"
             | "ACDB_MLEADEROBJECTCONTEXTDATA_CLASS"
             | "IMAGEDEF_REACTOR"
+            | "SORTENTSTABLE"
+            | "RASTERVARIABLES"
+            | "PLOTSETTINGS"
     );
     let known = known || super::context::writes(kind);
     let Some(code) = cx.type_code(kind).filter(|_| known) else {
@@ -164,6 +174,22 @@ pub(super) fn write(cx: &mut Cx, rec: &Rec) {
             let g = sub(all, "AcDbRasterImageDefReactor");
             w.data.bl(g.id(90, 2) as i32);
         }
+        // mitcad#6406.
+        "SORTENTSTABLE" => {
+            if let Err(why) = sort_table(cx, &mut w, all) {
+                cx.leave(kind, why);
+                return;
+            }
+        }
+        "RASTERVARIABLES" => {
+            let g = sub(all, "AcDbRasterVariables");
+            w.data
+                .bl(g.id(90, 0) as i32)
+                .bs(g.id(70, 1) as i16)
+                .bs(g.id(71, 1) as i16)
+                .bs(g.id(72, 0) as i16);
+        }
+        "PLOTSETTINGS" => page_setup(cx, &mut w, sub(all, "AcDbPlotSettings")),
         k if super::context::writes(k) => {
             if let Err(why) = super::context::write(cx, &mut w, rec) {
                 cx.leave(kind, &why);
@@ -289,11 +315,74 @@ fn dictionary(w: &mut ObjectWriter, all: Gs, with_default: bool) {
     }
 }
 
-fn layout(cx: &mut Cx, w: &mut ObjectWriter, all: Gs) {
+/// A block's draw order (mitcad#6406), as [`crate::to_dxf`] reads it: its
+/// entities written, each with its sort handle; an entity erased or left
+/// out has no place in it. The entities are written before the objects,
+/// and this after the other objects ([`Cx::write_all`]).
+fn sort_table(cx: &Cx, w: &mut ObjectWriter, all: Gs) -> Result<(), &'static str> {
+    let g = sub(all, "AcDbSortentsTable");
+    let block = g.h(330);
+    if !cx.block_of.contains_key(&block) {
+        return Err("the draw order of a block the drawing does not have");
+    }
+    let mut entries: Vec<(u64, u64)> = Vec::new();
+    let mut entity = None;
+    for (code, value) in g.0 {
+        match code {
+            331 => entity = Some(hex_handle(value)),
+            5 => {
+                if let Some(e) = entity.take().filter(|e| cx.out.contains_key(e)) {
+                    entries.push((e, hex_handle(value)));
+                }
+            }
+            _ => {}
+        }
+    }
+    w.data.bl(entries.len() as i32);
+    for (_, sort) in &entries {
+        w.data.handle(0, *sort);
+    }
+    w.h(4, block);
+    for (e, _) in &entries {
+        w.h(4, *e);
+    }
+    Ok(())
+}
+
+/// A named page setup (mitcad#6406): its plot settings, then the view it
+/// plots and its shade plot's visual style, when the file has it.
+fn page_setup(cx: &Cx, w: &mut ObjectWriter, p: Gs) {
+    plot_settings(w, p);
+    plot_view(cx, w, p);
+    if w.v >= Version::R2007 {
+        let style = p.h(333);
+        w.h(
+            4,
+            if cx.out.contains_key(&style) {
+                style
+            } else {
+                0
+            },
+        );
+    }
+}
+
+/// The view plot settings name: from R2004 on its handle by its name
+/// (before, the name is in the data).
+fn plot_view(cx: &Cx, w: &mut ObjectWriter, p: Gs) {
+    if w.v >= Version::R2004 {
+        let view = match p.s(6).map_or("", str::trim) {
+            "" => 0,
+            name => cx.name("VIEW", name),
+        };
+        w.h(5, view);
+    }
+}
+
+/// The data of plot settings: a layout's, or a named page setup's.
+fn plot_settings(w: &mut ObjectWriter, p: Gs) {
     use Version::*;
     let v = w.v;
-    let p = sub(all, "AcDbPlotSettings");
-    let l = sub(all, "AcDbLayout");
     tv(w, &p.text(1));
     tv(w, &p.text(2));
     w.data.bs(p.id(70, 688) as i16);
@@ -328,6 +417,14 @@ fn layout(cx: &mut Cx, w: &mut ObjectWriter, all: Gs) {
             .bs(p.id(77, 2) as i16)
             .bs(p.id(78, 300) as i16);
     }
+}
+
+fn layout(cx: &mut Cx, w: &mut ObjectWriter, all: Gs) {
+    use Version::*;
+    let v = w.v;
+    let p = sub(all, "AcDbPlotSettings");
+    let l = sub(all, "AcDbLayout");
+    plot_settings(w, p);
     tv(w, &l.text(1));
     w.data
         .bs(l.id(71, 0) as i16)
@@ -344,27 +441,35 @@ fn layout(cx: &mut Cx, w: &mut ObjectWriter, all: Gs) {
         .bs(l.id(76, 0) as i16)
         .bd3(l.p3(14))
         .bd3(l.p3(15));
-    if v >= R2004 {
-        // Its viewports are not listed: they are its block's entities.
-        w.data.bl(0);
-    }
-    if v >= R2004 {
-        // The view it plots: the view table's entries are not written.
-        w.h(5, 0);
-    }
-    if v >= R2007 {
-        w.h(5, 0);
-    }
-    w.h(4, l.h(330));
     // The model's layout without its active viewport: the active
     // viewport table entry, as files of the format name it.
+    let block = l.h(330);
     let active = match l.h(331) {
-        0 if l.h(330) != 0 && l.h(330) == cx.model => cx.name("VPORT", "*Active"),
+        0 if block != 0 && block == cx.model => cx.name("VPORT", "*Active"),
         h => h,
     };
+    // From R2004 on its viewports: the entities of its block, the active
+    // one (the paper's own) first; the model's layout has none.
+    let mut viewports: Vec<u64> = Vec::new();
+    if v >= R2004 && block != cx.model {
+        viewports = cx.viewports.get(&block).cloned().unwrap_or_default();
+        viewports.sort_by_key(|h| *h != active);
+        w.data.bl(viewports.len() as i32);
+    } else if v >= R2004 {
+        w.data.bl(0);
+    }
+    plot_view(cx, w, p);
+    if v >= R2007 {
+        // Its visual style: none.
+        w.h(4, 0);
+    }
+    w.h(4, block);
     w.h(4, active);
     w.h(5, l.h(346));
     w.h(5, l.h(345));
+    for h in viewports {
+        w.h(4, h);
+    }
 }
 
 /// The file's bits of a multiline style's flags: DXF's 1, 2, 16, 32, 64,

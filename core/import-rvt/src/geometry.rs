@@ -14,7 +14,7 @@
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
-use mitcad_ifc::geometry::triangulate;
+use mitcad_geom2d::triangulate::triangulate;
 use mitcad_ifc::math;
 use mitcad_rvt::brep::{GRep, P3, Solid, Surface, Uv};
 use mitcad_rvt::elements::{FOOT_MM, Model};

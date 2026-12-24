@@ -12,12 +12,15 @@
 // made on one lies where the plane was drawn and clicked. The root's own
 // origin stays drawn, pale and not pickable, while another component is
 // active. Every component's occurrence row in the Browser has an Origin
-// folder whose rows pick that component's origin at that occurrence.
+// folder whose rows pick that component's origin at that occurrence, and
+// whose eye (mitcad#6001) draws that origin there, pale and not picked in
+// the view, while the component is not the active one.
 //
 // Plain Qt Core on the document's structure (DocumentSnapshot), read by
 // the unit test component_origin.
 
 #include <QString>
+#include <QStringList>
 
 #include "../framework/Selection.hpp"
 #include "DocumentSnapshot.hpp"
@@ -53,6 +56,19 @@ bool rootOriginAside(const DocumentSnapshot& snapshot);
 // Whether the view draws a component's origin at an occurrence: the
 // active component's, at originOccurrence.
 bool drawnFor(const DocumentSnapshot& snapshot, const QString& component, const QString& occurrence);
+// Whether the view draws a component's origin at an occurrence by the
+// eye of that occurrence's Origin folder (mitcad#6001): the eye on
+// (DocumentSnapshot::occurrenceOrigins), the component not the active one
+// (whose origin is drawn as drawnFor says, whatever its eye), View › Show
+// › Origins (also in the occurrences on its path), the root's Origin
+// folder's light bulb, the component's own origins shown
+// (Folder::Origins), the occurrence and those above it shown, and inside
+// the isolation. Drawn pale where the occurrence places it, not picked in
+// the view; its Origin folder's rows in the Browser pick as before.
+bool drawnByEye(const DocumentSnapshot& snapshot, const QString& component, const QString& occurrence);
+// The occurrences whose component's origin the view draws by their eyes
+// (drawnByEye), depth first in the Browser's order.
+QStringList eyeDrawnOccurrences(const DocumentSnapshot& snapshot);
 
 // The component whose origin an origin item is: the active one for an
 // item without an occurrence (the model's own meaning of "xy" and the
@@ -75,5 +91,24 @@ QString foreignOriginRefusal(const DocumentSnapshot& snapshot, const SelectionIt
 // The name of the occurrence a path names ("A:1"), the root's component
 // name for an empty path or one that leads nowhere.
 QString occurrenceName(const DocumentSnapshot& snapshot, const QString& path);
+
+// The joint family's origins (mitcad#6000, InputDef::takesOtherOrigins):
+// Joint's Origin A and B and Direction A and B, As-Built Joint's Motion
+// Origin and its Direction, Constraint's and each Constraint Set row's
+// Geometry 1 and 2 relate occurrences, and each side is written as its
+// occurrence's path with the origin datum as its geometry, resolved where
+// that occurrence places it. Such an input takes another component's
+// origin from its Origin folder, and the root's own (an item without an
+// occurrence) also while another component is active.
+
+// Why an input does not take an origin item: foreignOriginRefusal for an
+// input that does not take another component's origin; for one that does,
+// only an origin whose occurrence path leads nowhere is refused.
+QString originRefusal(const DocumentSnapshot& snapshot, const SelectionItem& item, bool takesOtherOrigins);
+
+// Whether the root's Origin folder rows are selectable: always, unless the
+// root's origin is set aside (rootOriginAside) and the active input takes
+// no other component's origin.
+bool rootOriginSelectable(const DocumentSnapshot& snapshot, bool takesOtherOrigins);
 
 } // namespace mitcad::component_origin

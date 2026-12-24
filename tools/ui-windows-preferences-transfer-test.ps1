@@ -3,7 +3,7 @@
 # Preferences > Export Settings and Import Settings (mitcad#1889, GitHub
 # mitcad/Mitcad#357) in the build VM, as tools/ui-preferences-transfer-test.sh
 # on Linux: the shared steps tools/ui-scripts/preferences-transfer.mitcad-ui
-# on a new design. A preference on Display, a keyboard shortcut and a
+# on a new design. A preference on 3D View, a keyboard shortcut and a
 # navigation bar pin changed; Export Settings with the default groups to a
 # file; Restore Defaults > All Settings and the shortcut and pins back to
 # their defaults; Import Settings of the file brings all three back, shown,
@@ -31,7 +31,7 @@ $exitCode = $script:UiProcess.ExitCode
 if ($null -ne $exitCode -and "$exitCode" -ne '' -and $exitCode -ne 0) {
   Ui-Fail "preferences transfer driver failed (exit code $exitCode)"
 }
-Ui-ExpectLog 'Preferences: small circles full' 'a preference changed on Display'
+Ui-ExpectLog 'Preferences: small circles full' 'a preference changed on 3D View'
 Ui-ExpectLog 'Preferences: settings exported to ' 'Export Settings wrote the file'
 Ui-ExpectLog 'Preferences: restore defaults, all settings: ' 'every page back to its defaults'
 Ui-ExpectLog 'Preferences import settings asked: ' 'Import Settings asks first, saying what the file holds'

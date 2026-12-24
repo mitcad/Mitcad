@@ -39,9 +39,12 @@
 // language <code|all>", "Tutorials: source added: <url> (trusted)",
 // "Tutorials: source not added: <url>" (the warning cancelled), "Tutorials:
 // chosen <id> (start|continue|start again|start over)", "Tutorials: none
-// listed (<why>)"; places "Start page tutorial <id> at x,y" and "Start page
-// tutorials back at x,y" (debug). The Start button of a card is
-// tutorialStart_<id>.
+// listed (<why>)", "Tutorials: note: <line>" (each line of the note about
+// the last fetch and the courses), "Tutorials: no tutorials in <url>";
+// places "Start page tutorial <id> at x,y" and "Start page tutorials back
+// at x,y" (debug). The Start button of a card is
+// tutorialStart_<id>; a lesson whose id a card above has is named by its
+// course too, <course id>/<id> (mitcad#2680).
 
 #include <functional>
 
@@ -95,14 +98,16 @@ private:
   // The fetched sources' tutorials into cards, the progress of each read
   // again.
   void refresh();
-  // Fetches `urls` (all the sources for Update) with the libraries' fetch.
+  // Fetches `urls` (all the sources for Update) with the libraries' fetch;
+  // the note under the cards then names the sources that could not be
+  // fetched, each with the reason, and those without tutorials. One the
+  // user canceled is not named (mitcad#6358).
   void fetch(const QStringList& urls);
   // Update: the sources fetched and the courses from MitCad Cloud brought
   // up to date.
   void updateAll();
   // The lessons of the courses from MitCad Cloud installed in the tutorial
-  // store, appended to m_listed (a lesson whose id is listed already left
-  // out).
+  // store, appended to m_listed.
   void listCloudLessons();
   void addSource();
   void chooseLanguage(const QString& language);
@@ -123,6 +128,7 @@ private:
   QLabel* m_note = nullptr;
   QList<QPointer<QWidget>> m_cardWidgets;
   QList<ListedTutorial> m_listed;
+  QString m_fetchNote;      // what the last fetch could not bring; "" nothing
   QString m_cloudNote;      // the last Update's note about the courses from MitCad Cloud
   QString m_chosenLanguage; // "" all
   bool m_languageChosen = false;

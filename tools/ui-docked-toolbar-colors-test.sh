@@ -23,7 +23,6 @@ here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 trap 'ui_cleanup' EXIT
 export QT_QPA_PLATFORMTHEME=gtk3
 unset GTK_THEME MITCAD_TEST_COLOR_SCHEME
-export MITCAD_TEST_STEP_MS=100
 export MITCAD_TEST_INPUT=$here/ui-scripts/docked-toolbar-colors.mitcad-ui
 ui_start_display
 ui_start_app --ui=qt --no-mcp

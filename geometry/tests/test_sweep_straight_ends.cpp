@@ -18,8 +18,10 @@
 // circle). Unchanged: a blend of degree 3 (Tangent ends, bent at its ends)
 // and a blend in one plane keep their frames and build as before.
 
+#include <cmath>
 #include <cstddef>
 #include <cstdio>
+#include <cstdlib>
 #include <exception>
 #include <limits>
 #include <optional>
@@ -28,13 +30,17 @@
 #include <vector>
 
 #include <BRepAdaptor_Surface.hxx>
+#include <BRepAlgoAPI_Cut.hxx>
 #include <BRepCheck_Analyzer.hxx>
 #include <BRepGProp.hxx>
+#include <BRepPrimAPI_MakeCylinder.hxx>
 #include <GProp_GProps.hxx>
 #include <GeomAbs_SurfaceType.hxx>
 #include <TopExp_Explorer.hxx>
 #include <TopoDS.hxx>
 #include <TopoDS_Face.hxx>
+#include <TopoDS_Shape.hxx>
+#include <gp_Ax2.hxx>
 #include <gp_Dir.hxx>
 #include <gp_Pnt.hxx>
 #include <gp_Vec.hxx>
@@ -316,6 +322,275 @@ void test_unchanged() {
   check_untapered("blend of degree 5 in one plane, End Scale 1", planar);
 }
 
+// (mitcad#5958) A path in no plane of a line down the Z axis to the origin,
+// a quarter turn of radius 20 in the XZ plane to (20, 0, -20) running along
+// +X, a Blend Curve of degree 5 from there to the end of a skew line (its
+// ends straight: the frames are carried along the path), and that line.
+Path line_arc_blend() {
+  ModelCurve down;
+  down.kind = ModelCurveKind::Line;
+  down.start = gp_Pnt(0, 0, 40);
+  down.end = gp_Pnt(0, 0, 0);
+  ModelCurve turn;
+  turn.kind = ModelCurveKind::Conic;
+  turn.center = gp_Pnt(20, 0, 0);
+  turn.normal = gp_Dir(0, -1, 0);
+  turn.x_axis = gp_Dir(-1, 0, 0);
+  turn.major = 20.0;
+  turn.minor = 20.0;
+  turn.first = 0.0;
+  turn.last = kPi / 2.0;
+  const Gap gap{gp_Pnt(20, 0, -20), gp_Vec(1, 0, 0), gp_Pnt(70, 40, -50), gp_Vec(gp_Dir(-40, 0, 10))};
+  ModelCurve away;
+  away.kind = ModelCurveKind::Line;
+  away.start = gap.b;
+  away.end = along(gap.b, -gap.b_dir, 30.0);
+  return {{"F3:c1", down}, {"F3:c2", turn}, {"F4:curve1", blend(gap, true)}, {"F3:c3", away}};
+}
+
+// A circle of radius `radius` about the frame's origin.
+Region round_profile(double radius) {
+  Region region = circle_region(0.0, 0.0, radius);
+  region.name = "r1";
+  int name = 10;
+  for (Loop& loop : region.loops) {
+    for (Segment& segment : loop.segments) {
+      segment.name = "c" + std::to_string(name++);
+    }
+  }
+  return region;
+}
+
+// The side faces' surface types by the piece of the path each runs along
+// (where its middle lies nearest the path), the caps (planes at the path's
+// ends) apart.
+struct Sides {
+  int faces = 0;
+  int caps = 0;
+  std::vector<std::vector<GeomAbs_SurfaceType>> by_piece;
+};
+
+Sides sides_of(const Shape& shape, const Path& path) {
+  const mitcad::geometry::detail::Spine spine(mitcad::geometry::detail::path_wire(path));
+  Sides out;
+  out.by_piece.resize(static_cast<std::size_t>(spine.edge_count()));
+  for (TopExp_Explorer f(shape.occt(), TopAbs_FACE); f.More(); f.Next()) {
+    ++out.faces;
+    const BRepAdaptor_Surface surface(TopoDS::Face(f.Current()));
+    const gp_Pnt middle = surface.Value(0.5 * (surface.FirstUParameter() + surface.LastUParameter()),
+                                        0.5 * (surface.FirstVParameter() + surface.LastVParameter()));
+    if (surface.GetType() == GeomAbs_Plane &&
+        std::min(middle.Distance(spine.point(0.0)), middle.Distance(spine.point(spine.length()))) < 1e-6) {
+      ++out.caps;
+      continue;
+    }
+    const double s = spine.nearest(middle);
+    int piece = spine.edge_count() - 1;
+    for (int i = 0; i + 1 < spine.edge_count(); ++i) {
+      if (s <= spine.edge_start(i) + spine.edge_length(i)) {
+        piece = i;
+        break;
+      }
+    }
+    out.by_piece[static_cast<std::size_t>(piece)].push_back(surface.GetType());
+  }
+  return out;
+}
+
+// The sides' types by piece in words, as "cylinder | torus | bspline |
+// cylinder", for the log.
+std::string sides_text(const Sides& sides) {
+  std::string text;
+  for (std::size_t piece = 0; piece < sides.by_piece.size(); ++piece) {
+    if (piece > 0) {
+      text += " | ";
+    }
+    for (std::size_t i = 0; i < sides.by_piece[piece].size(); ++i) {
+      if (i > 0) {
+        text += ", ";
+      }
+      switch (sides.by_piece[piece][i]) {
+      case GeomAbs_Plane:
+        text += "plane";
+        break;
+      case GeomAbs_Cylinder:
+        text += "cylinder";
+        break;
+      case GeomAbs_Cone:
+        text += "cone";
+        break;
+      case GeomAbs_Torus:
+        text += "torus";
+        break;
+      case GeomAbs_BSplineSurface:
+        text += "bspline";
+        break;
+      default:
+        text += "other";
+        break;
+      }
+    }
+  }
+  return text;
+}
+
+// (mitcad#5958) The exact sides' trace ("sweep-trace:" lines on the
+// standard error: each side's surface and distance, and why a side was left
+// as built) on or off.
+void trace_sweep(bool on) {
+#ifdef _WIN32
+  _putenv_s("MITCAD_SWEEP_TRACE", on ? "1" : "");
+#else
+  if (on) {
+    setenv("MITCAD_SWEEP_TRACE", "1", 1);
+  } else {
+    unsetenv("MITCAD_SWEEP_TRACE");
+  }
+#endif
+}
+
+// Whether a piece has `count` sides, each of one of the types `types`.
+bool sides_are(const std::vector<GeomAbs_SurfaceType>& sides, std::size_t count,
+               const std::vector<GeomAbs_SurfaceType>& types) {
+  if (sides.size() != count) {
+    return false;
+  }
+  for (const GeomAbs_SurfaceType type : sides) {
+    bool known = false;
+    for (const GeomAbs_SurfaceType allowed : types) {
+      known = known || type == allowed;
+    }
+    if (!known) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// A cylinder of radius 1 cut across the swept body through the first line
+// (along X at z = 20): a valid solid, smaller by about the cylinder's part
+// inside the body.
+void check_cut_across_line(const char* what, const Shape& swept, double reach) {
+  const TopoDS_Shape tool =
+      BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(-10, 0, 20), gp_Dir(1, 0, 0)), 1.0, 20.0).Shape();
+  BRepAlgoAPI_Cut cut(swept.occt(), tool);
+  CHECK(cut.IsDone());
+  if (!cut.IsDone()) {
+    return;
+  }
+  CHECK(BRepCheck_Analyzer(cut.Shape()).IsValid());
+  GProp_GProps before;
+  BRepGProp::VolumeProperties(swept.occt(), before);
+  GProp_GProps after;
+  BRepGProp::VolumeProperties(cut.Shape(), after);
+  const double taken = before.Mass() - after.Mass();
+  // (At most the cylinder's part across the profile's width.)
+  CHECK(taken > 0.0);
+  CHECK(taken <= kPi * 2.0 * reach + 1e-6);
+  std::printf("%s: the cut takes %.4f mm3\n", what, taken);
+}
+
+// (mitcad#5958) Swept along a line, an arc and a blend in no plane (the
+// frames carried along it), the sides along the lines and the arc lie on
+// their exact surfaces and the blend's are B-splines, one side per piece of
+// the path and profile edge: a circle about the path sweeps a cylinder along
+// each line and a torus along the arc, a square planes along the lines and
+// planes, cylinders or cones along the arc. The bodies are valid and hold
+// the profile's area times the path's length, and a cylinder cut across the
+// first line leaves a valid body.
+void test_exact_sides() {
+  const Path path = line_arc_blend();
+  const mitcad::geometry::detail::Spine spine(mitcad::geometry::detail::path_wire(path));
+  CHECK(spine.edge_count() == 4);
+  CHECK(!spine.plane_normal());
+  CHECK(mitcad::geometry::detail::carried_mode(spine).has_value());
+  const double length = length_of(path);
+  const struct {
+    const char* what;
+    Region region;
+    double area;
+    double reach;
+    std::size_t edges;
+    std::vector<GeomAbs_SurfaceType> straight;
+    std::vector<GeomAbs_SurfaceType> round;
+  } cases[] = {
+      {"circle along a line, an arc and a blend", round_profile(3.0), kPi * 9.0, 3.0, 1, {GeomAbs_Cylinder},
+       {GeomAbs_Torus}},
+      {"square along a line, an arc and a blend", diamond(kSide, 0.0), kSide * kSide, kSide / std::sqrt(2.0), 4,
+       {GeomAbs_Plane},
+       {GeomAbs_Plane, GeomAbs_Cylinder, GeomAbs_Cone}},
+  };
+  // (With the trace on, the log says for each side which surface it was
+  // checked against and why one stayed a B-spline.)
+  trace_sweep(true);
+  for (const auto& c : cases) {
+    // (On the standard error too, so that the trace and the failed checks
+    // below come after the case's name.)
+    std::fprintf(stderr, "exact sides: %s\n", c.what);
+    SweepSpec spec;
+    spec.feature = "F5";
+    spec.frame = frame_at(path, 0.0);
+    spec.regions = {c.region};
+    spec.path = path;
+    spec.extent1 = 1.0;
+    spec.extent2 = 1.0;
+    spec.orientation = SweepOrientation::Perpendicular;
+    ShapePtr swept;
+    try {
+      swept = sweep(spec);
+    } catch (const std::exception& error) {
+      std::fprintf(stderr, "%s: %s\n", c.what, error.what());
+    }
+    CHECK(swept != nullptr);
+    if (!swept) {
+      continue;
+    }
+    CHECK(valid(*swept));
+    CHECK_NEAR_TOL(volume_of(*swept), c.area * length, kVolume);
+    const Sides sides = sides_of(*swept, path);
+    CHECK(sides.faces == static_cast<int>(2 + 4 * c.edges));
+    CHECK(sides.caps == 2);
+    const std::vector<GeomAbs_SurfaceType> splines{GeomAbs_BSplineSurface};
+    CHECK(sides_are(sides.by_piece[0], c.edges, c.straight));
+    CHECK(sides_are(sides.by_piece[1], c.edges, c.round));
+    CHECK(sides_are(sides.by_piece[2], c.edges, splines));
+    CHECK(sides_are(sides.by_piece[3], c.edges, c.straight));
+    std::fprintf(stderr, "exact sides: %s: %s\n", c.what, sides_text(sides).c_str());
+    std::printf("%s: %d faces, volume %.4f of %.4f\n", c.what, sides.faces, volume_of(*swept), c.area * length);
+    check_cut_across_line(c.what, *swept, c.reach);
+  }
+  // Pipe along the same path: a cylinder along each line, a torus along the
+  // arc.
+  std::fprintf(stderr, "exact sides: round pipe along a line, an arc and a blend\n");
+  PipeSpec spec;
+  spec.feature = "F6";
+  spec.path = path;
+  spec.section = PipeSection::Circular;
+  spec.size = kSide;
+  ShapePtr piped;
+  try {
+    piped = pipe(spec);
+  } catch (const std::exception& error) {
+    std::fprintf(stderr, "round pipe along a line, an arc and a blend: %s\n", error.what());
+  }
+  CHECK(piped != nullptr);
+  if (piped) {
+    CHECK(valid(*piped));
+    CHECK_NEAR_TOL(volume_of(*piped), kPi * kSide * kSide / 4.0 * length, kVolume);
+    const Sides sides = sides_of(*piped, path);
+    CHECK(sides.faces == 6);
+    const std::vector<GeomAbs_SurfaceType> cylinders{GeomAbs_Cylinder};
+    const std::vector<GeomAbs_SurfaceType> tori{GeomAbs_Torus};
+    const std::vector<GeomAbs_SurfaceType> splines{GeomAbs_BSplineSurface};
+    CHECK(sides_are(sides.by_piece[0], 1, cylinders));
+    CHECK(sides_are(sides.by_piece[1], 1, tori));
+    CHECK(sides_are(sides.by_piece[2], 1, splines));
+    CHECK(sides_are(sides.by_piece[3], 1, cylinders));
+    std::fprintf(stderr, "exact sides: round pipe: %s\n", sides_text(sides).c_str());
+  }
+  trace_sweep(false);
+}
+
 } // namespace
 } // namespace test
 
@@ -325,6 +600,7 @@ MITCAD_BUNDLED_TEST(sweep_straight_ends) {
   test::guarded("spline starting straight", test::test_spline_starting_straight);
   test::guarded("pipes", test::test_pipes);
   test::guarded("unchanged", test::test_unchanged);
+  test::guarded("exact sides", test::test_exact_sides);
   if (test::failures != 0) {
     std::fprintf(stderr, "%d check(s) failed\n", test::failures);
     return 1;

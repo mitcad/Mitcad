@@ -25,20 +25,8 @@
 //! a word of an expression. When unsure, an item counts as used: a name
 //! that only happens to match keeps an item, which is harmless. The
 //! design's own copy of the default material is always used (it stands
-//! for every body without a material). The set of the default material's
-//! library look (the built-in one's, or the one the design's copy names)
-//! is used while a body shows that look (mitcad#5654,
-//! [`Document::default_look_shown`]): a body made of the default material
-//! (its own, a component's up its path, or none at all) without an
-//! appearance of its own or its component's covering it, nor one on every
-//! face. That is read from the evaluated design with the model's own
-//! resolution of a body's material and look, also with suppressed, failed
-//! or rolled-back features (mitcad#5692); where it is not known (a feature
-//! after the timeline marker that may make bodies, the design not
-//! evaluated, edited in place, a state read from a file alone) the look
-//! counts as shown. So are the
-//! property types the print settings keep for themselves, which are never
-//! listed.
+//! for every body without a material). So are the property types the print
+//! settings keep for themselves, which are never listed.
 //!
 //! A use from inside another item of the kinds (a material's list naming
 //! an appearance, a parameter's formula naming a parameter or a table, a
@@ -47,14 +35,32 @@
 //! until nothing more is freed, so an appearance used only by an unused
 //! material is listed with it ([`UnusedResource::freed_by`]).
 //!
+//! **A material's look** (mitcad#5654, mitcad#6411). A library look's set
+//! that only materials name is used while a body shows the look
+//! ([`Document::looks_shown`]): a body made of such a material (its own, a
+//! component's up its path, or the default material for one with none)
+//! without an appearance of its own or its component's covering it, nor
+//! one on every face. That is read from the evaluated design with the
+//! model's own resolution of a body's material and look, also with
+//! suppressed, failed or rolled-back features (mitcad#5692). So a name of
+//! a material (a body's, a component's, a filament change's) is no use of
+//! its looks, and neither is the entry of a design's own material that
+//! something names: not its look, nor the others it offers. Two such
+//! names do count: the entry of an own material that nothing names (an
+//! unused item, which the file keeps with what it lists), and, while a
+//! body's material follows an expression, a text that can give it another
+//! material (a quoted literal, a table's cell): that material's look.
+//! Where it is not known what the bodies show (a feature after the
+//! timeline marker that may make bodies, the design not evaluated, edited
+//! in place, a state read from a file alone), every material the file
+//! names, and the default one, uses its looks.
+//!
 //! **The save uses the same finder** (mitcad#5156): the sets of library
 //! looks the file leaves out (mitcad#5142,
 //! [`DocState::library_looks_in_use`]) are those [`library_looks_used`]
-//! does not find used: with the looks' sets alone as candidates (and the
-//! design's copy of the default material, whose look follows the rule
-//! above), nothing is removed together with them, so a use from inside an
-//! item that is unused itself still keeps a set, as that item stays in the
-//! file.
+//! does not find used: nothing is removed together with them, so a use
+//! from inside an item that is unused itself still keeps a set, as that
+//! item stays in the file.
 //!
 //! **Sizes.** What an item adds to the file as its file form writes it:
 //! its entry, pretty-printed where the file has it, and the images only it
@@ -76,7 +82,7 @@ use crate::cam::engine::my_post::PREFIX as MY_POST;
 use crate::cam::library::HolderFile;
 use crate::expr::ParamKind;
 use crate::features::FeatureDef;
-use crate::ids::{BodyUid, ComponentUid, OccurrenceUid};
+use crate::ids::{BodyUid, ComponentUid};
 use crate::kernel::Kernel;
 use crate::material;
 use crate::parameters::ParamId;
@@ -210,7 +216,8 @@ impl<K: Kernel> Document<K> {
         let Some(file) = design_file(&self.state) else {
             return Vec::new();
         };
-        let analysis = Analysis::new(&self.state, &file, self.default_look_shown(&self.state));
+        let shown = self.looks_shown(&self.state);
+        let analysis = Analysis::new(&self.state, &file, shown.as_ref());
         let unused = analysis.unused();
         let sizes = analysis.sizes(&self.state, &unused);
         // A library look's set the file does not hold is not listed: the
@@ -254,7 +261,8 @@ impl<K: Kernel> Document<K> {
         }
         let file = design_file(&self.state)
             .ok_or_else(|| invalid("The design cannot be read to find what it uses."))?;
-        let analysis = Analysis::new(&self.state, &file, self.default_look_shown(&self.state));
+        let shown = self.looks_shown(&self.state);
+        let analysis = Analysis::new(&self.state, &file, shown.as_ref());
         let mut chosen: BTreeSet<usize> = BTreeSet::new();
         for item in items {
             let index = analysis.index(item).ok_or_else(|| {
@@ -293,15 +301,17 @@ impl<K: Kernel> Document<K> {
         Ok(RemovedResources { removed, bytes })
     }
 
-    /// Whether a body of the design shows the default material's look
-    /// (mitcad#5654), for `state`, the state a save writes or Optimize
-    /// Design reads: a body, placed anywhere or in a component placed
-    /// nowhere, linked bodies and machined pieces included, made of the
-    /// default material ([`Self::body_material`]) that shows that
-    /// material's look ([`Self::body_look`]: no appearance of its own, of
-    /// a body it was made from or of the component whose default material
-    /// it takes) on at least one face: a body whose every face has an
-    /// appearance of its own shows none of its material's look (mitcad#5692).
+    /// The library looks with an embedded set that a body of the design
+    /// shows (mitcad#5654, mitcad#6411), for `state`, the state a save
+    /// writes or Optimize Design reads: the look of a body, placed
+    /// anywhere or in a component placed nowhere, linked bodies and
+    /// machined pieces included ([`Self::body_look`]: its own appearance,
+    /// that of a body it was made from or of the component whose default
+    /// material it takes, else that of the material it is made of), on at
+    /// least one face: a body whose every face has an appearance of its
+    /// own shows none of its material's look (mitcad#5692). So is the look
+    /// a face keeps of the body it came from (Keep Appearances,
+    /// [`Self::kept_face_looks`]), which can be that body's material's.
     ///
     /// Read from the evaluation of `state`'s timeline, which holds every
     /// body the design shows (mitcad#5692): a suppressed feature makes no
@@ -312,7 +322,8 @@ impl<K: Kernel> Document<K> {
     /// sketch, a construction feature, a fillet, a move without copies)
     /// changes no body's look, any other may.
     ///
-    /// None when it is not known, and then the look counts as shown:
+    /// None when it is not known, and then every material the design names
+    /// counts as shown:
     /// - a feature after the marker, not suppressed, that may make bodies
     ///   ([`may_make_bodies`]): a body the evaluation does not hold could
     ///   show the look once the marker passes it;
@@ -324,18 +335,16 @@ impl<K: Kernel> Document<K> {
     /// - `state` gives the bodies other materials or looks than the
     ///   document, which the document's resolution would not read.
     ///
-    /// Also None when the design holds no set of that look: nothing is
-    /// decided by it then.
-    pub(crate) fn default_look_shown(&self, state: &DocState) -> Option<bool> {
-        let look = state
-            .material(material::DEFAULT_MATERIAL)?
-            .appearance
-            .as_deref()?;
-        if !state
+    /// Also None when the design holds no set: nothing is decided by it
+    /// then.
+    pub(crate) fn looks_shown(&self, state: &DocState) -> Option<BTreeSet<String>> {
+        let embedded: BTreeSet<&str> = state
             .library_looks
             .iter()
-            .any(|l| l.id == look && l.texture.is_some())
-        {
+            .filter(|look| look.texture.is_some())
+            .map(|look| look.id.as_str())
+            .collect();
+        if embedded.is_empty() {
             return None;
         }
         let marker = state.marker.min(state.features.len());
@@ -363,29 +372,45 @@ impl<K: Kernel> Document<K> {
             || state.materials == self.state.materials
                 && state.body_attributes == self.state.body_attributes
                 && state.component_materials == self.state.component_materials
-                && state.component_appearances == self.state.component_appearances;
+                && state.component_appearances == self.state.component_appearances
+                && state.feature_appearances == self.state.feature_appearances;
         if self.in_place.is_some() || !evaluated || !same_looks {
             return None;
         }
-        let shows = |uid: BodyUid, path: Option<&[OccurrenceUid]>| {
+        // Each placement by its path (a component up it may give another
+        // material), then every body by its own component and the root's
+        // (also one of a component placed nowhere).
+        let placed = self.instances();
+        let bodies = placed
+            .iter()
+            .map(|i| (i.body, Some(i.path.as_slice())))
+            .chain(self.result.bodies.keys().map(|uid| (*uid, None)));
+        let mut shown: BTreeSet<String> = BTreeSet::new();
+        let mut read: BTreeSet<BodyUid> = BTreeSet::new();
+        for (uid, path) in bodies {
+            if shown.len() == embedded.len() {
+                break;
+            }
             // A machined piece goes by the body it stands for (mitcad#2131);
             // its cut faces have no appearance of their own.
             let machined = self.result.machined.replaced_by(uid);
             let uid = machined.unwrap_or(uid);
-            let (made_of, _) = self.body_material(uid, path);
-            made_of.id == material::DEFAULT_MATERIAL
-                && self.body_look(uid, path) == Some(look)
+            if read.insert(uid) {
+                for kept in self.kept_face_looks(uid) {
+                    if embedded.contains(kept.appearance.as_str()) {
+                        shown.insert(kept.appearance);
+                    }
+                }
+            }
+            if let Some(look) = self.body_look(uid, path)
+                && embedded.contains(look)
+                && !shown.contains(look)
                 && (machined.is_some() || !self.every_face_painted(uid))
-        };
-        // Each placement by its path (a component up it may give another
-        // material), then every body by its own component and the root's
-        // (also one of a component placed nowhere).
-        Some(
-            self.instances()
-                .iter()
-                .any(|i| shows(i.body, Some(i.path.as_slice())))
-                || self.result.bodies.keys().any(|uid| shows(*uid, None)),
-        )
+            {
+                shown.insert(look.to_owned());
+            }
+        }
+        Some(shown)
     }
 
     /// Whether every face of a body at the marker has an appearance of its
@@ -535,23 +560,38 @@ fn candidates(state: &DocState) -> Vec<Candidate> {
 const LONG_TEXT: usize = 64 * 1024;
 
 /// The top-level fields of the file that name no item: its format, the
-/// images' data, the statistics, the preview, the saved conversation, and
-/// the purge volumes, which go with their materials.
-const NOT_READ: [&str; 7] = [
+/// images' data, the statistics, the trial that saved it, the preview, the
+/// saved conversation, and the purge volumes, which go with their materials.
+const NOT_READ: [&str; 8] = [
     "format",
     "version",
     "images",
     "statistics",
+    "written_by",
     "preview",
     "conversation",
     "purge_volumes",
 ];
 
+/// Whether a field of the file holds a material by its id or name (a
+/// body's, a component's, a filament change's, a plastic rule's, the stock
+/// of a CAM setup), never an appearance (mitcad#6411): `copper`,
+/// `cast_iron` and some woods are the id of a material and of a look.
+fn names_material(field: &str) -> bool {
+    matches!(
+        field,
+        "material" | "materials" | "stock_material" | "tool_material"
+    )
+}
+
 /// The texts of a part of the design file.
 #[derive(Default)]
 struct Texts<'a> {
-    /// Every text value.
+    /// Every text value, but those of `materials`.
     values: HashSet<&'a str>,
+    /// The text values of the fields that hold a material
+    /// ([`names_material`]).
+    materials: HashSet<&'a str>,
     /// Every key of an object (maps keyed by an id).
     keys: HashSet<&'a str>,
     /// The texts holding a quote, whose quoted literals (`'Oak'`, `"Oak"`
@@ -583,12 +623,36 @@ impl<'a> Texts<'a> {
                     }
                     self.keys.insert(key);
                     if keys_are_names {
+                        // A key can be a parameter's name, also `material`.
                         self.add_tokens(key);
+                        self.collect(item, true);
+                    } else {
+                        self.collect_field(key, item);
                     }
-                    self.collect(item, keys_are_names);
                 }
             }
             Value::Null | Value::Bool(_) | Value::Number(_) => {}
+        }
+    }
+
+    /// The value of the field `key`: a material's id or name (alone, in a
+    /// list, or by face in `face_materials`) is told apart from the other
+    /// texts.
+    fn collect_field(&mut self, key: &str, value: &'a Value) {
+        match value {
+            Value::String(text) if names_material(key) => self.add_material(text),
+            Value::Array(items) if names_material(key) => {
+                for item in items {
+                    self.collect_field(key, item);
+                }
+            }
+            Value::Object(faces) if key == "face_materials" => {
+                for (face, material) in faces {
+                    self.keys.insert(face);
+                    self.collect_field("material", material);
+                }
+            }
+            _ => self.collect(value, false),
         }
     }
 
@@ -605,7 +669,7 @@ impl<'a> Texts<'a> {
                         continue;
                     }
                     self.keys.insert(key);
-                    self.collect(item, false);
+                    self.collect_field(key, item);
                 }
             }
             other => self.collect(other, false),
@@ -617,10 +681,29 @@ impl<'a> Texts<'a> {
             return;
         }
         self.values.insert(text);
+        self.add_parts(text);
+    }
+
+    /// The text of a field that holds a material.
+    fn add_material(&mut self, text: &'a str) {
+        if text.len() > LONG_TEXT {
+            return;
+        }
+        self.materials.insert(text);
+        self.add_parts(text);
+    }
+
+    /// The quoted literals and the words of a text.
+    fn add_parts(&mut self, text: &'a str) {
         if text.contains(['\'', '"']) {
             self.quoting.push(text);
         }
         self.add_tokens(text);
+    }
+
+    /// Every text value, the materials' too.
+    fn all_values(&self) -> impl Iterator<Item = &'a str> + '_ {
+        self.values.iter().chain(&self.materials).copied()
     }
 
     fn add_tokens(&mut self, text: &'a str) {
@@ -636,6 +719,13 @@ impl<'a> Texts<'a> {
 
     /// Whether a text is `name` or quotes it.
     fn literal(&self, name: &str) -> bool {
+        self.literal_besides_materials(name) || (!name.is_empty() && self.materials.contains(name))
+    }
+
+    /// [`Texts::literal`] without the fields that hold a material: a text
+    /// that can name an appearance, or from which an expression can take a
+    /// name.
+    fn literal_besides_materials(&self, name: &str) -> bool {
         !name.is_empty()
             && (self.values.contains(name)
                 || self.keys.contains(name)
@@ -644,7 +734,10 @@ impl<'a> Texts<'a> {
 
     /// Whether a text or a key is `name`.
     fn exact(&self, name: &str) -> bool {
-        !name.is_empty() && (self.values.contains(name) || self.keys.contains(name))
+        !name.is_empty()
+            && (self.values.contains(name)
+                || self.materials.contains(name)
+                || self.keys.contains(name))
     }
 }
 
@@ -680,6 +773,20 @@ struct Uses {
     by: BTreeSet<usize>,
 }
 
+impl Uses {
+    /// Notes a use of the item `item` in the part of the file of `owner`:
+    /// none in its own entry.
+    fn note(&mut self, owner: Option<usize>, item: usize) {
+        match owner {
+            None => self.other = true,
+            Some(owner) if owner != item => {
+                self.by.insert(owner);
+            }
+            Some(_) => {}
+        }
+    }
+}
+
 /// The design's items, their uses and their entries in the file.
 struct Analysis<'a> {
     candidates: Vec<Candidate>,
@@ -694,25 +801,28 @@ struct Analysis<'a> {
     /// Whether the texts' words are collected: for the tables' and user
     /// parameters' uses.
     words: bool,
-    /// Whether a body shows the default material's look (mitcad#5654,
-    /// [`Document::default_look_shown`]); None: not known, counted as
-    /// shown.
-    default_look_shown: Option<bool>,
+    /// The library looks with a set that the bodies show
+    /// ([`Document::looks_shown`]); None: not known, the materials' looks
+    /// count as shown.
+    looks_shown: Option<&'a BTreeSet<String>>,
 }
 
 impl<'a> Analysis<'a> {
-    fn new(state: &DocState, file: &'a Value, default_look_shown: Option<bool>) -> Self {
-        Self::of(state, file, candidates(state), default_look_shown)
+    /// The uses of every item of the design.
+    fn new(state: &DocState, file: &'a Value, looks_shown: Option<&'a BTreeSet<String>>) -> Self {
+        Self::of(state, file, looks_shown, &ResourceKind::ALL)
     }
 
-    /// The analysis of `candidates` alone: the file's entries of other
-    /// items are a part of the rest of the design.
+    /// The uses of the items of `kinds` alone; those of the others are not
+    /// looked for (left empty), but their entries are told apart from the
+    /// rest of the file.
     fn of(
         state: &DocState,
         file: &'a Value,
-        candidates: Vec<Candidate>,
-        default_look_shown: Option<bool>,
+        looks_shown: Option<&'a BTreeSet<String>>,
+        kinds: &[ResourceKind],
     ) -> Self {
+        let candidates = candidates(state);
         let mut by_id: HashMap<ResourceKind, HashMap<String, usize>> = HashMap::new();
         for (i, c) in candidates.iter().enumerate() {
             by_id
@@ -723,9 +833,10 @@ impl<'a> Analysis<'a> {
         }
         // Only the tables' and user parameters' uses need the words (the
         // save's analysis of the library looks does not, mitcad#5156).
-        let words = candidates
-            .iter()
-            .any(|c| matches!(c.kind, ResourceKind::Table | ResourceKind::Parameter));
+        let words = candidates.iter().any(|c| {
+            matches!(c.kind, ResourceKind::Table | ResourceKind::Parameter)
+                && kinds.contains(&c.kind)
+        });
         let mut analysis = Analysis {
             entries: vec![None; candidates.len()],
             by_id,
@@ -734,11 +845,17 @@ impl<'a> Analysis<'a> {
             uses: Vec::new(),
             file,
             words,
-            default_look_shown,
+            looks_shown,
         };
         analysis.read_regions();
         analysis.uses = (0..analysis.candidates.len())
-            .map(|i| analysis.find_uses(state, i))
+            .map(|i| {
+                if kinds.contains(&analysis.candidates[i].kind) {
+                    analysis.find_uses(state, i)
+                } else {
+                    Uses::default()
+                }
+            })
             .collect();
         analysis
     }
@@ -877,15 +994,14 @@ impl<'a> Analysis<'a> {
                 let key = HolderFile::key(&c.name);
                 region.section == "cam"
                     && texts
-                        .values
-                        .iter()
+                        .all_values()
                         .any(|text| text.len() < 512 && HolderFile::key(text) == key)
             }
             // The properties of a type are counted by the store
             // (`uses_of`); their keys and values are no use of it.
             ResourceKind::PropertyType => {
                 region.section != "properties"
-                    && texts.values.iter().any(|text| same_name(text, &c.name))
+                    && texts.all_values().any(|text| same_name(text, &c.name))
             }
             ResourceKind::Table | ResourceKind::Parameter => texts.tokens.contains(c.id.as_str()),
             // Blocks are named by number: their instances are counted.
@@ -897,75 +1013,19 @@ impl<'a> Analysis<'a> {
     /// the model's own checks of its kind.
     fn find_uses(&self, state: &DocState, i: usize) -> Uses {
         let c = &self.candidates[i];
+        if c.kind == ResourceKind::LibraryTexture {
+            return match self.looks_shown {
+                Some(shown) => self.look_uses(state, i, shown),
+                None => self.look_uses_by_name(state, i),
+            };
+        }
         let mut uses = Uses::default();
-        let note = |owner: Option<usize>, uses: &mut Uses| match owner {
-            None => uses.other = true,
-            Some(j) if j != i => {
-                uses.by.insert(j);
-            }
-            Some(_) => {}
-        };
-        // The look of the design's own copy of the default material is
-        // used while a body shows it (mitcad#5654), not by the copy's entry
-        // naming it: the copy itself is always used.
-        let default_copy = state
-            .materials
-            .iter()
-            .find(|m| m.id == material::DEFAULT_MATERIAL)
-            .filter(|copy| {
-                c.kind == ResourceKind::LibraryTexture
-                    && copy.appearance.as_deref() == Some(c.id.as_str())
-            })
-            .and_then(|copy| {
-                self.index(&ResourceRef {
-                    kind: ResourceKind::Material,
-                    id: copy.id.clone(),
-                })
-            });
         for region in &self.regions {
-            if region.owner != Some(i)
-                && (default_copy.is_none() || region.owner != default_copy)
-                && Self::names(c, region)
-            {
-                note(region.owner, &mut uses);
+            if region.owner != Some(i) && Self::names(c, region) {
+                uses.note(region.owner, i);
             }
         }
-        // A body shows the default material's look, or that is not known.
-        let shown = self.default_look_shown != Some(false);
         match c.kind {
-            ResourceKind::LibraryTexture => {
-                if default_copy.is_some() && shown {
-                    uses.other = true;
-                }
-                // A built-in material the design names (and does not
-                // replace with its own) uses its appearances, which the
-                // file does not list.
-                for built_in in material::built_in() {
-                    let lists = built_in.appearance.as_deref() == Some(c.id.as_str())
-                        || built_in.appearances.contains(&c.id);
-                    if !lists || state.materials.iter().any(|m| m.id == built_in.id) {
-                        continue;
-                    }
-                    // The default material: its look while a body without
-                    // a material of its own or its component's shows it
-                    // (mitcad#5654); a body or component that names it
-                    // uses its looks below, as any built-in material's.
-                    if built_in.id == material::DEFAULT_MATERIAL
-                        && built_in.appearance.as_deref() == Some(c.id.as_str())
-                        && shown
-                    {
-                        uses.other = true;
-                    }
-                    for region in &self.regions {
-                        if region.owner != Some(i)
-                            && (region.texts.literal(&built_in.id)
-                                || region.texts.literal(&built_in.name))
-                        {
-                            note(region.owner, &mut uses);
-                        }
-                    }
-                }
-            }
             ResourceKind::SketchBlock => {
                 let Ok(id) = c.id.parse::<u32>() else {
                     uses.other = true;
@@ -984,7 +1044,7 @@ impl<'a> Analysis<'a> {
                             kind: ResourceKind::SketchBlock,
                             id: block.id.to_string(),
                         });
-                        note(owner, &mut uses);
+                        uses.note(owner, i);
                     }
                 }
             }
@@ -1011,12 +1071,12 @@ impl<'a> Analysis<'a> {
                     uses.other = true;
                 }
                 for dependent in state.parameters.table().dependents(id) {
-                    note(self.user_parameter(state, dependent), &mut uses);
+                    uses.note(self.user_parameter(state, dependent), i);
                 }
             }
             ResourceKind::Table => {
                 for reader in state.parameters.table_users(&c.id) {
-                    note(self.user_parameter(state, reader), &mut uses);
+                    uses.note(self.user_parameter(state, reader), i);
                 }
                 if state.table_patterns(&c.id).next().is_some()
                     || !state.configurations.table_users(&c.id).is_empty()
@@ -1025,6 +1085,103 @@ impl<'a> Analysis<'a> {
                 }
             }
             _ => {}
+        }
+        uses
+    }
+
+    /// The uses of a library look's set (candidate `i`) while it is known
+    /// which looks the bodies show (mitcad#6411, `shown`): a body that
+    /// shows it, and every text that names the look itself. A material is
+    /// no use of its looks by being named (see the module).
+    fn look_uses(&self, state: &DocState, i: usize, shown: &BTreeSet<String>) -> Uses {
+        let look = &self.candidates[i];
+        let mut uses = Uses {
+            other: shown.contains(&look.id),
+            by: BTreeSet::new(),
+        };
+        for region in &self.regions {
+            let texts = &region.texts;
+            if region.owner != Some(i)
+                && (texts.literal_besides_materials(&look.id)
+                    || texts.literal_besides_materials(&look.name))
+                && !region.owner.is_some_and(|j| self.material_in_use(j))
+            {
+                uses.note(region.owner, i);
+            }
+        }
+        // A body whose material follows an expression can get another one
+        // from any text, and with it that material's look.
+        if state
+            .body_attributes
+            .values()
+            .any(|a| a.material_expr.is_some())
+        {
+            let built_in = material::built_in()
+                .iter()
+                .filter(|m| state.materials.iter().all(|own| own.id != m.id));
+            for made_of in state.materials.iter().chain(built_in) {
+                if made_of.appearance.as_deref() != Some(look.id.as_str()) {
+                    continue;
+                }
+                let entry = self.index(&ResourceRef {
+                    kind: ResourceKind::Material,
+                    id: made_of.id.clone(),
+                });
+                for region in &self.regions {
+                    let texts = &region.texts;
+                    if (entry.is_none() || region.owner != entry)
+                        && (texts.literal_besides_materials(&made_of.id)
+                            || texts.literal_besides_materials(&made_of.name))
+                    {
+                        uses.note(region.owner, i);
+                    }
+                }
+            }
+        }
+        uses
+    }
+
+    /// Whether candidate `j` is a material of the design that something
+    /// names besides its own entry: a body, a component, a feature… The
+    /// design's copy of the default material always is.
+    fn material_in_use(&self, j: usize) -> bool {
+        let c = &self.candidates[j];
+        c.kind == ResourceKind::Material
+            && (c.id == material::DEFAULT_MATERIAL
+                || self.regions.iter().any(|region| {
+                    region.owner != Some(j)
+                        // The save reads the file without the sets.
+                        && region.section != "library_textures"
+                        && Self::names(c, region)
+                }))
+    }
+
+    /// The uses of a library look's set (candidate `i`) while it is not
+    /// known what the bodies show: every text that names the look or a
+    /// material that has it, and the default material.
+    fn look_uses_by_name(&self, state: &DocState, i: usize) -> Uses {
+        let look = &self.candidates[i];
+        let is_default = state
+            .material(material::DEFAULT_MATERIAL)
+            .is_some_and(|m| m.appearance.as_deref() == Some(look.id.as_str()));
+        let mut uses = Uses {
+            other: is_default,
+            by: BTreeSet::new(),
+        };
+        // A built-in material the design names (and does not replace with
+        // its own) uses its appearances, which the file does not list.
+        let having: Vec<&material::Material> = material::built_in()
+            .iter()
+            .filter(|m| m.offers(&look.id) && state.materials.iter().all(|own| own.id != m.id))
+            .collect();
+        for region in &self.regions {
+            if Self::names(look, region)
+                || having
+                    .iter()
+                    .any(|m| region.texts.literal(&m.id) || region.texts.literal(&m.name))
+            {
+                uses.note(region.owner, i);
+            }
         }
         uses
     }
@@ -1275,15 +1432,14 @@ fn remove_from(state: &mut DocState, items: &[ResourceRef]) -> Result<(), ModelE
 /// embedded set, in the order of `library_looks` (mitcad#5142, the sets the
 /// save keeps): the same uses Optimize Design finds, but a use by an item
 /// that is unused itself counts, as the file keeps that item.
-/// `default_look_shown` as [`Document::default_look_shown`] gives it for
-/// `state` (None: not known, the default material's look counts as shown).
+/// `looks_shown` as [`Document::looks_shown`] gives it for `state` (None:
+/// not known, the materials' looks count as shown).
 pub(super) fn library_looks_used(
     state: &DocState,
     file: &Value,
-    default_look_shown: Option<bool>,
+    looks_shown: Option<&BTreeSet<String>>,
 ) -> Vec<bool> {
-    let looks: Vec<Candidate> = candidates_of_library_looks(state);
-    let analysis = Analysis::of(state, file, looks, default_look_shown);
+    let analysis = Analysis::of(state, file, looks_shown, &[ResourceKind::LibraryTexture]);
     state
         .library_looks
         .iter()
@@ -1294,19 +1450,6 @@ pub(super) fn library_looks_used(
                     id: look.id.clone(),
                 })
                 .is_some_and(|i| analysis.stored(i))
-        })
-        .collect()
-}
-
-/// The library looks' sets alone as candidates, with the design's own copy
-/// of the default material: its entry naming its look is no use of the
-/// look's set (mitcad#5654), so it is told apart from the rest of the file.
-fn candidates_of_library_looks(state: &DocState) -> Vec<Candidate> {
-    candidates(state)
-        .into_iter()
-        .filter(|c| {
-            c.kind == ResourceKind::LibraryTexture
-                || (c.kind == ResourceKind::Material && c.id == material::DEFAULT_MATERIAL)
         })
         .collect()
 }

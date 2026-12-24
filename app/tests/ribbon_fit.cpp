@@ -7,7 +7,8 @@
 // once they have all folded; a group whose buttons fit under its name
 // does not collapse (mitcad#696). The groups take their turns by their
 // places in the default layout, not where the user moved them
-// (mitcad#1998).
+// (mitcad#1998). A kept group (the Simulate tabs' Solve) never collapses,
+// and its pinned buttons fold after every other group (mitcad#6479).
 #include "UnitTests.hpp"
 #include "framework/RibbonFit.hpp"
 
@@ -108,6 +109,29 @@ void rankTests() {
   CHECK(fit.collapsed[0] && fit.collapsed[1] && fit.collapsed[2]);
 }
 
+// A kept group (mitcad#6479: Solve, before Results at the row's end): the
+// others collapse, the first one too, before a pin of it folds, and its own
+// buttons stay however narrow the window is.
+void keepTests() {
+  std::vector<RibbonFitGroup> groups = {group(2, 60, {140}), group(2, 50, {90, 130}), group(3, 70, {190})};
+  groups[1].keep = true;
+  constexpr int fixed = 30;
+  RibbonFit fit = fitRibbonGroups(groups, fixed, 490);
+  CHECK(!fit.collapsed[0] && !fit.collapsed[1] && !fit.collapsed[2] && fit.shown[1] == 1);
+  fit = fitRibbonGroups(groups, fixed, 480);
+  CHECK(!fit.collapsed[0] && !fit.collapsed[1] && fit.collapsed[2] && fit.shown[1] == 1);
+  fit = fitRibbonGroups(groups, fixed, 300);
+  CHECK(fit.collapsed[0] && !fit.collapsed[1] && fit.collapsed[2] && fit.shown[1] == 1);
+  fit = fitRibbonGroups(groups, fixed, 280);
+  CHECK(fit.collapsed[0] && !fit.collapsed[1] && fit.collapsed[2] && fit.shown[1] == 0);
+  fit = fitRibbonGroups(groups, fixed, 100);
+  CHECK(fit.collapsed[0] && !fit.collapsed[1] && fit.collapsed[2] && fit.shown[1] == 0);
+  // The same group without the mark collapses in its turn.
+  groups[1].keep = false;
+  fit = fitRibbonGroups(groups, fixed, 100);
+  CHECK(fit.collapsed[0] && fit.collapsed[1] && fit.collapsed[2]);
+}
+
 } // namespace
 
 int ribbonFitTests() {
@@ -115,6 +139,7 @@ int ribbonFitTests() {
   lastPinFirstTests();
   pinsOnlyAndUnderNameTests();
   rankTests();
+  keepTests();
   return failures;
 }
 MITCAD_UNIT_TEST(ribbonFitTests);

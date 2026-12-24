@@ -54,12 +54,6 @@ expect_scope() {
   echo "ok   $3"
 }
 
-# expect_none "text" description: not logged since the mark.
-expect_none() {
-  tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -qF -- "$1" && ui_fail "$2: '$1' logged"
-  echo "ok   $2"
-}
-
 # toggle_row target: selects a row of Affected components and checks or
 # unchecks it with Space.
 toggle_row() {
@@ -119,7 +113,7 @@ owner_only() {
   ui_expect_new "Added extrude (Cut)" "$name: the cut added" 30
   # The square through Part A's block, 4 x 4 x 10 mm, went; Part B's stays.
   ui_expect_volume "(F1.b0): volume 4000.000 -> \([0-9.]*\) mm3" 3840 "$name: Part A's block cut"
-  expect_none "(F2.b0): volume" "$name: Part B's block not cut"
+  ui_expect_none "(F2.b0): volume" "$name: Part B's block not cut"
   ui_mark
   ui_step "$name: save (Ctrl+S)"         ui_key ctrl+s
   ui_expect_new "Saved $file" "$name: saved"
@@ -145,7 +139,7 @@ owner_only() {
   ui_mark
   ui_step "$name: OK"                    ui_click_logged "Panel Extrude OK"
   ui_expect_new "Edited F4" "$name: the cut edited" 30
-  expect_none "(F2.b0): volume" "$name: Part B's block still not cut"
+  ui_expect_none "(F2.b0): volume" "$name: Part B's block still not cut"
   ui_mark
   ui_step "$name: save (Ctrl+S)"         ui_key ctrl+s
   ui_expect_new "Saved $file" "$name: saved again"

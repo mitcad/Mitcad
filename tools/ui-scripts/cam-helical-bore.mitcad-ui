@@ -1,0 +1,67 @@
+# SPDX-License-Identifier: MIT
+# Helical Bore's panel (mitcad#6014; app/COMMANDS.md "Helical Bore's
+# panel"), the input script of tools/ui-cam-helical-bore-test.sh, on the
+# design of tools/cli/tests/cam_helical_bore.json (a plate with holes of
+# 6.3, 18, 10 and 5 mm, Setup 1 on a router with a 6 mm flat end mill, and
+# Helical Bore 1 by a Diameter Range of 6 to 30 mm, 1 mm a turn, with a
+# finishing pass at 600 mm/min):
+#
+#   1. Helical Bore 1 opened: its labels; a Pitch of 0 mm refused at the
+#      field in words, 2 mm taken; saved with its Hole Selection and its
+#      finishing pass as they were;
+#   2. a new one by a Diameter Range without picks: refused in words with
+#      both diameters empty, taken from 9 mm with no largest;
+#   3. Generate: both up to date.
+wait-idle
+command view.fit
+wait-idle
+
+mark
+workspace MAKE
+click-logged '^Ribbon tab MAKE_CNC at '
+wait-log '^Ribbon tab shown: MAKE_CNC$'
+
+# 1. The saved one: its values, a Pitch out of range, a new Pitch.
+mark
+dblclick-logged '^Browser Root/CAM/Setup 1/Helical Bore 1 at '
+wait-log '^Editing CAM operation Helical Bore 1 with Helical Bore$'
+wait-log '^Panel Helical Bore input bore_pitch at ' 10
+expect-widget-property label_bore_pitch text 'Pitch'
+expect-widget-property label_bore_angle text 'Ramping Angle'
+expect-widget-property label_bore_finish_stock text 'Finishing Stock'
+expect-widget-property label_bore_finish_feed text 'Finish Feedrate'
+expect-no-log '^Panel Helical Bore input step_down at '
+mark
+type-in '^Panel Helical Bore input bore_pitch at ' '0 mm'
+wait-log '^Preview Helical Bore: not built: Pitch must be more than 0[.]$' 30
+mark
+type-in '^Panel Helical Bore input bore_pitch at ' '2 mm'
+wait-idle
+key Return
+wait-log '^CAM operation edited: Helical Bore 1 in Setup 1$' 60
+expect-model-text '{"query":"cam_operations","setup":"Setup 1"}' 'operations.0.kind.pitch' '^2 mm$'
+expect-model-text '{"query":"cam_operations","setup":"Setup 1"}' 'operations.0.kind.holes.mode' '^diameter_range$'
+expect-model-text '{"query":"cam_operations","setup":"Setup 1"}' 'operations.0.kind.finish.feed' '^600'
+
+# 2. A new one by its Diameter Range, nothing picked.
+mark
+command make.cam_helical_bore
+wait-log '^Command Helical Bore started'
+qt-choice input_setup 'Setup 1'
+qt-choice input_hole_mode 'Diameter Range'
+wait-log '^Panel Helical Bore input hole_min at ' 10
+wait-log '^Preview Helical Bore: not built: Diameter Range needs a smallest or a largest diameter[.]$' 30
+wait-log '^Panel Helical Bore placeholder hole_max: Auto [(]No limit[)]$' 10
+type-in '^Panel Helical Bore input hole_min at ' '9 mm'
+wait-idle
+key Return
+wait-log '^CAM operation added: Helical Bore 2 to Setup 1$' 60
+expect-model-text '{"query":"cam_operations","setup":"Setup 1"}' 'operations.1.kind.type' '^helical_bore$'
+expect-model-text '{"query":"cam_operations","setup":"Setup 1"}' 'operations.1.kind.holes.min' '^9 mm$'
+expect-never 'error: M[a-z]*imum Diameter: check the value'
+
+# 3. Generate: both up to date.
+mark
+command make.cam_generate
+wait-log '^CAM generate Setup 1: Helical Bore 1 up_to_date, [1-9][0-9]* moves, .*; Helical Bore 2 up_to_date, [1-9][0-9]* moves, ' 120
+expect-never 'TestDriver: FAIL|CAM operation refused|CAM generate Setup 1: .*failed'

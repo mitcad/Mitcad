@@ -209,7 +209,7 @@ bool MainWindow::answerLinkedHolder(CommandSession& session, const JointHolderQu
   // the linked design is edited here with the holder active.
   qDebug().noquote() << QStringLiteral("%1 component answer: edit %2 in place").arg(name, question.linkedName);
   const QString target = question.component;
-  QTimer::singleShot(0, this, [this, target] {
+  afterEventWhenReadable(*this, this, [this, target] {
     cancelCommands();
     editInPlace(target);
   });

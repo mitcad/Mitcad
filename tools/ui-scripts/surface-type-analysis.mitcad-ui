@@ -1,0 +1,90 @@
+# SPDX-License-Identifier: MIT
+# Surface Type Analysis (mitcad#5960), the shared input script of
+# tools/ui-surface-type-analysis-test.sh (Linux),
+# tools/ui-windows-surface-type-analysis-test.ps1 (Windows) and
+# tools/ui-macos-surface-type-analysis-test.sh (macOS), on
+# surface-type-analysis.json saved as surface-types.mitcad in the work
+# folder: five bodies, a 30 x 20 x 10 mm box (Body1: 6 planar faces,
+# 2200 mm2), a cylinder 20 mm across and 30 mm high (Body2: its side
+# 600 pi = 1885.0 mm2, its ends 200 pi = 628.3 mm2), a frustum of radius
+# 10 to 4 and 30 mm high (Body3: its side 14 pi sqrt(936) = 1345.6 mm2, its
+# ends 116 pi = 364.4 mm2), a sphere 30 mm across (Body4: 900 pi =
+# 2827.4 mm2) and a torus 40 mm across with a 10 mm section (Body5:
+# 400 pi^2 = 3947.8 mm2); 13198.6 mm2 in all. ASCII only: the Windows
+# runner copies it as ASCII.
+#   1. Inspect > Surface Type Analysis with the shown bodies: per body its
+#      classes, in total 10 planar faces, 1 cylindrical, 1 conical, 1
+#      spherical and 1 toroidal, none spline or other; the view draws the
+#      faces in the classes' colors with the legend of all seven.
+#   2. OK keeps it as SurfaceType1, shown; its light bulb hides and shows
+#      it; a double-click edits it with its bodies; saved (the runner
+#      checks the file); deleted from its context menu and undone.
+expect-ever 'View area' 600
+wait-idle 600
+command view.fit
+wait-idle
+
+# --- 1. The panel with the shown bodies.
+mark
+command inspect.surface_type_analysis
+wait-log '^Command Surface Type Analysis started' 20
+wait-log '^Surface Type Analysis Bodies: 5 bodies' 20
+wait-log '^Inspect Surface Type Analysis: Body1 planar 6 face[(]s[)] 2200[.]0 mm\^2 [(]100[.]0 %[)]; Body2 planar 2 face[(]s[)] 628[.]3 mm\^2 [(]25[.]0 %[)], cylindrical 1 face[(]s[)] 1885[.]0 mm\^2 [(]75[.]0 %[)]; Body3 planar 2 face[(]s[)] 364[.]4 mm\^2 [(][0-9.]+ %[)], conical 1 face[(]s[)] 1345[.]6 mm\^2 [(][0-9.]+ %[)]; Body4 spherical 1 face[(]s[)] 2827[.]4 mm\^2 [(]100[.]0 %[)]; Body5 toroidal 1 face[(]s[)] 3947[.]8 mm\^2 [(]100[.]0 %[)]; total planar 10 face[(]s[)] 3192[.]7 mm\^2 [(]24[.]2 %[)], cylindrical 1 face[(]s[)] 1885[.]0 mm\^2 [(]14[.]3 %[)], conical 1 face[(]s[)] 1345[.]6 mm\^2 [(]10[.]2 %[)], spherical 1 face[(]s[)] 2827[.]4 mm\^2 [(]21[.]4 %[)], toroidal 1 face[(]s[)] 3947[.]8 mm\^2 [(]29[.]9 %[)]$' 60
+wait-log '^Print overlay: .*surface types [1-9][0-9]* planar #[0-9a-f]{6}, [1-9][0-9]* cylindrical #[0-9a-f]{6}, [1-9][0-9]* conical #[0-9a-f]{6}, [1-9][0-9]* spherical #[0-9a-f]{6}, [1-9][0-9]* toroidal #[0-9a-f]{6}, 0 spline #[0-9a-f]{6}, 0 other #[0-9a-f]{6}; legend Surface Type Analysis: #[0-9a-f]{6} Planar [|] #[0-9a-f]{6} Cylindrical [|] #[0-9a-f]{6} Conical [|] #[0-9a-f]{6} Spherical [|] #[0-9a-f]{6} Toroidal [|] #[0-9a-f]{6} Spline [|] #[0-9a-f]{6} Other$' 30
+wait-idle 60
+screenshot-view '${MITCAD_TEST_WORK}/surface-type-analysis.png'
+
+# --- 2. Kept as SurfaceType1 in the Analysis folder, shown.
+capture-undo-depth before_ok
+mark
+button '^OK$'
+wait-log '^Kept Surface Type Analysis as SurfaceType1' 30
+wait-log '^Browser Root/Analysis/SurfaceType1 at ' 30
+wait-log '^Surface type analysis SurfaceType1: Body1 planar 6 face[(]s[)] 2200[.]0 mm\^2 ' 60
+wait-log 'legend SurfaceType1: ' 30
+wait-idle 60
+expect-undo-depth ${before_ok} 1
+expect-no-log '^Section analysis at '
+
+# The light bulb hides and shows it.
+mark
+click-logged '^Browser eye Root/Analysis/SurfaceType1 at '
+wait-log '^Visibility Root/Analysis/SurfaceType1: hidden' 20
+wait-log '^Print overlay: none' 30
+wait-idle 60
+mark
+click-logged '^Browser eye Root/Analysis/SurfaceType1 at '
+wait-log '^Visibility Root/Analysis/SurfaceType1: shown' 20
+wait-log 'legend SurfaceType1: ' 60
+wait-idle 60
+
+# A double-click edits it with its bodies; Esc leaves it as it was.
+mark
+dblclick-logged '^Browser Root/Analysis/SurfaceType1 at '
+wait-log '^Editing analysis SurfaceType1 with Surface Type Analysis' 20
+wait-log '^Inspect Surface Type Analysis: Body1 planar 6 face[(]s[)] 2200[.]0 mm\^2 ' 60
+wait-idle 60
+key escape
+wait-log '^Command Surface Type Analysis cancelled' 20
+wait-log '^Surface type analysis SurfaceType1: Body1 ' 60
+wait-idle 60
+
+# Saved: the runner finds the analysis in the file.
+mark
+command file.save
+wait-log 'Saved .*surface-types[.]mitcad' 30
+wait-idle
+
+# Deleted from its context menu, and undone.
+mark
+context-menu-logged '^Browser Root/Analysis/SurfaceType1 at ' 'Delete'
+wait-log '^Context menu: Edit Surface Type Analysis [|] Hide [|] Rename [|] Delete' 20
+wait-log '^Deleted analysis SurfaceType1' 20
+wait-log '^Print overlay: none' 30
+wait-idle 60
+mark
+key ctrl+z
+wait-log '^Undo: Delete SurfaceType1' 20
+wait-log 'legend SurfaceType1: ' 60
+wait-idle 60
+expect-never 'Recompute failed|OCCT view event failed|TestDriver: FAIL'

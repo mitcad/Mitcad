@@ -14,14 +14,16 @@
 //!   exact offset of the source curve in the same solve, the distance a
 //!   known value (mitcad#2278, [`crate::offset_hold`]); a drawing tool
 //!   started or ended at one of their points gets a point of its own held
-//!   there. A trimmed inner corner, an inner control point of a result
-//!   spline and every other constraint or dimension stay refused. Lines and
-//!   arcs offset exactly; an ellipse or a spline has no exact offset of its
-//!   kind, so it becomes a C1 cubic B-spline through Hermite pieces of the
-//!   exact offset curve, within [`TOLERANCE`]. Corners where the chain
-//!   turns away from the offset side get a round arc about the corner (the
-//!   exact offset); corners where it turns toward it are trimmed where the
-//!   two offset curves cross. A derived offset with sharp corners
+//!   there; at a trimmed inner corner it holds the point on both offsets
+//!   that cross there (mitcad#5533). A sharp corner past an elliptical
+//!   arc's end, an inner control point of a result spline and every other
+//!   constraint or dimension stay refused. Lines and arcs offset exactly;
+//!   an ellipse or a spline has no exact offset of its kind, so it becomes
+//!   a C1 cubic B-spline through Hermite pieces of the exact offset curve,
+//!   within [`TOLERANCE`]. Corners where the chain turns away from the
+//!   offset side get a round arc about the corner (the exact offset);
+//!   corners where it turns toward it are trimmed where the two offset
+//!   curves cross. A derived offset with sharp corners
 //!   ([`SketchOffset::sharp`], mitcad#3977: an imported offset of a chain
 //!   with a spline or an elliptical arc, mitcad#4014) runs the offsets at an outer corner on to where they
 //!   cross instead, a spline's or an ellipse's straight along its end
@@ -64,6 +66,15 @@
 //!   listed in `dropped` and in `merged`. An offset of an offset's results
 //!   is made again after it when it is made again
 //!   ([`SketchEdit::remake_offset`]), from the results it has then.
+//! - An offset of a derived offset's curves, alone or in a chain with others
+//!   (mitcad#6368), is derived whatever their kinds: the solver knows none
+//!   of them. Its sources are the curves the first offset computes, so the
+//!   offsets are computed in the definition's order ([`regenerate`],
+//!   [`SketchEdit::refit_offsets`]). A spline result with corners is cut
+//!   there; toward the outside of such a corner the offset is refused. A
+//!   point held on it is solved on the exact offset of the first source
+//!   by both distances ([`crate::offset_hold`]), and a drag of it moves
+//!   the first source chain.
 //! - Open chains and loops that cross (mitcad#1246): an open chain falls
 //!   into parts the same way, and where the offsets on either side of what
 //!   vanished do not meet at all, it ends there on both sides when those
@@ -105,7 +116,7 @@ use serde::{Deserialize, Serialize};
 
 use super::edit::SketchEdit;
 use super::geometry::{
-    Curve2, P2, add, angle_after, cross, dist, dot, norm, perp, scale, sub, unit,
+    Curve2, Nurbs, P2, add, angle_after, cross, dist, dot, norm, perp, scale, sub, unit,
 };
 use super::solve::Solved;
 use super::{
@@ -775,8 +786,54 @@ pub(crate) fn compute_stored(
     .map_err(|e| format!("offset {}: {e}", offset.id))
 }
 
+/// A derived offset computed at the signed distance `d` with the structure
+/// it has stored but its splines' knots, which are fitted again to the
+/// sources' geometry `curves`.
+fn compute_refitted(
+    offset: &SketchOffset<ParamId>,
+    index: &EntityIndex<'_>,
+    curves: &BTreeMap<EntityUid, Curve2>,
+    d: f64,
+) -> Result<Computed, String> {
+    let (chain, closed) = sources(offset, index, curves)?;
+    let structure = Structure {
+        knots: Vec::new(),
+        joins: stored_joins(offset, &chain, closed, d),
+        dropped: offset.dropped_indices(),
+        next: offset.links(closed),
+    };
+    compute_derived(
+        &chain,
+        d,
+        closed,
+        Some(&structure),
+        offset.sharp,
+        &offset.namer(),
+    )
+    .map_err(|e| format!("offset {}: {e}", offset.id))
+}
+
+/// Puts the curves a derived offset computes into `curves`, for the offsets
+/// of them (mitcad#6368).
+fn put_made(
+    offset: &SketchOffset<ParamId>,
+    computed: &Computed,
+    curves: &mut BTreeMap<EntityUid, Curve2>,
+) {
+    for (made, curve) in computed.made.iter().zip(&offset.results) {
+        curves.insert(*curve, made_curve(made));
+    }
+    for (join, made) in &computed.corners {
+        if let Some(c) = offset.corners.iter().find(|c| c.join as usize == *join) {
+            curves.insert(c.arc, made_curve(made));
+        }
+    }
+}
+
 /// Computes every derived offset from the solved geometry and puts its
-/// curves and points into `solved`. `value` gives a parameter's value.
+/// curves and points into `solved`, in order, so that an offset of a derived
+/// offset's curves (mitcad#6368) is computed from those. `value` gives a
+/// parameter's value.
 pub fn regenerate(
     offsets: &[SketchOffset<ParamId>],
     entities: &[Entity],
@@ -2506,7 +2563,8 @@ fn made_and_helpers(offset: &SketchOffset<ParamId>) -> Vec<EntityUid> {
 /// vanished. It keeps its other curves and the results kept; the result of
 /// a curve whose offset now runs on along another's becomes that one's;
 /// an offset of all of an offset's results takes all of its new ones,
-/// those that came back too.
+/// those that came back too. A derived offset's round corner becomes the
+/// one after the result of the same source curve (mitcad#6368).
 fn carried(curves: &[EntityUid], remade: &[Remade]) -> (Vec<EntityUid>, Vec<EntityUid>) {
     let mut out: Vec<EntityUid> = curves.to_vec();
     let mut lost = Vec::new();
@@ -2524,6 +2582,20 @@ fn carried(curves: &[EntityUid], remade: &[Remade]) -> (Vec<EntityUid>, Vec<Enti
                 .find(|m| m.curve == s)
                 .map_or(s, |m| m.into)
         };
+        // The source curve before each round corner, by its arc.
+        let round = |o: &SketchOffset<ParamId>| -> Vec<(EntityUid, EntityUid)> {
+            let pairs = o.pairs();
+            o.corners
+                .iter()
+                .filter(|_| o.derived)
+                .filter_map(|c| Some((pairs.get(c.join as usize)?.0, c.arc)))
+                .collect()
+        };
+        let (rounds, now_round) = (round(old), round(new));
+        let corner = |c: EntityUid| {
+            let (s, _) = rounds.iter().find(|(_, arc)| *arc == c)?;
+            Some(now_round.iter().find(|(t, _)| t == s)?.1)
+        };
         let mut taken: Vec<EntityUid> = Vec::new();
         for c in &out {
             let took = if !gone.contains(c) {
@@ -2535,6 +2607,7 @@ fn carried(curves: &[EntityUid], remade: &[Remade]) -> (Vec<EntityUid>, Vec<Enti
                     .iter()
                     .find(|(_, r)| r == c)
                     .and_then(|(s, _)| after.get(&into(*s)).copied())
+                    .or_else(|| corner(*c))
             };
             match took {
                 Some(r) if !taken.contains(&r) => taken.push(r),
@@ -3213,9 +3286,10 @@ impl SketchEdit<'_> {
     /// sources' geometry, which those curves follow.
     fn sources_solved(&mut self, all: bool) -> Result<Solved, String> {
         let mut def = self.def.clone();
+        let computed = derived_entities(&def.offsets, &EntityIndex::new(&def.entities));
         let mut gone = {
             let index = EntityIndex::new(&def.entities);
-            let mut gone = derived_entities(&def.offsets, &index);
+            let mut gone = computed.clone();
             if all {
                 for offset in &def.offsets {
                     for curve in offset.made().iter().chain(&offset.helpers) {
@@ -3228,9 +3302,10 @@ impl SketchEdit<'_> {
             }
             gone
         };
-        // Never the points the sources use (an arc result's centre).
+        // Never the points the sources use (an arc result's centre), but for
+        // sources that are computed themselves (mitcad#6368).
         for offset in &def.offsets {
-            for curve in &offset.curves {
+            for curve in offset.curves.iter().filter(|c| !computed.contains(c)) {
                 if let Some(e) = def.entity(*curve) {
                     for p in e.kind.points() {
                         gone.remove(&p);
@@ -3254,6 +3329,8 @@ impl SketchEdit<'_> {
     /// no longer those it has, by the sources in `solved` (mitcad#1234).
     /// Whether any was.
     fn retrim_offsets(&mut self, solved: &Solved) -> Result<bool, String> {
+        let completed = self.with_offset_sources(solved);
+        let solved = completed.as_ref().unwrap_or(solved);
         let stale = self.stale_offsets(solved);
         if stale.is_empty() {
             return Ok(false);
@@ -3272,6 +3349,37 @@ impl SketchEdit<'_> {
         });
         self.known_sources = None;
         remade.map(|()| true)
+    }
+
+    /// `solved` with the curves of derived offsets that other offsets are
+    /// made of, where it lacks them (mitcad#6368: the sources solved without
+    /// the offsets, [`SketchEdit::sources_solved`]); None when it lacks
+    /// none. A derived offset that does not fit its sources now is left out:
+    /// it is made again, and the offsets of its curves with it
+    /// ([`SketchEdit::remake_offset`]).
+    fn with_offset_sources(&self, solved: &Solved) -> Option<Solved> {
+        let offsets = &self.def.offsets;
+        let lacks = |o: &SketchOffset<ParamId>| {
+            o.derived
+                && o.made().iter().any(|c| {
+                    !solved.curves.contains_key(c) && offsets.iter().any(|k| k.curves.contains(c))
+                })
+        };
+        if !offsets.iter().any(lacks) {
+            return None;
+        }
+        let index = EntityIndex::new(&self.def.entities);
+        let mut out = solved.clone();
+        for offset in offsets.iter().filter(|o| lacks(o)) {
+            let Some(d) = self.params.value(offset.distance) else {
+                continue;
+            };
+            let d = if offset.left { -d } else { d };
+            if let Ok(computed) = compute_refitted(offset, &index, &out.curves, d) {
+                put_made(offset, &computed, &mut out.curves);
+            }
+        }
+        Some(out)
     }
 
     /// The solve an offset is made from: the sources' geometry while
@@ -3771,7 +3879,8 @@ impl SketchEdit<'_> {
     /// The geometry an offset of `curves` is made from while offsets are
     /// made again (mitcad#1244): the sources' (`known`, else the sketch
     /// solved now), with the curves just made (`fresh`) and any curve that
-    /// geometry lacks where their points are placed (lines, arcs, circles).
+    /// geometry lacks where their points are placed (lines, arcs, circles and
+    /// the splines a derived offset made).
     fn placed(
         &self,
         curves: &[EntityUid],
@@ -3837,8 +3946,8 @@ impl SketchEdit<'_> {
         Ok(out)
     }
 
-    /// A line, arc or circle of the sketch with its points where `at` puts
-    /// them.
+    /// A line, arc, circle or spline of the sketch with its points where
+    /// `at` puts them.
     fn curve_placed(&self, id: EntityUid, at: &dyn Fn(EntityUid) -> Option<P2>) -> Option<Curve2> {
         Some(match &self.def.entity(id)?.kind {
             EntityKind::Line { start, end, .. } => Curve2::Line {
@@ -3865,6 +3974,17 @@ impl SketchEdit<'_> {
                 radius: *radius,
                 start: *start,
             },
+            EntityKind::Spline {
+                degree,
+                control,
+                weights,
+                knots,
+            } => Curve2::Nurbs(Nurbs {
+                degree: *degree as usize,
+                control: control.iter().map(|p| at(*p)).collect::<Option<_>>()?,
+                weights: weights.clone(),
+                knots: knots.clone(),
+            }),
             _ => return None,
         })
     }
@@ -3880,28 +4000,17 @@ impl SketchEdit<'_> {
         let mut updates: Vec<(EntityUid, Vec<f64>, Vec<P2>)> = Vec::new();
         {
             let index = EntityIndex::new(&self.def.entities);
+            // Each offset's curves as fitted now, for the offsets of them
+            // after it (mitcad#6368).
+            let mut curves = solved.curves.clone();
             for offset in self.def.offsets.iter().filter(|o| o.derived) {
                 let d = self
                     .params
                     .value(offset.distance)
                     .ok_or("the offset's parameter is gone")?;
                 let d = if offset.left { -d } else { d };
-                let (chain, closed) = sources(offset, &index, &solved.curves)?;
-                let structure = Structure {
-                    knots: Vec::new(),
-                    joins: stored_joins(offset, &chain, closed, d),
-                    dropped: offset.dropped_indices(),
-                    next: offset.links(closed),
-                };
-                let computed = compute_derived(
-                    &chain,
-                    d,
-                    closed,
-                    Some(&structure),
-                    offset.sharp,
-                    &offset.namer(),
-                )
-                .map_err(|e| format!("offset {}: {e}", offset.id))?;
+                let computed = compute_refitted(offset, &index, &curves, d)?;
+                put_made(offset, &computed, &mut curves);
                 for (made, curve) in computed.made.iter().zip(&offset.results) {
                     if let Made::Spline { knots, control } = made {
                         updates.push((*curve, knots.clone(), control.clone()));
@@ -4014,11 +4123,22 @@ impl SketchEdit<'_> {
     /// offset goes with the pointer, as an exact offset's copy does with
     /// its distance dimension driving. The distance (a parameter) changes
     /// only in Edit Offset.
+    ///
+    /// Where that source chain has curves another derived offset computes
+    /// (mitcad#6368), the points of the first sources.
     pub(crate) fn moved_points(&self, id: EntityUid) -> Result<Vec<EntityUid>, String> {
         if let Some(offset) = self.computing_offset(id) {
             let mut points = BTreeSet::new();
-            for c in &offset.curves {
-                points.extend(self.curve(*c)?.kind.points());
+            let mut seen = BTreeSet::new();
+            let mut chain = offset.curves.clone();
+            while let Some(c) = chain.pop() {
+                if !seen.insert(c) {
+                    continue;
+                }
+                match self.computing_offset(c) {
+                    Some(first) => chain.extend(&first.curves),
+                    None => points.extend(self.curve(c)?.kind.points()),
+                }
             }
             return Ok(points.into_iter().collect());
         }

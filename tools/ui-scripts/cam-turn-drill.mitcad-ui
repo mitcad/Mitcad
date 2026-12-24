@@ -1,0 +1,153 @@
+# SPDX-License-Identifier: MIT
+# Turn Drill in the CNC group (app/COMMANDS-3.md, "Turning in the CNC
+# group"), the input script of tools/ui-cam-turn-drill-test.sh, on
+# tools/ui-scripts/cam-turn-drill.json (a solid bar without a model on a
+# lathe without live tools, a points profile of a blind bore):
+#
+#   1. Turn Drill from its panel: the lathe's first drill chosen by itself,
+#      the fields' names, the depth typed, the rest left as it is;
+#   2. the boring after it, roughing and finishing, from the points
+#      profile; Generate: all up to date, the boring started in the hole;
+#   3. Simulate: nothing cut into the part, no rapid through material;
+#   4. the drilling opened again and its depth and pecking changed: the
+#      drilling and the boring after it out of date;
+#   5. a depth too small for the bore: the boring says so;
+#   6. a tapping in the bore from the same panel, Cycle on Tapping: the tap
+#      chosen by itself, its pitch and hand shown, the drill's fields gone;
+#      opened again it is still a tapping; made without a warning, and with
+#      one when it goes deeper than the hole drilled for it;
+#   7. Post Process… to the LinuxCNC turning dialect (the wrapper reads the
+#      file).
+wait-idle
+command view.fit
+wait-idle
+
+mark
+workspace MAKE
+click-logged '^Ribbon tab MAKE_CNC at '
+wait-log '^Ribbon tab shown: MAKE_CNC$'
+
+# 1. The drilling.
+mark
+command make.cam_turn_drill
+wait-log '^Command Turn Drill started'
+wait-log '^CAM turning panel turn_drill: setup Setup 1, tool 2$'
+expect-widget-property label_depth text "Depth"
+expect-widget-property label_depth_to text "Depth to"
+expect-widget-property label_peck_cycle text "Pecking"
+expect-widget-property label_peck text "Peck Depth"
+type-in '^Panel Turn Drill input depth at ' '20 mm'
+# How deep the point goes below the full diameter's depth.
+wait-log '^Panel Turn Drill note drill_point: The tip goes to 23[.]6' 10
+key Return
+wait-log '^CAM operation added: Turn Drill 1 to Setup 1$'
+expect-model-text '{"query":"cam_operations","setup":"Setup 1"}' 'operations.0.kind.type' '^turn_drill$'
+expect-model-text '{"query":"cam_operations","setup":"Setup 1"}' 'operations.0.kind.depth' '^20 mm$'
+
+# 2. The boring after it.
+mark
+model-command '{"cmd":"cam_operation_add","setup":1,"operation":{"kind":{"type":"turn_rough","side":"inside"},"tool":3,"turning":{"profile":1}}}'
+model-command '{"cmd":"cam_operation_add","setup":1,"operation":{"kind":{"type":"turn_finish","side":"inside"},"tool":3,"turning":{"profile":1}}}'
+wait-idle
+command make.cam_generate
+wait-log '^CAM states: Setup 1: Turn Drill 1 up_to_date, Turn Roughing 1 up_to_date, Turn Finishing 1 up_to_date$' 60
+wait-log '^CAM toolpaths drawn: 3 operation\(s\), [1-9][0-9]* moves$' 30
+
+# 3. Simulated.
+mark
+command make.cam_simulate
+wait-log '^CAM turned stock: Setup 1: left [0-9.]+, 0 gouge\(s\), 0 rapid cut\(s\)$' 30
+focus-widget camPlayerSlider
+key End
+wait-log '^CAM player at ([0-9.]+) s of \1: end$'
+key Escape
+wait-log '^CAM simulate closed$'
+
+# 4. The drilling changed.
+mark
+dblclick-logged '^Browser Root/CAM/Setup 1/Turn Drill 1 at '
+wait-log '^Editing CAM operation Turn Drill 1 with Turn Drill$'
+expect-input-text depth '^20 mm$'
+type-in '^Panel Turn Drill input depth at ' '21 mm'
+type-in '^Panel Turn Drill input peck at ' '5 mm'
+key Return
+wait-log '^CAM operation edited: Turn Drill 1 in Setup 1$' 30
+wait-log '^CAM states: Setup 1: Turn Drill 1 out_of_date, Turn Roughing 1 out_of_date, Turn Finishing 1 out_of_date$'
+model-command '{"cmd":"cam_operation_edit","operation":2,"changes":{"kind":{"type":"turn_drill","depth":"21 mm","peck":"chip_break"}}}'
+wait-idle
+mark
+dblclick-logged '^Browser Root/CAM/Setup 1/Turn Drill 1 at '
+wait-log '^Editing CAM operation Turn Drill 1 with Turn Drill$'
+key Return
+wait-log '^CAM operation edited: Turn Drill 1 in Setup 1$' 30
+# Opened and confirmed, nothing of it is lost.
+expect-model-text '{"query":"cam_operations","setup":"Setup 1"}' 'operations.0.kind.peck' '^chip_break$'
+expect-model-text '{"query":"cam_operations","setup":"Setup 1"}' 'operations.0.turning.peck' '^5 mm$'
+
+# 5. Too shallow for the bore.
+mark
+model-command '{"cmd":"cam_operation_edit","operation":2,"changes":{"kind":{"type":"turn_drill","depth":"12 mm","peck":"chip_break"}}}'
+wait-idle
+command make.cam_generate
+wait-log '^CAM generate Setup 1: .*The drilled hole is not deep enough for the boring bar: its full diameter ends at Z -12[.] ' 60
+model-command '{"cmd":"cam_operation_edit","operation":2,"changes":{"kind":{"type":"turn_drill","depth":"21 mm","peck":"chip_break"}}}'
+wait-idle
+mark
+command make.cam_generate
+wait-log '^CAM states: Setup 1: Turn Drill 1 up_to_date, Turn Roughing 1 up_to_date, Turn Finishing 1 up_to_date$' 60
+
+# 6. Tapped.
+mark
+command make.cam_turn_drill
+wait-log '^CAM turning panel turn_drill: setup Setup 1, tool 2$'
+expect-widget-property label_center_cycle text "Cycle"
+qt-choice input_center_cycle Tapping
+wait-log '^Panel Turn Drill note tap: Pitch 2([.]0+)? mm, right hand[.]' 10
+wait-log '^Panel Turn Drill input peck_cycle at [-0-9,]+ [(]hidden[)]$' 10
+wait-log '^Panel Turn Drill input feed_per_rev at [-0-9,]+ [(]hidden[)]$' 10
+type-in '^Panel Turn Drill input depth at ' '15 mm'
+type-in '^Panel Turn Drill input spindle_rpm at ' '120'
+key Return
+wait-log '^CAM operation added: Tapping 1 to Setup 1$'
+expect-model-text '{"query":"cam_operations","setup":"Setup 1"}' 'operations.3.kind.cycle' '^tapping$'
+expect-model-text '{"query":"cam_operations","setup":"Setup 1"}' 'operations.3.tool' '^5$'
+mark
+dblclick-logged '^Browser Root/CAM/Setup 1/Tapping 1 at '
+wait-log '^Editing CAM operation Tapping 1 with Turn Drill$'
+expect-input-text depth '^15 mm$'
+key Return
+wait-log '^CAM operation edited: Tapping 1 in Setup 1$' 30
+expect-model-text '{"query":"cam_operations","setup":"Setup 1"}' 'operations.3.kind.cycle' '^tapping$'
+mark
+command make.cam_generate
+wait-log '^CAM states: Setup 1: Turn Drill 1 up_to_date, Turn Roughing 1 up_to_date, Turn Finishing 1 up_to_date, Tapping 1 up_to_date$' 60
+expect-no-log '^CAM finding '
+# Without the boring its hole is the drill's, 12 mm wide: said, still made.
+model-command '{"cmd":"cam_operation_edit","operation":3,"changes":{"suppressed":true}}'
+model-command '{"cmd":"cam_operation_edit","operation":4,"changes":{"suppressed":true}}'
+wait-idle
+mark
+command make.cam_generate
+wait-log '^CAM finding Setup 1: Tapping 1: the hole drilled before it is 12 mm wide, narrower than the tap.s drill [(]16 mm[)][.]$' 60
+wait-log '^CAM generate Setup 1: Turn Drill 1 up_to_date, .* suppressed; Tapping 1 up_to_date, ' 60
+model-command '{"cmd":"cam_operation_edit","operation":3,"changes":{"suppressed":false}}'
+model-command '{"cmd":"cam_operation_edit","operation":4,"changes":{"suppressed":false}}'
+wait-idle
+mark
+command make.cam_generate
+wait-log '^CAM generate Setup 1: Turn Drill 1 up_to_date, .*Turn Finishing 1 up_to_date, .*Tapping 1 up_to_date, ' 60
+
+# 7. Posted.
+mark
+command make.cam_post
+focus-dialog '^Post Process$'
+wait-log '^CAM post dialog: setup Setup 1, linuxcnc_turning, millimetres$'
+button '^Post'
+focus-dialog '^Save G-code$'
+focus-widget fileNameEdit
+key Ctrl+a
+type "${MITCAD_TEST_WORK}/setup1.ngc"
+key Return
+wait-log '^CAM post written: .*setup1[.]ngc: linuxcnc_turning, millimetres, [1-9][0-9]* lines$' 30
+expect-file "${MITCAD_TEST_WORK}/setup1.ngc"
+expect-never 'TestDriver: FAIL|CAM operation refused|CAM setup refused|CAM post refused'

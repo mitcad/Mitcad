@@ -194,6 +194,43 @@ class UiFailureLine(unittest.TestCase):
         self.assertEqual(out, "   ui-l (FAIL): exited with status 1, no failure line; its output's last line: "
                               "ok   step one\n")
 
+    def test_the_terminate_path_is_not_the_first_frames(self):
+        # A "pure virtual method called" at the app's end: the geometry's
+        # signal dispatch, the C library's trampoline and the C++ runtime's
+        # terminate path, unnamed, come before the crash's own frames; they
+        # are left out at the top, not further down.
+        self.write("ui-m.log", "ok   step one\n" +
+                   "the crash report: " + os.path.join(self.logs, "ui-m.crash") + "\n")
+        self.write("ui-m.app.log", "MitCad crashed: SIGABRT; crash report: /tmp/x.crash\n")
+        self.write("ui-m.crash", (
+            "MitCad 1.0 (debug)\n"
+            "signal: SIGABRT\n"
+            "stack:\n"
+            "/x/mitcad(_ZN6mitcad5crash6detail11writeReportEiPKv+0x318) [0x1]\n"
+            "/x/mitcad(_ZN6mitcad5crash6detail8onSignalEiP9siginfo_tPv+0x93) [0x2]\n"
+            "/x/mitcad(_ZN6mitcad8geometry6detail19call_signal_handlerERK9sigactioniP9siginfo_tPv+0x46) [0x3]\n"
+            "/x/mitcad(_ZN6mitcad8geometry6detail26dispatch_occt_signal_abortEiP9siginfo_tPv+0x35) [0x4]\n"
+            "/lib/libc.so.6(+0x45cb0) [0x5]\n"
+            "/lib/libc.so.6(pthread_kill+0x11c) [0x6]\n"
+            "/lib/libc.so.6(gsignal+0x1e) [0x7]\n"
+            "/lib/libc.so.6(abort+0x27) [0x8]\n"
+            "/x/mitcad(_ZN6mitcad5crash6detail11onTerminateEv+0xc0) [0x9]\n"
+            "/x/mitcad(_ZN6mitcad8geometry6detail30dispatch_occt_signal_terminateEv+0xaa) [0xa]\n"
+            "/lib/libstdc++.so.6(+0xc364a) [0xb]\n"
+            "/lib/libstdc++.so.6(_ZSt10unexpectedv+0x0) [0xc]\n"
+            "/lib/libstdc++.so.6(+0xc4543) [0xd]\n"
+            "/x/mitcad(_ZN6mitcad6Viewer5closeEv+0x37) [0xe]\n"
+            "/lib/libc.so.6(+0x1234) [0xf]\n"
+            "actions:\n"
+            "end\n"))
+        out = self.run_script("--name", "m", "--result", "FAIL", "--status", "134")
+        self.assertEqual(out.splitlines(), [
+            "   ui-m (FAIL): MitCad crashed: SIGABRT",
+            "   crash report (SIGABRT): check-logs/ui-m.crash, its first frames:",
+            "     at /x/mitcad(_ZN6mitcad6Viewer5closeEv+0x37) [0xe]",
+            "     at /lib/libc.so.6(+0x1234) [0xf]",
+        ])
+
 
 if __name__ == "__main__":
     unittest.main()

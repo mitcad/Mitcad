@@ -28,7 +28,7 @@ cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
 work=$(mktemp -d "$root/build/ui-drawing-local-section-depth.XXXXXX")
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
-export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=100
+export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/drawing-local-section-depth.mitcad-ui
 printf '%s\n' '{"query": "drawing", "drawing": "D1", "geometry": false}' > "$work/views-query.json"
 "$cli" run "$here/ui-scripts/drawing-local-section-depth.json" --save "$work/block.mitcad" \

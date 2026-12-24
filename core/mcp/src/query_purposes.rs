@@ -87,11 +87,11 @@ pub const QUERY_PURPOSES: &[(&str, &str)] = &[
     ),
     (
         "measure",
-        "Measures one selection (a body's volume, a face's area, an edge's length, a point, a circle, an axis or a plane) or two together: their minimum distance, offset and angle.",
+        "Measures one selection (a body's volume, a face's area, an edge's length, a point, a circle, the diameter of the hole a rim goes round, an axis or a plane) or two together: their minimum distance, offset and angle.",
     ),
     (
         "interference",
-        "Finds the pairs of bodies that pass through each other and the volume each pair shares, each body where the design places it: once per occurrence that shows it, so that occurrences of one component are checked against each other.",
+        "Finds the pairs of bodies that pass through each other and the volume each pair shares, each body once per occurrence that shows it, so that occurrences of one component are checked against each other. Pairs whose overlap could not be computed are listed apart, in uncomputed.",
     ),
     (
         "section",
@@ -421,7 +421,10 @@ pub const QUERY_PURPOSES: &[(&str, &str)] = &[
         "next_datum_letter",
         "Gives the letter a new datum label takes.",
     ),
-    ("parameters_csv", "Gives all the parameters as a CSV table."),
+    (
+        "parameters_csv",
+        "Gives the parameters as a CSV table: all of them, or only those of the kinds asked for, such as the user parameters.",
+    ),
     (
         "parameters_csv_preview",
         "Tells what importing a CSV table of parameters would do, without changing anything.",
@@ -525,7 +528,7 @@ pub const QUERY_PURPOSES: &[(&str, &str)] = &[
     ),
     (
         "design_properties",
-        "Gives the design's summary properties, such as its title, author and keywords, and its statistics, such as when it was created and last saved.",
+        "Gives the design's summary properties, such as its title, author and keywords, and its statistics, such as when it was created and last saved and how long it has been open and worked on.",
     ),
     (
         "comments",
@@ -745,6 +748,10 @@ pub const QUERY_PURPOSES: &[(&str, &str)] = &[
         "Lists the end caps of the BUILD profiles; with ends and a thickness it also previews new caps without changing the design.",
     ),
     (
+        "build_clashes",
+        "Lists the nuts, screws and washers of the slot connectors that touch each other, their connector or other fasteners, with how far they overlap in mm.",
+    ),
+    (
         "explode_views",
         "Lists the exploded views with their steps and the occurrences each step moves.",
     ),
@@ -869,6 +876,22 @@ pub const QUERY_PURPOSES: &[(&str, &str)] = &[
         "Gives the depth a milling contour or drilling operation cuts to with its Bottom left empty, and where that depth comes from, before the operation is added or changed.",
     ),
     (
+        "simulation_studies",
+        "Lists the design's simulation studies with their bodies, materials, supports, loads, load cases and mesh and solver settings.",
+    ),
+    (
+        "simulation_check",
+        "Tells whether a simulation study can be solved, and what keeps it from being solved in words: a body that is gone, a material without the values the analysis needs, a face no body has, no supports or no loads.",
+    ),
+    (
+        "simulation_results",
+        "Gives a solved study's results: the mesh and its checks, the solver, and each load case's largest displacement and stress, lowest safety factor and reactions; also the values at a point. Flow, propeller, pump and aircraft studies give their own numbers, a thermal one over time its probes' curves.",
+    ),
+    (
+        "simulation_field",
+        "Gives the outside of a solved study's mesh colored by a result, with the lowest and highest values, the probes labeled and, when asked, a section. For an airflow study: the pressure or the air's speed, also in a plane. For a thermal study over time: a chosen time, or when a temperature is reached.",
+    ),
+    (
         "board_options",
         "Gives the options a circuit board linked from its board file is read with: which holes are drilled, whether its copper and silkscreen are bodies, whether stand-ins come in for footprints without a model and parts left out of the bill of materials with theirs, and the file it follows.",
     ),
@@ -894,7 +917,11 @@ pub const QUERY_PURPOSES: &[(&str, &str)] = &[
     ),
     (
         "cam_setup_sheet",
-        "Gives a setup's sheet for the operator as one HTML page to print: machine, work zero and offset, stock, the tools in load order with stick-out and holder, the operations with speeds, times and notes, and the totals, without changing the design.",
+        "Gives a setup's sheet for the operator as one HTML page to print: setup facts, the program's code and when it was posted, the tools in load order, the operations with speeds, feeds, depths and notes, manual stops and pattern copies, without changing the design.",
+    ),
+    (
+        "cam_setup_sheet_labels",
+        "Lists the setup sheet's words in English, for translating them into the labels of a setup sheet, without changing the design.",
     ),
     (
         "cam_timeline",
@@ -963,6 +990,15 @@ pub const QUERY_PURPOSES: &[(&str, &str)] = &[
     (
         "parameter_uses",
         "Lists every use of a parameter in the design: the dimensions and feature fields that refer to it directly or through other parameters' formulas, those formulas and its other stored uses, or the parameters an expression refers to.",
+    ),
+    // Show Mesh and a simulation study's report (mitcad#3352).
+    (
+        "simulation_mesh",
+        "Gives the outside of a solved study's mesh colored by the quality of its elements, with the element edges and the worst elements, for showing the mesh on the bodies.",
+    ),
+    (
+        "simulation_report",
+        "Gives a simulation study's report as an HTML page: its bodies, materials, supports, loads, contacts and mesh, and its results with reactions, probes and the convergence history.",
     ),
     // A thread size's undercut (mitcad#3137).
     (
@@ -1080,6 +1116,21 @@ pub const QUERY_PURPOSES: &[(&str, &str)] = &[
     (
         "build_mounts",
         "Lists the mounted components with how each is mounted and whether its holes are out of date because a later step moved it.",
+    ),
+    // A simulation study's glyphs (mitcad#3881).
+    (
+        "simulation_glyphs",
+        "Gives where a simulation study's supports, loads and contacts are drawn on its bodies: their faces' triangles, edges and vertices, the supports' symbols with the surface's outward normal, and the loads' arrows scaled to their values, for showing them in the view. Nothing changes.",
+    ),
+    // One body's analysis mesh checks (mitcad#3881).
+    (
+        "simulation_mesh_body",
+        "Meshes one body with the analysis mesher and gives the mesh's checks: nodes and elements, its volume against the body's, how far boundary nodes lie from their faces, faces lost, and the elements' quality (dihedral angles, radius ratios and their distribution). Nothing changes.",
+    ),
+    // A topology study's optimised shape (mitcad#3281).
+    (
+        "simulation_topology_shape",
+        "Gives the shape a topology study's optimization left: its surface as triangles at a density threshold, smoothed, with its volume, for showing it before it is made a body.",
     ),
     // A shaft mounted into a hole (mitcad#4605).
     (
@@ -1251,10 +1302,183 @@ pub const QUERY_PURPOSES: &[(&str, &str)] = &[
         "joint_offset_snaps",
         "Lists the values of a joint's offset at which a planar face of one side lies flush with a parallel face of the other, with the faces.",
     ),
+    // A new drawing view's preview while it is placed (mitcad#5931).
+    (
+        "drawing_view_preview",
+        "Works out the view an add_drawing_view command would add, placed as the command places it, and gives its place, scale, box and visible lines without changing the design.",
+    ),
     // Recognize Threads (mitcad#5749).
     (
         "recognize_threads",
         "Lists the threads modeled as grooves in a body: each one's axis, span, side, pitch, diameters and flank angle, the thread table's sizes that fit it, whether one size matches, and what keeps it from being converted to a cosmetic thread.",
+    ),
+    // Design Instructions for AI assistants (mitcad#5776).
+    (
+        "design_instructions",
+        "Gives the design's instructions for AI assistants; through MCP only what the user approved on this computer, otherwise their status.",
+    ),
+    (
+        "agent_instructions",
+        "Gives the project's and the design's instructions for AI assistants that the user approved on this computer, each scope apart, with the status of the others.",
+    ),
+    // Where a sketch lies, without its geometry (mitcad#5910).
+    (
+        "sketch_plane_def",
+        "Gives where a sketch lies as its definition stores it: its plane or face, a plane of another component, its own frame, its origin and its placement on the plane, without its geometry.",
+    ),
+    // A parametric sketch under a drawing view (mitcad#5811).
+    (
+        "drawing_sketch",
+        "Tells what a sketch under a drawing view holds: its curves on the sheet with their line weights and types, points, constraints, dimensions with their true-size values, hatches, the view's scale, the freedom left and projected lines whose edges are gone.",
+    ),
+    // Leaders and offsets between a sheet's views (mitcad#5816).
+    (
+        "drawing_links",
+        "Lists a sheet's leaders and offsets between its views: each one's two points where they are on the sheet now, an offset's distance on the paper and the distance there is now, and whether it holds or why not.",
+    ),
+    (
+        "drafting_viewport_snap",
+        "Gives the drafted item and its point that a click on a model space view of a sheet takes: the nearest end, middle, centre or insertion point of its 2D drafting, a block reference's too, and where that lies on the sheet.",
+    ),
+    // An offset's distance shown and typed (mitcad#6174).
+    (
+        "drawing_link_distance",
+        "Gives the distance of an offset between a sheet's views, or of one to be made, written in the units and format of the space it is measured in, and reads a distance typed there, such as feet and inches.",
+    ),
+    // Mass property overrides (mitcad#5822).
+    (
+        "mass_overrides",
+        "Lists the design's mass property overrides: each body, component or occurrence with its measured mass and, where given, its center of mass and moments of inertia in its own coordinates.",
+    ),
+    (
+        "drawing_center_mark",
+        "Tells which automatic center mark or centerline of a drawing view lies at a point on the sheet, named as the view keeps it hidden.",
+    ),
+    // Asking before moving components off assembly constraints (mitcad#5818).
+    (
+        "constraint_question",
+        "Gives whether the window asks before keeping a change that moves components off assembly constraints that hold now, and the constraint rows the last refused change would have moved off. Nothing changes.",
+    ),
+    // Quick Select's dialog (mitcad#5453).
+    (
+        "drafting_quick_select_choices",
+        "Gives what Quick Select offers in a drawing's model space or a sheet's paper space for the choices made so far: how many entities are selected, the object types there, the chosen type's properties, the operators that compare the chosen property and the values it can be chosen from.",
+    ),
+    // Mass property values checked while they are typed (mitcad#6172).
+    (
+        "check_mass_properties",
+        "Tells what override_mass_properties would refuse of a mass, a center of mass and moments of inertia, each value by itself, in words. Nothing changes.",
+    ),
+    // Surface Type Analysis (mitcad#5960).
+    (
+        "surface_type_analysis",
+        "Sorts the faces of bodies, or faces given, by the type of their surface: planar, cylindrical, conical, spherical, toroidal, spline or other, a spline face lying on one of the first five counted in it; with each type's face count, area and share per body and in total. Nothing changes.",
+    ),
+    // A supplier's order list (mitcad#6166).
+    (
+        "order_list",
+        "Gives the Bill of Materials as one supplier's order: a line per article with its pieces summed, the parts that wait for a choice between several articles, the lines that wait for their packs when the supplier's part numbers mean packs, and the parts to buy that the supplier does not sell.",
+    ),
+    // Hide Body and Hide Component in a drawing view's menu (mitcad#6258).
+    (
+        "drawing_body_at",
+        "Tells which body of a drawing view lies under a point on the sheet, with the component that places it and how many other views of the drawing draw them, as edit_drawing_view hides them in views.",
+    ),
+    // A print strength study's print values (mitcad#5986).
+    (
+        "simulation_print",
+        "Gives a print strength study's print values, each with where it comes from (the study, the body's print settings or print orientation), the shear strength along the layers, its materials, what is missing in words, the print's mass and filament, the Infill Zones and an optimized infill's estimates.",
+    ),
+    // Airflow studies (mitcad#6076).
+    (
+        "simulation_airflow_estimate",
+        "Tells what solving an airflow study will take before it is solved: its cells and their size, the memory, the time and the device, the Reynolds and Mach numbers, and whether the drag will be in the range checked against published measurements.",
+    ),
+    (
+        "simulation_flow_lines",
+        "Gives streamlines of a solved airflow study for drawing: the paths the air takes past the bodies, with its speed and the time at each point, spread ahead of the bodies or around a point.",
+    ),
+    (
+        "simulation_vortices",
+        "Gives the vortices of a solved airflow study as surfaces for drawing, colored by the air's speed, at a strength.",
+    ),
+    // The blades found on a propeller study's bodies (mitcad#6074).
+    (
+        "simulation_blade",
+        "Gives the blades MitCad finds on a propeller study's bodies, before any solve: their count, the diameter, where the blades begin, the axis and the direction of rotation, and by radius the chord, the twist, the thickness and the section's outline, with what to check in words.",
+    ),
+    // The impeller read off a pump study's bodies (mitcad#6075).
+    (
+        "simulation_impeller",
+        "Gives the impeller MitCad reads off a pump study's bodies, before any solve: its blade count, axis and direction of rotation, whether it has a shroud, the blades' diameter, width, angle and thickness at both ends, the suction opening and the wear ring's diameter, with what to check in words.",
+    ),
+    // The aircraft found on an aerodynamics study's bodies (mitcad#6073).
+    (
+        "simulation_surfaces",
+        "Gives the aircraft MitCad finds on an aerodynamics study's bodies, before any solve: its axes, each wing, tailplane and fin with its measures, sections and twist, the control surfaces with their ends and hinges, the fuselage, and the mass, center of gravity and inertia, with what to check in words.",
+    ),
+    // Test flights (mitcad#6077).
+    (
+        "simulation_flight",
+        "Flies the aircraft of an aerodynamics study by control inputs over time (elevator, ailerons, rudder, throttle) and gives its states (place, attitude, speed, height, angle of attack), the stalls and the touch of the ground, and why the flight ended. The design is not changed.",
+    ),
+    (
+        "simulation_flight_modes",
+        "Gives the steady flight of an aerodynamics study's aircraft (speed, angle of attack, elevator, glide angle, how far the neutral point is behind the center of gravity) and its own motions about it: each one's period, the time in which it halves or doubles, and how the aircraft moves in it.",
+    ),
+    // A solved aircraft at any angle, speed and deflection (mitcad#6077).
+    (
+        "simulation_air_forces",
+        "Gives a solved aerodynamics study's aircraft at any speed, angle of attack, sideslip and deflection of its control surfaces, without a new solve: the forces, moments and coefficients, the lift along the span and how close each part is to its stall, and the range in which the method holds.",
+    ),
+    // Flow studies' parameters, kept results and ranges (mitcad#6123).
+    (
+        "simulation_parameters",
+        "Gives the design's parameters a propeller, pump, airflow or aerodynamics study lists, with their values now, their limits, and why one cannot be changed.",
+    ),
+    (
+        "simulation_comparison",
+        "Compares a flow study's kept results and its present one side by side: the parameters, the settings (those that differ are marked), every number by name with its unit and every curve, one value per result.",
+    ),
+    (
+        "simulation_range",
+        "Gives a flow study's last range of a parameter: each finished step's values, numbers and curves or its failure in words, how far it came, and the best step by a number you name (highest or lowest).",
+    ),
+    (
+        "simulation_range_estimate",
+        "Tells before a parameter's range is solved how many steps it has and about how many seconds they take together, and refuses a range that cannot be solved in words.",
+    ),
+    // A study's mesh before its solve (mitcad#6149).
+    (
+        "simulation_mesh_estimate",
+        "Tells before a study is meshed about how many elements its mesh sizes, or the sizes you ask about, give each body, how much memory the solve needs for them, and whether that fits in what the solver may use.",
+    ),
+    // Fatigue studies (mitcad#6150).
+    (
+        "simulation_fatigue_curve",
+        "Gives the S-N curves a fatigue study counts with, before any solve: for each body the smooth specimen's curve (the material's own, or estimated from a steel's tensile strength), the part's own curve with what each factor does to it, or why it has none; and the static study's load cases.",
+    ),
+    // The Symbol Library (mitcad#6225).
+    (
+        "symbols",
+        "Lists and searches the symbol libraries (This Design, My Library, MitCad): each symbol's library, id, name, group, search words, size and attributes, best match first, and each library's groups and number of symbols.",
+    ),
+    (
+        "symbol_picture",
+        "Gives a library symbol drawn about its base point as lines, fills and texts, with its extents and unit and, when asked, the outline a sketch takes of it and how much a sketch leaves out.",
+    ),
+    (
+        "symbol_selection",
+        "Gives what a selection of a sketch or a drawing would be as a symbol: its base point, its picture, how much of it cannot go into a symbol and the block's name when it is one block.",
+    ),
+    (
+        "symbol_origin",
+        "Tells which of the selected block references or sketch block instances were placed from a symbol library, with the symbol's version when placed and its latest version.",
+    ),
+    // A body's relief in the 3D print (mitcad#6169).
+    (
+        "print_appearance",
+        "Tells what a print appearance, the body's own or one asked about, does on a body's faces: how many get relief and how many stay smooth and why, how many each kind of feature leaves out, the depth its appearances offer and about how many triangles it makes, with the relief's mesh when asked.",
     ),
 ];
 

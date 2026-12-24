@@ -35,18 +35,12 @@ pub(crate) fn slides_on_mate(state: &DocState, component: ComponentUid) -> bool 
     if !matches!(joint.kind, JointKind::Slider | JointKind::Cylindrical) {
         return false;
     }
-    let row = record
-        .part
-        .and_then(|p| state.entry(p))
-        .and_then(|e| match &e.def {
-            FeatureDef::DerivedPart(d) => d.config.as_deref(),
-            _ => None,
-        });
+    let row = record.part.and_then(|p| state.part_row(p));
     record
         .source
         .and_then(|id| state.library_sources.get(id))
         .and_then(|s| s.build.as_ref())
-        .and_then(|b| BuildMeta::read_row(b, row).ok())
+        .and_then(|b| BuildMeta::read_row(b, row.as_deref()).ok())
         .and_then(|meta| meta.linear)
         .is_some_and(|linear| linear.mate.is_some())
 }

@@ -1,0 +1,180 @@
+# SPDX-License-Identifier: MIT
+# A model space view's drafting edited on the Model tab (mitcad#5814) on
+# drafting-viewport-model-tab-5814.json: Drawing1 with one A3 sheet, a
+# 1000 x 500 rectangle in its model space, view 1 (the window 500,250 to
+# 1000,500 at 1:10, its frame 75,217.5 to 125,242.5) and view 2 (the
+# window 0,0 to 50,50 at 1:10, its frame 162.5,142.5 to 167.5,147.5).
+#   1. Plot to Sheet: the part 0,0 to 400,200 of the model space at 1:10
+#      placed at 150,150 (its frame 130,140 to 170,160, view 2 inside it).
+#   2. A double-click inside it enters it; the wheel zooms it once (1.2)
+#      and a double-click inside it at once leaves it: the zoom is sent
+#      first (one undo step, Edit Model Space View) and the Model tab
+#      shows the zoomed window with the Drafting ribbon.
+#   3. A line drawn there from 100,50 to 300,150; the sheet's tab: the
+#      view shows the line (sheet points 138,144 to 162,156 at 0.12 mm a
+#      unit), nothing beside it.
+#   4. View 1's frame given Display Locked; the view selected, its panel's
+#      Edit on the Model Tab shows its window 500,250 to 1000,500 on the
+#      Model tab, nothing refused.
+#   5. One view inside another: inside the entered view, a double-click
+#      over view 2 shows view 2's window 0,0 to 50,50.
+#   6. While a drafting command runs on the sheet, a double-click inside a
+#      view neither enters it nor opens the Model tab.
+# Run by tools/ui-windows-drafting-viewport-model-tab-5814-test.ps1
+# (Windows), tools/ui-drafting-viewport-model-tab-5814-test.sh (Linux,
+# hidden Xvfb) and tools/ui-macos-drafting-viewport-model-tab-5814-test.sh
+# (macOS).
+wait-idle
+mark
+dblclick-logged '^Browser Root/Drawings/Drawing1 at '
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 1'
+wait-log '^Drawing Model tab at '
+wait-log '^Drawing command line at '
+wait-idle
+mark
+click-logged '^Drawing Model tab at '
+wait-log '^Drawing model space shown: D1'
+wait-idle
+
+# The command line takes the keys (as drafting-plot-to-sheet-5584.mitcad-ui).
+mark
+click-logged '^Drawing command line at '
+focus-widget draft_command_field
+key shift
+expect-focus-widget draft_command_field
+wait-idle
+
+# 1. Plot to Sheet: part of the model space at 1:10.
+mark
+command drafting.plot_to_sheet
+wait-log '^Drawing plot to sheet started$'
+wait-log '^Drafting command line: (?=.*"command":"plottosheet")(?=.*"prompt":"First corner of the area")'
+focus-widget draft_command_field
+type 0,0
+key Return
+wait-log '^Drawing plot to sheet first corner 0,0$'
+type 400,200
+key Return
+wait-log '^Drawing plot to sheet area 0,0 to 400,200$'
+wait-log '^Drafting command line: (?=.*"command":"plottosheet")(?=.*"prompt":"Sheet to put it on")'
+key Return
+wait-log '^Drawing plot to sheet on sheet 1$'
+wait-log '^Drafting command line: (?=.*"command":"plottosheet")(?=.*"prompt":"Center of the view)'
+type 1:10
+key Return
+wait-log '^Drawing plot to sheet scale 1:10$'
+wait-log '^Drafting command line: (?=.*"command":"plottosheet")(?=.*"prompt":"Center of the view at 1:10")'
+type 150,150
+key Return
+wait-log '^Drawing plot to sheet placed: view [0-9]+ at 150,150, scale 1:10, frame 130,140 to 170,160$'
+wait-log '^Drafting command line: (?=.*"ended":"finished")'
+wait-idle
+expect-model-text '{"query":"document"}' 'undo' '^Add Model Space View$'
+
+# 2. Entered, zoomed by the wheel, and a double-click inside it again.
+mark
+drawing-sheet-dblclick 140 145
+wait-log '^Drawing model space view [0-9]+ entered$'
+wait-idle
+capture-undo-depth before_zoom
+mark
+drawing-sheet-wheel 140 145 1
+drawing-sheet-dblclick 140 145
+wait-log '^Drawing model space view [0-9]+ inside: \{"zoom":1\.2\}$'
+wait-log '^Drawing model space view [0-9]+ edited: scale [^,]+, window 33\.3[0-9]*,16\.6[0-9]* to 366\.6[0-9]*,183\.3[0-9]*, frame 130,140 to 170,160$'
+wait-log '^Drawing model space view [0-9]+ left: a double-click inside$'
+wait-log '^Drawing model space view [0-9]+ on the Model tab: a double-click inside, window 33\.3[0-9]*,16\.6[0-9]* to 366\.6[0-9]*,183\.3[0-9]*$'
+wait-log '^Drawing model space shown: D1'
+wait-log '^Ribbon tabs: DRAFTING [(]shown DRAFTING[)]$'
+wait-idle
+expect-undo-depth ${before_zoom} 1
+expect-model-text '{"query":"document"}' 'undo' '^Edit Model Space View$'
+expect-no-log '^Drawing model space view [0-9]+ inside: .*"pan"'
+expect-no-log '^Drawing command refused'
+look-picture viewport-model-tab-5814-model-tab
+
+# 3. A line drawn on the Model tab; the sheet's view shows it.
+mark
+click-logged '^Drawing command line at '
+focus-widget draft_command_field
+type l
+key Return
+wait-log '^Drafting command line: (?=.*"command":"line")(?=.*"prompt":"First point")'
+type 100,50
+key Return
+wait-log '^Drafting command line: (?=.*"base":.100,50.)(?=.*"prompt":"Next point")'
+type 300,150
+key Return
+wait-log '^Drafting command line: (?=.*"base":.300,150.)(?=.*"prompt":"Next point")'
+key Return
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Line in the model space of Drawing1")'
+wait-idle
+expect-model-text '{"query":"drafting_query","drawing":"D1","window":[[99,49],[301,151]],"types":["LINE"],"limit":10}' 'total' '^1$'
+mark
+click-logged '^Drawing Sheet tab 1 at '
+wait-log '^Drawing model space left for sheet 1$'
+wait-idle
+screenshot-widget drawingSheet '${MITCAD_TEST_WORK}/sheet-line.png'
+expect-log '^Drawing sheet painted '
+# Along the line in the view, and beside it where nothing is.
+expect-sheet-ink '${MITCAD_TEST_WORK}/sheet-line.png' 70 100 141,145.5 159,154.5
+expect-sheet-ink '${MITCAD_TEST_WORK}/sheet-line.png' 0 10 136,149 150,156
+look-picture viewport-model-tab-5814-sheet
+
+# 4. Display Locked on view 1's frame; its panel's Edit on the Model Tab.
+capture-model-text frame '{"query":"drafting_query","drawing":"D1","sheet":0,"window":[[70,210],[130,250]],"types":["VIEWPORT"]}' 'entities.0.handle'
+model-command '{"cmd":"drafting_set_properties","drawing":"D1","sheet":0,"handles":["${frame}"],"geometry":{"display_locked":"Yes"}}'
+wait-idle
+expect-model-text '{"query":"drafting_properties","drawing":"D1","sheet":0,"handles":["${frame}"]}' 'rows.key=display_locked.value' '^(Yes|yes|true)$'
+mark
+drawing-sheet-click 100 230
+wait-log '^Drawing model space view 1 panel: scale 1:10, frame 75,217\.5 to 125,242\.5$'
+wait-idle
+capture-undo-depth before_locked
+mark
+reveal-widget drawingViewportModelTab
+button '^Edit on the Model Tab$'
+wait-log '^Drawing model space view 1 on the Model tab: Edit on the Model Tab, window 500,250 to 1000,500$'
+wait-log '^Drawing model space shown: D1'
+wait-idle
+expect-undo-depth ${before_locked} 0
+expect-no-log '^Drawing command refused'
+mark
+click-logged '^Drawing Sheet tab 1 at '
+wait-log '^Drawing model space left for sheet 1$'
+wait-idle
+
+# 5. Inside the placed view, a double-click over view 2 inside it: view
+# 2's window.
+mark
+drawing-sheet-dblclick 140 145
+wait-log '^Drawing model space view [0-9]+ entered$'
+wait-idle
+mark
+drawing-sheet-dblclick 165 145
+wait-log '^Drawing model space view [0-9]+ on the Model tab: a double-click inside, window 0,0 to 50,50$'
+wait-log '^Drawing model space shown: D1'
+wait-idle
+expect-no-log '^Drawing model space view [0-9]+ inside: '
+mark
+click-logged '^Drawing Sheet tab 1 at '
+wait-log '^Drawing model space left for sheet 1$'
+wait-idle
+
+# 6. A drafting command running on the sheet: a double-click is its own.
+mark
+click-logged '^Drawing command line at '
+focus-widget draft_command_field
+type l
+key Return
+wait-log '^Drafting command line: (?=.*"command":"line")(?=.*"prompt":"First point")'
+wait-idle
+drawing-sheet-dblclick 140 145
+wait-idle
+focus-widget draft_command_field
+key Escape
+wait-log '^Drafting command line: (?=.*"ended":"(cancelled|finished)")'
+wait-idle
+expect-no-log '^Drawing model space view [0-9]+ (entered|on the Model tab)'
+expect-no-log '^Drawing model space shown: D1'
+command drawing.close

@@ -47,6 +47,11 @@ Modes:
                         (<name>.log) into ui-slow-steps.tsv there
 
 Selection (passed to ctest): -R REGEX, -E REGEX, -L REGEX, -LE REGEX
+  --exclude-from-file FILE
+                        not the tests the file names, one exact name a line,
+                        any number of them (as ctest's option of this name);
+                        a setup or cleanup test of a fixture that a selected
+                        test requires runs all the same
   --tests-from FILE     only the tests the file names, one exact name a line,
                         with the setup and cleanup tests of their fixtures
                         (within the selection above; no expression to grow
@@ -357,6 +362,8 @@ pub struct Options {
     pub select: Vec<String>,
     /// A file of test names, one a line (`ctest::select_named`).
     pub tests_from: Option<PathBuf>,
+    /// A file of test names to leave out, one a line (`ctest::leave_out`).
+    pub exclude_from: Option<PathBuf>,
     /// The `extra-slow` tests (mitcad#5264): left out, `--extra-slow`
     /// added, `--only-extra-slow` only they (`ctest::split_extra_slow`).
     pub extra_slow: crate::ctest::ExtraSlow,
@@ -491,6 +498,7 @@ impl Default for Options {
             jobs: None,
             select: Vec::new(),
             tests_from: None,
+            exclude_from: None,
             extra_slow: crate::ctest::ExtraSlow::Leave,
             config: None,
             ctest: "ctest".to_owned(),
@@ -635,6 +643,7 @@ pub fn parse(args: &[String]) -> Result<Options, String> {
                 o.select.push(name.to_owned());
                 o.select.push(pattern.to_owned());
             }
+            "--exclude-from-file" => o.exclude_from = Some(PathBuf::from(value()?)),
             "--tests-from" => o.tests_from = Some(PathBuf::from(value()?)),
             "--extra-slow" => o.extra_slow = crate::ctest::ExtraSlow::Add,
             "--only-extra-slow" => o.extra_slow = crate::ctest::ExtraSlow::Only,
@@ -851,6 +860,12 @@ mod tests {
         assert_eq!(o.tests_from, Some(PathBuf::from("plan.txt")));
         assert_eq!(o.select, args("-E corpus"));
         assert!(parse(&args("--build b --tests-from")).is_err());
+        assert_eq!(o.exclude_from, None);
+        // The names left out: the runner's own work, never ctest's argument.
+        let o = parse(&args("--build b -E corpus --exclude-from-file out.txt")).unwrap();
+        assert_eq!(o.exclude_from, Some(PathBuf::from("out.txt")));
+        assert_eq!(o.select, args("-E corpus"));
+        assert!(parse(&args("--build b --exclude-from-file")).is_err());
         // The extra-slow tests (mitcad#5264): left out unless asked for.
         use crate::ctest::ExtraSlow;
         assert_eq!(o.extra_slow, ExtraSlow::Leave);

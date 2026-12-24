@@ -121,6 +121,7 @@ pub fn classes_with(data: &str) -> Vec<Class> {
     vec![
         Class {
             number: 500,
+            flags: 0,
             app_name: "MitCad test".into(),
             cpp_name: "MitCadThing".into(),
             dxf_name: "MITCADTHING".into(),
@@ -128,6 +129,7 @@ pub fn classes_with(data: &str) -> Vec<Class> {
         },
         Class {
             number: 501,
+            flags: 0,
             app_name: "MitCad test".into(),
             cpp_name: "MitCadData".into(),
             dxf_name: data.into(),
@@ -135,6 +137,7 @@ pub fn classes_with(data: &str) -> Vec<Class> {
         },
         Class {
             number: 502,
+            flags: 0,
             app_name: "ObjectDBX Classes".into(),
             cpp_name: "AcDbArcDimension".into(),
             dxf_name: "ARC_DIMENSION".into(),
@@ -142,6 +145,7 @@ pub fn classes_with(data: &str) -> Vec<Class> {
         },
         Class {
             number: 503,
+            flags: 0,
             app_name: "ObjectDBX Classes".into(),
             cpp_name: "AcDbMLeader".into(),
             dxf_name: "MULTILEADER".into(),
@@ -149,6 +153,7 @@ pub fn classes_with(data: &str) -> Vec<Class> {
         },
         Class {
             number: 504,
+            flags: 0,
             app_name: "ObjectDBX Classes".into(),
             cpp_name: "AcDbTable".into(),
             dxf_name: "ACAD_TABLE".into(),
@@ -156,6 +161,7 @@ pub fn classes_with(data: &str) -> Vec<Class> {
         },
         Class {
             number: 505,
+            flags: 0,
             app_name: "ObjectDBX Classes".into(),
             cpp_name: "AcDbMLeaderStyle".into(),
             dxf_name: "MLEADERSTYLE".into(),
@@ -163,6 +169,7 @@ pub fn classes_with(data: &str) -> Vec<Class> {
         },
         Class {
             number: 506,
+            flags: 0,
             app_name: "ObjectDBX Classes".into(),
             cpp_name: "AcDbTableStyle".into(),
             dxf_name: "TABLESTYLE".into(),
@@ -170,6 +177,7 @@ pub fn classes_with(data: &str) -> Vec<Class> {
         },
         Class {
             number: 507,
+            flags: 0,
             app_name: "ObjectDBX Classes".into(),
             cpp_name: "AcDbField".into(),
             dxf_name: "FIELD".into(),
@@ -177,6 +185,7 @@ pub fn classes_with(data: &str) -> Vec<Class> {
         },
         Class {
             number: 508,
+            flags: 0,
             app_name: "ObjectDBX Classes".into(),
             cpp_name: "AcDbFieldList".into(),
             dxf_name: "FIELDLIST".into(),
@@ -936,17 +945,12 @@ fn mleader(v: Version) -> Vec<u8> {
     w.data.bit(false);
     w.h(5, 0);
     cmc(&mut w, 256);
-    w.data
-        .bd3([1.0; 3])
-        .bd(0.0)
-        .bs(0)
-        .bit(false)
-        .bl(0)
-        .bl(0)
-        .bit(false)
-        .bs(0)
-        .bs(0)
-        .bd(1.0);
+    w.data.bd3([1.0; 3]).bd(0.0).bs(0).bit(false);
+    if !r2010 {
+        // The list of arrow heads, up to R2007.
+        w.data.bl(0);
+    }
+    w.data.bl(0).bit(false).bs(0).bs(0).bd(1.0);
     if r2010 {
         w.data.bs(0).bs(9).bs(9);
     }
@@ -1027,8 +1031,9 @@ fn table(v: Version) -> Vec<u8> {
         table_content(&mut w);
         return w.finish(false);
     }
+    // Its flag for its values, 22 as drawings have it.
     w.data
-        .bs(0)
+        .bs(22)
         .bd3([1.0, 0.0, 0.0])
         .bl(2)
         .bl(2)
@@ -1038,7 +1043,7 @@ fn table(v: Version) -> Vec<u8> {
         .bd(8.0);
     let r2007 = v >= Version::R2007;
     for text in ["A1", "B1", "A2", "B2"] {
-        w.data.bs(1).rc(0).bit(false).bit(false).bl(0).bl(0).bd(0.0);
+        w.data.bs(1).rc(0).bit(false).bit(false).bl(1).bl(1).bd(0.0);
         if !r2007 {
             w.text(text);
             w.data.bit(false);
@@ -1075,12 +1080,10 @@ fn table(v: Version) -> Vec<u8> {
     w.data.bit(false).bit(false).bit(false).bit(false);
     w.h(5, TABLE_BLOCK);
     w.h(5, TABLE_STYLE);
-    if r2007 {
-        // Each text cell's field object: the last cell's, none for the
-        // others.
-        for cell in ["A1", "B1", "A2", "B2"] {
-            w.h(5, if cell == "B2" { CELL_FIELD } else { 0 });
-        }
+    // Each text cell's field object: the last cell's in R2007, none for the
+    // others.
+    for cell in ["A1", "B1", "A2", "B2"] {
+        w.h(5, if r2007 && cell == "B2" { CELL_FIELD } else { 0 });
     }
     w.finish(false)
 }

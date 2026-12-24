@@ -113,7 +113,28 @@ const NOTICE_SEMICOLON: &str = "\
 
 fn run(id: &str) -> String {
     let d = dialect(id).expect("a dialect");
-    post(&program_for(id), d.as_ref(), &PostSettings::default(), None).unwrap()
+    post(
+        &program_for(id),
+        d.as_ref(),
+        &PostSettings::default(),
+        machine_for(id).as_ref(),
+    )
+    .unwrap()
+}
+
+/// The machine the shared program needs on a dialect: the controller's own
+/// changer where the program cannot stop for the second tool (RichAuto
+/// DSP, mitcad#6457), none on the others.
+fn machine_for(id: &str) -> Option<Machine> {
+    (id == "richauto_dsp").then(|| Machine {
+        controller: id.into(),
+        spindle: Spindle {
+            spin_up_seconds: 0.0,
+            ..machine(ToolChanger::Controller).spindle
+        },
+        park: None,
+        ..machine(ToolChanger::Controller)
+    })
 }
 
 /// The shared program for a dialect: air blast instead of flood coolant
@@ -143,7 +164,8 @@ fn every_dialect_is_listed_once_by_its_id() {
             "carvera_air",
             "estlcam",
             "haas_pre_ngc",
-            "masso"
+            "masso",
+            "richauto_dsp"
         ]
     );
     assert!(dialect("fanuc").is_none());
@@ -607,7 +629,8 @@ fn every_program_starts_with_the_notice_that_cam_is_experimental() {
                 line_numbers: true,
                 ..PostSettings::default()
             };
-            let g = post(&program_for(d.id()), d.as_ref(), &settings, None).unwrap();
+            let m = machine_for(d.id());
+            let g = post(&program_for(d.id()), d.as_ref(), &settings, m.as_ref()).unwrap();
             let body = g.strip_prefix("%\n").unwrap_or(&g);
             // The classic Haas control's program number after the tape mark.
             let body = body.strip_prefix("O1000\n").unwrap_or(body);
@@ -673,6 +696,8 @@ fn machine(changer: ToolChanger) -> Machine {
         table: None,
         lathe: None,
         tool_change_z: None,
+        acceleration: None,
+        corner_tolerance: None,
     }
 }
 
@@ -922,6 +947,11 @@ fn golden(id: &str) -> (&'static str, &'static str) {
             include_str!("golden/masso-inch.nc"),
             include_str!("golden/masso-peck.nc"),
         ),
+        // In millimeters: RichAuto DSP takes no inches (mitcad#6457).
+        "richauto_dsp" => (
+            include_str!("golden/richauto_dsp-mm.cnc"),
+            include_str!("golden/richauto_dsp-peck.cnc"),
+        ),
         _ => panic!("no golden files for {id}"),
     }
 }
@@ -936,6 +966,20 @@ fn inches() -> PostSettings {
 #[test]
 fn every_dialect_writes_inches_with_every_length_and_feed_converted() {
     for d in dialects() {
+        if !d.takes_inches() {
+            // Refused in words; the golden program is in millimeters.
+            let e = post(&program_for(d.id()), d.as_ref(), &inches(), None).unwrap_err();
+            assert_eq!(
+                e.message,
+                format!(
+                    "{} takes programs in millimeters only: choose Millimeters as the program's \
+                     units.",
+                    d.label()
+                )
+            );
+            assert_eq!(run(d.id()), golden(d.id()).0, "{}", d.id());
+            continue;
+        }
         let g = post(&program_for(d.id()), d.as_ref(), &inches(), None).unwrap();
         assert_eq!(g, golden(d.id()).0, "{}", d.id());
     }
@@ -979,8 +1023,11 @@ fn holes(peck: bool, chip_break: bool) -> Program {
             spindle_rpm: 3000.0,
             feed: 200.0,
             plunge_feed: 150.0,
+            ramp_feed: None,
         },
         order: Default::default(),
+        tap: None,
+        bore: None,
     };
     let mut p = Program::new("Holes", 15.0);
     p.operations.push(ProgramOp {
@@ -1241,6 +1288,9 @@ fn an_arc_whose_end_rounds_to_its_start_is_no_whole_turn() {
             ..PostSettings::default()
         };
         for d in dialects() {
+            if units == Units::Inches && !d.takes_inches() {
+                continue;
+            }
             let g = post(&short_arcs(), d.as_ref(), &settings, None).unwrap();
             if !d.supports_arcs() {
                 assert!(arcs_in_place(&g).is_empty(), "{} {units:?}", d.id());
@@ -1496,8 +1546,11 @@ fn drilling(name: &str, points: Vec<[f64; 2]>, peck: bool, chip_break: bool) -> 
             spindle_rpm: 3000.0,
             feed: 200.0,
             plunge_feed: 150.0,
+            ramp_feed: None,
         },
         order: Default::default(),
+        tap: None,
+        bore: None,
     };
     ProgramOp {
         copy: None,
@@ -1696,10 +1749,11 @@ fn a_program_written_anyway_lists_its_failed_checks_after_the_notice() {
                 comments,
                 ..PostSettings::default()
             };
-            let clean = post(&program_for(d.id()), d.as_ref(), &settings, None).unwrap();
+            let m = machine_for(d.id());
+            let clean = post(&program_for(d.id()), d.as_ref(), &settings, m.as_ref()).unwrap();
             let mut program = program_for(d.id());
             program.failed_checks = checks.clone();
-            let g = post(&program, d.as_ref(), &settings, None).unwrap();
+            let g = post(&program, d.as_ref(), &settings, m.as_ref()).unwrap();
             let notice = match d.comment_style() {
                 CommentStyle::Parentheses => NOTICE,
                 CommentStyle::Semicolon => NOTICE_SEMICOLON,

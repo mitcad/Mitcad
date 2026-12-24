@@ -103,6 +103,7 @@ const CommandText kCommandTexts[] = {
     {"make.print3d", {"RibbonLabel", "Send to Slicer"}, {}},
     {"make.cam_setup", {"RibbonLabel", "New Setup"}, {}},
     {"make.cam_roughing_3d", {"RibbonLabel", "3D Roughing"}, {}},
+    {"make.cam_adaptive_3d", {"RibbonLabel", "3D Adaptive"}, {}},
     {"make.cam_turn_rough", {"RibbonLabel", "Turn Roughing"}, {}},
     {"sketch.auto_constrain", {"RibbonLabel", "Auto Constrain"}, {}},
     {"surface.offset_curve", {"RibbonLabel", "Offset Curve"}, {}},
@@ -152,7 +153,14 @@ const CommandText kCommandTexts[] = {
     {"make.cam_rest", {"mitcad::MainWindow", "Rest Machining"}, {}},
     {"make.cam_raster_finish", {"mitcad::MainWindow", "Raster Finishing"}, {}},
     {"make.cam_waterline_finish", {"mitcad::MainWindow", "Waterline Finishing"}, {}},
+    {"make.cam_horizontal_finish", {"mitcad::MainWindow", "Horizontal Finishing"}, {}},
+    {"make.cam_round_finish", {"mitcad::MainWindow", "Round Finishing"}, {}},
+    {"make.cam_deburr", {"mitcad::MainWindow", "Deburr"}, {}},
     {"make.cam_drill", {"mitcad::MainWindow", "Drill"}, {}},
+    {"make.cam_trace", {"mitcad::MainWindow", "Trace"}, {}},
+    {"make.cam_helical_bore", {"mitcad::MainWindow", "Helical Bore"}, {}},
+    {"make.cam_turn_drill", {"mitcad::MainWindow", "Turn Drill"}, {}},
+    {"make.cam_thread_mill", {"mitcad::MainWindow", "Thread Milling"}, {}},
     {"make.cam_turn_face", {"mitcad::MainWindow", "Turn Facing"}, {}},
     {"make.cam_turn_finish", {"mitcad::MainWindow", "Turn Finishing"}, {}},
     {"make.cam_turn_groove", {"mitcad::MainWindow", "Grooving"}, {}},
@@ -193,7 +201,8 @@ const CommandText kCommandTexts[] = {
     {"drawing.export_dwg", {"mitcad::MainWindow", "DWG…"}, {}},
     {"tools.preferences.general", {"mitcad::ViewController", "Preferences: %1"}, {"View", "General"}},
     {"tools.preferences.navigation", {"mitcad::ViewController", "Preferences: %1"}, {"View", "Navigation"}},
-    {"tools.preferences.display", {"mitcad::ViewController", "Preferences: %1"}, {"View", "Display"}},
+    // No page since mitcad#5812: a hidden command, run by its id.
+    {"tools.preferences.display", {"mitcad::ViewController", "Preferences"}, {}},
     {"tools.preferences.cache", {"mitcad::ViewController", "Preferences: %1"}, {"View", "Cache"}},
     {"tools.preferences.cloud", {"mitcad::ViewController", "Preferences: %1"}, {"View", "Git"}},
     {"tools.preferences.updates", {"mitcad::ViewController", "Preferences: %1"}, {"View", "Updates"}},
@@ -206,6 +215,36 @@ const CommandText kCommandTexts[] = {
     {"tools.preferences.suppliers", {"mitcad::ViewController", "Preferences: %1"}, {"View", "Suppliers"}},
     {"tools.preferences.assembly", {"mitcad::ViewController", "Preferences: %1"}, {"View", "Assembly"}},
     {"tools.preferences.links", {"mitcad::ViewController", "Preferences: %1"}, {"View", "Links"}},
+    {"tools.preferences.sync", {"mitcad::ViewController", "Preferences: %1"}, {"View", "Sync"}},
+    // The Simulate workspace's supports, loads and thermal conditions, defined
+    // from tables of types (mitcad#1335, MainWindowSimulate.cpp and
+    // MainWindowSimulateThermal.cpp): their names, or the short labels of
+    // kEdgeNameLabels (RibbonLabels.cpp) of those longer in some languages.
+    {"simulate.fixed", {"mitcad::MainWindow", "Fixed"}, {}},
+    {"simulate.frictionless", {"RibbonLabel", "Frictionless"}, {}},
+    {"simulate.displacement", {"RibbonLabel", "Displacement"}, {}},
+    {"simulate.pin", {"RibbonLabel", "Pin"}, {}},
+    {"simulate.force", {"mitcad::MainWindow", "Force"}, {}},
+    {"simulate.pressure", {"mitcad::MainWindow", "Pressure"}, {}},
+    {"simulate.gravity", {"mitcad::MainWindow", "Gravity"}, {}},
+    {"simulate.moment", {"mitcad::MainWindow", "Moment"}, {}},
+    {"simulate.remote", {"RibbonLabel", "Remote Load"}, {}},
+    {"simulate.bearing", {"RibbonLabel", "Bearing Load"}, {}},
+    {"simulate.temperature", {"mitcad::MainWindow", "Temperature"}, {}},
+    {"simulate.convection", {"mitcad::MainWindow", "Convection"}, {}},
+    {"simulate.heat_flux", {"RibbonLabel", "Heat Flux"}, {}},
+    {"simulate.heat_generation", {"mitcad::MainWindow", "Heat Generation"}, {}},
+    {"simulate.radiation", {"RibbonLabel", "Radiation"}, {}},
+    // The pages of mitcad#5812.
+    {"tools.preferences.appearance", {"mitcad::ViewController", "Preferences: %1"}, {"View", "Appearance"}},
+    {"tools.preferences.view3d", {"mitcad::ViewController", "Preferences: %1"}, {"View", "3D View"}},
+    {"tools.preferences.browser", {"mitcad::ViewController", "Preferences: %1"}, {"View", "Browser and Timeline"}},
+    {"tools.preferences.graphics", {"mitcad::ViewController", "Preferences: %1"}, {"View", "Graphics"}},
+    {"tools.preferences.design", {"mitcad::ViewController", "Preferences: %1"}, {"View", "Design"}},
+    {"tools.preferences.drawings", {"mitcad::ViewController", "Preferences: %1"}, {"View", "Drawings"}},
+    {"tools.preferences.extrude", {"mitcad::ViewController", "Preferences: %1"}, {"View", "Extrude"}},
+    {"tools.preferences.selection_card", {"mitcad::ViewController", "Preferences: %1"}, {"View", "Selection card"}},
+    {"tools.preferences.files", {"mitcad::ViewController", "Preferences: %1"}, {"View", "Files and Saving"}},
     // The Mode's Full (mitcad#5279): named by movementLevelName. Play and
     // Joints have short labels of the table (RibbonLabels.cpp).
     {"assemble.mode_full", {"mitcad::MovementLevels", "Full"}, {}},
@@ -225,6 +264,7 @@ const CommandText kCommandTexts[] = {
     {"drafting.layer", {"mitcad::MainWindow", "Layer"}, {}},
     {"drafting.insert", {"RibbonLabel", "Insert"}, {}},
     {"drafting.block", {"RibbonLabel", "Create"}, {}},
+    {"drafting.add_symbol", {"RibbonLabel", "Symbol"}, {}}, // mitcad#6225
     // Plot to Sheet in the Drafting tab's Output group (mitcad#5584).
     {"drafting.plot_to_sheet", {"RibbonLabel", "To Sheet"}, {}},
     // The rest of its commands, by their names (MainWindowDrafting.cpp).
@@ -257,6 +297,28 @@ const CommandText kCommandTexts[] = {
     {"drafting.laydel", {"RibbonLabel", "Delete"}, {}},
     {"drafting.laythw", {"RibbonLabel", "Thaw All"}, {}},
     {"drafting.layon", {"mitcad::MainWindow", "Turn All Layers On"}, {}},
+    // V-Carve Clearance's panel (mitcad#5844): a CAM operation's name from
+    // the table.
+    {"make.cam_v_carve_clearance", {"mitcad::MainWindow", "V-Carve Clearance"}, {}},
+    // The Model tab's Sketch Mode (mitcad#5926, kSketchModeTools in
+    // MainWindowDrafting.cpp).
+    {"drafting.sketch_dimension", {"RibbonLabel", "Dimension"}, {}},
+    {"drafting.constraint_coincident", {"mitcad::MainWindow", "Coincident"}, {}},
+    {"drafting.constraint_horizontal", {"mitcad::MainWindow", "Horizontal"}, {}},
+    {"drafting.constraint_vertical", {"mitcad::MainWindow", "Vertical"}, {}},
+    {"drafting.constraint_tangent", {"mitcad::MainWindow", "Tangent"}, {}},
+    {"drafting.constraint_equal", {"mitcad::MainWindow", "Equal"}, {}},
+    {"drafting.constraint_parallel", {"mitcad::MainWindow", "Parallel"}, {}},
+    {"drafting.constraint_perpendicular", {"mitcad::MainWindow", "Perpendicular"}, {}},
+    {"drafting.constraint_fix", {"mitcad::MainWindow", "Fix"}, {}},
+    {"drafting.constraint_concentric", {"mitcad::MainWindow", "Concentric"}, {}},
+    {"drafting.constraint_collinear", {"mitcad::MainWindow", "Collinear"}, {}},
+    {"drafting.constraint_symmetric", {"mitcad::MainWindow", "Symmetric"}, {}},
+    {"drafting.delete_constraints", {"mitcad::MainWindow", "Delete Constraints"}, {}},
+    // Quick Select's dialog in the Modify group's menu (mitcad#5453): its
+    // own short label, the name's verb (the name was too wide in six
+    // languages).
+    {"drafting.qselect", {"RibbonLabel", "Select"}, {}},
 };
 
 // The buttons the code adds where the layout names an extra
@@ -588,6 +650,141 @@ void annotateGroupTests(const QString& code, const std::vector<Label>& all) {
   }
 }
 
+// The labels of the CNC tab's commands but Round Finishing's (mitcad#6279).
+std::vector<Label> otherCncLabels(const std::vector<Label>& all) {
+  QFile file(QStringLiteral(":/layout/default.json"));
+  check(file.open(QIODevice::ReadOnly), QStringLiteral("the default layout loads"));
+  QString error;
+  const mitcad::CommandLayout layout =
+      mitcad::CommandLayout::fromJson(QJsonDocument::fromJson(file.readAll()).object(), &error);
+  std::vector<Label> others;
+  for (const Label& entry : all) {
+    if (entry.what != QLatin1String("make.cam_round_finish") &&
+        !layout.placesOf(entry.what).filter(QStringLiteral("MAKE_CNC/")).isEmpty()) {
+      others.push_back(entry);
+    }
+  }
+  check(others.size() > 20, QStringLiteral("the CNC tab's other labels are found (%1)").arg(others.size()));
+  return others;
+}
+
+// Round Finishing's caption, one word of its name (mitcad#6279), is no
+// other command's label on the CNC tab. `code` names the language for the
+// message.
+void roundFinishingTests(const QString& code, const std::vector<Label>& others) {
+  Lookup table;
+  table.table = QStringLiteral("make.cam_round_finish");
+  const QString caption = lookUp({QString(), table});
+  check(!caption.isEmpty(), QStringLiteral("%1: Round Finishing has a caption").arg(code));
+  for (const Label& entry : others) {
+    check(lookUp(entry).compare(caption, Qt::CaseInsensitive) != 0,
+          QStringLiteral("%1: Round Finishing's caption \"%2\" is not %3's too").arg(code, caption, entry.what));
+  }
+}
+
+// The labels of the DRAWING tab's commands (mitcad#6451), in the order of
+// `all`.
+std::vector<Label> drawingTabLabels(const std::vector<Label>& all) {
+  QFile file(QStringLiteral(":/layout/default.json"));
+  check(file.open(QIODevice::ReadOnly), QStringLiteral("the default layout loads"));
+  QString error;
+  const mitcad::CommandLayout layout =
+      mitcad::CommandLayout::fromJson(QJsonDocument::fromJson(file.readAll()).object(), &error);
+  std::vector<Label> drawing;
+  for (const Label& entry : all) {
+    for (const QString& place : layout.placesOf(entry.what)) {
+      if (place.startsWith(QLatin1String("DRAWING/"))) {
+        drawing.push_back(entry);
+        break;
+      }
+    }
+  }
+#ifdef MITCAD_TEST_COMMAND_LABELS
+  check(drawing.size() > 60, QStringLiteral("the Drawing tab's labels are found (%1)").arg(drawing.size()));
+#endif
+  return drawing;
+}
+
+// No two commands of the Drawing tab have the same caption (mitcad#6451:
+// Sketch Circle read as Circle does, under the same icon, in twelve
+// languages). `code` names the language for the message.
+void drawingTabTests(const QString& code, const std::vector<Label>& drawing) {
+  std::map<QString, QString> commands;
+  for (const Label& entry : drawing) {
+    const QString caption = lookUp(entry);
+    const auto [found, added] = commands.emplace(caption.toCaseFolded(), entry.what);
+    check(added, QStringLiteral("%1: %2's caption \"%3\" is not %4's too on the Drawing tab")
+                     .arg(code, entry.what, caption, found->second));
+  }
+}
+
+// The drafting labels of mitcad#6414, the captions mitcad#6451 told apart
+// and the Simulate workspace's six: whole with a tenth of the room to
+// spare, so that another platform's wider interface font does not elide
+// them.
+const char* const kRoomyLabels[] = {
+    "drawing.plot_style_tables", "drawing.sketch_rectangle", "drawing.sketch_constraint",
+    "drawing.sketch_dimension",  "drawing.sketch_line_type", "drawing.sketch_delete",
+    "drafting.sketch_mode",      "drafting.constraint_horizontal", "drafting.constraint_vertical",
+    "simulate.thermal_settings", "simulate.heat_generation",
+    "simulate.nonlinear_settings", "simulate.topology_settings",
+    "simulate.load_displacement", "simulate.temperature_history",
+    "drawing.sketch_line",       "drawing.sketch_circle",    "drawing.projected_view",
+    "drawing.sketch_hatch",
+};
+
+// Each of kRoomyLabels within nine tenths of the room. `code` names the
+// language for the message. macOS's room is measured for its own wider font
+// (ribbonLabelWidthLimit): there the labels are whole (languageTests), the
+// spare tenth is not asked.
+void roomyLabelTests(const QString& code) {
+#ifndef Q_OS_MACOS
+  const QFontMetrics metrics(labelFont());
+  const int room = mitcad::ribbonLabelWidthLimit(kFloatingIconPixels);
+  for (const char* command : kRoomyLabels) {
+    Lookup table;
+    table.table = QString::fromLatin1(command);
+    const QString label = lookUp({QString(), table});
+    const int width = metrics.horizontalAdvance(label);
+    check(!label.isEmpty() && width * 10 <= room * 9,
+          QStringLiteral("%1: %2's label \"%3\" leaves a tenth of its room free (%4 px of %5)")
+              .arg(code, table.table, label)
+              .arg(width)
+              .arg(room));
+  }
+#else
+  (void)code;
+  (void)kRoomyLabels;
+#endif
+}
+
+// Search Symbols' caption in a sketch and in a drawing (mitcad#6444: it read
+// Find Symbol): one or two words of the command's label, whole in both
+// layouts, and no other symbol command's caption.
+void symbolSearchTests() {
+  const auto captionOf = [](const QString& id) {
+    Lookup table;
+    table.table = id;
+    return lookUp({QString(), table});
+  };
+  const QStringList words{QStringLiteral("Search"), QStringLiteral("Symbols")}; // MainWindowSymbols.cpp
+  for (const QString& mode : {QStringLiteral("sketch"), QStringLiteral("drafting")}) {
+    const QString id = mode + QStringLiteral(".symbol_search");
+    const QString caption = captionOf(id);
+    bool ofTheLabel = !caption.isEmpty();
+    for (const QString& word : caption.split(QLatin1Char(' '))) {
+      ofTheLabel = ofTheLabel && words.contains(word);
+    }
+    check(ofTheLabel, QStringLiteral("en: %1's caption \"%2\" is made of the label's words").arg(id, caption));
+    check(wholeInBothLayouts(caption),
+          QStringLiteral("en: %1's caption \"%2\" is whole under its icon, Floating and Docked").arg(id, caption));
+    for (const QString& other : {QStringLiteral(".export_symbol"), QStringLiteral(".update_symbol")}) {
+      check(captionOf(mode + other) != caption,
+            QStringLiteral("en: %1's caption \"%2\" is not %3's too").arg(id, caption, mode + other));
+    }
+  }
+}
+
 // The labels of the installed catalogue (code) against their English
 // labels.
 void languageTests(const QString& code, const std::vector<Label>& all, const QStringList& english) {
@@ -692,6 +889,12 @@ int ribbonLabelFitTests() {
               .arg(annotations, label));
   }
   annotateGroupTests(QStringLiteral("en"), all);
+  roomyLabelTests(QStringLiteral("en"));
+  const std::vector<Label> cncLabels = otherCncLabels(all);
+  roundFinishingTests(QStringLiteral("en"), cncLabels);
+  symbolSearchTests();
+  const std::vector<Label> drawingLabels = drawingTabLabels(all);
+  drawingTabTests(QStringLiteral("en"), drawingLabels);
 #ifdef MITCAD_TEST_COMMAND_LABELS
   check(addAnnotationListed, QStringLiteral("en: Add Annotation… (make.note) has a label"));
 #else
@@ -716,6 +919,9 @@ int ribbonLabelFitTests() {
     QCoreApplication::installTranslator(&translator);
     languageTests(code, all, english);
     annotateGroupTests(code, all);
+    roomyLabelTests(code);
+    roundFinishingTests(code, cncLabels);
+    drawingTabTests(code, drawingLabels);
     QCoreApplication::removeTranslator(&translator);
   }
 #ifdef Q_OS_WIN

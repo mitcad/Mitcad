@@ -24,7 +24,7 @@ mkdir -p "$UI_OUT/files"
   cat "$UI_OUT/setup.log" >&2
   exit 1
 }
-MITCAD_TEST_WORK=$UI_OUT/files MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_WORK=$UI_OUT/files \
   MITCAD_TEST_INPUT=$here/ui-scripts/vertex-chamfer-panel.mitcad-ui \
   ui_run_app vertex-chamfer-panel --ui=qt --no-recovery --no-mcp --open "$UI_OUT/files/vertex-chamfer-panel.mitcad"
 ui_expect_log 'Panel Chamfer input vertices.0.distance at' 'Type Vertex shows the Vertices list'

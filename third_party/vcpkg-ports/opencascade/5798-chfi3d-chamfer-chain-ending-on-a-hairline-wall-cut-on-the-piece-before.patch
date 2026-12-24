@@ -1,0 +1,347 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Chamfers: a chain ending on a hairline wall face, the face at the end
+cutting the bevel back on the wall before it (mitcad#5798).
+
+A tangent chain whose last edge is the rim of a sliver face (0.0002 wide,
+continuing the wall before it at 1e-4 to 7e-4 rad) ends at a corner where
+another wall meets the sliver. The stripe's last piece P is the sliver's,
+0.0002 long; the corner (PerformOneCorner, OnSame) cuts it with the face
+at the end grown past its edge. That face crosses the chamfer's other
+contact not on P's, whose section starts a little further on as the
+sliver turns (d * angle, up to 0.0017), but on the contact of the piece Q
+before it, run on past Q's end, or back along it up to the chamfer's size
+where the next wall turns off at 45 degrees (5.27 back on the reported
+design, whose chain ends at the bore). IntersUpdateOnSame found no point
+on P's contact and the corner threw ("OneCorner : bouchon non ecrit").
+
+ChFi3d_HairEndOnPieceBefore (called in PerformOneCorner where the OnSame
+end's other attempts found no crossing) takes the hair piece and the piece
+before it as one at the end: P's surface and Q's are one within the
+tolerance over P (P's contact on the sliver lies within it of Q's
+surface; 1.3e-7 at the reported angles), so P is put on Q's surface, one
+face with Q (FilDS merges pieces on one surface), its contact on the
+sliver kept with a p-curve on that surface, its other contact Q's run on
+past the end. The pieces' common section on that side moves back from
+Q's end to X, P's length short of the crossing T: P runs along the cut, a
+strip as wide as the sliver, and Q's contact ends at X (its tolerance the
+arc side's, the pieces now on one curve there). The corner then cuts P
+with the face at the end as at any OnSame end: the cap on the grown face
+from P's point on the arc to T, the face's edge prolonged up to T. Only
+chamfers whose end piece is shorter than 100 approximation tolerances,
+its contact within one of Q's surface, Q's other contact a line or a
+circle with its p-curves.
+
+The lab case 5627-pocket-wall-sliver-rim-chamfers' wall_* variants (the
+wall's chain alone, a sliver turned 1e-4 or 6.7e-4 rad, the next wall at
+90 or 45 degrees, chamfers of 1.1 and 2.5) build, each valid and the
+exact one: the body less the wedge along the rim up to the next wall's
+plane, no material more or less (the lab case
+5798-pocket-wall-chain-ending-on-a-hairline-wall). The reported design's
+chamfer of 4.45 on its chain between the two slivers, on the file's
+stored body (the lab case 5621-sliver-chamfers), builds, valid.
+
+The patch's test: third_party/vcpkg-ports/docs/opencascade-patch-tests.md,
+section 5798.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx
+index df06290f..b45ce07b 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx
+@@ -13938,6 +13938,264 @@ static bool ChFi3d_WholeProlongedEdge(const TopoDS_Edge&                    Arcp
+   return true;
+ }
+ 
++//=======================================================================
++// function : ChFi3d_HairEndOnPieceBefore
++// purpose  : (mitcad#5798) A chamfer's OnSame end whose end piece P is a
++//            hair long: its contact on side IFadArc runs along the rim of
++//            a sliver face (0.0002 wide, continuing at a slight crease the
++//            face of the piece Q before it), from B0, where Q's contact on
++//            that side ends, to Pw on the arc at the corner. The face at
++//            the end, grown past its edge, cuts the opposite contact at T
++//            not on P's (whose section starts a little further on, as the
++//            sliver turns) but on Q's, run on past Q's end or up to the
++//            chamfer's size back along it: P's contact misses the face,
++//            and the cap was not made. P's surface and Q's are one within
++//            the tolerance over P (its contact on the sliver lies within
++//            Tol of Q's surface): P is taken onto Q's surface, one face
++//            with Q, its opposite contact Q's run on past the end, and the
++//            pieces' common section on the opposite side moved back from Q
++//            to X, P's length short of T, so that P runs along the cut, a
++//            strip as wide as the sliver (Q's opposite contact now ends at
++//            X). The corner then cuts P with the face at the end as at any
++//            OnSame end. Only chamfers, Q's opposite contact a line or a
++//            circle with its curves, P shorter than 100 Tol (0.01 with the
++//            default approximation tolerance).
++//=======================================================================
++
++static bool ChFi3d_HairEndOnPieceBefore(TopOpeBRepDS_DataStructure&                         DStr,
++                                        NCollection_Sequence<occ::handle<ChFiDS_SurfData>>& SeqFil,
++                                        const int                                           num,
++                                        const bool                                          isfirst,
++                                        const int                                           IFadArc,
++                                        const occ::handle<ChFiDS_Spine>&                    spine,
++                                        const occ::handle<BRepAdaptor_Surface>&             HBs,
++                                        const double                                        Tol)
++{
++  if (occ::down_cast<ChFiDS_ChamfSpine>(spine).IsNull() || spine->IsPeriodic() || HBs.IsNull())
++  {
++    return false;
++  }
++  const int nq = isfirst ? num + 1 : num - 1;
++  if (nq < 1 || nq > SeqFil.Length())
++  {
++    return false;
++  }
++  const occ::handle<ChFiDS_SurfData> P   = SeqFil.Value(num);
++  const occ::handle<ChFiDS_SurfData> Q   = SeqFil.Value(nq);
++  const int                          opp = 3 - IFadArc;
++  if (P->Surf() == Q->Surf() || P->Index(opp) <= 0 || P->Index(opp) != Q->Index(opp) || P->Index(IFadArc) <= 0
++      || Q->Index(IFadArc) <= 0 || P->SeamCrossingSide() != 0 || Q->SeamCrossingSide() != 0
++      || !(isfirst ? P->LastSection() : Q->LastSection()).IsNull())
++  {
++    return false;
++  }
++  // P's contact on the arc's side, from B0 (where Q's ends) to Pw.
++  const ChFiDS_CommonPoint& CPw = P->Vertex(isfirst, IFadArc);
++  const ChFiDS_CommonPoint& CPb = P->Vertex(!isfirst, IFadArc);
++  const double              w   = CPw.Point().Distance(CPb.Point());
++  if (w <= Precision::Confusion() || w > 100. * Tol
++      || CPb.Point().Distance(Q->Vertex(isfirst, IFadArc).Point()) > Tol)
++  {
++    return false;
++  }
++  const ChFiDS_FaceInterference& FQo = Q->Interference(opp);
++  const ChFiDS_FaceInterference& FQa = Q->Interference(IFadArc);
++  const ChFiDS_FaceInterference& FPa = P->Interference(IFadArc);
++  const occ::handle<Geom_Surface> SQ = DStr.Surface(Q->Surf()).Surface();
++  if (SQ.IsNull() || FQo.LineIndex() <= 0 || FPa.LineIndex() <= 0 || FQo.PCurveOnFace().IsNull()
++      || FQo.PCurveOnSurf().IsNull() || FQa.PCurveOnSurf().IsNull() || FPa.PCurveOnFace().IsNull())
++  {
++    return false;
++  }
++  // (Q's opposite contact and its p-curves run on past their ends.)
++  occ::handle<Geom_Curve> Cq = DStr.Curve(FQo.LineIndex()).Curve();
++  while (occ::handle<Geom_TrimmedCurve> aT = occ::down_cast<Geom_TrimmedCurve>(Cq))
++  {
++    Cq = aT->BasisCurve();
++  }
++  const auto basis2d = [](occ::handle<Geom2d_Curve> C) {
++    while (occ::handle<Geom2d_TrimmedCurve> aT = occ::down_cast<Geom2d_TrimmedCurve>(C))
++    {
++      C = aT->BasisCurve();
++    }
++    return C;
++  };
++  const occ::handle<Geom2d_Curve> Cf = basis2d(FQo.PCurveOnFace());
++  const occ::handle<Geom2d_Curve> Cs = basis2d(FQo.PCurveOnSurf());
++  if (Cq.IsNull() || Cf.IsNull() || Cs.IsNull())
++  {
++    return false;
++  }
++  const GeomAdaptor_Curve aCq(Cq);
++  if ((aCq.GetType() != GeomAbs_Line && aCq.GetType() != GeomAbs_Circle)
++      || (Geom2dAdaptor_Curve(Cf).GetType() != GeomAbs_Line && Geom2dAdaptor_Curve(Cf).GetType() != GeomAbs_Circle)
++      || (Geom2dAdaptor_Curve(Cs).GetType() != GeomAbs_Line && Geom2dAdaptor_Curve(Cs).GetType() != GeomAbs_Circle))
++  {
++    return false;
++  }
++  const TopoDS_Face               Fo = TopoDS::Face(DStr.Shape(Q->Index(opp)));
++  const occ::handle<Geom_Surface> SF = BRep_Tool::Surface(Fo);
++  if (SF.IsNull())
++  {
++    return false;
++  }
++  // (The contact and its two p-curves one curve at a parameter.)
++  const auto isOneCurve = [&](const double u) {
++    const gp_Pnt   p   = Cq->Value(u);
++    const gp_Pnt2d uvS = Cs->Value(u);
++    const gp_Pnt2d uvF = Cf->Value(u);
++    return SQ->Value(uvS.X(), uvS.Y()).Distance(p) <= Tol && SF->Value(uvF.X(), uvF.Y()).Distance(p) <= Tol;
++  };
++  // Q's opposite contact toward P: from qo, its other end, to qj, its end
++  // at P, run on by the length to P's opposite end.
++  const double qj = FQo.Parameter(isfirst);
++  const double qo = FQo.Parameter(!isfirst);
++  if (std::abs(qj - qo) <= Precision::PConfusion() || !isOneCurve(qj))
++  {
++    return false;
++  }
++  const double sgn   = qj > qo ? 1. : -1.;
++  const double reach = std::max(P->Vertex(isfirst, opp).Point().Distance(Q->Vertex(isfirst, opp).Point()), w) + w;
++  const double ext   = std::min(aCq.Resolution(reach), aCq.GetType() == GeomAbs_Circle ? M_PI : RealLast());
++  const double lo    = sgn > 0. ? qo : qj - ext;
++  const double hi    = sgn > 0. ? qj + ext : qo;
++  // T: the face at the end crossing it, the crossing nearest Q's end.
++  IntCurveSurface_HInter anInter;
++  anInter.Perform(new GeomAdaptor_Curve(Cq, lo, hi), HBs);
++  if (!anInter.IsDone())
++  {
++    return false;
++  }
++  double uT = 0., best = RealLast();
++  for (int i = 1; i <= anInter.NbPoints(); i++)
++  {
++    const double u = anInter.Point(i).W();
++    if (u >= lo && u <= hi && std::abs(u - qj) < best)
++    {
++      best = std::abs(u - qj);
++      uT   = u;
++    }
++  }
++  // X: P's length short of T, inside Q's contact.
++  const double du = aCq.Resolution(w);
++  const double uX = uT - sgn * du;
++  const double uF = uT + sgn * std::max(du, 0.5 * ext);
++  if (best == RealLast() || (uX - qo) * sgn <= du || !isOneCurve(uX) || !isOneCurve(uT) || !isOneCurve(uF))
++  {
++    return false;
++  }
++  // P's contact on the arc's side, on Q's surface: the line between its
++  // ends' points there (it lies within Tol of the surface; on a periodic
++  // surface in the period of Q's contact's end at B0).
++  const occ::handle<Geom_Curve> Ca = DStr.Curve(FPa.LineIndex()).Curve();
++  const double                  a0 = FPa.FirstParameter();
++  const double                  a1 = FPa.LastParameter();
++  if (Ca.IsNull() || a1 - a0 <= Precision::PConfusion())
++  {
++    return false;
++  }
++  const gp_Pnt2d uvQb = FQa.PCurveOnSurf()->Value(FQa.Parameter(isfirst));
++  gp_Pnt2d       uvA[2];
++  for (int k = 0; k < 2; k++)
++  {
++    GeomAPI_ProjectPointOnSurf aProj(Ca->Value(k == 0 ? a0 : a1), SQ);
++    if (!aProj.IsDone() || aProj.NbPoints() == 0 || aProj.LowerDistance() > Tol)
++    {
++      return false;
++    }
++    double u = 0., v = 0.;
++    aProj.LowerDistanceParameters(u, v);
++    if (SQ->IsUPeriodic())
++    {
++      u = ElCLib::InPeriod(u, uvQb.X() - 0.5 * SQ->UPeriod(), uvQb.X() + 0.5 * SQ->UPeriod());
++    }
++    if (SQ->IsVPeriodic())
++    {
++      v = ElCLib::InPeriod(v, uvQb.Y() - 0.5 * SQ->VPeriod(), uvQb.Y() + 0.5 * SQ->VPeriod());
++    }
++    uvA[k].SetCoord(u, v);
++  }
++  NCollection_Array1<gp_Pnt2d> aPoles(1, 2);
++  NCollection_Array1<double>   aKnots(1, 2);
++  NCollection_Array1<int>      aMults(1, 2);
++  aPoles(1) = uvA[0];
++  aPoles(2) = uvA[1];
++  aKnots(1) = a0;
++  aKnots(2) = a1;
++  aMults(1) = aMults(2) = 2;
++  const occ::handle<Geom2d_Curve> PcA = new Geom2d_BSplineCurve(aPoles, aKnots, aMults, 1);
++  for (int i = 0; i <= 4; i++)
++  {
++    const double   t  = a0 + (a1 - a0) * i / 4.;
++    const gp_Pnt2d uv = PcA->Value(t);
++    if (SQ->Value(uv.X(), uv.Y()).Distance(Ca->Value(t)) > Tol)
++    {
++      return false;
++    }
++  }
++  // Q's opposite contact ends at X. (Its tolerance the arc side's at B0:
++  // the pieces' sections no longer leave a gap there, both on one curve.)
++  gp_Pnt pnt;
++  gp_Vec vec;
++  Q->ChangeInterference(opp).SetParameter(uX, isfirst);
++  {
++    ChFiDS_CommonPoint& CX   = Q->ChangeVertex(isfirst, opp);
++    const double        aPar = CX.Parameter();
++    const double        aTol = std::max(Q->Vertex(isfirst, IFadArc).Tolerance(), Precision::Confusion());
++    CX.Reset();
++    Cq->D1(uX, pnt, vec);
++    CX.SetPoint(pnt);
++    CX.SetVector(vec);
++    CX.SetParameter(aPar);
++    CX.SetTolerance(aTol);
++  }
++  // P on Q's surface: its opposite contact Q's from X on past T, its
++  // contact on the arc's side the line on that surface.
++  P->ChangeSurf(Q->Surf());
++  P->ChangeOrientation() = Q->Orientation();
++  P->TwistOnS1(Q->TwistOnS1());
++  P->TwistOnS2(Q->TwistOnS2());
++  {
++    const int                Ic  = DStr.AddCurve(TopOpeBRepDS_Curve(occ::down_cast<Geom_Curve>(Cq->Copy()),
++                                                    DStr.Curve(FQo.LineIndex()).Tolerance()));
++    ChFiDS_FaceInterference& FPo = P->ChangeInterference(opp);
++    FPo.SetInterference(Ic,
++                        FQo.Transition(),
++                        occ::down_cast<Geom2d_Curve>(Cf->Copy()),
++                        occ::down_cast<Geom2d_Curve>(Cs->Copy()));
++    FPo.SetParameter(uX, !isfirst);
++    FPo.SetParameter(uF, isfirst);
++  }
++  {
++    ChFiDS_FaceInterference& FPa2 = P->ChangeInterference(IFadArc);
++    FPa2.SetInterference(FPa2.LineIndex(), FPa2.Transition(), FPa2.PCurveOnFace(), PcA);
++    FPa2.SetFirstParameter(a0);
++    FPa2.SetLastParameter(a1);
++  }
++  P->ChangeVertex(!isfirst, opp) = Q->Vertex(isfirst, opp);
++  {
++    ChFiDS_CommonPoint& CF   = P->ChangeVertex(isfirst, opp);
++    const double        aPar = CF.Parameter();
++    const double        aTol = CF.Tolerance();
++    CF.Reset();
++    Cq->D1(uF, pnt, vec);
++    CF.SetPoint(pnt);
++    CF.SetVector(vec);
++    CF.SetParameter(aPar);
++    CF.SetTolerance(aTol);
++  }
++  // (Its corners' points on the surface.)
++  gp_Pnt2d uv[2][2];
++  for (int e = 0; e < 2; e++)
++  {
++    const bool first = e == 0;
++    uv[e][opp - 1]   = Cs->Value(P->Interference(opp).Parameter(first));
++    uv[e][IFadArc - 1] = PcA->Value(first ? a0 : a1);
++  }
++  P->Set2dPoints(uv[0][0], uv[1][0], uv[0][1], uv[1][1]);
++  return true;
++}
++
+ //=================================================================================================
+ 
+ void ChFi3d_Builder::PerformOneCorner(const int Index, const bool thePrepareOnSame)
+@@ -14609,6 +14867,30 @@ void ChFi3d_Builder::PerformOneCorner(const int Index, const bool thePrepareOnSa
+                                                 p2dbout,
+                                                 wop);
+     }
++    // (mitcad#5798) A chamfer's end piece a hair long whose opposite contact
++    // misses the face at the end, which cuts the piece before's: the end
++    // piece taken onto that piece's surface, running along the cut, and
++    // cut as above.
++    if (!inters && !isRolledEnd && !isRolledPast && !isSliverEnd
++        && ChFi3d_HairEndOnPieceBefore(DStr, SeqFil, num, isfirst, IFadArc, spine, HBs, tolapp3d))
++    {
++      HGs->Load(DStr.Surface(Fd->Surf()).Surface());
++      c3df = DStr.Curve(FiopArc.LineIndex()).Curve();
++      ArcopEnd.Nullify();
++      inters = IntersUpdateOnSame(HGs,
++                                  HBs,
++                                  c3df,
++                                  Fop,
++                                  Fv,
++                                  Arcprol,
++                                  VtxProl,
++                                  isfirst,
++                                  10 * tolapp3d,
++                                  FiopArc,
++                                  CPopArc,
++                                  p2dbout,
++                                  wop);
++    }
+ 
+     if (isRolledEnd)
+     {

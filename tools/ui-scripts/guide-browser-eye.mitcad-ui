@@ -146,7 +146,7 @@ wait-idle
 
 # 2. The eye Right.
 mark
-command tools.preferences.display
+command tools.preferences.browser
 focus-dialog '^(Preferences|Settings)$'
 qt-choice browserEyePlace 'Right'
 key Return
@@ -239,7 +239,7 @@ wait-idle
 
 # 3. Classic again: the next run starts as this one did.
 mark
-command tools.preferences.display
+command tools.preferences.browser
 focus-dialog '^(Preferences|Settings)$'
 qt-choice browserEyePlace 'Classic'
 key Return

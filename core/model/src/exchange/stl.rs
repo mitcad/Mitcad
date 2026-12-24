@@ -63,7 +63,7 @@ pub(super) fn write_to(
     }
     // An 80-byte header that does not start with "solid" (text STL), the
     // count, then 50 bytes per triangle.
-    let mut header = format!("MitCad {} binary STL", env!("CARGO_PKG_VERSION")).into_bytes();
+    let mut header = format!("{} binary STL", mitcad_appinfo::program()).into_bytes();
     header.resize(80, b' ');
     out.write_all(&header)?;
     let count = u32::try_from(count).unwrap_or(u32::MAX);

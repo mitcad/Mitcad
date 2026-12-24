@@ -12,7 +12,13 @@
 // of every face building its own tools and of the faces threaded one by
 // one, and only the alike faces' tools are copied, counted in
 // ThreadCounts. Deep holes whose grooves are cut in batches take moved
-// copies of the first hole's later batches too (mitcad#3750).
+// copies of the first hole's later batches too (mitcad#3750). Holes bored to
+// the thread's crest, as a tapped hole is: only the first one's grooves are
+// cut, the alike ones take the faces that made, moved (mitcad#6079), but for
+// a hole whose surroundings differ, which is cut. The same without a
+// countersink and through the block, where the grooves run out through its
+// top and bottom, faces the holes share, and of the later batches of deep
+// holes (mitcad#6091).
 
 #include <algorithm>
 #include <chrono>
@@ -29,6 +35,7 @@
 #include <TopoDS.hxx>
 #include <gp_Ax1.hxx>
 #include <gp_Ax2.hxx>
+#include <gp_Pnt2d.hxx>
 
 #include "../src/thread_options.hpp"
 #include "bundled_test.hpp"
@@ -198,7 +205,30 @@ void test_alike_countersunk_holes() {
   const ShapePtr body = both.pieces.at(0).shape;
   const ThreadSpec spec = thread_on(
       "F5", {"F3:hole0.wall", "F3:hole1.wall", "F3:hole2.wall", "F3:hole3.wall", "F4:hole0.wall"}, 1.0, basic(6, 1));
-  check_shared("countersunk holes", *body, spec, 3, 3);
+  const SharedCounts counts = check_shared("countersunk holes", *body, spec, 3, 3);
+  // The holes share no edge: each one's pieces are put on their screw
+  // surfaces in a job of their own (mitcad#6165), with every hole's own
+  // tools and shared.
+  CHECK(counts.middle.screw_groups - counts.before.screw_groups == spec.faces.size());
+  CHECK(counts.after.screw_groups - counts.middle.screw_groups == spec.faces.size());
+  // Side by side or one after another, the same faces, names and volume.
+  const auto made = [&](bool parallel) {
+    detail::ThreadOptions options;
+    options.parallel = parallel;
+    const detail::ThreadOptionsScope scope(options);
+    return modeled_thread(*body, spec);
+  };
+  const std::vector<std::string> body_names = name_lists(*body);
+  const double body_volume = volume(*body);
+  const ShapePtr beside = made(true);
+  const ShapePtr in_turn = made(false);
+  CHECK(beside->face_count() == in_turn->face_count());
+  CHECK(name_lists(*beside) == name_lists(*in_turn));
+  CHECK_NEAR(volume(*beside), volume(*in_turn));
+  CHECK(BRepCheck_Analyzer(beside->occt()).IsValid());
+  // The body it was made from is as it was.
+  CHECK(name_lists(*body) == body_names);
+  CHECK_NEAR(volume(*body), body_volume);
 }
 
 // A boss of radius `radius` and height `height` from `base` along `axis`,
@@ -240,7 +270,14 @@ void test_alike_bosses_on_turned_axes() {
   spec.chamfer_angle = kPi / 4.0;
   spec.chamfer_diameter = 9.0;
   spec.chamfer_ends.assign(spec.faces.size(), {true, true});
-  check_shared("bosses", *body, spec, 3, 6);
+  const SharedCounts counts = check_shared("bosses", *body, spec, 3, 6);
+  // The two on the top take the faces the first one's chamfer made (the
+  // side boss's own seam lies elsewhere: it is cut). The grooves are cut
+  // from every boss: they end on the block's face, and the piece of it under
+  // their end has the block's name and the thread's, as the ordinary boolean
+  // gives both (mitcad#6079: the first boss's lost the thread's).
+  CHECK(counts.middle.placed_tools == counts.before.placed_tools);
+  CHECK(counts.after.placed_tools - counts.middle.placed_tools == 2);
 }
 
 void test_alike_holes_in_batches() {
@@ -248,9 +285,9 @@ void test_alike_holes_in_batches() {
   // M6x1 holes of 5 mm 30 deep in a block 40 thick (some 30 turns each),
   // their grooves in batches of 16 turns. Three holes copy the first one's
   // grooves, their later batches too: each of the first hole's later
-  // batches is built once and its moved copies cut out of the others, as
-  // many cuts as with every hole's own batches, the same faces, names and
-  // volume.
+  // batches is built and cut once and the faces it made placed at the
+  // others (mitcad#6091), as many batches as with every hole's own, the same
+  // faces, names and volume.
   const ShapePtr block = block_of("F2", 40);
   HoleSpec holes;
   holes.feature = "F3";
@@ -274,10 +311,183 @@ void test_alike_holes_in_batches() {
   const SharedCounts counts = check_shared("countersunk holes in batches", *body, spec, 3, 3, 16);
   const std::size_t own = counts.middle.batched_cuts - counts.before.batched_cuts;
   const std::size_t copied = counts.after.copied_batches - counts.middle.copied_batches;
-  // Each hole has later batches, three of every four cut from copies.
+  const std::size_t placed = counts.after.placed_batches - counts.middle.placed_batches;
+  std::printf("thread alike: countersunk holes in batches: %zu of %zu copied later batches placed\n", placed, copied);
+  // Each hole has later batches, three of every four taken from copies,
+  // none of those cut.
   CHECK(own >= spec.faces.size());
   CHECK(own % spec.faces.size() == 0);
   CHECK(copied * spec.faces.size() == own * 3);
+  CHECK(placed == copied);
+}
+
+void test_alike_holes_placed() {
+  // Five countersunk M6x1 holes bored to the minor diameter 12 deep, as the
+  // report's hundred: one stage, the grooves, which end at the drill point
+  // and run out into the countersinks. A cross hole of 3 mm goes through
+  // the last one's wall. The three others take the faces the first one's
+  // cut made, joined to the block's top at their countersinks' rims; the
+  // crossed one is cut. The same faces, names and volume as with every
+  // hole cut (MITCAD_THREAD_PLACE=0) and with every hole's own tools.
+  const ShapePtr block = block_of("F2");
+  const Diameters size = basic(6, 1);
+  HoleSpec holes;
+  holes.feature = "F3";
+  for (const gp_Pnt& at : {gp_Pnt(12, 12, 20), gp_Pnt(48, 12, 20), gp_Pnt(12, 48, 20), gp_Pnt(48, 48, 20),
+                           gp_Pnt(30, 30, 20)}) {
+    holes.positions.push_back(gp_Ax1(at, gp_Dir(0, 0, -1)));
+  }
+  holes.type = HoleType::Countersink;
+  holes.diameter = size.minor;
+  holes.countersink_diameter = 7.5;
+  holes.countersink_angle = kPi / 2.0;
+  holes.extent = HoleExtent::Distance;
+  holes.depth = 12;
+  holes.bodies = {block};
+  const BooleanResult drilled = boolean(BooleanOp::Cut, {block.get()}, *hole_tool(holes));
+  CHECK(drilled.pieces.size() == 1);
+  HoleSpec cross;
+  cross.feature = "F4";
+  cross.positions = {gp_Ax1(gp_Pnt(30, 0, 13), gp_Dir(0, 1, 0))};
+  cross.diameter = 3.0;
+  cross.extent = HoleExtent::Distance;
+  cross.depth = 30;
+  cross.bodies = {drilled.pieces.at(0).shape};
+  const BooleanResult crossed = boolean(BooleanOp::Cut, {drilled.pieces.at(0).shape.get()}, *hole_tool(cross));
+  CHECK(crossed.pieces.size() == 1);
+  const ShapePtr body = crossed.pieces.at(0).shape;
+  const ThreadSpec spec = thread_on(
+      "F5", {"F3:hole0.wall", "F3:hole1.wall", "F3:hole2.wall", "F3:hole3.wall", "F3:hole4.wall"}, 1.0, size);
+  const auto made = [&](bool shared, bool placed) {
+    detail::ThreadOptions options;
+    options.shared = shared;
+    options.placed = placed;
+    const detail::ThreadOptionsScope scope(options);
+    return modeled_thread(*body, spec);
+  };
+  const std::vector<std::string> body_names = name_lists(*body);
+  const double body_volume = volume(*body);
+  const detail::ThreadCounts before = detail::thread_counts();
+  const ShapePtr own = made(false, true);
+  const ShapePtr cut = made(true, false);
+  const detail::ThreadCounts middle = detail::thread_counts();
+  const ShapePtr placed = made(true, true);
+  const detail::ThreadCounts after = detail::thread_counts();
+  std::printf("thread alike: holes bored to the crest: %zu of %zu copied tools placed, %d faces\n",
+              after.placed_tools - middle.placed_tools, after.copied_tools - middle.copied_tools,
+              placed->face_count());
+  CHECK(middle.placed_tools == before.placed_tools);
+  CHECK(after.placed_tools - middle.placed_tools == 3);
+  for (const ShapePtr& other : {own, cut}) {
+    CHECK(placed->face_count() == other->face_count());
+    CHECK(name_lists(*placed) == name_lists(*other));
+    CHECK_NEAR_TOL(volume(*placed), volume(*other), 1e-6);
+  }
+  CHECK(BRepCheck_Analyzer(placed->occt()).IsValid());
+  // The body it was made from is as it was.
+  CHECK(name_lists(*body) == body_names);
+  CHECK_NEAR(volume(*body), body_volume);
+  CHECK(BRepCheck_Analyzer(body->occt()).IsValid());
+}
+
+// The thread on `body` with the alike holes' tools placed and with every
+// one of them cut (MITCAD_THREAD_PLACE=0): the same faces, names and volume,
+// `tools` tools placed and `batches` later batches; `body` stays as it was.
+void check_placed(const char* what, const Shape& body, const ThreadSpec& spec, std::size_t tools, std::size_t batches,
+                  int batch_turns = detail::ThreadOptions().batch_turns) {
+  const auto made = [&](bool placed) {
+    detail::ThreadOptions options;
+    options.placed = placed;
+    options.batch_turns = batch_turns;
+    const detail::ThreadOptionsScope scope(options);
+    return modeled_thread(body, spec);
+  };
+  const std::vector<std::string> body_names = name_lists(body);
+  const double body_volume = volume(body);
+  const detail::ThreadCounts before = detail::thread_counts();
+  const ShapePtr cut = made(false);
+  const detail::ThreadCounts middle = detail::thread_counts();
+  const ShapePtr placed = made(true);
+  const detail::ThreadCounts after = detail::thread_counts();
+  std::printf("thread alike: %s: %zu of %zu copied tools placed, %zu of %zu later batches, %d faces\n", what,
+              after.placed_tools - middle.placed_tools, after.copied_tools - middle.copied_tools,
+              after.placed_batches - middle.placed_batches, after.copied_batches - middle.copied_batches,
+              placed->face_count());
+  CHECK(middle.placed_tools == before.placed_tools);
+  CHECK(middle.placed_batches == before.placed_batches);
+  CHECK(after.placed_tools - middle.placed_tools == tools);
+  CHECK(after.placed_batches - middle.placed_batches == batches);
+  CHECK(after.batched_cuts - middle.batched_cuts == middle.batched_cuts - before.batched_cuts);
+  CHECK(placed->face_count() == cut->face_count());
+  CHECK(name_lists(*placed) == name_lists(*cut));
+  CHECK_NEAR_TOL(volume(*placed), volume(*cut), 1e-6);
+  CHECK(BRepCheck_Analyzer(placed->occt()).IsValid());
+  CHECK(name_lists(body) == body_names);
+  CHECK_NEAR(volume(body), body_volume);
+  CHECK(BRepCheck_Analyzer(body.occt()).IsValid());
+}
+
+// `block` with M6x1 holes of the minor diameter down from its top at `at`,
+// without a countersink: blind, `depth` deep, or through (0).
+ShapePtr with_plain_holes(const ShapePtr& block, double top, const std::vector<gp_Pnt2d>& at, double depth) {
+  HoleSpec holes;
+  holes.feature = "F3";
+  for (const gp_Pnt2d& p : at) {
+    holes.positions.push_back(gp_Ax1(gp_Pnt(p.X(), p.Y(), top), gp_Dir(0, 0, -1)));
+  }
+  holes.diameter = basic(6, 1).minor;
+  holes.extent = depth > 0 ? HoleExtent::Distance : HoleExtent::ThroughAll;
+  holes.depth = depth;
+  holes.bodies = {block};
+  const BooleanResult drilled = boolean(BooleanOp::Cut, {block.get()}, *hole_tool(holes));
+  CHECK(drilled.pieces.size() == 1);
+  return drilled.pieces.at(0).shape;
+}
+
+void test_alike_plain_holes_placed() {
+  // Five blind holes 8 deep without a countersink: the grooves run out
+  // through the block's top, which all the holes share, and cut into its
+  // edge at each. The first hole's changed edge, moved, takes the place of
+  // the others' (mitcad#6091). Beside the last hole a pocket's corner lies
+  // in the box of the tools' reach: that one is cut.
+  const std::vector<gp_Pnt2d> at{{12, 12}, {48, 12}, {12, 48}, {48, 48}, {30, 30}};
+  const ShapePtr holes = with_plain_holes(block_of("F2", 14), 14, at, 8);
+  const TopoDS_Shape box = BRepPrimAPI_MakeBox(gp_Pnt(32.9, 32.9, 12), 4, 4, 4).Shape();
+  std::vector<Shape::NamedFace> names;
+  for (TopExp_Explorer f(box, TopAbs_FACE); f.More(); f.Next()) {
+    names.push_back({f.Current(), {"F4:side" + std::to_string(names.size())}});
+  }
+  const BooleanResult pocketed = boolean(BooleanOp::Cut, {holes.get()}, Shape(box, names));
+  CHECK(pocketed.pieces.size() == 1);
+  const ThreadSpec spec = thread_on(
+      "F5", {"F3:hole0.wall", "F3:hole1.wall", "F3:hole2.wall", "F3:hole3.wall", "F3:hole4.wall"}, 1.0, basic(6, 1));
+  check_placed("plain blind holes", *pocketed.pieces.at(0).shape, spec, 3, 0);
+}
+
+void test_alike_through_holes_placed() {
+  // Three holes through the block: the grooves run out through its top and
+  // its bottom, both shared, in one cut and, in batches of 16 turns, the
+  // bottom's in the first batch and the top's in the later one.
+  const ShapePtr body =
+      with_plain_holes(block_of("F2", 14), 14, {gp_Pnt2d(12, 12), gp_Pnt2d(48, 12), gp_Pnt2d(12, 48)}, 0);
+  const ThreadSpec spec = thread_on("F5", {"F3:hole0.wall", "F3:hole1.wall", "F3:hole2.wall"}, 1.0, basic(6, 1));
+  check_placed("through holes", *body, spec, 2, 0);
+  check_placed("through holes in batches", *body, spec, 2, 2, 16);
+}
+
+void test_alike_bosses_ending_on_the_block_in_batches() {
+  // Two bosses of the crest's radius 18 long under a block, their grooves in
+  // batches of 16 turns: the first batch, at the free end, is placed at the
+  // second boss; the later one ends on the block's bottom, whose piece under
+  // that end has the block's name and the thread's, as the ordinary boolean
+  // gives both. It is cut from each boss (mitcad#6079: placed, the piece
+  // lost the thread's name).
+  ShapePtr body = block_of("P", 10);
+  const gp_Dir down(0, 0, -1);
+  body = with_boss(body, "A", 5, gp_Pnt(15, 30, 0), down, 3.0, 18);
+  body = with_boss(body, "B", 6, gp_Pnt(45, 30, 0), down, 3.0, 18);
+  const ThreadSpec spec = thread_on("T", {"A:side(c5)", "B:side(c6)"}, 1.0, basic(6, 1));
+  check_placed("bosses ending on the block in batches", *body, spec, 1, 0, 16);
 }
 
 } // namespace
@@ -287,6 +497,11 @@ MITCAD_BUNDLED_TEST(thread_alike) {
   test::guarded("test_alike_countersunk_holes", test::test_alike_countersunk_holes);
   test::guarded("test_alike_bosses_on_turned_axes", test::test_alike_bosses_on_turned_axes);
   test::guarded("test_alike_holes_in_batches", test::test_alike_holes_in_batches);
+  test::guarded("test_alike_holes_placed", test::test_alike_holes_placed);
+  test::guarded("test_alike_plain_holes_placed", test::test_alike_plain_holes_placed);
+  test::guarded("test_alike_through_holes_placed", test::test_alike_through_holes_placed);
+  test::guarded("test_alike_bosses_ending_on_the_block_in_batches",
+                test::test_alike_bosses_ending_on_the_block_in_batches);
   if (test::failures == 0) {
     std::puts("test_thread_alike: all checks passed");
   }

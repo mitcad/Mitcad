@@ -2,6 +2,8 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/sketch app/files app/OcctViewer.cpp core/sketch core/model-api/src/sketch.rs core/model-base/src/topo.rs
 # check-all sources: app/view/SketchEntityBatch.cpp app/view/SketchDashLines.cpp app/view/ViewEdges.cpp app/MainWindow.cpp core/ffi/src/lib.rs app/browser/FeaturePresentation.hpp
+# check-all sources: app/view/SketchEntityBatch.cpp app/view/SketchDashLines.cpp app/view/ViewEdges.cpp app/MainWindow.cpp core/ffi/src/lib.rs
+# check-all sources: app/browser/FeaturePresentation.hpp core/model-api/src/sketch_plane_def.rs
 # A dense DXF drawing in the window, each stage timed (mitcad#4966, a
 # follow-up of mitcad#4885): the generated drawing of
 # tools/cli/dense-dxf-timing-test.py (R12, closed POLYLINEs of lines and
@@ -31,6 +33,17 @@
 #     on the sketch's timeline row, the pointer resting on the row and its
 #     hover answered first, mitcad#5833), each pointer move over
 #     the drawing in sketch mode answered within LIMIT_SYNC_MS;
+#   - every edge of the 203 regions' outlines (42771) left to the sketch
+#     curve on it ("View profile outlines:", mitcad#5779), found for all of
+#     them on all cores with the scene's sketch entities (mitcad#5495);
+#   - an entity of the drawing found under the pointer in sketch mode
+#     ("Sketch overlay hover:"): the entities are displayed without a
+#     presentation of their own, and picked all the same (mitcad#5495);
+#   - from the row's hover to sketch mode's answer, the sketch's whole
+#     definition not read once ("Timing sketch definition read", the
+#     feature query of a sketch, mitcad#5910): the selection card, the
+#     row's tooltip and the double-click read the sketch's type and plane
+#     alone (each such read wrote out the 50192 entities, 0.13 to 0.18 s);
 #   - the drawing's step in sketch mode's steps list counting its 50192
 #     items, and its hover list listing a row for each (mitcad#5495: the
 #     rows of so large a step are made only when the list shows them).
@@ -106,6 +119,10 @@ CURVES=22571
 # The 22571 shared vertices and the centers of the 5050 arcs.
 POINTS=27621
 PROFILES=203
+# The regions' outline edges: each of the 22571 curves once in the frame's
+# region (its own boundary and its 202 holes), and the 20200 of the rings
+# once more in the rings' own regions.
+OUTLINE_EDGES=42771
 
 export MITCAD_LOG_TIMING=1
 # As a user runs it: without the UI tests' logs of pick places and volumes,
@@ -214,6 +231,9 @@ ui_wait_idle
 # script's search of the log and the row's hover were counted before.
 # The hover's own time is printed (Times: "the row's hover").
 row_at=$(ui_logged_at "Timeline $SKETCH") || ui_failed_within "$row_at"
+# The log's lines from the row's hover on: the sketch's whole definition is
+# not read in them (mitcad#5910).
+HOVER_FROM=$(wc -l < "$UI_LOG")
 t=$(now_ms)
 xdotool mousemove $row_at
 ui_sync
@@ -314,7 +334,7 @@ grep -E '^Timing .*: [0-9]+(\.[0-9]+)? ms' "$UI_LOG" |
 # The parts of sketch mode's reload and of the view's sketch entities, each
 # line whatever its time: where the stages over their limits go.
 echo "Parts of the sketch reloads and of the sketch entities:"
-grep -E '^Timing (sketch reload[a-z ]*|sketch item list|sketch palette refresh|sketch entity records|sketch dimensions shown|display sketch entities|refresh actions[a-z ]*):' "$UI_LOG" |
+grep -E '^Timing (sketch reload[a-z ]*|sketch item list|sketch palette refresh|sketch entity records|sketch dimensions shown|display sketch entities|profile outlines|sketch batches|refresh actions[a-z ]*):' "$UI_LOG" |
   head -120 | sed 's/^/  /'
 grep -E '^Selection timing: ' "$UI_LOG" | head -10 | sed 's/^/  /'
 grep -E 'Computing .* (done in|cancelled after)' "$UI_LOG" | head -20 | sed 's/^/  /'
@@ -334,7 +354,8 @@ sed -n "$((EDIT_FROM + 1)),${EDIT_TO}p" "$UI_LOG" |
   awk -F'|' '{ n[$1]++; s[$1] += $2; if ($2 + 0 > m[$1] + 0) m[$1] = $2 }
        END { for (k in n) printf "  sketch mode %ss: %d, %.0f ms in all, the longest %.0f ms\n", k, n[k], s[k], m[k] }'
 # Sketch mode's wait in three (mitcad#5392): from the double-click to the
-# entry's start (the clicks, the timeline's hover and the selection), the
+# entry's start (the clicks, the timeline's hover, the selection and the
+# sketch read and loaded on the worker, mitcad#6364), the
 # entry itself ("Timing sketch mode enter"), and from its end to the
 # answer (the frames, the view's turn to the sketch). A "frame swap" line
 # is the time between two frames shown, the entry's time included.
@@ -343,10 +364,41 @@ ENTER_START=$(sed -n "$((EDIT_FROM + 1)),${EDIT_TO}p" "$UI_LOG" |
 ENTER_END=$(sed -n "$((EDIT_FROM + 1)),${EDIT_TO}p" "$UI_LOG" |
   sed -n 's/^Sketch mode enter ended at \([0-9]*\) ms since the epoch$/\1/p' | tail -1)
 if [ -n "$ENTER_START" ] && [ -n "$ENTER_END" ]; then
-  echo "  sketch mode's wait: $((ENTER_START - EDIT_CLICKED)) ms before the entry (the clicks, the hover, the selection)," \
+  echo "  sketch mode's wait: $((ENTER_START - EDIT_CLICKED)) ms before the entry (the clicks, the hover, the selection, the sketch read and loaded)," \
     "$((ENTER_END - ENTER_START)) ms the entry, $((ANSWERED - ENTER_END)) ms after it to the answer (frames, the view's turn)"
 else
   echo "  sketch mode's wait: the entry's start and end not logged (Sketch mode enter started/ended at ...)"
+fi
+# The sketch's whole definition read from the row's hover to sketch mode's
+# answer (mitcad#5910: the selection card's summary and plane line, the
+# row's tooltip and the double-click's type read it, 0.13 to 0.18 s each):
+# each read printed, none expected.
+DEFINITION_READS=$(sed -n "$((HOVER_FROM + 1)),${EDIT_TO}p" "$UI_LOG" | grep -E '^Timing sketch definition read: ')
+if [ -n "$DEFINITION_READS" ]; then
+  echo "The sketch's whole definition read from the row's hover to sketch mode's answer:"
+  sed 's/^/  /' <<< "$DEFINITION_READS"
+  FAILURES+=("the sketch's whole definition was read $(wc -l <<< "$DEFINITION_READS") time(s) from the row's hover to sketch mode's answer, none expected")
+else
+  echo "ok   the sketch's whole definition not read from the row's hover to sketch mode's answer"
+fi
+
+# Each region's outline left to the curves on it (mitcad#5779), as the view
+# drew them last before sketch mode: the curves' boxes and the edges on them
+# are found on all cores (mitcad#5495), with the same answer.
+OUTLINES=$(head -n "$HOVER_FROM" "$UI_LOG" | grep '^View profile outlines: ' | tail -1)
+case $OUTLINES in
+"View profile outlines: $PROFILES regions, $OUTLINE_EDGES of $OUTLINE_EDGES edges drawn by their curves")
+  echo "ok   $OUTLINES"
+  ;;
+*) FAILURES+=("not every edge of the regions' outlines is left to its curve: ${OUTLINES:-no outlines logged}") ;;
+esac
+# An entity found under the pointer over the drawing in sketch mode: its
+# picks work without a presentation of its own (mitcad#5495).
+HOVERED=$(grep -m 1 -E '^Sketch overlay hover: [pc][0-9]+ in ' "$UI_LOG")
+if [ -n "$HOVERED" ]; then
+  echo "ok   $HOVERED"
+else
+  FAILURES+=("no entity of the drawing found under the pointer in sketch mode")
 fi
 
 # The stages fixed (mitcad#4966), checked:

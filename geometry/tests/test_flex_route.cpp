@@ -48,6 +48,15 @@
 //   solid along the whole route (in straight pieces), not a stub of it.
 // - Every route here is at most 1.5 times as long as the straight lines
 //   through its nodes, or the way round a body between them (kLongest).
+// - The mesh's answers for a point followed from question to question (most
+//   of a route's time was the search for each, mitcad#6057) are those of its
+//   search through every triangle.
+//
+// Two ctests (mitcad#6057): geometry.flex_route runs each case once;
+// geometry.flex_route_places, twice a day, runs the cases that repeat one of
+// them at other places: app.ui-windows-flex's design where its clicks land in
+// the Docked layout, and the half turn round a drum with its ends raised and
+// lowered. Without --part both.
 //
 // Tolerances. The nodes' points and the directions at ports are exact
 // (1e-6 mm). A route keeps half its height off the bodies, and a reach into
@@ -62,6 +71,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 #include <string>
 #include <vector>
 
@@ -72,6 +82,7 @@
 #include <BRepPrimAPI_MakeBox.hxx>
 #include <BRepMesh_IncrementalMesh.hxx>
 #include <BRepPrimAPI_MakeCylinder.hxx>
+#include <BRepPrimAPI_MakeTorus.hxx>
 #include <BRep_Tool.hxx>
 #include <Poly_Triangulation.hxx>
 #include <TopLoc_Location.hxx>
@@ -85,7 +96,9 @@
 #include <gp_Ax2.hxx>
 #include <gp_Pnt.hxx>
 #include <gp_Vec.hxx>
+#include <gp_XYZ.hxx>
 
+#include "../src/flex_mesh.hpp"
 #include "bundled_test.hpp"
 #include "check.hpp"
 #include "mitcad/geometry/flex_route.hpp"
@@ -1263,12 +1276,15 @@ void test_turned_over_its_edge() {
               timed("turned over its edge", [&] { return build_solid("F8", route, cable); }), 20 * route.length, 1e-2);
 }
 
+// (As the app logs them.)
 void test_the_ui_design() {
-  // (As the app logs them.)
   ui_design(UiClicks{"floating", gp_Pnt(20.33274831, -0.3327502169, 20), gp_Pnt(19.98268784, -20, 9.99134392),
                      gp_Pnt(40, 0.01730834554, 9.991345827), gp_Pnt(55.81311694, -80.85206692, 9.991345827),
                      gp_Pnt(103.7870476, -42.21263587, 9.991345827), gp_Pnt(11.9983737, 8.001624396, 20),
                      gp_Pnt(47.70526699, -104.3099754, 20), gp_Pnt(57.84505463, -80.61762238, 9.991345406)});
+}
+
+void test_the_ui_design_docked() {
   ui_design(UiClicks{"docked", gp_Pnt(20.24353425, -0.2435361615, 20), gp_Pnt(19.96928844, -20, 9.984644222),
                      gp_Pnt(40, 0.03070774078, 9.98464613), gp_Pnt(41.85854817, -42.53541165, 9.98464613),
                      gp_Pnt(60.97180416, -29.01799547, 9.98464613), gp_Pnt(12.12956653, 7.870431563, 20),
@@ -1389,8 +1405,9 @@ void test_half_turn_round_a_drum() {
 // where the route curls onto the drum at its end: the spline's own
 // curvature at the end, the lopsided circle next to it and the end's own
 // frame each leaned that flat bend over the edge; on x86-64 so did three of
-// these): no bend warning reaches the route's ends.
-void test_half_turn_round_a_drum_ends() {
+// these): no bend warning reaches the route's ends. The last node turned
+// round the drum by four angles, at each of the heights `rises`.
+void test_half_turn_round_a_drum_ends(const std::vector<double>& rises) {
   const TopoDS_Shape drum = BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(40, -40, 0), gp_Dir(0, 0, 1)), 15, 40).Shape();
   const TopoDS_Face side = cylinder_side(drum);
   const FlexRouter router(std::vector<TopoDS_Shape>{drum});
@@ -1402,7 +1419,6 @@ void test_half_turn_round_a_drum_ends() {
   limits.bend_radius = 5;
   limits.edge_bend = false;
   const double turns[] = {-0.02, -0.005, 0.005, 0.02};
-  const double rises[] = {-0.3, 0.0, 0.3};
   for (const double turn : turns) {
     for (const double rise : rises) {
       // (The last node turned round the drum by `turn` and raised by
@@ -1572,12 +1588,75 @@ void test_into_a_slot_mouth() {
   }
 }
 
+// A point that wanders round a block, a cylinder and a thin ring of many
+// small triangles, by steps from a hundred-thousandth of a millimetre (a
+// route's point that nearly rests) to millimetres: at each step the nearest
+// place to it as the mesh answers for a point it follows, and as it finds it
+// among all its triangles, are one place (mitcad#6057).
+void test_followed_point() {
+  const TopoDS_Shape ring = BRepPrimAPI_MakeTorus(gp_Ax2(gp_Pnt(130, 50, 60), gp_Dir(0, 0, 1)), 20, 0.5).Shape();
+  const TopoDS_Shape rod = BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(50, 50, 102), gp_Dir(0, 0, 1)), 15, 40).Shape();
+  const detail::FlexMesh mesh({block(), rod, ring}, 0.1, 0.2);
+  unsigned long long seed = 6057;
+  const auto next = [&seed] {
+    seed = seed * 6364136223846793005ULL + 1442695040888963407ULL;
+    return 2.0 * (static_cast<double>(seed >> 11) / static_cast<double>(1ULL << 53)) - 1.0;
+  };
+  int asked = 0;
+  int apart = 0;
+  // From over the block's edge, beside the rod, in the block and by the ring.
+  for (const gp_XYZ& from : {gp_XYZ(101, 50, 101), gp_XYZ(66, 50, 110), gp_XYZ(50, 50, 99), gp_XYZ(130, 71, 60)}) {
+    for (const double step : {1e-5, 1e-3, 3e-2, 0.5, 4.0}) {
+      detail::FlexFollowed followed;
+      gp_XYZ p = from;
+      for (int k = 0; k < 200; ++k) {
+        const detail::FlexNearest near_it = mesh.nearest(p, followed);
+        const detail::FlexNearest all = mesh.nearest(p);
+        ++asked;
+        const bool same = near_it.triangle >= 0 && (near_it.point - all.point).Modulus() < 1e-9 &&
+                          std::abs(near_it.distance - all.distance) < 1e-9 &&
+                          (all.distance < 1e-6 || near_it.inside == all.inside);
+        if (!same) {
+          ++apart;
+          std::printf("  at %.9f %.9f %.9f, step %g: %.9f followed, %.9f among all\n", p.X(), p.Y(), p.Z(), step,
+                      near_it.distance, all.distance);
+        }
+        p += gp_XYZ(next(), next(), next()) * step;
+      }
+    }
+  }
+  std::printf("a followed point: %d of %d answers apart\n", apart, asked);
+  CHECK(apart == 0);
+}
+
 } // namespace
 } // namespace test
 
-MITCAD_BUNDLED_TEST(flex_route) {
+MITCAD_BUNDLED_TEST_ARGS(flex_route) {
   // (Each line as it comes: a test that is stopped has said how far it got.)
   std::setvbuf(stdout, nullptr, _IONBF, 0);
+  std::string part;
+  for (int i = 1; i + 1 < argc; ++i) {
+    if (std::strcmp(argv[i], "--part") == 0) {
+      part = argv[i + 1];
+    }
+  }
+  if (!part.empty() && part != "routes" && part != "places") {
+    std::fprintf(stderr, "no part %s\n", part.c_str());
+    return 1;
+  }
+  if (part.empty() || part == "places") {
+    test::guarded("the ui design, docked", test::test_the_ui_design_docked);
+    test::guarded("half a turn round a drum, its ends moved and raised",
+                  [] { test::test_half_turn_round_a_drum_ends({-0.3, 0.3}); });
+  }
+  if (part == "places") {
+    if (test::failures == 0) {
+      std::puts("test_flex_route: all checks passed");
+    }
+    return test::failures == 0 ? 0 : 1;
+  }
+  test::guarded("a followed point", test::test_followed_point);
   test::guarded("over the edge", test::test_over_the_edge);
   test::guarded("opposite faces", test::test_opposite_faces);
   test::guarded("through the air", test::test_through_the_air);
@@ -1595,7 +1674,8 @@ MITCAD_BUNDLED_TEST(flex_route) {
   test::guarded("the ui design", test::test_the_ui_design);
   test::guarded("turned over its edge", test::test_turned_over_its_edge);
   test::guarded("half a turn round a drum", test::test_half_turn_round_a_drum);
-  test::guarded("half a turn round a drum, its ends moved", test::test_half_turn_round_a_drum_ends);
+  test::guarded("half a turn round a drum, its ends moved",
+                [] { test::test_half_turn_round_a_drum_ends({0.0}); });
   test::guarded("turned back", test::test_turned_back);
   test::guarded("doubled back", test::test_doubled_back);
   test::guarded("into a slot's mouth", test::test_into_a_slot_mouth);

@@ -26,7 +26,7 @@
 // midpoints and curves win ties. The midpoints of lines and arcs as
 // acquired points (mitcad#5755): their guides, crossings, a deleted source
 // and the pixel limits at several zoom levels, and the reported setup with
-// Line extensions, Point alignment or both.
+// Line Extensions, Point Alignment or both.
 #include "UnitTests.hpp"
 #include "sketch/SketchSnap.hpp"
 
@@ -722,7 +722,7 @@ void extensionSnapTests() {
   settings.skipCurves.insert(QStringLiteral("c1"));
   CHECK(!snapAt(settings, V2{0.3, 30.0}).onExtension());
 
-  // The reported setup with Line extensions, Point alignment or both
+  // The reported setup with Line Extensions, Point Alignment or both
   // (mitcad#5755).
   reportedSetupTests();
 }
@@ -1233,11 +1233,11 @@ void midpointAlignmentTests() {
 }
 
 // The reported setup (the sloping line c1 from (10, 10) to (30, 20), the
-// point p4 at (50, 40)) with Line extensions only, Point alignment only and
+// point p4 at (50, 40)) with Line Extensions only, Point Alignment only and
 // both, the line acquired for its extension and its midpoint and p4 for
 // their guides: the sloping extension beyond the end (30, 20) is Line
 // extensions' alone, the guides plumb with the midpoint and level with p4
-// Point alignment's alone, and with both each place gets its own.
+// Point Alignment's alone, and with both each place gets its own.
 void reportedSetupTests() {
   const SketchModel model = midpointAlignmentModel();
   SnapSettings settings;
@@ -1252,7 +1252,7 @@ void reportedSetupTests() {
   const V2 corner{20.3, 39.7};
   const auto onSlope = [](const V2& p) { return std::abs(p.y - (0.5 * p.x + 5.0)) <= 1e-9; };
 
-  // Line extensions only.
+  // Line Extensions only.
   settings.extensions = true;
   settings.alignment = false;
   Snap s = snapAt(settings, beyond);
@@ -1262,7 +1262,7 @@ void reportedSetupTests() {
   CHECK(guides.size() == 1 && sameAt(guides[0].first, V2{30.0, 20.0}));
   CHECK(snapAt(settings, corner).kind == Snap::Kind::None);
 
-  // Point alignment only.
+  // Point Alignment only.
   settings.extensions = false;
   settings.alignment = true;
   CHECK(snapAt(settings, beyond).kind == Snap::Kind::None);

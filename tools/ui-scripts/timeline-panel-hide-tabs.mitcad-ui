@@ -10,7 +10,8 @@
 #   3. The tabs switched: each design's Timeline at its own place, one in
 #      sight.
 #   4. With the first behind the new design's tab: Alt+Shift+T off and on,
-#      Preferences › Display › Timeline: Strip; the first's stays hidden.
+#      Preferences › Browser and Timeline › Timeline: Strip; the first's
+#      stays hidden.
 #      Back on the first's tab: its Timeline where it was.
 #   5. Hidden with the first's tab behind: going back keeps it hidden;
 #      shown again, one in sight.
@@ -35,7 +36,7 @@ wait-idle
 
 # 1. The History list, floated beside the window.
 mark
-command tools.preferences.display
+command tools.preferences.browser
 focus-dialog '^(Preferences|Settings)$'
 qt-choice timelinePresentation 'History list'
 key Return
@@ -105,7 +106,7 @@ sleep 600
 expect-dock-float timelineDock 1100 300 300 400
 expect-floating-docks timelineDock 1
 mark
-command tools.preferences.display
+command tools.preferences.browser
 focus-dialog '^(Preferences|Settings)$'
 qt-choice timelinePresentation 'Strip'
 key Return

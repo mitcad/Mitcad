@@ -2,7 +2,7 @@
 # The app quits while a sketch's steps show in their card above its cell,
 # the Timeline in the design window (mitcad#5371), on
 # tools/ui-scripts/sketch-steps-above.json (Sketch1; Base; Plane1):
-#   1. Preferences › Display › Sketch steps: Above the timeline.
+#   1. Preferences › Browser and Timeline › Sketch steps: Above the timeline.
 #   2. The pointer resting on Sketch1's cell: its steps in a card above it.
 #   3. The script ends with the card shown: the app quits, and the
 #      timeline's Hide while the window goes must not reach the window's
@@ -19,7 +19,7 @@ expect-ever '^Timeline Plane1 at ' 30
 
 # 1. Sketch steps: Above the timeline.
 mark
-command tools.preferences.display
+command tools.preferences.browser
 focus-dialog '^(Preferences|Settings)$'
 qt-choice sketchStepsPlace 'Above the timeline'
 key Return

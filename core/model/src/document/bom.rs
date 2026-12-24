@@ -58,6 +58,21 @@ pub struct BomRow {
     /// different owners were combined (Group identical parts, components
     /// with options in the same values), each once.
     pub owners: Vec<PropertyOwner>,
+    /// The parts the row stands for, each with how many of the row's
+    /// quantity are it (mitcad#6166): one, or more when rows were combined.
+    /// What an order list counts, as combined parts may be different
+    /// articles.
+    pub needs: Vec<BomNeed>,
+}
+
+/// How many of one part a Bill of Materials' row stands for, in the whole
+/// design (mitcad#6166).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BomNeed {
+    pub component: ComponentUid,
+    /// A body listed on its own; None for the component as one part.
+    pub body: Option<BodyUid>,
+    pub quantity: usize,
 }
 
 impl BomRow {
@@ -120,6 +135,7 @@ impl<K: Kernel> Document<K> {
                     let kept = &mut merged[at].1;
                     kept.part.quantity += row.part.quantity;
                     kept.add_owners(&row.owners);
+                    kept.needs.extend(row.needs);
                     kept.names.extend(row.names);
                 }
                 None => merged.push((identity, row)),
@@ -334,6 +350,7 @@ impl<K: Kernel> Document<K> {
                         body: None,
                         materials: Vec::new(),
                         signature: None,
+                        needs: Vec::new(),
                     });
                 }
                 continue;
@@ -411,6 +428,7 @@ impl<K: Kernel> Document<K> {
                                 materials: material,
                                 signature,
                                 owners: vec![owner],
+                                needs: Vec::new(),
                             },
                         ));
                     }
@@ -435,11 +453,20 @@ impl<K: Kernel> Document<K> {
                             },
                             signature: measured,
                             owners: vec![owner],
+                            needs: Vec::new(),
                         },
                     ));
                 }
                 rows.extend(by_material.into_iter().map(|(_, row)| row));
             }
+        }
+        // Each row's own part, before rows are combined (mitcad#6166).
+        for row in &mut rows {
+            row.needs = vec![BomNeed {
+                component: row.part.component,
+                body: row.body,
+                quantity: row.part.quantity,
+            }];
         }
         let rows = self.merge_configured_rows(rows);
         if !group_identical {
@@ -455,6 +482,7 @@ impl<K: Kernel> Document<K> {
             if let Some(group) = found {
                 group.part.quantity += row.part.quantity;
                 group.add_owners(&row.owners);
+                group.needs.extend(row.needs);
                 group.names.extend(row.names);
             } else {
                 grouped.push(row);

@@ -38,11 +38,14 @@ pub(crate) const LETTER_WIDTH: f64 = 0.6;
 /// What an entity takes on the plane.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Outline {
-    /// Curves (lines, arcs, ellipses, splines), drawn `half_width` to
-    /// each side (a wide polyline).
+    /// Curves (lines, arcs, ellipses, splines). A wide polyline's reach
+    /// `half_width` to each side where it is widest and cover `bands`, the
+    /// rings its width fills (mitcad#6196, `crate::wide`; empty without a
+    /// width).
     Curves {
         curves: Vec<Curve2>,
         half_width: f64,
+        bands: Vec<Vec<P2>>,
     },
     /// A filled area (a hatch): its boundary's curves and, for the test of
     /// a point inside, the boundary loops as polygons, even-odd.
@@ -409,6 +412,7 @@ impl EntityKind {
                     b: l.end,
                 }],
                 half_width: 0.0,
+                bands: Vec::new(),
             },
             EntityKind::Polyline(p) => {
                 if p.vertices.len() == 1 {
@@ -424,6 +428,7 @@ impl EntityKind {
                     curves => Outline::Curves {
                         curves,
                         half_width: (widest / 2.0).max(0.0),
+                        bands: crate::wide::outline_bands(p),
                     },
                 }
             }
@@ -434,6 +439,7 @@ impl EntityKind {
                     start: 0.0,
                 }],
                 half_width: 0.0,
+                bands: Vec::new(),
             },
             EntityKind::Arc(a) => Outline::Curves {
                 curves: vec![Curve2::Arc {
@@ -443,10 +449,12 @@ impl EntityKind {
                     end: angle_after(a.start_angle, a.end_angle),
                 }],
                 half_width: 0.0,
+                bands: Vec::new(),
             },
             EntityKind::Ellipse(e) => Outline::Curves {
                 curves: vec![ellipse_curve(e)],
                 half_width: 0.0,
+                bands: Vec::new(),
             },
             EntityKind::Spline(s) => {
                 let curves = match spline_curve(s.degree, &s.knots, &s.control, &s.weights) {
@@ -460,6 +468,7 @@ impl EntityKind {
                 Outline::Curves {
                     curves,
                     half_width: 0.0,
+                    bands: Vec::new(),
                 }
             }
             EntityKind::Point(p) => Outline::Point(p.at),
@@ -491,6 +500,7 @@ impl EntityKind {
                 curves => Outline::Curves {
                     curves,
                     half_width: 0.0,
+                    bands: Vec::new(),
                 },
             },
             EntityKind::Insert(i) => match i.extent {
@@ -515,6 +525,7 @@ impl EntityKind {
                 curves => Outline::Curves {
                     curves,
                     half_width: 0.0,
+                    bands: Vec::new(),
                 },
             },
             // A region is its loops' curves (mitcad#5218); one whose body
@@ -528,8 +539,17 @@ impl Outline {
     /// Its extent for the spatial index.
     pub fn extent(&self) -> Extent {
         match self {
-            Outline::Curves { curves, half_width } => match Extent::of_curves(curves) {
-                Extent::Rect(r) if *half_width > 0.0 => Extent::of(Some(r.inflate(*half_width))),
+            Outline::Curves {
+                curves,
+                half_width,
+                bands,
+            } => match Extent::of_curves(curves) {
+                Extent::Rect(r) if *half_width > 0.0 => {
+                    // A sharp corner's tip reaches farther than the width.
+                    let r = r.inflate(*half_width);
+                    let filled = Rect::of_points(bands.iter().flatten().copied());
+                    Extent::of(Some(filled.map_or(r, |b| r.union(&b))))
+                }
                 e => e,
             },
             Outline::Area { boundary, .. } => Extent::of_curves(boundary),
@@ -543,12 +563,15 @@ impl Outline {
     /// The distance of `p` from it (zero inside an area).
     pub fn distance(&self, p: P2) -> f64 {
         match self {
-            Outline::Curves { curves, half_width } => {
+            Outline::Curves { curves, bands, .. } => {
                 let d = curves
                     .iter()
                     .map(|c| c.closest(p).1)
                     .fold(f64::INFINITY, f64::min);
-                (d - half_width).max(0.0)
+                bands
+                    .iter()
+                    .map(|ring| distance_to_polygon_area(ring, p))
+                    .fold(d, f64::min)
             }
             Outline::Area { boundary, rings } => {
                 if inside_rings(rings, p) {
@@ -573,13 +596,9 @@ impl Outline {
     /// Whether it touches the rectangle.
     pub fn touches(&self, r: &Rect) -> bool {
         match self {
-            Outline::Curves { curves, half_width } => {
-                let r = if *half_width > 0.0 {
-                    r.inflate(*half_width)
-                } else {
-                    *r
-                };
-                curves.iter().any(|c| curve_touches_rect(c, &r))
+            Outline::Curves { curves, bands, .. } => {
+                curves.iter().any(|c| curve_touches_rect(c, r))
+                    || bands.iter().any(|ring| polygon_touches_rect(ring, r))
             }
             Outline::Area { boundary, rings } => {
                 boundary.iter().any(|c| curve_touches_rect(c, r)) || inside_rings(rings, r.center())

@@ -59,7 +59,7 @@ awk -v cage="$cage" '!done && index($0, "\"brep\":") {
   { print }
   END { if (!done) exit 1 }' "$work/imported.mitcad" > "$work/kept-cage.mitcad" ||
   { echo 'FAIL: the kept cage not written' >&2; exit 1; }
-MITCAD_TEST_INPUT=$here/ui-scripts/form-kept-cage.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$here/ui-scripts/form-kept-cage.mitcad-ui \
   ui_run_app form-kept-cage --ui=qt --no-recovery --no-mcp --open "$work/kept-cage.mitcad"
 ui_expect_log '^Opened the cage of F2[.]b0 as ' 'the kept cage opened as a Form'
 ui_expect_log 'Form edit Form1: cage of 8 vertices, 12 edges, 6 faces, closed' 'Edit Form on the kept cage'

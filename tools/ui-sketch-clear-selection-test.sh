@@ -7,7 +7,7 @@
 # check-all sources: tools/ui-scripts/sketch-clear-selection.mitcad-ui
 # check-all sources: tools/ui-scripts/sketch-clear-selection-restart.mitcad-ui
 # check-all sources: tools/ui-scripts/sketch-keep-selection.json
-# The Sketch Palette's Keep selection (mitcad#4537, GitHub
+# The Sketch Palette's Keep Selection (mitcad#4537, GitHub
 # mitcad/Mitcad#1543) through the real UI, in the Floating and the Docked
 # layout, two starts of MitCad each sharing the test's settings folder, on
 # new copies of the design tools/ui-scripts/sketch-keep-selection.json
@@ -35,7 +35,7 @@ cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
 work=$(mktemp -d "$root/build/ui-sketch-clear-selection.XXXXXX")
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
-export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=100
+export MITCAD_TEST_WORK=$work
 ui_start_display
 
 # run <layout> <script>: one MitCad with the script on a new copy of the
@@ -56,7 +56,7 @@ run() {
   UI_RUNNER=""
 }
 
-# same_row <layout>: Keep selection's box beside Construction (X)'s, on its
+# same_row <layout>: Keep Selection's box beside Construction (X)'s, on its
 # row, and no palette row cut.
 same_row() {
   local construction keep cut
@@ -64,8 +64,8 @@ same_row() {
   keep=$(grep -oE '^Palette paletteKeepSelection at -?[0-9]+,-?[0-9]+' "$UI_LOG" | tail -1 | sed 's/.*,//')
   [ -n "$construction" ] && [ -n "$keep" ] || ui_fail "$1: the palette's boxes were not logged"
   [ "${construction:-0}" -eq "${keep:-1}" ] ||
-    ui_fail "$1: Keep selection at y $keep, Construction (X) at y $construction: not on one row"
-  echo "ok   $1: Keep selection on Construction (X)'s row (y $keep)"
+    ui_fail "$1: Keep Selection at y $keep, Construction (X) at y $construction: not on one row"
+  echo "ok   $1: Keep Selection on Construction (X)'s row (y $keep)"
   cut=$(grep '^Palette rows cut: ' "$UI_LOG" | tail -1)
   case $cut in
     'Palette rows cut: none'*) ;;
@@ -75,7 +75,7 @@ same_row() {
 }
 
 for layout in floating docked; do
-  echo "=== Keep selection off, $layout"
+  echo "=== Keep Selection off, $layout"
   run "$layout" sketch-clear-selection
   ui_expect_log 'Palette: Keep selection unchecked' "$layout: unchecked on the palette"
   ui_expect_log 'Preferences: keep the selection after a constraint on' \
@@ -83,13 +83,13 @@ for layout in floating docked; do
   ui_expect_log 'Equal added: the selection is cleared' "$layout: Shift+E on two lines leaves nothing selected"
   ui_expect_log 'Tangent gives back the selection: none' "$layout: a tool started from the selection gives nothing back"
   ui_expect_log 'Construction: the selection is cleared' "$layout: Construction (X) clears the selection"
-  ui_expect_log 'TestDriver: done' "$layout: Keep selection off, the selection cleared after each constraint"
+  ui_expect_log 'TestDriver: done' "$layout: Keep Selection off, the selection cleared after each constraint"
   same_row "$layout"
 
-  echo "=== Keep selection after a restart, $layout"
+  echo "=== Keep Selection after a restart, $layout"
   run "$layout" sketch-clear-selection-restart
   ui_expect_log 'Palette: Keep selection checked' "$layout: unchecked after the restart, checked again"
   ui_expect_log 'TestDriver: done' "$layout: on again, Equal and Construction (X) on one kept selection"
   same_row "$layout"
 done
-ui_finish 'UI sketch Keep selection'
+ui_finish 'UI sketch Keep Selection'

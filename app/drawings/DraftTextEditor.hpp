@@ -15,17 +15,31 @@
 // (the queries drafting_mtext_format and drafting_mtext_codes, given as
 // converters). Formatting codes (\L, {\fArial|b1;…}) are still typed as
 // they are; a single-line text's are typed as codes only.
+//
+// Over a multiline text stands the formatting toolbar (mitcad#5248,
+// DraftTextToolbar.hpp); its controls, and Ctrl+B, Ctrl+I and Ctrl+U (Cmd
+// on macOS) for bold, italic and underline, change the selected letters or
+// paragraphs through the members below, without a selection the letters
+// typed next and the caret's paragraph.
 #pragma once
 
 #include <QJsonArray>
 #include <QJsonObject>
+#include <QJsonValue>
+#include <QList>
+#include <QPointer>
 #include <QString>
 #include <QTextEdit>
 
 #include <functional>
 
+#include "DraftTextToolbar.hpp"
+
+class QEvent;
 class QFocusEvent;
 class QKeyEvent;
+class QTextBlock;
+class QTextBlockFormat;
 class QTextCharFormat;
 
 namespace mitcad::drawings {
@@ -37,9 +51,15 @@ public:
   using ToParagraphs = std::function<QJsonArray(const QString& text)>;
   using ToCodes = std::function<QString(const QJsonArray& paragraphs)>;
 
+  // A paragraph's marker before its first tab: a bullet, `1.` or `a)`.
+  enum class List { None, Bullets, Numbers, Letters };
+
   explicit DraftTextEditor(QWidget* parent = nullptr);
+  ~DraftTextEditor() override;
 
   void setConverters(ToParagraphs toParagraphs, ToCodes toCodes);
+  // The toolbar's Color choice; set before the first text is opened.
+  void setColors(DraftTextColors colors);
 
   // Shows it over `parent` with its top left corner at `at` (the parent's
   // pixels), holding `text` all selected, and takes the keys. A `rich`
@@ -54,6 +74,42 @@ public:
   // The text's paragraphs as the model takes them (drafting_mtext_codes),
   // with what was typed.
   QJsonArray paragraphs() const;
+  // The formatting toolbar, made with the first formatted text; shown while
+  // one is open.
+  DraftTextToolbar* toolbar() const { return m_toolbar; }
+
+  // The formats (without the letters) of the selected letters, else of what
+  // is typed next: never empty.
+  QList<QJsonObject> selectedSpans() const;
+  // The properties of the selected paragraphs, else of the caret's.
+  QList<QJsonObject> selectedParagraphs() const;
+  // Turns `key` (bold, italic, underline, overline, strike) off where all
+  // the selected letters have it, else on.
+  void toggleSpan(const QString& key);
+  // A font of their own; empty for the text style's.
+  void setSpanFont(const QString& family);
+  // Their height over the text's.
+  void setSpanHeight(double factor);
+  // Their color as the model has it (an index or "#rrggbb"); undefined for
+  // the text's.
+  void setSpanColor(const QJsonValue& color);
+  // The selected letters around their first /, # or ^ made a stack, or the
+  // selected stacks (the caret's) plain letters again.
+  bool canStack() const;
+  bool isStacked() const;
+  void toggleStack();
+  // The selected paragraphs' alignment (left, center, right); the text's
+  // own again where all have it already.
+  void setParagraphAlign(const QString& align);
+  // Their line spacing's factor; 0 for the text's own.
+  void setLineSpacing(double factor);
+  // Their markers, with a hanging indent; numbers and letters go on from
+  // the paragraph before them.
+  void setList(List list);
+  // The selected paragraphs' markers; None when they differ.
+  List list() const;
+  // Letters in place of the selection, in the format there.
+  void insertLetters(const QString& letters);
 
 signals:
   // The text given (Ctrl+Enter or the focus gone elsewhere): a formatted
@@ -61,21 +117,45 @@ signals:
   void committed(const QString& text);
   // Closed with Esc.
   void cancelled();
+  // A member above changed a format.
+  void formattingChanged();
 
 protected:
+  bool event(QEvent* event) override;
   void keyPressEvent(QKeyEvent* event) override;
   void focusOutEvent(QFocusEvent* event) override;
 
 private:
+  // Letters of one format, from `from` up to `to` in the document.
+  struct Piece {
+    int from = 0;
+    int to = 0;
+    QJsonObject span;
+  };
+
   void commit();
   void showParagraphs(const QJsonArray& list);
+  void showToolbar(QWidget* parent, QPoint& at, const QSize& size);
   QTextCharFormat spanFormat(const QJsonObject& span) const;
+  QTextBlockFormat blockFormat(const QJsonObject& paragraph) const;
+  // The selected letters' pieces; a stack is one piece, never cut. Without
+  // a selection the stack around the caret (with `ends` also one starting or
+  // ending there), else none.
+  QList<Piece> selectedPieces(bool ends = false) const;
+  void changePieces(const QList<Piece>& pieces, const std::function<void(QJsonObject&)>& change);
+  void changeSpans(const std::function<void(QJsonObject&)>& change);
+  QList<QTextBlock> selectedBlocks() const;
+  void changeParagraphs(const std::function<void(QJsonObject&)>& change);
+  // Enter in a list: the next item, or the list's end on an empty one.
+  bool continueList();
   // The height of a text's capitals in the editor, in pixels: what the
   // paragraphs' lengths (in heights of the text) are measured in.
   double unit() const;
 
   ToParagraphs m_toParagraphs;
   ToCodes m_toCodes;
+  DraftTextColors m_colors;
+  QPointer<DraftTextToolbar> m_toolbar;
   QString m_given;
   bool m_open = false;
   bool m_rich = false;

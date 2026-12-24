@@ -1,0 +1,11 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A design for tools/ui-scripts/drafting-dialogs.mitcad-ui (mitcad#5453): Drawing1 (D1) whose model space has two circles on the layer Holes (centers 10,10 and 30,10) and one on layer 0 (50,10), all of radius 3. The wrappers write site.png (tools/ui-scripts/drafting-images-site.png) and plan.pdf (tools/ui-scripts/drafting-images-plan.json plotted by mitcad-cli) beside the saved design; the script attaches them."},
+  {"cmd": "add_drawing", "size": "A3"},
+  {"cmd": "drafting_add_layer", "drawing": "D1", "name": "Holes"},
+  {"cmd": "drafting_add", "drawing": "D1", "entities": [
+    {"type": "CIRCLE", "center": [10, 10], "radius": 3, "layer": "Holes"},
+    {"type": "CIRCLE", "center": [30, 10], "radius": 3, "layer": "Holes"},
+    {"type": "CIRCLE", "center": [50, 10], "radius": 3, "layer": "0"}
+  ]}
+]

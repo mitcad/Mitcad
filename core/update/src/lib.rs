@@ -103,6 +103,12 @@ pub enum UpdateError {
     File(String),
     /// Reading a file failed.
     Io(String),
+    /// The build has no trial key (mitcad#5973), so every trial is refused.
+    NoTrialKey,
+    /// The trial manifest is not signed with the trial key, or was changed.
+    TrialSignature,
+    /// A downloaded file is not the trial's.
+    TrialFile(String),
 }
 
 impl fmt::Display for UpdateError {
@@ -121,6 +127,15 @@ impl fmt::Display for UpdateError {
             UpdateError::Version(text) => write!(f, "“{text}” is not a version"),
             UpdateError::File(why) => write!(f, "the download is not the release's: {why}"),
             UpdateError::Io(why) => write!(f, "{why}"),
+            UpdateError::NoTrialKey => write!(
+                f,
+                "this build of MitCad has no trial key, so it cannot verify trial versions"
+            ),
+            UpdateError::TrialSignature => write!(
+                f,
+                "the trial manifest's signature does not match MitCad's trial key"
+            ),
+            UpdateError::TrialFile(why) => write!(f, "the download is not the trial's: {why}"),
         }
     }
 }
@@ -1025,6 +1040,12 @@ pub use selection::{MAX_CANDIDATES, ReleaseSelection, release_candidates};
 
 mod notes;
 pub use notes::{MAX_NOTES, MAX_NOTES_PAGES, NotesRange, ReleaseNotes, next_page_url};
+
+mod trial;
+pub use trial::{
+    TRIAL_MANIFEST_FORMAT, TRIAL_VALIDITY_DAYS, TrialAsset, TrialManifest, release_since_trial,
+    sign_trial_file, trial_check, trial_check_on, trial_file_statement, verify_trial_download,
+};
 
 #[cfg(test)]
 mod tests;

@@ -62,7 +62,16 @@ struct Options {
     /// are left out. Empty: every element.
     #[serde(default)]
     elements: Vec<i64>,
+    /// The threads the elements' features are evaluated on (mitcad#6084);
+    /// 0, the default: the machine's, at most [`THREADS`]. The design is
+    /// the same with any number.
+    #[serde(default)]
+    threads: usize,
 }
+
+/// The most threads an import takes by itself, as the application gives
+/// the `.f3d` import.
+const THREADS: usize = 8;
 
 fn file_name(path: &str) -> &str {
     std::path::Path::new(path)
@@ -77,6 +86,12 @@ impl Document {
         let fail = |e: &dyn std::fmt::Display| ApiError(format!("{file}: {e}"));
         let started = std::time::Instant::now();
         let progress = Arc::new(mitcad_import::Progress::new());
+        progress.set_threads(match options.threads {
+            0 => std::thread::available_parallelism()
+                .map_or(1, std::num::NonZeroUsize::get)
+                .min(THREADS),
+            threads => threads,
+        });
         // The links are listed in the import process (mitcad#922:
         // `--import-worker --list-links`), where a fault of the reader ends
         // that process, not the application. (For tests: a panic as the

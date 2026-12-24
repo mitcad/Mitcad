@@ -91,6 +91,11 @@ pub const TIME_LIMIT_VARIABLE: &str = "MITCAD_KERNEL_TIME_LIMIT";
 /// edge, mitcad#1819, before it was refused).
 pub const TEST_HANG_VARIABLE: &str = "MITCAD_TEST_KERNEL_HANG";
 
+/// For tests: as [`TEST_HANG_VARIABLE`], for the booleans alone
+/// ([`abandonable_boolean`], mitcad#6181). A variable of its own: a test
+/// that lets a fillet hang computes the joins and cuts before it as usual.
+pub const TEST_BOOLEAN_HANG_VARIABLE: &str = "MITCAD_TEST_BOOLEAN_HANG";
+
 /// How often the waiting thread looks at the monitor and the clock.
 const POLL: Duration = Duration::from_millis(10);
 
@@ -102,6 +107,9 @@ static LIMIT_MS: AtomicU64 = AtomicU64::new(UNSET);
 
 /// The test hang in milliseconds, 0 for none.
 static TEST_HANG_MS: AtomicU64 = AtomicU64::new(UNSET);
+
+/// The booleans' test hang in milliseconds, 0 for none.
+static TEST_BOOLEAN_HANG_MS: AtomicU64 = AtomicU64::new(UNSET);
 
 /// The calls given up that still run.
 static ABANDONED: AtomicUsize = AtomicUsize::new(0);
@@ -200,6 +208,30 @@ pub fn set_test_hang(hang: Option<Duration>) {
     TEST_HANG_MS.store(as_ms(hang), Ordering::Relaxed);
 }
 
+/// For tests: the hang of [`TEST_BOOLEAN_HANG_VARIABLE`], or the one
+/// [`set_test_boolean_hang`] set.
+fn test_boolean_hang_time() -> Option<Duration> {
+    THREAD_SETTINGS.with(|s| s.get()).map_or_else(
+        || {
+            setting(
+                &TEST_BOOLEAN_HANG_MS,
+                TEST_BOOLEAN_HANG_VARIABLE,
+                Duration::ZERO,
+            )
+        },
+        |(_, hang)| hang,
+    )
+}
+
+/// For tests: every boolean ([`abandonable_boolean`]) in the whole process
+/// first waits `hang` without looking at any cancel, as one in a stretch of
+/// the kernel that asks nothing (None: none, as without
+/// [`TEST_BOOLEAN_HANG_VARIABLE`]).
+#[doc(hidden)]
+pub fn set_test_boolean_hang(hang: Option<Duration>) {
+    TEST_BOOLEAN_HANG_MS.store(as_ms(hang), Ordering::Relaxed);
+}
+
 thread_local! {
     /// For tests: the time limit and the test hang of the calls made on
     /// this thread, in place of the process's ([`with_test_settings`]).
@@ -280,7 +312,7 @@ pub fn abandonable<H: KernelCalls, T: Send + 'static>(
     hooks: H,
     call: impl FnOnce() -> Result<T, KernelError> + Send + 'static,
 ) -> Result<T, KernelError> {
-    abandonable_within(hooks, kernel_time_limit(), call)
+    abandonable_within(hooks, kernel_time_limit(), test_hang_time(), call)
 }
 
 /// As [`abandonable`], but given up on a cancel only, never at the
@@ -294,17 +326,36 @@ pub fn abandonable_on_cancel<H: KernelCalls, T: Send + 'static>(
     hooks: H,
     call: impl FnOnce() -> Result<T, KernelError> + Send + 'static,
 ) -> Result<T, KernelError> {
-    abandonable_within(hooks, None, call)
+    abandonable_within(hooks, None, test_hang_time(), call)
 }
 
-/// [`abandonable`] with the time limit `limit` (None for none).
+/// As [`abandonable_on_cancel`], for a boolean (mitcad#6181): the kernel
+/// asks its progress range before each pair of faces, not while one pair is
+/// intersected nor in every step between, so that a cut of two nearly
+/// coincident bodies ran on for 110 s after its cancel; and one of large
+/// bodies takes minutes and still computes. Under a monitor cancelled
+/// already nothing is started, as the kernel's own booleans stop at their
+/// first question: a feature that goes on to its next bodies after a cancel
+/// starts no thread for each.
+pub fn abandonable_boolean<H: KernelCalls, T: Send + 'static>(
+    hooks: H,
+    call: impl FnOnce() -> Result<T, KernelError> + Send + 'static,
+) -> Result<T, KernelError> {
+    if hooks.current().is_some_and(|(m, _)| m.is_cancelled()) {
+        return Err(KernelError::failed(CANCELLED_MESSAGE));
+    }
+    abandonable_within(hooks, None, test_boolean_hang_time(), call)
+}
+
+/// [`abandonable`] with the time limit `limit` and the test hang `hang`
+/// (None for none).
 fn abandonable_within<H: KernelCalls, T: Send + 'static>(
     hooks: H,
     limit: Option<Duration>,
+    hang: Option<Duration>,
     call: impl FnOnce() -> Result<T, KernelError> + Send + 'static,
 ) -> Result<T, KernelError> {
     let stopping = hooks.current();
-    let hang = test_hang_time();
     if stopping.is_none() && limit.is_none() {
         test_hang(hang);
         return call();
@@ -924,6 +975,54 @@ mod tests {
         assert_eq!(got, Err(KernelError::failed(CANCELLED_MESSAGE)));
         // Not times MITCAD_TEST_TIME_SCALE (mitcad#2683): below the 2 s hang time set above.
         assert!(returned.duration_since(cancelled) < Duration::from_secs(1));
+    }
+
+    /// A boolean (mitcad#6181): the time limit does not fail it, a cancel
+    /// gives it up while the kernel asks nothing, and under a monitor
+    /// cancelled already it is not started.
+    #[test]
+    fn a_boolean_is_given_up_on_a_cancel_only_and_not_started_after_one() {
+        let _counting = COUNTING.lock().unwrap_or_else(PoisonError::into_inner);
+        settle();
+        let monitor = Arc::new(RecomputeMonitor::new());
+        let got = with_test_settings(
+            Some(Duration::from_millis(100)),
+            Some(Duration::from_millis(300)),
+            || interruptible(&monitor, || abandonable_boolean(Plain, || Ok(1))),
+        );
+        assert_eq!(got, Ok(1));
+        // Without a monitor, on this thread.
+        let here = std::thread::current().id();
+        let ran = with_test_settings(Some(Duration::from_millis(100)), None, || {
+            abandonable_boolean(Plain, move || Ok(std::thread::current().id()))
+        });
+        assert_eq!(ran, Ok(here));
+        // A cancel while it runs.
+        let canceller = {
+            let monitor = Arc::clone(&monitor);
+            std::thread::spawn(move || {
+                std::thread::sleep(Duration::from_millis(200));
+                monitor.cancel();
+                Instant::now()
+            })
+        };
+        let before = abandoned_kernel_calls();
+        let got = with_test_settings(None, Some(Duration::from_secs(2)), || {
+            interruptible(&monitor, || abandonable_boolean(Plain, || Ok(1)))
+        });
+        let returned = Instant::now();
+        let cancelled = canceller.join().unwrap();
+        assert_eq!(got, Err(KernelError::failed(CANCELLED_MESSAGE)));
+        // Not times MITCAD_TEST_TIME_SCALE (mitcad#2683): below the 2 s hang time set above.
+        assert!(returned.duration_since(cancelled) < Duration::from_secs(1));
+        assert_eq!(abandoned_kernel_calls(), before + 1);
+        // The next one, under the cancelled monitor.
+        let got = with_test_settings(None, None, || {
+            interruptible(&monitor, || {
+                abandonable_boolean::<_, i32>(Plain, || panic!("no boolean starts after a cancel"))
+            })
+        });
+        assert_eq!(got, Err(KernelError::failed(CANCELLED_MESSAGE)));
     }
 
     #[test]

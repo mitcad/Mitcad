@@ -33,7 +33,7 @@ use mitcad_asm::history_states::{self, DistinctBody};
 use mitcad_dump::Dump;
 use mitcad_f3d_file::F3dFile;
 use mitcad_import::memory_guard::{MEMORY_TIGHT, MemoryReading};
-use mitcad_import::{StoredBody, StoredGeometry};
+use mitcad_import::{StoredBody, StoredGeometry, read_watch};
 use mitcad_model::RecomputeMonitor;
 use mitcad_model_api::ApiError;
 use serde::Deserialize;
@@ -52,6 +52,7 @@ use crate::kernel::{OcctKernel, Shape};
 // item's, the states asked for first and their bases, the bodies healed
 // while the file is read and the mesh bodies: `mitcad_import::f3d_stored`,
 // with their tests there (mitcad#4444).
+use mitcad_import::f3d_links;
 use mitcad_import::f3d_stored::{
     BodyKey, EARLY_MIN_FACES, REUSE_MIN_FACES, STATES_AHEAD, bases_of, body_key, first_asked,
     heal_while_reading, item_changed, read_meshes,
@@ -908,48 +909,57 @@ impl StoredFile {
         threads: usize,
         share: &mitcad_import::Share,
     ) {
-        let mut taken: HashSet<u64> = self
-            .history
-            .iter()
-            .filter_map(|&h| self.blobs[h].component)
-            .collect();
-        let mut named: Vec<(usize, usize, u64)> = Vec::new();
-        for &h in &self.history {
-            if self.blobs[h].component.is_some() {
-                continue;
-            }
-            let mut by_owner: HashMap<u64, usize> = HashMap::new();
-            for item in items {
-                if let Some(owner) = item.owner
-                    && self.blobs[h].ops.contains_key(&item.result)
-                {
-                    *by_owner.entry(owner).or_default() += 1;
-                }
-            }
-            named.extend(by_owner.into_iter().map(|(c, n)| (n, h, c)));
+        let clock = Instant::now();
+        let unlinked = || {
+            self.history
+                .iter()
+                .filter(|&&h| self.blobs[h].component.is_none())
+        };
+        let named = f3d_links::named_rows(
+            unlinked().map(|&h| (h, &self.blobs[h].ops)),
+            items.iter().map(|item| (item.result, item.owner)),
+        );
+        if mitcad_import::tracing() {
+            eprintln!(
+                "import: [{:.2}] linking {} histories to their components starts: {} rows of a \
+                 history and a component whose items name its operations",
+                mitcad_import::trace_clock(),
+                unlinked().count(),
+                named.len()
+            );
         }
-        named.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)).then(a.2.cmp(&b.2)));
         // Only where the items tell one blob from the others: the numbers
         // count per component, so components whose items name the same
         // numbers (every inserted part's base feature is its operation 3)
         // name every blob that has them alike, and the bodies settle those.
-        for &(n, h, component) in &named {
-            if self.blobs[h].component.is_some() || taken.contains(&component) {
-                continue;
-            }
-            let rival_blob = named.iter().any(|&(m, hh, cc)| {
-                cc == component && hh != h && m >= n && self.blobs[hh].component.is_none()
-            });
-            let rival_component = named
-                .iter()
-                .any(|&(m, hh, cc)| hh == h && cc != component && m >= n && !taken.contains(&cc));
-            if rival_blob || rival_component {
-                continue;
-            }
-            taken.insert(component);
+        let by_items = f3d_links::link_by_items(&named, &self.linked_components());
+        drop(named);
+        let by_items = self.link(by_items);
+        let by_bodies = self.link_by_bodies(threads, share);
+        if mitcad_import::tracing() {
+            eprintln!(
+                "import: [{:.2}] linking the histories ended in {:.2} s: {by_items} linked by the \
+                 items, {by_bodies} by the bodies",
+                mitcad_import::trace_clock(),
+                clock.elapsed().as_secs_f64()
+            );
+        }
+    }
+
+    /// The components that have their history blob.
+    fn linked_components(&self) -> HashSet<u64> {
+        self.history
+            .iter()
+            .filter_map(|&h| self.blobs[h].component)
+            .collect()
+    }
+
+    /// Links history blobs to the components found for them; how many.
+    fn link(&mut self, found: f3d_links::Links) -> usize {
+        for &(h, component) in &found.links {
             self.blobs[h].component = Some(component);
         }
-        self.link_by_bodies(threads, share);
+        found.links.len()
     }
 
     /// [`StoredFile::link_histories`] by the bodies, for the blobs no
@@ -958,67 +968,80 @@ impl StoredFile {
     /// in the history (ASM_FORMAT.md), so a history blob belongs to the
     /// component of the `.smb` blob that holds most of its bodies of any
     /// state. The bodies of every state of those blobs are converted for it
-    /// (on up to `threads` threads at once).
-    fn link_by_bodies(&mut self, threads: usize, share: &mitcad_import::Share) {
-        let key = |v: usize| self.body_key(v);
-        type Key = BodyKey;
-        let plain: Vec<(u64, std::collections::HashSet<Key>)> = self
+    /// (on up to `threads` threads at once), each only until its key is
+    /// known: kept to the end, those of a design whose items link next to
+    /// none of its thousands of histories were all of its history's bodies
+    /// at once (mitcad#6090). How many blobs it linked.
+    fn link_by_bodies(&mut self, threads: usize, share: &mitcad_import::Share) -> usize {
+        let plain: Vec<(u64, HashSet<BodyKey>)> = self
             .plain
             .iter()
             .filter_map(|&b| {
                 let component = self.blobs[b].component?;
-                let keys = self.blobs[b].states[0].1.iter().map(|&v| key(v)).collect();
-                Some((component, keys))
+                let bodies = &self.blobs[b].states[0].1;
+                Some((
+                    component,
+                    bodies.iter().map(|&v| self.body_key(v)).collect(),
+                ))
             })
             .collect();
         if plain.is_empty() {
             // (Nothing to link a history to.)
-            return;
+            return 0;
         }
-        let unlinked: Vec<usize> = self
+        // The distinct bodies of the blobs left, each blob's together.
+        let left: Vec<(usize, usize)> = self
             .history
             .iter()
             .filter(|&&h| self.blobs[h].component.is_none())
             .flat_map(|&h| {
-                self.blobs[h]
-                    .states
-                    .iter()
-                    .flat_map(|(_, s)| s.iter().copied())
+                let states = self.blobs[h].states.iter();
+                let mut variants: Vec<usize> =
+                    states.flat_map(|(_, s)| s.iter().copied()).collect();
+                variants.sort_unstable();
+                variants.dedup();
+                variants.into_iter().map(move |v| (h, v))
             })
             .collect();
-        self.convert_variants(&unlinked, threads, share);
-        // Every pairing with a body in common, the most bodies first; each
-        // component has one history blob.
-        let mut pairs = Vec::new();
-        for &h in &self.history {
-            if self.blobs[h].component.is_some() {
-                continue;
-            }
-            let mut keys: Vec<Key> = self.blobs[h]
-                .states
-                .iter()
-                .flat_map(|(_, variants)| variants.iter().map(|&v| key(v)))
-                .collect();
+        let mut histories: Vec<(usize, Vec<BodyKey>)> = Vec::new();
+        mitcad_import::in_order_sharing(
+            left.len(),
+            threads,
+            Some(share),
+            |i| self.key_of_unconverted(left[i].1),
+            |i, key| {
+                let h = left[i].0;
+                match histories.last_mut().filter(|(last, _)| *last == h) {
+                    Some((_, keys)) => keys.push(key),
+                    None => histories.push((h, vec![key])),
+                }
+            },
+        );
+        for (_, keys) in &mut histories {
             keys.sort_unstable();
             keys.dedup();
-            for (component, set) in &plain {
-                let score = keys.iter().filter(|k| set.contains(k)).count();
-                if score > 0 {
-                    pairs.push((score, h, *component));
-                }
-            }
         }
-        pairs.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
-        let mut taken: std::collections::HashSet<u64> = self
-            .history
-            .iter()
-            .filter_map(|&h| self.blobs[h].component)
-            .collect();
-        for (_, h, component) in pairs {
-            if self.blobs[h].component.is_none() && taken.insert(component) {
-                self.blobs[h].component = Some(component);
-            }
+        let taken = self.linked_components();
+        let found = f3d_links::link_by_shared_bodies(&plain, &histories, &taken);
+        self.link(found)
+    }
+
+    /// [`StoredFile::body_key`] of a history blob's variant, which stays
+    /// unconverted when it was: its body is converted for the key and
+    /// dropped. Whether it is large is told while the body is there
+    /// ([`StoredFile::large`]).
+    fn key_of_unconverted(&self, v: usize) -> BodyKey {
+        let was_converted = self.converted(v).is_some();
+        let key = self.body_key(v);
+        if !was_converted {
+            self.large(v);
+            self.variants[v]
+                .body
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .take();
         }
+        key
     }
 
     fn variant(&mut self, blob: usize, body: ConvertedBody) -> usize {
@@ -1091,6 +1114,7 @@ impl StoredFile {
         // Per blob, the last operation an earlier item named.
         let mut last_named: Vec<Option<i64>> = vec![None; self.history.len()];
         for item in items {
+            mitcad_reading::step();
             let (index, result) = (item.index, item.result);
             let Some(all) = at.get(&result) else {
                 continue;
@@ -1101,24 +1125,29 @@ impl StoredFile {
                 .copied()
                 .filter(|&(h, _)| owned_by(item, h))
                 .collect();
-            let free: Vec<(usize, usize)> = all
-                .iter()
-                .copied()
-                .filter(|&(h, _)| !claimed.contains(&(h, result)))
-                .collect();
-            let changed: Vec<(usize, usize)> = free
-                .iter()
-                .copied()
-                .filter(|&(h, _)| blob_of(h).changed.contains(&result))
-                .collect();
-            let targets = if !owned.is_empty() {
-                owned
-            } else if free.len() > 1 && !changed.is_empty() {
-                changed
-            } else if !free.is_empty() {
-                free
+            // (The other blobs are looked at only for an item whose owner's
+            // blob lacks its number: a low number is in every blob, and
+            // most items have their own, mitcad#6090.)
+            let targets = if owned.is_empty() {
+                let free: Vec<(usize, usize)> = all
+                    .iter()
+                    .copied()
+                    .filter(|&(h, _)| !claimed.contains(&(h, result)))
+                    .collect();
+                let changed: Vec<(usize, usize)> = free
+                    .iter()
+                    .copied()
+                    .filter(|&(h, _)| blob_of(h).changed.contains(&result))
+                    .collect();
+                if free.len() > 1 && !changed.is_empty() {
+                    changed
+                } else if !free.is_empty() {
+                    free
+                } else {
+                    all.clone()
+                }
             } else {
-                all.clone()
+                owned
             };
             let mut components: Vec<u64> = targets
                 .iter()
@@ -1859,10 +1888,14 @@ impl Early {
         );
         let (healing, room) = (Arc::clone(&build), room.clone());
         let counted = BuildingAhead::new();
+        // (Its healing ends when the file's reading is stopped, which waits
+        // for it, mitcad#6090.)
+        let reading = mitcad_reading::current();
         let thread = std::thread::Builder::new()
             .name("mitcad-import-bodies".to_owned())
             .stack_size(mitcad_import::WORKER_STACK)
             .spawn(move || {
+                let _reading = mitcad_reading::enter(reading);
                 let _counted = counted;
                 crate::kernel::exchange::ffi::catch_occt_crashes();
                 let built = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
@@ -2395,6 +2428,15 @@ pub struct TimelineOptions {
     /// documents the design refers to.
     #[serde(default)]
     pub last_item: Option<i64>,
+    /// The timeline items replayed, as ranges `[first, last]` of indices
+    /// (mitcad#5992, `mitcad_import::Options::replay_only`): the modelling
+    /// items outside them take the file's bodies without trying
+    /// definitions, those in a row as one base feature before the next item
+    /// replayed. For a test that checks some items of a long timeline. It
+    /// goes with the file's history (not with `no_verify`), and is not
+    /// passed on to the documents the design refers to.
+    #[serde(default)]
+    pub replay_items: Option<Vec<(i64, i64)>>,
     /// A factor on the time an item is tried from its own start first
     /// (`mitcad_import::Options::own_start_scale`, half of the item's 60 s;
     /// mitcad#847), and on a thread's sizing offset's 2 s (mitcad#874): a debug build's checks give it their slowdown, so that
@@ -2845,6 +2887,9 @@ pub(crate) fn trace_phase(design: &str, phase: &str, options: &TimelineOptions) 
         return;
     }
     let memory = import_memory(options);
+    // The phase the guard's next measurements are in (mitcad#5976).
+    peak_memory().enter(format!("{design}: {phase}"));
+    note_peak(&memory);
     let left = options
         .deadline
         .map(|d| format!(", {:.1} s of the time limit left", d.left()))
@@ -2856,6 +2901,84 @@ pub(crate) fn trace_phase(design: &str, phase: &str, options: &TimelineOptions) 
         memory.share() * 100.0,
         abandoned_imports()
     );
+}
+
+/// The highest memory the `.f3d` import's guard measured while tracing,
+/// with the phase it was in (mitcad#5976): the import of the design opened
+/// starts it again ([`start_peak_memory`]) and traces it at its end
+/// ([`trace_peak_memory`]), so that a run under a memory limit says which
+/// phase held the most, measured every `MEMORY_POLL` between the phase
+/// lines too.
+static PEAK_MEMORY: Mutex<mitcad_import::memory_guard::PeakMemory> =
+    Mutex::new(mitcad_import::memory_guard::PeakMemory::new());
+
+fn peak_memory() -> std::sync::MutexGuard<'static, mitcad_import::memory_guard::PeakMemory> {
+    PEAK_MEMORY.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// A measurement of the memory for the peak, while tracing.
+fn note_peak(memory: &crate::memory::MemoryUse) {
+    if mitcad_import::tracing() {
+        peak_memory().note(
+            memory.resident,
+            &memory.describe(),
+            memory.share(),
+            mitcad_import::trace_clock(),
+        );
+    }
+}
+
+/// The import of the design opened starts: no peak yet.
+fn start_peak_memory() {
+    if mitcad_import::tracing() {
+        *peak_memory() = mitcad_import::memory_guard::PeakMemory::new();
+    }
+}
+
+/// Traces the import's peak memory and the phase it was in, with the
+/// process's own peak resident memory where the system tells it (`VmHWM`;
+/// it counts every moment, the guard every `MEMORY_POLL`, so the two can
+/// differ a little): "import: [812.40] peak memory 9.5 GiB resident at
+/// [640.12] in Package.f3z: try 1 at timeline item 120 (9.5 GiB of
+/// 20.0 GiB (…), 47 %); the process's own peak: 9.8 GiB".
+fn trace_peak_memory(options: &TimelineOptions) {
+    use mitcad_import::memory_guard::memory_size;
+    if !mitcad_import::tracing() {
+        return;
+    }
+    note_peak(&import_memory(options));
+    let peak = peak_memory().clone();
+    let clock = mitcad_import::trace_clock();
+    let own = process_peak_resident().map(memory_size).unwrap_or_default();
+    let size = memory_size(peak.resident);
+    let share = peak.share * 100.0;
+    if peak.resident == 0 {
+        eprintln!("import: [{clock:.2}] peak memory not measured; the process's own peak: {own}");
+    } else if peak.during.is_empty() {
+        eprintln!(
+            "import: [{clock:.2}] peak memory {size} resident at [{:.2}] before the first phase \
+             ({}, {share:.0} %); the process's own peak: {own}",
+            peak.at, peak.text
+        );
+    } else {
+        eprintln!(
+            "import: [{clock:.2}] peak memory {size} resident at [{:.2}] in {} ({}, {share:.0} %); \
+             the process's own peak: {own}",
+            peak.at, peak.during, peak.text
+        );
+    }
+}
+
+/// The process's peak resident memory (`VmHWM`), Linux only.
+#[cfg(target_os = "linux")]
+fn process_peak_resident() -> Option<u64> {
+    let status = std::fs::read_to_string("/proc/self/status").ok()?;
+    mitcad_import::memory_guard::peak_resident_from_status(&status)
+}
+
+#[cfg(not(target_os = "linux"))]
+fn process_peak_resident() -> Option<u64> {
+    None
 }
 
 /// Held by a try's thread to its very end (dropped last): no longer counted.
@@ -2890,6 +3013,14 @@ pub(crate) fn spawn_import<F>(run: F) -> std::io::Result<usize>
 where
     F: FnOnce() + Send + 'static,
 {
+    start_import(run).map(|(_, stack)| stack)
+}
+
+/// [`spawn_import`] with the thread to join.
+fn start_import<F>(run: F) -> std::io::Result<(std::thread::JoinHandle<()>, usize)>
+where
+    F: FnOnce() + Send + 'static,
+{
     // The closure is handed from attempt to attempt until one starts.
     let run = Arc::new(Mutex::new(Some(run)));
     let mut error = None;
@@ -2908,7 +3039,7 @@ where
                 }
             });
         match started {
-            Ok(_) => return Ok(stack),
+            Ok(thread) => return Ok((thread, stack)),
             Err(e) => error = Some(e),
         }
     }
@@ -2938,6 +3069,10 @@ fn measurer(limit: Option<u64>, physical: bool) -> Measure {
             crate::memory::release_free_memory();
             memory = measure_memory(limit, physical);
             release.done(memory.resident, now);
+        }
+        // (The `.f3d` import's guard: the others are not traced so.)
+        if physical {
+            note_peak(&memory);
         }
         MemoryReading {
             share: memory.share(),
@@ -3186,11 +3321,15 @@ fn prepare(path: &str, options: &TimelineOptions) -> Result<Prepared, ApiError> 
                 trace_reading("inputs found", clock);
             }
         };
+        let reading = mitcad_reading::current();
         let file = std::thread::scope(|scope| {
             let resolving = std::thread::Builder::new()
                 .name("mitcad-import-inputs".to_owned())
                 .stack_size(IMPORT_STACK)
-                .spawn_scoped(scope, resolve);
+                .spawn_scoped(scope, move || {
+                    let _reading = mitcad_reading::enter(reading);
+                    resolve();
+                });
             let clock = Instant::now();
             let file = StoredFile::new(doc, &label, links.as_ref(), converting);
             trace_reading("bodies converted", clock);
@@ -3258,6 +3397,17 @@ fn prepare(path: &str, options: &TimelineOptions) -> Result<Prepared, ApiError> 
         Some(external) => Some(external),
         None => decoded.dump,
     };
+    // For tests, a reading of the design opened that never gets done by
+    // itself, with all it read held (mitcad#6090).
+    if options.stack.is_empty()
+        && reading_stalls()
+        && let Some(reading) = mitcad_reading::current()
+    {
+        while !reading.stopped() {
+            std::thread::sleep(MEMORY_POLL);
+        }
+        mitcad_reading::step();
+    }
     Ok(Prepared {
         label,
         dump,
@@ -3276,20 +3426,98 @@ fn trace_reading(what: &str, clock: Instant) {
     }
 }
 
+/// Whether a test asks for a reading that does not end by itself
+/// (`MITCAD_IMPORT_STALL=reading`).
+fn reading_stalls() -> bool {
+    std::env::var_os("MITCAD_IMPORT_STALL").is_some_and(|v| v == "reading")
+}
+
 /// [`prepare`] on a thread with an import thread's stack (as a try's, for
-/// deep recursions), for the watched import; joined, so that its stack is
-/// gone before the first try's is reserved.
-fn prepare_on_thread(path: &str, options: &TimelineOptions) -> Result<Prepared, ApiError> {
+/// deep recursions), joined, so that its stack is gone before the first
+/// try's is reserved. The import's time limit, a `stop` and, for the
+/// watched import, its `hang` limit end it with an error
+/// (`mitcad_import::read_watch`, mitcad#6090): what it read is dropped, its
+/// threads have ended, and no document was touched.
+///
+/// The documents the design refers to keep [`read_watch::READING_ROOM`]
+/// after a stop, as every file does after the time limit: what the import
+/// keeps then has their bodies too, where they read in that time; one that
+/// does not is reported as not read.
+fn prepare_within(
+    path: &str,
+    options: &TimelineOptions,
+    stop: Option<&Arc<RecomputeMonitor>>,
+    hang: Option<f64>,
+) -> Result<Prepared, ApiError> {
+    let opened = options.stack.is_empty();
+    let limits = read_watch::ReadingLimits {
+        deadline: options.deadline,
+        // (A test's stalled reading is over when its limit is.)
+        deadline_room: if opened && reading_stalls() {
+            Duration::ZERO
+        } else {
+            read_watch::READING_ROOM
+        },
+        stop: stop.cloned(),
+        stop_room: if opened {
+            Duration::ZERO
+        } else {
+            read_watch::READING_ROOM
+        },
+        hang,
+        end_wait: read_watch::END_WAIT,
+    };
+    let name = traced_name(path, options);
+    let thread = TryThread::new();
+    let ended = TryEnd(thread.clone());
     let (path_owned, options_owned) = (path.to_owned(), options.clone());
-    let started = std::thread::Builder::new()
-        .name("mitcad-import".to_owned())
-        .stack_size(IMPORT_STACK)
-        .spawn(move || prepare(&path_owned, &options_owned));
-    match started {
-        Ok(thread) => thread
-            .join()
-            .unwrap_or_else(|_| Err(ApiError("the import stopped without a result".to_owned()))),
-        Err(_) => prepare(path, options),
+    let mut traced = Instant::now();
+    let read = read_watch::watched(
+        &limits,
+        |work| {
+            start_import(move || {
+                let _ended = ended;
+                work();
+            })
+            .map(|(thread, _)| thread)
+        },
+        move || prepare(&path_owned, &options_owned),
+        |steps| {
+            if traced.elapsed() >= TRACE_EVERY && mitcad_import::tracing() {
+                traced = Instant::now();
+                eprintln!(
+                    "import: [{:.2}] {name}: {steps} steps of the reading",
+                    mitcad_import::trace_clock()
+                );
+                trace_phase(&name, "reading the file", options);
+            }
+        },
+    );
+    match read {
+        Ok(prepared) => prepared,
+        Err(read_watch::ReadingFailure::NotStarted(e)) => {
+            Err(ApiError(format!("cannot start the import: {e}")))
+        }
+        Err(read_watch::ReadingFailure::Ended { end, running }) => {
+            if running {
+                // (Counted until it ends, as a try given up is.)
+                thread.abandon();
+            }
+            if mitcad_import::tracing() {
+                eprintln!(
+                    "import: [{:.2}] {name}: the reading was ended{}",
+                    mitcad_import::trace_clock(),
+                    if running { ", and still runs" } else { "" }
+                );
+            }
+            Err(ApiError(end.to_string()))
+        }
+        // (The watched import's error; else the panic goes on, as when the
+        // file was read on the caller's thread.)
+        Err(read_watch::ReadingFailure::Panicked(_)) if hang.is_some() => {
+            Err(ApiError("the import stopped without a result".to_owned()))
+        }
+        Err(read_watch::ReadingFailure::Panicked(panic)) => std::panic::resume_unwind(panic),
     }
 }
 
@@ -3399,6 +3627,12 @@ impl Document {
             options.deadline = mitcad_import::ImportDeadline::from_now(options.time_limit);
         }
         let options = &options;
+        // The design opened (not a document it refers to) traces its peak
+        // memory and the phase it was in at its end (mitcad#5976).
+        let opened = options.stack.is_empty();
+        if opened {
+            start_peak_memory();
+        }
         // For the application's UI test: the question asked at the start,
         // as the first retry that would replace a matching body asks it.
         if std::env::var_os("MITCAD_TEST_IMPORT_QUESTION").is_some()
@@ -3411,7 +3645,7 @@ impl Document {
                 || !stop.as_ref().is_some_and(|s| s.is_cancelled()),
             );
         }
-        self.without_job(|document| {
+        let imported = self.without_job(|document| {
             let fresh = document.0.features().next().is_none() && document.0.undo_depth() == 0;
             match options.hang_limit.filter(|s| *s > 0.0) {
                 Some(limit) if fresh => document.import_watched(path, options, limit, stop),
@@ -3420,7 +3654,7 @@ impl Document {
                     let name = traced_name(path, options);
                     MemoryGuard::new(options).around(&progress, || {
                         trace_phase(&name, "reading the file", options);
-                        let prepared = prepare(path, options)?;
+                        let prepared = prepare_within(path, options, stop.as_ref(), None)?;
                         trace_phase(&name, "the file read", options);
                         let references = document.references_of(path, options, &prepared);
                         // The time left once the file is read and the
@@ -3441,7 +3675,11 @@ impl Document {
                     })
                 }
             }
-        })
+        });
+        if opened {
+            trace_peak_memory(options);
+        }
+        imported
     }
 
     /// The import on a thread of its own, watched: when it makes no
@@ -3472,7 +3710,8 @@ impl Document {
         let name = traced_name(path, options);
         trace_phase(&name, "reading the file", options);
         // The file is read once: the tries share its design and bodies.
-        let prepared = Arc::new(prepare_on_thread(path, options)?);
+        let read = prepare_within(path, options, attempt.stop.as_ref(), Some(limit))?;
+        let prepared = Arc::new(read);
         trace_phase(&name, "the file read", options);
         // The documents it refers to are imported before the tries (each
         // with a watchdog of its own), and fill its components in each.
@@ -3795,6 +4034,7 @@ impl Document {
             progress: attempt.progress.clone(),
             stop: attempt.stop.clone(),
             stop_at: attempt.stop_at,
+            replay_only: options.replay_items.clone(),
             failed_items: attempt.failed.clone(),
             threads: options.threads.unwrap_or(1).max(1),
             own_start_scale: own_start_scale(options),

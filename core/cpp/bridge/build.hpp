@@ -17,4 +17,11 @@ std::shared_ptr<geometry::Shape> rename_faces(const geometry::Shape& shape, rust
                                               rust::Slice<const rust::String> from,
                                               rust::Slice<const rust::String> to);
 
+// geometry::carried_names and geometry::with_carried_names, `from[i]`
+// becoming `to[i]` (mitcad#6081).
+rust::Vec<rust::String> carried_names(const geometry::Shape& shape);
+std::shared_ptr<geometry::Shape> with_carried_names(const geometry::Shape& shape,
+                                                    rust::Slice<const rust::String> from,
+                                                    rust::Slice<const rust::String> to);
+
 } // namespace mitcad::bridge

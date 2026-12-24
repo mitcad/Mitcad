@@ -5,7 +5,7 @@
 # The model space on a sheet (mitcad#5584): the shared input script
 # tools/ui-scripts/drafting-plot-to-sheet-5584.mitcad-ui on the design
 # that mitcad-cli makes (tools/ui-scripts/drafting-plot-to-sheet-5584.json:
-# one A3 sheet, an empty model space): a 200 x 100 rectangle drawn on the
+# one A3 sheet with a base view, an empty model space): a 200 x 100 rectangle drawn on the
 # Model tab, Plot to Sheet cancelled, then its area placed at 1:10 (a
 # 20 x 10 frame where it was placed), Model Space View fitting the model
 # into a frame drawn by two corners, and its panel's Scale set to 1:5.

@@ -181,6 +181,9 @@ public:
   explicit SectionTitle(const QString& text, QWidget* parent = nullptr);
 
   QString text() const { return m_text; }
+  // Another title (the selection card's row, mitcad#5947: "Add to study"
+  // in the Simulate workspace, "Create" elsewhere).
+  void setText(const QString& text);
   QSize sizeHint() const override;
   QSize minimumSizeHint() const override;
 

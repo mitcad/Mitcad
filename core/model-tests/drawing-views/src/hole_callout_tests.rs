@@ -579,3 +579,52 @@ fn a_kept_model_hole_callout_is_a_drawing_hole_callout_that_follows_its_hole() {
         "Ø8 ↧ 10 / ⌴ Ø11 ↧ 6.8 2 PLACES"
     );
 }
+
+#[test]
+fn a_hole_of_a_parallel_pipe_thread_is_called_out_as_rp() {
+    // mitcad#6297: ISO 7-1's Rp has no tolerance classes, so the callout is
+    // its designation, without the panels' label for none (`Standard`); an
+    // NPT hole's too.
+    for (standard, designation) in [("iso_parallel", "Rp 1/2"), ("npt", "1/2-14 NPT")] {
+        let (mut doc, _) = holed_drawing(json!({"extent": {"type": "distance", "depth": 12},
+            "thread": {"standard": standard, "designation": designation, "class": "Standard"}}));
+        let id = add_callout(&mut doc);
+        let callout = annotation(&doc, id);
+        let line = format!("{designation} ↧ 12");
+        assert_eq!(callout["lines"], json!([line]), "{callout}");
+        assert_eq!(callout["label"], line, "{callout}");
+        let texts = callout_texts(&doc);
+        assert!(texts.contains(&line), "{line} in {texts:?}");
+    }
+
+    // The note of a Thread feature on a bore that no hole feature made: the
+    // block's round side as a bore of Rp 1/16's minor diameter.
+    let (mut doc, _) = counterbored();
+    let pitch = 25.4 / 28.0;
+    doc.kernel().face_cylinders.borrow_mut().insert(
+        ROUND.to_owned(),
+        Cylinder {
+            axis: Axis {
+                origin: [0.0, 3.0, 17.0],
+                direction: [1.0, 0.0, 0.0],
+            },
+            radius: 7.723 / 2.0 - 0.640327 * pitch,
+            length: 20.0,
+            internal: true,
+        },
+    );
+    command(
+        &mut doc,
+        json!({"cmd": "add_feature", "def": {"type": "thread",
+               "faces": [{"body": "F2.b0", "face": ROUND}],
+               "thread": {"standard": "iso_parallel", "designation": "Rp 1/16",
+                          "class": "Standard"}}}),
+    );
+    let added = command(
+        &mut doc,
+        json!({"cmd": "add_drawing_annotation", "drawing": "D1", "view": 1, "type": "hole_callout",
+               "picks": [{"body": "F2.b0", "face": ROUND}]}),
+    );
+    let note = annotation(&doc, added["annotation"].as_u64().unwrap());
+    assert_eq!(note["lines"], json!(["Rp 1/16"]), "{note}");
+}

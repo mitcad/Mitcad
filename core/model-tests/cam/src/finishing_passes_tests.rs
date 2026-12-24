@@ -1182,6 +1182,93 @@ fn stock_contours_with_adaptive_clearing_comes_in_from_outside_the_stock() {
     }
 }
 
+/// Adaptive Clearing without Stock Contours: the open pocket's floor,
+/// open at the front on the stock's own edge, is also planned from the
+/// air past that side in (the same material, no helix into it). With a
+/// Minimum Ramp Diameter no helix in the pocket can have, the plan from a
+/// helix is refused and the one from the air is taken: every way down is
+/// outside the stock, nothing comes into the walls, and the simulation
+/// finds no rapid through stock. With the front closed by a wall (the
+/// floor open only into a channel, not on the stock's edge) there is no
+/// way in from the air: refused as before. The same with the floor's
+/// back corners rounded (arcs in its outline): still from the air.
+#[test]
+fn adaptive_clearing_comes_in_from_an_open_side_on_the_stock_edge() {
+    for (closed, rounded) in [(false, false), (false, true), (true, false)] {
+        let (mut doc, sketch) = if closed {
+            pocket_with_channel_part(true)
+        } else {
+            (open_pocket_part(), "F9".to_owned())
+        };
+        if rounded {
+            for (a, b) in [("c2", "c3"), ("c3", "c4")] {
+                command(
+                    &mut doc,
+                    json!({"cmd": "sketch.fillet", "sketch": "F9", "a": a, "b": b, "radius": 3}),
+                );
+            }
+        }
+        // The floor's region (its key names the fillets' arcs too).
+        let region = if rounded {
+            let drawn = query(&doc, json!({"query": "sketch", "uid": "F9"}));
+            let regions = drawn["regions"].as_array().unwrap();
+            assert_eq!(regions.len(), 1, "{drawn}");
+            regions[0]["key"].as_str().unwrap().to_owned()
+        } else {
+            R.to_owned()
+        };
+        command(
+            &mut doc,
+            json!({"cmd": "cam_operation_add", "setup": 1, "operation": {
+                "kind": {"type": "adaptive", "min_ramp_diameter": "40 mm"}, "tool": 1,
+                "entry": {"kind": "helix", "radius": 20, "angle": 2},
+                "inputs": [{"kind": "region", "sketch": sketch, "region": region}],
+                "depths": {"bottom": -4, "step_down": 2}}}),
+        );
+        let generated = command(&mut doc, json!({"cmd": "cam_generate", "setup": 1}));
+        let op = &generated["setups"][0]["operations"][0];
+        if closed {
+            assert_eq!(op["state"], json!("failed"), "closed: {op}");
+            assert!(
+                op["error"]
+                    .as_str()
+                    .unwrap()
+                    .contains("Minimum Ramp Diameter"),
+                "closed: {op}"
+            );
+            continue;
+        }
+        assert_eq!(op["state"], json!("up_to_date"), "rounded {rounded}: {op}");
+        let paths = query(&doc, json!({"query": "cam_toolpaths", "setup": 1}));
+        let mut at = [0.0, 0.0, 100.0];
+        let mut outside = 0;
+        for m in paths["operations"][0]["toolpath"]["moves"]
+            .as_array()
+            .unwrap()
+        {
+            let to = [
+                number(&m["to"][0]),
+                number(&m["to"][1]),
+                number(&m["to"][2]),
+            ];
+            if m["kind"] != json!("rapid") && to[2] < at[2] - 1e-9 && to[2] < -1e-9 {
+                assert!(to[1] <= -3.0 + 1e-6, "down in the stock at {to:?}");
+                outside += 1;
+            }
+            if to[2] < -1e-9 {
+                assert!(
+                    to[0] >= 11.0 - 1e-6 && to[0] <= 29.0 + 1e-6 && to[1] <= 19.0 + 1e-6,
+                    "into a wall at {to:?}"
+                );
+            }
+            at = to;
+        }
+        assert!(outside >= 2, "{outside} ways down outside the stock");
+        let sim = query(&doc, json!({"query": "cam_simulate", "setup": 1}));
+        assert_eq!(sim["rapid_cuts"], json!([]), "{}", sim["rapid_cuts"]);
+    }
+}
+
 /// Pocket Selection by a chain: the open pocket's three walls
 /// picked as an open chain of sketch lines is an open pocket open between
 /// the chain's ends, cleared from outside the stock in by the Pocket and
@@ -1258,7 +1345,8 @@ fn an_open_chain_is_an_open_pocket_cleared_from_outside_the_stock() {
         let sim = query(&doc, json!({"query": "cam_simulate", "setup": 1}));
         assert_eq!(sim["rapid_cuts"], json!([]), "{kind} {offset:?}");
 
-        // Without Stock Contours: refused in words.
+        // Without Stock Contours: the Pocket refused in words; Adaptive
+        // Clearing still from outside the stock in.
         let id = op["id"].clone();
         command(
             &mut doc,
@@ -1267,12 +1355,171 @@ fn an_open_chain_is_an_open_pocket_cleared_from_outside_the_stock() {
         );
         let generated = command(&mut doc, json!({"cmd": "cam_generate", "setup": 1}));
         let op = &generated["setups"][0]["operations"][0];
-        assert!(
-            op["error"]
-                .as_str()
-                .unwrap_or("")
-                .contains("tick Stock Contours"),
-            "{op}"
+        if kind["type"] == json!("pocket") {
+            assert!(
+                op["error"]
+                    .as_str()
+                    .unwrap_or("")
+                    .contains("tick Stock Contours"),
+                "{op}"
+            );
+            continue;
+        }
+        assert_eq!(op["state"], json!("up_to_date"), "{kind} unticked: {op}");
+        assert!(op["notes"].to_string().contains(FROM_OUTSIDE), "{op}");
+        let paths = query(&doc, json!({"query": "cam_toolpaths", "setup": 1}));
+        let downs = ways_down(&paths["operations"][0]);
+        assert!(!downs.is_empty(), "{kind} unticked");
+        for to in downs {
+            assert!(to[1] <= -3.0 + 1e-6, "{kind} unticked: down at {to:?}");
+        }
+    }
+}
+
+/// The ways down into the material (below Z0) of an operation's toolpath,
+/// cuts going down, not rapids.
+fn ways_down(op: &Value) -> Vec<[f64; 3]> {
+    let mut at = [0.0, 0.0, 100.0];
+    let mut downs = Vec::new();
+    for m in op["toolpath"]["moves"].as_array().unwrap() {
+        let to = [
+            number(&m["to"][0]),
+            number(&m["to"][1]),
+            number(&m["to"][2]),
+        ];
+        if m["kind"] != json!("rapid") && to[2] < at[2] - 1e-9 && to[2] < -1e-9 {
+            downs.push(to);
+        }
+        at = to;
+    }
+    downs
+}
+
+/// Adaptive Clearing without Stock Contours also plans an open
+/// pocket run out to the stock and cleared from outside the stock in, whatever the stock's margin: [`open_pocket_part`]
+/// (open at the front) with the stock 8 mm beyond the part and flush with
+/// it. The run-out is kept wherever it plans (outside wins: user
+/// 2026-12-19), the same plan as the pick with Stock Contours ticked, so
+/// never slower than that. Where the run-out is kept every way
+/// down is outside the stock and, with the margin, the strip between the
+/// part and the stock's edge in front of the pocket is cleared; else every
+/// way down is inside the floor. Nothing comes into the walls; the
+/// simulation finds no rapid through stock. With a boss standing in that
+/// strip (outside the picked floor) the run-out would cut into it: no
+/// refusal, the floor is cleared as picked (from a way down inside it)
+/// and nothing comes into the boss.
+#[test]
+fn adaptive_clearing_runs_an_open_pocket_out_to_the_stock_without_stock_contours() {
+    for (margin, boss) in [(8.0, false), (0.0, false), (8.0, true)] {
+        let mut doc = open_pocket_part();
+        if boss {
+            command(
+                &mut doc,
+                json!([
+                    {"cmd": "sketch.create"},
+                    {"cmd": "sketch.add_rectangle", "sketch": "F10", "corner": [16, -6],
+                     "width": 8, "height": 4},
+                    {"cmd": "add_feature", "def": {"type": "extrude",
+                        "profiles": [{"sketch": "F10", "region": R}],
+                        "extent": {"type": "distance", "distance": 10}, "operation": "new_body"}}
+                ]),
+            );
+        }
+        command(
+            &mut doc,
+            json!({"cmd": "cam_setup_edit", "setup": 1, "changes": {
+                "stock": {"kind": "around_bodies", "side": margin, "top": 0}}}),
+        );
+        command(
+            &mut doc,
+            json!({"cmd": "cam_operation_add", "setup": 1, "operation": {
+                "kind": {"type": "adaptive"}, "tool": 1,
+                "inputs": [{"kind": "region", "sketch": "F9", "region": R}],
+                "depths": {"bottom": -4, "step_down": 2}}}),
+        );
+        let case = format!("margin {margin}, boss {boss}");
+        let generated = command(&mut doc, json!({"cmd": "cam_generate", "setup": 1}));
+        let op = &generated["setups"][0]["operations"][0];
+        assert_eq!(op["state"], json!("up_to_date"), "{case}: {op}");
+        // Told where it comes down beside the stock, and only there.
+        let told = op["notes"].to_string().contains(FROM_OUTSIDE);
+        assert_eq!(told, !boss, "{case}: {op}");
+        let kept = number(&op["duration"]);
+        if !boss {
+            // The run-out alone: the same pick with Stock Contours.
+            let id = op["id"].clone();
+            let edit = |on: bool| {
+                json!({"cmd": "cam_operation_edit", "operation": id.clone(),
+                       "changes": {"stock_contours": on}})
+            };
+            command(&mut doc, edit(true));
+            let ticked = command(&mut doc, json!({"cmd": "cam_generate", "setup": 1}));
+            // (Asked for with the tick: not told.)
+            assert!(!ticked.to_string().contains(FROM_OUTSIDE), "{ticked}");
+            let run_out = number(&ticked["setups"][0]["operations"][0]["duration"]);
+            assert!(kept <= run_out + 1e-9, "{case}: {kept} > {run_out}");
+            command(&mut doc, edit(false));
+            command(&mut doc, json!({"cmd": "cam_generate", "setup": 1}));
+        }
+        let paths = query(&doc, json!({"query": "cam_toolpaths", "setup": 1}));
+        let path = &paths["operations"][0];
+        // The work origin is the stock's corner: the part's coordinates
+        // are the toolpath's less the margin (and the boss's 6 in front,
+        // when there is one: the stock is round it too). The stock's front
+        // edge in the part's coordinates.
+        let shift = [margin, margin + if boss { 6.0 } else { 0.0 }];
+        let part = |to: [f64; 3]| [to[0] - shift[0], to[1] - shift[1], to[2]];
+        let front = -shift[1];
+        let downs: Vec<[f64; 3]> = ways_down(path).into_iter().map(part).collect();
+        assert!(downs.len() >= 2, "{case}: {downs:?}");
+        let mut strip = false;
+        for m in path["toolpath"]["moves"].as_array().unwrap() {
+            let to = part([
+                number(&m["to"][0]),
+                number(&m["to"][1]),
+                number(&m["to"][2]),
+            ]);
+            if to[2] < -1e-9 {
+                assert!(
+                    to[0] >= 11.0 - 1e-6 && to[0] <= 29.0 + 1e-6 && to[1] <= 19.0 + 1e-6,
+                    "{case}: into a wall at {to:?}"
+                );
+                if boss {
+                    let dx = (16.0 - to[0]).max(to[0] - 24.0).max(0.0);
+                    let dy = (-6.0 - to[1]).max(to[1] + 2.0).max(0.0);
+                    assert!(
+                        dx.hypot(dy) >= 3.0 - 1e-6,
+                        "{case}: into the boss at {to:?}"
+                    );
+                }
+                if m["kind"] != json!("rapid") && to[1] < -1.0 && to[1] > front + 3.0 {
+                    strip = true;
+                }
+            }
+        }
+        if boss {
+            // Cleared as picked: from a way down inside the floor.
+            for to in &downs {
+                assert!(to[1] >= 3.0 - 1e-6, "{case}: down at {to:?}");
+            }
+        } else if downs.iter().all(|to| to[1] <= front - 3.0 + 1e-6) {
+            // The run-out kept.
+            assert!(
+                margin == 0.0 || strip,
+                "{case}: the strip in front not cleared"
+            );
+        } else {
+            // A plan from inside the floor, quicker.
+            for to in &downs {
+                assert!(to[1] >= -1e-6, "{case}: down at {to:?}");
+            }
+        }
+        let sim = query(&doc, json!({"query": "cam_simulate", "setup": 1}));
+        assert_eq!(
+            sim["rapid_cuts"],
+            json!([]),
+            "{case}: {}",
+            sim["rapid_cuts"]
         );
     }
 }
@@ -1280,10 +1527,15 @@ fn an_open_chain_is_an_open_pocket_cleared_from_outside_the_stock() {
 /// An open chain with a boss inside it: the boss's outline picked too (a
 /// closed outline inside the open chain) is the open pocket's island, so
 /// the Pocket and Adaptive Clearing clear round it from outside the stock
-/// in, never into it.
+/// in, never into it; Adaptive Clearing without Stock Contours too.
 #[test]
 fn a_closed_outline_inside_an_open_chain_is_its_island() {
-    for kind in [json!({"type": "pocket"}), json!({"type": "adaptive"})] {
+    // Adaptive Clearing also without Stock Contours.
+    for (kind, ticked) in [
+        (json!({"type": "pocket"}), true),
+        (json!({"type": "adaptive"}), true),
+        (json!({"type": "adaptive"}), false),
+    ] {
         let mut doc = Document::new(MockKernel::default());
         let body = |sketch: &str, corner: [f64; 2], size: [f64; 2], height: f64| {
             json!([
@@ -1317,7 +1569,7 @@ fn a_closed_outline_inside_an_open_chain_is_its_island() {
         command(
             &mut doc,
             json!({"cmd": "cam_operation_add", "setup": 1, "operation": {
-                "kind": kind, "tool": 1, "stock_contours": true, "inputs": inputs,
+                "kind": kind, "tool": 1, "stock_contours": ticked, "inputs": inputs,
                 "depths": {"bottom": -4, "step_down": 2}}}),
         );
         let generated = command(&mut doc, json!({"cmd": "cam_generate", "setup": 1}));
@@ -1434,3 +1686,232 @@ fn adaptive_clearings_settings_are_saved_and_reopened_and_left_out_unset() {
         assert!(cleared.get(key).is_none(), "{key}: {cleared}");
     }
 }
+
+/// A 40 x 30 plate 6 high (its top the floor, the face picked, with
+/// two holes in its outline: A, X4 to 12 by Y4 to 10, empty; B, X4 to 12
+/// by Y18 to 26, with a 2 x 2 pin 10 high standing in it at X7 to 9 by
+/// Y21 to 23). The block's own mesh has no holes: its top is the floor,
+/// so nothing of it stands above the bottom.
+fn floor_with_holes_part() -> (Document<MockKernel>, String) {
+    use mitcad_model::kernel::Curve3;
+    use mitcad_model::{EdgeName, FaceName};
+    let mut doc = Document::new(MockKernel::default());
+    let extrude = |sketch: &str, height: f64| {
+        json!({"cmd": "add_feature", "def": {"type": "extrude",
+            "profiles": [{"sketch": sketch, "region": R}],
+            "extent": {"type": "distance", "distance": height}, "operation": "new_body"}})
+    };
+    command(
+        &mut doc,
+        json!([
+            {"cmd": "sketch.create"},
+            {"cmd": "sketch.add_rectangle", "sketch": "F1", "corner": [0, 0], "width": 40, "height": 30},
+            extrude("F1", 6.0),
+            {"cmd": "sketch.create"},
+            {"cmd": "sketch.add_rectangle", "sketch": "F3", "corner": [7, 21], "width": 2, "height": 2},
+            extrude("F3", 10.0),
+        ]),
+    );
+    let face: FaceName = format!("F2:end({R})").parse().unwrap();
+    let edge = EdgeName::new(face.clone(), face.clone());
+    let mut boundary = Vec::new();
+    for (lo, hi) in [
+        ([0.0, 0.0], [40.0, 30.0]),
+        ([4.0, 4.0], [12.0, 10.0]),
+        ([4.0, 18.0], [12.0, 26.0]),
+    ] {
+        let p = [
+            [lo[0], lo[1], 6.0],
+            [hi[0], lo[1], 6.0],
+            [hi[0], hi[1], 6.0],
+            [lo[0], hi[1], 6.0],
+        ];
+        for i in 0..4 {
+            boundary.push((
+                edge.clone(),
+                Curve3::Line {
+                    start: p[i],
+                    end: p[(i + 1) % 4],
+                },
+            ));
+        }
+    }
+    doc.kernel()
+        .face_boundaries
+        .borrow_mut()
+        .insert(face.to_string(), boundary);
+    tools_and_setup(&mut doc);
+    (doc, face.to_string())
+}
+
+/// Whether a cut at the floor (Z `floor`) of `op`'s toolpath passes over
+/// the box `lo`..`hi` (arcs followed along their sweep).
+fn cuts_over(op: &Value, floor: f64, lo: [f64; 2], hi: [f64; 2]) -> bool {
+    let mut prev: [f64; 3] = [0.0, 0.0, 100.0];
+    let mut over = false;
+    for m in op["toolpath"]["moves"].as_array().unwrap() {
+        let to = [
+            number(&m["to"][0]),
+            number(&m["to"][1]),
+            number(&m["to"][2]),
+        ];
+        let level = (to[2] - floor).abs() < 1e-9 && (prev[2] - floor).abs() < 1e-9;
+        for k in 0..=100 {
+            let t = f64::from(k) / 100.0;
+            let (x, y) = if m["kind"] == json!("arc") {
+                let c = [number(&m["center"][0]), number(&m["center"][1])];
+                let a0 = (prev[1] - c[1]).atan2(prev[0] - c[0]);
+                let mut a1 = (to[1] - c[1]).atan2(to[0] - c[0]);
+                let ccw = m["ccw"] == json!(true);
+                if ccw && a1 <= a0 {
+                    a1 += std::f64::consts::TAU;
+                } else if !ccw && a1 >= a0 {
+                    a1 -= std::f64::consts::TAU;
+                }
+                let r = (prev[0] - c[0]).hypot(prev[1] - c[1]);
+                let a = a0 + (a1 - a0) * t;
+                (c[0] + r * a.cos(), c[1] + r * a.sin())
+            } else {
+                (
+                    prev[0] + (to[0] - prev[0]) * t,
+                    prev[1] + (to[1] - prev[1]) * t,
+                )
+            };
+            over |= level && x > lo[0] && x < hi[0] && y > lo[1] && y < hi[1];
+        }
+        prev = to;
+    }
+    over
+}
+
+/// Adaptive Clearing without Stock Contours cuts over a picked
+/// face's holes where nothing of the part stands in them (hole A), and
+/// keeps a hole with something standing in it (B, the pin) as an island,
+/// as Stock Contours does: the tool crosses A, never comes into B. A
+/// Pocket on the same face goes round both. Inside the
+/// plate's edges or its sketch profile the pin is found and gone round
+/// (2b); an outline across the pin is refused in words with the place.
+#[test]
+fn adaptive_clearing_cuts_over_a_faces_holes_but_not_one_with_a_pin() {
+    for kind in ["adaptive", "pocket"] {
+        let (mut doc, face) = floor_with_holes_part();
+        command(
+            &mut doc,
+            json!({"cmd": "cam_operation_add", "setup": 1, "operation": {
+                "kind": {"type": kind}, "tool": 1,
+                "inputs": [{"kind": "face", "body": "F2.b0", "face": face}],
+                "depths": {"step_down": 4}}}),
+        );
+        let generated = command(&mut doc, json!({"cmd": "cam_generate", "setup": 1}));
+        let op = &generated["setups"][0]["operations"][0];
+        assert_eq!(op["state"], json!("up_to_date"), "{kind}: {op}");
+        assert_eq!(
+            op["notes"].to_string().contains(
+                "Holes in the floor are cleared over: no clamping screw may stand in them."
+            ),
+            kind == "adaptive",
+            "{op}"
+        );
+        let paths = query(&doc, json!({"query": "cam_toolpaths", "setup": 1}));
+        let path = &paths["operations"][0];
+        // The floor: the plate's top, 4 under the pin's.
+        let floor = -4.0;
+        assert_eq!(
+            cuts_over(path, floor, [6.0, 5.5], [10.0, 8.5]),
+            kind == "adaptive",
+            "{kind}: hole A"
+        );
+        for m in path["toolpath"]["moves"].as_array().unwrap() {
+            let to = [number(&m["to"][0]), number(&m["to"][1])];
+            if number(&m["to"][2]) < -1e-9 {
+                let dx = (4.0 - to[0]).max(to[0] - 12.0).max(0.0);
+                let dy = (18.0 - to[1]).max(to[1] - 26.0).max(0.0);
+                assert!(dx.hypot(dy) >= 3.0 - 1e-6, "{kind}: into hole B at {to:?}");
+            }
+        }
+        let sim = query(&doc, json!({"query": "cam_simulate", "setup": 1}));
+        assert_eq!(sim["rapid_cuts"], json!([]), "{kind}");
+    }
+    // The plate's own top edges picked as a closed chain, or the
+    // plate's sketch profile: the pin standing inside is found and gone
+    // round (its footprint an island), hole A cut over. An outline
+    // crossing the pin is refused in words with the place.
+    let plate = [[0.0, 0.0], [40.0, 0.0], [40.0, 30.0], [0.0, 30.0]];
+    let across = [[0.0, 0.0], [8.0, 0.0], [8.0, 30.0], [0.0, 30.0]];
+    for (case, corners) in [("edges", plate), ("sketch", plate), ("across", across)] {
+        let (mut doc, face) = floor_with_holes_part();
+        let input = if case == "sketch" {
+            json!({"kind": "region", "sketch": "F1", "region": R})
+        } else {
+            json!({"kind": "edges", "body": "F2.b0", "edges": top_edges(&doc, &face, corners)})
+        };
+        command(
+            &mut doc,
+            json!({"cmd": "cam_operation_add", "setup": 1, "operation": {
+                "kind": {"type": "adaptive"}, "tool": 1, "inputs": [input],
+                "depths": {"bottom": -4, "step_down": 4}}}),
+        );
+        let generated = command(&mut doc, json!({"cmd": "cam_generate", "setup": 1}));
+        let op = &generated["setups"][0]["operations"][0];
+        if case == "across" {
+            assert_eq!(op["state"], json!("failed"), "{op}");
+            let error = op["error"].as_str().unwrap_or("");
+            assert!(
+                error.contains("The part stands above the bottom inside the picked edges' outline"),
+                "{op}"
+            );
+            assert!(error.contains("[placed:"), "{op}");
+            continue;
+        }
+        assert_eq!(op["state"], json!("up_to_date"), "{case}: {op}");
+        let paths = query(&doc, json!({"query": "cam_toolpaths", "setup": 1}));
+        let path = &paths["operations"][0];
+        assert!(
+            cuts_over(path, -4.0, [6.0, 5.5], [10.0, 8.5]),
+            "{case}: hole A"
+        );
+        for m in path["toolpath"]["moves"].as_array().unwrap() {
+            let to = [number(&m["to"][0]), number(&m["to"][1])];
+            if number(&m["to"][2]) < -1e-9 {
+                let dx = (7.0 - to[0]).max(to[0] - 9.0).max(0.0);
+                let dy = (21.0 - to[1]).max(to[1] - 23.0).max(0.0);
+                assert!(dx.hypot(dy) >= 3.0 - 1e-6, "{case}: into the pin at {to:?}");
+            }
+        }
+        assert!(
+            // Every point of this box is within 2√2 of the pin: under the tool.
+            !cuts_over(path, -4.0, [5.0, 19.0], [11.0, 25.0]),
+            "{case}: over the pin"
+        );
+        let sim = query(&doc, json!({"query": "cam_simulate", "setup": 1}));
+        assert_eq!(sim["rapid_cuts"], json!([]), "{case}");
+    }
+}
+
+/// The closed chain of edges at the plate's top (Z 6) through `corners`,
+/// as the mock kernel's named curves: their names.
+fn top_edges(doc: &Document<MockKernel>, face: &str, corners: [[f64; 2]; 4]) -> Vec<String> {
+    use mitcad_model::kernel::Curve3;
+    use mitcad_model::{EdgeName, FaceName};
+    (0..4)
+        .map(|i| {
+            let level: FaceName = face.parse().unwrap();
+            let wall: FaceName = format!("F2:side{i}").parse().unwrap();
+            let name = EdgeName::new(level, wall).to_string();
+            let (a, b) = (corners[i], corners[(i + 1) % 4]);
+            doc.kernel().named_curves.borrow_mut().insert(
+                name.clone(),
+                Curve3::Line {
+                    start: [a[0], a[1], 6.0],
+                    end: [b[0], b[1], 6.0],
+                },
+            );
+            name
+        })
+        .collect()
+}
+
+/// What an Adaptive Clearing without Stock Contours tells where it is
+/// cleared from outside the stock.
+const FROM_OUTSIDE: &str =
+    "Cleared from outside the stock on its open side: keep jaws and clamps clear of it.";

@@ -202,6 +202,14 @@ void test_where_a_fillet_stops() {
   CHECK(too_large.Failure() == ChFi3d_Builder::Failure_NoStart);
   CHECK(too_large.FailedContour() == 2);
   CHECK(too_large.FailedContour() > 0 && too_large.Edge(too_large.FailedContour(), 1).IsSame(front));
+
+  // Where a walk stopped is told only for a failed walk (port patch 5890,
+  // mitcad#5890): none for a fillet that builds, none for one without a
+  // start, the point left as it was.
+  gp_Pnt stop(1, 2, 3);
+  CHECK(!done.WalkStop(stop));
+  CHECK(!too_large.WalkStop(stop));
+  CHECK(stop.Distance(gp_Pnt(1, 2, 3)) == 0.0);
 }
 
 // A stadium (half circles of radius r about (0, 0) and (0, len), joined by

@@ -223,18 +223,23 @@ each group's commands shows or hides the whole group: on the Solid tab,
 clear **Show Assemble group** if you build assemblies only on the
 Assembly tab. **Reset Toolbar** puts the tab
 back as MitCad has it: its buttons, the commands you moved or added, the
-groups you hid and your pins on that tab; the other tabs, the menus and
-the hidden tabs stay.
+groups you hid, the buttons you moved left or right and your pins on that
+tab (it is available as soon as one of them differs from MitCad's, in the
+menus and in Customize Toolbar… alike); the other tabs, the menus and the
+hidden tabs stay. It asks first, as Undo
+does not bring the changes back: choose **Reset**, or Cancel to keep them.
 MitCad keeps the hidden tabs and the toolbar's changes with the rest of
-your layout (Preferences › Display › Restore Default Layout undoes them
+your layout (Preferences › Appearance › Restore Default Layout undoes them
 all).
 
 **Removing a group's buttons and moving groups.** Right-click a button
 of a group (Revolve in Create, say), or open its row's menu in the
 group's menu, and choose **Remove from Toolbar**: the button goes, and
 the command stays in the group's menu, where its row's menu then offers
-**Show on Toolbar** to bring it back. Right-click a group's name for its
-own menu: **Show on Toolbar ▸** lists the buttons you removed from that
+**Show on Toolbar** to bring it back. A button's right-click menu opens
+also while its command is unavailable (Revolve in an empty design).
+Right-click a group's name for its own menu:
+**Show on Toolbar ▸** lists the buttons you removed from that
 group (on macOS this is the way back, as the group menus there have no
 row menus), and **Move Group Left** and **Move Group Right** move the
 group among the tab's groups: to have Inspect right after Modify on the
@@ -265,8 +270,10 @@ the rest of your layout; Reset This Group, Reset Toolbar or Restore
 Default Layout gives the usual order back.
 
 **Resetting one group.** To undo your changes to one group and keep
-those of the others, right-click the group's name and choose **Reset This
-Group** (it is unavailable while the group has no changes and no pins).
+those of the others, right-click the group's name or any of its buttons
+and choose **Reset This Group** (it is unavailable while the group has no
+changes and no pins), then **Reset** in the question that follows; Cancel
+keeps your changes.
 The group gets back the commands, buttons and submenu buttons MitCad
 gives it, and your pins in it are cleared; it stays where you moved it
 among the tab's groups, and every other group keeps its changes and pins.
@@ -289,6 +296,7 @@ as they are. **Reset Toolbar** still resets the whole tab.
 | Project Settings, Close Project | | In File › Project (named after the current project). Configure the project, or close its designs ([The window](the-window.md#the-window)) |
 | Projects | | Show or hide the Projects panel ([Versions](files-and-projects.md#versions)) |
 | Save, Save As | Ctrl+S, Ctrl+Shift+S | Save a `.mitcad` design. In a project, Save also saves a version |
+| Revert | | In the File menu. Drop the unsaved changes and open the design as you last saved it ([Saving and recovery](files-and-projects.md#saving-and-recovery)) |
 | Save to Project | | Save the design in a project, as Save As does ([Versions](files-and-projects.md#versions)); by the command search |
 | Save with Description | Ctrl+Alt+S | Save, and record a version with a description that you write |
 | Version History | Ctrl+Shift+H | Show the versions of the design. Compare, open or restore a version, save a copy of it, or mark it as a release |
@@ -298,7 +306,7 @@ as they are. **Reset Toolbar** still resets the whole tab.
 | Fit | F6 | Fit the design to the view. If something is selected, Fit shows the selection. If some bodies are isolated, Fit shows only the isolated bodies |
 | Zoom to Scale… | | In the View menu: show the design at a typed scale on the screen, 1:1 at real size, from the screen's calibration or the size the system reports. No key until you give it one in Tools › Keyboard Shortcuts ([Zoom to scale](the-window.md#zoom-to-scale)) |
 | Full Screen | F11 | In the View menu: show the window over the whole screen without its frame and the desktop's bars, and back as it was. On a Mac the system's ⌃⌘F instead. If another command has F11 as a key you gave it, it keeps it and Full Screen has none ([The window](the-window.md#the-window)) |
-| Quick Snapshot | Ctrl+Alt+E (Cmd+Option+E on macOS) | In the View menu: save the view as it is, at its own size, as the next numbered image in the folder of the design (`Bracket_001.png`, `Bracket_002.png`, …), without a dialog, in every workspace; with a drawing open, its sheet as shown. Preferences › General › Quick Snapshot format chooses PNG or JPEG ([Inspect: Measure, Annotations and Section Analysis](modify-features.md#inspect-measure-annotations-and-section-analysis)) |
+| Quick Snapshot | Ctrl+Alt+E (Cmd+Option+E on macOS) | In the View menu: save the view as it is, at its own size, as the next numbered image in the folder of the design (`Bracket_001.png`, `Bracket_002.png`, …), without a dialog, in every workspace; with a drawing open, its sheet as shown. On Windows AltGr+E is the same key: while you type in a text field it types its character (€ on many keyboards) and saves no picture. Preferences › Files and Saving › Quick Snapshot format chooses PNG or JPEG ([Inspect: Measure, Annotations and Section Analysis](modify-features.md#inspect-measure-annotations-and-section-analysis)) |
 | OK, Cancel | Enter, Esc | Accept or cancel a command. Esc also clears the selection |
 | Repeat | Enter | With no command running and outside sketches, start the last command again, as Repeat in the context menu does. Its panel starts with the settings of that command's last OK (the appearance, operation, distance and so on); only the selections are empty. Not while you type in a field, rename a row or work in a list: there Enter keeps its own meaning. Repeat also has a row of its own in Tools › Keyboard Shortcuts, with no key (search for "last command" to find it): give it another key there, Space for example, in the 3D View and Sketch contexts. That key repeats the last command of what you are working in: in the 3D view the last model command you started (Extrude, Create Sketch and so on; not view, file, selection commands, Undo or Redo); in a sketch the last sketch tool or sketch command with a panel, once its tool has ended; in an open drawing the last drawing tool you started, such as Dimension, never a model command, so the drawing stays open. A field, a list, a check box or a button with the focus still gets the key as before. Enter repeats only in the 3D view |
 | Hide/Show | V | Outside sketches: hide the selected bodies, components, sketches and construction geometry, in the view or in the Browser. When the first of them is hidden, show them all. One Undo step undoes it ([Browser](browser-timeline-and-parameters.md#browser)) |
@@ -307,7 +315,7 @@ as they are. **Reset Toolbar** still resets the whole tab.
 | Unrestricted Selection, Select Only Bodies, Select Only Faces, … | | Outside sketches: let a click select every kind, or one kind only, as the Selection Filters menu's Unrestricted and Only rows do. No key until you give them one in Tools › Keyboard Shortcuts ([Selection](the-window.md#selection)) |
 | Cycle Bodies, End Cycle | N | In the 3D view, outside sketches: select the next body that the view shows, and show it in the Browser. After the last body, N ends the cycle. View › Body Cycle has End Cycle and the choice of what each step shows ([Browser](browser-timeline-and-parameters.md#browser)) |
 | Invert Selection | | Select everything shown of the selected kinds that is not selected, and clear the rest; in a sketch within the sketch, in a command within its active input. No key until you give it one in Tools › Keyboard Shortcuts ([Selection](the-window.md#selection)) |
-| Hide the preview | Hold Ctrl (Cmd) | While a feature command's panel is open: hide its preview while you pick its inputs, and show it again on release; Preferences › General turns it off ([Command panels](the-window.md#command-panels)) |
+| Hide the preview | Hold Ctrl (Cmd) | While a feature command's panel is open: hide its preview while you pick its inputs, and show it again on release; Preferences › Design turns it off ([Command panels](the-window.md#command-panels)) |
 | Create Sketch | Alt+S (Option+S) | Select a plane or a planar face, or select it before the command. Available outside a sketch |
 | Finish Sketch | Ctrl+Enter | Go back to the 3D view. Esc never leaves a sketch unless you turn on Esc leaves an unchanged sketch in Preferences › Sketch: then Esc does the same as Finish Sketch when it has nothing else to cancel and you changed nothing in the sketch, and a new sketch that is still empty is removed. Everything you did in the sketch becomes one undo step |
 | Cancel Sketch | | Leave the sketch and take back everything you did in it since you opened it; a new sketch is removed. Redo brings the changes back ([Sketch mode](sketches.md#sketch-mode)) |
@@ -319,8 +327,9 @@ as they are. **Reset Toolbar** still resets the whole tab.
 | Trim | T | Remove the part of a curve between intersections; drag across several parts to remove them all at once (also Extend) |
 | Offset, Project, Move/Copy | O, P, M | In a sketch: offset a curve, make a projection, move. Project is also in the context menu of a face, an edge or a vertex |
 | Construction | X | Change the selected curves to construction geometry and back |
+| Search Symbols | Y | In a sketch: find a symbol of the Symbol Library at the pointer and place it. On the drafting command line it is `SY` ([Symbol Library](libraries.md#symbol-library)) |
 | Hide/Show Bodies | V | In a 2D sketch, also while a drawing tool runs or the panel of a sketch command is open: hide the bodies, whatever is selected; V again shows them as before. As the Sketch Palette's Hide Bodies ([Sketch mode](sketches.md#sketch-mode)) |
-| Hide/Show Constraints and Dimensions | A | In a sketch: show the constraint symbols and the dimensions when either is hidden, or hide both when both are shown, as the Sketch Palette's *Show constraints* and *Show dimensions* do ([Sketch mode](sketches.md#sketch-mode)) |
+| Hide/Show Constraints and Dimensions | A | In a sketch: show the constraint symbols and the dimensions when either is hidden, or hide both when both are shown, as the Sketch Palette's *Constraints* and *Dimensions* (in Show) do ([Sketch mode](sketches.md#sketch-mode)) |
 | Sketch constraints | Shift+V, Shift+C, Shift+T, Shift+E, Shift+P, Shift+R, Shift+F, Shift+M, Shift+O, Shift+L, Shift+S, Shift+G | In a sketch: Horizontal/Vertical, Coincident, Tangent, Equal, Parallel, Perpendicular, Fix/Unfix, Midpoint, Concentric, Collinear, Symmetry, Curvature ([Constraints](sketches.md#constraints)) |
 | Delete | Delete | Delete the selected sketch geometry, constraints and dimensions |
 | Copy, Cut, Paste | Ctrl+C, Ctrl+X, Ctrl+V | In a sketch: copy or cut the selected sketch geometry with its constraints and dimensions, and paste it into this or another sketch ([Copy, Cut and Paste](sketches.md#copy-cut-and-paste)) |
@@ -1061,7 +1070,8 @@ choose what to select without going back to Solid.
   Revolve, Surface Sweep, Surface Loft, Surface Helix; from edges: Patch,
   Ruled Surface, Boundary Surface, Blend Surface; Offset Surface. Buttons:
   Create Sketch, Surface Extrude and Patch.
-- **Modify:** Trim, Untrim, Extend; Stitch, Unstitch, Reverse Normal;
+- **Modify:** Trim, Untrim, Extend; Stitch, Unstitch, Flatten, Reverse
+  Normal;
   Match Surface, Fair Surface; Thicken, Boundary Fill. Buttons: Trim and
   Thicken.
 - **Curves:** the curves that go with surfaces: Curve on Face,
@@ -1088,7 +1098,8 @@ Metal; the commands keep their names.
   Buttons: Create Sketch, Face, Flange and Bend.
 - **Modify:** Sheet Cut, Perforate, Bead, Extend, Punch; Corner Relief, Corner Round, Corner
   Chamfer, Corner Seam, Rip; Unfold, Refold, Flat Pattern, Show Flat Pattern, Bend Order;
-  Export Flat Pattern and Export Bend Table (also on the Laser tab).
+  Export Flat Pattern and Export Bend Table (also on the Laser tab);
+  Send to JLCCNC Sheet Metal.
   Buttons: Unfold and Flat Pattern.
 - **Rules:** Sheet Rules (a button) and Edit Sheet Rules, also on the
   Manage tab.
@@ -1148,7 +1159,7 @@ completes. On a face these are Press Pull, Fillet, Chamfer, Shell,
 Offset Face and Delete Face. Then **More** holds the commands that need
 more selections: Draft, Hole, Joint and Loft. **More** also holds Box,
 Cylinder and the other creation commands that would only stand on the
-face. Commands for surface bodies (Untrim, Unstitch, Reverse Normal and
+face. Commands for surface bodies (Untrim, Unstitch, Flatten, Reverse Normal and
 others) show on surface bodies only.
 
 **Move/Copy** is an entry of the menu itself, near Edit, when the

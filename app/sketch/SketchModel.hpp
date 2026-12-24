@@ -141,9 +141,6 @@ struct DimensionData {
   QString comment;    // its parameter's comment ("Sketch1 distance")
   double measured = 0.0; // mm or radians
   std::optional<V2> text; // where its value is shown, when placed
-  // A signed horizontal or vertical distance (mitcad#404): the offset b - a,
-  // which may be negative.
-  bool signedOffset = false;
   // A drawing tool's angular sector, preserving signed/reflex input.
   // Transient preview data only; never read from or written to a sketch.
   std::optional<double> previewSweep;
@@ -652,6 +649,13 @@ private:
   // The joints' (mitcad#5551): their symbols ask joint() once each, which
   // went through the whole list (a dense drawing has tens of thousands).
   mutable IdIndex m_jointIndex;
+};
+
+// A sketch loaded apart from the window (mitcad#6364): its model, and what
+// load() said of it.
+struct LoadedSketch {
+  SketchModel model;
+  bool framed = false;
 };
 
 // The ids that stand for the sketch's origin and axes in the picking tools

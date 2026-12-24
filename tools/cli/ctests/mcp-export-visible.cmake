@@ -8,7 +8,10 @@
 # slicer's 3MF without its hidden source, filaments [1, 2]; a hidden
 # occurrence, a repeated placement and Isolate leave out what they hide;
 # nothing shown is refused with no file made or replaced; a print plate
-# still writes the hidden body it holds.
+# still writes the hidden body it holds. A Display State chosen
+# (mitcad#6142, GitHub #1871) writes the bodies it shows with the design's
+# display and undo history as they were; an unknown one, and one with
+# bodies or print plates, is refused.
 find_package(Python3 COMPONENTS Interpreter QUIET)
 if(Python3_Interpreter_FOUND)
   add_test(NAME cli.mcp_export_visible

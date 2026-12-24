@@ -26,7 +26,7 @@ ui_init "$1" "$3"
 cli=$2
 command -v git > /dev/null || { echo "FAIL: git is required" >&2; exit 2; }
 UI_TIMEOUT=240
-export MITCAD_TEST_WORK=$UI_ROOT/files MITCAD_TEST_STEP_MS=100
+export MITCAD_TEST_WORK=$UI_ROOT/files
 mkdir -p "$MITCAD_TEST_WORK"
 setup() {
   "$cli" "$@" >> "$UI_OUT/setup.log" 2>&1 || { cat "$UI_OUT/setup.log" >&2; echo "FAIL: mitcad-cli $*"; exit 1; }

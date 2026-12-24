@@ -8,7 +8,11 @@
 #include <QString>
 #include <QtGlobal>
 
+class QJsonObject;
+
 namespace mitcad {
+
+struct Document;
 
 // Kept in the user's settings (cache/disk, cache/diskMegabytes,
 // cache/memoryMegabytes). Sizes, like every unit the application chooses,
@@ -47,6 +51,16 @@ QString resultStoreBuildId();
 // Evaluations quicker than this are not stored: 100 ms, or
 // MITCAD_RESULT_STORE_MIN_MS (tests).
 double resultStoreMinMs();
+
+// Gives a document just read the result store, for the design file named
+// `label`, before its links are followed (update_links), so that the
+// linked designs that changed take their results from it and leave theirs
+// there (mitcad#6131). Any thread that has the document.
+void useResultStore(Document& document, const QString& label);
+// Logs what evaluating the linked designs took, from update_links' answer
+// (`linked_designs`), when any was read, and removes old results when some
+// were stored.
+void reportLinkedDesigns(const QJsonObject& followed, const QString& label);
 
 // Removes the store's files used longest ago when it holds more than its
 // size, on a thread of the pool (at start-up and after results were

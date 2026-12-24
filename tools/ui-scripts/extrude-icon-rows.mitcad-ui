@@ -32,6 +32,9 @@ expect-choice-text extent '^Distance$'
 expect-choice-text direction '^One Side$'
 expect-choice-text start '^Profile Plane$'
 expect-widget-property input_extent currentText 'Distance'
+# The window's usual height, where the card's scroll bar takes some of the
+# rows' width: each row still beside its label (mitcad#6089).
+wait-log '^Panel Extrude rows under their labels: none$' 10
 expect-widget-property input_extent_distance checked true
 expect-widget-property input_extent_to_object checked false
 expect-widget-property input_direction_one_side checked true

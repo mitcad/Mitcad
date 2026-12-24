@@ -13,4 +13,5 @@ mod controller_sim;
 mod haas_classic;
 mod linuxcnc_lathe_sim;
 mod linuxcnc_mill_sim;
+mod linuxcnc_vcarve_sim;
 mod sheet_cut_sim;

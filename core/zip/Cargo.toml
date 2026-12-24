@@ -15,3 +15,5 @@ name = "mitcad_zip"
 # Pure-Rust decompressors (deflate and zstd); deflate also compresses.
 miniz_oxide = { version = "0.8.9", default-features = false, features = ["with-alloc"] }
 ruzstd = { version = "0.9.1", default-features = false, features = ["std"] }
+# The steps and the stop of a long read (mitcad#6090).
+mitcad-reading = { path = "../reading" }

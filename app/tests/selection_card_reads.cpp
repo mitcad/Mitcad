@@ -76,7 +76,8 @@ void pickTests() {
   CHECK(cardPickReads(SelectKind::Component, false, material) == reads(false, true));
   CHECK(cardPickReads(SelectKind::Component, false, defaults) == reads(false, false));
   // A face's Radius, Diameter and ring lines show whatever Area says; an
-  // edge's Length always; a free edge has no name the measure query takes.
+  // edge's Length always, a single free edge's too (mitcad#6374); a whole
+  // opening is no pick the measure query takes.
   CHECK(cardPickReads(SelectKind::Face, false, quiet) == reads(true, false));
   CHECK(cardPickReads(SelectKind::Face, false, defaults) == reads(true, false));
   CHECK(cardPickReads(SelectKind::Edge, false, quiet) == reads(true, false));

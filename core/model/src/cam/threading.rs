@@ -53,7 +53,7 @@ const ANGLE_TOLERANCE: f64 = 0.5;
 pub enum Form {
     /// ISO 68-1's 60-degree profile: metric, unified, tyre valve, forming.
     Iso,
-    /// The 55-degree Whitworth profile: BSW, BSF, G, R and Rc.
+    /// The 55-degree Whitworth profile: BSW, BSF, G, R, Rc and Rp.
     Whitworth,
     /// NPT's 60-degree profile, truncated flat.
     Npt,
@@ -66,7 +66,9 @@ impl Form {
     /// not in the table and is refused in words.
     pub fn of(standard: ThreadStandard) -> Result<Self, String> {
         Ok(match standard {
-            ThreadStandard::Whitworth | ThreadStandard::IsoTaper => Form::Whitworth,
+            ThreadStandard::Whitworth | ThreadStandard::IsoTaper | ThreadStandard::IsoParallel => {
+                Form::Whitworth
+            }
             ThreadStandard::Npt => Form::Npt,
             ThreadStandard::Trapezoidal => Form::Trapezoidal,
             ThreadStandard::IsoMetric
@@ -283,7 +285,8 @@ impl ThreadCut {
     }
 
     /// The numbers of the thread `designation` of `standard`; a size the
-    /// table does not have is refused in words.
+    /// table does not have, and an internal thread (`Rp`) turned outside,
+    /// are refused in words.
     pub fn lookup(
         standard: ThreadStandard,
         designation: &str,
@@ -293,6 +296,9 @@ impl ThreadCut {
         Form::of(standard)?;
         let data = thread_table::lookup(standard, designation)
             .map_err(|_| "The thread's size is not in the thread table.".to_owned())?;
+        if standard.is_internal_only() {
+            thread_table::check_side(&data, inside)?;
+        }
         Self::of(&data, inside, length)
     }
 
@@ -451,6 +457,17 @@ mod tests {
         let rc = ThreadCut::lookup(ThreadStandard::IsoTaper, "Rc 1/2", true, Some(16.0)).unwrap();
         assert!(near(rc.diameter - rc.diameter_end, 1.0), "{rc:?}");
         assert_eq!(rc.form, Form::Whitworth);
+        // The parallel one (mitcad#6297): bored to its minor diameter,
+        // straight, and none outside.
+        let rp =
+            ThreadCut::lookup(ThreadStandard::IsoParallel, "Rp 1/2", true, Some(16.0)).unwrap();
+        assert!(near(rp.diameter, 18.6315), "{rp:?}");
+        assert!(near(rp.diameter_end, rp.diameter), "{rp:?}");
+        assert_eq!((rp.form, rp.taper), (Form::Whitworth, 0.0));
+        assert_eq!(
+            ThreadCut::lookup(ThreadStandard::IsoParallel, "Rp 1/2", false, None).unwrap_err(),
+            "Rp 1/2 is an internal thread; use R 1/2 for a shaft"
+        );
         // Refused in words: a size not in the table, a multi-start
         // thread, a thread of a size of its own.
         assert_eq!(

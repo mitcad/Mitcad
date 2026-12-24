@@ -432,6 +432,26 @@ fn set_pen(content: &mut String, pen: Pen, current: &mut Option<Pen>, widths: &L
     *current = Some(pen);
 }
 
+/// A pen's width and its dashes and gaps `scale` times as long
+/// (mitcad#6007: a title block line's Pattern Scale), always set: the next
+/// pen is set again whatever it is.
+fn set_scaled_pen(
+    content: &mut String,
+    pen: Pen,
+    scale: f64,
+    current: &mut Option<Pen>,
+    widths: &LineWidths,
+) {
+    let dashes: Vec<String> = pen.dashes_scaled(scale).iter().map(|d| n(*d)).collect();
+    let _ = writeln!(
+        content,
+        "{} w [{}] 0 d",
+        n(pen.width_in(widths)),
+        dashes.join(" ")
+    );
+    *current = None;
+}
+
 /// Cubic Bézier pieces of an arc, at most a quarter turn each.
 fn arc_path(content: &mut String, center: P2, radius: f64, start: f64, end: f64) {
     let sweep = end - start;
@@ -609,13 +629,18 @@ fn content_plotted(
         // Its texts in an ink of their own (mitcad#5680): each one set in
         // a state of its own, the group's ink back after it.
         let own_text_ink = (group.text_color != group.color).then_some(group.text_color);
-        for item in &group.items {
+        for (index, item) in group.items.iter().enumerate() {
             if !matches!(item, Item::Shade { .. }) {
                 paint_shades(&mut run, &mut text, shadings);
             }
             match item {
                 Item::Line { pen: p, a, b } => {
-                    set_pen(&mut text, *p, &mut pen, &sheet.widths);
+                    let scale = group.dash_scale(index);
+                    if scale == 1.0 {
+                        set_pen(&mut text, *p, &mut pen, &sheet.widths);
+                    } else {
+                        set_scaled_pen(&mut text, *p, scale, &mut pen, &sheet.widths);
+                    }
                     let _ = writeln!(
                         text,
                         "{} {} m {} {} l S",
@@ -878,8 +903,8 @@ fn plot_text(
 
 /// A sheet's drafting as plotted: each space's groups in its own graphics
 /// state, a viewport's clipped to its window; each group's wipeouts
-/// (white), fills, gradients ([`plot_gradient`]), lines, dots and texts in
-/// its color, line weight and opacity.
+/// (white), fills, polylines' widths, gradients ([`plot_gradient`]), lines,
+/// dots and texts in its color, line weight and opacity.
 fn plot_content(
     out: &mut Vec<u8>,
     text: &mut String,
@@ -927,6 +952,13 @@ fn plot_content(
                     plot_path(text, layer, ring, true);
                 }
                 let _ = writeln!(text, "f*");
+            }
+            // Polylines' widths by the nonzero rule (mitcad#6196).
+            for rings in &group.bands {
+                for ring in rings {
+                    plot_path(text, layer, ring, true);
+                }
+                let _ = writeln!(text, "f");
             }
             for gradient in &group.gradients {
                 if let Some(paint) = Paint::of(gradient, layer, group_rgb(group)) {

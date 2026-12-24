@@ -32,7 +32,7 @@ cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
 work=$(mktemp -d "$root/build/ui-sketch-read-gives-way.XXXXXX")
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
-export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=100 MITCAD_LOG_TIMING=1
+export MITCAD_TEST_WORK=$work MITCAD_LOG_TIMING=1
 "$cli" run "$here/ui-scripts/sketch-read-gives-way.json" --save "$work/block.mitcad" || exit 1
 
 # No item of the cancelled read taken: after its "cancelled" line, no

@@ -5,10 +5,7 @@
 // in the top layer, as the center lies inside the bodies; never picked.
 // Its tooltip when the pointer rests on it.
 #include <cmath>
-#include <cstddef>
-#include <cstring>
 
-#include <QImage>
 #include <QPointF>
 #include <QRectF>
 #include <QtLogging>
@@ -20,7 +17,6 @@
 #include <Graphic3d_AspectMarker3d.hxx>
 #include <Graphic3d_MarkerImage.hxx>
 #include <Graphic3d_ZLayerId.hxx>
-#include <Image_PixMap.hxx>
 #include <Prs3d_Drawer.hxx>
 #include <Prs3d_PointAspect.hxx>
 #include <Quantity_Color.hxx>
@@ -28,28 +24,11 @@
 
 #include "../OcctViewer.hpp"
 #include "CenterOfMass.hpp"
+#include "ViewCard.hpp"
 #include "ViewToolTip.hpp"
 
 namespace mitcad {
 namespace {
-
-// The marker's picture as OCCT's marker image: straight-alpha RGBA, rows
-// top down.
-occ::handle<Graphic3d_MarkerImage> markerImage(const QImage& image) {
-  const QImage rgba = image.convertToFormat(QImage::Format_RGBA8888);
-  occ::handle<Image_PixMap> pixels = new Image_PixMap();
-  if (rgba.isNull() ||
-      !pixels->InitTrash(Image_Format_RGBA, static_cast<std::size_t>(rgba.width()),
-                         static_cast<std::size_t>(rgba.height()))) {
-    return occ::handle<Graphic3d_MarkerImage>();
-  }
-  pixels->SetTopDown(true);
-  for (int row = 0; row < rgba.height(); ++row) {
-    std::memcpy(pixels->ChangeRow(static_cast<std::size_t>(row)), rgba.constScanLine(row),
-                static_cast<std::size_t>(rgba.width()) * 4);
-  }
-  return new Graphic3d_MarkerImage(pixels);
-}
 
 QString pointText(const gp_Pnt& at) {
   return QStringLiteral("%1, %2, %3").arg(at.X(), 0, 'f', 6).arg(at.Y(), 0, 'f', 6).arg(at.Z(), 0, 'f', 6);
@@ -85,7 +64,7 @@ void OcctViewer::paintCenterOfMass() {
   QString logged = QStringLiteral("Center of Mass drawn: none");
   if (m_centerOfMassAt) {
     const occ::handle<Graphic3d_MarkerImage> image =
-        markerImage(centerOfMassImage(m_backgroundDark, devicePixelRatioF()));
+        viewMarkerImage(centerOfMassImage(m_backgroundDark, devicePixelRatioF()));
     if (!image.IsNull()) {
       const TopoDS_Vertex vertex = BRepBuilderAPI_MakeVertex(*m_centerOfMassAt).Vertex();
       m_centerOfMass = new AIS_Shape(vertex);

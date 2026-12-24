@@ -225,9 +225,8 @@ run_case() {
     problem=$(round_problem "$line" "$scale" "toolbar panel")
   else
     from=$(grep -n -m 1 "^$REQUESTED" "$UI_LOG" | cut -d: -f1)
-    # Still on the Start page when the window repainted.
-    tail -n +"${from:-1}" "$UI_LOG" | grep -q "^Start page hidden" &&
-      ui_fail "the Start page was left before the round ended ($title)"
+    local UI_MARK=$((${from:-1} - 1))
+    ui_expect_none -E "^Start page hidden" "still on the Start page when the window repainted ($title)"
     problem=$(round_problem "$line" "$scale" "Start page")
   fi
   [ -z "$problem" ] || ui_fail "$title: $problem ${line:-}"

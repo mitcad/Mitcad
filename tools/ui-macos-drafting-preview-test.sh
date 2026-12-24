@@ -21,7 +21,7 @@ UI_TIMEOUT=240
 export MITCAD_TEST_WORK=$UI_OUT/files
 mkdir -p "$MITCAD_TEST_WORK"
 "$cli" run "$here/ui-scripts/drafting-preview.json" --save "$MITCAD_TEST_WORK/drafting.mitcad" || exit 1
-MITCAD_TEST_INPUT=$here/ui-scripts/drafting-preview.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$here/ui-scripts/drafting-preview.mitcad-ui \
   ui_run_app drafting-preview --ui=qt --no-recovery --no-mcp --open "$MITCAD_TEST_WORK/drafting.mitcad"
 ui_expect_log '^Drafting preview: line at 40,10 from 10,40: 1 added, 0 changed, 0 removed' 'Line previewed its segment with the band'
 ui_expect_log '^Drafting preview: circle at 40,10 from 25,10: 1 added, 0 changed, 0 removed' 'Circle previewed the circle through the pointer'

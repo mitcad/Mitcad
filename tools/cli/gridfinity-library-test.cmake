@@ -2,7 +2,9 @@
 # The Gridfinity designs of MitCad's component library (mitcad#2691),
 # kept as command scripts in tools/libraries/gridfinity: script_designs.py
 # builds them into a library of the build tree (every feature and every
-# configuration row computed), `library check` passes, and the designs
+# configuration row computed; the rows applied in turn on the design
+# opened once, so each row is reached from the row before it, mitcad#5994),
+# `library check` passes, and the designs
 # are opened and configured (tests/gridfinity/bins.json, baseplate.json,
 # drawer.json, case.json; each opened shows its bodies alone, no
 # construction geometry or sketch, mitcad#5614), and a 7 x 6 baseplate, open and with holes,

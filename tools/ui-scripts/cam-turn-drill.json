@@ -1,0 +1,33 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "Turn Drill's UI test: no model, a solid bar of 30 mm, 60 long, on a two-axis lathe without live tools on the LinuxCNC turning dialect with a turning tool (1), a 12 mm twist drill (2), a boring bar (3), a centre drill (4) and an M18 tap (5), and a points profile of a blind bore 16 mm across and 20 deep."},
+  {"cmd": "cam_machine_put", "machine": {
+    "id": "lathe",
+    "machine": {
+      "name": "Lathe",
+      "controller": "linuxcnc_turning",
+      "travel": {"min": [-5, 0, -300], "max": [150, 0, 200]},
+      "spindle": {"min_rpm": 50, "max_rpm": 3000, "nose_diameter": 0, "nose_length": 0},
+      "max_feed": 5000,
+      "rapid_feed": 20000,
+      "lathe": {"turret_stations": 8, "chuck_diameter": 160, "chuck_length": 50}
+    },
+    "tools": {"tools": [
+      {"number": 1, "name": "Turning", "shape": {"kind": "turning", "nose_radius": 0.4},
+       "diameter": 20, "flute_length": 3, "length": 30},
+      {"number": 2, "name": "Drill", "shape": {"kind": "drill", "point_angle": 118},
+       "diameter": 12, "flute_length": 60, "length": 70},
+      {"number": 3, "name": "Boring", "shape": {"kind": "boring", "nose_radius": 0.4},
+       "diameter": 8, "flute_length": 2, "length": 60},
+      {"number": 4, "name": "Centre", "shape": {"kind": "spot_drill", "point_angle": 60},
+       "diameter": 8, "flute_length": 8, "length": 30},
+      {"number": 5, "name": "Tap", "shape": {"kind": "tap", "pitch": 2},
+       "diameter": 18, "flute_length": 40, "length": 60}
+    ]}
+  }},
+  {"cmd": "cam_setup_add", "setup": {
+    "stock": {"kind": "around_bodies", "top": 1},
+    "lathe": {"program_number": 3001, "stock_diameter": 30, "stock_length": 60,
+      "profiles": [{"id": 1, "name": "Bore", "points": [{"x": 16, "z": 0}, {"x": 16, "z": -20}, {"x": 0, "z": -20}]}]}
+  }}
+]

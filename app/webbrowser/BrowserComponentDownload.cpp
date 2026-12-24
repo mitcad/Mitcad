@@ -4,9 +4,14 @@
 #include "BrowserComponentDownload.hpp"
 
 #include <QCoreApplication>
+#include <QList>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QNetworkRequest>
+#include <QSsl>
+#include <QSslCertificate>
+#include <QSslConfiguration>
+#include <QSslError>
 #include <QUrl>
 #include <QtLogging>
 
@@ -22,7 +27,15 @@ constexpr qint64 kManifestLimit = 1 << 20;
 
 } // namespace
 
-BrowserComponentDownload::BrowserComponentDownload(QObject* parent) : QObject(parent) {}
+BrowserComponentDownload::BrowserComponentDownload(const QString& testCertificates, QObject* parent)
+    : QObject(parent) {
+  if (!testCertificates.isEmpty()) {
+    m_testCertificates = QSslCertificate::fromPath(testCertificates, QSsl::Pem);
+    qInfo().noquote() << QStringLiteral("Component from Web: the requests also trust %1 test certificate(s) of %2")
+                             .arg(m_testCertificates.size())
+                             .arg(testCertificates);
+  }
+}
 
 BrowserComponentDownload::~BrowserComponentDownload() { cancel(); }
 
@@ -42,6 +55,11 @@ QNetworkReply* BrowserComponentDownload::get(const QUrl& url) {
   request.setAttribute(QNetworkRequest::CacheSaveControlAttribute, false);
   request.setAttribute(QNetworkRequest::CookieLoadControlAttribute, QNetworkRequest::Manual);
   request.setAttribute(QNetworkRequest::CookieSaveControlAttribute, QNetworkRequest::Manual);
+  if (!m_testCertificates.isEmpty()) {
+    QSslConfiguration ssl = QSslConfiguration::defaultConfiguration();
+    ssl.addCaCertificates(m_testCertificates);
+    request.setSslConfiguration(ssl);
+  }
   QNetworkReply* reply = m_network->get(request);
   // Redirects only from HTTPS to HTTPS (GitHub's downloads redirect).
   connect(reply, &QNetworkReply::redirected, reply, [reply](const QUrl& to) {
@@ -49,6 +67,16 @@ QNetworkReply* BrowserComponentDownload::get(const QUrl& url) {
       emit reply->redirectAllowed();
     }
   });
+  // A test's server, for these requests only, whichever TLS backend checks
+  // it (UpdateClient::get: Schannel may not take its certificate as a CA).
+  if (!m_testCertificates.isEmpty()) {
+    connect(reply, &QNetworkReply::sslErrors, reply,
+            [reply, trusted = m_testCertificates](const QList<QSslError>& errors) {
+      if (trusted.contains(reply->sslConfiguration().peerCertificate())) {
+        reply->ignoreSslErrors(errors);
+      }
+    });
+  }
   m_reply = reply;
   return reply;
 }

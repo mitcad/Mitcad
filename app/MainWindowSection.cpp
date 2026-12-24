@@ -663,7 +663,7 @@ void MainWindow::catchUpSection() {
 
 QString MainWindow::shownSectionName() const {
   if (cutPlane() != m_section) {
-    return tr("Hide Above Sketch"); // the sketch's plane
+    return tr("Above Sketch"); // the palette's box, cleared: the sketch's plane
   }
   if (m_session && m_session->def().inspect) {
     // The Section Analysis panel's own section: the analysis it edits.
@@ -694,8 +694,14 @@ void MainWindow::reportSectionClips() {
       history << tr("%1: %2 shown whole: %3").arg(section, name, outcome.errors.value(i));
       errors << tr("%1: %2").arg(name, outcome.errors.value(i));
     }
+    // At the sketch's plane the bodies are cut because Above Sketch is
+    // cleared: the warning says so (mitcad#6421).
+    const bool atSketch = plane != m_section;
     if (names.size() == 1) {
-      warning = tr("%1 could not cut %2; it is shown whole.").arg(section, names.first());
+      warning = atSketch ? tr("%1 could not be cut at the sketch plane with Above Sketch cleared; "
+                              "it is shown whole.")
+                               .arg(names.first())
+                         : tr("%1 could not cut %2; it is shown whole.").arg(section, names.first());
     } else {
       // The count and the first few names.
       constexpr qsizetype kNamed = 3;
@@ -703,7 +709,15 @@ void MainWindow::reportSectionClips() {
       if (names.size() > kNamed) {
         listed += QStringLiteral(", …");
       }
-      warning = tr("%1 could not cut %2 bodies (%3); they are shown whole.").arg(section).arg(names.size()).arg(listed);
+      if (atSketch) {
+        warning = tr("%1 bodies (%2) could not be cut at the sketch plane with Above Sketch cleared; "
+                     "they are shown whole.")
+                      .arg(names.size())
+                      .arg(listed);
+      } else {
+        warning =
+            tr("%1 could not cut %2 bodies (%3); they are shown whole.").arg(section).arg(names.size()).arg(listed);
+      }
     }
     key = QStringList{section, outcome.failed.join(QLatin1Char(',')), outcome.errors.join(QLatin1Char('\n'))}.join(
         QLatin1Char('\n'));

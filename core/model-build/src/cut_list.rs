@@ -11,7 +11,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use crate::parts::{PartInfo, designation, part_number, part_values, typed_section};
+use crate::parts::{PartInfo, has_text_options, part_number, part_option_values, typed_section};
 use crate::prelude::*;
 use crate::{BuildItem, BuildRole, MaterialMeta, SourceId};
 use mitcad_model::Document;
@@ -20,6 +20,7 @@ use mitcad_model::features::derived_part::Tilt;
 use mitcad_model::ids::{ComponentUid, FeatureUid};
 use mitcad_model::kernel::Kernel;
 use mitcad_model::parameters::ParamId;
+use mitcad_model::part_options::PartValue;
 
 /// How the cut list is worked out.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -109,9 +110,11 @@ pub struct CutRow {
     /// The timber frame its parts are members of (mitcad#522): the rows go
     /// by frame, each frame's members apart from another's.
     pub frame: Option<String>,
-    /// A section of a typed size (mitcad#1328): its options' values but
-    /// the length (`B 76.2, T 4.8`). Its rows and stock go apart from its
-    /// source's other sizes. None for other parts.
+    /// A section of a typed size (mitcad#1328) or of a source with text
+    /// options (mitcad#6280): its options' values but the length (`B 76.2,
+    /// T 4.8`; `Size HEB 200, Material Steel S355J2`). Its rows and stock
+    /// go apart from its source's other sizes. None for other parts, and
+    /// for a timber member that its row alone names.
     pub size: Option<String>,
 }
 
@@ -199,15 +202,10 @@ impl<K: Kernel> CutListBuild<K> for Document<K> {
             .library_sources
             .get(row.source)
             .and_then(|source| {
-                let meta = source
-                    .build
-                    .as_ref()
-                    .and_then(|b| crate::BuildMeta::read_row(b, row.config.as_deref()).ok())
-                    .unwrap_or_default();
-                meta.length.as_ref().map(|length| ListedStock {
+                info.meta.length.as_ref().map(|length| ListedStock {
                     label: source.label(),
                     lengths: length.stock_lengths(),
-                    timber: meta.is_timber(),
+                    timber: info.is_timber(),
                 })
             });
         serde_json::to_value(Listed {
@@ -282,7 +280,11 @@ impl<K: Kernel> CutListBuild<K> for Document<K> {
             .into_iter()
             .map(|r| (r.component, r.quantity))
             .collect();
+        // A source's rows and stock by its configuration row and size.
+        type StockKey = (SourceId, Option<String>, Option<String>);
         let mut groups: BTreeMap<String, CutRow> = BTreeMap::new();
+        // The rows the parts' `build` blocks are read of (mitcad#6280).
+        let mut block_rows: BTreeMap<StockKey, Option<String>> = BTreeMap::new();
         let mut cut = Vec::new();
         for info in self.build_parts_info() {
             let (Some(source), Some(def), Some((_, length))) =
@@ -342,7 +344,7 @@ impl<K: Kernel> CutListBuild<K> for Document<K> {
                     serde_json::to_string(&valued).unwrap_or_default()
                 })
                 .collect();
-            let values = part_values(def, params);
+            let values = part_option_values(def, params);
             let config = def.config.as_deref();
             let timber = info.is_timber();
             let grade = info
@@ -396,21 +398,34 @@ impl<K: Kernel> CutListBuild<K> for Document<K> {
             // options, which keep its rows and stock apart from its
             // source's other sizes.
             let cut_by = info.meta.length.as_ref().map(|l| l.parameter.as_str());
-            let section_of = info
-                .meta
-                .area_parameter
-                .as_deref()
-                .and_then(|name| typed_section(source, config, &values, name, cut_by));
+            // A source with text options likewise (mitcad#6280): HEB 200
+            // and HEB 220, or one in two materials, are neither one row nor
+            // cut from one bar. A timber member in a row is named by it
+            // unless it has texts of its own.
+            let area_of = info.meta.area_parameter.as_deref();
+            let own_text = values.values().any(|v| matches!(v, PartValue::Text(_)));
+            let by_text = if timber {
+                own_text
+            } else {
+                own_text || has_text_options(source)
+            };
+            let section_of = (area_of.is_some() || by_text)
+                .then(|| typed_section(source, config, &values, area_of, cut_by))
+                .flatten();
             let typed: Option<f64> = section_of.as_ref().and_then(|s| s.area);
             let size: Option<String> = section_of.map(|s| s.size).filter(|s| !s.is_empty());
             if let Some(size) = &size {
                 key.push_str(&format!("|{size}"));
             }
+            block_rows.insert(
+                (source.id, def.config.clone(), size.clone()),
+                info.row.clone(),
+            );
             let row = groups.entry(key).or_insert_with(|| CutRow {
                 source: source.id,
-                designation: designation(source, config, &values),
+                designation: info.designation(params).unwrap_or_default(),
                 supplier: source.supplier.clone(),
-                part_number: part_number(source, config),
+                part_number: part_number(source, info.row.as_deref()),
                 config: def.config.clone(),
                 length,
                 ends,
@@ -451,7 +466,6 @@ impl<K: Kernel> CutListBuild<K> for Document<K> {
         }
         // The parts converted to features (mitcad#1815): as they were
         // listed, after the rows of their frame, with their stock.
-        type StockKey = (SourceId, Option<String>, Option<String>);
         let mut listed_stock: BTreeMap<StockKey, ListedStock> = BTreeMap::new();
         for c in &self.assembly().components {
             let Some(listed) = c
@@ -495,13 +509,17 @@ impl<K: Kernel> CutListBuild<K> for Document<K> {
         }
         let mut stock = Vec::new();
         for ((id, config, size), mut pieces) in by_source {
+            let block_row = block_rows
+                .get(&(id, config.clone(), size.clone()))
+                .cloned()
+                .unwrap_or_else(|| config.clone());
             // The source's stock, or a converted part's as it was listed.
             let (lengths, timber, label) = match self.state().library_sources.get(id) {
                 Some(source) => {
                     let meta = source
                         .build
                         .as_ref()
-                        .and_then(|b| crate::BuildMeta::read_row(b, config.as_deref()).ok())
+                        .and_then(|b| crate::BuildMeta::read_row(b, block_row.as_deref()).ok())
                         .unwrap_or_default();
                     let Some(length) = meta.length.as_ref() else {
                         continue;

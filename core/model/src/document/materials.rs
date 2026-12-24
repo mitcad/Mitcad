@@ -160,38 +160,60 @@ impl DocState {
         material.appearances = known;
     }
 
-    /// Copies the document materials `needed` (by id) from another
-    /// document's state: an id the target has with other fields gets a new
-    /// one (`id_1`, ...), a name taken another; returns the source's ids
-    /// with the copies' where they differ.
+    /// Copies the materials `needed` (by id) from another document's state:
+    /// one brought before (equal but for its id and a numbered name) is
+    /// found again; an id the target has with other fields gets a new one
+    /// (`id_1`, ...), a name taken a number (`Oak (2)`); returns the
+    /// source's ids with the copies' where they differ.
+    ///
+    /// A built-in is a material of either design too (mitcad#6283): the
+    /// source's own in a built-in's place does not take that place here,
+    /// where other bodies may be made of the built-in, and a built-in the
+    /// source names does not become the target's own in its place when
+    /// their values differ. `whole`: the copy is a design of its own (Save
+    /// Component as Design), whose materials keep the built-ins' places
+    /// they have in the source.
     pub fn copy_materials(
         &mut self,
         source: &DocState,
         needed: &BTreeSet<String>,
+        whole: bool,
     ) -> BTreeMap<String, String> {
         let mut mapped = BTreeMap::new();
         for id in needed {
-            let Some(theirs) = source.materials.iter().find(|m| &m.id == id) else {
+            let Some(theirs) = source.material(id) else {
                 continue;
             };
-            if self.materials.iter().any(|m| m == theirs) {
+            let built_in = !source.materials.iter().any(|m| &m.id == id);
+            if self
+                .material(id)
+                .is_some_and(|ours| ours == theirs || (built_in && ours.same_values(theirs)))
+            {
+                continue;
+            }
+            let same = |m: &Material| {
+                let mut other = theirs.clone();
+                other.id = m.id.clone();
+                other.name = m.name.clone();
+                *m == other && material::numbered_from(&m.name, &theirs.name)
+            };
+            if let Some(found) = self.materials.iter().find(|m| same(m)) {
+                mapped.insert(id.clone(), found.id.clone());
                 continue;
             }
             let mut copy = theirs.clone();
-            if self.materials.iter().any(|m| m.id == copy.id) {
+            if self.materials.iter().any(|m| m.id == copy.id)
+                || (!whole && material::built_in_material(id).is_some())
+            {
                 copy.id = (1..)
                     .map(|n| format!("{id}_{n}"))
-                    .find(|candidate| self.materials.iter().all(|m| &m.id != candidate))
+                    .find(|candidate| self.material(candidate).is_none())
                     .expect("a free id");
                 mapped.insert(id.clone(), copy.id.clone());
             }
-            if self.material_name_taken(&copy.name, &copy.id, None) {
-                let base = copy.name.clone();
-                copy.name = (1..)
-                    .map(|n| format!("{base} ({n})"))
-                    .find(|name| !self.material_name_taken(name, &copy.id, None))
-                    .expect("a free name");
-            }
+            copy.name = material::numbered_name(&copy.name, |name| {
+                self.material_name_taken(name, &copy.id, None)
+            });
             self.materials.push(copy);
         }
         mapped

@@ -299,6 +299,7 @@ private:
   QToolButton* m_addLight = nullptr; // the Light group's
   QString m_lightRow = QStringLiteral("environment"); // or a light's id
   bool m_listBuilding = false;
+  bool m_refreshWaits = false; // refresh() waits until no job holds the model
   QWidget* m_lightSettings = nullptr;
   RenderEnvironmentPanel* m_environment = nullptr;
   QToolButton* m_resetEnvironment = nullptr; // the Light group's

@@ -120,8 +120,9 @@ pub struct Material {
 
 /// A material's mechanical and thermal properties (mitcad#1213), each
 /// optional: a value not given is none, never 0. In the model's units
-/// (`crate::material_units`): MPa, °C and µm/(m·°C); the application shows
-/// them in the design's. They are data: no analysis uses them yet.
+/// (`crate::material_units`): MPa, °C, µm/(m·°C) and W/(m·K); the
+/// application shows them in the design's. Simulation studies use them
+/// (mitcad#1335: the elastic values, the expansion and the conductivity).
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct MaterialProperties {
@@ -141,6 +142,21 @@ pub struct MaterialProperties {
     /// (mitcad#5713).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub elongation: Option<f64>,
+    /// A printed part's tensile strength along its layers, MPa: the
+    /// material's own strength in a Print Strength study, lower than the
+    /// raw plastic's `tensile_strength`, which counts where this one is not
+    /// given.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tensile_strength_xy: Option<f64>,
+    /// A printed part's tensile strength across its layers (along the
+    /// build direction), MPa: the layer adhesion of a Print Strength
+    /// study (mitcad#5986). `tensile_strength_xy` is the one along them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tensile_strength_z: Option<f64>,
+    /// A printed part's Young's modulus across its layers, MPa
+    /// (mitcad#5986); `youngs_modulus` is the one along them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub youngs_modulus_z: Option<f64>,
     /// The highest temperature it serves at, °C.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub max_service_temperature: Option<f64>,
@@ -161,18 +177,59 @@ pub struct MaterialProperties {
     /// bodies take the same form ([`STRESS_STRAIN_CURVE`]).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub stress_strain_curve: Vec<[f64; 2]>,
+    /// The endurance limit, MPa (mitcad#6150): the fully reversed stress
+    /// amplitude a smooth specimen stands without end. A material without
+    /// one (aluminium) has none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub endurance_limit: Option<f64>,
+    /// The S-N curve of a fatigue test (mitcad#6150): `[cycles, stress
+    /// amplitude]` points in order, the amplitude fully reversed, of a
+    /// smooth specimen, in MPa. Empty: not given. Fatigue studies use it
+    /// ([`SN_CURVE`]).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sn_curve: Vec<[f64; 2]>,
 }
 
-/// The stress–strain curve's place among the properties (mitcad#3353): its
-/// key, name and group; its points are checked by [`check_curve`].
+/// A curve's place among the properties (mitcad#3353): its key, name and
+/// group; its points are checked by [`check_curve`] or, the S-N curve's, by
+/// [`check_sn_curve`].
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct CurveDef {
     pub key: &'static str,
     pub name: &'static str,
     pub group: PropertyGroup,
-    /// The names of its two columns: the strain, the stress.
+    /// The names of its two columns: the strain (the S-N curve's cycles),
+    /// without a unit, and the stress.
     pub strain_name: &'static str,
     pub stress_name: &'static str,
+}
+
+/// The S-N curve (mitcad#6150): shown in Mechanical after the
+/// stress–strain curve.
+pub const SN_CURVE: CurveDef = CurveDef {
+    key: "sn_curve",
+    name: "S-N curve",
+    group: PropertyGroup::Mechanical,
+    strain_name: "Cycles",
+    stress_name: "Stress amplitude",
+};
+
+/// The properties that are lists of points, in the order they are shown.
+pub const CURVE_DEFS: [CurveDef; 2] = [STRESS_STRAIN_CURVE, SN_CURVE];
+
+/// Whether an S-N curve's points (cycles, stress amplitude in MPa) and its
+/// endurance limit are valid (mitcad#6150): at most [`MAX_CURVE_POINTS`],
+/// every value above 0, the cycles one or more and growing, the stress
+/// falling from point to point, the endurance limit not above the last
+/// stress. An empty curve is one not given. That a study needs two points
+/// is the study's to say.
+pub fn check_sn_curve(points: &[[f64; 2]], limit: Option<f64>) -> Result<(), String> {
+    if points.len() > MAX_CURVE_POINTS {
+        return Err(format!(
+            "The S-N curve has more than {MAX_CURVE_POINTS} points"
+        ));
+    }
+    mitcad_fea::fatigue::curve::check_points(points, limit)
 }
 
 /// The stress–strain curve: shown in Mechanical after the values.
@@ -270,8 +327,8 @@ pub struct PropertyDef {
 
 /// The material properties in the order they are shown (mitcad#1213):
 /// Mechanical, then Thermal. The stress–strain curve, a list of points,
-/// is [`STRESS_STRAIN_CURVE`].
-pub static PROPERTY_DEFS: [PropertyDef; 9] = [
+/// is [`STRESS_STRAIN_CURVE`], the S-N curve [`SN_CURVE`].
+pub static PROPERTY_DEFS: [PropertyDef; 13] = [
     PropertyDef {
         key: "youngs_modulus",
         name: "Young's modulus",
@@ -301,6 +358,32 @@ pub static PROPERTY_DEFS: [PropertyDef; 9] = [
         name: "Elongation at break",
         group: PropertyGroup::Mechanical,
         quantity: Quantity::Strain,
+    },
+    // A printed part's values along and across its layers (mitcad#5986).
+    PropertyDef {
+        key: "tensile_strength_xy",
+        name: "Tensile strength along layers",
+        group: PropertyGroup::Mechanical,
+        quantity: Quantity::Stress,
+    },
+    PropertyDef {
+        key: "tensile_strength_z",
+        name: "Tensile strength across layers",
+        group: PropertyGroup::Mechanical,
+        quantity: Quantity::Stress,
+    },
+    PropertyDef {
+        key: "youngs_modulus_z",
+        name: "Young's modulus across layers",
+        group: PropertyGroup::Mechanical,
+        quantity: Quantity::Stress,
+    },
+    // Fatigue (mitcad#6150), beside its S-N curve.
+    PropertyDef {
+        key: "endurance_limit",
+        name: "Endurance limit",
+        group: PropertyGroup::Mechanical,
+        quantity: Quantity::Stress,
     },
     PropertyDef {
         key: "max_service_temperature",
@@ -345,7 +428,17 @@ impl MaterialProperties {
     /// Whether no value is given.
     pub fn is_empty(&self) -> bool {
         PROPERTY_DEFS.iter().all(|d| self.get(d.key).is_none())
-            && self.stress_strain_curve.is_empty()
+            && CURVE_DEFS.iter().all(|d| self.curve(d.key).is_empty())
+    }
+
+    /// A curve's points by its key (none for a key it has not, or one not
+    /// given).
+    pub fn curve(&self, key: &str) -> &[[f64; 2]] {
+        match key {
+            "stress_strain_curve" => &self.stress_strain_curve,
+            "sn_curve" => &self.sn_curve,
+            _ => &[],
+        }
     }
 
     /// A value by its key (none for a key it has not, or one not given).
@@ -356,10 +449,14 @@ impl MaterialProperties {
             "yield_strength" => self.yield_strength,
             "tensile_strength" => self.tensile_strength,
             "elongation" => self.elongation,
+            "tensile_strength_xy" => self.tensile_strength_xy,
+            "tensile_strength_z" => self.tensile_strength_z,
+            "youngs_modulus_z" => self.youngs_modulus_z,
             "max_service_temperature" => self.max_service_temperature,
             "thermal_expansion" => self.thermal_expansion,
             "thermal_conductivity" => self.thermal_conductivity,
             "specific_heat" => self.specific_heat,
+            "endurance_limit" => self.endurance_limit,
             _ => None,
         }
     }
@@ -372,10 +469,14 @@ impl MaterialProperties {
             "yield_strength" => &mut self.yield_strength,
             "tensile_strength" => &mut self.tensile_strength,
             "elongation" => &mut self.elongation,
+            "tensile_strength_xy" => &mut self.tensile_strength_xy,
+            "tensile_strength_z" => &mut self.tensile_strength_z,
+            "youngs_modulus_z" => &mut self.youngs_modulus_z,
             "max_service_temperature" => &mut self.max_service_temperature,
             "thermal_expansion" => &mut self.thermal_expansion,
             "thermal_conductivity" => &mut self.thermal_conductivity,
             "specific_heat" => &mut self.specific_heat,
+            "endurance_limit" => &mut self.endurance_limit,
             _ => return false,
         };
         *slot = value;
@@ -387,7 +488,7 @@ impl MaterialProperties {
     /// above 0, the elongation 0 or more, Poisson's
     /// ratio above -1 and at most 0.5, the service temperature above
     /// absolute zero, every value finite, the stress–strain curve as
-    /// [`check_curve`] takes it.
+    /// [`check_curve`] takes it, the S-N curve as [`check_sn_curve`].
     pub fn check(&self) -> Result<(), String> {
         for def in &PROPERTY_DEFS {
             let Some(value) = self.get(def.key) else {
@@ -395,7 +496,8 @@ impl MaterialProperties {
             };
             check_property(def, value)?;
         }
-        check_curve(&self.stress_strain_curve)
+        check_curve(&self.stress_strain_curve)?;
+        check_sn_curve(&self.sn_curve, self.endurance_limit)
     }
 }
 
@@ -410,8 +512,12 @@ pub fn check_property(def: &PropertyDef, value: f64) -> Result<(), String> {
         "youngs_modulus"
         | "yield_strength"
         | "tensile_strength"
+        | "tensile_strength_xy"
+        | "tensile_strength_z"
+        | "youngs_modulus_z"
         | "thermal_conductivity"
         | "specific_heat"
+        | "endurance_limit"
             if value <= 0.0 =>
         {
             Err(format!("{name} must be greater than zero, got {value}"))
@@ -459,6 +565,13 @@ pub struct PropertiesChange {
     /// The elongation at break, % (mitcad#5713).
     #[serde(default, deserialize_with = "some")]
     pub elongation: Option<Option<f64>>,
+    /// A printed part's values along and across its layers (mitcad#5986).
+    #[serde(default, deserialize_with = "some")]
+    pub tensile_strength_xy: Option<Option<f64>>,
+    #[serde(default, deserialize_with = "some")]
+    pub tensile_strength_z: Option<Option<f64>>,
+    #[serde(default, deserialize_with = "some")]
+    pub youngs_modulus_z: Option<Option<f64>>,
     #[serde(default, deserialize_with = "some")]
     pub max_service_temperature: Option<Option<f64>>,
     #[serde(default, deserialize_with = "some")]
@@ -472,6 +585,13 @@ pub struct PropertiesChange {
     /// empty list takes it away.
     #[serde(default, deserialize_with = "some")]
     pub stress_strain_curve: Option<Option<Vec<[f64; 2]>>>,
+    /// The endurance limit, MPa (mitcad#6150).
+    #[serde(default, deserialize_with = "some")]
+    pub endurance_limit: Option<Option<f64>>,
+    /// The S-N curve (mitcad#6150): its points; `null` or an empty list
+    /// takes it away.
+    #[serde(default, deserialize_with = "some")]
+    pub sn_curve: Option<Option<Vec<[f64; 2]>>>,
 }
 
 impl PropertiesChange {
@@ -487,6 +607,9 @@ impl PropertiesChange {
         if !properties.stress_strain_curve.is_empty() {
             change.stress_strain_curve = Some(Some(properties.stress_strain_curve.clone()));
         }
+        if !properties.sn_curve.is_empty() {
+            change.sn_curve = Some(Some(properties.sn_curve.clone()));
+        }
         change
     }
 
@@ -499,10 +622,14 @@ impl PropertiesChange {
             "yield_strength" => &mut self.yield_strength,
             "tensile_strength" => &mut self.tensile_strength,
             "elongation" => &mut self.elongation,
+            "tensile_strength_xy" => &mut self.tensile_strength_xy,
+            "tensile_strength_z" => &mut self.tensile_strength_z,
+            "youngs_modulus_z" => &mut self.youngs_modulus_z,
             "max_service_temperature" => &mut self.max_service_temperature,
             "thermal_expansion" => &mut self.thermal_expansion,
             "thermal_conductivity" => &mut self.thermal_conductivity,
             "specific_heat" => &mut self.specific_heat,
+            "endurance_limit" => &mut self.endurance_limit,
             _ => return false,
         };
         *slot = change;
@@ -517,10 +644,14 @@ impl PropertiesChange {
             "yield_strength" => self.yield_strength,
             "tensile_strength" => self.tensile_strength,
             "elongation" => self.elongation,
+            "tensile_strength_xy" => self.tensile_strength_xy,
+            "tensile_strength_z" => self.tensile_strength_z,
+            "youngs_modulus_z" => self.youngs_modulus_z,
             "max_service_temperature" => self.max_service_temperature,
             "thermal_expansion" => self.thermal_expansion,
             "thermal_conductivity" => self.thermal_conductivity,
             "specific_heat" => self.specific_heat,
+            "endurance_limit" => self.endurance_limit,
             _ => None,
         }
     }
@@ -534,6 +665,9 @@ impl PropertiesChange {
         }
         if let Some(curve) = &self.stress_strain_curve {
             properties.stress_strain_curve = curve.clone().unwrap_or_default();
+        }
+        if let Some(curve) = &self.sn_curve {
+            properties.sn_curve = curve.clone().unwrap_or_default();
         }
     }
 }
@@ -871,6 +1005,19 @@ pub fn numbered_name(name: &str, taken: impl Fn(&str) -> bool) -> String {
         .chain((2..).map(|n| format!("{name} ({n})")))
         .find(|candidate| !taken(candidate))
         .expect("a free name")
+}
+
+/// Whether `name` is `base`, or a numbered copy's name of it
+/// (`Oak (2)`, as [`numbered_name`] and appearance copies make
+/// them).
+pub(crate) fn numbered_from(name: &str, base: &str) -> bool {
+    let base = base.trim();
+    name == base
+        || name
+            .strip_prefix(base)
+            .and_then(|rest| rest.strip_prefix(" ("))
+            .and_then(|rest| rest.strip_suffix(')'))
+            .is_some_and(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()))
 }
 
 /// A field given as `null` is `Some(None)`; one left out stays `None`.
@@ -1213,7 +1360,41 @@ pub fn valid_id(id: &str) -> bool {
         })
 }
 
+/// Densities this close (g/cm³) are the same.
+pub(crate) const SAME_DENSITY: f64 = 1e-9;
+
+impl MaterialProperties {
+    /// Whether every value is `other`'s (mitcad#6283): one not given agrees
+    /// only with one not given. A value converted to another unit and back
+    /// is the same.
+    pub fn same_values(&self, other: &MaterialProperties) -> bool {
+        let same = |a: f64, b: f64| (a - b).abs() <= 1e-9 * a.abs().max(b.abs());
+        PROPERTY_DEFS
+            .iter()
+            .all(|d| match (self.get(d.key), other.get(d.key)) {
+                (Some(a), Some(b)) => same(a, b),
+                (None, None) => true,
+                _ => false,
+            })
+            && self.stress_strain_curve.len() == other.stress_strain_curve.len()
+            && self
+                .stress_strain_curve
+                .iter()
+                .zip(&other.stress_strain_curve)
+                .all(|(a, b)| same(a[0], b[0]) && same(a[1], b[1]))
+    }
+}
+
 impl Material {
+    /// Whether a body calculates the same made of either material
+    /// (mitcad#6283): the density and every property (strengths, moduli,
+    /// thermal values, the stress–strain curve) agree. Names, looks and
+    /// print settings do not count.
+    pub fn same_values(&self, other: &Material) -> bool {
+        (self.density - other.density).abs() <= SAME_DENSITY
+            && self.properties.same_values(&other.properties)
+    }
+
     /// Whether it has print settings (mitcad#1102): filament values, a
     /// slicer's own keys or variants per printer. Such a material is an
     /// FDM plastic ([`material_class`]).
@@ -2208,5 +2389,52 @@ mod tests {
             )
             .is_err()
         );
+    }
+
+    /// mitcad#6150: the S-N curve and the endurance limit are given, kept,
+    /// taken away and checked together.
+    #[test]
+    fn sn_curve_and_endurance_limit() {
+        let mut m = steel_without_values();
+        let change: MaterialChange = serde_json::from_value(json!({
+            "properties": {"endurance_limit": 180,
+                           "sn_curve": [[1000, 360], [1e6, 180]]}}))
+        .unwrap();
+        change.apply_to(&mut m);
+        m.check().unwrap();
+        assert_eq!(m.properties.get("endurance_limit"), Some(180.0));
+        assert_eq!(
+            m.properties.curve(SN_CURVE.key),
+            [[1000.0, 360.0], [1e6, 180.0]]
+        );
+        let back: Material = serde_json::from_value(serde_json::to_value(&m).unwrap()).unwrap();
+        assert_eq!(back, m);
+        let mut copy = steel_without_values();
+        PropertiesChange::giving(&m.properties).apply_to(&mut copy.properties);
+        assert_eq!(copy.properties, m.properties);
+        // A limit over the curve's last stress, cycles that do not grow and
+        // a stress that does not fall are refused.
+        let mut bad = m.clone();
+        bad.properties.endurance_limit = Some(190.0);
+        assert!(bad.check().unwrap_err().contains("endurance limit"));
+        bad.properties.endurance_limit = Some(0.0);
+        assert!(bad.check().is_err());
+        for curve in [
+            vec![[1e3, 360.0], [1e3, 300.0]],
+            vec![[1e3, 360.0], [1e4, 360.0]],
+            vec![[0.0, 360.0], [1e4, 300.0]],
+            vec![[1e3, f64::NAN]],
+            (0..=MAX_CURVE_POINTS)
+                .map(|i| [1.0 + i as f64, 900.0 - i as f64])
+                .collect(),
+        ] {
+            assert!(check_sn_curve(&curve, None).is_err(), "{curve:?}");
+        }
+        let away: MaterialChange = serde_json::from_value(
+            json!({"properties": {"sn_curve": null, "endurance_limit": null}}),
+        )
+        .unwrap();
+        away.apply_to(&mut m);
+        assert!(m.properties.is_empty());
     }
 }

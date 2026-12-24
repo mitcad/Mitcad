@@ -21,7 +21,7 @@ UI_TIMEOUT=180
 export MITCAD_TEST_WORK=$UI_OUT/files
 mkdir -p "$MITCAD_TEST_WORK"
 "$cli" run "$here/ui-scripts/drafting-selection.json" --save "$MITCAD_TEST_WORK/drafting.mitcad" || exit 1
-MITCAD_TEST_INPUT=$here/ui-scripts/drafting-selection.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$here/ui-scripts/drafting-selection.mitcad-ui \
   ui_run_app drafting-selection --ui=qt --no-recovery --no-mcp --open "$MITCAD_TEST_WORK/drafting.mitcad"
 ui_expect_log '^Drafting selection: 2 selected by window, window found 2$' 'the window selected the lines inside it'
 ui_expect_log '^Drafting selection: 1 selected by window, crossing found 1$' 'the crossing selected the line it touches'

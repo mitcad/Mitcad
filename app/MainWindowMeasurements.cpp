@@ -50,6 +50,10 @@ QJsonValue MainWindow::measurementPick(const SelectionItem& item) {
   case SelectKind::Face:
   case SelectKind::Edge:
   case SelectKind::Vertex: {
+    // An open edge has no name an annotation could keep (mitcad#6374).
+    if (isOpeningEdge(item)) {
+      return QJsonValue();
+    }
     const QJsonValue reference = item.reference();
     if (!reference.isObject()) {
       return QJsonValue();
@@ -115,7 +119,9 @@ bool MainWindow::measurementPicks(const QHash<QString, Selection>& inputs, QJson
     // Also Keep's tooltip while it is greyed out (mitcad#869): one short
     // line. Only a dimension: Add Annotation… puts a note on sketch
     // geometry (mitcad#5780).
-    why = tr("Sketch geometry cannot be kept as a dimension: pick the body's corners or edges");
+    why = isOpeningEdge(*a) || (b != nullptr && isOpeningEdge(*b))
+              ? tr("An open edge cannot be kept as a dimension: pick the body's corners or other edges")
+              : tr("Sketch geometry cannot be kept as a dimension: pick the body's corners or edges");
     return false;
   }
   command.insert(QStringLiteral("a"), pickA);

@@ -23,7 +23,7 @@ UI_TIMEOUT=240
 export MITCAD_TEST_WORK=$UI_OUT/files
 mkdir -p "$MITCAD_TEST_WORK"
 "$cli" run "$here/ui-scripts/parameters-new-row.json" --save "$MITCAD_TEST_WORK/parameters-fx.mitcad" || exit 1
-MITCAD_TEST_INPUT=$here/ui-scripts/parameters-fx.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$here/ui-scripts/parameters-fx.mitcad-ui \
   ui_run_app parameters-fx --ui=qt --no-recovery --no-mcp --open "$MITCAD_TEST_WORK/parameters-fx.mitcad"
 ui_expect_log '^Formula editor opened for parameter spare with: 7$' "an existing row's fx opens Edit Formula"
 ui_expect_log '^Formula editor opened for new parameter b1 with: 8$' "the empty row's fx opens Edit Formula"

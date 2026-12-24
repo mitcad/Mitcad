@@ -23,11 +23,12 @@
 #      = Rack", mitcad#3329: the Type row laid out one line high once the
 #      panel's message box appeared, Module lay over Rack's icon).
 #   3. On a shaft (mitcad#578), in a design mitcad-cli makes (an 8 mm
-#      cylinder 30 high, Cylinder1, F1.b0): Gear (Spur, 20 teeth) with
+#      cylinder 30 high, Cylinder1, F1.b0, and 4's second one): Gear (Spur, 20 teeth) with
 #      Place On the cylinder's top edge: the note shows the bore the shaft
 #      gives with the printed fit (8.2 mm); an offset of 5 mm; OK makes the
-#      gear on the shaft (F2.b0: Gear1's volume less the 8.2 mm bore
-#      through its 10 mm) and creates shaft_bore_clearance.
+#      gear on the shaft (F3.b0: Gear1's volume less the 8.2 mm bore
+#      through its 10 mm) and creates shaft_bore_clearance. Undo takes it
+#      back; the design goes on to 4.
 #   4. Gear Pair (mitcad#656), in a design with two 8 mm shafts 60 mm
 #      apart (Cylinder1 F1.b0 at the origin, Cylinder2 F2.b0 at (60, 0)):
 #      the shafts' top edges picked as the two axes, ratio 2: the rows list
@@ -51,9 +52,11 @@
 #      outside 44, root 35); OK makes Gear1 (Cycloid). Then Cycloid Rack
 #      meshing it, 10 teeth, 12 high: the note shows its pitch line and the
 #      centre distance (20 mm); OK makes the rack.
-#   7. A worm (mitcad#2607), in an empty design: Worm picked in the Type
-#      list, placed on XY, Make the Pair on: the note shows the pair's
-#      ratio (20 teeth on one start); OK makes the worm and its wheel.
+#   7. A worm and its throated wheel (mitcad#2607), in an empty design: Worm
+#      picked in the Type list, placed on XY, Make the Pair on: the note
+#      shows the pair's ratio (20 teeth on one start) and the plain wheel is
+#      previewed; then Throated on: the wheel that wraps round the worm is
+#      previewed, and OK makes both.
 #   8. A crown gear (mitcad#2607), in an empty design: Crown picked in the
 #      Type list, 40 teeth, its teeth 4 mm long, placed on XY, Make the Pair
 #      on: the note shows the ratio to its pinion of 20 teeth (2); OK makes
@@ -69,18 +72,21 @@
 #      Disc picked in the Type list (11 lobes of module 2), placed on XY,
 #      Make the Pair on: the note shows its pin circle (24), the pin ring
 #      0.7 mm off its centre and the drive's ratio (11); OK makes the disc
-#      and its pin ring. Then a disc without its pair 100 mm along X, and a
-#      Lantern gear of 12 pins meshing with it (the mesh places it): the
-#      note shows the centre distance (0.7 mm) and the ratio; OK makes it.
+#      and its pin ring. Then, in another empty design, a disc without its
+#      pair, and a Lantern gear of 12 pins meshing with it (the mesh places
+#      it): the note shows the centre distance (0.7 mm) and the ratio; OK
+#      makes it.
 #  11. A spiral bevel pair (mitcad#2607), in an empty design: Spiral Bevel
 #      picked in the Type list (20 teeth and a mate of 20, module 2, 10
 #      wide, the spiral 35 degrees), Left-Handed on, placed on XY: the note
 #      shows its pitch angle (45 degrees) and the pair's ratio (1); OK makes
 #      the gear and its mate of the other hand.
-#  12. A worm and its throated wheel (mitcad#2607), in an empty design:
-#      Worm picked in the Type list, Make the Pair on, Throated on, placed
-#      on XY: the note shows the pair's ratio (20 teeth on one start); OK
-#      makes the worm and the wheel that wraps round it.
+#
+# The parts (mitcad#6062): this script runs 1 to 5 and 9 in three starts;
+# UI_GEAR_PART=kinds, which tools/ui-gear-kinds-test.sh sets (run twice a
+# day), runs 6 to 8, 10 and 11, the kinds whose teeth take the longest to
+# make, in one start with a new design (Ctrl+N) each. The kinds' shapes are
+# measured by the cli.gears_* tests.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-gear-test.sh [screenshot.png]
@@ -90,15 +96,45 @@ source "$(dirname "$0")/ui-test-lib.sh"
 SHOT=${1:-}
 CLI=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 WORK=$(mktemp -d /tmp/mitcad-ui-gear.XXXXXX)
+UI_GEAR_PART=${UI_GEAR_PART:-main}
 trap 'ui_cleanup; rm -rf "$WORK"' EXIT
 
-cat > "$WORK/shaft.json" << 'EOF'
-[
-  {"cmd": "add_feature", "def": {"type": "cylinder", "plane": "xy", "center": [0, 0],
-    "diameter": 8, "height": 30, "operation": "new_body"}}
-]
-EOF
-"$CLI" run "$WORK/shaft.json" --save "$WORK/shaft.mitcad" > "$WORK/cli.log" 2>&1 || { cat "$WORK/cli.log"; ui_fail "mitcad-cli"; }
+# No pixel is read here: the view draws without anti-aliasing and turns
+# without animation.
+export MITCAD_VIEWPORT_AA=off
+mkdir -p "$UI_CONFIG/Mitcad"
+printf '\n[view]\nanimate=false\n' >> "$UI_CONFIG/Mitcad/Mitcad.conf"
+# A gear's OK can take over 0.4 s and show the progress dialog: the next
+# key waits until the main window is the active one again (ui_key_ready,
+# which reads this diagnosis; a key that starts nothing says why).
+export MITCAD_LOG_SHORTCUTS=1
+# After the throated worm's OK the app was busy for minutes ("Timing datum
+# places: 57400.89 ms"): each pick near the worm asked again whether its
+# flanks, large splines, are planes (geometry's analytic_kind keeps that
+# now). The kinds log the app's own times, and those over 1 s are printed at
+# the end (a passed test's log is not kept).
+if [ "$UI_GEAR_PART" = kinds ]; then export MITCAD_LOG_TIMING=1; fi
+
+# new_design: an empty design in the running application.
+new_design() {
+  ui_key_ready
+  ui_mark
+  ui_step "new design (Ctrl+N)"            ui_key ctrl+n
+  ui_expect_new "Document window created: " "the new design in a window of its own"
+  ui_expect_new "New document" "a new design"
+}
+
+# place_by_click: Place On the XY plane where the click lands. The two
+# distances stay as the click gives them: ui_place_on_xy types both, which
+# section 1 checks, and each typed one previews the teeth again.
+place_by_click() {
+  ui_show_origin
+  ui_mark
+  ui_step "Place On: the XY plane"         ui_click_logged "Datum xy"
+  ui_expect_new "Place Gear: face plane xy, " "placed on the XY plane" 30
+  ui_expect_new "Preview Gear: ok" "previewed where the click placed it" 30
+}
+
 cat > "$WORK/shafts.json" << 'JSON'
 [
   {"cmd": "add_feature", "def": {"type": "cylinder", "plane": "xy", "center": [0, 0],
@@ -123,6 +159,7 @@ JSON
 ui_start_display
 ui_start_app
 
+if [ "$UI_GEAR_PART" = main ]; then
 echo "--- 1. A spur gear on XY"
 ui_mark
 ui_step "Gear"                             ui_command "Gear"
@@ -137,6 +174,7 @@ ui_expect_new "Created user parameter gear_backlash = 0.2 mm" "gear_backlash cre
 ui_expect_volume 'New body [^ ]* (F1\.b0): volume \([0-9.]*\) mm3' 12283.094 "Gear1" 1e-5
 
 echo "--- 2. A rack meshing it"
+ui_key_ready
 ui_mark
 ui_step "Gear"                             ui_command "Gear"
 ui_expect_new "Command Gear started" "the panel opened, waiting for a pick" 30
@@ -163,9 +201,9 @@ grep -q "Recompute failed" "$UI_LOG" && ui_fail "a recompute failed"
 
 echo "--- 3. A spur gear on a shaft (mitcad#578)"
 ui_stop_app
-ui_start_app --open "$WORK/shaft.mitcad"
+ui_start_app --open "$WORK/shafts.mitcad"
 ui_step "fit (F6)"                         ui_key F6
-ui_expect_log "Bodies shown: F1.b0" "the shaft shown"
+ui_expect_log "Bodies shown: F1.b0, F2.b0" "the shafts shown"
 ui_mark
 ui_step "Gear"                             ui_command "Gear"
 ui_expect_new "Command Gear started" "the panel opened, waiting for a pick" 30
@@ -188,14 +226,14 @@ ui_mark
 ui_step "OK (Enter)"                       ui_key Return
 ui_expect_new "Added gear (Spur), 20 teeth, module 2" "the gear on the shaft added" 30
 ui_expect_new "Created user parameter shaft_bore_clearance = 0.2 mm" "shaft_bore_clearance created with the gear" 30
-ui_expect_volume 'New body [^ ]* (F2\.b0): volume \([0-9.]*\) mm3' 11754.992 "the gear with the shaft's bore" 1e-5
+ui_expect_volume 'New body [^ ]* (F3\.b0): volume \([0-9.]*\) mm3' 11754.992 "the gear with the shaft's bore" 1e-5
 grep -q "Recompute failed" "$UI_LOG" && ui_fail "a recompute failed"
 
 echo "--- 4. Gear Pair between two shafts (mitcad#656)"
-ui_stop_app
-ui_start_app --open "$WORK/shafts.mitcad"
-ui_step "fit (F6)"                         ui_key F6
-ui_expect_log "Bodies shown: F1.b0, F2.b0" "the shafts shown"
+ui_key_ready
+ui_mark
+ui_step "undo (Ctrl+Z)"                    ui_key ctrl+z
+ui_expect_new "Undo: Add Gear1" "the gear on the shaft taken back" 30
 ui_mark
 ui_step "Gear Pair"                        ui_command "Gear Pair"
 ui_expect_new "Command Gear Pair started" "the panel opened" 30
@@ -272,20 +310,22 @@ ui_step "OK (Enter)"                       ui_key Return
 ui_expect_new "Added gear pair, module " "both gears added" 30
 grep -q "Recompute failed" "$UI_LOG" && ui_fail "a recompute failed"
 
+fi # UI_GEAR_PART main
+
+if [ "$UI_GEAR_PART" = kinds ]; then
 echo "--- 6. Cycloidal teeth (mitcad#2607): a gear and a rack meshing it"
-ui_stop_app
-ui_start_app
 ui_mark
 ui_step "Gear"                             ui_command "Gear"
 ui_expect_new "Command Gear started" "the panel opened, waiting for a pick" 30
 ui_mark
 ui_step "Cycloid"                          ui_click_logged "Panel Gear input kind=cycloid"
 ui_expect_new "Gear: Type = Cycloid" "Cycloid taken"
-ui_place_on_xy Gear
+place_by_click
 ui_expect_new "Panel Gear note: Pitch diameter 40 mm, outside 44 mm, root 35 mm" "the cycloid gear's diameters shown"
 ui_mark
 ui_step "OK (Enter)"                       ui_key Return
 ui_expect_new "Added gear (Cycloid), 20 teeth, module 2" "the cycloid gear added" 30
+ui_key_ready
 ui_mark
 ui_step "Gear"                             ui_command "Gear"
 ui_expect_new "Command Gear started" "the panel opened, waiting for a pick" 30
@@ -309,26 +349,31 @@ ui_step "OK (Enter)"                       ui_key Return
 ui_expect_new "Added gear (Cycloid Rack), 10 teeth, module 2" "the cycloid rack added" 30
 grep -q "Recompute failed" "$UI_LOG" && ui_fail "a recompute failed"
 
-echo "--- 7. A worm and its wheel (mitcad#2607)"
-ui_stop_app
-ui_start_app
+echo "--- 7. A worm and its wheel, plain and throated (mitcad#2607)"
+new_design
 ui_mark
 ui_step "Gear"                             ui_command "Gear"
 ui_expect_new "Command Gear started" "the panel opened, waiting for a pick" 30
 ui_mark
 ui_step "Worm"                             ui_click_logged "Panel Gear input kind=worm"
 ui_expect_new "Gear: Type = Worm" "Worm taken"
-ui_place_on_xy Gear
+place_by_click
 ui_expect_new "ratio 20" "the worm and its wheel of 20 teeth shown with their ratio" 30
 grep "^Panel Gear note: " "$UI_LOG" | tail -1 | sed 's/^/     /'
 ui_mark
+ui_step "Throated on"                      ui_click_logged "Panel Gear input throated"
+ui_expect_new "Gear: Throated = on" "the wheel the pair makes throated"
+ui_expect_new "Preview Gear: ok" "the throated wheel previewed" 30
+grep "^Panel Gear note: " "$UI_LOG" | tail -1 | grep -q "ratio 20$" ||
+  ui_fail "the ratio of the worm and its throated wheel not shown"
+grep "^Panel Gear note: " "$UI_LOG" | tail -1 | sed 's/^/     /'
+ui_mark
 ui_step "OK (Enter)"                       ui_key Return
-ui_expect_new "Added gear (Worm), 1 starts, module 2" "the worm and its wheel added" 30
+ui_expect_new "Added gear (Worm), 1 starts, module 2" "the worm and its throated wheel added" 30
 grep -q "Recompute failed" "$UI_LOG" && ui_fail "a recompute failed"
 
 echo "--- 8. A crown gear and its pinion (mitcad#2607)"
-ui_stop_app
-ui_start_app
+new_design
 ui_mark
 ui_step "Gear"                             ui_command "Gear"
 ui_expect_new "Command Gear started" "the panel opened, waiting for a pick" 30
@@ -337,7 +382,7 @@ ui_step "Crown"                            ui_click_logged "Panel Gear input kin
 ui_expect_new "Gear: Type = Crown" "Crown taken"
 ui_step "teeth 40"                         ui_type_in "Panel Gear input teeth" "40"
 ui_step "face width 4"                     ui_type_in "Panel Gear input face_width" "4"
-ui_place_on_xy Gear
+place_by_click
 ui_expect_new "ratio 2" "the crown gear and its pinion of 20 teeth shown with their ratio" 30
 grep "^Panel Gear note: " "$UI_LOG" | tail -1 | sed 's/^/     /'
 ui_mark
@@ -345,9 +390,11 @@ ui_step "OK (Enter)"                       ui_key Return
 ui_expect_new "Added gear (Crown), 40 teeth, module 2" "the crown gear and its pinion added" 30
 grep -q "Recompute failed" "$UI_LOG" && ui_fail "a recompute failed"
 
+fi # UI_GEAR_PART kinds
+
+if [ "$UI_GEAR_PART" = main ]; then
 echo "--- 9. A lantern gear and its driver (mitcad#2607)"
-ui_stop_app
-ui_start_app
+new_design
 ui_mark
 ui_step "Gear"                             ui_command "Gear"
 ui_expect_new "Command Gear started" "the panel opened, waiting for a pick" 30
@@ -360,6 +407,7 @@ ui_expect_new "Panel Gear note: Pitch diameter 20 mm, outside 27.1416 mm, inside
 ui_mark
 ui_step "OK (Enter)"                       ui_key Return
 ui_expect_new "Added gear (Lantern), 10 pins, module 2" "the lantern gear added" 30
+ui_key_ready
 ui_mark
 ui_step "Gear"                             ui_command "Gear"
 ui_expect_new "Command Gear started" "the panel opened, waiting for a pick" 30
@@ -387,16 +435,18 @@ ui_step "OK (Enter)"                       ui_key Return
 ui_expect_new "Added gear (Lantern Driver), 30 teeth, module 2" "the driver added" 30
 grep -q "Recompute failed" "$UI_LOG" && ui_fail "a recompute failed"
 
+fi # UI_GEAR_PART main
+
+if [ "$UI_GEAR_PART" = kinds ]; then
 echo "--- 10. A hypocycloid disc and its pin rings (mitcad#2607)"
-ui_stop_app
-ui_start_app
+new_design
 ui_mark
 ui_step "Gear"                             ui_command "Gear"
 ui_expect_new "Command Gear started" "the panel opened, waiting for a pick" 30
 ui_mark
 ui_step "Hypocycloid Disc"                 ui_click_logged "Panel Gear input kind=hypocycloid_disc"
 ui_expect_new "Gear: Type = Hypocycloid Disc" "Hypocycloid Disc taken"
-ui_place_on_xy Gear
+place_by_click
 ui_expect_new "center distance 0.7 mm, ratio 11" \
   "the disc's pin ring 0.7 mm off its centre and the drive's ratio shown" 30
 grep "^Panel Gear note: " "$UI_LOG" | tail -1 | grep -q "^Panel Gear note: Pin circle 24 mm, outside " ||
@@ -406,6 +456,7 @@ ui_mark
 ui_step "OK (Enter)"                       ui_key Return
 ui_expect_new "Added gear (Hypocycloid Disc), 11 lobes, module 2" "the disc and its pin ring added" 30
 grep -q "Recompute failed" "$UI_LOG" && ui_fail "a recompute failed"
+new_design
 ui_mark
 ui_step "Gear"                             ui_command "Gear"
 ui_expect_new "Command Gear started" "the panel opened, waiting for a pick" 30
@@ -415,13 +466,11 @@ ui_expect_new "Gear: Type = Hypocycloid Disc" "Hypocycloid Disc taken"
 ui_mark
 ui_step "Make the Pair off"                ui_click_logged "Panel Gear input pair"
 ui_expect_new "Gear: Make the Pair = off" "the disc alone"
-ui_place_on_xy Gear
-ui_mark
-ui_step "Distance 1: 100"                  ui_type_in "Panel Gear input at_offset1" "100"
-ui_expect_new "Gear Distance 1: 100 = 100 mm" "Distance 1 typed" 30
+place_by_click
 ui_mark
 ui_step "OK (Enter)"                       ui_key Return
 ui_expect_new "Added gear (Hypocycloid Disc), 11 lobes, module 2" "the disc alone added" 30
+ui_key_ready
 ui_mark
 ui_step "Gear"                             ui_command "Gear"
 ui_expect_new "Command Gear started" "the panel opened, waiting for a pick" 30
@@ -432,11 +481,11 @@ ui_step "pins 12"                          ui_type_in "Panel Gear input pins" "1
 ui_mark
 ui_step "Mesh With"                        ui_click_logged "Panel Gear input mesh_with"
 ui_expect_new "Pick places:" "the picks are logged"
-ui_expect_new "Pick face F2.b0/F2:" "a face of the second disc can be picked"
-face=$(sed -n 's/^Pick face F2\.b0\/\(F2:[a-z_]*([0-9]*)\) at [0-9]*,[0-9]*$/\1/p' "$UI_LOG" | tail -1)
+ui_expect_new "Pick face F1.b0/F1:" "a face of the disc can be picked"
+face=$(sed -n 's/^Pick face F1\.b0\/\(F1:[a-z_]*([0-9]*)\) at [0-9]*,[0-9]*$/\1/p' "$UI_LOG" | tail -1)
 [ -n "$face" ] || ui_fail "no lobe of the disc to pick"
 ui_mark
-ui_step "click $face"                      ui_click_pick "face F2.b0/$face at"
+ui_step "click $face"                      ui_click_pick "face F1.b0/$face at"
 ui_expect_new "center distance 0.7 mm, ratio 11" "the lantern gear's centre 0.7 mm off the disc's, the ratio shown" 30
 grep "^Panel Gear note: " "$UI_LOG" | tail -1 | sed 's/^/     /'
 ui_mark
@@ -445,8 +494,7 @@ ui_expect_new "Added gear (Lantern), 12 pins, module 2" "the lantern gear around
 grep -q "Recompute failed" "$UI_LOG" && ui_fail "a recompute failed"
 
 echo "--- 11. A spiral bevel pair (mitcad#2607)"
-ui_stop_app
-ui_start_app
+new_design
 ui_mark
 ui_step "Gear"                             ui_command "Gear"
 ui_expect_new "Command Gear started" "the panel opened, waiting for a pick" 30
@@ -456,7 +504,7 @@ ui_expect_new "Gear: Type = Spiral Bevel" "Spiral Bevel taken"
 ui_mark
 ui_step "Left-Handed on"                   ui_click_logged "Panel Gear input left_handed"
 ui_expect_new "Gear: Left-Handed = on" "a left-hand spiral"
-ui_place_on_xy Gear
+place_by_click
 ui_expect_new "pitch angle 45°, ratio 1" "the pair's pitch angle and ratio shown" 30
 grep "^Panel Gear note: " "$UI_LOG" | tail -1 | sed 's/^/     /'
 ui_mark
@@ -464,24 +512,10 @@ ui_step "OK (Enter)"                       ui_key Return
 ui_expect_new "Added gear (Spiral Bevel), 20 teeth, module 2" "the spiral bevel gear and its mate added" 30
 grep -q "Recompute failed" "$UI_LOG" && ui_fail "a recompute failed"
 
-echo "--- 12. A worm and its throated wheel (mitcad#2607)"
-ui_stop_app
-ui_start_app
-ui_mark
-ui_step "Gear"                             ui_command "Gear"
-ui_expect_new "Command Gear started" "the panel opened, waiting for a pick" 30
-ui_mark
-ui_step "Worm"                             ui_click_logged "Panel Gear input kind=worm"
-ui_expect_new "Gear: Type = Worm" "Worm taken"
-ui_mark
-ui_step "Throated on"                      ui_click_logged "Panel Gear input throated"
-ui_expect_new "Gear: Throated = on" "the wheel the pair makes throated"
-ui_place_on_xy Gear
-ui_expect_new "ratio 20" "the worm and its throated wheel of 20 teeth shown with their ratio" 30
-grep "^Panel Gear note: " "$UI_LOG" | tail -1 | sed 's/^/     /'
-ui_mark
-ui_step "OK (Enter)"                       ui_key Return
-ui_expect_new "Added gear (Worm), 1 starts, module 2" "the worm and its throated wheel added" 30
-grep -q "Recompute failed" "$UI_LOG" && ui_fail "a recompute failed"
+echo "the app's own steps over 1 s, each after the gear or the design made before it:"
+grep -aE '^(Added gear |Document window created: |Timing [^:]*: [0-9]{4,}\.[0-9]+ ms)' "$UI_LOG" |
+  cut -c1-200 | sed 's/^/     /'
+
+fi # UI_GEAR_PART kinds
 
 ui_finish "UI gear test"

@@ -13,7 +13,8 @@
 //! Whitworth profile, mitcad#3676), the taper pipe
 //! threads tapered 1:16 on the diameter (mitcad#733): NPT's 60-degree
 //! profile (ASME B1.20.1, its size at the pipe's outside diameter) and
-//! the 55-degree one of ISO 7-1 (`R 1/2` external, `Rc 1/2` internal), the
+//! the 55-degree one of ISO 7-1 (`R 1/2` external, `Rc 1/2` internal),
+//! ISO 7-1's parallel internal pipe threads (`Rp 1/2`, mitcad#6297), the
 //! tyre valve threads of ISO 4570 (`5V1`, `8V1`; the 60-degree profile)
 //! and the metric trapezoidal threads of ISO 2904 (`Tr8x1.5`, a
 //! multi-start one by its lead and pitch `Tr10x4(P2)`; the 30-degree
@@ -58,6 +59,11 @@ pub enum ThreadStandard {
     /// (mitcad#733); modelled only tapered, with flat crests and roots
     /// (mitcad#3606).
     IsoTaper,
+    /// ISO 7-1's parallel internal pipe threads (mitcad#6297): `Rp 1/2`,
+    /// the 55-degree profile at `Rc`'s gauge diameters without the taper.
+    /// Internal only: the outside thread that goes into it is the taper
+    /// `R` of [`Self::IsoTaper`].
+    IsoParallel,
     /// A thread of a major diameter and pitch of one's own (mitcad#893):
     /// not in the table, the 60-degree profile of ISO 68-1 at that size
     /// (3D-printed parts often want a longer pitch than any standard has).
@@ -370,7 +376,7 @@ impl ThreadData {
                 let h = 3f64.sqrt() / 2.0 * pitch;
                 (1.25 * h, 0.75 * h, 0.625 * h)
             }
-            ThreadStandard::Whitworth | ThreadStandard::IsoTaper => {
+            ThreadStandard::Whitworth | ThreadStandard::IsoTaper | ThreadStandard::IsoParallel => {
                 let h = WHITWORTH_DEPTH * pitch;
                 (2.0 * h, h, h)
             }
@@ -748,6 +754,23 @@ pub fn lookup(standard: ThreadStandard, designation: &str) -> Result<ThreadData,
             });
             Ok(data)
         }
+        ThreadStandard::IsoParallel => {
+            // `Rp 1/2`: ISO 7-1's sizes, those of its taper threads.
+            let text = designation.trim();
+            let size = text.strip_prefix("Rp").ok_or_else(unknown)?;
+            let entry = table()
+                .iso_taper
+                .sizes
+                .iter()
+                .find(|s| s.size == size.trim())
+                .ok_or_else(unknown)?;
+            Ok(ThreadData::new(
+                standard,
+                format!("Rp {}", entry.size),
+                entry.d,
+                INCH / entry.tpi,
+            ))
+        }
         ThreadStandard::Trapezoidal => {
             let (d, lead, pitch) = trapezoidal_parts(designation).ok_or_else(unknown)?;
             let entry = table()
@@ -831,6 +854,49 @@ pub fn check_class(
     }
 }
 
+/// The side an ISO 7-1 thread's designation names: true for a hole's (`Rc`
+/// and the parallel `Rp`), false for a shaft's (`R`; mitcad#733,
+/// mitcad#6297). None for the other standards, whose sizes go on either
+/// side.
+pub fn named_side(standard: ThreadStandard, designation: &str) -> Option<bool> {
+    if !matches!(
+        standard,
+        ThreadStandard::IsoTaper | ThreadStandard::IsoParallel
+    ) {
+        return None;
+    }
+    match designation.split_whitespace().next()? {
+        "R" => Some(false),
+        "Rc" | "Rp" => Some(true),
+        _ => None,
+    }
+}
+
+/// Checks the side a thread's designation names ([`named_side`]): the other
+/// side's is refused with the thread to use.
+pub fn check_side(data: &ThreadData, internal: bool) -> Result<(), String> {
+    let size = data
+        .designation
+        .split_once(' ')
+        .map_or("", |(_, size)| size);
+    match (named_side(data.standard, &data.designation), internal) {
+        (Some(false), true) => Err(format!(
+            "{} is an external thread; use Rc {size} for a hole",
+            data.designation
+        )),
+        (Some(true), false) => Err(format!(
+            "{} is an internal thread; use R {size} for a shaft",
+            data.designation
+        )),
+        _ => Ok(()),
+    }
+}
+
+/// The class label of the sizes whose standard has no tolerance classes
+/// (NPT, ISO 7-1, the tyre valve threads): the panels' only choice, not a
+/// class that a drawing writes (mitcad#6297).
+pub const NO_CLASS: &str = "Standard";
+
 fn standard_name(standard: ThreadStandard) -> &'static str {
     match standard {
         ThreadStandard::IsoMetric => "ISO metric",
@@ -841,6 +907,7 @@ fn standard_name(standard: ThreadStandard) -> &'static str {
         ThreadStandard::FormingScrew => "forming screw",
         ThreadStandard::Trapezoidal => "trapezoidal",
         ThreadStandard::IsoTaper => "ISO 7-1 taper pipe",
+        ThreadStandard::IsoParallel => "ISO 7-1 parallel pipe",
         ThreadStandard::Custom => "custom",
     }
 }
@@ -850,7 +917,7 @@ impl ThreadStandard {
     /// first, the default (metric defaults, `docs/architecture.md`; inch
     /// sizes only by choice). [`Self::Custom`] has no table and is not
     /// among them.
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 9] = [
         Self::IsoMetric,
         Self::Unified,
         Self::Whitworth,
@@ -859,6 +926,7 @@ impl ThreadStandard {
         Self::FormingScrew,
         Self::Trapezoidal,
         Self::IsoTaper,
+        Self::IsoParallel,
     ];
 
     /// The name of the thread type (as .f3d designs store it for ISO metric
@@ -873,6 +941,7 @@ impl ThreadStandard {
             Self::FormingScrew => "Metric Forming Screw Threads",
             Self::Trapezoidal => "ISO Metric Trapezoidal Threads",
             Self::IsoTaper => "ISO Taper Pipe Threads (R, Rc)",
+            Self::IsoParallel => "ISO Parallel Pipe Threads (Rp)",
             Self::Custom => "Custom",
         }
     }
@@ -881,11 +950,12 @@ impl ThreadStandard {
     /// profile's included angle, 30 degrees for the 60-degree profile
     /// (ISO metric, Unified, NPT, tyre valve, forming screw and custom
     /// threads), 15 for the trapezoidal one (ISO 2901), 27.5 for the
-    /// 55-degree Whitworth one (Whitworth, ISO 7-1).
+    /// 55-degree Whitworth one (Whitworth, ISO 7-1's taper and parallel
+    /// ones).
     pub fn flank_angle(self) -> f64 {
         match self {
             Self::Trapezoidal => 15f64.to_radians(),
-            Self::Whitworth | Self::IsoTaper => 27.5f64.to_radians(),
+            Self::Whitworth | Self::IsoTaper | Self::IsoParallel => 27.5f64.to_radians(),
             Self::IsoMetric
             | Self::Unified
             | Self::Npt
@@ -912,7 +982,7 @@ impl ThreadStandard {
             (Self::Unified, true) => "2B",
             (Self::Unified, false) => "2A",
             (Self::Whitworth, _) => "Medium",
-            (Self::Npt | Self::TyreValve | Self::IsoTaper, _) => "Standard",
+            (Self::Npt | Self::TyreValve | Self::IsoTaper | Self::IsoParallel, _) => NO_CLASS,
             (Self::Trapezoidal, true) => "7H",
             (Self::Trapezoidal, false) => "7e",
             // (No classes.)
@@ -947,6 +1017,12 @@ impl ThreadStandard {
     /// Whether its threads are taper pipe threads (mitcad#733).
     pub fn is_tapered(self) -> bool {
         matches!(self, Self::Npt | Self::IsoTaper)
+    }
+
+    /// Whether it has internal threads only (mitcad#6297: `Rp`), so that
+    /// the panels do not offer it for a shaft.
+    pub fn is_internal_only(self) -> bool {
+        matches!(self, Self::IsoParallel)
     }
 }
 
@@ -1033,6 +1109,16 @@ pub fn sizes(standard: ThreadStandard) -> Vec<SizeEntry> {
                 designations: vec![format!("R {}", s.size), format!("Rc {}", s.size)],
             })
             .collect(),
+        ThreadStandard::IsoParallel => table()
+            .iso_taper
+            .sizes
+            .iter()
+            .map(|s| SizeEntry {
+                size: s.size.clone(),
+                major: s.d,
+                designations: vec![format!("Rp {}", s.size)],
+            })
+            .collect(),
         ThreadStandard::TyreValve => {
             let mut sizes: Vec<SizeEntry> = table()
                 .tyre_valve
@@ -1083,7 +1169,9 @@ pub fn classes(standard: ThreadStandard) -> (&'static [String], &'static [String
         ThreadStandard::Unified => (&t.unified.classes_external, &t.unified.classes_internal),
         ThreadStandard::Whitworth => (&t.whitworth.classes_external, &t.whitworth.classes_internal),
         ThreadStandard::Npt => (&t.npt.classes_external, &t.npt.classes_internal),
-        ThreadStandard::IsoTaper => (&t.iso_taper.classes_external, &t.iso_taper.classes_internal),
+        ThreadStandard::IsoTaper | ThreadStandard::IsoParallel => {
+            (&t.iso_taper.classes_external, &t.iso_taper.classes_internal)
+        }
         ThreadStandard::TyreValve => (
             &t.tyre_valve.classes_external,
             &t.tyre_valve.classes_internal,
@@ -1105,7 +1193,7 @@ pub fn classes(standard: ThreadStandard) -> (&'static [String], &'static [String
 /// copy of a tapped hole, mitcad#5645): of `data`'s standard, the largest
 /// size whose major diameter is at most `major` (the copy's, the thread's
 /// times the copy's factor), in the same series: UNC stays UNC, BSW BSW,
-/// a pipe thread a pipe thread, `Rc` `Rc`; a metric, trapezoidal or
+/// a pipe thread a pipe thread, `Rc` `Rc`, `Rp` `Rp`; a metric, trapezoidal or
 /// forming screw thread at its size's first (coarse) pitch takes the new
 /// size's first pitch, one at a fine pitch the new size's fine pitch
 /// nearest its own. None when no size of the series is that small (and
@@ -1159,7 +1247,7 @@ pub fn size_at_most(data: &ThreadData, major: f64) -> Option<ThreadData> {
 
 /// A designation's series (for [`size_at_most`]): its last word where that
 /// is letters (`UNC`, `BSW`, `NPT`), else its first where it has more than
-/// one (`G`, `R`, `Rc`), else none (`M10x1.5`, `8V1`).
+/// one (`G`, `R`, `Rc`, `Rp`), else none (`M10x1.5`, `8V1`).
 fn series(designation: &str) -> &str {
     let words: Vec<&str> = designation.split_whitespace().collect();
     match words.as_slice() {
@@ -1908,5 +1996,85 @@ mod tests {
             ThreadStandard::IsoTaper.title(),
             "ISO Taper Pipe Threads (R, Rc)"
         );
+    }
+
+    #[test]
+    fn parallel_pipe_threads_take_the_gauge_diameters_of_iso_7_1() {
+        // ISO 7-1, Rp 1/2 (mitcad#6297): 14 threads per inch, D 20.955, D2
+        // 19.793, D1 18.631, without a taper.
+        let rp = lookup(ThreadStandard::IsoParallel, " Rp1/2 ").unwrap();
+        assert_eq!(rp.designation, "Rp 1/2");
+        assert!(close(rp.major, 20.955) && close(rp.pitch, 25.4 / 14.0));
+        assert!((rp.minor - 18.631).abs() < 1e-3, "{}", rp.minor);
+        assert!((rp.pitch_diameter - 19.793).abs() < 1e-3);
+        assert!(close(rp.flank_angle(), 27.5f64.to_radians()));
+        assert!(rp.taper.is_none() && rp.tap_drill().is_none());
+        assert!(!ThreadStandard::IsoParallel.is_tapered());
+        assert!(ThreadStandard::IsoParallel.check_modeled(false).is_ok());
+        assert_eq!(
+            ThreadStandard::IsoParallel.title(),
+            "ISO Parallel Pipe Threads (Rp)"
+        );
+        // Rp 1/16 to Rp 6, the major, pitch and minor diameters of ISO 7-1's
+        // table (rounded there to a thousandth).
+        let standard = [
+            ("Rp 1/16", 28.0, 7.723, 7.142, 6.561),
+            ("Rp 1/8", 28.0, 9.728, 9.147, 8.566),
+            ("Rp 1/4", 19.0, 13.157, 12.301, 11.445),
+            ("Rp 3/8", 19.0, 16.662, 15.806, 14.950),
+            ("Rp 1/2", 14.0, 20.955, 19.793, 18.631),
+            ("Rp 3/4", 14.0, 26.441, 25.279, 24.117),
+            ("Rp 1", 11.0, 33.249, 31.770, 30.291),
+            ("Rp 1 1/4", 11.0, 41.910, 40.431, 38.952),
+            ("Rp 1 1/2", 11.0, 47.803, 46.324, 44.845),
+            ("Rp 2", 11.0, 59.614, 58.135, 56.656),
+            ("Rp 2 1/2", 11.0, 75.184, 73.705, 72.226),
+            ("Rp 3", 11.0, 87.884, 86.405, 84.926),
+            ("Rp 4", 11.0, 113.030, 111.551, 110.072),
+            ("Rp 5", 11.0, 138.430, 136.951, 135.472),
+            ("Rp 6", 11.0, 163.830, 162.351, 160.872),
+        ];
+        let listed: Vec<String> = sizes(ThreadStandard::IsoParallel)
+            .into_iter()
+            .flat_map(|s| s.designations)
+            .collect();
+        assert_eq!(listed, standard.map(|row| row.0));
+        for (designation, tpi, major, pitch, minor) in standard {
+            let data = lookup(ThreadStandard::IsoParallel, designation).unwrap();
+            assert!(close(data.pitch, 25.4 / tpi), "{designation}");
+            assert!((data.major - major).abs() < 1e-9, "{designation}");
+            assert!((data.pitch_diameter - pitch).abs() < 2e-3, "{designation}");
+            assert!((data.minor - minor).abs() < 2e-3, "{designation}");
+        }
+        for bad in ["Rc 1/2", "R 1/2", "Rp 5/8", "Rp", ""] {
+            let error = lookup(ThreadStandard::IsoParallel, bad).unwrap_err();
+            assert!(error.contains("ISO 7-1 parallel pipe"), "{bad}: {error}");
+        }
+        // An internal thread only: outside it is R.
+        assert!(ThreadStandard::IsoParallel.is_internal_only());
+        assert!(!ThreadStandard::IsoTaper.is_internal_only());
+        assert!(check_side(&rp, true).is_ok());
+        assert_eq!(
+            check_side(&rp, false).unwrap_err(),
+            "Rp 1/2 is an internal thread; use R 1/2 for a shaft"
+        );
+        let r = lookup(ThreadStandard::IsoTaper, "R 1 1/4").unwrap();
+        assert!(check_side(&r, false).is_ok());
+        assert_eq!(
+            check_side(&r, true).unwrap_err(),
+            "R 1 1/4 is an external thread; use Rc 1 1/4 for a hole"
+        );
+        // The side each designation names (mitcad#6306).
+        assert_eq!(named_side(ThreadStandard::IsoTaper, "R 1/4"), Some(false));
+        assert_eq!(named_side(ThreadStandard::IsoTaper, "Rc 1/4"), Some(true));
+        assert_eq!(
+            named_side(ThreadStandard::IsoParallel, "Rp 1/4"),
+            Some(true)
+        );
+        assert_eq!(named_side(ThreadStandard::Whitworth, "G 1/4"), None);
+        assert_eq!(named_side(ThreadStandard::IsoMetric, "M10x1.5"), None);
+        // A smaller copy stays an Rp.
+        let smaller = size_at_most(&rp, 0.9 * rp.major).unwrap();
+        assert_eq!(smaller.designation, "Rp 3/8");
     }
 }

@@ -1,0 +1,26 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "ISO 7-1's parallel internal pipe thread (mitcad#6297): a 60 x 40 x 20 block (F1) with an Rp 1/2 tapped hole through it (F2), cosmetic, then modelled."},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [0, 0],
+    "length": 60, "width": 40, "height": 20, "operation": "new_body"}},
+  {"expect": {"body": "F1.b0", "volume": 48000}},
+
+  {"comment": "Cosmetic: the bore is the minor diameter D1 = 20.955 - 2 h = 18.631528, h = 0.640327 P, P = 25.4 / 14, over the whole height: 48000 - 20 pi D1^2 / 4."},
+  {"cmd": "add_feature", "def": {"type": "hole",
+    "placement": {"type": "face", "body": "F1.b0", "face": "F1:top", "points": [[30, 20, 20]]},
+    "diameter": 10, "extent": {"type": "through_all"},
+    "thread": {"standard": "iso_parallel", "designation": "Rp 1/2", "class": "Standard"}}},
+  {"expect": {"feature": "F2", "status": "ok", "body": "F1.b0", "volume": 42547.23461161332,
+    "has_face": "F2:hole0.wall"}},
+
+  {"comment": "Modelled: the groove takes per millimetre 2 pi rc A / P more, A = h P / 2 its section (5 P / 6 wide at D1, P / 6 at the major diameter) and rc = D1 / 2 + 7 h / 18 its centroid's radius: 35.648644, the same all along the hole."},
+  {"cmd": "edit_feature", "uid": "F2", "def": {"type": "hole",
+    "placement": {"type": "face", "body": "F1.b0", "face": "F1:top", "points": [[30, 20, 20]]},
+    "diameter": 10, "extent": {"type": "through_all"},
+    "thread": {"standard": "iso_parallel", "designation": "Rp 1/2", "class": "Standard", "modeled": true}}},
+  {"expect": {"feature": "F2", "status": "ok", "body": "F1.b0", "volume": 41834.26172688424, "tolerance": 2e-4,
+    "has_face": "F2:thread(F2:hole0.wall)"}},
+  {"expect": {"query": {"query": "threads"}, "result": [
+    {"feature": "F2", "standard": "iso_parallel", "designation": "Rp 1/2", "modeled": true, "internal": true,
+     "major_diameter": 20.955, "minor_diameter": 18.63152774285714, "pitch": 1.8142857142857143}]}}
+]

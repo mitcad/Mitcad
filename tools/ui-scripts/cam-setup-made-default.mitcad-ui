@@ -1,0 +1,113 @@
+# SPDX-License-Identifier: MIT
+# New Setup's made default Controller and Program Units (mitcad#6328,
+# app/COMMANDS.md "New Setup's made default Controller and Program Units"),
+# the input script of tools/ui-cam-setup-made-default-test.sh, on
+# tools/ui-scripts/cam-setup-made-default.json (a millimeter design without
+# setups, a router and a lathe):
+#
+#   1. The reported case: Mach3 and Inches made the defaults; Machine offers
+#      no Make Default;
+#   2. a new setup shows both, and OK saves them;
+#   3. the last setup's own controller and units come before them;
+#   4. after a lathe setup with neither, a new setup has the made units and
+#      the lathe's controller (Mach3 writes for mills); that setup edited
+#      shows what it has;
+#   5. Turn Finishing's Geometry offers no Make Default.
+wait-idle
+command view.fit
+wait-idle
+
+mark
+workspace MAKE
+click-logged '^Ribbon tab MAKE_CNC at '
+wait-log '^Ribbon tab shown: MAKE_CNC$'
+
+# 1. The built-in start, then both made default.
+mark
+command make.cam_setup
+wait-log '^Command New Setup started'
+wait-log '^CAM setup panel: machine router$'
+wait-log '^CAM setup panel: program units millimetres [(]the design in mm[)]$'
+expect-choice-text dialect '^The machine.s controller$'
+expect-choice-text units '^Millimeters$'
+qt-choice input_dialect 'Mach3'
+wait-idle
+qt-choice input_units 'Inches'
+wait-idle
+mark
+context-menu-logged '^Panel New Setup input dialect at ' 'Make Default'
+wait-log '^Make Default New Setup Controller: mach3$'
+mark
+context-menu-logged '^Panel New Setup input units at ' 'Make Default'
+wait-log '^Make Default New Setup Program Units: inches$'
+wait-idle
+context-menu-logged '^Panel New Setup input machine at ' none
+wait-idle
+expect-no-qt-popup
+mark
+key Escape
+wait-log '^Command New Setup cancelled'
+
+# 2. A new setup starts with both and saves them.
+mark
+command make.cam_setup
+wait-log '^Command New Setup started'
+wait-log '^CAM setup panel: program units inches [(]the made default[)]$'
+wait-log '^CAM setup panel: controller mach3 [(]the made default[)]$'
+expect-choice-text dialect '^Mach3$'
+expect-choice-text units '^Inches$'
+key Return
+wait-log '^CAM setup added: Setup 1$'
+wait-idle
+expect-model-text '{"query":"cam_setups"}' 'setups.0.dialect' '^mach3$'
+expect-model-text '{"query":"cam_setups"}' 'setups.0.post.units' '^inches$'
+
+# 3. The last setup's own first.
+model-command '{"cmd":"cam_setup_edit","setup":1,"changes":{"dialect":"linuxcnc","post":{"units":"millimetres"}}}'
+wait-idle
+mark
+command make.cam_setup
+wait-log '^Command New Setup started'
+wait-log '^CAM setup panel: like Setup 1 [(]machine router, units millimetres, the setup.s[)]$'
+expect-choice-text dialect '^LinuxCNC$'
+expect-choice-text units '^Millimeters$'
+expect-no-log '^CAM setup panel: controller '
+mark
+key Escape
+wait-log '^Command New Setup cancelled'
+
+# 4. A last setup with neither, on the lathe.
+model-command '{"cmd":"cam_setup_add","setup":{"machine":"lathe","stock":{"kind":"around_bodies","side":2,"top":1,"bottom":5}}}'
+wait-idle
+mark
+command make.cam_setup
+wait-log '^Command New Setup started'
+wait-log '^CAM setup panel: like Setup 2 [(]machine lathe, units inches, the made default[)]$'
+expect-choice-text dialect '^The machine.s controller$'
+expect-choice-text units '^Inches$'
+mark
+key Escape
+wait-log '^Command New Setup cancelled'
+mark
+dblclick-logged '^Browser Root/CAM/Setup 2 at '
+wait-log '^Editing CAM setup Setup 2 with New Setup'
+wait-log '^CAM setup panel: program units millimetres [(]the setup.s[)]$'
+expect-choice-text dialect '^The machine.s controller$'
+expect-choice-text units '^Millimeters$'
+mark
+key Escape
+wait-log '^Command New Setup cancelled'
+
+# 5. Turning's Geometry.
+mark
+command make.cam_turn_finish
+wait-log '^Command Turn Finishing started'
+wait-log '^CAM turning panel turn_finish: setup Setup 2, tool 1$'
+wait-idle
+context-menu-logged '^Panel Turn Finishing input geometry at ' none
+wait-idle
+expect-no-qt-popup
+mark
+key Escape
+wait-log '^Command Turn Finishing cancelled'
+expect-never 'TestDriver: FAIL|CAM setup refused'

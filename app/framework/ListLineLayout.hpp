@@ -138,6 +138,11 @@ public:
   // the minimum follows (none: only the sample counts).
   void setReadable(QLineEdit* edit, const QString& text, QFormLayout* form, const QString& widest = QString());
   QLineEdit* readableEdit() const { return m_edit; }
+  // A field without a line edit (a selection's button and its ▸ and ✕,
+  // mitcad#6089): its minimum is what it holds needs plus the spacing of
+  // the form the box is a field of, so that the form puts it under its label
+  // rather than giving it up to that spacing less than it needs.
+  void setSpacingCounted(QFormLayout* form);
   // A widget on the line edit's line after it, `spacing` apart (a field's
   // preference link, mitcad#3246): its width counts in the minimum too,
   // while it is not hidden.
@@ -166,6 +171,7 @@ private:
   QString m_widest;
   QString m_measured;
   QPointer<QFormLayout> m_form;
+  bool m_spacingCounted = false;
   QMetaObject::Connection m_textChanged;
   QPointer<QWidget> m_beside;
   int m_besideSpacing = 0;

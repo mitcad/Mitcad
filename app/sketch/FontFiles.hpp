@@ -47,6 +47,10 @@ QString fontFileFamily(const QString& path);
 // are loaded into the application (those are not installed for the model).
 const QStringList& installedFontFamilies();
 
+// The bundled single-line font for engraving, which the model reads itself
+// (core/sketch/src/fonts.rs, SINGLE_LINE_FONT): Qt does not have it.
+QString singleLineFontFamily();
+
 // Where a text's font file is now: its path when it is there, else a file
 // of the same name in the font folders, else the path as it was.
 QString findFontFile(const QString& path, const QStringList& folders);

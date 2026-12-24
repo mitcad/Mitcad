@@ -5,7 +5,7 @@
 # sketch-context-menu-focus.json, in a 1280 x 800 window on a 1080 px tall
 # screen:
 #   1. Sketch3's ordinary line c1, right-clicked alone: Delete,
-#      Construction and Fix/Unfix first, Cut, Copy, Create Block, Sketch
+#      Construction and Fix/Unfix first, Cut, Copy, Create Block, Export as Symbol, Sketch
 #      Dimension and Trim last, Offset among the commands that take it;
 #      no drawing tool, no Equal Spacing, Convert to Curve…, Set Orbit
 #      Center Here or other common entry; Add Annotation… once and the
@@ -23,13 +23,13 @@
 #   6. Sketch2: Sketch Dimension's own menu on a circle while it runs, as
 #      before; then a line's menu starts with Repeat Sketch Dimension.
 #   7. Each dimension's value right-clicked: the span distance k1 (active,
-#      driving, named, signed or not), the driven k2, the inactive k3, the
-#      radius k4 and the diameter k5, whose value lies on a line: only its
-#      own entries (Delete, Activate or Deactivate, Edit Dimension, Make
-#      Distance Signed, Make Diameter or Make Radius, Make Driven or Make
-#      Driving, Move … to User Parameters, Remove Name, Where Used…), no
-#      Repeat Sketch Dimension; Make Distance Signed, Make Driving,
-#      Activate and Make Diameter each work, and Undo takes each back.
+#      driving, named; no Make Distance Signed since mitcad#5804), the
+#      driven k2, the inactive k3, the radius k4 and the diameter k5, whose
+#      value lies on a line: only its own entries (Delete, Activate or
+#      Deactivate, Edit Dimension, Make Diameter or Make Radius, Make Driven
+#      or Make Driving, Move … to User Parameters, Remove Name, Where
+#      Used…), no Repeat Sketch Dimension; Make Driving, Activate and Make
+#      Diameter each work, and Undo takes each back.
 #   8. Sort menus on: k1's menu sorted, one column.
 # Sort menus is off again at the end, for the next run.
 #
@@ -57,7 +57,7 @@ wait-log '^Context menu for line c1 alone$'
 wait-log '^Context menu: '
 expect-log '^Context menu: Delete [|] Construction [|] Fix/Unfix [|] '
 expect-log '^Context menu: .*[|] Offset [|] '
-expect-log '^Context menu: .*[|] Cut [|] Copy [|] Create Block [|] Sketch Dimension [|] Trim$'
+expect-log '^Context menu: .*[|] Cut [|] Copy [|] Create Block [|] Export as Symbol… [|] Sketch Dimension [|] Trim$'
 expect-no-log '^Context menu: (.* [|] )?(Line|2-Point Rectangle|Center Diameter Circle|Equal Spacing|Equal Spacing Dimension|Convert to Curve…|Set Orbit Center Here|Paste|Redefine Sketch Plane|Show Unconstrained|Finish Sketch|Cancel Sketch|Undo|Invert Selection|Fit|Command Search|Recent Commands|Show Warning History)( [|] .*)?$'
 expect-popup-entries '^(?=(.* [|] )?Construction( [|] |$))(?=(.* [|] )?Trim( [|] |$))(?!(.* [|] )?(Line|2-Point Rectangle|Center Diameter Circle|Equal Spacing|Equal Spacing Dimension|Convert to Curve…?|Set Orbit Center Here|Finish Sketch|Fit)( [|] |$))'
 expect-popup-fits 36
@@ -199,14 +199,10 @@ mark
 click-logged '^Dimension k1 text at ' right
 wait-log '^Context menu for dimension k1 alone$'
 wait-log '^Repeat Sketch Dimension left out: it does not apply to k1 alone$'
-wait-log '^Context menu: Delete [|] Deactivate [|] Edit Dimension [|] Make Distance Signed [|] Make Driven [|] Move span to User Parameters [|] Remove Name span( [|] Where Used…)?$'
+wait-log '^Context menu: Delete [|] Deactivate [|] Edit Dimension [|] Make Driven [|] Move span to User Parameters [|] Remove Name span( [|] Where Used…)?$'
 expect-popup-fits 36
-popup 'Make Distance Signed'
-wait-log '^Dimension k1 signed: '
-wait-idle
-mark
-command edit.undo
-wait-log '^Undo: '
+# No Make Distance Signed or Unsigned (mitcad#5804).
+key Escape
 wait-idle
 # k2: driven.
 mark
@@ -263,7 +259,7 @@ mark
 click-logged '^Dimension k1 text at ' right
 wait-log '^Context menu for dimension k1 alone$'
 wait-log '^Menu sorted context menu: '
-expect-popup-entries '^Deactivate [|] Delete [|] Edit Dimension [|] Make Distance Signed [|] Make Driven [|] Move span to User Parameters [|] Remove Name span( [|] Where Used…?)?$'
+expect-popup-entries '^Deactivate [|] Delete [|] Edit Dimension [|] Make Driven [|] Move span to User Parameters [|] Remove Name span( [|] Where Used…?)?$'
 expect-popup-fits 36
 key Escape
 wait-idle

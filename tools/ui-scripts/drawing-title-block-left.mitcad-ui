@@ -1,0 +1,293 @@
+# SPDX-License-Identifier: MIT
+# A title block being edited, changed and not yet Done, when another drawing
+# or another sheet is chosen, or the design is closed (mitcad#6418, GitHub
+# mitcad/Mitcad#1890) through the real UI, on drawing-sheet-rows.json:
+# Drawing1 (D1) with two sheets and Drawing2 (D2, the ISO template, its
+# title block 180 mm wide) with three. The design is saved and unchanged
+# until part 3.
+#   1. Another drawing. D2's title block width typed as 200, Drawing1 chosen
+#      in the Drawings card: the warning. Keep Editing: D2 and its editor
+#      stay. Create Drawing… asks too: Esc makes nothing; Discard Changes
+#      goes on to its dialog, the editor off. Discard Changes for Drawing1
+#      opens it. An unchanged editor: Create Drawing… and Drawing2 ask
+#      nothing.
+#   2. The saved design with a changed title block: Close, New Design in the
+#      current window and Exit ask; Keep Editing (Esc) leaves everything.
+#   3. Another sheet: the changes are kept as with Done, nothing asked.
+#      Another tab, a width typed and not entered; an unchanged editor
+#      writes nothing; a block too wide is refused, its sheet and editor
+#      stay; Add Sheet; Delete Sheet of the sheet edited, which Undo brings
+#      back with its changed block.
+#   4. Exit with a changed title block: Discard Changes, then the question
+#      about the design's own changes, canceled: MitCad runs on, the editor
+#      off. Exit with an unchanged one: only that question; Don't Save
+#      quits. The steps after it are not reached: the wrapper checks that
+#      MitCad quit.
+# Run by tools/ui-drawing-title-block-left-test.sh (Linux) and
+# tools/ui-windows-drawing-title-block-left-test.ps1 (Windows), Floating and
+# Docked.
+expect-ever '^View home at ' 30
+window-resize 1280 800
+wait-idle
+
+# 1. Another drawing: kept.
+mark
+dblclick-logged '^Browser Root/Drawings/Drawing2 at '
+wait-log '^Drawing opened: D2 Drawing2, sheet 1 of 3$'
+wait-log '^Drawing Sheet tab 1 at '
+wait-log '^Drawings card Drawing1 at '
+wait-idle
+mark
+context-menu-logged '^Drawing Sheet tab 1 at ' 'Edit Title Block'
+wait-log '^Title block editor: on, sheet 1: '
+wait-idle
+expect-widget-property titleBlockWidth value 180
+focus-widget titleBlockWidth
+key Ctrl+a
+type 200
+mark
+click-logged '^Drawings card Drawing1 at '
+wait-log '^Drawings card chose D1$'
+wait-log '^Title block size: 200 x 36$'
+wait-log '^Title block changes: asked before the drawing is left$'
+focus-dialog '^Edit Title Block$|^The title block has changes'
+button '^Keep Editing$'
+wait-log '^Title block changes: kept, the drawing stays open$'
+focus-main
+wait-idle
+expect-no-log '^(Drawing opened: .*|Title block editor: cancelled|Drawing sheet [0-9]+ shown)$'
+expect-widget-property titleBlockWidth value 200
+# Create Drawing… is not started, then goes on to its dialog.
+mark
+command file.create_drawing
+wait-log '^Title block changes: asked before the drawing is left$'
+focus-dialog '^Edit Title Block$|^The title block has changes'
+key Escape
+wait-log '^Title block changes: kept, the drawing stays open$'
+focus-main
+wait-idle
+expect-no-log '^(Drawing created: .*|Title block editor: cancelled)$'
+expect-widget-property titleBlockWidth value 200
+mark
+command file.create_drawing
+wait-log '^Title block changes: asked before the drawing is left$'
+focus-dialog '^Edit Title Block$|^The title block has changes'
+button '^Discard Changes$'
+wait-log '^Title block changes: discarded$'
+wait-log '^Title block editor: cancelled$'
+focus-dialog '^Create Drawing$'
+key Escape
+focus-main
+wait-idle
+expect-no-log '^Drawing created: '
+expect-widget-property drawingWorkspace visible true
+# Drawing1 opened with the changes discarded.
+mark
+context-menu-logged '^Drawing Sheet tab 1 at ' 'Edit Title Block'
+wait-log '^Title block editor: on, sheet 1: '
+wait-idle
+expect-widget-property titleBlockWidth value 180
+focus-widget titleBlockShowFrame
+key Space
+wait-log '^Title block option: frame off$'
+wait-idle
+mark
+click-logged '^Drawings card Drawing1 at '
+wait-log '^Title block changes: asked before the drawing is left$'
+focus-dialog '^Edit Title Block$|^The title block has changes'
+button '^Discard Changes$'
+wait-log '^Title block changes: discarded$'
+wait-log '^Title block editor: cancelled$'
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 2$'
+wait-log '^Drawings card Drawing2 at '
+focus-main
+wait-idle
+expect-never '"cmd":"edit_drawing_title_block"'
+# An unchanged title block: nothing asked.
+mark
+context-menu-logged '^Drawing Sheet tab 1 at ' 'Edit Title Block'
+wait-log '^Title block editor: on, sheet 1: '
+wait-idle
+mark
+command file.create_drawing
+focus-dialog '^Create Drawing$'
+key Escape
+focus-main
+wait-idle
+click-logged '^Drawings card Drawing2 at '
+wait-log '^Drawing opened: D2 Drawing2, sheet 1 of 3$'
+wait-idle
+expect-no-log '^Title block changes: '
+
+# 2. The saved design closed, replaced, MitCad quit: kept.
+mark
+context-menu-logged '^Drawing Sheet tab 1 at ' 'Edit Title Block'
+wait-log '^Title block editor: on, sheet 1: '
+wait-idle
+focus-widget titleBlockShowFrame
+key Space
+wait-log '^Title block option: frame off$'
+wait-idle
+mark
+command file.close
+wait-log '^Title block changes: asked before the design is saved, closed or replaced$'
+focus-dialog '^Edit Title Block$|^The title block has changes'
+button '^Keep Editing$'
+wait-log '^Title block changes: kept, the drawing stays open$'
+focus-main
+wait-idle
+expect-no-log '^(Save question: .*|Last design closed.*|Drawing closed)$'
+set-setting documents/openInCurrentWindow true
+mark
+command file.new_design
+wait-log '^Title block changes: asked before the design is saved, closed or replaced$'
+focus-dialog '^Edit Title Block$|^The title block has changes'
+key Escape
+wait-log '^Title block changes: kept, the drawing stays open$'
+focus-main
+wait-idle
+set-setting documents/openInCurrentWindow false
+expect-no-log '^(Save question: .*|New document|Drawing closed)$'
+mark
+command file.exit
+wait-log '^Title block changes: asked before the design is saved, closed or replaced$'
+focus-dialog '^Edit Title Block$|^The title block has changes'
+button '^Keep Editing$'
+wait-log '^Title block changes: kept, the drawing stays open$'
+focus-main
+wait-idle
+expect-no-log '^(Save question: .*|Document windows closed.*|Drawing closed)$'
+expect-widget-property drawingWorkspace visible true
+expect-widget-property titleBlockShowFrame checked false
+mark
+focus-widget titleBlockCancel
+key Space
+wait-log '^Title block editor: cancelled$'
+wait-idle
+
+# 3. Another sheet's tab: the changes kept as with Done.
+mark
+context-menu-logged '^Drawing Sheet tab 1 at ' 'Edit Title Block'
+wait-log '^Title block editor: on, sheet 1: '
+wait-idle
+focus-widget titleBlockWidth
+key Ctrl+a
+type 200
+mark
+click-logged '^Drawing Sheet tab 2 at '
+wait-log '^Drawing command: (?=.*"cmd":"edit_drawing_title_block")(?=.*"sheet":0[,}])(?=.*"width":200[,}])'
+wait-log '^Title block editor: done '
+wait-log '^Title block changes: kept in the drawing$'
+wait-log '^Drawing sheet 2 shown$'
+wait-idle
+expect-no-log '^(Title block changes: asked.*|Drawing command refused.*)$'
+# It is in the drawing; without a further change nothing is written.
+mark
+context-menu-logged '^Drawing Sheet tab 1 at ' 'Edit Title Block'
+wait-log '^Drawing sheet 1 shown$'
+wait-log '^Title block editor: on, sheet 1: '
+wait-idle
+expect-widget-property titleBlockWidth value 200
+mark
+click-logged '^Drawing Sheet tab 2 at '
+wait-log '^Title block editor: cancelled$'
+wait-log '^Drawing sheet 2 shown$'
+wait-idle
+expect-no-log '^Title block changes: '
+expect-no-log '"cmd":"edit_drawing_title_block"'
+# Refused, too wide for the frame: the sheet and the editor stay.
+mark
+context-menu-logged '^Drawing Sheet tab 2 at ' 'Edit Title Block'
+wait-log '^Title block editor: on, sheet 2: '
+wait-idle
+focus-widget titleBlockWidth
+key Ctrl+a
+type 600
+mark
+click-logged '^Drawing Sheet tab 3 at '
+wait-log '^Drawing command refused: .*do not fit in'
+wait-log '^Title block changes: refused, the editor stays on$'
+wait-idle
+expect-no-log '^(Drawing sheet 3 shown|Title block editor: .*)$'
+expect-widget-property titleBlockWidth value 600
+# Add Sheet, the width right again.
+focus-widget titleBlockWidth
+key Ctrl+a
+type 210
+mark
+click-logged '^Drawing Add Sheet at '
+wait-log '^Drawing command: (?=.*"cmd":"edit_drawing_title_block")(?=.*"sheet":1[,}])(?=.*"width":210[,}])'
+wait-log '^Title block changes: kept in the drawing$'
+wait-log '^Drawing command: .*"cmd":"add_drawing_sheet"'
+wait-log '^Drawing sheet tabs: Sheet1 [|] Sheet2 [|] Sheet3 [|] Sheet4; current 4 Sheet4; '
+wait-idle
+expect-no-log '^(Title block changes: asked.*|Drawing command refused.*)$'
+mark
+command edit.undo
+wait-log '^Drawing sheet tabs: Sheet1 [|] Sheet2 [|] Sheet3; current 1 Sheet1; '
+wait-idle
+# Delete Sheet of the sheet edited: Undo brings it back with the change.
+# The undo above dropped the projections: Sheet3's view is drawn in a job
+# as the sheet is shown, and the editor comes on once it is.
+mark
+context-menu-logged '^Drawing Sheet tab 3 at ' 'Edit Title Block'
+wait-log '^Title block editor: on, sheet 3: '
+wait-idle
+expect-no-log '^Status error: '
+focus-widget titleBlockWidth
+key Ctrl+a
+type 220
+key Return
+wait-log '^Title block size: 220 x 36$'
+wait-idle
+mark
+context-menu-logged '^Drawing Sheet tab 3 at ' 'Delete Sheet'
+wait-log '^Drawing command: (?=.*"cmd":"edit_drawing_title_block")(?=.*"sheet":2[,}])(?=.*"width":220[,}])'
+wait-log '^Title block changes: kept in the drawing$'
+wait-log '^Drawing command: (?=.*"cmd":"delete_drawing_sheet")(?=.*"sheet":2[,}])'
+wait-log '^Drawing sheet tabs: Sheet1 [|] Sheet2; current 2 Sheet2; '
+wait-idle
+expect-no-log '^(Title block changes: asked.*|Drawing command refused.*)$'
+mark
+command edit.undo
+wait-log '^Drawing sheet tabs: Sheet1 [|] Sheet2 [|] Sheet3; current 2 Sheet2; '
+wait-idle
+mark
+context-menu-logged '^Drawing Sheet tab 3 at ' 'Edit Title Block'
+wait-log '^Title block editor: on, sheet 3: '
+wait-idle
+expect-widget-property titleBlockWidth value 220
+
+# 4. MitCad quit with the changes discarded, then without any.
+focus-widget titleBlockShowFrame
+key Space
+wait-log '^Title block option: frame off$'
+wait-idle
+mark
+command file.exit
+wait-log '^Title block changes: asked before the design is saved, closed or replaced$'
+focus-dialog '^Edit Title Block$|^The title block has changes'
+button '^Discard Changes$'
+wait-log '^Title block changes: discarded$'
+wait-log '^Title block editor: cancelled$'
+wait-log '^Save question: '
+focus-dialog '^Save changes to '
+button '^Cancel$'
+focus-main
+wait-idle
+expect-no-log '^(Document windows closed.*|Drawing closed)$'
+expect-widget-property drawingWorkspace visible true
+mark
+context-menu-logged '^Drawing Sheet tab 3 at ' 'Edit Title Block'
+wait-log '^Title block editor: on, sheet 3: '
+wait-idle
+mark
+command file.exit
+wait-log '^Save question: '
+expect-no-log-now '^Title block changes: '
+focus-dialog '^Save changes to '
+button "^Don't Save$"
+wait-log '^Document windows closed: empty process registry$' 20
+# Not reached when MitCad quit.
+sleep 5000
+expect-never 'TestDriver: FAIL'

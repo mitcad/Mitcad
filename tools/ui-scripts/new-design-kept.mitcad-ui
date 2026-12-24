@@ -1,0 +1,102 @@
+# SPDX-License-Identifier: MIT
+# A design made with New Design stays open when another design is opened
+# (mitcad#6295, GitHub mitcad/Mitcad#1892: at launch New Design, then a
+# recent file; the untitled design was gone, the recent file in its tab).
+# MitCad starts on the Start page (MITCAD_START_PAGE=1); the runner made
+# open-a.mitcad to open-d.mitcad in ${MITCAD_TEST_WORK}:
+#   1. New Design (the + of the top bar's left group), then File › Open
+#      Recent: open-a in a document of its own, the untitled one kept.
+#   2. Open… from the untitled design, This computer: open-b, likewise.
+#   3. New Design from the untitled design: a second untitled design.
+#   4. The default units for new designs changed: it starts again in inches
+#      and is kept all the same when open-c is opened.
+#   5. Open in the current window on: open-d takes its place.
+# Run by tools/ui-new-design-kept-test.sh (Linux) and
+# tools/ui-windows-new-design-kept-test.ps1 (Windows), Floating and Docked.
+expect-ever '^Start page at launch: shown$' 30
+expect-ever '^Start page shown$' 30
+expect-ever '^Quick access file[.]new_design at ' 30
+wait-idle
+set-setting recentFiles '${MITCAD_TEST_WORK}/open-a.mitcad'
+expect-document-windows 1
+
+# 1. The report: New Design at launch, then the recent file.
+mark
+click-logged '^Quick access file[.]new_design at '
+wait-log '^New document$' 30
+wait-log '^Start page hidden$' 10
+wait-idle
+expect-document-windows 1
+expect-document-frame-design open
+capture-document-window untitled
+mark
+menu 'File/Open Recent/1 open-a.mitcad'
+wait-log '^Document window created: ' 30
+wait-log '^Opened .*open-a\.mitcad$' 60
+wait-idle
+expect-document-windows 2
+screenshot '${MITCAD_TEST_WORK}/new-design-kept.png'
+focus-document-window untitled
+expect-model-bodies 0 0
+expect-document-windows 2
+
+# 2. Open… from the untitled design.
+mark
+key ctrl+o
+focus-dialog '^Open$'
+wait-log '^Open dialog place: computer$' 10
+button '^Browse'
+wait-log '^Open dialog: chose browse$' 10
+focus-dialog '^Open$'
+key ctrl+a
+type "${MITCAD_TEST_WORK}/open-b.mitcad"
+sleep 300
+key Return
+wait-log '^Document window created: ' 30
+wait-log '^Opened .*open-b\.mitcad$' 60
+focus-main
+wait-idle
+expect-document-windows 3
+
+# 3. New Design from the untitled design: another one beside it.
+focus-document-window untitled
+expect-model-bodies 0 0
+mark
+key ctrl+n
+wait-log '^Document window created: ' 30
+wait-log '^New document$' 30
+wait-idle
+expect-document-windows 4
+capture-document-window second
+
+# 4. In inches from now on: the empty design starts again, still kept.
+mark
+command tools.preferences.design
+focus-dialog '^(Preferences|Settings)$'
+qt-choice newDesignUnits in
+key Return
+wait-log '^Preferences: default units for new designs in$' 10
+focus-main
+wait-log '^The untitled design starts again in in$' 30
+wait-idle
+expect-document-window-active second
+mark
+open-file '${MITCAD_TEST_WORK}/open-c.mitcad'
+wait-log '^Document window created: ' 30
+wait-log '^Opened .*open-c\.mitcad$' 60
+wait-idle
+expect-document-windows 5
+
+# 5. Open in the current window replaces it, as any design.
+focus-document-window second
+expect-model-bodies 0 0
+set-setting documents/openInCurrentWindow true
+mark
+open-file '${MITCAD_TEST_WORK}/open-d.mitcad'
+wait-log '^Opened .*open-d\.mitcad$' 60
+wait-idle
+expect-document-window-active second
+expect-document-windows 5
+expect-no-log '^Document window created: '
+set-setting documents/openInCurrentWindow false
+expect-never 'TestDriver: FAIL'

@@ -15,8 +15,8 @@
 # lines (the last dumps stay as <dir>/screen.xwd and <dir>/dialog.xwd).
 #
 # What to look for: in the browser's side panel the fields of Version,
-# Standard, Supplier, Size and Length start at one x (their labels one
-# column), and so do Version, the filters and Size and Length under the
+# Standard, Supplier, Size, Length and Finish start at one x (their labels
+# one column), and so do Version, the filters and the size's under the
 # parts table in Components in This Design; the text readable on both themes.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).

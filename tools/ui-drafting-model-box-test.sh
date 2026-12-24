@@ -29,7 +29,7 @@ mkdir -p "$root/build"
 work=$(mktemp -d "$root/build/ui-drafting-model-box.XXXXXX")
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 "$cli" run "$here/ui-scripts/drafting-model-box.json" --save "$work/box.mitcad" || exit 1
-export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=100
+export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/drafting-model-box.mitcad-ui
 ui_start_display
 ui_start_app --ui=qt --no-mcp --open "$work/box.mitcad"

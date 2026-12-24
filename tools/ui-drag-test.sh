@@ -8,7 +8,7 @@
 #     block) on it with a revolute joint (Joint1); Fixed:1 held where it is
 #     by a rigid as-built joint to the base (AsBuiltJoint1); Clip:1 in a
 #     rigid group with the base; Plate:1 without joints; Multi:1 with two
-#     bodies (Body5, Body6); a body of the root (Body8); Cover:1 without
+#     bodies (Multi, Body1); a body of the root (Body2); Cover:1 without
 #     joints, overlapping a corner of the plate.
 #   - The pointer over the pin: the hint "Drag to move Pin:1 (Joint1: rz)"
 #     (and the move cursor); over the base no hint; over the plate the
@@ -39,10 +39,11 @@ FILE=$WORK/drag.mitcad
 trap 'ui_cleanup; rm -rf "$WORK"' EXIT
 RECT='r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}'
 
-# Base (C1, O1): F1, F2 (Body1); Pin (C2, O2): F3, F4 (Body2); Fixed (C3,
-# O3): F5, F6 (Body3); Plate (C4, O4): F7, F8 (Body4); Multi (C5, O5): F9,
-# F10 (Body5), F11, F12 (Body6); Clip (C6, O6): F13, F14 (Body7); the
-# root: F15, F16 (Body8); Cover (C7, O7): F17, F18 (Body9), over the plate's
+# A component's first body is named after it (mitcad#5791): Base (C1, O1):
+# F1, F2 (Base); Pin (C2, O2): F3, F4 (Pin); Fixed (C3, O3): F5, F6
+# (Fixed); Plate (C4, O4): F7, F8 (Plate); Multi (C5, O5): F9, F10
+# (Multi), F11, F12 (Body1); Clip (C6, O6): F13, F14 (Clip); the root:
+# F15, F16 (Body2); Cover (C7, O7): F17, F18 (Cover), over the plate's
 # corner away from the viewer of the fitted view (looking along -1, 1, -1):
 # on the screen each one's middle stays about 11 mm (some 20 pixels) from
 # the other's nearest edge, so that the hover there picks its own body,
@@ -109,7 +110,7 @@ sed "s/RECT/$RECT/g" > "$WORK/model.json" << 'EOF'
           "frame_override": {"origin": [50, 20, 10]}}},
   {"cmd": "add_as_built_joint", "kind": "rigid", "a": "Fixed:1", "b": "Base:1"},
   {"cmd": "add_rigid_group", "occurrences": ["Clip:1", "Base:1"]},
-  {"expect": {"occurrence": "Pin:1", "body": "Body2", "center": [50, 20, 20], "tolerance": 1e-6}}
+  {"expect": {"occurrence": "Pin:1", "body": "Pin", "center": [50, 20, 20], "tolerance": 1e-6}}
 ]
 EOF
 "$CLI" run "$WORK/model.json" --save "$FILE" > "$WORK/cli.log" 2>&1 || { cat "$WORK/cli.log"; ui_fail "mitcad-cli"; }
@@ -172,7 +173,7 @@ refused "F2.b0 in O1" "Base:1 is grounded" "the base is grounded"
 refused "F14.b0 in O6" "Clip:1 is in a rigid group with Base:1, which is grounded" \
   "the clip moves with the grounded base"
 refused "F6.b0 in O3" "Fixed:1 cannot move: AsBuiltJoint1 is rigid" "the fixed part is held by its rigid joint"
-refused "F12.b0 in O5" "Body6 is a body of Multi: bodies move only with their component" \
+refused "F12.b0 in O5" "Body1 is a body of Multi: bodies move only with their component" \
   "a body of a component with several bodies"
 refused "F16.b0" "Bodies of the root component do not move" "a body of the root"
 

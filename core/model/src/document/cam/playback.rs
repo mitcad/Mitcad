@@ -32,9 +32,10 @@ use super::simulate::mesh_deviation;
 use crate::cam::CamSetup;
 use crate::cam::engine::TriMesh;
 use crate::cam::engine::machine::{Bounds, FindingKind, PlacedFinding};
-use crate::cam::engine::playback::{self, DEFAULT_BUDGET, GougeCheck, GougeMove, Playback};
+use crate::cam::engine::playback::{self, DEFAULT_BUDGET, GougeCheck, GougeMove, Meant, Playback};
 use crate::cam::engine::stock::compare::{self, Comparison, PartDistance};
 use crate::cam::engine::stock::{self as sim, HeightMap, MAX_NODES, RapidCut, finest_step};
+use crate::cam::engine::tool::{Tool, ToolShape};
 use crate::cam::engine::turning::{self as turn, playback::TurnPlayback, stock::TurnStock};
 use crate::cam::engine::{
     Collision, CollisionOptions, Obstacle, ObstacleKind, PartKind, SpindleModel,
@@ -483,7 +484,7 @@ impl<K: Kernel> Document<K> {
             .tolerance
             .filter(|t| t.is_finite() && *t >= 0.0)
             .unwrap_or(REMAINING_TOLERANCE);
-        let bodies = self.cam_setup_bodies(setup).map_err(invalid)?;
+        let bodies = self.cam_part_bodies(setup, &ids).map_err(invalid)?;
         let part_mesh = if bodies.is_empty() {
             None
         } else {
@@ -501,6 +502,7 @@ impl<K: Kernel> Document<K> {
         let check = part.as_ref().map(|part| GougeCheck {
             heights: sim::gouge_heights(part),
             tolerance,
+            meant: self.cam_meant_cuts(setup, sf, &run, &program, &ids, tolerance),
         });
         let mut playback =
             Playback::build_checked(&program, initial.clone(), DEFAULT_BUDGET, check, going_on)
@@ -623,6 +625,83 @@ impl<K: Kernel> Document<K> {
         })
     }
 
+    /// How each of the program's operations (`ids`) cuts into the part on
+    /// purpose: a Trace its lines, a V-Carve and its clearances their areas,
+    /// a 2D Chamfer and a Deburr the break of an edge that is sharp in the
+    /// model. Deeper is a gouge, and so is the part above what they work on
+    /// and, by more than the `tolerance`, a cut through the stock whose
+    /// depth nobody typed.
+    fn cam_meant_cuts(
+        &self,
+        setup: &CamSetup,
+        sf: &super::SetupFrame,
+        run: &super::SetupRun<'_>,
+        program: &crate::cam::engine::Program,
+        ids: &[u32],
+        tolerance: f64,
+    ) -> Vec<Vec<Meant>> {
+        use crate::cam::OperationKind;
+        ids.iter()
+            .zip(&program.operations)
+            .map(|(id, made)| {
+                let op = setup.operations.iter().find(|o| o.id == *id);
+                match op.map(|o| (o, &o.kind)) {
+                    Some((op, OperationKind::Trace { .. })) => {
+                        self.cam_trace_meant(op, sf, &made.tool, tolerance)
+                    }
+                    Some((op, OperationKind::Deburr { .. })) => {
+                        self.cam_deburr_meant(op, &made.tool)
+                    }
+                    Some((
+                        op,
+                        OperationKind::VCarve { .. } | OperationKind::VCarveClearance { .. },
+                    )) => {
+                        // Its path where its areas are, not at a copy's.
+                        let own = run.operations.iter().find(|c| c.id == *id);
+                        match own.and_then(|c| c.result.as_ref()) {
+                            Some(Ok(own)) => self.cam_v_carve_meant(
+                                setup,
+                                sf,
+                                op,
+                                &own.program.toolpath,
+                                tolerance,
+                            ),
+                            _ => Vec::new(),
+                        }
+                    }
+                    Some((op, OperationKind::Chamfer2d { .. })) => {
+                        self.cam_chamfer_meant(op, sf, &made.tool)
+                    }
+                    _ => Vec::new(),
+                }
+            })
+            .collect()
+    }
+
+    /// The break a 2D Chamfer cuts on purpose: at the edge as deep as its
+    /// cone goes over the Chamfer Width, up to its highest edge.
+    fn cam_chamfer_meant(
+        &self,
+        op: &crate::cam::CamOperation,
+        sf: &super::SetupFrame,
+        tool: &Tool,
+    ) -> Vec<Meant> {
+        let ToolShape::VBit { angle, .. } = tool.shape else {
+            return Vec::new();
+        };
+        let (Ok((width, ..)), Ok(outlines)) =
+            (self.cam_chamfer_values(op, tool), self.cam_outlines(op, sf))
+        else {
+            return Vec::new();
+        };
+        let level = outlines.all.iter().map(|(_, z)| *z);
+        let sloped = outlines.sloped.iter().flat_map(|(_, z)| z.iter().copied());
+        vec![Meant {
+            depth: width / (angle / 2.0).to_radians().tan(),
+            top: level.chain(sloped).fold(f64::NEG_INFINITY, f64::max),
+        }]
+    }
+
     /// The stock the simulated operations (`ids`) leave, when they all
     /// leave the same on walls and floors (S6's Leftover Stock); drilling
     /// and chamfering, which leave none, are not asked. Turning never
@@ -634,7 +713,12 @@ impl<K: Kernel> Document<K> {
         for op in setup.operations.iter().filter(|o| ids.contains(&o.id)) {
             if matches!(
                 op.kind,
-                OperationKind::Drill { .. } | OperationKind::Chamfer2d { .. }
+                OperationKind::Drill { .. }
+                    | OperationKind::Chamfer2d { .. }
+                    | OperationKind::VCarve { .. }
+                    | OperationKind::Trace { .. }
+                    | OperationKind::ThreadMill { .. }
+                    | OperationKind::Deburr { .. }
             ) {
                 continue;
             }
@@ -642,15 +726,22 @@ impl<K: Kernel> Document<K> {
                 .cam_value(&op.stock_to_leave, Length)
                 .ok()?
                 .unwrap_or(0.0);
-            // Only contours, pockets, Adaptive and Rest have their own
-            // floor stock (0 when left out); the others leave theirs all
-            // round.
-            let axial = if matches!(
+            // Contours, pockets, Adaptive, Rest, Horizontal Finishing and
+            // helical bores have their own floor stock (0 when left out), 3D Roughing one
+            // that is the walls' when left out; the others leave theirs
+            // all round.
+            let axial = if matches!(op.kind, OperationKind::Roughing3d { .. }) {
+                self.cam_value(&op.axial_stock_to_leave, Length)
+                    .ok()?
+                    .unwrap_or(radial)
+            } else if matches!(
                 op.kind,
                 OperationKind::Contour { .. }
                     | OperationKind::Pocket
                     | OperationKind::Adaptive { .. }
                     | OperationKind::Rest { .. }
+                    | OperationKind::HorizontalFinish
+                    | OperationKind::HelicalBore { .. }
             ) {
                 self.cam_value(&op.axial_stock_to_leave, Length)
                     .ok()?

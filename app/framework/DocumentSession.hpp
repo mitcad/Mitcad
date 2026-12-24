@@ -9,10 +9,12 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <utility>
 
 #include <QElapsedTimer>
 #include <QByteArray>
 #include <QHash>
+#include <QJsonArray>
 #include <QJsonObject>
 #include <QJsonValue>
 #include <QObject>
@@ -39,6 +41,13 @@ class CommandSession;
 // step, not modified. Its origin is shown when newDesignWithOrigin()
 // (mitcad#1683).
 rust::Box<Document> newDesignDocument();
+
+// Gives the model Preferences › Design › Ground first component
+// (mitcad#6033, GeneralSettings::groundFirstComponent) for the whole
+// process: at start and when the preference changes (the Preferences,
+// Restore Defaults, an imported settings file). A command that places a
+// component in an empty root then grounds it in its undo step.
+void applyGroundFirstComponent();
 
 // Whether a new design opens with its origin shown (mitcad#1683), seen from
 // the default view, a few degrees off the isometric one (mitcad#1698,
@@ -168,6 +177,10 @@ public:
   // A job holds the model that does not give way at once: busy, except
   // while only readsGiveWay's job runs (a window's modelBusy).
   bool holdsModel() const { return busy() && !readsGiveWay(); }
+  // A read of the document would be refused now: a job runs that does not
+  // give way (yieldBackgroundJob), or one that is giving way already
+  // (mitcad#6114, a window's modelHeld).
+  bool refusesReads() const;
   // The running job's name as the log names it ("set_marker", "preview",
   // "display"; mitcad#5649: what a panel's preview waited for), empty when
   // none runs.
@@ -180,8 +193,14 @@ public:
   std::shared_ptr<geometry::Shape> bodyShape(const QString& uid) const;
   std::shared_ptr<geometry::Shape> previewBodyShape(const std::string& uid) const;
   std::shared_ptr<geometry::Shape> previewToolShape() const;
+  // What the preview removes of a body, by its place in the report's
+  // `removed_material` (mitcad#6251), or null.
+  std::shared_ptr<geometry::Shape> previewRemovedShape(std::size_t index) const;
   int undoDepth() const;
   bool modified() const;
+  // The `document` query's answer as the last change left it (notifyChanged):
+  // nothing is asked of the model, so it is there while a job runs too.
+  const QJsonObject& documentInfo() const { return m_documentInfo; }
   // One process-wide model-cache budget, divided among its live sessions.
   // Busy models receive their new share once their worker releases them.
   qint64 memoryCacheMegabytes() const;
@@ -199,6 +218,10 @@ public:
   // faces).
   void setBeforeJob(std::function<void()> hook) { m_beforeJob = std::move(hook); }
   bool runJob(const QString& label, const QString& stage, const Job& job, JobLog log = JobLog::Always);
+  // runJob for a job that only reads the document (a sketch read for sketch
+  // mode, mitcad#6364): the reads kept while the model stays as it is
+  // (keptRead) stay.
+  bool runReadJob(const QString& label, const QString& stage, const Job& job, JobLog log = JobLog::Always);
   QJsonObject command(const QJsonObject& request);
   // A preview's bodies are meshed for display in `tier`: the interactive
   // one's stand-ins, refined later (mitcad#635), or the final one at once
@@ -327,6 +350,27 @@ public:
   // window refreshes everything after it (a dense design's edit: 0.3 to
   // 0.45 s on the window's thread after its roll-back).
   static const QJsonObject& profilesRead();
+  // What else that refresh reads, read in the same job (mitcad#5714: a
+  // dense design's edit spent 0.14 s of its refresh on the window's thread
+  // on them, framework/RollReads.hpp). `reads` is asked on the session's
+  // thread before the job of set_marker, undo and redo; its parts run in
+  // the job after the command, each with the profiles' answer, and keep
+  // what they read themselves: `besideMeshing` on the profiles' thread
+  // while the job meshes the bodies, so it must read no body's shape (the
+  // meshing writes into them); `afterMeshing` on the job's own thread once
+  // the meshing and the edge copies ended. Neither runs when the profiles
+  // could not be read, nor the second in a cancelled job. What a part
+  // throws never fails the command: the refresh reads what is missing.
+  struct RefreshReads {
+    std::function<void(const Document& document, const QJsonArray& profiles)> besideMeshing;
+    std::function<void(const Document& document, const QJsonArray& profiles)> afterMeshing;
+  };
+  void setRefreshReads(std::function<RefreshReads()> reads) { m_refreshReads = std::move(reads); }
+  // Whether they read the document as it is now: they ran to their end in
+  // the last job, nothing may have changed the document since (as
+  // keptRead), and the event loop has not turned since, so that only the
+  // refresh right after the command takes them.
+  bool refreshReadsCurrent() const;
 
 signals:
   void changed();
@@ -420,12 +464,18 @@ private:
   void noteModelChange();
   quint64 m_modelChanges = 0;
   QString m_jobLabel; // runJob's job (jobLabel)
+  bool m_nextJobReads = false; // runReadJob's, for the runJob it calls
   struct KeptReads {
     quint64 changes = 0;
     const Document* document = nullptr;
     QHash<QByteArray, QJsonValue> answers;
   };
   KeptReads m_keptReads;
+  // setRefreshReads, and m_modelChanges as the last ones ended (0: none
+  // that a refresh may take), with their document.
+  std::function<RefreshReads()> m_refreshReads;
+  quint64 m_refreshReadsAt = 0;
+  const Document* m_refreshReadsOf = nullptr;
 };
 
 } // namespace mitcad

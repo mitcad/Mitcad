@@ -166,12 +166,36 @@ int navigationPreferencesTests() {
     CHECK(slider->value() == 100);
   }
   auto* zoom = form.findChild<QSlider*>(QStringLiteral("navigationZoomSpeed"));
-  auto* constrained = form.findChild<QCheckBox*>(QStringLiteral("navigationConstrainedOrbit"));
-  CHECK(zoom && constrained);
+  // The orbit style (mitcad#5956, GitHub mitcad/Mitcad#1845) in place of
+  // Constrained orbit: Free first and chosen, then Turntable (Z stays up),
+  // Trackball Classic, Trackball and Rounded Arcball, each with a tooltip.
+  auto* orbitStyle = form.findChild<QComboBox*>(QStringLiteral("navigationOrbitStyle"));
+  CHECK(zoom && orbitStyle && !form.findChild<QCheckBox*>(QStringLiteral("navigationConstrainedOrbit")));
+  if (orbitStyle) {
+    CHECK(orbitStyle->count() == 5 && orbitStyle->currentData().toInt() == int(OrbitStyle::Free));
+    const QStringList texts{QStringLiteral("Free"), QStringLiteral("Turntable (Z stays up)"),
+                            QStringLiteral("Trackball Classic"), QStringLiteral("Trackball"),
+                            QStringLiteral("Rounded Arcball")};
+    for (int i = 0; i < orbitStyle->count() && i < texts.size(); ++i) {
+      CHECK(orbitStyle->itemText(i) == texts[i]);
+      CHECK(orbitStyle->itemData(i).toInt() == int(kOrbitStyles[i]));
+      CHECK(!orbitStyle->itemData(i, Qt::ToolTipRole).toString().isEmpty());
+    }
+    CHECK(!orbitStyle->toolTip().isEmpty());
+    // The page's guide names the style it shows.
+    for (const OrbitStyle style : kOrbitStyles) {
+      orbitStyle->setCurrentIndex(orbitStyle->findData(int(style)));
+      CHECK(form.chosen().orbitStyle == style);
+      CHECK(form.chosen().constrainedOrbit() == (style == OrbitStyle::Turntable));
+      auto* shown = dynamic_cast<NavigationGuide*>(guide);
+      CHECK(shown != nullptr && shown->navigation().orbitStyle == style);
+    }
+    CHECK(navigationGuideOrbitText(OrbitStyle::TrackballClassic).contains(QStringLiteral("Trackball Classic")));
+  }
   if (zoom) zoom->setValue(150);
-  if (constrained) constrained->setChecked(true);
+  if (orbitStyle) orbitStyle->setCurrentIndex(orbitStyle->findData(int(OrbitStyle::Turntable)));
   CHECK(form.chosen().zoomSpeed == 1.5);
-  CHECK(form.chosen().constrainedOrbit);
+  CHECK(form.chosen().constrainedOrbit());
   // The arrow keys' step (mitcad#1211): 15 degrees by default, 1 to 90.
   auto* turnStep = form.findChild<QSpinBox*>(QStringLiteral("navigationTurnStep"));
   CHECK(turnStep && turnStep->value() == 15 && turnStep->minimum() == 1 && turnStep->maximum() == 90);
@@ -238,13 +262,14 @@ int navigationPreferencesTests() {
   CHECK(form.chosen().middleClickAccepts);
 
   // Roll near the edge (mitcad#5006): off by default, beside the orbit
-  // center; its tooltip names the band and Constrained orbit.
+  // center; its tooltip names the band and the orbit style it does not
+  // work with, Turntable (mitcad#5956).
   auto* edgeRoll = form.findChild<QCheckBox*>(QStringLiteral("navigationOrbitEdgeRoll"));
   CHECK(edgeRoll);
   if (edgeRoll) {
     CHECK(!edgeRoll->isChecked() && edgeRoll->text() == QStringLiteral("Roll near the edge"));
     CHECK(edgeRoll->toolTip().contains(QStringLiteral("outer fifth")) &&
-          edgeRoll->toolTip().contains(QStringLiteral("Constrained orbit")) && edgeRoll->toolTip().size() <= 100);
+          edgeRoll->toolTip().contains(QStringLiteral("Turntable style")) && edgeRoll->toolTip().size() <= 100);
     CHECK(!form.chosen().orbitEdgeRoll);
     const int before = changes;
     edgeRoll->setChecked(true);
@@ -319,10 +344,10 @@ int navigationPreferencesTests() {
     spaceMode->setCurrentIndex(spaceMode->findData(int(SpaceMouseMode::Camera)));
     CHECK(spaceCenter == nullptr || !spaceCenter->isEnabled());
     lockHorizon->setChecked(true);
-    if (constrained) constrained->setChecked(false);
+    if (orbitStyle) orbitStyle->setCurrentIndex(orbitStyle->findData(int(OrbitStyle::TrackballClassic)));
   }
   CHECK(form.chosen().spaceMouse.mode == SpaceMouseMode::Camera && form.chosen().spaceMouse.lockHorizon &&
-        !form.chosen().constrainedOrbit);
+        !form.chosen().constrainedOrbit() && form.chosen().orbitStyle == OrbitStyle::TrackballClassic);
 
   // Save and reload the widget's actual choices in an isolated settings file.
   QTemporaryDir folder;
@@ -363,6 +388,32 @@ int navigationPreferencesTests() {
     CHECK(reopened.chosen().middleClickAccepts && reopenedAccepts && reopenedAccepts->isChecked()); // mitcad#4136
     auto* reopenedRoll = reopened.findChild<QCheckBox*>(QStringLiteral("navigationOrbitEdgeRoll"));
     CHECK(reopened.chosen().orbitEdgeRoll && reopenedRoll && reopenedRoll->isChecked()); // mitcad#5006
+    // The orbit style is kept (mitcad#5956), and Constrained orbit off beside it.
+    auto* reopenedStyle = reopened.findChild<QComboBox*>(QStringLiteral("navigationOrbitStyle"));
+    CHECK(reopened.chosen().orbitStyle == OrbitStyle::TrackballClassic && reopenedStyle &&
+          reopenedStyle->currentData().toInt() == int(OrbitStyle::TrackballClassic));
+    {
+      QSettings store(path, QSettings::IniFormat);
+      CHECK(store.value(QStringLiteral("view/orbitStyle")).toString() == QStringLiteral("trackballClassic") &&
+            !store.value(QStringLiteral("view/constrainedOrbit")).toBool());
+    }
+    // Settings from before the orbit style: Constrained orbit on opens with
+    // Turntable (Z stays up), off with Free.
+    for (const bool constrainedBefore : {true, false}) {
+      const QString older = folder.filePath(constrainedBefore ? QStringLiteral("older-on.ini")
+                                                              : QStringLiteral("older-off.ini"));
+      NavigationSettings upgraded;
+      {
+        QSettings store(older, QSettings::IniFormat);
+        store.setValue(QStringLiteral("view/constrainedOrbit"), constrainedBefore);
+        loadNavigationDetails(store, upgraded);
+      }
+      const OrbitStyle expected = constrainedBefore ? OrbitStyle::Turntable : OrbitStyle::Free;
+      CHECK(upgraded.orbitStyle == expected && upgraded.constrainedOrbit() == constrainedBefore);
+      NavigationPreferences upgradedPage(upgraded, schemes);
+      auto* upgradedStyle = upgradedPage.findChild<QComboBox*>(QStringLiteral("navigationOrbitStyle"));
+      CHECK(upgradedStyle && upgradedStyle->currentData().toInt() == int(expected));
+    }
     CHECK(reopened.chosen().spaceMouse.speed == 2.0 && reopened.chosen().spaceMouse.reversed[0] &&
           !reopened.chosen().spaceMouse.axisOn[5] && reopened.chosen().spaceMouse.lockRotation);
     CHECK(reopened.chosen().spaceMouse.buttons == (QStringList{QStringLiteral("view.home"), QString()}));

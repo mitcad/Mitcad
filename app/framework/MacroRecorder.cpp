@@ -25,7 +25,12 @@ bool MacroRecorder::note(const QJsonObject& command) {
   if (!m_recording || !recordable(command)) {
     return false;
   }
-  m_steps.append(command);
+  // The folders and the overwrite an agent's call is checked with
+  // (mitcad#4404, mitcad#6158) are that call's, not the command's.
+  QJsonObject step = command;
+  step.remove(QStringLiteral("mcp_folders"));
+  step.remove(QStringLiteral("mcp_overwrite"));
+  m_steps.append(step);
   return true;
 }
 
@@ -36,10 +41,11 @@ bool MacroRecorder::recordable(const QJsonObject& command) {
   }
   // The application's own workflow: a command panel's checkpoints, the
   // caches, the saved state, undo steps merged by their depth in this
-  // session, and the scripts' own commands.
-  static const char* const left[] = {"begin_command", "restore_command", "discard_command", "clear_cache",
-                                     "clear_preview", "mark_saved",      "merge_undo",      "export_script",
-                                     "run_script",    "set_version_release"};
+  // session, the scripts' own commands, and the file name the window gives
+  // the model (mitcad#6006).
+  static const char* const left[] = {"begin_command", "restore_command",     "discard_command", "clear_cache",
+                                     "clear_preview", "mark_saved",          "merge_undo",      "export_script",
+                                     "run_script",    "set_version_release", "set_file_name"};
   for (const char* other : left) {
     if (name == QLatin1String(other)) {
       return false;

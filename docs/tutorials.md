@@ -264,7 +264,7 @@ The tutorial's own pages get `window.mitcad`. Its calls return promises.
 | `mitcad.query(request)` | Reads the design: `{"query": "sketch"}`, `{"query": "feature", "name": "Extrude1"}` or `{"query": "bodies"}` ([Reading the design](#reading-the-design)). Resolves to the answer; rejects with the reason in words. |
 | `mitcad.setProgress(progress)` | Records where the user is: `{"step": 3, "steps": 8}` (`steps` may be left out) or `{"done": true}` ([Progress](#progress)). Resolves to the progress recorded. |
 | `mitcad.place(side)` | Moves the pane: `"left"`, `"right"` or `"centre"` (`"center"` too) ([Placement](#placement)). Resolves to `{"place": <side>}` as the move starts; rejects any other side. |
-| `mitcad.openDesign(path)` | Opens a starting design of the tutorial (a `.mitcad` path in its folder that its manifest lists in `designs`) as a copy of its own in the local data folder's `tutorial-designs/<id>`, in the tutorial's window in place of its design. The user's unsaved changes are asked about first, as File › Open asks. One at a time, at most 20 times while the tutorial is open. |
+| `mitcad.openDesign(path)` | Opens a starting design of the tutorial (a `.mitcad` path in its folder that its manifest lists in `designs`) as a copy of its own in the local data folder's `tutorial-designs` (a folder per course and tutorial), in the tutorial's window in place of its design. The user's unsaved changes are asked about first, as File › Open asks. One at a time, at most 20 times while the tutorial is open. |
 | `mitcad.leave()` | Leaves the tutorial, as Leave Tutorial does. |
 | `mitcad.call("show_tutorials")` | Leaves the tutorial, as Leave Tutorial does, and shows the tutorials list (Help › Tutorials…), where its card shows its progress: a lesson's Back to Tutorials at its end ([Progress](#progress)). Only by name, so it works with every web browser component; a MitCad without it rejects the call. |
 | `mitcad.demonstrate(demonstration)` | Plays the page's input demonstration over the step's target ([Demonstrations](#demonstrations)), replacing one playing. Resolves to the guide's state; rejects with the reason when no step is shown or the demonstration is not valid. |
@@ -299,7 +299,7 @@ mitcad.openDesign("designs/start.mitcad").then(() => mitcad.startStep(steps[0]))
 ### Light and dark pages
 
 `mitcad.state().theme` is `light` or `dark`: MitCad's theme as its
-window shows it at that moment, whatever Preferences › Display › Theme
+window shows it at that moment, whatever Preferences › Appearance › Theme
 says (System follows the desktop's light or dark appearance; Light and
 Dark hold whatever the desktop's is). A page reads it when it loads and
 styles itself to match. Each call answers anew, so a page that is
@@ -393,8 +393,10 @@ MitCad without it rejects the call.
 
 A tutorial's card on the Start page says *Not started*, *In progress (step
 3 of 8)* or *Done*, as the tutorial's pages report it with
-`mitcad.setProgress`. MitCad keeps it per tutorial id until the user
-starts the tutorial from the beginning again. The card's action is
+`mitcad.setProgress`. MitCad keeps it per course and tutorial id, so two
+courses with a lesson of the same id never share it, until the user
+starts the tutorial from the beginning again. Progress recorded by MitCad
+0.95 or earlier is kept. The card's action is
 *Start*, *Continue* while the tutorial is in progress and *Start Again*
 once it is done; Start Again, and *Start Over* in the card's context menu,
 forget the progress first. Every start opens the tutorial's first page
@@ -1210,7 +1212,9 @@ A source is fetched as a library is: a bare clone in the libraries'
 folder, made the first time the tutorials show a source never fetched,
 and updated with Sources › Update
 ([Where libraries are kept](libraries.md#where-libraries-are-kept),
-[Fetching without git](libraries.md#fetching-without-git)). A card's
+[Fetching without git](libraries.md#fetching-without-git)). A note under
+the cards names each source that could not be fetched, with the reason,
+and each that was fetched but has no tutorials MitCad can read. A card's
 picture is read from that clone. A card's Start (Continue, Start Again)
 writes the tutorial's folder, at the source's version fetched last, into
 the user's data folder (`tutorials/<id>` in the local data folder,
@@ -1230,7 +1234,8 @@ id>` from the service's package (its SHA-256 checked, unpacked only into
 that folder, with `.mitcad-cloud-course.json` naming the service, the
 course and its version), listed by the Start page's Tutorials after the
 sources' tutorials, a card per lesson with its source "MitCad Cloud:
-<course>" (the author and the service in its tooltip), started from its
+<course>" (the author and the service in its tooltip), also when another
+course or a source has a tutorial with the lesson's id, started from its
 installed folder, updated by Sources › Update when the service has a
 newer version and removed when the service no longer serves it (hidden
 or deleted; the note under the cards says so). The core's commands are `tutorial_courses`,
@@ -1248,6 +1253,45 @@ these files are left alone. MitCad's UI tests `app.ui-*-tutorials` and
 example as a source, start its tutorial from its card on the Start page
 and take each step of it to its end, so a UI change that breaks the
 example fails a MitCad test.
+
+The same repository holds MitCad's longer lessons (mitcad#5930):
+**Drafting** (`drafting-2d`: a plate drawn at full size on a drawing's
+Model tab with layers, snaps, edits and dimensions, put on sheets with
+Plot to Sheet and Model Space View, exported as a PDF), **Drawing**
+(`drawing-part`: a drawing of a supplied bracket, its starting design
+`designs/bracket.mitcad`, with views, a section, a detail, center marks,
+dimensions and a title block, followed through a change of the bracket),
+**Bottom up (Component-Assembly)** (`assembly-bottom-up`: Component designs
+and an Assembly design in a project, Insert Component Linked and Copy,
+Update Link, versions and releases) and **Hybrid** (`assembly-hybrid`: the
+same components with New Component and activation in one design, and the
+choice between both structures). Each starts on its own, from its card,
+in an empty design of its own (the drawing lesson opens its bracket there).
+Their pages share a small script, `lesson.js`, a copy in each lesson's
+folder: a lesson is parts of guide steps, for what the guide can outline
+and wait for (the workspace selector, a toolbar tab, a tool coming on, a
+command), and checkpoints, for work it cannot see (the drafting command
+line, a dialog's fields, a design in another tab), which the learner ends
+with Done and the page checks where the bridge can read it (a body's
+volume, the design's name, unsaved changes). A step that a MitCad or a
+layout refuses becomes a checkpoint with its text, so a lesson goes on.
+Pictures of the expected sheets and the Browser trees are in the pages.
+The UI test `app.ui-*-tutorial-lessons` (`tools/ui-tutorial-lessons-test.py`)
+starts each of them from its card in the Floating and the Docked layout
+and takes its first steps; the drawing lesson's bracket is opened and the
+lesson continued from its card. The tests `app.ui-*-tutorial-lesson-<lesson>`
+(the same script's `walk <lesson>`, with the steps in
+`tools/ui_tutorial_lesson_walks.py`) follow one lesson each to its last part,
+in the Floating layout only, with the commands, values and names its page
+tells, and check the results: the drawing's sheets and PDF, or the saved
+assembly's components, sizes and joints after it is opened again. A lesson
+whose steps change changes its walk with it. The pages say
+`item <part>.<number> shown` once an item's card and buttons are in the
+page, and a walk presses an item's button only after that line: `part N of
+M` is said earlier, before MitCad has answered where the pane is. The
+public tree keeps design files only in its test folders, so while the
+example has no `designs/bracket.mitcad` of its own the test puts the same
+design (`tools/cli/tests/v1_boss.mitcad`) into its copy of the example.
 
 ## Making and publishing a tutorial
 

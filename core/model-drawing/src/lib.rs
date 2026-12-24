@@ -94,6 +94,10 @@ mod extension_gap_4359_tests;
 // Supplementary Angle (mitcad#4500).
 #[cfg(test)]
 mod angle_sector_4500_tests;
+// An angle on a circle seen edge on, the straight line the view draws
+// (mitcad#6126).
+#[cfg(test)]
+mod angle_edge_on_6126_tests;
 // A shaded view's faces painted so that the nearest face shows at each
 // point (mitcad#5141).
 pub mod shade_order;
@@ -150,6 +154,10 @@ mod plot_image_5349_tests;
 
 // A table docked to the sheet's frame or title block (mitcad#5473).
 pub mod table_dock;
+// A circle seen tilted: the ellipse the view draws (mitcad#6148).
+pub mod seen_ellipse;
+#[cfg(test)]
+mod seen_ellipse_6148_tests;
 
 use std::sync::Arc;
 
@@ -281,6 +289,10 @@ pub struct LinkedDrawn {
     /// The view's kind (`base`, `section`, …) and its label, if any.
     pub kind: String,
     pub label: Option<String>,
+    /// A model space view's number (mitcad#5591, mitcad#6105): a `base` view
+    /// of its drawing's 2D model space, named Model Space View N; None for
+    /// the other views.
+    pub model_space: Option<u32>,
     /// The index of the sheet of its drawing that holds it.
     pub sheet: usize,
     /// The scale it was drawn at.

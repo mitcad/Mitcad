@@ -1,0 +1,259 @@
+# SPDX-License-Identifier: MIT
+# Midpoint on an ellipse's major-axis end and a construction line, and the
+# selections a constraint does not take (mitcad#6369, GitHub
+# mitcad/Mitcad#1896), on sketch-midpoint-ellipse.json's Sketch1:
+#   1. Clicked with nothing selected: the ellipse's p2, then the
+#      construction line c6 at its middle: p2 held at (10, 14).
+#   2. The point and the line selected (away from its middle), Midpoint.
+#   3. The same two selected again after the undo, the line clicked at its
+#      middle (the line itself is selected there), Midpoint by Shift+M: the
+#      constraint again, not a tool that drops the selection.
+#   4. The elliptical arc's p8 and the construction line c14: clicked, then
+#      selected.
+#   5. The ellipse, its point and the line selected: refused, says why.
+#   6. The point, the line and another line selected: one too many, which
+#      nothing said before.
+#   7. The other constraints, each on its own rule: Symmetry with four
+#      items, Curvature with three curves, Horizontal/Vertical with a line
+#      and a point, Coincident and Tangent where one pair does not fit. The
+#      selection stays, nothing is added.
+#   8. Only a profile selected: Midpoint and Fix/Unfix say what they take.
+# Each refused selection of 5 to 8 is shown as an error, which goes with the
+# tool (mitcad#6428, docs/ui/feedback.md "Decide by outcome").
+# Run by tools/ui-sketch-midpoint-ellipse-test.sh.
+expect-ever 'View area'
+wait-idle
+expect-ever '^Timeline Sketch1 at '
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F1 \(Sketch1\)' 30
+key F6
+wait-idle
+
+# 1. Clicked: the ellipse's point, then the construction line at its middle.
+mark
+command sketch.constraint.midpoint
+wait-log '^Sketch tool Midpoint$' 10
+expect-no-log 'does not take the selection'
+sketch-click -5 10
+sketch-click 10 14
+wait-log '^Added constraint midpoint k[0-9]+ on p2, c6$' 20
+wait-idle
+expect-model-text '{"query": "sketch", "uid": "F1"}' constraints.type=midpoint.point '^p2$'
+expect-model-text '{"query": "sketch", "uid": "F1"}' constraints.type=midpoint.curve '^c6$'
+capture-model-number p2x '{"query": "sketch", "uid": "F1"}' entities.id=p2.at.0
+capture-model-number p2y '{"query": "sketch", "uid": "F1"}' entities.id=p2.at.1
+expect-near ${p2x} 10 0 0.001
+expect-near ${p2y} 14 0 0.001
+screenshot '${MITCAD_TEST_WORK}/sketch-midpoint-ellipse.png'
+mark
+key Escape
+wait-log '^Sketch tool ended: Midpoint$' 10
+command edit.undo
+wait-idle
+expect-model-text '{"query": "sketch", "uid": "F1"}' constraints.type=midpoint.point '^null$'
+
+# 2. Selected first, the line away from its middle.
+sketch-click -5 10
+expect-selection 1 0
+sketch-click 10 7 ctrl
+expect-selection 2 0
+mark
+command sketch.constraint.midpoint
+wait-log '^Added constraint midpoint k[0-9]+ on p2, c6$' 20
+wait-idle
+expect-model-text '{"query": "sketch", "uid": "F1"}' constraints.type=midpoint.point '^p2$'
+key Escape
+expect-selection 0 0
+command edit.undo
+wait-idle
+expect-model-text '{"query": "sketch", "uid": "F1"}' constraints.type=midpoint.point '^null$'
+
+# 3. The same two selected again, the line at its middle, and the key.
+sketch-click -5 10
+expect-selection 1 0
+sketch-click 10 14 ctrl
+expect-selection 2 0
+mark
+key shift+m
+wait-log '^Added constraint midpoint k[0-9]+ on p2, c6$' 20
+wait-idle
+expect-no-log 'again on the selection it kept'
+expect-model-text '{"query": "sketch", "uid": "F1"}' constraints.type=midpoint.point '^p2$'
+key Escape
+expect-selection 0 0
+command edit.undo
+wait-idle
+expect-model-text '{"query": "sketch", "uid": "F1"}' constraints.type=midpoint.point '^null$'
+
+# 4. The elliptical arc's major-axis end: clicked, then selected.
+mark
+command sketch.constraint.midpoint
+wait-log '^Sketch tool Midpoint$' 10
+sketch-click -5 -20
+sketch-click 10 -20
+wait-log '^Added constraint midpoint k[0-9]+ on p8, c14$' 20
+wait-idle
+capture-model-number p8x '{"query": "sketch", "uid": "F1"}' entities.id=p8.at.0
+capture-model-number p8y '{"query": "sketch", "uid": "F1"}' entities.id=p8.at.1
+expect-near ${p8x} 10 0 0.001
+expect-near ${p8y} -20 0 0.001
+mark
+key Escape
+wait-log '^Sketch tool ended: Midpoint$' 10
+command edit.undo
+wait-idle
+sketch-click -5 -20
+expect-selection 1 0
+sketch-click 10 -13 ctrl
+expect-selection 2 0
+mark
+command sketch.constraint.midpoint
+wait-log '^Added constraint midpoint k[0-9]+ on p8, c14$' 20
+wait-idle
+expect-model-text '{"query": "sketch", "uid": "F1"}' constraints.type=midpoint.point '^p8$'
+key Escape
+expect-selection 0 0
+command edit.undo
+wait-idle
+expect-model-text '{"query": "sketch", "uid": "F1"}' constraints.type=midpoint.point '^null$'
+
+# 5. The ellipse (clicked at its top), its point and the line.
+sketch-click -25 18
+expect-selection 1 0
+sketch-click -5 10 ctrl
+expect-selection 2 0
+sketch-click 10 7 ctrl
+expect-selection 3 0
+capture-undo-depth before
+mark
+command sketch.constraint.midpoint
+wait-log '^Sketch tool Midpoint$' 10
+wait-log '^Sketch notice: Midpoint does not take the selection: pick a point, a line or an arc[.]$' 10
+expect-log '^Sketch notice level: error$'
+expect-log '^Status error: Midpoint does not take the selection: pick a point, a line or an arc[.]'
+expect-selection 3 0
+mark
+key Escape
+wait-log '^Sketch tool ended: Midpoint$' 10
+wait-log '^Status line cleared [(]sketch/tool closed[)]$' 10
+
+# 6. One line too many.
+sketch-click -5 10
+expect-selection 1 0
+sketch-click 10 7 ctrl
+expect-selection 2 0
+sketch-click 35 24 ctrl
+expect-selection 3 0
+mark
+command sketch.constraint.midpoint
+wait-log '^Sketch notice: Midpoint does not take the selection: it takes a point and one line or arc, two lines or arcs, or three points[.]$' 10
+expect-log '^Sketch notice level: error$'
+expect-selection 3 0
+mark
+key Escape
+wait-log '^Sketch tool ended: Midpoint$' 10
+
+# 7. Symmetry: two points, a line and one more line.
+sketch-click 20 24
+expect-selection 1 0
+sketch-click 20 14 ctrl
+expect-selection 2 0
+sketch-click 10 7 ctrl
+expect-selection 3 0
+sketch-click 10 -13 ctrl
+expect-selection 4 0
+mark
+command sketch.constraint.symmetric
+wait-log '^Sketch notice: Symmetry does not take the selection: it takes two entities and one line or center point[.]$' 10
+expect-log '^Sketch notice level: error$'
+expect-selection 4 0
+mark
+key Escape
+wait-log '^Sketch tool ended: Symmetry$' 10
+
+# Curvature: three curves.
+sketch-click 35 24
+expect-selection 1 0
+sketch-click 35 14 ctrl
+expect-selection 2 0
+sketch-click 10 7 ctrl
+expect-selection 3 0
+mark
+command sketch.constraint.smooth
+wait-log '^Sketch notice: Curvature does not take the selection: it takes two curves[.]$' 10
+expect-log '^Sketch notice level: error$'
+expect-selection 3 0
+mark
+key Escape
+wait-log '^Sketch tool ended: Curvature$' 10
+
+# Horizontal/Vertical: a line, which it takes alone, and a point.
+sketch-click 35 24
+expect-selection 1 0
+sketch-click -5 10 ctrl
+expect-selection 2 0
+mark
+command sketch.constraint.horizontal_vertical
+wait-log '^Sketch notice: Horizontal/Vertical does not take the selection: it takes lines and spline handles, or points, but not both together[.]$' 10
+expect-log '^Sketch notice level: error$'
+expect-selection 2 0
+mark
+key Escape
+wait-log '^Sketch tool ended: Horizontal/Vertical$' 10
+
+# Coincident: a line, a point and another line; the two lines do not go
+# together.
+sketch-click 35 24
+expect-selection 1 0
+sketch-click -5 10 ctrl
+expect-selection 2 0
+sketch-click 35 14 ctrl
+expect-selection 3 0
+mark
+command sketch.constraint.coincident
+wait-log '^Sketch notice: Coincident does not take the selection: pick a point to go with the curve[.]$' 10
+expect-log '^Sketch notice level: error$'
+expect-selection 3 0
+mark
+key Escape
+wait-log '^Sketch tool ended: Coincident$' 10
+
+# Tangent: a line's end, another line and the first line itself.
+sketch-click 40 24
+expect-selection 1 0
+sketch-click 35 14 ctrl
+expect-selection 2 0
+sketch-click 30 24 ctrl
+expect-selection 3 0
+mark
+command sketch.constraint.tangent
+wait-log '^Sketch notice: Tangent does not take the selection: the point picked is an end of this curve: pick another curve[.]$' 10
+expect-log '^Sketch notice level: error$'
+expect-selection 3 0
+mark
+key Escape
+wait-log '^Sketch tool ended: Tangent$' 10
+
+# 8. Only the ellipse's profile selected.
+sketch-click -30 13
+expect-selection 1 1
+mark
+command sketch.constraint.midpoint
+wait-log '^Sketch notice: Midpoint does not take the selection: it takes points and curves of the sketch[.]$' 10
+expect-log '^Sketch notice level: error$'
+mark
+key Escape
+wait-log '^Sketch tool ended: Midpoint$' 10
+expect-selection 1 1
+mark
+command sketch.constraint.fix
+wait-log '^Sketch notice: Fix/Unfix does not take the selection: it takes points and curves of the sketch[.]$' 10
+expect-log '^Sketch notice level: error$'
+mark
+key Escape
+wait-log '^Sketch tool ended: Fix/Unfix$' 10
+
+# None of the refused selections changed the sketch.
+expect-undo-depth ${before} 0
+expect-never 'TestDriver: FAIL'

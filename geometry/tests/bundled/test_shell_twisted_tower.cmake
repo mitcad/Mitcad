@@ -5,4 +5,7 @@
 # the cavity, solid where it probes the wall.
 target_sources(test_geometry_loft_shell PRIVATE tests/test_shell_twisted_tower.cpp)
 add_test(NAME geometry.shell_twisted_tower COMMAND test_geometry_loft_shell shell_twisted_tower)
-set_tests_properties(geometry.shell_twisted_tower PROPERTIES TIMEOUT 600)
+# Traced (MITCAD_SHELL_TRACE), so that the check's log gives the time of each
+# step of the shell (mitcad#6054): it took 80 to 130 s before mitcad#6071.
+set_tests_properties(geometry.shell_twisted_tower PROPERTIES TIMEOUT 600
+  ENVIRONMENT "MITCAD_SHELL_TRACE=1")

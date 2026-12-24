@@ -28,7 +28,7 @@ mkdir -p "$MITCAD_TEST_WORK"
 cp "$root/core/pcb/testdata/sample.kicad_pcb" "$MITCAD_TEST_WORK/sample.kicad_pcb" ||
   { echo 'FAIL: the sample board' >&2; exit 1; }
 
-MITCAD_TEST_INPUT=$here/ui-scripts/board-import.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$here/ui-scripts/board-import.mitcad-ui \
   ui_run_app board-import --ui=qt --no-recovery --no-mcp --no-native-dialogs
 ui_expect_log '^TestDriver: done' 'File > Import of a .kicad_pcb board: Insert Board links it with its parts'
 ui_expect_no_log 'TestDriver: FAIL' 'no failed Insert Board step'

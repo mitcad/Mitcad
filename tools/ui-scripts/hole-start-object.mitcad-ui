@@ -1,0 +1,110 @@
+# SPDX-License-Identifier: MIT
+# Holes of one sketch started on the top faces of two bodies (mitcad#6134,
+# cloud report #2348) on hole-start-object.json: Sketch1 on XY with two
+# points under each of two boxes, 20 and 35 high. Run by
+# tools/ui-hole-start-object-test.sh, which then checks the saved design.
+#   1. Hole, Placement From Sketch: Start is Sketch Plane, without Start
+#      Object. Seen from below, Sketch Points takes the two points under
+#      the first box. Start Object: Start Object takes the next pick, the
+#      box's top face seen from above, and its body goes into Objects to
+#      Cut; OK adds one Hole of 2 holes.
+#   2. Sketch1, hidden once the Hole uses it, shown again by its eye; the
+#      same for the second box: a second Hole of 2 holes; saved.
+#   3. The first Hole edited shows Start Object with its face; Esc.
+expect-ever 'View area'
+wait-idle
+command view.bottom
+wait-idle
+command view.fit
+wait-idle
+
+# 1. The two points under the first box, started on its top face.
+mark
+command solid.hole
+expect-log '^Command Hole started'
+wait-idle 30
+qt-choice input_placement 'From Sketch'
+wait-idle 30
+expect-choice-text start '^Sketch Plane$'
+wait-log '^Panel Hole input start_object at [-0-9,]+ [(]hidden[)]$' 20
+mark
+click-view-point 10,10,0
+wait-log '^Hole Sketch Points: 1 sketch point' 30
+wait-idle 30
+mark
+click-view-point 30,30,0
+wait-log '^Hole Sketch Points: 2 sketch points' 30
+wait-idle 30
+mark
+qt-choice input_start 'Object'
+wait-log '^Hole: Start = Object' 20
+wait-log '^Panel Hole input start_object at [-0-9,]+$' 20
+wait-idle 30
+command view.top
+wait-idle 30
+mark
+click-view-point 20,20,20
+wait-log '^Hole Start Object: 1 face' 30
+expect-log '^Hole Start Object: Objects to Cut F1[.]b0$'
+wait-log '^Preview Hole: ok' 60
+wait-idle 30
+mark
+key Return
+wait-log '^Added 2 hole[(]s[)]' 60
+wait-idle 60
+expect-no-log '^Hole: OK refused'
+
+# 2. The same sketch again for the second box.
+mark
+click-logged '^Browser eye Root/Sketches/Sketch1 at '
+wait-log '^Visibility Root/Sketches/Sketch1: shown' 20
+wait-idle 30
+command view.bottom
+wait-idle 30
+mark
+command solid.hole
+expect-log '^Command Hole started'
+wait-idle 30
+qt-choice input_placement 'From Sketch'
+wait-idle 30
+mark
+click-view-point 70,10,0
+wait-log '^Hole Sketch Points: 1 sketch point' 30
+wait-idle 30
+mark
+click-view-point 90,30,0
+wait-log '^Hole Sketch Points: 2 sketch points' 30
+wait-idle 30
+mark
+qt-choice input_start 'Object'
+wait-log '^Hole: Start = Object' 20
+wait-idle 30
+command view.top
+wait-idle 30
+mark
+click-view-point 80,20,35
+wait-log '^Hole Start Object: 1 face' 30
+expect-log '^Hole Start Object: Objects to Cut F2[.]b0$'
+wait-log '^Preview Hole: ok' 60
+wait-idle 30
+mark
+key Return
+wait-log '^Added 2 hole[(]s[)]' 60
+wait-idle 60
+expect-no-log '^Hole: OK refused'
+mark
+command file.save
+wait-log '^Saved ' 30
+wait-idle
+
+# 3. The first Hole edited: its start as it was picked.
+mark
+dblclick-logged '^Timeline Hole1 at '
+wait-log '^Panel Hole input start_object at [-0-9,]+$' 30
+wait-idle 30
+expect-choice-text start '^Object$'
+mark
+key Escape
+wait-log '^Command Hole cancelled$' 30
+wait-idle 30
+expect-never 'Recompute failed|TestDriver: FAIL'

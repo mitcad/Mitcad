@@ -471,7 +471,6 @@ bool SketchModel::load(const QJsonObject& sketch) {
     d.offsetLabel = offsetLabel.value(QStringLiteral("offset")).toString();
     d.offsetRank = offsetLabel.value(QStringLiteral("rank")).toInt();
     d.measured = number(k, "measured");
-    d.signedOffset = flag(k, "signed");
     if (k.value(QStringLiteral("text")).isArray()) {
       d.text = v2(k.value(QStringLiteral("text")));
     }

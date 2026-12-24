@@ -62,6 +62,23 @@ std::vector<CommandDef> fileDocumentCommands(const FileCommandRuns& runs) {
                      QStringLiteral("file"),    QStringLiteral("project"),      QStringLiteral("mitcad cloud"),
                      QStringLiteral("folder")};
   commands.push_back(saveAs);
+  // No ellipsis: its question is a confirmation, not an input (mitcad#6256).
+  CommandDef revert = def("file.revert", Text::tr("Revert"), "revert",
+                          Text::tr("Drops the unsaved changes and opens the design as last saved"), QKeySequence(),
+                          runs.revert);
+  revert.keywords = {QStringLiteral("discard"),    QStringLiteral("unsaved changes"), QStringLiteral("last saved"),
+                     QStringLiteral("reload"),     QStringLiteral("restore"),         QStringLiteral("undo all"),
+                     QStringLiteral("file")};
+  revert.enabled = [state = runs.revertState] { return state().available(); };
+  revert.disabledReason = [state = runs.revertState] {
+    const RevertState now = state();
+    return now.inPlace     ? Text::tr("finish Edit in Place first")
+           : now.readOnly  ? Text::tr("the design is open read-only")
+           : !now.hasFile  ? Text::tr("the design has not been saved yet")
+           : !now.modified ? Text::tr("no unsaved changes")
+                           : QString();
+  };
+  commands.push_back(revert);
   // macOS names it Quit MitCad in the application menu (QuitRole, set
   // where the File menu is made).
   CommandDef exit = def("file.exit", Text::tr("Exit"), "exit",

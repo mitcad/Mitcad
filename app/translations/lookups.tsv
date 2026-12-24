@@ -4858,7 +4858,7 @@ RibbonLabel	Parallel		-
 RibbonLabel	Parameters		-
 RibbonLabel	Patch		-
 RibbonLabel	Paths		-
-RibbonLabel	Perpend.		-
+RibbonLabel	Perpendicular		-
 RibbonLabel	Pick Up		-
 RibbonLabel	Plastic		-
 RibbonLabel	Plates		-
@@ -5052,7 +5052,6 @@ View	Custom		-
 View	Custom Background		-
 View	Dark Background		-
 View	Diagnostics		-
-View	Display		-
 View	Fonts		-
 View	Front View		-
 View	General		-
@@ -7162,15 +7161,16 @@ mitcad::NavigationPreferences	Camera		-
 mitcad::NavigationPreferences	Command		-
 mitcad::NavigationPreferences	Command of button %1		-
 mitcad::NavigationPreferences	Command of the gesture %1		-
-mitcad::NavigationPreferences	Constrained orbit (Z stays up)		-
-mitcad::NavigationPreferences	Constrained orbit keeps Z upright. Zoom follows the cursor when enabled. The wheel zooms; pinch zooms, rotation rolls, and a two-finger double tap fits.		-
 mitcad::NavigationPreferences	Cursor		-
 mitcad::NavigationPreferences	Custom bindings:		-
 mitcad::NavigationPreferences	Dominant axis only		-
+mitcad::NavigationPreferences	Each move turns the view about the screen's horizontal and vertical axes; a circle rolls it		-
 mitcad::NavigationPreferences	Fly		-
+mitcad::NavigationPreferences	Free		-
 mitcad::NavigationPreferences	Gesture: %1		-
 mitcad::NavigationPreferences	Hold both buttons and drag; a left drag alone still selects		-
 mitcad::NavigationPreferences	Hold the right button, drag toward a direction and release it		-
+mitcad::NavigationPreferences	How a mouse orbit drag and the trackpad's scroll orbit turn the view		-
 mitcad::NavigationPreferences	How far an arrow key turns the 3D view		-
 mitcad::NavigationPreferences	How fast View › Turntable turns the 3D view, in degrees a second		-
 mitcad::NavigationPreferences	How the mouse and the trackpad pan, orbit and zoom: a ready-made mapping or Custom		-
@@ -7178,6 +7178,7 @@ mitcad::NavigationPreferences	Ignore weaker axes:		-
 mitcad::NavigationPreferences	Input		-
 mitcad::NavigationPreferences	Keep zoom on cube turns and face views		-
 mitcad::NavigationPreferences	Keeps Z upright and the view level; the roll axis does nothing		-
+mitcad::NavigationPreferences	Left and right turn the view about Z, up and down tilt it; Z stays upright		-
 mitcad::NavigationPreferences	Left drags used for selection and component movement are reserved. The orientation cube keeps its own gestures.		-
 mitcad::NavigationPreferences	Lock horizon		-
 mitcad::NavigationPreferences	Lock rotation		-
@@ -7198,6 +7199,7 @@ mitcad::NavigationPreferences	On		-
 mitcad::NavigationPreferences	Only the axis moved most moves the view, and it stays the same until the 3D mouse is released		-
 mitcad::NavigationPreferences	Orbit center:		-
 mitcad::NavigationPreferences	Orbit speed:		-
+mitcad::NavigationPreferences	Orbit style:		-
 mitcad::NavigationPreferences	Pan left and right		-
 mitcad::NavigationPreferences	Pan speed:		-
 mitcad::NavigationPreferences	Pan up and down		-
@@ -7213,14 +7215,22 @@ mitcad::NavigationPreferences	Reverse scroll orbit		-
 mitcad::NavigationPreferences	Reverse the zoom direction		-
 mitcad::NavigationPreferences	Reverse vertical pan		-
 mitcad::NavigationPreferences	Roll sideways		-
+mitcad::NavigationPreferences	Rounded Arcball		-
 mitcad::NavigationPreferences	Run commands with right-drag gestures		-
 mitcad::NavigationPreferences	Selection		-
 mitcad::NavigationPreferences	Smooth view transitions		-
 mitcad::NavigationPreferences	Spin		-
 mitcad::NavigationPreferences	Start from		-
 mitcad::NavigationPreferences	The cube's faces, edges and corners, the face views and Look At turn the view without fitting it		-
+mitcad::NavigationPreferences	The model follows the pointer on a ball in the middle of the view, smoothly past its rim too		-
+mitcad::NavigationPreferences	The model follows the pointer on a ball in the middle of the view; outside the ball it rolls		-
+mitcad::NavigationPreferences	The view turns by how far the pointer is from where the drag began; back there, it is as before		-
 mitcad::NavigationPreferences	Tilt forward and back		-
+mitcad::NavigationPreferences	Trackball		-
+mitcad::NavigationPreferences	Trackball Classic		-
 mitcad::NavigationPreferences	Trackpad scroll speed:		-
+mitcad::NavigationPreferences	Turntable (Z stays up)		-
+mitcad::NavigationPreferences	Turntable orbit keeps Z upright. Zoom follows the cursor when enabled. The wheel zooms; pinch zooms, rotation rolls, and a two-finger double tap fits.		-
 mitcad::NavigationPreferences	Turntable speed:		-
 mitcad::NavigationPreferences	Use a 3D mouse		-
 mitcad::NavigationPreferences	View turns, fits and the mouse wheel's zoom glide instead of jumping		-
@@ -8596,7 +8606,6 @@ mitcad::ViewController	The distance new extrusions, chamfers and offsets start w
 mitcad::ViewController	The fill of selected faces and bodies; the selection color until you choose one		-
 mitcad::ViewController	The font of MitCad's texts, at the Text size		-
 mitcad::ViewController	The home view of the whole design		-
-mitcad::ViewController	The key that pauses Line extensions and Point alignment while a sketch tool draws		-
 mitcad::ViewController	The language of MitCad's menus, panels and dialogs; Automatic follows the system		-
 mitcad::ViewController	The length unit new designs start in; opened files keep their own		-
 mitcad::ViewController	The next value box of a sketch tool		-
@@ -9061,10 +9070,6 @@ mitcad::report::FeedbackDialog	Whol&e Window		-
 mitcad::report::FeedbackDialog	You see everything the report holds before anything is sent.		-
 mitcad::report::RegionPicker	Drag over the part to report. Esc cancels.		-
 mitcad::report::ScreenshotView	Drag over the part of the screenshot to keep		-
-mitcad::sketch::CurvatureCombFields	Density		-
-mitcad::sketch::CurvatureCombFields	Scale		-
-mitcad::sketch::CurvatureCombFields	Teeth along each curve, 2 to 1000		-
-mitcad::sketch::CurvatureCombFields	The longest tooth's length: 1 is a quarter of the curves' size		-
 mitcad::sketch::FontPreferencesBox	Add…		-
 mitcad::sketch::FontPreferencesBox	Chooses a folder to add		-
 mitcad::sketch::FontPreferencesBox	Font folders		-
@@ -9102,9 +9107,7 @@ mitcad::sketch::Sketch3dPalette	Attaches the selected point to the vertex, edge,
 mitcad::sketch::Sketch3dPalette	Axis		-
 mitcad::sketch::Sketch3dPalette	Axis and Length		-
 mitcad::sketch::Sketch3dPalette	Back to the sketch's XY plane at the anchor, not rotated		-
-mitcad::sketch::Sketch3dPalette	Comb the selected curves, else the splines, with their inflection points		-
 mitcad::sketch::Sketch3dPalette	Construction		-
-mitcad::sketch::Sketch3dPalette	Curvature Comb		-
 mitcad::sketch::Sketch3dPalette	Delete with Dependents		-
 mitcad::sketch::Sketch3dPalette	Deletes the selected points with the curves, relations and dimensions that use them		-
 mitcad::sketch::Sketch3dPalette	Design axes		-
@@ -9135,7 +9138,6 @@ mitcad::sketch::Sketch3dPalette	Place points on the XY plane through the anchor	
 mitcad::sketch::Sketch3dPalette	Place points on the YZ plane through the anchor		-
 mitcad::sketch::Sketch3dPalette	Place points on the ZX plane through the anchor		-
 mitcad::sketch::Sketch3dPalette	Plane		-
-mitcad::sketch::Sketch3dPalette	Point, Line, the arcs and the splines of the SKETCH tab draw in space, and Sketch Fillet rounds corners of lines; Coincident, Tangent, Equal, Fix, Midpoint and Sketch Dimension apply to the selection, Align lines along sets lines along X, Y or Z of the sketch's or the design's axes, and the relations and dimensions above (Parallel, Perpendicular, Angle, Symmetric, Concentric, Curvature, On Plane among them); the other 2D sketch tools do not apply to a 3D sketch. Drag a point, a curve or a tangent handle to move it.		-
 mitcad::sketch::Sketch3dPalette	Relations		-
 mitcad::sketch::Sketch3dPalette	Release from Plane		-
 mitcad::sketch::Sketch3dPalette	Reset		-
@@ -9223,70 +9225,45 @@ mitcad::sketch::SketchOverlay	Sketch origin at %1, %2, %3 %4		-
 mitcad::sketch::SketchPalette	%1; its corner opens %2		-
 mitcad::sketch::SketchPalette	%n degree(s) of freedom		-
 mitcad::sketch::SketchPalette	3D Sketch		-
-mitcad::sketch::SketchPalette	<b>%1</b><br>Esc ends the tool; Enter accepts typed values.		-
 mitcad::sketch::SketchPalette	<b>Sketch Palette</b> <span style='color:%2'>%1</span>		-
 mitcad::sketch::SketchPalette	Auto constraint		-
 mitcad::sketch::SketchPalette	Choose the constraint symbols and whether the projected geometry is shown		-
 mitcad::sketch::SketchPalette	Clean Up Stale Projections		-
-mitcad::sketch::SketchPalette	Comb the selected curves, else the splines, with their inflection points		-
 mitcad::sketch::SketchPalette	Constrain each new entity to the first one this tool drew		-
 mitcad::sketch::SketchPalette	Constrain each new entity to the one this tool drew just before it		-
 mitcad::sketch::SketchPalette	Constraints		-
 mitcad::sketch::SketchPalette	Construction (X)		-
 mitcad::sketch::SketchPalette	Create		-
-mitcad::sketch::SketchPalette	Curvature Comb		-
-mitcad::sketch::SketchPalette	Cut the bodies at the sketch plane and hide what is in front of it, as Section Analysis does		-
-mitcad::sketch::SketchPalette	Dimension text		-
 mitcad::sketch::SketchPalette	Draw the end, center and sketch points; hidden points still snap and show under the pointer		-
 mitcad::sketch::SketchPalette	Draw the sketch's X and Y axes; hidden axes still snap and show under the pointer		-
 mitcad::sketch::SketchPalette	Filter		-
 mitcad::sketch::SketchPalette	Finish or Escape the active tool first, then turn the sketch into a 3D sketch		-
 mitcad::sketch::SketchPalette	Fully constrained		-
 mitcad::sketch::SketchPalette	Grid		-
-mitcad::sketch::SketchPalette	Hide Above Sketch		-
-mitcad::sketch::SketchPalette	Hide Bodies		-
-mitcad::sketch::SketchPalette	Hide the bodies while you sketch, as Hide/Show Bodies does		-
-mitcad::sketch::SketchPalette	Hover over a point, then place a point on its guide to add a Horizontal or Vertical constraint		-
-mitcad::sketch::SketchPalette	Keep selection		-
-mitcad::sketch::SketchPalette	Keep the chosen variants for later sessions and designs		-
 mitcad::sketch::SketchPalette	Keep the selected geometry selected after a constraint, for the next constraint or Construction (X)		-
-mitcad::sketch::SketchPalette	Line extensions		-
 mitcad::sketch::SketchPalette	Link to first		-
 mitcad::sketch::SketchPalette	Link to last		-
 mitcad::sketch::SketchPalette	Look At		-
 mitcad::sketch::SketchPalette	Look straight at the sketch plane		-
 mitcad::sketch::SketchPalette	Modify		-
-mitcad::sketch::SketchPalette	Name		-
-mitcad::sketch::SketchPalette	Name = value		-
-mitcad::sketch::SketchPalette	Point alignment		-
 mitcad::sketch::SketchPalette	Points that snap to nothing else snap to a grid that follows the zoom		-
 mitcad::sketch::SketchPalette	Project Again		-
 mitcad::sketch::SketchPalette	Projects the source again and carries the constraints and dimensions over to the new curves		-
-mitcad::sketch::SketchPalette	Remember variants		-
 mitcad::sketch::SketchPalette	Remove Filter		-
 mitcad::sketch::SketchPalette	Remove Filter: show every constraint symbol and the projected geometry again		-
 mitcad::sketch::SketchPalette	Removes, trims or unlinks projected curves that no longer match their source		-
-mitcad::sketch::SketchPalette	Rest the pointer on a line to snap onto its extension and to where two such extensions meet		-
 mitcad::sketch::SketchPalette	Selected curves become construction geometry, as X does; else new geometry does		-
-mitcad::sketch::SketchPalette	Selects the curves and points that are not fully constrained		-
 mitcad::sketch::SketchPalette	Settings		-
 mitcad::sketch::SketchPalette	Shade the closed regions, which Extrude and Revolve take		-
-mitcad::sketch::SketchPalette	Share variants with toolbar		-
-mitcad::sketch::SketchPalette	Show Unconstrained		-
-mitcad::sketch::SketchPalette	Show and choose the same variants here and on the toolbar		-
 mitcad::sketch::SketchPalette	Show axes		-
 mitcad::sketch::SketchPalette	Show constraints		-
 mitcad::sketch::SketchPalette	Show dimensions		-
 mitcad::sketch::SketchPalette	Show points		-
 mitcad::sketch::SketchPalette	Show profiles		-
-mitcad::sketch::SketchPalette	Signed distances		-
-mitcad::sketch::SketchPalette	Sketch Dimension makes horizontal and vertical distances signed		-
 mitcad::sketch::SketchPalette	Snap to		-
 mitcad::sketch::SketchPalette	Snap to grid		-
 mitcad::sketch::SketchPalette	Snap to line extensions		-
 mitcad::sketch::SketchPalette	Snap to point alignment		-
 mitcad::sketch::SketchPalette	Turns this sketch into a 3D sketch in place, keeping all its geometry		-
-mitcad::sketch::SketchPalette	Value		-
-mitcad::sketch::SketchPalette	What a dimension shows: its value, its parameter's name (d3) or both		-
 mitcad::spaces	Add Project…		-
 mitcad::spaces	Projects		-

@@ -306,3 +306,72 @@ fn keep_tools_and_a_join_kept_one_body_are_as_before() {
     assert!(remarks(&doc, uid).is_empty());
     assert_eq!(uids(&doc), ["F1.b0"]);
 }
+
+/// How often the join of the first cube with the others asked the kernel
+/// for a union, for whether a piece touches the target's and for an exact
+/// distance.
+fn join_work(bodies: &[[f64; 2]]) -> [usize; 3] {
+    let mut doc = cubes(kernel(true), bodies);
+    let tools: Vec<String> = (2..=bodies.len()).map(|i| format!("F{i}.b0")).collect();
+    let tools: Vec<&str> = tools.iter().map(String::as_str).collect();
+    let counts = |doc: &Document<MockKernel>| {
+        ["unite", "touch_within", "measure_between"].map(|op| doc.kernel().count(op))
+    };
+    let before = counts(&doc);
+    let (uid, _) = add(&mut doc, join("F1.b0", &tools, false));
+    assert_eq!(doc.status(uid), Some(&FeatureStatus::Ok));
+    let after = counts(&doc);
+    std::array::from_fn(|i| after[i] - before[i])
+}
+
+/// The union is the longest step of a join of many bodies (a machine of 257
+/// bodies, six pieces of it apart, opened with two of them and with exact
+/// distances, mitcad#6061): where the tools left apart do not touch
+/// the target, the join makes it once, as a join that leaves none apart
+/// does, and asks only whether each piece touches. Only a tool that touches
+/// has the target joined again without it (mitcad#5717).
+#[test]
+fn tools_that_do_not_touch_cost_no_second_union_and_no_distance() {
+    let joined = join_work(&[[0.0, 0.0], [5.0, 0.0]]);
+    assert!(joined[0] > 0, "{joined:?}");
+    assert_eq!(joined[1..], [0, 0]);
+
+    let apart = join_work(&[[0.0, 0.0], [5.0, 0.0], [30.0, 0.0], [60.0, 0.0]]);
+    assert_eq!(apart[0], joined[0], "{apart:?}");
+    assert!(apart[1] > 0, "{apart:?}");
+    assert_eq!(apart[2], 0, "{apart:?}");
+
+    let touching = join_work(&[[0.0, 0.0], [5.0, 0.0], [15.0 + HAIR, 0.0]]);
+    assert_eq!(touching[0], 2 * joined[0], "{touching:?}");
+    assert_eq!(touching[2], 0, "{touching:?}");
+
+    // One of them touches: the target is made again, as before.
+    let both = join_work(&[[0.0, 0.0], [5.0, 0.0], [15.0 + HAIR, 0.0], [60.0, 0.0]]);
+    assert_eq!(both[0], 2 * joined[0], "{both:?}");
+}
+
+/// Without a second union the bodies are the same: the target's piece holds
+/// the target and the tool that fused, each tool apart is the body it was.
+#[test]
+fn tools_that_do_not_touch_stay_the_bodies_they_were() {
+    let mut doc = cubes(
+        kernel(true),
+        &[[0.0, 0.0], [5.0, 0.0], [30.0, 0.0], [60.0, 0.0]],
+    );
+    let (uid, _) = add(&mut doc, join("F1.b0", &["F2.b0", "F3.b0", "F4.b0"], false));
+    assert_eq!(uids(&doc), ["F1.b0", "F5.b0", "F5.b1"]);
+    let bounds = |doc: &Document<MockKernel>, body: &str| {
+        let b = doc.body_shape(body.parse().unwrap()).unwrap().bounds;
+        let b = b.expect("bounds");
+        (b.min, b.max)
+    };
+    let target = ([0.0, 0.0, 0.0], [15.0, 10.0, 10.0]);
+    assert!(same_box(bounds(&doc, "F1.b0"), target));
+    assert!(same_box(bounds(&doc, "F5.b0"), cube_box([30.0, 0.0])));
+    assert!(same_box(bounds(&doc, "F5.b1"), cube_box([60.0, 0.0])));
+    for (body, feature) in [("F5.b0", "box(F3:"), ("F5.b1", "box(F4:")] {
+        let shape = doc.body_shape(body.parse().unwrap()).unwrap();
+        assert!(shape.history.starts_with(feature), "{}", shape.history);
+    }
+    assert_quiet_on_recompute(&mut doc, uid, TOOL_NOT_TOUCHING);
+}

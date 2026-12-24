@@ -1,12 +1,12 @@
 # SPDX-License-Identifier: MIT
-# Preferences › Display › Use drop-down lists for Extrude options
+# Preferences › Extrude › Use drop-down lists for Extrude options
 # (mitcad#5705, GitHub mitcad/Mitcad#1787), the second run: the app started
 # again on the design tools/ui-scripts/extrude-drop-downs.mitcad-ui saved
 # (the block and Extrude2, F4: the rectangle Two Sides, Distance 10 mm and
 # Distance 2 5 mm, 54000 mm3 in two bodies):
 #   1. The preference is still on: Extrude2's edit shows drop-downs with
 #      its saved choices; Distance 2 10 mm, OK: 56000 mm3.
-#   2. Switched off in Preferences › Display: the next edit shows icon
+#   2. Switched off in Preferences › Extrude: the next edit shows icon
 #      buttons, the same saved choices pressed; Distance 2 5 mm again, OK:
 #      54000 mm3, as the drop-downs made it.
 # Run by tools/ui-extrude-drop-downs-test.sh (Docked and Floating).
@@ -40,9 +40,9 @@ wait-log 'Edited F[0-9]+' 30
 wait-idle
 expect-model-bodies 2 56000
 
-# 2. Preferences › Display: off, OK by Return from the search field.
+# 2. Preferences › Extrude: off, OK by Return from the search field.
 mark
-command tools.preferences.display
+command tools.preferences.extrude
 focus-dialog '^(Preferences|Settings)$'
 expect-widget-property extrudeDropDowns checked true
 focus-widget extrudeDropDowns

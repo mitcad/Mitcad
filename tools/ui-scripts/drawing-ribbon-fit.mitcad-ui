@@ -4,7 +4,7 @@
 # (drawing-ribbon-fit.json):
 #   1. The window 1280 x 800, the drawing opened from the browser: its tab
 #      alone, its groups fitted to the window.
-#   2. Preferences › Display › Toolbar labels: Icons only, then Labels under
+#   2. Preferences › Appearance › Toolbar labels: Icons only, then Labels under
 #      icons, then Icons only again. Each change logs the tab's collapsed
 #      groups ("Ribbon collapsed DRAWING: none", Ribbon::setButtonLabels),
 #      and a later fit logs them again where they change; a picture with
@@ -33,7 +33,7 @@ sleep 500
 
 # 2. Icons only (the start, where the layout shows labels by default),
 # Labels under icons, Icons only again.
-command tools.preferences.display
+command tools.preferences.appearance
 focus-dialog '^(Preferences|Settings)$'
 qt-choice ribbonLabels 'Icons only'
 key Return
@@ -41,7 +41,7 @@ focus-main
 wait-idle
 sleep 500
 mark
-command tools.preferences.display
+command tools.preferences.appearance
 focus-dialog '^(Preferences|Settings)$'
 qt-choice ribbonLabels 'Labels under icons'
 key Return
@@ -52,7 +52,7 @@ wait-idle
 sleep 500
 screenshot '${MITCAD_TEST_WORK}/drawing-ribbon-fit-${MITCAD_TEST_LAYOUT}-labels.png'
 mark
-command tools.preferences.display
+command tools.preferences.appearance
 focus-dialog '^(Preferences|Settings)$'
 qt-choice ribbonLabels 'Icons only'
 key Return

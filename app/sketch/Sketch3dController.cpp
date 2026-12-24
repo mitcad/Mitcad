@@ -559,8 +559,17 @@ protected:
       return;
     }
     if (m_c.sourcePick() != Sketch3dController::SourcePick::None) {
-      paintSource(painter, ink, halo);
+      paintSnapped(painter, ink, halo, m_c.sourceSnap());
       return;
+    }
+    // The points a panel holds and the one a click gives it (mitcad#6144:
+    // Move/Copy's Point to Point).
+    if (m_c.paused()) {
+      paintPanelPicks(painter, viewColor(ColorRole::Handle, dark));
+      if (const std::optional<SnapTarget> snap = m_c.panelSnap()) {
+        paintSnapped(painter, ink, halo, snap);
+        return;
+      }
     }
     // A point under the pointer whose marker the view does not draw (Show
     // points off, mitcad#3625): its ball, as the 2D sketch's overlay draws
@@ -586,7 +595,7 @@ private:
   // at each inflection, in what an inspection points at.
   void paintComb(QPainter& painter, const QColor& halo, bool dark) {
     const CurvatureCombDrawing& comb = m_c.curvatureComb();
-    if (!m_c.showCurvatureComb() || comb.empty()) {
+    if (!m_c.curvatureCombShown() || comb.empty()) {
       return;
     }
     const QColor color = viewColor(ColorRole::PreviewTarget, dark);
@@ -599,6 +608,17 @@ private:
     }
     painter.setPen(QPen(color, 1.6));
     for (const auto& [from, to] : comb.envelopeLines()) {
+      painter.drawLine(at(from), at(to));
+    }
+    // The teeth and portions under the kept analysis' Radius Limit
+    // (mitcad#5804) in the under-limit color.
+    const QColor under = viewColor(ColorRole::PrintThin, dark);
+    painter.setPen(QPen(under, 1.0));
+    for (const auto& [from, to] : comb.underTeethLines()) {
+      painter.drawLine(at(from), at(to));
+    }
+    painter.setPen(QPen(under, 2.4));
+    for (const auto& [from, to] : comb.portionLines()) {
       painter.drawLine(at(from), at(to));
     }
     painter.setPen(QPen(color, 2.0));
@@ -659,9 +679,25 @@ private:
     paintBadge(painter, ink, halo, target, m_c.dragText(), preview.refused ? mark : QColor());
   }
 
-  // The source a click would take, with its badge.
-  void paintSource(QPainter& painter, const QColor& ink, const QColor& halo) {
-    const std::optional<SnapTarget> snap = m_c.sourceSnap();
+  // The points picked for a panel, a dashed line from the first to the
+  // second, as the 2D sketch draws Move/Copy's.
+  void paintPanelPicks(QPainter& painter, const QColor& color) {
+    const std::vector<Xyz> picks = m_c.panelPicks();
+    painter.save();
+    if (picks.size() >= 2) {
+      painter.setPen(QPen(color, 1.5, Qt::DashLine));
+      painter.drawLine(onScreen(picks[0]), onScreen(picks[1]));
+    }
+    painter.setPen(QPen(color, 1.5));
+    painter.setBrush(color);
+    for (const Xyz& at : picks) {
+      painter.drawEllipse(onScreen(at), 3.5, 3.5);
+    }
+    painter.restore();
+  }
+
+  // The source or point a click would take, with its badge.
+  void paintSnapped(QPainter& painter, const QColor& ink, const QColor& halo, const std::optional<SnapTarget>& snap) {
     if (!snap) {
       return;
     }
@@ -770,8 +806,6 @@ Sketch3dController::Sketch3dController(SketchHost& host, OcctViewer& viewer, QOb
   m_overlay = new Sketch3dOverlay(*this, &viewer);
   m_overlay->hide();
   viewer.installEventFilter(this);
-  // A UI preference, as the 2D sketch's (mitcad#3636).
-  m_showComb = QSettings().value(QStringLiteral("sketch3d/curvatureComb"), false).toBool();
   // The overlay follows the camera; the places are logged once it rests.
   connect(&viewer, &OcctViewer::viewChanged, m_overlay, [this] {
     if (isActive()) {
@@ -1144,9 +1178,18 @@ bool Sketch3dController::eventFilter(QObject* watched, QEvent* event) {
     // While a tool draws, the left button is its own (mitcad#1525); with
     // none, a press on a point, a curve or a tangent handle drags it, and
     // a source pick takes the click (mitcad#1526).
-    // A panel over the sketch (mitcad#4707) takes the view's picks.
+    // A panel over the sketch (mitcad#4707) takes the view's picks, its
+    // point inputs those the sketch's snaps find (mitcad#6144).
     if (m_paused) {
-      return QObject::eventFilter(watched, event);
+      return (isActive() && panelSnapPick(event)) || QObject::eventFilter(watched, event);
+    }
+    // A press while a job holds the model waits for it, with its moves and
+    // its release (mitcad#6114).
+    const bool cube = event->type() == QEvent::MouseButtonPress &&
+                      m_viewer.isOnOrientationCube(static_cast<QMouseEvent*>(event)->position());
+    if (isActive() && toolActive() && !cube && !m_viewer.cubeInteraction() &&
+        m_waitingPresses.keep(m_host, this, m_viewer, *event, [this](QEvent* kept) { eventFilter(&m_viewer, kept); })) {
+      return true;
     }
     if (isActive() && toolActive() && toolMouse(event)) {
       return true;

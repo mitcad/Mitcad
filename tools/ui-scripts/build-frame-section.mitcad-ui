@@ -1,0 +1,196 @@
+# SPDX-License-Identifier: MIT
+# Profile Frame on a frame whose section is a sketch's region (mitcad#6248,
+# GitHub #1883), on build-frame-section.json: four profiles of Sketch1's
+# region (F1, 40 x 30) along a 500 x 350 rectangle, mitered, 2040000 mm3;
+# Sketch3 (F3) another region, 60 x 30; the test library's square bar (rows
+# Small 20 x 20 and Large 30 x 30) not in the design.
+#   1. Edit Frame opens with Custom Sketch Profile on and its region in
+#      Section; the unchanged frame asks for another choice in a hint, no
+#      error (mitcad#6447), no preview, Change off.
+#   2. Sketch3's region clicked as the Section: previewed; Change: one undo
+#      step, no preview body left drawn.
+#   3. The reported swap: Custom Sketch Profile off asks for the component
+#      in a hint, no error, Change off (mitcad#6445); a component of the
+#      library chosen, previewed, Change: one undo step, nothing left drawn.
+#   4. Back: Custom Sketch Profile on waits for a region, Sketch1's clicked:
+#      previewed, Change, the first frame's volume again.
+#   5. Sketch3's region previewed and canceled: the frame as it was, nothing
+#      left drawn.
+#   6. A section the model refuses, a sketch over a body made after the
+#      frame: an error, Change off, nothing changed (mitcad#6447); then a new
+#      design in the same window draws nothing.
+# Run by tools/ui-build-frame-section-test.sh (Linux).
+expect-ever 'View area'
+wait-idle
+window-resize 1400 990
+command view.fit
+wait-idle
+expect-model-bodies 4 2040000
+expect-shown-bodies 4 0
+capture-undo-depth start
+
+# 1. The frame's section shown.
+mark
+context-menu-logged '^Timeline group Frame 1 at ' 'Edit Frame'
+wait-log '^Edit Frame of group Frame 1$' 30
+wait-log '^BUILD profile frame Frame 1: corners mitre$' 30
+wait-log '^BUILD profile frame Frame 1: Custom Sketch Profile of F1$' 30
+wait-log '^Preview Profile Frame: not built: The frame.*choose another[.]$' 30
+wait-log '^Panel Profile Frame message: hint: The frame.s profiles are of this component, size and corners: choose another[.]$' 30
+wait-idle 30
+expect-no-log '^Panel Profile Frame message box: error: '
+expect-widget-property input_sketch_section checked true
+expect-widget-property commandOk enabled false
+expect-no-log '^Preview Profile Frame: .*bodies shown as a preview'
+expect-undo-depth ${start} 0
+expect-model-text '{"query":"build_parts"}' parts.0.section.sketch '^F1$'
+
+# 2. Another region of a sketch.
+mark
+click-logged '^Panel Profile Frame input section_pick at '
+wait-idle
+mark
+click-pick 'profile F3/'
+wait-log '^BUILD profile frame section: .*F3.* picked$' 30
+wait-log '^BUILD profile frame Frame 1: 4 profile[(]s[)] become ' 60
+wait-log '^Preview Profile Frame: 4 new bodies shown as a preview$' 60
+wait-idle
+expect-shown-bodies 4 4
+expect-undo-depth ${start} 0
+mark
+key Return
+wait-log '^Done Profile Frame$' 60
+wait-idle 30
+expect-undo-depth ${start} 1
+expect-model-bodies 4 3060000
+expect-shown-bodies 4 0
+expect-model-text '{"query":"build_parts"}' parts.0.section.sketch '^F3$'
+expect-model-text '{"query":"build_parts"}' parts.0.framing.corners '^mitre$'
+
+# 3. A library component instead (the reported swap).
+mark
+context-menu-logged '^Timeline group Frame 1 at ' 'Edit Frame'
+wait-log '^BUILD profile frame Frame 1: Custom Sketch Profile of F3$' 30
+wait-idle 30
+mark
+click-logged '^Panel Profile Frame input sketch_section at '
+wait-log '^BUILD profile frame: Custom Sketch Profile off$' 30
+wait-log '^Preview Profile Frame: not built: Choose the component' 30
+wait-log '^Panel Profile Frame message: hint: Choose the component the frame.s profiles are made of[.]$' 30
+wait-idle
+expect-no-log '^Panel Profile Frame message box: error: Choose the component'
+expect-widget-property commandOk enabled false
+mark
+click-logged '^Panel Profile Frame input part at '
+wait-log '^Part picker opened: ' 30
+wait-log '^Part picker tile test-profiles/p-rows-test.* at ' 30
+focus-dialog '^Component Picker - Profile$'
+mark
+dialog-click-logged '^Part picker tile test-profiles/p-rows-test.* at '
+wait-log '^Part picker chose test-profiles/p-rows-test' 30
+wait-log '^Preview Profile Frame: 4 new bodies shown as a preview$' 60
+focus-main
+wait-idle
+expect-shown-bodies 4 4
+mark
+key Return
+wait-log '^Done Profile Frame$' 60
+wait-idle 30
+expect-undo-depth ${start} 2
+expect-shown-bodies 4 0
+expect-model-text '{"query":"build_parts"}' parts.0.section '^null$'
+expect-model-text '{"query":"build_parts"}' parts.0.framing.corners '^mitre$'
+
+# 4. Back to the first sketch's region.
+mark
+context-menu-logged '^Timeline group Frame 1 at ' 'Edit Frame'
+wait-log '^BUILD profile frame Frame 1: corners mitre$' 30
+wait-idle 30
+expect-widget-property input_sketch_section checked false
+mark
+click-logged '^Panel Profile Frame input sketch_section at '
+wait-log '^BUILD profile frame: Custom Sketch Profile on$' 30
+wait-log '^Panel Profile Frame message: hint: Select Section[.]$' 30
+wait-idle
+expect-shown-bodies 4 0
+expect-widget-property commandOk enabled false
+mark
+click-pick 'profile F1/'
+wait-log '^BUILD profile frame section: .*F1.* picked$' 30
+wait-log '^Preview Profile Frame: 4 new bodies shown as a preview$' 60
+wait-idle
+expect-shown-bodies 4 4
+mark
+key Return
+wait-log '^Done Profile Frame$' 60
+wait-idle 30
+expect-undo-depth ${start} 3
+expect-model-bodies 4 2040000
+expect-shown-bodies 4 0
+expect-model-text '{"query":"build_parts"}' parts.0.section.sketch '^F1$'
+
+# 5. Canceled.
+mark
+context-menu-logged '^Timeline group Frame 1 at ' 'Edit Frame'
+wait-log '^BUILD profile frame Frame 1: Custom Sketch Profile of F1$' 30
+wait-idle 30
+mark
+click-logged '^Panel Profile Frame input section_pick at '
+wait-idle
+mark
+click-pick 'profile F3/'
+wait-log '^Preview Profile Frame: 4 new bodies shown as a preview$' 60
+wait-idle
+expect-shown-bodies 4 4
+key Escape
+wait-idle 30
+expect-shown-bodies 4 0
+expect-undo-depth ${start} 3
+expect-model-bodies 4 2040000
+
+# 6. A refused section stays an error; then another design.
+model-command '{"cmd":"add_feature","name":"LateBlock","def":{"type":"box","plane":{"type":"origin","plane":"xy"},"corner":[360,-120],"length":40,"width":30,"height":10,"operation":"new_body"}}'
+capture-model-text block '{"query":"timeline"}' 'features.name=LateBlock.uid'
+model-command '{"cmd":"add_feature","name":"LatePlane","def":{"type":"construction_plane","definition":{"type":"offset","plane":{"body":"${block}.b0","face":"${block}:top"},"distance":5}}}'
+capture-model-text plane '{"query":"timeline"}' 'features.name=LatePlane.uid'
+model-command '{"cmd":"add_feature","name":"LateSection","def":{"type":"sketch","plane":"${plane}","entities":[{"id":"p1","type":"point","at":[300,-120]},{"id":"p2","type":"point","at":[340,-120]},{"id":"p3","type":"point","at":[340,-90]},{"id":"p4","type":"point","at":[300,-90]},{"id":"c5","type":"line","start":"p1","end":"p2"},{"id":"c6","type":"line","start":"p2","end":"p3"},{"id":"c7","type":"line","start":"p3","end":"p4"},{"id":"c8","type":"line","start":"p4","end":"p1"}]}}'
+capture-model-text late '{"query":"timeline"}' 'features.name=LateSection.uid'
+wait-idle 30
+expect-model-bodies 5 2052000
+capture-undo-depth refused
+mark
+context-menu-logged '^Timeline group Frame 1 at ' 'Edit Frame'
+wait-log '^BUILD profile frame Frame 1: Custom Sketch Profile of F1$' 30
+wait-log '^Panel Profile Frame message: hint: The frame' 30
+wait-idle 30
+mark
+click-logged '^Panel Profile Frame input section_pick at '
+wait-idle
+mark
+click-pick 'profile ${late}/'
+wait-log '^BUILD profile frame section: .*${late}.* picked$' 30
+wait-log '^Panel Profile Frame message box: error: .*comes after the profiles in the timeline' 60
+wait-idle
+expect-widget-property commandOk enabled false
+expect-no-log '^Preview Profile Frame: .*bodies shown as a preview'
+expect-shown-bodies 5 0
+expect-undo-depth ${refused} 0
+key Escape
+wait-idle 30
+expect-undo-depth ${refused} 0
+expect-model-bodies 5 2052000
+expect-model-text '{"query":"build_parts"}' parts.0.section.sketch '^F1$'
+# In the same window, so that the same view draws it.
+set-setting documents/openInCurrentWindow true
+mark
+command file.new_design
+wait-log '^Save question: ' 30
+focus-dialog '^Save changes to .*\?$'
+button "^Don't Save$"
+focus-main
+wait-idle 30
+expect-model-bodies 0 0
+expect-no-log '^Document window created: '
+expect-shown-bodies 0 0
+set-setting documents/openInCurrentWindow false
+expect-never 'TestDriver: FAIL'

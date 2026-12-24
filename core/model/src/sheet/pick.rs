@@ -17,7 +17,12 @@
 //! `<F>:lofted_front(<i>)` and `lofted_back`, one for each region of the
 //! transition, all its one panel's surface; a Contour Roll's are the
 //! revolve's `<F>:side(c<k>)` of the front's and the back's curves of its
-//! section ([`rolled_face`]).
+//! section ([`rolled_face`]). A pick on a roll's face also names the arc
+//! of the roll it lies on, as Unfold's and Refold's Bends take it
+//! (mitcad#5722, [`rolled_arc`]). Where the section is arcs alone, every
+//! front and back face is an arc of the section, and the walls along the
+//! roll at the section's two ends stand for the arcs the roll runs along
+//! (mitcad#6290, [`rolled_wall`]).
 
 use serde_json::{Value, json};
 
@@ -127,16 +132,18 @@ pub fn parse_face(name: &str) -> Option<PickedFace> {
 /// the profile's end, the back's pieces run backwards and the line across
 /// the profile's start. The front's and the back's faces are the roll's
 /// panel's surface; None for any other name (the section's ends and the
-/// roll's start and end are walls, which no sheet feature takes on a roll).
+/// roll's start and end are walls: only Unfold's and Refold's Bends take
+/// those at the section's ends, of a section of arcs alone,
+/// [`rolled_wall`]).
 fn rolled_face(state: &SheetState, name: &str) -> Option<PickedFace> {
     let (panel, _, _) = rolled_piece(state, name)?;
     Some(PickedFace::Surface(SheetDomainRef::Panel(panel)))
 }
 
-/// The roll's panel, its chart and the index of the piece of its profile
-/// whose front or back a face of a Contour Roll's body is
-/// ([`rolled_face`]'s names).
-fn rolled_piece<'a>(
+/// The roll's panel, its chart and the number `k` of the curve of its
+/// closed section that a face `<F>:side(c<k>)` of a Contour Roll's body
+/// is swept from ([`rolled_face`]'s names).
+fn rolled_curve<'a>(
     state: &'a SheetState,
     name: &str,
 ) -> Option<(PanelId, &'a RolledEmbedding, usize)> {
@@ -162,6 +169,17 @@ fn rolled_piece<'a>(
         .strip_suffix(')')?
         .parse()
         .ok()?;
+    Some((panel, rolled, k))
+}
+
+/// The roll's panel, its chart and the index of the piece of its profile
+/// whose front or back a face of a Contour Roll's body is
+/// ([`rolled_face`]'s names).
+fn rolled_piece<'a>(
+    state: &'a SheetState,
+    name: &str,
+) -> Option<(PanelId, &'a RolledEmbedding, usize)> {
+    let (panel, rolled, k) = rolled_curve(state, name)?;
     let m = rolled.pieces.len();
     if (1..=m).contains(&k) {
         return Some((panel, rolled, k - 1));
@@ -170,6 +188,43 @@ fn rolled_piece<'a>(
     (m + 2..=2 * m + 1)
         .contains(&k)
         .then(|| (panel, rolled, 2 * m + 1 - k))
+}
+
+/// Whether the section of a roll has no straight part (as it was rolled,
+/// whichever of its arcs are open).
+fn arcs_alone(rolled: &RolledEmbedding) -> bool {
+    rolled.pieces.iter().all(|p| p.centre.is_some())
+}
+
+/// An end of a Contour Roll's section, where the sheet's thickness wall
+/// runs along the whole roll (mitcad#6290).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum SectionEnd {
+    Start,
+    End,
+}
+
+/// The wall along a Contour Roll at an end of its section that a face
+/// name of its body is, for a section of arcs alone (mitcad#6290): there
+/// each front and back face is an arc of the section, so the walls are what
+/// stands for the arcs of the path, or the turn about the axis. None for a
+/// section with a straight part, whose faces pick those arcs.
+fn rolled_wall<'a>(
+    state: &'a SheetState,
+    name: &str,
+) -> Option<(PanelId, &'a RolledEmbedding, SectionEnd)> {
+    let (panel, rolled, k) = rolled_curve(state, name)?;
+    if !arcs_alone(rolled) {
+        return None;
+    }
+    let m = rolled.pieces.len();
+    if k == m + 1 {
+        Some((panel, rolled, SectionEnd::End))
+    } else if k == 2 * m + 2 {
+        Some((panel, rolled, SectionEnd::Start))
+    } else {
+        None
+    }
 }
 
 /// The fold of a lofted flange or the arc of a contour roll's profile that
@@ -294,8 +349,7 @@ fn fold_on_body(state: &SheetState, bend: BendId) -> (Option<String>, Option<[f6
                 fold.start[1] + s * (fold.end[1] - fold.start[1]),
             ]
         };
-        let shares = [0.5, 0.25, 0.75, 0.125, 0.375, 0.625, 0.875, 0.0625, 0.9375];
-        let uv = shares
+        let uv = SHARES
             .iter()
             .map(|s| along(*s))
             .find(|uv| patch.regions.iter().any(|r| super::flat::contains(r, *uv)))
@@ -323,6 +377,212 @@ fn fold_on_body(state: &SheetState, bend: BendId) -> (Option<String>, Option<[f6
         .nth(bend.slot as usize)
         .map(|(k, _)| format!("{}:side(c{})", panel.feature, k + 1));
     (face, None)
+}
+
+/// The arc of a Contour Roll a pick on its front or back face `name` lies
+/// on (mitcad#5722), as the bend Unfold opens and Refold rolls back: a face
+/// of an arc of the section is that arc; on a face of a line of the
+/// section, the turn of a roll about an axis, or along a path the path's
+/// arc the point `at` lies on (none on a straight run, or without a
+/// point). Slots as [`RolledEmbedding::arcs`] numbers them: the Flat
+/// Pattern's bends of the roll, then an axis roll's turn.
+fn rolled_arc(state: &SheetState, name: &str, at: Option<[f64; 3]>) -> Option<BendId> {
+    let (panel, rolled, piece) = rolled_piece(state, name)?;
+    let arc = if rolled.pieces[piece].centre.is_some() {
+        RolledArc::Section(piece)
+    } else {
+        arc_along(rolled, at)?
+    };
+    arc_bend(panel, rolled, arc)
+}
+
+/// The other arc a pick on a front or back face `name` of a roll whose
+/// section is arcs alone could mean (mitcad#6290): [`rolled_arc`] answers
+/// the section's arc, and this the path's arc at the point `at`, or the
+/// turn about the axis. None on a straight run of the path or without a
+/// point there, and for a section with a straight part.
+fn other_arc(state: &SheetState, name: &str, at: Option<[f64; 3]>) -> Option<BendId> {
+    let (panel, rolled, _) = rolled_piece(state, name)?;
+    if !arcs_alone(rolled) {
+        return None;
+    }
+    arc_bend(panel, rolled, arc_along(rolled, at)?)
+}
+
+/// The arc a roll runs along at the point `at` of its body: the turn about
+/// its axis, wherever it is, or the arc of its path there (none on a
+/// straight run, or without a point).
+fn arc_along(rolled: &RolledEmbedding, at: Option<[f64; 3]>) -> Option<RolledArc> {
+    if rolled.path.is_empty() {
+        return Some(RolledArc::Turn);
+    }
+    let (chart, _) = rolled.coordinates(at?)?;
+    let run = rolled.path.iter().position(|run| chart[0] <= run.to)?;
+    (rolled.path[run].turn != 0.0).then_some(RolledArc::Path(run))
+}
+
+/// The bend an Unfold names the arc `arc` of the roll by.
+fn arc_bend(panel: PanelId, rolled: &RolledEmbedding, arc: RolledArc) -> Option<BendId> {
+    let slot = rolled.arcs().iter().position(|a| *a == arc)?;
+    Some(BendId {
+        feature: panel.feature,
+        slot: slot as u32,
+    })
+}
+
+/// Where along an arc or a line a point of the material is looked for: its
+/// middle first, then nearer its ends.
+const SHARES: [f64; 9] = [0.5, 0.25, 0.75, 0.125, 0.375, 0.625, 0.875, 0.0625, 0.9375];
+
+/// Where an arc of a Contour Roll's path, or its turn about an axis, lies on
+/// the body (mitcad#6200: an edit of an Unfold or a Refold loads it as a
+/// face the body has): the front face of a line of the section
+/// (`<F>:side(c<k>)`) and a point of it on the arc, which [`rolled_arc`]
+/// answers with the same arc. The line that rises most along the axis or
+/// the path plane's normal first, whose face is curved along the arc alone;
+/// the point where the blank has material, the arc's middle first. A section
+/// of arcs alone has no such line: the wall along the roll at an end of the
+/// section, in the middle of the `thickness` (mitcad#6290, [`wall_place`]).
+/// None for an arc of the section ([`fold_on_body`] places it).
+fn arc_on_body(state: &SheetState, thickness: f64, bend: BendId) -> Option<(String, [f64; 3])> {
+    let panel = super::folded::roll::rolled_panel(state)?;
+    let patch = chart(state, SheetDomainRef::Panel(panel)).ok()?;
+    let SheetEmbedding::Rolled(rolled) = &patch.embedding else {
+        return None;
+    };
+    let (from, to) = match *rolled.arcs().get(bend.slot as usize)? {
+        RolledArc::Section(_) => return None,
+        RolledArc::Path(run) => (rolled.path[run].from, rolled.path[run].to),
+        RolledArc::Turn => (0.0, rolled.length()),
+    };
+    if arcs_alone(rolled) {
+        return Some(wall_place(panel, patch, rolled, thickness, [from, to]));
+    }
+    let pieces = &rolled.pieces;
+    let mut lines: Vec<usize> = (0..pieces.len())
+        .filter(|k| pieces[*k].centre.is_none())
+        .collect();
+    let rise = |k: usize| (pieces[k].end[1] - pieces[k].start[1]).abs();
+    lines.sort_by(|a, b| rise(*b).total_cmp(&rise(*a)));
+    let place = |k: usize, uv: [f64; 2]| {
+        (
+            format!("{}:side(c{})", panel.feature, k + 1),
+            rolled.point(uv, 0.0),
+        )
+    };
+    let mut first = None;
+    for k in lines {
+        let piece = &pieces[k];
+        for u in SHARES {
+            for v in SHARES {
+                let uv = [
+                    from + u * (to - from),
+                    piece.from + v * (piece.to - piece.from),
+                ];
+                if patch.regions.iter().any(|r| super::flat::contains(r, uv)) {
+                    return Some(place(k, uv));
+                }
+                if first.is_none() {
+                    first = Some((k, uv));
+                }
+            }
+        }
+    }
+    first.map(|(k, uv)| place(k, uv))
+}
+
+/// Where the arc of a roll from `along[0]` to `along[1]` of its chart lies
+/// on the walls at its section's ends ([`rolled_wall`]): the wall's face
+/// and a point on it in the middle of the thickness, where the blank still
+/// reaches that end (a cut can have taken a wall away), at the section's
+/// start first and the arc's middle first.
+fn wall_place(
+    panel: PanelId,
+    patch: &SheetPatch,
+    rolled: &RolledEmbedding,
+    thickness: f64,
+    along: [f64; 2],
+) -> (String, [f64; 3]) {
+    // How far inside the blank's edge (mm) its material is looked for.
+    const INSIDE: f64 = 1e-3;
+    let m = rolled.pieces.len();
+    let width = rolled.width();
+    let walls = [(2 * m + 2, 0.0, INSIDE), (m + 1, width, width - INSIDE)];
+    let place = |k: usize, uv: [f64; 2]| {
+        (
+            format!("{}:side(c{k})", panel.feature),
+            rolled.point(uv, 0.5 * thickness),
+        )
+    };
+    for (k, edge, inside) in walls {
+        for share in SHARES {
+            let x = along[0] + share * (along[1] - along[0]);
+            let uv = [x, inside];
+            if patch.regions.iter().any(|r| super::flat::contains(r, uv)) {
+                return place(k, [x, edge]);
+            }
+        }
+    }
+    place(2 * m + 2, [0.5 * (along[0] + along[1]), 0.0])
+}
+
+/// The point of a Contour Roll's blank (chart coordinates) under the point
+/// `at` picked on its front or back face `name` (mitcad#6200: an Unfold of
+/// the roll's arcs keeps it as `stationary_at`), to 1e-6 mm, so that the
+/// point an edit loads from it ([`blank_place`]) gives the same again. None
+/// for other faces and without a point.
+fn blank_point(state: &SheetState, name: &str, at: Option<[f64; 3]>) -> Option<[f64; 2]> {
+    let (_, rolled, piece) = rolled_piece(state, name)?;
+    let (chart, _) = rolled.coordinates(at?)?;
+    let piece = &rolled.pieces[piece];
+    let rounded = |v: f64| (v * 1e6).round() / 1e6;
+    Some([
+        rounded(chart[0]),
+        rounded(chart[1].clamp(piece.from, piece.to)),
+    ])
+}
+
+/// The `sheet_reference` query's answer for a point of a Contour Roll's
+/// blank (`blank_at`, chart coordinates; mitcad#6200: an edit of an Unfold
+/// loads its Fixed Face so): the roll's panel, the front face of the body
+/// it lies on and the point there. A point past the blank is taken at its
+/// edge.
+pub fn blank_place(state: &SheetState, at: [f64; 2]) -> Result<Value, String> {
+    let not_roll = "the sheet is not a contour roll's";
+    let panel = super::folded::roll::rolled_panel(state).ok_or(not_roll)?;
+    let domain = SheetDomainRef::Panel(panel);
+    let SheetEmbedding::Rolled(rolled) = &chart(state, domain)?.embedding else {
+        return Err(not_roll.into());
+    };
+    let uv = [
+        at[0].clamp(0.0, rolled.length()),
+        at[1].clamp(0.0, rolled.width()),
+    ];
+    let piece = rolled
+        .pieces
+        .iter()
+        .position(|p| uv[1] <= p.to)
+        .ok_or(not_roll)?;
+    Ok(json!({
+        "body": state.body,
+        "domain": domain,
+        "face": format!("{}:side(c{})", panel.feature, piece + 1),
+        "at": rolled.point(uv, 0.0),
+        "blank_at": uv,
+    }))
+}
+
+/// The arc of a Contour Roll an edit of an Unfold or a Refold gives back by
+/// its bend's face name (`<roll>:sheet_bend_front(<slot>)`, mitcad#5722),
+/// if `bend` is one ([`rolled_arc`]'s slots).
+fn rolled_bend(state: &SheetState, bend: BendId) -> Option<PanelId> {
+    let panel = super::folded::roll::rolled_panel(state)?;
+    let domain = SheetDomainRef::Panel(panel);
+    let patch = state.charts.iter().find(|p| p.domain == domain)?;
+    let SheetEmbedding::Rolled(rolled) = &patch.embedding else {
+        return None;
+    };
+    (bend.feature == panel.feature && (bend.slot as usize) < rolled.arcs().len()).then_some(panel)
 }
 
 /// The two face names of an edge name `E{A|B}` (with an optional `#k`).
@@ -843,34 +1103,79 @@ pub fn reference_kept(
     let mut answer = json!({"body": state.body});
     match (face, edge) {
         (Some(face), None) => {
+            // The wall along a contour roll at an end of its section of
+            // arcs alone (mitcad#6290): no panel's surface, so no `domain`,
+            // but the arc of the path there, or the roll's turn, as `bend`.
+            if let Some((panel, rolled, end)) = rolled_wall(state, face) {
+                answer["wall"] = json!(match end {
+                    SectionEnd::Start => "start",
+                    SectionEnd::End => "end",
+                });
+                if let Some(bend) =
+                    arc_along(rolled, at).and_then(|arc| arc_bend(panel, rolled, arc))
+                {
+                    answer["bend"] = json!(bend);
+                }
+                return Ok(answer);
+            }
             let picked = parse_face(face)
                 .or_else(|| rolled_face(state, face))
                 .ok_or_else(|| not_sheet(face))?;
             // A lofted flange's fold or a contour roll's arc named as its
             // Flat Pattern names its bends (mitcad#5792: an edited Sheet
-            // Cut's Across Bends): its panel, and the fold.
+            // Cut's Across Bends): its panel, and the fold. A contour
+            // roll's arc an Unfold opens (mitcad#5722: an edited Unfold's
+            // or Refold's Bends; its Flat Pattern's bends, then an axis
+            // roll's turn): its panel, and the arc as `bend`.
             if let PickedFace::Surface(SheetDomainRef::Bend(bend)) = picked
                 && chart(state, picked.domain()).is_err()
-                && let Some(panel) = developed_fold(state, bend)
             {
-                answer["domain"] = json!(SheetDomainRef::Panel(panel));
-                answer["fold"] = json!(bend);
-                // Where it lies on the body (mitcad#5915): an edit loads it
-                // as that face.
-                let (on_face, on_point) = fold_on_body(state, bend);
-                if let Some(on_face) = on_face {
-                    answer["face"] = json!(on_face);
+                let fold = developed_fold(state, bend);
+                let arc = rolled_bend(state, bend);
+                if let Some(panel) = fold.or(arc) {
+                    answer["domain"] = json!(SheetDomainRef::Panel(panel));
+                    if arc.is_some() {
+                        answer["bend"] = json!(bend);
+                    }
+                    if fold.is_some() {
+                        answer["fold"] = json!(bend);
+                        // Where it lies on the body (mitcad#5915): an edit
+                        // loads it as that face.
+                        let (on_face, on_point) = fold_on_body(state, bend);
+                        if let Some(on_face) = on_face {
+                            answer["face"] = json!(on_face);
+                        }
+                        if let Some(on_point) = on_point {
+                            answer["at"] = json!(on_point);
+                        }
+                    } else if let Some((on_face, on_point)) = arc_on_body(state, thickness, bend) {
+                        // A path's arc or a roll's turn, by a face and a
+                        // point on it (mitcad#6200).
+                        answer["face"] = json!(on_face);
+                        answer["at"] = json!(on_point);
+                    }
+                    return Ok(answer);
                 }
-                if let Some(on_point) = on_point {
-                    answer["at"] = json!(on_point);
-                }
-                return Ok(answer);
             }
             chart(state, picked.domain())?;
             // The fold or arc a lofted flange's or a roll's face lies on
             // (mitcad#5792).
             if let Some(fold) = fold_of(state, thickness, face, at) {
                 answer["fold"] = json!(fold);
+            }
+            // On a Contour Roll's face, the arc an Unfold opens there
+            // (mitcad#5722).
+            if let Some(bend) = rolled_arc(state, face, at) {
+                answer["bend"] = json!(bend);
+            }
+            // The arc the roll runs along there, where the section's arc is
+            // the one taken (mitcad#6290).
+            if let Some(other) = other_arc(state, face, at) {
+                answer["other_bend"] = json!(other);
+            }
+            // And where on the roll's blank it was picked (mitcad#6200).
+            if let Some(point) = blank_point(state, face, at) {
+                answer["blank_at"] = json!(point);
             }
             answer["domain"] = json!(match &picked {
                 PickedFace::Surface(domain) => surface_at(state, thickness, *domain, at)?,

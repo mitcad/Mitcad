@@ -7,12 +7,13 @@
 //! attribute definitions, texts, multiline texts, leaders, tolerances,
 //! dimensions of every kind, arc length dimensions, hatches, viewports,
 //! multilines, images and wipeouts; tables ([`super::table`]); from
-//! R2007 on multileaders ([`super::mleader`]); regions with their modeler
-//! data's text form ([`super::region`]); and an entity kept as stored,
-//! written back as it was. The 3D entities are left out: the reader does
-//! not decode them; so are multileaders in R2000 and R2004, which have
-//! none (the drafting crate's writer gives them as leaders there), and a
-//! region without its modeler data's lines.
+//! R2007 on multileaders ([`super::mleader`]); regions with their bodies
+//! in the entity or in the file's data storage ([`super::region`]); and
+//! an entity kept as stored, written back as it was. The 3D entities are
+//! left out: the reader does not decode them; so are multileaders in
+//! R2000 and R2004, which have none (the drafting crate's writer gives
+//! them as leaders there), a region without a body of the version's form,
+//! and the kinds of [`super::refused`].
 
 use crate::Version;
 use crate::fixture::ObjectWriter;
@@ -23,16 +24,16 @@ use super::{Block, Cx, Ent, Gs, Place, Rec, hex_handle};
 /// Whether an entity is written (else it is left out, and owned by
 /// nothing).
 pub(super) fn supported(cx: &Cx, rec: &Rec) -> bool {
-    if rec.stored.is_some() {
-        return cx.kept_version == cx.v;
+    if let Some(st) = &rec.stored {
+        return cx.stored_in(st) == cx.v || super::proxy::writes_entity(cx, rec);
     }
     let kind = rec.kind.as_str();
-    if super::refused(kind) && !cx.refused_too {
+    if super::refused(kind, cx.v) && !cx.refused_too {
         return false;
     }
     if kind == "REGION" {
-        // With its modeler data's lines (mitcad#4877).
-        return own(rec).has(1) && cx.type_code(kind).is_some();
+        // With its body in the form of the version (mitcad#4877).
+        return super::region::has_body(cx, rec.handle, own(rec));
     }
     if kind == "POLYLINE" && rec.g().id(70, 0) & (16 | 64) != 0 {
         // Meshes: the 3D import's.
@@ -120,20 +121,20 @@ pub(super) fn block_ends(cx: &mut Cx, b: &Block, record: u64, k: usize) {
 pub(super) fn write(cx: &mut Cx, e: &Ent, handle: u64, place: Place) {
     if !supported(cx, &e.rec) {
         let why = if e.rec.stored.is_some() {
-            "an entity kept as stored is written back only in the version it was stored in"
+            "an entity kept as stored goes back only into a file of the version it was stored in"
         } else if super::mleader::needs_r2007(&e.rec.kind) && !super::mleader::written_in(cx.v) {
             super::mleader::BEFORE_R2007
         } else if super::table::needs_r2004(&e.rec.kind) && !super::table::written_in(cx.v) {
             super::table::BEFORE_R2004
-        } else if super::refused(&e.rec.kind) && !cx.refused_too {
+        } else if super::refused(&e.rec.kind, cx.v) && !cx.refused_too {
             super::REFUSED
         } else if e.rec.kind == "REGION" {
-            "a region without its modeler data's lines (its record in the binary form)"
+            super::region::WITHOUT_BODY
         } else {
             "the writer has no layout for it"
         };
         let kind = match &e.rec.stored {
-            Some(_) => format!("{} (stored in {})", e.rec.kind, cx.kept_version.name()),
+            Some(st) => format!("{} (stored in {})", e.rec.kind, cx.stored_in(st).name()),
             None => e.rec.kind.clone(),
         };
         cx.leave(&kind, why);
@@ -464,13 +465,12 @@ fn one(cx: &mut Cx, rec: &Rec, handle: u64, place: Place, owned: &[u64], seqend:
             w.h(3, g.h(360));
         }
         "ACAD_TABLE" => super::table::table(cx, &mut w, rec),
-        "REGION" => match super::region::text(g) {
-            Some(text) => super::region::write(&mut w, &text),
-            None => {
-                cx.leave("REGION", "a region without its modeler data's lines");
+        "REGION" => {
+            if !super::region::write(cx, &mut w, g) {
+                cx.leave("REGION", super::region::WITHOUT_BODY);
                 return;
             }
-        },
+        }
         _ => {
             cx.leave(&rec.kind, "the writer has no layout for it");
             return;
@@ -812,12 +812,10 @@ fn mtext(cx: &mut Cx, w: &mut ObjectWriter, g: Gs) {
     let v = w.v;
     // R2018's embedded object (a text's columns after `101`, mitcad#5222)
     // reuses the text's codes (10, 11, 40 to 46, 71 to 74): the text's own
-    // groups are those before it.
-    let g = Gs(g
-        .0
-        .iter()
-        .position(|p| p.0 == 101)
-        .map_or(g.0, |at| &g.0[..at]));
+    // groups are those before it, the object's those after it.
+    let at = g.0.iter().position(|p| p.0 == 101);
+    let embedded = at.map(|at| Gs(&g.0[at + 1..]));
+    let g = Gs(at.map_or(g.0, |at| &g.0[..at]));
     // The text: its chunks (3) then its end (1).
     let mut value: String = g.all(3).concat();
     value.push_str(g.s(1).unwrap_or_default());
@@ -849,13 +847,59 @@ fn mtext(cx: &mut Cx, w: &mut ObjectWriter, g: Gs) {
         }
     }
     if v >= Version::R2018 {
-        // A bit of R2018 clear: no annotative fields follow. A strict
-        // reader takes the file as damaged without it (DWG TrueView; with
-        // it set and the fields it then reads, the same).
-        w.data.bit(false);
+        // R2018's bit: set when the text's columns follow as its own
+        // fields (mitcad#5254), clear when no fields follow. A strict
+        // reader takes the file as damaged without the bit.
+        let columns = embedded.filter(|e| e.id(71, 0) != 0);
+        w.data.bit(columns.is_some());
+        if let Some(e) = columns {
+            mtext_columns(cx, w, g, e);
+        }
     }
     let st = style(cx, "STYLE", g.s(7), "Standard");
     w.h(5, st);
+}
+
+/// The most column heights an R2018 text's fields take.
+const MOST_COLUMNS: i64 = 10_000;
+
+/// An R2018 multiline text's columns as the object's own fields after its
+/// background (mitcad#5254), from the DXF's embedded object (`101
+/// Embedded Object`): the class version (0), the default flag (70), the
+/// application's handle (`ACAD`'s, in the handle stream before the
+/// style's), the attachment (the text's 71), the direction (10), the
+/// insertion point (11), the box's width and height (40, 41) and its
+/// extents' (42, 43), then the column type (71) and, when there are
+/// columns, their count (72), width (44), gutter (45), auto height (73),
+/// flow reversed (74) and, for dynamic columns of manual height, each
+/// column's height (46).
+fn mtext_columns(cx: &Cx, w: &mut ObjectWriter, own: Gs, e: Gs) {
+    let kind = e.id(71, 0);
+    let auto_height = e.id(73, 0) != 0;
+    let count = e.id(72, 0).clamp(0, MOST_COLUMNS);
+    w.data.bs(0).bit(e.id(70, 1) != 0);
+    let app = cx.name("APPID", "ACAD");
+    w.h(5, app);
+    w.data
+        .bl(own.id(71, 1) as i32)
+        .bd3(e.p3_or(10, [1.0, 0.0, 0.0]))
+        .bd3(e.p3(11))
+        .bd(e.fd(40, 0.0))
+        .bd(e.fd(41, 0.0))
+        .bd(e.fd(42, 0.0))
+        .bd(e.fd(43, 0.0))
+        .bs(kind as i16)
+        .bl(count as i32)
+        .bd(e.fd(44, 0.0))
+        .bd(e.fd(45, 0.0))
+        .bit(auto_height)
+        .bit(e.id(74, 0) != 0);
+    if kind == 2 && !auto_height {
+        let heights = e.allf(46);
+        for k in 0..count as usize {
+            w.data.bd(heights.get(k).copied().unwrap_or(0.0));
+        }
+    }
 }
 
 /// The common dimension data from `AcDbDimension`'s groups.

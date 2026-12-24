@@ -24,7 +24,7 @@ mkdir -p "$MITCAD_TEST_WORK"
 "$cli" run "$here/ui-scripts/view-click-adds.json" --save "$MITCAD_TEST_WORK/view-click-adds.mitcad" || exit 1
 # Preferences is the Settings window here (no OK): Cmd+W closes it.
 export MITCAD_TEST_PREFERENCES_DONE=ctrl+w
-MITCAD_TEST_INPUT=$here/ui-scripts/view-click-adds.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$here/ui-scripts/view-click-adds.mitcad-ui \
   ui_run_app view-click-adds --ui=qt --no-recovery --no-mcp --open "$MITCAD_TEST_WORK/view-click-adds.mitcad"
 ui_expect_log '^Preferences: click adds to the selection in the 3D view on$' 'the preference saved on'
 ui_expect_log '^Selected: 2 faces \[face F1:top of F1[.]b0; face F1:side[0-9]+ of F1[.]b0\]$' \

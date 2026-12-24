@@ -1,0 +1,82 @@
+# SPDX-License-Identifier: MIT
+# A parameter range of a flow study in the Simulate workspace (mitcad#6123,
+# app/COMMANDS.md "The Simulate workspace: flow studies"), the input script
+# of tools/ui-simulate-propeller-range-test.sh,
+# tools/ui-windows-simulate-propeller-range-test.ps1 and
+# tools/ui-macos-simulate-propeller-range-test.sh, run in the Floating and
+# the Docked layout on tools/ui-scripts/simulate-propeller.json (a two-bladed
+# propeller whose pitch is the parameter Pitch), in a 1280 x 800 window:
+#
+#   1. a propeller study at 6000 rpm, not solved on its own;
+#   2. Parameter Range: Pitch offered from a tenth under to a tenth over its
+#      value, three steps; Solve Range adds Pitch to the study's design
+#      parameters and solves the steps on a copy: the design stays at 150 mm;
+#   3. the step with the most thrust, 165 mm, marked in the table (a
+#      propeller standing still has no efficiency to choose by); then the one
+#      with the least shaft power, 135 mm; Use These Values puts its pitch
+#      into the design.
+expect-ever 'View area' 30
+window-resize 1280 800
+wait-idle
+command view.fit
+wait-idle
+
+# 1. The study.
+mark
+workspace SIMULATE
+wait-log '^Ribbon tab shown: SIMULATE_'
+wait-idle
+mark
+ribbon-tab SIMULATE_PROPELLER
+wait-log '^Ribbon tab shown: SIMULATE_PROPELLER$'
+wait-idle
+expect-command-enabled simulate.flow_range false
+mark
+command simulate.new_study
+wait-log '^Command New Study started'
+key Return
+wait-log '^Simulation study type of Propeller1: propeller$'
+wait-idle
+mark
+command simulate.propeller_point
+wait-log '^Command Propeller Operating Point started'
+type-in '^Panel Propeller Operating Point input rotation_speed at ' '6000'
+mark
+button '^OK$'
+wait-log '^Propeller operating point of Propeller1: [{].*"rotation_speed":6000[,}]'
+wait-idle
+
+# 2. Three pitches, solved on a copy.
+expect-command-enabled simulate.flow_range true
+mark
+command simulate.flow_range
+wait-log '^Flow study range panel: Propeller1$'
+type-in '^Panel Parameter Range input steps at ' '3'
+key Tab
+wait-log '^Panel Parameter Range note solve: 3 step.*adds Pitch to the study'
+mark
+click-logged '^Panel Parameter Range action solve[.]0 at '
+wait-log '^Flow study Propeller1 range started: '
+wait-log '^Flow study Propeller1 range done: 3 step[(]s[)]$' 90
+wait-log '^Panel Parameter Range table table: 135 mm [|] 150 mm [|] 165 mm [(]best[)]; Pitch: 135 mm [|] 150 mm [|] 165 mm; Thrust: '
+wait-idle
+expect-model-text '{"query":"simulation_parameters","study":"Propeller1"}' 'parameters.0.text' '^150 mm$'
+
+# 3. The best step, and its value put into the design.
+mark
+qt-choice input_best_by 'Shaft power'
+wait-idle
+mark
+qt-choice input_goal 'Lowest'
+wait-log '^Panel Parameter Range table table: 135 mm [(]best[)] [|] 150 mm [|] 165 mm; Pitch: 135 mm [|] 150 mm [|] 165 mm; Thrust: '
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/simulate-propeller-range-${MITCAD_TEST_LAYOUT}.png'
+mark
+click-logged '^Panel Parameter Range action use[.]0 at '
+# Factor follows Pitch by its expression: its value changes too.
+wait-log '^Flow study Propeller1 values used: step 1: Pitch, Factor$'
+wait-idle
+button '^Close$'
+wait-idle
+expect-model-text '{"query":"simulation_parameters","study":"Propeller1"}' 'parameters.0.text' '^135 mm$'
+expect-never 'TestDriver: FAIL|Simulation study refused|Propeller operating point refused|Flow study query|Flow study [^ ]+ (parameters refused|values not used|range (refused|stopped))'

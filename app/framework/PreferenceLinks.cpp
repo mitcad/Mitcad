@@ -1,14 +1,21 @@
 // SPDX-License-Identifier: MIT
 #include "PreferenceLinks.hpp"
 
+#include <cstring>
 #include <utility>
 
 #include <QApplication>
 #include <QDebug>
 #include <QEvent>
+#include <QFocusEvent>
 #include <QKeyEvent>
+#include <QPainter>
+#include <QPen>
 #include <QPointer>
+#include <QRectF>
 #include <QRegularExpression>
+#include <QStyle>
+#include <QStyleOptionToolButton>
 #include <QTimer>
 
 #include "ChromeStyle.hpp"
@@ -16,6 +23,8 @@
 #include "GlassCard.hpp"
 #include "Icons.hpp"
 #include "PreferencesSearch.hpp"
+#include "TestSync.hpp"
+#include "Theme.hpp"
 #include "UiSizes.hpp"
 
 namespace mitcad {
@@ -25,16 +34,18 @@ namespace {
 // the page by its id and the control by its object name, as
 // ViewController::showPreferences builds them; the labels as Preferences
 // shows them (the same source texts and contexts, so translated alike).
-// Preferences › General › Default distance is read by the fields marked
-// InputDef::withDefaultDistance, Extrude starts with by the Operation of a
-// command with CommandDef::autoOperation (preferenceLinkOf).
+// Preferences › Design › Default distance is read by the fields marked
+// InputDef::withDefaultDistance, Extrude › Extrude starts with by the
+// Operation of a command with CommandDef::autoOperation (settingsLinkOf);
+// the pages since mitcad#5812 (view/PreferencePages: Extrude's card and the
+// Selection card have pages of their own).
 const std::vector<PreferenceLink>& linkTable() {
   static const std::vector<PreferenceLink> links{
-      {kExtrudeStartLink, "general", QT_TRANSLATE_NOOP("View", "General"), "preferencesExtrudeStart",
+      {kExtrudeStartLink, "extrude", QT_TRANSLATE_NOOP("View", "Extrude"), "preferencesExtrudeStart",
        QT_TRANSLATE_NOOP("mitcad::ViewController", "E&xtrude starts with:"), "mitcad::ViewController",
        QT_TRANSLATE_NOOP("mitcad::PreferenceLinks", "A new extrusion starts with it; an edit keeps its own."),
        PreferenceApplies::Start},
-      {kDefaultDistanceLink, "general", QT_TRANSLATE_NOOP("View", "General"), "preferencesDefaultDistance",
+      {kDefaultDistanceLink, "design", QT_TRANSLATE_NOOP("View", "Design"), "preferencesDefaultDistance",
        QT_TRANSLATE_NOOP("mitcad::ViewController", "Default &distance:"), "mitcad::ViewController",
        QT_TRANSLATE_NOOP("mitcad::PreferenceLinks",
                          "A new feature's distance starts with it unless it is Off; an edit keeps its own."),
@@ -55,6 +66,85 @@ const std::vector<PreferenceLink>& linkTable() {
        PreferenceApplies::Start},
   };
   return links;
+}
+
+// The cards' title row settings buttons (mitcad#5827): the card-level row
+// of each field row a command's input names, with words of its own that
+// fit a new feature and an edit alike. Its page, control and label are
+// the field row's (cardRows), so that the button opens wherever
+// Preferences holds the setting: the card's own page (Extrude) or the page
+// of the setting's subject (Design, Sketch), since mitcad#5812.
+struct CardLink {
+  const char* field;
+  const char* card;
+  const char* when; // translated in PreferenceLinks' context
+};
+constexpr CardLink kCardLinks[] = {
+    {kExtrudeStartLink, kExtrudeSettingsLink,
+     QT_TRANSLATE_NOOP("mitcad::PreferenceLinks",
+                       "The operation a new extrusion starts with; the open card keeps its own choices.")},
+    {kDefaultDistanceLink, kDistanceSettingsLink,
+     QT_TRANSLATE_NOOP("mitcad::PreferenceLinks",
+                       "The distance a new feature starts with unless it is Off; the open card keeps its own "
+                       "values.")},
+    {kProjectFaceLink, kProjectSettingsLink,
+     QT_TRANSLATE_NOOP("mitcad::PreferenceLinks",
+                       "Whether the next sketch on a planar face starts with the face's outline; the card's box "
+                       "changes the same setting.")},
+};
+
+// The field rows (linkTable) and after them the card rows, each a copy of
+// its field row with the card's id, words and PreferenceApplies::Card; last
+// the Selection card's, which has no field row (mitcad#6009): its own page
+// under Work (mitcad#5812), at the button whose menu checks the lines.
+const std::vector<PreferenceLink>& cardRows() {
+  static const std::vector<PreferenceLink> rows = [] {
+    std::vector<PreferenceLink> made = linkTable();
+    for (const CardLink& each : kCardLinks) {
+      for (const PreferenceLink& field : linkTable()) {
+        if (std::strcmp(field.id, each.field) == 0) {
+          PreferenceLink card = field;
+          card.id = each.card;
+          card.when = each.when;
+          card.applies = PreferenceApplies::Card;
+          made.push_back(card);
+          break;
+        }
+      }
+    }
+    made.push_back({kSelectionCardSettingsLink, "selection_card", QT_TRANSLATE_NOOP("View", "Selection card"),
+                    "selectionCardFields", QT_TRANSLATE_NOOP("mitcad::ViewController", "Lines"),
+                    "mitcad::ViewController",
+                    QT_TRANSLATE_NOOP("mitcad::PreferenceLinks",
+                                      "Which lines the card shows of the selected items, and their totals; a change "
+                                      "shows at once."),
+                    PreferenceApplies::Card});
+    return made;
+  }();
+  return rows;
+}
+
+bool isAutoOperation(const CommandDef& def, const InputDef& input) {
+  return def.autoOperation && input.type == InputDef::Type::Choice && input.id == QLatin1String("operation");
+}
+
+bool isDefaultDistance(const InputDef& input) {
+  return input.defaultDistance && input.type == InputDef::Type::Value && input.valueKind == ValueKind::Length;
+}
+
+// The first input of `inputs` (a command's or a list's children), list
+// children included, that `wanted` takes.
+template <typename Inputs>
+const InputDef* findInput(const Inputs& inputs, const std::function<bool(const InputDef&)>& wanted) {
+  for (const InputDef& input : inputs) {
+    if (wanted(input)) {
+      return &input;
+    }
+    if (const InputDef* child = findInput(input.children, wanted)) {
+      return child;
+    }
+  }
+  return nullptr;
 }
 
 struct OpenerEntry {
@@ -84,28 +174,39 @@ QString plainLabel(const QString& text) {
 
 } // namespace
 
-QString preferenceLinkOf(const CommandDef& def, const InputDef& input, bool editing) {
-  if (editing) {
-    return QString(); // an edit keeps its own values
+QString cardLinkOf(const QString& fieldLink) {
+  for (const CardLink& each : kCardLinks) {
+    if (fieldLink == QLatin1String(each.field)) {
+      return QLatin1String(each.card);
+    }
   }
-  if (!input.preferenceLink.isEmpty()) {
-    return input.preferenceLink;
+  return fieldLink;
+}
+
+QString settingsLinkOf(const CommandDef& def) {
+  if (!def.settingsLink.isEmpty()) {
+    return def.settingsLink;
   }
-  // Preferences › General › Default distance (mitcad#3245).
-  if (input.defaultDistance && input.type == InputDef::Type::Value && input.valueKind == ValueKind::Length) {
-    return QLatin1String(kDefaultDistanceLink);
+  // Preferences › Extrude, the card's own page (mitcad#2164, mitcad#5812).
+  if (findInput(def.inputs, [&def](const InputDef& input) { return isAutoOperation(def, input); }) != nullptr) {
+    return QLatin1String(kExtrudeSettingsLink);
   }
-  // Preferences › General › Extrude starts with (mitcad#2164).
-  if (def.autoOperation && input.type == InputDef::Type::Choice && input.id == QLatin1String("operation")) {
-    return QLatin1String(kExtrudeStartLink);
+  // A link of an input's own (Project's box, mitcad#4700).
+  if (const InputDef* own =
+          findInput(def.inputs, [](const InputDef& input) { return !input.preferenceLink.isEmpty(); })) {
+    return cardLinkOf(own->preferenceLink);
+  }
+  // Preferences › Design › Default distance (mitcad#3245, mitcad#5812).
+  if (findInput(def.inputs, isDefaultDistance) != nullptr) {
+    return QLatin1String(kDistanceSettingsLink);
   }
   return QString();
 }
 
-const std::vector<PreferenceLink>& PreferenceLinks::all() { return linkTable(); }
+const std::vector<PreferenceLink>& PreferenceLinks::all() { return cardRows(); }
 
 const PreferenceLink* PreferenceLinks::find(const QString& id) {
-  for (const PreferenceLink& link : linkTable()) {
+  for (const PreferenceLink& link : cardRows()) {
     if (id == QLatin1String(link.id)) {
       return &link;
     }
@@ -123,13 +224,21 @@ QString PreferenceLinks::settingPath(const PreferenceLink& link) {
 #else
   const QString window = tr("Preferences");
 #endif
-  //: A setting's place: the window, its page and the setting ("Preferences › General › Extrude starts with").
+  //: A setting's place: the window, its page and the setting ("Preferences › Design › Default distance").
   return tr("%1 › %2 › %3").arg(window, QCoreApplication::translate("View", link.pageName), settingName(link));
 }
 
 QString PreferenceLinks::accessibleName(const PreferenceLink& link) {
-  return link.applies == PreferenceApplies::Start ? tr("Starting value: %1").arg(settingPath(link))
-                                                  : tr("Current and starting value: %1").arg(settingPath(link));
+  switch (link.applies) {
+  case PreferenceApplies::Start:
+    return tr("Starting value: %1").arg(settingPath(link));
+  case PreferenceApplies::Session:
+    return tr("Current and starting value: %1").arg(settingPath(link));
+  case PreferenceApplies::Card:
+    //: A card's settings button: the settings it opens ("Settings: Preferences › Extrude › Extrude starts with").
+    return tr("Settings: %1").arg(settingPath(link));
+  }
+  return settingPath(link);
 }
 
 QString PreferenceLinks::tooltip(const PreferenceLink& link) {
@@ -153,11 +262,50 @@ void PreferenceLinks::setOpener(QWidget* host, QObject* owner, Opener opener) {
   entries.push_back(OpenerEntry{host, owner, std::move(opener)});
 }
 
+namespace {
+
+// The opener for a button under `from`: its window's (the first host above
+// it), else the active window's, else any; nullptr for none.
+const OpenerEntry* openerFor(const QWidget* from);
+
+} // namespace
+
 bool PreferenceLinks::open(const QString& id, QWidget* from) {
   const PreferenceLink* link = find(id);
   if (link == nullptr) {
     return false;
   }
+  const OpenerEntry* chosen = openerFor(from);
+  if (chosen == nullptr) {
+    qDebug().noquote() << QStringLiteral("Preference link %1: no window to open Preferences in").arg(id);
+    return false;
+  }
+  qDebug().noquote() << QStringLiteral("Preference link %1 opened: %2 at %3")
+                            .arg(id, QLatin1String(link->page), QLatin1String(link->control));
+  // Once the click or the key that asked has returned: the Preferences
+  // dialog runs its own event loop.
+  const Opener opener = chosen->opener;
+  const QString page = QLatin1String(link->page);
+  const QString control = QLatin1String(link->control);
+  QTimer::singleShot(0, chosen->owner.data(), [opener, page, control] { opener(page, control); });
+  return true;
+}
+
+bool PreferenceLinks::openPage(const QString& page, QWidget* from) {
+  const OpenerEntry* chosen = openerFor(from);
+  if (chosen == nullptr) {
+    qDebug().noquote() << QStringLiteral("Preference page %1: no window to open Preferences in").arg(page);
+    return false;
+  }
+  qDebug().noquote() << QStringLiteral("Preference page %1 opened").arg(page);
+  const Opener opener = chosen->opener;
+  QTimer::singleShot(0, chosen->owner.data(), [opener, page] { opener(page, QString()); });
+  return true;
+}
+
+namespace {
+
+const OpenerEntry* openerFor(const QWidget* from) {
   const OpenerEntry* chosen = nullptr;
   const auto live = [](const OpenerEntry& entry) { return !entry.host.isNull() && !entry.owner.isNull() && entry.opener; };
   // The window the button is in: the first host above it (a card or a
@@ -181,28 +329,19 @@ bool PreferenceLinks::open(const QString& id, QWidget* from) {
       chosen = &entry;
     }
   }
-  if (chosen == nullptr) {
-    qDebug().noquote() << QStringLiteral("Preference link %1: no window to open Preferences in").arg(id);
-    return false;
-  }
-  qDebug().noquote() << QStringLiteral("Preference link %1 opened: %2 at %3")
-                            .arg(id, QLatin1String(link->page), QLatin1String(link->control));
-  // Once the click or the key that asked has returned: the Preferences
-  // dialog runs its own event loop.
-  const Opener opener = chosen->opener;
-  const QString page = QLatin1String(link->page);
-  const QString control = QLatin1String(link->control);
-  QTimer::singleShot(0, chosen->owner.data(), [opener, page, control] { opener(page, control); });
-  return true;
+  return chosen;
 }
 
-// ---------------------------------------------------------------------------
-// The button
+} // namespace
 
-PreferenceLinkButton::PreferenceLinkButton(const PreferenceLink& link, QWidget* parent)
-    : QToolButton(parent), m_id(QLatin1String(link.id)) {
+// ---------------------------------------------------------------------------
+// A card's settings button (mitcad#5804)
+
+PreferencePageButton::PreferencePageButton(const QString& page, const char* pageName, QWidget* parent)
+    : QToolButton(parent), m_page(page), m_pageName(pageName) {
   setAutoRaise(true);
-  // Tab reaches it; a click leaves the keyboard where it was.
+  // Flat, as the title row's other buttons; a click leaves the keyboard
+  // where it was, Tab still reaches it.
   setFocusPolicy(Qt::TabFocus);
   setCursor(Qt::PointingHandCursor);
   setIconSize(uiIconSize(16, 16));
@@ -211,6 +350,45 @@ PreferenceLinkButton::PreferenceLinkButton(const PreferenceLink& link, QWidget* 
     const int side = uiTextRoomSize(24, fontMetrics().height(), 8);
     setFixedSize(side, side);
   }
+  applyTexts();
+  connect(this, &QToolButton::clicked, this, [this] { PreferenceLinks::openPage(m_page, this); });
+}
+
+QString PreferencePageButton::pagePath() const {
+#ifdef Q_OS_MACOS
+  const QString window = PreferenceLinks::tr("Settings");
+#else
+  const QString window = PreferenceLinks::tr("Preferences");
+#endif
+  //: A Preferences page's place: the window and the page ("Preferences › Sketch").
+  return PreferenceLinks::tr("%1 › %2").arg(window, QCoreApplication::translate("View", m_pageName));
+}
+
+void PreferencePageButton::applyTexts() {
+  setIcon(themeIcon(QStringLiteral("settings")));
+  //: A card's settings button: what it opens ("Opens Preferences › Sketch").
+  const QString text = PreferenceLinks::tr("Opens %1").arg(pagePath());
+  setToolTip(text);
+  setAccessibleName(text);
+}
+
+void PreferencePageButton::changeEvent(QEvent* event) {
+  QToolButton::changeEvent(event);
+  if (event->type() == QEvent::LanguageChange || event->type() == QEvent::PaletteChange) {
+    applyTexts();
+  }
+}
+
+// ---------------------------------------------------------------------------
+// The button
+
+PreferenceLinkButton::PreferenceLinkButton(const PreferenceLink& link, QWidget* parent)
+    : QToolButton(parent), m_id(QLatin1String(link.id)) {
+  // As the title row's other buttons (CommandPanel::addHeaderAction).
+  setToolButtonStyle(Qt::ToolButtonIconOnly);
+  setAutoRaise(true);
+  // Tab reaches it; a click leaves the keyboard where it was.
+  setFocusPolicy(Qt::TabFocus);
   applyTexts();
   connect(this, &QToolButton::clicked, this, [this] { PreferenceLinks::open(m_id, this); });
 }
@@ -250,10 +428,68 @@ void PreferenceLinkButton::keyPressEvent(QKeyEvent* event) {
   const Qt::KeyboardModifiers modifiers = event->modifiers() & ~Qt::KeypadModifier;
   if (modifiers == Qt::NoModifier && (event->key() == Qt::Key_Return || event->key() == Qt::Key_Enter)) {
     event->accept();
-    click();
+    if (!event->isAutoRepeat()) {
+      click(); // a key held down presses it once
+    }
     return;
   }
   QToolButton::keyPressEvent(event);
+}
+
+void PreferenceLinkButton::giveKeyboard(Qt::FocusReason reason) {
+  // Before its window becomes active, which may be after this returns: the
+  // activation then finds it here and leaves it (focusInEvent).
+  m_keyboard = true;
+  QWidget* own = window();
+  const QWidget* active = QApplication::activeWindow();
+  if (active != nullptr && active != own && QApplication::activePopupWidget() == nullptr &&
+      GlassCard::keyboardHost(active) == GlassCard::keyboardHost(own)) {
+    own->activateWindow();
+    TestInputTime::activated(own);
+  }
+  setFocus(reason);
+}
+
+void PreferenceLinkButton::focusInEvent(QFocusEvent* event) {
+  QToolButton::focusInEvent(event);
+  // A window that becomes active with no focus widget gives the keyboard to
+  // the first widget Tab reaches: not to this one, where Return would open
+  // Preferences instead of being the card's OK (mitcad#6317).
+  if (event->reason() == Qt::ActiveWindowFocusReason && !m_keyboard) {
+    clearFocus();
+    return;
+  }
+  m_keyboard = true;
+}
+
+void PreferenceLinkButton::focusOutEvent(QFocusEvent* event) {
+  // Still its window's focus widget: another window took the keyboard
+  // (Preferences), and this window gives it back here.
+  m_keyboard = window()->focusWidget() == this;
+  QToolButton::focusOutEvent(event);
+}
+
+void PreferenceLinkButton::initStyleOption(QStyleOptionToolButton* option) const {
+  QToolButton::initStyleOption(option);
+  // The ring is paintEvent's: a style's own differs or is missing.
+  option->state &= ~QStyle::State_HasFocus;
+}
+
+void PreferenceLinkButton::paintEvent(QPaintEvent* event) {
+  QToolButton::paintEvent(event);
+  if (!hasFocus()) {
+    return;
+  }
+  // The value fields' focus ring: 1.5 px in the accent, at the edge. The
+  // accent for what the button is on: a flat one's own palette has no
+  // background colour to tell light from dark by (surfacePalette).
+  constexpr double kRing = 1.5;
+  constexpr double kInset = kRing / 2.0;
+  QPainter painter(this);
+  painter.setRenderHint(QPainter::Antialiasing);
+  painter.setPen(QPen(accentColor(surfacePalette(this)), kRing));
+  painter.setBrush(Qt::NoBrush);
+  painter.drawRoundedRect(QRectF(rect()).adjusted(kInset, kInset, -kInset, -kInset), kControlRadius, kControlRadius);
 }
 
 void PreferenceLinkButton::changeEvent(QEvent* event) {

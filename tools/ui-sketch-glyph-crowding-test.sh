@@ -13,7 +13,6 @@ mkdir -p "$root/build"
 work=$(mktemp -d "$root/build/ui-sketch-glyph-crowding.XXXXXX")
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=${MITCAD_UI_LOG_DIR:-$work}
-export MITCAD_TEST_STEP_MS=100
 export MITCAD_TEST_INPUT=$here/ui-scripts/sketch-glyph-crowding.mitcad-ui
 "$cli" run "$here/ui-scripts/sketch-glyph-crowding.json" --save "$work/glyph-crowding.mitcad" || exit 1
 ui_start_display

@@ -20,6 +20,8 @@ path = "src/bin/mitcad-ifc-inspect.rs"
 mitcad-zip = { path = "../zip" }
 # Vector helpers on [f64; 3].
 mitcad-vec3 = { path = "../vec3" }
+# Polygons cut into triangles (mitcad#6466).
+mitcad-geom2d = { path = "../geom2d" }
 # The inspector's JSON output and the decoded items' summaries.
 serde = { workspace = true }
 serde_json = { workspace = true }

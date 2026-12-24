@@ -164,6 +164,7 @@ void CommandSession::drawHiddenPreview() {
     m_loggedPreviewTool = QStringLiteral("none");
     qDebug().noquote() << QStringLiteral("Preview tool at none");
   }
+  clearCut(); // the cut's outline too (mitcad#6251)
   logPreviewCurve(QStringLiteral("none")); // an Intersection Curve's (mitcad#1496)
 }
 

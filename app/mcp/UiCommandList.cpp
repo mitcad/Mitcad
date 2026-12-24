@@ -82,6 +82,11 @@ QString dialogViewRefusal(const QString& id) {
   if (!opensDialog(id)) {
     return QStringLiteral("it opens no dialog: ui_command runs it");
   }
+  // AI assistant content (mitcad#5776): what assistants may read is the
+  // user's decision alone, never an agent's.
+  if (id == QStringLiteral("file.review_ai_content") || id == QStringLiteral("file.design_instructions")) {
+    return QStringLiteral("only the user reviews and approves what AI assistants may read");
+  }
   for (const char* prefix : {"file.", "insert."}) {
     if (id.startsWith(QLatin1String(prefix))) {
       return QStringLiteral("its dialog reads or writes files");

@@ -281,6 +281,10 @@ int ToolbarPins::clearGroup(LayoutUserLayer* layer, const QString& tab, const QS
   return removed;
 }
 
+bool ToolbarPins::groupResettable(const LayoutUserLayer& layer, const QString& tab, const QString& group) const {
+  return layer.groupChanged(tab, group) || !pins(tab, group).isEmpty();
+}
+
 QString ToolbarPins::homeGroup(const QString& tab, const QString& id) const {
   if (!m_resolve) {
     return QString();

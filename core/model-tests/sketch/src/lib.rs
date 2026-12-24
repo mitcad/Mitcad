@@ -47,3 +47,6 @@ mod sketch_coordinate_system_5469_tests;
 // A sketch's brief definition for the selection card and the timeline's
 // tooltip: what it lies on, none of what it draws (mitcad#5495).
 mod sketch_brief_definition_5495_tests;
+// Horizontal and vertical distances with a stored direction, never refused
+// for their sign; angles modulo a whole turn (mitcad#5804).
+mod sketch_directions_5804_tests;

@@ -50,7 +50,8 @@ expect-ever '^Ribbon workspace at ' 30
 # 1. Render from the workspace selector: the third entry, after Make.
 mark
 click-logged '^Ribbon workspace at '
-wait-log '^Ribbon workspace menu: Design [(]current[)] [|] Make [|] Render [|] Drawing$'
+wait-log '^Ribbon workspace menu: Design [(]current[)] [|] Simulate [|] Make [|] Render [|] Drawing$'
+key Down
 key Down
 key Down
 key Return
@@ -226,7 +227,8 @@ screenshot '${MITCAD_TEST_PICTURES}/render-output.png'
 # 6. Design closes the workspace.
 mark
 click-logged '^Ribbon workspace at '
-wait-log '^Ribbon workspace menu: Design [|] Make [|] Render [(]current[)] [|] Drawing$'
+wait-log '^Ribbon workspace menu: Design [|] Simulate [|] Make [|] Render [(]current[)] [|] Drawing$'
+key Up
 key Up
 key Up
 key Return

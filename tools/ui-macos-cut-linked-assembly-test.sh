@@ -32,7 +32,7 @@ mkdir -p "$work"
   exit 1
 }
 cp "$work/plate.mitcad" "$UI_OUT/plate-written.mitcad"
-MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_WORK=$work \
   MITCAD_TEST_INPUT=$here/ui-scripts/cut-linked-assembly.mitcad-ui \
   ui_run_app cut-linked-assembly --ui=qt --no-recovery --no-mcp --open "$work/holder.mitcad"
 ui_expect_log 'TestDriver: done' 'cut-linked-assembly: the shared steps'

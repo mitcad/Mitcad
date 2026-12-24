@@ -87,6 +87,13 @@ mod fold_ends;
 // (mitcad#5823).
 mod bump;
 pub(crate) use bump::bump_bend;
+// Unfold and Refold of chosen arcs of a Contour Roll (mitcad#5722).
+mod roll_open;
+// Cuts on a Contour Roll carried onto its arcs opened or rolled back
+// (mitcad#5728).
+mod roll_cuts;
+// Those on a cell bent another way, from the blank's cut-outs (mitcad#6201).
+mod roll_bent;
 
 use super::*;
 use crate::features::sheet::SheetRulesDef;

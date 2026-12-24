@@ -20,7 +20,7 @@ UI_TIMEOUT=180
 export MITCAD_TEST_WORK=$UI_OUT/files
 mkdir -p "$MITCAD_TEST_WORK"
 "$cli" run "$here/ui-scripts/drafting-constraints.json" --save "$MITCAD_TEST_WORK/drafting.mitcad" || exit 1
-MITCAD_TEST_INPUT=$here/ui-scripts/drafting-constraints.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$here/ui-scripts/drafting-constraints.mitcad-ui \
   ui_run_app drafting-constraints --ui=qt --no-recovery --no-mcp --open "$MITCAD_TEST_WORK/drafting.mitcad"
 ui_expect_log '"command":"geometric_constraint"' 'Geometric Constraint started by its alias'
 ui_expect_log '"undo":"Dimensional Constraint in the paper space of Sheet1 of Drawing1"' 'the dimensional constraint made as one undo step'

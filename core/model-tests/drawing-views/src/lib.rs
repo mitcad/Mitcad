@@ -192,3 +192,18 @@ mod thread_end_5472_tests;
 // A partial cosmetic taper pipe thread's lines and dimension from where
 // it starts, over its cone (mitcad#5546).
 mod taper_thread_span_5546_tests;
+// Previews of views being placed: drawing_view_preview's place, scale,
+// box and lines as add_drawing_view then places the view (mitcad#5931).
+mod view_preview_5931_tests;
+// Snap to Grid for a new view's placing click and a viewing arrow's drag
+// (mitcad#5970).
+mod grid_place_5970_tests;
+// An angle on a circle seen edge on, the straight line the view draws
+// (mitcad#6126).
+mod angle_edge_on_6126_tests;
+// A circle seen tilted, an ellipse: no circle seen edge on for the hover's
+// words, and a centerline runs through its center (mitcad#6139).
+mod centerline_tilted_6139_tests;
+// A circle or an arc seen tilted picked and marked on the ellipse the view
+// draws (mitcad#6148).
+mod tilted_circle_pick_6148_tests;

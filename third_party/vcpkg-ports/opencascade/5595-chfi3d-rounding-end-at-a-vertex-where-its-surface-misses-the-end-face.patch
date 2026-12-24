@@ -1,0 +1,424 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Fillets: a constant rounding whose contour breaks off at a vertex where
+its two faces go on tangent, and whose walk ended with both contacts at
+that vertex within its tolerance, ends in a point there (mitcad#5595).
+
+The case: a chain where a slanted cylinder meets a loft, its run on
+(Tangent Chain) along the edges where a sphere meets the loft, rounded
+with 1. The sphere and the loft meet at 1.7 degrees at two vertices of
+that chain and are tangent past them (edges of 0.65 whose faces are
+within ChFi3d::IsTangentFaces's tenth of a radian), so the contour stops
+there (ChFiDS_BreakPoint). The joint of those nearly tangent faces left
+the vertices tolerances of 0.55, and the tangent edge's far vertex lies
+within it. The walk ran on past the vertex with one contact: one contact
+ended on the vertex, the other 0.52 of the spine farther on, on the far
+vertex. Only the sphere and the loft meet at the vertex, so the corner
+(PerformOneCorner) took the sphere, one of the rounding's own faces, for
+the face at the end, and the intersection of the rounding with it (its
+contact line) failed: "OneCorner : echec calcul intersection".
+
+- ChFi3d_ContactsOnEndVertex: such an end of a lone constant stripe (the
+  end ChFiDS_BreakPoint, both contacts within the vertex's tolerance of
+  it, on the vertex, inside their faces, on an edge at the vertex between
+  the two faces or on that edge's other vertex; only the stripe's two
+  faces at the vertex, every other edge there tangent between them, the
+  faces' normals at the vertex within a tenth of a radian), where none of
+  the existing vanishing ends applies (PerformFilletOnVertex).
+- ChFi3d_CutToNearerContactEnd: the blend's surface and the contact that
+  ran on farther are first cut back to the section through the other
+  contact's end, so that both contacts end on the surface's end iso.
+- The end is then put at the vertex as for a contact on the spine's own
+  edge (ChFi3d_ShrinkVanishingEnd, the surface bent to the vertex; the
+  contacts' ends within the vertex's tolerance). On each face the
+  contact's p-curve ends at the vertex's end there nearest the contact's
+  own (theNearestEnd), not at the end BRep_Tool::Parameters picks: the
+  ends of a wide vertex's edges on the loft lay 0.625 of its parameter
+  apart, and the p-curve moved to the far one folded back on itself (the
+  loft's face of area -5.8e6).
+
+The rounding of 1 is built and valid on the reported body, its volume
+58434.6 of the body's 58441.3. Every other end keeps its path: the new
+end is taken only where the corner had no face at the end but one of the
+rounding's own.
+
+The patch's test: third_party/vcpkg-ports/docs/opencascade-patch-tests.md,
+section 5595.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
+index 9d86686f..e17932d5 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
+@@ -14654,7 +14654,8 @@ static bool ChFi3d_ShrinkVanishingEnd(TopOpeBRepDS_DataStructure&         DStr,
+                                       const double                        theMaxDist,
+                                       const bool                          theApply          = true,
+                                       const bool                          theTangentFaceEnd = false,
+-                                      const bool                          theBendSurface    = false)
++                                      const bool                          theBendSurface    = false,
++                                      const bool                          theNearestEnd     = false)
+ {
+   ChFiDS_CommonPoint& CV1 = Fd->ChangeVertex(isfirst, 1);
+   ChFiDS_CommonPoint& CV2 = Fd->ChangeVertex(isfirst, 2);
+@@ -14727,6 +14728,60 @@ static bool ChFi3d_ShrinkVanishingEnd(TopOpeBRepDS_DataStructure&         DStr,
+       return false;
+     }
+   }
++  // (With theNearestEnd, mitcad#5595: the vertex's parameters on each face
++  // are those of the end there, of the face's edges at the vertex, nearest
++  // the contact's end. A vertex of a wide tolerance has its edges' ends on
++  // a face up to that tolerance apart (a tangent edge's end 0.625 of the
++  // face's parameter from the rounded edge's, 0.55 in space): the end the
++  // contact came to, not any of them (BRep_Tool::Parameters), whose point
++  // then lies near the vertex's and the contact's, so that the p-curve
++  // keeps to the 3d curve moved to the vertex.)
++  gp_Pnt2d aNearUV[2];
++  if (theNearestEnd)
++  {
++    for (int k = 0; k < 2; k++)
++    {
++      const TopoDS_Face&        aFace = TopoDS::Face(DStr.Shape(Fd->Index(k + 1)));
++      const BRepAdaptor_Surface aPS(aFace, false);
++      const gp_Pnt2d            aEnd   = aC2d[k]->Pole(aPole2d[k]);
++      bool                      aFound = false;
++      double                    aBest  = 0.;
++      for (TopExp_Explorer ex(aFace, TopAbs_EDGE); ex.More(); ex.Next())
++      {
++        const TopoDS_Edge& anE = TopoDS::Edge(ex.Current());
++        for (TopExp_Explorer exv(anE, TopAbs_VERTEX); exv.More(); exv.Next())
++        {
++          double                          f0 = 0., l0 = 0.;
++          const occ::handle<Geom2d_Curve> pc = BRep_Tool::CurveOnSurface(anE, aFace, f0, l0);
++          if (!exv.Current().IsSame(Vtx) || pc.IsNull())
++          {
++            continue;
++          }
++          gp_Pnt2d q = pc->Value(BRep_Tool::Parameter(TopoDS::Vertex(exv.Current()), anE, aFace));
++          if (aPS.IsUPeriodic())
++          {
++            const double T = aPS.UPeriod();
++            q.SetX(q.X() + T * std::round((aEnd.X() - q.X()) / T));
++          }
++          if (aPS.IsVPeriodic())
++          {
++            const double T = aPS.VPeriod();
++            q.SetY(q.Y() + T * std::round((aEnd.Y() - q.Y()) / T));
++          }
++          if (!aFound || q.Distance(aEnd) < aBest)
++          {
++            aFound     = true;
++            aBest      = q.Distance(aEnd);
++            aNearUV[k] = q;
++          }
++        }
++      }
++      if (!aFound)
++      {
++        return false;
++      }
++    }
++  }
+   // (The curves first cut, by full knots, a little before the end, where
+   // they are twice the end's distance from the vertex: the moved end pole
+   // bends only that last piece, not a whole span of the approximation,
+@@ -14810,7 +14865,7 @@ static bool ChFi3d_ShrinkVanishingEnd(TopOpeBRepDS_DataStructure&         DStr,
+     // (The vertex's parameters on the face nearest the contact's end: where
+     // the face is periodic and the vertex lies on its seam, they are those
+     // of either side of the seam, a period apart.)
+-    gp_Pnt2d                  aVUV = BRep_Tool::Parameters(Vtx, aFace);
++    gp_Pnt2d                  aVUV = theNearestEnd ? aNearUV[k] : BRep_Tool::Parameters(Vtx, aFace);
+     const gp_Pnt2d            aEnd = aC2d[k]->Pole(aPole2d[k]);
+     const BRepAdaptor_Surface aPS(aFace, false);
+     if (aPS.IsUPeriodic())
+@@ -15048,6 +15103,249 @@ static void dropEdgeOfFaceGoneBeforeEnd(TopOpeBRepDS_DataStructure&       DStr,
+   }
+ }
+ 
++//=======================================================================
++// function : ChFi3d_ContactsOnEndVertex
++// purpose  : Whether the walk of Fd ended, at its end (its start with
++//           isfirst) at the spine's end vertex Vtx, with both contacts at
++//           that vertex within its tolerance, where the blend's two faces
++//           are the only faces at Vtx, every other edge there runs on
++//           between them tangentially (ChFi3d::IsTangentFaces) and their
++//           normals at Vtx are within the same tenth of a radian
++//           (mitcad#5595). The contour stopped at Vtx because its faces go
++//           on tangent past it: the blend vanishes there. Where the faces
++//           meet so nearly tangent, the joint that made them left the
++//           vertex a tolerance as wide as the walk's last section (a sphere
++//           meeting a loft at 1.7 degrees, the vertex's tolerance 0.55, the
++//           edge running on tangent past it 0.65 long, its far vertex 0.55
++//           away within that tolerance, the walk's contacts on Vtx and on
++//           that far vertex). Each contact lies within Vtx's tolerance of
++//           it, on Vtx, on an edge at Vtx between the two faces or on the
++//           other vertex of such an edge. No face at the end closes such a
++//           blend: the face the corner would cut it with is one of its own
++//           faces, whose intersection with it is its contact line ("echec
++//           calcul intersection"); its end is put at Vtx instead
++//           (ChFi3d_ShrinkVanishingEnd).
++//=======================================================================
++
++static bool ChFi3d_ContactsOnEndVertex(const TopOpeBRepDS_DataStructure&   DStr,
++                                       const occ::handle<ChFiDS_SurfData>& Fd,
++                                       const bool                          isfirst,
++                                       const TopoDS_Vertex&                Vtx,
++                                       const occ::handle<ChFiDS_Spine>&    Spine,
++                                       const ChFiDS_Map&                   EFMap,
++                                       const ChFiDS_Map&                   VEMap)
++{
++  if (Spine.IsNull() || Fd->Index(1) <= 0 || Fd->Index(2) <= 0 || !VEMap.Contains(Vtx))
++  {
++    return false;
++  }
++  const TopoDS_Shape& aS1 = DStr.Shape(Fd->Index(1));
++  const TopoDS_Shape& aS2 = DStr.Shape(Fd->Index(2));
++  if (aS1.IsNull() || aS2.IsNull() || aS1.ShapeType() != TopAbs_FACE || aS2.ShapeType() != TopAbs_FACE
++      || aS1.IsSame(aS2))
++  {
++    return false;
++  }
++  const gp_Pnt PV   = BRep_Tool::Pnt(Vtx);
++  const double aTol = BRep_Tool::Tolerance(Vtx) + Precision::Confusion();
++  // (Not an end that is a point at the vertex already.)
++  if (Fd->Vertex(isfirst, 1).Point().IsEqual(Fd->Vertex(isfirst, 2).Point(), 0)
++      && Fd->Vertex(isfirst, 1).Point().Distance(PV) <= Precision::Confusion())
++  {
++    return false;
++  }
++  // (The spine's edge at Vtx.)
++  const TopoDS_Edge&                                     anEnd = Spine->Edges(isfirst ? 1 : Spine->NbEdges());
++  NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> anAtV;
++  int                                                    aNbOthers = 0;
++  for (const TopoDS_Shape& anEdge : VEMap.FindFromKey(Vtx))
++  {
++    const TopoDS_Edge& E = TopoDS::Edge(anEdge);
++    if (BRep_Tool::Degenerated(E) || !EFMap.Contains(E))
++    {
++      continue;
++    }
++    TopoDS_Face aF[2];
++    int         aNb = 0;
++    for (const TopoDS_Shape& aFace : EFMap.FindFromKey(E))
++    {
++      if (aNb == 2)
++      {
++        return false;
++      }
++      aF[aNb++] = TopoDS::Face(aFace);
++    }
++    if (aNb != 2
++        || !((aF[0].IsSame(aS1) && aF[1].IsSame(aS2)) || (aF[0].IsSame(aS2) && aF[1].IsSame(aS1))))
++    {
++      return false;
++    }
++    anAtV.Add(E);
++    if (E.IsSame(anEnd))
++    {
++      continue;
++    }
++    if (!ChFi3d::IsTangentFaces(E, aF[0], aF[1]))
++    {
++      return false;
++    }
++    aNbOthers++;
++  }
++  if (aNbOthers == 0)
++  {
++    return false;
++  }
++  // The contacts: at Vtx within its tolerance, inside its face, on Vtx, on
++  // an edge at it or on that edge's other vertex.
++  for (int k = 1; k <= 2; k++)
++  {
++    const ChFiDS_CommonPoint& CP = Fd->Vertex(isfirst, k);
++    if (CP.Point().Distance(PV) > aTol)
++    {
++      return false;
++    }
++    if (!CP.IsOnArc())
++    {
++      continue;
++    }
++    bool isAtV = anAtV.Contains(CP.Arc());
++    if (CP.IsVertex() && !CP.Vertex().IsSame(Vtx))
++    {
++      isAtV = false;
++      for (const TopoDS_Shape& anEdge : anAtV)
++      {
++        for (TopExp_Explorer ex(anEdge, TopAbs_VERTEX); ex.More() && !isAtV; ex.Next())
++        {
++          isAtV = ex.Current().IsSame(CP.Vertex());
++        }
++      }
++    }
++    if (!isAtV)
++    {
++      return false;
++    }
++  }
++  // The faces' normals at Vtx.
++  gp_Vec aNorm[2];
++  for (int k = 0; k < 2; k++)
++  {
++    const TopoDS_Face&        aFace = TopoDS::Face(k == 0 ? aS1 : aS2);
++    BRepAdaptor_Surface       aSurf(aFace, false);
++    const gp_Pnt2d            aUV = BRep_Tool::Parameters(Vtx, aFace);
++    gp_Pnt                    aP;
++    gp_Vec                    aDU, aDV;
++    aSurf.D1(aUV.X(), aUV.Y(), aP, aDU, aDV);
++    aNorm[k] = aDU.Crossed(aDV);
++    if (aNorm[k].Magnitude() < gp::Resolution())
++    {
++      return false;
++    }
++    if (aFace.Orientation() == TopAbs_REVERSED)
++    {
++      aNorm[k].Reverse();
++    }
++  }
++  return aNorm[0].Angle(aNorm[1]) <= 0.1;
++}
++
++//=======================================================================
++// function : ChFi3d_CutToNearerContactEnd
++// purpose  : Where the two contacts of a walked blend end at different
++//           sections, at its end (its start with isfirst), the blend's
++//           surface and the contact that runs on farther are cut back to
++//           the section of the other contact's end, so that both end on
++//           the surface's end iso (mitcad#5595: a blend vanishing at a
++//           vertex of nearly tangent faces whose walk ran on past the
++//           vertex, one contact stopped at the vertex, the other 0.52 of
++//           the spine farther on, at the far vertex of the tangent edge
++//           beyond). Its point there is the contact curve's. False where
++//           the blend is no B-spline surface or the cut would take its
++//           whole length.
++//=======================================================================
++
++static bool ChFi3d_CutToNearerContactEnd(TopOpeBRepDS_DataStructure&         DStr,
++                                         const occ::handle<ChFiDS_SurfData>& Fd,
++                                         const bool                          isfirst)
++{
++  if (Fd->Surf() <= 0 || Fd->Interference(1).LineIndex() <= 0 || Fd->Interference(2).LineIndex() <= 0)
++  {
++    return false;
++  }
++  const occ::handle<Geom_BSplineSurface> aSurf =
++    occ::down_cast<Geom_BSplineSurface>(DStr.Surface(Fd->Surf()).Surface());
++  if (aSurf.IsNull())
++  {
++    return false;
++  }
++  const double v1 = Fd->Interference(1).Parameter(isfirst);
++  const double v2 = Fd->Interference(2).Parameter(isfirst);
++  const double ve = isfirst ? std::max(v1, v2) : std::min(v1, v2);
++  // The contact curves in 3d and on the faces: B-splines (or trimmed
++  // ones), each cut to end at ve.
++  occ::handle<Geom_BSplineCurve>   aC3d[2];
++  occ::handle<Geom2d_BSplineCurve> aC2d[2];
++  for (int k = 0; k < 2; k++)
++  {
++    const ChFiDS_FaceInterference& aFi    = Fd->Interference(k + 1);
++    const double                   vOther = aFi.Parameter(!isfirst);
++    if (isfirst ? ve >= vOther - 10. * Precision::PConfusion() : ve <= vOther + 10. * Precision::PConfusion())
++    {
++      return false;
++    }
++    occ::handle<Geom_Curve> aC = DStr.Curve(aFi.LineIndex()).Curve();
++    if (const occ::handle<Geom_TrimmedCurve> aT = occ::down_cast<Geom_TrimmedCurve>(aC))
++    {
++      aC = aT->BasisCurve();
++    }
++    occ::handle<Geom2d_Curve> aP = aFi.PCurveOnFace();
++    if (const occ::handle<Geom2d_TrimmedCurve> aT = occ::down_cast<Geom2d_TrimmedCurve>(aP))
++    {
++      aP = aT->BasisCurve();
++    }
++    const occ::handle<Geom_BSplineCurve>   aBC = occ::down_cast<Geom_BSplineCurve>(aC);
++    const occ::handle<Geom2d_BSplineCurve> aBP = occ::down_cast<Geom2d_BSplineCurve>(aP);
++    if (aBC.IsNull() || aBP.IsNull() || aBC->IsPeriodic() || aBP->IsPeriodic()
++        || ve < aBC->FirstParameter() || ve > aBC->LastParameter() || ve < aBP->FirstParameter()
++        || ve > aBP->LastParameter() || vOther < aBC->FirstParameter() || vOther > aBC->LastParameter()
++        || vOther < aBP->FirstParameter() || vOther > aBP->LastParameter())
++    {
++      return false;
++    }
++    aC3d[k] = occ::down_cast<Geom_BSplineCurve>(aBC->Copy());
++    aC2d[k] = occ::down_cast<Geom2d_BSplineCurve>(aBP->Copy());
++    aC3d[k]->Segment(isfirst ? ve : vOther, isfirst ? vOther : ve);
++    aC2d[k]->Segment(isfirst ? ve : vOther, isfirst ? vOther : ve);
++  }
++  double u0 = 0., u1 = 0., b0 = 0., b1 = 0.;
++  aSurf->Bounds(u0, u1, b0, b1);
++  if (ve <= b0 || ve >= b1)
++  {
++    if (std::abs(ve - (isfirst ? b0 : b1)) > 10. * Precision::PConfusion())
++    {
++      return false;
++    }
++  }
++  else
++  {
++    aSurf->Segment(u0, u1, isfirst ? ve : b0, isfirst ? b1 : ve);
++  }
++  for (int k = 0; k < 2; k++)
++  {
++    ChFiDS_FaceInterference& aFi = Fd->ChangeInterference(k + 1);
++    DStr.ChangeCurve(aFi.LineIndex()).ChangeCurve() = aC3d[k];
++    aFi.ChangePCurveOnFace()                        = aC2d[k];
++    if (std::abs(aFi.Parameter(isfirst) - ve) <= 10. * Precision::PConfusion())
++    {
++      continue;
++    }
++    aFi.SetParameter(ve, isfirst);
++    ChFiDS_CommonPoint& aCP = Fd->ChangeVertex(isfirst, k + 1);
++    aCP.SetPoint(aC3d[k]->Value(ve));
++    aCP.SetParameter(ve);
++  }
++  return true;
++}
++
+ //=======================================================================
+ // function : RefuseKnifeEndsOnLine
+ // purpose  : See the header (mitcad#1988).
+@@ -15252,14 +15550,38 @@ void ChFi3d_Builder::PerformFilletOnVertex(const int Index)
+                                                                myEFMap,
+                                                                fsp->Radius(),
+                                                                fsp->Radius());
++      // (Or, where none of these puts the end at the vertex, where the
++      // contour broke off at the vertex (ChFiDS_BreakPoint) and the walk
++      // ended with both contacts at the vertex within its tolerance, the
++      // faces going on tangent past it and no other face there:
++      // ChFi3d_ContactsOnEndVertex, mitcad#5595. The blend's surface is
++      // bent to the vertex as for aOwnEdgeEnd; on each face its contact
++      // ends at the vertex's end there nearest its own.)
++      const bool aVertexEnd =
++        !aTangentFaceEnd && !aOwnEdgeEnd && myVDataMap(Index).Extent() == 1
++        && sp->Status(isfirst) == ChFiDS_BreakPoint
++        && !ChFi3d_ShrinkVanishingEnd(myDS->ChangeDS(), Fd, isfirst, Vtx, 0.01 * fsp->Radius(), false)
++        && ChFi3d_ContactsOnEndVertex(myDS->DS(), Fd, isfirst, Vtx, sp, myEFMap, myVEMap);
++      const double aReach = aVertexEnd   ? BRep_Tool::Tolerance(Vtx) + Precision::Confusion()
++                            : aOwnEdgeEnd ? fsp->Radius()
++                            : aTangentFaceEnd ? 0.02 * fsp->Radius()
++                                              : 0.01 * fsp->Radius();
++      // (The walk of such an end may have run on past the vertex with one
++      // contact: the blend is first cut back to the section through the
++      // other contact's end, ChFi3d_CutToNearerContactEnd.)
++      if (aVertexEnd)
++      {
++        ChFi3d_CutToNearerContactEnd(myDS->ChangeDS(), Fd, isfirst);
++      }
+       ChFi3d_ShrinkVanishingEnd(myDS->ChangeDS(),
+                                 Fd,
+                                 isfirst,
+                                 Vtx,
+-                                (aOwnEdgeEnd ? 1. : aTangentFaceEnd ? 0.02 : 0.01) * fsp->Radius(),
++                                aReach,
+                                 true,
+-                                aTangentFaceEnd || aOwnEdgeEnd,
+-                                aOwnEdgeEnd);
++                                aTangentFaceEnd || aOwnEdgeEnd || aVertexEnd,
++                                aOwnEdgeEnd || aVertexEnd,
++                                aVertexEnd);
+     }
+     const ChFiDS_CommonPoint& CV1 = Fd->Vertex(isfirst, 1);
+     const ChFiDS_CommonPoint& CV2 = Fd->Vertex(isfirst, 2);

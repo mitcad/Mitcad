@@ -277,6 +277,48 @@ fn combine_copies(def: &mut Value, asked: Option<&Value>) {
     }
 }
 
+/// Whether a decoded pattern's distance is its extent, not its spacing.
+fn by_extent(d: &Map<String, Value>) -> bool {
+    d.get("patternDistanceType")
+        .and_then(Value::as_str)
+        .is_some_and(|t| t.starts_with("Extent"))
+}
+
+/// The extent MitCad's symmetric pattern takes for the file's `distance`
+/// (mitcad#6249). The file measures a symmetric extent on one side, from
+/// the original to the farthest copy (⌊q / 2⌋ steps); MitCad's extent is
+/// the whole span, from the first copy to the last (q − 1 steps). So the
+/// file's is taken times (q − 1) / ⌊q / 2⌋: twice for an odd count. (A
+/// reported design's 9 holes over 70 mm lie 17.5 mm apart in the body the
+/// file stores after them; copied as it was, the extent put them 8.75 mm
+/// apart. No design at hand has a symmetric extent with an even count: its
+/// factor follows from the same reading, and the item's check compares the
+/// copies' places, [`crate::geometric::copies_elsewhere`].) A quantity that
+/// is a parameter stays one in the expression, so that the copies keep the
+/// file's rule when it is changed.
+fn whole_extent(distance: Value, quantity: Option<&Value>) -> Value {
+    let factor = match quantity {
+        Some(Value::String(q)) => format!("({q} - 1) / max(floor({q} / 2); 1)"),
+        Some(q) => {
+            let q = q.as_f64().unwrap_or(0.0).round();
+            if q < 2.0 {
+                return distance;
+            }
+            let factor = (q - 1.0) / (q / 2.0).floor();
+            if let Some(d) = distance.as_f64() {
+                return json!(d * factor);
+            }
+            format!("{} / {}", q - 1.0, (q / 2.0).floor())
+        }
+        None => return distance,
+    };
+    match distance {
+        Value::String(s) => json!(format!("({s}) * {factor}")),
+        Value::Number(n) => json!(format!("{n} mm * {factor}")),
+        other => other,
+    }
+}
+
 /// Copies of features act only on the bodies each feature changed (in a
 /// design, a feature keeps the bodies it worked on: a pattern of a hole
 /// leaves another body its copies reach alone, mitcad#74).
@@ -1406,6 +1448,29 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
         (held && !features.is_empty()).then(|| json!({"type": "features", "features": features}))
     }
 
+    /// A pattern's `inputs` without the features the file keeps no result
+    /// for (suppressed or failed there, [`crate::NO_RESULT`]): such a
+    /// feature has no tool, and the file's copies hold only what the others
+    /// made (mitcad#6194: a chain wheel's gaps cut twice, by a simplified
+    /// profile and by the exact one, the second suppressed). All of them
+    /// where none would be left.
+    fn with_results(&mut self, inputs: Vec<Reference>) -> Vec<Reference> {
+        let mut kept = Vec::with_capacity(inputs.len());
+        for r in &inputs {
+            let index = match r {
+                Reference::Feature(f) => f.timeline_index.flatten(),
+                _ => None,
+            };
+            if index.is_some_and(|i| {
+                !self.features.contains_key(&i) && self.oracle.item_without_result(i)
+            }) {
+                continue;
+            }
+            kept.push(r.clone());
+        }
+        if kept.is_empty() { inputs } else { kept }
+    }
+
     fn objects(&self, inputs: &[Reference], with_dressups: bool) -> Result<Value, String> {
         let mut features = Vec::new();
         let mut bodies = Vec::new();
@@ -1805,6 +1870,10 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
         // count (an odd count's places are the same either way). The
         // decoder numbers the suppressed elements for the direction turned
         // round (`build::patterns::rectangular_suppressed`).
+        let quantity = self.value_of(d.get(quantity));
+        if symmetric && by_extent(d) {
+            distance = whole_extent(distance, quantity.as_ref());
+        }
         if against != symmetric {
             distance = match distance {
                 Value::String(s) => json!(format!("-({s})")),
@@ -1812,10 +1881,8 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                 other => other,
             };
         }
-        Some(
-            json!({"axis": axis, "quantity": self.value_of(d.get(quantity))?,
-            "distance": distance, "symmetric": symmetric}),
-        )
+        Some(json!({"axis": axis, "quantity": quantity?,
+            "distance": distance, "symmetric": symmetric}))
     }
 
     /// The direction of a pattern's axis (an origin axis's name or a
@@ -2394,7 +2461,8 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                 Ok(out)
             }
             "CircularPatternFeature" => {
-                let variants = self.object_variants(&references(get("inputEntities")))?;
+                let inputs = self.with_results(references(get("inputEntities")));
+                let variants = self.object_variants(&inputs)?;
                 let axis = self
                     .circular_axis(get("axis"), get("_f3d_axis"))
                     .or_else(|| decoded_line(get("_f3d_axis")))
@@ -2432,6 +2500,30 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                         read_pattern(dressed_note(def, *dressed, *provenance), settings)
                     };
                 let mut out: Vec<Candidate> = variants.iter().map(&candidate).collect();
+                // An `.ipt` pattern's placement is not decoded
+                // (`_ipt_placement`, mitcad#6011): after the angle as the
+                // whole angle its copies fill, the angle as the step from
+                // one copy to the next, which the copies take `quantity -
+                // 1` times (four copies a quarter turn apart around a
+                // turned part, stored with a quarter turn, had come in
+                // crowded into that quarter); the history tells.
+                if get("_ipt_placement").and_then(Value::as_str) == Some("undecoded")
+                    && !flag(item, "isSymmetric").unwrap_or(false)
+                    && let Some(filled) = stepped_angle(&angle, &quantity)
+                {
+                    let stepped: Vec<Candidate> = variants
+                        .iter()
+                        .map(|v| {
+                            let mut c = candidate(v);
+                            c.defs[0]["angle"] = filled.clone();
+                            c.guess = true;
+                            c.first = false;
+                            c.input_provenance = InputProvenance::Inferred;
+                            c
+                        })
+                        .collect();
+                    out.extend(stepped);
+                }
                 // A pattern among the objects: its features once at each
                 // copy (mitcad#2529), after the read objects.
                 out.extend(
@@ -2442,7 +2534,8 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                 Ok(out)
             }
             "RectangularPatternFeature" => {
-                let variants = self.object_variants(&references(get("inputEntities")))?;
+                let inputs = self.with_results(references(get("inputEntities")));
+                let variants = self.object_variants(&inputs)?;
                 let (objects, _, _) = variants.last().expect("the objects without dressups");
                 let Some(one) = self.rectangular_direction(&other, true) else {
                     // The oldest item version stores no directions
@@ -2535,6 +2628,18 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                     }
                     defs.extend(adjusted);
                 }
+                // An `.ipt` pattern whose symmetric settings the decoder
+                // could not read (`_ipt_sense`, mitcad#6020; it reads them
+                // in every layout seen, mitcad#6193): after
+                // the decoded definitions, the first one with its
+                // directions reversed and symmetric ([`ipt_sense_variants`]),
+                // guesses the history tells between.
+                let sensed: Vec<Value> =
+                    if get("_ipt_sense").and_then(Value::as_str) == Some("undecoded") {
+                        ipt_sense_variants(&defs[0])
+                    } else {
+                        Vec::new()
+                    };
                 // A pattern among the objects: its features once at each
                 // copy (mitcad#2529), after the read objects.
                 let seeds = self.seed_variants(&variants);
@@ -2626,21 +2731,50 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                 }
                 first.extend(candidates(&variants));
                 first.extend(later);
+                for def in &sensed {
+                    for (objects, dressed, provenance) in &variants {
+                        let mut def = def.clone();
+                        def["objects"] = objects.clone();
+                        let mut c = dressed_note(def, *dressed, *provenance);
+                        c.guess = true;
+                        c.first = false;
+                        c.input_provenance = InputProvenance::Inferred;
+                        first.push(c);
+                    }
+                }
                 Ok(first)
             }
             "PathPatternFeature" => self.path_pattern(&other),
             "ShellFeature" => {
                 let inputs = references(get("inputEntities"));
+                // The `.ipt` import gives the number of faces removed too: a
+                // face it named that is not on the replay's body leaves
+                // them all to the history (mitcad#60).
+                let removed = get("_ipt_removed_faces").and_then(Value::as_u64);
+                let mut unfound = false;
                 let mut faces = Vec::new();
                 let mut body = None;
                 let mut inferred_body = false;
                 for r in &inputs {
                     match r {
                         Reference::Face(fp) => {
-                            let (b, f) = self.face_input(fp).ok_or("a shell face was not found")?;
+                            let Some((b, f)) = self.face_input(fp) else {
+                                if removed.is_some() {
+                                    self.trace_unfound_face(fp);
+                                    unfound = true;
+                                    continue;
+                                }
+                                return Err("a shell face was not found".to_owned());
+                            };
                             body = Some(b);
                             inferred_body = false;
-                            faces.push(f.to_string());
+                            // Pieces of one removed face (its rim round
+                            // the opening and round a hole through it,
+                            // mitcad#5923) name it once.
+                            let f = f.to_string();
+                            if !faces.contains(&f) {
+                                faces.push(f);
+                            }
                         }
                         Reference::Body(fp) => {
                             body = self.body_of(r);
@@ -2651,6 +2785,9 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                     }
                 }
                 let body = body.ok_or("the shelled body was not found")?;
+                if unfound {
+                    faces.clear();
+                }
                 let mut def = json!({"type": "shell", "body": body.to_string(), "faces": faces,
                     "tangent_chain": flag(item, "isTangentChain").unwrap_or(true),
                     "rounded": get("shellType").and_then(Value::as_str)
@@ -2661,9 +2798,6 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                 if let Some(v) = self.value_of(get("outsideThickness")) {
                     def["outside"] = v;
                 }
-                // The `.ipt` import gives the number of faces removed, not
-                // the faces: the history gives them (mitcad#60).
-                let removed = get("_ipt_removed_faces").and_then(Value::as_u64);
                 if def["faces"].as_array().is_some_and(Vec::is_empty)
                     && removed.is_some_and(|n| n > 0)
                 {
@@ -3184,6 +3318,13 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
             .value_of(get("distance"))
             .ok_or("the distance was not decoded")?;
         let flag = |k: &str| get(k).and_then(Value::as_bool);
+        // (Measured from the original to the farthest copy, as a
+        // rectangular pattern's symmetric direction, mitcad#6249.)
+        let distance = if by_extent(d) && flag("isSymmetric").unwrap_or(false) {
+            whole_extent(distance, Some(&quantity))
+        } else {
+            distance
+        };
         let mut def = json!({"type": "path_pattern", "path": path, "quantity": quantity,
             "distance": distance,
             "distance_type": match get("patternDistanceType").and_then(Value::as_str) {
@@ -3973,37 +4114,49 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
         } else {
             None
         };
-        let inferred_face = named.is_none() && on_plane.is_none();
         // Every point of the hole (mitcad#67), else its position.
         let points: Vec<[f64; 3]> = get("_f3d_positions")
             .and_then(|p| serde_json::from_value::<Vec<[f64; 3]>>(p.clone()).ok())
             .filter(|p| !p.is_empty())
             .map(|p| p.into_iter().map(mm3).collect())
             .unwrap_or_else(|| vec![at]);
-        let (body, face) = match (named, &on_plane) {
-            (Some((b, f)), _) => (b.to_string(), f.to_string()),
-            (None, Some(_)) => (String::new(), String::new()),
-            (None, None) => {
-                // The face the hole starts from: with the hole's decoded
-                // direction (the outward normal of that face, `.ipt` holes,
-                // mitcad#2830), the planar face through all its points
-                // facing that way; else the first planar face through its
-                // position (a hole on a side wall at the height of a top
-                // face took the top face and went down).
-                let faces = refs::planar_faces(self.doc);
-                let through = |p: &Plane, q: &[f64; 3]| {
-                    geom::dot(geom::sub(*q, p.origin), p.normal).abs() < 1e-4
-                };
-                let facing = hole_direction(d).and_then(|v| {
+        // The face the hole starts from, where none is named: with the
+        // hole's decoded direction (the outward normal of that face, `.ipt`
+        // holes, mitcad#2830), the planar face through all its points
+        // facing that way; without one the plane the file starts it on
+        // (mitcad#6193: a plane tangent to a shaft or through its axis, in
+        // which the body has no face); else the first planar face through
+        // its position (a hole on a side wall at the height of a top face
+        // took the top face and went down).
+        let mut start = None;
+        let mut found = None;
+        if named.is_none() && on_plane.is_none() {
+            let faces = refs::planar_faces(self.doc);
+            let through =
+                |p: &Plane, q: &[f64; 3]| geom::dot(geom::sub(*q, p.origin), p.normal).abs() < 1e-4;
+            let shown = |(b, f, _): &(BodyUid, FaceName, Plane)| (b.to_string(), f.to_string());
+            found = hole_direction(d)
+                .and_then(|v| {
                     faces.iter().find(|(_, _, p)| {
                         geom::dot(p.normal, v) > 1.0 - 1e-6 && points.iter().all(|q| through(p, q))
                     })
-                });
-                facing
-                    .or_else(|| faces.iter().find(|(_, _, p)| through(p, &at)))
-                    .map(|(b, f, _)| (b.to_string(), f.to_string()))
-                    .ok_or("no planar face through its position")?
+                })
+                .map(shown);
+            if found.is_none() {
+                start = self.hole_start_plane(d);
             }
+            if found.is_none() && start.is_none() {
+                found = faces.iter().find(|(_, _, p)| through(p, &at)).map(shown);
+            }
+        }
+        let decoded_start = start.is_some();
+        let turned = start.as_ref().is_some_and(|(_, turned)| *turned);
+        let on_plane = on_plane.or_else(|| start.map(|(plane, _)| plane));
+        let inferred_face = named.is_none() && on_plane.is_none();
+        let (body, face) = match (named, &on_plane) {
+            (Some((b, f)), _) => (b.to_string(), f.to_string()),
+            (None, Some(_)) => (String::new(), String::new()),
+            (None, None) => found.ok_or("no planar face through its position")?,
         };
         let kind = get("holeType")
             .and_then(Value::as_str)
@@ -4014,6 +4167,10 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
         let plane_placed = on_plane.is_some();
         if let Some(plane) = on_plane {
             def["placement"] = json!({"type": "plane", "plane": plane, "points": points});
+        }
+        // (The plane's normal in the replay may point the other way.)
+        if turned {
+            def["flip"] = json!(true);
         }
         // A hole on a face of another component's body (mitcad#4300): the
         // item's operation changes the bodies of its own component, the
@@ -4068,7 +4225,8 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
         // way, after (mitcad#2930: the `.sldprt` import's holes drilled
         // into a cylinder from a tangent plane, whose first direction cut
         // nothing). Tried without a history too: only where the first fails.
-        let flipped = (plane_placed && get("isDefaultDirection").is_none()).then(|| {
+        let undirected = !decoded_start && get("isDefaultDirection").is_none();
+        let flipped = (plane_placed && undirected).then(|| {
             let mut other = def.clone();
             other["flip"] = json!(true);
             other
@@ -4122,9 +4280,9 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                         predicted: None,
                         input_provenance: if inferred_face {
                             crate::InputProvenance::Inferred
-                        } else if !guess && get("isDefaultDirection").is_some() {
-                            // The face, position, type, depth and direction
-                            // are decoded (mitcad#25).
+                        } else if !guess && !undirected {
+                            // The face or plane, position, type, depth and
+                            // direction are decoded (mitcad#25).
                             crate::InputProvenance::Read
                         } else {
                             crate::InputProvenance::Unknown
@@ -4134,6 +4292,24 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
             );
         }
         Ok(out)
+    }
+
+    /// The plane an `.ipt` hole starts on (`_ipt_start_plane`, mitcad#6193)
+    /// as a plane reference, and whether the hole goes along its normal in
+    /// the replay instead of against it (`_ipt_direction` is the outward
+    /// normal at its start). None without the plane or the direction, or
+    /// where the plane does not lie square to it.
+    fn hole_start_plane(&self, d: &Map<String, Value>) -> Option<(Value, bool)> {
+        let outward = hole_direction(d)?;
+        let reference = reference(d.get("_ipt_start_plane")?)
+            .filter(|r| matches!(r, Reference::ConstructionPlane(_)))?;
+        let plane = self.plane_ref(&reference)?;
+        let normal = serde_json::from_value::<mitcad_model::GeomRef>(plane.clone())
+            .ok()
+            .and_then(|r| self.doc.resolve_plane(&r).ok())
+            .map(|p| geom::cross(p.x_axis, p.y_axis))?;
+        let along = geom::dot(normal, outward);
+        (along.abs() > 1.0 - 1e-6).then_some((plane, along < 0.0))
     }
 
     /// A hole from the history: each piece of material the item's state
@@ -6155,13 +6331,45 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
         }
     }
 
-    /// A split face (the `.ipt` import's, mitcad#60). Its faces are not
-    /// decoded: they are the faces of the body a next history state
+    /// A split face. Its faces are `facesToSplit` where they were decoded
+    /// (the `.sldprt` import's, mitcad#2930); those of the `.ipt` import's
+    /// (mitcad#60) are not: they are the faces of the body a next history state
     /// changed (the decoded `body` when there is one) that the state no
     /// longer has whole, no face of its body there of the same surface and
     /// area.
     fn split_face(&mut self, d: &Map<String, Value>) -> Result<Vec<Candidate>, String> {
         let tools = self.split_face_tools(d)?;
+        let decoded = references(d.get("facesToSplit"));
+        if !decoded.is_empty() {
+            let found = self.faces_by_body(
+                decoded.iter().filter_map(|r| match r {
+                    Reference::Face(fp) => Some(&**fp),
+                    _ => None,
+                }),
+                "a face it splits was not found",
+            );
+            match found {
+                Ok(by_body) if !by_body.is_empty() => {
+                    return Ok(tools
+                        .iter()
+                        .map(|tool| {
+                            let mut c = Candidate::new(Value::Null);
+                            c.defs = by_body
+                                .iter()
+                                .map(|(b, faces)| {
+                                    json!({"type": "split_face", "body": b.to_string(),
+                                           "faces": faces, "tool": tool})
+                                })
+                                .collect();
+                            c.input_provenance = InputProvenance::Read;
+                            c
+                        })
+                        .collect());
+                }
+                Err(e) if !self.oracle.enabled => return Err(e),
+                _ => {}
+            }
+        }
         if !self.oracle.enabled {
             return Err("its faces were not decoded (no history to find them)".to_owned());
         }
@@ -6430,6 +6638,16 @@ pub(crate) fn repeats_dressups(c: &Candidate) -> bool {
     c.note.as_deref() == Some(DRESSED)
 }
 
+/// Whether a candidate is a pattern or a mirror.
+pub(crate) fn makes_copies(c: &Candidate) -> bool {
+    c.defs.last().is_some_and(|d| {
+        matches!(
+            d["type"].as_str(),
+            Some("circular_pattern" | "rectangular_pattern" | "path_pattern" | "mirror")
+        )
+    })
+}
+
 /// Whether a pattern or mirror that does not repeat its objects' fillets and
 /// chamfers has a candidate after it (`later`) of the same kind that does
 /// (mitcad#4274). Where the history checks the item, the one that repeats
@@ -6440,13 +6658,7 @@ pub(crate) fn repeats_dressups(c: &Candidate) -> bool {
 /// 3 mm edges, 7e-5 of the volume), and are missed in every later state.
 pub(crate) fn dressed_after(c: &Candidate, later: &[Candidate]) -> bool {
     let kind = |c: &Candidate| c.defs.last().map(|d| d["type"].clone());
-    let copies = kind(c).is_some_and(|t| {
-        matches!(
-            t.as_str(),
-            Some("circular_pattern" | "rectangular_pattern" | "path_pattern" | "mirror")
-        )
-    });
-    copies
+    makes_copies(c)
         && !repeats_dressups(c)
         && later
             .iter()
@@ -6555,6 +6767,32 @@ pub const HELD_OBJECT: &str = "its object changed nothing in the file: mirrored 
                                extrusion whose tool holds its tool (a guess the history checks)";
 
 /// A candidate of [`Importer::seed_variants`]' objects, with its note.
+/// The angle a circular pattern's copies fill when `angle` is the step
+/// from one copy to the next (mitcad#6011): `quantity - 1` steps, by the
+/// parameters' names where they are names, so that the pattern stays
+/// parametric, else by the values. None for fewer than two copies, and
+/// for a value angle with a named count (a bare number in an expression
+/// would not keep the angle's unit).
+pub(crate) fn stepped_angle(angle: &Value, quantity: &Value) -> Option<Value> {
+    let steps = match quantity {
+        Value::Number(q) => {
+            let q = q.as_f64()?.round();
+            if q < 2.0 {
+                return None;
+            }
+            json!(q - 1.0)
+        }
+        Value::String(q) => json!(format!("(({q}) - 1)")),
+        _ => return None,
+    };
+    match (angle, &steps) {
+        (Value::Number(a), Value::Number(s)) => Some(json!(a.as_f64()? * s.as_f64()?)),
+        (Value::String(a), Value::Number(s)) => Some(json!(format!("({a}) * {}", s.as_f64()?))),
+        (Value::String(a), Value::String(s)) => Some(json!(format!("({a}) * {s}"))),
+        _ => None,
+    }
+}
+
 fn seeded(mut candidate: Candidate) -> Candidate {
     candidate.note = Some(SEEDS.to_owned());
     candidate
@@ -7181,6 +7419,58 @@ fn thread_spec(
         spec["right_handed"] = json!(right);
     }
     Ok((spec, note))
+}
+
+/// The definitions an `.ipt` rectangular pattern `def` (decoded, with
+/// MitCad's `direction1` and maybe `direction2`) may also be, its sense
+/// and symmetric settings not decoded (`_ipt_sense`, mitcad#6020): each
+/// direction reversed (its distance negated), symmetric with the file's
+/// placing (MitCad's symmetric direction turned round, as
+/// `rectangular_direction_by` takes a symmetric direction of the file), and
+/// symmetric as it is; for two directions each of these on the first, on
+/// the second and on both. Definitions the same as `def` are left out.
+pub(crate) fn ipt_sense_variants(def: &Value) -> Vec<Value> {
+    let keys: Vec<&str> = ["direction1", "direction2"]
+        .into_iter()
+        .filter(|k| def.get(*k).is_some_and(Value::is_object))
+        .collect();
+    let sets: Vec<Vec<&str>> = match keys.as_slice() {
+        [a] => vec![vec![*a]],
+        [a, b] => vec![vec![*a], vec![*b], vec![*a, *b]],
+        _ => Vec::new(),
+    };
+    let negated = |v: &Value| -> Option<Value> {
+        match v {
+            Value::String(s) => Some(json!(format!("-({s})"))),
+            Value::Number(n) => Some(json!(-n.as_f64()?)),
+            _ => None,
+        }
+    };
+    let mut out: Vec<Value> = Vec::new();
+    // (reversed, symmetric toggled)
+    for (reverse, toggle) in [(true, false), (true, true), (false, true)] {
+        for set in &sets {
+            let mut v = def.clone();
+            let mut made = true;
+            for k in set {
+                let direction = &mut v[*k];
+                if reverse {
+                    match negated(&direction["distance"]) {
+                        Some(n) => direction["distance"] = n,
+                        None => made = false,
+                    }
+                }
+                if toggle {
+                    let symmetric = direction["symmetric"].as_bool().unwrap_or(false);
+                    direction["symmetric"] = json!(!symmetric);
+                }
+            }
+            if made && v != *def && !out.contains(&v) {
+                out.push(v);
+            }
+        }
+    }
+    out
 }
 
 fn suppressed(def: &mut Value, ids: Option<&Value>) {
@@ -8327,5 +8617,96 @@ mod chained_fillet_pattern_tests {
         // Other features are never the fillet's features.
         let extrude = feature("ExtrudeFeature", 64);
         assert!(!all_its_features(&extrude, true, true, &recorded));
+    }
+}
+
+#[cfg(test)]
+mod stepped_angle_tests {
+    use super::*;
+
+    /// An `.ipt` circular pattern's angle as the step between copies
+    /// (mitcad#6011): four copies a quarter turn apart fill three quarters,
+    /// by the parameters' names where the file names them.
+    #[test]
+    fn a_step_angle_fills_one_step_fewer_than_the_copies() {
+        assert_eq!(
+            stepped_angle(&json!("d4"), &json!("d5")),
+            Some(json!("(d4) * ((d5) - 1)"))
+        );
+        assert_eq!(
+            stepped_angle(&json!("-(d4)"), &json!(4)),
+            Some(json!("(-(d4)) * 3"))
+        );
+        let quarter = std::f64::consts::FRAC_PI_2;
+        assert_eq!(
+            stepped_angle(&json!(quarter), &json!(4.0)),
+            Some(json!(3.0 * quarter))
+        );
+        // One copy has no step; a value angle with a named count is left
+        // alone.
+        assert_eq!(stepped_angle(&json!("d4"), &json!(1)), None);
+        assert_eq!(stepped_angle(&json!(quarter), &json!("d5")), None);
+    }
+}
+
+#[cfg(test)]
+mod ipt_undecoded_settings_tests {
+    use super::*;
+
+    /// An `.ipt` rectangular pattern's directions reversed and symmetric
+    /// (mitcad#6020): three ways for one direction, each on the first, the
+    /// second and both for two.
+    #[test]
+    fn an_ipt_patterns_directions_are_tried_reversed_and_symmetric() {
+        let one = json!({"type": "rectangular_pattern",
+            "direction1": {"axis": "y", "quantity": "d1", "distance": "d2", "symmetric": false}});
+        let variants = ipt_sense_variants(&one);
+        let ways: Vec<(Value, Value)> = variants
+            .iter()
+            .map(|v| {
+                (
+                    v["direction1"]["distance"].clone(),
+                    v["direction1"]["symmetric"].clone(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            ways,
+            vec![
+                (json!("-(d2)"), json!(false)),
+                (json!("-(d2)"), json!(true)),
+                (json!("d2"), json!(true)),
+            ]
+        );
+        let mut two = one.clone();
+        two["direction2"] =
+            json!({"axis": "x", "quantity": 3, "distance": 5.0, "symmetric": false});
+        let variants = ipt_sense_variants(&two);
+        assert_eq!(variants.len(), 9, "{variants:?}");
+        assert_eq!(variants[1]["direction2"]["distance"], json!(-5.0));
+        assert_eq!(variants[1]["direction1"], two["direction1"]);
+        assert!(variants.iter().all(|v| *v != two));
+        // No direction: nothing to vary.
+        assert!(ipt_sense_variants(&json!({"type": "rectangular_pattern"})).is_empty());
+    }
+
+    /// A symmetric extent whose values are parameters keeps them, so that a
+    /// changed count keeps the file's rule (mitcad#6249).
+    #[test]
+    fn a_symmetric_extent_keeps_its_parameters() {
+        let (d, q) = (json!("d3"), json!("d21"));
+        assert_eq!(
+            whole_extent(d.clone(), Some(&q)),
+            "(d3) * (d21 - 1) / max(floor(d21 / 2); 1)"
+        );
+        assert_eq!(whole_extent(d.clone(), Some(&json!(4.0))), "(d3) * 3 / 2");
+        assert_eq!(whole_extent(json!(70.0), Some(&json!(9.0))), json!(140.0));
+        assert_eq!(
+            whole_extent(json!(70.0), Some(&q)),
+            "70.0 mm * (d21 - 1) / max(floor(d21 / 2); 1)"
+        );
+        // One element has no extent.
+        assert_eq!(whole_extent(json!(70.0), Some(&json!(1.0))), json!(70.0));
+        assert_eq!(whole_extent(d.clone(), None), d);
     }
 }

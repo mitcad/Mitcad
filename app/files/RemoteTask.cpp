@@ -5,6 +5,7 @@
 #include <stdexcept>
 #include <utility>
 
+#include <QCoreApplication>
 #include <QPointer>
 #include <QThread>
 #include <QTimer>
@@ -185,6 +186,16 @@ void RemoteTask::cancel() {
     leaveQueue();
     begin();
   }
+}
+
+void RemoteTask::endOnItsOwn(QObject* owner) {
+  while (owner != nullptr && owner->parent() != nullptr) {
+    owner = owner->parent();
+  }
+  disconnect(this, &RemoteTask::finished, nullptr, nullptr);
+  disconnect(this, &RemoteTask::progressed, nullptr, nullptr);
+  setParent(owner != nullptr ? owner : QCoreApplication::instance());
+  connect(this, &RemoteTask::finished, this, &QObject::deleteLater);
 }
 
 bool RemoteTask::isRunning() const { return m_started && !m_finished; }

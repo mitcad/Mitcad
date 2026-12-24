@@ -1,0 +1,188 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+BOPAlgo_RemoveFeatures: SetStopAtFirstFailure (and BRepAlgoAPI_Defeaturing's
+of the same name) stops the removal at the first feature that cannot be
+removed, for a caller that has no use for the shape with only some of the
+features removed (mitcad#6070).
+
+The features are removed one by one, and where one stays the others are
+still tried: the result is the shape without those that could be removed,
+with a warning for each that stays. A caller that needs them all removed
+drops that result, after every other feature's gap was filled, its solids
+rebuilt, the histories merged and the faces of the result unified. With the
+option the removal ends there: the shape is the input shape, nothing
+modified, with the warning of that feature. Without parallel processing each
+feature's gap is then filled just before its removal, not all of them first
+(filling a gap reads the input shape alone, so the order changes nothing).
+
+Off by default: nothing changes without it. A removal in which no feature
+stays gives the same shape and history with it. DRAW: removefeatures ... -stop.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 6070.
+
+diff --git a/src/Draw/TKTopTest/BOPTest/BOPTest_RemoveFeaturesCommands.cxx b/src/Draw/TKTopTest/BOPTest/BOPTest_RemoveFeaturesCommands.cxx
+index bf88d0863d..a7869efb94 100644
+--- a/src/Draw/TKTopTest/BOPTest/BOPTest_RemoveFeaturesCommands.cxx
++++ b/src/Draw/TKTopTest/BOPTest/BOPTest_RemoveFeaturesCommands.cxx
+@@ -42,12 +42,13 @@ void BOPTest::RemoveFeaturesCommands(Draw_Interpretor& theCommands)
+   const char* group = "BOPTest commands";
+   // Commands
+   theCommands.Add("removefeatures",
+-                  "removefeatures result shape f1 f2 ... [-parallel]\n"
++                  "removefeatures result shape f1 f2 ... [-parallel] [-stop]\n"
+                   "\t\tRemoves user-defined features (faces) from the shape.\n"
+                   "\t\tresult   - result of the operation;\n"
+                   "\t\tshape    - the shape to remove the features from;\n"
+                   "\t\tf1, f2   - features to remove from the shape;\n"
+-                  "\t\tparallel - enables the parallel processing mode.",
++                  "\t\tparallel - enables the parallel processing mode;\n"
++                  "\t\tstop     - stops at the first feature that cannot be removed.",
+                   __FILE__,
+                   RemoveFeatures,
+                   group);
+@@ -85,6 +86,11 @@ int RemoveFeatures(Draw_Interpretor& theDI, int theArgc, const char** theArgv)
+         // enable the parallel processing mode
+         aRF.SetRunParallel(true);
+       }
++      else if (!strcmp(theArgv[i], "-stop"))
++      {
++        // the shape with only some of the features removed is of no use
++        aRF.SetStopAtFirstFailure(true);
++      }
+       else if (!strcmp(theArgv[i], "-maxext") && i + 1 < theArgc)
+       {
+         aRF.SetMaximumFaceExtension(atof(theArgv[++i]));
+diff --git a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_RemoveFeatures.cxx b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_RemoveFeatures.cxx
+index 6ce1c5c8d0..cc0b4c80d7 100644
+--- a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_RemoveFeatures.cxx
++++ b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_RemoveFeatures.cxx
+@@ -439,6 +439,18 @@ void BOPAlgo_RemoveFeatures::Perform(const Message_ProgressRange& theRange)
+       return;
+     }
+ 
++    if (myStopped)
++    {
++      // A feature stays, and the caller has no use for the shape without
++      // the others: the input shape, nothing modified.
++      myShape = myInputShape;
++      if (HasHistory())
++      {
++        myHistory = new BRepTools_History();
++      }
++      return;
++    }
++
+     // Update history with the removed features
+     UpdateHistory(aPS.Next(aSteps.GetStep(PIOperation_UpdateHistory)));
+     if (HasErrors())
+@@ -1220,6 +1232,8 @@ void BOPAlgo_RemoveFeatures::RemoveFeatures(const Message_ProgressRange& theRang
+   // - Rebuild the solids with reconstructed adjacent faces
+   //   and avoiding the feature faces.
+ 
++  myStopped = false;
++
+   Message_ProgressScope aPSOuter(theRange, "Removing features", 2);
+ 
+   // Make Edge-Face connection map of the input
+@@ -1350,8 +1364,14 @@ void BOPAlgo_RemoveFeatures::RemoveFeatures(const Message_ProgressRange& theRang
+     FillGap& aFG = aVFG.ChangeValue(i);
+     aFG.SetRange(aPS.Next());
+   }
+-  // Perform the reconstruction of the adjacent faces
+-  BOPTools_Parallel::Perform(myRunParallel, aVFG);
++  // Perform the reconstruction of the adjacent faces. Where the removal is to
++  // stop at the first feature that stays, each feature's gap is filled just
++  // before its removal instead: filling it reads the input shape alone.
++  const bool isFilledInTurn = myStopAtFirstFailure && !myRunParallel;
++  if (!isFilledInTurn)
++  {
++    BOPTools_Parallel::Perform(myRunParallel, aVFG);
++  }
+   if (UserBreak(aPSOuter))
+   {
+     return;
+@@ -1377,6 +1397,14 @@ void BOPAlgo_RemoveFeatures::RemoveFeatures(const Message_ProgressRange& theRang
+       return;
+     }
+     FillGap& aFG = aVFG(i);
++    if (isFilledInTurn)
++    {
++      aFG.Perform();
++      if (UserBreak(aPSLoop))
++      {
++        return;
++      }
++    }
+ 
+     // No need to fill the history for solids if the history is not
+     // requested and the current feature is the last one.
+@@ -1435,6 +1463,11 @@ void BOPAlgo_RemoveFeatures::RemoveFeatures(const Message_ProgressRange& theRang
+     if (!isRemoved)
+     {
+       AddWarning(new BOPAlgo_AlertUnableToRemoveTheFeature(aFG.Feature()));
++      if (myStopAtFirstFailure)
++      {
++        myStopped = true;
++        return;
++      }
+     }
+   }
+ }
+diff --git a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_RemoveFeatures.hxx b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_RemoveFeatures.hxx
+index d993f68109..25c7a98738 100644
+--- a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_RemoveFeatures.hxx
++++ b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_RemoveFeatures.hxx
+@@ -189,6 +189,13 @@ public: //! @name Setting input data for the algorithm
+   //! A non-positive value keeps the default from the feature bounding box.
+   void SetMaximumFaceExtension(const double theLength) { myMaximumFaceExtension = theLength; }
+ 
++  //! Defines whether the removal stops at the first feature that cannot be
++  //! removed, for a caller that has no use for the shape with only some of
++  //! them removed. The shape is then the input shape, nothing modified, with
++  //! the warning BOPAlgo_AlertUnableToRemoveTheFeature of that feature; the
++  //! features after it are not tried. By default they are.
++  void SetStopAtFirstFailure(const bool theToStop) { myStopAtFirstFailure = theToStop; }
++
+   //! Returns the list of faces which have been requested for removal
+   //! from the input shape.
+   const NCollection_List<TopoDS_Shape>& FacesToRemove() const { return myFacesToRemove; }
+@@ -208,6 +215,7 @@ public: //! @name Clearing the contents of the algorithm
+     myShape.Nullify();
+     myFacesToRemove.Clear();
+     myFeatures.Clear();
++    myStopped = false;
+     myInputsMap.Clear();
+     mySharedExtensions.Clear();
+   }
+@@ -276,7 +284,10 @@ protected: //! @name Fields
+ 
+   double myMaximumFaceExtension = 0.0; //!< Optional face extension limit
+ 
++  bool myStopAtFirstFailure = false; //!< Stop at the first feature that cannot be removed
++
+   // Intermediate
++  bool myStopped = false; //!< Whether the removal stopped at a feature
+   NCollection_List<TopoDS_Shape> myFeatures; //!< List of not connected features to remove
+                                              //! (each feature is a compound of faces)
+   NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher>
+diff --git a/src/ModelingAlgorithms/TKBO/BRepAlgoAPI/BRepAlgoAPI_Defeaturing.hxx b/src/ModelingAlgorithms/TKBO/BRepAlgoAPI/BRepAlgoAPI_Defeaturing.hxx
+index 89f647af34..9f3aa7a329 100644
+--- a/src/ModelingAlgorithms/TKBO/BRepAlgoAPI/BRepAlgoAPI_Defeaturing.hxx
++++ b/src/ModelingAlgorithms/TKBO/BRepAlgoAPI/BRepAlgoAPI_Defeaturing.hxx
+@@ -131,6 +131,14 @@ public: //! @name Setting input data for the algorithm
+       myFacesToRemove.Append(it.Value());
+   }
+ 
++  //! Defines whether the removal stops at the first feature that cannot be
++  //! removed (BOPAlgo_RemoveFeatures::SetStopAtFirstFailure); by default the
++  //! other features are still removed.
++  void SetStopAtFirstFailure(const bool theToStop)
++  {
++    myFeatureRemovalTool.SetStopAtFirstFailure(theToStop);
++  }
++
+   //! Limits the search extension of the faces adjacent to the gap.
+   //! A non-positive value keeps the default from the feature bounding box.
+   void SetMaximumFaceExtension(const double theLength)

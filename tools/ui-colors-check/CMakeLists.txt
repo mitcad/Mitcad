@@ -5,6 +5,10 @@
 add_executable(mitcad-check-ui-colors check-ui-colors.cpp)
 mitcad_utf8_code_page(mitcad-check-ui-colors)
 target_link_libraries(mitcad-check-ui-colors PRIVATE mitcad_warnings)
+# Optimized in a Debug build too: it reads every source of the app, and the light checks run the
+# same program (unoptimized the four text checkers took up to 107 s each).
+target_compile_options(mitcad-check-ui-colors PRIVATE
+                       $<$<AND:$<CONFIG:Debug>,$<COMPILE_LANG_AND_ID:CXX,GNU,Clang,AppleClang>>:-O1>)
 
 add_test(NAME repo.ui-colors COMMAND mitcad-check-ui-colors "${PROJECT_SOURCE_DIR}/app")
 # The scan finds the literals planted in it, and only those.

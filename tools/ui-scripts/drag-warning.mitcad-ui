@@ -1,0 +1,139 @@
+# SPDX-License-Identifier: MIT
+# Warn after dragging a component (mitcad#6028, GitHub mitcad/Mitcad#1863;
+# app/COMMANDS.md "Warn after dragging a component") on drag-warning.json:
+# Base:1 (grounded), Stem:1 on it by a slider (Joint1) and Loose:1 beside
+# them, held by no joint (occurrences 0, 1 and 2 of the components query).
+# The front view:
+#   1. The preference off (the default): a pose of the loose component and
+#      a kept slider drag of the stem post no warning.
+#   2. On: the loose component's pose posts the warning with Reset Pose,
+#      which puts it back where it was before the drag (it was not posed:
+#      its pose reset).
+#      Posed again and then dragged from that pose, the second warning's
+#      button is Put Back: back to the first pose, not where it is built
+#      (mitcad#6065). A drag of it out and back, released where it
+#      started, moves nothing and posts no warning.
+#   3. On: the stem's kept drag along the slider posts the warning with
+#      Undo, which takes that drag's undo step back: the stem where it was.
+# Run by tools/ui-drag-warning-test.sh.
+expect-ever 'View area'
+wait-idle
+window-resize 1400 990
+wait-idle
+command view.front
+wait-idle
+command view.fit
+wait-idle
+capture-undo-depth start
+capture-model-number loosex '{"query":"components"}' occurrences.2.world.0.3
+capture-model-number stemz '{"query":"components"}' occurrences.1.world.2.3
+
+# 1. Off: no warning after a pose or a kept drag.
+set-setting components/warnAfterDrag false
+mark
+pointer-logged move '^Body F3[.]b0 in O3 at ' none 0 0
+wait-log '^Drag hint: Drag to pose Loose:1' 10
+drag-from '^Body F3[.]b0 in O3 at ' 40 0
+wait-log '^Posed Loose:1 by \(' 30
+wait-idle
+expect-no-log '^Drag warning'
+mark
+pointer-logged move '^Body F2[.]b0 in O2 at ' none 0 0
+wait-log '^Drag hint: Drag to move Stem:1' 10
+drag-from '^Body F2[.]b0 in O2 at ' 0 20
+wait-log '^Dragged Stem:1 to \(' 30
+wait-idle
+expect-no-log '^Drag warning'
+expect-undo-depth ${start} 1
+# Back as they were: the drag undone, the pose reset.
+key ctrl+z
+wait-log '^Undo: Drag ' 30
+wait-idle
+model-command '{"cmd": "reset_assembly_pose", "occurrence": "Loose:1"}'
+wait-idle
+expect-undo-depth ${start} 0
+capture-model-number x '{"query":"components"}' occurrences.2.world.0.3
+expect-near ${x} ${loosex}
+capture-model-number z '{"query":"components"}' occurrences.1.world.2.3
+expect-near ${z} ${stemz}
+
+# 2. On: the pose's warning and its Reset Pose.
+set-setting components/warnAfterDrag true
+mark
+pointer-logged move '^Body F3[.]b0 in O3 at ' none 0 0
+wait-log '^Drag hint: Drag to pose Loose:1' 10
+drag-from '^Body F3[.]b0 in O3 at ' 40 0
+wait-log '^Posed Loose:1 by \(' 30
+wait-log '^Drag warning: Loose:1 moved [0-9.]+ mm from where it was \(Reset Pose offered\)$' 10
+wait-log '^Status warning: Loose:1 moved ' 10
+wait-log '^Message band action Reset Pose at ' 10
+wait-idle
+mark
+click-logged '^Message band action Reset Pose at '
+wait-log '^Drag warning: Reset Pose of O3$' 30
+wait-idle
+capture-model-number x '{"query":"components"}' occurrences.2.world.0.3
+expect-near ${x} ${loosex} 1e-9 1e-6
+expect-undo-depth ${start} 0
+
+# 2b. A second drag of a posed component: Put Back, to the first pose.
+mark
+pointer-logged move '^Body F3[.]b0 in O3 at ' none 0 0
+drag-from '^Body F3[.]b0 in O3 at ' -40 0
+wait-log '^Drag warning: Loose:1 moved [0-9.]+ mm from where it was \(Reset Pose offered\)$' 30
+wait-idle
+capture-model-number posedx '{"query":"components"}' occurrences.2.world.0.3
+expect-less ${posedx} ${loosex}
+mark
+pointer-logged move '^Body F3[.]b0 in O3 at ' none 0 0
+drag-from '^Body F3[.]b0 in O3 at ' -30 0
+wait-log '^Drag warning: Loose:1 moved [0-9.]+ mm from where it was \(Put Back offered\)$' 30
+wait-log '^Message band action Put Back at ' 10
+wait-idle
+capture-model-number x '{"query":"components"}' occurrences.2.world.0.3
+expect-less ${x} ${posedx}
+mark
+click-logged '^Message band action Put Back at '
+wait-log '^Drag warning: Put Back of O3$' 30
+wait-idle
+capture-model-number x '{"query":"components"}' occurrences.2.world.0.3
+expect-near ${x} ${posedx} 1e-9 1e-6
+
+# 2c. Dragged out and released where it started: no warning.
+mark
+pointer-logged move '^Body F3[.]b0 in O3 at ' none 0 0
+pointer-logged press '^Body F3[.]b0 in O3 at ' left
+pointer-logged move '^Body F3[.]b0 in O3 at ' left -40 0
+wait-log '^Drag of Loose:1 started ' 10
+pointer-logged move '^Body F3[.]b0 in O3 at ' left 0 0
+pointer-logged release '^Body F3[.]b0 in O3 at ' left 0 0
+wait-log '^Drag warning: none, nothing moved$' 30
+wait-idle
+expect-no-log '^Status warning: '
+expect-no-log '^Drag warning: .* offered'
+capture-model-number x '{"query":"components"}' occurrences.2.world.0.3
+expect-near ${x} ${posedx} 1e-9 1e-6
+model-command '{"cmd": "reset_assembly_pose", "occurrence": "Loose:1"}'
+wait-idle
+expect-undo-depth ${start} 0
+
+# 3. On: the kept drag's warning and its Undo.
+mark
+pointer-logged move '^Body F2[.]b0 in O2 at ' none 0 0
+wait-log '^Drag hint: Drag to move Stem:1' 10
+drag-from '^Body F2[.]b0 in O2 at ' 0 20
+wait-log '^Dragged Stem:1 to \(' 30
+wait-log '^Drag warning: Stem:1 moved [0-9.]+ mm from where it was \(Undo offered\)$' 10
+wait-log '^Message band action Undo at ' 10
+wait-idle
+expect-undo-depth ${start} 1
+mark
+click-logged '^Message band action Undo at '
+wait-log '^Drag warning: Undo of Drag ' 30
+wait-log '^Undo: Drag ' 30
+wait-idle
+expect-undo-depth ${start} 0
+capture-model-number z '{"query":"components"}' occurrences.1.world.2.3
+expect-near ${z} ${stemz} 1e-9 1e-6
+expect-no-log '^Drag warning withdrawn'
+expect-never 'TestDriver: FAIL'

@@ -1,0 +1,24 @@
+# SPDX-License-Identifier: MIT
+# The User Guide in a translated interface language (mitcad#4011,
+# mitcad#6129): user-guide.mitcad-ui's steps with --language ko, each
+# opening the start of the Korean guide, docs/user-guide.ko.md. The Docked
+# run of tools/ui-user-guide-test.sh and
+# tools/ui-windows-user-guide-test.ps1, with MITCAD_START_PAGE=1.
+expect-ever '^Language: ko [(]--language[)]$' 30
+expect-ever '^Start page shown$' 30
+wait-idle
+# The row scrolled into sight where the window is low.
+reveal-widget startPageResource_help.user_guide
+expect-ever '^Start page resource 사용자 가이드 at ' 10
+wait-idle
+mark
+click-logged '^Start page resource 사용자 가이드 at '
+expect-log '^Start page chosen: 사용자 가이드$'
+expect-log 'Open URL \(test, not opened\): https://github\.com/mitcad/Mitcad/blob/(main|v[0-9]+\.[0-9]+\.[0-9]+)/docs/user-guide\.ko\.md$'
+mark
+menu '도움말(H)/사용자 가이드'
+expect-log 'Open URL \(test, not opened\): https://github\.com/mitcad/Mitcad/blob/(main|v[0-9]+\.[0-9]+\.[0-9]+)/docs/user-guide\.ko\.md$'
+mark
+command help.user_guide
+expect-log 'Open URL \(test, not opened\): https://github\.com/mitcad/Mitcad/blob/(main|v[0-9]+\.[0-9]+\.[0-9]+)/docs/user-guide\.ko\.md$'
+stay

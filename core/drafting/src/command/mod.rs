@@ -472,6 +472,18 @@ pub trait Command: Send {
     /// over.
     fn given_shown(&mut self, _shown: Option<crate::named_views::ViewWindow>) {}
 
+    /// The symbol libraries and the sheets' views (mitcad#6225), for Add
+    /// Symbol, as the command starts, starts again and is given a value;
+    /// None where the caller gives none. Other commands pass it over.
+    fn given_symbols(&mut self, _symbols: Option<Arc<crate::symbols::SymbolSource>>) {}
+
+    /// A request typed text at this step is read by instead of the step's
+    /// own (mitcad#6225: a number alone at Add Symbol's insertion point is
+    /// an angle); None reads it by the step's.
+    fn typed_as(&self, _text: &str) -> Option<Request> {
+        None
+    }
+
     /// A preview of its own (mitcad#5542) for a step whose work is slow to
     /// give again: does on `cx`'s drawing (a copy of the drawing as it is
     /// now, with what the command has done) a quick form of what the step
@@ -595,3 +607,13 @@ pub use named_view_cmd::ViewCommand;
 // do with the pointer, for each command family.
 #[cfg(test)]
 mod preview_tests;
+
+// Sketch Mode's Dimension on the Model tab (mitcad#5926).
+mod sketch_dim_cmd;
+pub use sketch_dim_cmd::SketchDimensionCommand;
+#[cfg(test)]
+mod sketch_dim_cmd_tests;
+
+// Add Symbol (mitcad#6225).
+mod symbol_cmd;
+pub use symbol_cmd::SymbolCommand;

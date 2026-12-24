@@ -99,7 +99,7 @@ void VersionWatermark::setArea(QWidget* area) {
   m_area = area;
   // The child of the view that holds the area (a drawing's workspace): it
   // raises itself over the view's other children, the watermark then goes
-  // above it again.
+  // above it again (eventFilter).
   QWidget* holder = area;
   while (holder != nullptr && holder->parentWidget() != m_viewer) {
     holder = holder->parentWidget();
@@ -138,9 +138,12 @@ bool VersionWatermark::eventFilter(QObject* watched, QEvent* event) {
       requestPlace();
     }
     break;
+  // The drawing raised itself: above it at once, within that raise, so that
+  // no frame shows the sheet without the watermark (mitcad#6380). Hidden,
+  // it is raised where it shows again (place).
   case QEvent::ZOrderChange:
-    if (watched == m_areaHolder) {
-      requestPlace();
+    if (watched == m_areaHolder && !isHidden()) {
+      raise();
     }
     break;
   default:

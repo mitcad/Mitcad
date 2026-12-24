@@ -62,7 +62,8 @@ pub const COURSE_MARK: &str = ".mitcad-cloud-course.json";
 /// The largest package downloaded, and the most its files hold unpacked
 /// (the service's `tutorials.max_package_bytes`).
 pub const MAX_PACKAGE: u64 = 200 << 20;
-/// The most files of a package (the service's `tutorials.max_files`).
+/// The most entries of a package, its files and its folders' own entries
+/// together (the service's `tutorials.max_files`).
 pub const MAX_FILES: usize = 5000;
 /// The largest file of a package (the service's `tutorials.max_file_bytes`).
 pub const MAX_FILE: u64 = 100 << 20;
@@ -345,6 +346,21 @@ fn tutorial_of(path: &str) -> Option<&str> {
 pub fn unpack(data: Vec<u8>, dir: &Path) -> Result<usize> {
     let archive =
         Archive::new(data).map_err(|e| damaged(format!("the course is no package: {e}")))?;
+    let over_limits = || {
+        CloudError::new(
+            ErrorClass::TooLarge,
+            format!(
+                "the course is over MitCad's limits ({MAX_FILES} files and folders, {} MB a file, {} MB in all)",
+                MAX_FILE >> 20,
+                MAX_PACKAGE >> 20
+            ),
+        )
+    };
+    // Every entry counts, a folder's too (mitcad#2680), before anything is
+    // written.
+    if archive.entries().len() > MAX_FILES {
+        return Err(over_limits());
+    }
     let mut seen: BTreeSet<String> = BTreeSet::new();
     let mut per_tutorial: BTreeMap<String, (usize, u64)> = BTreeMap::new();
     let (mut files, mut bytes) = (0usize, 0u64);
@@ -381,15 +397,8 @@ pub fn unpack(data: Vec<u8>, dir: &Path) -> Result<usize> {
         }
         files += 1;
         bytes = bytes.saturating_add(entry.size);
-        if files > MAX_FILES || entry.size > MAX_FILE || bytes > MAX_PACKAGE {
-            return Err(CloudError::new(
-                ErrorClass::TooLarge,
-                format!(
-                    "the course is over MitCad's limits ({MAX_FILES} files, {} MB a file, {} MB in all)",
-                    MAX_FILE >> 20,
-                    MAX_PACKAGE >> 20
-                ),
-            ));
+        if entry.size > MAX_FILE || bytes > MAX_PACKAGE {
+            return Err(over_limits());
         }
         if let Some(tutorial) = tutorial_of(name) {
             let counts = per_tutorial.entry(tutorial.to_owned()).or_default();

@@ -45,9 +45,9 @@ design=$MITCAD_TEST_WORK/workspaces.mitcad
   { cat "$UI_OUT/setup.log"; echo 'FAIL: mitcad-cli run workspaces.json' >&2; exit 1; }
 # The Docked layout's old choice of the Projects panel (shown), in the
 # macOS settings file: not read by the top bar's layout (mitcad#2082).
-mkdir -p "$MITCAD_SETTINGS_DIR/nocodo.fi"
-printf '[projects]\npanel=true\n' > "$MITCAD_SETTINGS_DIR/nocodo.fi/Mitcad.ini"
-MITCAD_TEST_INPUT=$here/ui-scripts/docked-workspaces.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+mkdir -p "$MITCAD_SETTINGS_DIR/mitcad.org"
+printf '[projects]\npanel=true\n' > "$MITCAD_SETTINGS_DIR/mitcad.org/Mitcad.ini"
+MITCAD_TEST_INPUT=$here/ui-scripts/docked-workspaces.mitcad-ui \
   ui_run_app docked-workspaces --ui=qt --no-recovery --no-mcp --chrome=docked --open "$design"
 ui_expect_log '^Menu bar hidden: Docked$' 'no menu bar row in the window'
 ui_expect_log '^Projects panel at the start: hidden [(]no choice yet in this layout[)]$' \

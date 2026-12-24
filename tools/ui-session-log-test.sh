@@ -33,7 +33,7 @@ mkdir -p "$root/build"
 work=$(mktemp -d "$root/build/ui-session-log.XXXXXX")
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 logs=$work/logs
-export MITCAD_DEBUG_LOG_DIR=$logs MITCAD_TEST_LOG_URLS=1 MITCAD_TEST_STEP_MS=100
+export MITCAD_DEBUG_LOG_DIR=$logs MITCAD_TEST_LOG_URLS=1
 unset MITCAD_SESSION_LOG MITCAD_DEBUG_LOG
 
 # run_script script description: MitCad with the script until it ends.

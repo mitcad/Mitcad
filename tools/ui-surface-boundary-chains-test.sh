@@ -113,7 +113,7 @@ ui_crashed && ui_fail "the application crashed"
 ui_stop_app
 
 echo "--- the pointer over the row's Chain field draws its chain in the row's colour (mitcad#4636)"
-export MITCAD_TEST_WORK=$WORK MITCAD_TEST_STEP_MS=100
+export MITCAD_TEST_WORK=$WORK
 export MITCAD_TEST_INPUT=$ROOT/tools/ui-scripts/surface-boundary-chains-hover.mitcad-ui
 ui_start_app --ui=qt --no-mcp --open "$FILE"
 for _ in $(seq 1 900); do

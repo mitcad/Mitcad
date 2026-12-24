@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: MIT
 #include "AppSettings.hpp"
-#include "OutsideProgram.hpp"
 
 #include <algorithm>
-#include <optional>
 
 #include <QByteArray>
 #include <QDir>
@@ -30,6 +28,12 @@ const QString kSketchLengthDecimals = QStringLiteral("units/sketchLengthDecimals
 const QString kTrimLengthZeros = QStringLiteral("sketch/trimLengthZeros");
 const QString kAngleDecimals = QStringLiteral("sketch/angleDecimals");
 const QString kTrimAngleZeros = QStringLiteral("sketch/trimAngleZeros");
+const QString kLockDesigns = QStringLiteral("documents/lockDesigns");
+
+// Without a saved value.
+bool locksDesignsByDefault() {
+  return qEnvironmentVariable("MITCAD_DESIGN_LOCKS").trimmed() != QLatin1String("0");
+}
 
 // Whether `name` is one of the own design presets saved (mitcad#4973,
 // files/NewDesignPreset.hpp: designPolicy/ownPresets, a JSON list of
@@ -89,10 +93,9 @@ GeneralSettings GeneralSettings::load() {
     general.openDesignsIn = presentation;
   }
   general.quitOnLastClose = settings.value(QStringLiteral("documents/quitOnLastClose"), false).toBool();
-  general.lockDesigns = settings
-                            .value(QStringLiteral("documents/lockDesigns"),
-                                   qEnvironmentVariable("MITCAD_DESIGN_LOCKS").trimmed() != QLatin1String("0"))
-                            .toBool();
+  general.lockDesigns = settings.value(kLockDesigns, locksDesignsByDefault()).toBool();
+  general.idleMinutes = std::clamp(settings.value(QStringLiteral("documents/idleMinutes"), general.idleMinutes).toInt(),
+                                   kMinIdleMinutes, kMaxIdleMinutes);
   // Another text (an edited settings file) is the question.
   const QString newDesignSave =
       settings.value(QStringLiteral("documents/newDesignSave"), general.newDesignSave).toString();
@@ -110,11 +113,14 @@ GeneralSettings GeneralSettings::load() {
       isOwnDesignPreset(settings, newDesignPreset)) {
     general.newDesignPreset = newDesignPreset;
   }
+  general.groundFirstComponent =
+      settings.value(QStringLiteral("documents/groundFirstComponent"), general.groundFirstComponent).toBool();
   // Another text (an edited settings file) is the Start page.
   const QString startAction = settings.value(QStringLiteral("documents/startAction"), general.startAction).toString();
   if (startActionIds().contains(startAction)) {
     general.startAction = startAction;
   }
+  general.warnAfterDrag = settings.value(QStringLiteral("components/warnAfterDrag"), false).toBool();
   return general;
 }
 
@@ -135,10 +141,16 @@ void GeneralSettings::save() const {
   settings.setValue(QStringLiteral("documents/openInCurrentWindow"), openInCurrentWindow);
   settings.setValue(QStringLiteral("documents/openDesignsIn"), openDesignsIn);
   settings.setValue(QStringLiteral("documents/quitOnLastClose"), quitOnLastClose);
-  settings.setValue(QStringLiteral("documents/lockDesigns"), lockDesigns);
+  // A default the environment gave this run is no choice of the user's.
+  if (settings.contains(kLockDesigns) || lockDesigns != locksDesignsByDefault()) {
+    settings.setValue(kLockDesigns, lockDesigns);
+  }
+  settings.setValue(QStringLiteral("documents/idleMinutes"), idleMinutes);
   settings.setValue(QStringLiteral("documents/newDesignSave"), newDesignSave);
   settings.setValue(QStringLiteral("documents/newDesignPreset"), newDesignPreset);
+  settings.setValue(QStringLiteral("documents/groundFirstComponent"), groundFirstComponent);
   settings.setValue(QStringLiteral("documents/startAction"), startAction);
+  settings.setValue(QStringLiteral("components/warnAfterDrag"), warnAfterDrag);
 }
 
 SketchNumberSettings SketchNumberSettings::load() {
@@ -225,19 +237,8 @@ void RemoteSettings::save() const {
   settings.setValue(QStringLiteral("remote/defaultBroker"), defaultBroker.trimmed());
 }
 
-void RemoteSettings::apply() const {
-  // MITCAD_GIT as the environment had it before Mitcad set it.
-  static const std::optional<QByteArray> original =
-      qEnvironmentVariableIsSet("MITCAD_GIT") ? std::optional<QByteArray>(qgetenv("MITCAD_GIT")) : std::nullopt;
-  // Set as MitCad's own: an outside program gets the user's (mitcad#4099).
-  if (!git.trimmed().isEmpty()) {
-    setOwnVariable("MITCAD_GIT", QDir::toNativeSeparators(git.trimmed()).toUtf8());
-  } else if (original) {
-    setOwnVariable("MITCAD_GIT", *original);
-  } else {
-    unsetOwnVariable("MITCAD_GIT");
-  }
-}
+// RemoteSettings::apply() is in files/RemoteController.cpp, with the
+// bridge it calls (mitcad#6034).
 
 QString projectsDirectory() {
   const QString given = qEnvironmentVariable("MITCAD_PROJECTS_DIR");

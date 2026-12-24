@@ -11,11 +11,15 @@
 #      dialog's default size (1200 x 530, as it opens), saved as
 #      REVIEW_PARAMETERS_DEFAULT (mitcad#5896, for mitcad#5632's review of
 #      the columns at that width), then resized as the look asks, then the
+#      same with the parameter Depth's row selected (mitcad#5852: one click
+#      on its Name, the table focused, so that its band shows), then the
 #      Form tab.
 #   3. Form Properties of Width (its row's context menu), saved as
 #      REVIEW_FORM_PROPERTIES (the dialog has a size of its own: the look
 #      keeps one picture of it per layout and theme, mitcad#5612); closed,
 #      and Edit Parameters closed.
+# Each picture is taken once the app is idle and what it shows is logged,
+# 300 ms after (800 ms before mitcad#5989).
 expect-ever 'View area' 600
 wait-idle 600
 window-resize ${REVIEW_MAIN_W} ${REVIEW_MAIN_H}
@@ -28,7 +32,7 @@ wait-log '^Configuration panel: shown$' 60
 wait-log '^Configuration bar form: shown$' 60
 wait-log '^Configuration form: ' 60
 wait-idle
-sleep 800
+sleep 300
 screenshot '${REVIEW_SHOTS}/configuration-panel-${REVIEW_VARIANT}.png'
 
 # 2. Edit Parameters: the User Parameters tab, then the Form tab.
@@ -41,19 +45,26 @@ wait-idle
 # At the size it opens with (ParametersDialog: kParametersDialogWidth x
 # 530), before the look's resize: the width the columns are fitted for
 # (mitcad#5896). The look script checks the logged size.
-sleep 800
+sleep 300
 screenshot-dialog '${REVIEW_PARAMETERS_DEFAULT}'
 dialog-resize ${REVIEW_DIALOG_W} ${REVIEW_DIALOG_H}
 wait-idle
-sleep 800
+sleep 300
 screenshot-dialog '${REVIEW_SHOTS}/edit-parameters-${REVIEW_VARIANT}.png'
+# A parameter's row selected (mitcad#5852): Depth, not Width, so that the
+# click on Width's Name in step 3 is a first click on that row, not the
+# slow second click that renames it.
+click-parameter Depth 0
+wait-idle
+sleep 800
+screenshot-dialog '${REVIEW_SHOTS}/edit-parameters-selected-${REVIEW_VARIANT}.png'
 mark
 dialog-click-logged '^Parameters tab Form at '
 wait-log '^Parameters tab shown: Form$' 30
 # The form was made as the window opened; shown, it is laid out.
 wait-log '^Parameter form layout: ' 30
 wait-idle
-sleep 800
+sleep 300
 screenshot-dialog '${REVIEW_SHOTS}/edit-parameters-form-${REVIEW_VARIANT}.png'
 
 # 3. Form Properties of Width.
@@ -68,7 +79,7 @@ popup 'Form Properties…'
 focus-dialog '^Form Properties of Width$'
 wait-log '^Form properties of Width opened$' 30
 wait-idle
-sleep 800
+sleep 300
 screenshot-dialog '${REVIEW_FORM_PROPERTIES}'
 key Escape
 focus-dialog '^Parameters( |$)'

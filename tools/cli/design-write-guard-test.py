@@ -25,6 +25,7 @@ import json
 import os
 import shutil
 import socket
+import stat
 import subprocess
 import sys
 import uuid
@@ -369,9 +370,24 @@ def project():
     run("lock", "release", design)
 
 
+def writable_again(func, path, _error):
+    """Clears the read-only flag git gives its object files and retries: on
+    Windows a read-only file cannot be removed, so a rerun in the same build
+    folder failed emptying the previous run's repositories."""
+    os.chmod(path, stat.S_IWRITE | stat.S_IREAD)
+    func(path)
+
+
+def remove_folder(folder):
+    if sys.version_info >= (3, 12):
+        shutil.rmtree(folder, onexc=writable_again)
+    else:
+        shutil.rmtree(folder, onerror=writable_again)
+
+
 def main():
     if WORK.exists():
-        shutil.rmtree(WORK)
+        remove_folder(WORK)
     WORK.mkdir(parents=True)
     standalone()
     mcp()

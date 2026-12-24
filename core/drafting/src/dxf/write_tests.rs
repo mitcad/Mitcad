@@ -15,7 +15,10 @@ use super::annotation_tests::FILE as ANNOTATION_FILE;
 use super::fidelity_tests::{KEPT, KINDS};
 use super::linetype_tests::gas_file;
 use super::tests::{dxf, dxf_files, known_defects};
-use super::{DxfRead, LayoutOut, ViewportOut, WriteOptions, read, write, write_block, write_bytes};
+use super::{
+    DxfRead, DxfVersion, LayoutOut, NEW_VERSION, ViewportOut, WriteOptions, read, regions_left_out,
+    version, write, write_block, write_bytes,
+};
 use crate::annotation::{AnnoScale, Annotative, ScaleRep};
 use crate::command::Ucs;
 use crate::entity::{Boundary, Common, Entity, EntityKind, Hatch, HatchEdge, HatchLoop, Text};
@@ -119,7 +122,32 @@ fn handles_other_applications_data_and_raw_objects_are_written_back() {
 fn the_further_kinds_are_written_back() {
     let first = read(&dxf(KINDS)).unwrap();
     let second = again(&first.drafting);
-    same_model(&first.drafting, &second.drafting);
+    // The file names no version, so it is written as R2013, which keeps a
+    // region's body in the data storage section: its region, whose text no
+    // reader makes a body of, is left out and counted (mitcad#6171).
+    // Everything else comes back the same.
+    let region = Handle(0xE7);
+    assert_eq!(version(&first.drafting), NEW_VERSION);
+    let left = regions_left_out(&first.drafting, NEW_VERSION);
+    assert_eq!((left.regions, left.unread_regions), (0, 1));
+    let mut written = first.drafting.clone();
+    assert_eq!(written.model.remove_many(&[region]).len(), 1);
+    same_model(&written, &second.drafting);
+    let mut kinds = first.read.clone();
+    assert_eq!(kinds.remove("REGION"), Some(1));
+    assert_eq!(kinds, second.read);
+    // A version that keeps the body in the entity has the region as it was.
+    let older = WriteOptions {
+        version: Some(DxfVersion::R2010),
+        ..WriteOptions::default()
+    };
+    let older = read(&write_bytes(&first.drafting, &older)).unwrap();
+    assert_eq!(older.read.get("REGION"), Some(&1));
+    let kept = older.drafting.model.get(region).expect("the region");
+    assert_eq!(
+        Some(&kept.kind),
+        first.drafting.model.get(region).map(|e| &e.kind)
+    );
     assert_eq!(
         first.drafting.tables.image_defs,
         second.drafting.tables.image_defs
@@ -128,7 +156,6 @@ fn the_further_kinds_are_written_back() {
         first.drafting.tables.mline_styles,
         second.drafting.tables.mline_styles
     );
-    assert_eq!(first.read, second.read);
     stable(&first.drafting);
 }
 

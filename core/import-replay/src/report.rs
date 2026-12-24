@@ -543,6 +543,13 @@ pub struct DesignReport {
     /// `replay_result` is [`ReplayResult::Replaced`].
     #[serde(skip_serializing_if = "Option::is_none")]
     pub replaced: Option<ReplacedReport>,
+    /// The most undo steps the replay kept at once (each a copy of the
+    /// whole definition), counted before the import's own step merged them
+    /// (mitcad#5976): one item's commands at most when the import is one
+    /// step (`Options::undo_label`), however many items and occurrences the
+    /// design has.
+    #[serde(skip)]
+    pub undo_steps_held: usize,
 }
 
 /// What a design's replay came to against the bodies the file stores

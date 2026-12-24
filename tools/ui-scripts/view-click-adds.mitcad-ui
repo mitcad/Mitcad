@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Click adds to the selection in the 3D view (mitcad#3242, GitHub
-# mitcad/Mitcad#822; Preferences › General, setting
+# mitcad/Mitcad#822; Preferences › Design, setting
 # view/clickAddsToSelection, off by default) on view-click-adds.json (a
 # block F1.b0 and Sketch1, F2, with two lines A and B in front of it; the
 # model point 5,-35,0 between the block and A is empty space in the
@@ -44,7 +44,7 @@ capture B '^Pick face F1[.]b0/(F1:side[0-9]+) at '
 
 # 1. Off by default: a click replaces, Ctrl and Shift add and remove.
 mark
-command tools.preferences.general
+command tools.preferences.design
 focus-dialog '^(Preferences|Settings)$'
 wait-idle
 focus-widget viewClickAddsToSelection
@@ -79,7 +79,7 @@ wait-idle
 
 # 2. On: a plain click adds or removes; empty space and Esc clear.
 mark
-command tools.preferences.general
+command tools.preferences.design
 focus-dialog '^(Preferences|Settings)$'
 wait-idle
 focus-widget viewClickAddsToSelection
@@ -226,7 +226,7 @@ wait-idle
 
 # 7. Off again: a click replaces.
 mark
-command tools.preferences.general
+command tools.preferences.design
 focus-dialog '^(Preferences|Settings)$'
 wait-idle
 focus-widget viewClickAddsToSelection

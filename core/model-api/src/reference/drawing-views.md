@@ -40,7 +40,7 @@ its lower left corner.
 | `add_drawing_sheet` | `drawing`, `sheet` (where it goes, from 0; the end when left out), `name` (the next free `Sheet<n>`), and the sheet's `size`, `orientation`, `projection`, `title_block`, `units`, `annotations` and `template`; what is left out is the last sheet's (its template and its title block's values too; not its views, linked views, text notes and what is drawn on it) | `drawing`, `sheet`; undo step `Add Sheet2 to Drawing1` |
 | `delete_drawing_sheet` | `drawing`, `sheet`; refused for a drawing's last sheet | `drawing`; undo step `Delete Sheet2 of Drawing1` |
 | `add_drawing_view` | `drawing`, `sheet` (0), `type` (`base`, `projected`, `section`, `detail`, `auxiliary`) and the fields of its type ([Views](#views)): a base view's `direction`, `camera`, `subject`, `frame`, `explode`; `parent` of the others; a projected view's `side` and `inherit_breaks`; an auxiliary view's `edge`; a section's `line` or `path` with `cut`, `flip`, `bounded`, `section_type`, `placement` and `hatch` ([Section views](#section-views)); a detail's `center` and `radius` ([Detail views](#detail-views)); `letter`; and for every view `at`, `scale`, `style`, `label`, `center_marks`, `retrieved_dimensions`, `model_annotations`, `thread_symbols` and `on_grid`. Refused on a cut sheet | `drawing`, `sheet`, `view` (its id); undo step `Add view 3 to Drawing1` |
-| `edit_drawing_view` | `drawing`, `view`, and what changes ([Views](#views)): `place` or `move`, `scale`, `style`, `label`, `label_offset`, `label_move`, `rotation`, `aligned`, `hidden`; a base view's `direction`, `camera`, `frame`, `subject`, `explode` and `warn_out_of_date`; a projected view's `side` and `inherit_breaks`; `letter`, `letter_move`, `letter_reset`; a section's `hatch`, `flip`, `bounded`, `section_type`, `placement`, `line`, `path`, `cut`, `arrow_move` and `arrow_reset` ([Section views](#section-views)); a detail's `center` and `radius`; `breaks`, `add_break`, `edit_break` ([Breaks](#breaks)); `local_sections`, `add_local_section`, `edit_local_section`, `local_section_depth`, `remove_local_section` ([Local sections](#local-sections)); a Flat Pattern view's `bend_notes` and `flipped` ([Flat Pattern views](#flat-pattern-views)); `center_marks`, `retrieved_dimensions`, `model_annotations`, `thread_symbols`. A cut sheet's part takes `place`, `move` and `rotation` only, a linked drawing view `place`, `move`, `scale` and `hidden` only | `drawing`; undo step `Move view 3 of Drawing1` (a move alone) or `Edit view 3 of Drawing1` (other steps are named where their fields are described) |
+| `edit_drawing_view` | `drawing`, `view`, and what changes ([Views](#views)): `place` or `move`, `scale`, `style`, `label`, `label_offset`, `label_move`, `rotation`, `aligned`, `hidden`; a base view's `direction`, `camera`, `frame`, `subject`, `explode` and `warn_out_of_date`; a projected view's `side` and `inherit_breaks`; `letter`, `letter_move`, `letter_reset`; a section's `hatch`, `flip`, `bounded`, `section_type`, `placement`, `line`, `path`, `cut`, `arrow_move` and `arrow_reset` ([Section views](#section-views)); a detail's `center` and `radius`; `breaks`, `add_break`, `edit_break` ([Breaks](#breaks)); `local_sections`, `add_local_section`, `edit_local_section`, `local_section_depth`, `remove_local_section` ([Local sections](#local-sections)); a Flat Pattern view's `bend_notes` and `flipped` ([Flat Pattern views](#flat-pattern-views)); `center_marks`, `retrieved_dimensions`, `model_annotations`, `thread_symbols`; `hide_placements`, `show_placements`, `in_views`, `hidden_placements` ([Bodies and components hidden in a view](#bodies-and-components-hidden-in-a-view)). A cut sheet's part takes `place`, `move` and `rotation` only, a linked drawing view `place`, `move`, `scale` and `hidden` only | `drawing`; undo step `Move view 3 of Drawing1` (a move alone) or `Edit view 3 of Drawing1` (other steps are named where their fields are described) |
 | `delete_drawing_view` | `drawing`, `view`; on a cut sheet a part; a linked drawing view alone, its design untouched | `drawing`, `deleted`: the view and the views that come from it; undo step `Delete view 3 of Drawing1` |
 
 The commands change no geometry and recompute nothing; a command that
@@ -61,7 +61,7 @@ deletion of a drawing's last sheet, and a drawing of a linked component
 
 | Query | Fields | Result |
 |---|---|---|
-| `drawings` | none | the design's drawings and cut sheets, each `drawing`, `name`, `kind` (`drawing` or `cut_sheet`), `component`, `component_name`, `exported`, `sheets`. A drawing's sheet: `name`, `size`, `views` (how many, its linked drawing views too), `frame` and `title_block` (whether its template draws them), `contents` (its views, each `view`, `type`, `parent`, `letter`, `label`, `hidden` and `annotations` (`annotation`, `type`, `hidden`), a base view of a Display State also `display_state` (its name) and `display_state_gone` (true when the design no longer has it), its linked drawing views with `"type": "linked"`; a view out of date is marked, [Out-of-date views](#out-of-date-views)) and `out_of_date_views`; a cut sheet's one sheet: `name`, `size` (`600 x 300 mm`) and `views` (its parts) |
+| `drawings` | none | the design's drawings and cut sheets, each `drawing`, `name`, `kind` (`drawing` or `cut_sheet`), `component`, `component_name`, `exported`, `sheets`. A drawing's sheet: `name`, `size`, `views` (how many, its linked drawing views too), `frame` and `title_block` (whether its template draws them), `contents` (its views, each `view`, `type`, `parent`, `letter`, `label`, `hidden` and `annotations` (`annotation`, `type`, `hidden`), a base view of a Display State also `display_state` (its name) and `display_state_gone` (true when the design no longer has it), a model space view (a base view of the drawing's 2D model space) `"model_space": true` and `model_space_number` (the application names it Model Space View with that number, not Base View: [Model space view numbers](#model-space-view-numbers)), its linked drawing views with `"type": "linked"`; a view out of date is marked, [Out-of-date views](#out-of-date-views)) and `out_of_date_views`; a cut sheet's one sheet: `name`, `size` (`600 x 300 mm`) and `views` (its parts) |
 
 `exported` numbers the drawings `add_drawing` laid out from a `layout`,
 in the order they were made (1, 2, …; 0 for the others): File › Export
@@ -148,7 +148,10 @@ decides, [Hidden edges in isometric views](#hidden-edges-in-isometric-views)),
 `local_sections`, `center_marks`, `retrieved_dimensions`,
 `model_annotations`, `annotations` (their ids), `rotation`, `sketch`
 (the ids of what is drawn in it), `lines` (its line styles),
-`body_edges` (its hidden and tangent edges per body), `explode`,
+`body_edges` (its hidden and tangent edges per body),
+`hidden_placements` and, when it hides any, `hidden_placement_names`
+([Bodies and components hidden in a
+view](#bodies-and-components-hidden-in-a-view)), `explode`,
 `hidden`, `frame`, `thread_symbols`; a base view's `direction` and
 `subject`, a projected view's `side`, a section's `letter`, `hatch`,
 `span`, `bounded`, `cut`, `section_type` and `placement`, an auxiliary
@@ -457,7 +460,7 @@ offsets; heights out of range refused),
 `core/model-tests/drawing-views/src/section_letter_tests.rs` (each letter
 alone, reset, the parent moved, flipped, saved and reopened, the letters'
 gap, a half section's mark, new sections along their line). The panel:
-[app/COMMANDS.md](../../../../app/COMMANDS.md#drawing-center-line-ends-section-letters-and-drawing-settings-mitcad3466-github-1169).
+[app/COMMANDS.md](../../../../app/COMMANDS-3.md#drawing-center-line-ends-section-letters-and-drawing-settings-mitcad3466-github-1169).
 
 The application's sheet panel (nothing selected) has the drawing's
 *Decimals* and *Text Height*; an annotation's panel its *Text Height*
@@ -598,7 +601,9 @@ its own, [Sheet sizes](#sheet-sizes)), "projection" (its projection
 method, `first_angle` or `third_angle`; ISO first, ANSI third), "margins":
 [left, bottom, right, top], "show_frame", "show_title_block" (both true
 when left out, below), "title_block": {"width", "height", "lines": [[x0,
-y0, x1, y1], …], "fields": [{"label", "text", "at": [x, y], "size": [w,
+y0, x1, y1], …] (a line of a Width, Pattern or Pattern Scale of its own
+an object, [Title block lines' Width, Pattern and Pattern
+Scale](#title-block-lines-width-pattern-and-pattern-scale)), "fields": [{"label", "text", "at": [x, y], "size": [w,
 h], "height"}], "images" (below), "projection_symbol": [x, y]},
 "revision_table": {"rows": 4}}`, lengths in mm from the block's lower left
 corner; the id is the file's name. A template file may be 16 MB. A
@@ -665,8 +670,11 @@ latest revisions above the block, the latest on top). The views' area is
 within the template's frame, above its block and the revision table's
 whole room (its `rows` and its header, 5 mm each), kept clear from the
 start so that the first revision overlaps no view placed in the area
-(the export's hole table keeps clear of it too). Exports (PDF, SVG, DXF,
-DWG) write them as drawn.
+(the export's hole table keeps clear of it too). A table with `"place":
+"frame_top_right"` is drawn in the frame's upper right corner instead
+([The revision table's
+place](drawing-annotations.md#the-revision-tables-place)). Exports (PDF,
+SVG, DXF, DWG) write them as drawn.
 
 Refused: an unknown built-in template, a template that is not one (an id
 of other than letters, digits, `-` and `_`, no name, a block of no size, a
@@ -1513,6 +1521,8 @@ The `drawing` query lists it among its sheet's views with `type`
 `hidden`, and on the drawn sheet `scale`, `scale_text` (its architectural
 notation when it has one; at its own drawing's scale that view's
 notation, if any), `source_name` (its drawing's name), `source_kind`,
+`source_model_space` (true when that view is a model space view, with
+its `source_model_space_number`),
 `source_label`, `source_sheet` (the sheet of its drawing that holds it),
 `box` and `group` (`L<id>`: the id of every group it draws on the sheet),
 its design's `warnings` about it. One that cannot be drawn (its design is
@@ -1532,7 +1542,8 @@ bodies ([Shaded drawing views](#shaded-drawing-views)).
 above), each once, read from their files as they are:
 `{sources: [{source, design, file, components, problem?, drawings:
 [{drawing, name, component_name, sheets, views: [{view, type, sheet,
-sheet_name, label}]}]}]}`. With `file`, this design's own file, the
+sheet_name, label, model_space?, model_space_number?}]}]}]}`
+(`model_space` true for a model space view, with its number). With `file`, this design's own file, the
 designs of its project that link it follow with `containing: true`, and
 `add_linked_drawing_view` takes such a source with `containing: true`
 ([Drawing Only designs](core.md#drawing-only-designs)): the
@@ -2609,7 +2620,7 @@ to the hole's axis within a square: the hole's walls seen within it, the
 outline kept, the cut area exact; through the block; a boundary crossing
 itself refused) and `app/tests/drawing_local_section_tools.cpp` (Section
 View's Local Section command). The panel:
-[app/COMMANDS.md](../../../../app/COMMANDS.md#drawing-local-section-mitcad3519).
+[app/COMMANDS.md](../../../../app/COMMANDS-3.md#drawing-local-section-mitcad3519).
 
 ### Boundaries
 
@@ -2691,7 +2702,7 @@ corners are only the square inside it, the cut areas those of the curves;
 sides that do not join refused) and
 `app/tests/drawing_local_section_tools.cpp` (Local Section Boundary). The
 panel:
-[app/COMMANDS.md](../../../../app/COMMANDS.md#drawing-local-section-boundary-mitcad3589).
+[app/COMMANDS.md](../../../../app/COMMANDS-3.md#drawing-local-section-boundary-mitcad3589).
 
 ### Linked sketched boundaries
 
@@ -3403,7 +3414,7 @@ double dotted line, an edge to stand out), in that view only
 
 | Command | Fields | Result |
 |---|---|---|
-| `edit_drawing_line` | `drawing`, `view`; what: `body`, `occurrence`, `edge` (as a pick names them: an edge of a body by its topological name, a body alone, or an `occurrence` alone: every body it and its occurrences place), or `at` (a sheet point on the view: the edge a click there picks, `drawing_pick`'s `"want": "edge"`) with `of` (`edge` (default), `body`, `component`: the occurrence that places the picked body); `width` (`thin`, `thick`, `extra_thick`) and `pattern` (`continuous`, `dashed`, `chain`, `phantom`), one or both (a new choice starts wide and continuous, an existing one keeps the part not given); or `reset: true` | `drawing`, `view`, `line` (the choice as kept, null after a reset); undo step `Edit line in view 1 of Drawing1` or `Reset line in view 1 of Drawing1`; a reset of what has no choice changes nothing |
+| `edit_drawing_line` | `drawing`, `view`; what: `body`, `occurrence`, `edge` (as a pick names them: an edge of a body by its topological name, a body alone, or an `occurrence` alone: every body it and its occurrences place), or `at` (a sheet point on the view: the edge a click there picks, `drawing_pick`'s `"want": "edge"`) with `of` (`edge` (default), `body`, `component`: the occurrence that places the picked body); `width` (`thin`, `thick`, `extra_thick`) and `pattern` (`continuous`, `dashed`, `chain`, `phantom`), `shown` (false: its lines left out of the view) and `color` (`auto`, `red`, `yellow`, `green`, `cyan`, `blue`, `magenta`, `gray`), one or more (a new choice starts as its lines are drawn: as its body's or occurrence's choice, else wide, continuous, the sheet's ink and shown; an existing one keeps what is not given); or `reset: true` (of a body or an occurrence it also draws again the lines of its edges left out); instead of `at` or the names, `edges`: several edges, each `{"body", "occurrence", "edge"}`, given the same choice | `drawing`, `view`, `line` (the choice as kept, null after a reset), with `edges` `lines` (each one's); one undo step `Edit line in view 1 of Drawing1` or `Reset line in view 1 of Drawing1` (`Edit lines …`, `Reset lines …` with `edges`); a reset of what has no choice changes nothing |
 
 ```json
 {"cmd": "edit_drawing_line", "drawing": "D1", "view": 1, "body": "F2.b0",
@@ -3422,9 +3433,12 @@ written as `width` and `pattern` in files. Pens of the `drawing` query:
 occurrence's, and a deeper occurrence's over the one it lies in. A body
 is named where `occurrence` places it (a path from the drawing's
 component; its own placement when left out), as a pick's is. Only the
-visible lines change: hidden lines keep the view's dashes. A view's
-choices are its own: its projected, section and detail views do not take
-them.
+visible lines change width, pattern and color: hidden lines keep the
+view's dashes and ink. `shown: false` leaves what it names out of the
+view, its visible and its hidden lines
+([Hidden lines and center marks in drawing views](#hidden-lines-and-center-marks-in-drawing-views)).
+A view's choices are its own: its projected, section and detail views do
+not take them.
 
 **Following the model.** An edge is kept by its body and its topological
 name. When the view is drawn the edge is found again by its name
@@ -3465,8 +3479,9 @@ Refused: `at` together with `body`, `occurrence` or `edge`; `of` without
 `at`; no edge at `at`; `of` `component` for a body in no component of
 the view; an edge without its body; neither a body nor an occurrence; a
 body, occurrence or edge the view does not show or the body has not; no
-width or pattern (and no reset); a width or pattern with `reset`; a cut
-sheet.
+width, pattern, color or `shown` (and no reset); any of them with
+`reset`; a color that is not one of those listed; `edges` together with
+`at`, `of`, `body`, `occurrence` or `edge`; a cut sheet.
 
 The application: Edit Line… in a projected edge's menu (app/COMMANDS.md,
 "Drawings"). Tests: `core/model-tests/drawing-views/src/line_style_tests.rs`
@@ -4249,7 +4264,7 @@ the view leaves out (a hidden tangent line is `tangent` where the view has
 no tangent edges; a round face is `hidden` where an outline lies on a
 hidden line the view leaves out, also with a tangent line there, else
 `tangent`). The application names its hover and its pick list by them
-("Hidden edge of Plate", "Tangent edge point of Plate"); [app/COMMANDS.md](../../../../app/COMMANDS.md#drawing-picks-a-round-face-only-where-the-view-draws-it-mitcad3615).
+("Hidden edge of Plate", "Tangent edge point of Plate"); [app/COMMANDS.md](../../../../app/COMMANDS-3.md#drawing-picks-a-round-face-only-where-the-view-draws-it-mitcad3615).
 
 Code: `core/model-api/src/drawing_annotations.rs` (`ClickDrawn`, `seam`,
 `DrawingAnnotationsLocal::click_drawn`, `round_feature`, `pickable`'s
@@ -4589,7 +4604,7 @@ hover's items, horizontal and vertical in both orders),
 
 Where projected edges and corners of several bodies lie on or close to
 one another, a click takes the top-ranked one; the application's pick
-list ([app/COMMANDS.md](../../../../app/COMMANDS.md#the-dimension-tools-pick-list-mitcad3190))
+list ([app/COMMANDS.md](../../../../app/COMMANDS-3.md#the-dimension-tools-pick-list-mitcad3190))
 lets the user take another. `drawing_pick` with `"choices": true` answers
 as without it, and adds `choices`: every distinct reference within the
 click's reach there that the `type` or `want` takes, each as the answer
@@ -4950,9 +4965,10 @@ view's grid and is not asked).
 While Snap to Grid is off or the query is `free`, every click and drag
 goes where it is given: a dimension snaps to its spacing ([Dimension
 spacing](drawing-annotations.md#dimension-spacing)), a leader to 45
-degrees, and a view goes where it is asked. Section View's clicks and its
-angle snap, a break's gap, a detail's Center X, Center Y and Radius and
-the drag of its circle never snap to the grid.
+degrees, and a view goes where it is asked. A break's gap, a detail's
+Center X, Center Y and Radius and the drag of its circle never snap to the
+grid. A section's line does ([A point that slides along a line to the
+grid](#a-point-that-slides-along-a-line-to-the-grid)).
 
 ### New views on the grid
 
@@ -5100,3 +5116,367 @@ Code: `core/model-api/src/drawing_flat.rs` (`tangent_lines`,
 U channel rolled along a line, an arc and a line, its six tangent lines on
 and none off, with Flip, shading, Bend Notes off, a reopened design and
 the DXF export).
+
+## Previews of views being placed
+
+The `drawing_view_preview` query answers the view an
+`add_drawing_view` command would add, worked out and placed exactly as the
+command does it (the same code: its subject, direction or camera, frame,
+explode, style, scale with `"fit"`, a projected view's side from `at`, a
+section's plane, a detail's circle, an auxiliary view's edge, `on_grid`
+and the alignment with its parent), without keeping anything: no view, no
+undo step. The application draws it under the pointer while a view tool
+places a view.
+
+```json
+{"query": "drawing_view_preview",
+ "command": {"cmd": "add_drawing_view", "drawing": "D1", "type": "projected", "parent": 1,
+             "at": [200, 120], "on_grid": true},
+ "pixel": 0.25, "limit": 20000, "cached": false}
+```
+
+- `command`: the `add_drawing_view` command, with `at`; refused for any
+  other command (`drawing_view_preview previews an add_drawing_view`) and
+  as the command itself is refused (a cut sheet, a linked view's parent,
+  nothing of the design shown, …).
+- `pixel` (sheet mm, 0.2 when left out, above zero): the lines' points
+  lie that close to their curves, points closer than it to the one kept
+  before are merged, and a line inside one pixel is left out. `limit` (20
+  000 when left out): past that many points the shortest lines are left
+  out (`thinned`).
+- `cached`: only from the projection cache; `{"uncached": true}` when the
+  view (or a view it comes from) would need the kernel, which is not
+  asked. The application asks so first, then without it in a job.
+
+The answer: `drawing`, `sheet`, `view` (the id it would get), `type`,
+`place` (its place, as the command would keep it), `scale` (sheet mm per
+model mm), `box` (its box on the sheet, two corners), `lines` (its visible
+edges and its cut faces' outlines, each a polyline of sheet points
+relative to `place`; no hidden edges, no shading), `points`, `thinned`,
+`offset` (its place before the grid and its line, less `at`), `motion`
+(`free`; `along`, with `along` a unit direction on the sheet: kept in line
+with its parent, it moves along the line through `place` only; `fixed`: a
+revolved cross-section on its line), `grid` (the step its place was
+snapped to, when it was), a projected view's `side`, and `projections` as
+a drawing command's.
+
+**Moved without asking again.** For another `at` with the same key (the
+command's other fields; for a projected view the same `side`, for an
+auxiliary view the same side of its edge) the view lands at
+`at + offset`, on the grid of step `grid` through the sheet's origin when
+the answer has one, then on the line through `place` along `along`
+(`motion: along`) or at `place` (`fixed`): where `add_drawing_view` puts
+it, with the same `lines` about its place. The projection's cache key has
+no place in it, so asking again at another point, and the command after
+the preview, project nothing again (the projections say `cached`).
+Nothing of the sheet is shaded for a preview: shading is no part of a
+projection's key.
+
+Code: `core/model-api/src/drawing_view_preview.rs` (`view_preview_json`,
+`preview_lines`), `core/model-api/src/drawings.rs` (`define_added_view`,
+which `add_drawing_view` uses too; `preview_added_view`, `AddedMotion`).
+Tests: `model-tests/drawing-views` `view_preview_5931_tests.rs` (a base
+view at 1:2 along another direction and one fitted, a projected view
+above its parent, a section at 2:1, a detail at 3:1, an auxiliary view:
+each where and as large as the command then places it; moved from one
+answer to another point on the grid, where the command places it, with
+nothing projected again; the cache-only answer, the limit, the
+refusals).
+
+## Title block lines' Width, Pattern and Pattern Scale
+
+A line of a template's title block has the Width and the
+Pattern a line drawn on a sheet has, and a Pattern Scale of its own:
+
+- **In the template.** A thin continuous line of scale 1 is its four
+  numbers, `[x0, y0, x1, y1]`, as every line before, so that existing
+  templates, designs and the built-in ones read, write and draw as
+  before. Any other line is an object: `{"points": [x0, y0, x1, y1],
+  "width": "thick", "pattern": "dashed", "pattern_scale": 2}`, `width`
+  `thin` (left out), `thick` or `extra_thick`, `pattern` `continuous`
+  (left out), `dashed`, `chain` (Center Line) or `phantom` (Long Dash
+  Double Dot), `pattern_scale` more than 0 and at most 100 (1, left
+  out). `edit_drawing_title_block`, `save_drawing_template`, the
+  libraries' files, `drawing_templates` and the `drawing` query's
+  `title_block_layout` keep them so; anything else is refused (another
+  width or pattern, another key, a scale of 0 or more than 100).
+- **Drawn.** Each line with the pen a sheet's Line of that Width and
+  Pattern takes (`sketch_pen`: `dashed_thick`, `chain`, …), the drawing's
+  Line Widths applying; its dashes and gaps `pattern_scale` times its
+  pen's. The `drawing` query gives a scaled line its `dash_scale` beside
+  its `pen` (left out at 1; the application multiplies the pen's `dashes`
+  by it), the PDF and the SVG (which print uses) write the dashes scaled,
+  the DXF writes the line on its pen's layer with its own linetype scale
+  (group 48). A continuous line has no dashes: its scale draws nothing.
+  The frame and the block's outline keep their 0.5 mm Frame pen.
+- **Import Template….** A line of the drawing read takes its Pattern from
+  its layer's line type (DASHED or HIDDEN: Dashed; CENTER, CHAIN or
+  DASHDOT: Center Line; PHANTOM, DIVIDE or DASHDOTDOT: Long Dash Double
+  Dot) and its Width from its layer's line weight (up to 0.3 mm Thin, up to
+  0.6 mm Thick, more Extra Thick), so that a sheet MitCad exported reads
+  back as it was drawn; its scale is 1.
+
+Code: `core/model/src/drawing/template_def.rs` (`BlockLine`),
+`core/model-drawing/src/template.rs` (`title_block`),
+`core/model-drawing/src/sheet.rs` (`Group::scaled_line`,
+`Group::dash_scales`), the writers `pdf.rs`, `svg.rs`, `dxf.rs`,
+`core/dxf/src/writer.rs` (`Entity::linetype_scale`),
+`core/model-drawing/src/template_import.rs` (`width_of`, `pattern_of`).
+Tests: `model-tests/drawing` `title_block_tests.rs`
+(`a_block_line_s_width_pattern_and_pattern_scale_are_kept_and_drawn_everywhere`),
+`template_import.rs`
+(`a_block_line_takes_its_layer_s_line_type_and_weight`).
+
+## Hidden lines and center marks in drawing views
+
+A view can leave out single lines, the lines of a body or of a
+component's bodies, and single automatic centre marks and centrelines
+(in a knurled or busy area, a few centrelines among many),
+and draw lines in a color of their own; several edges take one choice at
+once. These are the view's [line styles](#line-styles-in-drawing-views),
+kept by the model's names, so they follow the model; no layers. Lines
+are left out, colored and edited several at once with `edit_drawing_line`'s
+`shown`, `color` and `edges`
+([Line styles in drawing views](#line-styles-in-drawing-views)).
+
+| Command | Fields | Result |
+|---|---|---|
+| `show_drawing_lines` | `drawing`, `view` | `drawing`, `view`, `shown` (how many choices drew their lines again); undo step `Show all lines in view 1 of Drawing1`; none left out changes nothing |
+| `hide_drawing_center_mark` | `drawing`, `view`; `at` (a sheet point on the mark's arms or on the centreline as drawn, its gaps too) with `within` (sheet mm, default 1.5), or `body` (with `occurrence`) and `edge` (a circle the mark marks) or `face` (a round face the centreline runs along) | `drawing`, `view`, `mark` (as kept); undo step `Hide center mark in view 1 of Drawing1`; one hidden already changes nothing |
+| `show_drawing_center_marks` | `drawing`, `view` | `drawing`, `view`, `shown` (how many); undo step `Show all center marks in view 1 of Drawing1`; none hidden changes nothing |
+
+| Query | Fields | Result |
+|---|---|---|
+| `drawing_center_mark` | `drawing`, `view`, `at`, `within` (as `hide_drawing_center_mark`'s) | `drawing`, `view`, `mark`: what `hide_drawing_center_mark` would keep, null where the view draws no automatic mark there or its Center Marks is off (the menu's Hide) |
+
+```json
+{"cmd": "edit_drawing_line", "drawing": "D1", "view": 1, "shown": false,
+ "edges": [{"body": "F2.b0", "edge": "E{…}"}, {"body": "F2.b0", "edge": "E{…}"}]}
+{"cmd": "hide_drawing_center_mark", "drawing": "D1", "view": 1, "at": [110, 140]}
+{"query": "drawing_center_mark", "drawing": "D1", "view": 1, "at": [110, 140], "within": 1.5}
+```
+
+- **Lines left out.** A choice with `shown: false` (`LineStyle::shown`,
+  written only when false) leaves the lines of what it names out of the
+  view: its visible lines and its hidden ones (the dashed lines of a view
+  with Hidden Edges that lie on the edge, or the body's), on the sheet, in
+  print and in the PDF, SVG, DXF and DWG files, and the picks see the
+  view's lines without them; the view's box, its other lines and the
+  other views stay as they were.
+  An edge's choice wins over its body's, so one edge of a body left out
+  can be drawn again. The `drawing` query's view gives `lines_hidden`, how
+  many of its choices leave lines out (the panel's count).
+- **Colors.** `color` draws the visible lines in one of the annotations'
+  colors (`LineStyle::color`, left out for Auto); the sheet gives each
+  color's lines of a view a group of their own after the view's group,
+  `class` `view-lines` with the view's `id` and the group's `color`
+  (`#ff0000`); the PDF, SVG and print draw them in it, and the DXF and DWG
+  put them on layers of their own, `VIEW_LINES_<COLOR>_<pen's layer>`
+  (`VIEW_LINES_RED_VISIBLE`), in the color's index with the pen's line
+  type and weight, as a colored annotation's.
+- **Several edges.** `edges` gives each listed edge the same fields in
+  one undo step (`Edit lines in view 1 of Drawing1`); with `reset`, each
+  choice goes.
+- **Back again.** `show_drawing_lines` (*Show All Lines*) sets every
+  choice of the view shown; `reset` of a body's or an occurrence's choice
+  (*Reset to View Style* of Its Body or Its Component) also draws again
+  the lines of the edges (and bodies) it covers that were left out.
+- **Centre marks.** `hide_drawing_center_mark` keeps the mark in the
+  view's `hidden_marks` (`DrawingView::hidden_marks`, `HiddenMark`): a
+  centre mark by an edge of its circle (concentric circles share one mark:
+  any of them names it), a centreline by a round face along it (the faces
+  of a stepped shaft share one: the whole centreline goes), each of its
+  body where its occurrence places it, so it stays hidden when the model
+  changes and while Center Marks is off and on again. The picks, the
+  snaps and the ends a dimension takes no longer find it. A component's
+  copied drawing maps them, an occurrence moved takes their paths along.
+  The `drawing` query's view gives `hidden_marks`.
+
+Refused: `hide_drawing_center_mark` on a view whose Center Marks is off,
+where no automatic mark lies within `within` of `at`, `at` together with
+names, a body without an edge or a face or with both; a cut sheet.
+
+Code: `core/model-api/src/drawing_lines.rs`, `LineStyle` and `HiddenMark`
+in `core/model/src/drawing/def.rs`, `LinePens::look` and `COLORED_LINES`
+in `core/model-drawing/src/compose.rs`, `shown_marks` and
+`automatic_mark_near` in `core/model-api/src/drawing_annotations.rs`.
+Tests: `core/model-tests/drawing-views/src/line_style_tests.rs`
+(`a_hidden_edge_is_left_out_follows_the_model_and_comes_back_with_show_all_lines`,
+`a_red_line_is_red_on_the_sheet_and_in_the_exports`,
+`three_edges_take_one_choice_in_one_undo_step`,
+`one_automatic_centerline_is_hidden_while_the_others_stay`,
+`one_automatic_center_mark_is_hidden_while_the_other_stays`),
+`app/tests/drawing_tools.cpp` (the commands the dialog and the menus
+give). The application: Edit Line… (*Show line*, *Color*, several edges
+picked with Ctrl+click), Hide on an automatic centre mark's menu, and the
+view panel's *Show All Lines* and *Show All Center Marks*
+(app/COMMANDS.md, "Hidden lines and center marks in drawing views").
+
+## Model space view numbers
+
+A model space view (a base view whose subject is `model_space`) has a
+number of its own, `model_space_number`, by which the application names
+it: Model Space View 1 is the drawing's first one, whatever views of the
+3D model the drawing has. The other views are named by their ids. The
+same value is in the `drawings` query's `contents` (beside
+`model_space`), in the `drawing` query's `views`, in
+`linked_drawing_views` and, as `source_model_space_number`, on a linked
+view of one.
+
+- It is not the view's id: every command and query takes `view`, the id.
+- It is given when the view is made and kept while other views are added,
+  hidden or deleted; undo gives a deleted view its number back. A new
+  view, a copied one too, takes the number after the drawing's largest.
+- The undo steps of a view's edits name it by this number (`Hide Model
+  Space View 1 of Drawing1`, `Change the layers of Model Space View 1 of
+  Drawing1`), another view by its id (`Hide view 1 of Drawing1`).
+- A design file keeps it with the view. One saved before it opens with
+  its model space views numbered 1, 2, … in the order of their ids, over
+  all sheets of the drawing.
+
+Code: `core/model/src/drawing/view_numbers.rs`
+(`Drawing::number_model_space_views`, called by
+`Drawing::upgrade_drafting`). Tests: `model-tests/drawing`
+`model_space_view_name_5591_tests.rs`.
+
+## A point that slides along a line to the grid
+
+[`drawing_snap`](drawing-annotations.md#drawing_snap) of a `point` takes
+`slide`, a direction on the sheet (`[dx, dy]`, any length but none):
+
+```json
+{"query": "drawing_snap", "point": {"drawing": "D1", "at": [232.4, 177.1], "slide": [0, 1]}}
+```
+
+While the drawing's Snap to Grid is on and the query is not `free`, the
+point stays on the line through `at` along that direction and goes to the
+nearest place on it where the coordinate that changes most along the
+direction (x where both change alike) lies on the grid, the sheet's or that
+of `view`: along the sheet's y the nearest grid y, `at`'s x kept; on a
+diagonal through a grid point the nearest grid point on it. Answer as for
+any point: `{"at": [232.4, 175], "snapped": true, "grid": 5}`; while Snap to
+Grid is off or `free`, `at` as given with `"snapped": false`. Refused in
+words: `slide` with `along` (*a point to snap keeps one coordinate or slides
+along a direction, not both*) and a direction without a length (*the
+direction a point to snap slides along has a length*).
+
+The application asks it for a section's line on the sheet's grid, near no
+point of its parent: an end turned onto a multiple of 45 degrees from the
+corner before it (`slide` the line's direction), an offset section's end
+along its leg and a leg's middle across the leg; a point of the line that is
+not turned asks without `slide`. `add_drawing_view` and `edit_drawing_view`
+take the section's `line` or `path` exactly as given.
+
+Code: `core/model-drawing/src/grid.rs` (`slide`),
+`core/model-api/src/drawing_spacing.rs` (`snap_point`). Tests:
+`core/model-tests/drawing-views/src/grid_picks_tests.rs`
+(`a_point_slides_along_a_direction_to_the_grids_line`,
+`a_sections_line_is_edited_where_the_grid_puts_its_end_and_its_leg`). The
+application:
+[app/COMMANDS.md](../../../../app/COMMANDS.md#snap-to-grid-for-a-sections-line-mitcad6124).
+
+## Bodies and components hidden in a view
+
+Every view of the model (a base view, a projected, auxiliary, section or
+detail view) keeps a list of its own of what it alone does not draw: a body
+where an occurrence places it, or an occurrence with everything it places,
+bodies added to it later too. The list holds for that view, never for the
+views made from it. A view of a Flat Pattern, a view of the model space, a
+linked view and a cut sheet have none. The application's Hide Body, Hide
+Component and Show Hidden send it.
+
+`edit_drawing_view` takes, beside its other fields:
+
+| Field | |
+|---|---|
+| `hide_placements` | what to hide: a list of `{"body": "F2.b0", "occurrence": "O1"}` (a body where that occurrence path places it; a body of the drawing's own component without `occurrence`) and `{"occurrence": "O2"}` (all the occurrence places) |
+| `show_placements` | what to show again, named the same way; an occurrence with what is hidden within it |
+| `in_views` | the views these two change: `"this"` (the view named; as when left out), `"all"` (every view of the drawing, on all its sheets, that has what is named) or `"others"` (all of them but the view named) |
+| `hidden_placements` | instead of the three: all the view hides (`[]` shows everything again: Show All) |
+
+```json
+{"cmd": "edit_drawing_view", "drawing": "D1", "view": 2, "hide_placements": [{"occurrence": "O2"}], "in_views": "others"}
+→ {"drawing": "D1", "view": 2, "hidden_placements": [], "changed_views": [1, 3]}
+{"cmd": "edit_drawing_view", "drawing": "D1", "view": 1, "show_placements": [{"occurrence": "O2"}]}
+{"cmd": "edit_drawing_view", "drawing": "D1", "view": 3, "hidden_placements": []}
+```
+
+The answer has the list of the view named (`hidden_placements`) and the
+views changed (`changed_views`). The command is one undo step: `Hide a
+component in view 2 of Drawing1`, `Hide a body in all views of Drawing1`,
+`Hide a component in all views but view 2 of Drawing1`, `Show a component in
+view 2 of Drawing1`, `Show all bodies and components in view 2 of Drawing1`;
+nothing changed, no step. An occurrence hidden takes the place of what the
+view hid within it.
+
+The `drawing` query gives each view's `hidden_placements` (`[]` for none)
+and, for a view that hides something, `hidden_placement_names` in the same
+order: `name` (the body's, null for an occurrence), `occurrence_name`
+(`Pin:1`, null for a body of the drawing's own component) and `gone` (the
+design has it no more). The design file has a view's list only when it is
+not empty.
+
+- **Drawing.** What a view hides is taken out before the view is projected,
+  so it hides nothing behind it, has no hatching, threads, weld beads or
+  trail lines, and is not picked, printed or exported. The view stays where
+  it is, at its scale. The list is a layer over the subject of the view's
+  base view ([Views](#views)), which stays as it is, and works beside the
+  3D view's visibility and a view's Display State.
+- **A view that hides all it would draw** has a `box` 30 mm wide and high
+  about its place, so that its menu can be opened there.
+- **Annotations** that hold on to a hidden body in that view (dimensions,
+  balloons, notes, centre marks) are kept and listed with `shown: false`,
+  without a warning and not drawn; they are drawn again when the body is
+  shown. A new annotation on a hidden body is refused ("the view hides the
+  body this is on: show the body in the view first"). A line style or a
+  hatching of a hidden body is kept too.
+- **Bill of Materials:** the rows, quantities and item numbers of the view's
+  list count what it hides. A hole table lists the holes the view draws.
+- **Out of date:** what a view hides is neither `missing` nor `gone` in it
+  ([Views](#views)); Update from Model keeps the list.
+- **Refused:**
+  - a view of a Flat Pattern or of the model space ("a view of a Flat
+    Pattern or of the model space hides no bodies of its own");
+  - what the view does not have ("the view does not show that body", "… that
+    component"; the ids in the detail), or does not hide ("the view does not
+    hide that component");
+  - a body to show whose component is hidden ("the component it lies in is
+    hidden in the view: show the component");
+  - an entry that names nothing ("what a view hides is a body or an
+    occurrence");
+  - `hidden_placements` with `hide_placements` or `show_placements`, and
+    `in_views` without either.
+
+What lies under a point of a view, named as `hide_placements` takes it:
+
+| Query | Fields | Result |
+|---|---|---|
+| `drawing_body_at` | `drawing`, `view`, `at` (sheet mm); `picked` (optional): bodies picked on the view, a list as `hide_placements`' | `drawing`, `view`, `body`, `occurrence`, `name`, `occurrence_name`, `bodies`, `components`, `other_views` (`bodies` and `components`: counts); `body: null` and nothing more where no body lies |
+
+```json
+{"query": "drawing_body_at", "drawing": "D1", "view": 1, "at": [150, 180]}
+→ {"drawing": "D1", "view": 1, "body": "F4.b0", "occurrence": "O2",
+   "name": "Body1", "occurrence_name": "Pin:1",
+   "bodies": [{"body": "F4.b0", "occurrence": "O2"}],
+   "components": [{"occurrence": "O2"}],
+   "other_views": {"bodies": 2, "components": 2}}
+```
+
+The body is the one of the edge a click there picks
+([What a click takes](#what-a-click-takes)), else of the cut face there, else
+of the face nearest the eye. When it is one of the `picked` bodies, `bodies`
+lists them all, each once. `components` are the
+occurrences the `bodies` lie in; `other_views` counts the drawing's other
+views that draw any of them. `body` is null where no body lies, on a cut
+sheet and for a view that hides no bodies of its own.
+
+Code: `HiddenPlacement`, `DrawingView::hidden_placements` and
+`DrawingSheet::hides_placements` in `core/model/src/drawing/def.rs`;
+`core/model-api/src/drawing_hidden_bodies.rs`; `DrawingsOps::evaluate_views`
+(`Evaluated::view_listed`) and `body_facing` in
+`core/model-api/src/drawings.rs`; `ViewAt::hides` and `body_at` in
+`core/model-api/src/drawing_annotations.rs`; `nearest_at` in
+`core/model-drawing/src/shade_order.rs`. Tests:
+`core/model-tests/drawing/src/hidden_placements_6258_tests.rs`. The
+application:
+[app/COMMANDS.md](../../../../app/COMMANDS.md#hide-a-body-or-component-in-a-drawing-view-mitcad6258).

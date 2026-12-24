@@ -3527,8 +3527,9 @@ by converting a solid's cylindrical or conical face
   holes and cuts of ordinary features through its thickness are taken
   (mitcad#5356, see "Faces as picks, and Contour Roll's cuts" under Lofted
   Flange). Unfold lays the whole roll flat and Refold rolls it back
-  (mitcad#5719, below). Flanges on its edges, corners and an Unfold of
-  chosen arcs are follow-ups.
+  (mitcad#5719, below); an Unfold with Bends opens chosen arcs and keeps
+  the others rolled (mitcad#5722, below). Flanges on its edges and
+  corners are follow-ups.
 - **Tests.** `roll_tests.rs`, `sheet_rolled.rs`'s own test,
   `sheet_contour_roll.rs`'s checks and `cli.sheet_contour_roll` (see
   `reference/sheet-metal.md`).
@@ -4274,9 +4275,8 @@ contour roll.
   cylinder's: `curved::developed` lays it in the plane touching it at the
   chart's first boundary point (the blank's start), the chart keeps its
   material coordinates, and `opened_panels` keeps the rolled embedding.
-  Bends on a roll are refused in words (its arcs are no bends of the sheet
-  state; opening chosen arcs would need a partly rolled body, which the
-  kernel's sheet construction cannot build).
+  Bends on a roll were refused in words here; mitcad#5722 opens them
+  (below).
 - **Refold.** The sheet construction builds no rolled chart, so
   `develop::rolled_back` gives the body back as it was just before the
   Unfold (`EvalContext::body_before`) with the rolled embedding, when the
@@ -4317,8 +4317,326 @@ own:
   (`contour::chain_sheet`) whose curves are replaced by the hits' virtual
   sharps, each corner given its inside radius outright (`Chain::inside`).
 
+The replaced bend's reliefs follow the hits (mitcad#6029): at each end of
+its seam on a wall where the wall's material goes on beside the end,
+`reliefs_follow` unites the old relief's notch back into the wall (up to
+where the new relief begins, found by probing the material beside the end,
+`end_relief`) and cuts the relief of the bend's feature again from the
+outermost hit's seam with a Flange's `relief_tool`; the rules' corner
+relief is cut where an outermost hit meets another bend at a corner
+(`relief::corners_with`, `flange_corner_reliefs`). `bend_relief_of` gives a
+hit its source bend's relief, so a later Join cuts it again. Each wall runs
+on over its seam with the bend (`seam_ends`, from the joins' spans), not its
+whole edge: a corner relief cut with the bends developed can take the
+bend's end off up to its far seam and leave the wall's edge whole. The
+wall's edge is the one the seam names, not the bend record's: that cut
+trims the walls in the same operation, which may split the edge where the
+shortened strip ends and number its pieces again, and the span is read on
+it to 1e-6 mm (the trim returns lines and seams with their own
+parameters). Where
+the material beside a relief stops is taken at the outline's own corner:
+`flat::contains` counts points within 1e-7 of the outline as material, and
+a refill that overshoots the outline by the trim's tolerance leaves the
+wall's outline open.
+
 Tests: `bump_tests.rs` (no kernel) and `cli.sheet_bump_bend`,
-`cli.sheet_bump_bend_reopened` (OCCT).
+`cli.sheet_bump_bend_reopened`, `cli.sheet_bump_bend_reliefs`,
+`cli.sheet_bump_bend_corner` (OCCT); the panel in both layouts:
+`tools/ui-sheet-bump-bend-test.sh`.
+
+### Contour Roll: Unfold and Refold of chosen arcs (mitcad#5722)
+
+Follow-up of mitcad#5719: an Unfold with Bends on a Contour Roll of its own
+opens chosen arcs and keeps the others rolled.
+
+- **Arcs as bends.** A roll's sheet state has no bends; its arcs are
+  numbered as the Flat Pattern numbers its `FlatBend`s
+  (`RolledEmbedding::arcs`: the section's arcs across the blank, then the
+  path's arcs along it; about an axis the turn last, which the Flat
+  Pattern does not list), ids `{feature: <roll>, slot: k}`.
+- **Picks.** `pick.rs` (`rolled_arc`) maps a pick on a front or back face
+  (`side(c<k>)`, the section's front piece `k - 1` or the back's run
+  backwards) to an arc: an arc piece is that section arc; a line piece is
+  the turn about an axis, or along a path the path run the pick point lies
+  on (`RolledEmbedding::coordinates`), when that run turns. The
+  `sheet_reference` answer keeps the panel as `domain` (Fixed Face and
+  Sheet Cut's Face still take it) and adds `bend`. The bend's face name
+  `sheet_bend_front(<slot>)` answers the same arc, with a face of the body
+  that an edit loads for it (mitcad#6200, below).
+- **The chart.** `RolledEmbedding::opened` holds the opened slots; the
+  pieces and runs stay as rolled, so the Flat Pattern, its bends and its
+  DXF are unchanged. `RolledEmbedding::laid` gives the roll as it lies: an
+  opened section arc becomes the line along its start tangent of the arc's
+  developed width (the chart's `to - from`, so the chart stays an isometry
+  across the blank where it was), the pieces after it turned back by the
+  arc's sweep about its end and moved to the line's end (`Rigid2`); an
+  opened path arc becomes a straight run of its developed length, the runs
+  after it chained on from it by `run_frames`; the turn about an axis
+  becomes one straight run along `angular_direction` from the plane the
+  roll starts in. `point`, `tangent`, `coordinates` and `back_normal` map
+  through it, so cuts' placing (`lofted_cut.rs`, `flat_side`) and
+  `curved::developed` see the roll as it lies. The roll's start (chart x
+  0 and the profile's start) stays fixed, unless the Unfold has a point of
+  its Fixed Face (`stationary_at`, mitcad#6200, below).
+- **The body.** `roll::rolled_body` builds the body exactly from the laid
+  chart: the section (front pieces, the back the thickness towards the
+  material) revolved about the axis by `angle_extent`, or swept along the
+  runs (lines, and arcs as conics about their centres) with the constant
+  binormal of the path plane, as the roll's feature builds it; the turn
+  opened, the section extruded along `angular_direction`. The kernel calls
+  carry the roll's uid and the runs keep the path curves' names
+  (`RolledRun::curve`), so the faces keep their names and a Refold of all
+  arcs gives the roll's own body. A section laid across the axis, or
+  across an unopened path arc's centre, is refused in words.
+- **Unfold and Refold.** `roll_open.rs`: `open` checks the arcs (of this
+  roll, not open yet), records them in the chart and in `state.opened`
+  (`OpenedBend` by the Unfold, the roll's panel fixed) and builds the
+  body; `roll_back` rolls back the chosen arcs the Unfold holds open (none
+  chosen: all) the same way. The section revolved or swept again carries
+  no cut; mitcad#5728 (below) carries the cuts of a cut roll onto it. An
+  Unfold with no bends lays a partly opened
+  roll flat whole as before; while it lies flat (`opened_panels` with a
+  rolled embedding), Unfold and Refold of arcs are refused in words.
+- **Tests.** `roll_tests.rs`
+  (`chosen_arcs_of_a_path_roll_open_and_roll_back`,
+  `chosen_arcs_of_an_axis_roll_open_and_roll_back`,
+  `picks_on_a_rolls_faces_name_its_arcs`), `sheet_rolled.rs`
+  (`opened_arcs_lie_straight`, and the path test's opened arc) and the UI
+  test `tools/ui-sheet-contour-roll-arcs-test.sh`.
+
+### Contour Roll: cuts carried onto opened and rolled-back arcs (mitcad#5728)
+
+Follow-up of mitcad#5722: an Unfold or Refold of chosen arcs of a roll
+whose blank was cut (Sheet Cut, and the holes and cuts of ordinary
+features through its thickness, mitcad#5356) carries the cuts onto the
+body built again (`roll_cuts.rs`).
+
+- **Cells.** The blank is divided into cells: a piece of the stored
+  section (`pieces[j]`, chart y `from..to`) along a run of the path
+  (`path[i]`, chart x `from..to`; about an axis, the whole length). Their
+  rectangles are the same in every state of the roll; a cell is bent
+  across (its piece an arc as the roll lies) and along (its run an arc,
+  or about an axis the turn rolled). An Unfold or a Refold changes a cell
+  by a rigid motion unless it opens or rolls back the cell's own piece or
+  run, or an opened section arc before the piece moves it nearer to or
+  farther from the centre of the arc it runs along (a path arc, or the
+  axis), which changes its radius.
+- **Which cells.** `touched`: the edges of the chart's material not on
+  the blank's outline are the cut-outs' edges; a cell holds a cut where
+  one passes through its rectangle (samples a quarter of the narrowest
+  cell apart, the polyline's segments clipped to it) or its middle lies
+  off the material (even-odd count). A cell taken in too many costs only
+  empty Booleans.
+- **The plan** (`plan`), per cell: the same bending as the roll lies now
+  and as the new chart lays it: `Moved` (the rigid motion from the frames
+  of `tangent` at its middle, checked at four more points on the front and
+  the back); laid flat by an Unfold (its piece a line along a straight
+  run): `Flat`, grouped by the plane (the frame whose `point` of a chart
+  point is the chart's map there, an isometry); rolled back by a Refold:
+  `Moved` from the roll as it was before the Unfold (the last sheet and
+  body before it), when the cell was bent the same there and its cut
+  edges are the same (every sample of either set within 1 µm of the
+  other's curves, and its middle on the material in both or neither).
+  The same bending without a rigid motion (`motion` finds the points off
+  by more than 0.1 µm per metre: the radius changed) falls through to
+  the next cases. Any other cell is `Bent` (mitcad#6201, below): an
+  Unfold or a Refold that bends a cut cell another way, a Refold of a cell
+  whose cuts were made or changed while it lay open.
+- **The body** (`carried`): `rolled_body` of the new chart, then each
+  tool cut from it. `Moved`: the source roll built uncut by `rolled_body`
+  (the same kernel calls as its body's base, so their faces coincide)
+  less the source body is the material the cuts took; its common part
+  with the cell's slab (`roll::cell_body`: the cell's piece between 0.01
+  mm before the front and 0.01 mm past the back, revolved, extruded or
+  swept along the one run as the roll's body is) moved by the motion is
+  the tool: the cut's own walls, exact on every surface. `Flat`: the
+  cells' rectangles (0.01 mm past the blank's outline where they lie on
+  it) extruded through the thickness in the plane, less the chart's
+  material extruded a little further, is the tool: the blank's cut-outs
+  there, exactly as the chart holds them. A tool that would part the
+  sheet is refused in words.
+- **Tests.** `roll_tests.rs`
+  (`holes_in_a_path_rolls_flanges_ride_with_its_arcs_opened_and_rolled_back`:
+  the U channel along a line, an arc and a line with a hole in each
+  flange, the path arc opened, then a section bend opened, each refolded,
+  every hole corner where the chart puts it;
+  `holes_on_arcs_lie_flat_or_roll_back_as_they_were`;
+  `a_cut_rolls_body_is_built_again_with_its_cuts`: with the mock kernel,
+  uncut the roll's own body, cut that body less the tools) and the CLI
+  test `cli.sheet_contour_roll_arcs_cut` (by volume, on the real kernel).
+
+### Contour Roll: the fixed region of opened arcs, and their edits (mitcad#6200)
+
+Follow-up of mitcad#5722: the roll has one panel, so the Unfold's
+`stationary` alone does not say which part of it stays.
+
+- **The point.** `SheetUnfoldDef::stationary_at` is the point of the blank
+  (chart coordinates) where the Fixed Face was picked. The chart is the same
+  whatever arcs are open and wherever the roll lies, so the point keeps its
+  region when the roll is moved or its arcs are opened elsewhere. `None` (every
+  Unfold saved before) keeps the roll's start.
+- **Holding it.** `roll_open::held` lays the roll with its new arcs open and
+  moves the whole chart frame (`RolledEmbedding::transformed`) by the rigid
+  motion that takes the frame of the chart's map at the start of the point's
+  region (`region_start`: the piece of the section along the run of the path)
+  back to where the roll had it. A region that keeps its shape stays whole. An
+  arc opened itself, and a region whose radius the arcs change, is held along
+  the line it starts from: the result does not depend on where in the region
+  the click fell. Everything built from the chart (`rolled_body`, the cuts of
+  `roll_cuts.rs`, later picks) follows the moved frame.
+- **Refold.** `OpenedBend::stationary_at` keeps the point, and `roll_back`
+  holds the same region. When the arcs open are then those the roll had before
+  the Unfold and its frame lies within `1e-9` of the one it had, that frame is
+  taken as it was (`settled`), so the roll's own chart comes back bit for bit.
+- **Edits.** `pick.rs` (`arc_on_body`) places a path's arc or the turn about
+  an axis on a line of the section, with a point on the arc; `blank_point` and
+  `blank_place` give the point of the blank under a pick, rounded to `1e-6`
+  mm so that an edit's point gives the stored one again, and the face and
+  point back.
+- **Tests.** `roll_tests.rs`
+  (`the_fixed_run_of_a_path_roll_stays_when_the_arc_before_it_opens`,
+  `a_fixed_region_past_two_opened_arcs_stays_and_rolls_back`,
+  `holes_ride_with_their_regions_past_a_fixed_one`, and the picks' and the
+  axis roll's tests), the CLI test `cli.sheet_contour_roll_arcs_fixed` (by the
+  bodies' boxes, on the real kernel) and the UI test
+  `tools/ui-sheet-contour-roll-arcs-edit-test.sh`.
+
+### Contour Roll: cuts on regions the arcs bend another way (mitcad#6201)
+
+Follow-up of mitcad#5728: the cells of a cut roll its plan can neither move
+rigidly, lay flat nor give back as they were (`Carry::Bent`): a cut made or
+changed on an arc while it lay open and rolled back with it, a bend of the
+section along a path arc with one of the two opened, and a part of the
+section an opened bend moves nearer to or farther from the centre of the
+arc it runs along. Their cuts are built from the blank's cut-outs on the
+cell as it lies (`roll_bent.rs`): a cylinder, a cone, a torus or a flat
+ring.
+
+- **The slab.** `roll::cell_body` of the cell from 0.01 mm before the front
+  to 0.01 mm past the back: its sides are the roll's own surfaces and the
+  walls square to the sheet where the cell ends, so the tools of two cells
+  beside each other, whatever their kind, meet in the same surfaces.
+- **The walls** (`walls`). Each stretch of a cut-out's edge that enters the
+  cell (more than 2e-6 mm within its sides; an edge along a side divides
+  nothing) becomes a band of `Kernel::ruled_bands` between its two images
+  by the chart's map, 0.02 mm before the front and 0.02 mm past the back, at
+  the same parameters: every straight line of the band is a normal of the
+  sheet. The images are not lines or conics in general (a circle of the
+  blank on a cone or a torus is no curve of a closed form a kernel has), so
+  they are cubic splines through points of the map with its own
+  derivatives, halved until each cubic lies within 0.1 µm of the map, the
+  tolerance the kernel itself lays curves onto surfaces with. A corner of
+  the edge stays one, and a spline edge's knots are joints.
+- **Past the cell.** The bands use the map of the cell alone, continued past
+  its ends (`cell_chart`: its piece of the section and its run, the chart
+  coordinates kept), so an edge that runs on into the next cell crosses the
+  slab's side without turning on it; an edge that ends on a side is carried
+  straight on past it. They reach at most 1 mm past, a quarter of the
+  cell, of the way round to its other end and of the way to the centre it
+  runs about (`margin`).
+- **The tools** (`tools`). `Kernel::split_body` parts the slab by the
+  bands; a piece whose points on the slab's front and back lie on a
+  cut-out in the blank (most of them, `on_cut_out`) is taken out of the
+  body. A cell wholly in a cut-out is its slab.
+- **Which cells.** A chart edge is also sampled where it turns back along or
+  across the blank (`sampled`), so a hole that bulges over a cell's side
+  between two samples is found in that cell.
+- **Still refused, in words.** A cut that would part the sheet in pieces;
+  an arc of the section whose inside radius is under 0.01 mm, and a section
+  that comes within 0.01 mm of the centre it turns about, as the slab (0.01
+  mm deeper than the sheet) would turn inside out there; a wall the kernel
+  cannot build or split by. Nothing is approximated or left out instead.
+- **Tests.** `roll_tests.rs` (`holes_on_arcs_lie_flat_or_roll_back_as_they_were`:
+  the plan of both kinds; `holes_on_cells_bent_another_way_are_walled_from_the_blank`:
+  the walls on a torus, a ring and two cylinders;
+  `a_holes_walls_reach_past_the_cells_side`) and, by volumes worked out
+  apart from the model, `cli.sheet_contour_roll_arcs_cut` (a hole cut on
+  the open path arc rolled back), `cli.sheet_contour_roll_arcs_bent` (the
+  section bend along the path's arc as a torus, a ring and a cylinder, a
+  hole over the bend's end, the far flange carried out to a cylinder) and
+  `cli.sheet_contour_roll_arcs_cone` (a roll about an axis, its cone opened
+  to a ring).
+
+### Contour Roll: picks on a section of arcs alone (mitcad#6290)
+
+Follow-up of mitcad#6200: with no line in the section every front and back
+face is an arc of it (`rolled_arc`), so the path's arcs and the turn about an
+axis need a face of their own.
+
+- **The walls.** The two lines that close the section at its ends sweep the
+  sheet's thickness along the whole roll (`side(c<n+1>)` and
+  `side(c<2n+2>)` for `n` pieces). They cross every run of the path and lie on
+  no arc of the section, so a pick on one means only the arc the roll runs
+  along (`pick.rs`: `rolled_wall`, `arc_along`). `sheet_reference` answers
+  them with `wall` and `bend` and without `domain`, so that no input for a
+  panel's surface takes them. They are picks only where the section is arcs
+  alone (`arcs_alone`, of the roll as it was rolled): with a line in the
+  section they stay refused.
+- **The curved faces** keep the section's arc and name the other one a pick
+  there could mean as `other_bend` (`other_arc`); the panel says which it took.
+- **Edits.** `arc_on_body` places the arc on a wall (`wall_place`): the
+  section's start first, its end where a cut took the blank's edge away there,
+  the arc's middle first, in the middle of the thickness.
+- **Tests.** `roll_tests.rs`
+  (`the_walls_of_a_half_circle_section_pick_the_paths_arc`,
+  `the_walls_of_a_half_circle_section_pick_the_turn`), `pick_tests.rs`
+  (`a_turn_lies_on_a_wall_the_blank_still_has`) and the UI test
+  `tools/ui-sheet-contour-roll-half-circle-test.sh`.
+
+### Sheet Cut projected along the sketch's normal (mitcad#6262)
+
+A straight cut through a bend or an inclined panel leaves walls that follow
+the sweep, which the domains cannot hold; a developed cut unrolls its sketch
+along the bend. `sheet_cut` mode `projected` projects the profiles straight
+along the sketch's normal onto the folded sheet and cuts square to the
+material where they meet it.
+
+- **The hits.** The sheet's solid is built from its charts alone and the
+  swept profiles are cut from it by the kernel. What each chart lost on the
+  chosen surface is read back as an ordinary cut across bends is
+  (mitcad#1628): a panel's faces on that surface (exact edges mapped into the
+  chart), a bend's from `sheet_cylinder_footprint` (the faces' own parameter
+  curves, affine into the chart), subtracted from the chart's regions. So
+  nothing is sampled, and several hits, holes in profiles and the extent's
+  ends come out of the one boolean.
+- **The surface.** The front and the back are the solid's own. The middle is
+  the back of the sheet's front half: the same charts with half the
+  thickness, a bend's inside radius `r + t/2` where its front is outside, `r`
+  where it is inside. The neutral radius stays the chart's. A sketch lying in
+  the middle of a panel's thickness starts its sweep on that surface, so the
+  half behind it is asked too.
+- **The development.** A bend's chart holds `u = phi (r + K t)`, and the
+  footprint maps the angle by the chart's neutral radius whatever radius the
+  hit was read on: the chosen surface's own radius never enters the
+  development, and K, a bend table or an equation only change the neutral
+  radius.
+- **The cut.** `rederive_bends::cut_lost`, shared with ordinary cuts across
+  bends: the hits of all charts that develop into one plane, the bends they
+  lie in or end on opened, are one set of tools of one `developed_cut`; what
+  lies in another plane follows in the next. The state is published as a
+  developed cut's (`publish_pieces`); there is no overlay. Before it the
+  hits' curves take the identities of the sketch curves they are projected
+  from, each piece its own number.
+- **Not defined.** A wall of the sweep that is parallel to the chosen surface
+  and lies on it (within 1 degree and 0.001 mm) has no line where it meets
+  it: a profile's edge on the surface of a panel parallel to the direction,
+  or on a bend's outline seen along the direction (where the curve's
+  direction in the sketch is the axis's). `Sweep::grazes` finds these places
+  before the boolean, on the material and within the extent only, and names
+  the face. A wall that passes a panel parallel to the direction is no such
+  place: the panel's part inside the sweep is cut away.
+- **Each profile meets the sheet.** A hit belongs to the profile that holds
+  one of its inner points seen along the direction; a profile without one is
+  swept alone to be sure (two profiles that touch give one hit), and refused
+  when it meets nothing.
+- **Tests.** Expected numbers are integrals over the hits, worked out apart
+  from the model: `cli.sheet_cut_projected` (a slot over a 90-degree bend, t
+  = 4.75, r = 8: volume, centre of mass and flat area on each surface, for K
+  0.42, K 0.3 and a bend table, Unfold's centre, Refold),
+  `cli.sheet_cut_projected_bends`, `cli.sheet_cut_projected_beside`,
+  `cli.sheet_cut_projected_reported` (one projected cut in place of each of
+  the design's Extrude, Intersect and Sheet Cut chains) and
+  `tools/ui-sheet-cut-projected-test.sh`.
 
 ## Kernel seam
 

@@ -13,7 +13,10 @@
 //! round wall or its rim: a wall opens at the end past which the body has
 //! no material (a blind hole's other end is closed), a hole open at both
 //! ends at the end nearer the click; a rim opens where it is, into the wall
-//! it bounds.
+//! it bounds. A `hole` mount frame is a hole too (mitcad#6398), by its
+//! joint origin or its name: it opens at the frame, its z out of it; and a
+//! shaft held by its own frame goes on the hole's where a picked wall or
+//! rim opens at one.
 //!
 //! The result is one joint in the Build host between the shaft's frame (on
 //! the rim of its tip, else a fixed frame there) and the hole's (on its
@@ -37,7 +40,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use crate::geometry::{add, dot, inverse, parts, sub};
+use crate::geometry::{add, dot, inverse, parts, scale, sub};
 use crate::place::{add_feature, refuse, value_in};
 use crate::prelude::*;
 use crate::{BuildRecord, BuildRole};
@@ -50,7 +53,7 @@ use mitcad_model::ids::{ComponentUid, OccurrenceUid};
 use mitcad_model::joints::{JointKind, SlideAxis};
 use mitcad_model::kernel::Kernel;
 use mitcad_model::transform::Transform;
-use mitcad_model::{DocState, Document, MOUNT_TOLERANCE, ModelError};
+use mitcad_model::{DocState, Document, HoleFrame, MOUNT_TOLERANCE, ModelError, ShaftHole};
 
 use super::mount::{Mounted, component_of, free_occurrence, round_mm};
 
@@ -59,11 +62,12 @@ pub const SHAFT_KIND: &str = "shaft";
 
 /// How much smaller than the hole a shaft may be without a warning, mm,
 /// when the mount gives no clearance.
-pub const SHAFT_CLEARANCE: f64 = 0.5;
+pub const SHAFT_CLEARANCE: f64 = mitcad_model::HOLE_CLEARANCE;
 
 /// The hole a shaft goes into: its round wall or its rim picked on a body
-/// of the design, the occurrence path from the Build host to the
-/// component of that body (empty for the host's own bodies) and the click
+/// of the design, or a hole's mount frame (its joint origin, or by its name
+/// in `frame` instead of `geometry`, mitcad#6398), the occurrence path from
+/// the Build host to its component (empty for the host's own) and the click
 /// (in the Build host's coordinates), which tells the end of a hole open at
 /// both ends.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -71,7 +75,10 @@ pub const SHAFT_CLEARANCE: f64 = 0.5;
 pub struct ShaftHoleInput {
     #[serde(default)]
     pub occurrence: String,
-    pub geometry: GeomRef,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub geometry: Option<GeomRef>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub frame: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub point: Option<[f64; 3]>,
 }
@@ -331,6 +338,84 @@ fn apply_shaft<K: Kernel>(
     })
 }
 
+/// Where a shaft goes in: the joint's side on the hole (the rim at its
+/// mouth, else a fixed frame there; a mount frame's joint origin), the
+/// mouth and the way in, in the hole's component's coordinates, and what is
+/// known of the hole.
+struct HoleEnd {
+    geometry: GeomRef,
+    mouth: [f64; 3],
+    inward: [f64; 3],
+    diameter: Option<f64>,
+    length: f64,
+    blind: bool,
+}
+
+impl HoleEnd {
+    fn of_hole(hole: ShaftHole) -> Self {
+        let geometry = match hole.rim {
+            Some(edge) => GeomRef::Edge {
+                body: hole.body,
+                edge,
+            },
+            None => GeomRef::FixedPlane {
+                origin: hole.mouth,
+                normal: hole.inward,
+                x_axis: None,
+            },
+        };
+        Self {
+            geometry,
+            mouth: hole.mouth,
+            inward: hole.inward,
+            diameter: Some(hole.diameter),
+            length: hole.length,
+            blind: hole.blind,
+        }
+    }
+
+    /// A hole's mount frame (mitcad#6398): its z out of the hole's face, so
+    /// the shaft goes in against it; the hole's depth is not told.
+    fn of_frame(frame: &HoleFrame) -> Self {
+        let [origin, _, _, z] = parts(&frame.at);
+        Self {
+            geometry: GeomRef::Datum(frame.feature),
+            mouth: origin,
+            inward: scale(z, -1.0),
+            diameter: frame.diameter,
+            length: 0.0,
+            blind: false,
+        }
+    }
+}
+
+/// The hole's geometry a mount names: the pick, or the joint origin of the
+/// mount frame `frame` names in the component `path` ends in (or in one
+/// placed in it, mitcad#6398).
+fn hole_pick<K: Kernel>(
+    doc: &Document<K>,
+    at: &ShaftHoleInput,
+    path: &[OccurrenceUid],
+) -> Result<GeomRef, ModelError> {
+    match (&at.geometry, &at.frame) {
+        (Some(geometry), None) => Ok(geometry.clone()),
+        (None, Some(name)) => {
+            let a = doc.assembly();
+            let component =
+                mitcad_model::internal::joints::path_component(a, doc.build_host(), path)
+                    .map_err(refuse)?;
+            doc.frames_under(component)
+                .iter()
+                .find(|f| f.frame.spec.name == *name)
+                .map(|f| GeomRef::Datum(f.frame.feature))
+                .ok_or_else(|| refuse(format!("{} has no mount frame {name}", a.name(component))))
+        }
+        _ => Err(refuse(
+            "the hole is picked geometry or a mount frame named by `frame`: give one of them",
+        )),
+    }
+}
+
 /// Plans a shaft mount of `component`; `occurrence` its occurrence in the
 /// Build host when it is mounted already, `record` its Build record.
 fn plan_shaft<K: Kernel>(
@@ -475,19 +560,27 @@ fn plan_shaft<K: Kernel>(
         }
         return Ok(plan);
     };
-    // The hole: on any body of the design but the shaft's component's.
+    // The hole: on any body of the design but the shaft's component's, or a
+    // hole's mount frame (mitcad#6398).
     let mut b_path = doc.path_from_host(&hole_at.occurrence)?;
-    let body = match &hole_at.geometry {
-        GeomRef::Face { body, .. } | GeomRef::Edge { body, .. } => *body,
+    let picked = hole_pick(doc, hole_at, &b_path)?;
+    // A frame given by its name is kept as its joint origin.
+    if let Some(kept) = plan.record.get_mut("hole").and_then(Value::as_object_mut) {
+        kept.remove("frame");
+        kept.insert("geometry".to_owned(), json!(picked));
+    }
+    let framed = doc.hole_frame(&picked);
+    let owner = match (&picked, &framed) {
+        (_, Some(frame)) => frame.component,
+        (GeomRef::Face { body, .. } | GeomRef::Edge { body, .. }, None) => doc
+            .body_component(*body)
+            .ok_or_else(|| refuse("the pick is on no body of the design"))?,
         _ => {
             return Err(refuse(
                 "a shaft goes into a hole: click the hole's round face or its rim",
             ));
         }
     };
-    let owner = doc
-        .body_component(body)
-        .ok_or_else(|| refuse("the pick is on no body of the design"))?;
     if doc.components_below(component).contains(&owner) {
         return Err(refuse(format!(
             "the hole is in {name} itself: click a hole of another component"
@@ -503,7 +596,23 @@ fn plan_shaft<K: Kernel>(
     }
     let b_place = doc.path_transform(&b_path);
     let near = hole_at.point.map(|p| inverse(&b_place).apply_point(p));
-    let hole = doc.shaft_hole(&hole_at.geometry, near)?;
+    let hole = match &framed {
+        Some(frame) => HoleEnd::of_frame(frame),
+        None => {
+            let mut hole = HoleEnd::of_hole(doc.shaft_hole(&picked, near)?);
+            // A shaft held by its frame goes on the hole's own frame where
+            // it opens, when it has one (mitcad#6398).
+            if input.shaft.is_none()
+                && let Some(frame) = doc.hole_frame_at(owner, hole.mouth, scale(hole.inward, -1.0))
+            {
+                let on = HoleEnd::of_frame(&frame);
+                hole.geometry = on.geometry;
+                hole.mouth = on.mouth;
+                hole.inward = on.inward;
+            }
+            hole
+        }
+    };
     // The policies: the joint references both components.
     for (c, what) in [(component, "the shaft"), (owner, "the hole")] {
         let policy = doc.assembly().policy(c);
@@ -515,17 +624,7 @@ fn plan_shaft<K: Kernel>(
             )));
         }
     }
-    let b_geometry = match &hole.rim {
-        Some(rim) => GeomRef::Edge {
-            body: hole.body,
-            edge: rim.clone(),
-        },
-        None => GeomRef::FixedPlane {
-            origin: hole.mouth,
-            normal: hole.inward,
-            x_axis: None,
-        },
-    };
+    let b_geometry = hole.geometry.clone();
     let local_b =
         mitcad_model::internal::joints::origin_frame(&mut r, &b_geometry).map_err(refuse)?;
     let s_b = sign_along(&local_b, hole.inward);
@@ -581,24 +680,25 @@ fn plan_shaft<K: Kernel>(
         host_of(add(hole.mouth, hole.inward)),
         host_of(hole.mouth),
     ));
-    plan.hole_diameter = Some(hole.diameter);
+    plan.hole_diameter = hole.diameter;
     plan.hole_length = (hole.length > 0.0).then_some(hole.length);
     plan.blind = hole.blind;
-    // The fit, in words: warnings, not refusals.
-    if let Some(shaft) = shaft_diameter {
-        if shaft > hole.diameter + MOUNT_TOLERANCE {
+    // The fit, in words: warnings, not refusals. A hole's mount frame that
+    // gives no diameter has none to compare.
+    if let (Some(shaft), Some(bore)) = (shaft_diameter, hole.diameter) {
+        if shaft > bore + MOUNT_TOLERANCE {
             plan.warnings.push(format!(
                 "The shaft (Ø{} mm) is larger than the hole (Ø{} mm): it does not fit.",
                 mm(shaft),
-                mm(hole.diameter)
+                mm(bore)
             ));
-        } else if hole.diameter - shaft > clearance + MOUNT_TOLERANCE {
+        } else if bore - shaft > clearance + MOUNT_TOLERANCE {
             plan.warnings.push(format!(
                 "The shaft (Ø{} mm) is {} mm smaller than the hole (Ø{} mm), more than the \
                  clearance of {} mm.",
                 mm(shaft),
-                mm(hole.diameter - shaft),
-                mm(hole.diameter),
+                mm(bore - shaft),
+                mm(bore),
                 mm(clearance)
             ));
         }

@@ -2,6 +2,9 @@ This is a chapter of the [MitCad user guide](../user-guide.md#contents).
 
 ## Libraries
 
+This page is about libraries of components and, at its end, about the
+[Symbol Library](#symbol-library) of 2D symbols.
+
 Libraries give you standard components and the designs that other people
 share. Component libraries are git repositories.
 MitCad fetches them, when you ask or, for the sources that you choose,
@@ -36,7 +39,9 @@ table of its sizes.
 
 MitCad's component library has these components:
 
-- ISO metric screws (ISO 4762, ISO 4017, ISO 10642)
+- ISO metric screws and bolts (ISO 4762, ISO 4017, ISO 4014, ISO 10642),
+  and set, button head, pan head, countersunk head, shoulder, tapping and
+  thumb screws
 - Nuts (ISO 4032)
 - Washers (ISO 7089)
 - Inch hex cap screws (ASME B18.2.1), hex nuts (ASME B18.2.2) and plain
@@ -208,6 +213,26 @@ and **Flip** takes the other end of the hole. **Automatic**, the first
 choice, places the component by its first frame, or beside a wall board
 as described below.
 
+**A pin in a hole.** A pin, an axle or a screw goes straight into the
+hole of a component that is already in the design, for example a pin
+into a clevis. Insert the pin and click the rim of the hole in **Place
+Component**. The pin's axis goes on the hole's axis and the pin starts
+at the hole's face. When the component with the hole has a mount frame
+there, the pin goes on that frame, and the panel shows `In its hole`
+with the frame's name. **Offset** moves the pin along the axis and
+**Flip** turns it over. The pin follows when you move the component with
+the hole or choose another size of it.
+
+To let the hole choose the size, open **Mount Frame** and choose the
+pin's frame with **By Diameter** after its name. MitCad takes the
+largest size that goes into the hole with at most 0.5 mm to spare and
+keeps the length that you chose; the panel shows the size. When the pin
+has no size for the hole, the panel says so, for example `no size of Pin
+fits the hole, which is 7 mm in diameter`. The size is chosen when you
+place the pin: if you change the hole's size later, change the pin's
+size too. By Diameter shows for components that come in sizes and give
+their diameter.
+
 **Wall boards edge to edge.** Boards with a grid of cells, such as
 openGrid boards, join edge to edge. Insert the next board and click the
 side face of an edge of a board that is already in place. When both
@@ -313,6 +338,54 @@ standard (`ISO 4762 M6x10`). A size of no standard is
 `M6x6 (non-standard)`. The component keeps the name, also in the parts
 list.
 
+The metric screws, nuts and washers of MitCad's library have more
+options:
+
+- **Size** also lists the fine pitch sizes, named as you order them:
+  `M8x1` after `M8`. The socket head cap screw then has the standard
+  ISO 12474 (`ISO 12474 M8x1x20`), the hexagon head screw ISO 8676 and
+  the nut ISO 8673.
+- **Material**: the material, strength class and surface that the
+  component is sold in, for example **Steel 8.8, zinc plated**,
+  **Steel 12.9, plain** or **Stainless steel A2-70**. Each component
+  lists only its own materials. The shape stays the same. The material
+  sets:
+  - The mass and the strength of the component. **Steel 12.9** has a
+    yield strength of 1100 MPa and a tensile strength of 1220 MPa. A nut,
+    a washer, a set screw or a tapping screw has no strength values,
+    because its class is not a strength of the material. **Stainless steel
+    18-8** has only a tensile strength of 482 MPa: it is weaker than
+    **Stainless steel A2-70** (700 MPa).
+  - The look in the view. Plain steel is black.
+  - The name in the bill of materials: `ISO 4762 M6x20, 8.8 zinc plated`.
+    The usual material of the component adds nothing to the name
+    (`ISO 4762 M6x20` is steel 12.9).
+  - The supplier articles. They are those of the chosen material only.
+- **Drive**, for the pan head screw and the countersunk head screw:
+  **Phillips**, **Slotted** or **Torx**. Each drive is a standard of its
+  own, so the name follows it: `ISO 7045 M5x12`, `ISO 1580 M5x12` or
+  `ISO 14583 M5x12` for the pan head, and `ISO 7046-1 M5x12`,
+  `ISO 2009 M5x12` or `ISO 14581 M5x12` for the countersunk head.
+
+The inch screws, nuts and washers have the option **Material** too:
+**Steel Grade 5, zinc plated**, **Steel Grade 8, zinc yellow-chromate
+plated** and **Stainless steel 18-8**. A Grade 5 screw has a yield strength
+of 634 MPa and a tensile strength of 827 MPa, a Grade 8 screw 896 and
+1034 MPa. Grade 5 adds nothing to the name.
+
+Some sizes have a DIN standard in their name, for example `M5 DIN 85`.
+The head of that DIN standard is different from the head of the ISO
+standard.
+
+For a bolt with a plain shank between the head and the thread, use
+**Hexagon head bolt, partial thread** (ISO 4014, and ISO 8765 in the fine
+pitch sizes). The hexagon head screw of ISO 4017 has its thread up to the
+head.
+
+The set screws go into a hole as a screw does. Click the rim of a
+tapped hole, for example a Pulley's set screw hole, and the set screw
+sits in the hole, flush with its entry.
+
 Under the size, **Insert from Library** shows the designation of the
 size. When the suppliers sell the size, **Insert from Library**,
 **Components in This Design** and **Edit Options…** show a button
@@ -346,7 +419,11 @@ Choose where you buy in **Tools › Preferences › Suppliers** (on macOS
 
 - **Region** (Alt+R): the country whose shops the part numbers link to.
   **None** makes no links. Until you choose, MitCad takes your system's
-  country when it knows a shop there.
+  country when it knows a shop there. MitCad knows Würth's shops in
+  Australia, Austria, Denmark, Finland, Greece, Hungary, India, Ireland,
+  Italy, Latvia, the Netherlands, New Zealand, Poland, Portugal, South
+  Africa, Switzerland, Turkey, the United Arab Emirates and the United
+  Kingdom, and McMaster-Carr's in the United States.
 - **Shops you buy from** (Alt+S): the shops of that region, each with a
   check box.
 
@@ -362,8 +439,68 @@ opens the product in the region's shop (a double click, Return or
 **Open Link**). The bills of materials get a column **Product Pages** with
 the links of each part's articles, also in CSV and PDF; a double click on
 it opens one (a menu when there are several). A supplier with no shop in
-your region gets no links. The libraries keep only the part numbers:
-MitCad makes the links from its own list of shops.
+your region gets no links. In the United States, MitCad's library has
+McMaster-Carr's articles for some of the common sizes of the socket head,
+hexagon head and countersunk screws, the nuts and the washers, metric and
+inch. A size without an article can still be sold there: the library lists
+only the part numbers that were read on the supplier's pages. The libraries
+keep only the part numbers:
+MitCad makes the links from its own list of shops. A shop does not always
+sell every article: the link then opens the shop's page that says so.
+
+To order the parts of a design from one of the shops, use **Order List…**
+in the Bill of Materials
+([Ordering from a design](build-tab.md#ordering-from-a-design)).
+
+#### My part numbers
+
+Do you buy from a supplier that the libraries do not know? Keep that
+supplier's part numbers in a list of your own. **Tools › Preferences ›
+Suppliers** has the group **My Part Numbers** for it. The list belongs to
+you, not to a design: every design uses it, and a design that you send to
+someone does not carry it.
+
+Fill the list from a CSV file, which any spreadsheet saves. The first line
+names the columns, in any order:
+
+```csv
+Designation;Supplier;Part Number;Material;Pieces in Pack;Product Page
+ISO 4762 M6x20;Screw Shop;0061 6 20;8.8;200;https://shop.example/0061-6-20
+ISO 4762 M6x20, A2;Screw Shop;0062 6 20;A2;100;
+ISO 4032 M6;Screw Shop;0317 6;;;
+```
+
+- **Designation** is the name of the size, exactly as the bill of
+  materials shows it. The heading can also be **Component**: save a bill
+  of materials as CSV, fill in **Supplier** and **Part Number**, and import
+  that file.
+- **Material**, **Pieces in Pack** and **Product Page** are optional. A
+  product page is an https address.
+- Commas, semicolons and tabs all work as the separator.
+- Make the **Part Number** column a text column in the spreadsheet.
+  Otherwise the spreadsheet can remove the zeros at the start of a number.
+
+To import the list:
+
+1. Fetch the libraries whose components you use (**Library Sources…**).
+2. In **My Part Numbers**, click **Import…** and choose the file.
+3. MitCad shows how many rows are new, changed, the same and not matched.
+   It lists each row that it leaves out, with the reason. For example, no
+   library has a size with that designation. MitCad does not guess from a
+   name that is nearly the same.
+4. Click **Import** to save the new and changed numbers.
+
+You can import the same file again after you change it: rows that are the
+same change nothing. **Export…** saves the whole list as a CSV file that
+**Import…** reads. **Remove** removes all numbers of the supplier you
+select; MitCad asks first.
+
+Your suppliers are then in the **Supplier** filters, and you can check
+them in **Shops you buy from**, whatever your region is. Your numbers are in
+**Supplier Articles** and in the bill of materials' **Supplier Part
+Numbers**, before the library's and marked as yours:
+`Screw Shop 0061 6 20 (8.8, my number)`. A number with a product page links
+to it.
 
 #### Components with options
 
@@ -476,7 +613,10 @@ Libraries) shows the library components of this design with their versions and s
    (`M5x16: dk 8.5 mm -> 8.7 mm`).
 3. Select **Update**. MitCad applies the change as one undo step.
 
-**Check for Newer Versions** first fetches the libraries.
+**Check for Newer Versions** first fetches the libraries. If MitCad cannot
+check a library, a message names the library and gives the reason. For
+example, the server cannot be reached, or the library is from the Community
+library and MitCad Cloud is off.
 
 Library components carry their standard designation (`ISO 4762 M5x16`). The
 **Bill of Materials** tab of **Components in This Design** lists every component with its
@@ -496,8 +636,12 @@ stays printable. The mark is for print services only: your own export and
 
 A design from another computer can use libraries that are not on this
 computer. Then the design keeps the saved bodies of its components and says
-so. **Get Missing Libraries** in **Components in This Design** shows the addresses of
-the libraries, then fetches them.
+so. **Get Missing Libraries** in **Components in This Design** shows the
+libraries and where they come from, then fetches them. It gets a library of
+the Community library from MitCad Cloud, at the version the design uses. This
+needs a MitCad Cloud account, and MitCad asks you to sign in. The other
+libraries are fetched also when you do not sign in. If MitCad cannot get a
+library, a message names the library and gives the reason.
 
 MitCad and `mitcad-cli` share one default cache of fetched libraries:
 
@@ -519,7 +663,8 @@ on), and only when you ask with one of these commands:
 
 - **Fetch** in **Library Sources…**
 - **Update** in **Insert from Library**
-- **Check for Newer Versions** in **Components in This Design**
+- **Check for Newer Versions** and **Get Missing Libraries** in
+  **Components in This Design**
 - **Insert** of a Community library component in **Insert from Library**
 
 An update adds branches and tags. It removes nothing. Git's automatic
@@ -645,6 +790,14 @@ from 0 (retracted) to the stroke. An inserted cylinder starts
 the rod or animate it; the rod stops at 0 and at the stroke. A new
 **Stroke** in **Edit Options** moves the limit.
 
+**The materials.** Every body has a physical material, so that masses and
+simulations take aluminum as aluminum and steel as steel: for example an
+ISO 15552 cylinder's barrel is aluminum and its rod steel. They are typical
+ones; the standards do not fix them. Set another material on a body where
+your cylinder differs: it stays when the link is updated, and so does an
+appearance you set. The ISO 6432 cylinder's barrel is one body of stainless
+steel, also its aluminum ends, so it is heavier than a real one.
+
 **Mounting.** A cylinder's **Mount Frames** are **front** and **rear**
 (on the covers' faces; the ISO 6432 cylinder has **front** and the rear
 clevis' **clevis**) and **rod**, on the rod end. Place a cylinder on a
@@ -678,7 +831,10 @@ MitCad's library has these groups, each with its subgroups:
   and the nuts and screws made for the slot
 - **Motion**
 - **General fasteners**: the ISO screws, nuts and washers, and the inch
-  ones
+  ones. **Screws** has a subgroup for each head type: **Socket head**,
+  **Hexagon head**, **Countersunk**, **Button head**, **Pan head**,
+  **Set screws**, **Shoulder screws**, **Tapping screws** and **Thumb
+  screws**
 - **Hardware**
 - **Workshop**
 
@@ -702,7 +858,7 @@ Above the grid are these controls:
 
 | Control | Function |
 |---|---|
-| **Search** | Searches by name, standard, size, supplier or part number |
+| **Search** | Searches by name, standard, size, supplier or part number. Each word must match, so `torx M5` finds the M5 screws with a Torx drive, and `grub screw` the set screws |
 | **System** | Filters by the slot system of Build components |
 | **Supplier** | Shows only the components that one supplier sells |
 | **Tiles** | Sets the size of the pictures |
@@ -767,6 +923,16 @@ nothing. To insert one:
    or options that you selected, with **Place Component** when it has
    mount frames (refer to [Place Component](#place-component)).
 
+You can also start on the web: a component's page in the Community
+library of MitCad Cloud has buttons that insert it linked or as a copy.
+Your browser hands the component to MitCad, and **Insert from Library**
+opens on it, with the version, the size and **Linked** or **Copy** that you
+chose on the page. Without an open design, MitCad starts a new one. MitCad
+gets and inserts nothing until you select **Insert**, as above. When the
+Community library no longer has the component or its version, MitCad tells
+you. These links open while MitCad Cloud is on; **Preferences › Links ›
+Open MitCad Cloud links** turns them off.
+
 You can insert its components linked or as copies, as of any library.
 MitCad records the license and the source with every component in the
 design, and the design keeps the library's version as it keeps the
@@ -785,6 +951,58 @@ Community library in its **Status**; MitCad gets it only when you select
 it in **Version**, and the component changes to it only with **Update**.
 Components that are already in your designs keep their versions.
 
+Under the details of a Community component you see its votes. Select the
+thumb up when the component works as it should, or the thumb down when it
+does not. Select the same thumb again to take your vote back. You have
+one vote for each component. A vote needs a MitCad Cloud account with a
+verified e-mail address, and a new account can vote after some days. You
+cannot vote on the components of your own library.
+
+To tell what is wrong with a component, select **Report…**:
+
+1. In **What is wrong**, select the reason. For wrong dimensions, you can
+   also give the size, the dimension, and its value in the standard and in
+   the component.
+2. In **Details**, describe the problem.
+3. Without an account, give your e-mail address if you want to know the
+   decision. A copyright notice needs your name and e-mail address.
+4. Confirm that the report is accurate and complete, then select **Send
+   Report**.
+
+A person reads every report. While reports on a component are open, MitCad
+shows their number under its votes. Votes and reports work also after you
+got the component's library.
+
+Some of MitCad's own libraries are for the subscribers of MitCad Cloud. To
+get such a library, or a newer version of it, you need a Pro or an
+Enterprise subscription. An Enterprise subscription includes the libraries
+for Pro. Without the subscription, MitCad tells you which one the library
+needs and gets nothing.
+
+MitCad Cloud decides who sees these libraries in MitCad. When they are
+available to you, **Insert from Library** has the check box **Show Pro and
+Enterprise libraries**. Select it to list them with the other components.
+MitCad remembers your choice. The picture of each of their components has
+the badge **Pro** or **Enterprise** in its upper left corner, and the
+details tell you what the library needs before you select **Insert**.
+
+- A version that is on your computer continues to work after your
+  subscription ends, also when you are signed out or offline. You can
+  insert its components, change their size and options, and insert them as
+  copies. MitCad does not remove it.
+- A version that is on your computer is always in the list, also when the
+  check box is clear.
+- **Version** shows a newer version as **(needs Pro or Enterprise)**.
+  MitCad continues to use the version that you have until you select
+  another.
+- On a computer that does not have the library, a design shows the
+  components as you saved them. To change their size, you must have the
+  library on that computer.
+- You can share and publish designs that contain these components. The
+  components keep their own license, the MitCad Part Library Licence. The
+  publish form names them, and the license of your project does not cover
+  them.
+
 Every item must have a license. A library's components must have one of
 these licenses. The table is not legal advice.
 
@@ -796,6 +1014,7 @@ these licenses. The table is not legal advice.
 | MIT, BSD-2-Clause, BSD-3-Clause | Keep the copyright and license notice |
 | Apache-2.0 | Keep the copyright, license and notice files |
 | CERN-OHL-P-2.0, -W-2.0, -S-2.0 | Permissive, weakly and strongly reciprocal hardware licenses |
+| MitCad Part Library Licence 1.0 | Only in MitCad's libraries for subscribers. Use the components in your designs, also in paid work, and share the designs. Do not pass on the library or its components on their own |
 
 **Tools › Libraries › Publish to Library…** (also Manage › Libraries)
 adds the open design to a library of your own and sends the library to
@@ -903,3 +1122,62 @@ After approval, **Insert from Library** lists the library's components
 with the **Community** source (refer to [Community library](#community-library)).
 
 The format of a library is in [libraries.md](../libraries.md).
+
+### Symbol Library
+
+A *symbol* is 2D geometry that you use many times in sketches and
+drawings: a lamp in a circuit diagram, a valve, a mark of your own. It has
+a name, a group, search words and a base point, the point that you place
+it by. There are three libraries:
+
+| Library | What it is |
+|---|---|
+| **This Design** | Kept in the design's file. Whoever opens the design has it |
+| **My Library** | Kept on this computer, for all your designs |
+| **MitCad** | Comes with MitCad: electrical symbols (after IEC 60617) and pneumatic symbols (after ISO 1219). You cannot change it, but you can copy its symbols |
+
+**Make a symbol.** Select the geometry in a sketch, on a drawing's Model
+tab or on a sheet, right-click it and choose **Export as Symbol…**. A card
+shows the selection:
+
+- **Name**: when the library has a symbol of that name, the card shows its
+  group, search words and size, and MitCad asks before it replaces it.
+- **Group** (optional): choose one or type a new one. A `/` makes a
+  subgroup, such as `Hydraulic/Pumps`.
+- **Search Words** (optional): other words to find it by.
+- **Base Point**: click the point in the view; it snaps as the drawing
+  tools do. Until you click, it is the middle of the selection.
+- **Size**: **True Size** is the size you drew it at. **Paper Size** is
+  the same size on paper at every scale, as the symbols of a diagram are.
+- **Save To**: **This Design** or **My Library**.
+
+Press **OK**. What you drew stays as it is. When you select one placed
+block alone, the symbol is that block.
+
+**Place a symbol.** Use **Add Symbol** or the quick search, in a sketch
+([Sketch blocks](sketches.md)) or in a drawing
+([2D drafting](outputs.md)). The symbols you used last are at the top of
+the list.
+
+**Look after your symbols.** **Tools › Libraries › Symbol Library…** shows
+the three libraries with their groups and pictures. Select one or more
+symbols, then:
+
+- **Edit…** changes the name, the group and the search words. With several
+  symbols selected it changes the group of all of them.
+- **Delete** deletes them from their library. Undo brings back a symbol of
+  This Design, but not one of My Library.
+- **Copy to This Design** and **Copy to My Library** copy them. When a
+  name is in use, MitCad asks: **Replace**, **Keep Both** or **Skip**.
+- **Export Library…** writes the library of the selection as one
+  `.mitcad-symbols` file, and **Import Library…** reads such a file.
+
+**Symbols that you placed do not change by themselves.** When you replace,
+rename or delete a symbol in a library, your drawings and sketches stay as
+they are. To take the new form, right-click a placed symbol and choose
+**Update from Library**: every one of it in the drawing, or in the
+design's sketches, changes in one step of Undo.
+
+**Another computer.** **Export Settings…** in Preferences takes My
+Library's symbols and thread sizes along (refer to
+[Preferences](preferences-and-diagnostics.md)).

@@ -1,0 +1,56 @@
+# SPDX-License-Identifier: MIT
+# Esc while the selection card's values are read (mitcad#6488, GitHub
+# mitcad/Mitcad#1799), on selection-through-bodies.json (a block, F1.b0),
+# with an autosave every 2 s. The test's worker gate (hold-model-query)
+# holds the reads, also through their cancel, as measuring hundreds of
+# bodies does. The wrapper, tools/ui-selection-card-esc-test.sh, presses the
+# real Esc key at the two places marked below.
+#   1. The autosave timer comes while the values are read: it waits, the
+#      reads go on, and Esc clears the selection. (Before, the timer looked
+#      at the document, the reads were stopped for it, and the window opened
+#      a progress dialog that Esc never got past.)
+#   2. Fit needs the document while the values are read: the window waits
+#      for them without a dialog, and Esc pressed meanwhile clears the
+#      selection once Fit is done.
+expect-ever 'View area'
+wait-idle
+command view.fit
+mark
+command view.selection_filter_only_bodies
+wait-log '^Selection filters: only Bodies$'
+wait-idle
+
+# 1. The autosave timer during the reads.
+hold-model-query true
+mark
+click-visible-item body
+wait-log '^Selected: 1 body '
+wait-log '^Computing selection card started$' 20
+wait-log '^Autosave waits: the design is being read$' 20
+# The wrapper presses Esc here.
+wait-log '^Selected: nothing$' 30
+expect-no-log-now '^Computing selection card: gives way|^Progress dialog shown'
+hold-model-query false
+wait-log '^Computing selection card cancelled after ' 20
+wait-idle
+expect-selection 0 0
+
+# 2. Fit during the reads.
+hold-model-query true
+mark
+click-visible-item body
+wait-log '^Selected: 1 body '
+wait-log '^Computing selection card started$' 20
+command-now view.fit
+wait-log '^Computing selection card: waits to give way$' 10
+# The wrapper presses Esc here. The reads are held far longer than the
+# 400 ms after which another job shows its progress dialog.
+sleep 2500
+expect-no-log-now '^Progress dialog shown'
+expect-no-log-now '^Selected: nothing$'
+hold-model-query false
+wait-log '^Fit: the selection$' 10
+wait-log '^Selected: nothing$' 10
+wait-idle
+expect-selection 0 0
+expect-never 'OCCT view event failed|Recompute failed|TestDriver: FAIL'

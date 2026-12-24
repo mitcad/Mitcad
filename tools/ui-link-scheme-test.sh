@@ -77,7 +77,7 @@ ui_start_display
 
 echo "--- 1. Another MitCad takes the links: the question, Don't ask again, Not Now; Preferences registers"
 other_mitcad
-MITCAD_TEST_CLOUD_ENABLED=1 MITCAD_TEST_INPUT=$here/ui-scripts/link-scheme-ask.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_CLOUD_ENABLED=1 MITCAD_TEST_INPUT=$here/ui-scripts/link-scheme-ask.mitcad-ui \
   ui_start_app --ui=qt --no-mcp
 wait_runner 'the question and Preferences › Links'
 ui_expect_log 'Links: scheme question: MitCad Cloud links open another MitCad. Open them in this one?' 'the question'
@@ -88,7 +88,7 @@ expect_this_mitcad 'Make This MitCad Open Links'
 
 echo "--- 2. Don't ask again kept over a restart"
 other_mitcad
-MITCAD_TEST_CLOUD_ENABLED=1 MITCAD_TEST_INPUT=$here/ui-scripts/link-scheme-kept.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_CLOUD_ENABLED=1 MITCAD_TEST_INPUT=$here/ui-scripts/link-scheme-kept.mitcad-ui \
   ui_start_app --ui=qt --no-mcp
 wait_runner "Don't ask again kept"
 ui_expect_log "Links: not asking (don't ask again)" "Don't ask again kept"
@@ -97,7 +97,7 @@ grep -q 'other-mitcad.desktop' "$SCHEME/config/mimeapps.list" || ui_fail 'the se
 
 echo "--- 3. Nothing takes the links: the question, Register"
 no_mitcad
-MITCAD_TEST_CLOUD_ENABLED=1 MITCAD_TEST_INPUT=$here/ui-scripts/link-scheme-register.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_CLOUD_ENABLED=1 MITCAD_TEST_INPUT=$here/ui-scripts/link-scheme-register.mitcad-ui \
   ui_start_app --ui=qt --no-mcp
 wait_runner 'Register'
 ui_expect_log 'Links: scheme question: Let MitCad open MitCad Cloud links from web pages?' 'the question'
@@ -107,7 +107,7 @@ expect_this_mitcad 'Register'
 
 echo "--- 4. MitCad Cloud off: nothing asked"
 other_mitcad
-MITCAD_TEST_CLOUD_ENABLED=0 MITCAD_TEST_INPUT=$here/ui-scripts/link-scheme-cloud-off.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_CLOUD_ENABLED=0 MITCAD_TEST_INPUT=$here/ui-scripts/link-scheme-cloud-off.mitcad-ui \
   ui_start_app --ui=qt --no-mcp
 wait_runner 'MitCad Cloud off'
 ui_expect_log 'Links: not asking (MitCad Cloud is off)' 'MitCad Cloud off asks nothing'

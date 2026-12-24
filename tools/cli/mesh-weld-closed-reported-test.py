@@ -98,7 +98,7 @@ LEAKS = [
     re.compile(r"\b(face|edge|vertex|triangle|shell|wire|solid)\s+(no\.?\s*)?\d+\b", re.I),
     re.compile(r"\(\s*-?\d+(\.\d+)?\s*,\s*-?\d+(\.\d+)?\s*,\s*-?\d+(\.\d+)?\s*\)"),  # a point
 ]
-SAYS_WHY = re.compile(r"no geometry was converted|Faceted solid (needs|takes)|encloses no volume|"
+SAYS_WHY = re.compile(r"no geometry was converted|Faceted solid (needs|takes)|encloses? no volume|"
                       r"cannot be oriented|shells of the mesh")
 
 # The stage of Faceted solid that refused, by its message
@@ -106,7 +106,7 @@ SAYS_WHY = re.compile(r"no geometry was converted|Faceted solid (needs|takes)|en
 STAGES = [
     ("weld", re.compile(r"after welding")),
     ("size", re.compile(r"Faceted solid takes at most|a closed mesh has at least")),
-    ("orientation", re.compile(r"cannot be oriented|encloses no volume|shells of the mesh")),
+    ("orientation", re.compile(r"cannot be oriented|encloses? no volume|shells of the mesh")),
     ("boundary build", re.compile(r"do not build a closed solid|the faceted solid: ")),
     ("validity", re.compile(r"is not valid")),
     ("volume", re.compile(r"volume .* is not the mesh's")),

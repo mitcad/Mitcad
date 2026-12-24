@@ -3,7 +3,8 @@
 # Match Properties (mitcad#5228): the shared steps of
 # tools/ui-drafting-command-history-test.sh in the Qt frontend: LTSCALE
 # typed and changed, a circle drawn, Up recalling C, U undoing the circle
-# through the window's Undo, MA copying a line's layer onto another.
+# through the window's Undo, MA copying a line's layer onto another; the
+# command history shown and copied (mitcad#5239).
 if(APPLE AND BUILD_TESTING AND MITCAD_MACOS_UI_TESTS AND TARGET mitcad AND TARGET mitcad-cli AND BASH_EXECUTABLE)
   add_test(NAME app.ui-macos-drafting-command-history
     COMMAND "${BASH_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/ui-macos-drafting-command-history-test.sh"

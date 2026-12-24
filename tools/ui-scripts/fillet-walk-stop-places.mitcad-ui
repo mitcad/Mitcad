@@ -1,0 +1,39 @@
+# SPDX-License-Identifier: MIT
+# Where a fillet's walk stopped, painted (mitcad#5890), on the design of
+# fillet-walk-stop-places.json: Walk (F19), a 2 mm fillet of a 14-edge
+# tangent chain, fails part of the way. Walk is edited: the command panel
+# says the error in words without names or coordinates, and the pointer
+# over it paints its places, the chain's 14 edges, the two faces that meet
+# at the edge where it stopped and the point where it stopped, 17 in all;
+# leaving it paints none; Esc. (Not over the Timeline item: a failed
+# feature's paints nothing.)
+# Run by tools/ui-fillet-walk-stop-places-test.sh, in the Floating and the
+# Docked layout.
+# (Opening computes the design, 6.5 s in a bundle check, before the view's
+# first frame: more than expect-ever's own 6 s.)
+expect-ever '^View area' 60
+wait-idle 60
+command view.fit
+wait-idle
+
+expect-ever '^Timeline Walk at '
+mark
+dblclick-logged '^Timeline Walk at '
+wait-log '^Editing F19 with Fillet' 30
+wait-log '^Preview Fillet: failed: ' 60
+wait-log '^Panel Fillet message box: error: .*stops part of the way at the marked point: the geometry kernel could not keep the rounding between the two faces that meet at the edge there' 20
+expect-never '^Panel Fillet message box: .*(E[{]|face F[0-9])'
+wait-log '^Panel Fillet message at ' 10
+wait-idle 30
+mark
+hover-logged '^Panel Fillet message at '
+wait-log '^Panel Fillet message hovered: 17 places$' 10
+wait-log '^Notice hover highlighted: panel: edge E[{].*, face F.*, face F.*, point -?[0-9.]+,-?[0-9.]+,-?[0-9.]+ [(]17 drawn[)]$' 20
+screenshot '${MITCAD_TEST_SHOTS}/fillet-walk-stop-panel.png'
+mark
+leave-widget commandMessage
+wait-log '^Notice hover highlighted: none$' 10
+key Escape
+wait-log '^Command Fillet cancelled' 20
+wait-idle 30
+expect-never 'TestDriver: FAIL'

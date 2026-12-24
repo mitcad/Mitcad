@@ -1,0 +1,84 @@
+# SPDX-License-Identifier: MIT
+# A named view changed as Edit Named View… changes it (mitcad#5507, a
+# follow-up of mitcad#5476), then used by Render Image and by a drawing's
+# Base View, on named-view-angles-uses.json (a block, the named view Detail
+# from the front, an empty drawing). The third part of the shared input
+# scripts of tools/ui-named-view-angles-test.sh (Linux) and
+# tools/ui-windows-named-view-angles-test.ps1 (Windows).
+#   1. add_named_view with replace: true turns Detail to Pitch 20, Yaw -30
+#      (the command Edit Named View's OK runs): one undo step, Change Named
+#      View Detail. The eye stays 500 mm from the target.
+#   2. Render Image with the camera Detail renders with the changed view's
+#      eye, target, up and height ("Render image view: ...").
+#   3. Base View with the Orientation Detail places a view along the changed
+#      view: toward the eye (0.470, -0.814, 0.342), up (-0.171, 0.296,
+#      0.940), as add_drawing_view's camera; the view's direction keeps it
+#      as toward_eye and x_axis (up x toward_eye: (0.866, 0.5, 0)), the
+#      sheet's right.
+set NAMED '{"query":"named_views"}'
+set Q '{"query":"drawing","drawing":"D1","geometry":false}'
+# The changed view's direction toward the eye and its up, as JSON.
+set CAMERA '"toward_eye":\[0[.]469[0-9]*,-0[.]813[0-9]*,0[.]342[0-9]*\],"up":\[-0[.]171[0-9]*,0[.]296[0-9]*,0[.]939[0-9]*\]'
+expect-ever 'Opened .*uses[.]mitcad' 60
+wait-idle 600
+expect-ever '^Browser Root/Drawings/Drawing1 at ' 30
+expect-model-text ${NAMED} name=Detail.up.2 '^1$'
+
+# --- 1. Detail turned to Pitch 20, Yaw -30.
+capture-undo-depth before
+mark
+model-command '{"cmd":"add_named_view","name":"Detail","replace":true,"eye":[264.923,-386.899,181.010],"target":[30,20,10],"up":[-0.171010,0.296198,0.939693],"height":120}'
+wait-idle
+expect-undo-depth ${before} 1
+expect-model-text '{"query":"document"}' 'undo' '^Change Named View Detail$'
+expect-model-text ${NAMED} name=Detail.up.2 '^0[.]9396[0-9]*$'
+
+# --- 2. Render Image along Detail.
+mark
+command file.render_image
+focus-dialog '^Render Image$'
+wait-log '^Render image render at ' 20
+wait-log '^Render image close at ' 20
+wait-idle
+mark
+qt-choice renderImage_camera 'Detail'
+wait-log '^Render image camera Detail$' 10
+mark
+dialog-click-logged '^Render image render at '
+wait-log '^Render image view: Detail, eye 264[.]923 -386[.]899 181[.]010, target 30[.]000 20[.]000 10[.]000, up -0[.]171 0[.]296 0[.]940, orthographic, height 120[.]000$' 60
+wait-log '^Render image started: .*, Detail, 1 bodies ' 60
+wait-log '^Render image done: ' 120
+expect-no-log '^Render image view: Detail, eye 30[.]000 -480[.]000 '
+dialog-click-logged '^Render image close at '
+focus-main
+wait-idle
+
+# --- 3. Base View along Detail.
+mark
+dblclick-logged '^Browser Root/Drawings/Drawing1 at '
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 1' 30
+wait-idle
+mark
+command drawing.base_view
+wait-log '^Drawing tool: Base View' 10
+wait-log '^Drawing Base View Orientation: 1 named view[(]s[)]$' 10
+wait-log '^Drawing panel drawingOption_direction at ' 10
+wait-idle
+mark
+qt-choice drawingOption_direction 'Detail'
+wait-log '^Drawing option direction: named:Detail$' 10
+wait-idle
+mark
+drawing-sheet-click 200 150
+wait-log '^Drawing named view Detail: \{${CAMERA}\}$' 20
+wait-log '^Drawing command: (?=.*"cmd":"add_drawing_view")(?=.*"camera":\{${CAMERA}\})' 20
+wait-log '^Drawing view 1 at ' 30
+expect-no-log '^Drawing command refused'
+wait-idle
+expect-model-text ${Q} sheets.0.views.0.direction.toward_eye.0 '^0[.]469[0-9]*$'
+expect-model-text ${Q} sheets.0.views.0.direction.toward_eye.1 '^-0[.]813[0-9]*$'
+expect-model-text ${Q} sheets.0.views.0.direction.x_axis.0 '^0[.]866[0-9]*$'
+expect-model-text ${Q} sheets.0.views.0.direction.x_axis.1 '^0[.](5|49999)[0-9]*$'
+key Escape
+wait-idle
+expect-never 'Recompute failed|OCCT view event failed|The named view has no direction to take'

@@ -1,0 +1,16 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A design for tools/ui-scripts/drafting-viewport-model-tab-5814.mitcad-ui (mitcad#5814): Drawing1 (D1) with one A3 sheet, a 1000 x 500 rectangle of lines in its model space, and two model space views at 1:10: view 1 of the window 500,250 to 1000,500 about 100,230 (its frame 75,217.5 to 125,242.5) and view 2 of the window 0,0 to 50,50 about 165,145 (its frame 162.5,142.5 to 167.5,147.5), which lies inside the frame of the view the script places with Plot to Sheet."},
+  {"cmd": "add_drawing", "size": "A3"},
+  {"cmd": "drafting_add", "drawing": "D1", "entities": [
+    {"type": "LINE", "start": [0, 0], "end": [1000, 0]},
+    {"type": "LINE", "start": [1000, 0], "end": [1000, 500]},
+    {"type": "LINE", "start": [1000, 500], "end": [0, 500]},
+    {"type": "LINE", "start": [0, 500], "end": [0, 0]}]},
+  {"cmd": "drafting_add_viewport", "drawing": "D1", "sheet": 0,
+   "window": [[500, 250], [1000, 500]], "place": [100, 230], "scale": 0.1},
+  {"cmd": "drafting_add_viewport", "drawing": "D1", "sheet": 0,
+   "window": [[0, 0], [50, 50]], "place": [165, 145], "scale": 0.1},
+  {"expect": {"query": {"query": "drafting_view", "drawing": "D1", "sheet": 0, "view": 2, "pixel": 1},
+    "result": {"viewport": {"window": [[0, 0], [50, 50]], "place": [165, 145], "scale": 0.1}}}}
+]

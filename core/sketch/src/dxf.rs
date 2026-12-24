@@ -51,6 +51,11 @@ pub struct DxfInsert {
     pub center_lines: usize,
     /// Of `points`, those made construction points (mitcad#5190).
     pub construction_points: usize,
+    /// The curves each of the drawing's entities became, by its index in
+    /// the drawing (mitcad#5795: Insert Sheet Parts keeps which file
+    /// entity and layer made which curve): empty for an entity left out, a
+    /// point or a text, several for a spline made of pieces.
+    pub entity_curves: Vec<Vec<EntityUid>>,
 }
 
 /// What a drawing's entity becomes in a sketch (mitcad#5190): profile
@@ -319,6 +324,8 @@ pub fn insert_drawing_as(
     shared.moved = loose_end_joins(&curve_ends(drawing, &place));
     for (index, entity) in drawing.entities.iter().enumerate() {
         let role = roles.get(index).copied().unwrap_or_default();
+        // The entity's record (mitcad#5795), filled by `add_curve`.
+        result.entity_curves.push(Vec::new());
         let skip = |result: &mut DxfInsert, why: &str| {
             result
                 .skipped
@@ -532,6 +539,9 @@ fn add_curve(edit: &mut SketchEdit<'_>, result: &mut DxfInsert, role: DxfRole, k
     }
     edit.push(entity);
     result.curves += 1;
+    if let Some(made) = result.entity_curves.last_mut() {
+        made.push(id);
+    }
 }
 
 /// Makes `points` construction points, those no curve uses (a later curve

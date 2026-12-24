@@ -16,7 +16,8 @@
 # menu asks for a direction; the plate's top face picked, the hose falls
 # from its ends, its middle onto the plank where it rests lying on it; its
 # middle node pinned and let go; the damping changed; dragged by its middle
-# and let go; OK keeps its shape with the direction as one undo step, Undo
+# and let go; Drop Again, and it falls once more; OK keeps its shape with
+# the direction as one undo step, Undo
 # takes both back; from the ribbon again, the length longer and its end
 # let go, Esc puts it back and takes the direction back; once more, Clear
 # Gravity in the panel, a face again, Esc. The marker only while the
@@ -84,6 +85,7 @@ foreach ($chrome in @('docked', 'floating')) {
   Ui-ExpectLog 'Hang damping 0.800' "the damping changed in the panel ($chrome)"
   Ui-ExpectLog 'Hang drag of F4 started at ' "a press on the hose grabbed it ($chrome)"
   Ui-ExpectLog 'Hang drag of F4 released after ' "the release let it settle ($chrome)"
+  Ui-ExpectLog 'Hang dropped again F4: ' "Drop Again put the hose back on its route ($chrome)"
   Ui-ExpectLog 'Hang locked F4: nodes n1,' "OK kept its shape ($chrome)"
   Ui-ExpectLog 'Let It Hang: its steps merged into Edit Flex1' "the direction and the shape are one undo step ($chrome)"
   Check-Rest $chrome

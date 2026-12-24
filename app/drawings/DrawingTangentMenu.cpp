@@ -29,7 +29,6 @@
 #include <QJsonValue>
 #include <QMenu>
 #include <QStringList>
-#include <QTimer>
 #include <QtLogging>
 
 #include "../browser/DocumentHost.hpp"
@@ -103,7 +102,7 @@ bool DrawingWorkspace::openTangentMenu(int view, const QPointF& at, const QPoint
                           {QStringLiteral("outline"), true}};
   QJsonObject answer;
   try {
-    answer = m_host.model().queryObject(query);
+    answer = readModel().queryObject(query);
   } catch (const std::exception&) {
     return false;
   }
@@ -117,7 +116,7 @@ bool DrawingWorkspace::openTangentMenu(int view, const QPointF& at, const QPoint
   const QString words = pickAnswerWords(answer);
   // Shown once the right click's release is done: the menu's own event
   // loop does not run inside the sheet's mouse event.
-  QTimer::singleShot(0, this, [this, on, at, global, other, words, placing] {
+  afterEvent([this, on, at, global, other, words, placing] {
     if (m_tool == nullptr || m_sheetView->isPlacing() != placing) {
       return;
     }
@@ -131,14 +130,14 @@ bool DrawingWorkspace::openTangentMenu(int view, const QPointF& at, const QPoint
     const auto choose = [this, on, at, placing](const QString& side) {
       return [this, side, on, at, placing] {
         // After the menu: the pick asked with the menu closed.
-        QTimer::singleShot(0, this, [this, side, on, at, placing] { chooseTangent(side, on, at, placing); });
+        afterEvent([this, side, on, at, placing] { chooseTangent(side, on, at, placing); });
       };
     };
     add(tr("Center"), true, choose(QStringLiteral("center")));
     add(tr("Tangent Near"), other, choose(QStringLiteral("near")));
     add(tr("Tangent Far"), other, choose(QStringLiteral("far")));
     menu.addSeparator();
-    add(tr("Cancel"), true, [this] { QTimer::singleShot(0, this, [this] { escape(); }); });
+    add(tr("Cancel"), true, [this] { afterEvent([this] { escape(); }); });
     qDebug().noquote() << QStringLiteral("Drawing tool menu over %1")
                               .arg(words.isEmpty() ? tr("Item of the view") : words);
     qDebug().noquote() << QStringLiteral("Drawing tool menu: %1").arg(entries.join(QStringLiteral(" | ")));
@@ -164,7 +163,7 @@ void DrawingWorkspace::chooseTangent(const QString& side, int view, QPointF at, 
   addWanted(query, toolOptions());
   QJsonObject answer;
   try {
-    answer = m_host.model().queryObject(query);
+    answer = readModel().queryObject(query);
   } catch (const std::exception& e) {
     qDebug().noquote() << QStringLiteral("Drawing tool menu refused: %1").arg(e.what());
     setStatus(mitcad::modelMessage(e.what()), true);
@@ -213,7 +212,7 @@ bool DrawingWorkspace::tangentTypePick(int view, QPointF at) {
   addWanted(query, toolOptions());
   QJsonObject answer;
   try {
-    answer = m_host.model().queryObject(query);
+    answer = readModel().queryObject(query);
   } catch (const std::exception& e) {
     qDebug().noquote() << QStringLiteral("Drawing pick: tangent refused: %1").arg(e.what());
     setStatus(mitcad::modelMessage(e.what()), true);
@@ -276,7 +275,7 @@ QJsonObject DrawingWorkspace::tangentOfPicked(int view, const QJsonValue& pick, 
   if (!edge.isEmpty()) {
     query.insert(QStringLiteral("from_edge"), edge);
   }
-  return m_host.model().queryObject(query);
+  return readModel().queryObject(query);
 }
 
 void DrawingWorkspace::replaceFirstPick(const QJsonObject& answer) {
@@ -320,7 +319,7 @@ bool DrawingWorkspace::openDirectionMenu(int /*view*/, const QPointF& /*at*/, co
     return false;
   }
   // Shown once the right click's release is done, as the tangent menu.
-  QTimer::singleShot(0, this, [this, global] {
+  afterEvent([this, global] {
     if (m_tool == nullptr || !m_sheetView->isPlacing() || m_toolPicks.size() != 2) {
       return;
     }
@@ -333,13 +332,13 @@ bool DrawingWorkspace::openDirectionMenu(int /*view*/, const QPointF& /*at*/, co
     const auto choose = [this](const QString& along) {
       return [this, along] {
         // After the menu: the sheet's picking again with the menu closed.
-        QTimer::singleShot(0, this, [this, along] { chooseDirection(along); });
+        afterEvent([this, along] { chooseDirection(along); });
       };
     };
     add(tr("Parallel to Edge"), choose(QStringLiteral("parallel_to_edge")));
     add(tr("Perpendicular to Edge"), choose(QStringLiteral("perpendicular_to_edge")));
     menu.addSeparator();
-    add(tr("Cancel"), [this] { QTimer::singleShot(0, this, [this] { escape(); }); });
+    add(tr("Cancel"), [this] { afterEvent([this] { escape(); }); });
     qDebug().noquote() << QStringLiteral("Drawing tool menu while placing %1 picks").arg(m_toolPicks.size());
     qDebug().noquote() << QStringLiteral("Drawing tool menu: %1").arg(entries.join(QStringLiteral(" | ")));
     execMenu(&menu, global);

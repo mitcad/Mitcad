@@ -88,7 +88,9 @@ fn refusal(tool: &CamTool, machine: &Machine) -> Option<&'static str> {
         None if tool.shape.is_turning() => {
             Some("it is a lathe tool and this machine takes milling tools only")
         }
-        Some(lathe) if !tool.shape.is_turning() && !lathe.mills() => {
+        Some(lathe)
+            if !tool.shape.is_turning() && !lathe.mills() && !tool.shape.cuts_on_centre() =>
+        {
             Some("it is a milling tool and this lathe has no live tools")
         }
         _ => None,
@@ -112,14 +114,14 @@ pub fn place_tools(
     reserved: &[u32],
 ) -> (Vec<Placed>, Vec<LeftOut>) {
     let top = top_number(&machine.machine);
-    let lathe = machine.machine.lathe.is_some();
+    let mills = machine.machine.lathe.as_ref().is_some_and(|l| l.mills());
     let mut placed = Vec::new();
     let mut left_out = Vec::new();
     for mut tool in tools {
         let from = tool.number;
         let name = label(&tool);
-        // A live tool's holder is a lathe turret's only.
-        if !lathe {
+        // A live tool's holder is only on a lathe with live tools.
+        if !mills {
             tool.mount = None;
         }
         if let Some(reason) = refusal(&tool, &machine.machine) {
@@ -154,7 +156,7 @@ pub fn place_tools(
             left_out.push(LeftOut {
                 number: from,
                 name,
-                reason: if lathe {
+                reason: if machine.machine.lathe.is_some() {
                     "no turret station is free".to_owned()
                 } else {
                     "no tool number is free".to_owned()
@@ -440,6 +442,8 @@ fn record_tool(entry: &Value, number: u32, name: &str) -> Result<CamTool, String
         "thread mill" => ToolKind::ThreadMill {
             angle: number_of("thread-profile-angle").unwrap_or(60.0),
             pitch: pitch(),
+            left_hand: false,
+            tip_radius: None,
         },
         "reamer" => ToolKind::Reamer,
         "counter bore" | "counterbore" => {
@@ -486,6 +490,7 @@ fn record_tool(entry: &Value, number: u32, name: &str) -> Result<CamTool, String
             spindle_rpm: rpm.round(),
             feed: round(feed),
             plunge_feed: round(plunge),
+            ramp_feed: None,
         })
     });
     let tool = CamTool {

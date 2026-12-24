@@ -1,0 +1,192 @@
+# SPDX-License-Identifier: MIT
+# Projects of MitCad Cloud with instructions for AI assistants (mitcad#5776,
+# mitcad#6100), against the stand-in service (mitcad-cli cloud test-server
+# --scenario instructions). The wrapper gives the links ${MITCAD_LINK_PLAIN}
+# (Gearbox's housing.mitcad: no instructions), ${MITCAD_LINK_OWN} (Own
+# plates' plate.mitcad: a text written here first), ${MITCAD_LINK_BRACKET}
+# and ${MITCAD_LINK_COVER} (Machine guards' two designs) and
+# ${MITCAD_PREVIEW_TEXT}, what the preview of the bracket shows (its lines).
+#   1. Instructions written on this computer: opening the same text from
+#      MitCad Cloud asks nothing; it still waits for the review.
+#   2. A project without instructions: nothing asked, no notice.
+#   3. Of unknown origin: the warning names what Open Without AI
+#      Instructions disables; Preview Instructions… shows the texts; Open;
+#      both approved in the review.
+#   4. Another design of that project, Open Without AI Instructions: this
+#      design's instructions disabled, also the project's approved before;
+#      the design open beside it keeps its approvals.
+#   5. Enable Instructions later: the project's approval counts again, the
+#      design's own text waits for the review.
+#   6. The whole project while two of its designs are open: the warning says
+#      they stay as they are; Cancel opens nothing.
+#   7. A whole project, Open Without AI Instructions: every design of it.
+# Run by tools/ui-agent-content-cloud-test.sh (Linux).
+wait-idle
+
+# 1. Written here, then opened from MitCad Cloud.
+mark
+command file.design_instructions
+focus-dialog '^Design Instructions$'
+focus-widget instructionsText
+type 'Keep the plate flat.'
+button '^Save$'
+wait-log '^Design instructions saved$'
+focus-main
+mark
+command cloud.sign_in
+focus-dialog '^Sign In to MitCad Cloud$'
+wait-log '^Cloud sign-in: shown$'
+key Return
+wait-log '^Cloud sign-in: signed in as Ada Example$' 60
+focus-main
+mark
+open-link ${MITCAD_LINK_OWN}
+wait-log '^Cloud link: opened the working copy [0-9a-f-]{36}, design plate[.]mitcad$' 60
+wait-idle
+focus-main
+wait-log '^AI assistant content: 1 item[(]s[)] waiting for review$'
+expect-no-log '^AI assistant content: a MitCad Cloud project with instructions of unknown origin'
+
+# 2. None.
+mark
+open-link ${MITCAD_LINK_PLAIN}
+wait-log '^Cloud link: opened the working copy [0-9a-f-]{36}, design housing[.]mitcad$' 60
+wait-idle
+focus-main
+command file.review_ai_content
+focus-dialog '^Review AI Assistant Content$'
+wait-log '^AI assistant content: review lists 0 waiting, 0 shared, 0 in all$'
+button '^Close$'
+focus-main
+expect-no-log '^AI assistant content: a MitCad Cloud project with instructions of unknown origin'
+expect-no-log '^AI assistant content: [0-9]+ item[(]s[)] waiting for review$'
+
+# 3. Of unknown origin.
+mark
+open-link ${MITCAD_LINK_BRACKET}
+focus-dialog '^Instructions for AI Assistants$' 60
+expect-widget-property cloudInstructionsScope text "Open Without AI Instructions keeps the project's instructions and the design's own from AI assistants in bracket, on this computer. Other designs of the project stay as they are."
+screenshot-dialog ${MITCAD_CLOUD_SHOTS}/i1-warning.png
+button '^Preview Instructions$'
+focus-dialog '^Preview Instructions$'
+expect-widget-property instructionsPreviewText plainText ${MITCAD_PREVIEW_TEXT}
+screenshot-dialog ${MITCAD_CLOUD_SHOTS}/i2-preview.png
+button '^Close$'
+focus-dialog '^Instructions for AI Assistants$'
+button '^Open$'
+wait-log '^AI assistant content: a MitCad Cloud project with instructions of unknown origin opened as it is$'
+wait-log '^Cloud link: opened the working copy [0-9a-f-]{36}, design bracket[.]mitcad$' 60
+wait-idle
+focus-main
+capture-document-window bracket
+# Opened as it is: still withheld until approved.
+wait-log '^Message band: info AI assistant content waiting for your review: the project.s instructions, the design.s instructions[.] AI assistants read none of it until you approve it[.]$'
+command file.review_ai_content
+focus-dialog '^Review AI Assistant Content$'
+wait-log '^AI assistant content: review lists 2 waiting, 0 shared, 2 in all$'
+focus-widget agentContentItems
+click-row agentContentItems 0
+key space
+click-row agentContentItems 1
+key space
+button '^Approve Checked$'
+wait-log '^AI assistant content: review lists 0 waiting, 2 shared, 2 in all$'
+button '^Close$'
+focus-main
+
+# 4. The project's other design, without its instructions.
+mark
+open-link ${MITCAD_LINK_COVER}
+focus-dialog '^Instructions for AI Assistants$' 60
+expect-widget-property cloudInstructionsScope text "Open Without AI Instructions keeps the project's instructions and the design's own from AI assistants in cover, on this computer. Other designs of the project stay as they are."
+button '^Open Without AI Instructions$'
+wait-log '^AI assistant content: instructions disabled for 1 design[(]s[)]$'
+wait-log '^AI assistant content: a MitCad Cloud project with instructions of unknown origin opened without them$'
+wait-log '^Cloud link: opened the working copy [0-9a-f-]{36}, design cover[.]mitcad$' 60
+wait-idle
+focus-main
+capture-document-window cover
+command file.review_ai_content
+focus-dialog '^Review AI Assistant Content$'
+wait-log '^AI assistant content: review lists 0 waiting, 0 shared, 2 in all$'
+expect-widget-property agentContentDetail text 'Disabled for this design'
+button '^Close$'
+focus-main
+# Nothing waits, so nothing is told.
+expect-no-log '^AI assistant content: [0-9]+ item[(]s[)] waiting for review$'
+# The design open beside it is as it was.
+mark
+focus-document-window bracket
+command file.review_ai_content
+focus-dialog '^Review AI Assistant Content$'
+wait-log '^AI assistant content: review lists 0 waiting, 2 shared, 2 in all$'
+expect-widget-property agentContentDetail text 'Shared with AI assistants'
+button '^Close$'
+focus-main
+
+# 5. Enabled later.
+focus-document-window cover
+mark
+command file.review_ai_content
+focus-dialog '^Review AI Assistant Content$'
+wait-log '^AI assistant content: review lists 0 waiting, 0 shared, 2 in all$'
+focus-widget agentContentItems
+click-row agentContentItems 0
+key space
+click-row agentContentItems 1
+key space
+button '^Enable Instructions$'
+wait-log '^AI assistant content: review lists 1 waiting, 1 shared, 2 in all$'
+expect-widget-property agentContentDetail text 'Waiting for review'
+screenshot-dialog ${MITCAD_CLOUD_SHOTS}/i3-enabled.png
+button '^Close$'
+focus-main
+wait-log '^Message band: info AI assistant content waiting for your review: the design.s instructions[.] AI assistants read none of it until you approve it[.]$'
+
+# 6. The whole project, two of its designs open: Cancel. From the bracket's
+# window: the cover's link signed it in, a window that no link went through
+# asks to sign in first.
+focus-document-window bracket
+mark
+expect-document-windows 5
+command cloud.open
+focus-dialog '^Open from MitCad Cloud$'
+wait-log '^Cloud open row Example Machines at '
+dialog-click-logged '^Cloud open row Example Machines at '
+wait-log '^Cloud open row Drivetrain at '
+dialog-dblclick-logged '^Cloud open row Drivetrain at '
+wait-log '^Cloud open row Machine guards at '
+dialog-dblclick-logged '^Cloud open row Machine guards at '
+wait-log '^Cloud open: chose Machine guards$'
+focus-dialog '^Instructions for AI Assistants$' 60
+expect-widget-property cloudInstructionsScope text "Open Without AI Instructions keeps the project's instructions and each design's own from AI assistants in every design of the project, on this computer. Designs of the project that are open now stay as they are."
+button '^Cancel$'
+wait-log '^AI assistant content: a MitCad Cloud project with instructions of unknown origin opened not at all$'
+focus-main
+expect-document-windows 5
+
+# 7. A whole project without its instructions.
+mark
+command cloud.open
+focus-dialog '^Open from MitCad Cloud$'
+wait-log '^Cloud open row Example Machines at '
+dialog-click-logged '^Cloud open row Example Machines at '
+wait-log '^Cloud open row Drivetrain at '
+dialog-dblclick-logged '^Cloud open row Drivetrain at '
+wait-log '^Cloud open row Welding jigs at '
+dialog-dblclick-logged '^Cloud open row Welding jigs at '
+wait-log '^Cloud open: chose Welding jigs$'
+focus-dialog '^Instructions for AI Assistants$' 60
+expect-widget-property cloudInstructionsScope text "Open Without AI Instructions keeps the project's instructions and each design's own from AI assistants in every design of the project, on this computer."
+button '^Open Without AI Instructions$'
+wait-log '^AI assistant content: instructions disabled for 2 design[(]s[)]$'
+wait-log '^Open Project: (base|arm)[.]mitcad '
+wait-idle
+focus-main
+expect-document-windows 6
+command file.review_ai_content
+focus-dialog '^Review AI Assistant Content$'
+wait-log '^AI assistant content: review lists 0 waiting, 0 shared, [12] in all$'
+button '^Close$'
+focus-main
+expect-never '^TestDriver: FAIL'

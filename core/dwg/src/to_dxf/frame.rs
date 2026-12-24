@@ -247,6 +247,8 @@ pub(crate) struct EntCommon {
     pub lineweight: u8,
     /// The next entity of its block (R13 to R2000), stored or implied.
     pub next: Option<u64>,
+    /// Whether its body is in the data storage (R2013 on).
+    pub stored_body: bool,
 }
 
 /// The line weights of the indices 0 to 23 (hundredths of a mm).
@@ -274,9 +276,7 @@ pub(crate) fn entity_common(o: &mut Obj) -> Result<EntCommon, DwgError> {
     let entmode = d.bb()?;
     let reactors = d.bl()?;
     let xdic_missing = v >= R2004 && d.bit()?;
-    if v >= R2013 {
-        d.bit()?;
-    }
+    let stored_body = v >= R2013 && d.bit()?;
     let bylayer_lt = v <= R14 && d.bit()?;
     // No links bit from R2004 (see the crate's README).
     let nolinks = v >= R2004 || d.bit()?;
@@ -327,6 +327,7 @@ pub(crate) fn entity_common(o: &mut Obj) -> Result<EntCommon, DwgError> {
         invisible,
         lineweight,
         next: None,
+        stored_body,
     };
     if entmode == 0 {
         c.owner = o.h()?;
@@ -388,17 +389,18 @@ pub(crate) struct ObjCommon {
     pub owner: u64,
     pub reactors: Vec<u64>,
     pub xdic: Option<u64>,
+    /// Whether it has data in the data storage (R2013 on).
+    pub stored_data: bool,
 }
 
 pub(crate) fn object_common(o: &mut Obj) -> Result<ObjCommon, DwgError> {
     let v = o.v;
     let reactors = o.data.bl()?;
     let xdic_missing = v >= Version::R2004 && o.data.bit()?;
-    if v >= Version::R2013 {
-        o.data.bit()?;
-    }
+    let stored_data = v >= Version::R2013 && o.data.bit()?;
     let mut c = ObjCommon {
         owner: o.h()?,
+        stored_data,
         ..ObjCommon::default()
     };
     for _ in 0..reactors.max(0) {
@@ -525,14 +527,14 @@ pub(crate) fn raw_group(o: &Obj, g: &mut G) {
     g.s(102, "}");
 }
 
-/// CMC: a colour index, and from R2004 on its RGB value (when the high
-/// byte says so, 0xC2), its flags and the names they announce.
+/// CMC: a colour index, and from R2004 on the colour's value with its
+/// method in the high byte, its flags and the names they announce.
 pub(crate) fn cmc(o: &mut Obj) -> Result<(i16, Option<u32>), DwgError> {
     let index = o.data.bs()?;
     if o.v < Version::R2004 {
         return Ok((index, None));
     }
-    let rgb = o.data.bl()? as u32;
+    let value = o.data.bl()? as u32;
     let flags = o.data.rc()?;
     if flags & 1 != 0 {
         o.text()?;
@@ -540,7 +542,24 @@ pub(crate) fn cmc(o: &mut Obj) -> Result<(i16, Option<u32>), DwgError> {
     if flags & 2 != 0 {
         o.text()?;
     }
-    Ok((index, Some(rgb).filter(|c| c >> 24 == 0xc2)))
+    Ok(color_of_value(index, value))
+}
+
+/// A colour of R2004 on from its index and its value: drawings leave the
+/// index 0 and give the colour in the value alone (mitcad#4877), its
+/// method in the high byte: 0xC0 by layer, 0xC1 by block, 0xC2 a true
+/// colour (its index, when the file gives none, the nearest one, as DXF
+/// has it beside the true colour), 0xC3 an index. A value of another
+/// method leaves the index as it is.
+pub(crate) fn color_of_value(index: i16, value: u32) -> (i16, Option<u32>) {
+    match value >> 24 {
+        0xC0 => (256, None),
+        0xC1 => (0, None),
+        0xC2 if index == 0 => (crate::objects::nearest_aci(value), Some(value)),
+        0xC2 => (index, Some(value)),
+        0xC3 => ((value & 0xff) as i16, None),
+        _ => (index, None),
+    }
 }
 
 /// A colour as DXF's groups: the index (`code`) and, for 62 and 63, the

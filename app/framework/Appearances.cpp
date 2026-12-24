@@ -168,7 +168,7 @@ void resolveTextureMaps(AppearanceTexture& texture, const QString& documentFolde
     AppearanceMap& map = texture.maps[i];
     map.file.clear();
     map.missing.clear();
-    if (map.present) {
+    if (map.present && map.drawn) {
       resolveImage(map.path, map.embedded, map.imageSha256, documentFolder,
                    bytesOf(QLatin1String(textureMapNames()[i])), map.file, map.missing);
     }
@@ -244,6 +244,13 @@ Appearance appearanceOf(const QJsonObject& value) {
         map.amount = object.value(QStringLiteral("amount")).toDouble(kDefaultDisplacementAmount);
       }
     }
+    // A source's set with a normal map has its relief there (mitcad#6169);
+    // an image of the user's own in its place, by its name, is drawn.
+    const QString asset =
+        texture.value(QStringLiteral("source")).toObject().value(QStringLiteral("asset")).toString();
+    AppearanceMap& height = a.texture.maps[kDisplacementMap];
+    height.drawn = asset.isEmpty() || !a.texture.maps[0].present ||
+                   !QFileInfo(height.path).fileName().startsWith(asset, Qt::CaseInsensitive);
     // The image's colour multiplied by the tint (mitcad#3712).
     const QColor tint = colorOf(texture.value(QStringLiteral("tint")));
     a.texture.tint = tint.isValid() ? tint : QColor(Qt::white);

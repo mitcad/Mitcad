@@ -4,7 +4,7 @@
 //! plane moved by a parameter. A side kept stays the kept side after the
 //! plane moves; a point kept picks the piece that holds it; a piece to keep
 //! that is gone warns, none left fails; the preview lists every piece with
-//! a point inside it and what keeps it.
+//! a point inside it and what keeps it, which no other evaluation makes.
 
 use serde_json::{Value, json};
 
@@ -239,4 +239,58 @@ fn a_side_needs_a_single_plane_tool() {
         text.contains("a side of the plane keeps pieces only"),
         "{text}"
     );
+}
+
+fn splits(doc: &Document<MockKernel>) -> usize {
+    doc.kernel().count("split_body")
+}
+
+/// The pieces the preview of `open` lists, `kept` of them marked as kept.
+fn listed(doc: &mut Document<MockKernel>, open: &Value, kept: usize) -> Value {
+    let preview = doc.preview(&open.to_string()).unwrap();
+    let mut preview: Value = serde_json::from_str(&preview).unwrap();
+    let choices = preview["piece_choices"].take();
+    let marked = |list: &[Value]| list.iter().filter(|c| c["kept"] == true).count();
+    let counts = choices.as_array().map(|list| (list.len(), marked(list)));
+    assert_eq!(counts, Some((2, kept)), "{open}: {choices}");
+    choices
+}
+
+#[test]
+fn a_split_evaluated_without_its_list_lists_its_pieces_in_the_preview() {
+    // A recompute (an import) evaluates the split without the list, which
+    // only the command's preview shows (mitcad#5920).
+    for (keep, kept) in [(json!([{"side": "back"}]), 1), (json!([]), 2)] {
+        let add = json!({"cmd": "add_feature", "def": split(keep.clone())});
+        // From the open command: OK takes the preview's result.
+        let mut opened = box_document();
+        let choices = listed(&mut opened, &add, kept);
+        let made = splits(&opened);
+        command(&mut opened, add.clone());
+        assert_eq!(splits(&opened), made, "{keep}");
+        // Without it: the list is no input, so the versions are the same.
+        let mut plain = box_document();
+        let added = command(&mut plain, add);
+        assert_eq!(plain.versions(), opened.versions(), "{keep}");
+        // Opening the command makes the same list, once.
+        let made = splits(&plain);
+        let edit = json!({"cmd": "edit_feature", "uid": added["uid"], "def": split(keep)});
+        assert_eq!(listed(&mut plain, &edit, kept), choices);
+        assert_eq!(listed(&mut plain, &edit, kept), choices);
+        assert_eq!(splits(&plain), made + 1);
+    }
+}
+
+#[test]
+fn a_split_that_keeps_no_piece_lists_its_pieces_in_the_preview() {
+    let mut doc = box_document();
+    let added = command(
+        &mut doc,
+        json!({"cmd": "add_feature", "def": split(json!([{"point": [5, 10, 5]}]))}),
+    );
+    let edit = json!({"cmd": "edit_feature", "uid": added["uid"],
+                      "def": split(json!([{"point": [100, 10, 5]}]))});
+    command(&mut doc, edit.clone());
+    assert_eq!(feature(&doc, &added["uid"])["status"], "error");
+    listed(&mut doc, &edit, 0);
 }

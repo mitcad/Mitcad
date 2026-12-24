@@ -23,13 +23,13 @@ export MITCAD_TEST_WORK=$UI_OUT/files
 mkdir -p "$MITCAD_TEST_WORK"
 "$cli" run "$here/ui-scripts/target-scope.json" --save "$MITCAD_TEST_WORK/target-scope.mitcad" || exit 1
 "$cli" run "$here/ui-scripts/target-names.json" --save "$MITCAD_TEST_WORK/target-names.mitcad" || exit 1
-MITCAD_TEST_INPUT=$here/ui-scripts/target-scope.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$here/ui-scripts/target-scope.mitcad-ui \
   ui_run_app target-scope --ui=qt --no-recovery --no-mcp --open "$MITCAD_TEST_WORK/target-scope.mitcad"
 ui_expect_log '^Panel Extrude picks objects shown: All eligible bodies$' 'the automatic scope listed'
 ui_expect_log '^Panel Extrude picks objects shown: 1\. Body1; 2\. Body2$' 'the picks listed by name'
 ui_expect_log '^TestDriver: done' "the target row's scope, picks and list"
 ui_expect_no_log 'TestDriver: FAIL' 'no failed target scope assertion'
-MITCAD_TEST_INPUT=$here/ui-scripts/target-names.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$here/ui-scripts/target-names.mitcad-ui \
   ui_run_app target-names --ui=qt --no-recovery --no-mcp --open "$MITCAD_TEST_WORK/target-names.mitcad"
 ui_expect_log '^Panel Extrude picks objects shown: 1\. master$' "the automatic Join's target by name"
 ui_expect_log '^Panel Extrude picks objects shown: 1\. lid$' 'another target in its place by name'

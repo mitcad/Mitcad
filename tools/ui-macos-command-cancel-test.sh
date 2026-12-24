@@ -43,8 +43,8 @@ output.write_text(text)
 PYCODE
 # Open during a busy preview exercises replacement and its save question.
 # Multi-document tests separately cover the default new-window policy.
-mkdir -p "$MITCAD_SETTINGS_DIR/nocodo.fi"
-printf '\n[documents]\nopenInCurrentWindow=true\n' >> "$MITCAD_SETTINGS_DIR/nocodo.fi/Mitcad.ini"
+mkdir -p "$MITCAD_SETTINGS_DIR/mitcad.org"
+printf '\n[documents]\nopenInCurrentWindow=true\n' >> "$MITCAD_SETTINGS_DIR/mitcad.org/Mitcad.ini"
 export MITCAD_TEST_WORK=$UI_OUT/files
 mkdir -p "$MITCAD_TEST_WORK"
 cat > "$MITCAD_TEST_WORK/root-design.mitcad" <<'JSON'

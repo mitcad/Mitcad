@@ -25,8 +25,8 @@ export MITCAD_TEXTURE_LONG=$MITCAD_TEXTURE_LONG/recognizable-texture-maps
 mkdir -p "$MITCAD_TEXTURE_SHORT" "$MITCAD_TEXTURE_LONG"
 for scheme in light dark; do
   export MITCAD_SETTINGS_DIR=$UI_ROOT/settings-$scheme
-  mkdir -p "$MITCAD_SETTINGS_DIR/nocodo.fi"
-  cat > "$MITCAD_SETTINGS_DIR/nocodo.fi/Mitcad.ini" <<INI
+  mkdir -p "$MITCAD_SETTINGS_DIR/mitcad.org"
+  cat > "$MITCAD_SETTINGS_DIR/mitcad.org/Mitcad.ini" <<INI
 [textures]
 folders=$MITCAD_TEXTURE_SHORT, $MITCAD_TEXTURE_LONG
 allowNetwork=false
@@ -40,7 +40,7 @@ INI
   ui_expect_no_log '^TestDriver: FAIL' "$frontend/$scheme assertions passed"
   cp -R "$MITCAD_SETTINGS_DIR" "$UI_OUT/settings-$scheme"
   [ "$UI_FAILURES" = 0 ] || { ui_log_tail; exit 1; }
-  python3 - "$MITCAD_SETTINGS_DIR/nocodo.fi/Mitcad.ini" <<'PY'
+  python3 - "$MITCAD_SETTINGS_DIR/mitcad.org/Mitcad.ini" <<'PY'
 import configparser
 import os
 import sys

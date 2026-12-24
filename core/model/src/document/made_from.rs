@@ -78,7 +78,7 @@ impl<K: Kernel> Document<K> {
 
     /// The body and the bodies it was made from, nearest first (each at
     /// most once).
-    fn made_chain(&self, uid: BodyUid) -> Vec<BodyUid> {
+    pub(super) fn made_chain(&self, uid: BodyUid) -> Vec<BodyUid> {
         chain_of(uid, |at| self.made_from(at))
     }
 
@@ -146,6 +146,11 @@ impl<K: Kernel> Document<K> {
                 .face_appearances
                 .entry(kept.face)
                 .or_insert(kept.appearance);
+        }
+        // The relief of its print (mitcad#6169), its faces by the names
+        // they have on this body, with what their features are.
+        if let Some(print) = self.placed_print_appearance(uid) {
+            attributes.print_appearance = Some(print.own());
         }
         attributes
     }

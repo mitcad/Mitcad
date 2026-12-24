@@ -44,10 +44,11 @@ struct CardPickReads {
 
 // A pick's block on the card: a face is measured whatever Area says (its
 // Radius, Diameter and ring lines always show; which a face has is known
-// only from the answer), an edge for its Length (not a free edge, which
-// the measure query does not name), a body for Area or Volume; a body or a
+// only from the answer), an edge for its Length, a single free edge too
+// (mitcad#6374; not a whole opening, `wholeOpening`, which the measure
+// query does not take), a body for Area or Volume; a body or a
 // component asks the properties for Mass or Material. Anything else: none.
-CardPickReads cardPickReads(SelectKind kind, bool openingEdge, const SelectionCardFields& fields);
+CardPickReads cardPickReads(SelectKind kind, bool wholeOpening, const SelectionCardFields& fields);
 
 // A pick's part of the totals of `picks` picks of its scope (two or more
 // add up; SelectionTotals): an edge's length, a face's area when Area is
@@ -55,7 +56,7 @@ CardPickReads cardPickReads(SelectKind kind, bool openingEdge, const SelectionCa
 // properties for a Mass or where a component is picked too (`components`:
 // the same placement counts once); a component's properties for any body
 // total. Sketch items read their sketch (not a query of this kind).
-CardPickReads cardTotalReads(SelectKind kind, bool openingEdge, int picks, const SelectionCardFields& fields,
+CardPickReads cardTotalReads(SelectKind kind, bool wholeOpening, int picks, const SelectionCardFields& fields,
                              bool components);
 
 class SelectionCardReads {

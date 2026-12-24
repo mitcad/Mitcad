@@ -31,7 +31,7 @@ done
 # runs share the settings (MITCAD_SETTINGS_DIR of ui_init), so a later run
 # is a restart.
 run_script() {
-  MITCAD_TEST_INPUT=$here/ui-scripts/$1.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+  MITCAD_TEST_INPUT=$here/ui-scripts/$1.mitcad-ui \
     ui_run_app "$1-$2" --ui=qt --no-recovery --no-mcp --open "$MITCAD_TEST_WORK/grouping-$2.mitcad"
   ui_expect_log '^TestDriver: done' "the steps of $1 on the $2 design"
   ui_expect_no_log 'TestDriver: FAIL' "no failed assertion ($1, $2 design)"

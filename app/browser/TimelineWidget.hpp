@@ -261,6 +261,12 @@ public:
   // for it) or its History list row is, in global coordinates, when it is
   // in sight; an empty rectangle otherwise.
   QRect featureAnchor(const QString& uid) const;
+  // For the UI tests (mitcad#6004): in the strip, the tooltip of the named
+  // feature's cell, or of the marker (`marker`), asked for as the pointer's
+  // rest asks for it (the request at the cell's or the marker's middle,
+  // scrolled into sight first); returns that cell or the marker in global
+  // coordinates, or an empty rectangle when the strip does not show it.
+  QRect requestStripTooltip(const QString& name);
 
 signals:
   // The pointer rests on a 2D sketch's cell or History list row (as a
@@ -276,7 +282,9 @@ signals:
   // placed by them follows (mitcad#5214).
   void cellsMoved();
   void filterChanged();
-  // Preview only: leaves the selection and history marker untouched.
+  // Preview only: leaves the selection and history marker untouched. The
+  // built features whose faces show, and a failed one whose error's places
+  // are painted (mitcad#6399).
   void featuresHovered(const QStringList& uids);
   // A click selected a feature, a Shift+click a run of them (in timeline
   // order).
@@ -441,6 +449,12 @@ private:
   std::function<QString(const QString&)> m_featureDetails;
   std::function<void(const QString&)> m_presentationRenamer; // setPresentationRenamer
   QStringList m_hoveredFeatures;
+  // Whether m_hoveredFeatures is another control's preview
+  // (previewFeatures: the Dependencies window's chosen row, a mount card's
+  // row), not the pointer's hover (mitcad#5799): the pointer leaving the
+  // Timeline, or its window losing the input to a modal window, does not
+  // end it; the pointer on a cell or a row takes over.
+  bool m_previewing = false;
   // The cells' tooltips the visible-text guard read since the last rebuild
   // (mitcad#1741).
   QStringList m_guardTexts;

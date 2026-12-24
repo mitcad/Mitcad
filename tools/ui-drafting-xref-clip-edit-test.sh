@@ -31,7 +31,7 @@ trap 'ui_cleanup; chmod -R u+w -- "${work:?}"; rm -rf -- "${work:?}"' EXIT
 "$cli" convert "$work/site.mitcad" "$work/site.dxf" || exit 1
 cp "$work/site.dxf" "$work/locked.dxf" || exit 1
 chmod a-w "$work/locked.dxf" || exit 1
-export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=100
+export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/drafting-xref-clip-edit.mitcad-ui
 ui_start_display
 ui_start_app --ui=qt --no-mcp --open "$work/drafting.mitcad"

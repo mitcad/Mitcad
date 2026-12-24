@@ -30,7 +30,7 @@ cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
 work=$(mktemp -d "$root/build/ui-sketch-viewport-size.XXXXXX")
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
-export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=100
+export MITCAD_TEST_WORK=$work
 "$cli" run "$here/ui-scripts/sketch-viewport-size.json" --save "$work/size.mitcad" || exit 1
 "$cli" run "$here/ui-scripts/sketch-viewport-size-inch.json" --save "$work/size-inch.mitcad" || exit 1
 ui_start_display

@@ -4,12 +4,14 @@
 #include <QByteArray>
 #include <QCoreApplication>
 #include <QDateTime>
+#include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QMetaType>
+#include <QRegularExpression>
 #include <QSaveFile>
 #include <QSettings>
 #include <QTemporaryDir>
@@ -67,6 +69,10 @@ const SettingsRule kRules[] = {
     {"mouseGestures/", "navigation", PathKind::None},      // the mouse gestures (mitcad#3225)
     {"view/middleClickAccepts", "navigation", PathKind::None}, // Middle click accepts (mitcad#4136)
     {"view/orbitEdgeRoll", "navigation", PathKind::None},      // Roll near the edge (mitcad#5006)
+    {"view/orbitStyle", "navigation", PathKind::None},         // the orbit style (mitcad#5956)
+
+    // My Library's files (mitcad#6225), values of the file only.
+    {kMyLibraryPrefix, "my_library", PathKind::None},
 
     // Folders and programs on this machine (off by default).
     {"textures/folders", "folders", PathKind::Folders},
@@ -89,8 +95,10 @@ const SettingsRule kRules[] = {
     {"documents/openDesignsIn", "preferences", PathKind::None},
     {"documents/quitOnLastClose", "preferences", PathKind::None},
     {"documents/lockDesigns", "preferences", PathKind::None},     // mitcad#5170
+    {"documents/idleMinutes", "preferences", PathKind::None},     // mitcad#6378
     {"documents/newDesignSave", "preferences", PathKind::None},
     {"documents/newDesignPreset", "preferences", PathKind::None}, // mitcad#3547
+    {"documents/groundFirstComponent", "preferences", PathKind::None}, // mitcad#6033
     {"designPolicy/ownPresets", "preferences", PathKind::None},   // own design presets, mitcad#4973
     {"documents/startAction", "preferences", PathKind::None},     // mitcad#3546
     {"documents/designSwitchOrder", "preferences", PathKind::None}, // Ctrl+Tab switches, mitcad#4515
@@ -101,9 +109,11 @@ const SettingsRule kRules[] = {
     {"browser/sketchButtons", "preferences", PathKind::None},     // mitcad#3199
     {"browser/sketchButtonClick", "preferences", PathKind::None},
     {"extrude/startOperation", "preferences", PathKind::None},
+    {"simulate/gpu", "preferences", PathKind::None}, // mitcad#3282
     {"panels/defaultDistance", "preferences", PathKind::None}, // mitcad#3245
     {"menus/sort", "preferences", PathKind::None},             // mitcad#3260
     {"panels/ctrlHidesPreview", "preferences", PathKind::None}, // mitcad#4357
+    {"components/warnAfterDrag", "preferences", PathKind::None}, // mitcad#6028
     // Display.
     {"view/perspective", "preferences", PathKind::None},
     {"view/orthographicFaces", "preferences", PathKind::None}, // mitcad#2473
@@ -159,6 +169,7 @@ const SettingsRule kRules[] = {
     {"view/sketchPrecisionCross", "preferences", PathKind::None},       // mitcad#4442
     {"view/pointerWarnings/", "preferences", PathKind::None},           // mitcad#4510
     {"view/messageBandHints", "preferences", PathKind::None},           // mitcad#4535
+    {"view/messageBandTime", "preferences", PathKind::None},            // mitcad#6253
     {"view/selectionCard/", "preferences", PathKind::None},             // mitcad#4624
     {"view/lights/", "preferences", PathKind::None},                    // mitcad#4698
     {"view/screenCalibrations", "preferences", PathKind::None},         // mitcad#5164
@@ -186,6 +197,7 @@ const SettingsRule kRules[] = {
     {"print/deviation", "preferences", PathKind::None},
     {"print/angle", "preferences", PathKind::None},
     {"print/reuseWindow", "preferences", PathKind::None},
+    {"print/mergeOnePart", "preferences", PathKind::None},
     {"diagnostics/debugLog", "preferences", PathKind::None},
     {"textures/allowNetwork", "preferences", PathKind::None},
     {"textures/resolution", "preferences", PathKind::None},
@@ -236,11 +248,17 @@ const SettingsRule kRules[] = {
     {"sketch/valueFieldCharacters", "preferences", PathKind::None},   // mitcad#5161
     {"sketch/snapToAlignmentGuides", "preferences", PathKind::None},  // mitcad#5755
     {"sketch/hideFinishedConstruction", "preferences", PathKind::None}, // mitcad#5841
+    // From the Sketch Palette to Preferences › Sketch (mitcad#5804).
+    {"sketch/dimensionText", "preferences", PathKind::None},
+    {"toolVariants/remember", "preferences", PathKind::None},
+    {"toolVariants/sync", "preferences", PathKind::None},
+    {"sketch/projectBodyReferencesAsConstruction", "preferences", PathKind::None}, // mitcad#5897
     {"suppliers/region", "preferences", PathKind::None},
     {"suppliers/shops", "preferences", PathKind::None},
     {"assembly/jointComponent", "preferences", PathKind::None},
     {"browser/componentActivationAction", "preferences", PathKind::None}, // mitcad#3417
     {"browser/linkedRowEditInPlace", "preferences", PathKind::None},     // mitcad#3617
+    {"assembly/warnNoGroundedComponent", "preferences", PathKind::None}, // mitcad#6027
     {"drafting/background/", "preferences", PathKind::None},            // mitcad#5227
     // Body edge color and width (mitcad#3839) and Ignore body appearances
     // in wireframe styles (mitcad#5819).
@@ -389,7 +407,59 @@ bool isFolderSource(const QString& url) {
   return !url.trimmed().isEmpty();
 }
 
+const QString kMyLibraryGroup = QStringLiteral("my_library");
+// The folders of My Library that are carried.
+const char* const kMyLibraryFolders[] = {"symbols", "threads"};
+
+// A place in My Library's folder that an import may write: one of its two
+// folders and a plain file name, no path and no hidden file.
+bool isMyLibraryFile(const QString& place) {
+  static const QRegularExpression plain(
+      QStringLiteral(R"(^(symbols|threads)/[^./\\:*?"<>|\x00-\x1f][^/\\:*?"<>|\x00-\x1f]{0,120}\.json$)"));
+  return plain.match(place).hasMatch();
+}
+
 } // namespace
+
+QMap<QString, QVariant> myLibraryValues(const QString& folder) {
+  QMap<QString, QVariant> values;
+  if (folder.isEmpty()) {
+    return values;
+  }
+  for (const char* name : kMyLibraryFolders) {
+    const QString part = QLatin1String(name);
+    const QDir files(QDir(folder).filePath(part));
+    for (const QString& file : files.entryList({QStringLiteral("*.json")}, QDir::Files, QDir::Name)) {
+      const QString place = part + QLatin1Char('/') + file;
+      QFile in(files.filePath(file));
+      if (isMyLibraryFile(place) && in.open(QIODevice::ReadOnly)) {
+        values.insert(QLatin1String(kMyLibraryPrefix) + place, QString::fromUtf8(in.readAll()));
+      }
+    }
+  }
+  return values;
+}
+
+bool writeMyLibraryFiles(const QString& folder, const QMap<QString, QString>& files, QString* error, int* count) {
+  int written = 0;
+  for (auto it = files.cbegin(); it != files.cend(); ++it) {
+    const QString path = QDir(folder).filePath(it.key());
+    const QByteArray text = it.value().toUtf8();
+    QSaveFile out(path);
+    if (folder.isEmpty() || !isMyLibraryFile(it.key()) || !QDir().mkpath(QFileInfo(path).path()) ||
+        !out.open(QIODevice::WriteOnly) || out.write(text) != text.size() || !out.commit()) {
+      if (error != nullptr) {
+        *error = QCoreApplication::translate("Settings", "My Library's folder could not be written.");
+      }
+      return false;
+    }
+    ++written;
+  }
+  if (count != nullptr) {
+    *count = written;
+  }
+  return true;
+}
 
 const QList<SettingsGroup>& settingsGroups() {
   static const QList<SettingsGroup> groups = {
@@ -399,6 +469,7 @@ const QList<SettingsGroup>& settingsGroups() {
       {"pins", QT_TRANSLATE_NOOP("Settings", "Navigation bar, toolbar and quick-access pins"), true},
       {"layout", QT_TRANSLATE_NOOP("Settings", "Toolbar and panels layout"), true},
       {"libraries", QT_TRANSLATE_NOOP("Settings", "Library sources"), true},
+      {"my_library", QT_TRANSLATE_NOOP("Settings", "My Library: symbols and thread sizes"), true},
       {"recent", QT_TRANSLATE_NOOP("Settings", "Recent files"), false},
       {"folders", QT_TRANSLATE_NOOP("Settings", "Folders and programs on this computer"), false},
   };
@@ -483,7 +554,7 @@ QString settingsFileProblemText(const SettingsFileContents& contents) {
 }
 
 bool writeSettingsFile(const QSettings& from, const QStringList& groups, const QString& path, QString* error,
-                       int* count) {
+                       int* count, const QMap<QString, QVariant>& library) {
   // Written by Qt as INI text in a folder of its own, then with LF line
   // ends (Qt writes CRLF on Windows) in place of the file.
   QTemporaryDir folder;
@@ -497,8 +568,9 @@ bool writeSettingsFile(const QSettings& from, const QStringList& groups, const Q
   int written = 0;
   QStringList kept;
   for (const SettingsGroup& group : settingsGroups()) {
-    if (groups.contains(QLatin1String(group.id))) {
-      kept << QLatin1String(group.id);
+    const QString id = QLatin1String(group.id);
+    if (groups.contains(id) && (id != kMyLibraryGroup || !library.isEmpty())) {
+      kept << id;
     }
   }
   {
@@ -510,8 +582,15 @@ bool writeSettingsFile(const QSettings& from, const QStringList& groups, const Q
                   QDateTime::currentDateTimeUtc().toString(Qt::ISODate));
     file.setValue(kHeader + QStringLiteral("groups"), kept);
     for (const QString& key : from.allKeys()) {
-      if (kept.contains(settingsGroupOf(key))) {
+      const QString group = settingsGroupOf(key);
+      if (group != kMyLibraryGroup && kept.contains(group)) {
         file.setValue(key, from.value(key));
+        ++written;
+      }
+    }
+    if (kept.contains(kMyLibraryGroup)) {
+      for (auto it = library.cbegin(); it != library.cend(); ++it) {
+        file.setValue(it.key(), it.value());
         ++written;
       }
     }
@@ -606,6 +685,13 @@ SettingsImportPlan planSettingsImport(const SettingsFileContents& contents, cons
     const QString& key = it.key();
     const QString group = settingsGroupOf(key);
     if (!plan.groups.contains(group)) {
+      continue;
+    }
+    if (group == kMyLibraryGroup) {
+      const QString place = key.mid(QLatin1String(kMyLibraryPrefix).size());
+      if (isMyLibraryFile(place)) {
+        plan.myLibrary.insert(place, it.value().toString());
+      }
       continue;
     }
     switch (kindOf(key)) {

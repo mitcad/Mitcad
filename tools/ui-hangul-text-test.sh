@@ -7,6 +7,7 @@
 # check-all sources: core/model-drawing/src/pdf.rs core/model-drawing/src/sheet.rs core/model-drawing/src/svg.rs
 # check-all sources: core/sketch geometry/src/text.cpp tools/cli
 # check-all sources: tools/ui-scripts/hangul-text.mitcad-ui tools/ui-scripts/hangul-text.json
+# check-all sources: tools/ui-scripts/hangul-reopen.mitcad-ui
 # check-all sources: app/printing
 # Hangul typed, shown, kept, printed and exported through the Korean
 # interface (mitcad#4011, mitcad#4078), on a private Xvfb display: mitcad-cli makes
@@ -20,22 +21,28 @@
 # author, the 3D note and the sketch text shown as kept and typed anew in
 # mixed Latin and Hangul; revision A's description edited in its dialog,
 # opened from its row in the Drawing panel; the sheet printed through
-# File › Print to a PDF in the Hangul folder; saved), twice:
+# File › Print to a PDF in the Hangul folder; saved), then a second start
+# (mitcad#5990: it only reopens what the first typed, without typing, saving
+# or exporting again):
 #   1. Docked, a 1024 x 700 window, Text size 100 %, the system's font;
 #   2. Floating, a 1440 x 900 window, Text size 150 %, the application font
 #      DejaVu Sans, which has no Hangul (Qt's font fallback draws it), on
-#      the design the first run saved: what it typed is shown when reopened.
+#      the design the first run saved, with tools/ui-scripts/hangul-reopen.mitcad-ui:
+#      what the first run typed is shown when reopened (the drawing, the 3D
+#      note and the sketch text), each dialog and panel laid out whole at
+#      this size, the sheet printed with this font. The keyboard dialogs'
+#      texts do not depend on the design or the font and are laid out once.
 # After each run the printed page's text is read with pdftotext: the note,
 # the title block and the revision as typed, so each Hangul character was
 # drawn with a glyph of a font that has it (a '?' or an empty box reads
 # back as another character); the second run prints with the interface
-# font DejaVu Sans, which has no Hangul. The saved file is read back by
-# mitcad-cli (the texts as typed, the sketch text laid out in one line,
-# which it is only when every character has a glyph), and the drawing is
-# exported: the PDF writes the Hangul runs in its Korean font (no character
-# lost to '?'; the edited revision's word too), the SVG (what File › Print
-# draws) keeps the texts as they are, the DXF as \U+ escapes. No dialog's
-# text cut and no command panel's input clipped at either size.
+# font DejaVu Sans, which has no Hangul. The saved file of the first run is
+# read back by mitcad-cli (the texts as typed, the sketch text laid out in
+# one line, which it is only when every character has a glyph), and the
+# drawing is exported: the PDF writes the Hangul runs in its Korean font (no
+# character lost to '?'; the edited revision's word too), the SVG (what
+# File › Print draws) keeps the texts as they are, the DXF as \U+ escapes.
+# No dialog's text cut and no command panel's input clipped at either size.
 #
 # Needs a font with Hangul (fonts-noto-cjk on Debian and Ubuntu) for the
 # sketch text's fallback glyphs and the interface's; skipped (exit 0, a
@@ -61,8 +68,9 @@ command -v pdftotext > /dev/null ||
 mkdir -p "$root/build"
 work=$(mktemp -d "$root/build/ui-hangul-text.XXXXXX")
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
-export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=100
-export MITCAD_TEST_INPUT=$here/ui-scripts/hangul-text.mitcad-ui
+# The driver's pacing (mitcad#5990): a 10 ms tick and a 60 ms settle after an
+# input, in place of the 100 ms tick and 250 ms settle this test had.
+export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=10 MITCAD_TEST_SETTLE_MS=60
 conf=$XDG_CONFIG_HOME/Mitcad/Mitcad.conf
 folder="$work/한글 폴더"
 file="$folder/브래킷 도면.mitcad"
@@ -79,9 +87,8 @@ echo "ok   the design saved in a folder and a file named in Hangul"
 # a table's row reads as one line.
 squeezed() { tr -d '[:space:]' <<< "$1"; }
 
-# check name: the printed page carries the texts the run typed, the saved
-# design read back has them, and its drawing exports them readable.
-check() {
+# check_printed name: the printed page carries the texts the run typed.
+check_printed() {
   local name=$1 out text
   [ "$(head -c 5 "$HT_PRINTED")" = "%PDF-" ] || ui_fail "$name: File › Print wrote no PDF"
   [ "$(grep -aoE '/Type */Page([^s]|$)' "$HT_PRINTED" | wc -l | tr -d ' ')" = 1 ] ||
@@ -96,6 +103,12 @@ check() {
       ui_fail "$name: the printed page lacks \"$text\" (its text: $(head -c 600 "$work/printed-$name.txt" | tr '\n' ' '))"
   done
   echo "ok   $name: the printed page carries the notes, the title block and the edited revision in Hangul"
+}
+
+# check_saved name: the saved design read back has the texts, and its
+# drawing exports them readable (the first run only: the second saves nothing).
+check_saved() {
+  local name=$1 out text run
 
   jq -n --arg title "$HT_TITLE" --arg author "$HT_AUTHOR" --arg note "$HT_NOTE1"$'\n'"$HT_NOTE2" \
     --arg note3d "$HT_3D" --arg sketch "$HT_SKETCH" --arg revision "$HT_REVISION" '[
@@ -145,10 +158,12 @@ check() {
   echo "ok   $name: the DXF keeps the note's Hangul"
 }
 
-# run name layout width height text font: one start of MitCad in Korean on
-# the design with those settings; the app ends with the script's steps.
+# run name layout width height text font script: one start of MitCad in Korean
+# on the design with those settings, running tools/ui-scripts/<script>.mitcad-ui;
+# the app ends with the script's steps.
 run() {
   local name=$1 layout=$2
+  export MITCAD_TEST_INPUT=$here/ui-scripts/$7.mitcad-ui
   export HT_RUN=$name HT_WIDTH=$3 HT_HEIGHT=$4
   # File › Print prints to this PDF, named in Hangul, in place of the
   # system's print dialog (app/printing/PaperPrint.cpp).
@@ -161,9 +176,9 @@ run() {
   } > "$conf"
   echo "--- $name: $layout, ${3} x ${4}, Text size $5%, font $6"
   ui_start_app --ui=qt --no-mcp --no-native-dialogs "--chrome=$layout" --language=ko --open "$file"
-  for _ in $(seq 1 1800); do
+  for _ in $(seq 1 7200); do
     kill -0 "$UI_RUNNER" 2> /dev/null || break
-    sleep 0.2
+    sleep 0.05
   done
   kill -0 "$UI_RUNNER" 2> /dev/null && ui_fail "$name: the Hangul text driver timed out"
   wait "$UI_RUNNER" || ui_fail "$name: the Hangul text driver failed: $(grep -E 'TestDriver' "$UI_LOG" | tail -8)"
@@ -174,7 +189,7 @@ run() {
     ui_fail "$name: an input of a command panel is clipped"
   fi
   echo "ok   $name: no input of a command panel clipped"
-  check "$name"
+  check_printed "$name"
 }
 
 ui_start_display
@@ -185,14 +200,11 @@ export HT_3D_SHOWN='체결 토크 Torque 10' HT_3D='체결 토크 Torque 25 N·m
 export HT_SKETCH_SHOWN='M10 볼트 Bolt' HT_SKETCH='M12 볼트 Bolt'
 # 수정 in UTF-16, as the exported PDF writes it.
 export HT_REVISION_SHOWN='최초 발행 Initial release' HT_REVISION='최초 발행 수정 Revised' HT_REVISION_RUN='<C218C815> Tj'
-run docked docked 1024 700 100 system
+run docked docked 1024 700 100 system hangul-text
+check_saved docked
 
-export HT_TITLE_SHOWN=$HT_TITLE HT_TITLE='브래킷 조립품 Bracket assembly' HT_AUTHOR='이서연 Lee'
-export HT_NOTE1='M16 볼트 체결 (KS B 1002)' HT_NOTE2='Bolt 6개 와셔 포함'
-export HT_3D_SHOWN=$HT_3D HT_3D='와셔 포함 Washer 30 N·m'
-export HT_SKETCH_SHOWN=$HT_SKETCH HT_SKETCH='M16 볼트 Bolt'
-# 재발행 in UTF-16.
-export HT_REVISION_SHOWN=$HT_REVISION HT_REVISION='최초 발행 재발행 Reissued' HT_REVISION_RUN='<C7ACBC1CD589> Tj'
-run floating floating 1440 900 150 'DejaVu Sans'
+# The second run types nothing: it shows what the first typed.
+export HT_TITLE_SHOWN=$HT_TITLE HT_3D_SHOWN=$HT_3D HT_SKETCH_SHOWN=$HT_SKETCH HT_REVISION_SHOWN=$HT_REVISION
+run floating floating 1440 900 150 'DejaVu Sans' hangul-reopen
 
 ui_finish 'UI Hangul text test'

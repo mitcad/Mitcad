@@ -1,0 +1,260 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: CC0-1.0 -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Drafting: a plate on the Model tab, put on a sheet</title>
+<link rel="stylesheet" href="lesson.css">
+</head>
+<body>
+<h1>Drafting</h1>
+<p>Draw a plate at full size on a drawing's <b>Model</b> tab, with layers, snaps, edits and dimensions, then
+put it on a sheet at a known scale and export the sheet as a PDF. Each part says what to do; MitCad
+outlines what to use where it can. Escape or Leave Tutorial stops at any time, and Continue on the
+lesson's card goes on where you left.</p>
+<div id="lesson"></div>
+<script>
+// The lesson's parts (lesson.js runs them). Commands and controls are named
+// as MitCad shows them; typed commands are the command line's names and
+// aliases (MitCad's user guide, "2D drafting").
+window.LESSON = {
+  id: "drafting-2d",
+  parts: [
+    {id: "intro", title: "Model space and paper space", place: "centre",
+     html: "<p>Every MitCad drawing has a <b>model space</b> of its own for 2D drafting. You draw there at " +
+       "<b>full size</b> (a 120 mm plate is 120 units long), with no 3D model behind it. Each <b>sheet</b> of " +
+       "the drawing is paper: its <b>paper space</b> holds what belongs to the paper (the frame, the title " +
+       "block, notes) and <b>model space views</b> that show the model space at a scale.</p>" +
+       "<p>You will draw this plate on the <b>Model</b> tab, then place it on a sheet at 1:1 with Plot to " +
+       "Sheet, add a second sheet at 1:2 with Model Space View, and export both sheets as a PDF.</p>",
+     figure: {src: "images/plate.svg", alt: "The plate: 120 by 80 mm, corners rounded R10, four holes of " +
+       "10 mm and a hole of 30 mm in the middle, with center lines and dimensions.",
+       caption: "The plate on the Model tab: the outline on the layer Outline, the center lines on Center, " +
+         "the dimensions on Dimensions."},
+     items: [{read: "<p>The lesson starts in an empty design of its own: your designs stay as they are.</p>",
+              button: "Begin"}]},
+
+    {id: "blank", title: "A blank drawing",
+     html: "<p>A drawing lives in its design. A design without a 3D model can still hold a drawing that " +
+       "is drafting only.</p>",
+     items: [
+       {guide: {id: "selector", text: "Click the workspace selector.", target: {workspace_selector: true},
+                done: {opened: "workspace_selector"}}},
+       {guide: {id: "workspace", text: "Choose Drawing. This design has no drawing yet, so MitCad asks for " +
+                "a new one.", target: {workspace: "Drawing"}, done: {chosen: "Drawing"}},
+        html: "<p>In the <b>Create Drawing</b> dialog choose the Template <b>ISO</b>: it brings the size " +
+          "<b>A3</b>, <b>Landscape</b>, the Projection <b>First Angle</b> and the Standard <b>ISO</b>. Then " +
+          "click OK.</p>"},
+       {todo: "<p>The drawing opens and starts <b>Base View</b>, which waits for a place on the sheet. This " +
+          "design has no bodies to show, so press <kbd>Esc</kbd> to end Base View.</p>",
+        check: async api => {
+          const state = await api.state();
+          return state.tool === "drawing.base_view" ? "Base View is still on: press Esc to end it." : null;
+        }}
+     ]},
+
+    {id: "model-tab", title: "The Model tab and the command line",
+     html: "<p>Above the sheet, one row shows the drawing's name and its tabs: <b>Model</b> first, then " +
+       "<b>Sheet1</b>. The Model tab shows the model space; a sheet's tab shows that sheet.</p>",
+     items: [
+       {guide: {id: "model", text: "Click the Model tab, the first tab above the sheet.", target: {view: true},
+                done: {activated: "Drafting"}},
+        html: "<p class=\"note\">The toolbar then shows the <b>Drafting</b> tab in the Drawing tab's place.</p>"},
+       {read: "<p>The <b>Drafting</b> tab's groups are Close Drawing, <b>Draw</b> (Line, Polyline, Rectangle, " +
+          "Circle, Arc), <b>Modify</b> (Move, Copy, Trim, Offset and more in its menu), <b>Annotate</b> " +
+          "(Dimension, Leader), <b>Layers</b> (Current Layer and Layer), <b>Blocks</b> and <b>Output</b> " +
+          "(Plot to Sheet).</p>" +
+          "<p>Every drafting command runs on the <b>command line</b> under the drawing. A button types its " +
+          "command for you; you can also type its name or alias (<code>L</code> Line, <code>C</code> Circle, " +
+          "<code>REC</code> Rectangle, <code>CO</code> Copy, <code>MI</code> Mirror) with the pointer over " +
+          "the drawing. The line then asks one question at a time and shows its default in " +
+          "<code>&lt;…&gt;</code>. <kbd>Enter</kbd> or <kbd>Space</kbd> takes what you typed, <kbd>Esc</kbd> " +
+          "ends the command, <code>U</code> undoes the last command.</p>" +
+          "<p>Points are typed as <code>x,y</code>, or <code>@dx,dy</code> from the last point. The wheel " +
+          "zooms, a middle-button drag pans and <kbd>Home</kbd> shows everything.</p>"}
+     ]},
+
+    {id: "units", title: "Units",
+     html: "<p>A drafting drawing has a unit of its own. This plate is in millimeters, with one decimal.</p>",
+     items: [
+       {todo: "<ol><li>Type <code>UN</code> and press <kbd>Enter</kbd>.</li>" +
+          "<li>The command line asks, one after another, for the length format, its precision, the angle " +
+          "format, its precision, the direction of angle 0, the direction angles are measured in and the " +
+          "insertion unit. Each shows the drawing's own value in <code>&lt;…&gt;</code>.</li>" +
+          "<li>Take <b>Decimal</b> lengths. Their precision is a number of decimal places: type " +
+          "<code>1</code>.</li>" +
+          "<li>Take <b>Decimal Degrees</b> for the angles, and <b>Millimeters</b> as the insertion unit: " +
+          "<kbd>Enter</kbd> keeps a default, or type an option's first letters or click it.</li></ol>" +
+          "<p>The coordinates at the lower left of the Model tab now show one decimal.</p>"}
+     ]},
+
+    {id: "layers", title: "Layers",
+     html: "<p>Each drafting entity is on a layer, and takes its color and line type from it " +
+       "(<b>ByLayer</b>). The plate uses three: <b>Outline</b> for its edges, <b>Center</b> for center lines " +
+       "with the line type CENTER, and <b>Dimensions</b>.</p>",
+     items: [
+       {todo: "<ol><li>Click <b>Layer</b> in the Layers group (or type <code>LA</code> and press " +
+          "<kbd>Enter</kbd>). Its options come one after another until you press <kbd>Enter</kbd> on an " +
+          "empty line.</li>" +
+          "<li><b>New</b>: type <code>Outline,Center,Dimensions</code> and press <kbd>Enter</kbd>.</li>" +
+          "<li><b>Line Type</b>: click it, or type <code>ltype</code> (a space would take what you typed so " +
+          "far). Give <code>CENTER</code>, then the layer <code>Center</code>.</li>" +
+          "<li><b>Color</b>: give <code>1</code> (red), then the layer <code>Center</code>; again " +
+          "<b>Color</b> <code>5</code> (blue) for <code>Dimensions</code>.</li>" +
+          "<li><b>Set</b>: <code>Outline</code>, to draw on it from now on. <kbd>Enter</kbd> ends Layer.</li>" +
+          "</ol><p>Open <b>Current Layer</b> in the Layers group: it lists 0, Outline, Center and " +
+          "Dimensions, with Outline checked. With nothing selected, the drawing's panel lists the same " +
+          "layers with their On, Freeze, Lock, Color and Line Type; you can make them there too " +
+          "(<b>New Layer</b>).</p>"}
+     ]},
+
+    {id: "draw", title: "Draw the plate at full size",
+     html: "<p>Type each line and press <kbd>Enter</kbd> after each value. Snaps show where a click lands: " +
+       "a marker and a hint at an end, a middle or a center. A snap typed for one click (<code>MID</code>, " +
+       "<code>CEN</code>) works the same way: click once its marker shows, a middle's near the middle of the " +
+       "side. <kbd>F3</kbd> turns the running snaps off and on, " +
+       "<kbd>F8</kbd> Ortho.</p>",
+     figure: {src: "images/plate.svg", alt: "The plate to draw.", caption: "What you draw in this part and " +
+       "the next."},
+     items: [
+       {todo: "<h3>The outline, on Outline</h3><ol>" +
+          "<li><code>REC</code> (Rectangle), then <code>F</code> (Fillet) and <code>10</code>: its corners " +
+          "are rounded R10.</li>" +
+          "<li>First corner <code>0,0</code>, other corner <code>@120,80</code>.</li></ol>" +
+          "<h3>The holes</h3><ol>" +
+          "<li><code>C</code> (Circle), center <code>15,15</code>, radius <code>5</code>.</li>" +
+          "<li><code>C</code>, center <code>60,40</code>, then <code>D</code> (Diameter) and <code>30</code>.</li>" +
+          "</ol>"},
+       {todo: "<h3>Edits: Copy and Mirror with snaps</h3><ol>" +
+          "<li><code>CO</code> (Copy): click the small circle, <kbd>Enter</kbd>. Base point: type " +
+          "<code>CEN</code> and click the circle (the snap takes its center). Second point " +
+          "<code>@0,50</code>, then <kbd>Enter</kbd> to end Copy. Two holes on the left.</li>" +
+          "<li><code>MI</code> (Mirror): click both small circles, <kbd>Enter</kbd>. First point of the " +
+          "mirror line: <code>MID</code> and click the top side near its middle; second point: " +
+          "<code>MID</code> and click the bottom side near its middle. Erase the source " +
+          "entities? <code>N</code>. Four holes.</li></ol>" +
+          "<p>A mistake: <code>U</code> takes back the last command. A selected entity shows grips; drag one " +
+          "to change it.</p>"},
+       {todo: "<h3>Center lines, on Center</h3><ol>" +
+          "<li>Choose <b>Center</b> in <b>Current Layer</b> (Layers group).</li>" +
+          "<li><code>L</code> (Line): <code>MID</code> and click the left side near its middle, <code>MID</code> " +
+          "and the right side the same way, <kbd>Enter</kbd>.</li>" +
+          "<li><code>L</code>: <code>MID</code> on the top side, <code>MID</code> on the bottom side, " +
+          "<kbd>Enter</kbd>.</li></ol>" +
+          "<p>The lines are red and dashed: their layer's color and line type.</p>"}
+     ]},
+
+    {id: "dimensions", title: "Dimensions",
+     html: "<p>The plate will be printed at 1:1, so its dimensions are drawn at the dimension style's own " +
+       "size. A dimension follows what it measures: stretch the plate, and its value changes.</p>",
+     items: [
+       {todo: "<ol><li>Choose <b>Dimensions</b> in <b>Current Layer</b>.</li>" +
+          "<li><code>DLI</code> (Linear): <code>MID</code> and click the left side near its middle, " +
+          "<code>MID</code> and the right side the same way; the dimension follows the pointer: click " +
+          "below the plate. <b>120</b>. (The bottom " +
+          "side alone is 100, because the corners are rounded.)</li>" +
+          "<li><code>DLI</code>: <code>MID</code> on the bottom side, <code>MID</code> on the top side, then " +
+          "click left of the plate. <b>80</b>.</li>" +
+          "<li><code>DLI</code>: <code>CEN</code> and click a lower hole, <code>CEN</code> and click the " +
+          "other, then click below them. <b>90</b>.</li>" +
+          "<li><code>DLI</code>: the same with the two left holes, then click left of them. " +
+          "<b>50</b>.</li>" +
+          "<li><code>DDI</code> (Diameter): click the middle hole, then where the text goes. " +
+          "<b>Ø30</b>. Again for one small hole: <b>Ø10</b>.</li>" +
+          "<li><code>DRA</code> (Radius): click a rounded corner. <b>R10</b>.</li></ol>" +
+          "<p>Measure without drawing: <code>DI</code> (Distance) and two points, or <code>LI</code> (List) " +
+          "and an entity, shows its sizes over the command line.</p>"}
+     ]},
+
+    {id: "paper", title: "What belongs in paper space", place: "centre",
+     html: "<table><tr><th>Model space (the Model tab)</th><th>Paper space (a sheet)</th></tr>" +
+       "<tr><td>The plate at full size: outlines, holes, center lines, hatches.</td>" +
+       "<td>The frame and the title block, at paper size.</td></tr>" +
+       "<tr><td>Its dimensions, so that they follow the plate.</td>" +
+       "<td>Notes for the whole sheet: units, tolerances, the scale, revisions.</td></tr>" +
+       "<tr><td>Nothing about the paper.</td><td>Model space views: windows on the model space at a scale.</td>" +
+       "</tr></table>" +
+       "<p>So the plate is drawn once, and each sheet shows it at its own scale. A sheet's lines and texts " +
+       "are in millimeters of paper; the model space's lines are in the drawing's unit at full size.</p>",
+     items: [{read: "<p>Next: put the model space on Sheet1 at 1:1.</p>"}]},
+
+    {id: "plot", title: "Plot to Sheet at 1:1",
+     html: "<p><b>Plot to Sheet</b> starts on the Model tab: the area, the sheet, the scale, then the place. " +
+       "The panel beside the drawing says which step you are at.</p>",
+     items: [
+       {guide: {id: "plot", text: "Click Plot to Sheet in the Output group.",
+                target: {command: "drafting.plot_to_sheet"}, done: {command: "drafting.plot_to_sheet"}},
+        html: "<p class=\"note\">Or type <code>PTS</code>.</p>"},
+       {todo: "<ol><li><kbd>Enter</kbd>: the whole drawing (<i>Extents</i>) is the area.</li>" +
+          "<li><kbd>Enter</kbd>: the sheet shown, Sheet1.</li>" +
+          "<li>Sheet1 opens with the view's frame on the pointer. Type <code>1:1</code> and press " +
+          "<kbd>Enter</kbd> (or choose 1:1 in the panel's Scale).</li>" +
+          "<li>Click where the view's center goes, left of the title block.</li></ol>" +
+          "<p><kbd>Esc</kbd> before the last click changes nothing.</p>"}
+     ]},
+
+    {id: "check-scale", title: "Check the scale, and the title block",
+     html: "<p>A sheet at a known scale can be measured: at 1:1, 120 mm on the Model tab is 120 mm of " +
+       "paper.</p>",
+     items: [
+       {todo: "<ol><li>Click the view's frame. Its panel's <b>Scale</b> says <b>1:1</b>. Changing it grows " +
+          "or shrinks the frame about its middle.</li>" +
+          "<li>On the Model tab, <code>DI</code> between the centers of the two lower holes says 90. On the " +
+          "sheet the same holes are 90 mm apart: printed or in the PDF at 100 %, a ruler shows it.</li>" +
+          "<li>Click <b>Sheet…</b> above the sheet and give the title block's Title <code>Plate</code> and " +
+          "Drawing Number <code>PL-001</code>. OK.</li>" +
+          "<li>Paper space note: <b>Text</b> in the Drawing tab's Text group. Type <code>ALL DIMENSIONS IN MM. " +
+          "SCALE 1:1</code> as the Text in its panel, then click above the title block. <kbd>Esc</kbd> ends " +
+          "Text.</li></ol>"}
+     ]},
+
+    {id: "msv", title: "The other route: Model Space View at 1:2",
+     html: "<p><b>Model Space View</b> starts on a sheet: you draw the frame, and the model space fills it, " +
+       "or shows at the scale you choose. Use it when the sheet and the frame come first, Plot to Sheet when " +
+       "the area of the model space does.</p>",
+     items: [
+       {todo: "<ol><li>Click <b>+</b> beside the sheet tabs: Sheet2.</li>" +
+          "<li>On the Drawing tab, open the <b>Create</b> group's menu and choose <b>Model Space View</b> (or " +
+          "type <code>MSV</code>).</li>" +
+          "<li>In the panel choose the Scale <b>1:2</b>, then click two corners of a frame on the sheet. The " +
+          "whole model space shows at 1:2 in a frame of its size, centered between your corners: the plate is " +
+          "60 mm wide on the paper.</li>" +
+          "<li>Double-click inside the frame to pan and zoom in it; <kbd>Esc</kbd> ends that. Drag a handle " +
+          "of the frame to show less of the model.</li></ol>" +
+          "<p class=\"note\">Dimensions drawn for 1:1 look half as large at 1:2. For a sheet at another " +
+          "scale, give the dimensions that scale (<code>DIMSCALE</code>, or annotation scaling).</p>"}
+     ]},
+
+    {id: "pdf", title: "The sheets as a PDF",
+     html: "<p>The Drawing tab's <b>Export</b> group writes every sheet of the drawing into one PDF, each " +
+       "view at its scale, on white paper.</p>",
+     figure: {src: "images/sheet.svg", alt: "The expected Sheet1: the plate at 1:1 in its view, the note and " +
+       "the title block with Plate and PL-001.", caption: "The expected Sheet1. Sheet2 shows the same plate " +
+       "at 1:2."},
+     items: [
+       {guide: {id: "pdf", text: "Click Sheet1's tab, then open the Export group's menu and choose PDF….",
+                target: {command: "drawing.export_pdf"}, done: {command: "drawing.export_pdf"}}},
+       {todo: "<p>Save the PDF, open it and compare its first page with the picture: the plate 120 mm wide " +
+          "at 1:1 with its dimensions, the note and the title block. Its second page is Sheet2 at 1:2.</p>" +
+          "<p>Keep your work: File › Save As… saves the design with its drawing.</p>"}
+     ]}
+  ],
+  end: "<p>You drew a plate at full size on the Model tab with layers, snaps, Copy, Mirror and dimensions, " +
+    "placed it on a sheet at 1:1 with Plot to Sheet and at 1:2 with Model Space View, checked the scale and " +
+    "exported the sheets as a PDF.</p><p>More in MitCad's User Guide: <i>2D drafting</i> under " +
+    "<i>Drawings</i>.</p>",
+  // Continue: the drawing is in the design the lesson was left in while a
+  // window shows it; in a new design it is not, so the lesson goes back to
+  // the blank drawing.
+  resume: async (api, left) => {
+    const state = await api.state().catch(() => ({}));
+    if (left >= 2 && state.modified === false && /^untitled/i.test(state.design || "")) {
+      return {index: 1, text: "This design is a new one, so the lesson goes on with a blank drawing."};
+    }
+    return {index: left, text: "Your drawing is in this design."};
+  }
+};
+</script>
+<script src="lesson.js"></script>
+</body>
+</html>

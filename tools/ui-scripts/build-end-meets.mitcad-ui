@@ -8,7 +8,8 @@
 #      refused, and the refusal says how to miter the corner instead.
 #   2. Ends: every profile's ends are labelled A and B in the view; a click
 #      on the arm near the corner chooses its end A, which meets the
-#      upright's end B; About offers the turn towards it.
+#      upright's end B; About offers the turn towards it. The arm's labels
+#      are then End A and End B, as the End choice says them (mitcad#6293).
 #   3. Also the Component It Meets is offered; taken, OK makes the shared
 #      miter in one undo step: both ends cut at 45 degrees, the arm run
 #      through the upright to its outer side (320 long, its far end kept).
@@ -41,6 +42,9 @@ wait-log '^Pick places:' 20
 click-view-point 0,40,500
 wait-log '^BUILD ends of C2: end a picked, meets end b of C1$' 30
 wait-log '^Inspect Ends: C2 end a: .*; meets end b of C1; about .*; 4 end labels$' 30
+wait-log '^Preview marker Ends > End A world [^,]+,10,[^,]+ at ' 30
+wait-log '^Preview marker Ends End B world [^,]+,310,[^,]+ at ' 30
+wait-log '^Preview marker Ends B world [^,]+,[^,]+,500 at ' 30
 expect-choice-text tilt '^Towards the component it meets$'
 wait-idle
 

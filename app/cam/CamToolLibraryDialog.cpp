@@ -38,6 +38,7 @@
 #include <QSet>
 #include <QSignalBlocker>
 #include <QSplitter>
+#include <QStackedWidget>
 #include <QComboBox>
 #include <QTimer>
 #include <QTreeWidget>
@@ -48,6 +49,7 @@
 #include "../framework/ModelMessages.hpp"
 #include "../framework/PanelTree.hpp"
 #include "../framework/UserText.hpp"
+#include "../framework/InputTurn.hpp"
 
 namespace mitcad {
 
@@ -86,6 +88,7 @@ QString fieldLabel(const QString& field) {
       {"holder", QT_TRANSLATE_NOOP("mitcad::CamToolLibraryDialog", "Holder")},
       {"length", QT_TRANSLATE_NOOP("mitcad::CamToolLibraryDialog", "Stick-Out")},
       {"cutting", QT_TRANSLATE_NOOP("mitcad::CamToolLibraryDialog", "Speeds and Feeds")},
+      {"insert", QT_TRANSLATE_NOOP("mitcad::CamToolLibraryDialog", "Insert")},
       {"other", QT_TRANSLATE_NOOP("mitcad::CamToolLibraryDialog", "Other Values")}};
   for (const auto& [key, label] : labels) {
     if (field == QLatin1String(key)) {
@@ -170,6 +173,29 @@ QJsonObject asInput(QJsonObject tool) {
       }
     }
     tool.insert(QStringLiteral("shape"), shape);
+  }
+  // An insert as `cam_tool_put` takes it: its codes and what was typed
+  // over them (the angles and the nose radius the codes give are read
+  // from them again).
+  if (tool.contains(QStringLiteral("insert"))) {
+    const QJsonObject kept = tool.value(QStringLiteral("insert")).toObject();
+    const QJsonObject typed = kept.value(QStringLiteral("typed")).toObject();
+    QJsonObject insert;
+    for (const char* key : {"insert", "holder"}) {
+      if (!text(kept, key).isEmpty()) {
+        insert.insert(QLatin1String(key), kept.value(QLatin1String(key)));
+      }
+    }
+    for (const char* key : {"tip_angle", "approach_angle", "hand"}) {
+      if (typed.contains(QLatin1String(key))) {
+        insert.insert(QLatin1String(key), typed.value(QLatin1String(key)));
+      }
+    }
+    tool.insert(QStringLiteral("insert"), insert);
+    if (!text(kept, "insert").isEmpty() && !typed.contains(QStringLiteral("nose_radius"))) {
+      shape.remove(QStringLiteral("nose_radius"));
+      tool.insert(QStringLiteral("shape"), shape);
+    }
   }
   if (tool.value(QStringLiteral("number")).toInt() < 1) {
     tool.insert(QStringLiteral("number"), 1);
@@ -295,13 +321,18 @@ CamToolLibraryDialog::CamToolLibraryDialog(CamMachinesDialog::Host host, QWidget
   m_table->setColumnWidth(ColStatus, 200);
   rightLayout->addWidget(m_table, 3);
   auto* lower = new QHBoxLayout;
+  m_pictures = new QStackedWidget;
   m_picture = new CamToolPicture;
+  m_insertPicture = new CamInsertPicture;
+  m_insertPicture->setMinimumSize(m_picture->minimumSize());
+  m_pictures->addWidget(m_picture);
+  m_pictures->addWidget(m_insertPicture);
   m_details = new QLabel;
   m_details->setObjectName(QStringLiteral("camToolLibraryDetails"));
   m_details->setWordWrap(true);
   m_details->setAlignment(Qt::AlignTop | Qt::AlignLeft);
   m_details->setTextInteractionFlags(Qt::TextSelectableByMouse);
-  lower->addWidget(m_picture);
+  lower->addWidget(m_pictures);
   lower->addWidget(m_details, 1);
   rightLayout->addLayout(lower, 1);
 
@@ -757,6 +788,7 @@ void CamToolLibraryDialog::showDetails() {
   if (index < 0 || index >= m_rows.size()) {
     m_details->clear();
     m_picture->setProfile({}, 0.0);
+    m_pictures->setCurrentWidget(m_picture);
     return;
   }
   const QJsonObject row = m_rows.at(index).toObject();
@@ -768,7 +800,7 @@ void CamToolLibraryDialog::showDetails() {
   lines << (m_shown.kind == QStringLiteral("library") ? text(tool, "name") : toolLabel(number, text(tool, "name")));
   lines << QStringLiteral("%1: %2").arg(fieldLabel(QStringLiteral("shape")),
                                         valueText(QStringLiteral("shape"), tool.value(QStringLiteral("shape"))));
-  for (const char* key : {"neck", "holder", "catalog", "cutting"}) {
+  for (const char* key : {"neck", "insert", "holder", "catalog", "cutting"}) {
     if (tool.contains(QLatin1String(key))) {
       lines << QStringLiteral("%1: %2").arg(fieldLabel(QLatin1String(key)),
                                             valueText(QLatin1String(key), tool.value(QLatin1String(key))));
@@ -815,17 +847,22 @@ void CamToolLibraryDialog::showDetails() {
     lines << (used.isEmpty() ? tr("No operation cuts with it.") : tr("Used by: %1").arg(used.join(QStringLiteral(", "))));
   }
   m_details->setText(lines.join(QLatin1Char('\n')));
-  // The picture: the model's outline of the tool, none for lathe tools and
-  // router bits (or when it cannot be had).
+  // The picture, as in Edit Tool: the model's outline of the tool, for a
+  // turning tool or boring bar its insert on its holder; none for the
+  // other lathe tools, an insert not described and what cannot be had.
   QList<QPointF> profile;
-  if (!latheKinds().contains(kind)) {
+  QJsonObject insert;
+  if (!latheKinds().contains(kind) || tool.contains(QStringLiteral("insert"))) {
     const QJsonObject shape =
         ask({{QStringLiteral("query"), QStringLiteral("cam_tool_shape")}, {QStringLiteral("tool"), asInput(tool)}}, false);
     for (const QJsonValue& point : shape.value(QStringLiteral("profile")).toArray()) {
       profile << QPointF(point.toArray().at(0).toDouble(), point.toArray().at(1).toDouble());
     }
+    insert = shape.value(QStringLiteral("outline")).toObject();
   }
   m_picture->setProfile(profile, numberOf(tool, "flute_length"));
+  m_insertPicture->setOutline(insert);
+  m_pictures->setCurrentWidget(insert.isEmpty() ? static_cast<QWidget*>(m_picture) : m_insertPicture);
 }
 
 void CamToolLibraryDialog::updateButtons() {
@@ -917,6 +954,18 @@ QString CamToolLibraryDialog::valueText(const QString& field, const QJsonValue& 
     return tr("%1 rpm, feed %2 mm/min, plunge %3 mm/min")
         .arg(plain(numberOf(cutting, "spindle_rpm")), plain(numberOf(cutting, "feed")),
              plain(numberOf(cutting, "plunge_feed")));
+  }
+  if (field == QStringLiteral("insert")) {
+    const QJsonObject insert = value.toObject();
+    QStringList parts;
+    for (const char* key : {"insert", "holder"}) {
+      if (!text(insert, key).isEmpty()) {
+        parts << text(insert, key);
+      }
+    }
+    parts << tr("tip %1°, approach %2°")
+                 .arg(plain(numberOf(insert, "tip_angle")), plain(numberOf(insert, "approach_angle")));
+    return parts.join(QStringLiteral(", "));
   }
   if (field == QStringLiteral("catalog")) {
     const QJsonObject catalog = value.toObject();
@@ -1088,6 +1137,7 @@ void CamToolLibraryDialog::newTool() {
   }
   CamToolEditorOptions options;
   options.title = tr("New Tool");
+  options.library = true;
   options.query = m_host.query;
   options.machines = calculatorMachines();
   const std::optional<QJsonObject> tool = editCamTool(this, QJsonObject(), options);
@@ -1118,6 +1168,7 @@ void CamToolLibraryDialog::editTool() {
   const QJsonObject stored = row.value(QStringLiteral("tool")).toObject();
   CamToolEditorOptions options;
   options.title = tr("Edit Tool");
+  options.library = true;
   options.query = m_host.query;
   options.machines = calculatorMachines();
   const std::optional<QJsonObject> tool = editCamTool(this, stored, options);
@@ -1244,9 +1295,18 @@ void CamToolLibraryDialog::addToCrib(const QString& library, const QString& mach
     while (taken.contains(next)) {
       ++next;
     }
+    // A lathe's numbers are its turret stations.
+    const QJsonObject body =
+        read.value(QStringLiteral("machine")).toObject().value(QStringLiteral("machine")).toObject();
+    const int top = isLathe(body) ? std::clamp(body.value(QStringLiteral("lathe"))
+                                                   .toObject()
+                                                   .value(QStringLiteral("turret_stations"))
+                                                   .toInt(99),
+                                               1, 99)
+                                  : 999;
     bool ok = false;
-    const int chosen = QInputDialog::getInt(this, tr("Add to Crib"), tr("Tool number in %1:").arg(name), next, 1, 999, 1,
-                                            &ok);
+    const int chosen = QInputDialog::getInt(this, tr("Add to Crib"), tr("Tool number in %1:").arg(name),
+                                            std::min(next, top), 1, top, 1, &ok);
     if (!ok) {
       return;
     }
@@ -2053,7 +2113,7 @@ bool CamToolLibraryDialog::eventFilter(QObject* watched, QEvent* event) {
     if (event->type() == QEvent::Drop && onDesign) {
       const QString machine = over->data(0, kNodeId).toString();
       const QJsonArray items = toolsForDesign(selectedRows());
-      QMetaObject::invokeMethod(this, [this, machine, items] { addToDesign(machine, items); }, Qt::QueuedConnection);
+      afterEventWhenReadable(this, [this, machine, items] { addToDesign(machine, items); });
       return true;
     }
     if (event->type() == QEvent::Drop) {
@@ -2061,8 +2121,7 @@ bool CamToolLibraryDialog::eventFilter(QObject* watched, QEvent* event) {
       const QString machine = over->data(0, kNodeId).toString();
       const QList<int> rows = selectedRows();
       // After the drop has finished: the number is asked in a dialog.
-      QMetaObject::invokeMethod(this, [this, library, machine, rows] { addToCrib(library, machine, rows); },
-                                Qt::QueuedConnection);
+      afterEventWhenReadable(this, [this, library, machine, rows] { addToCrib(library, machine, rows); });
     }
     return true;
   }
@@ -2081,7 +2140,7 @@ void CamToolLibraryDialog::buildFromCribs() {
   qInfo().noquote() << QStringLiteral("CAM tool library: crib groups %1").arg(groups.size());
   if (groups.isEmpty()) {
     sheetInformation(this, tr("Build from Cribs"),
-                     tr("Every milling tool of your machines comes from a standard library already, or they have "
+                     tr("Every tool of your machines comes from a standard library already, or they have "
                         "none."));
     return;
   }
@@ -2232,18 +2291,12 @@ void CamToolLibraryDialog::importTools() {
                    .arg(text(left, "name").isEmpty() ? tr("A tool without a name") : text(left, "name"),
                         modelMessage(userText(text(left, "reason"))));
   }
-  // Milling tools only: a standard library holds no lathe tools.
   QJsonArray tools;
   for (const QJsonValue& value : read.value(QStringLiteral("tools")).toArray()) {
     const QJsonObject tool = value.toObject();
-    if (latheKinds().contains(text(tool.value(QStringLiteral("shape")).toObject(), "kind"))) {
-      skipped << QStringLiteral("• %1: %2").arg(text(tool, "name"), tr("a lathe tool"));
-      continue;
-    }
     QJsonObject input = asInput(tool);
     input.remove(QStringLiteral("mount"));
     input.remove(QStringLiteral("offset"));
-    input.remove(QStringLiteral("insert"));
     tools.append(input);
   }
   qInfo().noquote() << QStringLiteral("CAM tool library: import read %1: %2 tool(s), %3 skipped")
@@ -2255,7 +2308,7 @@ void CamToolLibraryDialog::importTools() {
                                                   tr("Not read (%n):", nullptr, static_cast<int>(skipped.size())) +
                                                   QStringLiteral("\n") + listed(skipped);
   if (tools.isEmpty()) {
-    sheetInformation(this, tr("Import Tools"), tr("The file has no milling tool.") + notRead);
+    sheetInformation(this, tr("Import Tools"), tr("The file has no tool.") + notRead);
     return;
   }
   if (sheetQuestion(this, tr("Import Tools"),

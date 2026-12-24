@@ -83,8 +83,9 @@ not_new() {
 # (F8.b0), a bar of 250 x 10 x 60 at x in [-10, 240], y in [0, 10]: it
 # takes the strip y in [5, 10] off each body. Each body's middle lies
 # outside the bar, so a click there in the top view picks that body.
-# Body names in timeline order: Body1 the sheet, Body2 the block, Body3
-# the Plate, Body4 the Spare, Body5 the tool.
+# Body names in timeline order: Cover the sheet and Bracket the block
+# (each its component's only body, named after it, mitcad#5791), Body1
+# the Plate, Body2 the Spare, Body3 the tool.
 R='r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}'
 cat > "$WORK/model.json" << EOF
 [
@@ -160,7 +161,7 @@ ui_expect_new "Combine Target Bodies: 3 bodies [body F6.b0; body F3.b0 in O1; bo
 ui_step "pick the block in Bracket:2"    ui_click_logged "Body F5.b0 in O3"
 ui_expect_new "Combine Target Bodies: 4 bodies [body F6.b0; body F3.b0 in O1; body F5.b0 in O2; body F5.b0 in O3]" \
   "the same block picked where Bracket:2 shows it: a target of its own"
-ui_expect_new "Combine Target Bodies listed: Body3, Body1 (Cover:1), Body2 (Bracket:1), Body2 (Bracket:2)" \
+ui_expect_new "Combine Target Bodies listed: Body1, Cover (Cover:1), Bracket (Bracket:1), Bracket (Bracket:2)" \
   "the field names each body with its occurrence"
 not_new "Activated " "picking the targets activates no component"
 
@@ -187,7 +188,7 @@ ui_step "OK"                             ui_click_logged "Panel Combine OK"
 ui_expect_volume "(F6.b0): volume 9000.000 -> \([0-9.]*\) mm3" 7500 "the Plate cut in its definition"
 # Off the sheet's flat face, square to it: 60 x 5 x 1 mm3.
 expect_removed "F3.b0" 300 "the sheet cut in its definition"
-ui_expect_new "Removed body Body5 (F8.b0)" "the tool consumed"
+ui_expect_new "Removed body Body3 (F8.b0)" "the tool consumed"
 # Bracket's own design stays as it is: each occurrence is machined
 # (checked on the file below), and the Spare block was not picked.
 not_new "(F5.b0): volume" "Bracket's block kept in its design"
@@ -234,7 +235,7 @@ expect_edit() {
   ui_expect_new "Panel Combine choices: operation=cut, targets=bodies, sheet_walls=square" "Cut of Bodies ($1)"
   ui_expect_new "Combine Target Bodies: 4 bodies [body F6.b0; body F3.b0 in O1; body F5.b0 in O2; body F5.b0 in O3]" \
     "the same Target Bodies ($1)"
-  ui_expect_new "Combine Target Bodies listed: Body3, Body1 (Cover:1), Body2 (Bracket:1), Body2 (Bracket:2)" \
+  ui_expect_new "Combine Target Bodies listed: Body1, Cover (Cover:1), Bracket (Bracket:1), Bracket (Bracket:2)" \
     "named with their occurrences ($1)"
   ui_expect_new "Combine Tool Bodies: 1 body [body F8.b0]" "the same tool ($1)"
   ui_expect_new "Preview Combine: ok" "previewed ($1)"

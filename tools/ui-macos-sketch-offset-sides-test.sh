@@ -29,7 +29,7 @@ mkdir -p "$MITCAD_TEST_WORK"
 }
 sed "s/^ENTER_SKETCH$/dblclick-logged '^Timeline Sketch1 at '/" \
   "$here/ui-scripts/sketch-offset-sides.mitcad-ui" > "$MITCAD_TEST_WORK/workflow.mitcad-ui"
-MITCAD_TEST_INPUT=$MITCAD_TEST_WORK/workflow.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$MITCAD_TEST_WORK/workflow.mitcad-ui \
   ui_run_app sketch-offset-sides --ui=qt --no-recovery --no-mcp --open "$MITCAD_TEST_WORK/offset.mitcad"
 ui_expect_log '^TestDriver: done' \
   'Offset previews and keeps both sides, Edit Offset opens the pair from either side and switches its Direction'

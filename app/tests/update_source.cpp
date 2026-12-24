@@ -16,6 +16,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <exception>
+#include <optional>
 
 #include <QByteArray>
 #include <QCoreApplication>
@@ -28,8 +29,10 @@
 #include <QString>
 #include <QStringList>
 #include <QTemporaryDir>
+#include <QUrl>
 #include <QtGlobal>
 
+#include "framework/TrialIdentity.hpp"
 #include "mitcad_bridge/update.h"
 
 #ifndef MITCAD_UPDATE_TEST_HOOKS
@@ -235,6 +238,58 @@ void variablesTests(const QString& tool, const QString& folder) {
   clearVariables();
 }
 
+// A trial version (mitcad#5973): its own version, channel and keys, and none
+// of the tests' variables, in a test build either; only a test build's trial
+// of the stand-in service on this computer has another key and address.
+void trialTests() {
+  const QStringList trialKeys = QStringLiteral(MITCAD_TRIAL_KEY).split(QLatin1Char(' '), Qt::SkipEmptyParts);
+  for (const QString& key : trialKeys) {
+    CHECK(!kBuiltInKeys.contains(key));
+  }
+  mitcad::TrialIdentity trial;
+  trial.channel = QStringLiteral("simulation");
+  trial.version = QStringLiteral("0.95.0-simulation.20261221.1");
+  trial.kind = QStringLiteral("prerelease");
+  trial.service = QStringLiteral("production");
+  trial.cloudAddress = QStringLiteral("https://cloud.mitcad.org");
+  mitcad::setTrialIdentity(trial);
+  clearVariables();
+  qputenv("MITCAD_UPDATE_URL", "https://127.0.0.1:9/update-manifest.json");
+  qputenv("MITCAD_UPDATE_RELEASES_URL", "https://127.0.0.1:9/releases.json");
+  qputenv("MITCAD_UPDATE_TEST_KEY", QByteArray(64, 'a'));
+  qputenv("MITCAD_UPDATE_TEST_CA", "/nonexistent/cert.pem");
+  qputenv("MITCAD_TEST_VERSION", "0.0.0");
+  const mitcad::UpdateSource source = mitcad::UpdateSource::fromEnvironment();
+  CHECK(source.currentVersion == trial.version);
+  CHECK(source.trialChannel == trial.channel);
+  CHECK(source.trialKeys == trialKeys.join(QLatin1Char(' ')));
+  CHECK(source.manifestUrl == kDefaultManifest);
+  CHECK(source.releasesUrl == kDefaultReleases);
+  CHECK(source.keys == kBuiltInKeys);
+  CHECK(source.testCertificates.isEmpty());
+  CHECK(!source.testSource);
+  CHECK(!source.allows(QUrl(QStringLiteral("http://127.0.0.1:8080/file"))));
+  CHECK(source.allows(QUrl(QStringLiteral("https://cloud.mitcad.org/file"))));
+  const QStringList lines = source.describe();
+  CHECK(lines.size() == 3);
+  CHECK(lines.value(1).startsWith(QStringLiteral("Update source: the trial channel simulation, ")));
+  CHECK(lines.value(2) == QStringLiteral("Update source: a trial version ignores MITCAD_UPDATE_URL, "
+                                         "MITCAD_UPDATE_RELEASES_URL, MITCAD_UPDATE_TEST_KEY, MITCAD_UPDATE_TEST_CA, "
+                                         "MITCAD_TEST_VERSION"));
+
+  trial.service = QStringLiteral("loopback");
+  trial.cloudAddress = QStringLiteral("http://127.0.0.1:8080");
+  mitcad::setTrialIdentity(trial);
+  const mitcad::UpdateSource standIn = mitcad::UpdateSource::fromEnvironment();
+  CHECK(standIn.allows(QUrl(QStringLiteral("http://127.0.0.1:8080/downloads/x"))) == mitcad::updateTestHooksBuiltIn());
+  CHECK(!standIn.allows(QUrl(QStringLiteral("http://127.0.0.1:8081/downloads/x"))));
+  CHECK(!standIn.allows(QUrl(QStringLiteral("http://example.org:8080/downloads/x"))));
+  CHECK((standIn.manifestUrl == kDefaultManifest) != mitcad::updateTestHooksBuiltIn());
+  CHECK((standIn.keys == kBuiltInKeys) != mitcad::updateTestHooksBuiltIn());
+  mitcad::setTrialIdentity(std::nullopt);
+  clearVariables();
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -248,6 +303,7 @@ int main(int argc, char** argv) {
   CHECK(folder.isValid());
   defaultsTests();
   variablesTests(tool, folder.path());
+  trialTests();
   if (failures > 0) {
     std::fprintf(stderr, "%d check(s) failed\n", failures);
     return 1;

@@ -23,7 +23,6 @@ set -uo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 . "$here/ui-test-lib.sh"
 trap 'ui_cleanup' EXIT
-export MITCAD_TEST_STEP_MS=100
 export MITCAD_TEST_INPUT=$here/ui-scripts/guide-sketch-input.mitcad-ui
 ui_start_display
 ui_start_app --ui=qt --no-mcp

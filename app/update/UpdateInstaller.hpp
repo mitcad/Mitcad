@@ -64,6 +64,12 @@ bool processHasAdministratorRights();
 // nothing. True when it changed `installation` (with the reason).
 bool restrictToUserRights(Installation& installation, bool testSource, bool administrator);
 
+// mitcad#5973: a trial version installed for all users (a Windows installer
+// run that way by hand, as the trial's own installs per user) never updates
+// itself: it only announces, and `allUsers` stays set so that the notice
+// says to reinstall it per user. True when it changed `installation`.
+bool restrictTrialInstallation(Installation& installation, bool trial);
+
 // mitcad-updater.exe's command line (app/update/UpdaterWindows.cpp) for the
 // verified installer `file` with its SHA-256 `sha256` from the verified
 // manifest (64 lower-case hex digits), which the updater checks again right

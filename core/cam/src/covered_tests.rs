@@ -173,3 +173,31 @@ fn a_whole_sphere_folds_over_itself_and_covers_one_disc() {
     let polygon = 48.0 / 2.0 * 25.0 * (2.0 * PI / 48.0).sin();
     assert!((area(&regions[0]) - polygon).abs() < 1e-9);
 }
+
+/// Found outlines are grown outward (rounded corners), joined with
+/// what they overlap; a kept outline nothing reaches comes back as it is.
+#[test]
+fn joined_islands_grow_outward_and_join_overlaps() {
+    use crate::covered::joined_islands;
+    use crate::geom::Contour;
+    let square = Contour::rectangle([0.0, 0.0], [2.0, 2.0]);
+    let grown = joined_islands(std::slice::from_ref(&square), 0.5, &[]);
+    assert_eq!(grown.len(), 1);
+    let want = 4.0 + 4.0 * 2.0 * 0.5 + PI * 0.25;
+    assert!((grown[0].area() - want).abs() < 1e-6, "{}", grown[0].area());
+    // Clockwise in, grown outward all the same.
+    let grown = joined_islands(&[square.reversed()], 0.5, &[]);
+    assert!((grown[0].area() - want).abs() < 1e-6);
+    // Overlapping a kept outline: one island; a far one kept as it is.
+    let near = Contour::rectangle([2.2, 0.0], [5.0, 2.0]);
+    let far = Contour::rectangle([20.0, 20.0], [21.0, 21.0]).reversed();
+    let out = joined_islands(&[square], 0.5, &[near, far.clone()]);
+    assert_eq!(out.len(), 2, "{out:?}");
+    assert!(out.iter().any(|c| c == &far));
+    let joined = out.iter().find(|c| *c != &far).unwrap();
+    let (lo, hi) = joined.bounds().unwrap();
+    assert!(
+        (lo[0] + 0.5).abs() < 1e-6 && (hi[0] - 5.0).abs() < 1e-6,
+        "{lo:?} {hi:?}"
+    );
+}

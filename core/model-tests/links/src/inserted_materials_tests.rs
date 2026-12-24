@@ -1226,3 +1226,351 @@ fn a_part_cut_to_length_shows_its_painted_end_face() {
         .collect();
     assert_eq!(painted, [(end_b, "test_green".to_owned())]);
 }
+
+// A library screw's Finish (mitcad#6003): the source design binds its
+// body's appearance to an option, so a changed option alone, in the same
+// row, gives the inserted part's body the other look.
+
+/// The options source whose first block's appearance follows the text
+/// option Finish: `Test red` for Red (the default), `Test grey` for Grey.
+fn finish_source(own: &str) -> Document<MockKernel> {
+    let mut doc = options_source(own);
+    command(
+        &mut doc,
+        json!({"cmd": "create_appearance", "id": "test_grey", "name": "Test grey",
+               "base_color": [0.5, 0.5, 0.5]}),
+    );
+    command(
+        &mut doc,
+        json!({"cmd": "add_parameter", "name": "Finish", "unit": "Text", "expression": "'Red'",
+               "values": ["'Red'", "'Grey'"]}),
+    );
+    let blocks = bodies(&doc, ComponentUid::ROOT);
+    command(
+        &mut doc,
+        json!({"cmd": "set_body_appearance", "uid": blocks[0].to_string(),
+               "expression": "switch(Finish; 'Grey'; 'test_grey'; 'test_red')"}),
+    );
+    doc
+}
+
+/// The name of the appearance `body` shows.
+fn look_name(doc: &Document<MockKernel>, body: BodyUid) -> Option<String> {
+    doc.body_look(body, None)
+        .and_then(|id| doc.appearance(id))
+        .map(|a| a.name.clone())
+}
+
+#[test]
+fn a_changed_option_that_binds_the_look_gives_the_part_its_new_look() {
+    let mut doc = holder();
+    doc.set_link_resolver(Some(Library::of(finish_source)));
+    let (part_uid, _) = doc
+        .insert_library_component(&part("v1.0.0"), &with_options(None))
+        .unwrap();
+    let inserted = bodies(&doc, part_uid);
+    assert_eq!(look_name(&doc, inserted[0]).as_deref(), Some("Test red"));
+    // Finish alone changes: the part's row stays, its body turns grey.
+    command(
+        &mut doc,
+        json!({"cmd": "set_component_parameters", "component": part_uid.to_string(),
+               "parameters": {"Finish": "'Grey'"}}),
+    );
+    assert_eq!(look_name(&doc, inserted[0]).as_deref(), Some("Test grey"));
+    // Undone, it is red again.
+    doc.undo().unwrap();
+    assert_eq!(look_name(&doc, inserted[0]).as_deref(), Some("Test red"));
+}
+
+/// [`finish_source`] with a closed table of the rows Red (the default)
+/// and Grey, as the parts library's screws choose their Finish by rows.
+fn finish_rows_source(own: &str) -> Document<MockKernel> {
+    let mut doc = finish_source(own);
+    command(
+        &mut doc,
+        json!({"cmd": "set_configurations", "configurations": {
+            "options": ["Finish"], "closed": true, "default": "Red",
+            "rows": [{"name": "Red", "values": {"Finish": "'Red'"}},
+                     {"name": "Grey", "values": {"Finish": "'Grey'"}}]}}),
+    );
+    doc
+}
+
+#[test]
+fn a_library_part_in_a_row_shows_the_look_its_row_binds() {
+    let mut doc = holder();
+    doc.set_link_resolver(Some(Library::of(finish_rows_source)));
+    let grey = LibraryPart {
+        config: Some("Grey".to_owned()),
+        ..part("v1.0.0")
+    };
+    let (linked, _) = doc
+        .insert_library_component(&grey, &InsertOptions::default())
+        .unwrap();
+    let inserted = bodies(&doc, linked);
+    assert_eq!(look_name(&doc, inserted[0]).as_deref(), Some("Test grey"));
+    // Another row: the part follows its binding.
+    doc.update_library_parts(&[LibraryChange {
+        component: linked,
+        rev: None,
+        config: Some("Red".to_owned()),
+    }])
+    .unwrap();
+    assert_eq!(look_name(&doc, inserted[0]).as_deref(), Some("Test red"));
+}
+
+// A material of one name and density whose strengths differ (mitcad#6283):
+// S355J2 of a thin part yields at 355 MPa, of a thick one at 295. Each
+// inserted body keeps its own part's strength.
+
+/// The yield and tensile strength (MPa) of S355J2 in a thin and in a thick
+/// part.
+const THIN: (f64, f64) = (355.0, 470.0);
+const THICK: (f64, f64) = (295.0, 450.0);
+
+/// A part of one block made of S355J2 of the strengths `strength`, with the
+/// user parameter Depth so that it can be inserted with options.
+fn steel_part(strength: (f64, f64)) -> Document<MockKernel> {
+    let mut doc = Document::new(MockKernel::default());
+    block(&mut doc, 0.0);
+    command(
+        &mut doc,
+        json!({"cmd": "create_material", "id": "s355j2", "name": "S355J2", "density": 7.85,
+               "class": "metal",
+               "properties": {"youngs_modulus": 210000, "poissons_ratio": 0.3,
+                              "yield_strength": strength.0, "tensile_strength": strength.1}}),
+    );
+    let body = bodies(&doc, ComponentUid::ROOT)[0];
+    command(
+        &mut doc,
+        json!({"cmd": "set_body_material", "uid": body.to_string(), "material": "s355j2"}),
+    );
+    command(
+        &mut doc,
+        json!({"cmd": "add_parameter", "name": "Depth", "expression": "5 mm"}),
+    );
+    doc
+}
+
+fn save_steel(dir: &Path, file: &str, strength: (f64, f64)) {
+    steel_part(strength)
+        .save_file(&dir.join(file), FileFormat::Auto)
+        .unwrap();
+}
+
+/// A folder with the parts `tee.mitcad` (thin), `bar.mitcad` (thick) and
+/// `flat.mitcad` (thin).
+fn steel_parts(name: &str) -> PathBuf {
+    let dir = mitcad_model::testing::unique_temp_dir(name);
+    std::fs::create_dir_all(&dir).unwrap();
+    save_steel(&dir, "tee.mitcad", THIN);
+    save_steel(&dir, "bar.mitcad", THICK);
+    save_steel(&dir, "flat.mitcad", THIN);
+    dir
+}
+
+/// The name and the yield and tensile strength of what the one body of
+/// `component` is made of.
+fn steel_of(doc: &Document<MockKernel>, component: ComponentUid) -> (String, (f64, f64)) {
+    let inserted = bodies(doc, component);
+    assert_eq!(inserted.len(), 1, "{inserted:?}");
+    let (material, source) = doc.body_material(inserted[0], None);
+    assert_eq!(source, mitcad_model::MaterialSource::Body);
+    assert_eq!(material.density, 7.85);
+    (
+        material.name.clone(),
+        (
+            material.properties.yield_strength.unwrap(),
+            material.properties.tensile_strength.unwrap(),
+        ),
+    )
+}
+
+fn steel(name: &str, strength: (f64, f64)) -> (String, (f64, f64)) {
+    (name.to_owned(), strength)
+}
+
+/// The three ways Insert Component makes a component of a file: linked, as
+/// a copy and linked with options.
+fn ways(dir: &Path) -> [(&'static str, InsertOptions); 3] {
+    [
+        ("linked", from(dir, true)),
+        ("copy", from(dir, false)),
+        ("options", with_options(Some(dir))),
+    ]
+}
+
+#[test]
+fn parts_of_one_material_name_keep_their_own_strengths_in_both_orders() {
+    let dir = steel_parts("inserted-strengths-orders");
+    for (way, options) in ways(&dir) {
+        for [first, second] in [
+            [("tee.mitcad", THIN), ("bar.mitcad", THICK)],
+            [("bar.mitcad", THICK), ("tee.mitcad", THIN)],
+        ] {
+            let mut doc = holder();
+            let (a, _) = doc.insert_component(first.0, &options).unwrap();
+            let (b, _) = doc.insert_component(second.0, &options).unwrap();
+            assert_eq!(steel_of(&doc, a), steel("S355J2", first.1), "{way}");
+            assert_eq!(steel_of(&doc, b), steel("S355J2 (2)", second.1), "{way}");
+            assert_eq!(doc.custom_materials().len(), 2, "{way}");
+        }
+    }
+    mitcad_model::testing::remove_temp(&dir);
+}
+
+#[test]
+fn parts_of_a_material_the_same_in_every_value_share_it() {
+    let dir = steel_parts("inserted-strengths-same");
+    for (way, options) in ways(&dir) {
+        let mut doc = holder();
+        // Two thin parts of two files with a thick one between them, and
+        // the thick one's material found again under its numbered name.
+        let (tee, _) = doc.insert_component("tee.mitcad", &options).unwrap();
+        let (bar, _) = doc.insert_component("bar.mitcad", &options).unwrap();
+        let (flat, _) = doc.insert_component("flat.mitcad", &options).unwrap();
+        let (copy, _) = doc
+            .insert_component("bar.mitcad", &from(&dir, false))
+            .unwrap();
+        assert_eq!(steel_of(&doc, tee), steel("S355J2", THIN), "{way}");
+        assert_eq!(steel_of(&doc, flat), steel("S355J2", THIN), "{way}");
+        assert_eq!(steel_of(&doc, bar), steel("S355J2 (2)", THICK), "{way}");
+        assert_eq!(steel_of(&doc, copy), steel("S355J2 (2)", THICK), "{way}");
+        assert_eq!(doc.custom_materials().len(), 2, "{way}");
+    }
+    mitcad_model::testing::remove_temp(&dir);
+}
+
+#[test]
+fn an_updated_link_takes_its_sources_changed_strength() {
+    for with_values in [false, true] {
+        let dir = steel_parts("inserted-strengths-update");
+        let options = if with_values {
+            with_options(Some(&dir))
+        } else {
+            from(&dir, true)
+        };
+        let mut doc = holder();
+        let (tee, _) = doc.insert_component("tee.mitcad", &options).unwrap();
+        let (flat, _) = doc.insert_component("flat.mitcad", &options).unwrap();
+        assert_eq!(steel_of(&doc, flat), steel("S355J2", THIN));
+        // The flat's file has the strength of a thick part now.
+        save_steel(&dir, "flat.mitcad", THICK);
+        let messages = doc.update_links(Some(&dir)).unwrap();
+        assert_eq!(messages.len(), 1, "{messages:?}");
+        assert_eq!(steel_of(&doc, flat), steel("S355J2 (2)", THICK));
+        assert_eq!(steel_of(&doc, tee), steel("S355J2", THIN));
+        // And back: the first material is found again.
+        save_steel(&dir, "flat.mitcad", THIN);
+        doc.update_links(Some(&dir)).unwrap();
+        assert_eq!(steel_of(&doc, flat), steel("S355J2", THIN));
+        assert_eq!(doc.custom_materials().len(), 2);
+        mitcad_model::testing::remove_temp(&dir);
+    }
+}
+
+#[test]
+fn a_replacement_brings_its_own_strength() {
+    let dir = steel_parts("inserted-strengths-replace");
+    let mut doc = holder();
+    let (tee, _) = doc
+        .insert_component("tee.mitcad", &from(&dir, true))
+        .unwrap();
+    let (_, occurrence) = doc
+        .insert_component("flat.mitcad", &from(&dir, true))
+        .unwrap();
+    for (file, expected) in [
+        ("bar.mitcad", steel("S355J2 (2)", THICK)),
+        ("flat.mitcad", steel("S355J2", THIN)),
+    ] {
+        let reply = command(
+            &mut doc,
+            json!({"cmd": "replace_component", "occurrence": occurrence.to_string(),
+                   "path": file, "base": dir.to_string_lossy()}),
+        );
+        let new: ComponentUid = reply["component"].as_str().unwrap().parse().unwrap();
+        assert_eq!(steel_of(&doc, new), expected, "{file}");
+        assert_eq!(steel_of(&doc, tee), steel("S355J2", THIN), "{file}");
+    }
+    mitcad_model::testing::remove_temp(&dir);
+}
+
+/// The library's part: a thin part's steel at V1, a thick one's at V2.
+fn steel_versions(own: &str) -> Document<MockKernel> {
+    steel_part(if own == "test_oak" { THIN } else { THICK })
+}
+
+#[test]
+fn a_library_part_made_again_takes_its_versions_strength() {
+    for options in [InsertOptions::default(), with_options(None)] {
+        let mut doc = holder();
+        doc.set_link_resolver(Some(Library::of(steel_versions)));
+        let (part_uid, _) = doc
+            .insert_library_component(&part("v1.0.0"), &options)
+            .unwrap();
+        assert_eq!(steel_of(&doc, part_uid), steel("S355J2", THIN));
+        for (rev, expected) in [
+            ("v1.1.0", steel("S355J2 (2)", THICK)),
+            ("v1.0.0", steel("S355J2", THIN)),
+        ] {
+            doc.update_library_parts(&[LibraryChange {
+                component: part_uid,
+                rev: Some(rev.to_owned()),
+                config: None,
+            }])
+            .unwrap();
+            assert_eq!(steel_of(&doc, part_uid), expected, "{rev}");
+        }
+        assert_eq!(doc.custom_materials().len(), 2);
+    }
+}
+
+#[test]
+fn a_design_whose_parts_shared_a_strength_opens_as_it_was() {
+    let dir = steel_parts("inserted-strengths-before");
+    let mut doc = holder();
+    let (tee, _) = doc
+        .insert_component("tee.mitcad", &from(&dir, true))
+        .unwrap();
+    let (bar, _) = doc
+        .insert_component("bar.mitcad", &from(&dir, true))
+        .unwrap();
+    // As it was saved before: the bar took the tee's material.
+    let shared = doc.body_attributes(bodies(&doc, tee)[0]).material.clone();
+    let bar_body = bodies(&doc, bar)[0];
+    let mut state = doc.state().clone();
+    state.materials.truncate(1);
+    state.body_attributes.get_mut(&bar_body).unwrap().material = shared.clone();
+    for f in &mut state.features {
+        if f.uid == bar_body.feature
+            && let FeatureDef::Base(base) = &mut Arc::make_mut(f).def
+        {
+            base.bodies[0].material = shared.clone();
+        }
+    }
+    let mut old = Document::from_state(MockKernel::default(), state);
+    old.recompute();
+    let saved = dir.join("holder.mitcad");
+    old.save_file(&saved, FileFormat::Auto).unwrap();
+    let text = std::fs::read_to_string(&saved).unwrap();
+    let mut opened = Document::from_json_at(&text, &saved, MockKernel::default()).unwrap();
+    opened.recompute();
+    // Opened, and its unchanged links read: nothing is renamed or added.
+    let messages = opened.update_links(Some(&dir)).unwrap();
+    assert_eq!(messages, Vec::<String>::new());
+    assert_eq!(opened.custom_materials(), old.custom_materials());
+    assert_eq!(steel_of(&opened, tee), steel("S355J2", THIN));
+    assert_eq!(steel_of(&opened, bar), steel("S355J2", THIN));
+    // The bar's file changed: it takes its own strength then.
+    let mut changed = steel_part(THICK);
+    block(&mut changed, 20.0);
+    changed
+        .save_file(&dir.join("bar.mitcad"), FileFormat::Auto)
+        .unwrap();
+    opened.update_links(Some(&dir)).unwrap();
+    let (material, _) = opened.body_material(bar_body, None);
+    assert_eq!(material.name, "S355J2 (2)");
+    assert_eq!(material.properties.yield_strength, Some(THICK.0));
+    assert_eq!(steel_of(&opened, tee), steel("S355J2", THIN));
+    mitcad_model::testing::remove_temp(&dir);
+}

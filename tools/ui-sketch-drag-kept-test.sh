@@ -32,6 +32,8 @@ cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 # Overwritten by the next run.
 work=$root/build/ui-sketch-drag-kept
 mkdir -p "$work"
+# Without the design locks of a run stopped while its design was open (mitcad#6030).
+ui_clear_design_locks "$work"
 trap 'ui_cleanup' EXIT
 
 # since_mark pattern: the lines logged since ui_mark that match the

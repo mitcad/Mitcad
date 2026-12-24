@@ -213,6 +213,9 @@ struct PrintPanel {
   int bedSeveral = 0;
   int bedDesigned = 0;
   QStringList bedBodies;
+  // The bodies the print plates show, read when the panel opens
+  // (mitcad#6169: Print Textures shows when one has a print appearance).
+  QStringList plateBodies;
   QString bedText;
   QString bedLogged;
   // The plan in the background (mitcad#1121): its number (a newer plan and
@@ -286,6 +289,21 @@ QStringList printedBodies(const CommandState& state) {
   for (const SelectionItem& item : state.items(QStringLiteral("bodies"))) {
     if (!bodies.contains(item.owner)) {
       bodies << item.owner;
+    }
+  }
+  return bodies;
+}
+
+// The bodies on the design's print plates (mitcad#6169; the `print_plates`
+// query's), each once.
+QStringList plateBodies(const QJsonObject& answer) {
+  QStringList bodies;
+  for (const QJsonValue& plate : answer.value(QStringLiteral("plates")).toArray()) {
+    for (const QJsonValue& value : plate.toObject().value(QStringLiteral("bodies")).toArray()) {
+      const QString body = value.toObject().value(QStringLiteral("body")).toString();
+      if (!body.isEmpty() && !bodies.contains(body)) {
+        bodies << body;
+      }
     }
   }
   return bodies;
@@ -471,7 +489,8 @@ bool MainWindow::canChangePrintSettings() const {
   }
   const QString id = m_session->def().id;
   return id == QStringLiteral("make.print3d") || id == QStringLiteral("make.plates") ||
-         id == QStringLiteral("solid.material") || id == QStringLiteral("solid.appearance");
+         id == QStringLiteral("solid.material") || id == QStringLiteral("solid.appearance") ||
+         id == QStringLiteral("make.print_appearance"); // as the Appearance tool (mitcad#6169)
 }
 
 void MainWindow::importPrintSettings(const std::shared_ptr<PrintImport>& target) {
@@ -558,6 +577,28 @@ CommandDef MainWindow::print3dCommand() {
   // with 3MF, which carries print settings (mitcad#655).
   const auto threeMf = [](const CommandState& state) {
     return state.choice(QStringLiteral("format")) == QStringLiteral("3mf");
+  };
+  // Merge into One Part (mitcad#5564): with two bodies or more; unavailable
+  // while the design's plates are sent (each plate keeps its pieces) and,
+  // with 3MF, while the bodies print with different materials (a part
+  // prints with one; the material rows' groups as last read). The send
+  // reads the rows again (def.accept).
+  const auto platesSent = [this, threeMf](const CommandState& state) {
+    return threeMf(state) && state.checked(QStringLiteral("plates")) && printPlateCount() > 0;
+  };
+  const auto mergeBlocked = [panel, threeMf, platesSent](const CommandState& state) {
+    if (platesSent(state)) {
+      return tr("Unavailable while Send the Design's Plates is on: each plate keeps its own pieces");
+    }
+    // The rows of the bodies sent, one per body, as last read: bodies
+    // without a material are alike.
+    if (threeMf(state) && filamentsDiffer(panel->filaments)) {
+      return tr("Unavailable while the bodies print with different materials: a part prints with one");
+    }
+    return QString();
+  };
+  const auto mergeSent = [mergeBlocked](const CommandState& state) {
+    return state.checked(QStringLiteral("merge")) && printedBodies(state).size() >= 2 && mergeBlocked(state).isEmpty();
   };
   // A printer or process box (mitcad#655): Slicer default always first (its
   // choice takes the design's away), then the items in a steady order, so a
@@ -1114,8 +1155,8 @@ CommandDef MainWindow::print3dCommand() {
   // waits for an idle model) and says so in the log. A newer plan or the
   // panel's end drops an older one's answer; `then` runs once the plan is
   // shown.
-  const auto planBed = [this, panel, collectBed, showBed, printPanelOpen](const CommandState& state,
-                                                                           const std::function<void()>& then) {
+  const auto planBed = [this, panel, collectBed, showBed, printPanelOpen, mergeSent](
+                           const CommandState& state, const std::function<void()>& then) {
     panel->bedInUse.clear();
     panel->bedAsks.clear();
     panel->bedPieces = 0;
@@ -1152,9 +1193,20 @@ CommandDef MainWindow::print3dCommand() {
         chosen);
     const bool center = state.checked(QStringLiteral("center"));
     const bool drop = state.checked(QStringLiteral("drop"));
-    const bool asThreeMf = state.choice(QStringLiteral("format")) == QStringLiteral("3mf");
+    const bool threeMfSent = state.choice(QStringLiteral("format")) == QStringLiteral("3mf");
+    // The bodies as one part (mitcad#5564): one piece, with STL too, its
+    // print bed faces asked about as a 3MF's piece's are.
+    const bool merged = mergeSent(state);
+    const bool asThreeMf = threeMfSent || merged;
     QVector<QJsonObject> plans;
-    if (asThreeMf) {
+    if (merged) {
+      const QString format = threeMfSent ? QStringLiteral("3mf") : QStringLiteral("stl");
+      QJsonObject plan = exportCommand(QStringLiteral("plan.") + format, format, panel->bedBodies,
+                                       QStringLiteral("low"), center, drop);
+      plan.insert(QStringLiteral("occurrences"), exportOccurrences(pieces));
+      plan.insert(QStringLiteral("merge"), true);
+      plans << plan;
+    } else if (threeMfSent) {
       QJsonObject plan = exportCommand(QStringLiteral("plan.3mf"), QStringLiteral("3mf"), panel->bedBodies,
                                        QStringLiteral("low"), center, drop);
       plan.insert(QStringLiteral("occurrences"), exportOccurrences(pieces));
@@ -1892,8 +1944,13 @@ CommandDef MainWindow::print3dCommand() {
           .withVisible([this, threeMf](const CommandState& state) { return threeMf(state) && printPlateCount() > 0; })
           // With the plates sent, the Process row shows what the plates'
           // bodies print with (mitcad#1799, mitcad#1807, readProcess).
-          .withOnChange([showProcess](CommandState& state, const CommandContext&) {
+          .withOnChange([showProcess, planBed](CommandState& state, const CommandContext&) {
             showProcess(state, ProcessLog::Changed);
+            // Merge into One Part is unavailable while the plates are sent
+            // (mitcad#5564): the bed planned again as it is now.
+            if (state.checked(QStringLiteral("merge"))) {
+              planBed(state, {});
+            }
           }),
       bedRow,
       // The question while Send asks for a print bed face (mitcad#857
@@ -1970,6 +2027,32 @@ CommandDef MainWindow::print3dCommand() {
             PrintSettings settings = PrintSettings::load();
             settings.format = state.choice(QStringLiteral("format"));
             settings.save();
+            sentChanged(state, context);
+          }),
+      // Merge into One Part (mitcad#5564): the bodies sent as one part, the
+      // solids joined in the file only; with two bodies or more, off by
+      // default and remembered as soon as it changes, as Format is.
+      // Unavailable, with the reason in its tooltip, while the plates are
+      // sent or the bodies print with different materials.
+      checkInput(QStringLiteral("merge"), tr("Merge into One Part"), false)
+          .withTextBeside()
+          .withVisible([](const CommandState& state) { return printedBodies(state).size() >= 2; })
+          .withEnabled([filamentsNow, mergeBlocked](const CommandState& state) {
+            filamentsNow(state);
+            return mergeBlocked(state).isEmpty();
+          })
+          .withTooltipFor([filamentsNow, mergeBlocked](const CommandState& state) {
+            filamentsNow(state);
+            const QString blocked = mergeBlocked(state);
+            return blocked.isEmpty() ? tr("Sends the bodies as one part, the solids joined in the file only")
+                                     : blocked;
+          })
+          .withOnChange([sentChanged](CommandState& state, const CommandContext& context) {
+            PrintSettings settings = PrintSettings::load();
+            settings.mergeOnePart = state.checked(QStringLiteral("merge"));
+            settings.save();
+            qInfo().noquote() << QStringLiteral("3D Print merge: %1")
+                                     .arg(settings.mergeOnePart ? QStringLiteral("on") : QStringLiteral("off"));
             sentChanged(state, context);
           }),
       // Import from Slicer… first (mitcad#655): it fills Printer, Process and
@@ -2168,6 +2251,21 @@ CommandDef MainWindow::print3dCommand() {
       valueInput(QStringLiteral("angle"), tr("Angle"), ValueKind::Angle, QStringLiteral("8 deg"))
           .withTooltip(tr("The largest angle between neighboring triangles"))
           .withVisible(custom),
+      // The print appearances' relief (mitcad#6169): on whenever the panel
+      // opens; off sends this once smooth. Only with a body that has one.
+      checkInput(QStringLiteral("print_textures"), tr("Print Textures"), true)
+          .withTextBeside()
+          .withTooltip(tr("Sends the print appearances' relief; off, the bodies are sent smooth this time"))
+          .withVisible([this, panel, threeMf](const CommandState& state) {
+            const bool plates =
+                threeMf(state) && state.checked(QStringLiteral("plates")) && printPlateCount() > 0;
+            return hasPrintAppearance(plates ? panel->plateBodies : printedBodies(state));
+          })
+          .withOnChange([](CommandState& state, const CommandContext&) {
+            qInfo().noquote() << QStringLiteral("3D Print textures: %1")
+                                     .arg(state.checked(QStringLiteral("print_textures")) ? QStringLiteral("on")
+                                                                                          : QStringLiteral("off"));
+          }),
       // Where the files are opened (mitcad#655): Folder only, a slicer, or
       // another program; "None" would read as the print settings' unset.
       choiceInput(QStringLiteral("slicer"), tr("Open in"), {}, QString())
@@ -2409,6 +2507,8 @@ CommandDef MainWindow::print3dCommand() {
     panel->previous = slicerChoice(current);
     state.setChoice(QStringLiteral("slicer"), panel->previous);
     state.setChecked(QStringLiteral("reuse"), settings.reuseWindow);
+    // Merge into One Part as the last send left it (mitcad#5564).
+    state.setChecked(QStringLiteral("merge"), settings.mergeOnePart);
     // The design's print plates, when it has any (mitcad#1050), unless the
     // bodies come from a printable selection or Isolate is on: then those
     // are sent until the box asks for the plates (mitcad#2475).
@@ -2416,6 +2516,12 @@ CommandDef MainWindow::print3dCommand() {
     const bool platesOn = printPlatesAtStart(plates, panel->printableSelection, panel->isolated);
     state.setChecked(QStringLiteral("plates"), platesOn);
     if (plates > 0) {
+      // What Print Textures is shown for (mitcad#6169).
+      try {
+        panel->plateBodies = plateBodies(queryObject({{QStringLiteral("query"), QStringLiteral("print_plates")}}));
+      } catch (const std::exception&) {
+        panel->plateBodies.clear();
+      }
       qInfo().noquote() << QStringLiteral("3D Print plates: %1%2")
                                .arg(plates)
                                .arg(platesOn                       ? QString()
@@ -2424,6 +2530,8 @@ CommandDef MainWindow::print3dCommand() {
     }
     qInfo().noquote() << QStringLiteral("3D Print open slicer window: %1")
                              .arg(settings.reuseWindow ? QStringLiteral("on") : QStringLiteral("off"));
+    qInfo().noquote() << QStringLiteral("3D Print merge: %1")
+                             .arg(settings.mergeOnePart ? QStringLiteral("on") : QStringLiteral("off"));
     QStringList names;
     for (const SelectionItem& item : state.items(QStringLiteral("bodies"))) {
       const QString name = context.bodyName(item.owner);
@@ -2478,7 +2586,8 @@ CommandDef MainWindow::print3dCommand() {
     }
     return Built::of(QJsonObject());
   };
-  def.accept = [this, panel, askedFace, remember](const CommandState& state, const CommandContext&) {
+  def.accept = [this, panel, askedFace, remember, filamentsNow, mergeSent](const CommandState& state,
+                                                                           const CommandContext&) {
     // Send while a face is asked for: the face Tab picked (mitcad#857
     // review), else nothing yet (Send is disabled until then).
     if (!panel->bedFaces.asking.isEmpty()) {
@@ -2500,9 +2609,18 @@ CommandDef MainWindow::print3dCommand() {
     sent.setObject(QStringLiteral("print_job"),
                    QJsonObject{{QStringLiteral("print_materials"), materials},
                                {QStringLiteral("none"), panel->jobNone}});
+    // Merge into One Part (mitcad#5564) only where it is available: the
+    // material rows read again first.
+    filamentsNow(state);
+    sent.setChecked(QStringLiteral("merge"), mergeSent(state));
     return sendToSlicer(sent, panel->whole, &panel->bedFaces);
   };
   return def;
+}
+
+bool MainWindow::hasPrintAppearance(const QStringList& bodies) const {
+  return std::any_of(bodies.cbegin(), bodies.cend(),
+                     [this](const QString& body) { return m_snapshot.bodies.value(body).printDepth > 0.0; });
 }
 
 bool MainWindow::sendToSlicer(const CommandState& state, const QStringList& whole, PrintBedChoices* bedFaces) {
@@ -2630,15 +2748,61 @@ bool MainWindow::sendToSlicer(const CommandState& state, const QStringList& whol
   const bool sendPlates =
       format == QStringLiteral("3mf") && state.checked(QStringLiteral("plates")) && printPlateCount() > 0;
   int platesSent = 0;
-  const auto threeMfExport = [this, &sent, &refinement, &pieces, &sentWholeOccurrences, center,
-                              drop](const QString& path) {
+  // The print appearances' relief (mitcad#6169), image paths relative to
+  // the design's folder. A design without one is sent as ever.
+  const auto addTextures = [this, &state](QJsonObject& command, const QStringList& bodies) {
+    if (!state.checked(QStringLiteral("print_textures")) || !hasPrintAppearance(bodies)) {
+      return;
+    }
+    command.insert(QStringLiteral("print_textures"), true);
+    if (!m_filePath.isEmpty()) {
+      command.insert(QStringLiteral("design_folder"), QFileInfo(m_filePath).absolutePath());
+    }
+    qInfo().noquote() << QStringLiteral("3D Print with print appearances");
+  };
+  // Merge into One Part (mitcad#5564): the bodies as one part, in one 3MF
+  // object or one STL file, one piece on the bed; the panel turns it off
+  // where it is unavailable (def.accept).
+  const bool merge = state.checked(QStringLiteral("merge")) && sent.size() >= 2 && !sendPlates &&
+                     (format == QStringLiteral("3mf") || format == QStringLiteral("stl"));
+  const auto threeMfExport = [this, &sent, &refinement, &pieces, &sentWholeOccurrences, center, drop,
+                              merge](const QString& path) {
     QJsonObject command = exportCommand(path, QStringLiteral("3mf"), sent, refinement, center, drop);
     command.insert(QStringLiteral("colors"), appearanceColors(sent));
     command.insert(QStringLiteral("occurrences"), exportOccurrences(pieces));
-    if (!sentWholeOccurrences.isEmpty()) {
+    if (merge) {
+      command.insert(QStringLiteral("merge"), true);
+    } else if (!sentWholeOccurrences.isEmpty()) {
       command.insert(QStringLiteral("whole"), sentWholeOccurrences);
     }
     return command;
+  };
+  // The bodies as one STL file (mitcad#5564), each placement picked.
+  const auto mergedStlExport = [&sent, &refinement, &pieces, center, drop](const QString& path) {
+    QJsonObject command = exportCommand(path, QStringLiteral("stl"), sent, refinement, center, drop);
+    command.insert(QStringLiteral("occurrences"), exportOccurrences(pieces));
+    command.insert(QStringLiteral("merge"), true);
+    return command;
+  };
+  // What the join made of the bodies, for the log (mitcad#5564).
+  const auto logMerged = [](const QJsonObject& result) {
+    const QJsonObject merged = result.value(QStringLiteral("merged")).toObject();
+    if (merged.isEmpty()) {
+      return;
+    }
+    QStringList joined;
+    for (const QJsonValue& name : merged.value(QStringLiteral("joined_names")).toArray()) {
+      joined << name.toString();
+    }
+    QStringList apart;
+    for (const QJsonValue& value : merged.value(QStringLiteral("apart")).toArray()) {
+      apart << value.toObject().value(QStringLiteral("name")).toString();
+    }
+    qInfo().noquote() << QStringLiteral("3D Print merged: %1, %2 triangles; joined: %3; as they are: %4")
+                             .arg(merged.value(QStringLiteral("name")).toString())
+                             .arg(merged.value(QStringLiteral("triangles")).toInt())
+                             .arg(joined.isEmpty() ? QStringLiteral("none") : joined.join(QStringLiteral(", ")),
+                                  apart.isEmpty() ? QStringLiteral("none") : apart.join(QStringLiteral(", ")));
   };
   // A piece kept as assembled with two or more print bed faces (mitcad#857):
   // the face chosen for it while the panel is open, else asked for before
@@ -2646,12 +2810,16 @@ bool MainWindow::sendToSlicer(const CommandState& state, const QStringList& whol
   // highlighted, the message line), and Send waits for the answer.
   QJsonArray bedFaceChoices;
   QStringList chosenLines; // for the last line: "Pair:1 on Tall's print bed face."
-  if (format == QStringLiteral("3mf") && bedFaces != nullptr && !sendPlates) {
-    QJsonObject plan = threeMfExport(safeFileName(design) + QStringLiteral(".3mf"));
+  if ((format == QStringLiteral("3mf") || merge) && bedFaces != nullptr && !sendPlates) {
+    QJsonObject plan = format == QStringLiteral("3mf") ? threeMfExport(safeFileName(design) + QStringLiteral(".3mf"))
+                                                       : mergedStlExport(safeFileName(design) + QStringLiteral(".stl"));
     plan.insert(QStringLiteral("plan"), true);
     QJsonObject planned;
     if (!runCommand(plan, &planned)) {
-      sheetWarning(this, tr("3D Print"), tr("Could not write the 3MF file:\n%1").arg(m_lastError));
+      sheetWarning(this, tr("3D Print"),
+                   format == QStringLiteral("3mf")
+                       ? tr("Could not write the 3MF file:\n%1").arg(m_lastError)
+                       : tr("Could not write %1:\n%2").arg(safeFileName(design) + QStringLiteral(".stl"), m_lastError));
       return false;
     }
     for (const PrintBedAsk& ask : printBedAsks(planned.value(QStringLiteral("bed")).toObject())) {
@@ -2733,8 +2901,12 @@ bool MainWindow::sendToSlicer(const CommandState& state, const QStringList& whol
         command.insert(QStringLiteral("print_materials"), none);
       }
     }
+    addTextures(command, every);
     QJsonObject result;
     if (!runCommand(command, &result)) {
+      if (m_lastCancelled) {
+        return false; // the status bar says so
+      }
       sheetWarning(this, tr("3D Print"), tr("Could not write the plates:\n%1").arg(m_lastError));
       return false;
     }
@@ -2764,6 +2936,7 @@ bool MainWindow::sendToSlicer(const CommandState& state, const QStringList& whol
   } else if (format == QStringLiteral("3mf")) {
     const QString path = QDir(folder).filePath(safeFileName(design) + QStringLiteral(".3mf"));
     QJsonObject command = threeMfExport(path);
+    addTextures(command, sent);
     // The faces chosen, each turning its piece onto it (mitcad#857).
     if (!bedFaceChoices.isEmpty()) {
       command.insert(QStringLiteral("bed_face"), bedFaceChoices);
@@ -2794,9 +2967,13 @@ bool MainWindow::sendToSlicer(const CommandState& state, const QStringList& whol
     }
     QJsonObject result;
     if (!runCommand(command, &result)) {
+      if (m_lastCancelled) {
+        return false; // the status bar says so
+      }
       sheetWarning(this, tr("3D Print"), tr("Could not write the 3MF file:\n%1").arg(m_lastError));
       return false;
     }
+    logMerged(result);
     if (!dialect.isEmpty()) {
       QStringList filaments;
       for (const QJsonValue& slot : result.value(QStringLiteral("filaments")).toArray()) {
@@ -2839,6 +3016,35 @@ bool MainWindow::sendToSlicer(const CommandState& state, const QStringList& whol
                      .arg(mesh.value(QStringLiteral("triangles")).toInt())
                      .arg(mesh.value(QStringLiteral("volume")).toDouble(), 0, 'f', 3);
     }
+  } else if (merge) {
+    // The bodies as one part (mitcad#5564): one file named after the
+    // design, its one mesh one piece on the bed.
+    const QString name = safeFileName(design) + QStringLiteral(".stl");
+    const QString path = QDir(folder).filePath(name);
+    QJsonObject command = mergedStlExport(path);
+    addTextures(command, sent);
+    if (!bedFaceChoices.isEmpty()) {
+      command.insert(QStringLiteral("bed_face"), bedFaceChoices);
+    }
+    QJsonObject result;
+    if (!runCommand(command, &result)) {
+      if (m_lastCancelled) {
+        return false; // the status bar says so
+      }
+      sheetWarning(this, tr("3D Print"),
+                   tr("Could not write %1:\n%2").arg(QDir::toNativeSeparators(path), m_lastError));
+      return false;
+    }
+    logMerged(result);
+    qInfo().noquote() << QStringLiteral("3D Print bed %1: %2")
+                             .arg(name, bedLog(result.value(QStringLiteral("bed")).toObject()));
+    onFaces = result.value(QStringLiteral("bed")).toObject().value(QStringLiteral("on_faces")).toInt();
+    if (const QStringList warnings = warningsOf(result); !warnings.isEmpty()) {
+      qInfo().noquote() << QStringLiteral("3D Print warnings %1: %2").arg(name, warnings.join(QStringLiteral("; ")));
+      warn(warnings);
+    }
+    files << path;
+    written << name;
   } else {
     // A file per body, named after it, in the design's coordinates; a body
     // shown more than once a file per occurrence picked (mitcad#17).
@@ -2853,8 +3059,12 @@ bool MainWindow::sendToSlicer(const CommandState& state, const QStringList& whol
       if (!pieces[i].occurrence.isEmpty()) {
         command.insert(QStringLiteral("occurrence"), pieces[i].occurrence);
       }
+      addTextures(command, {pieces[i].body});
       QJsonObject result;
       if (!runCommand(command, &result)) {
+        if (m_lastCancelled) {
+          return false; // the status bar says so
+        }
         sheetWarning(this, tr("3D Print"),
                      tr("Could not write %1:\n%2").arg(QDir::toNativeSeparators(path), m_lastError));
         return false;
@@ -2872,9 +3082,10 @@ bool MainWindow::sendToSlicer(const CommandState& state, const QStringList& whol
       written << fileNames[i];
     }
   }
-  qInfo().noquote() << QStringLiteral("3D Print: %1 bodies as %2 (%3) to %4: %5")
+  qInfo().noquote() << QStringLiteral("3D Print: %1 bodies as %2 (%3) to %4: %5%6")
                            .arg(sent.size())
-                           .arg(format, refinementChoice, folder, written.join(QStringLiteral(", ")));
+                           .arg(format, refinementChoice, folder, written.join(QStringLiteral(", ")),
+                                merge ? QStringLiteral("; one part") : QString());
 
   // One start of the slicer with every file.
   const auto openFolder = [folder] {
@@ -2926,6 +3137,8 @@ bool MainWindow::sendToSlicer(const CommandState& state, const QStringList& whol
         report(printBedLine(platesSent == 1 ? tr("Sent 1 plate to the %1 window of %2.").arg(to, design)
                             : platesSent > 1
                                 ? tr("Sent %1 plates to the %2 window of %3.").arg(platesSent).arg(to, design)
+                            : merge
+                                ? tr("Sent %1 bodies to the %2 window of %3 as one part.").arg(count).arg(to, design)
                             : count == 1 ? tr("Sent 1 body to the %1 window of %2.").arg(to, design)
                                            : tr("Sent %1 bodies to the %2 window of %3.").arg(count).arg(to, design),
                             onFaces, chosenLines),
@@ -2979,6 +3192,7 @@ bool MainWindow::sendToSlicer(const CommandState& state, const QStringList& whol
   // chosen (mitcad#857) and the others on their print bed faces.
   report(printBedLine(platesSent == 1  ? tr("Sent 1 plate to %1.").arg(to)
                       : platesSent > 1 ? tr("Sent %1 plates to %2.").arg(platesSent).arg(to)
+                      : merge          ? tr("Sent %1 bodies to %2 as one part.").arg(count).arg(to)
                       : count == 1     ? tr("Sent 1 body to %1.").arg(to)
                                      : tr("Sent %1 bodies to %2.").arg(count).arg(to),
                       onFaces, chosenLines),

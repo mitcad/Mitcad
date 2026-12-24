@@ -29,7 +29,7 @@
 //!   first.
 
 use super::grbl::work_offset;
-use super::{CycleStyle, Job, NumberFormat, Output, PostProcessor, ToolChange};
+use super::{CycleStyle, Job, NumberFormat, Output, PostProcessor, Tapping, ToolChange};
 use crate::CamError;
 use crate::machine::Machine;
 use crate::program::Coolant;
@@ -70,6 +70,15 @@ impl PostProcessor for HaasClassic {
     }
     fn canned_cycles(&self) -> CycleStyle {
         CycleStyle::Modal
+    }
+    /// `G84` / `G74`, rigid (the machine's own setting) or in a floating
+    /// holder (H2b).
+    fn tapping(&self, _rigid: bool) -> Option<Tapping> {
+        Some(Tapping::Canned)
+    }
+    /// `G85` and `G89` (H2c; `G86` is never written).
+    fn boring_cycles(&self) -> bool {
+        true
     }
     fn tool_length_offset(&self) -> bool {
         true

@@ -22,7 +22,7 @@ RibbonFit fitRibbonGroups(const std::vector<RibbonFitGroup>& groups, int fixed, 
     }
   }
   // The groups in their turn to fold: the highest rank first, of equal
-  // ranks the rightmost.
+  // ranks the rightmost; the kept ones after all the others.
   std::vector<std::size_t> turns(count);
   for (std::size_t i = 0; i < count; ++i) {
     turns[i] = i;
@@ -30,7 +30,10 @@ RibbonFit fitRibbonGroups(const std::vector<RibbonFitGroup>& groups, int fixed, 
   const auto rankOf = [&groups](std::size_t i) {
     return groups[i].rank >= 0 ? groups[i].rank : static_cast<int>(i);
   };
-  std::stable_sort(turns.begin(), turns.end(), [&rankOf](std::size_t a, std::size_t b) {
+  std::stable_sort(turns.begin(), turns.end(), [&groups, &rankOf](std::size_t a, std::size_t b) {
+    if (groups[a].keep != groups[b].keep) {
+      return groups[b].keep;
+    }
     return rankOf(a) > rankOf(b) || (rankOf(a) == rankOf(b) && a > b);
   });
   for (std::size_t turn = 0; turn < count && total > available; ++turn) {
@@ -52,7 +55,7 @@ RibbonFit fitRibbonGroups(const std::vector<RibbonFitGroup>& groups, int fixed, 
       // Nothing of its own left in the row: its name alone.
       total -= widths[i] - group.collapsedWidth;
       fit.collapsed[i] = true;
-    } else if (total > available && widths[i] > group.collapsedWidth) {
+    } else if (!group.keep && total > available && widths[i] > group.collapsedWidth) {
       total -= widths[i] - group.collapsedWidth;
       fit.collapsed[i] = true;
     }

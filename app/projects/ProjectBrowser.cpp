@@ -25,6 +25,7 @@
 #include <QLineEdit>
 #include <QLocale>
 #include <QMoveEvent>
+#include <QPointer>
 #include <QPushButton>
 #include <QResizeEvent>
 #include <QShowEvent>
@@ -379,12 +380,17 @@ std::optional<ProjectBrowserResult> BrowserDialog::run() {
       fill(answer);
     }
   });
+  const QPointer<RemoteTask> readTask(task);
   task->start();
   qInfo().noquote() << QStringLiteral("Project browser %1: reading the projects").arg(m_options.title);
   m_contents->setFocus(Qt::OtherFocusReason);
   logPlaces();
   prepareModal(this);
   execDialog(this);
+  // As the project picker's (mitcad#6064): closing does not wait for it.
+  if (readTask != nullptr && readTask->isRunning()) {
+    readTask->endOnItsOwn(parentWidget());
+  }
   if (!m_closed) {
     m_closed = true;
     qInfo().noquote() << QStringLiteral("Project browser %1: cancelled").arg(m_options.title);

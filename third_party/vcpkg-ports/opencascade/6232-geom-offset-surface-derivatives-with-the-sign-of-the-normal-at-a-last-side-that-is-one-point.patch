@@ -1,0 +1,190 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+The derivatives of an offset surface have the sign of its normal where the
+last side of the surface it is offset from is one point (mitcad#6232).
+
+There D1U ^ D1V is null. Without an osculating surface (only B-spline and
+Bezier surfaces have one, and without weights not of degree 1 across the
+side) CSLib::Normal takes the normal from the first derivative of D1U ^ D1V
+that is not null. With N = (v - v0) M beside the side v = v0 that is M, and
+the unit normal is M / |M| above v0 and -M / |M| below it. On the last side
+the surface is below v0, so CSLib::Normal turns the vector over where the
+derivative's order is odd, and the offset's point was right.
+CSLib::DNNormal gives the derivatives of M / |M|: it is told the
+derivative's order, not the side. Geom_OffsetSurfaceUtils added them to the
+basis surface's as they are, with the sign of the osculating surface alone,
+which is 1 without one: on the last side the offset's part of every
+derivative was turned over, with no error.
+
+On a dome of 3 revolved from its arc, the arc ending on the axis, offset
+0.75 outward, where each derivative is the dome's own times 3.75 / 3, those
+at the tip were the dome's own times 2.25 / 3. On a ruled Bezier surface to
+a point, offset 0.75, those along the side were the exact opposite of the
+right ones. With the tip on the first side they were right.
+
+EvaluateD1, EvaluateD2, EvaluateD3 and EvaluateDN now multiply the normal's
+derivatives by the sign of the normal CSLib::Normal gave against the
+derivative it was taken from (NormalSign), beside the osculating surface's
+sign, as the point already has both. At a point with a normal, and where it
+is taken from a derivative of even order or on a first side, that sign is 1
+and nothing changes.
+
+It was not 1 everywhere there: on the first side of U, where the normal
+comes from the derivative along U alone, of any order (a ruled surface to a
+point, a horn that touches its axis at the point), CSLib::Normal turned the
+normal over by mistake, and the offset's point lay on the other side of the
+surface, 1.5 from its place with an offset of 0.75. It
+reads the sign of the polynomial CSLib_NormalPolyDef in the middle between
+its roots, there -90 and 90 degrees, so at 0. Value returned 0 wherever the
+sine or the cosine is null, and 0 was read as negative. On the other sides
+the sine and the cosine of the middle are not null in floating point. The
+derivatives, without the normal's sign, were right there, and with it would
+have followed the point to the wrong side. Value now gives the polynomial's
+value at every angle, as its powers are not negative, and so does Values;
+the derivatives keep their guard.
+
+Who reads the offset's: Geom_OffsetSurface, GeomAdaptor_Surface and
+GeomGridEval_OffsetSurface. CSLib_NormalPolyDef is read by CSLib::Normal
+alone, which also serves BlendFunc (roundings), BRepBlend_Walking and
+GeomFill_Darboux where a surface has no normal of its own.
+
+Which bodies have such a face: those revolved from a profile whose curve
+ends on the axis (a Geom_SurfaceOfRevolution; a line, or an arc about a
+point of the axis, gives a cone or a sphere, whose offsets are surfaces of
+their own kind), and lofts without weights ruled to a point. The offsets and
+shells of revolved bodies keep their volumes, as the points were right (a
+revolved face has U as its turn, so its tip is on a side of V).
+GeomConvert_ApproxSurface, which makes an offset face a B-spline, reads the
+derivatives at the ends: it takes far fewer poles now, and no longer fails.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 6232.
+
+Upstream: new.
+
+diff --git a/src/FoundationClasses/TKMath/CSLib/CSLib_NormalPolyDef.cxx b/src/FoundationClasses/TKMath/CSLib/CSLib_NormalPolyDef.cxx
+index 58919d23..ead7efd7 100644
+--- a/src/FoundationClasses/TKMath/CSLib/CSLib_NormalPolyDef.cxx
++++ b/src/FoundationClasses/TKMath/CSLib/CSLib_NormalPolyDef.cxx
+@@ -40,12 +40,9 @@ bool CSLib_NormalPolyDef::Value(const double theX, double& theF)
+   const double aCos = std::cos(theX);
+   const double aSin = std::sin(theX);
+ 
+-  // At singular points (cos or sin near zero), return zero to avoid numerical instability.
+-  if (std::abs(aCos) <= RealSmall() || std::abs(aSin) <= RealSmall())
+-  {
+-    return true;
+-  }
+-
++  // (mitcad#6232) Also where cos or sin is null: the powers are not negative, so the value there is that
++  // of li(0) or li(k0). It was given as zero, which CSLib::Normal, reading the sign in the middle of
++  // its range, at 0 on the first U, took for a normal to be turned over.
+   // Evaluate the polynomial: F(X) = Sum_{i=0}^{k0} C(k0,i) * cos^i(X) * sin^(k0-i)(X) * li(i)
+   for (int i = 0; i <= myK0; ++i)
+   {
+@@ -91,10 +88,10 @@ bool CSLib_NormalPolyDef::Values(const double theX, double& theF, double& theD)
+   const double aCos = std::cos(theX);
+   const double aSin = std::sin(theX);
+ 
+-  // At singular points, return zeros.
++  // At singular points, return zero derivative (its terms have negative powers).
+   if (std::abs(aCos) <= RealSmall() || std::abs(aSin) <= RealSmall())
+   {
+-    return true;
++    return Value(theX, theF);
+   }
+ 
+   // Compute both function value and derivative in a single loop for efficiency.
+diff --git a/src/ModelingData/TKG3d/Geom/Geom_OffsetSurfaceUtils.pxx b/src/ModelingData/TKG3d/Geom/Geom_OffsetSurfaceUtils.pxx
+index 9ec0e2b2..a708dd4d 100644
+--- a/src/ModelingData/TKG3d/Geom/Geom_OffsetSurfaceUtils.pxx
++++ b/src/ModelingData/TKG3d/Geom/Geom_OffsetSurfaceUtils.pxx
+@@ -129,6 +129,24 @@ inline bool ComputeNormal(const gp_Vec& theD1U,
+   return true;
+ }
+ 
++//! The sign of the unit normal against the derivative of D1U ^ D1V it was taken from
++//! (mitcad#6232). Where D1U ^ D1V is null, CSLib::Normal takes the normal from its first derivative
++//! that is not, and turns it over where the surface comes to the point from below (the last U or V)
++//! and that derivative is of odd order. CSLib::DNNormal starts from the same derivative as it is, so
++//! its result is that of the normal times this sign.
++//! @param[in] theNormal unit normal CSLib::Normal gave
++//! @param[in] theDerNUV array of the derivatives of D1U ^ D1V it was given
++//! @param[in] theOrderU order in U of the derivative the normal was taken from
++//! @param[in] theOrderV order in V of the derivative the normal was taken from
++//! @return -1.0 where the normal is opposite to the derivative, 1.0 otherwise
++inline double NormalSign(const gp_Dir&                     theNormal,
++                         const NCollection_Array2<gp_Vec>& theDerNUV,
++                         int                               theOrderU,
++                         int                               theOrderV)
++{
++  return theDerNUV(theOrderU, theOrderV).Dot(gp_Vec(theNormal)) < 0.0 ? -1.0 : 1.0;
++}
++
+ //! Computes dN/du for non-singular offset surface.
+ //! @param[in] theD1U first derivative with respect to U
+ //! @param[in] theD1V first derivative with respect to V
+@@ -1064,13 +1082,14 @@ bool EvaluateD1(double                  theU,
+     {
+       // Compute offset point
+       theValue.SetXYZ(theValue.XYZ() + theOffset * aSign * aNormal.XYZ());
+-      // Compute D1 using CSLib
+-      theD1U = CSLib::DNNormal(1, 0, aDerNUV, aOrderU, aOrderV);
+-      theD1V = CSLib::DNNormal(0, 1, aDerNUV, aOrderU, aOrderV);
++      // Compute D1 using CSLib, with the sign of the point's normal (mitcad#6232)
++      const double aDNSign = aSign * NormalSign(aNormal, aDerNUV, aOrderU, aOrderV);
++      theD1U               = CSLib::DNNormal(1, 0, aDerNUV, aOrderU, aOrderV);
++      theD1V               = CSLib::DNNormal(0, 1, aDerNUV, aOrderU, aOrderV);
+ 
+-      theD1U.Multiply(theOffset * aSign);
++      theD1U.Multiply(theOffset * aDNSign);
+       theD1U.Add(aDerSurf(1, 0));
+-      theD1V.Multiply(theOffset * aSign);
++      theD1V.Multiply(theOffset * aDNSign);
+       theD1V.Add(aDerSurf(0, 1));
+       return true;
+     }
+@@ -1304,10 +1323,12 @@ bool EvaluateD2(double                  theU,
+ 
+     if (aNStatus == CSLib_Defined)
+     {
+-      const double aSign = theOffset * aOscInfo.Sign();
+-
+       // Compute offset point
+-      theValue.SetXYZ(theValue.XYZ() + aSign * aNormal.XYZ());
++      theValue.SetXYZ(theValue.XYZ() + theOffset * aOscInfo.Sign() * aNormal.XYZ());
++
++      // The normal's derivatives with the sign of the point's normal (mitcad#6232)
++      const double aSign =
++        theOffset * aOscInfo.Sign() * NormalSign(aNormal, aDerNUV, aOrderU, aOrderV);
+ 
+       // Compute D1 using CSLib::DNNormal
+       theD1U =
+@@ -1559,10 +1580,12 @@ bool EvaluateD3(double                  theU,
+ 
+     if (aNStatus == CSLib_Defined)
+     {
+-      const double aSign = theOffset * aOscInfo.Sign();
+-
+       // Compute offset point
+-      theValue.SetXYZ(theValue.XYZ() + aSign * aNormal.XYZ());
++      theValue.SetXYZ(theValue.XYZ() + theOffset * aOscInfo.Sign() * aNormal.XYZ());
++
++      // The normal's derivatives with the sign of the point's normal (mitcad#6232)
++      const double aSign =
++        theOffset * aOscInfo.Sign() * NormalSign(aNormal, aDerNUV, aOrderU, aOrderV);
+ 
+       // Compute D1 using CSLib::DNNormal
+       theD1U =
+@@ -1765,7 +1788,9 @@ bool EvaluateDN(double                  theU,
+ 
+     if (aNStatus == CSLib_Defined)
+     {
+-      const double aSign = theOffset * aOscInfo.Sign();
++      // The normal's derivative with the sign of the point's normal (mitcad#6232)
++      const double aSign =
++        theOffset * aOscInfo.Sign() * NormalSign(aNormal, aDerNUV, aOrderU, aOrderV);
+ 
+       // Compute DN result: basis DN + offset * DNNormal
+       gp_Vec aBasisDN = theBasisSurf->EvalDN(theU, theV, theNu, theNv);

@@ -20,7 +20,7 @@ UI_TIMEOUT=180
 export MITCAD_TEST_WORK=$UI_OUT/files
 mkdir -p "$MITCAD_TEST_WORK"
 "$cli" run "$here/ui-scripts/offset-curve.json" --save "$MITCAD_TEST_WORK/offset-curve.mitcad" || exit 1
-MITCAD_TEST_INPUT=$here/ui-scripts/offset-curve.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$here/ui-scripts/offset-curve.mitcad-ui \
   ui_run_app offset-curve --ui=qt --no-recovery --no-mcp --open "$MITCAD_TEST_WORK/offset-curve.mitcad"
 ui_expect_log 'Offset Curve: Flip = on' 'Flip took the other side'
 ui_expect_log 'runs off the face: the face cannot hold the curve at that distance on that side' 'a distance the face cannot hold was refused in words'

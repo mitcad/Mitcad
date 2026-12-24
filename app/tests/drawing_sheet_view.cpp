@@ -9,7 +9,8 @@
 // a section's line's and a break's
 // clicks snapped to points, a section's second to 45 degrees, Shift as
 // clicked (mitcad#1362); the hover's and the picks' marks as wide as the
-// line they mark at two zooms (mitcad#1618); hidden-edge dashes painted
+// line they mark at two zooms (mitcad#1618), a tilted circle's along its
+// ellipse (mitcad#6148); hidden-edge dashes painted
 // where the paper has them at every zoom, the one-pixel minimum too
 // (mitcad#2477); shaded faces painted in their colours by their gradients,
 // without seams between them (mitcad#2660); shaded views kept as layers
@@ -863,6 +864,55 @@ int drawingSheetViewTests() {
     sheet.setPickMarks(QJsonArray());
     CHECK(qGray(colourAt(beside).rgb()) > 192);
     sheet.fit();
+  }
+
+  // A circle seen tilted (mitcad#6148) is marked along the points of its
+  // ellipse, closed for a whole circle and open for an arc, hovered and
+  // picked; nothing is painted across it or over the arc's missing part.
+  {
+    const QPointF left(180.0, 150.0);
+    const QPointF top(200.0, 160.0);
+    const QPointF right(220.0, 150.0);
+    const QPointF bottom(200.0, 140.0);
+    const auto marksOf = [](const QVector<QPointF>& corners, bool closed) {
+      QJsonArray points;
+      for (const QPointF& p : corners) {
+        points.append(xy(p.x(), p.y()));
+      }
+      QJsonArray items;
+      items.append(QJsonObject{{QStringLiteral("polyline"), points}, {QStringLiteral("closed"), closed}});
+      return items;
+    };
+    const auto greyAt = [&sheet](const QPointF& at) {
+      return qGray(sheet.grab().toImage().pixel(sheet.toWidget(at).toPoint()));
+    };
+    const QVector<QPointF> sides{(left + top) / 2.0, (top + right) / 2.0, (right + bottom) / 2.0};
+    const QPointF last = (bottom + left) / 2.0;
+    const QPointF inside(200.0, 150.0);
+    for (const bool picked : {false, true}) {
+      const auto show = [&sheet, picked](const QJsonArray& items) {
+        if (picked) {
+          sheet.setPickMarks(items);
+        } else {
+          sheet.setHoverMarks(items);
+        }
+      };
+      const int paper = greyAt(last);
+      show(marksOf({left, top, right, bottom}, true));
+      for (const QPointF& side : sides) {
+        CHECK(greyAt(side) < paper - 20);
+      }
+      CHECK(greyAt(last) < paper - 20);
+      CHECK(greyAt(inside) == paper);
+      show(marksOf({left, top, right, bottom}, false));
+      for (const QPointF& side : sides) {
+        CHECK(greyAt(side) < paper - 20);
+      }
+      CHECK(greyAt(last) == paper);
+      CHECK(greyAt(inside) == paper);
+      show(QJsonArray());
+      CHECK(greyAt(sides.first()) == paper);
+    }
   }
 
   // A section's line and a break's sides (mitcad#1362): each click snaps

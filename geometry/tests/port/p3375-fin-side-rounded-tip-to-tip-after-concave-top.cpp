@@ -19,12 +19,21 @@
 // and 1.5 as MitCad rounds it: one contour of 5 edges from tip to tip, valid
 // (in the OCCT lab, case 3375-fin-convex-after-concave: 0.05344 and
 // 0.07224 mm3 taken away). Without the patch the contour holds 3 edges and
-// the corner fails at the vertex near one tip. (With 2 the ends at the tips
-// are not valid yet: the last section's contacts lie on edges of no common
-// face, mitcad#3375. Not 1: in the release build the end's corner on the
-// nut's cylinder leaves that face's wire crossing itself, an unorientable
-// face (the usual corner of one face at the end, which the patch does not
-// change; valid in the OCCT lab's build, 0.03673 mm3 taken away).)
+// the corner fails at the vertex near one tip. With 2 the last section's
+// contacts lie on edges of no common face: the side's edge with the nut's
+// cylinder and the end face's edge with the concave rounding. The second
+// patch of 3375 (3375-chfi3d-blend-end-cut-by-the-face-beyond-its-contact-
+// edge) ends the rounding there by the cylinder's cut and along that edge,
+// the cylinder grown up to both: valid, 12 faces, 0.11556 mm3 taken away
+// (in the lab before that patch: built, not valid). On this body (the
+// cylinders placed, where the lab case moves them) the end face's wire at
+// the second tip still crossed itself: near the vertex where the edges
+// turn, the guide bends faster than the ball moves and the contact's curve
+// looped 4 um across. The same patch computes such a stripe again with its
+// guide eased there. (Not 1: on this body the end's corner on the nut's
+// cylinder leaves that face's wire crossing itself, an unorientable face
+// (the usual corner of one face at the end, which the patches do not
+// change; valid on the lab case's body, 0.03673 mm3 taken away).)
 
 #include <cmath>
 #include <cstdio>
@@ -203,9 +212,10 @@ void test_fin_side_rounded_tip_to_tip_after_its_concave_top() {
   }
   dump(concave.shape, "concave.brep");
   const double before = port::volume_of(concave.shape);
-  const double taken[2] = {0.05344, 0.07224};
-  const double radii[2] = {1.25, 1.5};
-  for (int i = 0; i < 2; ++i) {
+  const double taken[3] = {0.05344, 0.07224, 0.11556};
+  const double radii[3] = {1.25, 1.5, 2.0};
+  const char* const names[3] = {"convex_1.25.brep", "convex_1.5.brep", "convex_2.brep"};
+  for (int i = 0; i < 3; ++i) {
     const Rounding convex = rounded_as_mitcad(concave.shape, side_edge, radii[i]);
     std::printf("radius %.2f: contour of %d edges\n", radii[i], convex.contour_edges);
     CHECK(convex.contour_edges == 5);
@@ -216,11 +226,23 @@ void test_fin_side_rounded_tip_to_tip_after_its_concave_top() {
     if (!port::valid(convex.shape)) {
       std::printf("radius %.2f: not valid\n", radii[i]);
       print_faults(convex.shape);
-      dump(convex.shape, i == 0 ? "convex_1.25.brep" : "convex_1.5.brep");
+      dump(convex.shape, names[i]);
     }
     const double change = before - port::volume_of(convex.shape);
     std::printf("radius %.2f: %.5f taken away\n", radii[i], change);
     CHECK_NEAR_TOL(change, taken[i], 5e-4);
+    if (i == 2) {
+      // (Port patch 3375-chfi3d-blend-end-cut-by-the-face-beyond-its-
+      // contact-edge: each end cut by the nut's cylinder and run along the
+      // concave rounding's edge with the end face, the cylinder grown up to
+      // both; 12 faces, as at 1.25 and 1.5, the end's edges a few
+      // micrometres off the faces they join.)
+      const int faces = port::count_of(convex.shape, TopAbs_FACE);
+      const double tolerance = port::max_tolerance(convex.shape);
+      std::printf("radius 2: %d faces, tolerance %.6f\n", faces, tolerance);
+      CHECK(faces == 12);
+      CHECK(tolerance < 0.01);
+    }
   }
 }
 

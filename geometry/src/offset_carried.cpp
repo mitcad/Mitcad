@@ -19,6 +19,7 @@
 #include <gp_Dir.hxx>
 #include <gp_Vec.hxx>
 
+#include "carried_past.hpp"
 #include "draft_rounds.hpp"
 #include "face_select.hpp"
 #include "mitcad/geometry/faceops.hpp"
@@ -207,7 +208,13 @@ ShapePtr offset_faces_carrying_tangent(const std::string& feature, const Shape& 
     }
   }
   const auto began = std::chrono::steady_clock::now();
-  const ShapePtr moved = offset_faces(feature, *taken.sharp, names_of(*taken.sharp, taken.chain), distance, false);
+  // The faces around the chain may run past the places of the roundings
+  // taken away in the sharp body: those are made again on the result
+  // (mitcad#5838's check is for the body a face move gives as it is).
+  const ShapePtr moved = [&] {
+    const detail::CarriedPastUnchecked unchecked;
+    return offset_faces(feature, *taken.sharp, names_of(*taken.sharp, taken.chain), distance, false);
+  }();
   trace("the chain offset in " +
         std::to_string(std::chrono::duration<double>(std::chrono::steady_clock::now() - began).count()) + " s");
   return detail::run("offset faces",

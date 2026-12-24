@@ -29,6 +29,8 @@
 //! writes one body's outline as a part would have it, seen along a planar
 //! face, without a cut sheet; with `outline` `face` (mitcad#5281, This face
 //! only) the planar face's own edges and holes in the same frame instead.
+//! The body of a Flatten (mitcad#6260) writes its folds as bend lines, as a
+//! Flat Pattern's DXF has them.
 
 use std::sync::Arc;
 
@@ -41,7 +43,7 @@ use super::dispatch::named_enum;
 use super::drawings::{Shown, groups_json, pens_json};
 use super::prelude::*;
 use mitcad_model::Document;
-use mitcad_model::datum::Vec3;
+use mitcad_model::datum::{CurveGeometry, Vec3};
 use mitcad_model::features::OccurrencePath;
 use mitcad_model::ids::{BodyUid, ComponentUid};
 use mitcad_model::internal::fingerprint::Fingerprint;
@@ -631,6 +633,45 @@ fn developed_face_view<K: Kernel>(
     Ok(Some(view))
 }
 
+/// The view of a Flatten's body with its folds as bend lines (mitcad#6260):
+/// up where the source's faces fold towards the side the view shows. The
+/// view as it is for every other body.
+fn with_folds<K: Kernel>(
+    doc: &Document<K>,
+    command: &ExportFaceDxfCommand,
+    view: Arc<PartView>,
+) -> Result<Arc<PartView>, ApiError> {
+    let folds = doc
+        .flat_folds(command.body, &command.face)
+        .map_err(|e| ApiError(e.to_string()))?;
+    let (Some(frame), Some(shape), false) = (
+        view.frame.as_ref(),
+        doc.body_shape(command.body),
+        folds.is_empty(),
+    ) else {
+        return Ok(view);
+    };
+    let mut bends = Vec::new();
+    for fold in &folds {
+        let curve = doc
+            .kernel()
+            .edge_geometry(shape, &fold.edge)
+            .map_err(|e| ApiError(e.to_string()))?;
+        // (A net folds along straight lines only.)
+        if let CurveGeometry::Line { start, end } = curve {
+            bends.push(BendLine {
+                start: frame.point(start),
+                end: frame.point(end),
+                up: fold.angle > 0.0,
+            });
+        }
+    }
+    Ok(Arc::new(PartView {
+        bends,
+        ..(*view).clone()
+    }))
+}
+
 /// Export Face as DXF of a planar face with `outline` `face` (mitcad#5281,
 /// This face only): the face's own boundary (`Kernel::face_boundary`, its
 /// holes too) moved where its occurrence places the body and seen along
@@ -1182,9 +1223,12 @@ impl<K: Kernel> CutSheetsLocal<K> for Document<K> {
         let view = match developed {
             Some(view) => Arc::new(view),
             None if face_only => Arc::new(face_only_view(self, command)?),
-            None => self
-                .part_view(ComponentUid::ROOT, &part)
-                .map_err(ApiError)?,
+            None => with_folds(
+                self,
+                command,
+                self.part_view(ComponentUid::ROOT, &part)
+                    .map_err(ApiError)?,
+            )?,
         };
         let size = view
             .outline
@@ -1195,7 +1239,7 @@ impl<K: Kernel> CutSheetsLocal<K> for Document<K> {
             id: 1,
             name: name.clone(),
             loops: cut_sheet::placed(&view.outline, [size[0] / 2.0, size[1] / 2.0], 0.0),
-            bends: Vec::new(),
+            bends: cut_sheet::placed_bends(&view, [size[0] / 2.0, size[1] / 2.0], 0.0),
             marks: Vec::new(),
             process: self.sheet_process_of_body(command.body),
         };
@@ -1211,7 +1255,8 @@ impl<K: Kernel> CutSheetsLocal<K> for Document<K> {
         .map_err(|e| ApiError(format!("cannot write {path}: {e}")))?;
         std::fs::write(path, text).map_err(|e| ApiError(format!("cannot write {path}: {e}")))?;
         let outer = placed.loops.iter().filter(|l| l.outer).count();
-        Ok(json!({
+        let up = placed.bends.iter().filter(|b| b.up).count();
+        let mut written = json!({
             "path": path,
             "body": command.body,
             "name": name,
@@ -1225,7 +1270,12 @@ impl<K: Kernel> CutSheetsLocal<K> for Document<K> {
             // The face's own outline (laid flat or This face only), or the
             // body's along it (mitcad#5281).
             "outline": if laid_flat || face_only { "face" } else { "body" },
-        }))
+        });
+        // A Flatten's folds (mitcad#6260).
+        if !placed.bends.is_empty() {
+            written["bends"] = json!({"up": up, "down": placed.bends.len() - up});
+        }
+        Ok(written)
     }
 
     fn find_cut_sheet(&self, text: &str) -> Result<(Drawing, CutSheet), ApiError> {

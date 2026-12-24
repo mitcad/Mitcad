@@ -30,7 +30,7 @@ work=$(mktemp -d "$root/build/ui-context-menu-close.XXXXXX")
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 "$cli" run "$here/ui-scripts/panel-message-top.json" --save "$work/part.mitcad" || exit 1
 "$cli" run "$here/ui-scripts/sketch-circle-size.json" --save "$work/circles.mitcad" || exit 1
-export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=100
+export MITCAD_TEST_WORK=$work
 unset MITCAD_SESSION_LOG MITCAD_DEBUG_LOG
 ui_start_display
 

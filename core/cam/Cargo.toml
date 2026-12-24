@@ -11,6 +11,11 @@ publish.workspace = true
 [lib]
 name = "mitcad_cam"
 
+[features]
+# The adaptive planner's settings read from the environment, to try others
+# out (core/cam/src/ops/adaptive/settled.rs); no shipped build has it.
+adaptive-knobs = []
+
 # No model dependency: the model and the api build CAM on this crate, as
 # they do the sketch (docs/cam.md, "Crates").
 [dependencies]
@@ -20,3 +25,6 @@ serde_json.workspace = true
 # Offsets of closed outlines of lines and arcs, with islands, arcs kept as
 # arcs (MIT OR Apache-2.0).
 cavalier_contours = "0.9.0"
+# The segment Voronoi diagram of V-Carve's outlines, a port of
+# Boost.Polygon's voronoi (BSL-1.0, mitcad#5828).
+boostvoronoi = { version = "0.12.1", default-features = false }

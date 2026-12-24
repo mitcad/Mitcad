@@ -1,0 +1,63 @@
+# SPDX-License-Identifier: MIT
+# Preferences › Design's Import tolerance in the unit of Default units for
+# new designs (mitcad#2787), with a design open. Each field is focused by
+# its name, so a row added to the page changes nothing here (mitcad#6108).
+#   1. 0.010 mm by default; in chosen, 0.000394 in; 0.001 in typed and OK
+#      is 0.0254 mm in the settings (what the .f3d import takes).
+#   2. Opened again in in: 0.001000 in; mm chosen and OK: 0.025 mm shown,
+#      the setting still 0.0254 mm.
+#   3. Opened again and in chosen: 0.001000 in again (a rounded 0.025 mm
+#      would be 0.000984 in); Esc keeps the settings.
+# Run by tools/ui-length-units-readout-test.sh (Linux).
+expect-ever 'Timeline Sketch1 at'
+wait-idle
+
+# 1. Typed in inches.
+mark
+command tools.preferences.design
+focus-dialog '^(Preferences|Settings)$'
+wait-log '^Preferences import tolerance shown: 0[.]010 mm$'
+focus-widget newDesignUnits
+key Down Down Down
+wait-log '^Preferences import tolerance shown: 0[.]000394 in$'
+focus-widget importTolerance
+key ctrl+a
+type 0.001
+expect-widget-property importTolerance value 0.001
+key Return
+expect-dialog-gone '^(Preferences|Settings)$'
+focus-main
+wait-log '^Preferences: import tolerance 0[.]0254 mm$'
+wait-log '^Preferences: default units for new designs in$'
+expect-setting import/geometricTolerance 0.0254
+wait-idle
+
+# 2. The unit changed, the length kept.
+mark
+command tools.preferences.design
+focus-dialog '^(Preferences|Settings)$'
+wait-log '^Preferences import tolerance shown: 0[.]001000 in$'
+focus-widget newDesignUnits
+key Up Up Up
+wait-log '^Preferences import tolerance shown: 0[.]025 mm$'
+key Return
+expect-dialog-gone '^(Preferences|Settings)$'
+focus-main
+wait-log '^Preferences: default units for new designs mm$'
+expect-setting import/geometricTolerance 0.0254
+wait-idle
+
+# 3. Not the rounded value.
+mark
+command tools.preferences.design
+focus-dialog '^(Preferences|Settings)$'
+wait-log '^Preferences import tolerance shown: 0[.]025 mm$'
+focus-widget newDesignUnits
+key Down Down Down
+wait-log '^Preferences import tolerance shown: 0[.]001000 in$'
+key Escape
+expect-dialog-gone '^(Preferences|Settings)$'
+focus-main
+wait-idle
+expect-setting import/geometricTolerance 0.0254
+expect-never 'TestDriver: FAIL'

@@ -151,3 +151,60 @@ fn an_inserted_cut_cuts_only_the_copied_design() {
     }
     assert!(doc.bodies().iter().any(|b| b.uid == plate_body));
 }
+
+/// Every `cut_scope` in a design file's JSON, wherever its feature is.
+fn cut_scopes<'a>(value: &'a mut Value, found: &mut Vec<&'a mut Value>) {
+    match value {
+        Value::Object(fields) => {
+            for (key, field) in fields {
+                if key == "cut_scope" {
+                    found.push(field);
+                } else {
+                    cut_scopes(field, found);
+                }
+            }
+        }
+        Value::Array(items) => {
+            for item in items {
+                cut_scopes(item, found);
+            }
+        }
+        _ => {}
+    }
+}
+
+#[test]
+fn an_inserted_cut_leaves_out_an_exclusion_its_design_does_not_have() {
+    // mitcad#6250: the design's cut excludes a component and an occurrence
+    // that are not in it (as Edit in Place saved them). Its copy goes in
+    // without the exclusion and cuts what the design's cut does.
+    let dir = mitcad_model::testing::unique_temp_dir("6250-inserted-cut-scope");
+    let path = dir.join("link.mitcad");
+    let mut file: Value = serde_json::from_str(&link_design().to_json()).unwrap();
+    let mut found = Vec::new();
+    cut_scopes(&mut file, &mut found);
+    assert_eq!(found.len(), 1, "{found:?}");
+    found.remove(0)["targets"] = json!({"type": "automatic",
+        "excluded": [{"component": "C9", "occurrence": "O9"}]});
+    std::fs::write(&path, file.to_string()).unwrap();
+
+    let mut doc = Document::new(MockKernel::default());
+    command(
+        &mut doc,
+        json!({"cmd": "insert_component", "path": path.to_string_lossy(), "link": false}),
+    );
+    let cut = doc
+        .features()
+        .find(|f| matches!(&f.def, FeatureDef::Extrude(e) if e.cut_scope.is_some()))
+        .unwrap()
+        .uid;
+    assert_eq!(doc.status(cut), Some(&FeatureStatus::Ok));
+    assert_eq!(doc.bodies().len(), 2);
+    for body in doc.bodies() {
+        assert!(
+            body.shape.history.starts_with("cut("),
+            "{}",
+            body.shape.history
+        );
+    }
+}

@@ -27,6 +27,7 @@
 #include <QToolButton>
 #include <QtLogging>
 
+#include "drawings/DrawingWorkspace.hpp"
 #include "framework/MessageBand.hpp"
 #include "sketch/Sketch3dController.hpp"
 #include "sketch/SketchController.hpp"
@@ -63,6 +64,12 @@ void MainWindow::mergeSketchSteps(const QString& name) {
 
 bool MainWindow::cancelSketch() {
   if (m_mode != Mode::Sketch) {
+    // A drawing sketch in the Design sketch editor on the sheet
+    // (mitcad#5845): cancelled as the drawing's Cancel Sketch cancels it,
+    // the sketch as it was when it was opened.
+    if (sheetSketchOpen()) {
+      m_drawingWorkspace->cancelDrawingSketch();
+    }
     return true;
   }
   const bool spatial = m_sketch3d != nullptr && m_sketch3d->isActive();

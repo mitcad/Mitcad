@@ -263,9 +263,7 @@ fn drawn_edge<K: Kernel>(
         .as_ref()
         .ok_or_else(|| "where two edges cross is picked by two edges".to_owned())?;
     let s = view
-        .shown
-        .iter()
-        .find(|s| s.body == pick.body && s.path.as_slice() == pick.path())
+        .placement(pick.body, pick.path())
         .ok_or_else(|| "the view no longer shows the body of one of its edges".to_owned())?;
     let shape = doc.shown_shape(s)?;
     let curve = doc
@@ -274,7 +272,6 @@ fn drawn_edge<K: Kernel>(
         .map_err(|_| "one of its edges is gone".to_owned())?;
     let curve = placed_curve(&curve, &s.transform);
     let found = doc.resolve_found(view, pick)?;
-    let eye = view.placed.spec.toward_eye;
     let curve2 = match (&curve, found.seen) {
         (CurveGeometry::Line { .. }, Seen::Line(a, b)) => Curve2::Segment(a, b),
         (
@@ -293,7 +290,7 @@ fn drawn_edge<K: Kernel>(
             sweep: arc.map_or(TAU, |(start, end)| end - start),
         },
         (
-            CurveGeometry::Circle { normal, .. },
+            CurveGeometry::Circle { .. },
             Seen::Circle {
                 center,
                 radius,
@@ -302,20 +299,19 @@ fn drawn_edge<K: Kernel>(
                 arc,
             },
         ) => {
-            // Seen from the side: a line across; at a slant an ellipse.
-            let facing = mitcad_vec3::unit(*normal).map_or(1.0, |n| mitcad_vec3::dot(n, eye));
-            if facing.abs() > 1e-6 {
-                return Err(
-                    "a circle or an arc seen at a slant is drawn as an ellipse: no point where \
-                     it crosses another edge is measured to"
-                        .to_owned(),
-                );
-            }
+            // Seen from the side: a line across.
             let (low, high) = arc.unwrap_or((-radius, radius));
             Curve2::Segment(
                 add2(center, mul2(across, low)),
                 add2(center, mul2(across, high)),
             )
+        }
+        (CurveGeometry::Circle { .. }, Seen::Ellipse(_)) => {
+            return Err(
+                "a circle or an arc seen at a slant is drawn as an ellipse: no point where \
+                 it crosses another edge is measured to"
+                    .to_owned(),
+            );
         }
         (CurveGeometry::Line { .. } | CurveGeometry::Circle { .. }, _) => {
             return Err("one of its edges is seen end on, as a point".to_owned());

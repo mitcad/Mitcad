@@ -132,6 +132,14 @@ Curve2 make_sheet_curve(const BoundedCurve2& input) {
     out.curve = new Geom2d_Ellipse(gp_Elips2d(
         gp_Ax2d(s.center, gp_Dir2d(std::cos(s.rotation), std::sin(s.rotation))),
         s.radius, s.minor_radius));
+    // The native range starts within the first turn from 0, whatever turn
+    // the public one lies on (mitcad#6262): a trim in a mirrored chart
+    // returns an ellipse's arc with negative parameters, and OCCT's
+    // projection of a point onto an ellipse finds nothing in a range such as
+    // [-pi - a, -pi + a], so the next trim of that chart refused the arc's
+    // history as ambiguous. The slack keeps a start at 0 less rounding.
+    out.parameter_offset =
+        -kTwoPi * std::floor((std::min(input.range.first, input.range.last) + 1.0e-12) / kTwoPi);
     break;
   case SegmentKind::BSpline:
     out.curve = spline_of(s);

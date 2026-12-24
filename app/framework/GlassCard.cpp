@@ -10,7 +10,6 @@
 #include <QDockWidget>
 #include <QEvent>
 #include <QKeyEvent>
-#include <QGraphicsOpacityEffect>
 #include <QHBoxLayout>
 #include <QImage>
 #include <QLabel>
@@ -186,7 +185,6 @@ protected:
     }
     QPainter painter(this);
     painter.setRenderHint(QPainter::Antialiasing);
-    painter.setOpacity(m_card->opacityLevel());
     const QRectF cardRect(margin(), margin(), m_card->width(), m_card->height());
     m_card->paintShadow(painter, cardRect, m_card->cornerRadius());
   }
@@ -608,30 +606,6 @@ void GlassCard::setVisible(bool visible) {
 
 void GlassCard::syncNativeWindow() {
   mac::attachGlassWindow(this, parentWidget()->window(), cornerRadius());
-}
-
-void GlassCard::setOpacityLevel(qreal opacity) {
-  m_opacity = std::clamp(opacity, 0.0, 1.0);
-  if (m_windowed) {
-    setWindowOpacity(m_opacity); // the window's alpha: the glass fades too
-    return;
-  }
-  if (m_opacity >= 1.0) {
-    // No effect at full opacity: it would render the card to a pixmap.
-    if (m_effect != nullptr) {
-      setGraphicsEffect(nullptr); // deletes it
-      m_effect = nullptr;
-    }
-  } else {
-    if (m_effect == nullptr) {
-      m_effect = new QGraphicsOpacityEffect(this);
-      setGraphicsEffect(m_effect);
-    }
-    m_effect->setOpacity(m_opacity);
-  }
-  if (m_shadow) {
-    m_shadow->update();
-  }
 }
 
 void GlassCard::setWidthAdjustable(int minimum, Qt::Edge edge) {

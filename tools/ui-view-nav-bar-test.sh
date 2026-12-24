@@ -24,8 +24,10 @@
 #   4. Fit in the bar fits the view.
 #   5. In a sketch on XZ: the bar is still shown; after Isometric View the
 #      bar's Look At looks at the sketch plane (from FRONT, along 0 1 0);
-#      the Sketch Palette's Snap to grid is the bar's Snap to Grid.
-#   6. Preferences > Display > Show the navigation bar off hides the bar,
+#      the Sketch Palette's Snap to grid is the bar's Snap to Grid (in the
+#      Floating layout with Show folded first, mitcad#5804: Snap to is
+#      below it, out of the short card's sight).
+#   6. Preferences > 3D View > Show the navigation bar off hides the bar,
 #      on shows it again.
 # The Windows counterpart is tools/ui-windows-view-nav-bar-test.ps1; the
 # pictures of the bar in both layouts and themes:
@@ -227,6 +229,14 @@ round() {
   bar_click "Look At" "Look At (bar)" "Navigation bar: Look At" "$layout: the bar's Look At clicked"
   ui_expect_new "Look at sketch" "$layout: the bar's Look At looks at the sketch"
   ui_expect_new "Sketch plane seen from FRONT (along 0 1 0)" "$layout: the sketch plane seen from FRONT again"
+  if [ "$layout" = floating ]; then
+    # Snap to (mitcad#5804) comes after Show, below the short card's sight:
+    # Show folded first, unfolded again after the snap steps.
+    ui_mark
+    ui_step "fold Show (palette heading)"  ui_click_logged "Palette heading Show"
+    ui_expect_new "Palette section Show folded" "$layout: Show folded, Snap to moves up"
+    ui_expect_new "Palette paletteGrid at" "$layout: the palette's Snap to grid laid out again"
+  fi
   ui_mark
   ui_step "Snap to grid (palette)"         ui_click_logged "Palette paletteGrid"
   ui_expect_new "Snap to grid off" "$layout: snap off from the palette"
@@ -234,14 +244,19 @@ round() {
   bar_click "Snap to Grid" "Snap to Grid (bar, in the sketch)" "Navigation bar: Snap to Grid" "$layout: the bar's Snap to Grid clicked in the sketch"
   ui_expect_new "Snap to grid on" "$layout: snap on from the bar in the sketch"
   states on on "Shaded with Visible Edges Only" "$layout: snap on again"
+  if [ "$layout" = floating ]; then
+    ui_mark
+    ui_step "unfold Show (palette heading)" ui_click_logged "Palette heading Show"
+    ui_expect_new "Palette section Show shown" "$layout: Show unfolded again"
+  fi
   ui_mark
   ui_step "finish sketch (Ctrl+Enter)"     ui_key ctrl+Return
   ui_expect_new "Sketch finished" "$layout: the sketch finished"
 
   echo "--- The preference"
   ui_mark
-  ui_step "Preferences: Display (search)"  ui_command "Preferences: Display"
-  ui_expect_new "Preferences opened: Display, " "$layout: Preferences on its Display page"
+  ui_step "Preferences: 3D View (search)"  ui_command "Preferences: 3D View"
+  ui_expect_new "Preferences opened: 3D View, " "$layout: Preferences on its 3D View page"
   ui_focus_dialog '^Preferences$'
   ui_step "Show the navigation bar off (Alt+V)" ui_key alt+v
   ui_step "OK (Enter)"                     ui_key Return
@@ -250,8 +265,8 @@ round() {
   ui_expect_new "Navigation bar hidden" "$layout: the bar hidden"
   [ "$layout" = floating ] && bar_in_floating_cards without
   ui_mark
-  ui_step "Preferences: Display (search)"  ui_command "Preferences: Display"
-  ui_expect_new "Preferences opened: Display, " "$layout: Preferences on its Display page again"
+  ui_step "Preferences: 3D View (search)"  ui_command "Preferences: 3D View"
+  ui_expect_new "Preferences opened: 3D View, " "$layout: Preferences on its 3D View page again"
   ui_focus_dialog '^Preferences$'
   ui_step "Show the navigation bar on (Alt+V)" ui_key alt+v
   ui_step "OK (Enter)"                     ui_key Return

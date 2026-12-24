@@ -250,3 +250,79 @@ fn a_schematic_shows_a_view_of_the_assembly_that_uses_it() {
     assert_eq!(frame.assembly().components.len(), 1);
     mitcad_model::testing::remove_temp(&dir);
 }
+
+/// The corners of what a linked view's groups draw as lines on the sheet:
+/// `[[left, bottom], [right, top]]`.
+fn line_extent(sheet: &Value, id: u64) -> [[f64; 2]; 2] {
+    let group = format!("L{id}");
+    let mut extent = [[f64::INFINITY; 2], [f64::NEG_INFINITY; 2]];
+    for item in sheet["groups"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|g| g["id"] == group.as_str())
+        .flat_map(|g| g["items"].as_array().unwrap().clone())
+    {
+        let points = item["line"]
+            .as_array()
+            .or_else(|| item["polyline"].as_array())
+            .cloned()
+            .unwrap_or_default();
+        for point in points {
+            for k in 0..2 {
+                let v = point[k].as_f64().unwrap();
+                extent[0][k] = extent[0][k].min(v);
+                extent[1][k] = extent[1][k].max(v);
+            }
+        }
+    }
+    assert!(
+        extent[0][0].is_finite(),
+        "view {id} draws no lines: {sheet}"
+    );
+    extent
+}
+
+#[test]
+fn a_schematics_view_of_the_assembly_follows_a_feature_edit_saved_there() {
+    // mitcad#5953: the assembly's block made taller by an edit of its
+    // extrusion and saved; the schematic's view of the assembly's front
+    // view then draws the taller outline, as wide as before.
+    let (dir, mut schematic) = project("5953-containing-edit");
+    let added = command(
+        &mut schematic,
+        json!({"cmd": "add_linked_drawing_view", "drawing": "D1", "source": "frame.mitcad",
+               "containing": true, "source_drawing": "D1", "source_view": 1,
+               "at": [120, 150], "base": base(&dir)}),
+    );
+    let id = added["view"].as_u64().unwrap();
+    let before = line_extent(&sheet(&schematic), id);
+    let (width, height) = (before[1][0] - before[0][0], before[1][1] - before[0][1]);
+    assert!(width > 0.0 && height > 0.0, "{before:?}");
+
+    // The 20 mm extrusion edited to 35 mm in the assembly and saved.
+    let mut frame = open(&dir, "frame.mitcad");
+    command(
+        &mut frame,
+        json!({"cmd": "edit_feature", "uid": "F2", "def": {"type": "extrude",
+               "profiles": [{"sketch": "F1", "region": R}],
+               "extent": {"type": "distance", "distance": 35}, "operation": "new_body"}}),
+    );
+    std::fs::write(dir.join("frame.mitcad"), frame.to_json()).unwrap();
+
+    let drawn = sheet(&schematic);
+    assert_ne!(view_of(&drawn, id)["broken"], true, "{drawn}");
+    let after = line_extent(&drawn, id);
+    let near = |a: f64, b: f64| (a - b).abs() < 1e-6 * b.abs().max(1.0);
+    assert!(
+        near(after[1][0] - after[0][0], width),
+        "as wide as before: {before:?} {after:?}"
+    );
+    assert!(
+        near((after[1][1] - after[0][1]) * 20.0, height * 35.0),
+        "35 / 20 as high as before: {before:?} {after:?}"
+    );
+    // The schematic itself still holds no model geometry.
+    assert!(schematic.assembly().components.is_empty());
+    mitcad_model::testing::remove_temp(&dir);
+}

@@ -21,6 +21,7 @@ struct BrepBodyData;
 namespace mitcad::brep {
 // mitcad/geometry/brep_import.hpp.
 struct Healed;
+struct WalkedFaces;
 } // namespace mitcad::brep
 
 namespace mitcad::bridge {
@@ -80,6 +81,18 @@ rust::String f3d_built_note(const F3dBuilt& built);
 // Bodies built from their neutral B-rep data with a build report (the
 // .ipt import).
 F3dBody build_brep_body(const f3d::BrepBodyData& data, ShapeList& shapes);
+
+// The curves the builds of a part's bodies gave the edges of their
+// free-form faces (brep::WalkedFaces, mitcad#6072), for the builds of its
+// other bodies.
+struct BodyWalks {
+  std::shared_ptr<brep::WalkedFaces> faces;
+};
+std::shared_ptr<BodyWalks> body_walks();
+// build_brep_body, taking the walks of the faces `walks` has and adding its
+// own.
+F3dBody build_brep_body_walked(const f3d::BrepBodyData& data, const std::shared_ptr<BodyWalks>& walks,
+                               ShapeList& shapes);
 bool shape_is_valid(const geometry::Shape& shape);
 // What OCCT's checker finds wrong with the shape, each once, as
 // "<sub-shape kind> <status>" keys in snake case; empty when valid

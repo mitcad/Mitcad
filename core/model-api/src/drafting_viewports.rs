@@ -55,6 +55,12 @@ named_enum! {
             /// current layer when left out.
             #[serde(default)]
             layer: Option<String>,
+            /// Instead of `place` (mitcad#5816): a point of the model space
+            /// and the sheet point it goes on, so that the view is placed
+            /// by that point (a symbol's connection point on a centre
+            /// line) rather than by its middle.
+            #[serde(default)]
+            anchor: Option<ViewportAnchor>,
         },
         "drafting_edit_viewport" => Edit {
             drawing: String,
@@ -94,7 +100,37 @@ named_enum! {
             /// and its frame's handles stay. A display locked allows it.
             #[serde(default)]
             show_frame: Option<bool>,
+            /// Instead of `place` (mitcad#5816): moves the view so that a
+            /// point of the model space lies on a sheet point, after the
+            /// other changes.
+            #[serde(default)]
+            anchor: Option<ViewportAnchor>,
         },
+    }
+}
+
+/// A model space view placed by one of its points (mitcad#5816): the
+/// point of the model space (the drawing's unit) and where it goes on the
+/// sheet (sheet millimetres).
+#[derive(Debug, Clone, Copy, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct ViewportAnchor {
+    model: [f64; 2],
+    at: [f64; 2],
+}
+
+impl ViewportAnchor {
+    /// The place of a view of `window` at `scale` that puts the point on
+    /// its sheet point.
+    fn place(&self, window: &Rect, scale: f64, mm: f64) -> Result<[f64; 2], ApiError> {
+        let model = point_of(self.model, "anchor's model point")?;
+        let at = point_of(self.at, "anchor's sheet point")?;
+        let middle = window.center();
+        let k = scale * mm;
+        Ok([
+            at[0] - (model[0] - middle[0]) * k,
+            at[1] - (model[1] - middle[1]) * k,
+        ])
     }
 }
 
@@ -261,7 +297,7 @@ fn shape(vp: &mut Viewport, place: [f64; 2], window: &Rect, scale: f64, mm: f64)
 /// made when it has none (`layer` its layer, else the current one; the
 /// sheet's views before it without a frame get theirs first, so that each
 /// view keeps its own); the frame's handle.
-fn set_frame(
+pub(crate) fn set_frame(
     drawing: &mut Drawing,
     si: usize,
     view: u32,
@@ -386,12 +422,19 @@ pub(crate) fn run<K: Kernel>(
             scale,
             fit,
             layer,
+            anchor,
         } => {
             let old = doc.find_drawing(&drawing)?;
             let uid = old.uid;
             usable(old)?;
             if sheet >= old.sheets.len() {
                 return Err(err(format!("{} has no sheet {sheet}", old.name)));
+            }
+            if anchor.is_some() && place.is_some() {
+                return Err(err(
+                    "a view is placed by its middle or by a point of it, not by both: give place \
+                     or anchor",
+                ));
             }
             let window = rect_of(window, "window")?;
             let mm = mm_of(old);
@@ -424,6 +467,12 @@ pub(crate) fn run<K: Kernel>(
                     let frame = rect_of(frame, "frame to fit")?;
                     fitted(&window, &frame, mm)?
                 }
+            };
+            // Placed by a point of it (mitcad#5816), at the scale given or
+            // fitted.
+            let place = match anchor {
+                Some(anchor) => anchor.place(&window, scale, mm)?,
+                None => place,
             };
             check(&window, scale, mm, place)?;
             let layer = match layer {
@@ -466,6 +515,7 @@ pub(crate) fn run<K: Kernel>(
             pan,
             zoom,
             show_frame,
+            anchor,
         } => {
             let old = doc.find_drawing(&drawing)?;
             let uid = old.uid;
@@ -492,9 +542,15 @@ pub(crate) fn run<K: Kernel>(
                 || zoom.is_some()
                 || pan.is_some()
                 || frame.is_some();
-            if !reshapes && place.is_none() && show_frame.is_none() {
+            if !reshapes && place.is_none() && anchor.is_none() && show_frame.is_none() {
                 return Err(err(
-                    "drafting_edit_viewport needs something to change: window, place, scale, frame, pan, zoom or show_frame",
+                    "drafting_edit_viewport needs something to change: window, place, scale, frame, pan, zoom, anchor or show_frame",
+                ));
+            }
+            if anchor.is_some() && (place.is_some() || frame.is_some()) {
+                return Err(err(
+                    "a view is placed by its middle, its frame or a point of it, one of them: give \
+                     place, frame or anchor",
                 ));
             }
             if frame.is_some() && (window.is_some() || place.is_some()) {
@@ -547,10 +603,16 @@ pub(crate) fn run<K: Kernel>(
             if let Some(q) = place {
                 p = point_of(q, "place")?;
             }
+            // Placed by a point of it (mitcad#5816), as it is after the
+            // other changes.
+            if let Some(anchor) = anchor {
+                p = anchor.place(&w, s, mm)?;
+            }
             check(&w, s, mm, p)?;
             // Show Frame alone, as it is: nothing changes, no undo step.
             let shown = frame_shown(old, si, view);
-            if !reshapes && place.is_none() && show_frame == Some(shown) {
+            let moved = place.is_some() || anchor.is_some();
+            if !reshapes && !moved && show_frame == Some(shown) {
                 return Ok(answer(old, si, view));
             }
             let mut changed = old.clone();
@@ -579,8 +641,8 @@ pub(crate) fn run<K: Kernel>(
             let result = answer(&changed, si, view);
             // Show Frame alone names its own undo step.
             let label = match show_frame {
-                Some(true) if !reshapes && place.is_none() => "Show Model Space View Frame",
-                Some(false) if !reshapes && place.is_none() => "Hide Model Space View Frame",
+                Some(true) if !reshapes && !moved => "Show Model Space View Frame",
+                Some(false) if !reshapes && !moved => "Hide Model Space View Frame",
                 _ => "Edit Model Space View",
             };
             doc.set_drawing(uid, label.to_owned(), changed)?;

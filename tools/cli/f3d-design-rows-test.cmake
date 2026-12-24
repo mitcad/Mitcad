@@ -16,9 +16,16 @@
 #   lab-queued designs (and their copies outside) left out of the deal;
 #   each part's limit its longest design with half as much more
 #   (mitcad#5073) or its whole sum (mitcad#4852), and 60 s; the
-#   repository's rows into the eight parts of f3d.corpus_designs.1 to .8
+#   repository's rows into the sixteen parts of f3d.corpus_designs.1 to .16
 #   with each design once, every part's limit under the former 1500 s of
 #   the whole test and holding its summed check time and 60 s;
+# - a design with a test of its own (`own test:`, mitcad#6060) is in no
+#   part, and has its twice-daily line in tools/test-categories.tsv as
+#   f3d.slow_designs.<id>, with no such line for any other design: each of
+#   the repository's designs is so in exactly one test; its limit, its time
+#   with half as much more or the floor; f3d-designs.cmake with OWN checks
+#   that design alone, named, and leaves the other row files (a broken one
+#   among them) alone;
 # - the final bodies' checks (f3d_design_body_checks, mitcad#4794) on
 #   reports of a few bodies: the face counts' difference in all against
 #   the row's `face difference` (0 without it; a smaller one a note, not a
@@ -35,6 +42,16 @@
 #   warnings name as the next item's start is a note, an item not verified
 #   or not in the report fails, one that is not parametric is left to the
 #   parametric check, and a design not saved fails;
+# - a row's `accepted deviation:` (mitcad#5907): read with its design's
+#   id as `<faces>:<mm>`, above 0.01 mm, within the row's surface deviation
+#   (which it needs) and with its why; it reaches the import as
+#   MITCAD_IMPORT_ACCEPTED_DEVIATION in the design's own run and its probe's;
+# - a row's `check script:` and `check traces:` (mitcad#6053): read with
+#   their design's id, the script one of tools/cli and the traces only with
+#   it; f3d_design_check_script runs the script on a run's files (its text
+#   and its trace, mitcad#6206; a trace without what the script asks of it
+#   fails for that, mitcad#6346), what it prints kept, its failure the
+#   design's problem;
 # - a row's `fallback:` (mitcad#5689): read with its design's id, no item
 #   of it named parametric too, its items without spaces;
 #   f3d_design_replaced_by_fallbacks takes a "replaced" replay whose
@@ -42,6 +59,9 @@
 #   but the first deviation, and not one with another fallback, stored
 #   bodies brought in at the end, a cut short import, no fallbacks or no
 #   `replaced`, nor a matching replay;
+# - a row's `broken in the design:` (mitcad#5112): read with its design's
+#   id, its items among the fallback items too, none of them named
+#   parametric or fallback as well;
 # - a row's `body trace:` (mitcad#5255): read with its design's id, saying
 #   why; f3d_design_body_trace on a report and a trace: a line per stored
 #   body, then the trace's lines telling where the bodies leave their
@@ -88,7 +108,8 @@
 #   `replay matches: yes` (one of its items that comes in parametric a
 #   note), and the row that names it parametric or not at all fails, as
 #   does one whose replay also took stored bodies in at the end
-#   (mitcad#5689); with none of
+#   (mitcad#5689); the same item named `broken in the design:` passes where
+#   its note says so and fails where it does not (mitcad#5112); with none of
 #   the designs found it fails too (a broken row is not hidden by a skip),
 #   and without the corpus variables it skips as before. (Not on Windows,
 #   whose corpus variables the script does not read with drive letters.)
@@ -123,12 +144,32 @@ foreach(row IN LISTS f3d_designs)
 endforeach()
 message("f3d design rows: ${count} designs in the repository's row files, ${out_count} out of the test")
 
-# The repository's rows in the eight parts (as tools/cli/CMakeLists.txt
-# deals them): each design in exactly one part.
-f3d_design_parts(8 ${f3d_designs})
+# The designs with a test of their own (mitcad#6060): each has its line in
+# the test categories, and no line names another design.
+file(STRINGS "${CMAKE_CURRENT_LIST_DIR}/../test-categories.tsv" category_lines REGEX "^f3d\\.slow_designs\\.")
+set(categorised "")
+foreach(line IN LISTS category_lines)
+  if(line MATCHES "^f3d\\.slow_designs\\.([^\t]+)\ttwice-daily\t")
+    list(APPEND categorised "${CMAKE_MATCH_1}")
+  else()
+    list(APPEND failures "tools/test-categories.tsv has a slow design's line that is not twice-daily: ${line}")
+  endif()
+endforeach()
+set(own_tests "${f3d_own_tests}")
+list(SORT categorised)
+list(SORT own_tests)
+if(NOT own_tests OR NOT categorised STREQUAL own_tests)
+  list(APPEND failures "the rows with \"own test\" (${own_tests}) are not the f3d.slow_designs.<id> lines of "
+                       "tools/test-categories.tsv (${categorised})")
+endif()
+
+# The repository's rows in the sixteen parts (as tools/cli/CMakeLists.txt
+# deals them): each design in exactly one part or in a test of its own.
+f3d_design_shared_rows(shared_rows ${f3d_designs})
+f3d_design_parts(16 ${shared_rows})
 set(dealt "")
 set(limits "")
-foreach(k RANGE 1 8)
+foreach(k RANGE 1 16)
   list(APPEND dealt ${f3d_part_${k}})
   list(APPEND limits ${f3d_part_${k}_timeout})
   # No part's limit reaches the 1500 s of the one test they replace.
@@ -144,13 +185,20 @@ foreach(k RANGE 1 8)
   endif()
 endforeach()
 list(JOIN limits ", " limits)
-message("f3d design rows: the eight parts' limits ${limits} s")
+message("f3d design rows: the sixteen parts' limits ${limits} s")
+foreach(row IN LISTS f3d_designs)
+  string(REGEX REPLACE "\\|.*" "" id "${row}")
+  list(FIND f3d_own_tests "${id}" at)
+  if(at GREATER -1)
+    list(APPEND dealt "${row}")
+  endif()
+endforeach()
 list(LENGTH dealt dealt_count)
 list(SORT dealt)
 set(all_rows "${f3d_designs}")
 list(SORT all_rows)
 if(NOT dealt STREQUAL all_rows)
-  list(APPEND failures "the repository's ${count} designs are not each in one of the eight parts (${dealt_count} dealt)")
+  list(APPEND failures "the repository's ${count} designs are not each in one of the sixteen parts or in a test of its own (${dealt_count} dealt)")
 endif()
 
 # Good and broken row files.
@@ -174,6 +222,7 @@ file(WRITE "${rows}/0000000a.txt"
      "departure fails: Fillet2,Fillet3\n"
      "carried: #1,Extrude2\n"
      "fallback: #3,Fillet4\n"
+     "broken in the design: #5\n"
      "body trace: the final bodies' differences are being traced\n"
      "after the replay: 15\n"
      "reference folder: yes\n")
@@ -273,13 +322,80 @@ file(WRITE "${rows}/00000020.txt"
      "# Fallback items with spaces.\n"
      "parametric: #0\n"
      "fallback: #1, #2\n")
+# An item broken in the design is named neither parametric nor fallback too
+# (mitcad#5112).
+file(WRITE "${rows}/00000030.txt"
+     "# A broken item named parametric too.\n"
+     "parametric: #0,#1\n"
+     "broken in the design: #1\n")
+file(WRITE "${rows}/00000031.txt"
+     "# A broken item named fallback too.\n"
+     "parametric: #0\n"
+     "fallback: #1\n"
+     "broken in the design: #1\n")
+# One stored body's accepted deviation (mitcad#5907): <mm> mm on the stored
+# body of <faces> faces and why, above 0.01 mm and within the row's surface
+# deviation, which it needs.
+file(WRITE "${rows}/00000021.txt"
+     "# An accepted deviation.\n"
+     "parametric: #0\n"
+     "surface deviation: 0.026\n"
+     "accepted deviation: 0.025 mm on the stored body of 229 faces: the file's rounding ends otherwise at one end\n")
+file(WRITE "${rows}/00000022.txt"
+     "# An accepted deviation without a surface deviation.\n"
+     "parametric: #0\n"
+     "accepted deviation: 0.025 mm on the stored body of 229 faces: a known cause\n")
+file(WRITE "${rows}/00000023.txt"
+     "# An accepted deviation above the surface deviation.\n"
+     "parametric: #0\n"
+     "surface deviation: 0.02\n"
+     "accepted deviation: 0.025 mm on the stored body of 229 faces: a known cause\n")
+file(WRITE "${rows}/00000024.txt"
+     "# An accepted deviation within the import's 0.01 mm.\n"
+     "parametric: #0\n"
+     "surface deviation: 0.02\n"
+     "accepted deviation: 0.01 mm on the stored body of 229 faces: a known cause\n")
+file(WRITE "${rows}/00000025.txt"
+     "# An accepted deviation without its why.\n"
+     "parametric: #0\n"
+     "surface deviation: 0.03\n"
+     "accepted deviation: 0.025 mm on the stored body of 229 faces\n")
+file(WRITE "${rows}/00000026.txt"
+     "# A script that checks more of the design's run, with its traces (mitcad#6053).\n"
+     "parametric: #0\n"
+     "check script: f3d-relationship-contexts-test.cmake\n"
+     "check traces: MITCAD_PATTERN_TRACE=1 MITCAD_LOG_TIMING=1\n")
+file(WRITE "${rows}/00000027.txt"
+     "# A check script outside tools/cli.\n"
+     "parametric: #0\n"
+     "check script: ../f3d-designs.cmake\n")
+file(WRITE "${rows}/00000028.txt"
+     "# A check script that is not there.\n"
+     "parametric: #0\n"
+     "check script: no-such-check.cmake\n")
+file(WRITE "${rows}/00000029.txt"
+     "# Traces without the script that reads them.\n"
+     "parametric: #0\n"
+     "check traces: MITCAD_PATTERN_TRACE=1\n")
+file(WRITE "${rows}/0000002a.txt"
+     "# Traces that are not switches.\n"
+     "parametric: #0\n"
+     "check script: f3d-relationship-contexts-test.cmake\n"
+     "check traces: PATTERN_TRACE=1\n")
 
 f3d_design_rows_read("${rows}")
 if(NOT f3d_departure_fails STREQUAL "0000000a:Fillet2,Fillet3")
   list(APPEND failures "the designs whose departure fails read as \"${f3d_departure_fails}\", not 0000000a:Fillet2,Fillet3")
 endif()
+if(NOT f3d_accepted_deviations STREQUAL "00000021:229:0.025")
+  list(APPEND failures "the designs' accepted deviations read as \"${f3d_accepted_deviations}\", not 00000021:229:0.025")
+endif()
+if(NOT f3d_check_scripts STREQUAL "00000026:f3d-relationship-contexts-test.cmake"
+   OR NOT f3d_check_traces STREQUAL "00000026:MITCAD_PATTERN_TRACE=1 MITCAD_LOG_TIMING=1")
+  list(APPEND failures "the designs' check scripts read as \"${f3d_check_scripts}\" with the traces \"${f3d_check_traces}\", not 00000026's")
+endif()
 set(expected_designs "0000000a|#0,#1,Extrude2|#1|60|1e-6|#2|yes|0.01|120|17|" "0000000f|#3|||||||||"
-                     "00000016|#0,#1|||||||||yes")
+                     "00000016|#0,#1|||||||||yes" "00000021|#0||||||0.026|||" "00000026|#0|||||||||")
 if(NOT f3d_designs STREQUAL expected_designs)
   list(APPEND failures "the good rows read as \"${f3d_designs}\", not \"${expected_designs}\"")
 endif()
@@ -310,17 +426,24 @@ if(NOT f3d_probes STREQUAL
   list(APPEND failures "the designs' probes read as \"${f3d_probes}\", not 00000016's three switches")
 endif()
 # (The fallback items, mitcad#5689.)
-if(NOT f3d_fallbacks STREQUAL "0000000a:#3,Fillet4")
-  list(APPEND failures "the designs' fallback items read as \"${f3d_fallbacks}\", not 0000000a:#3,Fillet4")
+if(NOT f3d_fallbacks STREQUAL "0000000a:#3,Fillet4,#5")
+  list(APPEND failures "the designs' fallback items read as \"${f3d_fallbacks}\", not 0000000a:#3,Fillet4,#5")
+endif()
+# (Those broken in the design, mitcad#5112.)
+if(NOT f3d_broken_in_design STREQUAL "0000000a:#5")
+  list(APPEND failures "the designs' broken items read as \"${f3d_broken_in_design}\", not 0000000a:#5")
 endif()
 list(LENGTH f3d_row_problems problem_count)
-if(NOT problem_count EQUAL 20)
-  list(APPEND failures "${problem_count} problems, not 20 (one per broken file): ${f3d_row_problems}")
+if(NOT problem_count EQUAL 30)
+  list(APPEND failures "${problem_count} problems, not 30 (one per broken file): ${f3d_row_problems}")
 endif()
 foreach(broken IN ITEMS "0000000b.txt line 3" "0000000d.txt line 2" 0000000e.txt "00000010.txt line 1" "00000011.txt line 3"
                         "00000012.txt line 3" "00000013.txt line 3" "00000014.txt line 3" "00000015.txt line 3"
                         "00000017.txt line 3" 00000018.txt 00000019.txt "0000001a.txt line 3" "0000001b.txt line 3"
                         "0000001c.txt line 3" 0000001d.txt "0000001e.txt line 3" 0000001f.txt "00000020.txt line 3"
+                        00000030.txt 00000031.txt
+                        00000022.txt 00000023.txt "00000024.txt line 4" "00000025.txt line 4"
+                        "00000027.txt line 3" "00000028.txt line 3" 00000029.txt "0000002a.txt line 4"
                         notarow.cmake)
   set(named FALSE)
   foreach(problem IN LISTS f3d_row_problems)
@@ -333,10 +456,83 @@ foreach(broken IN ITEMS "0000000b.txt line 3" "0000000d.txt line 2" 0000000e.txt
   endif()
 endforeach()
 foreach(problem IN LISTS f3d_row_problems)
-  if(problem MATCHES "0000000a|0000000c|0000000f|00000016")
+  if(problem MATCHES "0000000a|0000000c|0000000f|00000016|00000021|00000026")
     list(APPEND failures "a problem names a good row file: ${problem}")
   endif()
 endforeach()
+
+# A row's check script on a run's files (mitcad#6053): a text and a trace
+# with all it asks for pass; a text with a relationship that is not
+# parametric is the design's problem, with the script's own words kept, and
+# so is a trace of a copy that evaluates for long and takes no results
+# (mitcad#6206), a trace without a rounding of edge groups apart built in one
+# go and one with such a rounding that failed in one go (mitcad#6214,
+# mitcad#6346). No design is imported here, so every file of the run that the
+# script reads is written here, with all that the script asks for: a line the
+# script begins to ask for goes into script_copies or script_rounding too.
+set(script_work "${WORK}/check-script")
+file(MAKE_DIRECTORY "${script_work}")
+set(script_text "documents referred to: 5 linked from their files, 0 not\n"
+                "14 timeline items: 6 parametric, 0 partial, 0 fallback, 8 skipped, replay matches\n"
+                "relationships: 6 constraint sets, 15 of 15 constraints as rows\n")
+foreach(n RANGE 1 6)
+  list(APPEND script_text "  ${n} GeometricRelationship${n} GeometricRelationship parametric\n")
+endforeach()
+string(JOIN "" script_text ${script_text})
+string(REPLACE "skipped, replay" "skipped; replay" script_text "${script_text}")
+file(WRITE "${script_work}/00000026.txt" "${script_text}")
+# (The trace's lines as core/import-replay/src/references.rs and fillet_trace
+# in geometry/src/dressup.cpp write them.)
+string(CONCAT script_copies
+     "import: [1.20] the copy in Housing: 2 features evaluated, 0.41 s of evaluation; the longest of 0.5 s or more: []\n"
+     "import: [1.20] the copy in Housing: 7 results taken from its document; the first evaluated apart in each component: []\n"
+     "import: [1.90] the copy in Rail: 0 features evaluated, 0.00 s of evaluation; the longest of 0.5 s or more: []\n"
+     "import: [1.90] the copy in Rail: 4 results taken from its document; the first evaluated apart in each component: []\n")
+set(script_rounding "dressup-trace: fillet F12: all groups together at their exact size: built in 0.84 s\n")
+file(WRITE "${script_work}/00000026.trace" "${script_copies}${script_rounding}")
+f3d_design_check_script(00000026 f3d-relationship-contexts-test.cmake "${script_work}")
+if(NOT f3d_script_problem STREQUAL "" OR NOT f3d_script_out MATCHES "every relationship parametric"
+   OR NOT f3d_script_out MATCHES "2 copies, 11 results taken from their documents"
+   OR NOT f3d_script_out MATCHES "1 roundings of edge groups apart built in one go")
+  list(APPEND failures "a check script on a good run gave the problem \"${f3d_script_problem}\" and printed: ${f3d_script_out}")
+endif()
+string(REPLACE "GeometricRelationship4 GeometricRelationship parametric"
+               "GeometricRelationship4 GeometricRelationship fallback" script_bad_text "${script_text}")
+file(WRITE "${script_work}/00000026.txt" "${script_bad_text}")
+f3d_design_check_script(00000026 f3d-relationship-contexts-test.cmake "${script_work}")
+if(NOT f3d_script_problem MATCHES "^00000026: f3d-relationship-contexts-test.cmake failed"
+   OR NOT f3d_script_out MATCHES "GeometricRelationship4: ")
+  list(APPEND failures "a check script on a bad run gave the problem \"${f3d_script_problem}\" and printed: ${f3d_script_out}")
+endif()
+file(WRITE "${script_work}/00000026.txt" "${script_text}")
+file(WRITE "${script_work}/00000026.trace"
+     "import: [14.10] the copy in Housing: 9 features evaluated, 12.40 s of evaluation; the longest of 0.5 s or more: []\n"
+     "import: [14.10] the copy in Housing: 0 results taken from its document; the first evaluated apart in each component: []\n"
+     "${script_rounding}")
+f3d_design_check_script(00000026 f3d-relationship-contexts-test.cmake "${script_work}")
+if(NOT f3d_script_problem MATCHES "^00000026: f3d-relationship-contexts-test.cmake failed"
+   OR NOT f3d_script_out MATCHES "copy 1 evaluated 9 features in 12 s, 10 s or more"
+   OR NOT f3d_script_out MATCHES "the copies: 1, 0 results taken from their documents")
+  list(APPEND failures "a check script on a slow copy's trace gave the problem \"${f3d_script_problem}\" and printed: ${f3d_script_out}")
+endif()
+# (The good run's copies without its rounding: that is the one fault.)
+file(WRITE "${script_work}/00000026.trace" "${script_copies}")
+f3d_design_check_script(00000026 f3d-relationship-contexts-test.cmake "${script_work}")
+if(NOT f3d_script_problem MATCHES "^00000026: f3d-relationship-contexts-test.cmake failed"
+   OR NOT f3d_script_out MATCHES "6de035fa:[ \n]+no rounding of edge groups apart in the trace"
+   OR f3d_script_out MATCHES "the copies: |a rounding not built in one go")
+  list(APPEND failures "a check script on a trace without a rounding built in one go gave the problem \"${f3d_script_problem}\" and printed: ${f3d_script_out}")
+endif()
+# (One rounding built in one go, another not.)
+file(WRITE "${script_work}/00000026.trace"
+     "${script_copies}${script_rounding}"
+     "dressup-trace: fillet F15: all groups together at their exact size: failed in 2.10 s: no result\n")
+f3d_design_check_script(00000026 f3d-relationship-contexts-test.cmake "${script_work}")
+if(NOT f3d_script_problem MATCHES "^00000026: f3d-relationship-contexts-test.cmake failed"
+   OR NOT f3d_script_out MATCHES "a rounding not built in one go: F15: all groups together at their exact size: failed"
+   OR f3d_script_out MATCHES "no rounding of edge groups apart|the copies: ")
+  list(APPEND failures "a check script on a trace of a rounding not built in one go gave the problem \"${f3d_script_problem}\" and printed: ${f3d_script_out}")
+endif()
 
 # One design's row alone, as a child of the parallel run reads it.
 f3d_design_rows_read("${rows}" 0000000a)
@@ -482,6 +678,32 @@ if(NOT f3d_queued_rows STREQUAL "000000e1|#0|||||||300;000000e1-outside|#0||||||
   list(APPEND failures "the deal with 000000e1 in the lab queue left out \"${f3d_queued_rows}\" and dealt \"${f3d_part_1}\" "
                        "and \"${f3d_part_2}\"")
 endif()
+
+# A design with a test of its own is in no part (mitcad#6060); its limit is
+# 1.5 * 201 = 301.5 -> 302 and 60 s, twice that time with a probe, and the
+# floor of 240 and 60 s for a short check time or none.
+set(f3d_own_tests "000000d1;000000d5")
+f3d_design_shared_rows(shared ${timed})
+if(NOT shared STREQUAL "000000d6|#0|||||||30;000000d3|#0|||||||50;000000d2|#0|||||||90;000000d4|#0|||||||40")
+  list(APPEND failures "the rows without 000000d1 and 000000d5 are \"${shared}\"")
+endif()
+set(f3d_own_tests "")
+set(f3d_probes "000000f2:MITCAD_THREAD_WHOLE=0")
+foreach(case IN ITEMS "000000f1 201 362" "000000f2 201 663" "000000f3 36 300")
+  string(REPLACE " " ";" case "${case}")
+  list(GET case 0 own_id)
+  list(GET case 1 own_seconds)
+  list(GET case 2 expected)
+  f3d_design_own_timeout(limit "${own_id}|#0|||||||${own_seconds}")
+  if(NOT limit EQUAL expected)
+    list(APPEND failures "the own test of ${own_id} (${own_seconds} s) has a limit of ${limit} s, not ${expected} s")
+  endif()
+endforeach()
+f3d_design_own_timeout(limit "000000f4|#0|||||||")
+if(NOT limit EQUAL 300)
+  list(APPEND failures "an own test without a check time has a limit of ${limit} s, not 300 s")
+endif()
+set(f3d_probes "")
 
 # The limit itself, rounded up to whole seconds: 1.5 * 3 = 4.5 -> 5
 # (mitcad#5073), the sum 16 over 1.5 * 3 (mitcad#4852), 1.5 * 1 = 1.5 -> 2.
@@ -949,6 +1171,34 @@ else()
     list(APPEND failures "part 2 of 2, without a design, did not pass by itself (exit ${status}):\n${out}")
   endif()
 
+  # A design with a test of its own (mitcad#6060): its own run (OWN) checks
+  # it and fails with it named, the broken row file beside it not read; a
+  # part has no design left to check.
+  set(own_rows "${WORK}/own-rows")
+  file(MAKE_DIRECTORY "${own_rows}")
+  file(WRITE "${own_rows}/${good}.txt" "parametric: #0\nown test: its import is long\n")
+  execute_process(
+    COMMAND "${CMAKE_COMMAND}" -E env --unset=MITCAD_F3D_BACKUP --unset=MITCAD_TEST_TIME_SCALE
+            "MITCAD_F3D_CORPUS=${corpus}"
+            "${CMAKE_COMMAND}" "-DCLI=${no_cli}" "-DWORK=${WORK}/run-own-part" "-DROWS=${own_rows}" -DPART=1 -DPARTS=1
+            -P "${script}"
+    RESULT_VARIABLE status OUTPUT_VARIABLE out ERROR_VARIABLE out)
+  if(NOT status EQUAL 0 OR NOT out MATCHES "f3d designs: part 1 of 1: 0 designs" OR NOT out MATCHES "no design to check")
+    list(APPEND failures "a part checked a design that has a test of its own (exit ${status}):\n${out}")
+  endif()
+  file(WRITE "${own_rows}/0000000b.txt" "parametric: #0\ntime limit: soon\n")
+  execute_process(
+    COMMAND "${CMAKE_COMMAND}" -E env --unset=MITCAD_F3D_BACKUP --unset=MITCAD_TEST_TIME_SCALE
+            "MITCAD_F3D_CORPUS=${corpus}"
+            "${CMAKE_COMMAND}" "-DCLI=${no_cli}" "-DWORK=${WORK}/run-own" "-DROWS=${own_rows}" "-DOWN=${good}"
+            -P "${script}"
+    RESULT_VARIABLE status OUTPUT_VARIABLE out ERROR_VARIABLE out)
+  if(status EQUAL 0 OR NOT out MATCHES "f3d designs: ${good} by itself: 30 s of check time \\(limit 300 s\\)"
+     OR NOT out MATCHES "f3d designs \\(${good} by itself\\):" OR NOT out MATCHES "${good}: import-f3d failed"
+     OR out MATCHES "0000000b")
+    list(APPEND failures "a design's own test did not check it alone and fail with it named (exit ${status}):\n${out}")
+  endif()
+
   # A diagnosed design (mitcad#5112): its failed import is a line, not a
   # failure, and the test passes.
   set(diagnosed_rows "${WORK}/diagnosed-rows")
@@ -1081,6 +1331,34 @@ else()
   endif()
   if(shown_problems)
     list(APPEND failures "a design with a probe was not shown as expected (${shown_problems}; exit ${status}):\n${out}")
+  endif()
+
+  # A row's accepted deviation (mitcad#5907) reaches the import as
+  # MITCAD_IMPORT_ACCEPTED_DEVIATION=<faces>:<mm>, in its own run and its
+  # probe's: a stand-in that writes down what it was given.
+  set(accepting "${WORK}/accepting-cli")
+  file(MAKE_DIRECTORY "${accepting}")
+  file(WRITE "${accepting}/given.txt" "")
+  file(WRITE "${accepting}/mitcad-cli"
+       "#!/bin/sh\n"
+       "echo \"given \$MITCAD_IMPORT_ACCEPTED_DEVIATION\" >> \"${accepting}/given.txt\"\n"
+       "cp \"${fake}/report.json\" \"$4\"\n"
+       "cat \"${fake}/trace.txt\" >&2\n")
+  file(CHMOD "${accepting}/mitcad-cli" PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE GROUP_READ GROUP_EXECUTE)
+  file(WRITE "${diagnosed_rows}/${good}.txt"
+       "parametric: #0\ndiagnosis: its causes are not known\nsurface deviation: 0.03\n"
+       "accepted deviation: 0.025 mm on the stored body of 229 faces: a known cause\n"
+       "probe: MITCAD_THREAD_WHOLE=0\n")
+  execute_process(
+    COMMAND "${CMAKE_COMMAND}" -E env --unset=MITCAD_F3D_BACKUP --unset=MITCAD_TEST_TIME_SCALE
+            --unset=MITCAD_IMPORT_ACCEPTED_DEVIATION "MITCAD_F3D_CORPUS=${corpus}"
+            "${CMAKE_COMMAND}" "-DCLI=${accepting}/mitcad-cli" "-DWORK=${WORK}/run-accepted" "-DROWS=${diagnosed_rows}"
+            -P "${script}"
+    RESULT_VARIABLE status OUTPUT_VARIABLE out ERROR_VARIABLE out)
+  file(READ "${accepting}/given.txt" given)
+  if(NOT status EQUAL 0 OR NOT given STREQUAL "given 229:0.025\ngiven 229:0.025\n")
+    list(APPEND failures
+         "a row's accepted deviation did not reach both runs of the import as 229:0.025 (given \"${given}\"; exit ${status}):\n${out}")
   endif()
 
   # A design that fails keeps its run's trace and output (mitcad#5233):
@@ -1309,7 +1587,9 @@ else()
       "parametric: #0\nfallback: Fillet1,#2\nreplay matches: yes\n|pass|f3d designs: ${good}: #2 FilletFeature came in parametric \\(inputs read, no retry\\), which its row names fallback: move it to the row's parametric \\(a note, not a failure\\)"
       "parametric: #0,#2\nreplay matches: yes\n|fail|${good}: items fall back \\(not in the lab queue\\): #1"
       "parametric: #0,#1,#2\nreplay matches: yes\n|fail|${good}: Fillet1 fallback, not parametric \\(fillet failed\\)"
-      "parametric: #0,#2\nfallback: #1\nreplay matches: yes\n|end|${good}: the stored bodies replace the replay's beyond the row's fallback items: ")
+      "parametric: #0,#2\nfallback: #1\nreplay matches: yes\n|end|${good}: the stored bodies replace the replay's beyond the row's fallback items: "
+      "parametric: #0,#2\nbroken in the design: #1\nreplay matches: yes\n|broken|f3d designs: ${good}: #1 FilletFeature is broken in the design itself, as its row says"
+      "parametric: #0,#2\nbroken in the design: #1\nreplay matches: yes\n|fail|${good}: #1 FilletFeature falls back, but its note does not say that it is broken in the design, as its row does \\(fillet failed\\)")
   set(case_number 0)
   foreach(case IN LISTS fallback_cases)
     math(EXPR case_number "${case_number} + 1")
@@ -1319,6 +1599,12 @@ else()
     list(GET parts 2 wanted)
     if(expected STREQUAL "end")
       file(WRITE "${fallback_fake}/report.json" "${fallback_report_end}")
+    elseif(expected STREQUAL "broken")
+      # (Its note as the import writes it; the design passes.)
+      string(REPLACE "fillet failed" "the item is broken in the design itself: its profile no longer closes"
+             broken_report "${fallback_report}")
+      file(WRITE "${fallback_fake}/report.json" "${broken_report}")
+      set(expected "pass")
     else()
       file(WRITE "${fallback_fake}/report.json" "${fallback_report}")
     endif()

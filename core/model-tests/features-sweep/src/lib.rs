@@ -55,3 +55,8 @@ mod loft_pairing_4438_tests;
 // itself than the profile is wide across its pieces: a 3D sketch's chained
 // loop, planar chains and a chain of edges (mitcad#5639).
 mod path_meets_itself_5639_tests;
+// Loft's Keep Opening between two faces of one opening each (mitcad#5928).
+mod loft_keep_opening_5928_tests;
+// A loft's matching points, tangency at inner sections and connection
+// lines in the preview (mitcad#4669).
+mod loft_matching_4669_tests;

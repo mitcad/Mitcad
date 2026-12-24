@@ -12,6 +12,7 @@
 #include <cstdio>
 #include <initializer_list>
 #include <optional>
+#include <vector>
 
 namespace {
 
@@ -173,6 +174,49 @@ void sweepTests() {
   }
 }
 
+// A Tangent Arc from a point where two arcs meet (mitcad#6010, cloud report
+// #2323): the first arc goes on past the joint down and to the right, the
+// second up and to the left. An arc ended on either side continues the
+// curve on that side, a short arc leaving along it, instead of always the
+// first curve (a near full turn round for an end on the left).
+void nearestLeavingTests() {
+  using mitcad::sketch::nearestLeaving;
+  using mitcad::sketch::sweep;
+  using mitcad::sketch::tangentArc;
+  using mitcad::sketch::unit;
+  const V2 joint{35.0, 20.0};
+  const std::vector<V2> leaving{unit(V2{0.956, -0.293}), unit(V2{-0.956, 0.293})};
+  // Ended to the left, below and above the joint's height: the second.
+  for (const V2& end : {V2{-20.0, 0.0}, V2{0.0, 45.0}}) {
+    const int chosen = nearestLeaving(leaving, joint, end);
+    CHECK(chosen == 1);
+    const auto arc = tangentArc(joint, leaving[1], end);
+    CHECK(arc.has_value());
+    if (arc) {
+      CHECK(same(leavingAt(*arc, joint), leaving[1]));
+      CHECK(sweep(arc->start, arc->end) < kPi / 2.0);
+    }
+    // The first curve's arc to the same end: nearly a full turn round.
+    const auto loop = tangentArc(joint, leaving[0], end);
+    CHECK(loop.has_value() && sweep(loop->start, loop->end) > kPi);
+  }
+  // Ended to the right: the first, as before.
+  const V2 right{70.0, 0.0};
+  CHECK(nearestLeaving(leaving, joint, right) == 0);
+  const auto arc = tangentArc(joint, leaving[0], right);
+  CHECK(arc.has_value() && same(leavingAt(*arc, joint), leaving[0]) && sweep(arc->start, arc->end) < kPi / 2.0);
+  // The cursor on the joint: the first.
+  CHECK(nearestLeaving(leaving, joint, joint) == 0);
+  // Curves leaving the same way (held tangent to each other) count as one,
+  // the first of them, whichever is a hair nearer.
+  const std::vector<V2> same3{V2{-1.0, 0.0}, V2{1.0, 0.0}, unit(V2{1.0, 1e-9})};
+  CHECK(nearestLeaving(same3, V2{0.0, 0.0}, V2{10.0, 1.0}) == 1);
+  // One curve: kept whatever the end, also behind it.
+  const std::vector<V2> one{V2{1.0, 0.0}};
+  CHECK(nearestLeaving(one, V2{0.0, 0.0}, V2{-10.0, 1.0}) == 0);
+  CHECK(nearestLeaving({}, V2{0.0, 0.0}, V2{1.0, 0.0}) == -1);
+}
+
 } // namespace
 
 int lineArcsTests() {
@@ -180,6 +224,7 @@ int lineArcsTests() {
   arcTests();
   endTests();
   sweepTests();
+  nearestLeavingTests();
   return failures;
 }
 MITCAD_UNIT_TEST(lineArcsTests);

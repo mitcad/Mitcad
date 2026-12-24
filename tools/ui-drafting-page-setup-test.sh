@@ -23,7 +23,7 @@ mkdir -p "$root/build"
 work=$(mktemp -d "$root/build/ui-drafting-page-setup.XXXXXX")
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 "$cli" run "$here/ui-scripts/drafting-page-setup.json" --save "$work/drafting.mitcad" || exit 1
-export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=100
+export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/drafting-page-setup.mitcad-ui
 # Whether a PDF file strokes in a color (its "r g b RG" operator).
 pdf_strokes() { grep -aqE "(^|[^0-9.])$2 RG" "$1"; }

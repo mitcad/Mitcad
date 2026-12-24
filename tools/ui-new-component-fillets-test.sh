@@ -24,7 +24,6 @@ cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
 work=$(mktemp -d "$root/build/ui-new-component-fillets.XXXXXX")
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
-export MITCAD_TEST_STEP_MS=100
 export MITCAD_TEST_INPUT=$here/ui-scripts/new-component-fillets.mitcad-ui
 export MITCAD_TEST_WORK=$work
 "$cli" run "$here/ui-scripts/new-component-fillets.json" --save "$work/new-component-fillets.mitcad" || exit 1

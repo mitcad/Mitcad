@@ -1,0 +1,151 @@
+# SPDX-License-Identifier: MIT
+# The Simulate workspace's thermal studies (mitcad#3277, app/COMMANDS.md "The
+# Simulate workspace"), the input script of tools/ui-simulate-thermal-test.sh and
+# tools/ui-windows-simulate-thermal-test.ps1, on
+# tools/ui-scripts/simulate-thermal.json (a 100 x 20 x 10 block and the
+# material Shop steel with its elastic, expansion and conduction values):
+#
+#   1. New Study of the block with the Type Thermal: Thermal1;
+#   2. Temperature on a side face, Convection on the top face, each picked
+#      first, Heat Generation in every body;
+#   3. Check: the block's Plain iron has no thermal conductivity;
+#   4. Study Material: Shop steel by default (the first with a
+#      conductivity); Check: ready;
+#   5. Solve: meshed and solved; Results shows the temperatures in °C,
+#      kept by OK;
+#   6. the Browser's rows: Convection1 opened in its panel by a double
+#      click; Temperature1 deleted from its menu, back on Undo;
+#   7. a thermal stress study taking Thermal1's temperatures: Fixed on a
+#      side face, Study Material, Check: ready.
+wait-idle
+command view.fit
+wait-idle
+
+# 1. A thermal study.
+mark
+# The Simulate workspace (mitcad#5712) and its Thermal tab, the study's type.
+workspace SIMULATE
+click-logged '^Ribbon tab SIMULATE_THERMAL at '
+wait-log '^Ribbon tab shown: SIMULATE_THERMAL$'
+mark
+click-logged '^Browser Root/Bodies/Body1 at '
+wait-log 'Selected: 1 '
+command simulate.new_study
+wait-log '^Command New Study started'
+wait-idle
+key Return
+wait-log '^Simulation study added: Thermal1$'
+wait-log '^Browser simulation: Thermal1 \[\] not ready$'
+
+# 2. Temperature on a side face, Convection on the top face, Heat
+# Generation in every body.
+mark
+click-pick-offset 'face F1[.]b0/F1:side' 0 0 '^face F1:side'
+wait-log '^Selected: 1 face'
+command simulate.temperature
+wait-log '^Command Temperature started'
+key Return
+wait-log '^Simulation thermal condition added in Thermal1: Temperature1 temperature$'
+mark
+click-pick-offset 'face F1[.]b0/F1:top' 0 0 '^face F1:top'
+wait-log '^Selected: 1 face'
+command simulate.convection
+wait-log '^Command Convection started'
+key Return
+wait-log '^Simulation thermal condition added in Thermal1: Convection1 convection$'
+mark
+key Escape
+wait-idle
+command simulate.heat_generation
+wait-log '^Command Heat Generation started'
+key Return
+wait-log '^Simulation thermal condition added in Thermal1: HeatGeneration1 heat_generation$'
+wait-log '^Browser simulation: Thermal1 \[Temperature1 temperature, Convection1 convection, HeatGeneration1 heat_generation\] not ready$'
+
+# 3. Check: a thermal study asks for the conductivity, not the elastic
+# values.
+mark
+command simulate.check
+wait-log '^Simulation check Thermal1: body Body1: thermal conductivity not given for Plain iron$'
+
+# 4. Study Material: the body's own (Plain iron) by default since
+# mitcad#5925; Shop steel, with a conductivity, chosen for the study.
+mark
+click-logged '^Browser Root/Bodies/Body1 at '
+wait-log 'Selected: 1 '
+command simulate.material
+wait-log '^Command Study Material started'
+wait-log '^Simulation material panel: own [(]Plain iron[)]$'
+qt-choice input_material 'Shop steel'
+key Return
+wait-log '^Simulation material of Thermal1: shop_steel for F1[.]b0$'
+wait-log '^Browser simulation: Thermal1 \[Temperature1 temperature, Convection1 convection, HeatGeneration1 heat_generation\] ready$'
+mark
+command simulate.check
+wait-log '^Simulation check Thermal1: ready$'
+
+# 5. Solve: the block meshed (mitcad#2630) and its heat conduction solved
+# (no load cases); Results shows its temperatures in °C by default, kept by
+# OK, then hidden.
+mark
+command simulate.solve
+wait-log '^Simulation solve Thermal1 started$' 60
+wait-log '^Simulation solved Thermal1: 0 load case[(]s[)], solved$' 180
+mark
+command simulate.results
+wait-log '^Simulation results panel: Thermal1, solved$'
+key Return
+wait-log '^Simulation results kept: Simulation results overlay: Thermal1 +temperature, [0-9]+ vertices, [0-9]+ triangles, [-0-9.e+]+ °C to [-0-9.e+]+ °C$'
+command simulate.hide_results
+wait-idle
+
+# 6. The Browser's rows of the thermal conditions.
+mark
+dblclick-logged '^Browser Root/Simulation Studies/Thermal1/Convection1 at '
+wait-log '^Editing simulation thermal condition Convection1 with Convection'
+key Escape
+wait-idle
+mark
+context-menu-logged '^Browser Root/Simulation Studies/Thermal1/Temperature1 at ' 'Delete'
+wait-log '^Simulation thermal deleted from Thermal1: Temperature1$'
+wait-log '^Browser simulation: Thermal1 \[Convection1 convection, HeatGeneration1 heat_generation\] ready$'
+mark
+command edit.undo
+wait-log '^Browser simulation: Thermal1 \[Temperature1 temperature, Convection1 convection, HeatGeneration1 heat_generation\] ready$'
+
+# 7. A thermal stress study of the block taking Thermal1's temperatures.
+mark
+# New Study has no Type choice (mitcad#5947): the study is of the tab shown.
+click-logged '^Ribbon tab SIMULATE_THERMAL_STRESS at '
+wait-log '^Ribbon tab shown: SIMULATE_THERMAL_STRESS$'
+click-logged '^Browser Root/Bodies/Body1 at '
+wait-log 'Selected: 1 '
+command simulate.new_study
+wait-log '^Command New Study started'
+wait-idle
+qt-choice input_temperatures 'Thermal1'
+wait-idle
+key Return
+wait-log '^Simulation study added: ThermalStress1$'
+# A study's own tab is its type's (mitcad#5712).
+wait-log '^Ribbon tab shown: SIMULATE_THERMAL_STRESS$'
+mark
+click-pick-offset 'face F1[.]b0/F1:side' 0 0 '^face F1:side'
+wait-log '^Selected: 1 face'
+command simulate.fixed
+wait-log '^Command Fixed started'
+key Return
+wait-log '^Simulation support added in ThermalStress1: Fixed1 fixed$'
+mark
+click-logged '^Browser Root/Bodies/Body1 at '
+wait-log 'Selected: 1 '
+command simulate.material
+wait-log '^Command Study Material started'
+wait-log '^Simulation material panel: own [(]Plain iron[)]$'
+qt-choice input_material 'Shop steel'
+key Return
+wait-log '^Simulation material of ThermalStress1: shop_steel for F1[.]b0$'
+mark
+command simulate.check
+wait-log '^Simulation check ThermalStress1: ready$'
+expect-never 'TestDriver: FAIL|Simulation study refused|Simulation support refused|Simulation thermal condition refused|Simulation material refused|Simulation solve [^ ]+ (refused|stopped)'

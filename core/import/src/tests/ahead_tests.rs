@@ -248,6 +248,35 @@ fn a_definition_that_gave_way_goes_on_on_its_worker() {
     assert!(elapsed < 10.0, "{elapsed} s");
 }
 
+#[test]
+fn a_definition_that_gave_way_is_taken_once_it_ends() {
+    wall_clock();
+    // Every definition takes 3.6 s of the item's 9 s, more than its share
+    // (3 s), and the first gives the state: it gives way at 3 s, the next
+    // ones begin on workers, and at 3.6 s it is taken from its own. Before
+    // mitcad#6081 the import waited for the second one's share to end
+    // first, at 6 s (a rounding that ended 39.6 s after it began was taken
+    // at 46.6 s).
+    let kernel = || TestKernel {
+        directed: true,
+        slow: Some(SlowExtrusions {
+            regions: &[SMALL, LARGE],
+            along: true,
+            against: true,
+            seconds: 3.6,
+            deaf: false,
+        }),
+        ..TestKernel::default()
+    };
+    let (report, features, elapsed, _) = ahead_import(8, false, (SMALL, 10.0, false), kernel, 9.0);
+    assert_eq!(report.items[1].verified, Some(true), "{}", report.text());
+    let def = &features.last().unwrap()["def"];
+    assert_eq!(def["profiles"][0]["region"], SMALL, "{}", report.text());
+    assert_ne!(def["flip"], true, "{}", report.text());
+    // Not times MITCAD_TEST_TIME_SCALE (mitcad#2683): below two shares.
+    assert!(elapsed < 6.0, "{elapsed} s");
+}
+
 // Work beside the replay in parallel (mitcad#103).
 
 #[test]

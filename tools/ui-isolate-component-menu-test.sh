@@ -162,16 +162,16 @@ expect_shown "$ALL" "everything shown"
 
 echo "--- The tooltips of Isolate and Isolate Component on a face"
 ui_mark
-ui_step "right-click Body1 in Part:1"      ui_click_logged "Body F2.b0 in O1" 3
+ui_step "right-click body Part in Part:1"  ui_click_logged "Body F2.b0 in O1" 3
 expect_tip "Isolate" "$TIP_BODIES" "Isolate's tooltip: the selected bodies"
 ui_mark
-ui_step "right-click Body1 in Part:1"      ui_click_logged "Body F2.b0 in O1" 3
+ui_step "right-click body Part in Part:1"  ui_click_logged "Body F2.b0 in O1" 3
 expect_tip "Isolate Component" "$TIP_COMPONENT" "Isolate Component's tooltip: the picked placement"
 ui_step "Escape (clear the selection)"     ui_key Escape
 
 echo "--- A face of Part's body in Part:1: Isolate, then Isolate Component"
 ui_mark
-ui_step "right-click Body1 in Part:1"      ui_click_logged "Body F2.b0 in O1" 3
+ui_step "right-click body Part in Part:1"  ui_click_logged "Body F2.b0 in O1" 3
 expect_menu "Isolate" yes "the menu offers Isolate"
 expect_menu "Isolate Component" yes "and Isolate Component"
 expect_menu "Unisolate" no "and no Unisolate: nothing is isolated"
@@ -180,7 +180,7 @@ ui_step "Isolate"                          ui_menu_choose "Isolate"
 isolated_line "Isolated body F2.b0 in O1"
 expect_shown "F2.b0 in O1" "Isolate: the one body picked, in Part:1"
 ui_mark
-ui_step "right-click Body1 in Part:1"      ui_click_logged "Body F2.b0 in O1" 3
+ui_step "right-click body Part in Part:1"  ui_click_logged "Body F2.b0 in O1" 3
 expect_menu "Isolate Component" yes "isolated, Isolate Component still offered"
 expect_menu "Unisolate" yes "with Unisolate"
 ui_mark
@@ -215,9 +215,9 @@ ui_step "right-click the root's body"      ui_click_logged "Body F8.b0" 3
 expect_tip "Isolate" "$TIP_BODIES" "the root's body: Isolate's tooltip the selected bodies"
 ui_step "Escape (clear the selection)"     ui_key Escape
 ui_mark
-ui_step "click Body1 in Part:1"            ui_click_logged "Body F2.b0 in O1"
-ui_step "Ctrl+click Body1 in Part:2"       xdotool mousemove $(ui_logged_at "Body F2.b0 in O3") keydown ctrl click 1 keyup ctrl
-ui_step "right-click Body1 in Part:2"      ui_click_logged "Body F2.b0 in O3" 3
+ui_step "click body Part in Part:1"        ui_click_logged "Body F2.b0 in O1"
+ui_step "Ctrl+click body Part in Part:2"   xdotool mousemove $(ui_logged_at "Body F2.b0 in O3") keydown ctrl click 1 keyup ctrl
+ui_step "right-click body Part in Part:2"  ui_click_logged "Body F2.b0 in O3" 3
 ui_expect_new "Hide 2 Components" "both faces kept selected"
 expect_menu "Isolate" yes "two occurrences: Isolate offered"
 expect_menu "Isolate Component" no "but no Isolate Component"
@@ -226,20 +226,20 @@ ui_step "Escape (close the menu)"          ui_key Escape
 echo "--- A body hidden by its light bulb stays hidden"
 ui_step "Escape (clear the selection)"     ui_key Escape
 ui_mark
-ui_step "right-click Body2 in Part:1"      ui_click_logged "Body F4.b0 in O1" 3
+ui_step "right-click Body1 in Part:1"      ui_click_logged "Body F4.b0 in O1" 3
 ui_step "Hide > Hide Body"                 ui_menu_choose "Hide" "Hide Body"
-ui_expect_new "Hid body " "Body2's light bulb off"
-expect_shown "F2.b0 in O1, F2.b0 in O3, F6.b0 in O1/O2, F6.b0 in O3/O2, F8.b0" "Body2 hidden in both"
+ui_expect_new "Hid body " "Body1's light bulb off"
+expect_shown "F2.b0 in O1, F2.b0 in O3, F6.b0 in O1/O2, F6.b0 in O3/O2, F8.b0" "Body1 hidden in both"
 ui_step "Escape (clear the selection)"     ui_key Escape
 ui_mark
-ui_step "right-click Body1 in Part:1"      ui_click_logged "Body F2.b0 in O1" 3
+ui_step "right-click body Part in Part:1"  ui_click_logged "Body F2.b0 in O1" 3
 ui_mark
 ui_step "Isolate Component"                ui_menu_choose "Isolate Component"
 isolated_line "Isolated component C1 in O1"
-expect_shown "F2.b0 in O1, F6.b0 in O1/O2" "Part:1's shown bodies, Body2 still hidden"
+expect_shown "F2.b0 in O1, F6.b0 in O1/O2" "Part:1's shown bodies, Body1 still hidden"
 unisolate_from_empty_space
 expect_shown "F2.b0 in O1, F2.b0 in O3, F6.b0 in O1/O2, F6.b0 in O3/O2, F8.b0" \
-  "the rest shown again, Body2 still hidden"
+  "the rest shown again, Body1 still hidden"
 ui_stop_app
 
 echo "=== Floating"
@@ -247,20 +247,20 @@ ui_start_app --open "$FILE" --chrome=floating
 ui_step "fit (F6)"                         ui_key F6
 expect_shown "$ALL" "Floating: everything shown (the design as saved)"
 ui_mark
-ui_step "right-click Body1 in Part:1"      ui_click_logged "Body F2.b0 in O1" 3
+ui_step "right-click body Part in Part:1"  ui_click_logged "Body F2.b0 in O1" 3
 expect_tip "Isolate" "$TIP_BODIES" "Floating: Isolate's tooltip"
 ui_mark
-ui_step "right-click Body1 in Part:1"      ui_click_logged "Body F2.b0 in O1" 3
+ui_step "right-click body Part in Part:1"  ui_click_logged "Body F2.b0 in O1" 3
 expect_tip "Isolate Component" "$TIP_COMPONENT" "Floating: Isolate Component's tooltip"
 ui_mark
-ui_step "right-click Body1 in Part:1"      ui_click_logged "Body F2.b0 in O1" 3
+ui_step "right-click body Part in Part:1"  ui_click_logged "Body F2.b0 in O1" 3
 expect_menu "Isolate Component" yes "Floating: Isolate Component offered"
 ui_mark
 ui_step "Isolate Component"                ui_menu_choose "Isolate Component"
 isolated_line "Isolated component C1 in O1"
 expect_shown "F2.b0 in O1, F4.b0 in O1, F6.b0 in O1/O2" "Floating: Part:1 alone"
 ui_mark
-ui_step "right-click Body1 in Part:1"      ui_click_logged "Body F2.b0 in O1" 3
+ui_step "right-click body Part in Part:1"  ui_click_logged "Body F2.b0 in O1" 3
 expect_menu "Unisolate" yes "Floating: Unisolate offered"
 ui_mark
 ui_step "Unisolate"                        ui_menu_choose "Unisolate"

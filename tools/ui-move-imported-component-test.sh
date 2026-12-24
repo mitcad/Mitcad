@@ -21,7 +21,6 @@ trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
   { cat "$work/setup.log" >&2; exit 1; }
 export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/move-imported-component.mitcad-ui
-export MITCAD_TEST_STEP_MS=100
 ui_start_display
 ui_start_app --ui=qt --no-mcp --no-native-dialogs --open "$work/host.mitcad"
 for _ in $(seq 1 1800); do

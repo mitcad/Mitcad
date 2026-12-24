@@ -62,6 +62,7 @@
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <thread>
 #include <vector>
 
 #ifdef __linux__
@@ -496,6 +497,69 @@ void test_failed_occt_allocation(const fs::path& dir) {
       CHECK(contains(report, "extrude: out of memory"));
     }
   }
+}
+
+// The time limit, a cancel and the hang limit end the reading of the file
+// too (mitcad#6090: a large package was read for hours that none of them
+// ended). MITCAD_IMPORT_STALL=reading makes a reading that never gets done
+// by itself, with all it read held: each limit ends it with an error, the
+// open design stays as it was, and none of its threads is left, with the
+// watchdog and without, on one thread and on several.
+void test_reading_ended(const fs::path& dir) {
+  const fs::path file = dir / "bodies.f3d";
+  const fs::path package = dir / "package" / "Package.f3z";
+  const int running = static_cast<int>(mitcad::abandoned_imports());
+  // The error of an import of `path` into `document`; "" when it came in.
+  const auto import = [](mitcad::Document& document, const fs::path& path, const std::string& options) {
+    try {
+      document.import_f3d_timeline(path.string(), options);
+    } catch (const std::exception& e) {
+      return std::string(e.what());
+    }
+    return std::string();
+  };
+  // A new document (imported into with the watchdog where it has a hang
+  // limit) and one with features (never with it).
+  auto fresh = mitcad::new_document();
+  auto used = mitcad::new_demo_document();
+  const std::string fresh_before(fresh->to_json());
+  const std::string used_before(used->to_json());
+  const auto unchanged = [&] {
+    CHECK(std::string(fresh->to_json()) == fresh_before);
+    CHECK(std::string(used->to_json()) == used_before);
+    CHECK(static_cast<int>(mitcad::abandoned_imports()) <= running);
+  };
+
+  set_env("MITCAD_IMPORT_STALL", "reading");
+  const std::string over = "the import's time limit of 0.05 s was over before the file was read";
+  CHECK(contains(import(*fresh, file, R"({"time_limit": 0.05, "hang_limit": 60})"), over));
+  CHECK(contains(import(*fresh, package, R"({"time_limit": 0.05, "hang_limit": 60, "threads": 4})"), over));
+  CHECK(contains(import(*used, file, R"({"time_limit": 0.05})"), over));
+  unchanged();
+
+  CHECK(contains(import(*fresh, file, R"({"hang_limit": 0.3})"),
+                 "the import stopped: reading the file made no progress for 0.3 s"));
+  unchanged();
+
+  // A cancel from another thread while the file is read.
+  for (mitcad::Document* document : {&*fresh, &*used}) {
+    const rust::Box<mitcad::JobControl> control = mitcad::new_job_control();
+    document->attach_job(*control);
+    std::thread canceller([&control] {
+      std::this_thread::sleep_for(std::chrono::milliseconds(100));
+      control->cancel();
+    });
+    const std::string error = import(*document, file, R"({"hang_limit": 60})");
+    canceller.join();
+    document->detach_job();
+    CHECK(contains(error, "the import was stopped before the file was read"));
+  }
+  unchanged();
+  set_env("MITCAD_IMPORT_STALL", "");
+
+  // The same document takes the file afterwards.
+  CHECK(import(*fresh, file, R"({"hang_limit": 60})").empty());
+  CHECK(contains(std::string(fresh->query(R"({"query": "document"})")), "\"bodies\":2"));
 }
 
 void test_bad_input(const fs::path& dir) {
@@ -1295,6 +1359,7 @@ int main(int argc, char** argv) {
     test_watchdog_slow_build(dir);
     test_out_of_memory(dir);
     test_failed_occt_allocation(dir);
+    test_reading_ended(dir);
     test_bad_input(dir);
   } catch (const std::exception& e) {
     std::fprintf(stderr, "test_f3d_import: %s\n", e.what());

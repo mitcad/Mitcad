@@ -254,6 +254,18 @@ QJsonValue RenderEnvironmentPanel::value(const QString& key) const {
 }
 
 void RenderEnvironmentPanel::refresh() {
+  if (m_host.modelHeld()) {
+    // Once, when no job holds the model (mitcad#6319): an open command's
+    // preview may compute while a setting is changed here.
+    if (!m_refreshWaits) {
+      m_refreshWaits = true;
+      m_host.whenIdle(this, [this] {
+        m_refreshWaits = false;
+        refresh();
+      });
+    }
+    return;
+  }
   try {
     m_settings = m_host.model().queryObject({{QStringLiteral("query"), QStringLiteral("render_settings")}});
   } catch (const std::exception& e) {
@@ -986,7 +998,7 @@ bool RenderEnvironmentPanel::eventFilter(QObject* watched, QEvent* event) {
   if (!hit) {
     // A missed click is a hint, not an error (mitcad#1174): the secondary
     // text's colour until the aim ends.
-    setRoleStyleSheet(m_message, ColorRole::TextSecondary);
+    setRoleStyleSheet(m_message, quietTextRole());
     m_message->setText(tr("No face there: click a body's face (Esc cancels)."));
     qDebug().noquote() << "Render light aim: no face there";
     return true;

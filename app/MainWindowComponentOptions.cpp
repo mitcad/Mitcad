@@ -38,19 +38,27 @@ namespace {
 // control column (mitcad#5567; docs/ui-conventions.md, "A parameter
 // form"): the form's label column leaves the card's labels their room,
 // and the card's fields start and end where the form's controls do, as
-// the form's width changes.
+// the form's width changes. The card's rows are one more group of the
+// form's layout (mitcad#5731): on their lines while a row of the form is
+// on its line in that column and the card's fields have their room
+// there, else under their labels, ending where the form's controls end.
 void alignWithForm(CommandPanel& panel, ParameterForm* form) {
   if (form == nullptr) {
     return;
   }
-  form->setOuterControlsStart(panel.inputControlsNeed());
+  form->setOuterRows(panel.inputControlsNeed(), panel.inputFieldsNeed());
   const QPointer<ParameterForm> guarded(form);
   QObject::connect(form, &ParameterForm::columnsChanged, &panel, [&panel, guarded] {
     if (guarded) {
-      panel.alignInputs(guarded, guarded->controlsStart(), guarded->controlsEnd());
+      panel.alignInputs(guarded, guarded->controlsStart(), guarded->controlsEnd(), guarded->outerInLine());
     }
   });
-  panel.alignInputs(form, form->controlsStart(), form->controlsEnd());
+  QObject::connect(&panel, &CommandPanel::inputNeedsChanged, form, [&panel, guarded] {
+    if (guarded) {
+      guarded->setOuterRows(panel.inputControlsNeed(), panel.inputFieldsNeed());
+    }
+  });
+  panel.alignInputs(form, form->controlsStart(), form->controlsEnd(), form->outerInLine());
 }
 
 } // namespace

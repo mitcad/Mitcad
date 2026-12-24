@@ -86,3 +86,9 @@ mitcad-xt = { path = "../xt" }
 # The .sldasm import's mates as joints, below the bridges where their tests
 # run (mitcad#4444).
 mitcad-import-sldprt = { path = "../import-sldprt" }
+# The steps and the stop of a long read of an .f3d file (mitcad#6090).
+mitcad-reading = { path = "../reading" }
+# A trial package's identity (mitcad#5973).
+mitcad-appinfo = { path = "../appinfo" }
+# Test flights of a model aircraft for the 3D view (mitcad#6077).
+mitcad-flight = { path = "../flight" }

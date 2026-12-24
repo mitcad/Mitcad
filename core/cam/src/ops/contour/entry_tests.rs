@@ -31,6 +31,7 @@ fn op(side: Side) -> ContourOp {
             spindle_rpm: 18000.0,
             feed: 1000.0,
             plunge_feed: 300.0,
+            ramp_feed: None,
         },
         entry: Entry::Plunge,
         tabs: None,
@@ -231,6 +232,7 @@ fn tabs_are_laid_out_from_the_start_at_the_entry_position() {
         layout: TabLayout::Count { count: 4 },
         width: 4.0,
         height: 2.0,
+        shape: TabShape::Flat,
     });
     o.entry_points = vec![[30.0, -10.0]];
     let p = contour(&o, &tool()).unwrap();

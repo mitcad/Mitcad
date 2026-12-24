@@ -41,6 +41,7 @@ fn pattern_provenance_marks_only_omitted_dressup_inputs() {
         cleaned_bases: Default::default(),
         cleaning: false,
         finishing: false,
+        undo_floor: 0,
         unchanged: Default::default(),
         defined: Default::default(),
         at_final: false,
@@ -318,6 +319,60 @@ fn pattern_provenance_marks_only_omitted_dressup_inputs() {
             Some(distance),
             "{vector:?} {symmetric}"
         );
+    }
+    // By extent, a symmetric direction (mitcad#6249): the file measures it
+    // from the original to the farthest copy, MitCad over the whole span, so
+    // that the copies lie the file's extent / floor(q / 2) apart: 70 mm and
+    // 9 elements 17.5 mm (the reported design's holes), 4 elements over
+    // 30 mm 15 mm. A direction that is not symmetric, and a spacing, stay.
+    for (kind, symmetric, quantity, distance) in [
+        ("ExtentPatternDistanceType", true, 9.0, 7.0),
+        ("ExtentPatternDistanceType", true, 4.0, 3.0),
+        ("ExtentPatternDistanceType", true, 3.0, 7.0),
+        ("ExtentPatternDistanceType", true, 2.0, 7.0),
+        ("ExtentPatternDistanceType", true, 1.0, 7.0),
+        ("ExtentPatternDistanceType", false, 9.0, 7.0),
+        ("SpacingPatternDistanceType", true, 9.0, 7.0),
+    ] {
+        let number =
+            |value: f64, unit: &str| json!({"kind": "parameter", "value": value, "unit": unit});
+        let item = serde_json::from_value(
+            json!({"index": 4, "objectType": "RectangularPatternFeature",
+            "detail": {"inputEntities": [plain.clone()],
+                       "directionOneEntity": {"kind": "construction_axis", "origin": "Z"},
+                       "directionOne": [0.0, 0.0, 1.0],
+                       "isSymmetricInDirectionOne": symmetric,
+                       "quantityOne": number(quantity, ""),
+                       "distanceOne": number(distance, "cm"),
+                       "directionTwoEntity": {"kind": "construction_axis", "origin": "X"},
+                       "directionTwo": [1.0, 0.0, 0.0],
+                       "isSymmetricInDirectionTwo": symmetric,
+                       "quantityTwo": number(quantity, ""),
+                       "distanceTwo": number(-distance, "cm"),
+                       "patternDistanceType": kind}}),
+        )
+        .unwrap();
+        let candidates = importer
+            .translate_op("RectangularPatternFeature", &item)
+            .unwrap();
+        let def = &candidates[0].defs[0];
+        let by_extent = kind.starts_with("Extent");
+        assert_eq!(
+            def["distance_type"],
+            if by_extent { "extent" } else { "spacing" }
+        );
+        for (direction, sign) in [("direction1", 1.0), ("direction2", -1.0)] {
+            let taken = def[direction]["distance"].as_f64().unwrap();
+            // (Turned round where symmetric, mitcad#4975.)
+            let turned = if symmetric { -sign } else { sign };
+            if by_extent && symmetric && quantity > 1.0 {
+                let step = taken / (quantity - 1.0);
+                let expected = turned * 10.0 * distance / (quantity / 2.0_f64).floor();
+                assert!((step - expected).abs() < 1e-9, "{def}");
+            } else {
+                assert_eq!(taken, turned * 10.0 * distance, "{def}");
+            }
+        }
     }
     // A tapped hole's pattern copies its thread with it (mitcad#719).
     let item = serde_json::from_value(json!({"index": 6, "objectType": "CircularPatternFeature",
@@ -796,6 +851,54 @@ fn a_stream_decoded_path_pattern_reads_its_flags_centre_and_joined_copies() {
     assert_eq!(def["combine"], json!(true), "{def}");
     // The copies joined the extrusion's body.
     assert_eq!(doc.bodies().len(), 1);
+}
+
+#[test]
+fn a_symmetric_path_pattern_by_extent_takes_the_whole_span() {
+    // The file's extent runs from the original to the farthest copy
+    // (mitcad#6249), as a rectangular pattern's symmetric direction: 3
+    // copies over 15 mm lie 15 mm apart, a span of 30 mm.
+    let line = json!([{"_type": "PathEntity", "entity": {"kind": "sketch_entity",
+        "objectType": "SketchLine", "sketch_timeline_index": 0, "id": "c0"}}]);
+    for (symmetric, factor) in [(true, 2.0), (false, 1.0)] {
+        let mut item = path_pattern_item(line.clone(), true);
+        item["detail"]["patternDistanceType"] = json!("ExtentPatternDistanceType");
+        item["detail"]["isSymmetric"] = json!(symmetric);
+        let spacing = item["detail"]["distance"]["value"].as_f64().unwrap();
+        let dump = timeline_dump(vec![
+            rectangle_sketch(0),
+            extrude(1, 0, "NewBodyFeatureOperation", "d2"),
+            item,
+        ]);
+        let mut doc = Document::new(MockKernel::default());
+        let report = import(&mut doc, &dump);
+        let item = &report.items[2];
+        assert_eq!(item.outcome, Outcome::Parametric, "{}", report.text());
+        let value: Value = serde_json::from_str(
+            &doc.query(&format!(
+                r#"{{"query": "feature", "uid": "{}"}}"#,
+                item.features[0]
+            ))
+            .unwrap(),
+        )
+        .unwrap();
+        let def = &value["def"];
+        assert_eq!(def["distance_type"], "extent", "{def}");
+        assert_eq!(def["symmetric"].as_bool().unwrap_or(false), symmetric);
+        let distance = def["distance"].as_str().expect("a parameter");
+        let values: Value =
+            serde_json::from_str(&doc.query(r#"{"query": "parameters"}"#).unwrap()).unwrap();
+        let taken = values
+            .as_array()
+            .or_else(|| values["parameters"].as_array())
+            .into_iter()
+            .flatten()
+            .find(|p| p["name"] == distance)
+            .and_then(|p| p["value"].as_f64())
+            .unwrap_or_else(|| panic!("{distance} in {values}"));
+        // (Lengths are stored in centimetres.)
+        assert!((taken - factor * 10.0 * spacing).abs() < 1e-9, "{taken}");
+    }
 }
 
 /// The stored geometry of the tests, with each state asked for logged
@@ -1410,6 +1513,7 @@ fn a_pattern_of_a_pattern_also_tries_the_inner_patterns_features_once() {
         cleaned_bases: Default::default(),
         cleaning: false,
         finishing: false,
+        undo_floor: 0,
         unchanged: Default::default(),
         defined: Default::default(),
         at_final: false,
@@ -1620,6 +1724,7 @@ fn a_mirror_of_an_extrusion_up_to_an_object_also_tries_it_mirrored_as_it_is() {
         cleaned_bases: Default::default(),
         cleaning: false,
         finishing: false,
+        undo_floor: 0,
         unchanged: Default::default(),
         defined: Default::default(),
         at_final: false,
@@ -1953,6 +2058,7 @@ fn a_mirror_of_an_extrusion_that_changed_nothing_mirrors_the_tool_that_holds_it(
         cleaned_bases: Default::default(),
         cleaning: false,
         finishing: false,
+        undo_floor: 0,
         unchanged,
         defined: Default::default(),
         at_final: false,
@@ -2216,6 +2322,7 @@ fn an_ipt_mirror_of_a_fillet_tries_its_edges_by_name_first() {
         cleaned_bases: Default::default(),
         cleaning: false,
         finishing: false,
+        undo_floor: 0,
         unchanged: Default::default(),
         defined: Default::default(),
         at_final: false,
@@ -2385,4 +2492,67 @@ fn a_pattern_without_its_rounding_gives_way_to_the_rounded_copies() {
     assert!(!closer(&with, 3.1e-5, 3.1e-5));
     // Copies within the exact measure are taken as they are.
     assert!(!introduced(5e-6, 0.0));
+}
+
+/// A pattern of a feature that came in and of one the file keeps no result
+/// for (suppressed there) copies the first alone: the second has no tool,
+/// and the file's copies hold nothing of it (mitcad#6194: a chain wheel's
+/// gap cut by two profiles, one of them suppressed).
+#[test]
+fn a_pattern_leaves_out_an_object_the_file_keeps_no_result_for() {
+    let (mut items, mut geometry) = block_history(Vec::new());
+    let object = |index: i64| {
+        json!({"kind": "feature", "objectType": "ExtrudeFeature",
+               "name": format!("Extrude{index}"), "timeline_index": index})
+    };
+    items.push(
+        json!({"index": 3, "name": "C-Pattern1", "objectType": "CircularPatternFeature",
+        "detail": {
+            "inputEntities": [object(1), object(2)],
+            "patternEntityType": "FeaturesPatternType",
+            "axis": {"kind": "construction_axis", "name": "Z", "origin": "Z"},
+            "quantity": {"kind": "parameter", "value": 2.0, "unit": ""},
+            "totalAngle": {"kind": "parameter", "value": std::f64::consts::TAU, "unit": "rad"}
+        }}),
+    );
+    let mut reference = Document::new(TestKernel::default());
+    import_design(
+        &mut reference,
+        &timeline_dump(items[..2].to_vec()),
+        &mut NoGeometry,
+        &Options::default(),
+    );
+    add(
+        &mut reference,
+        json!({"type": "circular_pattern", "axis": "z", "quantity": 2,
+               "angle": std::f64::consts::TAU,
+               "objects": {"type": "features", "features": ["F2"]}}),
+    );
+    geometry.states[2] = shapes(&reference);
+    geometry.items = HashMap::from([(1, 1), (3, 2)]);
+    geometry.without_result = vec![2];
+    let mut doc = Document::new(TestKernel::default());
+    let report = import_design(
+        &mut doc,
+        &timeline_dump(items),
+        &mut geometry,
+        &Options::default(),
+    );
+    assert_eq!(
+        report.items[2].outcome,
+        Outcome::Skipped,
+        "{}",
+        report.text()
+    );
+    let item = &report.items[3];
+    assert_eq!(item.outcome, Outcome::Parametric, "{}", report.text());
+    let value: Value = serde_json::from_str(
+        &doc.query(&json!({"query": "feature", "uid": item.features[0]}).to_string())
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(
+        value["def"]["objects"],
+        json!({"type": "features", "features": ["F2"]})
+    );
 }

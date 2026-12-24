@@ -36,7 +36,6 @@ if [ "$#" != 2 ]; then
 fi
 ui_init "$1" "$2"
 UI_TIMEOUT=180
-export MITCAD_TEST_STEP_MS=100
 
 # adapt from to source target: the shared script with its one "key <from>"
 # line closing the Settings window by Cmd+W.

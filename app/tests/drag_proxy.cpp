@@ -1094,6 +1094,97 @@ void testFreeRingDrag() {
   const CommandState aroundX = drag(around, 0, 10 * degree);
   CHECK(std::abs(aroundX.value(QStringLiteral("rz")) - 270 * degree) < 5 * degree);
   CHECK(apartFromRingTurn(around, aroundX, 0, 10 * degree, middle, gp_Trsf()) < rounding);
+
+  // The three angles during one drag (mitcad#6118), as they follow from the
+  // drag's start: `x`, `y` and `z` in degrees.
+  const auto reads = [degree](const FreeMove& move, double x, double y, double z) {
+    return near(move.rx, x * degree, 1e-9) && near(move.ry, y * degree, 1e-9) && near(move.rz, z * degree, 1e-9);
+  };
+  // The reported case: the Z Angle -90 deg, then the Y ring. It turns the
+  // X Angle back, past 135 deg too, where the angles swapped to X 41, Y 180
+  // and Z -270 deg; after a whole turn the Y Angle reads 0, not 360 deg.
+  FreeMove quarterBack;
+  quarterBack.rz = -90 * degree;
+  for (const double turn : {130.0, 139.0, 135.0, 360.0}) {
+    const FreeMove after = freeRingTurn(quarterBack, 1, turn * degree);
+    CHECK(reads(after, -turn, 0, -90));
+    CHECK(sameRotation(after, quarterBack, 1, turn * degree));
+  }
+  // As the session sets them, the dragged angle's text written first: the Y
+  // and the Z Angle keep what they had (a parameter's name), and turned
+  // back to the start so has the X Angle, after steps that changed it.
+  CommandState swinging = inputs(0, 0, 0, 0, 0, -90);
+  swinging.setText(QStringLiteral("rx"), QStringLiteral("roll"));
+  swinging.setText(QStringLiteral("ry"), QStringLiteral("tilt"));
+  swinging.setText(QStringLiteral("rz"), QStringLiteral("swing"));
+  CommandState held = swinging;
+  for (const double turn : {139.0, 0.0}) {
+    held.setValue(QStringLiteral("ry"), turn * degree);
+    held.setText(QStringLiteral("ry"), QString::number(turn) + QChar(0x00B0));
+    freeRingDragged(1, swinging, held);
+    CHECK(near(held.value(QStringLiteral("rx")), -turn * degree, 1e-9));
+    CHECK((held.text(QStringLiteral("rx")) == QStringLiteral("roll")) == (turn == 0.0));
+    CHECK(held.value(QStringLiteral("ry")) == 0.0 && held.text(QStringLiteral("ry")) == QStringLiteral("tilt"));
+    CHECK(held.value(QStringLiteral("rz")) == swinging.value(QStringLiteral("rz")));
+    CHECK(held.text(QStringLiteral("rz")) == QStringLiteral("swing"));
+  }
+  // The dragged angle alone where it alone makes the turn, on past 180 deg:
+  // each ring with the other angles 0, the Z ring from any angles, the Y
+  // ring with the Z Angle 0.
+  const FreeMove none{};
+  CHECK(reads(freeRingTurn(none, 0, 270 * degree), 270, 0, 0));
+  CHECK(reads(freeRingTurn(none, 1, 270 * degree), 0, 270, 0));
+  CHECK(reads(freeRingTurn(none, 2, 270 * degree), 0, 0, 270));
+  CHECK(reads(freeRingTurn(anglesOf(mixed), 2, 270 * degree), 20, -35, 174));
+  CHECK(reads(freeRingTurn(anglesOf(steep), 1, 270 * degree), 30, 358, 0));
+  // The ring about the axis the Y Angle turns about, or against it: Y alone.
+  FreeMove quarterOn;
+  quarterOn.rz = 90 * degree;
+  CHECK(reads(freeRingTurn(quarterBack, 0, 270 * degree), 0, 270, -90));
+  CHECK(reads(freeRingTurn(quarterOn, 0, 270 * degree), 0, -270, 90));
+  // Two whole turns either way, a degree at a time, from angles of each
+  // kind (mixed, a Y Angle past 90 deg, angles past a whole turn): each
+  // step the ring's turn, no angle leaping (a swap leaps by half a turn;
+  // the X ring from `mixed` turns the X Angle by up to 12 deg a step), and
+  // at each whole turn the Y and the Z Angle where they began, the X Angle
+  // as many turns on.
+  for (const CommandState& from : {mixed, inputs(0, 0, 0, 0, 100, -60), inputs(0, 0, 0, -400, 20, 300)}) {
+    const FreeMove start = anglesOf(from);
+    for (int axis = 0; axis < 2; ++axis) {
+      bool turnedSo = true;
+      bool smooth = true;
+      FreeMove before = freeRingTurn(start, axis, -720 * degree);
+      for (int i = -720; i <= 720; ++i) {
+        const FreeMove now = freeRingTurn(start, axis, i * degree);
+        turnedSo = turnedSo && sameRotation(now, start, axis, i * degree);
+        smooth = smooth && std::max({std::abs(now.rx - before.rx), std::abs(now.ry - before.ry),
+                                     std::abs(now.rz - before.rz)}) < 15 * degree;
+        if (i % 360 == 0) {
+          CHECK(near(now.ry, start.ry, 1e-9) && near(now.rz, start.rz, 1e-9));
+          CHECK(near(std::abs(now.rx - start.rx), std::abs(i) * degree, 1e-9));
+        }
+        before = now;
+      }
+      CHECK(turnedSo);
+      CHECK(smooth);
+    }
+  }
+  // From a Y Angle of exactly 90 deg the ring turns on from the nearest set
+  // that makes the start's turn: no leap from the first step on.
+  CHECK(reads(freeRingTurn(anglesOf(locked), 1, 100 * degree), -10, 190, 0));
+  CHECK(reads(freeRingTurn(anglesOf(locked), 0, 100 * degree), 80, -10, 90));
+  CHECK(sameRotation(freeRingTurn(anglesOf(locked), 1, 100 * degree), anglesOf(locked), 1, 100 * degree));
+  CHECK(sameRotation(freeRingTurn(anglesOf(locked), 0, 100 * degree), anglesOf(locked), 0, 100 * degree));
+  // Of the two sets of a rotation, the one on the wanted Y Angle's side of
+  // 90 deg, however far its X Angle is from the wanted one.
+  const gp_Mat back = freeRotation(-139 * degree, 0, -90 * degree).VectorialPart();
+  CHECK(reads(freeAnglesNear(back, quarterBack), -139, 0, -90));
+  FreeMove other;
+  other.rx = 131 * degree;
+  other.ry = 180 * degree;
+  other.rz = -270 * degree;
+  CHECK(reads(freeAnglesNear(back, other), 41, 180, -270));
+
   // An angle that is no number yet (a minus sign typed alone): the dragged
   // angle alone, the others untouched.
   CommandState unfinished = reported;

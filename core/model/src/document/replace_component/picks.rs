@@ -386,6 +386,11 @@ pub(super) fn links_of(def: &FeatureDef) -> Links {
         // Bump Bending's bend, sketch and rules are its component's
         // (mitcad#5823).
         D::SheetBumpBend(_) => Links::None,
+        // Flatten's body, faces, edges and seam are its component's
+        // (mitcad#6260).
+        D::Flatten(_) => Links::None,
+        // Infill Zones' body is its component's (mitcad#6068).
+        D::InfillZones(_) => Links::None,
     }
 }
 

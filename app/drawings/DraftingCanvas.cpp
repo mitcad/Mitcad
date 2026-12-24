@@ -17,6 +17,7 @@
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPen>
+#include <QResizeEvent>
 #include <QStringList>
 #include <QTimer>
 #include <QTransform>
@@ -97,6 +98,8 @@ DraftingCanvas::DraftingCanvas(QWidget* parent) : QWidget(parent) {
 }
 
 void DraftingCanvas::setAsk(Ask ask) { m_ask = std::move(ask); }
+
+void DraftingCanvas::setAfterEvent(AfterEvent afterEvent) { m_afterEvent = std::move(afterEvent); }
 
 void DraftingCanvas::setDrawing(const QString& drawing) {
   if (drawing == m_drawing) {
@@ -255,10 +258,13 @@ void DraftingCanvas::zoomWindow(const QRectF& window) {
     return;
   }
   m_previous.append(Place{m_center, m_scale});
+  // Above the room the command line's strip takes when a command first
+  // asks (mitcad#5381), unless that leaves too little.
+  const int below = m_roomBelow < height() / 2 ? m_roomBelow : 0;
   const double sx = w.width() > 0.0 ? width() / w.width() : kMostScale;
-  const double sy = w.height() > 0.0 ? height() / w.height() : kMostScale;
+  const double sy = w.height() > 0.0 ? (height() - below) / w.height() : kMostScale;
   m_scale = std::min(sx, sy);
-  m_center = w.center();
+  m_center = w.center() - QPointF(0.0, below / (2.0 * m_scale));
   // Its place logged even when it is the one shown already (a window
   // zoomed again), so that each zoom's place follows it in the log.
   m_loggedPlace.clear();
@@ -537,6 +543,29 @@ void DraftingCanvas::changeEvent(QEvent* event) {
 
 void DraftingCanvas::resizeEvent(QResizeEvent* event) {
   QWidget::resizeEvent(event);
+  // Only its bottom edge moved (the command line's strip, mitcad#5381):
+  // the drawing stays where it is on the screen, its middle following
+  // half the change, rather than the drawing moving by half of it. The
+  // layouts may take the strip's change in more than one resize: the hold
+  // lasts until they have settled, a moment after the last of them.
+  const QSize before = event->oldSize();
+  if (m_holdPlace) {
+    if (m_shownOnce && before.isValid() && before.width() == width() && before.height() != height() &&
+        m_scale > 0.0) {
+      m_center.setY(m_center.y() + (before.height() - height()) / (2.0 * m_scale));
+      qDebug().noquote() << QStringLiteral("Drafting view kept in place: %1 px lower edge")
+                                .arg(height() - before.height());
+      constexpr int kStripSettleMs = 250;
+      ++m_holdSettling;
+      QTimer::singleShot(kStripSettleMs, this, [this] {
+        if (--m_holdSettling == 0) {
+          m_holdPlace = false;
+        }
+      });
+    } else {
+      m_holdPlace = false;
+    }
+  }
   m_imageCurrent = false;
   // The window asked for depends on the size.
   m_key = DraftingViewKey();
@@ -547,10 +576,15 @@ void DraftingCanvas::showEvent(QShowEvent* event) {
   QWidget::showEvent(event);
   if (!m_shownOnce && !m_drawing.isEmpty() && width() > 0) {
     m_shownOnce = true;
-    QTimer::singleShot(0, this, [this] {
+    const auto open = [this] {
       zoomOpening();
       m_previous.clear();
-    });
+    };
+    if (m_afterEvent) {
+      m_afterEvent(open);
+    } else {
+      QTimer::singleShot(0, this, open);
+    }
     return;
   }
   // Edits made while it was hidden.

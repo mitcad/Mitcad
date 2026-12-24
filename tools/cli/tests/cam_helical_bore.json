@@ -1,0 +1,62 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "Helical Bore on the geometry kernel (mitcad#6014): an 80 x 60 x 10 plate with a 6.3 mm hole 6 deep at (10, 10) (F2), an 18 mm one 5 deep at (30, 30) (F3), a 10 mm one through at (60, 20) (F4) and a 5 mm one through at (70, 50) (F5), narrower than the 6 mm end mill. Volume 48000 - pi (3.15^2 6 + 9^2 5 + 5^2 10 + 2.5^2 10)."},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": {"type": "origin", "plane": "xy"},
+    "corner": [0, 0], "length": 80, "width": 60, "height": 10, "operation": "new_body"}},
+  {"cmd": "add_feature", "def": {"type": "cylinder",
+    "plane": {"type": "fixed", "origin": [0, 0, 4], "normal": [0, 0, 1], "x_axis": [1, 0, 0]},
+    "center": [10, 10], "diameter": 6.3, "height": 7, "operation": "cut", "participants": ["F1.b0"]}},
+  {"cmd": "add_feature", "def": {"type": "cylinder",
+    "plane": {"type": "fixed", "origin": [0, 0, 5], "normal": [0, 0, 1], "x_axis": [1, 0, 0]},
+    "center": [30, 30], "diameter": 18, "height": 6, "operation": "cut", "participants": ["F1.b0"]}},
+  {"cmd": "add_feature", "def": {"type": "cylinder",
+    "plane": {"type": "fixed", "origin": [0, 0, -1], "normal": [0, 0, 1], "x_axis": [1, 0, 0]},
+    "center": [60, 20], "diameter": 10, "height": 12, "operation": "cut", "participants": ["F1.b0"]}},
+  {"cmd": "add_feature", "def": {"type": "cylinder",
+    "plane": {"type": "fixed", "origin": [0, 0, -1], "normal": [0, 0, 1], "x_axis": [1, 0, 0]},
+    "center": [70, 50], "diameter": 5, "height": 12, "operation": "cut", "participants": ["F1.b0"]}},
+  {"expect": {"body": "F1.b0", "volume": 45558.872552418}},
+  {"cmd": "cam_machine_put", "machine": {
+    "id": "router",
+    "machine": {
+      "name": "Bench router",
+      "controller": "grbl",
+      "travel": {"min": [0, 0, -120], "max": [600, 400, 0]},
+      "spindle": {"min_rpm": 8000, "max_rpm": 24000, "spin_up_seconds": 2, "nose_diameter": 50, "nose_length": 80},
+      "max_feed": 5000,
+      "rapid_feed": 6000,
+      "tool_changer": {"kind": "manual"}
+    },
+    "tools": {"tools": [
+      {"number": 1, "name": "6 mm flat end mill", "shape": {"kind": "flat"}, "diameter": 6,
+       "flute_length": 18, "length": 25, "cutting": {"spindle_rpm": 18000, "feed": 1200, "plunge_feed": 300}}
+    ]}
+  }},
+  {"cmd": "cam_setup_add", "setup": {"machine": "router"}},
+
+  {"comment": "The three holes from 6 to 30 mm in one operation, each to its own bottom: -6, -5 and the stock's -10."},
+  {"cmd": "cam_operation_add", "setup": 1, "operation": {
+    "kind": {"type": "helical_bore", "pitch": 1, "finish": {"feed": 600},
+             "holes": {"mode": "diameter_range", "min": 6, "max": 30}},
+    "tool": 1, "inputs": []}},
+  {"cmd": "cam_generate", "setup": 1},
+  {"expect": {"query": {"query": "cam_operations", "setup": 1},
+    "result": {"operations": [{"name": "Helical Bore 1", "state": "up_to_date"}]}}},
+  {"expect": {"query": {"query": "cam_operation_auto", "setup": 1, "changes": {
+      "kind": {"type": "helical_bore", "holes": {"mode": "diameter_range", "min": 6, "max": 30}}, "tool": 1, "inputs": []}},
+    "tolerance": 1e-6,
+    "result": {"values": {"bottom": {"min": -10, "max": -5, "source": "picks_by_hole"}}}}},
+  {"comment": "A round edge of the wide hole: as deep as the hole."},
+  {"expect": {"query": {"query": "cam_operation_auto", "setup": 1, "changes": {
+      "kind": {"type": "helical_bore"}, "tool": 1,
+      "inputs": [{"kind": "point", "at": {"body": "F1.b0", "edge": "E{F1:top|F3:side0}"}}]}},
+    "tolerance": 1e-6,
+    "result": {"values": {"bottom": {"value": -5, "source": "blind_hole"}}}}},
+
+  {"comment": "Simulated against the plate: no rapid through the stock, nothing cut into a wall or a floor, and the three holes' volume taken off, pi (3.15^2 6 + 9^2 5 + 5^2 10) but for the grid (a core left in the wide hole would be 141 mm3)."},
+  {"expect": {"query": {"query": "cam_simulate", "setup": 1, "result": "remaining", "resolution": 0.25},
+    "tolerance": 1e-6,
+    "result": {"rapid_cuts": [], "lowest": -10, "remaining": {"gouge": 0, "gouges": []}}}},
+  {"expect": {"query": {"query": "cam_simulate", "setup": 1, "result": "remaining", "resolution": 0.25},
+    "tolerance": 60, "result": {"removed": 2244.778}}}
+]

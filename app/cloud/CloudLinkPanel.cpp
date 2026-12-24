@@ -43,7 +43,7 @@ QLabel* dimLine(const QString& name) {
   label->setObjectName(name);
   label->setTextFormat(Qt::PlainText);
   label->setWordWrap(true);
-  setRoleStyleSheet(label, ColorRole::TextSecondary);
+  setRoleStyleSheet(label, quietTextRole());
   return label;
 }
 

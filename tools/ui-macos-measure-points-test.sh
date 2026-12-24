@@ -17,7 +17,7 @@ UI_TIMEOUT=170
 export MITCAD_TEST_WORK=$UI_OUT/files
 mkdir -p "$MITCAD_TEST_WORK"
 "$cli" run "$here/ui-scripts/measure-points.json" --save "$MITCAD_TEST_WORK/points.mitcad" || exit 1
-MITCAD_TEST_INPUT=$here/ui-scripts/measure-points.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$here/ui-scripts/measure-points.mitcad-ui \
   ui_run_app measure-points --ui=qt --no-recovery --no-mcp --open "$MITCAD_TEST_WORK/points.mitcad"
 ui_expect_log '^TestDriver: done' 'two fixed points read Distance, a point and an edge Minimum distance'
 ui_expect_no_log 'TestDriver: FAIL' 'no failed Measure assertion'

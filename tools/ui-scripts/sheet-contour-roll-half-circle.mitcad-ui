@@ -1,0 +1,114 @@
+# SPDX-License-Identifier: MIT
+# Unfold's Bends on contour rolls whose section has no straight part
+# (mitcad#6290; app/COMMANDS.md "Bends on a contour roll with a section of
+# arcs alone"), on sheet-contour-roll-half-circle.json (F4: a half circle
+# rolled along a line, an arc and a line, F7: its path's arc opened, the
+# last run fixed; F6: the half circle turned about an axis). Such a roll's
+# section is c1, its front; c2, the wall along the roll at the section's
+# end; c3, its back; c4, the wall at its start.
+#   1. Edit Feature on SheetUnfold1 (F7): the Bends row holds the wall c4
+#      on the path's arc, a face the roll's body has, highlighted with no
+#      pick missing on the body; OK unchanged keeps the definition, its
+#      point too, and the body in place.
+#   2. A new Unfold: a wall of F6 picked in Bends takes the turn. The
+#      curved face c1 picked with it takes the section's arc, and the row
+#      under Bends says so; picked again it is taken out. OK adds
+#      SheetUnfold2 (F8) with the turn alone, which the roll's chart holds
+#      open.
+# Run by tools/ui-sheet-contour-roll-half-circle-test.sh (Linux).
+expect-ever 'View area'
+wait-idle
+command view.front
+wait-idle
+command view.fit
+wait-idle 30
+expect-ever '^Timeline SheetUnfold1 at ' 30
+capture-model-number volume '{"query":"properties","bodies":["F4.b0"]}' total.volume
+capture-model-number x '{"query":"properties","bodies":["F4.b0"]}' total.bbox.min.0
+capture-model-number y '{"query":"properties","bodies":["F4.b0"]}' total.bbox.min.1
+capture-model-number z '{"query":"properties","bodies":["F4.b0"]}' total.bbox.min.2
+capture-model-number ytop '{"query":"properties","bodies":["F4.b0"]}' total.bbox.max.1
+# The last run of F4 stayed: up to y 100, the rest laid straight before it
+# (the arc at its neutral radius 60 + 0.85 x 16 = 73.6: 115.611 long).
+expect-near ${ytop} 100 0 0.001
+expect-near ${y} -95.610610 0 0.001
+
+# 1. Edit Feature on SheetUnfold1: the path's arc loaded as the wall and
+#    highlighted, OK unchanged.
+mark
+dblclick-logged '^Timeline SheetUnfold1 at '
+wait-log '^Editing F7 with Unfold$' 60
+wait-log '^Unfold input picks highlighted: stationary face F4:side[(]c1[)](#[0-9]+)? of F4[.]b0; bends face F4:side[(]c4[)](#[0-9]+)? of F4[.]b0$' 60
+wait-log '^Preview Unfold: ok' 60
+wait-idle 60
+expect-no-log 'not found on the body'
+expect-no-log 'sheet_bend_front'
+mark
+button '^OK$'
+wait-log '^Edited F7$' 60
+wait-idle 60
+expect-never 'Failed features: [^n]'
+expect-model-text '{"query":"feature","uid":"F7"}' 'def.type' '^sheet_unfold$'
+expect-model-text '{"query":"feature","uid":"F7"}' 'def.body' '^F4[.]b0$'
+expect-model-text '{"query":"feature","uid":"F7"}' 'def.stationary.feature' '^F4$'
+expect-model-text '{"query":"feature","uid":"F7"}' 'def.stationary.slot' '^0$'
+capture-model-number fixedx '{"query":"feature","uid":"F7"}' def.stationary_at.0
+capture-model-number fixedy '{"query":"feature","uid":"F7"}' def.stationary_at.1
+expect-near ${fixedx} 175 0 0
+expect-near ${fixedy} 8 0 0
+expect-model-text '{"query":"feature","uid":"F7"}' 'def.bends.0.feature' '^F4$'
+expect-model-text '{"query":"feature","uid":"F7"}' 'def.bends.0.slot' '^1$'
+expect-model-text '{"query":"sheet_state","body":"F4.b0"}' 'status' '^valid$'
+expect-model-text '{"query":"sheet_state","body":"F4.b0"}' 'charts.0.embedding.opened.0' '^1$'
+capture-model-number volumeedited '{"query":"properties","bodies":["F4.b0"]}' total.volume
+capture-model-number xedited '{"query":"properties","bodies":["F4.b0"]}' total.bbox.min.0
+capture-model-number yedited '{"query":"properties","bodies":["F4.b0"]}' total.bbox.min.1
+capture-model-number zedited '{"query":"properties","bodies":["F4.b0"]}' total.bbox.min.2
+capture-model-number ytopedited '{"query":"properties","bodies":["F4.b0"]}' total.bbox.max.1
+expect-near ${volumeedited} ${volume} 1e-9 1e-6
+expect-near ${xedited} ${x} 1e-9 1e-6
+expect-near ${yedited} ${y} 1e-9 1e-6
+expect-near ${zedited} ${z} 1e-9 1e-6
+expect-near ${ytopedited} ${ytop} 1e-9 1e-6
+
+# 2. A new Unfold of F6: Bends picked first, while no preview is drawn.
+mark
+command sheet.unfold
+wait-log '^Command Unfold started' 30
+wait-idle
+mark
+click-logged '^Panel Unfold input bends at [0-9]+,[0-9]+$'
+wait-log '^Pick places:' 30
+wait-idle
+click-pick 'face F6[.]b0/F6:side[(]c[24][)]'
+wait-log '^Unfold Bends: 1 face.*F6:side[(]c[24][)]' 30
+wait-idle
+expect-no-log '^Panel Unfold note bends_note: '
+mark
+click-pick 'face F6[.]b0/F6:side[(]c1[)]'
+wait-log '^Unfold Bends: 2 faces' 30
+wait-log "^Panel Unfold note bends_note: The curved face takes the arc of the roll's section[.] For the arc the roll runs along, pick the narrow side of the sheet there[.]" 30
+wait-idle
+mark
+click-pick 'face F6[.]b0/F6:side[(]c1[)]'
+wait-log '^Unfold Bends: 1 face.*F6:side[(]c[24][)]' 30
+wait-idle
+mark
+click-logged '^Panel Unfold input stationary at [0-9]+,[0-9]+$'
+wait-log '^Pick places:' 30
+wait-idle
+click-pick 'face F6[.]b0/F6:side[(]c1[)]'
+wait-log '^Unfold Fixed Face: 1 face' 30
+wait-log '^Preview Unfold: ok' 60
+wait-idle 60
+mark
+button '^OK$'
+wait-log '^Added Unfold as F8$' 60
+wait-idle 60
+expect-never 'Failed features: [^n]'
+expect-model-text '{"query":"feature","uid":"F8"}' 'def.bends.0.feature' '^F6$'
+expect-model-text '{"query":"feature","uid":"F8"}' 'def.bends.0.slot' '^1$'
+expect-model-text '{"query":"sheet_state","body":"F6.b0"}' 'status' '^valid$'
+expect-model-text '{"query":"sheet_state","body":"F6.b0"}' 'charts.0.embedding.opened.0' '^1$'
+expect-model-text '{"query":"sheet_state","body":"F6.b0"}' 'charts.0.embedding.opened.1' '^null$'
+expect-never 'TestDriver: FAIL'

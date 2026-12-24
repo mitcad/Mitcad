@@ -471,7 +471,7 @@ impl CodexStream {
             Asked::Initialize,
             "initialize",
             json!({"clientInfo": {"name": "mitcad", "title": "MitCad",
-                                  "version": env!("CARGO_PKG_VERSION")}}),
+                                  "version": mitcad_appinfo::version()}}),
         );
         Ok(vec![initialize])
     }

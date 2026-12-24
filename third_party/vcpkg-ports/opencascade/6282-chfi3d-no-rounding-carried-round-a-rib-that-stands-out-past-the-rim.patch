@@ -1,0 +1,102 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Fillets: a contour is carried on across a notch in the rim it rounds, not
+across a rib that stands out past the rim (mitcad#6282).
+
+ChFi3d_FilBuilder::AddAcrossNotches (0260) follows the boundary of a face of
+a contour's end edge from the contour's end over edges that lie within the
+rounding's contact distance of the end edge's line or circle, up to the next
+edge on that line or circle, and adds that edge to the rounding. The distance
+had no side: a rib on the edge's other face whose end lies in this face's
+plane (a plate's vertical edge rounded with 5 on both its long sides and round
+its end, a rib 6 wide and 2 high standing on the plate, flush with its side)
+took the boundary 2 past the edge and back within the ball's diameter, as a
+notch does the other way, and the 7 of the edge beyond the rib, which nobody
+gave, was rounded too. The bodies stored in the files leave that edge sharp:
+the rounding ends at the rib's side.
+
+Now the points of the boundary are measured along the direction into the
+face, square to the end edge: a boundary that goes out past the edge's line or
+circle by more than the tolerance (the corner's own, where larger) is a rib's,
+and nothing is carried. A notch, which breaks into the face, is crossed as
+before, and so is one in a circle's rim (the direction is turned with the
+circle).
+
+Upstream: with 0260.
+
+The patch's test and its lab case:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 6282.
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_FilBuilder.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_FilBuilder.cxx
+index 54a2b32950..fc9fae0ac5 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_FilBuilder.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_FilBuilder.cxx
+@@ -85,6 +85,7 @@
+ #include <TopExp_Explorer.hxx>
+ #include <TopoDS.hxx>
+ #include <gp.hxx>
++#include <gp_Circ.hxx>
+ #include <gp_Lin.hxx>
+ #include <ElCLib.hxx>
+ #include <Geom2d_Line.hxx>
+@@ -674,6 +675,45 @@ int ChFi3d_FilBuilder::AddAcrossNotches()
+       const TopoDS_Face& Fo = aFaces[1 - c]; // the face whose surface goes on beyond it
+       NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher> aVE;
+       TopExp::MapShapesAndUniqueAncestors(Fc, TopAbs_VERTEX, TopAbs_EDGE, aVE);
++      // (mitcad#6282) Which side of E's line or circle a point of Fc's boundary
++      // lies on: the distance along the direction into Fc, square to E, carried
++      // along E from V to the point. A notch breaks into Fc (positive); where
++      // the boundary goes out past E's line or circle (a rib standing on Fo
++      // whose end lies in Fc's surface), Fc has the material the ball rolls
++      // against there, and the rounding ends at the rib.
++      gp_Vec anInto;
++      int    nbOnFc = 0;
++      for (TopExp_Explorer ex(Fc, TopAbs_EDGE); ex.More(); ex.Next())
++      {
++        if (!ex.Current().IsSame(E))
++        {
++          continue;
++        }
++        nbOnFc++;
++        gp_Pnt aP;
++        gp_Vec aT;
++        aC.D1(tV, aP, aT);
++        if (ex.Current().Orientation() == TopAbs_REVERSED)
++        {
++          aT.Reverse();
++        }
++        anInto = gp_Vec(c == 0 ? N0 : N1).Crossed(aT);
++      }
++      if (nbOnFc != 1 || anInto.Magnitude() <= gp::Resolution())
++      {
++        continue;
++      }
++      anInto.Normalize();
++      const auto intoFace = [&](const gp_Pnt& P) {
++        if (aC.GetType() == GeomAbs_Line)
++        {
++          const gp_Lin aLine = aC.Line();
++          return gp_Vec(ElCLib::Value(ElCLib::Parameter(aLine, P), aLine), P).Dot(anInto);
++        }
++        const gp_Circ aCirc = aC.Circle();
++        const double  t     = ElCLib::Parameter(aCirc, P);
++        return gp_Vec(ElCLib::Value(t, aCirc), P).Dot(anInto.Rotated(aCirc.Axis(), t - tV));
++      };
+       TopoDS_Edge   aPrev = E;
+       TopoDS_Vertex aCur  = V;
+       for (int aStep = 0; aStep < 64; aStep++)
+@@ -739,6 +779,14 @@ int ChFi3d_FilBuilder::AddAcrossNotches()
+         {
+           break;
+         }
++        // (mitcad#6282: the boundary goes out past E, round a rib: no notch.
++        // A notch's last corner lies on E's line or circle within its own
++        // tolerance.)
++        const double anOut = std::max(aTol, 2. * BRep_Tool::Tolerance(aFar));
++        if (intoFace(aMid) < -anOut || intoFace(BRep_Tool::Pnt(aFar)) < -anOut)
++        {
++          break;
++        }
+         aPrev = aNext;
+         aCur  = aFar;
+       }

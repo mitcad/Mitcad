@@ -1,0 +1,15 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "mitcad#5972: the design draft_move_parting_line.json saved (Box1 88 x 88 x 12 mm, Draft1 Symmetric 3 degrees about XZ with move_parting_line) opened again: recomputed it gives the same block, +-44 at y = +-44 and +-46.306 at y = 0; an edit of its angle to 2 degrees keeps the option (+-(44 + 44 tan 2) = +-45.537 at y = 0, the box 2 * 45.537 across, 12 (88^2 + 88 * 44 tan 2) mm3)."},
+  {"cmd": "recompute", "all": true},
+  {"expect": {"feature": "F2", "status": "ok"}},
+  {"expect": {"body": "F1.b0", "volume": 95363.07505660722, "tolerance": 1e-8, "has_face": "F1:side1#0"}},
+  {"expect": {"body": "F1.b0", "bbox": {"min": [-46.305942288453814, -44, 0], "max": [46.305942288453814, 44, 12]},
+    "tolerance": 1e-4}},
+  {"cmd": "edit_feature", "uid": "F2", "def": {"type": "draft", "body": "F1.b0", "faces": ["F1:side1", "F1:side3"],
+    "plane": "xz", "angle": "2 deg", "symmetric": true, "move_parting_line": true}},
+  {"expect": {"feature": "F2", "status": "ok"}},
+  {"expect": {"body": "F1.b0", "volume": 94550.55863366456, "tolerance": 1e-8}},
+  {"expect": {"body": "F1.b0", "bbox": {"min": [-45.5365138576369, -44, 0], "max": [45.5365138576369, 44, 12]},
+    "tolerance": 1e-4}}
+]

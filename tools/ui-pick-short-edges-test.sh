@@ -12,11 +12,18 @@
 # side face that runs from it, takes the edge, not the side face, whose
 # long edges end within the same pixels; a click in the middle of a side
 # face's strip still takes the face; OK chamfers and rounds the three
-# (tools/ui-scripts/pick-short-edges.mitcad-ui). Then the narrow-face
-# script tools/ui-scripts/pick-narrow-face.mitcad-ui (mitcad#29: the middle
-# of a half-millimetre strip picks the face, also after it is selected) on
-# tools/ui-scripts/pick-narrow-face.json. Both in the Floating layout, at
-# device pixel ratio 1 and again at 1.5 (the reporter's).
+# (tools/ui-scripts/pick-short-edges.mitcad-ui). Then, in the same
+# application, tools/ui-scripts/pick-narrow-face.json is opened beside it for
+# the narrow-face script tools/ui-scripts/pick-narrow-face.mitcad-ui
+# (mitcad#29: the middle of a half-millimetre strip picks the face, also
+# after it is selected). Both in the Floating layout, at device pixel ratio
+# 1 and again at 1.5 (the reporter's): the picks' tolerances are in device
+# pixels.
+#
+# Its time (mitcad#6400: over 100 s on a loaded machine) went into frames
+# drawn by the software renderer and into the driver's ticks: hence no
+# multisampling, no camera glides, a tick of 30 ms and one application start
+# per ratio.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-pick-short-edges-test.sh
@@ -43,29 +50,47 @@ export MITCAD_TEST_EDGE_MM
 mkdir -p "$root/build"
 work=$(mktemp -d "$root/build/ui-pick-short-edges.XXXXXX") || exit 1
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
-export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=100
+# The driver takes one step, or one event of a click or a typed text, a
+# tick; what a step waits for keeps its wait (wait-log, wait-idle, the
+# settle after input).
+export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=30
+# No pixel is read here, only logged picks and results: the view draws
+# without multisampling and turns without animation.
+export MITCAD_VIEWPORT_AA=off
+mkdir -p "$UI_CONFIG/Mitcad"
+printf '\n[view]\nanimate=false\n' >> "$UI_CONFIG/Mitcad/Mitcad.conf"
 "$cli" run "$here/ui-scripts/pick-short-edges.json" --save "$work/pick-short-edges.mitcad" > "$work/setup.log" 2>&1 ||
   { cat "$work/setup.log" >&2; exit 1; }
 "$cli" run "$here/ui-scripts/pick-narrow-face.json" --save "$work/narrow.mitcad" > "$work/narrow-setup.log" 2>&1 ||
   { cat "$work/narrow-setup.log" >&2; exit 1; }
+
+# Both scripts as one, the second on its own design, opened in between. The
+# narrow-face script's picture is evidence of the macOS test only: its line
+# is a comment here.
+script=$work/pick-short-edges-and-narrow-face.mitcad-ui
+{
+  cat "$here/ui-scripts/pick-short-edges.mitcad-ui"
+  echo 'mark'
+  echo "open-file '\${MITCAD_TEST_WORK}/narrow.mitcad'"
+  echo "wait-log '^Document window created: ' 30"
+  echo 'wait-idle 30'
+  echo 'expect-model-bodies 1 150'
+} > "$script" || exit 1
+before=$(wc -l < "$script")
+sed 's/^screenshot /# &/' "$here/ui-scripts/pick-narrow-face.mitcad-ui" >> "$script" || exit 1
+export MITCAD_TEST_INPUT=$script
+
+echo "--- short thickness edges, then a narrow face, ratio $ratio"
+echo "line n of pick-narrow-face.mitcad-ui is line $before + n of the script run"
 ui_start_display
-
-# run_script script design what: the input script on the design, waited for.
-run_script() {
-  export MITCAD_TEST_INPUT=$here/ui-scripts/$1
-  ui_start_app --ui=qt --no-mcp --chrome=floating --open "$work/$2"
-  for _ in $(seq 1 900); do
-    kill -0 "$UI_RUNNER" 2> /dev/null || break
-    sleep 0.2
-  done
-  kill -0 "$UI_RUNNER" 2> /dev/null && { ui_fail "the $1 driver timed out (ratio $ratio)"; exit 1; }
-  wait "$UI_RUNNER" || { cat "$UI_LOG" >&2; exit 1; }
-  ui_expect_log 'TestDriver: done' "$3 (ratio $ratio)"
-}
-
-echo "--- short thickness edges, ratio $ratio"
-run_script pick-short-edges.mitcad-ui pick-short-edges.mitcad \
-  "three short thickness edges picked one after another into Chamfer and Fillet"
-echo "--- narrow face, ratio $ratio"
-run_script pick-narrow-face.mitcad-ui narrow.mitcad "the middle of a narrow face still picks the face"
+ui_start_app --ui=qt --no-mcp --chrome=floating --open "$work/pick-short-edges.mitcad"
+for _ in $(seq 1 1800); do
+  kill -0 "$UI_RUNNER" 2> /dev/null || break
+  sleep 0.2
+done
+kill -0 "$UI_RUNNER" 2> /dev/null && { ui_fail "the driver timed out (ratio $ratio)"; exit 1; }
+wait "$UI_RUNNER" || { cat "$UI_LOG" >&2; exit 1; }
+ui_expect_log 'Added fillet on 3 edge(s)' \
+  "three short thickness edges picked one after another into Chamfer and Fillet (ratio $ratio)"
+ui_expect_log 'TestDriver: done' "the middle of a narrow face still picks the face (ratio $ratio)"
 ui_finish "UI short thickness edges before their side faces, narrow faces kept (ratio $ratio)"

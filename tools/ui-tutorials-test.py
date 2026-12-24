@@ -160,6 +160,28 @@ shown; the first started again and left at once. Each closed page's
 private request context is let go once, CEF ends at the quit with no
 browser left open or being made, exit code 0, no fatal check.
 
+With installed-scopes (mitcad#3504, follow-up of mitcad#3346, a test of its
+own on Windows, app.ui-windows-tutorials-installed-scopes): this build's
+installer installs MitCad silently just for the current user and for all
+users, each in the installer's own folder, and the installed mitcad.exe is
+started as the installer's last page starts it (in the installation's
+folder) and as its Start menu shortcut starts it (the shortcut's target,
+arguments and working folder). In each run, with the build's web browser
+component: the example tutorial opens and is done, Back to Tutorials and
+Start Again open it again, and Component from Web opens; no refusal, and
+Windows' version read as Windows 10 or newer. Each run's version read and
+where it ran (the log's run line: the program that started it, the
+compatibility layers, the program, its working folder, elevation) are
+printed, a failed run's too. Every run, and the installer just for the
+current user, is started without administrator rights (Safer's normal user
+level at medium integrity), as a person's start is by either route, also
+where the tests' session is elevated; each run's line must say elevated no.
+In each scope one more run, started as the installer's last page starts it,
+has no web browser component yet: it is downloaded when the tutorial is
+started (this build's component, signed with a key of the test's own, from a
+local HTTPS server) and the tutorial opens right after the download.
+Skipped (77) without an installer newer than mitcad.exe.
+
 Usage: ui-tutorials-test.py <app> <cli> <output folder> [<Qt's bin> [<the built web browser component> [<example>]]]
        ui-tutorials-test.py resume <app> <cli> <output folder> [<Qt's bin> [<component> [<example>]]]
        ui-tutorials-test.py hold <app> <cli> <output folder> [<Qt's bin> [<component>]]
@@ -171,6 +193,7 @@ Usage: ui-tutorials-test.py <app> <cli> <output folder> [<Qt's bin> [<the built 
        ui-tutorials-test.py input-hint <app> <cli> <output folder> [<Qt's bin> [<component>]]
        ui-tutorials-test.py hold-commit <app> <cli> <output folder> [<Qt's bin> [<component>]]
        ui-tutorials-test.py reopen <app> <cli> <output folder> [<Qt's bin> [<component>]]
+       ui-tutorials-test.py installed-scopes <app> <build folder> <output folder> <Mesa's bin> <component> [<example>]
        ui-tutorials-test.py look <app> <output folder> [<Qt's bin> [<component> [<example>]]]
        ui-tutorials-test.py prepare <output folder> [<example>]   (the sources and the steps, for the macOS wrapper)
        ui-tutorials-test.py prepare-start-page <output folder> [<example>]   (the same for the Start page's runs)
@@ -178,15 +201,18 @@ Usage: ui-tutorials-test.py <app> <cli> <output folder> [<Qt's bin> [<the built 
 <example> is the example tutorials repository's folder; by default
 docs/examples/tutorials of this checkout.
 """
+import contextlib
 import json
 import os
 from pathlib import Path
 import re
+import secrets
 import shutil
 import stat
 import subprocess
 import sys
-import tempfile
+import time
+import zipfile
 
 # No lock of Chromium's left in a run's browsing profile
 # (tools/ui_web_profile.py, mitcad#2876).
@@ -626,7 +652,7 @@ def reading_workflow(source):
         lines += [
             "wait-idle",
             "mark",
-            "command tools.preferences.display",
+            "command tools.preferences.appearance",
             f"focus-dialog '{preferences_title}'",
             "qt-choice preferencesTheme '%s'" % choice,
             f"key {preferences_done}",
@@ -927,11 +953,14 @@ def example_listed(manifest, words):
     return "'^Tutorials: listed %s \\(%s\\) from .*: %s$'" % (EXAMPLE_TUTORIAL, re_text(manifest["title"]), words)
 
 
-def example_open(source, manifest, via="menu"):
+def example_open(source, manifest, via="menu", download=False):
     """The example's tutorial shown as a card on the Start page (mitcad#2346)
     by Help > Tutorials... (`via` "menu") or by the page's own Tutorials
     button ("button", the page shown), started from its card, installed and
-    opened: the driver's steps up to its page loaded with the bridge."""
+    opened: the driver's steps up to its page loaded with the bridge. With
+    `download` no web browser component is installed yet: its download is
+    asked for and accepted, and the tutorial opens right after it
+    (mitcad#3504)."""
     title = manifest["title"]
     lines = [
         # The example's repository the only source.
@@ -955,11 +984,20 @@ def example_open(source, manifest, via="menu"):
         "expect-log '^Library fetched: tutorials Example tutorials \\(\\) from ' 60",
         # Its card, not started; Start is its one action.
         "expect-log %s 30" % example_listed(manifest, "not started"),
+        # Of the source set above: from the published repository, the default,
+        # the settings were not kept.
+        "expect-no-log '^Tutorials: listed .* from https://github\\.com/'",
         "wait-idle",
         "button '^Start$' tutorialStart_%s" % EXAMPLE_TUTORIAL,
         "expect-log '^Tutorials: chosen %s \\(start\\)$' 20" % EXAMPLE_TUTORIAL,
         "expect-log '^Tutorial: installed %s %s \\([0-9]+ files\\) into ' 30"
         % (EXAMPLE_TUTORIAL, re_text(manifest["version"])),
+    ] + ([
+        "focus-dialog '^Tutorials$' 60",
+        "button '^Yes$'",
+        "expect-log '^Component from Web: downloading the web browser component https://127\\.0\\.0\\.1:' 30",
+        "expect-log '^Component from Web: loaded ' 180",
+    ] if download else []) + [
         "expect-log '^Tutorial: opened %s ' 30" % re_text(title),
         "focus-main",
         "expect-log '^Tutorial page loaded: file:.*/%s/index\\.html \\(bridge: yes\\)$' 90" % EXAMPLE_TUTORIAL,
@@ -1282,17 +1320,36 @@ def prepare_start_page(directory, example=None):
     return directory
 
 
+@contextlib.contextmanager
+def settings_folder(directory):
+    """A folder in `directory` for one run's settings, removed after it, with
+    the access rights of `directory`. Not tempfile's: on Windows Python makes
+    those for administrators and their owner alone, so a run without
+    administrator rights (run_unelevated) started by an administrator could
+    not write a setting: the sources set were not read and a finished
+    tutorial was listed as not started."""
+    folder = Path(directory) / ("settings-" + secrets.token_hex(4))
+    folder.mkdir()
+    try:
+        yield folder
+    finally:
+        remove(folder)
+
+
 def run_app(app, directory, name, qt_bin=None, component=None, script=None, arguments=(), start_page="0",
-            extra_environment=None, settings=None, allow_unsandboxed=True):
+            extra_environment=None, settings=None, allow_unsandboxed=True, cwd=None, unelevated=False):
     """The application with the driver's steps (<name>.mitcad-ui unless
     `script` is given), its sources and folders those of `directory`, the
     Start page at launch by `start_page` (MITCAD_START_PAGE), the variables
     of `extra_environment` and its settings file `settings` (INI text) when
     given, the test's tutorials allowed without the browser's sandbox unless
-    `allow_unsandboxed` is false; an error when it fails, or when the
-    browser started without logging its sandbox's state (mitcad#2679)."""
+    `allow_unsandboxed` is false, in the working folder `cwd` when given
+    (this process's otherwise), without administrator rights when
+    `unelevated` (Windows, run_unelevated; mitcad#3504); an error when it
+    fails, or when the browser started without logging its sandbox's state
+    (mitcad#2679)."""
     script = script or directory / (name + ".mitcad-ui")
-    with tempfile.TemporaryDirectory(prefix="settings-", dir=directory) as temporary:
+    with settings_folder(directory) as temporary:
         environment = environment_for(directory, temporary, qt_bin, component)
         if not allow_unsandboxed:
             environment.pop("MITCAD_TEST_UNSANDBOXED_TUTORIALS", None)
@@ -1302,15 +1359,27 @@ def run_app(app, directory, name, qt_bin=None, component=None, script=None, argu
             ini.parent.mkdir(parents=True, exist_ok=True)
             ini.write_text(settings, encoding="utf-8")
         environment["MITCAD_TEST_INPUT"] = str(script)
-        environment["MITCAD_TEST_STEP_MS"] = "100"
+        # The driver's own tick (mitcad#5994: the copied 100 ms tick only
+        # slowed every step; the scripts wait for the page's log lines).
         environment["MITCAD_START_PAGE"] = start_page
         environment.update(extra_environment or {})
+        if unelevated:
+            # The source is made with this process's rights and belongs to the
+            # administrators; git reads another owner's repository only where
+            # its global configuration says so.
+            configuration = temporary / "gitconfig"
+            configuration.write_text("[safe]\n\tdirectory = *\n", encoding="utf-8")
+            environment["GIT_CONFIG_GLOBAL"] = str(configuration)
         log_path = directory / (name + ".log")
+        command = [app, "--ui=qt", "--no-native-dialogs", "--no-recovery", "--no-mcp", *arguments]
         with log_path.open("wb") as log:
             try:
-                result = subprocess.run([app, "--ui=qt", "--no-native-dialogs", "--no-recovery", "--no-mcp",
-                                         *arguments],
-                                        env=environment, stdout=log, stderr=subprocess.STDOUT, timeout=RUN_TIMEOUT)
+                if unelevated:
+                    result = subprocess.CompletedProcess(command, run_unelevated(command, environment, cwd, log,
+                                                                                 RUN_TIMEOUT))
+                else:
+                    result = subprocess.run(command, env=environment, stdout=log, stderr=subprocess.STDOUT,
+                                            timeout=RUN_TIMEOUT, cwd=cwd)
             except subprocess.TimeoutExpired:
                 raise RuntimeError("the tutorials' UI workflow did not end in %d s: %s"
                                    % (RUN_TIMEOUT, log_path)) from None
@@ -3232,6 +3301,572 @@ def run_reopen(app, cli, directory, qt_bin=None, component=None, example=None):
           "with no browser left, exit code 0, no fatal check")
 
 
+# The installed-scopes runs (mitcad#3504, follow-up of mitcad#3346): this
+# build's installer installs MitCad silently in each of its scopes, in the
+# installer's own folders (just for the current user:
+# %LOCALAPPDATA%\Programs\Mitcad; for all users: Program Files\Mitcad), and
+# the installed mitcad.exe is started as each launch route starts it that
+# can be started without a desktop: as the installer's last page runs it
+# (its Run, in the installation's folder) and from the Start menu shortcut
+# the installation made (its target, arguments and working folder). The
+# elevated installer's start through the shell (explorer.exe) needs a desktop
+# session; the tests' session has none. Each run is without administrator
+# rights (run_unelevated), as a person's is by every route (the installer just
+# for the current user runs as the user, the elevated one starts MitCad
+# through the shell as the user, the shortcut is the shell's), also where the
+# tests' session is elevated; the installer just for the current user runs so
+# too (mitcad#3504, second round). The third run of a scope is the first
+# start after an installation, where the refusal was reported (third round):
+# started as the last page starts it, with no web browser component
+# installed, which is downloaded as the tutorial is started, and the
+# tutorial opened right after.
+INSTALLED_SCOPES = ("user", "all")
+INSTALLED_SCOPE_WORDS = {"user": "just for the current user", "all": "for all users"}
+INSTALLED_ROUTES = ("installer", "shortcut")
+INSTALLED_DOWNLOAD = "download"
+# The version of the package the test serves: a release's form, which the
+# build's own ("0.0.0-build") is not told apart from in a log.
+SERVED_COMPONENT_VERSION = "2026.101.1"
+# Mesa's software OpenGL beside the installed copy (a VM has no GPU), as
+# tools/installer-windows-test.ps1 does.
+MESA_DLLS = ("opengl32.dll", "libgallium_wgl.dll")
+# The exit code ctest takes for skipped (SKIP_RETURN_CODE).
+SKIPPED = 77
+
+
+def update_test_hooks(build):
+    """Whether the build reads the tests' update variables (the CMake
+    option MITCAD_UPDATE_TEST_HOOKS, docs/updates.md "The test hooks"); a
+    release's does not."""
+    cache = Path(build) / "CMakeCache.txt"
+    try:
+        text = cache.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return False
+    return re.search(r"^MITCAD_UPDATE_TEST_HOOKS:BOOL=(ON|1|TRUE|YES|Y)\s*$", text, re.MULTILINE) is not None
+
+
+def find_openssl():
+    """openssl of the PATH or of Git for Windows (as
+    tools/installer-windows-test.ps1 finds it), or None."""
+    found = shutil.which("openssl")
+    if found:
+        return found
+    git_folder = Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "Git"
+    for name in ("mingw64/bin/openssl.exe", "usr/bin/openssl.exe"):
+        if (git_folder / name).is_file():
+            return str(git_folder / name)
+    return None
+
+
+def package_component(component, package):
+    """The built web browser component's folder as a release's package (a
+    zip with component.json at its top) of SERVED_COMPONENT_VERSION; its
+    component.json's content."""
+    component = Path(component)
+    described = json.loads((component / "component.json").read_text(encoding="utf-8"))
+    described["version"] = SERVED_COMPONENT_VERSION
+    with zipfile.ZipFile(package, "w", zipfile.ZIP_DEFLATED, compresslevel=1) as archive:
+        archive.writestr("component.json", json.dumps(described))
+        for path in sorted(component.rglob("*")):
+            name = path.relative_to(component).as_posix()
+            if path.is_file() and name != "component.json":
+                archive.write(path, name)
+    return described
+
+
+@contextlib.contextmanager
+def served_component(build, component, directory):
+    """The built component served as a release serves it (mitcad#3504): its
+    package and an update manifest signed with a key made for this run, on
+    a local HTTPS server (update-test-server.py) with a certificate made for
+    it. Gives the environment that has a test build of MitCad download it;
+    the server is ended and the package removed after."""
+    tool = next((path for path in (Path(build) / "mitcad-release.exe", Path(build) / "core" / "mitcad-release.exe")
+                 if path.is_file()), None)
+    openssl = find_openssl()
+    if tool is None or openssl is None:
+        raise RuntimeError("the download needs openssl and the build's mitcad-release (%s, %s)" % (openssl, tool))
+    www = directory / "www"
+    www.mkdir(parents=True)
+    certificate, key, port_file = directory / "cert.pem", directory / "key.pem", directory / "port"
+    with (directory / "server.log").open("ab") as log:
+        subprocess.run([openssl, "req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1",
+                        "-nodes", "-days", "2", "-subj", "/CN=localhost",
+                        "-addext", "subjectAltName=IP:127.0.0.1,DNS:localhost",
+                        "-keyout", str(key), "-out", str(certificate)],
+                       stdout=log, stderr=subprocess.STDOUT, check=True, timeout=60)
+        package = www / "component.zip"
+        described = package_component(component, package)
+        server = subprocess.Popen([sys.executable, str(Path(__file__).resolve().parent / "update-test-server.py"),
+                                   str(www), str(certificate), str(key), str(directory / "requests.log"),
+                                   str(port_file)], stdout=log, stderr=subprocess.STDOUT)
+        try:
+            limit = time.monotonic() + 30
+            while not port_file.is_file():
+                if server.poll() is not None or time.monotonic() > limit:
+                    raise RuntimeError("the HTTPS server did not start: %s" % (directory / "server.log"))
+                time.sleep(0.1)
+            base = "https://127.0.0.1:%s" % port_file.read_text(encoding="ascii").strip()
+            signing = dict(os.environ, MITCAD_RELEASE_KEY=secrets.token_hex(32))
+            signing.pop("MITCAD_RELEASE_KEY_FILE", None)
+            public = subprocess.run([str(tool), "public-key"], env=signing, capture_output=True, text=True,
+                                    check=True, timeout=60).stdout.strip()
+            subprocess.run([str(tool), "manifest", "--version", "0.0.1", "--notes", base + "/notes.html",
+                            "--browser", described["platform"], str(described["abi"]), SERVED_COMPONENT_VERSION,
+                            described["cef"], "0" * 64, str(package), base + "/component.zip",
+                            "--out", str(www / "update-manifest.json")],
+                           env=signing, stdout=log, stderr=subprocess.STDOUT, check=True, timeout=120)
+            yield {"MITCAD_UPDATE_URL": base + "/update-manifest.json", "MITCAD_UPDATE_TEST_KEY": public,
+                   "MITCAD_UPDATE_TEST_CA": str(certificate),
+                   # Not the build's component, which is never downloaded.
+                   "MITCAD_BROWSER_COMPONENT_DIR": ""}
+        finally:
+            server.terminate()
+            server.wait(timeout=30)
+            remove(www)
+
+
+def installed_workflow(source, manifest, download=False):
+    """The reported runs' steps: the example's tutorial started from its
+    card (with `download` its web browser component downloaded first) and
+    done to its end, Back to Tutorials and Start Again (the tutorial
+    started again after the first was left), left; then Component from Web
+    opened in the same run (the same browser)."""
+    lines = (["wait-idle"] + example_open(source, manifest, download=download) + example_first_step()
+             + example_sketch_steps() + example_extrude_steps() + example_back_and_again(manifest))
+    lines += [
+        "mark",
+        "command help.leave_tutorial",
+        "expect-log '^Tutorial: pane closed$' 20",
+        "wait-idle",
+        "mark",
+        "command insert.component_web",
+        "focus-dialog '^Component from Web$' 30",
+        "expect-log '^Component browser opened: [0-9]+ site\\(s\\)$' 30",
+        "expect-log '^Component browser load end data:' 60",
+        "focus-main",
+        "quit",
+    ]
+    return "\n".join(lines) + "\n"
+
+
+def newest_installer(build):
+    """This build's installer (mitcad-*-windows-x64.exe, the newest), or
+    None."""
+    found = sorted(Path(build).glob("mitcad-*-windows-x64.exe"), key=lambda path: path.stat().st_mtime)
+    return found[-1] if found else None
+
+
+def is_administrator():
+    import ctypes  # Windows only
+    try:
+        return bool(ctypes.windll.shell32.IsUserAnAdmin())
+    except (AttributeError, OSError):
+        return False
+
+
+def unelevated_token():
+    """This process's user without administrator rights (mitcad#3504), as a
+    person's own start is: Safer's normal user level of this process's token
+    (the Administrators group for deny only, no administrator privileges)
+    at medium integrity, as a primary token for CreateProcessAsUserW. A
+    restricted copy of the caller's own token needs no privilege to be
+    assigned. The token's handle; the caller closes it."""
+    import ctypes  # Windows only
+    from ctypes import wintypes
+    advapi = ctypes.WinDLL("advapi32", use_last_error=True)
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    advapi.SaferCreateLevel.argtypes = [wintypes.DWORD, wintypes.DWORD, wintypes.DWORD,
+                                        ctypes.POINTER(wintypes.HANDLE), ctypes.c_void_p]
+    advapi.SaferCreateLevel.restype = wintypes.BOOL
+    advapi.SaferComputeTokenFromLevel.argtypes = [wintypes.HANDLE, wintypes.HANDLE, ctypes.POINTER(wintypes.HANDLE),
+                                                  wintypes.DWORD, ctypes.c_void_p]
+    advapi.SaferComputeTokenFromLevel.restype = wintypes.BOOL
+    advapi.SaferCloseLevel.argtypes = [wintypes.HANDLE]
+    advapi.SaferCloseLevel.restype = wintypes.BOOL
+    advapi.ConvertStringSidToSidW.argtypes = [wintypes.LPCWSTR, ctypes.POINTER(ctypes.c_void_p)]
+    advapi.ConvertStringSidToSidW.restype = wintypes.BOOL
+    advapi.GetLengthSid.argtypes = [ctypes.c_void_p]
+    advapi.GetLengthSid.restype = wintypes.DWORD
+    advapi.SetTokenInformation.argtypes = [wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD]
+    advapi.SetTokenInformation.restype = wintypes.BOOL
+    kernel.LocalFree.argtypes = [ctypes.c_void_p]
+    kernel.LocalFree.restype = ctypes.c_void_p
+    kernel.CloseHandle.argtypes = [wintypes.HANDLE]
+    kernel.CloseHandle.restype = wintypes.BOOL
+
+    def failed(what):
+        error = ctypes.get_last_error()
+        return OSError(error, "%s failed (error %d)" % (what, error))
+
+    # SAFER_SCOPEID_USER, SAFER_LEVELID_NORMALUSER, SAFER_LEVEL_OPEN.
+    level = wintypes.HANDLE()
+    if not advapi.SaferCreateLevel(2, 0x20000, 1, ctypes.byref(level), None):
+        raise failed("SaferCreateLevel")
+    token = wintypes.HANDLE()
+    try:
+        if not advapi.SaferComputeTokenFromLevel(level, None, ctypes.byref(token), 0, None):
+            raise failed("SaferComputeTokenFromLevel")
+    finally:
+        advapi.SaferCloseLevel(level)
+
+    class SidAndAttributes(ctypes.Structure):
+        _fields_ = [("sid", ctypes.c_void_p), ("attributes", wintypes.DWORD)]
+
+    # The medium integrity label (S-1-16-8192, SE_GROUP_INTEGRITY) as
+    # TokenIntegrityLevel (25): Safer keeps the caller's high one.
+    sid = ctypes.c_void_p()
+    if not advapi.ConvertStringSidToSidW("S-1-16-8192", ctypes.byref(sid)):
+        error = failed("ConvertStringSidToSidW")
+        kernel.CloseHandle(token)
+        raise error
+    try:
+        label = SidAndAttributes(sid, 0x20)
+        if not advapi.SetTokenInformation(token, 25, ctypes.byref(label),
+                                          ctypes.sizeof(label) + advapi.GetLengthSid(sid)):
+            error = failed("SetTokenInformation (medium integrity)")
+            kernel.CloseHandle(token)
+            raise error
+    finally:
+        kernel.LocalFree(sid)
+    return token
+
+
+def run_unelevated(command, environment, cwd, log, timeout):
+    """`command` (a list) with the variables of `environment` in the
+    working folder `cwd` (this process's when None), as this process's user
+    without administrator rights (unelevated_token; mitcad#3504), its
+    output and errors into the open file `log`, waited for at most
+    `timeout` seconds (then ended, and subprocess.TimeoutExpired). Its exit
+    code."""
+    import ctypes  # Windows only
+    from ctypes import wintypes
+    import msvcrt  # Windows only
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    advapi = ctypes.WinDLL("advapi32", use_last_error=True)
+
+    class StartupInfo(ctypes.Structure):
+        _fields_ = [("cb", wintypes.DWORD), ("reserved", wintypes.LPWSTR), ("desktop", wintypes.LPWSTR),
+                    ("title", wintypes.LPWSTR), ("x", wintypes.DWORD), ("y", wintypes.DWORD),
+                    ("x_size", wintypes.DWORD), ("y_size", wintypes.DWORD), ("x_chars", wintypes.DWORD),
+                    ("y_chars", wintypes.DWORD), ("fill", wintypes.DWORD), ("flags", wintypes.DWORD),
+                    ("show", wintypes.WORD), ("reserved2_size", wintypes.WORD), ("reserved2", ctypes.c_void_p),
+                    ("input", wintypes.HANDLE), ("output", wintypes.HANDLE), ("error", wintypes.HANDLE)]
+
+    class ProcessInformation(ctypes.Structure):
+        _fields_ = [("process", wintypes.HANDLE), ("thread", wintypes.HANDLE), ("process_id", wintypes.DWORD),
+                    ("thread_id", wintypes.DWORD)]
+
+    advapi.CreateProcessAsUserW.argtypes = [wintypes.HANDLE, wintypes.LPCWSTR, ctypes.c_void_p, ctypes.c_void_p,
+                                            ctypes.c_void_p, wintypes.BOOL, wintypes.DWORD, ctypes.c_void_p,
+                                            wintypes.LPCWSTR, ctypes.POINTER(StartupInfo),
+                                            ctypes.POINTER(ProcessInformation)]
+    advapi.CreateProcessAsUserW.restype = wintypes.BOOL
+    kernel.WaitForSingleObject.argtypes = [wintypes.HANDLE, wintypes.DWORD]
+    kernel.WaitForSingleObject.restype = wintypes.DWORD
+    kernel.GetExitCodeProcess.argtypes = [wintypes.HANDLE, ctypes.POINTER(wintypes.DWORD)]
+    kernel.GetExitCodeProcess.restype = wintypes.BOOL
+    kernel.TerminateProcess.argtypes = [wintypes.HANDLE, wintypes.UINT]
+    kernel.TerminateProcess.restype = wintypes.BOOL
+    kernel.CloseHandle.argtypes = [wintypes.HANDLE]
+    kernel.CloseHandle.restype = wintypes.BOOL
+
+    log.flush()
+    output = msvcrt.get_osfhandle(log.fileno())
+    line = subprocess.list2cmdline([str(part) for part in command])
+    command_line = ctypes.create_unicode_buffer(line, len(line) + 1)
+    # CREATE_UNICODE_ENVIRONMENT's block: NAME=value\0 ... \0, sorted by
+    # name regardless of case as CreateProcess wants it.
+    block = "".join("%s=%s\0" % (name, value)
+                    for name, value in sorted(environment.items(), key=lambda item: item[0].upper())) + "\0"
+    environment_block = (ctypes.c_wchar * len(block))(*block)
+    startup = StartupInfo()
+    startup.cb = ctypes.sizeof(StartupInfo)
+    startup.flags = 0x100  # STARTF_USESTDHANDLES
+    startup.output = output
+    startup.error = output
+    information = ProcessInformation()
+    token = unelevated_token()
+    os.set_handle_inheritable(output, True)
+    try:
+        if not advapi.CreateProcessAsUserW(token, None, command_line, None, None, True, 0x400, environment_block,
+                                           None if cwd is None else str(cwd), ctypes.byref(startup),
+                                           ctypes.byref(information)):
+            error = ctypes.get_last_error()
+            raise OSError(error, "%s could not be started without administrator rights (error %d)"
+                          % (command[0], error))
+    finally:
+        os.set_handle_inheritable(output, False)
+        kernel.CloseHandle(token)
+    try:
+        kernel.CloseHandle(information.thread)
+        # WAIT_TIMEOUT
+        if kernel.WaitForSingleObject(information.process, int(timeout * 1000)) == 0x102:
+            kernel.TerminateProcess(information.process, 1)
+            kernel.WaitForSingleObject(information.process, 30000)
+            raise subprocess.TimeoutExpired(command, timeout)
+        code = wintypes.DWORD()
+        if not kernel.GetExitCodeProcess(information.process, ctypes.byref(code)):
+            error = ctypes.get_last_error()
+            raise OSError(error, "the exit code of %s could not be read (error %d)" % (command[0], error))
+        return code.value
+    finally:
+        kernel.CloseHandle(information.process)
+
+
+# The lines of a run's log that say how Windows' version was read and where
+# the run was (BrowserWindowsVersion.cpp, mitcad#3346 and mitcad#3504), and
+# the refusal when there was one.
+VERSION_LINE = re.compile(r"Component browser: (Windows' version .*|not started: .*|run: .*)"
+                          r"|.*: the web browser is not started \(.*\)")
+
+
+def version_lines(log_path):
+    """The version read's lines of a run's log (VERSION_LINE), for the test's
+    output also when the run failed; empty when there is no log."""
+    try:
+        text = Path(log_path).read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return []
+    return [match.group(0).strip() for match in (VERSION_LINE.search(line) for line in text.splitlines())
+            if match]
+
+
+def installed_folder(scope):
+    """Where the installation of `scope` is, as its uninstall entry says
+    (InstallLocation; the 32-bit installer's view of the registry), or
+    None."""
+    import winreg  # Windows only
+    root = winreg.HKEY_CURRENT_USER if scope == "user" else winreg.HKEY_LOCAL_MACHINE
+    try:
+        with winreg.OpenKey(root, r"Software\Microsoft\Windows\CurrentVersion\Uninstall\Mitcad", 0,
+                            winreg.KEY_READ | winreg.KEY_WOW64_32KEY) as key:
+            return Path(winreg.QueryValueEx(key, "InstallLocation")[0])
+    except OSError:
+        return None
+
+
+def uninstall(scope, log):
+    """The installation of `scope` uninstalled silently where there is one
+    (the test's Mesa copy first: the uninstaller does not know it)."""
+    install = installed_folder(scope)
+    if install is None or not (install / "Uninstall.exe").is_file():
+        return
+    for name in MESA_DLLS:
+        if (install / "bin" / name).exists():
+            remove(install / "bin" / name)
+    # NSIS copies the uninstaller elsewhere unless _?= says where the
+    # installation is.
+    result = subprocess.run([str(install / "Uninstall.exe"), "/S", "_?=" + str(install)], stdout=log,
+                            stderr=subprocess.STDOUT, timeout=600)
+    if result.returncode:
+        raise RuntimeError("the uninstaller of the installation %s ended with exit code %d"
+                           % (INSTALLED_SCOPE_WORDS[scope], result.returncode))
+
+
+def start_menu_shortcut(scope, program):
+    """The Start menu shortcut whose target is `program` (the scope's
+    Programs folder): its path, arguments and working folder, read through
+    the shell (WScript.Shell)."""
+    folder = Path(os.environ["APPDATA"] if scope == "user" else os.environ["ProgramData"]) / \
+        "Microsoft" / "Windows" / "Start Menu" / "Programs"
+    if "'" in str(folder):
+        raise RuntimeError("a quote in the Start menu's folder: %s" % folder)
+    # -InputObject: an array also of one shortcut (Windows PowerShell 5.1 has
+    # no -AsArray).
+    script = ("$shell = New-Object -ComObject WScript.Shell; "
+              "$links = @(Get-ChildItem -LiteralPath '%s' -Recurse -Filter *.lnk | ForEach-Object { "
+              "$link = $shell.CreateShortcut($_.FullName); "
+              "[pscustomobject]@{ path = $_.FullName; target = $link.TargetPath; arguments = $link.Arguments; "
+              "folder = $link.WorkingDirectory } }); ConvertTo-Json -Compress -InputObject $links" % folder)
+    result = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", script],
+                            capture_output=True, text=True, timeout=120)
+    if result.returncode:
+        raise RuntimeError("the Start menu's shortcuts could not be read: %s" % result.stderr.strip())
+    links = json.loads(result.stdout or "[]")
+    if isinstance(links, dict):
+        links = [links]
+    wanted = os.path.normcase(os.path.abspath(program))
+    for link in links:
+        if link.get("target") and os.path.normcase(os.path.abspath(link["target"])) == wanted:
+            return link
+    raise RuntimeError("no Start menu shortcut to %s in %s" % (program, folder))
+
+
+def installed_run_record(text, log_path, program, folder, components=None):
+    """The run's version read and where it ran (mitcad#3346's log lines),
+    checked: the version read from a file, Windows 10 or newer, the program
+    the installed one and the working folder the route's; no refusal, the
+    tutorial opened twice and Component from Web opened; with `components`
+    (the run's folder of downloaded components) the browser loaded from the
+    one downloaded in this run. The lines, for the test's output."""
+    refused = re.search(r"(the web browser is not started \(.*\)|Component browser: not started: .*)", text)
+    if refused:
+        raise RuntimeError("the web browser was refused: %s (%s)" % (refused.group(1), log_path))
+    version = re.search(r"Component browser: Windows' version as Chromium reads it: ([0-9.]+)", text)
+    source = re.search(r"Component browser: Windows' version from (.*)", text)
+    run = re.search(r"Component browser: run: (.*); program (.*); working folder (.*); elevated (\S+)", text)
+    if not version or not source or not run:
+        raise RuntimeError("the run's log has no version read or no run line: %s" % log_path)
+    if int(version.group(1).split(".")[0]) < 10:
+        raise RuntimeError("Windows' version read as %s: %s" % (version.group(1), log_path))
+    if os.path.normcase(os.path.abspath(run.group(2).strip())) != os.path.normcase(os.path.abspath(program)):
+        raise RuntimeError("the run's program is %s, not the installed %s: %s" % (run.group(2), program, log_path))
+    if os.path.normcase(os.path.abspath(run.group(3).strip())) != os.path.normcase(os.path.abspath(folder)):
+        raise RuntimeError("the run's working folder is %s, not %s: %s" % (run.group(3), folder, log_path))
+    # As a person's start by either route (mitcad#3504, second round).
+    if run.group(4) != "no":
+        raise RuntimeError("the run was not started without administrator rights (elevated %s): %s"
+                           % (run.group(4), log_path))
+    opened = len(re.findall(r"Tutorial: opened ", text))
+    if opened < 2:
+        raise RuntimeError("the tutorial opened %d time(s), not twice (Start, then Start Again): %s"
+                           % (opened, log_path))
+    if "Component browser opened: " not in text:
+        raise RuntimeError("Component from Web did not open: %s" % log_path)
+    if components is not None:
+        loaded = re.search(r"Component from Web: loaded (.*) \(component ", text)
+        wanted = os.path.normcase(os.path.abspath(Path(components) / SERVED_COMPONENT_VERSION)) + os.sep
+        if not loaded or not os.path.normcase(os.path.abspath(loaded.group(1).strip())).startswith(wanted):
+            raise RuntimeError("the web browser was not loaded from the downloaded component in %s (%s): %s"
+                               % (wanted, loaded.group(1) if loaded else "not loaded", log_path))
+    return ["version %s" % version.group(1), "from %s" % source.group(1).strip(),
+            "run: %s; program %s; working folder %s; elevated %s"
+            % (run.group(1).strip(), run.group(2).strip(), run.group(3).strip(), run.group(4))]
+
+
+def run_installed_scopes(app, build, directory, mesa, component, example=None):
+    """MitCad installed by this build's installer in each scope and started
+    by each launch route a session without a desktop can take (mitcad#3504):
+    in each, the example's tutorial opens, is done, left and started again,
+    and Component from Web opens, with the same browser component (the
+    build's); in a further run of each scope that component is downloaded
+    first, as at the first start after an installation (served_component;
+    only a test build reads the test's server). Each run's version read and
+    where it ran are printed, a failed run's too. Each run, and the
+    installer just for the current user, without administrator rights
+    (run_unelevated), as a person's.
+    Skipped (exit code 77) without an installer newer than the build's
+    mitcad.exe; the scope for all users needs administrator rights (the
+    tests' VM session has them). Each installation is uninstalled again, and
+    an earlier one of the same scope first (as the installer itself
+    does)."""
+    if sys.platform != "win32":
+        raise RuntimeError("the installed-scopes runs are for Windows")
+    installer = newest_installer(build)
+    if installer is None or installer.stat().st_mtime < Path(app).stat().st_mtime:
+        print("SKIP: no installer of this build in %s; run: cmake --build --preset dev --target package" % build)
+        sys.exit(SKIPPED)
+    directory = Path(directory).resolve()
+    directory.mkdir(parents=True, exist_ok=True)
+    for name in ["source", "server", "installer.log"] + ["%s-%s" % (scope, route) for scope in INSTALLED_SCOPES
+                                                        for route in (*INSTALLED_ROUTES, INSTALLED_DOWNLOAD)]:
+        remove(directory / name)
+    prepare_example(directory / "source", example)
+    manifest = json.loads((directory / "source" / "course" / "tutorials" / EXAMPLE_TUTORIAL / "tutorial.json")
+                          .read_text(encoding="utf-8"))
+    source = (directory / "source" / "source.git").as_posix()
+    administrator = is_administrator()
+    failures = []
+    records = []
+    with (directory / "installer.log").open("ab") as log, contextlib.ExitStack() as server:
+        routes = {route: None for route in INSTALLED_ROUTES}
+        if update_test_hooks(build):
+            try:
+                routes[INSTALLED_DOWNLOAD] = server.enter_context(
+                    served_component(build, component, directory / "server"))
+            except (RuntimeError, OSError, subprocess.SubprocessError) as error:
+                failures.append("%s: the web browser component could not be served: %s"
+                                % (INSTALLED_DOWNLOAD, error))
+        else:
+            print("NOTE: no run that downloads the web browser component: this build reads no test server "
+                  "(MITCAD_UPDATE_TEST_HOOKS off)")
+        for scope in INSTALLED_SCOPES:
+            words = INSTALLED_SCOPE_WORDS[scope]
+            if scope == "all" and not administrator:
+                failures.append("%s: needs administrator rights (the installer's elevation cannot be shown "
+                                "here)" % words)
+                continue
+            try:
+                uninstall(scope, log)
+                # The installer's own folder of the scope (no /D=). Just for
+                # the current user as a person runs it: without
+                # administrator rights (it asks for none).
+                command = [str(installer), "/S", "/AllUsers" if scope == "all" else "/CurrentUser"]
+                if scope == "user":
+                    code = run_unelevated(command, dict(os.environ), None, log, 900)
+                else:
+                    code = subprocess.run(command, stdout=log, stderr=subprocess.STDOUT, timeout=900).returncode
+                if code:
+                    raise RuntimeError("the silent install %s ended with exit code %d" % (words, code))
+                install = installed_folder(scope)
+                program = install / "bin" / "mitcad.exe" if install else None
+                if program is None or not program.is_file():
+                    raise RuntimeError("no installed mitcad.exe %s (%s)" % (words, install))
+                for name in MESA_DLLS:
+                    shutil.copy2(Path(mesa) / name, program.parent / name)
+                for route, served in routes.items():
+                    run_directory = directory / ("%s-%s" % (scope, route))
+                    run_directory.mkdir()
+                    script = run_directory / "installed.mitcad-ui"
+                    script.write_text(installed_workflow(source, manifest, download=served is not None),
+                                      encoding="utf-8")
+                    arguments = ()
+                    if route != "shortcut":
+                        # The last page's Run: the program in the installer's
+                        # folder (NSIS's output folder, the installation's).
+                        folder = install
+                        target = program
+                    else:
+                        link = start_menu_shortcut(scope, program)
+                        target = Path(link["target"])
+                        folder = Path(link["folder"]) if link.get("folder") else target.parent
+                        arguments = tuple((link.get("arguments") or "").split())
+                    try:
+                        text = run_app(str(target), run_directory, "installed", None,
+                                       None if served else component, script=script, arguments=arguments,
+                                       extra_environment=served, cwd=str(folder), unelevated=True)
+                        lines = installed_run_record(text, run_directory / "installed.log", program, folder,
+                                                     run_directory / "components" if served else None)
+                        records.append("%s, %s: %s" % (words, route, " | ".join(lines)))
+                    except (RuntimeError, OSError, subprocess.SubprocessError) as error:
+                        # Which read failed where (mitcad#3504): the run's
+                        # version lines also when the workflow stopped at a
+                        # refusal, in the test's own output.
+                        read = version_lines(run_directory / "installed.log")
+                        failures.append("%s, %s: %s%s" % (words, route, error,
+                                                          "".join("\n      " + line for line in read)
+                                                          or "\n      (no version read in the log)"))
+                    if served:
+                        # The unpacked component (hundreds of MB): the log
+                        # says what was loaded.
+                        try:
+                            remove(run_directory / "components")
+                        except OSError as error:
+                            print("NOTE: the downloaded component was not removed: %s" % error)
+            except (RuntimeError, OSError, subprocess.SubprocessError) as error:
+                failures.append("%s: %s" % (words, error))
+            finally:
+                try:
+                    uninstall(scope, log)
+                except (RuntimeError, OSError, subprocess.SubprocessError) as error:
+                    failures.append("%s: uninstall: %s" % (words, error))
+    print("Administrator rights: %s" % ("yes" if administrator else "no"))
+    for record in records:
+        print("  " + record)
+    if failures:
+        for failure in failures:
+            print("FAIL: " + failure)
+        raise RuntimeError("%d installed run(s) or step(s) failed" % len(failures))
+    print("PASS: Tutorials installed in each scope: just for the current user and for all users, started without "
+          "administrator rights as the installer's last page and the Start menu shortcut start it, open the "
+          "example tutorial, start it again "
+          "after it was left, and open Component from Web with the same browser component%s; Windows' version read "
+          "as Windows 10 or newer in each"
+          % (", also right after its download" if INSTALLED_DOWNLOAD in routes else ""))
+
+
 if __name__ == "__main__":
     if sys.argv[1] == "prepare":
         prepare(*sys.argv[2:4])
@@ -3263,6 +3898,8 @@ if __name__ == "__main__":
         run_hold_commit(*sys.argv[2:])
     elif sys.argv[1] == "reopen":
         run_reopen(*sys.argv[2:])
+    elif sys.argv[1] == "installed-scopes":
+        run_installed_scopes(*sys.argv[2:])
     elif sys.argv[1] == "reading-themes":
         # The reading run's log of a wrapper of its own (the macOS one).
         reading_themes(Path(sys.argv[2]).read_text(encoding="utf-8", errors="replace"), sys.argv[2])

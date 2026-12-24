@@ -51,7 +51,8 @@ fn the_agents_reference_leaves_out_what_they_cannot_use() {
         include_str!("../../../model-api/src/reference/manufacturing.md"),
         include_str!("../../../model-api/src/reference/printing.md"),
         include_str!("../../../model-api/src/reference/build.md"),
-        include_str!("../../../model-api/src/reference/app-and-agents.md")
+        include_str!("../../../model-api/src/reference/app-and-agents.md"),
+        include_str!("../../../model-api/src/reference/simulation.md")
     );
     let sections = |text: &str| {
         text.lines()

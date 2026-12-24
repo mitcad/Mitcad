@@ -5,7 +5,7 @@
 #      Browser at the right and the Timeline floating and shown at the same
 #      place (mitcad#3900, before: docked); the first window's, under it,
 #      waits for its window (Panel layouts and design tags, mitcad#3634).
-#   2. Preferences › Display › Restore Default Layout: in both windows at
+#   2. Preferences › Appearance › Restore Default Layout: in both windows at
 #      once the Browser back at the left and the Timeline docked at the
 #      bottom ("Dock state: the default arrangement restored: ...").
 # MitCad ends with the first window active, whose default arrangement is
@@ -33,7 +33,7 @@ expect-dock timelineDock shown
 
 # 2. Restore Default Layout, in every window at once.
 mark
-command tools.preferences.display
+command tools.preferences.appearance
 focus-dialog '^(Preferences|Settings)$'
 focus-widget restoreDefaultLayout
 key space

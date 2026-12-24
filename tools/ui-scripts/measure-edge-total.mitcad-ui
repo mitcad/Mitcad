@@ -68,7 +68,7 @@ command inspect.measure
 expect-log '^Command Measure started'
 click-pick 'edge F5[.]b0/E[{]F5:end[(]r[{]c6[}][)][|]F5:side[(]c6[)][}][^ ]* at'
 wait-log '^Measure Selection 1: 1 edge'
-wait-log '^Panel Measure result Selection 1: edge: Length = [0-9.]+ mm'
+wait-log '^Panel Measure result Selection 1: spline edge: Length = [0-9.]+ mm'
 key Escape
 expect-log '^Command Measure cancelled$'
 mark

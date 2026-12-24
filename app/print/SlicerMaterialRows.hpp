@@ -72,6 +72,12 @@ struct FilamentGroup {
 // The groups in the order of the bodies (their first body's place).
 QVector<FilamentGroup> filamentGroups(const QVector<BodyMaterial>& bodies);
 
+// Whether the rows print with different materials (Send to Slicer's Merge
+// into One Part, mitcad#5564): two rows differ when one has a material
+// and the other none, or both have one, not the same. Rows without a
+// material are alike, whatever default they show.
+bool filamentsDiffer(const QVector<FilamentGroup>& rows);
+
 // A row's label: "Material" for one group, else "Filament 2" (`index`
 // from 0).
 QString filamentRowLabel(int index, int groups);

@@ -26,7 +26,7 @@ mkdir -p "$TMPDIR"
 for scheme in light dark; do
   rm -rf "$MITCAD_SETTINGS_DIR"
   # QSettings uses the macOS organization domain even with IniFormat.
-  mkdir -p "$MITCAD_SETTINGS_DIR/nocodo.fi"
+  mkdir -p "$MITCAD_SETTINGS_DIR/mitcad.org"
   export MITCAD_TEST_WORK=$UI_OUT/files/$frontend-$scheme
   # A repeat must wait for this run's detached launches, never old receipts.
   rm -rf "$MITCAD_TEST_WORK"
@@ -34,7 +34,7 @@ for scheme in light dark; do
   cp "$here/ui-scripts/print-occurrences-record-slicer.py" "$MITCAD_TEST_WORK/record-slicer.py"
   chmod +x "$MITCAD_TEST_WORK/record-slicer.py"
   printf '[print]\nslicerName=Fixture slicer\nslicerProgram=%s\nformat=3mf\nrefinement=high\n' \
-    "$MITCAD_TEST_WORK/record-slicer.py" > "$MITCAD_SETTINGS_DIR/nocodo.fi/Mitcad.ini"
+    "$MITCAD_TEST_WORK/record-slicer.py" > "$MITCAD_SETTINGS_DIR/mitcad.org/Mitcad.ini"
   for case_name in plain bed; do
     if ! "$cli" run "$here/ui-scripts/print-occurrences-$case_name.json" \
         --save "$MITCAD_TEST_WORK/$case_name.mitcad" > "$UI_OUT/setup-$scheme-$case_name.log" 2>&1; then

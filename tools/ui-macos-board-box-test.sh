@@ -17,7 +17,7 @@ UI_TIMEOUT=600
 export MITCAD_TEST_WORK=$UI_OUT/files
 mkdir -p "$MITCAD_TEST_WORK"
 "$cli" run "$here/ui-scripts/board-box.json" --save "$MITCAD_TEST_WORK/board-box.mitcad" || exit 1
-MITCAD_TEST_INPUT=$here/ui-scripts/board-box.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$here/ui-scripts/board-box.mitcad-ui \
   ui_run_app board-box --ui=qt --no-recovery --no-mcp --open "$MITCAD_TEST_WORK/board-box.mitcad"
 ui_expect_log 'Standard box fefco_0201, ' 'the standard box was made'
 ui_expect_log 'Standard box fefco_0203, ' 'a FEFCO 0203 box was made from the Style list (mitcad#2226)'

@@ -1,0 +1,112 @@
+# SPDX-License-Identifier: MIT
+# Duplicate Design… into a MitCad Cloud project (mitcad#6383) against the
+# stand-in service (mitcad-cli cloud test-server; MITCAD_CLOUD_SERVICE,
+# MITCAD_TEST_CLOUD_BROWSER and MITCAD_TEST_KEYCHAIN=off set by the
+# wrapper). The wrapper makes the Local project ${MITCAD_TEST_WORK}/Shop,
+# whose assembly.mitcad links parts/bracket.mitcad, shows the Projects panel
+# and starts MitCad with the assembly open:
+#   1. Sign In; the MitCad Cloud project Gearbox opened in a second tab, so
+#      that the panel lists both projects, and Sign In there too: without
+#      the keychain a sign-in is its own tab's, and a tab without one keeps
+#      its saves waiting.
+#   2. In Gearbox's tab, into the window's own MitCad Cloud project: Copy
+#      into the Project and Link; the copy and the bracket are queued and
+#      uploaded.
+#   3. In Shop's tab, into Gearbox as another project than the window's:
+#      Keep Saved Bodies; the copy alone is queued and uploaded, and the
+#      notice of the link is a warning.
+# The wrapper then checks the stand-in's files and the copies' links.
+# Run by tools/ui-projects-duplicate-cloud-test.sh.
+expect-ever '^Projects row Shop/assembly[.]mitcad at ' 30
+wait-idle
+
+# 1. Sign in, and Gearbox in a second tab.
+mark
+command cloud.sign_in
+focus-dialog '^Sign In to MitCad Cloud$'
+wait-log '^Cloud sign-in: shown$'
+key Return
+wait-log '^Cloud sign-in: signed in as Ada Example$' 60
+focus-main
+wait-log '^Cloud: signed in as Ada Example$'
+mark
+command cloud.open
+focus-dialog '^Open from MitCad Cloud$'
+wait-log '^Cloud open row Example Machines at '
+dialog-click-logged '^Cloud open row Example Machines at '
+wait-log '^Cloud open row Drivetrain at '
+dialog-dblclick-logged '^Cloud open row Drivetrain at '
+wait-log '^Cloud open row Gearbox at '
+dialog-click-logged '^Cloud open row Gearbox at '
+dialog-dblclick-logged '^Cloud open row Gearbox at '
+wait-log '^Cloud open: chose Gearbox$'
+focus-main
+wait-log '^Cloud: opened Gearbox, ' 60
+wait-log '^Document window created: ' 60
+wait-log '^Cloud: project Gearbox in Example Machines$' 60
+wait-log '^Projects panel: 2 projects: Shop \| Gearbox$' 60
+wait-idle
+expect-document-windows 2
+# A new tab takes the sign-in from the keychain, which is off here.
+mark
+command cloud.sign_in
+focus-dialog '^Sign In to MitCad Cloud$'
+wait-log '^Cloud sign-in: shown$'
+key Return
+wait-log '^Cloud sign-in: signed in as Ada Example$' 60
+focus-main
+wait-log '^Cloud: signed in as Ada Example$'
+wait-idle
+
+# 2. The window's own project. Shop's row is closed in this tab: opened with
+# the keyboard, which never closes it.
+mark
+click-logged '^Projects row Shop at '
+focus-widget projectsTree
+expect-ever '^Projects panel selected Shop$' 10
+key Right
+wait-log '^Projects row Shop/assembly[.]mitcad at ' 10
+mark
+context-menu-logged '^Projects row Shop/assembly[.]mitcad at ' 'Duplicate Design…'
+wait-log '^Project picker target Shop/assembly 2[.]mitcad: free$' 30
+wait-log '^Project picker row Gearbox at ' 30
+focus-dialog '^Duplicate Design$'
+dialog-click-logged '^Project picker row Gearbox at '
+wait-log '^Project picker target Gearbox/assembly 2[.]mitcad: free$'
+key Return
+wait-log '^Duplicate Design outside the project: 1 designs: bracket[.]mitcad \(project\); ' 30
+focus-dialog '^Duplicate Design$'
+key Return
+focus-main
+wait-log '^Projects panel: duplicated .*/Shop/assembly[.]mitcad as .*/Gearbox/assembly 2[.]mitcad$' 30
+wait-log '^Copied design: 1 linked design\(s\) copied along: bracket[.]mitcad$'
+wait-log '^Cloud: added bracket[.]mitcad, assembly 2[.]mitcad to .*/Gearbox$' 30
+wait-log '^Cloud: upload: 2 sent, 0 held, done$' 60
+wait-idle
+
+# 3. Another MitCad Cloud project than the window's, whose project is Shop.
+# A tab switch logs no rows again: their places are the same in every tab.
+focus-document-path '${MITCAD_TEST_WORK}/Shop/assembly.mitcad'
+wait-idle
+mark
+context-menu-logged '^Projects row Shop/assembly[.]mitcad at ' 'Duplicate Design…'
+wait-log '^Project picker target Shop/assembly 2[.]mitcad: free$' 30
+wait-log '^Project picker row Gearbox at ' 30
+focus-dialog '^Duplicate Design$'
+dialog-click-logged '^Project picker row Gearbox at '
+wait-log '^Project picker target Gearbox/assembly 2[.]mitcad: exists$'
+dialog-click-logged '^Project picker name at '
+key ctrl+a
+type spare
+wait-log '^Project picker target Gearbox/spare[.]mitcad: free$'
+key Return
+wait-log '^Duplicate Design outside the project: 1 designs: bracket[.]mitcad \(project\); ' 30
+focus-dialog '^Duplicate Design$'
+key alt+s
+focus-main
+wait-log '^Projects panel: duplicated .*/Shop/assembly[.]mitcad as .*/Gearbox/spare[.]mitcad$' 30
+wait-log '^Copied design: 1 linked component\(s\) not followed$'
+wait-log '^Status warning: Duplicated assembly[.]mitcad as '
+wait-log '^Cloud: added spare[.]mitcad to .*/Gearbox$' 30
+wait-log '^Cloud: upload of .*/Gearbox: done$' 60
+wait-idle

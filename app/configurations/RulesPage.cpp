@@ -36,6 +36,7 @@
 #include "../framework/Theme.hpp"
 #include "../platform/NativeDialogs.hpp"
 #include "RuleCanvas.hpp"
+#include "../framework/InputTurn.hpp"
 
 namespace {
 
@@ -287,7 +288,7 @@ RulesPage::RulesPage(RulesSource source, QWidget* parent) : QWidget(parent), m_s
     }
     const int index = m_list->indexOfTopLevelItem(item);
     // After the list's own handling of the edit: the list is filled anew.
-    QTimer::singleShot(0, this, [this, index] { listEdited(index); });
+    afterEventWhenReadable(this, [this, index] { listEdited(index); });
   });
   connect(m_canvas, &RuleCanvas::edited, this, [this](const Rule& rule, const QString& what) {
     if (m_current < 0 || m_current >= static_cast<int>(m_rules.size())) {
@@ -836,7 +837,7 @@ void RulesPage::updateAddMenu() {
     const QString id = entry.id;
     // After the menu has closed: the new rule's name editor keeps the focus.
     connect(action, &QAction::triggered, this,
-            [this, id] { QTimer::singleShot(0, this, [this, id] { addRule(id); }); });
+            [this, id] { afterEventWhenReadable(this, [this, id] { addRule(id); }); });
   }
 }
 

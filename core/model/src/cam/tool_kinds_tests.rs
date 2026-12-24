@@ -137,7 +137,7 @@ fn the_engine_takes_only_the_kinds_it_cuts_with() {
     );
     assert_eq!(
         refused(8),
-        "Tool 7 is a tap: no milling operation uses taps yet."
+        "Tool 7 is a tap: only a drilling taps with it (Cycle Type Tapping)."
     );
     assert_eq!(refused(15), "Tool 7 is a probe, which never cuts.");
     for t in &kinds[4..15] {

@@ -35,7 +35,7 @@ tr ' ' '\n' > "$MITCAD_TEST_WORK/plate.dxf" << 'EOF'
 0 CIRCLE 8 Holes 10 30 20 20 40 5 0 TEXT 8 Notes 10 0 20 -5 40 2 1 PLATE
 0 ENDSEC 0 EOF
 EOF
-MITCAD_TEST_INPUT=$here/ui-scripts/dxf-layer-sketches.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$here/ui-scripts/dxf-layer-sketches.mitcad-ui \
   ui_run_app dxf-layer-sketches --ui=qt --no-recovery --no-mcp --no-native-dialogs
 ui_expect_log '^Insert DXF offers one sketch per layer$' 'One sketch per layer offered below Layers'
 ui_expect_log '^Inserted plate\.dxf into Outline: 4 curves, 4 points, 0 texts, 1 profiles, 0 warnings$' \

@@ -5,8 +5,9 @@
 # An interface language's start test (mitcad#2793, in place of the language
 # walk): MitCad starts in the language, every menu is filled in it and Qt's
 # own file dialog opens with its labels from Qt's catalogue of the language.
-# The shared script is also run by tools/ui-language-start-<code>-test.sh on
-# Linux. The commands are walked once, in English
+# The shared script is also run on Linux before each language's own steps
+# in its language test (ui_language_start_run, tools/ui-language-lib.sh,
+# mitcad#6038). The commands are walked once, in English
 # (tools/ui-windows-command-walk-test.ps1).
 param(
   [string]$App,

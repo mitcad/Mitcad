@@ -15,8 +15,9 @@
 #      nothing follows: Base stays where it was.
 #   4. The playback buttons: Move to Beginning and Move to End, the marker
 #      in view each time.
-#   5. The History list (Preferences › Display › Timeline): Added2 added
-#      at the marker scrolls the list to its end; wheeled back to the top,
+#   5. The History list (Preferences › Browser and Timeline › Timeline):
+#      Added2 added at the marker scrolls the list to its end; wheeled
+#      back to the top,
 #      Base edited from its row and OK: the list stays at the top; Move to
 #      End scrolls it down again. 6. The strip again, for the next run.
 # Run by tools/ui-timeline-follow-test.sh in the Floating and the Docked
@@ -120,7 +121,7 @@ wait-idle
 
 # 5. The History list.
 mark
-command tools.preferences.display
+command tools.preferences.browser
 focus-dialog '^(Preferences|Settings)$'
 qt-choice timelinePresentation 'History list'
 key Return
@@ -199,7 +200,7 @@ wait-idle
 
 # 6. The strip again, for the next run's settings.
 mark
-command tools.preferences.display
+command tools.preferences.browser
 focus-dialog '^(Preferences|Settings)$'
 qt-choice timelinePresentation 'Strip'
 key Return

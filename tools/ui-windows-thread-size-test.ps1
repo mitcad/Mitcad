@@ -6,7 +6,9 @@
 # makes (tools/ui-scripts/thread-size.json): an edited M60x3 thread keeps
 # its size when its face is picked again, a size chosen by hand stays when
 # a 65 mm shaft is picked (the fit warning shows), and a 60 mm shaft with
-# nothing chosen suggests M60x5.5 6g.
+# nothing chosen suggests M60x5.5 6g. A pipe Thread Type starts at Size
+# 1/4 in Thread and in a tapped Hole (mitcad#6304), a tapped Hole's taper
+# one at Rc 1/4 (mitcad#6306).
 #
 # Usage: powershell -ExecutionPolicy Bypass -File tools\ui-windows-thread-size-test.ps1 -App build\dev\mitcad.exe -Cli build\dev\tools\cli\mitcad-cli.exe [-Out dir] [-QtBin dir]
 param(

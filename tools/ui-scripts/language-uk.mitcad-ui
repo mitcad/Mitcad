@@ -1,9 +1,12 @@
 # SPDX-License-Identifier: MIT
 # The Ukrainian interface (mitcad#2657): ribbon labels, command search by
 # the English name, the language selector and a translated model refusal.
+# Each step checks what the language's texts decide, none a layout's room
+# (mitcad#6038):
+# Layouts: Floating
 expect-ever '^Language: uk [(]--language[)]$' 30
 wait-idle
-expect-ribbon-labels Початок Тіла Поверхні Сітка 'Листові деталі' Складання Побудова 3D-друк Лазер ЧПК Керування
+expect-ribbon-labels Початок Тіла Поверхні Сітка 'Листові деталі' Складання Побудова Статика 'Модальний аналіз' Стійкість Теплообмін Термопружність 'Нелінійний аналіз' Втома Топологія 'Міцність друку' Аеродинаміка 'Повітряний гвинт' Насос Обтікання 3D-друк Лазер ЧПК Керування
 
 model-command-refused '{"cmd":"rename_feature","uid":"F999","name":"Renamed"}'
 expect-ever '^Message band: error Операція не існує$' 10

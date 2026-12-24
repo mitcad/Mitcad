@@ -33,29 +33,61 @@
 //   contact-line ride it passes; elsewhere a result left
 //   open fails, that it cannot be built cleanly, while a grown tolerance
 //   (the kernel's own) and a clean result pass.
+// - The design as saved (mitcad#5974): the eight selections at 2 on the
+//   contact line (ContactLineRidesScope, fillets saved before mitcad#5622)
+//   with the kernel's corners: each built clean within its plate (every
+//   edge's curve ending at its vertex) or refused in words with the
+//   largest radius that fits, the edges its places; in an importer's
+//   fillet (ImporterFilletScope) a result whose curves end off their
+//   vertices is kept and says so in its infos. Two unequal roundings
+//   across side1 (1.5 and 0.8, the contact-line ride for them): built
+//   clean or refused with the radii that fit.
+// - The check on an edge's curve ending off its vertex (mitcad#5974): by
+//   more than a fifth of the smallest radius it fails, under any ride and
+//   where no face is narrow (the narrow face's words where there is one);
+//   by less it passes; an importer's fillet keeps it, its infos saying so
+//   in words.
+// - The rims of side0 rounded with 2, then those of side1 with 2 and
+//   Tangent Chain on (mitcad#5981): side1's chains run on into the arcs of
+//   side0's rounding, the two meet on side1's middle line along the whole
+//   chain, the corner two pieces of the sphere of a ball that stays put
+//   (mitcad#6213); the same with 1.5.
 
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <exception>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <vector>
 
+#include <BRepAdaptor_Surface.hxx>
+#include <BRepAlgoAPI_Common.hxx>
 #include <BRepBndLib.hxx>
 #include <BRepBuilderAPI_Copy.hxx>
 #include <BRepCheck_Analyzer.hxx>
 #include <BRepGProp.hxx>
+#include <BRepClass_FaceClassifier.hxx>
 #include <BRepMesh_IncrementalMesh.hxx>
+#include <BRepPrimAPI_MakeBox.hxx>
+#include <BRepTools.hxx>
 #include <BRep_Builder.hxx>
 #include <BRep_Tool.hxx>
 #include <Bnd_Box.hxx>
 #include <GProp_GProps.hxx>
+#include <Geom_Curve.hxx>
 #include <Poly_Triangulation.hxx>
+#include <TopExp.hxx>
 #include <TopExp_Explorer.hxx>
 #include <TopLoc_Location.hxx>
 #include <TopoDS.hxx>
+#include <TopoDS_Edge.hxx>
+#include <TopoDS_Face.hxx>
+#include <gp_Pnt2d.hxx>
 #include <TopoDS_Shell.hxx>
+#include <TopoDS_Vertex.hxx>
+#include <gp_Pnt.hxx>
 
 #include "../src/dressup_words.hpp"
 #include "check.hpp"
@@ -98,6 +130,20 @@ bool box_is_the_plates(const Shape& shape) {
   const double tolerance = 1e-5;
   return std::abs(x0) < tolerance && std::abs(y0) < tolerance && std::abs(z0) < tolerance &&
          std::abs(x1 - 40.0) < tolerance && std::abs(y1 - 20.0) < tolerance && std::abs(z1 - 2.0) < tolerance;
+}
+
+// Whether the shape's bounding box (tolerances left out) lies within the
+// plate x 0..40, y 0..20, z 0..2, not necessarily reaching its corners (a
+// face rounded away whole leaves the box short of it).
+bool box_within_the_plate(const Shape& shape) {
+  Bnd_Box box;
+  BRepBndLib::AddOptimal(shape.occt(), box, false, false);
+  double x0 = 0.0, y0 = 0.0, z0 = 0.0, x1 = 0.0, y1 = 0.0, z1 = 0.0;
+  box.Get(x0, y0, z0, x1, y1, z1);
+  std::printf("  box %.6f %.6f %.6f  %.6f %.6f %.6f\n", x0, y0, z0, x1, y1, z1);
+  const double tolerance = 1e-5;
+  return x0 > -tolerance && y0 > -tolerance && z0 > -tolerance && x1 < 40.0 + tolerance &&
+         y1 < 20.0 + tolerance && z1 < 2.0 + tolerance;
 }
 
 // Whether every face of the shape gets a mesh (a shaded face).
@@ -404,6 +450,222 @@ void test_drag_from_0_9_to_3() {
   }
 }
 
+// The plate with the rims of side0 rounded with 2 (feature F2), then the
+// rims of side1 with 2 and Tangent Chain on (F3, mitcad#5981): each side1
+// rim's chain runs on into the arc it shares with side0's rounding, and the
+// two roundings meet on side1's middle line along the whole chain. Over
+// each arc the ball of 2 stays put on the axis of side0's rounding, sqrt(3)
+// in from side1: the corner is two pieces of its sphere meeting on the
+// middle plane in a quarter circle of radius sqrt(3). The volume: the full
+// plate inside the two pointed sections, those sections (4 pi / 3 - s each
+// mm2, s = sqrt(3)) along both sides, and the corner (5 pi / 6), the
+// plate's horizontal sections integrated as a check (the corner rounded
+// with sqrt(4 - z^2), the sides inset by sqrt(3) less that). Valid,
+// tolerances small, within the plate, every face meshed, the same in
+// either order of side1's rims; the strip-running-on trace lines printed
+// so that a failure shows the step that gave way.
+// The volume of the shape within the box from p to q.
+double volume_within(const Shape& shape, const gp_Pnt& p, const gp_Pnt& q) {
+  BRepAlgoAPI_Common common(shape.occt(), BRepPrimAPI_MakeBox(p, q).Shape());
+  if (!common.IsDone()) {
+    return -1.0;
+  }
+  GProp_GProps props;
+  BRepGProp::VolumeProperties(common.Shape(), props, 1e-9, true);
+  return props.Mass();
+}
+
+// Where the rims running on into earlier roundings (mitcad#5981) differ
+// from the exact body: the volume in each part of the plate against its
+// exact value (side0's and side1's straight bands, the corner above and
+// below the middle plane), and how far each face within the corner lies
+// off the nearer of the two balls' spheres (radius 2 about (40 - s, s, 0)
+// and (40 - s, s, 2)), sampled on a grid of its parameters.
+void print_running_on_parts(const Shape& made) {
+  const double s = std::sqrt(3.0);
+  const double band = 4.0 * kPi / 3.0 - s;
+  const struct {
+    const char* name;
+    gp_Pnt p, q;
+    double exact;
+  } parts[] = {
+      {"side0's band", gp_Pnt(-1, -1, -1), gp_Pnt(40.0 - s, s, 3), (40.0 - s) * band},
+      {"side1's band", gp_Pnt(40.0 - s, s, -1), gp_Pnt(41, 21, 3), (20.0 - s) * band},
+      {"corner above", gp_Pnt(40.0 - s, -1, 1), gp_Pnt(41, s, 3), 5.0 * kPi / 12.0},
+      {"corner below", gp_Pnt(40.0 - s, -1, -1), gp_Pnt(41, s, 1), 5.0 * kPi / 12.0},
+  };
+  for (const auto& part : parts) {
+    const double v = volume_within(made, part.p, part.q);
+    std::printf("  %s: %.6f, exact %.6f, %+.6f\n", part.name, v, part.exact, v - part.exact);
+  }
+  const gp_Pnt centres[2] = {gp_Pnt(40.0 - s, s, 0.0), gp_Pnt(40.0 - s, s, 2.0)};
+  int index = 0;
+  for (TopExp_Explorer x(made.occt(), TopAbs_FACE); x.More(); x.Next(), ++index) {
+    const TopoDS_Face& face = TopoDS::Face(x.Current());
+    Bnd_Box box;
+    BRepBndLib::AddOptimal(face, box, false, false);
+    double x0 = 0.0, y0 = 0.0, z0 = 0.0, x1 = 0.0, y1 = 0.0, z1 = 0.0;
+    box.Get(x0, y0, z0, x1, y1, z1);
+    if (x0 < 40.0 - s - 1e-3 || y1 > s + 1e-3) {
+      continue;
+    }
+    const BRepAdaptor_Surface surface(face, true);
+    double u0 = 0.0, u1 = 0.0, v0 = 0.0, v1 = 0.0;
+    BRepTools::UVBounds(face, u0, u1, v0, v1);
+    double worst = 0.0;
+    int inside = 0;
+    for (int i = 0; i <= 20; ++i) {
+      for (int j = 0; j <= 20; ++j) {
+        const gp_Pnt2d uv(u0 + (u1 - u0) * i / 20.0, v0 + (v1 - v0) * j / 20.0);
+        if (BRepClass_FaceClassifier(face, uv, 1e-7).State() != TopAbs_IN) {
+          continue;
+        }
+        const gp_Pnt p = surface.Value(uv.X(), uv.Y());
+        worst = std::max(worst, std::min(std::abs(p.Distance(centres[0]) - 2.0),
+                                         std::abs(p.Distance(centres[1]) - 2.0)));
+        ++inside;
+      }
+    }
+    GProp_GProps props;
+    BRepGProp::SurfaceProperties(face, props);
+    std::printf("  corner face %d: type %d, area %.6f, box %.4f %.4f %.4f  %.4f %.4f %.4f, "
+                "off the spheres %.3g (%d points)\n",
+                index, static_cast<int>(surface.GetType()), props.Mass(), x0, y0, z0, x1, y1, z1, worst, inside);
+  }
+}
+
+// side1's rims rounded with r and Tangent Chain on (feature F3) after an
+// earlier rounding, the construction's trace lines printed so that a
+// failure shows the step that gave way; null where it fails.
+ShapePtr rounded_after(const Shape& earlier, const std::vector<std::string>& edges, double r) {
+  const detail::DressupTraceLines trace;
+  ShapePtr made;
+  try {
+    made = fillet("F3", earlier, edges, r);
+  } catch (const std::exception& failure) {
+    std::printf("  failed: %s\n", failure.what());
+  }
+  for (const std::string& line : trace.lines()) {
+    if (line.find("(strip running on)") != std::string::npos || line.find("(strip chain)") != std::string::npos) {
+      std::printf("  %s\n", line.c_str());
+    }
+  }
+  return made;
+}
+
+// The volume of the plate with the rims of side0 and then of side1 rounded
+// with r > 1: twice the integral of the horizontal sections over the top
+// half by Simpson's rule in the angle a, z = r sin(a) over the ball's
+// centre; the sides inset by d - r cos(a), d = sqrt(2 r - 1), the corner
+// rounded with r cos(a).
+double standing_ball_volume(double r) {
+  const double d = std::sqrt(2.0 * r - 1.0);
+  const double a0 = std::asin((r - 1.0) / r);
+  const int n = 4000;
+  const double h = (kPi / 2.0 - a0) / n;
+  double sum = 0.0;
+  for (int i = 0; i <= n; ++i) {
+    const double m = r * std::cos(a0 + i * h);
+    const double w = d - m;
+    const double area = (40.0 - w) * (20.0 - w) - (1.0 - kPi / 4.0) * m * m;
+    sum += area * m * (i == 0 || i == n ? 1.0 : (i % 2 == 1 ? 4.0 : 2.0));
+  }
+  return 2.0 * sum * h / 3.0;
+}
+
+// The body of rims running on into earlier roundings: valid, of the exact
+// volume, its tolerances small, every face meshed, none of the edges left,
+// not at a smaller radius, and `balls` faces of spheres, each named as the
+// rounding of the arc the ball stays put along.
+void check_standing_ball_corners(const Shape& made, const std::vector<std::string>& edges, double expected,
+                                 int balls) {
+  // (Built at its exact size: no info of the 0.1 % smaller retry.)
+  for (const std::string& info : made.infos()) {
+    std::printf("  info: %s\n", info.c_str());
+    CHECK(info.find("smaller than asked") == std::string::npos);
+  }
+  const double volume = volume_of(made);
+  std::printf("  volume %.6f, exact %.6f, largest tolerance %.3g\n", volume, expected, largest_tolerance(made));
+  CHECK(BRepCheck_Analyzer(made.occt()).IsValid());
+  CHECK_NEAR_TOL(volume, expected, 1e-5);
+  CHECK(largest_tolerance(made) < 1e-4);
+  CHECK(every_face_meshed(made));
+  for (const std::string& edge : edges) {
+    CHECK(made.find_edges(edge).empty());
+  }
+  int spheres = 0;
+  for (int f = 0; f < made.face_count(); ++f) {
+    CHECK(!made.face_names(f).empty());
+    if (BRepAdaptor_Surface(made.face(f), false).GetType() != GeomAbs_Sphere) {
+      continue;
+    }
+    ++spheres;
+    CHECK(!made.face_names(f).empty() && made.face_names(f).front().rfind("F3:fillet(E{F1:side1|F2:fillet(", 0) == 0);
+  }
+  CHECK(spheres == balls);
+}
+
+void test_rims_running_on_earlier_roundings() {
+  const double s = std::sqrt(3.0);
+  const double expected =
+      2.0 * (40.0 - s) * (20.0 - s) + (4.0 * kPi / 3.0 - s) * (60.0 - 2.0 * s) + 5.0 * kPi / 6.0;
+  CHECK_NEAR_TOL(expected, 1539.665866, 1e-6);
+  CHECK_NEAR_TOL(standing_ball_volume(2.0), expected, 1e-6);
+  const ShapePtr body = plate();
+  ShapePtr side0;
+  try {
+    side0 = fillet("F2", *body, {top_rim(0), bottom_rim(0)}, 2.0);
+  } catch (const std::exception& failure) {
+    std::printf("  side0 failed: %s\n", failure.what());
+  }
+  CHECK(side0 != nullptr);
+  if (!side0) {
+    return;
+  }
+  // (Side0's rims alone: 40 times the section's loss 3 s - 4 pi / 3.)
+  std::printf("  side0 rounded: volume %.6f, exact %.6f\n", volume_of(*side0),
+              1600.0 - 40.0 * (3.0 * s - 4.0 * kPi / 3.0));
+  double first = 0.0;
+  for (const bool top_first : {true, false}) {
+    std::printf(" side1's rims, %s first\n", top_first ? "top" : "bottom");
+    const std::vector<std::string> edges = top_first ? std::vector<std::string>{top_rim(1), bottom_rim(1)}
+                                                     : std::vector<std::string>{bottom_rim(1), top_rim(1)};
+    const ShapePtr made = rounded_after(*side0, edges, 2.0);
+    CHECK(made != nullptr);
+    if (!made) {
+      continue;
+    }
+    print_running_on_parts(*made);
+    check_standing_ball_corners(*made, edges, expected, 2);
+    CHECK(box_is_the_plates(*made));
+    const double volume = volume_of(*made);
+    if (top_first) {
+      first = volume;
+    } else if (first > 0.0) {
+      CHECK_NEAR_TOL(volume, first, 1e-9);
+    }
+  }
+}
+
+// The same with 1.5, where a ball's centre lies half a millimetre from the
+// middle plane (at 2 it lies in the plate's other face): the sides sqrt(2)
+// in, the corner's quarter circle of that radius.
+void test_rims_running_on_at_1_5() {
+  const ShapePtr body = plate();
+  const ShapePtr side0 = rounded(*body, {top_rim(0), bottom_rim(0)}, 1.5);
+  CHECK(side0 != nullptr);
+  if (!side0) {
+    return;
+  }
+  const std::vector<std::string> edges = {top_rim(1), bottom_rim(1)};
+  const ShapePtr made = rounded_after(*side0, edges, 1.5);
+  CHECK(made != nullptr);
+  if (made) {
+    check_standing_ball_corners(*made, edges, standing_ball_volume(1.5), 2);
+    CHECK(box_is_the_plates(*made));
+  }
+}
+
 // A copy of the shape (no names) with the tolerance of its vertex nearest
 // p set to `tolerance`.
 ShapePtr with_vertex_tolerance(const Shape& shape, const gp_Pnt& p, double tolerance) {
@@ -519,6 +781,245 @@ void test_an_unclean_result_fails_in_words() {
   }
 }
 
+// How far the farthest end of an edge's curve in the shape lies from its
+// vertex (mitcad#5974; what the reporter measured).
+double farthest_curve_end_off(const Shape& shape) {
+  double farthest = 0.0;
+  for (TopExp_Explorer x(shape.occt(), TopAbs_EDGE); x.More(); x.Next()) {
+    TopoDS_Edge edge = TopoDS::Edge(x.Current());
+    if (BRep_Tool::Degenerated(edge)) {
+      continue;
+    }
+    double first = 0.0;
+    double last = 0.0;
+    const Handle(Geom_Curve) curve = BRep_Tool::Curve(edge, first, last);
+    if (curve.IsNull()) {
+      continue;
+    }
+    edge.Orientation(TopAbs_FORWARD);
+    const TopoDS_Vertex v0 = TopExp::FirstVertex(edge);
+    const TopoDS_Vertex v1 = TopExp::LastVertex(edge);
+    if (!v0.IsNull()) {
+      farthest = std::max(farthest, curve->Value(first).Distance(BRep_Tool::Pnt(v0)));
+    }
+    if (!v1.IsNull()) {
+      farthest = std::max(farthest, curve->Value(last).Distance(BRep_Tool::Pnt(v1)));
+    }
+  }
+  return farthest;
+}
+
+// Whether one of the shape's infos holds the text.
+bool has_info(const Shape& shape, const std::string& text) {
+  return std::any_of(shape.infos().begin(), shape.infos().end(),
+                     [&](const std::string& info) { return info.find(text) != std::string::npos; });
+}
+
+// What an importer's fillet keeps says.
+const char* const kKept = "the rounding is kept as the bodies stored in the imported file have it";
+
+// The reported design as saved: its fillets on the contact line, the
+// kernel's corners. None returns a body whose curves end off their
+// vertices (the reporter's ran 0.612 to 1.224 mm past them): built clean
+// within the plate, or refused in words with the largest radius that fits.
+void test_saved_plates_at_2_on_the_contact_line() {
+  const ShapePtr body = plate();
+  const ContactLineRidesScope rides;
+  for (int fillet = 1; fillet <= 8; ++fillet) {
+    std::printf(" Fillet%d on the contact line\n", fillet);
+    std::string error;
+    const ShapePtr made = rounded(*body, selection(fillet), 2.0, &error);
+    if (made) {
+      const double off = farthest_curve_end_off(*made);
+      std::printf("  built: volume %.6f, largest tolerance %.3g, curves end up to %.3g mm off their vertices\n",
+                  volume_of(*made), largest_tolerance(*made), off);
+      CHECK(off <= 0.2 * 2.0);
+      CHECK(BRepCheck_Analyzer(made->occt()).IsValid());
+      CHECK(box_is_the_plates(*made));
+      continue;
+    }
+    const std::string words = words_of(error);
+    CHECK(words.find("the largest radius that fits both is 1 mm") != std::string::npos);
+    CHECK(words.find("E{") == std::string::npos);
+    CHECK(words.find("F1:") == std::string::npos);
+    CHECK(places_of(error).find("\"kind\":\"edge\"") != std::string::npos);
+  }
+  // An importer's fillet keeps such a body, as the file's bodies have it,
+  // and says so; a clean one says nothing.
+  const ImporterFilletScope importer;
+  for (int fillet = 1; fillet <= 8; ++fillet) {
+    std::printf(" Fillet%d as an importer's\n", fillet);
+    const ShapePtr made = rounded(*body, selection(fillet), 2.0);
+    if (!made) {
+      continue;
+    }
+    const double off = farthest_curve_end_off(*made);
+    std::printf("  built: curves end up to %.3g mm off their vertices\n", off);
+    CHECK(off <= 0.2 * 2.0 || has_info(*made, kKept));
+    CHECK(off > 0.2 * 2.0 || !has_info(*made, kKept));
+  }
+}
+
+// Whether the words give the radii that fit 1.5 and 0.8 across side1, 1.3
+// and 0.696 mm (in the order of side1's edges).
+bool fit_unequal(const std::string& words) {
+  return words.find("they fit with radii up to 1.3 and 0.696 mm") != std::string::npos ||
+         words.find("they fit with radii up to 0.696 and 1.3 mm") != std::string::npos;
+}
+
+// Two unequal roundings across side1, 1.5 on its top rim and 0.8 on its
+// bottom rim (2.3 mm together on a face 2 wide), alone and with the
+// upright edge side0/side1 at 0.8: the contact-line ride for them, built
+// clean within the plate (side1 may be rounded away whole) or refused with the radii that fit (1.3 and
+// 0.696 mm).
+void test_unequal_roundings_across_a_narrow_face() {
+  const ShapePtr body = plate();
+  for (const bool upright_too : {false, true}) {
+    std::printf(" 1.5 and 0.8 across side1%s\n", upright_too ? ", with an upright edge" : "");
+    FilletSet large;
+    large.edges = {top_rim(1)};
+    large.radius = 1.5;
+    FilletSet small;
+    small.edges = {bottom_rim(1)};
+    if (upright_too) {
+      small.edges.push_back(upright(0, 1));
+    }
+    small.radius = 0.8;
+    std::string error;
+    ShapePtr made;
+    try {
+      made = fillet("F2", *body, {large, small});
+    } catch (const std::exception& failure) {
+      error = failure.what();
+      std::printf("  failed: %s\n", error.c_str());
+    }
+    if (made) {
+      const double off = farthest_curve_end_off(*made);
+      std::printf("  built: volume %.6f, curves end up to %.3g mm off their vertices\n", volume_of(*made), off);
+      CHECK(off <= 0.2 * 0.8);
+      CHECK(BRepCheck_Analyzer(made->occt()).IsValid());
+      // (Within the plate; 2.3 mm of rounding on a face 2 wide may take
+      // side1 away whole, the body short of x = 40.)
+      CHECK(box_within_the_plate(*made));
+      continue;
+    }
+    const std::string words = words_of(error);
+    CHECK(fit_unequal(words));
+    CHECK(words.find("E{") == std::string::npos);
+    CHECK(places_of(error).find(top_rim(1)) != std::string::npos);
+  }
+}
+
+// A copy of the shape (no names) with its vertex nearest p moved by `by`
+// along x, its tolerance covering the curves' ends left where they were.
+ShapePtr with_vertex_moved(const Shape& shape, const gp_Pnt& p, double by) {
+  const TopoDS_Shape copy = BRepBuilderAPI_Copy(shape.occt(), true, false).Shape();
+  TopoDS_Vertex nearest;
+  double distance = 1e100;
+  for (TopExp_Explorer x(copy, TopAbs_VERTEX); x.More(); x.Next()) {
+    const TopoDS_Vertex& vertex = TopoDS::Vertex(x.Current());
+    const double d = BRep_Tool::Pnt(vertex).Distance(p);
+    if (d < distance) {
+      distance = d;
+      nearest = vertex;
+    }
+  }
+  const gp_Pnt at = BRep_Tool::Pnt(nearest);
+  BRep_Builder().UpdateVertex(nearest, gp_Pnt(at.X() + by, at.Y(), at.Z()), 1.1 * std::abs(by));
+  return std::make_shared<Shape>(copy);
+}
+
+// The check's error, empty where it passes; its return in `kept`.
+std::string unclean_error(const Shape& given, const std::vector<FilletSet>& sets, const Shape& result,
+                          std::string* kept = nullptr) {
+  try {
+    const std::string text = detail::refuse_unclean_fillet_result(given, sets, result);
+    if (kept != nullptr) {
+      *kept = text;
+    }
+  } catch (const std::runtime_error& failure) {
+    std::printf("  refused: %s\n", failure.what());
+    return failure.what();
+  }
+  return std::string();
+}
+
+void test_a_curve_ending_off_its_vertex_fails_in_words() {
+  const ShapePtr body = plate();
+  FilletSet rims;
+  rims.edges = {top_rim(1), bottom_rim(1)};
+  rims.radius = 2.0;
+  // The corner of side1's top rim moved 0.6 mm out of the plate (the
+  // reporter's least, 0.612): on the contact line and on the middle line,
+  // the narrow face's words with the largest radius that fits.
+  const ShapePtr off = with_vertex_moved(*body, gp_Pnt(40, 0, 2), 0.6);
+  for (const bool contact_line : {true, false}) {
+    std::optional<ContactLineRidesScope> rides;
+    if (contact_line) {
+      rides.emplace();
+    }
+    const std::string error = unclean_error(*body, {rims}, *off);
+    const std::string words = words_of(error);
+    CHECK(words.find("fillet failed") != std::string::npos);
+    CHECK(words.find("the largest radius that fits both is 1 mm") != std::string::npos);
+    CHECK(words.find("would not close cleanly") != std::string::npos);
+    CHECK(words.find("E{") == std::string::npos);
+    CHECK(places_of(error).find(top_rim(1)) != std::string::npos);
+  }
+  // By 0.3, less than a fifth of the radius, on the contact line: passes.
+  {
+    const ContactLineRidesScope rides;
+    CHECK(unclean_error(*body, {rims}, *with_vertex_moved(*body, gp_Pnt(40, 0, 2), 0.3)).empty());
+  }
+  // An importer's fillet on the contact line keeps it, and says so in
+  // words; left open, it fails there too.
+  {
+    const ContactLineRidesScope rides;
+    const ImporterFilletScope importer;
+    std::string kept;
+    CHECK(unclean_error(*body, {rims}, *off, &kept).empty());
+    std::printf("  kept: %s\n", kept.c_str());
+    CHECK(kept.find(kKept) != std::string::npos);
+    CHECK(kept.find("E{") == std::string::npos);
+    CHECK(kept.find("F1:") == std::string::npos);
+    CHECK(!unclean_error(*body, {rims}, *without_a_face(*body)).empty());
+  }
+  // Unequal roundings across side1 (the contact-line ride for them): the
+  // radii that fit.
+  {
+    const ContactLineRidesScope rides;
+    FilletSet large;
+    large.edges = {top_rim(1)};
+    large.radius = 1.5;
+    FilletSet small;
+    small.edges = {bottom_rim(1)};
+    small.radius = 0.8;
+    const std::string error = unclean_error(*body, {large, small}, *with_vertex_moved(*body, gp_Pnt(40, 0, 2), 0.5));
+    CHECK(fit_unequal(words_of(error)));
+    CHECK(places_of(error).find(top_rim(1)) != std::string::npos);
+  }
+  // One edge of a block, no face too narrow, radius 1: a curve ending
+  // 0.3 mm off its vertex fails, that it cannot be built cleanly; 0.1
+  // passes.
+  {
+    PrimitiveSpec spec;
+    spec.feature = "F1";
+    spec.a = 10.0;
+    spec.b = 10.0;
+    spec.c = 10.0;
+    const ShapePtr block = primitive(spec);
+    FilletSet one;
+    one.edges = {top_rim(1)};
+    one.radius = 1.0;
+    const std::string error = unclean_error(*block, {one}, *with_vertex_moved(*block, gp_Pnt(10, 0, 10), 0.3));
+    const std::string words = words_of(error);
+    CHECK(words.find("cannot be built cleanly") != std::string::npos);
+    CHECK(words.find("E{") == std::string::npos);
+    CHECK(places_of(error).find(top_rim(1)) != std::string::npos);
+    CHECK(unclean_error(*block, {one}, *with_vertex_moved(*block, gp_Pnt(10, 0, 10), 0.1)).empty());
+  }
+}
+
 } // namespace
 } // namespace test
 
@@ -528,6 +1029,12 @@ MITCAD_BUNDLED_TEST(fillet_narrow_strip_corners) {
   test::guarded("all twelve edges dragged from 0.9 to 3", test::test_all_twelve_dragged);
   test::guarded("the drag from 0.9 to 3", test::test_drag_from_0_9_to_3);
   test::guarded("an unclean result fails in words", test::test_an_unclean_result_fails_in_words);
+  test::guarded("the saved plates at 2 on the contact line", test::test_saved_plates_at_2_on_the_contact_line);
+  test::guarded("unequal roundings across a narrow face", test::test_unequal_roundings_across_a_narrow_face);
+  test::guarded("a curve ending off its vertex fails in words",
+                test::test_a_curve_ending_off_its_vertex_fails_in_words);
+  test::guarded("rims running on into earlier roundings", test::test_rims_running_on_earlier_roundings);
+  test::guarded("rims running on into earlier roundings at 1.5", test::test_rims_running_on_at_1_5);
   if (test::failures == 0) {
     std::puts("test_fillet_narrow_strip_corners: all checks passed");
   }

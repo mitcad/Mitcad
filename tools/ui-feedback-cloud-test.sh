@@ -114,7 +114,7 @@ start_scripted() {
     name=${pair%%=*}
     export "$name=${pair#*=}"
   done
-  MITCAD_TEST_INPUT=$here/ui-scripts/$script MITCAD_TEST_STEP_MS=100 \
+  MITCAD_TEST_INPUT=$here/ui-scripts/$script \
     MITCAD_FEEDBACK_DESIGN=$DESIGN MITCAD_FEEDBACK_SHOTS=$SHOTS \
     ui_start_app --ui=qt --no-mcp "${extra[@]}"
   for _ in $(seq 1 1500); do

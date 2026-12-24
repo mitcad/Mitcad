@@ -9,6 +9,13 @@
 // that meet there; an equal spacing its anchors; a control polygon segment
 // its two control points, not the whole spline; nothing for a dimension,
 // an unknown id, a free entity's id or what the sketch lacks.
+// A Tangent between two curves (mitcad#5894, GitHub mitcad/Mitcad#1839):
+// a slot's end arc tangent to a vertical construction line and to a bottom
+// line, in either order of creation, and a circle with two lines tangent
+// to it; each Tangent names its own two curves for a symbol beside each
+// (tangentPairCurves) and its hover shows that pair alone, not the arc's
+// other tangency; a Tangent at a point, a handle's, a Smooth or one of a
+// curve the sketch lacks has no such pair.
 #include "UnitTests.hpp"
 #include "sketch/SketchModel.hpp"
 #include "sketch/SymbolHover.hpp"
@@ -123,6 +130,86 @@ SketchModel sketch() {
   return model;
 }
 
+// The pair a constraint of `model` shows a symbol beside each of; empty
+// for an unknown id.
+QStringList pairOf(const SketchModel& model, const char* id) {
+  for (const ConstraintData& k : model.constraints) {
+    if (k.id == QString::fromLatin1(id)) {
+      return tangentPairCurves(model, k);
+    }
+  }
+  return {};
+}
+
+// GitHub mitcad/Mitcad#1839: a slot's end arc c41 (centre p40, ends p42
+// and p43), the vertical construction line c46 (p44 to p45) at its left
+// and the bottom line c49 (p47 to p48) under it; Tangent k50 of the arc
+// and the vertical line and k51 of the arc and the bottom line, with no
+// shared ends; created the other way round when `verticalFirst` is false
+// (k50 the bottom line's, k51 the vertical line's). Also: a Tangent at a
+// point (k52, `at` p43), a Smooth (k53) and a Tangent naming a curve the
+// sketch lacks (k54), which have no pair, and an inactive Tangent (k55)
+// of the arc and the bottom line, which has.
+void slotTangents(bool verticalFirst) {
+  SketchModel model;
+  model.points = {point("p40"), point("p42"), point("p43"), point("p44"),
+                  point("p45"), point("p47"), point("p48")};
+  CurveData arc = curve("c41", "arc");
+  arc.center = QStringLiteral("p40");
+  arc.start = QStringLiteral("p42");
+  arc.end = QStringLiteral("p43");
+  CurveData vertical = curve("c46", "line");
+  vertical.reference = true;
+  model.curves = {arc, vertical, curve("c49", "line")};
+  QJsonObject at;
+  at.insert(QStringLiteral("at"), QStringLiteral("p43"));
+  ConstraintData inactive = constraint("k55", "tangent", {"c41", "c49"});
+  inactive.active = false;
+  const char* first = verticalFirst ? "c46" : "c49";
+  const char* second = verticalFirst ? "c49" : "c46";
+  model.constraints = {constraint("k50", "tangent", {"c41", first}),
+                       constraint("k51", "tangent", {second, "c41"}),
+                       constraint("k52", "tangent", {"c41", "c49", "p43"}, at),
+                       constraint("k53", "smooth", {"c41", "c49"}),
+                       constraint("k54", "tangent", {"c41", "c99"}),
+                       inactive};
+  // Each Tangent: its own two curves, in its definition's order, so that
+  // the arc shows two symbols (one of each) and each line one; the later
+  // Tangent keeps its symbol beside the arc that already shows the
+  // earlier one's.
+  CHECK(pairOf(model, "k50") == (QStringList{QStringLiteral("c41"), QString::fromLatin1(first)}));
+  CHECK(pairOf(model, "k51") == (QStringList{QString::fromLatin1(second), QStringLiteral("c41")}));
+  CHECK(pairOf(model, "k55") == listOf({"c41", "c49"}));
+  // Hovering either symbol of a pair shows that pair's curves alone, not
+  // the arc's other tangency.
+  CHECK(of(model, "k50") == (QStringList{QStringLiteral("c41"), QString::fromLatin1(first)}));
+  CHECK(of(model, "k51") == (QStringList{QString::fromLatin1(second), QStringLiteral("c41")}));
+  // No pair: at a point (its symbol beside the point), a Smooth, a curve
+  // the sketch lacks, an unknown id.
+  CHECK(pairOf(model, "k52").isEmpty());
+  CHECK(pairOf(model, "k53").isEmpty());
+  CHECK(pairOf(model, "k54").isEmpty());
+  CHECK(pairOf(model, "k99").isEmpty());
+  // A curve tangent to itself has no pair either.
+  model.constraints.push_back(constraint("k56", "tangent", {"c41", "c41"}));
+  CHECK(pairOf(model, "k56").isEmpty());
+}
+
+// Two lines tangent to one circle: the circle c61 (centre p60), the lines
+// c64 (p62 to p63) and c67 (p65 to p66), Tangent k68 with the first and
+// k69 with the second. The circle shows a symbol of each.
+void circleTangents() {
+  SketchModel model;
+  model.points = {point("p60"), point("p62"), point("p63"), point("p65"), point("p66")};
+  model.curves = {curve("c61", "circle"), curve("c64", "line"), curve("c67", "line")};
+  model.constraints = {constraint("k68", "tangent", {"c64", "c61"}),
+                       constraint("k69", "tangent", {"c61", "c67"})};
+  CHECK(pairOf(model, "k68") == listOf({"c64", "c61"}));
+  CHECK(pairOf(model, "k69") == listOf({"c61", "c67"}));
+  CHECK(of(model, "k68") == listOf({"c64", "c61"}));
+  CHECK(of(model, "k69") == listOf({"c61", "c67"}));
+}
+
 void reported() {
   const SketchModel model = sketch();
   // Tangent: the circle and the vertical line together, whichever of its
@@ -134,6 +221,13 @@ void reported() {
   // line the point is also held on.
   CHECK(of(model, "k14") == listOf({"p11", "c5"}));
   CHECK(of(model, "k15") == listOf({"p11", "c10"}));
+  // The circle's Tangent with the vertical line: a symbol beside each.
+  CHECK(tangentPairCurves(model, model.constraints.at(1)) == listOf({"c7", "c5"}));
+  // A spline handle's Tangent (k35) has none of its own pair.
+  CHECK(tangentPairCurves(model, model.constraints.at(6)).isEmpty());
+  slotTangents(true);
+  slotTangents(false);
+  circleTangents();
 }
 
 void fixedAndJoints() {

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-# Preferences › General › Show used sketches under their features
+# Preferences › Browser and Timeline › Show used sketches under their features
 # (mitcad#1699, off by default) on browser-used-sketches.json (Sketch1 used
 # by Extrude1 and Extrude2, Sketch2 used by no feature, Sketch3 used by
 # Extrude3 alone):
@@ -29,9 +29,9 @@ expect-never '^Browser shared '
 # A fresh profile has no saved value (off is the default): the Preferences
 # checkbox below shows it unchecked.
 
-# 1. On, from Preferences › General: applied at once.
+# 1. On, from Preferences › Browser and Timeline: applied at once.
 mark
-command tools.preferences.general
+command tools.preferences.browser
 focus-dialog '^Preferences$'
 expect-widget-property browserConsumeSketches checked false
 focus-widget browserConsumeSketches
@@ -98,7 +98,7 @@ wait-idle
 
 # 5. Off again: the rows as before.
 mark
-command tools.preferences.general
+command tools.preferences.browser
 focus-dialog '^Preferences$'
 expect-widget-property browserConsumeSketches checked true
 focus-widget browserConsumeSketches

@@ -76,7 +76,7 @@ the update removes, because its file no longer has it, goes with its
 color. All the variants of a component (one row in the Browser) share one
 color. The root component keeps its orange.
 
-**Component color palettes.** **Preferences › Display › Component
+**Component color palettes.** **Preferences › Appearance › Component
 colors** chooses the palette the components' colors come from, for
 every design and every window at once:
 
@@ -335,7 +335,7 @@ Sketch always shows the origin planes for the pick (refer to [Sketch mode](sketc
 shows its own origin and axes, whatever the eye of the Origin folder
 says.
 
-**The size and style of the origin planes.** Preferences › Display ›
+**The size and style of the origin planes.** Preferences › 3D View ›
 **Origin planes** sets how the view draws the origin:
 
 - **Size**: **Screen** (the default) draws the origin planes about
@@ -367,8 +367,8 @@ the planes stay the same, so the sketches and features on them open and
 rebuild as before when you change or clear a name.
 
 **The color of the planes.** If the planes look too bright, for example
-on a dark background, click the **Plane color** button on the Display
-page of Tools › Preferences (on macOS, MitCad › Settings › Display) and
+on a dark background, click the **Plane color** button on the 3D View
+page of Tools › Preferences (on macOS, MitCad › Settings › 3D View) and
 choose another color. The origin planes, the construction planes such as
 Offset Plane's, a component's origin planes and the planes that Create
 Sketch draws over the bodies all take that color, in every design and
@@ -377,7 +377,7 @@ color, so that it stays visible on a light and on a dark background. The
 planes stay as transparent as before, a plane of an inactive component
 stays paler, and the hover and the selection still stand out from it.
 Construction axes and points keep their orange. **Restore Defaults** of
-the Display page gives the planes the default color again.
+the 3D View page gives the planes the default color again.
 
 In the other commands the eye has priority. A command that takes a
 plane, an axis or a point, for example Offset Plane, Revolve or the
@@ -499,25 +499,25 @@ The radio button of a component activates that component. By default
 it is right after the component's name, and each row's eye is before its
 icon. To find them in the same place on every row, choose **Right** for
 **Browser Activate button** or **Browser Show eye** in Preferences ›
-Display: the radio buttons and the eyes then stand in a column at the
+Browser and Timeline: the radio buttons and the eyes then stand in a column at the
 Browser's right edge, the eyes left of the radio buttons, whatever the
 row's depth or the length of its name. A long name is cut short before
 them. **Classic** puts them back. Press F2 to rename a row.
 
 **Row spacing.** To see more rows in a short Browser, or to make the
 rows easier to read and click, set **Browser row spacing** in
-Preferences › Display (beside **Timeline**). **Compact** makes the rows
+Preferences › Browser and Timeline (**Browser** section). **Compact** makes the rows
 lower, but never so low that an icon, a name, an eye or a radio button is
 cut. **Comfortable** makes them higher. **Standard**, the default, is the
 usual height of each layout. The Browser changes at once in every window
 and both layouts, and keeps its selection, its scroll position and its
 open folders. MitCad keeps the choice for the next start; **Restore
-Defaults** for Display sets it back to **Standard**.
+Defaults** for Browser and Timeline sets it back to **Standard**.
 
 **Highlight of the active component.** New features go into the active
 component. To see at a glance which component that is, turn on
 **Highlight the active component in the Browser** in Preferences ›
-Display. The row of the active component then has a tint of its
+Browser and Timeline. The row of the active component then has a tint of its
 component's color (the color of the bar at the left of the row): the
 root's row, or the row of each occurrence of the active component. The
 tint moves when you activate another component or make a new one with
@@ -525,7 +525,7 @@ New Component. When you select the row, it shows the usual selection
 instead; when you select another row, the tint comes back. It shows in
 the Docked and the Floating layout, with either Browser background. The
 setting is off by default, MitCad keeps it for the next start, and
-**Restore Defaults** for Display turns it off.
+**Restore Defaults** for Browser and Timeline turns it off.
 
 **Folding when you activate another component.** The Browser can fold
 and open the rows of components for you when you activate another
@@ -570,7 +570,7 @@ Assembly sets it back to **None**.
 **Sketches under their features.** A sketch has a row in the Sketches
 folder, and the features that use it are rows under it. You can also see
 it the other way round: turn on **Show used sketches under their
-features** in Preferences › General. The Browser changes at once, in
+features** in Preferences › Browser and Timeline. The Browser changes at once, in
 every window:
 
 - Each component has a **Features** folder after Bodies. It lists the
@@ -596,7 +596,7 @@ on, for example:
 - **On: XY plane of Origin**: an origin plane of the root. A sketch of
   another component names that component's Origin ("XY plane of
   Bracket:1's Origin"). A name you gave the origin planes in Preferences ›
-  Display is used ("Top plane of Origin").
+  3D View is used ("Top plane of Origin").
 - **On: Plane1**: a construction plane, by its name.
 - **On: a face of Body1**: a planar face of a body; **a curved face of
   Body1** for a sketch on a cylindrical or conical face. When the body is
@@ -615,7 +615,7 @@ beside the Sketch Palette's title while you edit the sketch (cut short with
 
 **Open a sketch from its feature's row.** With **Show used sketches
 under their features** on, you can also turn on **Show sketch buttons on
-feature rows** in Preferences › General. A feature row then ends with a
+feature rows** in Preferences › Browser and Timeline. A feature row then ends with a
 small button for each sketch it uses, after a little gap, also while the
 row is closed. Hold the pointer on a button to see the sketch's name.
 
@@ -699,13 +699,17 @@ V works outside sketches; in a sketch, Shift+V is Horizontal/Vertical.
 **Swipe over the eyes.** To hide or show several rows at once, press the
 eye of the first row, keep the mouse button down and move the pointer up
 or down over the other rows' eyes. The first row changes as a click
-changes it, and every row the pointer passes takes the same state: if
-the first row goes from shown to hidden, every row you pass is hidden;
-rows that are already so stay as they are. Moving back over a row keeps
+changes it, and every row of the same type under the same parent that
+the pointer passes takes the same state: if you start on a shown body
+under **Bodies**, the other bodies you pass in that folder are hidden,
+and the sketches, components and folders you pass stay as they are. Rows
+that are already so stay as they are, and moving back over a row keeps
 it as it is. This works for every row with an eye: bodies, components,
-sketches, construction geometry, folders, joints, annotations, CAM rows
-and selection sets, across folders and levels. The view shows each change
-as you pass the row. When you reach the top or the bottom edge of the
+sketches, construction geometry, joints, annotations, CAM rows and
+selection sets. A folder such as **Origin**, **Bodies** or **Sketches**
+is a type of its own, so a swipe that starts on it changes that folder
+alone. To hide or show rows of different types together, select them with
+Ctrl+click and press V. The view shows each change as you pass the row. When you reach the top or the bottom edge of the
 Browser, the rows scroll. Release the button to finish: one Undo step
 takes the whole swipe back, also when MitCad was still computing as you
 pressed. Press **Esc** before you release to put every row back as it
@@ -770,12 +774,12 @@ appearance and the material do not change.
   less opacity. In the wireframe styles every body shows its edges only,
   so a transparent body looks as the others do.
 - How faint a transparent body is in the shaded styles is your own
-  setting: **Default transparency** on the Display page of Tools ›
+  setting: **Default transparency** on the 3D View page of Tools ›
   Preferences, from 5 % (nearly opaque) to 95 % (nearly invisible),
   75 % by default. It applies to every transparent body and component,
   also those that are transparent already, as soon as you apply it. It
   is kept for you, not in the design: the design keeps only which bodies
-  and components are transparent. **Restore Defaults** of the Display
+  and components are transparent. **Restore Defaults** of the 3D View
   page sets it back to 75 %.
 
 **Look through a group for a while: Set All to Transparent.** In the
@@ -1025,7 +1029,7 @@ item is suppressed or after the timeline marker.
   as **Remove from Set** does. The item stays in the design.
 - The row of a component in a set has the same **Activate** radio button
   as the component's own row, in the place that **Browser Activate
-  button** in Preferences › Display gives it. Click it to make the component the active one; you do not
+  button** in Preferences › Browser and Timeline gives it. Click it to make the component the active one; you do not
   have to find the component's own row first. The radio button is on in
   the set, on the component's own row and in the other sets at the same
   time. A component that is no longer in the design has no radio button
@@ -1101,7 +1105,7 @@ Component…** (see "Move a component to another parent" in
 [Moving features and bodies](components-and-assemblies.md#moving-features-and-bodies)).
 
 In the floating layout (the default), the **Browser background**
-setting in Preferences › Display selects between **Rows** (the
+setting in Preferences › Browser and Timeline selects between **Rows** (the
 default) and the Browser's **Card**. Refer to [Layouts](the-window.md#layouts).
 
 **When a design opens.** A design that opens from a file opens with
@@ -1192,7 +1196,7 @@ show four fixed places for lengths and angles.
 #### Sketch decimals for new designs
 
 A new design starts with the decimals that you set in **Preferences**
-(the **Settings** window on macOS). On the **General** page, **Default
+(the **Settings** window on macOS). On the **Design** page, **Default
 sketch length decimal places**, under **Default units for new designs**,
 sets the places for each unit: the field shows the unit chosen above it,
 and a value set for one unit stays with it while you choose another (for
@@ -1256,7 +1260,7 @@ layout grid steps in inches in a design in in or ft, and Grid Settings
 shows its fixed spacing in the unit of the design: refer to [View and
 navigation](the-window.md#view-and-navigation).
 
-A new design starts in the unit of **Preferences › General › Default
+A new design starts in the unit of **Preferences › Design › Default
 units for new designs**. The default is mm. Set it to in, for example,
 and every new design starts in inches: the untitled design when MitCad
 starts, **New** and **New Design** in a project. The new design is not
@@ -1272,7 +1276,7 @@ Active Units.
 
 ### Default distance
 
-**Preferences › General › Default distance** sets one distance that new
+**Preferences › Design › Default distance** sets one distance that new
 commands start with, so that you do not have to type your usual size
 each time. It is Off (0) by default: then each command starts with its
 own distance, as Extrude starts at 0 and Chamfer at the distance of your
@@ -1298,29 +1302,40 @@ use Restore Defaults, to start every command as before.
 
 ### Settings behind a field
 
-Some fields of a command panel, and *Show profiles* in the Sketch
-Palette, start with a value that a setting of Preferences gives (on
-macOS, Settings). Such a field has a small settings button (a gear)
-after it:
+Some command cards start with values that settings of Preferences give
+(on macOS, Settings). Such a card has a settings button (a gear) in its
+title row, between Edit Parameters and Help:
 
-- **Show profiles** in the Sketch Palette: Preferences › Sketch › **Show
-  profiles when a sketch opens**.
-- **Operation** of a new Extrude: Preferences › General › **Extrude
-  starts with**.
-- The **Distance** fields of new commands that take the
-  [Default distance](#default-distance): Preferences › General ›
-  **Default distance**.
+- **Extrude**: Preferences › Extrude › **Extrude starts with**, the
+  Operation a new extrusion starts with.
+- Commands whose **Distance** starts with the
+  [Default distance](#default-distance) (Press Pull, Chamfer, Offset
+  Face, Offset Plane and others): Preferences › Design › **Default
+  distance**.
+- **Project** in a sketch: Preferences › Sketch › **Project the face's
+  edges into a sketch on a face**.
+- The **Selection card** (the card of what you selected, outside
+  commands): Preferences › **Selection card**, the lines the card shows.
+  Its button is at the right end of the card's first row, after the
+  Select Parent arrow. With the keyboard, press Tab in the 3D view, past
+  the orientation cube's Home button and its handle, to reach it.
 
-Point at the button to see which setting it is and when it applies: these
-settings give the value a new feature or a sketch starts with, and a
-change in the field acts on the open command or sketch only. Click the
-button, or press Tab until it has the keyboard and press Return or Space,
-to open Preferences on that page with the setting highlighted and ready
-to change, also when Settings is already open on another page. The open
-sketch or command and the values you typed stay as they are; a changed
-setting applies from the next sketch or command, as the setting itself
-says. Editing a feature shows its saved values, so its panel has no such
-buttons, and neither has a field that no setting gives a value to.
+Point at the button to see which settings it opens and what they do: they
+give the values a new feature or a sketch starts with, and a change in
+the card acts on the open command or sketch only. Click the button to
+open Preferences on that page with the setting highlighted and ready to
+change, also when Settings is already open on another page. With the
+keyboard, press Tab after the card's last field to reach the button, then
+Space or Enter; Enter opens the settings then, not the card's OK. The card
+shows the button while you edit a feature too. The open sketch or command
+and the values you typed stay as they are; a changed setting applies from
+the next sketch or command, as the setting itself says.
+
+The Sketch Palette and the 3D Sketch Palette have one gear instead, at
+the right end of their title row. It opens the whole Sketch page of
+Preferences, where the settings a sketch starts from are (Show profiles
+when a sketch opens, Dimension text, Remember variants, Share variants
+with toolbar and the others).
 
 ### Timeline
 
@@ -1372,12 +1387,19 @@ History list does the same up and down.
 Hover over a feature to preview its geometry in the hover color without changing
 selection. A folded group's cell previews its active members. Dashed boundaries
 remain visible through solid bodies, so enclosed details can be located. Leaving
-the timeline clears the preview. Selected features use the same indication
+the timeline clears the preview. A failed feature has no geometry to preview;
+hovering over it highlights the places its error is about, such as the edges and
+faces a fillet failed at. Selected features use the same indication
 through solids and retain their usual blue shading on visible faces.
 
 After a short pause, the tooltip shows the feature's kind, name, component and
 main dimensions, using the same labels as its editor. A failed, suppressed or
-rolled-back feature says **No geometry to show**. The selection card names the
+rolled-back feature says **No geometry to show**. The tooltip shows just
+above the feature's icon (below it when the screen has no room above), so
+it never covers the icon: a click anywhere on the icon selects the feature
+while the tooltip shows. A sketch whose steps show above the timeline has
+its tooltip below the icon, out of the steps' way. The marker's tooltip
+shows above the marker in the same way. The selection card names the
 selected timeline features and their components and shows their main dimensions.
 
 A selected or hovered Fillet or Chamfer also shows the edges it picked, as
@@ -1415,7 +1437,7 @@ F2 and **Rename** in the feature's context menu rename it too. While a
 command panel or a sketch is open, or the design is open read-only,
 nothing can be renamed: the second click then says why in the message
 band, as the menu's Rename does (beside the pointer too when Preferences
-› Display › Warnings at cursor is on). The same holds for a Browser row.
+› Appearance › Warnings at cursor is on). The same holds for a Browser row.
 
 **What you pick in the view.** When you click a face, an edge or a body
 in the 3D view, the timeline marks the feature that made it with a
@@ -1506,8 +1528,8 @@ both are in the header of the Browser ([Layouts](the-window.md#layouts)).
 ### The History list
 
 The timeline can also show as a list with the name of each feature. In
-Preferences › Display, set **Timeline** to **History list** (beside
-**Layout**). The timeline then moves under the Browser, in the left
+Preferences › Browser and Timeline, set **Timeline** to **History list**
+(**Timeline** section). The timeline then moves under the Browser, in the left
 column, in both layouts. Set **Timeline** back to **Strip** to have the
 icons at the bottom again. Every open window changes at once.
 
@@ -1555,7 +1577,7 @@ of the list, above its buttons, and not over its rows.
 
 **Row spacing of the History list.** To see more rows in a short list, or
 to make the rows easier to read and click, set **History list row
-spacing** in Preferences › Display (beside **Browser row spacing**).
+spacing** in Preferences › Browser and Timeline (**Timeline** section).
 **Compact** makes the rows lower, but never so low that an icon, a name,
 an eye, a group's arrow or a badge is cut. **Comfortable** makes them
 higher. **Standard**, the default, is the usual height. The setting is
@@ -1563,8 +1585,8 @@ for the History list only: the Browser keeps its own **Browser row
 spacing**. The marker, its handle and the playback buttons work as at
 every height, and a drag of the marker still steps one row at a time.
 The list changes at once in every window and both layouts. MitCad keeps
-the choice for the next start; **Restore Defaults** for Display sets it
-back to **Standard**.
+the choice for the next start; **Restore Defaults** for Browser and
+Timeline sets it back to **Standard**.
 
 ### Timeline filter and search
 
@@ -1772,6 +1794,16 @@ MitCad remembers the order the next time you open Edit Parameters.
 The **Comment** column takes the room the other columns leave free; the
 limits' columns are as wide as their headings and values. A comment too
 long for its column ends in "…": point at it to read it whole.
+In a narrow window the parameters' names stay whole: the **Slider**
+column is hidden first and then **Min**, **Max**, **Step** and
+**Strict**; make the window wider to see them again.
+Edit Parameters opens where you last closed it, at the size you left
+it, also in another design and after a restart, for example on a second
+display. If that display is no longer connected, the window opens on a
+connected one, wholly in view. The column widths you drag come back
+too; the **Comment** column still takes the free room, and in a window
+too narrow for them the columns get narrower as before, the slider and
+the limits hidden first; shown again, they have the widths you dragged.
 The window's title names its design, for example "Parameters — Bracket",
 so with two designs open you can tell their Parameters windows apart.
 The title follows the design's name when you save it under another name
@@ -1876,7 +1908,11 @@ affect and the components they are in, before you make it: **Loses an
 input**, **May change** and **Fails now**. Whether they still build is
 known only once the change is made; with a command open on the object,
 its preview tells you which of them it built and which fail. The window
-only shows: nothing in the design changes.
+only shows: nothing in the design changes. When the design changes
+while the window is open, for example an Undo or a recompute that an
+assistant asks for, the window lists the design as it is now: an object
+that is gone has no row and no highlight. If the object the window shows
+is gone itself, the window says so.
 
 **Making a model parameter a user parameter.** A sketch dimension's or a
 feature's value, such as the distance of an Extrude, is a model
@@ -2349,7 +2385,8 @@ linked parameter too; *Edit Formula…* shows it under the value of the part
 at the caret.
 
 **Measured parameters.** *Make Parameter…* in Measure keeps a length,
-total length, area, volume, diameter, radius, distance or angle of the
+total length, area, volume, diameter, radius, distance, angle, boundary
+length, a point's X, Y or Z or a distance's Δx, Δy or Δz of the
 model as a read-only parameter of the kind reference (`total_length1`),
 set by a *Measured Parameter* at its place in the timeline
 ([Inspect: Measure](modify-features.md#inspect-measure-annotations-and-section-analysis)).
@@ -2362,8 +2399,8 @@ shows its parameter, for example `d3 = d1 / 2 → 20 mm (Sketch1
 distance)`. The value editor shows the name before the field (`d3 =`).
 If you type `width = 40`, MitCad renames the parameter and sets its
 value at the same time. While the editor is open, a click on another
-dimension inserts the name of that dimension. The *Dimension text*
-option of the palette shows the value of each dimension, its name, or
+dimension inserts the name of that dimension. *Dimension text* in
+Preferences › Sketch shows the value of each dimension, its name, or
 both (`d3 = 20`).
 
 The value field of a feature panel shows the name of its own parameter
@@ -2380,7 +2417,12 @@ click into the field or type. While you pick items in the view for a
 selection that takes more picks, for example after a click on the
 Profiles button of Extrude, the view shows no labels, so that they do
 not cover what you pick; click into a value field or type in it to show
-them again. The values of other features have no
+them again. In sketch mode, the sketch that you edit has no labels:
+its own dimensions take the click instead. While a value field of a
+sketch command's panel (for example Spacing of Rectangular Pattern) has
+the keyboard, a click on a dimension of the sketch inserts its name at
+the cursor of the field, under the same rules as the labels. The values
+of other features have no
 labels: type their names (for example `depth`), with the help of the
 parameter suggestions below.
 
@@ -2577,9 +2619,21 @@ You can save the parameters to a CSV file and read parameters from one,
 for example to edit them in a spreadsheet or to use the same values in
 another design.
 
-**Export.** In **Edit Parameters**, click **Export…** and choose a
-file. MitCad writes one row for each parameter: `name`, `kind` (user,
-model or reference), `unit` (empty for a number without a unit),
+**Export.** In **Edit Parameters**, click **Export…** and choose what to
+export:
+
+- **Export User Parameters…** writes only the user parameters. Use it to
+  share common values with another design: the parameters of this
+  design's features and dimensions stay out of the file. When some of the
+  user parameters use a model or reference parameter (such as `d1`), the
+  status line says how many: the other design may not have that parameter,
+  or may have another one with the same name. It is gray when the design
+  has no user parameters.
+- **Export All Parameters…** writes every parameter: user, model and
+  reference.
+
+Then choose a file. MitCad writes one row for each parameter: `name`,
+`kind` (user, model or reference), `unit` (empty for a number without a unit),
 `expression`, `value` (a number in the unit of the parameter), `comment`,
 `favorite` (`true` or `false`), and the limits of the parameter: `min`,
 `max` and `step` as you typed them (empty when the parameter has none)
@@ -2651,7 +2705,7 @@ features follow.
   m; 'paint_red'; 'paint_white')`, is written in Edit Parameters'
   Formula Editor and stays as it is until the tool sets a table.
 - **Suppress When…** (in the context menu of a feature in the timeline
-  and the browser): a condition, for example `Holes = 'No'` or `Length <
+  and the browser): a condition, for example `Holes == 'No'` or `Length <
   500 mm`. The feature is suppressed while it holds.
 - **Show When…** (in the context menu of a body or a component): the body
   or the component is shown while the condition holds.

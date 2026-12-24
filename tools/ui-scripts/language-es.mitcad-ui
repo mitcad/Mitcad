@@ -15,7 +15,7 @@ expect-ever '^Language: es [(]--language[)]$' 30
 wait-idle
 
 # 1. The tabs.
-expect-ribbon-labels Inicio Sólido Superficie Malla Láminas Ensamblaje Construir 'Impresión 3D' Láser CNC Gestionar
+expect-ribbon-labels Inicio Sólido Superficie Malla Láminas Ensamblaje Construir Estático Modal Pandeo Térmico 'Tensión térmica' 'No lineal' Fatiga Topología 'Resistencia de impresión' Aerodinámica Hélice Bomba 'Flujo de aire' 'Impresión 3D' Láser CNC Gestionar
 
 # 2. The English name in the command search; Preferences opens in Spanish.
 command tools.search

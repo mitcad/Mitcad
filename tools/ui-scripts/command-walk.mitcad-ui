@@ -9,7 +9,7 @@
 # tools/ui-macos-command-walk-test.sh) fail when MitCad crashes or the steps
 # do not reach their end. It runs in the tests' language (English) without
 # the log of untranslated texts; the interface languages have their start
-# tests (language-start.mitcad-ui).
+# checks (language-start.mitcad-ui).
 #
 # Windows, macOS and tools/ui-command-walk.sh run the whole walk. On Linux
 # check-all runs it in parts (mitcad#4802: in one piece it grew to 500 s
@@ -96,7 +96,10 @@ wait-idle
 command sketch.finish
 wait-idle
 
-# A drawing of the design: its commands and the Browser's rows.
+# part: menus
+# A drawing of the design: its commands and the Browser's rows. (In the
+# "menus" part, the shortest, since mitcad#5989: in the "sketch" part, after
+# its sketch walk, it took that part over 100 s under a check's load.)
 command file.create_drawing
 wait-log '^Create Drawing dialog opened' 20
 focus-dialog '.'

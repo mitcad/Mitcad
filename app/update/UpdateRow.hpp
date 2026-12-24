@@ -17,6 +17,7 @@
 #include <QString>
 #include <QtGlobal>
 
+#include "TrialOffer.hpp"
 #include "framework/NoticeLevel.hpp"
 
 class QMainWindow;
@@ -46,9 +47,11 @@ public:
 
   // The row's content, shown in every window (UpdateNotice says what each
   // one is).
-  void showOffer(const QString& html, bool installable, bool skippable);
+  void showOffer(const QString& html, bool installable, bool skippable, const QList<UpdateAction>& actions = {},
+                 bool notes = true);
   void showProgress(const QString& plain, qint64 received, qint64 total);
-  void showMessage(const QString& plain, NoticeLevel level = NoticeLevel::Information, bool retry = false);
+  void showMessage(const QString& plain, NoticeLevel level = NoticeLevel::Information, bool retry = false,
+                   const QList<UpdateAction>& actions = {});
   // Shown again in every window as it is (Check for Updates while a check
   // or a download is under way).
   void show();
@@ -70,6 +73,8 @@ signals:
   void laterClicked();
   void cancelClicked();
   void retryClicked();
+  // A button of the content's actions, by its id.
+  void actionClicked(const QString& id);
   // Close and Later both hide the row (closed() follows each).
   void closed();
 
@@ -99,6 +104,8 @@ private:
   qint64 m_total = 0;
   NoticeLevel m_level = NoticeLevel::Information;
   bool m_retry = false;
+  bool m_notes = true;
+  QList<UpdateAction> m_actions;
 };
 
 } // namespace mitcad

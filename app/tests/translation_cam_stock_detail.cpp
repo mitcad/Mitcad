@@ -69,6 +69,7 @@ const Language kLanguages[] = {
     {"da", "emne"},
     {"et", "toorik"},
     {"tr", "ham parça"},
+    {"vi", "phôi"},
 };
 
 // The words the menu's Fine had in another sense (lower case): good, end,

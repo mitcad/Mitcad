@@ -304,6 +304,11 @@ pub struct SharedSettings {
     /// The project's design policy (mitcad#4973); None: designs start
     /// with the user's own choice and keep any policy.
     pub design_policy: Option<ProjectPolicy>,
+    /// Project Instructions for AI assistants (mitcad#5776): Markdown that
+    /// applies to every design of the project, versioned with the
+    /// settings; empty when none. Whether an assistant may read it is each
+    /// user's local approval, never kept in the project.
+    pub instructions: String,
 }
 
 impl SharedSettings {
@@ -312,9 +317,10 @@ impl SharedSettings {
     /// "web_viewer": {"update_on_save"} | null,
     /// "part_numbering": {"prefix", "suffix", "digits", "next"} | null,
     /// "design_policy": {"default", "enforced", "allowed", "presets"} |
-    /// null}`.
+    /// null, "instructions": "<Markdown>" (empty when none)}`.
     pub fn to_json(&self) -> Value {
         json!({
+            "instructions": self.instructions,
             "design_policy": self.design_policy.as_ref().map(ProjectPolicy::to_json),
             "edit_locks": {
                 "enabled": self.edit_locks.enabled,
@@ -405,11 +411,43 @@ impl SharedSettings {
         // The design policy (mitcad#4973).
         match value.get("design_policy") {
             None | Some(Value::Null) => {}
-            Some(policy) => match ProjectPolicy::from_json(policy) {
-                Ok(policy) => settings.design_policy = Some(policy),
-                Err(problem) if strict => return Err(problem),
+            Some(policy) if strict => {
+                settings.design_policy = Some(ProjectPolicy::from_json(policy)?)
+            }
+            // As stored: an own preset whose name a built-in preset has
+            // taken since is kept under a new name, said once per read
+            // until the policy is saved again (mitcad#5953).
+            Some(policy) => match ProjectPolicy::from_stored_json(policy) {
+                Ok((policy, renamed)) => {
+                    settings.design_policy = Some(policy);
+                    problems.extend(
+                        renamed
+                            .iter()
+                            .map(|r| format!("in the design policy, {}", r.notice())),
+                    );
+                }
                 Err(problem) => problems.push(format!("the design policy is off: {problem}")),
             },
+        }
+        // Project Instructions for AI assistants (mitcad#5776).
+        match value.get("instructions") {
+            None | Some(Value::Null) => {}
+            Some(Value::String(text)) => {
+                let text = crate::document::normalized_instructions(text);
+                match crate::document::check_instructions(&text) {
+                    Ok(()) => settings.instructions = text,
+                    Err(problem) if strict => return Err(problem),
+                    Err(problem) => problems.push(format!(
+                        "the project's instructions for AI assistants are left out: {problem}"
+                    )),
+                }
+            }
+            Some(_) if strict => {
+                return Err("\"instructions\" must be text".to_owned());
+            }
+            Some(_) => problems.push(
+                "the project's instructions for AI assistants are left out: not a text".to_owned(),
+            ),
         }
         Ok((settings, problems))
     }
@@ -711,6 +749,12 @@ pub fn write_shared(root: &Path, settings: &SharedSettings) -> io::Result<bool> 
             marker.remove("design_policy");
         }
     }
+    // Project Instructions (mitcad#5776): left out when there are none.
+    if settings.instructions.is_empty() {
+        marker.remove("instructions");
+    } else {
+        marker.insert("instructions".to_owned(), json!(settings.instructions));
+    }
     let mut text = serde_json::to_string_pretty(&Value::Object(marker)).expect("serializable");
     text.push('\n');
     if text.as_bytes() == old.as_slice() {
@@ -980,6 +1024,7 @@ mod tests {
                 next: 12,
             }),
             design_policy: None,
+            instructions: "# Conventions\n- Use metric fasteners.".to_owned(),
         };
         assert!(write_shared(root, &shared).unwrap());
         assert!(!write_shared(root, &shared).unwrap(), "unchanged");
@@ -991,6 +1036,11 @@ mod tests {
         assert_eq!(marker["web_viewer"]["update_on_save"], false);
         assert_eq!(marker["part_numbering"]["prefix"], "ACME-");
         assert_eq!(marker["part_numbering"]["next"], 12);
+        // Project Instructions (mitcad#5776) go in the marker.
+        assert_eq!(
+            marker["instructions"],
+            "# Conventions\n- Use metric fasteners."
+        );
 
         let local = LocalSettings {
             live: LiveHere::Off,

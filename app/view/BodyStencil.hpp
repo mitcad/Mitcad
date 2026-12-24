@@ -454,6 +454,13 @@ public:
   // The number of this view's last full redraw, 0 before the first.
   unsigned int lastFullRedraw() const { return m_lastFullRedraw; }
 
+  // The scene kept from the last full redraw still shows what is displayed,
+  // though it was invalidated since: the next frame draws only the
+  // immediate layers over it. Only for a caller that saw the view valid and
+  // knows that nothing but the immediate layers changed after that
+  // (OcctViewer::handleSelectionPoly, mitcad#5721).
+  void keepScene() { myBackBufferRestored = true; }
+
 private:
   unsigned int m_lastFullRedraw = 0;
 };

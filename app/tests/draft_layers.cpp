@@ -61,9 +61,10 @@ int draftLayersTests() {
         "the index colors 1 to 8 are named in words");
   check(draftColorName(30) == QStringLiteral("Color 30"), "another index is Color N");
   check(draftColorName(QStringLiteral("#112233")) == QStringLiteral("#112233"), "a true color is its #rrggbb");
-  check(draftLineweightName(35) == QStringLiteral("0.35 mm") && draftLineweightName(-3) == QStringLiteral("Default") &&
+  check(draftLineweightName(35) == QStringLiteral("0.35\u00a0mm") &&
+            draftLineweightName(-3) == QStringLiteral("Default") &&
             draftLineweightName(-1) == QStringLiteral("ByLayer"),
-        "line weights are named in mm, Default and ByLayer");
+        "line weights are named in mm after a nonbreaking space, Default and ByLayer");
   check(draftLinetypeName(QStringLiteral("BYLAYER")) == QStringLiteral("ByLayer") &&
             draftLinetypeName(QStringLiteral("DASHED")) == QStringLiteral("DASHED"),
         "a line type keeps its name, ByLayer and ByBlock in words");
@@ -102,7 +103,7 @@ int draftLayersTests() {
             !walls->icon(DraftLayerList::ColorColumn).isNull(),
         "the color in words beside its swatch");
   check(walls->text(DraftLayerList::LinetypeColumn) == QStringLiteral("DASHED") &&
-            walls->text(DraftLayerList::LineweightColumn) == QStringLiteral("0.35 mm"),
+            walls->text(DraftLayerList::LineweightColumn) == QStringLiteral("0.35\u00a0mm"),
         "the line type and weight");
   // The transparency in percent after Line Weight, before Plot
   // (mitcad#5224); a layer without one is opaque.

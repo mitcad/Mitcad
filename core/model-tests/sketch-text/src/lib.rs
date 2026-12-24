@@ -44,3 +44,8 @@ mod svg_place_5709_tests;
 // and an active sub-component's XY is the new sketch's; OK is one undo
 // step (mitcad#5773).
 mod svg_place_5773_tests;
+// Two texts of one sketch, each raised by its own Extrude: a change of one
+// leaves the other's extrusion with its result (mitcad#6080).
+mod text_profiles_apart_6080_tests;
+// Text in the bundled single-line font: letters of lines, for engraving.
+mod single_line_font_tests;

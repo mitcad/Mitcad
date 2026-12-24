@@ -27,7 +27,7 @@ export MITCAD_TEST_WORK=$UI_OUT/files
 export MITCAD_PARAMETERS_SHOTS=$UI_OUT
 mkdir -p "$MITCAD_TEST_WORK"
 "$cli" run "$here/ui-scripts/parameters-new-row.json" --save "$MITCAD_TEST_WORK/parameters-new-row.mitcad" || exit 1
-MITCAD_TEST_INPUT=$here/ui-scripts/parameters-new-row.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$here/ui-scripts/parameters-new-row.mitcad-ui \
   ui_run_app parameters-new-row --ui=qt --no-recovery --no-mcp --open "$MITCAD_TEST_WORK/parameters-new-row.mitcad"
 ui_expect_log '^Created user parameter a3 = 13 mm \(mm\) in the new row$' 'three parameters typed one after the other'
 ui_expect_log '^New user parameter spare refused: ' 'a taken name is refused and kept'

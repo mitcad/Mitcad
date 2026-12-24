@@ -54,7 +54,9 @@ bool isDialogWindow(const QWidget* widget);
 // height] in `host`'s coordinates), `fields` (each `kind`, `label`,
 // `value`, `enabled`, `name`; tables with their columns and rows) and
 // `buttons` (each `text`, `enabled`, `default`, `closes`: whether press
-// may use it).
+// may use it). A widget marked with agent::markPrivateFromAgents, or
+// inside one, has `withheld` and a `note` in place of its value, options
+// and rows (mitcad#6272), and the title is agent::titleForAgents.
 QJsonObject describeDialog(const QWidget* window, const QWidget* host);
 
 // A button press may use: one that only closes the window (a dialog

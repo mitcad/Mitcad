@@ -50,7 +50,7 @@ struct MaterialUnits {
   // {key, name, group, group_title, quantity}, Mechanical then Thermal.
   QJsonArray properties;
   // The properties that are lists of points (mitcad#3353: the
-  // stress–strain curve): {key, name, group, group_title, strain_name,
+  // stress–strain curve; mitcad#6150: the S-N curve): {key, name, group, group_title, strain_name,
   // stress_name, stress_quantity, max_points}.
   QJsonArray curves;
   // The print settings' {key, name}: the extruder and the bed temperature.
@@ -87,9 +87,10 @@ QString materialCurveText(const QJsonArray& points, const MaterialUnit& unit);
 
 // A material's mechanical, thermal and printing values on the General tab
 // of the Materials window (mitcad#1213): Mechanical (Young's modulus,
-// Poisson's ratio, yield strength, tensile strength and, mitcad#3353, the
-// stress–strain curve as a table of points: Strain and True stress, Add
-// Point and Remove Point under it), Thermal (maximum service temperature,
+// Poisson's ratio, yield strength, tensile strength, endurance limit and,
+// mitcad#3353, the stress–strain curve as a table of points: Strain and
+// True stress, Add Point and Remove Point under it, and, mitcad#6150, the
+// S-N curve: Cycles and Stress amplitude), Thermal (maximum service temperature,
 // coefficient of thermal expansion) and, for an FDM plastic, Printing (the
 // print settings' extruder and bed temperatures: the same values as the
 // Filament tab's, no second set), each a field with its unit in the
@@ -124,7 +125,8 @@ public:
   QString shownText() const;
   // The fields' places, "<prefix> property <key> at x,y"; the curve's
   // table as a property, its buttons "<prefix> curve add at x,y" and
-  // "<prefix> curve remove at x,y".
+  // "<prefix> curve remove at x,y", the S-N curve's "<prefix> sn_curve add
+  // at x,y" and "<prefix> sn_curve remove at x,y".
   QStringList places(const QString& prefix, const std::function<QString(QWidget*, const QPoint&)>& at) const;
 
 signals:
@@ -144,8 +146,12 @@ private:
     bool given = false;
   };
 
-  // The stress–strain curve's table, its label and buttons (mitcad#3353).
+  // A curve's table, its label and buttons (mitcad#3353: the stress–strain
+  // curve; mitcad#6150: the S-N curve).
   struct Curve {
+    // The stress–strain curve, whose buttons and places have no key in
+    // their names.
+    bool isFirst() const { return key == QStringLiteral("stress_strain_curve"); }
     QString key;
     QString name;
     QString quantity; // the stress's
@@ -165,15 +171,16 @@ private:
   void rebuild();
   void finish(int index);
   void addCurve(const QJsonObject& entry);
-  void fillCurve(const QJsonArray& points);
-  // A cell of the curve was left: the whole curve saved when complete.
-  void curveEdited();
+  void fillCurve(Curve& curve, const QJsonArray& points);
+  // A cell of the curve (its index) was left: the whole curve saved when
+  // complete.
+  void curveEdited(qsizetype index);
   // The rows shown: Printing for an FDM plastic, those Search finds.
   void applyVisibility();
 
   MaterialUnits m_units;
   QVector<Field> m_fields;
-  Curve m_curve;
+  QVector<Curve> m_curves;
   // The groups' headings and their fields' indices (Mechanical, Thermal,
   // Printing), a heading shown with any of its fields.
   QVector<std::pair<QLabel*, QVector<int>>> m_groups;

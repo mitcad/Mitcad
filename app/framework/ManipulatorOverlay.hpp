@@ -331,6 +331,7 @@ private:
   std::vector<ViewZone> m_zones;            // setZones()
   QPointF m_pressAt;
   double m_dragStart = 0.0; // the value when the drag began
+  double m_dragSent = 0.0;  // the value the drag gave the command last (an arrow, a ring)
   double m_dragStep = 0.0;  // an arrow: the step it rounds to, fixed when the drag began
   QPointF m_grab;           // an arrow: the cursor from the handle then
   bool m_firstMove = false; // the drag's first move is still to come (logged, mitcad#2508)

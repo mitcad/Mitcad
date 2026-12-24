@@ -28,8 +28,8 @@ FILE=$WORK/contact.mitcad
 trap 'ui_cleanup; rm -rf "$WORK"' EXIT
 RECT='r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}'
 
-# Plate (O1): F1, F2 (Body1); Pin (O2): F3, F4 (Body2); Wall (O3): F5, F6
-# (Body3); Joint1 F7.
+# Each body named after its component (mitcad#5791): Plate (O1): F1, F2;
+# Pin (O2): F3, F4; Wall (O3): F5, F6; Joint1 F7.
 sed "s/RECT/$RECT/g" > "$WORK/model.json" << 'EOF'
 [
   {"cmd": "create_component", "name": "Plate"},
@@ -58,7 +58,7 @@ sed "s/RECT/$RECT/g" > "$WORK/model.json" << 'EOF'
   {"cmd": "add_contact_set", "occurrences": ["Pin:1", "Wall:1"]},
   {"cmd": "add_motion_study", "name": "Push", "steps": 10, "keys": [
     {"joint": "Joint1", "motion": "tx", "points": [[0, 0], [10, 20]]}]},
-  {"expect": {"occurrence": "Pin:1", "body": "Body2", "center": [20, 20, 20], "tolerance": 1e-6}}
+  {"expect": {"occurrence": "Pin:1", "body": "Pin", "center": [20, 20, 20], "tolerance": 1e-6}}
 ]
 EOF
 "$CLI" run "$WORK/model.json" --save "$FILE" > "$WORK/cli.log" 2>&1 || { cat "$WORK/cli.log"; ui_fail "mitcad-cli"; }
@@ -96,7 +96,7 @@ ui_step "drive joint (search)"           ui_command "Drive Joint"
 ui_expect_new "Command Drive Joint started" "Drive Joint started"
 ui_mark
 ui_step "20 mm"                          ui_type_in "Panel Drive Joint input distance" "20"
-ui_expect_new "Preview Drive Joint: ok, warning: stopped at contact: Body2 (Pin:1) and Body3 (Wall:1) in Contact1" \
+ui_expect_new "Preview Drive Joint: ok, warning: stopped at contact: Pin (Pin:1) and Wall (Wall:1) in Contact1" \
   "the panel says where the contact stopped it"
 ui_mark
 ui_step "OK (Enter)"                     ui_key Return
@@ -105,7 +105,7 @@ ui_mark
 ui_key ctrl+s
 ui_expect_new "Saved $FILE" "saved"
 check "the pin stopped at the wall" \
-  '{"expect": {"occurrence": "Pin:1", "body": "Body2", "center": [30, 20, 20], "tolerance": 0.02}}'
+  '{"expect": {"occurrence": "Pin:1", "body": "Pin", "center": [30, 20, 20], "tolerance": 0.02}}'
 ui_mark
 ui_step "undo (Ctrl+Z)"                  ui_key ctrl+z
 ui_expect_new "Undo: Drive Joint1" "back at the start"
@@ -176,7 +176,7 @@ ui_mark
 ui_key ctrl+s
 ui_expect_new "Saved $FILE" "saved"
 check "the pin passed through the wall" \
-  '{"expect": {"occurrence": "Pin:1", "body": "Body2", "center": [40, 20, 20], "tolerance": 1e-6}},
+  '{"expect": {"occurrence": "Pin:1", "body": "Pin", "center": [40, 20, 20], "tolerance": 1e-6}},
    {"expect": {"query": {"query": "contact_sets"}, "result": [{"name": "Contact1", "suppressed": true}]}}'
 
 grep -q "Recompute failed" "$UI_LOG" && ui_fail "a recompute failed"

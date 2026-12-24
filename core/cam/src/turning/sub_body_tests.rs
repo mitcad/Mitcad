@@ -269,6 +269,8 @@ fn turned_program() -> TurningProgram {
             bottom: -4.0,
             peck: 0.0,
             feed: 100.0,
+            pitch: 0.0,
+            rigid: false,
         }],
     };
     program.operations[2] = sub_live("Back hole", 5, 2000.0, LiveSide::Face, hole);

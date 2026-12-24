@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: MIT
+# Opening a design whose connector's fasteners the upgrade puts into its
+# round holes, where the screws' heads touch (mitcad#6316): the message band
+# says so once, and the pointer over it paints the two screws. The design is
+# made by tools/ui-build-connector-touch-test.sh, which runs this.
+expect-ever 'View area'
+expect-ever '^BUILD connectors placed again by the current rule: 5 part[(]s[)]$'
+expect-ever '^Status warning: The screw heads of the connector touch each other: use screws with smaller heads$'
+wait-idle
+hover-logged '^Message band text at '
+wait-log '^Notice hover highlighted: message band: occurrence [^ ]+, occurrence [^ ]+ [(]2 drawn[)]$' 10
+expect-never 'TestDriver: FAIL'

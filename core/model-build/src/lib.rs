@@ -64,6 +64,8 @@ pub(crate) mod mount_cell;
 pub(crate) mod mount_shaft;
 // A frame along sketch lines (mitcad#5579).
 pub(crate) mod line_frame;
+// The room between a connector's fasteners (mitcad#3655).
+pub(crate) mod clearance;
 
 // What the design file keeps of BUILD: the sources, the records and the
 // libraries' `build` blocks (mitcad#777).
@@ -92,6 +94,8 @@ pub use wood::EndInput;
 pub use edge::{AlongEdge, AlongEdit, AlongPart, along_of};
 // A side placement's offset from its reference (mitcad#1885).
 pub use place::side_offset;
+// The ends that offset's `from` names (mitcad#6293).
+pub use place::side_from_ends;
 // A part's offset off the plane or face it is on (mitcad#2046).
 pub use place::ground_offset;
 // Ends that meet and their shared miter (mitcad#1940).
@@ -135,6 +139,8 @@ pub use mount_shaft::{
 };
 // A frame along sketch lines (mitcad#5579).
 pub use line_frame::{LINE_MEMBER, LineFrameBuild, LinesFrame, LinesFrameDef};
+// The room between a connector's fasteners (mitcad#3655).
+pub use clearance::{Aside, CLEARANCE, ClashWith, ClearanceBuild, FastenerClash};
 
 // The document's BUILD methods (mitcad#777).
 pub use connect::{ConnectBuild, SetMembersBuild};
@@ -146,7 +152,7 @@ pub use parts::{LibraryPartsBuild, PartsBuild};
 pub use place::{EditBuild, PlaceBuild};
 pub use spacing::SpacingBuild;
 pub use swap::SwapBuild;
-pub use wood::WoodBuild;
+pub use wood::{Members, WoodBuild};
 
 /// The document's BUILD methods are extension traits (mitcad#777), so that
 /// BUILD planning can live in a crate above the model: import the public
@@ -199,6 +205,8 @@ pub mod prelude {
     // A frame along sketch lines (mitcad#5579).
     pub use super::line_frame::LineFrameBuild;
     pub(crate) use super::line_frame::LineFrameCrateOps;
+    // The room between a connector's fasteners (mitcad#3655).
+    pub use super::clearance::ClearanceBuild;
 }
 
 /// Items other Mitcad crates use; not part of this crate's API.

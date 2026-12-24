@@ -9,6 +9,7 @@
 #include <iostream>
 #include <limits>
 #include <optional>
+#include <set>
 #include <string>
 #include <utility>
 #include <vector>
@@ -57,8 +58,10 @@
 #include <gp_Vec.hxx>
 #include <gp_Vec2d.hxx>
 
+#include "face_select.hpp"
 #include "history.hpp"
 #include "invalid_result.hpp"
+#include "mitcad/geometry/naming.hpp"
 #include "util.hpp"
 
 namespace mitcad::geometry::detail {
@@ -313,6 +316,17 @@ public:
       }
     }
     return std::nullopt;
+  }
+
+  // (mitcad#6375) Whether nothing reaches the angle `a` or a bin beside it.
+  bool free_at(double a) const {
+    const int at = static_cast<int>(std::floor(a / (kTurn / kBins)));
+    for (int k = -1; k <= 1; ++k) {
+      if (m_taken[static_cast<std::size_t>(wrapped(at + k))]) {
+        return false;
+      }
+    }
+    return true;
   }
 
 private:
@@ -880,6 +894,37 @@ std::optional<double> mean_angle(const Round& round, const TopoDS_Shape& tool) {
   return a;
 }
 
+// (mitcad#6375) The middle of the widest range between two neighbouring
+// angles of `corners` (each in [0, a turn)) that `holes` leaves free there;
+// of ranges equally wide (the teeth of a pattern), the first from the
+// surface's own line on. None where there is no corner or no free range.
+std::optional<double> between_corners(std::vector<double> corners, const Reach& holes) {
+  constexpr double kSameWidth = 1e-6;
+  if (corners.empty()) {
+    return std::nullopt;
+  }
+  std::sort(corners.begin(), corners.end());
+  std::optional<double> best;
+  double widest = kSameWidth;
+  for (std::size_t i = 0; i < corners.size(); ++i) {
+    const double from = corners[i];
+    const double to = i + 1 < corners.size() ? corners[i + 1] : corners.front() + kTurn;
+    const double middle = std::fmod(0.5 * (from + to), kTurn);
+    if (to - from > widest + kSameWidth && holes.free_at(middle)) {
+      widest = to - from;
+      best = middle;
+    }
+  }
+  return best;
+}
+
+// Where moved_in puts a face's new seam.
+enum class SeamTo {
+  Widest,         // the middle of the widest range the tool body leaves free
+  QuarterTurn,    // the free angle nearest a quarter turn from the tool (mitcad#4662)
+  BetweenCorners, // the middle of the widest range between the outline's corners (mitcad#6375)
+};
+
 // The surface of `round` turned by `theta` about its axis, so that
 // turned(u, v) = surface(u + theta, v) (checked over v0..v1); null where it
 // cannot be.
@@ -908,12 +953,13 @@ occ::handle<Geom_Surface> turned_by(const Round& round, double theta, double v0,
 // The face of `own` (index `f`) with its seam moved away from the tool
 // body (see the header), the whole of `own` rebuilt so; null where it
 // cannot be. The seam goes to the middle of the widest range of angles the
-// tool body and the face's holes leave free, or with `quarter_turn` to the
-// free angle nearest a quarter turn from the tool's mean direction. Where
-// it cannot be and `why` is given, `why` says why (for a trace). The
-// quarter turn is the move from the face's own edges near its seam, whose
-// seams are told strictly (seam_edge()).
-ShapePtr moved_in(const Shape& own, int f, const Shape& target, const Shape& tool, bool quarter_turn = false,
+// tool body and the face's holes leave free, or where `to` says so to the
+// free angle nearest a quarter turn from the tool's mean direction, or
+// between the corners of the face's outline (no tool body then: `tool` is
+// null). Where it cannot be and `why` is given, `why` says why (for a
+// trace). The last two are moves from the face's own edges, whose seams are
+// told strictly (seam_edge()).
+ShapePtr moved_in(const Shape& own, int f, const Shape& target, const Shape* tool, SeamTo to = SeamTo::Widest,
                   std::string* why = nullptr) {
   const auto refuse = [why](const char* reason) {
     if (why != nullptr) {
@@ -922,12 +968,14 @@ ShapePtr moved_in(const Shape& own, int f, const Shape& target, const Shape& too
     return ShapePtr();
   };
   const TopoDS_Face face = TopoDS::Face(own.face(f).Oriented(TopAbs_FORWARD));
-  const std::optional<Round> round = round_of(face);
+  // (A wall drafted before lies on its cone trimmed to one turn: the same
+  // parameters, mitcad#6375.)
+  const std::optional<Round> round = round_of(face, to == SeamTo::BetweenCorners);
   if (!round) {
     return refuse("its surface does not go round an axis");
   }
   std::string layout_why;
-  const std::optional<Layout> layout = layout_of(face, quarter_turn, why != nullptr ? &layout_why : nullptr);
+  const std::optional<Layout> layout = layout_of(face, to != SeamTo::Widest, why != nullptr ? &layout_why : nullptr);
   if (!layout) {
     if (why != nullptr) {
       *why = "its outline is not two loops round the axis (" + layout_why + ")";
@@ -941,7 +989,7 @@ ShapePtr moved_in(const Shape& own, int f, const Shape& target, const Shape& too
   BRepBndLib::Add(face, region);
   region.Enlarge(kNearSeam);
   Reach reach;
-  if (!mark_tool(*round, tool.occt(), region, reach)) {
+  if (tool != nullptr && !mark_tool(*round, tool->occt(), region, reach)) {
     return refuse("the edges near it reach the axis");
   }
   for (const TopoDS_Wire& hole : layout->holes) {
@@ -951,23 +999,31 @@ ShapePtr moved_in(const Shape& own, int f, const Shape& target, const Shape& too
       }
     }
   }
+  std::vector<double> corners;
   for (const Loop& loop : layout->loops) {
     for (const TopoDS_Edge& edge : loop.edges) {
       for (TopExp_Explorer it(edge, TopAbs_VERTEX); it.More(); it.Next()) {
         if (const std::optional<double> a = round->angle(BRep_Tool::Pnt(TopoDS::Vertex(it.Current())))) {
-          reach.point(*a);
+          corners.push_back(*a);
         }
       }
     }
   }
   std::optional<double> theta;
-  if (quarter_turn) {
-    if (const std::optional<double> mean = mean_angle(*round, tool.occt())) {
-      theta = reach.nearest_free(std::fmod(*mean + kTurn / 4.0, kTurn));
+  if (to == SeamTo::BetweenCorners) {
+    theta = between_corners(corners, reach);
+  } else {
+    for (const double a : corners) {
+      reach.point(a);
     }
-  }
-  if (!theta) {
-    theta = reach.clearest();
+    if (to == SeamTo::QuarterTurn && tool != nullptr) {
+      if (const std::optional<double> mean = mean_angle(*round, tool->occt())) {
+        theta = reach.nearest_free(std::fmod(*mean + kTurn / 4.0, kTurn));
+      }
+    }
+    if (!theta) {
+      theta = reach.clearest();
+    }
   }
   if (!theta) {
     return refuse("no angle is free");
@@ -1022,8 +1078,8 @@ ShapePtr moved_in(const Shape& own, int f, const Shape& target, const Shape& too
   builder.Add(seam, low.Oriented(TopAbs_FORWARD));
   builder.Add(seam, high.Oriented(TopAbs_REVERSED));
   // Clear of the tool body and of the face's holes along its whole length.
-  {
-    BRepExtrema_DistShapeShape distance(seam, tool.occt());
+  if (tool != nullptr) {
+    BRepExtrema_DistShapeShape distance(seam, tool->occt());
     if (!distance.IsDone() || (distance.NbSolution() > 0 && distance.Value() <= kNearSeam)) {
       return refuse("the new seam comes near the edges");
     }
@@ -1167,7 +1223,7 @@ ShapePtr seams_moved_from(const Shape& target, const Shape& tool) {
         // say their p-curves are parameterized otherwise get new ones.
         const ShapePtr own = working_copy(*at);
         own_pcurves(own->occt());
-        next = moved_in(*own, f, *at, tool);
+        next = moved_in(*own, f, *at, &tool);
         if (next) {
           break;
         }
@@ -1380,6 +1436,57 @@ bool same_two_faces(const NCollection_List<TopoDS_Shape>& a, const NCollection_L
          (a.First().IsSame(b.Last()) && a.Last().IsSame(b.First()));
 }
 
+// (mitcad#6375) `shape` with the faces of each of its shells in the order
+// of `faces`: the same faces, edges and vertices, only the shells and what
+// holds them are new.
+TopoDS_Shape with_faces_in_order(const TopoDS_Shape& shape, const ShapeMap& faces) {
+  if (shape.ShapeType() > TopAbs_SHELL) {
+    return shape;
+  }
+  std::vector<TopoDS_Shape> parts;
+  for (TopoDS_Iterator it(shape, false); it.More(); it.Next()) {
+    parts.push_back(with_faces_in_order(it.Value(), faces));
+  }
+  if (shape.ShapeType() == TopAbs_SHELL) {
+    std::stable_sort(parts.begin(), parts.end(), [&faces](const TopoDS_Shape& a, const TopoDS_Shape& b) {
+      return faces.FindIndex(a) < faces.FindIndex(b);
+    });
+  }
+  TopoDS_Shape made = shape.EmptyCopied();
+  made.Orientation(TopAbs_FORWARD);
+  BRep_Builder builder;
+  for (const TopoDS_Shape& part : parts) {
+    builder.Add(made, part);
+  }
+  made.Closed(shape.Closed());
+  made.Orientation(shape.Orientation());
+  return made;
+}
+
+// (mitcad#6375) `joined` (what an operation with this history made of
+// `body`) with its faces in the order of the body's faces they were made
+// from; null where a face of the body has no single image in it.
+TopoDS_Shape in_order_of(const TopoDS_Shape& joined, const Shape& body, const BRepTools_History& history) {
+  ShapeMap made;
+  TopExp::MapShapes(joined, TopAbs_FACE, made);
+  ShapeMap order;
+  for (int i = 0; i < body.face_count(); ++i) {
+    const NCollection_List<TopoDS_Shape>& images = history.Modified(body.face(i));
+    if (images.Extent() > 1) {
+      return TopoDS_Shape();
+    }
+    const TopoDS_Shape image = images.IsEmpty() ? TopoDS_Shape(body.face(i)) : images.First();
+    if (!made.Contains(image)) {
+      return TopoDS_Shape();
+    }
+    order.Add(image);
+  }
+  if (order.Extent() != made.Extent()) {
+    return TopoDS_Shape();
+  }
+  return with_faces_in_order(joined, order);
+}
+
 // (mitcad#4662) `moved` (a body whose face had its seam moved) with the
 // edges joined that meet at `ends` (the old seam's vertices), where two
 // edges between the same two faces meet there and continue each other
@@ -1390,8 +1497,12 @@ bool same_two_faces(const NCollection_List<TopoDS_Shape>& a, const NCollection_L
 // between it and the notch's corner, which the kernel's offset of the
 // notch's wall swallows, and the closed offset failed on it as it failed
 // with the seam there. The same body with the seam built elsewhere has
-// one rim edge there. `about` says what was done, for a trace.
-ShapePtr joined_at(const ShapePtr& moved, const std::vector<TopoDS_Vertex>& ends, std::string& about) {
+// one rim edge there. `about` says what was done, for a trace. The join
+// rebuilds the shell from neighbour to neighbour (OCCT's ShapeFix_Shell),
+// so its faces come in another order than `moved`'s; with `in_order` they
+// are put back into it (mitcad#6375).
+ShapePtr joined_at(const ShapePtr& moved, const std::vector<TopoDS_Vertex>& ends, std::string& about,
+                   bool in_order = false) {
   const TopoDS_Shape& shape = moved->occt();
   Ancestors vertex_edges;
   TopExp::MapShapesAndUniqueAncestors(shape, TopAbs_VERTEX, TopAbs_EDGE, vertex_edges);
@@ -1426,7 +1537,7 @@ ShapePtr joined_at(const ShapePtr& moved, const std::vector<TopoDS_Vertex>& ends
   ShapeUpgrade_UnifySameDomain unify(shape, true, false, true);
   unify.KeepShapes(keep);
   unify.Build();
-  const TopoDS_Shape& joined = unify.Shape();
+  TopoDS_Shape joined = unify.Shape();
   ShapeMap before;
   TopExp::MapShapes(shape, TopAbs_EDGE, before);
   ShapeMap after;
@@ -1436,6 +1547,13 @@ ShapePtr joined_at(const ShapePtr& moved, const std::vector<TopoDS_Vertex>& ends
   if (joined.IsNull() || after.Extent() == before.Extent() || !is_valid(joined)) {
     about += "; the edges at the old seam's ends not joined";
     return moved;
+  }
+  if (in_order) {
+    joined = in_order_of(joined, *moved, *unify.History());
+    if (joined.IsNull()) {
+      about += "; the edges at the old seam's ends not joined (a face has no single image)";
+      return moved;
+    }
   }
   FaceNamer namer(joined);
   namer.carry(*unify.History(), *moved);
@@ -1464,6 +1582,22 @@ bool on_one_surface(const TopoDS_Face& a, const TopoDS_Face& b) {
   const occ::handle<Geom_Surface>& one = BRep_Tool::Surface(a, at_a);
   const occ::handle<Geom_Surface>& other = BRep_Tool::Surface(b, at_b);
   return !one.IsNull() && one == other && at_a.IsEqual(at_b);
+}
+
+// The vertices of the face's seam edges.
+std::vector<TopoDS_Vertex> seam_ends(const TopoDS_Face& face) {
+  const TopoDS_Face forward = TopoDS::Face(face.Oriented(TopAbs_FORWARD));
+  std::vector<TopoDS_Vertex> ends;
+  for (TopExp_Explorer e(forward, TopAbs_EDGE); e.More(); e.Next()) {
+    const TopoDS_Edge& edge = TopoDS::Edge(e.Current());
+    if (!is_seam(edge, forward)) {
+      continue;
+    }
+    for (TopExp_Explorer v(edge, TopAbs_VERTEX); v.More(); v.Next()) {
+      ends.push_back(TopoDS::Vertex(v.Current()));
+    }
+  }
+  return ends;
 }
 
 bool has_seam(const TopoDS_Face& face) {
@@ -1696,19 +1830,10 @@ ShapePtr seams_moved_from_near_edges(const Shape& body, double distance, std::st
           own_pcurves(own->occt());
           // The old seam's vertices (of the copy, which the moved body
           // keeps).
-          std::vector<TopoDS_Vertex> ends;
-          const TopoDS_Face old = TopoDS::Face(own->face(f).Oriented(TopAbs_FORWARD));
-          for (TopExp_Explorer e(old, TopAbs_EDGE); e.More(); e.Next()) {
-            const TopoDS_Edge& edge = TopoDS::Edge(e.Current());
-            if (!is_seam(edge, old)) {
-              continue;
-            }
-            for (TopExp_Explorer v(edge, TopAbs_VERTEX); v.More(); v.Next()) {
-              ends.push_back(TopoDS::Vertex(v.Current()));
-            }
-          }
+          const std::vector<TopoDS_Vertex> ends = seam_ends(own->face(f));
           std::string why;
-          next = moved_in(*own, f, *at, Shape(reaching), true, &why);
+          const Shape close_edges(reaching);
+          next = moved_in(*own, f, *at, &close_edges, SeamTo::QuarterTurn, &why);
           about += next ? std::string("; ") + why : "; not moved: " + why;
           if (next) {
             next = joined_at(next, ends, about);
@@ -1729,6 +1854,84 @@ ShapePtr seams_moved_from_near_edges(const Shape& body, double distance, std::st
     }
     current = next;
     at = current.get();
+  }
+  return current;
+}
+
+CorneredSeams seams_at_corners(const Shape& body, const std::vector<int>& faces) {
+  CorneredSeams found;
+  std::set<int> beside;
+  try {
+    OCC_CATCH_SIGNALS
+    for (const int f : faces) {
+      if (!round_of(TopoDS::Face(body.face(f).Oriented(TopAbs_FORWARD)), true)) {
+        continue;
+      }
+      bool cornered = false;
+      for (const TopoDS_Vertex& end : seam_ends(body.face(f))) {
+        const int vertex = body.vertex_index(end);
+        if (vertex < 0) {
+          continue;
+        }
+        std::set<int> others(body.vertex_faces(vertex).begin(), body.vertex_faces(vertex).end());
+        others.erase(f);
+        // One other face: the one across the rim, which runs on past the
+        // seam's end. More: a corner.
+        if (others.size() > 1) {
+          cornered = true;
+          beside.insert(others.begin(), others.end());
+        }
+      }
+      if (cornered) {
+        found.faces.push_back(f);
+      }
+    }
+  } catch (const Standard_Failure&) {
+    return CorneredSeams();
+  }
+  found.beside.assign(beside.begin(), beside.end());
+  return found;
+}
+
+ShapePtr seams_moved_off_corners(const Shape& body, const std::vector<int>& faces, std::string* trace) {
+  ShapePtr current;
+  const Shape* at = &body;
+  for (const int f : seams_at_corners(body, faces).faces) {
+    ShapePtr next;
+    std::string about = "face " + std::to_string(f);
+    try {
+      OCC_CATCH_SIGNALS
+      // On a copy, as seams_moved_from does; the moved body's faces are
+      // numbered as the body's.
+      const ShapePtr own = working_copy(*at);
+      own_pcurves(own->occt());
+      const std::vector<TopoDS_Vertex> ends = seam_ends(own->face(f));
+      std::string why;
+      next = moved_in(*own, f, *at, nullptr, SeamTo::BetweenCorners, &why);
+      about += (next ? ": " : ": not moved: ") + why;
+      if (next) {
+        next = joined_at(next, ends, about, true);
+      }
+    } catch (const Standard_Failure& failure) {
+      about += std::string(": the kernel failed: ") + failure.what();
+      next = nullptr;
+    }
+    // Every face under its old number, by its name (or a piece of it: names
+    // that several faces of the body share are numbered on the moved one).
+    for (int i = 0; next && i < body.face_count(); ++i) {
+      const std::string name = primary_name(body, i);
+      if (!name.empty() && !face_matches(next->face_names(i), name)) {
+        about += "; the faces' order changed";
+        next = nullptr;
+      }
+    }
+    if (trace != nullptr) {
+      *trace += (trace->empty() ? "" : "; ") + about;
+    }
+    if (next) {
+      current = next;
+      at = current.get();
+    }
   }
   return current;
 }

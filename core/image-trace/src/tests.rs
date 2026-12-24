@@ -492,3 +492,60 @@ fn formats_the_tracer_does_not_read_are_named() {
     assert!(crate::decode("webp", &[]).unwrap_err().contains("WebP"));
     assert!(crate::decode("heif", &[]).unwrap_err().contains("HEIF"));
 }
+
+/// One picture (40 × 24 pixels, 4:2:0 colour, made for this test) stored
+/// as a baseline and as a progressive JPEG with the same coefficients: hex.
+const BASELINE: &[&str] = &[
+    "ffd8ffdb0043000d090a0b0a080d0b0a0b0e0e0d0f13201513121213271c1e17202e2931302e292d2c333a4a3e",
+    "333646372c2d405741464c4e525352323e5a615a50604a51524fffdb0043010e0e0e131113261515264f352d35",
+    "4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f",
+    "4f4f4f4f4fffc00011080018002803012200021101031101ffc400160001010100000000000000000000000000",
+    "010002ffc4001a100003010101010000000000000000000000112101123222ffc4001901000203010000000000",
+    "00000000000000010300020405ffc4002511000103030303050000000000000000000100020321314112324204",
+    "11712233516181ffda000c03010002110311003f001b839f20951f473c77fdc277aee7dce3e149dd17d406a0ae",
+    "68d1f56ca14e3b4ef4e6f3081754860d7c6ca779c523db8f0b2dc1f24465693a4bb210d6e31ba6e4da02a4ee0b",
+    "ea110e142d1f2ac400e8da2d25d2f99a44412f2d25a30b34bd4c9148e8db66d02fffd9",
+];
+const PROGRESSIVE: &[&str] = &[
+    "ffd8ffdb0043000d090a0b0a080d0b0a0b0e0e0d0f13201513121213271c1e17202e2931302e292d2c333a4a3e",
+    "333646372c2d405741464c4e525352323e5a615a50604a51524fffdb0043010e0e0e131113261515264f352d35",
+    "4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f",
+    "4f4f4f4f4fffc20011080018002803012200021101031101ffc400150001010000000000000000000000000000",
+    "0001ffc4001801000301010000000000000000000000000001020304ffda000c03010002100310000001965e7b",
+    "0a55144a6405ba1e5fffc40014100100000000000000000000000000000030ffda00080101000105027fffc400",
+    "2111000103010900000000000000000000000200014131031112212242527182ffda0008010301013f01cfd42e",
+    "a92b5eda2bdf0b9cb2916e48ad0849c5a17fffc4001b1100020105000000000000000000000000001121011031",
+    "4151ffda0008010201013f01b4e8a619c1a83fffc40014100100000000000000000000000000000030ffda0008",
+    "010100063f027fffc400161001010100000000000000000000000000310010ffda0008010100013f218c631c27",
+    "0c62ffda000c03010002000300000010a173e2781fffc4001c1100020202030000000000000000000000000121",
+    "3111715161e1ffda0008010301013f10e6fc08d872b1a3466e8098d248558ad0823fffc4001c11010002020301",
+    "00000000000000000000010041118121315161ffda0008010201013f1033ba87ceae1aa272b10e11ec5a454fff",
+    "c400191000020301000000000000000000000000001101213110ffda0008010100013f106e8809dc8f044e04af",
+    "86a85a1686eb84ee0781e24fffd9",
+];
+
+fn bytes_of(hex: &[&str]) -> Vec<u8> {
+    let digits = hex.concat();
+    (0..digits.len() / 2)
+        .map(|i| u8::from_str_radix(&digits[2 * i..2 * i + 2], 16).expect("hex"))
+        .collect()
+}
+
+/// A progressive JPEG (mitcad#6169: spectral selection and successive
+/// approximation, ten scans) decodes to the pixels of the baseline file
+/// with its coefficients.
+#[test]
+fn a_progressive_jpeg_decodes_as_its_baseline() {
+    let baseline = crate::decode("jpeg", &bytes_of(BASELINE)).expect("decoded");
+    let file = bytes_of(PROGRESSIVE);
+    let progressive = crate::decode("jpeg", &file).expect("decoded");
+    assert_eq!((progressive.width, progressive.height), (40, 24));
+    assert_eq!(baseline.values.len(), progressive.values.len());
+    for (a, b) in baseline.values.iter().zip(&progressive.values) {
+        assert!((a - b).abs() < 1e-4, "{a} {b}");
+    }
+    // Cut short anywhere it is refused or decoded, and never a panic.
+    for end in 0..file.len() {
+        let _ = crate::decode("jpeg", &file[..end]);
+    }
+}

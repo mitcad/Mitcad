@@ -14,6 +14,10 @@ not on Windows), the slowest tries that ended, the trace's last lines and
 the features' times; then the process is stopped. So a test that stalls
 in a bundle check sends back the trace a probe run would have given.
 
+A shell's test also turns on the shell's trace in `env`
+(MITCAD_SHELL_TRACE=1, mitcad#5467): a stall then also lists the shell's
+steps begun and not ended, and the trace's last lines include the shell's.
+
     from hang_watch import watched_run
     done = watched_run("opened", [cli, "run", script, "--open", design], test_time_scale.limit(120))
 """
@@ -37,6 +41,15 @@ FEATURE_TIME = re.compile(r"Timing evaluate (\S+ .*): ([0-9.]+) ms$")
 # A try's line (geometry/src/dressup.cpp, TryTime): `dressup-tries:
 # <indent>F7 past the narrow faces: returned; ... in 1.234 s`.
 TRY_TIME = re.compile(r"^dressup-tries: (\s*)(.*) in ([0-9.]+) s$")
+# The lines of standard error that are the traces' and the timing's (kept
+# for a stall's report, left out of the stderr returned): also the shell's
+# trace, which a caller turns on in `env` (MITCAD_SHELL_TRACE, mitcad#5467).
+TRACE_PREFIXES = ("dressup-", "Timing ", "shell trace: ")
+# A shell step's lines (geometry/src/faceops.cpp, TracedStep): `shell
+# trace: step <what>: begins` as it begins, `shell trace: step <what>:
+# 1.234 s` (or `failed after 1.234 s`) as it ends.
+STEP_BEGINS = re.compile(r"^shell trace: step (.*): begins$")
+STEP_ENDS = re.compile(r"^shell trace: step (.*): (?:failed after )?[0-9.]+ s$")
 GDB_LIMIT = 90  # seconds for the stack sample, within the ctest's timeout
 LAST_LINES = 40  # of the trace, printed on a stall
 SLOWEST_TRIES = 15
@@ -112,6 +125,24 @@ def _running_tries(lines):
     return ["  " + "\n  ".join(entry[:1] + entry[-6:] if len(entry) > 7 else entry) for entry in running]
 
 
+def _running_steps(lines):
+    """The shell's steps begun and not ended (MITCAD_SHELL_TRACE), the
+    outermost first: where a shell that never ends is (mitcad#5467)."""
+    running = []
+    for line in lines:
+        line = line.rstrip("\n")
+        begun = STEP_BEGINS.match(line)
+        if begun:
+            running.append(begun.group(1)[:200])
+            continue
+        ended = STEP_ENDS.match(line)
+        if ended and ended.group(1)[:200] in running:
+            # (The innermost step of that name ends, and any begun inside it
+            # that left no line.)
+            del running[len(running) - 1 - running[::-1].index(ended.group(1)[:200]):]
+    return [f"  {'  ' * depth}{what}" for depth, what in enumerate(running)]
+
+
 def _feature_times(lines):
     found = []
     for line in lines:
@@ -150,7 +181,7 @@ def watched_run(case, arguments, limit, env=None):
         for reader in readers:
             reader.join(timeout=10)
         lines = list(errors)
-        traced = [line.rstrip("\n")[:240] for line in lines if line.startswith(("dressup-", "Timing "))]
+        traced = [line.rstrip("\n")[:240] for line in lines if line.startswith(TRACE_PREFIXES)]
         print(f"FAIL: {case}: mitcad-cli did not end within {limit:.0f} s (stopped): "
               f"{' '.join(arguments[1:])[:300]}")
         print("the features' times:")
@@ -159,6 +190,10 @@ def watched_run(case, arguments, limit, env=None):
         print("\n".join(_slowest_tries(lines, SLOWEST_TRIES)) or "  (none)")
         print("the tries still running, the outermost first, with their last steps:")
         print("\n".join(_running_tries(lines)) or "  (none)")
+        steps = _running_steps(lines)
+        if steps:
+            print("the shell's steps still running, the outermost first:")
+            print("\n".join(steps))
         print(f"the trace's last {LAST_LINES} lines (of {len(traced)}):")
         print("\n".join(traced[-LAST_LINES:]) or "  (none)")
         print("where it ran (a stack sample at the time limit):")
@@ -177,5 +212,5 @@ def watched_run(case, arguments, limit, env=None):
     if tries:
         print("the slowest tries:")
         print("\n".join(tries))
-    stderr = "".join(line for line in lines if not line.startswith(("dressup-", "Timing ")))
+    stderr = "".join(line for line in lines if not line.startswith(TRACE_PREFIXES))
     return subprocess.CompletedProcess(arguments, process.returncode, "".join(output), stderr)

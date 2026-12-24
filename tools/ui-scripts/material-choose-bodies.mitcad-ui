@@ -1,15 +1,15 @@
 # SPDX-License-Identifier: MIT
 # Material ▸ on a local component of mixed bodies (mitcad#3485, follow-up of
 # mitcad#3365) through the real UI, on tools/ui-scripts/material-choose-bodies.json:
-# Bracket (C1) owns Body1 (F1.b0, Test nylon) and the hidden Body2 (F2.b0,
+# Bracket (C1) owns Bracket (F1.b0, Test nylon) and the hidden Body1 (F2.b0,
 # its material bound to Test water), holds the component Insert (F3.b0,
 # Test nylon) and is placed twice.
 #   1. Material ▸ Test birch asks first (the bodies differ, a binding drives
 #      one); Cancel writes nothing.
 #   2. Choose Bodies… starts the Material tool with both bodies picked, the
 #      hidden one too, and Test birch chosen; Esc writes nothing.
-#   3. Choose Bodies… again: Body1 taken out of the picks, OK gives the
-#      hidden Body2 Test birch in one undo step, its binding gone; Undo
+#   3. Choose Bodies… again: Bracket taken out of the picks, OK gives the
+#      hidden Body1 Test birch in one undo step, its binding gone; Undo
 #      brings the binding back.
 #   4. Assign to All: both bodies once each (not per occurrence), never
 #      Insert's; one undo step, and Undo brings back the assignment and the
@@ -55,8 +55,8 @@ expect-no-log '^Material test_birch set for '
 expect-undo-depth ${start} 0
 expect-model-text '{"query":"material_targets","component":"C1"}' 'bodies.1.expression' '^.test_water.$'
 
-# 3. Choose Bodies… again: Body1 out of the picks, OK assigns the hidden
-# Body2 alone.
+# 3. Choose Bodies… again: Bracket out of the picks, OK assigns the hidden
+# Body1 alone.
 mark
 context-menu-logged '^Browser Root/Bracket:1 at ' 'Material/Test birch'
 focus-dialog '^Material$'

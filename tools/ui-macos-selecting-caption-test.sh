@@ -36,7 +36,7 @@ for run in floating:light:100 floating:dark:175 docked:dark:175; do
     export MITCAD_TEST_SYSTEM_TEXT_SIZE=$size
   fi
   echo "--- $layout, $scheme, system text size $size%"
-  MITCAD_TEST_INPUT=$here/ui-scripts/selecting-caption.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+  MITCAD_TEST_INPUT=$here/ui-scripts/selecting-caption.mitcad-ui \
     ui_run_app "$name" --ui=qt --no-recovery --no-mcp "--chrome=$layout" --open "$MITCAD_TEST_WORK/selecting.mitcad"
   ui_expect_log '^TestDriver: done' "$name: only the input taking the picks says Selecting…, counts kept"
   ui_expect_no_log 'TestDriver: FAIL' "$name: no failed assertion"

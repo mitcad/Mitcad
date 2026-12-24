@@ -39,7 +39,7 @@ fn cm(v: V) -> Value {
 
 /// A face reference of the dump (`SCHEMA.md` §3) by a point on it and its
 /// surface's type (`Plane`, `Cylinder`).
-fn face_ref(point: V, surface: &str) -> Value {
+pub(super) fn face_ref(point: V, surface: &str) -> Value {
     json!({"kind": "face", "objectType": "BRepFace", "geometry": {"type": surface},
            "point_on_face": cm(point)})
 }
@@ -409,10 +409,144 @@ pub fn move_faces(
     ]}))
 }
 
+/// A Move Face's detail where it moves flat walls features of the history
+/// made from their sketches (mitcad#2930): a wall stands on the plane of a
+/// line of a sketch before the move (`lines`), extruded along the sketch's
+/// normal, and its stored face lies `distance` from there along its normal.
+/// Every face its records name moved the same way; the first record may
+/// name the edge the move's direction runs along instead, whose face still
+/// lies on its own sketch line. The faces are named by points inside the
+/// stored ones moved back. *(NIST's CTC 3: two walls of a cut moved
+/// 5.08 mm.)* A turning move, one along another direction and one of other
+/// faces are not read: an error.
+pub fn move_walls(
+    stream: &[u8],
+    records: (usize, usize),
+    distance: Option<f64>,
+    stored: &[StoredFace],
+    lines: &[super::edges::SketchLine],
+    later: &[u32],
+) -> Result<Value, String> {
+    const TOLERANCE: f64 = 1e-6;
+    let distance = distance
+        .filter(|d| *d > 0.0)
+        .ok_or("its distance was not read")?;
+    let keys = inputs(stream, records.0, records.1, later);
+    // Whether a sketch line made a wall on the plane `n·p = d`.
+    let made = |n: V, d: f64| {
+        lines.iter().any(|l| {
+            dot(l.normal, n).abs() < 1e-9
+                && (dot(l.start, n) - d).abs() < TOLERANCE
+                && (dot(l.end, n) - d).abs() < TOLERANCE
+        })
+    };
+    let mut moved = Vec::new();
+    let mut shift: Option<V> = None;
+    for (i, key) in keys.iter().enumerate() {
+        let pieces = planar(key, stored)?;
+        let (p, n) = pieces
+            .first()
+            .and_then(|f| f.plane)
+            .ok_or("a face it moves is not planar: not translated yet")?;
+        let at = dot(p, n);
+        let along = match (made(n, at - distance), made(n, at + distance)) {
+            (true, false) => distance,
+            (false, true) => -distance,
+            (false, false) if i == 0 && keys.len() > 1 && made(n, at) => continue,
+            _ => {
+                return Err(
+                    "where a face it moves stood before is not told by a sketch: its motion is not read"
+                        .into(),
+                );
+            }
+        };
+        let t = n.map(|x| x * along);
+        match shift {
+            Some(s) if (0..3).any(|i| (s[i] - t[i]).abs() > TOLERANCE) => {
+                return Err("its faces moved differently: its motion is not read".into());
+            }
+            Some(_) => {}
+            None => shift = Some(t),
+        }
+        for piece in pieces {
+            let q = faces::inner_point(piece).ok_or("a moved face has no inside point")?;
+            moved.push(face_ref([0, 1, 2].map(|i| q[i] - t[i]), "Plane"));
+        }
+    }
+    let t = shift.ok_or("its faces were not read")?.map(|x| x * CM);
+    Ok(json!({"faces": moved, "transform": [
+        [1.0, 0.0, 0.0, t[0]],
+        [0.0, 1.0, 0.0, t[1]],
+        [0.0, 0.0, 1.0, t[2]],
+        [0.0, 0.0, 0.0, 1.0],
+    ]}))
+}
+
 #[cfg(test)]
 mod move_faces_tests {
+    use super::super::edges::SketchLine;
     use super::super::faces::{MARKER, StoredFace};
-    use super::move_faces;
+    use super::{move_faces, move_walls};
+
+    /// A record naming the wall of place `place` (a side of an extrusion:
+    /// the place, -1, 0) of feature 135.
+    fn wall_record(place: u32) -> Vec<u8> {
+        let mut d: Vec<u8> = vec![0; 8];
+        d.extend_from_slice(&MARKER);
+        d.extend_from_slice(&[0, 0]);
+        d.extend_from_slice(&[0x80, 0x80, 0x00, 0x00, 0x82, 0x80, 0x85, 0x00]);
+        for v in [135, 0x512d_84c4, place, u32::MAX, 0] {
+            d.extend_from_slice(&v.to_le_bytes());
+        }
+        d.extend_from_slice(&[0; 32]);
+        d
+    }
+
+    /// Two walls of a cut on z = 11 mm, from lines of its sketch on
+    /// z = 6 mm: moved 5 mm along z. The first record's wall, on its own
+    /// line, tells the direction only; alone it is no moved face. A wall
+    /// whose sketch line lies elsewhere is not read.
+    #[test]
+    fn a_cut_s_walls_moved_from_their_sketch_lines() {
+        let wall = |place: i64, x: f64, z: f64| StoredFace {
+            ids: vec![vec![83, 135, 0x512d_84c4, 0, place, -1, 0]],
+            plane: Some(([0.0, 0.0, z], [0.0, 0.0, 1.0])),
+            loops: vec![vec![
+                [x, 0.0, z],
+                [x + 0.01, 0.0, z],
+                [x + 0.01, 0.01, z],
+                [x, 0.01, z],
+            ]],
+            ..StoredFace::default()
+        };
+        let stored = [
+            wall(3, 0.0, 0.02),
+            wall(10, 0.02, 0.011),
+            wall(14, 0.04, 0.011),
+        ];
+        let line = |x: f64, z: f64| SketchLine {
+            start: [x, 0.0, z],
+            end: [x + 0.01, 0.0, z],
+            normal: [0.0, 1.0, 0.0],
+        };
+        let lines = [line(0.0, 0.02), line(0.02, 0.006), line(0.04, 0.006)];
+        let d = [wall_record(3), wall_record(10), wall_record(14)].concat();
+        let read = |d: &[u8], lines: &[SketchLine]| {
+            move_walls(d, (0, d.len()), Some(0.005), &stored, lines, &[])
+        };
+        let detail = read(&d, &lines).expect("the move");
+        let faces = detail["faces"].as_array().unwrap();
+        assert_eq!(faces.len(), 2, "{detail}");
+        for f in faces {
+            let z = f["point_on_face"][2].as_f64().unwrap();
+            assert!((z - 0.6).abs() < 1e-9, "{detail}");
+        }
+        let t = &detail["transform"];
+        assert!((t[2][3].as_f64().unwrap() - 0.5).abs() < 1e-9, "{t}");
+        assert!(read(&wall_record(3), &lines).is_err());
+        assert!(read(&d, &lines[..2]).is_ok(), "one line made both");
+        assert!(read(&d, &lines[..1]).is_err());
+    }
 
     fn square(z: f64, id: i64) -> StoredFace {
         let s = 0.01;

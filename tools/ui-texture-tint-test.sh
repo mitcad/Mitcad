@@ -215,9 +215,7 @@ ui_key ctrl+a
 ui_step "type #5c3d26"                  xdotool type --delay 40 -- "#5c3d26"
 ui_key Return
 ui_expect_new "Appearance custom1 texture tint [[" "the texture's tint is set"
-if tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -q "Appearance custom1 texture tint .* refused"; then
-  ui_fail "the tint was refused"
-fi
+ui_expect_none -E "Appearance custom1 texture tint .* refused" "the tint is not refused"
 shot tint-dialog
 ui_step "Close"                         ui_click_logged "Appearances close"
 ui_focus_main

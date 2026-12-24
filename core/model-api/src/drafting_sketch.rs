@@ -160,7 +160,7 @@ pub(super) fn fragment_clip(
 
 /// The clip of a sketch's `items`, or of all its curves, points and texts
 /// but the axes and the origin, with its base point.
-fn sketch_of<K: Kernel>(
+pub(super) fn sketch_of<K: Kernel>(
     doc: &Document<K>,
     sketch: FeatureUid,
     items: Option<&[String]>,
@@ -346,6 +346,21 @@ fn circle_points(center: [f64; 2], radius: f64) -> Vec<[f64; 2]> {
         .map(|i| {
             let a = std::f64::consts::TAU * i as f64 / STEPS as f64;
             [center[0] + radius * a.cos(), center[1] + radius * a.sin()]
+        })
+        .collect()
+}
+
+/// A drawing's lines, arcs and curves as polylines, for a preview.
+pub(super) fn polylines(drawing: &mitcad_dxf::Drawing) -> Vec<Vec<[f64; 2]>> {
+    use mitcad_dxf::Geometry;
+    let xy = |p: mitcad_dxf::Point2| [p.x, p.y];
+    drawing
+        .entities
+        .iter()
+        .filter_map(|entity| match &entity.geometry {
+            Geometry::Point(_) | Geometry::Text(_) => None,
+            Geometry::Circle { center, radius } => Some(circle_points(xy(*center), *radius)),
+            other => Some(other.extent_points().into_iter().map(xy).collect()),
         })
         .collect()
 }

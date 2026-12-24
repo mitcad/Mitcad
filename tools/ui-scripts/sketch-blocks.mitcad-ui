@@ -18,6 +18,11 @@
 #      instance of Slot reaches 30 mm along its direction.
 #   5. A click on k7 and Explode Block: plain geometry with the block's
 #      constraints.
+#   6. The Browser's Sketch Blocks (mitcad#6412, GitHub mitcad/Mitcad#1904),
+#      no sketch open: Delete is disabled while Slot has instances; both
+#      exploded, its count follows to 0; Rename shows the new name at once,
+#      Undo and Redo too; Delete takes the row and its folder away at once,
+#      Undo brings them back and Redo takes them away.
 # Run by tools/ui-sketch-blocks-test.sh (Linux),
 # tools/ui-windows-sketch-blocks-test.ps1 (Windows) and
 # tools/ui-macos-sketch-blocks-test.sh (macOS).
@@ -103,4 +108,74 @@ wait-log '^Browser Sketch Blocks: Slot \(2\)$'
 
 command sketch.finish
 wait-log '^Sketch finished'
+wait-idle
+
+# 6. The Browser folded by Collapse All, then Sketch Blocks opened: Slot's
+# row has a place to click. Two instances: no Delete.
+mark
+context-menu-logged '^Browser Root at ' 'Collapse All'
+wait-log '^Browser collapsed all$' 10
+wait-idle
+mark
+click-logged '^Browser arrow Root/Sketch Blocks at '
+wait-log '^Browser Root/Sketch Blocks/Slot at ' 30
+wait-idle
+mark
+context-menu-logged '^Browser Root/Sketch Blocks/Slot at ' cancel
+wait-log '^Context menu: Edit Block [|] Rename [|] Delete( [|]|$)'
+expect-log '^Context menu disabled: Delete$'
+wait-idle
+# The last instances exploded: the count follows, to a block without any.
+mark
+model-command '{"cmd": "sketch.explode_block", "sketch": "F1", "instance": "k8"}'
+wait-log '^Browser Sketch Blocks: Slot \(1\)$'
+model-command '{"cmd": "sketch.explode_block", "sketch": "F1", "instance": "k6"}'
+wait-log '^Browser Sketch Blocks: Slot \(0\)$'
+wait-idle
+capture-undo-depth unused
+# Rename, Undo, Redo.
+mark
+context-menu-logged '^Browser Root/Sketch Blocks/Slot at ' 'Rename'
+wait-log '^Renaming Root/Sketch Blocks/Slot$'
+wait-idle
+key Ctrl+a
+type 'Groove'
+key Return
+wait-log '^Renamed Slot to Groove$'
+wait-log '^Browser Sketch Blocks: Groove \(0\)$'
+wait-log '^Browser Root/Sketch Blocks/Groove at '
+expect-undo-depth ${unused} 1
+mark
+command edit.undo
+wait-log '^Undo: Rename Block Slot$'
+wait-log '^Browser Sketch Blocks: Slot \(0\)$'
+mark
+command edit.redo
+wait-log '^Redo: Rename Block Slot$'
+wait-log '^Browser Sketch Blocks: Groove \(0\)$'
+wait-log '^Browser Root/Sketch Blocks/Groove at '
+wait-idle
+# Delete, as reported; Undo, Redo.
+mark
+context-menu-logged '^Browser Root/Sketch Blocks/Groove at ' 'Delete'
+wait-log '^Deleted block Groove$'
+wait-log '^Browser Sketch Blocks: none$'
+wait-log '^Browser Root/Sketch Blocks/Groove out of sight$'
+wait-log '^Browser Root/Sketch Blocks out of sight$'
+wait-idle
+expect-no-log '^Context menu disabled: .*Delete'
+expect-undo-depth ${unused} 2
+mark
+command edit.undo
+wait-log '^Undo: Delete Block Groove$'
+wait-log '^Browser Sketch Blocks: Groove \(0\)$'
+wait-log '^Browser Root/Sketch Blocks/Groove at '
+wait-idle
+mark
+command edit.redo
+wait-log '^Redo: Delete Block Groove$'
+wait-log '^Browser Sketch Blocks: none$'
+wait-log '^Browser Root/Sketch Blocks out of sight$'
+wait-idle
+expect-never 'there is no block'
 expect-never 'TestDriver: FAIL'

@@ -327,6 +327,7 @@ impl DocState {
                     axis: source.axis,
                     inner,
                     deleted: false,
+                    undecided: source.undecided,
                 });
             }
             if made.is_empty() {

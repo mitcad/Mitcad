@@ -1789,6 +1789,7 @@ ReportPreviewDialog::ReportPreviewDialog(const Report& report, const QImage& scr
   layout->addLayout(titleRow);
 
   auto* scroll = new QScrollArea(this);
+  scroll->setObjectName(QStringLiteral("reportSections"));
   scroll->setWidgetResizable(true);
   auto* content = new QWidget(scroll);
   auto* sections = new QVBoxLayout(content);
@@ -2115,7 +2116,9 @@ ReportPreviewDialog::ReportPreviewDialog(const Report& report, const QImage& scr
   connect(buttons, &QDialogButtonBox::accepted, this, &QDialog::accept);
   connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
   layout->addWidget(buttons);
-  resize(760, 700);
+  // At most the screen's available area (mitcad#6373): the sections scroll,
+  // Cancel and Send stay in sight below them.
+  fitWindowToSize(this, QSize(760, 700));
   mac::styleDialogButtons(buttons, send, true);
   mac::styleDialog(this);
 }
@@ -2237,6 +2240,13 @@ void ReportPreviewDialog::setGroupPublic(const QString& group, bool on) {
 
 void ReportPreviewDialog::showEvent(QShowEvent* event) {
   QDialog::showEvent(event);
+  if (!testAttribute(Qt::WA_DontShowOnScreen)) {
+    // As Send Feedback's form: the window frame is known once shown, on
+    // some systems only a moment later.
+    capWindowToScreen(this);
+    keepWindowOnScreen(this);
+    TestSync::singleShot(100, this, [this] { capWindowToScreen(this); });
+  }
   TestSync::singleShot(100, this, [this] { logContent(); });
 }
 

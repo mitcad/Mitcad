@@ -1,0 +1,298 @@
+# SPDX-License-Identifier: MIT
+# An ellipse's clicks held where they snapped (mitcad#6370, GitHub
+# mitcad/Mitcad#1897: "the ellipse control point fails to connect to an
+# indicated line midpoint"; the reporter's ellipse control point is the end
+# of the ellipse's major axis), on sketch-ellipse-end-hold.json (Sketch1 F1).
+# Each ellipse is centered on the fixed point (0, -10), captured for
+# sketch-ellipse-end-hold-verify.py and taken back with one undo:
+#   1. reported: the second click on the midpoint of the construction line
+#      beside the center, the rim click on the midpoint of the one above it,
+#      as far from the center: both ends are held; the line above dragged,
+#      the ellipse follows.
+#   2. rim: a typed radius of 20 mm toward the line beside the center, the
+#      rim click on the midpoint above, farther: the axes turn, and the
+#      major end is held at that midpoint; the line dragged, it follows. The
+#      typed value dimensions the minor radius (mitcad#356).
+#   3. loose: the same with a second click on nothing and not square to the
+#      rim click: the ellipse runs through the midpoint and is held there.
+#   4. farther, nearer: the second click on the midpoint above, the rim
+#      click on nothing, farther from the center and nearer: the major end is
+#      held at the midpoint; after farther the line dragged, it follows.
+#   5. point, curve, origin: the second click on a sketch point, on a line
+#      away from its middle and on the origin, the rim click farther.
+#   6. free: three clicks on nothing, the rim click farther: the axes turn
+#      as before and nothing is held.
+#   7. off: Add constraints while drawing off, the second click on the sketch
+#      point, the rim click on the midpoint above: the point is the
+#      ellipse's own and no constraint is added (mitcad#4465).
+# Run by tools/ui-sketch-ellipse-end-hold-test.sh (Linux).
+expect-ever 'View area'
+wait-idle
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F1 \(Sketch1\)'
+key F6
+wait-idle
+button '^Grid$' paletteGrid
+expect-widget-property paletteGrid checked false
+capture-undo-depth baseline
+capture-sketch F1 '${MITCAD_TEST_WORK}/before.json'
+
+# 1. Both clicks on midpoints, equal radii.
+mark
+command sketch.ellipse
+wait-log '^Sketch tool Ellipse$'
+wait-idle
+sketch-click 0 -10
+sketch-click 30 -10
+sketch-click 0 20
+wait-log '^Added ellipse c[0-9]+, radii '
+wait-log '^Curve c[0-9]+ held through midpoint of c[0-9]+$'
+key Escape
+key Escape
+wait-log '^Sketch tool ended: Ellipse'
+expect-no-log '^Constraint added automatically: '
+expect-no-log ' not added: '
+expect-undo-depth ${baseline} 1
+wait-idle
+capture-sketch F1 '${MITCAD_TEST_WORK}/reported.json'
+mark
+sketch-drag 0 25 4 33
+wait-log '^Dragged p[0-9]+ to '
+wait-idle
+expect-undo-depth ${baseline} 2
+capture-sketch F1 '${MITCAD_TEST_WORK}/reported-dragged.json'
+command edit.undo
+wait-idle
+expect-undo-depth ${baseline} 1
+command edit.undo
+wait-idle
+expect-undo-depth ${baseline} 0
+
+# 2. The rim click on the midpoint, square to a typed radius.
+mark
+command sketch.ellipse
+wait-log '^Sketch tool Ellipse$'
+wait-idle
+sketch-click 0 -10
+sketch-move 30 -10
+type 20
+key Return
+wait-idle
+sketch-click 0 20
+wait-log '^Added ellipse c[0-9]+, radii '
+key Escape
+key Escape
+wait-log '^Sketch tool ended: Ellipse'
+expect-no-log '^Constraint added automatically: '
+expect-no-log '^Curve c[0-9]+ held through '
+expect-no-log ' not added: '
+expect-undo-depth ${baseline} 1
+wait-idle
+capture-sketch F1 '${MITCAD_TEST_WORK}/rim.json'
+mark
+sketch-drag 0 25 4 33
+wait-log '^Dragged p[0-9]+ to '
+wait-idle
+expect-undo-depth ${baseline} 2
+capture-sketch F1 '${MITCAD_TEST_WORK}/rim-dragged.json'
+command edit.undo
+wait-idle
+expect-undo-depth ${baseline} 1
+command edit.undo
+wait-idle
+expect-undo-depth ${baseline} 0
+
+# 3. The rim click on the midpoint, not square to the second click.
+mark
+command sketch.ellipse
+wait-log '^Sketch tool Ellipse$'
+wait-idle
+sketch-click 0 -10
+sketch-click 20 -13
+sketch-click 0 20
+wait-log '^Added ellipse c[0-9]+, radii '
+wait-log '^Curve c[0-9]+ held through midpoint of c[0-9]+$'
+key Escape
+key Escape
+wait-log '^Sketch tool ended: Ellipse'
+expect-no-log '^Constraint added automatically: '
+expect-no-log ' not added: '
+expect-undo-depth ${baseline} 1
+wait-idle
+capture-sketch F1 '${MITCAD_TEST_WORK}/loose.json'
+command edit.undo
+wait-idle
+expect-undo-depth ${baseline} 0
+
+# 4. The second click on the midpoint, the rim click farther.
+mark
+command sketch.ellipse
+wait-log '^Sketch tool Ellipse$'
+wait-idle
+sketch-click 0 -10
+sketch-click 0 20
+sketch-click 42 -14
+wait-log '^Added ellipse c[0-9]+, radii '
+key Escape
+key Escape
+wait-log '^Sketch tool ended: Ellipse'
+expect-no-log '^Constraint added automatically: '
+expect-no-log '^Curve c[0-9]+ held through '
+expect-no-log ' not added: '
+expect-undo-depth ${baseline} 1
+wait-idle
+capture-sketch F1 '${MITCAD_TEST_WORK}/farther.json'
+mark
+sketch-drag 0 25 4 33
+wait-log '^Dragged p[0-9]+ to '
+wait-idle
+expect-undo-depth ${baseline} 2
+capture-sketch F1 '${MITCAD_TEST_WORK}/farther-dragged.json'
+command edit.undo
+wait-idle
+expect-undo-depth ${baseline} 1
+command edit.undo
+wait-idle
+expect-undo-depth ${baseline} 0
+
+# The rim click nearer.
+mark
+command sketch.ellipse
+wait-log '^Sketch tool Ellipse$'
+wait-idle
+sketch-click 0 -10
+sketch-click 0 20
+sketch-click 20 -14
+wait-log '^Added ellipse c[0-9]+, radii '
+key Escape
+key Escape
+wait-log '^Sketch tool ended: Ellipse'
+expect-no-log '^Constraint added automatically: '
+expect-no-log '^Curve c[0-9]+ held through '
+expect-no-log ' not added: '
+expect-undo-depth ${baseline} 1
+wait-idle
+capture-sketch F1 '${MITCAD_TEST_WORK}/nearer.json'
+command edit.undo
+wait-idle
+expect-undo-depth ${baseline} 0
+
+# 5. The second click on a sketch point.
+mark
+command sketch.ellipse
+wait-log '^Sketch tool Ellipse$'
+wait-idle
+sketch-click 0 -10
+sketch-click -30 -10
+sketch-click -4 -46
+wait-log '^Added ellipse c[0-9]+, radii '
+key Escape
+key Escape
+wait-log '^Sketch tool ended: Ellipse'
+expect-no-log '^Constraint added automatically: '
+expect-no-log '^Curve c[0-9]+ held through '
+expect-no-log ' not added: '
+expect-undo-depth ${baseline} 1
+wait-idle
+capture-sketch F1 '${MITCAD_TEST_WORK}/point.json'
+command edit.undo
+wait-idle
+expect-undo-depth ${baseline} 0
+
+# On a line, away from its middle and ends.
+mark
+command sketch.ellipse
+wait-log '^Sketch tool Ellipse$'
+wait-idle
+sketch-click 0 -10
+sketch-click -30 20
+sketch-click 38 33
+wait-log '^Added ellipse c[0-9]+, radii '
+key Escape
+key Escape
+wait-log '^Sketch tool ended: Ellipse'
+expect-no-log '^Constraint added automatically: '
+expect-no-log '^Curve c[0-9]+ held through '
+expect-no-log ' not added: '
+expect-undo-depth ${baseline} 1
+wait-idle
+capture-sketch F1 '${MITCAD_TEST_WORK}/curve.json'
+command edit.undo
+wait-idle
+expect-undo-depth ${baseline} 0
+
+# On the origin.
+mark
+command sketch.ellipse
+wait-log '^Sketch tool Ellipse$'
+wait-idle
+sketch-click 0 -10
+sketch-click 0 0
+sketch-click 18 -6
+wait-log '^Added ellipse c[0-9]+, radii '
+key Escape
+key Escape
+wait-log '^Sketch tool ended: Ellipse'
+expect-no-log '^Constraint added automatically: '
+expect-no-log '^Curve c[0-9]+ held through '
+expect-no-log ' not added: '
+expect-undo-depth ${baseline} 1
+wait-idle
+capture-sketch F1 '${MITCAD_TEST_WORK}/origin.json'
+command edit.undo
+wait-idle
+expect-undo-depth ${baseline} 0
+
+# 6. Nothing snapped.
+mark
+command sketch.ellipse
+wait-log '^Sketch tool Ellipse$'
+wait-idle
+sketch-click 30 -35
+sketch-click 40 -35
+sketch-click 31 -17
+wait-log '^Added ellipse c[0-9]+, radii '
+key Escape
+key Escape
+wait-log '^Sketch tool ended: Ellipse'
+expect-no-log '^Constraint added automatically: '
+expect-no-log '^Curve c[0-9]+ held through '
+expect-no-log ' not added: '
+expect-undo-depth ${baseline} 1
+wait-idle
+capture-sketch F1 '${MITCAD_TEST_WORK}/free.json'
+command edit.undo
+wait-idle
+expect-undo-depth ${baseline} 0
+
+# 7. Add constraints while drawing off.
+set-setting sketch/addConstraintsWhileDrawing false
+mark
+command sketch.ellipse
+wait-log '^Sketch tool Ellipse$'
+wait-idle
+sketch-click 0 -10
+sketch-click -30 -10
+sketch-click 0 20
+wait-log '^Added ellipse c[0-9]+, radii '
+wait-log '^Snap constraint skipped: c[0-9]+ midpoint of c[0-9]+: add constraints while drawing is off$'
+key Escape
+key Escape
+wait-log '^Sketch tool ended: Ellipse'
+expect-no-log '^Constraint added automatically: '
+expect-no-log '^Curve c[0-9]+ held through '
+expect-no-log ' not added: '
+expect-undo-depth ${baseline} 1
+wait-idle
+capture-sketch F1 '${MITCAD_TEST_WORK}/off.json'
+command edit.undo
+wait-idle
+expect-undo-depth ${baseline} 0
+
+set-setting sketch/addConstraintsWhileDrawing true
+mark
+command sketch.finish
+wait-log '^Sketch finished'
+wait-idle
+expect-never 'Recompute failed|TestDriver: FAIL'

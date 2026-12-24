@@ -387,6 +387,11 @@ named_enum! {
             /// shown for a design file's.
             #[serde(default)]
             show_origins: Option<bool>,
+            /// An interactive insert (mitcad#5831): placed freely (no
+            /// `mount`) in an active component with no occurrences yet, its
+            /// occurrence is grounded as the base in the insert's undo step.
+            #[serde(default)]
+            ground_first: bool,
         },
         "update_links" => UpdateLinks {
             #[serde(default)]
@@ -693,20 +698,23 @@ pub(crate) fn link_parts_json<K: Kernel>(
     component: Option<&str>,
     path: Option<&str>,
     base: Option<&str>,
+    rows_only: bool,
 ) -> Result<Value, ApiError> {
     let component = component.map(|c| doc.component_ref(c)).transpose()?;
     let base = base.map(PathBuf::from);
-    let tree = doc.link_parts_tree(component, path, base.as_deref())?;
+    let tree = doc.link_parts_tree(component, path, base.as_deref(), rows_only)?;
     fn node(n: &mitcad_model::LinkPartNode) -> Value {
         let path: Vec<String> = n.path.iter().map(ToString::to_string).collect();
         json!({"uid": n.uid, "name": n.name, "path": path.join("/"), "visible": n.visible,
                "children": n.children.iter().map(node).collect::<Vec<_>>()})
     }
-    let bodies: Vec<Value> = tree
-        .bodies
-        .iter()
-        .map(|(uid, name, visible)| json!({"uid": uid, "name": name, "visible": visible}))
-        .collect();
+    // Null: not evaluated, only the rows were asked for (mitcad#6373).
+    let bodies: Option<Vec<Value>> = tree.bodies.as_ref().map(|bodies| {
+        bodies
+            .iter()
+            .map(|(uid, name, visible)| json!({"uid": uid, "name": name, "visible": visible}))
+            .collect()
+    });
     Ok(json!({
         "file": tree.file,
         "occurrences": tree.occurrences.iter().map(node).collect::<Vec<_>>(),
@@ -863,6 +871,14 @@ fn layers_left_out_json<K: Kernel>(
             })
             .collect(),
     )
+}
+
+/// What evaluating the linked designs read took, as `update_links` answers
+/// it (mitcad#6131).
+fn linked_work_json(work: &mitcad_model::LinkedWork) -> Value {
+    json!({"reads": work.reads, "restored": work.restored, "evaluated": work.evaluated,
+           "stored": work.stored, "bytes": work.bytes, "errors": work.errors,
+           "ms": work.time.as_secs_f64() * 1000.0})
 }
 
 /// The items an Update Link leaves broken, as its answer lists them
@@ -1064,6 +1080,11 @@ impl<K: Kernel> ComponentsCrateOps<K> for Document<K> {
                     self.create_component_with(name.as_deref(), transform, activate, policy)?;
                 let mut reply = json!({"component": component, "occurrence": occurrence,
                                        "name": self.assembly().name(component)});
+                // Its parent's first occurrence (mitcad#5831): Component
+                // from Web grounds it once it is placed.
+                if self.is_first_placement(occurrence) {
+                    reply["first"] = json!(true);
+                }
                 self.note_placed_beside(&mut reply, requested, component, "New Component");
                 reply
             }
@@ -1197,6 +1218,7 @@ impl<K: Kernel> ComponentsCrateOps<K> for Document<K> {
                 copy_into_project,
                 parts,
                 show_origins,
+                ground_first,
             } => {
                 if config.is_some() && library.is_some() {
                     return Err(ApiError(
@@ -1222,6 +1244,7 @@ impl<K: Kernel> ComponentsCrateOps<K> for Document<K> {
                     config,
                     parts,
                     show_origins,
+                    own_values: false,
                 };
                 // A file the link would not follow, copied into the project
                 // first (mitcad#1719).
@@ -1232,6 +1255,15 @@ impl<K: Kernel> ComponentsCrateOps<K> for Document<K> {
                         (Some(path), copied)
                     }
                     (path, _) => (path, Vec::new()),
+                };
+                // A free placement into an active component with no
+                // occurrences yet (mitcad#5831): its parent's first; taken
+                // before the insert, as the insert adds to it. A mount's
+                // placement is its joint's.
+                let first = if options.mount.is_none() {
+                    self.first_insert_placement()
+                } else {
+                    None
                 };
                 // With its mount frames and the joint a mount placement made
                 // (mitcad#525).
@@ -1244,7 +1276,33 @@ impl<K: Kernel> ComponentsCrateOps<K> for Document<K> {
                         ));
                     }
                 };
+                // The first outer occurrence only: the other parts of a
+                // library design of several parts and the source's own
+                // occurrences stay as they came.
+                let first = first.filter(|first| {
+                    inserted.joint.is_none()
+                        && self
+                            .assembly()
+                            .occurrence(inserted.occurrence)
+                            .is_some_and(|o| o.parent == first.parent())
+                });
+                // Grounded as the base when asked, in the insert's step; told
+                // also when the preference Ground first component grounded it
+                // there (mitcad#6175).
+                let grounded = match first {
+                    Some(first) if ground_first => {
+                        self.ground_first_placement(first, inserted.occurrence)
+                    }
+                    _ => None,
+                };
                 let mut reply = super::mounts::inserted_json(self, &inserted);
+                if first.is_some() {
+                    reply["first"] = json!(true);
+                }
+                if let Some(occurrence) = grounded {
+                    reply["grounded"] = json!({"occurrence": occurrence,
+                        "name": self.assembly().occurrence_name(occurrence)});
+                }
                 // The parts it links (mitcad#2130).
                 if let Some(parts) = self
                     .assembly()
@@ -1321,7 +1379,8 @@ impl<K: Kernel> ComponentsCrateOps<K> for Document<K> {
                 let base = base.map(PathBuf::from);
                 let done = self.update_links_done(base.as_deref())?;
                 json!({"updated": done.updated, "messages": done.messages,
-                       "layers_left_out": layers_left_out_json(self, &done.layers_left_out)})
+                       "layers_left_out": layers_left_out_json(self, &done.layers_left_out),
+                       "linked_designs": linked_work_json(&done.work)})
             }
             ComponentCommand::ReparentOccurrence {
                 occurrence,
@@ -1600,6 +1659,7 @@ impl<K: Kernel> ComponentsCrateOps<K> for Document<K> {
                     _ => None,
                 };
                 let options = mitcad_model::ReplaceOptions {
+                    own_values: false,
                     occurrence,
                     all,
                     with,

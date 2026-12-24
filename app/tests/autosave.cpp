@@ -3,6 +3,7 @@
 #include "UnitTests.hpp"
 #include "files/Autosave.hpp"
 #include "files/Recovery.hpp"
+#include "files/RecoveryFiles.hpp"
 #include "framework/AppSettings.hpp"
 
 #include <QDir>
@@ -19,6 +20,7 @@
 
 #include <cstdio>
 #include <functional>
+#include <thread>
 
 int autosaveTests() {
   using namespace mitcad;
@@ -254,6 +256,148 @@ int autosaveTests() {
     check(taken == 2 && stored.isEmpty(), "no results to write: nothing is reported");
   }
   check(dir.entryList(QDir::Files | QDir::Hidden).isEmpty(), "the results' session is removed at its end");
+
+  // Work that would have to stop for the timer's write (the selection
+  // card's reads, mitcad#6488): the timer reads nothing of the document
+  // then; a copy asked for now is written all the same.
+  {
+    AutosaveManager manager;
+    bool reading = true;
+    int asked = 0;
+    int documentRead = 0;
+    manager.waits = [&] {
+      ++asked;
+      return reading;
+    };
+    manager.state = [&] {
+      ++documentRead;
+      return AutosaveManager::State{true, 3};
+    };
+    manager.snapshot = [&] { return AutosaveManager::Snapshot{first, QStringLiteral("Read"), QString()}; };
+    GeneralSettings settings;
+    settings.autosave = true;
+    manager.apply(settings);
+    const QString record = dir.filePath(manager.session() + QStringLiteral(".json"));
+    const auto until = [](const std::function<bool()>& ready) {
+      QElapsedTimer elapsed;
+      elapsed.start();
+      while (!ready() && elapsed.elapsed() < 10000) {
+        QCoreApplication::processEvents();
+        QThread::msleep(1);
+      }
+      return ready();
+    };
+    manager.saveSoon();
+    check(until([&] { return asked == 1; }), "the timer asks whether to wait");
+    check(documentRead == 0 && !QFile::exists(record), "the timer stops no read of the document");
+    reading = false;
+    manager.saveSoon();
+    check(until([&] { return QFile::exists(record); }) && documentRead == 1,
+          "the document is written once nothing reads it");
+    reading = true;
+    manager.state = [] { return AutosaveManager::State{true, 4}; };
+    check(manager.writeNow(false), "a copy asked for now waits for no read");
+  }
+  check(dir.entryList(QDir::Files | QDir::Hidden).isEmpty(), "the waiting session is removed at its end");
+
+  // A window that does not answer (mitcad#5863): the recovery copy is
+  // written by another thread from the last finished state held, while this
+  // one, the UI thread, runs no event loop and the document is in use.
+  const auto written = [&](const QString& id) {
+    const auto record = QJsonDocument::fromJson(read(dir.filePath(id + QStringLiteral(".json")))).object();
+    const QString design = record.value(QStringLiteral("project")).toString();
+    return design.isEmpty() ? QByteArray() : read(dir.filePath(design));
+  };
+  const auto writeAllHeld = [] {
+    RecoveryFiles::Outcome outcome;
+    std::thread([&outcome] { outcome = RecoveryFiles::writeAllHeld(); }).join();
+    return outcome;
+  };
+  {
+    AutosaveManager manager;
+    AutosaveManager untouched;
+    QString busy;
+    AutosaveManager::State now{true, 1};
+    QByteArray design = first;
+    int documentRead = 0;
+    manager.blocked = [&] { return busy; };
+    manager.state = [&] { return now; };
+    manager.snapshot = [&] {
+      ++documentRead;
+      return AutosaveManager::Snapshot{design, QStringLiteral("Held"), QString()};
+    };
+    manager.finished = [&] {
+      return AutosaveManager::Finished{[design] { return design; }, QStringLiteral("Held"), QString()};
+    };
+    check(manager.copyCurrent(), "no change: nothing to write");
+    check(!writeAllHeld().offered() && !QFile::exists(dir.filePath(manager.session() + QStringLiteral(".json"))),
+          "no change: no copy is written, none is offered");
+    manager.holdState(now);
+    check(!manager.copyCurrent(), "a finished change is not written yet");
+    // A preview is in the document: the state before it is the one written.
+    busy = QStringLiteral("previewing");
+    now.revision = 2;
+    design = second;
+    manager.holdState(now);
+    RecoveryFiles::Outcome outcome = writeAllHeld();
+    check(outcome.offered() && outcome.changed == 1, "one changed design, its copy written");
+    check(written(manager.session()) == first && documentRead == 0,
+          "the copy is the last finished state; the document is not read");
+    check(manager.copyCurrent() && writeAllHeld().offered(), "written once, the copy stands");
+    // The preview is finished: its state is the next one written, here by
+    // the UI thread while a job has the document (a graphics reset).
+    busy.clear();
+    manager.holdState(now);
+    check(!manager.copyCurrent(), "the next change is not written yet");
+    busy = QStringLiteral("busy");
+    check(manager.writeNow(false) && documentRead == 0 && written(manager.session()) == second,
+          "a busy document's last finished state is written at once");
+    // Undone back to the file: nothing is held; saved: the files go.
+    busy.clear();
+    now.modified = false;
+    manager.holdState(now);
+    manager.saved(QString());
+    check(!writeAllHeld().offered() && written(manager.session()).isEmpty(), "a saved design has no copy");
+  }
+  check(dir.entryList(QDir::Files | QDir::Hidden).isEmpty(), "the held design's session is removed at its end");
+  {
+    // A copy that fails leaves the older one, and none is offered.
+    const QString id = QUuid::createUuid().toString(QUuid::WithoutBraces);
+    bool fails = false;
+    const AutosaveWriter failing = [&](const QString& path, const QByteArray& bytes, QString& why) {
+      if (fails) {
+        why = QStringLiteral("injected write failure");
+        return false;
+      }
+      return write(path, bytes, why);
+    };
+    const auto files = RecoveryFiles::make(folder.path(), id, failing);
+    const auto hold = [&](quint64 revision, const QByteArray& bytes) {
+      files->hold({revision, -1, QStringLiteral("Failing"), about, [bytes] { return bytes; }});
+    };
+    hold(1, first);
+    check(files->writeHeld() == RecoveryFiles::Copy::Written, "the first copy is written");
+    fails = true;
+    hold(2, second);
+    check(files->writeHeld() == RecoveryFiles::Copy::Failed && written(id) == first,
+          "a copy that fails leaves the older one");
+    check(!writeAllHeld().offered(), "a design without its copy: none is offered");
+    fails = false;
+    // The order of the states taken decides, not that of the writes.
+    const quint64 older = files->ticket();
+    const quint64 newer = files->ticket();
+    check(files->publish(newer, 4, QStringLiteral("Failing"), second, about, error) &&
+              files->publish(older, 3, QStringLiteral("Failing"), first, about, error) && written(id) == second,
+          "an older state never replaces a newer one");
+    check(files->writeHeld() == RecoveryFiles::Copy::Stands && files->current() && written(id) == second,
+          "the state held before a newer copy is not written over it");
+    const quint64 late = files->ticket();
+    files->remove();
+    check(!files->publish(late, 5, QStringLiteral("Failing"), first, about, error) && written(id).isEmpty(),
+          "a state of files removed since is not written");
+    files->unlock();
+  }
+  check(dir.entryList(QDir::Files | QDir::Hidden).isEmpty(), "nothing is left of the failing design");
   if (hadDirectory) qputenv("MITCAD_AUTOSAVE_DIR", oldDirectory);
   else qunsetenv("MITCAD_AUTOSAVE_DIR");
   return failures;

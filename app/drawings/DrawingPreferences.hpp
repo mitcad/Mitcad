@@ -57,4 +57,29 @@ signals:
   void changed();
 };
 
+// Preferences › Display › "Preview drawing views while placing"
+// (mitcad#5931): while it is on, a drawing's Base View, Flat Pattern View,
+// Projected View, Auxiliary View, Section View and Detail View show the
+// view's outline at its scale where a click puts it, and Plot to Sheet and
+// Model Space View the model space's lines in their frame; off, only the
+// quick placing guides (a box, a frame), nothing projected for them. On by
+// default. The setting "drawing/previewViewsWhilePlacing".
+bool viewPreviewsWhilePlacing(const QSettings& settings);
+// The application's choice (QSettings of the application).
+bool viewPreviewsWhilePlacing();
+// Saves it and tells ViewPreviewsNotifier; false when it was already so.
+bool saveViewPreviewsWhilePlacing(bool on);
+
+// Tells an open drawing that Preview drawing views while placing changed,
+// so that a preview shown goes at once, or comes with the next move.
+class ViewPreviewsNotifier : public QObject {
+  Q_OBJECT
+
+public:
+  static ViewPreviewsNotifier& instance();
+
+signals:
+  void changed();
+};
+
 } // namespace mitcad::drawings

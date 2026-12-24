@@ -1,0 +1,9 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The synthetic slot nut of the touching fasteners UI test (mitcad#6316, tools/ui-build-connector-touch-test.sh): a block 8 x 8 x 3 from z = 0, its frame slot on z = 0, into the slot."},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": {"type": "origin", "plane": "xy"},
+    "corner": [-4, -4], "length": 8, "width": 8, "height": 3, "operation": "new_body"}},
+  {"cmd": "add_feature", "name": "mount:slot", "def": {"type": "joint_origin", "geometry": "origin",
+    "frame_override": {"origin": [0, 0, 0], "z_axis": [0, 0, 1], "x_axis": [1, 0, 0]}}},
+  {"expect": {"bodies": 1}}
+]

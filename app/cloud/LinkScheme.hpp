@@ -101,6 +101,15 @@ bool validTestKeyName(const QString& name);
 
 // Where mitcad:// links open (logged "Links: scheme opens …").
 SchemeState linkSchemeState(const SchemeLocation& location);
+// The same in two steps (Preferences, mitcad#5518): the check, which may
+// run a program (xdg-mime) or read the registry and touches no widget, on
+// a pool thread; its log lines on the UI thread, where the answer is shown.
+struct SchemeCheck {
+  QString handler; // the program that opens the links ("" none)
+  SchemeState state = SchemeState::None;
+};
+SchemeCheck checkLinkScheme(const SchemeLocation& location);
+SchemeState logLinkScheme(const SchemeCheck& check);
 // This MitCad made the handler (logged "Links: registered" or "Links:
 // registration failed: <why>"); false with the reason in `failure`.
 bool registerLinkScheme(const SchemeLocation& location, SchemeFailure* failure = nullptr);
@@ -134,7 +143,8 @@ QString ownDesktopFile(const QString& program);
 
 // The start's question (mitcad#2450): "" ask, else why not (logged "Links:
 // not asking (<why>)"). First the run (a screenshot run, a headless run, a
-// UI test's run without a scheme location of its own), then MitCad Cloud
+// UI test's run without a scheme location of its own; a trial version never
+// asks nor registers, mitcad#5973), then MitCad Cloud
 // off and Don't ask again, then the links already opening this MitCad.
 QString runBlocker(bool screenshot, bool headless, bool testRun, bool testLocation);
 QString askBlocker(bool cloudOn, bool ask);

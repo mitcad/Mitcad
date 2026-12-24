@@ -9,6 +9,8 @@
 //     at the place of each Latin letter, and KeyPosition gives back that
 //     letter from the native codes the layout's key carries (the keys of
 //     the ticket, S, L, E, F, V, G and R, among them).
+//   - the German layout types the euro sign with AltGr+E, with the
+//     modifiers the platform reports for AltGr (mitcad#5457).
 // Windows reads the system's layout files (MapVirtualKeyEx, ToUnicodeEx),
 // macOS its layout data (UCKeyTranslate), X11 and Wayland the XKB data
 // (xkbcommon). Skipped with a note on X11 and Wayland when the build or the
@@ -116,6 +118,33 @@ void otherScriptTests(const QString& layout) {
   }
 }
 
+// AltGr+E on the German layout (mitcad#5457): the euro sign, with the
+// modifiers this platform reports for AltGr; the US layout has none there.
+void altGrTests() {
+  layout_input::LayoutKey typed;
+  QString error;
+  if (!layout_input::layoutKeyAt(QStringLiteral("de"), Qt::Key_E, typed, error, true)) {
+    CHECK_THAT(false, QStringLiteral("German, AltGr+E: %1").arg(error));
+    return;
+  }
+  CHECK_THAT(typed.text == QString(QChar(0x20AC)), QStringLiteral("German types %1 with AltGr+E").arg(typed.text));
+#if defined(Q_OS_WIN)
+  const Qt::KeyboardModifiers modifiers = Qt::ControlModifier | Qt::AltModifier;
+#elif defined(Q_OS_MACOS)
+  const Qt::KeyboardModifiers modifiers = Qt::AltModifier;
+#else
+  const Qt::KeyboardModifiers modifiers = Qt::GroupSwitchModifier;
+#endif
+  CHECK_THAT(typed.modifiers == modifiers, QStringLiteral("German AltGr+E has other modifiers"));
+  CHECK_THAT(layout_input::layoutKeyAt(QStringLiteral("de"), Qt::Key_E, typed, error) &&
+                 typed.text == QStringLiteral("e") && typed.modifiers == Qt::NoModifier,
+             QStringLiteral("German types %1 at the place of E").arg(typed.text));
+#if !defined(Q_OS_MACOS)
+  CHECK_THAT(!layout_input::layoutKeyAt(QStringLiteral("us"), Qt::Key_E, typed, error, true),
+             QStringLiteral("US English types %1 with AltGr+E").arg(typed.text));
+#endif
+}
+
 } // namespace
 
 int keyboardLayoutInputTests() {
@@ -124,6 +153,7 @@ int keyboardLayoutInputTests() {
     usTests();
     otherScriptTests(QStringLiteral("ru"));
     otherScriptTests(QStringLiteral("ua"));
+    altGrTests();
   }
   // Windows: the layouts the test loaded are unloaded again.
   layout_input::endKeys(nullptr);

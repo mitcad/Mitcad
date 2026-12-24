@@ -1,0 +1,110 @@
+# SPDX-License-Identifier: MIT
+# The Vietnamese interface (mitcad#5655, contributed in mitcad/Mitcad#1725),
+# MitCad started with --language vi:
+#   1. the tabs in Vietnamese, and no group caption cut;
+#   2. the command search finds a command by its English name
+#      (Preferences, Tùy chọn in Vietnamese), and Preferences' language
+#      choice, Tiếng Việt, and its note shown whole;
+#   3. a model message (mitcad#1284), the model's refusal of a feature that
+#      does not exist, shown in Vietnamese (model_vi.ts) in plain words;
+#   4. the layout (mitcad#2791): the Box panel, an Extrude choice and the
+#      Appearances dialog fit with their Vietnamese texts, and in them and
+#      in Preferences no label, button or chosen drop-down entry is cut;
+#   5. the toolbar's labels under the icons: every label of every tab whole,
+#      none elided.
+# Layouts: Docked and Floating (tools/ui-language-lib.sh runs it in both,
+# mitcad#2779).
+# Run by tools/ui-language-vi-test.sh (Linux) and
+# tools/ui-windows-language-test.ps1 (Windows); macOS runs
+# language-macos-vi.mitcad-ui.
+expect-ever '^Language: vi [(]--language[)]$' 30
+wait-idle
+
+# 1. The tabs.
+expect-ribbon-labels 'Bắt đầu' 'Khối đặc' 'Bề mặt' Lưới 'Chi tiết dạng tấm' 'Cụm lắp' 'Dựng khung' Tĩnh 'Dao động riêng' 'Mất ổn định' Nhiệt 'Ứng suất nhiệt' 'Phi tuyến' Mỏi 'Tối ưu cấu trúc' 'Độ bền bản in' 'Khí động học' 'Cánh quạt' Bơm 'Dòng khí' 'In 3D' Laze CNC 'Quản lý'
+
+# 2. The English name in the command search; Preferences opens in Vietnamese.
+command tools.search
+focus-widget commandSearchInput
+type preferences
+expect-command-search preferences tools.preferences
+mark
+key Return
+expect-log '^Command search chose tools.preferences$'
+focus-dialog '^Tùy chọn$'
+qt-choice preferencesLanguage 'Tiếng Việt'
+expect-widget-property preferencesLanguage currentText 'Tiếng Việt'
+expect-widget-whole preferencesLanguage
+expect-widget-whole preferencesLanguageNote
+expect-texts-whole
+key Escape
+expect-dialog-gone '^Tùy chọn$'
+focus-main
+
+# 3. A model message (mitcad#1284): the model's refusal in Vietnamese, its
+#    plain words without the feature's id (mitcad#1612): "a feature does not
+#    exist".
+wait-idle
+model-command-refused '{"cmd":"rename_feature","uid":"F999","name":"Renamed"}'
+expect-ever '^Message band: error đặc trưng không tồn tại$' 10
+
+# 4. The translated captions and controls fit their layouts.
+command solid.box
+wait-idle
+expect-interface-size any
+expect-texts-whole commandPanel
+key Escape
+focus-main
+
+model-command '{"cmd":"sketch.create"}'
+model-command '{"cmd":"sketch.add_rectangle","sketch":"F1","corner":[30,0],"width":10,"height":10}'
+wait-idle
+command solid.extrude
+expect-widget-property input_start currentText 'Mặt phẳng biên dạng'
+qt-choice input_start 'Độ lệch'
+expect-widget-property input_start currentText 'Độ lệch'
+expect-widget-whole input_start
+expect-texts-whole commandPanel
+key Escape
+focus-main
+
+command solid.appearances
+focus-dialog '^Diện mạo$'
+expect-dialog-fits
+expect-texts-whole
+dialog-resize 700 420
+expect-dialog-fits 700 420
+expect-widget-whole appearanceClose
+button '^Đóng$'
+expect-dialog-gone '^Diện mạo$'
+
+# 5. The labels under the icons: Icons only first, then the labels, so that
+#    the ribbon logs each group's labels as it paints them (elided ones end
+#    in "…") after the mark.
+command tools.preferences.display
+focus-dialog '^Tùy chọn$'
+qt-choice ribbonLabels 'Chỉ biểu tượng'
+key Return
+focus-main
+wait-idle
+
+mark
+command tools.preferences.display
+focus-dialog '^Tùy chọn$'
+qt-choice ribbonLabels 'Nhãn dưới biểu tượng'
+key Return
+focus-main
+wait-log '^Ribbon group SOLID/CREATE labels: Phác thảo, '
+wait-idle
+expect-log '^Ribbon group MANAGE/MATERIALS labels: Vật liệu, Diện mạo$'
+expect-log '^Ribbon group SOLID/SELECT labels: Bộ lọc$'
+expect-log '^Ribbon group SOLID/MODIFY labels: Đẩy/Kéo, '
+expect-log '^Ribbon group CUT SHEET/CLOSE DRAWING labels: Đóng$'
+expect-log '^Ribbon group ASSEMBLY/ASSEMBLE labels: Thành phần, Khớp, Tại chỗ, Gốc khớp, Cứng, Ràng buộc, Dẫn động, Chạy hoạt ảnh'
+expect-log '^Ribbon group ASSEMBLY/INSERT labels: Thư viện, Chèn$'
+expect-log '^Ribbon group SOLID/ASSEMBLE labels: Thành phần, Khớp, Ràng buộc, Chế độ$'
+expect-log '^Ribbon group MESH/MODIFY labels: Kết hợp, Dịch lưới, Căn lưới, Cắt phẳng, Chia lưới$'
+expect-no-log '^Ribbon group .* labels: .*…'
+
+# Let the next language run use its usual toolbar-label default.
+set-setting appearance/ribbonLabels ''

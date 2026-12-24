@@ -278,3 +278,204 @@ fn two_sizes_that_fit_alike_are_ambiguous() {
     match_sizes(&mut thread);
     assert_eq!(thread.status, MatchStatus::Unmatched);
 }
+
+/// A planar face's samples: `points` with the one `normal`.
+fn plane(points: Vec<Vec3>, normal: Vec3, name: &str) -> FaceSamples {
+    FaceSamples {
+        name: name.to_owned(),
+        surface: FaceSurface::Plane,
+        samples: points
+            .into_iter()
+            .map(|point| Sample { point, normal })
+            .collect(),
+    }
+}
+
+/// M6x1's crest in a tapped hole: its basic minor diameter.
+const M6_CREST: f64 = 6.0 - 2.0 * 0.541266;
+
+#[test]
+fn a_plain_stretch_shorter_than_a_turn_beside_the_thread_stays_out_of_it() {
+    // mitcad#5978: the bore runs on, plain, 0.6 mm past the thread's 8
+    // turns; once as a face of its own, once as one face with the last
+    // turn's crest.
+    let origin = [12.0, -4.0, 7.5];
+    let axis = tilted();
+    let h = 1.0 / TAU;
+    for (from, name) in [(8.0, "F1:import(21)"), (7.6, "F1:import(22)")] {
+        let mut faces = thread_faces(origin, axis, 6.0, 1.0, h, 8.0, true);
+        faces.push(cylinder(origin, axis, M6_CREST, from, 8.6, name));
+        let threads = recognize(&faces);
+        assert_eq!(threads.len(), 1, "{threads:?}");
+        let t = &threads[0];
+        assert!(!t.faces.contains(&name.to_owned()), "{:?}", t.faces);
+        assert_eq!(t.faces.len(), 8, "{:?}", t.faces);
+        assert!(close(t.length, 8.0, 0.05), "{t:?}");
+        // The span's ends on the axis: from the first turn to the last.
+        let along = |p: Vec3| dot(sub(p, origin), axis);
+        let (low, high) = (
+            along(t.start).min(along(t.end)),
+            along(t.start).max(along(t.end)),
+        );
+        assert!(
+            close(low, 0.0, 0.05) && close(high, 8.0, 0.05),
+            "{low} {high}"
+        );
+        assert_eq!(t.matched_size().unwrap().designation, "M6x1");
+        assert!(t.problems.is_empty(), "{:?}", t.problems);
+    }
+}
+
+#[test]
+fn the_grooves_flat_ends_belong_to_the_thread_and_a_floor_or_a_flat_does_not() {
+    // mitcad#5978: a partial thread's grooves end flat inside the bore:
+    // the end square to the axis and one through it, between the thread's
+    // radii, are its faces. The bore's floor reaches the axis, and a flat
+    // cut along the bore lies off the axis: neither is.
+    let origin = [1.0, 2.0, 3.0];
+    let axis = [0.0, 1.0, 0.0];
+    let (e1, e2) = frame(axis);
+    let h = 1.0 / TAU;
+    let at = |r: f64, theta: f64, z: f64| {
+        let radial = add(scale(e1, theta.cos()), scale(e2, theta.sin()));
+        add(add(origin, scale(radial, r)), scale(axis, z))
+    };
+    let mut faces = thread_faces(origin, axis, 6.0, 1.0, h, 8.0, true);
+    let radii: Vec<f64> = (0..=6)
+        .map(|k| M6_CREST / 2.0 + (3.0 - M6_CREST / 2.0) * f64::from(k) / 6.0)
+        .collect();
+    let mut square = Vec::new();
+    let mut through = Vec::new();
+    for &r in &radii {
+        for k in 0..=8 {
+            square.push(at(r, 0.2 * f64::from(k), 8.0));
+            through.push(at(r, 2.5, 7.6 + 0.05 * f64::from(k)));
+        }
+    }
+    faces.push(plane(square, axis, "F1:import(50)"));
+    let tangent = add(scale(e1, -(2.5f64).sin()), scale(e2, (2.5f64).cos()));
+    faces.push(plane(through, tangent, "F1:import(51)"));
+    let mut floor = Vec::new();
+    let mut flat = Vec::new();
+    for j in 0..=6 {
+        for k in 0..=8 {
+            floor.push(at(0.2 + 0.35 * f64::from(j), 0.7 * f64::from(k), 8.0));
+            let point = add(
+                add(origin, scale(e1, 2.8)),
+                add(
+                    scale(e2, -0.5 + f64::from(j) / 6.0),
+                    scale(axis, 2.0 + 0.125 * f64::from(k)),
+                ),
+            );
+            flat.push(point);
+        }
+    }
+    faces.push(plane(floor, axis, "F1:import(52)"));
+    faces.push(plane(flat, scale(e1, -1.0), "F1:import(53)"));
+    let threads = recognize(&faces);
+    assert_eq!(threads.len(), 1, "{threads:?}");
+    let t = &threads[0];
+    let has = |name: &str| t.faces.contains(&name.to_owned());
+    assert!(
+        has("F1:import(50)") && has("F1:import(51)"),
+        "{:?}",
+        t.faces
+    );
+    assert!(
+        !has("F1:import(52)") && !has("F1:import(53)"),
+        "{:?}",
+        t.faces
+    );
+    assert!(close(t.length, 8.0, 0.05), "{t:?}");
+    assert_eq!(t.matched_size().unwrap().designation, "M6x1");
+    assert!(t.problems.is_empty(), "{:?}", t.problems);
+}
+
+#[test]
+fn a_rods_ends_are_no_groove_ends_of_the_thread_over_its_whole_length() {
+    // A rod threaded M10x1.5 over its whole length: each end is a disk
+    // whose outline is the thread's section, between the thread's radii.
+    // Its inside (sampled by the plane mesh's triangle centres) reaches
+    // the axis: the ends stay out of the thread, and converting it leaves
+    // the rod its ends.
+    let origin = [1.0, 2.0, 3.0];
+    let axis = tilted();
+    let (e1, e2) = frame(axis);
+    let lead = 1.5;
+    let turns = 8.0;
+    let at = |r: f64, theta: f64, z: f64| {
+        let radial = add(scale(e1, theta.cos()), scale(e2, theta.sin()));
+        add(add(origin, scale(radial, r)), scale(axis, z))
+    };
+    let mut faces = thread_faces(origin, axis, 10.0, lead, lead / TAU, turns, false);
+    let root = 5.0 - 0.541266 * lead;
+    for (z, normal, name) in [
+        (0.0, scale(axis, -1.0), "F1:import(90)"),
+        (turns * lead, axis, "F1:import(91)"),
+    ] {
+        let mut points = Vec::new();
+        for k in 0..72 {
+            let theta = TAU * f64::from(k) / 72.0;
+            // The outline, between the root and the crest, and the inside.
+            let outline = root + (5.0 - root) * f64::from(k) / 72.0;
+            points.push(at(outline, theta, z));
+            points.push(at(0.25 + 3.5 * f64::from(k % 8) / 8.0, theta, z));
+        }
+        faces.push(plane(points, normal, name));
+    }
+    let threads = recognize(&faces);
+    assert_eq!(threads.len(), 1, "{threads:?}");
+    let t = &threads[0];
+    assert!(!t.internal, "{t:?}");
+    assert!(
+        !t.faces.contains(&"F1:import(90)".to_owned())
+            && !t.faces.contains(&"F1:import(91)".to_owned()),
+        "{:?}",
+        t.faces
+    );
+    assert!(close(t.length, turns * lead, 0.05), "{t:?}");
+    assert_eq!(t.matched_size().unwrap().designation, "M10x1.5");
+}
+
+#[test]
+fn a_g_thread_in_a_hole_lists_the_rp_of_its_size_after_it() {
+    // ISO 228-1's G 1/2 and ISO 7-1's Rp 1/2 have the same profile and
+    // diameters (mitcad#6297): the G stays the match, the Rp can be chosen
+    // instead; a shaft has no Rp.
+    let pitch = 25.4 / 14.0;
+    let mut thread = RecognizedThread {
+        index: 0,
+        faces: Vec::new(),
+        internal: true,
+        right_handed: true,
+        lead: pitch,
+        starts: 1,
+        pitch,
+        major_diameter: 20.955,
+        minor_diameter: 18.6315,
+        flank_angle: Some(55.0),
+        start: [0.0; 3],
+        end: [0.0, 0.0, 15.0],
+        direction: [0.0, 0.0, 1.0],
+        length: 15.0,
+        turns: 15.0 / pitch,
+        status: MatchStatus::Unmatched,
+        sizes: Vec::new(),
+        problems: Vec::new(),
+    };
+    let names = |thread: &RecognizedThread| -> Vec<String> {
+        thread.sizes.iter().map(|s| s.designation.clone()).collect()
+    };
+    match_sizes(&mut thread);
+    assert_eq!(names(&thread), ["G 1/2", "Rp 1/2"]);
+    assert_eq!(thread.status, MatchStatus::Matched);
+    assert_eq!(thread.matched_size().unwrap().designation, "G 1/2");
+    assert_eq!(thread.sizes[1].standard, ThreadStandard::IsoParallel);
+    assert_eq!(
+        thread.sizes[1].minor_diameter,
+        thread.sizes[0].minor_diameter
+    );
+    thread.internal = false;
+    match_sizes(&mut thread);
+    assert_eq!(names(&thread), ["G 1/2"]);
+}

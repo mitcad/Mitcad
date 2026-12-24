@@ -1,0 +1,52 @@
+# SPDX-License-Identifier: MIT
+# What libmitcad-core.so exports (cmake/SharedCore.cmake, mitcad#2042): the
+# geometry facade and the bridge (C++ namespace mitcad), the bridge's string,
+# slice, vector and box types (namespace rust, cxx) and the Rust library's own
+# C functions (mitcad_*). Everything else stays inside: the Rust crates'
+# functions (names of the form _ZN<length>mitcad_... and _R...), the C
+# libraries they carry, and the copies of OCCT's and the C++ library's
+# templates.
+#
+# The patterns are the Itanium C++ ABI's mangled names: _ZN<K|V><R|O> a member
+# of a namespace (const, volatile, for an lvalue or an rvalue), _ZT* its
+# virtual table, type information and thread-local wrappers, _ZZ and _ZGV a
+# static of an inline function and its guard, which the library and a program
+# must share.
+{
+  global:
+    mitcad_*;
+    _ZN6mitcad*;
+    _ZNK6mitcad*;
+    _ZNR6mitcad*;
+    _ZNO6mitcad*;
+    _ZNKR6mitcad*;
+    _ZNKO6mitcad*;
+    _ZTVN6mitcad*;
+    _ZTTN6mitcad*;
+    _ZTIN6mitcad*;
+    _ZTSN6mitcad*;
+    _ZTHN6mitcad*;
+    _ZTWN6mitcad*;
+    _ZGVN6mitcad*;
+    _ZGVZN6mitcad*;
+    _ZGVZNK6mitcad*;
+    _ZZN6mitcad*;
+    _ZZNK6mitcad*;
+    _ZN4rust*;
+    _ZNK4rust*;
+    _ZNR4rust*;
+    _ZNO4rust*;
+    _ZNKR4rust*;
+    _ZNKO4rust*;
+    _ZTVN4rust*;
+    _ZTTN4rust*;
+    _ZTIN4rust*;
+    _ZTSN4rust*;
+    _ZGVN4rust*;
+    _ZGVZN4rust*;
+    _ZGVZNK4rust*;
+    _ZZN4rust*;
+    _ZZNK4rust*;
+  local:
+    *;
+};

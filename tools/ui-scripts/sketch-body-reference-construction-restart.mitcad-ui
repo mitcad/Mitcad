@@ -1,0 +1,147 @@
+# SPDX-License-Identifier: MIT
+# Project Body References as Construction (mitcad#5897, GitHub
+# mitcad/Mitcad#1834) after a restart: the first start
+# (sketch-body-reference-construction.mitcad-ui) left the box checked and
+# Project's settings as the commenter has them (the face's edges not
+# projected, Geometry Type Construction). On a new copy of
+# sketch-body-snaps.json (Sketch2 (F3) on the block's top face, empty):
+#   1. Both saved values as they were: the palette's box and Preferences ›
+#      Sketch checked, Project's Geometry Type still Construction, its face
+#      box still cleared.
+#   2. Cleared in Preferences, a line snapped on the back edge at (10, 40)
+#      gets a normal projection: Project's saved Construction does not
+#      apply to snaps. Undone with its projection.
+#   3. The comparison: the back edge picked in Project first, as
+#      construction geometry (Project's own type), Project closed; a line
+#      snapped on it then lands on that projected curve, with the box
+#      cleared: no second projection.
+#   4. With Add constraints while drawing off and the box checked, a line
+#      started on the back edge projects nothing.
+# It leaves the box cleared, Add constraints while drawing on and Project's
+# settings as a fresh installation has them (the next layout starts anew).
+# Run by tools/ui-sketch-body-reference-construction-test.sh.
+expect-ever 'View area'
+wait-idle
+mark
+dblclick-logged '^Timeline Sketch2 at '
+wait-log '^Editing sketch F3 \(Sketch2\)'
+key F6
+wait-idle
+capture-undo-depth baseline
+
+# 1. Both saved values after the restart.
+expect-widget-property paletteBodyReferenceConstruction checked true
+expect-setting sketch/projectBodyReferencesAsConstruction true
+expect-setting sketch/projectGeometryType construction
+expect-setting sketch/projectFaceOnCreate false
+mark
+command tools.preferences.sketch
+focus-dialog '^(Preferences|Settings)$'
+wait-idle
+expect-widget-property projectBodyReferencesAsConstruction checked true
+expect-widget-property projectFaceOnCreate checked false
+
+# 2. Cleared in Preferences: a snap projects a normal curve.
+focus-widget projectBodyReferencesAsConstruction
+key space
+expect-widget-property projectBodyReferencesAsConstruction checked false
+focus-widget preferencesSearch
+key Return
+focus-main
+wait-log '^Preferences: project body references as construction off$'
+wait-idle
+expect-widget-property paletteBodyReferenceConstruction checked false
+expect-setting sketch/projectGeometryType construction
+mark
+command sketch.line
+wait-log '^Sketch tool Line'
+wait-idle
+sketch-click 10 39.8
+sketch-click 5 20
+wait-log '^Added line c[0-9]+ from '
+key Escape
+key Escape
+wait-log '^Sketch tool ended: Line'
+expect-log '^Projected the body edge E\{.*: c[0-9]+$'
+expect-no-log 'as construction geometry'
+wait-idle
+expect-undo-depth ${baseline} 1
+expect-model-text '{"query":"sketch","uid":"F3"}' 'entities' '^(?!.*"construction":true)'
+command edit.undo
+wait-idle
+expect-undo-depth ${baseline} 0
+expect-model-text '{"query":"sketch","uid":"F3"}' 'projections' '^(\[\]|null)$'
+
+# 3. Project first (its own Construction), then a snap reuses it.
+mark
+command sketch.project
+wait-log '^Command Project started' 10
+wait-log '^Project starts with Geometry Type Construction \(saved\)$' 10
+wait-idle
+sketch-click 20 39.8
+wait-log '^Project Geometry: .* applied$' 30
+expect-log '^Projected 1 item\(s\) as construction geometry$'
+wait-idle
+mark
+focus-main
+key Escape
+wait-log '^Closed Project after 1$' 10
+wait-idle
+expect-model-text '{"query":"sketch","uid":"F3"}' 'entities' '"construction":true'
+mark
+command sketch.line
+wait-log '^Sketch tool Line'
+wait-idle
+sketch-click 10 39.8
+sketch-click 5 20
+wait-log '^Added line c[0-9]+ from '
+key Escape
+key Escape
+wait-log '^Sketch tool ended: Line'
+# The snap lands on the projected curve already there (sketch geometry
+# comes before the body edge under it): held on it at y 40, no second
+# projection.
+expect-log '^Added line c[0-9]+ from \((9\.9[0-9]*|10(\.[0-9]*)?), 40\) to \(5, 20\)$'
+expect-no-log '^Projected the body edge'
+wait-idle
+expect-model-text '{"query":"sketch","uid":"F3"}' 'projections.1' '^null$'
+expect-undo-depth ${baseline} 2
+command edit.undo
+wait-idle
+command edit.undo
+wait-idle
+expect-undo-depth ${baseline} 0
+
+# 4. Add constraints while drawing off: no projection, whatever the box.
+mark
+button '^Project Body References as Construction$' paletteBodyReferenceConstruction
+wait-log '^Palette: Project Body References as Construction checked$'
+set-setting sketch/addConstraintsWhileDrawing false
+mark
+command sketch.line
+wait-log '^Sketch tool Line'
+wait-idle
+sketch-click 10 39.8
+sketch-click 5 20
+wait-log '^Added line c[0-9]+ from '
+key Escape
+key Escape
+wait-log '^Sketch tool ended: Line'
+expect-no-log '^Projected the body edge'
+expect-no-log '^Held p[0-9]+ on c[0-9]+, the projected edge'
+wait-idle
+expect-model-text '{"query":"sketch","uid":"F3"}' 'projections' '^(\[\]|null)$'
+set-setting sketch/addConstraintsWhileDrawing true
+mark
+button '^Project Body References as Construction$' paletteBodyReferenceConstruction
+wait-log '^Palette: Project Body References as Construction unchecked$'
+expect-setting sketch/projectBodyReferencesAsConstruction false
+# Project's settings as a fresh installation has them, for the next layout's
+# first start.
+set-setting sketch/projectFaceOnCreate true
+set-setting sketch/projectGeometryType normal
+
+command sketch.finish
+wait-log '^Sketch finished'
+wait-idle
+expect-never 'Recompute failed|TestDriver: FAIL'

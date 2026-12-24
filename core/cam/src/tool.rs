@@ -41,8 +41,14 @@ pub struct Cutting {
     pub spindle_rpm: f64,
     /// Cutting feed (mm/min).
     pub feed: f64,
-    /// Feed of plunges and ramps (mm/min).
+    /// Feed of plunges, and of ramps and helixes without a ramp feed
+    /// (mm/min).
     pub plunge_feed: f64,
+    /// Ramp Feedrate: the feed of ramps and helixes going down into the
+    /// material (mm/min); left out, the plunge feed (inputs from before
+    /// it unchanged).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ramp_feed: Option<f64>,
 }
 
 impl Cutting {
@@ -56,7 +62,37 @@ impl Cutting {
         if !(self.plunge_feed.is_finite() && self.plunge_feed > 0.0) {
             return Err("The plunge feed must be more than zero.".into());
         }
+        if self.ramp_feed.is_some_and(|f| !(f.is_finite() && f > 0.0)) {
+            return Err("The ramp feed must be more than zero.".into());
+        }
         Ok(())
+    }
+
+    /// The feeds of entries: straight down, and down a ramp or a helix.
+    pub fn entry_feeds(&self) -> EntryFeeds {
+        EntryFeeds {
+            plunge: self.plunge_feed,
+            ramp: self.ramp_feed.unwrap_or(self.plunge_feed),
+        }
+    }
+}
+
+/// The feeds of a way down into the material (mm/min).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct EntryFeeds {
+    /// Straight down.
+    pub plunge: f64,
+    /// Down a ramp or round a helix.
+    pub ramp: f64,
+}
+
+impl EntryFeeds {
+    /// One feed for both.
+    pub fn same(feed: f64) -> EntryFeeds {
+        EntryFeeds {
+            plunge: feed,
+            ramp: feed,
+        }
     }
 }
 
@@ -223,6 +259,7 @@ mod tests {
             spindle_rpm: 18000.0,
             feed: 1200.0,
             plunge_feed: 300.0,
+            ramp_feed: None,
         });
         let json = serde_json::to_string(&t).unwrap();
         assert!(json.contains("\"kind\":\"bull_nose\""));

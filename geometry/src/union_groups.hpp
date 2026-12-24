@@ -19,6 +19,7 @@
 #include <utility>
 #include <vector>
 
+#include <Bnd_Box.hxx>
 #include <Message_Alert.hxx>
 #include <TopoDS_Shape.hxx>
 #include <gp_Pnt.hxx>
@@ -145,7 +146,10 @@ bool lies_inside(const Shape& shape, const Shape& other);
 // thin fins, two of which touch at their tips (an edge on four faces):
 // OCCT's exact union of such a pair gave nothing of either, and of
 // everything they touch, without a warning. A classifier that fails keeps
-// the shape in.
+// the shape in. (mitcad#6112) The tight boxes compared for that are made
+// only for a pair where every vertex of the one lies in the other's loose
+// box: they are slow to make for shapes with B-spline faces, and none of a
+// ring's wrapped tiles comes near lying in another.
 std::vector<std::size_t> contained_inputs(const std::vector<const Shape*>& shapes);
 
 // (mitcad#4219) The words in a failed union's detail before the inputs it
@@ -163,5 +167,30 @@ inline constexpr const char* kLostInputs = "inputs it lost: ";
 // is.
 std::string lost_inputs_error(const std::vector<const Shape*>& shapes, const std::vector<std::size_t>& lost,
                               const std::string& message);
+
+// (mitcad#6112) Two of the shapes (indices, `first` the lower) that meet
+// where no other shape comes: `where` holds everything the two have in
+// common, and no face of another shape reaches it.
+struct LoneSeam {
+  std::size_t first = 0;
+  std::size_t second = 0;
+  Bnd_Box where;
+};
+
+// The lone seams of the shapes, in the order of box_pairs: the pairs whose
+// boxes, each enlarged by `gap`, meet in a box that no face's box of a
+// third shape, enlarged as much, meets. What OCCT's intersection finds
+// between the two there, it finds in a union of all the shapes too. None
+// when a shape has no box.
+std::vector<LoneSeam> lone_seams(const std::vector<const Shape*>& shapes, double gap);
+
+// Whether OCCT's intersection of the two shapes at the fuzzy value `fuzzy`
+// makes sub-shapes of one of them meet through the other (an acquired
+// self-intersection, leaves_pieces_unused). Only the intersection is made,
+// not the union. Of a lone seam's two shapes (the first given first), a
+// union of all the shapes at that fuzzy value acquires it too, and is
+// wrong: it need not be made to know that. False where the intersection
+// fails before it can tell.
+bool acquires_self_intersection(const Shape& first, const Shape& second, double fuzzy);
 
 } // namespace mitcad::geometry::detail

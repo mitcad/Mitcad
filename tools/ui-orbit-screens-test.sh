@@ -20,13 +20,22 @@
 #     the target arrived, as XWayland does: the jump is undone, the drag
 #     makes no other, and back past the middle the view turns by the moves
 #     only;
-#   - four bursts of fast moves over the shared edge, a move every
+#   - two bursts of fast moves over the shared edge, a move every
 #     millisecond: the jump is kept and the view turns by the moves it got
 #     (mitcad#2205: OrbitWrap tells a move queued before the jump by its
 #     timestamp alone, so a move from the old edge stamped after the one
 #     that jumped would undo the jump and fail here; noted is how often the
 #     server still had moves to carry out when it jumped).
-# Runs at device pixel ratio 1 and again at 2 (UI_SCALE, QT_SCALE_FACTOR).
+# Runs at device pixel ratio 1 (UI_SCALE, QT_SCALE_FACTOR). At ratio 2
+# it is tools/ui-orbit-screens-ratio2-test.sh, a test of the twice-daily
+# category (tools/test-categories.tsv; mitcad#5989: its window of four
+# times the pixels, drawn in software, made the test take 123 s of a
+# bundle check), which runs this script with UI_SCALE=2 and only what the
+# ratio changes: the orbit over the shared edge, onto the right screen
+# whose global positions start at 3200, and the bursts; the outer edge,
+# the top and the cursor put back are edges of the left screen, at the
+# origin, where both ratios take the same route (OrbitWrap's jump in the
+# widget's coordinates), and run at 1 only.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh); needs xrandr, and is skipped
 # (exit 0, a "skipped: xrandr missing" line) where it is not installed, as
@@ -34,17 +43,13 @@
 # Usage: tools/ui-orbit-screens-test.sh
 # check-all sources: tools/cli tools/ui-test-lib.sh
 
-# Before the two runs below, so that the skip is said once.
 if ! command -v xrandr > /dev/null; then
   echo "skipped: xrandr missing (apt-get install x11-xserver-utils); the two screens cannot be set up"
   exit 0
 fi
 
-if [ -z "${UI_SCALE:-}" ]; then
-  UI_SCALE=1 bash "$0" "$@" || exit 1
-  UI_SCALE=2 bash "$0" "$@"
-  exit
-fi
+# Ratio 1 here; the twice-daily ratio-2 test sets UI_SCALE=2.
+UI_SCALE=${UI_SCALE:-1}
 
 # Two screens' width, split below.
 UI_SCREEN_WIDTH=3200
@@ -71,6 +76,11 @@ EOF
 
 mkdir -p "$UI_CONFIG/Mitcad"
 printf '[view]\nnavigationScheme=middle-orbit\n' > "$UI_CONFIG/Mitcad/Mitcad.conf"
+# The view drawn without multisampling (mitcad#5989): the test reads the
+# camera and the cursor, never the picture, and on the hidden display's
+# software drawing four samples made each frame of the orbits several
+# times dearer (180 to 330 ms a frame under a check's load).
+export MITCAD_VIEWPORT_AA=off
 
 ui_start_display
 # The left screen has the display's output, so it is Qt's primary screen,
@@ -84,13 +94,17 @@ ui_start_app --open "$WORK/block.mitcad" --no-native-dialogs
 ui_expect_log "Opened $WORK/block.mitcad" "the block opened"
 ui_expect_log "Camera direction -0.577 0.577 -0.577" "the camera starts isometric"
 
-# orbit_steps dx dy count: moves in logical pixels, paced like a hand.
+# orbit_steps dx dy count: moves in logical pixels, paced like a hand: a
+# move every 30 ms, chained in one xdotool (mitcad#5989: a process of its
+# own for each of the 330 moves of a run, and one for each pause, cost a
+# check under load many seconds more than the pauses).
 orbit_steps() {
   local i
+  local -a moves=()
   for ((i = 0; i < $3; i++)); do
-    xdotool mousemove_relative -- $(($1 * S)) $(($2 * S))
-    sleep 0.03
+    moves+=(mousemove_relative -- $(($1 * S)) $(($2 * S)) sleep 0.03)
   done
+  xdotool "${moves[@]}"
 }
 orbit_camera() {
   grep "Camera direction" "$UI_LOG" | tail -1 | sed 's/.*Camera direction \([^ ]*\) \([^ ]*\) \([^ ]*\) up.*/\1 \2 \3/'
@@ -113,10 +127,23 @@ read -r press_x press_y <<< "$(ui_view_at 50 50)"
 press_lx=$((press_x / S))
 press_ly=$((press_y / S))
 # orbit_from_iso: Isometric View, then the middle button down in the view.
+# Its key 7 (mitcad#5989: through the command search, typed, and a second's
+# pause after it, it took some 3 s of each of the 20 orbits; the search
+# runs Isometric View in tools/ui-sketch-select-test.sh and
+# tools/ui-joint-drag-follow-test.sh, the key in cube-hidden.mitcad-ui), and
+# the view's turn to it ended (its "View navigation timing: animation"
+# line, logged also when the view was isometric already); the sync of
+# ui_focus_main then waits for the camera at rest.
 orbit_from_iso() {
+  local i
   ui_mark
-  ui_step "isometric view (search)"        ui_command "Isometric View"
-  sleep 1
+  ui_step "isometric view (key 7)"         ui_key 7
+  for ((i = 0; i < 300; i++)); do
+    [ "$(orbit_since "View navigation timing: animation")" != 0 ] && break
+    sleep 0.05
+  done
+  [ "$(orbit_since "View iso")" != 0 ] || ui_fail "the key 7 did not run Isometric View"
+  [ "$i" -lt 300 ] || ui_fail "the view's turn to the isometric view did not end in 15 s"
   ui_focus_main
   ui_mark
   ui_apart "$press_x" "$press_y"
@@ -155,11 +182,18 @@ echo "     $screen"
 echo "ok   the orbit is on the left one of two screens"
 orbit_release "a short orbit"
 per_x=$(awk -v a="$(orbit_degrees "$orbit_iso" "$(orbit_camera)")" 'BEGIN { printf "%.5f", a / 200 }')
-orbit_from_iso
-orbit_steps 0 -10 20
-orbit_release "a short orbit up"
-per_y=$(awk -v a="$(orbit_degrees "$orbit_iso" "$(orbit_camera)")" 'BEGIN { printf "%.5f", a / 200 }')
-echo "     $per_x degrees per pixel across, $per_y up"
+# The left screen's own edges (the outer one, the top) and the cursor put
+# back at device pixel ratio 1 only (mitcad#5989; the header says why).
+left_edges=""
+[ "$S" = 1 ] && left_edges=1
+per_y=""
+if [ -n "$left_edges" ]; then
+  orbit_from_iso
+  orbit_steps 0 -10 20
+  orbit_release "a short orbit up"
+  per_y=$(awk -v a="$(orbit_degrees "$orbit_iso" "$(orbit_camera)")" 'BEGIN { printf "%.5f", a / 200 }')
+fi
+echo "     $per_x degrees per pixel across${per_y:+, $per_y up}"
 
 echo "--- Over the shared edge in one move, on past the middle and back"
 orbit_from_iso
@@ -180,67 +214,69 @@ echo "ok   the cursor went on from the left screen's left edge (x $at)"
 orbit_release "the drag over the shared edge"
 orbit_turned $((1560 - press_lx + 60 + 900 - 500)) "$per_x" "over the shared edge"
 
-echo "--- Over the outer edge"
-orbit_from_iso
-xdotool mousemove $((40 * S)) "$press_y"
-sleep 0.1
-orbit_steps -10 0 30
-ui_sync
-ui_expect_new "Orbit cursor jumped to 1582," "the cursor jumps at the left screen's outer edge" 8
-[ "$(orbit_since "Orbit cursor jumped")" = 1 ] || ui_fail "the cursor jumped more than once"
-read -r at _ <<< "$(orbit_cursor)"
-[ "$at" -ge 1292 ] && [ "$at" -le 1332 ] ||
-  ui_fail "the cursor did not go on from the left screen's shared edge: x $at, expected 1312"
-orbit_release "the drag over the outer edge"
-orbit_turned $((40 - press_lx - 300)) "$per_x" "over the outer edge"
-
-echo "--- Over the top"
-orbit_from_iso
-xdotool mousemove "$press_x" $((40 * S))
-sleep 0.1
-orbit_steps 0 -10 30
-ui_sync
-ui_expect_new ",982 from " "the cursor jumps at the top of the screen" 8
-[ "$(orbit_since "Orbit cursor jumped")" = 1 ] || ui_fail "the cursor jumped more than once"
-read -r _ at <<< "$(orbit_cursor)"
-[ "$at" -ge 692 ] && [ "$at" -le 732 ] ||
-  ui_fail "the cursor did not go on from the bottom of the screen: y $at, expected 712"
-orbit_release "the drag over the top"
-orbit_turned $((40 - press_ly - 300)) "$per_y" "over the top"
-
-echo "--- The cursor put back after the jump's own move arrived"
-orbit_from_iso
-xdotool mousemove $((1560 * S)) "$press_y"
-sleep 0.1
-jumped=""
-for ((i = 0; i < 6; i++)); do
-  orbit_steps 10 0 1
+if [ -n "$left_edges" ]; then
+  echo "--- Over the outer edge"
+  orbit_from_iso
+  xdotool mousemove $((40 * S)) "$press_y"
+  sleep 0.1
+  orbit_steps -10 0 30
   ui_sync
-  if [ "$(orbit_since "Orbit cursor jumped")" != 0 ]; then
-    jumped=1
-    break
-  fi
-done
-[ -n "$jumped" ] || ui_fail "the cursor did not jump at the shared edge"
-read -r from_x <<< "$(tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep "Orbit cursor jumped" | tail -1 |
-  sed 's/.* from \([0-9-]*\),.*/\1/')"
-echo "     $(tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep "Orbit cursor jumped" | tail -1)"
-# The jump's own move (X11 posts one) reaches the view first.
-sleep 0.2
-ui_sync
-# Then the system puts the cursor back where it was, and on by the next
-# move: at the shared edge.
-xdotool mousemove $(((from_x + 10) * S)) "$press_y"
-sleep 0.1
-ui_sync
-ui_expect_new "Orbit cursor jump not taken" "the jump put back is undone" 8
-orbit_steps -10 0 90
-ui_sync
-[ "$(orbit_since "Orbit cursor jumped")" = 1 ] || ui_fail "the drag jumped again after the jump was put back"
-read -r at _ <<< "$(orbit_cursor)"
-[ "$at" -lt 800 ] || ui_fail "the drag did not come back past the middle: x $at"
-orbit_release "the drag put back"
-orbit_turned $((at - press_lx)) "$per_x" "put back and back past the middle"
+  ui_expect_new "Orbit cursor jumped to 1582," "the cursor jumps at the left screen's outer edge" 8
+  [ "$(orbit_since "Orbit cursor jumped")" = 1 ] || ui_fail "the cursor jumped more than once"
+  read -r at _ <<< "$(orbit_cursor)"
+  [ "$at" -ge 1292 ] && [ "$at" -le 1332 ] ||
+    ui_fail "the cursor did not go on from the left screen's shared edge: x $at, expected 1312"
+  orbit_release "the drag over the outer edge"
+  orbit_turned $((40 - press_lx - 300)) "$per_x" "over the outer edge"
+
+  echo "--- Over the top"
+  orbit_from_iso
+  xdotool mousemove "$press_x" $((40 * S))
+  sleep 0.1
+  orbit_steps 0 -10 30
+  ui_sync
+  ui_expect_new ",982 from " "the cursor jumps at the top of the screen" 8
+  [ "$(orbit_since "Orbit cursor jumped")" = 1 ] || ui_fail "the cursor jumped more than once"
+  read -r _ at <<< "$(orbit_cursor)"
+  [ "$at" -ge 692 ] && [ "$at" -le 732 ] ||
+    ui_fail "the cursor did not go on from the bottom of the screen: y $at, expected 712"
+  orbit_release "the drag over the top"
+  orbit_turned $((40 - press_ly - 300)) "$per_y" "over the top"
+
+  echo "--- The cursor put back after the jump's own move arrived"
+  orbit_from_iso
+  xdotool mousemove $((1560 * S)) "$press_y"
+  sleep 0.1
+  jumped=""
+  for ((i = 0; i < 6; i++)); do
+    orbit_steps 10 0 1
+    ui_sync
+    if [ "$(orbit_since "Orbit cursor jumped")" != 0 ]; then
+      jumped=1
+      break
+    fi
+  done
+  [ -n "$jumped" ] || ui_fail "the cursor did not jump at the shared edge"
+  read -r from_x <<< "$(tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep "Orbit cursor jumped" | tail -1 |
+    sed 's/.* from \([0-9-]*\),.*/\1/')"
+  echo "     $(tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep "Orbit cursor jumped" | tail -1)"
+  # The jump's own move (X11 posts one) reaches the view first.
+  sleep 0.2
+  ui_sync
+  # Then the system puts the cursor back where it was, and on by the next
+  # move: at the shared edge.
+  xdotool mousemove $(((from_x + 10) * S)) "$press_y"
+  sleep 0.1
+  ui_sync
+  ui_expect_new "Orbit cursor jump not taken" "the jump put back is undone" 8
+  orbit_steps -10 0 90
+  ui_sync
+  [ "$(orbit_since "Orbit cursor jumped")" = 1 ] || ui_fail "the drag jumped again after the jump was put back"
+  read -r at _ <<< "$(orbit_cursor)"
+  [ "$at" -lt 800 ] || ui_fail "the drag did not come back past the middle: x $at"
+  orbit_release "the drag put back"
+  orbit_turned $((at - press_lx)) "$per_x" "put back and back past the middle"
+fi
 
 echo "--- Bursts of fast moves over the shared edge"
 # A move of 3 pixels every millisecond from x 1500 across the shared edge
@@ -252,8 +288,11 @@ echo "--- Bursts of fast moves over the shared edge"
 # the server moved the cursor between the move that jumped and the jump is
 # lost to the drag (the jump puts the cursor at the target, not that far
 # past it): it is where the cursor ends short of 1950 run on from the jump,
-# and shows whether the server had such moves.
-bursts=4
+# and shows whether the server had such moves. Two bursts at each device
+# pixel ratio (mitcad#5989: four before; in two checks of 21.12.2026 the
+# server had such moves in 15 of the 16 bursts, at both ratios, so two at
+# each ratio still meet the race of mitcad#2205).
+bursts=2
 had_moves=0
 for ((b = 1; b <= bursts; b++)); do
   orbit_from_iso

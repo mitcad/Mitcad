@@ -1,0 +1,126 @@
+# SPDX-License-Identifier: MIT
+# The Simulate workspace (mitcad#5712, app/COMMANDS.md "The Simulate
+# workspace"), the input script of tools/ui-simulate-workspace-test.sh,
+# tools/ui-windows-simulate-workspace-test.ps1 and
+# tools/ui-macos-simulate-workspace-test.sh, run in the Floating and the
+# Docked layout on tools/ui-scripts/simulate.json (a block, a cylinder and
+# the material Shop steel):
+#
+#   1. Design's tabs without Simulate; the selector's list has Simulate
+#      right after Design, its line the study types; chosen with the arrow
+#      keys: its tabs alone, Static shown, Design's out of sight;
+#   2. the Thermal tab (its groups: Thermal, no Supports or Loads); New
+#      Study there makes a thermal study without its Type chosen;
+#   3. the Static tab: New Study makes a static study; Fixed on a side
+#      face, its glyphs drawn;
+#   4. the Browser: a click on the thermal study's row shows the Thermal
+#      tab, on the static study's the Static tab with its glyphs;
+#   5. Design: the glyphs go; Simulate again: the Static tab, the static
+#      study's glyphs back;
+#   6. the Buckling tab, Design, Simulate: it opens on the tab shown last
+#      in it (Buckling).
+expect-ever 'View area' 30
+window-resize 1280 800
+wait-idle
+command view.fit
+wait-idle
+expect-ever '^Ribbon workspace: DESIGN [(]tabs SOLID, SURFACE, MESH, SHEET PARTS, ASSEMBLY, BUILD, MANAGE[)]$' 30
+expect-ever '^Ribbon workspace at ' 30
+expect-ever '^Ribbon groups of SIMULATE_STATIC: STUDY, MATERIALS, SUPPORTS, LOADS, CONTACTS, MESH, SOLVE, RESULTS$' 30
+expect-ever '^Ribbon groups of SIMULATE_THERMAL: STUDY, MATERIALS, THERMAL, CONTACTS, MESH, SOLVE, RESULTS$' 30
+expect-ever '^Ribbon tab SIMULATE_STATIC out of sight$' 30
+
+# 1. Design -> Simulate from the selector's list.
+sleep 300
+mark
+click-logged '^Ribbon workspace at '
+wait-log '^Ribbon workspace menu: Design [(]current[)] [|] Simulate [|] Make [|] Render [|] Drawing$'
+wait-log '^Ribbon workspace entry SIMULATE at '
+wait-log '^Ribbon workspace entry SIMULATE tabs: Static · Modal · Buckling · Thermal · Thermal Stress · Nonlinear · Fatigue · Topology · Print Strength · Aerodynamics · Propeller · Pump · Airflow$'
+key Down
+key Return
+wait-log '^Ribbon workspace chosen: SIMULATE$'
+wait-log '^Ribbon workspace: SIMULATE [(]tabs SIMULATE_STATIC, SIMULATE_MODAL, SIMULATE_BUCKLING, SIMULATE_THERMAL, SIMULATE_THERMAL_STRESS, SIMULATE_NONLINEAR, SIMULATE_FATIGUE, SIMULATE_TOPOLOGY, SIMULATE_PRINT_STRENGTH, SIMULATE_AERODYNAMICS, SIMULATE_PROPELLER, SIMULATE_PUMP, SIMULATE_AIRFLOW[)]$'
+wait-log '^Ribbon tab shown: SIMULATE_STATIC$'
+wait-idle
+wait-log '^Ribbon tab SOLID out of sight$'
+wait-log '^Ribbon tab SIMULATE_THERMAL at '
+
+# 2. The Thermal tab: New Study is a thermal study there.
+mark
+click-logged '^Ribbon tab SIMULATE_THERMAL at '
+wait-log '^Ribbon tab shown: SIMULATE_THERMAL$'
+wait-idle
+mark
+click-logged '^Browser Root/Bodies/Body1 at '
+wait-log 'Selected: 1 '
+command simulate.new_study
+wait-log '^Command New Study started'
+key Return
+wait-log '^Simulation study added: Thermal1$'
+wait-log '^Simulation study type of Thermal1: thermal$'
+expect-no-log '^Ribbon tab shown: '
+
+# 3. The Static tab: a static study, Fixed on a side face and its glyphs.
+mark
+click-logged '^Ribbon tab SIMULATE_STATIC at '
+wait-log '^Ribbon tab shown: SIMULATE_STATIC$'
+wait-idle
+mark
+click-logged '^Browser Root/Bodies/Body1 at '
+wait-log 'Selected: 1 '
+command simulate.new_study
+wait-log '^Command New Study started'
+key Return
+wait-log '^Simulation study added: Static1$'
+wait-log '^Simulation study type of Static1: static$'
+mark
+click-pick-offset 'face F1[.]b0/F1:side' 0 0 '^face F1:side'
+wait-log '^Selected: 1 face'
+command simulate.fixed
+wait-log '^Command Fixed started'
+key Return
+wait-log '^Simulation support added in Static1: Fixed1 fixed$'
+wait-log '^Simulation glyphs: Static1 1 support[(]s[)], 0 load[(]s[)], '
+
+# 4. A study's row in the Browser shows its type's tab.
+mark
+key Escape
+wait-idle
+click-logged '^Browser Root/Simulation Studies/Thermal1 at '
+wait-log '^Ribbon tab shown: SIMULATE_THERMAL$'
+wait-idle
+mark
+click-logged '^Browser Root/Simulation Studies/Static1 at '
+wait-log '^Ribbon tab shown: SIMULATE_STATIC$'
+wait-log '^Simulation glyphs: Static1 1 support[(]s[)], 0 load[(]s[)], '
+wait-idle
+
+# 5. Design hides the study's glyphs; Simulate opens on its Static tab
+# again, the glyphs back.
+mark
+key Escape
+workspace DESIGN
+wait-log '^Ribbon workspace: DESIGN [(]tabs SOLID, SURFACE, MESH, SHEET PARTS, ASSEMBLY, BUILD, MANAGE[)]$'
+wait-log '^Simulation glyphs: none$'
+wait-idle
+mark
+workspace SIMULATE
+wait-log '^Ribbon tab shown: SIMULATE_STATIC$'
+wait-log '^Simulation glyphs: Static1 1 support[(]s[)], 0 load[(]s[)], '
+wait-idle
+
+# 6. The Buckling tab, Design, Simulate again: Buckling, the tab shown last.
+mark
+click-logged '^Ribbon tab SIMULATE_BUCKLING at '
+wait-log '^Ribbon tab shown: SIMULATE_BUCKLING$'
+wait-idle
+mark
+workspace DESIGN
+wait-log '^Ribbon tab shown: SOLID$'
+wait-idle
+mark
+workspace SIMULATE
+wait-log '^Ribbon tab shown: SIMULATE_BUCKLING$'
+wait-idle
+expect-never 'TestDriver: FAIL|Simulation study refused|Simulation support refused|Simulation glyphs not read'

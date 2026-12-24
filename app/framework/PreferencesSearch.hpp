@@ -146,8 +146,10 @@ class PreferencesSearchField : public QLineEdit {
   Q_DECLARE_TR_FUNCTIONS(mitcad::PreferencesSearchField)
 
 public:
-  // `list`: the page list, a row per page in addPage's order; `showPage`
-  // shows a page (the list's row follows).
+  // `list`: the page list, a row per page in addPage's order, with the
+  // groups' headings between them (framework/PreferencesPageList.hpp: a
+  // page's row carries its index, mitcad#5812); `showPage` shows a page by
+  // its index (the list's row follows).
   PreferencesSearchField(QListWidget* list, std::function<void(int)> showPage, QWidget* parent = nullptr);
 
   void addPage(QWidget* page, const QString& name, const QStringList& keywords);
@@ -176,5 +178,16 @@ private:
   QStringList m_names;
   QLabel* m_noMatch = nullptr;
 };
+
+// The combo box property (true) that keeps its items out of the search: a
+// list of commands to choose from (a mouse gesture's, a 3D mouse button's),
+// whose names are the commands', not the setting's values ("temperature"
+// found Navigation's eight gesture directions once a Temperature command
+// existed, mitcad#3282). Its label and tooltip are still found.
+inline constexpr char kPreferencesSearchCommandList[] = "preferencesSearchCommandList";
+// Sets that property on each combo box under `page` whose items are
+// commands: `isCommand` tells whether an item's data is a command's id; at
+// least two items are, and at most one other item has data.
+void preferencesSearchSkipCommandLists(QWidget* page, const std::function<bool(const QString&)>& isCommand);
 
 } // namespace mitcad

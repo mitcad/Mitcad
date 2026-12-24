@@ -29,6 +29,7 @@
 #include "../framework/Icons.hpp"
 #include "../framework/TestSync.hpp"
 #include "../platform/MacDialogs.hpp"
+#include "../framework/InputTurn.hpp"
 
 namespace mitcad {
 
@@ -171,7 +172,13 @@ FindDialog::FindDialog(QWidget* parent) : QDialog(parent) {
   m_timer->setSingleShot(true);
   m_timer->setInterval(150);
   TestSync::watch(m_timer);
-  connect(m_timer, &QTimer::timeout, this, [this] { search(); });
+  connect(m_timer, &QTimer::timeout, this, [this] {
+    if (modelHeldFor(this)) {
+      m_timer->start(); // a property search reads the design (mitcad#6114)
+      return;
+    }
+    search();
+  });
   connect(m_text, &QLineEdit::textChanged, m_timer, qOverload<>(&QTimer::start));
   connect(m_components, &QCheckBox::toggled, m_timer, qOverload<>(&QTimer::start));
   connect(m_bodies, &QCheckBox::toggled, m_timer, qOverload<>(&QTimer::start));

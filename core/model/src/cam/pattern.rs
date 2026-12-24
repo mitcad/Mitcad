@@ -154,6 +154,14 @@ impl CamSetup {
             .position(|p| p.operations.contains(&operation))
     }
 
+    /// The operations cut at every copy together with `operation`: those of
+    /// its pattern, when it is in one that is not suppressed.
+    pub fn copied_with(&self, operation: u32) -> Option<&CamPattern> {
+        self.pattern_of(operation)
+            .map(|p| &self.patterns[p])
+            .filter(|p| !p.suppressed)
+    }
+
     /// What is wrong with how the setup's patterns stand: one with no
     /// operations or one the setup does not have, an operation in two, a
     /// pattern's operations not together in the setup's list. The values

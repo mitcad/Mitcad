@@ -1036,31 +1036,42 @@ impl NurbsSurface {
     /// the end (`S(e, v) + (u - e) Su(e, v)`: Su's poles there are the end
     /// rows' differences), and in the corners the tangent plane of the
     /// corner (`S(c) + du Su(c) + dv Sv(c)`). Over its ranges the surface is
-    /// unchanged. None for a rational surface (its derivative across an end
-    /// is no B-spline of its own weights) or one of fewer than two rows or
-    /// columns.
+    /// unchanged. A rational surface goes on so in its homogeneous poles:
+    /// across an end each of its points then runs along the same tangent
+    /// line as the file's (in a corner in the same tangent plane, both steps
+    /// scaled alike), only its parameters there differ, so the surface is
+    /// the same set of points; as far as its weights stay at least half
+    /// the end's, at most `by_u` and `by_v` (mitcad#2930: the rounded
+    /// corners of a public test part, whose fillets' walk stopped 0.03 mm
+    /// short where these surfaces end). None for a surface of fewer than
+    /// two rows or columns.
     pub fn continued(&self, by_u: f64, by_v: f64) -> Option<NurbsSurface> {
         let c = self.clamped();
-        if c.rational || c.nu < 2 || c.nv < 2 || c.poles.iter().any(|q| q.len() != 4) {
+        if c.nu < 2 || c.nv < 2 || c.poles.iter().any(|q| q.len() != 4) {
             return None;
         }
+        // The poles' numbers gone on with: the coordinates, and a rational
+        // surface's weight with them.
+        type Pole = [f64; 4];
+        let plus = |a: Pole, b: Pole, s: f64| -> Pole { std::array::from_fn(|k| a[k] + s * b[k]) };
         let (pu, pv) = (c.u_degree, c.v_degree);
         if c.u_knots.len() != c.nu + pu + 1 || c.v_knots.len() != c.nv + pv + 1 {
             return None;
         }
-        let at = |i: usize, j: usize| {
+        let at = |i: usize, j: usize| -> Pole {
             let q = &c.poles[i * c.nv + j];
-            [q[0], q[1], q[2]]
+            [q[0], q[1], q[2], q[3]]
         };
         // The derivative across an end of a clamped range: the degree times
         // the end pole's difference from its neighbour over the knot span
         // of the derivative's end pole.
-        let difference =
-            |a: [f64; 3], b: [f64; 3], p: usize, span: f64| scale(sub(a, b), p as f64 / span);
+        let difference = |a: Pole, b: Pole, p: usize, span: f64| -> Pole {
+            std::array::from_fn(|k| (a[k] - b[k]) * (p as f64 / span))
+        };
         let (uk, vk) = (&c.u_knots, &c.v_knots);
         let (nu, nv) = (c.nu, c.nv);
         // Su at the start (side 0) and the end (side 1) of u, per column j.
-        let su: [Vec<[f64; 3]>; 2] = [
+        let su: [Vec<Pole>; 2] = [
             (0..nv)
                 .map(|j| difference(at(1, j), at(0, j), pu, uk[pu + 1] - uk[1]))
                 .collect(),
@@ -1076,7 +1087,7 @@ impl NurbsSurface {
                 .collect(),
         ];
         // Sv at the start and the end of v, per row i.
-        let sv: [Vec<[f64; 3]>; 2] = [
+        let sv: [Vec<Pole>; 2] = [
             (0..nu)
                 .map(|i| difference(at(i, 1), at(i, 0), pv, vk[pv + 1] - vk[1]))
                 .collect(),
@@ -1091,6 +1102,31 @@ impl NurbsSurface {
                 })
                 .collect(),
         ];
+        // A weight falling across an end reaches half the end's there at
+        // the latest; in a corner both ways' falls add up, so each way
+        // stops where it has fallen by a quarter.
+        let reach = |by: f64, falls: &mut dyn Iterator<Item = (f64, f64)>| {
+            falls.fold(
+                by,
+                |by, (w, dw)| {
+                    if dw < 0.0 { by.min(0.25 * w / -dw) } else { by }
+                },
+            )
+        };
+        let (by_u, by_v) = if c.rational {
+            if c.poles.iter().any(|q| q[3].is_nan() || q[3] <= 0.0) {
+                return None;
+            }
+            // (Before the start the step is negative.)
+            let mut across_u = (0..nv)
+                .flat_map(|j| [(at(0, j)[3], -su[0][j][3]), (at(nu - 1, j)[3], su[1][j][3])]);
+            let by_u = reach(by_u, &mut across_u);
+            let mut across_v = (0..nu)
+                .flat_map(|i| [(at(i, 0)[3], -sv[0][i][3]), (at(i, nv - 1)[3], sv[1][i][3])]);
+            (by_u, reach(by_v, &mut across_v))
+        } else {
+            (by_u, by_v)
+        };
         let extend_u = !c.u_periodic && by_u > 0.0;
         let extend_v = !c.v_periodic && by_v > 0.0;
         // Each new row or column: the original index it starts from, the
@@ -1118,12 +1154,12 @@ impl NurbsSurface {
             for &(j, side_v, dv) in &columns {
                 let mut q = at(i, j);
                 if let Some(s) = side_u {
-                    q = add(q, scale(su[s][j], du));
+                    q = plus(q, su[s][j], du);
                 }
                 if let Some(s) = side_v {
-                    q = add(q, scale(sv[s][i], dv));
+                    q = plus(q, sv[s][i], dv);
                 }
-                poles.push(vec![q[0], q[1], q[2], 1.0]);
+                poles.push(q.to_vec());
             }
         }
         Some(NurbsSurface {
@@ -1142,7 +1178,7 @@ impl NurbsSurface {
             nu: rows.len(),
             nv: columns.len(),
             poles,
-            rational: false,
+            rational: c.rational,
             u_periodic: c.u_periodic,
             v_periodic: c.v_periodic,
             u_closed: c.u_closed && !extend_u,
@@ -2050,6 +2086,64 @@ mod tests {
                 assert!(close(&a, &b), "at {u} {v}: {a:?} {b:?}");
             }
         }
+    }
+
+    /// A rational surface goes on along its tangent lines too (mitcad#2930):
+    /// a quarter cylinder of radius 1 about z, 2 high.
+    #[test]
+    fn a_rational_surface_continues_along_its_tangents() {
+        let h = 0.5f64.sqrt();
+        let arc = [[1.0, 0.0, 1.0], [1.0, 1.0, h], [0.0, 1.0, 1.0]];
+        let s = NurbsSurface {
+            u_degree: 2,
+            v_degree: 1,
+            u_knots: vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0],
+            v_knots: vec![0.0, 0.0, 1.0, 1.0],
+            nu: 3,
+            nv: 2,
+            poles: arc
+                .iter()
+                .flat_map(|q| [0.0, 2.0].map(|z| vec![q[0] * q[2], q[1] * q[2], z * q[2], q[2]]))
+                .collect(),
+            rational: true,
+            u_periodic: false,
+            v_periodic: false,
+            u_closed: false,
+            v_closed: false,
+        };
+        let c = s.continued(0.5, 0.5).unwrap();
+        assert!(c.rational);
+        assert!(c.poles.iter().all(|q| q[3] >= 0.5), "{:?}", c.poles);
+        let ((u0, u1), (v0, v1)) = (c.u_range(), c.v_range());
+        assert!(u0 < -0.1 && u1 > 1.1, "{u0} {u1}");
+        assert_eq!((v0, v1), (-0.5, 1.5));
+        // Within its ranges the surface itself.
+        for (u, v) in [(0.0, 0.0), (0.3, 0.6), (1.0, 1.0)] {
+            assert!(close(&c.eval(u, v), &s.eval(u, v)), "at {u} {v}");
+        }
+        // No weight falls across an end, so the whole half is gone on by.
+        assert_eq!((u0, u1), (-0.5, 1.5));
+        // The weight half a range past either end of the arc is 2 - h (its
+        // derivative there 2 (1 - h) outwards), so a step from the end is
+        // 1 / (2 - h) of the file's: the tangents 2h (0, 1) and 2h (-1, 0).
+        let k = 1.0 / (2.0 - h);
+        for (v, end) in [(-0.4, 0.0), (0.5, 0.5), (1.4, 1.0)] {
+            // Before the arc's start (1, 0) down the line x = 1, past its
+            // end (0, 1) along y = 1; in the corners (v past its range too)
+            // in the tangent plane there, both steps shortened alike.
+            let z = 2.0 * end + 2.0 * (v - end) * k;
+            let (p, q) = (c.eval(u0, v), c.eval(u1, v));
+            assert!(close(&p, &[1.0, -h * k, z]), "at {v}: {p:?}");
+            assert!(close(&q, &[-h * k, 1.0, z]), "at {v}: {q:?}");
+            // Past v's range alone: straight up the cylinder.
+            let r = c.eval(0.3, v);
+            let foot = s.eval(0.3, 0.0);
+            assert!(close(&r, &[foot[0], foot[1], 2.0 * v]), "at {v}: {r:?}");
+        }
+        // A weight that is no weight: not continued.
+        let mut bad = s.clone();
+        bad.poles[0][3] = 0.0;
+        assert!(bad.continued(0.5, 0.5).is_none());
     }
 
     #[test]

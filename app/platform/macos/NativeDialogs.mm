@@ -813,6 +813,25 @@ public:
       add(m_footer, row);
     }
   }
+  // How much wider a shown line edit asking for room after its text (the
+  // property "nativeTextRoom", in characters: Save As's path, mitcad#5899)
+  // must be to show its whole text and that many x's more, in AppKit's own
+  // font and cell insets; 0 when every such field fits.
+  CGFloat textRoomShortfall() const {
+    CGFloat lacking = 0;
+    for (const Binding& binding : m_bindings) {
+      const auto* edit = qobject_cast<const QLineEdit*>(binding.widget.data());
+      const int room = edit != nullptr ? edit->property("nativeTextRoom").toInt() : 0;
+      if (room <= 0 || ![binding.control isKindOfClass:NSTextField.class]) { continue; }
+      NSTextField* field = (NSTextField*)binding.control;
+      if (field.window == nil || [field isHiddenOrHasHiddenAncestor]) { continue; }
+      NSTextFieldCell* probe = [field.cell copy];
+      probe.stringValue = ns(edit->text() + QString(room, QLatin1Char('x')));
+      const CGFloat needed = std::ceil([probe cellSizeForBounds:NSMakeRect(0, 0, CGFLOAT_MAX, CGFLOAT_MAX)].width);
+      lacking = std::max(lacking, needed - field.frame.size.width);
+    }
+    return lacking;
+  }
   void focusInitial() {
     QWidget* wanted = m_source != nullptr ? m_source->focusWidget() : nullptr;
     // A retained dialog is not Qt's active window, so hasFocus() cannot
@@ -4183,7 +4202,10 @@ public:
     m_view = std::make_unique<AppKitWidgetView>(widget);
     NSView* view = (__bridge NSView*)m_view->nativeView();
     const QSize requested = widget->size().expandedTo(widget->sizeHint());
-    const CGFloat width = std::clamp<CGFloat>(requested.width(), 380, 1000);
+    // Save As widened for its path keeps its width; the fitter below caps
+    // it to the screen (mitcad#5899).
+    const CGFloat widest = widget->property("nativeTextRoomFit").isValid() ? CGFLOAT_MAX : 1000;
+    const CGFloat width = std::clamp<CGFloat>(requested.width(), 380, widest);
     // Settings keeps the chosen shared pane's natural request. The native
     // window fitter also measures its body and caps it to the real screen;
     // a prototype 740pt cap here can discard a pane's last rows (mitcad#992).
@@ -4241,6 +4263,8 @@ public:
     m_widget->setAttribute(Qt::WA_ShowWithoutActivating, true);
     m_widget->show();
     m_view->refresh();
+    if (m_widget->property("nativeTextRoomFit").isValid()) { growForTextRoom(); }
+    m_shown = true;
     NSWindow* host = m_host;
     if (m_presentAsSheet && host != nil) {
       fitNativeWindowToScreen(m_window, host);
@@ -4343,9 +4367,32 @@ protected:
       });
     }
     if (watched == m_widget && event->type() == QEvent::WindowTitleChange) { m_window.title = ns(m_widget->windowTitle()); }
+    // Save As widened for its path while shown (This computer chosen after
+    // A project): the window follows once its page is converted.
+    if (watched == m_widget && event->type() == QEvent::DynamicPropertyChange && m_shown &&
+        static_cast<QDynamicPropertyChangeEvent*>(event)->propertyName() == "nativeTextRoomFit") {
+      QTimer::singleShot(0, this, [this] {
+        if (m_finished || m_widget == nullptr) { return; }
+        m_view->refresh();
+        if (growForTextRoom()) { fitNativeWindowToScreen(m_window, m_window.sheetParent); }
+      });
+    }
     return QObject::eventFilter(watched, event);
   }
 private:
+  // A field asking for room after its text (Save As's path, mitcad#5899):
+  // the window's content widened by what the field lacks in AppKit's own
+  // font and insets. The caller then fits the window to the screen.
+  bool growForTextRoom() {
+    NSView* content = m_window.contentView;
+    [content layoutSubtreeIfNeeded];
+    const CGFloat lacking = m_view->textRoomShortfall();
+    if (lacking <= 0) { return false; }
+    const NSSize size = [m_window contentRectForFrameRect:m_window.frame].size;
+    [m_window setContentSize:NSMakeSize(size.width + lacking, size.height)];
+    return true;
+  }
+  bool m_shown = false;
   QPointer<QWidget> m_widget;
   bool m_modal = false;
   bool m_presentAsSheet = false;

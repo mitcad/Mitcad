@@ -192,6 +192,8 @@ corpus setup: [docs/development.md](docs/development.md#the-check-script).
 | `core/model` | Rust model: document, timeline, features, sketches, naming, recompute, design file, JSON API ([reference/README.md](core/model-api/src/reference/README.md)) |
 | `core/solver` | 2D sketch constraint solver |
 | `core/vec3` | The `[f64; 3]` helpers shared by the model, the solver and the readers |
+| `core/reading` | The steps and the stop of a long read of a file, shared by the readers |
+| `core/appinfo` | The running MitCad's version, and the identity of a trial package |
 | `core/f3d`, `core/f3d-design`, `core/f3d-decode`, `core/f3d-file`, `core/f3d-names`, `core/asm`, `core/dump`, `core/freecad`, `core/import`, `core/zip` | `.f3d` and FreeCAD readers (the ASM B-rep reader in `core/asm`, the dump IR in `core/dump`) and the history import |
 | `core/expr`, `core/print-keys` | Parameter expressions with units; the print settings' key map (both re-exported by the model) |
 | `core/ipt` | `.ipt` reader: compound file, property sets, segments, the bodies |

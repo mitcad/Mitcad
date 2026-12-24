@@ -4,16 +4,18 @@
 # check-all sources: app/framework/CachePreferences.cpp app/files/RemotePreferences.cpp app/files/Print3d.cpp
 # check-all sources: app/update/UpdatePreferences.cpp app/materials/TexturePreferences.cpp app/mcp/AgentFolders.cpp
 # check-all sources: app/agent/ChatPreferences.cpp app/sketch/FontFiles.cpp app/library/SupplierPreferences.cpp
+# check-all sources: app/library/MyPartNumbers.cpp
 # check-all sources: app/view/NavigationPreferences.hpp tools/ui-scripts/preferences-mnemonics.mitcad-ui
-# check-all sources: app/cloud/CloudPreferences.cpp app/cloud/CloudConsent.cpp
+# check-all sources: app/cloud/CloudPreferences.cpp app/cloud/CloudConsent.cpp app/cloud/SyncPreferences.cpp
 # Preferences' shortcut letters (mitcad#3068) through the real UI, the input
 # script tools/ui-scripts/preferences-mnemonics.mitcad-ui: every page opened
 # by its command, and on each no two visible labels or buttons with the same
-# mnemonic (Alt+N once went to Icon size and Convergence on Display in
-# turn). Run in the Floating layout (Browser background and Rows at most on
-# Display) and in the Docked one (Layout's note and the controls only
-# Docked shows). MitCad Cloud's and Links' pages too: the Cloud is
-# available by default (mitcad#3094).
+# mnemonic (Alt+N once went to Icon size and Convergence on the Display page
+# of the time in turn). Run in the Floating layout (Browser background and
+# Rows at most on Browser and Timeline) and in the Docked one (Layout's note
+# and the controls only Docked shows). MitCad Cloud's, Sync's and Links'
+# pages too: the Cloud is available by default (mitcad#3094). The pages in
+# the order of the page list (mitcad#5812).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-preferences-mnemonics-test.sh
@@ -23,8 +25,9 @@ here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 trap 'ui_cleanup' EXIT
 export MITCAD_TEST_STEP_MS=50
 export MITCAD_TEST_INPUT=$here/ui-scripts/preferences-mnemonics.mitcad-ui
-PAGES=(General Navigation Display Cache Git Updates "3D Print" Diagnostics Textures "AI Assistants" Fonts Sketch
-  Suppliers Assembly "MitCad Cloud" Links)
+PAGES=(Appearance "3D View" "Browser and Timeline" Graphics General Design Sketch Assembly Drawings "3D Print"
+  Extrude "Selection card" "Files and Saving" Git Cache Textures Fonts Suppliers Navigation "MitCad Cloud" Sync Links
+  "AI Assistants" Updates Diagnostics)
 
 # run_pages chrome: the script in that layout, each page checked.
 run_pages() {

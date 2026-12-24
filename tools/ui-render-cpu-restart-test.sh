@@ -14,7 +14,6 @@ export MITCAD_RENDER_WORKER=$worker_dir/mitcad-render
 export MITCAD_RENDER_TEST_THREAD_EXCEPTION=bad_alloc
 export MITCAD_RENDER_SAMPLES=8
 export MITCAD_TEST_INPUT=$here/ui-scripts/render-cpu-restart.mitcad-ui
-export MITCAD_TEST_STEP_MS=100
 
 ui_start_display
 ui_start_app --ui=qt --chrome=floating --no-mcp --demo

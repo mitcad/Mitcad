@@ -34,7 +34,7 @@ for scenario in face-bounded-profiles face-bounded-whole-face face-bounded-open-
       > "$MITCAD_TEST_WORK/$scenario-native.mitcad-ui"
     workflow=$MITCAD_TEST_WORK/$scenario-native.mitcad-ui
   fi
-  MITCAD_TEST_INPUT=$workflow MITCAD_TEST_STEP_MS=100 \
+  MITCAD_TEST_INPUT=$workflow \
     ui_run_app "$scenario" --ui="$frontend" --no-recovery --no-mcp --open "$MITCAD_TEST_WORK/$design.mitcad"
   ui_expect_log '^TestDriver: done' "$frontend: $scenario completed"
   ui_expect_no_log '^TestDriver: FAIL' "$frontend: $scenario assertions passed"

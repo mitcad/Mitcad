@@ -12,6 +12,7 @@
 #include <QJsonObject>
 #include <QList>
 #include <QString>
+#include <QStringList>
 
 #include "NewDesignPreset.hpp"
 #include "mitcad_bridge/lib.h"
@@ -19,8 +20,13 @@
 namespace mitcad {
 
 
-// Hands the saved own presets to the model (the application's start).
-void applyOwnDesignPresets();
+// Hands the saved own presets to the model (the application's start, an
+// import of preferences). A saved preset whose name a built-in preset has
+// taken since (Drawing, Drawing Only: mitcad#5953) is kept as "<name>
+// (own)": the list is saved so, Default design preset follows it, and the
+// returned notices say it in words (each logged as "Own design preset
+// renamed: …"), to be shown once, as information.
+QStringList applyOwnDesignPresets();
 
 // Checks `presets` with the model (names, settings), then saves them and
 // hands them to the model. False with the reason in words, nothing changed,

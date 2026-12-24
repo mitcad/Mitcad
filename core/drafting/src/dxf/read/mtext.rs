@@ -7,11 +7,20 @@
 //! data of the application `ACAD` (R2007 to R2013). The embedded object's
 //! groups reuse the text's own codes (10, 11, 40, 45, 46), so the text's
 //! own groups are read only before it.
+//!
+//! R2007 to R2013 may also keep each further column as an `MTEXT` of its
+//! own, listed by the first text's `ACAD_MTEXT_COLUMNS` block (`1070 47`,
+//! the count of the columns, then a `1005` handle per further column):
+//! those linked texts are read into the first one's text, `\N` between
+//! the columns, and are no entities of their own (mitcad#5249).
+
+use std::collections::{HashMap, HashSet};
 
 use mitcad_dxf::{Pair, Record, unicode_escapes};
 
-use super::{Reader, Skip, color_index, positive};
+use super::{Reader, Skip, color_index, handle_of, positive};
 use crate::entity::{self, Color, EntityKind};
+use crate::handle::Handle;
 use crate::raw::{Attached, RawGroup};
 use crate::text::frame::{ColumnKind, Columns, MASK_OFFSET, Mask, SpacingStyle};
 
@@ -211,6 +220,92 @@ fn xdata_columns(xdata: &[Pair]) -> (Option<Columns>, Option<f64>) {
     (columns, defined)
 }
 
+/// The handles of an MTEXT's linked column texts: the `1005` groups of
+/// its `ACAD_MTEXT_COLUMNS` block, in their order (the block's `1070 47`
+/// count is that of all the columns, the first text's among them).
+fn linked_handles(record: &Record<'_>) -> Vec<Handle> {
+    xdata_block(acad_xdata(record.pairs), "ACAD_MTEXT_COLUMNS").map_or_else(Vec::new, |block| {
+        block
+            .iter()
+            .filter(|p| p.code == 1005)
+            .filter_map(|p| Handle::parse_hex(&p.value))
+            .filter(|h| !h.is_none())
+            .collect()
+    })
+}
+
+/// The text of a linked column's MTEXT: its 3 groups, then its 1, among
+/// its own groups (before an embedded object or extended data).
+fn own_text(record: &Record<'_>) -> String {
+    let end = record
+        .pairs
+        .iter()
+        .position(|p| p.code == 101 || p.code == 1001)
+        .unwrap_or(record.pairs.len());
+    let own = &record.pairs[..end];
+    let mut text: String = own
+        .iter()
+        .filter(|p| p.code == 3)
+        .map(|p| p.value.as_str())
+        .collect();
+    if let Some(last) = own.iter().find(|p| p.code == 1) {
+        text.push_str(&last.value);
+    }
+    text
+}
+
+/// The linked column texts of a run of entity records (R2007 to R2013):
+/// by the index of each MTEXT that lists some, the indexes of the MTEXTs
+/// of its further columns in its list's order. A handle of no MTEXT of
+/// the run, the text's own, or one another text already took is passed
+/// over (that text is read as one of its own).
+pub(super) fn linked_columns(records: &[Record<'_>]) -> HashMap<usize, Vec<usize>> {
+    let mut out = HashMap::new();
+    let listing: Vec<(usize, Vec<Handle>)> = records
+        .iter()
+        .enumerate()
+        .filter(|(_, r)| r.kind == "MTEXT")
+        .map(|(i, r)| (i, linked_handles(r)))
+        .filter(|(_, handles)| !handles.is_empty())
+        .collect();
+    if listing.is_empty() {
+        return out;
+    }
+    let by_handle: HashMap<Handle, usize> = records
+        .iter()
+        .enumerate()
+        .filter(|(_, r)| r.kind == "MTEXT")
+        .filter_map(|(i, r)| handle_of(r, 5).map(|h| (h, i)))
+        .collect();
+    let leads: HashSet<usize> = listing.iter().map(|(i, _)| *i).collect();
+    let mut taken: HashSet<usize> = HashSet::new();
+    for (i, handles) in listing {
+        if taken.contains(&i) {
+            continue;
+        }
+        let mut columns = Vec::new();
+        for h in handles {
+            if let Some(&k) = by_handle.get(&h)
+                && k != i
+                && !leads.contains(&k)
+                && taken.insert(k)
+            {
+                columns.push(k);
+            }
+        }
+        if !columns.is_empty() {
+            out.insert(i, columns);
+        }
+    }
+    out
+}
+
+/// The texts of the linked columns `columns` lists, each in its record's
+/// own form (before its escapes are read).
+pub(super) fn linked_texts(records: &[Record<'_>], columns: &[usize]) -> Vec<String> {
+    columns.iter().map(|&k| own_text(&records[k])).collect()
+}
+
 /// The mask: 90 flags (1 on with its color, 2 the background's, 16 a
 /// frame), 63 and 421 its color, 45 its border offset factor.
 fn mask_of(main: &Record<'_>) -> Result<Option<Mask>, Skip> {
@@ -313,7 +408,7 @@ impl Reader {
             xdata_defined.unwrap_or(0.0)
         };
         let spacing_style = SpacingStyle::of_code(main.int_or(73, 1)?);
-        Ok(EntityKind::MText(entity::MText {
+        let mut m = entity::MText {
             at: self.wcs(&main, 10)?,
             height,
             width: self.length(&main, 41, 0.0)?.max(0.0),
@@ -333,7 +428,14 @@ impl Reader {
             },
             mask: mask_of(&main)?.map(Box::new),
             columns: columns.map(Box::new),
-        }))
+        };
+        // Its further columns kept as linked texts (R2007 to R2013),
+        // taken once the text has read: a column break before each.
+        for column in std::mem::take(&mut self.column_texts) {
+            m.text.push_str("\\N");
+            m.text.push_str(&unicode_escapes(&column));
+        }
+        Ok(EntityKind::MText(m))
     }
 }
 

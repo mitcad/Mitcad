@@ -535,15 +535,68 @@ fn a_dwg_reference_with_a_multileader_is_refused_before_the_edit_opens() {
     assert!(!dir.join("notes.bak").exists());
 }
 
-/// A multileader drawn in the edit of a `.dwg` reference is left out by
-/// the DWG writer after all: Save is refused in words, the file and its
-/// `.bak` are not written, and the edit stays open.
+/// A `.dxf` reference of R2018 holding a region whose shape is kept as an
+/// older file's text, which MitCad cannot read (mitcad#6171): the writer
+/// would leave it out, so the edit is refused in words before it opens and
+/// the file stays; the same region in an R2010 file is written back as it
+/// is, so that edit opens.
+#[test]
+fn a_dxf_reference_with_a_region_the_writer_leaves_out_is_refused_before_the_edit_opens() {
+    let dir = folder("dxf-region");
+    let mut held = site();
+    let common = held.new_common();
+    held.add(
+        &SpaceId::Model,
+        common,
+        EntityKind::Region(crate::kinds::Region::of_file(
+            vec![
+                crate::raw::RawGroup::new(100, "AcDbModelerGeometry"),
+                crate::raw::RawGroup::new(70, "1"),
+                crate::raw::RawGroup::new(1, "body line"),
+            ],
+            None,
+        )),
+    )
+    .unwrap();
+    let options = WriteOptions {
+        version: Some(DxfVersion::R2010),
+        ..WriteOptions::default()
+    };
+    let older = String::from_utf8(write_bytes(&held, &options)).unwrap();
+    assert!(older.contains("\nbody line\n"));
+    // The same file as one that says it is of R2018.
+    assert_eq!(older.matches("\nAC1024\n").count(), 1);
+    let newer = older.replace("\nAC1024\n", "\nAC1032\n");
+    let file = dir.join("newer.dxf");
+    std::fs::write(&file, &newer).unwrap();
+    let (mut d, reference, files) = host(&dir, &file);
+    let why = open_edit(&mut d, &SpaceId::Model, &[reference], &files).unwrap_err();
+    assert_eq!(
+        why,
+        "“newer” cannot be edited in place: its drawing file newer.dxf holds 1 region that could \
+         not be read, which saving it back would lose."
+    );
+    assert!(d.block_edit().is_none());
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), newer);
+    assert!(!dir.join("newer.bak").exists());
+
+    let file = dir.join("older.dxf");
+    std::fs::write(&file, &older).unwrap();
+    let (mut d, reference, files) = host(&dir, &file);
+    open_edit(&mut d, &SpaceId::Model, &[reference], &files).unwrap();
+    assert!(d.block_edit().is_some());
+}
+
+/// A multileader drawn in the edit of a `.dwg` reference of R2018 is left
+/// out by the DWG writer after all (from R2010 on; R2000 and R2004 have
+/// it as its older form, mitcad#4877): Save is refused in words, the file
+/// and its `.bak` are not written, and the edit stays open.
 #[test]
 fn a_save_the_dwg_writer_would_not_write_whole_is_refused_and_writes_nothing() {
     use crate::kinds::{MLeader, MLeaderBranch, MLeaderContent};
     let dir = folder("dwg-after-all");
     let file = dir.join("site.dwg");
-    write_dwg(&site(), &file, mitcad_dwg::Version::R2000);
+    write_dwg(&site(), &file, mitcad_dwg::Version::R2018);
     let before = std::fs::read(&file).unwrap();
     let (mut d, reference, files) = host(&dir, &file);
     open_edit(&mut d, &SpaceId::Model, &[reference], &files).unwrap();

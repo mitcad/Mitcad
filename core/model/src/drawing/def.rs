@@ -34,7 +34,9 @@ use std::str::FromStr;
 use mitcad_drafting::{Handle, Rect};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
-use super::annotate_def::{PenPattern, PenWidth, SheetNote, SketchItem, ViewAnnotation, ViewPick};
+use super::annotate_def::{
+    AnnotationColor, PenPattern, PenWidth, SheetNote, SketchItem, ViewAnnotation, ViewPick,
+};
 pub use super::drafting_def::DrawingDrafting;
 pub use super::local_boundary::BoundaryShape;
 use super::local_boundary::{self, BOUNDARY_JOIN};
@@ -42,6 +44,7 @@ pub use super::review_def::SubjectScope;
 pub use super::section_path::{SectionPath, SectionPathKind};
 use super::shared::{Shared, SharedSheet};
 use super::template_def::{Revision, SheetTemplate};
+use super::view_sketch_def::ViewSketch;
 use super::{
     BoundarySide, LocalCut, Orientation, P2, Projection, SheetSize, ViewSpec, boundary_outline,
     cross, dot, polygon_contains, section_axes, unit,
@@ -49,7 +52,7 @@ use super::{
 use crate::datum::Vec3;
 use crate::features::OccurrencePath;
 use crate::ids::{BodyUid, ComponentUid, OccurrenceUid};
-use crate::topo::EdgeName;
+use crate::topo::{EdgeName, FaceName};
 
 /// A drawing, written `D<n>`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -559,6 +562,11 @@ pub struct DrawingSheet {
     /// their ids: they follow what they measure when it is edited.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub drawn_annotations: Vec<super::drawn_def::DrawnAnnotation>,
+    /// Leaders and offsets between what its views show (mitcad#5816):
+    /// each end on a design view's model, on the drafting a model space
+    /// view shows, or on the sheet; an offset moves its second end's view.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub links: Vec<super::view_link_def::ViewLink>,
 }
 
 /// The fields of a sheet's title block. Left out: the title is the
@@ -791,6 +799,187 @@ pub struct DrawingView {
     /// these with it ([`DrawingSheet::body_edges`]).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub body_edges: Vec<BodyEdges>,
+    /// Its parametric sketches (mitcad#5811, [`ViewSketch`]): true-size
+    /// sketches in its plane, with constraints and dimensions, drawn with
+    /// the view; its own, not its parent's or its children's.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sketches: Vec<ViewSketch>,
+    /// Its automatic centre marks and centrelines hidden one by one
+    /// (mitcad#5933), each by the model's name of the circle or the round
+    /// face it is drawn on, so that it stays hidden when the model
+    /// changes; kept while Center Marks is off. Its own.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub hidden_marks: Vec<HiddenMark>,
+    /// A model space view's number (mitcad#6105): what it is named by,
+    /// Model Space View N, counted over the drawing's model space views
+    /// alone and kept while other views come and go. Given by the document
+    /// ([`Drawing::upgrade_drafting`]), so a view made or pasted has none
+    /// yet; None for every other view, which its `id` names. Commands and
+    /// queries take the `id` of this one too.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model_space_number: Option<u32>,
+    /// The bodies and occurrences it alone does not draw (mitcad#6258,
+    /// [`HiddenPlacement`]): a layer over its base view's subject, not its
+    /// parent's or its children's. What they place is not drawn, picked,
+    /// exported or printed in it, stays in its Bill of Materials and is
+    /// never missing. Does nothing in a view of a Flat Pattern or of the
+    /// model space ([`DrawingSheet::hides_placements`]).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub hidden_placements: Vec<HiddenPlacement>,
+}
+
+impl DrawingView {
+    /// Whether it hides `body` placed at `path` (mitcad#6258): the body
+    /// there itself, or an occurrence that places it.
+    pub fn hides(&self, body: BodyUid, path: &[OccurrenceUid]) -> bool {
+        self.hidden_placements.iter().any(|h| h.covers(body, path))
+    }
+
+    /// Whether it hides a body as a subject records it (mitcad#6258): one
+    /// recorded without an occurrence, wherever it is placed, by any entry
+    /// of that body.
+    pub fn hides_recorded(&self, recorded: &SubjectBody) -> bool {
+        match &recorded.occurrence {
+            Some(at) => self.hides(recorded.body, &at.0),
+            None => self
+                .hidden_placements
+                .iter()
+                .any(|h| h.body == Some(recorded.body)),
+        }
+    }
+
+    /// Hides `target` in it (mitcad#6258); whether that changed anything.
+    /// An occurrence takes the place of what is hidden within it, and what
+    /// is hidden already is not named twice.
+    pub fn hide_placement(&mut self, target: &HiddenPlacement) -> bool {
+        if self.hidden_placements.iter().any(|h| h.holds(target)) {
+            return false;
+        }
+        self.hidden_placements.retain(|h| !target.holds(h));
+        self.hidden_placements.push(target.clone());
+        true
+    }
+
+    /// Shows `target` in it again (mitcad#6258), an occurrence with what
+    /// is hidden within it; whether that changed anything.
+    pub fn show_placement(&mut self, target: &HiddenPlacement) -> bool {
+        let before = self.hidden_placements.len();
+        self.hidden_placements.retain(|h| !target.holds(h));
+        self.hidden_placements.len() != before
+    }
+}
+
+/// What a view alone does not draw (mitcad#6258): one body (`body`, where
+/// `occurrence` places it, as a [`LineStyle`]'s), or an occurrence
+/// (`occurrence` alone) with everything it places, bodies added later too.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct HiddenPlacement {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub body: Option<BodyUid>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub occurrence: Option<OccurrencePath>,
+}
+
+impl HiddenPlacement {
+    /// The occurrence path it names, empty for none.
+    pub fn path(&self) -> &[OccurrenceUid] {
+        self.occurrence.as_ref().map_or(&[], |p| p.0.as_slice())
+    }
+
+    /// Whether it hides `body` placed at `path`.
+    pub fn covers(&self, body: BodyUid, path: &[OccurrenceUid]) -> bool {
+        match self.body {
+            Some(own) => own == body && self.path() == path,
+            None => !self.path().is_empty() && path.starts_with(self.path()),
+        }
+    }
+
+    /// Whether what `other` hides is hidden by this one too.
+    pub fn holds(&self, other: &Self) -> bool {
+        match (self.body, other.body) {
+            (None, _) => !self.path().is_empty() && other.path().starts_with(self.path()),
+            (own, theirs) => own == theirs && self.path() == other.path(),
+        }
+    }
+
+    /// What it names for agents: `the body F2.b0 in O1`, `the occurrence
+    /// O1`.
+    pub fn target_text(&self) -> String {
+        let at = self.occurrence.as_ref().filter(|p| !p.is_empty());
+        match (&self.body, at) {
+            (Some(body), Some(p)) => format!("the body {body} in {p}"),
+            (Some(body), None) => format!("the body {body}"),
+            (None, Some(p)) => format!("the occurrence {p}"),
+            (None, None) => "nothing".to_owned(),
+        }
+    }
+
+    /// What it names in plain words, for a person: `that body`, `that
+    /// component`.
+    pub fn target_words(&self) -> &'static str {
+        if self.body.is_some() {
+            "that body"
+        } else {
+            "that component"
+        }
+    }
+
+    /// Why it cannot be kept, if it cannot: it names nothing.
+    pub fn check(&self) -> Result<(), String> {
+        if self.body.is_none() && self.path().is_empty() {
+            return Err("what a view hides is a body or an occurrence".to_owned());
+        }
+        Ok(())
+    }
+}
+
+/// An automatic centre mark or centreline a view does not draw
+/// (mitcad#5933): a centre mark by an edge of the circle it marks, a
+/// centreline by a round face whose axis it runs along, of `body` where
+/// `occurrence` places it (as a [`LineStyle`]'s). A centre mark is hidden
+/// when any circle it marks is named (concentric circles share one mark),
+/// a centreline when any round face along it is named (the faces of a
+/// stepped shaft share one).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct HiddenMark {
+    pub body: BodyUid,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub occurrence: Option<OccurrencePath>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub edge: Option<EdgeName>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub face: Option<FaceName>,
+}
+
+impl HiddenMark {
+    /// The occurrence path it names, empty for none.
+    pub fn path(&self) -> &[OccurrenceUid] {
+        self.occurrence.as_ref().map_or(&[], |p| p.0.as_slice())
+    }
+
+    /// Whether it names the circle edge `edge` of `body` placed at `path`.
+    pub fn names_edge(&self, body: BodyUid, path: &[OccurrenceUid], edge: &EdgeName) -> bool {
+        self.body == body && self.path() == path && self.edge.as_ref() == Some(edge)
+    }
+
+    /// Whether it names the round face `face` of `body` placed at `path`.
+    pub fn names_face(&self, body: BodyUid, path: &[OccurrenceUid], face: &FaceName) -> bool {
+        self.body == body && self.path() == path && self.face.as_ref() == Some(face)
+    }
+
+    /// Why it cannot be kept, if it cannot: it names an edge and a face,
+    /// or neither.
+    pub fn check(&self) -> Result<(), String> {
+        if self.edge.is_some() == self.face.is_some() {
+            return Err(
+                "a hidden center mark names the edge of its circle or the face of its centerline"
+                    .to_owned(),
+            );
+        }
+        Ok(())
+    }
 }
 
 /// Hidden Edges and Tangent Edges chosen in a view (mitcad#5158) for one
@@ -938,7 +1127,12 @@ impl ViewFrame {
 /// the drawing's component; its own placement when left out), as a pick's
 /// is. An edge's style wins over its body's, a body's over its
 /// occurrence's, and a deeper occurrence's over the one it lies in. The
-/// hidden lines keep the view's dashes.
+/// hidden lines keep the view's dashes and ink.
+///
+/// `shown` false (mitcad#5933, *Show line* cleared) leaves what it names
+/// out of the view: its visible lines and its hidden ones too. `color`
+/// (mitcad#5933) draws its visible lines in one of the annotations'
+/// colors; None, the sheet's ink.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct LineStyle {
@@ -950,6 +1144,10 @@ pub struct LineStyle {
     pub edge: Option<EdgeName>,
     pub width: PenWidth,
     pub pattern: PenPattern,
+    #[serde(default = "yes", skip_serializing_if = "is_true")]
+    pub shown: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<AnnotationColor>,
 }
 
 impl LineStyle {
@@ -2286,15 +2484,35 @@ impl DrawingSheet {
             );
             // The lines' styles (mitcad#1546).
             out.extend(view.lines.iter_mut().filter_map(|l| l.occurrence.as_mut()));
+            // The automatic centre marks hidden (mitcad#5933).
+            out.extend(
+                view.hidden_marks
+                    .iter_mut()
+                    .filter_map(|m| m.occurrence.as_mut()),
+            );
             // The bodies' hidden and tangent edges (mitcad#5158).
             out.extend(
                 view.body_edges
                     .iter_mut()
                     .filter_map(|b| b.occurrence.as_mut()),
             );
+            // What it alone hides (mitcad#6258).
+            out.extend(
+                view.hidden_placements
+                    .iter_mut()
+                    .filter_map(|h| h.occurrence.as_mut()),
+            );
             // What its recorded bodies stand for (mitcad#3649).
             if let Some(scope) = &mut view.scope {
                 out.extend(scope.occurrence_paths_mut());
+            }
+        }
+        // The picks of its leaders and offsets between views (mitcad#5816).
+        for link in self.links.iter_mut() {
+            for end in link.ends_mut() {
+                if let Some(p) = end.pick_mut().and_then(|p| p.occurrence.as_mut()) {
+                    out.push(p);
+                }
             }
         }
         out
@@ -2478,6 +2696,7 @@ impl Drawing {
                     && s.notes.is_empty()
                     && s.legacy_sketch.is_empty()
                     && s.drawn_annotations.is_empty()
+                    && s.links.is_empty()
                     && s.template.is_none()
             }) && self
                 .drafting
@@ -2528,6 +2747,17 @@ impl Drawing {
                 ));
             }
         }
+        // Each leader's and offset's id once (mitcad#5816).
+        let mut links = std::collections::HashSet::new();
+        for id in self
+            .sheets
+            .iter()
+            .flat_map(|s| s.links.iter().map(|l| l.id))
+        {
+            if !links.insert(id) {
+                return Err(format!("{}: link {id} is listed more than once", self.name));
+            }
+        }
         let mut letters = std::collections::HashSet::new();
         for letter in self.datum_letters() {
             if letters.contains(&letter) {
@@ -2575,6 +2805,7 @@ impl DrawingSheet {
             hatches: Vec::new(),
             linked: Vec::new(),
             drawn_annotations: Vec::new(),
+            links: Vec::new(),
         }
     }
 
@@ -2893,6 +3124,17 @@ impl DrawingSheet {
                 .unwrap_or_default(),
             Err(_) => Subject::default(),
         }
+    }
+
+    /// Whether a view can hide bodies and components of its own
+    /// (mitcad#6258): any view of the model; not one of a body's Flat
+    /// Pattern, which is one body, nor one of the model space.
+    pub fn hides_placements(&self, id: u32) -> bool {
+        self.view(id).is_some()
+            && !matches!(
+                self.subject(id),
+                Subject::FlatPattern { .. } | Subject::ModelSpace { .. }
+            )
     }
 
     /// The view whose subject a view shows (mitcad#3649): its base view,
@@ -3518,6 +3760,13 @@ impl DrawingSheet {
             for item in &view.sketch {
                 item.check().map_err(|e| format!("{at}: {e}"))?;
             }
+            // Its parametric sketches (mitcad#5811): each its own id.
+            for (k, sketch) in view.sketches.iter().enumerate() {
+                sketch.check().map_err(|e| format!("{at}: {e}"))?;
+                if sketch.id == 0 || view.sketches[..k].iter().any(|s| s.id == sketch.id) {
+                    return Err(format!("{at}: two of its sketches have one number"));
+                }
+            }
             for (k, line) in view.lines.iter().enumerate() {
                 line.check().map_err(|e| format!("{at}: {e}"))?;
                 if view.lines[..k].iter().any(|l| l.same_target(line)) {
@@ -3528,6 +3777,14 @@ impl DrawingSheet {
                     .with_detail(format!("{at}: {} has two line styles", line.target_text()))
                     .text());
                 }
+            }
+            // Automatic centre marks hidden one by one (mitcad#5933).
+            for mark in &view.hidden_marks {
+                mark.check().map_err(|e| format!("{at}: {e}"))?;
+            }
+            // What it alone hides (mitcad#6258).
+            for hidden in &view.hidden_placements {
+                hidden.check().map_err(|e| format!("{at}: {e}"))?;
             }
             // Hidden and tangent edges per body (mitcad#5158).
             for (k, choice) in view.body_edges.iter().enumerate() {
@@ -3594,6 +3851,10 @@ impl DrawingSheet {
         // Annotations of what is drawn on it (mitcad#5553).
         for drawn in &self.drawn_annotations {
             drawn.check()?;
+        }
+        // Its leaders and offsets between views (mitcad#5816).
+        for link in &self.links {
+            link.check()?;
         }
         Ok(())
     }

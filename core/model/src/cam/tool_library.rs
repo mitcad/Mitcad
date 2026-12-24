@@ -60,6 +60,7 @@ pub const OWN_FIELDS: &[&str] = &[
     "length",
     "cutting",
     "cutting_data",
+    "insert",
 ];
 
 /// A tool of a standard library.
@@ -137,13 +138,10 @@ pub fn as_library_tool(tool: &CamTool) -> CamTool {
 }
 
 /// What is wrong with a library tool, in words (checked as a numbered
-/// milling tool).
+/// tool, milling or lathe).
 pub fn check_library_tool(tool: &LibraryTool) -> Result<(), String> {
     if !valid_tool_id(&tool.id) {
         return Err(format!("“{}” is not a tool id.", tool.id));
-    }
-    if tool.tool.shape.is_turning() {
-        return Err("A standard library holds milling tools only.".to_owned());
     }
     let mut numbered = tool.tool.clone();
     numbered.number = 1;
@@ -301,6 +299,10 @@ pub const DEFAULT_TOOL_LIBRARIES: &[(&str, &str)] = &[
     (
         "mitcad-drills-metric",
         include_str!("../../../../resources/cam/tools/mitcad-drills-metric.json"),
+    ),
+    (
+        "mitcad-turning-metric",
+        include_str!("../../../../resources/cam/tools/mitcad-turning-metric.json"),
     ),
 ];
 
@@ -474,7 +476,7 @@ pub fn crib_status(
 
 /// A crib entry updated from its library tool: every field it does not
 /// keep as its own takes the library's value (a field the library tool has
-/// not got is taken away, but for the [`MACHINE_DEFAULTS`]); the number, mount, offset, insert and own
+/// not got is taken away, but for the [`MACHINE_DEFAULTS`]); the number, mount, offset and own
 /// fields stay; the source names the library tool's version.
 pub fn updated_entry(entry: &CamTool, library_tool: &LibraryTool) -> Result<CamTool, String> {
     let mut value = serde_json::to_value(entry).map_err(|e| e.to_string())?;
@@ -598,6 +600,7 @@ pub const SAME_TOOL_FIELDS: &[&str] = &[
     "flute_length",
     "flutes",
     "neck",
+    "insert",
 ];
 
 /// A crib's tool by its machine and number.

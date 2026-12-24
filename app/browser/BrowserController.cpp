@@ -80,6 +80,7 @@
 #include "../cam/CamPatterns.hpp"
 #include "../library/PartOptions.hpp"
 #include "../print/MaterialTargets.hpp"
+#include "../simulate/FlowStudy.hpp"
 #include "../sketch/ProjectionIcons.hpp"
 #include "DocumentHost.hpp"
 #include "AppearanceDialog.hpp"
@@ -631,6 +632,10 @@ BrowserController::BrowserController(DocumentHost& host, QWidget* window)
   m_browser->setMoveCheck([this](const QVector<BrowserNode>& sources) { return moveVerdicts(sources); });
   connect(m_browser, &BrowserPanel::camOperationSelected, this,
           [this](int operation) { m_host.setCurrentCamOperation(operation); });
+  // A simulation study's row selected (mitcad#5712): the current study,
+  // its type's tab shown in the Simulate workspace.
+  connect(m_browser, &BrowserPanel::simulationStudySelected, this,
+          [this](const QString& study) { m_host.runSimulationAction(QStringLiteral("activate"), study); });
 
   follow(m_timeline, &TimelineWidget::featuresClicked, &BrowserController::featuresClicked);
   // A mount's cell goes to a command whose input takes its component
@@ -841,6 +846,13 @@ void BrowserController::refresh(const DocumentSnapshot& snapshot) {
   }
   if (m_find) {
     m_find->setSnapshot(m_snapshot);
+  }
+  // Dependencies… open over the design (mitcad#5799): an Undo, a recompute
+  // or an agent's command changed it. Last, once the Timeline is rebuilt,
+  // so that the chosen row's highlight is shown on the cells there are
+  // now. Not after the window closed (its Edit runs while it still exists).
+  if (m_dependencies && m_dependencies->isVisible()) {
+    m_dependencies->designChanged();
   }
 }
 
@@ -1277,10 +1289,19 @@ void BrowserController::toggleVisibility(const BrowserNode& node) {
     toggleSetVisibility(node);
     return;
   }
+  // A simulation study's eye (mitcad#5924): its results in the view, view
+  // state the window keeps, no model command; in every mode.
+  if (node.type == BrowserNode::Type::SimulationStudy) {
+    m_host.runSimulationAction(QStringLiteral("eye"), node.uid);
+    return;
+  }
   // The Origin folder's origin is drawn only while View › Show › Origins is
   // on too (mitcad#1287): its eye shows an origin that is not drawn, also
   // with its light bulb on, and hides one that is (mitcad#1642).
-  const bool show = node.type == BrowserNode::Type::Origin ? !(node.visible && m_snapshot.showOrigins) : !node.visible;
+  // An occurrence's Origin folder's eye (mitcad#6001) is its own.
+  const bool show = node.type == BrowserNode::Type::Origin && node.occurrence.isEmpty()
+                        ? !(node.visible && m_snapshot.showOrigins)
+                        : !node.visible;
   const QString verb = show ? QStringLiteral("shown") : QStringLiteral("hidden");
   if (!visibilityInEveryMode(node) && !canChange(true)) {
     return;
@@ -1385,6 +1406,15 @@ bool BrowserController::eyeCommands(const BrowserNode& node, bool show, QJsonArr
     break;
   }
   case BrowserNode::Type::Origin:
+    // An occurrence's Origin folder (mitcad#6001): its own eye, display
+    // state per occurrence, one undo step (Show Origin of A:1); the other
+    // gates (View › Show › Origins, the root's Origin folder, the
+    // component's Hide Origins) stay as they are.
+    if (!node.occurrence.isEmpty()) {
+      commands.append(cmd("set_occurrence_origin_visible",
+                          {{QStringLiteral("occurrence"), node.occurrence}, {QStringLiteral("visible"), show}}));
+      break;
+    }
     // Shown: the light bulb and View › Show › Origins both on, one undo step
     // (mitcad#1642); either alone drew nothing. Hidden: the light bulb off.
     if (show != node.visible) {
@@ -2304,6 +2334,12 @@ void BrowserController::browserDoubleClicked(const BrowserNode& node) {
       m_host.editSketchBlock(node.uid);
     }
     break;
+  case BrowserNode::Type::SimulationStudy: // mitcad#1335: the study's settings
+    m_host.runSimulationAction(QStringLiteral("edit"), node.uid);
+    break;
+  case BrowserNode::Type::SimulationItem: // its support's or load's panel
+    m_host.runSimulationAction(QStringLiteral("edit"), node.feature, node.featureType, node.uid);
+    break;
   case BrowserNode::Type::CamSetup: // mitcad#1013: their panels
     m_host.editCamSetup(node.uid.toInt());
     break;
@@ -2560,6 +2596,14 @@ void BrowserController::deleteNodes(const QVector<BrowserNode>& allNodes) {
       command = cmd("delete_center_of_mass");
       name = tr("the Center of Mass marker");
       break;
+    case BrowserNode::Type::SimulationStudy: // mitcad#1335
+      command = cmd("delete_simulation_study", {{QStringLiteral("name"), node.uid}});
+      name = tr("simulation study %1").arg(node.name);
+      break;
+    case BrowserNode::Type::SimulationItem:
+      // The study without it, one undo step of its own.
+      m_host.runSimulationAction(QStringLiteral("delete"), node.feature, node.featureType, node.uid);
+      continue;
     case BrowserNode::Type::CamSetup: // mitcad#1013
       command = cmd("cam_setup_delete", {{QStringLiteral("setup"), node.uid.toInt()}});
       name = tr("setup %1 with its operations").arg(node.name);
@@ -5441,8 +5485,10 @@ void BrowserController::browserMenu(const BrowserNode& node, const QPoint& at) {
     }
     break;
   case BrowserNode::Type::Origin: {
-    // A component's Origin folder (mitcad#3322) has no light bulb.
+    // A component's Origin folder (mitcad#3322): its own eye's Show or
+    // Hide (mitcad#6001).
     if (!node.occurrence.isEmpty()) {
+      visibility();
       break;
     }
     // As toggleVisibility decides: the origin is drawn only while its light
@@ -5605,6 +5651,12 @@ void BrowserController::browserMenu(const BrowserNode& node, const QPoint& at) {
         m_host.startCommand(QStringLiteral("inspect.symmetry_check"), {}, nullptr);
       }
     });
+    // mitcad#5960
+    menu.add(QStringLiteral("surface-type-analysis"), tr("New Surface Type Analysis"), [this] {
+      if (canChange()) {
+        m_host.startCommand(QStringLiteral("inspect.surface_type_analysis"), {}, nullptr);
+      }
+    });
     break;
   case BrowserNode::Type::Joints:
     // Joints (mitcad#55): in the component the folder is in, when active.
@@ -5666,6 +5718,7 @@ void BrowserController::browserMenu(const BrowserNode& node, const QPoint& at) {
              : node.featureType == QStringLiteral("thickness")             ? tr("Edit Thickness Analysis") // mitcad#2639
              : node.featureType == QStringLiteral("curvature_comb")        ? tr("Edit Curvature Comb") // mitcad#3636
              : node.featureType == QStringLiteral("symmetry")              ? tr("Edit Symmetry Check") // mitcad#3867
+             : node.featureType == QStringLiteral("surface_type") ? tr("Edit Surface Type Analysis") // mitcad#5960
                                                                            : tr("Edit Section Analysis"),
              [this, node] { m_host.editAnalysis(node.uid); });
     // A section's other side (mitcad#1975: here, no longer in the
@@ -5697,6 +5750,110 @@ void BrowserController::browserMenu(const BrowserNode& node, const QPoint& at) {
         m_host.startCommand(QStringLiteral("assemble.motion_link"), {}, nullptr);
       }
     });
+    break;
+  // Simulation studies (mitcad#1335).
+  case BrowserNode::Type::SimulationStudies:
+    menu.add(QStringLiteral("simulate-study"), tr("New Study"), [this] {
+      if (canChange()) {
+        m_host.startCommand(QStringLiteral("simulate.new_study"), {}, nullptr);
+      }
+    });
+    break;
+  case BrowserNode::Type::SimulationStudy: {
+    menu.add(QStringLiteral("edit"), tr("Edit Study"),
+             [this, node] { m_host.runSimulationAction(QStringLiteral("edit"), node.uid); });
+    menu.add(QStringLiteral("simulate-check"), tr("Check"),
+             [this, node] { m_host.runSimulationAction(QStringLiteral("check"), node.uid); });
+    menu.add(QStringLiteral("simulate-solve"), tr("Solve"),
+             [this, node] { m_host.runSimulationAction(QStringLiteral("solve"), node.uid); });
+    menu.add(QStringLiteral("simulate-results"), tr("Show Results"),
+             [this, node] { m_host.runSimulationAction(QStringLiteral("results"), node.uid); });
+    // A flow study has no contacts (mitcad#6074).
+    const QString kind = m_snapshot.simulationStudy(node.uid).value(QStringLiteral("kind")).toString();
+    // Nor has a fatigue study any of its own (mitcad#6150).
+    if (!simulate::isFlowKind(kind) && kind != QStringLiteral("fatigue")) {
+      // Bonded contacts between its bodies found again (mitcad#3283).
+      menu.add(QStringLiteral("contact-set"), tr("Find Contacts"),
+               [this, node] { m_host.runSimulationAction(QStringLiteral("find_contacts"), node.uid); });
+      // Library fasteners and modeled threads proposed as bolts (mitcad#3355).
+      menu.add(QStringLiteral("build-fasteners"), tr("Find Bolts"),
+               [this, node] { m_host.runSimulationAction(QStringLiteral("find_bolts"), node.uid); });
+    }
+    menu.separator();
+    menu.add(QStringLiteral("delete"), tr("Delete"), [this, node] { deleteNode(node); });
+    break;
+  }
+  case BrowserNode::Type::SimulationItem:
+    if (node.featureType == QStringLiteral("material")) {
+      // A body's material row (mitcad#5925): Study Material on the body,
+      // or the study's override removed (the body itself keeps its own).
+      menu.add(QStringLiteral("edit"), tr("Edit"), [this, node] {
+        m_host.runSimulationAction(QStringLiteral("edit"), node.feature, node.featureType, node.uid);
+      });
+      menu.add(QStringLiteral("material"), tr("Use Body's Own Material"), [this, node] {
+        m_host.runSimulationAction(QStringLiteral("delete"), node.feature, node.featureType, node.uid);
+      });
+      break;
+    }
+    if (node.featureType == QStringLiteral("kept_result")) {
+      // A flow study's kept result (mitcad#6123): beside the others, or its
+      // parameters' values into the design.
+      menu.add(QStringLiteral("simulate-compare"), tr("Compare Results"), [this, node] {
+        m_host.runSimulationAction(QStringLiteral("edit"), node.feature, node.featureType, node.uid);
+      });
+      menu.add(QStringLiteral("parameters"), tr("Use These Values"), [this, node] {
+        if (canChange()) {
+          m_host.runSimulationAction(QStringLiteral("use"), node.feature, node.featureType, node.uid);
+        }
+      });
+      menu.add(QStringLiteral("delete"), tr("Delete"), [this, node] { deleteNode(node); });
+      break;
+    }
+    if (node.featureType == QStringLiteral("plastic")) {
+      // A plastic body's row (mitcad#3354): Plasticity on it, or the body
+      // elastic again (the body itself stays).
+      menu.add(QStringLiteral("edit"), tr("Edit"), [this, node] {
+        m_host.runSimulationAction(QStringLiteral("edit"), node.feature, node.featureType, node.uid);
+      });
+      menu.add(QStringLiteral("delete"), tr("Make Elastic"), [this, node] {
+        m_host.runSimulationAction(QStringLiteral("delete"), node.feature, node.featureType, node.uid);
+      });
+      break;
+    }
+    if (node.featureType == QStringLiteral("member")) {
+      // A beam's or a shell's row (mitcad#4809): Beam or Shell on it, or
+      // the body a solid again (the body itself stays).
+      menu.add(QStringLiteral("edit"), tr("Edit"), [this, node] {
+        m_host.runSimulationAction(QStringLiteral("edit"), node.feature, node.featureType, node.uid);
+      });
+      menu.add(QStringLiteral("delete"), tr("Make Solid"), [this, node] {
+        m_host.runSimulationAction(QStringLiteral("delete"), node.feature, node.featureType, node.uid);
+      });
+      break;
+    }
+    if (node.featureType == QStringLiteral("contact") || node.featureType == QStringLiteral("bolt")) {
+      // A contact row (mitcad#3283) or a bolt row (mitcad#3278): its panel
+      // (Contact, Bolt Preload), kept but left out of the solve.
+      const QString list = node.featureType == QStringLiteral("bolt") ? QStringLiteral("bolts") : QStringLiteral("contacts");
+      bool suppressed = false;
+      for (const QJsonValue& value : m_snapshot.simulationStudy(node.feature).value(list).toArray()) {
+        if (value.toObject().value(QStringLiteral("name")).toString() == node.uid) {
+          suppressed = value.toObject().value(QStringLiteral("suppressed")).toBool();
+        }
+      }
+      menu.add(QStringLiteral("edit"), tr("Edit"), [this, node] {
+        m_host.runSimulationAction(QStringLiteral("edit"), node.feature, node.featureType, node.uid);
+      });
+      menu.add(QStringLiteral("suppress"), suppressed ? tr("Unsuppress") : tr("Suppress"), [this, node] {
+        m_host.runSimulationAction(QStringLiteral("suppress"), node.feature, node.featureType, node.uid);
+      });
+      menu.add(QStringLiteral("delete"), tr("Delete"), [this, node] { deleteNode(node); });
+      break;
+    }
+    menu.add(QStringLiteral("edit"), tr("Edit"), [this, node] {
+      m_host.runSimulationAction(QStringLiteral("edit"), node.feature, node.featureType, node.uid);
+    });
+    menu.add(QStringLiteral("delete"), tr("Delete"), [this, node] { deleteNode(node); });
     break;
   // Motion studies and contact sets (mitcad#454).
   case BrowserNode::Type::MotionStudies:
@@ -5987,7 +6144,17 @@ void BrowserController::browserMenu(const BrowserNode& node, const QPoint& at) {
              },
              m_host.hasCamSetupCopied() ? QString() : tr("Copy a setup first"));
     menu.keysOfLast(QKeySequence(QKeySequence::Paste));
+    // A setup's template of the user's library made a new setup (idea C1).
+    menu.add(QStringLiteral("cnc-setup"), tr("Insert Setup Template…"), [this] {
+      if (canChange()) {
+        m_host.insertCamTemplate(0, std::numeric_limits<int>::max());
+      }
+    });
     menu.add(QStringLiteral("cnc-generate"), tr("Generate"), [this] { m_host.runCamAction(QStringLiteral("generate"), 0); });
+    // The whole job's sheet (setup sheets SS5): a summary, then each setup.
+    menu.add(QStringLiteral("cnc-post"), tr("Setup Sheet (All Setups)…"),
+             [this] { m_host.runCamAction(QStringLiteral("setup_sheet"), 0); },
+             m_snapshot.camSetups.isEmpty() ? tr("Add a setup first") : QString());
     break;
   case BrowserNode::Type::CamSetup: {
     const int id = node.uid.toInt();
@@ -6081,6 +6248,17 @@ void BrowserController::browserMenu(const BrowserNode& node, const QPoint& at) {
     if (m_host.hasCamSetupCopied()) {
       menu.keysOfLast(QKeySequence(QKeySequence::Paste));
     }
+    // Templates (idea C1): this setup with everything in it saved in the
+    // user's library; a template's operations put last into it.
+    menu.add(QStringLiteral("export"), tr("Save Setup as Template…"), [this, id] { m_host.saveCamTemplate(id, {}); },
+             turning ? tr("Templates are for mill setups") : QString());
+    menu.add(QStringLiteral("paste"), tr("Insert Template…"),
+             [this, id] {
+               if (canChange()) {
+                 m_host.insertCamTemplate(id, std::numeric_limits<int>::max());
+               }
+             },
+             turning ? tr("Templates are for mill setups") : QString());
     menu.separator();
     const int index = camIndex(node);
     const int count = static_cast<int>(m_snapshot.camSetups.size());
@@ -6276,6 +6454,21 @@ void BrowserController::browserMenu(const BrowserNode& node, const QPoint& at) {
              [this, node, index] { pasteCamOperations(node.camSetup.toInt(), index + 1); },
              m_host.hasCamOperationsCopied() ? QString() : tr("Copy operations first"));
     menu.keysOfLast(QKeySequence(QKeySequence::Paste));
+    // Templates (idea C1): the operations chosen saved in the user's
+    // library; a template's operations put right after this one.
+    {
+      const bool lathe = m_snapshot.camSetup(node.camSetup.toInt()).value(QStringLiteral("turning")).toBool();
+      menu.add(QStringLiteral("export"), tr("Save as Template…"),
+               [this, node, chosen] { m_host.saveCamTemplate(node.camSetup.toInt(), chosen()); },
+               lathe ? tr("Templates are for mill setups") : QString());
+      menu.add(QStringLiteral("paste"), tr("Insert Template After…"),
+               [this, node, index] {
+                 if (canChange()) {
+                   m_host.insertCamTemplate(node.camSetup.toInt(), index + 1);
+                 }
+               },
+               lathe ? tr("Templates are for mill setups") : QString());
+    }
     // New Operation After (idea C9): a kind's panel with this one's setup,
     // tool and picks, the new one right after it. A milling setup's.
     {
@@ -7641,7 +7834,7 @@ bool BrowserController::showDependencies(const QJsonObject& of) {
       m_host.editFeature(node.value(QStringLiteral("uid")).toString());
     }
   };
-  return openDependencies(m_window, source, of);
+  return openDependencies(m_window, source, of, &m_dependencies);
 }
 
 QStringList BrowserController::hideableBodies(const Selection& items) {
@@ -9248,10 +9441,11 @@ void BrowserController::openDesignProperties() {
   // a model that can change.
   const bool editable = m_host.canChangeModel(false);
   DesignPropertiesDialog dialog([this](const QJsonObject& query) { return m_host.model().queryObject(query); },
-                                editable, m_window);
+                                m_host.designTimes(), editable, m_window);
   prepareModal(&dialog);
   qDebug().noquote() << QStringLiteral("Design Properties opened%1: %2")
                             .arg(editable ? QString() : QStringLiteral(" read-only"), dialog.statisticsText());
+  qDebug().noquote() << QStringLiteral("Design Properties times: %1").arg(dialog.timesText());
   if (execDialog(&dialog) != QDialog::Accepted) {
     qDebug() << (editable ? "Design Properties canceled" : "Design Properties closed");
     return;
@@ -9994,8 +10188,9 @@ void BrowserController::timelineEye(const QString& uid) {
     return;
   }
   // Its name kept: the commands' refresh replaces the snapshot `feature`
-  // points into (read after it, the log named the feature from freed
-  // memory, "History/F2", 0.89.0-rc1; on Windows the freed text's length
+  // points into (read after it, the freed name crashed
+  // ui-timeline-history-list, mitcad#2630, the log named the feature from
+  // freed memory, "History/F2", 0.89.0-rc1; on Windows the freed text's length
   // made QString::arg throw std::bad_alloc, mitcad#4110, GitHub
   // mitcad/Mitcad#1430).
   const QString name = feature->name;

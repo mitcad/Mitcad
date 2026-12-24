@@ -37,6 +37,7 @@
 #include <QColor>
 #include <QComboBox>
 #include <QContextMenuEvent>
+#include <QDebug>
 #include <QDialog>
 #include <QDir>
 #include <QDockWidget>
@@ -134,7 +135,8 @@ const TestDriver::StepSpec kStepSpecs[] = {
     {"expect-timeline-tooltip", 1, 1, TestDriver::kIdle},
     // An optional third argument: a model command run while the menu is
     // open, before its entry is chosen (mitcad#4158: the menu's item
-    // deleted under it).
+    // deleted under it), or `disabled`: the target is a disabled widget
+    // (mitcad#6386: a toolbar button whose command is unavailable).
     {"context-menu-logged", 2, 3, TestDriver::kInputOfMain},
     {"view-context-menu", 3, 3, TestDriver::kInputOfMain},
     {"view-context-menu-logged", 2, 2, TestDriver::kInputOfMain},
@@ -151,6 +153,18 @@ const TestDriver::StepSpec kStepSpecs[] = {
     {"tooltip-logged", 1, 1, TestDriver::kInputOfMain},
     // A drag that a modal dialog ends while the button is held (mitcad#3842).
     {"drag-logged-modal", 2, 4, TestDriver::kInputOfMain},
+    // The window the pointer steps' places are in: a panel's window of its
+    // own, or the design window (mitcad#5878: the Timeline's own window).
+    {"pointer-window", 1, 1, TestDriver::kPlain},
+    // A Timeline strip cell's or the marker's tooltip clear of it
+    // (mitcad#6004), in whichever window shows the strip.
+    {"timeline-tooltip-clear", 1, 1, TestDriver::kIdle},
+    // The same tooltip asked for, its place left to the script to check
+    // (mitcad#6192: native Wayland, where the compositor places it).
+    {"timeline-tooltip-ask", 1, 1, TestDriver::kIdle},
+    // The pointer resting on a logged place of the dialog focus-dialog chose
+    // until its tooltip is asked for (mitcad#6266: a Comments row's).
+    {"dialog-tooltip-logged", 1, 1, TestDriver::kInputOfTarget},
 };
 
 } // namespace
@@ -189,12 +203,10 @@ void TestDriver::runPointerStep(const QString& name, const QStringList& a, int l
       // that does not (mitcad#2082: the middle of a panel's note row lay
       // on its Edit button, which takes the move without passing it on,
       // and the row never learnt it was hovered).
-      if (QWidget* top = topWindow(); top != nullptr && !m_grab) {
-        // In the window sendMouse sent the move to (a card over the view).
-        QWidget* window = top;
-        if (GlassCard* card = cardAt(*point)) {
-          window = card;
-        }
+      if (QWidget* top = pointerWindow(); top != nullptr && !m_grab) {
+        // In the window sendMouse sent the move to (a card over the view; a
+        // tool window over pointer-window's window, mitcad#5878).
+        QWidget* window = pointerWindowAt(*point);
         const QPoint global = top->mapToGlobal(*point);
         QList<QWidget*> entered;
         for (QWidget* under = window->childAt(window->mapFromGlobal(global)); under != nullptr && under != window;
@@ -302,7 +314,9 @@ void TestDriver::runPointerStep(const QString& name, const QStringList& a, int l
   } else if (name == QLatin1String("context-menu-logged")) {
     // A model command while the menu is open (mitcad#4158): run in the
     // menu's own loop, as the choice is.
-    const QString during = a.size() > 2 ? a.at(2) : QString();
+    // `disabled` instead (mitcad#6386): the target must be disabled then.
+    const bool enabled = a.size() < 3 || a.at(2) != QStringLiteral("disabled");
+    const QString during = a.size() > 2 && enabled ? a.at(2) : QString();
     if (!during.isEmpty() && mac::test::active()) {
       fail(line, QStringLiteral("context-menu-logged with a model command requires the Qt frontend"));
       return;
@@ -311,6 +325,11 @@ void TestDriver::runPointerStep(const QString& name, const QStringList& a, int l
     // (expect-popup-entries, popup, key Escape).
     if (a.at(1) == QStringLiteral("keep-open") && mac::test::active()) {
       fail(line, QStringLiteral("context-menu-logged keep-open requires the Qt frontend"));
+      return;
+    }
+    // none (mitcad#6328): no menu is to open (expect-no-qt-popup checks it).
+    if (a.at(1) == QStringLiteral("none") && mac::test::active()) {
+      fail(line, QStringLiteral("context-menu-logged none requires the Qt frontend"));
       return;
     }
     QRegularExpression re;
@@ -322,7 +341,7 @@ void TestDriver::runPointerStep(const QString& name, const QStringList& a, int l
     // Measure history row the Floating layout moved after its place was
     // logged), read again right before the menu is asked for.
     const auto logged = std::make_shared<QString>();
-    whenReady([this, re, at, receiver, window, logged] {
+    whenReady([this, re, at, receiver, window, logged, enabled] {
       if (TestSync::settling() || !m_main || !loggedPoint(re, 0, *at)) return false;
       if (findLastLine(re, 0, logged.get()) >= 0) {
         revealedPanelPlace(m_main, topWindow(), *logged, *at);
@@ -331,11 +350,12 @@ void TestDriver::runPointerStep(const QString& name, const QStringList& a, int l
       if (!*window) *window = topWindow();
       const QPoint local = (*window)->mapFromGlobal(topWindow()->mapToGlobal(*at));
       *receiver = (*window)->childAt(local);
-      return *receiver && (*receiver)->isVisible() && (*receiver)->isEnabled() &&
+      return *receiver && (*receiver)->isVisible() && (*receiver)->isEnabled() == enabled &&
           (*receiver)->visibleRegion().contains((*receiver)->mapFrom(*window, local));
-    }, 6, QStringLiteral("no visible widget at the logged context-menu point '%1'").arg(a.at(0)),
-    [this, at, receiver, window, logged, choice = a.at(1), during, line] {
-      const auto open = [this, at, receiver, window, logged, line] {
+    }, 6, (enabled ? QStringLiteral("no visible widget at the logged context-menu point '%1'")
+                   : QStringLiteral("no visible disabled widget at the logged context-menu point '%1'")).arg(a.at(0)),
+    [this, at, receiver, window, logged, enabled, choice = a.at(1), during, line] {
+      const auto open = [this, at, receiver, window, logged, enabled, line] {
         if (!*receiver || !*window || !m_main) {
           fail(line, QStringLiteral("the context-menu target was destroyed")); return;
         }
@@ -354,7 +374,7 @@ void TestDriver::runPointerStep(const QString& name, const QStringList& a, int l
         }
         const QPoint global = topWindow()->mapToGlobal(*at);
         const QPoint local = (*receiver)->mapFromGlobal(global);
-        if (!(*receiver)->isVisible() || !(*receiver)->isEnabled() ||
+        if (!(*receiver)->isVisible() || (*receiver)->isEnabled() != enabled ||
             !(*receiver)->visibleRegion().contains(local) ||
             (*window)->childAt((*window)->mapFromGlobal(global)) != receiver->data()) {
           fail(line, QStringLiteral("the context-menu target moved or became covered")); return;
@@ -378,7 +398,7 @@ void TestDriver::runPointerStep(const QString& name, const QStringList& a, int l
         if (!during.isEmpty()) {
           queue([this, during, line] { run(Step{line, {}, QStringLiteral("model-command"), {during}}); });
         }
-        if (choice == QStringLiteral("keep-open")) {
+        if (choice == QStringLiteral("keep-open") || choice == QStringLiteral("none")) {
           return;
         }
         queue([this, choice, line] {
@@ -429,6 +449,40 @@ void TestDriver::runPointerStep(const QString& name, const QStringList& a, int l
         run(Step{line, {}, cancel ? QStringLiteral("key") : QStringLiteral("popup"),
                  {cancel ? QStringLiteral("Escape") : choice}});
       });
+    }, window.data());
+  } else if (name == QLatin1String("dialog-tooltip-logged")) {
+    // tooltip-logged at the widget of the dialog focus-dialog chose under a
+    // logged point (main-window coordinates, as dialog-click-logged takes
+    // them; mitcad#6266).
+    if (mac::test::active()) {
+      fail(line, QStringLiteral("dialog-tooltip-logged requires the Qt frontend"));
+      return;
+    }
+    QRegularExpression re;
+    if (!regex(a.at(0), re)) return;
+    const QPointer<QWidget> window(targetWindow());
+    if (!window || window == m_main) {
+      fail(line, QStringLiteral("dialog-tooltip-logged requires focus-dialog"));
+      return;
+    }
+    const auto global = std::make_shared<QPoint>();
+    const auto receiver = std::make_shared<QPointer<QWidget>>();
+    whenReady([this, re, global, receiver, window] {
+      QPoint at;
+      if (TestSync::settling() || !window || topWindow() == nullptr || !loggedPoint(re, 0, at)) return false;
+      *global = topWindow()->mapToGlobal(at);
+      *receiver = window->childAt(window->mapFromGlobal(*global));
+      return *receiver && (*receiver)->isVisible();
+    }, 6, QStringLiteral("no visible dialog widget at the logged tooltip point '%1'").arg(a.at(0)),
+    [global, receiver] {
+      if (!*receiver) return;
+      const QPoint local = (*receiver)->mapFromGlobal(*global);
+      QMouseEvent move(QEvent::MouseMove, QPointF(local), QPointF((*receiver)->window()->mapFromGlobal(*global)),
+                       QPointF(*global), Qt::NoButton, Qt::NoButton, Qt::NoModifier);
+      QCoreApplication::sendEvent(receiver->data(), &move);
+      if (!*receiver) return;
+      QHelpEvent help(QEvent::ToolTip, local, *global);
+      QCoreApplication::sendEvent(receiver->data(), &help);
     }, window.data());
   } else if (name == QLatin1String("view-context-menu") || name == QLatin1String("view-context-menu-logged")) {
     if (!mac::test::active()) { fail(line, QStringLiteral("%1 requires the native macOS UI").arg(name)); return; }
@@ -536,7 +590,7 @@ void TestDriver::runPointerStep(const QString& name, const QStringList& a, int l
     whenReady([this, re, point] { return loggedPoint(re, 0, *point); }, 6,
               QStringLiteral("no place logged for '%1'").arg(a.at(0)), [this, point] {
       sendMouse(QEvent::MouseMove, *point, Qt::NoButton, Qt::NoButton, Qt::NoModifier);
-      QWidget* top = topWindow();
+      QWidget* top = pointerWindow();
       QWidget* receiver = m_pointerTarget.data();
       if (top == nullptr || receiver == nullptr) {
         return;
@@ -624,6 +678,136 @@ void TestDriver::runPointerStep(const QString& name, const QStringList& a, int l
           });
         },
         mainWindow);
+  } else if (name == QLatin1String("pointer-window")) {
+    // pointer-window <name>|design (mitcad#5878): the places of the pointer
+    // steps after it are in that window's coordinates, as the widgets in it
+    // log theirs (GlassCard::mapToHost), and their input goes to what is
+    // there on the screen (pointerWindowAt). A window of that object name
+    // in sight, the design window's own windows first. The pointer's last
+    // receiver is kept: the next move leaves it, as a real one does.
+    const QString wanted = a.at(0);
+    if (wanted == QLatin1String("design")) {
+      m_pointerWindow = nullptr;
+      qInfo().noquote() << QStringLiteral("TestDriver: pointer window design");
+      return;
+    }
+    const auto found = std::make_shared<QPointer<QWidget>>();
+    whenReady(
+        [this, wanted, found] {
+          *found = nullptr;
+          QList<QWidget*> windows;
+          if (m_main) {
+            windows = m_main->findChildren<QWidget*>(wanted);
+          }
+          windows << QApplication::topLevelWidgets();
+          for (QWidget* window : std::as_const(windows)) {
+            if (window != nullptr && window->isWindow() && window->objectName() == wanted && window->isVisible()) {
+              *found = window;
+              return true;
+            }
+          }
+          return false;
+        },
+        6, QStringLiteral("no window '%1' in sight").arg(wanted),
+        [this, wanted, found] {
+          m_pointerWindow = *found;
+          qInfo().noquote() << QStringLiteral("TestDriver: pointer window %1").arg(wanted);
+        });
+  } else if (name == QLatin1String("timeline-tooltip-clear") || name == QLatin1String("timeline-tooltip-ask")) {
+    // timeline-tooltip-clear <feature name|marker> (mitcad#6004): the
+    // tooltip of that strip cell (or of the marker) asked for as the
+    // pointer's rest asks for it, in the window that shows the strip (the
+    // design window or the Timeline's own); the tooltip shown must not
+    // cover any of the cell, lie right above or below it, and leave every
+    // point of the cell to the cell (what a click there would hit). Logs
+    // "Timeline tooltip clear of <name>: above|below, <gap> px".
+    // timeline-tooltip-ask <feature name|marker> (mitcad#6192): asks for
+    // the same tooltip and only logs where the cell is in its window,
+    // "Timeline tooltip asked for <name>: cell at x,y WxH in its window":
+    // on Wayland the widget's own geometry does not say where the
+    // compositor shows the tooltip.
+    const bool askOnly = name == QLatin1String("timeline-tooltip-ask");
+    const QString target = a.at(0);
+    const auto shownTimeline = [] {
+      const QWidgetList windows = QApplication::topLevelWidgets();
+      for (QWidget* window : windows) {
+        if (!window->isVisible()) continue;
+        const QList<TimelineWidget*> timelines = window->findChildren<TimelineWidget*>();
+        for (TimelineWidget* timeline : timelines) {
+          if (timeline->isVisible()) return timeline;
+        }
+      }
+      return static_cast<TimelineWidget*>(nullptr);
+    };
+    whenReady([shownTimeline] { return shownTimeline() != nullptr; }, 6, QStringLiteral("no timeline shows"),
+              [this, line, target, shownTimeline, askOnly] {
+      TimelineWidget* timeline = shownTimeline();
+      if (timeline == nullptr) {
+        fail(line, QStringLiteral("no timeline shows"));
+        return;
+      }
+      const QRect anchor = timeline->requestStripTooltip(target);
+      if (anchor.isEmpty()) {
+        fail(line, QStringLiteral("the timeline strip does not show '%1'").arg(target));
+        return;
+      }
+      QWidget* label = nullptr;
+      const QWidgetList windows = QApplication::topLevelWidgets();
+      for (QWidget* window : windows) {
+        if (window->isVisible() && window->objectName() == QLatin1String("qtooltip_label")) {
+          label = window;
+          break;
+        }
+      }
+      if (label == nullptr) {
+        fail(line, QStringLiteral("no tooltip shows for '%1'").arg(target));
+        return;
+      }
+      if (askOnly) {
+        const QPoint at = timeline->window()->mapFromGlobal(anchor.topLeft());
+        qInfo().noquote() << QStringLiteral("Timeline tooltip asked for %1: cell at %2,%3 %4x%5 in its window")
+                                 .arg(target)
+                                 .arg(at.x())
+                                 .arg(at.y())
+                                 .arg(anchor.width())
+                                 .arg(anchor.height());
+        return;
+      }
+      const QRect tip = label->geometry();
+      const auto text = [](const QRect& r) {
+        return QStringLiteral("%1,%2 %3x%4").arg(r.x()).arg(r.y()).arg(r.width()).arg(r.height());
+      };
+      if (tip.intersects(anchor)) {
+        fail(line, QStringLiteral("the tooltip at %1 covers '%2' at %3").arg(text(tip), target, text(anchor)));
+        return;
+      }
+      const bool above = tip.bottom() < anchor.top();
+      const int gap = above ? anchor.top() - tip.bottom() - 1 : tip.top() - anchor.bottom() - 1;
+      const bool beside = tip.right() < anchor.left() || tip.left() > anchor.right();
+      // Right above or below: a short gap, and over the cell's column
+      // unless the screen's edge moved it aside.
+      const QScreen* screen = QGuiApplication::screenAt(anchor.center());
+      const QRect area = screen != nullptr ? screen->availableGeometry() : QRect();
+      const bool atEdge = !area.isEmpty() && (tip.left() <= area.left() || tip.right() >= area.right());
+      if (gap < 0 || gap > 12 || (beside && !atEdge)) {
+        fail(line, QStringLiteral("the tooltip at %1 is not right above or below '%2' at %3")
+                       .arg(text(tip), target, text(anchor)));
+        return;
+      }
+      // Every point of the cell is the cell's: a click there does not hit
+      // the tooltip.
+      for (int y = anchor.top() + 1; y < anchor.bottom(); y += 3) {
+        for (int x = anchor.left() + 1; x < anchor.right(); x += 3) {
+          if (QApplication::widgetAt(QPoint(x, y)) == label) {
+            fail(line, QStringLiteral("a click at %1,%2 on '%3' hits its tooltip").arg(x).arg(y).arg(target));
+            return;
+          }
+        }
+      }
+      qInfo().noquote() << QStringLiteral("Timeline tooltip clear of %1: %2, %3 px")
+                               .arg(target, above ? QStringLiteral("above") : QStringLiteral("below"))
+                               .arg(gap);
+    });
   }
 }
 

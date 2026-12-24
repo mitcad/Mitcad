@@ -4,7 +4,8 @@
 //! `drafting_region` of two circles, `drafting_region_boolean`'s
 //! subtract, union and an empty intersection, each one undo step; the
 //! command line's Region and Subtract; a region written to DXF as R2000
-//! and read back, and left out of R2018 with a note.
+//! and as R2018 (its body in the data storage section, mitcad#5251,
+//! mitcad#5369) and read back from both.
 
 use std::f64::consts::PI;
 
@@ -193,7 +194,7 @@ fn region_and_subtract_on_the_command_line() {
 }
 
 #[test]
-fn a_region_is_written_as_r2000_and_read_back_and_left_out_of_r2018() {
+fn a_region_is_written_as_r2000_and_as_r2018_and_read_back() {
     let mut doc = design();
     let made = command(
         &mut doc,
@@ -227,9 +228,25 @@ fn a_region_is_written_as_r2000_and_read_back_and_left_out_of_r2018() {
         json!({"cmd": "drafting_export_dxf", "drawing": "D1",
                "path": new.to_str().unwrap(), "version": "r2018"}),
     );
+    assert_eq!(exported["version"], "AC1032", "{exported}");
+    // Written, not left out: no note on regions.
     let notes = exported["notes"].to_string();
-    assert!(
-        notes.contains("1 region made or changed in MitCad left out"),
-        "{notes}"
-    );
+    assert!(!notes.contains("region"), "{notes}");
+    // Read back from the data storage section with its area.
+    let back = read_file(&new).unwrap();
+    assert!(back.defects.is_empty(), "{:?}", back.defects);
+    assert!(back.unread_regions.is_empty());
+    let region = back
+        .drafting
+        .model
+        .iter()
+        .find_map(|e| match &e.kind {
+            EntityKind::Region(r) => Some(r.clone()),
+            _ => None,
+        })
+        .expect("the region read back from R2018");
+    assert!((region.area() - 6000.0).abs() < 1e-6);
+    assert!(!region.stored.is_empty(), "its body from the data storage");
+    let text = std::fs::read_to_string(&new).unwrap();
+    assert!(text.contains("\nACDSDATA\n"));
 }

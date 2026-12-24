@@ -1,0 +1,128 @@
+# SPDX-License-Identifier: MIT
+# File › Revert (mitcad#6256, GitHub mitcad/Mitcad#1859) on part.mitcad (a
+# box whose length is the parameter Span, 20 mm) in MITCAD_TEST_WORK, opened
+# by the runner, with as-saved.mitcad (the same bytes) and damaged.mitcad (no
+# design) beside it; autosave every 2 s into MITCAD_AUTOSAVE_DIR:
+#   1. Opened, nothing to revert: Revert is off. Command search lists it.
+#   2. Changed twice and autosaved: Revert is on. It asks; Enter takes the
+#      default, Cancel: the changes stay.
+#   3. Revert: the design as saved in the same tab, the view where it was, no
+#      undo, no unsaved mark, Save and Revert off, the autosave gone; the
+#      file was not written.
+#   4. Changed again; the file damaged, then deleted: Revert says that it
+#      could not, and the changes and their undo stay.
+#   5. The file there again: Revert works.
+# Run by tools/ui-revert-test.sh (Linux), tools/ui-windows-revert-test.ps1
+# (Windows) and tools/ui-macos-revert-test.sh (macOS).
+expect-ever 'View area'
+wait-idle
+
+# 1. Nothing to revert.
+expect-model-parameter Span 20
+expect-document-modified no
+expect-command-enabled file.revert false
+command tools.search
+focus-widget commandSearchInput
+type 'last saved'
+expect-command-search 'last saved' * disabled
+key Escape
+focus-main
+wait-idle
+
+# 2. The warning, Cancel its default.
+command view.front
+wait-idle
+view-scale 0.2 7,3,2
+wait-idle
+capture-view-orientation orientation
+capture-view-target target
+capture-view-height height
+mark
+model-command '{"cmd":"set_parameter","name":"Span","value":31}'
+wait-idle
+model-command '{"cmd":"set_parameter","name":"Span","value":35}'
+wait-idle
+expect-document-modified yes
+expect-command-enabled file.revert true
+wait-log '^Autosaved part[.]mitcad: ' 30
+expect-files '${MITCAD_AUTOSAVE_DIR}' '*.json' 1
+mark
+menu 'File/Revert'
+focus-dialog '^Revert part[.]mitcad to its last-saved state[?]$'
+key Return
+wait-log '^Revert: canceled$'
+focus-main
+wait-idle
+expect-model-parameter Span 35
+expect-document-modified yes
+expect-command-enabled file.revert true
+
+# 3. Revert.
+mark
+menu 'File/Revert'
+focus-dialog '^Revert part[.]mitcad to its last-saved state[?]$'
+button '^Revert$'
+wait-log '^Reverted .*part[.]mitcad to its saved state$' 30
+focus-main
+wait-idle
+expect-model-parameter Span 20
+expect-model-bodies 1 2000
+expect-document-modified no
+expect-undo-depth 0 0
+expect-document-windows 1
+expect-command-enabled file.save false
+expect-command-enabled file.revert false
+expect-view-orientation ${orientation} unchanged
+expect-view-pan ${target} unchanged
+expect-view-zoom ${height} unchanged
+expect-same-bytes '${MITCAD_TEST_WORK}/part.mitcad' '${MITCAD_TEST_WORK}/as-saved.mitcad' yes
+# Nothing is left to recover, and nothing is autosaved again.
+sleep 4500
+expect-files '${MITCAD_AUTOSAVE_DIR}' '*.json' 0
+expect-files '${MITCAD_AUTOSAVE_DIR}' '*.mitcad' 0
+
+# 4. A file that cannot be read leaves the design as it is.
+model-command '{"cmd":"set_parameter","name":"Span","value":40}'
+wait-idle
+expect-document-modified yes
+replace-file '${MITCAD_TEST_WORK}/part.mitcad' '${MITCAD_TEST_WORK}/damaged.mitcad'
+mark
+command file.revert
+focus-dialog '^Revert part[.]mitcad to its last-saved state[?]$'
+button '^Revert$'
+wait-log '^Could not revert .*part[.]mitcad: '
+focus-dialog '^Could not revert part[.]mitcad:'
+key Return
+focus-main
+wait-idle
+expect-model-parameter Span 40
+expect-document-modified yes
+expect-undo-depth 0 1
+remove-file '${MITCAD_TEST_WORK}/part.mitcad'
+mark
+command file.revert
+focus-dialog '^Revert part[.]mitcad to its last-saved state[?]$'
+button '^Revert$'
+wait-log '^Could not revert .*part[.]mitcad: The file does not exist[.]$'
+focus-dialog '^Could not revert part[.]mitcad:'
+key Return
+focus-main
+wait-idle
+expect-model-parameter Span 40
+expect-document-modified yes
+expect-undo-depth 0 1
+expect-command-enabled file.revert true
+
+# 5. Back again.
+replace-file '${MITCAD_TEST_WORK}/part.mitcad' '${MITCAD_TEST_WORK}/as-saved.mitcad'
+mark
+command file.revert
+focus-dialog '^Revert part[.]mitcad to its last-saved state[?]$'
+button '^Revert$'
+wait-log '^Reverted .*part[.]mitcad to its saved state$' 30
+focus-main
+wait-idle
+expect-model-parameter Span 20
+expect-document-modified no
+expect-command-enabled file.revert false
+expect-never 'TestDriver: FAIL'

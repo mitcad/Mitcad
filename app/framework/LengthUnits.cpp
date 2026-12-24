@@ -211,6 +211,10 @@ QString volumeInUnit(double cubicMillimetres, const QString& unit) {
          unitName(unit) + QChar(0x00B3);
 }
 
+QString turnInDegrees(double degrees) {
+  return plainDecimal(degrees, std::abs(degrees) < 1.0 ? 2 : 1) + QChar(0x00B0);
+}
+
 QString coordinateInUnit(double millimetres, const QString& unit) {
   return plainDecimal(millimetres / lengthUnitSize(unit), decimalsFor(unit, 1));
 }

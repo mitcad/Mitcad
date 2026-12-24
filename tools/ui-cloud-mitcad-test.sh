@@ -81,7 +81,7 @@ export MITCAD_CLOUD_SHOTS=$SHOTS
 echo "--- 1. The shared steps"
 start_server journeys
 ui_start_display
-MITCAD_TEST_INPUT=$here/ui-scripts/cloud-mitcad.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$here/ui-scripts/cloud-mitcad.mitcad-ui \
   ui_start_app --ui=qt --no-mcp
 sized
 for _ in $(seq 1 900); do
@@ -104,7 +104,7 @@ echo "ok   no token in the log"
 
 echo "--- 2. Offline, someone saved first, storage full"
 start_server troubles
-MITCAD_TEST_INPUT=$here/ui-scripts/cloud-mitcad-troubles.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$here/ui-scripts/cloud-mitcad-troubles.mitcad-ui \
   ui_start_app --ui=qt --no-mcp
 sized
 for _ in $(seq 1 900); do

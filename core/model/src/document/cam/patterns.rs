@@ -249,6 +249,7 @@ impl<K: Kernel> Document<K> {
     ) -> Result<(engine::Program, Vec<ProgramPlace>), String> {
         let sf = run.frame.as_ref().map_err(Clone::clone)?;
         let mut program = engine::Program::new(&setup.name, sf.safe_z);
+        program.notes.clone_from(&setup.notes);
         program.work_offset = setup.work_offset;
         let mut places: Vec<ProgramPlace> = Vec::new();
         if !setup.patterns.is_empty() {
@@ -358,6 +359,9 @@ impl<K: Kernel> Document<K> {
         }
         // In the order they are written: by place, the setup's order at one.
         program.manual.sort_by_key(|b| b.at);
+        if let Some(machine) = run.machine {
+            super::thread_mill::same_thread_mills(&mut program, machine);
+        }
         Ok((program, places))
     }
 

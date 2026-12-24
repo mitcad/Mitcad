@@ -67,6 +67,39 @@ fn a_hole_starts_from_the_face_facing_its_direction() {
     }
 }
 
+/// An `.ipt` hole that starts on a plane in which the body has no face
+/// (mitcad#6193: a plane tangent to a shaft, or through its axis) starts on
+/// that plane, drilled against its decoded direction whichever way the
+/// plane's own normal points; where the body has a face there facing its
+/// direction, on that face. All its inputs are read.
+#[test]
+fn a_hole_starts_on_its_plane_where_the_body_has_no_face() {
+    let from = |z: f64, normal: f64| {
+        json!({
+            "position": [2.0, 1.0, z],
+            "_ipt_direction": [0.0, 0.0, 1.0],
+            "_ipt_start_plane": {"kind": "construction_plane", "origin": null,
+                "timeline_index": null,
+                "geometry": {"type": "Plane", "origin": [0.0, 0.0, z],
+                             "normal": [0.0, 0.0, normal], "uDirection": [1.0, 0.0, 0.0]}}
+        })
+    };
+    for (normal, flip) in [(1.0, false), (-1.0, true)] {
+        let (hole, report) = hole_on_the_edge(from(0.7, normal));
+        let text = report.text();
+        assert_eq!(report.items[2].outcome, Outcome::Parametric, "{text}");
+        assert_eq!(
+            report.items[2].input_provenance,
+            Some(InputProvenance::Read),
+            "{text}"
+        );
+        assert_eq!(hole["placement"]["type"], "plane", "{hole}");
+        assert_eq!(hole["flip"].as_bool().unwrap_or(false), flip, "{hole}");
+    }
+    let (hole, _) = hole_on_the_edge(from(1.0, 1.0));
+    assert_eq!(hole["placement"]["type"], "face", "{hole}");
+}
+
 /// A hole up to a face (mitcad#2830) ends at the replay's face in the
 /// decoded face's plane (the box's bottom, facing down); with no face
 /// there, at that plane fixed where the file has it.

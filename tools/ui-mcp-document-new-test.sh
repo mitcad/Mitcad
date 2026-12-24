@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/MainWindowMcp.cpp app/MainWindowMcpUi.cpp app/mcp core/mcp core/ffi/src/mcp.rs
 # check-all sources: app/WindowManager.cpp app/projects/MainWindowProjectsPanel.cpp core/vcs tools/cli
+# check-all sources: app/DocumentFrame.cpp app/view/Snapshot.cpp app/view/ViewPaintLayer.cpp tools/ui-image-stats.py
 # Live MCP's document_new (mitcad#1266) through the real UI on Xvfb and the
 # actual bridge, `mitcad-cli mcp --connect`, driven from the shell (jq). The
 # application opens a design of a project inside the folder the run allows
@@ -22,13 +23,18 @@
 #   - document_open and document_save with a path refuse a design another
 #     window has open, naming its handle (mitcad#1323); a name starting
 #     with two dots is not taken as outside the project (mitcad#1317).
+#   - ui_screenshot of a design whose tab a new design's covers gives the
+#     picture it gave in front, not a black one, and says so
+#     (background_tab); with a sketch open, its glyphs and dimensions too;
+#     with window: true it is refused; no tab comes to the front for it
+#     (mitcad#6143).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-mcp-document-new-test.sh
 
 source "$(dirname "$0")/ui-test-lib.sh"
 
-for tool in jq git; do
+for tool in jq git python3; do
   command -v "$tool" > /dev/null || { echo "$tool is required"; exit 2; }
 done
 CLI=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
@@ -246,6 +252,88 @@ expect '.documents | length == 5' "still five designs"
 expect '[.documents[].path | select(. != null)] | length == (unique | length)' \
   "document_list never lists one path twice"
 [ "$(volume "$FIRST")" = 3000 ] || ui_fail "the first design changed"
+
+echo "--- A picture of a design whose tab is in the background (mitcad#6143)"
+STATS=$(dirname "$0")/ui-image-stats.py
+# picture file arguments: ui_screenshot's inline image into the file.
+picture() {
+  mcp_tool ui_screenshot "$2"
+  jq -r '.result.content[] | select(.type == "image") | .data' "$WORK/answer.json" | base64 -d > "$1"
+  [ -s "$1" ] || ui_fail "no image from ui_screenshot $2"
+}
+# compare a b x y width height: how many of the region's pixels differ in
+# two pictures of one size into changed.json, and as text into CHANGED.
+compare() {
+  python3 -I "$STATS" --png-changed "$@" > "$WORK/changed.json" || ui_fail "$1 and $2 cannot be compared"
+  CHANGED=$(jq -r '"\(.changed) of \(.pixels) pixels differ"' "$WORK/changed.json")
+}
+mcp_tool document_new '{"name": "issue-repro-a"}'
+TUBE=$(jq -r '.document' "$WORK/result.json")
+wait_editable "$TUBE"
+mcp_tool model_command "$(jq -cn --arg d "$TUBE" '{document: $d, command: {cmd: "add_feature", name: "T1",
+  def: {type: "tube", plane: "xy", center: [0, 0], diameter: 20, inner_diameter: 16, height: 30,
+        operation: "new_body"}}}')"
+mcp_tool ui_command "$(jq -cn --arg d "$TUBE" '{document: $d, id: "view.fit"}')"
+ui_sync
+SHOT=$(jq -cn --arg d "$TUBE" '{document: $d, max_size: 700}')
+picture "$WORK/tube-front.png" "$SHOT"
+expect '.of == "view" and (has("background_tab") | not) and (has("view_hidden") | not)' \
+  "the tube's picture with its tab in front"
+SIZE=$(jq -c '[.width, .height]' "$WORK/result.json")
+python3 -I "$STATS" --shot "$WORK/tube-front.png" > "$WORK/shot.json" || ui_fail "the picture in front is no picture"
+jq -e '.colors > 8' "$WORK/shot.json" > /dev/null || ui_fail "the picture in front shows no tube: $(cat "$WORK/shot.json")"
+
+mcp_tool document_new '{"name": "issue-repro-b"}'
+SKETCH=$(jq -r '.document' "$WORK/result.json")
+wait_editable "$SKETCH"
+mcp_tool document_list '{}'
+jq -c '[.documents[] | [.document, .active]]' "$WORK/result.json" > "$WORK/tabs-before.json"
+picture "$WORK/tube-background.png" "$SHOT"
+expect '.background_tab == true and .of == "view" and [.width, .height] == $size' \
+  "its picture in the background says so, in the same size" --argjson size "$SIZE"
+# But for the orientation cube, which an offscreen picture leaves out.
+compare "$WORK/tube-front.png" "$WORK/tube-background.png" 0 0 700 700
+jq -e '.changed * 20 < .pixels' "$WORK/changed.json" > /dev/null ||
+  ui_fail "the picture in the background is not the one in front: $CHANGED"
+echo "ok   the tube is in it as in front ($CHANGED)"
+mcp_tool ui_screenshot "$(jq -cn --arg d "$TUBE" '{document: $d, window: true}')" true
+expect '.background_tab == true and (.error | contains("tab is not in front"))' \
+  "a picture of the window is refused for it, naming its tab"
+mcp_tool document_list '{}'
+expect '[.documents[] | [.document, .active]] == $before[0]' "no tab moved or came to the front" \
+  --slurpfile before "$WORK/tabs-before.json"
+mcp_tool ui_screenshot "$(jq -cn --arg d "$SKETCH" '{document: $d, window: true, max_size: 400}')"
+expect '.of == "window" and (has("background_tab") | not)' "the design in front still gives its window"
+
+# A sketch open in a design whose tab goes to the background: what sketch
+# mode paints over the view (dimensions, constraint glyphs) is in its
+# picture, where an offscreen render of the same size leaves it out.
+mcp_tool model_command "$(jq -cn --arg d "$SKETCH" '{document: $d, command: [{cmd: "sketch.create"},
+  {cmd: "sketch.add_rectangle", sketch: "F1", corner: [0, 0], width: 60, height: 40}]}')"
+mcp_tool ui_command "$(jq -cn --arg d "$SKETCH" '{document: $d, edit: "F1"}')"
+expect '.mode == "sketch"' "the sketch is open"
+ui_sync
+FULL=$(jq -cn --arg d "$SKETCH" '{document: $d, max_size: 4096}')
+picture "$WORK/sketch-front.png" "$FULL"
+mcp_tool document_new '{"name": "issue-repro-c"}'
+wait_editable "$(jq -r '.document' "$WORK/result.json")"
+picture "$WORK/sketch-background.png" "$FULL"
+expect '.background_tab == true' "the open sketch's picture in the background"
+WIDE=$(jq -r '.width' "$WORK/result.json")
+HIGH=$(jq -r '.height' "$WORK/result.json")
+picture "$WORK/sketch-offscreen.png" \
+  "$(jq -cn --arg d "$SKETCH" --argjson w "$WIDE" --argjson h "$HIGH" '{document: $d, width: $w, height: $h}')"
+expect 'has("background_tab") | not' "an offscreen render of a given size is as before"
+# Left of the orientation cube and below the view's banner.
+REGION=(0 $((HIGH / 5)) $((WIDE * 7 / 10)) "$HIGH")
+compare "$WORK/sketch-front.png" "$WORK/sketch-background.png" "${REGION[@]}"
+jq -e '.changed * 50 < .pixels' "$WORK/changed.json" > /dev/null ||
+  ui_fail "the open sketch's picture in the background is not the one in front: $CHANGED"
+echo "ok   the open sketch is in it as in front ($CHANGED)"
+compare "$WORK/sketch-offscreen.png" "$WORK/sketch-background.png" "${REGION[@]}"
+jq -e '.changed >= 100' "$WORK/changed.json" > /dev/null ||
+  ui_fail "the sketch's dimensions and glyphs are not in the picture: $CHANGED from a render without them"
+echo "ok   with its dimensions and glyphs ($CHANGED from a render without them)"
 
 bridge_close
 ui_crashed && ui_fail "the application crashed"

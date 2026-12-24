@@ -22,7 +22,7 @@ root=$(cd "$here/.." && pwd)
 work=$root/build/ui-home-menu
 mkdir -p "$work"
 trap 'ui_cleanup' EXIT
-export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=100
+export MITCAD_TEST_WORK=$work
 export MITCAD_LOG_ORIENTATION_CUBE=1
 export MITCAD_TEST_INPUT=$here/ui-scripts/home-menu.mitcad-ui
 ui_start_display

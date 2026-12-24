@@ -66,6 +66,11 @@ public:
   // that ends in ": " (an application's "Could not export: <message>").
   // `untranslated` is set when a part of it stayed English.
   //
+  // A template with one or two words of its own ("%1 is not %2") does not
+  // take a sentence whose value has a "; " in it and is no message itself
+  // (mitcad#6130): it says too little to be that sentence's template, and
+  // would show it in two languages. The message stays English.
+  //
   // A template with a count, %n (mitcad#3005: "%n edges of %1 were left
   // out", from a Rust message's {plural_count}), is a plural entry of the
   // catalogues: `translated(source, count)` gives the language's form for
@@ -83,6 +88,7 @@ private:
     const char* source = nullptr;
     QRegularExpression pattern;
     int fixed = 0; // its length without the placeholders
+    int words = 0; // the words of its fixed text
     int countGroup = 0; // the capture of its count (%n), or 0 without one
   };
   QString translateWhole(const QString& message, const Translate& translated, int depth, bool* matched) const;

@@ -37,7 +37,6 @@ mkdir -p "$ROOT/build"
 WORK=$(mktemp -d "$ROOT/build/ui-cam-tool-library.XXXXXX")
 trap 'ui_cleanup; rm -rf -- "${WORK:?}"' EXIT
 export MITCAD_TEST_WORK=$WORK
-export MITCAD_TEST_STEP_MS=100
 
 # The design: 55 tools on the router, named "ball 01" or "flat 02", 1 to
 # 12 mm across.

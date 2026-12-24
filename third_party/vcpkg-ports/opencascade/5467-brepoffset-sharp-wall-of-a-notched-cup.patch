@@ -1,0 +1,132 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Offset by intersection (BRepOffset_Inter2d::ConnexIntByInt): at a corner
+of a face, where the image of an edge there comes in several pieces, the
+piece nearest to the corner lies between the chain's ends, and the piece
+at the chain's end passes farther from the corner than it by more than
+four times the offset, the nearest piece is the one intersected with the
+image of the next edge (mitcad#5467). Elsewhere the end piece stays, as
+before (a nearer end piece, or the chain's other end: pieces closing on
+themselves, as the pockets' rings of the lab case 4470-ball-retainer-
+synthetic, whose offsets are built without).
+
+The image is the whole section of two enlarged offsets, cut where it
+crosses the seam of the face's surface. Where that seam lies a little past
+the face (the offset of a notch's wall of large radius, its seam 1.7
+degrees past the wall's edge), the chain of pieces runs from the enlarged
+face's one end to the other, and the corner lies on a piece between them
+(3 mm from the wall's corner, the chain's ends 80 mm and more). The end
+pieces, intersected alone, met nothing there: the section got no vertex
+at the corner and was dropped whole, the offset faces did not meet, and
+the offset intersected them again whole (BRepOffset_Inter3d::
+ConnexIntByArc after BuildOffsetByInter). Those sections lay on the ones
+kept, longer, and their 2D intersections (BRepOffset_Inter2d::Compute's
+EdgeInter) gave thousands of points each (14 056 for one pair), each a
+vertex: 13 to 20 s for each offset in DRAW, and a wall closed over the
+opening or several solids.
+
+The case: MitCad's Shell of a cup (a cylinder of radius 65.86 with a round
+pocket) with a notch through its side whose walls are arcs of radius
+306.5 and 451.6 and whose bottom is a round tangent to both, 2 mm inside,
+sharp joins (Skin, tolerance 1e-6, GeomAbs_Intersection), the top, the
+notch's round, the pocket's floor or the bottom removed, or closed. With
+the patch each ends within 0.4 s. The offset still is not done there: the
+corner vertex found on the piece between is not kept when that piece is
+trimmed (BRepOffset_MakeOffset's TrimEdge keeps a piece's outermost
+vertices, the piece's joints with its neighbours), and the later 2D
+intersection misses the crossing at the very end of the round's tangent
+line.
+
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter2d.cxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter2d.cxx
+index 38ab5870..c515a8fb 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter2d.cxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter2d.cxx
+@@ -1627,6 +1627,76 @@ static double TangentCornerGap(const TopoDS_Vertex&      theV,
+   return 5.e-2 * std::abs(theOffset);
+ }
+ 
++//=======================================================================
++// function : PieceAtCorner
++// purpose  : Of the pieces theSeq of an edge's image on a face (in their
++//            order along it), the one intersected at the corner theV:
++//            theDefault, the piece at the end of the chain there, unless it
++//            passes farther from the corner's point than a piece between
++//            the chain's ends by more than four offsets: that piece then.
++//            (mitcad#5467) The image is the whole section of two enlarged
++//            offsets, cut where it crosses the seam of the face's surface:
++//            where that seam lies a little past the face (the offset of a
++//            notch's wall of large radius, its seam 1.7 degrees past the
++//            wall's edge), the chain of pieces runs from the enlarged
++//            face's one end to the other and the corner lies on a piece
++//            between (3 mm from the wall's corner, the chain's ends 80 mm
++//            and more). The end pieces, intersected alone, met nothing
++//            there: the section got no vertex at the corner and was dropped
++//            whole, the offset faces did not meet, and the offset
++//            intersected them again whole: the sections found again lay on
++//            those kept, and their 2D intersections gave thousands of
++//            points (13 to 20 s, and a wall closed over the opening). The
++//            offset's corner lies about the offset from the original one,
++//            so a piece passing several offsets farther does not hold it;
++//            nearer, the end piece stays (the lofts and tori of the OCCT
++//            lab's cases 2415, 2433, 2457 and 2494, whose end pieces meet
++//            nothing at some corners and whose offsets are made without).
++//=======================================================================
++static TopoDS_Edge PieceAtCorner(const NCollection_Sequence<TopoDS_Shape>& theSeq,
++                                 const TopoDS_Edge&                        theDefault,
++                                 const TopoDS_Vertex&                      theV,
++                                 const double                              theOffset)
++{
++  if (theSeq.Length() < 2 || theV.IsNull())
++  {
++    return theDefault;
++  }
++  const TopoDS_Vertex aCorner  = BRepLib_MakeVertex(BRep_Tool::Pnt(theV));
++  double              aDefault = RealLast();
++  double              aBest    = RealLast();
++  TopoDS_Edge         aNearest;
++  int                 aNearestAt = 0;
++  for (int i = 1; i <= theSeq.Length(); ++i)
++  {
++    BRepExtrema_DistShapeShape aDist(aCorner, theSeq(i));
++    if (!aDist.IsDone() || aDist.NbSolution() == 0)
++    {
++      continue;
++    }
++    if (theSeq(i).IsEqual(theDefault))
++    {
++      aDefault = aDist.Value();
++    }
++    if (aDist.Value() < aBest)
++    {
++      aBest      = aDist.Value();
++      aNearest   = TopoDS::Edge(theSeq(i));
++      aNearestAt = i;
++    }
++  }
++  // (only a piece between the chain's ends: where the nearest is the
++  // chain's other end, the image's pieces close on themselves or run there
++  // and back, and the end piece stays, as for the pockets' rings of the
++  // OCCT lab's case 4470-ball-retainer-synthetic)
++  if (aNearest.IsNull() || aNearestAt == 1 || aNearestAt == theSeq.Length()
++      || aDefault <= aBest + 4. * std::max(std::abs(theOffset), Precision::Confusion()))
++  {
++    return theDefault;
++  }
++  return aNearest;
++}
++
+ //! Whether the two images (an edge or a compound of edges) are the same
+ //! shape or hold the same edges (mitcad#3527: two consecutive edges of a
+ //! face across a vanishing face from one face beyond got its one section,
+@@ -3689,6 +3759,10 @@ bool BRepOffset_Inter2d::ConnexIntByInt(
+           aE1 = TopoDS::Edge(NE1seq.First());
+           aE2 = TopoDS::Edge(NE2seq.Last());
+         }
++        // (mitcad#5467) the piece that passes the corner, where the piece
++        // at the chain's end there passes far from it
++        aE1 = PieceAtCorner(NE1seq, aE1, Vref, Offset);
++        aE2 = PieceAtCorner(NE2seq, aE2, Vref, Offset);
+ 
+         if (aE1.Orientation() == TopAbs_REVERSED)
+         {

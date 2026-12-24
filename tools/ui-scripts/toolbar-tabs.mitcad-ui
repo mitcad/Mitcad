@@ -11,7 +11,9 @@
 #      same way;
 #   3. Customize Toolbar… of SOLID: Sweep's check box ticked gives it a
 #      button in Create;
-#   4. Reset Toolbar from Loft's row menu in Create: Sweep's button goes;
+#   4. Reset Toolbar from Loft's row menu in Create asks first
+#      (mitcad#6257): Enter cancels and Sweep's button stays, Reset takes
+#      it away;
 #      4b. the Assemble group on Solid (mitcad#2859) on by default, used
 #      with the Assembly tab hidden, turned off in Customize Toolbar… and
 #      back by Reset Toolbar of SOLID; the Assembly tab's wider group and
@@ -20,54 +22,59 @@
 #      leaves its commands in search, and showing it brings its chosen
 #      button back in place. Reset Toolbar restores the default group.
 #   6. Sketch: Lines and Rectangles taken off the toolbar with their Show
-#      button ticks and shown again (mitcad#3198).
+#      button ticks and shown again (mitcad#3198); Lines' menu button has
+#      Reset This Group in its right-click menu, and Customize Toolbar…'s
+#      Reset Toolbar asks over the dialog, which stays when cancelled
+#      (mitcad#6257).
+# Customize Toolbar…'s Reset Toolbar is disabled on the unchanged Solid and
+# Sketch tabs and enabled once Sketch has a change (mitcad#6386).
 expect-ever 'View area' 30
 wait-idle
 expect-ever '^Ribbon tab SURFACE at ' 30
 expect-ever '^Ribbon tabs button at ' 30
-expect-ribbon-labels Start Solid Surface Mesh 'Sheet Parts' Assembly Build '3D Print' Laser CNC Manage
+expect-ribbon-labels Start Solid Surface Mesh 'Sheet Parts' Assembly Build Static Modal Buckling Thermal 'Thermal Stress' Nonlinear Fatigue Topology 'Print Strength' Aerodynamics Propeller Pump Airflow '3D Print' Laser CNC Manage
 wait-idle
 
 # 1. Surface hidden from the SOLID tab's right-click menu.
 mark
 context-menu-logged '^Ribbon tab SOLID at ' Surface
-wait-log '^Ribbon tabs menu SOLID: Solid \| Surface \| Mesh \| Sheet Parts \| Assembly \| Build \| 3D Print \| Laser \| CNC \| Manage \| - \| Customize Toolbar'
+wait-log '^Ribbon tabs menu SOLID: Solid \| Surface \| Mesh \| Sheet Parts \| Assembly \| Build \| Static \| Modal \| Buckling \| Thermal \| Thermal Stress \| Nonlinear \| Fatigue \| Topology \| Print Strength \| Aerodynamics \| Propeller \| Pump \| Airflow \| 3D Print \| Laser \| CNC \| Manage \| - \| Customize Toolbar'
 wait-log '^Ribbon tab SURFACE hidden$'
-wait-log '^Ribbon tabs: START, SOLID, MESH, SHEET PARTS, ASSEMBLY, BUILD, MAKE_PRINT, MAKE_LASER, MAKE_CNC, MANAGE [(]shown SOLID[)]$'
+wait-log '^Ribbon tabs: START, SOLID, MESH, SHEET PARTS, ASSEMBLY, BUILD, SIMULATE_STATIC, SIMULATE_MODAL, SIMULATE_BUCKLING, SIMULATE_THERMAL, SIMULATE_THERMAL_STRESS, SIMULATE_NONLINEAR, SIMULATE_FATIGUE, SIMULATE_TOPOLOGY, SIMULATE_PRINT_STRENGTH, SIMULATE_AERODYNAMICS, SIMULATE_PROPELLER, SIMULATE_PUMP, SIMULATE_AIRFLOW, MAKE_PRINT, MAKE_LASER, MAKE_CNC, MANAGE [(]shown SOLID[)]$'
 wait-idle
-expect-ribbon-labels Start Solid Mesh 'Sheet Parts' Assembly Build '3D Print' Laser CNC Manage
+expect-ribbon-labels Start Solid Mesh 'Sheet Parts' Assembly Build Static Modal Buckling Thermal 'Thermal Stress' Nonlinear Fatigue Topology 'Print Strength' Aerodynamics Propeller Pump Airflow '3D Print' Laser CNC Manage
 
 # 2. Surface shown again from the + after the last tab.
 sleep 300
 mark
 click-logged '^Ribbon tabs button at '
-wait-log '^Ribbon tabs menu shown: SOLID, MESH, SHEET PARTS, ASSEMBLY, BUILD, MAKE_PRINT, MAKE_LASER, MAKE_CNC, MANAGE$'
+wait-log '^Ribbon tabs menu shown: SOLID, MESH, SHEET PARTS, ASSEMBLY, BUILD, SIMULATE_STATIC, SIMULATE_MODAL, SIMULATE_BUCKLING, SIMULATE_THERMAL, SIMULATE_THERMAL_STRESS, SIMULATE_NONLINEAR, SIMULATE_FATIGUE, SIMULATE_TOPOLOGY, SIMULATE_PRINT_STRENGTH, SIMULATE_AERODYNAMICS, SIMULATE_PROPELLER, SIMULATE_PUMP, SIMULATE_AIRFLOW, MAKE_PRINT, MAKE_LASER, MAKE_CNC, MANAGE$'
 popup Surface
 wait-log '^Ribbon tab SURFACE shown$'
-wait-log '^Ribbon tabs: START, SOLID, SURFACE, MESH, SHEET PARTS, ASSEMBLY, BUILD, MAKE_PRINT, MAKE_LASER, MAKE_CNC, MANAGE [(]shown SOLID[)]$'
+wait-log '^Ribbon tabs: START, SOLID, SURFACE, MESH, SHEET PARTS, ASSEMBLY, BUILD, SIMULATE_STATIC, SIMULATE_MODAL, SIMULATE_BUCKLING, SIMULATE_THERMAL, SIMULATE_THERMAL_STRESS, SIMULATE_NONLINEAR, SIMULATE_FATIGUE, SIMULATE_TOPOLOGY, SIMULATE_PRINT_STRENGTH, SIMULATE_AERODYNAMICS, SIMULATE_PROPELLER, SIMULATE_PUMP, SIMULATE_AIRFLOW, MAKE_PRINT, MAKE_LASER, MAKE_CNC, MANAGE [(]shown SOLID[)]$'
 wait-idle
-expect-ribbon-labels Start Solid Surface Mesh 'Sheet Parts' Assembly Build '3D Print' Laser CNC Manage
+expect-ribbon-labels Start Solid Surface Mesh 'Sheet Parts' Assembly Build Static Modal Buckling Thermal 'Thermal Stress' Nonlinear Fatigue Topology 'Print Strength' Aerodynamics Propeller Pump Airflow '3D Print' Laser CNC Manage
 
 # 2b. Assembly (mitcad#2690) hidden and shown again from the + like the
 # other model tabs.
 sleep 300
 mark
 click-logged '^Ribbon tabs button at '
-wait-log '^Ribbon tabs menu shown: SOLID, SURFACE, MESH, SHEET PARTS, ASSEMBLY, BUILD, MAKE_PRINT, MAKE_LASER, MAKE_CNC, MANAGE$'
+wait-log '^Ribbon tabs menu shown: SOLID, SURFACE, MESH, SHEET PARTS, ASSEMBLY, BUILD, SIMULATE_STATIC, SIMULATE_MODAL, SIMULATE_BUCKLING, SIMULATE_THERMAL, SIMULATE_THERMAL_STRESS, SIMULATE_NONLINEAR, SIMULATE_FATIGUE, SIMULATE_TOPOLOGY, SIMULATE_PRINT_STRENGTH, SIMULATE_AERODYNAMICS, SIMULATE_PROPELLER, SIMULATE_PUMP, SIMULATE_AIRFLOW, MAKE_PRINT, MAKE_LASER, MAKE_CNC, MANAGE$'
 popup Assembly
 wait-log '^Ribbon tab ASSEMBLY hidden$'
-wait-log '^Ribbon tabs: START, SOLID, SURFACE, MESH, SHEET PARTS, BUILD, MAKE_PRINT, MAKE_LASER, MAKE_CNC, MANAGE [(]shown SOLID[)]$'
+wait-log '^Ribbon tabs: START, SOLID, SURFACE, MESH, SHEET PARTS, BUILD, SIMULATE_STATIC, SIMULATE_MODAL, SIMULATE_BUCKLING, SIMULATE_THERMAL, SIMULATE_THERMAL_STRESS, SIMULATE_NONLINEAR, SIMULATE_FATIGUE, SIMULATE_TOPOLOGY, SIMULATE_PRINT_STRENGTH, SIMULATE_AERODYNAMICS, SIMULATE_PROPELLER, SIMULATE_PUMP, SIMULATE_AIRFLOW, MAKE_PRINT, MAKE_LASER, MAKE_CNC, MANAGE [(]shown SOLID[)]$'
 wait-idle
-expect-ribbon-labels Start Solid Surface Mesh 'Sheet Parts' Build '3D Print' Laser CNC Manage
+expect-ribbon-labels Start Solid Surface Mesh 'Sheet Parts' Build Static Modal Buckling Thermal 'Thermal Stress' Nonlinear Fatigue Topology 'Print Strength' Aerodynamics Propeller Pump Airflow '3D Print' Laser CNC Manage
 sleep 300
 mark
 click-logged '^Ribbon tabs button at '
-wait-log '^Ribbon tabs menu shown: SOLID, SURFACE, MESH, SHEET PARTS, BUILD, MAKE_PRINT, MAKE_LASER, MAKE_CNC, MANAGE$'
+wait-log '^Ribbon tabs menu shown: SOLID, SURFACE, MESH, SHEET PARTS, BUILD, SIMULATE_STATIC, SIMULATE_MODAL, SIMULATE_BUCKLING, SIMULATE_THERMAL, SIMULATE_THERMAL_STRESS, SIMULATE_NONLINEAR, SIMULATE_FATIGUE, SIMULATE_TOPOLOGY, SIMULATE_PRINT_STRENGTH, SIMULATE_AERODYNAMICS, SIMULATE_PROPELLER, SIMULATE_PUMP, SIMULATE_AIRFLOW, MAKE_PRINT, MAKE_LASER, MAKE_CNC, MANAGE$'
 popup Assembly
 wait-log '^Ribbon tab ASSEMBLY shown$'
-wait-log '^Ribbon tabs: START, SOLID, SURFACE, MESH, SHEET PARTS, ASSEMBLY, BUILD, MAKE_PRINT, MAKE_LASER, MAKE_CNC, MANAGE [(]shown SOLID[)]$'
+wait-log '^Ribbon tabs: START, SOLID, SURFACE, MESH, SHEET PARTS, ASSEMBLY, BUILD, SIMULATE_STATIC, SIMULATE_MODAL, SIMULATE_BUCKLING, SIMULATE_THERMAL, SIMULATE_THERMAL_STRESS, SIMULATE_NONLINEAR, SIMULATE_FATIGUE, SIMULATE_TOPOLOGY, SIMULATE_PRINT_STRENGTH, SIMULATE_AERODYNAMICS, SIMULATE_PROPELLER, SIMULATE_PUMP, SIMULATE_AIRFLOW, MAKE_PRINT, MAKE_LASER, MAKE_CNC, MANAGE [(]shown SOLID[)]$'
 wait-idle
-expect-ribbon-labels Start Solid Surface Mesh 'Sheet Parts' Assembly Build '3D Print' Laser CNC Manage
+expect-ribbon-labels Start Solid Surface Mesh 'Sheet Parts' Assembly Build Static Modal Buckling Thermal 'Thermal Stress' Nonlinear Fatigue Topology 'Print Strength' Aerodynamics Propeller Pump Airflow '3D Print' Laser CNC Manage
 
 # 2c. Mesh (mitcad#5250) hidden and shown again from the + like the other
 # model tabs; its groups, every mesh tool a button; the Solid tab's Mesh
@@ -80,21 +87,21 @@ expect-ever '^Ribbon group MESH/CONVERT buttons: solid[.]convert_mesh, solid[.]m
 sleep 300
 mark
 click-logged '^Ribbon tabs button at '
-wait-log '^Ribbon tabs menu shown: SOLID, SURFACE, MESH, SHEET PARTS, ASSEMBLY, BUILD, MAKE_PRINT, MAKE_LASER, MAKE_CNC, MANAGE$'
+wait-log '^Ribbon tabs menu shown: SOLID, SURFACE, MESH, SHEET PARTS, ASSEMBLY, BUILD, SIMULATE_STATIC, SIMULATE_MODAL, SIMULATE_BUCKLING, SIMULATE_THERMAL, SIMULATE_THERMAL_STRESS, SIMULATE_NONLINEAR, SIMULATE_FATIGUE, SIMULATE_TOPOLOGY, SIMULATE_PRINT_STRENGTH, SIMULATE_AERODYNAMICS, SIMULATE_PROPELLER, SIMULATE_PUMP, SIMULATE_AIRFLOW, MAKE_PRINT, MAKE_LASER, MAKE_CNC, MANAGE$'
 popup Mesh
 wait-log '^Ribbon tab MESH hidden$'
-wait-log '^Ribbon tabs: START, SOLID, SURFACE, SHEET PARTS, ASSEMBLY, BUILD, MAKE_PRINT, MAKE_LASER, MAKE_CNC, MANAGE [(]shown SOLID[)]$'
+wait-log '^Ribbon tabs: START, SOLID, SURFACE, SHEET PARTS, ASSEMBLY, BUILD, SIMULATE_STATIC, SIMULATE_MODAL, SIMULATE_BUCKLING, SIMULATE_THERMAL, SIMULATE_THERMAL_STRESS, SIMULATE_NONLINEAR, SIMULATE_FATIGUE, SIMULATE_TOPOLOGY, SIMULATE_PRINT_STRENGTH, SIMULATE_AERODYNAMICS, SIMULATE_PROPELLER, SIMULATE_PUMP, SIMULATE_AIRFLOW, MAKE_PRINT, MAKE_LASER, MAKE_CNC, MANAGE [(]shown SOLID[)]$'
 wait-idle
-expect-ribbon-labels Start Solid Surface 'Sheet Parts' Assembly Build '3D Print' Laser CNC Manage
+expect-ribbon-labels Start Solid Surface 'Sheet Parts' Assembly Build Static Modal Buckling Thermal 'Thermal Stress' Nonlinear Fatigue Topology 'Print Strength' Aerodynamics Propeller Pump Airflow '3D Print' Laser CNC Manage
 sleep 300
 mark
 click-logged '^Ribbon tabs button at '
-wait-log '^Ribbon tabs menu shown: SOLID, SURFACE, SHEET PARTS, ASSEMBLY, BUILD, MAKE_PRINT, MAKE_LASER, MAKE_CNC, MANAGE$'
+wait-log '^Ribbon tabs menu shown: SOLID, SURFACE, SHEET PARTS, ASSEMBLY, BUILD, SIMULATE_STATIC, SIMULATE_MODAL, SIMULATE_BUCKLING, SIMULATE_THERMAL, SIMULATE_THERMAL_STRESS, SIMULATE_NONLINEAR, SIMULATE_FATIGUE, SIMULATE_TOPOLOGY, SIMULATE_PRINT_STRENGTH, SIMULATE_AERODYNAMICS, SIMULATE_PROPELLER, SIMULATE_PUMP, SIMULATE_AIRFLOW, MAKE_PRINT, MAKE_LASER, MAKE_CNC, MANAGE$'
 popup Mesh
 wait-log '^Ribbon tab MESH shown$'
-wait-log '^Ribbon tabs: START, SOLID, SURFACE, MESH, SHEET PARTS, ASSEMBLY, BUILD, MAKE_PRINT, MAKE_LASER, MAKE_CNC, MANAGE [(]shown SOLID[)]$'
+wait-log '^Ribbon tabs: START, SOLID, SURFACE, MESH, SHEET PARTS, ASSEMBLY, BUILD, SIMULATE_STATIC, SIMULATE_MODAL, SIMULATE_BUCKLING, SIMULATE_THERMAL, SIMULATE_THERMAL_STRESS, SIMULATE_NONLINEAR, SIMULATE_FATIGUE, SIMULATE_TOPOLOGY, SIMULATE_PRINT_STRENGTH, SIMULATE_AERODYNAMICS, SIMULATE_PROPELLER, SIMULATE_PUMP, SIMULATE_AIRFLOW, MAKE_PRINT, MAKE_LASER, MAKE_CNC, MANAGE [(]shown SOLID[)]$'
 wait-idle
-expect-ribbon-labels Start Solid Surface Mesh 'Sheet Parts' Assembly Build '3D Print' Laser CNC Manage
+expect-ribbon-labels Start Solid Surface Mesh 'Sheet Parts' Assembly Build Static Modal Buckling Thermal 'Thermal Stress' Nonlinear Fatigue Topology 'Print Strength' Aerodynamics Propeller Pump Airflow '3D Print' Laser CNC Manage
 
 # 3. Customize Toolbar…: Sweep gets a button in Create.
 sleep 300
@@ -104,6 +111,7 @@ wait-log '^Ribbon tabs menu SOLID: '
 popup 'Customize Toolbar'
 focus-dialog '^Customize Toolbar$'
 wait-log '^Customize Toolbar dialog SOLID: '
+expect-widget-property customizeReset enabled false
 focus-widget customize_solid.sweep
 key space
 key Return
@@ -113,7 +121,23 @@ wait-log '^Ribbon group SOLID/CREATE buttons: sketch.create, solid.extrude, soli
 wait-log '^Ribbon groups made again from the layout$'
 wait-idle
 
-# 4. Reset Toolbar from a command row's menu: Create as the default has it.
+# 4. Reset Toolbar from a command row's menu. Asked first (mitcad#6257):
+# Enter is Cancel and changes nothing; Reset gives Create as the default
+# has it.
+sleep 300
+mark
+click-logged '^Ribbon SOLID/CREATE at '
+wait-log '^Ribbon menu SOLID/CREATE: '
+row-menu solid.loft
+popup 'Reset Toolbar'
+wait-log '^Toolbar reset asked: SOLID$'
+focus-dialog '^(Reset Toolbar|Reset the Solid tab[?])$'
+key Return
+wait-log '^Toolbar reset cancelled: SOLID$'
+focus-main
+wait-idle
+expect-no-log '^Toolbar reset: SOLID$'
+expect-no-log '^Ribbon groups made again from the layout$'
 sleep 300
 mark
 click-logged '^Ribbon SOLID/CREATE at '
@@ -121,6 +145,8 @@ wait-log '^Ribbon menu SOLID/CREATE: '
 row-menu solid.loft
 wait-log '^Toolbar menu SOLID/CREATE solid.loft: .*Customize Toolbar.* [|] Reset Toolbar'
 popup 'Reset Toolbar'
+focus-dialog '^(Reset Toolbar|Reset the Solid tab[?])$'
+button '^Reset$'
 focus-main
 wait-log '^Toolbar reset: SOLID$'
 wait-log '^Ribbon group SOLID/CREATE buttons: sketch.create, solid.extrude, solid.revolve, solid.hole$'
@@ -141,10 +167,10 @@ expect-ever '^Ribbon group ASSEMBLY/INSERT buttons: insert.library_component, in
 sleep 300
 mark
 click-logged '^Ribbon tabs button at '
-wait-log '^Ribbon tabs menu shown: SOLID, SURFACE, MESH, SHEET PARTS, ASSEMBLY, BUILD, MAKE_PRINT, MAKE_LASER, MAKE_CNC, MANAGE$'
+wait-log '^Ribbon tabs menu shown: SOLID, SURFACE, MESH, SHEET PARTS, ASSEMBLY, BUILD, SIMULATE_STATIC, SIMULATE_MODAL, SIMULATE_BUCKLING, SIMULATE_THERMAL, SIMULATE_THERMAL_STRESS, SIMULATE_NONLINEAR, SIMULATE_FATIGUE, SIMULATE_TOPOLOGY, SIMULATE_PRINT_STRENGTH, SIMULATE_AERODYNAMICS, SIMULATE_PROPELLER, SIMULATE_PUMP, SIMULATE_AIRFLOW, MAKE_PRINT, MAKE_LASER, MAKE_CNC, MANAGE$'
 popup Assembly
 wait-log '^Ribbon tab ASSEMBLY hidden$'
-wait-log '^Ribbon tabs: START, SOLID, SURFACE, MESH, SHEET PARTS, BUILD, MAKE_PRINT, MAKE_LASER, MAKE_CNC, MANAGE [(]shown SOLID[)]$'
+wait-log '^Ribbon tabs: START, SOLID, SURFACE, MESH, SHEET PARTS, BUILD, SIMULATE_STATIC, SIMULATE_MODAL, SIMULATE_BUCKLING, SIMULATE_THERMAL, SIMULATE_THERMAL_STRESS, SIMULATE_NONLINEAR, SIMULATE_FATIGUE, SIMULATE_TOPOLOGY, SIMULATE_PRINT_STRENGTH, SIMULATE_AERODYNAMICS, SIMULATE_PROPELLER, SIMULATE_PUMP, SIMULATE_AIRFLOW, MAKE_PRINT, MAKE_LASER, MAKE_CNC, MANAGE [(]shown SOLID[)]$'
 wait-idle
 sleep 300
 mark
@@ -172,13 +198,16 @@ wait-log '^Ribbon groups made again from the layout$'
 wait-idle
 mark
 context-menu-logged '^Ribbon tab SOLID at ' 'Reset Toolbar'
+focus-dialog '^(Reset Toolbar|Reset the Solid tab[?])$'
+button '^Reset$'
+focus-main
 wait-log '^Toolbar reset: SOLID$'
 wait-log '^Ribbon groups of SOLID: CREATE, MODIFY, ASSEMBLE, CONSTRUCT, INSPECT, INSERT, SELECT$'
 wait-idle
 sleep 300
 mark
 click-logged '^Ribbon tabs button at '
-wait-log '^Ribbon tabs menu shown: SOLID, SURFACE, MESH, SHEET PARTS, BUILD, MAKE_PRINT, MAKE_LASER, MAKE_CNC, MANAGE$'
+wait-log '^Ribbon tabs menu shown: SOLID, SURFACE, MESH, SHEET PARTS, BUILD, SIMULATE_STATIC, SIMULATE_MODAL, SIMULATE_BUCKLING, SIMULATE_THERMAL, SIMULATE_THERMAL_STRESS, SIMULATE_NONLINEAR, SIMULATE_FATIGUE, SIMULATE_TOPOLOGY, SIMULATE_PRINT_STRENGTH, SIMULATE_AERODYNAMICS, SIMULATE_PROPELLER, SIMULATE_PUMP, SIMULATE_AIRFLOW, MAKE_PRINT, MAKE_LASER, MAKE_CNC, MANAGE$'
 popup Assembly
 wait-log '^Ribbon tab ASSEMBLY shown$'
 wait-idle
@@ -275,6 +304,9 @@ wait-log '^Customize Toolbar SKETCH: group SKETCH/INSERT off, sketch.insert_dxf 
 wait-idle
 mark
 context-menu-logged '^Ribbon tab SKETCH at ' 'Reset Toolbar'
+focus-dialog '^(Reset Toolbar|Reset the Sketch tab[?])$'
+button '^Reset$'
+focus-main
 wait-log '^Toolbar reset: SKETCH$'
 wait-log '^Ribbon groups of SKETCH: CREATE, MODIFY, CONSTRAINTS, INSPECT, INSERT, SELECT, FINISH SKETCH$'
 wait-log '^Ribbon group SKETCH/INSERT buttons: sketch.insert_dxf$'
@@ -285,10 +317,31 @@ wait-idle
 # toolbar while Create and its other buttons stay and Create's menu still
 # offers Line and Midpoint Line; ticked again, the menu button is back.
 # Rectangles hidden the same way, then a tick on one of its commands shows
-# it again as that command's split button. Reset Toolbar restores the tab.
+# it again as that command's split button. Customize Toolbar…'s Reset
+# Toolbar restores the tab; cancelled, the dialog stays with its ticks.
+# Modify and Insert are hidden first: in a window 1024 px wide the tab's
+# groups do not all fit, Create folds to its caption and has no buttons to
+# right-click. Without the two it keeps them on every screen; the reset at
+# the end brings both back. The dialog's Reset Toolbar (mitcad#6386): off
+# with nothing to reset, on once the two groups are hidden.
 mark
 context-menu-logged '^Ribbon tab SKETCH at ' 'Customize Toolbar'
 focus-dialog '^Customize Toolbar$'
+expect-widget-property customizeReset enabled false
+focus-widget 'customizeGroup_SKETCH/MODIFY'
+key space
+focus-widget 'customizeGroup_SKETCH/INSERT'
+key space
+key Return
+focus-main
+wait-log '^Customize Toolbar SKETCH: group SKETCH/MODIFY off, group SKETCH/INSERT off$'
+wait-log '^Ribbon groups of SKETCH: CREATE, CONSTRAINTS, INSPECT, SELECT, FINISH SKETCH$'
+wait-idle
+
+mark
+context-menu-logged '^Ribbon tab SKETCH at ' 'Customize Toolbar'
+focus-dialog '^Customize Toolbar$'
+expect-widget-property customizeReset enabled true
 expect-widget-property 'customizeSubmenu_SKETCH/CREATE/Lines' checked true
 expect-widget-property customize_sketch.line checked true
 expect-widget-property customize_sketch.line_midpoint checked false
@@ -298,6 +351,11 @@ key Return
 focus-main
 wait-log '^Customize Toolbar SKETCH: sketch.line off$'
 wait-log '^Ribbon menu button SKETCH/CREATE/Lines$'
+wait-log '^Ribbon menu button SKETCH/CREATE/Lines at '
+wait-idle
+# The menu button's right-click has Reset This Group too (mitcad#6257).
+context-menu-logged '^Ribbon menu button SKETCH/CREATE/Lines at ' cancel
+wait-log '^Toolbar menu SKETCH/CREATE/Lines: .*Customize Toolbar.* [|] Reset Toolbar [|] - [|] Reset This Group$'
 wait-idle
 
 mark
@@ -354,8 +412,22 @@ wait-idle
 expect-no-log '^Ribbon submenu button hidden '
 
 mark
-context-menu-logged '^Ribbon tab SKETCH at ' 'Reset Toolbar'
+context-menu-logged '^Ribbon tab SKETCH at ' 'Customize Toolbar'
+focus-dialog '^Customize Toolbar$'
+expect-widget-property customizeReset enabled true
+button '^Reset Toolbar$'
+focus-dialog '^(Reset Toolbar|Reset the Sketch tab[?])$'
+button '^Cancel$'
+wait-log '^Toolbar reset cancelled: SKETCH$'
+focus-dialog '^Customize Toolbar$'
+expect-widget-property customize_sketch.rectangle_center checked true
+expect-no-log '^Toolbar reset: SKETCH$'
+button '^Reset Toolbar$'
+focus-dialog '^(Reset Toolbar|Reset the Sketch tab[?])$'
+button '^Reset$'
+focus-main
 wait-log '^Toolbar reset: SKETCH$'
 wait-log '^Ribbon group SKETCH/CREATE buttons: sketch\.line, sketch\.point, sketch\.rectangle, sketch\.circle, '
+wait-log '^Ribbon groups of SKETCH: CREATE, MODIFY, CONSTRAINTS, INSPECT, INSERT, SELECT, FINISH SKETCH$'
 wait-idle
 expect-no-log '^Ribbon menu button SKETCH/CREATE/Lines$'

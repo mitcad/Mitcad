@@ -20,6 +20,12 @@
 //! state (`I<item>-stored-<k>.shape`), to find the first item whose result
 //! deviates from the file's.
 //!
+//! With `MITCAD_IMPORT_DRESSUPS_STATES` set too (to anything), only those
+//! items' states are written, `I<item>-stored-<k>.shape`, and nothing is
+//! replayed (mitcad#6053): a test that needs one stored body of a long
+//! timeline (`tools/cli/offset-across-seams-rib-state-test.cmake`) does not
+//! wait for the items before it. The import's report then has no items.
+//!
 //! A fillet or chamfer that a pattern or mirror of features repeats on its
 //! copies runs inside the pattern's evaluation, on a body only the pattern
 //! has (mitcad#2722). While the dump is on, each candidate is evaluated
@@ -212,7 +218,58 @@ fn taken_items() -> &'static [i64] {
     })
 }
 
+/// Whether only the named items' states are written and nothing is replayed
+/// (`MITCAD_IMPORT_DRESSUPS_STATES`, mitcad#6053).
+fn states_alone() -> bool {
+    std::env::var_os("MITCAD_IMPORT_DRESSUPS_STATES").is_some_and(|v| !v.is_empty())
+}
+
 impl<K: ImportKernel> Importer<'_, K> {
+    /// Writes the stored bodies of the history states the named items made
+    /// (`MITCAD_IMPORT_DRESSUPS_ITEMS`), where only those are asked for
+    /// ([`states_alone`], mitcad#6053): whether they were, so that nothing
+    /// is replayed. Each item without a state, and each state that cannot
+    /// be built, is said on standard error.
+    pub(crate) fn dump_states_alone(&mut self) -> bool {
+        let Some(dir) = directory().filter(|_| states_alone()) else {
+            return false;
+        };
+        for &index in taken_items() {
+            match self.oracle.state_of_item(index) {
+                Some(state) => match self.dump_state(dir, index, state) {
+                    Ok(count) => eprintln!(
+                        "import: item {index}: {count} stored bodies of its state {state} written, \
+                         nothing replayed"
+                    ),
+                    Err(e) => eprintln!("import: item {index}: its state {state}: {e}"),
+                },
+                None => eprintln!("import: item {index}: no state of its own in the file"),
+            }
+        }
+        true
+    }
+
+    /// Writes every stored body of history state `state`, the one item
+    /// `index` made, as `I<index>-stored-<k>.shape`: how many.
+    fn dump_state(&mut self, dir: &Path, index: i64, state: usize) -> Result<usize, String> {
+        let design = file_name(&self.report.label);
+        std::fs::create_dir_all(dir.join(&design)).map_err(|e| e.to_string())?;
+        let kernel = self.doc.kernel();
+        let mut count = 0;
+        for (k, (stored, _)) in self.oracle.state(kernel, state)?.iter().enumerate() {
+            let bytes = kernel
+                .shape_bytes(&stored.shape)
+                .map_err(|e| e.to_string())?;
+            std::fs::write(
+                dir.join(format!("{design}/I{index}-stored-{k}.shape")),
+                bytes,
+            )
+            .map_err(|e| e.to_string())?;
+            count += 1;
+        }
+        Ok(count)
+    }
+
     /// Candidate `c` of item `index` was taken: written to the dump (its
     /// result as the input) when `MITCAD_IMPORT_DRESSUPS_ITEMS` names the
     /// item.
@@ -251,17 +308,8 @@ impl<K: ImportKernel> Importer<'_, K> {
                 );
             }
         }
-        if let Some(states) = states
-            && let Ok(bodies) = self.oracle.state(kernel, states.after)
-        {
-            for (k, (stored, _)) in bodies.iter().enumerate() {
-                if let Ok(bytes) = kernel.shape_bytes(&stored.shape) {
-                    let _ = std::fs::write(
-                        dir.join(format!("{design}/I{index}-stored-{k}.shape")),
-                        bytes,
-                    );
-                }
-            }
+        if let Some(states) = states {
+            let _ = self.dump_state(dir, index, states.after);
         }
     }
 

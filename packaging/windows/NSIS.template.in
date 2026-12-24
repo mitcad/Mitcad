@@ -47,10 +47,15 @@
 ; then it ends the programs from bin of this session but MitCad first, and
 ; ends with exit code 3 only if something still runs. AllowSkipFiles is
 ; off: a file that cannot be written is never skipped (silently: aborted).
+; Per user only (mitcad#5973): with the cpack variable
+; CPACK_MITCAD_PER_USER_ONLY ON (a trial version's package) the installer
+; asks for no scope and installs just for the current user; /AllUsers is
+; refused with exit code 4 and nothing is changed.
 ; Exit codes: 0 done, 1 cancelled, 2 aborted (also: the earlier version
 ; could not be uninstalled, or a file could not be written), 3 programs
 ; from the installation are running (silent; nothing was changed; with
-; /EndPrograms, what it could not end), 740
+; /EndPrograms, what it could not end), 4 for all users asked of a
+; per-user-only installer, 740
 ; elevated but still no administrator rights, 1223 the elevation was
 ; refused.
 
@@ -64,6 +69,8 @@
   !define MITCAD_VENDOR_KEY "Software\@CPACK_PACKAGE_VENDOR@\@CPACK_PACKAGE_INSTALL_REGISTRY_KEY@"
   !define MITCAD_UNINSTALLER "@CPACK_NSIS_UNINSTALL_NAME@.exe"
   !define MITCAD_SCOPE_FILE "installation.ini"
+  ; "ON": only ever just for the current user (mitcad#5973).
+  !define MITCAD_PER_USER_ONLY "@CPACK_MITCAD_PER_USER_ONLY@"
   ; Button_SetElevationRequiredState: the shield on the Next button.
   !define MITCAD_BCM_SETSHIELD 0x160C
   ; The exit code when programs from the installation run (mitcad#1454;
@@ -682,6 +689,14 @@ Function .onInit
       ${EndIf}
     ${EndIf}
   ${EndIf}
+!if "${MITCAD_PER_USER_ONLY}" == "ON"
+  ${If} $0 == 1
+    MessageBox MB_OK|MB_ICONSTOP "@CPACK_NSIS_PACKAGE_NAME@ installs just for the current user." /SD IDOK
+    SetErrorLevel 4
+    Quit
+  ${EndIf}
+  StrCpy $MitcadAllUsers 0
+!endif
   Call MitcadApplyScope
 
   ${If} $MitcadAllUsers == 1
@@ -795,6 +810,9 @@ Function MitcadScopeClicked
 FunctionEnd
 
 Function MitcadScopePage
+!if "${MITCAD_PER_USER_ONLY}" == "ON"
+  Abort ; no scope to choose
+!endif
   ${If} $MitcadElevated == 1
     Abort
   ${EndIf}

@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <functional>
 
 #include <QJsonArray>
 #include <QObject>
@@ -99,6 +100,41 @@ bool drawnFor(const DocumentSnapshot& snapshot, const QString& component, const 
          snapshot.folderShown(component, DocumentSnapshot::Folder::Origins);
 }
 
+bool drawnByEye(const DocumentSnapshot& snapshot, const QString& component, const QString& occurrence) {
+  // The active component's own is drawn as before, whatever its eye says;
+  // the root's has the Origin folder's light bulb.
+  if (occurrence.isEmpty() || component.isEmpty() || component == kRootComponent ||
+      component == activeOf(snapshot) || !snapshot.occurrenceOrigins.contains(occurrence) ||
+      snapshot.occurrenceComponent(occurrence) != component) {
+    return false;
+  }
+  // View › Show › Origins (in the whole design and in the occurrences on
+  // its path, mitcad#5530), the root's Origin folder's light bulb, the
+  // component's own Hide Origins (mitcad#3997), the occurrence's light
+  // bulb with those above it, and Isolate.
+  return snapshot.originShown && snapshot.showOrigins && snapshot.kindShownAt(QStringLiteral("origins"), occurrence) &&
+         snapshot.folderShown(component, DocumentSnapshot::Folder::Origins) &&
+         sketch_place::drawnHere(snapshot, snapshot.isolation, occurrence);
+}
+
+QStringList eyeDrawnOccurrences(const DocumentSnapshot& snapshot) {
+  QStringList drawn;
+  if (snapshot.occurrenceOrigins.isEmpty()) {
+    return drawn; // the usual case, asked on every refresh
+  }
+  const std::function<void(const QVector<DocumentSnapshot::Occurrence>&)> walk =
+      [&](const QVector<DocumentSnapshot::Occurrence>& level) {
+        for (const DocumentSnapshot::Occurrence& occurrence : level) {
+          if (drawnByEye(snapshot, occurrence.component, occurrence.path)) {
+            drawn << occurrence.path;
+          }
+          walk(occurrence.children);
+        }
+      };
+  walk(snapshot.occurrences);
+  return drawn;
+}
+
 QString originComponent(const DocumentSnapshot& snapshot, const SelectionItem& item) {
   if (!isOriginItem(item)) {
     return QString();
@@ -142,6 +178,22 @@ QString occurrenceName(const DocumentSnapshot& snapshot, const QString& path) {
     level = &next->children;
   }
   return reached != nullptr ? reached->name : snapshot.componentName(kRootComponent);
+}
+
+QString originRefusal(const DocumentSnapshot& snapshot, const SelectionItem& item, bool takesOtherOrigins) {
+  if (!takesOtherOrigins) {
+    return foreignOriginRefusal(snapshot, item);
+  }
+  // The root's own (no occurrence) and any component's at an occurrence
+  // that is in the design.
+  if (isOriginItem(item) && !item.occurrence.isEmpty() && occurrenceAt(snapshot, item.occurrence) == nullptr) {
+    return QObject::tr("That origin is no longer in the design.");
+  }
+  return QString();
+}
+
+bool rootOriginSelectable(const DocumentSnapshot& snapshot, bool takesOtherOrigins) {
+  return takesOtherOrigins || !rootOriginAside(snapshot);
 }
 
 } // namespace mitcad::component_origin

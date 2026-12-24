@@ -9,10 +9,13 @@
 
 #include <functional>
 #include <optional>
+#include <string>
+#include <vector>
 
 #include <Geom_Curve.hxx>
 #include <Geom_Surface.hxx>
 #include <TopoDS_Face.hxx>
+#include <TopoDS_Shape.hxx>
 #include <gp_Pnt.hxx>
 #include <gp_Pnt2d.hxx>
 
@@ -51,8 +54,23 @@ using LaidCurves = std::function<occ::handle<Geom_Curve>(const occ::handle<Geom_
 // gives it, else by a B-spline within `tolerance` of the map of it, with
 // the same parameters; each vertex mapped. A map that turns space inside
 // out turns the faces over. The faces keep their names. Null where an
-// approximation fails, or the result is not a valid solid.
+// approximation fails, or the result is not a valid solid; then `failure`,
+// where given, says why (MapFailure).
+struct MapFailure;
 ShapePtr mapped_solid(const Shape& shape, const SpaceMap& map, const LaidFaces& laid, double tolerance,
-                      const LaidCurves& curves = {});
+                      const LaidCurves& curves = {}, MapFailure* failure = nullptr);
+
+// (mitcad#5803) Why mapped_solid gave no shape, for its caller's error: the
+// step that failed in words a person reads (no names, ids or numbers:
+// "a face's bent surface could not be fitted closely enough"), the detail
+// for agents and the log (the step's own text with its numbers, the
+// checker's finding), and the input shape's faces and edges it is about
+// (to be painted by their names). The same steps go to stderr as
+// "space map: …" lines (trace in space_map.cpp).
+struct MapFailure {
+  std::string words;
+  std::string detail;
+  std::vector<TopoDS_Shape> places;
+};
 
 } // namespace mitcad::geometry::detail

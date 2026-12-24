@@ -17,7 +17,7 @@ UI_TIMEOUT=180
 export MITCAD_TEST_WORK=$UI_OUT/files
 mkdir -p "$MITCAD_TEST_WORK"
 "$cli" run "$here/ui-scripts/laser-sheet.json" --save "$MITCAD_TEST_WORK/laser-sheet.mitcad" || exit 1
-MITCAD_TEST_INPUT=$here/ui-scripts/laser-sheet.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$here/ui-scripts/laser-sheet.mitcad-ui \
   ui_run_app laser-sheet --ui=qt --no-recovery --no-mcp --open "$MITCAD_TEST_WORK/laser-sheet.mitcad"
 ui_expect_log 'Added finger joint of 2 plates' 'the finger joint was added'
 ui_expect_log 'Added T-nut slot with the screw.s hole' 'the T-nut slot was added'

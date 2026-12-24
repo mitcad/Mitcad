@@ -5,7 +5,7 @@
 # mitcad/Mitcad#1438), on sketch-point-alignment.json (Sketch1: a slanted
 # line c1 from (10, 10) to (30, 20) with its end p3 at (30, 20); free
 # points p4 at (50, 40) and p5 at (70, 15)):
-#   1. Point alignment is off by default; checked, a Center Diameter
+#   1. Point Alignment is off by default; checked, a Center Diameter
 #      Circle's pointer rests on c1's end p3 (acquired), and the centre
 #      clicked beside p3's plumb guide lands on it and gets Vertical with
 #      p3, in the circle's one undo step, highlighted for a moment; the
@@ -14,7 +14,7 @@
 #      acquired); the first corner clicked beside (70, 40), where p4's
 #      level guide crosses p5's plumb one, gets Horizontal with p4 and
 #      Vertical with p5.
-#   3. Point alignment unchecked: the pointer resting on p3, p4 and p5
+#   3. Point Alignment unchecked: the pointer resting on p3, p4 and p5
 #      acquires nothing, and the same kind of clicks add no Horizontal or
 #      Vertical.
 #   4. The reported case (mitcad#5755, GitHub mitcad/Mitcad#1808): c1's
@@ -32,7 +32,9 @@
 # The pointer rests by a move without a click (sketch-move); the dwell is
 # 0.4 s, and each step waits for the acquisition's log line. The clicks
 # stay off the view's top right corner (the orientation cube).
-# Run by tools/ui-sketch-point-alignment-test.sh (Linux).
+# Run by tools/ui-sketch-point-alignment-test.sh (Linux, in the Floating
+# and the Docked layout), tools/ui-windows-sketch-point-alignment-test.ps1
+# (Windows) and tools/ui-macos-sketch-point-alignment-test.sh (macOS).
 expect-ever 'View area'
 wait-idle
 mark
@@ -41,7 +43,7 @@ wait-log '^Editing sketch F1 \(Sketch1\)'
 key F6
 wait-idle
 expect-widget-property paletteAlignment checked false
-button '^Point alignment$' paletteAlignment
+button '^Point Alignment$' paletteAlignment
 wait-log '^Snap to point alignment on$'
 expect-widget-property paletteAlignment checked true
 capture-undo-depth baseline
@@ -93,7 +95,7 @@ wait-idle
 
 # 3. Snap to point alignment off: nothing acquired, nothing aligned.
 mark
-button '^Point alignment$' paletteAlignment
+button '^Point Alignment$' paletteAlignment
 wait-log '^Snap to point alignment off$'
 expect-widget-property paletteAlignment checked false
 command sketch.circle
@@ -125,7 +127,7 @@ expect-no-log 'Sketch constraints highlighted'
 expect-undo-depth ${baseline} 4
 wait-idle
 
-# 3b. Line extensions alone (mitcad#5755): resting on the sloping line c1
+# 3b. Line Extensions alone (mitcad#5755): resting on the sloping line c1
 #     acquires it, resting on its midpoint acquires nothing, and a point
 #     placed beyond its end (30, 20) along its slope is held on it.
 mark
@@ -154,7 +156,7 @@ wait-idle
 #    Horizontal with p4; the line moved 6 mm to the right, the corner
 #    follows its midpoint to x = 26.
 mark
-button '^Point alignment$' paletteAlignment
+button '^Point Alignment$' paletteAlignment
 wait-log '^Snap to point alignment on$'
 expect-setting sketch/pointAlignment true
 command sketch.rectangle

@@ -122,6 +122,27 @@ pub(crate) fn plan_fields<K: Kernel>(
                "frame_override": plan.target.frame_override,
                "name": plan.target_name}),
     );
+    // The hole's (or shaft's) mount frame it goes on and its diameter
+    // (mitcad#6398).
+    if let Some(frame) = &plan.target_frame {
+        out["target"]["frame"] = json!(frame);
+    }
+    if let Some(diameter) = plan.target_diameter {
+        out["target"]["diameter"] = json!(diameter);
+    }
+    // The size the hole's diameter chose: the row and the options set.
+    if let Some(size) = &plan.size {
+        let options: Map<String, Value> = size
+            .options
+            .iter()
+            .map(|(name, text)| (name.clone(), json!(text)))
+            .collect();
+        out.insert(
+            "size".to_owned(),
+            json!({"by": "diameter", "hole": size.hole, "diameter": size.diameter,
+                   "config": size.config, "options": options}),
+        );
+    }
     out.insert("at".to_owned(), frame_json(&host.after(&plan.at)));
     out.insert("placement".to_owned(), json!(matrix_rows(&plan.placement)));
     out.insert(

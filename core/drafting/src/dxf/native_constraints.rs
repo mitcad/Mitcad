@@ -12,8 +12,9 @@
 //!
 //! [`read`] turns a constraint group of a space into MitCad's constraints
 //! when MitCad has a form for everything in it: its network holds only the
-//! group and variables, its geometry is lines, arcs and circles of one
-//! space, its constraints are of the kinds below, and its dimensional
+//! group and variables, its geometry is lines, arcs, circles and polylines'
+//! segments of one space, its constraints are of the kinds below, and its
+//! dimensional
 //! constraints are dynamic (their dimensions on the format's layer of
 //! dynamic constraints). The group's network with everything it owns, its
 //! entry in its dictionary, the reactors naming them and the dimensions of
@@ -35,8 +36,17 @@
 //! | `AcRadiusDiameterConstraint` | radius or diameter, by its dimension |
 //!
 //! The format's own constraints of a group (a point on its own curve, a
-//! line's middle, a curve's center: the implied flag set) are what
-//! MitCad's parts are, and are not read.
+//! line's middle, a curve's center, two segments' ends at a polyline's
+//! shared vertex: the implied flag set) are what MitCad's parts are, and
+//! are not read.
+//!
+//! A node on a polyline's segment holds that segment (`segment N`), its
+//! start and end points the segment's vertices (`vertex N`). The
+//! dependency names the segment by its vertices' ids, which MitCad's
+//! polylines do not keep, so the segment is the one whose geometry is the
+//! node's line or arc; a polyline with two such segments, or a node on a
+//! segment's middle or an arc segment's center (no part of MitCad's
+//! polylines), keeps the group as it is.
 //!
 //! [`stale`] finds the groups kept as they are whose geometry the drawing
 //! no longer has as the group stores it (an entity erased; a line, arc,
@@ -484,8 +494,9 @@ pub struct NativeRead {
     /// The constraints they gave.
     pub constraints: usize,
     /// Groups kept as they are: they hold what MitCad's constraints do
-    /// not (a block's objects, a rigid set, a polyline, a kind without a
-    /// form, an annotational dimension).
+    /// not (a block's objects, a rigid set, a polyline segment's middle or
+    /// center, a segment not known by its geometry, a kind without a form,
+    /// an annotational dimension).
     pub kept: usize,
     /// Groups kept as they are: their bytes do not read with the layout
     /// known.
@@ -652,7 +663,8 @@ fn convert(
     // Its curves' entities, of one space.
     let by_id: HashMap<i32, &Node> = group.nodes.iter().map(|n| (n.id, n)).collect();
     let mut space: Option<SpaceId> = None;
-    let mut entity_of: HashMap<i32, Handle> = HashMap::new();
+    // Each curve node's entity, and the segment it is of a polyline.
+    let mut entity_of: HashMap<i32, (Handle, Option<SegmentAt>)> = HashMap::new();
     for n in &group.nodes {
         let What::Geometry(g) = &n.what else {
             continue;
@@ -673,37 +685,68 @@ fn convert(
             .space(&here)
             .and_then(|st| st.get(entity))
             .ok_or(Why::Takes)?;
-        let fits = matches!(
-            (g, &e.kind),
+        let segment = match (g, &e.kind) {
             (Geometry::Line { .. }, EntityKind::Line(_))
-                | (Geometry::Circle { .. }, EntityKind::Circle(_))
-                | (Geometry::Arc { .. }, EntityKind::Arc(_))
-        );
-        // The entity is where the node has it, so that its points are the
-        // node's (a start is a start).
-        if !fits || changed(g, &e.kind) {
-            return Err(Why::Takes);
-        }
+            | (Geometry::Circle { .. }, EntityKind::Circle(_))
+            | (Geometry::Arc { .. }, EntityKind::Arc(_)) => {
+                // The entity is where the node has it, so that its points
+                // are the node's (a start is a start).
+                if changed(g, &e.kind) {
+                    return Err(Why::Takes);
+                }
+                None
+            }
+            // A polyline's segment, by its geometry: the dependency names
+            // it by its vertices' ids, which MitCad's polylines do not
+            // keep. Exactly one segment is the node's line or arc.
+            (Geometry::Line { .. } | Geometry::Arc { .. }, EntityKind::Polyline(p)) => {
+                match segments_of(g, p, &Placement::IDENTITY).as_slice() {
+                    [one] => Some(*one),
+                    _ => return Err(Why::Takes),
+                }
+            }
+            _ => return Err(Why::Takes),
+        };
         space = Some(here);
-        entity_of.insert(n.id, entity);
+        entity_of.insert(n.id, (entity, segment));
     }
     let space = space.ok_or(Why::Takes)?;
     let store = d.space(&space).ok_or(Why::Takes)?;
+    // The number of vertices of a polyline.
+    let vertex_count = |h: Handle| match store.get(h).map(|e| &e.kind) {
+        Some(EntityKind::Polyline(p)) => p.vertices.len(),
+        _ => 0,
+    };
     let ref_of = |id: i32| -> Option<Ref> {
         match &by_id.get(&id)?.what {
             What::Geometry(Geometry::Point { at, curve }) => {
-                let part = match at {
-                    0 => Part::Start,
-                    1 => Part::End,
-                    2 => Part::Middle,
-                    3 => Part::Center,
+                let (entity, segment) = *entity_of.get(curve)?;
+                let part = match (segment, at) {
+                    (None, 0) => Part::Start,
+                    (None, 1) => Part::End,
+                    (None, 2) => Part::Middle,
+                    (None, 3) => Part::Center,
+                    // A segment's ends are the polyline's vertices; its
+                    // middle and an arc segment's center are no part of
+                    // MitCad's polylines.
+                    (Some(s), 0 | 1) => {
+                        let next = (s.index + 1) % vertex_count(entity).max(1);
+                        let first = (*at == 0) != s.reversed;
+                        Part::Vertex(u32::try_from(if first { s.index } else { next }).ok()?)
+                    }
                     _ => return None,
                 };
-                Some(Ref::new(*entity_of.get(curve)?, part))
+                Some(Ref::new(entity, part))
             }
             What::Geometry(
                 Geometry::Line { .. } | Geometry::Circle { .. } | Geometry::Arc { .. },
-            ) => Some(Ref::whole(*entity_of.get(&id)?)),
+            ) => {
+                let (entity, segment) = *entity_of.get(&id)?;
+                Some(match segment {
+                    None => Ref::whole(entity),
+                    Some(s) => Ref::new(entity, Part::Segment(u32::try_from(s.index).ok()?)),
+                })
+            }
             _ => None,
         }
     };
@@ -720,6 +763,19 @@ fn convert(
         let class = r.class.as_str();
         if r.implied {
             if IMPLIED.contains(&class) {
+                continue;
+            }
+            // Two segments' ends at a polyline's shared vertex: one vertex
+            // of MitCad's polyline.
+            let shared = class == COINCIDENCE && {
+                let held: Option<Vec<Ref>> = n.links.iter().map(|id| ref_of(*id)).collect();
+                held.is_some_and(|held| {
+                    held.len() >= 2
+                        && matches!(held[0].part, Part::Vertex(_))
+                        && held.iter().all(|x| *x == held[0])
+                })
+            };
+            if shared {
                 continue;
             }
             return Err(Why::Takes);
@@ -813,7 +869,7 @@ fn convert(
     // MitCad's solver takes them all on this geometry.
     let entities: Vec<(Handle, EntityKind)> = entity_of
         .values()
-        .copied()
+        .map(|(h, _)| *h)
         .collect::<BTreeSet<_>>()
         .into_iter()
         .filter_map(|h| store.get(h).map(|e| (h, e.kind.clone())))
@@ -1117,44 +1173,63 @@ fn has_geometry(g: &Geometry, kind: &EntityKind, place: &Placement) -> bool {
                 && near2(*start, s)
                 && near2(*end, e)
         }
-        (Geometry::Line { start, end, .. }, EntityKind::Polyline(p)) => {
-            let (start, end) = (*start, *end);
-            segments(p).any(|(v, w)| {
-                is_straight(v) && near2(start, place.apply(v.at)) && near2(end, place.apply(w.at))
-            })
+        (Geometry::Line { .. } | Geometry::Arc { .. }, EntityKind::Polyline(p)) => {
+            !segments_of(g, p, place).is_empty()
         }
-        (
+        _ => false,
+    }
+}
+
+/// A polyline's segment that is a node's line or arc: its index (from
+/// vertex `index` to the next, a closed polyline's last one back to vertex
+/// 0) and whether the node's start is the segment's end (a clockwise arc
+/// segment, or one a mirroring map turned).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct SegmentAt {
+    index: usize,
+    reversed: bool,
+}
+
+/// The segments of a polyline, placed by `place`, that are the line or arc
+/// a node stores (see [`has_geometry`]).
+fn segments_of(g: &Geometry, p: &Polyline, place: &Placement) -> Vec<SegmentAt> {
+    let conformal = place.conformal();
+    let mirrored = conformal.is_some_and(|c| c.mirrored);
+    segments(p)
+        .enumerate()
+        .filter_map(|(index, (v, w))| match g {
+            Geometry::Line { start, end, .. } => (is_straight(v)
+                && near2(*start, place.apply(v.at))
+                && near2(*end, place.apply(w.at)))
+            .then_some(SegmentAt {
+                index,
+                reversed: false,
+            }),
             Geometry::Arc {
                 center,
                 radius,
                 start,
                 end,
                 ..
-            },
-            EntityKind::Polyline(p),
-        ) => {
-            conformal.is_some()
-                && segments(p).any(|(v, w)| {
-                    if is_straight(v) {
-                        return false;
-                    }
-                    let (a, b) = (place.apply(v.at), place.apply(w.at));
-                    let c = place.apply(bulge_center(v.at, w.at, v.bulge));
-                    // Counter-clockwise from its start: a clockwise
-                    // segment's ends, or a mirrored one's, the other way.
-                    let (a, b) = if (v.bulge < 0.0) != mirrored {
-                        (b, a)
-                    } else {
-                        (a, b)
-                    };
-                    near2(*center, c)
-                        && near(*radius, (a[0] - c[0]).hypot(a[1] - c[1]))
-                        && near2(*start, a)
-                        && near2(*end, b)
-                })
-        }
-        _ => false,
-    }
+            } => {
+                if conformal.is_none() || is_straight(v) {
+                    return None;
+                }
+                let (a, b) = (place.apply(v.at), place.apply(w.at));
+                let c = place.apply(bulge_center(v.at, w.at, v.bulge));
+                // Counter-clockwise from its start: a clockwise segment's
+                // ends, or a mirrored one's, the other way.
+                let reversed = (v.bulge < 0.0) != mirrored;
+                let (a, b) = if reversed { (b, a) } else { (a, b) };
+                (near2(*center, c)
+                    && near(*radius, (a[0] - c[0]).hypot(a[1] - c[1]))
+                    && near2(*start, a)
+                    && near2(*end, b))
+                .then_some(SegmentAt { index, reversed })
+            }
+            _ => None,
+        })
+        .collect()
 }
 
 /// Whether a line, arc, circle or polyline is no longer the geometry a

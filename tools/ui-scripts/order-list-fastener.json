@@ -1,0 +1,13 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The library design of tools/ui-order-list-test.sh (mitcad#6166): a block as wide as its thread stands for a screw in 8.8, in A2 and without a material, and for a nut; the articles of the rows are in order-list-library.json."},
+  {"cmd": "add_parameter", "name": "d", "expression": "6 mm"},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [0, 0], "length": "d", "width": "d",
+    "height": 10, "operation": "new_body"}},
+  {"cmd": "set_configurations", "configurations": {"selectors": ["Size"], "parameters": ["d"], "default": "M6x20",
+    "rows": [
+      {"name": "M6x20 8.8", "select": {"Size": "M6x20 8.8"}, "values": {"d": "6 mm"}},
+      {"name": "M6x20 A2", "select": {"Size": "M6x20 A2"}, "values": {"d": "6 mm"}},
+      {"name": "M6x20", "select": {"Size": "M6x20"}, "values": {"d": "6 mm"}},
+      {"name": "M6", "select": {"Size": "M6"}, "values": {"d": "6 mm"}}]}}
+]

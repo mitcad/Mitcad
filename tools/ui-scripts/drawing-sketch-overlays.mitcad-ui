@@ -1,0 +1,59 @@
+# SPDX-License-Identifier: MIT
+# The editing overlays of an open drawing sketch (mitcad#5832) on
+# drawing-sketch-overlays.json: Drawing1's top view at 2:1 holds Sketch1, a
+# line from 140,200 to 160,200 on the sheet held horizontal and 10 mm long,
+# and a free line from 140,220 to 160,225. An opened drawing sketch is
+# edited in the Design sketch editor on the sheet (mitcad#5845), which draws
+# its symbols, values and points and takes the edits:
+#   1. Sketch1 double-clicked in the Drawings card: opened in the editor,
+#      and over the sheet its Horizontal symbol and its length's value.
+#   2. A double-click on the value edits it in place: 15 sets it.
+#   3. The free line's first point dragged to 130,230 lands where it was
+#      dropped; Finish Sketch makes the edits one undo step (Edit Sketch1).
+# Run by tools/ui-drawing-sketch-overlays-test.sh (Linux, hidden Xvfb).
+wait-idle
+mark
+dblclick-logged '^Browser Root/Drawings/Drawing1 at '
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 1'
+wait-log '^Drawings card Drawing1/Sheet1 . Sketch1 at '
+wait-idle
+
+# 1. Opened from the Drawings card: its overlays drawn.
+mark
+dblclick-logged '^Drawings card Drawing1/Sheet1 . Sketch1 at '
+wait-log '^Drawing sketch opened: Sketch1 in view 1$'
+wait-log '^Drawing sketch editor: opened Sketch1 [(]view 1, scale 2, '
+wait-log '^Dimension k[0-9]+ text at '
+wait-log '^Constraint k[0-9]+ glyph at [0-9]+,[0-9]+ [(]horizontal by c[0-9]+[)]$'
+wait-idle
+screenshot-widget drawingSheet '${MITCAD_TEST_WORK}/overlays-1.png'
+expect-model-text '{"query":"drawing_sketch","drawing":"D1","view":1,"sketch":1}' 'dimensions.0.value' '^10( mm)?$'
+
+# 2. The value edited in place.
+mark
+dblclick-logged '^Dimension k[0-9]+ text at '
+wait-log '^Sketch value editor at '
+key ctrl+a
+type 15
+key Return
+wait-idle
+expect-model-text '{"query":"drawing_sketch","drawing":"D1","view":1,"sketch":1}' 'dimensions.0.value' '^15( mm)?$'
+screenshot-widget drawingSheet '${MITCAD_TEST_WORK}/overlays-2.png'
+
+# 3. The free line's first point dragged, then Finish Sketch. The sheet
+# shows about one pixel per millimetre here: the drop within 2 mm.
+mark
+drawing-sheet-drag 140 220 130 230
+wait-log '^Dragged p[0-9]+ to [(]'
+wait-idle
+expect-model-text '{"query":"drawing_sketch","drawing":"D1","view":1,"sketch":1}' 'points.2.sheet.0' '^1(2[89]|3[012])([.]|$)'
+expect-model-text '{"query":"drawing_sketch","drawing":"D1","view":1,"sketch":1}' 'points.2.sheet.1' '^2(2[89]|3[012])([.]|$)'
+screenshot-widget drawingSheet '${MITCAD_TEST_WORK}/overlays-3.png'
+mark
+command sketch.finish
+wait-log '^Drawing sketch editor: closed$'
+wait-log '^Drawing command: (?=.*"cmd":"merge_undo")(?=.*"label":"Edit Sketch1")'
+wait-idle
+expect-model-text '{"query":"document"}' 'undo' '^Edit Sketch1$'
+expect-no-log '^Drawing command refused'
+expect-never 'TestDriver: FAIL'

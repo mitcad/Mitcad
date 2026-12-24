@@ -7,6 +7,7 @@
 # and buttons (MITCAD_TEST_DRAWING_BAR=1), on a 40 x 30 x 20 block
 # mitcad-cli makes:
 #   - the bar shows Snap to Grid, unchecked: the drawing's switch is off;
+#     Finish Sketch and Cancel Sketch 12 px apart on it (mitcad#6154);
 #   - a click on it: Snap to Grid on, the button checked, the sheet's 5 mm
 #     grid shown;
 #   - the front view placed with the bar's Base View: on the grid; dragged
@@ -38,30 +39,14 @@ EOF
 "$CLI" run "$WORK/block.json" --save "$FILE" > "$WORK/cli.log" 2>&1 ||
   { cat "$WORK/cli.log"; ui_fail "mitcad-cli"; }
 
-# sheet_at x y: the screen position of a sheet point (mm), from the last
-# "Drawing sheet view x0,y0 x1,y1 x2,y2" (sheet points (0, 0), (100, 0),
-# (0, 100) in the window).
-sheet_at() {
-  local view
-  view=$(grep -o "Drawing sheet view [-0-9,]* [-0-9,]* [-0-9,]*" "$UI_LOG" | tail -1)
-  [ -n "$view" ] || ui_fail "the app did not log the drawing's sheet"
-  awk -v view="$view" -v x="$1" -v y="$2" -v wx="$X" -v wy="$Y" -v s="$UI_SCALE" 'BEGIN {
-    split(view, part, " "); split(part[4], o, ","); split(part[5], a, ","); split(part[6], b, ",")
-    px = o[1] + (a[1] - o[1]) * x / 100 + (b[1] - o[1]) * y / 100
-    py = o[2] + (a[2] - o[2]) * x / 100 + (b[2] - o[2]) * y / 100
-    printf "%d %d\n", wx + px * s + 0.5, wy + py * s + 0.5 }'
-}
-sheet_click() { ui_sync; xdotool mousemove $(sheet_at "$1" "$2") click 1; ui_sync; }
+sheet_click() { ui_sync; xdotool mousemove $(ui_sheet_at "$1" "$2") click 1; ui_sync; }
 
 # sheet_drag_by "logged place" dx dy: a left drag from a logged place (a
 # view's middle) by that many sheet millimetres.
 sheet_drag_by() {
-  local fx fy tx ty ox oy i
+  local fx fy tx ty i
   read -r fx fy <<< "$(ui_logged_at "$1")"
-  read -r ox oy <<< "$(sheet_at 0 0)"
-  read -r tx ty <<< "$(sheet_at "$2" "$3")"
-  tx=$((fx + tx - ox))
-  ty=$((fy + ty - oy))
+  read -r tx ty <<< "$(ui_sheet_from "$fx" "$fy" "$2" "$3")"
   ui_apart "$fx" "$fy"
   xdotool mousemove "$fx" "$fy" mousedown 1
   for i in 1 2 3 4 5 6 7 8; do
@@ -108,6 +93,8 @@ ui_expect_new "Drawing sheet view " "the sheet placed"
 ui_expect_new "Drawing tool: Base View" "Base View is on"
 ui_expect_new "Drawing Snap to Grid at " "Snap to Grid on the drawing's bar"
 ui_expect_new "Drawing tool Base View at " "the tools on the drawing's bar"
+ui_expect_new "Drawing button gap drawing.sketch_finish drawing.sketch_cancel 12" \
+  "12 px between Finish Sketch and Cancel Sketch on the bar (mitcad#6154)"
 grep -q "Drawing Snap to Grid is on" <(tail -n +$((UI_MARK + 1)) "$UI_LOG") &&
   ui_fail "a new drawing's Snap to Grid is on"
 no_refusal

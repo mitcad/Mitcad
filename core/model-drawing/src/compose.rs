@@ -31,6 +31,7 @@ use super::{
     ViewSpline, scale_text,
 };
 use mitcad_model::datum::Vec3;
+use mitcad_model::drawing::annotate_def::AnnotationColor;
 use mitcad_model::internal::drawing::DIMENSION_TEXT;
 
 /// A view to lay out.
@@ -523,10 +524,14 @@ pub enum EdgeSeen {
 /// (wide; tangent edges and threads' roots narrow). The hidden lines keep
 /// the view's dashes. Bodies by their index among those the view
 /// projected (an edge's `source`).
+///
+/// A choice also leaves its lines out of the view (mitcad#5933: `shown`
+/// false, its hidden lines too) or draws its visible lines in a color of
+/// their own (`color`; [`LinePens::look`]).
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct LinePens {
-    pub bodies: Vec<(usize, Pen)>,
-    pub edges: Vec<(usize, EdgeSeen, Pen)>,
+    pub bodies: Vec<(usize, LineChoice)>,
+    pub edges: Vec<(usize, EdgeSeen, LineChoice)>,
     /// How far (view mm) a projected line may lie from an edge and be one
     /// of its lines.
     pub tolerance: f64,
@@ -579,28 +584,96 @@ impl EdgeSeen {
     }
 }
 
+/// What a view's choice of an edge, a body or an occurrence gives its
+/// lines (mitcad#1546, mitcad#5933): the visible lines' pen and color, and
+/// whether its lines are drawn at all.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct LineChoice {
+    pub pen: Pen,
+    /// None: the sheet's ink.
+    pub color: Option<AnnotationColor>,
+    pub shown: bool,
+}
+
+impl From<Pen> for LineChoice {
+    fn from(pen: Pen) -> Self {
+        Self {
+            pen,
+            color: None,
+            shown: true,
+        }
+    }
+}
+
+/// How a view draws one of its projected lines ([`LinePens::look`]).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct LineLook {
+    pub pen: Pen,
+    /// None: the sheet's ink.
+    pub color: Option<AnnotationColor>,
+    /// False: left out of the view (mitcad#5933).
+    pub shown: bool,
+}
+
 impl LinePens {
-    /// The pen of a projected line of the view.
-    pub fn pen(&self, edge: &super::ViewEdge) -> Pen {
+    /// The choice that names a projected line of body `source`: its edge's
+    /// (the line lies on the edge), else its body's.
+    fn choice(&self, edge: &super::ViewEdge) -> Option<&LineChoice> {
+        let source = edge.source?;
+        self.edges
+            .iter()
+            .find(|(s, seen, _)| *s == source && seen.holds(&edge.curve, self.tolerance))
+            .map(|(.., choice)| choice)
+            .or_else(|| {
+                self.bodies
+                    .iter()
+                    .find(|(s, _)| *s == source)
+                    .map(|(_, choice)| choice)
+            })
+    }
+
+    /// How the view draws a projected line: the pen and color of its
+    /// choice for a visible line (a hidden line keeps the view's dashes and
+    /// ink), and whether it is drawn: not where its choice leaves it out,
+    /// visible or hidden.
+    pub fn look(&self, edge: &super::ViewEdge) -> LineLook {
         let plain = match edge_pen(edge.visible, edge.kind) {
             // A revolved cross-section's outline (mitcad#4013).
             Pen::Thick if self.narrow => Pen::Thin,
             pen => pen,
         };
-        let Some(source) = edge.source.filter(|_| edge.visible) else {
-            return plain;
+        let mut look = LineLook {
+            pen: plain,
+            color: None,
+            shown: true,
         };
-        self.edges
-            .iter()
-            .find(|(s, seen, _)| *s == source && seen.holds(&edge.curve, self.tolerance))
-            .map(|(.., pen)| *pen)
-            .or_else(|| {
-                self.bodies
-                    .iter()
-                    .find(|(s, _)| *s == source)
-                    .map(|(_, pen)| *pen)
-            })
-            .unwrap_or(plain)
+        if self.bodies.is_empty() && self.edges.is_empty() {
+            return look;
+        }
+        if let Some(choice) = self.choice(edge) {
+            look.shown = choice.shown;
+            if edge.visible {
+                look.pen = choice.pen;
+                look.color = choice.color;
+            }
+        }
+        look
+    }
+
+    /// The pen of a projected line of the view.
+    pub fn pen(&self, edge: &super::ViewEdge) -> Pen {
+        self.look(edge).pen
+    }
+
+    /// Whether the view draws a projected line (mitcad#5933): false where
+    /// its choice leaves it out.
+    pub fn shows(&self, edge: &super::ViewEdge) -> bool {
+        self.look(edge).shown
+    }
+
+    /// Whether any of its choices leaves lines out.
+    pub fn hides_any(&self) -> bool {
+        self.bodies.iter().any(|(_, c)| !c.shown) || self.edges.iter().any(|(.., c)| !c.shown)
     }
 }
 
@@ -671,6 +744,11 @@ impl PlacedView {
         ])
     }
 }
+
+/// The class of the group of a view's lines drawn in a color of their own
+/// (mitcad#5933, [`LineChoice::color`]): after the view's own group, with
+/// its id; in a DXF or DWG file on the layers `VIEW_LINES_<COLOR>_<pen>`.
+pub const COLORED_LINES: &str = "view-lines";
 
 /// The letters' height of a view's label and of its section and detail
 /// letters by default, sheet mm (mitcad#4360: the drawing's View Label
@@ -1926,20 +2004,25 @@ pub fn render(
         Some(filled) => filled.template.frame(width, height),
         None => frame(width, height),
     };
-    // A template's block with its revision table's room (mitcad#722),
-    // none when it draws no block (mitcad#2325).
-    let title_height = title
-        .template
-        .as_ref()
-        .map_or(TITLE_HEIGHT, |filled| filled.template.title_room());
+    // The height for the hole table and its top: above a template's block
+    // with its revision table's room (mitcad#722), none when it draws no
+    // block (mitcad#2325); under a revision table in the frame's corner
+    // (mitcad#6259).
+    let (room, room_top) = match title.template.as_ref().map(|filled| &filled.template) {
+        Some(t) if t.corner_table(width, height).is_some() => {
+            let (bottom, top) = t.free_band(width, height);
+            (top - bottom, top)
+        }
+        Some(t) => (frame_max[1] - frame_min[1] - t.title_room(), frame_max[1]),
+        None => (frame_max[1] - frame_min[1] - TITLE_HEIGHT, frame_max[1]),
+    };
     let mut groups = Vec::new();
     let views = &content.views;
     let specs: Vec<PlanView<'_>> = views.iter().map(PlanView::of).collect();
     let plan = plan(&specs, &content.holes, annotations, units);
     let hole_count: usize = plan.tagged.iter().map(|(_, h)| h.len()).sum();
     // Rows that fit beside the views, above the title block.
-    let room_rows =
-        ((frame_max[1] - frame_min[1] - title_height - 12.0) / ROW_HEIGHT).floor() as usize;
+    let room_rows = ((room - 12.0) / ROW_HEIGHT).floor() as usize;
     let shown_rows = plan.table_rows.len().min(room_rows.saturating_sub(3));
     if shown_rows < plan.table_rows.len() {
         warnings.push(format!(
@@ -2002,13 +2085,34 @@ pub fn render(
         // strokes kept for the line work alone, where they would go.
         let mut kept = Vec::new();
         let kept_at = g.items.len();
+        // The lines of a color of their own (mitcad#5933), each color's in
+        // a group after the view's, with the view's id: drawn, exported and
+        // printed in it as an annotation's color is.
+        let mut colored: Vec<Group> = Vec::new();
         for edge in &drawn {
-            // The view's own pens of edges and bodies (mitcad#1546).
-            let pen = view.pens.pen(edge);
-            let items = if view.edges || !model_stroke(edge.kind) {
-                &mut g.items
-            } else {
+            // The view's own pens of edges and bodies (mitcad#1546), their
+            // colors and the lines left out (mitcad#5933).
+            let look = view.pens.look(edge);
+            if !look.shown {
+                continue;
+            }
+            let pen = look.pen;
+            let items = if !view.edges && model_stroke(edge.kind) {
                 &mut kept
+            } else if let Some(color) = look.color {
+                let k = match colored.iter().position(|c| c.color == Some(color)) {
+                    Some(k) => k,
+                    None => {
+                        let mut c = Group::new(COLORED_LINES);
+                        c.id = Some(view.id.clone());
+                        c.color = Some(color);
+                        colored.push(c);
+                        colored.len() - 1
+                    }
+                };
+                &mut colored[k].items
+            } else {
+                &mut g.items
             };
             items.push(match &edge.curve {
                 ViewCurve::Line(p, q) => Item::Line {
@@ -2062,6 +2166,7 @@ pub fn render(
             break_lines(&mut g, view);
         }
         groups.push(g);
+        groups.extend(colored);
         if view.bounds.is_empty() {
             continue;
         }
@@ -2243,7 +2348,7 @@ pub fn render(
         let table_width = plan.table_width;
         let columns = plan.columns;
         let x0 = frame_max[0] - 4.0 - table_width;
-        let mut y = frame_max[1] - 4.0;
+        let mut y = room_top - 4.0;
         let mut table = Group::new("hole-table");
         table.text(
             [x0, y - 3.0],

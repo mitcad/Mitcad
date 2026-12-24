@@ -39,11 +39,23 @@ expect-selection 0 0
 expect-view-image '${MITCAD_TEST_SHOTS}/baseline.png' changed
 timeline-leave
 expect-view-image '${MITCAD_TEST_SHOTS}/baseline.png' same
-# Failed, suppressed and rolled-back cells never show cached geometry.
+# A failed cell paints the places its error names, the faces beside the edge
+# it could not round (the edge itself is gone: Fillet1 rounds it), and no
+# faces of its own, until the pointer leaves (mitcad#6399).
+mark
 hover-logged '^Timeline Failed round at '
-expect-timeline-hover none
+expect-timeline-hover F4
+wait-log '^Notice hover highlighted: timeline: .*face F3:side1.*[(][1-9][0-9]* drawn[)]$' 10
 expect-timeline-tooltip '(?s)Fillet: Failed round.*No geometry to show'
+expect-view-image '${MITCAD_TEST_SHOTS}/baseline.png' changed
+expect-no-log '^Timeline hover highlighted: .*F4'
+screenshot '${MITCAD_TEST_SHOTS}/failed-places.png'
+mark
+timeline-leave
+expect-timeline-hover none
+wait-log '^Notice hover highlighted: none$' 10
 expect-view-image '${MITCAD_TEST_SHOTS}/baseline.png' same
+# Suppressed and rolled-back cells never show cached geometry.
 hover-logged '^Timeline Suppressed detail at '
 expect-timeline-hover none
 expect-timeline-tooltip '(?s)Box: Suppressed detail.*Suppressed.*No geometry to show'

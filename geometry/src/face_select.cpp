@@ -129,6 +129,52 @@ bool is_smooth(const TopoDS_Edge& edge, const TopoDS_Face& a, const TopoDS_Face&
   return true;
 }
 
+std::optional<gp_Dir> normal_near_edge(const TopoDS_Face& face, const TopoDS_Edge& edge, double t) {
+  try {
+    return normal_on_edge(face, edge, t);
+  } catch (const std::runtime_error&) {
+  }
+  // (Without the edge's curve on the face there is no point to start from.)
+  double first = 0.0;
+  double last = 0.0;
+  if (BRep_Tool::CurveOnSurface(edge, face, first, last).IsNull()) {
+    return std::nullopt;
+  }
+  // Towards the edge's middle (at the middle itself, towards its start).
+  const double towards = t < 0.5 ? 1.0 : -1.0;
+  for (const double step : {1.0e-3, 1.0e-2}) {
+    try {
+      const gp_Vec inner(normal_on_edge(face, edge, t + towards * step));
+      const gp_Vec further(normal_on_edge(face, edge, t + towards * 2.0 * step));
+      // A normal that turns a tenth of a radian over the step has no limit
+      // the two points tell.
+      if (inner.Angle(further) > 0.1) {
+        continue;
+      }
+      const gp_Vec limit = inner.Multiplied(2.0) - further;
+      if (limit.Magnitude() > 0.5) {
+        return gp_Dir(limit);
+      }
+    } catch (const std::runtime_error&) {
+      // (No normal at this step either: the longer one may have one.)
+    }
+  }
+  return std::nullopt;
+}
+
+std::optional<double> normal_angle_near(const TopoDS_Edge& edge, const TopoDS_Face& a, const TopoDS_Face& b,
+                                        double t) {
+  const std::optional<gp_Dir> na = normal_near_edge(a, edge, t);
+  if (!na) {
+    return std::nullopt;
+  }
+  const std::optional<gp_Dir> nb = normal_near_edge(b, edge, t);
+  if (!nb) {
+    return std::nullopt;
+  }
+  return na->Angle(*nb);
+}
+
 EdgeFaces::EdgeFaces(const Shape& body) : m_body(body) {
   TopExp::MapShapesAndUniqueAncestors(body.occt(), TopAbs_EDGE, TopAbs_FACE, m_ancestors);
 }
@@ -178,6 +224,26 @@ std::vector<gp_Vec> tangents_away(const TopoDS_Edge& edge, const TopoDS_Vertex& 
   return out;
 }
 
+// Whether two different faces meet at an angle along the edge, sampled
+// where is_smooth samples it (EdgeContinuations::sharp): at one sample at
+// least. A face with no normal at a sample is measured by the normal's
+// limit along the edge there (normal_near_edge, mitcad#5921); a sample
+// where that cannot be found either is not counted, so an edge with none
+// measured at an angle is not sharp: one the rule cannot weigh stays out
+// of every chain, while an explicit pick of it is still rounded alone.
+bool angled_along(const TopoDS_Edge& edge, const TopoDS_Face& a, const TopoDS_Face& b) {
+  if (a.IsSame(b) || BRep_Tool::Degenerated(edge)) {
+    return true; // (as is_smooth has it)
+  }
+  for (const double t : {0.1, 0.5, 0.9}) {
+    const std::optional<double> angle = normal_angle_near(edge, a, b, t);
+    if (angle && *angle > kSmoothAngle) {
+      return true;
+    }
+  }
+  return false;
+}
+
 } // namespace
 
 int follow_tangent_chains(const Shape& body, std::vector<int>& owner, const std::vector<char>& follows) {
@@ -222,8 +288,10 @@ bool EdgeContinuations::sharp(int edge) const {
     if (faces.size() == 2) {
       try {
         OCC_CATCH_SIGNALS
-        known = is_smooth(m_body.edge(edge), m_body.face(faces[0]), m_body.face(faces[1])) ? 0 : 1;
+        known = angled_along(m_body.edge(edge), m_body.face(faces[0]), m_body.face(faces[1])) ? 1 : 0;
       } catch (const Standard_Failure&) {
+        known = 0;
+      } catch (const std::runtime_error&) {
         known = 0;
       }
     }
@@ -262,16 +330,28 @@ std::vector<int> EdgeContinuations::next(int e) const {
     if (index == 0) {
       continue;
     }
+    std::vector<gp_Vec> away;
     try {
       OCC_CATCH_SIGNALS
-      const std::vector<gp_Vec> away = tangents_away(edge, vertex);
-      for (const TopoDS_Shape& next : m_edgesOf(index)) {
-        const int o = m_body.edge_index(next);
-        if (o < 0 || o == e || BRep_Tool::Degenerated(TopoDS::Edge(next))) {
-          continue;
-        }
-        // The next edge runs on where its direction away from the
-        // vertex is the opposite of this one's.
+      away = tangents_away(edge, vertex);
+    } catch (const Standard_Failure&) {
+      continue;
+    }
+    for (const TopoDS_Shape& next : m_edgesOf(index)) {
+      const int o = m_body.edge_index(next);
+      if (o < 0 || o == e || BRep_Tool::Degenerated(TopoDS::Edge(next))) {
+        continue;
+      }
+      // Each edge at the vertex is weighed on its own (mitcad#5921): one
+      // the rule cannot weigh (the kernel fails on its curve, or a face
+      // beside it has no normal there that normal_near_edge recovers) is
+      // left out of the chain here, and the other edges at the vertex are
+      // still weighed; before, its error ended the whole chain query and
+      // the dressup's selection with it.
+      try {
+        OCC_CATCH_SIGNALS
+        // The next edge runs on where its direction away from the vertex
+        // is the opposite of this one's.
         bool continues = false;
         for (const gp_Vec& out : tangents_away(TopoDS::Edge(next), vertex)) {
           for (const gp_Vec& from : away) {
@@ -288,8 +368,9 @@ std::vector<int> EdgeContinuations::next(int e) const {
           // Through a crease that fades out (mitcad#1435).
           add_once(found, o);
         }
+      } catch (const Standard_Failure&) {
+      } catch (const std::runtime_error&) {
       }
-    } catch (const Standard_Failure&) {
     }
   }
   return found;
@@ -311,16 +392,20 @@ bool EdgeContinuations::across_fading_crease(int e, int o, const TopoDS_Vertex& 
   // ways: the chains are grown from any of their edges (the tangent chain
   // query), so the rule must not let the flat crease take the edge on
   // either. (mitcad#1435's edges, the bottom's with two roundings that
-  // meet along the crease, meet at the same angle.)
+  // meet along the crease, meet at the same angle.) A face with no normal
+  // at the vertex (a surface of revolution on its axis, a rounding that
+  // narrows to a point there) is measured by the normal's limit along the
+  // edge (normal_near_edge, mitcad#5921); where that cannot be found
+  // either, the edges are not taken to run on into each other here.
   const auto angle_at_vertex = [&](int edge, const std::vector<int>& faces) {
     const TopoDS_Edge& along = m_body.edge(edge);
     // (Relative parameter 0 at its forward vertex.)
     const double at = TopExp::FirstVertex(along).IsSame(vertex) ? 0.0 : 1.0;
-    return normal_angle(along, m_body.face(faces[0]), m_body.face(faces[1]), at);
+    return normal_angle_near(along, m_body.face(faces[0]), m_body.face(faces[1]), at);
   };
-  const double angle_e = angle_at_vertex(e, fe);
-  const double angle_o = angle_at_vertex(o, fo);
-  if (std::min(angle_e, angle_o) < 0.25 * std::max(angle_e, angle_o)) {
+  const std::optional<double> angle_e = angle_at_vertex(e, fe);
+  const std::optional<double> angle_o = angle_at_vertex(o, fo);
+  if (!angle_e || !angle_o || std::min(*angle_e, *angle_o) < 0.25 * std::max(*angle_e, *angle_o)) {
     return false;
   }
   // The face both lie on (one only) and each one's other face.
@@ -362,7 +447,10 @@ bool EdgeContinuations::across_fading_crease(int e, int o, const TopoDS_Vertex& 
     if (TopExp::FirstVertex(crease).IsSame(TopExp::LastVertex(crease))) {
       continue;
     }
-    if (normal_angle(crease, m_body.face(x), m_body.face(t), far) <= kSmoothAngle) {
+    // (Its far end measured as the vertex is, normal_near_edge; a crease
+    // whose faces' angle cannot be found there does not fade out.)
+    const std::optional<double> at_far = normal_angle_near(crease, m_body.face(x), m_body.face(t), far);
+    if (at_far && *at_far <= kSmoothAngle) {
       return true;
     }
   }

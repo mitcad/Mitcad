@@ -2444,7 +2444,9 @@ QString measuredPicksFrom(QJsonObject& definition, const QString& component, con
   const QString value = str(definition, "value");
   const bool between = value == QStringLiteral("distance") || value == QStringLiteral("minimum_distance") ||
                        value == QStringLiteral("angle") || value == QStringLiteral("axis_distance") ||
-                       value == QStringLiteral("maximum_distance"); // mitcad#5597
+                       value == QStringLiteral("maximum_distance") || // mitcad#5597
+                       value == QStringLiteral("dx") || value == QStringLiteral("dy") ||
+                       value == QStringLiteral("dz"); // mitcad#6005
   QJsonObject placed = definition;
   std::optional<QString> placement;
   for (const QString& key : {QStringLiteral("picks"), QStringLiteral("second")}) {

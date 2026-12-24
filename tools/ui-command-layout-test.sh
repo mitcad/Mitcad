@@ -25,7 +25,6 @@ set -uo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 . "$here/ui-test-lib.sh"
 trap 'ui_cleanup' EXIT
-export MITCAD_TEST_STEP_MS=100
 ui_start_display
 
 # run_script <script> <floating|docked>: one of the shared scripts in that

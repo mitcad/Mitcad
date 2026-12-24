@@ -42,6 +42,9 @@ pub const JOB_QUERIES: &[&str] = &[
     // Symmetry Check: every face's mirror image against its body
     // (mitcad#3867).
     "symmetry_check",
+    // Surface Type Analysis: every face's surface recognised and the
+    // bodies meshed (mitcad#5960).
+    "surface_type_analysis",
 ];
 
 /// The name of a query that runs as a model job, None for one read inline

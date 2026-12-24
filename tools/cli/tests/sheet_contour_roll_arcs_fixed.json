@@ -1,0 +1,52 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT. Arcs of a cut Contour Roll opened with the Fixed Face past them (mitcad#6200, GitHub #1793). The U channel of cli.sheet_contour_roll_arcs_cut (rules F1; profile F2 on YZ; path F3 on XY: a line from the origin to (100, 0), a quarter arc to the left of radius 200 about (100, 200), a line along +Y from (300, 200) to (300, 300)) rolled with Section K-Factor 0.85 (F4), its blank 100 + 343.533 + 100 = 543.533 long and 70.566 wide; its arcs: the section's two bends (slots 0 and 1) and the path's arc (slot 2). The channel lies from its flanges' tips on the path to its web's back 22 outside it, 17 to each side of the path's plane: along the last run x 300 to 322, z -17 to 17."},
+  {"cmd": "add_feature", "def": {"type": "sheet_rules", "thickness": 2, "bend_radius": 3, "allowance": {"type": "k_factor", "k": 0.5}, "reference_side": "front", "bend_relief": {"type": "rectangular", "width": 2, "depth": 3}, "corner_relief": {"type": "round", "width": 2, "depth": 3}}},
+  {"cmd": "add_feature", "def": {"type": "sketch", "plane": "yz", "entities": [
+    {"id": "p1", "type": "point", "at": [-15, 0]}, {"id": "p2", "type": "point", "at": [-15, -20]},
+    {"id": "p3", "type": "point", "at": [15, -20]}, {"id": "p4", "type": "point", "at": [15, 0]},
+    {"id": "c5", "type": "line", "start": "p1", "end": "p2"},
+    {"id": "c6", "type": "line", "start": "p2", "end": "p3"},
+    {"id": "c7", "type": "line", "start": "p3", "end": "p4"}]}},
+  {"cmd": "add_feature", "def": {"type": "sketch", "plane": "xy", "entities": [
+    {"id": "p1", "type": "point", "at": [0, 0]}, {"id": "p2", "type": "point", "at": [100, 0]},
+    {"id": "c3", "type": "line", "start": "p1", "end": "p2"},
+    {"id": "p4", "type": "point", "at": [100, 200]}, {"id": "p5", "type": "point", "at": [300, 200]},
+    {"id": "c6", "type": "arc", "center": "p4", "start": "p2", "end": "p5"},
+    {"id": "p7", "type": "point", "at": [300, 300]},
+    {"id": "c8", "type": "line", "start": "p5", "end": "p7"}]}},
+  {"cmd": "add_feature", "def": {"type": "sheet_contour_roll", "rules": "F1", "sketch": "F2", "curves": ["c5", "c6", "c7"],
+    "path": {"sketch": "F3", "curves": ["c3", "c6", "c8"]}, "unroll": "section_k_factor", "section_k_factor": 0.85}},
+  {"expect": {"feature": "F4", "status": "ok", "bodies": 1, "body": "F4.b0", "volume": 75829.7479818448}},
+  {"expect": {"body": "F4.b0", "bbox": {"min": [0, -22, -17], "max": [322, 300, 17]}, "tolerance": 1e-3}},
+
+  {"comment": "A point of the blank is a face of the body and the point there: 493.5 along it, on the last run, 8 from the near flange's tip."},
+  {"expect": {"query": {"query": "sheet_reference", "body": "F4.b0", "blank_at": [493.5, 8]}, "result": {"domain": {"kind": "panel", "id": {"feature": "F4", "slot": 0}}, "face": "F4:side(c1)", "at": [308, 249.96684332995613, 15]}}},
+  {"expect": {"query": {"query": "sheet_reference", "body": "F4.b0", "face": "F4:side(c1)", "at": [308, 249.96684332995613, 15]}, "result": {"blank_at": [493.5, 8]}}},
+
+  {"comment": "A hole (Sheet Cut F7 of Sketch F6 on Plane F5) through that flange on the first run."},
+  {"cmd": "add_feature", "def": {"type": "construction_plane", "definition": {"type": "fixed",
+    "origin": [0, 0, 15], "x_axis": [1, 0, 0], "y_axis": [0, 1, 0]}}},
+  {"cmd": "sketch.create", "plane": "F5"},
+  {"cmd": "sketch.add_circle", "sketch": "F6", "center": [50, -8], "diameter": 6},
+  {"cmd": "add_feature", "def": {"type": "sheet_cut", "body": "F4.b0", "stationary": {"feature": "F4", "slot": 0},
+    "profiles": [{"sketch": "F6", "region": "r{c1}"}]}},
+  {"expect": {"feature": "F7", "status": "ok", "body": "F4.b0", "volume": 75773.1993140802, "keep": "cut"}},
+
+  {"comment": "The path's arc opened with the last run fixed (F8): that run stays, and the arc and the first run lie straight before it, down to y 300 - 543.533, the hole carried with them. Refolded (F9): the cut roll's own body where it was."},
+  {"cmd": "add_feature", "def": {"type": "sheet_unfold", "body": "F4.b0", "stationary": {"feature": "F4", "slot": 0},
+    "stationary_at": [493.5, 8], "bends": [{"feature": "F4", "slot": 2}]}},
+  {"expect": {"feature": "F8", "status": "ok", "body": "F4.b0", "volume": 76653.77568177712}},
+  {"expect": {"body": "F4.b0", "bbox": {"min": [300, -243.53315667, -17], "max": [322, 300, 17]}, "tolerance": 1e-3}},
+  {"cmd": "add_feature", "def": {"type": "sheet_refold", "body": "F4.b0", "unfold": "F8"}},
+  {"expect": {"feature": "F9", "status": "ok", "body": "F4.b0", "volume_kept": "cut"}},
+  {"expect": {"body": "F4.b0", "bbox": {"min": [0, -22, -17], "max": [322, 300, 17]}, "tolerance": 1e-3}},
+
+  {"comment": "The first section bend opened with it, the far flange of the last run fixed (F10): the web and that flange stay, the near flange lies on past the web, up to z 12 + 2 pi + 17 = 35.283. Refolded (F11)."},
+  {"cmd": "add_feature", "def": {"type": "sheet_unfold", "body": "F4.b0", "stationary": {"feature": "F4", "slot": 0},
+    "stationary_at": [493.5, 62], "bends": [{"feature": "F4", "slot": 0}, {"feature": "F4", "slot": 2}]}},
+  {"expect": {"feature": "F10", "status": "ok", "body": "F4.b0", "volume": 76653.77568177712}},
+  {"expect": {"body": "F4.b0", "bbox": {"min": [300, -243.53315667, -17], "max": [322, 300, 35.28318531]}, "tolerance": 1e-3}},
+  {"cmd": "add_feature", "def": {"type": "sheet_refold", "body": "F4.b0", "unfold": "F10"}},
+  {"expect": {"feature": "F11", "status": "ok", "body": "F4.b0", "volume_kept": "cut"}},
+  {"expect": {"body": "F4.b0", "bbox": {"min": [0, -22, -17], "max": [322, 300, 17]}, "tolerance": 1e-3}}
+]

@@ -1,11 +1,11 @@
 # SPDX-License-Identifier: MIT
-# Preferences › Display › Brightness in Dark (mitcad#3285, GitHub
+# Preferences › Appearance › Brightness in Dark (mitcad#3285, GitHub
 # mitcad/Mitcad#1114), the start after shaded-brightness.mitcad-ui (which
 # left it at 60 % with the theme Dark), in the Docked layout, on the same
 # design (shaded-brightness.json):
-#   1. Kept across the restart: the view lit at 60 %, Preferences › Display
-#      shows 60 %.
-#   2. Restore Defaults › Current Group (Display): 75 % saved again, the
+#   1. Kept across the restart: the view lit at 60 %, Preferences ›
+#      Appearance shows 60 %.
+#   2. Restore Defaults › Current Group (Appearance): 75 % saved again, the
 #      Theme back to System (the test display's light scheme): the standard
 #      lighting.
 #   3. Dark chosen: the restored 75 %.
@@ -20,7 +20,7 @@ expect-ever '^View shaded brightness: 60%$' 10
 
 # 1. Kept across the restart.
 mark
-command tools.preferences.display
+command tools.preferences.appearance
 focus-dialog '^(Preferences|Settings)$'
 wait-idle
 focus-widget preferencesDarkBrightness
@@ -30,16 +30,16 @@ focus-main
 wait-idle
 expect-no-log '^Preferences: brightness in dark '
 
-# 2. Restore Defaults of the Display group: 75 %, the Theme System.
+# 2. Restore Defaults of the Appearance group: 75 %, the Theme System.
 mark
-command tools.preferences.display
+command tools.preferences.appearance
 focus-dialog '^(Preferences|Settings)$'
 button '^Restore Defaults$' preferencesRestoreDefaults
-popup 'Current Group (Display)'
-wait-log '^Preferences restore defaults asked: Restore the defaults of the Display settings[?]'
-focus-dialog '^(Restore Defaults|Restore the defaults of (the Display|all) settings[?])$'
+popup 'Current Group (Appearance)'
+wait-log '^Preferences restore defaults asked: Restore the defaults of the Appearance settings[?]'
+focus-dialog '^(Restore Defaults|Restore the defaults of (the Appearance|all) settings[?])$'
 button '^Restore Defaults$'
-wait-log '^Preferences: restore defaults, current group: display$'
+wait-log '^Preferences: restore defaults, current group: appearance$'
 focus-dialog '^(Preferences|Settings)$'
 wait-idle
 expect-widget-property preferencesDarkBrightness value 75
@@ -53,7 +53,7 @@ wait-idle
 
 # 3. Dark: the restored default dimming.
 mark
-command tools.preferences.display
+command tools.preferences.appearance
 focus-dialog '^(Preferences|Settings)$'
 qt-choice preferencesTheme 'Dark'
 key Return

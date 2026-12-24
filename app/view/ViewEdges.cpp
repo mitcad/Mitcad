@@ -32,6 +32,7 @@
 
 #include "mitcad/geometry/shape.hpp"
 #include "mitcad/geometry/smooth_seams.hpp"
+#include "view/ViewTessellation.hpp"
 
 namespace mitcad {
 
@@ -549,6 +550,30 @@ void drawViewEdges(const occ::handle<Prs3d_Presentation>& presentation, const To
 
 namespace {
 
+// The highlight of a face or an edge of an object the view draws. A face
+// without a triangulation that is not meshed here (limitPartMeshing) is
+// drawn by its boundary alone: OCCT would work out lines across its surface
+// for it, on the UI thread.
+class DrawnPart : public FineLines<StdSelect_Shape> {
+public:
+  using FineLines<StdSelect_Shape>::FineLines;
+
+protected:
+  void Compute(const occ::handle<PrsMgr_PresentationManager>& manager,
+               const occ::handle<Prs3d_Presentation>& presentation, const int mode) override {
+    const occ::handle<Prs3d_Drawer>& drawer = Attributes();
+    if (mode == AIS_Shaded && m_edges && !drawer.IsNull() && !drawer->IsAutoTriangulation() &&
+        m_edges->source().ShapeType() == TopAbs_FACE) {
+      TopLoc_Location location;
+      if (BRep_Tool::Triangulation(TopoDS::Face(m_edges->source()), location).IsNull()) {
+        drawViewEdges(presentation, m_edges->drawn(), drawer, drawer->FaceBoundaryAspect());
+        return;
+      }
+    }
+    FineLines<StdSelect_Shape>::Compute(manager, presentation, mode);
+  }
+};
+
 // An owner of a decomposed face or edge whose highlight (the hover, OCCT's
 // own selection highlight) is drawn with the lines of the copies: its
 // presentation (StdSelect_BRepOwner's myPrsSh) made here before the base
@@ -568,7 +593,9 @@ public:
     }
     if (myPrsSh.IsNull() && m_edges) {
       const std::vector<const ViewEdges*> caches{m_edges.get()};
-      myPrsSh = new FineLines<StdSelect_Shape>(std::make_shared<const ViewEdges>(Shape(), caches), Shape(), style);
+      myPrsSh = new DrawnPart(std::make_shared<const ViewEdges>(Shape(), caches), Shape(), style);
+      // Not meshed here when its body is not (mitcad#6083).
+      limitPartMeshing(Shape(), myPrsSh->Attributes(), Selectable());
     }
     StdSelect_BRepOwner::HilightWithColor(manager, style, mode);
   }

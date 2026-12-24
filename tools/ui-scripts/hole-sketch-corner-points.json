@@ -1,0 +1,10 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "Hole at the corner points of a finished sketch on a body face (mitcad#5963), the design of tools/ui-hole-sketch-corner-points-test.sh. All geometry is synthetic. F1: a box 88 x 88 x 12 centred on the origin (F1.b0), its top face F1:top at z = 12. F2: a sketch on that face (its x and y are the design's) with a 60 x 60 square of construction lines c1 to c4 centred on the origin; its corners p5 to p8, the lines' end points, at (-30, -30), (30, -30), (30, 30) and (-30, 30), z = 12."},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [-44, -44],
+    "length": 88, "width": 88, "height": 12, "operation": "new_body"}},
+  {"expect": {"bodies": 1, "body": "F1.b0", "volume": 92928, "has_face": "F1:top"}},
+  {"cmd": "sketch.create", "plane": {"face": "F1:top", "body": "F1.b0"}},
+  {"cmd": "sketch.add_rectangle", "sketch": "F2", "corner": [-30, -30], "width": 60, "height": 60},
+  {"cmd": "sketch.set_construction", "sketch": "F2", "curves": ["c1", "c2", "c3", "c4"]}
+]

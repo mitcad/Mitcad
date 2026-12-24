@@ -66,6 +66,18 @@
 #     Browser's row block:1, pins:1), Alt+A into the active component.
 #   - Saving in a project (P12a): version 3, the B-rep data in the
 #     project's store, opened again with the same body.
+# The parts (mitcad#6062): this script runs the File menu's round trips,
+# --open and Open Recent, Mitcad's own .ipt test part (the one import in a
+# process of its own with its report) and saving in a project, on three
+# starts: the demo's, and the two --open of other files, the first of which
+# saves in the project and the second opens the project's file again.
+# UI_IMPORT_PART=assembly, which tools/ui-import-assembly-test.sh sets (run
+# twice a day), makes the export where the design shows the bodies and the
+# imports of a STEP assembly.
+# UI_IMPORT_PART=formats, which tools/ui-import-formats-test.sh sets (run
+# twice a day), opens the FreeCAD documents, the real .ipt part, the .iam
+# assembly, the SolidCraft designs and the other program's .sc file, the
+# IFC models, the DWG drawing and the .f3d part.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh); Qt's own file dialogs
 # (--no-native-dialogs), so that paths can be typed.
@@ -88,7 +100,14 @@ ui_open_in_current_window
 CLI=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 TEST_EXCHANGE=${UI_TEST_EXCHANGE:-$(cd "$(dirname "$UI_APP")/.." && pwd)/core/test_exchange}
 WORK=$(mktemp -d /tmp/mitcad-ui-import.XXXXXX)
+UI_IMPORT_PART=${UI_IMPORT_PART:-main}
 trap 'ui_cleanup; rm -rf "$WORK"' EXIT
+
+# No pixel is read here: the view draws without anti-aliasing and turns
+# without animation.
+export MITCAD_VIEWPORT_AA=off
+mkdir -p "$UI_CONFIG/Mitcad"
+printf '\n[view]\nanimate=false\n' >> "$UI_CONFIG/Mitcad/Mitcad.conf"
 
 # file_menu key: the File menu (Alt+F), then an entry's underlined letter.
 file_menu() {
@@ -119,6 +138,14 @@ import_from() {
   type_into_dialog 'Import' "$1"
 }
 
+# open_unsaved file: File > Open, the open design's changes not saved.
+open_unsaved() {
+  ui_key ctrl+o
+  ui_focus_dialog '^MitCad$'
+  ui_key d
+  type_into_dialog 'Open' "$1"
+}
+
 expect_title() {
   local title=""
   for _ in $(seq 1 25); do
@@ -130,6 +157,7 @@ expect_title() {
 }
 
 ui_start_display
+if [ "$UI_IMPORT_PART" = main ]; then
 ui_start_app --demo --no-native-dialogs
 ui_step "fit (F6)"                         ui_key F6
 
@@ -258,21 +286,86 @@ ui_expect_new "Inserted component" "the saved block placed as a component"
 ui_expect_new "(linked) from block.mitcad" "linked to its file"
 ui_stop_app
 
-echo "--- --open of other files, Open Recent"
+echo "--- --open of a STEP file"
 ui_start_app --open "$WORK/block.step" --no-native-dialogs
 ui_expect_log "Imported block.step as" "a STEP opened as a new document"
 expect_title "block* - MitCad"
+
+echo "--- Saving in a project (P12a)"
+# A project folder: its files are saved in version 3, the B-rep data of
+# base features in the project's store.
+mkdir -p "$WORK/project/.mitcad"
+printf '{"format": "mitcad-project", "version": 1}\n' > "$WORK/project/.mitcad/project.json"
+ui_step "save as (Ctrl+Shift+S)"           ui_key ctrl+shift+s
+type_into_dialog 'Save As' "$WORK/project/block.mitcad"
+ui_focus_main
+ui_expect_log "Saved $WORK/project/block.mitcad" "saved into the project"
+grep -q '"version": 3' "$WORK/project/block.mitcad" || ui_fail "the project file is not version 3"
+# The bodies' B-rep stays out of the file (the design's preview, mitcad#1539,
+# is base64 data of its own and may be there).
+python3 -c '
+import json, sys
+doc = json.load(open(sys.argv[1]))
+inline = [b for f in doc.get("features", []) for b in f.get("bodies", [])
+          if isinstance(b.get("brep"), dict) and "data" in b["brep"]]
+sys.exit(1 if inline else 0)' "$WORK/project/block.mitcad" ||
+  ui_fail "the B-rep data is inside the project file"
+breps=$(find "$WORK/project/.mitcad/brep" -name '*.brep.zlib' | wc -l)
+[ "$breps" = 1 ] || ui_fail "$breps B-rep files in the project's store, expected 1"
+echo "ok   version 3, the B-rep data in the project's store"
+
+echo "--- --open of a DXF file, Open Recent"
 ui_stop_app
 ui_start_app --open "$WORK/sketch.dxf" --no-native-dialogs
 ui_expect_log "Opened sketch.dxf as the drawing sketch: " "a DXF opened as a drawing of a new document (mitcad#4736)"
 ui_mark
 ui_step "File > Open Recent"               file_menu r
-ui_expect_new "Recent files: sketch.dxf | block.step | block.mitcad" "the files opened and saved last"
-ui_step "the second (Down, Enter)"         ui_key Down Return
+ui_expect_new "Recent files: sketch.dxf | block.mitcad - project | block.step | block.mitcad" \
+  "the files opened and saved last, the project's design with its project"
+ui_step "the third (Down, Down, Enter)"    ui_key Down Down Return
 ui_focus_dialog '^MitCad$'
 ui_step "don't save (D)"                   ui_key d
 ui_focus_main
 ui_expect_new "Imported block.step as" "block.step opened again"
+
+echo "--- .ipt part (mitcad#60)"
+"$TEST_EXCHANGE" --write-ipt "$WORK/part.ipt" || ui_fail "cannot write the test part"
+ui_mark
+ui_step "open the part (Ctrl+O)"           open_unsaved "$WORK/part.ipt"
+ui_expect_new "Import of part.ipt started" "the import runs in its own process"
+ui_expect_new "Import report: part.ipt: 2 bodies (2 solids, 2 valid, 0 sheets, 0 not built)" \
+  "the cube and the cylinder came in as solids" 120
+ui_expect_new "Import report summary: part.ipt (part number MITCAD-TEST-1) 2 bodies stored in the file, each a base feature: 2 solids, 2 valid, 0 sheets, 0 not built. Material: Aluminum (MitCad's aluminum). Units: in. Saved by release Mitcad test writer." \
+  "the report: the bodies, the part's material and units"
+ui_focus_dialog '^Import Report$'
+ui_step "close the report (Enter)"         ui_key Return
+ui_focus_main
+ui_expect_new "Imported part.ipt: 2 bodies" "a new document with the part's bodies"
+expect_title "part* - MitCad"
+
+echo "--- The project's design opened again (P12a)"
+# This process has not seen the design: its body comes from the store.
+ui_mark
+ui_step "open the project's design (Ctrl+O)" open_unsaved "$WORK/project/block.mitcad"
+ui_focus_main
+ui_expect_new "Opened $WORK/project/block.mitcad" "opened from the project"
+ui_expect_new "Bodies shown: F1.b0" "the base feature's body, its data from the store"
+grep -q "missing from the project store" "$UI_LOG" && ui_fail "the B-rep data was not found"
+expect_title "block.mitcad - MitCad"
+fi # UI_IMPORT_PART main
+
+if [ "$UI_IMPORT_PART" = formats ]; then
+# The demo's block as the STEP file the opens start from.
+cat > "$WORK/block.json" << EOF
+[
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [0, 0],
+    "length": 60, "width": 40, "height": 20, "operation": "new_body"}},
+  {"cmd": "export", "path": "$WORK/block.step"}
+]
+EOF
+"$CLI" run "$WORK/block.json" > "$WORK/cli.log" 2>&1 || { cat "$WORK/cli.log"; ui_fail "the block's STEP file"; }
+ui_start_app --open "$WORK/block.step" --no-native-dialogs
+ui_expect_log "Imported block.step as" "a design to replace"
 
 echo "--- FreeCAD document"
 # A document in FreeCAD's form made here: the block (exported as B-rep) as
@@ -310,15 +403,8 @@ cat > "$WORK/fc/Document.xml" << 'EOF'
 EOF
 (cd "$WORK/fc" && cmake -E tar cf "$WORK/block.FCStd" --format=zip Document.xml PartShape.brp) ||
   ui_fail "cannot pack the FreeCAD document"
-# open_fcstd file: File > Open of a FreeCAD document, the changes not saved.
-open_fcstd() {
-  ui_key ctrl+o
-  ui_focus_dialog '^MitCad$'
-  ui_key d
-  type_into_dialog 'Open' "$1"
-}
 ui_mark
-ui_step "open it (Ctrl+O)"                 open_fcstd "$WORK/block.FCStd"
+ui_step "open it (Ctrl+O)"                 open_unsaved "$WORK/block.FCStd"
 ui_expect_new "Import of block.FCStd started" "the import runs in its own process"
 ui_expect_new "Import report: block.FCStd: 3 items (1 body, 1 component, 0 occurrence, 1 parametric, 0 partial, 0 fallback, 0 included, 0 skipped), 1 bodies" \
   "the block came in as a body in a component, the sketch (a circle) as a sketch" 120
@@ -405,7 +491,7 @@ EOF
 (cd "$WORK/fc-history" && cmake -E tar cf "$WORK/history.FCStd" --format=zip Document.xml Pad.brp Helix.brp) ||
   ui_fail "cannot pack the FreeCAD document with a history"
 ui_mark
-ui_step "open the history (Ctrl+O)"        open_fcstd "$WORK/history.FCStd"
+ui_step "open the history (Ctrl+O)"        open_unsaved "$WORK/history.FCStd"
 ui_expect_new "Import report: history.FCStd: 5 items (1 body, 0 component, 0 occurrence, 2 parametric, 0 partial, 1 fallback, 1 included, 0 skipped), 1 bodies" \
   "the Body, its sketch and pad parametric, the helix a fallback, the spreadsheet included as parameters" 120
 ui_expect_new "Import report summary: history.FCStd (FreeCAD 1.0R39319 (Git)) 5 objects: 1 body, 0 component, 0 occurrence, 2 parametric, 0 partial, 1 fallback, 1 included, 0 skipped. 1 bodies; of the history's 2 features, 1 were replayed as MitCad features (checked against the shapes FreeCAD stored), 1 came in as their stored shapes (fallback) and 0 were skipped. 2 parameters (1 of FreeCAD's expressions, 1 of its values); of the document's 2 expressions, 1 were translated, 1 kept FreeCAD's value and 0 drive nothing the import carries over." \
@@ -418,27 +504,14 @@ ui_focus_main
 ui_expect_new "Imported history.FCStd: 1 bodies" "a new document with the Body's body"
 expect_title "history* - MitCad"
 
-echo "--- .ipt part (mitcad#60)"
-"$TEST_EXCHANGE" --write-ipt "$WORK/part.ipt" || ui_fail "cannot write the test part"
-ui_mark
-ui_step "open the part (Ctrl+O)"           open_fcstd "$WORK/part.ipt"
-ui_expect_new "Import of part.ipt started" "the import runs in its own process"
-ui_expect_new "Import report: part.ipt: 2 bodies (2 solids, 2 valid, 0 sheets, 0 not built)" \
-  "the cube and the cylinder came in as solids" 120
-ui_expect_new "Import report summary: part.ipt (part number MITCAD-TEST-1) 2 bodies stored in the file, each a base feature: 2 solids, 2 valid, 0 sheets, 0 not built. Material: Aluminum (MitCad's aluminum). Units: in. Saved by release Mitcad test writer." \
-  "the report: the bodies, the part's material and units"
-ui_focus_dialog '^Import Report$'
-ui_step "close the report (Enter)"         ui_key Return
-ui_focus_main
-ui_expect_new "Imported part.ipt: 2 bodies" "a new document with the part's bodies"
-expect_title "part* - MitCad"
+echo "--- A real .ipt part (mitcad#60)"
 if [ -n "${MITCAD_IPT_CORPUS:-}" ]; then
   REAL_IPT=$(IFS=:; find $MITCAD_IPT_CORPUS -iname '*.ipt' -printf '%s %p\n' 2> /dev/null | sort -n | head -1 | cut -d' ' -f2-)
 fi
 if [ -n "${REAL_IPT:-}" ]; then
   REAL_NAME=$(basename "$REAL_IPT")
   ui_mark
-  ui_step "open a real part (Ctrl+O)"      open_fcstd "$REAL_IPT"
+  ui_step "open a real part (Ctrl+O)"      open_unsaved "$REAL_IPT"
   ui_expect_new "Import report: $REAL_NAME: " "the real part's report" 300
   report=$(grep "Import report: $REAL_NAME: " "$UI_LOG" | tail -1)
   grep -qE ": ([0-9]+) bodies \(([0-9]+) solids, [0-9]+ valid, [0-9]+ sheets, 0 not built\)$" <<< "$report" ||
@@ -460,7 +533,7 @@ fi
 echo "--- .iam assembly (mitcad#60, stage 4)"
 "$TEST_EXCHANGE" --write-iam "$WORK/iam" || ui_fail "cannot write the test assemblies"
 ui_mark
-ui_step "open the assembly (Ctrl+O)"       open_fcstd "$WORK/iam/top.iam"
+ui_step "open the assembly (Ctrl+O)"       open_unsaved "$WORK/iam/top.iam"
 ui_expect_new "Import Assembly dialog opened: top.iam, parts with their design history on" \
   "asked how the parts come in, with their history by default (mitcad#507)"
 ui_focus_dialog '^Import Assembly$'
@@ -487,7 +560,7 @@ echo "--- SolidCraft design (mitcad#450)"
 cp "$(dirname "$0")/../core/solidcraft/tests/designs/box-fillet-hole.solidcraft.json" "$WORK/box-fillet-hole.solidcraft" ||
   ui_fail "cannot copy the test design"
 ui_mark
-ui_step "open the design (Ctrl+O)"         open_fcstd "$WORK/box-fillet-hole.solidcraft"
+ui_step "open the design (Ctrl+O)"         open_unsaved "$WORK/box-fillet-hole.solidcraft"
 ui_expect_new "Import of box-fillet-hole.solidcraft started" "the import runs in its own process"
 ui_expect_new "Import report: box-fillet-hole.solidcraft: 5 parametric, 0 partial, 0 unmapped, 0 failed, 0 skipped" \
   "every feature came in with its parameters" 120
@@ -502,7 +575,7 @@ expect_title "box-fillet-hole* - MitCad"
 # (mitcad#1622): recognised by its format key, it comes in the same.
 cp "$WORK/box-fillet-hole.solidcraft" "$WORK/box-fillet-hole-copy.sc" || ui_fail "cannot copy the test design"
 ui_mark
-ui_step "open the design saved as .sc (Ctrl+O)" open_fcstd "$WORK/box-fillet-hole-copy.sc"
+ui_step "open the design saved as .sc (Ctrl+O)" open_unsaved "$WORK/box-fillet-hole-copy.sc"
 ui_expect_new "Import of box-fillet-hole-copy.sc started" "a .sc design is imported as SolidCraft's"
 ui_expect_new "Import report: box-fillet-hole-copy.sc: 5 parametric, 0 partial, 0 unmapped, 0 failed, 0 skipped" \
   "every feature came in, as from the .solidcraft file" 120
@@ -515,7 +588,7 @@ expect_title "box-fillet-hole-copy* - MitCad"
 echo "--- IFC building model (mitcad#273)"
 "$CLI" import-ifc --write-test "$WORK/building.ifc" || ui_fail "cannot write the test building"
 ui_mark
-ui_step "open the building (Ctrl+O)"       open_fcstd "$WORK/building.ifc"
+ui_step "open the building (Ctrl+O)"       open_unsaved "$WORK/building.ifc"
 ui_expect_new "Import of building.ifc started" "the import runs in its own process"
 ui_expect_new "Import report: building.ifc: 16 products (1 axes, 4 component, 1 cut, 1 mesh, 2 not_imported, 2 occurrence, 4 parametric, 1 stored), 7 bodies" \
   "every product accounted for: storeys, the wall with its opening cut, the window type's occurrences" 120
@@ -536,7 +609,7 @@ fi
 if [ -n "$REAL_IFC" ]; then
   REAL_NAME=$(basename "$REAL_IFC")
   ui_mark
-  ui_step "open the project bfdf36ff (Ctrl+O)" open_fcstd "$MITCAD_IFC_CORPUS/$REAL_IFC"
+  ui_step "open the project bfdf36ff (Ctrl+O)" open_unsaved "$MITCAD_IFC_CORPUS/$REAL_IFC"
   ui_expect_new "Import report: $REAL_NAME: " "the project's report" 900
   report=$(grep "Import report: $REAL_NAME: " "$UI_LOG" | tail -1)
   grep -qE ": [0-9]+ products \(" <<< "$report" || ui_fail "the project's report has no products: $report"
@@ -553,7 +626,7 @@ fi
 echo "--- DWG drawing (mitcad#453)"
 "$CLI" import-dwg --write-test "$WORK/truss.dwg" --version R2018 || ui_fail "cannot write the test drawing"
 ui_mark
-ui_step "open the drawing (Ctrl+O)"        open_fcstd "$WORK/truss.dwg"
+ui_step "open the drawing (Ctrl+O)"        open_unsaved "$WORK/truss.dwg"
 ui_expect_new "Import of truss.dwg started" "the import runs in its own process"
 ui_expect_new "Import report: truss.dwg: 2 3DFACE, 2 3DSOLID, 5 INSERT, 1 MESH, 1 MINSERT, 1 POLYLINE (polyface mesh)" \
   "every entity accounted for" 120
@@ -691,6 +764,22 @@ else
   echo "skip .f3d import: MITCAD_F3D_CORPUS is not set"
 fi
 
+echo "--- A .sc file of another program (mitcad#1622)"
+# Other programs use .sc too: one whose format key is not SolidCraft's is
+# refused by its content before an import starts.
+printf '{"format": "other/1", "name": "A"}\n' > "$WORK/other-program.sc"
+ui_stop_app
+timeout 120 "$UI_APP" --no-recovery --open "$WORK/other-program.sc" --no-native-dialogs > "$WORK/other-program.log" 2>&1
+status=$?
+[ "$status" = 2 ] || { cat "$WORK/other-program.log"; ui_fail "--open of another program's .sc file exited with $status"; }
+grep -q "Not a SolidCraft design: the file's format is \`other/1\`" "$WORK/other-program.log" ||
+  { cat "$WORK/other-program.log"; ui_fail "no clear refusal for another program's .sc file"; }
+grep -q "Import of other-program.sc started" "$WORK/other-program.log" &&
+  { cat "$WORK/other-program.log"; ui_fail "an import started for another program's .sc file"; }
+echo "ok   another program's .sc file refused: Not a SolidCraft design"
+fi # UI_IMPORT_PART formats
+
+if [ "$UI_IMPORT_PART" = assembly ]; then
 echo "--- Export where the design shows the bodies (mitcad#19)"
 # A 20 x 10 x 5 pin in a component turned a quarter about z and moved
 # 100 mm along x: the STEP file has it where the view shows it (an
@@ -721,7 +810,6 @@ export_local() {
   ui_key Return
   ui_focus_main
 }
-ui_stop_app
 ui_start_app --open "$WORK/assembly.mitcad" --no-native-dialogs
 ui_expect_log "Opened $WORK/assembly.mitcad" "the assembly opened"
 ui_mark
@@ -794,53 +882,7 @@ ui_expect_new "pins.step as Base1: 2 body(ies), repeated parts: 1 component(s), 
   "the two pins one component placed twice"
 ui_step "undo the import (Ctrl+Z)"         ui_key ctrl+z
 ui_expect_new "Undo: Import pins.step" "the import and its repeated parts are one undo step"
-
-echo "--- A .sc file of another program (mitcad#1622)"
-# Other programs use .sc too: one whose format key is not SolidCraft's is
-# refused by its content before an import starts.
-printf '{"format": "other/1", "name": "A"}\n' > "$WORK/other-program.sc"
-ui_stop_app
-timeout 120 "$UI_APP" --no-recovery --open "$WORK/other-program.sc" --no-native-dialogs > "$WORK/other-program.log" 2>&1
-status=$?
-[ "$status" = 2 ] || { cat "$WORK/other-program.log"; ui_fail "--open of another program's .sc file exited with $status"; }
-grep -q "Not a SolidCraft design: the file's format is \`other/1\`" "$WORK/other-program.log" ||
-  { cat "$WORK/other-program.log"; ui_fail "no clear refusal for another program's .sc file"; }
-grep -q "Import of other-program.sc started" "$WORK/other-program.log" &&
-  { cat "$WORK/other-program.log"; ui_fail "an import started for another program's .sc file"; }
-echo "ok   another program's .sc file refused: Not a SolidCraft design"
-ui_start_app --demo --no-native-dialogs
-
-echo "--- Saving in a project (P12a)"
-# A project folder: its files are saved in version 3, the B-rep data of
-# base features in the project's store.
-mkdir -p "$WORK/project/.mitcad"
-printf '{"format": "mitcad-project", "version": 1}\n' > "$WORK/project/.mitcad/project.json"
-ui_stop_app
-ui_start_app --open "$WORK/block.step" --no-native-dialogs
-ui_expect_log "Imported block.step as" "the STEP opened as a new document"
-ui_step "save as (Ctrl+Shift+S)"           ui_key ctrl+shift+s
-type_into_dialog 'Save As' "$WORK/project/block.mitcad"
-ui_focus_main
-ui_expect_log "Saved $WORK/project/block.mitcad" "saved into the project"
-grep -q '"version": 3' "$WORK/project/block.mitcad" || ui_fail "the project file is not version 3"
-# The bodies' B-rep stays out of the file (the design's preview, mitcad#1539,
-# is base64 data of its own and may be there).
-python3 -c '
-import json, sys
-doc = json.load(open(sys.argv[1]))
-inline = [b for f in doc.get("features", []) for b in f.get("bodies", [])
-          if isinstance(b.get("brep"), dict) and "data" in b["brep"]]
-sys.exit(1 if inline else 0)' "$WORK/project/block.mitcad" ||
-  ui_fail "the B-rep data is inside the project file"
-breps=$(find "$WORK/project/.mitcad/brep" -name '*.brep.zlib' | wc -l)
-[ "$breps" = 1 ] || ui_fail "$breps B-rep files in the project's store, expected 1"
-echo "ok   version 3, the B-rep data in the project's store"
-ui_stop_app
-ui_start_app --open "$WORK/project/block.mitcad" --no-native-dialogs
-ui_expect_log "Opened $WORK/project/block.mitcad" "opened from the project"
-ui_expect_log "Bodies shown: F1.b0" "the base feature's body, its data from the store"
-grep -q "missing from the project store" "$UI_LOG" && ui_fail "the B-rep data was not found"
-expect_title "block.mitcad - MitCad"
+fi # UI_IMPORT_PART assembly
 
 grep -q "Recompute failed" "$UI_LOG" && ui_fail "a recompute failed"
 ui_finish "UI import test"

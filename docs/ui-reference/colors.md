@@ -53,7 +53,7 @@ writes a color literal (see [The checks](checks.md#5-the-checks)).
    the timeline's bands); a lathe insert in Simulate's player is drawn in
    carbide gold (`CamToolInsert`, mitcad#4008), a lit solid picture of the
    insert on its holder that is never a status, told apart from a warning
-   by its shape; Show Open Ends' marks in 2D sketch mode are red hollow
+   by its shape; Open Ends' marks in 2D sketch mode are red hollow
    squares (`SketchOpenEnd`, mitcad#5753, as GitHub mitcad/Mitcad#1810
    asked): told apart from an error by the square shape round a curve's
    end, and named in words by the palette's check box and its

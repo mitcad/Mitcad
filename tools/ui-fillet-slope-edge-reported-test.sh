@@ -49,7 +49,7 @@ while IFS= read -r candidate; do
 done < <(find "$work/reported" -name '*.mitcad' | sort)
 [ -n "$design" ] || ui_fail 'the reported archive holds no design c0a20f44'
 
-export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=100
+export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/fillet-slope-edge-reported.mitcad-ui
 ui_start_display
 ui_start_app --ui=qt --no-mcp --open "$design"

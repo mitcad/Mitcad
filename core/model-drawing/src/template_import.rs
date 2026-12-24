@@ -19,7 +19,12 @@
 //!   right corner (at most 60 % of the frame's height) without a revision
 //!   table's header in it; with none, the box of what lies in the frame's
 //!   lower half. Its straight lines become the block's lines (its outline
-//!   is drawn anyway), its texts its fields.
+//!   is drawn anyway), its texts its fields. A line takes its Pattern from
+//!   its layer's line type (dashed or hidden: Dashed; center, chain or
+//!   dash dot: Center Line; phantom, divide or dash dot dot: Long Dash
+//!   Double Dot) and its Width from its layer's line weight (up to 0.3
+//!   mm Thin, up to 0.6 mm Thick, more Extra Thick; mitcad#6007), so that a
+//!   sheet MitCad wrote reads back as it was drawn.
 //! - **Fields**: each text belongs to the cell its lines close round it.
 //!   A text in angle brackets, square brackets or braces (`<Title>`,
 //!   `[PART NUMBER]`) is linked: a name the title block knows (title,
@@ -48,7 +53,10 @@
 
 use mitcad_dxf::{Drawing as Flat, Geometry, Units};
 
-use super::template::{BlockLayout, RevisionColumn, RevisionLayout, SheetTemplate, TemplateField};
+use super::annotate::{PenPattern, PenWidth};
+use super::template::{
+    BlockLayout, BlockLine, RevisionColumn, RevisionLayout, SheetTemplate, TemplateField,
+};
 use super::{P2, Projection, SheetSize, Standard};
 
 /// The largest file read, and the largest drawing inside an archive.
@@ -281,6 +289,40 @@ impl Box2 {
 struct Seg {
     a: P2,
     b: P2,
+    /// Its layer's line weight and line type as a title block line's
+    /// Width and Pattern (mitcad#6007).
+    width: PenWidth,
+    pattern: PenPattern,
+}
+
+/// A layer's line weight as a line's Width (mitcad#6007): up to 0.3 mm
+/// thin (ISO 128's 0.13 to 0.25, ASME's 0.3), up to 0.6 mm thick (0.35,
+/// 0.5, 0.6), more extra thick; thin without a weight of its own.
+fn width_of(weight: Option<i16>) -> PenWidth {
+    match weight {
+        Some(w) if w > 60 => PenWidth::ExtraThick,
+        Some(w) if w > 30 => PenWidth::Thick,
+        _ => PenWidth::Thin,
+    }
+}
+
+/// A layer's line type as a line's Pattern (mitcad#6007), by its name:
+/// the names MitCad writes (DASHED, CHAIN, PHANTOM) and the common ones.
+fn pattern_of(linetype: &str) -> PenPattern {
+    let name = linetype.to_ascii_uppercase();
+    if name.contains("PHANTOM") || name.contains("DIVIDE") || name.contains("DASHDOTDOT") {
+        PenPattern::Phantom
+    } else if name.contains("CENTER")
+        || name.contains("CENTRE")
+        || name.contains("CHAIN")
+        || name.contains("DASHDOT")
+    {
+        PenPattern::Chain
+    } else if name.contains("DASH") || name.contains("HIDDEN") {
+        PenPattern::Dashed
+    } else {
+        PenPattern::Continuous
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -402,10 +444,15 @@ fn parts(flat: &Flat) -> Parts {
     };
     for e in &flat.entities {
         match &e.geometry {
-            Geometry::Line { start, end } => out.segs.push(Seg {
-                a: [start.x, start.y],
-                b: [end.x, end.y],
-            }),
+            Geometry::Line { start, end } => {
+                let layer = flat.layer(&e.layer);
+                out.segs.push(Seg {
+                    a: [start.x, start.y],
+                    b: [end.x, end.y],
+                    width: width_of(layer.and_then(|l| l.lineweight)),
+                    pattern: layer.map_or(PenPattern::Continuous, |l| pattern_of(&l.linetype)),
+                })
+            }
             Geometry::Text(t) => {
                 let text = t
                     .content
@@ -1017,6 +1064,7 @@ fn from_drawing(flat: &Flat, name: &str, id: &str) -> Result<Imported, String> {
                 block_segs.push(Seg {
                     a: [s.a[0] - b.lo[0], s.a[1] - b.lo[1]],
                     b: [s.b[0] - b.lo[0], s.b[1] - b.lo[1]],
+                    ..*s
                 });
             }
         } else if !outline(s) && !(in_table(s.a) && in_table(s.b)) {
@@ -1084,7 +1132,16 @@ fn from_drawing(flat: &Flat, name: &str, id: &str) -> Result<Imported, String> {
                 height: round(size[1]),
                 lines: block_segs
                     .iter()
-                    .map(|s| [round(s.a[0]), round(s.a[1]), round(s.b[0]), round(s.b[1])])
+                    .map(|s| BlockLine {
+                        width: s.width,
+                        pattern: s.pattern,
+                        ..BlockLine::plain([
+                            round(s.a[0]),
+                            round(s.a[1]),
+                            round(s.b[0]),
+                            round(s.b[1]),
+                        ])
+                    })
                     .collect(),
                 fields: fields(&block_texts, &lines_with_outline, size, &mut properties)
                     .into_iter()
@@ -1155,8 +1212,8 @@ fn from_drawing(flat: &Flat, name: &str, id: &str) -> Result<Imported, String> {
         show_title_block: block.is_some(),
         title_block,
         revision_table: (header.is_some() && block.is_some()).then(|| RevisionLayout {
-            rows,
             columns: columns.unwrap_or_default(),
+            ..RevisionLayout::new(rows)
         }),
         show_frame: lay.show_frame,
         properties: Vec::new(),
@@ -1279,7 +1336,11 @@ mod tests {
         assert_eq!(t.revision_table, Some(RevisionLayout::new(3)));
         // The inner lines in the block's coordinates, not its outline.
         assert_eq!(t.title_block.lines.len(), 3, "{:?}", t.title_block.lines);
-        assert!(t.title_block.lines.contains(&[0.0, 20.0, 180.0, 20.0]));
+        assert!(
+            t.title_block
+                .lines
+                .contains(&BlockLine::plain([0.0, 20.0, 180.0, 20.0]))
+        );
         // Fixed text, linked values under their labels, a label alone.
         let company = field(t, "ACME WORKS");
         assert_eq!(company.label, "");
@@ -1445,5 +1506,58 @@ mod tests {
         assert!(got.template.show_frame);
         assert!(!got.template.show_title_block);
         assert!(got.notes.iter().any(|n| n.contains("no title block")));
+    }
+
+    #[test]
+    fn a_block_line_takes_its_layer_s_line_type_and_weight() {
+        // mitcad#6007: a line on a dashed layer of 0.35 mm is a Thick
+        // Dashed line of the title block, as MitCad's own DXF writes it;
+        // the lines on layer 0 stay thin and continuous.
+        let mut d = company_a3();
+        let mut layer = mitcad_dxf::Layer::new("HIDDEN_THICK");
+        layer.linetype = "DASHED".to_owned();
+        layer.lineweight = Some(35);
+        d.layers.push(layer);
+        let mut phantom = mitcad_dxf::Layer::new("PHANTOM_EXTRA_THICK");
+        phantom.linetype = "PHANTOM".to_owned();
+        phantom.lineweight = Some(70);
+        d.layers.push(phantom);
+        for e in &mut d.entities {
+            if let Geometry::Line { start, end } = &e.geometry {
+                if (start.x, start.y, end.x, end.y) == (350.0, 10.0, 350.0, 30.0) {
+                    e.layer = "HIDDEN_THICK".to_owned();
+                } else if (start.x, start.y, end.x, end.y) == (290.0, 10.0, 290.0, 50.0) {
+                    e.layer = "PHANTOM_EXTRA_THICK".to_owned();
+                }
+            }
+        }
+        let got = import(&dxf_bytes(&d), "Styled", "styled").expect("imported");
+        let lines = &got.template.title_block.lines;
+        assert_eq!(lines.len(), 3, "{lines:?}");
+        let dashed = lines
+            .iter()
+            .find(|l| l.points == [120.0, 0.0, 120.0, 20.0])
+            .unwrap_or_else(|| panic!("{lines:?}"));
+        assert_eq!(
+            (dashed.width, dashed.pattern, dashed.pattern_scale),
+            (PenWidth::Thick, PenPattern::Dashed, 1.0)
+        );
+        let phantom = lines
+            .iter()
+            .find(|l| l.points == [60.0, 0.0, 60.0, 40.0])
+            .unwrap_or_else(|| panic!("{lines:?}"));
+        assert_eq!(
+            (phantom.width, phantom.pattern),
+            (PenWidth::ExtraThick, PenPattern::Phantom)
+        );
+        assert!(lines.contains(&BlockLine::plain([0.0, 20.0, 180.0, 20.0])));
+        // The names and weights read so.
+        assert_eq!(pattern_of("CENTER2"), PenPattern::Chain);
+        assert_eq!(pattern_of("HIDDEN"), PenPattern::Dashed);
+        assert_eq!(pattern_of("Continuous"), PenPattern::Continuous);
+        assert_eq!(width_of(None), PenWidth::Thin);
+        assert_eq!(width_of(Some(30)), PenWidth::Thin);
+        assert_eq!(width_of(Some(50)), PenWidth::Thick);
+        assert_eq!(width_of(Some(100)), PenWidth::ExtraThick);
     }
 }

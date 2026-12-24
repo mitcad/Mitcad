@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-# A geometric constraint's accepted picks in Preferences › Display ›
+# A geometric constraint's accepted picks in Preferences › Appearance ›
 # Selection color (mitcad#3648, GitHub mitcad/Mitcad#1243), the pending
 # pick in Hover color (the default magenta #e040e0), on
 # sketch-constraint-pick-color.json: a construction arc (centre (0, 5),
@@ -31,7 +31,7 @@ wait-idle
 
 # 1. Selection color: the color dialog's HTML field, OK in both.
 mark
-command tools.preferences.display
+command tools.preferences.appearance
 focus-dialog '^(Preferences|Settings)$'
 focus-widget selectionColor
 key space

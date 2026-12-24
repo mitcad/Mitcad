@@ -88,7 +88,7 @@ export MITCAD_GIT=$work/slow-git
 mkdir -p "$UI_CONFIG/Mitcad"
 printf '[projects]\npanel=true\npanelTopBar=true\n[documents]\nopenInCurrentWindow=true\n' >> "$UI_CONFIG/Mitcad/Mitcad.conf"
 
-export MITCAD_TEST_WORK=$work MITCAD_TEST_SHOP=$shop MITCAD_TEST_STEP_MS=100
+export MITCAD_TEST_WORK=$work MITCAD_TEST_SHOP=$shop
 ui_start_display
 
 # run_script name script chrome: one start of MitCad with a driver script,

@@ -27,8 +27,9 @@ expect-dock chatDock shown
 expect-ever '^Ribbon workspace at ' 10
 mark
 click-logged '^Ribbon workspace at '
-wait-log '^Ribbon workspace menu: Design [(]current[)] [|] Make [|] Render [|] Drawing$'
+wait-log '^Ribbon workspace menu: Design [(]current[)] [|] Simulate [|] Make [|] Render [|] Drawing$'
 wait-log '^Ribbon workspace entry RENDER at '
+key Down
 key Down
 key Down
 key Return
@@ -40,8 +41,9 @@ expect-dock-area renderSettingsPanel right
 expect-dock-area renderBarPanel bottom
 mark
 click-logged '^Ribbon workspace at '
-wait-log '^Ribbon workspace menu: Design [|] Make [|] Render [(]current[)] [|] Drawing$'
+wait-log '^Ribbon workspace menu: Design [|] Simulate [|] Make [|] Render [(]current[)] [|] Drawing$'
 wait-log '^Ribbon workspace entry DESIGN at '
+key Up
 key Up
 key Up
 key Return

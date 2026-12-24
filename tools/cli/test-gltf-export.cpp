@@ -143,14 +143,14 @@ void checkStructure(const QString& path, const QString& title) {
           QStringLiteral("%1's matrix places it at (%2, %3, %4) m").arg(name).arg(placement.x).arg(placement.y).arg(placement.z));
     check(plate.value(QStringLiteral("children")).toArray().size() == 2,
           QStringLiteral("%1 holds its body and its pin").arg(name));
-    const QJsonObject body = childOf(gltf, plate, QStringLiteral("Body1"), QString());
+    const QJsonObject body = childOf(gltf, plate, QStringLiteral("Plate"), QString());
     check(!body.isEmpty() && !body.contains(QStringLiteral("matrix")),
           QStringLiteral("%1's body is a node in the body's own coordinates").arg(name));
     plateMeshes.insert(body.value(QStringLiteral("mesh")).toInt(-1));
     const QJsonObject pin = childOf(gltf, plate, QString(), QStringLiteral("Pin:1"));
     check(pin.value(QStringLiteral("name")).toString() == QLatin1String("Pin") && translatedBy(pin, 0.01, 0.01, 0.005),
           QStringLiteral("%1's pin is a node at (0.01, 0.01, 0.005) m in it").arg(name));
-    const QJsonObject pinBody = childOf(gltf, pin, QStringLiteral("Body2"), QString());
+    const QJsonObject pinBody = childOf(gltf, pin, QStringLiteral("Pin"), QString());
     check(!pinBody.isEmpty(), QStringLiteral("%1's pin holds its body").arg(name));
     pinMeshes.insert(pinBody.value(QStringLiteral("mesh")).toInt(-1));
     bodyNodes += (body.isEmpty() ? 0 : 1) + (pinBody.isEmpty() ? 0 : 1);

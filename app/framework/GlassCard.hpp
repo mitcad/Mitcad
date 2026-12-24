@@ -11,7 +11,6 @@
 
 #include "UiSizes.hpp"
 
-class QGraphicsOpacityEffect;
 class QHBoxLayout;
 class QLabel;
 class QPropertyAnimation;
@@ -183,10 +182,6 @@ public:
   // reach through a card's window).
   static QPoint mapToHost(const QWidget* widget, const QPoint& point);
 
-  // 1 is opaque; less fades the card and its shadow (the status pill).
-  void setOpacityLevel(qreal opacity);
-  qreal opacityLevel() const { return m_opacity; }
-
   // Bare (the Browser's Rows background, mitcad#419): no material and no
   // shadow behind the content, which paints boxes of its own; the header is
   // a small box of the material, as wide as its chevron, title and widgets
@@ -289,7 +284,6 @@ private:
   int m_slotMoveMs = 0;     // animateNextSlot
   bool m_slotMoving = false;
   QPropertyAnimation* m_slotMove = nullptr; // made on the first move
-  qreal m_opacity = 1.0;
 
   QVBoxLayout* m_layout = nullptr;
   QWidget* m_header = nullptr;
@@ -308,7 +302,6 @@ private:
   QPixmap m_shadowPixmap;
   quint64 m_shadowKey = 0;
   QPointer<CardShadow> m_shadow;
-  QGraphicsOpacityEffect* m_effect = nullptr;
   QWidget* m_grip = nullptr; // setWidthAdjustable
   int m_minimumWidth = 0;
   Qt::Edge m_gripEdge = Qt::RightEdge; // setWidthAdjustable

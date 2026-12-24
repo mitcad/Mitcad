@@ -143,6 +143,22 @@ void lessonWords() {
             .startsWith(QStringLiteral("From MitCad Cloud at cloud.mitcad.org.")));
 }
 
+// The Community library's link (mitcad#6182): the setting named, and what
+// the service does not have in words, never an id or a code.
+void componentWords() {
+  using namespace mitcad::links;
+  CHECK(cloudOffComponentText().contains(QStringLiteral("component")));
+  CHECK(cloudOffComponentText().contains(QStringLiteral("Preferences › MitCad Cloud")));
+  QStringList said;
+  for (const char* code : {"library_missing", "version_missing", "component_missing"}) {
+    const QString text = missingComponentText(QString::fromLatin1(code));
+    CHECK(!text.isEmpty() && !text.contains(QLatin1Char('_')) && !said.contains(text));
+    said << text;
+  }
+  CHECK(missingComponentText(QStringLiteral("not_found")).isEmpty());
+  CHECK(missingComponentText(QString()).isEmpty());
+}
+
 int cloudLinksTests() {
   failures = 0;
   QTemporaryDir folder;
@@ -153,6 +169,7 @@ int cloudLinksTests() {
   words();
   copyPanelWords();
   lessonWords();
+  componentWords();
   return failures;
 }
 

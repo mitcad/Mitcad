@@ -26,7 +26,7 @@ mkdir -p "$MITCAD_TEST_WORK"
 "$cli" run "$here/ui-scripts/drawing-table-columns.json" --save "$MITCAD_TEST_WORK/table.mitcad" || exit 1
 for layout in floating docked; do
   cp "$MITCAD_TEST_WORK/table.mitcad" "$MITCAD_TEST_WORK/table-$layout.mitcad"
-  MITCAD_TEST_INPUT=$here/ui-scripts/drawing-table-columns.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+  MITCAD_TEST_INPUT=$here/ui-scripts/drawing-table-columns.mitcad-ui \
     ui_run_app "drawing-table-columns-$layout" --ui=qt --no-recovery --no-mcp "--chrome=$layout" \
     --open "$MITCAD_TEST_WORK/table-$layout.mitcad"
   ui_expect_log '^Drawing panel width 230$' "the narrow panel ($layout)"

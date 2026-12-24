@@ -1,0 +1,12 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A design for tools/ui-scripts/drawing-view-preview-5931.mitcad-ui and drawing-view-preview-5931-off.mitcad-ui (mitcad#5931): a 40 x 30 x 20 block (F2.b0); Drawing1 (D1, A3) has its front view (view 1) at 1:1 with its box's middle at (100, 150): x 0..40 and z 0..20 of the block on the sheet's 80..120 and 140..160. All geometry is synthetic."},
+  {"cmd": "sketch.create"},
+  {"cmd": "sketch.add_rectangle", "sketch": "F1", "corner": [0, 0], "width": 40, "height": 30},
+  {"cmd": "add_feature", "def": {"type": "extrude",
+    "profiles": [{"sketch": "F1", "region": "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}],
+    "extent": {"type": "distance", "distance": 20}, "operation": "new_body"}},
+  {"expect": {"feature": "F2", "status": "ok"}},
+  {"cmd": "add_drawing", "size": "A3"},
+  {"cmd": "add_drawing_view", "drawing": "D1", "type": "base", "direction": "front", "at": [100, 150], "scale": "1:1"}
+]

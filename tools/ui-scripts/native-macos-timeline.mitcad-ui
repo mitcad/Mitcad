@@ -38,12 +38,18 @@ native-hover native.history.F5 leave
 expect-log '^Timeline hover highlighted: none$'
 expect-timeline-hover none
 
-# Failed, suppressed and rolled-back cells preview nothing; their tooltips
-# say why.
+# A failed cell paints the places its error names until the pointer leaves
+# (mitcad#6399); suppressed and rolled-back cells preview nothing. Their
+# tooltips say why no geometry shows.
+mark
 native-hover native.history.F4 enter
-expect-timeline-hover none
+wait-log '^Notice hover highlighted: timeline: .*face F3:side1.*[(][1-9][0-9]* drawn[)]$' 10
+expect-timeline-hover F4
 expect-native-tooltip native.history.F4 '(?s)Fillet: Failed round.*No geometry to show'
+mark
 native-hover native.history.F4 leave
+wait-log '^Notice hover highlighted: none$' 10
+expect-timeline-hover none
 expect-native-tooltip native.history.F6 '(?s)Box: Suppressed detail.*Suppressed.*No geometry to show'
 expect-native-tooltip native.history.F7 '(?s)Later plane.*Rolled back.*No geometry to show'
 

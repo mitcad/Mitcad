@@ -782,7 +782,10 @@ pub(crate) fn run<K: Kernel>(
         } => change(
             doc,
             &drawing,
-            |d| format!("Change the layers of view {view} of {}", d.name),
+            |d| match d.model_space_number(view) {
+                Some(n) => format!("Change the layers of Model Space View {n} of {}", d.name),
+                None => format!("Change the layers of view {view} of {}", d.name),
+            },
             |d| viewport_layers(d, view, &freeze, &thaw),
         ),
         DraftingLayerCommand::SetProperties {

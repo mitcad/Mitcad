@@ -29,10 +29,10 @@ for name in boxes other; do
     { cat "$UI_OUT/setup.log"; echo "FAIL: mitcad-cli run manage-commands.json ($name)" >&2; exit 1; }
 done
 # New and Open replace the design, as the steps expect.
-mkdir -p "$MITCAD_SETTINGS_DIR/nocodo.fi"
-printf '\n[documents]\nopenInCurrentWindow=true\n' >> "$MITCAD_SETTINGS_DIR/nocodo.fi/Mitcad.ini"
+mkdir -p "$MITCAD_SETTINGS_DIR/mitcad.org"
+printf '\n[documents]\nopenInCurrentWindow=true\n' >> "$MITCAD_SETTINGS_DIR/mitcad.org/Mitcad.ini"
 for layout in floating docked; do
-  MITCAD_TEST_INPUT=$here/ui-scripts/status-items.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+  MITCAD_TEST_INPUT=$here/ui-scripts/status-items.mitcad-ui \
     ui_run_app "status-items-$layout" --ui=qt --no-recovery --no-mcp --no-native-dialogs "--chrome=$layout" \
     --open "$MITCAD_TEST_WORK/boxes.mitcad"
   ui_expect_log '^TestDriver: done' "$layout: Recompute All's summary, Message History, Diagnostics"

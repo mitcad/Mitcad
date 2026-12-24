@@ -315,6 +315,38 @@ fn a_closed_ellipse_offset_past_its_ends_radius_is_a_lens() {
     assert!(compute(&chain, -3.0, false, None, &name).is_err());
 }
 
+/// (mitcad#6368) At 5 and 6 mm Newton from the fold at one end of the lens
+/// comes to the crossing at its other end: the offset was refused there.
+#[test]
+fn an_ellipse_is_a_lens_at_every_distance_between_its_radii() {
+    // Its ends curve at a radius of 3.33 mm.
+    let ellipse = Curve2::Ellipse {
+        center: [0.0, 0.0],
+        major: 30.0,
+        minor: 10.0,
+        rotation: 0.0,
+    };
+    // Along the ellipse and against it: 3.5 to 9 mm inward.
+    for (forward, side) in [(true, -1.0), (false, 1.0)] {
+        let chain = vec![(ellipse.clone(), forward)];
+        for k in 0..12 {
+            let d = side * (3.5 + 0.5 * f64::from(k));
+            let made = compute(&chain, d, false, None, &name)
+                .unwrap_or_else(|e| panic!("offset {d}: {e}"));
+            assert_true_offset(&chain, d, &made);
+            let [Made::Spline { knots, control }] = made.made.as_slice() else {
+                panic!("offset {d}: {made:?}");
+            };
+            let corners = knots.windows(2).filter(|w| w[0] == w[1]).count();
+            assert_eq!(corners, 1, "offset {d}: {knots:?}");
+            // Both halves are there: it reaches both ends of the lens.
+            let xs = control.iter().map(|p| p[0]);
+            assert!(xs.clone().fold(f64::INFINITY, f64::min) < -10.0, "{d}");
+            assert!(xs.fold(f64::NEG_INFINITY, f64::max) > 10.0, "{d}");
+        }
+    }
+}
+
 #[test]
 fn a_corner_knot_is_a_triple_knot_and_reads_back() {
     use crate::offset::spline_nurbs;

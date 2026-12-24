@@ -2,21 +2,34 @@
 #include "NoteRow.hpp"
 
 #include <algorithm>
+#include <cmath>
+#include <functional>
+#include <utility>
 
+#include <QAbstractItemView>
 #include <QCursor>
 #include <QEnterEvent>
 #include <QEvent>
 #include <QFont>
+#include <QFocusEvent>
 #include <QFontMetrics>
 #include <QHBoxLayout>
+#include <QHeaderView>
 #include <QIcon>
 #include <QLabel>
 #include <QMouseEvent>
 #include <QPaintEvent>
 #include <QPainter>
+#include <QPen>
+#include <QPoint>
+#include <QPolygonF>
 #include <QPushButton>
+#include <QScrollBar>
 #include <QSize>
+#include <QSizePolicy>
 #include <QStyle>
+#include <QTableWidget>
+#include <QTableWidgetItem>
 #include <QVBoxLayout>
 
 #include "Command.hpp"
@@ -127,6 +140,279 @@ private:
   }
 };
 
+// A line chart (mitcad#3354, NoteChart.hpp; app/simulate/README.md,
+// "Charts in panels"): the grid in the window's line color, the axes, their
+// ticks' numbers and titles in the secondary text's, the curve and its
+// points in the text's; the y axis' title over the plot, the x axis' under
+// its numbers. As wide as the row, a fixed height that grows with the text.
+class ChartView : public QWidget {
+public:
+  ChartView() {
+    setObjectName(QStringLiteral("note_chart"));
+    setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+  }
+
+  void setChart(const NoteChart& chart) {
+    m_chart = chart;
+    setAccessibleName(chartLog(chart));
+    updateGeometry();
+    update();
+  }
+
+  QSize sizeHint() const override { return QSize(uiRoomSize(240), uiRoomSize(170) + legendHeight()); }
+  QSize minimumSizeHint() const override { return QSize(uiRoomSize(140), uiRoomSize(170) + legendHeight()); }
+
+protected:
+  void paintEvent(QPaintEvent*) override {
+    if (m_chart.isEmpty()) {
+      return;
+    }
+    QPainter painter(this);
+    painter.setRenderHint(QPainter::Antialiasing, true);
+    const QFontMetrics metrics(font());
+    const ChartAxes axes = chartAxes(m_chart, 6);
+    const double xStep = axes.x.size() > 1 ? axes.x[1] - axes.x[0] : 1.0;
+    const double yStep = axes.y.size() > 1 ? axes.y[1] - axes.y[0] : 1.0;
+    const auto tickText = [&axes](double tick, double step) {
+      return axes.logarithmic ? chartLogTickText(tick) : chartTickText(tick, step);
+    };
+    int labelWidth = 0;
+    for (const double tick : axes.y) {
+      labelWidth = std::max(labelWidth, metrics.horizontalAdvance(tickText(tick, yStep)));
+    }
+    const int line = metrics.height();
+    const int lastLabel = metrics.horizontalAdvance(tickText(axes.x.back(), xStep));
+    const QRectF plot(QPointF(labelWidth + 6, line + 6),
+                      QPointF(width() - 1 - lastLabel / 2.0 - 2, height() - legendHeight() - 1 - 2 * line - 6));
+    if (plot.width() < 10 || plot.height() < 10) {
+      return;
+    }
+    const QColor gridColor = themeColor(ColorRole::Line, palette());
+    const QColor inkColor = themeColor(quietTextRole(), palette());
+    const QColor curveColor = themeColor(ColorRole::Text, palette());
+    // The grid and the numbers.
+    painter.setFont(font());
+    for (const double tick : axes.x) {
+      const double x = chartPlace(QPointF(tick, axes.y.front()), axes, plot).x();
+      painter.setPen(QPen(gridColor, 1.0));
+      painter.drawLine(QPointF(x, plot.top()), QPointF(x, plot.bottom()));
+      painter.setPen(inkColor);
+      const QString text = tickText(tick, xStep);
+      const double half = metrics.horizontalAdvance(text) / 2.0;
+      painter.drawText(QRectF(x - half - 2, plot.bottom() + 3, 2 * half + 4, line), Qt::AlignCenter, text);
+    }
+    for (const double tick : axes.y) {
+      const double y = chartPlace(QPointF(axes.x.front(), tick), axes, plot).y();
+      painter.setPen(QPen(gridColor, 1.0));
+      painter.drawLine(QPointF(plot.left(), y), QPointF(plot.right(), y));
+      painter.setPen(inkColor);
+      painter.drawText(QRectF(0, y - line / 2.0, labelWidth + 2, line), Qt::AlignRight | Qt::AlignVCenter,
+                       tickText(tick, yStep));
+    }
+    // The axes at the ranges' starts, and their titles.
+    painter.setPen(QPen(inkColor, 1.0));
+    painter.drawLine(plot.bottomLeft(), plot.bottomRight());
+    painter.drawLine(plot.bottomLeft(), plot.topLeft());
+    painter.drawText(QRectF(0, 0, width(), line + 2), Qt::AlignLeft | Qt::AlignVCenter,
+                     metrics.elidedText(m_chart.yTitle, Qt::ElideRight, width()));
+    painter.drawText(QRectF(plot.left(), height() - legendHeight() - line - 1, plot.width(), line + 1),
+                     Qt::AlignRight | Qt::AlignVCenter,
+                     metrics.elidedText(m_chart.xTitle, Qt::ElideRight, static_cast<int>(plot.width())));
+    // The curve and its points.
+    QPolygonF curve;
+    for (const QPointF& point : m_chart.points) {
+      if (std::isfinite(point.x()) && std::isfinite(point.y())) {
+        curve << chartPlace(point, axes, plot);
+      }
+    }
+    painter.setPen(QPen(curveColor, 1.5, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+    painter.drawPolyline(curve);
+    painter.setBrush(curveColor);
+    painter.setPen(Qt::NoPen);
+    for (const QPointF& place : std::as_const(curve)) {
+      painter.drawEllipse(place, 2.5, 2.5);
+    }
+    // Several curves (mitcad#6123): told apart by their dashes, not by
+    // color; the last one solid and wide. Their names under the chart.
+    int named = 0;
+    for (std::size_t i = 0; i < m_chart.series.size(); ++i) {
+      const NoteChartSeries& series = m_chart.series[i];
+      QPolygonF lineOf;
+      for (const QPointF& point : series.points) {
+        if (std::isfinite(point.x()) && std::isfinite(point.y())) {
+          lineOf << chartPlace(point, axes, plot);
+        }
+      }
+      const QPen pen = seriesPen(i, curveColor);
+      painter.setBrush(Qt::NoBrush);
+      painter.setPen(pen);
+      painter.drawPolyline(lineOf);
+      painter.setPen(QPen(curveColor, 1.5));
+      for (const QPointF& mark : series.marks) {
+        if (std::isfinite(mark.x()) && std::isfinite(mark.y())) {
+          painter.drawEllipse(chartPlace(mark, axes, plot), 4.0, 4.0);
+        }
+      }
+      if (series.name.isEmpty()) {
+        continue;
+      }
+      const double y = height() - legendHeight() + (named + 0.5) * line + 2.0;
+      const double sample = 28.0;
+      painter.setPen(pen);
+      painter.drawLine(QPointF(plot.left(), y), QPointF(plot.left() + sample, y));
+      painter.setPen(curveColor);
+      const double from = plot.left() + sample + 6.0;
+      const double room = std::max(0.0, width() - from);
+      painter.drawText(QRectF(from, y - line / 2.0, room, line), Qt::AlignLeft | Qt::AlignVCenter,
+                       metrics.elidedText(series.name, Qt::ElideRight, static_cast<int>(room)));
+      ++named;
+    }
+  }
+
+private:
+  // The room of the curves' names under the chart, a line each.
+  int legendHeight() const {
+    const auto named = std::count_if(m_chart.series.begin(), m_chart.series.end(),
+                                     [](const NoteChartSeries& series) { return !series.name.isEmpty(); });
+    return named == 0 ? 0 : static_cast<int>(named) * QFontMetrics(font()).height() + 4;
+  }
+
+  QPen seriesPen(std::size_t index, const QColor& color) const {
+    if (index + 1 == m_chart.series.size()) {
+      return QPen(color, 2.0, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin);
+    }
+    const Qt::PenStyle styles[] = {Qt::DashLine, Qt::DotLine, Qt::DashDotLine, Qt::DashDotDotLine};
+    QPen pen(color, index < 4 ? 1.25 : 2.0, styles[index % 4]);
+    pen.setCapStyle(Qt::FlatCap);
+    return pen;
+  }
+
+  NoteChart m_chart;
+};
+
+// A table (mitcad#6123, NoteTable.hpp; app/simulate/README.md, "Tables in
+// panels"): the lines' names stay at the left while the columns scroll
+// sideways; as high as its lines, at most kMostLines of them in sight.
+class TableView : public QTableWidget {
+public:
+  TableView() {
+    setObjectName(QStringLiteral("note_table"));
+    setEditTriggers(QAbstractItemView::NoEditTriggers);
+    setSelectionMode(QAbstractItemView::NoSelection);
+    setHorizontalScrollMode(QAbstractItemView::ScrollPerPixel);
+    setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
+    setFocusPolicy(Qt::TabFocus); // the arrow keys scroll it
+    setWordWrap(false);
+    setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+    horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
+    horizontalHeader()->setHighlightSections(false);
+    verticalHeader()->setHighlightSections(false);
+    verticalHeader()->setDefaultAlignment(Qt::AlignLeft | Qt::AlignVCenter);
+    verticalHeader()->setSectionResizeMode(QHeaderView::Fixed);
+    // The line under the pointer, over its name or its cells, and the one
+    // the arrow keys are on (mitcad#6149).
+    for (QWidget* part : {viewport(), verticalHeader()->viewport()}) {
+      part->setMouseTracking(true);
+      part->installEventFilter(this);
+    }
+    connect(this, &QTableWidget::currentCellChanged, this, [this](int row, int, int, int) {
+      if (hasFocus()) {
+        tell(row);
+      }
+    });
+  }
+
+  // Told the line the pointer or the keyboard is on, -1 for none.
+  std::function<void(int)> onLine;
+
+  // A line's middle, in the table's coordinates; null while it is scrolled
+  // out of sight.
+  QPoint lineCenter(int line) const {
+    const QRect cell = visualRect(model()->index(line, 0));
+    const QPoint at(viewport()->width() / 2, cell.center().y());
+    return cell.isValid() && viewport()->rect().contains(at) ? viewport()->mapTo(this, at) : QPoint();
+  }
+
+  void setTable(const NoteTable& table) {
+    clear();
+    int columns = static_cast<int>(table.columns.size());
+    for (const NoteTable::Line& line : table.lines) {
+      columns = std::max(columns, static_cast<int>(line.cells.size()));
+    }
+    setColumnCount(columns);
+    setRowCount(static_cast<int>(table.lines.size()));
+    horizontalHeader()->setVisible(!table.columns.isEmpty());
+    if (!table.columns.isEmpty()) {
+      setHorizontalHeaderLabels(table.columns);
+    }
+    // One column of values takes the panel's width.
+    horizontalHeader()->setStretchLastSection(columns == 1);
+    verticalHeader()->setDefaultSectionSize(fontMetrics().height() + 6);
+    for (int row = 0; row < rowCount(); ++row) {
+      const NoteTable::Line& line = table.lines[static_cast<std::size_t>(row)];
+      auto* name = new QTableWidgetItem(line.name);
+      if (line.marked) {
+        QFont bold = font();
+        bold.setBold(true);
+        name->setFont(bold);
+      }
+      name->setToolTip(line.tooltip);
+      setVerticalHeaderItem(row, name);
+      for (int column = 0; column < columns; ++column) {
+        auto* cell = new QTableWidgetItem(line.cells.value(column));
+        cell->setTextAlignment(Qt::AlignRight | Qt::AlignVCenter);
+        cell->setToolTip(line.tooltip);
+        setItem(row, column, cell);
+      }
+    }
+    setAccessibleName(tableLog(table));
+    updateGeometry();
+    tell(-1);
+  }
+
+  QSize sizeHint() const override { return QSize(uiRoomSize(240), wantedHeight()); }
+  QSize minimumSizeHint() const override { return QSize(uiRoomSize(140), wantedHeight()); }
+
+protected:
+  bool eventFilter(QObject* watched, QEvent* event) override {
+    if (watched == viewport() || watched == verticalHeader()->viewport()) {
+      if (event->type() == QEvent::MouseMove) {
+        tell(verticalHeader()->logicalIndexAt(qRound(static_cast<QMouseEvent*>(event)->position().y())));
+      } else if (event->type() == QEvent::Leave) {
+        tell(-1);
+      }
+      return false;
+    }
+    return QTableWidget::eventFilter(watched, event);
+  }
+
+  void focusOutEvent(QFocusEvent* event) override {
+    QTableWidget::focusOutEvent(event);
+    tell(-1);
+  }
+
+private:
+  void tell(int line) {
+    if (line == m_line) {
+      return;
+    }
+    m_line = line;
+    if (onLine) {
+      onLine(line);
+    }
+  }
+
+  int m_line = -1;
+  static constexpr int kMostLines = 14;
+  int wantedHeight() const {
+    const int lines = std::min(rowCount(), kMostLines);
+    const int header = horizontalHeader()->isVisibleTo(this) ? horizontalHeader()->sizeHint().height() : 0;
+    // Room for the scroll bar where there are several columns.
+    const int bar = columnCount() > 1 ? horizontalScrollBar()->sizeHint().height() : 0;
+    return header + lines * verticalHeader()->defaultSectionSize() + bar + 2 * frameWidth();
+  }
+};
+
 } // namespace
 
 NoteRow::NoteRow(QWidget* parent) : QWidget(parent) {
@@ -140,6 +426,7 @@ NoteRow::NoteRow(QWidget* parent) : QWidget(parent) {
   m_textRow->setContentsMargins(0, 0, 0, 0);
   m_textRow->setSpacing(4);
   m_label = new NoteText;
+  m_label->setObjectName(QStringLiteral("note_text"));
   m_label->setWordWrap(true);
   m_label->setTextInteractionFlags(Qt::TextSelectableByMouse);
   m_textRow->addWidget(m_label, 1);
@@ -152,6 +439,16 @@ NoteRow::NoteRow(QWidget* parent) : QWidget(parent) {
   m_noticeLabel->setTextInteractionFlags(Qt::TextSelectableByMouse);
   m_noticeLabel->hide();
   column->addWidget(m_noticeLabel);
+  // A table under the notice (mitcad#6123), hidden without one.
+  auto* tableView = new TableView;
+  tableView->onLine = [this](int line) { emit tableLineHovered(line); };
+  m_tableView = tableView;
+  m_tableView->hide();
+  column->addWidget(m_tableView);
+  // A chart under the notice (mitcad#3354), hidden without one.
+  m_chartView = new ChartView;
+  m_chartView->hide();
+  column->addWidget(m_chartView);
   // The text buttons in a row of their own, hidden without any: no gap
   // under a note that has none (mitcad#655).
   m_buttonsWidget = new QWidget;
@@ -194,7 +491,7 @@ bool NoteRow::setNote(const QString& text, const QStringList& actions, const QSt
       m_noticeLabel->setText(
           QStringLiteral("%1&nbsp;<b>%2:</b> %3").arg(noticeIconHtml(level), noticeLevelWord(level), shown));
     } else {
-      setRoleStyleSheet(m_noticeLabel, ColorRole::TextSecondary,
+      setRoleStyleSheet(m_noticeLabel, quietTextRole(),
                         QStringLiteral("QLabel { color: %1; background: transparent; }"));
       m_noticeLabel->setText(notice.toHtmlEscaped());
     }
@@ -254,6 +551,37 @@ bool NoteRow::setNote(const QString& text, const QStringList& actions, const QSt
     m_buttonsWidget->setVisible(below > 0);
   }
   return true;
+}
+
+bool NoteRow::setChart(const NoteChart& chart) {
+  if (chart == m_chart) {
+    return false;
+  }
+  m_chart = chart;
+  static_cast<ChartView*>(m_chartView)->setChart(chart);
+  m_chartView->setVisible(!chart.isEmpty());
+  return true;
+}
+
+bool NoteRow::setTable(const NoteTable& table) {
+  if (table == m_table) {
+    return false;
+  }
+  m_table = table;
+  static_cast<TableView*>(m_tableView)->setTable(table);
+  m_tableView->setVisible(!table.isEmpty());
+  return true;
+}
+
+NoteRow::~NoteRow() {
+  // The table outlives this part of the row: nothing is told any more.
+  static_cast<TableView*>(m_tableView)->onLine = nullptr;
+}
+
+QPoint NoteRow::tableLineCenter(int line) const {
+  const auto* view = static_cast<const TableView*>(m_tableView);
+  const QPoint at = view->isVisibleTo(this) ? view->lineCenter(line) : QPoint();
+  return at.isNull() ? at : view->mapTo(this, at);
 }
 
 // The pointer over the row: by its entering or by a move over it (the row

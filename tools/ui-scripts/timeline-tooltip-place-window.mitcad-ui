@@ -1,0 +1,32 @@
+# SPDX-License-Identifier: MIT
+# A Timeline strip cell's and the marker's tooltip clear of what it tells
+# about (mitcad#6004) with the strip in a window of its own (View › Panels ›
+# Timeline in Separate Window, mitcad#3663), on timeline-filter-default.json,
+# run by tools/ui-timeline-tooltip-place-test.sh in the Floating layout:
+# a feature's cell, a sketch's cell and, Lid activated, the marker; each
+# tooltip right above (below where the screen has no room above) and the
+# whole cell left to a click.
+expect-ever 'View area'
+wait-idle
+
+mark
+command view.timeline_window
+wait-log '^Timeline in its own window: '
+wait-idle
+sleep 300
+mark
+timeline-tooltip-clear Extrude1
+wait-log '^Timeline tooltip: Extrude1'
+wait-log '^Timeline tooltip clear of Extrude1: (above|below), 4 px$'
+timeline-tooltip-clear Sketch1
+wait-log '^Timeline tooltip clear of Sketch1: (above|below), 4 px$'
+
+mark
+model-command '{"cmd":"activate_component","component":"Lid"}'
+wait-log '^Timeline filter: Active Component [(]Lid[)] with Subcomponents: 1 of 4 features$'
+wait-idle
+mark
+timeline-tooltip-clear marker
+wait-log '^Timeline tooltip: Timeline marker: '
+wait-log '^Timeline tooltip clear of marker: (above|below), 4 px$'
+expect-never 'TestDriver: FAIL'

@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: CC0-1.0 -->
+<!-- The expected Sheet1 of the drafting lesson, A3 landscape in millimeters:
+     the frame and the title block (paper space), the model space view at
+     1:1 with the plate and its dimensions, and the note. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 297" width="840" height="594"
+     font-family="sans-serif" font-size="5">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="4" markerHeight="4"
+            orient="auto-start-reverse">
+      <path d="M0,1 L10,5 L0,9 Z" fill="#1f4fbf"/>
+    </marker>
+  </defs>
+  <rect x="0" y="0" width="420" height="297" fill="#ffffff"/>
+  <!-- Paper space: the frame -->
+  <rect x="20" y="10" width="390" height="277" fill="none" stroke="#000000" stroke-width="0.7"/>
+  <!-- The model space view's frame (Show Frame on) -->
+  <rect x="45" y="35" width="200" height="150" fill="none" stroke="#888888" stroke-width="0.25"
+        stroke-dasharray="3 2"/>
+  <!-- The model space at 1:1 -->
+  <g transform="translate(95 55)">
+    <g fill="none" stroke="#000000" stroke-width="0.6">
+      <rect x="0" y="0" width="120" height="80" rx="10" ry="10"/>
+      <circle cx="15" cy="15" r="5"/>
+      <circle cx="15" cy="65" r="5"/>
+      <circle cx="105" cy="15" r="5"/>
+      <circle cx="105" cy="65" r="5"/>
+      <circle cx="60" cy="40" r="15"/>
+    </g>
+    <g stroke="#d32f2f" stroke-width="0.3" stroke-dasharray="8 2 2 2">
+      <line x1="0" y1="40" x2="120" y2="40"/>
+      <line x1="60" y1="0" x2="60" y2="80"/>
+    </g>
+    <g stroke="#1f4fbf" stroke-width="0.25" fill="none">
+      <line x1="0" y1="81" x2="0" y2="107"/>
+      <line x1="120" y1="81" x2="120" y2="107"/>
+      <line x1="0" y1="105" x2="120" y2="105" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
+      <line x1="15" y1="71" x2="15" y2="94"/>
+      <line x1="105" y1="71" x2="105" y2="94"/>
+      <line x1="15" y1="92" x2="105" y2="92" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
+      <line x1="-1" y1="0" x2="-32" y2="0"/>
+      <line x1="-1" y1="80" x2="-32" y2="80"/>
+      <line x1="-30" y1="0" x2="-30" y2="80" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
+      <line x1="9" y1="15" x2="-16" y2="15"/>
+      <line x1="9" y1="65" x2="-16" y2="65"/>
+      <line x1="-14" y1="15" x2="-14" y2="65" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
+      <polyline points="70.6,29.4 82,18 98,18" marker-start="url(#arrow)"/>
+      <polyline points="108.5,11.5 116,4 134,4" marker-start="url(#arrow)"/>
+      <polyline points="117.1,77.1 124,86 140,86" marker-start="url(#arrow)"/>
+    </g>
+    <g fill="#1f4fbf">
+      <text x="60" y="103" text-anchor="middle">120</text>
+      <text x="60" y="90" text-anchor="middle">90</text>
+      <text x="-32" y="40" text-anchor="middle" transform="rotate(-90 -32 40)">80</text>
+      <text x="-16" y="40" text-anchor="middle" transform="rotate(-90 -16 40)">50</text>
+      <text x="83" y="16.5">Ø30</text>
+      <text x="118" y="2.5">Ø10</text>
+      <text x="126" y="84.5">R10</text>
+    </g>
+  </g>
+  <!-- Paper space: the note and the title block -->
+  <text x="40" y="240" font-size="4">ALL DIMENSIONS IN MM. SCALE 1:1</text>
+  <g fill="none" stroke="#000000" stroke-width="0.5">
+    <rect x="230" y="247" width="180" height="40"/>
+    <line x1="230" y1="262" x2="410" y2="262"/>
+    <line x1="230" y1="275" x2="410" y2="275"/>
+    <line x1="320" y1="262" x2="320" y2="287"/>
+    <line x1="365" y1="275" x2="365" y2="287"/>
+  </g>
+  <g font-size="2.5" fill="#555555">
+    <text x="232" y="250.5">Title</text>
+    <text x="232" y="265.5">Drawing number</text>
+    <text x="322" y="265.5">Scale</text>
+    <text x="232" y="278.5">Projection</text>
+    <text x="322" y="278.5">Size</text>
+    <text x="367" y="278.5">Sheet</text>
+  </g>
+  <g font-size="6">
+    <text x="234" y="259">Plate</text>
+    <text x="234" y="272" font-size="4.5">PL-001</text>
+    <text x="324" y="272" font-size="4.5">1:1</text>
+    <text x="234" y="285" font-size="4">First angle</text>
+    <text x="324" y="285" font-size="4">A3</text>
+    <text x="367" y="285" font-size="4">1 / 2</text>
+  </g>
+</svg>

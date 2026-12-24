@@ -41,6 +41,8 @@ pub use hole_frames::{HoleFit, ON_HOLE, hole_fit, hole_frame_problems};
 // A sketch's region as a profile's section (mitcad#5762).
 pub(crate) mod sketch_section;
 pub use sketch_section::{SECTION_LENGTH, SketchSection};
+// The joints of its members follow the sketch too (mitcad#6248).
+mod section_joints;
 
 pub use auto_name::is_automatic_name;
 pub(crate) use geometry::*;

@@ -21,7 +21,7 @@ for scheme in light dark; do
   model=$MITCAD_TEST_WORK/formula-input.mitcad
   "$cli" run "$here/ui-scripts/native-formula-input.json" --save "$model" \
     > "$UI_OUT/setup-$scheme.log" 2>&1 || { cat "$UI_OUT/setup-$scheme.log" >&2; exit 1; }
-  MITCAD_TEST_COLOR_SCHEME=$scheme MITCAD_TEST_STEP_MS=100 \
+  MITCAD_TEST_COLOR_SCHEME=$scheme \
     MITCAD_TEST_INPUT=$here/ui-scripts/native-formula-input.mitcad-ui \
     ui_run_app "formula-$scheme" --ui=native --no-recovery --no-mcp --open "$model"
   ui_expect_log '^TestDriver: done' "$scheme: native formula input completed"

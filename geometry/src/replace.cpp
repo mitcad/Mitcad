@@ -8,7 +8,9 @@
 #include <cstddef>
 #include <cstdio>
 #include <exception>
+#include <limits>
 #include <map>
+#include <memory>
 #include <new>
 #include <optional>
 #include <set>
@@ -53,6 +55,7 @@
 #include <Geom_RectangularTrimmedSurface.hxx>
 #include <Geom_Surface.hxx>
 #include <Geom_TrimmedCurve.hxx>
+#include <NCollection_DataMap.hxx>
 #include <NCollection_IndexedDataMap.hxx>
 #include <NCollection_List.hxx>
 #include <Precision.hxx>
@@ -60,6 +63,7 @@
 #include <Standard_OutOfMemory.hxx>
 #include <TopExp.hxx>
 #include <TopExp_Explorer.hxx>
+#include <TopTools_ShapeMapHasher.hxx>
 #include <TopoDS.hxx>
 #include <TopoDS_Compound.hxx>
 #include <TopoDS_Vertex.hxx>
@@ -2929,9 +2933,13 @@ ShapePtr move_feature_faces(const Shape& body, const std::vector<int>& faces, co
 
 namespace {
 
-// A point inside the face with the face's normal there pointing out of the
-// body's material (none where the face holds no such point).
-std::optional<std::pair<gp_Pnt, gp_Vec>> outward_at(const Shape& body, const TopoDS_Face& face) {
+// The first point of a grid over the face's parameters (3, then 8, then 24
+// cells a side) that lies inside the face, where the surface has a normal
+// and `out(point, normal)` tells the direction out of the material there
+// (the unit normal or its reverse; none where it cannot tell), with that
+// direction. None where no such point is found.
+template <class Out>
+std::optional<std::pair<gp_Pnt, gp_Vec>> first_outward(const TopoDS_Face& face, const Out& out) {
   double u0 = 0, u1 = 0, v0 = 0, v1 = 0;
   BRepTools::UVBounds(face, u0, u1, v0, v1);
   BRepTopAdaptor_FClass2d inside(face, Precision::PConfusion());
@@ -2952,23 +2960,106 @@ std::optional<std::pair<gp_Pnt, gp_Vec>> outward_at(const Shape& body, const Top
           continue;
         }
         normal.Normalize();
-        // Out of the material: the side whose point just off the face is
-        // outside the body while the other side's is inside.
-        for (const double step : {1.0e-3, 1.0e-4}) {
-          BRepClass3d_SolidClassifier ahead(body.occt(), p.Translated(normal * step), Precision::Confusion());
-          BRepClass3d_SolidClassifier behind(body.occt(), p.Translated(normal * -step), Precision::Confusion());
-          if (ahead.State() == TopAbs_OUT && behind.State() == TopAbs_IN) {
-            return std::make_pair(p, normal);
-          }
-          if (ahead.State() == TopAbs_IN && behind.State() == TopAbs_OUT) {
-            return std::make_pair(p, normal.Reversed());
-          }
+        if (const std::optional<gp_Vec> direction = out(p, normal)) {
+          return std::make_pair(p, *direction);
         }
       }
     }
   }
   return std::nullopt;
 }
+
+// Out of the material by the solid's classification of the points just off
+// the face (`state`: a point's state in the body): the side whose point is
+// outside the body while the other side's is inside.
+template <class State>
+std::optional<gp_Vec> classified_outward(const gp_Pnt& p, const gp_Vec& normal, const State& state) {
+  for (const double step : {1.0e-3, 1.0e-4}) {
+    const TopAbs_State ahead = state(p.Translated(normal * step));
+    const TopAbs_State behind = state(p.Translated(normal * -step));
+    if (ahead == TopAbs_OUT && behind == TopAbs_IN) {
+      return normal;
+    }
+    if (ahead == TopAbs_IN && behind == TopAbs_OUT) {
+      return normal.Reversed();
+    }
+  }
+  return std::nullopt;
+}
+
+// A point inside the face with the face's normal there pointing out of the
+// body's material (none where the face holds no such point).
+std::optional<std::pair<gp_Pnt, gp_Vec>> outward_at(const Shape& body, const TopoDS_Face& face) {
+  return first_outward(face, [&](const gp_Pnt& p, const gp_Vec& normal) {
+    return classified_outward(p, normal, [&](const gp_Pnt& q) {
+      return BRepClass3d_SolidClassifier(body.occt(), q, Precision::Confusion()).State();
+    });
+  });
+}
+
+// outward_at for the faces of one body, each told by what it bounds
+// (mitcad#5946). A face that bounds a solid of the body on one side, as the
+// faces of a solid's closed shells do, has the material behind its outer
+// normal: its surface's normal, reversed where the solid holds the face
+// reversed (OCCT's orientation of a solid's faces). Other faces (of a body
+// without solids, or inside a solid, held both ways or neither) are told
+// by classifying the points just off them, as outward_at does, by one
+// classifier of the body loaded once. outward_at classified two points a
+// face, each by a classifier of the whole body made for it, which samples
+// every face of the body; beside a thread whose faces run over all its
+// turns, the three faces of a cylinder's offset took 1.45 to 2.12 s of the
+// regions' 1.96 to 2.73 s that way, while the faces themselves said it.
+class MaterialSides {
+public:
+  explicit MaterialSides(const Shape& body) : m_body(body) {
+    for (TopExp_Explorer solid(body.occt(), TopAbs_SOLID); solid.More(); solid.Next()) {
+      for (TopExp_Explorer it(solid.Current(), TopAbs_FACE); it.More(); it.Next()) {
+        const TopAbs_Orientation orientation = it.Current().Orientation();
+        const int side = orientation == TopAbs_FORWARD ? 1 : orientation == TopAbs_REVERSED ? -1 : 0;
+        if (int* seen = m_sides.ChangeSeek(it.Current())) {
+          *seen = *seen == side ? side : 0;
+        } else {
+          m_sides.Bind(it.Current(), side);
+        }
+      }
+    }
+  }
+  MaterialSides(const MaterialSides&) = delete;
+  MaterialSides& operator=(const MaterialSides&) = delete;
+  MaterialSides(MaterialSides&&) = delete;
+  MaterialSides& operator=(MaterialSides&&) = delete;
+  ~MaterialSides() = default;
+
+  // A point inside the face with the face's normal there pointing out of
+  // the body's material (none where the face holds no such point).
+  std::optional<std::pair<gp_Pnt, gp_Vec>> at(const TopoDS_Face& face) {
+    const int* side = m_sides.Seek(face);
+    if (side != nullptr && *side != 0) {
+      const double sign = *side;
+      return first_outward(face, [&](const gp_Pnt&, const gp_Vec& normal) {
+        return std::optional<gp_Vec>(normal * sign);
+      });
+    }
+    if (!m_classifier) {
+      m_classifier = std::make_unique<BRepClass3d_SolidClassifier>();
+      m_classifier->Load(m_body.occt());
+    }
+    BRepClass3d_SolidClassifier& classifier = *m_classifier;
+    return first_outward(face, [&](const gp_Pnt& p, const gp_Vec& normal) {
+      return classified_outward(p, normal, [&](const gp_Pnt& q) {
+        classifier.Perform(q, Precision::Confusion());
+        return classifier.State();
+      });
+    });
+  }
+
+private:
+  const Shape& m_body;
+  // Each face of the body's solids: 1 held forward, -1 reversed, 0 both
+  // ways or neither.
+  NCollection_DataMap<TopoDS_Shape, int, TopTools_ShapeMapHasher> m_sides;
+  std::unique_ptr<BRepClass3d_SolidClassifier> m_classifier;
+};
 
 // Which side of a face's surface a point lies on: a value positive out of
 // the material (where the face's outer normal points), negative in it and
@@ -2979,7 +3070,7 @@ std::optional<std::pair<gp_Pnt, gp_Vec>> outward_at(const Shape& body, const Top
 // the offset.
 class Side {
 public:
-  Side(const Shape& body, const TopoDS_Face& face)
+  Side(MaterialSides& material, const TopoDS_Face& face)
       : m_geometry(BRep_Tool::Surface(face)) {
     const BRepAdaptor_Surface adaptor(face, false);
     m_type = adaptor.GetType();
@@ -3002,7 +3093,7 @@ public:
     default:
       break;
     }
-    const auto at = outward_at(body, face);
+    const auto at = material.at(face);
     if (!at) {
       throw std::runtime_error("a face around the moved faces has no side out of the material");
     }
@@ -3415,7 +3506,8 @@ ShapePtr move_through_region(const Shape& body, const std::vector<int>& faces, c
   around.Enlarge(0.25 * std::max(1.0, diagonal(around)) + std::abs(how.offset));
 
   // The moved faces by their surfaces, and the faces around them (the
-  // walls) by theirs.
+  // walls) by theirs, each with the side of the body's material it bounds.
+  MaterialSides material(body);
   std::vector<Sheet> moved;
   std::vector<Side> old_sides;
   for (int f : faces) {
@@ -3423,7 +3515,7 @@ ShapePtr move_through_region(const Shape& body, const std::vector<int>& faces, c
     auto sheet = std::find_if(moved.begin(), moved.end(), [&](const Sheet& s) { return whole_on(face, s.extended); });
     if (sheet == moved.end()) {
       moved.push_back({extended(face, around), {}, {}});
-      old_sides.emplace_back(body, face);
+      old_sides.emplace_back(material, face);
       sheet = moved.end() - 1;
     }
     add_names(sheet->names, body.face_names(f));
@@ -3440,7 +3532,7 @@ ShapePtr move_through_region(const Shape& body, const std::vector<int>& faces, c
     auto wall = std::find_if(walls.begin(), walls.end(), [&](const Sheet& s) { return whole_on(face, s.extended); });
     if (wall == walls.end()) {
       walls.push_back({extended(face, around), {}, {}});
-      wall_sides.emplace_back(body, face);
+      wall_sides.emplace_back(material, face);
       wall = walls.end() - 1;
     }
     add_names(wall->names, body.face_names(n));
@@ -3878,6 +3970,301 @@ ShapePtr move_through_region(const Shape& body, const std::vector<int>& faces, c
   }
   timed.ended("checked");
   return result;
+}
+
+// A feature trimmed by the body past the edge where the face it stands on
+// runs smoothly into the next face (mitcad#5843; replace.hpp).
+
+namespace {
+
+// How near a face must lie to the plane past the foot to be on it (mm).
+constexpr double kOnFloor = 1.0e-6;
+
+// The direction out of the feature's foot into the body: the foot faces'
+// normals at points inside them, each turned to point out of the part's
+// material, added up. Null where they add up to nothing.
+std::optional<gp_Dir> into_body(const Shape& part, const std::vector<int>& foot) {
+  gp_Vec sum(0.0, 0.0, 0.0);
+  for (const int f : foot) {
+    const TopoDS_Face& face = part.face(f);
+    try {
+      double u0 = 0, u1 = 0, v0 = 0, v1 = 0;
+      BRepTools::UVBounds(face, u0, u1, v0, v1);
+      BRepTopAdaptor_FClass2d inside(face, Precision::PConfusion());
+      const BRepAdaptor_Surface surface(face);
+      const double step = std::max(1.0e-4, 10.0 * BRep_Tool::Tolerance(face));
+      constexpr int cells = 5;
+      for (int a = 0; a < cells; ++a) {
+        for (int b = 0; b < cells; ++b) {
+          const gp_Pnt2d uv(u0 + (u1 - u0) * (a + 0.5) / cells, v0 + (v1 - v0) * (b + 0.5) / cells);
+          if (inside.Perform(uv) != TopAbs_IN) {
+            continue;
+          }
+          gp_Pnt p;
+          gp_Vec du;
+          gp_Vec dv;
+          surface.D1(uv.X(), uv.Y(), p, du, dv);
+          gp_Vec normal = du.Crossed(dv);
+          if (normal.Magnitude() < 1.0e-12) {
+            continue;
+          }
+          normal.Normalize();
+          // Out of the material, whichever way the face is oriented.
+          BRepClass3d_SolidClassifier in_part(part.occt(), p.Translated(normal * step), Precision::Confusion());
+          if (in_part.State() == TopAbs_IN) {
+            normal.Reverse();
+          }
+          sum += normal;
+        }
+      }
+    } catch (const Standard_Failure&) {
+      continue;
+    }
+  }
+  if (!(sum.Magnitude() > 1.0e-9)) {
+    return std::nullopt;
+  }
+  return gp_Dir(sum);
+}
+
+// The least and the greatest level of the shape along the direction (its
+// box's corners).
+std::pair<double, double> levels_along(const TopoDS_Shape& shape, const gp_Dir& direction) {
+  const Bnd_Box box = box_of(shape);
+  if (box.IsVoid()) {
+    return {0.0, 0.0};
+  }
+  double x[2] = {0.0, 0.0};
+  double y[2] = {0.0, 0.0};
+  double z[2] = {0.0, 0.0};
+  box.Get(x[0], y[0], z[0], x[1], y[1], z[1]);
+  double low = std::numeric_limits<double>::infinity();
+  double high = -std::numeric_limits<double>::infinity();
+  for (const double cx : x) {
+    for (const double cy : y) {
+      for (const double cz : z) {
+        const double level = cx * direction.X() + cy * direction.Y() + cz * direction.Z();
+        low = std::min(low, level);
+        high = std::max(high, level);
+      }
+    }
+  }
+  return {low, high};
+}
+
+// Points inside the solid, on a grid through its box.
+std::vector<gp_Pnt> points_inside(const TopoDS_Shape& solid) {
+  std::vector<gp_Pnt> found;
+  const Bnd_Box box = box_of(solid);
+  if (box.IsVoid()) {
+    return found;
+  }
+  double x0 = 0, y0 = 0, z0 = 0, x1 = 0, y1 = 0, z1 = 0;
+  box.Get(x0, y0, z0, x1, y1, z1);
+  constexpr int n = 7;
+  for (int i = 0; i < n; ++i) {
+    for (int j = 0; j < n; ++j) {
+      for (int k = 0; k < n; ++k) {
+        const gp_Pnt p(x0 + (x1 - x0) * (i + 0.5) / n, y0 + (y1 - y0) * (j + 0.5) / n,
+                       z0 + (z1 - z0) * (k + 0.5) / n);
+        BRepClass3d_SolidClassifier classifier(solid, p, Precision::Confusion());
+        if (classifier.State() == TopAbs_IN) {
+          found.push_back(p);
+        }
+      }
+    }
+  }
+  return found;
+}
+
+// Whether the shape has a face on the plane.
+bool has_face_on(const TopoDS_Shape& shape, const gp_Pln& plane) {
+  for (TopExp_Explorer f(shape, TopAbs_FACE); f.More(); f.Next()) {
+    const std::optional<gp_Pln> own = face_plane(TopoDS::Face(f.Current()));
+    if (own && own->Axis().Direction().IsParallel(plane.Axis().Direction(), 1.0e-9) &&
+        plane.Distance(own->Location()) <= kOnFloor) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// feature_trimmed_by_body for one feature split off the body.
+ShapePtr trimmed_feature(const Shape& body, const FeatureRegion& region, const std::vector<int>& chosen,
+                         const PartFaceMotion& move, const std::string& feature) {
+  const Shape& part = *region.added;
+  // The feature's foot: its faces on the body's faces (they carry no
+  // names).
+  std::vector<int> foot;
+  for (int i = 0; i < part.face_count(); ++i) {
+    if (part.face_names(i).empty()) {
+      foot.push_back(i);
+    }
+  }
+  if (foot.empty()) {
+    throw NotAFeature("the feature stands on no face of the body");
+  }
+  const auto chosen_name = [&](const NameList& names) {
+    for (const int f : chosen) {
+      for (const std::string& name : body.face_names(f)) {
+        if (face_matches(names, name)) {
+          return true;
+        }
+      }
+    }
+    return false;
+  };
+  for (const int f : chosen) {
+    bool found = false;
+    for (int i = 0; i < part.face_count() && !found; ++i) {
+      for (const std::string& name : body.face_names(f)) {
+        found = found || face_matches(part.face_names(i), name);
+      }
+    }
+    if (!found) {
+      throw NotAFeature("the moved faces are not all faces of the feature");
+    }
+  }
+  const std::optional<gp_Dir> down = into_body(part, foot);
+  if (!down) {
+    throw std::runtime_error("the feature's foot faces no way into the body");
+  }
+  // The planes past the foot tried: just past its deepest point, then
+  // further down, down past the whole body.
+  TopoDS_Compound feet;
+  BRep_Builder builder;
+  builder.MakeCompound(feet);
+  for (const int f : foot) {
+    builder.Add(feet, part.face(f));
+  }
+  const double deepest = levels_along(feet, *down).second;
+  const double bottom = levels_along(body.occt(), *down).second;
+  const double gap = std::max(0.01, 0.02 * diagonal(box_of(part.occt())));
+  std::vector<double> levels{deepest + gap};
+  if (bottom > deepest + gap) {
+    levels.push_back(deepest + gap + 0.5 * (bottom - deepest));
+    levels.push_back(bottom + gap);
+  }
+  // The feature as it was: the part of the column that holds it is the
+  // feature's.
+  const std::vector<gp_Pnt> held = points_inside(part.occt());
+  if (held.empty()) {
+    throw std::runtime_error("the feature holds no material");
+  }
+  const ShapePtr unnamed_base = std::make_shared<Shape>(region.base->occt());
+  Bnd_Box around = box_of(body.occt());
+  around.Add(box_of(part.occt()));
+  const std::string first = primary_name(body, chosen.front());
+  const std::string floor_name = face_name(feature, "trim", first);
+  for (const double level : levels) {
+    throw_if_cancelled();
+    const gp_Pln past(gp_Pnt(0.0, 0.0, 0.0).Translated(gp_Vec(*down) * level), *down);
+    const ShapePtr floor_face = std::make_shared<Shape>(plane_face(past, around));
+    // The column: the feature with its foot replaced by the plane, the faces
+    // around the foot continued down to it.
+    const ShapePtr column0 = replace_by_slab(part, foot, Tool::of_body(floor_face), floor_name, false);
+    // The moved faces in it: by their names, and the pieces of their
+    // surfaces below them that took no name.
+    std::vector<int> in;
+    for (int i = 0; i < column0->face_count(); ++i) {
+      if (chosen_name(column0->face_names(i))) {
+        in.push_back(i);
+      }
+    }
+    if (in.empty()) {
+      throw std::runtime_error("the moved faces are not in the feature's column");
+    }
+    const std::size_t named_in = in.size();
+    for (int i = 0; i < column0->face_count(); ++i) {
+      if (!column0->face_names(i).empty()) {
+        continue;
+      }
+      for (std::size_t k = 0; k < named_in; ++k) {
+        if (lies_on(column0->face(i), column0->face(in[k]))) {
+          in.push_back(i);
+          break;
+        }
+      }
+    }
+    const ShapePtr column = move(*column0, in);
+    // Of the column, the parts outside the rest of the body that hold the
+    // feature as it was.
+    const ShapePtr outside = apply(BRepAlgoAPI_Cut(), *column, {unnamed_base},
+                                   "the moved feature could not be trimmed by the body");
+    bool reaches = false;
+    std::vector<Shape::NamedFace> named;
+    TopoDS_Compound kept;
+    builder.MakeCompound(kept);
+    int pieces = 0;
+    for (TopExp_Explorer s(outside->occt(), TopAbs_SOLID); s.More(); s.Next()) {
+      const TopoDS_Shape& solid = s.Current();
+      const bool holds = std::any_of(held.begin(), held.end(), [&](const gp_Pnt& p) {
+        BRepClass3d_SolidClassifier classifier(solid, p, Precision::Confusion());
+        return classifier.State() == TopAbs_IN;
+      });
+      if (!holds) {
+        continue;
+      }
+      if (has_face_on(solid, past)) {
+        reaches = true;
+        break;
+      }
+      builder.Add(kept, solid);
+      ++pieces;
+      for (TopExp_Explorer f(solid, TopAbs_FACE); f.More(); f.Next()) {
+        const int index = outside->face_index(f.Current());
+        named.push_back({TopoDS::Face(f.Current()), index >= 0 ? outside->face_names(index) : NameList{}});
+      }
+    }
+    if (reaches) {
+      // Not closed by the body's faces down to this plane.
+      continue;
+    }
+    if (pieces == 0) {
+      throw std::runtime_error("the moved feature would not hold its own material");
+    }
+    const ShapePtr trimmed = std::make_shared<Shape>(kept, named);
+    return feature_joined(body, region, trimmed, nullptr, chosen, chosen.front(), feature);
+  }
+  throw std::runtime_error("the moved feature would reach past the edge of the body: no face of the body ends it "
+                           "below");
+}
+
+} // namespace
+
+ShapePtr feature_trimmed_by_body(const Shape& body, const std::vector<int>& chosen, const PartFaceMotion& move,
+                                 const std::string& feature) {
+  if (chosen.empty()) {
+    throw std::invalid_argument("there are no faces to move");
+  }
+  std::exception_ptr reason;
+  for (const std::vector<int>& faces : features_moving_with(body, chosen)) {
+    FeatureRegion region;
+    try {
+      region = feature_region(body, faces);
+    } catch (const NotAFeature&) {
+      continue;
+    }
+    // A boss: a pocket's hollow has no foot to trim.
+    if (!region.added || region.removed) {
+      continue;
+    }
+    try {
+      return trimmed_feature(body, region, chosen, move, feature);
+    } catch (const Cancelled&) {
+      throw;
+    } catch (const std::bad_alloc&) {
+      throw;
+    } catch (const std::exception&) {
+      if (!reason) {
+        reason = std::current_exception();
+      }
+    }
+  }
+  if (reason) {
+    std::rethrow_exception(reason);
+  }
+  throw NotAFeature("the moved faces end no feature standing on the body");
 }
 
 } // namespace mitcad::geometry::detail

@@ -55,7 +55,7 @@ int SketchController::selectEntities(const QStringList& ids, bool reveal, bool f
   }
   m_host.setSelection(items);
   if (reveal) {
-    const QString moved = revealInView(m_viewer, places, fit);
+    const QString moved = m_viewer.revealSketchPoints(places, fit);
     if (moved != QStringLiteral("none")) {
       // "Sketch view to the selection: pan", for UI tests.
       qDebug().noquote() << QStringLiteral("Sketch view to the selection: %1").arg(moved);
@@ -395,6 +395,7 @@ bool SketchController::selectChainAt(const QPointF& screen, Qt::KeyboardModifier
   // loop as profiles are found, past points where more curves meet).
   QStringList loop;
   try {
+    refuseWhileHeld(m_host);
     const QJsonObject answer = m_host.queryObject({{QStringLiteral("query"), QStringLiteral("sketch_loop")},
                                                    {QStringLiteral("sketch"), m_uid},
                                                    {QStringLiteral("curve"), id}});

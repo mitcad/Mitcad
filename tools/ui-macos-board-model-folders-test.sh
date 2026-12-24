@@ -45,7 +45,7 @@ cp "$fixtures/sensor.kicad_pcb" "$MITCAD_TEST_WORK/sensor.kicad_pcb" &&
   "$cli" run "$MITCAD_TEST_WORK/sensor-model.json" > "$MITCAD_TEST_WORK/sensor-model.log" 2>&1 ||
   { echo 'FAIL: the synthetic board and its model' >&2; exit 1; }
 
-MITCAD_TEST_INPUT=$here/ui-scripts/board-model-folders.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$here/ui-scripts/board-model-folders.mitcad-ui \
   ui_run_app board-model-folders --ui=qt --no-recovery --no-mcp --no-native-dialogs
 ui_expect_log '^TestDriver: done' "Settings' board model folders: added, kept, removed, and the model followed them"
 ui_expect_log '^Preferences: circuit board model folders ACME_3DMODELS=' 'the added row was saved'

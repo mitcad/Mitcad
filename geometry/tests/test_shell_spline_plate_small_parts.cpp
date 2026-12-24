@@ -29,12 +29,19 @@
 // shell is one valid solid with one void; the void is exactly the one of
 // the plate without the parts (the shells differ by the parts' volumes
 // alone), and the parts are solid.
+//
+// Each part is a ctest of its own (the argument `ball_and_pad` or `tube`;
+// none: both), with the plate without it shelled beside it: together they
+// took 125 to 140 s in the bundle checks (mitcad#6054). Every shell and
+// every measurement of the walls prints its time.
 
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <exception>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <BRepAlgoAPI_Cut.hxx>
@@ -53,6 +60,7 @@
 #include <GProp_GProps.hxx>
 #include <GeomAPI_Interpolate.hxx>
 #include <NCollection_HArray1.hxx>
+#include <NCollection_List.hxx>
 #include <TopExp_Explorer.hxx>
 #include <gp_Ax1.hxx>
 #include <gp_Ax2.hxx>
@@ -74,6 +82,23 @@ using namespace mitcad::geometry;
 constexpr double kWall = 0.24;
 constexpr double kPi = 3.14159265358979323846;
 
+// Prints the time from its making to its end as `what`'s.
+class Timed {
+public:
+  explicit Timed(std::string what) : m_what(std::move(what)), m_from(std::chrono::steady_clock::now()) {}
+  Timed(const Timed&) = delete;
+  Timed& operator=(const Timed&) = delete;
+  ~Timed() {
+    const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - m_from).count();
+    std::printf("time %s: %.1f s\n", m_what.c_str(), seconds);
+    std::fflush(stdout);
+  }
+
+private:
+  std::string m_what;
+  std::chrono::steady_clock::time_point m_from;
+};
+
 int count_of(const TopoDS_Shape& shape, TopAbs_ShapeEnum kind) {
   int count = 0;
   for (TopExp_Explorer it(shape, kind); it.More(); it.Next()) {
@@ -90,10 +115,21 @@ bool in_solid(const TopoDS_Shape& shape, double x, double y, double z) {
 // The volume of `shape` less `tool` (adaptive integration), or -1 where the
 // cut fails.
 double volume_less(const TopoDS_Shape& shape, const TopoDS_Shape& tool) {
-  BRepAlgoAPI_Cut cut(shape, tool);
+  BRepAlgoAPI_Cut cut;
+  {
+    const Timed timed("the walls cut from each other");
+    NCollection_List<TopoDS_Shape> arguments;
+    arguments.Append(shape);
+    NCollection_List<TopoDS_Shape> tools;
+    tools.Append(tool);
+    cut.SetArguments(arguments);
+    cut.SetTools(tools);
+    cut.Build();
+  }
   if (!cut.IsDone() || cut.HasErrors()) {
     return -1.0;
   }
+  const Timed timed("what is left of the cut measured");
   GProp_GProps props;
   BRepGProp::VolumeProperties(cut.Shape(), props, 1e-9, true);
   return std::abs(props.Mass());
@@ -180,6 +216,7 @@ ShapePtr shelled(const TopoDS_Shape& body, const char* what) {
   ShellSpec spec;
   spec.inside = kWall;
   spec.rounded = false;
+  const Timed timed(std::string(what) + ": the shell");
   try {
     ShapePtr result = shell("F9", *named(body), spec);
     CHECK(result != nullptr);
@@ -197,7 +234,10 @@ ShapePtr shelled(const TopoDS_Shape& body, const char* what) {
 // plain one less the wall nothing.
 void check_wall(const ShapePtr& result, const ShapePtr& plain, double part, const char* what) {
   const TopoDS_Shape& wall = result->occt();
-  CHECK(BRepCheck_Analyzer(wall).IsValid());
+  {
+    const Timed timed(std::string(what) + ": the wall checked");
+    CHECK(BRepCheck_Analyzer(wall).IsValid());
+  }
   CHECK(count_of(wall, TopAbs_SOLID) == 1);
   CHECK(count_of(wall, TopAbs_SHELL) == 2);
   bool left_solid = false;
@@ -269,9 +309,18 @@ void test_tube() {
 } // namespace
 } // namespace test
 
-MITCAD_BUNDLED_TEST(shell_spline_plate_small_parts) {
-  test::guarded("test_ball_and_pad", test::test_ball_and_pad);
-  test::guarded("test_tube", test::test_tube);
+MITCAD_BUNDLED_TEST_ARGS(shell_spline_plate_small_parts) {
+  const std::string part = argc > 1 ? argv[1] : "";
+  if (argc > 2 || !(part.empty() || part == "ball_and_pad" || part == "tube")) {
+    std::fprintf(stderr, "usage: test_shell_spline_plate_small_parts [ball_and_pad | tube]\n");
+    return 2;
+  }
+  if (part.empty() || part == "ball_and_pad") {
+    test::guarded("test_ball_and_pad", test::test_ball_and_pad);
+  }
+  if (part.empty() || part == "tube") {
+    test::guarded("test_tube", test::test_tube);
+  }
   if (test::failures == 0) {
     std::puts("test_shell_spline_plate_small_parts: all checks passed");
   }

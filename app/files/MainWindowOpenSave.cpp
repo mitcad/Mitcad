@@ -231,9 +231,13 @@ bool MainWindow::saveAsToCloud() {
   saveDesignPreview(staged, designPreviewImage());
   qInfo().noquote() << QStringLiteral("Save As: MitCad Cloud, %1 staged as %2")
                            .arg(from.isEmpty() ? documentName() : from, QFileInfo(staged).fileName());
-  if (!showStartPublishCard(QDir::cleanPath(QFileInfo(staged).absoluteFilePath()), true, from)) {
+  const StartRequest request =
+      showStartPublishCard(QDir::cleanPath(QFileInfo(staged).absoluteFilePath()), true, from);
+  if (request != StartRequest::Shown) {
     QDir(QFileInfo(staged).absolutePath()).removeRecursively();
-    showHint(tr("Save As to MitCad Cloud needs the Start page, which this window does not have."));
+    if (request == StartRequest::Unavailable) {
+      showHint(tr("Save As to MitCad Cloud needs the Start page, which this window does not have."));
+    }
     return false;
   }
   return true;

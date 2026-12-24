@@ -5,6 +5,7 @@
 #include <cmath>
 #include <memory>
 
+#include <QCoreApplication>
 #include <QJsonArray>
 #include <QJsonValue>
 #include <QObject>
@@ -768,12 +769,24 @@ QString supplierPartsText(const QJsonArray& parts) {
         what << textOf(part, key).trimmed();
       }
     }
+    QStringList notes;
     if (!what.isEmpty()) {
-      text += QStringLiteral(" (%1)").arg(what.join(QLatin1Char(' ')));
+      notes << what.join(QLatin1Char(' '));
+    }
+    if (part.value(QStringLiteral("own")).toBool()) {
+      notes << QCoreApplication::translate("PartOptions", "my number");
+    }
+    if (!notes.isEmpty()) {
+      text += QStringLiteral(" (%1)").arg(notes.join(QStringLiteral(", ")));
     }
     texts << text;
   }
   return texts.join(QStringLiteral("; "));
+}
+
+QString rowSupplierPartsText(const QJsonObject& row) {
+  const QJsonArray parts = row.value(QStringLiteral("supplier_parts")).toArray();
+  return parts.isEmpty() ? textOf(row, "supplier_parts_text") : supplierPartsText(parts);
 }
 
 QString rowFilterText(const RowFilter& filter) {
@@ -808,7 +821,10 @@ QList<SupplierArticle> supplierArticles(const QJsonArray& parts, const QJsonArra
     article.material = textOf(part, "material").trimmed();
     article.finish = textOf(part, "finish").trimmed();
     article.checked = textOf(part, "checked").trimmed();
-    article.productPage = productPage.trimmed();
+    article.own = part.value(QStringLiteral("own")).toBool();
+    article.pack = part.value(QStringLiteral("pack")).toInt();
+    // The row's page is the library's supplier's; an own number has its own.
+    article.productPage = article.own ? textOf(part, "product_page").trimmed() : productPage.trimmed();
     article.productUrl = textOf(part, "product_url").trimmed();
     article.shop = textOf(part, "shop").trimmed();
     article.region = textOf(part, "region").trimmed();
@@ -820,7 +836,8 @@ QList<SupplierArticle> supplierArticles(const QJsonArray& parts, const QJsonArra
 
 QList<SupplierColumn> supplierColumns(const QList<SupplierArticle>& articles) {
   static const SupplierColumn kAll[] = {SupplierColumn::Supplier, SupplierColumn::PartNumber,
-                                        SupplierColumn::Material, SupplierColumn::Finish,
+                                        SupplierColumn::List,     SupplierColumn::Material,
+                                        SupplierColumn::Finish,   SupplierColumn::Pack,
                                         SupplierColumn::Region,   SupplierColumn::Checked,
                                         SupplierColumn::ProductPage};
   QList<SupplierColumn> out;
@@ -841,10 +858,14 @@ QString supplierColumnName(SupplierColumn column) {
     return QStringLiteral("Supplier");
   case SupplierColumn::PartNumber:
     return QStringLiteral("Supplier Part Number");
+  case SupplierColumn::List:
+    return QStringLiteral("List");
   case SupplierColumn::Material:
     return QStringLiteral("Material");
   case SupplierColumn::Finish:
     return QStringLiteral("Finish");
+  case SupplierColumn::Pack:
+    return QStringLiteral("Pieces in Pack");
   case SupplierColumn::Region:
     return QStringLiteral("Region");
   case SupplierColumn::Checked:
@@ -861,10 +882,14 @@ QString supplierCell(const SupplierArticle& article, SupplierColumn column) {
     return article.supplierName;
   case SupplierColumn::PartNumber:
     return article.partNumber;
+  case SupplierColumn::List:
+    return article.own ? QCoreApplication::translate("PartOptions", "My Part Numbers") : QString();
   case SupplierColumn::Material:
     return article.material;
   case SupplierColumn::Finish:
     return article.finish;
+  case SupplierColumn::Pack:
+    return article.pack > 0 ? QString::number(article.pack) : QString();
   case SupplierColumn::Region:
     return article.region;
   case SupplierColumn::Checked:
@@ -910,6 +935,14 @@ QString supplierArticlesTsv(const QList<SupplierArticle>& articles, const QList<
     out += line(cells);
   }
   return out;
+}
+
+QString supplierArticlesCount(const QList<SupplierArticle>& articles, const QString& size) {
+  const int count = static_cast<int>(articles.size());
+  const bool own =
+      std::any_of(articles.cbegin(), articles.cend(), [](const SupplierArticle& article) { return article.own; });
+  return own ? QObject::tr("%n article(s) of %1 in the library and My Part Numbers.", nullptr, count).arg(size)
+             : QObject::tr("%n article(s) of %1 in the library.", nullptr, count).arg(size);
 }
 
 QString supplierArticlesLog(const QString& row, const QList<SupplierArticle>& articles,

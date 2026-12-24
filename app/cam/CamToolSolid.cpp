@@ -257,9 +257,19 @@ SolidPart meshPart(const QJsonObject& mesh, double base) {
 
 SolidPart extrudedPart(const std::vector<Point2>& input, double depth) {
   SolidPart part;
-  std::vector<Point2> polygon = input;
-  if (polygon.size() >= 2 && std::abs(polygon.front()[0] - polygon.back()[0]) < 1e-12 &&
-      std::abs(polygon.front()[1] - polygon.back()[1]) < 1e-12) {
+  // An outline may close on its first point or repeat one (a boring bar's
+  // holder does): a side without a length has no normal, and the view
+  // cannot draw it.
+  const auto same = [](const Point2& a, const Point2& b) {
+    return std::abs(a[0] - b[0]) < 1e-9 && std::abs(a[1] - b[1]) < 1e-9;
+  };
+  std::vector<Point2> polygon;
+  for (const Point2& p : input) {
+    if (polygon.empty() || !same(polygon.back(), p)) {
+      polygon.push_back(p);
+    }
+  }
+  while (polygon.size() >= 2 && same(polygon.front(), polygon.back())) {
     polygon.pop_back();
   }
   if (polygon.size() < 3 || !(depth > 0.0)) {

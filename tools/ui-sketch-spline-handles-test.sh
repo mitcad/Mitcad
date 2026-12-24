@@ -24,7 +24,6 @@ mkdir -p "$ROOT/build"
 WORK=$(mktemp -d "$ROOT/build/ui-sketch-spline-handles.XXXXXX")
 trap 'ui_cleanup; rm -rf -- "${WORK:?}"' EXIT
 export MITCAD_TEST_WORK=${MITCAD_UI_LOG_DIR:-$WORK}
-export MITCAD_TEST_STEP_MS=100
 export MITCAD_TEST_INPUT=$here/ui-scripts/sketch-spline-handles.mitcad-ui
 "$CLI" run "$here/ui-scripts/sketch-spline-handles.json" --save "$WORK/spline-handles.mitcad" || exit 1
 ui_start_display

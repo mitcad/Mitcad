@@ -1,0 +1,37 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "V-Carve's text and whole sketches (mitcad#5836), the design of tools/ui-cam-v-carve-test.sh: a block 100 x 60 x 10 (Sketch1 F1, Extrude1 F2, its body F2.b0); Sketch2 (F3) on its top with the text MitCad 12 mm high in the bundled font (letters with counters and narrow strokes); Sketch3 (F4) on its top with a rectangle 30 x 12 round another 10 x 5 round a third 4 x 2 (picked whole: the ring and the island in its hole are carved, even-odd); a bench router whose tool 1 is a 6.35 mm 90-degree engraving cutter with a sharp tip; Setup 1 on it round the block; Setup 2 like it with two V-Carves of a typed text saved without a font and in a family that is not installed (mitcad#6177)."},
+  {"cmd": "sketch.create"},
+  {"cmd": "sketch.add_rectangle", "sketch": "F1", "corner": [0, 0], "width": 100, "height": 60},
+  {"cmd": "add_feature", "def": {"type": "extrude", "profiles": [{"sketch": "F1", "region": "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}], "extent": {"type": "distance", "distance": 10}, "operation": "new_body"}},
+  {"expect": {"feature": "F2", "status": "ok"}},
+  {"cmd": "sketch.create", "plane": {"face": "F2:end(r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]})", "body": "F2.b0"}},
+  {"cmd": "sketch.add_text", "sketch": "F3", "text": "MitCad", "at": [8, 30], "height": 12},
+  {"expect": {"feature": "F3", "status": "ok"}},
+  {"cmd": "sketch.create", "plane": {"face": "F2:end(r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]})", "body": "F2.b0"}},
+  {"cmd": "sketch.add_rectangle", "sketch": "F4", "corner": [62, 6], "width": 30, "height": 12},
+  {"cmd": "sketch.add_rectangle", "sketch": "F4", "corner": [72, 9.5], "width": 10, "height": 5},
+  {"cmd": "sketch.add_rectangle", "sketch": "F4", "corner": [75, 11], "width": 4, "height": 2},
+  {"expect": {"feature": "F4", "status": "ok"}},
+  {"cmd": "cam_machine_put", "machine": {
+    "id": "router",
+    "machine": {
+      "name": "Bench router",
+      "controller": "grbl",
+      "travel": {"min": [0, 0, -120], "max": [600, 400, 0]},
+      "spindle": {"min_rpm": 8000, "max_rpm": 24000, "spin_up_seconds": 2, "nose_diameter": 50, "nose_length": 80},
+      "max_feed": 5000,
+      "rapid_feed": 6000,
+      "tool_changer": {"kind": "manual"}
+    },
+    "tools": {"tools": [
+      {"number": 1, "name": "90 degree engraver", "shape": {"kind": "engraver", "angle": 90, "tip_diameter": 0},
+       "diameter": 6.35, "flute_length": 6, "length": 25,
+       "cutting": {"spindle_rpm": 18000, "feed": 800, "plunge_feed": 200}}
+    ]}
+  }},
+  {"cmd": "cam_setup_add", "setup": {"machine": "router"}},
+  {"cmd": "cam_setup_add", "setup": {"machine": "router"}},
+  {"cmd": "cam_operation_add", "setup": "Setup 2", "operation": {"name": "Saved without a font", "kind": {"type": "v_carve"}, "tool": 1, "inputs": [{"kind": "text", "text": {"words": "Mit", "height": 8}, "at": {"body": "F2.b0", "face": "F2:end(r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]})"}}]}},
+  {"cmd": "cam_operation_add", "setup": "Setup 2", "operation": {"name": "Saved in a missing font", "kind": {"type": "v_carve"}, "tool": 1, "inputs": [{"kind": "text", "text": {"words": "Mit", "font": "No Such Family", "height": 8}, "at": {"body": "F2.b0", "face": "F2:end(r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]})"}}]}}
+]

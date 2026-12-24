@@ -246,8 +246,8 @@ is the same. The design then answers what is pending:
 
 `mitcad-cli run --answers <answers.json>` writes each script step's
 answer to the file, in the order of the steps, as a JSON array: a
-command's result (as `run_command` gives it), a preview step's report,
-`null` for a comment or an expectation. A script that fails at a step
+command's result (as `run_command` gives it), a preview step's report, a
+query step's answer, `null` for a comment or an expectation. A script that fails at a step
 writes no file. `run`'s report (text or `--json`) is the same with or
 without it.
 
@@ -510,8 +510,8 @@ GitHub, GitLab, any host) or a repository in a folder
 (`core/vcs/src/remote/`; design in
 [docs/architecture.md](../../../../docs/architecture.md#remote-repositories)).
 The network goes through the system's git program, 2.34 or newer:
-`MITCAD_GIT` when set, else the first `git` on `PATH` (absolute folders
-only), on Windows also Git for Windows where it installs itself. Objects,
+the one chosen in Preferences, else `MITCAD_GIT` when set, else the
+first `git` on `PATH` (absolute folders only), on Windows also Git for Windows where it installs itself. Objects,
 commits and the counts of versions ahead and behind are read with gix
 from the local references, without the network; local history works
 without git.
@@ -598,8 +598,13 @@ git configuration names programs; git was not run), `other`.
 | `incoming` | `path` (optional) | `upstream`, `ahead`, `behind`, `versions` (the newest 100 of the remote's versions the project lacks, as in `sync_plan`), `changed_paths` (the paths the remote's latest version has otherwise than the project's: what taking the newer versions changes in the folder when the project has none of its own), and with `path`: `path` (relative to the project), `file_versions` (those of them that changed the file, newest first), `differs` (the remote's file is not the project's latest version of it), `changed_here` (the project's versions the remote lacks changed it too: a sync asks what to keep). From the local references as the last fetch left them, no network |
 
 Without a project: the bridge's `git_info(text)` (JSON as the command,
-or text), `git_info_at(program)` (the same for a given git program, `""`
-for the one found) and `clone_project(url, dir, control, text)`: the
+or text), `git_info_at(program, environment, temp_dir)` (the same for a given
+git program, `""` for the one found; looked for and run with
+`environment`, a JSON object of the process's variables, and `temp_dir`,
+taken by the caller, so that the check reads no environment while it
+runs on another thread; each run of git stops after 5 s without an
+answer, a `timed_out` `error`, or `lfs_error` when only git-lfs did not
+answer: what Preferences shows) and `clone_project(url, dir, control, text)`: the
 project opened from `url` into folder `dir` (new, or empty) with `git
 clone` of the remote's default branch, the remote named `origin`; JSON
 {`root`, `url`, `branch`, `head`, `files` (the design files of its
@@ -1057,7 +1062,7 @@ so a project opens everywhere.
 |---|---|---|
 | `project_tree` | `session` (optional: the application's lock session), `author`, `fallback_author` (optional: who `same_owner` compares with) | below; no network and no writes |
 | `create_folder` | `path` | the folder (and those above it) with an empty placeholder, `.gitkeep` (git records files, not folders; never listed), recorded as `Add folder <path>` |
-| `new_design` | `path` (ends with `.mitcad`), `text` (optional: the design; default an empty design, `mitcad_model::file::empty_design()`), `units` (optional, not with `text`: the empty design's length unit, `mm` when left out; [New designs in other units](core.md#new-designs-in-other-units)), `sketch_display` (optional, not with `text`: the empty design's sketch display, an object of the file's fields `sketch_length_decimals`, `sketch_length_trim`, `sketch_angle_decimals`, `sketch_angle_trim`; [New-design sketch display](sketch-geometry.md#sketch-length-decimal-places)) | the design (folders above it made), recorded as `Add <path>` |
+| `new_design` | `path` (ends with `.mitcad`), `text` (optional: the design; default an empty design, `mitcad_model::file::empty_design()`), `units` (optional, not with `text`: the empty design's length unit, `mm` when left out; [New designs in other units](core.md#new-designs-in-other-units)), `sketch_display` (optional, not with `text`: the empty design's sketch display, an object of the file's fields `sketch_length_decimals`, `sketch_length_trim`, `sketch_angle_decimals`, `sketch_angle_trim`; [New-design sketch display](sketch-geometry.md#sketch-length-decimal-places)), `ground_first` (optional, not with `text`: true starts the empty design with its first component grounded; [Ground first component](assemblies.md#ground-first-component)) | the design (folders above it made), recorded as `Add <path>` |
 | `move` | `from`, `to` | a design (to a design's name), another file (not to a design's name; [Other files](#other-files-of-a-project)) or a folder with everything in it, recorded as one version, `Move <from> to <to>`; folders above `to` made |
 | `delete` | `path`, `force` (default false) | a design, another file or a folder with everything in it, deleted from the folder and recorded as `Delete <path>`; the history keeps what its versions hold |
 | `add_files` | `files` (paths of files anywhere, at least one), `folder` (optional: the project's folder they go in; default its top), `allow_large` (default false) | [Other files](#other-files-of-a-project): the files copied in, recorded as `Add <path>` (several: `Add a, b and c`) |
@@ -1160,9 +1165,17 @@ path, at most 1000), `files` (the other files: [{`path`, `size` (bytes),
 a lock; sorted by path, at most 1000; [Other files](#other-files-of-a-project)),
 `truncated` (more designs or other files, or more than 50 000
 entries), `history_truncated` (more than 10 000 versions on HEAD's
-history: the numbers count the newest 10 000), `error` (null). The locks
+history: the numbers count the newest 10 000), `read` (what this answer
+had to read anew: `files`, how many files' contents, and `history`,
+whether HEAD's history was walked), `error` (null). The locks
 are the local copies the last lock poll left (`refs/mitcad/remote-locks/`),
 read with the lock reader's limits.
+
+What an earlier answer found and still holds is not read again: the
+versions while HEAD is the same commit, and a file's state while its size
+and modification time are the same (one written in the last 3 seconds is
+read each time, as its times could not tell another change right after). An
+untouched project's `read` is `{"files": 0, "history": false}`.
 
 ### Other files of a project
 
@@ -1700,7 +1713,7 @@ file's B-rep files go as its blob references.
 | Command | Fields | Answer |
 |---|---|---|
 | `status` | | no network: `service`, `space`, `project`, `role`, `license`, `files`, `no_access` (paths listed without access), `waiting` (each save not uploaded: `path`, `saves`, `size`, `first_saved`, `last_saved`, `state` `waiting` / `conflict` / `locked` / `quota_full` / `forbidden` / `gone`, `newer` of a lost race: `author_name`, `number`, `created_at`; `holder` of a lock), `waiting_files`, `waiting_saves`, `waiting_bytes`, `needs_choice`, `last_upload`, `last_failure`, `signed_in` |
-| `project_tree` | | no network: the Projects panel's row, as a project's own `project_tree` answers ("Folders and designs"): `folders`, `designs` (`recorded`, `changed`, `version` with `number`, `time`, `date`, `author`; `lock` null), `kind` `mitcad_cloud`, `display_name` (the project's name) and `mitcad_cloud` (`space`, `project`, `role`, `waiting_files`, `needs_choice`, `last_failure`, `no_access`) |
+| `project_tree` | | no network: the Projects panel's row, as a project's own `project_tree` answers ("Folders and designs"): `folders`, `designs` (`recorded`, `changed`, `version` with `number`, `time`, `date`, `author`; `lock` null), `read` (its `files`; `history` false), `kind` `mitcad_cloud`, `display_name` (the project's name) and `mitcad_cloud` (`space`, `project`, `role`, `waiting_files`, `needs_choice`, `last_failure`, `no_access`) |
 | `file` | `path` | no network: `in_cloud`, `no_access`, `role`, `number`, `author_name`, `saved_at`, `waiting`, `linked_no_access` (linked designs whose files the user cannot read) |
 | `save` | `paths` | `queued`: saves recorded for upload (a file equal to its version is not); the base version kept from the first waiting save |
 | `upload` | `client` (optional, shown with a lock) | `uploaded` (`sent`, `held`, `stopped`: the failure that holds for every file: offline, the storage full, the sign-in ended), `status`; missing blobs first, then each version on its base; a lock taken when none is held. The project's picture `.mitcad/preview.png` (the app writes it with a save) goes first and never waits for a choice: a lost race goes on the newest version, a file someone else holds, that is gone or not editable leaves the queue (neither sent nor held), and its lock is released after each version |
@@ -1842,12 +1855,12 @@ Community row, app/COMMANDS.md "The Start tab").
 
 | Command | Fields | Answer |
 |---|---|---|
-| `community` | `service` | `categories` (names), `licences` (`id` the SPDX id, `name` for people, `url`, `attribution`, `share_alike`, `non_commercial`, `fork_to` the licenses a copy may carry, empty: none, `rule` in words) |
+| `community` | `service` | `categories` (names), `licences` (`id` the SPDX id, `name` for people, `url`, `attribution`, `share_alike`, `non_commercial`, `fork_to` the licenses a copy may carry, empty: none, `rule` in words), `subscriptions` (whether MitCad Cloud has [Libraries for Pro and Enterprise subscribers](linked-designs.md#libraries-for-pro-and-enterprise-subscribers)) |
 | `publications` | `service`, `q` (optional: full text over the title, tags, category and description, at most 200 characters), `category` (optional), `cursor` (optional: the page before's `next_cursor`), `limit` (optional, 1 to 48, default 24), `sort` (optional: `popular`, `new`, `forks`, `relevance`) | `items` (each `id`, `short_id`, `title`, `licence`, `category`, `tags`, `created_at`, `downloads`, `remixes`, `author` (`handle`, `name`), `thumbnail_url`, `summary`, and `thumbnail_ord`: the thumbnail's `ord` for `publication_file` when `thumbnail_url` is the publication's own file, else null), `total`, `next_cursor` (null on the last page; a listing reaches at most the service's `community.max_page_depth` results) |
 | `publication` | `service`, `ref` (an id or a short id) | `publication` (the service's `Publication`: `title`, `description` as written, `description_html`, `tags`, `category`, `licence`, `author`, `files` (`ord`, `kind` `image`, `thumb`, `viewer` or `download`, `name`, `media_type`, `size`, `width`, `height`), `designs`, `attribution`, `attribution_line`, `forked_from`, `publications`; `url` its page, made absolute when the service gives a path, empty when it is no web address), `account` (whether the session is an account's, which may copy it) |
 | `publication_file` | `service`, `ref`, `ord`, `path` | `path`, `size`: the file (an image, the thumbnail) written to `path` whole (at most 32 MB); nothing written on a failure |
 | `publication_fork` | `service`, `ref`, `licence` (optional: one the original's `fork_to` allows; default the original's), `name` (optional; default the publication's project's), `parent_id` (optional; default the personal space), `reuse` (optional, default false: an earlier fork of the same designs in the same place answered instead of a new one) | `fork` (`project` the new project, a resource with its `licence`, `files`, `attribution`, `attribution_text`, `reused`), `space_name` (the project's space, for its working copy's folder); then `open` makes its working copy. Refused: `signed_out` without an account, `bad_request` with the code `licence_not_allowed` for a license the original does not allow |
-| `publish` | `service`, `project_id`, `space_id` (the project's space, where the pictures go as blobs), `title` (at most 200 characters), `category` (one of `community`'s), `licence` (an SPDX id of `community`'s licences), `description` (optional, Markdown), `tags` (optional, at most 12; left out: the project's), `files` (optional: the designs' file ids; left out: every design at its newest version), `images` (absolute paths of the pictures the app made, the first the thumbnail) | `publication` (the service's `Publication`, as `publication`'s, `url` made absolute): the pictures the service lacks are uploaded first, then the publication is made (`createPublication`); the project's licence becomes the publication's. Refused: `invalid` without a title, category or licence (before anything is sent), `bad_request` for a category or licence the service does not take, `forbidden` without the project's Manager role |
+| `publish` | `service`, `project_id`, `space_id` (the project's space, where the pictures go as blobs), `title` (at most 200 characters), `category` (one of `community`'s), `licence` (an SPDX id of `community`'s licences), `description` (optional, Markdown), `tags` (optional, at most 12; left out: the project's), `files` (optional: the designs' file ids; left out: every design at its newest version), `images` (absolute paths of the pictures the app made, the first the thumbnail), `designs` (optional: absolute paths of the design files; the components of MitCad Cloud's libraries they use go with the publication, whose `subscriber_parts` then name those that keep their own licence, [Libraries for Pro and Enterprise subscribers](linked-designs.md#libraries-for-pro-and-enterprise-subscribers)) | `publication` (the service's `Publication`, as `publication`'s, `url` made absolute): the pictures the service lacks are uploaded first, then the publication is made (`createPublication`); the project's licence becomes the publication's. Refused: `invalid` without a title, category or licence (before anything is sent), `bad_request` for a category or licence the service does not take, `forbidden` without the project's Manager role |
 | `project_public` | `service`, `project_id` | `project` (the service's `PublicProject`: `name`, `licence`, `tags`, `owner`, `public`, `readable`, `files`, `version_count`, `newest_at`, `publications` newest first, each `short_id`, `title`, `licence`, `created_at`, `current`, `designs` and, where the service gives it, `url` made absolute; `current_short_id`): the project card's "Published <date>" (`getPublicProject`, public) |
 
 The stand-in (`fake`, `cloud test-server --scenario community`): Cleo
@@ -2103,7 +2116,9 @@ query, or no `project`), `parameter` (a pair without `=`, an empty pair),
 `unknown`, `repeated`, `id`, `version`, `version_without_file`. A new form
 is one more row of the parser's `FORMS` and one more `Link` variant: the
 tutorials' `mitcad://cloud/tutorial?…` is the second
-([MitCad Cloud: tutorial courses](#mitcad-cloud-tutorial-courses)).
+([MitCad Cloud: tutorial courses](#mitcad-cloud-tutorial-courses)), the
+Community library's `mitcad://library/insert?…` the third
+([MitCad Cloud: links to a library's component](#mitcad-cloud-links-to-a-librarys-component)).
 
 | Command | Fields | Answer |
 |---|---|---|
@@ -2124,7 +2139,7 @@ projects' ids by path (`project_ids`) and how many blobs were read
 The "Opening … in MitCad" web page asks the service for a one-off id
 (`POST /link-handoffs`) and adds it to the
 link as `&handoff=<id>`; MitCad reports what became of the link, so that
-the page can go back to the project's page. Both forms take it
+the page can go back to the project's page. Both `cloud` forms take it
 (`mitcad://cloud/open?…&handoff=<id>`, `mitcad://cloud/tutorial?…&handoff=<id>`),
 in any place among the parameters, once: exactly 22 base64url characters
 (`A-Z`, `a-z`, `0-9`, `-`, `_`), its case kept. Anything else is refused
@@ -2189,7 +2204,8 @@ lessons' ids in its order, when it was installed). A package is unpacked
 only into that folder: into a new folder beside it, put in its place when
 all is written; refused (nothing of it kept) are a hash other than the
 course's or the answer's `X-Content-SHA256`, a package over 200 MB (its
-files unpacked too), over 5000 files or a file over 100 MB, a tutorial of
+files unpacked too), over 5000 entries (its files and its folders' own
+entries together) or a file over 100 MB, a tutorial of
 more than 2000 files or 100 MB, a path that is absolute or has `.`, `..`,
 `.git`, backslashes, colons, control characters, `*?"<>|`, a name ending in
 a dot or a space or a reserved device name (`con`, `nul`, `com1`, …), a
@@ -2255,3 +2271,149 @@ closed kind at create and submit, lists the board's `counts` by kind
 `PUT /feedback/issues/{id}/vote` below the minimum karma; its control
 `/fake/feedback-limits` sets `closed` (kinds closed for everyone),
 `vote_blocked` and `votes_for_card` (each left out turns it off).
+
+## MitCad Cloud: settings sync
+
+The application's settings through the service's sync profiles
+(`core/cloud/src/settings`). Settings sync is off until
+`settings_sync_start`; signing in never turns it on, and every command
+that sends settings is refused while it is off or was turned on with
+another account.
+
+- **What is synced** is decided here, by the catalogue
+  (`core/cloud/src/settings/catalogue.rs`): each settings key is synced
+  (with a category, a name and whether it needs a restart), this
+  computer's own, or a secret. Only synced keys of the categories that the
+  profile has on are sent; a key the catalogue does not have stays.
+  Library sources go as addresses only: a folder, a `file:` address and an
+  address with a password, a token or a query stay.
+- **`values`** are the application's stored settings by key, each a text
+  or a list of texts. Every command that takes them drops the keys that
+  are not synced.
+- **The merge** is by key between what was last synced, this computer and
+  the profile. A key changed on both sides keeps this computer's value; a
+  key the organization's profile locks takes the profile's. When another
+  computer saves first, the round starts over with its version.
+- **A setting stored at its default is as good as one not stored**
+  (`core/cloud/src/settings/defaults.tsv`, the defaults by key and, where
+  they differ, by platform): it is no change of this computer's, does not
+  win over a value of the profile, and is not in the preview. A value the
+  user puts back to the default is a change, sent as it is.
+- **`state`** is the path of this computer's state file: whether sync is
+  on, for which service and account, the profile, what was last synced and
+  what waits to be applied. Files of the profile wait beside it.
+- **Shortcuts** are common to every platform; `platform/<name>/<key>` in
+  the document (`linux`, `windows`, `macos`) overrides one for a platform.
+  A shortcut that the platform keeps for itself is left alone there.
+
+The fields `values`, `platform` (`linux`, `windows`, `macos`),
+`device_name`, `app_version`, `labels` (names for single keys, such as a
+shortcut's command) and `folder` (the user's library folder, by default the
+one set for the model) describe this computer: *here* below.
+
+| Command | Fields | Answer |
+|---|---|---|
+| `settings_keys` | `keys` | no network: `synced` (by key: `category`, `label`, `restart`; the other keys are left out) and `categories` (`id`, `name`, `default_on`) |
+| `settings_at_default` | `values`, `platform` | no network: `keys`, the synced settings among `values` stored at their default |
+| `settings_sync_state` | `service`, `state` | no network: `on`, `paused` (on, but signed out), `device_id`, `device_name`, `profile_id`, `profile_name`, `layer` (it follows an organization's profile directly, its own changes on a layer over it), `categories`, `organization` (the name of the organization's profile under it), `organization_gone`, `locks` (keys, or `group/*`), `locked` (the locked settings' names by key), `own_shortcuts`, `not_here` (settings of the profile this platform cannot use), `last_sync`, `merged_from` (the other computer whose changes the last round joined with this one's, "" one without a known name; never this computer) and `merged_count` (0 when none came from another computer, as when they came from the organization's profile), `problem` (why the last round failed, "" it did not), `waiting` (changes to apply), `before` (`id`, `name`: the profile before a switch made on the web) and `switched_changes` |
+| `settings_sync_profiles` | `service` | `profiles` (the user's own and the organizations') and `devices` |
+| `settings_sync_preview` | `service`, `state`, `profile_id`, `base_id` or `clear_base` (optional: what basing it so would change), here | `profile`, `changes` (`key`, `label`, `category`, `from`, `to`, `restart`, `locked`; a library file has `file` and `replaces` instead), `restart` (how many need one), `organization`, `not_here`, `empty` (nobody saved in it yet: following it gives it this computer's settings) and `on`. Changes nothing |
+| `settings_sync_start` | `service`, `state`, `new_profile` (a name) or `profile_id`, here | turns sync on, or follows another profile while it is on: a new profile takes this computer's settings (the unused Default profile becomes it), an existing one's settings wait for `settings_sync_take`. The state, with `pushed`, `incoming`, `both` and `refused` |
+| `settings_sync_run` | `service`, `state`, here, `register` or `followed` (optional: the service is told of this computer, or asked which profile it follows) | one round: the same answer; `again` when the state changed meanwhile and nothing was kept |
+| `settings_sync_changed` | `state`, here, `files` (also reads the library folder) | no network: `changed` (this computer's settings differ from what was last synced) and `waiting` |
+| `settings_sync_take` | `state`, here | no network: `apply` (what the application writes, by key: a text, a list of texts, `null` for the default), `names`, `restart` (names), `refused` (the names of locked settings changed here, which go back) and `files` (how many library files were written). A setting changed since the round read it stays |
+| `settings_sync_stop` | `service`, `state` | no network: off here; the settings stay as they are, the profile stays in MitCad Cloud |
+| `settings_sync_edit` | `service`, `state`, `profile_id`, `action`: `rename` or `copy` (`name`), `delete`, `base` (`base_id`; none clears it), `categories` (`categories`), `default` | `profile` or `deleted`, and `followed`: this computer follows it, a round is due |
+| `settings_sync_device` | `service`, `state`, `name` | this computer's name in the lists |
+| `settings_sync_options` | `state`, `own_shortcuts` | no network: shortcuts changed here go to the profile for this platform only |
+| `settings_sync_watch`, `settings_sync_unwatch` | `service`, `state` | hears the profile's changes on live events of its own |
+| `settings_sync_events` | `service` | no network: `watching`, `connected`, `run` (a round is due) and `followed` (with `followed`: this computer's profile may have changed) |
+
+`mitcad-cli cloud test-server --scenario sync` gives the first account an
+empty Default profile, "Workshop PC" and its organization's "Example
+standard", which locks the units of new designs. Right after the
+application's first save another computer saves in the same profile; once
+Snap to Grid is changed there, the web makes this computer follow
+"Workshop PC". The controls: `/fake/sync` (the profiles with their
+documents, and the computers), `/fake/sync-save` (`profile`, `values`,
+`device`, `before_next`: just before the next save, which then loses its
+race), `/fake/sync-switch` (`device`, `profile`) and `/fake/sync-lock`
+(`profile`, `locked`). `--scenario sync-second` is the same for a computer
+that takes "Workshop PC": the profile also has an autosave interval and
+joint names by type, another computer's save after the application's first
+one changes what MitCad starts with and the text size, and the web switches
+nothing.
+
+## MitCad Cloud: links to a library's component
+
+The buttons of a component's page in the Community library on the web
+hand the component to MitCad with
+
+`mitcad://library/insert?library=<id>&version=<v>&component=<id>[&row=<name>][&copy=1]`,
+
+read by the links' parser ([MitCad Cloud: links](#mitcad-cloud-links),
+the same refusals): `library` 2 to 64 of `a-z`, `0-9` and `-`; `version`
+one to four numbers of at most nine digits, also after a `v`, with a label
+after `-` (`2.0.0-rc1`); `component` 1 to 64 letters, digits, `.`, `_` and
+`-`, starting with a letter or digit; `row` the name of a row of its size
+table, 1 to 120 characters without control characters, form-encoded as the
+web page writes it (`M5+%C3%97+16` is `M5 × 16`; letters, digits and
+`-._*~` stand for themselves); `copy` only as `1`. The codes of a refused
+value: `library`, `version`, `component`, `row`, `copy`. Percent-encoding
+anywhere but in `row` is refused (`encoded`), and so are a hand-over id and
+every other parameter (`unknown`). Such a link may be 2000 bytes long, for
+the encoded row.
+
+`link_parse` answers `link` with `form` `library/insert`, `library`,
+`version`, `component`, `row` (decoded, or null) and `copy`. `link_target`
+reads the library's page and the version's manifest, without a sign-in and
+without fetching a file of the library, and answers `target`: `kind`
+`library_component`, `title` (the component's name), `author` (the
+publisher's), `library` (`key`, `name`, `versions` as `library_info` lists
+them), `component` (as an item of `library_components`, at the link's
+version), `version`, `row` and `copy`. It is `not_found` with `detail.code`
+`library_missing`, `version_missing` (not there, in review, rejected or
+hidden) or `component_missing` (not in that version). The row is not
+checked: the size table is in the component's design, which is fetched only
+by `community_library_fetch`.
+
+In the application the link opens Insert from Library on that component,
+which fetches and inserts only when the user chooses Insert there
+(app/COMMANDS.md "Insert links of the Community library").
+
+## MitCad Cloud: a trial version's channel
+
+The channel a trial version gets its updates from (`docs/updates.md`, "Trial
+versions"). Only an account's own sign-in reads a
+channel: without one nothing is sent. A refusal the person can do something
+about is a `state` of the answer, not an error:
+
+| `state` | Meaning |
+|---|---|
+| `signed_out` | no sign-in, or it has ended |
+| `installation` | connected without an account |
+| `not_member` | the account is not a member, or there is no such channel (the service does not tell which) |
+| `closed` | the channel is closed |
+| `terms` | the trial terms are not accepted; `page` is the address of the page that has them |
+| `terms_unset` | the service has published no trial terms yet |
+| `untested_consent` | an untested build, and the account has not consented to those |
+| `withdrawn` | the build was withdrawn; `reason` says why (may be empty) |
+| `gone` | the build or its file is no longer there |
+
+| Command | Fields | Answer |
+|---|---|---|
+| `trial_manifest` | `service`, `channel`, `platform` (such as `linux-x64`, `windows-x64`), `running` (the version that runs) | `state` `ok` with `answer`, the service's own: `build` (the newest one the account may have: `id`, `version`, `kind`, `commit`, `notes`, `size`, `sha256`; null when there is none), `manifest` (its signed manifest's text, not verified here) and `running` (`state` `published`, `withdrawn` with `reason`, or `unknown`); else a refusal's `state` |
+| `trial_consent` | `service`, `channel` | the account's consent to untested builds of the channel: `state` `ok`, or a refusal's |
+| `trial_link` | `service`, `channel`, `build` (its `id`), `platform` | `state` `ok` with `url` (the file's address, good for a few minutes, always on the service itself), `size` and `sha256`; else a refusal's `state` |
+
+A name that is no trial channel's (a lower-case letter, then up to 39
+lower-case letters, digits and hyphens) is refused before anything is sent.
+
+`mitcad-cli cloud test-server --scenario trials` has one channel,
+`simulation`, with Ada a member and no build. Its controls:
+`/fake/trials-build` (`version`, `kind`, `platform`, `notes`, `manifest`,
+`file` a path or `content`) publishes a build, `/fake/trials-withdraw`
+(`version`, `reason`), `/fake/trials-member` (`as`, `member`),
+`/fake/trials-close` (`closed`), `/fake/trials-terms` (`accepted`), and
+`/fake/trials-release` (`manifest`) sets the releases' manifest that
+`/fake/trials-release-manifest` serves.

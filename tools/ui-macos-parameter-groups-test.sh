@@ -22,7 +22,7 @@ UI_TIMEOUT=240
 export MITCAD_TEST_WORK=$UI_OUT/files
 mkdir -p "$MITCAD_TEST_WORK"
 "$cli" run "$here/ui-scripts/parameter-groups.json" --save "$MITCAD_TEST_WORK/parameter-groups.mitcad" || exit 1
-MITCAD_TEST_INPUT=$here/ui-scripts/parameter-groups.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$here/ui-scripts/parameter-groups.mitcad-ui \
   ui_run_app parameter-groups --ui=qt --no-recovery --no-mcp --open "$MITCAD_TEST_WORK/parameter-groups.mitcad"
 ui_expect_log '^Parameter group added: Cabinet$' 'New Group makes a group'
 ui_expect_log '^Parameters moved to group Cabinet: width, depth$' 'the context menu moves two parameters into it'

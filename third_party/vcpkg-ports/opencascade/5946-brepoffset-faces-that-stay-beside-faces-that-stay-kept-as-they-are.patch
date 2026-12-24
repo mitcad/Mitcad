@@ -1,0 +1,640 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Offset with some faces moved and the others at zero
+(BRepOffset_MakeOffset, SetOffsetOnFace, the intersection join): only the
+moved faces and those that meet them are offset, the others are kept as
+they are (mitcad#5946).
+
+MakeOffsetShape offset every face of the shape, by zero where it stays,
+and made every edge again from the intersection of its faces' enlarged
+offsets, in three rounds (BuildOffsetByInter, Intersection3D,
+Intersection2D). On a reported pipe fitting of 31 faces, one cylinder of it
+moved -0.972 far from a rounded thread, that took 2.5 s, nearly all of it
+on the thread's flat ends with its joined faces, at distance 0 all of them.
+The loops of those ends did not close (their sections with two thread faces
+that meet tangentially have no common vertex), and the result had lost the
+thread: 23 faces, not valid.
+
+MakeOffsetBesideMoved (new, called once the offsets are spread over the
+faces joined smoothly) applies to a solid or a shell with offset 0 for all
+but the faces given one, without removed faces, thickening or the complete
+intersection:
+
+- The near faces are the moved ones and those with an edge or a vertex on
+  one of them. Each connected group of them is offset by a
+  BRepOffset_MakeOffset of its own as an open shell, with the same
+  tolerance. Its edges toward the other faces are free edges there.
+- Each such edge (between one near and one kept face) is copied with its
+  curves and vertices and given the curve its image has on the new face
+  (MakeBoundaryEdge). The copy takes the place of the image in the new
+  faces and of the edge in the kept ones (BRepTools_ReShape). A vertex of
+  it gets a copy with a larger tolerance where the new faces' edges end
+  farther off than its own. The given shape is not changed.
+- The shells of the given shape are built again with the images in place of
+  the near faces. In the history a kept face is its own image.
+
+It gives way to the offset of the whole shape, as it was, where every face
+is a near one, where an edge or a vertex of a face to keep lies farther off
+it than its tolerance (IsBoundedOnSurface, looked at before anything is
+offset), where a boundary edge has not exactly one image lying on it from
+end to end (the moved faces reach past it), where a closed shell does not
+close or its faces are not oriented alike, and where a new face is not
+valid.
+
+An edge off a face to keep: a hollow loft's inner wall, split where it
+creases. Its rim edge lay 0.0140 off the wall at the crease with a tolerance
+of 0.0084, which the checker's 23 points of the whole edge did not meet, but
+those of the pieces that end at the crease did (InvalidCurveOnSurface).
+
+The reported offset: 0.15 s, 31 faces, valid.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 5946.
+
+Upstream: new.
+
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
+index aaad06de..5891dae7 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
+@@ -31,6 +31,7 @@
+ #include <BRepAlgo_Loop.hxx>
+ #include <BRepCheck_Analyzer.hxx>
+ #include <BRepCheck_Edge.hxx>
++#include <BRepCheck_Shell.hxx>
+ #include <BRepCheck_Vertex.hxx>
+ #include <BRepClass3d_SolidClassifier.hxx>
+ #include <BRepClass_FaceClassifier.hxx>
+@@ -3244,6 +3245,526 @@ void BRepOffset_MakeOffset::SetFacesWithOffset()
+ 
+ //=================================================================================================
+ 
++//=======================================================================
++// function : MakeBoundaryEdge
++// purpose  : (mitcad#5946) The edge <theE> between a face offset anew and a
++//            face kept as it is: a copy of it that also lies on the face
++//            <theNewF> built in place of the first, by the curve its image
++//            <theIm> has there. False where the image is not the edge, end
++//            for end and point for point within <theTol>.
++//=======================================================================
++static bool MakeBoundaryEdge(const TopoDS_Edge& theE,
++                             const TopoDS_Edge& theIm,
++                             const TopoDS_Face& theNewF,
++                             const double       theTol,
++                             TopoDS_Edge&       theNewE)
++{
++  if (BRep_Tool::Degenerated(theE) || BRep_Tool::Degenerated(theIm) || !BRep_Tool::SameRange(theE)
++      || BRep_Tool::IsClosed(theIm, theNewF))
++  {
++    return false;
++  }
++  double                         aF, aL, aFI, aLI, aF2, aL2;
++  const occ::handle<Geom_Curve>   aC  = BRep_Tool::Curve(theE, aF, aL);
++  const occ::handle<Geom_Curve>   aCI = BRep_Tool::Curve(theIm, aFI, aLI);
++  const occ::handle<Geom2d_Curve> aPC = BRep_Tool::CurveOnSurface(theIm, theNewF, aF2, aL2);
++  if (aC.IsNull() || aCI.IsNull() || aPC.IsNull())
++  {
++    return false;
++  }
++  if (aC->Value(aF).Distance(aCI->Value(aFI)) > theTol || aC->Value(aL).Distance(aCI->Value(aLI)) > theTol)
++  {
++    return false;
++  }
++  TopLoc_Location                 aLoc;
++  const occ::handle<Geom_Surface> aS = BRep_Tool::Surface(theNewF, aLoc);
++  const int                       aNb = 22;
++  double                          aDev = 0.;
++  for (int i = 0; i <= aNb; ++i)
++  {
++    const double aT  = aF + (aL - aF) * i / aNb;
++    const gp_Pnt aP  = aC->Value(aT);
++    gp_Pnt2d     aUV = aPC->Value(aT);
++    const gp_Pnt aPS = aS->Value(aUV.X(), aUV.Y()).Transformed(aLoc.Transformation());
++    if (aP.Distance(aCI->Value(aT)) > theTol)
++    {
++      return false;
++    }
++    aDev = std::max(aDev, aP.Distance(aPS));
++  }
++  if (aDev > theTol)
++  {
++    return false;
++  }
++  const TopoDS_Edge aE = TopoDS::Edge(theE.Oriented(TopAbs_FORWARD));
++  theNewE              = TopoDS::Edge(aE.EmptyCopied());
++  BRep_Builder aB;
++  for (TopoDS_Iterator anItV(aE); anItV.More(); anItV.Next())
++  {
++    aB.Add(theNewE, anItV.Value());
++  }
++  // (a plane needs no curve of its edges in its parameters)
++  aB.UpdateEdge(theNewE, std::max(BRep_Tool::Tolerance(theE), 1.05 * aDev));
++  if (!aS->IsKind(STANDARD_TYPE(Geom_Plane)))
++  {
++    aB.UpdateEdge(theNewE, aPC, aS, aLoc, BRep_Tool::Tolerance(theNewE));
++  }
++  aB.Range(theNewE, aF, aL);
++  aB.SameRange(theNewE, true);
++  aB.SameParameter(theNewE, BRep_Tool::SameParameter(theE));
++  return true;
++}
++
++//=======================================================================
++// function : IsBoundedOnSurface
++// purpose  : (mitcad#5946) Whether the edges and vertices of the face <theF>
++//            lie on it within their tolerances, as BRepCheck_Analyzer tests
++//            each edge in its face and each vertex on its edge (not its test
++//            of the wires, slow on a face of many turns). A face that is not
++//            offset is kept with its edges, so one that fails here would
++//            make the result not valid.
++//=======================================================================
++static bool IsBoundedOnSurface(const TopoDS_Face& theF)
++{
++  const auto isGood = [](const NCollection_List<BRepCheck_Status>& theStatuses) {
++    for (NCollection_List<BRepCheck_Status>::Iterator anItS(theStatuses); anItS.More(); anItS.Next())
++    {
++      if (anItS.Value() != BRepCheck_NoError)
++      {
++        return false;
++      }
++    }
++    return true;
++  };
++  NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> aSeen;
++  try
++  {
++    OCC_CATCH_SIGNALS
++    for (TopExp_Explorer anExpE(theF, TopAbs_EDGE); anExpE.More(); anExpE.Next())
++    {
++      const TopoDS_Edge aE = TopoDS::Edge(anExpE.Current());
++      if (!aSeen.Add(aE))
++      {
++        continue;
++      }
++      const occ::handle<BRepCheck_Edge> aCheckE = new BRepCheck_Edge(aE);
++      aCheckE->InContextOfAncestor(theF);
++      if (!isGood(aCheckE->Status()) || !isGood(aCheckE->StatusOnShape(theF)))
++      {
++        return false;
++      }
++      for (TopExp_Explorer anExpV(aE, TopAbs_VERTEX); anExpV.More(); anExpV.Next())
++      {
++        const occ::handle<BRepCheck_Vertex> aCheckV =
++          new BRepCheck_Vertex(TopoDS::Vertex(anExpV.Current()));
++        aCheckV->InContextOfAncestor(aE);
++        if (!isGood(aCheckV->StatusOnShape(aE)))
++        {
++          return false;
++        }
++      }
++    }
++  }
++  catch (Standard_Failure const&)
++  {
++    return false;
++  }
++  return true;
++}
++
++//=======================================================================
++// function : MakeOffsetBesideMoved
++// purpose  : (mitcad#5946)
++//=======================================================================
++bool BRepOffset_MakeOffset::MakeOffsetBesideMoved(const Message_ProgressRange& theRange)
++{
++  if (myMode != BRepOffset_Skin || myJoin != GeomAbs_Intersection || myInter || mySelfInter || myThickening
++      || myRemoveIntEdges || std::abs(myOffset) > gp::Resolution() || myFaceOffset.IsEmpty()
++      || !myFaces.IsEmpty() || !myFacesApart.IsEmpty() || !myFacePlanfaceMap.IsEmpty()
++      || (myShape.ShapeType() != TopAbs_SOLID && myShape.ShapeType() != TopAbs_SHELL))
++  {
++    return false;
++  }
++  //----------------------------------------------------------------------
++  // The faces that move, those that meet them at an edge or a vertex (they
++  // are offset, by zero), and the others, kept as they are.
++  //----------------------------------------------------------------------
++  NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher> aVF, aEF;
++  TopExp::MapShapesAndAncestors(myShape, TopAbs_VERTEX, TopAbs_FACE, aVF);
++  TopExp::MapShapesAndAncestors(myShape, TopAbs_EDGE, TopAbs_FACE, aEF);
++  NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> aFaces, aNear;
++  TopExp::MapShapes(myShape, TopAbs_FACE, aFaces);
++  for (int i = 1; i <= aFaces.Extent(); ++i)
++  {
++    const double* anOffset = myFaceOffset.Seek(aFaces(i));
++    if (anOffset == nullptr || std::abs(*anOffset) <= gp::Resolution())
++    {
++      continue;
++    }
++    aNear.Add(aFaces(i));
++    for (TopExp_Explorer anExpV(aFaces(i), TopAbs_VERTEX); anExpV.More(); anExpV.Next())
++    {
++      for (NCollection_List<TopoDS_Shape>::Iterator anItF(aVF.FindFromKey(anExpV.Current())); anItF.More();
++           anItF.Next())
++      {
++        aNear.Add(anItF.Value());
++      }
++    }
++  }
++  if (aNear.IsEmpty() || aNear.Extent() == aFaces.Extent())
++  {
++    return false;
++  }
++  // (a kept face stays with its edges: where one of them lies farther off the
++  // face than its tolerance says, only the offset of the whole shape, which
++  // makes every edge again, can give a valid result)
++  for (int i = 1; i <= aFaces.Extent(); ++i)
++  {
++    if (!aNear.Contains(aFaces(i)) && !IsBoundedOnSurface(TopoDS::Face(aFaces(i))))
++    {
++      return false;
++    }
++  }
++  //----------------------------------------------------------------------
++  // The edges between the two: each of one face on either side.
++  //----------------------------------------------------------------------
++  NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> aBoundary;
++  NCollection_Map<occ::handle<TopoDS_TShape>>                   aBoundaryT;
++  for (int i = 1; i <= aEF.Extent(); ++i)
++  {
++    int         aNbNear = 0, aNbKept = 0;
++    TopoDS_Shape aPrev;
++    for (NCollection_List<TopoDS_Shape>::Iterator anItF(aEF(i)); anItF.More(); anItF.Next())
++    {
++      if (!aPrev.IsNull() && aPrev.IsSame(anItF.Value()))
++      {
++        continue; // a seam
++      }
++      aPrev = anItF.Value();
++      (aNear.Contains(aPrev) ? aNbNear : aNbKept) += 1;
++    }
++    if (aNbNear == 0 || aNbKept == 0)
++    {
++      continue;
++    }
++    if (aNbNear != 1 || aNbKept != 1 || !aBoundaryT.Add(aEF.FindKey(i).TShape()))
++    {
++      return false;
++    }
++    aBoundary.Add(aEF.FindKey(i));
++  }
++  // (an edge's or a vertex's geometry placed at several places is replaced
++  // at each)
++  for (int i = 1; i <= aEF.Extent(); ++i)
++  {
++    if (aBoundaryT.Contains(aEF.FindKey(i).TShape()) && !aBoundary.Contains(aEF.FindKey(i)))
++    {
++      return false;
++    }
++  }
++  NCollection_Map<occ::handle<TopoDS_TShape>> aVertexT;
++  for (int i = 1; i <= aVF.Extent(); ++i)
++  {
++    if (!aVertexT.Add(aVF.FindKey(i).TShape()))
++    {
++      return false;
++    }
++  }
++  //----------------------------------------------------------------------
++  // The offset of each connected group of the near faces, an open shell.
++  //----------------------------------------------------------------------
++  BRep_Builder                                                             aB;
++  NCollection_DataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher> aFaceIm, aEdgeIm;
++  NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>                   aGrouped;
++  Message_ProgressScope aPS(theRange, "Offsetting the moved faces and those beside them", aNear.Extent());
++  for (int i = 1; i <= aNear.Extent(); ++i)
++  {
++    if (!aGrouped.Add(aNear(i)))
++    {
++      continue;
++    }
++    NCollection_List<TopoDS_Shape> aGroup;
++    aGroup.Append(aNear(i));
++    for (NCollection_List<TopoDS_Shape>::Iterator anItG(aGroup); anItG.More(); anItG.Next())
++    {
++      for (TopExp_Explorer anExpE(anItG.Value(), TopAbs_EDGE); anExpE.More(); anExpE.Next())
++      {
++        for (NCollection_List<TopoDS_Shape>::Iterator anItF(aEF.FindFromKey(anExpE.Current())); anItF.More();
++             anItF.Next())
++        {
++          if (aNear.Contains(anItF.Value()) && aGrouped.Add(anItF.Value()))
++          {
++            aGroup.Append(anItF.Value());
++          }
++        }
++      }
++    }
++    TopoDS_Compound aComp;
++    aB.MakeCompound(aComp);
++    for (NCollection_List<TopoDS_Shape>::Iterator anItG(aGroup); anItG.More(); anItG.Next())
++    {
++      // (as the shape holds it)
++      aB.Add(aComp, aFaces(aFaces.FindIndex(anItG.Value())));
++    }
++    BRepOffset_MakeOffset anOffset;
++    anOffset.AllowLinearization(false);
++    anOffset.Initialize(aComp, 0., myTol, BRepOffset_Skin, false, false, GeomAbs_Intersection, false, false);
++    for (NCollection_List<TopoDS_Shape>::Iterator anItG(aGroup); anItG.More(); anItG.Next())
++    {
++      if (myFaceOffset.IsBound(anItG.Value()))
++      {
++        anOffset.SetOffsetOnFace(TopoDS::Face(anItG.Value()), myFaceOffset(anItG.Value()));
++      }
++    }
++    try
++    {
++      OCC_CATCH_SIGNALS
++      anOffset.MakeOffsetShape(aPS.Next(aGroup.Extent()));
++    }
++    catch (Standard_Failure const&)
++    {
++      return false;
++    }
++    if (!anOffset.IsDone() || anOffset.Shape().IsNull())
++    {
++      return false;
++    }
++    int aNbIm = 0;
++    for (NCollection_List<TopoDS_Shape>::Iterator anItG(aGroup); anItG.More(); anItG.Next())
++    {
++      const NCollection_List<TopoDS_Shape>& aLIm = anOffset.Generated(anItG.Value());
++      aNbIm += aLIm.Extent();
++      aFaceIm.Bind(anItG.Value(), aLIm);
++      for (TopExp_Explorer anExpE(anItG.Value(), TopAbs_EDGE); anExpE.More(); anExpE.Next())
++      {
++        if (!aEdgeIm.IsBound(anExpE.Current()))
++        {
++          aEdgeIm.Bind(anExpE.Current(), anOffset.Generated(anExpE.Current()));
++        }
++      }
++    }
++    NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> aMade;
++    TopExp::MapShapes(anOffset.Shape(), TopAbs_FACE, aMade);
++    if (aMade.Extent() != aNbIm)
++    {
++      return false;
++    }
++  }
++  //----------------------------------------------------------------------
++  // The boundary edges on the new faces, in place of their images there and
++  // of the edges of the kept faces; their vertices likewise, with the
++  // tolerance the new faces' edges ending there ask for.
++  //----------------------------------------------------------------------
++  BRepTools_ReShape aReShape;
++  aReShape.ModeConsiderLocation() = true;
++  NCollection_IndexedDataMap<TopoDS_Shape, double, TopTools_ShapeMapHasher> aVTol;
++  NCollection_DataMap<TopoDS_Shape, TopoDS_Shape, TopTools_ShapeMapHasher>  aVOfIm;
++  for (int i = 1; i <= aBoundary.Extent(); ++i)
++  {
++    const TopoDS_Edge                     aE  = TopoDS::Edge(aBoundary(i).Oriented(TopAbs_FORWARD));
++    const NCollection_List<TopoDS_Shape>& aLI = aEdgeIm(aE);
++    if (aLI.Extent() != 1 || aLI.First().ShapeType() != TopAbs_EDGE)
++    {
++      return false;
++    }
++    const TopoDS_Edge aIm = TopoDS::Edge(aLI.First().Oriented(TopAbs_FORWARD));
++    const NCollection_List<TopoDS_Shape>& aLF = aEF.FindFromKey(aE);
++    const TopoDS_Shape& aFN = aNear.Contains(aLF.First()) ? aLF.First() : aLF.Last();
++    const TopoDS_Shape& aFK = aNear.Contains(aLF.First()) ? aLF.Last() : aLF.First();
++    TopoDS_Face         aNewF;
++    int                 aNbHold = 0;
++    for (NCollection_List<TopoDS_Shape>::Iterator anItF(aFaceIm(aFN)); anItF.More(); anItF.Next())
++    {
++      NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> aEdges;
++      TopExp::MapShapes(anItF.Value(), TopAbs_EDGE, aEdges);
++      if (aEdges.Contains(aIm))
++      {
++        aNewF = TopoDS::Face(anItF.Value());
++        ++aNbHold;
++      }
++    }
++    TopoDS_Vertex aV[2], aVI[2];
++    TopExp::Vertices(aE, aV[0], aV[1]);
++    TopExp::Vertices(aIm, aVI[0], aVI[1]);
++    TopoDS_Edge aNewE;
++    if (aNbHold != 1 || aV[0].IsNull() || aV[1].IsNull() || aVI[0].IsNull() || aVI[1].IsNull())
++    {
++      return false;
++    }
++    const double aTol = 10. * myTol
++                        + std::max(BRep_Tool::Tolerance(aE), std::max(BRep_Tool::Tolerance(aV[0]), BRep_Tool::Tolerance(aV[1])));
++    if (!MakeBoundaryEdge(aE, aIm, aNewF, aTol, aNewE))
++    {
++      return false;
++    }
++    // (its curve in the parameters of the near face as it was, where no face
++    // of the result lies on that surface)
++    TopLoc_Location                 aLocN, aLocK, aLocI;
++    const occ::handle<Geom_Surface> aSN = BRep_Tool::Surface(TopoDS::Face(aFN), aLocN);
++    if (aSN != BRep_Tool::Surface(TopoDS::Face(aFK), aLocK) && aSN != BRep_Tool::Surface(aNewF, aLocI))
++    {
++      aB.UpdateEdge(aNewE, occ::handle<Geom2d_Curve>(), aSN, aLocN, BRep_Tool::Tolerance(aNewE));
++    }
++    if (BRep_Tool::HasContinuity(aE, TopoDS::Face(aFN), TopoDS::Face(aFK)))
++    {
++      aB.Continuity(aNewE, aNewF, TopoDS::Face(aFK), BRep_Tool::Continuity(aE, TopoDS::Face(aFN), TopoDS::Face(aFK)));
++    }
++    for (int k = 0; k < 2; ++k)
++    {
++      const TopoDS_Shape* aSeen = aVOfIm.Seek(aVI[k]);
++      const double        aDist = BRep_Tool::Pnt(aV[k]).Distance(BRep_Tool::Pnt(aVI[k]));
++      if ((aSeen != nullptr && !aSeen->IsSame(aV[k])) || aDist > aTol)
++      {
++        return false;
++      }
++      aVOfIm.Bind(aVI[k], aV[k].Oriented(TopAbs_FORWARD));
++      const double aNeeded = std::max(aDist + BRep_Tool::Tolerance(aVI[k]), BRep_Tool::Tolerance(aNewE));
++      double*      aHeld   = aVTol.ChangeSeek(aV[k]);
++      if (aHeld == nullptr)
++      {
++        aVTol.Add(aV[k].Oriented(TopAbs_FORWARD), aNeeded);
++      }
++      else
++      {
++        *aHeld = std::max(*aHeld, aNeeded);
++      }
++    }
++    aReShape.Replace(aIm, aNewE);
++    aReShape.Replace(aE, aNewE);
++  }
++  for (int i = 1; i <= aVTol.Extent(); ++i)
++  {
++    const TopoDS_Vertex aV = TopoDS::Vertex(aVTol.FindKey(i));
++    if (BRep_Tool::Tolerance(aV) < aVTol(i))
++    {
++      TopoDS_Vertex aNewV = TopoDS::Vertex(aV.EmptyCopied());
++      aB.UpdateVertex(aNewV, aVTol(i));
++      aReShape.Replace(aV, aNewV);
++    }
++  }
++  for (NCollection_DataMap<TopoDS_Shape, TopoDS_Shape, TopTools_ShapeMapHasher>::Iterator anItV(aVOfIm);
++       anItV.More();
++       anItV.Next())
++  {
++    aReShape.Replace(anItV.Key().Oriented(TopAbs_FORWARD), anItV.Value());
++  }
++  //----------------------------------------------------------------------
++  // The shape's shells with the new faces in place of the near ones.
++  //----------------------------------------------------------------------
++  NCollection_DataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher> aNewFaces;
++  TopoDS_Compound aNewNear;
++  aB.MakeCompound(aNewNear);
++  for (int i = 1; i <= aFaces.Extent(); ++i)
++  {
++    NCollection_List<TopoDS_Shape> aL;
++    if (aNear.Contains(aFaces(i)))
++    {
++      for (NCollection_List<TopoDS_Shape>::Iterator anItF(aFaceIm(aFaces(i))); anItF.More(); anItF.Next())
++      {
++        aL.Append(aReShape.Apply(anItF.Value()));
++        aB.Add(aNewNear, aL.Last());
++      }
++    }
++    else
++    {
++      aL.Append(aReShape.Apply(aFaces(i)));
++    }
++    aNewFaces.Bind(aFaces(i), aL);
++  }
++  TopoDS_Shape                   aResult;
++  NCollection_List<TopoDS_Shape> aShells;
++  if (myShape.ShapeType() == TopAbs_SHELL)
++  {
++    aShells.Append(myShape);
++  }
++  else
++  {
++    TopoDS_Solid aSolid;
++    aB.MakeSolid(aSolid);
++    aResult = aSolid;
++    for (TopoDS_Iterator anItS(myShape); anItS.More(); anItS.Next())
++    {
++      if (anItS.Value().ShapeType() != TopAbs_SHELL)
++      {
++        return false;
++      }
++      aShells.Append(anItS.Value());
++    }
++  }
++  for (NCollection_List<TopoDS_Shape>::Iterator anItS(aShells); anItS.More(); anItS.Next())
++  {
++    TopoDS_Shell aShell;
++    aB.MakeShell(aShell);
++    for (TopoDS_Iterator anItF(anItS.Value()); anItF.More(); anItF.Next())
++    {
++      if (!aNewFaces.IsBound(anItF.Value()))
++      {
++        return false;
++      }
++      const bool isTurned = anItF.Value().Orientation() != aFaces(aFaces.FindIndex(anItF.Value())).Orientation();
++      for (NCollection_List<TopoDS_Shape>::Iterator anItN(aNewFaces(anItF.Value())); anItN.More(); anItN.Next())
++      {
++        aB.Add(aShell, isTurned ? anItN.Value().Reversed() : anItN.Value());
++      }
++    }
++    aShell.Closed(BRep_Tool::IsClosed(aShell));
++    BRepCheck_Shell aCheck(aShell);
++    if (aShell.Closed() != BRep_Tool::IsClosed(anItS.Value()) || aCheck.Orientation() != BRepCheck_NoError
++        || (aShell.Closed() && aCheck.Closed() != BRepCheck_NoError))
++    {
++      return false;
++    }
++    if (aResult.IsNull())
++    {
++      aResult = aShell;
++    }
++    else
++    {
++      aB.Add(aResult, aShell);
++    }
++  }
++  if (aResult.ShapeType() == TopAbs_SOLID)
++  {
++    aResult.Closed(BRep_Tool::IsClosed(aResult));
++  }
++  if (!BRepCheck_Analyzer(aNewNear).IsValid())
++  {
++    return false;
++  }
++  //----------------------------------------------------------------------
++  // The result and its history: a kept face is its own image.
++  //----------------------------------------------------------------------
++  for (int i = 1; i <= aFaces.Extent(); ++i)
++  {
++    myInitOffsetFace.SetRoot(aFaces(i));
++    myInitOffsetFace.Bind(aFaces(i), aNewFaces(aFaces(i)));
++  }
++  for (int i = 1; i <= aEF.Extent(); ++i)
++  {
++    const TopoDS_Shape&                   aE  = aEF.FindKey(i);
++    const NCollection_List<TopoDS_Shape>* aLI = aBoundary.Contains(aE) ? nullptr : aEdgeIm.Seek(aE);
++    NCollection_List<TopoDS_Shape>        aL;
++    if (aLI == nullptr)
++    {
++      aL.Append(aReShape.Apply(aE));
++    }
++    else
++    {
++      for (NCollection_List<TopoDS_Shape>::Iterator anItE(*aLI); anItE.More(); anItE.Next())
++      {
++        aL.Append(aReShape.Apply(anItE.Value()));
++      }
++    }
++    myInitOffsetEdge.SetRoot(aE);
++    myInitOffsetEdge.Bind(aE, aL);
++  }
++  myOffsetShape = aResult;
++  myDone        = true;
++  return true;
++}
++
++//=================================================================================================
++
+ void BRepOffset_MakeOffset::MakeOffsetShape(const Message_ProgressRange& theRange)
+ {
+   myDone = false;
+@@ -3362,6 +3883,22 @@ void BRepOffset_MakeOffset::MakeOffsetShape(const Message_ProgressRange& theRang
+   //----------------------------
+   UpdateFaceOffset();
+ 
++  //----------------------------------------------------------------------
++  // (mitcad#5946) Where only some faces move, those that meet no moved
++  // face are kept as they are; the offset of the whole shape follows only
++  // where the faces round the moved ones do not close with them.
++  //----------------------------------------------------------------------
++  aSteps(PIOperation_BuildOffsetBy) *= 0.75;
++  if (MakeOffsetBesideMoved(aPS.Next(aSteps(PIOperation_BuildOffsetBy) / 3.)))
++  {
++    return;
++  }
++  if (!aPS.More())
++  {
++    myError = BRepOffset_UserBreak;
++    return;
++  }
++
+   //--------------------------------------------------------------------
+   // Faces whose offset vanishes within the offset distance: they get no
+   // offset, and the offsets of the faces on both sides of them are
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.hxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.hxx
+index bdd97693..5b8e20c2 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.hxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.hxx
+@@ -227,6 +227,17 @@ private:
+     const NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>* theVanished = nullptr,
+     const NCollection_List<TopoDS_Shape>*                         theAcross   = nullptr);
+ 
++  //! (mitcad#5946) Makes the offset where only some faces of a solid or a
++  //! shell move (SetOffsetOnFace) and the others stay (offset 0, the
++  //! intersection join): only the moved faces and those that meet them at an
++  //! edge or a vertex are offset, as an open shell; the others are kept as
++  //! they are, with their edges and vertices, and the new faces are joined to
++  //! them along the edges between the two.
++  //! @return false, with nothing changed, where it does not apply or where
++  //! the new faces do not end at those edges or do not close with the kept
++  //! ones to a valid shell: then the offset of the whole shape is made.
++  Standard_EXPORT bool MakeOffsetBesideMoved(const Message_ProgressRange& theRange);
++
+   //! Private method use to update the map face<->offset
+   Standard_EXPORT void UpdateFaceOffset();
+ 

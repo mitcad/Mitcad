@@ -48,7 +48,7 @@ tr '|' '\n' > "$work/plan.dxf" <<'DXF'
 0|ENDSEC|0|EOF
 DXF
 export MITCAD_DRAFTING_DXF=$work/plan.dxf
-export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=100
+export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/drafting-layout-paper.mitcad-ui
 ui_start_display
 ui_start_app --ui=qt --no-mcp --open "$work/drafting.mitcad"

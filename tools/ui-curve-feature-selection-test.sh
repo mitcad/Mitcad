@@ -72,13 +72,14 @@ expect_cleared() {
   ui_fail "$1: the newest highlight places are '$line'"
 }
 
-# Spring:1 (O1, C1) placed at x = 60: Cylinder1 (F1, Body1) 20 mm diameter,
-# 20 high about the component's Z axis; HelixCurve1 (F2) on its side, 4
-# turns of 5 from (10, 0, 0) up to (10, 0, 20) in the component.
-# The root: Cylinder2 (F3, Body2) the same about the design's Z axis,
+# Spring:1 (O1, C1) placed at x = 60: Cylinder1 (F1, the body Spring) 20
+# mm diameter, 20 high about the component's Z axis; HelixCurve1 (F2) on
+# its side, 4 turns of 5 from (10, 0, 0) up to (10, 0, 20) in the
+# component.
+# The root: Cylinder2 (F3, Body1) the same about the design's Z axis,
 # HelixCurve2 (F4) on its side the same; IsoparametricCurve1 (F5) the circle
 # a quarter of the way up its side (radius 10 at z = 5); Cylinder3 (F6) a
-# 10 mm boss 10 high on Cylinder2's top, joined to Body2: its side and top.
+# 10 mm boss 10 high on Cylinder2's top, joined to Body1: its side and top.
 cat > "$WORK/model.json" << 'EOF'
 [
   {"cmd": "create_component", "name": "Spring", "transform": {"translation": [60, 0, 0]}},
@@ -165,7 +166,7 @@ ui_step "clear (Escape)"                   ui_key Escape
 ui_expect_new "Feature faces highlighted: none" "the faces' highlight cleared"
 ui_mark
 ui_step "click Cylinder2"                  ui_click_logged "Timeline Cylinder2"
-ui_expect_new "Selected: 1 body [body F3.b0]" "the cylinder that made Body2 selects its body"
+ui_expect_new "Selected: 1 body [body F3.b0]" "the cylinder that made Body1 selects its body"
 ui_mark
 ui_step "clear (Escape)"                   ui_key Escape
 ui_expect_new "Selected: nothing" "the selection cleared"

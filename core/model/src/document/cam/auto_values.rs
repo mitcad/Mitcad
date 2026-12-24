@@ -17,12 +17,12 @@ use serde_json::{Map, Value, json};
 
 use super::{
     Document, ModelError, NO_KIND, OpLevels, Outlines, ResolvedBottom, SetupFrame, ToolShare,
-    contour_outlines, default_helix_radius, default_step_down, default_stepover,
+    contour_outlines, default_helix_radius, default_min_ramp, default_step_down, default_stepover,
     facing_auto_bottom, invalid, mill_bottom, region_auto_bottom,
 };
 use crate::cam::{
-    CamOperation, CamOperationInput, CamSetup, CamTool, Entry, OperationKind, SetupRef, ValueKind,
-    WorkMaterial,
+    AdaptiveSettings, CamOperation, CamOperationInput, CamSetup, CamTool, CamValue, Entry,
+    OperationKind, RAMP_SHARE, SetupRef, ToolKind, ValueKind, WorkMaterial,
 };
 use crate::kernel::Kernel;
 
@@ -113,9 +113,29 @@ impl<K: Kernel> Document<K> {
                 entry(value, if given { "set" } else { source })
             };
             values.insert("top".into(), set(op.depths.top.is_some(), top, "stock_top"));
+            // Raised to the Clamp Height (user 2026-12-15): said so,
+            // given or not.
+            let clamped = sf.clamp_z.is_some_and(|c| {
+                (clearance - c).abs() < 1e-9 && {
+                    match length(&op.heights.clearance) {
+                        Ok(Some(own)) => own < c - 1e-9,
+                        // Auto: the Safe Height, raised to the clamp.
+                        Ok(None) => sf.safe_z <= c + 1e-9,
+                        Err(_) => false,
+                    }
+                }
+            });
+            // The setup's Clamp Height, for the panel's plane.
+            if let Some(c) = sf.clamp_z {
+                values.insert("clamp_height".into(), entry(c, "setup"));
+            }
             values.insert(
                 "clearance".into(),
-                set(op.heights.clearance.is_some(), clearance, "safe_height"),
+                if clamped {
+                    entry(clearance, "clamp")
+                } else {
+                    set(op.heights.clearance.is_some(), clearance, "safe_height")
+                },
             );
             let retract_entry = if op.heights.retract.is_some() {
                 entry(retract, "set")
@@ -142,8 +162,8 @@ impl<K: Kernel> Document<K> {
                         .flatten()
                         .or_else(|| bottom.get("value").and_then(Value::as_f64));
                     if let Some(low) = low {
-                        let auto = crate::cam::DrillCycleType::auto(
-                            matches!(tool.shape, crate::cam::ToolKind::SpotDrill { .. }),
+                        let auto = crate::cam::DrillCycleType::auto_for(
+                            &tool.shape,
                             top - low,
                             tool.diameter,
                         );
@@ -155,10 +175,67 @@ impl<K: Kernel> Document<K> {
                 }
                 values.insert("bottom".into(), bottom);
             }
+            self.cam_thread_auto(setup, op, &sf, tool, top, &mut values);
         }
         if let Some(tool) = tool {
             self.cam_tool_values(op, tool, setup.stock_material, &mut values);
             self.cam_chamfer_auto(op, tool, &mut values);
+            self.cam_vcarve_auto(op, tool, &mut values);
+            self.cam_trace_auto(op, tool, &mut values);
+            self.cam_deburr_auto(op, tool, &mut values);
+            self.cam_vcarve_clearance_offer(setup, op, &mut values);
+            self.cam_bore_auto(setup, op, &sf, tool, &mut values);
+        }
+        // Adaptive Clearing's No-Engagement Feedrate: its own, else the
+        // machine's maximum feed.
+        let adaptive = op.kind.adaptive_settings();
+        if let Some(AdaptiveSettings {
+            no_engagement_feed, ..
+        }) = &adaptive
+            && let Some(machine) = setup
+                .machine
+                .as_deref()
+                .and_then(|m| self.state.cam.machine(m))
+        {
+            match length(no_engagement_feed) {
+                Ok(Some(v)) => {
+                    values.insert("no_engagement_feed".into(), entry(v, "set"));
+                }
+                // Never slower than the cutting feed.
+                Ok(None) => {
+                    let max = machine.machine.max_feed;
+                    let feed = values
+                        .get("feed")
+                        .and_then(|f| f["value"].as_f64())
+                        .unwrap_or(0.0);
+                    let auto = if feed > max {
+                        entry(feed, "cutting_feed")
+                    } else {
+                        entry(max, "machine_max_feed")
+                    };
+                    values.insert("no_engagement_feed".into(), auto);
+                }
+                Err(_) => {}
+            }
+        }
+        // 3D Roughing's Fine Stepdown: its own, else a quarter of the step
+        // down.
+        if let OperationKind::Roughing3d {
+            adaptive: true,
+            fine_step_down,
+            ..
+        } = &op.kind
+        {
+            let step = values.get("step_down").and_then(|v| v["value"].as_f64());
+            match (length(fine_step_down), step) {
+                (Ok(Some(v)), _) => {
+                    values.insert("fine_step_down".into(), entry(v, "set"));
+                }
+                (Ok(None), Some(step)) => {
+                    values.insert("fine_step_down".into(), entry(step / 4.0, "step_down"));
+                }
+                _ => {}
+            }
         }
         let uses_stock_to_leave = matches!(
             op.kind,
@@ -169,6 +246,11 @@ impl<K: Kernel> Document<K> {
                 | OperationKind::Roughing3d { .. }
                 | OperationKind::RasterFinish { .. }
                 | OperationKind::WaterlineFinish { .. }
+                | OperationKind::VCarveClearance { .. }
+                | OperationKind::HorizontalFinish
+                | OperationKind::HelicalBore { .. }
+                | OperationKind::ThreadMill { .. }
+                | OperationKind::RoundFinish { .. }
         );
         if uses_stock_to_leave && let Ok(left) = length(&op.stock_to_leave) {
             let source = if left.is_some() { "set" } else { "none" };
@@ -189,9 +271,18 @@ impl<K: Kernel> Document<K> {
     ) {
         let length = |v| self.cam_value(v, ValueKind::Length);
         let given = |value: f64| entry(value, "set");
+        // A V-Carve without a Maximum Stepdown cuts in one pass
+        // (mitcad#5828).
         let uses_levels = !matches!(
             op.kind,
-            OperationKind::RasterFinish { .. } | OperationKind::Chamfer2d { .. }
+            OperationKind::RasterFinish { .. }
+                | OperationKind::HorizontalFinish
+                | OperationKind::Chamfer2d { .. }
+                | OperationKind::VCarve { .. }
+                | OperationKind::HelicalBore { .. }
+                | OperationKind::ThreadMill { .. }
+                | OperationKind::Deburr { .. }
+                | OperationKind::RoundFinish { .. }
         );
         match length(&op.depths.step_down) {
             Ok(Some(v)) => {
@@ -250,6 +341,42 @@ impl<K: Kernel> Document<K> {
                 Err(_) => {}
             }
         }
+        // The Ramp Feedrate (RF1): its own; else a share of the feed, or in
+        // an operation from before it the plunge feed.
+        let worked = |value: &Option<CamValue>, tool: Option<f64>| match self
+            .cam_value(value, ValueKind::Length)
+        {
+            Ok(Some(v)) => Some(v),
+            Ok(None) => tool,
+            Err(_) => None,
+        };
+        match length(&op.cutting.ramp_feed) {
+            Ok(Some(v)) => {
+                values.insert("ramp_feed".into(), given(v));
+            }
+            Ok(None) if op.cutting.ramp_from_feed => {
+                if let Some(f) = worked(&op.cutting.feed, cutting.map(|c| c.feed)) {
+                    // Steep, no faster down than the plunge feed.
+                    let plunge = worked(&op.cutting.plunge_feed, cutting.map(|c| c.plunge_feed));
+                    let (value, steep) =
+                        self.cam_ramp_share(op, f, plunge.unwrap_or(f64::INFINITY));
+                    values.insert(
+                        "ramp_feed".into(),
+                        if steep {
+                            entry(value, "ramp_angle")
+                        } else {
+                            json!({"value": value, "source": "feed", "share": RAMP_SHARE})
+                        },
+                    );
+                }
+            }
+            Ok(None) => {
+                if let Some(p) = worked(&op.cutting.plunge_feed, cutting.map(|c| c.plunge_feed)) {
+                    values.insert("ramp_feed".into(), entry(p, "plunge_feed"));
+                }
+            }
+            Err(_) => {}
+        }
         let engine_tool = tool.engine().ok();
         match length(&op.stepover) {
             Ok(Some(v)) => {
@@ -292,6 +419,37 @@ impl<K: Kernel> Document<K> {
                 Err(_) => {}
             }
         }
+        // Adaptive Clearing's Minimum Ramp Diameter: a fifth of the tool,
+        // no more than the helix (3D Roughing's, not the levels from the
+        // top, which shrink the helix to fit).
+        let least = match &op.kind {
+            OperationKind::Adaptive { .. } => true,
+            OperationKind::Roughing3d {
+                fine_steps,
+                deep_first,
+                ..
+            } => *fine_steps || *deep_first,
+            _ => false,
+        };
+        let helix = values
+            .get("helix_diameter")
+            .and_then(|h| h["value"].as_f64());
+        if let (true, Some(helix), Some(a)) = (least, helix, op.kind.adaptive_settings()) {
+            match length(&a.min_ramp_diameter) {
+                Ok(Some(v)) => {
+                    values.insert("min_ramp_diameter".into(), given(v));
+                }
+                Ok(None) => {
+                    let share = default_min_ramp(tool.diameter);
+                    let auto = match share.value <= helix {
+                        true => tool_entry(share),
+                        false => entry(helix, "helix_diameter"),
+                    };
+                    values.insert("min_ramp_diameter".into(), auto);
+                }
+                Err(_) => {}
+            }
+        }
     }
 
     /// A 2D Chamfer's Chamfer Width, Chamfer Tip Offset and Chamfer
@@ -329,6 +487,192 @@ impl<K: Kernel> Document<K> {
         );
     }
 
+    /// A V-Carve's Start Depth, Sharp Corner Angle, Tolerance and Flat
+    /// Stepover (`vcarve_start_depth`, `vcarve_sharp_corner_angle`,
+    /// `vcarve_tolerance`, `vcarve_flat_stepover`, mitcad#5828): set, or by
+    /// default (`default`). The Flat Stepover's default is 40 % of the
+    /// width the V-bit cuts at the Flat Depth (where its cone or flutes
+    /// end without one), at most its flat tip's width.
+    fn cam_vcarve_auto(&self, op: &CamOperation, tool: &CamTool, values: &mut Map<String, Value>) {
+        use mitcad_cam::ops::vcarve::{
+            DEFAULT_FLAT_STEPOVER_SHARE, DEFAULT_SHARP_CORNER_ANGLE, DEFAULT_TOLERANCE,
+        };
+        let OperationKind::VCarve {
+            start_depth,
+            flat_depth,
+            sharp_corner_angle,
+            tolerance,
+            flat_stepover,
+            ..
+        } = &op.kind
+        else {
+            return;
+        };
+        let length = |v: &Option<crate::cam::CamValue>| self.cam_value(v, ValueKind::Length);
+        let mut put = |key: &str, given: Result<Option<f64>, String>, default: f64| {
+            if let Ok(v) = given {
+                let source = if v.is_some() { "set" } else { "default" };
+                values.insert(key.into(), entry(v.unwrap_or(default), source));
+            }
+        };
+        put("vcarve_start_depth", length(start_depth), 0.0);
+        put(
+            "vcarve_sharp_corner_angle",
+            self.cam_value(sharp_corner_angle, ValueKind::Angle),
+            DEFAULT_SHARP_CORNER_ANGLE,
+        );
+        put("vcarve_tolerance", length(tolerance), DEFAULT_TOLERANCE);
+        let Ok(engine_tool) = tool.engine() else {
+            return;
+        };
+        let mitcad_cam::tool::ToolShape::VBit {
+            angle,
+            tip_diameter,
+        } = engine_tool.shape
+        else {
+            return;
+        };
+        if !(angle > 0.0 && angle < 180.0) {
+            return;
+        }
+        let tan = (angle / 2.0).to_radians().tan();
+        let cone = (engine_tool.diameter - tip_diameter).max(0.0) / 2.0 / tan;
+        let by_tool = cone.min(engine_tool.flute_length);
+        let Ok(flat) = length(flat_depth) else {
+            return;
+        };
+        let deepest = flat.map_or(by_tool, |d| d.min(by_tool));
+        let mut step = (tip_diameter + 2.0 * deepest * tan) * DEFAULT_FLAT_STEPOVER_SHARE;
+        if tip_diameter > 0.0 {
+            step = step.min(tip_diameter);
+        }
+        put("vcarve_flat_stepover", length(flat_stepover), step);
+    }
+
+    /// The end mill offered for a pointed V-bit's flat floor (mitcad#5834,
+    /// `vcarve_clearance_tool`, source `offered`): with a Flat Depth set, a
+    /// V-bit without a flat tip and no V-Carve Clearance before the
+    /// V-Carve yet, the largest flat end mill of the setup's machine that is
+    /// not wider than the V-bit; none when the machine has none.
+    fn cam_vcarve_clearance_offer(
+        &self,
+        setup: &CamSetup,
+        op: &CamOperation,
+        values: &mut Map<String, Value>,
+    ) {
+        let OperationKind::VCarve { flat_depth, .. } = &op.kind else {
+            return;
+        };
+        if !matches!(self.cam_value(flat_depth, ValueKind::Length), Ok(Some(_))) {
+            return;
+        }
+        let Some(machine) = setup
+            .machine
+            .as_deref()
+            .and_then(|m| self.state.cam.machine(m))
+        else {
+            return;
+        };
+        let Some(v_bit) = machine.tools.get(op.tool) else {
+            return;
+        };
+        let pointed = match v_bit.shape {
+            ToolKind::Engraver { tip_diameter, .. } | ToolKind::Chamfer { tip_diameter, .. } => {
+                tip_diameter <= 0.0
+            }
+            _ => false,
+        };
+        let cleared = setup.operations.iter().any(
+            |o| matches!(o.kind, OperationKind::VCarveClearance { v_carve: Some(v) } if v == op.id),
+        );
+        if !pointed || cleared {
+            return;
+        }
+        let offered = machine
+            .tools
+            .tools
+            .iter()
+            .filter(|t| matches!(t.shape, ToolKind::Flat) && t.diameter <= v_bit.diameter + 1e-9)
+            .max_by(|a, b| a.diameter.total_cmp(&b.diameter));
+        if let Some(t) = offered {
+            values.insert(
+                "vcarve_clearance_tool".into(),
+                json!({"value": t.number, "source": "offered"}),
+            );
+        }
+    }
+
+    /// A Helical Bore's Pitch, Ramping Angle and Finishing Stock
+    /// (`bore_pitch`, `bore_angle`, `bore_finish_stock`, mitcad#6014): set,
+    /// or by default; the pitch left out is what the angle gives in the
+    /// widest hole's wall pass (`angle`), the angle left out beside a Pitch
+    /// `none`, the stock the least of its holes'.
+    fn cam_bore_auto(
+        &self,
+        setup: &CamSetup,
+        op: &CamOperation,
+        sf: &super::SetupFrame,
+        tool: &CamTool,
+        values: &mut Map<String, Value>,
+    ) {
+        let OperationKind::HelicalBore {
+            pitch,
+            angle,
+            finish,
+            ..
+        } = &op.kind
+        else {
+            return;
+        };
+        let Ok((most, steepest)) = self.cam_bore_descent(op, tool) else {
+            return;
+        };
+        match steepest {
+            Some(a) => {
+                let source = if angle.is_some() { "set" } else { "default" };
+                values.insert("bore_angle".into(), entry(a, source));
+            }
+            None => {
+                values.insert("bore_angle".into(), json!({"source": "none"}));
+            }
+        }
+        if pitch.is_some() {
+            values.insert("bore_pitch".into(), entry(most, "set"));
+        }
+        let Ok(left) = self.cam_value(&op.stock_to_leave, ValueKind::Length) else {
+            return;
+        };
+        let Ok(holes) = self.cam_bore_holes(setup, sf, op, Some(sf.stock_min[2])) else {
+            return;
+        };
+        // The room from each hole's middle to its wall pass.
+        let rooms = holes
+            .iter()
+            .map(|(h, _)| (h.diameter - tool.diameter) / 2.0 - left.unwrap_or(0.0));
+        let (least, widest) =
+            rooms.fold((f64::INFINITY, 0.0_f64), |(a, b), r| (a.min(r), b.max(r)));
+        if least <= 0.0 || !least.is_finite() {
+            return;
+        }
+        if pitch.is_none()
+            && let Some(a) = steepest
+        {
+            let turn = std::f64::consts::TAU * widest * a.to_radians().tan();
+            values.insert("bore_pitch".into(), entry(most.min(turn), "angle"));
+        }
+        if let Some(f) = finish {
+            let stock = match self.cam_value(&f.stock, ValueKind::Length) {
+                Ok(Some(v)) => entry(v, "set"),
+                Ok(None) => entry(
+                    mitcad_cam::ops::helical_bore::DEFAULT_FINISH_STOCK.min(least / 4.0),
+                    "default",
+                ),
+                Err(_) => return,
+            };
+            values.insert("bore_finish_stock".into(), stock);
+        }
+    }
+
     /// Bottom as the toolpath resolves it on a mill: `{value, source}`, or
     /// `{min, max, source: "picks_by_region"}` for regions cut to floors at
     /// different depths; none when it cannot be resolved now. A rest
@@ -353,7 +697,7 @@ impl<K: Kernel> Document<K> {
             OperationKind::Facing { .. } => {
                 facing_auto_bottom(sf, top).map(|z| entry(z, "bodies_top"))
             }
-            OperationKind::Contour { side } => {
+            OperationKind::Contour { side, .. } => {
                 let outlines = outlines()?;
                 let source = contour_outlines(&outlines, *side);
                 if source.is_empty() {
@@ -395,7 +739,20 @@ impl<K: Kernel> Document<K> {
             }
             OperationKind::Roughing3d { .. }
             | OperationKind::RasterFinish { .. }
-            | OperationKind::WaterlineFinish { .. } => Some(entry(sf.stock_min[2], "stock_bottom")),
+            | OperationKind::WaterlineFinish { .. }
+            | OperationKind::HorizontalFinish
+            | OperationKind::RoundFinish { .. } => Some(entry(sf.stock_min[2], "stock_bottom")),
+            OperationKind::Trace { .. } => self.cam_trace_bottom_entry(setup, op, sf),
+            OperationKind::HelicalBore { .. } => {
+                let holes = self.cam_bore_holes(setup, sf, op, None).ok()?;
+                if let Some(shared) = super::bore::shared_bore_bottom(&holes) {
+                    return Some(resolved(shared));
+                }
+                let bottoms = holes.iter().map(|(h, _)| h.bottom);
+                let low = bottoms.clone().reduce(f64::min)?;
+                let high = bottoms.reduce(f64::max)?;
+                Some(json!({"min": low, "max": high, "source": "picks_by_hole"}))
+            }
             _ => None,
         }
     }

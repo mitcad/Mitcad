@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: MIT
+[package]
+name = "mitcad-aero"
+description = "Aerodynamics of a model aircraft (mitcad#6073): a vortex lattice whose strips are corrected to their sections' lift, drag and moment, trim, stability and stall"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lib]
+name = "mitcad_aero"
+
+# Below the model, beside the finite element solver: no OCCT, no kernel, no
+# model types, no threads. The aircraft comes in as plain data.
+[dependencies]
+mitcad-airfoil = { path = "../airfoil" }
+mitcad-vec3 = { path = "../vec3" }
+serde.workspace = true

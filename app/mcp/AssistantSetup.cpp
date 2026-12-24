@@ -21,6 +21,8 @@
 #include <QUuid>
 #include <QVersionNumber>
 
+#include "../framework/TrialIdentity.hpp"
+
 namespace mitcad::mcp {
 namespace {
 QString executable(const QString& path) {
@@ -544,11 +546,18 @@ QString assistantCommand(const QString& program, const QStringList& arguments, b
   return (callOperator ? QStringLiteral("& ") : QString()) + words.join(QLatin1Char(' '));
 }
 
+QString assistantServerName(AssistantClient client) {
+  if (trialIdentity()) {
+    return QStringLiteral("mitcad-trial-%1").arg(trialIdentity()->channel);
+  }
+  return client == AssistantClient::ClaudeCode ? QStringLiteral("mitcad") : QStringLiteral("mitcad-desktop");
+}
+
 QStringList assistantRegistration(AssistantClient client, const QString& bridge, const QStringList& leading) {
   const QStringList start = client == AssistantClient::ClaudeCode
       ? QStringList{QStringLiteral("mcp"), QStringLiteral("add"), QStringLiteral("--scope"), QStringLiteral("user"),
-                    QStringLiteral("mitcad"), QStringLiteral("--"), bridge}
-      : QStringList{QStringLiteral("mcp"), QStringLiteral("add"), QStringLiteral("mitcad-desktop"), QStringLiteral("--"),
+                    assistantServerName(client), QStringLiteral("--"), bridge}
+      : QStringList{QStringLiteral("mcp"), QStringLiteral("add"), assistantServerName(client), QStringLiteral("--"),
                     bridge};
   return start + bridgeConnectArguments(leading);
 }
@@ -556,15 +565,16 @@ QStringList assistantRegistration(AssistantClient client, const QString& bridge,
 QJsonObject assistantJsonConfiguration(const QString& bridge, const QStringList& leading) {
   const QJsonObject server{{QStringLiteral("command"), bridge},
                            {QStringLiteral("args"), QJsonArray::fromStringList(bridgeConnectArguments(leading))}};
-  const QJsonObject servers{{QStringLiteral("mitcad"), server}};
+  const QJsonObject servers{{assistantServerName(AssistantClient::ClaudeCode), server}};
   return {{QStringLiteral("mcpServers"), servers}};
 }
 
 QJsonObject assistantBundleManifest(const QString& bridge, bool windows, const QString& platform) {
   const QString entry = QStringLiteral("server/mitcad-mcp-launcher") + (windows ? QStringLiteral(".exe") : QString());
   return {{QStringLiteral("manifest_version"), QStringLiteral("0.3")},
-          {QStringLiteral("name"), QStringLiteral("mitcad-desktop")},
-          {QStringLiteral("display_name"), QStringLiteral("MitCad")},
+          {QStringLiteral("name"), assistantServerName(AssistantClient::ClaudeDesktop)},
+          {QStringLiteral("display_name"),
+           trialIdentity() ? windowProgramText(QString()) : QStringLiteral("MitCad")},
           {QStringLiteral("version"), QStringLiteral("1.0.0")},
           {QStringLiteral("description"), QStringLiteral("Inspect and edit the open MitCad design through local MCP")},
           {QStringLiteral("author"), QJsonObject{{QStringLiteral("name"), QStringLiteral("MitCad developers")}}},

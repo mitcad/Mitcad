@@ -130,10 +130,10 @@ wait-idle
 
 # 5. Show constraints hides and shows every symbol, as before.
 mark
-button '^Show constraints$' paletteConstraints
+button '^Constraints$' paletteConstraints
 wait-log '^Sketch symbols drawn: none$' 10
 mark
-button '^Show constraints$' paletteConstraints
+button '^Constraints$' paletteConstraints
 wait-log '^Sketch symbols drawn: coincident [0-9]+, equal [0-9]+, fix 2, horizontal [0-9]+, parallel 2, perpendicular [0-9]+$' 10
 wait-idle
 

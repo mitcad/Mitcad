@@ -26,7 +26,7 @@ mkdir -p "$MITCAD_TEST_WORK"
 design=$MITCAD_TEST_WORK/blocks.mitcad
 "$cli" run "$here/ui-scripts/extrude-thin-body-geometry.json" --save "$design" > "$UI_OUT/setup.log" 2>&1 ||
   { cat "$UI_OUT/setup.log"; echo 'FAIL: mitcad-cli run extrude-thin-body-geometry.json' >&2; exit 1; }
-MITCAD_TEST_INPUT=$here/ui-scripts/extrude-thin-body-geometry.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$here/ui-scripts/extrude-thin-body-geometry.mitcad-ui \
   ui_run_app extrude-thin-body-geometry --ui=qt --no-recovery --no-mcp --open "$design"
 ui_expect_log '^Added thin extrude \(Join\), distance 2, of a face' 'the walls around the face are joined'
 ui_expect_log 'distance 2, along edges' 'the wall along the edges is added'

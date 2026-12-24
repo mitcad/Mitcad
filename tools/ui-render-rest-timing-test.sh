@@ -7,15 +7,27 @@
 # mitcad/Mitcad#1804, docs/rendering.md "Final render"): the report's case
 # through the real UI, in the Render workspace (the Floating layout), on a
 # red 60 x 40 x 20 mm block seen through a shot (so the image is the same
-# whatever the view's size), its output 1920 x 1080 and 3840 x 2160 at 16
-# samples:
-#   - Each output size is rendered four times, with a small view (a
-#     1024 x 768 window), a large one (the window as large as the
-#     3200 x 1800 screen), the large one again and the small one again,
-#     each time once the live view has its first frame at that size (it
-#     still refines, as in the report). The output worker's own seconds
-#     (`Render image done: ... in S s`) of the faster of each view's two
-#     renders lie within 15 % of each other.
+# whatever the view's size), its output 1920 x 1080 at 16 samples; the
+# same at 3840 x 2160 is tools/ui-render-rest-timing-4k-test.sh, a test of
+# the twice-daily category (tools/test-categories.tsv; mitcad#5989: its
+# four renders took about 100 of the test's 163 s in a bundle check), which
+# runs this script with RENDER_REST_SIZES=3840x2160:
+#   - Each output size is rendered with a small view (a 1024 x 768
+#     window) and with a large one (the window as large as the
+#     3200 x 1800 screen), each time once the live view has its first
+#     frame at that size (it still refines, as in the report). The output
+#     worker's own seconds (`Render image done: ... in S s`) of the two
+#     lie within 15 % of each other. Only when they do not is each view
+#     rendered once more (the large one again, then the small one: the
+#     order the test always rendered in before mitcad#5989), and the
+#     small view's and the large view's times nearest each other are
+#     compared: a render disturbed by the check's other tests then does
+#     not decide, while a render slowed by the view's size leaves every
+#     pair apart (the faster of each view's two was compared before, and
+#     a small view's render in a quiet moment against the large view's in
+#     a loaded one failed a bundle check at 16.7 %), and a
+#     quiet run renders each size twice, not four times (mitcad#5989, the
+#     test took 256 s, most of it the 4K renders).
 #   - Each time the live view's worker stops before the output render
 #     starts, and from then until the render is done no live worker starts
 #     and the live view sends and renders nothing (no `Render view N`,
@@ -24,9 +36,9 @@
 #   - On the CPU (the render device setting), and on the first GPU the
 #     render worker lists when it lists one (else the GPU part is skipped
 #     and the test says so).
-# The times go to the output and to ui-render-rest-timing.txt in
-# MITCAD_UI_LOG_DIR (or build/), one line per device and size, for the
-# ticket.
+# The times go to the output and to ui-render-rest-timing.txt (the 4K
+# test's to ui-render-rest-timing-4k.txt) in MITCAD_UI_LOG_DIR (or build/),
+# one line per device and size, for the ticket.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-render-rest-timing-test.sh
@@ -45,7 +57,12 @@ WORKER=$(dirname "$UI_APP")/mitcad-render
 mkdir -p "$ROOT/build"
 WORK=$(mktemp -d "$ROOT/build/ui-render-rest-timing.XXXXXX")
 trap 'ui_cleanup; rm -rf -- "${WORK:?}"' EXIT
-RESULTS=${MITCAD_UI_LOG_DIR:-$ROOT/build}/ui-render-rest-timing.txt
+# The output sizes, "WIDTHxHEIGHT" separated by spaces: 1920 x 1080 here,
+# 3840 x 2160 in the twice-daily 4K test (its own results file).
+RENDER_REST_SIZES=${RENDER_REST_SIZES:-1920x1080}
+RESULTS_NAME=$(basename "$0" .sh)
+RESULTS_NAME=${RESULTS_NAME%-test}
+RESULTS=${MITCAD_UI_LOG_DIR:-$ROOT/build}/$RESULTS_NAME.txt
 mkdir -p "$(dirname "$RESULTS")"
 : > "$RESULTS"
 SCALE=${MITCAD_TEST_TIME_SCALE:-1}
@@ -185,8 +202,36 @@ render_once() {
   SINCE=$done_at
 }
 
-# measure label device width height: the four renders of one output size
-# on one device, the result line and the 15 % check.
+# percent_apart a b: how far apart two seconds are, in percent of the
+# faster. The parentheses keep awk from reading `printf ..., lo > 0` as
+# output redirection (mitcad#5783: the percent was empty and the check
+# passed).
+percent_apart() {
+  awk -v a="$1" -v b="$2" \
+    'BEGIN { lo = (a < b) ? a : b; hi = (a < b) ? b : a; printf "%.1f", (lo > 0 ? (hi - lo) / lo * 100 : 0) }'
+}
+
+# nearest_pair "small seconds" "large seconds": the small view's and the
+# large view's time (one of each) nearest each other, in percent of the
+# faster of the two, as "small large". A render slowed by the view's size
+# leaves every pair apart; a render slowed by the check's other tests only
+# its own (mitcad#5989: the fastest of each view, 8.87 s and 10.35 s, were
+# 16.7 % apart in a bundle check while the last two, rendered one after
+# the other, took 10.35 s and 10.21 s).
+nearest_pair() {
+  awk -v s="$1" -v l="$2" 'BEGIN {
+    ns = split(s, a, " "); nl = split(l, b, " "); best = -1
+    for (i = 1; i <= ns; i++) for (j = 1; j <= nl; j++) {
+      lo = (a[i] < b[j]) ? a[i] : b[j]; hi = (a[i] < b[j]) ? b[j] : a[i]
+      d = (lo > 0 ? (hi - lo) / lo : 1e9)
+      if (best < 0 || d < best) { best = d; bs = a[i]; bl = b[j] }
+    }
+    if (best >= 0) print bs, bl }'
+}
+
+# measure label device width height: the renders of one output size on
+# one device (two, or four when the first two are not within the limit),
+# the result line and the 15 % check.
 measure() {
   local label=$1 device=$2 width=$3 height=$4 small=() large=() small_view="" large_view="" view
   local design_file=$WORK/block-${width}x$height.mitcad best_small best_large apart line used
@@ -206,26 +251,33 @@ measure() {
   ui_step "the shot Hero (Shots to Render)" ui_click_logged "Render output shot Hero"
   expect_new_matching 10 "^Render shot shot1 looked through" "the shot is the camera ($label)"
   SINCE=$UI_MARK
-  for view in small large large small; do
-    render_once "$label" "$width" "$height" "$view"
-    if [ "$view" = small ]; then
-      small+=("$SECONDS_TAKEN")
-      small_view=$LIVE
-    else
-      large+=("$SECONDS_TAKEN")
-      large_view=$LIVE
+  # One render with each view; the large one and the small one again only
+  # when those two are not within the limit (mitcad#5989).
+  local views="small large" round
+  for round in first again; do
+    for view in $views; do
+      render_once "$label" "$width" "$height" "$view"
+      if [ "$view" = small ]; then
+        small+=("$SECONDS_TAKEN")
+        small_view=$LIVE
+      else
+        large+=("$SECONDS_TAKEN")
+        large_view=$LIVE
+      fi
+    done
+    read -r best_small best_large <<< "$(nearest_pair "${small[*]}" "${large[*]}")"
+    apart=$(percent_apart "$best_small" "$best_large")
+    [ "$round" = first ] || break
+    if [[ $apart =~ ^[0-9]+(\.[0-9]+)?$ ]] && awk -v d="$apart" -v limit="$LIMIT" 'BEGIN { exit !(d + 0 <= limit + 0) }'; then
+      break
     fi
+    echo "note $label $width x $height: ${small[0]} s and ${large[0]} s, ${apart:-no} % apart: each view renders once more"
+    views="large small"
   done
   ui_crashed && ui_fail "the app ended ($label)"
   ui_stop_app
-  best_small=$(printf '%s\n' "${small[@]}" | sort -g | head -1)
-  best_large=$(printf '%s\n' "${large[@]}" | sort -g | head -1)
-  # The parentheses keep awk from reading `printf ..., lo > 0` as output
-  # redirection (mitcad#5783: the percent was empty and the check passed).
-  apart=$(awk -v a="$best_small" -v b="$best_large" \
-    'BEGIN { lo = (a < b) ? a : b; hi = (a < b) ? b : a; printf "%.1f", (lo > 0 ? (hi - lo) / lo * 100 : 0) }')
   line="$label ($used), $width x $height, $SAMPLES samples: small view $small_view ${small[*]} s,"
-  line+=" large view $large_view ${large[*]} s; faster $best_small s and $best_large s, $apart % apart"
+  line+=" large view $large_view ${large[*]} s; nearest $best_small s and $best_large s, $apart % apart"
   echo "     $line"
   echo "$line" >> "$RESULTS"
   # The views must differ enough for the comparison to say anything.
@@ -243,8 +295,9 @@ measure() {
   fi
 }
 
-design 1920 1080
-design 3840 2160
+for size in $RENDER_REST_SIZES; do
+  design "${size%x*}" "${size#*x}"
+done
 
 # The devices as the worker lists them: the first GPU, as the automatic
 # choice takes it (RenderDevices.cpp's order).
@@ -259,14 +312,12 @@ for kind in ("OPTIX", "CUDA", "HIP", "METAL", "ONEAPI"):
             sys.exit(0)' "$WORK/devices.json")
 
 ui_start_display
-for size in "1920 1080" "3840 2160"; do
-  # shellcheck disable=SC2086 # the two numbers
-  measure CPU cpu $size
+for size in $RENDER_REST_SIZES; do
+  measure CPU cpu "${size%x*}" "${size#*x}"
 done
 if [ -n "$GPU" ]; then
-  for size in "1920 1080" "3840 2160"; do
-    # shellcheck disable=SC2086 # the two numbers
-    measure GPU "$GPU" $size
+  for size in $RENDER_REST_SIZES; do
+    measure GPU "$GPU" "${size%x*}" "${size#*x}"
   done
 else
   echo "skip the GPU: the render worker lists none"

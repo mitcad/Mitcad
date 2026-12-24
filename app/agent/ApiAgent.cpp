@@ -33,7 +33,8 @@
 namespace mitcad::agent {
 namespace {
 
-const QString kKeychainService = programName() + QStringLiteral(" AI chat");
+// Asked each time: a trial's own name is known only once main() runs.
+QString keychainService() { return keychainServiceName(programName() + QStringLiteral(" AI chat")); }
 // The longest line read from MitCad's listener (a picture of the view is a
 // few megabytes) and from a service's answer.
 constexpr qsizetype kMaxLine = 32 * 1024 * 1024;
@@ -183,7 +184,7 @@ void ApiAgent::withKey(std::function<void(const QString& key)> done) {
     done(m_key);
     return;
   }
-  auto* job = new QKeychain::ReadPasswordJob(kKeychainService);
+  auto* job = new QKeychain::ReadPasswordJob(keychainService());
   job->setAutoDelete(true);
   job->setInsecureFallback(false);
   job->setKey(m_preset.id);
@@ -854,7 +855,7 @@ void saveApiKey(const QString& agent, const QString& key, QObject* context,
     QTimer::singleShot(0, context, [done = std::move(done)] { done(false, QString()); });
     return;
   }
-  auto* job = new QKeychain::WritePasswordJob(kKeychainService);
+  auto* job = new QKeychain::WritePasswordJob(keychainService());
   job->setAutoDelete(true);
   job->setInsecureFallback(false);
   job->setKey(agent);
@@ -875,7 +876,7 @@ void removeApiKey(const QString& agent, QObject* context, std::function<void(con
     QTimer::singleShot(0, context, [done = std::move(done)] { done(QString()); });
     return;
   }
-  auto* job = new QKeychain::DeletePasswordJob(kKeychainService);
+  auto* job = new QKeychain::DeletePasswordJob(keychainService());
   job->setAutoDelete(true);
   job->setInsecureFallback(false);
   job->setKey(agent);

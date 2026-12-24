@@ -12,7 +12,7 @@ if [ "$#" != 2 ]; then
 fi
 ui_init "$1" "$2"
 export MITCAD_TEST_PREFERENCES_DONE=ctrl+w
-MITCAD_TEST_INPUT=$here/ui-scripts/preferences-wheel.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$here/ui-scripts/preferences-wheel.mitcad-ui \
   ui_run_app preferences-wheel --ui=qt --no-native-dialogs --no-recovery --no-mcp
 ui_expect_log '^TestDriver: done' 'Preferences wheel assertions passed'
 [ "$UI_FAILURES" = 0 ] || exit 1

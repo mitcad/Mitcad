@@ -47,7 +47,7 @@ tr '|' '\n' > "$MITCAD_TEST_WORK/plan.dxf" <<'DXF'
 0|ENDSEC|0|EOF
 DXF
 export MITCAD_DRAFTING_DXF=$MITCAD_TEST_WORK/plan.dxf
-MITCAD_TEST_INPUT=$here/ui-scripts/drafting-layout-paper.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$here/ui-scripts/drafting-layout-paper.mitcad-ui \
   ui_run_app drafting-layout-paper --ui=qt --no-native-dialogs --no-recovery --no-mcp --open "$MITCAD_TEST_WORK/drafting.mitcad"
 ui_expect_log '^Drawing opened: D2 Plan' 'the drawing read from the DXF file opened'
 ui_expect_log 'TestDriver: sheet ink sheet-a1[.]png: ' 'the A1 sheet drawn with the line of its layout'

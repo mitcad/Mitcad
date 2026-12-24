@@ -215,6 +215,11 @@ public:
   // preview written: .mitcad/preview.png (<w> x <h>, <n> kB), <n> waiting",
   // "Cloud: preview unchanged" or "Cloud: preview not written: <why>".
   void designSaved(const QString& path, const QImage& picture = QImage());
+  // Designs written into the MitCad Cloud working copy at `root` without
+  // opening them (Duplicate Design, mitcad#6254; `paths`: the linked ones
+  // it brings along first, mitcad#6383): queued and uploaded in that order;
+  // this window's project as designSaved does.
+  void designsAdded(const QString& root, const QStringList& paths);
   // The working copy whose picture a save of `path` writes: this window's
   // MitCad Cloud project while MitCad Cloud is on ("" any other project or
   // file, cloudpreview::rootFor).

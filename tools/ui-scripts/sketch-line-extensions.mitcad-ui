@@ -95,7 +95,7 @@ wait-idle
 
 # 4. Snap to line extensions off: nothing acquired, no extension snap.
 mark
-button '^Line extensions$' paletteExtensions
+button '^Line Extensions$' paletteExtensions
 wait-log '^Snap to line extensions off$'
 expect-widget-property paletteExtensions checked false
 command sketch.line

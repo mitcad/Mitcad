@@ -43,7 +43,7 @@ expect_file() {
 }
 
 # Part:1 (O1, C1): Sketch1 (F1) 80 x 80 about the origin, Extrude1 (F2)
-# from 20 below XY 10 up: Body1 (F2.b0), 64000 mm3. Sketch2 (F3) on XY,
+# from 20 below XY 10 up: the body Part (F2.b0), 64000 mm3. Sketch2 (F3) on XY,
 # above the block, with squares A (60), B (40) and C (20) nested about the
 # origin: the ring a between A and B, the ring b between B and C, the
 # square c.
@@ -120,9 +120,9 @@ ui_expect_new "Added extrude (Cut), distance -25" "cut added"
 # go. The cut goes through the block, so the column under the ring b
 # (40^2 - 20^2) is cut off from the rest: a piece a cut splits off is a
 # body of its own (Extrude's `creates_bodies`).
-ui_expect_volume "Body Body1 (F2.b0): volume 64000.000 -> \([0-9.]*\) mm3" \
+ui_expect_volume "Body Part (F2.b0): volume 64000.000 -> \([0-9.]*\) mm3" \
   "$(awk 'BEGIN { printf "%.6f", 64000 - 10 * 3600 }')" "the odd/even area cut: the block's frame"
-ui_expect_volume "New body Body2 (F4.b0): volume \([0-9.]*\) mm3" \
+ui_expect_volume "New body Body1 (F4.b0): volume \([0-9.]*\) mm3" \
   "$(awk 'BEGIN { printf "%.6f", 10 * (1600 - 400) }')" "the column under the ring b, a body of its own"
 ui_mark
 ui_key ctrl+s

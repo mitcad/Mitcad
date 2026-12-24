@@ -180,6 +180,11 @@ QJsonObject shaftSeat(const CommandState& state, const CommandContext& context, 
 // it; empty for the active component's own geometry and for axes, points
 // and sketch curves (Gear Pair and Belt Drive, mitcad#754).
 QJsonObject occurrenceLinkOf(const CommandContext& context, const SelectionItem& item);
+// The same for a feature of `component`, whichever component is active (an
+// edited feature's, mitcad#6401), seen at `target` while that path still
+// places the component, else at its first occurrence.
+QJsonObject occurrenceLinkOf(const CommandContext& context, const SelectionItem& item, const QString& component,
+                             const QString& target);
 
 // --- Where earlier definitions put their part (mitcad#656: belt_with and
 // mesh_with.angle opened again, a placement for the Belt Drive query)

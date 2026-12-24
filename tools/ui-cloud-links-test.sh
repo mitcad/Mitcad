@@ -97,7 +97,7 @@ export MITCAD_COMMUNITY_PARTS_DIR=$WORK/community-parts
 echo "--- 1. A fresh MitCad's link to someone else's design, Cancel in its panel"
 start_server
 ui_start_display
-MITCAD_TEST_INPUT=$here/ui-scripts/cloud-links-cancel.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$here/ui-scripts/cloud-links-cancel.mitcad-ui \
   ui_start_app --ui=qt --no-mcp -- "$MITCAD_LINK_OTHER&handoff=$HANDOFF"
 wait_runner 'the cancelled link'
 ui_expect_log 'Cloud link panel: shown, 2 designs' "the panel listed the publication's designs"
@@ -111,7 +111,7 @@ grep -q 'Links: listening for the links of later starts' "$UI_LOG" || ui_fail 'M
 
 echo "--- 2. The shared steps"
 start_server
-MITCAD_TEST_INPUT=$here/ui-scripts/cloud-links.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$here/ui-scripts/cloud-links.mitcad-ui \
   ui_start_app --ui=qt --no-mcp -- "$MITCAD_LINK_OWN&handoff=$HANDOFF"
 # Once version 1 is open, MitCad is started again with the other link: it
 # hands the link to the running MitCad and ends.

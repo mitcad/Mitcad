@@ -18,6 +18,7 @@
 
 #include "../framework/DesktopEntry.hpp"
 #include "../framework/OutsideProgram.hpp"
+#include "../framework/TrialIdentity.hpp"
 
 #ifdef Q_OS_WIN
 #ifndef NOMINMAX
@@ -372,14 +373,21 @@ SchemeLocation testSchemeLocation(const QString& root, const QString& program) {
   return location;
 }
 
-SchemeState linkSchemeState(const SchemeLocation& location) {
-  const QString handler = location.handler ? location.handler() : platformHandler(location);
-  const SchemeState state = stateForProgram(handler, location.program);
-  qDebug().noquote() << QStringLiteral("Links: scheme handler %1")
-                            .arg(handler.isEmpty() ? QStringLiteral("none") : handler);
-  qInfo().noquote() << QStringLiteral("Links: scheme opens %1").arg(schemeStateLog(state));
-  return state;
+SchemeCheck checkLinkScheme(const SchemeLocation& location) {
+  SchemeCheck check;
+  check.handler = location.handler ? location.handler() : platformHandler(location);
+  check.state = stateForProgram(check.handler, location.program);
+  return check;
 }
+
+SchemeState logLinkScheme(const SchemeCheck& check) {
+  qDebug().noquote() << QStringLiteral("Links: scheme handler %1")
+                            .arg(check.handler.isEmpty() ? QStringLiteral("none") : check.handler);
+  qInfo().noquote() << QStringLiteral("Links: scheme opens %1").arg(schemeStateLog(check.state));
+  return check.state;
+}
+
+SchemeState linkSchemeState(const SchemeLocation& location) { return logLinkScheme(checkLinkScheme(location)); }
 
 bool registerLinkScheme(const SchemeLocation& location, SchemeFailure* failure) {
   SchemeFailure why = SchemeFailure::Refused;
@@ -630,6 +638,10 @@ QString ownDesktopFile(const QString& program) {
 }
 
 QString runBlocker(bool screenshot, bool headless, bool testRun, bool testLocation) {
+  if (trialIdentity()) {
+    // The links stay the release's (mitcad#5973).
+    return QStringLiteral("a trial version");
+  }
   if (screenshot) {
     return QStringLiteral("a screenshot run");
   }

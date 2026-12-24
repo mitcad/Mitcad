@@ -245,6 +245,8 @@ impl<K: Kernel> Document<K> {
                 || attributes.print_down.is_some()
                 // A grain direction in its own coordinates (mitcad#4366).
                 || attributes.grain.is_some()
+                // A print appearance of its own faces (mitcad#6169).
+                || attributes.print_appearance.is_some()
             {
                 continue;
             }

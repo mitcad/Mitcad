@@ -71,9 +71,14 @@ pub struct OnlineTexture {
     /// width).
     pub rotation: f64,
     /// The bytes downloaded at [`RESOLUTION`] (Poly Haven: the maps
-    /// taken; ambientCG: the zip), as the sources listed them in December
-    /// 2026: what the question before the first fetch names.
+    /// taken, the height image as 16-bit PNG; ambientCG: the zip), as the
+    /// sources listed them in December 2026: what the question before the first fetch names.
     pub bytes: u64,
+    /// How deep the relief of the set's height image is, mm (mitcad#6169):
+    /// what Print Appearance offers as its Depth, from the image's darkest
+    /// to its brightest place, chosen by eye against the surface it shows.
+    /// 0 for a set whose height image is flat.
+    pub amount: f64,
     /// Why this set where it is not one of the material itself; empty
     /// when it is.
     pub note: &'static str,
@@ -106,6 +111,7 @@ const fn ph(
     size: f64,
     rotation: f64,
     bytes: u64,
+    amount: f64,
     note: &'static str,
 ) -> OnlineTexture {
     OnlineTexture {
@@ -116,11 +122,13 @@ const fn ph(
         size_given: true,
         rotation,
         bytes,
+        amount,
         note,
     }
 }
 
 /// An ambientCG set; `size_given` when ambientCG lists its size.
+#[allow(clippy::too_many_arguments)]
 const fn acg(
     appearance: &'static str,
     asset: &'static str,
@@ -128,6 +136,7 @@ const fn acg(
     size_given: bool,
     rotation: f64,
     bytes: u64,
+    amount: f64,
     note: &'static str,
 ) -> OnlineTexture {
     OnlineTexture {
@@ -138,6 +147,7 @@ const fn acg(
         size_given,
         rotation,
         bytes,
+        amount,
         note,
     }
 }
@@ -146,7 +156,16 @@ const fn acg(
 const SETS: [OnlineTexture; 27] = [
     // The metals come from ambientCG: Poly Haven has only rusted and
     // painted metals.
-    acg("steel_satin", "Metal009", 500.0, false, 0.0, 16_660_145, ""),
+    acg(
+        "steel_satin",
+        "Metal009",
+        500.0,
+        false,
+        0.0,
+        16_660_145,
+        0.1,
+        "",
+    ),
     acg(
         "aluminum_anodized",
         "Metal050C",
@@ -154,6 +173,7 @@ const SETS: [OnlineTexture; 27] = [
         false,
         0.0,
         10_684_478,
+        0.1,
         "",
     ),
     acg(
@@ -163,10 +183,29 @@ const SETS: [OnlineTexture; 27] = [
         false,
         0.0,
         6_440_847,
+        0.0,
         "no brass set: a clean gold of brass's hue",
     ),
-    acg("copper", "Metal047A", 500.0, false, 0.0, 13_373_190, ""),
-    acg("cast_iron", "Metal052B", 500.0, false, 0.0, 10_349_502, ""),
+    acg(
+        "copper",
+        "Metal047A",
+        500.0,
+        false,
+        0.0,
+        13_373_190,
+        0.1,
+        "",
+    ),
+    acg(
+        "cast_iron",
+        "Metal052B",
+        500.0,
+        false,
+        0.0,
+        10_349_502,
+        0.3,
+        "",
+    ),
     // A textured plastic: the black one, as moulded housings are.
     acg(
         "plastic_black",
@@ -175,11 +214,20 @@ const SETS: [OnlineTexture; 27] = [
         false,
         0.0,
         26_659_883,
+        0.1,
         "",
     ),
-    acg("rubber", "Rubber004", 750.0, true, 0.0, 30_486_130, ""),
-    ph("wood_oak", "oak_veneer_01", 1830.0, 90.0, 11_165_129, ""),
-    acg("chrome", "Metal049A", 500.0, false, 0.0, 7_188_932, ""),
+    acg("rubber", "Rubber004", 750.0, true, 0.0, 30_486_130, 0.2, ""),
+    ph(
+        "wood_oak",
+        "oak_veneer_01",
+        1830.0,
+        90.0,
+        12_594_914,
+        0.2,
+        "",
+    ),
+    acg("chrome", "Metal049A", 500.0, false, 0.0, 7_188_932, 0.0, ""),
     acg(
         "gold_polished",
         "Metal034",
@@ -187,6 +235,7 @@ const SETS: [OnlineTexture; 27] = [
         false,
         0.0,
         8_750_881,
+        0.05,
         "",
     ),
     acg(
@@ -196,15 +245,25 @@ const SETS: [OnlineTexture; 27] = [
         false,
         0.0,
         9_093_045,
+        0.05,
         "",
     ),
-    ph("wood_walnut", "walnut_veneer", 1800.0, 90.0, 8_411_289, ""),
+    ph(
+        "wood_walnut",
+        "walnut_veneer",
+        1800.0,
+        90.0,
+        14_462_647,
+        0.3,
+        "",
+    ),
     ph(
         "wood_maple",
         "white_maple_veneer",
         1000.0,
         0.0,
-        7_544_327,
+        12_022_481,
+        0.15,
         "",
     ),
     acg(
@@ -214,6 +273,7 @@ const SETS: [OnlineTexture; 27] = [
         true,
         0.0,
         16_878_767,
+        0.2,
         "Poly Haven has no birch",
     ),
     ph(
@@ -221,10 +281,19 @@ const SETS: [OnlineTexture; 27] = [
         "rosewood_veneer_02",
         1000.0,
         0.0,
-        8_389_277,
+        13_222_610,
+        0.2,
         "no cedar set: the closest reddish veneer",
     ),
-    ph("wood_cherry", "cherry_veneer", 1000.0, 0.0, 7_132_388, ""),
+    ph(
+        "wood_cherry",
+        "cherry_veneer",
+        1000.0,
+        0.0,
+        12_019_731,
+        0.2,
+        "",
+    ),
     acg(
         "wood_douglas_fir",
         "Wood048",
@@ -232,6 +301,7 @@ const SETS: [OnlineTexture; 27] = [
         true,
         0.0,
         24_411_318,
+        0.5,
         "no Douglas fir set: a flat-sawn softwood",
     ),
     ph(
@@ -239,7 +309,8 @@ const SETS: [OnlineTexture; 27] = [
         "okoume_veneer",
         1000.0,
         0.0,
-        9_370_557,
+        14_737_015,
+        0.2,
         "no eucalyptus set: the closest pale reddish veneer",
     ),
     acg(
@@ -249,9 +320,10 @@ const SETS: [OnlineTexture; 27] = [
         true,
         90.0,
         19_620_619,
+        0.4,
         "Poly Haven's pines are stained or coated",
     ),
-    ph("wood_teak", "teak_veneer", 1000.0, 0.0, 10_055_982, ""),
+    ph("wood_teak", "teak_veneer", 1000.0, 0.0, 15_377_513, 0.2, ""),
     acg(
         "panel_chipboard",
         "Chipboard005",
@@ -259,6 +331,7 @@ const SETS: [OnlineTexture; 27] = [
         false,
         0.0,
         28_051_349,
+        0.5,
         "",
     ),
     acg(
@@ -268,6 +341,7 @@ const SETS: [OnlineTexture; 27] = [
         false,
         0.0,
         33_374_021,
+        0.3,
         "no MDF set: the finest chipboard",
     ),
     ph(
@@ -275,16 +349,18 @@ const SETS: [OnlineTexture; 27] = [
         "oriented_strand_board",
         2510.0,
         0.0,
-        14_845_331,
+        21_278_380,
+        1.0,
         "",
     ),
-    ph("plywood_birch", "plywood", 500.0, 0.0, 13_377_049, ""),
+    ph("plywood_birch", "plywood", 500.0, 0.0, 20_478_621, 0.2, ""),
     ph(
         "plywood_eucalyptus",
         "okoume_veneer",
         1000.0,
         0.0,
-        9_370_557,
+        14_737_015,
+        0.2,
         "no eucalyptus set: okoume, a plywood veneer",
     ),
     acg(
@@ -294,6 +370,7 @@ const SETS: [OnlineTexture; 27] = [
         true,
         90.0,
         19_620_619,
+        0.4,
         "Poly Haven's pines are stained or coated",
     ),
     acg(
@@ -303,6 +380,7 @@ const SETS: [OnlineTexture; 27] = [
         false,
         0.0,
         23_605_108,
+        0.4,
         "no spruce set: a light softwood",
     ),
 ];
@@ -345,6 +423,7 @@ mod tests {
                 set.asset
             );
             assert!(set.size > 0.0 && set.bytes > 0, "{}", set.appearance);
+            assert!((0.0..=1.0).contains(&set.amount), "{}", set.appearance);
             assert!(set.rotation == 0.0 || set.rotation == 90.0);
             let wood =
                 library_appearance(set.appearance).unwrap().material_class() == MaterialClass::Wood;
@@ -429,6 +508,11 @@ mod tests {
                 page,
                 size,
                 format!("{:.1} MB", set.bytes as f64 / 1_000_000.0),
+                if set.amount > 0.0 {
+                    format!("{} mm", set.amount)
+                } else {
+                    "flat".to_owned()
+                },
                 LICENSE.to_owned(),
                 if set.note.is_empty() {
                     String::new()

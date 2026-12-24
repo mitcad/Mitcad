@@ -14,6 +14,12 @@
 #     file), the timeline's menu has it checked.
 #   - A double-click on one of the dimensions opens Sketch1 and the
 #     dimension's value editor.
+#   - A command picking profiles (GitHub mitcad/Mitcad#1844, mitcad#5900),
+#     in the Docked and the Floating layout: while Extrude's or Revolve's
+#     Profiles is the active input no dimensions are drawn, also with
+#     Extrude's Distance field in focus (it takes no picks); another
+#     selection input (Revolve's Axis) or Cancel brings them back; the
+#     design still has the setting.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-sketch-show-dimensions-test.sh [screenshot.png]
@@ -137,5 +143,67 @@ ui_step "close the editor (Esc)"         ui_key Escape
 ui_step "finish sketch (Ctrl+Enter)"     ui_key ctrl+Return
 ui_expect_new "Sketch dimensions shown outside sketch mode: Sketch1 (2)" \
   "left: the row's setting draws them again"
+
+# profile_pick layout: Extrude and Revolve in a window of that layout,
+# opened on the saved design (Sketch1's Show Dimensions on). The labels
+# would lie over the profiles the input picks (mitcad#5900).
+profile_pick() {
+  local layout=$1
+  echo "=== $layout: no dimensions while a command picks profiles"
+  ui_stop_app
+  ui_start_app --chrome="$layout" --open "$FILE"
+  ui_step "top view (search)"              ui_command "Top View"
+  ui_step "fit (F6)"                       ui_key F6
+  ui_expect_log "Sketch dimensions shown outside sketch mode: Sketch1 (2)" "$layout: Sketch1's dimensions shown"
+
+  echo "--- Extrude: Profiles, a typed Distance, Cancel"
+  ui_mark
+  ui_step "extrude (search)"               ui_command "Extrude"
+  ui_expect_new "Command Extrude started" "$layout: Extrude started"
+  ui_expect_new "Sketch dimensions shown outside sketch mode: none (profile pick)" \
+    "$layout: none given while Extrude's Profiles picks"
+  expect_last "Sketch dimensions drawn outside sketch mode: " "none" "$layout: none drawn"
+  # A value field takes no picks: Profiles stays the active input while a
+  # distance is typed, so the labels stay away (another selection input
+  # brings them back: Revolve's Axis below).
+  ui_step "click into the distance field"  ui_click_logged "Panel Extrude input distance"
+  expect_last "Sketch dimensions shown outside sketch mode: " "none (profile pick)" \
+    "$layout: still none with the distance field in focus"
+  ui_mark
+  ui_focus_main
+  ui_step "cancel (Esc)"                   ui_key Escape
+  ui_expect_new "Command Extrude cancelled" "$layout: Extrude cancelled"
+  expect_last "Sketch dimensions shown outside sketch mode: " "Sketch1 (2)" "$layout: back after Cancel"
+  ui_expect_new "Sketch dimensions drawn outside sketch mode: Sketch1 (2)" "$layout: and drawn after Cancel"
+
+  echo "--- Revolve: Axis, Profiles, Cancel"
+  ui_mark
+  ui_step "revolve (search)"               ui_command "Revolve"
+  ui_expect_new "Command Revolve started" "$layout: Revolve started"
+  ui_mark
+  ui_step "the axis input"                 ui_click_logged "Panel Revolve input axis"
+  expect_last "Sketch dimensions shown outside sketch mode: " "Sketch1 (2)" \
+    "$layout: drawn while Revolve's Axis is the active input"
+  ui_mark
+  ui_step "the profiles input"             ui_click_logged "Panel Revolve input profiles"
+  ui_expect_new "Sketch dimensions shown outside sketch mode: none (profile pick)" \
+    "$layout: none given while Revolve's Profiles picks"
+  expect_last "Sketch dimensions drawn outside sketch mode: " "none" "$layout: none drawn"
+  ui_mark
+  ui_focus_main
+  ui_step "cancel (Esc)"                   ui_key Escape
+  ui_expect_new "Command Revolve cancelled" "$layout: Revolve cancelled"
+  expect_last "Sketch dimensions shown outside sketch mode: " "Sketch1 (2)" "$layout: back after Cancel"
+  ui_expect_new "Sketch dimensions drawn outside sketch mode: Sketch1 (2)" "$layout: and drawn after Cancel"
+
+  echo "--- The setting itself unchanged"
+  ui_mark
+  ui_step "right-click Sketch1 (timeline)" ui_click_logged "Timeline Sketch1" 3
+  ui_expect_new "Context menu checked: Show Dimensions" "$layout: Sketch1's Show Dimensions still on"
+  ui_step "close the menu"                 ui_key Escape
+}
+
+profile_pick docked
+profile_pick floating
 
 ui_finish 'UI Show Dimensions of a sketch outside sketch mode'

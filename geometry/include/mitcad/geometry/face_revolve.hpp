@@ -19,9 +19,13 @@ namespace mitcad::geometry {
 // bounded area with its holes, turned about `axis`: side one by `angle1`
 // (radians, > 0, the right hand turn about the axis direction) and, with
 // `angle2`, side two that much the other way (>= 0); together at most a
-// full turn. The face must not cross the axis (it may touch it), nor may
-// the axis pass through it. The body is left as it is: the solid shares
-// none of its sub-shapes.
+// full turn. The face may touch the axis; the axis must not pass through
+// it. A face that straddles the axis line in its plane (mitcad#5888) is
+// parted there and each part turned on its own side, the parts fused,
+// for a turn of less than half and up to a target (each part up to it,
+// within half a turn); otherwise it is refused, saying how far it reaches
+// past the axis. The body is left as it is: the solid shares none of its
+// sub-shapes.
 //
 // Faces are named after `feature`, as a revolution's of sketch profiles:
 //   side(<edge>)   swept from an edge of the face off the axis, by the

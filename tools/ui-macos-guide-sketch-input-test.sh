@@ -21,7 +21,7 @@ if [ "$#" != 3 ]; then
 fi
 ui_init "$1" "$3"
 UI_TIMEOUT=180
-MITCAD_TEST_INPUT=$here/ui-scripts/guide-sketch-input.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$here/ui-scripts/guide-sketch-input.mitcad-ui \
   ui_run_app guide-sketch-input --ui=qt --no-recovery --no-mcp
 ui_expect_log 'Guide: step plane plane xz, not its XY' 'a sketch on another plane is held back'
 ui_expect_log 'Guide: step plane done: a sketch on XY' 'a sketch on the plane completes the plane step'

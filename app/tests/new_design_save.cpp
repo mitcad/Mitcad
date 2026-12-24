@@ -6,6 +6,7 @@
 #include "UnitTests.hpp"
 #include "files/NewDesignSave.hpp"
 #include "framework/AppSettings.hpp"
+#include "view/PreferencePages.hpp"
 
 #include <cstdio>
 #include <optional>
@@ -86,6 +87,12 @@ std::optional<NewDesignSaveAnswer> answerWith(Press press, bool remember) {
     QCheckBox* again = box->checkBox();
     CHECK(again != nullptr && again->text() == QStringLiteral("&Remember my choice"));
     CHECK(again != nullptr && !again->isChecked());
+    // The tooltip names the page the preference is on (mitcad#6454).
+    const PreferencePage* page = findPreferencePage(preferencePageOfRow(QStringLiteral("newDesignSave")));
+    CHECK(page != nullptr);
+    CHECK(again != nullptr && page != nullptr &&
+          again->toolTip() == QStringLiteral("Save of a new design on the %1 page of Tools › Preferences asks again")
+                                  .arg(QLatin1String(page->name)));
     if (again != nullptr) {
       again->setChecked(remember);
     }

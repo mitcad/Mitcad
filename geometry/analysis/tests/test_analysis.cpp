@@ -82,6 +82,7 @@
 #include <Geom_ToroidalSurface.hxx>
 #include <Precision.hxx>
 #include <NCollection_Array1.hxx>
+#include <NCollection_Array2.hxx>
 #include <NCollection_HArray1.hxx>
 #include <gp_GTrsf.hxx>
 #include <math.hxx>
@@ -889,6 +890,45 @@ void test_distances() {
   CHECK(!d.parallel_faces && !dv.parallel_faces);
 }
 
+// The distance between two solids, and whether one lies partly inside the
+// other, as OCCT's extrema give them, though only the vertices in the other
+// solid's box are looked for inside it (mitcad#6055).
+void test_distance_of_solids() {
+  using mitcad::analysis::min_distance;
+  const TopoDS_Shape corner = BRepAlgoAPI_Cut(box(0, 0, 0, 20, 20, 10), box(8, 8, -1, 20, 20, 12)).Shape();
+  TopExp_Explorer first(corner, TopAbs_SOLID);
+  CHECK(first.More());
+  const TopoDS_Shape bracket = first.Current(); // an L, 8 mm wide
+  CHECK(bracket.ShapeType() == TopAbs_SOLID);
+  const TopoDS_Shape ball = BRepPrimAPI_MakeSphere(gp_Pnt(40, 4, 5), 5.0).Shape();
+  struct Case {
+    TopoDS_Shape other;
+    double distance;
+    bool inside;
+  };
+  const std::vector<Case> cases = {
+      {box(30, 0, 0, 5, 5, 5), 10.0, false},   // the boxes apart
+      {box(11, 12, 2, 5, 5, 5), 3.0, false},   // in the L's box, not in the L
+      {box(20, 0, 0, 5, 5, 5), 0.0, false},    // face to face
+      {box(2, 2, 2, 3, 3, 3), 0.0, true},      // wholly inside
+      {box(6, 12, 2, 10, 5, 5), 0.0, true},    // partly inside
+      {ball, 15.0, false},
+  };
+  for (const Case& c : cases) {
+    for (const bool turned : {false, true}) {
+      const TopoDS_Shape& a = turned ? c.other : bracket;
+      const TopoDS_Shape& b = turned ? bracket : c.other;
+      const auto measured = min_distance(a, b);
+      CHECK(near(measured.value, c.distance, 1e-6) && measured.inside == c.inside);
+      BRepExtrema_DistShapeShape full(a, b);
+      CHECK(full.IsDone() && near(measured.value, full.Value(), 1e-6) && measured.inside == full.InnerSolution());
+      const auto& p = measured.on_a;
+      const auto& q = measured.on_b;
+      CHECK(near(std::hypot(p.x - q.x, p.y - q.y, p.z - q.z), c.distance, 1e-6));
+    }
+  }
+}
+
 // A cancel pressed before a measurement starts (a cancelled model job).
 class StopAtOnce : public Message_ProgressIndicator {
 public:
@@ -1303,26 +1343,70 @@ void test_interference() {
   options.min_volume = 10.0;
   const auto large = mitcad::analysis::interferences(bodies, options);
   CHECK(large.size() == 2 && large[0].common.IsNull());
+  // The check that tells the pairs it could not compute apart
+  // (mitcad#6392): none here, the same pairs.
+  const mitcad::analysis::InterferenceCheck checked = mitcad::analysis::check_interferences(bodies);
+  CHECK(checked.uncomputed.empty() && checked.pairs.size() == found.size());
+}
+
+// Bodies that only touch do not overlap, along planes and curved faces,
+// from outside and in a hole they fill (mitcad#6097: the points an empty
+// result is checked by lie inside neither or in one of them).
+void test_touching_bodies_do_not_interfere() {
+  const TopoDS_Shape block = box(0, 0, 0, 30, 30, 10);
+  const auto post = [](double radius, double z, double height) {
+    return BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(15.0, 15.0, z), gp::DZ()), radius, height).Shape();
+  };
+  const TopoDS_Shape bored = BRepAlgoAPI_Cut(block, post(5.0, -5.0, 20.0)).Shape();
+  const TopoDS_Shape ball = BRepPrimAPI_MakeSphere(gp_Pnt(15.0, 15.0, 14.0), 4.0).Shape();
+  CHECK(mitcad::analysis::interferences({block, box(10, 10, 10, 5, 5, 5)}).empty()); // on its top
+  CHECK(mitcad::analysis::interferences({block, box(30, 5, -5, 5, 5, 30)}).empty()); // along its side
+  CHECK(mitcad::analysis::interferences({block, post(5.0, 10.0, 8.0)}).empty());     // a post on it
+  CHECK(mitcad::analysis::interferences({bored, post(5.0, 0.0, 10.0)}).empty());     // a plug in its bore
+  CHECK(mitcad::analysis::interferences({bored, post(5.0, -8.0, 26.0)}).empty());    // a pin through its bore
+  CHECK(mitcad::analysis::interferences({block, ball}).empty());                     // a ball on its top
+}
+
+// A bead laid along a pipe in straight steps, as a fillet weld's leg is
+// (cli.weld_pipe_branch): each step dips up to 0.001 mm into the pipe,
+// 0.04 mm3 in all. It touches the pipe; the check does not refuse it.
+void test_a_bead_laid_in_steps_touches_its_pipe() {
+  constexpr double radius = 70.0;
+  constexpr double step = 0.75;
+  const TopoDS_Shape pipe = BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(0, 0, -10), gp::DZ()), radius, 40.0).Shape();
+  BRepBuilderAPI_MakePolygon outline;
+  for (int i = 0; i <= 4; ++i) {
+    const double angle = i * step / radius;
+    outline.Add(gp_Pnt(radius * std::cos(angle), radius * std::sin(angle), 0.0));
+  }
+  outline.Add(gp_Pnt(radius + 3.0, 0.0, 0.0));
+  outline.Close();
+  const TopoDS_Face section = BRepBuilderAPI_MakeFace(outline.Wire(), true).Face();
+  const TopoDS_Shape bead = BRepPrimAPI_MakePrism(section, gp_Vec(0.0, 0.0, 20.0)).Shape();
+  mitcad::analysis::InterferenceOptions options;
+  options.min_volume = 0.1;
+  CHECK(mitcad::analysis::interferences({pipe, bead}, options).empty());
 }
 
 void test_sections() {
   using mitcad::analysis::section;
   const TopoDS_Shape a = box(0, 0, 0, 10, 20, 30);
   const auto s = section(a, Plane{{0, 0, 10}, {0, 0, 1}});
-  CHECK(s.edge_count == 4 && s.face_count == 1);
+  CHECK(s.edge_count == 4 && s.face_count == 1 && s.hole_count == 0);
   CHECK(near(s.length, 60.0, 1e-7) && near(s.area, 200.0, 1e-7));
 
   const auto x = section(a, Plane{{5, 0, 0}, {2, 0, 0}});
   CHECK(near(x.area, 600.0, 1e-7));
   const auto miss = section(a, Plane{{0, 0, 100}, {0, 0, 1}});
-  CHECK(miss.edge_count == 0 && miss.face_count == 0 && miss.area == 0.0);
+  CHECK(miss.edge_count == 0 && miss.face_count == 0 && miss.area == 0.0 && miss.hole_count == 0);
 
-  // A block with a hole: the cut face has the hole in it.
+  // A block with a hole: the cut face has the hole in it, one inner loop
+  // (mitcad#6051).
   const TopoDS_Shape hole =
       BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(25, 15, -1), gp::DZ()), 6.0, 22.0).Shape();
   const TopoDS_Shape holed = BRepAlgoAPI_Cut(box(0, 0, 0, 50, 30, 20), hole).Shape();
   const auto h = section(holed, Plane{{0, 0, 10}, {0, 0, 1}});
-  CHECK(h.face_count == 1 && near(h.area, 1500.0 - 36.0 * kPi, 1e-6));
+  CHECK(h.face_count == 1 && h.hole_count == 1 && near(h.area, 1500.0 - 36.0 * kPi, 1e-6));
   CHECK(near(h.length, 160.0 + 12.0 * kPi, 1e-6));
 
   const auto ball = section(BRepPrimAPI_MakeSphere(10.0).Shape(), Plane{{0, 0, 0}, {0, 1, 0}});
@@ -1656,6 +1740,16 @@ void test_compare() {
   const auto measured = compare(a, moved(a, shift), deviations_only);
   CHECK(!measured.a_minus_b && !measured.b_minus_a && !measured.relative_difference);
   CHECK(near(measured.max_deviation, 0.1, 1e-7) && measured.b_to_a.samples > 1000);
+  // Without the volumes, which the caller has: 0, the deviations as with
+  // them, and the booleans' difference where they run (mitcad#6072).
+  deviations_only.volumes = false;
+  const auto unmeasured = compare(a, moved(a, shift), deviations_only);
+  CHECK(measured.volume_a > 0.0 && unmeasured.volume_a == 0.0 && unmeasured.volume_b == 0.0);
+  CHECK(unmeasured.max_deviation == measured.max_deviation && unmeasured.b_to_a.samples == measured.b_to_a.samples);
+  close.volumes = false;
+  const auto differing = compare(a, moved(a, shift), close);
+  CHECK(differing.volume_a == 0.0 && differing.relative_difference &&
+        near(*differing.relative_difference, *apart.relative_difference, 1e-12));
   deviations_only.symmetric = false;
   const auto one_side = compare(a, moved(a, shift), deviations_only);
   CHECK(!one_side.a_minus_b && !one_side.b_minus_a && one_side.a_to_b.samples > 1000);
@@ -2270,6 +2364,39 @@ void test_compare_quick_search_of_a_many_span_side() {
   }
 }
 
+// The areas compare shares its points out by: a wavy face of 16 x 16 spans
+// near its exact area by few points a span, plane faces exactly
+// (mitcad#6072).
+void test_sampling_areas() {
+  constexpr int kSpans = 16;
+  NCollection_Array1<double> knots(1, kSpans + 1);
+  NCollection_Array1<int> multiplicities(1, kSpans + 1);
+  for (int i = 0; i <= kSpans; ++i) {
+    knots.SetValue(i + 1, i);
+    multiplicities.SetValue(i + 1, i == 0 || i == kSpans ? 4 : 1);
+  }
+  NCollection_Array2<gp_Pnt> poles(1, kSpans + 3, 1, kSpans + 3);
+  for (int i = 1; i <= kSpans + 3; ++i) {
+    for (int j = 1; j <= kSpans + 3; ++j) {
+      poles.SetValue(i, j, gp_Pnt(2.0 * i, 2.0 * j, std::sin(0.6 * i) * std::cos(0.4 * j)));
+    }
+  }
+  const occ::handle<Geom_BSplineSurface> surface =
+      new Geom_BSplineSurface(poles, knots, knots, multiplicities, multiplicities, 3, 3);
+  std::vector<TopoDS_Face> faces{BRepBuilderAPI_MakeFace(surface, 1e-7).Face()};
+  for (TopExp_Explorer it(BRepPrimAPI_MakeBox(3.0, 4.0, 5.0).Shape(), TopAbs_FACE); it.More(); it.Next()) {
+    faces.push_back(TopoDS::Face(it.Current()));
+  }
+  const std::vector<double> areas = mitcad::analysis::sampling_areas(faces);
+  CHECK(areas.size() == faces.size());
+  const double exact = mitcad::analysis::surface_properties(faces[0]).Mass();
+  std::printf("  wavy face: %.9g for sampling, %.9g exact\n", areas[0], exact);
+  CHECK(exact > 1000.0 && near(areas[0], exact, 1e-4 * exact));
+  for (std::size_t k = 1; k < faces.size(); ++k) {
+    CHECK(areas[k] == mitcad::analysis::surface_properties(faces[k]).Mass());
+  }
+}
+
 } // namespace
 
 MITCAD_BUNDLED_TEST(geometry_analysis) {
@@ -2283,17 +2410,21 @@ MITCAD_BUNDLED_TEST(geometry_analysis) {
     test_measures_in_one_pass();
     test_products_and_several_bodies();
     test_distances();
+    test_distance_of_solids();
     test_distance_cancelled();
     test_parallel_faces();
     test_stepped_shell_face_minima();
     test_angles();
     test_lengths_and_circles();
     test_interference();
+    test_touching_bodies_do_not_interfere();
+    test_a_bead_laid_in_steps_touches_its_pipe();
     test_sections();
     test_clip_sides();
     test_clip_attempts();
     test_mesh_sections();
     test_compare();
+    test_sampling_areas();
     test_surface_distances();
     test_compare_winding_face();
     test_compare_torus_as_spline();

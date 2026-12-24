@@ -105,6 +105,9 @@ const QHash<QString, QString> kStartIcons = {
     {QStringLiteral("profile_plane"), QStringLiteral("extrude-start-profile-plane")},
     {QStringLiteral("offset"), QStringLiteral("extrude-start-offset")},
     {QStringLiteral("object"), QStringLiteral("extrude-start-object")}};
+// Type the same way (mitcad#6089): a solid, or walls along the curves.
+const QHash<QString, QString> kTypeIcons = {{QStringLiteral("solid"), QStringLiteral("extrude")},
+                                            {QStringLiteral("thin"), QStringLiteral("extrude-type-thin")}};
 const Choices kWalls = {{QStringLiteral("side1"), QStringLiteral("Side 1")},
                         {QStringLiteral("center"), QStringLiteral("Center")},
                         {QStringLiteral("side2"), QStringLiteral("Side 2")}};
@@ -1108,6 +1111,9 @@ CommandDef extrudeCommand(const CommandContext& context) {
   def.keywords = {QStringLiteral("pad"), QStringLiteral("boss"), QStringLiteral("pocket"),
                   QStringLiteral("thin")};
   def.featureType = QStringLiteral("extrude");
+  // Sketch, Profiles, Along and the other picks on their labels' rows
+  // (mitcad#6089).
+  def.compactSelectionRows = true;
   // Join where the tool touches a body, Cut where it goes into one, New
   // Body otherwise, until the user picks the operation (mitcad#289).
   def.autoOperation = true;
@@ -1206,6 +1212,12 @@ CommandDef extrudeCommand(const CommandContext& context) {
       // wait for clicks. Kept from the last new extrusion's OK.
       checkInput(QString::fromLatin1(kManualProfiles), QObject::tr("Manual Profile Selection"), false)
           .withTooltip(QObject::tr("Leaves the sketch's areas for you to click instead of taking them all"))
+          // The box carries its label, none in the labels' column
+          // (mitcad#1162, mitcad#5827): the longest of the card's labels
+          // took that column so wide that the values beside it (Distance,
+          // Taper Angle) went under their labels in a card at its
+          // default width.
+          .withTextBeside()
           .withRemembered()
           // (Profiles changed so are a change of their own: their
           // reaction follows.)
@@ -1214,6 +1226,8 @@ CommandDef extrudeCommand(const CommandContext& context) {
                   {{QStringLiteral("solid"), QStringLiteral("Extrude")},
                    {QStringLiteral("thin"), QStringLiteral("Thin Extrude")}},
                   QStringLiteral("solid"))
+          .withChoiceIcons(kTypeIcons)
+          .withDropDownPreference() // mitcad#6089, as Start, Direction and Extent
           .withTooltip(QObject::tr("A solid of the profiles, or walls along their curves"))
           .withVisible(unlessCurvedAt(QStringLiteral("type"), QStringLiteral("solid"))),
       // A thin extrusion also takes sketch curves, open chains as well as
@@ -1452,7 +1466,16 @@ CommandDef extrudeCommand(const CommandContext& context) {
                    (!curvedProfile(s) || held) && ((s.items(kAlong).isEmpty() && !keepsDirection(s)) || held);
           }),
   };
-  def.inputs += sideInputs(QString(), always, QString());
+  // Flip right after the first side's Distance (mitcad#5827), which it
+  // turns; with To Object, where Distance hides, right after Extent.
+  QVector<InputDef> firstSide = sideInputs(QString(), always, QString());
+  const auto distanceAt = std::find_if(firstSide.begin(), firstSide.end(), [](const InputDef& input) {
+    return input.id == QLatin1String("distance");
+  });
+  firstSide.insert(distanceAt == firstSide.end() ? firstSide.end() : distanceAt + 1,
+                   flipInput(QStringLiteral("flip"), QObject::tr("Flip"))
+                       .withVisible(choiceIs(QStringLiteral("direction"), kOneSide)));
+  def.inputs += firstSide;
   def.inputs.append(choiceInput(QStringLiteral("measurement"), QObject::tr("Measurement"),
                                 {{QStringLiteral("half"), QStringLiteral("Half Length")},
                                  {QStringLiteral("whole"), QStringLiteral("Whole Length")}},
@@ -1467,8 +1490,6 @@ CommandDef extrudeCommand(const CommandContext& context) {
                         // last new symmetric one's OK (mitcad#4294); an edit
                         // loads its own.
                         .withRemembered());
-  def.inputs.append(flipInput(QStringLiteral("flip"), QObject::tr("Flip"))
-                        .withVisible(choiceIs(QStringLiteral("direction"), kOneSide)));
   def.inputs += sideInputs(QStringLiteral("2"), twoSides, QStringLiteral("2"));
   // The profiles offset in their plane (mitcad#3211): a solid of sketch
   // profiles or of a planar body face (mitcad#3903), not thin walls or a
@@ -1511,6 +1532,7 @@ CommandDef extrudeCommand(const CommandContext& context) {
   // (mitcad#5759).
   def.inputs.append(
       checkInput(QStringLiteral("keep_appearances"), QObject::tr("Keep Appearances"), false)
+          .withTextBeside() // mitcad#6089, as Manual Profile Selection
           .withTooltip(QObject::tr("The faces of the bodies joined into the first keep their appearances; off: "
                                    "the first's"))
           .withVisible([](const CommandState& state) {

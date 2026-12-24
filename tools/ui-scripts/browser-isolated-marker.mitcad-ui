@@ -16,7 +16,7 @@
 #      marked, not Pin:1 (in Frame:1) nor Bolt:1.
 #   4. Isolate from Pin:1's row: only Pin:1 marked, not Frame:1 that holds
 #      it. Frame:1 hidden by its eye: Pin:1 hidden with it keeps the marker.
-#   5. Preferences › Display › Browser Show eye: Right. The marker left of
+#   5. Preferences › Browser and Timeline › Browser Show eye: Right. The marker left of
 #      Pin:1's eye in the column, the name before it; Pin:1's eye lines up
 #      with the other rows' and a click on it hides Pin:1, the marker stays.
 #   6. Unisolate, and the eye back in Classic.
@@ -146,7 +146,7 @@ wait-idle
 
 # 5. The eye on the right: the marker left of it in the column.
 mark
-command tools.preferences.display
+command tools.preferences.browser
 focus-dialog '^(Preferences|Settings)$'
 expect-widget-property browserEyePlace currentIndex 0
 qt-choice browserEyePlace 'Right'
@@ -183,7 +183,7 @@ wait-log '^Unisolated$'
 wait-log '^Browser isolated marker Root/Frame:1/Pin:1: hidden$'
 wait-idle
 mark
-command tools.preferences.display
+command tools.preferences.browser
 focus-dialog '^(Preferences|Settings)$'
 qt-choice browserEyePlace 'Classic'
 key Return

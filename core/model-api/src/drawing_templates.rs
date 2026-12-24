@@ -58,7 +58,7 @@ use mitcad_model::drawing::parameter_text::Named;
 use mitcad_model::ids::ComponentUid;
 use mitcad_model::internal::fingerprint::Fingerprint;
 use mitcad_model::kernel::Kernel;
-use mitcad_model::{Document, SUMMARY_SET};
+use mitcad_model::{Document, MassTarget, SUMMARY_SET};
 use mitcad_model_drawing::compose::TitleInfo;
 use mitcad_model_drawing::def::{Drawing, DrawingSheet};
 use mitcad_model_drawing::template::{
@@ -684,8 +684,10 @@ trait DrawingTemplatesLocal<K: Kernel> {
 
     /// The mass of the bodies a drawing's component shows, each where an
     /// occurrence places it: their volumes (kept by shape version) times
-    /// their materials' densities; empty when none can be measured. With
-    /// the drawing's decimal `separator` (mitcad#4118).
+    /// their materials' densities; empty when none can be measured. Mass
+    /// overrides count instead (mitcad#5822): the component's own for all
+    /// it holds, else one below it once for its bodies, a body's for the
+    /// body. With the drawing's decimal `separator` (mitcad#4118).
     fn shown_mass(&self, drawing: &Drawing, separator: DecimalSeparator) -> String;
 
     /// A parameter's value as a title block field, a note and a text on
@@ -901,10 +903,33 @@ impl<K: Kernel> DrawingTemplatesLocal<K> for Document<K> {
     }
 
     fn shown_mass(&self, drawing: &Drawing, separator: DecimalSeparator) -> String {
+        // The drawn component's own mass override stands for all it holds
+        // (mitcad#5822).
+        if !drawing.component.is_root()
+            && let Some(manual) = self.mass_override(&MassTarget::Component(drawing.component))
+        {
+            return self.mass_text(manual.mass, separator);
+        }
         let shown = self.drawing_shown(drawing);
         let mut kg = 0.0;
         let mut measured = 0;
+        // The overridden placements counted (mitcad#5822): a component's or
+        // an occurrence's override once for the bodies it covers.
+        let mut overridden: std::collections::BTreeSet<Vec<mitcad_model::ids::OccurrenceUid>> =
+            std::collections::BTreeSet::new();
         for s in &shown {
+            if let Some(manual) =
+                self.applied_mass_override_under(s.body, drawing.component, &s.path)
+            {
+                let first = manual
+                    .depth
+                    .is_none_or(|depth| overridden.insert(s.path[..depth].to_vec()));
+                if first {
+                    kg += manual.value.mass;
+                }
+                measured += 1;
+                continue;
+            }
             let mut fp = Fingerprint::new("drawing-body-volume-v1");
             fp.str(&s.body.to_string())
                 .u128(self.body_version(s.body).unwrap_or(0));

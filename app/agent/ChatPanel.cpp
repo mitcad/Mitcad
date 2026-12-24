@@ -78,6 +78,7 @@
 #include "../view/CommentImages.hpp"
 #include "AccountCheck.hpp"
 #include "ChatController.hpp"
+#include "ChatInstructionsView.hpp"
 #include "ChatLogic.hpp"
 #include "ChatReferences.hpp"
 #include "ChatRowText.hpp"
@@ -370,11 +371,12 @@ ChatPanel::ChatPanel(ChatController& chat, QWidget* parent) : QWidget(parent), m
   m_modelChoice->setToolTip(tr("The model the agent uses; a name can be typed"));
   m_model = new QLabel;
   m_model->setObjectName(QStringLiteral("chatModel"));
-  m_model->setEnabled(false); // dimmed
+  // Quiet, not greyed (mitcad#6415), in the layout's role (mitcad#6455).
+  setRoleStyleSheet(m_model, quietTextRole());
   m_model->setMinimumWidth(1);
   // The reasoning effort (mitcad#3311): Default and the agent's levels for
   // the model (Claude Code's take a typed one too); the level the agent
-  // reports beside it, dimmed.
+  // reports beside it, quiet as the model's.
   m_effortChoice = new QComboBox;
   m_effortChoice->setObjectName(QStringLiteral("chatEffortChoice"));
   m_effortChoice->setInsertPolicy(QComboBox::NoInsert);
@@ -383,7 +385,7 @@ ChatPanel::ChatPanel(ChatController& chat, QWidget* parent) : QWidget(parent), m
   m_effortChoice->setToolTip(tr("Higher effort can take more time and allowance and does not guarantee a better result"));
   m_effort = new QLabel;
   m_effort->setObjectName(QStringLiteral("chatEffort"));
-  m_effort->setEnabled(false); // dimmed
+  setRoleStyleSheet(m_effort, quietTextRole());
   m_effort->setMinimumWidth(1);
   m_new = new QToolButton;
   m_new->setObjectName(QStringLiteral("chatNew"));
@@ -430,9 +432,27 @@ ChatPanel::ChatPanel(ChatController& chat, QWidget* parent) : QWidget(parent), m
   header->addWidget(m_agentName);
   header->addWidget(m_agentChoice);
   header->addStretch(1);
+  // The Instructions view (mitcad#5776): the design's and the project's
+  // instructions with what the assistant may read of them.
+  m_instructionsButton = new QToolButton;
+  m_instructionsButton->setObjectName(QStringLiteral("chatInstructionsButton"));
+  m_instructionsButton->setText(tr("Instructions"));
+  m_instructionsButton->setToolTip(tr("Shows the instructions for AI assistants of this design and its project"));
+  m_instructionsButton->setAutoRaise(true);
+  m_instructionsButton->setCheckable(true);
+  header->addWidget(m_instructionsButton);
   header->addWidget(m_new);
   header->addWidget(m_more);
   column->addLayout(header);
+  m_instructions = new ChatInstructionsView(m_chat);
+  m_instructions->hide();
+  column->addWidget(m_instructions);
+  connect(m_instructionsButton, &QToolButton::toggled, this, [this](bool shown) {
+    if (shown) {
+      m_instructions->refresh();
+    }
+    m_instructions->setVisible(shown);
+  });
   auto* modelRow = new QHBoxLayout;
   modelRow->setSpacing(4);
   auto* modelLabel = new QLabel(tr("Model:"));
@@ -964,12 +984,7 @@ ChatPanel::ChatPanel(ChatController& chat, QWidget* parent) : QWidget(parent), m
   m_render = new QTimer(this);
   m_render->setSingleShot(true);
   m_render->setInterval(kRenderMs);
-  connect(m_render, &QTimer::timeout, this, [this] {
-    const QSet<int> dirty = std::exchange(m_dirty, {});
-    for (const int index : dirty) {
-      updateRow(index);
-    }
-  });
+  connect(m_render, &QTimer::timeout, this, &ChatPanel::drawPendingRows);
 
   connect(&m_chat, &ChatController::setupChanged, this, &ChatPanel::updateState);
   connect(&m_chat, &ChatController::activityChanged, this, &ChatPanel::updateState);
@@ -987,6 +1002,14 @@ ChatPanel::ChatPanel(ChatController& chat, QWidget* parent) : QWidget(parent), m
     }
   });
   rebuild();
+}
+
+void ChatPanel::drawPendingRows() {
+  m_render->stop();
+  const QSet<int> dirty = std::exchange(m_dirty, {});
+  for (const int index : dirty) {
+    updateRow(index);
+  }
 }
 
 void ChatPanel::focusInput() {
@@ -1703,7 +1726,7 @@ QWidget* ChatPanel::makeRow(const QJsonObject& entry) {
     label->setStyleSheet(QStringLiteral("QLabel { background: palette(alternate-base); border-radius: 8px; "
                                         "padding: 6px 8px; }"));
   } else if (kind != QStringLiteral("assistant")) {
-    label->setEnabled(false); // a notice: dimmed
+    setRoleStyleSheet(label, quietTextRole()); // a notice: quiet, as the model's name
   }
   return label;
 }
@@ -1810,12 +1833,11 @@ void ChatPanel::fillRow(QWidget* row, const QJsonObject& entry) {
   auto* label = static_cast<QLabel*>(row);
   const QString text = entry.value(QStringLiteral("text")).toString();
   // A notice at its level (mitcad#1040): an error or a warning with its
-  // icon, word and colour, not dimmed; information as before.
+  // icon, word and colour; information in the notices' quiet text.
   const NoticeLevel level = noticeLevelFromModel(entry.value(QStringLiteral("level")).toString());
   if (role(entry) == QStringLiteral("notice") && isProblem(level)) {
     label->setObjectName(QStringLiteral("chatNotice"));
     label->setTextFormat(Qt::RichText);
-    label->setEnabled(true);
     label->setText(noticeHtml(level, text, label->palette()));
     label->setProperty("noticeLevel", noticeLevelName(level));
     return;

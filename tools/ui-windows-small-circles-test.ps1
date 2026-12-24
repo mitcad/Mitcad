@@ -2,12 +2,12 @@
 # check-all sources: app/view/ViewController.cpp app/view/SmallCirclesPreference.cpp app/view/ViewTessellation.hpp
 # check-all sources: app/framework/DisplayMeshes.cpp app/framework/DocumentSession.cpp app/MainWindowDisplayMeshes.cpp
 # check-all sources: app/OcctViewer.cpp app/main.cpp geometry/io/src/mesh.cpp tools/cli
-# Input-driven Windows UI test of Preferences > Display > Small circles
+# Input-driven Windows UI test of Preferences > 3D View > Small circles
 # (mitcad#879) in the build VM (tools/ui-windows-lib.ps1 says how the input
 # is posted), the counterpart of tools/ui-small-circles-test.sh, on a plate
 # that mitcad-cli makes: 60 x 40 x 3 with a hole of 2 mm through it.
 #   1. The app starts with the view's small circles Adaptive (the default).
-#   2. Preferences on its Display page, Small circles (Alt+M) Full Detail
+#   2. Preferences on its 3D View page, Small circles (Alt+M) Full Detail
 #      (Down), OK: kept in the settings, and the open design's shown body
 #      is meshed again ("1 bodies meshed again with small circles full
 #      detail"), with more triangles than in Adaptive.
@@ -22,7 +22,7 @@ param(
 
 . (Join-Path $PSScriptRoot 'ui-windows-lib.ps1')
 
-Ui-Init $App $Out $QtBin @{ 'tools.preferences.display' = 'Shift+F8' } -StepPause 0
+Ui-Init $App $Out $QtBin @{ 'tools.preferences.view3d' = 'Shift+F8' } -StepPause 0
 $cli = @('mitcad-cli.exe', '..\tools\cli\mitcad-cli.exe', 'tools\cli\mitcad-cli.exe') |
   ForEach-Object { Join-Path (Split-Path $script:UiApp) $_ } | Where-Object { Test-Path $_ } | Select-Object -First 1
 if (-not $cli) { Ui-Fail "no mitcad-cli.exe beside $($script:UiApp)" }
@@ -50,12 +50,12 @@ $made = Ui-Run $cli run $modelScript --save $design
 if ($LASTEXITCODE -ne 0 -or -not (Test-Path $design)) { Ui-Fail "mitcad-cli: $($made -join ' / ')" }
 $ini = Join-Path $script:UiSettings 'Mitcad\Mitcad.ini'
 
-# Small-Circles key logged: Preferences on its Display page, Small circles
+# Small-Circles key logged: Preferences on its 3D View page, Small circles
 # (Alt+M) moved by the key, OK.
 function Small-Circles([string]$Key, [string]$Logged) {
   Ui-Mark
-  Ui-Step 'Preferences: Display (Shift+F8)' { Ui-Key 'shift+F8' }
-  Ui-ExpectNew 'Preferences opened: Display, ' 'Preferences on its Display page'
+  Ui-Step 'Preferences: 3D View (Shift+F8)' { Ui-Key 'shift+F8' }
+  Ui-ExpectNew 'Preferences opened: 3D View, ' 'Preferences on its 3D View page'
   Ui-FocusDialog '^Preferences$'
   Ui-Step 'Small circles (Alt+M)'         { Ui-Key 'alt+m' }
   Ui-ExpectNew 'Preferences small circles focused: ' 'the keyboard in Small circles'

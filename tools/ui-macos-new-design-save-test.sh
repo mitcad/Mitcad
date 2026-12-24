@@ -48,7 +48,7 @@ setup "$1" "$2" > "$UI_OUT/setup.log" 2>&1 || {
   exit 1
 }
 
-MITCAD_TEST_WORK=$files MITCAD_TEST_TEAM=$team MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_WORK=$files MITCAD_TEST_TEAM=$team \
   MITCAD_TEST_INPUT=$here/ui-scripts/new-design-save.mitcad-ui \
   ui_run_app new-design-save --ui=qt --no-native-dialogs --no-recovery --no-mcp
 ui_expect_log 'TestDriver: done' 'the shared steps ran to their end'

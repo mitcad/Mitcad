@@ -9,7 +9,10 @@
 # mitcad-cli makes (tools/ui-scripts/thread-size.json): an edited M60x3
 # thread keeps its size when its face is picked again, a size chosen by
 # hand stays when a Ø65 shaft is picked (the fit warning shows), and a Ø60
-# shaft with nothing chosen suggests M60x5.5 6g.
+# shaft with nothing chosen suggests M60x5.5 6g and is offered no internal
+# pipe thread Rp, which a tapped Hole is (mitcad#6297). In both, a pipe
+# Thread Type starts at Size 1/4 (mitcad#6304), and a tapped Hole's taper
+# pipe thread is Rc, not the outside R (mitcad#6306).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-thread-size-test.sh
@@ -21,7 +24,7 @@ cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
 work=$(mktemp -d "$root/build/ui-thread-size.XXXXXX")
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
-export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=100
+export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/thread-size.mitcad-ui
 "$cli" run "$here/ui-scripts/thread-size.json" --save "$work/thread-size.mitcad" || exit 1
 ui_start_display

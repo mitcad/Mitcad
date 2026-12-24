@@ -36,7 +36,7 @@ screenshot '${MITCAD_TEST_WORK}/sketch-show-annotations-on.png'
 
 # 2. Show dimensions unchecked: saved.
 mark
-button '^Show dimensions$' paletteDimensions
+button '^Dimensions$' paletteDimensions
 wait-log '^Show dimensions off$'
 wait-idle
 expect-widget-property paletteDimensions checked false
@@ -45,7 +45,7 @@ expect-setting sketch/showDimensions false
 
 # 3. Show constraints unchecked: saved, no symbol drawn.
 mark
-button '^Show constraints$' paletteConstraints
+button '^Constraints$' paletteConstraints
 wait-log '^Show constraints off$'
 wait-log '^Sketch symbols drawn: none$' 10
 wait-idle
@@ -89,13 +89,13 @@ wait-idle
 expect-widget-property paletteDimensions checked false
 expect-widget-property paletteConstraints checked false
 mark
-button '^Show dimensions$' paletteDimensions
+button '^Dimensions$' paletteDimensions
 wait-log '^Show dimensions on$'
 wait-idle
 expect-widget-property paletteDimensions checked true
 expect-setting sketch/showDimensions true
 mark
-button '^Show constraints$' paletteConstraints
+button '^Constraints$' paletteConstraints
 wait-log '^Show constraints on$'
 wait-log '^Sketch symbols drawn: (fix|horizontal) [0-9]+' 10
 wait-idle
@@ -106,13 +106,13 @@ wait-idle
 expect-widget-property paletteDimensions checked true
 expect-widget-property paletteConstraints checked true
 mark
-button '^Show dimensions$' paletteDimensions
+button '^Dimensions$' paletteDimensions
 wait-log '^Show dimensions off$'
 wait-idle
 expect-widget-property paletteDimensions checked false
 expect-setting sketch/showDimensions false
 mark
-button '^Show constraints$' paletteConstraints
+button '^Constraints$' paletteConstraints
 wait-log '^Show constraints off$'
 wait-log '^Sketch symbols drawn: none$' 10
 wait-idle

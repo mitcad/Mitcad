@@ -196,6 +196,7 @@ fn layer(o: &mut Obj, name: String, flags: i64, g: &mut G) -> Result<(), DwgErro
     use Version::*;
     let v = o.v;
     let d = &mut o.data;
+    let mut off = false;
     let (frozen, frozen_new, locked, plot, lineweight) = if v <= R14 {
         let frozen = d.bit()?;
         d.bit()?;
@@ -204,6 +205,7 @@ fn layer(o: &mut Obj, name: String, flags: i64, g: &mut G) -> Result<(), DwgErro
         (frozen, frozen_new, locked, true, None)
     } else {
         let f = d.bs()?;
+        off = f & 2 != 0;
         (
             f & 1 != 0,
             f & 4 != 0,
@@ -226,7 +228,9 @@ fn layer(o: &mut Obj, name: String, flags: i64, g: &mut G) -> Result<(), DwgErro
     g.s(100, "AcDbLayerTableRecord");
     g.s(2, name);
     g.i(70, layer_flags);
-    // A layer that is off has its colour index negated.
+    // A layer that is off has its colour index negated: the file's own
+    // index up to R2000, from R2004 on (its index 0) by its flag.
+    let index = if off { -index.saturating_abs() } else { index };
     color_groups(g, 62, (index, rgb));
     g.n(6, linetype);
     if !plot {

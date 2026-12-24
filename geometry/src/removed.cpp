@@ -2,11 +2,14 @@
 #include "mitcad/geometry/removed.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
+#include <cstdio>
 #include <cstdlib>
 #include <cstddef>
 #include <memory>
 #include <optional>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -406,21 +409,71 @@ std::optional<BooleanResult> cut_within(const Shape& before, const Shape& after,
   return result;
 }
 
-// Whether MITCAD_NO_NEAR_COPIES is set: near copies are joined whole, for
-// comparisons.
-bool near_copies_off() {
+// The environment variable's value; none when it is not set.
+std::optional<std::string> environment(const char* name) {
 #ifdef _MSC_VER
   char* value = nullptr;
   std::size_t length = 0;
-  if (_dupenv_s(&value, &length, "MITCAD_NO_NEAR_COPIES") != 0 || value == nullptr) {
-    return false;
+  if (_dupenv_s(&value, &length, name) != 0 || value == nullptr) {
+    return std::nullopt;
   }
+  std::string text(value);
   std::free(value);
-  return true;
+  return text;
 #else
-  return std::getenv("MITCAD_NO_NEAR_COPIES") != nullptr;
+  const char* value = std::getenv(name);
+  return value != nullptr ? std::optional<std::string>(value) : std::nullopt;
 #endif
 }
+
+// Whether MITCAD_NO_NEAR_COPIES is set: near copies are joined whole, for
+// comparisons.
+bool near_copies_off() { return environment("MITCAD_NO_NEAR_COPIES").has_value(); }
+
+// Where the time of removed_material goes (mitcad#6499): a line on standard
+// error as it ends, with MITCAD_LOG_TIMING (not `0`), after which the
+// model's own line of a preview's removed material comes.
+class RemovedTimes {
+public:
+  RemovedTimes() : m_start(std::chrono::steady_clock::now()), m_last(m_start) {}
+  RemovedTimes(const RemovedTimes&) = delete;
+  RemovedTimes& operator=(const RemovedTimes&) = delete;
+  ~RemovedTimes() {
+    static const bool on = [] {
+      const std::optional<std::string> value = environment("MITCAD_LOG_TIMING");
+      return value && !value->empty() && *value != "0";
+    }();
+    if (!on) {
+      return;
+    }
+    const double all = ms(std::chrono::steady_clock::now() - m_start);
+    std::fprintf(stderr,
+                 "Timing removed material in the kernel: %.2f ms, finding the changed faces %.2f ms, within their "
+                 "boxes %.2f ms (%d tries, the last boxes %.2f of the body's), cut of the whole bodies %.2f ms\n",
+                 all, faces, within, tries, share, whole);
+  }
+  // The time since the last call, or since the start.
+  double lap() {
+    const auto now = std::chrono::steady_clock::now();
+    const double took = ms(now - m_last);
+    m_last = now;
+    return took;
+  }
+
+  double faces = 0.0;
+  double within = 0.0;
+  double whole = 0.0;
+  double share = 0.0;
+  int tries = 0;
+
+private:
+  static double ms(std::chrono::steady_clock::duration time) {
+    return std::chrono::duration<double, std::milli>(time).count();
+  }
+
+  std::chrono::steady_clock::time_point m_start;
+  std::chrono::steady_clock::time_point m_last;
+};
 
 } // namespace
 
@@ -428,7 +481,9 @@ BooleanResult removed_material(const Shape& before, const Shape& after, double s
   detail::require_surfaces(before.occt(), "removed material");
   detail::require_surfaces(after.occt(), "removed material");
   return detail::run("removed material", [&] {
+    RemovedTimes times;
     const std::vector<Bnd_Box> regions = changed_regions(before, after, slack);
+    times.faces = times.lap();
     if (regions.empty()) {
       BooleanResult none;
       none.touched = {false};
@@ -447,15 +502,21 @@ BooleanResult removed_material(const Shape& before, const Shape& after, double s
         for (const Bnd_Box& box : boxes) {
           share += box_volume(box);
         }
+        times.share = share / box_volume(body);
         if (share > kMaxShare * box_volume(body)) {
           break;
         }
-        if (std::optional<BooleanResult> result = cut_within(before, after, boxes)) {
+        ++times.tries;
+        std::optional<BooleanResult> result = cut_within(before, after, boxes);
+        times.within += times.lap();
+        if (result) {
           return std::move(*result);
         }
       }
     }
-    return boolean(BooleanOp::Cut, {&before}, after);
+    BooleanResult cut = boolean(BooleanOp::Cut, {&before}, after);
+    times.whole = times.lap();
+    return cut;
   });
 }
 

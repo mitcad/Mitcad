@@ -1,0 +1,40 @@
+# SPDX-License-Identifier: MIT
+# The Shell's note in Japanese (mitcad#6141) on the reported design of the
+# private test files (MITCAD_MITCAD_REPORTED, cloud-2355/; never committed):
+# a revolved cup shelled 2 mm inside, whose rounding of 1.5 closes up under
+# the wall, so Shell1 (F3) warns. The note, worded by the geometry, was
+# shown with English clauses put into a Japanese sentence of another
+# message. MITCAD_TEST_NOTE is what it may read (no English letter in it),
+# as tools/ui-shell-note-language-reported-test.sh sets it.
+#   1. The Browser's warnings badge and the Timeline item's tooltip.
+#   2. The Shell panel, Shell1 edited and left with Esc.
+expect-ever 'View area' 60
+wait-idle 120
+expect-ever '^Language: ja [(]--language[)]$'
+
+# 1. The badge and the Timeline. The badge lists Sketch1 before Shell1: the
+# design has a sketch line of no length, which warns too (mitcad#6245).
+expect-ever '^Warnings badge: (.*; )?Shell1: ${MITCAD_TEST_NOTE}$' 60
+expect-ever '^Timeline Shell1 at ' 30
+mark
+hover-logged '^Timeline Shell1 at '
+expect-timeline-hover F3
+expect-timeline-tooltip '(?m)^警告: ${MITCAD_TEST_NOTE}$'
+screenshot '${MITCAD_TEST_WORK}/shell-note-timeline.png'
+timeline-leave
+wait-idle
+
+# 2. The panel (its name in the log is the command's, in Japanese). Its log
+# line has the model's English message, not the translation the box shows
+# (CommandPanel::setMessage), so the box's own text is captured; the shell
+# script reads it in the log, as the driver's steps do not see its own lines.
+mark
+dblclick-logged '^Timeline Shell1 at '
+wait-log '^Editing F3 with ' 30
+wait-log '^Panel [^ ]+ message box: warning: ' 60
+capture-widget-property panel_note commandMessage plainText
+screenshot '${MITCAD_TEST_WORK}/shell-note-panel.png'
+key Escape
+wait-log '^Command [^ ]+ cancelled' 30
+wait-idle
+expect-never 'TestDriver: FAIL'

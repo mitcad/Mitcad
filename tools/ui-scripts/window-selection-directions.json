@@ -1,0 +1,14 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The bodies of tools/ui-scripts/window-selection-directions.mitcad-ui (mitcad#6111), 10 mm high on XY, one above the other seen from the top: the cube F1.b0 at y 60..70, the bar F2.b0 across at y 35..45 (x -40..50), and the cubes F3.b0 at y 0..10 and F4.b0 at y 90..100."},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [0, 60],
+    "length": 10, "width": 10, "height": 10, "operation": "new_body"}},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [-40, 35],
+    "length": 90, "width": 10, "height": 10, "operation": "new_body"}},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [0, 0],
+    "length": 10, "width": 10, "height": 10, "operation": "new_body"}},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [0, 90],
+    "length": 10, "width": 10, "height": 10, "operation": "new_body"}},
+  {"cmd": "set_view_show", "construction": false},
+  {"expect": {"bodies": 4}}
+]

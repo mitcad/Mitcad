@@ -17,9 +17,10 @@ use serde_json::{Value, json};
 
 use mitcad_model::datum::SurfaceGeometry;
 use mitcad_model::features::SketchPlane;
-use mitcad_model::ids::ComponentUid;
+use mitcad_model::features::extrude_scope::AROUND_THE_DESIGN;
+use mitcad_model::ids::{BodyUid, ComponentUid};
 use mitcad_model::kernel::Plane;
-use mitcad_model::test_support::{extrude, num};
+use mitcad_model::test_support::{def, extrude, num};
 use mitcad_model::testing::MockKernel;
 use mitcad_model::transform::Transform;
 use mitcad_model::{Document, FileFormat, InsertOptions};
@@ -70,8 +71,8 @@ fn open(path: &Path) -> Document<MockKernel> {
     doc
 }
 
-/// The folder with `part.mitcad` (one block) and `holder.mitcad` (Plate's
-/// block, and the part linked as `part` at x = 100).
+/// The folder with `part.mitcad` (its blocks) and `holder.mitcad` (Plate's
+/// block, and the part linked as `part`).
 struct Pair {
     dir: PathBuf,
     holder: PathBuf,
@@ -79,10 +80,16 @@ struct Pair {
     component: ComponentUid,
 }
 
+/// The part has one block and is placed at x = 100.
 fn pair(name: &str) -> Pair {
+    pair_of(name, 1, [100.0, 0.0, 0.0])
+}
+
+/// The part has `blocks` blocks and is placed at `at`.
+fn pair_of(name: &str, blocks: usize, at: [f64; 3]) -> Pair {
     let dir = mitcad_model::testing::unique_temp_dir(name);
     let part = dir.join("part.mitcad");
-    design(1).save_file(&part, FileFormat::Single).unwrap();
+    design(blocks).save_file(&part, FileFormat::Single).unwrap();
     let mut holder = Document::new(MockKernel::default());
     holder
         .create_component(Some("Plate"), Transform::IDENTITY, true)
@@ -91,7 +98,7 @@ fn pair(name: &str) -> Pair {
     holder.activate_component(ComponentUid::ROOT).unwrap();
     let options = InsertOptions {
         base: Some(dir.clone()),
-        transform: Transform::translation([100.0, 0.0, 0.0]),
+        transform: Transform::translation(at),
         ..InsertOptions::default()
     };
     let (component, _) = holder
@@ -635,5 +642,228 @@ fn a_source_whose_write_access_is_revoked_keeps_its_pending_edits() {
         open(&pair.part).component_bodies(ComponentUid::ROOT).len(),
         2
     );
+    let _ = std::fs::remove_dir_all(&pair.dir);
+}
+
+/// Every `cut_scope` in a design file's JSON, wherever its feature is.
+fn cut_scopes<'a>(value: &'a mut Value, found: &mut Vec<&'a mut Value>) {
+    match value {
+        Value::Object(fields) => {
+            for (key, field) in fields {
+                if key == "cut_scope" {
+                    found.push(field);
+                } else {
+                    cut_scopes(field, found);
+                }
+            }
+        }
+        Value::Array(items) => {
+            for item in items {
+                cut_scopes(item, found);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// The targets of the one cut scope a design file's text holds; nothing in
+/// it names the component `context` or the occurrence `occurrence`.
+fn saved_targets(text: &str, context: &str, occurrence: &str) -> Value {
+    let mut file: Value = serde_json::from_str(text).unwrap();
+    let mut found = Vec::new();
+    cut_scopes(&mut file, &mut found);
+    assert_eq!(found.len(), 1, "{found:?}");
+    let scope = found.remove(0);
+    let written = scope.to_string();
+    for id in [context, occurrence] {
+        assert!(!written.contains(&format!("\"{id}\"")), "{written}");
+    }
+    scope["targets"].clone()
+}
+
+/// A cut through the part's blocks and the plate on them, by `kind`: a
+/// rectangle over both blocks, or a hole in the first; its scope with
+/// `targets`.
+fn through_cut(doc: &mut Document<MockKernel>, kind: &str, targets: &Value) -> Value {
+    let scope = json!({"context": {"component": "C0", "occurrence": ""}, "targets": targets});
+    if kind == "hole" {
+        return json!({"type": "hole",
+            "placement": {"type": "plane", "plane": "xy", "points": [[5, 5, 0]]},
+            "flip": true, "diameter": 3, "extent": {"type": "through_all"},
+            "cut_scope": scope});
+    }
+    let sketch = doc.add_sketch(SketchPlane::Xy).unwrap().uid;
+    let region = doc
+        .add_rectangle(sketch, [2.0, 2.0], &num(24.0), &num(4.0))
+        .unwrap()
+        .region;
+    let profiles = json!([{"sketch": sketch, "region": region}]);
+    if kind == "revolve" {
+        return json!({"type": "revolve", "profiles": profiles, "axis": "y",
+            "extent": {"type": "full"}, "operation": "cut", "cut_scope": scope});
+    }
+    json!({"type": "extrude", "profiles": profiles,
+        "extent": {"type": "through_all", "both_sides": true}, "operation": "cut",
+        "cut_scope": scope})
+}
+
+/// Whether a cut shaped the body (in the holder, inside what it imported).
+fn is_cut(doc: &Document<MockKernel>, body: BodyUid) -> bool {
+    doc.body_shape(body).unwrap().history.contains("cut(")
+}
+
+/// Which bodies of the component are cut.
+fn cut_bodies(doc: &Document<MockKernel>, component: ComponentUid) -> Vec<bool> {
+    doc.component_bodies(component)
+        .into_iter()
+        .map(|b| is_cut(doc, b))
+        .collect()
+}
+
+#[test]
+fn a_cut_that_leaves_the_assembly_alone_stays_in_the_design() {
+    // mitcad#6250: a through cut made in place with the assembly around the
+    // design, which lies on it, unchecked under Affected components, and a
+    // body of the design itself too.
+    for kind in ["extrude", "hole"] {
+        let pair = pair_of(&format!("6250-{kind}"), 2, [0.0, 0.0, -5.0]);
+        let mut holder = open(&pair.holder);
+        let mut linked = open(&pair.part);
+        let begun = pair.begin(&mut linked, &holder);
+        let context = begun["context"].as_str().unwrap().to_owned();
+        let occurrence = begun["occurrence"].as_str().unwrap().to_owned();
+        let around: ComponentUid = context.parse().unwrap();
+        let second = linked.component_bodies(ComponentUid::ROOT)[1];
+        let own = json!([{"component": "C0", "occurrence": "", "body": second}]);
+        let targets = json!({"type": "automatic",
+            "excluded": [{"component": context, "occurrence": occurrence}],
+            "excluded_bodies": own});
+        let cut = through_cut(&mut linked, kind, &targets);
+        let depth = linked.undo_depth();
+        let made = command(&mut linked, json!({"cmd": "add_feature", "def": cut}));
+        assert!(made.get("in_place_notices").is_none(), "{kind}: {made}");
+        assert_eq!(linked.undo_depth(), depth + 1, "{kind}");
+
+        // The scope names nothing of the assembly any more, and the cut
+        // still leaves it alone while the mode lasts.
+        let kept = json!({"type": "automatic", "excluded": [], "excluded_bodies": own});
+        let feature = query(&linked, json!({"query": "feature", "uid": made["uid"]}));
+        assert_eq!(feature["def"]["cut_scope"]["targets"], kept, "{feature}");
+        all_built(&linked);
+        assert_eq!(cut_bodies(&linked, ComponentUid::ROOT), [true, false]);
+        assert_eq!(cut_bodies(&linked, around), [false], "{kind}");
+
+        linked.save_file(&pair.part, FileFormat::Single).unwrap();
+        linked.mark_saved();
+        let text = std::fs::read_to_string(&pair.part).unwrap();
+        assert_eq!(saved_targets(&text, &context, &occurrence), kept, "{kind}");
+
+        // In the assembly after Finish, and after Update Link.
+        pair.finish(&mut holder, &mut linked);
+        assert_eq!(cut_bodies(&holder, pair.component), [true, false], "{kind}");
+        all_built(&linked);
+        assert_eq!(cut_bodies(&linked, ComponentUid::ROOT), [true, false]);
+        holder.undo();
+        assert_eq!(cut_bodies(&holder, pair.component), [false, false]);
+        command(
+            &mut holder,
+            json!({"cmd": "update_link", "component": pair.component.to_string(),
+                   "base": pair.base()}),
+        );
+        assert_eq!(cut_bodies(&holder, pair.component), [true, false], "{kind}");
+
+        // The design opened on its own.
+        let opened = open(&pair.part);
+        all_built(&opened);
+        assert_eq!(cut_bodies(&opened, ComponentUid::ROOT), [true, false]);
+        let _ = std::fs::remove_dir_all(&pair.dir);
+    }
+}
+
+#[test]
+fn an_automatic_cut_in_the_mode_never_reaches_the_assembly() {
+    // mitcad#6250: nothing excluded, so the assembly's row says why it is
+    // left out.
+    let pair = pair_of("6250-automatic", 1, [0.0, 0.0, -5.0]);
+    let holder = open(&pair.holder);
+    let mut linked = open(&pair.part);
+    let begun = pair.begin(&mut linked, &holder);
+    let context = begun["context"].as_str().unwrap().to_owned();
+    let occurrence = begun["occurrence"].as_str().unwrap().to_owned();
+    let around: ComponentUid = context.parse().unwrap();
+    let cut = through_cut(&mut linked, "extrude", &json!({"type": "automatic"}));
+    let report = linked.preview_add(&def(cut), None).unwrap();
+    let targets = report.cut_targets.expect("the Affected components");
+    assert!(targets.can_commit);
+    let row = targets
+        .rows
+        .iter()
+        .find(|r| r.component == around)
+        .unwrap_or_else(|| panic!("no row of the assembly: {:?}", targets.rows));
+    assert!(!row.eligible && !row.checked, "{row:?}");
+    assert_eq!(row.reason.as_deref(), Some(AROUND_THE_DESIGN));
+
+    // A feature the freezing after a command has not seen: what a save
+    // writes and what the mode leaves name nothing of the assembly either.
+    let excluding = json!({"type": "automatic",
+        "excluded": [{"component": context, "occurrence": occurrence}]});
+    let revolve = through_cut(&mut linked, "revolve", &excluding);
+    let uid = linked.add_feature(&def(revolve), None).unwrap().uid;
+    let clean = json!({"type": "automatic", "excluded": [], "excluded_bodies": []});
+    let text = linked.to_json();
+    assert_eq!(saved_targets(&text, &context, &occurrence), clean);
+    linked.end_in_place().unwrap();
+    let feature = query(&linked, json!({"query": "feature", "uid": uid.to_string()}));
+    assert_eq!(feature["def"]["cut_scope"]["targets"], clean, "{feature}");
+    all_built(&linked);
+    assert_eq!(cut_bodies(&linked, ComponentUid::ROOT), [true]);
+    let _ = std::fs::remove_dir_all(&pair.dir);
+}
+
+#[test]
+fn a_design_saved_with_an_exclusion_of_the_assembly_cuts() {
+    // mitcad#6250: a file as 0.95.0 saved it from Edit in Place, its cut
+    // excluding a component and an occurrence the design does not have.
+    let pair = pair_of("6250-saved", 1, [0.0, 0.0, -5.0]);
+    let mut part = open(&pair.part);
+    let cut = through_cut(&mut part, "extrude", &json!({"type": "automatic"}));
+    let uid = part.add_feature(&def(cut), None).unwrap().uid;
+    let body = part.component_bodies(ComponentUid::ROOT)[0];
+    let mut file: Value = serde_json::from_str(&part.to_json()).unwrap();
+    let mut found = Vec::new();
+    cut_scopes(&mut file, &mut found);
+    assert_eq!(found.len(), 1, "{found:?}");
+    found.remove(0)["targets"] = json!({"type": "automatic",
+        "excluded": [{"component": "C1", "occurrence": "O1"}],
+        "excluded_bodies": [{"component": "C1", "occurrence": "O1", "body": body}]});
+    std::fs::write(&pair.part, file.to_string()).unwrap();
+
+    let mut linked = open(&pair.part);
+    all_built(&linked);
+    assert_eq!(cut_bodies(&linked, ComponentUid::ROOT), [true]);
+    let mut holder = open(&pair.holder);
+    command(
+        &mut holder,
+        json!({"cmd": "update_link", "component": pair.component.to_string(),
+               "base": pair.base()}),
+    );
+    assert_eq!(cut_bodies(&holder, pair.component), [true]);
+
+    // Edited in place again: the exclusion, which would name the assembly
+    // shown now, is gone from what is saved, without a line.
+    let begun = pair.begin(&mut linked, &holder);
+    assert!(!linked.is_modified());
+    let renamed = command(
+        &mut linked,
+        json!({"cmd": "rename_feature", "uid": uid.to_string(), "name": "Slot"}),
+    );
+    assert!(renamed.get("in_place_notices").is_none(), "{renamed}");
+    let context = begun["context"].as_str().unwrap();
+    let occurrence = begun["occurrence"].as_str().unwrap();
+    assert_eq!(
+        saved_targets(&linked.to_json(), context, occurrence),
+        json!({"type": "automatic", "excluded": [], "excluded_bodies": []})
+    );
+    assert_eq!(cut_bodies(&linked, ComponentUid::ROOT), [true]);
     let _ = std::fs::remove_dir_all(&pair.dir);
 }

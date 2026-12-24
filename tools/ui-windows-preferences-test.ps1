@@ -15,8 +15,8 @@
 # and its minimum size fit a 1366 x 768 screen with a title
 # bar and a taskbar, it is resizable, its frame lies within the screen's
 # available area, and the page list is as wide as its entries; on its
-# General page (Home in the page list) the minimum is that page's, and it
-# fits too. Once, Preferences on its Navigation page and on its Cloud page
+# Appearance page (Home in the page list: its first page, below the Look
+# heading) the minimum is that page's, and it fits too. Once, Preferences on its Navigation page and on its Cloud page
 # (mitcad#1394), each made as low as it goes, then 160 pixels taller: the
 # page fills the window's height (its last line ends within
 # the bottom margin of the area the window gives it), and its list (the
@@ -112,7 +112,7 @@ function Expect-Cloud([string]$Pattern, [string]$Description) {
 
 # Preferences-Fit "Cloud page regex" "description": Preferences opened on
 # its Cloud page (F8), the Cloud page's text about git, the window's sizes
-# and frame, then its General page, then closed.
+# and frame, then its Appearance page, then closed.
 function Preferences-Fit([string]$Pattern, [string]$Description) {
   Ui-Mark
   Ui-Step 'Preferences: Git (F8)'        { Ui-Key 'F8' }
@@ -156,10 +156,10 @@ function Preferences-Fit([string]$Pattern, [string]$Description) {
   Ui-Mark
   # The search field has the keyboard (mitcad#2074): Down goes to the list.
   Ui-Step 'the page list (Down)'           { Ui-Key 'Down' }
-  Ui-Step 'the General page (Home)'        { Ui-Key 'Home' }
-  Ui-ExpectNew 'Preferences page: General, minimum ' 'Preferences on its General page'
-  $general = Since-Match '^Preferences page: General, minimum (\d+) x (\d+)$'
-  Fits "the General page's minimum size" ([int]$general.Groups[1].Value) ([int]$general.Groups[2].Value)
+  Ui-Step 'the Appearance page (Home)'     { Ui-Key 'Home' }
+  Ui-ExpectNew 'Preferences page: Appearance, minimum ' 'Preferences on its Appearance page'
+  $first = Since-Match '^Preferences page: Appearance, minimum (\d+) x (\d+)$'
+  Fits "the Appearance page's minimum size" ([int]$first.Groups[1].Value) ([int]$first.Groups[2].Value)
   Ui-Step 'close it (Escape)'              { Ui-Key 'Escape' }
   Ui-FocusMain
 }

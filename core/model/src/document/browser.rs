@@ -38,7 +38,7 @@ use crate::kernel::Kernel;
 /// construction planes, axes, points and joint origins, intersection
 /// curves (mitcad#1405), helix curves (mitcad#1777) and 3D sketches
 /// (mitcad#1524).
-fn has_visibility(def: &FeatureDef) -> bool {
+pub(super) fn has_visibility(def: &FeatureDef) -> bool {
     crate::joints::placed_geometry(def)
         || def.makes_curve()
         || matches!(def, FeatureDef::SpatialSketch(_))

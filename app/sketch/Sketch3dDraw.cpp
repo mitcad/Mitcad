@@ -407,6 +407,21 @@ QJsonValue linkedSource(const QJsonValue& source) {
   return s;
 }
 
+// A source of another component goes with `unlink_if_moved` (mitcad#6140):
+// when a feature after the sketch moves it relative to the sketch's
+// component (a joint made later), the point stays where it was placed, not
+// attached, and the model says so.
+void insertSource(QJsonObject& cmd, const QString& key, const PlacedPoint& point) {
+  const QJsonValue source = pointSource(point);
+  if (source.isNull() || source.isUndefined()) {
+    return;
+  }
+  cmd.insert(key, source);
+  if (source.toObject().contains(QStringLiteral("occurrence"))) {
+    cmd.insert(QStringLiteral("unlink_if_moved"), true);
+  }
+}
+
 } // namespace
 
 QString snapKindText(const SnapTarget& target) {
@@ -704,12 +719,8 @@ QJsonObject lineCommand(const QString& sketch, const PlacedPoint& start, const P
       cmd.insert(QStringLiteral("sense"), along < 0.0 ? QStringLiteral("negative") : QStringLiteral("positive"));
     }
   }
-  if (const QJsonValue source = pointSource(start); !source.isNull() && !source.isUndefined()) {
-    cmd.insert(QStringLiteral("start_source"), source);
-  }
-  if (const QJsonValue source = pointSource(end); !source.isNull() && !source.isUndefined()) {
-    cmd.insert(QStringLiteral("end_source"), source);
-  }
+  insertSource(cmd, QStringLiteral("start_source"), start);
+  insertSource(cmd, QStringLiteral("end_source"), end);
   return cmd;
 }
 
@@ -717,9 +728,7 @@ QJsonObject pointCommand(const QString& sketch, const PlacedPoint& point) {
   QJsonObject cmd{{QStringLiteral("cmd"), QStringLiteral("sketch3d.add_point")},
                   {QStringLiteral("sketch"), sketch},
                   {QStringLiteral("at"), xyzJson(point.at)}};
-  if (const QJsonValue source = pointSource(point); !source.isNull() && !source.isUndefined()) {
-    cmd.insert(QStringLiteral("source"), source);
-  }
+  insertSource(cmd, QStringLiteral("source"), point);
   return cmd;
 }
 
@@ -895,12 +904,8 @@ QJsonObject arcCommand(const QString& sketch, const ArcRequest& arc) {
   if (arc.construction) {
     cmd.insert(QStringLiteral("construction"), true);
   }
-  if (const QJsonValue source = pointSource(arc.start); !source.isNull() && !source.isUndefined()) {
-    cmd.insert(QStringLiteral("start_source"), source);
-  }
-  if (const QJsonValue source = pointSource(arc.end); !source.isNull() && !source.isUndefined()) {
-    cmd.insert(QStringLiteral("end_source"), source);
-  }
+  insertSource(cmd, QStringLiteral("start_source"), arc.start);
+  insertSource(cmd, QStringLiteral("end_source"), arc.end);
   return cmd;
 }
 
@@ -942,7 +947,7 @@ QJsonArray followUps(const QString& sketch, const std::vector<PlacedPoint>& poin
       if (!source.isNull() && !source.isUndefined()) {
         QJsonObject attach = command("sketch3d.attach");
         attach.insert(QStringLiteral("point"), id);
-        attach.insert(QStringLiteral("source"), source);
+        insertSource(attach, QStringLiteral("source"), point);
         out.append(attach);
       }
     }
@@ -1145,6 +1150,36 @@ QStringList continuableCurves(const Sketch3dModel& model, const QString& point) 
     (alone ? free : joined) << curve.id;
   }
   return free + joined;
+}
+
+QString continuedCurve(const Sketch3dModel& model, const QStringList& curves, const QString& point,
+                       const Xyz& toward) {
+  if (curves.isEmpty()) {
+    return QString();
+  }
+  const Sketch3dPoint* at = model.point(point);
+  const auto way = at != nullptr ? unit(sub(toward, at->at)) : std::nullopt;
+  if (!way) {
+    return curves.first();
+  }
+  QString best = curves.first();
+  std::optional<Xyz> bestDirection = endTangent(model, best, point);
+  for (const QString& curve : curves) {
+    const auto direction = endTangent(model, curve, point);
+    if (!direction) {
+      continue;
+    }
+    if (!bestDirection) {
+      best = curve;
+      bestDirection = direction;
+      continue;
+    }
+    if (distance(*direction, *bestDirection) > 1e-6 && dot(*direction, *way) > dot(*bestDirection, *way)) {
+      best = curve;
+      bestDirection = direction;
+    }
+  }
+  return best;
 }
 
 // ---------------------------------------------------------------------------

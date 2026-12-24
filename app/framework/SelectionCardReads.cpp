@@ -3,11 +3,11 @@
 
 namespace mitcad {
 
-CardPickReads cardPickReads(SelectKind kind, bool openingEdge, const SelectionCardFields& fields) {
+CardPickReads cardPickReads(SelectKind kind, bool wholeOpening, const SelectionCardFields& fields) {
   CardPickReads reads;
   switch (kind) {
   case SelectKind::Face: reads.measure = true; break;
-  case SelectKind::Edge: reads.measure = !openingEdge; break;
+  case SelectKind::Edge: reads.measure = !wholeOpening; break;
   case SelectKind::Body:
     reads.measure = fields.area || fields.volume;
     reads.properties = fields.mass || fields.material;
@@ -18,7 +18,7 @@ CardPickReads cardPickReads(SelectKind kind, bool openingEdge, const SelectionCa
   return reads;
 }
 
-CardPickReads cardTotalReads(SelectKind kind, bool openingEdge, int picks, const SelectionCardFields& fields,
+CardPickReads cardTotalReads(SelectKind kind, bool wholeOpening, int picks, const SelectionCardFields& fields,
                              bool components) {
   CardPickReads reads;
   if (!fields.totals || picks < 2) {
@@ -26,7 +26,7 @@ CardPickReads cardTotalReads(SelectKind kind, bool openingEdge, int picks, const
   }
   const bool bodyTotals = fields.area || fields.volume || fields.mass;
   switch (kind) {
-  case SelectKind::Edge: reads.measure = !openingEdge; break;
+  case SelectKind::Edge: reads.measure = !wholeOpening; break;
   case SelectKind::Face: reads.measure = fields.area; break;
   case SelectKind::Body:
     reads.measure = fields.area || fields.volume;

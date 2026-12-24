@@ -37,7 +37,6 @@ trap 'ui_cleanup' EXIT
 # The sizes alone: no factor of the test library's (UI_SCALE) nor one kept
 # from another start.
 unset QT_SCALE_FACTOR MITCAD_USER_QT_SCALE_FACTOR
-export MITCAD_TEST_STEP_MS=100
 export MITCAD_TEST_INPUT=$here/ui-scripts/text-icon-size.mitcad-ui
 UI_SCREEN_HEIGHT=1080
 CONF=$XDG_CONFIG_HOME/Mitcad/Mitcad.conf

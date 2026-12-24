@@ -168,6 +168,22 @@ pub struct Marks {
     pub unmet: usize,
     /// The fully constrained entities in the window.
     pub fully: usize,
+    /// The annotational dimensional constraints' labels in the window
+    /// (mitcad#5926): not drawn as marks (the renderer draws them as
+    /// dimensions), where a view picks one and edits its value.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub labels: Vec<LabelMark>,
+}
+
+/// Where an annotational dimensional constraint's label is (mitcad#5926).
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct LabelMark {
+    pub constraint: Handle,
+    pub kind: Kind,
+    pub name: String,
+    pub expression: String,
+    /// The middle of its label as drawn, in the space's coordinates.
+    pub at: P2,
 }
 
 // --- Geometry ---------------------------------------------------------------------
@@ -610,6 +626,23 @@ pub fn marks(drafting: &Drafting, space: &SpaceId, window: &Rect, pixel: f64) ->
                             text_at: d.text_at,
                             state: state_of(c.handle),
                         });
+                    }
+                    Some(d) if d.form == Form::Annotational => {
+                        // Drawn by the renderer as a dimension; its label
+                        // is where the view picks and edits it
+                        // (mitcad#5926).
+                        if let Some(e) = dimension_entity(drafting, space, c)
+                            && let EntityKind::Dimension(dim) = &e.kind
+                            && window.contains(dim.text_at)
+                        {
+                            out.labels.push(LabelMark {
+                                constraint: c.handle,
+                                kind: c.kind,
+                                name: d.name.clone(),
+                                expression: d.expression.clone(),
+                                at: dim.text_at,
+                            });
+                        }
                     }
                     _ => {}
                 }

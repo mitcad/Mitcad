@@ -37,8 +37,12 @@ public:
   enum class Selector { IconRow, PageList };
   explicit SettingsWindow(QWidget* parent, Selector selector = Selector::IconRow);
 
-  // Adds a pane under a button; the window owns the page.
+  // Adds a pane under a button; the window owns the page. With the page
+  // list, the icon is the pane's row's (mitcad#5812).
   void addPane(const QString& title, const QIcon& icon, QWidget* page);
+  // A group's heading in the page list before the panes added next
+  // (mitcad#5812); the row of buttons has none.
+  void addGroupHeading(const QString& title);
   void showPane(int index);
   // The pane shown (from 0).
   int currentPane() const;
@@ -69,6 +73,8 @@ protected:
 
 private:
   void fadeSavedNote();
+  // The page list's size for its rows (addPane, addGroupHeading).
+  void fitList();
   // The panes' scroll areas limited to what setMostHeight leaves them.
   void fitPanes();
 

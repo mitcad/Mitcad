@@ -34,72 +34,25 @@ cmake_minimum_required(VERSION 3.24)
 # prints Shell2's outcome, inputs, change, faces' verdict, note, the stored
 # wall's edge tolerances and the final bodies, on success too; on a failure
 # also Shell2's lines of the import trace.
-# Skipped when the design is not there.
 #
-# cmake -DCLI=<mitcad-cli> -P f3d-rounded-shell-offsets-test.cmake
+# This is a check of the import f3d-rounded-shell-wall-test.cmake makes of
+# the design (mitcad#6053), which runs it as a child. It was the test
+# cli.f3d_rounded_shell_offsets, which imported the design a second time; the
+# items' outcomes it asked for are asked by that script.
+#
+# cmake -DTEXT=<the import's text> -DREPORT=<its JSON report>
+#       -DTRACE=<its standard error> -P f3d-rounded-shell-offsets-test.cmake
 
-if(NOT DEFINED CLI)
-  message(FATAL_ERROR "f3d-rounded-shell-offsets-test.cmake needs -DCLI=...")
-endif()
-
-set(design_id "cb878d35")
-set(bytes 630146)
-set(label "f3d rounded shell offsets")
-
-# The design under the folders of MITCAD_F3D_BACKUP and MITCAD_F3D_CORPUS
-# (each one folder or several separated by ':' or ';').
-set(design "")
-string(REPLACE ";" ":" folders "$ENV{MITCAD_F3D_BACKUP}:$ENV{MITCAD_F3D_CORPUS}")
-string(REPLACE ":" ";" folders "${folders}")
-foreach(folder IN LISTS folders)
-  if(NOT IS_DIRECTORY "${folder}" OR NOT design STREQUAL "")
-    continue()
+foreach(var TEXT REPORT TRACE)
+  if(NOT DEFINED ${var})
+    message(FATAL_ERROR "f3d-rounded-shell-offsets-test.cmake needs -D${var}=...")
   endif()
-  file(GLOB_RECURSE files LIST_DIRECTORIES false "${folder}/*.f3d")
-  list(SORT files)
-  foreach(f IN LISTS files)
-    file(SIZE "${f}" size)
-    # (Only files of the design's size are hashed.)
-    if(NOT size EQUAL bytes)
-      continue()
-    endif()
-    file(SHA256 "${f}" sum)
-    string(SUBSTRING "${sum}" 0 8 id)
-    if(id STREQUAL design_id)
-      set(design "${f}")
-      break()
-    endif()
-  endforeach()
 endforeach()
-if(design STREQUAL "")
-  message("${label}: skipped (no design ${design_id} in MITCAD_F3D_BACKUP or MITCAD_F3D_CORPUS)")
-  return()
-endif()
 
-# The import trace (standard error) in a file of its own beside the test,
-# read only where Shell2 is not as wanted; the report beside it as text
-# (.txt) and as JSON (.json).
-set(stem "${CMAKE_CURRENT_BINARY_DIR}/f3d-rounded-shell-offsets")
-set(trace "${stem}.trace")
-set(report_file "${stem}.json")
-execute_process(COMMAND "${CMAKE_COMMAND}" -E env MITCAD_IMPORT_TRACE=1 "${CLI}" import-f3d "${design}"
-                        --report "${report_file}"
-  RESULT_VARIABLE code OUTPUT_VARIABLE out ERROR_FILE "${trace}")
-file(WRITE "${stem}.txt" "${out}")
-if(NOT code EQUAL 0)
-  file(SIZE "${trace}" trace_size)
-  set(from 0)
-  if(trace_size GREATER 4000)
-    math(EXPR from "${trace_size} - 4000")
-  endif()
-  file(READ "${trace}" trace_end OFFSET ${from})
-  message(FATAL_ERROR "${label}: mitcad-cli import-f3d exited with ${code}\n${out}\n  the trace's end:\n${trace_end}")
-endif()
+set(label "f3d rounded shell offsets")
+set(trace "${TRACE}")
+file(READ "${TEXT}" out)
 set(failed "")
-if(NOT out MATCHES "15 timeline items: 13 parametric, 0 partial, 1 fallback, 1 skipped")
-  string(REGEX MATCH "[^\n]*timeline items[^\n]*" summary "${out}")
-  string(APPEND failed "\n  the summary: ${summary}")
-endif()
 
 # Shell2 (item 14): its row, and from the JSON report whether it was
 # verified, its inputs, its change against the file's, its faces' verdict
@@ -108,7 +61,7 @@ string(REGEX MATCH "\n +14 [^\n]*" row "${out}")
 string(STRIP "${row}" row)
 set(shell "")
 set(verified "-")
-file(READ "${report_file}" report)
+file(READ "${REPORT}" report)
 string(JSON count ERROR_VARIABLE no_items LENGTH "${report}" designs 0 items)
 if(no_items)
   set(count 0)
@@ -162,8 +115,10 @@ endif()
 # file's parameters carried onto the extrusions, the iso-parameter edges lie
 # on their exact faces, so within the import's 0.01 mm (up to 0.072 mm while
 # they kept the file's approximations). (The trace's notes are separated by
-# ';', which splits a line into the list's items.)
-file(STRINGS "${trace}" built ENCODING UTF-8 REGEX "^brep build trace: .* offsets of extrusions ")
+# ';', which splits a line into the list's items. The import's threads write
+# to one trace, and a long line of another thread can take this one in the
+# middle, so it is looked for anywhere in a line.)
+file(STRINGS "${trace}" built ENCODING UTF-8 REGEX "brep build trace: .* offsets of extrusions ")
 set(extrusion_edges "")
 set(extrusion_tolerance "")
 foreach(part IN LISTS built)

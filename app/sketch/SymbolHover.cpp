@@ -94,4 +94,17 @@ QStringList symbolParticipants(const SketchModel& model, const QString& annotati
   return out;
 }
 
+QStringList tangentPairCurves(const SketchModel& model, const ConstraintData& constraint) {
+  if (constraint.type != QStringLiteral("tangent") || constraint.refs.size() != 2 ||
+      !constraint.json.value(QStringLiteral("at")).toString().isEmpty()) {
+    return {};
+  }
+  const QString& a = constraint.refs.at(0);
+  const QString& b = constraint.refs.at(1);
+  if (a == b || curveOf(model, a) == nullptr || curveOf(model, b) == nullptr) {
+    return {};
+  }
+  return QStringList{a, b};
+}
+
 } // namespace mitcad::sketch

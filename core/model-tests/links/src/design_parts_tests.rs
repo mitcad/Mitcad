@@ -474,3 +474,48 @@ fn a_paste_new_copy_of_a_part_is_in_no_options_group() {
     assert!(refused.contains("has no options"), "{refused}");
     assert!((depth(&doc, shell) - 45.0).abs() < 1e-6);
 }
+
+/// A design of two parts inserted into an empty design with `ground_first`
+/// (mitcad#5831): the first part's occurrence is grounded as the base, the
+/// part inserted with it stays free, in the insert's one undo step.
+#[test]
+fn only_the_first_part_of_a_design_of_two_parts_is_grounded_as_the_base() {
+    let mut doc = designer();
+    let depth = doc.undo_depth();
+    let answer = command(
+        &mut doc,
+        json!({"cmd": "insert_component", "library": library(None), "ground_first": true}),
+    )
+    .unwrap();
+    let occurrence = |answer: &Value| -> mitcad_model::ids::OccurrenceUid {
+        answer["occurrence"].as_str().unwrap().parse().unwrap()
+    };
+    let shell = occurrence(&answer);
+    let lid = occurrence(&answer["together"][0]);
+    assert_eq!(
+        answer["grounded"]["occurrence"], answer["occurrence"],
+        "{answer}"
+    );
+    assert!(doc.assembly().occurrence(shell).unwrap().grounded);
+    assert!(!doc.assembly().occurrence(lid).unwrap().grounded);
+    assert_eq!(doc.undo_depth(), depth + 1);
+    // Inserted again: nothing grounded.
+    let again = command(
+        &mut doc,
+        json!({"cmd": "insert_component", "library": library(None), "ground_first": true}),
+    )
+    .unwrap();
+    assert!(again.get("grounded").is_none(), "{again}");
+    assert!(
+        !doc.assembly()
+            .occurrence(occurrence(&again))
+            .unwrap()
+            .grounded
+    );
+    // Undo takes the first insert's parts and grounding back together.
+    command(&mut doc, json!({"cmd": "undo"})).unwrap();
+    command(&mut doc, json!({"cmd": "undo"})).unwrap();
+    assert_eq!(doc.undo_depth(), depth);
+    assert!(doc.assembly().occurrence(shell).is_none());
+    assert!(doc.assembly().occurrence(lid).is_none());
+}

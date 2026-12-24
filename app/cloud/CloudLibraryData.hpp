@@ -25,6 +25,14 @@ struct Group {
   int components = 0;
 };
 
+// A component's votes and open reports (mitcad#1962).
+struct Votes {
+  int ups = 0;
+  int downs = 0;
+  int mine = 0; // the account's own vote: 1 up, -1 down, 0 none
+  int openReports = 0;
+};
+
 // A component of the Community catalogue.
 struct Component {
   QString library;     // the library's id
@@ -43,6 +51,10 @@ struct Component {
   // none; and the rows of its size table, 0 none.
   QString previewUrl;
   int rows = 0;
+  Votes votes;
+  // Who gets its version from MitCad Cloud (mitcad#6093): "everyone", "pro"
+  // or "enterprise".
+  QString access = QStringLiteral("everyone");
 };
 
 // A version of a Community library as library_info lists it (mitcad#4070).
@@ -51,6 +63,12 @@ struct LibraryVersion {
   QString state; // "approved", "in_review", "rejected"; "" not said
   qint64 sizeBytes = 0;
   int components = 0;
+  // Who gets it from MitCad Cloud (mitcad#6093): "everyone", "pro" or
+  // "enterprise"; and false when the account's subscription, or being
+  // signed out, does not let this computer download it now. A version on
+  // this computer is used whatever they say.
+  QString access = QStringLiteral("everyone");
+  bool fetchable = true;
 };
 
 // A version's review: in review, approved or rejected with the curator's
@@ -84,10 +102,14 @@ struct Placed {
 };
 
 QJsonObject groupsCommand(const QString& service, const QString& q);
-QJsonObject componentsCommand(const QString& service, const QString& q, const QString& category);
+// `subscriber`: MitCad's libraries for Pro and Enterprise subscribers too
+// (mitcad#6093); without it the open ones only.
+QJsonObject componentsCommand(const QString& service, const QString& q, const QString& category,
+                              bool subscriber = false);
 // The catalogue's components of one library (mitcad#4192: the details and
-// pictures of a version of a library got once that is not downloaded yet).
-QJsonObject libraryComponentsCommand(const QString& service, const QString& library);
+// pictures of a version of a library got once that is not downloaded yet),
+// also of a library for subscribers with `subscriber` (mitcad#6093).
+QJsonObject libraryComponentsCommand(const QString& service, const QString& library, bool subscriber);
 QJsonObject infoCommand(const QString& service, const QString& library);
 QJsonObject placementCommand(const QString& service, const QString& library);
 QJsonObject changesCommand(const QString& service, const QString& dir);
@@ -183,10 +205,17 @@ QString libraryOfAddress(const QString& service, const QString& url);
 struct OfferedVersion {
   QString version; // "0.2.0"; "" for a kept commit without a version tag
   QString rev;     // the kept commit; "" while not downloaded
-  QString text;    // for people: "v0.1.0 (99664a1)", "0.2.0 (not downloaded)"
+  // For people: "v0.1.0 (99664a1)", "0.2.0 (not downloaded)", "0.3.0 (needs
+  // Pro or Enterprise)".
+  QString text;
   qint64 sizeBytes = 0; // library_info's download size, 0 unknown
+  bool fetchable = true; // LibraryVersion's, of one not downloaded
   bool downloaded() const { return !rev.isEmpty(); }
 };
+
+// A kept version's tag, or the label a design records with a library part,
+// as its version: "v0.1.0" -> "0.1.0"; "" without one.
+QString versionOfLabel(const QString& label);
 
 // The kept versions (library_show's `versions`: `rev`, `label` "v0.1.0",
 // `text`) merged with library_info's (readVersions: the hidden ones and
@@ -196,5 +225,93 @@ QList<OfferedVersion> offeredVersions(const QJsonArray& kept, const QList<Librar
 // The newest of library_info's versions that is newer than every kept one
 // ("0.2.0"); "" when none is.
 QString newerVersion(const QJsonArray& kept, const QList<LibraryVersion>& cloud);
+
+// --- Votes on and reports of a component (mitcad#1962)
+
+// The component's page: its votes now, with the account's own.
+QJsonObject componentCommand(const QString& service, const QString& library, const QString& component);
+// `value`: 1 up, -1 down, 0 the vote taken back.
+QJsonObject voteCommand(const QString& service, const QString& library, const QString& component, int value);
+// The votes of a component (the catalogue's or its page's) or of a vote's
+// answer, which names no open reports: `openReports` stands then.
+Votes readVotes(const QJsonObject& answer, int openReports = 0);
+// The vote after pressing up (1) or down (-1) with the vote `mine`:
+// pressing one's own vote again takes it back.
+int nextVote(int mine, int pressed);
+// A refused vote in words; "" when it was counted.
+QString voteErrorText(const QJsonObject& answer);
+
+// A report of a component as its dialog has it.
+struct Report {
+  QString reason; // one of reportReasons(), "" not chosen
+  QString details;
+  // Wrong dimensions: the size, the dimension and its two values.
+  QString row;
+  QString dimension;
+  QString standardValue;
+  QString modelValue;
+  // Without an account: where the decision goes.
+  QString name;
+  QString email;
+  bool goodFaith = false;
+};
+
+// What a report may say is wrong: the service's reason and its words.
+QList<QPair<QString, QString>> reportReasons();
+// What the report still needs before it can be sent, in words; "" nothing.
+// `account`: sent with an account, whose name and address are known.
+QString reportMissing(const Report& report, bool account);
+QJsonObject reportCommand(const QString& service, const QString& library, const QString& component,
+                          const Report& report, bool account);
+
+// --- A web page's link to a component (mitcad#6182)
+
+// What Insert from Library opens on for a `mitcad://library/insert` link:
+// the component as the catalogue's card gives one, at the link's version,
+// its library's versions, and the link's choices.
+struct LinkedComponent {
+  Component component; // its `version` the link's
+  QList<LibraryVersion> versions;
+  QString row; // the size table's row, "" the default one
+  bool copy = false;
+};
+// `link_target`'s target of kind `library_component`.
+LinkedComponent readLinkedComponent(const QJsonObject& target);
+
+// --- Libraries for Pro and Enterprise subscribers (mitcad#6093)
+
+// library_info's version named `version`; one with only its name when it is
+// not among them (then taken as one that can be downloaded: the service
+// decides).
+LibraryVersion versionNamed(const QList<LibraryVersion>& versions, const QString& version);
+// A version with what it needs, for a list or a sentence: "0.3.0", or
+// "0.3.0 (needs Pro or Enterprise)" when it cannot be downloaded now.
+QString versionLabel(const LibraryVersion& version);
+// The version chosen for a new insert: the newest that is on this computer
+// or can be downloaded, else the first; -1 for none.
+int preferredVersion(const QList<OfferedVersion>& versions);
+// Why a version for `access` ("pro", "enterprise") is not downloaded, and
+// that the versions on this computer keep working.
+QString subscriptionText(const QString& access);
+// Whether a failed answer is the service's refusal of a version for
+// subscribers (the class subscription_required).
+bool needsSubscription(const QJsonObject& answer);
+// MitCad Cloud's switch (mitcad-cloud#177): whether the groups' answer
+// (groupsCommand) shows this caller the Pro and Enterprise libraries.
+// Missing or false: hidden, and MitCad says nothing of them or of
+// subscriptions.
+bool readSubscriberLibrariesShown(const QJsonObject& answer);
+// Whether MitCad Cloud answered that there is no such library, as it does of
+// a closed one that is on this computer while they are hidden: it has no
+// newer version then, which is no failure.
+bool notOffered(const QJsonObject& answer);
+// The badge of an access level: "Pro", "Enterprise", "" for an open one.
+QString accessBadge(const QString& access);
+// The versions MitCad tells of: all of them while the Pro and Enterprise
+// libraries are `shown`, else the open ones.
+QList<LibraryVersion> shownVersions(const QList<LibraryVersion>& versions, bool shown);
+// Why a version was not got: errorText, without a word of subscriptions
+// while the libraries are not `shown`.
+QString fetchErrorText(const QJsonObject& answer, bool shown);
 
 } // namespace mitcad::cloudlibrary

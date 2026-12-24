@@ -65,8 +65,9 @@ use mitcad_cam::turning::ops::{self, GrooveOp, PartOp, ThreadOp};
 use mitcad_cam::turning::{
     FaceOp, FinishOp, LinuxCncTurning, PV, PXZ, RoughOp, TurnMove, TurnPart, TurnSide, TurnSpindle,
     TurningProgram, TurningProgramOp, TurningTool, TurningToolKind, face, finish, groove, part_off,
-    rough, thread, turning_post,
+    rough, tap, thread, turning_post,
 };
+use mitcad_cam::turning::{MillTurn, TapOp, check_program_as};
 // A remapped T word (mitcad#2804).
 use mitcad_cam::turning::{LinuxCncTurningRemappedT, TRemap, TurningPost};
 use mitcad_cam::{Coolant, PostSettings, SpindleDirection, Units};
@@ -948,6 +949,107 @@ fn check_changes(
     }
 }
 
+/// A tapping on the axis after a facing at a constant surface speed, with
+/// a right-hand or a left-hand tap.
+fn tapped_program(left_hand: bool) -> TurningProgram {
+    let part = TurnPart {
+        stock_inner_radius: 4.25,
+        ..shaft()
+    };
+    let facing = tool(1, 0, "Facing", TurningToolKind::Turning, 0.4, 4.0);
+    let kind = TurningToolKind::Tap {
+        diameter: 10.0,
+        pitch: 1.5,
+        left_hand,
+        drill: 8.5,
+    };
+    let m10 = tool(6, 0, "M10", kind, 0.0, 30.0);
+    let mut program = TurningProgram::new("Tapped", [80.0, 100.0]);
+    let face_op = FaceOp {
+        step: 1.0,
+        clearance: 2.0,
+        feed: 0.2,
+    };
+    let tap_op = TapOp {
+        z: -20.0,
+        clearance: 2.0,
+    };
+    program.operations = vec![
+        op(
+            "Face",
+            &facing,
+            css(200.0, 2000.0),
+            Coolant::Flood,
+            face(&part, &face_op, &facing).unwrap(),
+        ),
+        op(
+            "Tapping",
+            &m10,
+            TurnSpindle::Rpm { rpm: 200.0 },
+            Coolant::Flood,
+            tap(&part, &tap_op, &m10).unwrap(),
+        ),
+    ];
+    if left_hand {
+        program.operations[1].direction = SpindleDirection::Ccw;
+    }
+    program
+}
+
+/// The tapped program through the interpreter: one rigid tap, straight in
+/// along Z from the axis in front of the part, the feed locked to the
+/// spindle at the pitch, the spindle at its constant speed and the way the
+/// tap's hand cuts; the next motion a rapid from where the tap started.
+fn check_tapped(sim: &Path, name: &str, left_hand: bool, units: Units) {
+    let program = tapped_program(left_hand);
+    let settings = PostSettings {
+        units,
+        ..PostSettings::default()
+    };
+    let text = turning_post(&program, &LinuxCncTurning, &settings).unwrap();
+    check_program_as(&text, &MillTurn::default(), LinuxCncTurning.control()).unwrap();
+    let calls = interpret(sim, name, &text, &tool_table(&program), &Config::Stock);
+    let unit = if units == Units::Inches { 25.4 } else { 1.0 };
+    let taps: Vec<usize> = (0..calls.len())
+        .filter(|&i| calls[i].name == "RIGID_TAP")
+        .collect();
+    assert_eq!(taps.len(), 1, "{name}: {calls:#?}");
+    let at = taps[0];
+    let last = |names: &[&str]| {
+        calls[..at]
+            .iter()
+            .rfind(|c| names.contains(&c.name.as_str()))
+            .unwrap_or_else(|| panic!("{name}: no {names:?} before the tap"))
+    };
+    // From the axis, in front of the part, straight in.
+    let from = last(&["STRAIGHT_TRAVERSE", "STRAIGHT_FEED", "ARC_FEED"]);
+    assert_eq!(from.name, "STRAIGHT_TRAVERSE");
+    assert!(from.num(0).abs() < 1e-9, "{name}: {from:?}");
+    assert!(from.num(2) * unit > 4.0, "{name}: {from:?}");
+    let tap = &calls[at];
+    assert!(tap.num(0).abs() < 1e-9, "{name}: {tap:?}");
+    assert!((tap.num(2) * unit + 20.0).abs() < 2e-3, "{name}: {tap:?}");
+    let sync = last(&["START_SPEED_FEED_SYNC"]);
+    assert!((sync.num(0) * unit - 1.5).abs() < 2e-3, "{name}: {sync:?}");
+    let mode = last(&["SET_SPINDLE_MODE"]);
+    assert_eq!(mode.num(1), 0.0, "{name}: a constant speed: {mode:?}");
+    assert_eq!(last(&["SET_SPINDLE_SPEED"]).num(1), 200.0);
+    let turning = last(&["START_SPINDLE_CLOCKWISE", "START_SPINDLE_COUNTERCLOCKWISE"]);
+    assert_eq!(
+        turning.name == "START_SPINDLE_COUNTERCLOCKWISE",
+        left_hand,
+        "{name}: {turning:?}"
+    );
+    // It is back where it started: the next motion moves across from there.
+    let next = calls[at + 1..]
+        .iter()
+        .find(|c| ["STRAIGHT_TRAVERSE", "STRAIGHT_FEED", "ARC_FEED"].contains(&c.name.as_str()))
+        .unwrap();
+    assert_eq!(next.name, "STRAIGHT_TRAVERSE");
+    assert_eq!(next.num(2), from.num(2), "{name}: {next:?}");
+    assert!(next.num(0) * unit > 10.0, "{name}: {next:?}");
+}
+
 /// Posts the shaft with `settings`, runs it and checks the run against
 /// the program.
 /// The program's end after a last operation at a constant surface speed
@@ -1377,6 +1479,21 @@ mod linuxcnc_sim {
                 ..PostSettings::default()
             },
         );
+    }
+
+    #[test]
+    #[ignore = "needs LinuxCNC's interpreter: ctest core.cam_linuxcnc_sim"]
+    fn a_tap_on_center_is_one_rigid_tap() {
+        let Some(sim) = simulator() else {
+            return;
+        };
+        for (name, left_hand, units) in [
+            ("tap-mm", false, Units::Millimetres),
+            ("tap-left", true, Units::Millimetres),
+            ("tap-inch", false, Units::Inches),
+        ] {
+            check_tapped(&sim, name, left_hand, units);
+        }
     }
 
     /// A program LinuxCNC would refuse is seen as refused: a Fanuc

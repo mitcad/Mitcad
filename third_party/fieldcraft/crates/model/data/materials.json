@@ -1,0 +1,5098 @@
+[
+  {
+    "id": "EN10025-S235",
+    "name": "Structural steel S235",
+    "family": "steel",
+    "designation": {
+      "standard": "EN 10025-2 (as listed in EN 1993-1-1:2005)",
+      "grade": "S235",
+      "condition": "Hot-rolled product; nominal thickness at most 40 mm; normal-temperature design constants."
+    },
+    "properties": {
+      "young": {
+        "value": 210000000000.0,
+        "unit": "Pa",
+        "basis": "design",
+        "source": {
+          "document": "EN 1993-1-1",
+          "edition": "2005, including AC2 correction",
+          "location": "3.2.6(1)",
+          "page": "28"
+        },
+        "applicability": "Elastic design constant at normal temperature."
+      },
+      "poisson": {
+        "value": 0.3,
+        "unit": "1",
+        "basis": "design",
+        "source": {
+          "document": "EN 1993-1-1",
+          "edition": "2005, including AC2 correction",
+          "location": "3.2.6(1)",
+          "page": "28"
+        },
+        "applicability": "Elastic design constant at normal temperature."
+      },
+      "expansion": {
+        "value": 1.2e-05,
+        "unit": "K\u207b\u00b9",
+        "basis": "design",
+        "source": {
+          "document": "EN 1993-1-1",
+          "edition": "2005, including AC2 correction",
+          "location": "3.2.6(1)",
+          "page": "28"
+        },
+        "applicability": "Constant prescribed for temperatures at or below 100 deg C; not a thermal-strain curve."
+      },
+      "density": {
+        "value": 7850,
+        "unit": "kg/m\u00b3",
+        "basis": "design",
+        "source": {
+          "document": "EN 1993-1-2",
+          "edition": "2005",
+          "location": "3.2.2(1)",
+          "page": "20"
+        },
+        "applicability": "Nominal unit mass of carbon steel; the source treats it as independent of temperature."
+      },
+      "yield": {
+        "value": 235000000.0,
+        "unit": "Pa",
+        "basis": "design",
+        "source": {
+          "document": "EN 1993-1-1",
+          "edition": "2005, including AC2 correction",
+          "location": "Table 3.1, EN 10025-2 row, t <= 40 mm",
+          "page": "26"
+        },
+        "applicability": "Nominal strength for this grade/thickness; informational only, not a selected safety factor, plastic law or failure criterion."
+      },
+      "tensile": {
+        "value": 360000000.0,
+        "unit": "Pa",
+        "basis": "design",
+        "source": {
+          "document": "EN 1993-1-1",
+          "edition": "2005, including AC2 correction",
+          "location": "Table 3.1, EN 10025-2 row, t <= 40 mm",
+          "page": "26"
+        },
+        "applicability": "Nominal strength for this grade/thickness; informational only, not a selected safety factor, plastic law or failure criterion."
+      }
+    },
+    "curves": {
+      "conductivity": {
+        "unit": "W/(m\u00b7K)",
+        "points": [
+          [
+            293.15,
+            53.334
+          ],
+          [
+            373.15,
+            50.67
+          ],
+          [
+            473.15,
+            47.339999999999996
+          ],
+          [
+            573.15,
+            44.01
+          ],
+          [
+            673.15,
+            40.68
+          ],
+          [
+            773.15,
+            37.349999999999994
+          ],
+          [
+            873.15,
+            34.019999999999996
+          ],
+          [
+            973.15,
+            30.689999999999998
+          ],
+          [
+            1072.15,
+            27.393299999999996
+          ],
+          [
+            1073.15,
+            27.3
+          ],
+          [
+            1473.15,
+            27.3
+          ]
+        ],
+        "basis": "design",
+        "source": {
+          "document": "T. Abeysiriwardena, M. Mahendran, Numerical modelling and fire testing of gypsum plasterboard sheathed cold-formed steel walls, Thin-Walled Structures 180 (2022) 109792, doi:10.1016/j.tws.2022.109792 (accepted manuscript), reproducing the carbon-steel equations of EN 1993-1-2:2005, 3.4.1",
+          "edition": "Accepted manuscript, QUT ePrints 234830 (2022)",
+          "location": "Eqs. (31)-(32), thermal conductivity of steel, 20 \u00b0C to 1200 \u00b0C",
+          "page": "19",
+          "url": "https://eprints.qut.edu.au/234830/"
+        },
+        "applicability": "EN 1993-1-2 design curve of carbon steels, lambda = 54 - 3.33e-2 theta (theta in deg C) from 20 deg C to 800 deg C and 27.3 W/(m K) from 800 deg C to 1200 deg C, tabulated at the listed temperatures (the step at 800 deg C taken over its last degree)."
+      },
+      "specific_heat": {
+        "unit": "J/(kg\u00b7K)",
+        "points": [
+          [
+            293.15,
+            439.80176
+          ],
+          [
+            313.15,
+            453.35808000000003
+          ],
+          [
+            333.15,
+            465.77552
+          ],
+          [
+            353.15,
+            477.16064000000006
+          ],
+          [
+            373.15,
+            487.62000000000006
+          ],
+          [
+            393.15,
+            497.26016
+          ],
+          [
+            413.15,
+            506.18768
+          ],
+          [
+            433.15,
+            514.50912
+          ],
+          [
+            453.15,
+            522.33104
+          ],
+          [
+            473.15,
+            529.76
+          ],
+          [
+            493.15,
+            536.9025599999999
+          ],
+          [
+            513.15,
+            543.86528
+          ],
+          [
+            533.15,
+            550.75472
+          ],
+          [
+            553.15,
+            557.67744
+          ],
+          [
+            573.15,
+            564.74
+          ],
+          [
+            593.15,
+            572.04896
+          ],
+          [
+            613.15,
+            579.7108799999999
+          ],
+          [
+            633.15,
+            587.83232
+          ],
+          [
+            653.15,
+            596.51984
+          ],
+          [
+            673.15,
+            605.88
+          ],
+          [
+            693.15,
+            616.01936
+          ],
+          [
+            713.15,
+            627.04448
+          ],
+          [
+            733.15,
+            639.0619199999999
+          ],
+          [
+            753.15,
+            652.17824
+          ],
+          [
+            773.15,
+            666.5
+          ],
+          [
+            793.15,
+            682.13376
+          ],
+          [
+            813.15,
+            699.18608
+          ],
+          [
+            833.15,
+            717.76352
+          ],
+          [
+            853.15,
+            737.97264
+          ],
+          [
+            872.15,
+            758.7797037800001
+          ],
+          [
+            873.15,
+            760.2173913043479
+          ],
+          [
+            893.15,
+            776.1864406779661
+          ],
+          [
+            910.75,
+            795.5019920318725
+          ],
+          [
+            924.85,
+            816.6604866743917
+          ],
+          [
+            936.25,
+            839.5914552736983
+          ],
+          [
+            945.65,
+            864.5038167938931
+          ],
+          [
+            953.55,
+            891.7291666666665
+          ],
+          [
+            960.15,
+            920.9411764705883
+          ],
+          [
+            965.75,
+            952.387665198238
+          ],
+          [
+            970.55,
+            986.246305418719
+          ],
+          [
+            974.65,
+            1022.2191780821918
+          ],
+          [
+            978.25,
+            1061.197568389058
+          ],
+          [
+            981.35,
+            1102.3087248322154
+          ],
+          [
+            984.15,
+            1147.5555555555557
+          ],
+          [
+            986.55,
+            1194.5365853658532
+          ],
+          [
+            988.75,
+            1246.4464285714291
+          ],
+          [
+            990.65,
+            1300.2439024390244
+          ],
+          [
+            992.35,
+            1357.5957446808527
+          ],
+          [
+            993.85,
+            1417.5606936416204
+          ],
+          [
+            995.25,
+            1483.7358490566048
+          ],
+          [
+            996.45,
+            1550.4897959183645
+          ],
+          [
+            997.55,
+            1622.0294117647043
+          ],
+          [
+            998.55,
+            1697.90476190476
+          ],
+          [
+            999.45,
+            1777.282051282047
+          ],
+          [
+            1000.25,
+            1858.8440366972502
+          ],
+          [
+            1001.05,
+            1953.3267326732644
+          ],
+          [
+            1001.75,
+            2049.1914893617054
+          ],
+          [
+            1002.35,
+            2143.5000000000077
+          ],
+          [
+            1002.95,
+            2251.6097560975522
+          ],
+          [
+            1003.45,
+            2354.5714285714184
+          ],
+          [
+            1003.95,
+            2471.833333333322
+          ],
+          [
+            1004.45,
+            2606.59701492536
+          ],
+          [
+            1004.85,
+            2729.809523809539
+          ],
+          [
+            1005.25,
+            2869.7288135593303
+          ],
+          [
+            1005.65,
+            3030.0
+          ],
+          [
+            1005.95,
+            3166.3846153845934
+          ],
+          [
+            1006.25,
+            3319.4693877551144
+          ],
+          [
+            1006.55,
+            3492.521739130421
+          ],
+          [
+            1006.85,
+            3689.72093023259
+          ],
+          [
+            1007.05,
+            3837.2195121951045
+          ],
+          [
+            1007.25,
+            3999.8461538461734
+          ],
+          [
+            1007.45,
+            4180.054054054011
+          ],
+          [
+            1007.65,
+            4380.857142857143
+          ],
+          [
+            1007.85,
+            4606.000000000055
+          ],
+          [
+            1008.05,
+            4860.193548387066
+          ],
+          [
+            1008.15,
+            5000.0
+          ],
+          [
+            1008.35,
+            4787.857142857097
+          ],
+          [
+            1008.55,
+            4595.000000000021
+          ],
+          [
+            1008.85,
+            4336.489361702092
+          ],
+          [
+            1009.15,
+            4109.0
+          ],
+          [
+            1009.45,
+            3907.264150943425
+          ],
+          [
+            1009.75,
+            3727.142857142844
+          ],
+          [
+            1010.05,
+            3565.338983050859
+          ],
+          [
+            1010.45,
+            3373.571428571449
+          ],
+          [
+            1010.85,
+            3204.7014925372955
+          ],
+          [
+            1011.25,
+            3054.8591549295693
+          ],
+          [
+            1011.75,
+            2889.736842105256
+          ],
+          [
+            1012.25,
+            2744.9999999999936
+          ],
+          [
+            1012.75,
+            2617.0930232558085
+          ],
+          [
+            1013.35,
+            2481.956521739121
+          ],
+          [
+            1013.95,
+            2363.367346938784
+          ],
+          [
+            1014.65,
+            2242.142857142857
+          ],
+          [
+            1015.35,
+            2136.071428571422
+          ],
+          [
+            1016.15,
+            2030.0
+          ],
+          [
+            1017.05,
+            1926.3953488372117
+          ],
+          [
+            1018.05,
+            1827.0143884892107
+          ],
+          [
+            1019.05,
+            1740.973154362418
+          ],
+          [
+            1020.15,
+            1658.75
+          ],
+          [
+            1021.35,
+            1581.0465116279042
+          ],
+          [
+            1022.75,
+            1503.064516129031
+          ],
+          [
+            1024.25,
+            1431.5671641791034
+          ],
+          [
+            1025.85,
+            1366.198156682026
+          ],
+          [
+            1027.65,
+            1303.2978723404256
+          ],
+          [
+            1029.65,
+            1243.8235294117649
+          ],
+          [
+            1031.85,
+            1188.321299638988
+          ],
+          [
+            1034.35,
+            1135.0662251655622
+          ],
+          [
+            1037.05,
+            1086.6413373860187
+          ],
+          [
+            1040.15,
+            1040.0
+          ],
+          [
+            1043.65,
+            996.1392405063291
+          ],
+          [
+            1047.55,
+            955.5990783410141
+          ],
+          [
+            1051.95,
+            917.8033472803351
+          ],
+          [
+            1056.95,
+            882.5000000000002
+          ],
+          [
+            1062.65,
+            849.6153846153846
+          ],
+          [
+            1069.25,
+            818.7327188940092
+          ],
+          [
+            1076.85,
+            790.1169188445665
+          ],
+          [
+            1085.75,
+            763.3823529411764
+          ],
+          [
+            1096.15,
+            738.695652173913
+          ],
+          [
+            1108.45,
+            715.8533077660595
+          ],
+          [
+            1123.25,
+            694.6221662468513
+          ],
+          [
+            1141.15,
+            675.07299270073
+          ],
+          [
+            1161.15,
+            658.5031847133758
+          ],
+          [
+            1172.15,
+            651.0714285714286
+          ],
+          [
+            1173.15,
+            650.0
+          ],
+          [
+            1473.15,
+            650.0
+          ]
+        ],
+        "basis": "design",
+        "source": {
+          "document": "T. Abeysiriwardena, M. Mahendran, Numerical modelling and fire testing of gypsum plasterboard sheathed cold-formed steel walls, Thin-Walled Structures 180 (2022) 109792, doi:10.1016/j.tws.2022.109792 (accepted manuscript), reproducing the carbon-steel equations of EN 1993-1-2:2005, 3.4.1",
+          "edition": "Accepted manuscript, QUT ePrints 234830 (2022)",
+          "location": "Eqs. (27)-(30), specific heat of steel, 20 \u00b0C to 1200 \u00b0C",
+          "page": "19",
+          "url": "https://eprints.qut.edu.au/234830/"
+        },
+        "applicability": "EN 1993-1-2 design curve of carbon steels: c = 425 + 7.73e-1 theta - 1.69e-3 theta^2 + 2.22e-6 theta^3 below 600 deg C, 666 + 13002/(738 - theta) to 735 deg C, 545 + 17820/(theta - 731) to 900 deg C and 650 J/(kg K) to 1200 deg C (theta in deg C), with the 5000 J/(kg K) peak of the austenite transformation at 735 deg C; tabulated so that linear interpolation stays within 0.1 % of the equations."
+      }
+    }
+  },
+  {
+    "id": "EN10025-S275",
+    "name": "Structural steel S275",
+    "family": "steel",
+    "designation": {
+      "standard": "EN 10025-2 (elastic/thermal constants from EN 1993-1-1/1-2; strength from published EN 10025-1 DoP)",
+      "grade": "S275JR / 1.0044",
+      "condition": "Hot-rolled strip S275JR; strength minimums limited to nominal thickness at most 16 mm (tensile range 410-560 MPa up to 25.4 mm); normal-temperature design elastic constants."
+    },
+    "properties": {
+      "young": {
+        "value": 210000000000.0,
+        "unit": "Pa",
+        "basis": "design",
+        "source": {
+          "document": "EN 1993-1-1",
+          "edition": "2005, including AC2 correction",
+          "location": "3.2.6(1)",
+          "page": "28"
+        },
+        "applicability": "Elastic design constant at normal temperature."
+      },
+      "poisson": {
+        "value": 0.3,
+        "unit": "1",
+        "basis": "design",
+        "source": {
+          "document": "EN 1993-1-1",
+          "edition": "2005, including AC2 correction",
+          "location": "3.2.6(1)",
+          "page": "28"
+        },
+        "applicability": "Elastic design constant at normal temperature."
+      },
+      "expansion": {
+        "value": 1.2e-05,
+        "unit": "K\u207b\u00b9",
+        "basis": "design",
+        "source": {
+          "document": "EN 1993-1-1",
+          "edition": "2005, including AC2 correction",
+          "location": "3.2.6(1)",
+          "page": "28"
+        },
+        "applicability": "Constant prescribed for temperatures at or below 100 deg C; not a thermal-strain curve."
+      },
+      "density": {
+        "value": 7850,
+        "unit": "kg/m\u00b3",
+        "basis": "design",
+        "source": {
+          "document": "EN 1993-1-2",
+          "edition": "2005",
+          "location": "3.2.2(1)",
+          "page": "20"
+        },
+        "applicability": "Nominal unit mass of carbon steel; the source treats it as independent of temperature."
+      },
+      "yield": {
+        "value": 275000000.0,
+        "unit": "Pa",
+        "basis": "minimum",
+        "source": {
+          "document": "thyssenkrupp Steel Europe AG, Declaration of Performance (DoP) for Hot rolled strip S275JR / 1.0044 (EN 10025-1:2004)",
+          "edition": "DoP No. WB-UKCA-0011-10051-S275JR-TKSE-30102023 (30 October 2023)",
+          "location": "Section 7, Declared performance/s, Yield strength, nominal thickness <= 16 mm",
+          "page": "2",
+          "url": "https://www.thyssenkrupp-steel.com/media/content_1/publikationen/produktinformationen/wb_ukca_okt_23/wb-ukca-0011-10051-s275jr-tkse-30102023.pdf"
+        },
+        "applicability": "Published minimum yield strength for hot-rolled strip S275JR up to 16 mm nominal thickness; informational only, not a selected safety factor, plastic law or failure criterion."
+      },
+      "tensile": {
+        "value": 410000000.0,
+        "unit": "Pa",
+        "basis": "minimum",
+        "source": {
+          "document": "thyssenkrupp Steel Europe AG, Declaration of Performance (DoP) for Hot rolled strip S275JR / 1.0044 (EN 10025-1:2004)",
+          "edition": "DoP No. WB-UKCA-0011-10051-S275JR-TKSE-30102023 (30 October 2023)",
+          "location": "Section 7, Declared performance/s, Tensile strength, nominal thickness <= 25.4 mm (410-560 MPa)",
+          "page": "2",
+          "url": "https://www.thyssenkrupp-steel.com/media/content_1/publikationen/produktinformationen/wb_ukca_okt_23/wb-ukca-0011-10051-s275jr-tkse-30102023.pdf"
+        },
+        "applicability": "Published minimum tensile strength (lower bound of 410-560 MPa) for hot-rolled strip S275JR up to 25.4 mm nominal thickness; informational only, not a selected safety factor, plastic law or failure criterion."
+      }
+    },
+    "curves": {
+      "conductivity": {
+        "unit": "W/(m\u00b7K)",
+        "points": [
+          [
+            293.15,
+            53.334
+          ],
+          [
+            373.15,
+            50.67
+          ],
+          [
+            473.15,
+            47.339999999999996
+          ],
+          [
+            573.15,
+            44.01
+          ],
+          [
+            673.15,
+            40.68
+          ],
+          [
+            773.15,
+            37.349999999999994
+          ],
+          [
+            873.15,
+            34.019999999999996
+          ],
+          [
+            973.15,
+            30.689999999999998
+          ],
+          [
+            1072.15,
+            27.393299999999996
+          ],
+          [
+            1073.15,
+            27.3
+          ],
+          [
+            1473.15,
+            27.3
+          ]
+        ],
+        "basis": "design",
+        "source": {
+          "document": "T. Abeysiriwardena, M. Mahendran, Numerical modelling and fire testing of gypsum plasterboard sheathed cold-formed steel walls, Thin-Walled Structures 180 (2022) 109792, doi:10.1016/j.tws.2022.109792 (accepted manuscript), reproducing the carbon-steel equations of EN 1993-1-2:2005, 3.4.1",
+          "edition": "Accepted manuscript, QUT ePrints 234830 (2022)",
+          "location": "Eqs. (31)-(32), thermal conductivity of steel, 20 \u00b0C to 1200 \u00b0C",
+          "page": "19",
+          "url": "https://eprints.qut.edu.au/234830/"
+        },
+        "applicability": "EN 1993-1-2 design curve of carbon steels, lambda = 54 - 3.33e-2 theta (theta in deg C) from 20 deg C to 800 deg C and 27.3 W/(m K) from 800 deg C to 1200 deg C, tabulated at the listed temperatures (the step at 800 deg C taken over its last degree)."
+      },
+      "specific_heat": {
+        "unit": "J/(kg\u00b7K)",
+        "points": [
+          [
+            293.15,
+            439.80176
+          ],
+          [
+            313.15,
+            453.35808000000003
+          ],
+          [
+            333.15,
+            465.77552
+          ],
+          [
+            353.15,
+            477.16064000000006
+          ],
+          [
+            373.15,
+            487.62000000000006
+          ],
+          [
+            393.15,
+            497.26016
+          ],
+          [
+            413.15,
+            506.18768
+          ],
+          [
+            433.15,
+            514.50912
+          ],
+          [
+            453.15,
+            522.33104
+          ],
+          [
+            473.15,
+            529.76
+          ],
+          [
+            493.15,
+            536.9025599999999
+          ],
+          [
+            513.15,
+            543.86528
+          ],
+          [
+            533.15,
+            550.75472
+          ],
+          [
+            553.15,
+            557.67744
+          ],
+          [
+            573.15,
+            564.74
+          ],
+          [
+            593.15,
+            572.04896
+          ],
+          [
+            613.15,
+            579.7108799999999
+          ],
+          [
+            633.15,
+            587.83232
+          ],
+          [
+            653.15,
+            596.51984
+          ],
+          [
+            673.15,
+            605.88
+          ],
+          [
+            693.15,
+            616.01936
+          ],
+          [
+            713.15,
+            627.04448
+          ],
+          [
+            733.15,
+            639.0619199999999
+          ],
+          [
+            753.15,
+            652.17824
+          ],
+          [
+            773.15,
+            666.5
+          ],
+          [
+            793.15,
+            682.13376
+          ],
+          [
+            813.15,
+            699.18608
+          ],
+          [
+            833.15,
+            717.76352
+          ],
+          [
+            853.15,
+            737.97264
+          ],
+          [
+            872.15,
+            758.7797037800001
+          ],
+          [
+            873.15,
+            760.2173913043479
+          ],
+          [
+            893.15,
+            776.1864406779661
+          ],
+          [
+            910.75,
+            795.5019920318725
+          ],
+          [
+            924.85,
+            816.6604866743917
+          ],
+          [
+            936.25,
+            839.5914552736983
+          ],
+          [
+            945.65,
+            864.5038167938931
+          ],
+          [
+            953.55,
+            891.7291666666665
+          ],
+          [
+            960.15,
+            920.9411764705883
+          ],
+          [
+            965.75,
+            952.387665198238
+          ],
+          [
+            970.55,
+            986.246305418719
+          ],
+          [
+            974.65,
+            1022.2191780821918
+          ],
+          [
+            978.25,
+            1061.197568389058
+          ],
+          [
+            981.35,
+            1102.3087248322154
+          ],
+          [
+            984.15,
+            1147.5555555555557
+          ],
+          [
+            986.55,
+            1194.5365853658532
+          ],
+          [
+            988.75,
+            1246.4464285714291
+          ],
+          [
+            990.65,
+            1300.2439024390244
+          ],
+          [
+            992.35,
+            1357.5957446808527
+          ],
+          [
+            993.85,
+            1417.5606936416204
+          ],
+          [
+            995.25,
+            1483.7358490566048
+          ],
+          [
+            996.45,
+            1550.4897959183645
+          ],
+          [
+            997.55,
+            1622.0294117647043
+          ],
+          [
+            998.55,
+            1697.90476190476
+          ],
+          [
+            999.45,
+            1777.282051282047
+          ],
+          [
+            1000.25,
+            1858.8440366972502
+          ],
+          [
+            1001.05,
+            1953.3267326732644
+          ],
+          [
+            1001.75,
+            2049.1914893617054
+          ],
+          [
+            1002.35,
+            2143.5000000000077
+          ],
+          [
+            1002.95,
+            2251.6097560975522
+          ],
+          [
+            1003.45,
+            2354.5714285714184
+          ],
+          [
+            1003.95,
+            2471.833333333322
+          ],
+          [
+            1004.45,
+            2606.59701492536
+          ],
+          [
+            1004.85,
+            2729.809523809539
+          ],
+          [
+            1005.25,
+            2869.7288135593303
+          ],
+          [
+            1005.65,
+            3030.0
+          ],
+          [
+            1005.95,
+            3166.3846153845934
+          ],
+          [
+            1006.25,
+            3319.4693877551144
+          ],
+          [
+            1006.55,
+            3492.521739130421
+          ],
+          [
+            1006.85,
+            3689.72093023259
+          ],
+          [
+            1007.05,
+            3837.2195121951045
+          ],
+          [
+            1007.25,
+            3999.8461538461734
+          ],
+          [
+            1007.45,
+            4180.054054054011
+          ],
+          [
+            1007.65,
+            4380.857142857143
+          ],
+          [
+            1007.85,
+            4606.000000000055
+          ],
+          [
+            1008.05,
+            4860.193548387066
+          ],
+          [
+            1008.15,
+            5000.0
+          ],
+          [
+            1008.35,
+            4787.857142857097
+          ],
+          [
+            1008.55,
+            4595.000000000021
+          ],
+          [
+            1008.85,
+            4336.489361702092
+          ],
+          [
+            1009.15,
+            4109.0
+          ],
+          [
+            1009.45,
+            3907.264150943425
+          ],
+          [
+            1009.75,
+            3727.142857142844
+          ],
+          [
+            1010.05,
+            3565.338983050859
+          ],
+          [
+            1010.45,
+            3373.571428571449
+          ],
+          [
+            1010.85,
+            3204.7014925372955
+          ],
+          [
+            1011.25,
+            3054.8591549295693
+          ],
+          [
+            1011.75,
+            2889.736842105256
+          ],
+          [
+            1012.25,
+            2744.9999999999936
+          ],
+          [
+            1012.75,
+            2617.0930232558085
+          ],
+          [
+            1013.35,
+            2481.956521739121
+          ],
+          [
+            1013.95,
+            2363.367346938784
+          ],
+          [
+            1014.65,
+            2242.142857142857
+          ],
+          [
+            1015.35,
+            2136.071428571422
+          ],
+          [
+            1016.15,
+            2030.0
+          ],
+          [
+            1017.05,
+            1926.3953488372117
+          ],
+          [
+            1018.05,
+            1827.0143884892107
+          ],
+          [
+            1019.05,
+            1740.973154362418
+          ],
+          [
+            1020.15,
+            1658.75
+          ],
+          [
+            1021.35,
+            1581.0465116279042
+          ],
+          [
+            1022.75,
+            1503.064516129031
+          ],
+          [
+            1024.25,
+            1431.5671641791034
+          ],
+          [
+            1025.85,
+            1366.198156682026
+          ],
+          [
+            1027.65,
+            1303.2978723404256
+          ],
+          [
+            1029.65,
+            1243.8235294117649
+          ],
+          [
+            1031.85,
+            1188.321299638988
+          ],
+          [
+            1034.35,
+            1135.0662251655622
+          ],
+          [
+            1037.05,
+            1086.6413373860187
+          ],
+          [
+            1040.15,
+            1040.0
+          ],
+          [
+            1043.65,
+            996.1392405063291
+          ],
+          [
+            1047.55,
+            955.5990783410141
+          ],
+          [
+            1051.95,
+            917.8033472803351
+          ],
+          [
+            1056.95,
+            882.5000000000002
+          ],
+          [
+            1062.65,
+            849.6153846153846
+          ],
+          [
+            1069.25,
+            818.7327188940092
+          ],
+          [
+            1076.85,
+            790.1169188445665
+          ],
+          [
+            1085.75,
+            763.3823529411764
+          ],
+          [
+            1096.15,
+            738.695652173913
+          ],
+          [
+            1108.45,
+            715.8533077660595
+          ],
+          [
+            1123.25,
+            694.6221662468513
+          ],
+          [
+            1141.15,
+            675.07299270073
+          ],
+          [
+            1161.15,
+            658.5031847133758
+          ],
+          [
+            1172.15,
+            651.0714285714286
+          ],
+          [
+            1173.15,
+            650.0
+          ],
+          [
+            1473.15,
+            650.0
+          ]
+        ],
+        "basis": "design",
+        "source": {
+          "document": "T. Abeysiriwardena, M. Mahendran, Numerical modelling and fire testing of gypsum plasterboard sheathed cold-formed steel walls, Thin-Walled Structures 180 (2022) 109792, doi:10.1016/j.tws.2022.109792 (accepted manuscript), reproducing the carbon-steel equations of EN 1993-1-2:2005, 3.4.1",
+          "edition": "Accepted manuscript, QUT ePrints 234830 (2022)",
+          "location": "Eqs. (27)-(30), specific heat of steel, 20 \u00b0C to 1200 \u00b0C",
+          "page": "19",
+          "url": "https://eprints.qut.edu.au/234830/"
+        },
+        "applicability": "EN 1993-1-2 design curve of carbon steels: c = 425 + 7.73e-1 theta - 1.69e-3 theta^2 + 2.22e-6 theta^3 below 600 deg C, 666 + 13002/(738 - theta) to 735 deg C, 545 + 17820/(theta - 731) to 900 deg C and 650 J/(kg K) to 1200 deg C (theta in deg C), with the 5000 J/(kg K) peak of the austenite transformation at 735 deg C; tabulated so that linear interpolation stays within 0.1 % of the equations."
+      }
+    }
+  },
+  {
+    "id": "EN10025-S355",
+    "name": "Structural steel S355",
+    "family": "steel",
+    "designation": {
+      "standard": "EN 10025-2 (as listed in EN 1993-1-1:2005)",
+      "grade": "S355",
+      "condition": "Hot-rolled product; nominal thickness at most 40 mm; normal-temperature design constants."
+    },
+    "properties": {
+      "young": {
+        "value": 210000000000.0,
+        "unit": "Pa",
+        "basis": "design",
+        "source": {
+          "document": "EN 1993-1-1",
+          "edition": "2005, including AC2 correction",
+          "location": "3.2.6(1)",
+          "page": "28"
+        },
+        "applicability": "Elastic design constant at normal temperature."
+      },
+      "poisson": {
+        "value": 0.3,
+        "unit": "1",
+        "basis": "design",
+        "source": {
+          "document": "EN 1993-1-1",
+          "edition": "2005, including AC2 correction",
+          "location": "3.2.6(1)",
+          "page": "28"
+        },
+        "applicability": "Elastic design constant at normal temperature."
+      },
+      "expansion": {
+        "value": 1.2e-05,
+        "unit": "K\u207b\u00b9",
+        "basis": "design",
+        "source": {
+          "document": "EN 1993-1-1",
+          "edition": "2005, including AC2 correction",
+          "location": "3.2.6(1)",
+          "page": "28"
+        },
+        "applicability": "Constant prescribed for temperatures at or below 100 deg C; not a thermal-strain curve."
+      },
+      "density": {
+        "value": 7850,
+        "unit": "kg/m\u00b3",
+        "basis": "design",
+        "source": {
+          "document": "EN 1993-1-2",
+          "edition": "2005",
+          "location": "3.2.2(1)",
+          "page": "20"
+        },
+        "applicability": "Nominal unit mass of carbon steel; the source treats it as independent of temperature."
+      },
+      "yield": {
+        "value": 355000000.0,
+        "unit": "Pa",
+        "basis": "design",
+        "source": {
+          "document": "EN 1993-1-1",
+          "edition": "2005, including AC2 correction",
+          "location": "Table 3.1, EN 10025-2 row, t <= 40 mm",
+          "page": "26"
+        },
+        "applicability": "Nominal strength for this grade/thickness; informational only, not a selected safety factor, plastic law or failure criterion."
+      },
+      "tensile": {
+        "value": 510000000.0,
+        "unit": "Pa",
+        "basis": "design",
+        "source": {
+          "document": "EN 1993-1-1",
+          "edition": "2005, including AC2 correction",
+          "location": "Table 3.1, EN 10025-2 row, t <= 40 mm",
+          "page": "26"
+        },
+        "applicability": "Nominal strength for this grade/thickness; informational only, not a selected safety factor, plastic law or failure criterion."
+      }
+    },
+    "curves": {
+      "conductivity": {
+        "unit": "W/(m\u00b7K)",
+        "points": [
+          [
+            293.15,
+            53.334
+          ],
+          [
+            373.15,
+            50.67
+          ],
+          [
+            473.15,
+            47.339999999999996
+          ],
+          [
+            573.15,
+            44.01
+          ],
+          [
+            673.15,
+            40.68
+          ],
+          [
+            773.15,
+            37.349999999999994
+          ],
+          [
+            873.15,
+            34.019999999999996
+          ],
+          [
+            973.15,
+            30.689999999999998
+          ],
+          [
+            1072.15,
+            27.393299999999996
+          ],
+          [
+            1073.15,
+            27.3
+          ],
+          [
+            1473.15,
+            27.3
+          ]
+        ],
+        "basis": "design",
+        "source": {
+          "document": "T. Abeysiriwardena, M. Mahendran, Numerical modelling and fire testing of gypsum plasterboard sheathed cold-formed steel walls, Thin-Walled Structures 180 (2022) 109792, doi:10.1016/j.tws.2022.109792 (accepted manuscript), reproducing the carbon-steel equations of EN 1993-1-2:2005, 3.4.1",
+          "edition": "Accepted manuscript, QUT ePrints 234830 (2022)",
+          "location": "Eqs. (31)-(32), thermal conductivity of steel, 20 \u00b0C to 1200 \u00b0C",
+          "page": "19",
+          "url": "https://eprints.qut.edu.au/234830/"
+        },
+        "applicability": "EN 1993-1-2 design curve of carbon steels, lambda = 54 - 3.33e-2 theta (theta in deg C) from 20 deg C to 800 deg C and 27.3 W/(m K) from 800 deg C to 1200 deg C, tabulated at the listed temperatures (the step at 800 deg C taken over its last degree)."
+      },
+      "specific_heat": {
+        "unit": "J/(kg\u00b7K)",
+        "points": [
+          [
+            293.15,
+            439.80176
+          ],
+          [
+            313.15,
+            453.35808000000003
+          ],
+          [
+            333.15,
+            465.77552
+          ],
+          [
+            353.15,
+            477.16064000000006
+          ],
+          [
+            373.15,
+            487.62000000000006
+          ],
+          [
+            393.15,
+            497.26016
+          ],
+          [
+            413.15,
+            506.18768
+          ],
+          [
+            433.15,
+            514.50912
+          ],
+          [
+            453.15,
+            522.33104
+          ],
+          [
+            473.15,
+            529.76
+          ],
+          [
+            493.15,
+            536.9025599999999
+          ],
+          [
+            513.15,
+            543.86528
+          ],
+          [
+            533.15,
+            550.75472
+          ],
+          [
+            553.15,
+            557.67744
+          ],
+          [
+            573.15,
+            564.74
+          ],
+          [
+            593.15,
+            572.04896
+          ],
+          [
+            613.15,
+            579.7108799999999
+          ],
+          [
+            633.15,
+            587.83232
+          ],
+          [
+            653.15,
+            596.51984
+          ],
+          [
+            673.15,
+            605.88
+          ],
+          [
+            693.15,
+            616.01936
+          ],
+          [
+            713.15,
+            627.04448
+          ],
+          [
+            733.15,
+            639.0619199999999
+          ],
+          [
+            753.15,
+            652.17824
+          ],
+          [
+            773.15,
+            666.5
+          ],
+          [
+            793.15,
+            682.13376
+          ],
+          [
+            813.15,
+            699.18608
+          ],
+          [
+            833.15,
+            717.76352
+          ],
+          [
+            853.15,
+            737.97264
+          ],
+          [
+            872.15,
+            758.7797037800001
+          ],
+          [
+            873.15,
+            760.2173913043479
+          ],
+          [
+            893.15,
+            776.1864406779661
+          ],
+          [
+            910.75,
+            795.5019920318725
+          ],
+          [
+            924.85,
+            816.6604866743917
+          ],
+          [
+            936.25,
+            839.5914552736983
+          ],
+          [
+            945.65,
+            864.5038167938931
+          ],
+          [
+            953.55,
+            891.7291666666665
+          ],
+          [
+            960.15,
+            920.9411764705883
+          ],
+          [
+            965.75,
+            952.387665198238
+          ],
+          [
+            970.55,
+            986.246305418719
+          ],
+          [
+            974.65,
+            1022.2191780821918
+          ],
+          [
+            978.25,
+            1061.197568389058
+          ],
+          [
+            981.35,
+            1102.3087248322154
+          ],
+          [
+            984.15,
+            1147.5555555555557
+          ],
+          [
+            986.55,
+            1194.5365853658532
+          ],
+          [
+            988.75,
+            1246.4464285714291
+          ],
+          [
+            990.65,
+            1300.2439024390244
+          ],
+          [
+            992.35,
+            1357.5957446808527
+          ],
+          [
+            993.85,
+            1417.5606936416204
+          ],
+          [
+            995.25,
+            1483.7358490566048
+          ],
+          [
+            996.45,
+            1550.4897959183645
+          ],
+          [
+            997.55,
+            1622.0294117647043
+          ],
+          [
+            998.55,
+            1697.90476190476
+          ],
+          [
+            999.45,
+            1777.282051282047
+          ],
+          [
+            1000.25,
+            1858.8440366972502
+          ],
+          [
+            1001.05,
+            1953.3267326732644
+          ],
+          [
+            1001.75,
+            2049.1914893617054
+          ],
+          [
+            1002.35,
+            2143.5000000000077
+          ],
+          [
+            1002.95,
+            2251.6097560975522
+          ],
+          [
+            1003.45,
+            2354.5714285714184
+          ],
+          [
+            1003.95,
+            2471.833333333322
+          ],
+          [
+            1004.45,
+            2606.59701492536
+          ],
+          [
+            1004.85,
+            2729.809523809539
+          ],
+          [
+            1005.25,
+            2869.7288135593303
+          ],
+          [
+            1005.65,
+            3030.0
+          ],
+          [
+            1005.95,
+            3166.3846153845934
+          ],
+          [
+            1006.25,
+            3319.4693877551144
+          ],
+          [
+            1006.55,
+            3492.521739130421
+          ],
+          [
+            1006.85,
+            3689.72093023259
+          ],
+          [
+            1007.05,
+            3837.2195121951045
+          ],
+          [
+            1007.25,
+            3999.8461538461734
+          ],
+          [
+            1007.45,
+            4180.054054054011
+          ],
+          [
+            1007.65,
+            4380.857142857143
+          ],
+          [
+            1007.85,
+            4606.000000000055
+          ],
+          [
+            1008.05,
+            4860.193548387066
+          ],
+          [
+            1008.15,
+            5000.0
+          ],
+          [
+            1008.35,
+            4787.857142857097
+          ],
+          [
+            1008.55,
+            4595.000000000021
+          ],
+          [
+            1008.85,
+            4336.489361702092
+          ],
+          [
+            1009.15,
+            4109.0
+          ],
+          [
+            1009.45,
+            3907.264150943425
+          ],
+          [
+            1009.75,
+            3727.142857142844
+          ],
+          [
+            1010.05,
+            3565.338983050859
+          ],
+          [
+            1010.45,
+            3373.571428571449
+          ],
+          [
+            1010.85,
+            3204.7014925372955
+          ],
+          [
+            1011.25,
+            3054.8591549295693
+          ],
+          [
+            1011.75,
+            2889.736842105256
+          ],
+          [
+            1012.25,
+            2744.9999999999936
+          ],
+          [
+            1012.75,
+            2617.0930232558085
+          ],
+          [
+            1013.35,
+            2481.956521739121
+          ],
+          [
+            1013.95,
+            2363.367346938784
+          ],
+          [
+            1014.65,
+            2242.142857142857
+          ],
+          [
+            1015.35,
+            2136.071428571422
+          ],
+          [
+            1016.15,
+            2030.0
+          ],
+          [
+            1017.05,
+            1926.3953488372117
+          ],
+          [
+            1018.05,
+            1827.0143884892107
+          ],
+          [
+            1019.05,
+            1740.973154362418
+          ],
+          [
+            1020.15,
+            1658.75
+          ],
+          [
+            1021.35,
+            1581.0465116279042
+          ],
+          [
+            1022.75,
+            1503.064516129031
+          ],
+          [
+            1024.25,
+            1431.5671641791034
+          ],
+          [
+            1025.85,
+            1366.198156682026
+          ],
+          [
+            1027.65,
+            1303.2978723404256
+          ],
+          [
+            1029.65,
+            1243.8235294117649
+          ],
+          [
+            1031.85,
+            1188.321299638988
+          ],
+          [
+            1034.35,
+            1135.0662251655622
+          ],
+          [
+            1037.05,
+            1086.6413373860187
+          ],
+          [
+            1040.15,
+            1040.0
+          ],
+          [
+            1043.65,
+            996.1392405063291
+          ],
+          [
+            1047.55,
+            955.5990783410141
+          ],
+          [
+            1051.95,
+            917.8033472803351
+          ],
+          [
+            1056.95,
+            882.5000000000002
+          ],
+          [
+            1062.65,
+            849.6153846153846
+          ],
+          [
+            1069.25,
+            818.7327188940092
+          ],
+          [
+            1076.85,
+            790.1169188445665
+          ],
+          [
+            1085.75,
+            763.3823529411764
+          ],
+          [
+            1096.15,
+            738.695652173913
+          ],
+          [
+            1108.45,
+            715.8533077660595
+          ],
+          [
+            1123.25,
+            694.6221662468513
+          ],
+          [
+            1141.15,
+            675.07299270073
+          ],
+          [
+            1161.15,
+            658.5031847133758
+          ],
+          [
+            1172.15,
+            651.0714285714286
+          ],
+          [
+            1173.15,
+            650.0
+          ],
+          [
+            1473.15,
+            650.0
+          ]
+        ],
+        "basis": "design",
+        "source": {
+          "document": "T. Abeysiriwardena, M. Mahendran, Numerical modelling and fire testing of gypsum plasterboard sheathed cold-formed steel walls, Thin-Walled Structures 180 (2022) 109792, doi:10.1016/j.tws.2022.109792 (accepted manuscript), reproducing the carbon-steel equations of EN 1993-1-2:2005, 3.4.1",
+          "edition": "Accepted manuscript, QUT ePrints 234830 (2022)",
+          "location": "Eqs. (27)-(30), specific heat of steel, 20 \u00b0C to 1200 \u00b0C",
+          "page": "19",
+          "url": "https://eprints.qut.edu.au/234830/"
+        },
+        "applicability": "EN 1993-1-2 design curve of carbon steels: c = 425 + 7.73e-1 theta - 1.69e-3 theta^2 + 2.22e-6 theta^3 below 600 deg C, 666 + 13002/(738 - theta) to 735 deg C, 545 + 17820/(theta - 731) to 900 deg C and 650 J/(kg K) to 1200 deg C (theta in deg C), with the 5000 J/(kg K) peak of the austenite transformation at 735 deg C; tabulated so that linear interpolation stays within 0.1 % of the equations."
+      }
+    }
+  },
+  {
+    "id": "EN10025-S460N",
+    "name": "Structural steel S460N",
+    "family": "steel",
+    "designation": {
+      "standard": "EN 10025-3 (elastic/thermal constants from EN 1993-1-1/1-2; strength from published EN 10025-1 DoP)",
+      "grade": "S460N / 1.8901",
+      "condition": "Normalized fine-grain steel plate S460N; strength minimums limited to nominal thickness 3 to 16 mm (tensile range 540-720 MPa up to 100 mm); normal-temperature design elastic constants."
+    },
+    "properties": {
+      "young": {
+        "value": 210000000000.0,
+        "unit": "Pa",
+        "basis": "design",
+        "source": {
+          "document": "EN 1993-1-1",
+          "edition": "2005, including AC2 correction",
+          "location": "3.2.6(1)",
+          "page": "28"
+        },
+        "applicability": "Elastic design constant at normal temperature."
+      },
+      "poisson": {
+        "value": 0.3,
+        "unit": "1",
+        "basis": "design",
+        "source": {
+          "document": "EN 1993-1-1",
+          "edition": "2005, including AC2 correction",
+          "location": "3.2.6(1)",
+          "page": "28"
+        },
+        "applicability": "Elastic design constant at normal temperature."
+      },
+      "expansion": {
+        "value": 1.2e-05,
+        "unit": "K\u207b\u00b9",
+        "basis": "design",
+        "source": {
+          "document": "EN 1993-1-1",
+          "edition": "2005, including AC2 correction",
+          "location": "3.2.6(1)",
+          "page": "28"
+        },
+        "applicability": "Constant prescribed for temperatures at or below 100 deg C; not a thermal-strain curve."
+      },
+      "density": {
+        "value": 7850,
+        "unit": "kg/m\u00b3",
+        "basis": "design",
+        "source": {
+          "document": "EN 1993-1-2",
+          "edition": "2005",
+          "location": "3.2.2(1)",
+          "page": "20"
+        },
+        "applicability": "Nominal unit mass of carbon steel; the source treats it as independent of temperature."
+      },
+      "yield": {
+        "value": 460000000.0,
+        "unit": "Pa",
+        "basis": "minimum",
+        "source": {
+          "document": "thyssenkrupp Steel Europe AG, Declaration of Performance (DoP) for Plate S460N / 1.8901 (EN 10025-1:2004)",
+          "edition": "DoP No. GBQ-0027-S460N-TKSE-CPR-01042021 (12 April 2021)",
+          "location": "Section 7, Declared performance/s (English section), Yield strength, nominal thickness <= 16 mm",
+          "page": "5",
+          "url": "https://www.thyssenkrupp-steel.com/media/content_1/publikationen/produktinformationen/gbq/april_2021/gbq-0027-s460n-tkse-cpr-01042021.pdf"
+        },
+        "applicability": "Published minimum yield strength for plate S460N up to 16 mm nominal thickness (drops to 440 MPa for > 16 to <= 40 mm); informational only, not a selected safety factor, plastic law or failure criterion."
+      },
+      "tensile": {
+        "value": 540000000.0,
+        "unit": "Pa",
+        "basis": "minimum",
+        "source": {
+          "document": "thyssenkrupp Steel Europe AG, Declaration of Performance (DoP) for Plate S460N / 1.8901 (EN 10025-1:2004)",
+          "edition": "DoP No. GBQ-0027-S460N-TKSE-CPR-01042021 (12 April 2021)",
+          "location": "Section 7, Declared performance/s (English section), Tensile strength, nominal thickness 3 to 100 mm (540-720 MPa)",
+          "page": "5",
+          "url": "https://www.thyssenkrupp-steel.com/media/content_1/publikationen/produktinformationen/gbq/april_2021/gbq-0027-s460n-tkse-cpr-01042021.pdf"
+        },
+        "applicability": "Published minimum tensile strength (lower bound of 540-720 MPa) for plate S460N from 3 to 100 mm nominal thickness; informational only, not a selected safety factor, plastic law or failure criterion."
+      }
+    },
+    "curves": {
+      "conductivity": {
+        "unit": "W/(m\u00b7K)",
+        "points": [
+          [
+            293.15,
+            53.334
+          ],
+          [
+            373.15,
+            50.67
+          ],
+          [
+            473.15,
+            47.339999999999996
+          ],
+          [
+            573.15,
+            44.01
+          ],
+          [
+            673.15,
+            40.68
+          ],
+          [
+            773.15,
+            37.349999999999994
+          ],
+          [
+            873.15,
+            34.019999999999996
+          ],
+          [
+            973.15,
+            30.689999999999998
+          ],
+          [
+            1072.15,
+            27.393299999999996
+          ],
+          [
+            1073.15,
+            27.3
+          ],
+          [
+            1473.15,
+            27.3
+          ]
+        ],
+        "basis": "design",
+        "source": {
+          "document": "T. Abeysiriwardena, M. Mahendran, Numerical modelling and fire testing of gypsum plasterboard sheathed cold-formed steel walls, Thin-Walled Structures 180 (2022) 109792, doi:10.1016/j.tws.2022.109792 (accepted manuscript), reproducing the carbon-steel equations of EN 1993-1-2:2005, 3.4.1",
+          "edition": "Accepted manuscript, QUT ePrints 234830 (2022)",
+          "location": "Eqs. (31)-(32), thermal conductivity of steel, 20 \u00b0C to 1200 \u00b0C",
+          "page": "19",
+          "url": "https://eprints.qut.edu.au/234830/"
+        },
+        "applicability": "EN 1993-1-2 design curve of carbon steels, lambda = 54 - 3.33e-2 theta (theta in deg C) from 20 deg C to 800 deg C and 27.3 W/(m K) from 800 deg C to 1200 deg C, tabulated at the listed temperatures (the step at 800 deg C taken over its last degree)."
+      },
+      "specific_heat": {
+        "unit": "J/(kg\u00b7K)",
+        "points": [
+          [
+            293.15,
+            439.80176
+          ],
+          [
+            313.15,
+            453.35808000000003
+          ],
+          [
+            333.15,
+            465.77552
+          ],
+          [
+            353.15,
+            477.16064000000006
+          ],
+          [
+            373.15,
+            487.62000000000006
+          ],
+          [
+            393.15,
+            497.26016
+          ],
+          [
+            413.15,
+            506.18768
+          ],
+          [
+            433.15,
+            514.50912
+          ],
+          [
+            453.15,
+            522.33104
+          ],
+          [
+            473.15,
+            529.76
+          ],
+          [
+            493.15,
+            536.9025599999999
+          ],
+          [
+            513.15,
+            543.86528
+          ],
+          [
+            533.15,
+            550.75472
+          ],
+          [
+            553.15,
+            557.67744
+          ],
+          [
+            573.15,
+            564.74
+          ],
+          [
+            593.15,
+            572.04896
+          ],
+          [
+            613.15,
+            579.7108799999999
+          ],
+          [
+            633.15,
+            587.83232
+          ],
+          [
+            653.15,
+            596.51984
+          ],
+          [
+            673.15,
+            605.88
+          ],
+          [
+            693.15,
+            616.01936
+          ],
+          [
+            713.15,
+            627.04448
+          ],
+          [
+            733.15,
+            639.0619199999999
+          ],
+          [
+            753.15,
+            652.17824
+          ],
+          [
+            773.15,
+            666.5
+          ],
+          [
+            793.15,
+            682.13376
+          ],
+          [
+            813.15,
+            699.18608
+          ],
+          [
+            833.15,
+            717.76352
+          ],
+          [
+            853.15,
+            737.97264
+          ],
+          [
+            872.15,
+            758.7797037800001
+          ],
+          [
+            873.15,
+            760.2173913043479
+          ],
+          [
+            893.15,
+            776.1864406779661
+          ],
+          [
+            910.75,
+            795.5019920318725
+          ],
+          [
+            924.85,
+            816.6604866743917
+          ],
+          [
+            936.25,
+            839.5914552736983
+          ],
+          [
+            945.65,
+            864.5038167938931
+          ],
+          [
+            953.55,
+            891.7291666666665
+          ],
+          [
+            960.15,
+            920.9411764705883
+          ],
+          [
+            965.75,
+            952.387665198238
+          ],
+          [
+            970.55,
+            986.246305418719
+          ],
+          [
+            974.65,
+            1022.2191780821918
+          ],
+          [
+            978.25,
+            1061.197568389058
+          ],
+          [
+            981.35,
+            1102.3087248322154
+          ],
+          [
+            984.15,
+            1147.5555555555557
+          ],
+          [
+            986.55,
+            1194.5365853658532
+          ],
+          [
+            988.75,
+            1246.4464285714291
+          ],
+          [
+            990.65,
+            1300.2439024390244
+          ],
+          [
+            992.35,
+            1357.5957446808527
+          ],
+          [
+            993.85,
+            1417.5606936416204
+          ],
+          [
+            995.25,
+            1483.7358490566048
+          ],
+          [
+            996.45,
+            1550.4897959183645
+          ],
+          [
+            997.55,
+            1622.0294117647043
+          ],
+          [
+            998.55,
+            1697.90476190476
+          ],
+          [
+            999.45,
+            1777.282051282047
+          ],
+          [
+            1000.25,
+            1858.8440366972502
+          ],
+          [
+            1001.05,
+            1953.3267326732644
+          ],
+          [
+            1001.75,
+            2049.1914893617054
+          ],
+          [
+            1002.35,
+            2143.5000000000077
+          ],
+          [
+            1002.95,
+            2251.6097560975522
+          ],
+          [
+            1003.45,
+            2354.5714285714184
+          ],
+          [
+            1003.95,
+            2471.833333333322
+          ],
+          [
+            1004.45,
+            2606.59701492536
+          ],
+          [
+            1004.85,
+            2729.809523809539
+          ],
+          [
+            1005.25,
+            2869.7288135593303
+          ],
+          [
+            1005.65,
+            3030.0
+          ],
+          [
+            1005.95,
+            3166.3846153845934
+          ],
+          [
+            1006.25,
+            3319.4693877551144
+          ],
+          [
+            1006.55,
+            3492.521739130421
+          ],
+          [
+            1006.85,
+            3689.72093023259
+          ],
+          [
+            1007.05,
+            3837.2195121951045
+          ],
+          [
+            1007.25,
+            3999.8461538461734
+          ],
+          [
+            1007.45,
+            4180.054054054011
+          ],
+          [
+            1007.65,
+            4380.857142857143
+          ],
+          [
+            1007.85,
+            4606.000000000055
+          ],
+          [
+            1008.05,
+            4860.193548387066
+          ],
+          [
+            1008.15,
+            5000.0
+          ],
+          [
+            1008.35,
+            4787.857142857097
+          ],
+          [
+            1008.55,
+            4595.000000000021
+          ],
+          [
+            1008.85,
+            4336.489361702092
+          ],
+          [
+            1009.15,
+            4109.0
+          ],
+          [
+            1009.45,
+            3907.264150943425
+          ],
+          [
+            1009.75,
+            3727.142857142844
+          ],
+          [
+            1010.05,
+            3565.338983050859
+          ],
+          [
+            1010.45,
+            3373.571428571449
+          ],
+          [
+            1010.85,
+            3204.7014925372955
+          ],
+          [
+            1011.25,
+            3054.8591549295693
+          ],
+          [
+            1011.75,
+            2889.736842105256
+          ],
+          [
+            1012.25,
+            2744.9999999999936
+          ],
+          [
+            1012.75,
+            2617.0930232558085
+          ],
+          [
+            1013.35,
+            2481.956521739121
+          ],
+          [
+            1013.95,
+            2363.367346938784
+          ],
+          [
+            1014.65,
+            2242.142857142857
+          ],
+          [
+            1015.35,
+            2136.071428571422
+          ],
+          [
+            1016.15,
+            2030.0
+          ],
+          [
+            1017.05,
+            1926.3953488372117
+          ],
+          [
+            1018.05,
+            1827.0143884892107
+          ],
+          [
+            1019.05,
+            1740.973154362418
+          ],
+          [
+            1020.15,
+            1658.75
+          ],
+          [
+            1021.35,
+            1581.0465116279042
+          ],
+          [
+            1022.75,
+            1503.064516129031
+          ],
+          [
+            1024.25,
+            1431.5671641791034
+          ],
+          [
+            1025.85,
+            1366.198156682026
+          ],
+          [
+            1027.65,
+            1303.2978723404256
+          ],
+          [
+            1029.65,
+            1243.8235294117649
+          ],
+          [
+            1031.85,
+            1188.321299638988
+          ],
+          [
+            1034.35,
+            1135.0662251655622
+          ],
+          [
+            1037.05,
+            1086.6413373860187
+          ],
+          [
+            1040.15,
+            1040.0
+          ],
+          [
+            1043.65,
+            996.1392405063291
+          ],
+          [
+            1047.55,
+            955.5990783410141
+          ],
+          [
+            1051.95,
+            917.8033472803351
+          ],
+          [
+            1056.95,
+            882.5000000000002
+          ],
+          [
+            1062.65,
+            849.6153846153846
+          ],
+          [
+            1069.25,
+            818.7327188940092
+          ],
+          [
+            1076.85,
+            790.1169188445665
+          ],
+          [
+            1085.75,
+            763.3823529411764
+          ],
+          [
+            1096.15,
+            738.695652173913
+          ],
+          [
+            1108.45,
+            715.8533077660595
+          ],
+          [
+            1123.25,
+            694.6221662468513
+          ],
+          [
+            1141.15,
+            675.07299270073
+          ],
+          [
+            1161.15,
+            658.5031847133758
+          ],
+          [
+            1172.15,
+            651.0714285714286
+          ],
+          [
+            1173.15,
+            650.0
+          ],
+          [
+            1473.15,
+            650.0
+          ]
+        ],
+        "basis": "design",
+        "source": {
+          "document": "T. Abeysiriwardena, M. Mahendran, Numerical modelling and fire testing of gypsum plasterboard sheathed cold-formed steel walls, Thin-Walled Structures 180 (2022) 109792, doi:10.1016/j.tws.2022.109792 (accepted manuscript), reproducing the carbon-steel equations of EN 1993-1-2:2005, 3.4.1",
+          "edition": "Accepted manuscript, QUT ePrints 234830 (2022)",
+          "location": "Eqs. (27)-(30), specific heat of steel, 20 \u00b0C to 1200 \u00b0C",
+          "page": "19",
+          "url": "https://eprints.qut.edu.au/234830/"
+        },
+        "applicability": "EN 1993-1-2 design curve of carbon steels: c = 425 + 7.73e-1 theta - 1.69e-3 theta^2 + 2.22e-6 theta^3 below 600 deg C, 666 + 13002/(738 - theta) to 735 deg C, 545 + 17820/(theta - 731) to 900 deg C and 650 J/(kg K) to 1200 deg C (theta in deg C), with the 5000 J/(kg K) peak of the austenite transformation at 735 deg C; tabulated so that linear interpolation stays within 0.1 % of the equations."
+      }
+    }
+  },
+  {
+    "id": "EN10083-C45-QT",
+    "name": "Engineering steel C45+QT",
+    "family": "steel",
+    "designation": {
+      "standard": "EN 10083-2:2006 (C45 / 1.0503)",
+      "grade": "C45+QT / 1.0503",
+      "condition": "Quenched and tempered (+QT); combines Ovako C45 typical physical constants (Ovako notes its datasheet applies only to Ovako material) with Saarstahl DIN EN 10083 strength minimums limited to diameter <= 16 mm (flat thickness <= 8 mm)."
+    },
+    "properties": {
+      "young": {
+        "value": 210000000000.0,
+        "unit": "Pa",
+        "basis": "typical",
+        "source": {
+          "document": "Ovako Material Data Sheet, Steel Grade C45",
+          "edition": "Last revised 30 Jan 2025",
+          "location": "Other properties (typical values) table, Youngs module",
+          "page": "2",
+          "url": "https://steelnavigator.ovako.com/steel-grades/c45/pdf?variantIDs=136"
+        },
+        "applicability": "Typical Young's modulus for C45 steel; the Ovako datasheet does not state a specific test temperature for this column."
+      },
+      "poisson": {
+        "value": 0.3,
+        "unit": "1",
+        "basis": "typical",
+        "source": {
+          "document": "Ovako Material Data Sheet, Steel Grade C45",
+          "edition": "Last revised 30 Jan 2025",
+          "location": "Other properties (typical values) table, Poisson's ratio",
+          "page": "2",
+          "url": "https://steelnavigator.ovako.com/steel-grades/c45/pdf?variantIDs=136"
+        },
+        "applicability": "Typical Poisson's ratio for C45 steel; the Ovako datasheet does not state a specific test temperature for this column."
+      },
+      "density": {
+        "value": 7800,
+        "unit": "kg/m\u00b3",
+        "basis": "typical",
+        "source": {
+          "document": "Ovako Material Data Sheet, Steel Grade C45",
+          "edition": "Last revised 30 Jan 2025",
+          "location": "Other properties (typical values) table, Density",
+          "page": "2",
+          "url": "https://steelnavigator.ovako.com/steel-grades/c45/pdf?variantIDs=136"
+        },
+        "applicability": "Typical density for C45 steel; the Ovako datasheet does not state a specific test temperature for this column."
+      },
+      "expansion": {
+        "value": 1.2e-05,
+        "unit": "K\u207b\u00b9",
+        "basis": "typical",
+        "source": {
+          "document": "Ovako Material Data Sheet, Steel Grade C45",
+          "edition": "Last revised 30 Jan 2025",
+          "location": "Other properties (typical values) table, Average CTE 20-300 deg C",
+          "page": "2",
+          "url": "https://steelnavigator.ovako.com/steel-grades/c45/pdf?variantIDs=136"
+        },
+        "applicability": "Average coefficient of thermal expansion over 20-300 deg C, applied as a constant. Conductivity and specific heat are given only as ranges in the sheet and remain absent."
+      },
+      "yield": {
+        "value": 490000000.0,
+        "unit": "Pa",
+        "basis": "minimum",
+        "source": {
+          "document": "Saarstahl Material specification sheet: Saarstahl - C45 (1.0503, DIN EN 10083)",
+          "edition": "Undated material specification sheet (no issue date printed)",
+          "location": "Mechanical Properties, Quenched and tempered (+QT), d <= 16 mm / t <= 8 mm (printed '< 16' / '< 8' in sheet)",
+          "page": "1",
+          "url": "https://en.saarstahl.com/app/uploads/2024/03/20160401102929-0503_C45.pdf"
+        },
+        "applicability": "Published minimum 0.2% proof stress for C45+QT at most 16 mm diameter (8 mm flat thickness); drops to 430 MPa for > 16-40 mm and 370 MPa for > 40-100 mm. Informational only, not a plasticity law or failure criterion."
+      },
+      "tensile": {
+        "value": 700000000.0,
+        "unit": "Pa",
+        "basis": "minimum",
+        "source": {
+          "document": "Saarstahl Material specification sheet: Saarstahl - C45 (1.0503, DIN EN 10083)",
+          "edition": "Undated material specification sheet (no issue date printed)",
+          "location": "Mechanical Properties, Quenched and tempered (+QT), d <= 16 mm / t <= 8 mm (printed '< 16' / '< 8' in sheet; 700-850 N/mm^2)",
+          "page": "1",
+          "url": "https://en.saarstahl.com/app/uploads/2024/03/20160401102929-0503_C45.pdf"
+        },
+        "applicability": "Published minimum tensile strength (lower bound of 700-850 MPa) for C45+QT at most 16 mm diameter (8 mm flat thickness); informational only, not a plasticity law or failure criterion."
+      }
+    }
+  },
+  {
+    "id": "EN10083-42CrMo4-QT",
+    "name": "Engineering steel 42CrMo4+QT",
+    "family": "steel",
+    "designation": {
+      "standard": "EN 10083-3:2006 (42CrMo4 / 1.7225)",
+      "grade": "42CrMo4+QT / 1.7225",
+      "condition": "Quenched and tempered (+QT); combines Ovako 42CrMo4 typical physical constants (Ovako notes its datasheet applies only to Ovako material) with Saarstahl DIN EN 10083 strength minimums limited to diameter <= 16 mm (flat thickness <= 8 mm)."
+    },
+    "properties": {
+      "young": {
+        "value": 210000000000.0,
+        "unit": "Pa",
+        "basis": "typical",
+        "source": {
+          "document": "Ovako Material Data Sheet, Steel Grade 42CrMo4",
+          "edition": "Last revised 02 Nov 2026",
+          "location": "Other properties (typical values) table, Youngs module",
+          "page": "3",
+          "url": "https://steelnavigator.ovako.com/steel-grades/42crmo4/pdf?variantIDs=53"
+        },
+        "applicability": "Typical Young's modulus for 42CrMo4 steel; the Ovako datasheet does not state a specific test temperature for this column."
+      },
+      "poisson": {
+        "value": 0.3,
+        "unit": "1",
+        "basis": "typical",
+        "source": {
+          "document": "Ovako Material Data Sheet, Steel Grade 42CrMo4",
+          "edition": "Last revised 02 Nov 2026",
+          "location": "Other properties (typical values) table, Poisson's ratio",
+          "page": "3",
+          "url": "https://steelnavigator.ovako.com/steel-grades/42crmo4/pdf?variantIDs=53"
+        },
+        "applicability": "Typical Poisson's ratio for 42CrMo4 steel; the Ovako datasheet does not state a specific test temperature for this column."
+      },
+      "density": {
+        "value": 7800,
+        "unit": "kg/m\u00b3",
+        "basis": "typical",
+        "source": {
+          "document": "Ovako Material Data Sheet, Steel Grade 42CrMo4",
+          "edition": "Last revised 02 Nov 2026",
+          "location": "Other properties (typical values) table, Density",
+          "page": "3",
+          "url": "https://steelnavigator.ovako.com/steel-grades/42crmo4/pdf?variantIDs=53"
+        },
+        "applicability": "Typical density for 42CrMo4 steel; the Ovako datasheet does not state a specific test temperature for this column."
+      },
+      "expansion": {
+        "value": 1.2e-05,
+        "unit": "K\u207b\u00b9",
+        "basis": "typical",
+        "source": {
+          "document": "Ovako Material Data Sheet, Steel Grade 42CrMo4",
+          "edition": "Last revised 02 Nov 2026",
+          "location": "Other properties (typical values) table, Average CTE 20-300 deg C",
+          "page": "3",
+          "url": "https://steelnavigator.ovako.com/steel-grades/42crmo4/pdf?variantIDs=53"
+        },
+        "applicability": "Average coefficient of thermal expansion over 20-300 deg C, applied as a constant. Conductivity and specific heat are given only as ranges in the sheet and remain absent."
+      },
+      "yield": {
+        "value": 900000000.0,
+        "unit": "Pa",
+        "basis": "minimum",
+        "source": {
+          "document": "Saarstahl Material specification sheet: Saarstahl - 42CrMo4 - 42CrMoS4 (1.7225, DIN EN 10083)",
+          "edition": "Undated material specification sheet (no issue date printed)",
+          "location": "Mechanical Properties, Quenched and tempered (+QT), d <= 16 mm / t <= 8 mm (printed '< 16' / '< 8' in sheet)",
+          "page": "1",
+          "url": "https://en.saarstahl.com/app/uploads/2024/03/20160323013851-42CrMo4-42CrMoS4.pdf"
+        },
+        "applicability": "Published minimum 0.2% proof stress for 42CrMo4+QT at most 16 mm diameter (8 mm flat thickness); drops to 750 MPa for > 16-40 mm and 650 MPa for > 40-100 mm. Informational only, not a plasticity law or failure criterion."
+      },
+      "tensile": {
+        "value": 1100000000.0,
+        "unit": "Pa",
+        "basis": "minimum",
+        "source": {
+          "document": "Saarstahl Material specification sheet: Saarstahl - 42CrMo4 - 42CrMoS4 (1.7225, DIN EN 10083)",
+          "edition": "Undated material specification sheet (no issue date printed)",
+          "location": "Mechanical Properties, Quenched and tempered (+QT), d <= 16 mm / t <= 8 mm (printed '< 16' / '< 8' in sheet; 1100-1300 N/mm^2)",
+          "page": "1",
+          "url": "https://en.saarstahl.com/app/uploads/2024/03/20160323013851-42CrMo4-42CrMoS4.pdf"
+        },
+        "applicability": "Published minimum tensile strength (lower bound of 1100-1300 MPa) for 42CrMo4+QT at most 16 mm diameter (8 mm flat thickness); informational only, not a plasticity law or failure criterion."
+      }
+    }
+  },
+  {
+    "id": "ASME-SA106-B",
+    "name": "Carbon steel pipe SA-106 Gr. B",
+    "family": "steel",
+    "designation": {
+      "standard": "ASME BPVC Section II, Part A (SA-106/SA-106M)",
+      "grade": "Grade B",
+      "condition": "Seamless carbon steel pipe for high-temperature service; code-minimum room-temperature strengths and ASME II-D Metric physical properties."
+    },
+    "properties": {
+      "young": {
+        "value": 202000000000.0,
+        "unit": "Pa",
+        "basis": "design",
+        "source": {
+          "document": "ASME BPVC Section II, Part D (Metric)",
+          "edition": "2025",
+          "location": "Table TM-1, Carbon steels with C <= 0.30%, 25 deg C column",
+          "page": "1188"
+        },
+        "applicability": "Elastic modulus at 25 deg C for carbon steels with C <= 0.30%."
+      },
+      "poisson": {
+        "value": 0.3,
+        "unit": "1",
+        "basis": "design",
+        "source": {
+          "document": "ASME BPVC Section II, Part D (Metric)",
+          "edition": "2025",
+          "location": "Table PRD, Ferrous Materials, Carbon steels",
+          "page": "1194"
+        },
+        "applicability": "Nominal Poisson's ratio for carbon steels."
+      },
+      "expansion": {
+        "value": 1.15e-05,
+        "unit": "K\u207b\u00b9",
+        "basis": "design",
+        "source": {
+          "document": "ASME BPVC Section II, Part D (Metric)",
+          "edition": "2025",
+          "location": "Table TE-1, Group 1 (Carbon and Low Alloy Steels), 20 deg C",
+          "page": "1156"
+        },
+        "applicability": "Instantaneous/mean thermal expansion coefficient at 20 deg C applied as a room-temperature constant."
+      },
+      "density": {
+        "value": 7750,
+        "unit": "kg/m\u00b3",
+        "basis": "design",
+        "source": {
+          "document": "ASME BPVC Section II, Part D (Metric)",
+          "edition": "2025",
+          "location": "Table PRD, Ferrous Materials, Carbon steels",
+          "page": "1194"
+        },
+        "applicability": "Nominal density of carbon steels; treated as independent of temperature."
+      },
+      "yield": {
+        "value": 240000000.0,
+        "unit": "Pa",
+        "basis": "minimum",
+        "source": {
+          "document": "ASME BPVC Section II, Part A (SA-106/SA-106M)",
+          "edition": "2025",
+          "location": "Tensile Requirements table, Grade B",
+          "page": "172"
+        },
+        "applicability": "Specified minimum room-temperature yield strength; informational only, not a selected safety factor, plastic law or failure criterion."
+      },
+      "tensile": {
+        "value": 415000000.0,
+        "unit": "Pa",
+        "basis": "minimum",
+        "source": {
+          "document": "ASME BPVC Section II, Part A (SA-106/SA-106M)",
+          "edition": "2025",
+          "location": "Tensile Requirements table, Grade B",
+          "page": "172"
+        },
+        "applicability": "Specified minimum room-temperature tensile strength; informational only, not a selected safety factor, plastic law or failure criterion."
+      }
+    }
+  },
+  {
+    "id": "ASME-SA516-70",
+    "name": "Pressure-vessel steel SA-516 Gr. 70",
+    "family": "steel",
+    "designation": {
+      "standard": "ASME BPVC Section II, Part A (SA-516/SA-516M)",
+      "grade": "Grade 70 [485]",
+      "condition": "Carbon steel pressure-vessel plate for moderate- and lower-temperature service; code-minimum room-temperature strengths and ASME II-D Metric physical properties."
+    },
+    "properties": {
+      "young": {
+        "value": 202000000000.0,
+        "unit": "Pa",
+        "basis": "design",
+        "source": {
+          "document": "ASME BPVC Section II, Part D (Metric)",
+          "edition": "2025",
+          "location": "Table TM-1, Carbon steels with C <= 0.30%, 25 deg C column",
+          "page": "1188"
+        },
+        "applicability": "Elastic modulus at 25 deg C for carbon steels with C <= 0.30%."
+      },
+      "poisson": {
+        "value": 0.3,
+        "unit": "1",
+        "basis": "design",
+        "source": {
+          "document": "ASME BPVC Section II, Part D (Metric)",
+          "edition": "2025",
+          "location": "Table PRD, Ferrous Materials, Carbon steels",
+          "page": "1194"
+        },
+        "applicability": "Nominal Poisson's ratio for carbon steels."
+      },
+      "expansion": {
+        "value": 1.15e-05,
+        "unit": "K\u207b\u00b9",
+        "basis": "design",
+        "source": {
+          "document": "ASME BPVC Section II, Part D (Metric)",
+          "edition": "2025",
+          "location": "Table TE-1, Group 1 (Carbon and Low Alloy Steels), 20 deg C",
+          "page": "1156"
+        },
+        "applicability": "Instantaneous/mean thermal expansion coefficient at 20 deg C applied as a room-temperature constant."
+      },
+      "density": {
+        "value": 7750,
+        "unit": "kg/m\u00b3",
+        "basis": "design",
+        "source": {
+          "document": "ASME BPVC Section II, Part D (Metric)",
+          "edition": "2025",
+          "location": "Table PRD, Ferrous Materials, Carbon steels",
+          "page": "1194"
+        },
+        "applicability": "Nominal density of carbon steels; treated as independent of temperature."
+      },
+      "yield": {
+        "value": 260000000.0,
+        "unit": "Pa",
+        "basis": "minimum",
+        "source": {
+          "document": "ASME BPVC Section II, Part A (SA-516/SA-516M)",
+          "edition": "2025",
+          "location": "Table 2, Tensile Requirements, Grade 70 [485]",
+          "page": "873"
+        },
+        "applicability": "Specified minimum room-temperature yield strength; informational only, not a selected safety factor, plastic law or failure criterion."
+      },
+      "tensile": {
+        "value": 485000000.0,
+        "unit": "Pa",
+        "basis": "minimum",
+        "source": {
+          "document": "ASME BPVC Section II, Part A (SA-516/SA-516M)",
+          "edition": "2025",
+          "location": "Table 2, Tensile Requirements, Grade 70 [485] (485-620 MPa)",
+          "page": "873"
+        },
+        "applicability": "Lower bound of specified tensile strength range (485-620 MPa); informational only, not a selected safety factor, plastic law or failure criterion."
+      }
+    }
+  },
+  {
+    "id": "API5L-X52",
+    "name": "Line pipe steel API 5L X52 (L360)",
+    "family": "steel",
+    "designation": {
+      "standard": "API Specification 5L (PSL 2)",
+      "grade": "X52 / L360 (N, Q, or M)",
+      "condition": "Seamless or welded carbon-manganese line pipe; API 5L PSL 2 minimum pipe-body strengths paired with ASME II-D Metric carbon-steel physical properties."
+    },
+    "properties": {
+      "young": {
+        "value": 202000000000.0,
+        "unit": "Pa",
+        "basis": "design",
+        "source": {
+          "document": "ASME BPVC Section II, Part D (Metric)",
+          "edition": "2025",
+          "location": "Table TM-1, Carbon steels with C <= 0.30%, 25 deg C column",
+          "page": "1188"
+        },
+        "applicability": "Carbon-steel elastic modulus at 25 deg C (API 5L does not tabulate elastic constants)."
+      },
+      "poisson": {
+        "value": 0.3,
+        "unit": "1",
+        "basis": "design",
+        "source": {
+          "document": "ASME BPVC Section II, Part D (Metric)",
+          "edition": "2025",
+          "location": "Table PRD, Ferrous Materials, Carbon steels",
+          "page": "1194"
+        },
+        "applicability": "Nominal Poisson's ratio for carbon steels."
+      },
+      "expansion": {
+        "value": 1.15e-05,
+        "unit": "K\u207b\u00b9",
+        "basis": "design",
+        "source": {
+          "document": "ASME BPVC Section II, Part D (Metric)",
+          "edition": "2025",
+          "location": "Table TE-1, Group 1 (Carbon and Low Alloy Steels), 20 deg C",
+          "page": "1156"
+        },
+        "applicability": "Instantaneous/mean thermal expansion coefficient at 20 deg C applied as a room-temperature constant."
+      },
+      "density": {
+        "value": 7750,
+        "unit": "kg/m\u00b3",
+        "basis": "design",
+        "source": {
+          "document": "ASME BPVC Section II, Part D (Metric)",
+          "edition": "2025",
+          "location": "Table PRD, Ferrous Materials, Carbon steels",
+          "page": "1194"
+        },
+        "applicability": "Nominal density of carbon steels; treated as independent of temperature."
+      },
+      "yield": {
+        "value": 360000000.0,
+        "unit": "Pa",
+        "basis": "minimum",
+        "source": {
+          "document": "API Specification 5L, Line Pipe",
+          "edition": "47th Edition (2026)",
+          "location": "Table 7, Requirements for the Results of Tensile Tests for PSL 2 Pipe, L360/X52 (N, Q, M)",
+          "page": "33"
+        },
+        "applicability": "Specified minimum pipe-body yield strength Rt0.5 (360 MPa); informational only, not a selected safety factor, plastic law or failure criterion."
+      },
+      "tensile": {
+        "value": 460000000.0,
+        "unit": "Pa",
+        "basis": "minimum",
+        "source": {
+          "document": "API Specification 5L, Line Pipe",
+          "edition": "47th Edition (2026)",
+          "location": "Table 7, Requirements for the Results of Tensile Tests for PSL 2 Pipe, L360/X52 (N, Q, M)",
+          "page": "33"
+        },
+        "applicability": "Specified minimum pipe-body tensile strength Rm (460 MPa); informational only, not a selected safety factor, plastic law or failure criterion."
+      }
+    }
+  },
+  {
+    "id": "API5L-X65",
+    "name": "Line pipe steel API 5L X65 (L450)",
+    "family": "steel",
+    "designation": {
+      "standard": "API Specification 5L (PSL 2)",
+      "grade": "X65 / L450 (Q or M)",
+      "condition": "Seamless or welded high-strength line pipe; API 5L PSL 2 minimum pipe-body strengths paired with ASME II-D Metric carbon-steel physical properties."
+    },
+    "properties": {
+      "young": {
+        "value": 202000000000.0,
+        "unit": "Pa",
+        "basis": "design",
+        "source": {
+          "document": "ASME BPVC Section II, Part D (Metric)",
+          "edition": "2025",
+          "location": "Table TM-1, Carbon steels with C <= 0.30%, 25 deg C column",
+          "page": "1188"
+        },
+        "applicability": "Carbon-steel elastic modulus at 25 deg C (API 5L does not tabulate elastic constants)."
+      },
+      "poisson": {
+        "value": 0.3,
+        "unit": "1",
+        "basis": "design",
+        "source": {
+          "document": "ASME BPVC Section II, Part D (Metric)",
+          "edition": "2025",
+          "location": "Table PRD, Ferrous Materials, Carbon steels",
+          "page": "1194"
+        },
+        "applicability": "Nominal Poisson's ratio for carbon steels."
+      },
+      "expansion": {
+        "value": 1.15e-05,
+        "unit": "K\u207b\u00b9",
+        "basis": "design",
+        "source": {
+          "document": "ASME BPVC Section II, Part D (Metric)",
+          "edition": "2025",
+          "location": "Table TE-1, Group 1 (Carbon and Low Alloy Steels), 20 deg C",
+          "page": "1156"
+        },
+        "applicability": "Instantaneous/mean thermal expansion coefficient at 20 deg C applied as a room-temperature constant."
+      },
+      "density": {
+        "value": 7750,
+        "unit": "kg/m\u00b3",
+        "basis": "design",
+        "source": {
+          "document": "ASME BPVC Section II, Part D (Metric)",
+          "edition": "2025",
+          "location": "Table PRD, Ferrous Materials, Carbon steels",
+          "page": "1194"
+        },
+        "applicability": "Nominal density of carbon steels; treated as independent of temperature."
+      },
+      "yield": {
+        "value": 450000000.0,
+        "unit": "Pa",
+        "basis": "minimum",
+        "source": {
+          "document": "API Specification 5L, Line Pipe",
+          "edition": "47th Edition (2026)",
+          "location": "Table 7, Requirements for the Results of Tensile Tests for PSL 2 Pipe, L450/X65 (Q, M)",
+          "page": "33"
+        },
+        "applicability": "Specified minimum pipe-body yield strength Rt0.5 (450 MPa); informational only, not a selected safety factor, plastic law or failure criterion."
+      },
+      "tensile": {
+        "value": 535000000.0,
+        "unit": "Pa",
+        "basis": "minimum",
+        "source": {
+          "document": "API Specification 5L, Line Pipe",
+          "edition": "47th Edition (2026)",
+          "location": "Table 7, Requirements for the Results of Tensile Tests for PSL 2 Pipe, L450/X65 (Q, M)",
+          "page": "33"
+        },
+        "applicability": "Specified minimum pipe-body tensile strength Rm (535 MPa); informational only, not a selected safety factor, plastic law or failure criterion."
+      }
+    }
+  },
+  {
+    "id": "ASME-SA387-11-Cl2",
+    "name": "Cr-Mo alloy steel SA-387 Gr. 11 Cl. 2",
+    "family": "steel",
+    "designation": {
+      "standard": "ASME BPVC Section II, Part A (SA-387/SA-387M)",
+      "grade": "Grade 11 Class 2 (1.25Cr-0.5Mo-Si, UNS K11789)",
+      "condition": "Normalized and tempered Cr-Mo pressure-vessel plate (Class 2); code-minimum room-temperature strengths and ASME II-D Metric physical properties."
+    },
+    "properties": {
+      "young": {
+        "value": 204000000000.0,
+        "unit": "Pa",
+        "basis": "design",
+        "source": {
+          "document": "ASME BPVC Section II, Part D (Metric)",
+          "edition": "2025",
+          "location": "Table TM-1, Material Group C (1.25Cr-0.5Mo-Si), 25 deg C column",
+          "page": "1188"
+        },
+        "applicability": "Elastic modulus at 25 deg C for Material Group C (1/2 to 2Cr steels)."
+      },
+      "poisson": {
+        "value": 0.3,
+        "unit": "1",
+        "basis": "design",
+        "source": {
+          "document": "ASME BPVC Section II, Part D (Metric)",
+          "edition": "2025",
+          "location": "Table PRD, Ferrous Materials, Low alloy steels (1/2Cr to 1-1/4Cr steels)",
+          "page": "1194"
+        },
+        "applicability": "Nominal Poisson's ratio for 1/2Cr to 1-1/4Cr low alloy steels."
+      },
+      "expansion": {
+        "value": 1.15e-05,
+        "unit": "K\u207b\u00b9",
+        "basis": "design",
+        "source": {
+          "document": "ASME BPVC Section II, Part D (Metric)",
+          "edition": "2025",
+          "location": "Table TE-1, Group 1 (1.25Cr-0.5Mo-Si), 20 deg C",
+          "page": "1156"
+        },
+        "applicability": "Instantaneous/mean thermal expansion coefficient at 20 deg C applied as a room-temperature constant."
+      },
+      "density": {
+        "value": 7750,
+        "unit": "kg/m\u00b3",
+        "basis": "design",
+        "source": {
+          "document": "ASME BPVC Section II, Part D (Metric)",
+          "edition": "2025",
+          "location": "Table PRD, Ferrous Materials, Low alloy steels (1/2Cr to 1-1/4Cr steels)",
+          "page": "1194"
+        },
+        "applicability": "Nominal density of 1/2Cr to 1-1/4Cr steels; treated as independent of temperature."
+      },
+      "yield": {
+        "value": 310000000.0,
+        "unit": "Pa",
+        "basis": "minimum",
+        "source": {
+          "document": "ASME BPVC Section II, Part A (SA-387/SA-387M)",
+          "edition": "2025",
+          "location": "Table 3, Tensile Requirements for Class 2 Plates, Grade 11",
+          "page": "651"
+        },
+        "applicability": "Specified minimum room-temperature 0.2% offset yield strength (310 MPa); informational only, not a selected safety factor, plastic law or failure criterion."
+      },
+      "tensile": {
+        "value": 515000000.0,
+        "unit": "Pa",
+        "basis": "minimum",
+        "source": {
+          "document": "ASME BPVC Section II, Part A (SA-387/SA-387M)",
+          "edition": "2025",
+          "location": "Table 3, Tensile Requirements for Class 2 Plates, Grade 11 (515-690 MPa)",
+          "page": "651"
+        },
+        "applicability": "Lower bound of specified tensile strength range (515-690 MPa); informational only, not a selected safety factor, plastic law or failure criterion."
+      }
+    }
+  },
+  {
+    "id": "ASME-SA387-22-Cl2",
+    "name": "Cr-Mo alloy steel SA-387 Gr. 22 Cl. 2",
+    "family": "steel",
+    "designation": {
+      "standard": "ASME BPVC Section II, Part A (SA-387/SA-387M)",
+      "grade": "Grade 22 Class 2 (2.25Cr-1Mo, UNS K21590)",
+      "condition": "Normalized and tempered Cr-Mo pressure-vessel plate (Class 2); code-minimum room-temperature strengths and ASME II-D Metric physical properties."
+    },
+    "properties": {
+      "young": {
+        "value": 210000000000.0,
+        "unit": "Pa",
+        "basis": "design",
+        "source": {
+          "document": "ASME BPVC Section II, Part D (Metric)",
+          "edition": "2025",
+          "location": "Table TM-1, Material Group D (2.25Cr-1Mo), 25 deg C column",
+          "page": "1188"
+        },
+        "applicability": "Elastic modulus at 25 deg C for Material Group D (2-1/4 to 3Cr steels)."
+      },
+      "poisson": {
+        "value": 0.3,
+        "unit": "1",
+        "basis": "design",
+        "source": {
+          "document": "ASME BPVC Section II, Part D (Metric)",
+          "edition": "2025",
+          "location": "Table PRD, Ferrous Materials, Low alloy steels (1-3/4Cr to 3Cr steels)",
+          "page": "1194"
+        },
+        "applicability": "Nominal Poisson's ratio for 1-3/4Cr to 3Cr low alloy steels."
+      },
+      "expansion": {
+        "value": 1.15e-05,
+        "unit": "K\u207b\u00b9",
+        "basis": "design",
+        "source": {
+          "document": "ASME BPVC Section II, Part D (Metric)",
+          "edition": "2025",
+          "location": "Table TE-1, Group 1 (2.25Cr-1Mo), 20 deg C",
+          "page": "1156"
+        },
+        "applicability": "Instantaneous/mean thermal expansion coefficient at 20 deg C applied as a room-temperature constant."
+      },
+      "density": {
+        "value": 7750,
+        "unit": "kg/m\u00b3",
+        "basis": "design",
+        "source": {
+          "document": "ASME BPVC Section II, Part D (Metric)",
+          "edition": "2025",
+          "location": "Table PRD, Ferrous Materials, Low alloy steels (1-3/4Cr to 3Cr steels)",
+          "page": "1194"
+        },
+        "applicability": "Nominal density of 1-3/4Cr to 3Cr steels; treated as independent of temperature."
+      },
+      "yield": {
+        "value": 310000000.0,
+        "unit": "Pa",
+        "basis": "minimum",
+        "source": {
+          "document": "ASME BPVC Section II, Part A (SA-387/SA-387M)",
+          "edition": "2025",
+          "location": "Table 3, Tensile Requirements for Class 2 Plates, Grade 22",
+          "page": "651"
+        },
+        "applicability": "Specified minimum room-temperature 0.2% offset yield strength (310 MPa); informational only, not a selected safety factor, plastic law or failure criterion."
+      },
+      "tensile": {
+        "value": 515000000.0,
+        "unit": "Pa",
+        "basis": "minimum",
+        "source": {
+          "document": "ASME BPVC Section II, Part A (SA-387/SA-387M)",
+          "edition": "2025",
+          "location": "Table 3, Tensile Requirements for Class 2 Plates, Grade 22 (515-690 MPa)",
+          "page": "651"
+        },
+        "applicability": "Lower bound of specified tensile strength range (515-690 MPa); informational only, not a selected safety factor, plastic law or failure criterion."
+      }
+    }
+  },
+  {
+    "id": "EN10088-14301",
+    "name": "Stainless steel 1.4301 / 304",
+    "family": "stainless",
+    "designation": {
+      "standard": "EN 10088 (EN 1993-1-4:2006 Table 2.1)",
+      "grade": "1.4301",
+      "condition": "Hot-rolled plate, nominal thickness at most 75 mm; room-temperature constant isotropic approximation."
+    },
+    "properties": {
+      "young": {
+        "value": 200000000000.0,
+        "unit": "Pa",
+        "basis": "design",
+        "source": {
+          "document": "EN 1993-1-4",
+          "edition": "2006",
+          "location": "2.1.3(1)",
+          "page": "7"
+        },
+        "applicability": "Normal-temperature elastic design constant for this austenitic grade."
+      },
+      "poisson": {
+        "value": 0.3,
+        "unit": "1",
+        "basis": "design",
+        "source": {
+          "document": "EN 1993-1-4",
+          "edition": "2006",
+          "location": "2.1.3(1)",
+          "page": "7"
+        },
+        "applicability": "Normal-temperature elastic design constant for this austenitic grade."
+      },
+      "density": {
+        "value": 7900,
+        "unit": "kg/m\u00b3",
+        "basis": "typical",
+        "source": {
+          "document": "Outokumpu Core range datasheet",
+          "edition": "1560EN:4, November 2022",
+          "location": "Table 7, 304/14301 row",
+          "page": "10",
+          "url": "https://www.outokumpu.com/-/media/files/products/core/outokumpu-core-range-datasheet.pdf"
+        },
+        "applicability": "Room-temperature physical property; conductivity and heat capacity at 20 deg C."
+      },
+      "conductivity": {
+        "value": 15,
+        "unit": "W/(m\u00b7K)",
+        "basis": "typical",
+        "source": {
+          "document": "Outokumpu Core range datasheet",
+          "edition": "1560EN:4, November 2022",
+          "location": "Table 7, 304/14301 row",
+          "page": "10",
+          "url": "https://www.outokumpu.com/-/media/files/products/core/outokumpu-core-range-datasheet.pdf"
+        },
+        "applicability": "Room-temperature physical property; conductivity and heat capacity at 20 deg C."
+      },
+      "specific_heat": {
+        "value": 500,
+        "unit": "J/(kg\u00b7K)",
+        "basis": "typical",
+        "source": {
+          "document": "Outokumpu Core range datasheet",
+          "edition": "1560EN:4, November 2022",
+          "location": "Table 7, 304/14301 row",
+          "page": "10",
+          "url": "https://www.outokumpu.com/-/media/files/products/core/outokumpu-core-range-datasheet.pdf"
+        },
+        "applicability": "Room-temperature physical property; conductivity and heat capacity at 20 deg C."
+      },
+      "expansion": {
+        "value": 1.6e-05,
+        "unit": "K\u207b\u00b9",
+        "basis": "typical",
+        "source": {
+          "document": "Outokumpu Core range datasheet",
+          "edition": "1560EN:4, November 2022",
+          "location": "Table 7, 304/14301 row",
+          "page": "10",
+          "url": "https://www.outokumpu.com/-/media/files/products/core/outokumpu-core-range-datasheet.pdf"
+        },
+        "applicability": "Mean linear expansion over 20-100 deg C; applied as a constant, not an instantaneous temperature curve."
+      },
+      "yield": {
+        "value": 210000000.0,
+        "unit": "Pa",
+        "basis": "design",
+        "source": {
+          "document": "EN 1993-1-4",
+          "edition": "2006",
+          "location": "Table 2.1, hot-rolled plate, t <= 75 mm",
+          "page": "7"
+        },
+        "applicability": "Nominal strength for this grade/product/thickness, informational only; no plasticity or damage is inferred."
+      },
+      "tensile": {
+        "value": 520000000.0,
+        "unit": "Pa",
+        "basis": "design",
+        "source": {
+          "document": "EN 1993-1-4",
+          "edition": "2006",
+          "location": "Table 2.1, hot-rolled plate, t <= 75 mm",
+          "page": "7"
+        },
+        "applicability": "Nominal strength for this grade/product/thickness, informational only; no plasticity or damage is inferred."
+      }
+    }
+  },
+  {
+    "id": "EN10088-14401",
+    "name": "Stainless steel 1.4401 / 316",
+    "family": "stainless",
+    "designation": {
+      "standard": "EN 10088 (EN 1993-1-4:2006 Table 2.1)",
+      "grade": "1.4401",
+      "condition": "Hot-rolled plate, nominal thickness at most 75 mm; room-temperature constant isotropic approximation."
+    },
+    "properties": {
+      "young": {
+        "value": 200000000000.0,
+        "unit": "Pa",
+        "basis": "design",
+        "source": {
+          "document": "EN 1993-1-4",
+          "edition": "2006",
+          "location": "2.1.3(1)",
+          "page": "7"
+        },
+        "applicability": "Normal-temperature elastic design constant for this austenitic grade."
+      },
+      "poisson": {
+        "value": 0.3,
+        "unit": "1",
+        "basis": "design",
+        "source": {
+          "document": "EN 1993-1-4",
+          "edition": "2006",
+          "location": "2.1.3(1)",
+          "page": "7"
+        },
+        "applicability": "Normal-temperature elastic design constant for this austenitic grade."
+      },
+      "density": {
+        "value": 8000,
+        "unit": "kg/m\u00b3",
+        "basis": "typical",
+        "source": {
+          "document": "Outokumpu Supra range datasheet",
+          "edition": "1561EN:4, November 2022",
+          "location": "Table 7, 316/14401 row",
+          "page": "8",
+          "url": "https://www.outokumpu.com/-/media/files/products/supra/outokumpu-supra-range-datasheet.pdf"
+        },
+        "applicability": "Room-temperature physical property; conductivity and heat capacity at 20 deg C."
+      },
+      "conductivity": {
+        "value": 15,
+        "unit": "W/(m\u00b7K)",
+        "basis": "typical",
+        "source": {
+          "document": "Outokumpu Supra range datasheet",
+          "edition": "1561EN:4, November 2022",
+          "location": "Table 7, 316/14401 row",
+          "page": "8",
+          "url": "https://www.outokumpu.com/-/media/files/products/supra/outokumpu-supra-range-datasheet.pdf"
+        },
+        "applicability": "Room-temperature physical property; conductivity and heat capacity at 20 deg C."
+      },
+      "specific_heat": {
+        "value": 500,
+        "unit": "J/(kg\u00b7K)",
+        "basis": "typical",
+        "source": {
+          "document": "Outokumpu Supra range datasheet",
+          "edition": "1561EN:4, November 2022",
+          "location": "Table 7, 316/14401 row",
+          "page": "8",
+          "url": "https://www.outokumpu.com/-/media/files/products/supra/outokumpu-supra-range-datasheet.pdf"
+        },
+        "applicability": "Room-temperature physical property; conductivity and heat capacity at 20 deg C."
+      },
+      "expansion": {
+        "value": 1.6e-05,
+        "unit": "K\u207b\u00b9",
+        "basis": "typical",
+        "source": {
+          "document": "Outokumpu Supra range datasheet",
+          "edition": "1561EN:4, November 2022",
+          "location": "Table 7, 316/14401 row",
+          "page": "8",
+          "url": "https://www.outokumpu.com/-/media/files/products/supra/outokumpu-supra-range-datasheet.pdf"
+        },
+        "applicability": "Mean linear expansion over 20-100 deg C; applied as a constant, not an instantaneous temperature curve."
+      },
+      "yield": {
+        "value": 220000000.0,
+        "unit": "Pa",
+        "basis": "design",
+        "source": {
+          "document": "EN 1993-1-4",
+          "edition": "2006",
+          "location": "Table 2.1, hot-rolled plate, t <= 75 mm",
+          "page": "7"
+        },
+        "applicability": "Nominal strength for this grade/product/thickness, informational only; no plasticity or damage is inferred."
+      },
+      "tensile": {
+        "value": 520000000.0,
+        "unit": "Pa",
+        "basis": "design",
+        "source": {
+          "document": "EN 1993-1-4",
+          "edition": "2006",
+          "location": "Table 2.1, hot-rolled plate, t <= 75 mm",
+          "page": "7"
+        },
+        "applicability": "Nominal strength for this grade/product/thickness, informational only; no plasticity or damage is inferred."
+      }
+    }
+  },
+  {
+    "id": "ASME-SA312-TP304",
+    "name": "Austenitic stainless pipe SA-312 TP304",
+    "family": "stainless",
+    "designation": {
+      "standard": "ASME BPVC Section II, Part A (SA-312/SA-312M)",
+      "grade": "TP304 (18Cr-8Ni, UNS S30400)",
+      "condition": "Seamless or welded austenitic stainless steel pipe; code-minimum room-temperature strengths and ASME II-D Metric physical properties."
+    },
+    "properties": {
+      "young": {
+        "value": 195000000000.0,
+        "unit": "Pa",
+        "basis": "design",
+        "source": {
+          "document": "ASME BPVC Section II, Part D (Metric)",
+          "edition": "2025",
+          "location": "Table TM-1, Material Group G (18Cr-8Ni), 25 deg C column",
+          "page": "1188"
+        },
+        "applicability": "Elastic modulus at 25 deg C for Material Group G austenitic stainless steels."
+      },
+      "poisson": {
+        "value": 0.31,
+        "unit": "1",
+        "basis": "design",
+        "source": {
+          "document": "ASME BPVC Section II, Part D (Metric)",
+          "edition": "2025",
+          "location": "Table PRD, Ferrous Materials, High alloy steels (300 series)",
+          "page": "1194"
+        },
+        "applicability": "Nominal Poisson's ratio for 300-series austenitic stainless steels."
+      },
+      "expansion": {
+        "value": 1.53e-05,
+        "unit": "K\u207b\u00b9",
+        "basis": "design",
+        "source": {
+          "document": "ASME BPVC Section II, Part D (Metric)",
+          "edition": "2025",
+          "location": "Table TE-1, Group 3 (Austenitic Stainless Steels, 18Cr-8Ni), 20 deg C",
+          "page": "1159"
+        },
+        "applicability": "Instantaneous/mean thermal expansion coefficient at 20 deg C applied as a room-temperature constant."
+      },
+      "density": {
+        "value": 8030,
+        "unit": "kg/m\u00b3",
+        "basis": "design",
+        "source": {
+          "document": "ASME BPVC Section II, Part D (Metric)",
+          "edition": "2025",
+          "location": "Table PRD, Ferrous Materials, High alloy steels (300 series)",
+          "page": "1194"
+        },
+        "applicability": "Nominal density of 300-series austenitic stainless steels; treated as independent of temperature."
+      },
+      "yield": {
+        "value": 205000000.0,
+        "unit": "Pa",
+        "basis": "minimum",
+        "source": {
+          "document": "ASME BPVC Section II, Part A (SA-312/SA-312M)",
+          "edition": "2025",
+          "location": "Table 3, Tensile Requirements, TP304 (UNS S30400)",
+          "page": "459"
+        },
+        "applicability": "Specified minimum room-temperature yield strength (205 MPa); informational only, not a selected safety factor, plastic law or failure criterion."
+      },
+      "tensile": {
+        "value": 515000000.0,
+        "unit": "Pa",
+        "basis": "minimum",
+        "source": {
+          "document": "ASME BPVC Section II, Part A (SA-312/SA-312M)",
+          "edition": "2025",
+          "location": "Table 3, Tensile Requirements, TP304 (UNS S30400)",
+          "page": "459"
+        },
+        "applicability": "Specified minimum room-temperature tensile strength (515 MPa); informational only, not a selected safety factor, plastic law or failure criterion."
+      }
+    }
+  },
+  {
+    "id": "ASME-SA312-TP316L",
+    "name": "Austenitic stainless pipe SA-312 TP316L",
+    "family": "stainless",
+    "designation": {
+      "standard": "ASME BPVC Section II, Part A (SA-312/SA-312M)",
+      "grade": "TP316L (16Cr-12Ni-2Mo, UNS S31603)",
+      "condition": "Seamless or welded low-carbon austenitic stainless steel pipe; code-minimum room-temperature strengths and ASME II-D Metric physical properties."
+    },
+    "properties": {
+      "young": {
+        "value": 195000000000.0,
+        "unit": "Pa",
+        "basis": "design",
+        "source": {
+          "document": "ASME BPVC Section II, Part D (Metric)",
+          "edition": "2025",
+          "location": "Table TM-1, Material Group G (16Cr-12Ni-2Mo), 25 deg C column",
+          "page": "1188"
+        },
+        "applicability": "Elastic modulus at 25 deg C for Material Group G austenitic stainless steels."
+      },
+      "poisson": {
+        "value": 0.31,
+        "unit": "1",
+        "basis": "design",
+        "source": {
+          "document": "ASME BPVC Section II, Part D (Metric)",
+          "edition": "2025",
+          "location": "Table PRD, Ferrous Materials, High alloy steels (300 series)",
+          "page": "1194"
+        },
+        "applicability": "Nominal Poisson's ratio for 300-series austenitic stainless steels."
+      },
+      "expansion": {
+        "value": 1.53e-05,
+        "unit": "K\u207b\u00b9",
+        "basis": "design",
+        "source": {
+          "document": "ASME BPVC Section II, Part D (Metric)",
+          "edition": "2025",
+          "location": "Table TE-1, Group 3 (Austenitic Stainless Steels, 16Cr-12Ni-2Mo), 20 deg C",
+          "page": "1159"
+        },
+        "applicability": "Instantaneous/mean thermal expansion coefficient at 20 deg C applied as a room-temperature constant."
+      },
+      "density": {
+        "value": 8030,
+        "unit": "kg/m\u00b3",
+        "basis": "design",
+        "source": {
+          "document": "ASME BPVC Section II, Part D (Metric)",
+          "edition": "2025",
+          "location": "Table PRD, Ferrous Materials, High alloy steels (300 series)",
+          "page": "1194"
+        },
+        "applicability": "Nominal density of 300-series austenitic stainless steels; treated as independent of temperature."
+      },
+      "yield": {
+        "value": 170000000.0,
+        "unit": "Pa",
+        "basis": "minimum",
+        "source": {
+          "document": "ASME BPVC Section II, Part A (SA-312/SA-312M)",
+          "edition": "2025",
+          "location": "Table 3, Tensile Requirements, TP316L (UNS S31603)",
+          "page": "459"
+        },
+        "applicability": "Specified minimum room-temperature yield strength (170 MPa); informational only, not a selected safety factor, plastic law or failure criterion."
+      },
+      "tensile": {
+        "value": 485000000.0,
+        "unit": "Pa",
+        "basis": "minimum",
+        "source": {
+          "document": "ASME BPVC Section II, Part A (SA-312/SA-312M)",
+          "edition": "2025",
+          "location": "Table 3, Tensile Requirements, TP316L (UNS S31603)",
+          "page": "459"
+        },
+        "applicability": "Specified minimum room-temperature tensile strength (485 MPa); informational only, not a selected safety factor, plastic law or failure criterion."
+      }
+    }
+  },
+  {
+    "id": "EN1561-GJL-250",
+    "name": "Grey cast iron EN-GJL-250",
+    "family": "cast_iron",
+    "designation": {
+      "standard": "BS EN 1561-2023",
+      "grade": "EN-GJL-250 / 5.1301",
+      "condition": "Lamellar graphite grey cast iron; linear-elastic approximation using the lower end (103 GPa) of the published 103-118 GPa modulus range; brittle material (tension/compression asymmetry not modelled; sheet lists Rp0.1 rather than Rp0.2, so yield stays absent)."
+    },
+    "properties": {
+      "young": {
+        "value": 103000000000.0,
+        "unit": "Pa",
+        "basis": "minimum",
+        "source": {
+          "document": "Ductile Castings, Grey Cast Irons Technical Data (BS EN 1561-2023)",
+          "edition": "Undated technical data sheet (citing BS EN 1561-2023)",
+          "location": "EN-GJL-250 (5.1301) column, Modulus of elasticity E (103-118 GPa)",
+          "page": "1",
+          "url": "https://ductilecastings.co.uk/wp-content/uploads/2025/01/Grey-Cast-Irons-DC.pdf"
+        },
+        "applicability": "Lower end of the published 103-118 GPa range for EN-GJL-250 (conservative for deflection, not for natural frequencies or thermal stresses). The datasheet does not state a specific test temperature for this row."
+      },
+      "poisson": {
+        "value": 0.26,
+        "unit": "1",
+        "basis": "typical",
+        "source": {
+          "document": "Ductile Castings, Grey Cast Irons Technical Data (BS EN 1561-2023)",
+          "edition": "Undated technical data sheet (citing BS EN 1561-2023)",
+          "location": "EN-GJL-250 (5.1301) column, Poisson's number",
+          "page": "1",
+          "url": "https://ductilecastings.co.uk/wp-content/uploads/2025/01/Grey-Cast-Irons-DC.pdf"
+        },
+        "applicability": "Published Poisson's ratio for EN-GJL-250; the datasheet does not state a specific test temperature for this row."
+      },
+      "density": {
+        "value": 7200,
+        "unit": "kg/m\u00b3",
+        "basis": "typical",
+        "source": {
+          "document": "Ductile Castings, Grey Cast Irons Technical Data (BS EN 1561-2023)",
+          "edition": "Undated technical data sheet (citing BS EN 1561-2023)",
+          "location": "EN-GJL-250 (5.1301) column, Density (7.20 g/cm^3)",
+          "page": "1",
+          "url": "https://ductilecastings.co.uk/wp-content/uploads/2025/01/Grey-Cast-Irons-DC.pdf"
+        },
+        "applicability": "Published density for EN-GJL-250, converted from 7.20 g/cm^3; the datasheet does not state a specific test temperature for this row."
+      },
+      "specific_heat": {
+        "value": 460,
+        "unit": "J/(kg\u00b7K)",
+        "basis": "typical",
+        "source": {
+          "document": "Ductile Castings, Grey Cast Irons Technical Data (BS EN 1561-2023)",
+          "edition": "Undated technical data sheet (citing BS EN 1561-2023)",
+          "location": "EN-GJL-250 (5.1301) column, Specific heat capacity between 20 deg C and 200 deg C",
+          "page": "1",
+          "url": "https://ductilecastings.co.uk/wp-content/uploads/2025/01/Grey-Cast-Irons-DC.pdf"
+        },
+        "applicability": "Mean specific heat capacity between 20 deg C and 200 deg C, applied as a constant (narrower interval selected over the sheet's 535 J/(kg*K) between 20 deg C and 600 deg C)."
+      },
+      "expansion": {
+        "value": 1.17e-05,
+        "unit": "K\u207b\u00b9",
+        "basis": "typical",
+        "source": {
+          "document": "Ductile Castings, Grey Cast Irons Technical Data (BS EN 1561-2023)",
+          "edition": "Undated technical data sheet (citing BS EN 1561-2023)",
+          "location": "EN-GJL-250 (5.1301) column, Linear expansion coefficient between 20 deg C and 200 deg C",
+          "page": "1",
+          "url": "https://ductilecastings.co.uk/wp-content/uploads/2025/01/Grey-Cast-Irons-DC.pdf"
+        },
+        "applicability": "Mean linear thermal expansion coefficient between 20 deg C and 200 deg C, applied as a constant (narrower interval starting at 20 deg C selected over 13.0 um/(m*K) between 20 deg C and 400 deg C; the sheet also lists 10.0 um/(m*K) between -100 deg C and +20 deg C)."
+      },
+      "tensile": {
+        "value": 250000000.0,
+        "unit": "Pa",
+        "basis": "minimum",
+        "source": {
+          "document": "Ductile Castings, Grey Cast Irons Technical Data (BS EN 1561-2023)",
+          "edition": "Undated technical data sheet (citing BS EN 1561-2023)",
+          "location": "EN-GJL-250 (5.1301) column, Tensile strength Rm (250-350 MPa)",
+          "page": "1",
+          "url": "https://ductilecastings.co.uk/wp-content/uploads/2025/01/Grey-Cast-Irons-DC.pdf"
+        },
+        "applicability": "Lower bound of published tensile strength range (250-350 MPa) for EN-GJL-250; compression strength is 753 MPa in the sheet, and the sheet lists 0.1% proof stress Rp0.1 (165-228 MPa) rather than 0.2% proof stress Rp0.2 so yield stays absent. Informational only, not a failure criterion."
+      }
+    },
+    "curves": {
+      "conductivity": {
+        "unit": "W/(m\u00b7K)",
+        "points": [
+          [
+            373.15,
+            48.5
+          ],
+          [
+            473.15,
+            47.5
+          ],
+          [
+            573.15,
+            46.5
+          ],
+          [
+            673.15,
+            45.0
+          ],
+          [
+            773.15,
+            44.5
+          ]
+        ],
+        "basis": "typical",
+        "source": {
+          "document": "Ductile Castings, Grey Cast Irons Technical Data (BS EN 1561-2023)",
+          "edition": "Undated technical data sheet (citing BS EN 1561-2023)",
+          "location": "EN-GJL-250 (5.1301) column, Thermal conductivity at 100 to 500 deg C",
+          "page": "1",
+          "url": "https://ductilecastings.co.uk/wp-content/uploads/2025/01/Grey-Cast-Irons-DC.pdf"
+        },
+        "applicability": "Tabulated thermal conductivity from 100 deg C to 500 deg C in 100 K steps; below 100 deg C the 100 deg C end value (48.5 W/(m*K)) is held with a range warning."
+      }
+    }
+  },
+  {
+    "id": "EN1563-GJS-400-15",
+    "name": "Ductile cast iron EN-GJS-400-15",
+    "family": "cast_iron",
+    "designation": {
+      "standard": "BS EN 1563 (2018)",
+      "grade": "EN-GJS-400-15 / 5.3106",
+      "condition": "Ferritic spheroidal graphite (ductile) cast iron; isotropic elastic approximation; specific heat (20-500 deg C) and expansion (20-400 deg C) are elevated-temperature interval averages. Conductivity is absent because the source lists only a single 300 deg C value."
+    },
+    "properties": {
+      "young": {
+        "value": 169000000000.0,
+        "unit": "Pa",
+        "basis": "typical",
+        "source": {
+          "document": "Ductile Castings, Spheroidal Graphite (SG) Cast Irons Technical Data (BS EN 1563 (2018))",
+          "edition": "Undated technical data sheet (citing BS EN 1563 (2018))",
+          "location": "EN-GJS-400-15 (5.3106) column, Modulus of elasticity E (tension and compression)",
+          "page": "1",
+          "url": "https://ductilecastings.co.uk/wp-content/uploads/2025/01/Spheroidal-Graphite-DC.pdf"
+        },
+        "applicability": "Published modulus of elasticity in tension and compression for EN-GJS-400-15; the datasheet does not state a specific test temperature for this row."
+      },
+      "poisson": {
+        "value": 0.275,
+        "unit": "1",
+        "basis": "typical",
+        "source": {
+          "document": "Ductile Castings, Spheroidal Graphite (SG) Cast Irons Technical Data (BS EN 1563 (2018))",
+          "edition": "Undated technical data sheet (citing BS EN 1563 (2018))",
+          "location": "EN-GJS-400-15 (5.3106) column, Poisson's ratio",
+          "page": "1",
+          "url": "https://ductilecastings.co.uk/wp-content/uploads/2025/01/Spheroidal-Graphite-DC.pdf"
+        },
+        "applicability": "Published Poisson's ratio for EN-GJS-400-15; the datasheet does not state a specific test temperature for this row."
+      },
+      "density": {
+        "value": 7100,
+        "unit": "kg/m\u00b3",
+        "basis": "typical",
+        "source": {
+          "document": "Ductile Castings, Spheroidal Graphite (SG) Cast Irons Technical Data (BS EN 1563 (2018))",
+          "edition": "Undated technical data sheet (citing BS EN 1563 (2018))",
+          "location": "EN-GJS-400-15 (5.3106) column, Density (7.1 g/cm^3)",
+          "page": "1",
+          "url": "https://ductilecastings.co.uk/wp-content/uploads/2025/01/Spheroidal-Graphite-DC.pdf"
+        },
+        "applicability": "Published density for EN-GJS-400-15, converted from 7.1 g/cm^3; the datasheet does not state a specific test temperature for this row."
+      },
+      "specific_heat": {
+        "value": 515,
+        "unit": "J/(kg\u00b7K)",
+        "basis": "typical",
+        "source": {
+          "document": "Ductile Castings, Spheroidal Graphite (SG) Cast Irons Technical Data (BS EN 1563 (2018))",
+          "edition": "Undated technical data sheet (citing BS EN 1563 (2018))",
+          "location": "EN-GJS-400-15 (5.3106) column, Specific heat capacity between 20 deg C and 500 deg C",
+          "page": "1",
+          "url": "https://ductilecastings.co.uk/wp-content/uploads/2025/01/Spheroidal-Graphite-DC.pdf"
+        },
+        "applicability": "Mean specific heat capacity between 20 deg C and 500 deg C, applied as a constant (higher than room-temperature specific heat)."
+      },
+      "expansion": {
+        "value": 1.25e-05,
+        "unit": "K\u207b\u00b9",
+        "basis": "typical",
+        "source": {
+          "document": "Ductile Castings, Spheroidal Graphite (SG) Cast Irons Technical Data (BS EN 1563 (2018))",
+          "edition": "Undated technical data sheet (citing BS EN 1563 (2018))",
+          "location": "EN-GJS-400-15 (5.3106) column, Linear expansion coefficient between 20 deg C and 400 deg C",
+          "page": "1",
+          "url": "https://ductilecastings.co.uk/wp-content/uploads/2025/01/Spheroidal-Graphite-DC.pdf"
+        },
+        "applicability": "Mean linear thermal expansion coefficient between 20 deg C and 400 deg C, applied as a constant."
+      },
+      "yield": {
+        "value": 250000000.0,
+        "unit": "Pa",
+        "basis": "minimum",
+        "source": {
+          "document": "Ductile Castings, Spheroidal Graphite (SG) Cast Irons Technical Data (BS EN 1563 (2018))",
+          "edition": "Undated technical data sheet (citing BS EN 1563 (2018))",
+          "location": "EN-GJS-400-15 (5.3106) column, 0.2% proof stress Rp0.2 (min)",
+          "page": "1",
+          "url": "https://ductilecastings.co.uk/wp-content/uploads/2025/01/Spheroidal-Graphite-DC.pdf"
+        },
+        "applicability": "Published minimum 0.2% proof stress for EN-GJS-400-15 (the summary sheet does not state the test-piece type or relevant wall thickness). Informational only, not a selected plasticity law or failure criterion."
+      },
+      "tensile": {
+        "value": 400000000.0,
+        "unit": "Pa",
+        "basis": "minimum",
+        "source": {
+          "document": "Ductile Castings, Spheroidal Graphite (SG) Cast Irons Technical Data (BS EN 1563 (2018))",
+          "edition": "Undated technical data sheet (citing BS EN 1563 (2018))",
+          "location": "EN-GJS-400-15 (5.3106) column, Tensile strength Rm (min)",
+          "page": "1",
+          "url": "https://ductilecastings.co.uk/wp-content/uploads/2025/01/Spheroidal-Graphite-DC.pdf"
+        },
+        "applicability": "Published minimum tensile strength for EN-GJS-400-15 (the summary sheet does not state the test-piece type or relevant wall thickness). Informational only, not a selected plasticity law or failure criterion."
+      }
+    }
+  },
+  {
+    "id": "AA5083-H111",
+    "name": "Aluminium 5083-H111",
+    "family": "aluminium",
+    "designation": {
+      "standard": "EN AW-5083 / AA 5083",
+      "grade": "5083-H111",
+      "condition": "Rolled sheet/plate in H111 temper; strength minimums limited to EN 485-2 thickness 3.0 to 6.3 mm; thermal properties from Hydro 5083 sheet; normal-temperature design elastic constants."
+    },
+    "properties": {
+      "young": {
+        "value": 70000000000.0,
+        "unit": "Pa",
+        "basis": "design",
+        "source": {
+          "document": "EN 1999-1-1",
+          "edition": "2007+A1:2009",
+          "location": "3.2.5(1)",
+          "page": "37"
+        },
+        "applicability": "Nominal constant for covered structural aluminium alloys; not a measured value for a particular production lot."
+      },
+      "poisson": {
+        "value": 0.3,
+        "unit": "1",
+        "basis": "design",
+        "source": {
+          "document": "EN 1999-1-1",
+          "edition": "2007+A1:2009",
+          "location": "3.2.5(1)",
+          "page": "37"
+        },
+        "applicability": "Nominal constant for covered structural aluminium alloys; not a measured value for a particular production lot."
+      },
+      "density": {
+        "value": 2700,
+        "unit": "kg/m\u00b3",
+        "basis": "design",
+        "source": {
+          "document": "EN 1999-1-1",
+          "edition": "2007+A1:2009",
+          "location": "3.2.5(1)",
+          "page": "37"
+        },
+        "applicability": "Nominal constant for covered structural aluminium alloys; not a measured value for a particular production lot."
+      },
+      "expansion": {
+        "value": 2.3e-05,
+        "unit": "K\u207b\u00b9",
+        "basis": "design",
+        "source": {
+          "document": "EN 1999-1-1",
+          "edition": "2007+A1:2009",
+          "location": "3.2.5(1)",
+          "page": "37"
+        },
+        "applicability": "Nominal constant for covered structural aluminium alloys; not a measured value for a particular production lot."
+      },
+      "conductivity": {
+        "value": 120,
+        "unit": "W/(m\u00b7K)",
+        "basis": "typical",
+        "source": {
+          "document": "Hydro Njordal H111 (AA 5083 / EN AW 5083) data sheet",
+          "edition": "Version 0 / May 2020",
+          "location": "Physical Properties table, +20 deg C column",
+          "page": "1",
+          "url": "https://www.hydro.com/globalassets/01-products--services/rolled-products/ge_h111_njordal_200514.pdf"
+        },
+        "applicability": "Typical thermal conductivity at 20 deg C for rolled AA 5083 / EN AW-5083; converted from 1.20 W/(cm*K). Applied as a constant, not a temperature curve."
+      },
+      "specific_heat": {
+        "value": 1030,
+        "unit": "J/(kg\u00b7K)",
+        "basis": "typical",
+        "source": {
+          "document": "Hydro Njordal H111 (AA 5083 / EN AW 5083) data sheet",
+          "edition": "Version 0 / May 2020",
+          "location": "Physical Properties table, Spec. Heat Capacity",
+          "page": "1",
+          "url": "https://www.hydro.com/globalassets/01-products--services/rolled-products/ge_h111_njordal_200514.pdf"
+        },
+        "applicability": "Typical specific heat capacity for rolled AA 5083 / EN AW-5083, converted from 1.03 J/(g*K); the Hydro datasheet does not state a temperature or temperature range for this value (unlike its thermal conductivity columns)."
+      },
+      "yield": {
+        "value": 125000000.0,
+        "unit": "Pa",
+        "basis": "minimum",
+        "source": {
+          "document": "Alumeco A/S, Data Sheet: EN AW 5083, Rolled products for Marine applications",
+          "edition": "Published datasheet referencing EN 485-2 and EN 573-3:2013",
+          "location": "Mechanical properties. EN485 - 2 table, H111 row, thickness 3.0 up to 6.3 mm",
+          "page": "1",
+          "url": "https://www.alumeco.com/media/werpsnii/5083-en-marine.pdf"
+        },
+        "applicability": "Published EN 485-2 minimum 0.2% proof strength for rolled 5083-H111 sheet from 3.0 to 6.3 mm thickness (drops to 115 MPa above 6.3 mm); informational only, not a selected plasticity law or failure criterion."
+      },
+      "tensile": {
+        "value": 275000000.0,
+        "unit": "Pa",
+        "basis": "minimum",
+        "source": {
+          "document": "Alumeco A/S, Data Sheet: EN AW 5083, Rolled products for Marine applications",
+          "edition": "Published datasheet referencing EN 485-2 and EN 573-3:2013",
+          "location": "Mechanical properties. EN485 - 2 table, H111 row, thickness 3.0 up to 6.3 mm (275-350 MPa)",
+          "page": "1",
+          "url": "https://www.alumeco.com/media/werpsnii/5083-en-marine.pdf"
+        },
+        "applicability": "Published EN 485-2 minimum tensile strength (lower bound of 275-350 MPa) for rolled 5083-H111 sheet from 3.0 to 6.3 mm thickness; informational only, not a selected plasticity law or failure criterion."
+      }
+    }
+  },
+  {
+    "id": "AA6061-T6",
+    "name": "Aluminium 6061-T6",
+    "family": "aluminium",
+    "designation": {
+      "standard": "AA alloy and temper; NASA handbook designation",
+      "grade": "6061-T6",
+      "condition": "Wrought T6 alloy; room-temperature elastic/physical approximation. No product-specific strength limit is supplied."
+    },
+    "properties": {
+      "young": {
+        "value": 68947572931.68361,
+        "unit": "Pa",
+        "basis": "typical",
+        "source": {
+          "document": "NASA-CR-123772, Materials Data Handbook: Aluminum Alloy 6061",
+          "edition": "Second edition, May 1972",
+          "location": "7.222 (10,000 ksi typical tensile modulus)",
+          "page": "39",
+          "url": "https://ntrs.nasa.gov/api/citations/19720022808/downloads/19720022808.pdf"
+        },
+        "applicability": "Room-temperature tensile/isotropic approximation; original stress units converted through FieldCraft Quantity, without new conversion factors."
+      },
+      "poisson": {
+        "value": 0.33,
+        "unit": "1",
+        "basis": "typical",
+        "source": {
+          "document": "NASA-CR-123772, Materials Data Handbook: Aluminum Alloy 6061",
+          "edition": "Second edition, May 1972",
+          "location": "7.21",
+          "page": "39",
+          "url": "https://ntrs.nasa.gov/api/citations/19720022808/downloads/19720022808.pdf"
+        },
+        "applicability": "Room-temperature tensile/isotropic approximation; original stress units converted through FieldCraft Quantity, without new conversion factors."
+      },
+      "density": {
+        "value": 2700,
+        "unit": "kg/m\u00b3",
+        "basis": "typical",
+        "source": {
+          "document": "NASA-CR-123772, Materials Data Handbook: Aluminum Alloy 6061",
+          "edition": "Second edition, May 1972",
+          "location": "9.1",
+          "page": "75",
+          "url": "https://ntrs.nasa.gov/api/citations/19720022808/downloads/19720022808.pdf"
+        },
+        "applicability": "Specific gravity at 20 deg C, converted from the source metric g/cm^3 value."
+      },
+      "expansion": {
+        "value": 2.34e-05,
+        "unit": "K\u207b\u00b9",
+        "basis": "typical",
+        "source": {
+          "document": "NASA-CR-123772, Materials Data Handbook: Aluminum Alloy 6061",
+          "edition": "Second edition, May 1972",
+          "location": "9.22",
+          "page": "75",
+          "url": "https://ntrs.nasa.gov/api/citations/19720022808/downloads/19720022808.pdf"
+        },
+        "applicability": "Mean linear expansion over 20-100 deg C, applied as a constant. Conductivity/heat capacity remain unavailable here; their cited handbook values use different test temperatures."
+      }
+    }
+  },
+  {
+    "id": "AA6063-T6",
+    "name": "Aluminium 6063-T6",
+    "family": "aluminium",
+    "designation": {
+      "standard": "EN AW-6063 / AA 6063",
+      "grade": "6063-T6",
+      "condition": "T6 extruded profile; strength row limited to EN 755-2:2016 wall thickness at most 10 mm; normal-temperature design elastic constants."
+    },
+    "properties": {
+      "young": {
+        "value": 70000000000.0,
+        "unit": "Pa",
+        "basis": "design",
+        "source": {
+          "document": "EN 1999-1-1",
+          "edition": "2007+A1:2009",
+          "location": "3.2.5(1)",
+          "page": "37"
+        },
+        "applicability": "Nominal constant for covered structural aluminium alloys; not a measured value for a particular production lot."
+      },
+      "poisson": {
+        "value": 0.3,
+        "unit": "1",
+        "basis": "design",
+        "source": {
+          "document": "EN 1999-1-1",
+          "edition": "2007+A1:2009",
+          "location": "3.2.5(1)",
+          "page": "37"
+        },
+        "applicability": "Nominal constant for covered structural aluminium alloys; not a measured value for a particular production lot."
+      },
+      "density": {
+        "value": 2700,
+        "unit": "kg/m\u00b3",
+        "basis": "design",
+        "source": {
+          "document": "EN 1999-1-1",
+          "edition": "2007+A1:2009",
+          "location": "3.2.5(1)",
+          "page": "37"
+        },
+        "applicability": "Nominal constant for covered structural aluminium alloys; not a measured value for a particular production lot."
+      },
+      "expansion": {
+        "value": 2.3e-05,
+        "unit": "K\u207b\u00b9",
+        "basis": "design",
+        "source": {
+          "document": "EN 1999-1-1",
+          "edition": "2007+A1:2009",
+          "location": "3.2.5(1)",
+          "page": "37"
+        },
+        "applicability": "Nominal constant for covered structural aluminium alloys; not a measured value for a particular production lot."
+      },
+      "conductivity": {
+        "value": 201,
+        "unit": "W/(m\u00b7K)",
+        "basis": "typical",
+        "source": {
+          "document": "Hydro Technical datasheet - Extruded products, Alloy EN AW-6063 [AlMg0.7Si]",
+          "edition": "Hydro 6063_Rev.4 - 03/2023",
+          "location": "Physical Properties table, T6 row, footnote 5",
+          "page": "2",
+          "url": "https://www.hydro.com/globalassets/08-about-hydro/hydro-worldwide/austria/nenzing/alloy-data-sheets/hydro-en-aw-6063.pdf"
+        },
+        "applicability": "Typical thermal conductivity for T6 at room temperature 20 deg C (citing MNC Handbok nr 12, version 2, SIS, 1989)."
+      },
+      "specific_heat": {
+        "value": 901,
+        "unit": "J/(kg\u00b7K)",
+        "basis": "typical",
+        "source": {
+          "document": "Hydro Technical datasheet - Extruded products, Alloy EN AW-6063 [AlMg0.7Si]",
+          "edition": "Hydro 6063_Rev.4 - 03/2023",
+          "location": "Physical Properties table, footnote 5",
+          "page": "2",
+          "url": "https://www.hydro.com/globalassets/08-about-hydro/hydro-worldwide/austria/nenzing/alloy-data-sheets/hydro-en-aw-6063.pdf"
+        },
+        "applicability": "Typical specific heat capacity at room temperature 20 deg C (citing MNC Handbok nr 12, version 2, SIS, 1989)."
+      },
+      "yield": {
+        "value": 170000000.0,
+        "unit": "Pa",
+        "basis": "minimum",
+        "source": {
+          "document": "Hydro Technical datasheet - Extruded products, Alloy EN AW-6063 [AlMg0.7Si]",
+          "edition": "Hydro 6063_Rev.4 - 03/2023",
+          "location": "Mechanical Properties table, T6 row, t <= 10 mm, footnotes 2-3 and a",
+          "page": "1",
+          "url": "https://www.hydro.com/globalassets/08-about-hydro/hydro-worldwide/austria/nenzing/alloy-data-sheets/hydro-en-aw-6063.pdf"
+        },
+        "applicability": "Published EN 755-2:2016 minimum 0.2% proof strength for extruded profile up to 10 mm wall thickness; informational only, no plasticity or design allowable is inferred."
+      },
+      "tensile": {
+        "value": 215000000.0,
+        "unit": "Pa",
+        "basis": "minimum",
+        "source": {
+          "document": "Hydro Technical datasheet - Extruded products, Alloy EN AW-6063 [AlMg0.7Si]",
+          "edition": "Hydro 6063_Rev.4 - 03/2023",
+          "location": "Mechanical Properties table, T6 row, t <= 10 mm, footnotes 2-3 and a",
+          "page": "1",
+          "url": "https://www.hydro.com/globalassets/08-about-hydro/hydro-worldwide/austria/nenzing/alloy-data-sheets/hydro-en-aw-6063.pdf"
+        },
+        "applicability": "Published EN 755-2:2016 minimum tensile strength for extruded profile up to 10 mm wall thickness; informational only, no plasticity or design allowable is inferred."
+      }
+    }
+  },
+  {
+    "id": "AA6082-T6",
+    "name": "Aluminium 6082-T6",
+    "family": "aluminium",
+    "designation": {
+      "standard": "EN AW-6082 / AA 6082",
+      "grade": "6082-T6",
+      "condition": "T6 extruded product; strength row limited to source specimen cross-section 5-20 mm. Normal-temperature elastic constants."
+    },
+    "properties": {
+      "young": {
+        "value": 70000000000.0,
+        "unit": "Pa",
+        "basis": "design",
+        "source": {
+          "document": "EN 1999-1-1",
+          "edition": "2007+A1:2009",
+          "location": "3.2.5(1)",
+          "page": "37"
+        },
+        "applicability": "Nominal constant for covered structural aluminium alloys; not a measured value for a particular production lot."
+      },
+      "poisson": {
+        "value": 0.3,
+        "unit": "1",
+        "basis": "design",
+        "source": {
+          "document": "EN 1999-1-1",
+          "edition": "2007+A1:2009",
+          "location": "3.2.5(1)",
+          "page": "37"
+        },
+        "applicability": "Nominal constant for covered structural aluminium alloys; not a measured value for a particular production lot."
+      },
+      "density": {
+        "value": 2700,
+        "unit": "kg/m\u00b3",
+        "basis": "design",
+        "source": {
+          "document": "EN 1999-1-1",
+          "edition": "2007+A1:2009",
+          "location": "3.2.5(1)",
+          "page": "37"
+        },
+        "applicability": "Nominal constant for covered structural aluminium alloys; not a measured value for a particular production lot."
+      },
+      "expansion": {
+        "value": 2.3e-05,
+        "unit": "K\u207b\u00b9",
+        "basis": "design",
+        "source": {
+          "document": "EN 1999-1-1",
+          "edition": "2007+A1:2009",
+          "location": "3.2.5(1)",
+          "page": "37"
+        },
+        "applicability": "Nominal constant for covered structural aluminium alloys; not a measured value for a particular production lot."
+      },
+      "conductivity": {
+        "value": 172,
+        "unit": "W/(m\u00b7K)",
+        "basis": "typical",
+        "source": {
+          "document": "Hydro Alloy 6082, Extruded Mechanical and Physical Property Limits",
+          "edition": "Revision 2019/02 (3/2019)",
+          "location": "T6/T6511, 0.200-0.750 inch row",
+          "page": "2",
+          "url": "https://www.hydro.com/globalassets/01-products--services/extruded-profiles/americas/ena-resources/alloy-data-sheets/hydro_2019_data_sheet_6082_revise_1.pdf"
+        },
+        "applicability": "Thermal conductivity at 25 deg C. The source thickness is the cross-section from which the tensile specimen is taken."
+      },
+      "yield": {
+        "value": 260000000.0,
+        "unit": "Pa",
+        "basis": "minimum",
+        "source": {
+          "document": "Hydro Alloy 6082, Extruded Mechanical and Physical Property Limits",
+          "edition": "Revision 2019/02 (3/2019)",
+          "location": "T6/T6511, 0.200-0.750 inch row, footnotes 1-2",
+          "page": "2",
+          "url": "https://www.hydro.com/globalassets/01-products--services/extruded-profiles/americas/ena-resources/alloy-data-sheets/hydro_2019_data_sheet_6082_revise_1.pdf"
+        },
+        "applicability": "Published minimum for the specified product/temper/specimen thickness, informational only; no plasticity or design allowable is inferred."
+      },
+      "tensile": {
+        "value": 310000000.0,
+        "unit": "Pa",
+        "basis": "minimum",
+        "source": {
+          "document": "Hydro Alloy 6082, Extruded Mechanical and Physical Property Limits",
+          "edition": "Revision 2019/02 (3/2019)",
+          "location": "T6/T6511, 0.200-0.750 inch row, footnotes 1-2",
+          "page": "2",
+          "url": "https://www.hydro.com/globalassets/01-products--services/extruded-profiles/americas/ena-resources/alloy-data-sheets/hydro_2019_data_sheet_6082_revise_1.pdf"
+        },
+        "applicability": "Published minimum for the specified product/temper/specimen thickness, informational only; no plasticity or design allowable is inferred."
+      }
+    }
+  },
+  {
+    "id": "AA7075-T6",
+    "name": "Aluminium 7075-T6",
+    "family": "aluminium",
+    "designation": {
+      "standard": "AA alloy and temper; NASA handbook designation",
+      "grade": "7075-T6",
+      "condition": "Wrought T6 alloy; room-temperature elastic/physical approximation. No product-specific strength limit is supplied."
+    },
+    "properties": {
+      "young": {
+        "value": 71016000119.63412,
+        "unit": "Pa",
+        "basis": "design",
+        "source": {
+          "document": "NASA-CR-123773, Materials Data Handbook: Aluminum Alloy 7075",
+          "edition": "Second edition, April 1972",
+          "location": "7.221 (10,300 ksi design tensile modulus)",
+          "page": "45",
+          "url": "https://ntrs.nasa.gov/api/citations/19720022809/downloads/19720022809.pdf"
+        },
+        "applicability": "Room-temperature tensile/isotropic approximation; original stress units converted through FieldCraft Quantity, without new conversion factors."
+      },
+      "poisson": {
+        "value": 0.33,
+        "unit": "1",
+        "basis": "typical",
+        "source": {
+          "document": "NASA-CR-123773, Materials Data Handbook: Aluminum Alloy 7075",
+          "edition": "Second edition, April 1972",
+          "location": "7.21",
+          "page": "45",
+          "url": "https://ntrs.nasa.gov/api/citations/19720022809/downloads/19720022809.pdf"
+        },
+        "applicability": "Room-temperature tensile/isotropic approximation; original stress units converted through FieldCraft Quantity, without new conversion factors."
+      },
+      "density": {
+        "value": 2800,
+        "unit": "kg/m\u00b3",
+        "basis": "typical",
+        "source": {
+          "document": "NASA-CR-123773, Materials Data Handbook: Aluminum Alloy 7075",
+          "edition": "Second edition, April 1972",
+          "location": "9.11",
+          "page": "105",
+          "url": "https://ntrs.nasa.gov/api/citations/19720022809/downloads/19720022809.pdf"
+        },
+        "applicability": "Specific gravity at 20 deg C, converted from the source metric g/cm^3 value."
+      },
+      "expansion": {
+        "value": 2.36e-05,
+        "unit": "K\u207b\u00b9",
+        "basis": "typical",
+        "source": {
+          "document": "NASA-CR-123773, Materials Data Handbook: Aluminum Alloy 7075",
+          "edition": "Second edition, April 1972",
+          "location": "9.22",
+          "page": "105",
+          "url": "https://ntrs.nasa.gov/api/citations/19720022809/downloads/19720022809.pdf"
+        },
+        "applicability": "Mean linear expansion over 20-100 deg C, applied as a constant. Conductivity/heat capacity remain unavailable here; their cited handbook values use different test temperatures."
+      }
+    }
+  },
+  {
+    "id": "AA2024-T3",
+    "name": "Aluminium 2024-T3 bare sheet",
+    "family": "aluminium",
+    "designation": {
+      "standard": "AMS 4037 / AMS-QQ-A-250/4",
+      "grade": "2024-T3",
+      "condition": "Bare sheet 0.010-0.128 inch; room-temperature properties from the explicitly identified legacy handbook edition."
+    },
+    "properties": {
+      "young": {
+        "value": 72394951578.26778,
+        "unit": "Pa",
+        "basis": "design",
+        "source": {
+          "document": "MIL-HDBK-5H",
+          "edition": "1 December 1998, section reproduced in Change Notice 1 (1 October 2001)",
+          "location": "Table 3.2.3.0(b1), T3 bare sheet",
+          "page": "3-70",
+          "url": "https://quicksearch.dla.mil/qsDocDetails.aspx?ident_number=53876"
+        },
+        "applicability": "Room-temperature bare-sheet value: 10,500 ksi tensile modulus, Poisson ratio 0.33, density 0.100 lb/in^3; stress and density converted through FieldCraft Quantity. Not relabelled as MIL-HDBK-5J data."
+      },
+      "poisson": {
+        "value": 0.33,
+        "unit": "1",
+        "basis": "typical",
+        "source": {
+          "document": "MIL-HDBK-5H",
+          "edition": "1 December 1998, section reproduced in Change Notice 1 (1 October 2001)",
+          "location": "Table 3.2.3.0(b1), T3 bare sheet",
+          "page": "3-70",
+          "url": "https://quicksearch.dla.mil/qsDocDetails.aspx?ident_number=53876"
+        },
+        "applicability": "Room-temperature bare-sheet value: 10,500 ksi tensile modulus, Poisson ratio 0.33, density 0.100 lb/in^3; stress and density converted through FieldCraft Quantity. Not relabelled as MIL-HDBK-5J data."
+      },
+      "density": {
+        "value": 2767.9904710203127,
+        "unit": "kg/m\u00b3",
+        "basis": "typical",
+        "source": {
+          "document": "MIL-HDBK-5H",
+          "edition": "1 December 1998, section reproduced in Change Notice 1 (1 October 2001)",
+          "location": "Table 3.2.3.0(b1), T3 bare sheet",
+          "page": "3-70",
+          "url": "https://quicksearch.dla.mil/qsDocDetails.aspx?ident_number=53876"
+        },
+        "applicability": "Room-temperature bare-sheet value: 10,500 ksi tensile modulus, Poisson ratio 0.33, density 0.100 lb/in^3; stress and density converted through FieldCraft Quantity. Not relabelled as MIL-HDBK-5J data."
+      }
+    }
+  },
+  {
+    "id": "Cu-ETP-R240",
+    "name": "Copper Cu-ETP (CW004A) R240",
+    "family": "copper",
+    "designation": {
+      "standard": "EN 1652 (CW004A / UNS C11000; Wieland-K32 strip datasheet)",
+      "grade": "Cu-ETP R240",
+      "condition": "Rolled electrolytic tough-pitch copper strip in R240 temper, approximated as isotropic (rolled-strip directional stiffness/yield anisotropy not modelled); room-temperature physical reference values (CTE averaged over 0-300 deg C)."
+    },
+    "properties": {
+      "young": {
+        "value": 115000000000.0,
+        "unit": "Pa",
+        "basis": "typical",
+        "source": {
+          "document": "Wieland-K32 (Cu-ETP | C11000 | CW004A) datasheet",
+          "edition": "06.21 | RP.TMA.UL/ Bm",
+          "location": "Physical properties (Reference values at room temperature), Modulus of elasticity",
+          "page": "1",
+          "url": "https://www.wieland.com/en/content/download/12509/file/K32_global.pdf"
+        },
+        "applicability": "Reference room-temperature modulus of elasticity for rolled Cu-ETP strip (supplier datasheet value, not guaranteed)."
+      },
+      "poisson": {
+        "value": 0.34,
+        "unit": "1",
+        "basis": "typical",
+        "source": {
+          "document": "Wieland-K32 (Cu-ETP | C11000 | CW004A) datasheet",
+          "edition": "06.21 | RP.TMA.UL/ Bm",
+          "location": "Physical properties (Reference values at room temperature), Poisson's ratio",
+          "page": "1",
+          "url": "https://www.wieland.com/en/content/download/12509/file/K32_global.pdf"
+        },
+        "applicability": "Reference room-temperature Poisson's ratio for rolled Cu-ETP strip (supplier datasheet value, not guaranteed)."
+      },
+      "density": {
+        "value": 8940,
+        "unit": "kg/m\u00b3",
+        "basis": "typical",
+        "source": {
+          "document": "Wieland-K32 (Cu-ETP | C11000 | CW004A) datasheet",
+          "edition": "06.21 | RP.TMA.UL/ Bm",
+          "location": "Physical properties (Reference values at room temperature), Density (8.94 g/cm^3)",
+          "page": "1",
+          "url": "https://www.wieland.com/en/content/download/12509/file/K32_global.pdf"
+        },
+        "applicability": "Reference room-temperature density for rolled Cu-ETP strip, converted from 8.94 g/cm^3."
+      },
+      "conductivity": {
+        "value": 390,
+        "unit": "W/(m\u00b7K)",
+        "basis": "typical",
+        "source": {
+          "document": "Wieland-K32 (Cu-ETP | C11000 | CW004A) datasheet",
+          "edition": "06.21 | RP.TMA.UL/ Bm",
+          "location": "Physical properties (Reference values at room temperature), Thermal conductivity",
+          "page": "1",
+          "url": "https://www.wieland.com/en/content/download/12509/file/K32_global.pdf"
+        },
+        "applicability": "Reference room-temperature thermal conductivity for rolled Cu-ETP strip; applied as a constant, not a temperature curve."
+      },
+      "specific_heat": {
+        "value": 386,
+        "unit": "J/(kg\u00b7K)",
+        "basis": "typical",
+        "source": {
+          "document": "Wieland-K32 (Cu-ETP | C11000 | CW004A) datasheet",
+          "edition": "06.21 | RP.TMA.UL/ Bm",
+          "location": "Physical properties (Reference values at room temperature), Specific heat (0.386 J/(g*K))",
+          "page": "1",
+          "url": "https://www.wieland.com/en/content/download/12509/file/K32_global.pdf"
+        },
+        "applicability": "Reference room-temperature specific heat capacity for rolled Cu-ETP strip, converted from 0.386 J/(g*K)."
+      },
+      "expansion": {
+        "value": 1.77e-05,
+        "unit": "K\u207b\u00b9",
+        "basis": "typical",
+        "source": {
+          "document": "Wieland-K32 (Cu-ETP | C11000 | CW004A) datasheet",
+          "edition": "06.21 | RP.TMA.UL/ Bm",
+          "location": "Physical properties, Coefficient of thermal expansion (footnote *: Between 0 and 300 deg C)",
+          "page": "1",
+          "url": "https://www.wieland.com/en/content/download/12509/file/K32_global.pdf"
+        },
+        "applicability": "Mean coefficient of thermal expansion between 0 and 300 deg C, applied as a constant."
+      },
+      "yield": {
+        "value": 180000000.0,
+        "unit": "Pa",
+        "basis": "minimum",
+        "source": {
+          "document": "Wieland-K32 (Cu-ETP | C11000 | CW004A) datasheet",
+          "edition": "06.21 | RP.TMA.UL/ Bm",
+          "location": "Mechanical properties table, Temper R240, Yield strength Rp0.2 (>= 180 MPa)",
+          "page": "1",
+          "url": "https://www.wieland.com/en/content/download/12509/file/K32_global.pdf"
+        },
+        "applicability": "Published minimum 0.2% proof strength for rolled Cu-ETP strip in temper R240 (supplier datasheet value; Wieland notes printed characteristics are not guaranteed). Informational only, not a plasticity law or failure criterion."
+      },
+      "tensile": {
+        "value": 240000000.0,
+        "unit": "Pa",
+        "basis": "minimum",
+        "source": {
+          "document": "Wieland-K32 (Cu-ETP | C11000 | CW004A) datasheet",
+          "edition": "06.21 | RP.TMA.UL/ Bm",
+          "location": "Mechanical properties table, Temper R240, Tensile strength Rm (240-300 MPa)",
+          "page": "1",
+          "url": "https://www.wieland.com/en/content/download/12509/file/K32_global.pdf"
+        },
+        "applicability": "Published minimum tensile strength (lower bound of 240-300 MPa) for rolled Cu-ETP strip in temper R240 (supplier datasheet value; Wieland notes printed characteristics are not guaranteed). Informational only, not a plasticity law or failure criterion."
+      }
+    }
+  },
+  {
+    "id": "CuZn37-R350",
+    "name": "Brass CuZn37 (CW508L) R350",
+    "family": "copper",
+    "designation": {
+      "standard": "EN 1652 (CW508L / UNS C27200; Wieland-M37 strip datasheet)",
+      "grade": "CuZn37 R350",
+      "condition": "Rolled CuZn37 (63% Cu) brass strip in R350 temper, approximated as isotropic (rolled-strip directional stiffness/yield anisotropy not modelled); room-temperature physical reference values (CTE averaged over 0-300 deg C)."
+    },
+    "properties": {
+      "young": {
+        "value": 105000000000.0,
+        "unit": "Pa",
+        "basis": "typical",
+        "source": {
+          "document": "Wieland-M37 (CuZn37 | C27200 | CW508L) datasheet",
+          "edition": "06.21 | RP.TMA.UL/ Bm",
+          "location": "Physical properties (Reference values at room temperature), Modulus of elasticity",
+          "page": "1",
+          "url": "https://www.wieland.com/en/content/download/44850/file/M37_RP_EN.pdf"
+        },
+        "applicability": "Reference room-temperature modulus of elasticity for rolled CuZn37 strip (supplier datasheet value, not guaranteed)."
+      },
+      "poisson": {
+        "value": 0.34,
+        "unit": "1",
+        "basis": "typical",
+        "source": {
+          "document": "Wieland-M37 (CuZn37 | C27200 | CW508L) datasheet",
+          "edition": "06.21 | RP.TMA.UL/ Bm",
+          "location": "Physical properties (Reference values at room temperature), Poisson's ratio",
+          "page": "1",
+          "url": "https://www.wieland.com/en/content/download/44850/file/M37_RP_EN.pdf"
+        },
+        "applicability": "Reference room-temperature Poisson's ratio for rolled CuZn37 strip (supplier datasheet value, not guaranteed)."
+      },
+      "density": {
+        "value": 8440,
+        "unit": "kg/m\u00b3",
+        "basis": "typical",
+        "source": {
+          "document": "Wieland-M37 (CuZn37 | C27200 | CW508L) datasheet",
+          "edition": "06.21 | RP.TMA.UL/ Bm",
+          "location": "Physical properties (Reference values at room temperature), Density (8.44 g/cm^3)",
+          "page": "1",
+          "url": "https://www.wieland.com/en/content/download/44850/file/M37_RP_EN.pdf"
+        },
+        "applicability": "Reference room-temperature density for rolled CuZn37 strip, converted from 8.44 g/cm^3."
+      },
+      "conductivity": {
+        "value": 120,
+        "unit": "W/(m\u00b7K)",
+        "basis": "typical",
+        "source": {
+          "document": "Wieland-M37 (CuZn37 | C27200 | CW508L) datasheet",
+          "edition": "06.21 | RP.TMA.UL/ Bm",
+          "location": "Physical properties (Reference values at room temperature), Thermal conductivity",
+          "page": "1",
+          "url": "https://www.wieland.com/en/content/download/44850/file/M37_RP_EN.pdf"
+        },
+        "applicability": "Reference room-temperature thermal conductivity for rolled CuZn37 strip; applied as a constant, not a temperature curve."
+      },
+      "specific_heat": {
+        "value": 377,
+        "unit": "J/(kg\u00b7K)",
+        "basis": "typical",
+        "source": {
+          "document": "Wieland-M37 (CuZn37 | C27200 | CW508L) datasheet",
+          "edition": "06.21 | RP.TMA.UL/ Bm",
+          "location": "Physical properties (Reference values at room temperature), Specific heat (0.377 J/(g*K))",
+          "page": "1",
+          "url": "https://www.wieland.com/en/content/download/44850/file/M37_RP_EN.pdf"
+        },
+        "applicability": "Reference room-temperature specific heat capacity for rolled CuZn37 strip, converted from 0.377 J/(g*K)."
+      },
+      "expansion": {
+        "value": 2.02e-05,
+        "unit": "K\u207b\u00b9",
+        "basis": "typical",
+        "source": {
+          "document": "Wieland-M37 (CuZn37 | C27200 | CW508L) datasheet",
+          "edition": "06.21 | RP.TMA.UL/ Bm",
+          "location": "Physical properties, Coefficient of thermal expansion (footnote *: Between 0 and 300 deg C)",
+          "page": "1",
+          "url": "https://www.wieland.com/en/content/download/44850/file/M37_RP_EN.pdf"
+        },
+        "applicability": "Mean coefficient of thermal expansion between 0 and 300 deg C, applied as a constant."
+      },
+      "yield": {
+        "value": 170000000.0,
+        "unit": "Pa",
+        "basis": "minimum",
+        "source": {
+          "document": "Wieland-M37 (CuZn37 | C27200 | CW508L) datasheet",
+          "edition": "06.21 | RP.TMA.UL/ Bm",
+          "location": "Mechanical properties table, Temper R350, Yield strength Rp0.2 (>= 170 MPa)",
+          "page": "1",
+          "url": "https://www.wieland.com/en/content/download/44850/file/M37_RP_EN.pdf"
+        },
+        "applicability": "Published minimum 0.2% proof strength for rolled CuZn37 strip in temper R350 (supplier datasheet value; Wieland notes printed characteristics are not guaranteed). Informational only, not a plasticity law or failure criterion."
+      },
+      "tensile": {
+        "value": 350000000.0,
+        "unit": "Pa",
+        "basis": "minimum",
+        "source": {
+          "document": "Wieland-M37 (CuZn37 | C27200 | CW508L) datasheet",
+          "edition": "06.21 | RP.TMA.UL/ Bm",
+          "location": "Mechanical properties table, Temper R350, Tensile strength Rm (350-440 MPa)",
+          "page": "1",
+          "url": "https://www.wieland.com/en/content/download/44850/file/M37_RP_EN.pdf"
+        },
+        "applicability": "Published minimum tensile strength (lower bound of 350-440 MPa) for rolled CuZn37 strip in temper R350 (supplier datasheet value; Wieland notes printed characteristics are not guaranteed). Informational only, not a plasticity law or failure criterion."
+      }
+    }
+  },
+  {
+    "id": "Ti6Al4V-annealed",
+    "name": "Titanium Ti-6Al-4V annealed",
+    "family": "titanium",
+    "designation": {
+      "standard": "ASTM Grade 5, annealed; source-specific forms below",
+      "grade": "Ti-6Al-4V",
+      "condition": "Annealed sheet/plate; informational minimum strengths limited to 0.025-1.000 inch ASTM B265 material. Texture/heat treatment affect elasticity."
+    },
+    "properties": {
+      "young": {
+        "value": 110316116690.69377,
+        "unit": "Pa",
+        "basis": "design",
+        "source": {
+          "document": "NASA-CR-123775, Materials Data Handbook: Titanium 6Al-4V",
+          "edition": "Second edition, May 1972",
+          "location": "7.221 (16,000 ksi, all forms)",
+          "page": "39",
+          "url": "https://ntrs.nasa.gov/api/citations/19720022814/downloads/19720022814.pdf"
+        },
+        "applicability": "Room-temperature design tensile modulus; isotropic approximation, not a texture-dependent modulus tensor. Converted through FieldCraft Quantity."
+      },
+      "poisson": {
+        "value": 0.31,
+        "unit": "1",
+        "basis": "typical",
+        "source": {
+          "document": "TIMET, TIMETAL 6-4 / 6-4 ELI / 6-4-.1Ru",
+          "edition": "TMC-0150, copyright 2000",
+          "location": "Table 2, physical properties",
+          "page": "1",
+          "url": "https://www.timet.com/documents/datasheets/alpha-and-beta-alloys/timetal-6-4.pdf"
+        },
+        "applicability": "At 20 deg C; conductivity for mill-annealed material. No elevated-temperature curve is applied."
+      },
+      "density": {
+        "value": 4420,
+        "unit": "kg/m\u00b3",
+        "basis": "typical",
+        "source": {
+          "document": "TIMET, TIMETAL 6-4 / 6-4 ELI / 6-4-.1Ru",
+          "edition": "TMC-0150, copyright 2000",
+          "location": "Table 2, physical properties",
+          "page": "1",
+          "url": "https://www.timet.com/documents/datasheets/alpha-and-beta-alloys/timetal-6-4.pdf"
+        },
+        "applicability": "Density at 22 deg C; original 4.42 g/cm^3."
+      },
+      "conductivity": {
+        "value": 6.6,
+        "unit": "W/(m\u00b7K)",
+        "basis": "typical",
+        "source": {
+          "document": "TIMET, TIMETAL 6-4 / 6-4 ELI / 6-4-.1Ru",
+          "edition": "TMC-0150, copyright 2000",
+          "location": "Table 2, physical properties",
+          "page": "1",
+          "url": "https://www.timet.com/documents/datasheets/alpha-and-beta-alloys/timetal-6-4.pdf"
+        },
+        "applicability": "At 20 deg C; conductivity for mill-annealed material. No elevated-temperature curve is applied."
+      },
+      "specific_heat": {
+        "value": 580,
+        "unit": "J/(kg\u00b7K)",
+        "basis": "typical",
+        "source": {
+          "document": "TIMET, TIMETAL 6-4 / 6-4 ELI / 6-4-.1Ru",
+          "edition": "TMC-0150, copyright 2000",
+          "location": "Table 2, physical properties",
+          "page": "1",
+          "url": "https://www.timet.com/documents/datasheets/alpha-and-beta-alloys/timetal-6-4.pdf"
+        },
+        "applicability": "At 20 deg C; conductivity for mill-annealed material. No elevated-temperature curve is applied."
+      },
+      "expansion": {
+        "value": 9e-06,
+        "unit": "K\u207b\u00b9",
+        "basis": "typical",
+        "source": {
+          "document": "TIMET, TIMETAL 6-4 / 6-4 ELI / 6-4-.1Ru",
+          "edition": "TMC-0150, copyright 2000",
+          "location": "Table 2, physical properties",
+          "page": "1",
+          "url": "https://www.timet.com/documents/datasheets/alpha-and-beta-alloys/timetal-6-4.pdf"
+        },
+        "applicability": "Mean linear expansion over 0-100 deg C; not an instantaneous temperature curve."
+      },
+      "yield": {
+        "value": 828000000.0,
+        "unit": "Pa",
+        "basis": "minimum",
+        "source": {
+          "document": "TIMET, TIMETAL 6-4 / 6-4 ELI / 6-4-.1Ru",
+          "edition": "TMC-0150, copyright 2000",
+          "location": "Table 3, ASTM B265 annealed sheet/plate 0.025-1.000 inch, L and LT, footnote a",
+          "page": "2",
+          "url": "https://www.timet.com/documents/datasheets/alpha-and-beta-alloys/timetal-6-4.pdf"
+        },
+        "applicability": "Published minimum at 20 deg C for specified product/condition/direction; informational only, not automatic plasticity or failure criteria."
+      },
+      "tensile": {
+        "value": 895000000.0,
+        "unit": "Pa",
+        "basis": "minimum",
+        "source": {
+          "document": "TIMET, TIMETAL 6-4 / 6-4 ELI / 6-4-.1Ru",
+          "edition": "TMC-0150, copyright 2000",
+          "location": "Table 3, ASTM B265 annealed sheet/plate 0.025-1.000 inch, L and LT, footnote a",
+          "page": "2",
+          "url": "https://www.timet.com/documents/datasheets/alpha-and-beta-alloys/timetal-6-4.pdf"
+        },
+        "applicability": "Published minimum at 20 deg C for specified product/condition/direction; informational only, not automatic plasticity or failure criteria."
+      }
+    }
+  },
+  {
+    "id": "air",
+    "name": "Air",
+    "family": "fluid",
+    "designation": {
+      "standard": "U.S. Standard Atmosphere, 1976",
+      "grade": "Dry air",
+      "condition": "Perfect gas of the Standard's sea-level composition (M0 = 28.9644 kg/kmol); density at the sea-level pressure 101325 Pa; 200 K to 400 K."
+    },
+    "properties": {
+      "specific_heat": {
+        "value": 1004.6857521647264,
+        "unit": "J/(kg\u00b7K)",
+        "basis": "typical",
+        "source": {
+          "document": "U.S. Standard Atmosphere, 1976 (NOAA-S/T 76-1562, NASA-TM-X-74335)",
+          "edition": "October 1976",
+          "location": "Table 2 (gamma = 1.40, R*), 1.2.4 eq. (21) (M0 = 28.9644 kg/kmol)",
+          "page": "2, 9",
+          "url": "https://ntrs.nasa.gov/citations/19770009539"
+        },
+        "applicability": "Perfect-gas value cp = gamma R* / ((gamma - 1) M0) from the Standard's constants; constant with temperature."
+      }
+    },
+    "curves": {
+      "viscosity": {
+        "unit": "Pa\u00b7s",
+        "points": [
+          [
+            200.0,
+            1.3285588749613226e-05
+          ],
+          [
+            210.0,
+            1.3848220137791146e-05
+          ],
+          [
+            220.0,
+            1.4399635754968554e-05
+          ],
+          [
+            230.0,
+            1.4940314050577247e-05
+          ],
+          [
+            240.0,
+            1.5470711558275107e-05
+          ],
+          [
+            250.0,
+            1.599126258506346e-05
+          ],
+          [
+            260.0,
+            1.6502379412662067e-05
+          ],
+          [
+            270.0,
+            1.7004452838129633e-05
+          ],
+          [
+            280.0,
+            1.7497852931981095e-05
+          ],
+          [
+            290.0,
+            1.798292992817433e-05
+          ],
+          [
+            300.0,
+            1.8460015185931457e-05
+          ],
+          [
+            310.0,
+            1.8929422181571452e-05
+          ],
+          [
+            320.0,
+            1.9391447501529777e-05
+          ],
+          [
+            330.0,
+            1.9846371817036337e-05
+          ],
+          [
+            340.0,
+            2.029446082757207e-05
+          ],
+          [
+            350.0,
+            2.073596616497331e-05
+          ],
+          [
+            360.0,
+            2.117112625343341e-05
+          ],
+          [
+            370.0,
+            2.1600167123041683e-05
+          ],
+          [
+            380.0,
+            2.2023303176174384e-05
+          ],
+          [
+            390.0,
+            2.24407379072077e-05
+          ],
+          [
+            400.0,
+            2.285266457680251e-05
+          ]
+        ],
+        "basis": "typical",
+        "source": {
+          "document": "U.S. Standard Atmosphere, 1976 (NOAA-S/T 76-1562, NASA-TM-X-74335)",
+          "edition": "October 1976",
+          "location": "1.3.11, eq. (51), beta = 1.458e-6 kg/(s m K^1/2) and S = 110.4 K as given there",
+          "page": "19",
+          "url": "https://ntrs.nasa.gov/citations/19770009539"
+        },
+        "applicability": "Dry air from the Standard's equation, evaluated every 10 K from 200 K to 400 K; the Standard notes that eq. (51) fails at very high and very low temperatures."
+      },
+      "conductivity": {
+        "unit": "W/(m\u00b7K)",
+        "points": [
+          [
+            200.0,
+            0.018091538433555664
+          ],
+          [
+            210.0,
+            0.018942785755964957
+          ],
+          [
+            220.0,
+            0.019786357706467007
+          ],
+          [
+            230.0,
+            0.02062213295825201
+          ],
+          [
+            240.0,
+            0.02145003665767288
+          ],
+          [
+            250.0,
+            0.02227003207853601
+          ],
+          [
+            260.0,
+            0.023082113785990524
+          ],
+          [
+            270.0,
+            0.023886302009714762
+          ],
+          [
+            280.0,
+            0.02468263799308459
+          ],
+          [
+            290.0,
+            0.025471180135220997
+          ],
+          [
+            300.0,
+            0.026252000780938648
+          ],
+          [
+            310.0,
+            0.027025183542892166
+          ],
+          [
+            320.0,
+            0.0277908210629246
+          ],
+          [
+            330.0,
+            0.028549013137396
+          ],
+          [
+            340.0,
+            0.0292998651452951
+          ],
+          [
+            350.0,
+            0.030043486729085103
+          ],
+          [
+            360.0,
+            0.030779990687156377
+          ],
+          [
+            370.0,
+            0.031509492043941496
+          ],
+          [
+            380.0,
+            0.03223210726956375
+          ],
+          [
+            390.0,
+            0.03294795362562289
+          ],
+          [
+            400.0,
+            0.033657148617592114
+          ]
+        ],
+        "basis": "typical",
+        "source": {
+          "document": "U.S. Standard Atmosphere, 1976 (NOAA-S/T 76-1562, NASA-TM-X-74335)",
+          "edition": "October 1976",
+          "location": "1.3.13, eq. (53)",
+          "page": "19",
+          "url": "https://ntrs.nasa.gov/citations/19770009539"
+        },
+        "applicability": "Dry air from the Standard's empirical eq. (53), evaluated every 10 K from 200 K to 400 K."
+      },
+      "density": {
+        "unit": "kg/m\u00b3",
+        "points": [
+          [
+            200.0,
+            1.7649175338452212
+          ],
+          [
+            210.0,
+            1.6808738417573537
+          ],
+          [
+            220.0,
+            1.6044704853138376
+          ],
+          [
+            230.0,
+            1.5347108989958447
+          ],
+          [
+            240.0,
+            1.4707646115376845
+          ],
+          [
+            250.0,
+            1.411934027076177
+          ],
+          [
+            260.0,
+            1.357628872188632
+          ],
+          [
+            270.0,
+            1.3073463213668306
+          ],
+          [
+            280.0,
+            1.2606553813180152
+          ],
+          [
+            290.0,
+            1.2171845061001527
+          ],
+          [
+            300.0,
+            1.1766116892301475
+          ],
+          [
+            310.0,
+            1.13865647344853
+          ],
+          [
+            320.0,
+            1.1030734586532633
+          ],
+          [
+            330.0,
+            1.069646990209225
+          ],
+          [
+            340.0,
+            1.038186784614836
+          ],
+          [
+            350.0,
+            1.0085243050544122
+          ],
+          [
+            360.0,
+            0.980509741025123
+          ],
+          [
+            370.0,
+            0.9540094777541737
+          ],
+          [
+            380.0,
+            0.9289039651816954
+          ],
+          [
+            390.0,
+            0.9050859147924213
+          ],
+          [
+            400.0,
+            0.8824587669226106
+          ]
+        ],
+        "basis": "typical",
+        "source": {
+          "document": "U.S. Standard Atmosphere, 1976 (NOAA-S/T 76-1562, NASA-TM-X-74335)",
+          "edition": "October 1976",
+          "location": "1.3.4, eq. (42), at the sea-level pressure P0 of Table 2 (p. 2)",
+          "page": "15",
+          "url": "https://ntrs.nasa.gov/citations/19770009539"
+        },
+        "applicability": "Perfect-gas density at 101325 Pa, evaluated every 10 K from 200 K to 400 K; scale with the pressure for other pressures."
+      }
+    }
+  }
+]

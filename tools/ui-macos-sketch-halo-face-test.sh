@@ -20,7 +20,7 @@ UI_TIMEOUT=240
 export MITCAD_TEST_WORK=$UI_OUT/files
 mkdir -p "$MITCAD_TEST_WORK"
 "$cli" run "$here/ui-scripts/sketch-halo-face.json" --save "$MITCAD_TEST_WORK/halo-face.mitcad" || exit 1
-MITCAD_TEST_INPUT=$here/ui-scripts/sketch-halo-face.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$here/ui-scripts/sketch-halo-face.mitcad-ui \
   ui_run_app sketch-halo-face --ui=qt --no-recovery --no-mcp --open "$MITCAD_TEST_WORK/halo-face.mitcad"
 ui_expect_log '^TestDriver: done' 'the halos follow the background and the appearances'
 ui_expect_no_log 'TestDriver: FAIL' 'no failed step'

@@ -362,6 +362,16 @@ QSize SectionTitle::sizeHint() const {
 
 QSize SectionTitle::minimumSizeHint() const { return QSize(0, sizeHint().height()); }
 
+void SectionTitle::setText(const QString& text) {
+  if (text == m_text) {
+    return;
+  }
+  m_text = text;
+  setAccessibleName(text);
+  updateGeometry();
+  update();
+}
+
 void SectionTitle::changeEvent(QEvent* event) {
   QWidget::changeEvent(event);
   if (event->type() == QEvent::FontChange) {

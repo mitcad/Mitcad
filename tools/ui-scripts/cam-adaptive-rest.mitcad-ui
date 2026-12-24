@@ -1,0 +1,87 @@
+# SPDX-License-Identifier: MIT
+# Adaptive Clearing's Rest Machining (app/COMMANDS.md "Adaptive Clearing's
+# Rest Machining"), the input script of tools/ui-cam-adaptive-rest-test.sh,
+# on the plate and the operations of tools/ui-cam-adaptive-ramp-test.sh:
+#
+#   1. a new Adaptive Clearing on the pocket's floor: Rest Machining off, no
+#      Rest From; ticked, Rest From shows; saved with the previous
+#      operations;
+#   2. opened again and OK: kept;
+#   3. opened again, Chosen Operation: the operation saved by its id;
+#   4. the tick taken off: no rest in the file;
+#   5. ticked again and generated: every operation up to date.
+wait-idle
+command view.fit
+wait-idle
+
+mark
+workspace MAKE
+click-logged '^Ribbon tab MAKE_CNC at '
+wait-log '^Ribbon tab shown: MAKE_CNC$'
+
+# 1. A new Adaptive Clearing with Rest Machining.
+mark
+command make.cam_adaptive
+wait-log '^Command Adaptive Clearing started'
+qt-choice input_setup 'Setup 1'
+click-pick 'face F1[.]b0/F2:bottom at '
+wait-log '^Adaptive Clearing Areas: 1 '
+wait-log '^Panel Adaptive Clearing input rest_machining at [0-9]+,[0-9]+$' 10
+expect-no-log '^Panel Adaptive Clearing input rest_source at [0-9]+,[0-9]+$'
+mark
+click-logged '^Panel Adaptive Clearing input rest_machining at [0-9]+,[0-9]+$'
+wait-log '^Panel Adaptive Clearing input rest_source at [0-9]+,[0-9]+$' 10
+expect-no-log '^Panel Adaptive Clearing input rest_operation at [0-9]+,[0-9]+$'
+expect-widget-property label_rest_source text 'Rest From'
+wait-idle
+key Return
+wait-log '^CAM operation added: Adaptive [0-9]+ to Setup 1$' 30
+expect-model-text '{"query":"cam_operations","setup":"Setup 1"}' 'operations.3.kind.rest.kind' '^previous_operations$'
+
+# 2. Opened again and OK: kept.
+mark
+dblclick-logged '^Browser Root/CAM/Setup 1/Adaptive [0-9]+ at '
+wait-log '^Editing CAM operation Adaptive [0-9]+ with Adaptive Clearing$'
+wait-log '^Panel Adaptive Clearing input rest_source at [0-9]+,[0-9]+$' 10
+key Return
+wait-log '^CAM operation edited: Adaptive [0-9]+ in Setup 1$' 30
+expect-model-text '{"query":"cam_operations","setup":"Setup 1"}' 'operations.3.kind.rest.kind' '^previous_operations$'
+
+# 3. A chosen operation.
+mark
+dblclick-logged '^Browser Root/CAM/Setup 1/Adaptive [0-9]+ at '
+wait-log '^Editing CAM operation Adaptive [0-9]+ with Adaptive Clearing$'
+wait-log '^Panel Adaptive Clearing input rest_source at [0-9]+,[0-9]+$' 10
+qt-choice input_rest_source 'Chosen Operation'
+wait-log '^Panel Adaptive Clearing input rest_operation at [0-9]+,[0-9]+$' 10
+qt-choice input_rest_operation 'Saved helix'
+wait-idle
+key Return
+wait-log '^CAM operation edited: Adaptive [0-9]+ in Setup 1$' 30
+expect-model-text '{"query":"cam_operations","setup":"Setup 1"}' 'operations.3.kind.rest.kind' '^operation$'
+expect-model-text '{"query":"cam_operations","setup":"Setup 1"}' 'operations.3.kind.rest.operation' '^[1-9][0-9]*$'
+
+# 4. The tick off: the whole area again, nothing written.
+mark
+dblclick-logged '^Browser Root/CAM/Setup 1/Adaptive [0-9]+ at '
+wait-log '^Editing CAM operation Adaptive [0-9]+ with Adaptive Clearing$'
+wait-log '^Panel Adaptive Clearing input rest_operation at [0-9]+,[0-9]+$' 10
+click-logged '^Panel Adaptive Clearing input rest_machining at [0-9]+,[0-9]+$'
+wait-idle
+key Return
+wait-log '^CAM operation edited: Adaptive [0-9]+ in Setup 1$' 30
+expect-model-text '{"query":"cam_operations","setup":"Setup 1"}' 'operations.3.kind.rest' '^null$'
+
+# 5. Ticked again: generated.
+mark
+dblclick-logged '^Browser Root/CAM/Setup 1/Adaptive [0-9]+ at '
+wait-log '^Editing CAM operation Adaptive [0-9]+ with Adaptive Clearing$'
+wait-log '^Panel Adaptive Clearing input rest_machining at [0-9]+,[0-9]+$' 10
+click-logged '^Panel Adaptive Clearing input rest_machining at [0-9]+,[0-9]+$'
+wait-log '^Panel Adaptive Clearing input rest_source at [0-9]+,[0-9]+$' 10
+key Return
+wait-log '^CAM operation edited: Adaptive [0-9]+ in Setup 1$' 30
+mark
+command make.cam_generate
+wait-log '^CAM generate Setup 1: .*Adaptive [0-9]+ up_to_date, ' 120
+expect-never 'TestDriver: FAIL|CAM operation refused|CAM generate Setup 1: .*failed'

@@ -29,7 +29,7 @@ cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
 work=$(mktemp -d "$root/build/ui-sketch-dimension-undo-repaint.XXXXXX")
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
-export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=100 MITCAD_LOG_TIMING=1
+export MITCAD_TEST_WORK=$work MITCAD_LOG_TIMING=1
 # The reported setup's 125 % scaling: the view's pixels are not a whole
 # multiple of its logical size. The steps are the in-process driver's, in
 # logical pixels.

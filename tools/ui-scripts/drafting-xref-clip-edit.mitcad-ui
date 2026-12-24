@@ -176,6 +176,16 @@ type 99,25
 key Return
 wait-log '^Drafting command line: (?=.*"ended":"finished")'
 expect-model-text '{"query":"drafting_xrefs","drawing":"D1"}' 'editing.name' '^site$'
+# The whole model space in view for the look review (mitcad#5381): the
+# drawing's own line and locked drawn faded beside the reference's
+# working set.
+type z
+key Return
+wait-log '^Drafting command line: (?=.*"command":"zoom")'
+type e
+key Return
+wait-log '^Drafting view change: extents on the model space'
+wait-idle
 look-picture xref-clip-edit-refedit-editing
 mark
 type line

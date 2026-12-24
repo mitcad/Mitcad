@@ -116,6 +116,15 @@ fn the_machine_validates_the_cutter_and_the_slot() {
         left_out[0].reason,
         "it is a milling tool and this lathe has no live tools"
     );
+    // A drill sits there in a static holder, on the spindle's axis.
+    let mut drill = tool(5, "Drill", json!({"kind": "drill"}));
+    drill.mount = Some(crate::cam::LiveMount::Axial);
+    let (placed, left_out) = place_tools(&mut plain_lathe, vec![drill], &[]);
+    assert!(left_out.is_empty(), "{left_out:?}");
+    assert_eq!(placed[0].to, 5);
+    let held = plain_lathe.tools.get(5).unwrap();
+    assert_eq!(held.mount, None);
+    assert!(crate::cam::tool_fits(held, &plain_lathe.machine).is_ok());
 
     // Station 20 is no station of an 8-station turret: the next free one.
     let mut turret = lathe(true);
@@ -267,7 +276,9 @@ fn library_file_kinds_come_in_as_their_own_kinds() {
             },
             &ToolKind::ThreadMill {
                 angle: 60.0,
-                pitch: Some(1.25)
+                pitch: Some(1.25),
+                left_hand: false,
+                tip_radius: None,
             },
             &ToolKind::Reamer,
             &ToolKind::Probe,

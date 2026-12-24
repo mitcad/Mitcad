@@ -51,6 +51,9 @@ pub struct PublicationRow {
     /// The 3D view (mitcad#2387): its blob's hash and size in the
     /// project's space, `ord` after the images.
     pub viewer: Option<(String, u64)>,
+    /// The parts of subscriber libraries it names as used, which keep their
+    /// own licence (mitcad#6093).
+    pub subscriber_parts: Vec<Value>,
 }
 
 /// A fork made through the fake.
@@ -403,6 +406,7 @@ impl World {
             images: 1,
             uploaded: 0,
             viewer: None,
+            subscriber_parts: Vec::new(),
         });
         short_id
     }
@@ -493,7 +497,8 @@ impl World {
                "downloads": p.downloads, "remixes": p.remixes,
                "author": {"handle": p.handle, "name": author}, "files": files, "designs": designs,
                "attribution": [], "attribution_line": format!("{} by {author} ({})", p.title, p.licence),
-               "forked_from": null, "publications": self.publication_summaries(&p.project)})
+               "forked_from": null, "subscriber_parts": p.subscriber_parts,
+               "publications": self.publication_summaries(&p.project)})
     }
 
     /// The project's publications, newest first.
@@ -558,7 +563,8 @@ impl World {
         let response = match (request.method.as_str(), parts) {
             ("GET", ["community"]) => Response::json(
                 200,
-                &json!({"categories": self.community.categories, "licences": licences()}),
+                &json!({"categories": self.community.categories, "licences": licences(),
+                        "subscriptions": self.libraries.subscriptions_on}),
             ),
             ("GET", ["publications"]) => self.search_publications(request),
             ("GET", ["projects"]) => self.explore_projects(request),
@@ -1215,6 +1221,7 @@ impl World {
             .find(|a| a.id == me)
             .map(|a| a.name.to_lowercase().replace(' ', "-"))
             .unwrap_or_default();
+        let subscriber_parts = self.subscriber_parts(&body["library_uses"]);
         let id = self.id();
         let short_id = format!("p{}", self.community.publications.len() + 1);
         // The project's licence becomes the publication's.
@@ -1236,6 +1243,7 @@ impl World {
             images: images.saturating_sub(1),
             uploaded: images,
             viewer,
+            subscriber_parts,
         });
         let row = self.community.publications.last().expect("pushed");
         Response::json(201, &self.publication_json(row))

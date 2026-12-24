@@ -1,0 +1,118 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+IntPatch: a walked section line that ends in a side collapsed into a point
+(mitcad#6113).
+
+A plane through the edge that two turned faces share cuts the ruled walls
+of the loft between them in lines that end in that edge's vertex. A wall
+there is a B-spline face whose side at the vertex is collapsed: all its V
+are one point. The walk halves its steps towards the vertex, and its last
+points, 2e-5 to 1e-7 mm from it, get a V up to 1e-7 off, which is some
+1e-14 mm in space. IntPatch_WLineTool::DeleteByTube, which thins the line
+before its approximation, took it for a turn of the line: its tolerance in
+the parameters is one for the whole surface (1.8e-8 of V there). A straight
+line kept five points, four of them within 6e-8 of its length from its end;
+Approx_BSplComputeLine::Interpol fitted a curve of degree 4 through them for
+the end tangents, the system was singular, and it threw StdFail_NotDone. The
+boolean recorded a warning for the pair and went on without the wall's
+section edge, the plane's face was not split, and the common of the plane
+and the solid was empty without an error (a loft turned 40 degrees, planes
+at 30 and 35 degrees).
+
+Where the whole range of a parameter of a spline surface spans less than
+1e-5 mm in space, a point outside the tube in the parameters is now also
+checked on the surface: against the prolonged line, within the tube's 3d
+tolerance. Everywhere else the thinning is unchanged.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 6113.
+
+diff --git a/src/ModelingAlgorithms/TKGeomAlgo/IntPatch/IntPatch_WLineTool.cxx b/src/ModelingAlgorithms/TKGeomAlgo/IntPatch/IntPatch_WLineTool.cxx
+index a54e888c..f31df5e0 100644
+--- a/src/ModelingAlgorithms/TKGeomAlgo/IntPatch/IntPatch_WLineTool.cxx
++++ b/src/ModelingAlgorithms/TKGeomAlgo/IntPatch/IntPatch_WLineTool.cxx
+@@ -23,6 +23,8 @@
+ #include <Precision.hxx>
+ #include <TopAbs_State.hxx>
+ 
++#include <algorithm>
++
+ // It is pure empirical value.
+ const double IntPatch_WLineTool::myMaxConcatAngle = M_PI / 6;
+ 
+@@ -399,6 +401,60 @@ static bool IsInsideIn3d(const gp_Pnt& aBasePnt,
+   return (aSquareDist <= aSquareMaxDist);
+ }
+ 
++//=========================================================================
++// function : IsInsideAtCollapsedSide
++// purpose  : (mitcad#6113) Next to a side of a spline surface that is collapsed
++//            into a point (the corner of a ruled face between two edges that
++//            share a vertex), the parameter along that side hardly moves the
++//            point: the walk leaves it with an error that is nothing in space
++//            but more than the tube's 2d tolerance, which is one for the whole
++//            surface. Where the whole range of a parameter spans less than
++//            aCollapsedWidth, checks aNextPnt against the prolonged base
++//            vector on the surface itself, within the 3d tolerance.
++//            Static subfunction in DeleteByTube.
++//=========================================================================
++static bool IsInsideAtCollapsedSide(const occ::handle<Adaptor3d_Surface>& theS,
++                                    const gp_Pnt2d&                       aBasePnt,
++                                    const gp_Vec2d&                       aBaseVec,
++                                    const gp_Pnt2d&                       aNextPnt,
++                                    const double                          aSquareMaxDist)
++{
++  constexpr double aCollapsedWidth = 10. * Precision::Approximation();
++  if (theS->GetType() != GeomAbs_BSplineSurface && theS->GetType() != GeomAbs_BezierSurface)
++  {
++    return false;
++  }
++  const double aUf = theS->FirstUParameter(), aUl = theS->LastUParameter();
++  const double aVf = theS->FirstVParameter(), aVl = theS->LastVParameter();
++  if (Precision::IsInfinite(aUf) || Precision::IsInfinite(aUl) || Precision::IsInfinite(aVf)
++      || Precision::IsInfinite(aVl))
++  {
++    return false;
++  }
++  gp_Pnt aPnt;
++  gp_Vec aDU, aDV;
++  theS->D1(aNextPnt.X(), aNextPnt.Y(), aPnt, aDU, aDV);
++  if (aDU.Magnitude() * (aUl - aUf) > aCollapsedWidth
++      && aDV.Magnitude() * (aVl - aVf) > aCollapsedWidth)
++  {
++    return false;
++  }
++  const double aSqMag = aBaseVec.SquareMagnitude();
++  if (aSqMag < Precision::SquareComputational())
++  {
++    return false;
++  }
++  const double aPar = gp_Vec2d(aBasePnt, aNextPnt).Dot(aBaseVec) / aSqMag;
++  if (aPar <= 0.)
++  {
++    return false;
++  }
++  const gp_Pnt2d aFoot = aBasePnt.Translated(aPar * aBaseVec);
++  const double   aU    = std::min(std::max(aFoot.X(), aUf), aUl);
++  const double   aV    = std::min(std::max(aFoot.Y(), aVf), aVl);
++  return theS->Value(aU, aV).SquareDistance(aPnt) <= aSquareMaxDist;
++}
++
+ static const int aMinNbBadDistr  = 15;
+ static const int aNbSingleBezier = 30;
+ 
+@@ -486,8 +542,11 @@ static occ::handle<IntPatch_WLine> DeleteByTube(const occ::handle<IntPatch_WLine
+     gp_Pnt2d      aPnt2dOnS2(UonS2[2], VonS2[2]);
+     const gp_Pnt& aPnt3d = theWLine->Point(i).Value();
+ 
+-    if (aNewPointsHash(i - 1) != -1 && IsInsideIn2d(aBase2dPnt1, aBase2dVec1, aPnt2dOnS1, aTol1)
+-        && IsInsideIn2d(aBase2dPnt2, aBase2dVec2, aPnt2dOnS2, aTol2)
++    if (aNewPointsHash(i - 1) != -1
++        && (IsInsideIn2d(aBase2dPnt1, aBase2dVec1, aPnt2dOnS1, aTol1)
++            || IsInsideAtCollapsedSide(theS1, aBase2dPnt1, aBase2dVec1, aPnt2dOnS1, aTol3d))
++        && (IsInsideIn2d(aBase2dPnt2, aBase2dVec2, aPnt2dOnS2, aTol2)
++            || IsInsideAtCollapsedSide(theS2, aBase2dPnt2, aBase2dVec2, aPnt2dOnS2, aTol3d))
+         && IsInsideIn3d(aBase3dPnt, aBase3dVec, aPnt3d, aTol3d))
+     {
+       // Handle possible uneven parametrization on one of 2d subspaces.

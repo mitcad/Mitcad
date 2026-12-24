@@ -5,13 +5,19 @@
 #include <QCompleter>
 #include <QDebug>
 #include <QEvent>
+#include <QHBoxLayout>
 #include <QJsonArray>
 #include <QKeyEvent>
+#include <QKeySequence>
 #include <QLabel>
 #include <QLineEdit>
 #include <QSizePolicy>
 #include <QStringListModel>
+#include <QToolButton>
 #include <QVBoxLayout>
+
+#include "framework/Icons.hpp"
+#include "framework/UiSizes.hpp"
 
 namespace mitcad {
 
@@ -61,11 +67,37 @@ DraftCommandLine::DraftCommandLine(QWidget* parent) : QWidget(parent) {
   completer_->setCompletionMode(QCompleter::PopupCompletion);
   field_->setCompleter(completer_);
   connect(field_, &QLineEdit::returnPressed, this, &DraftCommandLine::submit);
-  layout->addWidget(field_);
+  auto* row = new QHBoxLayout;
+  row->setContentsMargins(0, 0, 0, 0);
+  row->setSpacing(4);
+  row->addWidget(field_, 1);
+  // The command history's button (mitcad#5239): as high as the field, which
+  // it makes no higher while its icon fits, and without the keys, as the
+  // snap toggles under the line.
+  historyButton_ = new QToolButton(this);
+  historyButton_->setObjectName(QStringLiteral("draft_command_history_button"));
+  historyButton_->setIcon(themeIcon(QStringLiteral("version-history")));
+  historyButton_->setIconSize(uiIconSize(16, 16));
+  historyButton_->setToolButtonStyle(Qt::ToolButtonIconOnly);
+  historyButton_->setAutoRaise(true);
+  historyButton_->setCheckable(true);
+  historyButton_->setFocusPolicy(Qt::NoFocus);
+  historyButton_->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Ignored);
+  historyButton_->setMinimumHeight(uiIconSize(16) + 4);
+  historyButton_->setAccessibleName(tr("Command History"));
+  // The key as the system writes it.
+  historyButton_->setToolTip(tr("Shows or hides the command history: this session's prompts and answers (%1)")
+                                 .arg(QKeySequence(Qt::Key_F2).toString(QKeySequence::NativeText)));
+  row->addWidget(historyButton_);
+  layout->addLayout(row);
 }
 
 void DraftCommandLine::setBackend(Backend backend) {
   backend_ = std::move(backend);
+}
+
+void DraftCommandLine::setWaits(Waits waits) {
+  waits_ = std::move(waits);
 }
 
 void DraftCommandLine::setCommandNames(const QStringList& names) {
@@ -117,7 +149,68 @@ void DraftCommandLine::send(const QJsonObject& input) {
   if (!backend_) {
     return;
   }
-  showResponse(backend_(input));
+  if (waits_ && waits_([this, input] { answer(input); })) {
+    return;
+  }
+  answer(input);
+}
+
+void DraftCommandLine::answer(const QJsonObject& input) {
+  // The app's own commands on the line (Plot to Sheet, Linked Leader, …)
+  // and an input the model refused bring no history lines: theirs are
+  // written here (mitcad#5239), so that the history shown leaves out
+  // nothing that was typed.
+  const QString asked = askedLine(input);
+  QJsonObject response = backend_(input);
+  if (!response.contains(QStringLiteral("history"))) {
+    QJsonArray lines{asked};
+    const QString said = response.value(QStringLiteral("message")).toString();
+    if (!said.isEmpty()) {
+      lines.append(said);
+    }
+    response.insert(QStringLiteral("history"), lines);
+  }
+  showResponse(response);
+}
+
+QString DraftCommandLine::askedLine(const QJsonObject& input) const {
+  const QString kind = input.value(QStringLiteral("input")).toString();
+  QString answer;
+  if (kind == QLatin1String("text")) {
+    answer = input.value(QStringLiteral("text")).toString().simplified();
+  } else if (kind == QLatin1String("point") || kind == QLatin1String("pick")) {
+    const QJsonArray at = input.value(QStringLiteral("at")).toArray();
+    answer = QStringLiteral("%1,%2").arg(at.at(0).toDouble()).arg(at.at(1).toDouble());
+  } else if (kind == QLatin1String("selection")) {
+    answer = QStringLiteral("%1 selected").arg(input.value(QStringLiteral("handles")).toArray().size());
+  } else if (kind == QLatin1String("option")) {
+    answer = input.value(QStringLiteral("id")).toString();
+    for (const auto& option : options_) {
+      if (option.first == answer) {
+        answer = option.second;
+        break;
+      }
+    }
+  } else if (kind == QLatin1String("cancel")) {
+    answer = QStringLiteral("*Cancel*");
+  } else if (kind == QLatin1String("back")) {
+    answer = QStringLiteral("*Back*");
+  }
+  QString head = QStringLiteral("Command");
+  if (!command_.isEmpty() && !promptText_.isEmpty()) {
+    head = promptText_;
+    if (!options_.isEmpty()) {
+      QStringList names;
+      for (const auto& option : options_) {
+        names << option.second;
+      }
+      head += QStringLiteral(" [%1]").arg(names.join(QLatin1Char('/')));
+    }
+    if (!default_.isEmpty()) {
+      head += QStringLiteral(" <%1>").arg(default_);
+    }
+  }
+  return answer.isEmpty() ? head + QLatin1Char(':') : QStringLiteral("%1: %2").arg(head, answer);
 }
 
 void DraftCommandLine::submit() {
@@ -168,11 +261,16 @@ void DraftCommandLine::recall(bool older) {
 }
 
 void DraftCommandLine::takeHistory(const QJsonObject& response) {
+  QStringList lines;
   for (const QJsonValue& line : response.value(QStringLiteral("history")).toArray()) {
-    history_.append(line.toString());
+    lines.append(line.toString());
   }
+  history_ += lines;
   while (history_.size() > kHistoryLines) {
     history_.removeFirst();
+  }
+  if (!lines.isEmpty()) {
+    emit historyAdded(lines);
   }
   // What U, Undo or Redo typed asks of the undo stack (mitcad#5228).
   const QJsonObject request = response.value(QStringLiteral("undo_request")).toObject();
@@ -212,26 +310,51 @@ void DraftCommandLine::showResponse(const QJsonObject& response) {
     options_.append(qMakePair(option.value(QStringLiteral("id")).toString(),
                               option.value(QStringLiteral("name")).toString()));
   }
-  showPrompt();
-
   const QString refusal = response.value(QStringLiteral("message")).toString();
-  message_->setText(refusal);
-  message_->setVisible(!refusal.isEmpty());
-  // Once a command has asked, the prompt's and the message's lines keep
-  // their room while empty: the strip, and the drawing area above it, do
-  // not change height as commands ask and answer (UI conventions, the
-  // command line's strip; mitcad#5347: the drawing jumped by a line or
-  // two). Before that the strip is the field alone.
-  if (!prompt_->isHidden() && !prompt_->sizePolicy().retainSizeWhenHidden()) {
-    for (QLabel* line : {prompt_, message_}) {
-      QSizePolicy policy = line->sizePolicy();
-      policy.setRetainSizeWhenHidden(true);
-      line->setSizePolicy(policy);
+  // While its lines keep no room (before the first command has asked) the
+  // strip's height changes with them: the drawing area above it is told
+  // first, so that the drawing stays where it is as the area's bottom
+  // edge moves (mitcad#5381; the first command no longer moves it).
+  if (!prompt_->sizePolicy().retainSizeWhenHidden()) {
+    const bool promptShown = !command_.isEmpty() && !promptText_.isEmpty();
+    if (promptShown == prompt_->isHidden() || refusal.isEmpty() != message_->isHidden()) {
+      emit stripResizing();
+    }
+    // Once a command has asked, the prompt's and the message's lines keep
+    // their room while empty: the strip, and the drawing area above it, do
+    // not change height as commands ask and answer (UI conventions, the
+    // command line's strip; mitcad#5347: the drawing jumped by a line or
+    // two). Before that the strip is the field alone. Both keep it before
+    // the prompt shows, so that the strip takes its lines in one step.
+    if (promptShown) {
+      for (QLabel* line : {prompt_, message_}) {
+        QSizePolicy policy = line->sizePolicy();
+        policy.setRetainSizeWhenHidden(true);
+        line->setSizePolicy(policy);
+      }
     }
   }
+  showPrompt();
+
+  message_->setText(refusal);
+  message_->setVisible(!refusal.isEmpty());
   updateCompletion();
   emit responded(response);
   takeHistory(response);
+}
+
+int DraftCommandLine::roomAhead() const {
+  if (prompt_->sizePolicy().retainSizeWhenHidden()) {
+    return 0;
+  }
+  const int spacing = layout() != nullptr ? layout()->spacing() : 0;
+  int room = 0;
+  for (const QLabel* line : {prompt_, message_}) {
+    if (line->isHidden()) {
+      room += line->minimumHeight() + spacing;
+    }
+  }
+  return room;
 }
 
 void DraftCommandLine::showSelectedCount(int count) {
@@ -283,6 +406,13 @@ bool DraftCommandLine::eventFilter(QObject* watched, QEvent* event) {
     // spaces).
     if (key->key() == Qt::Key_Space && key->modifiers() == Qt::NoModifier &&
         ask_ != QStringLiteral("text")) {
+      // At Add Symbol's insertion point an empty Space turns the symbol a
+      // quarter (mitcad#6225); Enter ends the command.
+      if (command_ == QStringLiteral("symbol") && ask_ == QStringLiteral("point") && field_->text().isEmpty()) {
+        send(QJsonObject{{QStringLiteral("input"), QStringLiteral("option")},
+                         {QStringLiteral("id"), QStringLiteral("turn")}});
+        return true;
+      }
       if (popup) {
         completer_->popup()->hide();
       }

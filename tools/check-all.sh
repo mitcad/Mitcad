@@ -55,11 +55,19 @@
 #                   test with a room of 0 runs first, on a node with no
 #                   other UI test, and none joins it there; through the
 #                   queue a node is held for it while it waits, and only
-#                   without a node it runs here (mitcad#2965). The app runs without gdb (UI_GDB=0, its own
+#                   without a node it runs here (mitcad#2965). A test with
+#                   the header line "# check-all here only: <why>" runs
+#                   only here, never on a node (mitcad#5171: a graphics
+#                   card's driver and a compositor only this machine has);
+#                   a test that exits 77 could not run and is "skipped",
+#                   its last "skipped: …" line saying why. The app runs without gdb (UI_GDB=0, its own
 #                   crash handler logs the stack); a test that crashed runs
 #                   once more under gdb (UI_GDB=1) for gdb's backtrace, as
 #                   ui-<name>.gdb.log, and stays failed whatever that run
-#                   gives.
+#                   gives: after the UI rounds, only the first test of each
+#                   crash (its crash report's first frames), at most
+#                   $MITCAD_UI_GDB_RERUNS (default 3) in all; the gdb log of
+#                   a test that did not run again says why.
 #   --ui-retry-jobs N
 #                   the UI tests that failed among the others run again
 #                   after them (and after ui-compute), N at once (default
@@ -138,10 +146,13 @@
 #                   "bundle" is refused. A test of another category still runs when
 #                   it is named in --only or when the checked tree changes
 #                   its own files against that ref (a ctest: the files its
-#                   command names, its registration; a UI test: its script
+#                   command names, its registration, the sources its own
+#                   registration file adds; a UI test: its script
 #                   and tools/ui-scripts/<name>.*). When the checked tree
-#                   changes tools/test-categories.tsv itself, every
-#                   category runs. The log says which file it read
+#                   changes tools/test-categories.tsv itself, the tests of
+#                   its added and removed lines are not left out either;
+#                   every category runs when it changes a numbered group's declaration or
+#                   a line that does not parse. The log says which file it read
 #                   ("== categories: ...") and what it left out. Not with
 #                   --full (the full and release checks run every
 #                   category); the corpus group has no category.
@@ -330,7 +341,10 @@
 #                   MITCAD_TESTRUN_BIN names one), clippy of the lint
 #                   steps (unless MITCAD_NODE_STEP takes it, below), the
 #                   crates' test build beside the build step
-#                   (core.cargo_build and core.cargo_build_release; their
+#                   (core.cargo_build and core.cargo_build_release; with a
+#                   caller's MITCAD_PIPELINE_PHASE, below, it asks for a node
+#                   for as long as the build step runs, then compiles here at
+#                   the compile gate's check priority; their
 #                   tests run through the test runner as before) and the
 #                   corpus run (its runner on the node runs the corpus
 #                   tests there, without the queue and the other nodes,
@@ -351,6 +365,15 @@
 #                   (OCCT's patches): every configure runs vcpkg's install,
 #                   which rebuilds a changed port, and a change in a port's
 #                   folder makes the build configure again (mitcad#2134).
+#   --ports-cached  the configure builds no vcpkg port: it takes only
+#                   installed ports and those in vcpkg's binary cache, and
+#                   fails when one is in neither. For a caller that
+#                   configures before it takes its build lock (--only
+#                   configure --ports-cached): it compiles nothing.
+#   --configured    the configure step is not run when a run with these
+#                   sources has configured this build already (check-logs/
+#                   configured names its commit); its row is then "skipped".
+#                   Else it runs as always.
 #   --only STEPS    only these steps: configure, build, fmt, clippy, deps,
 #                   guide, root-compile, ctest, corpus, ui, fuzz (with
 #                   --full), or single UI
@@ -369,6 +392,23 @@
 #   --dry-run       builds and runs nothing: lists the ctests, the corpus
 #                   and the UI tests that would run for the working tree as
 #                   it is (against the last configure's targets), and why.
+#   --no-test-drop  drops no test although MITCAD_TEST_DROP_FILE names a list
+#                   (below); the log says so.
+#
+# Dropped tests (docs/development.md, "Dropped tests"): MITCAD_TEST_DROP_FILE
+# names a list of tests the check pipeline drops from every check at once, a
+# line per test: name, ticket, since (epoch), dev's commit at the drop, group,
+# lead or member, proven (0 or <epoch>:<log>), reason, tab-separated. The list
+# is read again at each point that selects tests (the ctest plan, the corpus
+# step, the UI plan), so that a drop reaches checks already running. A dropped
+# test does not run ("skip ... dropped mitcad#N" in the ctest plan, a skipped
+# row), also when --only names it, and with a dropped fixture setup no test that
+# needs it runs; the lead of a group whose ticket's fix this
+# tree carries (a merge of fix-N, fix-N-*, intake-N-* or intake-red-N-* not on
+# origin/dev, origin/features or origin/main) runs forced, as if named in
+# --only, and prints "== test drop: <lead> ran: ok|FAIL|not run (...)"; the
+# group's other tests return once the lead has passed so (proven). Without the
+# variable nothing is dropped (the release, the idle dev check).
 #
 # A UI test that fails keeps the application's log as ui-<name>.app.log
 # beside its own; when it runs again, both are renamed *.failed.log and
@@ -415,16 +455,32 @@
 #                         links-done (the build step passed), rust-done (the
 #                         crates' test build beside it ended, or none ran),
 #                         rust-on-node (that build placed on a cluster node),
-#                         compile-done (links-done and rust-done or
-#                         rust-on-node: no more compiles of this check here
-#                         but clippy's, which the gate or a node takes, and a
-#                         lost node build's rebuild at the gate's check
+#                         rust-later (no node took it by the build step's
+#                         end), compile-done (links-done and one of the three
+#                         rust-*: no more compiles of this check here but
+#                         clippy's, which the gate or a node takes, and the
+#                         crates' test build after rust-later or a lost node,
+#                         or one of the ctest step's own, at the gate's check
 #                         priority), build-failed; the caller frees its build
-#                         lock on it
+#                         lock on compile-done or build-failed. The line "==
+#                         pipeline: crates' tests: ..." at the end says where
+#                         they compiled, how long they waited for a node and
+#                         when compile-done came
 #   MITCAD_NODE_STEP      a script that runs a command string on a cluster
 #                         node ([--tree DIR] [--wait-min M] [--gate-mib N]
 #                         [--fallback CMD] CMD); clippy runs through it
+#   MITCAD_BUILD_ROOM     a command that says whether this machine has the
+#                         memory for the build step now: exit 0, the step runs
+#                         here, 1, a cluster node is asked first; its first
+#                         line is the reason. Without it a node is asked first.
+#                         The line "== pipeline: build step: ..." says where the
+#                         step ran, its time and what it compiled
 #   MITCAD_CXX_LINKER     mold: the C++ programs link with mold (CMakeLists.txt)
+#   MITCAD_CRASH_GDB_GATE a command that books the memory of the gdb that
+#                         reads a crashed test's core dump, or refuses it (the
+#                         test runner calls it, tools/testrun/README.md "The
+#                         memory of a crash's backtrace"); without it no
+#                         cluster node reads a full backtrace
 # Without --full, no documentation test runs (mitcad#3884:
 # MITCAD_DOCTEST_PACKAGES=none, core/cargo-tests.cmake's doc mode); --full
 # runs them for every crate.
@@ -493,6 +549,8 @@ CORPUS_CRATES+=(mitcad-dump mitcad-asm mitcad-f3d-names mitcad-f3d-file mitcad-f
 # The design segment's decoding split off mitcad-f3d-design (mitcad#779).
 CORPUS_SOURCES+=(core/f3d-decode)
 CORPUS_CRATES+=(mitcad-f3d-decode)
+# The steps and the stop of a long read, in every reader (mitcad#6090).
+CORPUS_SOURCES+=(core/reading)
 # The imports' crates split from mitcad-import (mitcad#775).
 CORPUS_SOURCES+=(core/import-base core/import-ifc core/import-rvt core/import-fcstd)
 CORPUS_CRATES+=(mitcad-import-base mitcad-import-ifc mitcad-import-rvt mitcad-import-fcstd)
@@ -644,9 +702,15 @@ NODE_STEPS=0
 # for it before it runs here (mitcad_private#396, node_try); a step's own
 # NODE_WAIT (the corpus step's) wins.
 STEP_NODE_WAIT=${MITCAD_STEP_NODE_WAIT:-60}
+# The crates' test build's: longer than any build step, at whose end the
+# check stops the request (cargo_ask_node).
+CARGO_NODE_WAIT=${MITCAD_CARGO_NODE_WAIT:-7200}
 FULL=0
 DRY=0
 FRESH=()
+# --ports-cached and --configured (configure_run, configure_done).
+PORTS_CACHED=0
+CONFIGURED=0
 ONLY=""
 # A release gate's passes of the geometry ctests (mitcad#1822).
 RELEASE_PASSED=""
@@ -658,6 +722,10 @@ EXTRA_SLOW=leave
 EXTRA_SLOW_LABEL=extra-slow
 # The test categories that run (mitcad#4909, --categories): empty is every one.
 CATEGORIES=""
+# The dropped tests' list (MITCAD_TEST_DROP_FILE, --no-test-drop; the test drop
+# functions below).
+TEST_DROP_FILE=${MITCAD_TEST_DROP_FILE:-}
+TEST_DROP_OFF=0
 ARGS=("$@")
 while [ $# -gt 0 ]; do
   case $1 in
@@ -676,6 +744,8 @@ while [ $# -gt 0 ]; do
     --queue) QUEUE_MODE=$2; shift 2 ;;
     --node-steps) NODE_STEPS_MODE=$2; shift 2 ;;
     --fresh) FRESH=(--fresh); shift ;;
+    --ports-cached) PORTS_CACHED=1; shift ;;
+    --configured) CONFIGURED=1; shift ;;
     --only) ONLY=$2; shift 2 ;;
     --dry-run) DRY=1; shift ;;
     --release-passed) RELEASE_PASSED=$2; shift 2 ;;
@@ -684,6 +754,7 @@ while [ $# -gt 0 ]; do
     --extra-slow) EXTRA_SLOW=add; shift ;;
     --only-extra-slow) EXTRA_SLOW=only; shift ;;
     --categories) CATEGORIES=$2; shift 2 ;;
+    --no-test-drop) TEST_DROP_FILE=""; TEST_DROP_OFF=1; shift ;;
     -h | --help) sed -n '3,/^set -uo/{/^set -uo/d;s/^# \{0,1\}//;p}' "$SELF"; exit 0 ;;
     *) echo "unknown option $1 (--help)" >&2; exit 2 ;;
   esac
@@ -954,13 +1025,17 @@ wanted() {
   fi
   [ -z "$ONLY" ] || [[ ",$ONLY," == *",$1,"* ]]
 }
-# ctest_named: the ctests named in --only (ctest:<name>), one a line.
-ctest_named() { tr ',' '\n' <<< "$ONLY" | sed -n 's/^ctest://p'; }
-ui_wanted() {
-  [ -z "$ONLY" ] || [[ ",$ONLY," == *",ui,"* ]] || [[ ",$ONLY," == *",ui-$1,"* ]]
+# ctest_named: the ctests named in --only (ctest:<name>), one a line, and the
+# dropped tests' leads this tree forces (drop_ctest_forced).
+ctest_named() {
+  { tr ',' '\n' <<< "$ONLY" | sed -n 's/^ctest://p'; drop_ctest_forced; } | awk '!seen[$0]++'
 }
-# ui_named name: the UI test is named in --only, so it runs whatever changed.
-ui_named() { [[ ",$ONLY," == *",ui-$1,"* ]]; }
+ui_wanted() {
+  [ -z "$ONLY" ] || [[ ",$ONLY," == *",ui,"* ]] || [[ ",$ONLY," == *",ui-$1,"* ]] || drop_ui_forced "$1"
+}
+# ui_named name: the UI test is named in --only, or a forced lead of the
+# dropped tests, so it runs whatever changed.
+ui_named() { [[ ",$ONLY," == *",ui-$1,"* ]] || drop_ui_forced "$1"; }
 
 now_us() { echo "${EPOCHREALTIME/[.,]/}"; }
 # seconds_since start_us: the seconds since then, to a tenth.
@@ -978,6 +1053,21 @@ FAILED=0
 # UI tests kept for their sources.
 BUILT=0
 mkdir -p "$LOGS"
+# The crashes of this run (tools/testrun/README.md, "The memory of a crash's
+# backtrace"): the folder where the hosts of its tests mark which crash has a
+# full backtrace, and keep the copy of a crashed large program that gdb reads
+# in little memory. A folder of the run's own: a late test of an ended run
+# finds none, and never marks a crash of this one. It goes with the run; what
+# a killed run left goes here.
+CRASH_GDB=$LOGS/crash-gdb/run-$RUN_START
+crash_gdb_end() { rm -rf "$LOGS/crash-gdb"; }
+if [ "$DRY" = 0 ]; then
+  crash_gdb_end
+  if mkdir -p "$CRASH_GDB"; then
+    export MITCAD_CRASH_GDB_DIR=$CRASH_GDB
+    trap crash_gdb_end EXIT
+  fi
+fi
 # Each step's time in the last run that ran it (not skipped), which orders
 # the UI tests.
 declare -A LAST
@@ -996,8 +1086,10 @@ printf 'step\tseconds\tresult\n' > "$TIMINGS"
 # UI_CATEGORY, each listed UI test's category (a UI test not listed is in
 # "bundle"). MITCAD_TEST_CATEGORIES_FILE names the file instead of the ref (a
 # tree without git, as a release root's mirror; mitcad#4909). A tree that
-# changes the file itself runs every category (CATEGORIES emptied), so that no
-# branch moves its own test out of its own check. Without a file, every test
+# changes the file itself does not leave out the tests of its changed lines
+# (category_changed_lines), so that no branch moves its own test out of its
+# own check; when that cannot be told from the lines, every category
+# (CATEGORIES emptied). Without a file, every test
 # is in "bundle": a run without "bundle" in --categories is refused (exit 2),
 # since it would run nothing and pass.
 CATEGORY_FILE=""
@@ -1034,9 +1126,52 @@ ui_category_out() {
   done
   [[ ",$CATEGORIES," != *",$category,"* ]]
 }
+# category_changed_lines file diff: the tests (or families, "<stem>.*") of the
+# lines a tree adds to or removes from tools/test-categories.tsv, once each,
+# sorted, from its git diff -U0 of that file alone; file: the categories file
+# the check reads. A changed comment or empty line adds none. Fails, and every
+# category runs, when the lines do not tell which tests they move: a numbered
+# group's declaration (family, distinct), a line that does not parse, a part
+# of a family (it follows its family alone), or a diff without a line.
+category_changed_lines() {
+  awk -F'\t' '
+    function trim(text) { gsub(/^[ \t\r]+|[ \t\r]+$/, "", text); return text }
+    FILENAME == ARGV[1] {
+      name = trim($1)
+      if (trim($2) == "family" && name ~ /\.\*$/) family[substr(name, 1, length(name) - 2)] = 1
+      next
+    }
+    /^@@ / { inside = 1; next }
+    /^diff / { inside = 0; next }
+    !inside || !/^[-+]/ { next }
+    {
+      changed = 1
+      $0 = substr($0, 2)
+      if ($0 ~ /^[ \t\r]*(#|$)/) next
+      name = trim($1)
+      word = trim($2)
+      stem = name
+      if (name !~ /^[^ \t*]+(\.\*)?$/ || (word != "bundle" && word != "twice-daily")) { bad = 1; exit }
+      if (sub(/\.[0-9]+$/, "", stem) && (stem in family)) { bad = 1; exit }
+      if (!(name in seen)) { seen[name] = 1; print name }
+    }
+    END { exit bad || !changed }' "$1" "$2" | LC_ALL=C sort
+  return "${PIPESTATUS[0]}"
+}
+# category_add_lines file word name...: gives the tests the category in the
+# file: both readers (category_ui_load, tools/ctest-fingerprints.py) let a
+# name's last line win. The file may end without a line break.
+category_add_lines() {
+  local file=$1 word=$2 name
+  shift 2
+  [ -z "$(tail -c 1 "$file")" ] || echo >> "$file"
+  for name in "$@"; do
+    printf '%s\t%s\t%s\tchanged line of the checked tree\n' "$name" "$word" "$(date +%F)" >> "$file"
+  done
+}
 # END category functions
 categories_setup() {
-  local ref=${MITCAD_TEST_CATEGORIES_REF:-origin/dev} from at
+  local ref=${MITCAD_TEST_CATEGORIES_REF:-origin/dev} from at name names=() lines=$LOGS/category-lines
   CATEGORY_FILE=$LOGS/test-categories.tsv
   CATEGORY_CHANGES=$LOGS/category-changes.diff
   CATEGORY_CHANGED=$LOGS/category-changed.txt
@@ -1066,13 +1201,33 @@ categories_setup() {
     from="none: $ref has no tools/test-categories.tsv"
   fi
   if grep -qxF tools/test-categories.tsv "$CATEGORY_CHANGED"; then
-    echo "== categories: every category runs: the checked tree changes tools/test-categories.tsv against $ref"
-    CATEGORIES=""
-    return 0
+    if git cat-file -e HEAD:tools/test-categories.tsv 2> /dev/null &&
+      git diff -U0 --no-color --no-ext-diff "$at...HEAD" -- tools/test-categories.tsv > "$lines.diff" 2> /dev/null &&
+      category_changed_lines "$CATEGORY_FILE" "$lines.diff" > "$lines.txt"; then
+      # No mapfile: the self-test runs this function in macOS's bash 3.2 too.
+      while IFS= read -r name; do names+=("$name"); done < "$lines.txt"
+      # In the category this run has: "bundle", or a run without it (twice-daily
+      # alone) its first.
+      if [[ ",$CATEGORIES," == *",bundle,"* ]]; then
+        category_add_lines "$CATEGORY_FILE" bundle ${names[@]+"${names[@]}"}
+      else
+        category_add_lines "$CATEGORY_FILE" "${CATEGORIES%%,*}" ${names[@]+"${names[@]}"}
+      fi
+    else
+      echo "== categories: every category runs: the checked tree changes tools/test-categories.tsv against $ref in" \
+        "lines that name no single tests (a numbered group's declaration, or a line that does not parse)"
+      CATEGORIES=""
+      return 0
+    fi
   fi
   category_ui_load "$CATEGORY_FILE"
   echo "== categories: $CATEGORIES (tools/test-categories.tsv of $from); a test of another category runs" \
-    "only when named in --only or when this tree changes its own files"
+    "only when named in --only or when this tree changes its own files or its line in tools/test-categories.tsv"
+  # Never as "every category runs": that line says that no category was left
+  # out. Nor as "run": one that passed with these sources is still skipped.
+  if [ ${#names[@]} -gt 0 ]; then
+    echo "== categories: ${#names[@]} tests of changed lines are not left out: ${names[*]}"
+  fi
 }
 [ -z "$CATEGORIES" ] || categories_setup
 # ui_own_changed name: the checked tree changes the UI test's own files (its
@@ -1118,6 +1273,12 @@ step() {
 # cluster_switched_on: the cluster's folder is named and its switch is on.
 cluster_switched_on() {
   [ -n "${MITCAD_CLUSTER:-}" ] && [ -f "$MITCAD_CLUSTER/enabled" ]
+}
+# caller_frees_lock: the caller holds a build lock that it frees at
+# compile-done (it named the phase file; with the cluster off it holds the
+# lock for the whole check, and a release or a run by hand names none).
+caller_frees_lock() {
+  [ -n "${MITCAD_PIPELINE_PHASE:-}" ] && cluster_switched_on
 }
 # node_steps_check: NODE_STEPS=1 when the steps may go to the nodes now:
 # --node-steps auto, no dry run, the switch on and a test runner that has
@@ -1195,15 +1356,18 @@ node_try() {
   return "$status"
 }
 # node_step name command...: as step, on a cluster node when one takes it
-# (node_try), else here.
+# (node_try), else here. NODE_STEP_RAN: where the last one ran, node or here.
+NODE_STEP_RAN=""
 node_step() {
   local name=$1 start result status
   shift
   start=$(now_us)
   echo "== $name"
+  NODE_STEP_RAN=node
   node_try "$name" "$LOGS/$name.log" "$@"
   status=$?
   if [ "$status" = 75 ]; then
+    NODE_STEP_RAN=here
     "$@" > "$LOGS/$name.log" 2>&1 9>&-
     status=$?
   fi
@@ -1381,8 +1545,8 @@ corpus_dependencies() {
 #     the parent of each MITCAD_FCSTD_CORPUS folder (their `reported`
 #     folders among them), only those: a parent may hold every other corpus;
 #   ipt.corpus: MITCAD_IPT_CORPUS;
-#   iam.corpus, iam.corpus_reorient.*: MITCAD_IAM_CORPUS, else
-#     MITCAD_IPT_CORPUS;
+#   iam.corpus, iam.corpus_assembly.*, iam.corpus_reorient.*:
+#     MITCAD_IAM_CORPUS, else MITCAD_IPT_CORPUS;
 #   ifc.corpus: MITCAD_IFC_CORPUS;
 #   solidcraft.corpus: MITCAD_SOLIDCRAFT_CORPUS.
 # The folders by their real paths, so that one named twice, or through a
@@ -1596,9 +1760,11 @@ ui_smoke() { [[ " ${UI_SMOKE[*]} " == *" $1 "* ]]; }
 # When the helper fails, both stay empty and the whole library and driver
 # count.
 declare -A UI_LIBRARY_DIGEST UI_DRIVER_FILES
+UI_TEST_DEPS_READ=0
 ui_test_deps() {
   local name digest files
   if python3 tools/ui-test-deps.py plan --root . > "$LOGS/ui-test-deps.tsv" 2> "$LOGS/ui-test-deps.log"; then
+    UI_TEST_DEPS_READ=1
     while IFS=$'\t' read -r name digest files; do
       UI_LIBRARY_DIGEST[$name]=$digest
       UI_DRIVER_FILES[$name]=$files
@@ -1647,6 +1813,75 @@ ui_fingerprint() {
   } | md5sum | cut -d' ' -f1
 }
 
+# ui_fingerprints_all: every wanted UI test's fingerprint in one pass
+# (tools/ui-fingerprints.py, the bytes of ui_fingerprint) into UI_ONE_PASS;
+# ui_plan looks them up there and makes only what is missing with
+# ui_fingerprint, a test at a time: that loop alone held the UI tests back
+# 5 to 14 minutes after the build. Called once the digests it needs are
+# known. The helper has 60 s (times the time scale); when it fails or is
+# stopped nothing of it is used. A digest that misses a file would skip a
+# test wrongly and nothing would say so: UI_FINGERPRINTS_COMPARED (20) of its
+# tests, spread over them from another start in each check, are made both
+# ways, and on any difference nothing of it is used. UI_ONE_PASS_SAID: what
+# the plan's line says of it.
+declare -A UI_ONE_PASS
+UI_ONE_PASS_ASKED=0
+UI_ONE_PASS_SAID=""
+UI_FINGERPRINTS_COMPARED=20
+ui_fingerprints_all() {
+  local test name digest status start took compared from i names=() made=() differ=() deps=()
+  local table=$LOGS/ui-fingerprints.tsv
+  UI_ONE_PASS_ASKED=1
+  UI_ONE_PASS=()
+  for test in tools/ui-*-test.sh; do
+    name=${test#tools/ui-}
+    name=${name%-test.sh}
+    case $name in macos*) continue ;; esac
+    ui_wanted "$name" || continue
+    names+=("$name")
+    if ui_smoke "$name" && [ -z "$UI_COMMON_FINGERPRINT" ]; then
+      UI_COMMON_FINGERPRINT=$(files_digest "${UI_COMMON[@]}" | md5sum | cut -d' ' -f1)
+    fi
+  done
+  [ "$UI_TEST_DEPS_READ" = 0 ] || deps=(--deps "$LOGS/ui-test-deps.tsv")
+  start=$(now_us)
+  timeout -k 5 $((60 * TIME_SCALE)) python3 -I "$PIPE/tools/ui-fingerprints.py" --root . \
+    --base "$UI_BASE_FINGERPRINT" --common "$UI_COMMON_FINGERPRINT" --layout "$UI_LAYOUT_FINGERPRINT" \
+    --occt "$UI_OCCT_FINGERPRINT" --cli "$UI_CLI_FINGERPRINT" --smoke "${UI_SMOKE[@]}" \
+    --library "${UI_LIBRARY[@]}" --driver "$UI_DRIVER" --driver-all "${UI_DRIVER_ALL[@]}" \
+    ${deps[@]+"${deps[@]}"} --names ${names[@]+"${names[@]}"} > "$table" 2> "$LOGS/ui-fingerprints.log"
+  status=$?
+  took=$(seconds_since "$start")
+  if [ "$status" != 0 ]; then
+    UI_ONE_PASS_SAID="in $took s (it failed with status $status: check-logs/ui-fingerprints.log)"
+    return 0
+  fi
+  while IFS=$'\t' read -r name digest; do
+    [[ $digest =~ ^[0-9a-f]{32}$ ]] || continue
+    UI_ONE_PASS[$name]=$digest
+    made+=("$name")
+  done < "$table"
+  if [ ${#made[@]} -eq 0 ]; then
+    UI_ONE_PASS_SAID="in $took s (it made none: check-logs/ui-fingerprints.log)"
+    return 0
+  fi
+  start=$(now_us)
+  compared=$UI_FINGERPRINTS_COMPARED
+  [ "$compared" -le ${#made[@]} ] || compared=${#made[@]}
+  from=$((RANDOM % ${#made[@]}))
+  for ((i = 0; i < compared; i++)); do
+    name=${made[$(((from + i * ${#made[@]} / compared) % ${#made[@]}))]}
+    digest=$(ui_fingerprint "$name" "$UI_BASE_FINGERPRINT" "$UI_COMMON_FINGERPRINT" "$UI_LAYOUT_FINGERPRINT")
+    [ "$digest" = "${UI_ONE_PASS[$name]}" ] || differ+=("ui-$name")
+  done
+  if [ ${#differ[@]} -gt 0 ]; then
+    UI_ONE_PASS=()
+    UI_ONE_PASS_SAID="in $took s (none used: another fingerprint than the loop's for ${differ[*]})"
+    return 0
+  fi
+  UI_ONE_PASS_SAID="in $took s ($compared compared with the loop's in $(seconds_since "$start") s, the same)"
+}
+
 # ctest_plan: which ctests run (tools/ctest-fingerprints.py) into
 # check-logs/ctest-plan.tsv, a line per test: name, run or skip,
 # fingerprint, reason. Without a plan (the helper failed) every test runs.
@@ -1655,6 +1890,11 @@ ui_fingerprint() {
 ctest_plan() {
   local name plan=${1:-ctest-plan} args=(--source "$ROOT" --build "$BUILD" --passed "$CTEST_PASSED" --mode "$CTEST"
     --exclude "$CORPUS_TESTS" --extra-slow "$EXTRA_SLOW")
+  # The dropped tests as the list says now: a forced lead joins the names
+  # (ctest_named, --force), a dropped test's row is rewritten below, as is
+  # that of a test whose fixture's setup is dropped.
+  drop_decide "${plan%-plan}"
+  drop_needs "${plan%-plan}"
   while read -r name; do
     [ -n "$name" ] && args+=(--force "$name")
   done < <(ctest_named)
@@ -1665,7 +1905,8 @@ ctest_plan() {
   if [ -n "$CATEGORIES" ] && grep -q -- '--categories' tools/ctest-fingerprints.py; then
     args+=(--categories "$CATEGORIES" --categories-file "$CATEGORY_FILE" --changes "$CATEGORY_CHANGES")
   fi
-  python3 tools/ctest-fingerprints.py plan "${args[@]}" > "$LOGS/$plan.tsv" 2> "$LOGS/$plan.log"
+  python3 tools/ctest-fingerprints.py plan "${args[@]}" > "$LOGS/$plan.tsv" 2> "$LOGS/$plan.log" || return
+  drop_plan_rows "$LOGS/$plan.tsv"
 }
 
 # category_left_out plan.tsv: one line on the ctests the plan left out by
@@ -1701,15 +1942,417 @@ extra_slow_left_out() {
 # plan's order, so that the log keeps why a test did not run: the slot's
 # check-logs/ctest-plan.tsv is overwritten by its next check. The extra-slow
 # and category skips have lines of their own (extra_slow_left_out,
-# category_left_out).
+# category_left_out), the dropped tests one here ("== ctest: dropped: ...").
 skipped_left_out() {
-  awk -F'\t' '$2 == "skip" && $4 != "" && $4 !~ /^extra-slow \(/ && $4 !~ /^category / {
+  awk -F'\t' '$2 == "skip" && $4 ~ /^dropped / {
+      dropped = dropped (dropped == "" ? "" : ", ") $1 " (" substr($4, 9) ")"
+      next
+    }
+    $2 == "skip" && $4 != "" && $4 !~ /^extra-slow \(/ && $4 !~ /^category / {
       if (!($4 in names)) order[++n] = $4
       names[$4] = names[$4] " " $1
     }
-    END { for (i = 1; i <= n; i++) print "== ctest: skipped, " order[i] ":" names[order[i]] }' "$1"
+    END {
+      for (i = 1; i <= n; i++) print "== ctest: skipped, " order[i] ":" names[order[i]]
+      if (dropped != "") print "== ctest: dropped: " dropped
+    }' "$1"
 }
 # END plan summary functions
+
+# BEGIN test drop functions (tools/test_ctest_fingerprints.py sources this block)
+# The dropped tests (MITCAD_TEST_DROP_FILE, docs/development.md "Dropped
+# tests"): the check pipeline's list, a line per test, tab-separated:
+#   name ticket since devsha group lead|member proven reason
+# (ticket: N or mitcad#N; since: epoch; devsha: origin/dev at the drop;
+# proven: 0, or <epoch>:<log> once the lead passed in a check of its fix).
+# Read again at each point that selects tests (drop_decide): the start, the
+# ctest plan (and the crates' test build's), the corpus step and the UI plan.
+DROP_NAMES=()
+declare -A DROP_TICKET=() DROP_SINCE=() DROP_SHA=() DROP_GROUP=() DROP_ROLE=() DROP_PROVEN=() DROP_LEAD=()
+declare -A DROP_DECISION=() DROP_FIX=() DROP_SEEN=() DROP_SUBJECTS_ALL=() DROP_SUBJECTS_OUT=()
+# The tests not on the list that go with a dropped fixture setup (drop_needs),
+# each with its setup's ticket.
+declare -A DROP_ALSO=()
+# The dropped ctests and corpus tests, one name a line, and the arguments that
+# leave them out (none when nothing is dropped). A file, never one -E
+# expression: ctest's regular expressions take about 1400 names (ctest_names),
+# a file any number (--exclude-from-file, CMake 3.29).
+DROP_FILE=""
+DROP_OUT=()
+DROP_FIXED=""
+DROP_FORCED_CTEST=()
+DROP_FORCED_UI=()
+DROP_FORCED_CORPUS=()
+DROP_NAME_RE='^[A-Za-z0-9_][A-Za-z0-9_.:+/-]*$'
+
+# drop_read [file]: the list (TEST_DROP_FILE) into the DROP_* arrays; a line
+# that does not parse is printed and ignored. Nothing without a file.
+drop_read() {
+  local file=${1:-$TEST_DROP_FILE} line n=0 name ticket since sha group role proven reason why
+  DROP_NAMES=()
+  DROP_TICKET=() DROP_SINCE=() DROP_SHA=() DROP_GROUP=() DROP_ROLE=() DROP_PROVEN=() DROP_LEAD=()
+  [ -n "$file" ] && [ -f "$file" ] || return 0
+  while IFS= read -r line || [ -n "$line" ]; do
+    n=$((n + 1))
+    [ -n "${line//[[:space:]]/}" ] || continue
+    [[ $line == \#* ]] && continue
+    IFS=$'\t' read -r name ticket since sha group role proven reason <<< "$line"
+    ticket=${ticket#mitcad#}
+    why=""
+    if ! [[ $name =~ $DROP_NAME_RE ]]; then why="name"
+    elif ! [[ $ticket =~ ^[0-9]+$ ]]; then why="ticket"
+    elif ! [[ $since =~ ^[0-9]+$ ]]; then why="since"
+    elif ! [[ $sha =~ ^[0-9a-f]{7,40}$ ]]; then why="dev's commit"
+    elif ! [[ $group =~ $DROP_NAME_RE ]]; then why="group"
+    elif [ "$role" != lead ] && [ "$role" != member ]; then why="lead or member"
+    elif ! [[ $proven =~ ^(0|[0-9]+:.+)$ ]]; then why="proven"
+    fi
+    if [ -n "$why" ]; then
+      echo "== test drop: line $n of $file ignored ($why): ${line:0:160}"
+      continue
+    fi
+    [ -n "${DROP_TICKET[$name]+x}" ] || DROP_NAMES+=("$name")
+    DROP_TICKET[$name]=$ticket
+    DROP_SINCE[$name]=$since
+    DROP_SHA[$name]=$sha
+    DROP_GROUP[$name]=$group
+    DROP_ROLE[$name]=$role
+    DROP_PROVEN[$name]=$proven
+    [ "$role" != lead ] || DROP_LEAD[$group]=$name
+  done < "$file"
+}
+
+# drop_mainline: "^<ref>" of each published line this repository has
+# (origin/dev, origin/features, origin/main), a word each.
+drop_mainline() {
+  local ref
+  for ref in origin/dev origin/features origin/main; do
+    git -C "$ROOT" rev-parse -q --verify "$ref^{commit}" > /dev/null 2>&1 && echo "^$ref"
+  done
+  return 0
+}
+
+# drop_fixed N devsha: whether this tree has the fix of mitcad#N, into
+# DROP_FIXED: "carried" when a merge of fix-N, fix-N-*, intake-N-* or
+# intake-red-N-* since dev's commit at the drop is on none of the published
+# lines (a bundle carrying it, in any of its rounds), "published" when there
+# is one only on them (the fix reached dev, features or main after the drop),
+# else "none" (also when the commit is not in this repository: a line says
+# so). An earlier round published before the drop is in that commit and does
+# not count; "Merge ... 'origin/dev' into fix-N" does not match. The merges'
+# subjects are read once per commit and point (drop_decide empties them).
+drop_fixed() {
+  local n=$1 sha=$2 re
+  DROP_FIXED=none
+  if ! git -C "$ROOT" cat-file -e "$sha^{commit}" 2> /dev/null; then
+    echo "== test drop: mitcad#$n: dev's commit at the drop, $sha, is not in this repository: no fix"
+    return 0
+  fi
+  if [ -z "${DROP_SUBJECTS_ALL[$sha]+x}" ]; then
+    DROP_SUBJECTS_ALL[$sha]=$(git -C "$ROOT" log --merges --format=%s "$sha..HEAD" 2> /dev/null)
+    # shellcheck disable=SC2046 # a word per published line
+    DROP_SUBJECTS_OUT[$sha]=$(git -C "$ROOT" log --merges --format=%s HEAD $(drop_mainline) "^$sha" 2> /dev/null)
+  fi
+  re="^Merge (branch '|remote-tracking branch 'origin/)(fix-$n|fix-$n-[^']*|intake-$n-[^']*|intake-red-$n-[^']*)' into "
+  if grep -qE "$re" <<< "${DROP_SUBJECTS_OUT[$sha]}"; then
+    DROP_FIXED=carried
+  elif grep -qE "$re" <<< "${DROP_SUBJECTS_ALL[$sha]}"; then
+    DROP_FIXED=published
+  fi
+  return 0
+}
+
+# drop_kind name: ui (a UI test, ui-<name>), corpus (a test of the corpus
+# group, CORPUS_TESTS) or ctest.
+drop_kind() {
+  if [[ $1 == ui-* ]]; then echo ui
+  elif [[ $1 =~ $CORPUS_TESTS ]]; then echo corpus
+  else echo ctest
+  fi
+}
+
+# drop_escape name: the name as a regular expression of itself (the names
+# hold no other special character, DROP_NAME_RE).
+drop_escape() {
+  local s=${1//./\\.}
+  echo "${s//+/\\+}"
+}
+
+# drop_only_names name: --only names the test itself (ctest:<name>, ui-<name>,
+# or corpus for a test of the corpus group).
+drop_only_names() {
+  case $(drop_kind "$1") in
+    ui) [[ ",$ONLY," == *",$1,"* ]] ;;
+    corpus) [[ ",$ONLY," == *",corpus,"* ]] ;;
+    *) [[ ",$ONLY," == *",ctest:$1,"* ]] ;;
+  esac
+}
+
+# drop_runs_tests: this run runs tests: no --only, or an --only that names
+# more than configure and build (recheck.sh's build-only first run runs no
+# forced lead).
+drop_runs_tests() {
+  local item
+  [ -n "$ONLY" ] || return 0
+  for item in ${ONLY//,/ }; do
+    case $item in configure | build) ;; *) return 0 ;; esac
+  done
+  return 1
+}
+
+# drop_decide point: the list as it is now (read again), each test's decision
+# into DROP_DECISION and check-logs/test-drop.tsv ("point name decision
+# reason"): "drop" (it does not run), "force" (an unproven lead whose fix this
+# tree carries; or whose fix is published and that --only names, the hand
+# route to its proof) or "run" (by the usual rules: the lead is proven and the
+# fix is in this tree). DROP_FILE (check-logs/test-drop-<point>.names, a file
+# of each point's own, as the steps run beside each other) and DROP_OUT: the
+# dropped tests ctest knows; DROP_FORCED_CTEST, DROP_FORCED_UI (names without
+# ui-) and DROP_FORCED_CORPUS: the forced leads. A line per test whose decision
+# is new in this shell; one line per point.
+drop_decide() {
+  local point=$1 name n fix decision why lead proven since dropped=0 forced=()
+  DROP_FILE="" DROP_OUT=() DROP_ALSO=()
+  DROP_DECISION=() DROP_FIX=() DROP_SUBJECTS_ALL=() DROP_SUBJECTS_OUT=()
+  DROP_FORCED_CTEST=()
+  DROP_FORCED_UI=()
+  DROP_FORCED_CORPUS=()
+  if [ "$point" = start ]; then
+    DROP_SEEN=()
+    : > "$LOGS/test-drop.tsv"
+    if [ "$TEST_DROP_OFF" = 1 ]; then
+      echo "== test drop: off (--no-test-drop): no test is dropped or forced"
+      return 0
+    fi
+  fi
+  [ -n "$TEST_DROP_FILE" ] || return 0
+  drop_read
+  if [ ${#DROP_NAMES[@]} -eq 0 ]; then
+    [ "$point" != start ] || echo "== test drop: none ($TEST_DROP_FILE)"
+    return 0
+  fi
+  DROP_FILE=$LOGS/test-drop-$point.names
+  : > "$DROP_FILE"
+  for name in "${DROP_NAMES[@]}"; do
+    n=${DROP_TICKET[$name]}
+    drop_fixed "$n" "${DROP_SHA[$name]}"
+    fix=$DROP_FIXED
+    lead=${DROP_LEAD[${DROP_GROUP[$name]}]:-}
+    proven=0
+    [ -z "$lead" ] || [ "${DROP_PROVEN[$lead]:-0}" = 0 ] || proven=1
+    if [ "${DROP_ROLE[$name]}" = lead ] && [ "$proven" = 0 ]; then
+      case $fix in
+        carried) decision=force why="the lead, its fix carried" ;;
+        published)
+          if drop_only_names "$name"; then
+            decision=force why="the lead, its fix published, named in --only"
+          else
+            decision=drop why="its fix published, the lead not proven"
+          fi
+          ;;
+        *) decision=drop why="no fix in this tree" ;;
+      esac
+    elif [ "$proven" = 0 ]; then
+      decision=drop why="its lead ${lead:-(none)} not proven"
+    elif [ "$fix" = none ]; then
+      decision=drop why="no fix in this tree"
+    else
+      decision=run why="the lead proven, the fix $fix"
+    fi
+    DROP_DECISION[$name]=$decision
+    DROP_FIX[$name]=$fix
+    case $decision in
+      force)
+        case $(drop_kind "$name") in
+          ui) DROP_FORCED_UI+=("${name#ui-}") ;;
+          corpus) DROP_FORCED_CORPUS+=("$name") ;;
+          *) DROP_FORCED_CTEST+=("$name") ;;
+        esac
+        ;;
+      drop)
+        dropped=$((dropped + 1))
+        if [[ $name != ui-* ]]; then
+          echo "$name" >> "$DROP_FILE"
+          DROP_OUT=(--exclude-from-file "$DROP_FILE")
+        fi
+        ;;
+    esac
+    printf '%s\t%s\t%s\tmitcad#%s, %s\n' "$point" "$name" "$decision" "$n" "$why" >> "$LOGS/test-drop.tsv"
+    if [ "${DROP_SEEN[$name]:-}" != "$decision" ]; then
+      DROP_SEEN[$name]=$decision
+      since=$(date -d "@${DROP_SINCE[$name]}" '+%Y-%m-%d %H:%M' 2> /dev/null || echo "${DROP_SINCE[$name]}")
+      echo "== test drop: $name $decision (mitcad#$n, ${DROP_ROLE[$name]}, group ${DROP_GROUP[$name]}," \
+        "since $since; $point: $why)"
+    fi
+  done
+  forced=(${DROP_FORCED_CTEST[@]+"${DROP_FORCED_CTEST[@]}"} ${DROP_FORCED_UI[@]+"${DROP_FORCED_UI[@]/#/ui-}"}
+    ${DROP_FORCED_CORPUS[@]+"${DROP_FORCED_CORPUS[@]}"})
+  echo "== test drop: at $point: $dropped dropped${forced[*]:+, forced: ${forced[*]}}"
+}
+
+# drop_listing: ctest's own listing of the build's tests, as JSON.
+drop_listing() { ctest --test-dir "$BUILD" --show-only=json-v1 2> /dev/null; }
+
+# drop_needs point: the tests that need a dropped fixture setup are dropped
+# with it, on the list or not: ctest and the test runner add a required
+# fixture's setup to any selection, so one test left that asks for it would
+# bring the dropped setup back. On through the setups that need such a test,
+# and with the fixture's cleanups. A member that returns while its setup is
+# still dropped (dropped again as a group of its own) waits for it so. A
+# forced lead runs all the same, and its setup with it: its proof needs both.
+drop_needs() {
+  local point=$1 name setup n group role since
+  [ ${#DROP_OUT[@]} -gt 0 ] || return 0
+  while IFS=$'\t' read -r name setup; do
+    # A line without a setup: why the listing could not be read.
+    if [ -z "$setup" ]; then
+      echo "$name"
+      continue
+    fi
+    n=${DROP_TICKET[$setup]} group=${DROP_GROUP[$setup]} role=member since=${DROP_SINCE[$setup]}
+    if [ -n "${DROP_TICKET[$name]+x}" ]; then
+      n=${DROP_TICKET[$name]} group=${DROP_GROUP[$name]} role=${DROP_ROLE[$name]} since=${DROP_SINCE[$name]}
+      DROP_DECISION[$name]=drop
+    else
+      DROP_ALSO[$name]=$n
+    fi
+    echo "$name" >> "$DROP_FILE"
+    printf '%s\t%s\tdrop\tmitcad#%s, needs %s, which is dropped\n' "$point" "$name" "$n" "$setup" >> "$LOGS/test-drop.tsv"
+    since=$(date -d "@$since" '+%Y-%m-%d %H:%M' 2> /dev/null || echo "$since")
+    echo "== test drop: $name drop (mitcad#$n, $role, group $group, since $since; $point: it needs $setup, which is dropped)"
+  done < <(drop_listing | python3 -I -c '
+import json, sys
+try:
+    tests = json.load(sys.stdin)["tests"]
+    with open(sys.argv[1], encoding="utf-8") as f:
+        gone = {name: name for name in f.read().split("\n") if name}
+except (OSError, ValueError, KeyError) as e:
+    sys.exit("== test drop: no listing of the tests, a dropped setup may run with a test that needs it: %s" % e)
+forced = set(sys.argv[2:])
+sets, uses = {}, {}  # test: the fixtures it sets up; the ones it requires or cleans up
+for t in tests:
+    p = {x.get("name"): x.get("value") for x in t.get("properties", [])}
+    sets[t["name"]] = p.get("FIXTURES_SETUP") or []
+    uses[t["name"]] = (p.get("FIXTURES_REQUIRED") or []) + (p.get("FIXTURES_CLEANUP") or [])
+listing, more = set(gone), True
+while more:
+    more = False
+    lost = {f: gone[name] for name in gone for f in sets.get(name, [])}
+    for name, fixtures in uses.items():
+        root = next((lost[f] for f in fixtures if f in lost), None)
+        if root and name not in gone and name not in forced:
+            gone[name] = root
+            more = True
+for name, root in gone.items():
+    if name not in listing:
+        print("%s\t%s" % (name, root))
+' "$DROP_FILE" ${DROP_FORCED_CTEST[@]+"${DROP_FORCED_CTEST[@]}"} 2>&1)
+}
+
+# drop_ctest_forced: the forced ctest leads, a line each, when this run runs
+# tests (drop_runs_tests).
+drop_ctest_forced() {
+  if drop_runs_tests; then
+    printf '%s\n' ${DROP_FORCED_CTEST[@]+"${DROP_FORCED_CTEST[@]}"}
+  fi | sed '/^$/d'
+  return 0
+}
+
+# drop_ui_forced name: the UI test is a forced lead and this run runs tests.
+drop_ui_forced() {
+  drop_runs_tests || return 1
+  [[ " ${DROP_FORCED_UI[*]} " == *" $1 "* ]]
+}
+
+# drop_ui_any: a UI test is a forced lead and this run runs tests.
+drop_ui_any() { drop_runs_tests && [ ${#DROP_FORCED_UI[@]} -gt 0 ]; }
+
+# drop_corpus_forced: a corpus test is a forced lead and this run runs tests.
+drop_corpus_forced() { drop_runs_tests && [ ${#DROP_FORCED_CORPUS[@]} -gt 0 ]; }
+
+# drop_corpus_leads: the forced corpus leads as one -R expression.
+drop_corpus_leads() {
+  local name out=""
+  for name in ${DROP_FORCED_CORPUS[@]+"${DROP_FORCED_CORPUS[@]}"}; do
+    out+="${out:+|}^$(drop_escape "$name")\$"
+  done
+  echo "$out"
+}
+
+# drop_corpus_dropped: a test of the corpus group is dropped.
+drop_corpus_dropped() {
+  local name
+  for name in ${DROP_NAMES[@]+"${DROP_NAMES[@]}"}; do
+    [ "${DROP_DECISION[$name]:-}" = drop ] && [ "$(drop_kind "$name")" = corpus ] && return 0
+  done
+  return 1
+}
+
+# drop_plan_rows plan.tsv: the plan's rows of the dropped tests become "skip",
+# reason "dropped mitcad#N" (the fingerprint kept). The names go through a file
+# (<names>.tickets): one argument holds only about 128 KB.
+drop_plan_rows() {
+  local name
+  [ ${#DROP_OUT[@]} -gt 0 ] || return 0
+  {
+    for name in "${DROP_NAMES[@]}"; do
+      [ "${DROP_DECISION[$name]:-}" != drop ] || printf '%s\t%s\n' "$name" "${DROP_TICKET[$name]}"
+    done
+    for name in "${!DROP_ALSO[@]}"; do
+      printf '%s\t%s\n' "$name" "${DROP_ALSO[$name]}"
+    done
+  } > "$DROP_FILE.tickets"
+  awk -F'\t' -v OFS='\t' '
+    NR == FNR { ticket[$1] = $2; next }
+    ($1 in ticket) { $2 = "skip"; $4 = "dropped mitcad#" ticket[$1] }
+    { print }' "$DROP_FILE.tickets" "$1" > "$1.drop" && mv "$1.drop" "$1"
+}
+
+# drop_lead_result step log lead...: a line per forced lead of the step with
+# its result, "== test drop: <lead> ran: ok|FAIL|not run (mitcad#N, carried
+# or published, <branch> <commit>)", the proof the pipeline reads (only "ok"
+# proves). A ctest's or a corpus test's from the step's own log (its result
+# line "Test #n: <name> ... Passed", whatever its time), a UI test's from its
+# row (TIMINGS; ok-again is "FAIL (passed only when run again)").
+drop_lead_result() {
+  local step=$1 log=$2 lead name line result where
+  shift 2
+  [ $# -gt 0 ] || return 0
+  where="$(git -C "$ROOT" symbolic-ref -q --short HEAD 2> /dev/null || echo detached)"
+  where+=" $(git -C "$ROOT" rev-parse --short=9 HEAD 2> /dev/null)"
+  for lead in "$@"; do
+    if [ "$step" = ui ]; then
+      name=ui-$lead
+      result=$(awk -F'\t' -v n="$name" '$1 == n { r = $3 } END { print r }' "$TIMINGS" 2> /dev/null)
+      case $result in
+        ok) ;;
+        ok-again) result="FAIL (passed only when run again)" ;;
+        "" | skipped) result="not run" ;;
+        *) result=FAIL ;;
+      esac
+    else
+      name=$lead
+      line=$(grep -E "Test +#[0-9]+: +$(drop_escape "$name") " "$log" 2> /dev/null | tail -n 1)
+      case $line in
+        "") result="not run" ;;
+        *" Passed "*) result=ok ;;
+        *Skipped*) result="not run" ;;
+        *) result=FAIL ;;
+      esac
+    fi
+    printf '%s\t%s\tran\t%s\n' "$step" "$name" "$result" >> "$LOGS/test-drop.tsv"
+    echo "== test drop: $name ran: $result (mitcad#${DROP_TICKET[$name]:-?}, ${DROP_FIX[$name]:-?}, $where)"
+  done
+}
+# END test drop functions
+# The list's first read: the decisions for the steps this run wants (ctest_named,
+# ui_wanted, corpus_step), and check-logs/test-drop.tsv started.
+drop_decide start
+# The corpus step's selection and whether its pass is kept (corpus_step), and
+# the UI step's forced leads (ui_plan).
+CORPUS_SELECT=(-R "$CORPUS_TESTS")
+CORPUS_KEEP=1
+UI_DROP_LEADS=()
 
 # ctest_names file: the tests of the plan that run, one name a line, into
 # the file (for mitcad-testrun --tests-from and ctest --tests-from-file):
@@ -1730,8 +2373,14 @@ testrun_lines() {
   local results=$1 logs=$2 name kind log
   awk -F'\t' 'NR > 1 && $2 != "passed" && $2 != "skipped" { print $1 }' "$results" | while read -r name; do
     log=$logs/$(tr -c 'A-Za-z0-9._\n-' '_' <<< "$name")
-    # A test rerun after its memory limit ended in its rerun.
-    if [ -f "$log.rerun.log" ]; then log=$log.rerun.log; else log=$log.log; fi
+    # A test rerun after its memory limit ended in its rerun; a rerun log
+    # older than the run's own is an earlier run's, left in the slot
+    # (mitcad#6222).
+    if [ -f "$log.rerun.log" ] && { [ ! -f "$log.log" ] || [ "$log.rerun.log" -nt "$log.log" ]; }; then
+      log=$log.rerun.log
+    else
+      log=$log.log
+    fi
     echo "---- $name: output ($log)"
     [ -f "$log" ] && sed 's/^/| /' "$log"
   done
@@ -1768,12 +2417,35 @@ testrun_lines() {
     }' rows="$(($(wc -l < "$results") - 1))" "$results"
 }
 
-# changed_files: the paths this checkout changes against origin/main (since
-# their merge base, committed or not), one per line; nothing when there is
-# no origin/main or no merge base.
+# measured_lines logs started: the numbers the step's tests measured, passed or
+# not (mitcad#6366): each line a test printed as "measured: <text>" (CMake's
+# message(STATUS) puts "-- " before it), from its own log, which the slot's next
+# check overwrites, as "   <test>: measured: <text>". Only logs newer than
+# STARTED (the step's changed.txt, written before the runner starts) count.
+# Tested by repo.check-measured-lines.
+measured_lines() {
+  local logs=$1 started=$2 log name text
+  grep -rlE --include='*.log' '^[0-9]+: (-- )?measured: ' "$logs" 2> /dev/null | LC_ALL=C sort |
+    while IFS= read -r log; do
+      [ "$log" -nt "$started" ] || continue
+      name=$(basename "$log" .log)
+      sed -nE 's/^[0-9]+: (-- )?(measured: .*)$/\2/p' "$log" | while IFS= read -r text; do
+        corpus_part_headers_clean "   $name: $text"
+      done
+    done
+  return 0
+}
+
+# changed_files: the paths this checkout changes against the ref of the test
+# categories (MITCAD_TEST_CATEGORIES_REF, default origin/dev: the branch the
+# tree goes to), since their merge base, committed or not, one per line;
+# against origin/main when that ref is missing (dev is thousands of files
+# ahead of it, mitcad#6474), nothing when there is neither. Tested by
+# repo.ctest-fingerprints.
 changed_files() {
   local base
-  base=$(git -C "$ROOT" merge-base origin/main HEAD 2> /dev/null) || return 0
+  base=$(git -C "$ROOT" merge-base "${MITCAD_TEST_CATEGORIES_REF:-origin/dev}" HEAD 2> /dev/null) ||
+    base=$(git -C "$ROOT" merge-base origin/main HEAD 2> /dev/null) || return 0
   { git -C "$ROOT" diff --name-only "$base" HEAD; git -C "$ROOT" diff --name-only HEAD; } |
     sort -u
 }
@@ -1845,9 +2517,9 @@ test_step() {
     mkdir -p "$out"
     : > "$out/status.txt"
     rm -f "$out/release-skipped.tsv"
-    # The change's files (since the merge base with origin/main, and what is
-    # not committed yet): their tests go into the runner's priority lane
-    # (mitcad#790 step 4), so their failures show first.
+    # The change's files (since the merge base with the branch it goes to,
+    # and what is not committed yet): their tests go into the runner's
+    # priority lane (mitcad#790 step 4), so their failures show first.
     if changed_files > "$out/changed.txt" && [ -s "$out/changed.txt" ]; then
       changed=(--changed "$out/changed.txt")
     fi
@@ -1902,6 +2574,8 @@ test_step() {
       # from its own log, to standard output only (corpus.out or the check
       # log), not to the step's log, which ctest_rows reads.
       [ "$name" != corpus ] || corpus_part_headers "$out/results.tsv" "$out/logs" "$out/changed.txt"
+      # The numbers its tests measured, to standard output only as well.
+      measured_lines "$out/logs" "$out/changed.txt"
       result=ok
       # A release gate's run: the geometry tests skipped and the passes kept.
       if [ ${#release[@]} -gt 0 ]; then
@@ -2044,7 +2718,7 @@ ctest_wanted() { wanted ctest || [ -n "$(ctest_named)" ]; }
 # the build step or the UI tests (ctest_queued, ctest_corpus).
 ctest_step() {
   ctest_wanted || return 0
-  local ctest_list ctest_tests ctest_children ctest_from built_beside="" name gate=""
+  local ctest_list ctest_tests ctest_children ctest_from built_beside="" name gate="" ran_log=/dev/null
   # The crates' test build beside the build step may still be planning
   # (when this step starts beside the build step too, mitcad#2964): its
   # phase decides what the runner is told below.
@@ -2109,9 +2783,22 @@ ctest_step() {
       echo "== ctest: beside the build step: the crates' tests start as their binaries are linked," \
         "the other tests once the build step has passed (--build-gate)"
     fi
-    TESTRUN_RELEASE=$RELEASE_PASSED TESTRUN_CORPUS=$ctest_children TESTRUN_NAMES=$ctest_from TESTRUN_EXPECT=1 \
-      TESTRUN_BUILT_BESIDE=$built_beside TESTRUN_BUILD_GATE=$gate test_step ctest "$CTEST_JOBS" -E "$CORPUS_TESTS"
+    # The dropped ctests (drop_decide in ctest_plan) are left out here too, in
+    # both modes (with a plan, whose rows already skip them, and without one,
+    # where every test runs): their file of names (DROP_OUT) beside the
+    # corpus group's -E.
+    # A crates' test build of its own (the plan named none, a test's fixture
+    # brings it) compiles after the lock was freed: at the compile gate's
+    # check priority, yielding to the next check's build.
+    local on=0 prio
+    ! caller_frees_lock || on=1
+    prio=$(step_order_test_gate_prio "${MITCAD_GATE_PRIO:-}" "$on")
+    MITCAD_GATE_PRIO=$prio \
+      TESTRUN_RELEASE=$RELEASE_PASSED TESTRUN_CORPUS=$ctest_children TESTRUN_NAMES=$ctest_from TESTRUN_EXPECT=1 \
+      TESTRUN_BUILT_BESIDE=$built_beside TESTRUN_BUILD_GATE=$gate test_step ctest "$CTEST_JOBS" \
+      -E "$CORPUS_TESTS" ${DROP_OUT[@]+"${DROP_OUT[@]}"}
     ctest_rows "$LOGS/ctest.log"
+    ran_log=$LOGS/ctest.log
     # A release gate's geometry tests that passed with the same fingerprint
     # in an earlier release gate (mitcad#1822): skipped rows.
     if [ -f "$BUILD/testrun/ctest/release-skipped.tsv" ]; then
@@ -2134,6 +2821,9 @@ ctest_step() {
       printf '  ctest:%s\t0\tskipped\n' "$name" >> "$TIMINGS"
     fi
   done
+  # The forced leads of the dropped tests: each one's result, from this run's
+  # log only.
+  [ "$DRY" = 1 ] || drop_lead_result ctest "$ran_log" ${DROP_FORCED_CTEST[@]+"${DROP_FORCED_CTEST[@]}"}
 }
 
 # CTEST_PHASE: "running" while the ctest step runs in the background,
@@ -2204,6 +2894,9 @@ echo none > "$BUILD_PHASE"
 PIPELINE_PHASE=${MITCAD_PIPELINE_PHASE:-$LOGS/pipeline.phase}
 PIPELINE_ID=${MITCAD_PIPELINE_ID:-$$}
 : > "$PIPELINE_PHASE"
+# When compile-done was marked, for the crates' tests' line (cargo_where).
+COMPILE_DONE_AT=$LOGS/compile-done.time
+: > "$COMPILE_DONE_AT"
 # pipeline_mark phase: appends the phase once, and compile-done when both
 # links-done and rust-done are there (from the build step and from the
 # crates' test build's group, whichever ends last; under a lock, as both
@@ -2212,7 +2905,9 @@ PIPELINE_ID=${MITCAD_PIPELINE_ID:-$$}
 # compiles on the node, not on this machine, so the caller frees its lock
 # at links-done instead of holding it until the node's build ends (owner
 # 20.12.2026: a check held it 26 minutes for a node's build while the
-# release waited).
+# release waited). So does rust-later (no node took it by the build step's
+# end, cargo_later): from then on that build compiles here only at the
+# compile gate's check priority, yielding to the next lock holder.
 pipeline_mark() {
   local done_now
   done_now=$(
@@ -2220,9 +2915,10 @@ pipeline_mark() {
       flock 7
       grep -qx "$PIPELINE_ID $1" "$PIPELINE_PHASE" || echo "$PIPELINE_ID $1" >> "$PIPELINE_PHASE"
       if grep -qx "$PIPELINE_ID links-done" "$PIPELINE_PHASE" &&
-        grep -qxE "$PIPELINE_ID rust-(done|on-node)" "$PIPELINE_PHASE" &&
+        grep -qxE "$PIPELINE_ID rust-(done|on-node|later)" "$PIPELINE_PHASE" &&
         ! grep -qx "$PIPELINE_ID compile-done" "$PIPELINE_PHASE"; then
         echo "$PIPELINE_ID compile-done" >> "$PIPELINE_PHASE"
+        date +%H:%M:%S > "$COMPILE_DONE_AT"
         echo 1
       fi
     } 7>> "$PIPELINE_PHASE.lock"
@@ -2323,8 +3019,51 @@ occt_port_note() {
   fi
   return 0
 }
-if wanted configure; then
-  step configure cmake --preset dev "${FRESH[@]}" || { echo "configure failed"; exit 1; }
+# The commit this build was last configured at with success, for a later run
+# with --configured (configure_done); emptied before each configure.
+CONFIGURED_AT=$LOGS/configured
+# configure_run: the configure step's command. With --ports-cached vcpkg's
+# install gets --only-binarycaching, so that it restores a port from its
+# binary cache or fails, and builds none. The option goes in through
+# VCPKG_INSTALL_OPTIONS, which vcpkg's toolchain keeps in CMake's cache: it
+# is taken out again after the configure, failed or not, the file's time
+# kept (Ninja configures again when CMakeCache.txt is newer than its build
+# file), so that a configure the build itself starts, or one of an older
+# check script, can build a port as before. One that a killed run left there
+# goes with the next configure.
+configure_run() {
+  local cache=$BUILD/CMakeCache.txt only=--only-binarycaching was="" own="" options=() status
+  : > "$CONFIGURED_AT"
+  [ ${#FRESH[@]} -gt 0 ] || was=$(sed -n 's/^VCPKG_INSTALL_OPTIONS:[A-Z]*=//p' "$cache" 2> /dev/null)
+  own=$(tr ';' '\n' <<< "$was" | grep -vxF -e "$only" | paste -s -d ';' -)
+  if [ "$PORTS_CACHED" = 1 ]; then
+    options=("-DVCPKG_INSTALL_OPTIONS=${own:+$own;}$only")
+  elif [ "$own" != "$was" ]; then
+    options=("-DVCPKG_INSTALL_OPTIONS=$own")
+  fi
+  cmake --preset dev ${FRESH[@]+"${FRESH[@]}"} ${options[@]+"${options[@]}"}
+  status=$?
+  if [ "$PORTS_CACHED" = 1 ] && [ -f "$cache" ]; then
+    OWN=$own awk '/^VCPKG_INSTALL_OPTIONS:[A-Z]*=/ { sub(/=.*/, "="); $0 = $0 ENVIRON["OWN"] } { print }' \
+      "$cache" > "$cache.new" && touch -r "$cache" "$cache.new" && mv "$cache.new" "$cache" || status=1
+  fi
+  [ "$status" != 0 ] || git rev-parse HEAD > "$CONFIGURED_AT" 2> /dev/null
+  return "$status"
+}
+# configure_done: --configured was given and the build was configured at the
+# commit that is checked out now.
+configure_done() {
+  local at="" head
+  [ "$CONFIGURED" = 1 ] && [ -f "$BUILD/build.ninja" ] || return 1
+  read -r at 2> /dev/null < "$CONFIGURED_AT"
+  head=$(git rev-parse HEAD 2> /dev/null) && [ -n "$at" ] && [ "$at" = "$head" ]
+}
+if wanted configure && configure_done; then
+  echo "== pipeline: configure: done before this run (--configured)"
+  record configure 0 skipped
+elif wanted configure; then
+  [ "$CONFIGURED" = 0 ] || echo "== pipeline: configure: not done at this commit yet: it runs here"
+  step configure configure_run || { echo "configure failed"; exit 1; }
   occt_port_note "$LOGS/configure.log"
 fi
 # The documentation tests (mitcad#3884, 8.12.2026): a scoped check runs none
@@ -2387,19 +3126,111 @@ cargo_phase_word() {
 # light, --built-beside). A failure is no row of its own: the ctest step
 # builds again and its row reports it, as before; the row here only gives
 # the time (-).
-# cargo_on_node_watch log pid: marks rust-on-node once the test runner has
-# placed the crates' test build on a node (its "on <host> (" line, written
-# live into the node step's log before the build starts there); ends with
-# the process pid (cargo_early, which also stops it when the step ends).
-cargo_on_node_watch() {
-  while sleep 2 && kill -0 "$2" 2> /dev/null; do
-    grep -q '^mitcad-testrun --step-on-node: on [^ ]* (' "$1" 2> /dev/null || continue
-    pipeline_mark rust-on-node
-    return 0
+# With the heavy steps on the nodes and a caller that frees its lock on the
+# phase file (CARGO_LATER 1) this build never holds that lock (22.12.2026:
+# in 20 of 34 checks no node took it within 60 s, it compiled here and held
+# the lock, though in 18 of them a node had the room minutes later; without
+# such a caller, in a release or a run by hand, it still waits
+# STEP_NODE_WAIT for a node and then compiles beside the build step):
+#   - it asks for a node for as long as the build step runs
+#     (cargo_ask_node); one that takes it marks rust-on-node;
+#   - when none has by the build step's end, the main shell marks rust-later
+#     beside links-done (cargo_later), the lock is free, and the build runs
+#     here at the compile gate's check priority;
+#   - when its node is lost it is built here so too, at once.
+# CARGO_WHERE: where it compiled, for the check's one line on it
+# (cargo_where).
+CARGO_WHERE=$LOGS/cargo-tests.where
+: > "$CARGO_WHERE"
+# cargo_node_taken: a node has the crates' test build: its name in
+# CARGO_NODE, the seconds it was waited for in CARGO_WAITED, the phase
+# rust-on-node marked. Read from the runner's "on <host> (" line, written
+# live into the node step's log before the build starts there.
+CARGO_NODE=""
+CARGO_WAITED=0
+CARGO_ASKED=0
+cargo_node_taken() {
+  [ -z "$CARGO_NODE" ] || return 0
+  CARGO_WAITED=$((SECONDS - CARGO_ASKED))
+  CARGO_NODE=$(step_order_on_node "$LOGS/cargo-tests.node-step.log")
+  [ -n "$CARGO_NODE" ] || return 1
+  pipeline_mark rust-on-node
+}
+# cargo_ask_node command...: the crates' test build on a node (node_try),
+# asked for until one takes it or the build step has ended. One request
+# waits all that time (CARGO_NODE_WAIT), so that the queue goes on holding a
+# node for it; it is stopped at the build step's end (the queue forgets a
+# request whose process is gone). One that ends sooner without a node (the
+# switch off, an older runner) is made again after 10 s. A build step that
+# has ended already gets one request that does not wait, and with CARGO_LATER
+# 0 there is one request of STEP_NODE_WAIT. Returns the command's status, or
+# 75: no node took it (CARGO_NODE empty) or its node was lost.
+cargo_ask_node() {
+  local asker status secs last stopped log=$LOGS/cargo-tests.node-step.log
+  CARGO_NODE=""
+  CARGO_ASKED=$SECONDS
+  while ! step_order_build_failed "$BUILD_PHASE"; do
+    secs=$CARGO_NODE_WAIT
+    last=0
+    stopped=0
+    if [ "$CARGO_LATER" = 0 ]; then
+      secs="" # node_try's own: STEP_NODE_WAIT
+      last=1
+    elif step_order_build_over "$BUILD_PHASE"; then
+      secs=0
+      last=1
+    fi
+    : > "$log"
+    NODE_WAIT=$secs node_try cargo-tests "$LOGS/cargo-tests.log" "$@" &
+    asker=$!
+    while kill -0 "$asker" 2> /dev/null; do
+      cargo_node_taken && break
+      if [ "$last" = 0 ] && step_order_build_over "$BUILD_PHASE"; then
+        stopped=1
+        step_order_kill_tree "$asker"
+        break
+      fi
+      sleep 1
+    done
+    wait "$asker" 2> /dev/null
+    status=$?
+    # A node may have taken it since the last look.
+    cargo_node_taken
+    if [ "$stopped" = 1 ]; then
+      sed "s/^mitcad-testrun --step-on-node: /   cargo-tests: /" "$log"
+      return 75
+    fi
+    if [ -n "$CARGO_NODE" ] || [ "$status" != 75 ]; then
+      return "$status"
+    fi
+    [ "$last" = 0 ] || return 75
+    step_order_build_over "$BUILD_PHASE" || sleep 10
   done
+  return 75
+}
+# cargo_later: the build step has passed and no node has the crates' test
+# build yet: marks rust-later, after which it compiles here only at the
+# compile gate's check priority, so the caller's lock is free now. In the
+# main shell, so that neither a plan still being made nor the group's next
+# look holds the lock. CARGO_LATER: 1 when the group started with the node
+# steps on (NODE_STEPS) and a caller that frees its lock (caller_frees_lock).
+CARGO_LATER=0
+cargo_later() {
+  [ "$CARGO_LATER" = 1 ] || return 0
+  grep -qxE "$PIPELINE_ID rust-(done|on-node)" "$PIPELINE_PHASE" 2> /dev/null || pipeline_mark rust-later
+}
+# cargo_where: the check's one line on the crates' test build: where it
+# compiled, how long it waited for a node, and when and by which phases the
+# caller's lock ended (compile-done).
+cargo_where() {
+  local at phases
+  [ -s "$CARGO_WHERE" ] || return 0
+  at=$(cat "$COMPILE_DONE_AT" 2> /dev/null)
+  phases=$(step_order_phases_to_done "$PIPELINE_PHASE" "$PIPELINE_ID")
+  echo "== pipeline: crates' tests: $(cat "$CARGO_WHERE"); the lock's end: compile-done at ${at:-no time} (${phases:-no phase})"
 }
 cargo_early() {
-  local start builds=() jobs per cap regex status scope=() cgroup=none on_node watcher gate_prio gate_hold
+  local start builds=() jobs per cap regex status scope=() cgroup=none on_node gate_prio gate_hold where
   local memory=$LOGS/cargo-tests-memory.txt summary seconds units
   per=$(step_order_early_job_mib "${MITCAD_CARGO_JOB_MIB:-}")
   start=$(now_us)
@@ -2414,6 +3245,7 @@ cargo_early() {
     echo none > "$CARGO_PHASE"
     echo "== cargo-tests: the ctest plan runs no crates' test build"
     record "cargo-tests (beside the build)" 0 skipped
+    echo "none beside the build step (the ctest plan names no build of them; one the ctest step makes yields to the next check's)" > "$CARGO_WHERE"
     pipeline_mark rust-done
     return 0
   fi
@@ -2449,31 +3281,44 @@ cargo_early() {
   status=75
   on_node=0
   if [ "$NODE_STEPS" = 1 ]; then
-    echo "== cargo-tests: ${builds[*]} beside the build, on a cluster node (check-logs/cargo-tests.log)"
-    : > "$LOGS/cargo-tests.node-step.log"
-    cargo_on_node_watch "$LOGS/cargo-tests.node-step.log" "$BASHPID" 9>&- &
-    watcher=$!
-    node_try cargo-tests "$LOGS/cargo-tests.log" env MITCAD_CARGO_MESSAGES="$CARGO_MESSAGES" \
+    echo "== cargo-tests: ${builds[*]} beside the build, on a cluster node, asked for while the build step runs" \
+      "(check-logs/cargo-tests.log)"
+    cargo_ask_node env MITCAD_CARGO_MESSAGES="$CARGO_MESSAGES" \
       SCOPE_MEMORY_CGROUP=none bash "$PIPE/tools/scope-memory.sh" "$memory" \
       ctest --preset dev --output-on-failure -R "^($regex)\$"
     status=$?
-    kill "$watcher" 2> /dev/null
-    wait "$watcher" 2> /dev/null
     [ "$status" = 75 ] || on_node=1
+    # The build step failed meanwhile: the run ends, nothing is built.
+    if [ "$status" = 75 ] && step_order_build_failed "$BUILD_PHASE"; then
+      echo failed > "$CARGO_PHASE"
+      echo "== cargo-tests: the build step failed: not built"
+      return 0
+    fi
   fi
-  # The compile gate's priority of a build here: the check's own, unless
-  # the node took the build and was lost after this check freed its lock
-  # at links-done (rust-on-node): then the next lock holder compiles, and
-  # this rebuild yields to it (MITCAD_GATE_PRIO=check) and starts nothing
-  # while a release hold of the machine's compile gate is valid
-  # (MITCAD_GATE_HOLD_WAIT=1).
+  # The compile gate's priority of a build here: the check's own beside the
+  # build step. After a lost node (rust-on-node) or with none by the build
+  # step's end (rust-later) the lock is free from links-done on: the next
+  # lock holder compiles, so this build yields to it (MITCAD_GATE_PRIO=check)
+  # and starts nothing while a release hold of the machine's compile gate is
+  # valid (MITCAD_GATE_HOLD_WAIT=1).
   gate_prio=${MITCAD_GATE_PRIO:-}
   gate_hold=${MITCAD_GATE_HOLD_WAIT:-}
-  if [ "$status" = 75 ] && grep -qx "$PIPELINE_ID rust-on-node" "$PIPELINE_PHASE" 2> /dev/null; then
+  where="compiled here beside the build step (no heavy step goes to a node)"
+  if [ "$on_node" = 1 ]; then
+    where="compiled on ${CARGO_NODE:-a node}, which took it after $CARGO_WAITED s"
+  elif [ -n "$CARGO_NODE" ] || [ "$CARGO_LATER" = 1 ]; then
     gate_prio=check
     gate_hold=1
-    echo "== cargo-tests: the node's build was lost after the lock was freed: built here at the compile gate's check priority"
+    if [ -n "$CARGO_NODE" ]; then
+      where="compiled here at the compile gate's check priority ($CARGO_NODE took it after $CARGO_WAITED s and was lost)"
+    else
+      where="compiled here at the compile gate's check priority (no node took it in $CARGO_WAITED s, until the build step had ended)"
+    fi
+    echo "== cargo-tests: $where"
+  elif [ "$NODE_STEPS" = 1 ]; then
+    where="compiled here beside the build step (no node took it in $CARGO_WAITED s)"
   fi
+  echo "$where" > "$CARGO_WHERE"
   if [ "$status" = 75 ]; then
     echo "== cargo-tests: ${builds[*]} beside the build, $jobs cargo jobs${scope[*]:+, within ${cap}M}" \
       "(check-logs/cargo-tests.log)"
@@ -2488,6 +3333,7 @@ cargo_early() {
     echo "   ok: the ctest step finds them built"
   else
     echo failed > "$CARGO_PHASE"
+    echo "$where; it failed" > "$CARGO_WHERE"
     # One owner of the build (2.12.2026, check pipeline plan G3): after a
     # failure or a kill here the ctest step does not build it again in this
     # check (on 2.12. a rebuild under the same memory pressure was killed
@@ -2523,6 +3369,54 @@ cargo_early() {
   record "  cargo-tests build: $summary" "${seconds:--}" -
   pipeline_mark rust-done
 }
+# build_place: where the build step runs (22.12.2026). MITCAD_BUILD_ROOM, a
+# command of the machine, is asked once, right before the step: 0, there is
+# room here, so the step runs here at once (BUILD_NODE_STEPS 0) with the C++
+# compiles and the other crates still spread over the nodes; 1, the room is
+# taken; anything else, it cannot tell. In both a node is asked first as
+# before. Its first line is the reason (BUILD_WHY). A node's own limit fits
+# little beside the two largest crates, so its build step waits longer.
+BUILD_NODE_STEPS=0
+BUILD_WHY=""
+build_place() {
+  local status
+  BUILD_NODE_STEPS=$NODE_STEPS
+  BUILD_WHY=""
+  if [ "$NODE_STEPS" != 1 ]; then
+    BUILD_WHY="no heavy step goes to a node"
+    return 0
+  fi
+  [ -n "${MITCAD_BUILD_ROOM:-}" ] || return 0
+  BUILD_WHY=$("$MITCAD_BUILD_ROOM" 2> /dev/null 9>&-)
+  status=$?
+  BUILD_WHY=${BUILD_WHY%%$'\n'*}
+  case $status in
+    0) BUILD_NODE_STEPS=0 ;;
+    1) ;;
+    *) BUILD_WHY="the room here is unknown: MITCAD_BUILD_ROOM ended with $status" ;;
+  esac
+  return 0
+}
+# build_where start_us result: the check's one line on the build step: where
+# it ran and why, its seconds, when it started (seconds since the epoch, as
+# a caller compares builds by it), and what it compiled.
+build_where() {
+  local where=here node="" why=$BUILD_WHY cxx crates
+  if [ "$BUILD_NODE_STEPS" = 1 ]; then
+    node=$(sed -n 's/^mitcad-testrun --step-on-node: on \([^ ]*\) (.*/\1/p' "$LOGS/build.node-step.log" 2> /dev/null | tail -n 1)
+    if [ "$NODE_STEP_RAN" = node ]; then
+      where="on ${node:-a node}"
+    elif [ -n "$node" ]; then
+      why="${why:+$why; }$node took it and was lost"
+    else
+      why="${why:+$why; }no node took it"
+    fi
+  fi
+  cxx=$(grep -cE '^\[[0-9]+/[0-9]+\] Building (C|CXX) object ' "$LOGS/build.log" 2> /dev/null)
+  crates=$(grep -cE '^ *Compiling ' "$LOGS/build.log" 2> /dev/null)
+  echo "== pipeline: build step: $where${why:+ ($why)}, $2 in $(seconds_since "$1") s from $(($1 / 1000000));" \
+    "compiled ${cxx:-0} C++ objects, ${crates:-0} crates"
+}
 # With the overlap, a build step and a ctest step that runs.
 cargo_early_wanted() {
   [ "$OVERLAP" = auto ] && [ "$DRY" = 0 ] && wanted build && { wanted ctest || [ -n "$(ctest_named)" ]; }
@@ -2548,6 +3442,7 @@ if wanted build; then
     fi
   fi
   if cargo_early_wanted; then
+    [ "$NODE_STEPS" = 0 ] || ! caller_frees_lock || CARGO_LATER=1
     bg_start cargo-tests cargo_early
   else
     # No crates' test build beside the build: the ctest step's own, if any,
@@ -2558,15 +3453,21 @@ if wanted build; then
   # which reads the build step's state.
   echo running > "$BUILD_PHASE"
   ctest_beside_build
-  # On a cluster node when one takes it (mitcad#2995, node_step), else here.
-  node_step build cmake --build --preset dev || {
+  # Here when this machine has the room for it (build_place), else on a
+  # cluster node when one takes it (mitcad#2995, node_step), else here.
+  build_place
+  build_start=$(now_us)
+  NODE_STEPS=$BUILD_NODE_STEPS node_step build cmake --build --preset dev || {
+    build_where "$build_start" failed
     echo "build failed"
     pipeline_mark build-failed
     build_failed
     exit 1
   }
+  build_where "$build_start" ok
   echo ok > "$BUILD_PHASE"
   pipeline_mark links-done
+  cargo_later
   BUILT=1
   # The build is to be warning-free (what it compiled, that is). vcpkg's
   # note that a port has many files (the OCCT port's patches) is not
@@ -2704,25 +3605,66 @@ corpus_run() {
   fi
   # The runner takes the tests at once as its most when they are fixed
   # (a test's children are within its own scope's limit).
+  # The selection corpus_step made (CORPUS_SELECT: the group without its
+  # dropped tests, or only the forced leads); a pass is kept only when the
+  # whole group ran (CORPUS_KEEP).
   if MITCAD_CORPUS_JOBS=$CORPUS_JOBS MITCAD_CORPUS_MEMORY=$CORPUS_MEMORY MITCAD_CORPUS_TIMEOUT=$CORPUS_TIMEOUT \
     TESTRUN_JOBS=$corpus_at_once TESTRUN_CORPUS=$corpus_runner TESTRUN_ON_NODE=$on_node \
-    test_step corpus "$CORPUS_TESTS_AT_ONCE" -R "$CORPUS_TESTS" &&
+    test_step corpus "$CORPUS_TESTS_AT_ONCE" "${CORPUS_SELECT[@]}" &&
     [ "$BUILT" = 1 ]; then
-    mkdir -p "$(dirname "$CORPUS_PASSED")"
-    echo "$fingerprint" >> "$CORPUS_PASSED"
+    if [ "$CORPUS_KEEP" = 1 ]; then
+      mkdir -p "$(dirname "$CORPUS_PASSED")"
+      echo "$fingerprint" >> "$CORPUS_PASSED"
+    else
+      echo "== corpus: no pass is kept: the group did not run whole (test drop)"
+    fi
   fi
   ctest_rows "$LOGS/corpus.log" 0
+  drop_lead_result corpus "$LOGS/corpus.log" ${DROP_FORCED_CORPUS[@]+"${DROP_FORCED_CORPUS[@]}"}
+}
+
+# corpus_all_dropped: no test of the corpus group is left once the dropped
+# ones are (ctest's listing of the build; when it cannot tell, some are).
+corpus_all_dropped() {
+  local total
+  drop_corpus_dropped || return 1
+  total=$(ctest --test-dir "$BUILD" -N -R "$CORPUS_TESTS" "${DROP_OUT[@]}" 2> /dev/null |
+    sed -n 's/^Total Tests: \([0-9]*\)$/\1/p')
+  [ "$total" = 0 ]
 }
 
 # corpus_step [here]: the corpus step, in the background beside the UI tests
 # (--overlap auto), or with "here" where it is called (in the ctest step's
 # group, itself in the background beside the UI tests).
+#
+# The dropped tests (drop_decide): left out of the group (DROP_OUT), and no pass is
+# kept while one is; a forced corpus lead runs the step whatever its
+# fingerprint, and in an --only run without "corpus" only the leads run.
 corpus_step() {
-  wanted corpus || return 0
+  local leads_only=""
+  drop_decide corpus
+  if ! wanted corpus; then
+    drop_corpus_forced || return 0
+    leads_only=1
+  fi
   fingerprint=""
+  CORPUS_SELECT=(-R "$CORPUS_TESTS")
+  CORPUS_KEEP=1
+  if [ -n "$leads_only" ]; then
+    CORPUS_SELECT=(-R "$(drop_corpus_leads)")
+    CORPUS_KEEP=0
+    echo "== corpus: only the forced leads of the dropped tests: ${DROP_FORCED_CORPUS[*]}"
+  elif [ ${#DROP_OUT[@]} -gt 0 ]; then
+    CORPUS_SELECT+=("${DROP_OUT[@]}")
+    ! drop_corpus_dropped || CORPUS_KEEP=0
+  fi
   if [ "$CORPUS" = never ]; then
     record corpus 0 skipped
-  elif [ "$CORPUS" = auto ] && fingerprint=$(corpus_fingerprint) &&
+    [ "$DRY" = 1 ] || drop_lead_result corpus /dev/null ${DROP_FORCED_CORPUS[@]+"${DROP_FORCED_CORPUS[@]}"}
+  elif [ -z "$leads_only" ] && [ ${#DROP_FORCED_CORPUS[@]} -eq 0 ] && corpus_all_dropped; then
+    echo "== corpus: every test of the group is dropped (test drop): none runs"
+    record corpus 0 skipped
+  elif [ "$CORPUS" = auto ] && [ ${#DROP_FORCED_CORPUS[@]} -eq 0 ] && fingerprint=$(corpus_fingerprint) &&
     grep -qxF "$fingerprint" "$CORPUS_PASSED" 2> /dev/null; then
     echo "== corpus: skipped, its sources and corpora are those of a run that passed"
     record corpus 0 skipped
@@ -2820,8 +3762,10 @@ walk_lookups() {
 # <log>.usage, here bash's time gives it for the processes the test waited
 # for. ui_run_line hands it to the runner, whose queue then books the test's
 # measured cores on its host instead of one.
+# Each run, the one on a node that was lost too, leaves its row in
+# check-logs/ui-starts.tsv (ui_starts_row).
 run_ui() {
-  local start status kept host=${UI_HOST[$1]:-local} cpu="" TIMEFORMAT='%3U %3S'
+  local start at status kept host=${UI_HOST[$1]:-local} cpu="" TIMEFORMAT='%3U %3S'
   if [ -f "$LOGS/ui-$1.status" ] && [ "$(cut -d' ' -f1 "$LOGS/ui-$1.status")" != 0 ]; then
     mv -f "$LOGS/ui-$1.log" "$LOGS/ui-$1.failed.log" 2> /dev/null
     for kept in "$LOGS/ui-$1".app.log "$LOGS/ui-$1".*.app.log; do
@@ -2836,6 +3780,7 @@ run_ui() {
     done
   fi
   start=$(now_us)
+  at=$(epoch_now)
   if [ "$host" != local ]; then
     # On a cluster node (mitcad#2843), in this folder with this environment,
     # its output into the same log; 75: the node was lost, so the test runs
@@ -2846,10 +3791,12 @@ run_ui() {
     if [ "$status" != 75 ] && [ -s "$LOGS/ui-$1.log.usage" ]; then
       read -r cpu _ < "$LOGS/ui-$1.log.usage" || cpu=""
     fi
+    ui_starts_row "$1" "$host" "$at" "$status"
     if [ "$status" = 75 ]; then
       echo "$host" >> "$LOGS/ui-nodes-lost.txt"
       echo "   ui-$1: its node ${UI_HOST_NAME[$host]:-$host} was lost (check-logs/ui-$1.node.log); again here"
       start=$(now_us)
+      at=$(epoch_now)
       host=local
     fi
   fi
@@ -2857,10 +3804,33 @@ run_ui() {
     { time MITCAD_UI_LOG_DIR=$LOGS run_ui_script "$1" > "$LOGS/ui-$1.log" 2>&1 9>&-; } 2> "$LOGS/ui-$1.time"
     status=$?
     cpu=$(awk 'NF == 2 { printf "%.3f", $1 + $2 }' "$LOGS/ui-$1.time" 2> /dev/null)
+    ui_starts_row "$1" local "$at" "$status"
   fi
   echo "$status $(seconds_since "$start")" > "$LOGS/ui-$1.status"
   echo "$cpu" > "$LOGS/ui-$1.cpu"
 }
+
+# epoch_now: the time now, epoch seconds with a decimal point in any locale.
+epoch_now() { echo "${EPOCHREALTIME/[.,]/.}"; }
+# ui_starts_row name host start status: a UI test's run that has ended, into
+# check-logs/ui-starts.tsv (emptied at the UI step's start) for the check
+# history's ui_runs: the test, which run of it in this step (1, 2, ...: one on
+# a node that was lost, status 75, counts), its host (local or the node's
+# address), its start and end (epoch seconds) and its exit status. Nothing in
+# a check decides by it. Not a column of ui-runs.tsv: the test runner's
+# --record-ui refuses a file with one more.
+ui_starts_row() {
+  local before
+  before=$(cut -f1 "$LOGS/ui-starts.tsv" 2> /dev/null | grep -cxF "ui-$1")
+  printf 'ui-%s\t%s\t%s\t%s\t%s\t%s\n' "$1" "$((before + 1))" "$2" "$3" "$(epoch_now)" "$4" \
+    >> "$LOGS/ui-starts.tsv"
+}
+# ui_phase name: a phase of the UI step with its clock time, for the check
+# history: ui-first (the first round starts), ui-round-done (it has ended),
+# ui-again (the tests that failed among the others start again; not printed
+# when none did) and ui-again-done. Only in the log: the phase file, by which
+# the caller frees its build lock, has none of them.
+ui_phase() { echo "== pipeline: phase $1 ($(date +%H:%M:%S))"; }
 
 # The hosts the UI tests run on (mitcad#2843): "local" (this machine) and the
 # cluster nodes that take work (mitcad-testrun --cluster-nodes, their
@@ -2978,8 +3948,16 @@ ui_host_open() {
 # rather than among this machine's other work.
 ui_host_suits() {
   [ "$2" = local ] && return 0
+  ui_here_only "$1" && return 1
   [ "$UI_RETRYING" = 0 ] && [ "${UI_ROOM[$1]:-}" = 0 ] && return 0
   ! step_order_local_only "${UI_ROOM[$1]:-}" "$UI_JOBS" "$UI_RETRYING"
+}
+# ui_here_only name: the test runs only on this machine, never on a cluster
+# node, by its header line "# check-all here only: <why>" (mitcad#5171): what
+# it needs is on this machine only (a graphics card's driver, a compositor),
+# and on a node it would only skip.
+ui_here_only() {
+  grep -q '^# check-all here only:' "tools/ui-$1-test.sh" 2> /dev/null
 }
 # ui_local_waker: ends when this machine opens for the UI tests, so that a
 # UI round's wait (reap_ui's wait -n) wakes then even while no UI test ends.
@@ -2999,6 +3977,10 @@ UI_RUNNING=0
 UI_AGAIN=()
 declare -A UI_FIRST_BESIDE
 UI_RETRYING=0
+# The UI tests that crashed, run once more under gdb after the UI rounds
+# (ui_gdb_reruns): the first test of each crash, at most UI_GDB_RERUNS.
+UI_GDB_LATER=()
+UI_GDB_RERUNS=${MITCAD_UI_GDB_RERUNS:-3}
 # How many other UI tests ran beside each one (its most), handed to the test
 # runner afterwards so that it learns each test's room (mitcad#790 step 5,
 # mitcad#872): a test that fails beside others and passes alone lowers its
@@ -3084,7 +4066,7 @@ ui_log_tail() {
 # recorded yet: the test runs again after them with fewer beside it
 # (UI_AGAIN), and its second result counts, "ok-again" for a pass.
 ui_ended() {
-  local pid=$1 name status seconds result=ok crashed=0
+  local pid=$1 name status seconds result=ok crashed=0 reason
   name=${UI_PIDS[$pid]:-}
   [ -n "$name" ] || return 0
   unset "UI_PIDS[$pid]"
@@ -3093,6 +4075,10 @@ ui_ended() {
   read -r status seconds < "$LOGS/ui-$name.status"
   case $status in
     0) ;;
+    # Exit 77: the test could not run here and says why in its last line
+    # (mitcad#5171: no compositor installed); a skip, not a pass, so that
+    # it runs again next time.
+    77) result=skipped ;;
     124 | 137) result=TIMEOUT ;;
     *) result=FAIL ;;
   esac
@@ -3106,6 +4092,15 @@ ui_ended() {
   if [ "$result" = TIMEOUT ]; then
     echo "   ui-$name: stopped at its time limit of $(ui_limit "$name") s, in:" \
       "$(grep -E '^--- ' "$LOGS/ui-$name.log" 2> /dev/null | tail -n 1 | cut -c5-)"
+  fi
+  if [ "$result" = skipped ]; then
+    # Its reason: its last "skipped: …" line (the test library prints the
+    # kept application log's path after it), else its last line.
+    reason=$(grep '^skipped: ' "$LOGS/ui-$name.log" 2> /dev/null | tail -n 1)
+    [ -n "$reason" ] || reason=$(grep -v '^slow step ' "$LOGS/ui-$name.log" 2> /dev/null | tail -n 1)
+    echo "   skipped ui-$name ($seconds s): $reason"
+    record "ui-$name" "$seconds" skipped
+    return 0
   fi
   if [ "$result" != ok ] && [ "$crashed" = 0 ] && [ "$UI_RETRYING" = 0 ]; then
     echo "   $result ui-$name ($seconds s, ${UI_BESIDE[$name]:-0} beside it): again after the others," \
@@ -3125,15 +4120,106 @@ ui_ended() {
   record "ui-$name" "$seconds" "$result"
   # A crash (the app's crash handler logged its stack) runs the test once
   # more under gdb, for gdb's backtrace with lines; the test stays failed.
+  # Not here but after the UI rounds (ui_gdb_reruns): in the round it held
+  # the round, which starts no test while it runs.
+  # Its gdb log says so until then: check-logs is not emptied between
+  # checks, and an earlier check's backtrace must not stand beside this crash
+  # (a check stopped before its UI step's end leaves this note).
   if [ "$crashed" = 1 ]; then
-    echo "   ui-$name crashed: once more under gdb (ui-$name.gdb.log)"
-    mkdir -p "$LOGS/ui-$name.gdb"
-    UI_GDB=1 MITCAD_UI_LOG_DIR=$LOGS/ui-$name.gdb run_ui_script "$name" \
-      > "$LOGS/ui-$name.gdb.log" 2>&1 9>&-
+    UI_GDB_LATER+=("$name")
+    echo "not run again under gdb yet: the UI step does so at its end (ui_gdb_reruns)" > "$LOGS/ui-$name.gdb.log"
   fi
   if [ "${result%-again}" = ok ] && [ "$BUILT" = 1 ] && [ "$UI_LAYOUT_FINGERPRINT" != unknown ]; then
     mkdir -p "$UI_PASSED"
     echo "${UI_FINGERPRINTS[$name]}" >> "$UI_PASSED/$name"
+  fi
+}
+
+# ui_crash_signature name: the crashed UI test's crash, as its row in
+# check-logs/ui-failures.tsv names it (ui_failure_line): its crash reports'
+# first frames up to and including the first of MitCad's own (a program or
+# library named mitcad…), at most five, without their addresses and folders,
+# which differ from run to run; empty when the row names no frames. Up to
+# MitCad's own frame, so that crashes through a common abort path (a Qt
+# assertion, a thrown exception) at different places stay apart.
+ui_crash_signature() {
+  awk -F'\t' -v name="ui-$1" '$1 == name { frames = $5 } END { print frames }' "$LOGS/ui-failures.tsv" 2> /dev/null |
+    sed -E 's/ \[0x[0-9a-fA-F]+\]//g; s#[^ |]*/##g' |
+    awk -F' [|] ' '{
+      key = ""
+      for (i = 1; i <= NF && i <= 5; i++) {
+        key = key (i > 1 ? " | " : "") $i
+        if ($i ~ /^ *(lib)?mitcad/) break
+      }
+      print key
+    }'
+}
+
+# ui_gdb_reruns: the UI tests that crashed (UI_GDB_LATER), once more under
+# gdb here, after the UI rounds, for gdb's backtrace with lines, as
+# ui-<name>.gdb.log; the tests stay failed whatever these runs give. Only the
+# first test of each crash (ui_crash_signature) runs, at most UI_GDB_RERUNS
+# (MITCAD_UI_GDB_RERUNS, default 3) in all, the tests whose crash reports
+# name frames before those without; the others are named, a line for each
+# crash, and their gdb logs say why they did not run (check-logs is not
+# emptied between checks). In the round, one after another, a shutdown crash
+# that every UI test hit held the round for each of them (bundle-dev-1195: 59
+# reruns of one crash while the nodes idled). Every crashed test keeps its
+# crash reports and the backtraces of every thread read from its core dump
+# (mitcad#5742).
+ui_gdb_reruns() {
+  local name signature status ran=0 framed=() unsigned=() capped=() reran=()
+  local -A sig=() first=() same=()
+  [ ${#UI_GDB_LATER[@]} -gt 0 ] || return 0
+  [[ $UI_GDB_RERUNS =~ ^[0-9]+$ ]] || UI_GDB_RERUNS=3
+  echo "== UI tests that crashed, once more under gdb: the first of each crash, at most $UI_GDB_RERUNS" \
+    "(MITCAD_UI_GDB_RERUNS)"
+  for name in "${UI_GDB_LATER[@]}"; do
+    sig[$name]=$(ui_crash_signature "$name")
+    if [ -n "${sig[$name]}" ]; then
+      framed+=("$name")
+    else
+      unsigned+=("$name")
+    fi
+  done
+  for name in ${framed[@]+"${framed[@]}"} ${unsigned[@]+"${unsigned[@]}"}; do
+    signature=${sig[$name]}
+    if [ -n "$signature" ] && [ -n "${first["$signature"]:-}" ]; then
+      same["$signature"]+=" ui-$name"
+      echo "not run again under gdb: its crash report's first frames are those of" \
+        "ui-${first["$signature"]}, which ran again under gdb in this check" > "$LOGS/ui-$name.gdb.log"
+      continue
+    fi
+    if [ "$ran" -ge "$UI_GDB_RERUNS" ]; then
+      capped+=("ui-$name")
+      echo "not run again under gdb: $UI_GDB_RERUNS reruns under gdb ran in this check already" \
+        "(MITCAD_UI_GDB_RERUNS)" > "$LOGS/ui-$name.gdb.log"
+      continue
+    fi
+    if [ -n "$signature" ]; then
+      first["$signature"]=$name
+      reran+=("$name")
+    fi
+    ran=$((ran + 1))
+    echo "   ui-$name crashed: once more under gdb (ui-$name.gdb.log)"
+    mkdir -p "$LOGS/ui-$name.gdb"
+    UI_GDB=1 MITCAD_UI_LOG_DIR=$LOGS/ui-$name.gdb run_ui_script "$name" \
+      > "$LOGS/ui-$name.gdb.log" 2>&1 9>&-
+    status=$?
+    case $status in
+      124 | 137)
+        echo "the rerun under gdb was stopped at its time limit of $(ui_limit "$name") s (status $status)" \
+          >> "$LOGS/ui-$name.gdb.log"
+        ;;
+    esac
+  done
+  for name in ${reran[@]+"${reran[@]}"}; do
+    signature=${sig[$name]}
+    [ -n "${same["$signature"]:-}" ] || continue
+    echo "   not again under gdb, the same crash as ui-$name (its crash report's first frames):${same["$signature"]}"
+  done
+  if [ ${#capped[@]} -gt 0 ]; then
+    echo "   not again under gdb, $UI_GDB_RERUNS reruns under gdb ran already: ${capped[*]}"
   fi
 }
 
@@ -3213,6 +4299,7 @@ ui_queue_state() {
   for name in "$@"; do
     here=0
     step_order_local_only "" "$UI_JOBS" "$UI_RETRYING" && here=1
+    ui_here_only "$name" && here=1
     printf 'ready\t%s\t%s\t%s\t%s\t0\n' "$name" "${LAST[ui-$name]:-}" "${UI_ROOM[$name]:-}" "$here"
   done
   for pid in "${!UI_PIDS[@]}"; do
@@ -3295,15 +4382,25 @@ UI_CLI_FINGERPRINT=""
 # (mitcad#2886).
 UI_PLANNED=0
 ui_plan() {
-  local test name source sources=() own
+  local test name source sources=() own dropped=() one_pass=0 looped=0
   [ "$UI_PLANNED" = 0 ] || return 0
   UI_PLANNED=1
+  # The dropped tests as the list says now: a dropped UI test is a skipped
+  # row, a forced lead counts as named (ui_wanted, ui_named); the leads kept
+  # for their result lines at the UI step's end.
+  drop_decide ui
+  UI_DROP_LEADS=(${DROP_FORCED_UI[@]+"${DROP_FORCED_UI[@]}"})
   for test in tools/ui-*-test.sh; do
     name=${test#tools/ui-}
     name=${name%-test.sh}
     # The macOS UI tests are ctests in the macOS VM (cmake/MacUiTests.cmake).
     case $name in macos*) continue ;; esac
     ui_wanted "$name" || continue
+    if [ "${DROP_DECISION[ui-$name]:-}" = drop ]; then
+      dropped+=("$name")
+      record "ui-$name" 0 skipped
+      continue
+    fi
     # The paths a test declares must be there: a declaration left behind by a
     # move would leave the moved files to the common sources unnoticed.
     read -ra sources <<< "$(ui_declared "$name")"
@@ -3346,8 +4443,15 @@ ui_plan() {
         echo "== window layout unknown (check-logs/ui-layout.log): no UI test is skipped"
       fi
     fi
-    UI_FINGERPRINTS[$name]=$(ui_fingerprint "$name" "$UI_BASE_FINGERPRINT" "$UI_COMMON_FINGERPRINT" \
-      "$UI_LAYOUT_FINGERPRINT")
+    [ "$UI_ONE_PASS_ASKED" = 1 ] || ui_fingerprints_all
+    if [ -n "${UI_ONE_PASS[$name]:-}" ]; then
+      UI_FINGERPRINTS[$name]=${UI_ONE_PASS[$name]}
+      one_pass=$((one_pass + 1))
+    else
+      UI_FINGERPRINTS[$name]=$(ui_fingerprint "$name" "$UI_BASE_FINGERPRINT" "$UI_COMMON_FINGERPRINT" \
+        "$UI_LAYOUT_FINGERPRINT")
+      looped=$((looped + 1))
+    fi
     if [ "$UI" = auto ] && ! ui_named "$name" && [ "$own" = 0 ] && [ "$UI_LAYOUT_FINGERPRINT" != unknown ] &&
       grep -qxF "${UI_FINGERPRINTS[$name]}" "$UI_PASSED/$name" 2> /dev/null; then
       UI_SKIPPED+=("$name")
@@ -3356,8 +4460,14 @@ ui_plan() {
       UI_TESTS+=("$name")
     fi
   done
+  if [ "$UI_ONE_PASS_ASKED" = 1 ]; then
+    echo "== ui: fingerprints: $one_pass from tools/ui-fingerprints.py $UI_ONE_PASS_SAID, $looped from the loop"
+  fi
   if [ ${#UI_SKIPPED[@]} -gt 0 ]; then
     echo "== UI tests skipped, their sources are those of a run in which they passed: ${UI_SKIPPED[*]}"
+  fi
+  if [ ${#dropped[@]} -gt 0 ]; then
+    echo "== UI tests dropped (test drop): ${dropped[*]}"
   fi
   if [ -n "$CATEGORIES" ]; then
     echo "== ui: categories: ${#UI_CATEGORY_OUT[@]} tests of another category left out," \
@@ -3377,7 +4487,10 @@ ui_step() {
     echo "== UI tests that would run: ${UI_TESTS[*]}"
     return 0
   fi
-  [ ${#UI_TESTS[@]} -gt 0 ] || return 0
+  if [ ${#UI_TESTS[@]} -eq 0 ]; then
+    drop_lead_result ui "" ${UI_DROP_LEADS[@]+"${UI_DROP_LEADS[@]}"}
+    return 0
+  fi
   take_lock
   # The machine's UI cap from the test runner, unless --ui-jobs set the
   # number: the bound UI_JOBS itself (MITCAD_UI_JOBS, else 4), kept for the
@@ -3397,6 +4510,7 @@ ui_step() {
     done < <("$TESTRUN_BIN" --ui-rooms 2> /dev/null)
   fi
   : > "$LOGS/ui-runs.tsv"
+  : > "$LOGS/ui-starts.tsv"
   : > "$LOGS/ui-failures.tsv"
   : > "$LOOKUPS_CHANGED"
   # The command walk's parts write their lookups anew (walk_lookups).
@@ -3434,11 +4548,13 @@ ui_step() {
     [ -n "$lonely" ] && [ ${#UI_HOSTS[@]} -gt 1 ] && [ "${UI_ROOM[$name]:-}" = 0 ] && key=999999
     echo "$key $name"
   done | sort -rn | cut -d' ' -f2)
+  ui_phase ui-first
   if [ "$QUEUE" = 1 ]; then
     ui_round_queue ${PENDING[@]+"${PENDING[@]}"}
   else
     ui_round "$UI_JOBS" ${PENDING[@]+"${PENDING[@]}"}
   fi
+  ui_phase ui-round-done
   # Beside the ctest step (or through the queue): the groups started before
   # it end now, the wait left out of the UI tests' own time.
   if [ -n "$UI_LOCAL_AFTER" ] || [ "$STEPS_QUEUED" = 1 ]; then
@@ -3476,8 +4592,11 @@ ui_step() {
     echo "== UI tests failed among the others, again, $retry_at_once, each with fewer beside it:" \
       "${again[*]} (mitcad#657, mitcad#2177)"
     UI_RETRYING=1
+    ui_phase ui-again
     ui_round "$UI_RETRY_JOBS" "${again[@]}"
+    ui_phase ui-again-done
   fi
+  ui_gdb_reruns
   # The lookup list the command walk wrote (mitcad#3036): the walk passed
   # with it, so that it does not run again only to find the list it wrote
   # unchanged; the row names the written list, to be committed with the
@@ -3491,6 +4610,9 @@ ui_step() {
     record "translation-lookups list" 0 written
   fi
   record "ui (all)" "$(seconds_since $((start + waited)))" -
+  # The forced leads of the dropped tests: each one's last row, after the
+  # tests that ran again.
+  drop_lead_result ui "" ${UI_DROP_LEADS[@]+"${UI_DROP_LEADS[@]}"}
   if [ "$TESTRUN" != off ] && [ -x "$TESTRUN_BIN" ] && [ -s "$LOGS/ui-runs.tsv" ]; then
     "$TESTRUN_BIN" --record-ui "$LOGS/ui-runs.tsv" --ui-max "${MITCAD_UI_JOBS:-$UI_JOBS}" \
       > "$LOGS/ui-runs.log" 2>&1 || echo "   the test runner did not take the UI runs (check-logs/ui-runs.log)"
@@ -3520,7 +4642,7 @@ ui_slow_steps_summary() {
 # them. Otherwise, as before: the ctest step, the corpus in the background
 # beside the UI tests (--overlap auto), the lint's group joined, the UI
 # tests.
-ui_any_wanted() { [ -z "$ONLY" ] || [[ ",$ONLY," == *",ui,"* ]] || [[ ",$ONLY," == *",ui-"* ]]; }
+ui_any_wanted() { [ -z "$ONLY" ] || [[ ",$ONLY," == *",ui,"* ]] || [[ ",$ONLY," == *",ui-"* ]] || drop_ui_any; }
 # Through the cluster's test queue (mitcad#2906, queue_up): the ctest step
 # (in the background, ctest_queued; started beside the build step already
 # when it could, ctest_beside_build, mitcad#2964), the corpus step (in the
@@ -3569,6 +4691,7 @@ bg_join cargo-tests
 bg_join lint
 bg_join ctest-corpus
 bg_join corpus
+cargo_where
 
 # --- The fuzz targets of the file readers (mitcad#939, core/fuzz), with
 # --full only: the synthetic seeds written, then each target for

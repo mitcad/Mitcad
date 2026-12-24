@@ -25,7 +25,7 @@ export MITCAD_TEST_WORK=$UI_OUT/files
 mkdir -p "$MITCAD_TEST_WORK"
 "$cli" run "$here/ui-scripts/sheet-flange-sizes.json" --save "$MITCAD_TEST_WORK/sheet-flange-sizes.mitcad" \
   > "$UI_OUT/setup.log" 2>&1 || { cat "$UI_OUT/setup.log" >&2; exit 1; }
-MITCAD_TEST_INPUT=$here/ui-scripts/sheet-flange-sizes.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$here/ui-scripts/sheet-flange-sizes.mitcad-ui \
   ui_run_app sheet-flange-sizes --ui=qt --no-recovery --no-mcp --open "$MITCAD_TEST_WORK/sheet-flange-sizes.mitcad"
 ui_expect_log '^Editing F4 with Flange$' 'the flange opened in Flange'
 ui_expect_log '^TestDriver: done' 'the six sizes shown where measured, following the panel'"'"'s values'

@@ -113,6 +113,11 @@ QString publishCopyText();
 // Submit to Community Library sends a library to review first." In both
 // forms, a saved design's and an untitled one's.
 QString publishReviewText();
+// Both publish forms' line on the parts of MitCad's libraries for
+// subscribers in the designs (mitcad#6093): "Keeps its own license, the
+// MitCad Part Library Licence: ISO 2338 M10x20. The project's license does
+// not cover it."; at most five named, then how many more; "" for none.
+QString licensedPartsText(const QStringList& names);
 // Where the copy goes for people, from the card's group and folder: "My
 // public projects", "My public projects › Garden" (`folder` "" the group's
 // top level).

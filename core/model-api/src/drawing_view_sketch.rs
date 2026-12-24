@@ -200,6 +200,12 @@ pub(super) fn hatch_area(
         })
 }
 
+/// Whether `p` lies in the area [`hatch_area`] found, not in a hole of it
+/// (even-odd, as it is hatched).
+pub(super) fn in_area(loops: &[Vec<P2>], p: P2) -> bool {
+    loops.iter().filter(|l| polygon_contains(l, p)).count() % 2 == 1
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -254,6 +260,9 @@ mod tests {
         let mut areas = None;
         let loops = hatch_area(&curves, &mut areas, [5.0, 5.0]).expect("the square");
         assert_eq!(loops.len(), 2, "the square and its hole");
+        assert!(in_area(&loops, [35.0, 35.0]));
+        assert!(!in_area(&loops, [20.0, 20.0]), "in the hole");
+        assert!(!in_area(&loops, [50.0, 5.0]), "outside");
         // Inside the hole: the hole's own area.
         let inner = hatch_area(&curves, &mut areas, [20.0, 20.0]).expect("the hole");
         assert_eq!(inner.len(), 1);

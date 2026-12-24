@@ -45,7 +45,6 @@
 #include <initializer_list>
 #include <utility>
 
-#include "CurvatureCombFields.hpp"
 #include "../framework/Application.hpp"
 #include "../framework/CommandLayout.hpp"
 #include "../framework/ChromeStyle.hpp"
@@ -71,6 +70,7 @@
 #include "SketchController.hpp"
 #include "SketchPreferences.hpp"
 #include "../framework/UiSizes.hpp"
+#include "../framework/WrappedCheckText.hpp" // Project Body References as Construction (mitcad#5897)
 
 namespace mitcad::sketch {
 namespace {
@@ -104,6 +104,44 @@ private:
   void showElided() { setText(fontMetrics().elidedText(m_full, Qt::ElideRight, std::max(0, width()))); }
 
   QString m_full;
+};
+
+// A wrapped check text that asks for the height it takes at the width it
+// has. The palette lays its rows out at their size hints, and a wrapping
+// label's hint is that of a narrow, squarish text: Project Body References
+// as Construction, whole on one line, held a second, empty one, and in a
+// 1024 x 768 window the Show section under it was out of the card's sight.
+// Before its first layout it asks for one line. `heightChanged` is called
+// when it asks for another height than before.
+class FittedCheckText : public WrappedCheckText {
+public:
+  using WrappedCheckText::WrappedCheckText;
+  std::function<void()> heightChanged;
+
+  QSize sizeHint() const override {
+    QSize hint = WrappedCheckText::sizeHint();
+    hint.setHeight(m_width > 0 ? heightForWidth(m_width) : minimumSizeHint().height());
+    return hint;
+  }
+
+protected:
+  void resizeEvent(QResizeEvent* event) override {
+    WrappedCheckText::resizeEvent(event);
+    if (event->size().width() == m_width) {
+      return;
+    }
+    const int before = sizeHint().height();
+    m_width = event->size().width();
+    if (sizeHint().height() != before) {
+      updateGeometry();
+      if (heightChanged) {
+        heightChanged();
+      }
+    }
+  }
+
+private:
+  int m_width = 0; // as laid out last
 };
 
 // A titled section of the palette: a group box; in a floating card a flat
@@ -321,39 +359,25 @@ SketchPalette::SketchPalette(SketchController& controller, CommandRegistry& regi
   m_plane = new PlaneLine;
   m_plane->setObjectName(QStringLiteral("palettePlane"));
   m_plane->hide();
+  // The settings button at the title row's right end (mitcad#5804; the
+  // card settings button rule of docs/ui-conventions.md, a card without
+  // Help): Preferences › Sketch, the whole page, where the sketch settings
+  // the palette's rows start from are.
+  m_settingsButton = new PreferencePageButton(QStringLiteral("sketch"), QT_TRANSLATE_NOOP("View", "Sketch"));
+  m_settingsButton->setObjectName(QStringLiteral("paletteSettingsButton"));
   {
     auto* row = new QHBoxLayout;
     row->setContentsMargins(0, 0, 0, 0);
     row->addWidget(m_title);
     row->addWidget(m_plane, 1);
+    row->addWidget(m_settingsButton, 0, Qt::AlignTop | Qt::AlignRight);
     layout->addLayout(row);
   }
-  // Show Unconstrained at the status's right (mitcad#2026, GitHub
-  // mitcad/Mitcad#413): the curves and points that are not fully
-  // constrained selected, as the command of the same name does. On the
-  // status's row, so that the palette grows no taller.
-  if (chromeStyle() == ChromeStyle::Floating) {
-    m_showUnconstrained = new CapsuleButton(tr("Show Unconstrained"));
-  } else {
-    m_showUnconstrained = new QPushButton(tr("Show Unconstrained"));
-    m_showUnconstrained->setFocusPolicy(Qt::NoFocus);
-  }
-  m_showUnconstrained->setObjectName(QStringLiteral("paletteShowUnconstrained"));
-  m_showUnconstrained->setToolTip(tr("Selects the curves and points that are not fully constrained"));
-  {
-    auto* row = new QHBoxLayout;
-    row->setContentsMargins(0, 0, 0, 0);
-    row->addWidget(m_status, 1);
-    // At the right also while the status is hidden (mitcad#5568).
-    row->addWidget(m_showUnconstrained, 0, Qt::AlignTop | Qt::AlignRight);
-    layout->addLayout(row);
-  }
-  connect(m_showUnconstrained, &QAbstractButton::clicked, this, [this] {
-    if (QAction* action = m_registry.action(QStringLiteral("sketch.show_unconstrained"))) {
-      qDebug().noquote() << QStringLiteral("Palette: Show Unconstrained");
-      action->trigger();
-    }
-  });
+  // The status's row carries no button (mitcad#5804): Show Unconstrained
+  // is the Show section's Unconstrained, a lasting highlight; the one-time
+  // selection stays in the Constraints menu, the sketch's context menu and
+  // the degrees of freedom badge.
+  layout->addWidget(m_status);
   m_solve = new QLabel;
   m_solve->setObjectName(QStringLiteral("paletteSolveNotices"));
   m_solve->setWordWrap(true);
@@ -477,229 +501,112 @@ SketchPalette::SketchPalette(SketchController& controller, CommandRegistry& regi
       TestSync::singleShot(100, this, [this] { logLayout(); });
     });
   };
-  const Section options = makeSection(tr("Settings"), QStringLiteral("settings"));
-  options.box->setObjectName(QStringLiteral("paletteSettings"));
-  foldable(options);
-  if (options.heading != nullptr) {
-    m_settingsBody = options.host;
-  }
-  auto* optionLayout = new QVBoxLayout(options.host);
-  if (chromeStyle() == ChromeStyle::Floating) {
-    optionLayout->setContentsMargins(0, 0, 0, 0);
-    optionLayout->setSpacing(4);
-  }
-  const auto check = [optionLayout](const QString& text, const QString& name, const QString& tip) {
+  // The option sections (mitcad#5804): Settings, then Show (what the view
+  // draws, each box checked while it is shown), then Snap to; each a
+  // folding section of its own in the Floating layout and a framed group
+  // box in the Docked one, as Create and the others.
+  const auto checkIn = [](QVBoxLayout* rows, const QString& text, const QString& name, const QString& tip) {
     auto* box = new QCheckBox(text);
     box->setObjectName(name);
     box->setToolTip(tip);
     box->setFocusPolicy(Qt::NoFocus);
-    optionLayout->addWidget(box);
+    rows->addWidget(box);
     return box;
   };
+  const auto sectionRows = [](QWidget* host) {
+    auto* rows = new QVBoxLayout(host);
+    if (chromeStyle() == ChromeStyle::Floating) {
+      rows->setContentsMargins(0, 0, 0, 0);
+      rows->setSpacing(4);
+    }
+    return rows;
+  };
+  // Boxes side by side on one row of `rows` (taken out of their own rows),
+  // with `after` (a count, a button) at the row's right end.
+  const auto oneRow = [](QVBoxLayout* rows, std::initializer_list<QWidget*> boxes, QWidget* after = nullptr) {
+    auto* row = new QHBoxLayout;
+    row->setContentsMargins(0, 0, 0, 0);
+    for (QWidget* box : boxes) {
+      rows->removeWidget(box);
+      row->addWidget(box);
+    }
+    row->addStretch(1);
+    if (after != nullptr) {
+      row->addWidget(after, 0, Qt::AlignVCenter);
+    }
+    rows->addLayout(row);
+    return row;
+  };
+
+  // Settings: how new geometry and constraints are made, and the sketch's
+  // kind and view.
+  const Section options = makeSection(tr("Settings"), QStringLiteral("settings"));
+  options.box->setObjectName(QStringLiteral("paletteSettings"));
+  foldable(options);
+  QVBoxLayout* optionLayout = sectionRows(options.host);
   // As X (mitcad#2040): with sketch curves selected it converts them and
   // shows their state, partly checked when mixed; otherwise it is the mode
   // for new geometry.
-  m_construction = check(tr("Construction (X)"), QStringLiteral("paletteConstruction"),
-                         tr("Selected curves become construction geometry, as X does; else new geometry does"));
-  // Keep selection (mitcad#4537, GitHub mitcad/Mitcad#1543) on
-  // Construction (X)'s row, at its right: the settings take no taller a
-  // section for it, so that the Create buttons below stay in sight in a
+  m_construction = checkIn(optionLayout, tr("Construction (X)"), QStringLiteral("paletteConstruction"),
+                           tr("Selected curves become construction geometry, as X does; else new geometry does"));
+  // Keep Selection (mitcad#4537, GitHub mitcad/Mitcad#1543) on
+  // Construction (X)'s row, at its right: the section takes no taller a
+  // row for it, so that the Create buttons below stay in sight in a
   // 1024x768 window (mitcad#1705, mitcad#2035). It is the saved setting
   // itself (Preferences › Sketch › Keep the selection after a constraint),
-  // not a starting value, so it has no settings button after it.
-  m_keepSelection = check(tr("Keep selection"), QStringLiteral("paletteKeepSelection"),
-                          tr("Keep the selected geometry selected after a constraint, for the next constraint or "
-                             "Construction (X)"));
+  // not a starting value.
+  m_keepSelection = checkIn(optionLayout, tr("Keep Selection"), QStringLiteral("paletteKeepSelection"),
+                            tr("Keep the selected geometry selected after a constraint, for the next constraint or "
+                               "Construction (X)"));
   m_keepSelection->setChecked(keepSelectionAfterConstraint());
+  // On a row of its own where the palette with it here would be wider than
+  // its view (a longer translation; fitSettingsRow, mitcad#5804).
+  m_settingsRows = optionLayout;
+  m_constructionRow = oneRow(optionLayout, {m_construction, m_keepSelection});
+  // Project Body References as Construction (mitcad#5897, GitHub
+  // mitcad/Mitcad#1834) under Construction (X)'s row: the saved setting
+  // itself (Preferences › Sketch › Project body references as
+  // construction), as Keep selection is. Its text is longer than the
+  // palette's usual 270 px beside a box, so it wraps under itself as a
+  // command panel's long check box does (WrappedCheckText,
+  // docs/ui-conventions.md): the palette is not widened and the text not
+  // cut; a click on the text toggles the box.
   {
-    auto* row = new QHBoxLayout;
-    row->setContentsMargins(0, 0, 0, 0);
-    optionLayout->removeWidget(m_construction);
-    optionLayout->removeWidget(m_keepSelection);
-    row->addWidget(m_construction);
-    row->addWidget(m_keepSelection);
-    row->addStretch(1);
-    optionLayout->addLayout(row);
+    const QString text = tr("Project Body References as Construction");
+    const QString tip =
+        tr("Edges a snap, dimension or constraint projects from a body become construction, bounding no profile");
+    auto* line = new QWidget;
+    line->setObjectName(QStringLiteral("paletteBodyReferenceConstructionRow"));
+    auto* lineLayout = new QHBoxLayout(line);
+    lineLayout->setContentsMargins(0, 0, 0, 0);
+    m_bodyConstruction = new QCheckBox;
+    m_bodyConstruction->setObjectName(QStringLiteral("paletteBodyReferenceConstruction"));
+    m_bodyConstruction->setToolTip(tip);
+    m_bodyConstruction->setAccessibleName(text);
+    m_bodyConstruction->setFocusPolicy(Qt::NoFocus);
+    m_bodyConstruction->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
+    m_bodyConstruction->setChecked(projectBodyReferencesAsConstruction());
+    lineLayout->setSpacing(
+        m_bodyConstruction->style()->pixelMetric(QStyle::PM_CheckBoxLabelSpacing, nullptr, m_bodyConstruction));
+    auto* boxColumn = new QVBoxLayout;
+    boxColumn->setContentsMargins(0, 0, 0, 0);
+    boxColumn->setSpacing(0);
+    boxColumn->addWidget(m_bodyConstruction, 0, Qt::AlignTop);
+    auto* label = new FittedCheckText(text, m_bodyConstruction, boxColumn);
+    // The palette gets higher or lower: the Command card follows it, as
+    // when a section folds.
+    label->heightChanged = [this] { TestSync::singleShot(0, this, [this] { emit sectionFolded(); }); };
+    label->setObjectName(QStringLiteral("paletteBodyReferenceConstructionText"));
+    label->setToolTip(tip);
+    label->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Preferred);
+    m_bodyConstructionText = label;
+    lineLayout->addLayout(boxColumn);
+    lineLayout->addWidget(label, 1);
+    optionLayout->addWidget(line);
   }
-  m_signed = check(tr("Signed distances"), QStringLiteral("paletteSignedDistances"),
-                   tr("Sketch Dimension makes horizontal and vertical distances signed"));
-  m_grid = check(tr("Grid"), QStringLiteral("paletteGrid"),
-                 tr("Points that snap to nothing else snap to a grid that follows the zoom"));
-  // Lines acquired by resting the pointer on them (mitcad#2035).
-  // The two tooltips say how the two differ (mitcad#5755, GitHub
-  // mitcad/Mitcad#1808): a line continued along its slope, a point
-  // followed horizontally or vertically; each box stays on its own.
-  m_extensions = check(tr("Line extensions"), QStringLiteral("paletteExtensions"),
-                       tr("Rest the pointer on a line to continue it along its slope beyond its ends"));
-  // Points acquired by resting the pointer on them (mitcad#4282, GitHub
-  // mitcad/Mitcad#1438), off by default and kept per user; the midpoints of
-  // lines and arcs too (mitcad#5755).
-  m_alignment = check(tr("Point alignment"), QStringLiteral("paletteAlignment"),
-                      tr("Rest the pointer on a point or a line's or arc's midpoint to follow it horizontally or "
-                         "vertically"));
-  // The snaps on one row after "Snap to" (mitcad#2035): the settings take
-  // no taller a section for Line extensions, so that the Create buttons
-  // below stay in sight in a 1024x768 window (as Look At's row,
-  // mitcad#1705). Each box keeps its whole name for screen readers.
-  // Point alignment (mitcad#4282) under Grid: three boxes on one row would
-  // make the palette wider than its usual 270 px.
-  m_grid->setAccessibleName(tr("Snap to grid"));
-  m_extensions->setAccessibleName(tr("Snap to line extensions"));
-  m_alignment->setAccessibleName(tr("Snap to point alignment"));
-  {
-    auto* rows = new QGridLayout;
-    rows->setContentsMargins(0, 0, 0, 0);
-    if (chromeStyle() == ChromeStyle::Floating) {
-      rows->setVerticalSpacing(optionLayout->spacing());
-    }
-    auto* label = new QLabel(tr("Snap to"));
-    label->setObjectName(QStringLiteral("paletteSnapLabel"));
-    m_snapLabel = label;
-    optionLayout->removeWidget(m_grid);
-    optionLayout->removeWidget(m_extensions);
-    optionLayout->removeWidget(m_alignment);
-    rows->addWidget(label, 0, 0);
-    rows->addWidget(m_grid, 0, 1);
-    rows->addWidget(m_extensions, 0, 2);
-    rows->addWidget(m_alignment, 1, 1, 1, 2);
-    rows->setColumnStretch(3, 1);
-    optionLayout->addLayout(rows);
-  }
-  m_dimensions = check(tr("Show dimensions"), QStringLiteral("paletteDimensions"), QString());
-  // Show axes (mitcad#4352, GitHub mitcad/Mitcad#1503) on Show dimensions'
-  // row: the settings take no taller a section for it, so that the Create
-  // buttons below stay in sight in a 1024x768 window (mitcad#1705,
-  // mitcad#2035). Off, the sketch's x and y lines are left out; the origin
-  // stays drawn. It holds in every window and is saved for the next start
-  // (mitcad#4630).
-  m_axes = check(tr("Show axes"), QStringLiteral("paletteAxes"),
-                 tr("Draw the sketch's X and Y axes; hidden axes still snap and show under the pointer"));
-  {
-    auto* row = new QHBoxLayout;
-    row->setContentsMargins(0, 0, 0, 0);
-    optionLayout->removeWidget(m_dimensions);
-    optionLayout->removeWidget(m_axes);
-    row->addWidget(m_dimensions);
-    row->addWidget(m_axes);
-    row->addStretch(1);
-    optionLayout->addLayout(row);
-  }
-  // What dimensions show (mitcad#231).
-  {
-    auto* row = new QHBoxLayout;
-    row->setContentsMargins(0, 0, 0, 0);
-    auto* label = new QLabel(tr("Dimension text"));
-    label->setObjectName(QStringLiteral("paletteDimensionTextLabel"));
-    m_dimensionLabel = label;
-    m_dimensionText = new QComboBox;
-    m_dimensionText->setObjectName(QStringLiteral("paletteDimensionText"));
-    m_dimensionText->addItems({tr("Value"), tr("Name"), tr("Name = value")});
-    m_dimensionText->setToolTip(tr("What a dimension shows: its value, its parameter's name (d3) or both"));
-    m_dimensionText->setFocusPolicy(Qt::NoFocus);
-    // The Windows session 0 test uses the wheel to select this option
-    // because its popups close immediately (ui-windows-lib.ps1).
-    if (qEnvironmentVariableIntValue("MITCAD_TEST_WHEEL_CHOOSES") == 1) {
-      Application::keepFieldWheelHandling(*m_dimensionText);
-    }
-    label->setBuddy(m_dimensionText);
-    row->addWidget(label);
-    row->addWidget(m_dimensionText, 1);
-    optionLayout->addLayout(row);
-  }
-  m_constraints = check(tr("Show constraints"), QStringLiteral("paletteConstraints"), QString());
-  // The symbol filter on its row (mitcad#3239): the settings take no
-  // taller a section for it, as Line extensions' row (mitcad#2035).
-  {
-    auto* row = new QHBoxLayout;
-    row->setContentsMargins(0, 0, 0, 0);
-    optionLayout->removeWidget(m_constraints);
-    row->addWidget(m_constraints);
-    addSymbolFilter(row);
-    row->addStretch(1);
-    optionLayout->addLayout(row);
-  }
-  // Off, the points are drawn only under the pointer and when selected
-  // (mitcad#1705); the finished sketches shown and 3D sketches follow it
-  // too (mitcad#1764). It starts from Preferences › Sketch › Show sketch
-  // points and holds for the rest of the session (mitcad#3625).
-  m_points = check(tr("Show points"), QStringLiteral("palettePoints"),
-                   tr("Draw the end, center and sketch points; hidden points still snap and show under the "
-                      "pointer"));
-  // Curvature Comb (mitcad#2520) on Show points' row: the settings take
-  // no taller a section for it, so that the Create buttons below stay in
-  // sight in a 1024x768 window (as Line extensions' row, mitcad#2035). Not
-  // on Show profiles' row, beside its settings button: that row was the
-  // section's widest and made the palette wider than the Docked Command
-  // panel (0.83.0 on Windows: Slot and Fix cut off at its right edge).
-  m_comb = check(tr("Curvature Comb"), QStringLiteral("paletteCurvatureComb"),
-                 tr("Comb the selected curves, else the splines, with their inflection points"));
-  {
-    auto* row = new QHBoxLayout;
-    row->setContentsMargins(0, 0, 0, 0);
-    optionLayout->removeWidget(m_points);
-    optionLayout->removeWidget(m_comb);
-    row->addWidget(m_points);
-    row->addWidget(m_comb);
-    row->addStretch(1);
-    optionLayout->addLayout(row);
-  }
-  // The comb's Density and Scale (mitcad#3636), right under it while it is
-  // checked: the section is no taller while it is not.
-  m_combFields = new CurvatureCombFields(QStringLiteral("palette"));
-  m_combFields->setVisible(false);
-  optionLayout->addWidget(m_combFields);
-  connect(m_combFields, &CurvatureCombFields::changed, &m_c, &SketchController::refreshCurvatureComb);
-  m_profiles = check(tr("Show profiles"), QStringLiteral("paletteProfiles"),
-                     tr("Shade the closed regions, which Extrude and Revolve take"));
-  {
-    auto* row = new QHBoxLayout;
-    row->setContentsMargins(0, 0, 0, 0);
-    optionLayout->removeWidget(m_profiles);
-    row->addWidget(m_profiles);
-    // Show profiles' settings button (mitcad#3246, GitHub
-    // mitcad/Mitcad#857): each sketch opens with Show profiles as
-    // Preferences › Sketch › Show profiles when a sketch opens says; the
-    // button opens that setting.
-    if (PreferenceLinkButton* link = PreferenceLinkButton::create(QLatin1String(kShowProfilesLink))) {
-      link->setObjectName(QStringLiteral("preference_paletteProfiles"));
-      row->addWidget(link, 0, Qt::AlignVCenter);
-    }
-    row->addStretch(1);
-    optionLayout->addLayout(row);
-  }
-  // Show Open Ends (mitcad#5753, GitHub mitcad/Mitcad#1810) after Show
-  // profiles: the profile curves' ends that meet nothing, each marked in
-  // the view, and how many are left at the row's right while it is
-  // checked (zero too). A row of its own: on Show profiles' row beside its
-  // settings button it would make the palette wider than the Docked
-  // Command panel, as Curvature Comb did there (0.83.0). Off as each edit
-  // starts; it repairs nothing.
-  m_openEnds = check(tr("Show Open Ends"), QStringLiteral("paletteOpenEnds"),
-                     tr("Mark the ends of profile curves that meet no other curve, which keep a region from "
-                        "closing"));
-  {
-    auto* row = new QHBoxLayout;
-    row->setContentsMargins(0, 0, 0, 0);
-    optionLayout->removeWidget(m_openEnds);
-    row->addWidget(m_openEnds);
-    row->addStretch(1);
-    m_openEndsCount = new QLabel;
-    m_openEndsCount->setObjectName(QStringLiteral("paletteOpenEndsCount"));
-    m_openEndsCount->setVisible(false);
-    row->addWidget(m_openEndsCount, 0, Qt::AlignVCenter);
-    optionLayout->addLayout(row);
-  }
-  m_hideAbove = check(tr("Hide Above Sketch"), QStringLiteral("paletteHideAbove"),
-                      tr("Cut the bodies at the sketch plane and hide what is in front of it, "
-                         "as Section Analysis does"));
-  // Hide Bodies (mitcad#3236, GitHub mitcad/Mitcad#970), directly below:
-  // the same choice as Hide/Show Bodies' key (V) and the sketch's menu, for
-  // this edit only; checked while the bodies are hidden.
-  m_hideBodies = check(tr("Hide Bodies"), QStringLiteral("paletteHideBodies"),
-                       tr("Hide the bodies while you sketch, as Hide/Show Bodies does"));
   // Turns the sketch into a 3D sketch in place (mitcad#1544): checking it
   // converts at once, one undo step; Undo is the way back.
-  m_spatial = check(tr("3D Sketch"), QStringLiteral("palette3dSketch"), QString());
+  m_spatial = checkIn(optionLayout, tr("3D Sketch"), QStringLiteral("palette3dSketch"), QString());
   connect(m_spatial, &QCheckBox::clicked, this, [this](bool on) {
     {
       // It shows the sketch's kind: checked only once the conversion is
@@ -720,20 +627,116 @@ SketchPalette::SketchPalette(SketchController& controller, CommandRegistry& regi
     lookAt->setFocusPolicy(Qt::NoFocus);
   }
   lookAt->setToolTip(tr("Look straight at the sketch plane"));
-  // Look At on the 3D Sketch box's row, at its right: the settings take
-  // no taller a section for Show points (mitcad#1705), so that the Create
-  // buttons below stay in sight in a 1024x768 window.
+  // Look At on the 3D Sketch box's row, at its right (mitcad#1705).
+  oneRow(optionLayout, {m_spatial}, lookAt);
+  m_lookAt = lookAt;
+  layout->addWidget(options.box);
+
+  // Show (mitcad#5804): what the view draws while the sketch is edited.
+  // Every box reads checked = shown, without the "Show" of before; the
+  // accessible names keep the whole phrase.
+  const Section showBox = makeSection(tr("Show"), QStringLiteral("show"));
+  showBox.box->setObjectName(QStringLiteral("paletteShow"));
+  foldable(showBox);
+  QVBoxLayout* showLayout = sectionRows(showBox.host);
+  m_dimensions = checkIn(showLayout, tr("Dimensions"), QStringLiteral("paletteDimensions"),
+                         tr("Draw the sketch's dimensions"));
+  m_dimensions->setAccessibleName(tr("Show dimensions"));
+  // Axes (mitcad#4352, GitHub mitcad/Mitcad#1503) on Dimensions' row. Off,
+  // the sketch's x and y lines are left out; the origin stays drawn. It
+  // holds in every window and is saved for the next start (mitcad#4630).
+  m_axes = checkIn(showLayout, tr("Axes"), QStringLiteral("paletteAxes"),
+                   tr("Draw the sketch's X and Y axes; hidden axes still snap and show under the pointer"));
+  m_axes->setAccessibleName(tr("Show axes"));
+  oneRow(showLayout, {m_dimensions, m_axes});
+  m_constraints = checkIn(showLayout, tr("Constraints"), QStringLiteral("paletteConstraints"),
+                          tr("Draw the constraints' symbols"));
+  m_constraints->setAccessibleName(tr("Show constraints"));
+  // The symbol filter on its row (mitcad#3239).
   {
     auto* row = new QHBoxLayout;
     row->setContentsMargins(0, 0, 0, 0);
-    optionLayout->removeWidget(m_spatial);
-    row->addWidget(m_spatial);
+    showLayout->removeWidget(m_constraints);
+    row->addWidget(m_constraints);
+    addSymbolFilter(row);
     row->addStretch(1);
-    row->addWidget(lookAt);
-    optionLayout->addLayout(row);
+    showLayout->addLayout(row);
   }
-  m_lookAt = lookAt;
-  layout->addWidget(options.box);
+  // Off, the points are drawn only under the pointer and when selected
+  // (mitcad#1705); the finished sketches shown and 3D sketches follow it
+  // too (mitcad#1764). It starts from Preferences › Sketch › Show sketch
+  // points and holds for the rest of the session (mitcad#3625).
+  m_points = checkIn(showLayout, tr("Points"), QStringLiteral("palettePoints"),
+                     tr("Draw the end, center and sketch points; hidden points still snap and show under the "
+                        "pointer"));
+  m_points->setAccessibleName(tr("Show points"));
+  // Profiles on Points' row. Each sketch opens with it as Preferences ›
+  // Sketch › Show profiles when a sketch opens says (mitcad#1670), which
+  // the title row's settings button reaches (mitcad#5804).
+  m_profiles = checkIn(showLayout, tr("Profiles"), QStringLiteral("paletteProfiles"),
+                       tr("Shade the closed regions, which Extrude and Revolve take"));
+  m_profiles->setAccessibleName(tr("Show profiles"));
+  oneRow(showLayout, {m_points, m_profiles});
+  // Open Ends (mitcad#5753, GitHub mitcad/Mitcad#1810) after Profiles: the
+  // profile curves' ends that meet nothing, each marked in the view, and
+  // how many are left at the row's right while it is checked (zero too).
+  // As it was last set, off at first (mitcad#6296); it repairs nothing.
+  m_openEnds = checkIn(showLayout, tr("Open Ends"), QStringLiteral("paletteOpenEnds"),
+                       tr("Mark the ends of profile curves that meet no other curve, which keep a region from "
+                          "closing"));
+  m_openEnds->setAccessibleName(tr("Show open ends"));
+  m_openEndsCount = new QLabel;
+  m_openEndsCount->setObjectName(QStringLiteral("paletteOpenEndsCount"));
+  m_openEndsCount->setVisible(false);
+  oneRow(showLayout, {m_openEnds}, m_openEndsCount);
+  // Unconstrained (mitcad#5804; the status row's Show Unconstrained button
+  // before, mitcad#2026): while checked, what is not fully constrained
+  // stays highlighted, following the constraints, without being selected;
+  // free points only while Points is on. Off as each edit starts.
+  m_unconstrained = checkIn(showLayout, tr("Unconstrained"), QStringLiteral("paletteShowUnconstrained"),
+                            tr("Highlight the curves and points that are not fully constrained"));
+  m_unconstrained->setAccessibleName(tr("Show unconstrained geometry"));
+  // Bodies (was Hide Bodies, mitcad#3236, GitHub mitcad/Mitcad#970) on
+  // Unconstrained's row: the same choice as Hide/Show Bodies' key (V) and
+  // the sketch's menu, for this edit only; checked unless the bodies are
+  // hidden (faded bodies are shown).
+  m_showBodies = checkIn(showLayout, tr("Bodies"), QStringLiteral("paletteShowBodies"),
+                         tr("Show the bodies while you sketch, as Hide/Show Bodies does"));
+  m_showBodies->setAccessibleName(tr("Show bodies"));
+  oneRow(showLayout, {m_unconstrained, m_showBodies});
+  // Above Sketch (was Hide Above Sketch): cleared, the bodies are cut at
+  // the sketch plane and what is in front of it is hidden.
+  m_showAbove = checkIn(showLayout, tr("Above Sketch"), QStringLiteral("paletteShowAbove"),
+                        tr("Show what is in front of the sketch plane; cleared, the bodies are cut at the plane"));
+  m_showAbove->setAccessibleName(tr("Show above sketch"));
+  layout->addWidget(showBox.box);
+
+  // Snap to (mitcad#5804; a row of the settings before, mitcad#2035): what
+  // a drawn point snaps to besides the sketch's geometry.
+  const Section snapBox = makeSection(tr("Snap to"), QStringLiteral("snapTo"));
+  snapBox.box->setObjectName(QStringLiteral("paletteSnapTo"));
+  foldable(snapBox);
+  QVBoxLayout* snapLayout = sectionRows(snapBox.host);
+  m_grid = checkIn(snapLayout, tr("Grid"), QStringLiteral("paletteGrid"),
+                   tr("Points that snap to nothing else snap to a grid that follows the zoom"));
+  // Lines acquired by resting the pointer on them (mitcad#2035).
+  // The two tooltips say how the two differ (mitcad#5755, GitHub
+  // mitcad/Mitcad#1808): a line continued along its slope, a point
+  // followed horizontally or vertically; each box stays on its own.
+  m_extensions = checkIn(snapLayout, tr("Line Extensions"), QStringLiteral("paletteExtensions"),
+                         tr("Rest the pointer on a line to continue it along its slope beyond its ends"));
+  oneRow(snapLayout, {m_grid, m_extensions});
+  // Points acquired by resting the pointer on them (mitcad#4282, GitHub
+  // mitcad/Mitcad#1438), off by default and kept per user; the midpoints of
+  // lines and arcs too (mitcad#5755).
+  m_alignment = checkIn(snapLayout, tr("Point Alignment"), QStringLiteral("paletteAlignment"),
+                        tr("Rest the pointer on a point or a line's or arc's midpoint to follow it horizontally or "
+                           "vertically"));
+  // Each box keeps its whole name for screen readers.
+  m_grid->setAccessibleName(tr("Snap to grid"));
+  m_extensions->setAccessibleName(tr("Snap to line extensions"));
+  m_alignment->setAccessibleName(tr("Snap to point alignment"));
+  layout->addWidget(snapBox.box);
 
   connect(m_construction, &QCheckBox::clicked, this, [this](bool on) {
     if (m_c.selectedConstruction() != SketchController::SelectedConstruction::NoCurves) {
@@ -747,7 +750,7 @@ SketchPalette::SketchPalette(SketchController& controller, CommandRegistry& regi
     // A click never leaves the box partly checked: it shows the state again.
     refreshConstruction();
   });
-  // Keep selection (mitcad#4537): saved at once, so that the open sketch's
+  // Keep Selection (mitcad#4537): saved at once, so that the open sketch's
   // next constraint follows it; every palette and Preferences › Sketch
   // show the change (keepSelectionChanged).
   connect(m_keepSelection, &QCheckBox::clicked, this, [](bool on) {
@@ -760,7 +763,20 @@ SketchPalette::SketchPalette(SketchController& controller, CommandRegistry& regi
             const QSignalBlocker block(m_keepSelection);
             m_keepSelection->setChecked(on);
           });
-  connect(m_signed, &QCheckBox::toggled, &m_c, &SketchController::setSignedDistances);
+  // Project Body References as Construction (mitcad#5897): saved at once,
+  // off by default, so that the open sketch's next action follows it;
+  // every palette and Preferences › Sketch show the change
+  // (bodyReferenceConstructionChanged).
+  connect(m_bodyConstruction, &QCheckBox::clicked, this, [](bool on) {
+    qDebug().noquote() << QStringLiteral("Palette: Project Body References as Construction %1")
+                              .arg(on ? QStringLiteral("checked") : QStringLiteral("unchecked"));
+    saveProjectBodyReferencesAsConstruction(on);
+  });
+  connect(&SketchPreferenceNotifier::instance(), &SketchPreferenceNotifier::bodyReferenceConstructionChanged, this,
+          [this](bool on) {
+            const QSignalBlocker block(m_bodyConstruction);
+            m_bodyConstruction->setChecked(on);
+          });
   connect(m_grid, &QCheckBox::toggled, &m_c, &SketchController::setGridSnap);
   connect(m_extensions, &QCheckBox::toggled, &m_c, &SketchController::setExtensionSnap);
   connect(m_alignment, &QCheckBox::toggled, &m_c, &SketchController::setPointAlignment);
@@ -770,19 +786,20 @@ SketchPalette::SketchPalette(SketchController& controller, CommandRegistry& regi
   connect(m_axes, &QCheckBox::toggled, &m_c, &SketchController::setShowAxes);
   connect(m_profiles, &QCheckBox::toggled, &m_c, &SketchController::setShowProfiles);
   connect(m_openEnds, &QCheckBox::toggled, &m_c, &SketchController::setShowOpenEnds);
-  connect(m_comb, &QCheckBox::toggled, &m_c, &SketchController::setShowCurvatureComb);
-  connect(m_hideAbove, &QCheckBox::toggled, &m_c, &SketchController::setHideAbove);
-  connect(m_hideBodies, &QCheckBox::toggled, &m_c, [this](bool on) {
-    qDebug().noquote() << QStringLiteral("Palette: Hide Bodies %1").arg(on ? QStringLiteral("checked")
-                                                                          : QStringLiteral("unchecked"));
-    if (on) {
+  connect(m_unconstrained, &QCheckBox::toggled, &m_c, [this](bool on) {
+    qDebug().noquote() << QStringLiteral("Palette: Unconstrained %1").arg(on ? QStringLiteral("checked")
+                                                                            : QStringLiteral("unchecked"));
+    m_c.setShowUnconstrained(on);
+  });
+  connect(m_showAbove, &QCheckBox::toggled, &m_c, [this](bool on) { m_c.setHideAbove(!on); });
+  connect(m_showBodies, &QCheckBox::toggled, &m_c, [this](bool on) {
+    qDebug().noquote() << QStringLiteral("Palette: Bodies %1").arg(on ? QStringLiteral("checked")
+                                                                     : QStringLiteral("unchecked"));
+    if (!on) {
       m_c.setBodyLook(SketchController::BodyLook::Hidden);
     } else if (m_c.bodiesHidden()) {
       m_c.setBodyLook(SketchController::BodyLook::Usual);
     }
-  });
-  connect(m_dimensionText, qOverload<int>(&QComboBox::currentIndexChanged), &m_c, [this](int index) {
-    m_c.setDimensionTextMode(static_cast<SketchController::DimensionText>(index));
   });
   connect(lookAt, &QAbstractButton::clicked, &m_c, &SketchController::lookAt);
 
@@ -833,23 +850,9 @@ SketchPalette::SketchPalette(SketchController& controller, CommandRegistry& regi
   }
   layout->addWidget(constraintBox.box);
 
-  // The tool families' variants (mitcad#3202), below the groups: two
-  // options independent of each other (ToolVariants).
-  m_rememberVariants = new QCheckBox(tr("Remember variants"));
-  m_rememberVariants->setObjectName(QStringLiteral("paletteRememberVariants"));
-  m_rememberVariants->setToolTip(tr("Keep the chosen variants for later sessions and designs"));
-  m_rememberVariants->setFocusPolicy(Qt::NoFocus);
-  m_shareVariants = new QCheckBox(tr("Share variants with toolbar"));
-  m_shareVariants->setObjectName(QStringLiteral("paletteShareVariants"));
-  m_shareVariants->setToolTip(tr("Show and choose the same variants here and on the toolbar"));
-  m_shareVariants->setFocusPolicy(Qt::NoFocus);
-  layout->addWidget(m_rememberVariants);
-  layout->addWidget(m_shareVariants);
-  refreshVariantOptions();
-  connect(m_rememberVariants, &QCheckBox::toggled, this,
-          [](bool on) { ToolVariants::instance().setRemember(on); });
-  connect(m_shareVariants, &QCheckBox::toggled, this, [](bool on) { ToolVariants::instance().setSync(on); });
-  connect(&ToolVariants::instance(), &ToolVariants::optionsChanged, this, &SketchPalette::refreshVariantOptions);
+  // The tool families' variants (mitcad#3202): the family buttons follow
+  // the chosen ones. Remember variants and Share variants with toolbar are
+  // in Preferences › Sketch (mitcad#5804).
   connect(&ToolVariants::instance(), &ToolVariants::chosenChanged, this, &SketchPalette::applyFamilyVariant);
 
   // Auto constraints while drawing (mitcad#189): shown once the drawing
@@ -908,10 +911,8 @@ SketchPalette::SketchPalette(SketchController& controller, CommandRegistry& regi
   layout->addWidget(m_autoSection);
   connect(&m_c, &SketchController::autoConstraintsChanged, this, &SketchPalette::refreshAuto);
 
-  m_tool = new QLabel;
-  m_tool->setObjectName(QStringLiteral("paletteTool"));
-  m_tool->setWordWrap(true);
-  layout->addWidget(m_tool);
+  // No tool row (mitcad#5804): the hint line names the running tool and
+  // ends with how Esc and Enter act (withToolKeys).
 
   // Finish Sketch and Cancel Sketch (mitcad#2225).
   m_finishButtons = finishButtons(registry, QStringLiteral("palette"), m_finish, m_cancel);
@@ -924,12 +925,7 @@ SketchPalette::SketchPalette(SketchController& controller, CommandRegistry& regi
   connect(&m_c, &SketchController::optionsChanged, this, &SketchPalette::refresh);
   // The Construction (X) box shows the selection's state (mitcad#2040).
   connect(&m_c, &SketchController::viewRefreshed, this, &SketchPalette::refreshConstruction);
-  connect(&m_c, &SketchController::toolChanged, this, [this](const QString& name) {
-    // Keep the actionable hint readable with the ordinary text palette;
-    // the tool's bold name supplies the visual hierarchy.
-    m_tool->setText(name.isEmpty() ? QString()
-                                 : tr("<b>%1</b><br>Esc ends the tool; Enter accepts typed values.")
-                                       .arg(name.toHtmlEscaped()));
+  connect(&m_c, &SketchController::toolChanged, this, [this] {
     refreshSpatial();
     refreshConstruction(); // a running tool takes the mode for new geometry
   });
@@ -1195,13 +1191,6 @@ QString SketchPalette::familyVariant(const QString& family) const {
     }
   }
   return {};
-}
-
-void SketchPalette::refreshVariantOptions() {
-  const QSignalBlocker blockRemember(m_rememberVariants);
-  const QSignalBlocker blockShare(m_shareVariants);
-  m_rememberVariants->setChecked(ToolVariants::instance().remember());
-  m_shareVariants->setChecked(ToolVariants::instance().sync());
 }
 
 void SketchPalette::styleButton(QToolButton* button) const {
@@ -1674,15 +1663,15 @@ void SketchPalette::logButtons() const {
                                 .arg(button->sizeHint().height());
     }
   }
-  // The sections' tops and the variants' options' in the palette, whether
-  // scrolled into sight or not (mitcad#3202): "Palette section places:
-  // Create 380, Modify 466, Constraints 520, Remember variants 600".
+  // The sections' tops in the palette, whether scrolled into sight or not
+  // (mitcad#3202): "Palette section places: Create 380, Modify 466,
+  // Constraints 520". The variants' options are in Preferences › Sketch
+  // since mitcad#5804.
   QStringList places;
   const std::initializer_list<std::pair<QString, const QWidget*>> tops = {
       {QStringLiteral("Create"), m_createSection},
       {QStringLiteral("Modify"), m_modifySection},
-      {QStringLiteral("Constraints"), m_constraintSection},
-      {QStringLiteral("Remember variants"), m_rememberVariants}};
+      {QStringLiteral("Constraints"), m_constraintSection}};
   for (const auto& [title, widget] : tops) {
     if (widget != nullptr && !widget->isHidden()) {
       places << QStringLiteral("%1 %2").arg(title).arg(widget->mapTo(this, QPoint(0, 0)).y());
@@ -1788,21 +1777,16 @@ void SketchPalette::changeEvent(QEvent* event) {
 }
 
 void SketchPalette::refreshTitle() {
-  // Match the palette's subdued section captions, including their alpha on
-  // a translucent card. A fixed grey can disappear against a dark card.
-  const QColor secondary = palette().color(QPalette::PlaceholderText);
-  const QString color = QStringLiteral("rgba(%1,%2,%3,%4)")
-                            .arg(secondary.red())
-                            .arg(secondary.green())
-                            .arg(secondary.blue())
-                            .arg(secondary.alpha());
+  // In the palette's section headings' colour, which can be read on the
+  // see-through card over any view background (mitcad#6416).
+  const QColor quiet = themeColor(quietTextRole(), palette());
   m_title->setText(tr("<b>Sketch Palette</b> <span style='color:%2'>%1</span>")
-                       .arg(m_c.model().name.toHtmlEscaped(), color));
+                       .arg(m_c.model().name.toHtmlEscaped(), quiet.name()));
   // What the sketch lies on (mitcad#4296), in the title's subdued colour;
   // a plane or face that is gone in the warning colour.
   const SketchPlaneText plane = m_planeText && m_c.isActive() ? m_planeText(m_c.uid()) : SketchPlaneText();
   QPalette planeColors = m_plane->palette();
-  planeColors.setColor(QPalette::WindowText, plane.lost ? warningColor(palette()) : secondary);
+  planeColors.setColor(QPalette::WindowText, plane.lost ? warningColor(palette()) : quiet);
   m_plane->setPalette(planeColors);
   static_cast<PlaneLine*>(m_plane)->setFullText(plane.text);
   m_plane->setVisible(!plane.text.isEmpty());
@@ -1863,8 +1847,6 @@ void SketchPalette::refresh() {
     m_loggedStatus = statusLine;
     qDebug().noquote() << QStringLiteral("Sketch Palette status: %1").arg(statusLine);
   }
-  // Nothing to show once everything is fixed (mitcad#2026).
-  m_showUnconstrained->setEnabled(!model.fullyConstrained());
   // Redundant constraints a warning, unmet inactive ones information, as
   // the model's notices say (mitcad#1040).
   // Their messages in the interface language (mitcad#5922); the log keeps
@@ -1959,7 +1941,6 @@ void SketchPalette::refresh() {
     box->setChecked(on);
   };
   refreshConstruction();
-  set(m_signed, m_c.signedDistances());
   set(m_grid, m_c.gridSnap());
   set(m_extensions, m_c.extensionSnap());
   set(m_alignment, m_c.pointAlignment());
@@ -1970,38 +1951,35 @@ void SketchPalette::refresh() {
   set(m_axes, m_c.showAxes());
   set(m_profiles, m_c.showProfiles());
   // Show Open Ends and the count of the model's last answer (mitcad#5753):
-  // after each edit, Undo and Redo, as the view's marks.
+  // after each edit, Undo and Redo, as the view's marks. The choice stays
+  // when the edit ends (mitcad#6296), the count goes with the sketch.
   set(m_openEnds, m_c.showOpenEnds());
   {
     const QString count =
         tr("Open ends: %1").arg(static_cast<qulonglong>(model.openEnds.size()));
     m_openEndsCount->setText(count);
-    m_openEndsCount->setVisible(m_c.showOpenEnds());
+    const bool counted = m_c.isActive() && m_c.showOpenEnds();
+    m_openEndsCount->setVisible(counted);
     // "Sketch Palette open ends: Open ends: 6" (or "hidden"), for UI tests.
-    const QString shown = m_c.showOpenEnds() ? count : QStringLiteral("hidden");
+    const QString shown = counted ? count : QStringLiteral("hidden");
     if (shown != m_loggedOpenEnds) {
       m_loggedOpenEnds = shown;
       qDebug().noquote() << QStringLiteral("Sketch Palette open ends: %1").arg(shown);
     }
   }
-  set(m_comb, m_c.showCurvatureComb());
-  // Its Density and Scale while it is on, as kept now (mitcad#3636).
-  if (m_c.showCurvatureComb() && !m_combFields->isVisible()) {
-    m_combFields->reload();
-  }
-  m_combFields->setVisible(m_c.showCurvatureComb());
-  set(m_hideAbove, m_c.hideAbove());
-  // Follows the key and the sketch's menu at once (mitcad#3236); logged
-  // when it changes, for UI tests.
-  set(m_hideBodies, m_c.bodiesHidden());
-  if (m_c.bodiesHidden() != m_loggedHideBodies) {
-    m_loggedHideBodies = m_c.bodiesHidden();
-    qDebug().noquote() << QStringLiteral("Palette Hide Bodies %1")
-                              .arg(m_loggedHideBodies ? QStringLiteral("on") : QStringLiteral("off"));
-  }
-  {
-    const QSignalBlocker block(m_dimensionText);
-    m_dimensionText->setCurrentIndex(static_cast<int>(m_c.dimensionTextMode()));
+  set(m_unconstrained, m_c.showUnconstrained());
+  // Checked = shown (mitcad#5804).
+  set(m_showAbove, !m_c.hideAbove());
+  // Follows the key and the sketch's menu at once (mitcad#3236): checked
+  // unless the bodies are hidden, faded ones counting as shown; logged
+  // as the sketch opens and when it changes, for UI tests ("Palette Bodies
+  // shown" or "… hidden").
+  set(m_showBodies, !m_c.bodiesHidden());
+  const int bodiesShown = m_c.bodiesHidden() ? 0 : 1;
+  if (bodiesShown != m_loggedBodiesShown) {
+    m_loggedBodiesShown = bodiesShown;
+    qDebug().noquote() << QStringLiteral("Palette Bodies %1")
+                              .arg(bodiesShown != 0 ? QStringLiteral("shown") : QStringLiteral("hidden"));
   }
   refreshSpatial();
   // Undo may have taken the tool's entities back.
@@ -2131,7 +2109,72 @@ void SketchPalette::logAutoLayout() {
   }
 }
 
+bool SketchPalette::event(QEvent* event) {
+  switch (event->type()) {
+  case QEvent::ParentChange:
+    // The view the palette is shown in (a scroll area's viewport): its
+    // width decides Keep Selection's row (mitcad#5804).
+    if (m_watchedView != nullptr) {
+      m_watchedView->removeEventFilter(this);
+    }
+    m_watchedView = parentWidget();
+    if (m_watchedView != nullptr) {
+      m_watchedView->installEventFilter(this);
+    }
+    break;
+  case QEvent::Show:
+  case QEvent::LayoutRequest:
+    TestSync::singleShot(0, this, [this] { fitSettingsRow(); });
+    break;
+  default:
+    break;
+  }
+  return QWidget::event(event);
+}
+
+void SketchPalette::fitSettingsRow() {
+  const QWidget* view = parentWidget();
+  if (view == nullptr || m_settingsRows == nullptr || m_constructionRow == nullptr || !isVisible()) {
+    return;
+  }
+  const int width = view->width();
+  // A view not laid out yet, narrower than the tool sections (which never
+  // get narrower), decides nothing.
+  int tools = 0;
+  for (const QWidget* section : {m_createSection, m_modifySection, m_constraintSection}) {
+    if (section != nullptr && section->isVisible()) {
+      tools = std::max(tools, section->minimumSizeHint().width());
+    }
+  }
+  const bool joined = m_constructionRow->indexOf(m_keepSelection) >= 0;
+  if (joined) {
+    const int need = minimumSizeHint().width();
+    if (width >= need || width < tools) {
+      return;
+    }
+    m_joinedWidth = need;
+    m_constructionRow->removeWidget(m_keepSelection);
+    m_settingsRows->insertWidget(m_settingsRows->indexOf(m_constructionRow) + 1, m_keepSelection);
+  } else {
+    if (width < m_joinedWidth) {
+      return;
+    }
+    m_settingsRows->removeWidget(m_keepSelection);
+    m_constructionRow->insertWidget(1, m_keepSelection);
+  }
+  // "Palette Keep selection on a row of its own (view 274 px, 318 px with
+  // it on Construction (X)'s row)", or "… on Construction (X)'s row (…)".
+  qDebug().noquote() << QStringLiteral("Palette Keep selection %1 (view %2 px, %3 px with it on Construction (X)'s row)")
+                            .arg(joined ? QStringLiteral("on a row of its own")
+                                        : QStringLiteral("on Construction (X)'s row"))
+                            .arg(width)
+                            .arg(m_joinedWidth);
+}
+
 bool SketchPalette::eventFilter(QObject* watched, QEvent* event) {
+  if (watched == m_watchedView.data() && event->type() == QEvent::Resize) {
+    TestSync::singleShot(0, this, [this] { fitSettingsRow(); });
+  }
   if (watched == m_autoSection) {
     if (event->type() == QEvent::Enter) {
       m_c.setAutoHover(true);
@@ -2144,52 +2187,33 @@ bool SketchPalette::eventFilter(QObject* watched, QEvent* event) {
 
 void SketchPalette::logLayout() const {
   for (const QCheckBox* box :
-       {m_construction, m_keepSelection, m_signed, m_grid, m_extensions, m_alignment, m_dimensions, m_axes,
-        m_constraints, m_points, m_profiles, m_comb, m_hideAbove, m_hideBodies, m_spatial, m_rememberVariants,
-        m_shareVariants, m_openEnds}) {
+       {m_construction, m_keepSelection, m_bodyConstruction, m_spatial, m_dimensions, m_axes, m_constraints, m_points,
+        m_profiles, m_openEnds, m_unconstrained, m_showBodies, m_showAbove, m_grid, m_extensions, m_alignment}) {
     // The box's indicator: a click there toggles it whatever the width of
     // the label, which a click on the widget's middle may miss.
     QStyleOptionButton option;
     option.initFrom(box);
     option.text = box->text();
     const QRect indicator = box->style()->subElementRect(QStyle::SE_CheckBoxIndicator, &option, box);
-    // The variants' options lie below the groups, where a short card's
-    // palette has scrolled them away (mitcad#3202): said so, not a place
-    // under another row.
-    if ((box == m_rememberVariants || box == m_shareVariants) && !box->visibleRegion().contains(indicator.center())) {
-      qDebug().noquote() << QStringLiteral("Palette %1 out of sight").arg(box->objectName());
-      continue;
-    }
-    // Under the folded Settings heading (mitcad#5526): not a place to click.
-    if (m_settingsBody != nullptr && m_settingsBody->isHidden() && m_settingsBody->isAncestorOf(box)) {
+    // Under a folded heading (mitcad#5526: Settings, Show, Snap to): not a
+    // place to click.
+    if (!box->isVisibleTo(this)) {
       qDebug().noquote() << QStringLiteral("Palette %1 out of sight").arg(box->objectName());
       continue;
     }
     const QPoint center = GlassCard::mapToHost(box, indicator.center());
     qDebug().noquote() << QStringLiteral("Palette %1 at %2,%3").arg(box->objectName()).arg(center.x()).arg(center.y());
   }
-  const QPoint combo = GlassCard::mapToHost(m_dimensionText, m_dimensionText->rect().center());
-  qDebug().noquote() << QStringLiteral("Palette %1 at %2,%3").arg(m_dimensionText->objectName()).arg(combo.x()).arg(combo.y());
-  // The Floating layout's folding headings (mitcad#5526), for UI tests that
-  // click them: "Palette heading Settings at x,y (shown)", or "(folded)";
-  // out of sight when the palette has scrolled one away. A section not
-  // shown now (Auto constraint without a drawing tool) is left out.
-  for (const QToolButton* heading : m_sectionHeadings) {
-    if (!heading->isVisibleTo(this)) {
-      continue;
-    }
-    const QRect shown = heading->visibleRegion().boundingRect();
-    if (shown.isEmpty()) {
-      qDebug().noquote() << QStringLiteral("Palette heading %1 out of sight").arg(heading->text());
-      continue;
-    }
-    const QPoint center = GlassCard::mapToHost(heading, shown.center());
-    qDebug().noquote() << QStringLiteral("Palette heading %1 at %2,%3 (%4)")
-                              .arg(heading->text())
+  // The settings button at the title row's right end (mitcad#5804), for UI
+  // tests that click it.
+  if (m_settingsButton != nullptr && m_settingsButton->isVisible()) {
+    const QPoint center = GlassCard::mapToHost(m_settingsButton, m_settingsButton->rect().center());
+    qDebug().noquote() << QStringLiteral("Palette %1 at %2,%3")
+                              .arg(m_settingsButton->objectName())
                               .arg(center.x())
-                              .arg(center.y())
-                              .arg(heading->isChecked() ? QStringLiteral("shown") : QStringLiteral("folded"));
+                              .arg(center.y());
   }
+  logHeadings();
   // The symbol filter and, while it is on, Remove Filter (mitcad#3239).
   for (const QToolButton* button : {m_symbolFilter, m_symbolFilterClear}) {
     if (button != nullptr && button->isVisible()) {
@@ -2206,11 +2230,6 @@ void SketchPalette::logLayout() const {
     const QPoint center = GlassCard::mapToHost(cancel, cancel->rect().center());
     qDebug().noquote() << QStringLiteral("Palette Cancel Sketch at %1,%2").arg(center.x()).arg(center.y());
   }
-  // Show Unconstrained, for UI tests that click it (mitcad#2026).
-  if (m_showUnconstrained != nullptr && m_showUnconstrained->isVisible()) {
-    const QPoint center = GlassCard::mapToHost(m_showUnconstrained, m_showUnconstrained->rect().center());
-    qDebug().noquote() << QStringLiteral("Palette Show Unconstrained at %1,%2").arg(center.x()).arg(center.y());
-  }
   // Look At, for UI tests that click it (mitcad#1060): where it shows, or
   // out of sight while the palette has scrolled it away (a Command card
   // below a nested orientation cube, mitcad#2872, is too short for it).
@@ -2225,13 +2244,13 @@ void SketchPalette::logLayout() const {
   }
   // Each option row's place and size against its size hint, and the
   // palette's against its own: a row laid out below its hint overlaps the
-  // next one (mitcad#470). Line extensions shares Snap to grid's row
-  // (mitcad#2035), so that row is logged once, by its grid box.
-  // Cancel Sketch shares Finish Sketch's row (mitcad#2225), and Curvature
-  // comb Show profiles' row (mitcad#2520): not rows of their own.
+  // next one (mitcad#470). A row shared by two boxes is logged once, by
+  // its first box (Line Extensions shares Grid's, Axes Dimensions',
+  // Profiles Points', Bodies Unconstrained's); Cancel Sketch shares Finish
+  // Sketch's row (mitcad#2225).
   for (const QWidget* row : std::initializer_list<const QWidget*>{
-           m_construction, m_signed, m_grid, m_dimensions, m_constraints, m_points, m_profiles, m_hideAbove,
-           m_hideBodies, m_spatial, m_dimensionText, m_finish}) {
+           m_construction, m_spatial, m_dimensions, m_constraints, m_points, m_openEnds, m_unconstrained,
+           m_showAbove, m_grid, m_alignment, m_finish}) {
     if (row == nullptr) {
       continue;
     }
@@ -2245,17 +2264,16 @@ void SketchPalette::logLayout() const {
                               .arg(row->sizeHint().width())
                               .arg(row->sizeHint().height());
   }
-  // The view the rows show in (the scroll area's viewport): Finish Sketch,
-  // taken out of the palette below it, is checked against the view rather
-  // than against rows scrolled out of sight under it (mitcad#3022).
-  if (const QWidget* view = parentWidget(); view != nullptr) {
-    const QPoint corner = GlassCard::mapToHost(view, QPoint(0, 0));
-    qDebug().noquote() << QStringLiteral("Palette view at %1,%2 size %3x%4")
-                              .arg(corner.x())
-                              .arg(corner.y())
-                              .arg(view->width())
-                              .arg(view->height());
+  // Project Body References as Construction's row against what it holds, its
+  // box and its text at the width the text has: no empty line under it.
+  if (const QWidget* row = m_bodyConstruction->parentWidget();
+      row != nullptr && row->layout() != nullptr && m_bodyConstruction->isVisible()) {
+    qDebug().noquote() << QStringLiteral("Palette body references row %1 px high, its box %2 px, its text %3 px")
+                              .arg(row->height())
+                              .arg(row->layout()->itemAt(0)->sizeHint().height())
+                              .arg(m_bodyConstructionText->heightForWidth(m_bodyConstructionText->width()));
   }
+  logView();
   qDebug().noquote() << QStringLiteral("Palette size %1x%2, hint %3x%4, minimum hint %5x%6")
                             .arg(width())
                             .arg(height())
@@ -2302,6 +2320,43 @@ void SketchPalette::logLayout() const {
   logCleanUp();
 }
 
+void SketchPalette::logHeadings() const {
+  // The Floating layout's folding headings (mitcad#5526), for UI tests that
+  // click them: "Palette heading Settings at x,y (shown)", or "(folded)";
+  // out of sight when the palette has scrolled one away. A section not
+  // shown now (Auto constraint without a drawing tool) is left out.
+  for (const QToolButton* heading : m_sectionHeadings) {
+    if (!heading->isVisibleTo(this)) {
+      continue;
+    }
+    const QRect shown = heading->visibleRegion().boundingRect();
+    if (shown.isEmpty()) {
+      qDebug().noquote() << QStringLiteral("Palette heading %1 out of sight").arg(heading->text());
+      continue;
+    }
+    const QPoint center = GlassCard::mapToHost(heading, shown.center());
+    qDebug().noquote() << QStringLiteral("Palette heading %1 at %2,%3 (%4)")
+                              .arg(heading->text())
+                              .arg(center.x())
+                              .arg(center.y())
+                              .arg(heading->isChecked() ? QStringLiteral("shown") : QStringLiteral("folded"));
+  }
+}
+
+void SketchPalette::logView() const {
+  // The view the rows show in (the scroll area's viewport): Finish Sketch,
+  // taken out of the palette below it, is checked against the view rather
+  // than against rows scrolled out of sight under it (mitcad#3022).
+  if (const QWidget* view = parentWidget(); view != nullptr) {
+    const QPoint corner = GlassCard::mapToHost(view, QPoint(0, 0));
+    qDebug().noquote() << QStringLiteral("Palette view at %1,%2 size %3x%4")
+                              .arg(corner.x())
+                              .arg(corner.y())
+                              .arg(view->width())
+                              .arg(view->height());
+  }
+}
+
 void SketchPalette::logRows() const {
   // The widget the palette is shown in (a scroll area's viewport).
   const QWidget* view = parentWidget();
@@ -2343,11 +2398,10 @@ void SketchPalette::logRows() const {
     }
   }
   for (const QWidget* row : std::initializer_list<const QWidget*>{
-           m_construction, m_keepSelection, m_signed, m_grid, m_extensions, m_alignment, m_dimensions, m_axes,
-           m_constraints, m_points, m_profiles, m_comb, m_hideAbove, m_hideBodies, m_spatial, m_snapLabel, m_dimensionLabel, m_dimensionText,
-           m_openEnds, m_openEndsCount,
-           m_lookAt, m_projectAgain, m_cleanUp, m_autoFirst, m_autoLast, m_status, m_showUnconstrained, m_symbolFilter,
-           m_symbolFilterClear, m_title, m_plane}) {
+           m_construction, m_keepSelection, m_bodyConstruction, m_bodyConstructionText, m_spatial, m_dimensions, m_axes,
+           m_constraints, m_points, m_profiles, m_openEnds, m_openEndsCount, m_unconstrained, m_showBodies, m_showAbove,
+           m_grid, m_extensions, m_alignment, m_lookAt, m_projectAgain, m_cleanUp, m_autoFirst, m_autoLast, m_status,
+           m_symbolFilter, m_symbolFilterClear, m_title, m_plane, m_settingsButton}) {
     check(row, view);
   }
   for (const QCheckBox* box : std::as_const(m_autoChecks)) {

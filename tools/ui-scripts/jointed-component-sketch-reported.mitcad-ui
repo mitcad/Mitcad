@@ -1,0 +1,28 @@
+# SPDX-License-Identifier: MIT
+# Edit Sketch of the reported pulley (mitcad#6125, Cloud #2345): its
+# Sketch2 (F3), whose component only the rigid Joint1 after it puts on the
+# axle's end, at (-65, 0, 0). The curves, dimensions and constraints are
+# there together from the first frame, a dimension's drag moves neither,
+# and Finish Sketch leaves the pulley on the axle.
+# Run by tools/ui-jointed-component-sketch-test.sh when the private test
+# files have the design.
+wait-idle 30
+expect-ever '^Timeline Sketch2 at ' 30
+mark
+dblclick-logged '^Timeline Sketch2 at '
+wait-log '^Editing sketch F3 [(]Sketch2[)]' 30
+expect-log '^Sketch frame in the design [(]at O2[)]: origin [(]-65[.]0+, 0[.]0+, 0[.]0+[)]'
+expect-log '^Edited sketch F3 in the design: curves from [(]-65[.]000, 0[.]000, 0[.]000[)], dimensions from [(]-65[.]000, 0[.]000, 0[.]000[)]$'
+wait-idle
+# From its text's place in the sketch, as the design stores it.
+mark
+sketch-drag -0.011 5.436 -0.011 -5
+wait-log '^Moved dimension k12 to ' 20
+wait-idle
+expect-no-log '^Edited sketch F3 in the design: '
+mark
+command sketch.finish
+wait-log '^Sketch finished' 30
+wait-idle
+expect-model-text '{"query":"components"}' 'occurrences.name=Pully:1.world.0.3' '^(?:-65(?:[.]0000[0-9]*)?|-64[.]9999[0-9]*)$'
+expect-never 'Recompute failed|OCCT view event failed|TestDriver: FAIL'

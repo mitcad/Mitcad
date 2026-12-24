@@ -4,12 +4,12 @@
 //! lines and rays, light and 2D polylines with their vertices (a 3D
 //! polyline written flat), block references with their attributes,
 //! viewports, multilines, images and wipeouts, regions in
-//! [`super::region`]; texts, multiline texts,
-//! leaders, tolerances and dimensions (arc length dimensions too) in
-//! [`super::annotation`], hatches in [`super::hatch`], multileaders in
-//! [`super::mleader`], tables in [`super::table`]. A 3D entity is left
-//! to the 3D import; an entity the module does not decode is kept as
-//! stored ([`keep`]).
+//! [`super::region`]; texts, multiline texts, leaders, tolerances and
+//! dimensions (arc length dimensions too) in [`super::annotation`],
+//! hatches in [`super::hatch`], multileaders in [`super::mleader`], tables
+//! in [`super::table`]. A 3D entity, a region out of the drawing's plane
+//! among them, is left to the 3D import; an entity the module does not
+//! decode is kept as stored ([`keep`]).
 
 use crate::objects::SURFACE_CLASSES;
 use crate::{DwgError, Version};
@@ -72,8 +72,8 @@ pub(super) fn convert(o: &mut Obj, item: &mut Item, cx: &mut Cx) -> Result<(), D
             Ok(())
         }
         (0x1C | 0x1D | 0x1E | 0x26 | 0x27, _) => three_d(item, cx),
-        // A region with its modeler data in the text form (mitcad#4877).
-        (0x25, _) => match super::region::region(o, item)? {
+        // A region with its body, in the drawing's plane (mitcad#4877).
+        (0x25, _) => match super::region::region(o, item, cx)? {
             true => Ok(()),
             false => three_d(item, cx),
         },

@@ -2,6 +2,7 @@
 #pragma once
 
 #include <QString>
+#include <Qt>
 #include <QtGlobal>
 
 class QWindow;
@@ -20,6 +21,9 @@ class QWindow;
 // - the layout's letter there comes from the same data of the named layout
 //   (Windows the virtual key and ToUnicodeEx, macOS UCKeyTranslate, XKB the
 //   keysym of the "ru" or "ua" layout).
+//
+// With AltGr (mitcad#5457, `altGr` below) the German layout's AltGr+E gives
+// the euro sign as this platform reports AltGr.
 //
 // Windows and macOS then deliver the key through the platform's own input
 // path, so that Qt's key mapper makes the event as from a person's keyboard
@@ -53,17 +57,26 @@ struct LayoutKey {
   QString text;
   quint32 nativeScanCode = 0;
   quint32 nativeVirtualKey = 0;
+  // The modifiers Qt's event carries: none, or with AltGr this platform's
+  // (Windows Ctrl and Alt, macOS Option as Alt, X11 and Wayland the group
+  // switch).
+  Qt::KeyboardModifiers modifiers;
 };
 
 // The layouts the step knows by their XKB names: "us" (US English), "ru"
-// (Russian), "ua" (Ukrainian).
+// (Russian), "ua" (Ukrainian), "de" (German, whose AltGr+E is the euro
+// sign, mitcad#5457).
 bool knownLayout(const QString& layout);
 
 // What the system's layout `layout` types at the place of the Latin letter
 // or digit key `latinKey` (Qt::Key_A … Qt::Key_Z, Qt::Key_0 … Qt::Key_9),
 // without modifiers. False, with the cause in words in `error`, when the
 // system has no such layout or the key has no place in its US layout.
-bool layoutKeyAt(const QString& layout, int latinKey, LayoutKey& key, QString& error);
+// `altGr` (mitcad#5457): with AltGr held (Option on macOS); `text` and
+// `modifiers` are then that key's, `key` stays the key without AltGr on
+// Windows and macOS and is the character's on X11 and Wayland, and it is
+// false when the layout types no character there.
+bool layoutKeyAt(const QString& layout, int latinKey, LayoutKey& key, QString& error, bool altGr = false);
 
 // Whether this platform delivers the keys itself (postKey): Windows (where
 // its window station has keyboard layouts) and macOS.
@@ -73,11 +86,15 @@ bool postsNativeKeys();
 // with `layout`, to the native window of `window` through the platform's
 // input path; `typed` gets what was sent. False, with the cause in words,
 // when it could not (no such layout, no native window, another platform).
-bool postKey(QWindow* window, const QString& layout, int latinKey, LayoutKey& typed, QString& error);
+// With `altGr` Windows holds AltGr (Ctrl and the right Alt) in the GUI
+// thread's key state until the next postKey or endKeys, which Qt and
+// TranslateMessage read when they take the posted key.
+bool postKey(QWindow* window, const QString& layout, int latinKey, LayoutKey& typed, QString& error,
+             bool altGr = false);
 
-// After the keys of a step have been delivered: Windows gives the GUI
-// thread its earlier layout back and unloads a layout postKey loaded;
-// nothing elsewhere.
+// After the keys of a step have been delivered: Windows lets AltGr go,
+// gives the GUI thread its earlier layout back and unloads a layout
+// postKey loaded; nothing elsewhere.
 void endKeys(QWindow* window);
 
 } // namespace mitcad::layout_input

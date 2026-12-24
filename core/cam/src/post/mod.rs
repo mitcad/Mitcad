@@ -23,6 +23,8 @@ mod mach;
 mod reprap;
 // The MASSO G3 controller (mitcad#5414).
 mod masso;
+// RichAuto's DSP hand controllers (mitcad#6457).
+mod richauto;
 
 #[cfg(test)]
 mod tests;
@@ -31,6 +33,10 @@ mod tests;
 mod haas_tests;
 
 #[cfg(test)]
+mod arc_radius_tests;
+#[cfg(test)]
+mod bore_tests;
+#[cfg(test)]
 mod drill_cycle_tests;
 #[cfg(test)]
 mod manual_tests;
@@ -38,6 +44,10 @@ mod manual_tests;
 mod masso_tests;
 #[cfg(test)]
 mod preload_tests;
+#[cfg(test)]
+mod richauto_tests;
+#[cfg(test)]
+mod tap_tests;
 
 use std::collections::VecDeque;
 use std::f64::consts::PI;
@@ -58,6 +68,7 @@ pub use linuxcnc::LinuxCnc;
 pub use mach::{Mach3, Mach4};
 pub use masso::Masso;
 pub use reprap::{MillenniumOs, RepRapFirmware};
+pub use richauto::RichAutoDsp;
 
 /// The units of the program's numbers.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -188,6 +199,17 @@ pub enum CycleStyle {
     PerHole,
 }
 
+/// How a controller taps (H2b, [`PostProcessor::tapping`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Tapping {
+    /// The modal tapping cycles, `G84` (right hand) and `G74` (left hand),
+    /// with the feed the spindle speed times the pitch.
+    Canned,
+    /// LinuxCNC's rigid tapping: at each hole a spindle-synchronised
+    /// `G33.1 Z K` from the retract height, which comes back by itself.
+    Synchronised,
+}
+
 /// What the dialect knows of the program being written.
 pub struct Job<'a> {
     pub program: &'a Program,
@@ -242,6 +264,18 @@ pub trait PostProcessor {
     /// The canned drilling cycles the controller has.
     fn canned_cycles(&self) -> CycleStyle {
         CycleStyle::None
+    }
+    /// How the controller taps, rigid or in a floating holder (H2b); none:
+    /// a program that taps is refused in words (a tap is never written as
+    /// plain moves).
+    fn tapping(&self, _rigid: bool) -> Option<Tapping> {
+        None
+    }
+    /// Whether the controller has the boring cycles `G85` and `G89`
+    /// (H2c); without, a reaming or boring is written as its moves. `G86`
+    /// is never written (user 2026-12-15).
+    fn boring_cycles(&self) -> bool {
+        false
     }
     /// Whether the header probes the work zero when the settings ask.
     fn probes_work_zero(&self) -> bool {
@@ -407,6 +441,24 @@ pub trait PostProcessor {
     fn length_offset_height(&self) -> Option<f64> {
         None
     }
+    // What a controller does not take (mitcad#6457).
+    /// Whether the controller takes programs in inches; without, a program
+    /// in inches is refused in words.
+    fn takes_inches(&self) -> bool {
+        true
+    }
+    /// Whether the program can stop for the operator to change the tool;
+    /// without, a program that needs a tool put in by hand after its start
+    /// (or one a rack has no slot for) is refused in words.
+    fn stops_for_operator(&self) -> bool {
+        true
+    }
+    /// Whether an arc may move Z too (a helix); without, such an arc is
+    /// written as short lines within the arc tolerance, as every arc is
+    /// for a controller without arcs.
+    fn helical_arcs(&self) -> bool {
+        true
+    }
 }
 
 /// Every dialect, in the order people choose from.
@@ -428,8 +480,13 @@ pub fn dialects() -> Vec<Box<dyn PostProcessor>> {
         Box::new(HaasClassic),
         // The MASSO G3 controller (mitcad#5414).
         Box::new(Masso),
+        // RichAuto's DSP hand controllers (mitcad#6457).
+        Box::new(RichAutoDsp),
     ]
 }
+
+/// The words before a program's code on its line (SS1d).
+pub const PROGRAM_CODE: &str = "MitCad program code";
 
 /// The notice every program starts with, after a tape mark (the owner's
 /// order of 13.11.2026, mitcad#1013): CAM is highly experimental, so the
@@ -516,6 +573,17 @@ pub fn dialect(id: &str) -> Option<Box<dyn PostProcessor>> {
     dialects().into_iter().find(|d| d.id() == id)
 }
 
+/// The most an arc's two radii may differ as the controller reads it, its
+/// centre from the written start and I and J (mm): well below LinuxCNC's
+/// and Grbl's 0.005 mm, and over one digit of an inch program (a half turn
+/// across an odd number of digits differs by one whatever I and J are)
+/// (AF6 post check); past it the arc is written as lines.
+const ARC_RADII_GAP: f64 = 0.003;
+
+/// The same as a share of the radius: the controllers take 0.1 % of it
+/// where that is more than 0.005 mm; half of that.
+const ARC_RADII_SHARE: f64 = 0.0005;
+
 /// The lines of a program being written, with the modal state: every
 /// move line names its motion (G0 to G3), which every controller reads the
 /// same, and leaves out the axes and the feed that have not changed.
@@ -528,6 +596,8 @@ pub struct Output {
     stream_commands: &'static str,
     /// Whether a whole turn may be one arc ([`PostProcessor::full_circles`]).
     full_circles: bool,
+    /// Whether an arc may move Z too ([`PostProcessor::helical_arcs`]).
+    helical_arcs: bool,
     next_number: u32,
     /// The step between two line numbers ([`PostProcessor::line_numbering`]).
     number_step: u32,
@@ -561,6 +631,7 @@ impl Output {
             style,
             stream_commands: "",
             full_circles: true,
+            helical_arcs: true,
             next_number: 10,
             number_step: 10,
             format: NumberFormat::default(),
@@ -613,6 +684,12 @@ impl Output {
     /// half turns (see [`PostProcessor::full_circles`]).
     pub fn set_full_circles(&mut self, allowed: bool) {
         self.full_circles = allowed;
+    }
+
+    /// Whether an arc may move Z too; without, it is written as short lines
+    /// (see [`PostProcessor::helical_arcs`]).
+    pub fn set_helical_arcs(&mut self, allowed: bool) {
+        self.helical_arcs = allowed;
     }
 
     /// Text the controller reads as it is, for a comment or a name in a
@@ -833,7 +910,14 @@ impl Output {
         self.emit("G1", w, f);
     }
 
-    fn arc(&mut self, to: P3, center: [f64; 2], ccw: bool, feed: f64) -> Result<(), CamError> {
+    fn arc(
+        &mut self,
+        to: P3,
+        center: [f64; 2],
+        ccw: bool,
+        feed: f64,
+        tolerance: f64,
+    ) -> Result<(), CamError> {
         let (Some(x), Some(y)) = (self.at[0], self.at[1]) else {
             return Err(CamError::new(
                 "An arc starts where the tool's position is not known.",
@@ -858,18 +942,76 @@ impl Output {
             let a = (y - center[1]).atan2(x - center[0]) + sweep / 2.0;
             let z = self.at[2].map_or(to[2], |z0| (z0 + to[2]) / 2.0);
             let half = [center[0] + r * a.cos(), center[1] + r * a.sin(), z];
-            self.arc_line([x, y], half, center, ccw, feed);
-            self.arc_line([half[0], half[1]], to, center, ccw, feed);
+            self.arc_line(half, center, ccw, feed, tolerance);
+            self.arc_line(to, center, ccw, feed, tolerance);
             return Ok(());
         }
-        self.arc_line([x, y], to, center, ccw, feed);
+        self.arc_line(to, center, ccw, feed, tolerance);
         Ok(())
     }
 
-    /// One G2 or G3 line from `from` to `to`, I and J from the start.
-    fn arc_line(&mut self, from: [f64; 2], to: P3, center: [f64; 2], ccw: bool, feed: f64) {
-        let i = self.len(center[0] - from[0]);
-        let j = self.len(center[1] - from[1]);
+    /// One G2 or G3 line from where the tool is to `to`, I and J as the
+    /// controller reads them (AF6 post check): from the start as written
+    /// (rounded to the program's digits), and of the values within a digit
+    /// of the true centre's, those whose centre is the most nearly as far
+    /// from the written end as from the written start (a controller refuses
+    /// an arc whose two radii differ: LinuxCNC and Grbl by 0.005 mm), the
+    /// nearest to the true centre among equals. Where even those differ by
+    /// more than [`ARC_RADII_GAP`] or [`ARC_RADII_SHARE`] of the radius,
+    /// whichever is more (a post of the user's own with few
+    /// digits, a small arc), the arc is written as lines within
+    /// `tolerance` instead, which every controller takes.
+    fn arc_line(&mut self, to: P3, center: [f64; 2], ccw: bool, feed: f64, tolerance: f64) {
+        // `arc` checked that the start in the plane is known.
+        let [x, y, z] = [0, 1, 2].map(|k| self.at[k].unwrap_or(to[k]));
+        let from = [x, y];
+        // In the program's units, as written.
+        let unit = if self.inches { 25.4 } else { 1.0 };
+        let read = |w: &str| w.parse::<f64>().ok();
+        let start = [0, 1].map(|k| {
+            self.words[k]
+                .as_deref()
+                .and_then(read)
+                .unwrap_or(from[k] / unit)
+        });
+        let end = [0, 1].map(|k| read(&self.len(to[k])).unwrap_or(to[k] / unit));
+        let true_ij = [0, 1].map(|k| center[k] / unit - start[k]);
+        let digits = if self.inches {
+            self.format.length_inch
+        } else {
+            self.format.length_mm
+        };
+        let step = 10f64.powi(-(digits as i32));
+        let nearest = true_ij.map(|v| (v / step).round());
+        let mut best = (f64::INFINITY, f64::INFINITY, nearest);
+        for di in -1..=1 {
+            for dj in -1..=1 {
+                let n = [nearest[0] + f64::from(di), nearest[1] + f64::from(dj)];
+                let ij = n.map(|v| v * step);
+                let c = [start[0] + ij[0], start[1] + ij[1]];
+                let gap = ((end[0] - c[0]).hypot(end[1] - c[1]) - ij[0].hypot(ij[1])).abs();
+                let off = (ij[0] - true_ij[0]).hypot(ij[1] - true_ij[1]);
+                // Gaps within a hundredth of a digit are the same.
+                if gap < best.0 - 0.01 * step || (gap <= best.0 + 0.01 * step && off < best.1) {
+                    best = (gap.min(best.0), off, n);
+                }
+            }
+        }
+        let radius = (center[0] - x).hypot(center[1] - y);
+        if best.0 * unit > ARC_RADII_GAP.max(ARC_RADII_SHARE * radius) {
+            let arc = Move::Arc {
+                to,
+                center,
+                ccw,
+                feed,
+            };
+            for p in move_points([x, y, z], &arc, tolerance) {
+                self.linear(p, feed);
+            }
+            return;
+        }
+        let i = self.len(best.2[0] * step * unit);
+        let j = self.len(best.2[1] * step * unit);
         let g = if ccw { "G3" } else { "G2" };
         let mut w = self.axis_words(to, [true, true, false], true);
         w.push_str(&self.axis_words(to, [false, false, true], false));
@@ -926,8 +1068,8 @@ impl Output {
                 ccw,
                 feed,
             } => {
-                if arcs {
-                    self.arc(to, center, ccw, feed)?;
+                if arcs && (self.helical_arcs || !self.changes(to, 2)) {
+                    self.arc(to, center, ccw, feed, tolerance)?;
                 } else {
                     let from = match self.at {
                         [Some(x), Some(y), Some(z)] => [x, y, z],
@@ -1022,6 +1164,16 @@ fn cycle_words(
         CycleKind::Drill => {}
         CycleKind::Dwell => s.push_str(&format!(" P{}", dialect.cycle_dwell(out, c.dwell))),
         CycleKind::Peck | CycleKind::ChipBreak => s.push_str(&format!(" Q{}", out.len(c.peck))),
+        // A floating holder's dwell at the bottom (H2b).
+        CycleKind::Tap | CycleKind::TapLeft if c.dwell > 0.0 => {
+            s.push_str(&format!(" P{}", dialect.cycle_dwell(out, c.dwell)))
+        }
+        CycleKind::Tap | CycleKind::TapLeft => {}
+        // H2c: G89's dwell (G86 is never written).
+        CycleKind::BoreDwell | CycleKind::BoreStop if c.dwell > 0.0 => {
+            s.push_str(&format!(" P{}", dialect.cycle_dwell(out, c.dwell.max(0.0))))
+        }
+        CycleKind::Ream | CycleKind::BoreDwell | CycleKind::BoreStop => {}
     }
     s.push_str(&format!(" F{}", out.feed(c.feed)));
     s
@@ -1045,6 +1197,22 @@ fn cycle_lines(
         // G82 (H2a) where the controller writes modal cycles; a per-hole
         // controller's own cycles are not known to dwell: the moves.
         CycleKind::Dwell => c.dwell.is_finite() && c.dwell > 0.0 && style == CycleStyle::Modal,
+        // H2b: modal tapping cycles only.
+        CycleKind::Tap | CycleKind::TapLeft => {
+            c.pitch.is_finite() && c.pitch > 0.0 && style == CycleStyle::Modal
+        }
+        // H2c: where the controller's boring cycles are known; else the
+        // moves (the same motion).
+        CycleKind::Ream => style == CycleStyle::Modal && dialect.boring_cycles(),
+        // Never G86 (user 2026-12-15: "just don't use g86"): Stop Boring
+        // is written as its moves, the spindle turning on.
+        CycleKind::BoreStop => false,
+        CycleKind::BoreDwell => {
+            c.dwell.is_finite()
+                && c.dwell > 0.0
+                && style == CycleStyle::Modal
+                && dialect.boring_cycles()
+        }
     };
     if style == CycleStyle::None
         || c.holes.is_empty()
@@ -1194,6 +1362,113 @@ fn per_hole_lines(
         }
     }
     (k == c.holes.len()).then_some(lines)
+}
+
+/// The lines of LinuxCNC's rigid tapping (H2b, [`Tapping::Synchronised`]),
+/// one list per move the tapping cycle stands for: its rapids as they are,
+/// at each hole the feed down written as `G33.1 Z<bottom> K<pitch>` and the
+/// feed back up as nothing (G33.1 comes back to where it started, the
+/// retract height above the hole). `None` when the moves are not that.
+fn synchronised_tap_lines(
+    c: &DrillCycle,
+    moves: &[Move],
+    out: &Output,
+) -> Option<(Vec<Vec<String>>, P3)> {
+    let near = |a: P3, b: P3| (0..3).all(|k| (a[k] - b[k]).abs() <= 1e-9);
+    if c.first == 0
+        || c.count == 0
+        || c.first + c.count > moves.len()
+        || c.pitch.is_nan()
+        || c.pitch <= 0.0
+    {
+        return None;
+    }
+    let span = &moves[c.first..c.first + c.count];
+    let mut lines = Vec::with_capacity(span.len());
+    let mut from = moves[c.first - 1].to();
+    let mut hole = 0;
+    let mut down = false;
+    for m in span {
+        let to = m.to();
+        match m {
+            Move::Rapid { .. } if !down => lines.push(vec![format!(
+                "G0 X{} Y{} Z{}",
+                out.len(to[0]),
+                out.len(to[1]),
+                out.len(to[2])
+            )]),
+            Move::Line { .. } if !down => {
+                // Straight down from the retract height above the hole.
+                let h = c.holes.get(hole)?;
+                if !(near(from, [h[0], h[1], c.retract]) && near(to, [h[0], h[1], c.bottom])) {
+                    return None;
+                }
+                lines.push(vec![format!(
+                    "G33.1 Z{} K{}",
+                    out.len(c.bottom),
+                    out.len(c.pitch)
+                )]);
+                down = true;
+            }
+            Move::Line { .. } => {
+                let h = c.holes[hole];
+                if !near(to, [h[0], h[1], c.retract]) {
+                    return None;
+                }
+                lines.push(Vec::new());
+                down = false;
+                hole += 1;
+            }
+            _ => return None,
+        }
+        from = to;
+    }
+    (hole == c.holes.len() && !down).then_some((lines, from))
+}
+
+/// Refuses a program that taps where the controller can't, or with the
+/// spindle turning the wrong way for the tap's hand (H2b).
+fn check_tapping(program: &Program, dialect: &dyn PostProcessor) -> Result<(), CamError> {
+    for op in &program.operations {
+        for c in op.toolpath.cycles.iter().filter(|c| c.kind.taps()) {
+            let how = if c.rigid { "rigid" } else { "floating holder" };
+            if dialect.tapping(c.rigid).is_none() {
+                return Err(CamError::new(format!(
+                    "{}: {} has no {how} tapping MitCad can write. A tap is never written as plain \
+                     moves (they would break it): post for another controller{}.",
+                    op.name,
+                    dialect.label(),
+                    if c.rigid && dialect.tapping(false).is_some() {
+                        ", or untick Rigid Tapping for a floating holder"
+                    } else {
+                        ""
+                    }
+                )));
+            }
+            let wanted = if c.kind == CycleKind::TapLeft {
+                SpindleDirection::Ccw
+            } else {
+                SpindleDirection::Cw
+            };
+            if op.spindle != wanted {
+                return Err(CamError::new(format!(
+                    "{}: a {} tap goes in with the spindle turning {}.",
+                    op.name,
+                    if wanted == SpindleDirection::Ccw {
+                        "left-hand"
+                    } else {
+                        "right-hand"
+                    },
+                    if wanted == SpindleDirection::Ccw {
+                        "counter-clockwise"
+                    } else {
+                        "clockwise"
+                    }
+                )));
+            }
+        }
+    }
+    Ok(())
 }
 
 fn change_message(tool: &Tool) -> String {
@@ -1366,6 +1641,12 @@ fn write(
             dialect.label()
         )));
     }
+    if settings.units == Units::Inches && !dialect.takes_inches() {
+        return Err(CamError::new(format!(
+            "{} takes programs in millimeters only: choose Millimeters as the program's units.",
+            dialect.label()
+        )));
+    }
     let preload = settings.preload_next_tool != Some(false) && dialect.preloads_next_tool();
     let style = if settings.canned_cycles {
         dialect.canned_cycles()
@@ -1386,6 +1667,7 @@ fn write(
     let mut out = Output::new(settings, dialect.comment_style());
     out.set_stream_commands(dialect.stream_commands());
     out.set_full_circles(dialect.full_circles());
+    out.set_helical_arcs(dialect.helical_arcs());
     out.set_number_format(dialect.number_format());
     let (first_number, number_step) = dialect.line_numbering();
     out.set_line_numbering(first_number, number_step);
@@ -1397,13 +1679,27 @@ fn write(
     for line in checks_notice(&program.failed_checks) {
         out.notice(&line);
     }
+    // The program's code (SS1d), even with comments off: the setup sheet
+    // prints it, so that the operator matches the paper with the program.
+    if let Some(code) = &program.code {
+        out.notice(&format!("{PROGRAM_CODE} {code}"));
+    }
     out.comment(&program.name);
+    // The setup's notes (SS2), a comment line each.
+    for line in program
+        .notes
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+    {
+        out.comment(line);
+    }
     for t in program.tools() {
         out.comment(&format!(
             "T{} {}, D{} mm",
             t.number,
             t.name,
-            crate::tool::fmt_mm(t.diameter)
+            crate::tool::fmt_mm(program.printed_diameter(t))
         ));
     }
     dialect.header(&mut out, &job)?;
@@ -1428,6 +1724,7 @@ fn write(
             dialect.label()
         )));
     }
+    check_tapping(program, dialect)?;
     if !program.manual.is_empty() && dialect.manual_control().is_none() {
         return Err(CamError::new(format!(
             "{} does not write manual G-code here: take the manual blocks out, or post for another controller.",
@@ -1492,6 +1789,20 @@ fn write(
                 manual: false,
             };
             changed = true;
+            // The operator would have to put this tool in while the program
+            // runs (mitcad#6457).
+            let by_hand = match changer {
+                Some(ToolChanger::Macro(mc)) => mc.slot(op.tool.number).is_none(),
+                Some(ToolChanger::Controller) => false,
+                Some(ToolChanger::Manual) | None => !first,
+            };
+            if by_hand && !dialect.stops_for_operator() {
+                return Err(CamError::new(format!(
+                    "{} cannot stop a program for a tool change by hand: post the operations of \
+                     each tool as a program of their own.",
+                    dialect.label()
+                )));
+            }
             let unload_from = out.lines.len();
             let mut load_from = unload_from;
             let mut by_program = false;
@@ -1632,7 +1943,31 @@ fn write(
         // are the cycle's own word (H2a).
         let mut in_cycle = 0;
         for (i, m) in moves.iter().enumerate() {
-            if style != CycleStyle::None
+            // A tapping cycle (H2b) is always the controller's own, also
+            // with the setup's Canned Cycles off: never the moves.
+            if let Some(c) = toolpath
+                .cycles
+                .iter()
+                .find(|c| c.first == i && c.kind.taps())
+            {
+                let lines = match dialect.tapping(c.rigid) {
+                    Some(Tapping::Canned) => {
+                        cycle_lines(c, moves, CycleStyle::Modal, &out, dialect)
+                    }
+                    Some(Tapping::Synchronised) => synchronised_tap_lines(c, moves, &out),
+                    None => None,
+                };
+                let (lines, end) = lines.ok_or_else(|| {
+                    CamError::new(format!(
+                        "{}: its tapping can't be written as {}'s tapping cycle, and a tap is \
+                         never written as plain moves.",
+                        op.name,
+                        dialect.label()
+                    ))
+                })?;
+                out.replace_next(lines, end, c.feed);
+                in_cycle = c.first + c.count;
+            } else if style != CycleStyle::None
                 && let Some(c) = toolpath.cycles.iter().find(|c| c.first == i)
                 && let Some((lines, end)) = cycle_lines(c, moves, style, &out, dialect)
             {

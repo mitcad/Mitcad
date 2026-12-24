@@ -31,8 +31,8 @@ trap 'ui_cleanup; rm -rf "$WORK"' EXIT
 RECT='r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}'
 PI=3.141592653589793
 
-# Plate (O1): F1, F2 (Body1); Disc1..Disc3 (O2..O4): F3/F4, F5/F6, F7/F8;
-# Joint1..Joint3: F9..F11.
+# Plate (O1): F1, F2 (the body Plate); Disc1..Disc3 (O2..O4): F3/F4,
+# F5/F6, F7/F8 (the bodies Disc1..Disc3); Joint1..Joint3: F9..F11.
 sed "s/RECT/$RECT/g" > "$WORK/model.json" << 'EOF'
 [
   {"cmd": "create_component", "name": "Plate"},

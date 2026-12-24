@@ -30,6 +30,7 @@ use serde::Serialize;
 
 use crate::building::{self, Building, Raw};
 use crate::categories;
+use crate::parallel;
 use crate::partition::{Partition, Slot};
 use crate::schema::Schema;
 use crate::walk::{self, Object, Record, Value};
@@ -370,51 +371,49 @@ impl Model {
         let mut headers: HashMap<i64, Header> = HashMap::new();
         let mut facts: HashMap<i64, Facts> = HashMap::new();
         let mut errors: HashMap<i64, String> = HashMap::new();
-        for (&id, &(p, i)) in &latest {
+        // (Each by itself: on several threads, mitcad#6084.)
+        let records: Vec<(i64, usize, usize)> =
+            latest.iter().map(|(id, (p, i))| (*id, *p, *i)).collect();
+        let walked = parallel::each(&records, |&(id, p, i)| {
             let partition = &partitions[p];
-            match walk::walk(schema, partition.bytes(&partition.headers[i])) {
-                Ok(record) => {
-                    headers.insert(id, Header::read(schema, &record));
+            let header = walk::walk(schema, partition.bytes(&partition.headers[i]))
+                .map(|record| Header::read(schema, &record))
+                .map_err(|e| format!("header: {e}"));
+            let object = object_slot(partition, i, id)
+                .map(|slot| ObjectFacts::read(schema, partition.bytes(slot)));
+            (header, object)
+        });
+        for (&(id, _, _), (header, object)) in records.iter().zip(walked) {
+            match header {
+                Ok(header) => {
+                    headers.insert(id, header);
                 }
-                Err(e) => {
+                Err(why) => {
                     model.header_errors += 1;
-                    errors.insert(id, format!("header: {e}"));
+                    errors.insert(id, why);
                 }
             }
-            let Some(slot) = object_slot(partition, i, id) else {
-                errors
-                    .entry(id)
-                    .or_insert_with(|| "no object record".into());
-                model.object_errors += 1;
-                continue;
-            };
-            match walk::walk_partial(schema, partition.bytes(slot)) {
-                (Some(record), end, None) if end == slot.size => {
+            match object {
+                Some(ObjectFacts::Whole(read)) => {
                     model.objects_walked += 1;
-                    facts.insert(id, Facts::read(schema, &record));
+                    facts.insert(id, *read);
                 }
-                (Some(record), end, error) => {
-                    // Its own fields read; an object after them did not
-                    // (extensible storage data), or the walk ended early.
+                Some(ObjectFacts::Part(read, why)) => {
                     model.objects_partial += 1;
-                    let why = error.map_or_else(
-                        || {
-                            format!(
-                                "the walk ends {} bytes before the record's end",
-                                slot.size - end
-                            )
-                        },
-                        |e| e.to_string(),
-                    );
                     errors
                         .entry(id)
                         .or_insert_with(|| format!("object, read in part: {why}"));
-                    facts.insert(id, Facts::read(schema, &record));
+                    facts.insert(id, *read);
                 }
-                (None, _, error) => {
+                Some(ObjectFacts::None(why)) => {
                     model.object_errors += 1;
-                    let why = error.map_or_else(String::new, |e| e.to_string());
                     errors.entry(id).or_insert_with(|| format!("object: {why}"));
+                }
+                None => {
+                    model.object_errors += 1;
+                    errors
+                        .entry(id)
+                        .or_insert_with(|| "no object record".into());
                 }
             }
         }
@@ -695,19 +694,24 @@ impl Model {
             let Some(own) = docs.documents.first() else {
                 continue;
             };
-            for slot in &own.geometry {
-                if slot.size <= 2 || !wanted.contains(&slot.id) {
-                    continue;
-                }
-                match walk::walk(schema, docs.bytes(slot)) {
-                    Ok(record) => {
-                        if let Some(g) = crate::brep::read(schema, &record)
-                            && (!g.is_empty() || !g.curves.is_empty() || !g.notes.is_empty())
-                        {
-                            self.geometry.insert(slot.id, g);
-                        }
+            let slots: Vec<&Slot> = own
+                .geometry
+                .iter()
+                .filter(|slot| slot.size > 2 && wanted.contains(&slot.id))
+                .collect();
+            // (Each by itself: on several threads, mitcad#6084.)
+            let read = parallel::each(&slots, |slot| {
+                walk::walk(schema, docs.bytes(slot))
+                    .map(|record| crate::brep::read(schema, &record))
+                    .map_err(|_| ())
+            });
+            for (slot, read) in slots.iter().zip(read) {
+                match read {
+                    Ok(Some(g)) if !g.is_empty() || !g.curves.is_empty() || !g.notes.is_empty() => {
+                        self.geometry.insert(slot.id, g);
                     }
-                    Err(_) => self.geometry_errors += 1,
+                    Ok(_) => {}
+                    Err(()) => self.geometry_errors += 1,
                 }
             }
         }
@@ -903,6 +907,40 @@ struct Facts {
     building: Option<Raw>,
     /// What it belongs to as an element of a stair (mitcad#391).
     owner: Option<i64>,
+}
+
+/// What an element's object record gave.
+enum ObjectFacts {
+    Whole(Box<Facts>),
+    /// Its own fields read; an object after them did not (extensible
+    /// storage data), or the walk ended early: why.
+    Part(Box<Facts>, String),
+    None(String),
+}
+
+impl ObjectFacts {
+    fn read(schema: &Schema, data: &[u8]) -> ObjectFacts {
+        match walk::walk_partial(schema, data) {
+            (Some(record), end, None) if end == data.len() => {
+                ObjectFacts::Whole(Box::new(Facts::read(schema, &record)))
+            }
+            (Some(record), end, error) => {
+                let why = error.map_or_else(
+                    || {
+                        format!(
+                            "the walk ends {} bytes before the record's end",
+                            data.len() - end
+                        )
+                    },
+                    |e| e.to_string(),
+                );
+                ObjectFacts::Part(Box::new(Facts::read(schema, &record)), why)
+            }
+            (None, _, error) => {
+                ObjectFacts::None(error.map_or_else(String::new, |e| e.to_string()))
+            }
+        }
+    }
 }
 
 /// Element ids a value holds, appended in order.

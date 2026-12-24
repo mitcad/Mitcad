@@ -47,7 +47,6 @@ use crate::features::{BaseBody, FeatureDef, GeomRef};
 use crate::file::Sha256;
 use crate::ids::{BodyUid, ComponentUid, FeatureUid, OccurrenceUid};
 use crate::kernel::Kernel;
-use crate::recompute::{Cache, recompute};
 
 /// The parts of a design to link (`insert_component`'s and
 /// `set_link_parts`' `parts`): occurrence paths from the design's root
@@ -108,7 +107,9 @@ pub struct LinkPartsTree {
     pub file: String,
     pub occurrences: Vec<LinkPartNode>,
     /// The bodies of the design's root at its marker: uid, name, shown.
-    pub bodies: Vec<(BodyUid, String, bool)>,
+    /// None when only its rows were asked for and the design was not
+    /// evaluated (mitcad#6373).
+    pub bodies: Option<Vec<(BodyUid, String, bool)>>,
     /// The linked component's parts (None: the whole design, or no
     /// component asked about).
     pub chosen: Option<Vec<LinkPart>>,
@@ -698,11 +699,17 @@ impl<K: Kernel> Document<K> {
     /// its parts from (the `link_parts` query): its occurrences and its
     /// root's bodies, and the parts the component links. `base`: the
     /// design file's folder (None: the folder it was read from).
+    ///
+    /// `rows_only` (mitcad#6373): asked for the rows an insert offers, not
+    /// for parts to choose. The design's timeline is then evaluated only
+    /// when the rows' offer depends on its bodies: a design with rows and
+    /// without components. Else `bodies` is None.
     pub fn link_parts_tree(
         &self,
         component: Option<ComponentUid>,
         path: Option<&str>,
         base: Option<&Path>,
+        rows_only: bool,
     ) -> Result<LinkPartsTree, ModelError> {
         let base = base
             .map(Path::to_path_buf)
@@ -724,23 +731,24 @@ impl<K: Kernel> Document<K> {
             .map_err(|e| invalid(format!("cannot read {}: {e}", file_label(&label))))?;
         let (source, _) = crate::file::load_state_at(&text, &file)
             .map_err(|e| invalid(format!("{}: {e}", file_label(&label))))?;
-        let result = recompute(
-            &self.kernel,
-            &source,
-            &mut Cache::default(),
-            self.monitor.as_ref(),
-        )?;
-        let names = super::display_names(&source, &result);
-        let bodies = result
-            .owners
-            .iter()
-            .filter(|(_, owner)| owner.is_root())
-            .map(|(b, _)| {
-                let shown = source.body_attributes.get(b).is_none_or(|a| a.visible);
-                (*b, names.get(b).cloned().unwrap_or_default(), shown)
-            })
-            .collect();
         let table = &source.configurations;
+        let occurrences = part_nodes(&source.assembly, ComponentUid::ROOT, &[], 0);
+        let bodies = if rows_only && (table.rows.is_empty() || !occurrences.is_empty()) {
+            None
+        } else {
+            let result = self.recompute_linked(&source, &label)?;
+            let names = super::display_names(&source, &result);
+            let bodies = result
+                .owners
+                .iter()
+                .filter(|(_, owner)| owner.is_root())
+                .map(|(b, _)| {
+                    let shown = source.body_attributes.get(b).is_none_or(|a| a.visible);
+                    (*b, names.get(b).cloned().unwrap_or_default(), shown)
+                })
+                .collect();
+            Some(bodies)
+        };
         // The row its chosen parts are read in (mitcad#3958).
         let config = component
             .and_then(|uid| self.state.assembly.component(uid))
@@ -751,7 +759,7 @@ impl<K: Kernel> Document<K> {
             .and_then(|options| options.config.clone());
         Ok(LinkPartsTree {
             file: file_label(&label),
-            occurrences: part_nodes(&source.assembly, ComponentUid::ROOT, &[], 0),
+            occurrences,
             bodies,
             chosen,
             rows: table.rows.iter().map(|row| row.name.clone()).collect(),

@@ -2,9 +2,9 @@
 # Shell of the patterned full-round plate of MitCad Cloud report #1368
 # (mitcad#3740), the design under MITCAD_MITCAD_REPORTED in cloud-1368/: all
 # four round ends open builds, Sharp and Rounded, previewed and committed;
-# with an end kept the shell refuses in words, saying that a kept face meets
-# another only at a point (shell-full-round-ends-reported-test.cmake;
-# skipped without the design).
+# with ends kept both build too (Sharp with port patch 3740, Rounded with
+# port patch 5510, mitcad#5510)
+# (shell-full-round-ends-reported-test.cmake; skipped without the design).
 add_test(NAME cli.shell_full_round_ends_reported
   COMMAND "${CMAKE_COMMAND}" "-DCLI=$<TARGET_FILE:mitcad-cli>"
           "-DSCRIPTS=${CMAKE_CURRENT_SOURCE_DIR}/tests"

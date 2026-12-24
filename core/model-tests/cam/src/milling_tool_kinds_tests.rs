@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! The milling tool kinds no operation cuts with yet (taps, face mills,
+//! The milling tool kinds no operation cuts with yet (face mills,
 //! slot mills, probes...) sit in a machine's library and are put with
 //! `cam_tool_put`, but an operation given one is refused in words; a spot
 //! drill drills. On the mock kernel's box (40 x 30 x 10).
@@ -97,9 +97,11 @@ fn drill_with(doc: &mut Document<MockKernel>, tool: u32) -> Option<String> {
 fn a_spot_drill_drills_and_the_others_are_refused_in_words() {
     let mut doc = part();
     assert_eq!(drill_with(&mut doc, 2), None);
-    let tap = drill_with(&mut doc, 3).expect("a tap is refused");
+    // A drilling taps with a tap (H2b), here refused as the hole is not
+    // drilled for it (H3): the spot drill's 2 mm deep point only.
+    let tap = drill_with(&mut doc, 3).expect("an undrilled tapping is refused");
     assert!(
-        tap.contains("Tool 3 is a tap: no milling operation uses taps yet."),
+        tap.contains("Tool 3 would cut into undrilled material"),
         "{tap}"
     );
     let face = drill_with(&mut doc, 4).expect("a face mill is refused");

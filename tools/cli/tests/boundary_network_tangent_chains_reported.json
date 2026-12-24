@@ -1,0 +1,16 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT. Boundary Surface through chains of tangent curves (mitcad#5969, GitHub mitcad/Mitcad#1847) on the reported design (opened with --open, never committed; tools/cli/boundary-network-tangent-chains-reported-test.cmake). 3DSketch1 (F1): two chains of a line, an arc and a line (x = 0: c11, c12 of radius 10, c13; x = 80: c14, c15 of radius 20, c16) and two lines c17, c18 between their ends. BoundarySurface1 (F2): the network, the chains one way, the lines crossing them. OffsetSurface1 (F3, 0.01 mm) and Thicken1 (F10, 2 mm) of it failed (its face was C0 at the chains' joins). The controls: Loft1 (F4) through the chains with Tangent Edges Merge, OffsetSurface2 and 3 (F5, F6: 0.01 and 2 mm) and Thicken2 (F11, 2 mm) of it; BoundarySurface2 (F8) through the two arcs alone (3DSketch2, F7, the lines between their ends) and OffsetSurface4 (F9, 0.01 mm) of it."},
+  {"expect": {"feature": "F2", "status": "ok"}},
+  {"expect": {"body": "F2.b0", "faces": 1, "edges": 4, "has_face": "F2:boundary"}},
+  {"expect": {"feature": "F3", "status": "ok"}},
+  {"expect": {"body": "F3.b0", "faces": 1, "has_face": "F3:offset(F2:boundary)"}},
+  {"expect": {"feature": "F10", "status": "ok"}},
+  {"expect": {"body": "F10.b0", "faces": 6}},
+  {"comment": "The controls, as before."},
+  {"expect": {"feature": "F4", "status": "ok"}},
+  {"expect": {"feature": "F5", "status": "ok"}},
+  {"expect": {"feature": "F6", "status": "ok"}},
+  {"expect": {"feature": "F8", "status": "ok"}},
+  {"expect": {"feature": "F9", "status": "ok"}},
+  {"expect": {"feature": "F11", "status": "ok"}}
+]

@@ -388,6 +388,14 @@ std::optional<Xyz> endTangent(const Sketch3dModel& model, const QString& curve, 
 // continue: lines, arcs and open splines, not construction-only reference
 // curves; the free end's curve first.
 QStringList continuableCurves(const Sketch3dModel& model, const QString& point);
+// Of `curves` (continuableCurves at `point`), the one a Tangent Arc from
+// `point` toward `toward` continues (mitcad#6010): the one leaving `point`
+// nearest the way to `toward` (endTangent), as the planar sketch's
+// nearestLeaving chooses; curves leaving the same way (within 1e-6) count
+// as one, the first; the first too when `toward` is at the point. Empty
+// when `curves` is.
+QString continuedCurve(const Sketch3dModel& model, const QStringList& curves, const QString& point,
+                       const Xyz& toward);
 
 // --- Plane-bound shapes (mitcad#1550): circles, ellipses, rectangles,
 // polygons and texts drawn on the active XY, YZ or ZX plane through their

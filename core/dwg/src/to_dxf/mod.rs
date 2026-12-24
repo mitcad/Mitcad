@@ -14,7 +14,8 @@
 //! each block with its entities, the model space and the active layout's
 //! paper space in
 //! `ENTITIES`; the objects (dictionaries, layouts, groups, multiline
-//! styles, image definitions, records, variables). Entities are decoded
+//! styles, image definitions, records, variables); the bodies of its flat
+//! regions, when binary, in `ACDSDATA` ([`region`]). Entities are decoded
 //! as listed in [`entities`]; a 3D entity is left to the 3D import and
 //! counted; one lifted off the plane (an elevation, a 3D polyline) is
 //! written flat and counted. A proxy entity and every object the module
@@ -33,7 +34,7 @@ mod hatch;
 mod mleader;
 mod objects;
 mod region;
-mod table;
+pub(crate) mod table;
 mod tables;
 mod views;
 
@@ -123,8 +124,8 @@ pub(crate) enum Role {
     Control(&'static str),
     /// An object of the `OBJECTS` section.
     Object,
-    /// Not written (a viewport entity header's record, a view or viewport
-    /// that does not read, a 3D entity).
+    /// Not written (the viewport entity headers' control and records, a
+    /// view or viewport that does not read, a 3D entity).
     Skip,
 }
 
@@ -199,6 +200,10 @@ pub(crate) struct Cx {
     pub sloped: HashSet<u64>,
     /// What each field read shows, by handle (mitcad#5155).
     pub fields: HashMap<u64, field::Shown>,
+    /// The bodies of the file's data storage not taken yet, and those of
+    /// the regions decoded, by their entities' handles (mitcad#4877).
+    pub stored: BTreeMap<u64, Vec<u8>>,
+    pub bodies: BTreeMap<u64, Vec<u8>>,
 }
 
 impl Cx {
@@ -381,6 +386,20 @@ pub(crate) fn convert_sections(
             Vec::new()
         }
     };
+    let stored = match sections
+        .data_storage
+        .as_deref()
+        .map(crate::datastore::brep_records)
+    {
+        Some(Ok(bodies)) => bodies,
+        Some(Err(e)) => {
+            warnings.push(format!(
+                "the data storage could not be read ({e}): regions stored there are missing"
+            ));
+            BTreeMap::new()
+        }
+        None => BTreeMap::new(),
+    };
     let mut cx = Cx {
         names: HashMap::new(),
         flattened: 0,
@@ -392,6 +411,8 @@ pub(crate) fn convert_sections(
         current: 0,
         sloped: HashSet::new(),
         fields: HashMap::new(),
+        stored,
+        bodies: BTreeMap::new(),
     };
     let mut items: BTreeMap<u64, Item> = BTreeMap::new();
     let mut failed = 0usize;
@@ -445,6 +466,7 @@ pub(crate) fn convert_sections(
     out.blocks(&items, &layout);
     out.entities(&items, &layout);
     out.objects(&items);
+    out.bodies(&cx.bodies);
     out.line = 0;
     out.group(0, V::S("EOF".to_string()));
     let pairs = out.pairs;
@@ -503,6 +525,10 @@ fn decode(o: &mut Obj, cx: &mut Cx) -> Result<Item, DwgError> {
                 }
             }
             item.owned = Some(entries);
+        } else if o.type_code == crate::objects::VP_ENT_HDR_CONTROL {
+            // DXF has no such table, and the DWG writer makes its control:
+            // kept as stored, each file written had one more (mitcad#6406).
+            item.role = Role::Skip;
         } else {
             let at = (o.data.position(), o.handles.position());
             let done = tables::convert(o, &mut item, cx).and_then(|done| {
@@ -828,7 +854,7 @@ impl Out<'_> {
             self.s(1, &c.dxf_name);
             self.s(2, &c.cpp_name);
             self.s(3, &c.app_name);
-            self.group(90, V::I(0));
+            self.group(90, V::I(i64::from(c.flags)));
             self.group(91, V::I(0));
             self.group(280, V::I(0));
             self.group(281, V::I(i64::from(c.entity)));
@@ -1077,6 +1103,31 @@ impl Out<'_> {
             self.head(item, 5, item.owner);
             self.groups(&item.body);
             self.groups(&item.xdata);
+        }
+        self.end_section();
+    }
+
+    /// The data section with the bodies of the regions whose body is in
+    /// the binary form (mitcad#4877): a record of each, its region's
+    /// handle, its size and its bytes. None without such a body.
+    fn bodies(&mut self, bodies: &BTreeMap<u64, Vec<u8>>) {
+        if bodies.is_empty() {
+            return;
+        }
+        self.section("ACDSDATA");
+        for (handle, body) in bodies {
+            self.line = *handle;
+            self.s(0, "ACDSRECORD");
+            self.group(90, V::I(0));
+            self.s(2, "AcDbDs::ID");
+            self.group(280, V::I(10));
+            self.group(320, V::H(*handle));
+            self.s(2, "ASM_Data");
+            self.group(280, V::I(15));
+            self.group(94, V::I(body.len() as i64));
+            let mut g = G::default();
+            frame::binary(&mut g, 310, body);
+            self.groups(&g);
         }
         self.end_section();
     }

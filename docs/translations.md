@@ -7,7 +7,8 @@ mitcad#2650), Ukrainian (`uk`, mitcad#2657), German (`de`, mitcad#2653), French 
 mitcad#2651), Polish (`pl`, mitcad#3005), Hungarian (`hu`), Czech (`cs`), Korean (`ko`),
 European Portuguese (`pt_PT`), Bulgarian (`bg`), Romanian (`ro`), Croatian (`hr`), Greek
 (`el`), Dutch (`nl`), Irish (`ga`), Latvian (`lv`), Maltese (`mt`), Lithuanian (`lt`),
-Swedish (`sv`), Slovak (`sk`), Slovenian (`sl`), Danish (`da`), Estonian (`et`) and Turkish (`tr`, mitcad#4513).
+Swedish (`sv`), Slovak (`sk`), Slovenian (`sl`), Danish (`da`), Estonian (`et`), Turkish (`tr`, mitcad#4513)
+and Vietnamese (`vi`, mitcad#5655).
 Users choose the language in Preferences › General › Language ([user guide](user-guide/preferences-and-diagnostics.md#language)).
 
 ## How it works
@@ -17,7 +18,7 @@ Users choose the language in Preferences › General › Language ([user guide](
   tabs, groups and menu subgroups are named by ids in code ("SHEET PARTS",
   "Machine Elements"); their shown names are the context `RibbonName`
   (`displayName` in `app/framework/Ribbon.cpp`). A command's short label
-  under its button (`CommandDef::shortLabel`, Preferences › Display ›
+  under its button (`CommandDef::shortLabel`, Preferences › Appearance ›
   Toolbar labels) is the context `RibbonLabel`.
 - **One English word, two meanings.** A context holds one translation of
   a text, so an English word that means two things in one context gets a
@@ -79,7 +80,10 @@ Users choose the language in Preferences › General › Language ([user guide](
   after mitcad#5062 corrected the names in Danish, Swedish, Dutch, Slovak,
   Slovenian, Lithuanian, Latvian and Estonian, their short labels of Hem,
   Turntable, Balloon, Orthographic, Tutorials, Router Edge and some 400
-  more took the names' terms). The unit test `translation_short_labels`
+  more took the names' terms). It is no other command's caption on the
+  Drawing tab, whose sketch tools have the drawing's own tools' icons
+  (mitcad#6451; `ribbon_label_fit` compares them in every language): not
+  "Circle" for Sketch Circle. The unit test `translation_short_labels`
   checks some of them against their names' terms and the old senses'
   words.
 - **Catalogues.** Each language has a Qt Linguist file
@@ -242,10 +246,9 @@ Users choose the language in Preferences › General › Language ([user guide](
    from the known-good time of a start, as in the copied one);
    its catalogue in the unit tests (`app/tests/language.cpp`, and
    `app/tests/model_messages.cpp`, which checks that every model message
-   template is translated); its start test, a UI test of its own on Linux,
-   `tools/ui-language-start-<code>-test.sh` (a copy of the German one,
-   `ui-language-start-de-test.sh`, with its code; `tools/ui-language-test.sh`
-   fails while a language of the list has either test). The Windows and macOS
+   template is translated); its start checks, on Linux in the first start
+   of its language test (mitcad#6038; `tools/ui-language-test.sh` fails
+   while a language of the list has no language test). The Windows and macOS
    start tests take every language of the list by themselves, as does the
    [lookup check](#the-lookup-check), which checks its catalogue against
    every text the command walk looked up. A code with a region (`zh_CN`, `pt_BR`)
@@ -619,7 +622,45 @@ translates what it shows the user, as it shows it (mitcad#1284).
   commonly shows are listed whole in `core/`, beside the feature that
   passes them on, with a test that the geometry still says each of them:
   Offset Face's in `GEOMETRY_REFUSALS` (`core/model/src/features/
-  offset_face.rs`).
+  offset_face.rs`; also Move Face's and Offset Face's refusal of a face
+  carried past a smooth edge, worded in `geometry/src/carried_past.hpp`,
+  mitcad#6048), and the Fillet's refusal of a rounding wider than
+  the face beside its edge in `GEOMETRY_REFUSALS` of
+  `core/model/src/features/fillet.rs` (mitcad#5921), and Revolve's of a
+  profile or face that reaches past the axis in `GEOMETRY_REFUSALS` of
+  `core/model/src/features/revolve.rs` (mitcad#6110), the size a
+  placeholder (`{}`) as in a Rust message. The same holds for
+  a note the geometry adds to a shape it built (`Shape::add_note`), which
+  the feature shows as its warning (mitcad#6141: a general template, `%1 is
+  not %2`, took the Shell's note about a rounding apart and showed it half
+  in English, saying the opposite). A new or changed note is listed in
+  `GEOMETRY_NOTES` beside the feature that passes it on (`shell.rs`,
+  `fillet.rs`, `chamfer.rs`, `rib.rs`, `flex.rs`), one whole message for
+  each role, corner type or end and for one and several faces
+  (`{plural_count}`), its test holding it to the geometry's words
+  (`assert_geometry_words` in `core/model/src/test_support.rs`; the tests
+  in `core/model/src/features/geometry_notes_tests.rs` put the notes
+  together from the string literals of the C++ and look for each in its
+  list, mitcad#6130). What the
+  check of a fillet's or a chamfer's result finds (`dressup_check.cpp`) is
+  one to three sentences in one note, each with a count of the other
+  places: `DRESSUP_FINDINGS` in `fillet.rs` lists how they are put
+  together (`{first}. {second}. Check the result.`, `{finding} (and on
+  {plural_count} more faces)`), each finding a message of its own,
+  translated in turn. What the geometry tells without warning, a feature's
+  information (`Shape::add_info`) and what its panel points out while it is
+  open (`Shape::add_remark`), is listed the same way in `GEOMETRY_INFOS` of
+  `fillet.rs` and `chamfer.rs` (mitcad#6153), a text the geometry puts names
+  in with a value for them (`the faces {names} lie on one surface …`): the
+  list has its form without the names beside it. `test_app` matches the
+  notes, the information and the remarks to their templates and reads them
+  in every language.
+- **General templates** (mitcad#6130). A template with one or two words of
+  its own (`%1 is not %2`) fits many sentences that are not its own. It is
+  not taken where one of its values has a `; ` in it, so is made of clauses,
+  and is no message of its own: the message stays English, and
+  `MITCAD_LOG_UNTRANSLATED=1` logs it. A template without words (`%1: %2`)
+  puts none in and is taken as before.
 
 ## The check
 
@@ -707,7 +748,15 @@ record, whatever languages the walks walk.
   quotes: met in a comment (a doc comment that quotes an old tooltip) or
   inside a longer literal, it does not keep a stale lookup failing
   (mitcad#3978). A text the sources write only as pieces of several
-  literals is not found there and counts as stale. `repo.translation-lookups-self-test` checks it
+  literals is not found there and counts as stale. The check reads the
+  sources once, when the first such text is asked about, and keeps the
+  pieces of each file between two quotes as a set (mitcad#6038): a text
+  without a quote and a line end is written when it is one of them, and
+  only a text with a quote or a line end (a raw literal's) is searched for
+  in the sources joined. Searching all 140 MB of the sources twice for
+  each stale lookup (about 50 of them) was most of the check's time once
+  the catalogues were parsed side by side (mitcad#5990).
+  `repo.translation-lookups-self-test` checks it
   on planted catalogues: a text missing in one language, a text marked in
   another context only, another disambiguation, a lookup found without its
   context, a stale lookup, and the refresh.
@@ -807,7 +856,18 @@ test (`tools/ui-language-<code>-test.sh`, `ui_language_floating` of
 `tools/ui-language-lib.sh`) runs such a script, marked by a line
 `# Layouts: Docked and Floating`, once more in the Floating layout with
 the toolbar's labels under the icons, where longer captions have the
-least room (mitcad#2779). Pictures for a review of a language's layout:
+least room (mitcad#2779). A script that checks only what the language's
+texts decide (the tabs' captions, the command search, the language choice
+and a model message) is marked `# Layouts: Floating` (mitcad#5990; Italian,
+Japanese and Ukrainian since mitcad#6038, whose scripts check their texts
+in an Extrude choice, a hint and a message as well, none of them a
+layout's room): the test starts MitCad once, in the Floating layout with
+the labels under the icons (the default layout, where the captions have
+the least room), in place of one start in each layout. A script that names
+no layout (English, Finnish, Brazilian Portuguese, Simplified Chinese)
+runs once, in the Docked layout the UI tests start in; Brazilian
+Portuguese's checks there that its Box panel, Extrude choice and the
+toolbar's labels under the icons fit the Docked layout's room. Pictures for a review of a language's layout:
 `tools/ui-language-look.sh <code> <dir>` saves, on the hidden display and
 in both layouts, the window with its ribbon, the Box panel, the
 Appearances dialog, Preferences and its open language list. What those
@@ -831,21 +891,25 @@ needs a running MitCad, its start in the language, its menus and Qt's own
 catalogue, is the start test's, and every command opened and closed is
 [the command walk](#the-command-walk)'s, once, in English.
 
-Each language's start test is a test of its own, so that they run side by
-side rather than one after the other in one test, about 20 s each. On
-Linux it is `tools/ui-language-start-<code>-test.sh`
-(`ui-language-start-de-test.sh`, `ui-language-start-fr-test.sh`, ...; one
-per language of `languages.txt` but `en`, English's plural forms), which
-`check-all.sh` runs as the UI test `ui-language-start-<code>` with its own
-display, time limit and application log. The Windows test is
+On Linux each language's start checks are made in its language test
+(mitcad#6038): the first start of `tools/ui-language-<code>-test.sh`
+(Finnish's in `tools/ui-language-test.sh`; one for each language of
+`languages.txt` but `en`, English's plural forms) makes them before the
+language's own steps, so that each language starts MitCad once. The start
+tests of their own of mitcad#2793, one more start for each language, are
+removed (mitcad#6092). The Windows test is
 `app.ui-windows-language-start-<code>`. On macOS,
 `app.ui-macos-language-<code>` runs the language's smoke script and then
 its start test. All three use the shared driver script.
 
-`ui_language_start <code>` (`tools/ui-language-start-lib.sh`, which each
-Linux start test calls) starts MitCad with `--language <code>` and
-`MITCAD_LOG_UNTRANSLATED=1` and runs
-`tools/ui-scripts/language-start.mitcad-ui`: every menu of the window
+`ui_language_start_run` (`tools/ui-language-lib.sh`, which each Linux
+language test calls through `ui_language_part`) starts MitCad with
+`--language <code>` and `MITCAD_LOG_UNTRANSLATED=1` and runs
+`tools/ui-scripts/language-start.mitcad-ui` and then the language's own
+script (`language-<code>.mitcad-ui`), put together in one script; it
+checks the application's log up to the language's own first step, as the
+start test of its own checked the whole of its run's. The start's
+script: every menu of the window
 filled as when it opens (`walk-menus`: the menu bar's, the ribbon's and
 the panels' drop-downs), then Qt's own file dialog (Import) opened, its
 File name field found, and closed again. It fails when MitCad did not
@@ -940,6 +1004,18 @@ written as whole messages, a count among them as a plural template
 
 The Hungarian interface began with the catalogues and glossary contributed
 by GitHub user FeaXR in mitcad/Mitcad#805, based on MitCad 0.76.0.
+
+The Vietnamese interface was contributed by GitHub user phambc in
+mitcad/Mitcad#1725 (the catalogues `mitcad_vi.ts`, `model_vi.ts` and
+`qt_dialogs_vi.ts`, a glossary of 247 terms and the drafts of its UI
+tests), based on MitCad 0.91.0 and made with the help of machine
+translation. In mitcad#5655 the 6414 texts that came after it were
+translated by its glossary, its short names were read through once for the
+word of the trade and the case of their letters, and its texts on gears,
+router bits, welds, sheet-metal shapes, drafts, nesting and tool cribs, and
+those that name a command, were translated anew where they said something
+else, all of it with machine help. No native speaker has reviewed the
+result yet, and the longer messages are the least even part.
 
 ## Glossary
 
@@ -1163,6 +1239,12 @@ päätä", never "napsauta keskipiste".
 | block (sketch) | lohko | block instance: lohkon ilmentymä (not esiintymä, an occurrence; not kopio, a pattern instance); base point: peruspiste; Create Block: Luo lohko; Insert Block: Lisää lohko; Explode Block: Pura lohko; Edit Block: Muokkaa lohkoa; Finish Block: Lopeta lohko; Cancel Block: Peruuta lohko; Sketch Blocks: Luonnoslohkot |
 | Break, Split at Point, Blend Curve (sketch) | Pilko, Jaa pisteessä, Liitoskäyrä | Trim stays Katkaise; break (the drawing view's) stays katkaisu |
 | Extend to Meet (sketch) | Jatka kohtaamaan | Extend stays Jatka; not Liitä, which is the body Join (mitcad#2178) |
+| simulation study | simulointitutkimus | Simulate (the tab): Simulointi; study: tutkimus; New Study: Uusi tutkimus; static analysis: staattinen analyysi; load case: kuormitustapaus (mitcad#2630) |
+| support (simulation) | tuki | Supports: Tuet; Fixed: Kiinteä; Frictionless: Kitkaton; Pin: Tappituki; Displacement: Siirtymä; held: tuettu; prescribe (a displacement): määrätä |
+| load (simulation) | kuorma | Loads: Kuormat; Force: Voima; Pressure: Paine; Moment: Momentti; Remote Load: Etäkuorma; Bearing Load: Laakerikuorma; Gravity: Painovoima; loaded: kuormitettu |
+| meshing (simulation) | verkotus (verkottaa) | Mesh Settings: Verkotusasetukset; element: elementti; Element Size: Elementin koko; Growth Rate: Kasvusuhde; mesher: verkottaja; node: solmu |
+| solve (simulation) | ratkaista | Solve: Ratkaise (the group: Ratkaisu); a solve: ratkaisu; Cancel Solve: Peruuta ratkaisu; solver: ratkaisija; stiffness: jäykkyys; degrees of freedom: vapausasteet |
+| results (simulation) | tulokset | stress: jännitys; Von Mises stress: Von Mises -jännitys; principal stress: pääjännitys; displacement: siirtymä (as an offset; the context tells them apart); deformation: muodonmuutos; Undeformed: Ilman muodonmuutosta; Exaggerated: Liioiteltu; safety factor: varmuuskerroin; strain: venymä |
 | MitCad Cloud | MitCad Cloud | the product name, inflected: MitCad Cloudin, MitCad Cloudiin, MitCad Cloudissa, MitCad Cloudista; in compounds MitCad Cloud -projekti, MitCad Cloud -kopio, MitCad Cloud -kirjautuminen; state (its stored state): MitCad Cloud -tilatiedot (mitcad#1957) |
 | sign out | kirjautua ulos | Sign Out of MitCad Cloud: Kirjaudu ulos MitCad Cloudista; signed out: kirjauduttu ulos; Sign in Again: Kirjaudu uudelleen; keychain: avainnippu; web browser: verkkoselain (Selain is the panel) |
 | upload (to MitCad Cloud) | lähettää, lähetys | a save waiting to upload: tallennus (%n saves wait: %n tallennusta odottaa); Retry Uploads Now: Yritä lähetyksiä nyt uudelleen; Get Newer Versions: Hae uudemmat versiot; storage: tallennustila; offline: ei yhteyttä |
@@ -3321,6 +3403,12 @@ same English terms as above. Style:
 | drawing book | zbiór rysunków | |
 | construction set | zestaw konstrukcyjny | |
 | nest (flat patterns, components) | rozmieść | Nest Flat Patterns: Rozmieść rozwinięcia |
+| simulation study | badanie symulacyjne | Simulate (the tab): Symulacja; study: badanie; New Study: Nowe badanie; static analysis: analiza statyczna; load case: przypadek obciążenia |
+| support (simulation) | podpora | Supports: Podpory; Fixed: Utwierdzenie; Frictionless: Bez tarcia; Pin: Sworzeń; Displacement: Przemieszczenie; prescribe (a displacement): zadać |
+| load (simulation) | obciążenie | Loads: Obciążenia; Force: Siła; Pressure: Ciśnienie; Moment: Moment; Remote Load: Obciążenie zdalne; Bearing Load: Obciążenie łożyskowe; Gravity: Grawitacja |
+| meshing (simulation) | generowanie siatki | Mesh Settings: Ustawienia siatki; element: element; Element Size: Rozmiar elementu; Growth Rate: Współczynnik wzrostu; mesher: generator siatki; node: węzeł |
+| solve (simulation) | rozwiązać | Solve: Rozwiąż (the group: Rozwiązanie); Cancel Solve: Anuluj rozwiązywanie; solver: solwer; stiffness: sztywność; degrees of freedom: stopnie swobody |
+| results (simulation) | wyniki | stress: naprężenie; Von Mises stress: Naprężenie von Misesa; principal stress: naprężenie główne; displacement: przemieszczenie; deformation: odkształcenie; Undeformed: Nieodkształcone; Exaggerated: Przeskalowane |
 
 ### Hungarian (hu)
 
@@ -4492,3 +4580,108 @@ Ministry of National Education's
 | Step Down (an operation's field) | Paso derinliği, the stepdown's word; a text that quotes the field quotes Paso derinliği (never *Adım atın.*, take a step, *Adım aşağı* or *Düşüş*; mitcad#5364) |
 | grain (wood, a panel, a sheet, a nest) | lif yönü: Grain, Grain Direction: Lif yönü; Along the grain: Lif yönünde; Set, Clear Grain Direction of: Lif yönünü ayarla:, Lif yönünü kaldır:; Grain: along its height: Lif yönü: yüksekliği boyunca (never *Tohum*, a seed, *tane*, *tahıl*, *toz* or *çekirdek*; mitcad#5364) |
 | Post Process (the command) | Son işlem, also its ribbon label (Post Process…: Son işlem…); a text that quotes the command quotes Son işlem; the program it runs is the son işlemci (never *Süreci Gönder*, send the process, nor *G kodu oluştur* for the command; mitcad#5364) |
+
+### Vietnamese (vi)
+
+Proposed (mitcad#5655), from the glossary contributed in
+mitcad/Mitcad#1725; to be confirmed by the approver.
+
+Use standard Vietnamese with sentence case: only the first letter of a name,
+a label or a sentence is a capital ("Khôi phục bố cục mặc định"), never each
+word's; a command's name quoted in a sentence keeps its first capital. A text
+that starts in small letters in English does so in Vietnamese. Commands are
+short verb phrases or nouns ("Chọn một cạnh"). The user is not addressed
+where the sentence does without it, and is *bạn* where it does not. Units
+stay as written (`mm/min`, not mm/phút). Qt uses one numerus form for
+Vietnamese, and the counted noun takes no plural word after a number, as in
+`%n mặt`.
+
+Vietnamese is written in Latin letters with diacritics, which the interface
+fonts have: it needs no font of its own. The pinned Qt release has no
+Vietnamese QtBase catalogue (so the setup scripts ask for none). MitCad
+builds `qt_dialogs_vi.ts` into `qtbase_vi.qm` for standard dialogs and
+buttons. A catalogue provided by Qt takes precedence.
+
+| English | Vietnamese (vi) |
+|---|---|
+| design | thiết kế; design file: tệp thiết kế |
+| project | dự án; the sketch command Project: Chiếu, projected geometry: hình học đã chiếu |
+| component | thành phần; subcomponent: thành phần con |
+| occurrence | bản thể |
+| body | thân; solid body: thân đặc; surface body: thân bề mặt; mesh body: thân lưới; the Solid tab: Khối đặc |
+| feature | đặc trưng |
+| sketch | phác thảo; Finish Sketch: Hoàn tất phác thảo; sketch block: khối vẽ phác thảo |
+| face | mặt |
+| surface | bề mặt; offset surface: mặt cách đều; swept surface: mặt quét |
+| edge | cạnh; edge loop: vòng cạnh |
+| vertex | đỉnh |
+| profile | biên dạng; closed, open profile: biên dạng kín, hở |
+| plane | mặt phẳng; construction plane: mặt phẳng dựng hình; midplane: mặt phẳng giữa |
+| axis | trục |
+| origin | gốc tọa độ |
+| construction (geometry) | dựng hình; construction geometry: đối tượng dựng hình |
+| constraint | ràng buộc; fully constrained: ràng buộc đầy đủ; overconstrained: thừa ràng buộc |
+| Fix (a constraint); Freeze Projection, Freeze in Place | cố định: Fix/Unfix: Cố định/Bỏ cố định (never *sửa*, to repair, nor *đóng băng*, which is a layer's Freeze only) |
+| dimension | kích thước; driving, driven dimension: kích thước điều khiển, kích thước tham khảo |
+| degree of freedom | bậc tự do |
+| parameter | tham số; user parameter: tham số người dùng |
+| expression | biểu thức |
+| extrude | đùn |
+| revolve | xoay tạo khối |
+| sweep | quét |
+| loft | nối tiết diện |
+| fillet | bo tròn; a gear's root fillet: bo chân răng |
+| chamfer | vát mép |
+| shell | tạo vỏ mỏng |
+| draft (of a face) | độ dốc, Draft: Tạo độ dốc; draft angle: góc thoát khuôn (never *bản vẽ*, a drawing; *bản nháp* only for a draft project of the Community) |
+| rib; web (a solid's, a cell grid's) | gân tăng cứng; vách (never *web* or *mạng*, the World Wide Web) |
+| hole; counterbore, countersink | lỗ; khoét bậc, khoét côn |
+| Fine, Normal, Coarse (a hole's fit) | Mịn, Trung bình, Thô; Normal as a direction: Pháp tuyến (never *Trung bình* there); a Close fit: Khít (never *Đóng*, the button) |
+| thread | ren; tapped hole: lỗ có ren; thread pitch: bước ren; cosmetic thread: ren quy ước (never *thẩm mỹ*, beauty) |
+| pattern; mirror; trim | sao chép theo mẫu; lấy đối xứng; xén |
+| suppress, unsuppress | tạm tắt, bật lại |
+| spline | đường cong nội suy; the drawing command and its label: Đường spline |
+| conic; datum | đường cônic (never *hình nón*, a cone); chuẩn (never *dữ liệu*, data) |
+| mesh | lưới; Combine Meshes: Kết hợp lưới |
+| assembly | cụm lắp; subassembly: cụm lắp con (never *hội*, an assembly of people) |
+| joint (assembly) | khớp; joint origin: gốc khớp; as-built joint: khớp tại vị trí hiện tại; rigid group: nhóm cứng |
+| exploded view | hình tách cụm; Explode Block, Explode Text: Phá khối vẽ, Phá chữ |
+| drawing; drawing book; drawing sheet | bản vẽ; tập bản vẽ; tờ bản vẽ |
+| title block; balloon | khung tên; số vị trí (never *bóng bay*, a toy) |
+| hatching | gạch mặt cắt |
+| section view; detail view; base view | hình cắt; hình trích; hình chiếu gốc |
+| layer; freeze, thaw (a layer) | lớp; đóng băng, rã băng |
+| bill of materials; cut list | bảng kê vật tư; bảng kê cắt |
+| sheet metal; sheet; flat pattern | kim loại tấm; tấm; hình trải |
+| bend; bend allowance; bend relief | uốn; chiều dài cung uốn; rãnh thoát uốn |
+| flange; hem; bead | mép gấp; gấp mép; gân dập (a weld bead: mối hàn; never *hạt*) |
+| Sheet Parts, Build (the tabs) | Chi tiết dạng tấm, Dựng khung |
+| member (framing); panel (wood) | thanh kết cấu; tấm (never *bảng điều khiển*, a control panel) |
+| grain | vân: Grain Direction: Hướng vân (never *hạt*, a particle) |
+| board feet | board feet, kept: no such unit is used in Vietnam (never *ván ép*, plywood) |
+| Flex (the tool and what it lays) | Flex |
+| weld types | Fillet: Hàn góc (also in the drawing's weld symbol; the edge rounding is Bo tròn); Plug or Slot: Hàn nút hoặc hàn rãnh; Spot: Hàn điểm; Seam: Hàn đường; Stake: Hàn xuyên (never *cọc*, a stake in the ground); Flare V, Flare Bevel: Hàn loe chữ V, Hàn vát loe |
+| gears | bánh răng; Spur: Răng thẳng (never *gai*, a thorn); Helical: Răng nghiêng; Herringbone: Răng chữ V; bevel gear: bánh răng côn (never *vát*); crown gear: bánh răng mặt đầu; lantern gear: bánh răng chốt; ring gear: bánh răng trong; worm, worm wheel: trục vít, bánh vít (never *sâu*, an animal); Rack: Thanh răng (never *giá đỡ*, a shelf); involute: thân khai (never *xoắn ốc*, a spiral) |
+| mesh (gears) | ăn khớp (never *lưới*, a net) |
+| setup (CAM) | thiết lập: New Setup: Thiết lập mới; Setup Sheet: Phiếu thiết lập; the program's settings are *cài đặt*, never *thiết lập* |
+| operation (CAM) | nguyên công (never *thao tác*, an action of the hand) |
+| stock (CAM and cut lists); Stock Detail | phôi; Độ mịn phôi (Coarse, Normal, Fine: Thô, Thường, Mịn); the advice names the menu as it reads (never *tồn kho*, an inventory; *chi tiết* is a machine part) |
+| Stock to Leave; Step Down; Stepover | Lượng dư để lại; Chiều sâu lớp cắt; Bước ngang |
+| tool (CAM) | dao: Tool Library: Thư viện dao; tool holder: đầu kẹp dao; live tool: dao chủ động; a cutting insert: mảnh dao (never *chèn*, the command); a program's tool stays *công cụ* |
+| tool crib (CAM) | kho dao: Add to Crib: Thêm vào kho dao (never *cũi*, a cot, nor *giá đỡ*) |
+| toolpath; feed rate; spindle speed | đường chạy dao; lượng chạy dao; tốc độ trục chính |
+| roughing; finishing; rest machining | gia công thô; gia công tinh; gia công phần dư |
+| turning (lathe) | tiện: Turn Facing: Tiện mặt đầu; Turn Roughing: Tiện thô; Turn Finishing: Tiện tinh; Grooving: Tiện rãnh; Parting Off: Tiện cắt đứt (never *xoay*, rotating) |
+| router (CNC); router bit; Router Edge | máy phay CNC; mũi phay; Phay cạnh (never *bộ định tuyến*, a network router) |
+| Post Process; postprocessor | Hậu xử lý; bộ hậu xử lý; to post: xuất mã G (never *đăng*, to publish) |
+| nest, nesting | xếp: Nest Parts: Xếp chi tiết; a nest: bản xếp (never *tổ*, a bird's) |
+| fixture; turret (lathe); holding tab | đồ gá; đài dao (never *tháp pháo*, a tank's); cầu giữ |
+| appearance; material | diện mạo; vật liệu |
+| shot (Render workspace) | góc chụp; Pick Up: Lấy mẫu; Look Through: Nhìn qua camera (never *bắn*, a gunshot, nor *cảnh quay*, footage) |
+| turntable | bàn xoay |
+| orientation cube | khối định hướng; its faces, in capitals: TRƯỚC, SAU, TRÁI, PHẢI, TRÊN, DƯỚI (FRONT, BACK, LEFT, RIGHT, TOP, BOTTOM) |
+| Browser; Timeline | Cây mô hình; Lịch sử dựng hình |
+| preferences; settings | tùy chọn; cài đặt |
+| command search | tìm lệnh |
+| library | thư viện |
+| geometry kernel | nhân hình học (never *hạt nhân*, a nucleus) |

@@ -72,6 +72,7 @@
 //! rather than every body of the loop moving part of the way; they still
 //! move where the rows cannot hold otherwise.
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::f64::consts::{PI, TAU};
 
 use mitcad_vec3::{add, cross, dot, norm, sub};
@@ -813,6 +814,40 @@ pub struct RigidSystem {
     stay: Vec<bool>,
 }
 
+/// Things joined into sets, by their numbers.
+struct Sets(Vec<usize>);
+
+impl Sets {
+    /// `n` things, each alone.
+    fn new(n: usize) -> Self {
+        Self((0..n).collect())
+    }
+
+    fn root(&mut self, mut i: usize) -> usize {
+        while self.0[i] != i {
+            self.0[i] = self.0[self.0[i]];
+            i = self.0[i];
+        }
+        i
+    }
+
+    /// Puts the sets of `a` and `b` together.
+    fn join(&mut self, a: usize, b: usize) {
+        let (a, b) = (self.root(a), self.root(b));
+        self.0[a.max(b)] = a.min(b);
+    }
+
+    /// Each set's members, ascending; the sets by their first members.
+    fn members(mut self) -> Vec<Vec<usize>> {
+        let mut sets: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
+        for i in 0..self.0.len() {
+            let root = self.root(i);
+            sets.entry(root).or_default().push(i);
+        }
+        sets.into_values().collect()
+    }
+}
+
 /// Which rows a run solves.
 #[derive(Clone, Copy, PartialEq)]
 enum Mode {
@@ -820,16 +855,6 @@ enum Mode {
     Solve,
     /// Joints only (drags, degrees of freedom).
     Joints,
-}
-
-/// Which bodies a rank analysis holds where they are.
-#[derive(Clone, Copy, PartialEq)]
-enum Hold {
-    None,
-    /// Every body but this one.
-    AllBut(usize),
-    /// This body only.
-    One(usize),
 }
 
 /// The unknowns of a run: each free body's six, then each joint's values.
@@ -2173,40 +2198,67 @@ impl RigidSystem {
         }
     }
 
-    /// The rank analysis of the rows where the bodies are: the unknowns,
-    /// the rank, and the redundant and conflicting rows. `hold` holds
-    /// bodies where they are (their unknowns weigh nothing).
+    /// The rank analysis of the rows where the bodies are, at the size
+    /// `scale`: the unknowns, the rank, and the redundant and conflicting
+    /// rows.
     fn rank(
         &self,
         mode: Mode,
-        hold: Hold,
+        scale: f64,
     ) -> (usize, usize, Vec<RigidDependency>, Vec<RigidDependency>) {
-        let scale = self.size(&[]);
         let layout = self.layout();
         let centres = self.centres();
         let eqs = self.equations(&layout, &centres, mode);
-        let mut dcol = self.weights(&layout, scale);
-        let mut n = layout.n;
-        for (b, col) in layout.body_col.iter().enumerate() {
-            let held = match hold {
-                Hold::None => false,
-                Hold::AllBut(keep) => b != keep,
-                Hold::One(one) => b == one,
-            };
-            if let Some(col) = col
-                && held
-            {
-                dcol[*col..col + 6].iter_mut().for_each(|w| *w = 0.0);
-                n -= 6;
-            }
-        }
+        #[cfg(test)]
+        RANKED_ROWS.with(|r| r.set(r.get() + eqs.rows));
+        let dcol = self.weights(&layout, scale);
         let comp = eqs.component(layout.n, dcol);
         let params = self.params(&layout);
         let mut work = Work::new(&comp);
         let a = analysis::component_dependencies(&eqs, &comp, &params, scale, &mut work, false);
         let redundant = eqs.dependencies(&a.dependent, scale, false);
         let conflicts = eqs.dependencies(&a.dependent, scale, true);
-        (n, a.rank, redundant, conflicts)
+        (layout.n, a.rank, redundant, conflicts)
+    }
+
+    /// The motions the joints `joints` leave the bodies `free` (and their
+    /// own values), every other body held where it is: the rank analysis
+    /// of these joints alone, at the size `scale` of the whole system. The
+    /// joints hold those their couplings relate.
+    fn freedom_of(&self, joints: &[usize], free: &[usize], scale: f64) -> usize {
+        let mut part = RigidSystem::new();
+        let mut body_at: BTreeMap<usize, u32> = BTreeMap::new();
+        for &b in free {
+            body_at.insert(b, part.bodies.len() as u32);
+            part.bodies.push(self.bodies[b].clone());
+        }
+        let joint_at: BTreeMap<usize, usize> =
+            joints.iter().enumerate().map(|(at, &j)| (j, at)).collect();
+        for &j in joints {
+            let mut rec = self.joints[j].clone();
+            for side in [&mut rec.def.a, &mut rec.def.b].into_iter().flatten() {
+                let b = side.0 as usize;
+                let at = *body_at.entry(b).or_insert_with(|| {
+                    part.bodies.push(BodyRec {
+                        fixed: true,
+                        pose: self.bodies[b].pose,
+                    });
+                    part.bodies.len() as u32 - 1
+                });
+                *side = BodyId(at);
+            }
+            if let Some(c) = &mut rec.coupling {
+                c.driver.0 = joint_at[&c.driver.0];
+                c.follower.0 = joint_at[&c.follower.0];
+            }
+            part.joints.push(rec);
+        }
+        let unknowns = part.layout().n;
+        if part.joints.is_empty() || unknowns == 0 {
+            return unknowns;
+        }
+        let (n, rank, _, _) = part.rank(Mode::Joints, scale);
+        n - rank
     }
 
     /// Places what needs no iteration (see the module documentation) and
@@ -2719,7 +2771,7 @@ impl RigidSystem {
                 at_limits: self.at_limits(scale, opts),
             };
         }
-        let (_, _, redundant, conflicts) = self.rank(mode, Hold::None);
+        let (_, _, redundant, conflicts) = self.rank(mode, self.size(&[]));
         // Redundant rows that agree within the conflict tolerance are
         // consistent: the rows hold as well as they agree, and the
         // iteration's least-squares place is their solution once it is
@@ -2837,31 +2889,101 @@ impl RigidSystem {
     /// Degrees of freedom of the joints where the bodies are (targets left
     /// out), and redundant or conflicting joints.
     pub fn analyze(&self) -> RigidAnalysis {
-        let (n, rank, redundant, conflicts) = self.rank(Mode::Joints, Hold::None);
+        let scale = self.size(&[]);
+        let (n, rank, redundant, conflicts) = self.rank(Mode::Joints, scale);
+        // What a body can do is up to the joints on it and those their
+        // couplings relate, not to the whole system: each question is
+        // asked of its own joints alone (mitcad#6088: a framed wall's 88
+        // screws took two analyses of the whole system each).
+        // The joints that couplings relate, together.
+        let mut related = Sets::new(self.joints.len());
+        for (j, rec) in self.joints.iter().enumerate() {
+            if let Some(c) = &rec.coupling {
+                related.join(j, c.driver.0);
+                related.join(j, c.follower.0);
+            }
+        }
+        let sets = related.members();
+        let mut set_of = vec![0; self.joints.len()];
+        for (at, joints) in sets.iter().enumerate() {
+            for &j in joints {
+                set_of[j] = at;
+            }
+        }
+        // What each leaves with every body held (values of motions that
+        // repeat each other where the bodies are): part of every body's
+        // freedom with the others held.
+        let held: Vec<usize> = sets
+            .iter()
+            .map(|joints| self.freedom_of(joints, &[], scale))
+            .collect();
+        let held_all: usize = held.iter().sum();
+        // The sets with a joint on each free body.
+        let mut on_body: Vec<BTreeSet<usize>> = vec![BTreeSet::new(); self.bodies.len()];
+        for (j, rec) in self.joints.iter().enumerate() {
+            for side in [rec.def.a, rec.def.b].into_iter().flatten() {
+                let b = side.0 as usize;
+                if !self.bodies[b].fixed {
+                    on_body[b].insert(set_of[j]);
+                }
+            }
+        }
+        let joints_of = |chosen: &[usize]| -> Vec<usize> {
+            let mut joints: Vec<usize> = chosen
+                .iter()
+                .flat_map(|&s| sets[s].iter().copied())
+                .collect();
+            joints.sort_unstable();
+            joints
+        };
         let body_dof: Vec<usize> = (0..self.bodies.len())
             .map(|b| {
                 if self.bodies[b].fixed {
-                    0
-                } else {
-                    let (n, rank, _, _) = self.rank(Mode::Joints, Hold::AllBut(b));
-                    n - rank
+                    return 0;
                 }
+                let on: Vec<usize> = on_body[b].iter().copied().collect();
+                let elsewhere = held_all - on.iter().map(|&s| held[s]).sum::<usize>();
+                self.freedom_of(&joints_of(&on), &[b], scale) + elsewhere
             })
             .collect();
+        // The sets that free bodies hang together, a linkage each: the
+        // motions of one take nothing from another's.
+        let mut linked = Sets::new(sets.len());
+        for on in &on_body {
+            if let Some(&first) = on.first() {
+                on.iter().for_each(|&s| linked.join(first, s));
+            }
+        }
+        let linkages = linked.members();
+        let mut linkage_of = vec![0; sets.len()];
+        for (at, linkage) in linkages.iter().enumerate() {
+            for &s in linkage {
+                linkage_of[s] = at;
+            }
+        }
+        let mut bodies_in: Vec<Vec<usize>> = vec![Vec::new(); linkages.len()];
+        for (b, on) in on_body.iter().enumerate() {
+            if let Some(&first) = on.first() {
+                bodies_in[linkage_of[first]].push(b);
+            }
+        }
         // A body without a motion of its own moves when holding it takes
-        // a motion away from all of them.
-        let body_mobile = (0..self.bodies.len())
-            .map(|b| {
-                if self.bodies[b].fixed {
-                    false
-                } else if body_dof[b] > 0 {
-                    true
-                } else {
-                    let (held_n, held_rank, _, _) = self.rank(Mode::Joints, Hold::One(b));
-                    held_n - held_rank < n - rank
-                }
-            })
-            .collect();
+        // a motion away from its linkage.
+        let mut body_mobile: Vec<bool> = body_dof.iter().map(|&dof| dof > 0).collect();
+        for (linkage, bodies) in linkages.iter().zip(&bodies_in) {
+            if bodies.iter().all(|&b| body_mobile[b]) {
+                continue;
+            }
+            let joints = joints_of(linkage);
+            let whole = self.freedom_of(&joints, bodies, scale);
+            if whole == 0 {
+                continue;
+            }
+            for &b in bodies.iter().filter(|&&b| body_dof[b] == 0) {
+                let others: Vec<usize> = bodies.iter().copied().filter(|&o| o != b).collect();
+                body_mobile[b] = self.freedom_of(&joints, &others, scale) < whole;
+            }
+        }
         RigidAnalysis {
             dof: n - rank,
             body_dof,
@@ -2871,3 +2993,13 @@ impl RigidSystem {
         }
     }
 }
+
+// The rows the rank analyses of this thread took, for the tests' caps.
+#[cfg(test)]
+thread_local! {
+    static RANKED_ROWS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+#[cfg(test)]
+#[path = "rigid_parts_tests.rs"]
+mod parts_tests;

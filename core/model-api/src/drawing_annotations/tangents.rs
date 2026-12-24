@@ -181,7 +181,7 @@ pub(super) fn stored_tangent_pick<K: Kernel>(
     side: Tangent,
     from: Option<P2>,
 ) -> Result<Option<Candidate>, String> {
-    if !super::whole(&c.pick) || !matches!(c.found.seen, Seen::Circle { .. } | Seen::Axis { .. }) {
+    if !super::whole(&c.pick) || !c.found.seen.is_round() {
         return Ok(None);
     }
     tangent_side(doc, view, c, side, from).map(Some)
@@ -221,10 +221,7 @@ fn tangent_side<K: Kernel>(
 /// The view direction (unit) of an extreme point's pick.
 fn extreme_direction(view: &ViewAt<'_>, pick: &ViewPick) -> Option<P2> {
     let toward = pick.extreme?;
-    let s = view
-        .shown
-        .iter()
-        .find(|s| s.body == pick.body && s.path.as_slice() == pick.path())?;
+    let s = view.placement(pick.body, pick.path())?;
     silhouettes::view_direction(&view.placed.spec, s.transform.apply_vector(toward))
 }
 
@@ -245,7 +242,7 @@ pub(super) fn tangent_of<K: Kernel>(
         ..pick.clone()
     };
     let found = doc.resolve_found(view, &base).ok()?;
-    if !matches!(found.seen, Seen::Circle { .. } | Seen::Axis { .. }) {
+    if !found.seen.is_round() {
         return None;
     }
     let far = far_direction(&reference, &found.seen)?;

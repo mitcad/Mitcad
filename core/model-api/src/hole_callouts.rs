@@ -20,7 +20,7 @@ use super::prelude::*;
 use mitcad_model::datum::Vec3;
 use mitcad_model::features::{
     FeatureDef, HoleDef, HoleExtent, HoleKind, HoleThread, ThreadData, ThreadSize,
-    thread::CustomSize,
+    thread::CustomSize, thread_table::NO_CLASS,
 };
 use mitcad_model::ids::FeatureUid;
 use mitcad_model::kernel::Kernel;
@@ -60,14 +60,15 @@ fn hole_of(face: &FaceName) -> Option<(FeatureUid, usize)> {
 /// left-handed one's `LH` after it, a multi-start one's starts
 /// (`10x3 2 STARTS`). A custom thread's designation is its own when it has
 /// one (`M10x0.5 - 6H LH`, mitcad#4503), else its numerical one
-/// (`10x0.5 - 6H`).
+/// (`10x0.5 - 6H`). A size of a standard without classes is its designation
+/// alone (`Rp 1/2`, `1/2-14 NPT`; mitcad#6297).
 fn thread_words(size: &ThreadSize, data: &ThreadData, starts: u32) -> String {
     let mut words = data.designation.clone();
     if let Some(class) = size
         .class
         .as_deref()
         .map(str::trim)
-        .filter(|c| !c.is_empty())
+        .filter(|c| !c.is_empty() && *c != NO_CLASS)
     {
         words.push_str(&format!(" - {class}"));
     }

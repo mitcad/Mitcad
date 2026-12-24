@@ -50,6 +50,7 @@
 #include "../framework/ModelMessages.hpp"
 #include "../framework/PanelTree.hpp"
 #include "../framework/UserText.hpp"
+#include "../framework/InputTurn.hpp"
 
 namespace mitcad {
 
@@ -1297,7 +1298,7 @@ bool CamMachinesDialog::eventFilter(QObject* watched, QEvent* event) {
       drop->setDropAction(Qt::CopyAction);
       drop->accept();
       // After the drag has ended: asking and refreshing inside it is not safe.
-      QTimer::singleShot(0, this, [this, id, move] { transferTools(places().first(), id, move); });
+      afterEventWhenReadable(this, [this, id, move] { transferTools(places().first(), id, move); });
       return true;
     }
     default:

@@ -27,8 +27,9 @@ WORK=$(mktemp -d /tmp/mitcad-ui-cut-joint.XXXXXX)
 FILE=$WORK/joint-targets.mitcad
 trap 'ui_cleanup; rm -rf "$WORK"' EXIT
 
-# Part A (O1, C1): Box F1.b0, 20 x 20 x 10, grounded; Part B (O2, C2) 20 up:
-# F2.b0 over it, joined to Part A by an as-built revolute joint. Sketch F3
+# Part A (O1, C1): Box F1.b0 (the body Part A, named after its component,
+# mitcad#5791), 20 x 20 x 10, grounded; Part B (O2, C2) 20 up: F2.b0 (the
+# body Part B) over it, joined to Part A by an as-built revolute joint. Sketch F3
 # in Part A: a 4 x 4 hole across both blocks.
 cat > "$WORK/model.json" << 'EOF'
 [{"cmd": "create_component", "name": "Part A"},
@@ -117,7 +118,7 @@ tips=$(sed -n 's/^.*Cut body [^ ]* tooltip: //p' "$UI_LOG")
 if grep -E '[A-Z][0-9]+\.b[0-9]+|\b[FCO][0-9]+\b' <<< "$tips"; then
   ui_fail "a body tooltip shows an id"
 fi
-grep -qF "Body1 in Root / Part A:1" <<< "$tips" || ui_fail "Part A's body tooltip: $tips"
+grep -qF "Part A in Root / Part A:1" <<< "$tips" || ui_fail "Part A's body tooltip: $tips"
 echo "ok   the body tooltips name the body and its component, no ids"
 
 echo "--- Committed: both blocks cut"

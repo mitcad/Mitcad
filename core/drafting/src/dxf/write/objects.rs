@@ -527,6 +527,9 @@ impl W<'_> {
                     None => o.groups.push(g(70, frame)),
                 }
                 self.kept_object(&o);
+            } else if super::orphans::is_draw_order(&o.kind) {
+                let o = self.draw_order(o);
+                self.kept_object(&o);
             } else if let Some(value) = self.var_values.get(&o.handle) {
                 // A variable of the header (mitcad#5033): its value now.
                 let mut o = o.clone();

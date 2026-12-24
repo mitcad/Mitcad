@@ -13,15 +13,15 @@ use serde_json::{Value, json};
 use super::ApiError;
 use mitcad_model::Document;
 use mitcad_model::FeatureStatus;
+use mitcad_model::copied_faces::{self, copied, copiers, same_face};
 use mitcad_model::features::HolePlacement;
 use mitcad_model::features::hole::hole_face;
 use mitcad_model::features::hole::scaled_thread_size;
-use mitcad_model::features::pattern::repeated;
 use mitcad_model::features::thread::{CustomSize, DEFAULT_CHAMFER_ANGLE, default_chamfer_diameter};
 use mitcad_model::features::thread::{UndercutForm, undercut};
 use mitcad_model::features::thread_table::{self, ThreadBasis};
 use mitcad_model::features::{
-    FeatureDef, FeatureEntry, PatternObjects, ThreadData, ThreadEnd, ThreadSize, ThreadStandard,
+    FeatureDef, FeatureEntry, GeomRef, ThreadData, ThreadEnd, ThreadSize, ThreadStandard,
 };
 use mitcad_model::ids::{BodyUid, FeatureUid};
 use mitcad_model::internal::features::CREST_ON_FACE;
@@ -1098,6 +1098,11 @@ impl<K: Kernel> ThreadsLocal<K> for Document<K> {
             HolePlacement::Face { face, .. } | HolePlacement::FaceOffsets { face, .. } => {
                 Some(face)
             }
+            // The face a sketch's holes start on (mitcad#6134).
+            HolePlacement::SketchPoints {
+                start: Some(GeomRef::Face { face, .. }),
+                ..
+            } => Some(face),
             _ => None,
         };
         if let Some(plane) = placed
@@ -1426,34 +1431,6 @@ fn coned_copy(cone: &FaceName) -> Option<FaceName> {
     (copied(face).is_some() && face.feature == cone.feature).then(|| face.clone())
 }
 
-/// The face a copy's name wraps (`<feature>:inst<k>(<face>)`); None for a
-/// face that is no copy.
-fn copied(face: &FaceName) -> Option<&FaceName> {
-    // (`copy<cell>` for a grid's copy named by its cell, mitcad#2694.)
-    let instance = mitcad_model::transform::is_copy_role(&face.role);
-    match &face.key {
-        Some(RoleKey::Face(inner)) if instance => Some(inner),
-        _ => None,
-    }
-}
-
-/// The features whose copies took `original` to `copy`, outermost first:
-/// the `inst<k>` wrappers around it in the copy's name, those of patterns
-/// of patterns too (a copy of a copy of the face, mitcad#2537); None when
-/// `copy` is no copy of it, whatever pieces a split made of either.
-fn copiers(copy: &FaceName, original: &FaceName) -> Option<Vec<FeatureUid>> {
-    let mut by = Vec::new();
-    let mut face = copy;
-    while let Some(inner) = copied(face) {
-        by.push(face.feature);
-        if same_face(inner, original) {
-            return Some(by);
-        }
-        face = inner;
-    }
-    None
-}
-
 /// How far from 1 a copy's factor is taken as no scale (mitcad#5684): a
 /// rigid motion's rounding.
 const UNSCALED: f64 = 1e-9;
@@ -1475,25 +1452,15 @@ fn copy_factor<K: Kernel>(doc: &Document<K>, copy: &FaceName, original: &FaceNam
     None
 }
 
-/// Whether the copies mirror or pattern `copier` makes carry thread
-/// feature `thread` (mitcad#2537): it repeats the thread among its
-/// features (or a pattern or mirror among them repeats it), or it copies
-/// bodies or faces after the thread, which have it. The copy of a face
-/// whose feature was repeated without the thread has none.
+/// Whether the copies `copier` makes carry thread feature `thread`
+/// ([`copied_faces::carries`]).
 fn carries<K: Kernel>(doc: &Document<K>, copier: FeatureUid, thread: FeatureUid) -> bool {
-    let Some(entry) = doc.feature(copier) else {
-        return false;
-    };
-    match repeated(&entry.def) {
-        Some((PatternObjects::Features { features }, _)) => features
-            .iter()
-            .any(|feature| *feature == thread || carries(doc, *feature, thread)),
-        Some(_) => {
-            let at = |uid: FeatureUid| doc.features().position(|entry| entry.uid == uid);
-            at(thread).zip(at(copier)).is_some_and(|(t, c)| t < c)
-        }
-        None => false,
-    }
+    copied_faces::carries(
+        &|uid| doc.feature(uid).map(|entry| &entry.def),
+        &|uid| doc.features().position(|entry| entry.uid == uid),
+        copier,
+        thread,
+    )
 }
 
 /// The names a face `role` (an end chamfer's) of thread feature `thread`
@@ -1515,12 +1482,6 @@ fn made_on_copy(thread: FeatureUid, role: &str, face: &FaceName) -> Vec<FaceName
         names.push(wrapped);
     }
     names
-}
-
-/// Whether two names name the same face, whatever pieces a split made of
-/// it.
-fn same_face(a: &FaceName, b: &FaceName) -> bool {
-    a.feature == b.feature && a.role == b.role && a.key == b.key
 }
 
 /// A face a thread feature made from a face it threads:
@@ -1551,11 +1512,30 @@ pub(super) fn thread_sizes_json(standard: Option<ThreadStandard>) -> Value {
                     if let Some(drill) = drill {
                         entry["tap_drill"] = json!(drill);
                     }
+                    // Where the designation names the side (`R 1/4` for a
+                    // shaft, `Rc 1/4` for a hole, mitcad#6306); a standard
+                    // of one side only is marked as a whole.
+                    if !s.is_internal_only() {
+                        let on = |internal: bool| -> Vec<&String> {
+                            size.designations
+                                .iter()
+                                .filter(|d| {
+                                    thread_table::named_side(s, d)
+                                        .is_none_or(|side| side == internal)
+                                })
+                                .collect()
+                        };
+                        let (external, internal) = (on(false), on(true));
+                        if external != internal {
+                            entry["designations_external"] = json!(external);
+                            entry["designations_internal"] = json!(internal);
+                        }
+                    }
                     entry
                 })
                 .collect();
             let (external, internal) = thread_table::classes(s);
-            json!({
+            let mut entry = json!({
                 "standard": s,
                 "title": s.title(),
                 "default": s == ThreadStandard::default(),
@@ -1564,7 +1544,12 @@ pub(super) fn thread_sizes_json(standard: Option<ThreadStandard>) -> Value {
                 "classes_internal": internal,
                 "default_class_external": s.default_class(false),
                 "default_class_internal": s.default_class(true),
-            })
+            });
+            // For holes only (`Rp`, mitcad#6297).
+            if s.is_internal_only() {
+                entry["internal_only"] = json!(true);
+            }
+            entry
         })
         .collect();
     // A custom thread (mitcad#893) last: no sizes and no classes, its major

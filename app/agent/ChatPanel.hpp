@@ -131,6 +131,8 @@ class EndFollower;
 
 namespace mitcad::agent {
 
+class ChatInstructionsView;
+
 class ChatPanel : public QWidget {
   Q_OBJECT
 
@@ -142,6 +144,10 @@ public:
   // Shown or hidden by another frontend while this widget stays hidden (the
   // AppKit Chat card): as the panel's own show and hide.
   void setPresented(bool presented);
+  // The streamed answers' rows that wait for the render timer drawn now,
+  // as the timer draws them a moment later (the test driver's chat-rows,
+  // mitcad#6038, reads them so without a pause of its own).
+  void drawPendingRows();
 
 signals:
   // Connect AI Assistant (Claude Desktop, which the chat does not use).
@@ -283,6 +289,10 @@ private:
   QLabel* m_effortOfferText = nullptr;
   QToolButton* m_new = nullptr;
   QToolButton* m_more = nullptr;
+  // The Instructions view (mitcad#5776): shown above the conversation
+  // while its header button is checked.
+  QToolButton* m_instructionsButton = nullptr;
+  ChatInstructionsView* m_instructions = nullptr;
 
   QScrollArea* m_scroll = nullptr;
   EndFollower* m_follower = nullptr; // keeps the conversation's end in view

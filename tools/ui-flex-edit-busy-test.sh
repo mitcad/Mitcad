@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # check-all sources: app/flex/FlexEditController.cpp app/flex/FlexEditController.hpp app/MainWindowFlexEdit.cpp
+# check-all sources: app/MainWindow.cpp app/framework/CommandSession.cpp
 # check-all sources: app/framework/DocumentSession.cpp app/framework/TestDriverModel.cpp
 # check-all sources: tools/ui-scripts/flex-edit-busy.mitcad-ui tools/cli
 # A Flex item's next end node added while the model still refines the
@@ -14,7 +15,9 @@
 # while the job computes it: the end ports read before stay and are read
 # again once the model is idle. (Before, the read stopped the app with "the
 # document was read while a job computes it": ui-flex-edit failed so now
-# and then when its click came during that refinement.)
+# and then when its click came during that refinement.) Then, in the session
+# opened again, Delete pressed during such a refinement: the node in hand is
+# deleted (mitcad#6235; before, the key was lost).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-flex-edit-busy-test.sh
@@ -51,7 +54,7 @@ EOF
   ui_fail "mitcad-cli"
 }
 
-export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=100
+export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/flex-edit-busy.mitcad-ui
 ui_start_display
 # Docked: the panel beside the view, so that the script's click in the view
@@ -70,7 +73,8 @@ UI_RUNNER=""
 ui_expect_log 'Preview Flex: refining the display meshes' "the first end node's preview refined in a job of its own"
 ui_expect_log 'Flex edit: end ports read once the model is idle' "the next node's edit did not read the busy document"
 ui_expect_log 'Flex edit: end ports read, ' "the ports read once the job was let go"
-ui_expect_log 'TestDriver: done' "the next end node added while the display refinement runs"
+ui_expect_log 'Flex: Flex handles: delete n4 taken' "Delete during the refinement taken once the job was let go"
+ui_expect_log 'TestDriver: done' "the next end node added and a node deleted while the display refinement runs"
 # The app's message at the start of its line: the driver's logged step
 # (expect-never '...') only names it.
 if grep -q "^The document was read while a job computes it" "$UI_LOG"; then

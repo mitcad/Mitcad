@@ -25,7 +25,9 @@
 //! (`save_component.rs`): a sketch on one of its faces lies on a fixed
 //! plane, a projection keeps its curves unlinked, a body read becomes a
 //! hidden copy ([`Document::freeze_in_place_picks`], in the command's undo
-//! step, with a line in words for each). A joint to the assembly cannot be
+//! step, with a line in words for each). A cut scope's exclusions of the
+//! assembly go without a line (mitcad#6250): an automatic cut never reaches
+//! it (`features/extrude_scope.rs`). A joint to the assembly cannot be
 //! frozen and is refused. A projection made with Link to Assembly is not
 //! frozen: it stays linked to the assembly's file (mitcad#3496,
 //! `assembly_projections.rs`), for which the mode keeps where each body
@@ -55,6 +57,7 @@ use super::save_component::{CutKind, CutReference};
 use super::{DocState, Document, ModelError, invalid};
 use crate::assembly::{ExternalLink, inverse};
 use crate::exchange::ImportBody;
+use crate::features::extrude_scope::CutScope;
 use crate::features::{BaseDef, FeatureDef, FeatureEntry, PatternObjects};
 use crate::ids::{BodyUid, ComponentUid, FeatureUid, OccurrenceUid};
 use crate::kernel::Kernel;
@@ -366,6 +369,12 @@ impl<K: Kernel> Document<K> {
         let occurrence = next
             .assembly
             .place(made, ComponentUid::ROOT, Transform::IDENTITY);
+        // A design saved with an exclusion of the assembly around it
+        // (mitcad#6250) may name the occurrence just made: it is none of
+        // the design's, so it goes.
+        change_cut_scopes(&mut next, &|scope| {
+            scope.drop_exclusions_at(&|path| path.first() == Some(&occurrence));
+        });
         // A sub-assembly edited from the assembly around its design
         // (mitcad#3657): active, as the component the user is in.
         if let Some(inner) = context.inner
@@ -493,7 +502,16 @@ impl<K: Kernel> Document<K> {
         let mut next = self.state.clone();
         let mut references = Vec::new();
         self.freeze_scoped(&mut next, None, &is_outside, &inside, &mut references)?;
-        if references.is_empty() {
+        // What is noted is not all that changes: a cut scope loses its
+        // exclusions of the assembly without a line (mitcad#6250). Without
+        // a note no feature is added, only definitions differ.
+        let same = next.features.len() == self.state.features.len()
+            && next
+                .features
+                .iter()
+                .zip(&self.state.features)
+                .all(|(a, b)| Arc::ptr_eq(a, b) || a == b);
+        if references.is_empty() && same {
             return Ok(Vec::new());
         }
         let depth = self.undo_depth();
@@ -681,10 +699,30 @@ impl<K: Kernel> Document<K> {
     }
 }
 
+/// Changes the stored cut scopes of a state's features, active or not
+/// (Extrude, Revolve, Hole, Combine); a feature whose scope stays as it was
+/// is left alone.
+fn change_cut_scopes(state: &mut DocState, change: &dyn Fn(&mut CutScope)) {
+    for feature in &mut state.features {
+        let Some(stored) = feature.def.stored_cut_scope() else {
+            continue;
+        };
+        let mut scope = stored.clone();
+        change(&mut scope);
+        if scope == *stored {
+            continue;
+        }
+        if let Some(slot) = Arc::make_mut(feature).def.cut_scope_mut() {
+            *slot = Some(scope);
+        }
+    }
+}
+
 /// A state without the assembly shown while the design is edited in place:
-/// its component, occurrence, base feature and what was set on its bodies;
-/// the counters of new components, occurrences and features back where
-/// they were when nothing was made after it.
+/// its component, occurrence, base feature, what was set on its bodies and
+/// what the features' cut scopes name of it (mitcad#6250); the counters of
+/// new components, occurrences and features back where they were when
+/// nothing was made after it.
 fn without_context(state: &DocState, mode: &InPlaceMode) -> DocState {
     let mut s = state.clone();
     let c = mode.component;
@@ -707,6 +745,11 @@ fn without_context(state: &DocState, mode: &InPlaceMode) -> DocState {
         s.datum_display_sizes.retain(|f, _| !gone.contains(f));
         s.datum_screen_sizes.retain(|f| !gone.contains(f));
     }
+    // Every feature's, also one after the marker or whose scope is dormant,
+    // which the freezing after a command does not reach.
+    change_cut_scopes(&mut s, &|scope| {
+        scope.drop_places_at(&|path| path.first() == Some(&mode.occurrence));
+    });
     s.assembly.occurrences.retain(|o| o.component != c);
     s.assembly.components.retain(|x| x.uid != c);
     if s.assembly.active == c {

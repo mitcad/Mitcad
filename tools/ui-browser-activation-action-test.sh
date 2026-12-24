@@ -38,9 +38,9 @@ FILE=$WORK/activation.mitcad
 R='r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}'
 ACTION=collapse-previous-expand-target
 
-# Base:1 (C1) with a 30 x 20 x 10 block (sketch F1, Body1 F2.b0) at the
-# origin, Lid:1 (C2) placed 50 mm along X with the same block (sketch F3,
-# Body1 F4.b0); the root active.
+# Base:1 (C1) with a 30 x 20 x 10 block (sketch F1, body Base F2.b0) at
+# the origin, Lid:1 (C2) placed 50 mm along X with the same block (sketch
+# F3, body Lid F4.b0); the root active.
 cat > "$WORK/model.json" << EOF
 [
   {"cmd": "create_component", "name": "Base"},
@@ -96,9 +96,9 @@ expect_no_action() {
   echo "ok   $1"
 }
 
-# The bodies' rows: the design numbers its bodies across the components
-# (Base's Body1, Lid's Body2).
-declare -A BODY=(["$BASE"]="$BASE/Bodies/Body1" ["$LID"]="$LID/Bodies/Body2")
+# The bodies' rows: each component's only body takes the component's
+# name (Base's body Base, Lid's body Lid, mitcad#5791).
+declare -A BODY=(["$BASE"]="$BASE/Bodies/Base" ["$LID"]="$LID/Bodies/Lid")
 
 # expect_open COMPONENT: its branch open down to its body's row, which is
 # in sight (scrolled to when the rows are longer than the view).

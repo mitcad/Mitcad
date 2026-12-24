@@ -46,6 +46,7 @@ const Language kLanguages[] = {
                             "d",
                     "bestånd", "aktie", "stock"}},
     {"tr", "ham parça", {"stok", "envanter", "depo"}},
+    {"vi", "phôi", {"tồn kho", "hàng tồn", "cổ phiếu", "stock"}},
 };
 
 // CAM texts (the setup's stock, the nest's stock sheets, Simulate) and

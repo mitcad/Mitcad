@@ -25,7 +25,7 @@ mkdir -p "$root/build"
 work=$(mktemp -d "$root/build/ui-drafting-hatch.XXXXXX")
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 "$cli" run "$here/ui-scripts/drafting-hatch.json" --save "$work/drafting.mitcad" || exit 1
-export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=100
+export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/drafting-hatch.mitcad-ui
 # The user's own pattern file (mitcad#5015).
 export MITCAD_DRAFTING_PATTERNS=$here/ui-scripts/drafting-hatch.pat

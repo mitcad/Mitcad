@@ -10,6 +10,7 @@
 #include <QJsonObject>
 #include <QMap>
 #include <QRegularExpression>
+#include <QSet>
 #include <QStringList>
 
 #include "../browser/DocumentSnapshot.hpp"
@@ -472,14 +473,22 @@ QJsonValue SelectionItem::reference() const {
     }
     return owner;
   case SelectKind::Feature:
+    // A saved input kept as saved (mitcad#4669): the saved value.
+    if (isKeptInput(*this)) {
+      return keptInputValue(*this);
+    }
     // A curve feature's curve (mitcad#5478): the model's `{"feature"}`, as
     // a path and a line name it.
     if (geometry == featureCurveGeometry()) {
       return QJsonObject{{QStringLiteral("feature"), owner}};
     }
     return owner;
-  case SelectKind::Axis:
   case SelectKind::Point:
+    if (isFixedPoint(*this)) {
+      return QJsonDocument::fromJson(name.toUtf8()).object();
+    }
+    return owner;
+  case SelectKind::Axis:
   case SelectKind::Component:
     return owner;
   case SelectKind::None:
@@ -502,6 +511,28 @@ bool isFixedPlaneRef(const QJsonValue& ref) {
   const QJsonObject o = ref.toObject();
   return o.value(QStringLiteral("origin")).toArray().size() == 3 &&
          o.value(QStringLiteral("normal")).toArray().size() == 3;
+}
+
+SelectionItem fixedPointItem(const std::array<double, 3>& at, const QString& occurrence) {
+  const QJsonObject point{{QStringLiteral("point"), QJsonArray{at[0], at[1], at[2]}}};
+  return {SelectKind::Point, QStringLiteral("fixed"),
+          QString::fromUtf8(QJsonDocument(point).toJson(QJsonDocument::Compact)), QStringLiteral("point"), occurrence};
+}
+
+bool isFixedPoint(const SelectionItem& item) {
+  return item.kind == SelectKind::Point && item.owner == QStringLiteral("fixed") && !item.name.isEmpty();
+}
+
+std::optional<std::array<double, 3>> fixedPointOf(const SelectionItem& item) {
+  if (!isFixedPoint(item)) {
+    return std::nullopt;
+  }
+  const QJsonArray at =
+      QJsonDocument::fromJson(item.name.toUtf8()).object().value(QStringLiteral("point")).toArray();
+  if (at.size() != 3) {
+    return std::nullopt;
+  }
+  return std::array<double, 3>{at.at(0).toDouble(), at.at(1).toDouble(), at.at(2).toDouble()};
 }
 
 SelectionItem mountFrameItem(const QString& mount, const QString& occurrence) {
@@ -717,14 +748,18 @@ QString SelectionItem::creatingFeature() const {
   }
 }
 
-SelectKind preferredKind(const Selection& items) {
-  static const SelectKind order[] = {
+const std::array<SelectKind, 15>& preferredKindOrder() {
+  static const std::array<SelectKind, 15> order = {
       SelectKind::Profile,     SelectKind::Body,  SelectKind::Edge, SelectKind::Face,
       SelectKind::Vertex,      SelectKind::SketchCurve, SelectKind::SketchPoint,
       SelectKind::Plane,       SelectKind::Axis,  SelectKind::Point, SelectKind::Component,
       SelectKind::SketchConstraint, SelectKind::SketchDimension, SelectKind::Sketch,
       SelectKind::Feature};
-  for (const SelectKind kind : order) {
+  return order;
+}
+
+SelectKind preferredKind(const Selection& items) {
+  for (const SelectKind kind : preferredKindOrder()) {
     for (const SelectionItem& item : items) {
       if (item.kind == kind) {
         return kind;
@@ -732,6 +767,28 @@ SelectKind preferredKind(const Selection& items) {
     }
   }
   return SelectKind::None;
+}
+
+Selection itemsOfFirstKind(const std::vector<SelectKind>& kinds,
+                           const std::function<std::optional<SelectionItem>(std::size_t)>& resolve) {
+  Selection items;
+  QSet<SelectionItem> taken;
+  for (const SelectKind kind : preferredKindOrder()) {
+    for (std::size_t i = 0; i < kinds.size(); ++i) {
+      if (kinds[i] != kind) {
+        continue;
+      }
+      const std::optional<SelectionItem> item = resolve(i);
+      if (item && item->kind == kind && !taken.contains(*item)) {
+        taken.insert(*item);
+        items.append(*item);
+      }
+    }
+    if (!items.isEmpty()) {
+      break;
+    }
+  }
+  return items;
 }
 
 bool isWholeTextProfile(const SelectionItem& item) {
@@ -1025,6 +1082,55 @@ SketchItemCard sketchItemCard(const SelectionItem& item, const QJsonObject& sket
   }
   card.measured = measured; // the card's totals (mitcad#4624)
   return card;
+}
+
+// --- Saved inputs kept as saved (mitcad#4669)
+
+SelectionItem keptInputItem(const QJsonValue& saved, const QString& what) {
+  QJsonDocument document;
+  if (saved.isObject()) {
+    document = QJsonDocument(saved.toObject());
+  } else {
+    // A value that is no object (a point's reference by name): wrapped.
+    document = QJsonDocument(QJsonArray{saved});
+  }
+  return {SelectKind::Feature, QStringLiteral("kept"), QString::fromUtf8(document.toJson(QJsonDocument::Compact)),
+          what};
+}
+
+bool isKeptInput(const SelectionItem& item) {
+  return item.kind == SelectKind::Feature && item.owner == QStringLiteral("kept") && !item.name.isEmpty();
+}
+
+QJsonValue keptInputValue(const SelectionItem& item) {
+  if (!isKeptInput(item)) {
+    return QJsonValue(QJsonValue::Undefined);
+  }
+  const QJsonDocument document = QJsonDocument::fromJson(item.name.toUtf8());
+  if (document.isArray()) {
+    return document.array().isEmpty() ? QJsonValue(QJsonValue::Undefined) : document.array().first();
+  }
+  return document.object();
+}
+
+QString keptInputText(const SelectionItem& item) {
+  const QString& what = item.geometry;
+  if (what == QStringLiteral("fixed_path")) {
+    return QCoreApplication::translate("Selection", "Fixed path, kept as saved");
+  }
+  if (what == QStringLiteral("curves")) {
+    return QCoreApplication::translate("Selection", "Curves or edges, kept as saved");
+  }
+  if (what == QStringLiteral("fixed_point")) {
+    return QCoreApplication::translate("Selection", "Fixed point, kept as saved");
+  }
+  if (what == QStringLiteral("profile_curves")) {
+    return QCoreApplication::translate("Selection", "Profile of curves, kept as saved");
+  }
+  if (what == QStringLiteral("match")) {
+    return QCoreApplication::translate("Selection", "Matching points, kept as saved");
+  }
+  return QCoreApplication::translate("Selection", "Section, kept as saved");
 }
 
 } // namespace mitcad

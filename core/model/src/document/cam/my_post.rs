@@ -44,6 +44,32 @@ pub(super) fn fingerprint<T: Serialize + ?Sized>(tag: &str, value: &T) -> String
     format!("{:032x}", f.finish())
 }
 
+/// The letters of a program's code: no 0, O, 1 or I, which read alike.
+const CODE_LETTERS: &[u8; 32] = b"23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
+
+/// A program's code (setup sheets, SS1d): six letters from the program,
+/// the dialect and the units, the same on the sheet and in the program.
+/// `program` is the program's fingerprint without the post gate's
+/// failed checks, so that a program written anyway has the code its sheet
+/// shows.
+pub(super) fn program_code(program: &str, dialect: &str, units: Units) -> String {
+    let mut f = Fingerprint::new("mitcad-cam-program-code");
+    f.str(program);
+    f.str(dialect);
+    f.str(match units {
+        Units::Millimetres => "mm",
+        Units::Inches => "in",
+    });
+    let mut bits = f.finish();
+    (0..6)
+        .map(|_| {
+            let c = CODE_LETTERS[(bits & 31) as usize] as char;
+            bits >>= 5;
+            c
+        })
+        .collect()
+}
+
 fn text_hash(text: &str) -> String {
     let mut f = Fingerprint::new("mitcad-cam-posted-text");
     f.str(text);
@@ -156,13 +182,18 @@ impl<K: Kernel> Document<K> {
                 c
             }
         };
+        let record_code = record.code.clone();
         let record = json!({
             "dialect": record.dialect,
             "units": record.units,
             "program": record.program,
             "choices": record.choices,
-            "mitcad": format!("MitCad {}", env!("CARGO_PKG_VERSION")),
+            "mitcad": mitcad_appinfo::program(),
         });
+        let mut record = record;
+        if let Some(code) = record_code {
+            record["code"] = json!(code);
+        }
         (compare, record)
     }
 
@@ -192,6 +223,8 @@ impl<K: Kernel> Document<K> {
             text,
             text_hash: hash,
             lines,
+            code: record.code,
+            file: record.file,
         };
         let setups: Vec<u32> = cam.setups.iter().map(|s| s.id).collect();
         cam.posted
@@ -442,4 +475,6 @@ pub(super) struct PostRecordFields {
     pub units: Units,
     pub program: String,
     pub choices: String,
+    /// The program's code (SS1d); none on a lathe.
+    pub code: Option<String>,
 }

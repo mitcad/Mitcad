@@ -8,10 +8,11 @@
 #   2. Show on Toolbar ▸ Revolve, from Create's caption (the way back also
 #      where a group menu's rows have no row menu): its button again.
 #   3. Remove from Toolbar from Revolve's row in Create's menu.
-#   3b. Reset This Group from Create's caption (mitcad#3291): Create as
+#   3b. Reset This Group from Create's caption (mitcad#3291) asks first
+#      (mitcad#6257): cancelled, nothing changes; Reset gives Create as
 #      the default has it, Inspect still after Modify, Modify's Sweep and
 #      Draft's pin in Modify kept.
-#   4. Preferences › Display › Restore Default Layout: Sweep in Create only,
+#   4. Preferences › Appearance › Restore Default Layout: Sweep in Create only,
 #      Revolve's button back, Inspect after Construct again.
 # Preferences is a dialog on Windows and Linux and the Settings window on
 # macOS; the button acts at once in both.
@@ -90,10 +91,24 @@ sleep 300
 
 # 3b. Reset This Group from Create's caption (mitcad#3291): Revolve's
 # button back and Draft (added to Create) gone from Create; Inspect stays
-# after Modify, Sweep in Modify and Draft pinned in Modify.
+# after Modify, Sweep in Modify and Draft pinned in Modify. Cancelled
+# first (mitcad#6257): nothing changes.
 mark
 context-menu-logged '^Ribbon SOLID/CREATE at ' 'Reset This Group'
 wait-log '^Ribbon caption menu SOLID/CREATE: .*Reset This Group'
+wait-log '^Toolbar group reset asked: SOLID/CREATE$'
+focus-dialog '^(Reset This Group|Reset the Create group[?])$'
+key Escape
+wait-log '^Toolbar group reset cancelled: SOLID/CREATE$'
+focus-main
+wait-idle
+expect-no-log '^Toolbar group reset: '
+expect-no-log '^Ribbon groups made again from the layout$'
+mark
+context-menu-logged '^Ribbon SOLID/CREATE at ' 'Reset This Group'
+focus-dialog '^(Reset This Group|Reset the Create group[?])$'
+button '^Reset$'
+focus-main
 wait-log '^Toolbar group reset: SOLID/CREATE \(0 pins cleared\)$'
 wait-log '^Ribbon groups made again from the layout$'
 wait-log '^Ribbon groups of SOLID: CREATE, MODIFY, INSPECT, ASSEMBLE, CONSTRUCT, '
@@ -118,7 +133,7 @@ wait-idle
 
 # 4. Restore Default Layout.
 mark
-command tools.preferences.display
+command tools.preferences.appearance
 focus-dialog '^(Preferences|Settings)$'
 focus-widget restoreDefaultLayout
 key space

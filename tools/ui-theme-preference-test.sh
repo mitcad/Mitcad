@@ -30,7 +30,6 @@ here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 . "$here/ui-test-lib.sh"
 trap 'ui_cleanup' EXIT
 unset GTK_THEME MITCAD_TEST_COLOR_SCHEME
-export MITCAD_TEST_STEP_MS=100
 export MITCAD_TEST_INPUT=$here/ui-scripts/theme-preference.mitcad-ui
 export MITCAD_START_PAGE=1
 CONF=$XDG_CONFIG_HOME/Mitcad/Mitcad.conf

@@ -11,7 +11,10 @@
 #      hide and the next click goes to the profile's side.
 #   2. Profile Hole Drill; a click on the upright's x+ side: the preview
 #      lists four M5 clearance holes and From takes the end nearest the
-#      click (mitcad#4533); From End A and Offset 100 set after it.
+#      click (mitcad#4533). End A and End B are marked at the upright's two
+#      ends (mitcad#6293): From End B puts the bracket at the one, From End
+#      A at the other, and both stay marked while Across takes the holes off
+#      the side. Offset 100 set after it.
 #      While its ghost shows where it goes, the bracket is left out where
 #      it is (mitcad#4533, item 29): its body is not drawn.
 #   3. Mount: the bracket lies on the side, centred across it, its near
@@ -63,8 +66,32 @@ wait-log '^Bodies shown: (?!.*F2[.]b0 in O2)' 30
 # Nor the bracket's picks' highlight (mitcad#4533: the component's blue
 # and its mount face's colour stayed where it was).
 wait-log '^Mount Component picks left out with the component the preview hides: [1-9]' 30
+# End A and End B at the upright's ends (mitcad#6293), beside the holes'.
+wait-log '^Preview marker Mount Component End A world [^,]+,[^,]+,(-?0|[^,]+e-[0-9]+) at ' 30
+wait-log '^Preview marker Mount Component End B world [^,]+,[^,]+,500 at ' 30
 wait-idle
+# From End B, Offset 0: flush with the end marked so (its holes 8 and 32
+# from it); From End A: with the other.
+mark
+qt-choice input_from 'End B'
+wait-log '^Preview marker Mount Component [1-4] world 10,[^,]+,492 at ' 30
+wait-log '^Preview marker Mount Component End B world [^,]+,[^,]+,500 at ' 30
+wait-idle
+mark
 qt-choice input_from 'End A'
+wait-log '^Preview marker Mount Component [1-4] world 10,[^,]+,8 at ' 30
+wait-log '^Preview marker Mount Component End A world [^,]+,[^,]+,(-?0|[^,]+e-[0-9]+) at ' 30
+wait-idle
+# The holes beside the profile: refused, the ends still marked.
+mark
+type-in '^Panel Mount Component input across at ' '100'
+wait-log '^Inspect Mount Component: failed: .*meets no wall' 30
+wait-log '^Preview marker Mount Component End A world ' 30
+wait-log '^Preview marker Mount Component End B world [^,]+,[^,]+,500 at ' 30
+wait-idle
+mark
+type-in '^Panel Mount Component input across at ' '0'
+wait-log '^Inspect Mount Component: mount Bracket on .* from a 0: drill M5, drill M5, drill M5, drill M5$' 30
 wait-idle
 mark
 type-in '^Panel Mount Component input offset at ' '100'
@@ -113,6 +140,9 @@ wait-log '^Mount Component: editing the mount of .* [(]100( mm)? from a, drill h
 wait-log '^Editing F[0-9]+ with Mount Component$' 30
 wait-log '^Inspect Mount Component: mount Bracket on .* from a 100: drill M5, drill M5, drill M5, drill M5$' 30
 wait-log '^Occurrences left out for the preview: O2$' 30
+# The ends marked in the edit too (mitcad#6293).
+wait-log '^Preview marker Mount Component End A world [^,]+,[^,]+,(-?0|[^,]+e-[0-9]+) at ' 30
+wait-log '^Preview marker Mount Component End B world [^,]+,[^,]+,500 at ' 30
 wait-idle
 mark
 key Escape

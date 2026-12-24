@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: MIT
 // Mass properties, bounding boxes and face and edge descriptions.
 
+#include <array>
+#include <cmath>
 #include <thread>
 
 #include <BRepBuilderAPI_Copy.hxx>
 #include <BRep_Builder.hxx>
 #include <TopExp_Explorer.hxx>
 #include <TopoDS.hxx>
+#include <TopoDS_Compound.hxx>
 #include <BRepBuilderAPI_MakeVertex.hxx>
 #include <BRepExtrema_DistShapeShape.hxx>
 
@@ -32,6 +35,41 @@ void test_mass_properties_and_box() {
   const BoundingBox round = bounding_box(*extrude("F3", {circle(5, 0, 0, 5)}, 0, 10));
   CHECK(near(round.min.X(), -5, 1e-4) && near(round.max.Y(), 5, 1e-4));
   CHECK(bounding_box(Shape(TopoDS_Shape())).empty);
+}
+
+// The second moments about the origin (mitcad#6249): a block's exact ones,
+// and two holes moved evenly apart, which only they tell.
+void test_second_moments() {
+  // A block from (-10, 5, 0) to (50, 45, 20).
+  const std::array<double, 6> block = second_moments(*extrude("F2", {rectangle(1, -10, 5, 60, 40)}, 0, 20));
+  const auto over = [](double a, double b, int power) {
+    return (std::pow(b, power + 1) - std::pow(a, power + 1)) / (power + 1);
+  };
+  const double x[3] = {over(-10, 50, 0), over(-10, 50, 1), over(-10, 50, 2)};
+  const double y[3] = {over(5, 45, 0), over(5, 45, 1), over(5, 45, 2)};
+  const double z[3] = {over(0, 20, 0), over(0, 20, 1), over(0, 20, 2)};
+  const std::array<double, 6> exact = {x[2] * y[0] * z[0], x[0] * y[2] * z[0], x[0] * y[0] * z[2],
+                                       x[0] * y[1] * z[1], x[1] * y[0] * z[1], x[1] * y[1] * z[0]};
+  for (std::size_t i = 0; i < exact.size(); ++i) {
+    CHECK(std::abs(block[i] - exact[i]) < 1e-9 * std::abs(exact[0]));
+  }
+  // Two round bars, each 10 and then 20 from the middle.
+  const auto pair = [](double apart) {
+    TopoDS_Compound both;
+    BRep_Builder builder;
+    builder.MakeCompound(both);
+    for (const double side : {-1.0, 1.0}) {
+      builder.Add(both, extrude("F3", {circle(5, side * apart, 0, 3)}, 0, 10)->occt());
+    }
+    return Shape(both);
+  };
+  const Shape near_pair = pair(10.0);
+  const Shape far_pair = pair(20.0);
+  const MassProperties a = mass_properties(near_pair);
+  const MassProperties b = mass_properties(far_pair);
+  CHECK(near(a.volume, b.volume) && near(a.area, b.area) && a.center.Distance(b.center) < 1e-9);
+  const double moved = second_moments(far_pair)[0] - second_moments(near_pair)[0];
+  CHECK(near(moved, a.volume * (20.0 * 20.0 - 10.0 * 10.0)));
 }
 
 void test_enclosing_box_and_edge_faces() {
@@ -220,6 +258,7 @@ void test_changed_volume() {
 
 void query_tests() {
   test_mass_properties_and_box();
+  test_second_moments();
   test_enclosing_box_and_edge_faces();
   test_face_and_edge_infos();
   test_measured_from_threads();

@@ -30,6 +30,11 @@ example `Origin: XY`. The sketch starts there, also when the body is
 transparent. When the pick ends, the view draws the origin planes as
 before.
 
+A sketch with tens of thousands of curves, for example an inserted
+drawing, takes a moment to open for editing. A window shows the progress
+meanwhile. **Cancel** or Esc in it leaves the design, the selection and
+the view as they were.
+
 When a sketch starts, and when you edit one, the view turns to look
 straight at the sketch's plane with the sketch's y axis up. With
 **Smooth view transitions** on (the Navigation page's Mouse and Trackpad
@@ -68,11 +73,11 @@ system's arrow, also while a sketch tool is active. Beside the arrow,
 above and to the right of its tip, a small badge shows the active tool's
 icon, and a second badge shows when **Construction (X)** is on for the
 tool's new geometry. Where the tool snaps, the snap marker shows it. With
-**High-contrast pointer** in **Tools › Preferences › Display**, the arrow
+**High-contrast pointer** in **Tools › Preferences › Appearance**, the arrow
 is the high-contrast one.
 
-Two preferences beside **High-contrast pointer** in **Tools › Preferences
-› Display** change the pointer while you sketch. Both are off by
+Two preferences in the **Pointer** section of **Tools › Preferences ›
+Sketch** change the pointer while you sketch. Both are off by
 default:
 
 - **Sketch pen pointer**: while you create or edit a sketch, the pointer
@@ -204,7 +209,7 @@ Pattern** for that pattern, or right-click it for **Edit Pattern** and
 when its copies are hard to tell apart in the view. Likewise,
 double-click an Equal Spacing step to open **Edit Equal Spacing** for
 that spacing (also when it has a Common Spacing Dimension), or
-right-click it for **Edit Equal Spacing**. While **Show constraints** is
+right-click it for **Edit Equal Spacing**. While **Constraints** is
 off, rest the pointer on a constraint's step, or on a constraint's row in
 a step's list, to see that one constraint's symbol in the view: it stays
 for a moment after the pointer leaves, so you can move to it and click it,
@@ -220,7 +225,7 @@ back.
 
 **Sketch steps above the timeline.** To see where the sketch stands in
 the timeline while you edit it, set **Sketch steps** in Preferences ›
-Display to **Above the timeline** (the default is **In place of the
+Browser and Timeline to **Above the timeline** (the default is **In place of the
 timeline**). The timeline then stays where it is while you edit a sketch,
 with the sketch's icon (or its row in the History list) highlighted, and
 the sketch's work steps show above it: over the view right above the
@@ -242,7 +247,7 @@ points in the view, if the sketch is shown; a click on a step does not
 open the sketch. The card closes when the pointer has left both the icon
 and the card, unless you selected the sketch (or clicked its icon) while
 the card was open, and when you select something else. Every open window changes at once; **Restore Defaults**
-for Display sets it back to **In place of the timeline**.
+for Browser and Timeline sets it back to **In place of the timeline**.
 
 On a planar face, the face's edges also bound the sketch's profiles.
 For example, draw an octagon inside a circular face: the area between
@@ -304,15 +309,30 @@ A text on a path follows its curve: move the curve instead. A Position
 X or Y that is a parameter or a formula keeps the text where the formula
 puts it; the hint of a drag names the formula.
 
-The sketch palette is on the right of the view. It shows the degrees of
-freedom, the options, your most used sketch tools and the constraint
-buttons. The options are construction, signed distances, snap to grid,
-snap to line extensions and point alignment (refer to [Snaps and auto
-constraints](#snaps-and-auto-constraints)), options to show dimensions, constraints, points and profiles, Hide
-Above Sketch and Look At.
+The sketch palette is on the right of the view. It shows the sketch's
+name, its options, your most used sketch tools and the constraint
+buttons; the degrees of freedom show on the badge in the corner of the
+view. The options are in three sections:
 
-In the Floating layout the palette's section headings (Settings, Create,
-Modify, Constraints and Auto constraint) fold: click a heading, or reach
+- **Settings**: Construction (X) and Keep Selection, Project Body
+  References as Construction, 3D Sketch and Look At.
+- **Show**: what the view draws while you edit the sketch. Each box is
+  checked while what it names is shown: *Dimensions*, *Axes*,
+  *Constraints* (with its filter), *Points*, *Profiles*, *Open Ends*,
+  *Unconstrained*, *Bodies* and *Above Sketch*.
+- **Snap to**: *Grid*, *Line Extensions* and *Point Alignment* (refer to
+  [Snaps and auto constraints](#snaps-and-auto-constraints)).
+
+The gear at the right end of the palette's title row opens
+**Preferences › Sketch** (on macOS, **MitCad › Settings › Sketch**),
+where the settings each sketch starts from are, among them *Dimension
+text*, *Remember variants* and *Share variants with toolbar*. The 3D
+Sketch Palette has the same gear. The tool that runs and how to end it
+show on the hint line, not in the palette: each 2D tool's prompt ends
+with "Esc ends the tool; Enter accepts typed values."
+
+In the Floating layout the palette's section headings (Settings, Show,
+Snap to, Create, Modify, Constraints and Auto constraint) fold: click a heading, or reach
 it with Tab and press Space, to hide its section's rows, and again to
 show them. The card gets shorter at once, so that the sections below
 fit without scrolling where they can; a short window under the
@@ -349,8 +369,8 @@ start often from the list gets a button of its own in the section the
 next time you open a sketch. A section whose commands all have buttons
 shows no **…** button.
 
-Below the groups, two options decide what happens to the chosen
-variants:
+Two options in **Preferences › Sketch** (the gear at the palette's top
+right opens it) decide what happens to the chosen variants:
 
 - *Remember variants* keeps them when you close MitCad, for every
   design you open or create. Turn it off and the next session starts
@@ -394,12 +414,31 @@ is construction geometry: all of it, a slot's whole outline too (its
 center line or center arc is construction in any case), so that
 construction geometry makes no profile.
 
-*Keep selection*, at the right of Construction (X), is checked by
+*Keep Selection*, at the right of Construction (X), is checked by
 default: the selected geometry stays selected after a constraint and
 after Construction (X), for the next one. Clear it to have nothing
 selected after each of them (refer to [Constraints](#constraints)). It is
 the same setting as **Keep the selection after a constraint** in
 Preferences › Sketch, and MitCad remembers it.
+
+*Project Body References as Construction*, under Construction (X), is
+off by default. MitCad projects a body's edge into the sketch by itself
+when a drawing tool's point snaps to it (on the edge, at its midpoint or
+at a round edge's center, or where the sketch plane cuts a face), when
+Point is placed on it, when a pasted or dragged point is held on it, and
+when Sketch Dimension or a constraint uses it. Normally such a curve is
+normal sketch geometry: it can bound profiles and split a region in two,
+so Extrude offers different regions. Check the box to have those new
+curves added as construction geometry instead: they still follow the
+body (linked) and still hold what you drew, but they bound no profile.
+Corners stay points. A projection that the sketch already has is used
+again as it is, whether it is construction geometry or not. Project and
+Project with Options… keep their own Geometry Type, and the outline a new
+sketch on a face gets keeps its own, so you can still project edges that
+bound profiles there. The choice is saved at once and kept for the next
+start; it is the same setting as **Project body references as
+construction** in Preferences › Sketch. With **Add constraints while
+drawing** off, a snap projects nothing either way.
 
 While a drawing tool runs and new geometry is construction geometry,
 the pointer shows a second badge beside the tool's icon (beside the
@@ -412,7 +451,7 @@ geometry is never construction geometry (Point, Text) do not show it,
 and selecting curves does not change it: it shows the mode for new
 geometry only.
 
-*Show points* draws the end points, center points and sketch points.
+*Points* draws the end points, center points and sketch points.
 It is off by default, so that a dense sketch reads more easily: the
 points on curves (the ends of lines and arcs, a spline's points) are then
 not drawn, while a circle's, arc's or ellipse's center point keeps its
@@ -425,18 +464,24 @@ the sketches shown in the design and 3D sketches. Turn it on and the
 points are drawn in every sketch and every design window until you close
 MitCad or turn it off again; the next start begins without them. To have
 the points drawn from the start, turn on **Show sketch points** in
-**Tools › Preferences › Sketch** (on macOS, **MitCad › Settings**): *Show
-points* then starts checked, and a change of the preference applies to
+**Tools › Preferences › Sketch** (on macOS, **MitCad › Settings**):
+*Points* then starts checked, and a change of the preference applies to
 the open sketches at once. If the center points of many arcs, fillets or
 circles crowd the sketch, turn off **Show center points** on the same
-page: while *Show points* is off, a circle's, arc's or ellipse's center
+page: while *Points* is off, a circle's, arc's or ellipse's center
 point is then not drawn either, like the other points on curves, and you
 can still point at it, snap to it, drag it and select it; sketch points on
-no curve keep their crosses. *Show points* on draws every point, center
+no curve keep their crosses. *Points* on draws every point, center
 points included, whatever Show center points says. Show center points
-applies to every sketch and every design window at once.
+applies to every sketch and every design window at once. Outside sketch
+mode, while a command's selection takes sketch points (Hole's Place On
+and Sketch Points, and the Place On of the other commands that place
+something at a point), every point of the
+sketches shown is drawn with its marker, as with *Show points* on, so
+that you can see where to click; when the selection is done, the points
+are drawn as these settings say again.
 
-*Show dimensions* in the palette applies to the sketch that is open. To
+*Dimensions* in the palette applies to the sketch that is open. To
 see a sketch's dimensions after you finish it, for example to check the
 sizes of several components at a glance, right-click the sketch in the
 browser (or in the timeline) and choose **Show Dimensions**. Its
@@ -447,16 +492,21 @@ design keeps the setting when you save it. You can turn it on for as
 many sketches as you like, in any components. Point at a dimension to
 see its name and expression; double-click it to open the sketch and
 change its value. These dimensions are only for reading: the model's
-tools do not pick them and nothing snaps to them. Each change is one
-step in Undo. When you open the sketch, the palette's *Show dimensions*
+tools do not pick them and nothing snaps to them. While a command such
+as Extrude or Revolve asks you to pick profiles, they are hidden so that
+they do not cover the profiles; they come back when another pick of the
+command takes over (such as Revolve's Axis), or when you finish or
+cancel it. Typing a value, such as Extrude's distance, keeps them
+hidden. The sketch keeps its setting. Each change is one
+step in Undo. When you open the sketch, the palette's *Dimensions*
 decides again; when you finish it, the sketch's own setting applies.
 3D sketches do not have this setting.
 
-*Show constraints* draws the constraint symbols, the Fix symbols of
+*Constraints* draws the constraint symbols, the Fix symbols of
 fixed points and curves among them. Each row of symbols stands beside
 its point or curve, clear of the values, the other rows, the curves and
 the points you can click (the centers of circles, arcs and ellipses,
-points on no curve, and with *Show points* on every point), so that a
+points on no curve, and with *Points* on every point), so that a
 click or a drag on a curve or point reaches it and not a symbol. Where
 there is no room nearby, the row moves farther away and a dotted line
 leads to it. In a dense sketch, **Filter** beside
@@ -471,8 +521,8 @@ geometry are not drawn and cannot be clicked or selected with a window.
 Click **×** (Remove Filter) beside the button to show everything again.
 **Filter** then offers your last choices, so you can apply them again.
 The filter changes only what is shown: the sketch, its constraints and
-projections, its solve and its profiles stay as they are. *Show
-constraints* still hides or shows all the symbols, and every sketch
+projections, its solve and its profiles stay as they are.
+*Constraints* still hides or shows all the symbols, and every sketch
 opens without a filter.
 
 To find the constraints and dimensions of one curve or point in a
@@ -483,8 +533,8 @@ them, while the others keep their usual look. A curve also shows those
 of its own end points and center (and a conic's shoulder point), such as
 a Coincident that holds a line's end on a circle; a spline's other
 points and the sketch origin's relations with other curves are left out.
-A point shows only its own. If *Show constraints* or
-*Show dimensions* is off, the curve's or point's own symbols and
+A point shows only its own. If *Constraints* or
+*Dimensions* is off, the curve's or point's own symbols and
 dimensions are drawn anyway, and only those. Moving the pointer across
 the sketch shows nothing, so the view does not flicker. You can move the
 pointer from the curve or point to one of its symbols or values: they
@@ -493,7 +543,7 @@ and you can click them to select them (and press Delete to delete one)
 or double-click a value to change it, as you would when they are shown.
 Another curve or point takes over only when you rest the pointer on it
 away from the shown symbols and values. A symbol is never drawn under a
-value, also when *Show dimensions* is off. They go about a
+value, also when *Dimensions* is off. They go about a
 second after the pointer leaves both the curve or point and them, and at
 once when you start a tool, drag geometry or finish the sketch. The two
 check boxes in the palette stay as they are.
@@ -522,20 +572,28 @@ Nothing is selected or changed; the highlight goes when the pointer
 leaves the symbol or the view. Projected geometry the palette's filter
 hides stays hidden.
 
+A Tangent between two curves always shows a symbol beside each of its
+curves, also when a curve is tangent to several others: an arc tangent
+to two lines shows two Tangent symbols, one for each line, and each line
+shows its own. Each symbol belongs to its one pair: clicking it selects
+that Tangent, pointing at it shows its two curves, and deleting it from
+either curve removes only that pair. A printed sketch with its
+constraints shows the same symbols.
+
 Press **A** in a sketch (**Hide/Show Constraints and Dimensions**, also
-in the Constraints menu) to turn *Show dimensions* and *Show
-constraints* on together when either is off, or off together when both
+in the Constraints menu) to turn *Dimensions* and
+*Constraints* on together when either is off, or off together when both
 are on; the check boxes follow. While you type in a value field, A is a
 letter of the value. You can give
 the command another key in Tools › Keyboard Shortcuts (Sketch).
 
-MitCad remembers *Show dimensions* and *Show constraints* for the next
+MitCad remembers *Dimensions* and *Constraints* for the next
 start, however you change them: with the check boxes, with A, or when a
-double-click on a dimension outside the sketch turns *Show dimensions*
+double-click on a dimension outside the sketch turns *Dimensions*
 on. A change holds at once in every sketch and every design window. Until
 you first turn them off, both are on. The design does not keep them.
 
-*Show profiles* shades the closed regions of the sketch, which Extrude
+*Profiles* shades the closed regions of the sketch, which Extrude
 and Revolve take. A shape inside another, such as a hole in a plate, is
 drawn as an outline without shading: the plate around it is shaded, not
 the hole. You can still point at a hole and click it, for example to
@@ -543,12 +601,11 @@ extrude it on its own. When closed curves of the sketch cross each
 other, all of its regions are shaded. The sketches shown in the design
 are shaded the same way. Each sketch opens with it on. To have sketches open
 with it off, turn off **Show profiles when a sketch opens** in
-Preferences › Sketch. *Show profiles* in the palette still turns the
-shading on or off, for the sketch that is open only. The small settings
-button after *Show profiles* opens Preferences at that setting (see
-[Settings behind a field](browser-timeline-and-parameters.md#settings-behind-a-field)).
+Preferences › Sketch. *Profiles* in the palette still turns the
+shading on or off, for the sketch that is open only. The gear at the
+right end of the palette's title row opens Preferences › Sketch.
 
-*Show profiles* is for the sketch you are editing. How strongly every
+*Profiles* is for the sketch you are editing. How strongly every
 sketch's regions are shaded, the finished sketches shown in the design
 included, is **Profile fill** in Preferences › Sketch: its color and its
 **Opacity**, from 0 % (outlines only) to 60 % (40 % by default). Under a
@@ -561,7 +618,7 @@ where no shown curve draws the edge. While a command such as Extrude asks
 for profiles, the regions on offer are drawn through the bodies with
 their whole outlines.
 
-*Show Open Ends*, on the row after *Show profiles*, finds the joins you
+*Open Ends*, on the row after *Points* and *Profiles*, finds the joins you
 missed: it draws a hollow red square round each end of a sketch curve
 that meets no other curve, and the same row says how many are left
 (**Open ends: 6**, also 0). One such end keeps the curves round it from
@@ -574,15 +631,15 @@ found as the regions are: an end that touches another curve, a line that
 ends on the middle of another (a T) and, in a sketch on a face, a line
 that ends on the face's edge are joined; a point, a construction curve
 and a closed curve such as a circle have no ends to show. It works
-whatever *Show points* and *Show profiles* say, starts off each time you
-edit a sketch, and changes nothing in the sketch: joining is up to you.
+whatever *Points* and *Profiles* say, and changes nothing in the sketch:
+joining is up to you. The box is off at first and then stays as you last
+set it: for the next sketch you edit, in every open design and after you
+restart MitCad.
 
-*Curvature Comb*, beside *Show points*, draws the curvature comb of the
-selected curves, or of the splines, conics and ellipses when nothing is
-selected, with their inflection points, and follows them as you drag
-(refer to [Curvature Comb](modify-features.md#curvature-comb)). While it is checked, its
-*Density* and *Scale* are under it. It is off at first and remembered for
-the next sketches.
+For a curvature comb in a sketch, start Inspect › *Curvature Comb* while
+you edit it: its panel opens over the sketch, and the kept comb follows
+the curves as you drag them (refer to [Curvature
+Comb](modify-features.md#curvature-comb)).
 
 The *Create* section of the palette, above *Constraints*, has two rows
 of buttons for the sketch tools that you use most, for drawing and for
@@ -626,16 +683,19 @@ buttons than between other buttons, so that a click meant for Finish
 Sketch does not cancel the sketch. It has no key: Esc never leaves a sketch that
 you changed.
 
-*Hide Above Sketch* cuts the bodies at the sketch plane. Thus other
+Clear *Above Sketch* (in Show) to cut the bodies at the sketch plane and
+hide what is in front of it. Thus other
 parts of a body do not hide a sketch on a face below them. You cannot
 select the cut bodies while they are cut. MitCad draws the faces where
 it cuts the bodies in a color of their own, with hatches, as in Section
 Analysis. The bodies stay cut while the panel of a sketch command is
 open and its preview is shown (Offset, Mirror, the patterns, Project,
-sketch Fillet and others). The option stays on for the next sketch.
+sketch Fillet and others). The bodies stay cut in the next sketch too,
+until you check *Above Sketch* again.
 
-*Hide Bodies*, directly below Hide Above Sketch, hides the bodies while
-you edit the sketch, so that you see only what you draw. **V** (the
+Clear *Bodies* (in Show, beside Unconstrained) to hide the bodies while
+you edit the sketch, so that you see only what you draw; check it to
+show them again. **V** (the
 command **Hide/Show Bodies**, also in the command search and in Tools ›
 Keyboard Shortcuts) does the same, with or without a selection: in the
 sketch, while a drawing tool runs (the line you draw stays in progress),
@@ -645,15 +705,15 @@ drawing tool shows beside the pointer, and the field that a command's
 panel gives the keyboard by itself (Offset's distance once you picked
 the curves), pass V on until you type into them or click them; then, as
 any text field that has the keyboard, they take V as a letter.
-The check box follows the key at once.
+The *Bodies* box follows the key at once.
 Hidden are all the bodies the sketch would show: the body whose face
 the sketch is on, the bodies on both sides of the sketch plane, the
 bodies of components, and a flat pattern shown in place of its body,
-with the faces Hide Above Sketch cuts. You cannot pick or snap to them
+with the faces a cleared *Above Sketch* cuts. You cannot pick or snap to them
 while they are hidden. The sketch, its projections and the curves you
 project stay. V again, or the check box, shows the bodies as before:
 what is hidden in the Browser or isolated stays hidden, and transparent
-bodies and Hide Above Sketch's cut are as they were. Nothing of it is an
+bodies and the cut of a cleared *Above Sketch* are as they were. Nothing of it is an
 Undo step, and the design does not change.
 
 *Fade Bodies*, in the context menu of the sketch beside *Hide Bodies*
@@ -675,9 +735,10 @@ construction geometry show through the same way. What is in sight looks
 as before. Thus you can turn the view and still see what you drew on
 the other side of a body, for example on a plane through the middle of
 a solid. You select the dimmed items as before. While you edit a sketch,
-other sketches that the view shows stay hidden behind the bodies. Hide
-Above Sketch still cuts the bodies on the side the sketch faces; from
-the other side the sketch shows through the bodies that are left.
+other sketches that the view shows stay hidden behind the bodies. A
+cleared *Above Sketch* still cuts the bodies on the side the sketch
+faces; from the other side the sketch shows through the bodies that are
+left.
 
 When no sketch is open, every sketch that the view shows is drawn
 through the bodies the same way, and its profiles show as a faint fill.
@@ -695,8 +756,8 @@ search). One undo step undoes it.
 The sketch's X and Y axes run across the view through the sketch's
 origin. The origin has a ring. The sketch always shows its origin and
 axes, also when the eye of the Origin folder is off. To hide the two axis
-lines, uncheck *Show axes* in the Sketch Palette's Settings, beside *Show
-dimensions*: the ringed origin stays, the tools still snap onto the axes
+lines, uncheck *Axes* in the Sketch Palette's Show section, beside
+*Dimensions*: the ringed origin stays, the tools still snap onto the axes
 and Sketch Dimension, the constraints and Mirror still pick them, and an
 axis shows while the pointer is over it, a tool snaps onto it or it is
 selected. The choice holds at once in every sketch, component and design
@@ -811,13 +872,20 @@ In a busy sketch, **Show Unconstrained** finds what is still free. It
 selects every curve and point that is not fully constrained, including
 construction and projected geometry, so they show in the selection
 color, and the status bar says how many there are. You can then delete
-them, fix them or add constraints to them. Click **Show Unconstrained**
-in the Sketch Palette, or click the degrees of freedom badge in the
-corner of the view. The badge is where the sketch's degrees of freedom
+them, fix them or add constraints to them. Click the degrees of freedom
+badge in the corner of the view. The badge is where the sketch's degrees of freedom
 (or *fully constrained*) show; the Sketch Palette shows a status only
 when the constraints conflict or the sketch does not solve. You can also
 choose it in the sketch's context menu or in the Constraints menu of the
 Sketch tab.
+
+To keep an eye on what is free while you work, check *Unconstrained* in
+the palette's Show section instead. The curves that are not fully
+constrained then keep a teal halo, and their free points too while
+*Points* is checked. Nothing is selected, so your clicks and selections
+work as before. The halo follows each change: add a constraint or a
+dimension and what it fixes loses its halo at once; Undo brings it
+back. Each sketch opens with it cleared.
 
 Construction lines do not need to be fully constrained. To check only
 the curves that make the sketch's profiles, choose **Show Unconstrained
@@ -874,28 +942,32 @@ points, curve ends, midpoints and curves as a point you draw does, and
 the snap marker shows where. Drop it there and it stays joined: dropped
 on a point it becomes coincident with it, dropped on a curve it stays on
 that curve. So you can close an open chain of lines by dragging its last
-end onto its first. Undo takes back the drag and the join in one step.
+end onto its first. The point also snaps to the corners and edges of a
+visible body that lie in the sketch plane; dropped there, the corner or
+edge is projected into the sketch and the point is joined to it. Undo
+takes back the drag and the join in one step.
 When the join would conflict with the sketch's other constraints, the
-point is not joined, and the status bar says why. Hold Shift (or Alt,
+point is not joined, nothing is projected, and the status bar says why.
+Hold Shift (or Alt,
 where your desktop leaves Alt-drags to MitCad) to drag without
 snapping; releasing that Alt does not open the menus.
 
 While a tool is active, the pointer stays your system's arrow, with the
 tool's icon in a small badge above and to the right of its tip, and the
 snap marker shows where the point snaps. With **Sketch precision cross**
-on the Display page of Tools › Preferences, the pointer is a slim cross
+on the Sketch page of Tools › Preferences, the pointer is a slim cross
 with the tool's icon instead, and a small square in the center gap of
 the cross shows that the point snaps to geometry.
 
 If the pointer is hard to find on your screen, turn on **High-contrast
-pointer** on the Display page of Tools › Preferences. The pointer in the
+pointer** on the Appearance page of Tools › Preferences. The pointer in the
 3D view then becomes a compact blue arrow with a dark outline and a
 white edge, also while you sketch, and the sketch cross (with **Sketch
 precision cross**) gets the same blue, dark and white lines. It stays visible on light and dark backgrounds and over the
 model. The point that a click picks does not change: it is the tip of
 the arrow and the center of the cross, as before. The hand and the move
 pointer, and the pointer outside the 3D view, stay as your system shows
-them. **Restore Defaults** of the Display page turns it off.
+them. **Restore Defaults** of the Appearance page turns it off.
 
 You can type values while you draw. Fields show next to the cursor. Tab
 moves between the fields. Enter accepts them. Typed values become
@@ -999,6 +1071,11 @@ The arrow of the button opens the other variants.
 The keyboard shortcuts and the command search reach every tool as
 before.
 
+Tangent Arc starts where you first click: at the end of a line, an arc
+or a spline, or anywhere along a line, an arc, a circle or an ellipse.
+Partway along a curve, the arc's start stays on that curve and the arc
+stays tangent to it there; the curve is not split.
+
 **Ending a chain or a tool.** The Line tool draws lines end to end until
 you end the chain: double-click, press Enter or Esc, click the chain's
 last point again, or right-click in the view. A right-click while a
@@ -1036,7 +1113,7 @@ patterns, Extrude of a line that bounds no area and so on), and the
 entries of a projected, patterned or offset line. Right-click a placed
 dimension's value and the menu holds only that dimension's entries: Edit
 Dimension, Delete, Activate or Deactivate, Make Driven or Make Driving,
-Make Distance Signed or Unsigned, Make Diameter or Make Radius, and its
+Make Diameter or Make Radius, and its
 parameter's entries and Where Used…. Repeat is there only when the
 command applies to that line or dimension. The drawing tools, the
 sketch's own entries (Finish Sketch, Hide Bodies and so on), the view's
@@ -1935,6 +2012,15 @@ the circle could no longer touch that part of the copy, for example
 because the circle is fixed, the change is refused and nothing moves. For
 other constraints and dimensions, constrain the source.
 
+You can offset such a copy again, for example an ellipse by 10 mm and the
+copy by 5 mm more. The second copy follows the first one: it changes when
+you change the first distance, the ellipse or the spline, and dragging it
+moves them. If you remove the first offset but keep its curves, the second
+copy follows those curves. When the first copy has a sharp point because
+it went inward past the tight ends of an ellipse, the second offset cannot
+go outward round that point: MitCad asks you to offset the original curve
+instead.
+
 The same holds for parts of the copy away from the corners: if the copies
 of two walls of a narrow neck pass each other, the walls are left out and
 the curves on either side meet. If a narrow notch in a straight side
@@ -2002,6 +2088,18 @@ Symmetric Direction Type puts the copies on both sides of the originals
 the second direction later: turn off At Right Angles and pick a line or
 an axis as Direction 2 (empty, it keeps the pattern's own), or turn At
 Right Angles on to make the rows square to Direction again.
+
+To make Spacing follow a dimension of the sketch, click into Spacing (or
+type in it) and then click the dimension in the view: its name, for
+example `d8`, goes into the field at the cursor, and the pattern follows
+the dimension when it changes. The dimension under the pointer is
+highlighted and its tooltip shows its name, so dimensions with equal
+values can be told apart. This works in the value fields of every sketch
+command with a panel (Circular Pattern, Offset, Move/Copy, Scale, Edit
+Pattern and the others). The click does not select the dimension. A
+driven dimension without a parameter puts nothing into the field. While
+Size Dimension is the active input, a click on a dimension picks it for
+Size Dimension instead.
 
 A sketch Rectangular Pattern can follow a curve. Pick a line, circle or
 arc as **Guide Curve** and the point of the objects that should lie on
@@ -2200,7 +2298,11 @@ quadrants, intersections, curves and the origin. With the snap to grid
 option, it also snaps to the grid. A snap adds a constraint: wherever
 the snap marker shows, the point you place there is held there, also
 when you drag a point, paste, use Move/Copy, drag a text's frame, or
-end an arc on a point. When a
+end an arc on a point. The **Ellipse** tool holds each of its three
+clicks: the center and the end of the major axis stay where they snapped,
+also when the last click makes the other axis the longer one. When the
+last click snaps to a point, a midpoint or another marked place, the
+ellipse runs through that place and stays on it. When a
 line is nearly horizontal, vertical, perpendicular, parallel or tangent,
 it gets that constraint; so does the center line of a straight slot whose
 second click is nearly level or plumb. Nearly means within 6 pixels of
@@ -2282,24 +2384,24 @@ the tool and a point placed on an extension release all acquired lines.
 The sketch's own points, curves, midpoints and intersections win when
 they are under the pointer too. Hold Shift or Alt to acquire nothing and
 to leave the extensions out (Preferences › Sketch › *Pause alignment
-hints with* can leave this to one of the keys; see below). Uncheck *Line extensions* after *Snap to*
-in the palette's settings to turn all of this off; the other snaps stay
+hints with* can leave this to one of the keys; see below). Uncheck *Line Extensions* in the
+palette's Snap to section to turn all of this off; the other snaps stay
 as they are.
 
-**Line extensions and Point alignment** are two separate switches: *Line
-extensions* continues a line along its slope beyond its ends, and *Point
-alignment* follows a point horizontally or vertically. Either one can be
+**Line Extensions and Point Alignment** are two separate switches: *Line
+Extensions* continues a line along its slope beyond its ends, and *Point
+Alignment* follows a point horizontally or vertically. Either one can be
 on alone, and with both on each guide snaps where it is nearest.
 
-**Level or plumb with a point:** check *Point alignment* under *Grid*
-after *Snap to* in the palette's settings. It is off by default, and
+**Level or plumb with a point:** check *Point Alignment* under *Grid*
+in the palette's Snap to section. It is off by default, and
 MitCad remembers your choice. While a drawing tool runs, rest the
 pointer on a point of the sketch (the end of a line, a center, a point,
 a projected point or the origin) or on the middle of a line or an arc
 (where the midpoint marker shows) for a moment, about 0.4 s, without
 moving it. MitCad acquires that point and marks it with short level and
 plumb strokes. Resting on a line's middle acquires its midpoint for
-Point alignment, not the line for Line extensions; rest elsewhere on the
+Point Alignment, not the line for Line Extensions; rest elsewhere on the
 line for its extension. The cursor then also snaps onto the point's horizontal
 and vertical lines when it comes as near to them as to a curve, and a
 dashed guide runs from the point to the cursor. With two acquired
@@ -2328,7 +2430,7 @@ like any other constraint.
 
 At most two points are acquired: a third one releases the oldest. Rest
 the pointer on an acquired point again to release it. Esc, the end of
-the tool, turning *Point alignment* off and every point the tool takes
+the tool, turning *Point Alignment* off and every point the tool takes
 release all acquired points, on a guide or off them: in a tool of
 several clicks, such as a rectangle, each corner starts afresh, and the
 corner you placed on a guide keeps its constraints when the shape is
@@ -2340,12 +2442,12 @@ the pointer too. Hold Shift or Alt to acquire nothing and to leave the
 guides out.
 
 **Guides without snapping:** **Preferences › Sketch › Snap to alignment
-guides** is on by default. Turn it off to see Point alignment's dashed
+guides** is on by default. Turn it off to see Point Alignment's dashed
 guides near an acquired point's horizontal and vertical lines and where
 two of them cross, without the cursor going onto them: the tool shows
 no snap marker for a guide, places the point where the other snaps put
 it and adds no Horizontal or Vertical constraint from the guide. The
-other snaps and Line extensions are as before. MitCad remembers the
+other snaps and Line Extensions are as before. MitCad remembers the
 choice, and it takes effect at once.
 
 **The key that pauses the hints:** line extensions and point alignment
@@ -2547,21 +2649,19 @@ also when it was moved. The pointer still sets the side and the kind of
 the dimension (for example horizontal or vertical). Over empty space
 the value stays on the pointer.
 
-**Signed distances:** a horizontal or vertical distance is normally a
-size. It is never negative, and MitCad keeps it on the side where the
-point is. With the palette's *Signed distances* option checked, Sketch
-Dimension makes such distances signed. The value is then the offset
-from the first point selected. It is negative to the left of that point
-or below it. MitCad shows the value with its sign (`+25.98`, `-15.00`).
+**Negative distances:** a horizontal or vertical distance measures from
+the first point you select toward the side where the second point is
+when you add it. MitCad shows its value as a size, without a sign. Type
+a negative number, `-15`, and the second point goes to the other side
+of the first; the value then reads 15. A value that becomes negative
+later, such as `r * cos(a)` when `a` passes 90 degrees, also puts the
+point on the other side; it is never refused for its sign. Thus a point
+that you dimension from a center with `r * cos(a)` and `r * sin(a)`
+follows `a` through all four quadrants.
 
-Thus a point that you dimension from a center with `r * cos(a)` and
-`r * sin(a)` follows `a` through all four quadrants.
-
-A negative value typed into a new horizontal or vertical distance also
-makes it signed. The point goes to that side. The context menu of an
-existing distance offers *Make Distance Signed* or *Make Distance
-Unsigned*. The point stays where it is. A value on the negative side is
-negated: `-30`, or `-(r * 0.6)` for an expression.
+An angle dimension takes any angle: MitCad uses what is left after whole
+turns, and an angle over 180 degrees as the rest of the turn (270 holds
+90, -60 holds 60).
 
 **Center or tangent:** a circle or an arc normally counts by its center.
 While Sketch Dimension selects, right-click a circle or an arc and
@@ -2678,7 +2778,7 @@ one undo step.
 visible bodies that lie in the sketch plane: lines, arcs, circles,
 ellipses and splines. It also selects their corners and the centers of
 their circles and arcs. This includes the bodies of other components.
-It also works while Hide Above Sketch cuts the bodies. The edges and
+It also works while a cleared *Above Sketch* cuts the bodies. The edges and
 corners highlight under the pointer as sketch geometry does. When both
 are under the pointer, the sketch geometry wins.
 
@@ -2783,7 +2883,7 @@ parameter (`d3 = d1 / 2 → 20 mm (Sketch1 distance)`). The value editor
 shows the name before the field (`d3 =`). If you type `width = 40`,
 MitCad renames the parameter as it sets it. A click on another
 dimension while the editor is open inserts that dimension's name. The
-palette's *Dimension text* option shows each dimension's value, its
+*Dimension text* in Preferences › Sketch (the palette's gear opens it) shows each dimension's value, its
 name, or both (`d3 = 20`).
 
 A feature panel's value field shows the name of its own parameter after
@@ -2893,7 +2993,9 @@ with it; Trim, Extend, Break and Split remove them, as they remove a
 Midpoint constraint, because the curve's middle moves.
 
 **Midpoint.** Midpoint puts a point at the middle of a line or an arc:
-select the point and the line or arc, in either order. Select two lines
+select the point and the line or arc, in either order. The point can be
+any point of the sketch, for example the end of an ellipse's major axis,
+and the line can be construction geometry. Select two lines
 or arcs, a line and an arc, or two arcs, and Midpoint joins their
 midpoints, without a point at either middle; the sketch keeps it as a
 Coincident of the two midpoints, and the status line says so. The
@@ -2935,7 +3037,18 @@ If the sketch refuses some of the constraints, MitCad leaves them out
 with a message. The sketch refuses a constraint that is already implied
 or that conflicts. MitCad also refuses a constraint that would
 over-constrain the sketch, with a message. When you click geometry that
-a constraint tool does not take, the status line tells why.
+a constraint tool does not take, the status line tells why. It also tells
+why when the constraint does not take what you selected before you chose
+it, for example a point and two lines for Midpoint: the selection stays
+as it is, and the tool waits for your picks. The message goes away when you
+pick something the tool takes, or end the tool.
+
+The end of an offset of a spline or an ellipse follows its source, so only
+Coincident can hold a point to it, and it takes no dimension. When the end
+of a line, or another point of your sketch, lies on the offset's end,
+Symmetry, Midpoint, Horizontal/Vertical, Fix/Unfix and Sketch Dimension take
+your point there. For example, click Symmetry, then both ends of such a line
+and a third point, to keep the third point at the line's middle.
 
 **Conflicting constraints.** When a change cannot hold with the
 constraints and dimensions the sketch has, MitCad refuses it and says
@@ -2981,6 +3094,14 @@ point also get equal radii, and two arcs keep their starts and ends
 opposite. The Symmetry symbol shows at both points or curves and at the
 center. A center point that is free to move keeps the two around it
 when you drag it.
+
+The center can also be a point of an ellipse or an elliptical arc: the
+end of its major axis, or a point you have placed on it. For example, to
+keep an ellipse halfway along a construction line, click Symmetry, the
+line's two ends and then the point of the ellipse. The point moves to the
+middle of the line and the ellipse changes its size to follow. If a
+dimension holds the ellipse's size so that the point can't get there,
+Symmetry is not added and the message names the dimension.
 
 Perpendicular takes two lines, a line and a circle or arc, two
 circles or arcs, or a line and a spline. A line perpendicular to a circle or arc passes through
@@ -3034,6 +3155,17 @@ wherever the two curves touch. A spline whose two ends are at one point
 becomes smooth there when you pick it twice for Tangent. A closed spline
 is smooth where it closes already. Tangents of older designs keep their
 meaning.
+
+**Tangent when a dimension changes.** Tangent curves stay tangent, and
+keep their side, when you change a dimension. For example, a slot whose
+two arcs touch two splines moves along the splines and keeps its shape,
+and an arc slot keeps its end arcs between its sides. A circle that moves
+into a valley of a spline too tight for it goes on to touch the valley's
+other side. A circle or an arc that touches a spline or an ellipse is
+never taken to the other side of that curve: a value that only fits there
+is refused, and the sketch stays as it was. To change the side, delete the
+Tangent, move the circle or the arc across the curve and add the
+Tangent again.
 
 **Tangent from an end point.** Tangent also takes the end point of a
 line, an arc or a spline and another curve, in either order: click the
@@ -3137,8 +3269,8 @@ until you change them, also after a restart:
   setting as *Project the face's edges into a sketch on a face* in the
   Sketch page of Preferences: checking or clearing it in either place
   changes both. It takes effect when you next create a sketch on a
-  planar face. The settings button beside it opens the setting in
-  Preferences.
+  planar face. The settings button in the Project card's title row,
+  beside Help, opens the setting in Preferences.
 - **Geometry Type**, *Normal* or *Construction*, is the type of what
   your next clicks project. Construction curves guide and constrain
   your drawing but bound no profile. While the face's edges are
@@ -3637,7 +3769,8 @@ that opening alone, also close to the outline. A click
 inside a letter of a text that Profiles hold as a whole removes that
 letter; the other letters stay, each as a profile of its own.
 
-**Fonts** (Edit Text): the font chooser lists the bundled Droid Sans,
+**Fonts** (Edit Text, and the typed text of a V-Carve or a Trace): the font chooser lists the bundled
+Droid Sans and Relief SingleLine CAD (single lines, for engraving: refer to the note below),
 then the installed fonts (also the fonts installed for your user account
 only), then the font files of the folders of
 **Preferences › Fonts**. Each font has a preview ("Ag" in the font, in
@@ -3658,6 +3791,11 @@ font folders by itself.
 
 A font file is one face. Bold leaves it as it is: select the bold file.
 Italic slants an upright font.
+
+**Single-line fonts:** in Relief SingleLine CAD, and in a font file of the
+same kind, each stroke of a letter is one line and has no width. A Trace
+cuts it in one pass. Such a letter has no area to extrude or to V-carve,
+except where its line goes all round, as in an o.
 
 **Right-to-left and joined scripts:** Hebrew, Arabic and other scripts
 join their letters or carry marks. MitCad shapes them as the font says,
@@ -3889,6 +4027,31 @@ The Browser's **Sketch Blocks** folder lists the design's blocks; point
 at one to see how many instances it has. Right-click a block to edit,
 rename or delete it. A block that has instances cannot be deleted:
 explode or delete its instances first.
+
+**Symbols.** A *symbol* is a block kept in a library, so that you can use
+it in other designs and in drawings too. MitCad has electrical and
+pneumatic symbols, and you can make your own (refer to
+[Symbol Library](libraries.md#symbol-library)).
+
+- **Add Symbol** (Sketch › Create › Blocks) opens the libraries in a card.
+  Choose a library or a group, or type in **Search Symbols**, and click a
+  symbol: it follows the pointer by its base point and snaps as the
+  drawing tools do. Click to place it, or type X and Y and press Enter;
+  the next one is ready. Type an angle in **Rotate**, or press **Space**
+  for a quarter turn. Esc ends.
+- Press **Y** for the quick search: a small field at the pointer. Type a
+  word of the symbol (*relay coil*, *check valve*), press Enter, and the
+  symbol is on the pointer. Esc closes it. You can change the key in
+  Keyboard Shortcuts.
+- **Export as Symbol…** in the right-click menu of selected geometry saves
+  it as a symbol. What you drew stays as it is.
+- **Update from Library** in the right-click menu of a placed symbol gives
+  it the form that its library has now, and every other one of it in the
+  design's sketches. Without it a placed symbol never changes by itself.
+
+A sketch block holds points and curves only. When a symbol has texts,
+hatches or attributes, they are left out in a sketch, and the status bar
+says so.
 
 When you copy a whole instance and paste it in the same design, it stays
 an instance of the same block. Pasted into another design, it brings its
@@ -4135,8 +4298,9 @@ Timeline back to it until you finish. While you edit a 3D sketch:
   below). **Copy**, **Cut** and **Paste** work between 3D sketches, and
   bring a 2D sketch's geometry into a 3D sketch (see *Copy, Cut and Paste
   in a 3D sketch* below). **Mirror** and the patterns copy the selection
-  in space (see *Mirror and patterns in a 3D sketch* below). The other
-  2D sketch tools are disabled. Closed
+  in space (see *Mirror and patterns in a 3D sketch* below), and
+  **Move/Copy** moves or turns it there (see *Move/Copy in a 3D sketch*
+  below). The other 2D sketch tools are disabled. Closed
   loops in the sketch plane are profiles, as in a 2D sketch (see
   *Profiles of a 3D sketch* below).
 - Esc clears the selection. It does not leave the sketch: **Finish
@@ -4227,6 +4391,16 @@ becomes a dimension that drives the geometry, also a typed 0:
 - **Keep Axis** keeps a line along the axis that you place it on. **Keep
   Plane** keeps an arc in the active plane. **Construction** makes
   construction geometry.
+- **Construction (X) on curves you select**: with no drawing tool
+  running, select curves of the 3D sketch and press X (or choose
+  **Construction** in the menu or the context menu): they become
+  construction curves, dashed and orange, as one undo step, or ordinary
+  curves again when all of them already are. Construction curves are no
+  part of a Sweep's or a Pipe's path unless you pick them. *Keep
+  selection* (Preferences › Sketch, **Keep the selection after a
+  constraint**) decides whether they stay selected. With nothing
+  selected, or while a drawing tool runs, X sets whether new geometry is
+  construction geometry, and the status line says which.
 
 Tab moves from field to field while a field has the keyboard (otherwise
 it changes the plane, see **Keys** above). Enter commits the segment,
@@ -4440,6 +4614,31 @@ The copies follow your changes in the view. **OK** keeps them as one
 undo step, and **Cancel** leaves the pattern as it was. **Reorient
 Design** turns a 3D sketch with the design, and its patterns' copies stay
 with their originals.
+
+**Move/Copy in a 3D sketch.** **Move/Copy** (Modify, **M**) moves, turns
+or copies points, lines, arcs, circles and splines of the 3D sketch in
+space. Select the geometry first or pick it in the panel's **Objects**.
+The view shows where it goes while you change the panel. **OK** keeps it
+as one undo step, and **Cancel** leaves the sketch as it was. Move Type
+has three choices:
+
+- **Translate** moves by **X Distance**, **Y Distance** and **Z
+  Distance** along the sketch's axes.
+- **Rotate** turns by **Angle** around an **Axis**: an axis, a straight
+  or circular edge, or a straight sketch line, also one of this 3D sketch
+  that you do not turn. With no axis picked, **Sketch Axis** chooses the
+  sketch's X, Y or Z axis.
+- **Point to Point** moves from the **Origin Point** to the **Target
+  Point**. The pointer snaps as it does when you draw in the 3D sketch.
+
+A move keeps the relations, and relations between the moved geometry turn
+with it. When a fixed point, a link, **On Sketch Plane** or a relation to
+geometry that stays holds a point back, the panel says how far short the
+move stops and what holds it. To turn geometry out of the sketch plane,
+use **Release from Plane** first if On Sketch Plane keeps it there.
+**Create Copy** leaves the originals where they are and gives the copy the
+relations between the copied geometry, but not their dimensions. Ellipses,
+elliptical arcs, texts and linked reference curves are not moved this way.
 
 **Finish Sketch** ends the edit and leaves the view as you had it in the
 3D sketch, also for a sketch that was a 2D sketch when you opened it. A

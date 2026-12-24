@@ -1,0 +1,162 @@
+# SPDX-License-Identifier: MIT
+# Print strength studies in the Simulate workspace (mitcad#5986, app/COMMANDS.md
+# "The Simulate workspace: Print Strength"), the input script of
+# tools/ui-simulate-print-strength-test.sh,
+# tools/ui-windows-simulate-print-strength-test.ps1 and
+# tools/ui-macos-simulate-print-strength-test.sh, run in the Floating and
+# the Docked layout on tools/ui-scripts/simulate-print-strength.json (a
+# 100 x 20 x 10 block with its own print settings and the material Printed
+# test), in a 1024 x 768 window:
+#
+#   1. the Simulate workspace, the labels under the icons and the Print
+#      Strength tab (the wrappers read that it fits 1024 px in the Floating
+#      layout); New Study of the block: PrintStrength1 of the type
+#      print_strength;
+#   2. Study Material: the values Plain filament lacks named, then Printed
+#      test; Fixed on a side face, Pressure on the
+#      top;
+#   3. Print Settings: every value from the body's print settings, the
+#      build direction +Z by default; a layer height of the study's own,
+#      marked as its own when the panel opens again;
+#   4. Use in Print Settings: the body's print settings take it, the study
+#      reads it from them again;
+#   5. Check: ready; Solve; Results shows the print safety factor first,
+#      then the material's and the layer adhesion's; its note gives the
+#      lowest of each, the mass as printed, the print's filament and time.
+expect-ever 'View area' 30
+window-resize 1024 768
+wait-idle
+command view.fit
+wait-idle
+
+# 1. The Simulate workspace, its Print Strength tab, New Study.
+mark
+workspace SIMULATE
+wait-log '^Ribbon tab shown: SIMULATE_'
+wait-idle
+command tools.preferences.display
+focus-dialog '^(Preferences|Settings)$'
+qt-choice ribbonLabels 'Labels under icons'
+key Return
+focus-main
+wait-idle
+mark
+ribbon-tab SIMULATE_PRINT_STRENGTH
+wait-log '^Ribbon tab shown: SIMULATE_PRINT_STRENGTH$'
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/simulate-print-strength-${MITCAD_TEST_LAYOUT}-tab.png'
+# Print Settings in Copy Study's place, as Modal's Study Settings (mitcad#5947).
+expect-ever '^Ribbon group SIMULATE_PRINT_STRENGTH/STUDY buttons: simulate[.]new_study, simulate[.]print_settings$' 30
+expect-command-enabled simulate.print_settings false
+expect-command-enabled simulate.use_print_settings false
+mark
+click-logged '^Browser Root/Bodies/Body1 at '
+wait-log 'Selected: 1 '
+command simulate.new_study
+wait-log '^Command New Study started'
+wait-idle
+key Return
+wait-log '^Simulation study added: PrintStrength1$'
+wait-log '^Simulation study type of PrintStrength1: print_strength$'
+expect-command-enabled simulate.print_settings true
+expect-command-enabled simulate.use_print_settings true
+
+# 2. Material, a support and a load.
+mark
+click-logged '^Browser Root/Bodies/Body1 at '
+wait-log 'Selected: 1 '
+command simulate.material
+wait-log '^Command Study Material started'
+wait-log '^Simulation material panel: printed_test$'
+# A material without the values across the layers: the note names them.
+qt-choice input_material 'Plain filament'
+wait-log "^Simulation material note: .*[|] Plain filament has no Young's modulus across the layers or tensile strength across the layers for this study: Check reports it[.]$"
+qt-choice input_material 'Printed test'
+wait-idle
+key Return
+wait-log '^Simulation material of PrintStrength1: printed_test for F1[.]b0$'
+mark
+click-pick-offset 'face F1[.]b0/F1:side' 0 0 '^face F1:side'
+wait-log '^Selected: 1 face'
+command simulate.fixed
+wait-log '^Command Fixed started'
+key Return
+wait-log '^Simulation support added in PrintStrength1: Fixed1 fixed$'
+mark
+click-pick-offset 'face F1[.]b0/F1:top' 0 0 '^face F1:top'
+wait-log '^Selected: 1 face'
+command simulate.pressure
+wait-log '^Command Pressure started'
+type-in '^Panel Pressure input pressure at ' '0.2'
+key Return
+wait-log '^Simulation load added in PrintStrength1: Pressure1 pressure$'
+mark
+key Escape
+wait-idle
+
+# 3. Print Settings: the body's values, then one of the study's own.
+mark
+command simulate.print_settings
+wait-log '^Command Print Settings started'
+wait-log '^Simulation print settings panel: PrintStrength1: layer_height 0[.]2 body, line_width 0[.]45 body, wall_loops 2 body, top_layers 4 body, bottom_layers 3 body, infill_density 20 body, infill_pattern gyroid body, build_direction [+]Z default$'
+type-in '^Panel Print Settings input layer_height at ' '0.25'
+wait-log '^Panel Print Settings layer_height note: The study.s own value$'
+key Return
+wait-log '^Simulation print settings of PrintStrength1: [{]"layer_height":0[.]25[}]$'
+wait-idle
+mark
+command simulate.print_settings
+wait-log '^Command Print Settings started'
+wait-log '^Simulation print settings panel: PrintStrength1: layer_height 0[.]25 study, line_width 0[.]45 body, '
+wait-log '^Panel Print Settings layer_height note: The study.s own value$'
+key Escape
+wait-idle
+
+# 4. Use in Print Settings: the body's print settings take the study's own
+# layer height; the study reads it from them again.
+mark
+command simulate.use_print_settings
+wait-log '^Simulation print settings used: PrintStrength1: layer_height into F1[.]b0$'
+wait-idle
+mark
+command simulate.print_settings
+wait-log '^Command Print Settings started'
+wait-log '^Simulation print settings panel: PrintStrength1: layer_height 0[.]25 body, line_width 0[.]45 body, '
+key Escape
+wait-idle
+
+# 5. Check, Solve and the printed safety factors.
+mark
+command simulate.check
+wait-log '^Simulation check PrintStrength1: ready$'
+mark
+expect-command-enabled simulate.results false
+expect-command-tooltip simulate.results '^Results: solve the study first$'
+command simulate.solve
+wait-log '^Simulation solve PrintStrength1 started$' 60
+wait-log '^Simulation solved PrintStrength1: 1 load case[(]s[)], solved$' 300
+wait-idle
+# Solved: the results' commands work (mitcad#5947), another type's do not.
+expect-command-enabled simulate.results true
+expect-command-enabled simulate.show_mesh true
+expect-command-enabled simulate.export_vtk true
+expect-command-enabled simulate.convergence false
+expect-command-tooltip simulate.convergence ': make a nonlinear study first with New Study$'
+mark
+command simulate.results
+wait-log '^Simulation results panel: PrintStrength1, solved$'
+# The printed part's note: the lowest safety factors, the mass as printed
+# and the print's estimate of its filament and time.
+wait-log '^Simulation results printed: PrintStrength1: material [0-9]+[.][0-9]{2}, layer adhesion [0-9]+[.][0-9]{2}, mass [0-9]+[.][0-9] g, filament [0-9]+[.][0-9]{2} m, print time [1-9][0-9]* s$'
+wait-log '^Panel Results note printed: Lowest safety factors: material [0-9]+[.,][0-9]{2}, layer adhesion [0-9]+[.,][0-9]{2}'
+wait-log '^Simulation results overlay: PrintStrength1 .*print_safety, [0-9]+ vertices, [0-9]+ triangles, '
+mark
+qt-choice input_quantity 'Material safety factor'
+wait-log '^Simulation results overlay: PrintStrength1 .*material_safety, [0-9]+ vertices, [0-9]+ triangles, '
+mark
+qt-choice input_quantity 'Layer adhesion safety factor'
+wait-log '^Simulation results overlay: PrintStrength1 .*layer_safety, [0-9]+ vertices, [0-9]+ triangles, '
+screenshot '${MITCAD_TEST_WORK}/simulate-print-strength-${MITCAD_TEST_LAYOUT}-results.png'
+key Escape
+wait-idle
+expect-never 'TestDriver: FAIL|Simulation study refused|Simulation support refused|Simulation load refused|Simulation material refused|Simulation print settings refused|Simulation print settings use refused|Simulation print values not read|Simulation solve [^ ]+ (refused|stopped)'

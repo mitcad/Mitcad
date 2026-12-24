@@ -29,7 +29,7 @@ mkdir -p "$MITCAD_TEST_WORK"
 design=$MITCAD_TEST_WORK/warned.mitcad
 "$cli" run "$here/ui-scripts/project-again-successor.json" --save "$design" > "$UI_OUT/setup.log" 2>&1 ||
   { cat "$UI_OUT/setup.log"; echo 'FAIL: mitcad-cli run project-again-successor.json' >&2; exit 1; }
-MITCAD_TEST_INPUT=$here/ui-scripts/sketch-acknowledge-warning.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$here/ui-scripts/sketch-acknowledge-warning.mitcad-ui \
   ui_run_app sketch-acknowledge-warning --ui=qt --no-recovery --no-mcp --no-native-dialogs --open "$design"
 ui_expect_log '^Acknowledged warning of Sketch3 from the Sketch Palette$' 'Acknowledge Warning in the palette'
 ui_expect_log '^Showing warning again of Sketch3 from the Sketch Palette$' 'Show Warning Again in the palette'

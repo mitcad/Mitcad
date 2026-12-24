@@ -1,6 +1,7 @@
-# Repeated work removed: 0006–0009, 0060, 0120, 0121, 1050, 1270, 1280–1284, 1680, 1690, 1691, 1696
+# Repeated work removed: 0006–0009, 0060, 0120, 0121, 1050, 1270, 1280–1284, 1680, 1690, 1691, 1696, 6072
 
-These patches change no result. Each removes repeated work that made an
+These patches change no result (6072 none beyond rounding, and where two
+points of a surface fit, the one nearer the point before). Each removes repeated work that made an
 OCCT algorithm quadratic (or worse) in the edges or wires of a face or a
 wire, which stored bodies with thousands of holes or long wires reach.
 The same kind of bound for booleans on faces that run many turns is in
@@ -44,6 +45,10 @@ The same kind of bound for booleans on faces that run many turns is in
   narrow face's surface unbounded where its analytic pieces already refuse
   it, instead of walking and approximating those guides first and throwing
   them away (mitcad#1824, mitcad#2065).
+- **6072** looks for a projected point near the one before it, and searches
+  the whole surface only where none lies there: healing searched it for
+  every point of an edge along a knot line of a C0 B-spline surface
+  (mitcad#6072).
 
 ## 0006 to 0009: booleans and the checker
 
@@ -349,6 +354,38 @@ pieces that later features name. The first version of this patch (of
 flag set and the end face whole, and the design's features after the
 rounding failed (mitcad#2065).
 
+## 6072: a point projected from the one before
+
+### 6072-shapeanalysis-next-point-searched-near-the-one-before-first
+
+`ShapeAnalysis_Surface::NextValueOfUV` finds a point's parameters on a
+surface from the point before's by Newton's method. On a B-spline surface
+that is C0 in a direction it did not try from a point on one of that
+direction's knot lines, and called `ValueOfUV`: the distances to a grid of
+the whole surface, and a minimisation from each of its local minima. A
+surface whose knots have the degree's multiplicity counts as C0, also
+where it is smooth, and its border lines are knot lines, so an edge along
+one paid that for every point. A step whose Newton failed paid it too.
+
+- `NearValueOfUV` (new) goes down to the nearest point of the surface
+  around given parameters: tangent-plane steps within the surface's bounds,
+  each halved until it comes nearer. It crosses and follows creases, and
+  ends on the border for a point beyond it. On a B-spline surface, where
+  that ends farther than the precision away (a crease sharper than a right
+  angle can send it down the wrong side), it starts again from the middles
+  of the nearest three of the knot spans around.
+- `NextValueOfUV` takes its point where it called `ValueOfUV`, when it lies
+  within the precision, or twice the distance of the point before (an edge
+  running beside the surface; at most 100 precisions and `maxpreci`), or
+  within the new argument `nearpreci`. Otherwise it searches the whole
+  surface as before.
+- `ThreadStepCounts` counts the calling thread's steps, those found near,
+  and the whole searches by their reason. The stored body builder prints
+  them in a body's `build_steps`.
+
+`ValueOfUV` itself is unchanged: an edge's two ends are still found by a
+search of the whole surface.
+
 ## Reports and tests
 
 - 0006 to 0009: the reports mitcad#84 (0006), mitcad#90 (0007), mitcad#91
@@ -380,3 +417,9 @@ rounding failed (mitcad#2065).
   design's faces named as without the patch), and the dressup, fillet,
   chamfer and port ctests of `geometry`, whose results are OCCT's without
   it.
+- 6072: mitcad#6072,
+  `geometry/tests/port/p6072-next-point-searched-near-the-one-before-first.cpp`
+  (steps along a knot line and the border of a C0 surface against whole
+  searches in the same process, creases, far points), and
+  `geometry/tests/test_brep_import_walked_curves.cpp` (a stored body's
+  walk along such lines without a whole search).

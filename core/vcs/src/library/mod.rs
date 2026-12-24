@@ -22,6 +22,9 @@
 //! - **Resolver** ([`LibraryResolver`]): the model's
 //!   [`mitcad_model::LinkResolver`]: a component of a library at the commit
 //!   a design recorded for it.
+//! - **Index** ([`index`], mitcad#6102): an optional file beside the
+//!   manifest with what the lists read from the designs (sizes, options,
+//!   form fields, part numbers, the parts' mount frames).
 //! - **BUILD parts** ([`build`], mitcad#375): a component's `build` block
 //!   and supplier fields, their checks, and the fitting of parts to a
 //!   junction or a picker (`library_build_candidates`).
@@ -60,6 +63,13 @@ pub mod parts;
 // The openings of a profile's section and whether they hold a slot of its
 // system (mitcad#3656).
 pub mod slots;
+// What the lists read from the designs, kept in a file beside the manifest
+// (mitcad#6102).
+pub mod index;
+// The user's own part numbers beside the libraries' (mitcad#6168).
+mod numbers;
+// The library parts that design files hold (mitcad#6093).
+pub mod design_parts;
 
 use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
@@ -313,9 +323,10 @@ impl LibraryRepo {
         })
     }
 
-    /// The blob at `path` in commit `commit`: None when there is none (or a
-    /// folder); a symbolic link is an error.
-    pub fn read(&self, commit: ObjectId, path: &str) -> Result<Option<Vec<u8>>, VcsError> {
+    /// The id of the blob at `path` in commit `commit`, without reading
+    /// it: None when there is none (or a folder); a symbolic link is an
+    /// error.
+    fn blob_id(&self, commit: ObjectId, path: &str) -> Result<Option<ObjectId>, VcsError> {
         if !manifest::valid_path(path) {
             return Err(VcsError::InvalidPath(format!(
                 "{path} is not a path inside the library"
@@ -334,7 +345,16 @@ impl LibraryRepo {
         if mode.is_tree() || mode.is_commit() {
             return Ok(None);
         }
-        Ok(Some(self.repo.find_blob(entry.object_id())?.take_data()))
+        Ok(Some(entry.object_id()))
+    }
+
+    /// The blob at `path` in commit `commit`: None when there is none (or a
+    /// folder); a symbolic link is an error.
+    pub fn read(&self, commit: ObjectId, path: &str) -> Result<Option<Vec<u8>>, VcsError> {
+        match self.blob_id(commit, path)? {
+            Some(id) => Ok(Some(self.repo.find_blob(id)?.take_data())),
+            None => Ok(None),
+        }
     }
 
     /// What the repository is at `commit`.
@@ -660,9 +680,10 @@ impl LibraryCache {
     /// for Mitcad, shared by the application and command-line tools.
     pub fn default_root() -> PathBuf {
         Self::environment_root().unwrap_or_else(|| {
+            // The application's stored name is its organization's too.
             Self::data_root()
-                .join("Mitcad")
-                .join("Mitcad")
+                .join(mitcad_appinfo::stored_name())
+                .join(mitcad_appinfo::stored_name())
                 .join("libraries")
         })
     }
@@ -676,8 +697,8 @@ impl LibraryCache {
             .map(PathBuf::from)
             .unwrap_or_else(|| {
                 Self::data_root()
-                    .join("Mitcad")
-                    .join("Mitcad")
+                    .join(mitcad_appinfo::stored_name())
+                    .join(mitcad_appinfo::stored_name())
                     .join("print-library")
             })
     }
@@ -1406,6 +1427,15 @@ impl LinkResolver for LibraryResolver {
             .is_ok()
     }
 
+    /// The level the newest version on this computer was got with
+    /// (mitcad#6093); no network.
+    fn library_subscription(&self, request: &LibraryRequest) -> Option<String> {
+        let (repo, _) = self.cache.find(&request.library, &request.url, "").ok()?;
+        let newest = repo.newest().ok()??;
+        let level = repo.access_of(&newest.label, None);
+        snapshot::is_closed(&level).then_some(level)
+    }
+
     /// The libraries of the cache and the extra folders at their newest
     /// versions (mitcad#2691), read as the pickers read them.
     fn installed_libraries(&self) -> Result<Vec<InstalledLibrary>, String> {
@@ -1420,6 +1450,15 @@ impl LinkResolver for LibraryResolver {
         system: Option<&mitcad_model::build::System>,
     ) -> Result<Vec<mitcad_model::library::LibraryBuildPart>, String> {
         api::build_parts(&self.cache, role, system)
+    }
+
+    /// The sizes that designations name in the fetched libraries
+    /// (mitcad#6168), for an import into My Part Numbers.
+    fn library_sizes(
+        &self,
+        designations: &[String],
+    ) -> Result<mitcad_model::part_numbers::LibrarySizes, String> {
+        Ok(numbers::library_sizes(&self.cache, designations))
     }
 
     fn library_texture(&self, request: &LibraryRequest, path: &str) -> Result<Vec<u8>, String> {

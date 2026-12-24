@@ -26,7 +26,7 @@ pub(super) fn spec(name: &str) -> Option<Value> {
                         "additionalProperties": false,
                         "properties": {
                             "index": {"type": "integer", "minimum": 0, "description": "The thread's index in the recognize_threads query's list"},
-                            "standard": {"type": "string", "enum": ["iso_metric", "unified", "whitworth", "npt", "tyre_valve", "forming_screw", "trapezoidal", "iso_taper", "custom"], "description": "The standard of the size chosen from the thread's sizes", "default": "iso_metric"},
+                            "standard": {"type": "string", "enum": ["iso_metric", "unified", "whitworth", "npt", "tyre_valve", "forming_screw", "trapezoidal", "iso_taper", "iso_parallel", "custom"], "description": "The standard of the size chosen from the thread's sizes", "default": "iso_metric"},
                             "designation": {"type": "string", "description": "A size of the thread's sizes (M6x1, 1/4-20 UNC); needed when it matched several, else its match"}
                         },
                         "required": ["index"]

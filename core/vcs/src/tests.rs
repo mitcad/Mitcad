@@ -72,6 +72,20 @@ mod design_policy_4973;
 mod cut_length_4462;
 // A drawing's 2D drafting chunk files under version control (mitcad#4734).
 mod drafting_4734;
+// The git program chosen in the application, held under a lock instead of
+// in the process environment (mitcad#6034).
+mod git_choice_6034;
+// Project Instructions for AI assistants (mitcad#5776).
+mod instructions_5776;
+// A library's index: what the lists read from the designs, in a file
+// (mitcad#6102).
+mod library_index_6102;
+// What a project's earlier reads found and still holds (mitcad#6128).
+mod project_reads_6128;
+// The user's own part numbers against a fetched library (mitcad#6168).
+mod part_numbers_6168;
+// MitCad's libraries for Pro and Enterprise subscribers (mitcad#6093).
+mod subscriber_libraries_6093;
 
 /// A fresh folder in the temporary directory, removed afterwards.
 struct Scratch(PathBuf);
@@ -384,7 +398,7 @@ fn a_version_has_the_saved_paths_and_their_brep_files() {
         .unwrap();
     let raw = raw.message_raw().unwrap().to_str_lossy().into_owned();
     assert!(raw.ends_with("Mitcad-Format: 3\n"), "{raw}");
-    assert!(raw.contains(&format!("Mitcad-Version: {MITCAD_VERSION}\n")));
+    assert!(raw.contains(&format!("Mitcad-Version: {}\n", mitcad_version())));
 }
 
 #[test]

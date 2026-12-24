@@ -64,12 +64,12 @@ def _run_locked(app, cli, out, gui_options):
                             ("MITCAD_LIBRARIES_DIR", "libraries")):
             env[key] = str(work / folder)
         env.update(MITCAD_RESULT_STORE="off", MITCAD_START_PAGE="0", MITCAD_NEW_DESIGN_VIEW="0", MITCAD_LANGUAGE="en", MITCAD_NO_UPDATE_CHECK="1",
-                   QT_FORCE_STDERR_LOGGING="1",
+                   QT_FORCE_STDERR_LOGGING="1", MITCAD_LOG_VOLUMES="1",
                    MITCAD_TIMBER_WORK=str(work), GIT_CONFIG_NOSYSTEM="1")
         config = work / "gitconfig"
         config.write_text("", encoding="utf-8")
         env["GIT_CONFIG_GLOBAL"] = str(config)
-        settings = work / "settings" / "nocodo.fi"
+        settings = work / "settings" / "mitcad.org"
         settings.mkdir(parents=True)
         (settings / "Mitcad.ini").write_text("[autosave]\nenabled=false\n", encoding="utf-8")
         supplier = work / "supplier"

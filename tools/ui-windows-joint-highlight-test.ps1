@@ -80,9 +80,9 @@ function Expect-None([string]$Text, [string]$Description) {
   Write-Host "ok   $Description"
 }
 
-# Plate (C1, Plate:1 O1): Sketch1 F1, Extrude1 F2 (Body1); Pin (C2, Pin:1
-# O2): Sketch2 F3, Extrude2 F4 (Body2); Shaft (C3, Shaft:1 O3): Cylinder1
-# F5 (Body3); Joint1 F6, Joint2 F7.
+# Plate (C1, Plate:1 O1): Sketch1 F1, Extrude1 F2 (its body Plate); Pin
+# (C2, Pin:1 O2): Sketch2 F3, Extrude2 F4 (its body Pin); Shaft (C3,
+# Shaft:1 O3): Cylinder1 F5 (its body Shaft); Joint1 F6, Joint2 F7.
 $joints = Save-Design 'joints' (@'
 [
   {"cmd": "create_component", "name": "Plate"},
@@ -128,8 +128,8 @@ Ui-ExpectNew "Joint highlight b: face F2:end($rect) of F2.b0 in Plate:1 (O1) [Jo
 Ui-ExpectNew 'Joint highlight frame a at 20.0,20.0,10.0 [Joint1]' "side a's frame where the faces meet"
 Ui-ExpectNew 'Joint highlight frame b at 20.0,20.0,10.0 [Joint1]' "side b's frame there too"
 Ui-ExpectNew 'Joint highlight occurrences: Pin:1 (O2), Plate:1 (O1) [Joint1]' 'the two occurrences it joins'
-Ui-ExpectNew 'Joint card: Joint1: revolute, a = Pin:1, face of Body2' 'the card names the joint and side a in words'
-Ui-ExpectNew ', b = Plate:1, face of Body1' 'and side b'
+Ui-ExpectNew 'Joint card: Joint1: revolute, a = Pin:1, face of Pin' 'the card names the joint and side a in words'
+Ui-ExpectNew ', b = Plate:1, face of Plate' 'and side b'
 
 Write-Host '--- Joint2 replaces it: a frame override and a circular edge'
 Ui-Mark

@@ -45,7 +45,6 @@ stop_wm() {
   WM_PID=""
 }
 trap 'ui_cleanup; stop_wm' EXIT
-export MITCAD_TEST_STEP_MS=100
 CONF=$XDG_CONFIG_HOME/Mitcad/Mitcad.conf
 READ_DIR=$UI_CONFIG/panel-owner-read
 export MITCAD_PANEL_OWNER_READ=$READ_DIR

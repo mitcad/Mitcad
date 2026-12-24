@@ -96,6 +96,11 @@
 # the slit's wall into a triangle up to the next piece's start. Chamfer9's
 # chain between the two slivers alone still fails (its end's cut lies in
 # the piece before the sliver's); the whole Chamfer9 builds.
+# mitcad#5798 (port patch 5798, the same lab case): Chamfer9's chain
+# between the two slivers alone builds on state 5's body, valid (413231
+# mm3, the body's 413387 less 156); the whole chamfers keep the file's
+# volumes. The row's lists stay as they are: #7, #8, #11 and #16 already
+# come in parametric (the notes of mitcad#5839 and mitcad#5849 below).
 # The check time: one bundle check's run took 70 s (debug build).
 # mitcad#5621, from the probe's dumps of bundle-dev-1082, run in the OCCT
 # lab on the file's own state bodies:
@@ -246,7 +251,8 @@
 parametric: #0,#1,#2,#3,#4,#5,#6,#7,#8,#9,#10,#11,#12,#13,#14,#15,#16,#17,#18,#19,#20,#21,#22,#23,#24,#25,#26,#27,#28,#29,#30,#31,#32,#33,#34,#35,#36,#37
 inferred: #1,#5,#6,#7,#8,#10,#33
 volume tolerance: 1e-4
-face difference: 3
+face difference: 0
+replay matches: yes
 check time: 120
 deviation trace: yes
 probe: MITCAD_IMPORT_DRESSUPS=b8695c61.dressups MITCAD_IMPORT_DUMP=b8695c61.items MITCAD_IMPORT_DUMP_ITEMS=Chamfer17,Extrude2,Extrude8,Chamfer9,Chamfer15,Chamfer2,Chamfer4,Extrude19,Extrude23 MITCAD_IMPORT_TRACE_MISS=1
@@ -285,3 +291,65 @@ probe: MITCAD_IMPORT_DRESSUPS=b8695c61.dressups MITCAD_IMPORT_DUMP=b8695c61.item
 # last three extra faces of the report #1997 design"). Where the wedge is
 # taken, the main body is to end one or two faces nearer the file's: the
 # check's note then asks to lower `face difference`.
+# mitcad#5975, read from the traces of bundle-dev-1186 (without mitcad#5944)
+# and bundle-dev-1187 (with it), no import run. Extrude2 keeps the wedge
+# (413387.334 mm3 against 413387.352) and Extrude8 cuts the half ring and
+# the strip (413386.584 against 413386.577). The main body ends with 728
+# faces against the file's 729. Extrude8's triangle at x 31.7 (3e-9 mm2,
+# three faces) was no region because Sketch2 lies on a face: each piece of
+# the arrangement went to the first own area whose sampled outline held a
+# point inside it, and the outline beyond the circle `c71` (its chords
+# 0.03 mm inside the circle) held the triangle's. A piece bounded as an own
+# area is now that area (`own_area_regions`). A probed set of slivers alone,
+# short of the area the change asks for, now comes after the sets of that
+# area that hold it (`area_sets_before_short_probes`): Extrude8 takes the
+# half ring, the strip and the triangle. Still open (core/import/docs/
+# f3d-history.md, "The triangle beside the half ring of the report #1997
+# design"): Extrude2's wall on `c99` (0.0146 mm2) is one with the wall on
+# `c96` in the replay (41 faces against 42), Chamfer2's cone at the top is
+# still in two pieces, and the bore piece at x -49 (z 15) is only in the
+# file's state.
+# bundle-dev-1194 (the change above alone): 736 faces against 729, the
+# main body 1.98 mm3 short. With the triangle a region, Extrude2's probed
+# set held four slivers, the triangle (3e-9 mm2) the smallest, and no
+# choice of them came within half its area of the change's: the wedge was
+# not kept, Extrude2 took its set without slivers (413387.100 mm3 against
+# 413387.352, within the volume tolerance), and Extrude8 cut the strip,
+# the triangle and the wedge instead of the half ring. A sliver smaller
+# than a square of the tolerance now takes no part in that choice and is
+# never kept (`slivers_by_area`). Expected: Extrude2 as before
+# (413387.334), Extrude8 the half ring, the strip and the triangle. The
+# triangle's prism (three faces only in the replay from Extrude8 on, still
+# there after Chamfer2 in the run without this change) goes, so the main
+# body is to end with about 725 faces against 729: the replay's own fewer
+# faces (the wall on `c99`, the bore piece at x -49, Chamfer9's and
+# Chamfer2's bevels at z 40, Chamfer2's cone) no longer hidden by the
+# prism's. `face difference` 4 until those are found; the check's note
+# asks to lower it if the body ends nearer the file's.
+own test: up to 104 s in the bundle checks of 22.12.2026 (mitcad#6060)
+# mitcad#6087, read from the dumps and traces two bundle checks of 22.12.2026
+# kept (trees without mitcad#5975, 728 faces against 729), no import run.
+# - Extrude2's wall of 0.0146 mm2 lies on the plane of `c101`, not `c99`'s:
+#   `c99` (0.0002 mm) is a piece of `c101` and exactly in line with `c96`, so
+#   its wall was joined with `c96`'s. The arrangement kept the piece two
+#   overlapping lines share as the lower id's; it is now the longer line's
+#   where the short one, as long as it, would leave it.
+# - The bore piece at x -49 is Chamfer17's (#3): the kernel gives its bevel's
+#   end vertices a tolerance of 1e-4 mm, and the wall put back 0.00009 mm
+#   beside one ended on that vertex, askew. Such vertices are now cut down to
+#   what their edges need before the wall is put back.
+# - Chamfer2's cone: its two pieces' foot arcs end 3.6e-4 mm apart at a vertex
+#   of tolerance 3.8e-4 mm, and the face merge asked for a tenth of the
+#   outline's shortest edge (port patch 6087).
+# bundle-dev-1215's check of this row (with these fixes and mitcad#5975):
+# every item up to Extrude2 has the file's faces (Extrude2 42, 413387.352 mm3
+# on both sides), and from Extrude8 (#6) on every item has five more than its
+# state (46 against 41, the main body 734 against 729). Extrude8 cut the
+# strip and the triangle and left the half ring: the probe found those two
+# alone, and a probed set counted as making the state's whole change
+# (-0.775 mm3, its own prism 0.069), so it was ranked first, before the set
+# mitcad#5975 puts first. What the probe found now goes to the set of the
+# change's area that holds it: the half ring, the strip and the triangle.
+# The five faces are Extrude8's alone, so the main body is to end with the
+# file's 729 (core/import/docs/f3d-history.md, "The last faces of the report
+# #1997 design").

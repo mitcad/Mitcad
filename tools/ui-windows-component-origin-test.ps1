@@ -30,7 +30,6 @@ if ($LASTEXITCODE -ne 0) { Ui-Fail "mitcad-cli run component-origin.json: $($out
 
 $env:MITCAD_TEST_WORK = $work
 $env:MITCAD_TEST_STEP_MS = '50'
-$env:MITCAD_LOG_PICKS = '1'
 $env:MITCAD_TEST_INPUT = Join-Path $PSScriptRoot 'ui-scripts/component-origin.mitcad-ui'
 Ui-StartApp 'component-origin' @('--ui=qt', '--no-mcp', '--no-native-dialogs', '--open', $design)
 $null = $script:UiProcess.Handle

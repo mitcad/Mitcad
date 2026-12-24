@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #include "DesignPropertiesDialog.hpp"
 
+#include <algorithm>
 #include <exception>
 
 #include <QDateTime>
@@ -17,7 +18,8 @@
 
 namespace mitcad {
 
-DesignPropertiesDialog::DesignPropertiesDialog(Query query, bool editable, QWidget* parent) : QDialog(parent) {
+DesignPropertiesDialog::DesignPropertiesDialog(Query query, const DesignTimes& session, bool editable, QWidget* parent)
+    : QDialog(parent), m_session(session) {
   setObjectName(QStringLiteral("designPropertiesDialog"));
   setWindowTitle(tr("Design Properties"));
   QJsonObject answer;
@@ -84,6 +86,26 @@ DesignPropertiesDialog::DesignPropertiesDialog(Query query, bool editable, QWidg
   statisticsForm->addRow(tr("Last saved:"), m_lastSaved);
   statisticsForm->addRow(tr("Last saved by:"), m_lastSavedBy);
   statisticsForm->addRow(tr("Last saved with:"), m_lastSavedWith);
+  // The totals in the file hold a part of this session once it was saved.
+  const QJsonObject counted = answer.value(QStringLiteral("session_counted")).toObject();
+  const auto total = [&statistics, &counted](const char* key, qint64 now) {
+    const QString name = QString::fromLatin1(key);
+    return statistics.value(name).toInteger() + std::max<qint64>(now - counted.value(name).toInteger(), 0);
+  };
+  m_total = {total("open_seconds", session.openSeconds), total("active_seconds", session.activeSeconds)};
+  const auto times = [&value](qint64 now, qint64 all) {
+    return value(DesignPropertiesDialog::tr("%1 this session, %2 in total").arg(durationText(now), durationText(all)));
+  };
+  m_openTime = times(m_session.openSeconds, m_total.openSeconds);
+  m_openTime->setObjectName(QStringLiteral("designProperties_openTime"));
+  m_activeTime = times(m_session.activeSeconds, m_total.activeSeconds);
+  m_activeTime->setObjectName(QStringLiteral("designProperties_activeTime"));
+  statisticsForm->addRow(tr("Open time:"), m_openTime);
+  statisticsForm->addRow(tr("Active time:"), m_activeTime);
+  auto* timesNote = new QLabel(tr("Active time stops while you do nothing for the time set in Preferences › Files and "
+                                  "Saving › Idle after. Save adds this session to the totals."));
+  timesNote->setWordWrap(true);
+  statisticsForm->addRow(timesNote);
   tabs->addTab(statisticsPage, tr("Statistics"));
   connect(tabs, &QTabWidget::currentChanged, this, [this, tabs, statisticsPage](int index) {
     const bool statisticsShown = tabs->widget(index) == statisticsPage;
@@ -122,6 +144,22 @@ QJsonObject DesignPropertiesDialog::changes() const {
 QString DesignPropertiesDialog::statisticsText() const {
   return QStringLiteral("Created %1, Last saved %2, Last saved by %3, Last saved with %4")
       .arg(m_created->text(), m_lastSaved->text(), m_lastSavedBy->text(), m_lastSavedWith->text());
+}
+
+QString DesignPropertiesDialog::timesText() const {
+  return QStringLiteral("open %1 s of %2 s, active %3 s of %4 s")
+      .arg(m_session.openSeconds)
+      .arg(m_total.openSeconds)
+      .arg(m_session.activeSeconds)
+      .arg(m_total.activeSeconds);
+}
+
+QString DesignPropertiesDialog::durationText(qint64 seconds) {
+  const qint64 minutes = seconds / 60;
+  if (minutes < 60) {
+    return tr("%1 min").arg(minutes);
+  }
+  return tr("%1 h %2 min").arg(minutes / 60).arg(minutes % 60);
 }
 
 QString DesignPropertiesDialog::timeText(const QJsonValue& value) {

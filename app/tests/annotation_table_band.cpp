@@ -21,7 +21,13 @@
 //      column's check box: with nothing selected, no red pixel and no band
 //      or fill across the row; with the row selected, no red pixel and the
 //      row is the band. A plain table of the same rows shows the red frame,
-//      which proves the check sees it.
+//      which proves the check sees it;
+//   5. Space on that table (mitcad#5853): the window's action runs once in
+//      every column, with one row and with several selected, and ticks no
+//      box itself; not again while the key is held, not with Ctrl; with
+//      nothing selected it selects the current row only; a cell being
+//      edited takes its Space as text. A plain table's Space unticks the
+//      current Shown box, which proves the check sees it.
 // The run's style and palette are put back.
 #include "UnitTests.hpp"
 
@@ -38,6 +44,8 @@
 #include <QImage>
 #include <QItemSelectionModel>
 #include <QJsonObject>
+#include <QKeyEvent>
+#include <QLineEdit>
 #include <QPainter>
 #include <QPalette>
 #include <QProxyStyle>
@@ -375,6 +383,78 @@ void currentCellTests(bool dark, const QString& portable) {
   }
 }
 
+// Item 5: Space.
+void pressSpace(QWidget& target, Qt::KeyboardModifiers modifiers = Qt::NoModifier, bool held = false) {
+  QKeyEvent press(QEvent::KeyPress, Qt::Key_Space, modifiers, QStringLiteral(" "), held);
+  QApplication::sendEvent(&target, &press);
+}
+
+// The Shown boxes ticked: all three as `fill` leaves them.
+int shownTicked(const QTableWidget& table) {
+  int ticked = 0;
+  for (int row = 0; row < table.rowCount(); ++row) {
+    ticked += table.item(row, kShown)->checkState() == Qt::Checked ? 1 : 0;
+  }
+  return ticked;
+}
+
+void spaceTests() {
+  const auto selectedRows = [](const QTableWidget& table) {
+    return static_cast<int>(table.selectionModel()->selectedRows(kName).size());
+  };
+  int calls = 0;
+  mitcad::BandTableWidget table(0, kColumns);
+  table.setSpaceAction([&calls] { ++calls; });
+  fill(table);
+  for (int column = 0; column < kColumns; ++column) {
+    for (const int rows : {1, 2}) {
+      const QString name = QStringLiteral("Space in column %1, %2 row(s) selected").arg(column).arg(rows);
+      table.setCurrentCell(1, column);
+      if (rows == 2) {
+        table.selectionModel()->select(table.model()->index(2, kName),
+                                       QItemSelectionModel::Select | QItemSelectionModel::Rows);
+      }
+      calls = 0;
+      pressSpace(table);
+      CHECK(calls == 1, name + QStringLiteral(": %1 call(s)").arg(calls));
+      CHECK(selectedRows(table) == rows, name + QStringLiteral(": %1 row(s) after").arg(selectedRows(table)));
+      CHECK(shownTicked(table) == 3, name + QStringLiteral(": %1 box(es) ticked").arg(shownTicked(table)));
+    }
+  }
+  table.setCurrentCell(1, kName);
+  calls = 0;
+  pressSpace(table, Qt::NoModifier, true);
+  CHECK(calls == 0, QStringLiteral("Space held"));
+  pressSpace(table, Qt::ControlModifier);
+  CHECK(calls == 0, QStringLiteral("Ctrl+Space"));
+  // Nothing selected, the current cell the Shown box: its row selected,
+  // nothing changed yet.
+  table.clearSelection();
+  table.setCurrentCell(1, kShown, QItemSelectionModel::NoUpdate);
+  pressSpace(table);
+  CHECK(calls == 0 && shownTicked(table) == 3, QStringLiteral("Space with nothing selected changes nothing"));
+  CHECK(selectedRows(table) == 1 && table.selectionModel()->isRowSelected(1),
+        QStringLiteral("Space with nothing selected selects the current row"));
+  // A cell being edited.
+  table.show();
+  QTableWidgetItem* edited = table.item(1, kText);
+  edited->setFlags(edited->flags() | Qt::ItemIsEditable);
+  table.setCurrentItem(edited);
+  table.editItem(edited);
+  auto* editor = table.viewport()->findChild<QLineEdit*>();
+  CHECK(editor != nullptr, QStringLiteral("no editor in the cell"));
+  if (editor != nullptr) {
+    pressSpace(*editor);
+    CHECK(editor->text() == QStringLiteral(" "), QStringLiteral("the editor reads \"%1\"").arg(editor->text()));
+    CHECK(calls == 0, QStringLiteral("Space in a cell being edited"));
+  }
+  QTableWidget plain(0, kColumns);
+  fill(plain);
+  plain.setCurrentCell(1, kShown);
+  pressSpace(plain);
+  CHECK(shownTicked(plain) == 2, QStringLiteral("a plain table's Space changes no box to find"));
+}
+
 } // namespace
 
 int annotationTableBandTests() {
@@ -391,6 +471,7 @@ int annotationTableBandTests() {
     ownSelectionTests(dark, portable);
     currentCellTests(dark, portable);
   }
+  spaceTests();
   QApplication::setStyle(keptStyle);
   QApplication::setPalette(keptPalette);
   return failures;

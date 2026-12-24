@@ -35,7 +35,7 @@ cli=$2
 UI_TIMEOUT=180
 work=$UI_OUT/files
 shots=$UI_OUT/shots
-mkdir -p "$work" "$shots" "$MITCAD_SETTINGS_DIR/nocodo.fi"
+mkdir -p "$work" "$shots" "$MITCAD_SETTINGS_DIR/mitcad.org"
 rm -f "$shots"/measure-highlight-*.png
 "$cli" run "$here/ui-scripts/measure-highlight.json" --save "$work/boxes.mitcad" || exit 1
 
@@ -75,9 +75,9 @@ for spec in floating:floating:wide docked-wide:docked:wide floating-narrow:float
   IFS=: read -r name chrome size <<< "$spec"
   echo "--- $name"
   if [ "$name" = docked-wide ]; then
-    printf '[commandPanel]\ndockWidth=600\n' > "$MITCAD_SETTINGS_DIR/nocodo.fi/Mitcad.ini"
+    printf '[commandPanel]\ndockWidth=600\n' > "$MITCAD_SETTINGS_DIR/mitcad.org/Mitcad.ini"
   else
-    : > "$MITCAD_SETTINGS_DIR/nocodo.fi/Mitcad.ini"
+    : > "$MITCAD_SETTINGS_DIR/mitcad.org/Mitcad.ini"
   fi
   if [ "$size" = narrow ]; then
     export MITCAD_TEST_SYSTEM_TEXT_SIZE=175
@@ -85,7 +85,7 @@ for spec in floating:floating:wide docked-wide:docked:wide floating-narrow:float
     unset MITCAD_TEST_SYSTEM_TEXT_SIZE
   fi
   MITCAD_TEST_LAYOUT=$name MITCAD_TEST_WORK=$shots MITCAD_TEST_COLOR_SCHEME=light \
-    MITCAD_TEST_INPUT=$here/ui-scripts/measure-highlight.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+    MITCAD_TEST_INPUT=$here/ui-scripts/measure-highlight.mitcad-ui \
     ui_run_app "measure-highlight-$name" --ui=qt --no-recovery --no-mcp "--chrome=$chrome" --open "$work/boxes.mitcad"
   ui_expect_log '^TestDriver: done' "$name: each row lit from the view in its theme's HoverFill and Text, light and dark"
   ui_expect_no_log 'TestDriver: FAIL' "$name: no failed highlight assertion"

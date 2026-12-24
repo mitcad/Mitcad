@@ -890,6 +890,7 @@ fn rolled_state() -> SheetState {
         material_left: false,
         k_factor: 0.5,
         path: Vec::new(),
+        opened: Vec::new(),
     });
     state
 }
@@ -929,6 +930,59 @@ fn a_contour_rolls_front_and_back_faces_are_its_panels_surface() {
     assert!(reference(&panel_beside_bend(), 2.0, Some("F3:side(c1)"), None, None).is_err());
 }
 
+/// A roll about an axis whose section is one arc (mitcad#6290): its turn
+/// lies on the wall at the section's start where the blank reaches it, and
+/// on the one at its end where a cut took the start's away. The roll of
+/// [`rolled_state`], with a line in its section, has no such walls.
+#[test]
+fn a_turn_lies_on_a_wall_the_blank_still_has() {
+    let mut state = rolled_state();
+    let SheetEmbedding::Rolled(rolled) = &mut state.charts[0].embedding else {
+        panic!("a roll's chart");
+    };
+    let mut arc = rolled.pieces.remove(1);
+    let width = arc.to - arc.from;
+    (arc.from, arc.to) = (0.0, width);
+    rolled.pieces = vec![arc];
+    let rolled = rolled.clone();
+    let length = rolled.length();
+    let turn = json!(BendId {
+        feature: uid("F3"),
+        slot: 1,
+    });
+    // The blank from y `low` across.
+    for (low, face, y) in [(0.0, "F3:side(c4)", 0.0), (1.0, "F3:side(c2)", width)] {
+        let corners = [[0.0, low], [length, low], [length, width], [0.0, width]];
+        let outline = SheetLoop {
+            segments: (0..4)
+                .map(|i| SheetSegment {
+                    id: beside_curve(1 + i as u32),
+                    geometry: crate::profile::SegmentGeometry::Line {
+                        start: corners[i],
+                        end: corners[(i + 1) % 4],
+                    },
+                })
+                .collect(),
+        };
+        state.charts[0].regions = vec![
+            MaterialRegion::from_legacy(&SheetRegion {
+                loops: vec![outline],
+            })
+            .unwrap(),
+        ];
+        let answer = reference(&state, 2.0, Some("F3:sheet_bend_front(1)"), None, None).unwrap();
+        assert_eq!(answer["bend"], turn, "{answer}");
+        assert_eq!(answer["face"], json!(face), "{answer}");
+        let at: [f64; 3] = serde_json::from_value(answer["at"].clone()).unwrap();
+        for (got, want) in at.iter().zip(rolled.point([length / 2.0, y], 1.0)) {
+            assert!((got - want).abs() < 1e-9, "{answer}");
+        }
+        let again = reference(&state, 2.0, Some(face), None, Some(at)).unwrap();
+        assert_eq!(again["bend"], turn, "{again}");
+        assert!(again.get("domain").is_none(), "{again}");
+    }
+}
+
 /// A Sheet Cut's Across Bends keeps a contour roll's arc or a lofted
 /// flange's fold as its Flat Pattern numbers its bends (mitcad#5792); the
 /// answer for that bend's name says where it lies on the body
@@ -949,8 +1003,29 @@ fn a_developed_folds_name_says_where_it_lies_on_the_body() {
     assert!(answer.get("at").is_none(), "{answer}");
     let again = reference(&state, 2.0, Some("F3:side(c2)"), None, None).unwrap();
     assert_eq!(again["fold"], fold, "{again}");
-    // The line is no arc: no bend of the roll.
-    assert!(reference(&state, 2.0, Some("F3:sheet_bend_front(1)"), None, None).is_err());
+    // The arc is also the arc an Unfold opens (mitcad#5722).
+    assert_eq!(answer["bend"], fold, "{answer}");
+    // The Flat Pattern has one bend of the roll: no second fold. An Unfold
+    // numbers the roll's turn about its axis after its Flat Pattern's
+    // bends (mitcad#5722): the name of slot 1 is that turn, as `bend`
+    // without a fold, on the front face of the section's line with a point
+    // of it (mitcad#6200), which answer the turn again; slot 2 is nothing
+    // of the roll.
+    let turn = reference(&state, 2.0, Some("F3:sheet_bend_front(1)"), None, None).unwrap();
+    assert!(turn.get("fold").is_none(), "{turn}");
+    assert_eq!(
+        turn["bend"],
+        json!(BendId {
+            feature: uid("F3"),
+            slot: 1,
+        }),
+        "{turn}"
+    );
+    assert_eq!(turn["face"], json!("F3:side(c1)"), "{turn}");
+    let at: [f64; 3] = serde_json::from_value(turn["at"].clone()).unwrap();
+    let again = reference(&state, 2.0, Some("F3:side(c1)"), None, Some(at)).unwrap();
+    assert_eq!(again["bend"], turn["bend"], "{again}");
+    assert!(reference(&state, 2.0, Some("F3:sheet_bend_front(2)"), None, None).is_err());
 
     // A lofted flange's flat 10 x 10 blank of F3, its front at z 0 and its
     // neutral surface 1 behind it, folding sharply along x 5; a hole from

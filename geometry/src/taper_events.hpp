@@ -9,7 +9,9 @@
 // the profile offset by the height times the taper's tangent with mitred
 // corners (each edge's offset, the corners joined as the leaned planes of
 // a draft meet), its topology changing where it does. Internal to the
-// geometry library (sweep.cpp's tapered() uses it).
+// geometry library (sweep.cpp's tapered() uses it, where the profile is not
+// of lines alone or its moving front does not give the taper,
+// taper_front.hpp).
 
 #include <string>
 #include <vector>
@@ -77,7 +79,9 @@ std::string taper_closes_emboss(const std::string& detail, const std::vector<Err
 // on stderr, as the tapered extrusion's own trace writes them (sweep.cpp,
 // mitcad#4778), the seconds since the first such line: the parts of a
 // failed taper's explanation (taper_closure) and of resolved_taper, so that
-// a slow one's log says which part took its time (mitcad#5043).
+// a slow one's log says which part took its time (mitcad#5043). Each step
+// of resolved_taper that refuses what it built says why in a line
+// `resolved taper (<n> loops): rejected: <why>` (mitcad#5995).
 void taper_trace(const std::string& what);
 
 } // namespace mitcad::geometry::detail

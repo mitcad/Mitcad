@@ -21,7 +21,7 @@
 //! sketches it reads. `cam_generate` records it in the operation; a
 //! fingerprint that differs later marks the toolpath out of date.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use serde::de::DeserializeOwned;
@@ -32,11 +32,12 @@ use crate::cam::engine::{self, CamError, Program, ProgramOp, Toolpath};
 use crate::cam::library::{self, CamLibrary};
 use crate::cam::outline::{self, Chain, Seg, WorkFrame};
 use crate::cam::{
-    CamBody, CamInput, CamMachine, CamOperation, CamOperationInput, CamSetup, CamSetupInput,
-    CamState, CamToolInput, CamValue, Entry, LATHE_AXES, MAX_OPERATIONS, MAX_SETUPS, MachineOrigin,
-    OperationKind, SetupRef, Stock, StockPoint, ValueKind, WcsOrigin, check_operation, check_setup,
+    AdaptiveSettings, CamBody, CamInput, CamMachine, CamOperation, CamOperationInput, CamSetup,
+    CamSetupInput, CamState, CamTool, CamToolInput, CamValue, Entry, LATHE_AXES, MAX_OPERATIONS,
+    MAX_SETUPS, MachineOrigin, OperationKind, SetupRef, Stock, StockPoint, ValueKind, WcsOrigin,
+    check_operation, check_setup,
 };
-use crate::cam::{DrillCycleType, ToolKind};
+use crate::cam::{DrillCycleType, ToolKind, TurnDrillCycle};
 // Rest machining from earlier operations' cut (mitcad#2821).
 use crate::cam::RestSource;
 use crate::features::OccurrencePath;
@@ -49,12 +50,13 @@ use crate::topo::TopoName;
 use crate::transform::Transform;
 use mitcad_cam::geom::{Contour, Region};
 use mitcad_cam::ops::RestStockOp;
-use mitcad_cam::ops::{ContourOp, DrillOp, FaceOp, PocketOp, RestOp, Side};
+use mitcad_cam::ops::{ContourOp, DrillOp, EarlierCut, FaceOp, PocketOp, RestOp, Side};
 use mitcad_cam::stock::{self as sim, HeightMap, MAX_NODES, MIN_STEP, NODES_ACROSS_TOOL};
 // The 3-axis operations (phase 3).
 use crate::exchange::MeshTolerance;
+use mitcad_cam::SpindleDirection;
 use mitcad_cam::TriMesh;
-use mitcad_cam::ops::{RasterOp, Roughing3dOp, Surface, WaterlineOp};
+use mitcad_cam::ops::{RasterOp, Roughing3dOp, RoundOp, Surface, WaterlineOp};
 use mitcad_vec3::{cross, sub};
 
 mod depths;
@@ -102,6 +104,7 @@ mod nest;
 mod cutting_calc;
 mod playback;
 mod setup_sheet;
+mod sheet_tools;
 mod timeline;
 // What the player draws for each operation's tool (simulation S4a).
 mod table;
@@ -115,15 +118,37 @@ mod sort;
 // Hole selection: the holes of a setup's bodies (H1a).
 mod fixture_library;
 mod fixtures;
+mod templates;
 // B1: drilling hops along the retract height where the way is clear.
+mod cleared_top;
 mod drill_hops;
+mod drilled_first;
 mod heights;
 pub(crate) mod holes;
+// Helical Bore's holes and their bottoms (mitcad#6014).
+mod bore;
 // Post Process holds a program Simulate finds problems in (H8).
 mod post_gate;
 // A 3-axis operation's Boundary faces of any shape: the area they cover
 // seen down the tool axis (mitcad#5415).
 mod covered_faces;
+// V-Carve's clearance tools (VC4, mitcad#5834).
+mod v_carve;
+// A V-Carve's whole sketches, typed texts and letters, and Edit as Sketch
+// (mitcad#5836).
+mod typed_text;
+// Deburr: what it reads, and what it left in words.
+mod deburr;
+// Trace: its lines and how deep it cuts them.
+mod trace;
+// Thread Milling: its thread, places, depth and passes.
+mod thread_mill;
+// Horizontal Finishing: its picked floors and boundary (mitcad#6015).
+mod horizontal;
+// A Contour's holding tabs placed at picked points (mitcad#6197).
+mod placed_tabs;
+// The center of a Round Finishing's passes (mitcad#6017).
+mod round;
 
 /// A setup's work coordinates and stock at the timeline marker.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -137,11 +162,23 @@ struct SetupFrame {
     /// The machined bodies' own box in work coordinates (the model box
     /// points); none without bodies.
     model_box: Option<([f64; 3], [f64; 3])>,
-    /// Where tool changes and travel happen (work Z).
+    /// Where tool changes and travel happen (work Z): the Clamp Height
+    /// when that is higher.
     safe_z: f64,
+    /// The Clamp Height (work Z) on a mill, when set (user 2026-12-15):
+    /// every move across that is not a cut at or above it.
+    clamp_z: Option<f64>,
     /// The nest's sheet it machines (mitcad#3362): the indices of the
     /// nest and of its sheet.
     nest: Option<(usize, usize)>,
+}
+
+impl SetupFrame {
+    /// The lowest a cut may end (work Z) and still leave a floor over the
+    /// stock's bottom, by more than the check's `tolerance`.
+    fn over_the_bottom(&self, tolerance: f64) -> f64 {
+        self.stock_min[2] + 2.0 * tolerance
+    }
 }
 
 /// The outlines and points an operation's inputs give, in work
@@ -150,6 +187,8 @@ struct SetupFrame {
 struct Outlines {
     /// Closed outlines nested into regions, each with its height.
     regions: Vec<(Region, f64)>,
+    /// For each of `regions`, what it was picked as.
+    region_sources: Vec<AreaSource>,
     /// The outer outlines and the open ones.
     contours: Vec<(Contour, f64)>,
     /// Every outline: the islands' too.
@@ -164,9 +203,46 @@ struct Outlines {
     /// Why picked sketch curves were left out (mitcad#5835): outlines that
     /// cross themselves or each other, with those nested with them.
     left_out: Vec<String>,
+    /// The texts of a Trace.
+    traced_texts: Vec<trace::TracedText>,
+    /// The regions that are letters of a text, by their index in
+    /// `regions` (mitcad#5836): a V-Carve names a letter too narrow.
+    letters: std::collections::BTreeMap<usize, engine::ops::VCarveLetter>,
+}
+
+/// What a closed outline's region was picked as: a face's holes
+/// may be cut over; inside the model's own edges or a sketch's outline the
+/// part's bosses are found and gone round, the edges' refused where the
+/// part stands inside them otherwise, the sketch's (often a feature not
+/// modelled) then cleared as they are; the stock's and the others' are
+/// cleared as they are.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) enum AreaSource {
+    Face,
+    Edges,
+    Sketch,
+    #[default]
+    Other,
 }
 
 impl Outlines {
+    /// As [`Self::add_loops`], the regions a letter of a text when
+    /// `letter` says so (mitcad#5836).
+    fn add_letter_loops(
+        &mut self,
+        loops: Vec<Contour>,
+        z: f64,
+        letter: Option<engine::ops::VCarveLetter>,
+    ) {
+        let first = self.regions.len();
+        self.add_loops(loops, z, AreaSource::Sketch);
+        if let Some(letter) = letter {
+            for k in first..self.regions.len() {
+                self.letters.insert(k, letter.clone());
+            }
+        }
+    }
+
     fn widen(&mut self, contour: &Contour) {
         let mut points: Vec<[f64; 2]> = contour.vertices.iter().map(|v| v.pos()).collect();
         // An arc's own points, not only its ends.
@@ -190,10 +266,11 @@ impl Outlines {
     }
 
     /// Closed outlines at a height: regions with islands.
-    fn add_loops(&mut self, loops: Vec<Contour>, z: f64) {
+    fn add_loops(&mut self, loops: Vec<Contour>, z: f64, source: AreaSource) {
         for region in outline::regions(&loops) {
             self.contours.push((region.outer.clone(), z));
             self.regions.push((region, z));
+            self.region_sources.push(source);
         }
         for contour in loops {
             self.widen(&contour);
@@ -201,9 +278,9 @@ impl Outlines {
         }
     }
 
-    fn add_chain(&mut self, chain: Chain) {
+    fn add_chain(&mut self, chain: Chain, source: AreaSource) {
         if chain.contour.closed {
-            self.add_loops(vec![chain.contour], chain.z);
+            self.add_loops(vec![chain.contour], chain.z, source);
         } else {
             self.widen(&chain.contour);
             self.contours.push((chain.contour.clone(), chain.z));
@@ -266,57 +343,120 @@ fn level_loops(chains: Vec<Chain>, not_level: &str) -> Result<(Vec<Contour>, f64
 /// A Pocket's open chains of sketch curves left out while it has closed
 /// areas to clear (mitcad#5835).
 const OPEN_LEFT_OUT: &str = "An open chain of sketch curves is left out and only the closed areas are cleared: close it with Join Open Ends in its sketch, or tick Stock Contours to clear it as an open pocket.";
+/// What LinuxCNC's rigid tapping does past its programmed end, noted on a
+/// tapping that ends inside the stock (mitcad#6477).
+const RIGID_TAP_RUNS_ON: &str = "G33.1 runs on past the tap's Bottom until the spindle has stopped and turned back, often by a few threads: leave that much room under it in the hole. How far is the machine's own: measure it with a tapping in the air.";
+/// A V-Carve's open chains of picked sketch curves (mitcad#5917): left
+/// out, the closed areas carved; with nothing else picked, its error.
+const V_CARVE_OPEN_LEFT_OUT: &str = "An open chain of the picked sketch curves is left out, as a V-Carve carves closed areas only: close it with Join Open Ends in its sketch.";
 /// Picked sketch curves whose outline crosses itself (mitcad#5835).
 const CROSSES_ITSELF: &str = "An outline of the picked sketch curves crosses itself, so it is left out with the outlines nested with it: repair it in its sketch with Merge Regions or find the place with Check Sketch.";
 /// Picked sketch curves whose outlines cross each other (mitcad#5835).
 const CROSS_EACH_OTHER: &str = "Outlines of the picked sketch curves cross each other, so they are left out with the outlines nested with them: weld them into one with Merge Regions in their sketch.";
 
-/// The closed chains of picked sketch curves a Pocket or a Contour leaves
-/// out (mitcad#5835), by their index in `chains`: those that cross
-/// themselves or another, and every closed chain nested with one of those
-/// (inside it or around it), so that a counter of a letter left out is not
-/// cut as an area of its own. Why goes to `notes`, once for each reason.
-fn crossing_chains(chains: &[Chain], notes: &mut Vec<String>) -> BTreeSet<usize> {
+/// A V-Carve's overlapping outlines whose nesting is in doubt (mitcad#5917).
+const V_CARVE_AMBIGUOUS: &str = "Overlapping outlines of the picked sketch curves have outlines nested with them that could be holes or areas, so they are left out together: weld the overlapping ones into one with Merge Regions in their sketch.";
+
+/// The closed chains of picked sketch curves a Pocket, a Contour or a
+/// V-Carve leaves out (mitcad#5835, mitcad#5917), by their index in
+/// `chains`: those that cross themselves or another, and every closed
+/// chain nested with one of those (inside it or around it), so that a
+/// counter of a letter left out is not cut as an area of its own. Why goes
+/// to `notes`, once for each reason.
+///
+/// With `overlaps` (a V-Carve's), outlines that cross each other but not
+/// themselves are kept, each carved within its own outline (a font's
+/// overlapping strokes, as Check Sketch's V-Carve Overlaps tells them),
+/// when their nesting is clear: an even number of outlines round them,
+/// and every outline inside them inside one of them only. Else the
+/// overlapping set is left out together.
+fn crossing_chains(chains: &[Chain], overlaps: bool, notes: &mut Vec<String>) -> BTreeSet<usize> {
     let closed: Vec<usize> = (0..chains.len())
         .filter(|i| chains[*i].contour.closed)
         .collect();
+    let contour = |k: usize| &chains[closed[k]].contour;
+    let inside =
+        |inner: usize, outer: usize| contour(outer).encloses(contour(inner), outline::JOIN);
     let points: Vec<Vec<[f64; 2]>> = closed
         .iter()
         .map(|i| outline_points(&chains[*i].contour))
         .collect();
-    let mut left: BTreeSet<usize> = BTreeSet::new();
-    let mut itself = false;
-    let mut each_other = false;
-    for (k, p) in points.iter().enumerate() {
-        if polyline_crosses_itself(p) {
-            left.insert(k);
-            itself = true;
+    let n = points.len();
+    let itself: Vec<bool> = points.iter().map(|p| polyline_crosses_itself(p)).collect();
+    // The outlines that cross each other, in sets joined by crossings.
+    let mut set: Vec<usize> = (0..n).collect();
+    fn root(set: &mut [usize], mut k: usize) -> usize {
+        while set[k] != k {
+            set[k] = set[set[k]];
+            k = set[k];
+        }
+        k
+    }
+    let mut crossed = vec![false; n];
+    for a in 0..n {
+        for b in a + 1..n {
+            if polylines_cross(&points[a], &points[b]) {
+                crossed[a] = true;
+                crossed[b] = true;
+                let (ra, rb) = (root(&mut set, a), root(&mut set, b));
+                set[ra] = rb;
+            }
         }
     }
-    for a in 0..points.len() {
-        for b in a + 1..points.len() {
-            if polylines_cross(&points[a], &points[b]) {
-                left.insert(a);
-                left.insert(b);
-                each_other = true;
-            }
+    let roots: Vec<usize> = (0..n).map(|k| root(&mut set, k)).collect();
+    let mut left: BTreeSet<usize> = (0..n).filter(|k| itself[*k]).collect();
+    let mut each_other = false;
+    let mut ambiguous = false;
+    for r in 0..n {
+        let members: Vec<usize> = (0..n).filter(|k| roots[*k] == r && crossed[*k]).collect();
+        if members.is_empty() {
+            continue;
+        }
+        let clean = !members.iter().any(|k| itself[*k]);
+        let clear = clean && overlaps && {
+            // The outlines round each of them: the same count, even.
+            let around: Vec<usize> = members
+                .iter()
+                .map(|m| {
+                    (0..n)
+                        .filter(|j| !members.contains(j) && inside(*m, *j))
+                        .count()
+                })
+                .collect();
+            let even = around
+                .iter()
+                .all(|a| *a == around[0] && a.is_multiple_of(2));
+            // An outline inside them is inside one of them only.
+            even && (0..n)
+                .filter(|j| !members.contains(j))
+                .all(|j| members.iter().filter(|m| inside(j, **m)).count() <= 1)
+        };
+        if clear {
+            continue;
+        }
+        left.extend(members.iter().copied());
+        // A V-Carve's set with one crossing itself is told by that.
+        if clean && overlaps {
+            ambiguous = true;
+        } else {
+            each_other = true;
         }
     }
     if left.is_empty() {
         return BTreeSet::new();
     }
-    // The outlines nested with one left out go with it.
+    let any_itself = itself.iter().any(|s| *s);
+    // The outlines nested with one left out go with it, and those that
+    // cross it.
     loop {
         let before = left.len();
-        for k in 0..closed.len() {
+        for k in 0..n {
             if left.contains(&k) {
                 continue;
             }
-            let ck = &chains[closed[k]].contour;
-            let nested = left.iter().any(|j| {
-                let cj = &chains[closed[*j]].contour;
-                cj.encloses(ck, outline::JOIN) || ck.encloses(cj, outline::JOIN)
-            });
+            let nested = left
+                .iter()
+                .any(|j| inside(k, *j) || inside(*j, k) || (crossed[k] && roots[k] == roots[*j]));
             if nested {
                 left.insert(k);
             }
@@ -325,11 +465,14 @@ fn crossing_chains(chains: &[Chain], notes: &mut Vec<String>) -> BTreeSet<usize>
             break;
         }
     }
-    if itself {
+    if any_itself {
         notes.push(CROSSES_ITSELF.to_owned());
     }
-    if each_other {
+    if each_other && !overlaps {
         notes.push(CROSS_EACH_OTHER.to_owned());
+    }
+    if ambiguous {
+        notes.push(V_CARVE_AMBIGUOUS.to_owned());
     }
     left.into_iter().map(|k| closed[k]).collect()
 }
@@ -620,13 +763,15 @@ fn rest_previous<'a>(setup: &'a CamSetup, op: &CamOperation) -> Option<&'a CamOp
 /// in their order: none for a bigger tool; every earlier operation of its
 /// setup that is not suppressed (Previous Operations); or the one chosen,
 /// which must be an earlier operation of the same setup that is not
-/// suppressed. Refused in words, with no clearance assumed instead.
+/// suppressed. Refused in words, with no clearance assumed instead; an
+/// adaptive clearing after no operation gets none (it clears its whole
+/// area).
 fn rest_upstream<'a>(
     cam: &'a CamState,
     setup: &'a CamSetup,
     op: &CamOperation,
 ) -> Result<Option<Vec<&'a CamOperation>>, String> {
-    let OperationKind::Rest { source, .. } = op.kind else {
+    let Some(source) = op.kind.rest_source() else {
         return Ok(None);
     };
     let earlier = || setup.operations.iter().take_while(|o| o.id != op.id);
@@ -634,7 +779,7 @@ fn rest_upstream<'a>(
         RestSource::BiggerTool => Ok(None),
         RestSource::PreviousOperations => {
             let found: Vec<&CamOperation> = earlier().filter(|o| !o.suppressed).collect();
-            if found.is_empty() {
+            if found.is_empty() && matches!(op.kind, OperationKind::Rest { .. }) {
                 return Err(
                     "The rest machining follows the earlier operations of its setup, and \
                             none comes before it: add the roughing before it, or choose another \
@@ -753,6 +898,16 @@ fn default_helix_radius(diameter: f64) -> ToolShare {
     }
 }
 
+/// The least helix of Adaptive Clearing when Minimum Ramp Diameter is empty:
+/// a fifth of the tool (the engine's own in 3D).
+fn default_min_ramp(diameter: f64) -> ToolShare {
+    ToolShare {
+        value: 0.2 * diameter,
+        of: "diameter",
+        share: 0.2,
+    }
+}
+
 /// The stepover the engine takes when an operation sets none (its
 /// operation's `DEFAULT_STEPOVER_SHARE`); none for the operations that
 /// space their passes otherwise (adaptive clearing, rest machining, the
@@ -768,18 +923,28 @@ fn default_stepover(kind: &OperationKind, tool: &engine::Tool) -> Option<ToolSha
         OperationKind::Facing { .. } => {
             Some(of("diameter", tool.diameter, face::DEFAULT_STEPOVER_SHARE))
         }
-        OperationKind::Pocket => Some(of(
+        OperationKind::Pocket
+        | OperationKind::VCarveClearance { .. }
+        | OperationKind::HorizontalFinish => Some(of(
+            "flat",
+            tool.flat_width(),
+            pocket::DEFAULT_STEPOVER_SHARE,
+        )),
+        // A helical bore's helices as a pocket's loops (mitcad#6014).
+        OperationKind::HelicalBore { .. } => Some(of(
             "flat",
             tool.flat_width(),
             pocket::DEFAULT_STEPOVER_SHARE,
         )),
         // 3D roughing's pockets are spaced for the tool's whole diameter.
-        OperationKind::Roughing3d { adaptive: false } => Some(of(
+        OperationKind::Roughing3d {
+            adaptive: false, ..
+        } => Some(of(
             "diameter",
             tool.diameter,
             pocket::DEFAULT_STEPOVER_SHARE,
         )),
-        OperationKind::RasterFinish { .. } => Some(of(
+        OperationKind::RasterFinish { .. } | OperationKind::RoundFinish { .. } => Some(of(
             "diameter",
             tool.diameter,
             raster::DEFAULT_STEPOVER_SHARE,
@@ -810,6 +975,10 @@ fn contour_outlines(outlines: &Outlines, side: Side) -> &[(Contour, f64)] {
     }
 }
 
+/// A setup without Bodies machines every body but the stock's, and there is
+/// no other.
+const ONLY_THE_STOCK: &str = "The setup's only body is its stock, so nothing is left to machine: pick the part in the setup's Bodies.";
+
 /// The bodies could not be cut to check a 2D Chamfer's cone.
 const CHAMFER_UNCUT: &str = "The part cannot be cut to check the chamfer mill against it.";
 
@@ -822,6 +991,10 @@ pub(crate) const CHAMFER_TIP_OFFSET: f64 = 0.5;
 /// A flipped outline past a Contour's outlines (mitcad#3018).
 const FLIPPED_PAST: &str =
     "A flipped outline is not one of the contour's outlines: take it out of Flipped Outlines.";
+
+/// A Helical Bore's Ramping Angle when neither it nor the Pitch is given
+/// (degrees, mitcad#6014).
+pub(crate) const BORE_ANGLE: f64 = 3.0;
 
 /// Whether a Contour's outline `k` (from 0, in the order of
 /// [`contour_outlines`] beside the line) is flipped (mitcad#3018).
@@ -913,11 +1086,165 @@ struct SetupRun<'a> {
     operations: Vec<Computed>,
 }
 
+/// Adaptive Clearing's Rest Machining before any other operation.
+const REST_AFTER_NONE: &str = "Rest Machining: no operation comes before this one, so the whole \
+     area is cleared.";
+/// Adaptive Clearing's Rest Machining where nothing was left.
+const REST_NOTHING: &str = "Rest Machining: the operations before left nothing here for this tool \
+     to cut.";
+
+fn areas(n: usize) -> String {
+    match n {
+        1 => "1 area".to_owned(),
+        n => format!("{n} areas"),
+    }
+}
+
+/// 3D Adaptive Clearing's areas too small for its tool.
+fn left_narrow(n: usize) -> String {
+    format!(
+        "Left uncut: {} too narrow for this tool to go down into and clear within its load. \
+         Clear them with a smaller tool.",
+        areas(n)
+    )
+}
+
+/// Adaptive Clearing's areas it would refuse to clear, with the refusal.
+fn left_for_why(n: usize, why: &str) -> String {
+    format!("Left uncut: {}. {why}", areas(n))
+}
+
+const PREDRILL_POINT: &str =
+    "A predrill position is a point: pick a hole's edge, a vertex or a sketch point.";
+
+/// What became of a Predrill Position over the areas of its operation.
+enum Drilled {
+    /// In none of the areas yet.
+    Elsewhere,
+    /// The tool goes straight down there: its diameter, and the deepest it
+    /// goes.
+    Used { wide: f64, down: f64 },
+    /// In an area, and why the tool does not go down there.
+    Unused(&'static str),
+}
+
+impl Drilled {
+    /// The area `op`, cleared by `path`, from outside the stock or not.
+    fn at(
+        &mut self,
+        op: &PocketOp,
+        path: &Toolpath,
+        tool: &engine::Tool,
+        p: [f64; 2],
+        outside: bool,
+    ) {
+        let here = |to: [f64; 3]| (to[0] - p[0]).hypot(to[1] - p[1]) < 1e-6;
+        let down = path.moves.windows(2).any(|w| {
+            let (from, to) = (w[0].to(), w[1].to());
+            here(from) && here(to) && to[2] < from[2] && to[2] < op.depths.top
+        });
+        if down && !outside {
+            let bottom = op.depths.bottom;
+            *self = Drilled::Used {
+                wide: tool.diameter,
+                down: match *self {
+                    Drilled::Used { down, .. } => down.min(bottom),
+                    _ => bottom,
+                },
+            };
+        }
+        let why = match outside {
+            true => Some("the area is entered from outside the stock"),
+            false => engine::ops::predrill_unused(op, tool, p),
+        };
+        self.unused(
+            op,
+            p,
+            why.unwrap_or("the tool goes down elsewhere in the area"),
+        );
+    }
+
+    /// Why not, where `p` is in the area `op` and used in no other.
+    fn unused(&mut self, op: &PocketOp, p: [f64; 2], why: &'static str) {
+        let inside =
+            op.region.outer.contains(p) && !op.region.islands.iter().any(|i| i.contains(p));
+        if inside && !matches!(self, Drilled::Used { .. }) {
+            *self = Drilled::Unused(why);
+        }
+    }
+
+    /// What is told of it. Of one used, the hole it needs: whether one was
+    /// drilled there is not looked at, and without it the tool plunges into
+    /// solid material.
+    fn note(&self, p: [f64; 2]) -> String {
+        let round = |v: f64| (v * 10.0).round() / 10.0 + 0.0;
+        let (x, y) = (round(p[0]), round(p[1]));
+        let why = match self {
+            Drilled::Used { wide, down } => {
+                let fine = |v: f64| (v * 100.0).round() / 100.0 + 0.0;
+                let (wide, down) = (fine(*wide), fine(*down));
+                return format!(
+                    "The tool goes straight down at X{x} Y{y}: drill a hole there first, at \
+                     least {wide} mm wide and down to Z{down}."
+                );
+            }
+            Drilled::Unused(why) => why,
+            Drilled::Elsewhere => "it is outside the areas",
+        };
+        format!("The predrill position at X{x} Y{y} is not used: {why}.")
+    }
+}
+
+/// An open pocket cleared from outside the stock though Stock Contours is not
+/// ticked: the tool comes down beside the stock, where a jaw may be.
+const FROM_OUTSIDE: &str = "Cleared from outside the stock on its open side: keep jaws and clamps \
+     clear of it.";
+/// A picked face's holes cut over, not gone round.
+const HOLES_CUT_OVER: &str =
+    "Holes in the floor are cleared over: no clamping screw may stand in them.";
+
+/// Where Adaptive Clearing goes straight down, no helix fitting.
+fn goes_straight_down(at: &[[f64; 2]]) -> Option<String> {
+    let round = |v: f64| (v * 10.0).round() / 10.0 + 0.0;
+    let first = at.first()?;
+    let more = match at.len() {
+        1 => String::new(),
+        2 => " and 1 more place".to_owned(),
+        n => format!(" and {} more places", n - 1),
+    };
+    Some(format!(
+        "The tool goes straight down into the material at X{} Y{}{more}: no helix fits there. \
+         Set a Minimum Ramp Diameter to leave such an area for a smaller tool.",
+        round(first[0]),
+        round(first[1]),
+    ))
+}
+
+fn over_the_load(over: f64) -> Option<String> {
+    (over > 0.0).then(|| {
+        format!(
+            "In a tight place the cut goes up to {:.0} % over the load set.",
+            (100.0 * over).ceil()
+        )
+    })
+}
+
+/// Where the Minimum Cutting Radius left the tool no way to keep its load.
+fn a_smaller_radius(radius: Option<f64>) -> Option<String> {
+    radius.map(|r| {
+        format!(
+            "The Minimum Cutting Radius leaves no way to keep the load in places: {:.2} mm is \
+             used there.",
+            r
+        )
+    })
+}
+
 const NO_MACHINE: &str = "Choose a machine for the setup: the tools are in its tool library.";
 const GONE_BODY: &str = "A body the operation reads is not in the design at the timeline marker.";
 const NO_OUTLINES: &str =
     "The contour has no outlines: pick faces, profiles, edges or sketch curves.";
-const NO_KIND: &str = "An operation needs its kind: Facing, Contour, Pocket, Adaptive Clearing, Rest Machining, Drill, 3D Roughing, Raster Finishing, Waterline Finishing, or on a lathe Turn Facing, Turn Roughing, Turn Finishing, Grooving, Parting Off or Threading.";
+const NO_KIND: &str = "An operation needs its kind: Facing, Contour, Trace, Pocket, Adaptive Clearing, Rest Machining, Drill, Helical Bore, Thread Milling, Deburr, 3D Roughing, Raster Finishing, Waterline Finishing, Horizontal Finishing, Round Finishing, or on a lathe Turn Facing, Turn Roughing, Turn Finishing, Grooving, Parting Off or Threading.";
 /// Adaptive clearing's maximum engagement out of its range (mitcad#2824;
 /// the engine's own words).
 const MAX_ENGAGEMENT: &str =
@@ -938,6 +1265,11 @@ const LATHE_ZERO_ON_MILL: &str = "The front or back of the part and the front of
 /// A flat face or a plane picked as a mill's work zero (mitcad#2761).
 const LATHE_FACE_ZERO_ON_MILL: &str = "A flat face or a plane is a work zero of a lathe: on a mill \
                                        pick a vertex, a point or a circular edge's center.";
+
+/// The tool `number` of the setup's machine.
+fn setup_tool<'a>(cam: &'a CamState, setup: &CamSetup, number: u32) -> Option<&'a CamTool> {
+    cam.machine(setup.machine.as_deref()?)?.tools.get(number)
+}
 
 impl<K: Kernel> Document<K> {
     /// The design's CAM: its machines and setups.
@@ -972,11 +1304,93 @@ impl<K: Kernel> Document<K> {
 
     // Values and references.
 
+    /// A program's fingerprint for its code (SS1d): without the post
+    /// gate's failed checks and the code itself.
+    pub(super) fn cam_program_fingerprint_for_code(program: &engine::Program) -> String {
+        let mut bare = program.clone();
+        bare.failed_checks.clear();
+        bare.code = None;
+        my_post::fingerprint("mitcad-cam-posted-program", &bare)
+    }
+
     fn cam_value(&self, value: &Option<CamValue>, kind: ValueKind) -> Result<Option<f64>, String> {
         value
             .as_ref()
             .map(|v| v.evaluate(self.parameters(), kind))
             .transpose()
+    }
+
+    /// The engine's adaptive settings (its `Adaptive`) from an operation's.
+    fn cam_adaptive_json(
+        &self,
+        settings: &AdaptiveSettings,
+        tool: &crate::cam::CamTool,
+        machine: &engine::Machine,
+        feed: f64,
+    ) -> Result<serde_json::Value, String> {
+        let AdaptiveSettings {
+            max_engagement,
+            optimal_load,
+            transition_type,
+            min_cutting_radius,
+            no_engagement_feed,
+            lift_height,
+            both_ways,
+            min_ramp_diameter,
+            max_ramp_stepdown,
+            ramp_clearance,
+        } = settings;
+        let mut adaptive = json!({});
+        if let Some(degrees) = self.cam_value(max_engagement, ValueKind::Angle)? {
+            adaptive["max_engagement"] = json!(degrees);
+        }
+        // Optimal Load: the width of a straight
+        // cut, so the arc `acos(1 - 2 load / D)`.
+        if let Some(load) = self.cam_value(optimal_load, ValueKind::Length)? {
+            let cos = 1.0 - 2.0 * load / tool.diameter;
+            if !(load > 0.0 && cos > -1.0 && cos < 1.0) {
+                return Err(OPTIMAL_LOAD.to_owned());
+            }
+            adaptive["max_engagement"] = json!(cos.acos().to_degrees());
+        }
+        if let Some(transition) = transition_type {
+            adaptive["transition_type"] = json!(transition);
+        }
+        // Minimum Cutting Radius.
+        if let Some(mm) = self.cam_value(min_cutting_radius, ValueKind::Length)? {
+            adaptive["min_cutting_radius"] = json!(mm);
+        }
+        // No-Engagement Feedrate; empty: the machine's
+        // maximum feed (old designs too), never
+        // slower than the cutting feed.
+        let quiet = self
+            .cam_value(no_engagement_feed, ValueKind::Length)?
+            .unwrap_or(machine.max_feed.max(feed));
+        adaptive["no_engagement_feed"] = json!(quiet);
+        // The machine its plans are timed for, on
+        // machine time.
+        adaptive["motion"] = json!(machine.motion());
+        // Lift Height.
+        if let Some(mm) = self.cam_value(lift_height, ValueKind::Length)? {
+            adaptive["lift_height"] = json!(mm);
+        }
+        // Direction "Both Ways".
+        if *both_ways {
+            adaptive["both_ways"] = json!(true);
+        }
+        // Minimum Ramp Diameter.
+        if let Some(mm) = self.cam_value(min_ramp_diameter, ValueKind::Length)? {
+            adaptive["min_ramp_diameter"] = json!(mm);
+        }
+        // Maximum Ramp Stepdown and Ramp
+        // Clearance Height.
+        if let Some(mm) = self.cam_value(max_ramp_stepdown, ValueKind::Length)? {
+            adaptive["max_ramp_stepdown"] = json!(mm);
+        }
+        if let Some(mm) = self.cam_value(ramp_clearance, ValueKind::Length)? {
+            adaptive["ramp_clearance"] = json!(mm);
+        }
+        Ok(adaptive)
     }
 
     // Placements: CAM's references are read in their components'
@@ -1055,7 +1469,7 @@ impl<K: Kernel> Document<K> {
             return Ok(Transform::IDENTITY);
         };
         let owner = match (input, input.source()) {
-            (CamInput::Point { at, .. }, _) => self.cam_ref_owner(at),
+            (CamInput::Point { at, .. } | CamInput::Text { at, .. }, _) => self.cam_ref_owner(at),
             (_, (Some(body), _)) => self.body_component(body),
             (_, (_, Some(sketch))) => self.feature(sketch).map(|f| f.component),
             _ => None,
@@ -1371,13 +1785,24 @@ impl<K: Kernel> Document<K> {
         let bodies_top = parts.map_or(stock_max[2], |(_, hi)| hi[2] - origin[2]);
         let model_box = parts.map(|(lo, hi)| (sub(lo, origin), sub(hi, origin)));
         let safe_z = stock_max[2] + setup.safe_height.evaluate(params, ValueKind::Length)?;
+        let clamp_z = match &setup.clamp_height {
+            Some(v) if !on_lathe => {
+                let z = v.evaluate(params, ValueKind::Length)?;
+                if !z.is_finite() {
+                    return Err("The Clamp Height is not a number.".to_owned());
+                }
+                Some(z)
+            }
+            _ => None,
+        };
         Ok(SetupFrame {
             frame,
             stock_min,
             stock_max,
             bodies_top,
             model_box,
-            safe_z,
+            safe_z: clamp_z.map_or(safe_z, |c| safe_z.max(c)),
+            clamp_z,
             nest,
         })
     }
@@ -1396,8 +1821,40 @@ impl<K: Kernel> Document<K> {
             .collect()
     }
 
+    /// The segments of the edges of `body` an operation picked, in the work
+    /// plane.
+    fn cam_edge_segments(
+        &self,
+        body: BodyUid,
+        edges: &[crate::topo::EdgeName],
+        placement: &Transform,
+        frame: &WorkFrame,
+    ) -> Result<Vec<outline::Seg>, String> {
+        let shape = self.body_shape(body).ok_or_else(|| GONE_BODY.to_owned())?;
+        let mut curves = Vec::new();
+        for edge in edges {
+            let found = self
+                .kernel()
+                .curves_of(shape, &TopoName::Edge(edge.clone()))
+                .unwrap_or_default();
+            if found.is_empty() {
+                return Err("An edge of the operation is gone.".to_owned());
+            }
+            curves.extend(found);
+        }
+        Ok(Self::cam_curve_segments(&curves, placement, frame))
+    }
+
     /// An operation's inputs as outlines and points in the work plane.
     fn cam_outlines(&self, op: &CamOperation, sf: &SetupFrame) -> Result<Outlines, String> {
+        // A Trace's are lines, open or closed, not areas.
+        if matches!(op.kind, OperationKind::Trace { .. }) {
+            return self.cam_trace_outlines(op, sf);
+        }
+        // A Deburr's are edges of any height, found on the bodies.
+        if matches!(op.kind, OperationKind::Deburr { .. }) {
+            return Ok(Outlines::default());
+        }
         let mut out = Outlines::default();
         // A 3-axis operation's Boundary faces as the area they cover seen
         // from above (mitcad#5415), when one is not planar and level.
@@ -1416,7 +1873,7 @@ impl<K: Kernel> Document<K> {
                             [sf.stock_min[0], sf.stock_min[1]],
                             [sf.stock_max[0], sf.stock_max[1]],
                         );
-                        out.add_loops(vec![c], sf.stock_max[2]);
+                        out.add_loops(vec![c], sf.stock_max[2], AreaSource::Other);
                     }
                     CamInput::Face { body, face, .. } if seen_from_above => {
                         covered.extend(self.cam_face_triangles(
@@ -1429,41 +1886,56 @@ impl<K: Kernel> Document<K> {
                     }
                     CamInput::Face { body, face, .. } => {
                         let (loops, z) = self.cam_face_loops(*body, face, &placement, sf)?;
-                        out.add_loops(loops, z);
+                        out.add_loops(loops, z, AreaSource::Face);
                     }
                     CamInput::Region { sketch, region, .. } => {
-                        let (frame, profile) =
-                            self.profile_region(*sketch, region).ok_or_else(|| {
-                                "A sketch profile of the operation is gone.".to_owned()
-                            })?;
-                        let mut segs = Vec::new();
-                        for profile_loop in &profile.loops {
-                            for segment in &profile_loop.segments {
-                                let piece = outline::piece_of_segment(&segment.geometry, &frame)?
-                                    .placed(&placement);
-                                segs.extend(outline::work_segments(&piece, &sf.frame));
-                            }
+                        let gone = || "A sketch profile of the operation is gone.".to_owned();
+                        // A whole text (mitcad#4339, mitcad#5828): every
+                        // letter it has now, so that an edit of its words,
+                        // font or height carries over; else the one region.
+                        // Its letters left to right, each named by its
+                        // character and the text's height (mitcad#5836).
+                        let (frame, profiles) = if let Some(text) = region.text() {
+                            self.cam_text_has_areas(*sketch, text)?;
+                            let (frame, pieces, _) =
+                                self.profile_pieces(*sketch, region).ok_or_else(gone)?;
+                            (frame, self.cam_text_letters(*sketch, text, pieces))
+                        } else {
+                            let (frame, profile) =
+                                self.profile_region(*sketch, region).ok_or_else(gone)?;
+                            (frame, vec![(profile, None)])
+                        };
+                        for (profile, letter) in profiles {
+                            let (loops, z) = Self::cam_profile_loops(
+                                profile,
+                                &frame,
+                                &placement,
+                                sf,
+                                "A sketch profile of the operation is not level with the work plane.",
+                            )?;
+                            out.add_letter_loops(loops, z, letter);
                         }
-                        let (loops, z) = level_loops(
-                            outline::chains(segs),
-                            "A sketch profile of the operation is not level with the work plane.",
-                        )?;
-                        out.add_loops(loops, z);
+                    }
+                    // Every closed area of a sketch (mitcad#5836).
+                    CamInput::Sketch { sketch, .. } => {
+                        for (loops, z, letter) in self.cam_sketch_areas(*sketch, &placement, sf)? {
+                            out.add_letter_loops(loops, z, letter);
+                        }
+                    }
+                    // A typed text (mitcad#5836), its letters left to right.
+                    CamInput::Text {
+                        text,
+                        at,
+                        occurrence,
+                    } => {
+                        for (loops, z, letter) in self
+                            .cam_typed_text_letters(text, at, occurrence, &placement, &moved, sf)?
+                        {
+                            out.add_letter_loops(loops, z, letter);
+                        }
                     }
                     CamInput::Edges { body, edges, .. } => {
-                        let shape = self.body_shape(*body).ok_or_else(|| GONE_BODY.to_owned())?;
-                        let mut curves = Vec::new();
-                        for edge in edges {
-                            let found = self
-                                .kernel()
-                                .curves_of(shape, &TopoName::Edge(edge.clone()))
-                                .unwrap_or_default();
-                            if found.is_empty() {
-                                return Err("An edge of the operation is gone.".to_owned());
-                            }
-                            curves.extend(found);
-                        }
-                        let segs = Self::cam_curve_segments(&curves, &placement, &sf.frame);
+                        let segs = self.cam_edge_segments(*body, edges, &placement, &sf.frame)?;
                         for chain in outline::chains(segs) {
                             // A 2D Chamfer follows a sloped edge chain
                             // (mitcad#4157); the other operations work
@@ -1484,7 +1956,7 @@ impl<K: Kernel> Document<K> {
                                 out.add_sloped(chain);
                                 continue;
                             }
-                            out.add_chain(chain);
+                            out.add_chain(chain, AreaSource::Edges);
                         }
                     }
                     CamInput::Curves { sketch, curves, .. } => {
@@ -1511,20 +1983,45 @@ impl<K: Kernel> Document<K> {
                         // A Pocket's or a Contour's outlines that cross
                         // themselves or each other are left out, with the
                         // ones nested with them, in words (mitcad#5835).
+                        // A V-Carve's as well (mitcad#5917).
+                        let vcarve = matches!(op.kind, OperationKind::VCarve { .. });
                         let checked = match op.kind {
                             OperationKind::Pocket | OperationKind::Adaptive { .. } => true,
-                            OperationKind::Contour { side } => side != Side::On,
-                            _ => false,
+                            OperationKind::Contour { side, .. } => side != Side::On,
+                            _ => vcarve,
                         };
                         let left = if checked {
-                            crossing_chains(&chains, &mut out.left_out)
+                            crossing_chains(&chains, vcarve, &mut out.left_out)
                         } else {
                             BTreeSet::new()
                         };
+                        let mut areas: Vec<Chain> = Vec::new();
                         for (i, chain) in chains.into_iter().enumerate() {
-                            if !left.contains(&i) {
-                                out.add_chain(chain);
+                            if left.contains(&i) {
+                                continue;
                             }
+                            if !vcarve {
+                                out.add_chain(chain, AreaSource::Sketch);
+                            } else if chain.contour.closed {
+                                areas.push(chain);
+                            } else {
+                                // A V-Carve carves closed areas only: its
+                                // open chains are left out in words
+                                // (mitcad#5917).
+                                let why = V_CARVE_OPEN_LEFT_OUT.to_owned();
+                                if !out.left_out.contains(&why) {
+                                    out.left_out.push(why);
+                                }
+                            }
+                        }
+                        // A V-Carve's outlines nested together, even-odd:
+                        // a letter's counter is a hole in it (mitcad#5917).
+                        if !areas.is_empty() {
+                            let (loops, z) = level_loops(
+                                areas,
+                                "Sketch curves of the operation are not level with the work plane.",
+                            )?;
+                            out.add_loops(loops, z, AreaSource::Sketch);
                         }
                     }
                     CamInput::Point { at, occurrence } => {
@@ -1554,6 +2051,16 @@ impl<K: Kernel> Document<K> {
         sf: &SetupFrame,
         op: &CamOperation,
     ) -> Result<Surface, String> {
+        Surface::new(&self.cam_surface_mesh(setup, sf, op)?).map_err(|e| e.message)
+    }
+
+    /// The meshes of [`Self::cam_surface`], one after the other.
+    fn cam_surface_mesh(
+        &self,
+        setup: &CamSetup,
+        sf: &SetupFrame,
+        op: &CamOperation,
+    ) -> Result<TriMesh, String> {
         let mut bodies = Vec::new();
         for input in &op.inputs {
             if let CamInput::Body { body, .. } = input {
@@ -1565,7 +2072,13 @@ impl<K: Kernel> Document<K> {
             }
         }
         if bodies.is_empty() {
-            bodies = self.cam_setup_bodies(setup)?;
+            bodies = match op.kind {
+                OperationKind::Deburr { .. } => self.cam_deburr_bodies(setup)?,
+                _ => self.cam_setup_bodies(setup)?,
+            };
+            if bodies.is_empty() && setup.stock.body().is_some() {
+                return Err(ONLY_THE_STOCK.to_owned());
+            }
         }
         let tolerance = MeshTolerance {
             deviation: CAM_SURFACE_DEVIATION,
@@ -1575,6 +2088,9 @@ impl<K: Kernel> Document<K> {
         };
         let mut mesh = TriMesh::default();
         for (body, placement) in bodies {
+            // A mirrored placement turns the triangles over: back, so that
+            // they face out of the body.
+            let mirrored = placement.determinant() < 0.0;
             let shape = self.body_shape(body).ok_or_else(|| {
                 "A body the operation reads is not in the design at the timeline marker.".to_owned()
             })?;
@@ -1588,10 +2104,12 @@ impl<K: Kernel> Document<K> {
                     .iter()
                     .map(|p| sf.frame.to_work(placement.apply_point(*p))),
             );
-            mesh.triangles
-                .extend(part.triangles.iter().map(|t| t.map(|i| i + base)));
+            mesh.triangles.extend(part.triangles.iter().map(|t| {
+                let [a, b, c] = t.map(|i| i + base);
+                if mirrored { [a, c, b] } else { [a, b, c] }
+            }));
         }
-        Surface::new(&mesh).map_err(|e| e.message)
+        Ok(mesh)
     }
 
     /// The options of the later operations' entries, tabs and leads, as
@@ -1638,17 +2156,20 @@ impl<K: Kernel> Document<K> {
             }
         }
         if let Some(tabs) = &op.tabs {
-            // By their spacing along each outline (GitHub #1770), else by
-            // their count.
-            let layout = match &tabs.spacing {
-                Some(spacing) => json!({"by": "spacing", "spacing": length(spacing)?}),
-                None => json!({"by": "count", "count": tabs.count.unwrap_or(1)}),
+            // By their spacing along each outline (GitHub #1770), at their
+            // positions (mitcad#6197; the caller gives the points, which
+            // lie in the setup's work plane), else by their count.
+            let layout = match (&tabs.spacing, &tabs.positions) {
+                (Some(spacing), _) => json!({"by": "spacing", "spacing": length(spacing)?}),
+                (None, Some(_)) => json!({"by": "positions", "points": []}),
+                (None, None) => json!({"by": "count", "count": tabs.count.unwrap_or(1)}),
             };
-            out.insert(
-                "tabs".to_owned(),
-                json!({"layout": layout,
-                       "width": length(&tabs.width)?, "height": length(&tabs.height)?}),
-            );
+            let mut value = json!({"layout": layout,
+                       "width": length(&tabs.width)?, "height": length(&tabs.height)?});
+            if !tabs.shape.is_flat() {
+                value["shape"] = json!(tabs.shape);
+            }
+            out.insert("tabs".to_owned(), value);
         }
         let lead_json = |lead: &crate::cam::Lead| -> Result<Value, String> {
             let mut value = json!({"radius": length(&lead.radius)?});
@@ -1686,10 +2207,16 @@ impl<K: Kernel> Document<K> {
         if let Some(overlap) = &op.finishing_overlap {
             out.insert("finishing_overlap".to_owned(), json!(length(overlap)?));
         }
-        // A Contour's ramp down the contour (mitcad#3017): the engine's
-        // `ramp` `{angle (degrees), max_stepdown, feed}`, left out ones
-        // null (the step down, the cutting feed).
-        if let (Some(ramp), OperationKind::Contour { .. }) = (&op.contour_ramp, &op.kind) {
+        // A Contour's ramp down the contour (mitcad#3017), Waterline
+        // Finishing's Ramp (mitcad#6016): the engine's `ramp` `{angle
+        // (degrees), max_stepdown, feed}`, left out ones null (the step
+        // down, the cutting feed).
+        let ramp = match &op.kind {
+            OperationKind::Contour { .. } => op.contour_ramp.as_ref(),
+            OperationKind::WaterlineFinish { ramp, .. } => ramp.as_ref(),
+            _ => None,
+        };
+        if let Some(ramp) = ramp {
             let max_stepdown = ramp.max_stepdown.as_ref().map(length).transpose()?;
             let feed = ramp.feed.as_ref().map(length).transpose()?;
             out.insert(
@@ -1832,21 +2359,17 @@ impl<K: Kernel> Document<K> {
         self.cam_compute_with(setup, sf, machine, op, None, done)
     }
 
-    /// The stock as the operations a rest machining follows cut it
-    /// (mitcad#2821, [`rest_upstream`]): the setup's stock on a grid an
-    /// eighth of the smallest tool's diameter apart (this one's too, at
-    /// most [`MAX_NODES`] nodes), their toolpaths cut into it in order by
-    /// the stock simulation. None for a bigger tool. Refused when one of
-    /// them fails: what it leaves is not known.
-    fn cam_rest_stock(
+    /// The operations a rest machining follows as they cut (mitcad#2821,
+    /// [`rest_upstream`]), in their order. None for a bigger tool. Refused
+    /// when one of them fails: what it leaves is not known.
+    fn cam_rest_program(
         &self,
         setup: &CamSetup,
         sf: &SetupFrame,
         machine: &CamMachine,
         op: &CamOperation,
-        diameter: f64,
         done: &[Computed],
-    ) -> Result<Option<HeightMap>, String> {
+    ) -> Result<Option<Program>, String> {
         let Some(upstream) = rest_upstream(&self.state.cam, setup, op)? else {
             return Ok(None);
         };
@@ -1857,13 +2380,10 @@ impl<K: Kernel> Document<K> {
                     .to_owned(),
             );
         }
-        let chosen = matches!(
-            op.kind,
-            OperationKind::Rest {
-                source: RestSource::Operation { .. },
-                ..
-            }
-        );
+        let chosen = matches!(op.kind.rest_source(), Some(RestSource::Operation { .. }));
+        // Toolpaths kept from before ([`CamComputed`]): an adaptive
+        // clearing takes a while to make again.
+        let kept = self.side_cache::<CamComputed>();
         let mut program = Program::new(&setup.name, sf.safe_z);
         for earlier in upstream {
             let computed = done
@@ -1872,7 +2392,24 @@ impl<K: Kernel> Document<K> {
                 .and_then(|c| c.result.clone());
             let result = match computed {
                 Some(result) => result,
-                None => self.cam_compute_operation(setup, sf, machine, earlier, done),
+                None => {
+                    let frame = Ok(*sf);
+                    let print = self.cam_fingerprint(setup, &frame, Some(machine), earlier);
+                    let key = (setup.id, earlier.id, print);
+                    match kept.get(key) {
+                        Some(milled) => Ok(milled),
+                        None => {
+                            // (A drilling with the holes it finds.)
+                            let made = self.cam_op_with_holes(setup, sf, earlier).and_then(|o| {
+                                self.cam_compute_operation(setup, sf, machine, &o, done)
+                            });
+                            if let Ok(milled) = &made {
+                                kept.keep(key, milled);
+                            }
+                            made
+                        }
+                    }
+                }
             };
             let milled = result.map_err(|_| {
                 if chosen {
@@ -1886,6 +2423,26 @@ impl<K: Kernel> Document<K> {
             })?;
             program.operations.push(milled.program);
         }
+        Ok(Some(program))
+    }
+
+    /// The stock as the operations a rest machining follows cut it
+    /// ([`Self::cam_rest_program`]): the setup's stock on a grid an eighth
+    /// of the smallest tool's diameter apart (this one's too, at most
+    /// [`MAX_NODES`] nodes), their toolpaths cut into it in order by the
+    /// stock simulation.
+    fn cam_rest_stock(
+        &self,
+        setup: &CamSetup,
+        sf: &SetupFrame,
+        machine: &CamMachine,
+        op: &CamOperation,
+        diameter: f64,
+        done: &[Computed],
+    ) -> Result<Option<HeightMap>, String> {
+        let Some(program) = self.cam_rest_program(setup, sf, machine, op, done)? else {
+            return Ok(None);
+        };
         let finest = sim::finest_step(&program).min((diameter / NODES_ACROSS_TOOL).max(MIN_STEP));
         let initial = self.cam_stock_map(setup, sf, finest, MAX_NODES)?;
         Ok(Some(
@@ -1951,6 +2508,70 @@ impl<K: Kernel> Document<K> {
         Ok((width, tip_offset, clearance))
     }
 
+    /// How a Helical Bore goes down (mitcad#6014): the most a turn (mm)
+    /// and the steepest (degrees). Its Pitch and Ramping Angle, each a
+    /// limit of its own; without a Pitch at most the default step down a
+    /// turn, and without either [`BORE_ANGLE`].
+    fn cam_bore_descent(
+        &self,
+        op: &CamOperation,
+        tool: &crate::cam::CamTool,
+    ) -> Result<(f64, Option<f64>), String> {
+        let OperationKind::HelicalBore { pitch, angle, .. } = &op.kind else {
+            return Err("The operation is not a Helical Bore.".to_owned());
+        };
+        let pitch = self.cam_value(pitch, ValueKind::Length)?;
+        let angle = self.cam_value(angle, ValueKind::Angle)?;
+        Ok((
+            pitch.unwrap_or_else(|| default_step_down(&op.kind, tool).value),
+            angle.or(if pitch.is_none() {
+                Some(BORE_ANGLE)
+            } else {
+                None
+            }),
+        ))
+    }
+
+    /// The Ramp Feedrate of `op` cutting at `feed` (RF1): its own, else a
+    /// share of the feed, no faster down than `plunge`
+    /// ([`Self::cam_ramp_share`]); none for an operation from before it
+    /// (its ramps and helixes at the plunge feed).
+    pub(crate) fn cam_ramp_feed(
+        &self,
+        op: &CamOperation,
+        feed: f64,
+        plunge: f64,
+    ) -> Result<Option<f64>, String> {
+        Ok(
+            match self.cam_value(&op.cutting.ramp_feed, ValueKind::Length)? {
+                Some(v) if v.is_finite() && v > 0.0 => Some(v),
+                Some(_) => return Err("The ramp feed must be more than zero.".to_owned()),
+                None => op
+                    .cutting
+                    .ramp_from_feed
+                    .then(|| self.cam_ramp_share(op, feed, plunge).0),
+            },
+        )
+    }
+
+    /// An empty Ramp Feedrate's value: [`crate::cam::RAMP_SHARE`] of
+    /// `feed`, but on a steep ramp or helix (its angle, degrees from the
+    /// horizontal) only as much as takes the tool down no faster than
+    /// `plunge`; whether that limits it. A typed value is not limited.
+    pub(crate) fn cam_ramp_share(&self, op: &CamOperation, feed: f64, plunge: f64) -> (f64, bool) {
+        let share = feed * crate::cam::RAMP_SHARE;
+        let angle = match &op.entry {
+            Some(Entry::Ramp { angle } | Entry::Helix { angle, .. }) => {
+                angle.evaluate(self.parameters(), ValueKind::Angle).ok()
+            }
+            _ => None,
+        };
+        match angle.map(|a| plunge / a.to_radians().sin()) {
+            Some(steepest) if steepest > 0.0 && steepest < share - 1e-9 => (steepest, true),
+            _ => (share, false),
+        }
+    }
+
     /// An operation's top, clearance and retract heights ([`OpLevels`]).
     fn cam_op_levels(&self, op: &CamOperation, sf: &SetupFrame) -> Result<OpLevels, String> {
         let top = self
@@ -1959,6 +2580,9 @@ impl<K: Kernel> Document<K> {
         let clearance = self
             .cam_value(&op.heights.clearance, ValueKind::Length)?
             .unwrap_or(sf.safe_z);
+        // A Clearance Height below the Clamp Height raised to it (user
+        // 2026-12-15: the clamp wins, with a note).
+        let clearance = sf.clamp_z.map_or(clearance, |c| clearance.max(c));
         let retract = self
             .cam_value(&op.heights.retract, ValueKind::Length)?
             .unwrap_or((top + RETRACT_ABOVE_TOP).min(clearance));
@@ -1983,16 +2607,66 @@ impl<K: Kernel> Document<K> {
         outlines: Option<Outlines>,
         done: &[Computed],
     ) -> Result<MilledOperation, String> {
+        let mut milled = self.cam_compute_raw(setup, sf, machine, op, outlines, done)?;
+        // The Clamp Height (user 2026-12-15): every move across that is
+        // not a cut lifted to it, the cuts as they are.
+        if let Some(clamp) = sf.clamp_z {
+            let (path, lifted) = engine::clamp::lift_to_clamp(&milled.program.toolpath, clamp);
+            milled.program.toolpath = path;
+            let at = (clamp * 1000.0).round() / 1000.0;
+            if let Some(typed) = self.cam_value(&op.heights.clearance, ValueKind::Length)?
+                && typed < clamp - 1e-9
+            {
+                milled.notes.push(format!(
+                    "Its Clearance Height Z{} is below the setup's Clamp Height: raised to Z{at}.",
+                    (typed * 1000.0).round() / 1000.0
+                ));
+            }
+            if lifted > 0 {
+                milled.notes.push(format!(
+                    "Clamp Height: {lifted} move{} across lifted to Z{at}.",
+                    if lifted == 1 { "" } else { "s" }
+                ));
+            }
+        }
+        Ok(milled)
+    }
+
+    /// [`Self::cam_compute_with`] without the Clamp Height.
+    fn cam_compute_raw(
+        &self,
+        setup: &CamSetup,
+        sf: &SetupFrame,
+        machine: &CamMachine,
+        op: &CamOperation,
+        outlines: Option<Outlines>,
+        done: &[Computed],
+    ) -> Result<MilledOperation, String> {
         use ValueKind::{Length, Number};
         let tool = machine.tools.get(op.tool).ok_or_else(|| {
             "The operation's tool is not in the machine's tool library.".to_owned()
         })?;
         // Router Edge milling cuts with the Router Edge's own router bit,
         // shaped ones too (mitcad#2604, step 7).
-        let engine_tool = match op.kind {
+        let mut engine_tool = match op.kind {
             OperationKind::RouterEdge { .. } => tool.engine_router()?,
+            // A drilling taps with a tap (H2b), as its tap drill; reams and
+            // bores with a reamer or a boring head (H2c).
+            OperationKind::Drill { .. }
+                if matches!(
+                    tool.shape,
+                    ToolKind::Tap { .. } | ToolKind::Reamer | ToolKind::BoringHead { .. }
+                ) =>
+            {
+                tool.engine_hole_tool()?
+            }
+            // Thread Milling's engine tool follows from the thread's depth.
+            OperationKind::ThreadMill { .. } => tool.engine_thread_mill(0.0)?,
             _ => tool.engine()?,
         };
+        // The spindle's way: a tapping's the tap's hand (H2b), a Thread
+        // Milling's the cutter's (both below).
+        let mut spindle = op.spindle;
         let defaults = tool.speeds_for(setup.stock_material);
         let rpm = match self.cam_value(&op.cutting.spindle_rpm, Number)? {
             Some(v) => v,
@@ -2027,6 +2701,30 @@ impl<K: Kernel> Document<K> {
             }
             _ => None,
         };
+        let unrolled = outlines.is_some();
+        // Adaptive Clearing's Rest Machining: what those operations cut,
+        // as their tools went.
+        let rest_program = match op.kind {
+            OperationKind::Adaptive { rest: Some(_), .. }
+            | OperationKind::Roughing3d {
+                adaptive: true,
+                rest: Some(_),
+                ..
+            } => self.cam_rest_program(setup, sf, machine, op, done)?,
+            _ => None,
+        };
+        let before: Vec<EarlierCut> = rest_program
+            .iter()
+            .flat_map(|p| &p.operations)
+            .map(|o| EarlierCut {
+                tool: &o.tool,
+                path: &o.toolpath,
+            })
+            .collect();
+        // Outlines given: a live tool's, unrolled or wrapped onto a
+        // diameter, which the flat setup's part does not describe (no
+        // open sides run out, no holes cut over).
+        let flat = outlines.is_none();
         let outlines = match outlines {
             Some(outlines) => outlines,
             None => self.cam_area_outlines(setup, op, sf)?.0,
@@ -2051,10 +2749,16 @@ impl<K: Kernel> Document<K> {
         {
             heights["feed"] = json!(f);
         }
-        let cutting = json!({"spindle_rpm": rpm, "feed": feed, "plunge_feed": plunge});
+        let mut cutting = json!({"spindle_rpm": rpm, "feed": feed, "plunge_feed": plunge});
+        // The Ramp Feedrate (RF1): only when there is one, so that an older
+        // operation's input is as before (its ramps at the plunge feed).
+        if let Some(ramp) = self.cam_ramp_feed(op, feed, plunge)? {
+            cutting["ramp_feed"] = json!(ramp);
+        }
         let depths = |bottom: f64| json!({"top": top, "bottom": bottom, "step_down": step_down});
         // Axial (floor) Stock to Leave: the bottom raised by it; left out,
-        // the bottom as it is.
+        // the bottom as it is. 3D Roughing and Horizontal Finishing raise
+        // each floor by it in the engine.
         let axial = self.cam_value(&op.axial_stock_to_leave, Length)?;
         if axial.is_some_and(|a| !(a.is_finite() && a >= 0.0)) {
             return Err("The Axial (floor) Stock to Leave must be zero or more.".to_owned());
@@ -2091,9 +2795,48 @@ impl<K: Kernel> Document<K> {
             }
             extra.insert("entry_points".to_owned(), json!(points));
         }
+        // A Contour's tabs at their positions (mitcad#6197), in the work
+        // plane; on a lathe's diameter its outlines are unrolled, where a
+        // picked point has no one place.
+        if let OperationKind::Contour { side, .. } = &op.kind
+            && let Some(positions) = op.tabs.as_ref().and_then(|t| t.positions.as_ref())
+        {
+            if unrolled {
+                return Err(
+                    "Tabs cannot be placed at positions round the spindle axis: lay them out by count or by spacing."
+                        .to_owned(),
+                );
+            }
+            let points = self.cam_tab_points(sf, op, *side, positions)?;
+            if let Some(tabs) = extra.get_mut("tabs") {
+                tabs["layout"]["points"] = json!(points);
+            }
+        }
+        // Adaptive Clearing's Predrill Positions, in the work plane, and
+        // what became of each: used, or why not.
+        let mut drilled: Vec<([f64; 2], Drilled)> = Vec::new();
+        if !op.predrill_positions.is_empty() && machine.machine.lathe.is_some() {
+            return Err(
+                "Predrill Positions are for an Adaptive Clearing on a mill setup.".to_owned(),
+            );
+        }
+        for input in &op.predrill_positions {
+            let CamInput::Point { at, occurrence } = input else {
+                return Err(PREDRILL_POINT.to_owned());
+            };
+            let w = sf.frame.to_work(self.cam_point(at, occurrence)?);
+            drilled.push(([w[0], w[1]], Drilled::Elsewhere));
+        }
+        if !drilled.is_empty() {
+            let points: Vec<[f64; 2]> = drilled.iter().map(|d| d.0).collect();
+            extra.insert("predrill".to_owned(), json!(points));
+        }
         let mut resolved_bottom = None;
         // The picked outlines left out, in words (mitcad#5835), first.
         let mut notes: Vec<String> = outlines.left_out.clone();
+        if rest_program.is_some() && before.is_empty() {
+            notes.push(REST_AFTER_NONE.to_owned());
+        }
         let on_mill = machine.machine.lathe.is_none();
         let mut resolve_bottom =
             |from_selection: &dyn Fn() -> Result<ResolvedBottom, String>| -> Result<f64, String> {
@@ -2136,7 +2879,7 @@ impl<K: Kernel> Document<K> {
                     |o| engine::ops::face(o, &engine_tool),
                 )?
             }
-            OperationKind::Contour { side } => {
+            OperationKind::Contour { side, .. } => {
                 let source = contour_outlines(&outlines, *side);
                 if source.is_empty() {
                     // Every outline picked was left out (mitcad#5835): why.
@@ -2271,7 +3014,9 @@ impl<K: Kernel> Document<K> {
                                 .to_owned(),
                         );
                     }
-                    if !op.stock_contours {
+                    // Adaptive Clearing runs it out to the stock without
+                    // the tick too; a Pocket needs the tick.
+                    if !op.stock_contours && !matches!(op.kind, OperationKind::Adaptive { .. }) {
                         if outlines.regions.is_empty() {
                             return Err(
                                 "An open chain of edges or sketch curves is an open pocket, cleared from outside the stock: tick Stock Contours."
@@ -2283,11 +3028,12 @@ impl<K: Kernel> Document<K> {
                         notes.push(OPEN_LEFT_OUT.to_owned());
                     }
                 }
-                let open_chains = if op.stock_contours {
-                    open_chains
-                } else {
-                    Vec::new()
-                };
+                let open_chains =
+                    if op.stock_contours || matches!(op.kind, OperationKind::Adaptive { .. }) {
+                        open_chains
+                    } else {
+                        Vec::new()
+                    };
                 if outlines.regions.is_empty() && open_chains.is_empty() {
                     // Every outline picked was left out (mitcad#5835): why.
                     if let Some(why) = outlines.left_out.first() {
@@ -2311,7 +3057,9 @@ impl<K: Kernel> Document<K> {
                         None => Err("The operation has no depth: set its bottom.".to_owned()),
                     }
                 };
-                let areas: Vec<(Region, f64, bool)> = if matches!(
+                // Each area: its region, its height, whether it is cleared
+                // as with Stock Contours, and what it was picked as.
+                let areas: Vec<(Region, f64, bool, AreaSource)> = if matches!(
                     op.kind,
                     OperationKind::Pocket | OperationKind::Adaptive { .. }
                 ) && op.stock_contours
@@ -2326,18 +3074,107 @@ impl<K: Kernel> Document<K> {
                         op.extension_method.unwrap_or_default(),
                     )?
                     .into_iter()
-                    .map(|a| (a.region, a.z, a.open))
+                    .map(|a| (a.region, a.z, a.open, AreaSource::Other))
                     .collect()
+                } else if matches!(op.kind, OperationKind::Adaptive { .. })
+                    && !open_chains.is_empty()
+                {
+                    // Adaptive Clearing's open chains without Stock
+                    // Contours: run out to the stock, planned as
+                    // with it; the other areas as picked.
+                    let (chain_areas, rest) = self.open_chain_areas(
+                        setup,
+                        sf,
+                        &outlines.regions,
+                        &open_chains,
+                        &bottom_of,
+                        tool.diameter / 2.0 + stock_offset.unwrap_or(0.0),
+                        op.extension_method.unwrap_or_default(),
+                    )?;
+                    rest.into_iter()
+                        .map(|i| {
+                            let (r, z) = outlines.regions[i].clone();
+                            (r, z, false, outlines.region_sources[i])
+                        })
+                        .chain(
+                            chain_areas
+                                .into_iter()
+                                .map(|a| (a.region, a.z, a.open, AreaSource::Other)),
+                        )
+                        .collect()
                 } else {
                     outlines
                         .regions
                         .iter()
-                        .map(|(r, z)| (r.clone(), *z, false))
+                        .zip(&outlines.region_sources)
+                        .map(|((r, z), &source)| (r.clone(), *z, false, source))
                         .collect()
                 };
-                for (region, z, stock_contours) in &areas {
+                // Adaptive Clearing without Stock Contours: the part, read
+                // once for its areas' open sides.
+                let mut open_part = None;
+                // Areas Adaptive Clearing cannot clear, the others cut: the
+                // refusal of each, and its words.
+                let mut refused: Vec<(String, String)> = Vec::new();
+                for (picked, z, stock_contours, source) in &areas {
                     let (z, stock_contours) = (*z, *stock_contours);
                     let bottom = bottom_of(z)?;
+                    let unticked_adaptive =
+                        matches!(op.kind, OperationKind::Adaptive { .. }) && !stock_contours;
+                    // On the flat setup's areas only.
+                    let flat_unticked = flat && unticked_adaptive;
+                    // Unticked Adaptive Clearing: a picked face's
+                    // holes cut over (its loops nothing of the part stands
+                    // in above the bottom); inside a closed chain of the
+                    // model's edges or a sketch profile the part's bosses
+                    // gone round, the chain refused where the part still
+                    // stands inside it.
+                    let cut_over;
+                    let region = if flat_unticked {
+                        cut_over = self.adaptive_area(
+                            setup,
+                            sf,
+                            &mut open_part,
+                            picked,
+                            *source,
+                            bottom,
+                            tool.diameter / 2.0 + stock_offset.unwrap_or(0.0),
+                        )?;
+                        &cut_over
+                    } else {
+                        picked
+                    };
+                    // An open pocket run out to the stock by the Extension
+                    // Method and cleared from outside it in, as with Stock
+                    // Contours, whenever that plans.
+                    let run_out = if flat_unticked {
+                        self.open_pocket_region(
+                            setup,
+                            sf,
+                            &mut open_part,
+                            region,
+                            bottom,
+                            tool.diameter / 2.0 + stock_offset.unwrap_or(0.0),
+                            op.extension_method.unwrap_or_default(),
+                        )?
+                    } else {
+                        None
+                    };
+                    // Else its areas open on the stock's edge are also
+                    // planned from the air past it in (the same material);
+                    // the quicker of the two plans is kept.
+                    let open_sides = if unticked_adaptive {
+                        self.open_sides_region(
+                            setup,
+                            sf,
+                            &mut open_part,
+                            region,
+                            bottom,
+                            tool.diameter / 2.0,
+                        )?
+                    } else {
+                        None
+                    };
                     // The stepover only spaces a pocket's offset loops:
                     // adaptive clearing and rest machining have none, and
                     // one an older design saved with them is not used
@@ -2376,79 +3213,145 @@ impl<K: Kernel> Document<K> {
                         // `adaptive` option (phase 2, part b): its maximum
                         // engagement, the engine's 45 degrees when left out
                         // (mitcad#2824).
-                        OperationKind::Adaptive {
-                            max_engagement,
-                            optimal_load,
-                            transition_type,
-                            min_cutting_radius,
-                            no_engagement_feed,
-                            lift_height,
-                            both_ways,
-                            min_ramp_diameter,
-                            max_ramp_stepdown,
-                            ramp_clearance,
-                        } => {
+                        OperationKind::Adaptive { .. } => {
+                            // The whole area, or what was left of it.
+                            let clear = |o: &PocketOp| match before.is_empty() {
+                                true => engine::ops::pocket(o, &engine_tool),
+                                false => engine::ops::pocket_after(o, &engine_tool, &before),
+                            };
                             let mut value = value;
-                            let mut adaptive = json!({});
-                            if let Some(degrees) =
-                                self.cam_value(max_engagement, ValueKind::Angle)?
-                            {
-                                adaptive["max_engagement"] = json!(degrees);
-                            }
-                            // Optimal Load: the width of a straight
-                            // cut, so the arc `acos(1 - 2 load / D)`.
-                            if let Some(load) = self.cam_value(optimal_load, ValueKind::Length)? {
-                                let cos = 1.0 - 2.0 * load / tool.diameter;
-                                if !(load > 0.0 && cos > -1.0 && cos < 1.0) {
-                                    return Err(OPTIMAL_LOAD.to_owned());
-                                }
-                                adaptive["max_engagement"] = json!(cos.acos().to_degrees());
-                            }
-                            if let Some(transition) = transition_type {
-                                adaptive["transition_type"] = json!(transition);
-                            }
-                            // Minimum Cutting Radius.
-                            if let Some(mm) =
-                                self.cam_value(min_cutting_radius, ValueKind::Length)?
-                            {
-                                adaptive["min_cutting_radius"] = json!(mm);
-                            }
-                            // No-Engagement Feedrate.
-                            if let Some(feed) =
-                                self.cam_value(no_engagement_feed, ValueKind::Length)?
-                            {
-                                adaptive["no_engagement_feed"] = json!(feed);
-                            }
-                            // Lift Height.
-                            if let Some(mm) = self.cam_value(lift_height, ValueKind::Length)? {
-                                adaptive["lift_height"] = json!(mm);
-                            }
-                            // Direction "Both Ways".
-                            if *both_ways {
-                                adaptive["both_ways"] = json!(true);
-                            }
-                            // Minimum Ramp Diameter.
-                            if let Some(mm) =
-                                self.cam_value(min_ramp_diameter, ValueKind::Length)?
-                            {
-                                adaptive["min_ramp_diameter"] = json!(mm);
-                            }
-                            // Maximum Ramp Stepdown and Ramp
-                            // Clearance Height.
-                            if let Some(mm) =
-                                self.cam_value(max_ramp_stepdown, ValueKind::Length)?
-                            {
-                                adaptive["max_ramp_stepdown"] = json!(mm);
-                            }
-                            if let Some(mm) = self.cam_value(ramp_clearance, ValueKind::Length)? {
-                                adaptive["ramp_clearance"] = json!(mm);
+                            let settings = op.kind.adaptive_settings().unwrap_or_default();
+                            let mut adaptive =
+                                self.cam_adaptive_json(&settings, tool, &machine.machine, feed)?;
+                            // Minimum Ramp Diameter empty: a fifth of the
+                            // tool (no more than the helix itself).
+                            let helix = extra.get("entry").and_then(|e| e["radius"].as_f64());
+                            if let (None, Some(radius)) = (&settings.min_ramp_diameter, helix) {
+                                let least = default_min_ramp(tool.diameter).value;
+                                adaptive["min_ramp_diameter"] = json!(least.min(2.0 * radius));
                             }
                             value["adaptive"] = adaptive;
+                            let whole: Option<PocketOp> = read(value.clone(), &extra).ok();
+                            // The open pocket run out to the stock,
+                            // planned as with Stock Contours: ways down
+                            // only in the air outside the stock.
+                            let from_outside = run_out.as_ref().and_then(|opened| {
+                                let mut value = value.clone();
+                                value["region"] = json!(opened);
+                                value["stock_contours"] = json!([
+                                    [sf.stock_min[0], sf.stock_min[1]],
+                                    [sf.stock_max[0], sf.stock_max[1]]
+                                ]);
+                                if let Some(offset) = stock_offset {
+                                    value["stock_offset"] = json!(offset);
+                                }
+                                run_placed::<PocketOp>(value, &extra, Some(&sf.frame), clear).ok()
+                            });
+                            // From the air past the open sides, where every
+                            // part of the area has a way in from there.
+                            let from_air = open_sides.as_ref().and_then(|opened| {
+                                let mut value = value.clone();
+                                value["region"] = json!(opened);
+                                value["stock_contours"] = json!([
+                                    [sf.stock_min[0], sf.stock_min[1]],
+                                    [sf.stock_max[0], sf.stock_max[1]]
+                                ]);
+                                let o: PocketOp = read(value, &extra).ok()?;
+                                match before.is_empty() {
+                                    true => engine::ops::adaptive_open_sides(&o, &engine_tool),
+                                    false => {
+                                        engine::ops::open_sides_after(&o, &engine_tool, &before)
+                                    }
+                                }
+                                .ok()
+                                .flatten()
+                            });
                             // A refusal about a place (Stock Contours
-                            // coming down onto uncut stock) shows it.
-                            run_placed::<PocketOp>(value, &extra, Some(&sf.frame), |o| {
-                                engine::ops::pocket(o, &engine_tool)
-                            })?
+                            // coming down onto uncut stock) shows it. An area
+                            // too small for the helix is left, and told.
+                            let left_out = std::cell::RefCell::new(None);
+                            let why_not = std::cell::RefCell::new(String::new());
+                            let planned =
+                                run_placed::<PocketOp>(value, &extra, Some(&sf.frame), |o| {
+                                    let (path, told) =
+                                        engine::ops::pocket_leaving(o, &engine_tool, &before)
+                                            .inspect_err(|e| {
+                                                why_not.replace(e.message.clone());
+                                            })?;
+                                    *left_out.borrow_mut() = told;
+                                    Ok(path)
+                                });
+                            // Whatever can be reached from outside the
+                            // stock is cleared from there: the run-out, where it
+                            // plans (it clears the open pocket out past the
+                            // part's edge), else the plan from the open sides
+                            // on the stock's edge; the one from a helix inside
+                            // only when neither plans. Ramping into the
+                            // material wears the tool (about halves its
+                            // life), and the plans inside clear less, so
+                            // their times are no measure.
+                            let outside = from_outside.is_some() || from_air.is_some();
+                            // (An open chain is run out without the tick too.)
+                            let unasked = outside || (stock_contours && !op.stock_contours);
+                            let path = match (from_outside, from_air, planned) {
+                                (Some(path), _, _) | (None, Some(path), _) => path,
+                                (None, None, Err(e)) if areas.len() > 1 => {
+                                    if let Some(o) = &whole {
+                                        for (p, what) in &mut drilled {
+                                            what.unused(o, *p, "its area is left uncut");
+                                        }
+                                    }
+                                    refused.push((e, why_not.into_inner()));
+                                    continue;
+                                }
+                                (None, None, planned) => {
+                                    let path = planned?;
+                                    if let Some((told, why)) = left_out.into_inner() {
+                                        if !told.left.is_empty() {
+                                            notes.push(left_for_why(told.left.len(), &why.message));
+                                        }
+                                        notes.extend(over_the_load(told.over));
+                                        notes.extend(a_smaller_radius(told.radius));
+                                    }
+                                    path
+                                }
+                            };
+                            // What the pick does not show is told: where the
+                            // tool goes beside the area, and over what in it.
+                            let over_holes = *source == AreaSource::Face
+                                && region.islands.len() < picked.islands.len();
+                            for (told, words) in
+                                [(unasked, FROM_OUTSIDE), (over_holes, HOLES_CUT_OVER)]
+                            {
+                                if told
+                                    && !path.moves.is_empty()
+                                    && !notes.iter().any(|n| n == words)
+                                {
+                                    notes.push(words.to_owned());
+                                }
+                            }
+                            if let Some(o) = &whole {
+                                for (p, what) in &mut drilled {
+                                    what.at(o, &path, &engine_tool, *p, outside);
+                                }
+                            }
+                            // So is a way straight down for want of room for
+                            // the helix.
+                            if let Some(o) = &whole {
+                                notes.extend(goes_straight_down(&engine::ops::straight_down(
+                                    o,
+                                    &path,
+                                    &engine_tool,
+                                    &before,
+                                )));
+                            }
+                            // What it leaves is said, not left to be found
+                            // at the machine.
+                            notes.extend(whole.and_then(|o| match before.is_empty() {
+                                true => engine::ops::left_for_smaller_tool(&o, &path, &engine_tool),
+                                false => engine::ops::left_after(&o, &path, &engine_tool, &before),
+                            }));
+                            path
                         }
                         // Rest machining from earlier operations: what
                         // their cut left (mitcad#2821).
@@ -2491,19 +3394,34 @@ impl<K: Kernel> Document<K> {
                         .map_err(|e| placed_refusal(e, Some(&sf.frame)))?;
                     all.moves.extend(path.moves);
                 }
+                notes.extend(drilled.iter().map(|(p, what)| what.note(*p)));
+                if let Some((e, why)) = refused.first() {
+                    if all.moves.is_empty() && before.is_empty() {
+                        return Err(e.clone());
+                    }
+                    notes.insert(0, left_for_why(refused.len(), why));
+                } else if !before.is_empty() && all.moves.is_empty() {
+                    notes.insert(0, REST_NOTHING.to_owned());
+                }
                 all
             }
             // 3-axis machining of the bodies' surfaces: once per boundary
-            // picked, else within the stock's outline (roughing, raster)
-            // or round everything (waterline).
+            // picked, else within the stock's outline (roughing, raster,
+            // round) or round everything (waterline).
             OperationKind::Roughing3d { .. }
             | OperationKind::RasterFinish { .. }
-            | OperationKind::WaterlineFinish { .. } => {
+            | OperationKind::WaterlineFinish { .. }
+            | OperationKind::RoundFinish { .. } => {
                 let surface = self.cam_surface(setup, sf, op)?;
                 let bottom = bottom_given.unwrap_or(sf.stock_min[2]);
                 let boundaries: Vec<Value> = if !outlines.regions.is_empty() {
                     outlines.regions.iter().map(|(r, _)| json!(r)).collect()
-                } else if matches!(op.kind, OperationKind::WaterlineFinish { .. }) {
+                } else if matches!(op.kind, OperationKind::WaterlineFinish { .. })
+                    // (Stock Contours: the tool comes in from beside the
+                    // stock and goes round it.)
+                    || (op.stock_contours
+                        && matches!(op.kind, OperationKind::Roughing3d { adaptive: true, .. }))
+                {
                     vec![Value::Null]
                 } else {
                     let stock = Contour::rectangle(
@@ -2513,19 +3431,81 @@ impl<K: Kernel> Document<K> {
                     vec![json!(Region::new(stock, Vec::new()))]
                 };
                 let degrees = |v: &Option<CamValue>| self.cam_value(v, ValueKind::Angle);
+                // A round finishing's picked center (mitcad#6017).
+                let centers = self.cam_round_centers(op, sf)?;
                 let mut all = Toolpath::default();
-                for boundary in boundaries {
+                for (k, boundary) in boundaries.into_iter().enumerate() {
                     let path = match &op.kind {
-                        OperationKind::Roughing3d { adaptive } => {
-                            let adaptive = if *adaptive { json!({}) } else { Value::Null };
-                            run::<Roughing3dOp>(
-                                json!({"boundary": boundary, "stepover": stepover,
+                        OperationKind::Roughing3d {
+                            adaptive,
+                            settings,
+                            fine_steps,
+                            fine_step_down,
+                            deep_first,
+                            wide_where_shallow,
+                            rest: _,
+                        } => {
+                            let mut value = json!({"boundary": boundary, "stepover": stepover,
                                        "direction": op.direction, "depths": depths(bottom),
                                        "heights": heights, "stock_to_leave": stock_to_leave,
-                                       "cutting": cutting, "adaptive": adaptive}),
-                                &extra,
-                                |o| engine::ops::roughing(o, &surface, &engine_tool),
-                            )?
+                                       "floor_stock": axial,
+                                       "cutting": cutting});
+                            if *adaptive {
+                                // An older design's, with nothing set, stays
+                                // as it cut.
+                                let plain = !fine_steps
+                                    && !deep_first
+                                    && !wide_where_shallow
+                                    && before.is_empty()
+                                    && !op.stock_contours
+                                    && **settings == AdaptiveSettings::default();
+                                value["adaptive"] = if plain {
+                                    json!({})
+                                } else {
+                                    self.cam_adaptive_json(settings, tool, &machine.machine, feed)?
+                                };
+                                // Fine Stepdown; empty: a quarter of the
+                                // step down.
+                                if *fine_steps {
+                                    let fine = self
+                                        .cam_value(fine_step_down, Length)?
+                                        .unwrap_or(step_down / 4.0);
+                                    value["fine_step_down"] = json!(fine);
+                                }
+                                if *deep_first {
+                                    value["deep_first"] = json!(true);
+                                }
+                                if *wide_where_shallow {
+                                    value["wide_where_shallow"] = json!(true);
+                                }
+                                // Stock Contours: from the air beside the
+                                // stock in.
+                                if op.stock_contours {
+                                    value["stock_contours"] = json!([
+                                        [sf.stock_min[0], sf.stock_min[1]],
+                                        [sf.stock_max[0], sf.stock_max[1]]
+                                    ]);
+                                    if let Some(offset) =
+                                        self.cam_value(&op.stock_offset, Length)?
+                                    {
+                                        value["stock_offset"] = json!(offset);
+                                    }
+                                }
+                            }
+                            run::<Roughing3dOp>(value, &extra, |o| {
+                                let (path, told) = engine::ops::roughing_after(
+                                    o,
+                                    &surface,
+                                    &engine_tool,
+                                    &before,
+                                )?;
+                                if !told.left.is_empty() {
+                                    notes.push(left_narrow(told.left.len()));
+                                }
+                                notes.extend(over_the_load(told.over));
+                                notes.extend(a_smaller_radius(told.radius));
+                                Ok(path)
+                            })?
                         }
                         OperationKind::RasterFinish {
                             angle: pass_angle,
@@ -2539,7 +3519,8 @@ impl<K: Kernel> Document<K> {
                             &extra,
                             |o| engine::ops::raster(o, &surface, &engine_tool),
                         )?,
-                        OperationKind::WaterlineFinish { slope } => run::<WaterlineOp>(
+                        // Its Ramp comes with the engine options (`extra`).
+                        OperationKind::WaterlineFinish { slope, ramp: _ } => run::<WaterlineOp>(
                             json!({"boundary": boundary, "depths": depths(bottom),
                                    "heights": heights, "min_slope": degrees(slope)?,
                                    "stock_to_leave": stock_to_leave,
@@ -2547,12 +3528,49 @@ impl<K: Kernel> Document<K> {
                             &extra,
                             |o| engine::ops::waterline(o, &surface, &engine_tool),
                         )?,
+                        OperationKind::RoundFinish {
+                            pattern,
+                            center: _,
+                            outside_in,
+                            stepover_radius,
+                            slope,
+                        } => {
+                            let picked = outlines.regions.get(k).map(|(r, _)| r);
+                            run::<RoundOp>(
+                                json!({"pattern": pattern, "outside_in": outside_in,
+                                       "center": round::center_for(&centers, picked)?,
+                                       "direction": op.direction, "boundary": boundary,
+                                       "stepover": stepover,
+                                       "stepover_radius": self.cam_value(stepover_radius, Length)?,
+                                       "max_slope": degrees(slope)?,
+                                       "top": top, "bottom": bottom, "heights": heights,
+                                       "stock_to_leave": stock_to_leave, "cutting": cutting}),
+                                &extra,
+                                |o| engine::ops::round_finish(o, &surface, &engine_tool),
+                            )?
+                        }
                         _ => unreachable!("a 3-axis operation"),
                     };
                     all.moves.extend(path.moves);
                 }
+                if !before.is_empty() && all.moves.is_empty() {
+                    notes.insert(0, REST_NOTHING.to_owned());
+                }
                 all
             }
+            // The level areas, each at its own height (mitcad#6015).
+            OperationKind::HorizontalFinish => self.cam_horizontal(
+                setup,
+                sf,
+                op,
+                &json!({"stepover": stepover, "direction": op.direction, "top": top,
+                        "bottom": bottom_given.unwrap_or(sf.stock_min[2]),
+                        "heights": heights, "stock_to_leave": stock_to_leave,
+                        "floor_stock": axial.unwrap_or(0.0), "cutting": cutting}),
+                &extra,
+                &engine_tool,
+                &mut notes,
+            )?,
             OperationKind::Drill {
                 peck,
                 chip_break,
@@ -2566,6 +3584,8 @@ impl<K: Kernel> Document<K> {
                 holes: _,
                 order,
                 oversize_ok: _,
+                rigid_tapping,
+                already_drilled,
             } => {
                 if outlines.points.is_empty() {
                     return Err(
@@ -2601,15 +3621,35 @@ impl<K: Kernel> Document<K> {
                             "The break-through depth",
                         )?;
                 }
+                let is_tap = matches!(tool.shape, ToolKind::Tap { .. });
                 let kind = match cycle {
+                    // A tap taps (H2b), a reamer reams and a boring head
+                    // bores (H2c), also in a drilling with no cycle (no
+                    // older design has one: they were refused).
+                    None if tool.finishes_holes() => {
+                        Some(DrillCycleType::auto_for(&tool.shape, 0.0, tool.diameter))
+                    }
                     None => None,
-                    Some(DrillCycleType::Auto) => Some(DrillCycleType::auto(
-                        matches!(tool.shape, ToolKind::SpotDrill { .. }),
+                    Some(DrillCycleType::Auto) => Some(DrillCycleType::auto_for(
+                        &tool.shape,
                         top - bottom,
                         tool.diameter,
                     )),
                     Some(other) => Some(*other),
                 };
+                let tapping = kind == Some(DrillCycleType::Tapping);
+                if tapping != is_tap {
+                    return Err(if is_tap {
+                        "A tap only taps: choose Tapping (or Auto) as the Cycle Type.".to_owned()
+                    } else {
+                        "Tapping cuts with a tap: choose a tap as the tool.".to_owned()
+                    });
+                }
+                if tapping && *tip_through {
+                    return Err("Drill Tip Through Bottom is for drills: a tap goes to the \
+                                bottom as given."
+                        .to_owned());
+                }
                 let dwell_s = non_negative(self.cam_value(dwell, Number)?, "The dwelling period")?;
                 let (peck, chip_break, dwell_s) = match kind {
                     None => (*peck, *chip_break, 0.0),
@@ -2623,6 +3663,21 @@ impl<K: Kernel> Document<K> {
                     }
                     Some(DrillCycleType::Dwell | DrillCycleType::Spot) => (false, false, dwell_s),
                     Some(DrillCycleType::Drill | DrillCycleType::Auto) => (false, false, 0.0),
+                    // A floating holder's dwell at the bottom; rigid: none.
+                    Some(DrillCycleType::Tapping) => (
+                        false,
+                        false,
+                        if rigid_tapping.unwrap_or(true) {
+                            0.0
+                        } else {
+                            dwell_s
+                        },
+                    ),
+                    // H2c: the dwell at the bottom, if any.
+                    Some(DrillCycleType::Reaming) => (false, false, 0.0),
+                    Some(DrillCycleType::Boring | DrillCycleType::StopBoring) => {
+                        (false, false, dwell_s)
+                    }
                 };
                 let (reduction, minimum) = if peck {
                     (
@@ -2642,6 +3697,40 @@ impl<K: Kernel> Document<K> {
                        "heights": heights, "peck": peck, "chip_break": chip_break,
                        "canned_cycle": canned_cycle,
                        "cutting": cutting});
+                // Auto Top and Retract Height: down to where the earlier
+                // operations cut the stock about the holes (user
+                // 2026-12-15, answer 6b; never through uncut stock).
+                if op.depths.top.is_none()
+                    && op.heights.retract.is_none()
+                    && let Some(cleared) = self.cam_drill_cleared_top(
+                        setup,
+                        sf,
+                        machine,
+                        op,
+                        tool,
+                        &outlines.points,
+                        top,
+                        bottom,
+                        done,
+                    )
+                {
+                    if cleared > bottom + 1e-6 {
+                        drill["depths"]["top"] = json!(cleared);
+                        drill["heights"]["retract"] =
+                            json!((cleared + RETRACT_ABOVE_TOP).min(clearance));
+                        notes.push(format!(
+                            "Starts at Z{}, where the earlier operations cut the stock down to (Auto Top).",
+                            (cleared * 1000.0).round() / 1000.0
+                        ));
+                    } else {
+                        // Cut below its Bottom already: it keeps the
+                        // stock's top, as before, and says it cuts air.
+                        notes.push(format!(
+                            "The earlier operations already cut the stock down to Z{} here, below this drilling's Bottom: it only drills air.",
+                            (cleared * 1000.0).round() / 1000.0
+                        ));
+                    }
+                }
                 // Hole Order (idea I14): only when not nearest first.
                 if !order.is_nearest() {
                     drill["order"] = json!(order);
@@ -2655,19 +3744,92 @@ impl<K: Kernel> Document<K> {
                         drill[key] = json!(value);
                     }
                 }
+                // H2c: how a reaming or boring comes out of the hole.
+                match kind {
+                    Some(DrillCycleType::Reaming | DrillCycleType::Boring) => {
+                        drill["bore"] = json!("feed");
+                    }
+                    Some(DrillCycleType::StopBoring) => {
+                        drill["bore"] = json!("stop_spindle");
+                        notes.push(
+                            "The tool comes out at the rapid with the spindle turning, which can mark the bore's wall. Boring comes out at the feed."
+                                .to_owned(),
+                        );
+                    }
+                    _ => {}
+                }
+                // H2b: the tap's pitch and hand, the feed the speed times
+                // the pitch; the spindle turns the tap's way.
+                if let ToolKind::Tap {
+                    pitch, left_hand, ..
+                } = tool.shape
+                {
+                    drill["tap"] = json!({"pitch": pitch, "left_hand": left_hand,
+                                          "rigid": rigid_tapping.unwrap_or(true)});
+                    spindle = if left_hand {
+                        SpindleDirection::Ccw
+                    } else {
+                        SpindleDirection::Cw
+                    };
+                }
                 // B1: from hole to hole along the retract height where
                 // the stock and the fixtures leave room (on a mill; when
                 // the check can't be made, up to the clearance height as
                 // before).
-                let hops = if self.cam_on_lathe(setup) {
+                // With a Clamp Height none: up to the clearance height (at
+                // or above it) between holes.
+                let hops = if self.cam_on_lathe(setup) || sf.clamp_z.is_some() {
                     None
                 } else {
                     self.cam_drill_hops(setup, sf, machine, op, tool.number, &engine_tool)
                         .ok()
                 };
-                run::<DrillOp>(drill, &extra, |o| {
+                // The room under a rigid tap on LinuxCNC (mitcad#6477).
+                if tapping && bottom > sf.stock_min[2] + 1e-6 {
+                    let dialect = setup
+                        .dialect
+                        .as_deref()
+                        .unwrap_or(&machine.machine.controller);
+                    let taps = engine::dialect(dialect)
+                        .and_then(|d| d.tapping(rigid_tapping.unwrap_or(true)));
+                    if taps == Some(engine::post::Tapping::Synchronised) {
+                        notes.push(RIGID_TAP_RUNS_ON.to_owned());
+                    }
+                }
+                // Deeper than the flutes: a note, not a refusal (user
+                // 2026-12-15: no fails to tick away).
+                let deep = drill["depths"]["top"]
+                    .as_f64()
+                    .zip(drill["depths"]["bottom"].as_f64());
+                let path = run::<DrillOp>(drill, &extra, |o| {
                     engine::ops::drill_with(o, &engine_tool, hops.as_ref())
-                })?
+                })?;
+                if let Some((top, low)) = deep
+                    && tool.flute_length > 0.0
+                    && top - low > tool.flute_length + 1e-9
+                {
+                    notes.push(format!(
+                        "The holes go {} mm deep from Z{}, past the tool's {} mm flutes: check the chips clear and the holder keeps off the part.",
+                        ((top - low) * 1000.0).round() / 1000.0,
+                        (top * 1000.0).round() / 1000.0,
+                        tool.flute_length
+                    ));
+                }
+                // H3: a tap, a reamer or a boring head only goes where the
+                // earlier operations drilled (none cuts from solid).
+                if !*already_drilled && tool.pre_hole_diameter().is_some() {
+                    self.cam_check_drilled_first(
+                        setup,
+                        sf,
+                        machine,
+                        op,
+                        tool,
+                        &outlines.points,
+                        bottom,
+                        done,
+                    )?;
+                }
+                path
             }
             // A Router Edge's cut with its own bit (mitcad#2604, step 7):
             // from its face down to its depth, the step down the
@@ -2685,13 +3847,315 @@ impl<K: Kernel> Document<K> {
                     |o| engine::ops::router_edge(o, &engine_tool),
                 )?
             }
+            // V-Carve (mitcad#5828): the picked areas' centre lines, as deep
+            // as they are wide, each from its own height (a face's, a
+            // sketch's plane) or from the operation's Top when it is set.
+            OperationKind::VCarve {
+                start_depth,
+                flat_depth,
+                sharp_corner_angle,
+                tolerance,
+                flat_stepover,
+                preserve_order,
+                corner_sharpen,
+            } => {
+                if !on_mill {
+                    return Err("A V-Carve is cut on a mill.".to_owned());
+                }
+                // A countersink's cone is a V-bit's to the engine, but it
+                // does not engrave.
+                if matches!(tool.shape, crate::cam::ToolKind::Countersink { .. }) {
+                    return Err(
+                        "A V-Carve needs an engraving cutter or a chamfer mill (a V-bit)."
+                            .to_owned(),
+                    );
+                }
+                if outlines.regions.is_empty() {
+                    // Every curve picked was left out (mitcad#5917): why.
+                    if let Some(why) = outlines.left_out.first() {
+                        return Err(why.clone());
+                    }
+                    return Err(
+                        "The V-Carve has no closed outlines to carve: pick faces, sketch profiles, sketch curves or a text."
+                            .to_owned(),
+                    );
+                }
+                let top_given = op.depths.top.is_some();
+                // A letter of a text goes with its character and height
+                // (mitcad#5836).
+                let areas: Vec<Value> = outlines
+                    .regions
+                    .iter()
+                    .enumerate()
+                    .map(|(k, (r, z))| {
+                        let mut area =
+                            json!({"region": r, "top": if top_given { top } else { *z }});
+                        if let Some(letter) = outlines.letters.get(&k) {
+                            area["letter"] = json!(letter);
+                        }
+                        area
+                    })
+                    .collect();
+                let mut value = json!({"areas": areas, "direction": op.direction,
+                                       "heights": heights, "cutting": cutting,
+                                       "preserve_order": preserve_order});
+                // Its clearance tools before it (VC4) and Corner Sharpen
+                // (VC5, mitcad#5834), only when some, so that a V-Carve
+                // without them reads as before.
+                let cleared_by = self.cam_v_carve_cleared_by(setup, Some(machine), op);
+                if !cleared_by.is_empty() {
+                    value["cleared_by"] = json!(cleared_by);
+                }
+                if *corner_sharpen {
+                    value["corner_sharpen"] = json!(true);
+                }
+                for (key, given, kind) in [
+                    ("start_depth", start_depth, Length),
+                    ("flat_depth", flat_depth, Length),
+                    ("sharp_corner_angle", sharp_corner_angle, ValueKind::Angle),
+                    ("tolerance", tolerance, Length),
+                    ("flat_stepover", flat_stepover, Length),
+                    ("step_down", &op.depths.step_down, Length),
+                ] {
+                    if let Some(v) = self.cam_value(given, kind)? {
+                        value[key] = json!(v);
+                    }
+                }
+                let vcarve: engine::ops::VCarveOp = read(value, &extra)?;
+                let carved = engine::ops::vcarve(&vcarve, &engine_tool)
+                    .map_err(|e| placed_refusal(e, Some(&sf.frame)))?;
+                notes.extend(carved.notes);
+                let lowest = carved.toolpath.bounds().map(|(low, _)| low[2]);
+                if lowest.is_some_and(|z| z <= sf.stock_min[2] + 1e-6) {
+                    notes.push(
+                        "The V-Carve goes through the stock: set a Flat Depth that ends over the stock's bottom."
+                            .to_owned(),
+                    );
+                }
+                carved.toolpath
+            }
+            OperationKind::Trace {
+                sideways,
+                one_way,
+                repeat,
+                preserve_order,
+                ..
+            } => {
+                if !on_mill {
+                    return Err("A Trace is cut on a mill.".to_owned());
+                }
+                if matches!(tool.shape, crate::cam::ToolKind::Countersink { .. }) {
+                    return Err(
+                        "A trace needs an end mill, an engraving cutter or a chamfer mill: a countersink does not cut along a line."
+                            .to_owned(),
+                    );
+                }
+                if outlines.contours.is_empty() {
+                    return Err(trace::NO_LINES.to_owned());
+                }
+                let values = self.cam_trace_values(op, &engine_tool)?;
+                let bottoms = Self::cam_trace_bottoms(&values, &outlines, sf);
+                if bottoms.iter().all(|b| *b >= top - 1e-9) {
+                    return Err(
+                        "The trace cuts nothing: its lines lie at its Top or over it. Give an Axial Offset below 0, a Line Width or a Bottom."
+                            .to_owned(),
+                    );
+                }
+                notes.extend(Self::cam_trace_notes(
+                    op,
+                    &outlines,
+                    &bottoms,
+                    top,
+                    &engine_tool,
+                ));
+                let texts = &outlines.traced_texts;
+                let lines: Vec<Value> = outlines
+                    .contours
+                    .iter()
+                    .zip(&bottoms)
+                    .enumerate()
+                    .filter(|(_, (_, bottom))| **bottom < top - 1e-9)
+                    .map(|(k, ((line, _), bottom))| {
+                        let text = texts.iter().position(|t| t.lines.contains(&k));
+                        json!({"line": line, "top": top, "bottom": bottom,
+                               "text": text.map_or(0, |t| t + 1)})
+                    })
+                    .collect();
+                let mut value = json!({"lines": lines, "sideways": sideways,
+                                       "step_down": step_down, "heights": heights,
+                                       "cutting": cutting, "one_way": one_way,
+                                       "repeat": repeat, "preserve_order": preserve_order,
+                                       "order_by_depth": op.order_by_depth});
+                // From letter to letter at the retract height, where that
+                // is over all the stock.
+                let letters = texts.iter().map(|t| t.height).reduce(f64::min);
+                if let Some(height) = letters
+                    && retract >= sf.stock_max[2] + RETRACT_ABOVE_TOP / 2.0
+                {
+                    value["hop"] = json!({"height": retract, "within": 2.0 * height});
+                }
+                run_placed::<engine::ops::TraceOp>(value, &extra, Some(&sf.frame), |o| {
+                    engine::ops::trace(o, &engine_tool)
+                })?
+            }
+            // V-Carve Clearance (VC4, mitcad#5834): an end mill clearing
+            // its V-Carve's flat floors before the V-bit, from its areas,
+            // Start Depth and Flat Depth; the first pockets them, a later
+            // one cuts only what the ones before it left.
+            OperationKind::VCarveClearance { .. } => {
+                if !on_mill {
+                    return Err("A V-Carve Clearance is cut on a mill.".to_owned());
+                }
+                let carve = v_carve::v_carve_of(&self.state.cam, setup, op)?;
+                let OperationKind::VCarve {
+                    start_depth,
+                    flat_depth,
+                    ..
+                } = &carve.kind
+                else {
+                    return Err(
+                        "A V-Carve Clearance clears the floor of a V-Carve: choose one.".to_owned(),
+                    );
+                };
+                let v_tool = machine.tools.get(carve.tool).ok_or_else(|| {
+                    "The V-Carve's tool is not in the machine's tool library.".to_owned()
+                })?;
+                if matches!(v_tool.shape, crate::cam::ToolKind::Countersink { .. }) {
+                    return Err(
+                        "A V-Carve needs an engraving cutter or a chamfer mill (a V-bit)."
+                            .to_owned(),
+                    );
+                }
+                let v_bit = v_tool.engine()?;
+                let earlier = v_carve::clearances_before(setup, carve.id, op.id);
+                if earlier.iter().any(|e| {
+                    machine
+                        .tools
+                        .get(e.tool)
+                        .is_some_and(|t| t.diameter < tool.diameter - 1e-9)
+                }) {
+                    return Err(
+                        "A V-Carve's clearance tools run largest first: move this one above the smaller tool's clearance."
+                            .to_owned(),
+                    );
+                }
+                let carve_outlines = self.cam_outlines(carve, sf)?;
+                if carve_outlines.regions.is_empty() {
+                    // Every curve the V-Carve picked was left out
+                    // (mitcad#5917): why.
+                    if let Some(why) = carve_outlines.left_out.first() {
+                        return Err(why.clone());
+                    }
+                    return Err(
+                        "The V-Carve has no closed outlines to carve: pick faces, sketch profiles, sketch curves or a text."
+                            .to_owned(),
+                    );
+                }
+                let carve_top = self.cam_op_levels(carve, sf)?.top;
+                let top_given = carve.depths.top.is_some();
+                let areas: Vec<Value> = carve_outlines
+                    .regions
+                    .iter()
+                    .map(|(r, z)| json!({"region": r, "top": if top_given { carve_top } else { *z }}))
+                    .collect();
+                // A later one cuts what the earlier ones leave.
+                let stock = if earlier.is_empty() {
+                    None
+                } else {
+                    Some(self.cam_clearance_stock(
+                        setup,
+                        sf,
+                        machine,
+                        &earlier,
+                        tool.diameter,
+                        done,
+                    )?)
+                };
+                let mut value = json!({"areas": areas, "v_bit": v_bit,
+                                       "allowance": stock_to_leave, "step_down": step_down,
+                                       "direction": op.direction, "heights": heights,
+                                       "cutting": cutting});
+                if let Some(s) = stepover {
+                    value["stepover"] = json!(s);
+                }
+                for (key, given) in [("start_depth", start_depth), ("flat_depth", flat_depth)] {
+                    if let Some(v) = self.cam_value(given, Length)? {
+                        value[key] = json!(v);
+                    }
+                }
+                run::<engine::ops::VCarveClearOp>(value, &extra, |o| {
+                    engine::ops::vcarve_clearance(o, &engine_tool, stock.as_ref())
+                })?
+            }
             OperationKind::TurnFace
             | OperationKind::TurnRough { .. }
             | OperationKind::TurnFinish { .. }
             | OperationKind::TurnGroove { .. }
             | OperationKind::TurnPartOff { .. }
+            | OperationKind::TurnDrill { .. }
             | OperationKind::TurnThread { .. } => {
                 return Err("Turning operations need a lathe as the setup's machine.".to_owned());
+            }
+            // The bodies' sharp edges broken.
+            OperationKind::Deburr { .. } => {
+                if !on_mill {
+                    return Err("A Deburr is cut on a mill.".to_owned());
+                }
+                let on = deburr::DeburrSetup { setup, sf, machine };
+                let (path, told) =
+                    self.cam_deburr(&on, op, &engine_tool, &heights, &cutting, bottom_given)?;
+                notes.extend(told);
+                path
+            }
+            // A thread round the picked holes or bosses.
+            OperationKind::ThreadMill { .. } => {
+                let made = self.cam_thread_mill_path(
+                    setup,
+                    sf,
+                    machine,
+                    op,
+                    tool,
+                    top,
+                    (&heights, &cutting),
+                    done,
+                    &mut notes,
+                )?;
+                // The spindle turns the way the cutter cuts.
+                spindle = if made.left_cut {
+                    SpindleDirection::Ccw
+                } else {
+                    SpindleDirection::Cw
+                };
+                engine_tool = made.tool;
+                made.path
+            }
+            // Round holes down a helix, each to its own bottom when Bottom
+            // is empty (mitcad#6014).
+            OperationKind::HelicalBore { finish, .. } => {
+                let holes = self.cam_bore_holes(setup, sf, op, bottom_given)?;
+                resolved_bottom = bore::shared_bore_bottom(&holes);
+                let holes = holes
+                    .into_iter()
+                    .map(|(mut hole, _)| {
+                        hole.bottom = floor(hole.bottom)?;
+                        Ok(hole)
+                    })
+                    .collect::<Result<Vec<_>, String>>()?;
+                let (pitch, angle) = self.cam_bore_descent(op, tool)?;
+                let finish = match finish {
+                    Some(f) => json!({"stock": self.cam_value(&f.stock, Length)?,
+                                      "feed": self.cam_value(&f.feed, Length)?}),
+                    None => Value::Null,
+                };
+                run_placed::<engine::ops::HelicalBoreOp>(
+                    json!({"holes": holes, "top": top, "heights": heights, "cutting": cutting,
+                           "pitch": pitch, "angle": angle, "stepover": stepover,
+                           "direction": op.direction, "stock_to_leave": stock_to_leave,
+                           "finish": finish}),
+                    &extra,
+                    Some(&sf.frame),
+                    |o| engine::ops::helical_bore(o, &engine_tool),
+                )?
             }
         };
         Ok(MilledOperation {
@@ -2700,7 +4164,7 @@ impl<K: Kernel> Document<K> {
                 name: op.name.clone(),
                 tool: engine_tool,
                 spindle_rpm: rpm,
-                spindle: op.spindle,
+                spindle,
                 coolant: op.coolant,
                 toolpath,
                 notes: op.notes.clone(),
@@ -2721,6 +4185,39 @@ impl<K: Kernel> Document<K> {
         machine: Option<&CamMachine>,
         op: &CamOperation,
     ) -> u128 {
+        self.cam_fingerprint_known(setup, sf, machine, op, &mut BTreeMap::new())
+    }
+
+    /// [`Self::cam_fingerprint`] with those of the setup's operations worked
+    /// out so far, by id: an operation that follows the ones before it (a
+    /// drilling with Auto Top, a rest machining) takes theirs from there.
+    /// Without that each such operation would work out all before it again,
+    /// twice the work for every one more.
+    fn cam_fingerprint_known(
+        &self,
+        setup: &CamSetup,
+        sf: &Result<SetupFrame, String>,
+        machine: Option<&CamMachine>,
+        op: &CamOperation,
+        known: &mut BTreeMap<u32, u128>,
+    ) -> u128 {
+        if let Some(fingerprint) = known.get(&op.id) {
+            return *fingerprint;
+        }
+        let fingerprint = self.cam_fingerprint_afresh(setup, sf, machine, op, known);
+        known.insert(op.id, fingerprint);
+        fingerprint
+    }
+
+    /// The work of [`Self::cam_fingerprint_known`].
+    fn cam_fingerprint_afresh(
+        &self,
+        setup: &CamSetup,
+        sf: &Result<SetupFrame, String>,
+        machine: Option<&CamMachine>,
+        op: &CamOperation,
+        known: &mut BTreeMap<u32, u128>,
+    ) -> u128 {
         // A drilling's Hole Selection (H1b): the holes it finds now are
         // its inputs (a refusal: the rule as it is, computed again).
         let expanded = sf
@@ -2729,7 +4226,19 @@ impl<K: Kernel> Document<K> {
             .and_then(|sf| self.cam_op_with_holes(setup, sf, op).ok());
         let op = expanded.as_deref().unwrap_or(op);
         let mut f = Fingerprint::new("mitcad-cam-operation");
-        let mut op_def = op.clone();
+        // A Contour's Width and Height of Cut are for the calculator only: no
+        // toolpath depends on it (nor on its value, below).
+        let mut without_width = op.clone();
+        if let OperationKind::Contour {
+            width_of_cut,
+            height_of_cut,
+            ..
+        } = &mut without_width.kind
+        {
+            *width_of_cut = None;
+            *height_of_cut = None;
+        }
+        let mut op_def = without_width.clone();
         op_def.generated = None;
         op_def.suppressed = false;
         // The eye is display state (S4b).
@@ -2818,6 +4327,64 @@ impl<K: Kernel> Document<K> {
                 let _ = serde_json::to_writer(&mut f, &self.cam_spindle_model(m, t.number));
             }
         }
+        // Adaptive clearing goes other ways since it is walked, from outside
+        // the stock and over a face's holes: one generated before that is out
+        // of date, to be looked at again.
+        if op.kind.adaptive_settings().is_some() {
+            f.str("walk");
+        }
+        // A V-Carve follows the clearance tools before it (mitcad#5834):
+        // their tools' radii and Allowances in order (none: nothing
+        // written, as before).
+        if let OperationKind::VCarve { .. } = op.kind {
+            let cleared_by = self.cam_v_carve_cleared_by(setup, machine, op);
+            if !cleared_by.is_empty() {
+                let _ = serde_json::to_writer(&mut f, &cleared_by);
+            }
+        }
+        // A V-Carve Clearance follows its V-Carve (its areas, depths and
+        // V-bit: its own fingerprint, which takes the clearances' tools
+        // and Allowances but not their fingerprints), the clearances
+        // before it (their fingerprints) and the stock body they cut.
+        if let OperationKind::VCarveClearance { .. } = op.kind {
+            match v_carve::v_carve_of(&self.state.cam, setup, op) {
+                Ok(carve) => {
+                    f.u128(u128::from(carve.id));
+                    f.u128(self.cam_fingerprint_known(setup, sf, machine, carve, known));
+                    for earlier in v_carve::clearances_before(setup, carve.id, op.id) {
+                        f.u128(u128::from(earlier.id));
+                        f.u128(self.cam_fingerprint_known(setup, sf, machine, earlier, known));
+                    }
+                }
+                Err(e) => {
+                    f.str(&e);
+                }
+            }
+            if let Stock::Body { body, occurrence } = &setup.stock {
+                f.option(self.body_version(*body), |f, v| {
+                    f.u128(v);
+                });
+                let placed = self.cam_body_placed(&CamBody {
+                    body: *body,
+                    occurrence: occurrence.clone(),
+                });
+                match placed {
+                    Ok((_, placement)) => {
+                        for c in placement
+                            .linear
+                            .iter()
+                            .flatten()
+                            .chain(&placement.translation)
+                        {
+                            f.f64(*c);
+                        }
+                    }
+                    Err(e) => {
+                        f.str(&e);
+                    }
+                }
+            }
+        }
         // A rest machining follows the bigger tool and what it left.
         if let OperationKind::Rest {
             from_tool: Some(from),
@@ -2832,18 +4399,36 @@ impl<K: Kernel> Document<K> {
             });
             let _ = serde_json::to_writer(&mut f, &(bigger, left));
         }
+        // A drilling with a tool that can't cut from solid (a tap, a reamer,
+        // a boring head) is checked against what the earlier operations of
+        // its setup cut (H3): their fingerprints in order, as below. Only
+        // those: other drillings' fingerprints are as they were.
+        // So is one whose Top and Retract Height are Auto: it starts
+        // where they cut the stock down (answer 6b).
+        let auto_top = op.depths.top.is_none() && op.heights.retract.is_none();
+        if drilling && (auto_top || tool.is_some_and(|t| t.pre_hole_diameter().is_some())) {
+            for earlier in setup
+                .operations
+                .iter()
+                .take_while(|o| o.id != op.id)
+                .filter(|o| !o.suppressed)
+            {
+                f.u128(u128::from(earlier.id));
+                f.u128(self.cam_fingerprint_known(setup, sf, machine, earlier, known));
+            }
+        }
         // A rest machining from earlier operations follows what they cut
         // (mitcad#2821): their own fingerprints in order (editing, moving,
         // suppressing or deleting one changes it, as does a source it
         // cannot follow) and the stock body they cut.
-        if let OperationKind::Rest { source, .. } = op.kind
+        if let Some(source) = op.kind.rest_source()
             && !source.is_bigger_tool()
         {
             match rest_upstream(&self.state.cam, setup, op) {
                 Ok(upstream) => {
                     for earlier in upstream.into_iter().flatten() {
                         f.u128(u128::from(earlier.id));
-                        f.u128(self.cam_fingerprint(setup, sf, machine, earlier));
+                        f.u128(self.cam_fingerprint_known(setup, sf, machine, earlier, known));
                     }
                 }
                 Err(e) => {
@@ -2888,7 +4473,23 @@ impl<K: Kernel> Document<K> {
                     && earlier.sub_spindle == op.sub_spindle
                     && matches!(&earlier.kind, OperationKind::TurnRough { side: s, .. } if s == side)
                 {
-                    f.u128(self.cam_fingerprint(setup, sf, machine, earlier));
+                    f.u128(self.cam_fingerprint_known(setup, sf, machine, earlier, known));
+                }
+            }
+        }
+        // A boring starts in the hole the Turn Drills before it on its
+        // spindle left: their own fingerprints, in order.
+        if matches!(
+            &op.kind,
+            OperationKind::TurnRough { side, .. } | OperationKind::TurnFinish { side, .. }
+                if *side == engine::turning::TurnSide::Inside
+        ) {
+            for earlier in setup.operations.iter().take_while(|o| o.id != op.id) {
+                if !earlier.suppressed
+                    && earlier.sub_spindle == op.sub_spindle
+                    && matches!(&earlier.kind, OperationKind::TurnDrill { .. })
+                {
+                    f.u128(self.cam_fingerprint_known(setup, sf, machine, earlier, known));
                 }
             }
         }
@@ -2900,14 +4501,27 @@ impl<K: Kernel> Document<K> {
         // extension: they are checked against the setup's bodies
         // (mitcad#3079).
         // A 2D Chamfer's cone always is.
-        let contour_checked = (matches!(op.kind, OperationKind::Contour { side } if side != Side::On)
+        let contour_checked = (matches!(op.kind, OperationKind::Contour { side, .. } if side != Side::On)
             && (op.lead.is_some() || op.tangential_extension.is_some()))
-            || matches!(op.kind, OperationKind::Chamfer2d { .. });
+            || matches!(op.kind, OperationKind::Chamfer2d { .. })
+            // A Helical Bore looks down its holes in them (mitcad#6014); a
+            // Thread Milling finds its holes' threads and ends there.
+            || matches!(
+                op.kind,
+                OperationKind::HelicalBore { .. }
+                    | OperationKind::ThreadMill { .. }
+                    | OperationKind::Deburr { .. }
+            );
+        self.cam_deburr_fingerprint(setup, machine, op, &mut f);
         if ((op.kind.machines_surfaces() || op.kind.is_turning() || on_lathe)
             && !op.inputs.iter().any(|i| matches!(i, CamInput::Body { .. })))
             || contour_checked
         {
-            match self.cam_setup_bodies(setup) {
+            let bodies = match op.kind {
+                OperationKind::Deburr { .. } => self.cam_deburr_bodies(setup),
+                _ => self.cam_setup_bodies(setup),
+            };
+            match bodies {
                 Ok(bodies) => {
                     for (body, placement) in bodies {
                         f.option(self.body_version(body), |f, v| {
@@ -2944,18 +4558,28 @@ impl<K: Kernel> Document<K> {
                     }
                 }
                 f.f64(sf.bodies_top).f64(sf.safe_z);
+                // Only when set: the fingerprints without it as before.
+                if let Some(c) = sf.clamp_z {
+                    f.str("clamp").f64(c);
+                }
             }
             Err(e) => {
                 f.str(e);
             }
         }
-        for (value, kind) in setup_values.values().into_iter().chain(op.values()) {
+        for (value, kind) in setup_values
+            .values()
+            .into_iter()
+            .chain(without_width.values())
+        {
             match value.evaluate(params, kind) {
                 Ok(v) => f.f64(v),
                 Err(e) => f.str(&e),
             };
         }
-        for input in &op.inputs {
+        // (Its picked points too: a moved one moves where the tool starts.)
+        let points = op.entry_positions.iter().chain(&op.predrill_positions);
+        for input in op.inputs.iter().chain(points) {
             let (body, sketch) = input.source();
             if let Some(body) = body {
                 f.option(self.body_version(body), |f, v| {
@@ -3016,6 +4640,27 @@ impl<K: Kernel> Document<K> {
                         f.u128(v);
                     });
                 }
+                // A Helical Bore is as wide as its picks (mitcad#6014), a
+                // Thread Milling's thread as they are.
+                if matches!(
+                    op.kind,
+                    OperationKind::HelicalBore { .. } | OperationKind::ThreadMill { .. }
+                ) {
+                    match at {
+                        GeomRef::Face { body, .. } | GeomRef::Edge { body, .. } => {
+                            f.option(self.body_version(*body), |f, v| {
+                                f.u128(v);
+                            });
+                        }
+                        GeomRef::SketchCurves { sketch, .. } => {
+                            let version = self.result.sketches.get(sketch).map(|s| s.version);
+                            f.option(version, |f, v| {
+                                f.u128(v);
+                            });
+                        }
+                        _ => {}
+                    }
+                }
                 match self.cam_point(at, occurrence) {
                     Ok(p) => {
                         for c in p {
@@ -3025,6 +4670,25 @@ impl<K: Kernel> Document<K> {
                     Err(e) => {
                         f.str(&e);
                     }
+                }
+            }
+        }
+        // Where its tabs are placed (mitcad#6197): a vertex or a sketch
+        // point picked may move with the design.
+        for input in op
+            .tabs
+            .iter()
+            .filter_map(|t| t.positions.as_ref())
+            .flatten()
+        {
+            match self.cam_tab_position(input) {
+                Ok(p) => {
+                    for c in p {
+                        f.f64(c);
+                    }
+                }
+                Err(e) => {
+                    f.str(&e);
                 }
             }
         }
@@ -3038,6 +4702,8 @@ impl<K: Kernel> Document<K> {
         {
             self.cam_router_fingerprint(*feature, occurrence, sf.as_ref().ok(), &mut f);
         }
+        // Round Finishing follows its picked center (mitcad#6017).
+        self.cam_round_fingerprint(op, sf.as_ref().ok(), &mut f);
         f.finish()
     }
 
@@ -3054,13 +4720,14 @@ impl<K: Kernel> Document<K> {
         let mut operations: Vec<Computed> = Vec::new();
         // Toolpaths already computed ([`CamComputed`]).
         let kept = self.side_cache::<CamComputed>();
+        let mut known = BTreeMap::new();
         for op in setup
             .operations
             .iter()
             .filter(|op| only.is_none_or(|ids| ids.contains(&op.id)))
         {
             // (Its fingerprint finds a Hole Selection's holes itself.)
-            let fingerprint = self.cam_fingerprint(setup, &frame, machine, op);
+            let fingerprint = self.cam_fingerprint_known(setup, &frame, machine, op, &mut known);
             // A drilling's Hole Selection (H1b): the holes it finds now
             // are its inputs.
             let (op, refused) = match frame
@@ -3360,9 +5027,7 @@ impl<K: Kernel> Document<K> {
     ) -> Result<(), ModelError> {
         check_operation(op).map_err(invalid)?;
         // Hole Selection finds a mill setup's holes (H1b).
-        if matches!(op.kind, OperationKind::Drill { holes: Some(_), .. })
-            && self.cam_on_lathe(setup)
-        {
+        if op.kind.hole_selection().is_some() && self.cam_on_lathe(setup) {
             return Err(invalid(holes::LATHE_SELECTION));
         }
         // A points profile of its setup (mitcad#2766).
@@ -3415,11 +5080,32 @@ impl<K: Kernel> Document<K> {
             // A live tool for a live operation, held the way it cuts.
             if let (Some(_), Some(tool)) = (lathe, machine.tools.get(op.tool)) {
                 let place = op.live.unwrap_or_default();
-                if op.kind.is_turning() && !tool.shape.is_turning() {
-                    return Err(invalid(format!(
-                        "Tool {} is a live tool: turning needs a lathe tool.",
-                        op.tool
-                    )));
+                if let OperationKind::TurnDrill { cycle, .. } = &op.kind {
+                    tool.on_centre_engine().map_err(invalid)?;
+                    let taps = matches!(tool.shape, ToolKind::Tap { .. });
+                    match cycle {
+                        Some(TurnDrillCycle::Tapping) if !taps => {
+                            return Err(invalid(
+                                "Tapping cuts with a tap: choose a tap as the tool.",
+                            ));
+                        }
+                        Some(TurnDrillCycle::Drilling) if taps => {
+                            return Err(invalid("A tap only taps: choose Tapping as the Cycle."));
+                        }
+                        _ => {}
+                    }
+                } else if op.kind.is_turning() && !tool.shape.is_turning() {
+                    return Err(invalid(if mills {
+                        format!(
+                            "Tool {} is a live tool: turning needs a lathe tool.",
+                            op.tool
+                        )
+                    } else {
+                        format!(
+                            "Tool {} cuts on center: this operation needs a lathe tool.",
+                            op.tool
+                        )
+                    }));
                 }
                 if !op.kind.is_turning() {
                     if tool.shape.is_turning() {
@@ -3461,7 +5147,7 @@ impl<K: Kernel> Document<K> {
                 }
             }
         }
-        for input in &op.inputs {
+        for input in op.inputs.iter().chain(&op.predrill_positions) {
             let (body, sketch) = input.source();
             if body.is_some_and(|b| self.body_shape(b).is_none()) {
                 return Err(invalid(
@@ -3480,6 +5166,26 @@ impl<K: Kernel> Document<K> {
         }
         for (value, kind) in op.values() {
             value.evaluate(self.parameters(), kind).map_err(invalid)?;
+        }
+        // A Round Finishing's center and the radius its stepover is
+        // measured at (mitcad#6017).
+        if let OperationKind::RoundFinish {
+            center,
+            stepover_radius,
+            ..
+        } = &op.kind
+        {
+            if let Some(CamInput::Point { at, occurrence }) = center {
+                self.cam_point(at, occurrence).map_err(invalid)?;
+            }
+            if let Some(radius) = stepover_radius {
+                let mm = radius
+                    .evaluate(self.parameters(), ValueKind::Length)
+                    .map_err(invalid)?;
+                if !(mm.is_finite() && mm > 0.0) {
+                    return Err(invalid("The Stepover Radius must be more than 0."));
+                }
+            }
         }
         // A Turn Threading's Insert Tip Radius (mitcad#3641): not below 0,
         // refused again at Generate should a parameter take it there.
@@ -3504,9 +5210,36 @@ impl<K: Kernel> Document<K> {
                 return Err(invalid("The Stock Offset must be zero or more."));
             }
         }
+        // Adaptive Clearing's Rest Machining works from what was cut.
+        if matches!(
+            op.kind,
+            OperationKind::Adaptive {
+                rest: Some(RestSource::BiggerTool),
+                ..
+            } | OperationKind::Roughing3d {
+                rest: Some(RestSource::BiggerTool),
+                ..
+            }
+        ) {
+            return Err(invalid(
+                "Adaptive Clearing's Rest Machining follows the previous operations or a chosen one.",
+            ));
+        }
         // Adaptive clearing's maximum engagement (mitcad#2824) or its
         // Optimal Load, as its generation takes them.
-        if let OperationKind::Adaptive {
+        if let OperationKind::Roughing3d {
+            fine_step_down: Some(fine),
+            ..
+        } = &op.kind
+        {
+            let mm = fine
+                .evaluate(self.parameters(), ValueKind::Length)
+                .map_err(invalid)?;
+            if !(mm.is_finite() && mm > 0.0) {
+                return Err(invalid("The Fine Stepdown must be more than 0."));
+            }
+        }
+        if let Some(AdaptiveSettings {
             max_engagement,
             optimal_load,
             min_cutting_radius,
@@ -3516,7 +5249,7 @@ impl<K: Kernel> Document<K> {
             max_ramp_stepdown,
             ramp_clearance,
             ..
-        } = &op.kind
+        }) = &op.kind.adaptive_settings()
         {
             if let Some(step) = max_ramp_stepdown {
                 let mm = step
@@ -3613,12 +5346,86 @@ impl<K: Kernel> Document<K> {
                     | OperationKind::Chamfer2d { .. }
                     | OperationKind::RasterFinish { .. }
                     | OperationKind::WaterlineFinish { .. }
+                    | OperationKind::HorizontalFinish
                     | OperationKind::RouterEdge { .. }
+                    | OperationKind::VCarve { .. }
+                    | OperationKind::HelicalBore { .. }
+                    | OperationKind::ThreadMill { .. }
+                    | OperationKind::Deburr { .. }
+                    | OperationKind::RoundFinish { .. }
             )
         {
             return Err(invalid(
                 "Ramp and helix entries are for contours and the clearing operations.",
             ));
+        }
+        if let OperationKind::Deburr { passes, .. } = &op.kind {
+            if passes.is_some_and(|n| n == 0 || n > 100) {
+                return Err(invalid("A Deburr's Number of Passes is 1 to 100."));
+            }
+            if op.stock_to_leave.is_some() || op.stepover.is_some() || op.depths.step_down.is_some()
+            {
+                return Err(invalid(
+                    "A Deburr has no Step Down, Stepover or Stock to Leave: its Break Width says how much it takes off.",
+                ));
+            }
+            if self.cam_on_lathe(setup) {
+                return Err(invalid("A Deburr is cut on a mill."));
+            }
+        }
+        if let OperationKind::Trace {
+            line_width, repeat, ..
+        } = &op.kind
+        {
+            if matches!(op.entry, Some(Entry::Helix { .. })) {
+                return Err(invalid(
+                    "A Trace has no room for a helix: go down by a ramp or a plunge.",
+                ));
+            }
+            if *repeat > engine::ops::trace::MAX_REPEAT {
+                return Err(invalid("Repeat Passes is at most 20."));
+            }
+            if line_width.is_some() && op.depths.bottom.is_some() {
+                return Err(invalid(
+                    "A Trace's Line Width sets how deep it goes: leave Bottom empty, or the Line Width.",
+                ));
+            }
+            if op.stock_to_leave.is_some() || op.stepover.is_some() {
+                return Err(invalid(
+                    "A Trace has no Stepover or Stock to Leave: it runs along its lines.",
+                ));
+            }
+            if self.cam_on_lathe(setup) {
+                return Err(invalid("A Trace is cut on a mill."));
+            }
+        }
+        if let OperationKind::ThreadMill {
+            starts,
+            passes,
+            spring_passes,
+            ..
+        } = &op.kind
+        {
+            let most = engine::ops::thread_mill::MAX_THREAD_PASSES;
+            if starts.is_some_and(|s| !(1..=20).contains(&s)) {
+                return Err(invalid("A thread has 1 to 20 starts."));
+            }
+            if passes.is_some_and(|p| !(1..=most).contains(&p)) {
+                return Err(invalid("The Number of Passes is from 1 to 50."));
+            }
+            if *spring_passes > most {
+                return Err(invalid("The Spring Passes are at most 50."));
+            }
+            if op.depths.step_down.is_some() || op.stepover.is_some() {
+                return Err(invalid(
+                    "A Thread Milling has no Step Down or Stepover: its thread and Number of Passes set them.",
+                ));
+            }
+            if self.cam_on_lathe(setup) {
+                return Err(invalid(
+                    "A Thread Milling is cut on a mill: a lathe turns its threads with Threading.",
+                ));
+            }
         }
         // Router Edge milling takes its cut from its Router Edge
         // (mitcad#2604, step 7).
@@ -3645,6 +5452,14 @@ impl<K: Kernel> Document<K> {
                 return Err(invalid(
                     "Router Edge milling runs its bit along its Router Edge's cut: it has no stepover and leaves no stock.",
                 ));
+            }
+        }
+        if !op.predrill_positions.is_empty() {
+            if !matches!(op.kind, OperationKind::Adaptive { .. }) {
+                return Err(invalid("Predrill Positions are for Adaptive Clearing."));
+            }
+            if (op.predrill_positions.iter()).any(|i| !matches!(i, CamInput::Point { .. })) {
+                return Err(invalid(PREDRILL_POINT));
             }
         }
         if op.tabs.is_some() && !matches!(op.kind, OperationKind::Contour { .. }) {
@@ -3676,6 +5491,46 @@ impl<K: Kernel> Document<K> {
                 return Err(invalid("A 2D Chamfer is cut on a mill."));
             }
         }
+        // A Helical Bore (mitcad#6014): its own values, and none of those it
+        // does not use.
+        if let OperationKind::HelicalBore {
+            pitch,
+            angle,
+            finish,
+            ..
+        } = &op.kind
+        {
+            let value = |v: &Option<CamValue>, kind: ValueKind| {
+                v.as_ref()
+                    .map(|v| v.evaluate(self.parameters(), kind))
+                    .transpose()
+                    .map_err(invalid)
+            };
+            let more = |v: Option<f64>| v.is_none_or(|v| v.is_finite() && v > 0.0);
+            if !more(value(pitch, ValueKind::Length)?) {
+                return Err(invalid("The Pitch must be more than 0."));
+            }
+            if value(angle, ValueKind::Angle)?
+                .is_some_and(|a| !(a.is_finite() && a > 0.0 && a < 90.0))
+            {
+                return Err(invalid(
+                    "The Ramping Angle must be more than 0 and less than 90 degrees.",
+                ));
+            }
+            if let Some(f) = finish {
+                if !more(value(&f.stock, ValueKind::Length)?) {
+                    return Err(invalid("The Finishing Stock must be more than 0."));
+                }
+                if !more(value(&f.feed, ValueKind::Length)?) {
+                    return Err(invalid("The Finish Feedrate must be more than 0."));
+                }
+            }
+            if op.depths.step_down.is_some() {
+                return Err(invalid(
+                    "A Helical Bore has no Stepdown: its Pitch and Ramping Angle set how deep each turn goes.",
+                ));
+            }
+        }
         // A 2D Chamfer goes as deep as its width asks, at each edge's own
         // height.
         if matches!(op.kind, OperationKind::Chamfer2d { .. })
@@ -3686,6 +5541,72 @@ impl<K: Kernel> Document<K> {
             return Err(invalid(
                 "A 2D Chamfer has no Bottom, Stepdown or Stock to Leave: its Chamfer Width and Chamfer Tip Offset set how deep it goes.",
             ));
+        }
+        // V-Carve (mitcad#5828): as deep as the outlines are wide, down to
+        // its Flat Depth.
+        if let OperationKind::VCarve {
+            start_depth,
+            flat_depth,
+            sharp_corner_angle,
+            tolerance,
+            flat_stepover,
+            ..
+        } = &op.kind
+        {
+            let value = |v: &Option<CamValue>, kind: ValueKind| {
+                v.as_ref()
+                    .map(|v| v.evaluate(self.parameters(), kind))
+                    .transpose()
+                    .map_err(invalid)
+            };
+            let mm = |v: &Option<CamValue>| value(v, ValueKind::Length);
+            if mm(start_depth)?.is_some_and(|d| !(d.is_finite() && d >= 0.0)) {
+                return Err(invalid("The Start Depth must be 0 or more."));
+            }
+            if mm(flat_depth)?.is_some_and(|d| !(d.is_finite() && d > 0.0)) {
+                return Err(invalid("The Flat Depth must be more than 0."));
+            }
+            if value(sharp_corner_angle, ValueKind::Angle)?
+                .is_some_and(|a| !(a.is_finite() && a > 0.0 && a <= 180.0))
+            {
+                return Err(invalid(
+                    "The Sharp Corner Angle must be more than 0 and at most 180 degrees.",
+                ));
+            }
+            if mm(tolerance)?.is_some_and(|t| !(t.is_finite() && (0.0001..=1.0).contains(&t))) {
+                return Err(invalid(
+                    "The V-Carve's tolerance must be from 0.0001 to 1 mm.",
+                ));
+            }
+            if mm(flat_stepover)?.is_some_and(|s| !(s.is_finite() && s > 0.0)) {
+                return Err(invalid("The Flat Stepover must be more than 0."));
+            }
+            if op.depths.bottom.is_some() || op.stock_to_leave.is_some() || op.stepover.is_some() {
+                return Err(invalid(
+                    "A V-Carve has no Bottom, Stepover or Stock to Leave: the outlines' width sets how deep it goes, down to its Flat Depth.",
+                ));
+            }
+            if self.cam_on_lathe(setup) {
+                return Err(invalid("A V-Carve is cut on a mill."));
+            }
+        }
+        // V-Carve Clearance (VC4, mitcad#5834): its V-Carve's areas and
+        // depths; its own tool, feeds, Stepover, Stock to Leave (the
+        // Allowance), Step Down and entry.
+        if let OperationKind::VCarveClearance { .. } = &op.kind {
+            if !op.inputs.is_empty() {
+                return Err(invalid(
+                    "A V-Carve Clearance clears its V-Carve's areas: it has no picks of its own.",
+                ));
+            }
+            if op.depths.top.is_some() || op.depths.bottom.is_some() {
+                return Err(invalid(
+                    "A V-Carve Clearance cuts from its V-Carve's Start Depth down to its Flat Depth: leave Top and Bottom empty.",
+                ));
+            }
+            if self.cam_on_lathe(setup) {
+                return Err(invalid("A V-Carve Clearance is cut on a mill."));
+            }
         }
         let finishing = op.finishing_passes.is_some()
             || op.finish_feedrate.is_some()
@@ -3709,7 +5630,9 @@ impl<K: Kernel> Document<K> {
             return Err(invalid("An operation has 1 to 100 finishing passes."));
         }
         let depths = op.finishing_stepdowns.is_some() || op.order_by_depth;
+        let traced = matches!(op.kind, OperationKind::Trace { .. });
         if depths
+            && !(traced && op.finishing_stepdowns.is_none())
             && !matches!(
                 op.kind,
                 OperationKind::Contour { .. } | OperationKind::Pocket
@@ -3728,11 +5651,13 @@ impl<K: Kernel> Document<K> {
         if (op.stock_contours || op.extension_method.is_some() || op.stock_offset.is_some())
             && !matches!(
                 op.kind,
-                OperationKind::Pocket | OperationKind::Adaptive { .. }
+                OperationKind::Pocket
+                    | OperationKind::Adaptive { .. }
+                    | OperationKind::Roughing3d { adaptive: true, .. }
             )
         {
             return Err(invalid(
-                "Stock Contours is for pockets and Adaptive Clearing.",
+                "Stock Contours is for pockets and adaptive clearing.",
             ));
         }
         if op.axial_stock_to_leave.is_some()
@@ -3742,10 +5667,13 @@ impl<K: Kernel> Document<K> {
                     | OperationKind::Pocket
                     | OperationKind::Adaptive { .. }
                     | OperationKind::Rest { .. }
+                    | OperationKind::Roughing3d { .. }
+                    | OperationKind::HorizontalFinish
+                    | OperationKind::HelicalBore { .. }
             )
         {
             return Err(invalid(
-                "Axial (floor) Stock to Leave is for contours, pockets, adaptive clearing and rest machining.",
+                "Axial (floor) Stock to Leave is for contours, pockets, adaptive clearing, rest machining, 3D roughing, horizontal finishing and helical bores.",
             ));
         }
         if op
@@ -3791,10 +5719,12 @@ impl<K: Kernel> Document<K> {
             wcs: Default::default(),
             work_offset: 1,
             safe_height: CamValue::Number(15.0),
+            clamp_height: None,
             machine: (cam.machines.len() == 1).then(|| cam.machines[0].id.clone()),
             dialect: None,
             post: Default::default(),
             probe_work_zero: false,
+            notes: String::new(),
             placement: None,
             visible: true,
             operations: Vec::new(),
@@ -3922,7 +5852,7 @@ impl<K: Kernel> Document<K> {
                 "A setup has at most {MAX_OPERATIONS} operations."
             )));
         }
-        let kind = input.kind.clone().ok_or_else(|| invalid(NO_KIND))?;
+        let mut kind = input.kind.clone().ok_or_else(|| invalid(NO_KIND))?;
         let tool = match (input.tool, &kind) {
             (Some(tool), _) => tool,
             // Router Edge milling takes its Router Edge's bit from the
@@ -3936,16 +5866,20 @@ impl<K: Kernel> Document<K> {
             }
             (None, _) => return Err(invalid("An operation needs its tool's number.")),
         };
+        kind.settle_turn_cycle(setup_tool(&cam, &cam.setups[s], tool));
         let id = cam.take_id();
         let count = cam.setups[s]
             .operations
             .iter()
-            .filter(|o| o.kind.id() == kind.id())
+            .filter(|o| o.kind.id() == kind.id() && o.kind.words() == kind.words())
             .count()
             + 1;
         let name = format!("{} {count}", kind.words());
         let mut op = self.new_cam_operation(&cam.setups[s], id, name, kind, tool);
         input.apply(&mut op);
+        typed_text::read_font_files(&mut op).map_err(invalid)?;
+        op.kind
+            .settle_turn_cycle(setup_tool(&cam, &cam.setups[s], op.tool));
         self.check_cam_operation(&cam, &cam.setups[s], &op)?;
         self.cam_check_flips(&cam.setups[s], &op)?;
         let operations = &mut cam.setups[s].operations;
@@ -3982,7 +5916,10 @@ impl<K: Kernel> Document<K> {
             depths: Default::default(),
             auto_bottom_from_selection,
             heights: Default::default(),
-            cutting: Default::default(),
+            cutting: crate::cam::CuttingInput {
+                ramp_from_feed: true,
+                ..Default::default()
+            },
             stepover: None,
             stock_to_leave: None,
             axial_stock_to_leave: None,
@@ -3994,6 +5931,7 @@ impl<K: Kernel> Document<K> {
             lead: None,
             lead_out: None,
             entry_positions: Vec::new(),
+            predrill_positions: Vec::new(),
             tangential_extension: None,
             notes: String::new(),
             background: None,
@@ -4043,7 +5981,14 @@ impl<K: Kernel> Document<K> {
         // A Contour's flipped outlines follow their outlines through a
         // change of the picks (mitcad#3018, `contour_sides`).
         let flips_given = input.flipped_outlines.is_some();
+        let inputs_given = input.inputs.is_some();
         input.apply(&mut edited);
+        if inputs_given {
+            typed_text::read_font_files(&mut edited).map_err(invalid)?;
+        }
+        edited
+            .kind
+            .settle_turn_cycle(setup_tool(&cam, &cam.setups[s], edited.tool));
         self.cam_edited_flips(
             &cam.setups[s],
             &cam.setups[s].operations[o],
@@ -4381,6 +6326,12 @@ impl<K: Kernel> Document<K> {
             }
             let run = self.compute_cam_setup(index, only.as_deref());
             let rapid = run.machine.map_or(5000.0, |m| m.machine.rapid_feed);
+            // The machine time: corners, arcs and acceleration.
+            let motion = run
+                .machine
+                .map_or(engine::toolpath::Motion::at_rapid(rapid), |m| {
+                    m.machine.motion()
+                });
             // The setup's own failure (its work frame, no machine) fails
             // every operation: it is reported as the setup's (mitcad#2841).
             let setup_failed = run.frame.is_err() || run.machine.is_none();
@@ -4411,7 +6362,7 @@ impl<K: Kernel> Document<K> {
                             entry["notes"] = json!(milled.notes);
                         }
                         entry["cut_length"] = json!(op.toolpath.cut_length());
-                        entry["duration"] = json!(op.toolpath.duration(rapid));
+                        entry["duration"] = json!(op.toolpath.machine_duration(motion));
                         entry["moves"] = json!(op.toolpath.moves.len());
                     }
                     Some(Err(e)) => {
@@ -4465,6 +6416,18 @@ impl<K: Kernel> Document<K> {
     /// suppressed.
     fn cam_operation_json(&self, op: &CamOperation, fingerprint: u128) -> Value {
         let mut value = serde_json::to_value(op).unwrap_or_else(|_| json!({}));
+        // The outlines of a typed text's letters stay in the design: the
+        // same text sent back in an edit keeps them (mitcad#6177).
+        for input in value
+            .get_mut("inputs")
+            .and_then(Value::as_array_mut)
+            .into_iter()
+            .flatten()
+        {
+            if let Some(text) = input.get_mut("text").and_then(Value::as_object_mut) {
+                text.remove("glyphs");
+            }
+        }
         let state = state(op, fingerprint);
         let failure = match state {
             "up_to_date" | "suppressed" => None,
@@ -4489,10 +6452,15 @@ impl<K: Kernel> Document<K> {
             .as_deref()
             .and_then(|m| self.state.cam.machine(m));
         let frame = self.cam_setup_frame(setup);
+        let mut known = BTreeMap::new();
         let mut operations: Vec<Value> = setup
             .operations
             .iter()
-            .map(|op| self.cam_operation_json(op, self.cam_fingerprint(setup, &frame, machine, op)))
+            .map(|op| {
+                let fingerprint =
+                    self.cam_fingerprint_known(setup, &frame, machine, op, &mut known);
+                self.cam_operation_json(op, fingerprint)
+            })
             .collect();
         // Each operation's tool by name, for the browser's tool row under
         // it (2026-12-12): none when the machine has no such tool.
@@ -4662,6 +6630,11 @@ impl<K: Kernel> Document<K> {
         let setup = &self.state.cam.setups[index];
         let run = self.compute_cam_setup(index, operations);
         let rapid = run.machine.map_or(5000.0, |m| m.machine.rapid_feed);
+        let motion = run
+            .machine
+            .map_or(engine::toolpath::Motion::at_rapid(rapid), |m| {
+                m.machine.motion()
+            });
         let ops: Vec<Value> = run
             .operations
             .iter()
@@ -4688,7 +6661,7 @@ impl<K: Kernel> Document<K> {
                         value["spindle_rpm"] = json!(op.spindle_rpm);
                         value["work_offset"] = json!(setup.work_offset);
                         value["cut_length"] = json!(op.toolpath.cut_length());
-                        value["duration"] = json!(op.toolpath.duration(rapid));
+                        value["duration"] = json!(op.toolpath.machine_duration(motion));
                         value["bounds"] = json!(op.toolpath.bounds());
                     }
                     Some(Err(e)) => value["error"] = json!(e),
@@ -4832,6 +6805,16 @@ impl<K: Kernel> Document<K> {
         if let Some(units) = units {
             settings.units = units;
         }
+        // The fingerprint the record keeps, and the program's code (SS1d)
+        // from it without the failed checks; a post of the user's own by
+        // the dialect it was copied from, so that a copy posts as it.
+        let program_fingerprint = my_post::fingerprint("mitcad-cam-posted-program", &program);
+        let code = my_post::program_code(
+            &Self::cam_program_fingerprint_for_code(&program),
+            mine.as_ref().map_or(id.as_str(), |(p, _)| p.base.as_str()),
+            settings.units,
+        );
+        program.code = Some(code.clone());
         let (text, extension, label) = match (&mine, &builtin) {
             (Some((post, _)), _) => {
                 let template = post
@@ -4867,7 +6850,8 @@ impl<K: Kernel> Document<K> {
         let fields = PostRecordFields {
             dialect: id.clone(),
             units: settings.units,
-            program: my_post::fingerprint("mitcad-cam-posted-program", &program),
+            program: program_fingerprint,
+            code: Some(code),
             choices: my_post::fingerprint(
                 "mitcad-cam-posting-choices",
                 &(

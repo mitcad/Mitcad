@@ -26,8 +26,8 @@
 //! 3. The triangles are turned to agree with their neighbours across every
 //!    edge, each connected shell outwards (a positive volume); a mesh that
 //!    cannot be oriented (with the number of edges across which it turns
-//!    over onto its other side, mitcad#4291) and a shell that encloses
-//!    nothing are refused. A
+//!    over onto its other side, mitcad#4291) and shells that enclose
+//!    nothing (counted, mitcad#6190) are refused. A
 //!    shell inside another is a cavity of it, turned to face into the
 //!    cavity, and a shell inside a cavity a solid again (mitcad#3085);
 //!    shells that cross each other are refused.
@@ -35,7 +35,14 @@
 //!    its longest edge (degenerate within the tolerance, as a coarse weld
 //!    leaves them) is left out and its neighbour across that edge split at
 //!    the corner, where that keeps every edge on two triangles, turns no
-//!    triangle over and makes no new sliver (mitcad#3085, mitcad#3476).
+//!    triangle over and makes no new sliver (mitcad#3085, mitcad#3476). A
+//!    needle (a sliver no wider than the kernel's tolerance) that does not
+//!    lie in its neighbour's plane, facing its way, would be a face whose
+//!    sides the kernel cannot tell apart. It leaves also where the
+//!    triangles it is split into are slivers, as long as each is wider than
+//!    the kernel's tolerance; where the corner lies on the neighbour's next
+//!    edge too, the triangle beyond that edge is split as well
+//!    (mitcad#6190).
 //! 5. Neighbouring triangles merge into one planar face while their normals
 //!    lie within the angle of the first one's (the largest triangle first)
 //!    and their corners within the tolerance of its plane. The face's plane
@@ -68,11 +75,14 @@
 //! that the kernel builds as a solid of each shell that is no cavity,
 //! bounded by its cavities too.
 
-use std::cmp::Reverse;
-use std::collections::{BinaryHeap, HashMap, HashSet};
+use std::collections::{HashMap, HashSet};
 
-use crate::boundary::{BoundaryBody, BoundaryCurve, BoundaryEdge, BoundaryFace, BoundarySurface};
+use crate::boundary::{
+    BOUNDARY_TOLERANCE, BoundaryBody, BoundaryCurve, BoundaryEdge, BoundaryFace, BoundarySurface,
+};
 use crate::exchange::TriangleMesh;
+use crate::mesh_tools::collapse::{Collapsed, collapse_short_edges};
+use crate::mesh_tools::flat_pieces::encloses_nothing;
 
 /// The most triangles Faceted solid takes: a printed part's mesh of a few
 /// hundred thousand triangles converts, a larger one is refused with its
@@ -82,6 +92,9 @@ pub const MAX_TRIANGLES: usize = 500_000;
 /// The angle within which neighbouring triangles merge must be more than
 /// zero and at most this (radians, 30 degrees).
 pub const MAX_ANGLE: f64 = std::f64::consts::PI / 6.0;
+
+/// The most triangles a needle's corner is handed on into ([`hand_on`]).
+const MAX_HANDED: usize = 8;
 
 /// The longest run of mesh edges one straight edge takes.
 const MAX_RUN: usize = 256;
@@ -275,7 +288,12 @@ fn weld_mesh(mesh: &TriangleMesh, tolerance: f64) -> Welded {
     if !is_closed(&exact_unique) {
         return nearest;
     }
-    let (points, triangles, collapsed) = collapse_short_edges(&same, &exact_unique, tolerance);
+    let Collapsed {
+        points,
+        triangles,
+        collapsed,
+        ..
+    } = collapse_short_edges(&same, &exact_unique, tolerance);
     Welded {
         points,
         triangles,
@@ -283,158 +301,6 @@ fn weld_mesh(mesh: &TriangleMesh, tolerance: f64) -> Welded {
         duplicates,
         walls,
     }
-}
-
-/// Short edges collapsed (step 1 of the module docs, mitcad#3339) in a mesh
-/// whose every edge is on two triangles, shortest first: an edge no longer
-/// than `tolerance` becomes one vertex, the first of its two staying where
-/// it is (the other if the first may not), while
-/// - its two corners have no neighbour in common but the third corners of
-///   the two triangles on it, and those two corners do not make a triangle
-///   with each of them (the link condition: otherwise the collapse would
-///   make an edge of more than two triangles, or pinch the surface);
-/// - no triangle that moves turns over or loses its area;
-/// - every vertex welded into the staying one lies within `tolerance` of
-///   it.
-///
-/// The two triangles on the edge leave; every other edge stays on two
-/// triangles. The points left (in the order of `points`), the triangles on
-/// them and how many edges collapsed.
-fn collapse_short_edges(
-    points: &[Point],
-    triangles: &[[u32; 3]],
-    tolerance: f64,
-) -> (Vec<Point>, Vec<[u32; 3]>, usize) {
-    let mut tris = triangles.to_vec();
-    let mut alive = vec![true; tris.len()];
-    let mut around: Vec<Vec<u32>> = vec![Vec::new(); points.len()];
-    for (t, tri) in tris.iter().enumerate() {
-        for &v in tri {
-            around[v as usize].push(t as u32);
-        }
-    }
-    let mut merged = vec![false; points.len()];
-    // How far the vertices welded into each vertex lie from it, at most.
-    let mut reach = vec![0.0_f64; points.len()];
-    let normal = |tri: [u32; 3]| {
-        let [a, b, c] = tri.map(|v| points[v as usize]);
-        cross(sub(b, a), sub(c, a))
-    };
-    // An edge to collapse, keyed by its length (whose bits order as the
-    // length does) and its corners, the lower first.
-    let short = |a: u32, b: u32| -> Option<Reverse<(u64, u32, u32)>> {
-        let d = length(sub(points[a as usize], points[b as usize]));
-        let (lo, hi) = if a < b { (a, b) } else { (b, a) };
-        (d <= tolerance).then_some(Reverse((d.to_bits(), lo, hi)))
-    };
-    let mut queue: BinaryHeap<Reverse<(u64, u32, u32)>> = tris
-        .iter()
-        .flat_map(|tri| (0..3).filter_map(move |k| short(tri[k], tri[(k + 1) % 3])))
-        .collect();
-    let mut collapsed = 0;
-    while let Some(Reverse((bits, a, b))) = queue.pop() {
-        if merged[a as usize] || merged[b as usize] {
-            continue;
-        }
-        for v in [a, b] {
-            around[v as usize].retain(|&t| alive[t as usize]);
-        }
-        let on: Vec<u32> = around[a as usize]
-            .iter()
-            .copied()
-            .filter(|&t| tris[t as usize].contains(&b))
-            .collect();
-        let [first, second] = on[..] else {
-            continue;
-        };
-        let third = |t: u32| tris[t as usize].into_iter().find(|&v| v != a && v != b);
-        let (Some(c), Some(e)) = (third(first), third(second)) else {
-            continue;
-        };
-        if c == e {
-            continue;
-        }
-        let ring = |v: u32| -> HashSet<u32> {
-            around[v as usize]
-                .iter()
-                .flat_map(|&t| tris[t as usize])
-                .filter(|&w| w != v)
-                .collect()
-        };
-        let ring_b = ring(b);
-        if ring(a)
-            .iter()
-            .any(|w| *w != c && *w != e && ring_b.contains(w))
-        {
-            continue;
-        }
-        let with_c_and_e = |v: u32| {
-            around[v as usize].iter().any(|&t| {
-                let tri = tris[t as usize];
-                tri.contains(&c) && tri.contains(&e)
-            })
-        };
-        if with_c_and_e(a) && with_c_and_e(b) {
-            continue;
-        }
-        let d = f64::from_bits(bits);
-        let Some((stay, gone, moved)) = [(a, b), (b, a)].into_iter().find_map(|(stay, gone)| {
-            if d + reach[gone as usize] > tolerance {
-                return None;
-            }
-            let moved: Vec<u32> = around[gone as usize]
-                .iter()
-                .copied()
-                .filter(|&t| !tris[t as usize].contains(&stay))
-                .collect();
-            let turns = moved.iter().any(|&t| {
-                let old = tris[t as usize];
-                let new = old.map(|v| if v == gone { stay } else { v });
-                dot(normal(old), normal(new)) <= 0.0
-            });
-            (!turns).then_some((stay, gone, moved))
-        }) else {
-            continue;
-        };
-        alive[first as usize] = false;
-        alive[second as usize] = false;
-        for &t in &moved {
-            for v in &mut tris[t as usize] {
-                if *v == gone {
-                    *v = stay;
-                }
-            }
-        }
-        around[gone as usize].clear();
-        around[stay as usize].extend(moved);
-        around[stay as usize].retain(|&t| alive[t as usize]);
-        merged[gone as usize] = true;
-        reach[stay as usize] = reach[stay as usize].max(d + reach[gone as usize]);
-        collapsed += 1;
-        // The staying vertex's edges again: its neighbours changed.
-        for &t in &around[stay as usize] {
-            for v in tris[t as usize] {
-                if v != stay {
-                    queue.extend(short(stay, v));
-                }
-            }
-        }
-    }
-    let mut index = vec![u32::MAX; points.len()];
-    let mut kept = Vec::with_capacity(points.len() - collapsed);
-    for (v, p) in points.iter().enumerate() {
-        if !merged[v] {
-            index[v] = kept.len() as u32;
-            kept.push(*p);
-        }
-    }
-    let triangles = tris
-        .iter()
-        .zip(&alive)
-        .filter(|(_, alive)| **alive)
-        .map(|(tri, _)| tri.map(|v| index[v as usize]))
-        .collect();
-    (kept, triangles, collapsed)
 }
 
 /// The triangles on each undirected edge (one, two, or more).
@@ -595,6 +461,63 @@ fn width_of(points: &[Point], tri: [u32; 3]) -> f64 {
     length(cross(sub(b, a), sub(c, a))) / longest
 }
 
+/// A needle's corner handed on (step 4 of the module docs, mitcad#6190):
+/// the needle `t`, its longest edge from `a` to `b`, leaves, and its
+/// neighbour across that edge is split at its corner `c`. Where one of the
+/// two triangles made is itself no wider than the kernel's tolerance with
+/// `c` on its longest edge, that one is not made and the triangle beyond
+/// that edge is split at `c` too, and so on. The triangles replaced and as
+/// many new ones; none unless every new one is wider than the kernel's
+/// tolerance and faces the way of the triangle it is part of, and every new
+/// edge is new to the mesh. `half` is the triangle on each half-edge.
+fn hand_on(
+    points: &[Point],
+    triangles: &[[u32; 3]],
+    half: &HashMap<u64, u32>,
+    t: usize,
+    [a, b, c]: [u32; 3],
+) -> Option<(Vec<usize>, Vec<[u32; 3]>)> {
+    let at = |v: u32| points[v as usize];
+    let span = |v: u32, w: u32| length(sub(at(w), at(v)));
+    let normal = |tri: [u32; 3]| cross(sub(at(tri[1]), at(tri[0])), sub(at(tri[2]), at(tri[0])));
+    let mut replaced = vec![t];
+    let mut made: Vec<[u32; 3]> = Vec::new();
+    // The far corners `c` is joined to.
+    let mut joined: Vec<u32> = Vec::new();
+    let mut edges = vec![(a, b)];
+    while let Some((from, to)) = edges.pop() {
+        let u = *half.get(&half_key(to, from))? as usize;
+        if replaced.contains(&u) || replaced.len() > MAX_HANDED {
+            return None;
+        }
+        let x = triangles[u].into_iter().find(|&v| v != from && v != to)?;
+        if x == c
+            || joined.contains(&x)
+            || half.contains_key(&half_key(c, x))
+            || half.contains_key(&half_key(x, c))
+        {
+            return None;
+        }
+        joined.push(x);
+        replaced.push(u);
+        let facing = normal(triangles[u]);
+        for (p, q) in [(from, x), (x, to)] {
+            let tri = [p, q, c];
+            if width_of(points, tri) > BOUNDARY_TOLERANCE {
+                if dot(normal(tri), facing) <= 0.0 {
+                    return None;
+                }
+                made.push(tri);
+            } else if span(p, q) >= span(p, c).max(span(q, c)) {
+                edges.push((p, q));
+            } else {
+                return None;
+            }
+        }
+    }
+    Some((replaced, made))
+}
+
 /// Slivers out (step 4 of the module docs) of oriented triangles, each
 /// edge on two of them: a triangle whose corner lies within `tolerance` of
 /// its longest edge is left out and its neighbour across that edge split
@@ -604,13 +527,17 @@ fn width_of(points: &[Point], tri: [u32; 3]) -> f64 {
 /// or either would be a sliver itself: four corners near one line make a
 /// sliver either way round, and splitting them back and forth once took
 /// the whole budget below on one pair, so that no other sliver left
-/// (mitcad#3476). Each split so leaves one sliver fewer. Every triangle
-/// keeps its index (and so its shell); the surface moves by at most the
-/// sliver's width. How many were left out.
+/// (mitcad#3476). Each split so leaves one sliver fewer. A needle (no wider
+/// than the kernel's tolerance) that does not face its neighbour's way
+/// within the merge angle (`cos_angle` its cosine), and so would not join
+/// its face, is handed on instead ([`hand_on`], mitcad#6190); each leaves
+/// one needle fewer. Every triangle keeps its index (and so its shell); the
+/// surface moves by at most the sliver's width. How many were left out.
 pub(super) fn remove_slivers(
     points: &[Point],
     triangles: &mut [[u32; 3]],
     tolerance: f64,
+    cos_angle: f64,
 ) -> usize {
     let mut half: HashMap<u64, u32> = HashMap::with_capacity(triangles.len() * 3);
     for (t, tri) in triangles.iter().enumerate() {
@@ -664,13 +591,24 @@ pub(super) fn remove_slivers(
         let second = [b, c, x];
         let normal =
             |tri: [u32; 3]| cross(sub(at(tri[1]), at(tri[0])), sub(at(tri[2]), at(tri[0])));
-        if dot(normal(first), facing) <= 0.0 || dot(normal(second), facing) <= 0.0 {
-            continue;
-        }
-        if width_of(points, first) <= tolerance || width_of(points, second) <= tolerance {
-            continue;
-        }
-        for (old, index) in [(tri, t), (other, u)] {
+        let split = [first, second]
+            .iter()
+            .all(|&new| dot(normal(new), facing) > 0.0 && width_of(points, new) > tolerance);
+        let (replaced, made) = if split {
+            (vec![t, u], vec![first, second])
+        } else {
+            let own = normal(tri);
+            let joins = dot(own, facing) >= cos_angle * length(own) * length(facing);
+            if width > BOUNDARY_TOLERANCE || joins {
+                continue;
+            }
+            match hand_on(points, triangles, &half, t, [a, b, c]) {
+                Some(handed) => handed,
+                None => continue,
+            }
+        };
+        for &index in &replaced {
+            let old = triangles[index];
             for k in 0..3 {
                 let key = half_key(old[k], old[(k + 1) % 3]);
                 if half.get(&key) == Some(&(index as u32)) {
@@ -678,17 +616,15 @@ pub(super) fn remove_slivers(
                 }
             }
         }
-        triangles[t] = first;
-        triangles[u] = second;
-        for (new, index) in [(first, t), (second, u)] {
+        for (&index, &new) in replaced.iter().zip(&made) {
+            triangles[index] = new;
             for k in 0..3 {
                 half.insert(half_key(new[k], new[(k + 1) % 3]), index as u32);
             }
         }
         removed += 1;
         budget -= 1;
-        stack.push(u);
-        stack.push(t);
+        stack.extend(replaced.iter().rev());
     }
     removed
 }
@@ -1095,14 +1031,16 @@ pub fn faceted_solid(mesh: &TriangleMesh, tolerance: f64, angle: f64) -> Result<
             "the mesh is open (it has holes) and not manifold after welding within {tolerance} \
              mm: edges of one triangle only: {open}, edges of more than two triangles: \
              {non_manifold}; Faceted solid needs a closed mesh in which every edge is on two \
-             triangles"
+             triangles; Repair Mesh with Fill Holes closes holes up to its Largest Hole across"
         ));
     }
+    // The next step named (mitcad#5980): Repair Mesh's information then
+    // says the widest hole it left open.
     if open > 0 {
         return Err(format!(
             "the mesh is open (it has holes) after welding within {tolerance} mm: edges of one \
              triangle only: {open}; Faceted solid needs a closed mesh in which every edge is on \
-             two triangles"
+             two triangles; Repair Mesh with Fill Holes closes holes up to its Largest Hole across"
         ));
     }
     if non_manifold > 0 {
@@ -1184,16 +1122,40 @@ pub fn faceted_solid(mesh: &TriangleMesh, tolerance: f64, angle: f64) -> Result<
         let b = shell_box(&points, &triangles, &(0..n as u32).collect::<Vec<_>>());
         length(sub(b[1], b[0])).max(f64::MIN_POSITIVE)
     };
+    let mut empty = 0;
     for members in &shells {
         let v = signed_volume(&points, &triangles, members);
-        if v.abs() <= 1e-12 * diagonal.powi(3) {
-            return Err("a shell of the mesh encloses no volume".to_owned());
-        }
-        if v < 0.0 {
+        if encloses_nothing(v, diagonal) {
+            empty += 1;
+        } else if v < 0.0 {
             for &t in members {
                 triangles[t as usize].swap(1, 2);
             }
         }
+    }
+    // Shells without volume, counted, with the next step (mitcad#6190).
+    if empty == shells.len() {
+        return Err(
+            "the mesh encloses no volume: each of its pieces is a double layer of triangles with \
+             nothing inside; a smaller Weld Tolerance keeps thin walls apart"
+                .to_owned(),
+        );
+    }
+    let plural_count = empty;
+    if plural_count == 1 {
+        return Err(
+            "1 piece of the mesh encloses no volume (a double layer of triangles with nothing \
+             inside); Repair Mesh removes such a piece where it is flat, and a smaller Weld \
+             Tolerance keeps thin walls apart"
+                .to_owned(),
+        );
+    }
+    if plural_count > 1 {
+        return Err(format!(
+            "{plural_count} pieces of the mesh enclose no volume (double layers of triangles with \
+             nothing inside); Repair Mesh removes such pieces where they are flat, and a smaller \
+             Weld Tolerance keeps thin walls apart"
+        ));
     }
     // Shells inside others: a shell inside an odd number of others is a
     // cavity of the innermost of them, turned to face into the cavity.
@@ -1264,7 +1226,7 @@ pub fn faceted_solid(mesh: &TriangleMesh, tolerance: f64, angle: f64) -> Result<
     }
 
     // 4. Slivers out.
-    let slivers = remove_slivers(&points, &mut triangles, tolerance);
+    let slivers = remove_slivers(&points, &mut triangles, tolerance, angle.cos());
     // Solids less their cavities.
     let volume = signed_volume(&points, &triangles, &(0..n as u32).collect::<Vec<_>>());
 

@@ -46,12 +46,14 @@ pub(crate) fn cp1252(s: &str) -> Vec<u8> {
     out
 }
 
-/// CMC: a color index and, from R2004 on, the color as a value (0xC2 and
-/// RGB, 0xC3 and the index, 0xC0 by layer, 0xC1 by block, as the reader's
-/// multileader colors have them) and no names.
+/// CMC: a color index up to R2000; from R2004 on the index 0, as every
+/// drawing of the format has it there, then the color as a value (0xC2 and
+/// RGB, 0xC3 and the index, 0xC0 by layer, 0xC1 by block) and no names.
 pub(crate) fn cmc(w: &mut ObjectWriter, index: i16, rgb: Option<u32>) {
-    w.data.bs(index);
-    if w.v >= Version::R2004 {
+    if w.v < Version::R2004 {
+        w.data.bs(index);
+    } else {
+        w.data.bs(0);
         let value = match (rgb, index) {
             (Some(rgb), _) => 0xC200_0000 | (rgb & 0xff_ffff),
             (None, 256) => 0xC000_0000,
@@ -128,7 +130,8 @@ pub(crate) fn entity_common(w: &mut ObjectWriter, rec: &Rec, place: Place, cx: &
         d.bit(rec.xdic == 0);
     }
     if v >= R2013 {
-        d.bit(false);
+        // Whether the entity's body is in the data storage.
+        d.bit(rec.kind == "REGION" && super::region::stored(cx, w.handle));
     }
     if v <= R2000 {
         // The links are stored.

@@ -52,7 +52,7 @@ else
   sed "s/focus-dialog '\^Delete\$'/focus-dialog '^Delete 2 features[?]\$'/" \
     "$here/ui-scripts/delete-feature-selection.mitcad-ui" > "$script"
 fi
-MITCAD_TEST_INPUT=$script MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$script \
   ui_run_app delete-selection --ui="$frontend" --no-recovery --no-mcp --open "$MITCAD_TEST_WORK/selection.mitcad"
 ui_expect_log '^TestDriver: done' "$frontend: collection and view Delete, dependency question and atomic Undo"
 ui_expect_no_log 'TestDriver: FAIL' "$frontend: no failed deletion assertions"

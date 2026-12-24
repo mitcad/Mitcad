@@ -1,0 +1,13 @@
+{
+  "id": "assembly-hybrid",
+  "title": "Hybrid: components in one design",
+  "language": "en",
+  "version": "1.0",
+  "min_mitcad": "0.94.0",
+  "license": "CC0-1.0",
+  "description": "The same plate and pins with New Component and activation in one Hybrid design: shared occurrences, versions, when to link a reusable component, and Bottom up or Hybrid.",
+  "start": "index.html",
+  "duration": 25,
+  "level": "intermediate",
+  "order": 5
+}

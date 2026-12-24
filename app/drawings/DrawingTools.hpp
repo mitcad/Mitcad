@@ -146,6 +146,10 @@ struct DrawingToolDef {
   // On the bar as its icon alone (the annotations' tools), its name in its
   // tooltip.
   bool iconOnly = false;
+  // Its button is kept apart from the buttons beside it, on the ribbon
+  // (CommandDef::spacedApart) and on the drawing's own bar (mitcad#6154:
+  // Cancel Sketch beside Finish Sketch).
+  bool spacedApart = false;
 };
 
 // The tools: Base View, Flat Pattern View (mitcad#2446: a base view of a
@@ -531,8 +535,53 @@ std::optional<QPair<QString, QString>> lineStyleOf(const QJsonArray& lines, cons
                                                   const QString& of);
 // A view's choices in one line of the log: "edge E{…} of F2.b0 thick
 // phantom; body F4.b0 in O1 thin chain; occurrence O2 thin dashed", or
-// "none".
+// "none"; a choice's color and its lines left out after them ("… thick
+// continuous red hidden", mitcad#5933).
 QString lineStylesText(const QJsonArray& lines);
+
+// What Edit Line sets with its Color and Show line (mitcad#5933): the
+// width and the pattern as above, the color ("auto", the sheet's ink, or a
+// drafting color's name) and whether the lines are drawn.
+struct LineLook {
+  QString width = QStringLiteral("thick");
+  QString pattern = QStringLiteral("continuous");
+  QString color = QStringLiteral("auto");
+  bool shown = true;
+};
+// The edit_drawing_line command of Edit Line… (mitcad#5933): as
+// lineStyleEdit, with `color` and `shown`. With `more` (other edges of the
+// view picked with Ctrl+click, each a `drawing_pick` answer's `pick`) and
+// `of` "edge": the pick and those in `edges`, one undo step. Empty as
+// lineStyleEdit.
+QJsonObject lineLookEdit(const QString& drawing, int view, const QJsonObject& pick, const QString& of,
+                         const LineLook& look, bool reset = false, const QList<QJsonObject>& more = {});
+// The view's choice for that, from its `lines` in the `drawing` query,
+// with its color and whether it draws its lines; none when the view has
+// none.
+std::optional<LineLook> lineLookOf(const QJsonArray& lines, const QJsonObject& pick, const QString& of);
+// Whether two `drawing_pick` picks name the same edge: its body, its
+// occurrence and its name (mitcad#5933: an edge Ctrl+clicked again leaves
+// the picked edges).
+bool sameEdgePick(const QJsonObject& a, const QJsonObject& b);
+// The hide_drawing_center_mark command of Hide on an automatic centre mark's
+// menu (mitcad#5933): the mark a `drawing_center_mark` query found
+// (`mark`: its `body`, `occurrence`, `edge` or `face`); empty for none.
+QJsonObject centerMarkHide(const QString& drawing, int view, const QJsonObject& mark);
+
+// Hide Body, Hide Component and Show Hidden in a view's menu (mitcad#6258):
+// the edit_drawing_view command that hides (`hide`) or shows again the
+// bodies and components `placements` name (each `body` and `occurrence`, as
+// the `drawing_body_at` query gives them) in the views `inViews` says
+// (`this`, `all`, `others`); empty for no placements.
+QJsonObject placementsEdit(const QString& drawing, int view, bool hide, const QJsonArray& placements,
+                           const QString& inViews);
+// Show All: the view's own hidden bodies and components all shown again.
+QJsonObject placementsShowAll(const QString& drawing, int view);
+// What a view (of the `drawing` query) hides on its own, each named as Show
+// Hidden lists it: a component by its name (`Bracket:1`), a body by its
+// name with its component's (`Body1 (Bracket:1)`); those the design has no
+// more left out.
+QList<QPair<QString, QJsonObject>> hiddenPlacements(const QJsonObject& view);
 
 // Edit Hatching in a section's or a detail's menu (mitcad#3135): the
 // edit_drawing_hatch command for the body a `drawing_hatch` query found
@@ -669,5 +718,29 @@ bool bodyEdgesChosen(const QJsonArray& choices, const QString& body, const QStri
 QStringList selectionRows(const QStringList& viewTypes, const QStringList& annotationTypes);
 // Whether an item of `type` (a view's when `view`) takes the row `row`.
 bool selectionRowTakes(const QString& row, const QString& type, bool view);
+
+// --- Drawing sketches (mitcad#5811) ----------------------------------------
+// The parametric sketch of a view being edited on the sheet: its drawing,
+// view and id (view 0: none), its name, and the undo depth when it was
+// opened (what Finish Sketch merges its steps down to and Cancel takes
+// back). Drawing Sketch (drawing.sketch, Geometry) clicks a view: a new
+// sketch with the view's lines, circles and arcs projected, opened. While
+// one is open, the sketch tools send `edit_drawing_sketch` with their
+// clicks (sheet mm): Sketch Line, Sketch Circle, Sketch Rectangle, Project,
+// Sketch Constraint (two clicks, Type), Sketch Dimension (two clicks on
+// one item or two, Value), Line Type (Width and Pattern), Hide, Hatch
+// Fill and Delete; Finish Sketch and Cancel Sketch close it. Without one
+// they make nothing and say to open a sketch.
+struct SketchSession {
+  QString drawing;
+  int view = 0;
+  int sketch = 0;
+  QString name;
+  int enterDepth = 0;
+};
+const SketchSession& activeSketch();
+void setActiveSketch(const SketchSession& session);
+// Whether a tool is one of the sketch tools that need an open sketch.
+bool isSketchTool(const QString& id);
 
 } // namespace mitcad::drawings

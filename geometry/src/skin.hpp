@@ -41,9 +41,15 @@ struct EndDerivatives {
 // the Schoenberg-Whitney conditions hold. The basis depends only on the
 // parameters and the numbers of derivatives, so the rows of a surface
 // interpolated with it share their knots.
+//
+// `inner` (mitcad#4669, a loft crossing inner sections at right angles):
+// per parameter, whether a first derivative is given there too; only inner
+// parameters take one (the ends take `start` and `end`). Each such site is
+// repeated once, as the ends' are, and solve() takes the derivatives in
+// order after the values.
 class EndInterpolation {
 public:
-  EndInterpolation(std::vector<double> parameters, int start, int end);
+  EndInterpolation(std::vector<double> parameters, int start, int end, std::vector<bool> inner = {});
   ~EndInterpolation();
   EndInterpolation(EndInterpolation&&) noexcept;
   EndInterpolation& operator=(EndInterpolation&&) noexcept;
@@ -54,14 +60,17 @@ public:
   const NCollection_Array1<int>& multiplicities() const { return m_mults; }
 
   // The poles of one coordinate: `values` at the parameters, `start` and
-  // `end` the derivatives (first, then second) at the ends.
+  // `end` the derivatives (first, then second) at the ends, `inner` the
+  // first derivatives at the inner parameters the basis was made with, in
+  // their order.
   std::vector<double> solve(const std::vector<double>& values, const std::vector<double>& start,
-                            const std::vector<double>& end) const;
+                            const std::vector<double>& end, const std::vector<double>& inner = {}) const;
 
 private:
   std::vector<double> m_parameters;
   int m_start = 0;
   int m_end = 0;
+  std::vector<bool> m_inner;
   int m_degree = 1;
   std::vector<double> m_sites;
   NCollection_Array1<double> m_knots;
@@ -79,9 +88,12 @@ private:
 // closes) and every tangent is a neighbours' one. Cubic B-spline form with
 // triple inner knots; the rows of a surface share the basis, like
 // EndInterpolation.
+//
+// `cubic` (mitcad#4669): the cubic form also for three points open, so that
+// a tangent given at the middle one can be held (solve's `given`).
 class HermiteInterpolation {
 public:
-  HermiteInterpolation(std::vector<double> parameters, bool periodic);
+  HermiteInterpolation(std::vector<double> parameters, bool periodic, bool cubic = false);
 
   // 3, or 2 for three points open: the parabola through them, one quadratic
   // piece (what the two cubic pieces of Hermite tangents come to).
@@ -92,8 +104,11 @@ public:
   const NCollection_Array1<int>& multiplicities() const { return m_mults; }
 
   // The poles of one coordinate (of the homogeneous ones, for a rational
-  // curve) from the values.
-  std::vector<double> solve(const std::vector<double>& values) const;
+  // curve) from the values. `given` (mitcad#4669; empty, or one per value):
+  // the tangent at a value where it has one, in place of the parabola's;
+  // an open curve's end tangents then follow the inner ones as before.
+  std::vector<double> solve(const std::vector<double>& values,
+                            const std::vector<std::optional<double>>& given = {}) const;
 
 private:
   std::vector<double> m_parameters;

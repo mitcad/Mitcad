@@ -3,7 +3,7 @@
 # the demo block and a new design, run by tools/ui-cube-hidden-test.sh:
 #   1. The cube shown by default, at the upper right below the rows; moved
 #      by its handle to the lower left, the place to come back to.
-#   2. Show the orientation cube cleared in Preferences › Display from the
+#   2. Show the orientation cube cleared in Preferences › 3D View from the
 #      new design's window: saved, its cube and the whole corner hidden
 #      (no Home button, arrows, Pan and Zoom or handle; where they were
 #      takes no click), the Floating layout no longer keeps room for it.
@@ -11,7 +11,7 @@
 #      and View › Standard Views still turn its view.
 #   4. Selected again from the demo block's window: the cube back in both
 #      windows at the lower left, where it was moved.
-#   5. Cleared again, then Restore Defaults (Display): shown again.
+#   5. Cleared again, then Restore Defaults (3D View): shown again.
 wait-idle 30
 window-resize 1560 900
 expect-viewport
@@ -50,7 +50,7 @@ expect-cube-shown true
 
 # 2. Cleared from the second window.
 mark
-command tools.preferences.display
+command tools.preferences.view3d
 focus-dialog '^(Preferences|Settings)$'
 expect-widget-property preferencesOrientationCube checked true
 button '^Show the orientation cube$' preferencesOrientationCube
@@ -97,7 +97,7 @@ screenshot '${MITCAD_TEST_WORK}/cube-hidden-first.png'
 
 # 4. Selected again from the first window: back where it was moved.
 mark
-command tools.preferences.display
+command tools.preferences.view3d
 focus-dialog '^(Preferences|Settings)$'
 expect-widget-property preferencesOrientationCube checked false
 button '^Show the orientation cube$' preferencesOrientationCube
@@ -116,9 +116,9 @@ wait-idle
 expect-cube-shown true
 expect-cube-place bottom-left 0 0 kept-clear
 
-# 5. Cleared again; Restore Defaults (Display) shows it again.
+# 5. Cleared again; Restore Defaults (3D View) shows it again.
 mark
-command tools.preferences.display
+command tools.preferences.view3d
 focus-dialog '^(Preferences|Settings)$'
 button '^Show the orientation cube$' preferencesOrientationCube
 key Return
@@ -128,13 +128,13 @@ wait-log '^Preferences: orientation cube hidden$'
 wait-idle
 expect-cube-shown false
 mark
-command tools.preferences.display
+command tools.preferences.view3d
 focus-dialog '^(Preferences|Settings)$'
 button '^Restore Defaults$' preferencesRestoreDefaults
-popup 'Current Group (Display)'
-focus-dialog '^(Restore Defaults|Restore the defaults of (the Display|all) settings[?])$'
+popup 'Current Group (3D View)'
+focus-dialog '^(Restore Defaults|Restore the defaults of (the 3D View|all) settings[?])$'
 button '^Restore Defaults$'
-wait-log '^Preferences: restore defaults, current group: display$'
+wait-log '^Preferences: restore defaults, current group: view3d$'
 focus-dialog '^(Preferences|Settings)$'
 wait-idle
 expect-widget-property preferencesOrientationCube checked true

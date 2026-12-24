@@ -20,7 +20,7 @@ source "$here/ui-test-lib.sh"
 source "$here/ui-timber-lib.sh"
 
 timber_library ui-timber-edge
-export MITCAD_TEST_WORK=$WORK MITCAD_TEST_STEP_MS=100
+export MITCAD_TEST_WORK=$WORK
 export MITCAD_TEST_INPUT=$here/ui-scripts/timber-edge.mitcad-ui
 "$CLI" run "$here/ui-scripts/timber-edge.json" --save "$WORK/timber-edge.mitcad" > /dev/null ||
   ui_fail "mitcad-cli run timber-edge.json failed"

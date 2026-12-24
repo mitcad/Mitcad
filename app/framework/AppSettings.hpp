@@ -8,21 +8,44 @@
 #include <QString>
 #include <QStringList>
 
+#include "TrialIdentity.hpp"
+
 namespace mitcad {
+
+// The release's stored name.
+inline QString releaseStoredName() { return QStringLiteral("Mitcad"); }
 
 // The organization and application name that Qt keys the settings and the
 // data, cache and autosave folders on (Mitcad/Mitcad, the registry's
-// HKCU\Software\Mitcad\Mitcad, fi.nocodo.Mitcad.plist). A stored name: it
+// HKCU\Software\Mitcad\Mitcad, org.mitcad.Mitcad.plist). A stored name: it
 // keeps this spelling, although the program's name is written MitCad
 // (docs/naming.md, mitcad#822), so that an installation keeps its settings,
 // libraries and autosaves; the CLI's shared library cache expects the same
-// folders (app/tests/library_paths.cpp).
+// folders (app/tests/library_paths.cpp). One switch at run time for every
+// MitCad that stands beside the release with a name of its own: a trial
+// version's (TrialIdentity.hpp, "MitCad Trial <channel>", mitcad#5973), or
+// the 3Dconnexion test build's.
 inline QString storedApplicationName() {
+  if (trialIdentity()) {
+    return trialIdentity()->storedName;
+  }
 #ifdef MITCAD_3DXWARE_PREVIEW
   return QStringLiteral("MitCad 3DxWare Test");
 #else
-  return QStringLiteral("Mitcad");
+  return releaseStoredName();
 #endif
+}
+
+// This MitCad stands beside the release: it has preferences, folders and
+// keychain entries of its own.
+inline bool besideRelease() { return storedApplicationName() != releaseStoredName(); }
+
+// A keychain service of this MitCad: `name` as the release has it, and with
+// the trial's own name in a trial ("MitCad Cloud (MitCad Trial
+// simulation)"), as two programs that rotate one sign-in's token would sign
+// each other out (mitcad#5973).
+inline QString keychainServiceName(const QString& name) {
+  return trialIdentity() ? QStringLiteral("%1 (%2)").arg(name, trialIdentity()->storedName) : name;
 }
 
 // The program's name as people read it (docs/naming.md): what --version
@@ -85,6 +108,14 @@ struct GeneralSettings {
   // With no saved value, MITCAD_DESIGN_LOCKS=0 turns it off: the UI test
   // libraries set it, as their tests count files and kill MitCad.
   bool lockDesigns = true;
+  // Idle after (mitcad#6378; the setting documents/idleMinutes): this long
+  // without a key, a click or a command, and a design's Active time in
+  // Design Properties stops until the next one (app/files/WorkTime.hpp).
+  // Not a project's edit lock Idle time (Project Settings).
+  static constexpr int kMinIdleMinutes = 1;
+  static constexpr int kMaxIdleMinutes = 120;
+  int idleMinutes = 10;
+  qint64 idleMilliseconds() const { return qint64(idleMinutes) * 60 * 1000; }
   // Save of a design that has no file yet (mitcad#2183; the setting
   // documents/newDesignSave): "ask" (the default: the question On this
   // computer or To a project when a remote project is known, else Save As
@@ -99,6 +130,14 @@ struct GeneralSettings {
   // Remember my choice kept, "hybrid", "assembly" or "part"
   // (app/files/NewDesignPreset.hpp). File › New Design… always asks.
   QString newDesignPreset = QStringLiteral("ask");
+  // Ground first component (mitcad#6033; the setting
+  // documents/groundFirstComponent, off by default): a new design's
+  // Component1:1 starts grounded (read where the units are, no undo step,
+  // not modified), and a component placed in the root while the root holds
+  // no other occurrence is grounded in the undo step that places it (the
+  // model's set_ground_first_component, applyGroundFirstComponent()).
+  // Opened and imported designs are not changed by it.
+  bool groundFirstComponent = false;
   // What an ordinary launch does (mitcad#3546; Start action, the setting
   // documents/startAction): "start_page" (the default: the Start page),
   // "new_design", "open_last_design" or "browse" (files/StartAction.hpp).
@@ -122,6 +161,12 @@ struct GeneralSettings {
   // The units to choose from, millimetres first: mm, cm, m, in, ft (the
   // choices of Change Active Units).
   static QStringList newDesignUnitChoices();
+  // Warn after dragging a component (mitcad#6028, GitHub
+  // mitcad/Mitcad#1863; the setting components/warnAfterDrag), off by
+  // default: a drag in the view that moved components posts a warning with
+  // Undo, Reset Pose or Put Back (MainWindow::warnAfterDrag). Read at each
+  // release.
+  bool warnAfterDrag = false;
 
   static GeneralSettings load();
   void save() const;
@@ -202,9 +247,11 @@ struct RemoteSettings {
 
   static RemoteSettings load();
   void save() const;
-  // Gives the remote work (core/vcs) the git program: MITCAD_GIT set to
-  // the one chosen, or as the environment had it when none is. Only while
-  // no remote work runs (the variable is read on its thread).
+  // Gives the remote work (core/vcs) the git program: the one chosen, or
+  // none (MITCAD_GIT as the user's environment has it, else PATH). Held
+  // under a lock in core/vcs, never written to the process environment
+  // (mitcad#6034), so it may be called while git runs on other threads; a
+  // run going on keeps the program it was started with.
   void apply() const;
 };
 

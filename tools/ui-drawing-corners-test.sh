@@ -15,7 +15,7 @@
 #      horizontal 60 (from the corner to the vertical centre line); the
 #      centre line, then the corner, placed beside them: a vertical 25.
 #   3. Export PDF and SVG with Always show corners off; no corner dots.
-#   4. Preferences > Display: Always show corners in drawings on, Corner
+#   4. Preferences > Drawings: Always show corners in drawings on, Corner
 #      dot size Large (kept in the settings); the drawing again: its
 #      corners as dots of 4.5 px; the same PDF and SVG exported, byte for
 #      byte (the dots are on the screen only).
@@ -54,19 +54,7 @@ EOF
 "$CLI" run "$WORK/plate.json" --save "$FILE" > "$WORK/cli.log" 2>&1 ||
   { cat "$WORK/cli.log"; ui_fail "mitcad-cli"; }
 
-# sheet_at x y: the screen position of a sheet point (mm), from the logged
-# "Drawing sheet view x0,y0 x1,y1 x2,y2" (sheet points (0, 0), (100, 0),
-# (0, 100)).
-sheet_at() {
-  local view
-  view=$(grep -o "Drawing sheet view [-0-9,]* [-0-9,]* [-0-9,]*" "$UI_LOG" | tail -1)
-  [ -n "$view" ] || ui_fail "the app did not log the drawing's sheet"
-  awk -v view="$view" -v x="$1" -v y="$2" -v wx="$X" -v wy="$Y" -v s="$UI_SCALE" 'BEGIN {
-    split(view, part, " "); split(part[4], o, ","); split(part[5], a, ","); split(part[6], b, ",")
-    px = o[1] + (a[1] - o[1]) * x / 100 + (b[1] - o[1]) * y / 100
-    py = o[2] + (a[2] - o[2]) * x / 100 + (b[2] - o[2]) * y / 100
-    printf "%d %d\n", wx + px * s + 0.5, wy + py * s + 0.5 }'
-}
+sheet_at() { ui_sheet_at "$@"; }
 # plate_at x y: the sheet point of the plate's point (x, y) in its top view.
 plate_at() { echo $((120 + 2 * $1)) $((100 + 2 * $2)); }
 plate_click() { ui_sync; xdotool mousemove $(sheet_at $(plate_at "$1" "$2")) click 1; ui_sync; }
@@ -134,11 +122,11 @@ export_as() {
   ui_expect_new "Exported $2: drawing Drawing1, 1 sheets" "the ${1^^} written" 30
 }
 
-# preferences keys... "logged line": Preferences > Display, the keys, OK.
+# preferences keys... "logged line": Preferences > Drawings, the keys, OK.
 preferences() {
   local logged=${*: -1}
   ui_mark
-  ui_step "preferences, Display (search)"  ui_command "Preferences: Display"
+  ui_step "preferences, Drawings (search)" ui_command "Preferences: Drawings"
   ui_focus_dialog '^Preferences$'
   for key in "${@:1:$#-1}"; do
     ui_step "key $key"                     ui_key "$key"

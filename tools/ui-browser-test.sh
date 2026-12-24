@@ -32,9 +32,9 @@
 #     eye dragged to pin 4's hides the four, one press logged, the selection
 #     unchanged, one undo step (Hide Bodies); rows of mixed states all end
 #     hidden; Esc during a swipe (up) takes every row back, and Redo then
-#     changes no row (mitcad#5186); rows dimmed by
-#     Isolate and rows hidden with the component above them are left as
-#     they are.
+#     changes no row (mitcad#5186); rows dimmed by Isolate are left as they
+#     are; a component and its Bodies folder are not passed from a pin
+#     (mitcad#6255; tools/ui-browser-eye-swipe-group-test.sh has the rest).
 #   - A long list (mitcad#318): a pick in the view scrolls the tree to its
 #     row out of sight; Ctrl+click on a row below, the first selected row
 #     scrolled away, keeps the scroll position and both rows selected. An
@@ -531,17 +531,15 @@ ui_step "right-click pin 2's row"        ui_click_logged "Browser $P 2" 3
 ui_step "choose Unisolate"               ui_menu_choose "Unisolate"
 ui_expect_new "$PINS" "all shown again"
 
-# Rows hidden with an occurrence above them are left as they are.
+# A hidden component and its Bodies folder, passed from a pin: rows of
+# other groups (mitcad#6255), neither set nor left.
 ui_mark
 ui_step "hide Component1:1"              ui_click_logged "Browser eye Root/Component1:1"
 expect_line "Bodies shown: F2.b0, F3.b0, F4.b0, F5.b0" "the component hidden"
 ui_mark
 ui_step "swipe pin 4's eye to the component's Bodies" swipe_eyes "$P 4" "Root/Component1:1/Bodies"
-ui_expect_new "Eye swipe row Root/Component1:1/Bodies: left (hidden above)" "its Bodies folder left"
-ui_expect_new "Eye swipe $P 4: hidden " "the swipe ended"
-line=$(grep "^Eye swipe $P 4: hidden " "$UI_LOG" | tail -1)
-[[ $line == *"; left "* && $line == *"Bodies"* ]] || ui_fail "the swipe did not leave the hidden component's rows: $line"
-echo "ok   $line"
+ui_expect_new "Eye swipe row Root/Component1:1/Bodies: other group" "its Bodies folder not passed"
+expect_line "Eye swipe $P 4: hidden 0" "the swipe changed pin 4 alone and left no row"
 expect_line "Bodies shown: F2.b0, F3.b0, F4.b0" "pin 4 hidden"
 ui_mark
 ui_step "undo (Ctrl+Z)"                  ui_key ctrl+z

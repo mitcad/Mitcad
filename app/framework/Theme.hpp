@@ -30,6 +30,15 @@ bool isDarkPalette(const QPalette& palette = QGuiApplication::palette());
 // that paints its own colours decides by this, not by what it was given.
 bool isDarkTheme();
 
+// The palette of what `widget` is drawn on: its own when its Window colour
+// is opaque, else that of the first ancestor whose is, else the
+// application's (also for nullptr). For the colour of what a widget paints
+// itself, or of its style sheet: a sheet with `background: transparent`
+// (setFlatCardButton) makes the widget's own Window colour a transparent
+// black, which isDarkPalette takes for a dark one on a light card
+// (mitcad#6453).
+QPalette surfacePalette(const QWidget* widget);
+
 // The color roles (mitcad#1041, docs/ui-conventions.md "Colors"): one table
 // of what each color means, with a light and a dark value, read by the Qt
 // chrome, the 3D view and the AppKit chrome (through dynamic colors that
@@ -250,6 +259,11 @@ enum class ColorRole {
   // (mitcad#2727, IconSizeStyle): at least 3:1 on the field's fill and the
   // chrome's surfaces in both themes.
   FieldBorder,
+  // Simulation results' colour contours (mitcad#1335): the lowest value
+  // blue, through teal, to the highest violet, with the legend in the view.
+  SimulationLow,
+  SimulationMid,
+  SimulationHigh,
   // The edges behind faces drawn as a Solid Line (mitcad#3313, Preferences
   // › Display › Hidden edge style): a muted indigo apart in hue from the
   // body's edges, at least 3:1 on the body's faces and on every view
@@ -282,6 +296,17 @@ enum class ColorRole {
   CamToolHolder,
   CamToolSpindle,
   CamToolInsert,
+  // A simulation study's glyphs in the view (mitcad#3881): its supports'
+  // symbols, its loads' arrows and pressure hatching, and a contact's two
+  // sides tinted apart; lighter on a dark view background.
+  SimulationSupport,
+  SimulationLoad,
+  SimulationContactA,
+  SimulationContactB,
+  // A simulation study's beams and shells (mitcad#4809): a beam's line and
+  // a shell's outline on its mid-surface, a blue gray; lighter on a dark
+  // view background.
+  SimulationMember,
   // A hidden Browser row's name in the Docked layout (mitcad#4676, GitHub
   // mitcad/Mitcad#1612): darker (on a dark theme) or lighter (on a light
   // one) than TextHidden, whose value the Floating row card pins, so that
@@ -313,6 +338,24 @@ enum class ColorRole {
   // status hues told apart from an error by its shape and the palette's
   // words beside it; lighter on a dark view background.
   SketchOpenEnd,
+  // The Sketch Palette's Show › Unconstrained (mitcad#5804): a halo at the
+  // highlight's width, see-through (sketchUnconstrainedHighlight below),
+  // round the curves and points that are not fully constrained while the
+  // option is on. A teal apart in hue
+  // from the selection's and the free curves' blue, the hover, the pick
+  // role's green and the status hues; lighter on a dark view background.
+  SketchUnconstrained,
+  // Surface Type Analysis' classes (mitcad#5960): planar (azure),
+  // cylindrical (teal), conical (olive), spherical (violet), toroidal
+  // (orchid), spline (brown) and other (gray); with the legend, the same
+  // on either background (baked into the drawn vertices).
+  SurfaceTypePlanar,
+  SurfaceTypeCylindrical,
+  SurfaceTypeConical,
+  SurfaceTypeSpherical,
+  SurfaceTypeToroidal,
+  SurfaceTypeSpline,
+  SurfaceTypeOther,
   // Not a role: the number of roles, which the color roles test compares
   // with the table, so that a role added to the enum without its row is
   // found whichever branch adds it. New roles go before it.
@@ -348,6 +391,11 @@ QColor themeColor(ColorRole role, bool dark);
 QPalette themePalette(bool dark);
 // The role's value in the 3D view, by the view's background.
 QColor viewColor(ColorRole role, bool darkBackground);
+// SketchUnconstrained as the sketch overlay draws it (mitcad#6229), its
+// opacity in the alpha: the curve's own line shows through it, and over
+// every view background preset, blended in linear light as the view blends,
+// it is still at least 3:1.
+QColor sketchUnconstrainedHighlight(bool darkBackground);
 // The component palette's color of a component's index (componentColorIndex)
 // on a light (`dark` false) or a dark surface: the palette in effect's
 // (componentPalette below; Default's the Component0 to Component7 roles, one
@@ -441,6 +489,13 @@ QColor actionColor(const QPalette& palette = QGuiApplication::palette());
 // translucent fill (the window colour, about 85% opaque on a light palette,
 // 80% on a dark one), a hairline border and the colour of the shadow below.
 QColor cardFillColor(const QPalette& palette = QGuiApplication::palette());
+// The role of a quiet text on content that a Floating card can hold (a
+// hint, a section heading, a summary; mitcad#6416): TextSecondary in the
+// Docked layout, whose panels are solid; TextHidden in the Floating one,
+// where the view shows through the card: over a light view TextSecondary
+// has about 4.3:1 on the dark theme's card, TextHidden at least 4.5:1 over
+// every view background. The same colour on the light theme.
+ColorRole quietTextRole();
 QColor cardBorderColor(const QPalette& palette = QGuiApplication::palette());
 QColor cardShadowColor(const QPalette& palette = QGuiApplication::palette());
 
@@ -487,7 +542,7 @@ QString accentHighlightProblem(const QPalette& palette);
 // `button`, a checkable tool button with a folding arrow, drawn as a
 // flat section heading (docs/ui-conventions.md, Typography; mitcad#5665):
 // its text beside its 9 px arrow at 0.85 of its font, DemiBold, in
-// TextSecondary (kept in step with the theme), no box or fill in any state,
+// quietTextRole() (kept in step with the theme), no box or fill in any state,
 // checked (unfolded), hovered or pressed, as the command panel's section
 // headings are drawn. Its checked state, its arrow and its signals are the
 // caller's.

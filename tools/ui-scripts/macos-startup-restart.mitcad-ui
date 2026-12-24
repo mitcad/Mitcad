@@ -13,7 +13,7 @@
 # Run by tools/ui-macos-startup-restart-test.sh, which counts the lines.
 wait-idle
 mark
-command tools.preferences.display
+command tools.preferences.appearance
 focus-dialog '^Settings$'
 expect-widget-property settingsRestartNow visible false
 

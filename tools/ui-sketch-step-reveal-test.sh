@@ -30,7 +30,7 @@ trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 # Every constraint's symbol place logged (to hover and click k9's), and a
 # linger of 5 s, so that the pointer reaches the symbol in time on a loaded
 # machine.
-export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=100 MITCAD_LOG_PICKS=1
+export MITCAD_TEST_WORK=$work MITCAD_LOG_PICKS=1
 export MITCAD_TEST_REVEAL_LINGER_MS=5000
 export MITCAD_TEST_INPUT=$here/ui-scripts/sketch-step-reveal.mitcad-ui
 "$cli" run "$here/ui-scripts/sketch-step-reveal.json" --save "$work/step-reveal.mitcad" || exit 1

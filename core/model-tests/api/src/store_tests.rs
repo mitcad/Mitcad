@@ -854,3 +854,60 @@ fn written_in_two_steps_a_result_is_found_as_one_written_at_once() {
     assert_eq!(opened.stats().restored, vec![q.b.extrude, q.boss, q.fillet]);
     assert_eq!(histories(&opened), histories(&q.b.doc));
 }
+
+#[test]
+fn results_handed_over_and_stored_at_once_are_those_of_the_two_apart() {
+    // The import process writes its results to the window's store and the
+    // user's in one go (mitcad#6084): the same files as one after the
+    // other, each shape read once.
+    let contents = |folder: &Folder| -> Vec<(String, Vec<u8>)> {
+        let mut files: Vec<_> = folder
+            .files()
+            .into_iter()
+            .map(|(path, _)| {
+                let name = path.file_name().unwrap().to_string_lossy().into_owned();
+                (name, std::fs::read(&path).unwrap())
+            })
+            .collect();
+        files.sort();
+        files
+    };
+    let (handed, own) = (Folder::new(), Folder::new());
+    let mut p = part();
+    p.b.doc.set_result_store(Some(own.store()));
+    let (first, second) =
+        p.b.doc
+            .hand_off_and_persist(&handed.store(), Duration::ZERO);
+    assert_eq!((first.results, first.failed), (3, 0));
+    assert_eq!((second.results, second.failed, second.quick), (3, 0, 0));
+    assert_eq!((first.shapes, first.bytes), (second.shapes, second.bytes));
+    assert_eq!(contents(&handed), contents(&own));
+    // Marked written to the document's store, not to the other.
+    assert_eq!(p.b.doc.persist_results(Duration::ZERO).results, 0);
+    assert_eq!(p.b.doc.hand_off_results(&handed.store()).results, 3);
+    // The files are what one after the other writes.
+    let apart = Folder::new();
+    p.b.doc.hand_off_results(&apart.store());
+    assert_eq!(contents(&apart), contents(&handed));
+    // The design read with either takes them.
+    for folder in [&handed, &own] {
+        let opened = open(&p.b.doc.to_json(), Some(folder.store()));
+        assert_eq!(opened.stats().restored, vec![p.b.extrude, p.boss, p.fillet]);
+        assert_eq!(histories(&opened), histories(&p.b.doc));
+    }
+
+    // Quick results are handed over all the same, and left out of the
+    // user's store as persist_results leaves them; without a store of the
+    // document's, nothing is stored there.
+    let (handed, own) = (Folder::new(), Folder::new());
+    let hour = Duration::from_secs(3600);
+    let mut q = part();
+    let (first, second) = q.b.doc.hand_off_and_persist(&handed.store(), hour);
+    assert_eq!((first.results, second), (3, Default::default()));
+    q.b.doc
+        .set_result_store(Some(own.store().with_quick_results(None)));
+    let (first, second) = q.b.doc.hand_off_and_persist(&handed.store(), hour);
+    assert_eq!((first.results, second.results), (3, 0));
+    assert!(own.files().is_empty());
+    assert_eq!(q.b.doc.persist_results(Duration::ZERO).results, 3);
+}

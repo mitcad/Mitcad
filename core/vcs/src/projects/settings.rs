@@ -106,6 +106,16 @@ fn what_changed(old: &SharedSettings, new: &SharedSettings) -> String {
         (Some(a), Some(b)) if a != b => parts.push(format!("design policy {}", b.summary())),
         _ => {}
     }
+    // Project Instructions for AI assistants (mitcad#5776).
+    if old.instructions != new.instructions {
+        parts.push(if new.instructions.is_empty() {
+            "instructions for AI assistants cleared".to_owned()
+        } else if old.instructions.is_empty() {
+            "instructions for AI assistants added".to_owned()
+        } else {
+            "instructions for AI assistants changed".to_owned()
+        });
+    }
     parts.join(", ")
 }
 

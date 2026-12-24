@@ -14,7 +14,9 @@ Entry points:
   [--threads N] [--references DIR]... [--no-references] [--json]`;
   `--bodies-only` imports the bodies without the history; `--last-item N`
   replays the timeline up to item N, the items after it taking the file's
-  bodies as after a stop (mitcad#4951);
+  bodies as after a stop (mitcad#4951); `--replay-items 75-79,121`
+  replays only those items, each from the file's bodies before it
+  (mitcad#5992);
 - the document command `{"cmd": "import_f3d", "path": …}` and
   `Document::import_f3d_timeline(path, json)`, implemented in
   `core/ffi/src/f3d_import.rs`;

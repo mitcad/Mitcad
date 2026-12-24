@@ -186,4 +186,22 @@ QString confirmLessonDetail(const QString& author, const QString& service, const
   return confirmFrom(author, service) + QLatin1Char('\n') + confirmLessonWhat(course);
 }
 
+QString cloudOffComponentText() {
+  return tr("This link opens a component from MitCad Cloud, which is off. Turn it on in Preferences › MitCad Cloud "
+            "(Connect to MitCad Cloud), then open the link again.");
+}
+
+QString missingComponentText(const QString& code) {
+  if (code == QLatin1String("library_missing")) {
+    return tr("The Community library no longer has the component's library.");
+  }
+  if (code == QLatin1String("version_missing")) {
+    return tr("The Community library does not offer this version of the component's library.");
+  }
+  if (code == QLatin1String("component_missing")) {
+    return tr("This version of the library does not have the component.");
+  }
+  return {};
+}
+
 } // namespace mitcad::links

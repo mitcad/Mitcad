@@ -13,7 +13,7 @@
 #   3. Box's Command card on the upper right; 150 % from the cube's menu:
 #      the corner at 150 % and the card clear of the larger cube without a
 #      window resize.
-#   4. Preferences > Display, Size 75 %, OK: applied and saved; again
+#   4. Preferences > 3D View, Size 75 %, OK: applied and saved; again
 #      150 %.
 # Run by tools/ui-cube-size-test.sh (Linux) and
 # tools/ui-windows-cube-size-test.ps1 (Windows).
@@ -61,9 +61,9 @@ focus-main
 key Escape
 wait-idle
 
-# 4. Preferences > Display: Size.
+# 4. Preferences > 3D View: Size.
 mark
-command tools.preferences.display
+command tools.preferences.view3d
 focus-dialog '^(Preferences|Settings)$'
 qt-choice preferencesCubeSize '75 %'
 wait-log '^Orientation cube corner 75 %: area 143, '
@@ -73,7 +73,7 @@ focus-main
 wait-idle
 expect-setting view/cubeSize 75
 mark
-command tools.preferences.display
+command tools.preferences.view3d
 focus-dialog '^(Preferences|Settings)$'
 qt-choice preferencesCubeSize '150 %'
 wait-log '^Orientation cube corner 150 %: area 285, '

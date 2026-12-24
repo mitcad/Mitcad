@@ -141,7 +141,7 @@ QJsonObject moveToCloudCommand(const QString& service, const QString& parentId, 
 // the name the service shows with the upload's lock ("MitCad 0.70").
 QJsonObject publishDesignCommand(const QString& service, const QString& parentId, const QString& name,
                                  const QString& dir, const QString& licence, bool makePrivate, const QString& design,
-                                 const QString& client);
+                                 const QString& client, const QJsonObject& instructions = QJsonObject());
 
 // The answers read (an answer with an error reads as empty).
 QVector<Space> readSpaces(const QJsonObject& answer, QString* plan);

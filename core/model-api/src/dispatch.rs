@@ -91,11 +91,11 @@ pub(super) trait DispatchOps<K: Kernel> {
     /// The families of commands besides the document's own (`Command`,
     /// which takes every other name, so that its error lists its commands
     /// for an unknown one). A new family is one row here.
-    fn command_families() -> [CommandFamily<K>; 97];
+    fn command_families() -> [CommandFamily<K>; 110];
 }
 
 impl<K: Kernel> DispatchOps<K> for Document<K> {
-    fn command_families() -> [CommandFamily<K>; 97] {
+    fn command_families() -> [CommandFamily<K>; 110] {
         [
             // Gears: the motion link of a mesh (mitcad#472, `gears.rs`),
             // run as the `add_motion_link` worked out from the gears. It has
@@ -113,6 +113,10 @@ impl<K: Kernel> DispatchOps<K> for Document<K> {
                 names: super::sketch::SketchCommand::NAMES,
                 prefix: Some("sketch."),
                 run: |doc: &mut Self, value: Value| -> Result<Value, ApiError> {
+                    // The same commands on a drawing sketch (mitcad#5837).
+                    if value.get("drawing_sketch").is_some() {
+                        return doc.run_drawing_sketch_command(value);
+                    }
                     // What its edits make is one work step of its kind
                     // (mitcad#1750), named in the answer.
                     let kind = super::sketch::step_kind(&value);
@@ -169,12 +173,15 @@ impl<K: Kernel> DispatchOps<K> for Document<K> {
                     doc.run_policy_command(parse(value, "command")?)
                 },
             },
-            // The BUILD tab (mitcad#375, `build.rs`).
+            // The BUILD tab (mitcad#375, `build.rs`). Its commands, Gear
+            // Drive and Casework among them (below), ground what they place
+            // by their own rule, not Ground first component (mitcad#6108).
             CommandFamily {
                 names: super::build::BuildCommand::NAMES,
                 prefix: None,
                 run: |doc: &mut Self, value: Value| -> Result<Value, ApiError> {
-                    doc.run_build_command(parse(value, "command")?)
+                    let command: super::build::BuildCommand = parse(value, "command")?;
+                    doc.with_own_grounding(|doc| doc.run_build_command(command))
                 },
             },
             // Motion studies and contact sets (mitcad#454, `motion.rs`).
@@ -499,7 +506,16 @@ impl<K: Kernel> DispatchOps<K> for Document<K> {
                 names: super::gear_drives::GearDriveCommand::NAMES,
                 prefix: None,
                 run: |doc: &mut Self, value: Value| -> Result<Value, ApiError> {
-                    super::gear_drives::run(doc, parse(value, "command")?)
+                    let command: super::gear_drives::GearDriveCommand = parse(value, "command")?;
+                    doc.with_own_grounding(|doc| super::gear_drives::run(doc, command))
+                },
+            },
+            // Simulation studies (mitcad#1335, `simulation.rs`).
+            CommandFamily {
+                names: super::simulation::SimulationCommand::NAMES,
+                prefix: None,
+                run: |doc: &mut Self, value: Value| -> Result<Value, ApiError> {
+                    super::simulation::run_simulation_command(doc, parse(value, "command")?)
                 },
             },
             // Circuit boards linked from their .kicad_pcb files
@@ -535,7 +551,8 @@ impl<K: Kernel> DispatchOps<K> for Document<K> {
                 names: super::casework::CaseworkCommand::NAMES,
                 prefix: None,
                 run: |doc: &mut Self, value: Value| -> Result<Value, ApiError> {
-                    super::casework::run(doc, parse(value, "command")?)
+                    let command: super::casework::CaseworkCommand = parse(value, "command")?;
+                    doc.with_own_grounding(|doc| super::casework::run(doc, command))
                 },
             },
             // The design's decimals of masses, areas and volumes
@@ -958,6 +975,110 @@ impl<K: Kernel> DispatchOps<K> for Document<K> {
                     super::thread_recognition::run(doc, parse(value, "command")?)
                 },
             },
+            // The eye of an occurrence's Origin folder (mitcad#6001,
+            // `occurrence_origins.rs`).
+            CommandFamily {
+                names: super::occurrence_origins::OccurrenceOriginCommand::NAMES,
+                prefix: None,
+                run: |doc: &mut Self, value: Value| -> Result<Value, ApiError> {
+                    super::occurrence_origins::run(doc, parse(value, "command")?)
+                },
+            },
+            // Design Instructions for AI assistants (mitcad#5776,
+            // `design_instructions.rs`).
+            CommandFamily {
+                names: super::design_instructions::DesignInstructionsCommand::NAMES,
+                prefix: None,
+                run: |doc: &mut Self, value: Value| -> Result<Value, ApiError> {
+                    super::design_instructions::run(doc, parse(value, "command")?)
+                },
+            },
+            // Insert Sheet Parts (mitcad#5795, `sheet_parts.rs`).
+            CommandFamily {
+                names: super::sheet_parts::SheetPartsCommand::NAMES,
+                prefix: None,
+                run: |doc: &mut Self, value: Value| -> Result<Value, ApiError> {
+                    super::sheet_parts::run(doc, parse(value, "command")?)
+                },
+            },
+            // The design's file name, the computed File name (mitcad#6006,
+            // `file_names.rs`).
+            CommandFamily {
+                names: super::file_names::FileNameCommand::NAMES,
+                prefix: None,
+                run: |doc: &mut Self, value: Value| -> Result<Value, ApiError> {
+                    super::file_names::run(doc, parse(value, "command")?)
+                },
+            },
+            // Leaders and offsets between a sheet's views (mitcad#5816,
+            // `view_links.rs`).
+            CommandFamily {
+                names: super::view_links::DrawingLinkCommand::NAMES,
+                prefix: None,
+                run: |doc: &mut Self, value: Value| -> Result<Value, ApiError> {
+                    super::view_links::run(doc, parse(value, "command")?)
+                },
+            },
+            // Mass property overrides (mitcad#5822, `mass_overrides.rs`).
+            CommandFamily {
+                names: super::mass_overrides::MassOverrideCommand::NAMES,
+                prefix: None,
+                run: |doc: &mut Self, value: Value| -> Result<Value, ApiError> {
+                    super::mass_overrides::run(doc, parse(value, "command")?)
+                },
+            },
+            // Asking before keeping a change that moves components off
+            // assembly constraints (mitcad#5818, `constraint_questions.rs`).
+            CommandFamily {
+                names: super::constraint_questions::ConstraintQuestionCommand::NAMES,
+                prefix: None,
+                run: |doc: &mut Self, value: Value| -> Result<Value, ApiError> {
+                    super::constraint_questions::run(doc, parse(value, "command")?)
+                },
+            },
+            // My Part Numbers, the user's own list (mitcad#6168,
+            // `part_numbers.rs`).
+            CommandFamily {
+                names: super::part_numbers::PartNumberCommand::NAMES,
+                prefix: None,
+                run: |doc: &mut Self, value: Value| -> Result<Value, ApiError> {
+                    super::part_numbers::run(doc, parse(value, "command")?)
+                },
+            },
+            // Flow studies' parameters, kept results and ranges (mitcad#6123,
+            // `simulation_kept.rs`).
+            CommandFamily {
+                names: super::simulation_kept::SimulationKeptCommand::NAMES,
+                prefix: None,
+                run: |doc: &mut Self, value: Value| -> Result<Value, ApiError> {
+                    super::simulation_kept::run(doc, parse(value, "command")?)
+                },
+            },
+            // A study meshed without solving it (mitcad#6149,
+            // `simulation_mesh.rs`).
+            CommandFamily {
+                names: super::simulation_mesh::SimulationMeshCommand::NAMES,
+                prefix: None,
+                run: |doc: &mut Self, value: Value| -> Result<Value, ApiError> {
+                    super::simulation_mesh::run(doc, parse(value, "command")?)
+                },
+            },
+            // The Symbol Library (mitcad#6225, `symbols.rs`).
+            CommandFamily {
+                names: super::symbols::SymbolCommand::NAMES,
+                prefix: Some("symbol."),
+                run: |doc: &mut Self, value: Value| -> Result<Value, ApiError> {
+                    super::symbols::run(doc, parse(value, "command")?)
+                },
+            },
+            // Print Appearance (mitcad#6169, `print_appearances.rs`).
+            CommandFamily {
+                names: super::print_appearances::PrintAppearanceCommand::NAMES,
+                prefix: None,
+                run: |doc: &mut Self, value: Value| -> Result<Value, ApiError> {
+                    super::print_appearances::run(doc, parse(value, "command")?)
+                },
+            },
         ]
     }
 }
@@ -1099,7 +1220,7 @@ mod tests {
             "{error}"
         );
         assert!(
-            error.ends_with("`set_bend_order`, `set_body_grain`"),
+            error.ends_with("`set_bend_order`, `set_body_grain`, `export_quote_package`"),
             "{error}"
         );
         let error = doc

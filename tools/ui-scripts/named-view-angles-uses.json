@@ -1,0 +1,15 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A design for tools/ui-scripts/named-view-angles-uses.mitcad-ui (mitcad#5507): a 60 x 40 x 20 block (F2.b0), the named view Detail that looks at the front, small quick render settings and an empty drawing (D1, A3). All geometry is synthetic."},
+  {"cmd": "sketch.create"},
+  {"cmd": "sketch.add_rectangle", "sketch": "F1", "corner": [0, 0], "width": 60, "height": 40},
+  {"cmd": "add_feature", "def": {"type": "extrude",
+    "profiles": [{"sketch": "F1", "region": "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}],
+    "extent": {"type": "distance", "distance": 20}, "operation": "new_body"}},
+  {"expect": {"feature": "F2", "status": "ok"}},
+  {"cmd": "add_named_view", "name": "Detail", "eye": [30, -480, 10], "target": [30, 20, 10], "up": [0, 0, 1],
+   "height": 120},
+  {"cmd": "set_render_settings", "ground": {"shadows": false},
+   "output": {"width": 96, "height": 64, "aspect": "fixed", "samples": 4, "denoise": false}},
+  {"cmd": "add_drawing", "size": "A3"}
+]

@@ -23,7 +23,6 @@ trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export HOME=$work/home
 mkdir -p "$HOME"
 
-export MITCAD_TEST_STEP_MS=100
 export MITCAD_TEST_INPUT=$here/ui-scripts/feedback-refine.mitcad-ui
 ui_start_display
 ui_start_app --ui=qt --no-mcp

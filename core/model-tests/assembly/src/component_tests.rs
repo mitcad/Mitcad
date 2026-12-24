@@ -1175,14 +1175,17 @@ fn renaming_a_component_renames_its_only_default_named_body() {
     assert_eq!(doc.assembly().name(ComponentUid(1)), "Plate");
     doc.redo().unwrap();
     assert_eq!(doc.body_name(body), "Bracket");
-    // Named with the component, the body's name is no longer a default
-    // one: a later rename leaves it.
+    // Named as its component, the body follows a later rename too
+    // (mitcad#5791).
     let reply = command(
         &mut doc,
         json!({"cmd": "rename_component", "component": "Bracket", "name": "Holder"}),
     );
-    assert_eq!(reply["renamed_body"], Value::Null);
-    assert_eq!(doc.body_name(body), "Bracket");
+    assert_eq!(
+        reply["renamed_body"],
+        json!({"uid": body, "name": "Holder"})
+    );
+    assert_eq!(doc.body_name(body), "Holder");
 }
 
 #[test]

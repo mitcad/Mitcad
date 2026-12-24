@@ -19,7 +19,8 @@ expect-no-log '^Quick snapshot: no folder yet'
 # 2. The Render workspace: the rendered view.
 mark
 click-logged '^Ribbon workspace at '
-wait-log '^Ribbon workspace menu: Design [(]current[)] [|] Make [|] Render [|] Drawing$'
+wait-log '^Ribbon workspace menu: Design [(]current[)] [|] Simulate [|] Make [|] Render [|] Drawing$'
+key Down
 key Down
 key Down
 key Return
@@ -34,7 +35,7 @@ wait-log '^Quick snapshot saved .*render-batch_002[.]png: [0-9]+ x [0-9]+, the v
 # 3. The Make workspace.
 mark
 click-logged '^Ribbon workspace at '
-wait-log '^Ribbon workspace menu: Design [|] Make [|] Render [(]current[)] [|] Drawing$'
+wait-log '^Ribbon workspace menu: Design [|] Simulate [|] Make [|] Render [(]current[)] [|] Drawing$'
 key Up
 key Return
 wait-log '^Ribbon workspace chosen: MAKE$'

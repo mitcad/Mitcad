@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: MIT
 # A feature that changes the picked body activates its component
 # (mitcad#1634, app/COMMANDS.md "Activating the picked component"), on
-# activate-on-pick.json (Base:1 with Body1 F2.b0, Lid:1 with Body1 F4.b0),
+# activate-on-pick.json (Base:1 with its body Base F2.b0, Lid:1 with Lid
+# F4.b0),
 # with Base activated by its radio button:
 #   1. Fillet on an edge of Lid's block: Lid is activated without a
 #      question, its own undo step outside the panel's; the panel says

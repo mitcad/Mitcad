@@ -1,0 +1,57 @@
+# SPDX-License-Identifier: MIT
+# Get Missing Libraries with a git library whose address does not answer
+# (mitcad#6204), against the stand-in service (its scenario
+# library-versions). The wrapper, tools/ui-library-not-fetched-test.sh, made
+# the design: a bracket of a git library (MITCAD_TEST_GIT_LIBRARY, no server
+# there) and the Hex bolt of the Community library example-bolts at 1.0.0
+# and at 1.1.0, none of them in the library cache of this run.
+#   1. Get Missing Libraries: the git library's fetch fails, the Community
+#      library is got after the sign-in; one warning, at the end, names the
+#      git library alone, with the reason.
+#   2. Check for Newer Versions: the git library, still not on this
+#      computer, is named and not fetched; the Community library is asked
+#      for and not named.
+expect-ever 'View area'
+wait-idle
+
+# 1. Get Missing Libraries.
+mark
+command tools.library_parts
+focus-dialog '^Components in This Design$'
+wait-log '^Library part .*: test-brackets [0-9a-f]+, .*library not on this computer' 10
+wait-log '^Library part .*: example-bolts [0-9a-f]+, .*library not on this computer' 10
+button '^Get Missing Libraries$'
+focus-dialog '^Get Missing Libraries$'
+button '^Yes$'
+wait-log '^Library fetch failed: ${MITCAD_TEST_GIT_LIBRARY:re}: ' 30
+focus-dialog '^Get Library$'
+expect-no-log '^Components in This Design: warning: '
+button '^Yes$'
+focus-dialog '^Sign In to MitCad Cloud$'
+wait-log '^Cloud sign-in: shown$'
+key Return
+wait-log '^Cloud sign-in: signed in as ' 60
+wait-log '^Components in This Design: got example-bolts 1\.0\.0 from the Community library$' 60
+wait-log '^Components in This Design: got example-bolts 1\.1\.0 from the Community library$' 60
+wait-log '^Components in This Design: warning: test-brackets: Fetching ${MITCAD_TEST_GIT_LIBRARY:re} failed: the server cannot be reached' 10
+focus-dialog '^Get Missing Libraries$'
+expect-no-log '^Components in This Design: warning: example-bolts'
+button '^OK$'
+focus-dialog '^Components in This Design$'
+expect-dialog-gone '^(Get Missing Libraries|Fetch Libraries)$'
+
+# 2. Check for Newer Versions.
+mark
+button '^Check for Newer Versions$'
+wait-log '^Components in This Design: asking for the versions of example-bolts$' 10
+wait-log '^Components in This Design: warning: test-brackets: it is not on this computer\. Get Missing Libraries gets it\.$' 30
+focus-dialog '^Check for Newer Versions$'
+expect-log '^Components in This Design: .* of example-bolts: no newer version in the Community library$'
+expect-no-log '^Components in This Design: warning: (example-bolts|Example bolts)'
+expect-no-log '^Library fetch'
+button '^OK$'
+focus-dialog '^Components in This Design$'
+expect-dialog-gone '^Check for Newer Versions$'
+key Escape
+focus-main
+expect-never 'TestDriver: FAIL'

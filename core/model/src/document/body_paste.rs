@@ -8,7 +8,8 @@
 //! design's coordinates, with its name and with what the design gives it:
 //! its material and appearance (its own, else what its components give it,
 //! as a linked design's body takes them, `linked_looks.rs`) and the
-//! appearances painted on its faces. The design does not change. The
+//! appearances painted on its faces, and its print appearance
+//! (mitcad#6169). The design does not change. The
 //! result ([`CopiedBodies`]) holds the shapes' data, so that it can be kept
 //! on a clipboard and pasted into any design, also after the design copied
 //! from has changed or closed.
@@ -22,11 +23,13 @@
 //! free id and name). The design copied from is never read again.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::str::FromStr;
 
 use serde::{Deserialize, Serialize};
 
 use super::copy::CopySource;
 use super::linked_looks::{SourceLook, add_face_looks, linked_face, source_look};
+use super::print_appearance::{PrintAppearance, add_print_appearance};
 use super::{Document, ModelError, invalid};
 use crate::appearance::Appearance;
 use crate::assembly::Instance;
@@ -35,6 +38,7 @@ use crate::features::{BaseBody, BaseDef, Brep, FeatureDef, ValueInput, is_false}
 use crate::ids::{BodyUid, FeatureUid, OccurrenceUid};
 use crate::kernel::Kernel;
 use crate::material::Material;
+use crate::topo::{FaceName, RoleKey};
 
 /// A body copied from a design ([`Document::copy_bodies`]).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -62,6 +66,10 @@ pub struct CopiedBody {
     /// body's faces (in the order the kernel reads them from `brep`).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub face_appearances: BTreeMap<u32, Appearance>,
+    /// Its print appearance (mitcad#6169), a face named by its place among
+    /// the body's faces (`F0:import(<place>)`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub print_appearance: Option<PrintAppearance>,
 }
 
 /// What Copy took of a design ([`Document::copy_bodies`]): the bodies, in
@@ -162,6 +170,14 @@ impl<K: Kernel> Document<K> {
             };
             let mut look = source_look(&self.state, &made, &instance, &origin);
             add_face_looks(kernel, &self.state, view.body, shape, &origin, &mut look);
+            // Its print appearance (mitcad#6169), the faces by their place.
+            add_print_appearance(
+                kernel,
+                &self.state,
+                &super::made_from::made_chain_in(&made, view.body),
+                shape,
+                &mut look,
+            );
             let placed = if view.transform.is_identity() {
                 shape.clone()
             } else {
@@ -180,6 +196,9 @@ impl<K: Kernel> Document<K> {
                 material_appearance: look.material_look,
                 appearance: look.appearance,
                 face_appearances: look.face_looks,
+                print_appearance: look
+                    .print_appearance
+                    .map(|print| print.named(|face| Some(linked_face(FeatureUid(0), face)))),
             });
         }
         if copied.is_empty() {
@@ -266,10 +285,12 @@ impl<K: Kernel> Document<K> {
                     state.body_names.insert(uid, name);
                 }
                 let given = SourceLook {
+                    body: None,
                     material: body.material.clone(),
                     material_look: body.material_appearance.clone(),
                     appearance: body.appearance.clone(),
                     print_down: None,
+                    print_appearance: None,
                     faces: *count,
                     face_looks: BTreeMap::new(),
                     named_looks: Vec::new(),
@@ -286,6 +307,21 @@ impl<K: Kernel> Document<K> {
                             .insert(linked_face(added.uid, next_face.saturating_add(*face)), id);
                     }
                 }
+                // The print appearance (mitcad#6169), checked as it comes
+                // from outside.
+                attributes.print_appearance =
+                    body.print_appearance.clone().and_then(|mut print| {
+                        print.check().ok()?;
+                        print.linked = false;
+                        Some(
+                            print.renamed(|face| match FaceName::from_str(face).ok()?.key? {
+                                RoleKey::Index(n) if n < *count => {
+                                    Some(linked_face(added.uid, next_face.checked_add(n)?))
+                                }
+                                _ => None,
+                            }),
+                        )
+                    });
                 next_face = next_face.saturating_add(*count);
                 if !attributes.is_default() {
                     state.body_attributes.insert(uid, attributes);

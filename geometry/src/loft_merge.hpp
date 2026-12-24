@@ -22,6 +22,7 @@
 #include <utility>
 #include <vector>
 
+#include <Geom_BSplineCurve.hxx>
 #include <TopoDS_Edge.hxx>
 #include <TopoDS_Wire.hxx>
 
@@ -75,5 +76,27 @@ std::vector<TopoDS_Edge> source_edges(const std::vector<std::pair<TopoDS_Edge, s
 // circles on perpendicular planes makes the mirrored pairing (a twisted
 // sheet) exactly as near as the right one, so rounding chose between them.
 bool align_closed_sections(std::vector<TopoDS_Wire>& wires);
+
+// --- Chains of tangent edges joined C1 for other features (mitcad#5969)
+//
+// Boundary Surface joins a boundary's chain of tangent curves (a line, an
+// arc, a line) the way Merge joins a run: joined end to end at each piece's
+// own parameter speed (a line's length, an arc's angle), the joined curve
+// was tangent in space at each join but only C0 in its parameter, which the
+// network's surface carried into its face and the kernel's offset refuses
+// (Offset Surface, Thicken and Shell of the face failed at once).
+
+// Edge a, as its wire runs it, ends where edge b starts (within 1e-6 mm)
+// and runs on into it without a corner (their tangents within
+// kTangentJoinAngle).
+bool runs_on_smoothly(const TopoDS_Edge& a, const TopoDS_Edge& b);
+
+// The edges, as their wire runs them one after another (a closed ring
+// when `closed`), as one curve by arc length, continuous in its first
+// derivative across their joins, as Merge joins a run (a polynomial
+// B-spline within kJoinTolerance of them). Throws when they cannot be so
+// joined, its words naming `subject` ("the tangent curves of a boundary").
+occ::handle<Geom_BSplineCurve> joined_tangent_edges(const std::vector<TopoDS_Edge>& edges, bool closed,
+                                                    const std::string& subject);
 
 } // namespace mitcad::geometry::detail

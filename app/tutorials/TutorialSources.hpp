@@ -97,15 +97,35 @@ struct InstalledTutorial {
 };
 std::optional<InstalledTutorial> installedTutorial(const QString& root, const QString& id);
 
+// What a tutorial's progress and the copies of its starting designs are kept
+// by (mitcad#2680): its course and its id, so that two courses with a lesson
+// of the same id never share them. "<id>" for a tutorial of MitCad's public
+// repository, "_source/<hash of the repositoryKey>/<id>" for another
+// source's, "_cloud/<course id>/<id>" for a lesson of a course from MitCad
+// Cloud (a tutorial's id never starts with "_"). Usable as a settings key
+// and as a relative path; empty without an id.
+QString sourceTutorialKey(const QString& url, const QString& id);
+QString cloudLessonKey(const QString& course, const QString& lesson);
+// The key of the tutorial installed in `folder` of the store `root`: a
+// course's lesson by where it is, a source's tutorial by what MitCad
+// recorded of its source (one without a record is never taken for the public
+// repository's).
+QString tutorialKey(const QString& root, const QString& folder);
+// Where the starting designs of the tutorial `key` are copied to be worked
+// on: the local data folder's tutorial-designs/<key>
+// (MITCAD_TUTORIALS_WORK_DIR for tests).
+QString tutorialDesignsFolder(const QString& key);
+
 // Dotted version numbers compared ("0.9" < "0.10.1"): <0, 0 or >0. A part
 // that is no number counts as 0.
 int compareVersions(const QString& a, const QString& b);
 
 // A tutorial's progress as its pages report it (mitcad#2346, the bridge's
 // set_progress, docs/tutorials.md): not started, in progress at a step of
-// how many (when the page says), or done. Kept per tutorial id in the
-// settings (tutorials/progress/<id>), so that the Start page's card shows it
-// and the tutorial can be continued where it was left.
+// how many (when the page says), or done. Kept per tutorial by its key
+// (sourceTutorialKey, cloudLessonKey) in the settings
+// (tutorials/progress/<key>), so that the Start page's card shows it and the
+// tutorial can be continued where it was left.
 struct TutorialProgress {
   enum class State { NotStarted, InProgress, Done };
   State state = State::NotStarted;
@@ -122,10 +142,16 @@ struct TutorialProgress {
     return state == other.state && step == other.step && steps == other.steps;
   }
 };
-TutorialProgress loadTutorialProgress(const QString& id);
-void saveTutorialProgress(const QString& id, const TutorialProgress& progress);
+TutorialProgress loadTutorialProgress(const QString& key);
+void saveTutorialProgress(const QString& key, const TutorialProgress& progress);
 // Not started again (Start Over, Start Again).
-void forgetTutorialProgress(const QString& id);
+void forgetTutorialProgress(const QString& key);
+// The progress MitCad 0.95 and earlier kept by the tutorial's id alone, moved
+// once per profile to the keys above, before any is read: to the key of each
+// tutorial of that id installed in the store `root` (they shared it), one
+// with progress of its own left as it is. The public repository's key is the
+// id still. Returns how many tutorials were given theirs.
+int keepEarlierTutorialProgress(const QString& root);
 // set_progress's arguments: {"step": n, "steps": m} (1 <= n <= m; "steps"
 // may be left out) or {"done": true}. False with the reason when they are
 // none of these.
@@ -149,6 +175,8 @@ struct ListedTutorial {
   QString from;
   QString id() const;
   QString language() const;
+  // What its progress is kept by (cloudLessonKey, sourceTutorialKey).
+  QString key() const;
 };
 // tutorial_list's `sources`, their tutorials in the recommended order: the
 // sources in the order of `configured` (the settings' sources; one not

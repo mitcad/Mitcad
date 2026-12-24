@@ -27,13 +27,17 @@ mitcad-asm = { path = "../asm", optional = true }
 mitcad-dxf = { path = "../dxf" }
 # Vector helpers on [f64; 3].
 mitcad-vec3 = { path = "../vec3" }
+# Mesh faces cut into triangles (mitcad#6466): the scene's, with `solids`.
+mitcad-geom2d = { path = "../geom2d", optional = true }
 # The drawing's summary and the import report as JSON.
 serde = { workspace = true }
 serde_json = { workspace = true }
+# The running MitCad's version in the drawings written (mitcad#5973).
+mitcad-appinfo = { path = "../appinfo" }
 
 [features]
 default = ["solids"]
 # The 3D content: the B-rep records of solids parsed and converted by the
 # .f3d reader's ASM code, the scene and plan of the import, the test
 # drawings (`scene`, `testfile`, `solid::parse`, mitcad-dwg-inspect).
-solids = ["dep:mitcad-asm"]
+solids = ["dep:mitcad-asm", "dep:mitcad-geom2d"]

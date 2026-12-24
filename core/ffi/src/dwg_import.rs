@@ -13,6 +13,9 @@
 //!   after the layer (the layer is the feature's source); the entities'
 //!   colours (their own, their layer's, or the inserting block's) are the
 //!   bodies' colours.
+//! - What the drawing does not show comes in hidden: bodies on a layer that
+//!   is off (mitcad#6291) or frozen and invisible ones, and the occurrences
+//!   of inserts that show nothing (mitcad#6300; `mitcad_dwg::scene`).
 //! - The drawing's units become the document's (an empty document only),
 //!   the bodies are millimetres either way.
 //!
@@ -30,7 +33,7 @@ use mitcad_dwg::scene::{Affine, ItemKind, Plan, Scene};
 use mitcad_dwg::solid;
 use mitcad_import::outcomes::EntityOutcome;
 use mitcad_model::notice::Notice;
-use mitcad_model::{BaseInput, ComponentUid, ImportBody, Kernel, Transform};
+use mitcad_model::{BaseInput, BodyUid, ComponentUid, ImportBody, Kernel, Transform};
 use mitcad_model_api::ApiError;
 
 use crate::Document;
@@ -110,6 +113,14 @@ struct Built {
     kind: &'static str,
 }
 
+/// The bodies of a component on one layer.
+#[derive(Default)]
+struct LayerBodies {
+    bodies: Vec<ImportBody<SharedPtr<Shape>>>,
+    /// Those the drawing does not show (their places in `bodies`).
+    hidden: Vec<u32>,
+}
+
 fn kind_label(entity: &str) -> &'static str {
     match entity {
         "3DSOLID" => "Solid",
@@ -149,12 +160,12 @@ fn world_placements(plan: &Plan) -> Vec<Vec<Transform>> {
             return;
         }
         out[node].push(at);
-        for (child, t) in &plan.nodes[node].children {
+        for child in &plan.nodes[node].children {
             let t = Transform {
-                linear: t.m,
-                translation: t.t,
+                linear: child.at.m,
+                translation: child.at.t,
             };
-            walk(plan, *child, at.after(&t), out, depth + 1);
+            walk(plan, child.node, at.after(&t), out, depth + 1);
         }
     }
     walk(plan, 0, Transform::IDENTITY, &mut out, 0);
@@ -360,29 +371,35 @@ impl Document {
         components[0] = Some(ComponentUid::ROOT);
         let mut occurrence_count = vec![0usize; plan.nodes.len()];
         occurrence_count[0] = 1;
+        // The occurrences of inserts the drawing shows nothing of, hidden
+        // (mitcad#6300).
+        let mut hidden_occurrences = 0;
         for (i, node) in plan.nodes.iter().enumerate() {
             let Some(parent) = components[i] else {
                 continue;
             };
-            for (child, t) in &node.children {
+            for child in &node.children {
                 let transform = Transform {
-                    linear: t.m,
-                    translation: t.t,
+                    linear: child.at.m,
+                    translation: child.at.t,
                 };
-                match components[*child] {
-                    Some(c) => {
-                        self.0.add_occurrence(c, parent, transform)?;
-                    }
+                let occurrence = match components[child.node] {
+                    Some(c) => self.0.add_occurrence(c, parent, transform)?,
                     None => {
-                        let (c, _) = self.0.add_component(
-                            Some(&plan.nodes[*child].name),
+                        let (c, occurrence) = self.0.add_component(
+                            Some(&plan.nodes[child.node].name),
                             parent,
                             transform,
                         )?;
-                        components[*child] = Some(c);
+                        components[child.node] = Some(c);
+                        occurrence
                     }
+                };
+                if child.hidden {
+                    self.0.set_occurrence_visible(occurrence, false)?;
+                    hidden_occurrences += 1;
                 }
-                occurrence_count[*child] += 1;
+                occurrence_count[child.node] += 1;
             }
         }
         let mut solids = 0;
@@ -392,6 +409,9 @@ impl Document {
         let mut volume_per_node = vec![0.0; plan.nodes.len()];
         let mut shapes_per_node: Vec<Vec<SharedPtr<Shape>>> = vec![Vec::new(); plan.nodes.len()];
         let mut inputs = Vec::new();
+        // Of each input, its bodies (by their place in it) that the drawing
+        // does not show.
+        let mut hidden_of: Vec<Vec<u32>> = Vec::new();
         let mut feature_names: std::collections::BTreeSet<String> =
             self.0.features().map(|f| f.name.clone()).collect();
         for (i, node) in plan.nodes.iter().enumerate() {
@@ -399,7 +419,7 @@ impl Document {
                 continue;
             };
             // By layer, in the order the layers come.
-            let mut by_layer: BTreeMap<String, Vec<ImportBody<SharedPtr<Shape>>>> = BTreeMap::new();
+            let mut by_layer: BTreeMap<String, LayerBodies> = BTreeMap::new();
             let mut counts: BTreeMap<&str, usize> = BTreeMap::new();
             let total: usize = node
                 .bodies
@@ -454,18 +474,21 @@ impl Document {
                         };
                     }
                     shapes_per_node[i].push(shape.clone());
-                    by_layer
+                    let on_layer = by_layer
                         .entry(scene.layer_name(b.layer).to_owned())
-                        .or_default()
-                        .push(ImportBody {
-                            name: Some(name),
-                            color: b.color.map(|c| c.map(|v| f64::from(v) / 255.0)),
-                            shape,
-                            face_colors: Vec::new(),
-                        });
+                        .or_default();
+                    if b.hidden {
+                        on_layer.hidden.push(on_layer.bodies.len() as u32);
+                    }
+                    on_layer.bodies.push(ImportBody {
+                        name: Some(name),
+                        color: b.color.map(|c| c.map(|v| f64::from(v) / 255.0)),
+                        shape,
+                        face_colors: Vec::new(),
+                    });
                 }
             }
-            for (layer, bodies) in by_layer {
+            for (layer, LayerBodies { bodies, hidden }) in by_layer {
                 // A name of its own for each layer's feature (feature names
                 // may repeat, mitcad#1107): a component's carry its name.
                 let base = if i == 0 {
@@ -478,6 +501,7 @@ impl Document {
                     .find(|n| !feature_names.contains(n))
                     .expect("an unused name exists");
                 feature_names.insert(name.clone());
+                hidden_of.push(hidden);
                 inputs.push(BaseInput {
                     name: Some(name),
                     source: Some(format!("{file}, layer {layer}")),
@@ -486,8 +510,22 @@ impl Document {
                 });
             }
         }
+        // The bodies the drawing does not show, hidden (mitcad#6291,
+        // mitcad#6300).
+        let mut hidden_bodies = 0;
         if !inputs.is_empty() {
-            self.0.add_base_features(&label, inputs)?;
+            let imported = self.0.add_base_features(&label, inputs)?;
+            for (imported, hidden) in imported.iter().zip(&hidden_of) {
+                for &index in hidden {
+                    let uid = BodyUid::new(imported.feature.uid, index);
+                    match self.0.set_body_visible(uid, false) {
+                        Ok(()) => hidden_bodies += 1,
+                        Err(_) => warnings.push(
+                            "a body that the drawing does not show could not be hidden".to_owned(),
+                        ),
+                    }
+                }
+            }
         }
         self.0.merge_undo(depth, &label);
 
@@ -531,7 +569,10 @@ impl Document {
             .skip(1)
             .map(|(i, n)| {
                 json!({
-                    "name": n.name, "bodies": shapes_per_node[i].len(),
+                    // The component's own name: a block may give two (the
+                    // second one's bodies on layer 0 hidden).
+                    "name": components[i].map_or_else(|| n.name.clone(), |c| self.0.assembly().name(c)),
+                    "bodies": shapes_per_node[i].len(),
                     "occurrences": occurrence_count[i], "placed": placements[i].len(),
                     "component": components[i].map(|c| c.to_string()),
                 })
@@ -711,6 +752,8 @@ impl Document {
             "solids": solids,
             "meshes": meshes,
             "valid": valid,
+            "hidden_bodies": hidden_bodies,
+            "hidden_occurrences": hidden_occurrences,
             "solid_volume": volume,
             "not_built": not_built,
             "records": records,
@@ -885,6 +928,16 @@ fn summary(report: &Value) -> String {
         text.push_str(&format!(
             "Inserts copied in place: {}\n",
             n(&report["copied_inserts"])
+        ));
+    }
+    let hidden = (
+        n(&report["hidden_bodies"]),
+        n(&report["hidden_occurrences"]),
+    );
+    if hidden != (0, 0) {
+        text.push_str(&format!(
+            "Hidden, as in the drawing: {} bodies, {} occurrences\n",
+            hidden.0, hidden.1
         ));
     }
     if let (Some(b), Some(e)) = (report["bounds"].as_object(), report["extents"].as_object()) {

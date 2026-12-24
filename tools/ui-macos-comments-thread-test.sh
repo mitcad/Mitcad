@@ -29,7 +29,7 @@ mkdir -p "$MITCAD_TEST_WORK"
 design=$MITCAD_TEST_WORK/empty.mitcad
 "$cli" run "$here/ui-scripts/comments-empty.json" --save "$design" > "$UI_OUT/setup.log" 2>&1 ||
   { cat "$UI_OUT/setup.log"; echo 'FAIL: mitcad-cli run comments-empty.json' >&2; exit 1; }
-MITCAD_TEST_INPUT=$here/ui-scripts/comments-thread.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$here/ui-scripts/comments-thread.mitcad-ui \
   ui_run_app comments-thread --ui=qt --no-recovery --no-mcp --no-native-dialogs --open "$design"
 ui_expect_log '^Comment C1: open, user, Design: Plan a wall bracket' 'Add Comment with Whole Design in an empty design'
 ui_expect_log '^Comments status C1: Open, waiting for your answer$' 'waiting for your answer after the agent'"'"'s question'

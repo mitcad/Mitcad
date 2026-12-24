@@ -124,6 +124,35 @@ struct PropertiesBody {
   QVector<QPair<QString, QString>> imperialMaterialValues;
   // A placed part's definition with its values (equal for equal parts).
   QString part;
+  // Mass property overrides (mitcad#5822): whether the body has a mass
+  // (its material's or one entered by hand), which of its values were
+  // entered by hand (`mass_override`'s `manual`) and which neither were
+  // given nor could be estimated (`unavailable`), its calculated mass for
+  // comparison, and the component or occurrence whose override counts for
+  // it in the totals (`covered_by`).
+  bool hasMass = false;
+  bool manualMass = false;
+  bool manualCenter = false;
+  bool manualInertia = false;
+  bool centerUnavailable = false;
+  bool inertiaUnavailable = false;
+  std::optional<double> calculatedMass;
+  QString coveredBy;
+  // The mass the body adds to the total (`counted_mass`): its own, or for
+  // a covered body its override's share (all of it on the first one).
+  std::optional<double> countedMass;
+};
+
+// A component's or an occurrence's mass override where it stands for its
+// bodies (mitcad#5822): what the user calls it, its mass, center (none
+// when it could not be had) and how many placed bodies it covers.
+struct PropertiesOverride {
+  QString name;
+  double mass = 0.0;
+  std::optional<PropertiesPoint> center;
+  bool manualCenter = false;
+  bool manualInertia = false;
+  int bodies = 0;
 };
 
 // Several bodies together.
@@ -140,6 +169,13 @@ struct PropertiesSummary {
   PropertiesPoint min{};
   PropertiesPoint max{};
   PropertiesPoint size{};
+  // Mass overrides counted (mitcad#5822), and whether one's center could
+  // not be had (then there is no center of mass).
+  int overridden = 0;
+  bool centerUnavailable = false;
+  // The components' and occurrences' overrides the totals count, the
+  // answer's `overrides`.
+  std::vector<PropertiesOverride> overrides;
 };
 
 struct PropertiesReport {
@@ -166,7 +202,9 @@ PropertiesReport propertiesReport(const QJsonObject& answer, const QHash<QString
 // Whether two bodies count as one part in the table: the same material
 // (or both none) and the same volume, and either the same body in another
 // occurrence, the same placed part (`part`) or the same size along the
-// design's axes, within 1e-6 mm.
+// design's axes, within 1e-6 mm; bodies whose masses were entered by hand
+// only with the same mass, and covered bodies only by the same override
+// (mitcad#5822).
 bool propertiesEqual(const PropertiesBody& a, const PropertiesBody& b);
 
 // The table's column headings and a row's cells: quantity, name,

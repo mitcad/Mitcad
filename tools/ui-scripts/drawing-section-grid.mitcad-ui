@@ -1,0 +1,149 @@
+# SPDX-License-Identifier: MIT
+# Snap to Grid for a section's line (mitcad#6124), on
+# drawing-section-grid.json: a plate's top view at 2:1 (view 1) off the 5 mm
+# grid, its hole B's centre at (211.3, 171.7) on the sheet; a straight
+# section (view 2, its line from (232.4, 110) to (232.4, 190)) and an offset
+# one (view 3, its corners (131.4, 117.3), (191.4, 117.3), (191.4, 163.4)
+# and (291.4, 163.4)). Snap to Grid is on.
+# The pointer goes to whole pixels, up to 0.34 mm from the points below at
+# this window's 1.5 pixels per mm: a point meant for a grid step keeps more
+# than that from the halfway line to the next one.
+# Run by tools/ui-drawing-grid-picks-test.sh.
+#   1. Section View: its first click lands on the grid, the second, a degree
+#      off upright, upright and on the grid (view 4).
+#   2. Section View again: a click near B goes to B, the second upright from
+#      it with its length on the grid; the line dropped. A click with Shift
+#      goes where it is clicked.
+#   3. The straight section dragged after it was placed: an end near upright
+#      stays upright and lands on the grid's line, a slanted one on the
+#      grid's point, one near B on B, one with Shift where it is dropped.
+#   4. The offset section: its last end lands on the grid along its leg, the
+#      leg across itself.
+#   5. Snap to Grid off: a click and a drag go where they are.
+set Q '{"query":"drawing","drawing":"D1","geometry":false}'
+wait-idle
+mark
+dblclick-logged '^Browser Root/Drawings/Drawing1 at '
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 1'
+wait-log '^Drawing grid shown: 5 mm$'
+wait-log '^Drawing view 3 at '
+wait-idle
+
+# 1. A section made by its clicks.
+mark
+command drawing.section_view
+wait-log '^Drawing tool: Section View'
+wait-idle
+drawing-sheet-click 183.2 128.4
+wait-log '^Drawing point 1 at 185[.]0,130[.]0 [(]on the grid[)]$'
+drawing-sheet-click 184.1 171.4
+wait-log '^Drawing snap: section line at 90 degrees$'
+wait-log '^Drawing point 2 at 185[.]0,170[.]0 [(]on the grid[)]$'
+wait-log '^Drawing placing view'
+drawing-sheet-click 60.3 151.7
+wait-log '^Drawing command: (?=.*"cmd":"add_drawing_view")(?=.*"type":"section")(?=.*"parent":1)'
+wait-log '^Drawing sheet drawn: 4 views'
+expect-no-log '^Drawing command refused'
+wait-idle
+key Escape
+wait-log '^Drawing tool: selection$'
+wait-idle
+
+# 2. The view's points win over the grid; Shift places freely.
+mark
+command drawing.section_view
+wait-log '^Drawing tool: Section View'
+wait-idle
+drawing-sheet-click 211.9 172.1
+wait-log '^Drawing point 1 at 211[.]3,171[.]7 [(]snapped[)]$'
+drawing-sheet-click 210.6 128.4
+wait-log '^Drawing point 2 at 211[.]3,130[.]0 [(]on the grid[)]$'
+wait-log '^Drawing placing view'
+key Escape
+wait-log '^Drawing picks dropped: Section View$'
+wait-idle
+mark
+drawing-sheet-click 183.2 128.4 shift
+wait-log '^Drawing point 1 at 18[23][.][0-9],12[89][.][0-9]$'
+key Escape
+wait-log '^Drawing picks dropped: Section View$'
+wait-idle
+key Escape
+wait-log '^Drawing tool: selection$'
+wait-idle
+
+# 3. The straight section's ends dragged with no tool active.
+mark
+click-logged '^Drawing view 2 at '
+wait-log '^Drawing view 2 selected$'
+wait-idle
+mark
+drawing-sheet-drag 232.4 190 234.2 176.2
+wait-log '^Drawing view 2 section line corner 1 dragged to 232[.]4,175[.]0: on the 5[.]00 mm grid$'
+wait-log '^Drawing command: (?=.*"cmd":"edit_drawing_view")(?=.*"view":2)(?=.*"line")'
+wait-idle
+expect-no-log '^Drawing command refused'
+expect-model-text ${Q} sheets.0.views.1.cut_line.corners.1.1 '^(175|174[.]9{6,}[0-9]*|175[.]0{6,}[0-9]*)$'
+mark
+drawing-sheet-drag 232.4 110 248.3 113.6
+wait-log '^Drawing view 2 section line corner 0 dragged to 250[.]0,115[.]0: on the 5[.]00 mm grid$'
+wait-log '^Drawing command: (?=.*"cmd":"edit_drawing_view")(?=.*"view":2)(?=.*"line")'
+wait-idle
+expect-no-log '^Drawing command refused'
+expect-model-text ${Q} sheets.0.views.1.cut_line.corners.0.0 '^(250|249[.]9{6,}[0-9]*|250[.]0{6,}[0-9]*)$'
+expect-model-text ${Q} sheets.0.views.1.cut_line.corners.0.1 '^(115|114[.]9{6,}[0-9]*|115[.]0{6,}[0-9]*)$'
+mark
+drawing-sheet-drag 232.4 175 211.9 172.1
+wait-log '^Drawing view 2 section line corner 1 dragged to 211[.]3,171[.]7$'
+wait-log '^Drawing command: (?=.*"cmd":"edit_drawing_view")(?=.*"view":2)(?=.*"line")'
+expect-log '^Drawing point snapped to '
+wait-idle
+expect-no-log '^Drawing command refused'
+mark
+drawing-sheet-drag 211.3 171.7 228.2 187.6 shift
+wait-log '^Drawing view 2 section line corner 1 dragged to 22[78][.][0-9],18[78][.][0-9]$'
+wait-log '^Drawing command: (?=.*"cmd":"edit_drawing_view")(?=.*"view":2)(?=.*"line")'
+wait-idle
+expect-no-log '^Drawing command refused'
+
+# 4. The offset section's last end and its last leg.
+mark
+click-logged '^Drawing view 3 at '
+wait-log '^Drawing view 3 selected$'
+wait-idle
+mark
+drawing-sheet-drag 291.4 163.4 283.7 167.9
+wait-log '^Drawing view 3 section line corner 3 dragged to 285[.]0,163[.]4: on the 5[.]00 mm grid$'
+wait-log '^Drawing command: (?=.*"cmd":"edit_drawing_view")(?=.*"view":3)(?=.*"path")'
+wait-idle
+expect-no-log '^Drawing command refused'
+expect-model-text ${Q} sheets.0.views.2.cut_line.corners.3.0 '^(285|284[.]9{6,}[0-9]*|285[.]0{6,}[0-9]*)$'
+mark
+drawing-sheet-drag 238.2 163.4 239.6 168.3
+wait-log '^Drawing view 3 section line leg 2 dragged to 238[.]2,170[.]0: on the 5[.]00 mm grid$'
+wait-log '^Drawing command: (?=.*"cmd":"edit_drawing_view")(?=.*"view":3)(?=.*"path")'
+wait-idle
+expect-no-log '^Drawing command refused'
+expect-model-text ${Q} sheets.0.views.2.cut '^"?offset"?$'
+expect-model-text ${Q} sheets.0.views.2.cut_line.corners.2.1 '^(170|169[.]9{6,}[0-9]*|170[.]0{6,}[0-9]*)$'
+expect-model-text ${Q} sheets.0.views.2.cut_line.corners.3.1 '^(170|169[.]9{6,}[0-9]*|170[.]0{6,}[0-9]*)$'
+
+# 5. Snap to Grid off: as before.
+mark
+model-command '{"cmd":"edit_drawing","drawing":"D1","snap_grid":false}'
+wait-log '^Drawing grid hidden$'
+wait-idle
+mark
+drawing-sheet-drag 285 170 273.2 172.1
+wait-log '^Drawing view 3 section line corner 3 dragged to 27[23][.][0-9],17[0-9][.][0-9]$'
+wait-log '^Drawing command: (?=.*"cmd":"edit_drawing_view")(?=.*"view":3)(?=.*"path")'
+wait-idle
+expect-no-log '^Drawing command refused'
+mark
+command drawing.section_view
+wait-log '^Drawing tool: Section View'
+wait-idle
+drawing-sheet-click 183.2 128.4
+wait-log '^Drawing point 1 at 18[23][.][0-9],12[89][.][0-9]$'
+expect-never 'Recompute failed'
+quit

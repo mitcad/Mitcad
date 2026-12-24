@@ -35,7 +35,7 @@ use std::fmt;
 use serde::Serialize;
 
 use crate::ParamId;
-use crate::expr::{is_reserved_name, is_valid_name, value_to_expression};
+use crate::expr::{ParamKind, is_reserved_name, is_valid_name, value_to_expression};
 use crate::parameters::Parameters;
 
 /// The header of Mitcad's own table.
@@ -340,12 +340,40 @@ fn number_in_unit(value: f64, unit: crate::expr::Unit) -> String {
     text.split(' ').next().unwrap_or(&text).to_owned()
 }
 
+/// Mitcad's table as written: its text and what is in it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CsvExport {
+    pub csv: String,
+    /// The rows (parameters) written.
+    pub parameters: usize,
+    /// The written parameters whose expression or limits use a parameter
+    /// that is not in the table (mitcad#6294): another design may lack that
+    /// name or have its own.
+    pub use_left_out: usize,
+}
+
 /// Mitcad's table of the parameters, in creation order; `favorites` are
-/// the published ones (mitcad#2691), the `favorite` column.
-pub fn write(parameters: &Parameters, favorites: &BTreeSet<ParamId>) -> String {
+/// the published ones (mitcad#2691), the `favorite` column. With `kinds`
+/// only the parameters of those kinds (mitcad#6294).
+pub fn write(
+    parameters: &Parameters,
+    favorites: &BTreeSet<ParamId>,
+    kinds: Option<&[ParamKind]>,
+) -> CsvExport {
+    let written = |kind: ParamKind| kinds.is_none_or(|kinds| kinds.contains(&kind));
     let mut out = String::new();
+    let mut count = 0;
+    let mut use_left_out = 0;
     write_record(&mut out, &HEADER);
-    for p in parameters.iter() {
+    for p in parameters.iter().filter(|p| written(p.kind())) {
+        count += 1;
+        if p.dependencies().iter().any(|id| {
+            parameters
+                .get(*id)
+                .is_some_and(|used| !written(used.kind()))
+        }) {
+            use_left_out += 1;
+        }
         let unit = p.unit().to_string();
         // A text parameter's value is its text (mitcad#664).
         let value = match p.text() {
@@ -378,7 +406,11 @@ pub fn write(parameters: &Parameters, favorites: &BTreeSet<ParamId>) -> String {
             ],
         );
     }
-    out
+    CsvExport {
+        csv: out,
+        parameters: count,
+        use_left_out,
+    }
 }
 
 /// Identifiers of an expression (names, units, functions), with their byte

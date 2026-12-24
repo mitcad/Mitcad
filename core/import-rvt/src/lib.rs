@@ -262,7 +262,8 @@ pub struct Report {
 /// - `prepared_items`: the items the kernel builds beforehand (breps);
 /// - `feature_batches`: the features added and recomputed, batch by batch;
 ///   of it, `feature_evaluation` is the time the recomputes spent in the
-///   features themselves (the rest is the commands' own work);
+///   features themselves, summed over the threads that evaluate them
+///   (mitcad#6084), so it may be more than the batches took;
 /// - `checks`: the built bodies measured and checked;
 /// - `results`: the checked elements' cuts that remove nothing suppressed,
 ///   their lines, openings and properties gathered;
@@ -566,7 +567,9 @@ pub struct IfcLink {
 /// The options of [`import_rvt`].
 #[derive(Default)]
 pub struct RvtOptions<'a> {
-    /// The memory guard (mitcad#80).
+    /// The memory guard (mitcad#80), and the threads the elements'
+    /// features are evaluated on (`Progress::set_threads`, mitcad#6084;
+    /// without it one).
     pub progress: Option<&'a Progress>,
     /// The IFC export to check the features against (else each element's
     /// stored box).
@@ -1282,10 +1285,39 @@ impl<K: Kernel> Importer<'_, '_, K> {
         pending
     }
 
+    /// [`Importer::add_features`] with the elements evaluated side by side
+    /// on the import's free threads (mitcad#6084): an element's features
+    /// name only its own bodies, so the recompute's workers share the
+    /// batch's elements out, though they are of one component, and the
+    /// design is the one a single thread makes. The threads come from the
+    /// import's budget, only while the process has memory to spare
+    /// (`Progress::helper`), and are given back after the batch.
+    fn add_batch(
+        &mut self,
+        items: &[Pending<'_>],
+        only: Option<&[bool]>,
+    ) -> Result<Vec<Built>, String> {
+        let helpers: Vec<mitcad_import_base::Helper> = self
+            .options
+            .progress
+            .map(|p| std::iter::from_fn(|| p.helper()).collect())
+            .unwrap_or_default();
+        let workers = self.document.recompute_workers();
+        let split = self.document.splits_components();
+        if helpers.len() + 1 > workers {
+            self.document.set_recompute_workers(helpers.len() + 1);
+        }
+        self.document.set_split_components(true);
+        let built = self.add_features(items, only);
+        self.document.set_split_components(split);
+        self.document.set_recompute_workers(workers);
+        built
+    }
+
     /// Adds the features of the pending elements (of those `only` keeps)
     /// in one command: per element its features and notes, or why its
     /// items did not build.
-    fn add_batch(
+    fn add_features(
         &mut self,
         items: &[Pending<'_>],
         only: Option<&[bool]>,
@@ -2895,6 +2927,55 @@ mod tests {
         // One undo step, and the timeline's notes.
         assert_eq!(document.undo_depth(), 1);
         assert_eq!(document.import_notes().count(), 2);
+    }
+
+    #[test]
+    fn a_building_is_the_same_on_one_thread_and_on_four() {
+        // mitcad#6084: a batch's elements are evaluated side by side,
+        // though they are of one component; the design, the results'
+        // versions and the report are those of one thread.
+        use mitcad_model::testing::WorkerLog;
+        let file = RvtFile::parse(testfile::building::project()).unwrap();
+        let schema = file.schema().unwrap();
+        let model = Model::read(&file, &schema).unwrap();
+        let import = |threads: usize| {
+            let progress = Progress::new();
+            progress.set_threads(threads);
+            let kernel = MockKernel::default();
+            kernel.measures.set(true);
+            let log = std::sync::Arc::new(WorkerLog::together([], Duration::ZERO));
+            *kernel.workers.borrow_mut() = Some(log.clone());
+            let mut document = Document::new(kernel);
+            document.set_recompute_workers(1);
+            let options = RvtOptions {
+                progress: Some(&progress),
+                ..RvtOptions::default()
+            };
+            let mut report = import_rvt(&mut document, "building.rvt", &model, &options).unwrap();
+            // (Only the times differ.)
+            report.times.clear();
+            // The threads are given back.
+            assert_eq!(document.recompute_workers(), 1);
+            assert!(!document.splits_components());
+            let on_workers = log
+                .events()
+                .iter()
+                .filter(|e| e.op == "extrusion begins" && e.thread == "mitcad-recompute-worker")
+                .count();
+            (
+                document.to_json(),
+                format!("{:?}", document.versions()),
+                serde_json::to_value(&report).unwrap(),
+                on_workers,
+            )
+        };
+        let one = import(1);
+        let four = import(4);
+        assert_eq!(one.3, 0, "one thread evaluates everything itself");
+        assert!(four.3 >= 2, "{} extrusions on workers", four.3);
+        assert_eq!(four.2, one.2);
+        assert_eq!(four.1, one.1);
+        assert_eq!(four.0, one.0);
     }
 
     #[test]

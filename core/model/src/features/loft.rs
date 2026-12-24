@@ -422,6 +422,16 @@ pub struct LoftDef<P = ParamId> {
     /// their own matching.
     #[serde(default, skip_serializing_if = "is_false")]
     pub reverse_pairing: bool,
+    /// Keep Opening (mitcad#5928): two face sections, planar faces of one
+    /// opening each, loft their outer boundaries into the outside and their
+    /// openings into a passage through it, as a hollow loft of two rings
+    /// does, a Tangent end continuing the outer and the inner walls alike.
+    /// Only in a solid loft of exactly two faces, open, without rails or a
+    /// center line, with free ends or a Tangent end at one of them. Left out
+    /// (false): each face lofts its outer boundary, solid across its
+    /// opening, as lofts saved before it.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub keep_opening: bool,
     /// The sketches, 3D sketches and curve features of other components
     /// the centre line, the rails and the auxiliary curve run along
     /// (mitcad#5438), each with the occurrence it was picked at (as a
@@ -437,6 +447,41 @@ pub struct LoftDef<P = ParamId> {
     /// operations bring no other body's faces.
     #[serde(default, skip_serializing_if = "is_false")]
     pub keep_appearances: bool,
+    /// Matching points (mitcad#4669): which point of each section meets
+    /// which point of the next. Each match names one point on every section
+    /// that is not a point, in the sections' order (a sketch point, a
+    /// vertex, a construction point or a fixed point, lying on its section
+    /// within 0.01 mm); the points of one match meet along one line of the
+    /// loft. The sections are matched from the first match's points, the
+    /// same way round, between each two neighbouring points by arc length.
+    /// On open sections (mitcad#6198) the points say which ends meet: two
+    /// matches or more by their order along the sections, one at an end of
+    /// them by that end; one match between the ends leaves it to the
+    /// automatic pairing and `reverse_pairing`. A hollow loft's match lies
+    /// on every outer outline or on every hole. Not with rails (which match
+    /// the sections themselves) or a center line (along which the kernel's
+    /// sweep matches the sections itself).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub matching: Vec<LoftMatch>,
+    /// Tangency at inner sections (mitcad#4669): the indices into
+    /// `sections` (from 0) of inner sections, not the first or the last,
+    /// where the loft runs through the section at right angles to its
+    /// plane, tangent to its normal: at every point of the section the
+    /// loft's own derivative across it turned onto the normal, towards the
+    /// next section. The section must lie in a plane (a sketch profile, a
+    /// planar face, curves of a planar sketch); not ruled, nor along a
+    /// center line; along rails (mitcad#6198) where every rail crosses the
+    /// section at right angles, which the kernel tells.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub inner_tangency: Vec<usize>,
+}
+
+/// One match of a loft's matching points (mitcad#4669): a point on each
+/// section that is not a point, in the sections' order.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LoftMatch {
+    pub points: Vec<GeomRef>,
 }
 
 fn is_perpendicular(orientation: &SweepOrientation) -> bool {
@@ -578,8 +623,11 @@ impl<P> LoftDef<P> {
             orientation: self.orientation,
             tangent_edges: self.tangent_edges,
             reverse_pairing: self.reverse_pairing,
+            keep_opening: self.keep_opening,
             datum_links: self.datum_links.clone(),
             keep_appearances: self.keep_appearances,
+            matching: self.matching.clone(),
+            inner_tangency: self.inner_tangency.clone(),
         })
     }
 }
@@ -639,6 +687,10 @@ impl FeatureInfo for LoftDef {
         for face in self.end_faces() {
             references.body(face.body);
             references.features.extend(face.face.features());
+        }
+        // Matching points (mitcad#4669).
+        for point in self.matching.iter().flat_map(|m| &m.points) {
+            point.add_to(&mut references);
         }
         references
     }
@@ -795,6 +847,8 @@ impl FeatureInfo for LoftDef {
         if self.ruled && (imposed || !self.rails.is_empty()) {
             return Err("a ruled loft has no end conditions or rails".to_owned());
         }
+        // Two faces' openings lofted through (mitcad#5928).
+        self.check_keep_opening()?;
         // A 3D sketch's curves too, in their typed form (mitcad#1550).
         for path in self.centerline.iter().chain(&self.rails) {
             path.check(ctx)?;
@@ -831,6 +885,9 @@ impl FeatureInfo for LoftDef {
                 return Err("a parallel loft along a center line takes no frame".to_owned());
             }
         }
+        // Matching points and tangency at inner sections (mitcad#4669).
+        self.check_matching(ctx)?;
+        self.check_inner_tangency(ctx)?;
         // Curves of other components (mitcad#5438).
         let auxiliary = match &self.frame {
             Some(SweepFrame::Auxiliary { curve, .. }) => Some(curve),
@@ -939,6 +996,201 @@ impl<K: Kernel> Evaluate<K> for LoftDef {
         }
         let ends = self.ends(ctx)?;
         let participants = participant_bodies(ctx, self.operation, &self.participants)?;
+        let found = self.found_sections(ctx)?;
+        // Curves of other components (mitcad#5438), by their links.
+        super::path::take_path_links(ctx, &self.datum_links);
+        let centerline: Option<Vec<PathCurve>> = match &self.centerline {
+            Some(path) => {
+                let pieces = path
+                    .resolve_linked(ctx)
+                    .map_err(|e| format!("center line: {e}"))?;
+                // A 3D Equation Curve that crosses itself (mitcad#3513).
+                refuse_crossing(ctx, path, &pieces, CrossingUse::LoftCenterLine)?;
+                Some(pieces)
+            }
+            None => None,
+        };
+        let rails = self.resolve_rails(ctx)?;
+        // A frame along the centre line (mitcad#543).
+        let auxiliary: Option<Vec<PathCurve>> = match &self.frame {
+            Some(SweepFrame::Auxiliary { curve, .. }) => Some(
+                curve
+                    .resolve_linked(ctx)
+                    .map_err(|e| format!("auxiliary curve: {e}"))?,
+            ),
+            _ => None,
+        };
+        let centerline_frame = match &self.frame {
+            None => None,
+            Some(SweepFrame::Frenet) => Some(PathFrame::Frenet),
+            Some(SweepFrame::Auxiliary { curvilinear, .. }) => Some(PathFrame::Auxiliary {
+                curve: auxiliary.as_deref().unwrap_or(&[]),
+                curvilinear: *curvilinear,
+            }),
+            Some(SweepFrame::ConstantBinormal { binormal }) => Some(PathFrame::ConstantBinormal(
+                super::sweep::check_binormal(*binormal)?,
+            )),
+        };
+        // The faces of Perpendicular ends (mitcad#2345).
+        let faces = self.perpendicular_faces(ctx)?;
+        // Matching points (mitcad#4669), a point section's own point there.
+        let matches = self.kernel_matches(ctx, &found_tips(&found))?;
+        let spec = LoftSpec {
+            feature: ctx.uid,
+            sections: kernel_sections(&found),
+            ruled: self.ruled,
+            closed: self.closed,
+            solid: !self.surface,
+            centerline: centerline.as_deref(),
+            rails: rails.iter().map(Vec::as_slice).collect(),
+            start: ends[0],
+            end: ends[1],
+            centerline_frame,
+            centerline_parallel: self.orientation == SweepOrientation::Parallel,
+            merge_tangent_edges: self.tangent_edges == TangentEdges::Merge,
+            start_face: loft_face(&faces[0]),
+            end_face: loft_face(&faces[1]),
+            // Sections of curves only (mitcad#4438), which this loft has not.
+            reverse_pairing: false,
+            // Two faces' openings lofted through (mitcad#5928).
+            keep_opening: self.keep_opening,
+            matches,
+            // Tangency at inner sections (mitcad#4669).
+            perpendicular_at: self.inner_tangency.clone(),
+        };
+        let tool = ctx.kernel.loft(&spec).map_err(|e| e.to_string())?;
+        if self.surface {
+            // A sheet body: one body of the whole shell.
+            let mut output = FeatureOutput {
+                tool: Some(tool.clone()),
+                ..FeatureOutput::default()
+            };
+            output.changes.push(BodyChange::Set(ctx.new_body(), tool));
+            return Ok(output);
+        }
+        apply_operation(ctx, self.operation, participants, tool, "loft")
+    }
+
+    /// The connection lines of the loft the preview shows (mitcad#4669):
+    /// the edges of its tool that run from section to section, which the
+    /// loft panel draws while it is open; none where the kernel gives none.
+    fn preview_lines(&self, ctx: &mut EvalContext<'_, K>, tool: &K::Shape) -> Vec<Vec<[f64; 3]>> {
+        self.connection_lines(ctx, tool).unwrap_or_default()
+    }
+}
+
+/// The point sections of the found sections by their index (mitcad#4669).
+fn found_tips<S>(found: &[Found<S>]) -> Vec<(usize, [f64; 3])> {
+    found
+        .iter()
+        .enumerate()
+        .filter_map(|(i, f)| match f {
+            Found::Point(p) => Some((i, *p)),
+            _ => None,
+        })
+        .collect()
+}
+
+/// The kernel's sections of the found ones.
+fn kernel_sections<S>(found: &[Found<S>]) -> Vec<LoftSection<'_, S>> {
+    found
+        .iter()
+        .map(|f| match f {
+            Found::Region(frame, region) => LoftSection::Region {
+                frame: *frame,
+                region,
+            },
+            Found::Face(body, face) => LoftSection::Face { body, face },
+            Found::Point(p) => LoftSection::Point(*p),
+        })
+        .collect()
+}
+
+/// A surface loft's sections of curves as evaluation finds them
+/// (mitcad#455): each chain with its plane's normal, and the point
+/// sections by their index (mitcad#4290).
+struct CurveSections {
+    chains: Vec<Vec<PathCurve>>,
+    normals: Vec<Option<[f64; 3]>>,
+    points: Vec<(usize, [f64; 3])>,
+}
+
+impl CurveSections {
+    /// The kernel's sections: the chains in order, a point where the
+    /// definition has one (mitcad#4290).
+    fn kernel_sections<S>(&self, count: usize) -> Vec<LoftSection<'_, S>> {
+        let mut chains = self.chains.iter().zip(&self.normals);
+        let mut lofted = Vec::with_capacity(count);
+        for i in 0..count {
+            if let Some((_, point)) = self.points.iter().find(|(at, _)| *at == i) {
+                lofted.push(LoftSection::Point(*point));
+            } else if let Some((chain, normal)) = chains.next() {
+                lofted.push(LoftSection::Chain {
+                    curves: chain,
+                    normal: *normal,
+                });
+            }
+        }
+        lofted
+    }
+}
+
+/// The kernel's spec of a loft's sections alone, as
+/// [`Kernel::loft_connections`] reads it (mitcad#4669): everything else as
+/// a plain loft has it.
+fn sections_only<S>(feature: FeatureUid, sections: Vec<LoftSection<'_, S>>) -> LoftSpec<'_, S> {
+    LoftSpec {
+        feature,
+        sections,
+        ruled: false,
+        closed: false,
+        solid: true,
+        centerline: None,
+        rails: Vec::new(),
+        start: LoftEnd::default(),
+        end: LoftEnd::default(),
+        centerline_frame: None,
+        centerline_parallel: false,
+        merge_tangent_edges: false,
+        start_face: None,
+        end_face: None,
+        reverse_pairing: false,
+        keep_opening: false,
+        matches: Vec::new(),
+        perpendicular_at: Vec::new(),
+    }
+}
+
+impl LoftDef {
+    /// The connection lines of `tool`, this loft as built (mitcad#4669).
+    fn connection_lines<K: Kernel>(
+        &self,
+        ctx: &mut EvalContext<'_, K>,
+        tool: &K::Shape,
+    ) -> Result<Vec<Vec<[f64; 3]>>, String> {
+        if self.sections.iter().any(LoftSectionDef::is_curves) {
+            let found = self.curve_sections(ctx)?;
+            let spec = sections_only(ctx.uid, found.kernel_sections(self.sections.len()));
+            return ctx
+                .kernel
+                .loft_connections(tool, &spec)
+                .map_err(|e| e.to_string());
+        }
+        let found = self.found_sections(ctx)?;
+        let spec = sections_only(ctx.uid, kernel_sections(&found));
+        ctx.kernel
+            .loft_connections(tool, &spec)
+            .map_err(|e| e.to_string())
+    }
+
+    /// The sections of a loft of profiles, faces and points as evaluation
+    /// finds them: a region with holes keeps them where they make a hollow
+    /// loft (mitcad#3207), else lofts its outer outline with a warning
+    /// (mitcad#5245).
+    fn found_sections<K: Kernel>(
+        &self,
+        ctx: &mut EvalContext<'_, K>,
+    ) -> Result<Vec<Found<K::Shape>>, String> {
         let mut found: Vec<Found<K::Shape>> = Vec::new();
         for (i, section) in self.sections.iter().enumerate() {
             let at = |e: String| format!("section {}: {e}", i + 1);
@@ -1037,82 +1289,7 @@ impl<K: Kernel> Evaluate<K> for LoftDef {
                 ctx.warn_at(why.message(i + 1, holes), places);
             }
         }
-        // Curves of other components (mitcad#5438), by their links.
-        super::path::take_path_links(ctx, &self.datum_links);
-        let centerline: Option<Vec<PathCurve>> = match &self.centerline {
-            Some(path) => {
-                let pieces = path
-                    .resolve_linked(ctx)
-                    .map_err(|e| format!("center line: {e}"))?;
-                // A 3D Equation Curve that crosses itself (mitcad#3513).
-                refuse_crossing(ctx, path, &pieces, CrossingUse::LoftCenterLine)?;
-                Some(pieces)
-            }
-            None => None,
-        };
-        let rails = self.resolve_rails(ctx)?;
-        // A frame along the centre line (mitcad#543).
-        let auxiliary: Option<Vec<PathCurve>> = match &self.frame {
-            Some(SweepFrame::Auxiliary { curve, .. }) => Some(
-                curve
-                    .resolve_linked(ctx)
-                    .map_err(|e| format!("auxiliary curve: {e}"))?,
-            ),
-            _ => None,
-        };
-        let centerline_frame = match &self.frame {
-            None => None,
-            Some(SweepFrame::Frenet) => Some(PathFrame::Frenet),
-            Some(SweepFrame::Auxiliary { curvilinear, .. }) => Some(PathFrame::Auxiliary {
-                curve: auxiliary.as_deref().unwrap_or(&[]),
-                curvilinear: *curvilinear,
-            }),
-            Some(SweepFrame::ConstantBinormal { binormal }) => Some(PathFrame::ConstantBinormal(
-                super::sweep::check_binormal(*binormal)?,
-            )),
-        };
-        // The faces of Perpendicular ends (mitcad#2345).
-        let faces = self.perpendicular_faces(ctx)?;
-        let sections = found
-            .iter()
-            .map(|f| match f {
-                Found::Region(frame, region) => LoftSection::Region {
-                    frame: *frame,
-                    region,
-                },
-                Found::Face(body, face) => LoftSection::Face { body, face },
-                Found::Point(p) => LoftSection::Point(*p),
-            })
-            .collect();
-        let spec = LoftSpec {
-            feature: ctx.uid,
-            sections,
-            ruled: self.ruled,
-            closed: self.closed,
-            solid: !self.surface,
-            centerline: centerline.as_deref(),
-            rails: rails.iter().map(Vec::as_slice).collect(),
-            start: ends[0],
-            end: ends[1],
-            centerline_frame,
-            centerline_parallel: self.orientation == SweepOrientation::Parallel,
-            merge_tangent_edges: self.tangent_edges == TangentEdges::Merge,
-            start_face: loft_face(&faces[0]),
-            end_face: loft_face(&faces[1]),
-            // Sections of curves only (mitcad#4438), which this loft has not.
-            reverse_pairing: false,
-        };
-        let tool = ctx.kernel.loft(&spec).map_err(|e| e.to_string())?;
-        if self.surface {
-            // A sheet body: one body of the whole shell.
-            let mut output = FeatureOutput {
-                tool: Some(tool.clone()),
-                ..FeatureOutput::default()
-            };
-            output.changes.push(BodyChange::Set(ctx.new_body(), tool));
-            return Ok(output);
-        }
-        apply_operation(ctx, self.operation, participants, tool, "loft")
+        Ok(found)
     }
 }
 
@@ -1200,6 +1377,122 @@ fn free_edge_pieces<K: Kernel>(
 }
 
 impl LoftDef {
+    /// The checks of the matching points (mitcad#4669): a point on every
+    /// section that is not a point in each match, each point there; not
+    /// with rails or a center line. Whether the points lie on their
+    /// sections, and in one order on each, the kernel tells.
+    fn check_matching(&self, ctx: &CheckContext<'_>) -> Result<(), String> {
+        if self.matching.is_empty() {
+            return Ok(());
+        }
+        if !self.rails.is_empty() {
+            return Err(
+                "a loft matches its sections by its rails or by matching points, not both"
+                    .to_owned(),
+            );
+        }
+        if self.centerline.is_some() {
+            return Err(format!(
+                "{UNSUPPORTED}matching points of a loft along a center line"
+            ));
+        }
+        let wanted = self.sections.iter().filter(|s| !s.is_point()).count();
+        for (m, matched) in self.matching.iter().enumerate() {
+            let at = |e: String| format!("matching point {}: {e}", m + 1);
+            if matched.points.len() != wanted {
+                return Err(at(match wanted {
+                    1 => "it needs a point on the one section that is not a point".to_owned(),
+                    _ => format!(
+                        "it needs a point on each of the {wanted} sections that are not points, \
+                         in their order"
+                    ),
+                }));
+            }
+            for point in &matched.points {
+                point.check(ctx, Want::Point).map_err(at)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// The checks of tangency at inner sections (mitcad#4669): each an
+    /// inner section, listed once, that lies in a plane; not ruled, nor
+    /// along a center line. Whether a face is planar, and whether rails
+    /// cross the section at right angles (mitcad#6198), the kernel tells.
+    fn check_inner_tangency(&self, ctx: &CheckContext<'_>) -> Result<(), String> {
+        if self.inner_tangency.is_empty() {
+            return Ok(());
+        }
+        if self.ruled {
+            return Err(
+                "a ruled loft runs straight between its sections: it has no tangency at inner \
+                 sections"
+                    .to_owned(),
+            );
+        }
+        if self.centerline.is_some() {
+            return Err(format!(
+                "{UNSUPPORTED}tangency at inner sections of a loft along a center line"
+            ));
+        }
+        let count = self.sections.len();
+        for (k, &index) in self.inner_tangency.iter().enumerate() {
+            if index == 0 || index + 1 >= count {
+                return Err(format!(
+                    "tangency at inner sections: section {} is not an inner section; the first and \
+                     the last take end conditions",
+                    index + 1
+                ));
+            }
+            if self.inner_tangency[..k].contains(&index) {
+                return Err(format!(
+                    "tangency at inner sections: section {} is listed more than once",
+                    index + 1
+                ));
+            }
+            let in_plane = match &self.sections[index] {
+                LoftSectionDef::Edges { .. } | LoftSectionDef::FeatureCurve { .. } => false,
+                LoftSectionDef::Curves { sketch, .. } => {
+                    curves_lie(ctx.feature(*sketch).ok().map(|entry| &entry.def))
+                        == CurvesLie::InPlane
+                }
+                _ => true,
+            };
+            if !in_plane {
+                return Err(format!(
+                    "section {}: tangency at an inner section needs a section that lies in a plane",
+                    index + 1
+                ));
+            }
+        }
+        Ok(())
+    }
+
+    /// The kernel's matching points (mitcad#4669): per match a point per
+    /// section, a point section's own (`tips`, by section index), the
+    /// match's points in order on the others.
+    fn kernel_matches<K: Kernel>(
+        &self,
+        ctx: &mut EvalContext<'_, K>,
+        tips: &[(usize, [f64; 3])],
+    ) -> Result<Vec<Vec<[f64; 3]>>, String> {
+        let mut matches = Vec::with_capacity(self.matching.len());
+        for (m, matched) in self.matching.iter().enumerate() {
+            let at = |e: String| format!("matching point {}: {e}", m + 1);
+            let mut given = matched.points.iter();
+            let mut points = Vec::with_capacity(self.sections.len());
+            for i in 0..self.sections.len() {
+                if let Some((_, tip)) = tips.iter().find(|(at, _)| *at == i) {
+                    points.push(*tip);
+                } else if let Some(point) = given.next() {
+                    points.push(ctx.point(point).map_err(at)?);
+                }
+            }
+            matches.push(points);
+        }
+        Ok(matches)
+    }
+
     /// A hollow loft (mitcad#3207): sketch profiles with holes are lofted
     /// two at a time, one hole in each, as a solid with free ends, no rails,
     /// no center line and open; the kernel lofts the outer loops and the
@@ -1256,6 +1549,55 @@ impl LoftDef {
             ));
         }
         Ok(None)
+    }
+
+    /// Keep Opening's limits (mitcad#5928), in words before the kernel is
+    /// asked: a solid loft of exactly two face sections, open, without rails
+    /// or a center line, with free ends or a Tangent end (to the faces next
+    /// to the section, no face of its own) at one of them. Whether each face
+    /// is planar with one opening the kernel tells, naming the section.
+    fn check_keep_opening(&self) -> Result<(), String> {
+        if !self.keep_opening {
+            return Ok(());
+        }
+        if self.surface {
+            return Err("a surface loft has no opening to keep".to_owned());
+        }
+        let count = self.sections.len();
+        if count != 2 {
+            return Err(format!(
+                "{}: keeping the opening needs exactly two sections",
+                sections_listed(count)
+            ));
+        }
+        if let Some(i) = self
+            .sections
+            .iter()
+            .position(|section| !matches!(section, LoftSectionDef::Face { .. }))
+        {
+            return Err(format!(
+                "section {}: keeping the opening needs a face of a body",
+                i + 1
+            ));
+        }
+        if self.closed || self.centerline.is_some() || !self.rails.is_empty() {
+            return Err(
+                "keeping the opening needs an open loft without rails or a center line".to_owned(),
+            );
+        }
+        let tangent = |condition: &Option<EndCondition>| {
+            matches!(condition, Some(EndCondition::Tangent { face: None, .. }))
+        };
+        let free =
+            |condition: &Option<EndCondition>| matches!(condition, None | Some(EndCondition::Free));
+        let (start, end) = (&self.start_condition, &self.end_condition);
+        let fits = (free(start) || tangent(start)) && (free(end) || tangent(end));
+        if !fits || (tangent(start) && tangent(end)) {
+            return Err(
+                "keeping the opening takes free ends or a tangent end at one of them".to_owned(),
+            );
+        }
+        Ok(())
     }
 
     /// The kernel's ends: the conditions evaluated and checked, free (or
@@ -1373,11 +1715,79 @@ impl LoftDef {
     /// with end conditions (mitcad#2345) or rails (mitcad#3051) by its
     /// `loft`, the chains as sections, a planar sketch's with its plane. A
     /// point as the first or last section (mitcad#4290) goes to the kernel's
-    /// `loft` too, as a point section: the sheet ends in it.
+    /// `loft` too, as a point section: the sheet ends in it; so do matching
+    /// points and tangency at inner sections (mitcad#4669).
     fn curve_loft<K: Kernel>(
         &self,
         ctx: &mut EvalContext<'_, K>,
     ) -> Result<FeatureOutput<K::Shape>, String> {
+        let found = self.curve_sections(ctx)?;
+        let conditioned = [&self.start_condition, &self.end_condition]
+            .into_iter()
+            .flatten()
+            .any(|condition| condition.imposes());
+        // Rails (mitcad#3051): the kernel's loft, which splits the chains
+        // where the rails meet them and bends the surface through them.
+        let rails = self.resolve_rails(ctx)?;
+        // Reverse Edge Pairing (mitcad#4438) goes to the kernel's loft too,
+        // which turns the matched chains round.
+        if !conditioned
+            && rails.is_empty()
+            && found.points.is_empty()
+            && !self.reverse_pairing
+            && self.matching.is_empty()
+            && self.inner_tangency.is_empty()
+        {
+            let sheet = ctx
+                .kernel
+                .loft_sheet(
+                    ctx.uid,
+                    &found.chains,
+                    self.ruled,
+                    self.closed,
+                    self.tangent_edges == TangentEdges::Merge,
+                )
+                .map_err(|e| e.to_string())?;
+            return surface_sweeps::output(ctx, vec![sheet]);
+        }
+        let ends = self.ends(ctx)?;
+        let faces = self.perpendicular_faces(ctx)?;
+        // Matching points (mitcad#4669), a point section's own point there.
+        let matches = self.kernel_matches(ctx, &found.points)?;
+        let spec = LoftSpec {
+            feature: ctx.uid,
+            sections: found.kernel_sections(self.sections.len()),
+            ruled: self.ruled,
+            closed: self.closed,
+            solid: false,
+            centerline: None,
+            rails: rails.iter().map(Vec::as_slice).collect(),
+            start: ends[0],
+            end: ends[1],
+            centerline_frame: None,
+            centerline_parallel: false,
+            merge_tangent_edges: self.tangent_edges == TangentEdges::Merge,
+            start_face: loft_face(&faces[0]),
+            end_face: loft_face(&faces[1]),
+            // Reverse Edge Pairing (mitcad#4438).
+            reverse_pairing: self.reverse_pairing,
+            // A solid loft's of face sections only (mitcad#5928).
+            keep_opening: false,
+            matches,
+            // Tangency at inner sections (mitcad#4669).
+            perpendicular_at: self.inner_tangency.clone(),
+        };
+        let sheet = ctx.kernel.loft(&spec).map_err(|e| e.to_string())?;
+        surface_sweeps::output(ctx, vec![sheet])
+    }
+
+    /// The sections of a loft of curves as evaluation finds them
+    /// (mitcad#455): each section's curves one chain, a planar sketch's
+    /// with its plane; points first or last (mitcad#4290).
+    fn curve_sections<K: Kernel>(
+        &self,
+        ctx: &mut EvalContext<'_, K>,
+    ) -> Result<CurveSections, String> {
         let mut sections = Vec::new();
         let mut normals = Vec::new();
         // The point sections by their index (mitcad#4290).
@@ -1435,63 +1845,10 @@ impl LoftDef {
             let lie = curves_lie(ctx.env.feature(curves.sketch).map(|f| &f.def));
             normals.push((lie == CurvesLie::InPlane).then(|| frame.normal()));
         }
-        let conditioned = [&self.start_condition, &self.end_condition]
-            .into_iter()
-            .flatten()
-            .any(|condition| condition.imposes());
-        // Rails (mitcad#3051): the kernel's loft, which splits the chains
-        // where the rails meet them and bends the surface through them.
-        let rails = self.resolve_rails(ctx)?;
-        // Reverse Edge Pairing (mitcad#4438) goes to the kernel's loft too,
-        // which turns the matched chains round.
-        if !conditioned && rails.is_empty() && points.is_empty() && !self.reverse_pairing {
-            let sheet = ctx
-                .kernel
-                .loft_sheet(
-                    ctx.uid,
-                    &sections,
-                    self.ruled,
-                    self.closed,
-                    self.tangent_edges == TangentEdges::Merge,
-                )
-                .map_err(|e| e.to_string())?;
-            return surface_sweeps::output(ctx, vec![sheet]);
-        }
-        let ends = self.ends(ctx)?;
-        let faces = self.perpendicular_faces(ctx)?;
-        // The chains in order, a point where the definition has one
-        // (mitcad#4290).
-        let mut chains = sections.iter().zip(&normals);
-        let mut lofted = Vec::with_capacity(self.sections.len());
-        for i in 0..self.sections.len() {
-            if let Some((_, point)) = points.iter().find(|(at, _)| *at == i) {
-                lofted.push(LoftSection::Point(*point));
-            } else if let Some((chain, normal)) = chains.next() {
-                lofted.push(LoftSection::Chain {
-                    curves: chain,
-                    normal: *normal,
-                });
-            }
-        }
-        let spec = LoftSpec {
-            feature: ctx.uid,
-            sections: lofted,
-            ruled: self.ruled,
-            closed: self.closed,
-            solid: false,
-            centerline: None,
-            rails: rails.iter().map(Vec::as_slice).collect(),
-            start: ends[0],
-            end: ends[1],
-            centerline_frame: None,
-            centerline_parallel: false,
-            merge_tangent_edges: self.tangent_edges == TangentEdges::Merge,
-            start_face: loft_face(&faces[0]),
-            end_face: loft_face(&faces[1]),
-            // Reverse Edge Pairing (mitcad#4438).
-            reverse_pairing: self.reverse_pairing,
-        };
-        let sheet = ctx.kernel.loft(&spec).map_err(|e| e.to_string())?;
-        surface_sweeps::output(ctx, vec![sheet])
+        Ok(CurveSections {
+            chains: sections,
+            normals,
+            points,
+        })
     }
 }

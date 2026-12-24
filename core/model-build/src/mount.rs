@@ -51,8 +51,8 @@ use crate::connect::{
 };
 use crate::geometry::{add, dot, inverse, norm, parts, scale, sub};
 use crate::place::{
-    PartInput, PlaceAt, Placed, SourceUse, Target, add_feature, offset_of, reach_along_x, refuse,
-    slide_of, slide_value_of, value_in,
+    PartInput, PlaceAt, Placed, SourceUse, Target, add_feature, from_ends_of, offset_of,
+    reach_along_x, refuse, slide_of, slide_value_of, value_in,
 };
 use crate::prelude::*;
 use crate::{BuildItem, BuildRecord, BuildRole, SideFrom};
@@ -291,10 +291,12 @@ pub struct BuildMountInput {
     /// End for end along the profile.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub flip: bool,
-    /// The component's face frame; its first one when left out.
+    /// The component's face frame; when left out the first one that has
+    /// mount holes, else its first one (`mount_frames_used`, mitcad#6095).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub face: Option<String>,
-    /// Its hole frames used; all of them when left out.
+    /// Its hole frames used; when left out those of the face used, all of
+    /// them when no face frame has any.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub holes: Option<Vec<String>>,
     #[serde(default)]
@@ -1966,44 +1968,39 @@ fn plan_mount<K: Kernel>(
         )));
     }
     // Its mount setup: the face frame and the hole frames; a preview's
-    // setup still to be made, as it would make them (mitcad#4533).
-    let frames = match &input.setup {
-        Some(picks) if !doc.has_mount_setup(component) => {
-            doc.mount_setup_frames(&mitcad_model::MountSetupInput {
-                component,
-                face: picks.face.clone(),
-                holes: picks.holes.clone(),
-                name: None,
-            })?
+    // setup still to be made, as it would make them (mitcad#4533), after
+    // the frames it has, as the mount will read them (mitcad#6095).
+    let mut frames = doc.frames_under(component);
+    if let Some(picks) = &input.setup
+        && !doc.has_mount_setup(component)
+    {
+        frames.extend(doc.mount_setup_frames(&mitcad_model::MountSetupInput {
+            component,
+            face: picks.face.clone(),
+            holes: picks.holes.clone(),
+            name: None,
+        })?);
+    }
+    let (face, holes) =
+        mitcad_model::mount_frames_used(&frames, input.face.as_deref(), input.holes.as_deref());
+    let face = match (face, &input.face) {
+        (Some(face), _) => face,
+        (None, Some(wanted)) => {
+            return Err(refuse(format!("{name} has no mount face {wanted}")));
         }
-        _ => doc.frames_under(component),
-    };
-    let faces: Vec<_> = frames
-        .iter()
-        .filter(|f| f.frame.spec.kind == MountKind::Face)
-        .collect();
-    let face = match &input.face {
-        Some(wanted) => faces
-            .iter()
-            .find(|f| &f.frame.spec.name == wanted)
-            .ok_or_else(|| refuse(format!("{name} has no mount face {wanted}")))?,
-        None => faces.first().ok_or_else(|| {
-            refuse(format!(
+        (None, None) => {
+            return Err(refuse(format!(
                 "{name} has no mount setup: pick the face it lies on and its mount holes first"
-            ))
-        })?,
+            )));
+        }
     };
-    let holes: Vec<_> = frames
-        .iter()
-        .filter(|f| f.frame.spec.kind == MountKind::Hole && f.frame.spec.diameter_mm().is_some())
-        .filter(|f| {
-            input
-                .holes
-                .as_ref()
-                .is_none_or(|names| names.contains(&f.frame.spec.name))
-        })
-        .collect();
     if holes.is_empty() {
+        // The face named has none, another has them (mitcad#6095).
+        if input.holes.is_none() && doc.has_mount_setup(component) {
+            return Err(refuse(
+                "the chosen mount face has no mount holes: choose the face the holes are on",
+            ));
+        }
         return Err(refuse(format!(
             "{name} has no mount holes: pick its mount holes in its mount setup"
         )));
@@ -3354,13 +3351,19 @@ pub fn plan_move<K: Kernel>(
 }
 
 /// The JSON of a mount plan (`build_mount_preview`): where the component
-/// goes, its holes and the hardware, in the design's coordinates.
+/// goes, the profile's ends its `from` names (mitcad#6293), its holes and
+/// the hardware, in the design's coordinates.
 pub fn plan_json(plan: &BuildMountPlan, host: &Transform) -> Value {
     let world = |t: &Transform| host.after(t);
     let frame_json = |t: &Transform| {
         let [o, x, y, z] = parts(&world(t));
         json!({"origin": o, "x": x, "y": y, "z": z})
     };
+    let from_ends = plan.target.info.mount(&plan.side).map(|side| {
+        let (a, b) = from_ends_of(&plan.target.info, side, parts(side)[1]);
+        let place = world(&plan.target.placement);
+        json!({"a": place.apply_point(a), "b": b.map(|b| place.apply_point(b))})
+    });
     json!({
         "component": plan.component,
         "name": plan.name,
@@ -3369,6 +3372,7 @@ pub fn plan_json(plan: &BuildMountPlan, host: &Transform) -> Value {
         "face": plan.face,
         "from": plan.from.as_str(),
         "offset": plan.offset,
+        "from_ends": from_ends,
         "lift": plan.lift,
         "placement": frame_json(&plan.placement),
         "holes": plan.holes.iter().map(|h| json!({

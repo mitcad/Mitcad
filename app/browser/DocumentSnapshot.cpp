@@ -138,6 +138,22 @@ QHash<QString, QString> conditionValuesOf(const CommandContext& model, const QJs
   return values;
 }
 
+// The entries of a list with only these fields, for the snapshot's key:
+// what the Browser shows of them, so that nothing else in an entry (a
+// block's outline, a display state's light bulbs) rebuilds it.
+QJsonArray shownFields(const QJsonArray& entries, const QStringList& fields) {
+  QJsonArray shown;
+  for (const QJsonValue& value : entries) {
+    const QJsonObject entry = value.toObject();
+    QJsonObject kept;
+    for (const QString& field : fields) {
+      kept.insert(field, entry.value(field));
+    }
+    shown.append(kept);
+  }
+  return shown;
+}
+
 } // namespace
 
 DocumentSnapshot DocumentSnapshot::read(const CommandContext& model) {
@@ -256,6 +272,33 @@ DocumentSnapshot DocumentSnapshot::read(const CommandContext& model) {
     }
   } catch (const std::exception&) {
   }
+  // Simulation studies with their checks (mitcad#1335): a model without
+  // studies has none.
+  QJsonObject simulationProblems;
+  try {
+    snapshot.simulationStudies = model.queryArray(QStringLiteral("simulation_studies"));
+    for (const QJsonValue& value : std::as_const(snapshot.simulationStudies)) {
+      const QString name = value.toObject().value(QStringLiteral("name")).toString();
+      const QJsonObject check = model.queryObject(
+          {{QStringLiteral("query"), QStringLiteral("simulation_check")}, {QStringLiteral("study"), name}});
+      const QJsonArray problems = check.value(QStringLiteral("problems")).toArray();
+      QStringList words;
+      for (const QJsonValue& problem : problems) {
+        words << problem.toString();
+      }
+      snapshot.simulationProblems.insert(name, words);
+      simulationProblems.insert(name, problems);
+      // Notes on bodies placed more than once (mitcad#3896).
+      QStringList notes;
+      for (const QJsonValue& note : check.value(QStringLiteral("notes")).toArray()) {
+        notes << note.toString();
+      }
+      if (!notes.isEmpty()) {
+        snapshot.simulationNotes.insert(name, notes);
+      }
+    }
+  } catch (const std::exception&) {
+  }
   const QJsonObject display = document.value(QStringLiteral("display")).toObject();
   snapshot.originShown = display.value(QStringLiteral("origin")).toBool();
   // View › Show (mitcad#1287).
@@ -306,6 +349,10 @@ DocumentSnapshot DocumentSnapshot::read(const CommandContext& model) {
   for (const QJsonValue& joint : display.value(QStringLiteral("joints")).toArray()) {
     snapshot.shownJoints.insert(joint.toString());
   }
+  // The occurrences whose Origin folder's eye is on (mitcad#6001).
+  for (const QJsonValue& path : display.value(QStringLiteral("occurrence_origins")).toArray()) {
+    snapshot.occurrenceOrigins.insert(path.toString());
+  }
   // The sketches whose dimensions are drawn outside sketch mode (mitcad#1772).
   for (const QJsonValue& sketch : display.value(QStringLiteral("sketch_dimensions")).toArray()) {
     snapshot.sketchDimensions << sketch.toString();
@@ -355,6 +402,9 @@ DocumentSnapshot DocumentSnapshot::read(const CommandContext& model) {
   // The units' whole answer: the unit, the display of lengths (mitcad#3252)
   // and the sketch length decimal places (mitcad#3401), so that a change of
   // the display or of the places alone is a new snapshot for the Browser too.
+  // Every list read above that the Browser shows is in it: one left out
+  // keeps the rows of items that are gone (mitcad#6412: a deleted sketch
+  // block's; the display states the same).
   snapshot.key = QJsonDocument(QJsonArray{timeline, components, bodies, profiles, units,
                                           snapshot.namedViews, display, snapshot.analyses, snapshot.joints,
                                           snapshot.sheets, snapshot.motionStudies, snapshot.contactSets,
@@ -362,7 +412,10 @@ DocumentSnapshot DocumentSnapshot::read(const CommandContext& model) {
                                           snapshot.centerOfMass, snapshot.camSetups,
                                           snapshot.camMachines, snapshot.selectionSets, snapshot.pointClouds,
                                           snapshot.decals, snapshot.explodeViews, snapshot.constructionSets,
-                                          snapshot.assemblyPositions})
+                                          snapshot.simulationStudies, simulationProblems, snapshot.assemblyPositions,
+                                          shownFields(snapshot.sketchBlocks,
+                                                      {QStringLiteral("name"), QStringLiteral("instances")}),
+                                          shownFields(snapshot.displayStates, {QStringLiteral("name")})})
                      .toJson(QJsonDocument::Compact);
   // The Build mounts (mitcad#4578): a dissolved mount changes only its
   // record, and its timeline cell goes.
@@ -464,6 +517,12 @@ DocumentSnapshot DocumentSnapshot::read(const CommandContext& model) {
     feature.projectAgain = f.value(QStringLiteral("project_again")).toInt();
     // Whole earlier sketches it projects, linked (mitcad#4678).
     feature.sketchProjections = f.value(QStringLiteral("sketch_projections")).toInt();
+    // Infill Zones (mitcad#6068).
+    const QJsonObject infill = f.value(QStringLiteral("infill_zones")).toObject();
+    feature.infillBody = infill.value(QStringLiteral("body")).toString();
+    for (const QJsonValue& density : infill.value(QStringLiteral("densities")).toArray()) {
+      feature.infillDensities.append(density.toDouble());
+    }
     // A reference's link to its sources (mitcad#3200).
     feature.sourceLink = text(f, "source_link");
     // Its warning acknowledged (mitcad#1935).
@@ -596,6 +655,9 @@ DocumentSnapshot DocumentSnapshot::read(const CommandContext& model) {
       body.printDown = {down.at(0).toDouble(), down.at(1).toDouble(), down.at(2).toDouble()};
       body.printBedError = modelMessage(orientation.value(QStringLiteral("error")).toString());
     }
+    // The print appearance (mitcad#6169).
+    body.printDepth =
+        b.value(QStringLiteral("print_appearance")).toObject().value(QStringLiteral("depth")).toDouble();
     // A grain direction of its own (mitcad#4366).
     body.ownGrain = b.value(QStringLiteral("grain_own")).toBool();
     // Bindings (mitcad#800, mitcad#809).
@@ -1028,6 +1090,15 @@ QJsonObject DocumentSnapshot::decal(const QString& name) const {
   return QJsonObject();
 }
 
+QJsonObject DocumentSnapshot::simulationStudy(const QString& name) const {
+  for (const QJsonValue& value : simulationStudies) {
+    if (value.toObject().value(QStringLiteral("name")).toString() == name) {
+      return value.toObject();
+    }
+  }
+  return QJsonObject();
+}
+
 QJsonObject DocumentSnapshot::camSetup(int id) const {
   for (const QJsonValue& value : camSetups) {
     if (value.toObject().value(QStringLiteral("id")).toInt() == id) {
@@ -1282,6 +1353,7 @@ QString featureIcon(const QString& type) {
       {QStringLiteral("trim_surface"), QStringLiteral("surface-trim")},
       {QStringLiteral("untrim_surface"), QStringLiteral("surface-untrim")},
       {QStringLiteral("unstitch"), QStringLiteral("unstitch")},
+      {QStringLiteral("flatten"), QStringLiteral("flatten")},
       {QStringLiteral("reverse_normal"), QStringLiteral("reverse-normal")},
       {QStringLiteral("blend_surface"), QStringLiteral("blend-surface")},
       {QStringLiteral("boundary_surface"), QStringLiteral("boundary-surface")},
@@ -1362,6 +1434,8 @@ QString featureIcon(const QString& type) {
       {QStringLiteral("flat_pack"), QStringLiteral("cut-sheet")},
       // Thread Conversion (mitcad#5749).
       {QStringLiteral("thread_conversion"), QStringLiteral("thread")},
+      // Infill Zones (mitcad#6068).
+      {QStringLiteral("infill_zones"), QStringLiteral("infill-zones")},
   };
   return icons.value(type, QStringLiteral("feature"));
 }

@@ -878,9 +878,239 @@ impl ChamferDef {
     }
 }
 
+/// What the geometry notes about a chamfer it built, as whole messages, so
+/// that each is a template of the model's messages as the fillet's
+/// [`super::fillet::GEOMETRY_NOTES`] are (mitcad#6141): a corner type that
+/// shapes nothing, `dressup.cpp`'s other notes, then what
+/// `dressup_check.cpp` finds wrong with the result, each finding without
+/// its full stop ([`super::fillet::DRESSUP_FINDINGS`] puts them together).
+/// A test checks that the geometry still says each of them.
+pub const GEOMETRY_NOTES: [&str; 17] = [
+    "the miter corner type shapes nothing here: no three bevelled edges meet at a vertex",
+    "the blend corner type shapes nothing here: no three bevelled edges meet at a vertex",
+    "the chamfer is built 0.1 % smaller than asked and leaves a sliver of a face it should take away: at its exact size the geometry kernel cannot build it",
+    "the chamfer leaves a small piece of a face it takes away, which could not be removed: check the result",
+    "the chamfer leaves {plural_count} small pieces of a face it takes away, which could not be removed: check the result",
+    "The chamfer reaches {reach} mm out of the body, where a chamfer of convex edges only takes material away: it folds back on itself or ends in a spike there",
+    "A face of the chamfer reaches {reach} mm out of the body, where a chamfer of convex edges only takes material away: it folds back on itself or ends in a spike there",
+    "The corner of the chamfer reaches {reach} mm out of the body, where a chamfer of convex edges only takes material away: it folds back on itself or ends in a spike there",
+    "The chamfer reaches {reach} mm into the body, where a chamfer of concave edges only adds material: it folds back on itself or ends in a spike there",
+    "A face of the chamfer reaches {reach} mm into the body, where a chamfer of concave edges only adds material: it folds back on itself or ends in a spike there",
+    "The corner of the chamfer reaches {reach} mm into the body, where a chamfer of concave edges only adds material: it folds back on itself or ends in a spike there",
+    "The chamfer hangs {reach} mm past the edge of the face beside it, where a chamfer of concave edges only fills the corner between its faces",
+    "A face of the chamfer hangs {reach} mm past the edge of the face beside it, where a chamfer of concave edges only fills the corner between its faces",
+    "The corner of the chamfer hangs {reach} mm past the edge of the face beside it, where a chamfer of concave edges only fills the corner between its faces",
+    "A face beside the chamfer is turned over on its surface (it faces into the body), where the chamfer hangs out past it",
+    "The chamfer cuts a face it runs over down to a sliver: it leaves a notch there",
+    "The chamfer cuts a face it runs over down to a sliver: it leaves a notch there (and {more} more)",
+];
+
+/// What the geometry tells of a chamfer it built that is no warning, as
+/// whole messages (mitcad#6153): `dressup.cpp`'s information and remarks, as
+/// the fillet's [`super::fillet::GEOMETRY_INFOS`], which has the one about
+/// joined faces for both. A test checks that the geometry still says each of
+/// them.
+pub const GEOMETRY_INFOS: [&str; 3] = [
+    "the chamfer is built 0.1 % smaller than asked: at its exact size it takes a face away, which the geometry kernel cannot build",
+    "The chamfer's tangent chain stops where other sharp edges meet: an edge that continues it is left sharp.",
+    "The chamfer's tangent chain stops where other sharp edges meet: {plural_count} edges that continue it are left sharp.",
+];
+
 #[cfg(test)]
 mod tests {
     use crate::features::{FeatureDef, ValueInput};
+
+    /// Each note listed is still the geometry's (mitcad#6141).
+    #[test]
+    fn the_listed_notes_are_the_geometrys() {
+        crate::test_support::assert_geometry_words(
+            &[
+                include_str!("../../../../geometry/src/dressup.cpp"),
+                include_str!("../../../../geometry/src/dressup_check.cpp"),
+            ]
+            .concat(),
+            &super::GEOMETRY_NOTES,
+            &[
+                &[
+                    "the ",
+                    "miter",
+                    " corner type shapes nothing here: no three bevelled edges meet at a vertex",
+                ],
+                &[
+                    "the ",
+                    "blend",
+                    " corner type shapes nothing here: no three bevelled edges meet at a vertex",
+                ],
+                &[
+                    "the ",
+                    "chamfer",
+                    " is built 0.1 % smaller than asked and leaves a sliver of a face it should take away: at its exact size the geometry kernel cannot build it",
+                ],
+                &[
+                    "the ",
+                    "chamfer",
+                    " leaves ",
+                    "a small piece",
+                    " of a face it takes away, which could not be removed: check the result",
+                ],
+                &[
+                    "the ",
+                    "chamfer",
+                    " leaves ",
+                    "{plural_count}",
+                    " small pieces",
+                    " of a face it takes away, which could not be removed: check the result",
+                ],
+                &[
+                    "The ",
+                    "chamfer",
+                    " reaches ",
+                    "{reach}",
+                    " mm ",
+                    "out of the body, where a ",
+                    "chamfer",
+                    " of convex edges only takes material away",
+                    ": it folds back on itself or ends in a spike there",
+                ],
+                &[
+                    "A face of the ",
+                    "chamfer",
+                    " reaches ",
+                    "{reach}",
+                    " mm ",
+                    "out of the body, where a ",
+                    "chamfer",
+                    " of convex edges only takes material away",
+                    ": it folds back on itself or ends in a spike there",
+                ],
+                &[
+                    "The corner of the ",
+                    "chamfer",
+                    " reaches ",
+                    "{reach}",
+                    " mm ",
+                    "out of the body, where a ",
+                    "chamfer",
+                    " of convex edges only takes material away",
+                    ": it folds back on itself or ends in a spike there",
+                ],
+                &[
+                    "The ",
+                    "chamfer",
+                    " reaches ",
+                    "{reach}",
+                    " mm ",
+                    "into the body, where a ",
+                    "chamfer",
+                    " of concave edges only adds material",
+                    ": it folds back on itself or ends in a spike there",
+                ],
+                &[
+                    "A face of the ",
+                    "chamfer",
+                    " reaches ",
+                    "{reach}",
+                    " mm ",
+                    "into the body, where a ",
+                    "chamfer",
+                    " of concave edges only adds material",
+                    ": it folds back on itself or ends in a spike there",
+                ],
+                &[
+                    "The corner of the ",
+                    "chamfer",
+                    " reaches ",
+                    "{reach}",
+                    " mm ",
+                    "into the body, where a ",
+                    "chamfer",
+                    " of concave edges only adds material",
+                    ": it folds back on itself or ends in a spike there",
+                ],
+                &[
+                    "The ",
+                    "chamfer",
+                    " hangs ",
+                    "{reach}",
+                    " mm past the edge of the face beside it, where a ",
+                    "chamfer",
+                    " of concave edges only fills the corner between its faces",
+                ],
+                &[
+                    "A face of the ",
+                    "chamfer",
+                    " hangs ",
+                    "{reach}",
+                    " mm past the edge of the face beside it, where a ",
+                    "chamfer",
+                    " of concave edges only fills the corner between its faces",
+                ],
+                &[
+                    "The corner of the ",
+                    "chamfer",
+                    " hangs ",
+                    "{reach}",
+                    " mm past the edge of the face beside it, where a ",
+                    "chamfer",
+                    " of concave edges only fills the corner between its faces",
+                ],
+                &[
+                    "A face beside the ",
+                    "chamfer",
+                    " is turned over on its surface (it faces into the body), where the ",
+                    "chamfer",
+                    " hangs out past it",
+                ],
+                &[
+                    "The ",
+                    "chamfer",
+                    " cuts a face it runs over down to a sliver: it leaves a notch there",
+                ],
+                &[
+                    "The ",
+                    "chamfer",
+                    " cuts a face it runs over down to a sliver: it leaves a notch there",
+                    " (and ",
+                    "{more}",
+                    " more)",
+                ],
+            ],
+            &["{plural_count}", "chamfer", "{reach}", "{more}"],
+        );
+    }
+
+    /// Each information and remark listed is still the geometry's
+    /// (mitcad#6153).
+    #[test]
+    fn the_listed_infos_are_the_geometrys() {
+        crate::test_support::assert_geometry_words(
+            include_str!("../../../../geometry/src/dressup.cpp"),
+            &super::GEOMETRY_INFOS,
+            &[
+                &[
+                    "the ",
+                    "chamfer",
+                    " is built 0.1 % smaller than asked: at its exact size it takes a face away, which the geometry kernel cannot build",
+                ],
+                &[
+                    "The ",
+                    "chamfer",
+                    "'s tangent chain stops where other sharp edges meet: ",
+                    "an edge that continues it is",
+                    " left sharp.",
+                ],
+                &[
+                    "The ",
+                    "chamfer",
+                    "'s tangent chain stops where other sharp edges meet: ",
+                    "{plural_count}",
+                    " edges that continue it are",
+                    " left sharp.",
+                ],
+            ],
+            &["{plural_count}", "chamfer"],
+        );
+    }
 
     fn parse(json: &str) -> FeatureDef<ValueInput> {
         serde_json::from_str(json).unwrap()

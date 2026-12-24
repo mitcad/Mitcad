@@ -1,0 +1,107 @@
+# SPDX-License-Identifier: MIT
+# AltGr+E with the system's German keyboard layout types the euro sign into
+# the focused text field and does not run Quick Snapshot, whose key is
+# Ctrl+Alt+E, as Windows reports AltGr (mitcad#5457), on
+# altgr-text-fields.json (the parameter width without a comment, Sketch1
+# with two points that frame the view), saved as altgr.mitcad:
+#   1. a command panel's value field (Box's Length);
+#   2. a sketch text typed with the Text tool;
+#   3. a parameter's comment in Edit Parameters;
+#   4. the command search;
+#   5. with the 3D view focused Ctrl+Alt+E still runs Quick Snapshot; its
+#      file is the first, altgr_001.png, so no step before wrote one.
+# key-layout reads the character from the system's own layout data and
+# sends the key as the platform reports AltGr: Windows Ctrl and Alt, through
+# its own input path; X11 a modifier of its own
+# (platform/KeyboardLayoutInput.hpp).
+# Run by tools/ui-altgr-text-fields-test.sh (Linux) and
+# tools/ui-windows-altgr-text-fields-test.ps1 (Windows, which adds AltGr+E
+# itself in the 3D view).
+expect-ever 'View area' 60
+wait-idle
+
+# 1. A command panel's value field.
+mark
+command solid.box
+wait-log '^Command Box started$' 10
+wait-idle
+focus-widget input_length
+key ctrl+a
+type 4
+key-layout de altgr+e
+wait-log '^Key layout de: AltGr at the place of E \(native scan code [0-9]+, native virtual key [0-9]+\) types U\+20AC \(€\)$'
+wait-log '^Text field keeps a character typed with AltGr: input_length$'
+expect-input-text length '^4€$'
+expect-no-log '^Quick snapshot'
+key ctrl+a
+type 4
+wait-idle
+focus-main
+key Escape
+wait-log '^Command Box cancelled$'
+wait-idle
+
+# 2. A sketch text.
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F1 \(Sketch1\)'
+key F6
+wait-idle
+mark
+command sketch.text
+sketch-click 0 0
+type I
+key-layout de altgr+e
+wait-log '^Text field keeps a character typed with AltGr: '
+key Return
+wait-log '^Added text t[0-9]+ "I€" at \(0, 0\)$'
+expect-no-log '^Quick snapshot'
+key Escape
+key Escape
+wait-idle
+mark
+command sketch.finish
+wait-log '^Sketch finished'
+wait-idle
+
+# 3. A parameter's comment.
+mark
+command solid.parameters
+wait-log '^Parameters dialog opened$'
+focus-dialog '^Parameters( |$)'
+wait-idle
+mark
+dblclick-parameter width 4
+wait-log '^Editing parameter width comment$'
+type 5
+key-layout de altgr+e
+wait-log '^Text field keeps a character typed with AltGr: '
+key Return
+wait-idle
+expect-parameter-cell width 4 '^5€$' visible
+expect-no-log '^Quick snapshot'
+button '^OK$'
+focus-main
+expect-dialog-gone '^Parameters( |$)'
+wait-idle
+
+# 4. The command search.
+mark
+command tools.search
+wait-log '^Command search opened$'
+focus-widget commandSearchInput
+key-layout de altgr+e
+wait-log '^Text field keeps a character typed with AltGr: commandSearchInput$'
+expect-widget-property commandSearchInput text €
+expect-no-log '^Quick snapshot'
+key Escape
+wait-log '^Command search closed$'
+wait-idle
+
+# 5. No text field: the shortcut.
+focus-widget modelView
+mark
+key ctrl+alt+e
+wait-log '^Quick snapshot saved .*altgr_001[.]png: ' 60
+expect-files "${MITCAD_TEST_WORK}" 'altgr_*.png' 1
+expect-never 'TestDriver: FAIL'

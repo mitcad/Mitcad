@@ -9,7 +9,7 @@
 #   - Docked: the watermark sits in the view's lower right (the timeline is
 #     a dock below the view). A click at its place reaches the view: the
 #     selection (Body1, from the browser) is cleared.
-#   - Preferences > General > Show the version in the view (Alt+E) off: the
+#   - Preferences > 3D View > Show the version in the view (Alt+W) off: the
 #     watermark goes at once (the screen at its place changes), the setting
 #     is saved, the title keeps the version.
 #   - The view's picture (--screenshot, the view's framebuffer) has no
@@ -85,9 +85,9 @@ xdotool mousemove $((X + 4)) $((Y + 4))
 ui_sync
 xwd -root -silent > "$WORK/on.xwd" || ui_fail "no screen dump"
 ui_mark
-ui_step "Preferences: General (search)"  ui_command "Preferences: General"
+ui_step "Preferences: 3D View (search)"  ui_command "Preferences: 3D View"
 ui_focus_dialog '^Preferences$'
-ui_step "Show the version in the view (Alt+E)" ui_key alt+e
+ui_step "Show the version in the view (Alt+W)" ui_key alt+w
 ui_step "OK (Enter)"                     ui_key Return
 ui_focus_main
 ui_expect_new "Preferences: show the version in the view off" "the preference turned off"

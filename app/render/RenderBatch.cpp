@@ -74,7 +74,7 @@ MaterialData materialOf(const Appearance& a) {
                                              nullptr};
     for (std::size_t i = 0; i < a.texture.maps.size(); ++i) {
       const AppearanceMap& map = a.texture.maps[i];
-      if (map.present && !map.file.isEmpty()) {
+      if (map.present && map.drawn && !map.file.isEmpty()) {
         *maps[i] = fileOf(map.file);
         if (channels[i] != nullptr) {
           *channels[i] = map.channel;

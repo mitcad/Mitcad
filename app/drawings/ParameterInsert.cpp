@@ -145,6 +145,7 @@ QList<PropertyEntry> notePropertyEntries(const QStringList& own) {
       {QStringLiteral("Thickness"), QObject::tr("A sheet metal component's thickness")},
       {QStringLiteral("Length"), QObject::tr("A library or BUILD part's length")},
       {QStringLiteral("Kind"), QObject::tr("What kind of component it is")},
+      {QStringLiteral("File name"), QObject::tr("The design's file name, a linked component's its file's")},
       {QStringLiteral("Part number"), QObject::tr("The property Part number")},
       {QStringLiteral("Description"), QObject::tr("The property Description")}};
   out.append(titleBlockPropertyEntries(own));

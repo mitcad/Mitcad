@@ -141,4 +141,55 @@ void addCurvatureCombOverlay(const QJsonObject& json, const CurvatureCombColors&
   }
 }
 
+namespace {
+
+bool isCombOf(const QJsonObject& analysis) {
+  return analysis.value(QStringLiteral("type")).toString() == QStringLiteral("curvature_comb");
+}
+
+// A curve of the open sketch: `{"sketch": <it>, "curve"}`, whatever its
+// occurrence.
+bool sketchCurve(const QJsonValue& value, const QString& sketch) {
+  const QJsonObject curve = value.toObject();
+  return curve.value(QStringLiteral("sketch")).toString() == sketch && curve.value(QStringLiteral("curve")).isString();
+}
+
+} // namespace
+
+SketchCurvatureComb sketchCurvatureCombOf(const QJsonObject& analysis, const QString& sketch) {
+  SketchCurvatureComb comb;
+  if (sketch.isEmpty() || !isCombOf(analysis)) {
+    return comb;
+  }
+  for (const QJsonValue& value : analysis.value(QStringLiteral("curves")).toArray()) {
+    const QString curve = value.toObject().value(QStringLiteral("curve")).toString();
+    if (sketchCurve(value, sketch) && !comb.curves.contains(curve)) {
+      comb.curves << curve;
+    }
+  }
+  if (comb.curves.isEmpty()) {
+    return comb;
+  }
+  comb.name = analysis.value(QStringLiteral("name")).toString();
+  comb.sketch = sketch;
+  comb.settings = curvatureCombSettingsOf(analysis);
+  comb.limit = curvatureCombLimitOf(analysis);
+  return comb;
+}
+
+QJsonObject curvatureCombWithoutSketch(const QJsonObject& analysis, const QString& sketch) {
+  if (sketch.isEmpty() || !isCombOf(analysis)) {
+    return analysis;
+  }
+  QJsonArray others;
+  for (const QJsonValue& value : analysis.value(QStringLiteral("curves")).toArray()) {
+    if (!sketchCurve(value, sketch)) {
+      others.append(value);
+    }
+  }
+  QJsonObject rest = analysis;
+  rest.insert(QStringLiteral("curves"), others);
+  return rest;
+}
+
 } // namespace mitcad

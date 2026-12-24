@@ -25,7 +25,7 @@ trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 # The second drawing, written as site.dxf beside the design.
 "$cli" run "$here/ui-scripts/drafting-xref-site.json" --save "$work/site.mitcad" || exit 1
 "$cli" convert "$work/site.mitcad" "$work/site.dxf" || exit 1
-export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=100
+export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/drafting-xref.mitcad-ui
 ui_start_display
 ui_start_app --ui=qt --no-mcp --open "$work/drafting.mitcad"

@@ -35,7 +35,7 @@ wait-idle
 sleep 300
 
 # 0. No such workspace or tab.
-guide-step '{"id": "nowhere", "text": "Choose the garden.", "target": {"workspace": "Garden"}, "done": {"chosen": "Garden"}}' refused 'MitCad has no workspace Garden; the workspaces are Design, Make, Render, Drawing'
+guide-step '{"id": "nowhere", "text": "Choose the garden.", "target": {"workspace": "Garden"}, "done": {"chosen": "Garden"}}' refused 'MitCad has no workspace Garden; the workspaces are Design, Simulate, Make, Render, Drawing'
 guide-step '{"id": "notab", "text": "Open the kitchen.", "target": {"tab": "Kitchen"}, "done": {"activated": "Kitchen"}}' refused 'MitCad has no tab Kitchen'
 guide-step '{"id": "badopen", "text": "Open it.", "target": {"workspace_selector": true}, "done": {"opened": "menu"}}' refused 'The done opened is workspace_selector'
 
@@ -47,7 +47,7 @@ wait-log '^Guide: step selector target at -?\d+,-?\d+ \d+x\d+$'
 expect-no-log '^Guide: step selector done'
 mark
 click-logged '^Ribbon workspace at '
-wait-log '^Ribbon workspace menu: Design [(]current[)] [|] Make [|] Render [|] Drawing$'
+wait-log '^Ribbon workspace menu: Design [(]current[)] [|] Simulate [|] Make [|] Render [|] Drawing$'
 wait-log '^Guide: step selector done: the workspace selector opened$'
 
 # 2. Design, the workspace shown, chosen in the open list.
@@ -78,7 +78,7 @@ wait-log '^Guide: step make started: target workspace MAKE, navigation free$'
 wait-log '^Guide: step make target at -?\d+,-?\d+ \d+x\d+$'
 mark
 click-logged '^Ribbon workspace at '
-wait-log '^Ribbon workspace menu: Design [(]current[)] [|] Make [|] Render [|] Drawing$'
+wait-log '^Ribbon workspace menu: Design [(]current[)] [|] Simulate [|] Make [|] Render [|] Drawing$'
 wait-log '^Ribbon workspace entry MAKE outlined for the guide$'
 wait-log '^Guide: step make target at -?\d+,-?\d+ \d+x\d+$'
 mark
@@ -88,7 +88,8 @@ expect-no-log '^Guide: step make (done|left)'
 expect-no-log '^Ribbon workspace chosen: '
 mark
 click-logged '^Ribbon workspace at '
-wait-log '^Ribbon workspace menu: Design [(]current[)] [|] Make [|] Render [|] Drawing$'
+wait-log '^Ribbon workspace menu: Design [(]current[)] [|] Simulate [|] Make [|] Render [|] Drawing$'
+key Down
 key Down
 key Return
 wait-log '^Ribbon workspace chosen: MAKE$'
@@ -98,7 +99,8 @@ wait-idle
 mark
 guide-step '{"id": "design-back", "text": "Choose Design.", "target": {"workspace": "Design"}, "done": {"chosen": "Design"}}'
 click-logged '^Ribbon workspace at '
-wait-log '^Ribbon workspace menu: Design [|] Make [(]current[)] [|] Render [|] Drawing$'
+wait-log '^Ribbon workspace menu: Design [|] Simulate [|] Make [(]current[)] [|] Render [|] Drawing$'
+key Up
 key Up
 key Return
 wait-log '^Ribbon workspace chosen: DESIGN$'

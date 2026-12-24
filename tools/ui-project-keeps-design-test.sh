@@ -39,7 +39,7 @@ cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 }
 echo "ok   part.mitcad is made"
 
-export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=100
+export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/project-keeps-design.mitcad-ui
 ui_start_display
 ui_start_app --ui=qt --no-mcp --open "$work/part.mitcad"

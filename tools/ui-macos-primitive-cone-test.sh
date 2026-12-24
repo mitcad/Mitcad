@@ -18,7 +18,7 @@ ui_init "$1" "$2"
 UI_TIMEOUT=120
 export MITCAD_TEST_WORK=$UI_OUT/files
 mkdir -p "$MITCAD_TEST_WORK"
-MITCAD_TEST_INPUT=$here/ui-scripts/primitive-cone.mitcad-ui MITCAD_TEST_STEP_MS=100 MITCAD_LOG_VOLUMES=1 \
+MITCAD_TEST_INPUT=$here/ui-scripts/primitive-cone.mitcad-ui MITCAD_LOG_VOLUMES=1 \
   ui_run_app primitive-cone --ui=qt --no-recovery --no-mcp
 ui_expect_log '^TestDriver: done' 'a cone placed on XY and made a frustum, its volumes and faces'
 ui_expect_no_log 'TestDriver: FAIL' 'no failed primitive cone assertion'

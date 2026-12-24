@@ -42,7 +42,8 @@ inline constexpr const char* kRecoveryAtStartProperty = "mitcadRecoveryAtStart";
 // The modal dialog open now (QApplication::activeModalWidget), or null.
 QWidget* openDialog();
 
-// A dialog's title, else its class.
+// A dialog's title as an agent gets it (agent::titleForAgents), else its
+// class.
 QString dialogName(const QWidget* dialog);
 
 // Whether `dialog` is the recovery question of the start-up, or a question

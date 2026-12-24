@@ -5,7 +5,9 @@
 //! of every part of the corpus (`history_corpus`) and of a reported part
 //! (`history_reported`, mitcad#4551), the stored body of a reported older
 //! part (`stored_body_reported`, mitcad#4887), the regions a shared
-//! sketch's cuts take on a corpus sign (`history_contours`, mitcad#5199).
+//! sketch's cuts take on a corpus sign (`history_contours`, mitcad#5199),
+//! the fillets, chamfer and shell of reported parts of 2006
+//! (`history_older_blends`, mitcad#5923).
 //! The three
 //! whole-corpus tests (`corpus`, `history_corpus`, `mates_corpus`) are
 //! ignored in `core.sldprt`: together they run far longer than its time
@@ -23,6 +25,7 @@ mod history_contours;
 mod history_corpus;
 mod history_nist;
 mod history_older_angles;
+mod history_older_blends;
 mod history_older_reported;
 mod history_reported;
 mod mates_corpus;

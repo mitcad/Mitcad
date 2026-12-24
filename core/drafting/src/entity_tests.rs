@@ -349,6 +349,7 @@ pub(crate) fn every_kind(first: u64, n: &Names) -> Vec<Entity> {
                 RawGroup::new(3, "body"),
             ],
             loops: Vec::new(),
+            stored: Vec::new(),
         }),
         EntityKind::Tolerance(Tolerance {
             at: [20.0, 20.0],

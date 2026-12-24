@@ -57,7 +57,8 @@ std::optional<NewDesignSaveAnswer> askNewDesignSave(QWidget* parent, const QStri
   QPushButton* cancel = box.addButton(QMessageBox::Cancel);
   auto* remember = new QCheckBox(QObject::tr("&Remember my choice"), &box);
   remember->setObjectName(QStringLiteral("newDesignSaveRemember"));
-  remember->setToolTip(QObject::tr("Save of a new design on the General page of Tools › Preferences asks again"));
+  remember->setToolTip(
+      QObject::tr("Save of a new design on the Files and Saving page of Tools › Preferences asks again"));
   box.setCheckBox(remember);
   box.setDefaultButton(project);
   box.setEscapeButton(cancel);

@@ -41,7 +41,7 @@ else
   export TURNTABLE_OUTPUT='PNG frames' TURNTABLE_EXT=-frames
 fi
 "$cli" run "$here/ui-scripts/turntable-animation.json" --save "$MITCAD_TEST_WORK/turntable-animation.mitcad" || exit 1
-MITCAD_TEST_INPUT=$here/ui-scripts/turntable-animation.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$here/ui-scripts/turntable-animation.mitcad-ui \
   ui_run_app turntable-animation --ui=qt --no-recovery --no-mcp --open "$MITCAD_TEST_WORK/turntable-animation.mitcad"
 ui_expect_log 'Turntable frame 12 of 24: explode Explode1 at 1[.]43 s' 'the exploded view under way in its middle frame'
 ui_expect_log 'explode-frames: 24 frames, 320 x 240' 'the exploded view: 24 frames'

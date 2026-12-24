@@ -63,7 +63,11 @@ fn outside_stretches(cut: &Path, cleared: &Area, step: f64) -> Vec<(f64, f64)> {
 
 /// The stretches `(from, to)` along `cut` where `wanted` holds, found
 /// every `step` and pinned down by halving.
-fn stretches_where(cut: &Path, step: f64, wanted: impl Fn([f64; 2]) -> bool) -> Vec<(f64, f64)> {
+pub(super) fn stretches_where(
+    cut: &Path,
+    step: f64,
+    wanted: impl Fn([f64; 2]) -> bool,
+) -> Vec<(f64, f64)> {
     let total = cut.length();
     let n = ((total / step).ceil() as usize).max(2);
     let outside = |t: f64| cut.point_at(t).is_some_and(&wanted);
@@ -102,7 +106,7 @@ fn stretches_where(cut: &Path, step: f64, wanted: impl Fn([f64; 2]) -> bool) -> 
 
 /// The stretches of a closed loop to cut, each lengthened by `ext` at
 /// both ends; those closer than that joined, round the start too.
-fn pieces_of_loop(cut: &Path, stretches: &[(f64, f64)], ext: f64) -> Vec<Path> {
+pub(super) fn pieces_of_loop(cut: &Path, stretches: &[(f64, f64)], ext: f64) -> Vec<Path> {
     let total = cut.length();
     if stretches.is_empty() || total <= 0.0 {
         return Vec::new();
@@ -278,7 +282,7 @@ fn cut_levels(
             };
             b.retract_to(start, hop);
             b.rapid([start[0], start[1], heights.approach()]);
-            enter(&mut b, entry, p, top, z, cutting.plunge_feed, space);
+            enter(&mut b, entry, p, top, z, cutting.entry_feeds(), space);
             p.cut(&mut b, z, z, cutting.feed);
             entered = true;
         }
@@ -498,6 +502,7 @@ mod tests {
                 spindle_rpm: 20000.0,
                 feed: 800.0,
                 plunge_feed: 200.0,
+                ramp_feed: None,
             },
             entry: Entry::Plunge,
         }
@@ -586,6 +591,7 @@ mod tests {
             spindle_rpm: 20000.0,
             feed: 800.0,
             plunge_feed: 200.0,
+            ramp_feed: None,
         }
     }
 

@@ -47,7 +47,7 @@ if ($LASTEXITCODE -ne 0 -or -not (Test-Path $active)) { Ui-Fail "mitcad-cli: $($
 if (-not (Select-String -Quiet -Path $active -Pattern '"active_component": *"C1"')) { Ui-Fail 'the file does not store Bracket active' }
 
 # Part1..Part16, each a component with a cylinder of its own: 4 rows of the
-# root and 3 of each part (its row, Bodies, the body).
+# root and 3 of each part (its row, Bodies, the body, named as the part).
 $largeScript = Join-Path $work 'large.json'
 $large = Join-Path $work 'large.mitcad'
 $lines = @('[')
@@ -67,7 +67,7 @@ Ui-StartApp 'browser-open-active' @('--open', $active)
 Ui-ExpectLog 'Opened with C1 active, as saved (unmodified)' 'Bracket is active as saved, the design unmodified'
 Ui-ExpectLog 'Browser opened expanded: ' 'a small design opens expanded'
 if (Ui-LogLines | Where-Object { $_.Contains('Browser opened folded') }) { Ui-Fail 'the small design opened folded' }
-Ui-ExpectLog 'Browser Root/Bracket:1/Bodies/Body1 at' "Bracket's rows are open"
+Ui-ExpectLog 'Browser Root/Bracket:1/Bodies/Bracket at' "Bracket's rows are open"
 Ui-Sync
 # The empty design of the start had its Component1 active: the view's
 # active component is Bracket's now.
@@ -98,7 +98,7 @@ Write-Host 'ok   Part1 is folded'
 Ui-Mark
 Ui-Step 'open Part1'                     { Ui-ClickLogged 'Browser arrow Root/Part1:1' }
 Ui-ExpectNew 'Browser Root/Part1:1/Bodies at' 'its Bodies folder is in sight'
-if ((Since-Mark 'Browser Root/Part1:1/Bodies/Body').Count -gt 0) { Ui-Fail "Part1's Bodies folder is open" }
+if ((Since-Mark 'Browser Root/Part1:1/Bodies/Part1').Count -gt 0) { Ui-Fail "Part1's Bodies folder is open" }
 Write-Host 'ok   and folded'
 
 Write-Host '--- 3. Collapse All keeps the root open'

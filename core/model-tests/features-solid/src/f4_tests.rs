@@ -733,6 +733,40 @@ fn copies_kept_to_the_bodies_reach_the_copies_of_those_bodies() {
 }
 
 #[test]
+fn a_copied_join_joins_the_copy_of_the_body_it_merged() {
+    // mitcad#2930: a second body, then an extrusion that joins it to the
+    // block, both patterned with the copies kept to the bodies the features
+    // changed. The second body went into the block, but its copy is a body
+    // of the pattern until the join's copy joins it to the block too.
+    let mut b = block();
+    let extrusion = |doc: &mut Document<MockKernel>, at: f64, operation: &str| {
+        let sketch = doc.add_sketch(SketchPlane::Xy).unwrap().uid;
+        let region = doc.add_circle(sketch, [at, 10.0], &num(5.0)).unwrap();
+        add(
+            doc,
+            json!({"type": "extrude",
+                   "profiles": [{"sketch": sketch, "region": region.region}],
+                   "extent": {"type": "distance", "distance": 30}, "operation": operation}),
+        )
+    };
+    let second = extrusion(&mut b.doc, 10.0, "new_body");
+    assert_eq!(uids(&b.doc).len(), 2);
+    let join = extrusion(&mut b.doc, 12.0, "join");
+    assert_eq!(uids(&b.doc), ["F2.b0"]);
+    let pattern = add(
+        &mut b.doc,
+        json!({"type": "rectangular_pattern",
+               "objects": {"type": "features", "features": [second, join]},
+               "direction1": {"axis": {"type": "origin", "axis": "x"}, "quantity": 2,
+                              "distance": 20},
+               "distance_type": "spacing", "compute": "identical",
+               "original_bodies": true}),
+    );
+    assert_eq!(status(&b.doc, pattern), FeatureStatus::Ok);
+    assert_eq!(uids(&b.doc), ["F2.b0"]);
+}
+
+#[test]
 fn copies_of_features_can_keep_to_the_bodies_the_feature_changed() {
     let mut b = block();
     let (cut, _) = hole(&mut b.doc);

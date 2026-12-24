@@ -21,7 +21,6 @@ set -uo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 . "$here/ui-test-lib.sh"
 trap 'ui_cleanup' EXIT
-export MITCAD_TEST_STEP_MS=100
 export MITCAD_TEST_INPUT=$here/ui-scripts/view-resize-redraw.mitcad-ui
 conf=$XDG_CONFIG_HOME/Mitcad/Mitcad.conf
 ui_start_display

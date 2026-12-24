@@ -10,7 +10,15 @@
 //! files sent as a version in review (the manifest checked, the library's
 //! id kept for its first project, a version sent twice refused).
 //!
+//! A component's page has its votes, the caller's vote and its open
+//! reports; a vote (`PUT .../vote`, an account's, one per component, none
+//! on one's own library) and a report (`POST /reports` on a component, no
+//! account needed) are kept in memory (mitcad#1962). `/fake/libraries`
+//! lists both, and `/fake/library-votes` (`refuse`: `email_unverified` or
+//! `account_too_new`, "" none) refuses votes as the service does.
+//!
 //! What it simplifies: no curators' queue or group proposals' endpoints;
+//! the votes' score stays 0;
 //! the test script's control `/fake/library-review` is the curator: it
 //! approves (each manifest category placed in the group the control names
 //! for its path, else the group of the same path, made when there is none)
@@ -20,10 +28,29 @@
 //! A preview's ETag is its picture's hash; `If-None-Match` with it gets
 //! 304, and `/fake/library-previews` renders a library's current pictures
 //! again without a new version, as the service may (mitcad#4684).
+//! `/fake/library-add` adds a library with a design the test made, approved
+//! at once (mitcad#6182).
+//!
+//! Subscriber libraries (mitcad#6093, the service's mitcad-cloud#172): with
+//! the subscriptions on, a version has an access level (`everyone`, `pro`,
+//! `enterprise`), the catalogue lists closed libraries only when asked
+//! (`subscriber=true`), and a closed version's file list and blobs need a
+//! subscription in force that covers it (403 `subscription_required`), or
+//! to be the library's publisher. `/fake/library-subscription` gives,
+//! changes and ends an account's subscription; staff are not modelled.
+//! Whether the application shows them at all (mitcad-cloud#177) is
+//! `subscriber_libraries_shown` beside the groups, which
+//! `/fake/library-shown` sets for every caller: true, false (then no answer
+//! holds a closed library) or null (left out, as an older service does).
+
+use std::collections::BTreeMap;
 
 use mitcad_model::file::{empty_design, utc_text};
 use mitcad_vcs::library::edit::{place_text, same_place, valid_library_version};
-use mitcad_vcs::library::manifest::{LIBRARY_MANIFEST, Manifest, read_json};
+use mitcad_vcs::library::manifest::{
+    LIBRARY_MANIFEST, Manifest, PART_LIBRARY_LICENSE, is_part_library_license, read_json,
+};
+use mitcad_vcs::library::snapshot::is_closed;
 use serde_json::{Value, json};
 
 use super::activity::NewEntry;
@@ -61,6 +88,8 @@ pub struct LibraryVersionRow {
     pub files: Vec<VersionFile>,
     pub created: u64,
     pub reviewed: Option<u64>,
+    /// Who fetches it (mitcad#6093): `everyone`, `pro` or `enterprise`.
+    pub access: String,
 }
 
 /// A placed category: the manifest's id and path, its group, the version
@@ -91,6 +120,53 @@ pub struct LibraryWorld {
     pub libraries: Vec<LibraryRow>,
     /// How often `/fake/library-previews` rendered pictures again.
     pub renders: u32,
+    /// The votes, 1 or -1: by (library, component, account) (mitcad#1962).
+    pub votes: BTreeMap<(String, String, String), i64>,
+    /// The reports of components as they were sent, with their
+    /// `reporter` (an account's name, null without one).
+    pub reports: Vec<Value>,
+    /// The code votes are refused with now, "" none.
+    pub refuse_votes: String,
+    /// The library subscriptions are on (mitcad#6093).
+    pub subscriptions_on: bool,
+    /// `subscriber_libraries_shown` of the groups' answer; None: left out.
+    pub libraries_shown: Option<bool>,
+    /// Each account's subscription: its level and whether it is in force.
+    pub subscriptions: BTreeMap<String, (String, bool)>,
+}
+
+impl LibraryWorld {
+    /// Whether the answers hold the closed libraries: with the
+    /// subscriptions on and unless the application is not to show them.
+    fn closed_exist(&self) -> bool {
+        self.subscriptions_on && self.libraries_shown != Some(false)
+    }
+
+    /// A component's votes as `me` sees them.
+    fn vote_state(&self, me: Option<&str>, library: &str, component: &str) -> Value {
+        let (mut ups, mut downs, mut mine) = (0, 0, 0);
+        for ((of, on, account), value) in &self.votes {
+            if of == library && on == component {
+                if *value > 0 {
+                    ups += 1;
+                } else {
+                    downs += 1;
+                }
+                if me == Some(account.as_str()) {
+                    mine = *value;
+                }
+            }
+        }
+        json!({"ups": ups, "downs": downs, "score": 0.0, "my_vote": mine})
+    }
+
+    fn open_reports(&self, library: &str, component: &str) -> usize {
+        let reference = format!("{library}/{component}");
+        self.reports
+            .iter()
+            .filter(|r| r["ref"].as_str() == Some(reference.as_str()))
+            .count()
+    }
 }
 
 impl LibraryRow {
@@ -106,6 +182,32 @@ fn not_found() -> Response {
         "not_found",
         "It does not exist, or you cannot see it.",
         None,
+    )
+}
+
+/// The refusal of a closed version's content, as the service words it.
+fn subscription_required(level: &str, signed_in: bool) -> Response {
+    let (name, need) = if level == "enterprise" {
+        ("Enterprise", "an Enterprise subscription")
+    } else {
+        ("Pro", "a Pro or Enterprise subscription")
+    };
+    let message = if signed_in {
+        format!(
+            "This library is for MitCad {name} subscribers: its pictures and details are public, \
+             but fetching it needs {need}."
+        )
+    } else {
+        format!(
+            "This library is for MitCad {name} subscribers: sign in with an account that has \
+             {need} to fetch it. Its pictures and details are public."
+        )
+    };
+    Response::error(
+        403,
+        "subscription_required",
+        &message,
+        Some(json!({"level": level})),
     )
 }
 
@@ -251,14 +353,139 @@ impl World {
         false
     }
 
+    /// Whether `me` (None: signed out) may fetch the content of version
+    /// `at` of a library (mitcad#6093).
+    fn fetches(&self, me: Option<&str>, index: usize, at: &LibraryVersionRow) -> bool {
+        if !is_closed(&at.access) {
+            return true;
+        }
+        let Some(me) = me else {
+            return false;
+        };
+        if me == self.libraries.libraries[index].publisher {
+            return true;
+        }
+        self.libraries.subscriptions_on
+            && self
+                .libraries
+                .subscriptions
+                .get(me)
+                .is_some_and(|(level, active)| {
+                    *active && (*level == at.access || level == "enterprise")
+                })
+    }
+
+    /// `GET /account/subscription`: 404 while the subscriptions are off.
+    pub(super) fn account_subscription(&self, me: &str) -> Response {
+        if !self.libraries.subscriptions_on {
+            return not_found();
+        }
+        let answer = match self.libraries.subscriptions.get(me) {
+            Some((level, active)) => json!({"active": active, "level": level}),
+            None => json!({"active": false, "level": null}),
+        };
+        Response::json(200, &answer)
+    }
+
+    /// `/fake/library-subscription` (mitcad#6093): the subscription of the
+    /// account `email` (left out: the one that signs in) becomes `level`
+    /// (`pro` or `enterprise`) in force; without a level the one it has
+    /// ends. `on` turns the subscriptions on or off.
+    pub(super) fn library_subscription_control(&mut self, body: &Value) -> Response {
+        if let Some(on) = body["on"].as_bool() {
+            self.libraries.subscriptions_on = on;
+        }
+        let account = match body["email"].as_str() {
+            Some(email) => match self.account_by_email(email) {
+                Some(account) => account.id.clone(),
+                None => return Response::error(404, "not_found", "no such account", None),
+            },
+            None => self.sign_in_as.clone(),
+        };
+        match body["level"].as_str() {
+            Some(level) if is_closed(level) => {
+                self.libraries
+                    .subscriptions
+                    .insert(account.clone(), (level.to_owned(), true));
+            }
+            Some(_) => return Response::error(400, "bad_request", "no such level", None),
+            None => {
+                if let Some(subscription) = self.libraries.subscriptions.get_mut(&account) {
+                    subscription.1 = false;
+                }
+            }
+        }
+        Response::json(
+            200,
+            &json!({"on": self.libraries.subscriptions_on,
+                    "subscription": self.libraries.subscriptions.get(&account)
+                        .map(|(level, active)| json!({"level": level, "active": active}))}),
+        )
+    }
+
+    /// `/fake/library-shown` (mitcad#6093): `shown` true, false or null.
+    pub(super) fn library_shown_control(&mut self, body: &Value) -> Response {
+        self.libraries.libraries_shown = body["shown"].as_bool();
+        Response::json(200, &json!({"shown": self.libraries.libraries_shown}))
+    }
+
+    /// Makes version `version` of the library `key` one for subscribers of
+    /// `access` (`everyone`: an open one). False when there is none.
+    pub fn set_library_access(&mut self, key: &str, version: &str, access: &str) -> bool {
+        let Some(index) = self.library_index(key) else {
+            return false;
+        };
+        let row = self.libraries.libraries[index]
+            .versions
+            .iter_mut()
+            .find(|v| v.version == version);
+        match row {
+            Some(row) => {
+                row.access = access.to_owned();
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// The parts of closed libraries among a publication's `library_uses`
+    /// (`SubscriberPart`, mitcad#6093).
+    pub(super) fn subscriber_parts(&self, uses: &Value) -> Vec<Value> {
+        uses.as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|used| {
+                let library = self.library_index(used["library"].as_str()?)?;
+                let library = &self.libraries.libraries[library];
+                let manifest = manifest_of(library.current()?);
+                let component = manifest.component(used["component"].as_str()?)?;
+                let licence = manifest.license_of(component)?;
+                is_part_library_license(&licence).then(|| {
+                    json!({"library": library.key, "library_name": manifest.name,
+                           "component": component.id, "name": component.name,
+                           "licence": licence})
+                })
+            })
+            .collect()
+    }
+
     /// The listed components: each approved library's current version's
-    /// components with their home group (None until placed).
-    fn listed_components(&self) -> Vec<(usize, Value, Option<String>)> {
+    /// components with their home group (None until placed), their votes
+    /// as `me` sees them. A closed library's only when `subscriber` and the
+    /// subscriptions are on (mitcad#6093).
+    fn listed_components(
+        &self,
+        me: Option<&str>,
+        subscriber: bool,
+    ) -> Vec<(usize, Value, Option<String>)> {
         let mut out = Vec::new();
         for (index, library) in self.libraries.libraries.iter().enumerate() {
             let Some(current) = library.current() else {
                 continue;
             };
+            if is_closed(&current.access) && !(subscriber && self.libraries.closed_exist()) {
+                continue;
+            }
             let manifest = manifest_of(current);
             for component in &manifest.components {
                 let home = component_paths(&manifest, &component.id).into_iter().next();
@@ -272,9 +499,10 @@ impl World {
                 // A preview when the version has the component's picture.
                 let preview = file_blob(current, &component.preview)
                     .map(|_| preview_url(&library.key, &component.id));
+                let votes = self.libraries.vote_state(me, &library.key, &component.id);
                 let card = json!({
                     "library": {"key": library.key, "name": manifest.name, "official": false,
-                                "version": current.version},
+                                "version": current.version, "access": current.access},
                     "key": component.id,
                     "name": component.name,
                     "standard": component.standard,
@@ -282,8 +510,11 @@ impl World {
                     "group": group.as_deref().map(|g| self.group_ref(g)),
                     "licence": manifest.license_of(component).unwrap_or_default(),
                     "tags": component.keywords,
-                    "rows": 0, "ups": 0, "downs": 0, "score": 0.0, "my_vote": 0,
-                    "verified": false, "open_reports": 0, "used_in": 0,
+                    "rows": 0, "ups": votes["ups"], "downs": votes["downs"],
+                    "score": votes["score"], "my_vote": votes["my_vote"],
+                    "verified": false,
+                    "open_reports": self.libraries.open_reports(&library.key, &component.id),
+                    "used_in": 0,
                     "preview_url": preview, "viewer_url": null,
                     "updated_at": utc_text(current.reviewed.unwrap_or(current.created)),
                 });
@@ -312,6 +543,8 @@ impl World {
             "state": version.state, "review_reason": version.reason,
             "rejected_components": rejected,
             "reviewed_at": version.reviewed.map(utc_text),
+            "access": version.access,
+            "licence": manifest_of(version).license.unwrap_or_default(),
         })
     }
 
@@ -329,12 +562,21 @@ impl World {
             return None;
         }
         let shown = current.or_else(|| library.versions.last())?;
+        // With the subscriptions off, or while the application is not to
+        // show them, a closed library does not exist to others than its
+        // publisher (mitcad#6093).
+        let hidden = |v: &LibraryVersionRow| {
+            is_closed(&v.access) && !self.libraries.closed_exist() && !sees_review
+        };
+        if hidden(shown) {
+            return None;
+        }
         let manifest = manifest_of(shown);
         let versions: Vec<Value> = library
             .versions
             .iter()
             .rev()
-            .filter(|v| sees_review || v.state == "approved")
+            .filter(|v| (sees_review || v.state == "approved") && !hidden(v))
             .map(Self::library_version_json)
             .collect();
         let mut page = json!({
@@ -353,6 +595,8 @@ impl World {
         if let Some(current) = current {
             page["current"] = Self::library_version_json(current);
         }
+        page["access"] = json!(shown.access);
+        page["can_fetch"] = json!(self.fetches(me, index, shown));
         Some(page)
     }
 
@@ -391,7 +635,8 @@ impl World {
                     .get("q")
                     .map(|q| q.trim().to_lowercase())
                     .unwrap_or_default();
-                let listed = self.listed_components();
+                // The tree counts the closed libraries' components too.
+                let listed = self.listed_components(me, true);
                 let mut items: Vec<Value> = self
                     .libraries
                     .groups
@@ -423,7 +668,12 @@ impl World {
                         .to_lowercase()
                         .cmp(&b["path"].as_str().unwrap_or("").to_lowercase())
                 });
-                Response::json(200, &json!({"items": items}))
+                let mut tree = json!({"items": items});
+                if let Some(shown) = self.libraries.libraries_shown {
+                    tree["subscriber_libraries_shown"] =
+                        json!(shown && self.libraries.subscriptions_on);
+                }
+                Response::json(200, &tree)
             }
             ("GET", ["library-components"]) => {
                 let q = request
@@ -452,8 +702,10 @@ impl World {
                         .then(|| category.clone());
                     Some(by_id.or_else(|| self.group_of_path(&category, false)))
                 };
+                let subscriber =
+                    request.query.get("subscriber").map(String::as_str) == Some("true");
                 let items: Vec<Value> = self
-                    .listed_components()
+                    .listed_components(me, subscriber)
                     .into_iter()
                     .filter(|(index, card, group)| {
                         let library = &self.libraries.libraries[*index];
@@ -521,6 +773,13 @@ impl World {
                 };
                 let library = &self.libraries.libraries[index];
                 let row = &library.versions[at];
+                if !self.fetches(me, index, row) {
+                    return Some(if self.libraries.closed_exist() {
+                        subscription_required(&row.access, me.is_some())
+                    } else {
+                        not_found()
+                    });
+                }
                 let manifest = manifest_of(row);
                 let files: Vec<Value> = row
                     .files
@@ -546,6 +805,35 @@ impl World {
                                                 library.key, row.version)}),
                 )
             }
+            // A component's page (mitcad#1962): its card with what only
+            // the page tells.
+            ("GET", ["libraries", key, "components", component]) => {
+                let Some((index, mut page, _)) =
+                    self.listed_components(me, true)
+                        .into_iter()
+                        .find(|(index, card, _)| {
+                            self.libraries.libraries[*index].key == *key
+                                && card["key"].as_str() == Some(*component)
+                        })
+                else {
+                    return Some(not_found());
+                };
+                let library = &self.libraries.libraries[index];
+                if let Some(found) = library
+                    .current()
+                    .map(manifest_of)
+                    .as_ref()
+                    .and_then(|m| m.component(component))
+                {
+                    page["description"] = json!(found.description);
+                    page["path"] = json!(found.path);
+                }
+                page["removed"] = json!(false);
+                page["hidden"] = json!(false);
+                Response::json(200, &page)
+            }
+            // A report of a component (mitcad#1962): no account needed.
+            ("POST", ["reports"]) => self.report_component(me, &request.json()),
             ("GET", ["libraries", key, "components", component, "preview"]) => {
                 let Some(index) = self.library_index(key) else {
                     return Some(not_found());
@@ -595,6 +883,13 @@ impl World {
                     return Some(not_found());
                 };
                 let library = &self.libraries.libraries[index];
+                if !self.fetches(me, index, &library.versions[at]) {
+                    return Some(if self.libraries.closed_exist() {
+                        subscription_required(&library.versions[at].access, me.is_some())
+                    } else {
+                        not_found()
+                    });
+                }
                 let named = library.versions[at]
                     .files
                     .iter()
@@ -758,6 +1053,7 @@ impl World {
             files,
             created: now(),
             reviewed: None,
+            access: "everyone".to_owned(),
         });
         match self.library_json(Some(me), index) {
             Some(page) => Response::json(201, &page),
@@ -942,8 +1238,131 @@ impl World {
         )
     }
 
-    /// `/fake/libraries`: every library's versions with their states, and
-    /// the tree's paths.
+    /// `/fake/library-add` (mitcad#6182): a library of Ben Example approved
+    /// at once: its `manifest` and `design`, the design file's JSON, which
+    /// every component of it gets. For a design the scenarios have none of
+    /// (one with a table of sizes).
+    pub(super) fn library_add_control(&mut self, body: &Value) -> Response {
+        let manifest = &body["manifest"];
+        let ben = self
+            .account_by_email("ben@example.invalid")
+            .map(|account| account.id.clone());
+        let (Some(ben), Some(key), true) =
+            (ben, manifest["id"].as_str(), body["design"].is_object())
+        else {
+            return Response::error(400, "bad_request", "no manifest or design", None);
+        };
+        if self.library_index(key).is_some() {
+            return Response::error(409, "library_taken", "the library is there", None);
+        }
+        let key = self.add_approved_library(&ben, manifest, &body["design"].to_string());
+        Response::json(200, &json!({"library": key}))
+    }
+
+    /// `PUT /libraries/{key}/components/{component}/vote`.
+    pub(super) fn vote_component(
+        &mut self,
+        me: &str,
+        key: &str,
+        component: &str,
+        body: &Value,
+    ) -> Response {
+        let Some(value) = body["value"].as_i64().filter(|v| (-1..=1).contains(v)) else {
+            return Response::error(
+                400,
+                "bad_request",
+                "Vote up (1), down (-1) or take the vote back (0).",
+                None,
+            );
+        };
+        match self.libraries.refuse_votes.as_str() {
+            "email_unverified" => {
+                return Response::error(
+                    403,
+                    "email_unverified",
+                    "Verify your e-mail address to vote: open the link we sent you, or ask for a new one under Account.",
+                    None,
+                );
+            }
+            "account_too_new" => {
+                return Response::error(
+                    403,
+                    "account_too_new",
+                    "New accounts can vote 3 days after signing up. You can report a problem with a component now.",
+                    Some(json!({"vote_from": "2026-12-24T12:00:00Z"})),
+                );
+            }
+            _ => {}
+        }
+        let listed = self.library_index(key).filter(|index| {
+            self.libraries.libraries[*index]
+                .current()
+                .is_some_and(|v| manifest_of(v).component(component).is_some())
+        });
+        let Some(index) = listed else {
+            return not_found();
+        };
+        if self.libraries.libraries[index].publisher == me {
+            return Response::error(
+                403,
+                "own_library",
+                "You cannot vote on your own library; others' votes rank it.",
+                None,
+            );
+        }
+        let vote = (key.to_owned(), component.to_owned(), me.to_owned());
+        if value == 0 {
+            self.libraries.votes.remove(&vote);
+        } else {
+            self.libraries.votes.insert(vote, value);
+        }
+        Response::json(200, &self.libraries.vote_state(Some(me), key, component))
+    }
+
+    /// `POST /reports` on a component: kept as it was sent.
+    fn report_component(&mut self, me: Option<&str>, body: &Value) -> Response {
+        if body["good_faith"].as_bool() != Some(true) {
+            return Response::error(
+                400,
+                "bad_request",
+                "Confirm that you believe in good faith that the report is accurate and complete.",
+                None,
+            );
+        }
+        let reference = body["ref"].as_str().unwrap_or("");
+        let known = body["kind"].as_str() == Some("component")
+            && reference.split_once('/').is_some_and(|(key, component)| {
+                self.library_index(key).is_some_and(|index| {
+                    self.libraries.libraries[index]
+                        .current()
+                        .is_some_and(|v| manifest_of(v).component(component).is_some())
+                })
+            });
+        if !known {
+            return Response::error(
+                404,
+                "not_found",
+                "Could not report it: it is not available any more.",
+                None,
+            );
+        }
+        let mut report = body.clone();
+        report["reporter"] = json!(me.map(|me| self.name_of(me)));
+        self.libraries.reports.push(report);
+        Response::empty(201)
+    }
+
+    /// `/fake/library-votes`: `refuse` votes with that code, "" none.
+    pub(super) fn library_votes_control(&mut self, body: &Value) -> Response {
+        body["refuse"]
+            .as_str()
+            .unwrap_or("")
+            .clone_into(&mut self.libraries.refuse_votes);
+        Response::json(200, &json!({"refuse": self.libraries.refuse_votes}))
+    }
+
+    /// `/fake/libraries`: every library's versions with their states, the
+    /// tree's paths, and the votes and reports of components.
     pub(super) fn libraries_control(&self) -> Response {
         let libraries: Vec<Value> = self
             .libraries
@@ -967,7 +1386,20 @@ impl World {
             .map(|g| self.group_path(&g.id))
             .collect();
         groups.sort();
-        Response::json(200, &json!({"libraries": libraries, "groups": groups}))
+        let votes: Vec<Value> = self
+            .libraries
+            .votes
+            .iter()
+            .map(|((library, component, account), value)| {
+                json!({"library": library, "component": component,
+                       "account": self.name_of(account), "value": value})
+            })
+            .collect();
+        Response::json(
+            200,
+            &json!({"libraries": libraries, "groups": groups, "votes": votes,
+                    "reports": self.libraries.reports}),
+        )
     }
 
     /// A library version's files as versions of `project`'s files (a file
@@ -1044,6 +1476,7 @@ impl World {
                 files,
                 created: now(),
                 reviewed: Some(now()),
+                access: "everyone".to_owned(),
             });
         true
     }
@@ -1105,6 +1538,7 @@ impl World {
                 files,
                 created: now(),
                 reviewed: Some(now()),
+                access: "everyone".to_owned(),
             }],
             placement,
         });
@@ -1183,4 +1617,103 @@ fn library_world(design: &str, versions: &[&str]) -> World {
     }
     world.log.clear();
     world
+}
+
+/// A design with two sizes, a round pin 10 mm across and 20 mm (`M10x20`)
+/// or 30 mm long (`M10x30`): what the subscriber libraries of the scenario
+/// `subscriber-libraries` hold.
+const PIN_DESIGN: &str = r#"{
+  "format": "mitcad",
+  "version": 2,
+  "units": { "length": "mm", "angle": "deg" },
+  "parameters": [
+    { "name": "Length", "expression": "20 mm", "unit": "mm", "value": 20.0 },
+    { "name": "d1", "expression": "10 mm", "unit": "mm", "value": 10.0,
+      "comment": "Sketch1 diameter", "owner": "F1" },
+    { "name": "d2", "expression": "Length", "unit": "mm", "value": 20.0,
+      "comment": "Extrude1 distance", "owner": "F2" }
+  ],
+  "configurations": {
+    "options": ["Length"], "closed": true, "parameters": [], "default": "M10x20",
+    "rows": [
+      { "name": "M10x20", "values": { "Length": "20 mm" } },
+      { "name": "M10x30", "values": { "Length": "30 mm" } }
+    ]
+  },
+  "features": [
+    { "uid": "F1", "name": "Sketch1", "type": "sketch", "plane": "xy",
+      "entities": [
+        { "id": "c1", "type": "circle", "center": "p2", "radius": 5.0 },
+        { "id": "p2", "type": "point", "at": [0.0, 0.0], "fixed": true }
+      ],
+      "dimensions": [{ "id": "k1", "type": "diameter", "curve": "c1", "value": "d1" }] },
+    { "uid": "F2", "name": "Extrude1", "type": "extrude",
+      "profiles": [{ "sketch": "F1", "region": "r{c1}" }],
+      "extent": { "type": "distance", "distance": "d2" }, "operation": "new_body" }
+  ],
+  "bodies": [{ "uid": "F2.b0", "name": "Body1" }]
+}
+"#;
+
+/// The scenario `libraries` with the library subscriptions on and two
+/// libraries for subscribers (mitcad#6093), published by Ben Example:
+/// `precision-pins` 1.0.0 for Pro ("Precision pins": the Dowel pin in
+/// Fasteners/Pins) and `machine-pins` 1.0.0 for Enterprise ("Machine
+/// pins": the Index pin there), both in two sizes. Ada Example, who signs
+/// in, has no subscription until `/fake/library-subscription` gives one.
+pub fn seeded_subscriber_libraries() -> World {
+    let mut world = library_world(BLOCK_DESIGN, &["1.0.0"]);
+    world.libraries.subscriptions_on = true;
+    world.libraries.libraries_shown = Some(true);
+    let ben = world
+        .account_by_email("ben@example.invalid")
+        .expect("Ben")
+        .id
+        .clone();
+    for (key, component, access) in [
+        ("precision-pins", "dowel-pin", "pro"),
+        ("machine-pins", "index-pin", "enterprise"),
+    ] {
+        world.add_approved_library(
+            &ben,
+            &subscriber_manifest(key, component, "1.0.0"),
+            PIN_DESIGN,
+        );
+        world.set_library_access(key, "1.0.0", access);
+    }
+    world.log.clear();
+    world
+}
+
+/// The manifest of one of the scenario's subscriber libraries.
+fn subscriber_manifest(key: &str, component: &str, version: &str) -> Value {
+    let words = |id: &str| {
+        let text = id.replace('-', " ");
+        let mut letters = text.chars();
+        letters.next().map_or_else(String::new, |first| {
+            first.to_uppercase().collect::<String>() + letters.as_str()
+        })
+    };
+    json!({"format": "mitcad-library", "version": 1, "id": key, "name": words(key),
+           "license": PART_LIBRARY_LICENSE, "library_version": version,
+           "authors": ["MitCad"],
+           "categories": [{"id": "pins", "name": "Fasteners/Pins"}],
+           "components": [{"id": component, "path": format!("pins/{component}.mitcad"),
+                           "name": words(component), "standard": "ISO 2338",
+                           "category": "pins", "keywords": ["pin"],
+                           "designation": "{standard} {config}",
+                           "preview": format!("previews/{component}.png")}]})
+}
+
+impl World {
+    /// A newer version of the scenario's Pro library `precision-pins`,
+    /// approved at once, for subscribers of `access`.
+    pub fn add_precision_pins(&mut self, version: &str, access: &str) {
+        let mut manifest = subscriber_manifest("precision-pins", "dowel-pin", version);
+        if !is_closed(access) {
+            manifest["license"] = json!("MIT");
+        }
+        assert!(self.add_approved_version("precision-pins", &manifest, PIN_DESIGN));
+        self.set_library_access("precision-pins", version, access);
+    }
 }

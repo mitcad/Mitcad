@@ -18,6 +18,8 @@ geometry.suite.thread.*	family	2026-12-16	numbered parts of the geometry suite's
 iam.corpus_reorient.*	family	2026-12-16	shards of one corpus test
 sldprt.corpus.*	family	2026-12-16	shards of one corpus read
 sldprt.corpus_reads.*	family	2026-12-16	shards of one corpus read, every twelfth file each
+sldprt.corpus_slow.*	family	2026-12-22	the .sldprt corpus's parts of 30 s or more, two a test
+sldprt.corpus_slow.*	twice-daily	2026-12-22	mitcad#6059: the four parts of 30 s or more, each about as long alone as a whole sldprt.corpus.* test; the rest of the corpus stays in the bundle checks
 app.ui-linux-assistant-setup	twice-daily	2026-12-18	rule C: median 65 s, 935 bundle runs, no-fix 0/1546
 app.ui-linux-formula-builder	twice-daily	2026-12-18	rule C: median 32 s, 935 bundle runs, no-fix 0/1545
 app.ui-linux-selection-owners	twice-daily	2026-12-18	rule C: median 31 s, 935 bundle runs, no-fix 0/1526
@@ -150,7 +152,8 @@ ui-hole-entry	twice-daily	2026-12-18	rule C: median 46 s, 707 bundle runs, no-fi
 ui-import-listing	twice-daily	2026-12-18	rule C: median 41 s, 695 bundle runs, no-fix 2/1040
 ui-isolate-component-menu	twice-daily	2026-12-18	rule C: median 48 s, 481 bundle runs, no-fix 0/584
 ui-knob-over-cube	twice-daily	2026-12-18	rule C: median 31 s, 742 bundle runs, no-fix 0/1072
-ui-large-selection	twice-daily	2026-12-18	rule C: median 64 s, 769 bundle runs, no-fix 0/986
+ui-large-selection-quarters-reported	twice-daily	2026-12-22	mitcad#6178: the GitHub #1799 design's part of ui-large-selection, five of its seven minutes; the made nested components stay in the bundles
+ui-large-selection-reported	twice-daily	2026-12-22	mitcad#6061: the reported design's part of ui-large-selection, nearly all its opening
 ui-live	twice-daily	2026-12-18	rule C: median 59 s, 702 bundle runs, no-fix 2/1141
 ui-material-tool	twice-daily	2026-12-18	rule C: median 50 s, 867 bundle runs, no-fix 3/1240
 ui-mesh-tools	twice-daily	2026-12-18	rule C: median 46 s, 506 bundle runs, no-fix 2/656
@@ -187,6 +190,8 @@ ui-render-lights	twice-daily	2026-12-18	rule C: median 54 s, 629 bundle runs, no
 ui-render-section-toggle	twice-daily	2026-12-18	rule C: median 41 s, 631 bundle runs, no-fix 0/870
 ui-render-workspace	twice-daily	2026-12-18	rule C: median 32 s, 656 bundle runs, no-fix 0/824
 ui-ribbon-labels	twice-daily	2026-12-18	rule C: median 59 s, 545 bundle runs, no-fix 1/707
+ui-rvt-import-corpus	twice-daily	2026-12-22	mitcad#6061: one import of a large building; ui-rvt-import has the window's import in the bundles
+ui-section-bounds-reported	twice-daily	2026-12-22	mitcad#6061: the app stalls on the reported bottle; the made section tests stay in the bundles
 ui-section-caps	twice-daily	2026-12-18	rule C: median 31 s, 889 bundle runs, no-fix 2/1376
 ui-selectable	twice-daily	2026-12-18	rule C: median 76 s, 518 bundle runs, no-fix 0/621
 ui-selection-sets	twice-daily	2026-12-18	rule C: median 63 s, 645 bundle runs, no-fix 2/805
@@ -233,6 +238,7 @@ ui-view-face-zoom	twice-daily	2026-12-18	rule C: median 119 s, 491 bundle runs, 
 ui-view-orthographic-faces	twice-daily	2026-12-18	rule C: median 43 s, 449 bundle runs, no-fix 1/545
 ui-view-resize	twice-daily	2026-12-18	rule C: median 132 s, 368 bundle runs, no-fix 0/460
 ui-view-turntable	twice-daily	2026-12-18	rule C: median 42 s, 403 bundle runs, no-fix 0/492
+ui-wheel-zoom-glide-reported	twice-daily	2026-12-22	mitcad#6061: the reported design's part of ui-wheel-zoom-glide, nearly all its opening
 ui-where-used	twice-daily	2026-12-18	rule C: median 32 s, 510 bundle runs, no-fix 1/612
 app.layout_coverage	bundle	2026-12-18	pinned: covers ui-boost-button
 app.render_devices	bundle	2026-12-18	pinned: covers geometry.dressup_consumes_face.chains, geometry.join_many_bodies
@@ -279,3 +285,74 @@ ui-parameters-edit	bundle	2026-12-18	pinned: covers ui-parameter-grouping
 ui-sketch-select	bundle	2026-12-18	pinned: covers ui-curve-tools, ui-extrude-thin-curve-types, ui-large-selection, ui-selectable, ui-sheet-contour-options, ui-sketch-hide, ui-sketch-hide-bodies, ui-sketch-hover-reveal, ui-sketch-keep-selection, ui-sketch-move-text, ui-sketch-points, ui-sketch-snap-hold, ui-surface
 ui-sketch-symmetry-center	bundle	2026-12-18	pinned: covers ui-curve-tools, ui-extrude-thin-curve-types, ui-occurrence-face-sketch, ui-selectable, ui-sheet-contour-options, ui-sketch-hide, ui-sketch-hide-bodies, ui-sketch-hover-reveal, ui-sketch-keep-selection, ui-sketch-move-text, ui-sketch-points, ui-sketch-snap-hold, ui-surface
 ui-timber-wall	bundle	2026-12-18	pinned: covers ui-timber-floor-roof
+cli.f3d_reported_context_texts_more	twice-daily	2026-12-22	mitcad#6052: split off cli.f3d_reported_context_texts, four of its seven parameter changes on the design evaluated again
+cli.f3d_reported_spring_generator_sizes	twice-daily	2026-12-22	mitcad#6052: split off cli.f3d_reported_spring_generator, the three changes of over 20 s each on the design evaluated again
+cli.thread_alike_reported_hundred	twice-daily	2026-12-22	mitcad#6052: split off cli.thread_alike_reported, the hundred threads as reported
+cli.weld_branch_reported_kinds	twice-daily	2026-12-22	mitcad#6052: split off cli.weld_branch_reported, the weld found, picked edge by edge, cosmetic and rebuilt
+ui-timber-wall-more	twice-daily	2026-12-22	mitcad#6062: the parts of ui-timber-wall with Openings opened from Timber Frame and Lapped plates, split off so that it stays under 100 s
+ui-timber-wall-faces	twice-daily	2026-12-22	mitcad#6062: the parts of ui-timber-wall on other bodies' faces and in a long room, split off so that it stays under 100 s
+ui-sketch3d-more	twice-daily	2026-12-22	mitcad#6062: Fillet, the plane-bound tools and Rib of ui-sketch3d, split off so that it stays under 100 s
+ui-gear-kinds	twice-daily	2026-12-22	mitcad#6062: the slow gear kinds of ui-gear, split off so that it stays under 100 s; cli.gears_* measure their shapes
+ui-modify-more	twice-daily	2026-12-22	mitcad#6062: Move/Copy to Appearance and Replace Face onto a cylinder of ui-modify, split off so that it stays under 100 s
+ui-import-formats	twice-daily	2026-12-22	mitcad#6062: the imported formats of ui-import, split off so that it stays under 100 s; the cli.import_* tests read them in every check
+ui-draft-pull-ipt	twice-daily	2026-12-22	mitcad#6062: the real .ipt part of ui-draft-pull, whose import takes most of its time, split off so that it stays under 100 s
+cli.fillet_undefined_normal_chain_reported_whole	twice-daily	2026-12-22	mitcad#6054: every pick previewed, added and opened again, some 500 s; the reporter's first session runs in every bundle
+cli.combine_wrapped_ring_sections_reported.recompute-Body1-Body16	twice-daily	2026-12-22	mitcad#6055: split off join-Body1-Body16, whose longest run it was; the join, its preview and its reopening stay in the bundles
+cli.combine_wrapped_ring_sections_reported.recompute-Body16-Body1	twice-daily	2026-12-22	mitcad#6055: split off join-Body16-Body1, whose longest run it was; the join, its preview and its reopening stay in the bundles
+geometry.flex_route_places	twice-daily	2026-12-22	mitcad#6057: geometry.flex_route's design at the Docked layout's clicks and its half turn round a drum at raised and lowered ends; the test runs each case once in every check
+f3d.slow_designs.0b758b01	twice-daily	2026-12-23	mitcad#6282: one design's import, 649 s in the coverage run of 8.12.2026
+f3d.slow_designs.0e1db50b	twice-daily	2026-12-22	mitcad#6060: one design's import, up to 251 s; it was in a part of f3d.corpus_designs
+f3d.slow_designs.3282222f	twice-daily	2026-12-22	mitcad#6060: one design's import, up to 99 s; it was in a part of f3d.corpus_designs
+f3d.slow_designs.49ccc315	twice-daily	2026-12-22	mitcad#6060: one design's import, up to 111 s; it was in a part of f3d.corpus_designs
+f3d.slow_designs.57d68164	twice-daily	2026-12-22	mitcad#6060: one design's import, up to 70 s; it was in a part of f3d.corpus_designs
+f3d.slow_designs.5ef2dbd5	twice-daily	2026-12-22	mitcad#6060: one design's import, up to 74 s; it was in a part of f3d.corpus_designs
+f3d.slow_designs.6de035fa	twice-daily	2026-12-22	mitcad#6060: one design's import, up to 244 s; it was in a part of f3d.corpus_designs
+f3d.slow_designs.7b638e0c	twice-daily	2026-12-22	mitcad#6060: one design's import, up to 148 s; it was in a part of f3d.corpus_designs
+f3d.slow_designs.b832916a	twice-daily	2026-12-22	mitcad#6060: one design's import, up to 124 s; it was in a part of f3d.corpus_designs
+f3d.slow_designs.b8695c61	twice-daily	2026-12-22	mitcad#6060: one design's import, up to 104 s; it was in a part of f3d.corpus_designs
+f3d.slow_designs.db73863f	twice-daily	2026-12-22	mitcad#6060: one design's import, up to 150 s; it was in a part of f3d.corpus_designs
+f3d.slow_designs.e79e1d36	twice-daily	2026-12-22	mitcad#6060: one design's import, up to 124 s; it was in a part of f3d.corpus_designs
+f3d.slow_designs.f9d49409	twice-daily	2026-12-22	mitcad#6060: one design's import, up to 140 s; it was in a part of f3d.corpus_designs
+f3d.slow_designs.fc4f1709	twice-daily	2026-12-22	mitcad#6060: one design's import, up to 134 s; it was in a part of f3d.corpus_designs
+ui-project-open	twice-daily	2026-12-22	mitcad#6064: Open Project, split from ui-project
+ui-project-save	twice-daily	2026-12-22	mitcad#6064: Save to Project and Insert Component, split from ui-project
+ui-locks-take-over	twice-daily	2026-12-22	mitcad#6064: the three-instance and live updates parts, split from ui-locks
+ui-locks-idle	twice-daily	2026-12-22	mitcad#6064: idle time and remotes without locks, split from ui-locks
+ui-locks-replace	twice-daily	2026-12-22	mitcad#6064: documents replaced during a sync conflict, split from ui-locks
+ui-version-save-to-project	twice-daily	2026-12-22	mitcad#6064: files outside projects and no git user, split from ui-version
+ui-version-preservation	twice-daily	2026-12-22	mitcad#6064: versions that cannot be recorded, split from ui-version
+geometry.multi_turn_faces_cross_hole	twice-daily	2026-12-22	mitcad#5994: a part split from geometry.multi_turn_faces (twice-daily since 2026-12-18, rule C), in the category of the whole
+geometry.multi_turn_faces_cone	twice-daily	2026-12-22	mitcad#5994: a part split from geometry.multi_turn_faces (twice-daily since 2026-12-18, rule C), in the category of the whole
+core.cam_grblhal_long_sim	twice-daily	2026-12-22	mitcad#6058: the long programs split from core.cam_grblhal_sim, whose short ones have the same codes
+cli.dense_dxf_raise_timing_reported	twice-daily	2026-12-22	mitcad#5889: the owner's decision; a reported drawing's raise by Extrude Join within 100 s, a timeout opens a ticket to make the program faster
+ui-render-rest-timing-4k	twice-daily	2026-12-22	mitcad#5989: the 3840 x 2160 pass of ui-render-rest-timing, about 100 s of renders; the bundles keep 1920 x 1080
+ui-orbit-screens-ratio2	twice-daily	2026-12-22	mitcad#5989: ui-orbit-screens at device pixel ratio 2, a window of four times the pixels drawn in software; the bundles keep ratio 1
+ui-build-more	twice-daily	2026-12-22	mitcad#5989: ui-build's parts 2b and 8-14 (part picker, favourites, Shift+click, plane placement and Move, Middle of Gap, Length to a face, In line), moved out of the bundles for the 100 s limit; ui-build keeps the main path 1-7
+ui-create-more	twice-daily	2026-12-22	mitcad#5989: ui-create's Emboss and Thread part, moved out of the bundles to keep ui-create under 100 s; since mitcad#6235 its Box, Cylinder, Sphere and Torus too
+ui-drawings-more	twice-daily	2026-12-22	mitcad#5989: ui-drawings' assembly, Export Drawing, cut sheet and Model Items part, moved out of the bundles to keep ui-drawings under 100 s
+ui-gridfinity-review-pictures-all	twice-daily	2026-12-22	mitcad#5989: every variant of the review's look pictures (some 18 app starts, 200-340 s); the bundles run ui-gridfinity-review-pictures' narrow Floating light and dark
+ui-chat-agents	twice-daily	2026-12-22	mitcad#6063: the chat panel's second half, split from ui-chat
+ui-drawing-shows-short-window-docked	twice-daily	2026-12-22	mitcad#6063: the Docked pass, split from ui-drawing-shows-short-window
+ui-fillet-handle-docked	twice-daily	2026-12-22	mitcad#6063: the Docked pass, split from ui-fillet-handle
+ui-sketch-create-menu-docked	twice-daily	2026-12-22	mitcad#6063: the Docked pass, split from ui-sketch-create-menu
+ui-timeline-history-list-docked	twice-daily	2026-12-22	mitcad#6063: the Docked pass, split from ui-timeline-history-list
+ui-timeline-slow-rename-docked	twice-daily	2026-12-22	mitcad#6063: the Docked pass, split from ui-timeline-slow-rename
+ui-view-cube-projection	twice-daily	2026-12-22	mitcad#6063: the cube's projection, split from ui-view
+ui-view-resize-egl	twice-daily	2026-12-22	mitcad#6063: the run with Qt's EGL context, split from ui-view-resize
+ui-view-section-orbit	twice-daily	2026-12-22	mitcad#6063: Section Analysis and the orbit past the edge, split from ui-view
+cli.drawing_shaft_outlines_reported.browser-1-hidden	twice-daily	2026-12-22	mitcad#6056: 1:1 with hidden edges; 1:2, 1:5 and 1:10 with them stay in the bundles
+cli.drawing_shaft_outlines_reported.browser-rescaled-2	twice-daily	2026-12-22	mitcad#6056: the views placed at 1:1 and rescaled to 1:2; placed at 1:2 stays in the bundles
+cli.drawing_shaft_outlines_reported.browser-rescaled-5	twice-daily	2026-12-22	mitcad#6056: the views placed at 1:1 and rescaled to 1:5; placed at 1:5 stays in the bundles
+cli.drawing_tube_bare_edges_reported	twice-daily	2026-12-22	mitcad#6056: the tangent edges without stored continuity, split from cli.drawing_tube_reported
+cli.f3d_compare_booleans_probe	twice-daily	2026-12-22	mitcad#5994: a probe that prints figures and never fails; its ticket mitcad#5280 is done, kept twice a day for following regressions
+cli.f3d_compare_booleans_bodies	twice-daily	2026-12-22	mitcad#5994: the import whose final bodies cli.f3d_compare_booleans_probe probes, split from it
+core.fillet_rib_hub_reported.saved_first	twice-daily	2026-12-23	mitcad#5994: the second of two orders of one rounding (about 64 s of processor time a build); core.fillet_rib_hub_reported.across_first stays in the bundles
+core.fillet_rib_hub_reported.saved_first_reopened	twice-daily	2026-12-23	mitcad#5994: that order's design opened again, split from it
+core.fillet_rib_hub_reported.orders	twice-daily	2026-12-23	mitcad#5994: both orders' volumes compared; it needs core.fillet_rib_hub_reported.saved_first
+ui-flex-docked	twice-daily	2026-12-23	mitcad#6235: the Docked pass, split from ui-flex
+ui-handle-field-focus-cases-docked	twice-daily	2026-12-23	mitcad#6235: the Docked passes, split from ui-handle-field-focus-cases (231 s in both layouts on a loaded machine)
+ui-build-linear	twice-daily	2026-12-23	mitcad#6235: ui-build's Linear Component (rail, carriage, slider) and brace by Tilt, moved out of the bundles for the 100 s limit; ui-build keeps the frame, connector, panel, ends and Cut List
+ui-modify-fillets	twice-daily	2026-12-23	mitcad#6062: the fillet options, miter corners and All Edges of ui-modify (110 s in bundle-dev-1227), split off so that it stays under 100 s
+ui-import-assembly	twice-daily	2026-12-23	mitcad#6062: the export of placed bodies and the STEP assembly of ui-import (139 s in bundle-dev-1226), split off so that it stays under 100 s; cli.exchange, core.exchange and the model tests cover them in every check
+cli.f3d_floor_loop_design_whole.a9e82a9a	twice-daily	2026-12-23	mitcad#5992: the design imported whole, four to five minutes; cli.f3d_floor_loop_design.a9e82a9a replays the items its parts read in every bundle
+cli.f3d_floor_loop_design_whole.de7b8b9d	twice-daily	2026-12-23	mitcad#5992: the design imported whole, four to five minutes; cli.f3d_floor_loop_design.de7b8b9d replays the items its parts read in every bundle

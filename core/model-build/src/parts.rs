@@ -14,7 +14,7 @@ use mitcad_model::features::{FeatureDef, ValueInput};
 use mitcad_model::ids::{ComponentUid, FeatureUid, OccurrenceUid};
 use mitcad_model::kernel::{BoundingBox, Kernel};
 use mitcad_model::parameters::{ParamId, Parameters};
-use mitcad_model::part_options::{ConfiguredSource, PartValue};
+use mitcad_model::part_options::{self, ConfiguredSource, PartValue};
 use mitcad_model::topo::FaceName;
 use mitcad_model::transform::Transform;
 use mitcad_model::{DocState, Document, ModelError};
@@ -23,7 +23,7 @@ use mitcad_model::{DocState, Document, ModelError};
 // list gives it are in the model, which the parts list and the
 // properties use (mitcad#777).
 pub use mitcad_model::internal::build::{
-    PartInfo, designation, part_number, part_values, typed_section,
+    PartInfo, designation, has_text_options, part_number, part_option_values, typed_section,
 };
 
 /// The document's BUILD methods of this block, as an extension trait
@@ -149,7 +149,7 @@ pub(crate) fn as_input(def: &FeatureDef, params: &Parameters) -> FeatureDef<Valu
 pub fn source_state(
     source: &LibrarySourceDef,
     config: Option<&str>,
-    values: &[(String, f64)],
+    values: &[(String, PartValue)],
 ) -> Result<DocState, String> {
     mitcad_model::internal::features::configured(source, config, values)
 }
@@ -249,6 +249,266 @@ pub fn source_option_values<K: Kernel>(
         })
         .collect::<Result<_, ModelError>>()?;
     Ok(SourceOptionValues { values, pinned })
+}
+
+/// Whether a value a command gives is a constant (not bound to the
+/// design's parameters).
+fn is_constant(value: &ValueInput) -> bool {
+    match value {
+        ValueInput::Number(_) => true,
+        ValueInput::Name(text) => {
+            let expression =
+                mitcad_model::internal::values::split_named(text).map_or(text.as_str(), |(_, e)| e);
+            Expr::parse(expression).is_ok_and(|e| e.is_constant())
+        }
+    }
+}
+
+/// The row that the option values `values` choose in a closed table of the
+/// source (mitcad#6281: a Size given in a part's `parameters`): the source
+/// is used in that row, with the row's metadata, as when it is named by
+/// `config`. Values that no row has together, or that contradict the row,
+/// are refused with the option's name. Nothing for values that choose no
+/// row.
+pub(crate) fn take_chosen_row<K: Kernel>(
+    doc: &Document<K>,
+    source: &mut crate::place::SourceUse,
+    values: &BTreeMap<String, ValueInput>,
+) -> Result<(), ModelError> {
+    let design = source.def.design.state().map_err(ModelError::Invalid)?;
+    let table = &design.configurations;
+    if !values.keys().any(|name| table.is_row_option(name)) {
+        return Ok(());
+    }
+    let label = source.def.label();
+    let at = |e: String| ModelError::Invalid(format!("{label}: {e}"));
+    let chosen = source_option_values(doc, &source.def, values)?;
+    let configured = part_options::configure(
+        &source.def,
+        source.config.as_deref(),
+        &chosen.values,
+        &chosen.pinned,
+    )
+    .map_err(at)?;
+    let given = values.keys().cloned().collect();
+    let length = part_options::length_parameter(source.def.build.as_ref());
+    part_options::check_given(&label, &configured, &given, length.as_deref())
+        .map_err(ModelError::Invalid)?;
+    let row = matching_row(&configured);
+    if row.is_some() && row != source.config {
+        if let Some(build) = &source.def.build {
+            source.meta = crate::BuildMeta::read_row(build, row.as_deref()).map_err(at)?;
+        }
+        source.config = row;
+    }
+    Ok(())
+}
+
+/// The name of the row a configured source's options have.
+fn matching_row(configured: &ConfiguredSource) -> Option<String> {
+    let state = &configured.state;
+    state
+        .configurations
+        .matching_row(&state.parameters)
+        .map(|row| row.name.clone())
+}
+
+/// What a change of a part's row or options does to it (`build_edit`'s
+/// `config` and `parameters`, mitcad#6281): the row it is then made in
+/// (None: it stays), and its own values that the row sets now, which go.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct ChosenRow {
+    pub row: Option<String>,
+    pub gone: BTreeSet<String>,
+}
+
+/// The row that `config` and the option values `given` choose for the part
+/// `info`: as `take_chosen_row` checks them, with the part's other values.
+pub(crate) fn edited_row<K: Kernel>(
+    doc: &Document<K>,
+    info: &PartInfo,
+    config: Option<&str>,
+    given: &BTreeMap<String, ValueInput>,
+) -> Result<ChosenRow, ModelError> {
+    let named = ChosenRow {
+        row: config.map(str::to_owned),
+        gone: BTreeSet::new(),
+    };
+    let (Some(source), Some(def), Some(part)) = (&info.source, &info.def, info.part) else {
+        return Ok(named);
+    };
+    let design = source.design.state().map_err(ModelError::Invalid)?;
+    let table = &design.configurations;
+    let chooses = given.keys().any(|name| table.is_row_option(name));
+    if !table.options.iter().any(|name| table.is_row_option(name)) || (config.is_none() && !chooses)
+    {
+        return Ok(named);
+    }
+    let label = source.label();
+    let names: BTreeSet<String> = given.keys().cloned().collect();
+    let gone = row_values(doc.state(), part, &names, config.is_some());
+    let (mut values, mut pinned) = part_options::part_values(def, doc.parameters(), part);
+    values.retain(|(name, _)| !names.contains(name) && !gone.contains(name));
+    pinned.retain(|name| !names.contains(name));
+    let kept = pinned.clone();
+    let tried = source_option_values(doc, source, given)?;
+    values.extend(tried.values);
+    pinned.extend(tried.pinned);
+    let start = config.or(def.config.as_deref());
+    let configured = part_options::configure(source, start, &values, &pinned)
+        .map_err(|e| ModelError::Invalid(format!("{label}: {e}")))?;
+    let length = part_options::length_parameter(source.build.as_ref());
+    part_options::check_given(&label, &configured, &names, length.as_deref())
+        .map_err(ModelError::Invalid)?;
+    if let Some(row) = config {
+        part_options::check_row(&label, &configured, row, &kept).map_err(ModelError::Invalid)?;
+    }
+    Ok(ChosenRow {
+        row: matching_row(&configured).or(named.row),
+        gone,
+    })
+}
+
+/// Whether the option values `given` choose the row of the BUILD part
+/// `component` in its source's closed table.
+pub(crate) fn chooses_row<K: Kernel>(
+    doc: &Document<K>,
+    component: ComponentUid,
+    given: &BTreeMap<String, ValueInput>,
+) -> bool {
+    if given.is_empty() {
+        return false;
+    }
+    let state = doc.state();
+    state
+        .assembly
+        .component(component)
+        .and_then(|c| c.build.as_ref()?.source)
+        .and_then(|id| state.library_sources.get(id))
+        .and_then(|source| source.design.state().ok())
+        .is_some_and(|design| {
+            given
+                .keys()
+                .any(|name| design.configurations.is_row_option(name))
+        })
+}
+
+/// The constants of the part `part` that go with the row it leaves
+/// (`part_options::released`): the options `given` choose another, or it
+/// is chosen by its name (`named`).
+pub(crate) fn row_values(
+    state: &DocState,
+    part: FeatureUid,
+    given: &BTreeSet<String>,
+    named: bool,
+) -> BTreeSet<String> {
+    let Some(FeatureDef::DerivedPart(def)) = state.entry(part).map(|e| &e.def) else {
+        return BTreeSet::new();
+    };
+    let Some(source) = state.library_sources.get(def.source) else {
+        return BTreeSet::new();
+    };
+    let Ok(design) = source.design.state() else {
+        return BTreeSet::new();
+    };
+    let own = def
+        .parameters
+        .iter()
+        .filter(|(_, id)| !part_options::is_bound(&state.parameters, **id, part))
+        .map(|(name, _)| name.as_str());
+    let length = part_options::length_parameter(source.build.as_ref());
+    part_options::released(&design.configurations, own, given, named, length.as_deref())
+}
+
+/// Gives a placement kept to be made anew (a set's, a member's by two
+/// points) what a `build_edit` names: the row `config` and the values
+/// `given` (mitcad#6281). Its constants that go with the row it leaves
+/// are the new row's, and a row that an option bound to the design's
+/// parameters does not allow is refused.
+pub(crate) fn rebase_row<K: Kernel>(
+    doc: &Document<K>,
+    base: &mut crate::PlaceInput,
+    config: Option<&str>,
+    given: &BTreeMap<String, ValueInput>,
+) -> Result<(), ModelError> {
+    if let Some(row) = config {
+        base.part.config = Some(row.to_owned());
+    }
+    let source = base
+        .part
+        .source
+        .and_then(|id| doc.state().library_sources.get(id));
+    if let Some(source) = source {
+        let design = source.design.state().map_err(ModelError::Invalid)?;
+        let table = &design.configurations;
+        let length = part_options::length_parameter(source.build.as_ref());
+        let names: BTreeSet<String> = given.keys().cloned().collect();
+        for values in [&mut base.part.parameters, &mut base.parameters] {
+            let own = values
+                .iter()
+                .filter(|(_, value)| is_constant(value))
+                .map(|(name, _)| name.as_str());
+            let gone =
+                part_options::released(table, own, &names, config.is_some(), length.as_deref());
+            values.retain(|name, _| !gone.contains(name) && !names.contains(name));
+        }
+        let mut values = base.part.parameters.clone();
+        values.extend(base.parameters.clone());
+        if let Some(row) = config
+            && table.row(row).is_some()
+            && values.keys().any(|name| table.is_row_option(name))
+        {
+            let label = source.label();
+            let tried = source_option_values(doc, source, &values)?;
+            let configured =
+                part_options::configure(source, Some(row), &tried.values, &tried.pinned)
+                    .map_err(|e| ModelError::Invalid(format!("{label}: {e}")))?;
+            part_options::check_row(&label, &configured, row, &tried.pinned)
+                .map_err(ModelError::Invalid)?;
+        }
+    }
+    base.parameters.extend(given.clone());
+    Ok(())
+}
+
+/// Gives the kept placement `base` of the part `info` the row the part is
+/// in now, which an edit may have chosen since (mitcad#6281), and the row
+/// options and columns it has bound to the design's parameters.
+pub(crate) fn follow_part_row<K: Kernel>(
+    doc: &Document<K>,
+    base: &mut crate::PlaceInput,
+    info: &PartInfo,
+) -> Result<(), ModelError> {
+    let (Some(source), Some(def), Some(part)) = (&info.source, &info.def, info.part) else {
+        return Ok(());
+    };
+    let design = source.design.state().map_err(ModelError::Invalid)?;
+    let table = &design.configurations;
+    let length = part_options::length_parameter(source.build.as_ref());
+    let of_row = |name: &str| {
+        Some(name) != length.as_deref() && (table.is_row_option(name) || table.is_row_column(name))
+    };
+    base.part.config = info.config();
+    base.part.parameters.retain(|name, _| !of_row(name));
+    base.parameters.retain(|name, _| !of_row(name));
+    let params = doc.parameters();
+    for (name, id) in &def.parameters {
+        if of_row(name)
+            && part_options::is_bound(params, *id, part)
+            && let Some(own) = params.get(*id)
+        {
+            // One of the design's by its name, the part's own by what it
+            // follows.
+            let value = if params.owner(*id) == Some(part) {
+                own.expression().to_owned()
+            } else {
+                params.name(*id)
+            };
+            base.parameters
+                .insert(name.clone(), ValueInput::Name(value));
+        }
+    }
+    Ok(())
 }
 
 /// The source for planning or preview, using the same cascade and bound
@@ -374,12 +634,18 @@ impl<K: Kernel> LibraryPartsBuild<K> for Document<K> {
 /// appearance of the source is copied into the design when it has none of
 /// that id. The material is the library's
 /// (`DocState::library_part_material`): the one the source's bodies all
-/// name, else the block's species or product with its density.
+/// name, else the block's species or product with its density. A source
+/// that binds its bodies' looks to its parameters gives them by body in
+/// the part's combination, as an inserted component's
+/// (`Document::apply`, `document/build_looks.rs`; mitcad#6280).
 pub(crate) fn inherit_appearance(
     state: &mut DocState,
     part: FeatureUid,
     source: &LibrarySourceDef,
 ) {
+    if source.design.state().is_ok_and(|d| d.binds_looks()) {
+        return;
+    }
     // Only parts whose library block names a material (timber, sheets,
     // their metal parts): slot profiles look as they did.
     if source

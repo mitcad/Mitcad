@@ -5,7 +5,9 @@
 # sheet as one undo step, selected with its panel (where it is defined, its
 # scale, Edit in Source Drawing). Edit in Source Drawing opens brace.mitcad
 # in a window of its own with Brace's view selected; its view rescaled and
-# saved there, the Assembly sheet is drawn again. All geometry is synthetic.
+# saved there, the Assembly sheet is drawn again. Last, Brace's model space
+# view, whose id is 2, is offered and named Model Space View 1 (mitcad#6105).
+# All geometry is synthetic.
 wait-idle
 capture-document-window main
 mark
@@ -48,5 +50,20 @@ wait-log '^Linked design saved in another tab: brace[.]mitcad$' 30
 focus-document-window main
 wait-log '^Drawing refreshed: a linked design changed$' 60
 wait-idle
+
+# 4. Brace's model space view: offered, and in its panel's Source, by its
+# number, placed by its id (mitcad#6105).
+mark
+command drawing.insert_view
+focus-dialog '^Insert Drawing View$'
+qt-choice insertViewView 'Model Space View 1'
+button '^OK$'
+focus-main
+wait-log '^Insert Drawing View dialog chose: Model Space View 1$'
+wait-log '^Insert Drawing View dialog: brace[.]mitcad, Brace, view 2, scale auto$'
+wait-log '^Drawing linked view placed: view 2 of brace[.]mitcad$'
+wait-log '^Drawing linked view 2 panel: brace[.]mitcad › Brace › Model Space View 1, scale Its Own Drawing.s [(]1:1[)]$'
+wait-idle
+expect-no-log '^Drawing command refused'
 expect-never 'TestDriver: FAIL'
 quit

@@ -788,8 +788,11 @@ impl Segment {
         self.by_id.contains_key(&id)
     }
 
-    /// The bytes of an object (empty if the index is inconsistent).
+    /// The bytes of an object (empty if the index is inconsistent). The
+    /// decoder's loops all ask for them, so here a long read of a design's
+    /// streams moves on and can be stopped (`mitcad_reading`, mitcad#6090).
     pub fn data(&self, o: &Object) -> &[u8] {
+        mitcad_reading::tick();
         slice(&self.bulk, o.offset as usize, o.end as usize)
     }
 

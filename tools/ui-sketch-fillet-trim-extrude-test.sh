@@ -23,7 +23,6 @@ mkdir -p "$ROOT/build"
 WORK=$(mktemp -d "$ROOT/build/ui-sketch-fillet-trim-extrude.XXXXXX")
 trap 'ui_cleanup; rm -rf -- "${WORK:?}"' EXIT
 export MITCAD_TEST_WORK=$WORK
-export MITCAD_TEST_STEP_MS=100
 export MITCAD_TEST_INPUT=$here/ui-scripts/sketch-fillet-trim-extrude.mitcad-ui
 "$CLI" run "$here/ui-scripts/sketch-fillet-trim-extrude.json" --save "$WORK/sketch.mitcad" || exit 1
 ui_start_display

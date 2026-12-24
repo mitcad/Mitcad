@@ -31,11 +31,10 @@ fi
 ui_init "$1" "$3"
 cli=$2
 UI_TIMEOUT=240
-export MITCAD_TEST_STEP_MS=100
 export MITCAD_REMEMBER_PANEL_VALUES=1
-# On macOS the run's settings are nocodo.fi/Mitcad.ini (the organization
+# On macOS the run's settings are mitcad.org/Mitcad.ini (the organization
 # domain) in MITCAD_SETTINGS_DIR.
-settings=$MITCAD_SETTINGS_DIR/nocodo.fi/Mitcad.ini
+settings=$MITCAD_SETTINGS_DIR/mitcad.org/Mitcad.ini
 
 check_click="click-logged '^Panel Offset input keep_construction at '"
 remembered="Panel Offset keep_construction: remembered"

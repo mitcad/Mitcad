@@ -31,6 +31,7 @@ use super::drawing_annotations::{
     AddAnnotationCommand, EditAnnotationCommand, KeepModelItemsCommand, ModelItemsCommand,
     PickInput, auxiliary_edge,
 };
+use super::drawing_hidden_bodies::{self, HiddenEdit};
 use super::drawing_linked::{self, AddLinkedViewCommand};
 use super::drawing_local_depth::{self, LocalDepthInput};
 use super::drawing_review;
@@ -38,6 +39,7 @@ use super::drawing_templates::{RevisionCommand, SaveTemplateCommand, TitleBlockC
 use super::prelude::*;
 use mitcad_model::assembly::{Assembly, inverse};
 use mitcad_model::datum::Vec3;
+use mitcad_model::drafting::render::faded_alpha;
 use mitcad_model::exchange::{BodyKind, MeshTolerance};
 use mitcad_model::ids::{BodyUid, ComponentUid, OccurrenceUid};
 use mitcad_model::internal::document::deleted_views;
@@ -55,8 +57,9 @@ use mitcad_model_drawing::compose::{
 };
 use mitcad_model_drawing::def::{
     ARROW_REACH, Annotations, BreakDirection, Drawing, DrawingDefaults, DrawingSheet, DrawingView,
-    LocalSection, SectionPath, SectionPathKind, SectionPlacement, SectionType, Side, StandardView,
-    Subject, ViewBreak, ViewDirection, ViewFrame, ViewKind, ViewStyle, section_plane,
+    HiddenPlacement, LocalSection, SectionPath, SectionPathKind, SectionPlacement, SectionType,
+    Side, StandardView, Subject, ViewBreak, ViewDirection, ViewFrame, ViewKind, ViewStyle,
+    section_plane,
 };
 use mitcad_model_drawing::drafting_def::viewport_projection;
 use mitcad_model_drawing::internal::{LinkedDrawn, Shading};
@@ -665,6 +668,22 @@ pub(super) struct EditViewCommand {
     /// (mitcad#4690: Thread Symbols); its own only.
     #[serde(default)]
     thread_symbols: Option<bool>,
+    /// The bodies and occurrences it alone hides, all of them (mitcad#6258;
+    /// an empty list shows them all again).
+    #[serde(default)]
+    hidden_placements: Option<Vec<HiddenPlacement>>,
+    /// Bodies and occurrences hidden in it, or in the views `in_views` says.
+    #[serde(default)]
+    hide_placements: Option<Vec<HiddenPlacement>>,
+    /// Hidden bodies and occurrences shown again, an occurrence with what is
+    /// hidden within it.
+    #[serde(default)]
+    show_placements: Option<Vec<HiddenPlacement>>,
+    /// The views `hide_placements` and `show_placements` change: this one
+    /// (left out), every view of the drawing that draws what is named, on
+    /// all its sheets, or all of them but this one.
+    #[serde(default)]
+    in_views: Option<drawing_hidden_bodies::InViews>,
 }
 
 /// One of a view's own breaks edited in place by its index among them
@@ -772,6 +791,16 @@ named_enum! {
         // `drawing_table_formats.rs`).
         "save_drawing_table_format" => SaveTableFormat(Box<super::drawing_table_formats::TableFormatCommand>),
         "apply_drawing_table_format" => ApplyTableFormat(Box<super::drawing_table_formats::TableFormatCommand>),
+        // Parametric sketches under a view (mitcad#5811,
+        // `drawing_sketches.rs`).
+        "add_drawing_sketch" => AddSketch(Box<super::drawing_sketches::AddSketchCommand>),
+        "edit_drawing_sketch" => EditSketch(Box<super::drawing_sketches::EditSketchCommand>),
+        "delete_drawing_sketch" => DeleteSketch(Box<super::drawing_sketches::DeleteSketchCommand>),
+        // Lines and automatic centre marks hidden in views (mitcad#5933,
+        // `drawing_lines.rs`).
+        "show_drawing_lines" => ShowLines(Box<super::drawing_lines::ViewOnlyCommand>),
+        "hide_drawing_center_mark" => HideCenterMark(Box<super::drawing_lines::HideCenterMarkCommand>),
+        "show_drawing_center_marks" => ShowCenterMarks(Box<super::drawing_lines::ViewOnlyCommand>),
     }
 }
 
@@ -915,6 +944,17 @@ pub(super) struct Shown {
     pub(super) flipped: bool,
 }
 
+/// A body of the subject of a view that alone hides some of them
+/// (mitcad#6258).
+#[derive(Debug, Clone, PartialEq)]
+pub(super) struct ListedBody {
+    pub(super) shown: Shown,
+    /// The view hides it: not projected.
+    pub(super) hidden: bool,
+    /// A section of the view leaves it whole.
+    pub(super) uncut: bool,
+}
+
 /// A body placed under a drawing's component.
 struct Placement {
     /// The occurrences from the drawing's component down to the body's.
@@ -925,8 +965,9 @@ struct Placement {
 }
 
 /// A view worked out: as it is placed, and the bodies it shows (indices
-/// into [`Evaluated::shown`]).
-type Worked = (PlacedView, Vec<usize>);
+/// into [`Evaluated::shown`]); every body of its subject when it alone
+/// hides some ([`Evaluated::view_listed`]).
+type Worked = (PlacedView, Vec<usize>, Vec<ListedBody>);
 
 /// A sheet's views worked out.
 pub(super) struct Evaluated {
@@ -939,6 +980,10 @@ pub(super) struct Evaluated {
     pub(super) shown: Vec<Shown>,
     /// The bodies each view drawn shows (indices into `shown`).
     pub(super) view_shown: BTreeMap<u32, Vec<usize>>,
+    /// Every body of the subject, in its order, of each view that alone
+    /// hides some of them (mitcad#6258): what its Bill of Materials counts
+    /// and its annotations hold on to.
+    pub(super) view_listed: BTreeMap<u32, Vec<ListedBody>>,
     /// The chosen bodies and occurrences of each view that are gone
     /// (`the body F9.b0 is gone`, mitcad#1293): the view's warnings, and
     /// the sheet's.
@@ -1092,6 +1137,15 @@ pub(super) fn tracing() -> bool {
 fn tracing_strokes() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ON.get_or_init(|| std::env::var("MITCAD_DRAWING_TRACE").is_ok_and(|v| v.contains("strokes")))
+}
+
+/// Whether the trace asks for the lines each sheet draws
+/// (`MITCAD_DRAWING_TRACE` naming `drawn`, mitcad#6056): the `sheet` lines
+/// of `strokes` alone, once for each view of a sheet drawn or exported, not
+/// each time a command works its views out.
+fn tracing_drawn() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var("MITCAD_DRAWING_TRACE").is_ok_and(|v| v.contains("drawn")))
 }
 
 fn trace_strokes(view: u32, stage: &str, edges: &[mitcad_model::drawing::ViewEdge]) {
@@ -1396,30 +1450,31 @@ pub(super) fn view_key(tag: &str, shown: &[(BodyUid, u128, Transform)], spec: &V
 }
 
 /// The area of a sheet the views go in: inside the frame, above the title
-/// block and its revision table's room (mitcad#722); a template without a
+/// block and its revision table's room (mitcad#722), under a revision table
+/// in the frame's corner (mitcad#6259); a template without a
 /// title block gives the whole frame, one without a frame too the whole
 /// sheet within its margins (mitcad#2325): the views keep 4 mm off the
 /// lines drawn, and only off them.
 pub(super) fn view_area(sheet: &DrawingSheet) -> (P2, P2) {
     const GAP: f64 = 4.0;
     let (width, height) = sheet.dimensions();
-    let ((min, max), bottom, gap, bottom_gap) = match &sheet.template {
-        Some(t) => {
-            let (min, max) = t.frame(width, height);
-            let gap = if t.show_frame { GAP } else { 0.0 };
-            let bottom_gap = if t.show_title_block { GAP } else { gap };
-            ((min, max), min[1] + t.title_room(), gap, bottom_gap)
-        }
-        None => (
-            compose::frame(width, height),
-            compose::title_box(width, height).1[1],
-            GAP,
-            GAP,
-        ),
+    let Some(t) = &sheet.template else {
+        let (min, max) = compose::frame(width, height);
+        let bottom = compose::title_box(width, height).1[1];
+        return ([min[0] + GAP, bottom + GAP], [max[0] - GAP, max[1] - GAP]);
+    };
+    let (min, max) = t.frame(width, height);
+    let (bottom, top) = t.free_band(width, height);
+    let gap = if t.show_frame { GAP } else { 0.0 };
+    let bottom_gap = if t.show_title_block { GAP } else { gap };
+    let top_gap = if t.corner_table(width, height).is_some() {
+        GAP
+    } else {
+        gap
     };
     (
         [min[0] + gap, bottom + bottom_gap],
-        [max[0] - gap, max[1] - gap],
+        [max[0] - gap, top - top_gap],
     )
 }
 
@@ -1766,6 +1821,12 @@ fn follow_turns(before: &DrawingSheet, after: &mut DrawingSheet) -> Result<(), A
         }
         for item in &mut view.sketch {
             item.carried(&|p| turned(p, Some(angle)), angle.to_radians(), 1.0);
+        }
+        // Its parametric sketches turn with it as a whole (mitcad#5811):
+        // their own coordinates, and so their Horizontal and Vertical,
+        // stay as they were drawn.
+        for sketch in &mut view.sketches {
+            sketch.turn = (sketch.turn + angle).rem_euclid(360.0);
         }
         // Its local sections cut where they did (mitcad#3519).
         // Their sketched sides too, an arc's angles turned (mitcad#3589).
@@ -2164,6 +2225,10 @@ fn shading_colors<K: Kernel>(doc: &Document<K>, shown: &[Shown]) -> Vec<BodyColo
         .collect()
 }
 
+/// The triangles of a shaded view, the gradient of each and the index of
+/// its body among those shown.
+type Facets = (Vec<shade_order::Facet>, Vec<Gradient>, Vec<usize>);
+
 /// The triangles a shaded view paints, each with its gradient
 /// (mitcad#2660): the bodies' faces meshed with the surface's normals at
 /// their corners, each face its own corners, so that a curved face's light
@@ -2176,7 +2241,7 @@ fn shade_facets<K: Kernel>(
     shown: &[Shown],
     spec: &ViewSpec,
     colors: &[BodyColors],
-) -> Result<(Vec<shade_order::Facet>, Vec<Gradient>), String> {
+) -> Result<Facets, String> {
     let tolerance = MeshTolerance {
         deviation: 0.1,
         angle: 0.2,
@@ -2186,10 +2251,11 @@ fn shade_facets<K: Kernel>(
     let eye = spec.toward_eye;
     let mut facets: Vec<shade_order::Facet> = Vec::new();
     let mut paints: Vec<Gradient> = Vec::new();
+    let mut owners: Vec<usize> = Vec::new();
     // The front of what the view shows, which local sections measure
     // their depths from (mitcad#3519).
     let mut front = f64::NEG_INFINITY;
-    for (s, (base, own)) in shown.iter().zip(colors) {
+    for (owner, (s, (base, own))) in shown.iter().zip(colors).enumerate() {
         // A Flat Pattern's developed solid (mitcad#2280).
         let shape = doc.shown_shape(s)?;
         let mesh = match doc.kernel().face_meshes(&shape, &tolerance) {
@@ -2277,6 +2343,7 @@ fn shade_facets<K: Kernel>(
                 depths: [dot(a, eye), dot(b, eye), dot(c, eye)],
             });
             paints.push(shade::triangle(projected, corners, *color));
+            owners.push(owner);
         }
     }
     // What a local section takes away (mitcad#3519): inside its boundary,
@@ -2284,7 +2351,8 @@ fn shade_facets<K: Kernel>(
     if !spec.local.is_empty() && front.is_finite() {
         let mut kept_facets = Vec::with_capacity(facets.len());
         let mut kept_paints = Vec::with_capacity(paints.len());
-        for (facet, paint) in facets.into_iter().zip(paints) {
+        let mut kept_owners = Vec::with_capacity(owners.len());
+        for ((facet, paint), owner) in facets.into_iter().zip(paints).zip(owners) {
             let p = facet.points;
             let middle = [
                 (p[0][0] + p[1][0] + p[2][0]) / 3.0,
@@ -2298,12 +2366,28 @@ fn shade_facets<K: Kernel>(
             if !taken {
                 kept_facets.push(facet);
                 kept_paints.push(paint);
+                kept_owners.push(owner);
             }
         }
         facets = kept_facets;
         paints = kept_paints;
+        owners = kept_owners;
     }
-    Ok((facets, paints))
+    Ok((facets, paints, owners))
+}
+
+/// The body of `shown` whose face lies nearest the eye at the view point
+/// `q`, as a shaded view paints it (mitcad#6258: the body a right click on
+/// a face means), by its index; none where no face is.
+pub(super) fn body_facing<K: Kernel>(
+    doc: &Document<K>,
+    shown: &[Shown],
+    spec: &ViewSpec,
+    q: P2,
+) -> Option<usize> {
+    let colors = shading_colors(doc, shown);
+    let (facets, _, owners) = shade_facets(doc, shown, spec, &colors).ok()?;
+    shade_order::nearest_at(&facets, q).and_then(|k| owners.get(k).copied())
 }
 
 thread_local! {
@@ -2340,7 +2424,7 @@ fn note_shading_check<K: Kernel>(
         return Ok(());
     };
     let colors = shading_colors(doc, shown);
-    let (facets, _) = shade_facets(doc, shown, spec, &colors)?;
+    let (facets, ..) = shade_facets(doc, shown, spec, &colors)?;
     let painted = shade_order::visible(&facets);
     let check = ShadingCheck {
         triangles: facets.len(),
@@ -2777,7 +2861,11 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
                         || c.flipped.is_some()
                         || c.frame.is_some()
                         || c.camera.is_some()
-                        || c.thread_symbols.is_some();
+                        || c.thread_symbols.is_some()
+                        || c.hidden_placements.is_some()
+                        || c.hide_placements.is_some()
+                        || c.show_placements.is_some()
+                        || c.in_views.is_some();
                     return drawing_linked::edit_linked_view(
                         self,
                         &old,
@@ -2831,7 +2919,11 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
                     || c.model_annotations.is_some()
                     || c.explode.is_some()
                     || c.hidden.is_some()
-                    || c.thread_symbols.is_some();
+                    || c.thread_symbols.is_some()
+                    || c.hidden_placements.is_some()
+                    || c.hide_placements.is_some()
+                    || c.show_placements.is_some()
+                    || c.in_views.is_some();
                 if other {
                     return Err(ApiError(
                         "a cut sheet's part is moved and turned only (place, move, rotation)"
@@ -2864,11 +2956,11 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
                 let sheet = &mut changed.sheets[index];
                 let gone = deleted_views(sheet, view);
                 sheet.views.retain(|v| !gone.contains(&v.id));
-                self.set_drawing(
-                    old.uid,
-                    format!("Delete view {view} of {}", old.name),
-                    changed,
-                )?;
+                let label = match old.model_space_number(view) {
+                    Some(n) => format!("Delete Model Space View {n} of {}", old.name),
+                    None => format!("Delete view {view} of {}", old.name),
+                };
+                self.set_drawing(old.uid, label, changed)?;
                 Ok(json!({"drawing": old.uid, "deleted": gone}))
             }
             DrawingCommand::AddAnnotation(c) => {
@@ -3006,6 +3098,12 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
             DrawingCommand::EditBodyEdges(c) => self.edit_drawing_body_edges(*c),
             DrawingCommand::SaveTableFormat(c) => self.save_drawing_table_format(*c),
             DrawingCommand::ApplyTableFormat(c) => self.apply_drawing_table_format(*c),
+            DrawingCommand::AddSketch(c) => self.add_drawing_sketch(*c),
+            DrawingCommand::EditSketch(c) => self.edit_drawing_sketch(*c),
+            DrawingCommand::DeleteSketch(c) => self.delete_drawing_sketch(*c),
+            DrawingCommand::ShowLines(c) => self.show_drawing_lines(*c),
+            DrawingCommand::HideCenterMark(c) => self.hide_drawing_center_mark(*c),
+            DrawingCommand::ShowCenterMarks(c) => self.show_drawing_center_marks(*c),
         }
     }
 
@@ -3430,6 +3528,7 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
             errors: BTreeMap::new(),
             shown: Vec::new(),
             view_shown: BTreeMap::new(),
+            view_listed: BTreeMap::new(),
             missing: BTreeMap::new(),
             threaded: BTreeSet::new(),
         };
@@ -3447,8 +3546,7 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
                 // enlarges looks, and cut to its circle.
                 let mut spec = sheet.spec(view.id)?;
                 let style = sheet.style(view.id);
-                let (mut shown, gone) =
-                    self.subject_shown(drawing.component, &sheet.subject(view.id))?;
+                let (mut shown, gone) = self.view_bodies(drawing.component, sheet, view)?;
                 // What of its subject is gone, said by the view that keeps
                 // it (mitcad#1293).
                 if view.subject.is_some() && !gone.is_empty() {
@@ -3462,7 +3560,16 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
                     Some(name) => match self.explode_state(&name, None) {
                         Ok(explode) if explode.component == drawing.component => {
                             exploded(&explode, &mut shown);
-                            explode.trails.iter().map(|t| (t.from, t.to)).collect()
+                            // None of a part the view alone hides
+                            // (mitcad#6258).
+                            explode
+                                .trails
+                                .iter()
+                                .filter(|t| {
+                                    !drawing_hidden_bodies::hides_part(view, &t.part, &shown)
+                                })
+                                .map(|t| (t.from, t.to))
+                                .collect()
                         }
                         _ => {
                             let text = notice::FeatureError::new(format!(
@@ -3511,6 +3618,29 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
                         }
                     }
                 }
+                // What it alone hides (mitcad#6258) is taken out before it is
+                // projected, so that it hides nothing behind it either.
+                let listed =
+                    if view.hidden_placements.is_empty() || !sheet.hides_placements(view.id) {
+                        Vec::new()
+                    } else {
+                        let uncut = if spec.section.is_some() || !spec.local.is_empty() {
+                            self.uncut_of(sheet, &shown)
+                        } else {
+                            Vec::new()
+                        };
+                        let listed: Vec<ListedBody> = shown
+                            .iter()
+                            .enumerate()
+                            .map(|(i, s)| ListedBody {
+                                shown: s.clone(),
+                                hidden: view.hides(s.body, &s.path),
+                                uncut: uncut.contains(&i),
+                            })
+                            .collect();
+                        shown.retain(|s| !view.hides(s.body, &s.path));
+                        listed
+                    };
                 // A section (and its details and broken views) leaves
                 // whole the bodies not sectioned (mitcad#3135), as a local
                 // section does (mitcad#3519).
@@ -3697,7 +3827,7 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
                         shading.map(|s| Arc::new(shading_inside_circle(&s, *center, *radius)));
                 }
                 let map = view_map(sheet, view);
-                let shown_projection = clip::without_bands(&projection, &map.breaks);
+                let mut shown_projection = clip::without_bands(&projection, &map.breaks);
                 // A thread not drawn because its face does not fit it
                 // (mitcad#4628), where a detail's circle and the breaks
                 // leave some of the lines that show it.
@@ -3752,8 +3882,16 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
                     ViewKind::Auxiliary { .. } if !bounds.is_empty() => ViewRole::Orthographic,
                     ViewKind::Detail { .. } => ViewRole::Detail,
                     // Square to an axis, or to a face it shows (mitcad#718).
+                    // What it hides counted too (mitcad#6258): hiding a body
+                    // turns no view into a pictorial one.
                     _ if !bounds.is_empty()
-                        && !self.seen_from_an_angle(sheet, view.id, &shown, &spec) =>
+                        && !(self.seen_from_an_angle(sheet, view.id, &shown, &spec)
+                            && self.seen_from_an_angle(
+                                sheet,
+                                view.id,
+                                &listed.iter().map(|l| l.shown.clone()).collect::<Vec<_>>(),
+                                &spec,
+                            )) =>
                     {
                         ViewRole::Orthographic
                     }
@@ -3787,9 +3925,15 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
                     .unwrap_or(true);
                 // Its own widths and patterns of edges and bodies
                 // (mitcad#1546); what of them it cannot find, a warning.
-                let (pens, lost) = self.line_pens(view, &shown, &spec, projection.polygonal);
+                let (pens, lost) =
+                    self.line_pens(view, &shown, &listed, &spec, projection.polygonal);
                 if !lost.is_empty() {
                     out.missing.entry(view.id).or_default().extend(lost);
+                }
+                // The lines its choices leave out (mitcad#5933), visible and
+                // hidden: not drawn, picked or exported; its box as before.
+                if pens.hides_any() {
+                    shown_projection.edges.retain(|e| pens.shows(e));
                 }
                 Ok((
                     PlacedView {
@@ -3816,10 +3960,14 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
                         body_lines,
                     },
                     own,
+                    listed,
                 ))
             };
             match work() {
-                Ok((placed, own)) => {
+                Ok((placed, own, listed)) => {
+                    if !listed.is_empty() {
+                        out.view_listed.insert(view.id, listed);
+                    }
                     out.index_of.insert(view.id, out.views.len());
                     out.views.push(placed);
                     out.view_shown.insert(view.id, own);
@@ -3883,6 +4031,20 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
         .for_drawing(&drawing.defaults);
         let mut evaluated = self.evaluate_views(drawing, si);
         phases.mark("views");
+        if tracing_drawn() {
+            for (view, i) in &evaluated.index_of {
+                let placed = &evaluated.views[*i];
+                trace_strokes(
+                    *view,
+                    "sheet",
+                    &mitcad_model_drawing::convention::simplified(
+                        &placed.projection.edges,
+                        placed.map.scale,
+                    ),
+                );
+            }
+            phases.mark("trace");
+        }
         let mut warnings: Vec<String> = evaluated
             .errors
             .iter()
@@ -4108,7 +4270,14 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
                 Vec::new()
             };
         let mut bodies: Vec<String> = Vec::new();
-        for s in &evaluated.shown {
+        // With those a view alone hides (mitcad#6258): only their lines go.
+        let hidden = evaluated
+            .view_listed
+            .values()
+            .flatten()
+            .filter(|l| l.hidden)
+            .map(|l| &l.shown);
+        for s in evaluated.shown.iter().chain(hidden) {
             if !bodies.contains(&s.name) {
                 bodies.push(s.name.clone());
             }
@@ -4296,11 +4465,22 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
                                 // (mitcad#5547): its name, and whether
                                 // the design no longer has it, for the
                                 // Drawings card's mark.
-                                if let Some(Subject::DisplayState { name }) = &v.subject {
-                                    row["display_state"] = json!(name);
-                                    if self.display_state(name).is_none() {
-                                        row["display_state_gone"] = json!(true);
+                                match &v.subject {
+                                    Some(Subject::DisplayState { name }) => {
+                                        row["display_state"] = json!(name);
+                                        if self.display_state(name).is_none() {
+                                            row["display_state_gone"] = json!(true);
+                                        }
                                     }
+                                    // A model space view (mitcad#5591):
+                                    // the Drawings card names it Model
+                                    // Space View, as its panel does, by
+                                    // its number (mitcad#6105).
+                                    Some(Subject::ModelSpace { .. }) => {
+                                        row["model_space"] = json!(true);
+                                        row["model_space_number"] = json!(v.model_space_number);
+                                    }
+                                    _ => {}
                                 }
                                 row
                             })
@@ -4436,6 +4616,7 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
                 // its views: drawn, or why not, on the sheet drawn.
                 if let Some(views) = value["views"].as_array_mut() {
                     drawing_review::add_review(views, sheet, &reviews);
+                    drawing_hidden_bodies::add_names(self, drawing.component, views);
                     for view in &sheet.linked {
                         let state = drawn
                             .as_ref()
@@ -4482,7 +4663,17 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
                             }
                             if let Some(i) = evaluated.index_of.get(&id) {
                                 let b = evaluated.views[*i].sheet_box();
-                                view["box"] = if b.is_empty() {
+                                // One that hides all it would draw
+                                // (mitcad#6258) keeps a box at its place, as
+                                // a broken one, so that its menu shows it
+                                // again.
+                                view["box"] = if b.is_empty()
+                                    && evaluated.view_listed.contains_key(&id)
+                                {
+                                    let p = sheet.view(id).map_or([0.0, 0.0], |v| v.place);
+                                    let h = BROKEN_BOX / 2.0;
+                                    json!([[p[0] - h, p[1] - h], [p[0] + h, p[1] + h]])
+                                } else if b.is_empty() {
                                     Value::Null
                                 } else {
                                     json!([b.min, b.max])
@@ -4735,6 +4926,97 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
     }
 }
 
+/// The view `add_drawing_view` would add, worked out as the command does
+/// it and placed, nothing kept (mitcad#5931).
+pub(super) struct AddedView {
+    /// The drawing with the view in it.
+    pub(super) drawing: Drawing,
+    pub(super) id: u32,
+    /// Its place before the grid and its line: where its box's middle at
+    /// `at` puts it.
+    pub(super) raw_place: P2,
+    /// The grid step its place was snapped to, when it was.
+    pub(super) grid: Option<f64>,
+    pub(super) motion: AddedMotion,
+}
+
+impl AddViewCommand {
+    /// The sheet it adds to.
+    pub(super) fn sheet_index(&self) -> usize {
+        self.sheet
+    }
+
+    /// Where it asks the view's middle (a detail's centre) to go.
+    pub(super) fn asked_at(&self) -> Option<P2> {
+        self.at
+    }
+}
+
+/// How a view about to be added moves with the place asked for
+/// (mitcad#5931).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(super) enum AddedMotion {
+    /// Wherever it is asked for.
+    Free,
+    /// Along a line through its place only (a unit direction on the
+    /// sheet): kept in line with its parent.
+    Along(P2),
+    /// Not at all: a revolved cross-section on its line.
+    Fixed,
+}
+
+/// The view `command` would add (mitcad#5931, `drawing_view_preview`):
+/// worked out and placed as `add_drawing_view` does it, with its projection
+/// (from the cache when it is there, so that the command after it projects
+/// nothing again) and the projections asked for; nothing is kept. Nothing
+/// of the sheet is shaded for it: a view's shading is no part of its
+/// projection's key. With `cached`, None when a projection the cache does
+/// not hold would be needed.
+pub(super) fn preview_added_view<K: Kernel>(
+    doc: &Document<K>,
+    command: &AddViewCommand,
+    cached: bool,
+) -> Result<Option<(AddedView, PlacedView, Vec<ProjectionNote>)>, ApiError> {
+    // The command's own refusals.
+    let drawing = doc.find_drawing(&command.drawing)?;
+    if drawing.cut_sheet.is_some() {
+        return Err(ApiError(format!(
+            "{} is a cut sheet: it takes parts (add_cut_sheet_parts), not views",
+            command.drawing
+        )));
+    }
+    if let Some(parent) = command.parent
+        && drawing.find_linked(parent).is_some()
+    {
+        return Err(ApiError(LINKED_IS_ITS_DRAWINGS.to_owned()));
+    }
+    let work = || -> Result<(AddedView, PlacedView), ApiError> {
+        let mut phases = Phases::new(|| format!("preview a view on {}", command.drawing));
+        let mut added = doc.define_added_view(command, &mut phases)?;
+        let si = command.sheet;
+        for view in &mut added.drawing.sheets[si].views {
+            if let Some(style) = view.style.as_mut() {
+                style.shaded = false;
+            }
+        }
+        let placed = doc.placed_view(&added.drawing, si, added.id)?;
+        phases.mark("project");
+        Ok((added, placed))
+    };
+    let ((worked, missed), notes) = noting(|| {
+        if cached {
+            from_cache(work)
+        } else {
+            (work(), false)
+        }
+    });
+    if missed {
+        return Ok(None);
+    }
+    let (added, placed) = worked?;
+    Ok(Some((added, placed, notes)))
+}
+
 /// The document's methods used only in this module, as an
 /// extension trait (mitcad#777): the api can then live in a crate above
 /// the model.
@@ -4748,6 +5030,16 @@ trait DrawingsLocal<K: Kernel> {
     fn add_drawing_command(&mut self, c: AddDrawingCommand) -> Result<Value, ApiError>;
 
     fn add_view_command(&mut self, c: AddViewCommand) -> Result<Value, ApiError>;
+
+    /// `add_drawing_view`'s view worked out as the command places it, on
+    /// the grid and in line with its parent, nothing kept (mitcad#5931):
+    /// the command, the `drawing_view_preview` query and `drawing_snap`'s
+    /// answer for a placing click (mitcad#5970) share it.
+    fn define_added_view(
+        &self,
+        c: &AddViewCommand,
+        phases: &mut Phases,
+    ) -> Result<AddedView, ApiError>;
 
     /// Where a new projected or section view's middle goes when no point
     /// is given, and the way away from its parent: beside its parent on its
@@ -4938,6 +5230,29 @@ impl<K: Kernel> DrawingsLocal<K> for Document<K> {
 
     fn add_view_command(&mut self, c: AddViewCommand) -> Result<Value, ApiError> {
         let mut phases = Phases::new(|| format!("add view to {}", c.drawing));
+        let added = self.define_added_view(&c, &mut phases)?;
+        let si = c.sheet;
+        let id = added.id;
+        let changed = added.drawing;
+        // Its sheet worked out as it is drawn next, in this command's job
+        // (mitcad#1997).
+        self.project_sheet(&changed, si)?;
+        phases.mark("sheet");
+        let uid = changed.uid;
+        let label = match changed.model_space_number(id) {
+            Some(n) => format!("Add Model Space View {n} to {}", changed.name),
+            None => format!("Add view {id} to {}", changed.name),
+        };
+        self.set_drawing(uid, label, changed)?;
+        phases.mark("store");
+        Ok(json!({"drawing": uid, "sheet": si, "view": id}))
+    }
+
+    fn define_added_view(
+        &self,
+        c: &AddViewCommand,
+        phases: &mut Phases,
+    ) -> Result<AddedView, ApiError> {
         let old = self.find_drawing(&c.drawing)?.clone();
         let si = c.sheet;
         let sheet = old
@@ -5259,6 +5574,11 @@ impl<K: Kernel> DrawingsLocal<K> for Document<K> {
             inherit_breaks: false,
             thread_symbols: true,
             body_edges: Vec::new(),
+            sketches: Vec::new(),
+            hidden_marks: Vec::new(),
+            hidden_placements: Vec::new(),
+            // Given by the document (mitcad#6105).
+            model_space_number: None,
         });
         // Its Hidden Edges given on: drawn though it is isometric
         // (mitcad#4116); one without a style of its own starts with it off.
@@ -5377,9 +5697,13 @@ impl<K: Kernel> DrawingsLocal<K> for Document<K> {
             }
         }
         phases.mark("place");
+        // Where it went before the grid and its line (mitcad#5931: a
+        // preview moved with the pointer starts from there).
+        let raw_place = changed.sheets[si].view(id).map_or([0.0, 0.0], |v| v.place);
         // On the drawing's grid (mitcad#4137): its place, then `align`
         // keeps an aligned view in line with its parent; a revolved
         // cross-section stays on its line as it was put.
+        let mut grid = None;
         if c.on_grid
             && let Some(step) = changed.defaults.snapping_grid()
         {
@@ -5387,17 +5711,30 @@ impl<K: Kernel> DrawingsLocal<K> for Document<K> {
             if !sheet.view(id).is_some_and(|v| v.kind.is_revolved()) {
                 let view = sheet.views.last_mut().expect("added");
                 view.place = mitcad_model_drawing::grid::on_grid(view.place, [0.0, 0.0], step);
+                grid = Some(step);
             }
         }
         align(&mut changed.sheets[si]);
-        // Its sheet worked out as it is drawn next, in this command's job
-        // (mitcad#1997).
-        self.project_sheet(&changed, si)?;
-        phases.mark("sheet");
-        let label = format!("Add view {id} to {}", old.name);
-        self.set_drawing(old.uid, label, changed)?;
-        phases.mark("store");
-        Ok(json!({"drawing": old.uid, "sheet": si, "view": id}))
+        // How it may move with the pointer (mitcad#5931): a revolved
+        // cross-section stays on its line, a view kept in line with its
+        // parent moves along that line only.
+        let sheet = &changed.sheets[si];
+        let motion = if sheet.view(id).is_some_and(|v| v.kind.is_revolved()) {
+            AddedMotion::Fixed
+        } else if let Some(d) = sheet.aligned_direction(id) {
+            AddedMotion::Along(d)
+        } else if let Some(k) = sheet.aligned_axis(id) {
+            AddedMotion::Along(if k == 0 { [0.0, 1.0] } else { [1.0, 0.0] })
+        } else {
+            AddedMotion::Free
+        };
+        Ok(AddedView {
+            drawing: changed,
+            id,
+            raw_place,
+            grid,
+            motion,
+        })
     }
 
     fn beside_parent(
@@ -6392,6 +6729,34 @@ impl<K: Kernel> DrawingsLocal<K> for Document<K> {
         // Every revolved cross-section on its line, whatever moved, turned
         // or was scaled (mitcad#3892).
         place_revolved(&mut changed.sheets[si]);
+        // What the views alone hide (mitcad#6258), here and on the other
+        // sheets; alone, a step of its own, and none when nothing changes.
+        let placements = HiddenEdit {
+            all: c.hidden_placements.as_deref(),
+            hide: c.hide_placements.as_deref(),
+            show: c.show_placements.as_deref(),
+            in_views: c.in_views,
+        };
+        let mut hiding = None;
+        let mut hidden_in: Vec<u32> = Vec::new();
+        if placements.asked() {
+            let alone = changed == old;
+            let views = self.change_hidden(&mut changed, id, &placements)?;
+            if alone {
+                if views.is_empty() {
+                    return Ok(drawing_hidden_bodies::answer(&changed, id, &views));
+                }
+                hiding = Some(placements.label(id, &old.name));
+            }
+            // The other sheets' views projected in this command's job, as
+            // this sheet's below.
+            for (k, sheet) in changed.sheets.iter().enumerate() {
+                if k != si && sheet.views != old.sheets[k].views {
+                    self.project_sheet(&changed, k)?;
+                }
+            }
+            hidden_in = views;
+        }
         // Hidden or shown again, nothing else changed (mitcad#2620).
         let only_hidden = c.hidden.is_some() && {
             let mut back = changed.clone();
@@ -6401,13 +6766,17 @@ impl<K: Kernel> DrawingsLocal<K> for Document<K> {
             }
             back == old
         };
-        let label = if only_hidden {
-            let verb = if c.hidden == Some(true) {
-                "Hide"
-            } else {
-                "Show"
-            };
-            format!("{verb} view {id} of {}", old.name)
+        // A model space view is named by its own number (mitcad#6224).
+        let number = old.model_space_number(id);
+        let label = if let Some(label) = hiding {
+            label
+        } else if only_hidden {
+            match (c.hidden == Some(true), number) {
+                (true, Some(n)) => format!("Hide Model Space View {n} of {}", old.name),
+                (true, None) => format!("Hide view {id} of {}", old.name),
+                (false, Some(n)) => format!("Show Model Space View {n} of {}", old.name),
+                (false, None) => format!("Show view {id} of {}", old.name),
+            }
         } else if moved
             && c.scale.is_none()
             && c.style.is_none()
@@ -6428,7 +6797,10 @@ impl<K: Kernel> DrawingsLocal<K> for Document<K> {
             && c.camera.is_none()
             && turn.is_none()
         {
-            format!("Move view {id} of {}", old.name)
+            match number {
+                Some(n) => format!("Move Model Space View {n} of {}", old.name),
+                None => format!("Move view {id} of {}", old.name),
+            }
         } else if (c.label_offset.is_some() || c.label_move.is_some())
             && !moved
             && c.scale.is_none()
@@ -6439,7 +6811,10 @@ impl<K: Kernel> DrawingsLocal<K> for Document<K> {
             && turn.is_none()
         {
             // Its label dragged (mitcad#1909).
-            format!("Move the label of view {id} of {}", old.name)
+            match number {
+                Some(n) => format!("Move the label of Model Space View {n} of {}", old.name),
+                None => format!("Move the label of view {id} of {}", old.name),
+            }
         } else if (c.letter_move.is_some() || c.letter_reset.is_some())
             && !moved
             && c.scale.is_none()
@@ -6477,9 +6852,15 @@ impl<K: Kernel> DrawingsLocal<K> for Document<K> {
             format!("Edit the section line of view {id} of {}", old.name)
         } else if update && only_subject(&old, &changed, si, id) {
             // Nothing else changed: Update from Model (mitcad#1293).
-            format!("Update view {id} of {}", old.name)
+            match number {
+                Some(n) => format!("Update Model Space View {n} of {}", old.name),
+                None => format!("Update view {id} of {}", old.name),
+            }
         } else {
-            format!("Edit view {id} of {}", old.name)
+            match number {
+                Some(n) => format!("Edit Model Space View {n} of {}", old.name),
+                None => format!("Edit view {id} of {}", old.name),
+            }
         };
         // What it changed projected at the scales it keeps, in this
         // command's job (mitcad#1997): a new scale, direction, style or
@@ -6503,8 +6884,13 @@ impl<K: Kernel> DrawingsLocal<K> for Document<K> {
         if !moved_only {
             self.project_sheet(&changed, si)?;
         }
+        let answer = if placements.asked() {
+            drawing_hidden_bodies::answer(&changed, id, &hidden_in)
+        } else {
+            json!({"drawing": old.uid, "view": id})
+        };
         self.set_drawing(old.uid, label, changed)?;
-        Ok(json!({"drawing": old.uid, "view": id}))
+        Ok(answer)
     }
 
     fn placed_view(&self, drawing: &Drawing, si: usize, id: u32) -> Result<PlacedView, ApiError> {
@@ -6597,7 +6983,7 @@ impl<K: Kernel> DrawingsLocal<K> for Document<K> {
         if cache_only() {
             return Err(NOT_CACHED.to_owned());
         }
-        let (facets, paints) = shade_facets(self, shown, spec, &colors)?;
+        let (facets, paints, _) = shade_facets(self, shown, spec, &colors)?;
         // Painted so that the nearest face shows at each point, hidden
         // triangles under the faces in front of them (mitcad#5141), each
         // polygon (a triangle or a piece of one) in its triangle's
@@ -6619,9 +7005,11 @@ impl<K: Kernel> DrawingsLocal<K> for Document<K> {
         }
         // A Flat Pattern view along its pattern's frame now (mitcad#2280).
         let spec = self.current_sheet(drawing.component, sheet).spec(id).ok()?;
-        let (mut shown, _) = self
-            .subject_shown(drawing.component, &sheet.subject(id))
-            .ok()?;
+        let (mut shown, _) = self.view_bodies(drawing.component, sheet, view).ok()?;
+        if sheet.hides_placements(id) {
+            // As large as what it draws (mitcad#6258).
+            shown.retain(|s| !view.hides(s.body, &s.path));
+        }
         // In its component's own coordinates (mitcad#3661).
         if let Some(back) = self.frame_back(drawing.component, sheet, id) {
             for s in &mut shown {
@@ -6742,6 +7130,12 @@ fn sheet_view_row(sheet: &DrawingSheet, view: &DrawingView) -> Value {
             .iter()
             .map(|a| json!({"annotation": a.id, "type": a.kind.key(), "hidden": a.hidden}))
             .collect::<Vec<_>>(),
+        // Its parametric sketches (mitcad#5811), rows under its row.
+        "sketches": view
+            .sketches
+            .iter()
+            .map(|s| json!({"sketch": s.id, "name": s.name, "hidden": s.off}))
+            .collect::<Vec<_>>(),
     })
 }
 
@@ -6807,10 +7201,16 @@ fn view_json(sheet: &DrawingSheet, view: &DrawingView) -> Value {
         // Its own widths and patterns of edges, bodies and occurrences
         // (mitcad#1546).
         "lines": view.lines,
+        // How many of its choices leave their lines out, and its automatic
+        // centre marks hidden one by one (mitcad#5933).
+        "lines_hidden": view.lines.iter().filter(|l| !l.shown).count(),
+        "hidden_marks": view.hidden_marks,
         // Its own hidden and tangent edges chosen per body or occurrence
         // (mitcad#5158), which the Shows list's Hidden and Tangent columns
         // show; a view that takes its parent's style follows its parent's.
         "body_edges": view.body_edges,
+        // The bodies and occurrences it alone hides (mitcad#6258).
+        "hidden_placements": view.hidden_placements,
         // The explode view it shows, its base view's (mitcad#2113); null:
         // assembled.
         "explode": sheet.explode(view.id),
@@ -6821,11 +7221,22 @@ fn view_json(sheet: &DrawingSheet, view: &DrawingView) -> Value {
         "frame": sheet.frame(view.id).key(),
         // Its threads drawn by convention (mitcad#4690), its own.
         "thread_symbols": view.thread_symbols,
+        // Its parametric sketches (mitcad#5811), as the Drawings panel
+        // lists them under it.
+        "sketches": view.sketches.iter().map(|s| json!({
+            "id": s.id,
+            "name": s.name,
+            "shown": !s.off,
+        })).collect::<Vec<_>>(),
     });
     match &view.kind {
         ViewKind::Base { direction } => {
             value["direction"] = serde_json::to_value(direction).unwrap_or(Value::Null);
             value["subject"] = serde_json::to_value(sheet.subject(view.id)).unwrap_or(Value::Null);
+            // What a model space view is named by (mitcad#6105).
+            if let Some(number) = view.model_space_number {
+                value["model_space_number"] = json!(number);
+            }
         }
         ViewKind::Projected { side, .. } => value["side"] = json!(side),
         ViewKind::Section {
@@ -7050,9 +7461,19 @@ fn group_json_from(group: &Group, skip: usize) -> Value {
     let items: Vec<Value> = group
         .items
         .iter()
+        .enumerate()
         .skip(skip)
-        .map(|item| match item {
-            Item::Line { pen, a, b } => json!({"line": [a, b], "pen": pen_name(*pen)}),
+        .map(|(index, item)| match item {
+            // A title block line's Pattern Scale (mitcad#6007): its pen's
+            // dashes and gaps `dash_scale` times as long; left out at 1.
+            Item::Line { pen, a, b } => {
+                let mut line = json!({"line": [a, b], "pen": pen_name(*pen)});
+                let scale = group.dash_scale(index);
+                if scale != 1.0 {
+                    line["dash_scale"] = json!(scale);
+                }
+                line
+            }
             Item::Arc {
                 pen,
                 center,
@@ -7121,6 +7542,11 @@ fn group_json_from(group: &Group, skip: usize) -> Value {
     if group.text_color != group.color {
         out["text_color"] = json!(group.text_color.map_or("#000000", |c| c.hex()));
     }
+    // Faded on the screen (mitcad#6137): its opacity, 0 to 255, as the
+    // drafting view's tiles give a faded pen's; left out while opaque.
+    if group.faded {
+        out["alpha"] = json!(faded_alpha(None));
+    }
     out
 }
 
@@ -7163,6 +7589,42 @@ pub(super) fn layout_options(layout: &Value) -> Result<(DrawingOptions, Vec<Stri
     let options = serde_json::from_value(Value::Object(map))
         .map_err(|e| ApiError(format!("invalid layout: {e}")))?;
     Ok((options, bodies))
+}
+
+/// `drawing_snap` of an `add_drawing_view` with its `at` (mitcad#5970): the
+/// view its placing click adds, worked out as the command works it out,
+/// with `on_grid` unless `free`, and not stored. Answer: its `place` (on
+/// the sheet's grid while the drawing's Snap to Grid is on, an aligned
+/// view's along its parent only), its `box` on the sheet and the box's
+/// middle `at`, `snapped` whether the grid took part and then its `grid`.
+pub(super) fn view_landing_json<K: Kernel>(
+    doc: &Document<K>,
+    fields: serde_json::Map<String, Value>,
+    free: bool,
+) -> Result<Value, ApiError> {
+    let mut c: AddViewCommand = super::parse(Value::Object(fields), "command")?;
+    if c.at.is_none() {
+        return Err(ApiError(
+            "drawing_snap snaps a placing click: the command has no `at`".to_owned(),
+        ));
+    }
+    c.on_grid = !free;
+    let mut phases = Phases::new(|| format!("add view to {}", c.drawing));
+    let added = doc.define_added_view(&c, &mut phases)?;
+    let (si, id, grid) = (c.sheet, added.id, added.grid);
+    let changed = added.drawing;
+    let place = changed.sheets[si].view(id).expect("added").place;
+    let b = doc.placed_view(&changed, si, id)?.sheet_box();
+    phases.mark("box");
+    let mut value = json!({"place": place, "snapped": grid.is_some()});
+    if !b.is_empty() {
+        value["box"] = json!([b.min, b.max]);
+        value["at"] = json!(b.center());
+    }
+    if let Some(step) = grid {
+        value["grid"] = json!(step);
+    }
+    Ok(value)
 }
 
 #[cfg(test)]

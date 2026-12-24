@@ -18,7 +18,7 @@ make_build_line_frame_fixture "$2" "$here/ui-scripts" "$work" > "$UI_OUT/setup.l
   exit 1
 }
 
-MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=100 MITCAD_TEST_INPUT=$here/ui-scripts/build-line-frame.mitcad-ui \
+MITCAD_TEST_WORK=$work MITCAD_TEST_INPUT=$here/ui-scripts/build-line-frame.mitcad-ui \
   ui_run_app build-line-frame --ui=qt --no-recovery --no-mcp --no-native-dialogs --open "$work/build-line-frame.mitcad"
 ui_expect_log 'TestDriver: done' 'the default row stayed and the frame swapped in one undo step'
 ui_expect_no_log '^TestDriver: FAIL' 'no failed driver assertion'

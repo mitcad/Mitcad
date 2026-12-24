@@ -24,8 +24,10 @@ cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 # The design and the log, written again by each run.
 work=$root/build/ui-measure-edge-total
 mkdir -p "$work"
+# Without the design locks of a run stopped while its design was open (mitcad#6030).
+ui_clear_design_locks "$work"
 trap 'ui_cleanup' EXIT
-export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=100
+export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/measure-edge-total.mitcad-ui
 "$cli" run "$here/ui-scripts/measure-edge-total.json" --save "$work/edges.mitcad" > "$work/cli.log" 2>&1 ||
   { cat "$work/cli.log"; ui_fail "mitcad-cli"; }
@@ -43,7 +45,7 @@ ui_expect_log 'TestDriver: done' 'Ctrl + click adds and takes out edges and sket
 # The arc (a half circle of radius 10) and the spline by their own lengths:
 # the two edges' Total length is the arc's plus the spline's Length, the
 # three edges' 20 mm more (each value shown to 0.001 mm).
-spline=$(grep -E '^Panel Measure result Selection 1: edge: Length = ' "$UI_LOG" | tail -1 |
+spline=$(grep -E '^Panel Measure result Selection 1: spline edge: Length = ' "$UI_LOG" | tail -1 |
   sed -E 's/.*Length = ([0-9.]+) mm.*/\1/')
 two=$(grep -E '^Panel Measure result Selection 1: 2 edges: Total length = ' "$UI_LOG" | tail -1 |
   sed -E 's/.*Total length = ([0-9.]+) mm.*/\1/')

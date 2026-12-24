@@ -54,7 +54,7 @@ done < <(find "$work/reported" -name '*.mitcad' | sort)
   --save "$work/pick-short-edges-reported.mitcad" > "$work/setup.log" 2>&1 ||
   { cat "$work/setup.log" >&2; exit 1; }
 
-export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=100
+export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/pick-short-edges-reported.mitcad-ui
 ui_start_display
 ui_start_app --ui=qt --no-mcp --chrome=floating --open "$work/pick-short-edges-reported.mitcad"

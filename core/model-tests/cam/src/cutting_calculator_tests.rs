@@ -506,3 +506,134 @@ fn the_shops_cutting_data_file_and_the_calculator() {
     mitcad_model::cam::library::set_user_cam_library(None);
     mitcad_model::testing::temp::remove_temp(&user);
 }
+
+/// A Contour's Width of Cut (user 2026-12-14): none, a slot as before; a
+/// share of the tool or a length narrower than it, a side cut that wide
+/// with its feed raised for the thinner chip and the side cut's deeper
+/// step down; the whole tool or more, a slot. The toolpath never reads it.
+#[test]
+fn a_contours_width_of_cut_makes_it_a_side_cut() {
+    let mut doc = part();
+    command(
+        &mut doc,
+        json!({"cmd": "cam_setup_edit", "setup": 1, "changes": {"stock_material": "aluminium_6061"}}),
+    );
+    let ask = |doc: &Document<MockKernel>, kind: Value| {
+        query(
+            doc,
+            json!({"query": "cam_cutting_calculate", "setup": 1,
+                   "changes": {"kind": kind, "tool": 1, "depths": {"bottom": -10}}}),
+        )
+    };
+    let slot = ask(&doc, json!({"type": "contour", "side": "outside"}));
+    assert_eq!(slot["cut"], json!("slot"), "{slot}");
+    let side = ask(
+        &doc,
+        json!({"type": "contour", "side": "outside", "width_of_cut": {"percent": 30}}),
+    );
+    assert_eq!(side["cut"], json!("side_cut"), "{side}");
+    let feed = |a: &Value| a["changes"]["cutting"]["feed"].as_f64().unwrap();
+    let step = |a: &Value| a["changes"]["depths"]["step_down"].as_f64().unwrap();
+    assert!(feed(&side) > feed(&slot), "{side} {slot}");
+    assert!(step(&side) > step(&slot), "{side} {slot}");
+    // A Contour has no stepover of its own to fill in.
+    assert!(side["changes"].get("stepover").is_none(), "{side}");
+    // 3 mm on the 10 mm tool is the same 30 %.
+    let mm = ask(
+        &doc,
+        json!({"type": "contour", "side": "outside", "width_of_cut": {"length": "3 mm"}}),
+    );
+    assert_eq!(mm["changes"], side["changes"]);
+    // The whole tool: a slot.
+    let full = ask(
+        &doc,
+        json!({"type": "contour", "side": "outside", "width_of_cut": {"percent": 100}}),
+    );
+    assert_eq!(full["cut"], json!("slot"), "{full}");
+    assert_eq!(full["changes"], slot["changes"]);
+    // A Height of Cut (user 2026-12-15) is the cut's height in place of
+    // the step down, which it leaves as it is; a 20 mm slot in steel on
+    // the 7.5 kW spindle costs feed, not height; taller than the flutes
+    // is refused.
+    let steel = |height: Value| {
+        query(
+            &doc,
+            json!({"query": "cam_cutting_calculate", "setup": 1, "material": "steel_4140",
+                   "changes": {"kind": {"type": "contour", "side": "outside",
+                                        "height_of_cut": height},
+                               "tool": 1, "depths": {"bottom": -10}}}),
+        )
+    };
+    let low = steel(json!({"length": 2}));
+    let high = steel(json!({"percent": 200}));
+    assert!(low["changes"].get("depths").is_none(), "{low}");
+    assert!(high["changes"].get("depths").is_none(), "{high}");
+    assert!(feed(&high) < feed(&low), "{high} {low}");
+    assert!(
+        high["notes"].to_string().contains("The feed is cut back"),
+        "{high}"
+    );
+    let e = refused(
+        &doc,
+        json!({"query": "cam_cutting_calculate", "setup": 1,
+               "changes": {"kind": {"type": "contour", "height_of_cut": {"length": 30}},
+                           "tool": 1, "depths": {"bottom": -10}}}),
+    );
+    assert!(
+        e.contains("The Height of Cut 30 mm is taller than the tool's 25 mm flutes"),
+        "{e}"
+    );
+    // Kept with the Contour (the toolpath check: cam_tests).
+    let added = command(
+        &mut doc,
+        json!({"cmd": "cam_operation_add", "setup": 1, "operation": {
+            "kind": {"type": "contour", "side": "outside", "width_of_cut": {"percent": 30}},
+            "tool": 1, "depths": {"bottom": -10}}}),
+    );
+    let op = added["operation"].clone();
+    // More than 100 % is refused.
+    let e = doc
+        .command(
+            &json!({"cmd": "cam_operation_edit", "operation": op,
+                    "changes": {"kind": {"type": "contour", "width_of_cut": {"percent": 150}}}})
+            .to_string(),
+        )
+        .unwrap_err()
+        .to_string();
+    assert!(e.contains("at most 100 %"), "{e}");
+}
+
+/// No spindle power given: a heavy cut is said (user 2026-12-15), a light
+/// one not.
+#[test]
+fn a_heavy_cut_on_a_machine_of_unknown_power_is_said() {
+    let mut doc = part();
+    let mut m = haas();
+    m["machine"]["spindle"]
+        .as_object_mut()
+        .unwrap()
+        .remove("power_kw");
+    command(&mut doc, json!({"cmd": "cam_machine_put", "machine": m}));
+    let ask = |height: f64| {
+        query(
+            &doc,
+            json!({"query": "cam_cutting_calculate", "setup": 1, "material": "steel_4140",
+                   "changes": {"kind": {"type": "contour", "height_of_cut": {"length": height}},
+                               "tool": 1, "depths": {"bottom": -10}}}),
+        )
+    };
+    let heavy = ask(20.0);
+    assert!(
+        heavy["notes"]
+            .to_string()
+            .contains("spindle power is not given"),
+        "{heavy}"
+    );
+    let light = ask(0.5);
+    assert!(
+        !light["notes"]
+            .to_string()
+            .contains("spindle power is not given"),
+        "{light}"
+    );
+}

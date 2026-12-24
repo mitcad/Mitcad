@@ -295,6 +295,7 @@ void MainWindow::arriveProjectDesign(const Arrival& given) {
   const QString list = names.join(QStringLiteral(", "));
   if (arrival.waitedFor.isEmpty()) {
     if (modelBusy()) {
+      sayDropWaitsForModel(arrival.paths);
       whenIdle(this, [this] { scheduleArrivals(); });
     } else {
       scheduleArrivals();
@@ -304,6 +305,14 @@ void MainWindow::arriveProjectDesign(const Arrival& given) {
   qInfo().noquote() << QStringLiteral("Dropped %1 waits until %2 is finished or canceled").arg(list, arrival.waitedFor);
   showHint(names.size() == 1 ? tr("%1 comes in when %2 is finished or canceled.").arg(list, arrival.waitedFor)
                              : tr("%1 come in when %2 is finished or canceled.").arg(list, arrival.waitedFor));
+}
+
+void MainWindow::sayDropWaitsForModel(const QStringList& paths) {
+  const QStringList names = fileNames(paths);
+  const QString list = names.join(QStringLiteral(", "));
+  qInfo().noquote() << QStringLiteral("Dropped %1 waits until the design is computed").arg(list);
+  showHint(names.size() == 1 ? tr("%1 comes in when the design is computed.").arg(list)
+                             : tr("%1 come in when the design is computed.").arg(list));
 }
 
 // ---------------------------------------------------------------------------
@@ -424,7 +433,7 @@ void MainWindow::followArrivals() {
   // the last of them).
   if (gate == ArrivalGate::Now && m_webMoveWaits && m_webMovePending) {
     m_webMoveWaits = false;
-    QTimer::singleShot(0, this, [this] { startWebDownloadMove(); });
+    afterEventWhenReadable(*this, this, [this] { startWebDownloadMove(); });
   }
 }
 

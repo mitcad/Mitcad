@@ -6,35 +6,41 @@
 # Open Project… browses, and new work begun on the Start page offers the
 # project it shows (mitcad#5750), through the real UI, on three Local
 # projects of the projects folder: Alpha (top.mitcad, and sub/ with one and
-# two and the folder parts/), Beta (beta.mitcad; read slowly on purpose,
-# MITCAD_TEST_SLOW_PROJECT) and Empty (no designs; its last design named in
+# two and the folder parts/), Beta (beta.mitcad; its reads held on purpose
+# where the order matters, MITCAD_TEST_SLOW_PROJECT: hold_beta, let_beta_go)
+# and Empty (no designs; its last design named in
 # its folder is missing); a Cloud project Gamma (gamma.mitcad, edit locks
 # on, a bare repository in a folder as its remote; made before step 5, as a
 # remote project known changes step 2's first Save); and Old, a project
 # without versions outside any repository. Alpha's folder sub/ is the Start
 # page's remembered place, and the file dialog remembers Beta's folder.
-# The result lines give the page's read times at launch and at a refresh
-# ("timing …": the shown project read first, then all of them), so that
-# the checks keep them for the same fixtures (mitcad#5824).
+# The result lines give the shown project's read time at launch and at a
+# refresh ("timing …"), so that the checks keep it for the same fixtures
+# (mitcad#5824); the whole read's time is as long as the test holds Beta.
 #   1. Floating, the Start page at launch: Alpha/sub/ is read alone first
-#      and shows its designs before the slow whole read ends; no design
+#      and shows its designs while the whole read is held; no design
 #      file is opened (the launch's empty untitled design is mitcad#5671's).
 #   2. The page's New Design: an untitled design whose first Save offers
 #      Alpha/sub/ in the project picker; cancelled, nothing is written;
-#      Another Folder… saves it elsewhere; the next one saved there goes
+#      Another Folder… saves it elsewhere, both while the picker's own read
+#      of the projects is held: closing the picker does not wait for it
+#      (mitcad#6064); the next one saved there goes
 #      into Alpha/sub/, which the page then lists with three designs.
 #   2b. Removals on refresh (mitcad#5824): two.mitcad and the folder parts/
 #      taken out of Alpha/sub/ while the page shows it; the page shown again
 #      lists the place without them, and a whole read that began before the
 #      removal and ends after does not bring them back. Shown once more, the
-#      user goes to Alpha's top while the slow whole read runs: when it
+#      user goes to Alpha's top while the whole read is held: when it
 #      ends, the page stays there.
 #   3. Open Project… from the page, Beta double-clicked in the project
 #      picker: its designs on the page, none opened; its card chosen opens
 #      it once; Save As of that design offers Beta, not the page's project.
 #   4. Open Project…, Empty chosen with Enter: an empty place, nothing opened
 #      (its missing last design is not looked for).
-#   5. Docked: Open Project… of Alpha, its top on the page, top.mitcad
+#   5. Docked, a restart: the projects of the last run's reads show at once,
+#      before the whole read ends; that read lists Gamma, made meanwhile,
+#      and reads nothing of the untouched Alpha again (mitcad#6128). Open
+#      Project… of Alpha, its top on the page, top.mitcad
 #      chosen there opens once. Open Project… of Gamma (the command search):
 #      on the page, no edit lock taken while browsing (none asked for in
 #      the log, no lock ref in its remote, mitcad#5824); gamma.mitcad
@@ -110,6 +116,24 @@ mkdir -p "$UI_CONFIG/Mitcad"
 printf '[start]\nbrowseRow=project\nbrowseRoot=%s\nbrowseFolder=sub\n\n[fileDialogs]\nopen=%s\n\n[documents]\nnewDesignPreset=hybrid\n' \
   "$alpha" "$beta" >> "$UI_CONFIG/Mitcad/Mitcad.conf"
 
+# hold_beta: every read of Beta from now on waits (the file is there,
+# MITCAD_TEST_SLOW_PROJECT) until let_beta_go: a slow project for exactly as
+# long as the order matters, whatever the machine's load (mitcad#6064).
+hold=$work/hold-beta
+hold_beta() { : > "$hold"; }
+let_beta_go() { mv "$hold" "$work/let-go" || ui_fail "letting Beta's reads go"; }
+
+# window_answers description: the window takes input now, while Beta's read
+# is held: the application answers a sync key within 10 s.
+window_answers() {
+  local before
+  [ -e "$hold" ] || ui_fail "$1: Beta's read is not held: nothing to check"
+  before=$(grep -c '^Sync [0-9]*$' "$UI_LOG")
+  UI_SYNC_WAIT=10 ui_sync
+  [ "$(grep -c '^Sync [0-9]*$' "$UI_LOG")" -gt "$before" ] || ui_fail "$1: the window took no input"
+  echo "ok   $1"
+}
+
 # expect_exit description [seconds]: waits (10 s, or that long) for the app
 # to quit with exit code 0.
 expect_exit() {
@@ -175,8 +199,8 @@ reads_done() {
 }
 
 # read_ms from text: the milliseconds of the first "Start page projects:
-# <text> <n> ms" after line `from` of the log ("Alpha read first in", "all
-# read in"); "?" when there is none.
+# <text> <n> ms" after line `from` of the log ("Alpha read first in"); "?"
+# when there is none.
 read_ms() {
   local ms
   ms=$(tail -n +$(($1 + 1)) "$UI_LOG" | grep -o "^Start page projects: $2 [0-9]* ms" | head -1 |
@@ -206,7 +230,8 @@ ui_start_display
 
 echo "--- 1. Floating: the Start page at launch shows Alpha/sub/ first, nothing opened"
 export MITCAD_START_PAGE=1
-export MITCAD_TEST_SLOW_PROJECT=Beta=8000
+export MITCAD_TEST_SLOW_PROJECT=Beta=$hold
+hold_beta
 ui_start_app --no-native-dialogs --chrome=floating
 UI_MARK=0 # a new log
 ui_expect_log "Start page at launch: shown" "the Start page at launch"
@@ -214,15 +239,15 @@ ui_expect_new "Start page projects: Alpha read first in " "the shown project rea
 ui_expect_new "Start page place: Alpha/sub/ (1 folders, 2 designs)" "Alpha/sub/ with its designs" 20
 place_line=$(grep -n -F "Start page place: Alpha/sub/ (1 folders, 2 designs)" "$UI_LOG" | head -1 | cut -d: -f1)
 whole_line=$(grep -n -F "Start page projects: all read in " "$UI_LOG" | head -1 | cut -d: -f1)
-if [ -n "$whole_line" ] && [ "$whole_line" -lt "$place_line" ]; then
-  ui_fail "the slow whole read ended before Alpha/sub/ showed"
+if [ -n "$whole_line" ]; then
+  ui_fail "the whole read ended while Beta was held (line $whole_line; Alpha/sub/ showed in line $place_line)"
 fi
 echo "ok   Alpha/sub/ shown before the slow whole read ended"
 no_open_since_mark "nothing opened at launch"
+let_beta_go
 ui_expect_new "Start page projects: all read in " "the whole read, the slow project too" 40
 launch_first_ms=$(read_ms 0 "Alpha read first in")
-launch_all_ms=$(read_ms 0 "all read in")
-echo "ok   timing at launch: Alpha read first in $launch_first_ms ms, all read in $launch_all_ms ms (Beta read slowly, 8000 ms)"
+echo "ok   timing at launch: Alpha read first in $launch_first_ms ms"
 
 echo "--- 2. New Design from the page: its first save offers Alpha/sub/"
 ui_mark
@@ -230,6 +255,10 @@ ui_step "new design (the page)"          ui_click_logged "Start page action New 
 ui_expect_new "New Design: an untitled design; its first save offers $alpha, folder sub" \
   "an untitled design, Alpha/sub/ kept for its save"
 ui_focus_main
+# The picker's own read is held until the file is saved elsewhere: the
+# projects shown are those of the page's read, and neither Cancel nor
+# Another Folder… waits for the read (mitcad#6064).
+hold_beta
 ui_mark
 ui_step "save (Ctrl+S)"                  ui_key ctrl+s
 ui_expect_new "Project picker Save in a Project: a place, reading the projects" "the project picker, not the file dialog"
@@ -237,12 +266,10 @@ ui_expect_new "Project picker selected Alpha/sub/" "Alpha/sub/ offered"
 ui_focus_dialog '^Save in a Project$'
 ui_step "cancel (Esc)"                   ui_key Escape
 ui_expect_new "Project picker Save in a Project: cancelled" "cancelled"
+window_answers "Cancel closed the picker at once, its read still running"
 ui_focus_main
 designs_in "$alpha/sub" 2 "nothing written in Alpha/sub/"
-if tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -q "^Saved "; then
-  ui_fail "a cancelled save wrote a file"
-fi
-echo "ok   nothing saved"
+ui_expect_none -E "^Saved " "nothing saved"
 ui_mark
 ui_step "save again (Ctrl+S)"            ui_key ctrl+s
 ui_expect_new "Project picker selected Alpha/sub/" "Alpha/sub/ offered again"
@@ -252,6 +279,8 @@ ui_expect_new "Project picker Save in a Project: another folder" "the file dialo
 ui_step "a folder outside projects"      ui_type_path "Save As" "$elsewhere/loose.mitcad"
 ui_focus_main
 ui_expect_new "Saved $elsewhere/loose.mitcad" "saved where chosen"
+window_answers "saved while the picker's reads still run"
+let_beta_go
 designs_in "$alpha/sub" 2 "still nothing in Alpha/sub/"
 ui_mark
 ui_step "the Start tab"                  ui_click_tab START
@@ -268,13 +297,14 @@ ui_expect_new "Project picker Save in a Project: chose $alpha/sub/Untitled.mitca
 ui_expect_new "Saved $alpha/sub/Untitled.mitcad" "saved in Alpha/sub/" 20
 ui_focus_main
 designs_in "$alpha/sub" 3 "the new design is in Alpha/sub/"
+hold_beta
 ui_mark
 ui_step "the Start tab"                  ui_click_tab START
 ui_expect_new "Start page place: Alpha/sub/ (1 folders, 3 designs)" "the page lists the design added" 20
 
 echo "--- 2b. Removals while the page shows Alpha/sub/: the refresh lists them, a newer choice stays"
 # Taken out of the project as a file manager would, at once: the whole read
-# that the page's show above began (the slow Beta in it) may still run.
+# that the page's show above began (Beta held in it) still runs.
 mkdir -p "$work/removed"
 mv "$alpha/sub/two.mitcad" "$alpha/sub/parts" "$work/removed/" || ui_fail "moving two.mitcad and parts/ out of Alpha/sub/"
 ui_mark
@@ -288,22 +318,22 @@ ui_expect_new "Start page place: Alpha/sub/ (0 folders, 2 designs)" "the refresh
 fresh_line=$(tail -n +$((refresh_mark + 1)) "$UI_LOG" | grep -n -F "Start page place: Alpha/sub/ (0 folders, 2 designs)" |
   head -1 | cut -d: -f1)
 fresh_line=$((refresh_mark + fresh_line))
+let_beta_go
 reads_done "$refresh_mark" "the whole reads begun before and after the removal ended"
 ui_sync
 stale=$(tail -n +$((fresh_line + 1)) "$UI_LOG" | grep "^Start page place: Alpha/sub/ " |
   grep -v -F "Start page place: Alpha/sub/ (0 folders, 2 designs)" | head -1)
 [ -z "$stale" ] || ui_fail "a whole read begun before the removal listed the removed ones again: $stale"
-if grep -qF "Start page projects: $alpha kept as read first" < <(tail -n +$((refresh_mark + 1)) "$UI_LOG"); then
-  echo "ok   the older whole read ended after the refresh's own read of Alpha; Alpha kept as read then"
-else
-  echo "ok   no older whole read ended after the refresh's own read of Alpha"
-fi
+grep -qF "Start page projects: $alpha kept as read first" < <(tail -n +$((refresh_mark + 1)) "$UI_LOG") ||
+  ui_fail "no older whole read ended after the refresh's own read of Alpha: nothing to check"
+echo "ok   the older whole read ended after the refresh's own read of Alpha; Alpha kept as read then"
 echo "ok   the removed design and folder did not come back"
 # Shown once more: while its slow whole read runs, the user goes to Alpha's
 # top; the read that ends does not take the page back to Alpha/sub/.
 ui_mark
 ui_step "the design's tab"               ui_click_logged "Document tab shown"
 ui_expect_new "Start page hidden" "the Start page left"
+hold_beta
 ui_mark
 show_mark=$UI_MARK
 ui_step "the Start tab"                  ui_click_tab START
@@ -320,6 +350,7 @@ if grep -q "^Start page projects: all read in " < <(head -n "$choice_line" "$UI_
   ui_fail "the slow whole read ended before the user's choice: nothing to check it against"
 fi
 echo "ok   chosen while the whole read ran"
+let_beta_go
 reads_done "$show_mark" "the whole read ended after the choice"
 ui_sync
 moved=$(tail -n +$((choice_line + 1)) "$UI_LOG" | grep -E "^Start page (place|recent designs)" |
@@ -327,8 +358,7 @@ moved=$(tail -n +$((choice_line + 1)) "$UI_LOG" | grep -E "^Start page (place|re
 [ -z "$moved" ] || ui_fail "the read replaced the user's newer choice: $moved"
 echo "ok   the page stays at Alpha's top"
 refresh_first_ms=$(read_ms "$show_mark" "Alpha read first in")
-refresh_all_ms=$(read_ms "$show_mark" "all read in")
-echo "ok   timing at a refresh: Alpha read first in $refresh_first_ms ms, all read in $refresh_all_ms ms (Beta read slowly, 8000 ms)"
+echo "ok   timing at a refresh: Alpha read first in $refresh_first_ms ms"
 
 echo "--- 3. Open Project…, Beta double-clicked: its designs on the page, one chosen once"
 open_project_from_start
@@ -354,9 +384,7 @@ ui_focus_dialog '^Save As$'
 ui_step "a project (Enter)"              ui_key Return
 ui_expect_new "Project picker Save in a Project: a place, reading the projects" "the project picker"
 ui_expect_new "Project picker selected Beta" "Beta's design offers Beta, not the page's project"
-if tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -q "^Project picker selected Alpha"; then
-  ui_fail "Beta's design was offered Alpha"
-fi
+ui_expect_none -E "^Project picker selected Alpha" "Beta's design is not offered Alpha"
 ui_focus_dialog '^Save in a Project$'
 ui_step "cancel (Esc)"                   ui_key Escape
 ui_expect_new "Project picker Save in a Project: cancelled" "cancelled"
@@ -395,6 +423,19 @@ echo "ok   Gamma made (Cloud, its remote a bare repository in a folder)"
 ui_start_app --no-native-dialogs --chrome=docked
 UI_MARK=0 # a new log
 ui_expect_log "Start page at launch: shown" "the Start page at launch (Docked)"
+ui_expect_new "Start page projects: shown from earlier reads, 3 projects, read again" \
+  "the last run's projects shown at once" 20
+ui_expect_new "Start page projects: read times: " "the whole read behind them" 40
+shown_line=$(grep -n -F "Start page projects: shown from earlier reads, " "$UI_LOG" | head -1 | cut -d: -f1)
+whole_line=$(grep -n -F "Start page projects: all read in " "$UI_LOG" | head -1 | cut -d: -f1)
+[ "$shown_line" -lt "$whole_line" ] || ui_fail "the last run's projects showed only after the whole read"
+times=$(grep -F "Start page projects: read times: " "$UI_LOG" | head -1)
+grep -qE " Alpha project_tree [0-9]+ ms, presets [0-9]+ ms, unchanged( \||$)" <<< "$times" ||
+  ui_fail "the untouched Alpha was read again: $times"
+echo "ok   nothing of the untouched Alpha read again"
+grep -qE " Gamma project_tree [0-9]+ ms, presets [0-9]+ ms, 1 files read, history read( \||$)" <<< "$times" ||
+  ui_fail "Gamma, made since the last run, was not read: $times"
+ui_expect_new "Gamma (cloud)" "Gamma, made since the last run, listed" 20
 open_project_from_start
 ui_expect_new "Project picker row Alpha at " "Alpha listed" 30
 ui_step "Alpha"                          ui_click_logged "Project picker row Alpha"
@@ -484,4 +525,4 @@ ui_focus_main
 ui_key ctrl+q
 expect_exit "exited"
 
-ui_finish "UI Open Project on the Start page, new work saved in the page's project (timings: at launch Alpha read first in $launch_first_ms ms, all read in $launch_all_ms ms; at a refresh Alpha read first in $refresh_first_ms ms, all read in $refresh_all_ms ms)"
+ui_finish "UI Open Project on the Start page, new work saved in the page's project (timings: Alpha read first in $launch_first_ms ms at launch, in $refresh_first_ms ms at a refresh)"

@@ -46,7 +46,7 @@ for scheme in light dark; do
   }
   export MITCAD_TEST_SHOTS=$UI_OUT/$scheme
   mkdir -p "$MITCAD_TEST_SHOTS"
-  MITCAD_TEST_APPEARANCE=$scheme MITCAD_TEST_COLOR_SCHEME=$scheme MITCAD_TEST_STEP_MS=100 \
+  MITCAD_TEST_APPEARANCE=$scheme MITCAD_TEST_COLOR_SCHEME=$scheme \
     MITCAD_TEST_INPUT=$here/ui-scripts/native-macos-comments.mitcad-ui \
     ui_run_app "comments-$scheme" --ui=native --no-recovery --mcp-folder "$MITCAD_TEST_WORK" --open "$model"
   ui_expect_log '^Frontend: native \(--ui\)' "$scheme: AppKit was selected explicitly"

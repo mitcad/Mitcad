@@ -36,6 +36,7 @@
 // held, asking the model nothing. Logs "Drafting background <#rrggbb>
 // (<chosen|theme>), ink <#rrggbb>" when the background painted changes.
 
+#include <algorithm>
 #include <functional>
 #include <optional>
 #include <utility>
@@ -71,6 +72,10 @@ public:
   explicit DraftingCanvas(QWidget* parent = nullptr);
 
   void setAsk(Ask ask);
+  // How the first view's zoom is called after the show event: the workspace's
+  // waits for the model (mitcad#6114); a zero timer when not set.
+  using AfterEvent = std::function<void(std::function<void()> call)>;
+  void setAfterEvent(AfterEvent afterEvent);
   // The drawing whose model space is shown (its id); another drawing is
   // shown whole the first time.
   void setDrawing(const QString& drawing);
@@ -119,6 +124,15 @@ public:
   // Asks the model again for what it shows: after an edit only the tiles
   // of the chunks it touched come.
   void refresh();
+  // The next resizes that change only its height (the command line's
+  // strip under it taking or giving back its lines, mitcad#5381, in one
+  // or more layout passes) keep the drawing where it is on the screen:
+  // only the area's bottom edge moves.
+  void holdPlaceOnNextResize() { m_holdPlace = true; }
+  // Pixels at its bottom its zooms leave free (the command line's strip
+  // takes them when a command first asks, mitcad#5381): the drawing held
+  // in place then is not covered.
+  void setRoomBelow(int pixels) { m_roomBelow = std::max(0, pixels); }
 
   // The command line's Zoom and Pan: the extents, a window of the space,
   // a zoom about the middle (2: twice as large), the view before the last
@@ -216,6 +230,7 @@ private:
   void editConstraint(const DraftConstraintHit& hit);
 
   Ask m_ask;
+  AfterEvent m_afterEvent;
   QString m_drawing;
   DraftingTiles m_tiles;
   DraftingViewKey m_key;
@@ -227,6 +242,11 @@ private:
   // Pixels per unit of the space and the space's point at the middle.
   double m_scale = 1.0;
   QPointF m_center;
+  // holdPlaceOnNextResize asked (mitcad#5381), and the settle timers its
+  // held resizes started that have not run out.
+  bool m_holdPlace = false;
+  int m_holdSettling = 0;
+  int m_roomBelow = 0; // setRoomBelow
   QVector<Place> m_previous;
   // The image of the tiles and where it was painted.
   QImage m_image;

@@ -1,13 +1,113 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
+#include <cmath>
 #include <limits>
 
 #include <QTemporaryDir>
 
 #include "view/Navigation.hpp"
+#include "view/OrbitTurn.hpp"
 
 namespace mitcad::tests {
+
+// The orbit styles (mitcad#5956, GitHub mitcad/Mitcad#1845): their ids,
+// and the turns view/OrbitTurn.hpp gives Trackball Classic, Trackball and
+// Rounded Arcball. The view's frame: x right, y up, z towards the viewer.
+inline void orbitStyleTests(void (*verify)(bool, const char*, int)) {
+#define ORBIT_CHECK(expression) verify((expression), #expression, __LINE__)
+  namespace Turn = OrbitTurn;
+  const auto near = [](double a, double b, double tolerance = 1e-9) { return std::abs(a - b) <= tolerance; };
+  const auto sameVector = [&near](const Turn::Vector& a, const Turn::Vector& b, double tolerance = 1e-9) {
+    return near(a.x, b.x, tolerance) && near(a.y, b.y, tolerance) && near(a.z, b.z, tolerance);
+  };
+  // The ids round trip; an unknown one is the fallback.
+  for (const OrbitStyle style : kOrbitStyles) {
+    ORBIT_CHECK(orbitStyleFromId(QString::fromLatin1(orbitStyleId(style))) == style);
+  }
+  ORBIT_CHECK(QLatin1String(orbitStyleId(OrbitStyle::TrackballClassic)) == QLatin1String("trackballClassic"));
+  ORBIT_CHECK(orbitStyleFromId(QStringLiteral("other")) == OrbitStyle::Free);
+  ORBIT_CHECK(orbitStyleFromId(QStringLiteral("other"), OrbitStyle::Turntable) == OrbitStyle::Turntable);
+  // Free and Turntable are OCCT's: no step of MitCad's own.
+  ORBIT_CHECK(!Turn::turnsItself(OrbitStyle::Free) && !Turn::turnsItself(OrbitStyle::Turntable));
+  ORBIT_CHECK(Turn::turnsItself(OrbitStyle::TrackballClassic) && Turn::turnsItself(OrbitStyle::Trackball) &&
+              Turn::turnsItself(OrbitStyle::RoundedArcball));
+  const QSizeF view(1000.0, 800.0);
+  const QPointF middle(500.0, 400.0);
+  ORBIT_CHECK(Turn::step(OrbitStyle::Free, view, middle, QPointF(700.0, 300.0), 1.0).radians() == 0.0);
+  const Turn::Vector front{0.0, 0.0, 1.0};
+  constexpr double kQuarter = Turn::kPi / 4.0;
+  // Trackball Classic, a known drag: a quarter of the width to the right
+  // turns the model's front a quarter turn about the screen's vertical
+  // axis, to the right; a quarter of the height up turns it about the
+  // horizontal axis, up. In ten moves as in one.
+  Turn::Rotation right;
+  for (int i = 0; i < 10; ++i) {
+    right = Turn::classicStep(view, QPointF(500.0 + 25.0 * i, 400.0), QPointF(525.0 + 25.0 * i, 400.0), 1.0) * right;
+  }
+  ORBIT_CHECK(near(right.radians(), kQuarter) && sameVector(right.axis(), {0.0, 1.0, 0.0}));
+  ORBIT_CHECK(sameVector(Turn::rotated(right, front), {std::sin(kQuarter), 0.0, std::cos(kQuarter)}));
+  const Turn::Rotation up = Turn::classicStep(view, middle, QPointF(500.0, 200.0), 1.0);
+  ORBIT_CHECK(near(up.radians(), kQuarter) && sameVector(up.axis(), {-1.0, 0.0, 0.0}));
+  ORBIT_CHECK(sameVector(Turn::rotated(up, front), {0.0, std::sin(kQuarter), std::cos(kQuarter)}));
+  // The orbit speed multiplies the angle.
+  ORBIT_CHECK(near(Turn::classicStep(view, middle, QPointF(750.0, 400.0), 2.0).radians(), 2.0 * kQuarter));
+  // A straight diagonal drag in small moves turns about the screen's axis
+  // across it (no turn about the line of sight).
+  Turn::Rotation diagonal;
+  for (int i = 0; i < 200; ++i) {
+    diagonal = Turn::classicStep(view, QPointF(500.0 + i, 400.0 + 0.8 * i), QPointF(501.0 + i, 400.8 + 0.8 * i), 1.0) *
+               diagonal;
+  }
+  const Turn::Vector across = diagonal.axis();
+  ORBIT_CHECK(std::abs(across.z) < 0.01 && near(across.x, across.y, 1e-9) && across.y > 0.0);
+  // A closed circle round the middle, 40 pixels in radius: the view
+  // ends rolled about its line of sight, its direction (nearly) as it was. Free gives the view back
+  // as it was at the end of such a drag (OCCT turns the view at the press
+  // by the pointer's offset from the press).
+  Turn::Rotation circle;
+  constexpr int kSteps = 720;
+  QPointF last(540.0, 400.0);
+  for (int i = 1; i <= kSteps; ++i) {
+    const double angle = 2.0 * Turn::kPi * i / kSteps;
+    const QPointF at(500.0 + 40.0 * std::cos(angle), 400.0 - 40.0 * std::sin(angle));
+    circle = Turn::classicStep(view, last, at, 1.0) * circle;
+    last = at;
+  }
+  ORBIT_CHECK(circle.radians() > 0.05 && std::abs(circle.axis().z) > 0.99);
+  ORBIT_CHECK(Turn::dot(Turn::rotated(circle, front), front) > 0.9999);
+  // Trackball: the ball's point under the pointer follows it; past the rim
+  // a move round the view rolls it about the line of sight.
+  ORBIT_CHECK(near(Turn::ballRadius(view), 320.0));
+  for (const OrbitStyle style : {OrbitStyle::Trackball, OrbitStyle::RoundedArcball}) {
+    const bool rounded = style == OrbitStyle::RoundedArcball;
+    const QPointF from(450.0, 420.0);
+    const QPointF to(560.0, 330.0);
+    const Turn::Rotation follow = Turn::step(style, view, from, to, 1.0);
+    ORBIT_CHECK(sameVector(Turn::rotated(follow, Turn::ballPoint(view, from, rounded)),
+                           Turn::ballPoint(view, to, rounded), 1e-9));
+    // From the middle a fifth of the radius to the right: the front turns
+    // to the right by the ball's angle there.
+    const Turn::Rotation toRight = Turn::step(style, view, middle, QPointF(564.0, 400.0), 1.0);
+    ORBIT_CHECK(near(toRight.radians(), std::asin(0.2)) && sameVector(toRight.axis(), {0.0, 1.0, 0.0}));
+    ORBIT_CHECK(near(Turn::step(style, view, middle, QPointF(564.0, 400.0), 0.5).radians(), 0.5 * std::asin(0.2)));
+    ORBIT_CHECK(near(Turn::length(Turn::ballPoint(view, QPointF(990.0, 10.0), rounded)), 1.0));
+  }
+  const QPointF outsideFrom(500.0 + 380.0, 400.0);
+  const QPointF outsideTo(500.0, 400.0 - 380.0);
+  const Turn::Rotation rim = Turn::step(OrbitStyle::Trackball, view, outsideFrom, outsideTo, 1.0);
+  ORBIT_CHECK(near(rim.radians(), Turn::kPi / 2.0) && sameVector(rim.axis(), {0.0, 0.0, 1.0}));
+  // Rounded Arcball: no pure roll past the rim, and its point there moves
+  // smoothly across the sphere's edge to the sheet.
+  const Turn::Rotation sheet = Turn::step(OrbitStyle::RoundedArcball, view, outsideFrom, outsideTo, 1.0);
+  ORBIT_CHECK(sheet.radians() > 0.0 && std::abs(sheet.axis().z) < 0.999);
+  const double seam = 320.0 / std::sqrt(2.0);
+  ORBIT_CHECK(sameVector(Turn::ballPoint(view, QPointF(500.0 + seam - 1e-6, 400.0), true),
+                         Turn::ballPoint(view, QPointF(500.0 + seam + 1e-6, 400.0), true), 1e-6));
+  // A degenerate view turns nothing.
+  ORBIT_CHECK(Turn::classicStep(QSizeF(0.0, 0.0), middle, QPointF(600.0, 400.0), 1.0).radians() == 0.0);
+#undef ORBIT_CHECK
+}
 
 inline void navigationSettingsTests(void (*verify)(bool, const char*, int)) {
 #define NAV_CHECK(expression) verify((expression), #expression, __LINE__)
@@ -22,6 +122,8 @@ inline void navigationSettingsTests(void (*verify)(bool, const char*, int)) {
   NAV_CHECK(!settings.keepZoomOnFaces); // cube and face turns fit by default (mitcad#2684, mitcad#3096)
   NAV_CHECK(!settings.middleClickAccepts); // Middle click accepts is off by default (mitcad#4136)
   NAV_CHECK(!settings.orbitEdgeRoll);      // Roll near the edge is off by default (mitcad#5006)
+  // The orbit style is Free by default (mitcad#5956), Constrained orbit off.
+  NAV_CHECK(settings.orbitStyle == OrbitStyle::Free && !settings.constrainedOrbit());
   // View › Turntable: 30 degrees a second, a turn in 12 s (mitcad#3249).
   NAV_CHECK(settings.turntableSpeed == 30.0 && kTurntableDefaultSpeed == 30.0);
   NAV_CHECK(sanitizeTurntableSpeed(0.0) == 1.0 && sanitizeTurntableSpeed(1000.0) == 360.0 &&
@@ -391,6 +493,7 @@ inline void navigationSettingsTests(void (*verify)(bool, const char*, int)) {
     settings.turntableSpeed = 90.0; // mitcad#3249
     settings.middleClickAccepts = true; // mitcad#4136
     settings.orbitEdgeRoll = true;      // mitcad#5006
+    settings.orbitStyle = OrbitStyle::RoundedArcball; // mitcad#5956
     saveNavigationDetails(store, settings);
     store.sync();
     NAV_CHECK(store.status() == QSettings::NoError);
@@ -420,6 +523,22 @@ inline void navigationSettingsTests(void (*verify)(bool, const char*, int)) {
     NAV_CHECK(loaded.middleClickAccepts && store.value(QStringLiteral("view/middleClickAccepts")).toBool());
     // Roll near the edge is kept across starts (mitcad#5006).
     NAV_CHECK(loaded.orbitEdgeRoll && store.value(QStringLiteral("view/orbitEdgeRoll")).toBool());
+    // The orbit style is kept (mitcad#5956), Constrained orbit saved off
+    // beside it; an unknown id reads as Constrained orbit says.
+    NAV_CHECK(loaded.orbitStyle == OrbitStyle::RoundedArcball &&
+              store.value(QStringLiteral("view/orbitStyle")).toString() == QStringLiteral("roundedArcball") &&
+              !store.value(QStringLiteral("view/constrainedOrbit")).toBool());
+    store.setValue(QStringLiteral("view/orbitStyle"), QStringLiteral("turntable"));
+    loadNavigationDetails(store, loaded);
+    NAV_CHECK(loaded.orbitStyle == OrbitStyle::Turntable && loaded.constrainedOrbit());
+    store.setValue(QStringLiteral("view/orbitStyle"), QStringLiteral("unknown"));
+    store.setValue(QStringLiteral("view/constrainedOrbit"), true);
+    loadNavigationDetails(store, loaded);
+    NAV_CHECK(loaded.orbitStyle == OrbitStyle::Turntable);
+    store.remove(QStringLiteral("view/orbitStyle"));
+    store.setValue(QStringLiteral("view/constrainedOrbit"), false);
+    loadNavigationDetails(store, loaded);
+    NAV_CHECK(loaded.orbitStyle == OrbitStyle::Free);
     store.setValue(QStringLiteral("view/turntableSpeed"), QStringLiteral("invalid"));
     loadNavigationDetails(store, loaded);
     NAV_CHECK(loaded.turntableSpeed == 30.0); // no number: the default
@@ -440,6 +559,7 @@ inline void navigationSettingsTests(void (*verify)(bool, const char*, int)) {
     NAV_CHECK(navigationAction(loaded, Input::LeftButton, Qt::NoModifier) == Action::None);
     NAV_CHECK(navigationAction(loaded, Input::MiddleButton, Qt::NoModifier) == Action::Pan);
   }
+  orbitStyleTests(verify);
 #undef NAV_CHECK
 }
 

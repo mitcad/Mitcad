@@ -40,6 +40,7 @@
 #include "../framework/GlassCard.hpp"
 #include "../framework/Icons.hpp"
 #include "../framework/Language.hpp"
+#include "../framework/ModelMessages.hpp"
 #include "../framework/PlaceWatcher.hpp"
 #include "../framework/TestSync.hpp"
 #include "../framework/Theme.hpp"
@@ -280,6 +281,8 @@ TutorialChoice::TutorialChoice(Host host, QWidget* parent) : QWidget(parent), m_
   m_note = new QLabel;
   m_note->setObjectName(QStringLiteral("tutorialsNote"));
   m_note->setWordWrap(true);
+  // It quotes addresses and git's own words.
+  m_note->setTextFormat(Qt::PlainText);
   m_note->setAlignment(Qt::AlignCenter);
   m_note->setMinimumHeight(80);
   setRoleStyleSheet(m_note, ColorRole::TextSecondary);
@@ -344,20 +347,45 @@ void TutorialChoice::fetch(const QStringList& urls) {
     return;
   }
   const QList<QJsonObject> answers = fetchLibraries(this, urls);
-  QStringList failed;
-  for (int i = 0; i < answers.size(); ++i) {
-    if (answers.at(i).contains(QStringLiteral("error")) && !answers.at(i).value(QStringLiteral("error")).isNull()) {
-      failed << urls.value(i);
-    } else if (answers.at(i).value(QStringLiteral("kind")).toString() != QLatin1String("tutorials")) {
-      failed << urls.value(i);
-      qWarning().noquote() << QStringLiteral("Tutorials: %1 is no tutorials repository").arg(urls.value(i));
+  // The sources with a tutorial to list, now that they are fetched.
+  QStringList withTutorials;
+  for (const QJsonValue& value : listedSources(urls)) {
+    const QJsonObject source = value.toObject();
+    if (!source.value(QStringLiteral("tutorials")).toArray().isEmpty()) {
+      withTutorials << repositoryKey(source.value(QStringLiteral("url")).toString());
     }
   }
-  refresh();
-  if (!failed.isEmpty()) {
-    m_note->setText(tr("Could not fetch these sources: %1").arg(failed.join(QStringLiteral(", "))));
-    m_note->show();
+  QStringList failed;
+  QStringList without;
+  // The URLs after a fetch the user canceled have no answer.
+  for (int i = 0; i < answers.size(); ++i) {
+    const QString url = urls.value(i);
+    const QJsonObject error = answers.at(i).value(QStringLiteral("error")).toObject();
+    const QString errorClass = error.value(QStringLiteral("class")).toString();
+    if (errorClass == QLatin1String("cancelled")) {
+      continue; // the user's own choice, no failure (mitcad#6358)
+    }
+    // Fetched, but neither a library nor tutorials (`not_a_project`), or
+    // with no tutorial to list.
+    if (errorClass == QLatin1String("not_a_project") ||
+        (error.isEmpty() && !withTutorials.contains(repositoryKey(url)))) {
+      without << tutorialSourceName(url);
+      qWarning().noquote() << QStringLiteral("Tutorials: no tutorials in %1").arg(url);
+    } else if (!error.isEmpty()) {
+      failed << QStringLiteral("%1: %2").arg(tutorialSourceName(url),
+                                             modelMessage(error.value(QStringLiteral("message")).toString()));
+    }
   }
+  QStringList notes;
+  if (!failed.isEmpty()) {
+    notes << tr("Could not fetch these sources: %1").arg(QLatin1Char('\n') + failed.join(QLatin1Char('\n')));
+  }
+  if (!without.isEmpty()) {
+    notes << tr("These sources have no tutorials that MitCad can read: %1")
+                 .arg(QLatin1Char('\n') + without.join(QLatin1Char('\n')));
+  }
+  m_fetchNote = notes.join(QLatin1Char('\n'));
+  refresh();
 }
 
 void TutorialChoice::updateAll() {
@@ -380,11 +408,9 @@ void TutorialChoice::listCloudLessons() {
     return;
   }
   // The courses installed from MitCad Cloud (mitcad#2401,
-  // cloud/CloudCourses.hpp): no network.
-  QStringList ids;
-  for (const ListedTutorial& listed : std::as_const(m_listed)) {
-    ids << listed.id();
-  }
+  // cloud/CloudCourses.hpp): no network. Every lesson, also one with the id
+  // of another course's lesson or of a source's tutorial: its progress is
+  // its own (mitcad#2680, ListedTutorial::key).
   for (const CloudLesson& lesson : installedCloudLessons(tutorialsDirectory())) {
     ListedTutorial listed;
     listed.tutorial = lesson.tutorial;
@@ -396,14 +422,9 @@ void TutorialChoice::listCloudLessons() {
     listed.from = lesson.author.isEmpty()
                       ? tr("From MitCad Cloud at %1").arg(lesson.serviceHost)
                       : tr("By %1, from MitCad Cloud at %2").arg(lesson.author, lesson.serviceHost);
-    // One card per id: its progress and its controls are kept by it.
-    if (listed.id().isEmpty() || ids.contains(listed.id())) {
-      qWarning().noquote() << QStringLiteral("Tutorials: the MitCad Cloud course %1's lesson %2 is listed already")
-                                  .arg(lesson.course, listed.id());
-      continue;
+    if (!listed.id().isEmpty()) {
+      m_listed << listed;
     }
-    ids << listed.id();
-    m_listed << listed;
   }
 }
 
@@ -451,14 +472,19 @@ void TutorialChoice::refresh() {
     }
   }
   m_cardWidgets.clear();
+  QStringList names;
   for (const ListedTutorial& listed : std::as_const(m_listed)) {
     if (!tutorialInLanguage(listed.language(), m_chosenLanguage)) {
       continue;
     }
     const QJsonObject& tutorial = listed.tutorial;
     const QString id = listed.id();
+    // What the card's controls are named by: its id, with its course's
+    // before it when a card above has that id.
+    const QString name = names.contains(id) ? QStringLiteral("%1/%2").arg(listed.course, id) : id;
+    names << name;
     const QString titleText = tutorial.value(QStringLiteral("title")).toString();
-    const TutorialProgress progress = loadTutorialProgress(id);
+    const TutorialProgress progress = loadTutorialProgress(listed.key());
     auto* card = new TutorialCard([this, listed, progress](const QPoint& global) {
       QMenu menu(this);
       QAction* start = menu.addAction(progress.state == TutorialProgress::State::InProgress ? tr("Continue")
@@ -477,7 +503,7 @@ void TutorialChoice::refresh() {
         startTutorial(listed, chosen == over);
       }
     });
-    card->setObjectName(QStringLiteral("tutorialCard_") + id);
+    card->setObjectName(QStringLiteral("tutorialCard_") + name);
     card->setAccessibleName(titleText);
     auto* row = new QHBoxLayout(card);
     row->setContentsMargins(10, 10, 12, 10);
@@ -531,7 +557,7 @@ void TutorialChoice::refresh() {
       break;
     }
     auto* stateLine = new LineText(state, ColorRole::Text, 0.92, true);
-    stateLine->setObjectName(QStringLiteral("tutorialState_") + id);
+    stateLine->setObjectName(QStringLiteral("tutorialState_") + name);
     text->addWidget(stateLine);
     text->addStretch(1);
     // Its version, licence and source; the action at the right.
@@ -551,7 +577,7 @@ void TutorialChoice::refresh() {
     detailLine->setToolTip(listed.folder.isEmpty() ? QDir::toNativeSeparators(listed.url) : listed.from);
     bottom->addWidget(detailLine, 1, Qt::AlignVCenter);
     auto* start = new CapsuleButton(action, true);
-    start->setObjectName(QStringLiteral("tutorialStart_") + id);
+    start->setObjectName(QStringLiteral("tutorialStart_") + name);
     start->setFocusPolicy(Qt::StrongFocus);
     start->setAccessibleName(QStringLiteral("%1: %2").arg(action, titleText));
     connect(start, &QToolButton::clicked, this, [this, listed] { startTutorial(listed, false); });
@@ -574,12 +600,19 @@ void TutorialChoice::refresh() {
     qInfo().noquote() << QStringLiteral("Tutorials: none listed (%1)")
                              .arg(none ? QStringLiteral("no sources") : QStringLiteral("none fetched"));
   }
-  // The last Update's note about the courses from MitCad Cloud (a course
-  // removed, one that could not be updated), in place of the note above.
-  if (!m_cloudNote.isEmpty()) {
-    m_note->setText(m_cloudNote);
+  // What the last fetch could not bring, and the last Update's note about
+  // the courses from MitCad Cloud (a course removed, one that could not be
+  // updated), in place of the note above.
+  QStringList notes{m_fetchNote, m_cloudNote};
+  notes.removeAll(QString());
+  if (!notes.isEmpty()) {
+    m_note->setText(notes.join(QLatin1Char('\n')));
+    const QStringList lines = m_note->text().split(QLatin1Char('\n'));
+    for (const QString& line : lines) {
+      qInfo().noquote() << QStringLiteral("Tutorials: note: %1").arg(line);
+    }
   }
-  m_note->setVisible(m_cardWidgets.isEmpty() || !m_cloudNote.isEmpty());
+  m_note->setVisible(m_cardWidgets.isEmpty() || !notes.isEmpty());
   m_cards->setVisible(!m_cardWidgets.isEmpty());
   m_columns = 0; // placed again
   layoutCards();
@@ -665,7 +698,7 @@ bool confirmTutorialTrust(QWidget* parent, const QString& title, const QString& 
 
 void TutorialChoice::startTutorial(const ListedTutorial& tutorial, bool over) {
   const QString id = tutorial.id();
-  const TutorialProgress progress = loadTutorialProgress(id);
+  const TutorialProgress progress = loadTutorialProgress(tutorial.key());
   QString word = QStringLiteral("start");
   if (over) {
     word = QStringLiteral("start over");
@@ -677,7 +710,7 @@ void TutorialChoice::startTutorial(const ListedTutorial& tutorial, bool over) {
   qInfo().noquote() << QStringLiteral("Tutorials: chosen %1 (%2)").arg(id, word);
   // From the beginning: its pages find no progress (state().progress).
   if (over || progress.state == TutorialProgress::State::Done) {
-    forgetTutorialProgress(id);
+    forgetTutorialProgress(tutorial.key());
     progressChanged(id);
   }
   // Once the click is done: the start may ask a question, or take the Start
@@ -756,8 +789,8 @@ void TutorialChoice::logPlaces() {
     add(QStringLiteral("tutorials sources"), m_sources);
     for (const QPointer<QWidget>& card : std::as_const(m_cardWidgets)) {
       if (card) {
-        const QString id = card->objectName().mid(QStringLiteral("tutorialCard_").size());
-        add(QStringLiteral("tutorial ") + id, card->findChild<QWidget*>(QStringLiteral("tutorialStart_") + id));
+        const QString name = card->objectName().mid(QStringLiteral("tutorialCard_").size());
+        add(QStringLiteral("tutorial ") + name, card->findChild<QWidget*>(QStringLiteral("tutorialStart_") + name));
       }
     }
     if (lines == m_loggedPlaces) {

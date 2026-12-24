@@ -30,7 +30,6 @@ work=$(mktemp -d "$root/build/ui-browser-reparent.XXXXXX")
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 design=$work/browser-reparent.mitcad
 export MITCAD_TEST_WORK=$work
-export MITCAD_TEST_STEP_MS=100
 "$cli" run "$here/ui-scripts/linked-design-part.json" --save "$work/part.mitcad" > "$work/part.log" 2>&1 || {
   cat "$work/part.log"
   ui_fail 'mitcad-cli: the linked part'

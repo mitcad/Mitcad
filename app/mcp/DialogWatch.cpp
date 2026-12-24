@@ -34,6 +34,9 @@
 #include <QTreeView>
 #include <QtLogging>
 
+#include "agent/AgentContent.hpp"
+#include "mcp/ModalGuard.hpp"
+
 namespace mitcad::mcp {
 
 namespace {
@@ -71,6 +74,38 @@ bool insideComposite(const QWidget* widget, const QWidget* window) {
   return false;
 }
 
+// The `kind` of a widget kept from agents (agent::privateFromAgents), as
+// describeDialog names it for the others; `view` for a marked widget of
+// another kind (an image), empty for the other parts inside one.
+QString privateKind(const QWidget* widget) {
+  if (qobject_cast<const QCheckBox*>(widget) != nullptr) {
+    return QStringLiteral("check");
+  }
+  if (qobject_cast<const QRadioButton*>(widget) != nullptr) {
+    return QStringLiteral("option");
+  }
+  if (qobject_cast<const QLineEdit*>(widget) != nullptr || qobject_cast<const QTextEdit*>(widget) != nullptr ||
+      qobject_cast<const QPlainTextEdit*>(widget) != nullptr) {
+    return QStringLiteral("text");
+  }
+  if (qobject_cast<const QAbstractSpinBox*>(widget) != nullptr) {
+    return QStringLiteral("number");
+  }
+  if (qobject_cast<const QComboBox*>(widget) != nullptr) {
+    return QStringLiteral("choice");
+  }
+  if (qobject_cast<const QTabBar*>(widget) != nullptr) {
+    return QStringLiteral("tabs");
+  }
+  if (qobject_cast<const QAbstractItemView*>(widget) != nullptr) {
+    return qobject_cast<const QTreeView*>(widget) != nullptr ? QStringLiteral("tree") : QStringLiteral("table");
+  }
+  if (qobject_cast<const QLabel*>(widget) != nullptr) {
+    return QStringLiteral("label");
+  }
+  return widget->property(agent::kPrivateFromAgents).toBool() ? QStringLiteral("view") : QString();
+}
+
 // A field's label: the label whose buddy it is, or its form row's.
 QString labelOf(const QWidget* widget, const QHash<const QWidget*, QString>& buddies,
                 const QList<QFormLayout*>& forms) {
@@ -78,7 +113,8 @@ QString labelOf(const QWidget* widget, const QHash<const QWidget*, QString>& bud
     return found.value();
   }
   for (const QFormLayout* form : forms) {
-    if (const auto* label = qobject_cast<const QLabel*>(form->labelForField(const_cast<QWidget*>(widget)))) {
+    if (const auto* label = qobject_cast<const QLabel*>(form->labelForField(const_cast<QWidget*>(widget)));
+        label != nullptr && !agent::privateFromAgents(label)) {
       return plain(label->text());
     }
   }
@@ -170,8 +206,7 @@ bool DialogWatch::eventFilter(QObject* watched, QEvent* event) {
   }
   m_window = widget;
   qInfo().noquote() << QStringLiteral("MCP: ui_dialog shows the window %1")
-                           .arg(widget->windowTitle().isEmpty() ? QString::fromLatin1(widget->metaObject()->className())
-                                                                : widget->windowTitle());
+                           .arg(dialogName(widget));
   return false;
 }
 
@@ -212,7 +247,7 @@ QJsonObject describeDialog(const QWidget* window, const QWidget* host) {
   const QRect frame = window->geometry();
   const QPoint corner = host != nullptr ? host->mapFromGlobal(window->mapToGlobal(QPoint(0, 0))) : frame.topLeft();
   QJsonObject result{
-      {QStringLiteral("title"), window->windowTitle()},
+      {QStringLiteral("title"), agent::titleForAgents(window)},
       {QStringLiteral("name"), window->objectName()},
       {QStringLiteral("class"), QString::fromLatin1(window->metaObject()->className())},
       {QStringLiteral("modal"), window->isModal()},
@@ -221,7 +256,8 @@ QJsonObject describeDialog(const QWidget* window, const QWidget* host) {
   const QList<QWidget*> widgets = window->findChildren<QWidget*>();
   QHash<const QWidget*, QString> buddies;
   for (const QWidget* widget : widgets) {
-    if (const auto* label = qobject_cast<const QLabel*>(widget); label != nullptr && label->buddy() != nullptr) {
+    if (const auto* label = qobject_cast<const QLabel*>(widget);
+        label != nullptr && label->buddy() != nullptr && !agent::privateFromAgents(label)) {
       buddies.insert(label->buddy(), plain(label->text()));
     }
   }
@@ -233,7 +269,17 @@ QJsonObject describeDialog(const QWidget* window, const QWidget* host) {
       continue;
     }
     QJsonObject field;
-    if (const auto* check = qobject_cast<const QCheckBox*>(widget)) {
+    if (agent::privateFromAgents(widget)) {
+      // Not for agents, approved or not (mitcad#6272): that it is there,
+      // without what it shows.
+      const QString kind = privateKind(widget);
+      if (kind.isEmpty()) {
+        continue;
+      }
+      field = QJsonObject{{QStringLiteral("kind"), kind},
+               {QStringLiteral("withheld"), true},
+               {QStringLiteral("note"), QStringLiteral("Not shown to AI assistants")}};
+    } else if (const auto* check = qobject_cast<const QCheckBox*>(widget)) {
       field = QJsonObject{{QStringLiteral("kind"), QStringLiteral("check")},
                {QStringLiteral("label"), buttonText(check)},
                {QStringLiteral("value"), check->isChecked()}};

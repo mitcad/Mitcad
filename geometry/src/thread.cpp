@@ -42,6 +42,8 @@
 #include <BRepTools.hxx>
 #include <BRepTools_ReShape.hxx>
 #include <BRep_Builder.hxx>
+#include <BRep_CurveRepresentation.hxx>
+#include <BRep_TEdge.hxx>
 #include <BRep_Tool.hxx>
 #include <Bnd_Box.hxx>
 #include <BRepBndLib.hxx>
@@ -65,6 +67,7 @@
 #include <Geom2d_Line.hxx>
 #include <Geom2d_TrimmedCurve.hxx>
 #include <GeomAPI_ProjectPointOnSurf.hxx>
+#include <GeomAdaptor_Curve.hxx>
 #include <GeomAdaptor_Surface.hxx>
 #include <Geom_ConicalSurface.hxx>
 #include <Geom_CylindricalSurface.hxx>
@@ -220,6 +223,9 @@ struct FaceTrace {
 std::atomic<std::size_t> g_batched_cuts{0};
 // Those of them whose cut stayed local (mitcad#3081).
 std::atomic<std::size_t> g_local_batched_cuts{0};
+// The groups of threads put on their screw surfaces side by side
+// (on_screw_surfaces, mitcad#6165).
+std::atomic<std::size_t> g_screw_groups{0};
 
 double* tools_time(FaceTrace* trace) { return trace != nullptr ? &trace->tools : nullptr; }
 double* booleans_time(FaceTrace* trace) { return trace != nullptr ? &trace->booleans : nullptr; }
@@ -1757,11 +1763,11 @@ std::vector<Step> band_steps(const Shape& body, const FacePlan& p, const ThreadS
 }
 
 // The other steps of a face's thread, with the checks of the material past
-// the ends of its part on `body` (the body as the band left it): a
+// the ends of its part (`sides`: of the body as the band left it): a
 // modelled straight thread's end chamfers, what lies beyond the crest and
 // the grooves; a taper pipe thread's crest cone and grooves; a cosmetic
 // thread's taper cone or end chamfers.
-std::vector<Step> profile_steps(const Shape& body, const FacePlan& p, const ThreadSpec& spec, FaceTrace* trace) {
+std::vector<Step> profile_steps(detail::PointSide& sides, const FacePlan& p, const ThreadSpec& spec, FaceTrace* trace) {
   std::vector<Step> steps;
   const Thread& t = p.thread;
   double from = p.from;
@@ -1783,7 +1789,6 @@ std::vector<Step> profile_steps(const Shape& body, const FacePlan& p, const Thre
     double run_high = 0.0;
     {
       const Timed timed(checks_time(trace));
-      detail::PointSide sides(body.occt());
       const bool free_low =
           from <= kSame && !material_past(sides, t, from, -1.0, inner + low_grown, outer + low_grown);
       const bool free_high = to >= t.length - kSame &&
@@ -1827,7 +1832,6 @@ std::vector<Step> profile_steps(const Shape& body, const FacePlan& p, const Thre
     double past_high = 0.0;
     {
       const Timed timed(checks_time(trace));
-      detail::PointSide sides(body.occt());
       free_low = from <= kSame && !material_past(sides, t, from, -1.0, inner, outer);
       free_high = to >= t.length - kSame && !material_past(sides, t, to, 1.0, inner, outer);
       run_low = free_low ||
@@ -1986,7 +1990,6 @@ std::vector<Step> profile_steps(const Shape& body, const FacePlan& p, const Thre
   bool free_high = false;
   {
     const Timed timed(checks_time(trace));
-    detail::PointSide sides(body.occt());
     free_low = from <= kSame && !material_past(sides, t, from, -1.0, inner, outer);
     free_high = to >= t.length - kSame && !material_past(sides, t, to, 1.0, inner, outer);
   }
@@ -1996,8 +1999,8 @@ std::vector<Step> profile_steps(const Shape& body, const FacePlan& p, const Thre
 
 // The other steps of a face's thread (profile_steps), then its undercuts
 // (mitcad#3137).
-std::vector<Step> other_steps(const Shape& body, const FacePlan& p, const ThreadSpec& spec, FaceTrace* trace) {
-  std::vector<Step> steps = profile_steps(body, p, spec, trace);
+std::vector<Step> other_steps(detail::PointSide& sides, const FacePlan& p, const ThreadSpec& spec, FaceTrace* trace) {
+  std::vector<Step> steps = profile_steps(sides, p, spec, trace);
   undercut_steps(steps, p, spec);
   return steps;
 }
@@ -2065,7 +2068,12 @@ ShapePtr thread_one_face(const Shape& body, const FacePlan& p, const ThreadSpec&
     band = band_steps(*current, p, spec);
   }
   apply(band);
-  apply(other_steps(*current, p, spec, trace));
+  std::vector<Step> others;
+  {
+    detail::PointSide sides(current->occt());
+    others = other_steps(sides, p, spec, trace);
+  }
+  apply(others);
   return current;
 }
 
@@ -2290,6 +2298,41 @@ gp_Pnt2d nearest_on(const occ::handle<Geom_Surface>& s, const gp_Pnt2d& seed, co
   return gp_Pnt2d(u, v);
 }
 
+// (Below.)
+void run_jobs(std::size_t count, bool parallel, const std::function<void(std::size_t)>& work,
+              std::vector<std::exception_ptr>& errors, std::vector<double>& seconds);
+
+// What OCCT works out on first use and keeps in the geometry itself (how far
+// a B-spline runs per parameter, asked by BRepLib::SameParameter), worked
+// out now for the surfaces and curves of the edges of `faces[g]`, group g's,
+// that another group's edges lie on too (the body's face the threads' holes
+// go through): the groups, side by side, then only read them.
+void ready_shared_geometry(const std::vector<std::vector<TopoDS_Face>>& faces) {
+  std::map<const Standard_Transient*, std::size_t> users;
+  const auto shared = [&users](const Standard_Transient* geometry, std::size_t group) {
+    const auto added = users.emplace(geometry, group);
+    return !added.second && added.first->second != group;
+  };
+  for (std::size_t group = 0; group < faces.size(); ++group) {
+    for (const TopoDS_Face& face : faces[group]) {
+      for (TopExp_Explorer e(face, TopAbs_EDGE); e.More(); e.Next()) {
+        const auto* stored = static_cast<const BRep_TEdge*>(e.Current().TShape().get());
+        for (const occ::handle<BRep_CurveRepresentation>& curve : stored->Curves()) {
+          if (curve->IsCurveOnSurface()) {
+            if (shared(curve->Surface().get(), group)) {
+              const GeomAdaptor_Surface surface(curve->Surface());
+              static_cast<void>(surface.UResolution(1.0));
+              static_cast<void>(surface.VResolution(1.0));
+            }
+          } else if (curve->IsCurve3D() && !curve->Curve3D().IsNull() && shared(curve->Curve3D().get(), group)) {
+            static_cast<void>(GeomAdaptor_Curve(curve->Curve3D()).Resolution(1.0));
+          }
+        }
+      }
+    }
+  }
+}
+
 // The threads' faces that are pieces of the grooves' faces (each the sweep
 // of a section's edge along a turn, an approximation of that edge's screw
 // surface) put on the screw surface of their edge (`screws`, each over all
@@ -2308,8 +2351,16 @@ gp_Pnt2d nearest_on(const occ::handle<Geom_Surface>& s, const gp_Pnt2d& seed, co
 // before, the pieces of a hundred holes' threads took a time that grows
 // with the square of the holes; another thread's surfaces lie far from
 // the piece and took none of them).
+// The threads are worked on side by side on all cores (mitcad#6165: the
+// pieces of a hundred holes, one after another, took 21 s), each thread's
+// pieces one after another in the faces' order, as each piece's map is found
+// from the one before. Putting a piece on its surface writes into its edges
+// and their vertices, so threads whose pieces share a vertex, or a piece,
+// make one group, one job: no two jobs write into the same shape, and the
+// result is the one of all the pieces one after another. `groups` gets
+// their number.
 ShapePtr on_screw_surfaces(const Shape& body, const std::vector<std::string>& threads,
-                           const std::vector<Screws>& screws) {
+                           const std::vector<Screws>& screws, std::size_t& groups) {
   // (How far the pieces may lie from the screw surfaces: the sweeps'
   // approximation is finer.)
   constexpr double kOnScrew = 1.0e-4;
@@ -2340,10 +2391,30 @@ ShapePtr on_screw_surfaces(const Shape& body, const std::vector<std::string>& th
       known[k].push_back(std::move(entry));
     }
   }
-  occ::handle<BRepTools_ReShape> reshape = new BRepTools_ReShape();
-  bool any = false;
+  // The pieces, in the faces' order: each face on a B-spline surface named
+  // after a thread, the threads it is named after, and what it became (null
+  // where it stays as it is).
+  struct ScrewPiece {
+    TopoDS_Face face;
+    std::vector<std::size_t> threads;
+    TopoDS_Shape put;
+  };
+  std::vector<ScrewPiece> pieces;
+  // The threads joined into groups: each one's parent in its group's tree,
+  // and the first thread met at each vertex.
+  std::vector<std::size_t> parents(threads.size());
+  for (std::size_t k = 0; k < parents.size(); ++k) {
+    parents[k] = k;
+  }
+  const auto group_of = [&parents](std::size_t k) {
+    while (parents[k] != k) {
+      parents[k] = parents[parents[k]];
+      k = parents[k];
+    }
+    return k;
+  };
+  std::map<const TopoDS_TShape*, std::size_t> at_vertex;
   std::vector<std::size_t> own_threads;
-  std::vector<Screw*> candidates;
   for (int i = 0; i < body.face_count(); ++i) {
     // The threads the face is named after, numbered or not (a name that is
     // the thread's, or the thread's followed by '#'), in their order, and
@@ -2366,21 +2437,38 @@ ShapePtr on_screw_surfaces(const Shape& body, const std::vector<std::string>& th
     }
     std::sort(own_threads.begin(), own_threads.end());
     own_threads.erase(std::unique(own_threads.begin(), own_threads.end()), own_threads.end());
-    candidates.clear();
+    const TopoDS_Face face = TopoDS::Face(body.face(i).Oriented(TopAbs_FORWARD));
+    if (BRepAdaptor_Surface(face, false).GetType() != GeomAbs_BSplineSurface) {
+      continue;
+    }
     for (const std::size_t k : own_threads) {
+      parents[group_of(k)] = group_of(own_threads.front());
+    }
+    for (TopExp_Explorer v(face, TopAbs_VERTEX); v.More(); v.Next()) {
+      const auto met = at_vertex.emplace(v.Current().TShape().get(), own_threads.front());
+      parents[group_of(own_threads.front())] = group_of(met.first->second);
+    }
+    pieces.push_back({face, own_threads, TopoDS_Shape()});
+  }
+  if (pieces.empty()) {
+    groups = 0;
+    return std::make_shared<Shape>(body);
+  }
+  // Puts a piece on its screw surface; false where one of its edges cannot
+  // be (the body then stays as it is).
+  const auto put_on_screw = [&](ScrewPiece& threaded) {
+    std::vector<Screw*> candidates;
+    for (const std::size_t k : threaded.threads) {
       for (Screw& s : known[k]) {
         candidates.push_back(&s);
       }
     }
-    const TopoDS_Face face = TopoDS::Face(body.face(i).Oriented(TopAbs_FORWARD));
+    const TopoDS_Face& face = threaded.face;
     const BRepAdaptor_Surface surface(face, false);
-    if (surface.GetType() != GeomAbs_BSplineSurface) {
-      continue;
-    }
     double u0 = 0, u1 = 0, v0 = 0, v1 = 0;
     BRepTools::UVBounds(face, u0, u1, v0, v1);
     if (u1 - u0 < Precision::PConfusion() || v1 - v0 < Precision::PConfusion()) {
-      continue;
+      return true;
     }
     // Whether a map takes the piece onto a surface.
     const auto holds = [&](const occ::handle<Geom_Surface>& s, const gp_GTrsf2d& map) {
@@ -2468,7 +2556,7 @@ ShapePtr on_screw_surfaces(const Shape& body, const std::vector<std::string>& th
       }
     }
     if (screw == nullptr) {
-      continue;
+      return true;
     }
     // Where the map turns the parameters' orientation round (the screw
     // surface's normal runs the other way), the loops run the other way
@@ -2527,12 +2615,12 @@ ShapePtr on_screw_surfaces(const Shape& body, const std::vector<std::string>& th
     for (TopExp_Explorer e(face, TopAbs_EDGE); e.More(); e.Next()) {
       const TopoDS_Edge& edge = TopoDS::Edge(e.Current());
       if (BRep_Tool::Degenerated(edge) || BRep_Tool::IsClosed(edge, face)) {
-        return std::make_shared<Shape>(body);
+        return false;
       }
       double f = 0, l = 0;
       const occ::handle<Geom2d_Curve> old = BRep_Tool::CurveOnSurface(edge, face, f, l);
       if (old.IsNull()) {
-        return std::make_shared<Shape>(body);
+        return false;
       }
       // The p-curve on the screw surface through the projections of the
       // edge's points at its parameters, each from where the map takes the
@@ -2541,7 +2629,7 @@ ShapePtr on_screw_surfaces(const Shape& body, const std::vector<std::string>& th
       double cf = 0, cl = 0;
       const occ::handle<Geom_Curve> curve = BRep_Tool::Curve(edge, cf, cl);
       if (curve.IsNull()) {
-        return std::make_shared<Shape>(body);
+        return false;
       }
       const occ::handle<Geom2d_BSplineCurve> spline =
           Geom2dConvert::CurveToBSplineCurve(new Geom2d_TrimmedCurve(old, f, l));
@@ -2567,7 +2655,7 @@ ShapePtr on_screw_surfaces(const Shape& body, const std::vector<std::string>& th
       Geom2dAPI_Interpolate interpolation(points, params, false, Precision::PConfusion());
       interpolation.Perform();
       if (!interpolation.IsDone()) {
-        return std::make_shared<Shape>(body);
+        return false;
       }
       const occ::handle<Geom2d_BSplineCurve> mapped = interpolation.Curve();
       builder.UpdateEdge(edge, mapped, on_screw, BRep_Tool::Tolerance(edge));
@@ -2577,8 +2665,61 @@ ShapePtr on_screw_surfaces(const Shape& body, const std::vector<std::string>& th
       builder.SameParameter(edge, false);
       BRepLib::SameParameter(edge, BRep_Tool::Tolerance(edge));
     }
-    reshape->Replace(face, flipped ? on_screw.Reversed() : on_screw);
-    any = true;
+    threaded.put = flipped ? on_screw.Reversed() : on_screw;
+    return true;
+  };
+  // The groups in the order of their first pieces, each one's pieces in the
+  // faces' order.
+  std::vector<std::vector<std::size_t>> jobs;
+  std::map<std::size_t, std::size_t> job_of;
+  for (std::size_t p = 0; p < pieces.size(); ++p) {
+    const auto found = job_of.emplace(group_of(pieces[p].threads.front()), jobs.size());
+    if (found.second) {
+      jobs.emplace_back();
+    }
+    jobs[found.first->second].push_back(p);
+  }
+  groups = jobs.size();
+  g_screw_groups += jobs.size();
+  const bool parallel = detail::thread_options().parallel && jobs.size() > 1;
+  if (parallel) {
+    std::vector<std::vector<TopoDS_Face>> faces(jobs.size());
+    for (std::size_t j = 0; j < jobs.size(); ++j) {
+      for (const std::size_t p : jobs[j]) {
+        faces[j].push_back(pieces[p].face);
+      }
+    }
+    ready_shared_geometry(faces);
+  }
+  std::vector<char> done(jobs.size(), 0);
+  std::vector<std::exception_ptr> errors;
+  std::vector<double> seconds;
+  run_jobs(
+      jobs.size(), parallel,
+      [&](std::size_t j) {
+        for (const std::size_t p : jobs[j]) {
+          if (!put_on_screw(pieces[p])) {
+            return;
+          }
+        }
+        done[j] = 1;
+      },
+      errors, seconds);
+  for (const std::exception_ptr& error : errors) {
+    if (error) {
+      std::rethrow_exception(error);
+    }
+  }
+  if (std::find(done.begin(), done.end(), char{0}) != done.end()) {
+    return std::make_shared<Shape>(body);
+  }
+  occ::handle<BRepTools_ReShape> reshape = new BRepTools_ReShape();
+  bool any = false;
+  for (const ScrewPiece& threaded : pieces) {
+    if (!threaded.put.IsNull()) {
+      reshape->Replace(threaded.face, threaded.put);
+      any = true;
+    }
   }
   if (!any) {
     return std::make_shared<Shape>(body);
@@ -2654,6 +2795,8 @@ std::atomic<std::size_t> g_merged_tools{0};
 std::atomic<std::size_t> g_copied_faces{0};
 std::atomic<std::size_t> g_copied_tools{0};
 std::atomic<std::size_t> g_copied_batches{0};
+std::atomic<std::size_t> g_placed_tools{0};
+std::atomic<std::size_t> g_placed_batches{0};
 
 // Reads the k-th face of the spec from the body: its cylinder, the checks
 // of the spec against it, its part along the thread's axis and its end
@@ -3129,9 +3272,12 @@ std::optional<ShapePtr> thread_planned(const Shape& body, const ThreadSpec& spec
   trace.mark("plan");
 
   // Their steps, with the checks past their ends on the body as given:
-  // the faces' tools do not reach each other's checks.
+  // the faces' tools do not reach each other's checks. (One PointSide for
+  // them all, mitcad#6079: each reads every face of the body, so one for
+  // each of a hundred holes took a time that grows with their square.)
   std::vector<std::vector<Step>> steps(count);
   try {
+    detail::PointSide sides(body.occt());
     for (std::size_t k = 0; k < count; ++k) {
       if (!ahead[k]) {
         continue;
@@ -3140,7 +3286,7 @@ std::optional<ShapePtr> thread_planned(const Shape& body, const ThreadSpec& spec
         const Timed timed(tools_time(&traces[k]));
         steps[k] = band_steps(body, plans[k], spec);
       }
-      for (Step& step : other_steps(body, plans[k], spec, &traces[k])) {
+      for (Step& step : other_steps(sides, plans[k], spec, &traces[k])) {
         steps[k].push_back(std::move(step));
       }
     }
@@ -3158,7 +3304,8 @@ std::optional<ShapePtr> thread_planned(const Shape& body, const ThreadSpec& spec
   // tools of the first face it is alike with (`source`, itself where it
   // builds its own; `moves` takes that face's thread onto its own), all
   // but those read from its own pieces (a band). Within a stage the copies
-  // go into the same boolean as the tools built would.
+  // go into the same boolean as the tools built would, or are placed
+  // without one (mitcad#6079, below).
   std::vector<std::size_t> source(count);
   std::vector<gp_Trsf> moves(count);
   std::vector<std::size_t> templates;
@@ -3279,17 +3426,83 @@ std::optional<ShapePtr> thread_planned(const Shape& body, const ThreadSpec& spec
     trace.mark("copies");
   }
 
+  // The copies of one tool placed side by side (detail::SideBySide): one
+  // that fails is left out, a cancel request and memory running out stop
+  // the thread.
+  const detail::SideBySide side_by_side = [&](std::size_t copies, const std::function<void(std::size_t)>& work) {
+    std::vector<std::exception_ptr> failures;
+    std::vector<double> took;
+    run_jobs(copies, options.parallel, work, failures, took);
+    for (const std::exception_ptr& failure : failures) {
+      if (failure && fatal(failure)) {
+        std::rethrow_exception(failure);
+      }
+    }
+  };
+
   // Stage by stage: the faces' tools do not reach each other's, so the
   // order of the faces within a stage changes nothing.
   ShapePtr current = std::make_shared<Shape>(body);
   for (const Stage stage : kStages) {
+    // The tools with moved copies (mitcad#6079): each one's boolean is run
+    // once, on the face that built it, and the faces it made are moved to
+    // the faces alike with it, instead of each hole's grooves being
+    // intersected with its own wall. A copy
+    // whose surroundings differ goes with the other tools below.
+    std::vector<std::vector<bool>> applied(count);
+    for (std::size_t k = 0; k < count; ++k) {
+      applied[k].assign(steps[k].size(), false);
+    }
+    std::size_t applied_tools = 0;
+    std::size_t placed_tools = 0;
+    std::string refused;
+    for (std::size_t k = 0; k < count && options.merged && options.placed; ++k) {
+      for (std::size_t i = 0; i < steps[k].size(); ++i) {
+        if (steps[k][i].stage != stage || built[k][i].IsNull() || copied(k, i)) {
+          continue;
+        }
+        std::vector<detail::PlacedCopy> copies;
+        std::vector<std::size_t> faces;
+        for (std::size_t m = 0; m < count; ++m) {
+          if (m != k && source[m] == k && copied(m, i) && !built[m][i].IsNull()) {
+            copies.push_back({moves[m], built[m][i], steps[m][i].name, reaches[m]});
+            faces.push_back(m);
+          }
+        }
+        if (copies.empty()) {
+          continue;
+        }
+        const std::optional<detail::PlacedResult> result = detail::local_boolean_placed(
+            *current, {built[k][i], steps[k][i].name}, reaches[k], copies, operation_of(stage), side_by_side);
+        if (!result) {
+          refused = refused.empty() ? "not-local" : refused;
+          continue;
+        }
+        current = result->shape;
+        applied[k][i] = true;
+        ++applied_tools;
+        for (std::size_t c = 0; c < copies.size(); ++c) {
+          if (result->placed[c]) {
+            applied[faces[c]][i] = true;
+            ++applied_tools;
+            ++placed_tools;
+          }
+        }
+        refused = refused.empty() ? result->refused : refused;
+      }
+    }
+    g_placed_tools += placed_tools;
     std::vector<detail::NamedTool> tools;
     for (std::size_t k = 0; k < count; ++k) {
       for (std::size_t i = 0; i < steps[k].size(); ++i) {
-        if (steps[k][i].stage == stage && !built[k][i].IsNull()) {
+        if (steps[k][i].stage == stage && !built[k][i].IsNull() && !applied[k][i]) {
           tools.push_back({built[k][i], steps[k][i].name});
         }
       }
+    }
+    if (applied_tools > 0 || !refused.empty()) {
+      trace.note(std::string(stage_name(stage)) + "-placed=" + std::to_string(placed_tools) +
+                 (refused.empty() ? "" : " " + std::string(stage_name(stage)) + "-not-placed=" + refused));
     }
     if (!tools.empty()) {
       bool merged = false;
@@ -3313,12 +3526,16 @@ std::optional<ShapePtr> thread_planned(const Shape& body, const ThreadSpec& spec
     // few at a time (kBatchesAhead) when the ones before have been cut out
     // of the body: the faces' batches do not reach each other's either.
     // The faces alike with a face (mitcad#3750) take moved copies of its
-    // later batches as of its first: each batch is built once and cut out
-    // of that face and, moved, out of each face alike with it before the
-    // next batch is built, so that one batch's tool is in memory at a time
-    // as before.
+    // later batches as of its first: each batch is built once and applied
+    // to that face and to each face alike with it before the next batch is
+    // built, so that one batch's tool is in memory at a time as before. As
+    // of the first batch (above), the faces its boolean made on that face
+    // are placed at the others (mitcad#6091), and only where one's
+    // surroundings differ is a moved copy cut out of it.
     std::size_t later = 0;
     std::size_t later_copied = 0;
+    std::size_t later_placed = 0;
+    std::string later_refused;
     for (std::size_t k = 0; k < count; ++k) {
       for (std::size_t i = 0; i < steps[k].size(); ++i) {
         const Step& step = steps[k][i];
@@ -3352,7 +3569,42 @@ std::optional<ShapePtr> thread_planned(const Shape& body, const ThreadSpec& spec
           if (tool.IsNull()) {
             continue;
           }
-          for (const std::size_t m : faces) {
+          std::vector<std::size_t> to_cut = faces;
+          if (faces.size() > 1 && options.merged && options.placed) {
+            std::vector<detail::PlacedCopy> copies;
+            for (std::size_t c = 1; c < faces.size(); ++c) {
+              // (Only located there: its box is all that is read of it.)
+              const std::size_t m = faces[c];
+              copies.push_back({moves[m], tool.Moved(TopLoc_Location(moves[m])), steps[m][i].name, reaches[m]});
+            }
+            const Clock::time_point cut = Clock::now();
+            std::optional<detail::PlacedResult> result;
+            {
+              const Timed timed(booleans_time(&traces[k]));
+              result = detail::local_boolean_placed(*current, {tool, step.name}, reaches[k], copies,
+                                                    operation_of(stage), side_by_side);
+            }
+            if (result) {
+              current = result->shape;
+              ++later;
+              ++g_local_batched_cuts;
+              trace_batch(step.name, b, step.batches, built_seconds, cut, {result->shape, true});
+              to_cut.clear();
+              for (std::size_t c = 0; c < copies.size(); ++c) {
+                if (result->placed[c]) {
+                  ++later;
+                  ++later_copied;
+                  ++later_placed;
+                } else {
+                  to_cut.push_back(faces[c + 1]);
+                }
+              }
+            }
+            if (later_refused.empty()) {
+              later_refused = result ? result->refused : "not-local";
+            }
+          }
+          for (const std::size_t m : to_cut) {
             TopoDS_Shape own = tool;
             double tool_seconds = built_seconds;
             if (m != k) {
@@ -3382,16 +3634,19 @@ std::optional<ShapePtr> thread_planned(const Shape& body, const ThreadSpec& spec
         }
       }
     }
-    if (tools.empty() && later == 0) {
+    if (tools.empty() && applied_tools == 0 && later == 0) {
       continue;
     }
     if (later > 0) {
       g_batched_cuts += later;
       g_copied_batches += later_copied;
-      trace.note(std::string(stage_name(stage)) + "-later-batches=" + std::to_string(later) +
-                 (later_copied > 0 ? " " + std::string(stage_name(stage)) +
-                                         "-copied-batches=" + std::to_string(later_copied)
-                                   : std::string()));
+      g_placed_batches += later_placed;
+      const std::string name = stage_name(stage);
+      trace.note(name + "-later-batches=" + std::to_string(later) +
+                 (later_copied > 0 ? " " + name + "-copied-batches=" + std::to_string(later_copied) + " " + name +
+                                         "-placed-batches=" + std::to_string(later_placed)
+                                   : std::string()) +
+                 (later_refused.empty() ? std::string() : " " + name + "-batches-not-placed=" + later_refused));
     }
     trace.mark(stage_name(stage));
   }
@@ -3434,6 +3689,7 @@ ThreadOptions thread_options() {
   options.shared = environment("MITCAD_THREAD_SHARE").value_or("1") != "0";
   options.whole = environment("MITCAD_THREAD_WHOLE").value_or("1") != "0";
   options.join_arcs = environment("MITCAD_THREAD_JOIN_ARCS").value_or("1") != "0";
+  options.placed = environment("MITCAD_THREAD_PLACE").value_or("1") != "0";
   return options;
 }
 
@@ -3452,9 +3708,12 @@ ThreadCounts thread_counts() {
   counts.merged_tools = g_merged_tools.load();
   counts.batched_cuts = g_batched_cuts.load();
   counts.local_batched_cuts = g_local_batched_cuts.load();
+  counts.screw_groups = g_screw_groups.load();
   counts.copied_faces = g_copied_faces.load();
   counts.copied_tools = g_copied_tools.load();
   counts.copied_batches = g_copied_batches.load();
+  counts.placed_tools = g_placed_tools.load();
+  counts.placed_batches = g_placed_batches.load();
   return counts;
 }
 
@@ -3702,7 +3961,9 @@ ShapePtr modeled_thread(const Shape& body, const ThreadSpec& spec) {
     if (!threads.empty()) {
       current = per_turn_names(*current, named);
       trace.mark("names");
-      current = on_screw_surfaces(*current, threads, screws);
+      std::size_t screw_groups = 0;
+      current = on_screw_surfaces(*current, threads, screws, screw_groups);
+      trace.note("screw-groups=" + std::to_string(screw_groups));
       trace.mark("screws");
       // The pieces joined into whole faces where asked (mitcad#4833). Where
       // the joined faces would not be valid the pieces stay as they are:

@@ -172,6 +172,13 @@ pub(super) struct ExportCommand {
     /// without applying it; implies `visible`.
     #[serde(default)]
     display_state: Option<String>,
+    /// 3MF and STL (mitcad#5564): the bodies written as one part, their
+    /// solids joined as Combine's Join joins them, in the export only.
+    #[serde(default)]
+    merge: bool,
+    /// 3MF and STL (mitcad#6169): the bodies' print appearances as relief.
+    #[serde(default)]
+    print_textures: bool,
 }
 
 /// `export`'s `animation` (mitcad#1597; reference/import-export.md, *Animated USDZ*).
@@ -694,6 +701,46 @@ fn components_json(
     out
 }
 
+/// Whether a file may be written: an error in words when it may not.
+type OutputCheck<'a> = &'a dyn Fn(&str) -> Result<(), String>;
+
+/// A URDF package whose files are checked before they are written
+/// (mitcad#6158), as [`DrawingApi`](super::DrawingApi) checks a drawing's.
+pub trait UrdfExportApi {
+    /// Runs an `export` command with `format` `urdf` as
+    /// [`DocumentApi::command`](super::DocumentApi::command) does, after
+    /// `check` has taken every file of the package; when it refuses one,
+    /// nothing is written.
+    fn export_urdf_checked(
+        &mut self,
+        request: &str,
+        check: impl Fn(&str) -> Result<(), String>,
+    ) -> Result<Value, ApiError>;
+}
+
+impl<K: Kernel> UrdfExportApi for Document<K> {
+    fn export_urdf_checked(
+        &mut self,
+        request: &str,
+        check: impl Fn(&str) -> Result<(), String>,
+    ) -> Result<Value, ApiError> {
+        use super::DocumentLocal;
+        let value = super::read_json(request)?;
+        self.with_policy_checks(|doc| {
+            doc.run_checked_action(value, |doc, value| {
+                match super::parse::<super::Command>(value, "command")? {
+                    super::Command::Export(command)
+                        if command.format == Some(ExportFormat::Urdf) =>
+                    {
+                        doc.export_urdf_command(command, Some(&check))
+                    }
+                    _ => Err(ApiError("expected an export to URDF".to_owned())),
+                }
+            })
+        })
+    }
+}
+
 /// The document's methods of this module used across the api, as an
 /// extension trait (mitcad#777): the api can then live in a crate above
 /// the model.
@@ -705,8 +752,13 @@ pub(super) trait ExchangeOps<K: Kernel> {
     /// `&mut`: an animation from a motion study evaluates its steps with
     /// the document's cache (mitcad#1597); nothing else changes.
     fn export_command(&mut self, command: ExportCommand) -> Result<Value, ApiError>;
-    /// `export` with `format` `urdf` (mitcad#2100).
-    fn export_urdf_command(&mut self, command: ExportCommand) -> Result<Value, ApiError>;
+    /// `export` with `format` `urdf` (mitcad#2100); each file of the
+    /// package first given to `check`, when there is one (mitcad#6158).
+    fn export_urdf_command(
+        &self,
+        command: ExportCommand,
+        check: Option<OutputCheck<'_>>,
+    ) -> Result<Value, ApiError>;
 
     fn export_sketch_command(&self, command: ExportSketchCommand) -> Result<Value, ApiError>;
 
@@ -841,7 +893,7 @@ impl<K: Kernel> ExchangeOps<K> for Document<K> {
         };
         // A URDF package of the whole design (mitcad#2100).
         if format == ExportFormat::Urdf {
-            return self.export_urdf_command(command);
+            return self.export_urdf_command(command, None);
         }
         if command.check_existing {
             return Err(ApiError(
@@ -991,6 +1043,12 @@ impl<K: Kernel> ExchangeOps<K> for Document<K> {
                 Some(Coordinates::Frame(entry.uid))
             }
         };
+        // The print appearances' relief (mitcad#6169).
+        if command.print_textures && !matches!(format, ExportFormat::ThreeMf | ExportFormat::Stl) {
+            return Err(ApiError(
+                "print_textures is for 3MF and STL files".to_owned(),
+            ));
+        }
         // The print job's materials (mitcad#2008).
         if !command.print_materials.is_empty() && dialect.is_none() {
             return Err(ApiError(
@@ -1029,6 +1087,8 @@ impl<K: Kernel> ExchangeOps<K> for Document<K> {
             print_materials,
             visible: command.visible,
             display_state: command.display_state,
+            merge: command.merge,
+            print_textures: command.print_textures,
         };
         let mut exported =
             self.export_bodies(&command.path, &bodies, &options, &colors, &placement)?;
@@ -1142,6 +1202,11 @@ impl<K: Kernel> ExchangeOps<K> for Document<K> {
                 result["warnings"] = json!(exported.warnings);
             }
         }
+        // What prints otherwise than its print appearance says
+        // (mitcad#6169).
+        if format == ExportFormat::Stl && !exported.warnings.is_empty() {
+            result["warnings"] = json!(exported.warnings);
+        }
         if format == ExportFormat::Usdz {
             // The materials, the bodies left out and what was written
             // otherwise (mitcad#123).
@@ -1162,6 +1227,26 @@ impl<K: Kernel> ExchangeOps<K> for Document<K> {
                     "moved": animation.moved,
                 });
             }
+        }
+        // The bodies as one part (mitcad#5564): what was joined and what
+        // went in as it is.
+        if let Some(merged) = &exported.merged {
+            let names = |uids: &[BodyUid]| -> Vec<String> {
+                uids.iter().map(|uid| self.body_name(*uid)).collect()
+            };
+            result["merged"] = json!({
+                "name": merged.name,
+                "joined": merged.joined,
+                "joined_names": names(&merged.joined),
+                "apart": merged
+                    .apart
+                    .iter()
+                    .map(|(uid, why)| json!({"body": uid, "name": self.body_name(*uid), "reason": why}))
+                    .collect::<Vec<_>>(),
+                "triangles": merged.triangles,
+                "volume": merged.volume,
+            });
+            result["warnings"] = json!(exported.warnings);
         }
         // How the bodies were put on the print bed (mitcad#731).
         if let Some(on_bed) = &exported.on_bed {
@@ -1200,21 +1285,40 @@ impl<K: Kernel> ExchangeOps<K> for Document<K> {
         Ok(result)
     }
 
-    fn export_urdf_command(&mut self, command: ExportCommand) -> Result<Value, ApiError> {
+    fn export_urdf_command(
+        &self,
+        command: ExportCommand,
+        check: Option<OutputCheck<'_>>,
+    ) -> Result<Value, ApiError> {
         // The whole design, where it places the bodies: the options of
-        // body files do not apply.
+        // body files do not apply. Nor do the visible bodies, the design's
+        // or a Display State's (mitcad#6147): a package leaves hidden
+        // placements out by itself, but not what Isolate hides, which
+        // `visible` would.
         let given = [
             (!command.bodies.is_empty(), "bodies"),
             (command.coordinates.is_some(), "coordinates"),
             (command.occurrence.is_some(), "occurrence"),
+            (!command.occurrences.is_empty(), "occurrences"),
+            (!command.whole.is_empty(), "whole"),
             (command.dialect.is_some(), "dialect"),
+            (!command.print_materials.is_empty(), "print_materials"),
             (command.on_bed, "on_bed"),
+            (command.bed_face.is_some(), "bed_face"),
+            (command.plan, "plan"),
+            (command.center.is_some(), "center"),
+            (command.drop.is_some(), "drop"),
+            (command.auto_orient.is_some(), "auto_orient"),
+            (command.spacing.is_some(), "spacing"),
             (command.animation.is_some(), "animation"),
             (
                 command.plates.is_some() || command.plate.is_some(),
                 "plates",
             ),
             (command.print_colors, "print_colors"),
+            (command.display_state.is_some(), "display_state"),
+            (command.visible, "visible"),
+            (command.merge, "merge"),
         ];
         if let Some((_, field)) = given.iter().find(|(set, _)| *set) {
             return Err(ApiError(format!(
@@ -1239,8 +1343,8 @@ impl<K: Kernel> ExchangeOps<K> for Document<K> {
             colors,
         };
         let text = |p: &std::path::Path| p.to_string_lossy().into_owned();
-        let exported = if command.check_existing {
-            let plan = self.prepare_urdf(&command.path, &options)?;
+        let plan = self.prepare_urdf(&command.path, &options)?;
+        if command.check_existing {
             let existing = plan.existing_files()?;
             if !existing.is_empty() {
                 return Ok(json!({
@@ -1249,10 +1353,13 @@ impl<K: Kernel> ExchangeOps<K> for Document<K> {
                     "existing_files": existing.into_iter().map(text).collect::<Vec<_>>(),
                 }));
             }
-            plan.write()?
-        } else {
-            self.export_urdf(&command.path, &options)?
-        };
+        }
+        if let Some(check) = check {
+            for file in plan.files() {
+                check(&text(file)).map_err(ApiError)?;
+            }
+        }
+        let exported = plan.write()?;
         Ok(json!({
             "path": command.path,
             "format": "urdf",

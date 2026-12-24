@@ -16,6 +16,13 @@
 #      the model is idle. (Before, that read hit "the document was read while
 #      a job computes it" and the app stopped.)
 #   4. The job let go: the ports are read, the preview follows.
+#   5. The session again: a node added on the route, its preview's
+#      refinement held, and Delete pressed meanwhile (mitcad#6235). The node
+#      in hand goes at once, and the panel takes the change once the job is
+#      let go. (Before, the key was dropped while the model was busy.) The
+#      view gets the keyboard first: a click there gives it, the driver's
+#      posted one does not, and the key would clear the Diameter field the
+#      panel focused as it opened.
 expect-ever 'View area'
 wait-idle
 command view.fit
@@ -65,6 +72,37 @@ wait-idle
 mark
 key Escape
 wait-log '^Flex node selected: none' 10
+mark
+key Escape
+wait-log '^Command Flex cancelled' 20
+wait-idle
+
+# 5. Delete while the refinement is held.
+mark
+dblclick-logged '^Timeline Flex1 at '
+wait-log '^Editing F2 with Flex' 30
+wait-log '^Flex edit shown: F2 ' 60
+wait-log '^Flex insert after n1 at ' 30
+wait-idle 30
+focus-widget modelView
+expect-focus-widget modelView
+mark
+hold-model-display true
+click-logged '^Flex insert after n1 at '
+wait-log '^Flex edit add after n1: in the session; nodes n1 n4 n2 n3$' 10
+wait-log '^Flex node selected: n4$' 10
+wait-log '^Preview Flex: ok' 30
+wait-log '^Preview Flex: refining the display meshes' 30
+expect-model-busy true
+mark
+key-now Delete
+wait-log '^Flex edit delete n4: in the session; nodes n1 n2 n3$' 10
+expect-model-busy true
+expect-no-log-now '^Flex: Flex handles: delete n4 taken'
+hold-model-display false
+wait-log '^Flex: Flex handles: delete n4 taken$' 30
+wait-log '^Preview Flex: ok' 30
+wait-idle 30
 mark
 key Escape
 wait-log '^Command Flex cancelled' 20

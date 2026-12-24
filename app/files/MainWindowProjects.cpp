@@ -23,6 +23,7 @@
 #include "../framework/AppSettings.hpp"
 #include "../framework/CommandRegistry.hpp"
 #include "../framework/Dialogs.hpp"
+#include "../framework/InputTurn.hpp"
 #include "../framework/Json.hpp"
 #include "../framework/ModelMessages.hpp"
 #include "../projects/ProjectBrowser.hpp"
@@ -223,7 +224,7 @@ void MainWindow::updateProjectIndicator() {
 void MainWindow::newProject() {
   // The Start page's add card of Projects (mitcad#2336): the project opens
   // once it is made there (the save question then).
-  if (showStartAddCard(QStringLiteral("projects"))) {
+  if (showStartAddCard(QStringLiteral("projects")) != StartRequest::Unavailable) {
     return;
   }
   if (projectReplacesDesign() && !maybeSave()) {
@@ -383,7 +384,7 @@ QString MainWindow::askProjectToOpen() {
     return {};
   }
   if (picked->community) {
-    if (!showStartCommunity(QStringLiteral("Open Project"))) {
+    if (showStartCommunity(QStringLiteral("Open Project")) == StartRequest::Unavailable) {
       showHint(tr("MitCad Cloud is off: the account indicator's Turn on MitCad Cloud… connects it"));
     }
     return {};
@@ -420,7 +421,14 @@ void MainWindow::browseProjectFolder(const QString& given) {
   const QString root = QDir::cleanPath(inspection.value(QStringLiteral("project_root")).toString());
   ProjectState state = projectOfInspection(inspection);
   bool started = false;
-  if (state.kind == ProjectState::Kind::NoHistory && state.outer.isEmpty()) {
+  const bool startsHistory = state.kind == ProjectState::Kind::NoHistory && state.outer.isEmpty();
+  // Shown on the Start page below: an open drawing is left first, before
+  // anything of the project changes (mitcad#6417).
+  if ((startsHistory || state.hasHistory() || state.kind == ProjectState::Kind::MitCadCloud) && m_ribbon != nullptr &&
+      !leaveDrawingForStart()) {
+    return;
+  }
+  if (startsHistory) {
     // An older project without versions: its history starts now, as
     // before (not started, it opens without versions below).
     if (startProjectHistory(root)) {
@@ -436,7 +444,11 @@ void MainWindow::browseProjectFolder(const QString& given) {
     // its current project stay. A design opens once it is chosen there.
     // Listed on the page (and in the project picker) from now on.
     ProjectsSettings::remember(root);
-    if (showStartProject(root, inside)) {
+    const StartRequest request = showStartProject(root, inside);
+    if (request == StartRequest::DrawingKept) {
+      return;
+    }
+    if (request == StartRequest::Shown) {
       qInfo().noquote() << QStringLiteral("Open Project: %1 shown on the Start page%2, no design opened")
                                .arg(root, inside.isEmpty() ? QString() : QStringLiteral(" (folder %1)").arg(inside));
       return;
@@ -900,8 +912,8 @@ bool MainWindow::saveNewDesign() {
     choice = answer->choice;
     how = QStringLiteral("asked");
     if (answer->remember) {
-      // The default from now on; Preferences › General puts the question
-      // back.
+      // The default from now on; Preferences › Files and Saving puts the
+      // question back.
       GeneralSettings general = GeneralSettings::load();
       general.newDesignSave = newDesignSaveId(choice);
       general.save();
@@ -1077,9 +1089,15 @@ void MainWindow::followProjectPolicy(const QString& root) {
     windows = m_windowManager->windows();
   }
   for (MainWindow* window : std::as_const(windows)) {
-    if (window != nullptr && !window->m_filePath.isEmpty() && isInside(window->m_filePath, root)) {
-      useProjectPolicy(*window->m_document, window->m_filePath);
+    if (window == nullptr) {
+      continue;
     }
+    // Each window's document once no job holds it (mitcad#6319).
+    onceReadable(*window, window, [window, root] {
+      if (!window->m_filePath.isEmpty() && isInside(window->m_filePath, root) && window->documentFreeNow()) {
+        useProjectPolicy(*window->m_document, window->m_filePath);
+      }
+    })();
   }
 }
 

@@ -22,7 +22,7 @@ UI_TIMEOUT=240
 export MITCAD_TEST_WORK=$UI_OUT/files
 mkdir -p "$MITCAD_TEST_WORK"
 "$cli" run "$here/ui-scripts/parameter-group-add.json" --save "$MITCAD_TEST_WORK/parameter-group-add.mitcad" || exit 1
-MITCAD_TEST_INPUT=$here/ui-scripts/parameter-group-add.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$here/ui-scripts/parameter-group-add.mitcad-ui \
   ui_run_app parameter-group-add --ui=qt --no-recovery --no-mcp --open "$MITCAD_TEST_WORK/parameter-group-add.mitcad"
 ui_expect_log '^Parameters add user parameter in group Bracket: group Bracket opened' 'a closed group opens for its new row'
 ui_expect_log '^Created user parameter angle = 30 mm [(]mm[)] in the new row of group Bracket$' 'Enter makes the parameter in the group'

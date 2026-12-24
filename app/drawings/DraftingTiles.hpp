@@ -132,6 +132,9 @@ struct DraftingPen {
   int alpha = 255;
   QPainterPath lines;
   QPainterPath fills;
+  // The areas polylines' widths cover (mitcad#6196), their rings all one
+  // way round and overlapping: filled by the winding rule.
+  QPainterPath bands;
   QPainterPath wipeouts;
   QVector<DraftingGradient> gradients;
   QVector<QPointF> dots;

@@ -20,7 +20,7 @@ design=$files/start-offset.mitcad
   exit 1
 }
 for layout in floating docked; do
-  MITCAD_TEST_INPUT=$here/ui-scripts/extrude-start-default.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+  MITCAD_TEST_INPUT=$here/ui-scripts/extrude-start-default.mitcad-ui \
     ui_run_app "start-offset-$layout" --ui=qt --no-recovery --no-mcp --no-native-dialogs \
     --chrome="$layout" --open "$design"
   ui_expect_log '^TestDriver: done' "start Offset driver completed ($layout)"

@@ -463,7 +463,7 @@ impl<'a> SpatialEdit<'a> {
         self.def.position(id).ok_or_else(|| no_point(id))
     }
 
-    fn require_curve(&self, id: EntityUid) -> Result<&SpatialCurve, String> {
+    pub(crate) fn require_curve(&self, id: EntityUid) -> Result<&SpatialCurve, String> {
         self.def.curve(id).ok_or_else(|| {
             said(
                 "the curve does not exist",
@@ -1180,7 +1180,7 @@ impl<'a> SpatialEdit<'a> {
 
     /// The points the On Sketch Plane relation holds: every point of the
     /// elevation group of a point it lists.
-    fn held_on_sketch_plane(&self) -> Vec<EntityUid> {
+    pub(crate) fn held_on_sketch_plane(&self) -> Vec<EntityUid> {
         let listed = match self.def.on_sketch_plane().map(|c| &c.kind) {
             Some(SpatialConstraintKind::OnSketchPlane { points }) => points,
             _ => return Vec::new(),
@@ -1202,7 +1202,7 @@ impl<'a> SpatialEdit<'a> {
     /// sketch plane (a group whose listed point went, or that the deletion
     /// split, lists one of its own again); an On Sketch Plane relation
     /// left with no point goes.
-    fn keep_held(&mut self, held: &[EntityUid]) -> Result<(), String> {
+    pub(crate) fn keep_held(&mut self, held: &[EntityUid]) -> Result<(), String> {
         let left: Vec<EntityUid> = held
             .iter()
             .copied()

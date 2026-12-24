@@ -4,6 +4,7 @@
 tests that check what the view draws without comparing to stored images.
 
 Usage: ui-image-stats.py dump.xwd x y width height [other.xwd]
+       ui-image-stats.py --changed dump.xwd other.xwd x y width height
        ui-image-stats.py --shot screenshot.png
        ui-image-stats.py --silhouettes a.xwd b.xwd x y width height
        ui-image-stats.py --image-silhouette shot.xwd x y width height image.png fx fy fwidth fheight
@@ -24,6 +25,12 @@ Prints JSON with pixel counts in the region:
   blue     blue clearly above red and green (sketch curves)
   changed  differ from the same pixel of other.xwd, when given
 Only the standard library is used.
+
+--changed counts only what "changed" counts above and prints JSON: pixels,
+the region's, and changed. It decodes only the pixels whose bytes differ, so
+two dumps that are nearly alike (a highlighted edge) take a fraction of the
+time of the full statistics, which decode and class every pixel of the view
+(mitcad#6239, tools/ui-pick-test.sh).
 
 --shot analyses a PNG written by the app's --screenshot (the macOS UI
 test, tools/ui-macos-test.sh; the Windows test does the same in
@@ -100,8 +107,11 @@ from collections import Counter
 from itertools import accumulate
 
 
-def region_rows(path, rx, ry, rw, rh):
-    data = open(path, "rb").read()
+def xwd_dump(path):
+    """An XWD dump's pixel bytes, width, height, bytes per line, bytes per
+    pixel, byte order and colour masks with their shifts."""
+    with open(path, "rb") as file:
+        data = file.read()
     fields = struct.unpack(">25I", data[:100])
     header_size, version, pixmap_format = fields[0], fields[1], fields[2]
     width, height = fields[4], fields[5]
@@ -114,6 +124,11 @@ def region_rows(path, rx, ry, rw, rh):
     step = bits_per_pixel // 8
     order = "little" if byte_order == 0 else "big"
     shifts = [(m & -m).bit_length() - 1 for m in masks]
+    return pixels, width, height, bytes_per_line, step, order, masks, shifts
+
+
+def region_rows(path, rx, ry, rw, rh):
+    pixels, width, height, bytes_per_line, step, order, masks, shifts = xwd_dump(path)
     rx, ry = max(0, rx), max(0, ry)
     rw, rh = min(rw, width - rx), min(rh, height - ry)
     rows = []
@@ -126,6 +141,33 @@ def region_rows(path, rx, ry, rw, rh):
             row.append(tuple((value & m) >> s for m, s in zip(masks, shifts)))
         rows.append(row)
     return rows
+
+
+def dump_changed(a_path, b_path, region):
+    """--changed: the region's pixels that differ between two XWD dumps, as
+    the full statistics' "changed" counts them."""
+    a, width, height, line_bytes, step, order, masks, shifts = xwd_dump(a_path)
+    b, *b_layout = xwd_dump(b_path)
+    if b_layout != [width, height, line_bytes, step, order, masks, shifts]:
+        raise SystemExit("the dumps differ in size or pixel format")
+    rx, ry, rw, rh = region
+    rx, ry = max(0, rx), max(0, ry)
+    rw, rh = max(0, min(rw, width - rx)), max(0, min(rh, height - ry))
+    channels = list(zip(masks, shifts))
+    changed = 0
+    for y in range(ry, ry + rh):
+        start = y * line_bytes + rx * step
+        row_a, row_b = a[start:start + rw * step], b[start:start + rw * step]
+        if row_a == row_b:
+            continue
+        for x in range(0, len(row_a), step):
+            if row_a[x:x + step] == row_b[x:x + step]:
+                continue
+            va = int.from_bytes(row_a[x:x + step], order)
+            vb = int.from_bytes(row_b[x:x + step], order)
+            if max(abs(((va & m) >> s) - ((vb & m) >> s)) for m, s in channels) > 40:
+                changed += 1
+    return {"pixels": rw * rh, "changed": changed}
 
 
 def unfilter_up(row, prev):
@@ -436,6 +478,9 @@ def main():
         return
     if len(sys.argv) == 8 and sys.argv[1] == "--silhouettes":
         print(json.dumps(silhouettes(sys.argv[2], sys.argv[3], [int(v) for v in sys.argv[4:8]])))
+        return
+    if len(sys.argv) == 8 and sys.argv[1] == "--changed":
+        print(json.dumps(dump_changed(sys.argv[2], sys.argv[3], [int(v) for v in sys.argv[4:8]])))
         return
     if len(sys.argv) == 8 and sys.argv[1] == "--png-changed":
         print(json.dumps(png_changed(sys.argv[2], sys.argv[3], [int(v) for v in sys.argv[4:8]])))

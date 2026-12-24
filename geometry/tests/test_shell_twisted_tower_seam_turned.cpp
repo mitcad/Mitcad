@@ -46,6 +46,7 @@
 #include <gp_Ax2.hxx>
 #include <gp_Pnt.hxx>
 
+#include "../src/shell_cavity.hpp"
 #include "bundled_test.hpp"
 #include "check.hpp"
 #include "mitcad/geometry/faceops.hpp"
@@ -120,6 +121,15 @@ TopoDS_Shape tower(double degrees) {
   return fillet.IsDone() ? fillet.Shape() : TopoDS_Shape();
 }
 
+// How many of the trace's lines hold `words`.
+int lines_with(const std::vector<std::string>& lines, const std::string& words) {
+  int count = 0;
+  for (const std::string& line : lines) {
+    count += line.find(words) != std::string::npos ? 1 : 0;
+  }
+  return count;
+}
+
 ShapePtr named(const TopoDS_Shape& body) {
   std::vector<Shape::NamedFace> faces;
   int i = 0;
@@ -154,13 +164,31 @@ void test_twisted_tower_seam_turned() {
   spec.faces = {top};
   spec.inside = 1.0;
   ShapePtr result;
-  try {
-    result = shell("F9", *body, spec);
-  } catch (const std::exception& error) {
-    std::fprintf(stderr, "the shell failed: %s\n", error.what());
+  std::string failure;
+  std::vector<std::string> trace;
+  {
+    const detail::ShellTraceCapture capture;
+    try {
+      result = shell("F9", *body, spec);
+    } catch (const std::exception& error) {
+      failure = error.what();
+    }
+    trace = capture.lines();
+  }
+  // (Captured lines are not printed as they come: the check's log keeps them.)
+  for (const std::string& line : trace) {
+    std::fprintf(stderr, "shell trace: %s\n", line.c_str());
+  }
+  if (!failure.empty()) {
+    std::fprintf(stderr, "the shell failed: %s\n", failure.c_str());
     CHECK(false);
     return;
   }
+  // The roundings are taken away once (mitcad#6327): the cavity with the
+  // bore filled goes on from the body without them, where it took them away
+  // again and ran the offset that fails on them again.
+  CHECK(lines_with(trace, "convex roundings tighter than the wall to take away") == 1);
+  CHECK(lines_with(trace, "tight roundings, taken away before") == 1);
   CHECK(result != nullptr);
   if (!result) {
     return;

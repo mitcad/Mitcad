@@ -143,6 +143,8 @@ void OcctViewer::setupCubeMove() {
 
 QWidget* OcctViewer::cubeHandle() const { return m_cubeHandle; }
 
+QWidget* OcctViewer::homeButton() const { return m_homeButton; }
+
 QRect OcctViewer::defaultCubeSquare() const {
   const int area = cubeAreaSize();
   return {width() - m_cubeInsets.right() - area, m_cubeInsets.top(), area, area};

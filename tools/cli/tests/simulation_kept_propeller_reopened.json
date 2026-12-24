@@ -1,0 +1,21 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT. The design cli.simulation_kept_propeller saved, opened again (mitcad#6123): the kept results with their numbers, curves and values are there without a solve, the session's range is not, and a kept result's values still go into the design."},
+  {"expect": {"query": {"query": "simulation_comparison", "study": "Pitched"}, "tolerance": 0.03, "result": {"present": "none", "rows": [{"name": "Pitch 150"}, {"name": "Pitch 120"}, {"name": "Pitch 165"}, {"name": "Pitch 180"}], "parameters": [{"name": "Pitch", "values": [150, 120, 165, 180]}, {"name": "Breadth"}], "settings_differ": false}}},
+  {"expect": {"query": {"query": "simulation_comparison", "study": "Pitched"}, "at": "numbers.0.values.0", "keep": "thrust 150"}},
+  {"expect": {"query": {"query": "simulation_comparison", "study": "Pitched"}, "at": "curves.0.lines.0.y.4", "keep": "curve 150"}},
+  {"expect": {"query": {"query": "simulation_range", "study": "Pitched"}, "result": {"solved": false}}},
+  {"cmd": "solve_simulation_study", "name": "Pitched"},
+  {"expect": {"query": {"query": "simulation_comparison", "study": "Pitched"}, "at": "numbers.0.values.4", "value_kept": "thrust 150"}},
+  {"expect": {"query": {"query": "simulation_comparison", "study": "Pitched"}, "at": "curves.0.lines.4.y.4", "value_kept": "curve 150"}},
+  {"cmd": "use_simulation_values", "name": "Pitched", "result": "Pitch 120"},
+  {"expect": {"parameter": "Pitch", "value": 120}},
+  {"comment": "The parameter renamed: the study and its kept results follow. Gone, it is told in words."},
+  {"cmd": "rename_parameter", "name": "Breadth", "new_name": "Blade_breadth"},
+  {"expect": {"query": {"query": "simulation_comparison", "study": "Pitched"}, "result": {"parameters": [{"name": "Pitch"}, {"name": "Blade_breadth"}]}}},
+  {"expect": {"query": {"query": "simulation_studies"}, "some": {"name": "Pitched", "parameters": ["Pitch", "Blade_breadth"]}}},
+  {"cmd": "edit_feature", "uid": "F26", "def": {"type": "scale", "bodies": ["F24.b0", "F25.b0"], "point": {"type": "origin"}, "scale": {"type": "non_uniform", "x": "Factor", "y": 1, "z": 1}}},
+  {"cmd": "delete_parameter", "name": "Blade_breadth"},
+  {"expect": {"command": {"cmd": "use_simulation_values", "name": "Pitched", "result": "Pitch 150"}, "error_contains": "the values of Pitch 150 cannot be used: the design has no parameter Blade_breadth any more"}},
+  {"expect": {"query": {"query": "simulation_parameters", "study": "Pitched"}, "result": {"parameters": [{"name": "Pitch", "problem": null}, {"name": "Blade_breadth", "value": null, "problem": "there is no parameter Blade_breadth"}]}}},
+  {"expect": {"parameter": "Pitch", "value": 120}}
+]

@@ -1,0 +1,59 @@
+# SPDX-License-Identifier: MIT
+# An owner's design end to end in the Simulate workspace (mitcad#3352), the input
+# script of tools/ui-simulate-owner-design-test.sh, on a copy of the design
+# with the static study Lid set up (tools/ui-scripts/simulate-owner-design.json):
+#
+#   1. the Simulate workspace and its type's tab chosen; Check: the study is ready;
+#   2. Solve: the lid meshed and solved;
+#   3. Results: the lowest and highest values marked; OK keeps them;
+#   4. Show Mesh: the mesh colored by its elements' quality, its worst
+#      elements marked; OK keeps it;
+#   5. Save Report…: the study's report with a picture of the view.
+wait-idle
+command view.fit
+wait-idle
+
+# 1. The Simulate workspace; Check.
+mark
+# The Simulate workspace (mitcad#5712) and its Static tab, the study's type.
+workspace SIMULATE
+click-logged '^Ribbon tab SIMULATE_STATIC at '
+wait-log '^Ribbon tab shown: SIMULATE_STATIC$'
+mark
+command simulate.check
+wait-log '^Simulation check Lid: ready$'
+
+# 2. Solve: meshed and solved. A loaded machine meshed the design for nearly
+# ten minutes, ahead of the solve.
+mark
+command simulate.solve
+wait-log '^Simulation solve Lid started$' 60
+wait-log '^Simulation solved Lid: 1 load case[(]s[)], solved$' 1200
+
+# 3. Results: the lowest and highest values marked; OK.
+mark
+command simulate.results
+wait-log '^Simulation results panel: Lid, solved$'
+wait-log '^Simulation markers: Lid min [-0-9.e+]+ MPa, max [-0-9.e+]+ MPa$'
+key Return
+wait-log '^Simulation results kept: Simulation results overlay: Lid '
+
+# 4. Show Mesh: its worst elements marked; OK.
+mark
+command simulate.show_mesh
+wait-log '^Simulation mesh panel: Lid, solved$'
+wait-log '^Simulation markers: Lid 10 worst elements, lowest quality [0-9.e-]+$'
+key Return
+wait-log '^Simulation mesh kept: Simulation results overlay: Lid +element_quality, [0-9]+ vertices'
+
+# 5. Save Report…: a web page with a picture of the view.
+mark
+command simulate.report
+focus-dialog '^Save Report$'
+key Ctrl+A
+type '${MITCAD_TEST_WORK}/lid-report.html'
+key Return
+focus-main
+wait-log '^Simulation report saved: Lid, html, 1 picture[(]s[)]$' 60
+expect-file '${MITCAD_TEST_WORK}/lid-report.html'
+expect-never 'TestDriver: FAIL|Simulation solve [^ ]+ (refused|stopped)|Simulation report (refused|not saved)'

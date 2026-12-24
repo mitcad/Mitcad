@@ -44,6 +44,9 @@ export XDG_CACHE_HOME=$UI_CACHE
 # driver's step in progress (UI_STEP, MITCAD_TEST_STEP_FILE), both given to
 # that start alone (ui_start_app).
 export MITCAD_TEST_SLOW_LOG=$UI_CONFIG/ui-slow-steps.tsv
+# A design window's title: "<document> - MitCad <version>", or a trial
+# version's "<document> - MitCad Trial — <channel>" (mitcad#5973).
+UI_TITLE_PATTERN=' - MitCad ([^ ]+|Trial — [^ ]+)$'
 UI_LAUNCHES=0
 UI_LEFT=""
 UI_STEP=""
@@ -658,7 +661,7 @@ ui_start_app() {
   fi
   # Ignore windows from other instances. Xvfb can reuse a closed window's
   # XID when the next AppImage process opens, so record the PID too.
-  for window in $(xdotool search --onlyvisible --name ' - MitCad [^ ]+$' 2> /dev/null); do
+  for window in $(xdotool search --onlyvisible --name "$UI_TITLE_PATTERN" 2> /dev/null); do
     pid=$(xdotool getwindowpid "$window" 2> /dev/null) || continue
     before+="$window:$pid "
   done
@@ -691,7 +694,7 @@ ui_start_app() {
   # changes (mitcad#1209: the version; ui_window_title leaves it out).
   UI_WINDOW=""
   for _ in $(seq 1 $((${UI_WINDOW_WAIT:-20} * 20))); do
-    for window in $(xdotool search --onlyvisible --name ' - MitCad [^ ]+$' 2> /dev/null); do
+    for window in $(xdotool search --onlyvisible --name "$UI_TITLE_PATTERN" 2> /dev/null); do
       pid=$(xdotool getwindowpid "$window" 2> /dev/null) || continue
       case "$before" in
       *" $window:$pid "*) ;;
@@ -894,14 +897,16 @@ ui_drop_logs() {
 # has logged its end. While a job's progress dialog shows, the window takes
 # no input, so UI steps wait first, as they waited for the model
 # before it computed in the background; tests that cancel a job send its
-# Esc without a step.
+# Esc without a step. It looks as ui_poll_pause says (mitcad#5989: 0.05 s
+# during the first second, where most previews end, not 0.2 s from the
+# start, which every step after an input paid on average 0.1 s).
 ui_wait_idle() {
-  local started ended
-  for _ in $(seq 1 300); do
+  local started ended i
+  for i in $(seq 1 315); do
     started=$(grep -c 'Computing .* started$' "$UI_LOG")
     ended=$(grep -cE 'Computing .* (done in|cancelled after) [0-9]+ ms' "$UI_LOG")
     [ "$started" -le "$ended" ] && return 0
-    sleep 0.2
+    ui_poll_pause "$i"
   done
   echo "note: the app was still computing after 60 s"
 }
@@ -919,14 +924,19 @@ ui_guard_check() {
 
 # ui_step "description" command...: runs a UI action (once the app computes
 # nothing), waits until the app has handled it (ui_sync) and checks for
-# crashes and for internal identifiers in the texts shown then.
+# crashes and for internal identifiers in the texts shown then. A step over
+# 1 s is a slow step of the test's (ui_slow_note, mitcad#5989: a script's
+# own steps had no time in the check's rows, only its starts).
 ui_step() {
-  local name=$1; shift
+  local name=$1 began; shift
+  ui_now_ms
+  began=$UI_NOW_MS
   ui_wait_idle
   "$@"
   ui_sync
   ui_crashed && ui_fail "crashed during '$name'"
   ui_guard_check "after '$name'"
+  ui_slow_note "$began" "ui_step: $name"
   echo "ok   $name"
 }
 
@@ -954,10 +964,11 @@ ui_busy() {
 # build's preview took 6 s and the line came just after a fixed 6 s wait
 # (ui-pick's chamfer preview, ui-sweep's coil), and each such failure
 # lowered the machine's cap of UI tests at once. Status 1 when the app is
-# idle or the 60 s are spent.
+# idle or the 60 s are spent. The pauses as ui_poll_pause's (mitcad#5989):
+# 0.05 s for the first 20, then 0.2 s.
 ui_wait_busy() {
-  [ "$1" -lt 300 ] && ui_busy || return 1
-  sleep 0.2
+  [ "$1" -lt 315 ] && ui_busy || return 1
+  ui_poll_pause $(($1 + 1))
 }
 
 # ui_expect_log "text" "description": waits for a line in the application log
@@ -1175,42 +1186,128 @@ ui_panel_reveal() {
   ui_fail "the panel did not scroll '$1' into its view"
 }
 
+# ui_sketch3d_side "3D sketch item k5 field": the wheel button (4 up, 5 down)
+# towards a row or control of the 3D Sketch Palette that is out of the
+# card's sight (mitcad#6062). The palette logs all its places together, the
+# "3D sketch axis rows" line after them: a layout in which that row was in
+# sight beside one that is in sight now tells on which side it is. Without
+# one, a relation, dimension or drag control is taken to be above and a row
+# of the lists, which are under the controls, below.
+ui_sketch3d_side() {
+  awk -v want="$1" '
+    /^3D sketch (item|reference|edit control) .* (at [0-9]+,[0-9]+|out of sight)$/ {
+      if (ended) { split("", y); ended = 0 }
+      if (match($0, / at [0-9]+,[0-9]+$/)) {
+        split(substr($0, RSTART + 4), place, ",")
+        y[substr($0, 1, RSTART - 1)] = place[2] + 0
+      }
+      next
+    }
+    /^3D sketch axis rows: / {
+      if (want in y) for (name in y) if (name != want) below[name] = (y[want] >= y[name])
+      ended = 1
+    }
+    END {
+      for (name in y) if (name in below) { print (below[name] ? 5 : 4); exit }
+      print (want ~ /^3D sketch edit control / ? 4 : 5)
+    }' "$UI_LOG"
+}
+
 # ui_sketch3d_reveal "3D sketch item k5 field": a row or control of the 3D
 # Sketch Palette that the card's scrolling put out of sight ("… out of
-# sight") is wheeled into it, over a place of the palette in sight: down
-# first, up when the card goes no further. The palette logs its places
-# again after each scroll that moved them.
+# sight") is wheeled into it, over a place of the palette in sight: first
+# towards the side ui_sketch3d_side gives, the other way when the card goes
+# no further. Four notches at a time (240 px, under the card's height; one
+# at a time to the card's end and all the way back took 15 s, mitcad#6062);
+# in a card so short that this went past the row, once more both ways by
+# single notches. The palette logs its places again after each scroll that
+# moved them.
 ui_sketch3d_reveal() {
-  local i j last anchor count button=5 moved
+  local i j last anchor count button moved notches=4 ends=0
   local places='^3D sketch (item|reference|edit control) .* at [0-9]+,[0-9]+$'
   ui_sync >&2
-  for i in $(seq 1 80); do
+  button=$(ui_sketch3d_side "$1")
+  for i in $(seq 1 120); do
     last=$(grep -F -e "$1 at " -e "$1 out of sight" "$UI_LOG" | tail -1)
     [[ $last == *" out of sight" ]] || return 0
     anchor=$(grep -E "$places" "$UI_LOG" | tail -1)
     [[ $anchor =~ \ at\ ([0-9]+),([0-9]+)$ ]] || return 0
     count=$(wc -l < "$UI_LOG")
     xdotool mousemove $((X + BASH_REMATCH[1] * UI_SCALE)) $((Y + BASH_REMATCH[2] * UI_SCALE)) sleep 0.08 \
-      click "$button"
+      click --repeat "$notches" --delay 20 "$button"
+    # The sync waits for the places logged after a scroll.
+    ui_sync >&2
     moved=0
-    for j in $(seq 1 20); do
+    for j in $(seq 1 8); do
       tail -n +$((count + 1)) "$UI_LOG" | grep -qE '^3D sketch (item|reference|edit control) ' && { moved=1; break; }
       sleep 0.1
     done
-    ui_sync >&2
     if [ "$moved" = 0 ]; then
-      [ "$button" = 5 ] || ui_fail "the 3D Sketch Palette did not scroll '$1' into sight"
-      button=4
+      # An end of the card: the other way, after both ends by one notch.
+      ends=$((ends + 1))
+      [ "$ends" -lt 4 ] || ui_fail "the 3D Sketch Palette did not scroll '$1' into sight"
+      [ "$ends" -lt 2 ] || notches=1
+      button=$((9 - button))
     fi
   done
   ui_fail "the 3D Sketch Palette did not scroll '$1' into sight"
+}
+
+# ui_palette_reveal "Palette palette3dSketch": a box, field or button of the
+# Sketch Palette wheeled into the palette's view when its logged place lies
+# outside it (mitcad#6078; on Windows Ui-PaletteReveal, in a driver script
+# reveal-widget). The palette's rows scroll in the command card (mitcad#470,
+# mitcad#2872), and the app logs a box's place also where it has scrolled
+# away: the 3D Sketch box, low in the Settings, went under the card's Finish
+# Sketch row with one more row above it, or in the shorter Floating card,
+# and a click at its logged place reached no box. The view is the last
+# "Palette view at x,y size WxH"; each scroll logs the places again
+# ("Palette scrolled to ..."). A place not logged yet, or out of sight by
+# the log (a folded section), is left to ui_logged_at.
+ui_palette_reveal() {
+  [[ $1 =~ ^Palette\ palette[A-Za-z0-9_]+$ ]] || return 0
+  local i j view place vx top bottom y count button margin=8
+  ui_sync >&2
+  for i in $(seq 1 40); do
+    view=$(grep -E '^Palette view at ' "$UI_LOG" | tail -1)
+    [[ $view =~ ^Palette\ view\ at\ (-?[0-9]+),(-?[0-9]+)\ size\ [0-9]+x([0-9]+)$ ]] || return 0
+    vx=${BASH_REMATCH[1]} top=${BASH_REMATCH[2]}
+    bottom=$((top + BASH_REMATCH[3]))
+    place=$(grep -F -e "$1 at " -e "$1 out of sight" "$UI_LOG" | tail -1)
+    [[ $place =~ \ at\ -?[0-9]+,(-?[0-9]+) ]] || return 0
+    y=${BASH_REMATCH[1]}
+    if [ "$y" -gt $((bottom - margin)) ]; then
+      button=5 # below the view: wheel down
+    elif [ "$y" -lt $((top + margin)) ]; then
+      button=4 # above it: wheel up
+    else
+      return 0
+    fi
+    count=$(wc -l < "$UI_LOG")
+    # Near the view's left edge, over the boxes' labels: not over Dimension
+    # text's drop-down or Look At on the right, which would take the wheel.
+    xdotool mousemove $((X + (vx + 12) * UI_SCALE)) $((Y + (top + bottom) / 2 * UI_SCALE)) sleep 0.08 click "$button"
+    for j in $(seq 1 30); do
+      grep -q '^Palette scrolled to ' < <(tail -n +$((count + 1)) "$UI_LOG") && break
+      # Nothing scrolled in 3 s: at its end a row in sight, however near
+      # the view's edge, can be clicked; another one cannot.
+      if [ "$j" = 30 ]; then
+        [ "$y" -gt "$top" ] && [ "$y" -lt "$bottom" ] && return 0
+        ui_fail "the Sketch Palette did not scroll '$1' into its view"
+      fi
+      sleep 0.1
+    done
+    ui_sync >&2
+  done
+  ui_fail "the Sketch Palette did not scroll '$1' into its view"
 }
 
 # ui_logged_at "text": screen position of the last "<text> at x,y" line. A
 # row of the browser that is not in sight is scrolled into sight first
 # (ui_browser_reveal), and so is an input, a note action, a mark or the
 # Edit Parameters button of a long panel scrolled away, after a sync
-# (ui_panel_reveal); the place of anything else that "<text> out of sight"
+# (ui_panel_reveal), and a box of the Sketch Palette (ui_palette_reveal);
+# the place of anything else that "<text> out of sight"
 # says has gone is not given: the test fails instead of clicking where it
 # was. A place not logged at all yet is waited for up to 5 s: a widget logs
 # a new row or control when it lays it out, which can come after the
@@ -1225,6 +1322,7 @@ ui_logged_at() {
     "Cut target row "*|"Cut target check "*) ui_panel_reveal "$1" ;;
     "3D sketch item "*|"3D sketch reference "*|"3D sketch edit control "*) ui_sketch3d_reveal "$1" ;;
     "Drawing panel "*) ui_drawing_panel_reveal "$1" ;;
+    "Palette palette"*) ui_palette_reveal "$1" ;;
   esac
   # (A single ellipsis and three dots match each other, mitcad#645.)
   for _ in $(seq 1 25); do
@@ -1456,6 +1554,7 @@ ui_click_tab() {
   if [[ $last == *" out of sight" ]]; then
     case $1 in
       MAKE_*) ui_workspace MAKE ;;
+      SIMULATE_*) ui_workspace SIMULATE ;;
       *) ui_workspace DESIGN ;;
     esac
   fi
@@ -1497,17 +1596,39 @@ ui_tabs_more_choose() {
 }
 
 # ui_command "name": runs a command through the command search (S).
+# The text is typed only while the search is open: a popup that closes
+# between its opening and the first key (seen on Xvfb right after a fit,
+# with nothing else logged in between) would hand the letters to the view's
+# shortcuts. Such a search is opened again once, as no key has gone yet; one
+# that closes while the text is typed fails here, by its name.
 ui_command() {
-  local before
+  local before opened closed attempt i
   before=$(grep -c "Command search chose" "$UI_LOG")
-  ui_key s
-  ui_sync
+  for attempt in 1 2; do
+    opened=$(grep -cF "Command search opened" "$UI_LOG")
+    closed=$(grep -cF "Command search closed" "$UI_LOG")
+    ui_key s
+    ui_sync
+    for i in $(seq 1 25); do
+      [ "$(grep -cF "Command search opened" "$UI_LOG")" -gt "$opened" ] && break
+      ui_poll_pause "$i"
+    done
+    [ "$(grep -cF "Command search opened" "$UI_LOG")" -gt "$opened" ] ||
+      ui_fail "the command search did not open for '$1' (windows shown: $(ui_shown_windows))"
+    ui_sync
+    [ "$(grep -cF "Command search closed" "$UI_LOG")" -eq "$closed" ] && break
+    [ "$attempt" = 2 ] && ui_fail "the command search closed again before '$1' was typed"
+    echo "note: the command search closed before '$1' was typed; opened again"
+  done
   xdotool type --delay 40 "$1"
   ui_sync
+  [ "$(grep -cF "Command search closed" "$UI_LOG")" -eq "$closed" ] ||
+    ui_fail "the command search closed while '$1' was typed (the letters went to the view)"
   ui_key Return
-  for _ in $(seq 1 25); do
+  # Up to 5 s, looking as ui_poll_pause says (mitcad#5989).
+  for i in $(seq 1 40); do
     [ "$(grep -c "Command search chose" "$UI_LOG")" -gt "$before" ] && return 0
-    sleep 0.2
+    ui_poll_pause "$i"
   done
   ui_fail "the command search did not run '$1'"
 }
@@ -1821,13 +1942,93 @@ ui_focus_main() {
   ui_sync
 }
 
+# ui_main_active: the app's log says its main window is the active window:
+# the last of the main window's ("<design> - MitCad") activation lines
+# ("Window activated: ...", "Window deactivated: ...", MITCAD_LOG_SHORTCUTS)
+# is "activated". (A dialog's lines may come before or after the main
+# window's when the activation moves between them; they do not count.)
+ui_main_active() {
+  local last
+  last=$(grep -aE '^Window (activated|deactivated): .* - MitCad' "$UI_LOG" | tail -1)
+  [[ $last == "Window activated: "* ]]
+}
+
+# ui_key_ready: before a window shortcut's key (Ctrl+N, S, Ctrl+Alt+Y) that
+# follows a dialog the app closed itself, a job's progress dialog too: the
+# main window has the keyboard and is the app's active window, which Qt
+# needs to match a window shortcut. The X focus alone is not enough: Xvfb
+# has no window manager, and when a window that had the focus closes the
+# server gives it to no window, and a key then reaches the window under the
+# pointer, which Qt does not make active: the app answers the sync key and
+# the shortcut starts nothing (mitcad#2206: Ctrl+Alt+Y after Save As;
+# mitcad#6062: Ctrl+N after a gear whose OK showed the progress dialog for
+# 0.2 s). So the main window gets the keyboard (ui_focus_main), and then,
+# until the app's log says it is active, once more: the focus is taken from
+# it first, as focusing the window that has it already sends no event. The
+# log counts only once the app has answered a sync key sent after the focus:
+# an app that is busy (20 s after a throated worm's OK) has not handled the
+# focus yet, and its last line is an old one. The test exports
+# MITCAD_LOG_SHORTCUTS=1 before it starts the app.
+ui_key_ready() {
+  local attempt answered
+  [ "${MITCAD_LOG_SHORTCUTS:-0}" = 1 ] || ui_fail "ui_key_ready needs MITCAD_LOG_SHORTCUTS=1 at the app's start"
+  ui_focus_main
+  for attempt in 1 2 3; do
+    answered=$(grep -c '^Sync [0-9]*$' "$UI_LOG")
+    ui_sync
+    [ "$(grep -c '^Sync [0-9]*$' "$UI_LOG")" -gt "$answered" ] && break
+  done
+  for attempt in 1 2 3; do
+    for _ in $(seq 1 25); do
+      ui_main_active && return 0
+      sleep 0.2
+    done
+    echo "note: the main window is not the active window (attempt $attempt):" \
+      "$(grep -aE '^(Window (activated|deactivated)|Focus window|Native Focus(In|Out)): ' "$UI_LOG" | tail -3 | tr '\n' ' ')"
+    xdotool windowfocus 1 2> /dev/null # PointerRoot: no window has it
+    sleep 0.3
+    xdotool windowfocus --sync "$UI_WINDOW" 2> /dev/null
+    ui_sync
+  done
+  ui_fail "the main window did not become the active window for the key"
+}
+
+# ui_library_fetched "dialog title regex" [seconds]: after Fetch All (Library
+# Sources) or Update (Insert from Library), before the dialog's next key:
+# the fetch is over (up to the seconds given, default 30, since the mark) and
+# the dialog that asked has the keyboard again. A fetch that takes long
+# enough shows the Fetch Libraries progress window, which is modal to that
+# dialog and takes the keyboard (mitcad#6204); closed, it leaves the keyboard
+# to no window here, as Xvfb has no window manager to hand it back. The
+# dialog still gets the keys while the pointer is over it, but it is not
+# the active window, so its Alt keys start nothing: Alt+C left Library
+# Sources open, and the next command search "did not open" (ui-mount), and
+# Alt+S typed an s (ui-browse-components). "Library fetched: ..." comes while
+# that window may still show; "Library fetch of <n> source(s): ..." comes
+# after it has gone.
+ui_library_fetched() {
+  ui_expect_new "Library fetch of " "the fetch is over" "${2:-30}"
+  ui_focus_dialog "$1"
+}
+
+# ui_shown_windows: the titles of the windows on the display, for a failure's
+# line: a dialog a test believes closed is named there.
+ui_shown_windows() {
+  local window name names=""
+  for window in $(xdotool search --onlyvisible --name '.' 2> /dev/null); do
+    name=$(xdotool getwindowname "$window" 2> /dev/null) || continue
+    names+="${names:+, }'$name'"
+  done
+  echo "${names:-none}"
+}
+
 # ui_title_regex "title": a regex that matches exactly that window title.
 ui_title_regex() { printf '^%s$' "$(printf '%s' "$1" | sed 's/[][\.*^$+?(){}|]/\\&/g')"; }
 
 # ui_window_title [window]: the main window's title (UI_WINDOW's) without
 # the version after "MitCad" (mitcad#1209): "block.mitcad* - MitCad".
 ui_window_title() {
-  xdotool getwindowname "${1:-$UI_WINDOW}" 2> /dev/null | sed -E 's/ - MitCad [^ ]+$/ - MitCad/'
+  xdotool getwindowname "${1:-$UI_WINDOW}" 2> /dev/null | sed -E "s/$UI_TITLE_PATTERN/ - MitCad/"
 }
 
 # ui_typed_since line "prefix"...: the text logged last after that line of
@@ -1899,6 +2100,45 @@ ui_expect_new() {
     ui_poll_pause "$i"
   done
   ui_fail "$2: '$1' not in the log since the mark"
+}
+
+# ui_expect_new_start "text" "description" [seconds]: like ui_expect_new,
+# but only a line that starts with the text counts, not one that quotes it
+# (the message band's "Message band freed: hint Saved <file> (faded)" of an
+# earlier save is no new "Saved <file>").
+ui_expect_new_start() {
+  local i=0 busy=0 looks=$((${3:-6} * 5 + 15))
+  while [ "$i" -lt "$looks" ]; do
+    # awk reads the whole input (no SIGPIPE, see ui_expect_new).
+    WANT="${1//…/...}" awk 'index($0, ENVIRON["WANT"]) == 1 { found = 1 } END { exit !found }' \
+      < <(tail -n +$((${UI_MARK:-0} + 1)) "$UI_LOG" | sed "s/…/.../g") &&
+      { echo "ok   $2"; return; }
+    if ui_wait_busy "$busy"; then
+      busy=$((busy + 1))
+      continue
+    fi
+    i=$((i + 1))
+    ui_poll_pause "$i"
+  done
+  ui_fail "$2: no line starting '$1' in the log since the mark"
+}
+
+# ui_mark; ...; ui_expect_none [-E] "text" "description": no line logged
+# since the mark has the text (-E: matches the pattern); looks once, at once,
+# so what would log it has to have ended (ui_sync, a line that comes after).
+# Not `tail … | grep -q … && ui_fail`: under the tests' pipefail the SIGPIPE
+# described in ui_expect_new makes a line found one not found there, and the
+# test passes (mitcad#6474; the light check ui-log-pipes finds that form).
+ui_expect_none() {
+  local how=-F line
+  if [ "$1" = -E ]; then
+    how=-E
+    shift
+  fi
+  if line=$(grep "$how" -m 1 -- "${1//…/...}" < <(tail -n +$((${UI_MARK:-0} + 1)) "$UI_LOG" | sed "s/…/.../g")); then
+    ui_fail "$2: logged since the mark: $line"
+  fi
+  echo "ok   $2"
 }
 
 # ui_pick_at "text": the screen position of a pick place ("Pick face
@@ -2029,12 +2269,13 @@ ui_picker_choose() {
 # [tolerance]: the last logged number the pattern captures equals the
 # expected volume (relative tolerance, default 1e-6).
 ui_expect_volume() {
-  local volume=""
-  # Measuring bodies after a feature can take a while.
-  for _ in $(seq 1 150); do
+  local volume="" i
+  # Measuring bodies after a feature can take a while: up to 30 s, looking
+  # as ui_poll_pause says (mitcad#5989).
+  for i in $(seq 1 165); do
     volume=$(sed -n "s/.*$1.*/\\1/p" "$UI_LOG" | tail -1)
     [ -n "$volume" ] && break
-    sleep 0.2
+    ui_poll_pause "$i"
   done
   [ -n "$volume" ] || ui_fail "$3: no volume logged"
   awk -v v="$volume" -v e="$2" -v t="${4:-1e-6}" 'BEGIN { exit !((v - e) ^ 2 < (t * e) ^ 2 + 1e-4) }' ||
@@ -2183,7 +2424,9 @@ ui_save_if_changed() {
   fi
   ui_mark
   ui_key ctrl+s
-  ui_expect_new "Saved $1" "saved"
+  # The save's own line: the band's faded notice of an earlier save, logged
+  # after the mark, quotes the same words.
+  ui_expect_new_start "Saved $1" "saved"
 }
 
 # ui_expect_toolbar_panel_painted: after a run that left the Start page
@@ -2304,4 +2547,54 @@ ui_drawing_panel_reveal() {
     ui_sync >&2
   done
   return 0
+}
+
+# ui_clear_design_locks folder: removes the design lock files
+# (.<design file>.mitcad-lock, app/files/DesignOwner.cpp) anywhere under a
+# folder of the test's own, for a test that opens a design at a fixed path
+# (a folder under the build rather than a mktemp one): a run stopped while
+# its design was open leaves the lock, and a later run that cannot tell its
+# writer is gone (another process id namespace, a reused process id) finds
+# the design open elsewhere (mitcad#6030). Call it before the design is
+# opened, never while a MitCad of the test holds one there.
+ui_clear_design_locks() {
+  local lock
+  [ -d "$1" ] || return 0
+  while IFS= read -r -d '' lock; do
+    rm -f -- "$lock" && echo "An earlier run's design lock removed: $lock"
+  done < <(find "$1" -name '*.mitcad-lock' \( -type f -o -type l \) -print0 2> /dev/null)
+  return 0
+}
+
+# A drawing's sheet (mitcad#6207). Its place comes from the app's "Drawing
+# sheet origin x,y zoom z", which is not rounded, as the test driver's
+# drawing-sheet-click takes it: "Drawing sheet view", logged just before it,
+# gives the sheet's points in whole pixels, and a place worked out from
+# those is off by a millimetre or more far from the sheet's corner.
+# ui_sheet_place: "x y zoom", where the sheet's (0, 0) is in the window and
+# the window pixels per sheet mm.
+ui_sheet_place() {
+  local place
+  place=$(grep -oE "Drawing sheet origin -?[0-9.]+,-?[0-9.]+ zoom [0-9.]+" "$UI_LOG" | tail -1)
+  [ -n "$place" ] || ui_fail "the app did not log the drawing's sheet"
+  awk '{ split($4, o, ","); print o[1], o[2], $6 }' <<< "$place"
+}
+
+# ui_sheet_at x y: the screen position of a sheet point (mm).
+ui_sheet_at() {
+  local place
+  place=$(ui_sheet_place) || ui_failed_within "$place"
+  awk -v place="$place" -v x="$1" -v y="$2" -v wx="$X" -v wy="$Y" -v s="$UI_SCALE" 'BEGIN {
+    split(place, p, " ")
+    printf "%d %d\n", wx + (p[1] + x * p[3]) * s + 0.5, wy + (p[2] - y * p[3]) * s + 0.5 }'
+}
+
+# ui_sheet_from x y dx dy: the screen position dx, dy sheet mm (y up) from a
+# screen position (a logged place's, ui_logged_at).
+ui_sheet_from() {
+  local place
+  place=$(ui_sheet_place) || ui_failed_within "$place"
+  awk -v place="$place" -v x="$1" -v y="$2" -v dx="$3" -v dy="$4" -v s="$UI_SCALE" 'BEGIN {
+    split(place, p, " ")
+    printf "%d %d\n", x + dx * p[3] * s + 0.5, y - dy * p[3] * s + 0.5 }'
 }

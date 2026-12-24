@@ -115,9 +115,10 @@ pub struct ExternalLink {
     pub looks: bool,
     /// Linked with options (a derived part, mitcad#1923): what the design
     /// gave each body of the part, by the body's number, so that a body
-    /// follows the design unless its material or appearance was set on it
-    /// by hand. A linked base feature's bodies record it themselves
-    /// (`BaseBody::material`, `BaseBody::appearance`).
+    /// follows the design unless its material, appearance or name
+    /// (mitcad#6286) was set on it by hand. A linked base feature's bodies
+    /// record it themselves (`BaseBody::material`, `BaseBody::appearance`,
+    /// `BaseBody::name`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub given: Vec<LinkLook>,
     /// Linked parts of the design only (mitcad#2130,
@@ -526,16 +527,34 @@ impl Eq for ExternalLink {}
 /// What a linked design gave one body of a component linked with options
 /// (mitcad#1923): ids of the design's material and appearance, and of the
 /// appearances of the faces painted in the design (mitcad#2940), by the
-/// part's face name (`<part>:part(<the design's name>)`).
+/// part's face name (`<part>:part(<the design's name>)`), and the body's
+/// name (mitcad#6286).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct LinkLook {
+    /// The body of the design this is of (mitcad#6301): the occurrences it
+    /// is placed through and its id there (`O1/F3.b0`,
+    /// [`Instance::source_key`]). The body keeps the number of this record
+    /// while the link lasts, also while the design does not show it
+    /// ([`Assembly::part_numbers`], mitcad#6305). None: recorded before
+    /// mitcad#6301.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub body: Option<String>,
+    /// Read from a design file and not written any more: a mark of a body
+    /// the design did not show, which its number says now (mitcad#6305).
+    #[serde(default, skip_serializing)]
+    pub away: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub material: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub appearance: Option<String>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub faces: BTreeMap<String, String>,
+    /// The name the design last gave the body of this number (None: none
+    /// but a generated one), kept while the design's row or values show no
+    /// such body.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
 }
 
 /// A joint origin's frame on a linked design's geometry, kept while the
@@ -827,6 +846,17 @@ pub struct Instance {
     pub visible: bool,
 }
 
+impl Instance {
+    /// The body as a design that links this one records where its body
+    /// comes from: the occurrences it is placed through and its id
+    /// (`O1/F3.b0`), which tell two placements of one body apart.
+    pub(crate) fn source_key(&self) -> String {
+        let mut key: Vec<String> = self.path.iter().map(ToString::to_string).collect();
+        key.push(self.body.to_string());
+        key.join("/")
+    }
+}
+
 /// How deep occurrences may nest (a guard against cycles in loaded data).
 const MAX_DEPTH: usize = 64;
 
@@ -845,6 +875,50 @@ impl Assembly {
 
     pub fn component_mut(&mut self, uid: ComponentUid) -> Option<&mut ComponentDef> {
         self.components.iter_mut().find(|c| c.uid == uid)
+    }
+
+    /// The numbers of the bodies of the derived part `part` that makes
+    /// `component`, which are the bodies `sources` of its design
+    /// ([`Instance::source_key`]) in the design's order (mitcad#6305). A
+    /// body the component's link records ([`ExternalLink::given`]) has the
+    /// number of its record, whichever others the design shows, so that
+    /// what names it by its number keeps meaning it; one the link does not
+    /// record yet takes the next number after every record, never that of a
+    /// body that went. While the link records none (saved before
+    /// mitcad#6301, a BUILD part, which has no link) they are numbered by
+    /// their places.
+    pub(crate) fn part_numbers(
+        &self,
+        component: ComponentUid,
+        part: FeatureUid,
+        sources: &[String],
+    ) -> Vec<u32> {
+        let given = self
+            .component(component)
+            .and_then(|c| c.link.as_ref())
+            .filter(|link| link.feature == part)
+            .map(|link| link.given.as_slice())
+            .unwrap_or_default();
+        if given.iter().all(|look| look.body.is_none()) {
+            return (0u32..).zip(sources).map(|(i, _)| i).collect();
+        }
+        let mut next = u32::try_from(given.len()).unwrap_or(u32::MAX);
+        sources
+            .iter()
+            .map(|source| {
+                let recorded = (0u32..)
+                    .zip(given)
+                    .find(|(_, look)| look.body.as_ref() == Some(source));
+                match recorded {
+                    Some((number, _)) => number,
+                    None => {
+                        let number = next;
+                        next = next.saturating_add(1);
+                        number
+                    }
+                }
+            })
+            .collect()
     }
 
     /// A component's display name.

@@ -433,6 +433,10 @@ void FlexMesh::build_graph() {
   if (!m_tris.empty()) {
     build_bvh(0, isize(m_tris));
   }
+  m_place.resize(m_tris.size());
+  for (int k = 0; k < isize(m_order); ++k) {
+    el(m_place, el(m_order, k)) = k;
+  }
 
   // Where bodies touch.
   if (body_count() > 1) {
@@ -507,9 +511,9 @@ int FlexMesh::build_bvh(int first, int count) {
     }
   }
   const int slot = isize(m_bvh);
+  node.first = first;
   m_bvh.push_back(node);
   if (count <= 4) {
-    el(m_bvh, slot).first = first;
     el(m_bvh, slot).count = count;
     return slot;
   }
@@ -577,8 +581,7 @@ FlexNearest FlexMesh::nearest(const gp_XYZ& p, double within, const Filter& filt
             (filter.not_body >= 0 && triangle.body == filter.not_body)) {
           continue;
         }
-        const gp_XYZ q = closest_on_triangle(p, el(m_verts, triangle.v[0]), el(m_verts, triangle.v[1]),
-                                             el(m_verts, triangle.v[2]));
+        const gp_XYZ q = nearest_in(t, p);
         const double d2 = (p - q).SquareModulus();
         if (d2 < best2) {
           best2 = d2;
@@ -607,6 +610,128 @@ FlexNearest FlexMesh::nearest(const gp_XYZ& p, double within, const Filter& filt
   if (best.triangle >= 0) {
     best.distance = std::sqrt(best2);
     best.inside = (p - best.point).Dot(side_normal(best.triangle, p)) < 0.0;
+  }
+  return best;
+}
+
+gp_XYZ FlexMesh::nearest_in(int triangle, const gp_XYZ& p) const {
+  const FlexTriangle& t = el(m_tris, triangle);
+  return closest_on_triangle(p, el(m_verts, t.v[0]), el(m_verts, t.v[1]), el(m_verts, t.v[2]));
+}
+
+bool FlexMesh::gather(const gp_XYZ& p, double within, FlexFollowed& out) const {
+  out.count = 0;
+  const double most = within * within;
+  std::array<int, 128> stack{};
+  int top = 0;
+  el(stack, top++) = 0;
+  while (top > 0) {
+    const BvhNode& node = el(m_bvh, el(stack, --top));
+    if (box_distance2(node.box.lo, node.box.hi, p) > most) {
+      continue;
+    }
+    if (node.count == 0) {
+      if (top + 2 > isize(stack)) {
+        return false; // (never with a balanced tree)
+      }
+      el(stack, top++) = node.right;
+      el(stack, top++) = node.left;
+      continue;
+    }
+    for (int k = node.first; k < node.first + node.count; ++k) {
+      const int t = el(m_order, k);
+      if ((p - nearest_in(t, p)).SquareModulus() > most) {
+        continue;
+      }
+      if (out.count == FlexFollowed::kMost) {
+        return false;
+      }
+      el(out.gathered, out.count++) = t;
+    }
+  }
+  return true;
+}
+
+bool FlexMesh::searched_before(int a, int b, const gp_XYZ& p) const {
+  const int place_a = el(m_place, a);
+  const int place_b = el(m_place, b);
+  int at = 0;
+  while (el(m_bvh, at).count == 0) {
+    const BvhNode& node = el(m_bvh, at);
+    const BvhNode& left = el(m_bvh, node.left);
+    const BvhNode& right = el(m_bvh, node.right);
+    const bool a_left = place_a < right.first;
+    const bool b_left = place_b < right.first;
+    if (a_left != b_left) {
+      // (As nearest() orders them: the nearer box first.)
+      const bool left_first =
+          box_distance2(left.box.lo, left.box.hi, p) < box_distance2(right.box.lo, right.box.hi, p);
+      return a_left == left_first;
+    }
+    at = a_left ? node.left : node.right;
+  }
+  return place_a < place_b;
+}
+
+// A route's points move by micrometres from one pass to the next, and each
+// is asked for several times a pass: the search through the whole tree each
+// time was most of a route's time (mitcad#6057). A triangle that is the
+// nearest to a point within `margin` of where the triangles were gathered is
+// nearer to that place than the one nearest there by no more than twice the
+// margin, so it is among them.
+FlexNearest FlexMesh::nearest(const gp_XYZ& p, FlexFollowed& followed) const {
+  FlexNearest best;
+  if (followed.count > 0 && (p - followed.at).SquareModulus() <= followed.margin * followed.margin) {
+    double best2 = kFlexFar;
+    for (int k = 0; k < followed.count; ++k) {
+      const int t = el(followed.gathered, k);
+      const gp_XYZ q = nearest_in(t, p);
+      const double d2 = (p - q).SquareModulus();
+      if (d2 < best2 || (d2 == best2 && searched_before(t, best.triangle, p))) {
+        best2 = d2;
+        best.triangle = t;
+        best.point = q;
+      }
+    }
+    if (best.triangle >= 0) {
+      best.distance = std::sqrt(best2);
+      best.inside = (p - best.point).Dot(side_normal(best.triangle, p)) < 0.0;
+    }
+    followed.triangle = best.triangle;
+    followed.last = p;
+    return best;
+  }
+  // The whole mesh, no farther than the triangle of the last answer lies
+  // now.
+  double moved = kFlexFar;
+  double within = kFlexFar;
+  if (followed.triangle >= 0) {
+    moved = (p - followed.last).Modulus();
+    within = (p - nearest_in(followed.triangle, p)).Modulus() * (1.0 + 1.0e-9) + 1.0e-9;
+  }
+  best = nearest(p, within, Filter());
+  followed.triangle = best.triangle;
+  followed.last = p;
+  followed.count = 0;
+  if (best.triangle < 0) {
+    return best;
+  }
+  // Gathered for a few moves as long as the last, where those stay within
+  // the margin at all.
+  const double margin = std::min(std::max(4.0 * moved, 1.0e-3), followed.reach);
+  if (margin < 1.5 * moved) {
+    followed.reach = std::min(2.0 * followed.reach, FlexFollowed::kWidest);
+    return best;
+  }
+  if (gather(p, best.distance + 2.0 * margin + 1.0e-9, followed)) {
+    followed.at = p;
+    followed.margin = margin;
+    if (4 * followed.count <= FlexFollowed::kMost) {
+      followed.reach = std::min(2.0 * followed.reach, FlexFollowed::kWidest);
+    }
+  } else {
+    followed.count = 0;
+    followed.reach = std::max(0.25 * margin, 1.0e-6);
   }
   return best;
 }

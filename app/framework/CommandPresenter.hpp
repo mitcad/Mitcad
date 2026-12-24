@@ -66,6 +66,10 @@ public:
     // (InputNote::places and hover painted meanwhile, mitcad#1643). The Qt
     // panel's NoteRow calls it.
     std::function<void(const QString&, bool)> noteHovered;
+    // The pointer came over a line of a note row's table: the row's key and
+    // the line, -1 when it left the lines (InputNote::lineHover highlighted
+    // meanwhile, mitcad#6149). The Qt panel's NoteRow calls it.
+    std::function<void(const QString&, int)> noteLineHovered;
     // The pointer came over a row of a choice shown as rows of columns:
     // the input's key and the row's option (empty: it left the list), its
     // InputDef::choicePlaces painted meanwhile (mitcad#1794). The Qt
@@ -205,12 +209,13 @@ public:
   // may open the value editor in the view (givenValueTyped, mitcad#4142).
   virtual bool focusValueGiven(const QString& key) { return focusValue(key); }
   // A stop of the panel's Tab (mitcad#1181): an input's field (a value or
-  // text field, a tile, a choice's rows) or, `settings`, the settings
-  // button after it (mitcad#3246), by the input's scoped key ("distance",
-  // "<list>.<row>.<id>").
+  // text field, a tile, a choice's rows), by the input's scoped key
+  // ("distance", "<list>.<row>.<id>"). A card's settings button in its
+  // title row is not one of them: Tab in the panel's own fields reaches it
+  // (CommandPanel::addHeaderStop, mitcad#6317), Tab in the 3D View's value
+  // editor goes from field to field.
   struct TabStop {
     QString key;
-    bool settings = false;
     // Shown and enabled now: the panel's own Tab reaches it.
     bool shown = false;
   };

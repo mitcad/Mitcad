@@ -559,6 +559,10 @@ mod svg_place_preview_5709_tests;
 // (mitcad#5753, GitHub mitcad/Mitcad#1810).
 #[cfg(test)]
 mod open_ends_5753_tests;
+// A triangle of 3e-9 mm² beside a half ring stays a region of a sketch on
+// a face (mitcad#5975).
+#[cfg(test)]
+mod own_area_sliver_5975_tests;
 
 // Sketch repair for imported outlines: Join Open Ends, Close with a Line,
 // Remove Duplicates, Merge Regions, Fit to Lines and Arcs, Check Sketch and
@@ -575,6 +579,24 @@ pub mod repair_merge;
 // mitcad/Mitcad#1837).
 #[cfg(test)]
 mod regions_together_5891_tests;
+// Of two overlapping lines turned apart, the one that goes on past the
+// shared piece bounds the regions there (mitcad#6087).
+#[cfg(test)]
+mod overlapping_lines_6087_tests;
+
+// Horizontal and vertical distances with a stored direction instead of
+// signed and unsigned ones, and angles taken modulo a whole turn
+// (mitcad#5804).
+pub mod directions;
+#[cfg(test)]
+mod directions_5804_tests;
+
+// Points at trimmed inner corners of derived offsets (mitcad#5533).
+#[cfg(test)]
+mod offset_hold_5533_tests;
+
+// Sketch blocks made for and updated from the Symbol Library (mitcad#6225).
+pub mod symbol_blocks;
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -1755,8 +1777,17 @@ pub enum DimensionKind {
         #[serde(with = "point_ref_serde")]
         b: Ref,
     },
-    /// `|Δx|` between two points in sketch axes, on the side `b` is; with
-    /// `signed` (mitcad#404), `b.x - a.x` itself, which may be negative.
+    /// The offset `b.x - a.x` between two points in sketch axes, or
+    /// `a.x - b.x` when `reversed` (mitcad#5804): the side `b` is on is
+    /// stored, so that a value (an expression such as `r * cos(a)`) that
+    /// turns negative puts `b` on the other side of `a`, and none is
+    /// refused for its sign. `signed` says the direction is stored: every
+    /// dimension the model makes or settles has it, and files write it.
+    /// Without it (designs saved before mitcad#5804, imports, a command
+    /// that does not give it) the side is read once from the stored
+    /// positions ([`SketchDef::settle_directions`]); until then the solver
+    /// holds the size on the side `b` is (the unsigned dimension of
+    /// earlier versions).
     HorizontalDistance {
         #[serde(with = "point_ref_serde")]
         a: Ref,
@@ -1764,9 +1795,11 @@ pub enum DimensionKind {
         b: Ref,
         #[serde(default, skip_serializing_if = "is_false")]
         signed: bool,
+        #[serde(default, skip_serializing_if = "is_false")]
+        reversed: bool,
     },
-    /// `|Δy|` between two points in sketch axes; with `signed`,
-    /// `b.y - a.y`.
+    /// The offset `b.y - a.y` (`a.y - b.y` when `reversed`), as
+    /// [`DimensionKind::HorizontalDistance`].
     VerticalDistance {
         #[serde(with = "point_ref_serde")]
         a: Ref,
@@ -1774,6 +1807,8 @@ pub enum DimensionKind {
         b: Ref,
         #[serde(default, skip_serializing_if = "is_false")]
         signed: bool,
+        #[serde(default, skip_serializing_if = "is_false")]
+        reversed: bool,
     },
     /// Distance of a point (or the midpoint of a line or an arc,
     /// mitcad#4587) from a line (its infinite extension).
@@ -2202,12 +2237,10 @@ impl DimensionKind {
     pub fn range(&self) -> ValueRange {
         use DimensionKind::*;
         match self {
-            HorizontalDistance { signed: true, .. } | VerticalDistance { signed: true, .. } => {
-                ValueRange::Signed
-            }
-            HorizontalDistance { .. }
-            | VerticalDistance { .. }
-            | PointLineDistance { .. }
+            // Any finite value (mitcad#5804): a negative one puts the
+            // point on the other side.
+            HorizontalDistance { .. } | VerticalDistance { .. } => ValueRange::Signed,
+            PointLineDistance { .. }
             | LineDistance { .. }
             | TangentDistance { .. }
             | ConcentricDistance { .. }
@@ -3271,6 +3304,15 @@ pub(crate) mod text_serde {
             .map_err(serde::de::Error::custom)
     }
 }
+
+// Move/Copy of a 3D sketch's geometry by a rigid map (mitcad#6144).
+pub mod spatial_move;
+#[cfg(test)]
+mod spatial_move_6144_tests;
+
+// Whether a feature takes the same from two evaluations of a sketch
+// (mitcad#5920).
+pub mod gives_same;
 
 /// Point ids that denote the same source join when ordering an offset.
 pub type OffsetPointAliases = BTreeMap<EntityUid, EntityUid>;

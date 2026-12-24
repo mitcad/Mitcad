@@ -209,8 +209,8 @@ mitcad-cli import-f3d part.f3d --time-limit 300 --report report.json
   way hangs on that time (a path pattern of 372 copies, 18 s by itself in
   a debug build, took 31 s beside the corpus step), so a debug build,
   about three times slower, gives its slowdown: the ctests
-  `f3d.corpus_designs.1` to `.8` (the designs in eight parts by their known-good check
-  times, mitcad#4782) pass their `SLOWER` (3 in a debug build, 1
+  `f3d.corpus_designs.1` to `.16` (the designs in sixteen parts by their known-good check
+  times, mitcad#4782) and `f3d.slow_designs.<id>` (the longest, one each, mitcad#6060) pass their `SLOWER` (3 in a debug build, 1
   otherwise; `tools/cli/f3d-designs.cmake`, its designs' expectations one
   row file each in `tools/cli/f3d-designs/`, mitcad#4252,
   [the row files](../../docs/development.md#the-f3d-designs-row-files)),

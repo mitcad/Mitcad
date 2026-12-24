@@ -10,7 +10,7 @@
 //! (a T word alone after the change, mitcad#3014).
 
 use super::grbl::work_offset;
-use super::{CycleStyle, Job, Output, PostProcessor, ToolChange};
+use super::{CycleStyle, Job, Output, PostProcessor, Tapping, ToolChange};
 use crate::CamError;
 
 pub struct LinuxCnc;
@@ -33,6 +33,19 @@ impl PostProcessor for LinuxCnc {
     }
     fn canned_cycles(&self) -> CycleStyle {
         CycleStyle::Modal
+    }
+    /// Rigid: `G33.1` at each hole (a spindle encoder needed); a floating
+    /// holder: `G84` / `G74` with the dwell (LinuxCNC 2.10 on).
+    fn tapping(&self, rigid: bool) -> Option<Tapping> {
+        Some(if rigid {
+            Tapping::Synchronised
+        } else {
+            Tapping::Canned
+        })
+    }
+    /// `G85` and `G89` (H2c; `G86` is never written).
+    fn boring_cycles(&self) -> bool {
+        true
     }
     fn extension(&self) -> &'static str {
         "ngc"

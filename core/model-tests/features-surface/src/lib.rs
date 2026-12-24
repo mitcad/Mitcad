@@ -61,3 +61,5 @@ mod curve_feature_sheets_5021_tests;
 // Trim and Split Face by a curve feature's curve on the surface
 // (mitcad#5358).
 mod curve_feature_cut_5358_tests;
+// Flatten: faces laid flat as one net (mitcad#6260).
+mod flatten_6260_tests;

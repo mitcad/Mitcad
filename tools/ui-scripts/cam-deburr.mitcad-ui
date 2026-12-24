@@ -1,0 +1,129 @@
+# SPDX-License-Identifier: MIT
+# Deburr's panel (app/COMMANDS.md "Deburr's panel"), the input script of
+# tools/ui-cam-deburr-test.sh, on the design of
+# tools/cli/tests/cam_deburr.json (a block with a ramp, a 14 mm and a 6 mm
+# hole; Setup 1 on a mill with a flat end mill and a 90-degree chamfer mill;
+# Deburr 1 of everything, Deburr 2 without the holes up to 10 mm, Deburr 3 of
+# the outside in two passes, 0.8 mm wide):
+#
+#   1. Deburr 3 opened: Outside Edges Only, its labels and values; saved as it was but 1 mm wide;
+#   2. Deburr 2 opened: its hole diameters shown, none of its own;
+#   3. Deburr 4 opened: the ball end mill's, without a Tip Offset;
+#   4. a new one without picks: the chamfer mill, no Step Down or Stepover;
+#   5. a new one of all but one picked edge;
+#   6. a new one of the holes' rims alone;
+#   7. Generate: all up to date.
+wait-idle
+command view.fit
+wait-idle
+set-setting panelSections/cam_op.more true
+
+mark
+workspace MAKE
+click-logged '^Ribbon tab MAKE_CNC at '
+wait-log '^Ribbon tab shown: MAKE_CNC$'
+
+# 1. The saved one of the outside.
+mark
+dblclick-logged '^Browser Root/CAM/Setup 1/Deburr 3 at '
+wait-log '^Editing CAM operation Deburr 3 with Deburr$'
+wait-log '^Panel Deburr input deburr_width at ' 10
+expect-widget-property label_deburr_width text 'Break Width'
+expect-widget-property label_deburr_tip_offset text 'Tip Offset'
+expect-widget-property label_deburr_min_angle text 'Minimum Edge Angle'
+expect-widget-property label_deburr_passes text 'Number of Passes'
+expect-widget-property label_deburr_clearance text 'Fixture Clearance'
+expect-widget-property label_deburr_only text 'Edges to Break'
+expect-widget-property input_deburr_only currentText 'Outside Edges Only'
+expect-input-text deburr_width '^0[.]8 mm$'
+expect-input-text deburr_passes '^2$'
+expect-no-widget input_deburr_edges
+expect-no-widget input_deburr_hole_max
+expect-no-log '^Panel Deburr input step_down at '
+expect-no-log '^Panel Deburr input stepover at '
+expect-no-log '^Panel Deburr input stock_to_leave at '
+screenshot '${MITCAD_TEST_WORK}/deburr-1.png'
+type-in '^Panel Deburr input deburr_width at ' '1 mm'
+wait-idle
+key Return
+wait-log '^CAM operation edited: Deburr 3 in Setup 1$' 60
+expect-model-text '{"query":"cam_operations","setup":"Setup 1"}' 'operations.2.kind.width' '^1( mm)?$'
+expect-model-text '{"query":"cam_operations","setup":"Setup 1"}' 'operations.2.kind.only' '^outside$'
+expect-model-text '{"query":"cam_operations","setup":"Setup 1"}' 'operations.2.kind.passes' '^2$'
+
+# 2. The saved one without the small holes.
+mark
+dblclick-logged '^Browser Root/CAM/Setup 1/Deburr 2 at '
+wait-log '^Editing CAM operation Deburr 2 with Deburr$'
+wait-log '^Panel Deburr input deburr_hole_max at ' 10
+expect-input-text deburr_hole_max '^$'
+type-in '^Panel Deburr input deburr_hole_max at ' '8 mm'
+wait-idle
+key Return
+wait-log '^CAM operation edited: Deburr 2 in Setup 1$' 60
+expect-model-text '{"query":"cam_operations","setup":"Setup 1"}' 'operations.1.kind.exclude_holes.max' '^8( mm)?$'
+
+# 3. The saved one with the ball end mill, which has no Tip Offset.
+mark
+dblclick-logged '^Browser Root/CAM/Setup 1/Deburr 4 at '
+wait-log '^Editing CAM operation Deburr 4 with Deburr$'
+wait-log '^Panel Deburr input deburr_width at ' 10
+wait-idle
+expect-widget-property input_tool currentText '3: 6 mm ball end mill'
+expect-widget-property input_deburr_tip_offset placeholderText 'Auto (0 mm)'
+screenshot '${MITCAD_TEST_WORK}/deburr-5.png'
+key Escape
+wait-idle
+
+# 4. A new one, nothing picked.
+mark
+command make.cam_deburr
+wait-log '^Command Deburr started'
+qt-choice input_setup 'Setup 1'
+wait-idle
+expect-widget-property input_deburr_width placeholderText 'Auto (0.5 mm)'
+expect-widget-property input_deburr_min_angle placeholderText 'Auto (40°)'
+screenshot '${MITCAD_TEST_WORK}/deburr-2.png'
+key Return
+wait-log '^CAM operation added: Deburr 5 to Setup 1$' 60
+expect-model-text '{"query":"cam_operations","setup":"Setup 1"}' 'operations.4.tool' '^2$'
+expect-model-text '{"query":"cam_operations","setup":"Setup 1"}' 'operations.4.kind.type' '^deburr$'
+
+# 5. All but one picked edge, the level part's front.
+mark
+command make.cam_deburr
+wait-log '^Command Deburr started'
+qt-choice input_setup 'Setup 1'
+wait-idle
+expect-no-widget input_deburr_edges
+click-logged '^Panel Deburr input geometry at '
+click-pick 'edge F1[.]b0/E[{](?=[^ ]*F1:side0[|}])(?=[^ ]*F1:top[|}])[^ |]*[|][^ |]*[}] at '
+wait-log '^Deburr Edges: 1 '
+qt-choice input_deburr_edges 'Break All but These'
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/deburr-3.png'
+key Return
+wait-log '^CAM operation added: Deburr 6 to Setup 1$' 60
+expect-model-text '{"query":"cam_operations","setup":"Setup 1"}' 'operations.5.kind.edges' '^all_but$'
+expect-model-text '{"query":"cam_operations","setup":"Setup 1"}' 'operations.5.inputs.0.kind' '^edges$'
+
+# 6. The holes' rims alone.
+mark
+command make.cam_deburr
+wait-log '^Command Deburr started'
+qt-choice input_setup 'Setup 1'
+expect-widget-property input_deburr_only currentText 'All Sharp Edges'
+qt-choice input_deburr_only 'Hole Edges Only'
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/deburr-6.png'
+key Return
+wait-log '^CAM operation added: Deburr 7 to Setup 1$' 60
+expect-model-text '{"query":"cam_operations","setup":"Setup 1"}' 'operations.6.kind.only' '^holes$'
+
+# 7. Generate.
+mark
+command make.cam_generate
+wait-log '^CAM generate Setup 1: Deburr 1 up_to_date, [1-9][0-9]* moves, .*; Deburr 2 up_to_date, [1-9][0-9]* moves, .*; Deburr 3 up_to_date, [1-9][0-9]* moves, .*; Deburr 4 up_to_date, [1-9][0-9]* moves, .*; Deburr 5 up_to_date, [1-9][0-9]* moves, .*; Deburr 6 up_to_date, [1-9][0-9]* moves, .*; Deburr 7 up_to_date, [1-9][0-9]* moves' 120
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/deburr-4.png'
+expect-never 'TestDriver: FAIL|CAM operation refused|CAM generate Setup 1: .*failed'

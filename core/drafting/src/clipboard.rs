@@ -857,7 +857,9 @@ pub(crate) fn paste_with(
             def.begin = Handle::NONE;
             def.end = Handle::NONE;
             def.record.retain(|g| !(330..=369).contains(&g.0));
-            def.attached = Attached::default();
+            // Nothing of the source's, but which symbol of a library it is
+            // (mitcad#6225).
+            def.attached = crate::symbols::kept_marks(&cb.block.attached);
             let entities = block_entities(cb, def.anonymous, &remap, &fallback, &mut seed, &place)?;
             def.entities = entities;
             tables.blocks.insert(def);

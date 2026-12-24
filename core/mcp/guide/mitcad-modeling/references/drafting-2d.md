@@ -158,6 +158,17 @@ The command line's `splinedit` (SPE) does the same in steps.
   `region`, `union`, `subtract`, `intersect`.
 - Blocks: `drafting_define_block` from entities, `drafting_insert_block`
   to place one, `drafting_blocks` to list them.
+- Symbols are blocks kept in a library: search with the query `symbols`
+  (`"text": "lamp"`), then place with `symbol.place` in a drawing
+  (`drawing`, `sheet`) or a sketch (`sketch`). MitCad's own library has
+  electrical and pneumatic symbols on a 2.5 mm grid; keep multiples of
+  2.5 mm between base points on paper and their lines join. Save geometry
+  as a symbol with `symbol.add`, a placed one follows its library's newer
+  form only with `symbol.update`.
+
+```json
+{"cmd": "symbol.place", "symbol": "mitcad:Lamp", "drawing": "D1", "sheet": 0, "at": [50, 40], "values": {"TAG": "H1"}}
+```
 
 ## Dimensions
 

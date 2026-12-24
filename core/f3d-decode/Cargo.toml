@@ -22,6 +22,8 @@ mitcad-f3d-names = { path = "../f3d-names" }
 mitcad-vec3 = { path = "../vec3" }
 # Sketch texts, NURBS curves and the learning dump's records are JSON.
 serde_json.workspace = true
+# The steps and the stop of a long read (mitcad#6090).
+mitcad-reading = { path = "../reading" }
 
 [features]
 # A per-thread count of the references read (`stream::ref_reads`), for the

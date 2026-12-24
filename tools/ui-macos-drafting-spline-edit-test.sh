@@ -21,7 +21,7 @@ UI_TIMEOUT=180
 export MITCAD_TEST_WORK=$UI_OUT/files
 mkdir -p "$MITCAD_TEST_WORK"
 "$cli" run "$here/ui-scripts/drafting-spline-edit.json" --save "$MITCAD_TEST_WORK/drafting.mitcad" || exit 1
-MITCAD_TEST_INPUT=$here/ui-scripts/drafting-spline-edit.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$here/ui-scripts/drafting-spline-edit.mitcad-ui \
   ui_run_app drafting-spline-edit --ui=qt --no-recovery --no-mcp --open "$MITCAD_TEST_WORK/drafting.mitcad"
 ui_expect_log '"undo":"Edit Spline in the model space of Drawing1"' 'Edit Spline added a fit point as one undo step'
 ui_expect_log '^Drafting selection shown: 1 selected, 5 grips, 1 drawn$' "the spline's five fit points are its grips"

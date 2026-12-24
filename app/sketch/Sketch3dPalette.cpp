@@ -39,7 +39,7 @@
 #include "../framework/GlassCard.hpp"
 #include "../framework/TestSync.hpp"
 #include "../framework/Theme.hpp"
-#include "CurvatureCombFields.hpp"
+#include "../framework/PreferenceLinks.hpp" // the settings button (mitcad#5804)
 #include "Sketch3dController.hpp"
 #include "Sketch3dEdit.hpp"
 #include "Sketch3dModel.hpp"
@@ -91,6 +91,19 @@ Sketch3dPalette::Sketch3dPalette(Sketch3dController& controller, CommandRegistry
     return made;
   };
   m_title = label(QStringLiteral("sketch3dTitle"));
+  // The settings button at the title row's right end (mitcad#5804), as the
+  // 2D Sketch Palette's: Preferences › Sketch, the whole page.
+  {
+    auto* settings = new PreferencePageButton(QStringLiteral("sketch"), QT_TRANSLATE_NOOP("View", "Sketch"));
+    settings->setObjectName(QStringLiteral("sketch3dSettingsButton"));
+    m_settingsButton = settings;
+    auto* row = new QHBoxLayout;
+    row->setContentsMargins(0, 0, 0, 0);
+    layout->removeWidget(m_title);
+    row->addWidget(m_title, 1);
+    row->addWidget(settings, 0, Qt::AlignTop | Qt::AlignRight);
+    layout->addLayout(row);
+  }
   // The 2D Sketch Palette's `3D Sketch` box, here checked (mitcad#1544).
   // Unchecking it turns the sketch back into 2D when it all lies in its
   // sketch plane (mitcad#1550); otherwise it is disabled naming what does
@@ -108,20 +121,8 @@ Sketch3dPalette::Sketch3dPalette(Sketch3dController& controller, CommandRegistry
   });
   layout->addWidget(m_kind);
   m_status = label(QStringLiteral("sketch3dStatus"));
-  // The curvature comb (mitcad#3636), as the 2D Sketch Palette's: the box,
-  // and its Density and Scale under it while it is checked; above the
-  // tool's and the editing's details.
-  m_comb = new QCheckBox(tr("Curvature Comb"));
-  m_comb->setObjectName(QStringLiteral("sketch3dCurvatureComb"));
-  m_comb->setToolTip(tr("Comb the selected curves, else the splines, with their inflection points"));
-  m_comb->setFocusPolicy(Qt::NoFocus);
-  m_comb->setChecked(m_c.showCurvatureComb());
-  layout->addWidget(m_comb);
-  m_combFields = new CurvatureCombFields(QStringLiteral("sketch3d"));
-  m_combFields->setVisible(m_c.showCurvatureComb());
-  layout->addWidget(m_combFields);
-  connect(m_comb, &QCheckBox::clicked, this, [this](bool on) { m_c.setShowCurvatureComb(on); });
-  connect(m_combFields, &CurvatureCombFields::changed, this, [this] { m_c.refreshCurvatureComb(); });
+  // The curvature comb is Inspect › Curvature Comb's, which runs in the 3D
+  // sketch too (mitcad#5804): no box here.
   // A drawing tool's options right under the status, where they are seen
   // first (mitcad#1525); the details give way to them meanwhile.
   buildTool();
@@ -139,7 +140,7 @@ Sketch3dPalette::Sketch3dPalette(Sketch3dController& controller, CommandRegistry
   m_details = label(QStringLiteral("sketch3dDetails"));
   m_hover = label(QStringLiteral("sketch3dHover"));
   m_tools = label(QStringLiteral("sketch3dTools"));
-  m_tools->setForegroundRole(QPalette::PlaceholderText);
+  setRoleStyleSheet(m_tools, quietTextRole());
   m_tools->setText(tr("Point, Line, the arcs and the splines of the SKETCH tab draw in space, and Sketch Fillet "
                       "rounds corners of lines; Coincident, Tangent, Equal, Fix, Midpoint and Sketch Dimension "
                       "apply to the selection, Align lines along sets lines along X, Y or Z of the sketch's or "
@@ -177,12 +178,8 @@ void Sketch3dPalette::buildTool() {
   m_toolBox->setObjectName(QStringLiteral("sketch3dTool"));
   auto* column = new QVBoxLayout(m_toolBox);
   column->setContentsMargins(0, 4, 0, 4);
-  m_toolTitle = new QLabel;
-  column->addWidget(m_toolTitle);
-  m_toolHint = new QLabel;
-  m_toolHint->setWordWrap(true);
-  m_toolHint->setForegroundRole(QPalette::PlaceholderText);
-  column->addWidget(m_toolHint);
+  // No tool name and hint here (mitcad#5804): the hint line shows the
+  // tool's next step (MainWindow).
 
   const auto row = [column](const QString& caption) {
     auto* line = new QWidget;
@@ -475,15 +472,6 @@ void Sketch3dPalette::refresh() {
   }
   m_title->setText(tr("<b>3D Sketch</b> %1").arg(model.name.toHtmlEscaped()));
   refreshKind();
-  // The comb's box, and its Density and Scale as kept now (mitcad#3636).
-  {
-    const QSignalBlocker block(m_comb);
-    m_comb->setChecked(m_c.showCurvatureComb());
-  }
-  if (m_c.showCurvatureComb() && !m_combFields->isVisible()) {
-    m_combFields->reload();
-  }
-  m_combFields->setVisible(m_c.showCurvatureComb());
   m_status->setText(statusText());
   m_details->setText(detailLines(model).join(QLatin1Char('\n')));
   const QStringList selected = m_c.selectionTexts();
@@ -568,17 +556,17 @@ void Sketch3dPalette::refreshTool() {
   }
   if (!active) {
     m_toolShown = false;
-    m_toolHint->clear(); // the next tool's hint is logged again
+    m_loggedHint.clear(); // the next tool's hint is logged again
     m_toolFieldsShown.clear();
     m_revealToolFields = false;
     return;
   }
-  m_toolTitle->setText(QStringLiteral("<b>%1</b>").arg(m_c.toolName().toHtmlEscaped()));
-  // The hint, with how Esc steps back and leaves the tool (mitcad#2721);
-  // logged as it changes, for UI tests.
-  if (const QString hint = m_c.toolHint(); hint != m_toolHint->text()) {
-    m_toolHint->setText(hint);
-    qDebug().noquote() << QStringLiteral("3D Sketch Palette hint: %1").arg(hint);
+  // The hint, with how Esc steps back and leaves the tool (mitcad#2721),
+  // shown on the hint line only (mitcad#5804); logged as it changes, for
+  // UI tests.
+  if (const QString hint = m_c.toolHint(); hint != m_loggedHint) {
+    m_loggedHint = hint;
+    qDebug().noquote() << QStringLiteral("3D Sketch tool hint: %1").arg(hint);
   }
   const Placement& placement = m_c.placement();
   const auto check = [this](const QString& name, bool on) {
@@ -691,7 +679,7 @@ void Sketch3dPalette::refreshTool() {
   // with the snap moved Text's fields up a row without a new log, and a
   // click on the field's old place hit the row below it). The snap and
   // problem lines under the fields move only Release from Plane.
-  QString layout = shown.join(QLatin1Char(',')) + QLatin1Char('|') + m_toolHint->text();
+  QString layout = shown.join(QLatin1Char(',')) + QLatin1Char('|') + m_loggedHint;
   // The placement too (mitcad#1661): a switch by the buttons or by the
   // manipulator's keys (Tab, Shift+Tab, Up Arrow) logs the places again,
   // so a test clicks where the controls are after it.
@@ -1881,6 +1869,15 @@ void Sketch3dPalette::logLayout() const {
                               .arg(m_kind->isChecked() ? QStringLiteral("yes") : QStringLiteral("no"))
                               .arg(m_kind->isEnabled() ? QStringLiteral("yes") : QStringLiteral("no"))
                               .arg(m_kind->toolTip());
+  }
+  // The settings button at the title row's right end (mitcad#5804), for UI
+  // tests that click it.
+  if (m_settingsButton != nullptr && m_settingsButton->isVisible()) {
+    const QPoint center = GlassCard::mapToHost(m_settingsButton, m_settingsButton->rect().center());
+    qDebug().noquote() << QStringLiteral("3D Sketch Palette %1 at %2,%3")
+                              .arg(m_settingsButton->objectName())
+                              .arg(center.x())
+                              .arg(center.y());
   }
 }
 

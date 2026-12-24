@@ -170,6 +170,7 @@ fn ring() -> RolledEmbedding {
         material_left: false,
         k_factor: 0.5,
         path: Vec::new(),
+        opened: Vec::new(),
     }
 }
 

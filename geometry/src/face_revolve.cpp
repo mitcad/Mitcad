@@ -42,6 +42,7 @@
 namespace mitcad::geometry {
 namespace {
 
+constexpr double kPi = 3.14159265358979323846;
 constexpr double kTwoPi = 6.28318530717958647692;
 // A turn up to an object (mitcad#5751) turns this much short of a full turn,
 // as a revolution of sketch profiles does (revolve.cpp), so that it still
@@ -49,30 +50,23 @@ constexpr double kTwoPi = 6.28318530717958647692;
 constexpr double kAlmostFull = kTwoPi - 1.0e-3;
 
 // Throws when the face crosses the axis (points on both sides of it in the
-// face's plane), lies on it, or the axis passes through the face.
+// face's plane: a face a turn of less than half or up to an object was not
+// parted at the axis, saying how far it reaches past it, mitcad#5888), lies
+// on it, or the axis passes through the face.
 void check_axis(const TopoDS_Face& face, const gp_Pln& plane, const gp_Ax1& axis, const std::string& name) {
   const gp_Dir normal = plane.Axis().Direction();
   const gp_Dir direction = axis.Direction();
   const double tolerance = 1.0e-6;
   if (std::abs(direction.Dot(normal)) < 1.0e-9) {
     // Parallel to the face's plane: every point on one side of the axis.
-    const gp_Vec across = gp_Vec(direction).Crossed(gp_Vec(normal));
-    double low = std::numeric_limits<double>::infinity();
-    double high = -std::numeric_limits<double>::infinity();
-    for (TopExp_Explorer e(face, TopAbs_EDGE); e.More(); e.Next()) {
-      const BRepAdaptor_Curve curve(TopoDS::Edge(e.Current()));
-      for (int i = 0; i <= 16; ++i) {
-        const double t = curve.FirstParameter() + (curve.LastParameter() - curve.FirstParameter()) * i / 16.0;
-        const double side = gp_Vec(axis.Location(), curve.Value(t)).Dot(across);
-        low = std::min(low, side);
-        high = std::max(high, side);
-      }
+    const detail::AxisSides sides = detail::axis_sides(face, plane, axis);
+    if (sides.straddles()) {
+      throw std::invalid_argument(face_error(name,
+                                             "the face reaches " + detail::overhang_text(sides.overhang()) +
+                                                 " past the revolve axis; it can only turn less than half a turn",
+                                             "face " + name + " crosses the revolve axis: " + sides.describe()));
     }
-    if (low < -tolerance && high > tolerance) {
-      throw std::invalid_argument(
-          face_error(name, "the face crosses the revolve axis", "face " + name + " crosses the revolve axis"));
-    }
-    if (high - low <= tolerance) {
+    if (sides.high - sides.low <= tolerance) {
       throw std::invalid_argument(
           face_error(name, "the face lies on the revolve axis", "face " + name + " lies on the revolve axis"));
     }
@@ -161,7 +155,17 @@ ShapePtr revolve_face(const Shape& body, const FaceRevolveSpec& spec) {
       throw std::invalid_argument(face_error(spec.face, "the face is not planar: a revolution takes a planar face",
                                              "face " + spec.face + " is not planar: a revolution takes a planar face"));
     }
-    check_axis(face, surface.Plane(), spec.axis, spec.face);
+    // A face across the axis line (mitcad#5888: an outline that leans a
+    // little past the edge the face turns about) is parted there and its
+    // parts swept apart, as sketch profiles are (revolve.cpp), for a turn
+    // of less than half and up to an object; otherwise check_axis refuses
+    // it, saying how far it reaches past the axis.
+    const gp_Pln plane = surface.Plane();
+    const double overhang = detail::axis_sides(face, plane, spec.axis).overhang();
+    const bool parted = overhang > 0.0 && (spec.target || total < kPi - 1.0e-9);
+    if (!parted) {
+      check_axis(face, plane, spec.axis, spec.face);
+    }
 
     // The face copied, so that the solid shares nothing with the body, its
     // edges named after the body's.
@@ -176,26 +180,54 @@ ShapePtr revolve_face(const Shape& body, const FaceRevolveSpec& spec) {
       sweep.edges.emplace_back(TopoDS::Edge(copy.of(edge)), face_name(spec.feature, "side", key));
     }
 
+    const std::vector<detail::SweepFace> profiles =
+        parted ? detail::split_across_axis({sweep}, plane, spec.axis, true) : std::vector<detail::SweepFace>{sweep};
+    // The parts, each turned apart, fused (mitcad#5888); one face as it is.
+    const auto joined = [&](const std::vector<ShapePtr>& solids) {
+      if (solids.size() == 1) {
+        return detail::finished(*solids.front(), "the revolution of the face");
+      }
+      return detail::finished(*detail::fused(solids, "the revolution of the face"), "the revolution of the face");
+    };
+
     const NameList start{face_name(spec.feature, "start", spec.key)};
     const NameList end{face_name(spec.feature, "end", spec.key)};
     if (spec.target) {
       // Up to an object (mitcad#5751), as a revolution of sketch profiles
       // (revolve.cpp): almost a full turn, its far cap `unreached`, split
       // with the target's tool and kept up to the target (a body run
-      // through: its last face), in the order of the turn's angles.
+      // through: its last face), in the order of the turn's angles. A face
+      // parted at the axis (mitcad#5888): each part so, while it reaches
+      // the object within half a turn (a plane through the axis is reached
+      // at the same angle by the parts on both sides).
       const std::string unreached = face_name(spec.feature, "unreached", spec.key);
-      ShapePtr sweep_solid = named_revolution(sweep, spec.axis, kAlmostFull, start, {unreached});
-      // A face looking against the turn sweeps an inside-out solid: the
-      // other side of the face then.
-      if (signed_volume(sweep_solid->occt()) < 0.0) {
-        sweep.face = TopoDS::Face(sweep.face.Reversed());
-        sweep_solid = named_revolution(sweep, spec.axis, kAlmostFull, start, {unreached});
+      std::vector<ShapePtr> kept;
+      for (detail::SweepFace part : profiles) {
+        ShapePtr sweep_solid = named_revolution(part, spec.axis, kAlmostFull, start, {unreached});
+        // A face looking against the turn sweeps an inside-out solid: the
+        // other side of the face then.
+        if (signed_volume(sweep_solid->occt()) < 0.0) {
+          part.face = TopoDS::Face(part.face.Reversed());
+          sweep_solid = named_revolution(part, spec.axis, kAlmostFull, start, {unreached});
+        }
+        const TopoDS_Shape tool =
+            detail::target_tool(*spec.target, spec.axis.Direction(), detail::bounds_of(sweep_solid->occt()));
+        kept.push_back(detail::trimmed(*sweep_solid, *spec.target, tool, spec.axis.Direction(), start.front(), end,
+                                       unreached, false, &spec.axis));
+        if (parted) {
+          const double reached = detail::reached_turn(kept.back()->occt(), part.face, spec.axis);
+          if (reached >= kPi - 1.0e-9) {
+            throw std::invalid_argument(face_error(
+                spec.face,
+                "the face reaches " + detail::overhang_text(overhang) +
+                    " past the revolve axis, and the turn up to the object is half a turn or more",
+                "face " + spec.face + " crosses the revolve axis by " + std::to_string(overhang) +
+                    " mm; a part of it reaches the object after " + std::to_string(reached * 180.0 / kPi) +
+                    " degrees"));
+          }
+        }
       }
-      const TopoDS_Shape tool =
-          detail::target_tool(*spec.target, spec.axis.Direction(), detail::bounds_of(sweep_solid->occt()));
-      const ShapePtr kept = detail::trimmed(*sweep_solid, *spec.target, tool, spec.axis.Direction(), start.front(),
-                                            end, unreached, false, &spec.axis);
-      return detail::finished(*kept, "the revolution of the face");
+      return joined(kept);
     }
 
     // From the end of side two round to the end of side one, as a
@@ -211,14 +243,18 @@ ShapePtr revolve_face(const Shape& body, const FaceRevolveSpec& spec) {
       return named_revolution(two ? detail::transformed(profile, back) : profile, spec.axis, total,
                               two ? end : start, two ? start : end);
     };
-    ShapePtr solid = turned(sweep);
-    // A face looking against the turn sweeps an inside-out solid: the
-    // other side of the face then.
-    if (signed_volume(solid->occt()) < 0.0) {
-      sweep.face = TopoDS::Face(sweep.face.Reversed());
-      solid = turned(sweep);
+    std::vector<ShapePtr> solids;
+    for (detail::SweepFace part : profiles) {
+      ShapePtr solid = turned(part);
+      // A face looking against the turn sweeps an inside-out solid: the
+      // other side of the face then.
+      if (signed_volume(solid->occt()) < 0.0) {
+        part.face = TopoDS::Face(part.face.Reversed());
+        solid = turned(part);
+      }
+      solids.push_back(solid);
     }
-    return detail::finished(*solid, "the revolution of the face");
+    return joined(solids);
   });
 }
 

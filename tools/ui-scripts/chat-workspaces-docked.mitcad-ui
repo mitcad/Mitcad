@@ -77,7 +77,7 @@ expect-widget-property titleChatButton checked true
 # Restore Default Layout during Render: Chat as it was, the workspace's
 # docks shown, the model's still hidden.
 mark
-command tools.preferences.display
+command tools.preferences.appearance
 focus-dialog '^(Preferences|Settings)$'
 focus-widget restoreDefaultLayout
 key space

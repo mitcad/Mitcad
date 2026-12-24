@@ -10,7 +10,8 @@
 # (tools/ui-scripts/sketch-drag-join.json): the Line tool draws an open
 # polyline; its last point dragged onto its first with Shift held is not
 # held there, and without Shift it snaps to the first point, is held there
-# and closes the profile, one undo step with the drag. The steps are
+# and closes the profile, one undo step with the drag; and a hold that the
+# model refuses is told as a warning (mitcad#6322). The steps are
 # tools/ui-scripts/sketch-drag-join.mitcad-ui, which
 # tools/ui-windows-sketch-drag-join-test.ps1 runs on Windows.
 #
@@ -24,7 +25,7 @@ cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
 work=$(mktemp -d "$root/build/ui-sketch-drag-join.XXXXXX")
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
-export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=100
+export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/sketch-drag-join.mitcad-ui
 "$cli" run "$here/ui-scripts/sketch-drag-join.json" --save "$work/join.mitcad" || exit 1
 ui_start_display
@@ -37,5 +38,6 @@ kill -0 "$UI_RUNNER" 2> /dev/null && { ui_fail 'drag join driver timed out'; exi
 wait "$UI_RUNNER" || { cat "$UI_LOG" >&2; exit 1; }
 ui_expect_log 'off (Shift or Alt)' 'Shift turns the drag snap off'
 ui_expect_log ': held there' 'the point dropped on the first point is held there'
+ui_expect_log 'Status warning: Coincident not added: ' 'a refused hold is a warning'
 ui_expect_log 'TestDriver: done' 'a dragged point snaps and is held where it is dropped, not with Shift'
 ui_finish 'UI sketch drag snaps and holds the dropped point'

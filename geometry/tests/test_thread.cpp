@@ -1861,7 +1861,11 @@ void test_thread_tools_in_parallel() {
   for (const ThreadSpec& spec : specs) {
     std::string line = "thread tools: " + spec.feature + " (" + std::to_string(spec.faces.size()) + " faces):";
     for (std::size_t m = 0; m < kModes; ++m) {
-      const detail::ThreadOptionsScope scope(modes[m].options);
+      // (Every boss's tools cut: the alike ones placed without a boolean,
+      // mitcad#6079, are test_thread_alike's.)
+      detail::ThreadOptions options = modes[m].options;
+      options.placed = false;
+      const detail::ThreadOptionsScope scope(options);
       const auto start = std::chrono::steady_clock::now();
       results[m] = modeled_thread(*results[m], spec);
       char took[96];

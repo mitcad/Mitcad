@@ -85,6 +85,14 @@ switch ($Name) {
   { $_ -in @('wood-joint-panels', 'panel-grain-banding', 'panel-grain-view', 'wood-shop-drawings') } {
     Run-Cli 'design' @('run', (Join-Path $scripts "$Name.json"), '--open', $panels, '--save', $design)
   }
+  # V-Carve's text and whole sketches (mitcad#5836).
+  'cam-v-carve' {
+    $env:MITCAD_CAM_LIBRARY_DIR = Join-Path $work 'cam-library'
+    # The font folder its typed text's font is chosen from (mitcad#6177).
+    $fonts = New-Item -ItemType Directory -Force -Path (Join-Path $work 'fonts')
+    Copy-Item (Join-Path $scripts '..\..\core\model\data\fonts\LiberationSans-Regular.ttf') $fonts.FullName
+    Run-Cli 'design' @('run', (Join-Path $scripts 'cam-v-carve.json'), '--save', $design)
+  }
   default { Ui-Fail "no woodworking UI test named '$Name'" }
 }
 

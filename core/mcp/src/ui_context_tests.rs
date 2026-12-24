@@ -135,6 +135,9 @@ fn the_working_context_is_listed_as_a_subscribable_read_only_resource() {
         "tab",
         "SKETCH",
         "ASSEMBLY",
+        // The Simulate workspace and its study types' tabs (mitcad#5712).
+        "SIMULATE",
+        "SIMULATE_STATIC",
         "sketch_editing",
         "sketch_kind",
         "Read-only",

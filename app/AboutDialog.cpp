@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 #include "AboutDialog.hpp"
 
+#include <optional>
+
 #include <QApplication>
 #include <QMessageBox>
 #include <QObject>
@@ -14,6 +16,7 @@
 #include "cloud/CloudClient.hpp"
 #include "cloud/CloudService.hpp"
 #include "framework/AppSettings.hpp"
+#include "framework/TrialIdentity.hpp"
 #include "platform/MacChrome.hpp"
 
 namespace mitcad {
@@ -27,7 +30,17 @@ void showAboutDialog(QWidget* parent) {
   const QString occt = QString::fromLatin1(OCC_VERSION_COMPLETE);
   const QString qt = QString::fromLatin1(qVersion());
   // What the About box says besides the name and version.
-  QString body =
+  QString body;
+  if (const std::optional<TrialIdentity>& trial = trialIdentity()) {
+    // Which trial it is (mitcad#5973).
+    const QString text = (trial->untested()
+                              ? QObject::tr("An untested trial version of the channel %1, made from commit %2.")
+                              : QObject::tr("A trial version of the channel %1, made from commit %2."))
+                             .arg(trial->channel, trial->commit.left(12));
+    body += QStringLiteral("<p><b>%1</b></p>").arg(text.toHtmlEscaped());
+    qInfo().noquote() << QStringLiteral("About: %1").arg(text);
+  }
+  body +=
       QStringLiteral("<p>%1</p>")
           .arg(QObject::tr("A parametric desktop CAD application with a history-based modeling workflow.")) +
       QStringLiteral("<p>%1</p>")
@@ -39,6 +52,8 @@ void showAboutDialog(QWidget* parent) {
       QStringLiteral("<li>%1</li>").arg(QObject::tr("Qt %1 (LGPL-3.0)").arg(qt.toHtmlEscaped())) +
       QStringLiteral("<li>%1</li>").arg(QObject::tr("FreeType (FreeType License)")) +
       QStringLiteral("<li>%1</li>").arg(QObject::tr("Droid Sans fonts, Google Corporation (Apache-2.0)")) +
+      QStringLiteral("<li>%1</li>")
+          .arg(QObject::tr("Relief SingleLine font, The Relief SingleLine Project Authors (OFL-1.1)")) +
       // The bundled material dataset (mitcad#1213): its attribution.
       QStringLiteral("<li>%1</li>")
           .arg(QObject::tr("Material data from the material-properties dataset, its contributors (Apache-2.0)")) +

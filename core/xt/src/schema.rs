@@ -563,6 +563,7 @@ pub mod node {
     pub const INT_VALUES: u16 = 82;
     pub const REAL_VALUES: u16 = 83;
     pub const CHAR_VALUES: u16 = 84;
+    pub const UNICODE_VALUES: u16 = 98;
     pub const TRANSFORM: u16 = 100;
     pub const WORLD: u16 = 101;
     pub const PE_SURF: u16 = 120;

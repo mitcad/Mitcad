@@ -33,7 +33,7 @@ trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
   { cat "$work/setup.log" >&2; exit 1; }
 cp "$work/Switch test A.mitcad" "$work/Switch test B.mitcad"
 cp "$work/Switch test A.mitcad" "$work/Switch test C.mitcad"
-export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=100
+export MITCAD_TEST_WORK=$work
 # The switch's list only once a key is held 2 s: a quick release ends
 # before it is drawn.
 export MITCAD_TEST_DESIGN_SWITCH_LIST_MS=2000

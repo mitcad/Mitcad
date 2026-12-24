@@ -207,7 +207,7 @@ public:
   // remote): `done` gets it on this thread unless `context` is gone.
   void probe(QObject* context, std::function<void(bool accepted, const QString& message)> done);
   // The user did something in the window (a command, an edit, a
-  // selection, a view change).
+  // selection, a view change: DesignActivity::worked).
   void activity();
   // Before Sync sends versions: files someone else holds the lock of are
   // asked about (Send Anyway); false to cancel.

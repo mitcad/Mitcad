@@ -47,7 +47,7 @@ root=$(cd "$here/.." && pwd)
 mkdir -p "$root/build"
 work=$(mktemp -d "$root/build/ui-settings-transfer-docked.XXXXXX")
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
-export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=100
+export MITCAD_TEST_WORK=$work
 file=$work/docked.mitcad-settings
 older=$work/older.mitcad-settings
 

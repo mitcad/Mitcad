@@ -37,7 +37,7 @@ fi
 mkdir -p "$root/build"
 work=$(mktemp -d "$root/build/ui-fillet-chain-remark.XXXXXX")
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
-export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=100
+export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/fillet-chain-remark.mitcad-ui
 # The project with its design, in the test's folder: the run writes nothing
 # next to the private test files.

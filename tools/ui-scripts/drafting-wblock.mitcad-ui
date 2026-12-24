@@ -8,6 +8,9 @@
 #      file types the DXF versions, the drawing's own first): piece.dxf is
 #      written and the line is now a reference of the block piece where it
 #      was.
+#      Its first answer is given while a job of the test's own holds the
+#      model (hold-model-job, mitcad#6114): it waits, and is taken once
+#      when the job has ended.
 #   2. The file inserted into Drawing2 (attached and bound as an insert at
 #      100,100): the block piece holds the line, drawn from 100,100.
 # Run by tools/ui-windows-drafting-wblock-test.ps1 (Windows),
@@ -44,8 +47,18 @@ wait-log '^Drafting command line: (?=.*"command":"wblock")(?=.*"prompt":"Source"
 look-picture wblock-source
 focus-widget draft_command_field
 type objects
-key Return
+wait-idle
+mark
+hold-model-job true
+wait-log '^Computing test hold started$'
+key-now Return
+wait-log '^Drafting input waits until the model is idle$'
+expect-model-busy true
+hold-model-job false
+wait-log '^Drafting input goes on: the model is idle$' 30
 wait-log '^Drafting command line: (?=.*"command":"wblock")(?=.*"prompt":"Base point")'
+wait-idle
+expect-no-log '^Drafting command line: .*"error":"'
 type 20,20
 key Return
 wait-log '^Drafting command line: (?=.*"prompt":"Select objects")'
@@ -96,4 +109,4 @@ expect-model-text '{"query":"drafting_blocks","drawing":"D2"}' 'blocks.name=piec
 expect-model-text '{"query":"drafting_pick","drawing":"D2","at":[120,100],"tolerance":0.2}' 'entity.type' '^INSERT$'
 expect-no-log '^Drawing command refused'
 wait-idle
-expect-never 'TestDriver: FAIL'
+expect-never 'The document was read while a job computes it|Input dropped while the model computes|TestDriver: FAIL'

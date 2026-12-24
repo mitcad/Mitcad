@@ -44,6 +44,7 @@
 #include "agent/ChatReferences.hpp"
 #include "files/BoardModelFolders.hpp"
 #include "files/OwnDesignPresets.hpp"
+#include "files/RecoveryFiles.hpp"
 #include "files/F3dImport.hpp"
 #include "files/FileWorker.hpp"
 #include "files/FileOpenFilter.hpp"
@@ -58,6 +59,10 @@
 #include "framework/RibbonLabels.hpp"
 #include "framework/SessionLog.hpp"
 #include "framework/SessionEnd.hpp"
+#include "framework/TextFieldKeys.hpp"
+#include "framework/TrialIdentity.hpp"
+#include "framework/TrialIdentityFile.hpp"
+#include "framework/TrialSettings.hpp"
 #include "framework/ScreenChanges.hpp"
 #include "framework/ShutdownSteps.hpp"
 #include "framework/DesktopEntry.hpp"
@@ -91,12 +96,14 @@
 #include "platform/MacChrome.hpp"
 #include "platform/MacTestApplication.hpp"
 #include "platform/PresentDiagnostics.hpp"
+#include "platform/StoredSettingsMove.hpp"
 #include "platform/WindowsFullScreen.hpp"
 #include "platform/WindowsTheme.hpp"
 #include "print/MaterialProperties.hpp"
 #include "sketch/SketchPreferences.hpp"
 #include "report/CrashHandler.hpp"
 #include "report/ReportCenter.hpp"
+#include "tutorials/TutorialSources.hpp"
 #include "update/InstallationCheck.hpp"
 #include "update/OpenSslConfiguration.hpp"
 #ifdef Q_OS_MACOS
@@ -139,15 +146,17 @@ void useStoredSettings() {
   // settings and the data folders are keyed on them (mitcad#822).
   QCoreApplication::setOrganizationName(mitcad::storedApplicationName());
 #ifdef Q_OS_MACOS
-  // macOS names the settings file after the reversed domain
-  // (fi.nocodo.Mitcad.plist, not com.Mitcad.Mitcad.plist); it should match
-  // the bundle identifier fi.nocodo.mitcad (MITCAD_BUNDLE_ID in
-  // app/packaging/macos). Windows and Linux key their settings on the
-  // organization name, so the domain stays unset there.
+  // macOS names the settings' domain and file after the reversed domain
+  // (org.mitcad.Mitcad.plist, not com.Mitcad.Mitcad.plist). It must never
+  // differ from the bundle identifier (MITCAD_BUNDLE_ID in
+  // app/packaging/macos) only in case: the two would share one file and
+  // lose settings (mitcad#3940). Another name or exactly the same one is
+  // fine. Windows and Linux key their settings on the organization name, so
+  // the domain stays unset there.
 #ifdef MITCAD_3DXWARE_PREVIEW
   const QString kOrganizationDomain = QStringLiteral("3dxware-test.mitcad.org");
 #else
-  const QString kOrganizationDomain = QStringLiteral("nocodo.fi");
+  const QString kOrganizationDomain = QStringLiteral("mitcad.org");
 #endif
   QCoreApplication::setOrganizationDomain(kOrganizationDomain);
 #endif
@@ -160,7 +169,16 @@ void useStoredSettings() {
   if (!settingsDir.isEmpty()) {
     QSettings::setDefaultFormat(QSettings::IniFormat);
     QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, settingsDir);
+    return;
   }
+#if defined(Q_OS_MACOS) && !defined(MITCAD_3DXWARE_PREVIEW)
+  // The settings of 0.95 and earlier, before anything reads or writes one:
+  // Qt's domain of then, and the bundle's (one file with it but for case).
+  const mitcad::mac::StoredSettingsMove move = mitcad::mac::moveStoredSettings(
+      QStringLiteral("org.mitcad.Mitcad"),
+      {QStringLiteral("fi.nocodo.Mitcad"), QStringLiteral("fi.nocodo.mitcad")});
+  qInfo().noquote() << mitcad::mac::storedSettingsMoveText(move);
+#endif
 }
 
 // The application, or its import worker; main ends the process with what
@@ -181,7 +199,8 @@ int runApplication(int argc, char* argv[]) {
 #endif
   // Crash reports (mitcad#62), in the application and its import worker.
   const bool importWorker = mitcad::isImportWorker(argc, argv);
-  mitcad::crash::install(importWorker ? "import-worker" : "app", MITCAD_VERSION);
+  const QString version = mitcad::runningVersion(MITCAD_VERSION);
+  mitcad::crash::install(importWorker ? "import-worker" : "app", version.toUtf8().constData());
   // An .f3d, .FCStd, .ipt or .iam import in a process of its own, without
   // windows (U6).
   if (importWorker) {
@@ -257,12 +276,21 @@ int runApplication(int argc, char* argv[]) {
   QSurfaceFormat::setDefaultFormat(mitcad::viewportSurfaceFormat());
 
   useStoredSettings();
+  if (mitcad::trialIdentity()) {
+    // A trial's first start takes the release's preferences, once
+    // (mitcad#5973); from then on each keeps its own.
+    mitcad::takeReleasePreferences();
+  }
   {
     // Ctrl+Tab's order for a profile without the setting (mitcad#4515),
     // before anything else writes one: recently used for a new profile, tab
     // order for one of an earlier version; a stored choice is kept.
     QSettings settings;
     qInfo().noquote() << QStringLiteral("Ctrl+Tab switches: %1").arg(mitcad::settleDesignSwitchOrder(settings));
+  }
+  // The tutorials' progress of 0.95 and earlier, before a window reads any.
+  if (const int kept = mitcad::keepEarlierTutorialProgress(mitcad::tutorialsDirectory()); kept > 0) {
+    qInfo().noquote() << QStringLiteral("Tutorials: earlier progress kept for %1 tutorial(s)").arg(kept);
   }
 #ifdef _WIN32
   // The dedicated GPU only where it can help (mitcad#2874,
@@ -276,7 +304,7 @@ int runApplication(int argc, char* argv[]) {
   // for the whole UI, before the application object reads it.
   const mitcad::InterfaceScale interfaceScale = mitcad::applyInterfaceSize();
   // The frontend (mitcad#1056): Qt by default, also in a build with the
-  // AppKit frontend; Settings › General's native macOS interface chooses
+  // AppKit frontend; Settings › Appearance's native macOS interface chooses
   // AppKit for the next starts, and --ui=native|qt for one run. --chrome
   // chooses a Qt layout, so Qt too. The start-up's Frontend: line says
   // which decided.
@@ -457,6 +485,17 @@ int runApplication(int argc, char* argv[]) {
 #endif
   // UI tests' sync key (MITCAD_TEST_SYNC), before the window's timers exist.
   mitcad::TestSync::installIfRequested();
+  // The double-click interval of a UI test that waits longer than it, or
+  // whose next click must come within it (MITCAD_TEST_DOUBLE_CLICK_MS,
+  // mitcad#6063), before a widget reads it.
+  if (const int interval = qEnvironmentVariableIntValue("MITCAD_TEST_DOUBLE_CLICK_MS"); interval > 0) {
+    QApplication::setDoubleClickInterval(interval);
+    qInfo().noquote() << QStringLiteral("Double-click interval: %1 ms").arg(QApplication::doubleClickInterval());
+  }
+  // AltGr's characters are typed into the focused text field and run no
+  // shortcut (mitcad#5457). Before the key logs below: a filter installed
+  // later sees each key first.
+  mitcad::installTextFieldKeys();
   // What the UI tests type into text fields (MITCAD_LOG_TYPED_TEXT).
   mitcad::installTypedTextLogIfRequested();
   // The key presses the Windows UI tests post, with their modifiers
@@ -465,9 +504,14 @@ int runApplication(int argc, char* argv[]) {
   // What decides whether a shortcut takes a key (MITCAD_LOG_SHORTCUTS,
   // mitcad#1016).
   mitcad::installShortcutLogIfRequested();
-  QApplication::setApplicationVersion(QStringLiteral(MITCAD_VERSION));
+  QApplication::setApplicationVersion(version);
   // The version MitCad Cloud's requests name (X-MitCad-App, mitcad#2354).
-  mitcad::setCloudAppVersion(QStringLiteral(MITCAD_VERSION));
+  mitcad::setCloudAppVersion(version);
+  if (const QString trial = mitcad::trialReportLine(); !trial.isEmpty()) {
+    qInfo().noquote() << trial;
+  } else if (!mitcad::trialIdentityProblem().isEmpty()) {
+    qWarning().noquote() << QStringLiteral("Trial identity ignored: %1").arg(mitcad::trialIdentityProblem());
+  }
   // A mixed installation (mitcad#1454): an update that could not replace
   // files in use left OCCT DLLs of another build beside this mitcad.exe.
   // Said once and nothing else is started: with them the first fillet can
@@ -489,7 +533,8 @@ int runApplication(int argc, char* argv[]) {
   }
   QApplication::setWindowIcon(appIcon);
   // The desktop file whose icon the desktop shows (packaging/linux).
-  QGuiApplication::setDesktopFileName(QStringLiteral("mitcad"));
+  // A trial has an entry of its own (mitcad#5973).
+  QGuiApplication::setDesktopFileName(mitcad::desktopFileName());
   mitcad::integrateDesktop();
   // The component browser's downloads that an earlier run left behind (a
   // crash, a run killed): no running MitCad holds them (mitcad#1579).
@@ -509,11 +554,14 @@ int runApplication(int argc, char* argv[]) {
   mitcad::applyTemperaturePreference();
   // Which features hide a sketch they use (mitcad#2393, mitcad#3414).
   mitcad::sketch::applyUsedSketchHiding();
+  // Ground first component (mitcad#6033).
+  mitcad::applyGroundFirstComponent();
   // The folders for the variables of circuit boards' 3D model paths
   // (mitcad#3110).
   mitcad::applyBoardModelFolders();
-  // The user's own design presets (mitcad#4973).
-  mitcad::applyOwnDesignPresets();
+  // The user's own design presets (mitcad#4973); one renamed as it was
+  // read (mitcad#5953) is said once the window shows.
+  const QStringList ownPresetNotices = mitcad::applyOwnDesignPresets();
 
   // UI tests: MITCAD_TEST_INPUT=<script> runs the script in this process with
   // synthesised events (framework/TestDriver.hpp); inert without it. Before
@@ -554,7 +602,7 @@ int runApplication(int argc, char* argv[]) {
   const QCommandLineOption uiOption(
       QStringLiteral("ui"),
       QStringLiteral("User interface for this run: qt (the default) or native (AppKit, when built; Settings > "
-                     "General can choose it for every start)."),
+                     "Appearance can choose it for every start)."),
       QStringLiteral("native|qt"));
   parser.addOption(uiOption);
   const QCommandLineOption screenshotOption(
@@ -572,7 +620,7 @@ int runApplication(int argc, char* argv[]) {
       QStringLiteral("Open <file> at start-up: a MitCad design (.mitcad), an .f3d or .f3z design, "
                      "a FreeCAD document (.FCStd), an .ipt part, an .iam assembly, an IFC file (.ifc, .ifczip), an "
                      ".rvt project or .rfa family, a SolidCraft design (.sc, .solidcraft), a .dwg drawing's 3D content, "
-                     "a .3dm model, a .sldprt part or .sldasm assembly, "
+                     "a .3dm model, a .sldprt part or .sldasm assembly, an XT file (.x_t, .x_b), "
                      "STEP, IGES, BRep, STL, OBJ, glTF (.glb, .gltf) or DXF as a new document."),
       QStringLiteral("file"));
   const QCommandLineOption qtDialogsOption(
@@ -1224,6 +1272,24 @@ int runApplication(int argc, char* argv[]) {
   // or left behind (mitcad#3434), in the background; what the recovery
   // folder's autosaved designs name stays.
   QTimer::singleShot(0, &window, [] { mitcad::MainWindow::sweepPointData(false); });
+  if (!mitcad::trialIdentityProblem().isEmpty()) {
+    // A trial package whose identity file is not valid (mitcad#5973): said
+    // in words; the log has what is wrong with the file.
+    QTimer::singleShot(0, &window, [&window] {
+      window.showStatus(QCoreApplication::translate("Trial", "This is a trial package, but the file that says which "
+                                                             "trial it is cannot be used, so it runs as an ordinary "
+                                                             "MitCad. Install the trial again."),
+                        mitcad::NoticeLevel::Warning);
+    });
+  }
+  // Own design presets renamed at the start (mitcad#5953): said in the message
+  // band once, as information (mitcad#6189: nothing is lost and nothing is
+  // left to do); the list is already saved under the new names.
+  if (!ownPresetNotices.isEmpty()) {
+    QTimer::singleShot(0, &window, [&window, ownPresetNotices] {
+      window.showStatus(ownPresetNotices.join(QLatin1Char(' ')), mitcad::NoticeLevel::Information);
+    });
+  }
 
   // The library sources with Auto-update are fetched in the background a
   // moment after the window shows (mitcad#576): no dialog, nothing waits
@@ -1295,6 +1361,9 @@ int runApplication(int argc, char* argv[]) {
   // event loop's first turn to its end, then the shutdown's steps
   // (mitcad#2275) until the session log's clean end (LogScope).
   logScope.hangWatchdog = std::make_unique<mitcad::HangWatchdog>(mitcad::HangWatchdog::thresholdFromEnvironment());
+  // A window that does not answer still leaves its designs' last finished
+  // states for the next start (mitcad#5863).
+  logScope.hangWatchdog->setRecoveryWriter([] { return mitcad::RecoveryFiles::writeAllHeld().offered(); });
   mitcad::shutdown::setStepTimer([watchdog = logScope.hangWatchdog.get()](const QString& step, int limitMs) {
     watchdog->timeStep(step, limitMs);
   });
@@ -1323,12 +1392,18 @@ int runApplication(int argc, char* argv[]) {
 } // namespace
 
 int main(int argc, char* argv[]) {
+  // A trial package's identity (mitcad#5973) before anything asks for the
+  // version or the folders, also in the import worker.
+  mitcad::loadTrialIdentity();
   // --version answers before any window, display or log is set up (a run
   // without a display, as in the release's build root, and its output
   // reaches a pipe even if a later teardown would crash).
   for (int index = 1; index < argc; ++index) {
     if (std::strcmp(argv[index], "--version") == 0 || std::strcmp(argv[index], "-v") == 0) {
-      std::printf("%s %s\n", qPrintable(mitcad::programName()), MITCAD_VERSION);
+      std::printf("%s %s\n", qPrintable(mitcad::programName()), qPrintable(mitcad::runningVersion(MITCAD_VERSION)));
+      for (const QString& line : mitcad::trialVersionLines()) {
+        std::printf("%s\n", qPrintable(line));
+      }
       std::fflush(stdout);
       return 0;
     }

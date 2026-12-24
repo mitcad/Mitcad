@@ -17,14 +17,21 @@
 //!
 //! Faces that fit one screw motion (the same axis and lead), close along
 //! the axis, are one thread; coaxial cylinders inside its span and its
-//! radii (flat crests and roots) belong to it too. Measured in the axis's
-//! frame: the radii (crest and root), the span, which side the material
-//! is on (the normals point out of it), the flank angle (the normal's
-//! radial over axial part on the flanks), the number of starts (the
-//! profile repeats within the lead) and whether the profile tapers. The
+//! radii (flat crests and roots) belong to it too, and so do the grooves'
+//! flat ends (planes square to the axis or through it, between its radii).
+//! A face on the crest's cylinder that runs on past the span is the plain
+//! bore or shaft beside the thread (mitcad#5978), however short: it stays
+//! out, and the span (flanks, roots and ends) does not reach over it.
+//! Measured in the axis's frame: the radii (crest and root), the span,
+//! which side the material is on (the normals point out of it), the flank
+//! angle (the normal's radial over axial part on the flanks), the number
+//! of starts (the profile repeats within the lead) and whether the profile
+//! tapers. The
 //! sizes of the thread table whose pitch, starts, diameters and flank
 //! angle fit within tolerances are the thread's matches; none or several
-//! close ones is said, never guessed.
+//! close ones is said, never guessed. A hole's `Rp` thread (ISO 7-1) has
+//! the profile and diameters of the `G` thread of its size: it is listed
+//! after that `G`, which stays the match, to be chosen instead.
 
 use std::collections::BTreeMap;
 use std::f64::consts::{PI, TAU};
@@ -409,8 +416,6 @@ struct Measured {
     internal: bool,
     r_min: f64,
     r_max: f64,
-    z_min: f64,
-    z_max: f64,
     flank_half_angle: Option<f64>,
     starts: u32,
     taper: f64,
@@ -449,35 +454,92 @@ fn measure(faces: &[FaceSamples], group: &[usize], taken: &mut [bool]) -> Option
         )
     };
     let (z_low, z_high, r_low, r_high) = span(&pooled);
+    // The crest's radius, where the plain face of the bore or shaft lies:
+    // the flanks' normals point out of the material, towards the axis in a
+    // hole (the crests at the smallest radius), away from it on a shaft.
+    let flanks_outward: f64 = pooled
+        .iter()
+        .filter_map(|s| screw.polar(s.point).2.map(|radial| dot(s.normal, radial)))
+        .sum();
+    let crest = if flanks_outward < 0.0 { r_low } else { r_high };
     // Flat crests and roots: coaxial cylinders (and faces the screw motion
     // carries along themselves) within the radii that overlap the span. At
     // the thread's ends they may run on past the flanks' samples (a root
     // strip to where the hole meets a cross bore or the outside, beyond the
     // flanks' last sampled points), but by less than a turn; a plain stretch
     // of the bore or shaft beyond the thread runs on further and is no part
-    // of it.
+    // of it. The grooves' flat ends inside the bore or on the shaft (planes
+    // square to the axis, or through it) between the radii belong to it too.
     let lead = screw.lead();
     let z_tol = 0.02 * lead + 1.0e-3;
     let r_tol = 0.02 * (r_high - r_low) + 1.0e-3;
     let mut members: Vec<usize> = group.to_vec();
+    // Faces of the thread that are no part of its profile (the grooves'
+    // flat ends), and the faces on the crest's cylinder, which belong to it
+    // only within its own span.
+    let mut ends = Vec::new();
+    let mut on_crest = Vec::new();
     for (i, face) in faces.iter().enumerate() {
-        if taken[i] || face.surface == FaceSurface::Plane || face.samples.is_empty() {
+        if taken[i] || face.samples.is_empty() {
             continue;
         }
-        let carried = face.samples.iter().all(|s| {
-            let v = screw.velocity(s.point);
-            let (z, r, _) = screw.polar(s.point);
-            dot(v, s.normal).abs() <= FIT_TOLERANCE * norm(v).max(screw.radius) + 1.0e-6
-                && z >= z_low - lead - z_tol
+        let polar: Vec<(f64, f64)> = face
+            .samples
+            .iter()
+            .map(|s| {
+                let (z, r, _) = screw.polar(s.point);
+                (z, r)
+            })
+            .collect();
+        let within = polar.iter().all(|&(z, r)| {
+            z >= z_low - lead - z_tol
                 && z <= z_high + lead + z_tol
                 && r >= r_low - r_tol
                 && r <= r_high + r_tol
         });
-        let overlaps = face.samples.iter().any(|s| {
-            let z = screw.polar(s.point).0;
-            z >= z_low - z_tol && z <= z_high + z_tol
+        let overlaps = polar
+            .iter()
+            .any(|&(z, _)| z >= z_low - z_tol && z <= z_high + z_tol);
+        if !within || !overlaps {
+            continue;
+        }
+        if face.surface == FaceSurface::Plane {
+            if groove_end(&screw, &face.samples) {
+                ends.push(i);
+            }
+            continue;
+        }
+        let carried = face.samples.iter().all(|s| {
+            let v = screw.velocity(s.point);
+            dot(v, s.normal).abs() <= FIT_TOLERANCE * norm(v).max(screw.radius) + 1.0e-6
         });
-        if carried && overlaps {
+        if !carried {
+            continue;
+        }
+        if polar.iter().all(|&(_, r)| (r - crest).abs() <= r_tol) {
+            on_crest.push(i);
+        } else {
+            members.push(i);
+        }
+    }
+    // The thread's own span: its flanks, roots and the grooves' ends. A
+    // face on the crest's cylinder that runs on past it, by any length, is
+    // the plain bore or shaft beside the thread (mitcad#5978): it stays as
+    // it is, and the span does not reach over it.
+    let (span_low, span_high) = members
+        .iter()
+        .chain(&ends)
+        .flat_map(|&i| faces[i].samples.iter())
+        .fold((f64::INFINITY, f64::NEG_INFINITY), |(low, high), s| {
+            let z = screw.polar(s.point).0;
+            (low.min(z), high.max(z))
+        });
+    for i in on_crest {
+        let inside = faces[i].samples.iter().all(|s| {
+            let z = screw.polar(s.point).0;
+            z >= span_low - z_tol && z <= span_high + z_tol
+        });
+        if inside {
             members.push(i);
         }
     }
@@ -492,6 +554,8 @@ fn measure(faces: &[FaceSamples], group: &[usize], taken: &mut [bool]) -> Option
     if measured.outward.abs() < 0.3 {
         return None;
     }
+    members.extend(ends);
+    members.sort_unstable();
     for &i in &members {
         taken[i] = true;
     }
@@ -502,7 +566,7 @@ fn measure(faces: &[FaceSamples], group: &[usize], taken: &mut [bool]) -> Option
         problems
             .push("its grooves are too shallow or too deep for a thread of its pitch".to_owned());
     }
-    let length = measured.z_max - measured.z_min;
+    let length = span_high - span_low;
     if length < lead {
         problems.push("less than one full turn of it is modeled".to_owned());
     }
@@ -520,8 +584,8 @@ fn measure(faces: &[FaceSamples], group: &[usize], taken: &mut [bool]) -> Option
         problems.push("a face of it has no name".to_owned());
     }
     let direction = screw.axis;
-    let start = add(screw.point, scale(direction, measured.z_min));
-    let end = add(screw.point, scale(direction, measured.z_max));
+    let start = add(screw.point, scale(direction, span_low));
+    let end = add(screw.point, scale(direction, span_high));
     let mut thread = RecognizedThread {
         index: 0,
         faces: names,
@@ -549,6 +613,26 @@ fn measure(faces: &[FaceSamples], group: &[usize], taken: &mut [bool]) -> Option
     Some(thread)
 }
 
+/// Whether a planar face is where grooves end flat (a partial thread's
+/// end inside the bore or on the shaft, mitcad#5978): a plane square to
+/// the screw's axis, or one through the axis. (Its place between the
+/// thread's radii is checked by the caller.) A flat cut along a shaft or
+/// into a bore lies off the axis, and is no groove's end.
+fn groove_end(screw: &Screw, samples: &[Sample]) -> bool {
+    let tilt = 1.0f64.to_radians();
+    let square = samples
+        .iter()
+        .all(|s| dot(s.normal, screw.axis).abs() >= tilt.cos());
+    let through = samples.iter().all(|s| {
+        dot(s.normal, screw.axis).abs() <= tilt.sin()
+            && screw
+                .polar(s.point)
+                .2
+                .is_some_and(|radial| dot(s.normal, radial).abs() <= tilt.sin())
+    });
+    square || through
+}
+
 /// The thread's sizes of the table and whether one of them is its size:
 /// none fits, one fits clearly better than the others (by a score of 1:
 /// a pitch's worth of diameter), or several fit about as well.
@@ -561,9 +645,37 @@ fn match_sizes(thread: &mut RecognizedThread) {
         [best, second, ..] if second.score >= best.score + 1.0 => MatchStatus::Matched,
         _ => MatchStatus::Ambiguous,
     };
+    if thread.internal {
+        offer_parallel_pipe(&mut thread.sizes);
+    }
 }
 
-/// The radii, span, side, flank angle, starts, taper and coverage of a
+/// Lists after each `G` size the `Rp` of the same size (mitcad#6297): no
+/// measurement tells ISO 228-1's internal thread from ISO 7-1's parallel
+/// one, so neither makes the other uncertain.
+fn offer_parallel_pipe(sizes: &mut Vec<SizeMatch>) {
+    let standard = ThreadStandard::IsoParallel;
+    let mut listed = Vec::with_capacity(sizes.len());
+    for size in sizes.drain(..) {
+        let parallel = size
+            .designation
+            .strip_prefix("G ")
+            .and_then(|g| thread_table::lookup(standard, &format!("Rp {g}")).ok())
+            .map(|data| SizeMatch {
+                standard,
+                designation: data.designation,
+                major_diameter: data.major,
+                minor_diameter: data.minor,
+                pitch: data.pitch,
+                score: size.score,
+            });
+        listed.push(size);
+        listed.extend(parallel);
+    }
+    *sizes = listed;
+}
+
+/// The radii, side, flank angle, starts, taper and coverage of a
 /// thread's samples about the screw motion's axis.
 fn measure_profile(screw: &Screw, samples: &[Sample]) -> Measured {
     let lead = screw.lead();
@@ -571,8 +683,6 @@ fn measure_profile(screw: &Screw, samples: &[Sample]) -> Measured {
     let e2 = cross(screw.axis, e1);
     let mut r_min = f64::INFINITY;
     let mut r_max = f64::NEG_INFINITY;
-    let mut z_min = f64::INFINITY;
-    let mut z_max = f64::NEG_INFINITY;
     let mut outward = 0.0;
     let mut halves = Vec::new();
     let mut bins: Vec<Vec<(f64, f64)>> = vec![Vec::new(); PROFILE_BINS];
@@ -581,8 +691,6 @@ fn measure_profile(screw: &Screw, samples: &[Sample]) -> Measured {
         let (z, r, radial) = screw.polar(s.point);
         r_min = r_min.min(r);
         r_max = r_max.max(r);
-        z_min = z_min.min(z);
-        z_max = z_max.max(z);
         let Some(radial) = radial else {
             continue;
         };
@@ -658,8 +766,6 @@ fn measure_profile(screw: &Screw, samples: &[Sample]) -> Measured {
         internal: outward < 0.0,
         r_min,
         r_max,
-        z_min,
-        z_max,
         flank_half_angle,
         starts,
         taper,
@@ -680,7 +786,8 @@ fn perpendicular(v: Vec3) -> Vec3 {
 }
 
 /// The straight standards a modelled thread is matched against (no taper
-/// pipe threads, which taper; no forming screws, which have no internal
+/// pipe threads, which taper; no `Rp`, listed beside its `G`
+/// ([`offer_parallel_pipe`]); no forming screws, which have no internal
 /// thread; no custom sizes).
 const STANDARDS: [ThreadStandard; 5] = [
     ThreadStandard::IsoMetric,
@@ -801,25 +908,56 @@ pub fn face_samples<K: Kernel>(
     let mut next = 0usize;
     for (index, (names, surface)) in geometries.into_iter().enumerate() {
         let count = meshes.face_triangles.get(index).copied().unwrap_or(0) as usize;
-        let mut seen = std::collections::BTreeSet::new();
-        for triangle in meshes.triangles.iter().skip(next).take(count) {
-            seen.extend(triangle.iter().map(|&v| v as usize));
-        }
-        next += count;
-        let samples = seen
-            .into_iter()
-            .filter(|&v| v < meshes.vertices.len() && v < meshes.normals.len())
-            .map(|v| Sample {
-                point: meshes.vertices[v],
-                normal: meshes.normals[v],
-            })
-            .filter(|s| (norm(s.normal) - 1.0).abs() < 1.0e-3)
-            .collect();
         let surface = match surface {
             SurfaceGeometry::Plane { .. } => FaceSurface::Plane,
             SurfaceGeometry::Other { .. } => FaceSurface::Other,
             _ => FaceSurface::Analytic,
         };
+        let valid = |v: usize| v < meshes.vertices.len() && v < meshes.normals.len();
+        let triangles = &meshes.triangles[next.min(meshes.triangles.len())..]
+            [..count.min(meshes.triangles.len().saturating_sub(next))];
+        next += count;
+        let mut seen = std::collections::BTreeSet::new();
+        for triangle in triangles {
+            seen.extend(triangle.iter().map(|&v| v as usize));
+        }
+        let mut samples: Vec<Sample> = seen
+            .into_iter()
+            .filter(|&v| valid(v))
+            .map(|v| Sample {
+                point: meshes.vertices[v],
+                normal: meshes.normals[v],
+            })
+            .collect();
+        // A plane is meshed with the vertices of its outline only: a disk
+        // whose outline is a thread's section (a rod's end, a blind hole's
+        // floor) would look like a groove's flat end between the thread's
+        // radii. Its triangles' centres sample the inside too (on the plane
+        // itself, unlike a curved face's chords).
+        if surface == FaceSurface::Plane {
+            for triangle in triangles {
+                let [a, b, c] = triangle.map(|v| v as usize);
+                if !(valid(a) && valid(b) && valid(c)) {
+                    continue;
+                }
+                let point = scale(
+                    add(
+                        add(meshes.vertices[a], meshes.vertices[b]),
+                        meshes.vertices[c],
+                    ),
+                    1.0 / 3.0,
+                );
+                let sum = add(add(meshes.normals[a], meshes.normals[b]), meshes.normals[c]);
+                let length = norm(sum);
+                if length > 0.0 {
+                    samples.push(Sample {
+                        point,
+                        normal: scale(sum, 1.0 / length),
+                    });
+                }
+            }
+        }
+        samples.retain(|s| (norm(s.normal) - 1.0).abs() < 1.0e-3);
         faces.push(FaceSamples {
             name: names.into_iter().next().unwrap_or_default(),
             surface,

@@ -21,6 +21,10 @@
 //! extrusion's operation: `0x140` adds material, `0x1ca` cuts *(every one
 //! of the 1416 and 2517 extrusions with their default names)*.
 
+/// The class of a node that may be of any of several classes, each of them
+/// reference geometry (a plane, an axis, a point, a coordinate system) or an
+/// annotation: whichever it is, it changes no body ([`resolve`]).
+pub(crate) const REFERENCE_GEOMETRY: &str = "reference_geometry";
 /// The low bits of the code of an extrusion that adds material.
 pub const BOSS_EXTRUDE: u32 = 0x140;
 /// The low bits of the code of an extrusion that cuts.
@@ -375,6 +379,12 @@ fn hint(name: &str) -> Option<fn(&str) -> bool> {
         "押し出し" | "ｶｯﾄ - 押し出し" => {
             |c| matches!(c, "moExtrusion_c" | "moICE_c" | "moBoss_c" | "moCut_c")
         }
+        // Japanese parts' fillets (`ﾌｨﾚｯﾄ1`), chamfers (`面取り1`) and shells
+        // (`ｼｪﾙ2`) *(the reporter's parts of GitHub #1840, mitcad#5923: a
+        // second fillet refers to the class the first declared)*.
+        "ﾌｨﾚｯﾄ" => |c| c == "Fillet_c",
+        "面取り" => |c| c == "Chamfer_c",
+        "ｼｪﾙ" => |c| c == "moShell_c",
         // The sketches of insert bends' sharp and flat states and a flat
         // pattern's bend lines and bounding box (mitcad#5444: two cones'
         // insert bends whose sketches stayed of an unknown type).
@@ -506,6 +516,12 @@ pub(crate) fn annotation(class: &str) -> bool {
 /// hints do not know, mitcad#4551), without excluding the others. Else it
 /// is left unresolved: a wrong class would also misplace the references
 /// after it.
+///
+/// A feature's code tells some classes apart ([`code_allows`]). A feature
+/// whose class stays open among planes, axes, points, coordinate systems
+/// and annotations only is [`REFERENCE_GEOMETRY`] *(NIST's CTC 2, CTC 4 and
+/// FTC 8: coordinate systems named after their datums, `DEF`, a point's or
+/// an axis's class as likely)*.
 /// *(Taking one reference at a time, the last suggested class: a circular
 /// pattern's angle tied to the integer class declared after it, which left
 /// no class for a later fillet's reference, of an unknown type,
@@ -559,7 +575,10 @@ pub(crate) fn resolve(nodes: &mut [Node]) {
             declarations
                 .iter()
                 .map(|(pos, class)| {
-                    if *pos >= first || !hints.iter().all(|fits| fits(class)) {
+                    if *pos >= first
+                        || !hints.iter().all(|fits| fits(class))
+                        || !users.iter().all(|(_, x)| code_allows(x, class))
+                    {
                         None
                     } else if hints.is_empty() && !own.contains(&unnumbered(&nodes[*pos].name)) {
                         Some(0.01)
@@ -619,12 +638,45 @@ pub(crate) fn resolve(nodes: &mut [Node]) {
             continue;
         };
         let hinted = score[k].iter().flatten().any(|&s| s >= 1.0);
+        let passive = |&j: &usize| {
+            let class = declarations[j].1.as_str();
+            annotation(class)
+                || matches!(
+                    class,
+                    "moCoordSys_c" | "moRefPoint_c" | "moRefAxis_c" | "moRefPlane_c"
+                )
+        };
+        // (An extrusion, a cut and the like have low bits in their codes.)
+        let open = node.id != u32::MAX
+            && node.code != 0
+            && node.code & 0xffff == 0
+            && options[k].len() > 1
+            && options[k].iter().all(passive);
         let pick = match (&options[k][..], chosen[k]) {
             ([only], _) => Some(*only),
             (_, Some(c)) if hinted && options[k].contains(&c) => Some(c),
             _ => None,
         };
-        node.class = pick.map(|c| declarations[c].1.clone());
+        node.class = pick
+            .map(|c| declarations[c].1.clone())
+            .or_else(|| open.then(|| REFERENCE_GEOMETRY.to_owned()));
+    }
+}
+
+/// Whether a feature node's code goes with a class: the lowest bit is set
+/// for a split line and a chamfer, never for a fillet, a draft, a point, an
+/// axis or a coordinate system *(the declared nodes of 1598 parts, mitcad#2930)*.
+/// Every class goes with a node without a code or a feature id.
+fn code_allows(node: &Node, class: &str) -> bool {
+    if node.id == u32::MAX || node.code == 0 {
+        return true;
+    }
+    match class {
+        "moPLine_c" | "Chamfer_c" => node.code & 1 == 1,
+        "Fillet_c" | "moDraft_c" | "moRefPoint_c" | "moRefAxis_c" | "moCoordSys_c" => {
+            node.code & 1 == 0
+        }
+        _ => true,
     }
 }
 
@@ -735,6 +787,56 @@ pub fn hole_suppressed(d: &[u8], from: usize, to: usize) -> Option<bool> {
         1 => Some(true),
         _ => None,
     }
+}
+
+/// The depths a hole wizard's hole was cut to (metres), one for each of its
+/// points, from its record after its sizes, looked for in `from..to`: a u32
+/// type (200 to 299: 200s and 210s counterbores, 220s drilled holes, 230s
+/// through holes, 240s and 250s tapped ones), two u32s and a string (its
+/// standard); then further strings, and after an empty one and a u32 0 a
+/// count and that many pairs of a point's number (rising) and its depth.
+/// None where the record keeps no such list *(NIST's models and 700 parts
+/// of the private corpus: the depth equals the hole's `… Depth` on every
+/// blind hole and on every through one that leaves by a flat face; 7
+/// through holes of CTC 2, FTC 7 and FTC 10 that leave by a round or an
+/// open one have a larger one, mitcad#2930)*.
+pub fn hole_depths(d: &[u8], from: usize, to: usize) -> Option<Vec<f64>> {
+    /// How far after the record's start its list lies at most.
+    const REACH: usize = 1200;
+    let to = to.min(d.len());
+    (from..to)
+        .filter(|&q| {
+            d.get(q + 12..q + 15) == Some(&STRING[..])
+                && d.get(q + 15).is_some_and(|&n| n > 0)
+                && u32_at(d, q).is_some_and(|kind| (200..300).contains(&kind))
+        })
+        .find_map(|start| {
+            (start + 12..to.min(start + REACH)).find_map(|q| point_depths_at(d, q, to))
+        })
+}
+
+/// The list of [`hole_depths`] at `q`: an empty string, a u32 0, the count,
+/// then each point's number and depth, all before `to`.
+fn point_depths_at(d: &[u8], q: usize, to: usize) -> Option<Vec<f64>> {
+    if d.get(q..q + 3) != Some(&STRING[..]) || d.get(q + 3..q + 8)?.iter().any(|&b| b != 0) {
+        return None;
+    }
+    let count = u32_at(d, q + 8)? as usize;
+    if !(1..=4096).contains(&count) || q + 12 + 12 * count > to {
+        return None;
+    }
+    let mut last = None;
+    let mut depths = Vec::with_capacity(count);
+    for k in 0..count {
+        let at = q + 12 + 12 * k;
+        let (point, depth) = (u32_at(d, at)?, f64_at(d, at + 4)?);
+        if last.is_some_and(|l| point <= l) || !(1e-6..10.0).contains(&depth) {
+            return None;
+        }
+        last = Some(point);
+        depths.push(depth);
+    }
+    Some(depths)
 }
 
 /// An integer parameter's value (a pattern's count): a u32 where a length

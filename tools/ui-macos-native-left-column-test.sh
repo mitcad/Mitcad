@@ -74,10 +74,10 @@ run_phase restored
 run_phase collapsed
 # The Projects panel shown from here on, as for a user who turned it on
 # (mitcad#1020: hidden until then), with the run's empty projects folder.
-# On macOS the private settings are nocodo.fi/Mitcad.ini (the organization
+# On macOS the private settings are mitcad.org/Mitcad.ini (the organization
 # domain, as tools/ui-macos-test.sh notes).
-mkdir -p "$MITCAD_SETTINGS_DIR/nocodo.fi"
-printf '\n[projects]\npanel=true\n' >> "$MITCAD_SETTINGS_DIR/nocodo.fi/Mitcad.ini"
+mkdir -p "$MITCAD_SETTINGS_DIR/mitcad.org"
+printf '\n[projects]\npanel=true\n' >> "$MITCAD_SETTINGS_DIR/mitcad.org/Mitcad.ini"
 run_phase projects
 run_phase projects-restored
 echo "PASS: native Configuration card, shared left column, dragged and remembered split, disclosure, Projects boundary"

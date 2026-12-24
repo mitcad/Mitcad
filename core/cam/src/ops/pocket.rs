@@ -17,6 +17,7 @@
 //! last one: the middle is cleared too. The walls and islands keep the
 //! tool's outside radius (and the stock to leave) whatever its end.
 
+use cavalier_contours::core::math::Vector2;
 use cavalier_contours::polyline::{PlineSource, Polyline};
 use cavalier_contours::shape_algorithms::Shape;
 use serde::{Deserialize, Serialize};
@@ -106,6 +107,12 @@ pub struct PocketFinishing {
     /// mm); none, 0.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stock_offset: Option<f64>,
+    /// Predrill Positions of an adaptive clearing: where a hole is drilled
+    /// for the tool to go down, trusted. A closed area with one in it is
+    /// gone down into there, straight, at the plunge feed, and cleared from
+    /// there out.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub predrill: Vec<[f64; 2]>,
 }
 
 fn is_zero(v: &f64) -> bool {
@@ -155,7 +162,7 @@ impl PocketOp {
 /// whole radius) cannot clear a pocket's floor, as a ball end mill cannot
 /// (mitcad#2591); the others without a flat refused in [`check_mill`]'s
 /// words.
-fn check_flat_end(tool: &Tool) -> Result<(), CamError> {
+pub(crate) fn check_flat_end(tool: &Tool) -> Result<(), CamError> {
     // A corner radius beyond the radius is the tool's own error.
     tool.validate().map_err(CamError::new)?;
     if tool.flat_width() > 1e-6 {
@@ -184,6 +191,160 @@ pub(crate) struct Room<'a> {
     /// pocket's is the tool's flat width (mitcad#2591); 3D roughing, which
     /// takes the tool as its cylinder, gives the diameter.
     pub width: f64,
+    /// Rest machining: what operations before cut of the floor.
+    pub rest: Option<&'a super::adaptive::Rest>,
+    /// Where an area too small for the tool is told, and left for a smaller
+    /// one; without it such an area refuses the pocket.
+    pub left: Option<&'a Left>,
+}
+
+/// What is told of a 3D level's pockets: the places of areas left uncut, as
+/// too small for the tool, and how far a cut goes over the load.
+#[derive(Debug, Default)]
+pub(crate) struct Left {
+    places: std::sync::Mutex<Vec<Spot>>,
+    over: std::sync::Mutex<f64>,
+    /// The smallest cutting radius taken in place of the one asked for.
+    radius: std::sync::Mutex<Option<f64>>,
+}
+
+/// A place left uncut, with the box of the part of the tool's room it is
+/// in where that is known: a plan tried from another start tells another
+/// place of it.
+type Spot = ([f64; 3], Option<[[f64; 2]; 2]>);
+
+impl Left {
+    /// The most a cut may go over the load, a share of it, where no plan
+    /// within it is found: a little is told, more is refused.
+    pub(crate) const MOST_OVER: f64 = 0.3;
+
+    pub(crate) fn add(&self, at: [f64; 3]) {
+        self.add_spot((at, None));
+    }
+
+    /// `at`, in the part of the tool's room `walls` round it.
+    pub(crate) fn add_in(&self, at: [f64; 3], walls: &Shape<f64>) {
+        let v = Vector2::new(at[0], at[1]);
+        let part = walls
+            .ccw_plines
+            .iter()
+            .filter_map(|p| {
+                let away = match p.polyline.winding_number(v) {
+                    0 => p.polyline.closest_point(v, 1e-9)?.distance,
+                    _ => 0.0,
+                };
+                Some((away, p.polyline.extents()?))
+            })
+            .min_by(|a, b| a.0.total_cmp(&b.0))
+            .map(|(_, b)| [[b.min_x, b.min_y], [b.max_x, b.max_y]]);
+        self.add_spot((at, part));
+    }
+
+    fn add_spot(&self, spot: Spot) {
+        self.places
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .push(spot);
+    }
+
+    /// A cut taken goes this share of the load over it.
+    pub(crate) fn add_over(&self, share: f64) {
+        let mut over = self
+            .over
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        *over = over.max(share);
+    }
+
+    /// All that `other` tells too.
+    pub(crate) fn add_all(&self, other: &Left) {
+        for at in other
+            .places
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .iter()
+        {
+            self.add_spot(*at);
+        }
+        self.add_over(other.over());
+        if let Some(radius) = other.radius() {
+            self.add_radius(radius);
+        }
+    }
+
+    /// A level was cleared with this smaller cutting radius.
+    pub(crate) fn add_radius(&self, radius: f64) {
+        let mut least = self
+            .radius
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        *least = Some(least.map_or(radius, |r| r.min(radius)));
+    }
+
+    pub(crate) fn radius(&self) -> Option<f64> {
+        *self
+            .radius
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    pub(crate) fn over(&self) -> f64 {
+        *self
+            .over
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    /// The places, the highest first, each told once (a plan is tried more
+    /// than once): those of one part of the tool's room on a level, or
+    /// within `near` of each other there, together.
+    fn spots(&self, near: f64) -> Vec<Spot> {
+        let mut told = self
+            .places
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone();
+        told.sort_by(|(a, _), (b, _)| {
+            b[2].total_cmp(&a[2])
+                .then(a[0].total_cmp(&b[0]))
+                .then(a[1].total_cmp(&b[1]))
+        });
+        let mut out: Vec<Spot> = Vec::new();
+        for p in told {
+            if !out
+                .iter()
+                .any(|q| (q.0[2] - p.0[2]).abs() < 1e-6 && same_area(q, &p, near))
+            {
+                out.push(p);
+            }
+        }
+        out
+    }
+
+    pub(crate) fn places(&self, near: f64) -> Vec<[f64; 3]> {
+        self.spots(near).iter().map(|s| s.0).collect()
+    }
+
+    /// The areas as they are seen from above, for the notes: one left on
+    /// several levels once, at its highest.
+    pub(crate) fn areas(&self, near: f64) -> Vec<[f64; 3]> {
+        let mut out: Vec<Spot> = Vec::new();
+        for p in self.spots(near) {
+            if !out.iter().any(|q| same_area(q, &p, near)) {
+                out.push(p);
+            }
+        }
+        out.iter().map(|s| s.0).collect()
+    }
+}
+
+/// Whether two places left are of one area: each in the other's part of the
+/// tool's room, or `near` it.
+fn same_area(a: &Spot, b: &Spot, near: f64) -> bool {
+    let within = |p: [f64; 3], part: &Option<[[f64; 2]; 2]>| {
+        part.is_some_and(|[lo, hi]| (0..2).all(|i| p[i] >= lo[i] - 1e-3 && p[i] <= hi[i] + 1e-3))
+    };
+    (a.0[0] - b.0[0]).hypot(a.0[1] - b.0[1]) < near || (within(a.0, &b.1) && within(b.0, &a.1))
 }
 
 impl<'a> Room<'a> {
@@ -194,6 +355,8 @@ impl<'a> Room<'a> {
             region: &op.region,
             clear: tool.radius() + op.stock_to_leave,
             width: tool.flat_width(),
+            rest: None,
+            left: None,
         }
     }
 }
@@ -242,7 +405,11 @@ pub(crate) fn checked_stepover(op: &PocketOp, tool: &Tool, width: f64) -> Result
 }
 
 /// The loops of a pocket whose tool center keeps inside `room`.
-fn loops_in(op: &PocketOp, tool: &Tool, room: Room) -> Result<Vec<PocketLoop>, CamError> {
+pub(crate) fn loops_in(
+    op: &PocketOp,
+    tool: &Tool,
+    room: Room,
+) -> Result<Vec<PocketLoop>, CamError> {
     op.region.validate().map_err(CamError::new)?;
     room.region.validate().map_err(CamError::new)?;
     let stepover = checked_stepover(op, tool, room.width)?;
@@ -395,6 +562,9 @@ pub(crate) fn pocket_fits(region: &Region, wall: f64, c: [f64; 2], radius: f64) 
 /// The toolpath of a pocket operation.
 pub fn pocket(op: &PocketOp, tool: &Tool) -> Result<Toolpath, CamError> {
     check_flat_end(tool)?;
+    if let Some(op) = super::adaptive::dev_clip(op)? {
+        return pocket_in(&op, tool, Room::of(&op, tool));
+    }
     let path = pocket_in(op, tool, Room::of(op, tool))?;
     checked(op, tool, path, op.depths.top)
 }
@@ -416,7 +586,7 @@ fn checked(op: &PocketOp, tool: &Tool, path: Toolpath, top: f64) -> Result<Toolp
 pub(crate) fn pocket_in(op: &PocketOp, tool: &Tool, room: Room) -> Result<Toolpath, CamError> {
     if let Some(stock) = op.finish.stock_contours {
         if let Some(a) = &op.adaptive {
-            return super::adaptive::adaptive_outside_in(op, tool, a, stock);
+            return super::adaptive::adaptive_outside_in(op, tool, a, stock, room.rest);
         }
         return super::pocket_outside::outside_in(op, tool, stock);
     }
@@ -455,7 +625,6 @@ pub(crate) fn pocket_in(op: &PocketOp, tool: &Tool, room: Room) -> Result<Toolpa
     }
     let allowed = islands::region_offset(&region_shape(room.region), (wall - 1e-4).max(0.0));
     let feed = op.cutting.feed;
-    let plunge = op.cutting.plunge_feed;
     let fits = |c: [f64; 2], radius: f64| pocket_fits(room.region, wall, c, radius);
     let space = EntrySpace {
         helix_fits: &fits,
@@ -503,7 +672,15 @@ pub(crate) fn pocket_in(op: &PocketOp, tool: &Tool, room: Room) -> Result<Toolpa
                 };
                 b.retract_to(start, hop);
                 b.rapid([start[0], start[1], op.heights.approach()]);
-                enter(&mut b, &op.entry, &Path::of(&c), top, z, plunge, &space);
+                enter(
+                    &mut b,
+                    &op.entry,
+                    &Path::of(&c),
+                    top,
+                    z,
+                    op.cutting.entry_feeds(),
+                    &space,
+                );
                 entered = true;
             }
             // A wall's loop (the last finishing pass, or the last loop
@@ -622,6 +799,7 @@ pub(crate) mod tests {
                 spindle_rpm: 18000.0,
                 feed: 1000.0,
                 plunge_feed: 300.0,
+                ramp_feed: None,
             },
             entry: Entry::Plunge,
             adaptive: None,
@@ -1104,6 +1282,8 @@ pub(crate) mod tests {
             region: &region,
             clear: tool.radius(),
             width: tool.diameter,
+            rest: None,
+            left: None,
         };
         let p = pocket_in(&o, &tool, room).unwrap();
         let far = farthest_from_floor(&region, tool.radius(), &p, -3.0);

@@ -47,7 +47,7 @@ param(
 
 . (Join-Path $PSScriptRoot 'ui-windows-lib.ps1')
 
-Ui-Init $App $Out $QtBin @{ 'tools.preferences.display' = 'Shift+F8'; 'file.create_drawing' = 'F12' } -StepPause 0
+Ui-Init $App $Out $QtBin @{ 'tools.preferences.appearance' = 'Shift+F8'; 'file.create_drawing' = 'F12' } -StepPause 0
 if (-not $Cli) {
   $Cli = @('mitcad-cli.exe', '..\tools\cli\mitcad-cli.exe', 'tools\cli\mitcad-cli.exe') |
     ForEach-Object { Join-Path (Split-Path $script:UiApp) $_ } | Where-Object { Test-Path $_ } | Select-Object -First 1
@@ -234,13 +234,13 @@ function No-Remove([string]$Leading) {
   Write-Host "ok   $Leading offers no Remove from Quick Access"
 }
 
-# Toggle-Preference "layout" shown|hidden: Preferences on its Display page
-# (Shift+F8, tools.preferences.display), Show quick-access toolbar (Alt+Q)
-# toggled, OK (mitcad#1189).
+# Toggle-Preference "layout" shown|hidden: Preferences on its Appearance
+# page (Shift+F8, tools.preferences.appearance), Show quick-access toolbar
+# (Alt+Q) toggled, OK (mitcad#1189).
 function Toggle-Preference([string]$Layout, [string]$State) {
   Ui-Mark
-  Ui-Step 'Preferences: Display (Shift+F8)' { Ui-Key 'shift+F8' }
-  Ui-ExpectNew 'Preferences opened: Display, ' "${Layout}: Preferences on its Display page"
+  Ui-Step 'Preferences: Appearance (Shift+F8)' { Ui-Key 'shift+F8' }
+  Ui-ExpectNew 'Preferences opened: Appearance, ' "${Layout}: Preferences on its Appearance page"
   Ui-FocusDialog '^Preferences$'
   Ui-Step 'Show quick-access toolbar (Alt+Q)' { Ui-Key 'alt+q' }
   Ui-Step 'OK (Enter)'                    { Ui-Key 'Return' }

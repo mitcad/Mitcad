@@ -66,6 +66,7 @@
 #include <QPointF>
 #include <QPolygonF>
 #include <QPointingDevice>
+#include <QRect>
 #include <QRectF>
 #include <QRegion>
 #include <QRegularExpression>
@@ -203,7 +204,10 @@ double lineWidthAt(const QImage& frame, QPoint at, int reach, QPoint& centre, QC
 
 const TestDriver::StepSpec kStepSpecs[] = {
     {"capture-view-image", 1, 1, TestDriver::kIdle},
-    {"expect-view-image", 2, 2, TestDriver::kIdle},
+    // expect-view-image <image> same|changed [<pixels>]: at most that many
+    // pixels clearly different (same, 10 unless given), or at least that
+    // many (changed, 50 unless given; mitcad#5171).
+    {"expect-view-image", 2, 3, TestDriver::kIdle},
     {"capture-view-target", 1, 1, TestDriver::kIdle},
     {"capture-view-pixel", 2, 2, TestDriver::kIdle},
     {"expect-view-pixel", 3, 3, TestDriver::kIdle},
@@ -334,6 +338,58 @@ double meanLuminance(const QImage& frame, const QRectF& area, int& pixels) {
   return pixels > 0 ? sum / pixels : -1.0;
 }
 
+// The pictures of a failed expect-view-face-unstepped (mitcad#6037), at
+// `prefix` (MITCAD_TEST_FAILURE_PICTURE.fail-<line>): the view's frame as
+// checked (<prefix>.view.png, at its own size, with the square outlined in
+// one pixel of magenta round it), and the square enlarged eight times
+// (<prefix>.square.png): left the picture without the selection, in the
+// middle the frame, right its pixels as counted (`counts`: stepped red,
+// left out near a step of the picture gray, flat black). Their places are
+// logged; a picture that cannot be written is logged as such. All in device
+// pixels: the frame's own device pixel ratio is dropped from the copies, or
+// the painter would place the square and the middle panel in logical pixels.
+void saveFaceSquarePictures(const QString& prefix, const QImage& frame, const QImage& bare, const QImage& counts,
+                            const QRect& area) {
+  const auto devicePixels = [](QImage image) {
+    image.setDevicePixelRatio(1.0);
+    return image;
+  };
+  QImage view = devicePixels(frame.copy());
+  {
+    QPainter painter(&view);
+    painter.setPen(QColor(Qt::magenta));
+    painter.setBrush(Qt::NoBrush);
+    painter.drawRect(area.adjusted(-1, -1, 0, 0));
+  }
+  constexpr int kZoom = 8;
+  constexpr int kGap = 4;
+  const QSize big = area.size() * kZoom;
+  QImage square(3 * big.width() + 2 * kGap, big.height(), QImage::Format_RGB32);
+  square.fill(Qt::white);
+  {
+    QPainter painter(&square);
+    painter.drawImage(0, 0,
+                      devicePixels(bare.copy(area)).scaled(big, Qt::IgnoreAspectRatio, Qt::FastTransformation));
+    painter.drawImage(big.width() + kGap, 0,
+                      devicePixels(frame.copy(area)).scaled(big, Qt::IgnoreAspectRatio, Qt::FastTransformation));
+    painter.drawImage(2 * (big.width() + kGap), 0,
+                      devicePixels(counts).scaled(big, Qt::IgnoreAspectRatio, Qt::FastTransformation));
+  }
+  const std::array<std::pair<QString, const QImage*>, 2> pictures{
+      {{QStringLiteral("%1.view.png").arg(prefix), &view}, {QStringLiteral("%1.square.png").arg(prefix), &square}}};
+  for (const auto& [path, image] : pictures) {
+    if (image->save(path)) {
+      qCritical().noquote() << QStringLiteral("TestDriver: the view face's pictures at the failure (%1 x %2): %3")
+                                   .arg(image->width())
+                                   .arg(image->height())
+                                   .arg(path);
+    } else {
+      qCritical().noquote() << QStringLiteral("TestDriver: the view face's picture could not be written: %1")
+                                   .arg(path);
+    }
+  }
+}
+
 } // namespace
 
 const TestDriver::StepArea TestDriver::kViewPixelSteps{
@@ -362,20 +418,37 @@ void TestDriver::runViewPixelStep(const QString& name, const QStringList& a, int
     }
     const QImage original(a.at(0));
     const bool changed = a.at(1) == QStringLiteral("changed");
-    if (original.isNull() || (!changed && a.at(1) != QStringLiteral("same"))) {
-      fail(line, QStringLiteral("expect-view-image requires an image and same|changed")); return;
+    // The pixel count a third argument gives (mitcad#5171), else 10 for
+    // same and 50 for changed.
+    int limit = changed ? 50 : 10;
+    bool limitRead = true;
+    if (a.size() > 2) limit = a.at(2).toInt(&limitRead);
+    if (original.isNull() || (!changed && a.at(1) != QStringLiteral("same")) || !limitRead || limit < 0) {
+      fail(line, QStringLiteral("expect-view-image requires an image, same|changed and an optional pixel count")); return;
     }
-    whenReady([this, view, original, changed] {
+    whenReady([this, view, original, changed, limit] {
       const QImage current = view->grabFramebuffer();
       if (original.size() != current.size()) { m_waitDetail = QStringLiteral("viewport size changed"); return false; }
       int pixels = 0;
+      // Where the clearly different pixels lie (mitcad#5171): the box
+      // around them, for a failure's line.
+      QRect where;
       for (int y = 0; y < current.height(); ++y) for (int x = 0; x < current.width(); ++x) {
         const QColor a = original.pixelColor(x, y), b = current.pixelColor(x, y);
-        if (std::abs(a.red() - b.red()) + std::abs(a.green() - b.green()) + std::abs(a.blue() - b.blue()) > 30) ++pixels;
+        if (std::abs(a.red() - b.red()) + std::abs(a.green() - b.green()) + std::abs(a.blue() - b.blue()) > 30) {
+          ++pixels;
+          where |= QRect(x, y, 1, 1);
+        }
       }
       m_waitDetail = QStringLiteral("viewport changed pixels: %1").arg(pixels);
-      return changed ? pixels >= 50 : pixels <= 10;
-    }, 6, QStringLiteral("hidden feature framebuffer indication"));
+      if (pixels > 0) {
+        m_waitDetail += QStringLiteral(" (within %1,%2 to %3,%4 of the %5x%6 frame; limit %7)")
+                            .arg(where.left()).arg(where.top()).arg(where.right()).arg(where.bottom())
+                            .arg(current.width()).arg(current.height()).arg(limit);
+      }
+      return changed ? pixels >= limit : pixels <= limit;
+    }, 6, QStringLiteral("hidden feature framebuffer indication"),
+    [this] { qDebug().noquote() << QStringLiteral("TestDriver: view image %1").arg(m_waitDetail); });
   } else if (name == QLatin1String("expect-viewport")) {
     whenReady([this] {
       auto* view = qobject_cast<OcctViewer*>(viewer());
@@ -1580,6 +1653,13 @@ void TestDriver::runViewPixelStep(const QString& name, const QStringList& a, int
           long long stepped = 0;
           long long counted = 0;
           double tint = 0.0;
+          // Each pixel of the square as counted (mitcad#6037, for the
+          // pictures of a failure): stepped red, left out (near a step of
+          // the picture) gray, flat black.
+          QImage counts(area.size(), QImage::Format_RGB32);
+          const QRgb steppedMark = QColor(Qt::red).rgb();
+          const QRgb leftOutMark = QColor(Qt::gray).rgb();
+          const QRgb flatMark = QColor(Qt::black).rgb();
           for (int y = area.top(); y <= area.bottom(); ++y) {
             for (int x = area.left(); x <= area.right(); ++x) {
               const QRgb drawn = frame.pixel(x, y);
@@ -1590,14 +1670,22 @@ void TestDriver::runViewPixelStep(const QString& name, const QStringList& a, int
               const std::size_t index = static_cast<std::size_t>(y - area.top() + kNear) * static_cast<std::size_t>(width) +
                                         static_cast<std::size_t>(x - area.left() + kNear);
               if (busy[index] != 0) {
+                counts.setPixel(x - area.left(), y - area.top(), leftOutMark);
                 continue;
               }
-              stepped += step(frame, x, y) > kStep ? 1 : 0;
+              const bool steps = step(frame, x, y) > kStep;
+              counts.setPixel(x - area.left(), y - area.top(), steps ? steppedMark : flatMark);
+              stepped += steps ? 1 : 0;
               ++counted;
             }
           }
           const long long all = static_cast<long long>(area.width()) * area.height();
           tint /= static_cast<double>(all);
+          // For a failure (mitcad#6037): the frame as checked, and the
+          // square enlarged (the picture's, the frame's, its counts).
+          m_failurePictures = [frame, bare, counts, area](const QString& prefix) {
+            saveFaceSquarePictures(prefix, frame, bare, counts, area);
+          };
           if (counted * 2 < all) {
             m_waitDetail = QStringLiteral("only %1 of %2 pixels are flat in %3 (edges there: not inside a face)")
                                .arg(counted)

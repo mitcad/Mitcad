@@ -1,0 +1,36 @@
+{
+  "format": "mitcad-library",
+  "version": 1,
+  "id": "test-fasteners",
+  "name": "Test fasteners",
+  "license": "CC0-1.0",
+  "suppliers": [
+    {"id": "wurth", "name": "Würth", "url": "https://www.wurth.fi"},
+    {"id": "acme", "name": "Acme", "url": "https://acme.example.org"}
+  ],
+  "categories": [{"id": "fasteners", "name": "Fasteners"}],
+  "components": [
+    {
+      "id": "fastener",
+      "path": "fasteners/fastener.mitcad",
+      "name": "Fastener",
+      "category": "fasteners",
+      "standard": "TP 1",
+      "designation": "{standard} {Size}",
+      "rows": {
+        "M6x20 8.8": {"supplier_parts": [
+          {"supplier": "wurth", "part_number": "0084 6 20", "material": "8.8", "finish": "zinc-plated",
+           "checked": "2026-12-22"},
+          {"supplier": "acme", "part_number": "A-620", "material": "8.8", "checked": "2026-12-22"}]},
+        "M6x20 A2": {"supplier_parts": [
+          {"supplier": "wurth", "part_number": "0096 6 20", "material": "A2", "checked": "2026-12-22"}]},
+        "M6x20": {"supplier_parts": [
+          {"supplier": "wurth", "part_number": "0084 6 20", "material": "8.8", "finish": "zinc-plated",
+           "checked": "2026-12-22"},
+          {"supplier": "wurth", "part_number": "0096 6 20", "material": "A2", "checked": "2026-12-22"}]},
+        "M6": {"supplier_parts": [
+          {"supplier": "wurth", "part_number": "0317 6", "material": "8", "checked": "2026-12-22"}]}
+      }
+    }
+  ]
+}

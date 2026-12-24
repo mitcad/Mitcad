@@ -23,6 +23,9 @@
 //!   (Convert Mesh refuses it later, as for STL); a file that cannot be read
 //!   (not a zip archive, no model part, an extension it requires that is
 //!   not read) is refused in words.
+//! - A slicer's modifier volumes that set an infill density (mitcad#6068)
+//!   are no bodies: they become an Infill Zones feature on the body they lie
+//!   in.
 //!
 //! One undo step; nothing stays of a failed import.
 
@@ -35,6 +38,7 @@ use super::{
 };
 use crate::appearance::{self, AppearanceChange};
 use crate::document::{Document, ModelError};
+use crate::features::{FeatureDef, InfillZone, InfillZonesDef, ValueInput};
 use crate::ids::BodyUid;
 use crate::kernel::{Kernel, KernelError};
 use crate::transform::Transform;
@@ -74,6 +78,38 @@ struct PlannedBody {
     name: String,
     part: usize,
     mesh: mitcad_3mf::Mesh,
+    /// Its Infill Zones in the same coordinates (mitcad#6068).
+    zones: Vec<InfillZone>,
+}
+
+/// A body to import: its shape, its part (for its colour) and its Infill
+/// Zones.
+struct MadeBody<S> {
+    body: ImportBody<S>,
+    part: usize,
+    zones: Vec<InfillZone>,
+}
+
+/// The Infill Zones of a part (mitcad#6068), moved by `placement` when its
+/// body is.
+fn zones_of(
+    modifiers: &[mitcad_3mf::Modifier],
+    part: usize,
+    placement: Option<&mitcad_3mf::Placement>,
+) -> Vec<InfillZone> {
+    modifiers
+        .iter()
+        .filter(|m| m.part == part)
+        .map(|m| {
+            let mesh = placement.map_or_else(|| m.mesh.clone(), |p| m.mesh.placed(p));
+            InfillZone {
+                density: m.density,
+                share: None,
+                vertices: mesh.vertices,
+                triangles: mesh.triangles,
+            }
+        })
+        .collect()
 }
 
 /// A part placed more than once: a component of its body, placed by each
@@ -90,6 +126,7 @@ fn plan(model: mitcad_3mf::Model) -> (Vec<PlannedBody>, Vec<PlannedComponent>, u
     let mut top = Vec::new();
     let mut components = Vec::new();
     let mut baked = 0;
+    let modifiers = model.modifiers;
     for (index, part) in model.parts.into_iter().enumerate() {
         let (occurrences, others): (Vec<_>, Vec<_>) = part
             .placements
@@ -103,6 +140,7 @@ fn plan(model: mitcad_3mf::Model) -> (Vec<PlannedBody>, Vec<PlannedComponent>, u
                     name: part.name.clone(),
                     part: index,
                     mesh: part.mesh.placed(placement),
+                    zones: zones_of(&modifiers, index, Some(placement)),
                 });
             }
             components.push(PlannedComponent {
@@ -112,6 +150,7 @@ fn plan(model: mitcad_3mf::Model) -> (Vec<PlannedBody>, Vec<PlannedComponent>, u
                     name: part.name,
                     part: index,
                     mesh: part.mesh,
+                    zones: zones_of(&modifiers, index, None),
                 },
             });
         } else {
@@ -123,6 +162,7 @@ fn plan(model: mitcad_3mf::Model) -> (Vec<PlannedBody>, Vec<PlannedComponent>, u
                     name: part.name.clone(),
                     part: index,
                     mesh: part.mesh.placed(placement),
+                    zones: zones_of(&modifiers, index, Some(placement)),
                 });
             }
         }
@@ -223,15 +263,16 @@ impl<K: Kernel> Document<K> {
             }
             let color = colors[planned.part];
             match colored_body(kernel, &planned.mesh, color) {
-                Ok((shape, face_colors)) => Some((
-                    ImportBody {
+                Ok((shape, face_colors)) => Some(MadeBody {
+                    body: ImportBody {
                         name: Some(planned.name),
                         color,
                         shape,
                         face_colors,
                     },
-                    planned.part,
-                )),
+                    part: planned.part,
+                    zones: planned.zones,
+                }),
                 Err(e) => {
                     eprintln!("import: 3MF: {source}: {}: {e}", planned.name);
                     warnings.push(format!(
@@ -264,7 +305,8 @@ impl<K: Kernel> Document<K> {
 
         let label = format!("Import {source}");
         let depth = self.undo_depth();
-        match self.apply_3mf(path, name, wrap, top, components, &materials) {
+        let made = self.apply_3mf(path, name, wrap, top, components, &materials, &mut warnings);
+        match made {
             Ok((file, wrapper)) => {
                 self.merge_undo(depth, &label);
                 let file = match file {
@@ -294,14 +336,16 @@ impl<K: Kernel> Document<K> {
     /// component and one of the bodies of the component imported into, and
     /// the colours' appearances.
     #[allow(clippy::type_complexity)]
+    #[allow(clippy::too_many_arguments)]
     fn apply_3mf(
         &mut self,
         path: &str,
         name: Option<&str>,
         wrap: bool,
-        top: Vec<(ImportBody<K::Shape>, usize)>,
-        components: Vec<(String, (ImportBody<K::Shape>, usize), Vec<Transform>)>,
+        top: Vec<MadeBody<K::Shape>>,
+        components: Vec<(String, MadeBody<K::Shape>, Vec<Transform>)>,
         materials: &[Option<String>],
+        warnings: &mut Vec<String>,
     ) -> Result<(ImportedFile, Option<ImportWrapper>), ModelError> {
         let source = file_name(path);
         let label = format!("Import {source}");
@@ -319,7 +363,9 @@ impl<K: Kernel> Document<K> {
         let mut inputs = Vec::new();
         // Each base feature's bodies' parts, for their appearances.
         let mut parts_of: Vec<Vec<usize>> = Vec::new();
-        for (component_name, (body, part), occurrences) in components {
+        // And their Infill Zones (mitcad#6068).
+        let mut zones_of: Vec<Vec<Vec<InfillZone>>> = Vec::new();
+        for (component_name, MadeBody { body, part, zones }, occurrences) in components {
             let mut placements = occurrences.into_iter();
             let Some(first) = placements.next() else {
                 continue;
@@ -342,10 +388,17 @@ impl<K: Kernel> Document<K> {
                 ..BaseInput::new(vec![body])
             });
             parts_of.push(vec![part]);
+            zones_of.push(vec![zones]);
         }
         let structured = !made.is_empty();
         if !top.is_empty() {
-            let (bodies, parts): (Vec<_>, Vec<_>) = top.into_iter().unzip();
+            let (mut bodies, mut parts, mut zones) = (Vec::new(), Vec::new(), Vec::new());
+            for made in top {
+                bodies.push(made.body);
+                parts.push(made.part);
+                zones.push(made.zones);
+            }
+            zones_of.push(zones);
             inputs.push(BaseInput {
                 name: name.map(str::to_owned),
                 source: Some(source.clone()),
@@ -356,6 +409,7 @@ impl<K: Kernel> Document<K> {
         }
         let added = self.add_base_features(&label, inputs)?;
         self.colors_as_appearances(&added, &parts_of, materials)?;
+        self.add_imported_zones(&added, zones_of, warnings);
 
         let mut added = added.into_iter();
         for component in &mut made {
@@ -372,6 +426,36 @@ impl<K: Kernel> Document<K> {
             ImportedFile::Base(loose.ok_or_else(|| invalid("the import made no bodies"))?)
         };
         Ok((file, wrapper))
+    }
+
+    /// The modifier volumes of the imported bodies as their Infill Zones
+    /// (mitcad#6068); zones that cannot be one are left out with a warning.
+    fn add_imported_zones(
+        &mut self,
+        added: &[Imported],
+        zones_of: Vec<Vec<Vec<InfillZone>>>,
+        warnings: &mut Vec<String>,
+    ) {
+        for (imported, bodies) in added.iter().zip(zones_of) {
+            for (i, zones) in bodies.into_iter().enumerate() {
+                if zones.is_empty() {
+                    continue;
+                }
+                let body = BodyUid::new(imported.feature.uid, i as u32);
+                let component = self.body_component(body);
+                let def = FeatureDef::<ValueInput>::InfillZones(InfillZonesDef {
+                    body,
+                    zones,
+                    values: std::marker::PhantomData,
+                });
+                if let Err(e) = self.add_feature_to(&def, None, component) {
+                    warnings.push(format!(
+                        "{}: its infill zones are left out: {e}",
+                        self.body_name(body)
+                    ));
+                }
+            }
+        }
     }
 
     /// Each base material colour of the bodies as one appearance named after

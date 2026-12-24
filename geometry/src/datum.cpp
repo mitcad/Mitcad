@@ -2,12 +2,14 @@
 #include "mitcad/geometry/datum.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <limits>
 #include <memory>
 #include <mutex>
 #include <optional>
 #include <stdexcept>
+#include <string>
 #include <unordered_map>
 #include <utility>
 
@@ -22,6 +24,7 @@
 #include <BRepTools.hxx>
 #include <BRepTopAdaptor_FClass2d.hxx>
 #include <BRep_Tool.hxx>
+#include <ElCLib.hxx>
 #include <GCPnts_AbscissaPoint.hxx>
 #include <GProp_GProps.hxx>
 #include <GeomAPI_ProjectPointOnCurve.hxx>
@@ -46,7 +49,9 @@
 #include <ShapeAnalysis_Surface.hxx>
 #include <Standard_ErrorHandler.hxx>
 #include <Standard_Failure.hxx>
+#include <TopExp.hxx>
 #include <TopoDS.hxx>
+#include <TopoDS_Vertex.hxx>
 #include <gp_Ax3.hxx>
 #include <gp_Circ.hxx>
 #include <gp_Cone.hxx>
@@ -790,11 +795,11 @@ const char* analytic_kind(const TopoDS_Face& face) {
   } catch (const Standard_Failure&) {
     return nullptr;
   }
-  if (face_plane(face)) {
-    return "plane";
-  }
-  // The recognition of a large spline takes a while, and a pick asks on
-  // every move of the pointer: the answers are kept by the face's shape
+  // The recognition of a large spline takes a while, the test for a plane
+  // too (it tries a grid of points over every span of the whole surface:
+  // each pick near a worm asked it of each flank under the pointer,
+  // mitcad#6062), and a pick asks on every move of the pointer: the answers,
+  // the planes among them, are kept by the face's shape
   // (its location does not change the kind; the kept face keeps the
   // shape alive, so its address is not reused). Never freed: a static's
   // destructor would release OCCT handles after OCCT's own statics.
@@ -812,7 +817,9 @@ const char* analytic_kind(const TopoDS_Face& face) {
     }
   }
   const char* kind = nullptr;
-  if (const occ::handle<Geom_Surface> analytic = recognised_surface(face); !analytic.IsNull()) {
+  if (face_plane(face)) {
+    kind = "plane";
+  } else if (const occ::handle<Geom_Surface> analytic = recognised_surface(face); !analytic.IsNull()) {
     switch (GeomAdaptor_Surface(analytic).GetType()) {
     case GeomAbs_Cylinder:
       kind = "cylinder";
@@ -1124,6 +1131,136 @@ std::optional<gp_Pnt> flat_face_middle(const TopoDS_Face& face) {
     const gp_Pnt centre = props.CentreOfMass();
     const gp_Vec normal(plane->Axis().Direction());
     return centre.Translated(normal * -gp_Vec(plane->Location(), centre).Dot(normal));
+  } catch (const Standard_Failure&) {
+    return std::nullopt;
+  }
+}
+
+std::optional<EdgeCircle> edge_circle(const TopoDS_Edge& edge) {
+  if (edge.IsNull() || BRep_Tool::Degenerated(edge)) {
+    return std::nullopt;
+  }
+  const TopoDS_Edge forward_edge = TopoDS::Edge(edge.Oriented(TopAbs_FORWARD));
+  try {
+    OCC_CATCH_SIGNALS
+    constexpr double kFullTurn = 6.283185307179586;
+    const BRepAdaptor_Curve curve(forward_edge);
+    const double first = curve.FirstParameter();
+    const double last = curve.LastParameter();
+    if (curve.GetType() == GeomAbs_Circle) {
+      return EdgeCircle{curve.Circle(), std::min(kFullTurn, last - first)};
+    }
+    // As describe_edge reads it: a straight spline is a line first.
+    if (is_straight(forward_edge)) {
+      return std::nullopt;
+    }
+    const std::optional<gp_Circ> circle = recognised_circle(forward_edge);
+    if (!circle) {
+      return std::nullopt;
+    }
+    // The stored curve's parameter is no angle: the sweep is the angle from
+    // one end to the other, counter-clockwise as the edge runs; a whole
+    // turn where the ends meet.
+    const gp_Pnt start = curve.Value(first);
+    const gp_Pnt end = curve.Value(last);
+    if (start.Distance(end) <= kAnalytic) {
+      return EdgeCircle{*circle, kFullTurn};
+    }
+    double sweep = ElCLib::Parameter(*circle, end) - ElCLib::Parameter(*circle, start);
+    if (sweep <= 0.0) {
+      sweep += kFullTurn;
+    }
+    return EdgeCircle{*circle, sweep};
+  } catch (const Standard_Failure&) {
+    return std::nullopt;
+  }
+}
+
+namespace {
+
+// Whether a closed edge on a cylinder goes round its axis exactly once, in
+// either direction: the angles between points along it added up. The points
+// lie half a radius apart along the edge at the most, so that from one to the
+// next it turns by half a radian at the most and no turn is missed.
+bool once_round(const TopoDS_Edge& forward_edge, const gp_Cylinder& cylinder) {
+  constexpr double kFullTurn = 6.283185307179586;
+  constexpr double kMostSteps = 10000.0;
+  const BRepAdaptor_Curve curve(forward_edge);
+  const double length = GCPnts_AbscissaPoint::Length(curve);
+  const double needed = std::ceil(length / (0.5 * cylinder.Radius()));
+  if (!(needed >= 1.0 && needed <= kMostSteps)) {
+    return false;
+  }
+  const int steps = std::max(16, static_cast<int>(needed));
+  const gp_Ax3& frame = cylinder.Position();
+  const auto across = [&frame](const gp_Pnt& point) {
+    const gp_Vec from(frame.Location(), point);
+    return gp_Pnt2d(from.Dot(gp_Vec(frame.XDirection())), from.Dot(gp_Vec(frame.YDirection())));
+  };
+  const gp_Pnt2d start = across(curve.Value(curve.FirstParameter()));
+  gp_Pnt2d last = start;
+  double parameter = curve.FirstParameter();
+  double turned = 0.0;
+  for (int i = 1; i <= steps; ++i) {
+    gp_Pnt2d next = start; // the edge is closed
+    if (i < steps) {
+      const GCPnts_AbscissaPoint at(curve, length / steps, parameter);
+      if (!at.IsDone()) {
+        return false;
+      }
+      parameter = at.Parameter();
+      next = across(curve.Value(parameter));
+    }
+    turned += std::atan2(last.X() * next.Y() - last.Y() * next.X(), last.X() * next.X() + last.Y() * next.Y());
+    last = next;
+  }
+  // Back at its start: a whole number of turns.
+  return std::lround(std::abs(turned) / kFullTurn) == 1;
+}
+
+} // namespace
+
+std::optional<gp_Cylinder> rim_cylinder(const Shape& shape, int edge) {
+  if (edge < 0 || edge >= shape.edge_count()) {
+    return std::nullopt;
+  }
+  const TopoDS_Edge rim = TopoDS::Edge(shape.edge(edge).Oriented(TopAbs_FORWARD));
+  const std::array<int, 2> beside = shape.edge_faces(edge);
+  // Both the same: a seam, or no face.
+  if (BRep_Tool::Degenerated(rim) || beside[0] == beside[1]) {
+    return std::nullopt;
+  }
+  try {
+    OCC_CATCH_SIGNALS
+    TopoDS_Vertex first;
+    TopoDS_Vertex last;
+    TopExp::Vertices(rim, first, last);
+    if (first.IsNull() || last.IsNull() || !first.IsSame(last)) {
+      return std::nullopt;
+    }
+    int wall = -1;
+    for (const int face : beside) {
+      const char* found = face >= 0 ? analytic_kind(shape.face(face)) : nullptr;
+      if (found == nullptr || std::string(found) != "cylinder") {
+        continue;
+      }
+      if (wall >= 0) {
+        return std::nullopt;
+      }
+      wall = face;
+    }
+    if (wall < 0 || edge_circle(rim)) {
+      return std::nullopt;
+    }
+    const occ::handle<Geom_Surface> surface = analytic_surface(shape.face(wall));
+    if (surface.IsNull()) {
+      return std::nullopt;
+    }
+    const GeomAdaptor_Surface adaptor(surface);
+    if (adaptor.GetType() != GeomAbs_Cylinder || !once_round(rim, adaptor.Cylinder())) {
+      return std::nullopt;
+    }
+    return adaptor.Cylinder();
   } catch (const Standard_Failure&) {
     return std::nullopt;
   }

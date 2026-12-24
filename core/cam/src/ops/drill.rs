@@ -53,6 +53,39 @@ pub struct DrillOp {
     /// left out.
     #[serde(default, skip_serializing_if = "HoleOrder::is_nearest")]
     pub order: HoleOrder,
+    /// Tapping (H2b): each hole tapped at the spindle speed times the
+    /// pitch, in and out, as the controller's tapping cycle; none: drilled.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tap: Option<Tapping>,
+    /// Reaming or boring (H2c): how the tool comes out of each hole; none:
+    /// a drilling's rapid.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bore: Option<BoreOut>,
+}
+
+/// How a reaming or boring comes out of the hole (H2c).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum BoreOut {
+    /// At the feed, as it went in (G85, with a dwell G89).
+    Feed,
+    /// At the rapid rate, the spindle turning on: no post stops it (never
+    /// G86), whatever the name says.
+    StopSpindle,
+}
+
+/// How a drilling taps its holes (H2b).
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Tapping {
+    /// The tap's pitch (mm per turn).
+    pub pitch: f64,
+    /// A left-hand thread: the spindle turns counter-clockwise going in.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub left_hand: bool,
+    /// Rigid tapping (the feed locked to the spindle); else a floating
+    /// holder, which the dwell at the bottom serves.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub rigid: bool,
 }
 
 /// The order a drilling's holes are drilled in (idea I14).
@@ -353,17 +386,22 @@ pub fn drill_with(
     {
         return Err(CamError::new("A hole's position is not a number."));
     }
-    if op.depths.top - op.depths.bottom > tool.flute_length + 1e-9 {
-        return Err(CamError::new(
-            "The hole is deeper than the tool's flutes are long.",
-        ));
-    }
+    // A hole deeper than the flutes is the model's note, not a refusal
+    // (user 2026-12-15).
     if !(op.dwell.is_finite() && op.dwell >= 0.0) {
         return Err(CamError::new("The dwell must be zero or more seconds."));
     }
     if op.peck && op.dwell > 0.0 {
         return Err(CamError::new(
             "A dwell at the bottom is for drilling in one go, not with pecks.",
+        ));
+    }
+    if let Some(tap) = &op.tap {
+        return tap_holes(op, tap, hops);
+    }
+    if op.bore.is_some() && op.peck {
+        return Err(CamError::new(
+            "A reamer or a boring bar goes in and out in one go: no pecks.",
         ));
     }
     let reduced = op.peck && op.peck_reduction > 0.0;
@@ -418,7 +456,12 @@ pub fn drill_with(
                 });
             }
             done = z;
-            b.rapid([p[0], p[1], op.heights.retract]);
+            // Out at the feed when reaming or boring (H2c), else fast.
+            if op.bore == Some(BoreOut::Feed) {
+                b.line([p[0], p[1], op.heights.retract], feed);
+            } else {
+                b.rapid([p[0], p[1], op.heights.retract]);
+            }
         }
         if chip_break {
             b.rapid([p[0], p[1], op.heights.retract]);
@@ -434,6 +477,10 @@ pub fn drill_with(
         // Everything after the first rapid (to above the first hole at the
         // clearance height) is the cycle.
         let kind = match (op.peck, chip_break) {
+            // H2c.
+            (false, _) if op.bore == Some(BoreOut::StopSpindle) => CycleKind::BoreStop,
+            (false, _) if op.bore == Some(BoreOut::Feed) && op.dwell > 0.0 => CycleKind::BoreDwell,
+            (false, _) if op.bore == Some(BoreOut::Feed) => CycleKind::Ream,
             (false, _) if op.dwell > 0.0 => CycleKind::Dwell,
             (false, _) => CycleKind::Drill,
             (true, false) => CycleKind::Peck,
@@ -455,8 +502,78 @@ pub fn drill_with(
             peck,
             feed,
             dwell: op.dwell,
+            pitch: 0.0,
+            rigid: false,
         });
     }
+    Ok(path)
+}
+
+/// The toolpath of a tapping drilling (H2b), checked as [`drill_with`]
+/// checks: at each hole down from the retract height to the bottom and
+/// back up, both at the spindle speed times the pitch (the spindle turns
+/// the other way coming out), between holes as a drilling goes. Always a
+/// tapping cycle: a post writes it as the controller's cycle or refuses.
+fn tap_holes(op: &DrillOp, tap: &Tapping, hops: Option<&HopCheck>) -> Result<Toolpath, CamError> {
+    if !(tap.pitch.is_finite() && tap.pitch > 0.0) {
+        return Err(CamError::new("The tap's pitch must be more than zero."));
+    }
+    if op.peck {
+        return Err(CamError::new(
+            "A tap goes in and out in one go: tapping takes no pecks.",
+        ));
+    }
+    if !(op.cutting.spindle_rpm.is_finite() && op.cutting.spindle_rpm > 0.0) {
+        return Err(CamError::new(
+            "Tapping needs a spindle speed: the feed is the speed times the pitch.",
+        ));
+    }
+    if op.depths.bottom >= op.depths.top {
+        return Err(CamError::new("The bottom must be below the top."));
+    }
+    if op.depths.bottom >= op.heights.retract {
+        return Err(CamError::new(
+            "The bottom must be below the retract height.",
+        ));
+    }
+    let feed = op.cutting.spindle_rpm * tap.pitch;
+    let mut b = PathBuilder::new();
+    let mut order: Vec<[f64; 2]> = Vec::new();
+    let mut at = [0.0, 0.0];
+    for p in hole_order(&op.points, op.order) {
+        let low = !order.is_empty() && hops.is_some_and(|h| h.clear(at, p, op.heights.retract));
+        order.push(p);
+        if low {
+            b.rapid([p[0], p[1], op.heights.retract]);
+        } else {
+            b.retract_to(p, op.heights.clearance);
+            b.rapid([p[0], p[1], op.heights.retract]);
+        }
+        b.line([p[0], p[1], op.depths.bottom], feed);
+        b.line([p[0], p[1], op.heights.retract], feed);
+        at = p;
+    }
+    let end = b.at().expect("the tool is placed");
+    b.rapid([end[0], end[1], op.heights.clearance]);
+    let mut path = b.finish();
+    path.cycles.push(DrillCycle {
+        first: 1,
+        count: path.moves.len() - 1,
+        kind: if tap.left_hand {
+            CycleKind::TapLeft
+        } else {
+            CycleKind::Tap
+        },
+        holes: order,
+        clearance: op.heights.clearance,
+        retract: op.heights.retract,
+        bottom: op.depths.bottom,
+        peck: 0.0,
+        feed,
+        dwell: if tap.rigid { 0.0 } else { op.dwell },
+        pitch: tap.pitch,
+        rigid: tap.rigid,
+    });
     Ok(path)
 }
 
@@ -488,8 +605,11 @@ mod tests {
                 spindle_rpm: 3000.0,
                 feed: 200.0,
                 plunge_feed: 150.0,
+                ramp_feed: None,
             },
             order: Default::default(),
+            tap: None,
+            bore: None,
         }
     }
 
@@ -725,10 +845,11 @@ mod tests {
     }
 
     #[test]
-    fn a_hole_deeper_than_the_flutes_is_refused() {
+    fn a_hole_deeper_than_the_flutes_is_drilled() {
+        // The model notes it (user 2026-12-15: no fails to tick away).
         let mut t = Tool::flat_end_mill(5, 2.0);
         t.flute_length = 5.0;
-        assert!(drill(&op(false), &t).is_err());
+        assert!(drill(&op(false), &t).is_ok());
     }
 
     #[test]
@@ -764,6 +885,8 @@ mod tests {
                 bottom: -9.0,
                 peck: 3.0,
                 feed: 150.0,
+                pitch: 0.0,
+                rigid: false,
             }]
         );
         assert_eq!(

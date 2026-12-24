@@ -104,7 +104,12 @@ identifier=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$target/Con
 new_identifier=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$plist") || fail 'the new bundle has no identifier'
 new_version=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$plist") || fail 'the new bundle has no version'
 executable=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$plist") || fail 'the new bundle has no executable'
-[ "$new_identifier" = "$identifier" ] && [ "$new_version" = "$version" ] || fail 'the new bundle identifier or version does not match'
+# The identifier the application moves to (mitcad#3940): this version
+# already accepts it in the place of its own, and no other.
+moved_identifier=$identifier
+if [ "$identifier" = fi.nocodo.mitcad ]; then moved_identifier=org.mitcad.Mitcad; fi
+{ [ "$new_identifier" = "$identifier" ] || [ "$new_identifier" = "$moved_identifier" ]; } &&
+  [ "$new_version" = "$version" ] || fail 'the new bundle identifier or version does not match'
 case "$executable" in ''|*/*|.|..) fail 'the new bundle executable name is invalid' ;; esac
 [ -x "$source/Contents/MacOS/$executable" ] || fail 'the new bundle executable is missing'
 

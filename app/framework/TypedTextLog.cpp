@@ -2,6 +2,8 @@
 #include "framework/TypedTextLog.hpp"
 #include "framework/KeyPosition.hpp"
 
+#include "agent/PrivateMark.hpp"
+#include "mcp/LogRing.hpp"
 #include "platform/WindowsTestSync.hpp"
 
 #include <QAbstractNativeEventFilter>
@@ -14,6 +16,7 @@
 #include <QKeyEvent>
 #include <QKeySequence>
 #include <QLineEdit>
+#include <QPlainTextEdit>
 #include <QShortcut>
 #include <QShortcutEvent>
 #include <QSpinBox>
@@ -65,6 +68,17 @@ QString panelInputOf(const QWidget* edit) {
   return {};
 }
 
+// Logs what `field` holds after `prefix`. A field kept from agents (a
+// comment's text, an image's name; agent/PrivateMark.hpp) is logged whole
+// all the same, but an agent's ui_log gets the prefix only (mitcad#6274).
+void logTyped(const QWidget* field, const QString& prefix, const QString& text) {
+  if (agent::privateFromAgents(field)) {
+    mcp::logWithheld(prefix, text);
+  } else {
+    qInfo().noquote() << prefix + text;
+  }
+}
+
 // Logs the text of the field a widget that took the keyboard edits, each
 // time the user edits it, after the prefix (asked for each time: a dialog
 // may change its title). A spin box's text is its number without its
@@ -80,7 +94,7 @@ void logEdits(QWidget* focused, QLineEdit* edit, std::function<QString()> prefix
     } else if (const auto* whole = qobject_cast<const QSpinBox*>(focused)) {
       text = whole->cleanText();
     }
-    qInfo().noquote() << prefix() + text;
+    logTyped(edit, prefix(), text);
   };
   if (focused == edit) {
     QObject::connect(edit, &QLineEdit::textEdited, edit, log);
@@ -91,7 +105,7 @@ void logEdits(QWidget* focused, QLineEdit* edit, std::function<QString()> prefix
 
 void watchFileDialog(QFileDialog* dialog, QLineEdit* edit) {
   QObject::connect(edit, &QLineEdit::textChanged, edit, [dialog](const QString& text) {
-    qInfo().noquote() << QStringLiteral("File dialog %1: %2").arg(dialog->windowTitle(), text);
+    logTyped(dialog, QStringLiteral("File dialog %1: ").arg(dialog->windowTitle()), text);
   });
   if (!dialog->property(kWatched).toBool()) {
     dialog->setProperty(kWatched, true);
@@ -105,6 +119,21 @@ void watchFileDialog(QFileDialog* dialog, QLineEdit* edit) {
 
 void focusChanged(QWidget* now) {
   if (now == nullptr) {
+    return;
+  }
+  // A command panel's box of several lines (InputDef::multiLine; Add
+  // Annotation…'s Text, mitcad#6044): its text with each line break as a
+  // literal \n, one log line, at each change (the panel sets its text only
+  // with the box's signals blocked, so a change is the user's).
+  if (auto* lines = qobject_cast<QPlainTextEdit*>(now)) {
+    const QString input = panelInputOf(lines);
+    if (!input.isEmpty() && !lines->property(kWatched).toBool()) {
+      lines->setProperty(kWatched, true);
+      QObject::connect(lines, &QPlainTextEdit::textChanged, lines, [lines, input] {
+        logTyped(lines, QStringLiteral("Panel field %1: ").arg(input),
+                 lines->toPlainText().replace(QLatin1Char('\n'), QStringLiteral("\\n")));
+      });
+    }
     return;
   }
   QLineEdit* edit = textFieldOf(now);

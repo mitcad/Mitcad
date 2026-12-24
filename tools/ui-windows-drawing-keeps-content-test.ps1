@@ -76,20 +76,8 @@ if ($oldText -eq $text) { Ui-Fail 'the saved view has no subject of its bodies t
 [IO.File]::WriteAllText($older, $oldText)
 Write-Host 'ok   an older design file made: its view without a subject'
 
-# Sheet-At x y: the window point of a sheet point (mm), from the logged
-# "Drawing sheet view x0,y0 x1,y1 x2,y2" (sheet points (0, 0), (100, 0),
-# (0, 100)), as tools/ui-windows-drawings-test.ps1 has it.
-function Sheet-At([double]$X, [double]$Y) {
-  $view = Ui-LastMatch 'Drawing sheet view ([-0-9.,]+ [-0-9.,]+ [-0-9.,]+)'
-  if (-not $view) { Ui-Fail 'the app did not log the drawing''s sheet' }
-  $p = $view -split ' ' | ForEach-Object { , ($_ -split ',' | ForEach-Object { [double]::Parse($_, [Globalization.CultureInfo]::InvariantCulture) }) }
-  $px = $p[0][0] + ($p[1][0] - $p[0][0]) * $X / 100 + ($p[2][0] - $p[0][0]) * $Y / 100
-  $py = $p[0][1] + ($p[1][1] - $p[0][1]) * $X / 100 + ($p[2][1] - $p[0][1]) * $Y / 100
-  return @([int][Math]::Round($px), [int][Math]::Round($py))
-}
-
 function Sheet-Click([double]$X, [double]$Y) {
-  $at = Sheet-At $X $Y
+  $at = Ui-SheetAt $X $Y
   Ui-Click $at[0] $at[1]
   Ui-Sync
 }

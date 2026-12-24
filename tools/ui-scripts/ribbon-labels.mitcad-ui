@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-# Preferences › Display › Toolbar labels (mitcad#1936, GitHub
+# Preferences › Appearance › Toolbar labels (mitcad#1936, GitHub
 # mitcad/Mitcad#356), run in the layout the wrapper starts (Floating and
 # Docked):
 #   1. The default: Labels under icons on Windows and Linux in both
@@ -33,7 +33,7 @@ click-logged '^Ribbon tab SOLID at '
 wait-idle
 
 # 1. The default, then Icons only.
-command tools.preferences.display
+command tools.preferences.appearance
 focus-dialog '^(Preferences|Settings)$'
 expect-widget-property ribbonLabels currentIndex ${MITCAD_TEST_LABELS_DEFAULT}
 qt-choice ribbonLabels 'Icons only'
@@ -45,7 +45,7 @@ capture-toolbar-height iconsHeight
 
 # 2. Labels under icons.
 mark
-command tools.preferences.display
+command tools.preferences.appearance
 focus-dialog '^(Preferences|Settings)$'
 expect-widget-property ribbonLabels currentIndex 0
 qt-choice ribbonLabels 'Labels under icons'
@@ -92,7 +92,7 @@ wait-log '^Ribbon collapsed SOLID: (?!CREATE, (?!MODIFY)).*(INSPECT|INSERT)'
 window-resize 1500 900
 wait-idle
 mark
-command tools.preferences.display
+command tools.preferences.appearance
 focus-dialog '^(Preferences|Settings)$'
 expect-widget-property ribbonLabels currentIndex 1
 qt-choice ribbonLabels 'Icons only'

@@ -13,6 +13,7 @@
 
 #include <functional>
 #include <map>
+#include <memory>
 #include <optional>
 #include <utility>
 #include <vector>
@@ -35,6 +36,7 @@
 #include "PointMarkers.hpp"
 #include "SketchLengthText.hpp"
 #include "SketchModel.hpp"
+#include "SketchView.hpp"
 
 class QFontMetricsF;
 class QPainter;
@@ -132,7 +134,7 @@ public:
   };
 
   // Drawn by `view` (a layer of its own, hidden at first).
-  SketchOverlay(SketchController& controller, OcctViewer& view);
+  SketchOverlay(SketchController& controller, SketchView& view);
 
   // Drawn by the view or not (as a widget's show and hide): hidden, the
   // next sketch edit logs its axes, highlights and badge again.
@@ -211,7 +213,7 @@ public:
   // those that come near `area` (view pixels). Not a line standing for a
   // sketch axis, which the overlay draws itself.
   static std::vector<CurveStroke> curveStrokes(const SketchModel& model, const Projection& projection,
-                                               const OcctViewer& viewer, const QRectF& area);
+                                               const SketchView& viewer, const QRectF& area);
   // The halos of `halos` as paintDimensionHalo paints them, each one that
   // reaches a curve of `curves` kept off the curves' strokes
   // (mitcad#4948, DimensionHaloCurves.hpp), so that a sketch curve stays
@@ -481,6 +483,12 @@ private:
   // last of idleHighlights; painted again over a tool's dimension preview
   // (mitcad#4792).
   std::vector<std::pair<QString, QColor>> hoverHighlights() const;
+  // Show › Unconstrained's highlights (mitcad#5804), the first of
+  // idleHighlights: the curves and points that are not fully constrained
+  // while the option is on, the points only while Show points is on; and
+  // their colour (sketchUnconstrainedHighlight, see-through).
+  QStringList unconstrainedHighlights() const;
+  QColor unconstrainedColor() const;
   // The colour a picking tool's accepted picks are painted in (mitcad#3648).
   QColor pickedColor() const;
   // Sketch entities (and body geometry as sketch entities, mitcad#256)
@@ -545,8 +553,8 @@ private:
   void logStepRevealDrawn(const std::vector<Glyph>& drawn);
 
   SketchController& m_c;
-  OcctViewer& m_view;
-  ViewPaintLayer* m_layer = nullptr; // what the view draws it in
+  SketchView& m_view;
+  std::unique_ptr<SketchViewLayer> m_layer; // what the view draws it in
   QFont m_font;
   // The badge's room last given to the view (OcctViewer::setBadgeWidth).
   int m_badgeRoom = 0;
@@ -580,6 +588,7 @@ private:
   QString m_loggedHighlights;
   QString m_loggedHover; // "Sketch overlay hover:" (mitcad#3270)
   QString m_loggedPicks; // "Sketch overlay picks:" (mitcad#3648)
+  QString m_loggedUnconstrained; // "Sketch overlay unconstrained:" (mitcad#5804)
   // The last "Sketch overlay lines:" line logged (mitcad#1619).
   QString m_loggedHighlightLines;
   QString m_loggedLaidDashes; // "Sketch overlay laid dashes:" (mitcad#3076)

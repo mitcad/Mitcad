@@ -1,0 +1,74 @@
+# SPDX-License-Identifier: MIT
+# Send to a manufacturing service (mitcad#2043, app/COMMANDS.md "Send to a
+# manufacturing service") on send-to-service.json, saved as vise.mitcad: the
+# solids Jaw (F1.b0, with a drawing) and Guide (F2.b0), the sheet-metal body
+# Tray (F5.b0) and the open surface Skin (F7.b0).
+#   1. Nothing selected: the CNC tab's command asks for a body; the Sheet
+#      Parts tab's takes the only sheet-metal body, suggests a Zip beside
+#      the design, writes it, shows it and opens the sheet metal quote.
+#   2. A face of Jaw and one of Guide selected: both bodies and Jaw's
+#      drawing in one Zip, and the machining quote opened.
+#   3. A surface is refused in words: no Zip, no page.
+# The wrappers read the Zips (names, STEP, PDF, DXF). No browser and no file
+# manager open: MITCAD_TEST_LOG_URLS=1 logs the address and the file.
+# Run by tools/ui-send-to-service-test.sh (Linux), tools/ui-windows-send-to-
+# service-test.ps1 and tools/ui-macos-send-to-service-test.sh.
+expect-ever 'View area'
+wait-idle
+
+# 1. The only sheet-metal body, without a selection.
+mark
+command make.send_to_jlccnc
+wait-log '^make[.]send_to_jlccnc: no body selected$' 20
+mark
+command sheet.send_to_jlccnc
+focus-dialog '^Send to JLCCNC Sheet Metal$'
+expect-log '^sheet[.]send_to_jlccnc suggests .*vise - Tray - JLCCNC[.]zip$'
+key Return
+focus-main
+wait-log '^sheet[.]send_to_jlccnc wrote .*vise - Tray - JLCCNC[.]zip: Tray[.]step [|] Tray[.]dxf$' 60
+wait-log '^Show file [(]test, not opened[)]: .*vise - Tray - JLCCNC[.]zip$' 10
+wait-log '^Open URL [(]test, not opened[)]: https://jlccnc[.]com/sheet-metal-quote$' 10
+expect-file '${MITCAD_TEST_WORK}/vise - Tray - JLCCNC.zip'
+wait-idle
+
+# 2. Two bodies, picked by their faces.
+command view.iso
+command view.fit
+wait-idle
+mark
+idle-pick-places
+wait-log '^Pick face F1[.]b0/[^ ]+ at ' 20
+click-pick 'face F1[.]b0/'
+wait-log '^Selected: 1 face ' 30
+click-pick 'face F2[.]b0/' ctrl
+wait-log '^Selected: 2 faces ' 30
+mark
+command make.send_to_jlccnc
+focus-dialog '^Send to JLCCNC$'
+expect-log '^make[.]send_to_jlccnc suggests .*vise - JLCCNC[.]zip$'
+key Return
+focus-main
+wait-log '^make[.]send_to_jlccnc wrote .*vise - JLCCNC[.]zip: Jaw[.]step [|] Guide[.]step [|] Jaw[.]pdf$' 60
+wait-log '^Show file [(]test, not opened[)]: .*vise - JLCCNC[.]zip$' 10
+wait-log '^Open URL [(]test, not opened[)]: https://jlccnc[.]com/cnc-machining-quote$' 10
+expect-file '${MITCAD_TEST_WORK}/vise - JLCCNC.zip'
+wait-idle
+
+# 3. A surface: refused, nothing opened.
+key Escape
+wait-idle
+mark
+idle-pick-places
+wait-log '^Pick face F7[.]b0/[^ ]+ at ' 20
+click-pick 'face F7[.]b0/'
+wait-log '^Selected: 1 face ' 30
+mark
+command make.send_to_jlccnc
+focus-dialog '^Send to JLCCNC$'
+key Return
+focus-main
+wait-log '^make[.]send_to_jlccnc refused: a body to send is an open surface, ' 30
+wait-idle
+expect-no-log '^Open URL '
+expect-no-log '^Show file '

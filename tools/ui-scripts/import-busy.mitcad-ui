@@ -1,0 +1,42 @@
+# SPDX-License-Identifier: MIT
+# An import that finishes while a job holds the model (mitcad#6319), on the
+# DWG reader's test drawing that the wrapper writes (MITCAD_BUSY_DWG, a
+# file truss.dwg; mitcad-cli import-dwg --write-test):
+#   1. The file opens through the import process, each of its items made
+#      slower (MITCAD_TEST_RECOMPUTE_DELAY_MS=import_dwg=<ms>), and a job of
+#      the test's own takes the model meanwhile (hold-model-job).
+#   2. The import process ends: nothing is installed and nothing is said
+#      while the job runs.
+#   3. The job ends: the design opens, once, with its report.
+# Run by tools/ui-import-busy-test.sh (Linux, hidden Xvfb) and
+# tools/ui-windows-import-busy-test.ps1 (Windows).
+wait-idle
+
+# 1. The import runs; a job takes the model.
+mark
+open-file '${MITCAD_BUSY_DWG}'
+wait-log '^Import of truss[.]dwg started$' 60
+hold-model-job true
+wait-log '^Computing test hold started$'
+
+# 2. It finishes while the job runs.
+wait-log '^Import of truss[.]dwg waits until the model is idle$' 60
+sleep 300
+expect-model-busy true
+expect-no-log-now '^Computing truss[.]dwg|^Imported truss[.]dwg|^Import of truss[.]dwg goes on'
+
+# 3. The job's end: opened, with its report.
+mark
+hold-model-job false
+wait-log '^Computing test hold done in ' 30
+wait-log '^Import of truss[.]dwg goes on: the model is idle$' 30
+wait-log '^Imported truss[.]dwg: 6 bodies' 60
+focus-dialog '^Import Report$' 30
+key Return
+focus-main
+wait-idle
+# Once.
+mark
+sleep 300
+expect-no-log '^Imported truss[.]dwg|^Import of truss[.]dwg'
+expect-never 'The document was read while a job computes it|Could not read the imported design|^Command .* refused|TestDriver: FAIL'

@@ -19,7 +19,7 @@ UI_TIMEOUT=180
 export MITCAD_TEST_WORK=$UI_OUT/files
 mkdir -p "$MITCAD_TEST_WORK"
 "$cli" run "$here/ui-scripts/drawing-title-block-sheets.json" --save "$MITCAD_TEST_WORK/sheets.mitcad" || exit 1
-MITCAD_TEST_INPUT=$here/ui-scripts/drawing-title-block-sheets.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$here/ui-scripts/drawing-title-block-sheets.mitcad-ui \
   ui_run_app drawing-title-block-sheets --ui=qt --no-recovery --no-mcp --open "$MITCAD_TEST_WORK/sheets.mitcad"
 ui_expect_log '^TestDriver: done' 'Done wrote the block onto the sheet edited; the sheet edited deleted ended the editor'
 ui_expect_no_log 'TestDriver: FAIL' 'no failed title block sheets assertion'

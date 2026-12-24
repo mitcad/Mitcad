@@ -239,6 +239,14 @@ const TestDriver::StepSpec kStepSpecs[] = {
     // A drop-down's shown option readable on its field, in the theme's text
     // colour (mitcad#5716: Extrude's drop-downs in the dark theme).
     {"expect-choice-readable", 2, 2, TestDriver::kIdle},
+    // The window focus-dialog chose moved as a user drags it by its title
+    // bar (mitcad#6043: Parameters onto a second screen): its frame's
+    // top-left corner x and y from the top-left corner of the main window's
+    // screen's available area, also onto another screen.
+    {"dialog-move", 2, 2, TestDriver::kInputOfTarget},
+    // A widget with the keyboard shows it with a ring in the accent
+    // (mitcad#6317: a card's settings button).
+    {"expect-focus-ring", 1, 1, TestDriver::kIdle},
 };
 
 // A menu whose rows' style options a step can make (expect-accent-highlight).
@@ -345,6 +353,16 @@ void TestDriver::runWidgetStep(const QString& name, const QStringList& a, int li
       if (mac::test::active()) { return mac::test::textMatches(id, re); }
       QWidget* window = m_main.data();
       const auto* input = window ? window->findChild<QLineEdit*>(id) : nullptr;
+      if (input == nullptr && window != nullptr) {
+        // A text field with a button beside it (InputDef::onButton): the
+        // row's name is on the line holding both (mitcad#5836).
+        if (const auto* line = window->findChild<QWidget*>(id)) {
+          input = line->findChild<QLineEdit*>();
+        }
+      }
+      if (input) {
+        m_waitDetail = QStringLiteral("shown '%1'").arg(input->text());
+      }
       if (input == nullptr && window != nullptr) {
         // A text box of several lines (mitcad#2029): its lines joined by \n.
         if (const auto* lines = window->findChild<QPlainTextEdit*>(id)) {
@@ -1249,7 +1267,9 @@ void TestDriver::runWidgetStep(const QString& name, const QStringList& a, int li
     // mitcad/Mitcad#1735), within a pixel, as the layout settles: `top`,
     // their tops (a list of picks and its ✕); `first-line`, the first's
     // middle and the middle of the second's first line of text, from the
-    // top of its contents in its font (a check box and its wrapped text).
+    // top of its text in its font (a check box and its wrapped text; a
+    // field and its label, whose text a form's row centers in the label's
+    // height, mitcad#6089).
     const QString firstName = a.at(0);
     const QString secondName = a.at(1);
     const QString mode = a.at(2);
@@ -1271,7 +1291,19 @@ void TestDriver::runWidgetStep(const QString& name, const QStringList& a, int li
           int wanted = secondTop;
           if (mode == QLatin1String("first-line")) {
             at = firstTop + first->height() / 2;
-            wanted = secondTop + second->contentsRect().top() + second->fontMetrics().height() / 2;
+            const QRect contents = second->contentsRect();
+            const int line = second->fontMetrics().height();
+            int above = 0; // the room over a label's text
+            if (const auto* label = qobject_cast<QLabel*>(second); label != nullptr) {
+              const int text = (label->hasHeightForWidth() ? label->heightForWidth(label->width())
+                                                           : label->sizeHint().height()) -
+                               (label->height() - contents.height());
+              const int spare = std::max(0, contents.height() - text);
+              above = label->alignment().testFlag(Qt::AlignVCenter)  ? spare / 2
+                      : label->alignment().testFlag(Qt::AlignBottom) ? spare
+                                                                     : 0;
+            }
+            wanted = secondTop + contents.top() + above + line / 2;
           }
           m_waitDetail = QStringLiteral("%1 at %2 (%3 high), %4 at %5 (%6 high): %7 against %8")
                              .arg(firstName)
@@ -1521,6 +1553,70 @@ void TestDriver::runWidgetStep(const QString& name, const QStringList& a, int li
         },
         6, QStringLiteral("the shown option of %1 is not readable in the theme's text color").arg(a.at(0)),
         [this] { qDebug().noquote() << QStringLiteral("TestDriver: choice readable: %1").arg(m_waitDetail); });
+  } else if (name == QLatin1String("dialog-move")) {
+    double x = 0;
+    double y = 0;
+    QWidget* window = targetWindow();
+    if (!window || window == m_main.data() || !m_main || m_main->screen() == nullptr || !toNumber(a.at(0), x) ||
+        !toNumber(a.at(1), y) || std::abs(x) > 10000 || std::abs(y) > 10000) {
+      fail(line, QStringLiteral("dialog-move requires a focused dialog, a main window and offsets -10000..10000"));
+      return;
+    }
+    const QPoint place = m_main->screen()->availableGeometry().topLeft() + QPoint(qRound(x), qRound(y));
+    window->move(place);
+    qDebug().noquote() << QStringLiteral("TestDriver: dialog moved to %1,%2").arg(place.x()).arg(place.y());
+    m_notBefore = std::max(m_notBefore, m_clock.elapsed() + 300);
+  } else if (name == QLatin1String("expect-focus-ring")) {
+    // The ring of the widget with the keyboard as its window draws it
+    // (mitcad#6317): at the middle of each edge, within 3 px of it, a pixel
+    // of the accent. What is behind the ring is read just inside its
+    // top-left corner, clear of the ring and of an icon in the middle.
+    const QString widgetName = a.at(0);
+    whenReady(
+        [this, widgetName] {
+          const QWidget* widget = namedWidget(m_main.data(), widgetName);
+          if (widget == nullptr || !widget->isVisible()) {
+            m_waitDetail = QStringLiteral("no visible widget %1").arg(widgetName);
+            return false;
+          }
+          if (!widget->hasFocus()) {
+            m_waitDetail = QStringLiteral("%1 does not have the keyboard").arg(widgetName);
+            return false;
+          }
+          QWidget* window = widget->window();
+          const QRect area(widget->mapTo(window, QPoint(0, 0)), widget->size());
+          const QImage shot = window->grab(area).toImage().convertToFormat(QImage::Format_RGB32);
+          if (shot.width() < 12 || shot.height() < 12) {
+            m_waitDetail = QStringLiteral("%1 is only %2x%3").arg(widgetName).arg(shot.width()).arg(shot.height());
+            return false;
+          }
+          const QColor accent = accentColor(surfacePalette(widget));
+          const int deep = std::max(1, qRound(3.0 * shot.devicePixelRatio()));
+          const int inside = std::min({qRound(5.0 * shot.devicePixelRatio()), shot.width() / 2, shot.height() / 2});
+          const QColor background = shot.pixelColor(inside, inside);
+          const QPoint middle = shot.rect().center();
+          // The worst edge's nearest pixel to the accent.
+          int off = 0;
+          for (int edge = 0; edge < 4; ++edge) {
+            int nearest = std::numeric_limits<int>::max();
+            for (int i = 0; i < deep; ++i) {
+              const QPoint at = edge == 0   ? QPoint(middle.x(), i)
+                                : edge == 1 ? QPoint(middle.x(), shot.height() - 1 - i)
+                                : edge == 2 ? QPoint(i, middle.y())
+                                            : QPoint(shot.width() - 1 - i, middle.y());
+              nearest = std::min(nearest, channelDistance(shot.pixelColor(at), accent));
+            }
+            off = std::max(off, nearest);
+          }
+          const double contrast = contrastRatio(accent, background);
+          m_waitDetail = QStringLiteral("%1: accent %2 on %3, %4:1 (at least 3:1), off by %5 at the worst edge")
+                             .arg(widgetName, accent.name(), background.name())
+                             .arg(contrast, 0, 'f', 1)
+                             .arg(off);
+          return off <= 24 && contrast >= 3.0;
+        },
+        6, QStringLiteral("%1 shows no focus ring").arg(widgetName),
+        [this] { qDebug().noquote() << QStringLiteral("TestDriver: focus ring: %1").arg(m_waitDetail); });
   }
 }
 

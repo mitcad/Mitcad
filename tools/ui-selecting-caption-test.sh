@@ -28,7 +28,9 @@ cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 # The design and the screenshots, written again by each run.
 work=$root/build/ui-selecting-caption
 mkdir -p "$work"
-export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=100
+# Without the design locks of a run stopped while its design was open (mitcad#6030).
+ui_clear_design_locks "$work"
+export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/selecting-caption.mitcad-ui
 "$cli" run "$here/ui-scripts/sketch-blend-curve.json" --save "$work/selecting.mitcad" > "$work/cli.log" 2>&1 ||
   { cat "$work/cli.log"; ui_fail "mitcad-cli"; }

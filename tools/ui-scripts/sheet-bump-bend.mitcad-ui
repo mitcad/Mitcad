@@ -1,0 +1,189 @@
+# SPDX-License-Identifier: MIT
+# Bump Bending's panel (mitcad#6029, follow-up of mitcad#5823; app/COMMANDS.md
+# "Bump Bending"), on sheet-bump-bend.json (rules F1: t = 2, bend radius 1,
+# K = 0.44; the 200 x 200 Face F3 with the Flange F4 over its edge c1, a
+# 90 degree bend of 40 mm inside radius; apart from it Sketch F5 on XY: the
+# lines c3 and c8 with the quarter arc c6 of radius 40 between them, in
+# front of the face toward the view's left, clear of the Floating panel):
+#   1. Bump Bending on the flange's bend: Automatic by default; Compare
+#      Sections on, off and on again, each previewed; OK makes five hits of
+#      the rules' 1 mm radius (four leave more than 0.5 mm), the comparison
+#      lines kept.
+#   2. Edited from the timeline: the replaced bend loaded back (it is no
+#      longer on the body after the feature), Automatic as it was; Manual
+#      (its Number of Bends starts at 9) and Compare Sections off: nine
+#      hits, no comparison lines.
+#   3. Edited again: Number of Bends 9 loaded; 6: six hits.
+#   4. Bump Bending on the section c3, c6, c8 (no bend): Automatic, OK: a
+#      second sheet of five hits; edited, its section loaded, Manual with
+#      Number of Bends 7: seven hits.
+# Run by tools/ui-sheet-bump-bend-test.sh (Linux) in the Floating and the
+# Docked layout.
+expect-ever 'View area'
+wait-idle 30
+key F6
+wait-idle 30
+command view.iso
+wait-idle 30
+command view.fit
+wait-idle 30
+# The camera settled before the command logs where the faces are.
+sleep 800
+
+# 1. The flange's bend, Automatic; Compare Sections on, off and on.
+mark
+command sheet.bump_bend
+wait-log '^Command Bump Bending started' 30
+wait-log '^Pick places:' 30
+wait-idle 30
+expect-choice-text mode '^Automatic$'
+mark
+click-pick 'face F3[.]b0/F4:sheet_bend_(front|back)[(]0[)] at '
+wait-log '^Preview Bump Bending: ok' 60
+wait-idle 30
+expect-no-log '^Panel Bump Bending error: '
+reveal-widget input_compare
+wait-idle 30
+mark
+click-logged '^Panel Bump Bending input compare at '
+wait-log '^Preview Bump Bending: ok' 60
+wait-idle 30
+mark
+click-logged '^Panel Bump Bending input compare at '
+wait-log '^Preview Bump Bending: ok' 60
+wait-idle 30
+mark
+click-logged '^Panel Bump Bending input compare at '
+wait-log '^Preview Bump Bending: ok' 60
+wait-idle 30
+expect-no-log '^Panel Bump Bending error: '
+focus-main
+mark
+button '^OK$'
+wait-log '^Added bump bending of a bend, automatic within ' 60
+wait-log '^Added Bump Bending as F6$' 60
+wait-idle 30
+expect-never 'Failed features: [^n]'
+expect-model-text '{"query":"bend_table","body":"F3.b0"}' 'bends' '^5$'
+expect-model-text '{"query":"feature","uid":"F6"}' 'def.compare' '^true$'
+expect-model-text '{"query":"feature_inputs","uid":"F6"}' 'stored' '^true$'
+
+# 2. Edited: the bend loaded back; Manual, Number of Bends 9, Compare
+#    Sections off.
+mark
+dblclick-logged '^Timeline SheetBumpBend1 at '
+wait-log '^Editing F6 with Bump Bending$' 30
+wait-log '^Preview Bump Bending: ok' 60
+wait-idle 30
+expect-no-log '^Panel Bump Bending error: '
+expect-choice-text mode '^Automatic$'
+mark
+qt-choice input_mode 'Manual'
+wait-log '^Panel Bump Bending input count at ' 30
+wait-log '^Preview Bump Bending: ok' 60
+wait-idle 30
+# Manual's Number of Bends starts at 9.
+expect-input-text count '^9$'
+reveal-widget input_compare
+wait-idle 30
+mark
+click-logged '^Panel Bump Bending input compare at '
+wait-log '^Preview Bump Bending: ok' 60
+wait-idle 30
+expect-no-log '^Panel Bump Bending error: '
+focus-main
+mark
+button '^OK$'
+wait-log '^Edited F6$' 60
+wait-idle 30
+expect-never 'Failed features: [^n]'
+expect-model-text '{"query":"bend_table","body":"F3.b0"}' 'bends' '^9$'
+# (The panel keeps a value given in it as a parameter of the design: the
+# count is the number 9 or the parameter that holds it.)
+expect-model-text '{"query":"feature","uid":"F6"}' 'def.count' '^(9|d[0-9]+)$'
+expect-model-text '{"query":"feature_inputs","uid":"F6"}' 'stored' '^false$'
+
+# 3. Edited again: Number of Bends 9 loaded, 6 given.
+mark
+dblclick-logged '^Timeline SheetBumpBend1 at '
+wait-log '^Editing F6 with Bump Bending$' 30
+wait-log '^Preview Bump Bending: ok' 60
+wait-idle 30
+expect-choice-text mode '^Manual$'
+expect-input-text count '^9$'
+reveal-widget input_count
+wait-idle 30
+mark
+type-in '^Panel Bump Bending input count at ' '6'
+wait-log '^Preview Bump Bending: ok' 60
+wait-idle 30
+expect-no-log '^Panel Bump Bending error: '
+focus-main
+mark
+button '^OK$'
+wait-log '^Edited F6$' 60
+wait-idle 30
+expect-never 'Failed features: [^n]'
+expect-model-text '{"query":"bend_table","body":"F3.b0"}' 'bends' '^6$'
+
+# 4. A section: c3, c6 and c8 of Sketch F5, Automatic; edited to Manual 7.
+mark
+command sheet.bump_bend
+wait-log '^Command Bump Bending started' 30
+wait-idle 30
+expect-choice-text rules '^SheetRules1'
+reveal-widget input_section
+wait-idle 30
+mark
+click-logged '^Panel Bump Bending input section at '
+wait-log '^Sketch entity F5/c8 at ' 30
+wait-idle 30
+# Each part of the section is previewed (and refused) before the next
+# pick: its preview logs after the idle point, so the next mark waits for
+# it, or its error would fall after that mark.
+mark
+click-logged '^Sketch entity F5/c3 at '
+wait-log '^Preview Bump Bending: failed: the profile has no curve between two lines' 60
+wait-idle 30
+mark
+click-logged '^Sketch entity F5/c6 at '
+wait-log '^Preview Bump Bending: failed: the profile ends in a curve' 60
+wait-idle 30
+mark
+click-logged '^Sketch entity F5/c8 at '
+wait-log '^Preview Bump Bending: ok' 60
+wait-idle 30
+expect-no-log '^Panel Bump Bending error: '
+focus-main
+mark
+button '^OK$'
+wait-log '^Added bump bending of a section of 3 curve[(]s[)], distance 100 mm, automatic within ' 60
+wait-log '^Added Bump Bending as F7$' 60
+wait-idle 30
+expect-never 'Failed features: [^n]'
+expect-model-text '{"query":"bend_table","body":"F7.b0"}' 'bends' '^5$'
+mark
+dblclick-logged '^Timeline SheetBumpBend2 at '
+wait-log '^Editing F7 with Bump Bending$' 30
+wait-log '^Preview Bump Bending: ok' 60
+wait-idle 30
+expect-input-text distance '^100( mm)?$'
+mark
+qt-choice input_mode 'Manual'
+wait-log '^Panel Bump Bending input count at ' 30
+wait-idle 30
+reveal-widget input_count
+wait-idle 30
+mark
+type-in '^Panel Bump Bending input count at ' '7'
+wait-log '^Preview Bump Bending: ok' 60
+wait-idle 30
+expect-no-log '^Panel Bump Bending error: '
+focus-main
+mark
+button '^OK$'
+wait-log '^Edited F7$' 60
+wait-idle 30
+expect-never 'Failed features: [^n]'
+expect-model-text '{"query":"bend_table","body":"F7.b0"}' 'bends' '^7$'
+expect-model-text '{"query":"bend_table","body":"F3.b0"}' 'bends' '^6$'

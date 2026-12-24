@@ -16,7 +16,7 @@
 #      the Solid tab; a narrow window (820 px, the driver's least width)
 #      with the tall selection card (GitHub mitcad/Mitcad#916's second
 #      picture: the cube stays at the right edge).
-#   2. Compact view on (Preferences > Display), applied at once: the wide
+#   2. Compact view on (Preferences > Appearance), applied at once: the wide
 #      window on the Assembly tab nests the cube beside the tabs, the search
 #      moved left; the selection card and Box's Command card start below it;
 #      1280 x 720 on the Assembly tab nests too (no size limit); the narrow
@@ -30,9 +30,9 @@ command view.iso
 command view.fit
 wait-idle
 
-# The cube at 75 % (Preferences > Display).
+# The cube at 75 % (Preferences > 3D View).
 mark
-command tools.preferences.display
+command tools.preferences.view3d
 focus-dialog '^(Preferences|Settings)$'
 expect-widget-property preferencesCompactView checked false
 qt-choice preferencesCubeSize '75 %'
@@ -107,7 +107,7 @@ wait-idle
 click-logged '^Ribbon tab ASSEMBLY at '
 wait-log '^Ribbon tab shown: ASSEMBLY$'
 wait-idle
-command tools.preferences.display
+command tools.preferences.appearance
 focus-dialog '^(Preferences|Settings)$'
 focus-widget preferencesCompactView
 key Space
@@ -170,7 +170,7 @@ expect-cube-corner nested at-right
 
 # 150 %: the larger corner nested in the wide window; back to 75 %.
 mark
-command tools.preferences.display
+command tools.preferences.view3d
 focus-dialog '^(Preferences|Settings)$'
 qt-choice preferencesCubeSize '150 %'
 wait-log '^Orientation cube corner 150 %: area 285, '
@@ -181,7 +181,7 @@ wait-idle
 expect-cube-corner nested at-right
 wait-log '^Floating cube corner: in ribbon at [0-9]+,[0-9]+ 285x285$'
 mark
-command tools.preferences.display
+command tools.preferences.view3d
 focus-dialog '^(Preferences|Settings)$'
 qt-choice preferencesCubeSize '75 %'
 wait-log '^Orientation cube corner 75 %: area 143, '
@@ -193,7 +193,7 @@ expect-cube-corner nested at-right
 
 # 3. Compact view off again: below the rows at once, the panel whole.
 mark
-command tools.preferences.display
+command tools.preferences.appearance
 focus-dialog '^(Preferences|Settings)$'
 focus-widget preferencesCompactView
 key Space

@@ -19,9 +19,9 @@ machine.
 
 | Tab | Groups and commands |
 |---|---|
-| **3D Print** | **Slice**: **Send to Slicer** ([Sending bodies to a slicer](outputs.md#sending-bodies-to-a-slicer)), first on the tab. **Printers**: **Printers…**, **Processes…** ([Print settings](appearances-and-rendering.md#print-settings)) and **Plates…** ([Print plates](outputs.md#print-plates)). **Prepare**: **Print Analysis** ([Print Analysis](outputs.md#print-analysis)). Every one a button of its own |
+| **3D Print** | **Slice**: **Send to Slicer** ([Sending bodies to a slicer](outputs.md#sending-bodies-to-a-slicer)), first on the tab. **Printers**: **Printers…**, **Processes…** ([Print settings](appearances-and-rendering.md#print-settings)) and **Plates…** ([Print plates](outputs.md#print-plates)). **Prepare**: **Print Analysis** ([Print Analysis](outputs.md#print-analysis)), **Print Appearance** ([Print Appearance](outputs.md#print-appearance-textures-as-relief-in-the-print)). Every one a button of its own |
 | **Laser** | **Export**: **Export Flat Pattern…**, **Export Bend Table…** ([Sheet metal](more-features.md#sheet-metal)) and **Export Face as DXF…** ([Laser cutting](#laser-cutting)), each a button |
-| **CNC** | **Setup**: **New Setup**, **Machines and Tools…**. **2D Milling**: **Facing**, **Contour**, **Pocket**, **Adaptive Clearing**, **Rest Machining**, **Drill**. **3D Milling**: **3D Roughing**, **Raster Finishing**, **Waterline Finishing**. **Turning**: **Turn Facing**, **Turn Roughing**, **Turn Finishing**, **Grooving**, **Parting Off**, **Threading**, **Points Profile**. **Toolpath**: **Generate**, **Simulate**, **Post Process…** ([CNC machining](#cnc-machining)) |
+| **CNC** | **Setup**: **New Setup**, **Machines and Tools…**, **Send to JLCCNC…** ([Sending parts to a machining service](#sending-parts-to-a-machining-service)). **2D Milling**: **Facing**, **Contour**, **Trace**, **Pocket**, **Adaptive Clearing**, **Rest Machining**, **Drill**, **Helical Bore**, **Thread Milling**. **3D Milling**: **3D Adaptive Clearing**, **3D Roughing**, **Raster Finishing**, **Waterline Finishing**, **Horizontal Finishing**, **Round Finishing**, **Deburr**. **Turning**: **Turn Facing**, **Turn Roughing**, **Turn Finishing**, **Turn Drill**, **Grooving**, **Parting Off**, **Threading**, **Points Profile**. **Toolpath**: **Generate**, **Simulate**, **Post Process…** ([CNC machining](#cnc-machining)) |
 
 On every Make tab, after the method's groups:
 
@@ -57,7 +57,9 @@ command opens a panel: pick, fill in what it asks, and click **Add**
   diameter of a round face, the distance, offset, axis distance or angle
   of two picks.
 - **Add Annotation…** (*Add* under its icon): adds a note. Pick
-  where the arrow points and type the **Text**. Until
+  where the arrow points and type the **Text**. The Text box takes
+  several lines: Enter starts a new line, and Ctrl+Enter (Cmd+Enter on
+  macOS) or **Add** adds the note, which shows its lines as typed. Until
   there is text the panel asks for it and **Add** stays off; the pick
   is kept. The Annotations window lists the note with the kind *Note*.
   On a face without a point of its own to point at (a
@@ -107,6 +109,10 @@ panel's **Outline** says what is written:
   shape a flat part cut from a sheet has. A face smaller than the body
   seen along it (a cut-off corner, a bevel, a step) gives the body's
   outline, not the face's.
+  For a body that **Flatten** made
+  ([Patch, Stitch and Thicken](more-features.md#patch-stitch-and-thicken)),
+  the file also has its fold lines, on the layers `BEND_UP` and
+  `BEND_DOWN`.
 - **This face only**: just the edges of the face itself, with its holes,
   seen square on from outside; a cut-off corner's triangle is written as
   that triangle. Lines, arcs and circles stay lines, arcs and circles.
@@ -285,7 +291,7 @@ apply to folds; a rolled (curved) face needs a K-factor.
 The **CNC** tab turns bodies and sketches into toolpaths for a CNC
 router or mill and writes them as G-code for the machine's controller
 (grbl, grblHAL, RepRapFirmware, MillenniumOS, Mach3, Mach4,
-LinuxCNC, Makera's Carvera and Carvera Air, Estlcam, Haas mills on the classic control, and MASSO G3); on a lathe it turns bodies and writes the lathe's G-code
+LinuxCNC, Makera's Carvera and Carvera Air, Estlcam, Haas mills on the classic control, MASSO G3, and RichAuto DSP); on a lathe it turns bodies and writes the lathe's G-code
 ([Turning on a lathe](#turning-on-a-lathe)). The setups and operations
 are kept with the design, not on the timeline: changing a toolpath
 recomputes nothing of the model, and a change of the model marks the
@@ -304,7 +310,11 @@ file, and every program starts with the same notice as comments.
    from your library or the project's. **New Machine…** adds a milling machine
    (its controller, travel, spindle speeds and nose, fastest feed and
    rapid rate, who changes the tools) or a lathe
-   ([Turning on a lathe](#turning-on-a-lathe)). For the machine
+   ([Turning on a lathe](#turning-on-a-lathe)). A milling machine's
+   **Acceleration** (empty: 600 mm/s²) and **Corner Tolerance** (how far the
+   controller may round a corner to keep its speed, G64 P in LinuxCNC;
+   empty: 0.01 mm) make the times MitCad shows the machine's own: corners
+   and arcs slow it down. For the machine
    selected, **Add Tool…** and **Edit Tool…** set a tool's number, name, shape (flat, ball or bull
    nose end mill, drill, chamfer mill, engraving cutter, router bit), diameter, shank
    diameter, flute length, stick-out, holder and the speeds and feeds the
@@ -404,12 +414,19 @@ file, and every program starts with the same notice as comments.
    the units of the last setup; when that setup has none chosen (or there
    is no setup yet), with the design's length unit: Inches in a design in
    inches or feet, Millimeters otherwise. You can change it for each
-   setup, and the setup keeps your choice. For a mill, turn on
+   setup, and the setup keeps your choice. To start new setups with a
+   controller or units of your own, right-click **Controller** or
+   **Program Units** and click **Make Default**; what the last setup has
+   chosen still comes first. The default machine for new setups is set in
+   **Machines and Tools…**. For a mill, turn on
    **Set the Work Zero's Machine Position** to enter **Machine X**,
    **Machine Y** and **Machine Z**. To clear the machine position, use the
    setup's **Edit** action in the Browser and turn the option off.
    **Work Zero** sets the origin in the design. With MillenniumOS,
-   **Probe the Work Zero First** starts the program by probing it. The view
+   **Probe the Work Zero First** starts the program by probing it.
+   **Notes** (folded while empty) holds your words for the operator:
+   they head the setup sheet and are written as comment lines after the
+   setup's name at the start of a milling program. The view
    shows the setup's stock before any cut, see-through round the part
    with its outline: a mill setup's block in its work coordinates, a
    lathe setup's bar (a tube when it has a bore) on the spindle axis. It
@@ -428,16 +445,23 @@ file, and every program starts with the same notice as comments.
    islands; raised shapes that overlap, such as the strokes of a letter,
    count as one island, and a Pocket whose passes would still cut into an
    island is not generated: its message says so and the view shows the
-   place), **Rest Machining** (what earlier cutting left, below) and **Drill**
-   (points, vertices, round edges or holes' faces); **Router Edge Milling**
+   place), **Rest Machining** (what earlier cutting left, below), **Drill**
+   (points, vertices, round edges or holes' faces) and **Helical Bore**
+   (holes milled to size with an end mill, below); **Router Edge Milling**
    runs a Router Edge's cut with its own router bit and picks nothing
    ([Router Edge](modify-features.md#router-edge)). Pick in the view or
-   select before the command. To pick a whole outline of Contour from
-   one of its edges (a slot, a hole, the part's outside), right-click the
-   edge and choose **Select Chain**: every edge round the flat face beside
-   it that is level with the setup's work plane is added, only the loop
+   select before the command. To pick a whole outline of Contour, 2D
+   Chamfer, Pocket or Adaptive Clearing from one of its edges (a slot, a
+   hole, the part's outside, a pocket's floor), right-click the edge and
+   choose **Select Chain**: every edge round the flat face beside it that
+   is level with the setup's work plane is added (on a floor edge, the
+   floor's outline at the floor's height), only the loop
    that holds the edge, and what you picked before stays. A click still
-   picks or drops one edge. An edge beside no level face (a vertical
+   picks or drops one edge. While these picks are open, an edge wins up
+   to 12 pixels from the pointer (6 elsewhere), so a click near an edge
+   on a face takes the edge; the face is picked where no edge is near.
+   The picked edges are drawn bolder and brighter than elsewhere, over a
+   darker rim, and the edge under the pointer as wide. An edge beside no level face (a vertical
    edge) is refused in the status bar. With Side Outside or Inside, Contour shows
    an arrow halfway along each outline (an open one when its part side can be told), pointing to the side the
    tool runs on: click an arrow to cut that outline on the other side
@@ -456,6 +480,99 @@ file, and every program starts with the same notice as comments.
    as the chamfer mill's cone, or a part beside the edge that the cone
    would cut into, is refused in words with the place shown. Contour and
    the other operations still need edges level with the work plane.
+   **V-Carve** carves lettering, logos and other closed areas (faces,
+   sketch profiles, or a whole sketch text picked once) with an
+   engraving cutter or a chamfer mill: its tip runs along the middle of
+   each stroke, as deep as the stroke is wide, and rises into sharp tips.
+   **Start Depth** lowers where it starts, **Flat Depth** limits how deep
+   it goes (wider parts get a flat floor, cleared by rings **Flat
+   Stepover** apart; a pointed tip leaves ridges there and says how
+   high), **Sharp Corner Angle** (160°) leaves flatter corners out,
+   **Tolerance** (0.01 mm) is how far the fitted path may stray, and
+   **Maximum Stepdown** cuts it in passes. Change the text's words, font
+   or height and the V-Carve follows. It also takes sketch curves, such
+   as an inserted SVG or DXF: an outline that crosses itself, an open
+   chain, or overlapping outlines with a counter that could belong to
+   either are left out with a note that says which repair to use (Merge
+   Regions, Join Open Ends), and the other areas are carved; overlapping
+   strokes are carved each within its own outline. Strokes narrower than
+   the tip are left uncut and said so, a letter by its name and the
+   text's height. Pick a sketch in the
+   Browser to carve every closed area of it (holes and islands taken in
+   turn), also what you draw in it later; for one layer of a DXF drawing,
+   insert it with **One sketch per layer** and pick that sketch. Or type
+   the words in the V-Carve's **Text** row (with **Font**, **Text Height**,
+   **Text Angle**, **Alignment**) and pick **Place At**: a point, a
+   planar face (its middle) or a straight or round edge the text runs
+   along, read left to right. **Font** is the same font chooser as in
+   Edit Text: it lists Droid Sans, the installed fonts and the font files
+   of **Preferences › Fonts**, each with a preview, and **File…** selects
+   any font file. Refer to
+   [Text, fonts and QR codes](sketches.md#text-fonts-and-qr-codes). The
+   design keeps the letters of a font file, so the V-Carve stays the same
+   on a computer without the file; only new words ask for the file.
+   **Edit as Sketch** turns the saved typed
+   text into a sketch of its own and opens it; the V-Carve then follows
+   that sketch.
+   A wide flat floor is cleared faster and flat by end mills: each is a
+   **V-Carve Clearance** operation of its own before the V-Carve (largest
+   first, each with its own tool, feeds, tool change and **Stock to
+   Leave** as its Allowance on the walls); the first pockets the floor,
+   each later one only what the ones before it left, and the V-bit then
+   finishes only what they left. **Corner Sharpen** runs the V-bit from
+   the floor into each corner the round end mills left and up into the
+   outline's corner. The V-Carve panel's **Clearance Tools** list the
+   flat end mills of the setup's machine, largest first: tick the ones
+   that should clear the floor, and **Finish** adds, keeps or deletes the
+   V-Carve Clearances before the V-Carve to match, in one undo step (the
+   ones that stay keep their feeds and Allowance). For a pointed V-bit
+   with a Flat Depth the note about the ridges under **Flat Depth**
+   offers an end mill of the machine (the largest flat end mill not wider
+   than the V-bit): its **Use** button ticks it. Double-click a V-Carve
+   Clearance in the Browser to edit it in its own panel: the **V-Carve**
+   it clears for, **Tool** (flat end mills), **Stepover**, **Allowance**,
+   **Maximum Stepdown**, the **Ramp** entry, heights and feeds; it has no
+   picks, Top or Bottom (it cuts the V-Carve's areas from its Start Depth
+   down to its Flat Depth). The fitted path uses arcs as well as lines
+   where they stay within the Tolerance.
+   **Helical Bore** mills round holes and round pockets that no drill
+   fits: pick holes' faces, round edges or sketch circles, or let
+   **Selection Mode** find them by diameter, as in Drill. One operation
+   takes holes of several sizes, each cut as wide as its pick and, with
+   **Bottom** empty, to its own bottom (a sketch circle needs Bottom).
+   The tool goes down each hole in a helix: **Pitch** is the most a turn
+   goes down and **Ramping Angle** the steepest it goes; leave both empty
+   for 3°. A hole much wider than the tool is cleared from the middle
+   out, and **Finishing Pass** runs one more helix at the wall with its
+   own stock and feed. The tool must be narrower than every hole. In a
+   setup's **Make Hole Operations…** choose an end mill for holes no drill
+   fits, and they are milled this way.
+   **Trace** runs the tool along lines, open or closed: engraved lines,
+   text, narrow slots. Pick sketch curves, edges, a sketch text or a whole
+   sketch, or type a **Text**: it starts in a single-line font, one cut a
+   stroke. With an engraving cutter or a chamfer mill set the **Line
+   Width**, which says how deep the tip goes; with an end mill the **Axial
+   Offset** or **Bottom**. **Sideways Compensation** cuts beside the line
+   instead of on it.
+   **Thread Milling** cuts threads in drilled holes or on round bosses with
+   a thread mill. Pick the holes' or bosses' faces: a hole made with the
+   Hole feature brings its own thread, for others choose the **Thread** and
+   its **Size**, or give a diameter and a pitch. The depth comes from the
+   thread and the insert's **Tip Radius**, as in Turn Threading. Drill the
+   holes in an operation before it, or tick **Already Drilled**.
+   **Deburr** breaks the part's sharp edges with a chamfer mill or a ball
+   end mill, along level edges and up and down ramps in one cut. A ball
+   breaks edges of any angle, also across a ridge and down steep slopes,
+   and leaves the break slightly hollow. It needs no picks: every
+   sharp edge the tool reaches from above is taken. Pick **Edges** to break
+   only those, or all but those. Under **Edges to Break**, **Outside Edges
+   Only** leaves holes and pockets, and **Hole Edges Only** takes the rims of
+   round holes alone, also where they come out on a slope; **Exclude
+   Circular Holes** leaves round holes by diameter. **Break
+   Width** (0.5 mm) is how wide the break is seen from above. It keeps clear
+   of the part beside an edge, of the setup's fixtures and of the holder,
+   and Generate says which edges it left and why: upright corners, for one,
+   and a slope too steep for the tool's angle, with the angle that would do.
    Choose the **Tool** of the setup's machine: it offers the cutters the
    operation takes (flat and bull nose end mills; on a contour's line
    also engraving cutters and chamfer mills; for the finishing also ball
@@ -495,15 +612,27 @@ file, and every program starts with the same notice as comments.
    Angle**, and for a helix its **Helical Ramp Diameter** (empty: half
    the tool's diameter; a design that saved a helix radius shows it
    doubled, and OK saves it as that diameter). Adaptive Clearing adds
-   **Minimum Ramp Diameter** (an area too tight for a helix that size is
-   refused, the place shown, instead of being plunged into), **Maximum
-   Ramp Stepdown** (the most the helix goes down in one turn) and **Ramp
+   **Minimum Ramp Diameter** (empty: a fifth of the tool's; an area too
+   tight for a helix that size is left uncut and the operation's notes say
+   so, instead of being plunged into), **Maximum
+   Ramp Stepdown** (the most the helix goes down in one turn), **Ramp
    Clearance Height** (the helix or zig-zag starts that far above each
-   level's top, at most at the Retract Height).
+   level's top, at most at the Retract Height) and **Predrill Positions**
+   (holes or points where the tool goes straight down instead).
+   With **Rest Machining** ticked, Adaptive Clearing cuts only what the
+   earlier operations, or a chosen one, left: for a smaller tool after a
+   bigger one.
    On the Contour and Rest Machining **Entry** goes down by a plunge, a
    ramp or a helix; a contour can have
    **Lead In and Out** arcs and **Holding Tabs**; drilling can peck and
-   use the controller's canned cycle. A contour also cuts an open chain
+   use the controller's canned cycle. **Tab Layout** spreads the tabs
+   **By Count** or **By Spacing**, or puts them **At Positions**: click
+   under **Tab Positions** on the outline where each tab goes, and on a
+   tab to take it out. An outline you do not click gets no tabs, and tabs
+   that overlap or have no room are refused, not moved. **Tab Shape**
+   **Flat** lifts the tool straight over each tab; **Triangular** ramps
+   it up to the tab's middle and down again, which leaves less to cut
+   off. A contour also cuts an open chain
    of edges (a curved end, one side of a part): **Outside** puts the tool
    on the side away from the part, **Inside** on the part's side, and
    **Tangential Extension** runs it on past both ends so that it starts
@@ -576,23 +705,68 @@ file, and every program starts with the same notice as comments.
    and it fails with a message when that operation is suppressed,
    deleted, placed after it, in another setup, or fails itself.
 
-   For freeform parts, three operations machine the bodies' surfaces
+   For freeform parts, these operations machine the bodies' surfaces
    (pick **Bodies**, none: the setup's, and a **Boundary** of faces or
    sketch profiles the tool's center stays within, seen from above, none:
    the stock): **3D Roughing** clears the stock level by level with a flat or
-   bull nose end mill, leaving the **Stock to Leave** on the walls and
-   floors (**Adaptive Clearing** keeps the tool's engagement even);
+   bull nose end mill, leaving the **Radial (wall) Stock to Leave** on
+   the walls and the **Axial (floor) Stock to Leave** on the floors
+   (empty: as much as on the walls; **Adaptive Clearing** keeps the
+   tool's engagement even). **3D Adaptive Clearing** is the same operation
+   set up for that: it cuts deep first, then with **Fine Stepdown** back up
+   in small steps where slopes left material, and with **Wide Where
+   Shallow** takes half the tool's width where a level is under a tenth of
+   the tool deep. Areas too narrow for the tool are left for a smaller one,
+   and the operation's notes say so;
    **Raster Finishing** runs parallel passes at the **Pass Angle** with
    the tool resting on the surfaces, and **Waterline Finishing** runs
    round the bodies at levels, a **Step Down** apart. A ball end mill
    suits the finishing. Give Raster Finishing a **Steepest Slope** and
    Waterline Finishing the same angle as its **Shallowest Slope** to
    finish the flatter areas by passes and the steep walls by waterlines.
+   Waterline Finishing's **Descent** says how it goes down the walls:
+   **Constant Z** (the default) cuts one level after another, and
+   **Ramp** goes round and round each wall going down steadily, so that
+   no marks are left where levels start. The ramp is never steeper than
+   the **Ramping Angle** and never goes down more than the **Maximum Ramp
+   Stepdown** in a lap (empty: the Step Down); **Ramp Feedrate** is its
+   feed (empty: the cutting feed). The tool goes down beside the wall,
+   moves in to it, and runs once round level where the ramp ends. Where a
+   wall splits in two or walls join on the way down, and at a ledge, the
+   ramp ends, the tool lifts, and each wall below gets a ramp of its own.
+   With a Shallowest Slope or a Boundary the tool lifts over the
+   stretches it leaves out.
    To finish only one part of a body, such as a bowl cut into a block,
    pick its faces as the Boundary: curved and sloped faces are taken as
    the area they cover seen from above, so no sketch needs to be drawn
    round them. Faces that meet make one area, machined in one run; a
    vertical wall covers nothing seen from above.
+
+   **Horizontal Finishing** finishes the flat floors, shelves and tops of
+   the part, each at its own height, with a flat or bull nose end mill;
+   use it after 3D Roughing, as it cuts what is left over each floor in
+   one pass. It finds the level areas by itself. Under **Areas**, pick
+   level faces to finish only those, or a sketch profile to keep the
+   tool's center inside it. The tool keeps the **Radial (wall) Stock to
+   Leave** off the walls, stops where a fillet at a floor's edge begins,
+   and runs out over an edge where the floor ends at a drop. The **Axial
+   (floor) Stock to Leave** leaves something on the floors too (empty:
+   none). A floor too narrow for the tool is left as it is, and the
+   operation says so.
+
+   For round shapes (domes, bowls, bosses, lenses, wheels) use **Round
+   Finishing**. Its **Pattern** is a **Spiral**, one continuous pass
+   without the turns and lifts of parallel passes, or **Radial**, passes
+   along radii that thin out near the center. The passes run round the
+   Boundary's center; to use another one, pick a point, a vertex or a
+   round edge as the **Center**. **Pass Order** runs from the center out
+   or from the edge in, and **Direction** chooses climb or conventional
+   milling. The **Stepover** is the distance between the spiral's turns.
+   With Radial it is the distance between the passes at the outer edge, or
+   at the **Stepover Radius** when you give one. Pick the dome's or bowl's
+   faces as the Boundary: the spiral then ends with a full turn along
+   their edge. A Radial finishing lifts the tool between passes, as each
+   one is cut in the same direction.
 4. **Generate** computes the toolpaths. The view draws them: rapids
    dashed, cuts solid, the moves down into the material in their own
    color, an operation out of date dotted and gray. The operation
@@ -662,7 +836,10 @@ numbers the tool change takes, the end of the program, comments, line
 numbers and how many decimals the numbers get. A copy of MillenniumOS
 keeps its tool table and the probing of the work zero (written where the
 header says `{tool_table}` and `{probe}`); a copy of Estlcam keeps its one
-work zero and the notices that say which units to set. On a mill,
+work zero and the notices that say which units to set; a copy of RichAuto
+DSP keeps what its controller does not take (**Programs in millimeters
+only**, **No stop for a tool change by hand**, **Helix turns as short
+lines**). On a mill,
 **First move up** is the move before the first tool change (empty: up to
 the safe height); tick **Disabled** beside it when your controller's tool
 change brings the spindle up by itself and the program should move
@@ -738,6 +915,25 @@ setter, so the program writes no length offset. Number the tools 1 to
 them. Use **Flood**, **Mist** or **Off** as the **Coolant**: MASSO has no
 command for air blast. A drilling that uses the controller's canned
 cycle is written as MASSO's `G81`, `G82`, `G83` or `G73`.
+
+For a router with a **RichAuto DSP** hand controller (A11, A15, A18, B11,
+B15, B51, B55, B57 or B58), choose **RichAuto DSP** as the **Controller**
+(or in **Post Process…**) and copy the `.cnc` file to the controller's USB
+stick. First set the controller, in *Auto Pro Setup*, *G Code Setup*: as
+delivered it ignores the program's feeds, speeds, tools and work offset.
+Set *F Read*, *S Read*, *T Read* and *Read G54* to read them, and leave
+*AbsCntr* Off. Each program starts with a reminder.
+
+- Keep **Program Units** at **Millimeters**; the design may be in inches.
+- If you change tools by hand, post a program per tool: the controller
+  cannot stop a program for you to change the tool. Select the operations
+  of one tool in the Browser, right-click them and choose **Post
+  Process…**. Set the Z origin again after each change. With a tool
+  changer or several spindles, choose **The controller's** as the machine's
+  **Tool Changer**: then one program changes the tools by number.
+- Use **Flood** or **Off** as the **Coolant**.
+- Drilling is written as moves, and the program ends at the safe height,
+  not at the machine's park position.
 
 In the Browser, the **CAM** folder lists the setups with their
 operations in order. An operation's icon shows its state, its tooltip
@@ -854,16 +1050,38 @@ one, the design's Z through the middle of the bodies).
    **Bottom Margin** behind the other end. The toolpaths, the program and
    Simulate all follow it.
 4. The **Turning** operations: **Turn Facing**, **Turn Roughing**, **Turn
-   Finishing**, **Grooving**, **Parting Off** and **Threading**, each
-   with the lathe's tool its kind needs by default. **Generate**,
+   Finishing**, **Turn Drill**, **Grooving**, **Parting Off** and
+   **Threading**, each
+   with the lathe's tool its kind and **Side** need. **Generate**,
    **Simulate** and **Post Process…** work as for milling; the toolpaths
    are drawn in the plane through the spindle axis, and Simulate shows
    the turned stock.
+   **Turn Drill** drills a hole on center with the drill standing still
+   and the part turning; the drill must be set so that X0 is on center.
+   Its **Depth** is the full diameter's, the point goes deeper, unless
+   **Depth to** says **Tip**. **Generate** and **Post Process…** say it
+   when the spindle turns counterclockwise, which only a left-hand drill
+   cuts with, and when the drill comes out behind the stock: look then
+   that nothing in the chuck's bore is in its way. A solid bar can be drilled and then bored:
+   **Turn Roughing** and **Turn Finishing** on the **Bore** side start in
+   the drilled hole.
+   With **Cycle** on **Tapping** (or a tap chosen as the tool) it taps
+   the drilled hole: type the **Depth** of the tap's end and, if you
+   like, the **Spindle Speed**; the feed and the way the spindle turns
+   come from the tap. Generate warns when no hole was drilled before it,
+   or one too narrow or not deep enough, and makes it all the same. Leave
+   room below the thread: the spindle, and the tap with it, runs on a
+   little as it stops. Tapping is written for LinuxCNC lathes (`G33.1`),
+   which need a spindle encoder with an index; other lathe controllers
+   refuse it. Run the first one in the air in front of the part.
    In **Threading**, pick the threaded face to fill **Z Start**, **Z
    End** and **X1 Start Diameter** from it, and choose a **Standard** and
    a **Size** under **Thread** to fill **Pitch** and **X1** from the
    thread table; either order works, each keeps what the other filled,
-   and every value can still be changed before OK. **X2 End Diameter**
+   and every value can still be changed before OK. Right-click
+   **Standard** and click **Make Default** to start each new Threading
+   with it, at its first **Size** or the **Size** you make default the
+   same way, with **Pitch** and **X1** filled. **X2 End Diameter**
    left empty is X1 for a straight thread, and for a taper pipe thread
    (NPT, R, Rc) 1:16 larger towards the chuck (smaller into a bore) over
    the Z span; type a value to cut another taper. **Insert Tip Radius**,
@@ -1180,6 +1398,37 @@ Component**, **Choose Linked Parts…**).
    a list of every key on the page, so that the machinist can tell copies
    of one name and small parts apart.
 
+#### Sending parts to a machining service
+
+To have a part made by JLCCNC, MitCad packs the files its online quote
+asks for and opens the quote page. You upload the files there yourself;
+MitCad sends nothing.
+
+1. Select the bodies to order, or a face of each. With one body in the
+   design you need not select it.
+2. Choose **Send to JLCCNC…** in the CNC tab's **Setup** menu. For sheet
+   metal, choose **Send to JLCCNC Sheet Metal…** in Sheet Parts ›
+   **Modify**.
+3. Choose where to save the Zip file. MitCad suggests the design's folder.
+4. Your browser opens the quote page and your file manager shows the Zip.
+   Drop the Zip on the page's upload area, then choose the material, the
+   finish and the quantity there.
+
+The Zip has:
+
+- a STEP file of each body in millimeters, named after the body. A body
+  that is in the design many times is there once: give the quantity on the
+  quote page;
+- a PDF of each body's drawing, where the design has one. Only drawing
+  sheets that show nothing but the bodies you send go along, so an assembly
+  drawing stays with you;
+- for sheet metal, a DXF of each Flat Pattern.
+
+MitCad tells you when the service cannot take a body: an open surface
+(thicken it or stitch it closed), a mesh (convert it to a solid), or for the
+sheet metal quote a body that is not sheet metal. The service takes files
+under 100 MB; send fewer bodies at a time if the Zip would be larger.
+
 ### The selected body on the Make tabs
 
 On the Make tabs, select one body (or a face of it): the card on the right
@@ -1239,6 +1488,10 @@ the Create row. Its rows go from the widest choice to the body's own:
 - **Lay Flat**: select a flat face of the body, then click **Lay Flat**:
   the body prints lying on that face. The button is grayed while no flat
   face of the body is selected.
+- **Print Appearance**, on a body that has one, shows how deep its relief
+  is. Click it to open
+  [Print Appearance](outputs.md#print-appearance-textures-as-relief-in-the-print)
+  on the body.
 - **Send to Slicer**, the last row, opens Send to Slicer
   ([Sending bodies to a slicer](outputs.md#sending-bodies-to-a-slicer)) with only
   this body in **Bodies**, whatever else the view shows. The rest of the

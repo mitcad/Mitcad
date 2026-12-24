@@ -32,7 +32,7 @@ mkdir -p "$MITCAD_TEST_WORK"
 design=$MITCAD_TEST_WORK/boxes.mitcad
 "$cli" run "$here/ui-scripts/manage-commands.json" --save "$design" > "$UI_OUT/setup.log" 2>&1 ||
   { cat "$UI_OUT/setup.log"; echo 'FAIL: mitcad-cli run manage-commands.json' >&2; exit 1; }
-MITCAD_TEST_INPUT=$here/ui-scripts/manage-commands.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$here/ui-scripts/manage-commands.mitcad-ui \
   ui_run_app manage-commands --ui=qt --no-recovery --no-mcp --no-native-dialogs --open "$design"
 ui_expect_log '^Recompute All: 2 features, no undo step$' 'Recompute All from Manage › Design'
 ui_expect_log '^Units dialog opened: mm' 'Units… from Manage › Design'

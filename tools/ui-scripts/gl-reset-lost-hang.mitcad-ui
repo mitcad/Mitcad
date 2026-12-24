@@ -1,0 +1,36 @@
+# SPDX-License-Identifier: MIT
+# The window stops answering after the 3D view was lost (mitcad#5863): a
+# graphics reset the view cannot recover from (MITCAD_TEST_GL_RESET=lost-1,
+# as gl-reset-lost.mitcad-ui), one more change of the design, then the UI
+# thread does not run (freeze-ui), as in a graphics driver that does not
+# return. The hang watchdog, not the UI thread, writes the recovery copy
+# with that last change, then tries the message, and the process is ended
+# from outside.
+# first.mitcad is gl-failure.json's box. The runners read the recovery
+# folder and the order of the lines, and run it a second time with a
+# recovery folder that cannot be made: the message then names no copies.
+# Run by tools/ui-gl-reset-lost-hang-test.sh (Linux) and
+# tools/ui-windows-gl-reset-lost-hang-test.ps1 (Windows).
+wait-idle 60
+wait-log '^OpenGL renderer: ' 30
+model-command '{"cmd":"add_parameter","name":"beforeLoss","unit":"mm","expression":"5 mm"}'
+wait-idle
+
+# 1. The reset the view cannot recover from.
+mark
+set-env MITCAD_TEST_GL_RESET lost-1
+command view.top
+wait-log '^3D view: lost until MitCad restarts; its OpenGL context is left alone$' 30
+wait-log '^3D view: hidden after a graphics reset; the window is drawn without it$' 30
+wait-idle
+
+# 2. A change after it, and no copy of it yet.
+model-command '{"cmd":"add_parameter","name":"afterLoss","unit":"mm","expression":"5 mm"}'
+wait-idle
+
+# 3. The hang.
+mark
+freeze-ui 8000
+wait-log '^UI not responding for [0-9]+ s ' 30
+expect-ever '^Graphics failure (not told|told in a system message box), as the window does not answer: The 3D view lost the connection to the graphics card, and MitCad does not respond[.] Close MitCad and start it again[.]' 30
+kill

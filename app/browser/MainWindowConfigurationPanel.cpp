@@ -19,6 +19,7 @@
 #include <QFrame>
 #include <QMargins>
 #include <QScrollArea>
+#include <QScrollBar>
 #include <QSettings>
 #include <QStyle>
 #include <QTimer>
@@ -45,7 +46,10 @@ int configurationWidth(const ConfigurationBar* bar, int least) {
   if (!bar->showsForm()) {
     return least;
   }
-  return std::max(least, bar->minimumSizeHint().width() + bar->style()->pixelMetric(QStyle::PM_ScrollBarExtent) + 16);
+  // (Less the scroll bar's room the bar keeps itself while it is hidden,
+  // configurationScroll.)
+  return std::max(least, bar->minimumSizeHint().width() - bar->contentsMargins().right() +
+                             bar->style()->pixelMetric(QStyle::PM_ScrollBarExtent) + 16);
 }
 
 // The bar in a scroll area of its own: the panel scrolls when it is lower
@@ -60,6 +64,23 @@ QScrollArea* configurationScroll(ConfigurationBar* bar, bool transparent) {
   // while the design has no options, on the card's material.
   scroll->setWidget(bar);
   bar->setVisible(bar->isPresent());
+  // The vertical scroll bar's room kept while it is hidden
+  // (docs/ui-conventions.md, "A parameter form": the form scrolls with its
+  // scroll bar's room always kept; mitcad#5610: without the scroll bar the
+  // controls ended 14 px further right): the bar's right margin is the
+  // scroll bar's width then, so that the form's width is the same with
+  // and without it. A style whose scroll bars lie over the content keeps
+  // none.
+  QScrollBar* vertical = scroll->verticalScrollBar();
+  const auto keepRoom = [bar, vertical] {
+    const bool over = vertical->style()->styleHint(QStyle::SH_ScrollBar_Transient, nullptr, vertical) != 0;
+    const int room = over || vertical->maximum() > vertical->minimum() ? 0 : vertical->sizeHint().width();
+    if (bar->contentsMargins().right() != room) {
+      bar->setContentsMargins(0, 0, room, 0);
+    }
+  };
+  QObject::connect(vertical, &QScrollBar::rangeChanged, bar, keepRoom);
+  keepRoom();
   // As wide as the design's form needs while the bar shows it (the Docked
   // panel follows it).
   QObject::connect(bar, &ConfigurationBar::formShownChanged, scroll, [scroll, bar](bool shown) {

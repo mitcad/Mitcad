@@ -1,0 +1,122 @@
+# SPDX-License-Identifier: MIT
+# Hide Body, Hide Component and Show Hidden in a drawing view's menu
+# (mitcad#6258) on drawing-hide-bodies.json: a plate (Component1) and a pin
+# (Component2) in a front view (view 1) with two projected views (2, 3).
+#   1. On the pin in view 2, Hide Component > In This View: hidden there
+#      alone; one step, Ctrl+Z shows it again.
+#   2. There again, In All Other Views: hidden in views 1 and 3; Ctrl+Z.
+#   3. On the pin in view 1, In All Views: hidden in all three.
+#   4. Show Hidden in view 3 lists it by name and shows it there again;
+#      Show All in view 2 shows all it hides; Ctrl+Z hides it there again.
+#   5. Hide Body > In This View on the plate in view 3.
+#   6. In view 1, which shows both again, an edge of the plate and one of
+#      the pin picked with Ctrl+click, the menu on the pin's: Hide Bodies
+#      (2) and Hide Components (2) (mitcad#6394); Hide Bodies (2) > In This
+#      View hides both bodies in one step; Ctrl+Z.
+# Run by tools/ui-drawing-hide-bodies-test.sh (Linux) and
+# tools/ui-windows-drawing-hide-bodies-test.ps1 (Windows).
+wait-idle
+# The browser folded the same way on every screen: the design's 17 rows do
+# not fit a 1024 x 768 one, where it opens folded with Drawing1's row out of
+# sight. Collapse All, then the Drawings folder opened.
+expect-ever '^Browser opened (folded|expanded): ' 30
+expect-ever '^Browser Root at ' 30
+mark
+context-menu-logged '^Browser Root at ' 'Collapse All'
+wait-log '^Browser collapsed all$' 10
+wait-idle
+mark
+click-logged '^Browser arrow Root/Drawings at '
+wait-log '^Browser Root/Drawings/Drawing1 at ' 20
+wait-idle
+mark
+dblclick-logged '^Browser Root/Drawings/Drawing1 at '
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 1'
+wait-log '^Drawing view 3 at '
+wait-idle
+capture-undo-depth start
+
+# 1. In This View on a projected view.
+mark
+drawing-sheet-context-menu 230 180 'Hide Component/In This View'
+wait-log '^Context menu: Hide Body [|] Hide Component [|] Projected View '
+wait-log '^Drawing command: (?=.*"cmd":"edit_drawing_view")(?=.*"in_views":"this")(?=.*"view":2[,}])'
+wait-log '^Drawing hidden in views: view 2: Component2:1$'
+wait-idle
+expect-undo-depth ${start} 1
+mark
+key ctrl+z
+wait-log '^Drawing hidden in views: none$'
+wait-idle
+expect-undo-depth ${start} 0
+
+# 2. In All Other Views: only the view clicked keeps it.
+mark
+drawing-sheet-context-menu 230 180 'Hide Component/In All Other Views'
+wait-log '^Drawing hidden in views: view 1: Component2:1 [|] view 3: Component2:1$'
+wait-idle
+expect-undo-depth ${start} 1
+mark
+key ctrl+z
+wait-log '^Drawing hidden in views: none$'
+wait-idle
+
+# 3. In All Views, from the base view.
+mark
+drawing-sheet-context-menu 150 180 'Hide Component/In All Views'
+wait-log '^Drawing hidden in views: view 1: Component2:1 [|] view 2: Component2:1 [|] view 3: Component2:1$'
+wait-idle
+expect-undo-depth ${start} 1
+
+# 4. Show Hidden: one by its name, then Show All.
+mark
+drawing-sheet-context-menu 105 110 'Show Hidden/Component2:1'
+wait-log '^Drawing hidden in views: view 1: Component2:1 [|] view 2: Component2:1$'
+wait-idle
+expect-undo-depth ${start} 2
+mark
+drawing-sheet-context-menu 230 172.5 'Show Hidden/Show All'
+wait-log '^Drawing hidden in views: view 1: Component2:1$'
+wait-idle
+expect-undo-depth ${start} 3
+mark
+key ctrl+z
+wait-log '^Drawing hidden in views: view 1: Component2:1 [|] view 2: Component2:1$'
+wait-idle
+expect-undo-depth ${start} 2
+
+# 5. A body alone.
+mark
+drawing-sheet-context-menu 105 110 'Hide Body/In This View'
+wait-log '^Drawing hidden in views: view 1: Component2:1 [|] view 2: Component2:1 [|] view 3: .+ [(]Component1:1[)]$'
+wait-idle
+expect-undo-depth ${start} 3
+
+# 6. Two bodies, by their edges picked with Ctrl+click (mitcad#6394).
+mark
+drawing-sheet-context-menu 105 172.5 'Show Hidden/Show All'
+wait-log '^Drawing hidden in views: view 2: Component2:1 [|] view 3: .+ [(]Component1:1[)]$'
+wait-idle
+expect-undo-depth ${start} 4
+mark
+drawing-sheet-click 100 175 ctrl
+wait-log '^Drawing edges picked: view 1: 1$'
+wait-idle
+mark
+drawing-sheet-click 145 183 ctrl
+wait-log '^Drawing edges picked: view 1: 2$'
+wait-idle
+mark
+drawing-sheet-context-menu 145 183 'Hide Bodies (2)/In This View'
+wait-log '^Context menu: Edit Line. [|] Hide Bodies [(]2[)] [|] Hide Components [(]2[)] [|] Projected View '
+wait-log '^Drawing command: (?=.*"cmd":"edit_drawing_view")(?=.*"in_views":"this")(?=.*"view":1[,}])'
+wait-log '^Drawing hidden in views: view 1: (?=[^|]*[(]Component1:1[)])(?=[^|]*[(]Component2:1[)])[^|]+ [|] view 2: Component2:1 [|] '
+wait-idle
+expect-undo-depth ${start} 5
+mark
+key ctrl+z
+wait-log '^Drawing hidden in views: view 2: Component2:1 [|] view 3: .+ [(]Component1:1[)]$'
+wait-idle
+expect-undo-depth ${start} 4
+expect-never '^Drawing command refused'
+expect-never 'TestDriver: FAIL'

@@ -23,8 +23,10 @@ cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 # The run's files, overwritten by the next run.
 work=$root/build/ui-sketch-coarse-grid-direction
 mkdir -p "$work"
+# Without the design locks of a run stopped while its design was open (mitcad#6030).
+ui_clear_design_locks "$work"
 trap 'ui_cleanup' EXIT
-export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=100
+export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/sketch-coarse-grid-direction.mitcad-ui
 "$cli" run "$here/ui-scripts/sketch-coarse-grid-direction.json" --save "$work/directions.mitcad" || exit 1
 ui_start_display

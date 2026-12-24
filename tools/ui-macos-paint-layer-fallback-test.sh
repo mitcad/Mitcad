@@ -23,7 +23,6 @@ fi
 cli=$2
 ui_init "$1" "${3:-ui-macos-paint-layer-fallback}"
 export MITCAD_TEST_WORK=$UI_OUT/files
-export MITCAD_TEST_STEP_MS=100
 export MITCAD_TEST_PAINT_LAYER_FAILURE=gl-error
 export MITCAD_TEST_PAINT_LAYER_WHY='GL error GL_OUT_OF_MEMORY \(0x0505\).* after its texture upload \([0-9]+ x [0-9]+ RGBA\)'
 mkdir -p "$MITCAD_TEST_WORK"

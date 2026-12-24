@@ -31,8 +31,10 @@ cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 # One folder of its own under build/, written again by each run.
 work=$root/build/ui-sketch-constraint-pick-color
 mkdir -p "$work"
+# Without the design locks of a run stopped while its design was open (mitcad#6030).
+ui_clear_design_locks "$work"
 trap 'ui_cleanup' EXIT
-export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=100
+export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_PREFERENCES_DONE=Return # OK of the Preferences dialog
 export MITCAD_TEST_INPUT=$work/workflow.mitcad-ui
 sed "s/^ENTER_SKETCH$/dblclick-logged '^Timeline Sketch1 at '/" \

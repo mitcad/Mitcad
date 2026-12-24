@@ -33,6 +33,7 @@
 #include "framework/RibbonLabels.hpp"
 #include "framework/SelectionFilterPanel.hpp"
 #include "framework/TestSync.hpp"
+#include "sketch/Sketch3dController.hpp"
 #include "sketch/SketchController.hpp"
 #include "view/SelectionLook.hpp"
 
@@ -217,13 +218,16 @@ QStringList MainWindow::sketchSnapPicks() const {
   if (!m_session || !m_commandInSketch) {
     return picks;
   }
+  // The edited sketch's, a 3D one's too (mitcad#6144).
+  const bool spatial = m_sketch3d != nullptr && m_sketch3d->isActive();
+  const QString edited = spatial ? m_sketch3d->uid() : m_sketch->uid();
   for (const InputDef& input : m_session->def().inputs) {
     if (input.type != InputDef::Type::Selection || !input.sketchSnaps ||
         (input.visible && !input.visible(m_session->state()))) {
       continue;
     }
     for (const SelectionItem& item : m_session->state().items(input.id)) {
-      if (item.owner == m_sketch->uid()) {
+      if (item.owner == edited) {
         picks << item.name;
       }
     }

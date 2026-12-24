@@ -375,20 +375,10 @@ bool Proximity::holds_vertex_of(const Proximity& points) const {
   return false;
 }
 
-bool within_distance(const Proximity& a, const Proximity& b, double limit) {
-  for (int i = 1; i <= a.vertices_.Extent(); ++i) {
-    const gp_Pnt p = BRep_Tool::Pnt(TopoDS::Vertex(a.vertices_.FindKey(i)));
-    for (int j = 1; j <= b.vertices_.Extent(); ++j) {
-      if (p.Distance(BRep_Tool::Pnt(TopoDS::Vertex(b.vertices_.FindKey(j)))) <= limit) {
-        return true;
-      }
-    }
-  }
-  if (a.holds_vertex_of(b) || b.holds_vertex_of(a)) {
-    return true;
-  }
+template <class Take>
+bool Proximity::any_near_pair(const Proximity& a, const Proximity& b, double limit, Take&& take) {
   // The pairs in BRepExtrema_DistShapeShape's order, those whose boxes are
-  // within the limit (+ its precision) of each other measured. (Its boxes
+  // within the limit (+ its precision) of each other taken. (Its boxes
   // where there are no pieces; a pair whose pieces' boxes are farther
   // apart is farther apart, since the pieces' boxes hold the geometry.)
   using Pieces = std::vector<std::vector<Bnd_Box>>;
@@ -396,9 +386,9 @@ bool within_distance(const Proximity& a, const Proximity& b, double limit) {
   // their halves without measuring them, mitcad#1796: the helices of a
   // modelled thread's faces against the edges of a region beside them,
   // tens of milliseconds a pair measured.)
-  const auto pairs = [&a, &b, limit](const Proximity::Map& one, const std::vector<Bnd_Box>& one_boxes,
-                                     const Pieces* one_pieces, const Proximity::Map& two,
-                                     const std::vector<Bnd_Box>& two_boxes, const Pieces* two_pieces) {
+  const auto pairs = [&a, &b, &take, limit](const Map& one, const std::vector<Bnd_Box>& one_boxes,
+                                            const Pieces* one_pieces, const Map& two,
+                                            const std::vector<Bnd_Box>& two_boxes, const Pieces* two_pieces) {
     const bool both_edges = &one == &a.edges_ && &two == &b.edges_;
     for (int i = 1; i <= one.Extent(); ++i) {
       const auto at1 = static_cast<std::size_t>(i - 1);
@@ -417,9 +407,56 @@ bool within_distance(const Proximity& a, const Proximity& b, double limit) {
                                           b.edge_tolerances_[at2], limit)) {
           continue;
         }
-        const BRepExtrema_DistanceSS measured(one.FindKey(i), two.FindKey(j), box1, box2, limit);
+        if (take(one.FindKey(i), box1, two.FindKey(j), box2)) {
+          return true;
+        }
+      }
+    }
+    return false;
+  };
+  using Part = std::tuple<const Map*, const std::vector<Bnd_Box>*, const Pieces*>;
+  const Part a_vertices{&a.vertices_, &a.vertex_boxes_, nullptr};
+  const Part a_edges{&a.edges_, &a.edge_boxes_, &a.edge_pieces_};
+  const Part a_faces{&a.faces_, &a.face_boxes_, &a.face_pieces_};
+  const Part b_vertices{&b.vertices_, &b.vertex_boxes_, nullptr};
+  const Part b_edges{&b.edges_, &b.edge_boxes_, &b.edge_pieces_};
+  const Part b_faces{&b.faces_, &b.face_boxes_, &b.face_pieces_};
+  const auto taken = [&pairs](const Part& one, const Part& two) {
+    return pairs(*std::get<0>(one), *std::get<1>(one), std::get<2>(one), *std::get<0>(two), *std::get<1>(two),
+                 std::get<2>(two));
+  };
+  return taken(a_vertices, b_edges) || taken(a_edges, b_vertices) || taken(a_vertices, b_faces) ||
+         taken(a_faces, b_vertices) || taken(a_edges, b_edges) || taken(a_edges, b_faces) ||
+         taken(a_faces, b_edges) || taken(a_faces, b_faces);
+}
+
+namespace {
+
+// Whether a vertex of one lies within `limit` of a vertex of the other.
+bool vertices_within(const Proximity::Map& a, const Proximity::Map& b, double limit) {
+  for (int i = 1; i <= a.Extent(); ++i) {
+    const gp_Pnt p = BRep_Tool::Pnt(TopoDS::Vertex(a.FindKey(i)));
+    for (int j = 1; j <= b.Extent(); ++j) {
+      if (p.Distance(BRep_Tool::Pnt(TopoDS::Vertex(b.FindKey(j)))) <= limit) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+} // namespace
+
+bool within_distance(const Proximity& a, const Proximity& b, double limit) {
+  if (vertices_within(a.vertices_, b.vertices_, limit) || a.holds_vertex_of(b) || b.holds_vertex_of(a)) {
+    return true;
+  }
+  return Proximity::any_near_pair(
+      a, b, limit,
+      [limit](const TopoDS_Shape& one, const Bnd_Box& box1, const TopoDS_Shape& two, const Bnd_Box& box2) {
+        const BRepExtrema_DistanceSS measured(one, two, box1, box2, limit);
         if (!measured.IsDone()) {
-          continue;
+          return false;
         }
         const NCollection_Sequence<BRepExtrema_SolutionElem>& solutions = measured.Seq1Value();
         for (int k = 1; k <= solutions.Length(); ++k) {
@@ -427,24 +464,15 @@ bool within_distance(const Proximity& a, const Proximity& b, double limit) {
             return true;
           }
         }
-      }
-    }
-    return false;
-  };
-  using Part = std::tuple<const Proximity::Map*, const std::vector<Bnd_Box>*, const Pieces*>;
-  const Part a_vertices{&a.vertices_, &a.vertex_boxes_, nullptr};
-  const Part a_edges{&a.edges_, &a.edge_boxes_, &a.edge_pieces_};
-  const Part a_faces{&a.faces_, &a.face_boxes_, &a.face_pieces_};
-  const Part b_vertices{&b.vertices_, &b.vertex_boxes_, nullptr};
-  const Part b_edges{&b.edges_, &b.edge_boxes_, &b.edge_pieces_};
-  const Part b_faces{&b.faces_, &b.face_boxes_, &b.face_pieces_};
-  const auto measure = [&pairs](const Part& one, const Part& two) {
-    return pairs(*std::get<0>(one), *std::get<1>(one), std::get<2>(one), *std::get<0>(two), *std::get<1>(two),
-                 std::get<2>(two));
-  };
-  return measure(a_vertices, b_edges) || measure(a_edges, b_vertices) || measure(a_vertices, b_faces) ||
-         measure(a_faces, b_vertices) || measure(a_edges, b_edges) || measure(a_edges, b_faces) ||
-         measure(a_faces, b_edges) || measure(a_faces, b_faces);
+        return false;
+      });
+}
+
+bool may_come_within(const Proximity& a, const Proximity& b, double limit) {
+  return vertices_within(a.vertices_, b.vertices_, limit) || a.holds_vertex_of(b) || b.holds_vertex_of(a) ||
+         Proximity::any_near_pair(
+             a, b, limit,
+             [](const TopoDS_Shape&, const Bnd_Box&, const TopoDS_Shape&, const Bnd_Box&) { return true; });
 }
 
 bool within_distance(const TopoDS_Shape& a, const TopoDS_Shape& b, double limit) {
@@ -484,19 +512,38 @@ bool SurfaceProbe::holds(const std::vector<gp_Pnt>& points, double tolerance) {
     if (!hull.IsVoid() && hull.IsOut(p)) {
       return false;
     }
-    if (!projection_) {
-      // (As GeomAPI_ProjectPointOnSurf(p, surface) sets itself up.)
-      double u0 = 0.0, u1 = 0.0, v0 = 0.0, v1 = 0.0;
-      surface_->Bounds(u0, u1, v0, v1);
-      projection_ = std::make_unique<GeomAPI_ProjectPointOnSurf>();
-      projection_->Init(surface_, u0, u1, v0, v1, Precision::Confusion());
-    }
-    projection_->Perform(p);
-    if (projection_->NbPoints() == 0 || projection_->LowerDistance() > tolerance) {
+    const GeomAPI_ProjectPointOnSurf& projection = projected(p);
+    if (projection.NbPoints() == 0 || projection.LowerDistance() > tolerance) {
       return false;
     }
   }
   return true;
+}
+
+std::optional<gp_Pnt2d> SurfaceProbe::foot(const gp_Pnt& point) {
+  if (surface_.IsNull()) {
+    return std::nullopt;
+  }
+  const GeomAPI_ProjectPointOnSurf& projection = projected(point);
+  if (!projection.IsDone() || projection.NbPoints() == 0) {
+    return std::nullopt;
+  }
+  double u = 0.0;
+  double v = 0.0;
+  projection.LowerDistanceParameters(u, v);
+  return gp_Pnt2d(u, v);
+}
+
+GeomAPI_ProjectPointOnSurf& SurfaceProbe::projected(const gp_Pnt& point) {
+  if (!projection_) {
+    // (As GeomAPI_ProjectPointOnSurf(point, surface) sets itself up.)
+    double u0 = 0.0, u1 = 0.0, v0 = 0.0, v1 = 0.0;
+    surface_->Bounds(u0, u1, v0, v1);
+    projection_ = std::make_unique<GeomAPI_ProjectPointOnSurf>();
+    projection_->Init(surface_, u0, u1, v0, v1, Precision::Confusion());
+  }
+  projection_->Perform(point);
+  return *projection_;
 }
 
 namespace {

@@ -20,6 +20,7 @@
 //! checked against a corpus: every partition of it reads to its
 //! terminator (`core/xt/README.md`).
 
+pub mod assembly;
 pub mod convert;
 mod exact;
 pub mod geom;
@@ -29,8 +30,11 @@ pub mod schema;
 pub mod testdata;
 pub mod write;
 
-pub use convert::{BodyKind, Options, XtBody, bodies};
+pub use convert::{BodyKind, Options, XtBody, bodies, body};
 pub use read::{Header, TransmitKind, XtError, XtFile};
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod file_tests;

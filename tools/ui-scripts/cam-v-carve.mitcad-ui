@@ -1,0 +1,195 @@
+# SPDX-License-Identifier: MIT
+# V-Carve's text and whole sketches (mitcad#5836; app/COMMANDS.md
+# "V-Carve's whole sketches and typed text (mitcad#5836)"), the input
+# script of tools/ui-cam-v-carve-test.sh, app.ui-windows-cam-v-carve and
+# app.ui-macos-cam-v-carve, on tools/ui-scripts/cam-v-carve.json (a block
+# with Sketch2's text MitCad and Sketch3's nested rectangles on its top, a
+# router whose tool 1 is a 90-degree engraver, Setup 1 on it, and Setup 2
+# with two V-Carves of a typed text saved before), with a folder of fonts,
+# fonts, in the test's own folder:
+#
+#   0. The saved V-Carves edited (mitcad#6177): the one without a font
+#      opens on Droid Sans, the one in a family that is not installed shows
+#      it; OK stores each as it was and generates it.
+#   1. V-Carve with Sketch2's text picked whole and Preserve Order ticked;
+#      no Flat Stepover until a Flat Depth is typed, then it is shown; OK
+#      adds V-Carve 1.
+#   2. V-Carve of a typed text: Text MitCad, Font from the list the
+#      folder's font file (mitcad#6177), Place At the block's top; OK adds
+#      V-Carve 2, in that file's font.
+#   3. V-Carve of Sketch3 picked whole in the Browser; OK adds V-Carve 3.
+#   4. Generate: all three up to date. Saved, closed and opened again.
+#   5. Sketch2's text edited in Edit Text; Generate: V-Carve 1 follows,
+#      up to date.
+#   6. V-Carve 2 edited from its Browser row: its typed text and font
+#      shown again;
+#      Edit as Sketch opens the new sketch; Finish Sketch; Generate: up to
+#      date.
+wait-idle
+command view.fit
+wait-idle
+# The V-Carve's rows open whichever section holds them: their own V-Carve
+# section (open at the start) or, where the panel has none for them, the
+# More section, opened here as a click on its heading would save it.
+set-setting panelSections/cam_op.more true
+# Preferences' font folders, as its Fonts page saves them.
+set-setting fonts/folders '${MITCAD_TEST_WORK}/fonts'
+
+mark
+workspace MAKE
+click-logged '^Ribbon tab MAKE_CNC at '
+wait-log '^Ribbon tab shown: MAKE_CNC$'
+
+# 0. Typed texts saved before the chooser.
+mark
+dblclick-logged '^Browser Root/CAM/Setup 2/Saved without a font at '
+wait-log '^Editing CAM operation Saved without a font with V-Carve$'
+expect-choice-text vcarve_font '^Droid Sans$'
+key Return
+wait-log '^CAM operation edited: Saved without a font in Setup 2$' 30
+wait-log '^CAM generate Setup 2: .*Saved without a font up_to_date, [1-9][0-9]* moves' 60
+expect-model-text '{"query":"cam_operations","setup":"Setup 2"}' 'operations.0.inputs.0.text.font' '^null$'
+wait-idle
+mark
+dblclick-logged '^Browser Root/CAM/Setup 2/Saved in a missing font at '
+wait-log '^Editing CAM operation Saved in a missing font with V-Carve$'
+expect-choice-text vcarve_font '^No Such Family$'
+key Return
+wait-log '^CAM operation edited: Saved in a missing font in Setup 2$' 30
+wait-log '^CAM generate Setup 2: .*Saved in a missing font up_to_date, [1-9][0-9]* moves' 60
+expect-model-text '{"query":"cam_operations","setup":"Setup 2"}' 'operations.1.inputs.0.text.font' '^No Such Family$'
+wait-idle
+
+# 1. The text picked whole, Preserve Order, the Flat Depth's Flat Stepover.
+mark
+command make.cam_v_carve
+wait-log '^Command V-Carve started'
+qt-choice input_setup 'Setup 1'
+# The block beside the panel, on a small screen too (mitcad#6351).
+view-frame-box 0,0,0 100,60,10
+# A sketch curve's place is logged as "Sketch entity <sketch>/<id> at x,y"
+# when an input that takes sketch curves is active.
+click-logged '^Panel V-Carve input geometry at '
+wait-idle 30
+click-logged '^Sketch entity F3/t1 at '
+wait-log '^V-Carve Areas: 1 '
+click-logged '^Panel V-Carve input vcarve_preserve_order at '
+expect-no-widget input_vcarve_flat_stepover
+type-in '^Panel V-Carve input vcarve_flat_depth at ' '2 mm'
+expect-widget-property input_vcarve_flat_stepover visible true
+key Return
+wait-log '^CAM operation added: V-Carve 1 to Setup 1' 30
+
+# 2. A typed text on the block's top.
+mark
+command make.cam_v_carve
+wait-log '^Command V-Carve started'
+qt-choice input_setup 'Setup 1'
+type-in '^Panel V-Carve input vcarve_text at ' 'MitCad'
+wait-log '^Panel V-Carve input vcarve_text_at at ' 30
+expect-choice-text vcarve_font '^Droid Sans$'
+qt-choice input_vcarve_font 'Liberation Sans (LiberationSans-Regular.ttf)'
+wait-log '^V-Carve: Font = Liberation Sans [(]LiberationSans-Regular[.]ttf[)]$'
+wait-idle
+click-logged '^Panel V-Carve input vcarve_text_at at '
+click-pick 'face F2[.]b0/F2:end'
+wait-log '^V-Carve Place At: 1 '
+key Return
+wait-log '^CAM operation added: V-Carve 2 to Setup 1' 30
+expect-model-text '{"query":"cam_operations","setup":"Setup 1"}' 'operations.1.inputs.0.text.font' '^Liberation Sans$'
+expect-model-text '{"query":"cam_operations","setup":"Setup 1"}' 'operations.1.inputs.0.text.font_file.path' '/fonts/LiberationSans-Regular[.]ttf$'
+
+# 3. Sketch3 whole, picked in the Browser.
+mark
+command make.cam_v_carve
+wait-log '^Command V-Carve started'
+qt-choice input_setup 'Setup 1'
+click-logged '^Browser Root/Sketches/Sketch3 at '
+wait-log '^V-Carve Areas: 1 '
+key Return
+wait-log '^CAM operation added: V-Carve 3 to Setup 1' 30
+
+# 4. Generate, save, close and open again.
+mark
+command make.cam_generate
+wait-log '^CAM generate Setup 1: V-Carve 1 up_to_date, [1-9][0-9]* moves, .*; V-Carve 2 up_to_date, [1-9][0-9]* moves, .*; V-Carve 3 up_to_date, [1-9][0-9]* moves' 120
+expect-never 'CAM generate Setup 1: .*failed'
+mark
+command file.save
+wait-log '^Saved .*cam-v-carve[.]mitcad$' 30
+mark
+command file.close
+wait-log '^Last design closed: Start page$' 30
+mark
+open-file '${MITCAD_TEST_WORK}/cam-v-carve.mitcad'
+wait-log '^Open cam-v-carve[.]mitcad: [0-9]+ ms' 60
+# With the three new V-Carves the Browser opens folded on a small screen,
+# where its rows do not fit, and expanded on a larger one (mitcad#6351). So
+# the same rows everywhere: Collapse All, then the folders of steps 5 and 6.
+wait-log '^Browser opened (folded|expanded): ' 30
+wait-idle
+mark
+context-menu-logged '^Browser Root at ' 'Collapse All'
+wait-log '^Browser collapsed all$' 10
+wait-idle
+mark
+click-logged '^Browser arrow Root/CAM at '
+wait-log '^Browser row expanded: Root/CAM$' 10
+wait-idle
+mark
+click-logged '^Browser arrow Root/CAM/Setup 1 at '
+wait-log '^Browser row expanded: Root/CAM/Setup 1$' 10
+wait-idle
+mark
+click-logged '^Browser arrow Root/Sketches at '
+wait-log '^Browser row expanded: Root/Sketches$' 10
+wait-idle
+
+# 5. Sketch2's text edited: V-Carve 1 follows it.
+mark
+dblclick-logged '^Browser Root/Sketches/Sketch2 at '
+wait-log '^Editing sketch F3 [(]Sketch2[)]'
+key F6
+wait-idle
+mark
+sketch-click-text '^MitCad$'
+expect-selection 1 0
+mark
+command sketch.edit_text
+wait-log '^Command .+ started$'
+wait-log '^Panel .+ input content at [0-9]+,[0-9]+$'
+type-in '^Panel .+ input content at ' 'MitCad 5836'
+key ctrl+Return
+wait-log '^Edited text t[0-9]+: "MitCad 5836"'
+wait-idle
+command sketch.finish
+wait-log '^Sketch finished'
+wait-idle
+mark
+command make.cam_generate
+wait-log '^CAM generate Setup 1: V-Carve 1 up_to_date, [1-9][0-9]* moves' 120
+expect-never 'CAM generate Setup 1: .*failed'
+
+# 6. The typed text shown again; Edit as Sketch.
+mark
+workspace MAKE
+click-logged '^Ribbon tab MAKE_CNC at '
+wait-log '^Ribbon tab shown: MAKE_CNC$'
+mark
+dblclick-logged '^Browser Root/CAM/Setup 1/V-Carve 2 at '
+wait-log '^Editing CAM operation V-Carve 2 with V-Carve$'
+expect-input-text vcarve_text '^MitCad$'
+expect-choice-text vcarve_font '^Liberation Sans [(]LiberationSans-Regular[.]ttf[)]$'
+expect-widget-property button_vcarve_text enabled true
+mark
+button '.*' button_vcarve_text
+wait-log '^V-Carve text edited as a sketch: F[0-9]+$' 30
+wait-log '^Editing sketch F[0-9]+' 30
+wait-idle
+command sketch.finish
+wait-log '^Sketch finished'
+wait-idle
+mark
+command make.cam_generate
+wait-log '^CAM generate Setup 1: V-Carve 1 up_to_date, [1-9][0-9]* moves, .*; V-Carve 2 up_to_date, [1-9][0-9]* moves' 120
+expect-never 'TestDriver: FAIL|CAM operation refused|CAM generate Setup 1: .*failed'

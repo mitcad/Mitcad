@@ -18,7 +18,6 @@ $work = Join-Path $script:UiOut 'files'
 New-Item -ItemType Directory -Force $work | Out-Null
 $env:MITCAD_TEST_WORK = $work
 $env:MITCAD_TEST_STEP_MS = '100'
-$env:MITCAD_LOG_VOLUMES = '1'
 $env:MITCAD_TEST_INPUT = Join-Path $PSScriptRoot 'ui-scripts/primitive-cone.mitcad-ui'
 Ui-StartApp 'primitive-cone' @('--ui=qt', '--no-mcp')
 # The handle read while the app runs: without it ExitCode stays empty

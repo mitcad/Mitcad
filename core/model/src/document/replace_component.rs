@@ -170,6 +170,9 @@ pub struct ReplaceOptions {
     /// `insert_component`'s `config`); None: its default row. Not for a
     /// library part, whose row is its `config`.
     pub config: Option<String>,
+    /// The `parameters` are the replaced component's own values
+    /// (`InsertOptions::own_values`, mitcad#6281).
+    pub own_values: bool,
 }
 
 /// How a reference found its geometry on the replacement.
@@ -381,6 +384,7 @@ impl<K: Kernel> Document<K> {
             name: options.name.clone(),
             base: base.clone(),
             parameters: options.parameters.clone(),
+            own_values: options.own_values,
             ..InsertOptions::default()
         };
         // A component of its own, never another occurrence of one the
@@ -1103,8 +1107,9 @@ impl<K: Kernel> Document<K> {
                 for (key, item) in &fields {
                     // What the view records it shows (its chosen or
                     // recorded bodies, its occurrence, those taken out of
-                    // it) is listed only when it has no match.
-                    let quiet = matches!(key.as_str(), "subject" | "scope");
+                    // it, those it alone hides, mitcad#6258) is listed only
+                    // when it has no match.
+                    let quiet = matches!(key.as_str(), "subject" | "scope" | "hidden_placements");
                     // An annotation's picks by its number, the rest the
                     // view's.
                     let parts: Vec<(String, &serde_json::Value)> = match item {

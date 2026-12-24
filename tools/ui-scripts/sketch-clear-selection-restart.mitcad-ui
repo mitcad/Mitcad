@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-# The Sketch Palette's Keep selection after a restart (mitcad#4537, GitHub
+# The Sketch Palette's Keep Selection after a restart (mitcad#4537, GitHub
 # mitcad/Mitcad#1543): the first start (sketch-clear-selection.mitcad-ui)
 # left it unchecked; this start, on a new copy of
 # sketch-keep-selection.json, shows it unchecked on the palette and in
@@ -26,7 +26,7 @@ wait-idle
 expect-no-log '^Preferences: keep the selection after a constraint '
 
 mark
-button '^Keep selection$' paletteKeepSelection
+button '^Keep Selection$' paletteKeepSelection
 wait-log '^Palette: Keep selection checked$'
 expect-setting sketch/keepSelectionAfterConstraint true
 

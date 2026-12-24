@@ -38,7 +38,9 @@ $tests = @(
   'drafting-quick-select', 'drafting-properties-model', 'drafting-layers', 'drafting-layer-states',
   'drafting-page-setup', 'drafting-named-views', 'drafting-background', 'drafting-images',
   'drafting-spline-edit', 'drafting-pedit', 'drafting-wblock', 'drafting-recover',
-  'drafting-command-history', 'drafting-xref-clip-edit', 'drafting-look-reference')
+  'drafting-command-history', 'drafting-xref-clip-edit', 'drafting-look-reference',
+  # Edit Block's faded drawing and the first command's strip (mitcad#5381).
+  'drafting-blocks')
 if ($Only) { $tests = @($tests | Where-Object { ($Only -split ',') -contains $_ }) }
 
 $env:MITCAD_TEST_LOOK_THEME = $Theme

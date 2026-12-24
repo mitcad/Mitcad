@@ -62,3 +62,5 @@ mod keep_appearances_tools_5763_tests;
 // Keep Appearances of the joins of the other operation features
 // (mitcad#5765).
 mod keep_appearances_joins_5765_tests;
+// A material's look is used only while a body shows it (mitcad#6411).
+mod material_looks_6411_tests;

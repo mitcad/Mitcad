@@ -82,6 +82,8 @@ int importItemProgressTests() {
   // Other lines are no item's.
   CHECK(progress.read(QStringLiteral("import: [1.00] part 2 of 7: Base plate.ipt")) == Line::Other);
   CHECK(progress.read(QStringLiteral("import-handed-over 3")) == Line::Other);
+  CHECK(progress.read(QStringLiteral("import-times import 5 ms (read 2), results written 1 ms, design written 1 ms")) ==
+        Line::Other);
   CHECK(progress.read(QStringLiteral("import: [1.00] memory: 1 GiB")) == Line::Other);
   CHECK(progress.done() == 6);
 

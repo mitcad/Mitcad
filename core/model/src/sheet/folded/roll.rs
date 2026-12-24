@@ -56,6 +56,12 @@
 //! - **Unfold** (mitcad#5719). A roll of its own with no bends is laid flat
 //!   whole (`develop::laid_flat`, as its Flat Pattern lays it) and its
 //!   Refold gives the rolled body back as it was (`develop::rolled_back`).
+//!   With Bends (mitcad#5722) it opens chosen arcs of the section or the
+//!   path (about an axis: the turn) and keeps the others rolled
+//!   (`roll_open.rs`): the body is the section with those arcs straight,
+//!   revolved or swept as the roll's own is ([`rolled_body`]); Refold
+//!   rolls them back the same way. The cuts of a cut roll are carried
+//!   onto that body cell by cell (mitcad#5728, `roll_cuts.rs`).
 //!
 //! Other sheet metal features, and every feature on a roll joined to a
 //! sheet, do not change the sheet yet: they are refused in words, and the
@@ -961,7 +967,7 @@ fn along_path<K: Kernel>(
     let mut runs = Vec::with_capacity(route.len());
     let mut x = 0.0;
     let mut rolls = arcs.iter().zip(&neutral);
-    for piece in &route {
+    for (piece, name) in route.iter().zip(&names) {
         let run = match *piece {
             Piece::Line { .. } => RolledRun {
                 from: x,
@@ -971,6 +977,7 @@ fn along_path<K: Kernel>(
                 neutral_radius: 0.0,
                 inside: 0.0,
                 outside: 0.0,
+                curve: name.clone(),
             },
             Piece::Arc { .. } => {
                 let (arc, radius) = rolls.next().ok_or("the path's arcs were miscounted")?;
@@ -982,6 +989,7 @@ fn along_path<K: Kernel>(
                     neutral_radius: *radius,
                     inside: arc.inside,
                     outside: arc.outside,
+                    curve: name.clone(),
                 }
             }
         };
@@ -1068,6 +1076,7 @@ fn along_path<K: Kernel>(
             material_left: front_left,
             k_factor: k,
             path: runs,
+            opened: Vec::new(),
         }),
     };
     let state = SheetState {
@@ -1337,6 +1346,7 @@ pub(crate) fn contour_roll<K: Kernel>(
             material_left: front_left,
             k_factor: k,
             path: Vec::new(),
+            opened: Vec::new(),
         }),
     };
     let mut output = FeatureOutput::default();
@@ -1752,6 +1762,9 @@ pub(crate) fn flat_region(
     frame: &SketchFrame,
     t: f64,
 ) -> Option<(usize, [f64; 3])> {
+    // The roll as it lies, its opened arcs straight (mitcad#5722).
+    let laid = r.laid();
+    let r: &RolledEmbedding = &laid;
     let n = frame.normal();
     if dot(n, r.axis).abs() < 1.0 - 1e-9 {
         return None;
@@ -1772,6 +1785,244 @@ pub(crate) fn flat_region(
         }
     }
     None
+}
+
+/// The front of a roll's section as its pieces lie (mitcad#5722), in the
+/// section's coordinates.
+fn front_of(r: &RolledEmbedding) -> Vec<Piece> {
+    r.pieces
+        .iter()
+        .map(|p| match p.centre {
+            None => Piece::Line {
+                a: p.start,
+                b: p.end,
+            },
+            Some(c) => {
+                let v = sub2(p.start, c);
+                Piece::Arc {
+                    c,
+                    rho: len2(v),
+                    start: v[1].atan2(v[0]),
+                    sweep: p.sweep,
+                }
+            }
+        })
+        .collect()
+}
+
+/// The section of a roll's chart as it lies (mitcad#5722): its front and
+/// its back, the front moved the thickness `t` towards the material, in
+/// the section's coordinates.
+fn laid_section(r: &RolledEmbedding, t: f64) -> Result<(Vec<Piece>, Vec<Piece>), String> {
+    let laid = r.laid();
+    let front = front_of(&laid);
+    let back = front
+        .iter()
+        .map(|p| p.offset(t, laid.material_left))
+        .collect::<Option<Vec<_>>>()
+        .ok_or("an arc of the contour roll's section is tighter than the sheet's thickness")?;
+    Ok((front, back))
+}
+
+/// The body of a Contour Roll of its own as its chart `r` lies, `t` thick
+/// (mitcad#5722): the section with its opened arcs straight, turned about
+/// the axis as the roll's feature turns it, or carried along the path's
+/// runs (its opened arcs straight runs) as the feature sweeps it; about an
+/// axis with the turn opened, the section run straight along the
+/// direction the roll turned towards. Named after the roll (`feature`), as
+/// its own body is: each face of the section's curves keeps its name.
+/// With no arc opened, the roll's own body again.
+pub(crate) fn rolled_body<K: Kernel>(
+    kernel: &K,
+    feature: FeatureUid,
+    r: &RolledEmbedding,
+    t: f64,
+) -> Result<K::Shape, String> {
+    let laid = r.laid();
+    let (front, back) = laid_section(r, t)?;
+    swept_section(
+        kernel,
+        feature,
+        r.path.is_empty(),
+        &laid,
+        &front,
+        &back,
+        None,
+    )
+}
+
+/// The material of one cell of a Contour Roll's blank as its chart `r`
+/// lies (mitcad#5728): the section's piece `piece` between the depths
+/// `depths` behind the front (beyond the front and the back where they
+/// pass them), along the path's run `run` (about an axis, the whole
+/// turn), built as [`rolled_body`] builds the roll and named after
+/// `feature`.
+pub(crate) fn cell_body<K: Kernel>(
+    kernel: &K,
+    feature: FeatureUid,
+    r: &RolledEmbedding,
+    run: Option<usize>,
+    piece: usize,
+    depths: [f64; 2],
+) -> Result<K::Shape, String> {
+    let laid = r.laid();
+    let front = front_of(&laid);
+    let p = front
+        .get(piece)
+        .ok_or("the contour roll's section has no such piece")?;
+    let at = |d: f64| {
+        p.offset(d, laid.material_left)
+            .ok_or("an arc of the contour roll's section is tighter than the sheet's thickness")
+    };
+    let (near, far) = (at(depths[0])?, at(depths[1])?);
+    swept_section(
+        kernel,
+        feature,
+        r.path.is_empty(),
+        &laid,
+        &[near],
+        &[far],
+        run,
+    )
+}
+
+/// The section between `front` and `back` (in the section's coordinates)
+/// turned or swept as the roll `laid` lies (`about_axis`: a roll about an
+/// axis, its turn opened where `laid` has a path): all its runs, or only
+/// the run `only` along a path.
+fn swept_section<K: Kernel>(
+    kernel: &K,
+    feature: FeatureUid,
+    about_axis: bool,
+    laid: &RolledEmbedding,
+    front: &[Piece],
+    back: &[Piece],
+    only: Option<usize>,
+) -> Result<K::Shape, String> {
+    let region = section(front, back)?;
+    let frames = laid.run_frames();
+    let start = match only {
+        Some(i) if !about_axis => frames
+            .get(i)
+            .copied()
+            .ok_or("the contour roll's path has no such run")?,
+        _ => RunFrame {
+            origin: laid.centre,
+            lateral: laid.radial_start,
+            along: laid.angular_direction,
+        },
+    };
+    let frame = SketchFrame {
+        origin: start.origin,
+        x_axis: start.lateral,
+        y_axis: laid.axis,
+    };
+    let unmade = |e: crate::kernel::KernelError| {
+        format!(
+            "the contour roll's body could not be built: {}",
+            crate::notice::user_message(&e.to_string())
+        )
+    };
+    // About an axis.
+    if about_axis {
+        if laid.path.is_empty() {
+            if front.iter().chain(back).any(|p| p.least_r() <= TOLERANCE) {
+                return Err(
+                    "the opened arcs would carry the sheet across the roll's axis: open fewer of \
+                     the section's arcs, or open the roll's turn with them"
+                        .into(),
+                );
+            }
+            return kernel
+                .revolve(&RevolveSpec {
+                    feature,
+                    frame,
+                    regions: std::slice::from_ref(&region),
+                    axis: Axis {
+                        origin: laid.centre,
+                        direction: mitcad_vec3::cross(laid.radial_start, laid.angular_direction),
+                    },
+                    angle1: laid.angle_extent,
+                    angle2: None,
+                    target: None,
+                })
+                .map_err(unmade);
+        }
+        // The turn opened: straight along where the roll turned towards.
+        return kernel
+            .extrude(&crate::kernel::ExtrudeSpec {
+                feature,
+                frame,
+                regions: std::slice::from_ref(&region),
+                direction: laid.angular_direction,
+                start: 0.0,
+                end: laid.length(),
+            })
+            .map_err(unmade);
+    }
+    // Along the path: each run from where the one before it ends.
+    let (least, greatest) = radial_extent(front, back);
+    let mut curves = Vec::with_capacity(laid.path.len());
+    for (i, (run, at)) in laid.path.iter().zip(&frames).enumerate() {
+        if only.is_some_and(|k| k != i) {
+            continue;
+        }
+        let curve = if run.turn == 0.0 || run.neutral_radius <= 0.0 {
+            Curve3::Line {
+                start: at.origin,
+                end: add(at.origin, scale(at.along, run.to - run.from)),
+            }
+        } else {
+            let s = run.turn.signum();
+            let inside = if s > 0.0 {
+                run.radius - greatest
+            } else {
+                run.radius + least
+            };
+            if inside <= TOLERANCE {
+                return Err(
+                    "the opened arcs would carry the section across the center of an arc of the \
+                     path: open that arc of the path with them, or fewer of the section's arcs"
+                        .into(),
+                );
+            }
+            // From the run's start about its centre, the way the path turns.
+            Curve3::Conic {
+                center: add(at.origin, scale(at.lateral, s * run.radius)),
+                normal: scale(laid.axis, s),
+                x_axis: scale(at.lateral, -s),
+                major: run.radius,
+                minor: run.radius,
+                start: 0.0,
+                end: run.turn.abs(),
+                closed: false,
+            }
+        };
+        let name = if run.curve.is_empty() {
+            format!("c{}", i + 1)
+        } else {
+            run.curve.clone()
+        };
+        curves.push(PathCurve { name, curve });
+    }
+    kernel
+        .sweep(&SweepSpec {
+            feature,
+            frame,
+            regions: std::slice::from_ref(&region),
+            path: &curves,
+            extent1: 1.0,
+            extent2: 0.0,
+            orientation: SweepOrientation::Perpendicular,
+            twist: 0.0,
+            taper: 0.0,
+            guide: None,
+            binormal: None,
+            end_scale: 1.0,
+            path_frame: Some(PathFrame::ConstantBinormal(laid.axis)),
+            tips: [None, None],
+        })
+        .map_err(unmade)
 }
 
 /// A curved region of a roll that a developed cut is drawn on (mitcad#5373):

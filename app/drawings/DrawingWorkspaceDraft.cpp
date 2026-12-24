@@ -14,7 +14,8 @@
 // line's pointer, clicks, Zoom and Pan. Measure, inquiry and the
 // clipboard (mitcad#4750, app/COMMANDS.md "2D drafting: measure, inquiry
 // and the clipboard"): the reports' rows over the line, the copies' clips
-// on the system clipboard.
+// on the system clipboard. The command history shown over the drawing area
+// (mitcad#5239, DraftCommandHistory.hpp).
 #include "DrawingWorkspace.hpp"
 
 #include <exception>
@@ -42,7 +43,6 @@
 #include <QStringList>
 #include <QLineEdit>
 #include <QStandardPaths>
-#include <QTimer>
 #include <QVBoxLayout>
 #include <QClipboard>
 #include <QCryptographicHash>
@@ -58,6 +58,7 @@
 #include "../sketch/SketchClipboard.hpp"
 #include "../view/SelectionLook.hpp"
 #include "DraftBackground.hpp"
+#include "DraftCommandHistory.hpp"
 #include "DraftCommandLine.hpp"
 #include "DraftImages.hpp"
 #include "DraftSnap.hpp"
@@ -231,18 +232,41 @@ void DrawingWorkspace::setUpDraftCommandLine(QVBoxLayout* column) {
   m_draftLine = new DraftCommandLine(this);
   column->addWidget(m_draftLine);
   m_draftLine->setBackend([this](const QJsonObject& input) { return draftInput(input); });
+  m_draftLine->setWaits([this](std::function<void()> give) { return draftInputWaits(std::move(give)); });
   // The alias file read when the line first takes the keys, after the
   // focus change is done (the model command may wait for a job).
   new FocusHook(m_draftLine->field(), [this] {
     if (!m_draftAliasesRead) {
-      QTimer::singleShot(0, this, [this] { readDraftAliases(); });
+      afterEvent([this] { readDraftAliases(); });
     }
   });
   // Its place logged again when it moves (the window resized).
   new PlaceWatcher(m_draftLine, [this] { logButtons(); });
   // A response's view change (Zoom, Pan) on what is shown (mitcad#4737).
-  connect(m_draftLine, &DraftCommandLine::responded, this, [this](const QJsonObject& response) {
+  // The room the strip takes when a command first asks (mitcad#5381):
+  // the sheet's fit and the Model tab's zooms leave it free until then,
+  // so that the drawing held in place as it is taken is not covered.
+  const auto passStripRoom = [this] {
+    const int room = m_draftLine->roomAhead();
+    m_sheetView->setRoomBelow(room);
+    if (m_draftCanvas != nullptr) {
+      m_draftCanvas->setRoomBelow(room);
+    }
+  };
+  passStripRoom();
+  connect(m_draftLine, &DraftCommandLine::responded, this, [this, passStripRoom](const QJsonObject& response) {
+    passStripRoom();
     draftResponded(response);
+  });
+  // The strip under the drawing area taking or giving back its lines
+  // (mitcad#5381, the first command): the sheet and the Model tab's
+  // drawing keep their place on the screen, only the area's bottom edge
+  // moves. Each takes it at its next resizes, hidden ones too.
+  connect(m_draftLine, &DraftCommandLine::stripResizing, this, [this] {
+    m_sheetView->holdPlaceOnNextResize();
+    if (m_draftCanvas != nullptr) {
+      m_draftCanvas->holdPlaceOnNextResize();
+    }
   });
   // U, Undo and Redo typed (mitcad#5228): the window's undo stack.
   connect(m_draftLine, &DraftCommandLine::undoAsked, this, &DrawingWorkspace::draftUndoAsked);
@@ -258,9 +282,13 @@ void DrawingWorkspace::setUpDraftCommandLine(QVBoxLayout* column) {
   // Texts in place (mitcad#4744, DrawingWorkspaceText.cpp).
   setUpDraftText();
   setUpDraftReport(column);
+  setUpDraftHistory();
   // Plot to Sheet, Model Space View and a model space view's editing on
   // the sheet (mitcad#5584, DrawingWorkspacePlotToSheet.cpp).
   setUpPlotToSheet();
+  // The Quick Select and Image Adjust dialogs (mitcad#5453,
+  // DrawingWorkspaceSelectDialogs.cpp).
+  setUpDraftDialogs();
 }
 
 bool DrawingWorkspace::draftAsksPoint() const {
@@ -282,8 +310,15 @@ void DrawingWorkspace::setUpDraftSnaps() {
     snapper->setQuery([this, onSheet](const QPointF& at, double aperture, std::optional<double> time) {
       return draftSnapQuery(at, aperture, time, onSheet);
     });
-    snapper->setActive([this, onSheet] { return m_modelShown != onSheet && draftAsksPoint(); });
-    snapper->setGive([this](const QPointF& at) { m_draftLine->givePoint(at); });
+    snapper->setActive([this, onSheet] {
+      return m_modelShown != onSheet && (draftAsksPoint() || m_symbolBasePicked);
+    });
+    snapper->setGive([this](const QPointF& at) {
+      // Export as Symbol's base point, else the running command's point.
+      if (!giveSymbolBase(at)) {
+        m_draftLine->givePoint(at);
+      }
+    });
     // An object clicked at a point step that takes one too (mitcad#5562).
     snapper->setGivePick([this](const QString& handle, const QPointF& at) { m_draftLine->givePick(handle, at); });
     snapper->setPointer([this](std::optional<QPointF> at) { m_draftLine->setPointer(at); });
@@ -303,15 +338,23 @@ void DrawingWorkspace::setUpDraftSnaps() {
     m_draftSnapper->setView(m_sheetView);
     DrawingSheetView::DraftHooks hooks;
     hooks.move = [this](const QPointF& at, double mmPerPixel) { return m_draftSnapper->move(at, mmPerPixel); };
-    hooks.press = [this](const QPointF& at, double mmPerPixel) { return m_draftSnapper->press(at, mmPerPixel); };
+    hooks.press = [this](const QPointF& at, double mmPerPixel) {
+      return draftSnapPress(m_draftSnapper, at, mmPerPixel, true);
+    };
     hooks.leave = [this] { m_draftSnapper->leave(); };
     hooks.paint = [this](QPainter& painter, const std::function<QPointF(const QPointF&)>& toWidget) {
       // The paper space's constraints (mitcad#4753) over the sheet's
       // picture, never into it (nor into a print), under the snap.
       paintSheetConstraintMarks(painter, toWidget);
+      // An open drawing sketch's overlays (mitcad#5832).
+      paintSketchOverlay(painter, toWidget);
       paintDraftPreview(painter, toWidget, true);
       // A model space view placed or edited (mitcad#5584).
       paintPlotPreview(painter, toWidget, true);
+      // A linked leader's or an offset's first point to the pointer
+      // (mitcad#5816).
+      paintLinkPreview(painter, toWidget);
+      paintLinkTarget(painter, toWidget);
       paintViewportEditing(painter, toWidget);
       paintDraftMark(painter, toWidget, true);
       m_draftSnapper->paint(painter, toWidget);
@@ -323,7 +366,7 @@ void DrawingWorkspace::setUpDraftSnaps() {
     DraftingCanvas::SnapHooks hooks;
     hooks.move = [this](const QPointF& at, double unitsPerPixel) { return m_canvasSnapper->move(at, unitsPerPixel); };
     hooks.press = [this](const QPointF& at, double unitsPerPixel) {
-      return m_canvasSnapper->press(at, unitsPerPixel);
+      return draftSnapPress(m_canvasSnapper, at, unitsPerPixel, false);
     };
     hooks.leave = [this] { m_canvasSnapper->leave(); };
     hooks.paint = [this](QPainter& painter, const std::function<QPointF(const QPointF&)>& toWidget) {
@@ -398,7 +441,7 @@ void DrawingWorkspace::setUpDraftSnapToggles(QVBoxLayout* column) {
   connect(m_snapToggles, &DraftSnapToggles::turnAsked, this, [this](const QString& key, bool on, const QString& by) {
     // After the key's or the click's handling: the model command may wait
     // for a job.
-    QTimer::singleShot(0, this, [this, key, on, by] { turnDraftSnap(key, on, by); });
+    afterEvent([this, key, on, by] { turnDraftSnap(key, on, by); });
   });
   // Their places logged again when they move (the window resized).
   new PlaceWatcher(m_snapToggles, [this] { logButtons(); });
@@ -453,11 +496,38 @@ QJsonObject DrawingWorkspace::draftSnapQuery(const QPointF& at, double aperture,
     query.insert(QStringLiteral("time"), *time);
   }
   try {
-    return m_host.model().queryObject(query);
+    return readModel().queryObject(query);
   } catch (const std::exception& e) {
     qDebug().noquote() << QStringLiteral("Drafting snap not asked: %1").arg(QString::fromUtf8(e.what()));
     return {};
   }
+}
+
+bool DrawingWorkspace::draftInputWaits(std::function<void()> give) {
+  const bool waits = m_draftTurn.waits(m_host, this, [this, drawing = m_drawing, give = std::move(give)] {
+    // Not into another drawing shown meanwhile.
+    if (isOpen() && m_drawing == drawing) {
+      qInfo().noquote() << QStringLiteral("Drafting input goes on: the model is idle");
+      give();
+    }
+  });
+  if (waits) {
+    qInfo().noquote() << QStringLiteral("Drafting input waits until the model is idle");
+  }
+  return waits;
+}
+
+bool DrawingWorkspace::draftSnapPress(DraftSnapper* snapper, QPointF at, double pixel, bool onSheet) {
+  // The click waits, not only the point it gives: its snap is the model's
+  // answer too. By then the step may ask for something else than a point.
+  if (draftAsksPoint() && draftInputWaits([this, snapper, at, pixel, onSheet] {
+        if (!snapper->press(at, pixel)) {
+          draftPoint(at, pixel, onSheet);
+        }
+      })) {
+    return true;
+  }
+  return snapper->press(at, pixel);
 }
 
 QJsonObject DrawingWorkspace::draftInput(const QJsonObject& input) {
@@ -467,10 +537,20 @@ QJsonObject DrawingWorkspace::draftInput(const QJsonObject& input) {
   if (!m_draftAliasesRead) {
     readDraftAliases();
   }
+  // Quick Select, Image Adjust and PDF Adjust typed alone (mitcad#5453):
+  // their dialogs; with a dash before the name, the model's steps.
+  if (const QJsonObject dialog = draftDialogInput(input); !dialog.isEmpty()) {
+    return dialog;
+  }
   // Plot to Sheet and Model Space View (mitcad#5584): the app's own
   // commands on the line, their steps answered here.
   if (plotTakes(input)) {
     return plotInput(input);
+  }
+  // Linked Leader, View Offset, Place by Point and Edit Link
+  // (mitcad#5816): the app's own commands on the line too.
+  if (linkTakes(input)) {
+    return linkInput(input);
   }
   // In the model space while the Model tab shows it, else in the sheet's
   // paper space (mitcad#4737).
@@ -605,14 +685,35 @@ void DrawingWorkspace::setUpDraftCanvas(QHBoxLayout* body) {
   m_draftCanvas = new DraftingCanvas;
   m_draftCanvas->hide();
   body->addWidget(m_draftCanvas, 1);
-  m_draftCanvas->setAsk([this](const QJsonObject& query) { return draftingQuery(query); });
+  m_draftCanvas->setAsk([this](const QJsonObject& query) {
+    // Painted in the wait of a job (mitcad#6114): what it shows stays, and
+    // it asks again once the model is idle.
+    if (m_host.modelHeld()) {
+      if (!m_draftRedrawWaits) {
+        m_draftRedrawWaits = true;
+        m_host.whenIdle(this, [this] {
+          m_draftRedrawWaits = false;
+          if (isOpen() && m_modelShown) {
+            m_draftCanvas->refresh();
+          }
+        });
+      }
+      return QJsonObject();
+    }
+    return draftingQuery(query);
+  });
+  m_draftCanvas->setAfterEvent([this](std::function<void()> call) { afterEvent(std::move(call)); });
   connect(m_draftCanvas, &DraftingCanvas::pointerMoved, this, [this](QPointF at) { m_draftLine->setPointer(at); });
   connect(m_draftCanvas, &DraftingCanvas::pointerLeft, this, [this] { m_draftLine->setPointer(std::nullopt); });
   connect(m_draftCanvas, &DraftingCanvas::clicked, this,
           [this](QPointF at, double pixel) { draftPoint(at, pixel, false); });
   // Esc ends the running command; with none running it clears the
   // selection (mitcad#4739), as the command line's Esc does.
-  connect(m_draftCanvas, &DraftingCanvas::escapePressed, this, [this] { m_draftLine->cancel(); });
+  connect(m_draftCanvas, &DraftingCanvas::escapePressed, this, [this] {
+    if (!endSymbolBase()) {
+      m_draftLine->cancel();
+    }
+  });
   // The sheet's clicks while a drafting command asks for a selection or
   // one entity (a point's are the snaps', setUpDraftSnaps) and its
   // pointer.
@@ -651,6 +752,8 @@ void DrawingWorkspace::setUpDraftCanvas(QHBoxLayout* body) {
   setUpDraftBackgrounds();
   // The constraints' marks on both (mitcad#4753).
   setUpDraftConstraints();
+  // An open drawing sketch's editing overlays (mitcad#5832): asked first.
+  setUpSketchOverlay();
 }
 
 QWidget* DrawingWorkspace::drawingArea() const {
@@ -665,6 +768,11 @@ void DrawingWorkspace::showModelSpace(bool shown) {
     return;
   }
   m_modelShown = shown;
+  // Sketch Mode (mitcad#5926) is the Model tab's: a sheet ends it.
+  if (!shown && m_draftSketchMode) {
+    m_draftSketchMode = false;
+    qDebug().noquote() << QStringLiteral("Drafting Sketch Mode: off");
+  }
   // A sheet's tool on (Base View, on at once after Create Drawing; a tool
   // chosen on the sheet) ends: its clicks are the hidden sheet's, and the
   // model space's clicks went to no command (mitcad#5346).
@@ -693,7 +801,7 @@ void DrawingWorkspace::showModelSpace(bool shown) {
     qDebug().noquote() << QStringLiteral("Drawing model space left for sheet %1").arg(m_sheet + 1);
     // The panel shows the sheet's own rows again, not the Model tab's
     // (mitcad#5347).
-    QTimer::singleShot(0, this, [this] {
+    afterEvent([this] {
       if (isOpen() && !m_modelShown) {
         fillPanel();
       }
@@ -720,7 +828,7 @@ void DrawingWorkspace::startModelSpaceCommand(const QStringList& inputs, const Q
 
 QJsonObject DrawingWorkspace::draftingQuery(const QJsonObject& query) const {
   try {
-    return m_host.model().queryObject(query);
+    return readModel().queryObject(query);
   } catch (const std::exception& e) {
     qDebug().noquote() << QStringLiteral("Drafting view refused: %1").arg(QString::fromUtf8(e.what()));
     return QJsonObject();
@@ -888,6 +996,7 @@ void DrawingWorkspace::draftResponded(const QJsonObject& response) {
   takeDraftPlot(response);
   // Write Block started by the Drawing tab's entry (mitcad#5223).
   writeBlockAsked(response);
+  symbolAsked(response); // Add Symbol's search (mitcad#6225)
   takeDraftRecover(response);
   takeDraftOpen(response);
   const QJsonObject change = response.value(QStringLiteral("view")).toObject();
@@ -929,7 +1038,8 @@ void DrawingWorkspace::draftResponded(const QJsonObject& response) {
 }
 
 void DrawingWorkspace::draftPoint(QPointF at, double pixel, bool onSheet) {
-  if (m_draftLine->runningCommand().isEmpty()) {
+  if (m_draftLine->runningCommand().isEmpty() ||
+      draftInputWaits([this, at, pixel, onSheet] { draftPoint(at, pixel, onSheet); })) {
     return;
   }
   const QString ask = m_draftLine->ask();
@@ -972,6 +1082,13 @@ void DrawingWorkspace::setUpDraftReport(QVBoxLayout* column) {
   m_draftReport = new ResultRows(QStringLiteral("Drafting"), this);
   m_draftReport->setObjectName(QStringLiteral("draftReport"));
   column->insertWidget(column->indexOf(m_draftLine), m_draftReport);
+}
+
+void DrawingWorkspace::setUpDraftHistory() {
+  // Its left edge on the command line's: the strip's edge
+  // (setUpDraftSnapToggles) in either layout.
+  const int edge = chromeStyle() == ChromeStyle::Floating ? FloatingLayout::kMargin : 6;
+  m_draftHistory = new DraftCommandHistory(m_draftLine, {m_sheetView, m_draftCanvas}, edge, this);
 }
 
 void DrawingWorkspace::showDraftReport(const QJsonObject& response) {

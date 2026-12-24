@@ -322,6 +322,31 @@ pub struct LoftSpec<'a, S> {
     /// with a closed loft or a ruled one through more than two sections;
     /// rails keep their own matching.
     pub reverse_pairing: bool,
+    /// Keep Opening (mitcad#5928): two face sections, planar faces of one
+    /// hole each, in an open solid loft without rails or a centre line,
+    /// free ends or a Tangent end at one of them: the outer boundaries
+    /// lofted into the outside, the holes into the opening cut out of it
+    /// (a hollow loft's faces), a Tangent end continuing the outer and the
+    /// inner walls alike, nothing along an edge the faces share. False: a
+    /// face lofts its outer boundary.
+    pub keep_opening: bool,
+    /// Matching points (mitcad#4669): each match one point per section, in
+    /// the sections' order (a point section's own point), that meet along
+    /// one line of the loft: the sections are split at them and matched
+    /// from the first match's points as rails match them, without bending
+    /// towards them. Open sections (mitcad#6198) by the points' order along
+    /// them, one match between their ends by the kernel's own pairing of
+    /// the ends (`reverse_pairing` turns it round); a hollow loft's matches
+    /// each on both outer outlines or on both holes. Not with rails or a
+    /// centre line.
+    pub matches: Vec<Vec<[f64; 3]>>,
+    /// The inner sections (indices, not the first or the last) the loft
+    /// crosses at right angles to their planes (mitcad#4669): the
+    /// derivative across each, at every point of it, the loft's own turned
+    /// onto the plane's normal towards the next section. Sections in a
+    /// plane only; not ruled, nor along a centre line; along rails
+    /// (mitcad#6198) only where every rail crosses the section so.
+    pub perpendicular_at: Vec<usize>,
 }
 
 /// A face of a body that a loft's Perpendicular end leaves at right angles

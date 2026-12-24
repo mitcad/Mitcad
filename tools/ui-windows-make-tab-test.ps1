@@ -226,15 +226,16 @@ foreach ($group in 'SLICE', 'PRINTERS', 'PREPARE', 'MATERIALS', 'ANNOTATE', 'INS
   Ui-ExpectNew "Ribbon MAKE_PRINT/$group at" "its $group group"
 }
 Ui-ExpectNew 'Browser Make markers: Root/Bodies/Body2: Own print settings: Walls' 'Body2 marked'
-Group-Menu 'MAKE_PRINT/SLICE' 'Send to Slicer'
+# Groups of one command: a plain caption, no menu (mitcad#5947).
+Ui-ExpectLog 'Ribbon group MAKE_PRINT/SLICE caption plain: one command' 'the Slice caption plain'
 Group-Menu 'MAKE_PRINT/PRINTERS' 'Printers... | Processes... | Plates...'
-Group-Menu 'MAKE_PRINT/PREPARE' 'Print Analysis | Split for Print Bed | Print Regions | Support Regions'
-Group-Menu 'MAKE_PRINT/MATERIALS' 'Material'
+Group-Menu 'MAKE_PRINT/PREPARE' 'Print Analysis | Split for Print Bed | Print Regions | Support Regions | Print Appearance'
+Ui-ExpectLog 'Ribbon group MAKE_PRINT/MATERIALS caption plain: one command' 'the Materials caption plain'
 Group-Menu 'MAKE_PRINT/ANNOTATE' $annotate
 Group-Menu 'MAKE_PRINT/INSPECT' $inspect
 # Every command of 3D Print's own groups a button of its own (the owner,
 # 18.11.2026).
-foreach ($id in 'make.printers', 'make.processes', 'make.plates', 'inspect.print_analysis', 'make.split_for_bed', 'make.print_regions', 'make.support_regions', 'make.print3d') {
+foreach ($id in 'make.printers', 'make.processes', 'make.plates', 'inspect.print_analysis', 'make.split_for_bed', 'make.print_regions', 'make.support_regions', 'make.print_appearance', 'make.print3d') {
   Ui-ExpectLog "Ribbon button $id at" "$id a button on the 3D Print tab"
 }
 Ui-Mark
@@ -251,10 +252,10 @@ Ui-ExpectNew 'Ribbon tab shown: MAKE_CNC' 'the CNC tab shown'
 foreach ($group in 'SETUP', '2D MILLING', '3D MILLING', 'TURNING', 'TOOLPATH', 'MATERIALS', 'ANNOTATE', 'INSPECT') {
   Ui-ExpectNew "Ribbon MAKE_CNC/$group at" "its $group group"
 }
-Group-Menu 'MAKE_CNC/SETUP' 'New Setup | New Pattern | Machines and Tools... | Tool Library... | Nest Parts... | Export Nest PDF...'
-Group-Menu 'MAKE_CNC/2D MILLING' 'Facing | Contour | 2D Chamfer | Pocket | Adaptive Clearing | Rest Machining | Drill | Router Edge Milling'
-Group-Menu 'MAKE_CNC/3D MILLING' '3D Roughing | Raster Finishing | Waterline Finishing'
-Group-Menu 'MAKE_CNC/TURNING' 'Turn Facing | Turn Roughing | Turn Finishing | Grooving | Parting Off | Threading | Points Profile'
+Group-Menu 'MAKE_CNC/SETUP' 'New Setup | New Pattern | Machines and Tools... | Tool Library... | Nest Parts... | Export Nest PDF... | - | Send to JLCCNC...'
+Group-Menu 'MAKE_CNC/2D MILLING' 'Facing | Contour | Trace | 2D Chamfer | V-Carve | Pocket | Adaptive Clearing | Rest Machining | Drill | Helical Bore | Thread Milling | Router Edge Milling'
+Group-Menu 'MAKE_CNC/3D MILLING' '3D Adaptive Clearing | 3D Roughing | Raster Finishing | Waterline Finishing | Horizontal Finishing | Round Finishing | Deburr'
+Group-Menu 'MAKE_CNC/TURNING' 'Turn Facing | Turn Roughing | Turn Finishing | Turn Drill | Grooving | Parting Off | Threading | Points Profile'
 Group-Menu 'MAKE_CNC/TOOLPATH' 'Generate | Simulate | Post Process...'
 Group-Menu 'MAKE_CNC/INSPECT' $inspect
 
@@ -332,7 +333,7 @@ Ui-ExpectNew 'Annotation preview: Note1 note' 'the note previewed before Add'
 Ui-ExpectNew 'Annotation preview drawn: Note1 = Deburr' 'the preview drawn with its text'
 $preview = Ui-LoggedAt 'Annotation preview label Note1'
 Ui-Mark
-Ui-Step 'add (Enter)'                      { Ui-Key 'Return' }
+Ui-Step 'add (Ctrl+Enter)'                 { Ui-Key 'ctrl+Return' }
 Ui-ExpectNew 'Annotation kept: Note1' 'the note added'
 Ui-ExpectNew 'Annotation preview drawn: none' 'the preview gone with the panel'
 $added = Ui-LoggedAt 'Annotation label Note1'

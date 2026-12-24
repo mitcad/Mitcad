@@ -56,6 +56,7 @@ target_sources(mitcad_geometry PRIVATE
   src/thread.cpp
   src/local_boolean.cpp
   src/local_boolean.hpp
+  src/local_placed.cpp
   src/thread_options.hpp
   include/mitcad/geometry/hole.hpp
   include/mitcad/geometry/reference.hpp
@@ -389,6 +390,11 @@ target_sources(mitcad_geometry PRIVATE
 target_sources(mitcad_geometry PRIVATE
   src/taper_events.cpp
   src/taper_events.hpp)
+# The same taper of a profile of lines, built from its moving front without a
+# boolean (mitcad#5995; tried first by sweep.cpp's tapered()).
+target_sources(mitcad_geometry PRIVATE
+  src/taper_front.cpp
+  src/taper_front.hpp)
 # A solid carried through a smooth map of space: those tapers bent onto a
 # cylinder or a cone, or along a curved path (mitcad#1854).
 target_sources(mitcad_geometry PRIVATE
@@ -1038,3 +1044,52 @@ endif()
 if(MSVC)
   set_source_files_properties(src/dressup.cpp PROPERTIES COMPILE_OPTIONS /bigobj)
 endif()
+
+# Moved and offset faces whose neighbour would run on past the edge where it
+# blends smoothly into the next face, refused instead of carried there
+# (mitcad#5838).
+target_sources(mitcad_geometry PRIVATE
+  src/carried_past.cpp
+  src/carried_past.hpp)
+
+# Flat layers united in their plane: the copper and silkscreen of a circuit
+# board as one union of the outlines' caps and one sweep, instead of a
+# union of hundreds of solids (mitcad#5994).
+target_sources(mitcad_geometry PRIVATE
+  src/flat_union.cpp
+  include/mitcad/geometry/flat_union.hpp)
+
+# The sides a sweep or pipe sweeps along the lines and arcs of a path in no
+# plane on their exact surfaces: cylinders, tori, planes, cones, extrusion
+# and revolution surfaces instead of B-spline approximations (mitcad#5958).
+target_sources(mitcad_geometry PRIVATE
+  src/exact_pipe_sides.cpp
+  src/exact_pipe_sides.hpp)
+
+# Regions that fill each other's holes (a plate's area round its letters, the
+# letters and their counters) united as regions before an extrusion sweeps
+# them, instead of the union of their solids (mitcad#6080).
+target_sources(mitcad_geometry PRIVATE
+  src/profile_fill.cpp
+  src/profile_fill.hpp)
+
+# The types of faces' surfaces, a spline face on an analytic surface within
+# 1e-7 mm told by that surface: Measure's titles and Surface Type Analysis
+# (mitcad#5960).
+target_sources(mitcad_geometry PRIVATE
+  src/surface_type.cpp
+  include/mitcad/geometry/surface_type.hpp)
+
+# Flatten: faces laid flat one by one and joined across the edges they
+# share into one net, a surface body in one plane (mitcad#6260).
+target_sources(mitcad_geometry PRIVATE
+  src/flatten.cpp
+  src/face_flat.hpp
+  include/mitcad/geometry/flatten.hpp)
+
+# Fillets of an edge that ends in an earlier rounding taking its place: the
+# rounding rolled on past that end, on the body with the earlier rounding
+# filled back to its sharp edge, and cut off by it (mitcad#6050).
+target_sources(mitcad_geometry PRIVATE
+  src/ending_roundings.cpp
+  src/ending_roundings.hpp)

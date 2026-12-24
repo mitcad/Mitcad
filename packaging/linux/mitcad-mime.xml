@@ -79,4 +79,9 @@
     <glob pattern="*.sldprt"/>
     <glob pattern="*.sldasm"/>
   </mime-type>
+  <mime-type type="model/x-xt">
+    <comment>XT model, text or binary</comment>
+    <glob pattern="*.x_t"/>
+    <glob pattern="*.x_b"/>
+  </mime-type>
 </mime-info>

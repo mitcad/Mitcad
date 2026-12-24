@@ -6,7 +6,11 @@
 # changed and the limit with it; a cylinder placed on a plate by its rear
 # frame, a rod clevis joined to its rod end's frame (on the Rod) following
 # the rod when it is driven and in a motion study, a flange on its front
-# frame (pneumatic-cylinders-library-test.cmake, tests/pneumatic-cylinders).
+# frame, a foot and a flange of three bores put on a profile by build_mount
+# without a mount setup step (mitcad#6095); a physical material on every
+# body, the masses of an inserted cylinder and Update Link from the designs
+# without materials (mitcad#6271, pneumatic-cylinders-materials-test.py)
+# (pneumatic-cylinders-library-test.cmake, tests/pneumatic-cylinders).
 find_package(Python3 COMPONENTS Interpreter QUIET)
 if(Python3_Interpreter_FOUND)
   add_test(NAME cli.pneumatic_cylinders_library

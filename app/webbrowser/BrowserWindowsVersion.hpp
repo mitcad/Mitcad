@@ -17,10 +17,11 @@
 // A version that could not be read and one that reads older than Windows
 // 10 are two refusals (mitcad#3346): each has its own words and log, and
 // the log says which file gave the version or why each could not be read,
-// beside the system folder's own file, the program, its working folder and
-// whether it runs elevated, so that a run started one way (the installer's
-// last page, a shortcut, for all users or just for one) can be compared
-// with another. A version that was read is kept for the run; an unread one
+// beside the system folder's own file, the program that started MitCad and
+// the compatibility layers Windows applies to it (mitcad#3504), the
+// program, its working folder and whether it runs elevated, so that a run
+// started one way (the installer's last page, a shortcut, for all users or
+// just for one) can be compared with another. A version that was read is kept for the run; an unread one
 // is read again at the next start of the browser, as Chromium has read
 // nothing yet then (CEF did not start).
 
@@ -70,8 +71,9 @@ struct VersionRead {
   // (error 1813)").
   QStringList tries;
   // Where the run is (the system folder's own kernelbase.dll and its
-  // version, the loaded one's path, the program, its working folder,
-  // whether elevated); Windows only.
+  // version, the loaded one's path, the program that started this one,
+  // the compatibility layers, the program, its working folder, whether
+  // elevated); Windows only.
   QStringList context;
 };
 

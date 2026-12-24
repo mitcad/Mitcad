@@ -1,0 +1,321 @@
+# SPDX-License-Identifier: MIT
+# Project Body References as Construction (mitcad#5897, GitHub
+# mitcad/Mitcad#1834), the first start, on sketch-body-snaps.json (a
+# 60 x 40 x 20 block; Sketch2 (F3) on its top face, empty; the sketch's x
+# and y are the design's: the back edge at y 40, the right edge at x 60,
+# the front edge at y 0, the left edge at x 0):
+#   0. The commenter's Project settings: Project the Face's Edges into a
+#      Sketch on a Face cleared and Geometry Type Construction, saved in
+#      Project, which is closed without a pick.
+#   1. Off by default. A control contour, a rectangle (35, 32)..(45, 46)
+#      across the back edge: two profiles, the whole contour (an area the
+#      sketch's own curves close is one region, whatever the face's own
+#      edges cross) and the rest of the face. A line snapped on the back edge
+#      at (10, 40): the edge is projected as a normal curve (Project's
+#      saved Construction is not read; no entity has the construction
+#      flag), linked and held, and as a curve of the sketch it splits the
+#      rectangle again: three profiles. One undo takes back the line with
+#      its projection (two profiles); Redo makes both again (three).
+#   2. Checked on the palette: saved at once, Preferences › Sketch shows
+#      it; cleared in Preferences, the palette follows; checked again.
+#   3. On, a line snapped on the same edge again: the normal projection
+#      there is reused, not projected again. Both lines undone (one step
+#      each): no projection is left, two profiles.
+#   4. On, a line snapped on the back edge: a construction projection,
+#      linked, the line held on it, no split: still the contour and the
+#      rest of the face; a repeated snap
+#      reuses it. Undo takes back each line, the first with its projection.
+#   5. On: the right edge's midpoint (the edge projected as construction,
+#      the line held at its midpoint; undone, one step), a block corner
+#      away from the sketch origin (a point, no flag), Point on the back
+#      edge, Sketch Dimension between a line's end and the right edge and
+#      Parallel between that line and the right edge (projected once, as
+#      construction, by the dimension): the profiles stay the rectangle's
+#      two, each action one undo step. The left and front edges lie on the
+#      sketch's axes, which a pick takes before a body edge.
+# The settings stay as the script leaves them (Project's settings as in
+# step 0, the box checked): sketch-body-reference-construction-restart.mitcad-ui
+# reads them after a restart.
+# Run by tools/ui-sketch-body-reference-construction-test.sh in the
+# Floating and the Docked layout.
+expect-ever 'View area'
+wait-idle
+mark
+dblclick-logged '^Timeline Sketch2 at '
+wait-log '^Editing sketch F3 \(Sketch2\)'
+key F6
+wait-idle
+# Fit puts the back edge at the view's top; zoom out so the control
+# rectangle's far corner (y 46) lies in the view, clear of the toolbar.
+mark
+wheel 50 50 -3
+wait-log '^View wheel zoom (glided|glide finished at once): 1 wheel step[(]s[)] over [0-9]+ frame[(]s[)], zoom factor 0[.]6[0-9]+$' 30
+wait-idle
+capture-undo-depth baseline
+
+# 0. The commenter's Project settings, closed without a pick.
+mark
+command sketch.project
+wait-log '^Command Project started' 10
+wait-idle
+expect-widget-property box_project_face checked true
+mark
+click-logged '^Panel Project input project_face at '
+wait-log '^Project: project the face.s edges into a sketch on a face off \(saved\)$' 10
+expect-setting sketch/projectFaceOnCreate false
+mark
+qt-choice input_geometry_type 'Construction'
+wait-log '^Project Geometry Type Construction saved$' 10
+expect-setting sketch/projectGeometryType construction
+mark
+focus-main
+key Escape
+wait-log '^Command Project cancelled' 10
+wait-idle
+expect-undo-depth ${baseline} 0
+
+# 1. Off by default: the control contour, then a normal projection.
+expect-widget-property paletteBodyReferenceConstruction checked false
+expect-widget-property paletteBodyReferenceConstructionText wordWrap true
+mark
+command sketch.rectangle
+wait-log '^Sketch tool 2-Point Rectangle'
+wait-idle
+sketch-click 35 32
+sketch-click 45 46
+wait-log '^Added rectangle '
+key Escape
+wait-log '^Sketch tool ended: 2-Point Rectangle'
+wait-idle
+expect-profiles 2
+capture-undo-depth contour
+mark
+command sketch.line
+wait-log '^Sketch tool Line'
+wait-idle
+sketch-click 10 39.8
+sketch-click 5 20
+wait-log '^Added line c[0-9]+ from '
+key Escape
+key Escape
+wait-log '^Sketch tool ended: Line'
+expect-log '^Projected the body edge E\{.*: c[0-9]+$'
+expect-no-log 'as construction geometry'
+expect-log '^Held p[0-9]+ on c[0-9]+, the projected edge E\{'
+expect-log '^Sketch Sketch2: 1 linked projection\(s\)'
+wait-idle
+expect-undo-depth ${contour} 1
+expect-model-text '{"query":"sketch","uid":"F3"}' 'entities' '^(?!.*"construction":true)'
+expect-profiles 3
+mark
+command edit.undo
+wait-idle
+expect-undo-depth ${contour} 0
+expect-model-text '{"query":"sketch","uid":"F3"}' 'projections' '^(\[\]|null)$'
+expect-profiles 2
+command edit.redo
+wait-idle
+expect-undo-depth ${contour} 1
+expect-profiles 3
+
+# 2. Checked on the palette, shown in Preferences; the reverse.
+mark
+button '^Project Body References as Construction$' paletteBodyReferenceConstruction
+wait-log '^Palette: Project Body References as Construction checked$'
+expect-widget-property paletteBodyReferenceConstruction checked true
+expect-setting sketch/projectBodyReferencesAsConstruction true
+expect-setting sketch/projectGeometryType construction
+mark
+command tools.preferences.sketch
+focus-dialog '^(Preferences|Settings)$'
+wait-idle
+expect-widget-property projectBodyReferencesAsConstruction checked true
+expect-widget-property addConstraintsWhileDrawing checked true
+focus-widget projectBodyReferencesAsConstruction
+key space
+expect-widget-property projectBodyReferencesAsConstruction checked false
+focus-widget preferencesSearch
+key Return
+focus-main
+wait-log '^Preferences: project body references as construction off$'
+wait-idle
+expect-setting sketch/projectBodyReferencesAsConstruction false
+expect-widget-property paletteBodyReferenceConstruction checked false
+mark
+button '^Project Body References as Construction$' paletteBodyReferenceConstruction
+wait-log '^Palette: Project Body References as Construction checked$'
+expect-setting sketch/projectBodyReferencesAsConstruction true
+
+# 3. On, the normal projection there already is used; both lines undone.
+mark
+command sketch.line
+wait-log '^Sketch tool Line'
+wait-idle
+sketch-click 20 39.8
+sketch-click 25 20
+wait-log '^Added line c[0-9]+ from '
+key Escape
+key Escape
+wait-log '^Sketch tool ended: Line'
+# The snap lands on the projected curve already there (sketch geometry
+# comes before the body edge under it): held on it at y 40, no second
+# projection.
+expect-log '^Added line c[0-9]+ from \((19\.9[0-9]*|20(\.[0-9]*)?), 40\) to \(25, 20\)$'
+expect-no-log '^Projected the body edge'
+wait-idle
+expect-model-text '{"query":"sketch","uid":"F3"}' 'projections.1' '^null$'
+expect-undo-depth ${contour} 2
+expect-profiles 3
+command edit.undo
+wait-idle
+command edit.undo
+wait-idle
+expect-undo-depth ${contour} 0
+expect-model-text '{"query":"sketch","uid":"F3"}' 'projections' '^(\[\]|null)$'
+expect-profiles 2
+
+# 4. On: a construction projection, then reused.
+mark
+command sketch.line
+wait-log '^Sketch tool Line'
+wait-idle
+sketch-click 10 39.8
+sketch-click 5 20
+wait-log '^Added line c[0-9]+ from '
+key Escape
+key Escape
+wait-log '^Sketch tool ended: Line'
+expect-log '^Projected the body edge E\{.*: c[0-9]+ as construction geometry$'
+expect-log '^Held p[0-9]+ on c[0-9]+, the projected edge E\{'
+expect-log '^Sketch Sketch2: 1 linked projection\(s\)'
+wait-idle
+expect-undo-depth ${contour} 1
+expect-model-text '{"query":"sketch","uid":"F3"}' 'entities' '"construction":true'
+expect-profiles 2
+mark
+command sketch.line
+wait-log '^Sketch tool Line'
+wait-idle
+sketch-click 20 39.8
+sketch-click 25 20
+wait-log '^Added line c[0-9]+ from '
+key Escape
+key Escape
+wait-log '^Sketch tool ended: Line'
+# On the construction curve already there, as in step 3.
+expect-log '^Added line c[0-9]+ from \((19\.9[0-9]*|20(\.[0-9]*)?), 40\) to \(25, 20\)$'
+expect-no-log '^Projected the body edge'
+wait-idle
+expect-model-text '{"query":"sketch","uid":"F3"}' 'projections.1' '^null$'
+expect-undo-depth ${contour} 2
+expect-profiles 2
+screenshot '${MITCAD_TEST_WORK}/body-reference-construction.png'
+command edit.undo
+wait-idle
+expect-undo-depth ${contour} 1
+expect-model-text '{"query":"sketch","uid":"F3"}' 'entities' '"construction":true'
+command edit.undo
+wait-idle
+expect-undo-depth ${contour} 0
+expect-model-text '{"query":"sketch","uid":"F3"}' 'projections' '^(\[\]|null)$'
+expect-profiles 2
+
+# 5. On: a midpoint, a corner, Point, Sketch Dimension and Parallel.
+mark
+command sketch.line
+wait-log '^Sketch tool Line'
+wait-idle
+sketch-click 59.8 20
+sketch-click 52 25
+wait-log '^Added line c[0-9]+ from '
+key Escape
+key Escape
+wait-log '^Sketch tool ended: Line'
+expect-log '^Projected the body edge E\{.*: c[0-9]+ as construction geometry$'
+expect-log '^Held p[0-9]+ at the midpoint of c[0-9]+, the projected edge E\{'
+wait-idle
+expect-profiles 2
+# One undo takes back the line with its projection; the right edge is free
+# again for Sketch Dimension below (the left and front edges lie on the
+# sketch's y and x axes, which a pick takes before a body edge).
+command edit.undo
+wait-idle
+expect-model-text '{"query":"sketch","uid":"F3"}' 'projections' '^(\[\]|null)$'
+expect-profiles 2
+# The corner at (0, 40): the one at (0, 0) is the sketch origin, a sketch
+# point that comes before the body vertex under it.
+mark
+command sketch.line
+wait-log '^Sketch tool Line'
+wait-idle
+sketch-click 0.2 39.8
+sketch-click 3 30
+wait-log '^Added line c[0-9]+ from '
+key Escape
+key Escape
+wait-log '^Sketch tool ended: Line'
+expect-log '^Projected the body vertex V\{.*: p[0-9]+$'
+expect-log '^Held p[0-9]+ coincident with p[0-9]+, the projected corner V\{'
+wait-idle
+mark
+command sketch.point
+wait-log '^Sketch tool Point$'
+wait-idle
+sketch-click 20 39.8
+wait-log '^Added point p[0-9]+ at '
+wait-log '^Point p[0-9]+ on c[0-9]+, the projected edge E\{'
+key Escape
+wait-log '^Sketch tool ended: Point'
+expect-log '^Projected the body edge E\{.*: c[0-9]+ as construction geometry$'
+wait-idle
+expect-profiles 2
+# A line clear of the rest; its end (28, 18) dimensioned to the right
+# edge, a distance.
+mark
+command sketch.line
+wait-log '^Sketch tool Line'
+wait-idle
+sketch-click 20 12
+sketch-click 28 18
+wait-log '^Added line c[0-9]+ from '
+key Escape
+key Escape
+wait-log '^Sketch tool ended: Line'
+wait-idle
+capture-undo-depth dimensioned
+mark
+command sketch.dimension
+wait-log '^Sketch tool Sketch Dimension$'
+wait-idle
+sketch-click 28 18
+sketch-click 59.8 10
+sketch-click 44 9
+wait-log '^Sketch value editor at ' 10
+key Return
+wait-log '^Added dimension ' 20
+key Escape
+wait-log '^Sketch tool ended: Sketch Dimension'
+expect-log '^Projected the body edge E\{.*: c[0-9]+ as construction geometry$'
+wait-idle
+expect-undo-depth ${dimensioned} 1
+expect-profiles 2
+mark
+command sketch.constraint.parallel
+wait-log '^Sketch tool Parallel$'
+wait-idle
+sketch-click 24 15
+sketch-click 59.8 10
+wait-log '^Added constraint parallel '
+key Escape
+wait-log '^Sketch tool ended: Parallel$'
+expect-no-log '^Projected the body edge'
+wait-idle
+expect-undo-depth ${dimensioned} 2
+expect-model-text '{"query":"sketch","uid":"F3"}' 'entities' '"construction":true'
+expect-profiles 2
+expect-no-log ' not added: '
+
+command sketch.finish
+wait-log '^Sketch finished'
+wait-idle
+expect-never 'Recompute failed|TestDriver: FAIL'

@@ -60,6 +60,8 @@ private:
   int m_spotTool = 0;
   QTableWidget* m_table = nullptr;
   QCheckBox* m_spot = nullptr;
+  QCheckBox* m_tap = nullptr;
+  QLineEdit* m_tapClearance = nullptr;
   QLineEdit* m_spotDiameter = nullptr;
   QComboBox* m_spotTools = nullptr;
   QLabel* m_summary = nullptr;

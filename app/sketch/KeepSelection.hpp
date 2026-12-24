@@ -13,7 +13,7 @@ namespace mitcad::sketch {
 // constrainSelection and giveBackSelection), and whether Construction (X)
 // on selected curves leaves them selected (SketchController::
 // toggleConstruction). Off, each of them clears the selection once it is
-// done. The Sketch Palette's Keep selection and Preferences › Sketch show
+// done. The Sketch Palette's Keep Selection and Preferences › Sketch show
 // and change the same setting; it is read at each constraint. Plain Qt
 // Core; SketchPreferences.hpp includes it with the other Sketch
 // preferences and saves it there (saveKeepSelectionAfterConstraint, which

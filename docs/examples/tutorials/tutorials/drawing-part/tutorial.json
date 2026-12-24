@@ -1,0 +1,14 @@
+{
+  "id": "drawing-part",
+  "title": "Drawing: views, dimensions and a PDF of a bracket",
+  "language": "en",
+  "version": "1.0",
+  "min_mitcad": "0.94.0",
+  "license": "CC0-1.0",
+  "description": "From a supplied design: Create Drawing, a base and a projected view, a section and a detail, center marks, dimensions, a title block, a change of the bracket and a PDF.",
+  "start": "index.html",
+  "designs": ["designs/bracket.mitcad"],
+  "duration": 30,
+  "level": "intermediate",
+  "order": 3
+}

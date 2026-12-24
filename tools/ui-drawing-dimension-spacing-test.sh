@@ -58,19 +58,7 @@ EOF
 "$CLI" run "$WORK/block.json" --save "$FILE" > "$WORK/cli.log" 2>&1 ||
   { cat "$WORK/cli.log"; ui_fail "mitcad-cli"; }
 
-# sheet_at x y: the screen position of a sheet point (mm), from the last
-# "Drawing sheet view x0,y0 x1,y1 x2,y2" (sheet points (0, 0), (100, 0),
-# (0, 100) in the window).
-sheet_at() {
-  local view
-  view=$(grep -o "Drawing sheet view [-0-9,]* [-0-9,]* [-0-9,]*" "$UI_LOG" | tail -1)
-  [ -n "$view" ] || ui_fail "the app did not log the drawing's sheet"
-  awk -v view="$view" -v x="$1" -v y="$2" -v wx="$X" -v wy="$Y" -v s="$UI_SCALE" 'BEGIN {
-    split(view, part, " "); split(part[4], o, ","); split(part[5], a, ","); split(part[6], b, ",")
-    px = o[1] + (a[1] - o[1]) * x / 100 + (b[1] - o[1]) * y / 100
-    py = o[2] + (a[2] - o[2]) * x / 100 + (b[2] - o[2]) * y / 100
-    printf "%d %d\n", wx + px * s + 0.5, wy + py * s + 0.5 }'
-}
+sheet_at() { ui_sheet_at "$@"; }
 sheet_click() { ui_sync; xdotool mousemove $(sheet_at "$1" "$2") click 1; ui_sync; }
 sheet_hover() { ui_sync; xdotool mousemove $(sheet_at "$1" "$2"); ui_sync; }
 # sheet_alt_click x y: a click with Alt held.
@@ -79,12 +67,9 @@ sheet_alt_click() { ui_sync; xdotool mousemove $(sheet_at "$1" "$2") keydown alt
 # sheet_drag_by "logged place" dx dy: a left drag from a logged place (an
 # annotation's) by that many sheet millimetres.
 sheet_drag_by() {
-  local fx fy tx ty ox oy i
+  local fx fy tx ty i
   read -r fx fy <<< "$(ui_logged_at "$1")"
-  read -r ox oy <<< "$(sheet_at 0 0)"
-  read -r tx ty <<< "$(sheet_at "$2" "$3")"
-  tx=$((fx + tx - ox))
-  ty=$((fy + ty - oy))
+  read -r tx ty <<< "$(ui_sheet_from "$fx" "$fy" "$2" "$3")"
   ui_apart "$fx" "$fy"
   xdotool mousemove "$fx" "$fy" mousedown 1
   for i in 1 2 3 4 5 6 7 8; do
@@ -261,15 +246,10 @@ echo "ok   the leader runs at 45 degrees"
 # 3 pixels that make a press a drag, so the pointer goes 10 mm out first
 # and then back to 1.5 mm.
 sheet_shift_drag_by() {
-  local fx fy ox oy wx wy tx ty i
+  local fx fy wx wy tx ty i
   read -r fx fy <<< "$(ui_logged_at "$1")"
-  read -r ox oy <<< "$(sheet_at 0 0)"
-  read -r wx wy <<< "$(sheet_at 10 0)"
-  read -r tx ty <<< "$(sheet_at "$2" "$3")"
-  wx=$((fx + wx - ox))
-  wy=$((fy + wy - oy))
-  tx=$((fx + tx - ox))
-  ty=$((fy + ty - oy))
+  read -r wx wy <<< "$(ui_sheet_from "$fx" "$fy" 10 0)"
+  read -r tx ty <<< "$(ui_sheet_from "$fx" "$fy" "$2" "$3")"
   ui_apart "$fx" "$fy"
   xdotool keydown shift
   xdotool mousemove "$fx" "$fy" mousedown 1
@@ -314,10 +294,7 @@ settled_place() {
   ui_fail "'$1' did not settle"
 }
 # px_per_mm: window px per sheet mm, from the last logged sheet.
-px_per_mm() {
-  grep -o "Drawing sheet view [-0-9,]* [-0-9,]*" "$UI_LOG" | tail -1 |
-    awk '{ split($4, o, ","); split($5, a, ","); print (a[1] - o[1]) / 100 }'
-}
+px_per_mm() { ui_sheet_place | awk '{ print $3 }'; }
 # within a b px what: two window positions this near, or fail.
 within() {
   awk -v a="$1" -v b="$2" -v px="$3" 'BEGIN { d = a - b; exit !(d <= px && d >= -px) }' ||

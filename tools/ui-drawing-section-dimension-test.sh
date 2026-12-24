@@ -58,20 +58,12 @@ EOF
 
 # section_at x z: the screen position of the part's point (x, z) in the
 # section, whose box (the part's cut, 64 x 20 at 2:1) has its middle at
-# the logged "Drawing view 2 at x,y", along the logged "Drawing sheet view
-# x0,y0 x1,y1 x2,y2" (sheet points (0, 0), (100, 0), (0, 100)).
+# the logged "Drawing view 2 at x,y".
 section_at() {
-  local view middle
-  view=$(grep -o "Drawing sheet view [-0-9,]* [-0-9,]* [-0-9,]*" "$UI_LOG" | tail -1)
-  [ -n "$view" ] || ui_fail "the app did not log the drawing's sheet"
-  middle=$(grep -o "Drawing view 2 at -\?[0-9]*,-\?[0-9]*" "$UI_LOG" | tail -1 | sed 's/.* at //')
-  [ -n "$middle" ] || ui_fail "the app did not log where the section is"
-  awk -v view="$view" -v middle="$middle" -v x="$1" -v z="$2" -v wx="$X" -v wy="$Y" -v s="$UI_SCALE" 'BEGIN {
-    split(view, part, " "); split(part[4], o, ","); split(part[5], a, ","); split(part[6], b, ",")
-    split(middle, m, ",")
-    px = m[1] + (a[1] - o[1]) / 100 * 2 * (x - 32)
-    py = m[2] + (b[2] - o[2]) / 100 * 2 * (z - 10)
-    printf "%d %d\n", wx + px * s + 0.5, wy + py * s + 0.5 }'
+  local mx my
+  read -r mx my <<< "$(ui_logged_at "Drawing view 2")"
+  [ -n "$my" ] || ui_fail "the app did not log where the section is"
+  ui_sheet_from "$mx" "$my" $(awk -v x="$1" -v z="$2" 'BEGIN { print 2 * (x - 32), 2 * (z - 10) }')
 }
 section_click() { ui_sync; xdotool mousemove $(section_at "$1" "$2") click 1; ui_sync; }
 section_hover() { ui_sync; xdotool mousemove $(section_at "$1" "$2"); ui_sync; }

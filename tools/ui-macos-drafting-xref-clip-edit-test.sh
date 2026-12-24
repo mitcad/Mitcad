@@ -26,7 +26,7 @@ mkdir -p "$MITCAD_TEST_WORK"
 "$cli" convert "$MITCAD_TEST_WORK/site.mitcad" "$MITCAD_TEST_WORK/site.dxf" || exit 1
 cp "$MITCAD_TEST_WORK/site.dxf" "$MITCAD_TEST_WORK/locked.dxf" || exit 1
 chmod a-w "$MITCAD_TEST_WORK/locked.dxf" || exit 1
-MITCAD_TEST_INPUT=$here/ui-scripts/drafting-xref-clip-edit.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$here/ui-scripts/drafting-xref-clip-edit.mitcad-ui \
   ui_run_app drafting-xref-clip-edit --ui=qt --no-recovery --no-mcp --open "$MITCAD_TEST_WORK/drafting.mitcad"
 chmod u+w "$MITCAD_TEST_WORK/locked.dxf"
 ui_expect_log '"message":"Clipped 1 reference.' 'the reference was clipped'

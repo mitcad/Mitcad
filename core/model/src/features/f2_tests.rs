@@ -1782,3 +1782,80 @@ fn drafts_from_a_parting_line_take_both_sides() {
     assert_eq!(loaded.state(), b.doc.state());
     assert_eq!(loaded.to_json(), json);
 }
+
+/// Move Parting Line (mitcad#5972): about a plane, symmetric, on two sides
+/// and on one side, the option reaches the kernel with the plane and the
+/// angles as they were; with a parting line or fixed edges it is refused
+/// in words. The definition writes it only where it is on, and reads back
+/// as it was; a draft without it is asked of the kernel as before.
+#[test]
+fn drafts_move_the_parting_line_about_a_plane_only() {
+    let mut b = block();
+    let faces = json!([side(b.extrude, 1, 1), side(b.extrude, 1, 3)]);
+    let parting = json!([top_edge(b.extrude, 1, &b.region, 0)]);
+    for (value, expected) in [
+        (
+            json!({"type": "draft", "body": b.body, "pull": "z", "angle": 0.05,
+                   "parting_edges": parting, "move_parting_line": true}),
+            "a draft from a parting line cannot move the parting line",
+        ),
+        (
+            json!({"type": "draft", "body": b.body, "faces": [side(b.extrude, 1, 1)],
+                   "plane": "xz", "angle": 0.05, "move_parting_line": true,
+                   "fixed_edges": [top_edge(b.extrude, 1, &b.region, 1)]}),
+            "a draft about fixed edges turns its faces about those edges and cannot move",
+        ),
+    ] {
+        let error = add!(b, value).unwrap_err().to_string();
+        assert!(error.contains(expected), "{error}");
+    }
+    let plain = add!(
+        b,
+        json!({"type": "draft", "body": b.body, "faces": faces, "plane": "xz", "angle": 0.05,
+               "symmetric": true}),
+    )
+    .unwrap();
+    assert_eq!(status(&b, plain), FeatureStatus::Ok);
+    assert!(
+        history(&b, b.body).ends_with(",0.05)"),
+        "{}",
+        history(&b, b.body)
+    );
+    assert!(
+        !drafts_of(&b, plain)[0].contains("move parting line"),
+        "{:?}",
+        drafts_of(&b, plain)
+    );
+    for (extra, ends) in [
+        (
+            json!({"symmetric": true}),
+            ",0.05,move parting line both sides 0.05)",
+        ),
+        (
+            json!({"angle2": 0.08}),
+            ",0.05,move parting line both sides 0.08)",
+        ),
+        (json!({}), ",0.05,move parting line)"),
+    ] {
+        let mut value = json!({"type": "draft", "body": b.body, "faces": faces, "plane": "xz",
+                               "angle": 0.05, "move_parting_line": true});
+        for (k, v) in extra.as_object().unwrap() {
+            value[k] = v.clone();
+        }
+        let draft = add!(b, value).unwrap();
+        assert_eq!(status(&b, draft), FeatureStatus::Ok);
+        assert!(
+            history(&b, b.body).ends_with(ends),
+            "{}",
+            history(&b, b.body)
+        );
+        let asked = drafts_of(&b, draft);
+        assert_eq!(asked.len(), 1, "{asked:?}");
+        assert!(asked[0].ends_with(", move parting line"), "{asked:?}");
+    }
+    let json = b.doc.to_json();
+    assert_eq!(json.to_string().matches("move_parting_line").count(), 3);
+    let loaded = crate::Document::from_json(&json, crate::testing::MockKernel::default()).unwrap();
+    assert_eq!(loaded.state(), b.doc.state());
+    assert_eq!(loaded.to_json(), json);
+}

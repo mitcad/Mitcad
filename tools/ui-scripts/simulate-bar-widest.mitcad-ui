@@ -1,0 +1,79 @@
+# SPDX-License-Identifier: MIT
+# Solve in sight on every Simulate tab in the language whose labels and
+# captions are the widest (mitcad#6479), the input script of
+# tools/ui-simulate-bar-test.sh's last start: Floating, the labels under the
+# icons (its default), --language uk, in a 1024 x 768 window. The other
+# groups collapse and the last ones may go into the »; the Solve button is
+# at its place within the window on each tab.
+expect-ever 'View area' 30
+window-resize 1024 768
+wait-idle
+expect-ever '^Ribbon workspace at ' 30
+mark
+workspace SIMULATE
+wait-log '^Ribbon tab shown: SIMULATE_STATIC$'
+wait-log '^Ribbon button simulate[.]solve at ([0-9]{1,3}|100[0-9]),'
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/simulate-bar-widest-static.png'
+mark
+ribbon-tab SIMULATE_MODAL
+wait-log '^Ribbon tab shown: SIMULATE_MODAL$'
+wait-log '^Ribbon button simulate[.]solve at ([0-9]{1,3}|100[0-9]),'
+wait-idle
+mark
+ribbon-tab SIMULATE_BUCKLING
+wait-log '^Ribbon tab shown: SIMULATE_BUCKLING$'
+wait-log '^Ribbon button simulate[.]solve at ([0-9]{1,3}|100[0-9]),'
+wait-idle
+mark
+ribbon-tab SIMULATE_THERMAL
+wait-log '^Ribbon tab shown: SIMULATE_THERMAL$'
+wait-log '^Ribbon button simulate[.]solve at ([0-9]{1,3}|100[0-9]),'
+wait-idle
+mark
+ribbon-tab SIMULATE_THERMAL_STRESS
+wait-log '^Ribbon tab shown: SIMULATE_THERMAL_STRESS$'
+wait-log '^Ribbon button simulate[.]solve at ([0-9]{1,3}|100[0-9]),'
+wait-idle
+mark
+ribbon-tab SIMULATE_NONLINEAR
+wait-log '^Ribbon tab shown: SIMULATE_NONLINEAR$'
+wait-log '^Ribbon button simulate[.]solve at ([0-9]{1,3}|100[0-9]),'
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/simulate-bar-widest-nonlinear.png'
+mark
+ribbon-tab SIMULATE_FATIGUE
+wait-log '^Ribbon tab shown: SIMULATE_FATIGUE$'
+wait-log '^Ribbon button simulate[.]solve at ([0-9]{1,3}|100[0-9]),'
+wait-idle
+mark
+ribbon-tab SIMULATE_TOPOLOGY
+wait-log '^Ribbon tab shown: SIMULATE_TOPOLOGY$'
+wait-log '^Ribbon button simulate[.]solve at ([0-9]{1,3}|100[0-9]),'
+wait-idle
+mark
+ribbon-tab SIMULATE_PRINT_STRENGTH
+wait-log '^Ribbon tab shown: SIMULATE_PRINT_STRENGTH$'
+wait-log '^Ribbon button simulate[.]solve at ([0-9]{1,3}|100[0-9]),'
+wait-idle
+mark
+ribbon-tab SIMULATE_AERODYNAMICS
+wait-log '^Ribbon tab shown: SIMULATE_AERODYNAMICS$'
+wait-log '^Ribbon button simulate[.]solve at ([0-9]{1,3}|100[0-9]),'
+wait-idle
+mark
+ribbon-tab SIMULATE_PROPELLER
+wait-log '^Ribbon tab shown: SIMULATE_PROPELLER$'
+wait-log '^Ribbon button simulate[.]solve at ([0-9]{1,3}|100[0-9]),'
+wait-idle
+mark
+ribbon-tab SIMULATE_PUMP
+wait-log '^Ribbon tab shown: SIMULATE_PUMP$'
+wait-log '^Ribbon button simulate[.]solve at ([0-9]{1,3}|100[0-9]),'
+wait-idle
+mark
+ribbon-tab SIMULATE_AIRFLOW
+wait-log '^Ribbon tab shown: SIMULATE_AIRFLOW$'
+wait-log '^Ribbon button simulate[.]solve at ([0-9]{1,3}|100[0-9]),'
+wait-idle
+expect-never 'TestDriver: FAIL'

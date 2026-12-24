@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #include "DesktopEntry.hpp"
 #include "OutsideProgram.hpp"
+#include "TrialIdentity.hpp"
 
 #include <QCoreApplication>
 #include <QDir>
@@ -394,6 +395,73 @@ DesktopIntegration integrateAppImage(const QString& appImage, const QString& app
   return result;
 }
 
+QString desktopFileName() {
+  return trialIdentity() ? QStringLiteral("mitcad-trial-%1").arg(trialIdentity()->channel) : QStringLiteral("mitcad");
+}
+
+QString trialDesktopEntryFor(const QString& bundled, const QString& program, const QString& version,
+                             const QString& channel, const QString& storedName, const QString& earlier) {
+  // The keys a trial has otherwise, or not at all, in the bundled entry
+  // before it is merged as the release's is. The bundled entry's comments
+  // explain the release's file types and links, so they are left out too.
+  const QString name = QStringLiteral("MitCad Trial — %1").arg(channel);
+  QStringList lines;
+  for (const QString& line : bundled.split(QLatin1Char('\n'))) {
+    if (line.startsWith(QLatin1Char('#'))) {
+      continue;
+    }
+    const QString key = keyOf(line);
+    if (key == QLatin1String("MimeType")) {
+      continue;
+    }
+    if (key == QLatin1String("Name")) {
+      lines << QStringLiteral("Name=") + escapeValue(name);
+    } else if (key == QLatin1String("StartupWMClass")) {
+      lines << QStringLiteral("StartupWMClass=") + escapeValue(storedName);
+    } else {
+      lines << line;
+    }
+  }
+  return desktopEntryFor(lines.join(QLatin1Char('\n')), program, version, earlier);
+}
+
+DesktopIntegration integrateTrialAppImage(const QString& appImage, const QString& appDir, const QString& dataHome,
+                                          const QString& version, const QString& channel, const QString& storedName) {
+  DesktopIntegration result;
+  const QDir share(QDir(appDir).filePath(QStringLiteral("usr/share")));
+  QFile bundled(share.filePath(kDesktopFile));
+  if (!bundled.open(QIODevice::ReadOnly)) {
+    result.error = QStringLiteral("no desktop file %1").arg(bundled.fileName());
+    return result;
+  }
+  const QDir data(dataHome);
+  QDirIterator icons(share.filePath(kIcons), {QStringLiteral("mitcad.*")}, QDir::Files,
+                     QDirIterator::Subdirectories);
+  while (icons.hasNext()) {
+    const QString icon = icons.next();
+    const QString target = data.filePath(share.relativeFilePath(icon));
+    if (QFileInfo::exists(target)) {
+      continue; // the release's
+    }
+    QFile file(icon);
+    if (!file.open(QIODevice::ReadOnly)) {
+      result.error = QStringLiteral("cannot read %1").arg(icon);
+      return result;
+    }
+    if (!writeIfChanged(target, file.readAll(), result.written, result.error)) {
+      return result;
+    }
+  }
+  const QString target = data.filePath(QStringLiteral("applications/mitcad-trial-%1.desktop").arg(channel));
+  QFile earlier(target);
+  const QString earlierEntry = earlier.open(QIODevice::ReadOnly) ? QString::fromUtf8(earlier.readAll()) : QString();
+  earlier.close();
+  const QString entry =
+      trialDesktopEntryFor(QString::fromUtf8(bundled.readAll()), appImage, version, channel, storedName, earlierEntry);
+  writeIfChanged(target, entry.toUtf8(), result.written, result.error);
+  return result;
+}
+
 void integrateDesktop() {
 #ifdef __linux__
   const QString appImage = qEnvironmentVariable("APPIMAGE");
@@ -402,8 +470,11 @@ void integrateDesktop() {
     return;
   }
   const QString dataHome = QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation);
+  const QString version = QCoreApplication::applicationVersion();
   const DesktopIntegration result =
-      integrateAppImage(appImage, appDir, dataHome, QCoreApplication::applicationVersion());
+      trialIdentity() ? integrateTrialAppImage(appImage, appDir, dataHome, version, trialIdentity()->channel,
+                                               trialIdentity()->storedName)
+                      : integrateAppImage(appImage, appDir, dataHome, version);
   if (!result.error.isEmpty()) {
     qWarning().noquote() << QStringLiteral("Desktop entry: %1").arg(result.error);
   } else if (result.written.isEmpty()) {

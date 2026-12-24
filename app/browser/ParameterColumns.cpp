@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <initializer_list>
 #include <optional>
 
 #include <QAbstractItemModel>
@@ -105,6 +106,43 @@ std::vector<ColumnRoom> parameterColumnRooms(QTreeWidget* table, int sortColumn)
   return rooms;
 }
 
+// The stages at which the columns are hidden short of room (mitcad#6031):
+// the slider first, then the limits with Strict, which means nothing
+// without them; never the column the rows are sorted by, nor its group.
+std::vector<int> parameterHideStages(int sortColumn) {
+  std::vector<int> stages(static_cast<std::size_t>(Count), 0);
+  const auto set = [&stages](std::initializer_list<int> columns, int stage) {
+    for (const int column : columns) {
+      stages[static_cast<std::size_t>(column)] = stage;
+    }
+  };
+  if (sortColumn != Slider) {
+    set({Slider}, 1);
+  }
+  if (sortColumn != Min && sortColumn != Max && sortColumn != Step && sortColumn != Strict) {
+    set({Min, Max, Step, Strict}, 2);
+  }
+  return stages;
+}
+
+// The rooms with the widths the user dragged in an earlier window
+// (mitcad#6043): a dragged column wants its width, also one narrower than
+// its least (the user made it so); Comment and the delete buttons' column
+// are never dragged and keep theirs.
+std::vector<ColumnRoom> keptColumnRooms(QTreeWidget* table, int sortColumn, const std::vector<int>& kept) {
+  std::vector<ColumnRoom> rooms = parameterColumnRooms(table, sortColumn);
+  const std::size_t count = std::min(rooms.size(), kept.size());
+  for (std::size_t column = 0; column < count; ++column) {
+    const int width = kept[column];
+    if (width <= 0 || static_cast<int>(column) == Comment || static_cast<int>(column) == Delete) {
+      continue;
+    }
+    rooms[column].wanted = width;
+    rooms[column].least = std::min(rooms[column].least, width);
+  }
+  return rooms;
+}
+
 } // namespace
 
 std::vector<int> fitColumnRooms(int room, const std::vector<ColumnRoom>& columns, int freeColumn) {
@@ -134,11 +172,17 @@ std::vector<int> fitColumnRooms(int room, const std::vector<ColumnRoom>& columns
   return widths;
 }
 
-std::vector<int> shareParameterRooms(int room, const std::vector<ColumnRoom>& rooms) {
+namespace {
+
+// Name whole and Expression and Comment sharing the room left beside it,
+// with the columns `shown` says (the others 0, hidden): each column its
+// wanted width when they fit, Comment taking the rest; otherwise the short
+// columns narrowed towards their least, in proportion to how far each can
+// go, and Expression and Comment sharing what is left beside the whole
+// Name. Nothing when even then Name is not whole.
+template <typename Shown>
+std::optional<std::vector<int>> shareBesideName(int room, const std::vector<ColumnRoom>& rooms, const Shown& shown) {
   std::vector<int> widths(rooms.size(), 0);
-  if (rooms.size() < static_cast<std::size_t>(Count)) {
-    return widths;
-  }
   const auto index = [](int column) { return static_cast<std::size_t>(column); };
   const auto want = [&rooms, &index](int column) {
     return std::max(rooms[index(column)].wanted, rooms[index(column)].least);
@@ -146,20 +190,22 @@ std::vector<int> shareParameterRooms(int room, const std::vector<ColumnRoom>& ro
   const auto least = [&rooms, &index](int column) { return rooms[index(column)].least; };
   long long total = 0;
   for (int column = 0; column < Count; ++column) {
-    widths[index(column)] = want(column);
-    total += want(column);
+    if (shown(column)) {
+      widths[index(column)] = want(column);
+      total += want(column);
+    }
   }
   if (total <= room) {
     widths[index(Comment)] += room - static_cast<int>(total);
     return widths;
   }
-  // 1. The short columns (all but Name, Expression and Comment) narrow
+  // The short columns (all but Name, Expression and Comment) narrow
   // towards their least, each in proportion to how far it can go.
   std::vector<int> shortColumns;
   std::vector<ColumnRoom> shortRooms;
   long long shortWanted = 0;
   for (int column = 0; column < Count; ++column) {
-    if (column != Name && column != Expression && column != Comment) {
+    if (column != Name && column != Expression && column != Comment && shown(column)) {
       shortColumns.push_back(column);
       shortRooms.push_back(ColumnRoom{want(column), least(column)});
       shortWanted += want(column);
@@ -173,32 +219,71 @@ std::vector<int> shareParameterRooms(int room, const std::vector<ColumnRoom>& ro
     widths[index(shortColumns[i])] = shortWidths[i];
     shortUsed += shortWidths[i];
   }
-  // 2. Expression and Comment share what is left beside the whole Name:
-  // each its longest text when the other's share leaves room for it, an
-  // equal share otherwise, neither below its least.
+  // Expression and Comment share what is left beside the whole Name: each
+  // its longest text when the other's share leaves room for it, an equal
+  // share otherwise, neither below its least.
   const int left = room - shortUsed - want(Name);
   const int expressionLeast = least(Expression);
   const int commentLeast = least(Comment);
-  if (left >= expressionLeast + commentLeast) {
-    const int formulas = want(Expression);
-    const int comments = want(Comment);
-    const int half = left / 2;
-    int expression = half;
-    if (formulas + comments <= left || formulas <= half) {
-      expression = formulas;
-    } else if (comments <= left - half) {
-      expression = left - comments;
-    }
-    expression = std::clamp(expression, expressionLeast, left - commentLeast);
-    widths[index(Expression)] = expression;
-    widths[index(Comment)] = left - expression;
+  if (left < expressionLeast + commentLeast) {
+    return std::nullopt;
+  }
+  const int formulas = want(Expression);
+  const int comments = want(Comment);
+  const int half = left / 2;
+  int expression = half;
+  if (formulas + comments <= left || formulas <= half) {
+    expression = formulas;
+  } else if (comments <= left - half) {
+    expression = left - comments;
+  }
+  expression = std::clamp(expression, expressionLeast, left - commentLeast);
+  widths[index(Expression)] = expression;
+  widths[index(Comment)] = left - expression;
+  return widths;
+}
+
+} // namespace
+
+std::vector<int> shareParameterRooms(int room, const std::vector<ColumnRoom>& rooms,
+                                     const std::vector<int>& hideStages) {
+  std::vector<int> widths(rooms.size(), 0);
+  if (rooms.size() < static_cast<std::size_t>(Count)) {
     return widths;
   }
-  // 3. Both at their least: Name narrows towards its own; below that the
-  // table scrolls sideways.
-  widths[index(Expression)] = expressionLeast;
-  widths[index(Comment)] = commentLeast;
-  widths[index(Name)] = std::max(least(Name), room - shortUsed - expressionLeast - commentLeast);
+  const auto index = [](int column) { return static_cast<std::size_t>(column); };
+  // Name, Expression and Comment are never hidden.
+  const auto stageOf = [&hideStages, &index](int column) {
+    if (column == Name || column == Expression || column == Comment || index(column) >= hideStages.size()) {
+      return 0;
+    }
+    return std::max(0, hideStages[index(column)]);
+  };
+  int lastStage = 0;
+  for (int column = 0; column < Count; ++column) {
+    lastStage = std::max(lastStage, stageOf(column));
+  }
+  // Each stage hides its columns (mitcad#6031: the slider first, then the
+  // limits), until Name is whole beside the rest.
+  for (int stage = 0; stage <= lastStage; ++stage) {
+    const auto shown = [&stageOf, stage](int column) {
+      const int hiddenAt = stageOf(column);
+      return hiddenAt == 0 || hiddenAt > stage;
+    };
+    if (std::optional<std::vector<int>> shared = shareBesideName(room, rooms, shown)) {
+      return *shared;
+    }
+  }
+  // Every column that can be hidden hidden, the others at their least:
+  // Name narrows towards its own; below that the table scrolls sideways.
+  int used = 0;
+  for (int column = 0; column < Count; ++column) {
+    if (column != Name && stageOf(column) == 0) {
+      widths[index(column)] = rooms[index(column)].least;
+      used += rooms[index(column)].least;
+    }
+  }
+  widths[index(Name)] = std::max(rooms[index(Name)].least, room - used);
   return widths;
 }
 
@@ -333,34 +418,73 @@ void setUpParameterHeader(QTreeWidget* table) {
   header->setSectionResizeMode(Delete, QHeaderView::Fixed);
 }
 
-void fitParameterColumns(QTreeWidget* table, int room, int sortColumn, bool keepWidths) {
+void fitParameterColumns(QTreeWidget* table, int room, int sortColumn, bool keepWidths,
+                         const std::vector<int>& kept) {
   QHeaderView* header = table->header();
   if (header->count() < Count) {
     return;
   }
-  const std::vector<ColumnRoom> rooms = parameterColumnRooms(table, sortColumn);
+  // The widths dragged in an earlier window are what those columns want
+  // (mitcad#6043); short of room the fitting still hides the slider and
+  // then the limits before Name is cut (mitcad#6031), a dragged column too,
+  // and a column shown again gets its dragged width.
+  const std::vector<ColumnRoom> rooms = keptColumnRooms(table, sortColumn, kept);
+  const std::vector<int> stages = parameterHideStages(sortColumn);
+  const auto at = [](int column) { return static_cast<std::size_t>(column); };
   if (keepWidths) {
     int used = 0;
     for (int column = 0; column < Count; ++column) {
       if (column != Comment) {
-        used += header->sectionSize(column);
+        used += header->sectionSize(column); // 0 when hidden
       }
     }
-    header->resizeSection(Comment, std::max(rooms[static_cast<std::size_t>(Comment)].least, room - used));
+    // The columns the fitting hid come back once the room has them again
+    // (mitcad#6031), the last hidden first, at their wanted width; the
+    // sorted column's group at once.
+    const int commentLeast = rooms[at(Comment)].least;
+    const int lastStage = *std::max_element(stages.begin(), stages.end());
+    for (int step = 0; step <= lastStage; ++step) {
+      const int stage = step == 0 ? 0 : lastStage + 1 - step;
+      int need = 0;
+      std::vector<int> hidden;
+      for (int column = 0; column < Count; ++column) {
+        if (stages[at(column)] == stage && header->isSectionHidden(column)) {
+          hidden.push_back(column);
+          need += std::max(rooms[at(column)].wanted, rooms[at(column)].least);
+        }
+      }
+      if (hidden.empty()) {
+        continue;
+      }
+      if (stage != 0 && used + need + commentLeast > room) {
+        break;
+      }
+      for (const int column : hidden) {
+        header->setSectionHidden(column, false);
+        header->resizeSection(column, std::max(rooms[at(column)].wanted, rooms[at(column)].least));
+      }
+      used += need;
+    }
+    header->resizeSection(Comment, std::max(commentLeast, room - used));
     return;
   }
-  const std::vector<int> widths = shareParameterRooms(room, rooms);
+  // A width of 0: the column hidden (mitcad#6031).
+  const std::vector<int> widths = shareParameterRooms(room, rooms, stages);
   for (int column = 0; column < Count; ++column) {
-    const int width = widths[static_cast<std::size_t>(column)];
-    if (header->sectionSize(column) != width) {
+    const int width = widths[at(column)];
+    const bool hidden = width == 0;
+    if (header->isSectionHidden(column) != hidden) {
+      header->setSectionHidden(column, hidden);
+    }
+    if (!hidden && header->sectionSize(column) != width) {
       header->resizeSection(column, width);
     }
   }
 }
 
-int wantedParameterColumnsWidth(QTreeWidget* table, int sortColumn) {
+int wantedParameterColumnsWidth(QTreeWidget* table, int sortColumn, const std::vector<int>& kept) {
   int wanted = 0;
-  for (const ColumnRoom& column : parameterColumnRooms(table, sortColumn)) {
+  for (const ColumnRoom& column : keptColumnRooms(table, sortColumn, kept)) {
     wanted += std::max(column.wanted, column.least);
   }
   return wanted;

@@ -169,7 +169,7 @@ fn components(name: &str) -> Option<Value> {
             "examples": [{"cmd": "activate_component", "component": "C2"}]
         }),
         "rename_component" => json!({
-            "description": "Renames a component, by a name or by a text formula (one of the two). With a name, its only body, default-named, is renamed with it and the component's formula is taken off; a formula's value becomes the name and follows its parameters. Result: renamed_body (uid, name) or null, and with a formula name.",
+            "description": "Renames a component, by a name or by a text formula (one of the two). With a name, its only body, default-named (Body<n>) or named as the component is now, is renamed with it and the component's formula is taken off; a formula's value becomes the name and follows its parameters. Result: renamed_body (uid, name) or null, and with a formula name.",
             "properties": {
                 "component": component(),
                 "name": {"type": "string", "minLength": 1, "description": "Its new name (unique); leave out with formula"},
@@ -195,7 +195,7 @@ fn components(name: &str) -> Option<Value> {
             "properties": {
                 "occurrence": occurrence(),
                 "visible": {"type": "boolean", "description": "Shown or hidden"},
-                "expression": text("Instead of visible: a condition it is shown while it holds (Holes = 'Yes'); \"\" removes it")
+                "expression": text("Instead of visible: a condition it is shown while it holds (Holes == 'Yes'); \"\" removes it")
             },
             "required": ["occurrence"],
             "examples": [{"cmd": "set_occurrence_visible", "occurrence": "O1", "visible": false},
@@ -360,13 +360,14 @@ fn components(name: &str) -> Option<Value> {
                 "link": flag(true, "Linked (read only, its bodies read again from the version recorded); false: a copy of its design with its history"),
                 "transform": transform("Where it is placed; default at the origin"),
                 "name": text("The component's name; default its designation"),
-                "mount": {"type": "object", "description": "Placed by one of its mount frames instead of transform: {\"frame\", \"at\": {\"occurrence\", \"geometry\", \"point\", \"toward\"}, \"rotate\", \"offset\", \"flip\"}; model_reference {\"section\": \"Mount frames\"}. The mount_preview query with the same fields shows the placement first"},
+                "mount": {"type": "object", "description": "Placed by one of its mount frames instead of transform: {\"frame\", \"at\": {\"occurrence\", \"geometry\" or \"frame\" (the name of a mount frame there, a hole's for a pin), \"point\", \"toward\"}, \"rotate\", \"offset\", \"flip\", \"size\": \"by_diameter\" (a pin's size from its hole's diameter)}; model_reference {\"section\": \"Mount frames\"} and {\"section\": \"Placing on a hole frame\"}. The mount_preview query with the same fields shows the placement first"},
                 "path": text("A design file instead of library (refused through MCP)"),
                 "base": text("The folder of a relative path (refused through MCP)"),
                 "copy_into_project": flag(false, "A design file copied into the project first (refused through MCP)"),
                 "parts": {"type": "object", "description": "Chosen parts of a linked design file (refused through MCP)"},
                 "config": text("The configuration row of a linked design file (path) to start from (refused through MCP); a library's row is library.config"),
-                "show_origins": {"type": "boolean", "description": "The new component's origin and joint origins shown; left out: hidden for a library's component, shown for a design file's"}
+                "show_origins": {"type": "boolean", "description": "The new component's origin and joint origins shown; left out: hidden for a library's component, shown for a design file's"},
+                "ground_first": flag(false, "As the application's own inserts: a free placement (no mount) into an active component with no occurrences yet is grounded as the base, in the insert's undo step; the answer's grounded names it")
             },
             "required": [],
             "examples": [

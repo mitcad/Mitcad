@@ -358,6 +358,11 @@ fn feed<K: Kernel>(
             &changed,
             on_viewport,
         ));
+    let symbol_places = if session.line.running() == Some("symbol") {
+        super::symbols::places(doc, &changed, sheet)
+    } else {
+        Default::default()
+    };
     let drafting = changed.drafting_for_commands().map_err(ApiError)?;
     let before = drafting.clone();
     // Typed coordinates are read in the current UCS of the place the
@@ -373,6 +378,13 @@ fn feed<K: Kernel>(
     session
         .line
         .set_undo_state(doc.undo_depth(), doc.redo_label().is_some());
+    // The symbol libraries for Add Symbol, with the views' scales once it
+    // runs (mitcad#6225).
+    if session.line.running() == Some("symbol") || !was_running {
+        session
+            .line
+            .set_symbols(Some(super::symbols::source(doc, symbol_places)));
+    }
     let response = session.line.input(drafting, &space, input);
     let mut drawn = *drafting != before;
     // A layer command's freeze in its model space viewport, and the

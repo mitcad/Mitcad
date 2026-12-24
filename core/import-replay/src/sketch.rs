@@ -51,6 +51,8 @@ pub(crate) mod touches;
 // (mitcad#4377).
 #[cfg(test)]
 mod stored_relations_tests;
+// Curves that end where a derived offset's curves do (mitcad#5533).
+mod derived_points;
 
 /// What a sketch translates to, without its plane.
 #[derive(Debug, Default)]
@@ -458,6 +460,18 @@ pub fn translate(detail: &SketchDetail, params: &ParamMap) -> SketchParts {
     parts.linear_in_space = linear_in_space_count;
     parts.dimensions.extend(added.dimensions);
     parts.new_params = added.params;
+    // Curves that end where a derived offset's curves do, and relations and
+    // dimensions at those points: points of the sketch's own, held there
+    // (mitcad#5533).
+    let held = derived_points::own_points(
+        &mut parts.entities,
+        &mut parts.constraints,
+        &mut parts.dimensions,
+        &added.offsets,
+        &mut parts.positions,
+        &mut || ids.fresh(),
+    );
+    parts.constraints.extend(held);
     // Constraint, dimension, pattern and offset ids share one space.
     for (i, item) in parts
         .constraints

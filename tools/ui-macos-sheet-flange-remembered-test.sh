@@ -22,7 +22,7 @@ export MITCAD_REMEMBER_PANEL_VALUES=1
 export MITCAD_TEST_WORK=$UI_OUT/files
 mkdir -p "$MITCAD_TEST_WORK"
 "$cli" run "$here/ui-scripts/sheet-flange-remembered.json" --save "$MITCAD_TEST_WORK/flanges.mitcad" || exit 1
-MITCAD_TEST_INPUT=$here/ui-scripts/sheet-flange-remembered.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$here/ui-scripts/sheet-flange-remembered.mitcad-ui \
   ui_run_app sheet-flange-remembered --ui=qt --no-recovery --no-mcp --open "$MITCAD_TEST_WORK/flanges.mitcad"
 ui_expect_log '^Panel Flange position: remembered outside' 'Flange again started with the last OK'"'"'s Position'
 ui_expect_log '^TestDriver: done' 'a new Flange starts with the last OK'"'"'s Measured and Position, an edit loads its own'

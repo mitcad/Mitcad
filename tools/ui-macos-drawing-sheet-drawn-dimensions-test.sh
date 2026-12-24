@@ -19,7 +19,7 @@ UI_TIMEOUT=300
 export MITCAD_TEST_WORK=$UI_OUT/files
 mkdir -p "$MITCAD_TEST_WORK"
 "$cli" run "$here/ui-scripts/drawing-sheet-drawn-dimensions.json" --save "$MITCAD_TEST_WORK/sheet.mitcad" || exit 1
-MITCAD_TEST_INPUT=$here/ui-scripts/drawing-sheet-drawn-dimensions.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$here/ui-scripts/drawing-sheet-drawn-dimensions.mitcad-ui \
   ui_run_app drawing-sheet-drawn-dimensions --ui=qt --no-recovery --no-mcp --open "$MITCAD_TEST_WORK/sheet.mitcad"
 ui_expect_log '^Drawing pick on the sheet: circle' 'the circle picked by its rim'
 ui_expect_log '^Drawing rectangle 1 corner 2 dragged to 100[.]0,90[.]0' 'the corner dragged'

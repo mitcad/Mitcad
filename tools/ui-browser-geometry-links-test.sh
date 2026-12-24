@@ -27,7 +27,6 @@ cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
 work=$(mktemp -d "$root/build/ui-browser-geometry-links.XXXXXX")
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
-export MITCAD_TEST_STEP_MS=100
 export MITCAD_TEST_WORK=$work
 "$cli" run "$here/ui-scripts/browser-geometry-links.json" --save "$work/links.mitcad" > "$work/cli.log" 2>&1 || {
   cat "$work/cli.log"

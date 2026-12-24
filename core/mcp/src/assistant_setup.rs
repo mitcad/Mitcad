@@ -5,6 +5,16 @@ use serde_json::{Value, json};
 use toml_edit::{Array, DocumentMut, Item, Table, value};
 
 const SERVER: &str = "mitcad-desktop";
+
+/// This MitCad's entry: the release's, or a trial version's own, so that
+/// setting up one does not take the other's connection (mitcad#5973).
+fn server() -> String {
+    mitcad_appinfo::trial().map_or_else(
+        || SERVER.to_owned(),
+        |trial| format!("mitcad-trial-{}", trial.channel),
+    )
+}
+
 const MAX_CONFIG_BYTES: usize = 4 * 1024 * 1024;
 
 fn failure(status: &str, error: &str) -> Value {
@@ -59,11 +69,12 @@ pub fn plan_codex_launch(
             "The assistant configuration is not valid TOML; it was left unchanged.",
         );
     };
+    let name = server();
     if let Some(servers) = document.get("mcp_servers") {
         let Some(table) = servers.as_table_like() else {
             return failure("invalid", "The mcp_servers setting must be a TOML table.");
         };
-        if let Some(existing) = table.get(SERVER) {
+        if let Some(existing) = table.get(&name) {
             if let Some(entry) = existing.as_table_like() {
                 if entry
                     .get("enabled")
@@ -118,7 +129,7 @@ pub fn plan_codex_launch(
     if let Some(original) = document
         .get("mcp_servers")
         .and_then(Item::as_table_like)
-        .and_then(|servers| servers.get(SERVER))
+        .and_then(|servers| servers.get(&name))
         .and_then(Item::as_table)
     {
         *entry.decor_mut() = original.decor().clone();
@@ -142,7 +153,7 @@ pub fn plan_codex_launch(
     parent
         .as_table_like_mut()
         .expect("validated table")
-        .insert(SERVER, server);
+        .insert(&name, server);
     let content = document.to_string();
     if content.parse::<DocumentMut>().is_err() {
         return failure(
@@ -192,7 +203,7 @@ pub fn verify_codex_launch(before: &str, after: &str, bridge: &str, arguments: &
             });
         if let Some(servers) = document.get_mut("mcp_servers") {
             let table = servers.as_table_like_mut()?;
-            table.remove(SERVER);
+            table.remove(&server());
             if table.is_empty() && !parent_comments {
                 document.remove("mcp_servers");
             }

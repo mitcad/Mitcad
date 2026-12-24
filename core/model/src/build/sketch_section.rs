@@ -24,12 +24,18 @@
 //! document makes each section's design again from its sketch as it is
 //! then ([`DocState::follow_section_sketches`]) and recomputes, in that
 //! edit's undo step, when one changed: every member of the section takes
-//! the new outline. A member's derived part reads the sketch when it is
-//! evaluated ([`check_section`]): it fails, saying so, when the sketch or
-//! the region is gone or the region is split, rather than keep a shape the
-//! sketch no longer has, and warns when a change of the sketch renamed the
-//! region (found again as Extrude finds a region, mitcad#407).
+//! the new outline, and the joints along sketch lines that keep a member's
+//! section take the new one (`section_joints.rs`, mitcad#6248), so that
+//! corners meet at the new size. A member's derived part reads the sketch
+//! when it is evaluated ([`check_section`]): it fails, saying so, when the
+//! sketch or the region is gone or the region is split, rather than keep a
+//! shape the sketch no longer has, and warns when a change of the sketch
+//! renamed the region (found again as Extrude finds a region, mitcad#407).
+//! So the sketch comes before its members in the timeline: a member given
+//! the section of a sketch drawn after it takes that sketch before it
+//! ([`DocState::section_sketch_before`], mitcad#6248).
 
+use std::collections::BTreeSet;
 use std::f64::consts::{FRAC_PI_2, PI, TAU};
 
 use serde::{Deserialize, Serialize};
@@ -380,6 +386,7 @@ impl<K: Kernel> Document<K> {
                 supplier: String::new(),
                 part_number: String::new(),
                 supplier_url: String::new(),
+                rows: Default::default(),
                 section: Some(section.clone()),
             },
             true,
@@ -388,13 +395,81 @@ impl<K: Kernel> Document<K> {
 }
 
 impl DocState {
+    /// Puts the sketch of `section` before `part`, a member's derived part
+    /// that is to take that section (mitcad#6248): a member reads the
+    /// sketch when it is evaluated, so a sketch drawn after the member's
+    /// frame moves to just before it in the timeline, before the timeline
+    /// group the member is in so that the group stays the frame's own, with
+    /// the later sketches and construction geometry it is drawn on. Returns
+    /// whether it moved. Refused, in words, when it needs anything else
+    /// that comes after (a body made since), and when the timeline does not
+    /// allow the move (as Move in the timeline checks it).
+    pub fn section_sketch_before(
+        &mut self,
+        section: &SketchSection,
+        part: FeatureUid,
+    ) -> Result<bool, String> {
+        let (Some(from), Some(part_at)) = (self.position(section.sketch), self.position(part))
+        else {
+            return Ok(false);
+        };
+        if from < part_at {
+            return Ok(false);
+        }
+        let target = self
+            .group_of(part)
+            .map(|g| &self.groups[g].features)
+            .filter(|members| !members.contains(&section.sketch))
+            .and_then(|members| members.iter().filter_map(|f| self.position(*f)).min())
+            .map_or(part_at, |first| first.min(part_at));
+        let name = self.features[from].name.clone();
+        // A feature refers only to earlier ones: one pass back finds all
+        // the sketch needs.
+        let mut needed = BTreeSet::from([section.sketch]);
+        let mut moving = Vec::new();
+        for entry in self.features[target..=from].iter().rev() {
+            if !needed.contains(&entry.uid) {
+                continue;
+            }
+            if !matches!(
+                entry.def,
+                FeatureDef::Sketch(_)
+                    | FeatureDef::SpatialSketch(_)
+                    | FeatureDef::ConstructionPlane(_)
+                    | FeatureDef::ConstructionAxis(_)
+                    | FeatureDef::ConstructionPoint(_)
+            ) {
+                return Err(format!(
+                    "{name} needs {}, which comes after the profiles in the timeline: pick a \
+                     section that does not need it",
+                    entry.name
+                ));
+            }
+            needed.extend(entry.def.references().features);
+            moving.push(entry.uid);
+        }
+        let mut state = self.clone();
+        for (k, uid) in moving.into_iter().rev().enumerate() {
+            state = state.moved(uid, target + k).map_err(|e| {
+                format!("{name} cannot come before the profiles in the timeline: {e}")
+            })?;
+        }
+        *self = state;
+        Ok(true)
+    }
+
     /// Makes the design of each section of a sketch again from its sketch
-    /// as `result` evaluated it (see the module); returns whether one
-    /// changed, the caller recomputing then. A section whose sketch or
-    /// region is gone keeps the design it had: its members fail, saying
-    /// so ([`check_section`]). Called by the document's `apply` after the
-    /// step's recompute, in the step's undo step.
-    pub(crate) fn follow_section_sketches<S>(&mut self, result: &Recomputed<S>) -> bool {
+    /// as `result` evaluated it (see the module), and the sections the
+    /// joints keep of its members; returns whether one changed, the caller
+    /// recomputing then. A section whose sketch or region is gone keeps the
+    /// design it had: its members fail, saying so ([`check_section`]).
+    /// Called by the document's `apply` after the step's recompute, in the
+    /// step's undo step.
+    pub(crate) fn follow_section_sketches<K: Kernel>(
+        &mut self,
+        kernel: &K,
+        result: &Recomputed<K::Shape>,
+    ) -> bool {
         let mut remade = Vec::new();
         for (i, source) in self.library_sources.iter().enumerate() {
             let Some(section) = &source.section else {
@@ -414,13 +489,19 @@ impl DocState {
                 remade.push((i, design, made.build));
             }
         }
-        let changed = !remade.is_empty();
+        if remade.is_empty() {
+            return false;
+        }
+        let mut changed = BTreeSet::new();
         for (i, design, build) in remade {
             let source = &mut self.library_sources.0[i];
             source.design = design;
             source.build = Some(build);
+            changed.insert(source.id);
         }
-        changed
+        // The corners at the new size (mitcad#6248).
+        self.refresh_section_joints(kernel, &changed, result);
+        true
     }
 }
 

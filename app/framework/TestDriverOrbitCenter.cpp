@@ -5,7 +5,8 @@
 // expect-view-orbit-center), a model point's place in the view
 // (capture-view-point, expect-view-point, capture-view-place) and input at
 // it (click-view-point, click-view-point-offset, drag-view-point, drag-view-points
-// between two model points (mitcad#3997), tooltip-view-point,
+// between two model points (mitcad#3997), drag-view-points-then-click with a
+// click right behind the drag (mitcad#6244), tooltip-view-point,
 // drag-logged-to-view-point from a logged place, mitcad#2428), the model
 // point at a place of the view (capture-view-place-point, mitcad#3487), the
 // 3D mouse's Orbit center and the point its last turn turned about
@@ -13,8 +14,10 @@
 // capture-space-mouse-pivot, mitcad#4007); see
 // TestDriver.hpp.
 #include "TestDriver.hpp"
+#include "TestDriverSupport.hpp"
 
 #include <cmath>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <utility>
@@ -122,11 +125,13 @@ bool TestDriver::runOrbitCenterStep(const QString& name, const QStringList& a, i
                        name == QLatin1String("capture-view-place") || name == QLatin1String("click-view-point") ||
                        name == QLatin1String("drag-view-point") || name == QLatin1String("tooltip-view-point") ||
                        name == QLatin1String("drag-logged-to-view-point") ||
+                       name == QLatin1String("drag-logged-to-view-point-now") ||
                        name == QLatin1String("wheel-view-point") ||
                        name == QLatin1String("capture-view-place-point") ||
                        name == QLatin1String("click-view-point-offset") ||
                        name == QLatin1String("move-view-point") || name == QLatin1String("hold-view-point") ||
                        name == QLatin1String("drag-view-points") ||
+                       name == QLatin1String("drag-view-points-then-click") ||
                        name == QLatin1String("space-mouse-orbit-center") ||
                        name == QLatin1String("expect-space-mouse-pivot") ||
                        name == QLatin1String("capture-space-mouse-pivot");
@@ -388,7 +393,7 @@ bool TestDriver::runOrbitCenterStep(const QString& name, const QStringList& a, i
     return true;
   }
 
-  if (name == QLatin1String("drag-logged-to-view-point")) {
+  if (name == QLatin1String("drag-logged-to-view-point") || name == QLatin1String("drag-logged-to-view-point-now")) {
     // drag-logged-to-view-point <regex> <x,y,z>: a drag from a logged place
     // (a Projects panel row) to the model point's place in the view, the
     // button held all the way, as the user drags a design onto the view
@@ -427,7 +432,11 @@ bool TestDriver::runOrbitCenterStep(const QString& name, const QStringList& a, i
     // button held, to the model point's place in the view, so that the
     // view's hover takes what is there (Blend Curve's provisional end
     // marker); with the keys held (mitcad#4873: Hole's marker while Ctrl
-    // is down).
+    // is down). The view has to rest first: while it navigates, and for its
+    // quiet time after a camera change, it holds the hover's pick back, and
+    // takes it at the end only where the system's own pointer is over the
+    // view (OcctViewer::resumeHover), which the driver's is not: the hover
+    // was lost where no real pointer was over the window (Windows).
     const std::optional<gp_Pnt> point = pointArg(a.at(0));
     Qt::MouseButton unused = Qt::NoButton;
     Qt::KeyboardModifiers modifiers;
@@ -436,14 +445,36 @@ bool TestDriver::runOrbitCenterStep(const QString& name, const QStringList& a, i
       return true;
     }
     view->settleCamera();
-    const QPointF place = view->toWidgetF(*point);
-    if (!QRectF(view->rect()).contains(place)) {
-      fail(line, QStringLiteral("%1 is outside the view (at %2)").arg(a.at(0), placeText(place)));
-      return true;
-    }
-    const QPoint at = view->mapTo(topWindow(), place.toPoint());
-    qDebug().noquote() << QStringLiteral("TestDriver: %1 at %2").arg(name, placeText(place));
-    queue([this, at, modifiers] { sendMouse(QEvent::MouseMove, at, Qt::NoButton, Qt::NoButton, modifiers); });
+    const QPointer<OcctViewer> target(view);
+    const auto since = std::make_shared<QElapsedTimer>();
+    since->start();
+    whenReady(
+        [target, since] {
+          // A view that goes on turning (Turntable) is not waited for.
+          return !target || !target->isNavigating() || since->elapsed() >= testdriver::kSettleLimitMs;
+        },
+        6, QStringLiteral("the view did not come to rest"),
+        [this, target, name, at = *point, text = a.at(0), modifiers, line] {
+          if (!target) {
+            fail(line, QStringLiteral("the 3D view is gone"));
+            return;
+          }
+          const QPointF place = target->toWidgetF(at);
+          if (!QRectF(target->rect()).contains(place)) {
+            fail(line, QStringLiteral("%1 is outside the view (at %2)").arg(text, placeText(place)));
+            return;
+          }
+          qDebug().noquote() << QStringLiteral("TestDriver: %1 at %2%3%4")
+                                    .arg(name, placeText(place),
+                                         target->isCovered(place) ? QStringLiteral(", covered by a card or a control")
+                                                                  : QString(),
+                                         target->isNavigating() ? QStringLiteral(", the view still moving") : QString());
+          const QPoint inWindow = target->mapTo(topWindow(), place.toPoint());
+          queue([this, inWindow, modifiers] {
+            sendMouse(QEvent::MouseMove, inWindow, Qt::NoButton, Qt::NoButton, modifiers);
+          });
+        },
+        topWindow());
     return true;
   }
 
@@ -527,6 +558,47 @@ bool TestDriver::runOrbitCenterStep(const QString& name, const QStringList& a, i
     return true;
   }
 
+  if (name == QLatin1String("drag-view-points-then-click")) {
+    // drag-view-points-then-click <x,y,z> <x,y,z> <x,y,z> (mitcad#6244): a
+    // left drag from the first model point's place to the second's, then a
+    // click at the third's. The drag's release, the move to the click and
+    // its press are sent in one turn of the event loop, so no frame is drawn
+    // between them, as when a quick click overtakes a large design's frame.
+    QPoint places[3];
+    QStringList texts;
+    view->settleCamera();
+    for (int i = 0; i < 3; ++i) {
+      const std::optional<gp_Pnt> model = pointArg(a.at(i));
+      if (!model) {
+        fail(line, QStringLiteral("drag-view-points-then-click <x,y,z> <x,y,z> <x,y,z>"));
+        return true;
+      }
+      const QPointF at = view->toWidgetF(*model);
+      if (!QRectF(view->rect()).contains(at)) {
+        fail(line, QStringLiteral("%1 is outside the view (at %2)").arg(a.at(i), placeText(at)));
+        return true;
+      }
+      places[i] = view->mapTo(topWindow(), at.toPoint());
+      texts.append(placeText(at));
+    }
+    qDebug().noquote() << QStringLiteral("TestDriver: %1 from %2 to %3, click at %4")
+                              .arg(name, texts.at(0), texts.at(1), texts.at(2));
+    queueDrag(places[0], places[1], Qt::LeftButton, Qt::NoModifier);
+    // The drag's last action is its release.
+    const std::function<void()> release = m_micro.back();
+    m_micro.pop_back();
+    const QPoint click = places[2];
+    queue([this, release, click] {
+      release();
+      sendMouse(QEvent::MouseMove, click, Qt::NoButton, Qt::NoButton, Qt::NoModifier);
+      sendMouse(QEvent::MouseButtonPress, click, Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+    });
+    queue([this, click] {
+      sendMouse(QEvent::MouseButtonRelease, click, Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
+    });
+    return true;
+  }
+
   // click-view-point <x,y,z> [button] [mods], drag-view-point <x,y,z> <dx>
   // <dy> [button] [mods]: at the model point's place in the view;
   // click-view-point-offset <x,y,z> <dx> <dy> [button] [mods]: dx, dy
@@ -584,6 +656,8 @@ const TestDriver::StepSpec kStepSpecs[] = {
     {"tooltip-view-point", 1, 1, TestDriver::kInputOfMain},
     // A design dragged from the Projects panel onto the view (mitcad#2428).
     {"drag-logged-to-view-point", 2, 2, TestDriver::kInputOfMain},
+    // The same while a job computes the model (mitcad#6373).
+    {"drag-logged-to-view-point-now", 2, 2, TestDriver::kPlain},
     // The wheel at a model point (mitcad#2684).
     {"wheel-view-point", 2, 2, TestDriver::kInputOfMain},
     // The model point at a place of the view (mitcad#3487).
@@ -596,6 +670,8 @@ const TestDriver::StepSpec kStepSpecs[] = {
     {"hold-view-point", 1, 1, TestDriver::kInputOfMain},
     // A drag from one model point's place to another's (mitcad#3997).
     {"drag-view-points", 2, 4, TestDriver::kInputOfMain},
+    // The same with a click before the next frame (mitcad#6244).
+    {"drag-view-points-then-click", 3, 3, TestDriver::kInputOfMain},
     // The 3D mouse's Orbit center Selection (mitcad#4007).
     {"space-mouse-orbit-center", 1, 2, TestDriver::kIdle},
     {"expect-space-mouse-pivot", 2, 3, TestDriver::kIdle},

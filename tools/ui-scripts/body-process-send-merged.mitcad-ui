@@ -1,0 +1,98 @@
+# SPDX-License-Identifier: MIT
+# Send to Slicer's Merge into One Part (mitcad#5564), the input script of
+# tools/ui-body-process-send-merged-test.sh, on
+# tools/ui-scripts/body-process-send-merged.json (Body1 and Body2, boxes
+# touching, Body3 a cylinder apart, no body selected, so the visible ones
+# are sent):
+#   1. The box shows with three bodies, off at first; ticked, it is
+#      remembered. STL chosen: Send writes one file named after the design,
+#      the three solids joined, and says so on its line.
+#   2. Opened again the box is still on; 3MF chosen: Send writes one
+#      object of one part (read back by the wrapper), the line saying "as
+#      one part". The design keeps its three bodies.
+#   3. Body1 of Fixture PETG and Body2 of Fixture TPU: the box is
+#      unavailable with 3MF, its tooltip saying why; the panel is closed
+#      without a send. (One body with a material and the others without
+#      would not do: the print job sends the others with the first body's
+#      material, mitcad#2008, so they print with one.)
+#   4. With the design's plates sent the box is unavailable, its tooltip
+#      saying why.
+wait-idle
+window-resize 1280 860
+focus-main
+
+# 1. Three bodies, the box off at first; ticked and remembered.
+mark
+command make.print3d
+wait-log '^Command Send to Slicer started'
+wait-log '^3D Print merge: off$'
+wait-log '^3D Print panel: 3 visible: Body1, Body2, Body3; format 3mf'
+wait-log '^Panel Send to Slicer input merge at [0-9]+,[0-9]+$'
+mark
+click-logged '^Panel Send to Slicer input merge at '
+wait-log '^3D Print merge: on$'
+expect-setting print/mergeOnePart true
+
+# STL: one file of the three bodies joined.
+mark
+qt-choice input_format 'STL'
+wait-idle
+mark
+key Return
+wait-log '^3D Print merged: .*; joined: Body1, Body2, Body3; as they are: none$'
+wait-log '^3D Print: 3 bodies as stl \(.*\) to .*: body-merge[.]stl; one part$'
+wait-log '^3D Print last line: Sent 3 bodies to Fixture slicer as one part[.]'
+wait-idle
+
+# 2. The box remembered; 3MF: one object of one part.
+mark
+command make.print3d
+wait-log '^Command Send to Slicer started'
+wait-log '^3D Print merge: on$'
+wait-log '^3D Print panel: 3 visible: Body1, Body2, Body3; format stl'
+mark
+qt-choice input_format '3MF'
+wait-idle
+mark
+key Return
+wait-log '^3D Print merged: .*; joined: Body1, Body2, Body3; as they are: none$'
+wait-log '^3D Print: 3 bodies as 3mf \(.*\) to .*; one part$'
+wait-log '^3D Print last line: Sent 3 bodies to Fixture slicer as one part[.]'
+wait-idle
+# The design is as it was: three bodies, two boxes of 8000 mm3 and a
+# cylinder of 1178.0972 mm3.
+expect-model-bodies 3 17178.0972
+
+# 3. Two materials: unavailable with 3MF, the tooltip says why.
+mark
+model-command '{"cmd":"set_body_material","uid":"F1.b0","material":"fixture-petg"}'
+model-command '{"cmd":"set_body_material","uid":"F2.b0","material":"fixture-tpu"}'
+wait-idle
+mark
+command make.print3d
+wait-log '^Command Send to Slicer started'
+wait-log '^3D Print merge: on$'
+wait-log '^3D Print materials: Body1: Fixture PETG \| Body2: Fixture TPU \| '
+wait-log '^Panel Send to Slicer input merge tooltip: Unavailable while the bodies print with different materials: a part prints with one$'
+wait-log '^Panel Send to Slicer input merge disabled$'
+key Escape
+wait-log '^Command Send to Slicer cancelled$'
+wait-idle
+
+# 4. The design's plates sent: unavailable, the tooltip says why.
+mark
+model-command '{"cmd":"set_body_material","uid":"F1.b0","material":null}'
+model-command '{"cmd":"set_body_material","uid":"F2.b0","material":null}'
+model-command '{"cmd":"add_print_plate","name":"Left"}'
+model-command '{"cmd":"place_on_plate","plate":"Left","items":[{"body":"Body1"},{"body":"Body2"},{"body":"Body3"}]}'
+wait-idle
+mark
+command make.print3d
+wait-log '^Command Send to Slicer started'
+wait-log '^3D Print plates: 1$'
+wait-log '^Panel Send to Slicer input merge tooltip: Unavailable while Send the Design.s Plates is on: each plate keeps its own pieces$'
+wait-log '^Panel Send to Slicer input merge disabled$'
+key Escape
+wait-log '^Command Send to Slicer cancelled$'
+wait-idle
+expect-never 'TestDriver: FAIL'

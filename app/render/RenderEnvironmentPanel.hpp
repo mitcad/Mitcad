@@ -147,6 +147,7 @@ private:
   QCheckBox* m_lowest = nullptr; // the ground under the lowest body
   QLabel* m_message = nullptr;
   bool m_building = false;
+  bool m_refreshWaits = false; // refresh() waits until no job holds the model
   QString m_logged; // the logged places
 
   // Lights: the list, the chosen one's fields and the glyphs.

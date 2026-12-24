@@ -83,6 +83,12 @@ struct ChatHost {
   // that the user chooses. True when saved (`where`: the file written);
   // false with `error`, or with none when the user canceled.
   std::function<bool(const QJsonObject& snapshot, QString* where, QString* error)> saveConversation;
+  // AI assistant content (mitcad#5776): the chat's Instructions view, the
+  // project's and the design's instructions with their status
+  // (MainWindow::agentInstructionsView), and Review AI Assistant Content….
+  // `comments` above gives only what the user approved.
+  std::function<QJsonObject()> instructions;
+  std::function<void()> reviewContent;
 };
 
 class SignInTerminal;
@@ -338,7 +344,19 @@ public:
   void toolFinished(const QString& marker, const QString& tool, bool error) override;
   void connectionClosed(const QString& marker) override;
 
+  // AI assistant content (mitcad#5776): the Instructions view's content
+  // for the chat's design, and the review opened for it; the window says
+  // when what it shows may have changed.
+  QJsonObject instructionsView() const { return m_host.instructions ? m_host.instructions() : QJsonObject(); }
+  void reviewContent() const {
+    if (m_host.reviewContent) {
+      m_host.reviewContent();
+    }
+  }
+  void noteInstructionsChanged() { emit instructionsChanged(); }
+
 signals:
+  void instructionsChanged();
   void setupChanged();
   void activityChanged();
   // The shown conversation was replaced (another design, New Conversation).
@@ -371,6 +389,9 @@ private:
   // `retry`: the message again, after a session that could not be resumed.
   enum class Dispatch { Sent, Retain, Uncertain };
   Dispatch dispatch(const ChatAgent::Message& message, const QString& shown, bool retry = false, bool queued = false);
+  // The open comments as the user approved them now added to the context
+  // of a message that asks for them (mitcad#5776).
+  void addApprovedComments(ChatAgent::Message& message) const;
   void startTurn(const QString& text);
   // A message that did not go, with the pictures the user attached
   // (mitcad#3312): draftReturned; nothing without such pictures.

@@ -109,7 +109,7 @@ mark
 dblclick-logged '^Timeline Sketch1 at '
 wait-log '^Editing sketch F1 \(Sketch1\)' 30
 wait-idle
-button '^Show profiles$' paletteProfiles
+button '^Profiles$' paletteProfiles
 expect-profiles 0
 command view.fit
 wait-idle

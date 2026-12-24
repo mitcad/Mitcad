@@ -475,6 +475,7 @@ impl<K: Kernel> Document<K> {
         job: &BTreeMap<BodyUid, Option<String>>,
         rules: &BedRules<'_>,
         shift: [f64; 2],
+        textures: Option<super::Textures<'_>>,
     ) -> Result<(Built3mf, OnBed), ModelError> {
         let all = self.bodies();
         let chosen: Vec<&BodyView<'_, K::Shape>> = content
@@ -516,6 +517,8 @@ impl<K: Kernel> Document<K> {
                 plate: Some(plate),
                 shift,
             },
+            false,
+            textures,
         )?;
         // What the layout says (pieces that do not fit, mitcad#1316) is
         // the plate's.
@@ -589,6 +592,10 @@ impl<K: Kernel> Document<K> {
             settle: placement.settle,
             spacing: placement.spacing.unwrap_or(bed::GAP),
         };
+        // The print appearances' relief (mitcad#6169).
+        let textures = placement.print_textures.then_some(super::Textures {
+            folder: options.design_folder.as_deref(),
+        });
         let instances = self.instances();
         let contents: Vec<PlateContent> = (0..plates.len())
             .map(|i| self.plate_content(i, &instances))
@@ -605,7 +612,7 @@ impl<K: Kernel> Document<K> {
                 let mut model = mitcad_3mf::Model {
                     name: model_name.clone(),
                     unit: super::three_mf(options.unit),
-                    application: format!("MitCad {}", env!("CARGO_PKG_VERSION")),
+                    application: mitcad_appinfo::program(),
                     ..mitcad_3mf::Model::default()
                 };
                 let mut settings = Vec::new();
@@ -637,6 +644,7 @@ impl<K: Kernel> Document<K> {
                             &placement.print_materials,
                             &rules,
                             origin(i),
+                            textures,
                         )?;
                         let offset = model.parts.len();
                         let mut objects = built.model.objects;
@@ -755,6 +763,7 @@ impl<K: Kernel> Document<K> {
                         &placement.print_materials,
                         &rules,
                         [0.0, 0.0],
+                        textures,
                     )?;
                     let objects = built.model.objects.len();
                     written
@@ -864,6 +873,7 @@ impl<K: Kernel> Document<K> {
                 &BTreeMap::new(),
                 &rules,
                 shift,
+                None,
             )?;
             pieces = content.pieces.len();
             warnings.extend(built.exported.warnings.iter().cloned());

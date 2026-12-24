@@ -1,0 +1,135 @@
+// SPDX-License-Identifier: MIT
+// Port patch 6282: a contour is carried on across a notch in the rim it
+// rounds (0260), not across a rib that stands out past the rim
+// (BRepFilletAPI_MakeFillet::CarryChainsAcrossNotches).
+//
+// A plate 10 thick and 100 wide with a half disc of radius 50 on top; on its
+// face x = 10 two ribs, 6 wide and 2 high, 7 above the plate's bottom, each
+// flush with one of the plate's sides, so that the side's outline goes out
+// round the rib's end and back onto the plate's edge. The face's outline
+// from the one rib round the top to the other, two lines of 87 and the half
+// circle, is one tangent chain, rounded with 5: it ends at the ribs, the 7
+// of each edge below them stay sharp, and what the rounding removes is its
+// section's area times the way of the section's centroid. Without the patch
+// both edges below the ribs were added as contours, and the rounding removed
+// 2 x 7 of it more.
+//
+// Beside it a notch of the ribs' width in the side of the same plate without
+// ribs: the rounding is carried across it as before.
+
+#include <cmath>
+#include <type_traits>
+#include <utility>
+
+#include <BRepAlgoAPI_Common.hxx>
+#include <BRepAlgoAPI_Cut.hxx>
+#include <BRepAlgoAPI_Fuse.hxx>
+#include <BRepPrimAPI_MakeBox.hxx>
+#include <BRepPrimAPI_MakeCylinder.hxx>
+#include <ShapeUpgrade_UnifySameDomain.hxx>
+#include <gp_Ax2.hxx>
+#include <gp_Dir.hxx>
+
+#include "port_test.hpp"
+
+namespace {
+
+// Whether the maker has patch 0260's CarryChainsAcrossNotches.
+template <typename Maker, typename = void>
+struct CanCarry : std::false_type {};
+
+template <typename Maker>
+struct CanCarry<Maker, std::void_t<decltype(std::declval<Maker&>().CarryChainsAcrossNotches())>> : std::true_type {};
+
+// The contours the maker carries across notches; -1 without patch 0260.
+template <typename Maker>
+int carried_across_notches(Maker& maker) {
+  if constexpr (CanCarry<Maker>::value) {
+    return maker.CarryChainsAcrossNotches();
+  } else {
+    (void)maker;
+    return -1;
+  }
+}
+
+// The body with the faces and edges on one surface or curve made one.
+TopoDS_Shape merged(const TopoDS_Shape& shape) {
+  ShapeUpgrade_UnifySameDomain unify(shape, true, true, false);
+  unify.Build();
+  return unify.Shape();
+}
+
+TopoDS_Shape box(const gp_Pnt& a, const gp_Pnt& b) {
+  return BRepPrimAPI_MakeBox(a, b).Shape();
+}
+
+// The plate: x from 0 to 10, z from 0 to 100, y from -21.4 up to 78.6 and
+// the half disc round (78.6, 50) on top.
+TopoDS_Shape plate() {
+  const TopoDS_Shape disc =
+    BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(0, 78.6, 50), gp_Dir(1, 0, 0), gp_Dir(0, 1, 0)), 50, 10).Shape();
+  const TopoDS_Shape half = BRepAlgoAPI_Common(disc, box(gp_Pnt(0, 78.6, 0), gp_Pnt(10, 138.6, 100))).Shape();
+  return merged(BRepAlgoAPI_Fuse(box(gp_Pnt(0, -21.4, 0), gp_Pnt(10, 78.6, 100)), half).Shape());
+}
+
+// The edge of the face x = 10 along the side z = 100 whose middle lies at a
+// height y from `low` to `high`.
+TopoDS_Edge side_edge(const TopoDS_Shape& body, double low, double high) {
+  const std::vector<TopoDS_Edge> found = port::edges_where(body, [&](const gp_Pnt& p) {
+    return std::abs(p.X() - 10) < 1e-6 && std::abs(p.Z() - 100) < 1e-6 && p.Y() > low && p.Y() < high;
+  });
+  CHECK(found.size() == 1);
+  return found.empty() ? TopoDS_Edge() : found.front();
+}
+
+// What a rounding of 5 between square faces removes per length, and how far
+// its centroid lies from either face.
+constexpr double kRadius = 5.0;
+const double     kArea   = kRadius * kRadius * (1.0 - test::kPi / 4.0);
+const double     kInside =
+  (kRadius * kRadius * kRadius / 2.0
+   - test::kPi / 4.0 * kRadius * kRadius * (kRadius - 4.0 * kRadius / (3.0 * test::kPi)))
+  / kArea;
+
+void test_rounding_ends_at_ribs_flush_with_the_sides() {
+  TopoDS_Shape body = BRepAlgoAPI_Fuse(plate(), box(gp_Pnt(10, -14.4, 80), gp_Pnt(12, -8.4, 100))).Shape();
+  body              = merged(BRepAlgoAPI_Fuse(body, box(gp_Pnt(10, -14.4, 0), gp_Pnt(12, -8.4, 10))).Shape());
+  CHECK(port::valid(body));
+  const TopoDS_Edge given = side_edge(body, 0, 78);
+  if (given.IsNull()) {
+    return;
+  }
+  BRepFilletAPI_MakeFillet fillet(body);
+  fillet.Add(kRadius, given);
+  CHECK(fillet.NbContours() == 1);
+  CHECK(fillet.NbEdges(1) == 3);
+  CHECK(carried_across_notches(fillet) <= 0);
+  CHECK(fillet.NbContours() == 1);
+  const TopoDS_Shape result = port::built(fillet, "ribs");
+  CHECK(port::valid(result));
+  if (!port::valid(result)) {
+    return;
+  }
+  const double removed = port::volume_of(body) - port::volume_of(result);
+  CHECK_NEAR_TOL(removed, kArea * (2.0 * 87.0 + test::kPi * (50.0 - kInside)), 1e-5);
+  CHECK(port::count_of(result, TopAbs_FACE) == port::count_of(body, TopAbs_FACE) + 3);
+}
+
+void test_rounding_still_carried_across_a_notch_as_wide() {
+  const TopoDS_Shape body = BRepAlgoAPI_Cut(plate(), box(gp_Pnt(-1, 20, 98), gp_Pnt(11, 26, 101))).Shape();
+  CHECK(port::valid(body));
+  const TopoDS_Edge given = side_edge(body, -21, 20);
+  if (given.IsNull()) {
+    return;
+  }
+  BRepFilletAPI_MakeFillet fillet(body);
+  fillet.Add(kRadius, given);
+  CHECK(fillet.NbContours() == 1);
+  CHECK(carried_across_notches(fillet) == 1);
+  CHECK(fillet.NbContours() == 2);
+}
+
+} // namespace
+
+MITCAD_PORT_TEST("6282", test_rounding_ends_at_ribs_flush_with_the_sides);
+MITCAD_PORT_TEST("6282", test_rounding_still_carried_across_a_notch_as_wide);

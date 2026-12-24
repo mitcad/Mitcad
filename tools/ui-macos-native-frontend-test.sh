@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/main.cpp app/framework/ChromeStyle app/view/ViewController.cpp
 # The frontend at start-up in a build with the AppKit frontend (mitcad#1056):
-# Qt by default; Settings › General's native macOS interface starts AppKit
+# Qt by default; Settings › Appearance's native macOS interface starts AppKit
 # at the next start; --ui and --chrome override it for a run; the start-up's
 # Frontend: line names the frontend and what chose it. Part of the release's
 # native smoke subset (label app.ui-macos-native-smoke).

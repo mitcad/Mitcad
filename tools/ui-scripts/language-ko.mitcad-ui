@@ -3,7 +3,7 @@
 # Layouts: Docked and Floating
 expect-ever '^Language: ko [(]--language[)]$' 30
 wait-idle
-expect-ribbon-labels 시작 솔리드 곡면 메시 '판재 부품' 조립품 제작 '3D 인쇄' 레이저 CNC 관리
+expect-ribbon-labels 시작 솔리드 곡면 메시 '판재 부품' 조립품 제작 정적 모달 좌굴 열 열응력 비선형 피로 '위상 최적화' '출력물 강도' 공기역학 프로펠러 펌프 '공기 유동' '3D 인쇄' 레이저 CNC 관리
 
 command tools.search
 focus-widget commandSearchInput

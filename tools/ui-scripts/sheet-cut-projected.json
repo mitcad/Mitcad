@@ -1,0 +1,17 @@
+[
+  {"comment":"SPDX-License-Identifier: MIT. Sheet Cut Type Projected through the UI (mitcad#6262; the model's side in cli.sheet_cut_projected): the tent of that test, t=4.75, r=8, K=0.42, two legs at 45 degrees with a bend of 90 degrees between them, 40 wide along y (F3); a second sheet, a square of 10 beside it (F5), so that the Body is picked; on XY the sketch F6 of the slot x=-4..20, y=17..23; the tent's Flat Pattern set."},
+  {"cmd":"add_feature","def":{"type":"sheet_rules","thickness":4.75,"bend_radius":8,"allowance":{"type":"k_factor","k":0.42},"reference_side":"front","bend_relief":{"type":"round","width":1,"depth":2},"corner_relief":{"type":"round","width":1,"depth":2}}},
+  {"cmd":"sketch.create","plane":"xz"},
+  {"cmd":"sketch.add_line","sketch":"F2","start":[50,50],"end":[0,0]},
+  {"cmd":"sketch.add_line","sketch":"F2","start":"p3","end":[-50,50]},
+  {"cmd":"add_feature","def":{"type":"sheet_contour","rules":"F1","sketch":"F2","curves":["c1","c4"],"width":40}},
+  {"cmd":"sketch.create"},
+  {"cmd":"sketch.add_rectangle","sketch":"F4","corner":[80,0],"width":10,"height":10},
+  {"cmd":"add_feature","def":{"type":"sheet_face","rules":"F1","profiles":[{"sketch":"F4","region":"r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}]}},
+  {"cmd":"sketch.create"},
+  {"cmd":"sketch.add_rectangle","sketch":"F6","corner":[-4,17],"width":24,"height":6},
+  {"expect":{"sketch":"F6","regions":["r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"]}},
+  {"expect":{"body":"F3.b0","volume":25121.489944283254}},
+  {"expect":{"total_volume":25596.489944283254}},
+  {"cmd":"set_flat_pattern","body":"F3.b0","stationary":{"feature":"F3","slot":0},"x_axis":{"type":"panel_x"},"reference_side":"front"}
+]

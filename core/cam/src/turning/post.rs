@@ -47,7 +47,7 @@
 use serde::Serialize;
 
 use super::check::Control;
-use super::tool::TurningTool;
+use super::tool::{TurningTool, TurningToolKind};
 use super::{HandOver, PXZ, TurnCycle, TurnMove, TurnSpindle, TurningProgram};
 use crate::CamError;
 use crate::post::{EXPERIMENTAL_NOTICE, PostSettings, Units, number};
@@ -59,6 +59,9 @@ pub fn decimal(v: f64, decimals: usize) -> String {
     let s = number(v, decimals);
     if s.contains('.') { s } else { format!("{s}.") }
 }
+
+/// LinuxCNC's synchronised tapping: in, the spindle reversed, back out.
+const TAPPING: &str = "G33.1";
 
 /// The lines of a turning program being written, with the modal state.
 #[derive(Clone)]
@@ -291,11 +294,20 @@ impl TurnOutput {
                 (self.thread_code, Some(self.per_rev(lead)))
             }
             TurnMove::Thread { .. } => (self.thread_code, None),
+            TurnMove::Tap { .. } => (TAPPING, None),
         };
         let moved_x = self.x.as_deref() != Some(x.as_str());
         let moved_z = self.z.as_deref() != Some(z.as_str());
         if !moved_x && !moved_z {
             self.at = Some(to);
+            return None;
+        }
+        // A tapping's way back out is in the block that took it in.
+        if matches!(m, TurnMove::Tap { .. }) && self.motion == Some(motion) {
+            self.z = Some(z);
+            self.at = Some(to);
+            // The next move says its own motion, whatever it is.
+            self.motion = None;
             return None;
         }
         let mut words: Vec<String> = Vec::new();
@@ -331,6 +343,9 @@ impl TurnOutput {
                 lead
             };
             words.push(format!("{}{}", self.lead_word, self.per_rev(along)));
+        }
+        if let TurnMove::Tap { pitch, .. } = *m {
+            words.push(format!("K{}", self.per_rev(pitch)));
         }
         if let Some(f) = feed
             && self.feed.as_deref() != Some(f.as_str())
@@ -488,6 +503,11 @@ pub trait TurningPost {
     /// the feeds (G32 F), or another letter written in every block.
     fn thread_words(&self) -> (&'static str, char) {
         ("G32", 'F')
+    }
+    /// Whether it taps on the spindle's axis, the part turning, with
+    /// LinuxCNC's synchronised tapping (G33.1); refused in words when not.
+    fn taps(&self) -> bool {
+        self.control() == Control::LinuxCnc
     }
     /// How the program is read back to check it.
     fn control(&self) -> Control {
@@ -1539,6 +1559,13 @@ pub fn turning_post(
         }
         out.comment(&op.name);
         if let Some(live) = &op.live {
+            // A lathe's posts reverse no live tool at the hole's bottom.
+            if live.path.cycles.iter().any(|c| c.kind.taps()) {
+                return Err(CamError::new(format!(
+                    "{}: MitCad writes no tapping with a live tool. A tap is never written as plain moves or as a drilling cycle (they would break it).",
+                    op.name
+                )));
+            }
             if tool != Some(&op.tool) {
                 if coolant != Coolant::Off {
                     dialect.coolant(&mut out, Coolant::Off)?;
@@ -1589,6 +1616,13 @@ pub fn turning_post(
             .moves
             .iter()
             .any(|m| matches!(m, TurnMove::Thread { .. }));
+        if !dialect.taps() && matches!(op.tool.kind, TurningToolKind::Tap { .. }) {
+            return Err(CamError::new(format!(
+                "{}: {} has no tapping on center MitCad can write. A tap is never written as plain moves (they would break it): post for LinuxCNC.",
+                op.name,
+                dialect.label()
+            )));
+        }
         if threads && matches!(op.spindle, TurnSpindle::Css { .. }) {
             return Err(CamError::new(format!(
                 "{}: threading needs a constant spindle speed.",

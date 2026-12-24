@@ -99,6 +99,77 @@ rod eye's outside diameter (2.2 times its bore) and shank (1.6 times the
 thread). No cushioning screws, wrench flats, sensor slots or tie rods are
 modelled, and ISO 21287's variant with a female rod thread is not made.
 
+## The materials (mitcad#6271)
+
+ISO 15552, ISO 6432 and ISO 21287 fix the interfaces, not the materials:
+**these are typical ones**, not a standard's. Every body has one, and its
+look follows it. What the parts are made of was read from the materials
+lists of cylinder makers' public catalogues, two or more for each part:
+
+| Part | What the catalogues say | Material here |
+|---|---|---|
+| ISO 15552 Barrel | five catalogues: tube of anodized aluminum, covers of aluminum, mostly die-cast | Aluminum EN AW-6063 T5 |
+| ISO 21287 Barrel | three catalogues: tube of drawn or extruded anodized aluminum, covers of aluminum | Aluminum EN AW-6063 T5 |
+| ISO 6432 Barrel | four catalogues: tube of stainless steel (three name AISI 304), head and cap of anodized aluminum; a series with an aluminum tube is the rarer one | Stainless steel 1.4301 |
+| ISO 15552 Rod | makers differ: chrome-plated steel (C45 where the grade is named) and stainless steel are each the standard rod of about as many; a tube maker names C45 as the rod of these cylinders | Steel C45 (1.0503) |
+| ISO 21287 Rod | three catalogues: stainless steel, two of them naming the grade 1.4305 (AISI 303); one offers chrome-plated C45 beside it | Stainless steel 1.4305 |
+| ISO 6432 Rod | three catalogues: stainless steel, two of them naming the grade 1.4305 (AISI 303); one offers chrome-plated C45 beside it | Stainless steel 1.4305 |
+| ISO 6432 Nut | two catalogues: zinc-plated steel | Steel, unalloyed |
+| Foot, Flange | two catalogues for each: zinc-plated or otherwise surface-treated steel; a cast iron flange is the rarer one, at large bores | Steel, unalloyed |
+| Rear clevis | three catalogues: aluminum, die-cast where they say how it is made | Aluminum casting alloy EN AC-46100 |
+| Rod clevis, Rod eye | two catalogues for each: zinc-plated steel | Steel, unalloyed |
+
+The values, at room temperature:
+
+| Material | Density g/cm3 | Young's modulus MPa | Poisson's ratio | Yield, min. MPa | Tensile, min. MPa |
+|---|---|---|---|---|---|
+| Aluminum EN AW-6063 T5 | 2.70 | 69 000 | 0.33 | 110 | 160 |
+| Aluminum casting alloy EN AC-46100 | 2.75 | 75 000 | 0.33 | 140 | 240 |
+| Steel C45 (1.0503) | 7.85 | 210 000 | 0.3 | 305 | 580 |
+| Stainless steel 1.4305 | 7.9 | 200 000 | 0.3 | 190 | 500 |
+| Stainless steel 1.4301 | 7.9 | 200 000 | 0.3 | 190 | 500 |
+| Steel, unalloyed | 7.85 | 210 000 | 0.3 | left empty | left empty |
+
+- **EN AW-6063 T5:** the cylinder makers' catalogues name no alloy; a
+  maker of the profile tubes for these cylinders gives this alloy and
+  temper. Density, modulus and the minimums of EN 755-2 from two extrusion
+  makers' data sheets, which agree on the minimums (130 and 175 MPa up to 10 mm
+  of wall, 110 and 160 MPa from 10 to 25 mm: the lower ones are used);
+  Poisson's ratio from a materials database's sheet. The barrel is one
+  body, so its cast covers have the tube's material: their density differs
+  by 2 % and their minimums are higher.
+- **EN AC-46100:** the catalogues say die-cast aluminum without the alloy;
+  this one is a common die-casting alloy, chosen as typical. Density,
+  modulus and the minimums of EN 1706 (pressure die-cast, state F, of test
+  pieces cast separately) from a foundry alloy maker's data sheet;
+  Poisson's ratio from a materials database, as a search result shows it.
+- **C45:** the minimums of the normalised state for 16 to 100 mm from a
+  steelmaker's data sheet (EN 10083), the lowest of the states a maker of
+  chrome-plated bars supplies (normalised, or quenched and tempered);
+  modulus and Poisson's ratio from a second steelmaker's. The density is
+  the usual one of unalloyed steel; that second sheet rounds it to 7.8.
+- **1.4305 and 1.4301:** density, modulus and the minimums of EN 10088-3 for
+  the solution annealed state from a steelmaker's data sheet of each. The
+  catalogues do not name the state; a drawn or rolled rod and a drawn
+  tube are stronger. Poisson's ratio: EN 1993-1-4.
+- **Steel, unalloyed:** the catalogues say only steel, so the values are the
+  design values of EN 1993-1-1 and **no yield or tensile strength is
+  written: no source gives a grade**. Set a material of your own on the
+  part where a study needs one.
+- MitCad's built-in Aluminum (6061-T6), Steel (ASTM A36) and Stainless
+  Steel (AISI 304 with US values) are not used: the first two are other alloys,
+  the third has other values than EN 10088-3's.
+
+**The ISO 6432 barrel is heavier than a real one.** It is one body, while a
+real one has a stainless tube between an aluminum head and cap. Made of the
+tube's steel, it weighs 1.5 to 2 times the two materials together at
+100 mm of stroke; the difference is larger at shorter strokes and smaller
+at longer ones. Separate bodies would add a body to users' designs at
+Update Link.
+
+The coatings (anodising, zinc, chrome) are not in the materials, and the
+library gives no load capacity.
+
 ## The motion
 
 Each cylinder's root holds the components Barrel (grounded) and Rod and
@@ -109,7 +180,12 @@ has a mounting pattern there) on the covers' faces, z out of each face;
 `rod` at the rod end's shoulder on the Rod, z towards the tip; and on an
 ISO 6432 cylinder `clevis` at the rear pin, z along the pin. The
 mountings' frames meet them face to face; their turning frames (`pin`,
-`eye`) are at the pin's centre, z along the pin. A frame on a sketch point
+`eye`) are at the pin's centre, z along the pin. The foot's and the
+flange's hole frames (`hole_1`, `hole_2`, ...) are at their mounting holes
+on the face they stand on, z out of it, with the diameters AB and FB
+(mitcad#6095). By ISO 273 Mount Component reads them as clearance holes
+for M6 (7 mm, the coarse series), M8 (9 mm, medium), M10 (12 mm, coarse),
+M12 (14 mm) and M14 (16 mm, both between medium and coarse). A frame on a sketch point
 has the component's axes, so `generate.py` turns each turning frame with
 a frame override to its sketch plane's normal (the pin hole's axis).
 `cli.pneumatic_cylinders_library` checks the frames' places and

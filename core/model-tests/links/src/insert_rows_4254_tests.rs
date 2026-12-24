@@ -11,6 +11,8 @@
 //! - Copy into the Project and Link in a row, with and without
 //!   components: the copy is linked in that row and later updates come
 //!   from the copy, not from the file outside.
+//! - The rows alone (`rows_only`, mitcad#6373): a design without rows or
+//!   with components is not evaluated, one with rows and no components is.
 
 use std::path::{Path, PathBuf};
 
@@ -207,6 +209,63 @@ fn a_design_without_components_or_rows_is_linked_plainly_as_before() {
     );
     let entry = listed(&doc, component(&reply));
     assert_eq!(entry["link_options"], Value::Null, "{entry}");
+}
+
+/// What Insert Component asks before its dialog (mitcad#6373): the rows
+/// are the same as with the whole read, and the design is evaluated only
+/// when they depend on its bodies.
+#[test]
+fn the_rows_alone_are_read_without_evaluating_the_design() {
+    let dir = mitcad_model::testing::unique_temp_dir("6373-rows-only");
+    // The reported design: a parameter and two sketches in a component, no
+    // bodies and no rows.
+    let mut sketches = Document::new(MockKernel::default());
+    run(
+        &mut sketches,
+        json!({"cmd": "add_parameter", "name": "Pipe", "expression": "25.7 mm"}),
+    );
+    sketches
+        .create_component(
+            Some("Common"),
+            Transform::translation([0.0, 0.0, 0.0]),
+            true,
+        )
+        .unwrap();
+    for plane in [SketchPlane::Xz, SketchPlane::Xy] {
+        let sketch = sketches.add_sketch(plane).unwrap().uid;
+        sketches
+            .add_rectangle(sketch, [0.0, 0.0], &num(10.0), &num(10.0))
+            .unwrap();
+    }
+    std::fs::write(dir.join("sketches.mitcad"), sketches.to_json()).unwrap();
+    write_bar(&dir.join("rail.mitcad"), 450.0, true);
+    write_bar(&dir.join("bar.mitcad"), 450.0, false);
+
+    let doc = Document::new(MockKernel::default());
+    for (file, evaluated) in [
+        ("sketches.mitcad", false),
+        ("rail.mitcad", false),
+        ("bar.mitcad", true),
+    ] {
+        let ask = |rows_only: bool| {
+            query(
+                &doc,
+                json!({"query": "link_parts", "path": file, "base": base(&dir),
+                       "rows_only": rows_only}),
+            )
+        };
+        let whole = ask(false);
+        let rows = ask(true);
+        assert!(whole["bodies"].is_array(), "{file}: {whole}");
+        if evaluated {
+            assert_eq!(rows["bodies"], whole["bodies"], "{file}");
+        } else {
+            assert_eq!(rows["bodies"], Value::Null, "{file}");
+        }
+        for key in ["file", "occurrences", "rows", "default_row", "closed"] {
+            assert_eq!(rows[key], whole[key], "{file}: {key}");
+        }
+    }
 }
 
 #[test]

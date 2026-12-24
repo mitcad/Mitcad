@@ -24,7 +24,11 @@
       "name": "linux-debug",
       "displayName": "Linux Debug",
       "inherits": "linux",
-      "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug", "MITCAD_UPDATE_TEST_HOOKS": "ON" }
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "MITCAD_UPDATE_TEST_HOOKS": "ON",
+        "MITCAD_SHARED_CORE": "ON"
+      }
     },
     {
       "name": "linux-release",

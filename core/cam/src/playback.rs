@@ -416,8 +416,9 @@ struct Bands {
     last: Vec<Weak<Tile>>,
     /// The gouge check (simulation S5), when the build has one.
     check: Option<Arc<GougeCheck>>,
-    /// Its nodes already found gouged, band by band as `bands`.
-    gouged: Vec<Vec<bool>>,
+    /// How deep its nodes are known to lie below the part, band by band as
+    /// `bands`: cut so on purpose; infinite once found gouged.
+    known: Vec<Vec<f64>>,
 }
 
 impl NodeRows for Bands {
@@ -448,7 +449,7 @@ impl Bands {
                 lowered: Vec::new(),
                 last: Vec::new(),
                 check: check.cloned(),
-                gouged: Vec::new(),
+                known: Vec::new(),
             })
             .collect();
         for (b, band) in map.z.chunks(FRAME_ROWS * nx).enumerate() {
@@ -457,10 +458,16 @@ impl Bands {
                 // A node the start stock already has below the part (cut
                 // by operations before the ones played) is no move's gouge.
                 let first = b * FRAME_ROWS * nx;
-                w.gouged.push(
+                w.known.push(
                     band.iter()
                         .enumerate()
-                        .map(|(e, z)| check.heights[first + e] - z > check.tolerance)
+                        .map(|(e, z)| {
+                            if check.heights[first + e] - z > check.tolerance {
+                                f64::INFINITY
+                            } else {
+                                0.0
+                            }
+                        })
                         .collect(),
                 );
             }
@@ -506,7 +513,7 @@ impl Bands {
                         }
                     }
                 }
-                gouges.push(self.gouged_by(&removals));
+                gouges.push(self.gouged_by(&removals, step.operation));
                 removals
             })
             .collect();
@@ -516,9 +523,11 @@ impl Bands {
     /// The deepest of its nodes the move just cut (its `removals`) took
     /// below the part beyond the tolerance for the first time; each node
     /// is found once, at the first move that gouges it (none already below
-    /// in the start stock).
-    fn gouged_by(&mut self, removals: &[Removal]) -> Option<Gouged> {
+    /// in the start stock). As deep as the `operation` is meant to cut into
+    /// the part is no gouge, its own or of a move that passes there later.
+    fn gouged_by(&mut self, removals: &[Removal], operation: usize) -> Option<Gouged> {
         let check = self.check.clone()?;
+        let meant = check.meant.get(operation).map_or(&[][..], Vec::as_slice);
         let nx = self.grid.nx;
         let mut best: Option<Gouged> = None;
         for r in removals {
@@ -533,9 +542,15 @@ impl Bands {
                 let row = (j % FRAME_ROWS) * nx;
                 for i in i0..=i1.min(nx.saturating_sub(1)) {
                     let z = self.bands[k][row + i];
-                    let depth = check.heights[self.grid.index(i, j)] - z;
-                    if depth > check.tolerance && !self.gouged[k][row + i] {
-                        self.gouged[k][row + i] = true;
+                    let part = check.heights[self.grid.index(i, j)];
+                    let depth = part - z;
+                    let known = &mut self.known[k][row + i];
+                    if depth > check.tolerance && depth > *known {
+                        if meant.iter().any(|m| m.covers(part, depth, check.tolerance)) {
+                            *known = depth;
+                            continue;
+                        }
+                        *known = f64::INFINITY;
                         let found = Gouged { depth, i, j, z };
                         if best.is_none_or(|b| found.deeper_than(&b)) {
                             best = Some(found);
@@ -874,6 +889,42 @@ struct Chunk {
 pub struct GougeCheck {
     pub heights: Vec<f64>,
     pub tolerance: f64,
+    /// How each of the program's operations cuts into the part on purpose,
+    /// as an engraving does and a break of an edge the model has sharp: one
+    /// for each of its areas or lines, any one of which is enough for a
+    /// node; not at all for those left out.
+    pub meant: Vec<Vec<Meant>>,
+}
+
+/// What an operation is to cut out of the part for an area or a line: down
+/// to `depth` below its surface (mm), where that lies no higher than `top`.
+/// The part higher up (a boss beside an engraving) is not its to cut.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Meant {
+    pub depth: f64,
+    pub top: f64,
+}
+
+impl Meant {
+    /// Whether a cut `depth` below the part, at `part` there, is meant.
+    fn covers(&self, part: f64, depth: f64, tolerance: f64) -> bool {
+        part <= self.top + tolerance && depth <= self.depth + tolerance
+    }
+
+    /// `all` without those that another one covers: a text's letters on one
+    /// face are one, areas at two heights stay two.
+    pub fn widest(mut all: Vec<Meant>) -> Vec<Meant> {
+        all.sort_by(|a, b| b.top.total_cmp(&a.top).then(b.depth.total_cmp(&a.depth)));
+        let mut deepest = 0.0;
+        all.retain(|m| {
+            let more = m.depth > deepest;
+            if more {
+                deepest = m.depth;
+            }
+            more
+        });
+        all
+    }
 }
 
 /// A node a move gouged first: how deep below the part, its column and

@@ -74,8 +74,8 @@ const char* gordon_status(GeomFill_Gordon::ResultStatus status) {
 
 } // namespace
 
-EndInterpolation::EndInterpolation(std::vector<double> parameters, int start, int end)
-    : m_parameters(std::move(parameters)), m_start(start), m_end(end) {
+EndInterpolation::EndInterpolation(std::vector<double> parameters, int start, int end, std::vector<bool> inner)
+    : m_parameters(std::move(parameters)), m_start(start), m_end(end), m_inner(std::move(inner)) {
   const std::size_t n = m_parameters.size();
   if (n < 2 || start < 0 || start > 2 || end < 0 || end > 2) {
     throw std::invalid_argument("an interpolation needs two or more points");
@@ -85,9 +85,20 @@ EndInterpolation::EndInterpolation(std::vector<double> parameters, int start, in
       throw std::invalid_argument("the parameters of an interpolation must increase");
     }
   }
-  // The data sites: the ends once per value and once per derivative.
+  // Derivatives at inner parameters only (mitcad#4669).
+  m_inner.resize(n, false);
+  m_inner.front() = false;
+  m_inner.back() = false;
+  const auto derived_inside = [this](std::size_t i) { return m_inner[i]; };
+  // The data sites: the ends once per value and once per derivative, an
+  // inner parameter with a derivative twice.
   m_sites.assign(static_cast<std::size_t>(start) + 1, m_parameters.front());
-  m_sites.insert(m_sites.end(), m_parameters.begin() + 1, m_parameters.end() - 1);
+  for (std::size_t i = 1; i + 1 < n; ++i) {
+    m_sites.push_back(m_parameters[i]);
+    if (derived_inside(i)) {
+      m_sites.push_back(m_parameters[i]);
+    }
+  }
   m_sites.insert(m_sites.end(), static_cast<std::size_t>(end) + 1, m_parameters.back());
   const int m = static_cast<int>(m_sites.size());
   m_degree = std::min(start == 2 || end == 2 ? 5 : 3, m - 1);
@@ -108,8 +119,8 @@ EndInterpolation::EndInterpolation(std::vector<double> parameters, int start, in
     flat_knots(static_cast<int>(i) + 1) = flat[i];
   }
   // Rows in the order solve() puts the conditions: the first value, the
-  // start derivatives, the inner values, the end derivatives, the last
-  // value.
+  // start derivatives, the inner values (each followed by its derivative
+  // where it has one, mitcad#4669), the end derivatives, the last value.
   math_Matrix matrix(1, m, 1, m, 0.0);
   int row = 1;
   put_basis(matrix, row++, flat_knots, p, m_parameters.front(), 0);
@@ -118,6 +129,9 @@ EndInterpolation::EndInterpolation(std::vector<double> parameters, int start, in
   }
   for (std::size_t i = 1; i + 1 < n; ++i) {
     put_basis(matrix, row++, flat_knots, p, m_parameters[i], 0);
+    if (derived_inside(i)) {
+      put_basis(matrix, row++, flat_knots, p, m_parameters[i], 1);
+    }
   }
   for (int d = 1; d <= end; ++d) {
     put_basis(matrix, row++, flat_knots, p, m_parameters.back(), d);
@@ -135,9 +149,11 @@ EndInterpolation& EndInterpolation::operator=(EndInterpolation&&) noexcept = def
 
 std::vector<double> EndInterpolation::solve(const std::vector<double>& values,
                                             const std::vector<double>& start,
-                                            const std::vector<double>& end) const {
+                                            const std::vector<double>& end,
+                                            const std::vector<double>& inner) const {
+  const auto inner_count = static_cast<std::size_t>(std::count(m_inner.begin(), m_inner.end(), true));
   if (values.size() != m_parameters.size() || start.size() != static_cast<std::size_t>(m_start) ||
-      end.size() != static_cast<std::size_t>(m_end)) {
+      end.size() != static_cast<std::size_t>(m_end) || inner.size() != inner_count) {
     throw std::invalid_argument("the interpolation conditions do not match its basis");
   }
   const int m = pole_count();
@@ -147,8 +163,12 @@ std::vector<double> EndInterpolation::solve(const std::vector<double>& values,
   for (const double d : start) {
     b(row++) = d;
   }
+  std::size_t derived = 0;
   for (std::size_t i = 1; i + 1 < values.size(); ++i) {
     b(row++) = values[i];
+    if (m_inner[i]) {
+      b(row++) = inner[derived++];
+    }
   }
   for (const double d : end) {
     b(row++) = d;
@@ -163,7 +183,7 @@ std::vector<double> EndInterpolation::solve(const std::vector<double>& values,
   return poles;
 }
 
-HermiteInterpolation::HermiteInterpolation(std::vector<double> parameters, bool periodic)
+HermiteInterpolation::HermiteInterpolation(std::vector<double> parameters, bool periodic, bool cubic)
     : m_parameters(std::move(parameters)), m_periodic(periodic) {
   const std::size_t n = m_parameters.size() - (periodic ? 1 : 0);
   if (m_parameters.size() < 2 || n < (periodic ? 3U : 2U)) {
@@ -175,7 +195,7 @@ HermiteInterpolation::HermiteInterpolation(std::vector<double> parameters, bool 
     }
   }
   const int count = static_cast<int>(m_parameters.size());
-  if (!periodic && count == 3) {
+  if (!periodic && count == 3 && !cubic) {
     m_degree = 2;
     m_knots.Resize(1, 2, false);
     m_mults.Resize(1, 2, false);
@@ -194,11 +214,16 @@ HermiteInterpolation::HermiteInterpolation(std::vector<double> parameters, bool 
   m_poles = periodic ? 3 * static_cast<int>(n) : 3 * (count - 1) + 1;
 }
 
-std::vector<double> HermiteInterpolation::solve(const std::vector<double>& values) const {
+std::vector<double> HermiteInterpolation::solve(const std::vector<double>& values,
+                                                const std::vector<std::optional<double>>& given) const {
   const std::size_t n = m_parameters.size() - (m_periodic ? 1 : 0);
-  if (values.size() != n) {
+  if (values.size() != n || (!given.empty() && given.size() != n)) {
     throw std::invalid_argument("the interpolation conditions do not match its basis");
   }
+  // A tangent given at a value (mitcad#4669) replaces the parabola's.
+  const auto given_at = [&given](std::size_t i) -> std::optional<double> {
+    return given.empty() ? std::nullopt : given[i];
+  };
   if (m_degree == 2) {
     // The parabola through three values: a quadratic Bezier piece whose
     // middle pole puts the middle value at its parameter.
@@ -224,13 +249,13 @@ std::vector<double> HermiteInterpolation::solve(const std::vector<double>& value
   };
   if (m_periodic) {
     for (std::size_t i = 0; i < n; ++i) {
-      tangent[i] = parabola(i, (i + n - 1) % n, i);
+      tangent[i] = given_at(i).value_or(parabola(i, (i + n - 1) % n, i));
     }
   } else if (n == 2) {
     tangent[0] = tangent[1] = step(0);
   } else {
     for (std::size_t i = 1; i + 1 < n; ++i) {
-      tangent[i] = parabola(i, i - 1, i);
+      tangent[i] = given_at(i).value_or(parabola(i, i - 1, i));
     }
     tangent[0] = 2.0 * step(0) - tangent[1];
     tangent[n - 1] = 2.0 * step(n - 2) - tangent[n - 2];

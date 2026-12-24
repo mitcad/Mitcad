@@ -16,8 +16,15 @@
 //! round picks' farthest points across their parallel axes). Of several
 //! faces (mitcad#5629, as Measure's Selection 1 holds them) their
 //! boundary's length, its outer loop's or its holes' loops' (`boundary.rs`);
+//! of one face (mitcad#6005) the same three as Measure's Total boundary
+//! length, Outer and Inner of the face give them (the kernel's `measure`);
 //! of a sheet-metal body its Flat Pattern's boundary length, outer or
-//! inner, the developed blank's at this point of the timeline.
+//! inner, the developed blank's at this point of the timeline. Of a point
+//! (mitcad#6005: a vertex, a construction point or the origin) its X, Y or
+//! Z; between a pick and a second one the Δx, Δy or Δz from the first to
+//! the second of the points their distance is measured between (the
+//! Distance's, or as Measure's Main Distance chose them, the Axis
+//! distance's or the Maximum distance's).
 //!
 //! A pick that is gone, or a value its picks do not give, fails the
 //! feature, and the parameter keeps its last value (as a bound length's,
@@ -34,7 +41,8 @@ use super::{CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, Ref
 use crate::analysis::{Measurement, Selection};
 use crate::constraints::ANGULAR;
 use crate::datum::{
-    CurveGeometry, Datum, DatumAxis, DatumPlane, DatumPoint, SurfaceGeometry, Vec3,
+    CurveGeometry, Datum, DatumAxis, DatumKind, DatumPlane, DatumPoint, OriginDatum,
+    SurfaceGeometry, Vec3,
 };
 use crate::expr::{Dims, ParamKind, Unit};
 use crate::ids::FeatureUid;
@@ -116,6 +124,49 @@ pub enum MeasuredValue {
     /// The Flat Pattern's holes and cut-outs added together, as Measure's
     /// Inner.
     FlatInner,
+    /// A point's X in the feature's coordinates, as Measure's X of a
+    /// vertex, a construction point or the origin (mitcad#6005).
+    X,
+    /// A point's Y, as Measure's Y.
+    Y,
+    /// A point's Z, as Measure's Z.
+    Z,
+    /// Between the pick and the second one: the X of the second of the
+    /// points their distance is measured between minus the first's, as
+    /// Measure's Δx (mitcad#6005); which distance, `along` says.
+    Dx,
+    /// The same along Y, as Measure's Δy.
+    Dy,
+    /// The same along Z, as Measure's Δz.
+    Dz,
+}
+
+/// Which of a pair's distances Δx, Δy and Δz are the components of
+/// (mitcad#6005): Measure's Main Distance. The Distance (across two
+/// parallel planes, else the closest one), the Axis distance or the
+/// Maximum distance; each from its point on the first pick to its point on
+/// the second.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DeltaAlong {
+    #[default]
+    Distance,
+    AxisDistance,
+    MaximumDistance,
+}
+
+impl DeltaAlong {
+    pub fn is_distance(&self) -> bool {
+        *self == Self::Distance
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Distance => "distance",
+            Self::AxisDistance => "axis_distance",
+            Self::MaximumDistance => "maximum_distance",
+        }
+    }
 }
 
 /// Which part of a boundary a value is: all its loops, the outer one or
@@ -158,6 +209,34 @@ impl MeasuredValue {
             Self::FlatTotal => "flat_total",
             Self::FlatOuter => "flat_outer",
             Self::FlatInner => "flat_inner",
+            Self::X => "x",
+            Self::Y => "y",
+            Self::Z => "z",
+            Self::Dx => "dx",
+            Self::Dy => "dy",
+            Self::Dz => "dz",
+        }
+    }
+
+    /// The axis of a point's coordinate (mitcad#6005): 0, 1 or 2 for X, Y
+    /// or Z; None for any other value.
+    fn coordinate(self) -> Option<usize> {
+        match self {
+            Self::X => Some(0),
+            Self::Y => Some(1),
+            Self::Z => Some(2),
+            _ => None,
+        }
+    }
+
+    /// The axis of a pair's component (mitcad#6005): 0, 1 or 2 for Δx, Δy
+    /// or Δz; None for any other value.
+    fn delta(self) -> Option<usize> {
+        match self {
+            Self::Dx => Some(0),
+            Self::Dy => Some(1),
+            Self::Dz => Some(2),
+            _ => None,
         }
     }
 
@@ -202,6 +281,9 @@ impl MeasuredValue {
                 | Self::Angle
                 | Self::AxisDistance
                 | Self::MaximumDistance
+                | Self::Dx
+                | Self::Dy
+                | Self::Dz
         )
     }
 
@@ -232,6 +314,12 @@ impl MeasuredValue {
             Self::FlatTotal => "Flat Pattern boundary length",
             Self::FlatOuter => "Flat Pattern outer boundary length",
             Self::FlatInner => "Flat Pattern inner boundary length",
+            Self::X => "X coordinate",
+            Self::Y => "Y coordinate",
+            Self::Z => "Z coordinate",
+            Self::Dx => "Δx",
+            Self::Dy => "Δy",
+            Self::Dz => "Δz",
         }
     }
 
@@ -256,6 +344,12 @@ impl MeasuredValue {
             Self::FlatTotal => "a Flat Pattern boundary length",
             Self::FlatOuter => "a Flat Pattern outer boundary length",
             Self::FlatInner => "a Flat Pattern inner boundary length",
+            Self::X => "an X coordinate",
+            Self::Y => "a Y coordinate",
+            Self::Z => "a Z coordinate",
+            Self::Dx => "a Δx",
+            Self::Dy => "a Δy",
+            Self::Dz => "a Δz",
         }
     }
 }
@@ -272,6 +366,10 @@ pub struct MeasuredParameterDef<P = ParamId> {
     /// Measure's Selection 2, for a distance or an angle.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub second: Vec<MeasuredPick>,
+    /// Δx, Δy and Δz (mitcad#6005): the distance whose points they are
+    /// the components of, as Measure's Main Distance chose it.
+    #[serde(default, skip_serializing_if = "DeltaAlong::is_distance")]
+    pub along: DeltaAlong,
 }
 
 impl<P> MeasuredParameterDef<P> {
@@ -287,6 +385,7 @@ impl<P> MeasuredParameterDef<P> {
             value: self.value,
             picks: self.picks.clone(),
             second: self.second.clone(),
+            along: self.along,
         })
     }
 
@@ -397,6 +496,20 @@ impl FeatureInfo for MeasuredParameterDef {
                 .geometry
                 .error(|what| format!("{what} has no {noun}: pick a sheet-metal body")));
         }
+        // A point's X, Y or Z (mitcad#6005), and the distance Δx, Δy and Δz
+        // follow.
+        if self.value.coordinate().is_some() && !point_pick(ctx, &self.picks[0].geometry) {
+            return Err(self.picks[0].geometry.error(|what| {
+                format!("{what} has no {noun}: pick a vertex, a construction point or the origin")
+            }));
+        }
+        if !self.along.is_distance() && self.value.delta().is_none() {
+            return Err(format!(
+                "along: {} is measured without the points of a distance; only Δx, Δy and Δz \
+                 follow the axis distance or the maximum distance",
+                self.value.words()
+            ));
+        }
         let picks: Vec<&MeasuredPick> = self.all_picks().collect();
         for (i, pick) in picks.iter().enumerate() {
             if picks[..i].contains(pick) {
@@ -407,6 +520,18 @@ impl FeatureInfo for MeasuredParameterDef {
             check_pick(ctx, &pick.geometry)?;
         }
         Ok(())
+    }
+}
+
+/// Whether a pick is a point Measure shows the X, Y and Z of (mitcad#6005):
+/// a vertex, a construction point or the origin.
+fn point_pick(ctx: &CheckContext<'_>, geometry: &GeomRef) -> bool {
+    match geometry {
+        GeomRef::Vertex { .. } | GeomRef::Origin(OriginDatum::Origin) => true,
+        GeomRef::Datum(uid) => ctx.feature(*uid).is_ok_and(|entry| {
+            super::construction::datum_kind(&entry.def) == Some(DatumKind::Point)
+        }),
+        _ => false,
     }
 }
 
@@ -707,6 +832,73 @@ fn plane_offset(a: Element, b: Element) -> Option<f64> {
     (norm(cross(na, nb)) <= PARALLEL).then(|| dot(sub(pb, pa), na).abs())
 }
 
+/// The points of the distance across two parallel planes as the `measure`
+/// query gives them as its `main_points` (mitcad#6005, for Δx, Δy and Δz):
+/// where the finite faces overlap (their closest distance `minimum` is the
+/// gap) from the closest point on the first, `on_a`, else from the first
+/// plane's middle, to its foot on the second plane. None unless both are
+/// planes parallel within the query's angle.
+fn plane_gap_points(
+    a: &measure_axes::Element,
+    b: &measure_axes::Element,
+    minimum: f64,
+    on_a: Vec3,
+) -> Option<[Vec3; 2]> {
+    use mitcad_vec3::{add_scaled, cross, dot, norm, sub, unit};
+    let (
+        measure_axes::Element::Plane {
+            origin: pa,
+            normal: na,
+        },
+        measure_axes::Element::Plane {
+            origin: pb,
+            normal: nb,
+        },
+    ) = (a, b)
+    else {
+        return None;
+    };
+    let (na, nb) = (unit(*na)?, unit(*nb)?);
+    if norm(cross(na, nb)) > ANGULAR.sin() {
+        return None;
+    }
+    let offset = dot(sub(*pb, *pa), na).abs();
+    let from = if (minimum - offset).abs() <= 1e-6 {
+        on_a
+    } else {
+        *pa
+    };
+    let foot = add_scaled(from, nb, -dot(sub(from, *pb), nb));
+    Some([from, foot])
+}
+
+/// One face's Total boundary length, Outer or Inner (mitcad#6005), as
+/// Measure's rows of the face give them: the kernel's `measure` of the face
+/// (its outer boundary and its holes' apart where it has holes, planar or
+/// curved, `Measurement::outer_boundary_length`); a face without holes is
+/// all outer boundary, its Inner 0.
+fn one_face_length<K: Kernel>(
+    kernel: &K,
+    picked: &Picked<K::Shape>,
+    geometry: &GeomRef,
+    part: BoundaryPart,
+    noun: &str,
+) -> Result<f64, String> {
+    let not_given = || geometry.error(|what| format!("{what} has no {noun}"));
+    if !matches!(geometry, GeomRef::Face { .. }) {
+        return Err(not_given());
+    }
+    let measured = measure_alone(kernel, picked, geometry)?;
+    let Some(total) = measured.boundary_length.filter(|v| v.is_finite()) else {
+        return Err(not_given());
+    };
+    let (outer, inner) = measured
+        .outer_boundary_length
+        .zip(measured.inner_boundary_length)
+        .unwrap_or((total, 0.0));
+    Ok(part.of(total, outer, inner))
+}
+
 impl MeasuredParameterDef {
     /// The value its picks give at this point of the timeline.
     fn measure<K: Kernel>(&self, ctx: &mut EvalContext<'_, K>) -> Result<f64, String> {
@@ -727,33 +919,47 @@ impl MeasuredParameterDef {
             let first = &picked[0];
             // Measure's Axis and Maximum distances (mitcad#5597): worked
             // out as the `measure` query works them out (`measure_axes`),
-            // each pick placed in the feature's coordinates.
-            match self.value {
-                MeasuredValue::AxisDistance => {
-                    let found = first
-                        .axes(kernel)
-                        .zip(other.axes(kernel))
-                        .and_then(|(a, b)| measure_axes::between(&a, &b, ANGULAR).axis_distance);
-                    return found.ok_or_else(|| {
-                        "the picks have no axis distance: pick a round face, a circular edge or \
-                         an axis, and an axis, a straight edge, a point or a plane along it"
+            // each pick placed in the feature's coordinates; their points
+            // for Δx, Δy and Δz along them (mitcad#6005).
+            let axes_between = || {
+                first
+                    .axes(kernel)
+                    .zip(other.axes(kernel))
+                    .map(|(a, b)| measure_axes::between(&a, &b, ANGULAR))
+            };
+            let no_axis = || {
+                "the picks have no axis distance: pick a round face, a circular edge or an axis, \
+                 and an axis, a straight edge, a point or a plane along it"
+                    .to_owned()
+            };
+            let farthest_points = || {
+                first
+                    .round(kernel)
+                    .zip(other.round(kernel))
+                    .and_then(|(a, b)| measure_axes::farthest_on_picks(kernel, &a, &b, ANGULAR))
+                    .ok_or_else(|| {
+                        "the picks have no maximum distance: pick two round faces or circular \
+                         edges with parallel axes whose farthest points lie on them"
                             .to_owned()
-                    });
+                    })
+            };
+            match (self.value, self.value.delta(), self.along) {
+                (MeasuredValue::AxisDistance, ..) => {
+                    return axes_between()
+                        .and_then(|found| found.axis_distance)
+                        .ok_or_else(no_axis);
                 }
-                MeasuredValue::MaximumDistance => {
-                    let found = first
-                        .round(kernel)
-                        .zip(other.round(kernel))
-                        .and_then(|(a, b)| {
-                            measure_axes::farthest_on_picks(kernel, &a, &b, ANGULAR)
-                        });
-                    return found
-                        .map(|[p, q]| mitcad_vec3::distance(p, q))
-                        .ok_or_else(|| {
-                            "the picks have no maximum distance: pick two round faces or circular \
-                             edges with parallel axes whose farthest points lie on them"
-                                .to_owned()
-                        });
+                (MeasuredValue::MaximumDistance, ..) => {
+                    return farthest_points().map(|[p, q]| mitcad_vec3::distance(p, q));
+                }
+                (_, Some(axis), DeltaAlong::AxisDistance) => {
+                    return axes_between()
+                        .and_then(|found| found.axis_points)
+                        .map(|[p, q]| q[axis] - p[axis] + 0.0)
+                        .ok_or_else(no_axis);
+                }
+                (_, Some(axis), DeltaAlong::MaximumDistance) => {
+                    return farthest_points().map(|[p, q]| q[axis] - p[axis] + 0.0);
                 }
                 _ => {}
             }
@@ -787,6 +993,25 @@ impl MeasuredParameterDef {
                 )
             };
             let separation = separation.map_err(failed)?;
+            // Δx, Δy and Δz along the Distance (mitcad#6005): between the
+            // points the `measure` query gives as its `main_points`, in the
+            // feature's coordinates.
+            if let Some(axis) = self.value.delta() {
+                let (on_a, on_b) = if same_frame {
+                    (
+                        first.placement.apply_point(separation.on_a),
+                        first.placement.apply_point(separation.on_b),
+                    )
+                } else {
+                    (separation.on_a, separation.on_b)
+                };
+                let [p, q] = first
+                    .axes(kernel)
+                    .zip(other.axes(kernel))
+                    .and_then(|(a, b)| plane_gap_points(&a, &b, separation.distance, on_a))
+                    .unwrap_or([on_a, on_b]);
+                return Ok(q[axis] - p[axis] + 0.0);
+            }
             let elements = first.element.zip(other.element);
             return match self.value {
                 MeasuredValue::MinimumDistance => Ok(separation.distance),
@@ -803,9 +1028,30 @@ impl MeasuredParameterDef {
                     }),
             };
         }
-        // The boundary of the faces (mitcad#5629), a sheet's Flat Pattern
-        // boundary.
+        // A point's X, Y or Z (mitcad#6005): the vertex's or the datum's
+        // point as the `measure` query gives it, placed in the feature's
+        // coordinates.
+        if let Some(axis) = self.value.coordinate() {
+            let geometry = &self.picks[0].geometry;
+            return match picked[0].axes(kernel) {
+                Some(measure_axes::Element::Point(p))
+                    if matches!(
+                        geometry,
+                        GeomRef::Vertex { .. } | GeomRef::Datum(_) | GeomRef::Origin(_)
+                    ) && p[axis].is_finite() =>
+                {
+                    Ok(p[axis] + 0.0)
+                }
+                _ => Err(not_given(geometry)),
+            };
+        }
+        // One face's Total boundary length, Outer and Inner (mitcad#6005)
+        // as Measure's rows of the face give them; the boundary of several
+        // faces (mitcad#5629), a sheet's Flat Pattern boundary.
         if let Some(part) = self.value.face_set_part() {
+            if let [one] = self.picks.as_slice() {
+                return one_face_length(kernel, &picked[0], &one.geometry, part, self.value.noun());
+            }
             return self.face_set_length(kernel, &picked, part);
         }
         if let Some(part) = self.value.flat_part() {
@@ -837,7 +1083,13 @@ impl MeasuredParameterDef {
                 | MeasuredValue::InnerBoundary
                 | MeasuredValue::FlatTotal
                 | MeasuredValue::FlatOuter
-                | MeasuredValue::FlatInner => None,
+                | MeasuredValue::FlatInner
+                | MeasuredValue::X
+                | MeasuredValue::Y
+                | MeasuredValue::Z
+                | MeasuredValue::Dx
+                | MeasuredValue::Dy
+                | MeasuredValue::Dz => None,
             };
             match value {
                 Some(value) if value.is_finite() => total += value,

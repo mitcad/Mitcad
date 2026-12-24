@@ -1,6 +1,6 @@
 [
   {"comment": "SPDX-License-Identifier: MIT"},
-  {"comment": "ISO 15552 flange mounting: a flange screwed to the front or the rear cover of an ISO 15552 cylinder, its frame `cylinder` on the cover's face frame, its frame `mount` on the face it is screwed to. A configurable library design of MitCad's pneumatic cylinder library (mitcad#4955), sized by the cylinder's Bore; its interface dimensions are the standards' (the table ISO_15552_Mountings, SOURCES.md), its shape MitCad's own simplified design."},
+  {"comment": "ISO 15552 flange mounting: a flange screwed to the front or the rear cover of an ISO 15552 cylinder, its frame `cylinder` on the cover's face frame, its frame `mount` on the face it is screwed to, its hole frames `hole_1` to `hole_4` at the flange's holes there. A configurable library design of MitCad's pneumatic cylinder library (mitcad#4955), sized by the cylinder's Bore; its interface dimensions are the standards' (the table ISO_15552_Mountings, SOURCES.md), its shape MitCad's own simplified design."},
   {"cmd": "set_table", "name": "ISO_15552_Mountings", "table": {"comment": "The interface dimensions of the ISO 15552 mountings, one row per bore, in mm (SOURCES.md).", "columns": [{"name": "Bore", "unit": ""}, {"name": "Square", "unit": "mm"}, {"name": "Hole_Spacing", "unit": "mm"}, {"name": "Screw_Hole", "unit": "mm"}, {"name": "Pilot_D", "unit": "mm"}, {"name": "Axis_H", "unit": "mm"}, {"name": "Foot_T", "unit": "mm"}, {"name": "Foot_Spacing", "unit": "mm"}, {"name": "Foot_Offset", "unit": "mm"}, {"name": "Foot_Hole", "unit": "mm"}, {"name": "Flange_W", "unit": "mm"}, {"name": "Flange_Spacing", "unit": "mm"}, {"name": "Flange_R", "unit": "mm"}, {"name": "Flange_Hole", "unit": "mm"}, {"name": "Flange_T", "unit": "mm"}, {"name": "Clevis_Pin", "unit": "mm"}, {"name": "Clevis_Gap", "unit": "mm"}, {"name": "Clevis_Reach", "unit": "mm"}, {"name": "Clevis_W", "unit": "mm"}, {"name": "Thread_D", "unit": "mm"}, {"name": "Thread_L", "unit": "mm"}, {"name": "Rod_Pin", "unit": "mm"}, {"name": "Rod_Gap", "unit": "mm"}, {"name": "Rod_Reach", "unit": "mm"}, {"name": "Rod_W", "unit": "mm"}, {"name": "Rod_Slot", "unit": "mm"}, {"name": "Eye_Bore", "unit": "mm"}, {"name": "Eye_W", "unit": "mm"}, {"name": "Eye_Reach", "unit": "mm"}], "rows": [[32, 45, 32.5, 6.6, 30, 32, 4, 32, 24, 7, 80, 64, 32, 7, 10, 10, 26, 22, 45, 10, 22, 10, 10, 40, 20, 20, 10, 14, 43], [40, 54, 38, 6.6, 35, 36, 4, 36, 28, 9, 90, 72, 36, 9, 10, 12, 28, 25, 52, 12, 24, 12, 12, 48, 24, 24, 12, 16, 50], [50, 64, 46.5, 9, 40, 45, 5, 45, 32, 9, 110, 90, 45, 9, 12, 12, 32, 27, 60, 16, 32, 16, 16, 64, 32, 32, 16, 21, 64], [63, 75, 56.5, 9, 45, 50, 5, 50, 32, 9, 120, 100, 50, 9, 12, 16, 40, 32, 70, 16, 32, 16, 16, 64, 32, 32, 16, 21, 64], [80, 93, 72, 11, 45, 63, 6, 63, 41, 12, 150, 126, 63, 12, 16, 16, 50, 36, 90, 20, 40, 20, 20, 80, 40, 40, 20, 25, 77], [100, 110, 89, 11, 55, 71, 6, 75, 41, 14, 170, 150, 75, 14, 16, 20, 60, 41, 110, 20, 40, 20, 20, 80, 40, 40, 20, 25, 77], [125, 134, 110, 13.5, 60, 90, 8, 90, 45, 16, 205, 180, 90, 16, 20, 25, 70, 50, 130, 27, 54, 30, 30, 110, 55, 54, 30, 37, 110]]}},
   {"cmd": "add_parameter", "name": "Bore", "unit": "", "expression": "32", "group": "Mounting", "comment": "The cylinder's bore", "values": ["32", "40", "50", "63", "80", "100", "125"]},
   {"cmd": "add_parameter", "name": "Square", "unit": "mm", "expression": "XLOOKUP(Bore; ISO_15552_Mountings.Bore; ISO_15552_Mountings.Square)", "group": "Dimensions", "comment": "E: the cylinder's end covers' square, as the cylinder's table"},
@@ -46,7 +46,30 @@
   {"cmd": "add_feature", "uid": "F12", "name": "Flange hole 4", "def": {"type": "cylinder", "plane": "F2", "center": ["Flange_Spacing / 2", "-Flange_R / 2"], "diameter": "Flange_Hole", "height": "Flange_T + 2 mm", "operation": "cut", "participants": ["F3.b0"]}},
   {"cmd": "add_feature", "uid": "F13", "name": "Cylinder frame", "def": {"type": "joint_origin", "geometry": "xy", "mount": {"name": "cylinder", "kind": "face", "joint": "rigid"}}},
   {"cmd": "add_feature", "uid": "F14", "name": "Mount frame", "def": {"type": "joint_origin", "geometry": "xy", "offset": "-Flange_T", "flip": true, "mount": {"name": "mount", "kind": "face", "joint": "rigid"}}},
+  {"comment": "The flange's holes on that face, z out of it: with it Build's mount setup (mitcad#6095)."},
+  {"cmd": "add_feature", "uid": "F15", "name": "Mount hole points", "def": {"type": "sketch", "plane": "F1",
+    "entities": [
+      {"id": "p1", "type": "point", "at": [0, 0], "fixed": true},
+      {"id": "p2", "type": "point", "at": [32.0, 16.0]},
+      {"id": "p5", "type": "point", "at": [-32.0, 16.0]},
+      {"id": "p8", "type": "point", "at": [-32.0, -16.0]},
+      {"id": "p11", "type": "point", "at": [32.0, -16.0]}],
+    "dimensions": [
+      {"id": "k3", "type": "horizontal_distance", "a": "p1", "b": "p2", "signed": true, "value": "Flange_Spacing / 2"},
+      {"id": "k4", "type": "vertical_distance", "a": "p1", "b": "p2", "signed": true, "value": "Flange_R / 2"},
+      {"id": "k6", "type": "horizontal_distance", "a": "p1", "b": "p5", "signed": true, "value": "-Flange_Spacing / 2"},
+      {"id": "k7", "type": "vertical_distance", "a": "p1", "b": "p5", "signed": true, "value": "Flange_R / 2"},
+      {"id": "k9", "type": "horizontal_distance", "a": "p1", "b": "p8", "signed": true, "value": "-Flange_Spacing / 2"},
+      {"id": "k10", "type": "vertical_distance", "a": "p1", "b": "p8", "signed": true, "value": "-Flange_R / 2"},
+      {"id": "k12", "type": "horizontal_distance", "a": "p1", "b": "p11", "signed": true, "value": "Flange_Spacing / 2"},
+      {"id": "k13", "type": "vertical_distance", "a": "p1", "b": "p11", "signed": true, "value": "-Flange_R / 2"}]}},
+  {"cmd": "add_feature", "uid": "F16", "name": "Mount hole 1 frame", "def": {"type": "joint_origin", "geometry": {"sketch": "F15", "point": "p2"}, "frame_override": {"z_axis": [0, 0, -1], "x_axis": [1, 0, 0]}, "mount": {"name": "hole_1", "kind": "hole", "joint": "rigid", "diameter": "Flange_Hole"}}},
+  {"cmd": "add_feature", "uid": "F17", "name": "Mount hole 2 frame", "def": {"type": "joint_origin", "geometry": {"sketch": "F15", "point": "p5"}, "frame_override": {"z_axis": [0, 0, -1], "x_axis": [1, 0, 0]}, "mount": {"name": "hole_2", "kind": "hole", "joint": "rigid", "diameter": "Flange_Hole"}}},
+  {"cmd": "add_feature", "uid": "F18", "name": "Mount hole 3 frame", "def": {"type": "joint_origin", "geometry": {"sketch": "F15", "point": "p8"}, "frame_override": {"z_axis": [0, 0, -1], "x_axis": [1, 0, 0]}, "mount": {"name": "hole_3", "kind": "hole", "joint": "rigid", "diameter": "Flange_Hole"}}},
+  {"cmd": "add_feature", "uid": "F19", "name": "Mount hole 4 frame", "def": {"type": "joint_origin", "geometry": {"sketch": "F15", "point": "p11"}, "frame_override": {"z_axis": [0, 0, -1], "x_axis": [1, 0, 0]}, "mount": {"name": "hole_4", "kind": "hole", "joint": "rigid", "diameter": "Flange_Hole"}}},
   {"cmd": "rename_body", "uid": "F3.b0", "name": "Flange"},
+  {"cmd": "create_material", "id": "steel_unalloyed", "name": "Steel, unalloyed", "density": 7.85, "appearance": "steel_satin", "class": "metal", "properties": {"youngs_modulus": 210000, "poissons_ratio": 0.3}},
+  {"cmd": "set_body_material", "uid": "F3.b0", "material": "steel_unalloyed"},
   {"cmd": "set_body_appearance", "uid": "F3.b0", "appearance": "steel_satin"},
   {"cmd": "set_parameter", "name": "Bore", "label": "Bore", "help": "The bore of the ISO 15552 cylinder it is for, in mm."},
   {"cmd": "set_parameter_group_properties", "group": "Mounting", "label": "ISO 15552 flange mounting", "help": "A flange for the front or the rear cover of an ISO 15552 cylinder.", "published": true},
@@ -57,5 +80,6 @@
   {"expect": {"feature": "Flange", "status": "ok"}},
   {"expect": {"feature": "Pilot hole", "status": "ok"}},
   {"expect": {"feature": "Flange hole 4", "status": "ok"}},
-  {"expect": {"feature": "Mount frame", "status": "ok"}}
+  {"expect": {"feature": "Mount frame", "status": "ok"}},
+  {"expect": {"feature": "Mount hole 4 frame", "status": "ok"}}
 ]

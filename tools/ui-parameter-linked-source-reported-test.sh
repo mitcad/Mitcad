@@ -64,7 +64,7 @@ if [ -z "$part" ]; then
   echo "PASS: Edit Parameters names the linked parameter in the reported project (skipped)"
   exit 0
 fi
-export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=100
+export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/parameter-linked-source-reported.mitcad-ui
 ui_start_display
 

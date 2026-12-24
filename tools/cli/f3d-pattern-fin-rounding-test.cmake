@@ -22,111 +22,46 @@ cmake_minimum_required(VERSION 3.24)
 # surface through it had weights below zero. Port patch 5289 stops that walk
 # short of the lens's ends; with it every group builds at its exact size.
 #
-# The design is imported up to the item (--last-item 138, without the
-# final bodies' comparison: --no-compare), and the test checks that
-# C-Pattern1 is parametric and verified, and that the pattern's rounding
-# builds every group at its exact size: no rounding try of the pattern's
-# feature that the kernel fails, other than the passes inside a group's
-# rounding (its foot corners), and no try 0.1 % smaller ("scaled"); and
-# that the item's definition with the fin's rounding (the fin and its
-# rounding patterned, not the fin alone) is evaluated within the item's
-# time. Each copy's foot corners' pass, which leaves the lens's concave
-# edge alone, is tried on that copy's groups first and left out where they
-# fail (mitcad#5289, second round). While it
-# fails it prints those tries with their seconds, the group lines, the
-# item's time and where the inputs are, for the geometry kernel's own tools
-# (none of these changes a result, docs/development.md):
+# The test checks that C-Pattern1 is parametric and verified, and that the
+# pattern's rounding builds every group at its exact size: no rounding try of
+# the pattern's feature that the kernel fails, other than the passes inside a
+# group's rounding (its foot corners), and no try 0.1 % smaller ("scaled");
+# and that the item's definition with the fin's rounding (the fin and its
+# rounding patterned, not the fin alone) is evaluated within the item's time.
+# Each copy's foot corners' pass, which leaves the lens's concave edge alone,
+# is tried on that copy's groups first and left out where they fail
+# (mitcad#5289, second round). While it fails it prints those tries with their
+# seconds, the group lines, the item's time and where the trace is.
 #
-# - dump/ has the input body of each rounding of the original fin and of the
-#   pattern (MITCAD_DRESSUP_DUMP, its features F143 to F146) with a DRAW
-#   script that rounds its edges with the kernel's own fillet, named
-#   `fillet-<stamp>-<n>-<feature>`; the stamp is the run's, printed below.
-# - steps.log has the import's standard error: its trace
-#   (MITCAD_IMPORT_TRACE), the fillets' tries and the kernel's errors
-#   (MITCAD_DRESSUP_TRIES, MITCAD_DRESSUP_TRACE) and the features' times
-#   (MITCAD_LOG_TIMING).
-# - report.txt has the import's report.
+# This is the `check script:` of the design's row,
+# tools/cli/f3d-designs/db73863f.txt (mitcad#6053): it reads the outputs of
+# the one import f3d.corpus_designs makes of the design, whose trace has the
+# rounding tries and the features' times by the row's `check traces:`
+# (MITCAD_DRESSUP_TRIES, MITCAD_LOG_TIMING). It was the test
+# cli.f3d_pattern_fin_rounding, which imported the design a second time, up
+# to the item, for the same checks. That test also wrote the input bodies of
+# the roundings for the kernel's own tools (MITCAD_DRESSUP_DUMP); the row
+# does not: where the check fails, a `probe:` in the row with
+# MITCAD_DRESSUP_DUMP=<folder> and MITCAD_DRESSUP_DUMP_ONLY=<features> writes
+# them.
 #
-# Skipped when the design is not there.
-#
-# cmake -DCLI=<mitcad-cli> -DWORK=<dir> -P f3d-pattern-fin-rounding-test.cmake
+# cmake -DTEXT=<the import's text> -DTRACE=<its standard error>
+#       -P f3d-pattern-fin-rounding-test.cmake
 
-foreach(var CLI WORK)
+foreach(var TEXT TRACE)
   if(NOT DEFINED ${var})
     message(FATAL_ERROR "f3d-pattern-fin-rounding-test.cmake needs -D${var}=...")
   endif()
 endforeach()
 
-set(design_id "db73863f")
-set(bytes 3333802)
 set(label "f3d pattern fin rounding")
 set(item 138)
 
-# The design under the folders of MITCAD_F3D_BACKUP and MITCAD_F3D_CORPUS
-# (each one folder or several separated by ':' or ';').
-set(design "")
-string(REPLACE ";" ":" folders "$ENV{MITCAD_F3D_BACKUP}:$ENV{MITCAD_F3D_CORPUS}")
-string(REPLACE ":" ";" folders "${folders}")
-foreach(folder IN LISTS folders)
-  if(NOT IS_DIRECTORY "${folder}" OR NOT design STREQUAL "")
-    continue()
-  endif()
-  file(GLOB_RECURSE files LIST_DIRECTORIES false "${folder}/*.f3d")
-  list(SORT files)
-  foreach(f IN LISTS files)
-    # (A name with a ';' is split by the list and a broken link has no
-    # file: such entries are passed over.)
-    if(NOT EXISTS "${f}" OR IS_DIRECTORY "${f}")
-      continue()
-    endif()
-    file(SIZE "${f}" size)
-    # (Only files of the design's size are hashed.)
-    if(NOT size EQUAL bytes)
-      continue()
-    endif()
-    file(SHA256 "${f}" sum)
-    string(SUBSTRING "${sum}" 0 8 id)
-    if(id STREQUAL design_id)
-      set(design "${f}")
-      break()
-    endif()
-  endforeach()
-endforeach()
-if(design STREQUAL "")
-  message("${label}: skipped (no design ${design_id} in MITCAD_F3D_BACKUP or MITCAD_F3D_CORPUS)")
-  return()
-endif()
-
-# (The files of an earlier run are overwritten; the dumps carry the run's
-# stamp in their names.)
-file(MAKE_DIRECTORY "${WORK}/dump")
-execute_process(
-  COMMAND "${CMAKE_COMMAND}" -E env "MITCAD_DRESSUP_DUMP=${WORK}/dump" "MITCAD_DRESSUP_DUMP_ONLY=F143,F144,F145,F146"
-          MITCAD_IMPORT_TRACE=1 MITCAD_DRESSUP_TRACE=1 MITCAD_DRESSUP_TRIES=1 MITCAD_LOG_TIMING=1
-          "${CLI}" import-f3d "${design}" --no-compare --last-item ${item}
-          --report "${WORK}/report.json"
-  RESULT_VARIABLE rc OUTPUT_VARIABLE out ERROR_VARIABLE err)
-file(WRITE "${WORK}/steps.log" "${err}")
-file(WRITE "${WORK}/report.txt" "${out}")
-message("${label}: the import's standard error in ${WORK}/steps.log, its report in ${WORK}/report.txt")
-if(NOT rc EQUAL 0)
-  string(LENGTH "${err}" length)
-  set(tail "${err}")
-  if(length GREATER 4000)
-    math(EXPR from "${length} - 4000")
-    string(SUBSTRING "${err}" ${from} 4000 tail)
-  endif()
-  message(FATAL_ERROR "${label}: the import of ${design_id} failed (${rc}):\n${out}\n...${tail}")
-endif()
-
+file(READ "${TEXT}" out)
+file(READ "${TRACE}" err)
 # (The lines without their semicolons, which would split them as list
 # items: "left by an exception; the kernel did not build it".)
 string(REPLACE ";" "," flat "${err}")
-# The dumped inputs of this run.
-string(REGEX MATCHALL "dressup-dump:[^\n]*" dumps "${flat}")
-foreach(d IN LISTS dumps)
-  message("${label}: ${d}")
-endforeach()
 
 set(failed "")
 string(REGEX MATCH "\n +${item} [^\n]*" row "${out}")
@@ -241,6 +176,6 @@ if(NOT section MATCHES "${rounding_definition} -> its state [0-9]+[ :]")
 endif()
 
 if(NOT failed STREQUAL "")
-  message(FATAL_ERROR "${label}: FAIL${failed}${shown_times}\n  inputs: ${WORK}/dump, ${WORK}/steps.log")
+  message(FATAL_ERROR "${label}: FAIL${failed}${shown_times}\n  the trace: ${TRACE}")
 endif()
 message("${label}: ok (${row})${shown_times}")

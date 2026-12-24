@@ -51,6 +51,7 @@
 #include "ConfigurationsData.hpp"
 #include "DecimalAlignDelegate.hpp"
 #include "DocumentHost.hpp"
+#include "../framework/InputTurn.hpp"
 
 namespace mitcad {
 
@@ -862,11 +863,11 @@ void TablesPage::buildHeader(const QJsonArray& columns) {
     stack->addWidget(unitBox);
     connect(nameEdit, &QLineEdit::editingFinished, this, [this, i, nameEdit] {
       const QString text = nameEdit->text().trimmed();
-      QTimer::singleShot(0, this, [this, i, text] { renameColumn(i, text); });
+      afterEventWhenReadable(this, [this, i, text] { renameColumn(i, text); });
     });
     connect(unitBox, &QComboBox::activated, this, [this, i, unitBox](int index) {
       const QString chosen = unitBox->itemData(index).toString();
-      QTimer::singleShot(0, this, [this, i, chosen] { changeUnit(i, chosen); });
+      afterEventWhenReadable(this, [this, i, chosen] { changeUnit(i, chosen); });
     });
     editors << box;
   }
@@ -1032,7 +1033,7 @@ void TablesPage::submitTable(const QJsonArray& columns, const QJsonArray& rows, 
                                             {QStringLiteral("rows"), rows}}}};
   // The command refreshes the window, the grid too: not while the grid is
   // still closing its editor.
-  QTimer::singleShot(0, this, [this, name, command, key, typed, what, shown, done] {
+  afterEventWhenReadable(this, [this, name, command, key, typed, what, shown, done] {
     QJsonObject result;
     QString problem;
     if (run(command, &result, &problem)) {

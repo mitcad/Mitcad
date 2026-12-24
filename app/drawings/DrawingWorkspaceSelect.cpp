@@ -19,13 +19,14 @@
 // pressed.
 #include "DrawingWorkspace.hpp"
 
+#include "../browser/DocumentHost.hpp"
+
 #include <utility>
 
 #include <QDebug>
 #include <QElapsedTimer>
 #include <QJsonArray>
 #include <QJsonValue>
-#include <QTimer>
 
 #include "DraftBackground.hpp"
 #include "DraftCommandLine.hpp"
@@ -112,7 +113,9 @@ bool DrawingWorkspace::draftSelect(const QJsonObject& command, QJsonObject* answ
 }
 
 void DrawingWorkspace::draftSelectAt(QPointF at, double pixel, Qt::KeyboardModifiers modifiers, bool onSheet) {
-  if (!isOpen()) {
+  if (!isOpen() || draftInputWaits([this, at, pixel, modifiers, onSheet] {
+        draftSelectAt(at, pixel, modifiers, onSheet);
+      })) {
     return;
   }
   const DraftSelectSpace space{m_drawing, onSheet ? std::optional<int>(m_sheet) : std::nullopt};
@@ -135,7 +138,9 @@ void DrawingWorkspace::draftSelectAt(QPointF at, double pixel, Qt::KeyboardModif
 
 void DrawingWorkspace::draftSelectBand(QPointF from, QPointF to, Qt::KeyboardModifiers modifiers, bool onSheet) {
   m_draftClick.reset();
-  if (!isOpen()) {
+  if (!isOpen() || draftInputWaits([this, from, to, modifiers, onSheet] {
+        draftSelectBand(from, to, modifiers, onSheet);
+      })) {
     return;
   }
   const DraftSelectSpace space{m_drawing, onSheet ? std::optional<int>(m_sheet) : std::nullopt};
@@ -177,6 +182,9 @@ bool DrawingWorkspace::draftGripPress(QPointF at, double pixel) {
   if (!nearest) {
     return false;
   }
+  if (draftInputWaits([this, at, pixel] { draftGripPress(at, pixel); })) {
+    return true;
+  }
   const DraftGrip grip = m_draftSelection.grips.at(*nearest);
   qDebug().noquote()
       << QStringLiteral("Drafting grip edit at %1,%2 (%3)").arg(number(grip.at.x()), number(grip.at.y()), grip.kind);
@@ -212,7 +220,7 @@ void DrawingWorkspace::draftSelectionChanged() {
     // grips lagged one change behind).
     if (!m_draftSelectionPending) {
       m_draftSelectionPending = true;
-      QTimer::singleShot(0, this, [this] {
+      afterEvent([this] {
         m_draftSelectionPending = false;
         refreshDraftSelection();
       });
@@ -230,7 +238,7 @@ void DrawingWorkspace::draftPanelFollowsSelection() {
     return;
   }
   m_draftPanelPending = true;
-  QTimer::singleShot(0, this, [this] {
+  afterEvent([this] {
     m_draftPanelPending = false;
     if (isOpen() && m_modelShown && m_tool == nullptr && m_draftLine->runningCommand().isEmpty()) {
       fillPanel();
@@ -239,6 +247,20 @@ void DrawingWorkspace::draftPanelFollowsSelection() {
 }
 
 void DrawingWorkspace::refreshDraftSelection() {
+  if (m_host.modelBusy()) {
+    // Queued while a job computes the model (a command line's answer run as
+    // a job, whose wait runs the events): asked once the job is done, not
+    // read from under it (mitcad#5993).
+    m_draftSelectionStale = true;
+    if (!m_draftSelectionPending) {
+      m_draftSelectionPending = true;
+      m_host.whenIdle(this, [this] {
+        m_draftSelectionPending = false;
+        refreshDraftSelection();
+      });
+    }
+    return;
+  }
   m_draftSelectionStale = false;
   if (!isOpen() || !m_modelShown || m_draftCanvas == nullptr) {
     return;
@@ -289,7 +311,7 @@ void DrawingWorkspace::paintModelSelection(QPainter& painter, const std::functio
                       pixel > m_draftSelectionPixel * 2.0);
   if ((m_draftSelectionStale || m_draftSelectionDrawing != m_drawing || moved) && !m_draftSelectionPending) {
     m_draftSelectionPending = true;
-    QTimer::singleShot(0, this, [this] {
+    afterEvent([this] {
       m_draftSelectionPending = false;
       refreshDraftSelection();
     });

@@ -2222,8 +2222,9 @@ earlier relationships that moved them (8 of 15 rows left out). Now the
 housing is placed 145.1, 153.6 and 78 mm from its insert after the
 relationship that moved it, and the assembly first 283.0, 169.4 and
 15.5 mm, then 347 mm along x from its insert, inside the box: all six
-relationships are parametric, 15 of 15 rows (narrow test
-`cli.f3d_relationship_contexts`). Without the documents (the cabinet's
+relationships are parametric, 15 of 15 rows
+(`tools/cli/f3d-relationship-contexts-test.cmake`, the check script of the
+design's row). Without the documents (the cabinet's
 cache copy) the inner levels' placement is unknown, nothing is worked
 out, and those three stay skipped as before.
 

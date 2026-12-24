@@ -27,6 +27,7 @@
 #include <QTableWidget>
 #include <QTextDocumentFragment>
 
+#include "PreferencesPageList.hpp"
 #include "Theme.hpp"
 
 namespace mitcad {
@@ -93,10 +94,14 @@ QWidget* focusTarget(QWidget* widget) {
   return nullptr;
 }
 
-// A combo box's items, which are found too ("Dark" finds the theme).
+// A combo box's items, which are found too ("Dark" finds the theme), unless
+// they are a list of commands (preferencesSearchSkipCommandLists).
 QStringList itemsOf(const QWidget* widget) {
   QStringList items;
   if (const auto* combo = qobject_cast<const QComboBox*>(widget)) {
+    if (combo->property(kPreferencesSearchCommandList).toBool()) {
+      return items;
+    }
     for (int i = 0; i < combo->count(); ++i) {
       items << preferencesPlainText(combo->itemText(i));
     }
@@ -182,6 +187,32 @@ QString preferencesPlainText(const QString& text) {
     plain += source.at(i);
   }
   return plain.simplified();
+}
+
+void preferencesSearchSkipCommandLists(QWidget* page, const std::function<bool(const QString&)>& isCommand) {
+  if (page == nullptr) {
+    return;
+  }
+  for (QComboBox* combo : page->findChildren<QComboBox*>()) {
+    // Items without data ("None") and one that is no command (a binding
+    // kept from an earlier run) do not decide.
+    int commands = 0;
+    int others = 0;
+    for (int i = 0; i < combo->count(); ++i) {
+      const QString data = combo->itemData(i).toString();
+      if (data.isEmpty()) {
+        continue;
+      }
+      if (isCommand(data)) {
+        ++commands;
+      } else {
+        ++others;
+      }
+    }
+    if (commands >= 2 && others <= 1) {
+      combo->setProperty(kPreferencesSearchCommandList, true);
+    }
+  }
 }
 
 void PreferencesSearch::addPage(QWidget* page, const QString& name, const QStringList& keywords) {
@@ -304,10 +335,12 @@ std::vector<PreferencesSearch::Entry> PreferencesSearch::index(QWidget* page) {
   }
 
   // Group box titles (the dialog's; the Settings window's panes have none).
+  // A page's section (mitcad#5812: "preferencesSection") names no setting
+  // of its own: its rows are found by their labels.
   const QList<QGroupBox*> boxes = page->findChildren<QGroupBox*>();
   for (QGroupBox* box : boxes) {
     const QString text = preferencesPlainText(box->title());
-    if (text.isEmpty() || !shownOn(box, page)) {
+    if (text.isEmpty() || !shownOn(box, page) || box->property("preferencesSection").toBool()) {
       continue;
     }
     Entry entry;
@@ -653,14 +686,15 @@ PreferencesSearchField::PreferencesSearchField(QListWidget* list, std::function<
   setSizePolicy(QSizePolicy::Ignored, sizePolicy().verticalPolicy());
   m_noMatch = new QLabel(this);
   m_noMatch->setObjectName(QStringLiteral("preferencesSearchNoMatch"));
-  m_noMatch->setEnabled(false); // the quiet color of a hint
+  setRoleStyleSheet(m_noMatch, ColorRole::TextSecondary); // quiet, not greyed (mitcad#6413)
   m_noMatch->setAttribute(Qt::WA_TransparentForMouseEvents);
   m_noMatch->hide();
   connect(this, &QLineEdit::textChanged, this, [this](const QString& typed) { searchChanged(typed); });
   // A page the user goes to shows its first match.
   connect(m_list, &QListWidget::currentRowChanged, this, [this](int row) {
-    if (row >= 0 && !preferencesSearchWords(text()).isEmpty()) {
-      m_search.revealFirst(row);
+    const int page = preferencesPageOfRow(m_list, row);
+    if (page >= 0 && !preferencesSearchWords(text()).isEmpty()) {
+      m_search.revealFirst(page);
     }
   });
 }
@@ -697,24 +731,29 @@ void PreferencesSearchField::searchChanged(const QString& typed) {
   const bool searching = !preferencesSearchWords(typed).isEmpty();
   QStringList found;
   int first = -1;
-  for (int row = 0; row < m_list->count() && row < int(counts.size()) && row < m_names.size(); ++row) {
-    QListWidgetItem* item = m_list->item(row);
-    const int count = counts[std::size_t(row)];
-    item->setText(searching && count > 0 ? tr("%1 (%2)").arg(m_names.at(row)).arg(count) : m_names.at(row));
+  // Each page's row (a group's heading is never counted nor greyed,
+  // mitcad#5812); `page` indexes the pages, not the list's rows.
+  for (int page = 0; page < int(counts.size()) && page < m_names.size(); ++page) {
+    QListWidgetItem* item = m_list->item(preferencesRowOfPage(m_list, page));
+    if (item == nullptr) {
+      continue;
+    }
+    const int count = counts[std::size_t(page)];
+    item->setText(searching && count > 0 ? tr("%1 (%2)").arg(m_names.at(page)).arg(count) : m_names.at(page));
     // Greyed as a disabled entry, still clickable.
     item->setData(Qt::ForegroundRole, searching && count == 0
                                           ? QVariant(m_list->palette().brush(QPalette::Disabled, QPalette::Text))
                                           : QVariant());
     if (count > 0) {
-      found << m_names.at(row);
+      found << m_names.at(page);
       if (first < 0) {
-        first = row;
+        first = page;
       }
     }
   }
   m_noMatch->setVisible(searching && first < 0);
   placeNoMatch();
-  const int shown = m_list->currentRow();
+  const int shown = preferencesCurrentPage(m_list);
   if (first >= 0 && (shown < 0 || shown >= int(counts.size()) || counts[std::size_t(shown)] == 0)) {
     m_showPage(first);
     m_search.revealFirst(first);
@@ -737,7 +776,7 @@ void PreferencesSearchField::searchChanged(const QString& typed) {
 
 void PreferencesSearchField::focusFirstMatch() {
   const std::vector<int>& counts = m_search.counts();
-  int row = m_list->currentRow();
+  int row = preferencesCurrentPage(m_list); // the page shown
   if (row < 0 || row >= int(counts.size()) || counts[std::size_t(row)] == 0) {
     const auto found = std::find_if(counts.begin(), counts.end(), [](int count) { return count > 0; });
     if (found == counts.end()) {
@@ -794,8 +833,8 @@ void PreferencesSearchField::keyPressEvent(QKeyEvent* event) {
       break;
     case Qt::Key_Down:
       if (m_list != nullptr && m_list->count() > 0) {
-        if (m_list->currentRow() < 0) {
-          m_list->setCurrentRow(0);
+        if (preferencesCurrentPage(m_list) < 0) {
+          m_list->setCurrentRow(std::max(0, preferencesRowOfPage(m_list, 0)));
         }
         m_list->setFocus(Qt::TabFocusReason);
         event->accept();

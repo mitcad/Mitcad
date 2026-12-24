@@ -676,6 +676,10 @@ impl<K: Kernel> DrawingOps<K> for Document<K> {
                     // panel to turn them off.
                     thread_symbols: true,
                     body_edges: Vec::new(),
+                    sketches: Vec::new(),
+                    hidden_marks: Vec::new(),
+                    hidden_placements: Vec::new(),
+                    model_space_number: None,
                 };
                 sheet.views.push(view.clone());
                 let mut spec = sheet.spec(view.id).map_err(ApiError)?;

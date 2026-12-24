@@ -26,7 +26,7 @@ mkdir -p "$UI_OUT/files"
   exit 1
 }
 export MITCAD_TEST_WORK=$UI_OUT/files
-MITCAD_TEST_STEP_MS=100 MITCAD_TEST_INPUT=$here/ui-scripts/sketch-resize.mitcad-ui \
+MITCAD_TEST_INPUT=$here/ui-scripts/sketch-resize.mitcad-ui \
   ui_run_app sketch-resize --ui=qt --no-native-dialogs --no-recovery --no-mcp --open "$UI_OUT/files/resize.mitcad"
 ui_expect_log 'TestDriver: done' 'Finish Sketch after a resize restores the view in the window aspect'
 ui_expect_no_log '^TestDriver: FAIL' 'no failed driver assertion'

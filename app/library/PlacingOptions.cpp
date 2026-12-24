@@ -12,6 +12,7 @@
 #include "../forms/ParameterForm.hpp"
 #include "../framework/TestSync.hpp"
 #include "OptionChooser.hpp"
+#include "../framework/InputTurn.hpp"
 
 namespace mitcad {
 namespace {
@@ -67,6 +68,7 @@ PlacingOptions::PlacingOptions(JsonRunner formQuery, JsonRunner libraryRun, cons
         m_edit.values = QJsonObject();
       } else {
         answer = tried;
+        componentform::takeMoves(m_edit, tried);
       }
     }
   }
@@ -74,7 +76,7 @@ PlacingOptions::PlacingOptions(JsonRunner formQuery, JsonRunner libraryRun, cons
     m_form = new ParameterForm([this](const QJsonObject& command) {
       // Out of the control's own handling: the form is made again.
       m_pending.append(command);
-      QTimer::singleShot(0, this, &PlacingOptions::takePending);
+      afterEventWhenReadable(this, [this] { takePending(); });
     });
     m_form->setObjectName(QStringLiteral("placingOptionsForm"));
     // A tool card is narrow: the compact form (docs/ui-conventions.md, "A
@@ -150,6 +152,7 @@ void PlacingOptions::takePending() {
       m_form->showRefusal(triedValuesRefused(message));
       continue;
     }
+    componentform::takeMoves(m_edit, answer);
     m_formAnswer = answer;
     m_form->setForm(answer);
     m_form->showResult(answer);

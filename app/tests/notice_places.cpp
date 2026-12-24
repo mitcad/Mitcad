@@ -74,6 +74,32 @@ void readTests() {
   CHECK(noticeMessages(QJsonObject(), QStringLiteral("warning")).isEmpty());
 }
 
+// What a command panel says of a preview (mitcad#6159): the information in
+// the notices' plain words, not the report's `infos`, which name the faces
+// for agents and the log; the warnings before it, the remarks after it.
+void previewMessageTests() {
+  const QString apart = QStringLiteral("the faces lie on one surface but stay apart: joined, the body would not be valid");
+  const QString remark = QStringLiteral("The fillet's tangent chain stops where other sharp edges meet.");
+  QJsonObject report = parsed(R"json({"status": "ok", "warnings": [],
+    "infos": ["the faces F1:side(c1), F2:side(c1) lie on one surface but stay apart: joined, the body would not be valid"],
+    "remarks": ["The fillet's tangent chain stops where other sharp edges meet."],
+    "notices": [
+      {"level": "info",
+       "message": "the faces lie on one surface but stay apart: joined, the body would not be valid",
+       "places": [{"kind": "face", "name": "F1:side(c1)"}, {"kind": "face", "name": "F2:side(c1)"}]},
+      {"level": "info", "message": "The fillet's tangent chain stops where other sharp edges meet."}]})json");
+  CHECK(previewMessages(report) == QStringList({apart, remark}));
+  // Warnings first, in their notices' words.
+  QJsonArray notices = report.value(QStringLiteral("notices")).toArray();
+  notices.prepend(QJsonObject{{QStringLiteral("level"), QStringLiteral("warning")},
+                              {QStringLiteral("message"), QStringLiteral("the fillet of an edge hangs")}});
+  report.insert(QStringLiteral("notices"), notices);
+  report.insert(QStringLiteral("warnings"), QJsonArray{QStringLiteral("the fillet of edge E{a|b} hangs")});
+  CHECK(previewMessages(report) == QStringList({QStringLiteral("the fillet of an edge hangs"), apart, remark}));
+  // Nothing to say.
+  CHECK(previewMessages(parsed(R"json({"status": "ok", "warnings": []})json")).isEmpty());
+}
+
 // A model that answers the timeline query only.
 class TimelineModel : public CommandContext {
 public:
@@ -179,6 +205,7 @@ void hoverLatchTests() {
 int noticePlacesTests() {
   failures = 0;
   readTests();
+  previewMessageTests();
   snapshotTests();
   hoverTextTests();
   hoverLatchTests();

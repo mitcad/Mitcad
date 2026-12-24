@@ -4,17 +4,28 @@
 // selections, and how it shows a response's prompt, options, default (in
 // <…> and grey) and refusal. The
 // backend is a stand-in that records the inputs and answers as the core's
-// command line does (core/drafting/src/command, tested there).
+// command line does (core/drafting/src/command, tested there). The command
+// history shown over the drawing area (mitcad#5239, DraftCommandHistory):
+// F2, its button, Esc, its text copied, characters typed in it.
 #include "UnitTests.hpp"
+#include "drawings/DraftCommandHistory.hpp"
 #include "drawings/DraftCommandLine.hpp"
 
+#include <QClipboard>
 #include <QCoreApplication>
+#include <QGuiApplication>
+#include <QHideEvent>
 #include <QJsonArray>
 #include <QKeyEvent>
 #include <QLabel>
 #include <QLineEdit>
+#include <QPlainTextEdit>
+#include <QToolButton>
+#include <QWidget>
 
 #include <cstdio>
+#include <functional>
+#include <utility>
 
 namespace {
 
@@ -33,9 +44,20 @@ QJsonObject probePrompt(const QString& prompt, const QString& defaultText, bool 
   return QJsonObject{{QStringLiteral("command"), QStringLiteral("test_polyline")}, {QStringLiteral("prompt"), view}};
 }
 
-void press(QWidget* widget, Qt::Key key, const QString& text = QString()) {
-  QKeyEvent event(QEvent::KeyPress, key, Qt::NoModifier, text);
+void press(QWidget* widget, Qt::Key key, const QString& text = QString(),
+           Qt::KeyboardModifiers modifiers = Qt::NoModifier) {
+  QKeyEvent event(QEvent::KeyPress, key, modifiers, text);
   QCoreApplication::sendEvent(widget, &event);
+}
+
+// Whether a widget takes a key's shortcut offer, so that no shortcut of the
+// window's runs with it.
+bool takesOffer(QWidget* widget, Qt::Key key, const QString& text = QString(),
+                Qt::KeyboardModifiers modifiers = Qt::NoModifier) {
+  QKeyEvent event(QEvent::ShortcutOverride, key, modifiers, text);
+  event.ignore();
+  QCoreApplication::sendEvent(widget, &event);
+  return event.isAccepted();
 }
 
 } // namespace
@@ -248,6 +270,115 @@ int draftCommandLineTests() {
   check(line.historyLines().size() == DraftCommandLine::kHistoryLines &&
             line.historyLines().constFirst() == QStringLiteral("line 5"),
         "the history keeps its last thousand lines");
+
+  // While a job holds the model an input waits and is sent once, later
+  // (mitcad#6114); its answer is shown then.
+  std::function<void()> waiting;
+  line.setWaits([&waiting](std::function<void()> give) {
+    waiting = std::move(give);
+    return true;
+  });
+  const qsizetype sentBefore = sent.size();
+  const int responsesBefore = responses;
+  line.field()->setText(QStringLiteral("objects"));
+  emit line.field()->returnPressed();
+  check(sent.size() == sentBefore && responses == responsesBefore && waiting, "an input was sent while the model was held");
+  if (waiting) {
+    waiting();
+  }
+  check(sent.size() == sentBefore + 1 && responses == responsesBefore + 1 &&
+            sent.last().value(QStringLiteral("text")).toString() == QStringLiteral("objects"),
+        "the input that waited was not sent once");
+
+  // An answer without history lines (the app's own commands on the line, a
+  // refusal): the line writes them as the core does (mitcad#5239).
+  DraftCommandLine own;
+  QJsonObject reply = probePrompt(QStringLiteral("First corner"), QStringLiteral("0,0"), true);
+  own.setBackend([&reply](const QJsonObject&) { return reply; });
+  own.field()->setText(QStringLiteral("pts"));
+  emit own.field()->returnPressed();
+  own.givePoint(QPointF(1.5, -2.0));
+  emit own.promptLabel()->linkActivated(QStringLiteral("option:close"));
+  own.giveSelection({QStringLiteral("2A"), QStringLiteral("2B")});
+  reply = QJsonObject{{QStringLiteral("message"), QStringLiteral("Nothing was placed.")},
+                      {QStringLiteral("ended"), QStringLiteral("cancelled")}};
+  own.cancel();
+  const QString asked = QStringLiteral("First corner [Close/A<B] <0,0>: ");
+  check(own.historyLines() ==
+            QStringList({QStringLiteral("Command: pts"), asked + QStringLiteral("1.5,-2"), asked + QStringLiteral("Close"),
+                         asked + QStringLiteral("2 selected"), asked + QStringLiteral("*Cancel*"),
+                         QStringLiteral("Nothing was placed.")}),
+        "an answer without history lines gets them from the line");
+
+  // The history shown (mitcad#5239): over the lower left of the drawing
+  // area, hidden until it is asked for.
+  QWidget host;
+  host.resize(800, 600);
+  QWidget sheet(&host);
+  sheet.setGeometry(100, 50, 600, 400);
+  QWidget model(&host);
+  model.setGeometry(0, 0, 300, 200);
+  model.hide();
+  DraftCommandHistory history(&own, {&sheet, &model}, 12, &host);
+  check(!history.isOpen() && !own.historyButton()->isChecked(), "nothing of the history shows until it is asked for");
+  check(own.historyButton()->toolTip().contains(QStringLiteral("(F2)")) && own.historyButton()->toolTip().size() <= 100,
+        "the button's tooltip names its key");
+  // F2 with the keys in the field or in the drawing area.
+  check(takesOffer(own.field(), Qt::Key_F2) && takesOffer(&sheet, Qt::Key_F2) && !history.isOpen(),
+        "F2's shortcut offer is taken, which opens nothing yet");
+  check(!takesOffer(&sheet, Qt::Key_Escape), "Esc in the drawing area stays the drawing's");
+  press(own.field(), Qt::Key_F2);
+  check(history.isOpen() && own.historyButton()->isChecked(), "F2 opens the history and checks its button");
+  check(history.geometry() == QRect(112, 198, 560, 240), "it lies over the lower left of the drawing area");
+  check(history.shownText() == own.historyLines().join(QLatin1Char('\n')), "it shows every line, oldest first");
+  press(&sheet, Qt::Key_F2);
+  check(!history.isOpen() && !own.historyButton()->isChecked(), "F2 again closes it");
+  own.historyButton()->click();
+  check(history.isOpen() && own.historyButton()->isChecked(), "the button opens it");
+  // A command goes on while it shows, its lines added.
+  reply = probePrompt(QStringLiteral("Radius"), QString(), false);
+  own.field()->setText(QStringLiteral("9"));
+  emit own.field()->returnPressed();
+  check(history.isOpen() && history.shownText().endsWith(QStringLiteral("\nCommand: 9")),
+        "an input's lines are added while it shows");
+  // Read-only; the window's shortcuts stay out of its text, and Select All
+  // and Copy take it all.
+  check(history.text()->isReadOnly(), "the history's text cannot be changed");
+  check(takesOffer(history.text(), Qt::Key_C, QString(), Qt::ControlModifier) &&
+            takesOffer(history.text(), Qt::Key_E, QStringLiteral("e")),
+        "Copy and typed letters run no shortcut of the window's");
+  press(history.text(), Qt::Key_A, QString(), Qt::ControlModifier);
+  press(history.text(), Qt::Key_C, QString(), Qt::ControlModifier);
+  check(QGuiApplication::clipboard()->text() == own.historyLines().join(QLatin1Char('\n')),
+        "Select All and Copy give the whole history");
+  // A character typed in it goes to the command line; Space does not.
+  const QString before5239 = history.shownText();
+  press(history.text(), Qt::Key_7, QStringLiteral("7"));
+  press(history.text(), Qt::Key_Space, QStringLiteral(" "));
+  check(own.field()->text() == QStringLiteral("7") && history.shownText() == before5239,
+        "a character typed in the history goes on to the field");
+  // Esc in the field ends the running command first, then closes it.
+  reply = QJsonObject{{QStringLiteral("ended"), QStringLiteral("cancelled")}};
+  press(own.field(), Qt::Key_Escape);
+  check(history.isOpen() && own.runningCommand().isEmpty(), "Esc in the field ends the command, the history stays");
+  const qsizetype ended = own.historyLines().size();
+  press(own.field(), Qt::Key_Escape);
+  check(!history.isOpen() && own.historyLines().size() == ended, "Esc in the idle field closes the history alone");
+  own.historyButton()->click();
+  press(history.text(), Qt::Key_Escape);
+  check(!history.isOpen() && own.historyLines().size() == ended, "Esc in the history closes it");
+  own.historyButton()->click();
+  history.closeButton()->click();
+  check(!history.isOpen() && !own.historyButton()->isChecked(), "its close button closes it");
+  // Over the Model tab's drawing area while that is shown, no larger than it.
+  sheet.hide();
+  model.show();
+  press(&model, Qt::Key_F2);
+  check(history.geometry() == QRect(12, 12, 276, 176), "it keeps within the drawing area shown");
+  // The drawing closed under it.
+  QHideEvent gone;
+  QCoreApplication::sendEvent(&own, &gone);
+  check(!history.isOpen(), "it closes with the drawing");
   return failures;
 }
 MITCAD_UNIT_TEST(draftCommandLineTests);

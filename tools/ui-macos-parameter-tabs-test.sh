@@ -49,7 +49,7 @@ mkdir -p "$MITCAD_TEST_WORK"
 # run_script <script>: a script on the design; the runs share the settings
 # (ui_init's root), so the second run is a restart.
 run_script() {
-  MITCAD_TEST_INPUT=$here/ui-scripts/$1.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+  MITCAD_TEST_INPUT=$here/ui-scripts/$1.mitcad-ui \
     ui_run_app "$1" --ui=qt --no-recovery --no-mcp --open "$MITCAD_TEST_WORK/parameter-tabs.mitcad"
   ui_expect_no_log 'TestDriver: FAIL' "no failed assertion ($1)"
   ui_expect_log '^TestDriver: done' "the steps of $1"

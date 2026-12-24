@@ -1,0 +1,54 @@
+# SPDX-License-Identifier: MIT
+# Flatten (mitcad#6260, Surface > Modify) on flatten.json, a whole cone's
+# surface to its apex whose base circle is a free edge:
+#   its round face is taken as the face, its base edge as the Seam Point,
+#   which shows Seam Position (a quarter round the edge typed); the preview
+#   lays the cone flat, Placement On XY Plane, and OK adds the feature;
+#   the design is saved; flatten-reopen.mitcad-ui opens it again and edits it.
+# Run by tools/ui-flatten-test.sh (Linux), tools/ui-windows-flatten-test.ps1
+# (Windows) and tools/ui-macos-flatten-test.sh (macOS).
+expect-ever 'View area'
+wait-idle
+command view.iso
+wait-idle
+command view.fit
+wait-idle
+
+mark
+command surface.flatten
+wait-log '^Command Flatten started'
+wait-idle
+expect-no-log '^Panel Flatten input seam_position at [0-9]+,[0-9]+$'
+click-pick 'face F2[.]b0/F2:side[(]c1[)][^ ]* at '
+wait-log '^Flatten Faces/Body: 1 face' 30
+wait-log '^Preview Flatten: ok' 60
+wait-idle 60
+mark
+click-logged '^Panel Flatten input seam at '
+wait-log '^Pick edge F2[.]b0/[{]"at":' 20
+wait-idle
+mark
+click-pick 'edge F2[.]b0/[{]"at":[^ ]* at '
+wait-log '^Flatten Seam Point: 1 edge [[]edge [{]"at":' 20
+expect-no-log ' not taken: '
+wait-log '^Panel Flatten input seam_position at [0-9]+,[0-9]+$' 20
+wait-log '^Preview Flatten: ok' 60
+wait-idle 60
+mark
+type-in '^Panel Flatten input seam_position at [0-9]+,[0-9]+$' '0.25'
+wait-log '^Preview Flatten: ok' 60
+wait-idle 60
+mark
+qt-choice input_placement 'On XY Plane'
+wait-log '^Preview Flatten: ok' 60
+wait-idle 60
+expect-no-log '^Panel Flatten error: '
+mark
+button '^OK$'
+wait-log '^Added flatten of 1 faces' 60
+wait-log '^Timeline Flatten1 at ' 30
+wait-idle 60
+
+command file.save
+wait-log '^Saved '
+expect-never 'Recompute failed|OCCT view event failed|TestDriver: FAIL'

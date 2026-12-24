@@ -27,8 +27,8 @@ namespace mitcad::links {
 // The scheme of MitCad links.
 inline constexpr const char* kScheme = "mitcad";
 // The most bytes a forwarding connection may send before its line ends
-// (the longest valid link is about 130 bytes; the core refuses one longer
-// than 512).
+// (the core refuses a link longer than 512 bytes, one to a library's
+// component longer than 2000).
 inline constexpr int kMaxForwardedBytes = 2048;
 // How long a forwarding connection may take, in milliseconds.
 inline constexpr int kForwardTimeoutMs = 3000;
@@ -115,5 +115,12 @@ QString confirmLessonWhat(const QString& course);
 // asks, and always for a course the user has not trusted yet, whose
 // question carries the warning (Don't ask again never skips that).
 bool lessonQuestionShown(bool ask, bool courseTrusted);
+
+// The Community library's link (mitcad#6182, `mitcad://library/insert`):
+// MitCad Cloud off, naming the setting; and what the service does not have
+// of it, by link_target's code ("library_missing", "version_missing",
+// "component_missing"; "" for any other).
+QString cloudOffComponentText();
+QString missingComponentText(const QString& code);
 
 } // namespace mitcad::links

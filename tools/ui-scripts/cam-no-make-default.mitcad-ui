@@ -1,0 +1,85 @@
+# SPDX-License-Identifier: MIT
+# CNC choices without Make Default (mitcad#6332, app/COMMANDS.md "No Make
+# Default on choices of one design or setup"), the input script of
+# tools/ui-cam-no-make-default-test.sh, on
+# tools/ui-scripts/cam-no-make-default.json (RouterEdge1 and RouterEdge2;
+# Setup 1 on a lathe with the points profile Pin, Setup 2 on a router with
+# Pocket 1). The settings hold two defaults made before: Router Edge
+# Milling's Router Edge (RouterEdge1) and Spindle (Counterclockwise).
+#
+#   1. Router Edge Milling: the made Spindle used, the made Router Edge
+#      not; a right-click on Spindle offers Make Default, one on Router
+#      Edge opens no menu;
+#   2. Rest Machining: no menu on Operation, nor on Bigger Tool;
+#   3. Points Profile: no menu on Profile.
+#
+# context-menu-logged's keep-open only right-clicks and chooses nothing;
+# expect-no-qt-popup then checks that no menu opened.
+wait-idle
+command view.fit
+wait-idle
+
+mark
+workspace MAKE
+click-logged '^Ribbon tab MAKE_CNC at '
+wait-log '^Ribbon tab shown: MAKE_CNC$'
+
+# 1. Router Edge.
+mark
+command make.cam_router_edge
+wait-log '^Command Router Edge Milling started'
+wait-log '^CAM router edge panel: setup Setup 2, Router Edge RouterEdge2$'
+wait-log '^Panel Router Edge Milling spindle: made default ccw$'
+expect-no-log '^Panel Router Edge Milling router_edge: made default'
+expect-choice-text spindle '^Counterclockwise$'
+expect-choice-text router_edge '^RouterEdge2$'
+context-menu-logged '^Panel Router Edge Milling input spindle at ' keep-open
+expect-popup-entries '^Make Default [|] Back to Built-in Default$'
+key Escape
+wait-idle
+expect-no-qt-popup
+context-menu-logged '^Panel Router Edge Milling input router_edge at ' keep-open
+wait-idle
+expect-no-qt-popup
+mark
+button '.*' commandCancel
+wait-log '^Command Router Edge Milling cancelled'
+
+# 2. Rest Machining's Operation and Bigger Tool.
+mark
+command make.cam_rest
+wait-log '^Command Rest Machining started'
+wait-log '^CAM operation panel rest: setup Setup 2, tool '
+qt-choice input_rest_source 'Chosen Operation'
+expect-choice-text rest_operation '^Pocket 1$'
+wait-idle
+context-menu-logged '^Panel Rest Machining input rest_operation at ' keep-open
+wait-idle
+expect-no-qt-popup
+qt-choice input_tool '2: 6 mm flat end mill'
+qt-choice input_rest_source 'Bigger Tool'
+qt-choice input_from_tool '1: 20 mm flat end mill'
+expect-choice-text from_tool '^1: 20 mm flat end mill$'
+wait-idle
+context-menu-logged '^Panel Rest Machining input from_tool at ' keep-open
+wait-idle
+expect-no-qt-popup
+mark
+button '.*' commandCancel
+wait-log '^Command Rest Machining cancelled'
+
+# 3. Points Profile's Profile.
+mark
+command make.cam_points_profile
+wait-log '^Command Points Profile started'
+wait-log '^CAM points profile panel: setup 1$'
+qt-choice input_profile 'Pin'
+expect-choice-text profile '^Pin$'
+wait-idle
+context-menu-logged '^Panel Points Profile input profile at ' keep-open
+wait-idle
+expect-no-qt-popup
+mark
+button '.*' commandCancel
+wait-log '^Command Points Profile cancelled'
+expect-never 'TestDriver: FAIL'

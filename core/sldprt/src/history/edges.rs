@@ -33,6 +33,8 @@
 
 use mitcad_asm::brep::{Body, Curve, Surface};
 
+mod corners;
+
 /// An edge a blend was made on (metres).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct BlendEdge {
@@ -216,7 +218,10 @@ fn through(line: (V, V), plane: (V, V)) -> Option<V> {
 /// nearest one beyond each end of the blend face. An end on a face a later
 /// feature made (by the faces' `ids`, [`made_later`]) is no end of the
 /// edge: that feature cut the blend back after it was made, and the edge
-/// ran on to the nearest plane of an earlier face beyond.
+/// ran on to the nearest plane of an earlier face beyond. An end on a
+/// cylinder an earlier feature made is on that cylinder; the other ends in
+/// a chain of one feature's blends (a ball in a corner, a toroidal blend)
+/// are the chain's corners ([`corners`]).
 fn original_edge(
     body: &Body,
     faces_of: &[Vec<usize>],
@@ -444,6 +449,8 @@ fn original_edge_along(
     }
     // The planes an end can lie on.
     let mut planes: Vec<(V, V)> = Vec::new();
+    // Where the line ends on cylinders that stood before the blend.
+    let mut standing: Vec<V> = Vec::new();
     let mut cut_back = false;
     for &other in &ends {
         if made_later(ids, other, face) {
@@ -459,6 +466,10 @@ fn original_edge_along(
                     planes.push(p);
                 }
             }
+            continue;
+        }
+        if let Some(p) = corners::on_earlier_cylinder(body, faces_of, ids, face, other, line) {
+            standing.push(p);
             continue;
         }
         match plane_of(body, other) {
@@ -513,6 +524,15 @@ fn original_edge_along(
             .iter()
             .filter(|(_, n)| dot(*n, line.1).abs() > 1e-6)
             .filter_map(|&plane| through(line, plane).map(along))
+            .chain(standing.iter().map(|&p| {
+                // The blend's own end where the line only touches the
+                // cylinder, to within the rounding.
+                let t = along(p);
+                [lo, hi]
+                    .into_iter()
+                    .find(|end| (t - end).abs() < 10.0 * TOL)
+                    .unwrap_or(t)
+            }))
             .collect();
         let start = crossings
             .iter()
@@ -549,12 +569,23 @@ fn original_edge_along(
         return Some((at(start), at(end)));
     }
     // The ends one by one ([`end_on`]: also a cylinder the line meets).
-    let [first, second] = ends[..] else {
-        return None;
+    let one_by_one = || {
+        let [first, second] = ends[..] else {
+            return None;
+        };
+        let at = |end: usize| {
+            // (Round a blend of its own feature: the corner beyond that.)
+            if corners::round_own_blend(body, faces_of, ids, end).is_some_and(|g| g != face) {
+                return None;
+            }
+            corners::on_earlier_cylinder(body, faces_of, ids, face, end, line)
+                .or_else(|| end_on(body, faces_of, face, sides, end, line))
+        };
+        let (a, b) = (at(first)?, at(second)?);
+        ((along(a) - along(b)).abs() > 1e-6).then_some((a, b))
     };
-    let a = end_on(body, faces_of, face, sides, first, line)?;
-    let b = end_on(body, faces_of, face, sides, second, line)?;
-    Some((a, b))
+    // In a chain of one feature's blends, the corners its edges met in.
+    one_by_one().or_else(|| corners::straight(body, faces_of, ids, face, sides, line))
 }
 
 /// Where an edge's line meets the face at one end of its blend: a plane;
@@ -581,6 +612,11 @@ fn end_on(
         && let Some(&other) = tangent.iter().find(|t| !sides.contains(t))
     {
         return through(line, plane_of(body, other)?);
+    }
+    if let Some(Surface::Torus { center, axis, .. }) =
+        body.surfaces.get(body.faces.get(end)?.surface)
+    {
+        return torus_end(body, faces_of, blend, end, (v3(*center), v3(*axis)), line);
     }
     let Some(Surface::Cone {
         origin,
@@ -644,6 +680,36 @@ fn end_on(
     let near = blend_end_near(body, faces_of, blend, end)?;
     let t_near = dot(sub(near, line.0), line.1);
     line_cylinder(line, v3(*origin), a, *radius, t_near)
+}
+
+/// [`end_on`] where the face at the blend's end is a torus about `axis`
+/// (its centre and axis, mm): the blend of the next edge of a chain that
+/// ran round a circular edge, where a cylinder about that axis met a plane
+/// (a block's upright edges rounded, then the loop of its front face's
+/// edges: each straight edge of the loop ran into the circle beside it
+/// tangent to it, mitcad#5923). The straight edge ended where its line
+/// meets that cylinder, the torus's neighbour about its axis (the crossing
+/// nearest the blend's own end there; a line tangent to it, where it comes
+/// closest). None where the torus has no such neighbour.
+fn torus_end(
+    body: &Body,
+    faces_of: &[Vec<usize>],
+    blend: usize,
+    end: usize,
+    torus: (V, V),
+    line: (V, V),
+) -> Option<V> {
+    let (centre, axis) = (torus.0, unit(torus.1)?);
+    let (origin, radius) = neighbours(body, faces_of, end)
+        .into_iter()
+        .filter(|&(_, f)| f != blend)
+        .find_map(|(_, f)| {
+            let (c, a, r) = cylinder_of(body, f)?;
+            (dot(a, axis).abs() > 1.0 - 1e-9 && off_axis(c, centre, axis) < TOL).then_some((c, r))
+        })?;
+    let near = blend_end_near(body, faces_of, blend, end)?;
+    let t_near = dot(sub(near, line.0), line.1);
+    line_cylinder(line, origin, axis, radius, t_near)
 }
 
 /// A blend's own end at the face `end`: the middle of its edges'
@@ -1211,7 +1277,7 @@ fn blend_faces(
         }) = body.surfaces.get(face.surface)
         {
             if let Some(edge) = rolling_edge(body, f, spine, *needed, *radius) {
-                fillets.push(edge);
+                fillets.push(corners::curved(body, &faces_of, ids, f, &edge).unwrap_or(edge));
             }
             continue;
         }
@@ -1503,6 +1569,10 @@ fn blend_faces(
                     continue;
                 };
                 let (c, r) = (v3(*center), *minor);
+                // Round a blend of its own feature: it rounded no edge.
+                if corners::round_own_blend(body, &faces_of, ids, f).is_some() {
+                    continue;
+                }
                 if let Some(rim) = circle_rim(body, &faces_of, f, c, axis, false)
                     // Tangent to the plane along its circle of the
                     // torus's major radius, and to the cylinder.
@@ -1511,11 +1581,11 @@ fn blend_faces(
                     && ((rim.cylinder_radius - major).abs() - r).abs() < TOL
                     && let Some(edge) = rim.edge(body, r, r, cut_round(body, &faces_of, ids, f), false)
                 {
-                    fillets.push(edge);
+                    fillets.push(corners::circular(body, &faces_of, ids, f, &edge).unwrap_or(edge));
                 } else if let Some(edge) = torus_edge(body, &faces_of, f, c, axis, *major, r) {
                     // Between other faces about its axis (a cylinder and a
                     // cone, two cones, a cone and a plane).
-                    fillets.push(edge);
+                    fillets.push(corners::circular(body, &faces_of, ids, f, &edge).unwrap_or(edge));
                 }
             }
             Some(Surface::Cone { origin, axis, .. }) => {
@@ -1744,6 +1814,12 @@ fn along_curve(at: impl Fn(f64) -> V, t: [f64; 2]) -> Option<Along> {
     let points: Vec<V> = (0..=STEPS)
         .map(|k| at(t[0] + (t[1] - t[0]) * k as f64 / STEPS as f64))
         .collect();
+    middle_along(&points)
+}
+
+/// The middle along a polyline and its length; None where a point is not a
+/// number.
+fn middle_along(points: &[V]) -> Option<Along> {
     if points.iter().flatten().any(|x| !x.is_finite()) {
         return None;
     }
@@ -2306,7 +2382,7 @@ fn torus_edge(
     // about the axis (a groove a later cut made beside it is no side).
     if sides.len() > 2 {
         sides.retain(|&(f, _)| {
-            touching(f).len() == 1 || torus_section(body, f, centre, axis).is_some()
+            touching(f).len() == 1 || round_section(body, f, centre, axis).is_some()
         });
     }
     // One side only, a cylinder about the axis the section touches: the
@@ -2369,8 +2445,10 @@ fn torus_edge(
     };
     let (la, lb) = (touching(a), touching(b));
     // One side a line, the other an earlier fillet's torus this one
-    // touches: the edge was where the line meets that fillet's section
-    // (the corner it left), nearest this section (`on_earlier_fillet`).
+    // touches, or a ball (a rod run into a ball, mitcad#2930: NIST's FTC 6):
+    // the edge was where the line meets that section (the corner the fillet
+    // left, the rod's circle on the ball), nearest this section
+    // (`on_earlier_fillet`).
     for (lines, torus) in [(&la, b), (&lb, a)] {
         if let [(n, d)] = lines[..]
             && let Some((r, z)) = on_earlier_fillet(body, torus, (n, d), centre, axis, major, minor)
@@ -2622,6 +2700,19 @@ fn cone_edge(
     Some(out)
 }
 
+/// A round side's section as [`torus_section`]'s, also a ball's centred on
+/// the axis.
+fn round_section(body: &Body, side: usize, centre: V, axis: V) -> Option<([f64; 2], f64)> {
+    match body.surfaces.get(body.faces.get(side)?.surface)? {
+        Surface::Sphere { center, radius, .. } => {
+            let c = v3(*center);
+            (off_axis(c, centre, axis) <= TOL)
+                .then(|| ([0.0, dot(sub(c, centre), axis)], radius.abs()))
+        }
+        _ => torus_section(body, side, centre, axis),
+    }
+}
+
 /// A torus side's section in the half plane of a fillet's (`r` from `axis`,
 /// `z` along it from `centre`): its centre and radius, for a torus about
 /// the same axis.
@@ -2676,7 +2767,7 @@ fn line_meets_circle(
 }
 
 /// A fillet (section: radius `minor` about `(major, 0)`) between a side
-/// line it touches and an earlier fillet's torus it touches: the edge it
+/// line it touches and an earlier fillet's torus (or a ball) it touches: the edge it
 /// rounded was the corner the earlier fillet left with that side, where
 /// the line meets the earlier fillet's section, the meeting nearest this
 /// section *(seen: a screw's shoulder rounded whole, its outer corner
@@ -2690,7 +2781,7 @@ fn on_earlier_fillet(
     major: f64,
     minor: f64,
 ) -> Option<(f64, f64)> {
-    let (q, rq) = torus_section(body, torus, centre, axis)?;
+    let (q, rq) = round_section(body, torus, centre, axis)?;
     if !sections_touch([major, 0.0], minor, q, rq) {
         return None;
     }
@@ -2725,7 +2816,7 @@ fn consumed_side(
     minor: f64,
 ) -> Option<([f64; 2], f64)> {
     // The later section, touching this one.
-    let (q, r2) = torus_section(body, later, centre, axis)?;
+    let (q, r2) = round_section(body, later, centre, axis)?;
     if !sections_touch([major, 0.0], minor, q, r2) {
         return None;
     }
@@ -4092,6 +4183,54 @@ mod tests {
         }
     }
 
+    /// A rod of radius 5 mm about z run into a ball of radius 13 round the
+    /// origin, from below, the inner corner rounded with 2 mm: the fillet's
+    /// centre circle is 7 from the axis and 15 from the ball's centre, the
+    /// edge was the rod's circle on the ball, 12 below its centre. (FTC 6's
+    /// Fillet2, whose rods' two such edges were left out.)
+    #[test]
+    fn a_fillet_between_a_rod_and_a_ball() {
+        let zc = -(176.0_f64.sqrt());
+        let mut body = shaft_end(
+            Surface::Torus {
+                center: [0.0, 0.0, zc],
+                axis: [0.0, 0.0, 1.0],
+                ref_dir: [1.0, 0.0, 0.0],
+                major: 7.0,
+                minor: 2.0,
+            },
+            5.0,
+            zc,
+        );
+        // The end plane made the ball, the fillet's circle on it where the
+        // two touch.
+        body.surfaces[1] = Surface::Sphere {
+            center: [0.0; 3],
+            axis: [0.0, 0.0, 1.0],
+            ref_dir: [1.0, 0.0, 0.0],
+            radius: 13.0,
+        };
+        body.curves[0] = Curve::Ellipse {
+            center: [0.0, 0.0, zc * 13.0 / 15.0],
+            normal: [0.0, 0.0, 1.0],
+            major_dir: [1.0, 0.0, 0.0],
+            major: 7.0 * 13.0 / 15.0,
+            minor: 7.0 * 13.0 / 15.0,
+        };
+        let (fillets, chamfers) = blend_edges(&body);
+        assert!(chamfers.is_empty());
+        assert_eq!(fillets.len(), 1, "{fillets:?}");
+        let arc = fillets[0].arc.unwrap();
+        assert!((arc.radius - 0.005).abs() < 1e-9, "{arc:?}");
+        assert!((arc.centre[2] + 0.012).abs() < 1e-9, "{arc:?}");
+        assert!((arc.length - 0.005 * std::f64::consts::TAU).abs() < 1e-9);
+        // A ball beside the axis is no side of it.
+        if let Surface::Sphere { center, .. } = &mut body.surfaces[1] {
+            center[0] = 1.0;
+        }
+        assert!(blend_edges(&body).0.is_empty());
+    }
+
     /// A shoulder of a turned part: the shaft (radius 5 about z) runs into
     /// a cone of 45° narrowing upwards from the circle of radius 5 at
     /// z = 10 (r + z = 15), the corner rounded with radius 1. In the half
@@ -4943,5 +5082,102 @@ mod tests {
         assert!((arc.length - 0.005 * std::f64::consts::TAU).abs() < 1e-9);
         assert!((circle[0].size - 0.002).abs() < 1e-12);
         assert_eq!(edges_between(&body, 1, 2, 0.002), Some(Vec::new()));
+    }
+
+    /// A straight fillet of a chain that ends on the chain's torus round a
+    /// circular edge (mitcad#5923: a block's upright edges rounded with 10
+    /// mm, then its front face's loop with 2 mm): the torus about z (major
+    /// 8, minor 2, centred at z = 28) between the front plane z = 30 and
+    /// the upright fillet's cylinder about z of radius 10. The straight
+    /// edge on y = 10, z = 30 ran into the circle tangent to it, at (0, 10,
+    /// 30); a line crossing the cylinder (y = 6) ends at the crossing
+    /// nearest the blend's end. A torus without a cylinder about its axis
+    /// beside it gives no end.
+    #[test]
+    fn a_fillet_of_a_chain_ends_where_its_line_meets_the_torus_s_cylinder() {
+        let face = |surface: usize, edges: &[usize]| Face {
+            surface,
+            reversed: false,
+            double_sided: false,
+            loops: vec![
+                edges
+                    .iter()
+                    .map(|&edge| Coedge {
+                        edge,
+                        forward: true,
+                    })
+                    .collect(),
+            ],
+            point_loops: Vec::new(),
+        };
+        let body = |near: [f64; 3], cylinder_at: [f64; 3]| Body {
+            surfaces: vec![
+                Surface::Plane {
+                    origin: [0.0, 0.0, 30.0],
+                    normal: [0.0, 0.0, 1.0],
+                    u_dir: [1.0, 0.0, 0.0],
+                },
+                Surface::Torus {
+                    center: [0.0, 0.0, 28.0],
+                    axis: [0.0, 0.0, 1.0],
+                    ref_dir: [1.0, 0.0, 0.0],
+                    major: 8.0,
+                    minor: 2.0,
+                },
+                Surface::Cone {
+                    origin: cylinder_at,
+                    axis: [0.0, 0.0, 1.0],
+                    ref_dir: [1.0, 0.0, 0.0],
+                    radius: 10.0,
+                    half_angle: 0.0,
+                },
+            ],
+            // The blend (its surface does not matter here), the torus at
+            // its end, the cylinder beside the torus.
+            faces: vec![face(0, &[0]), face(1, &[0, 1]), face(2, &[1])],
+            edges: vec![
+                Edge {
+                    curve: 0,
+                    t: [0.0, 1.0],
+                    vertices: [0, 0],
+                    tolerance: 1e-6,
+                },
+                Edge {
+                    curve: 0,
+                    t: [0.0, 1.0],
+                    vertices: [1, 1],
+                    tolerance: 1e-6,
+                },
+            ],
+            curves: vec![Curve::Line {
+                origin: near,
+                dir: [1.0, 0.0, 0.0],
+            }],
+            vertices: vec![
+                Vertex {
+                    point: near,
+                    tolerance: 1e-6,
+                },
+                Vertex {
+                    point: [10.0, 0.0, 28.0],
+                    tolerance: 1e-6,
+                },
+            ],
+            ..Body::default()
+        };
+        let at = |b: &Body, line: (V, V)| {
+            let faces_of = edge_faces(b);
+            end_on(b, &faces_of, 0, [0, 0], 1, line)
+        };
+        let close = |p: V, q: V| p.iter().zip(q).all(|(x, y)| (x - y).abs() < 1e-9);
+        let b = body([0.0, 9.0, 29.0], [0.0, 0.0, 0.0]);
+        let p = at(&b, ([-20.0, 10.0, 30.0], [1.0, 0.0, 0.0])).unwrap();
+        assert!(close(p, [0.0, 10.0, 30.0]), "{p:?}");
+        let b = body([-8.0, 6.0, 29.0], [0.0, 0.0, 0.0]);
+        let p = at(&b, ([-20.0, 6.0, 30.0], [1.0, 0.0, 0.0])).unwrap();
+        assert!(close(p, [-8.0, 6.0, 30.0]), "{p:?}");
+        // The cylinder about another axis: not the circle the torus rounds.
+        let b = body([0.0, 9.0, 29.0], [3.0, 0.0, 0.0]);
+        assert_eq!(at(&b, ([-20.0, 10.0, 30.0], [1.0, 0.0, 0.0])), None);
     }
 }

@@ -83,7 +83,9 @@ pub use history::{Change, ChangeKind, FileStatus, Version};
 pub use store::GitTreeStore;
 
 /// The version of MitCad that records versions (a commit trailer).
-const MITCAD_VERSION: &str = env!("CARGO_PKG_VERSION");
+fn mitcad_version() -> &'static str {
+    mitcad_appinfo::version()
+}
 
 /// Who made a version: a commit's author and committer.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]

@@ -58,7 +58,7 @@ unset MITCAD_TEST_CLOUD_ENABLED
 export MITCAD_CLOUD_AVAILABLE=1 # MitCad Cloud available for the run whatever this computer's preference says (mitcad#2988)
 MITCAD_CLOUD_SERVICE=$(cat "$work/address") MITCAD_TEST_KEYCHAIN=off MITCAD_START_PAGE=1 \
   MITCAD_TEST_CLOUD_BROWSER="curl -s -L -o /dev/null" MITCAD_TEST_LOG_URLS=1 \
-  MITCAD_TEST_INPUT=$here/ui-scripts/start-groups.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+  MITCAD_TEST_INPUT=$here/ui-scripts/start-groups.mitcad-ui \
   ui_run_app start-groups --ui=qt --no-recovery --no-mcp --no-native-dialogs
 ui_expect_log '^Start page project text Team: git-remote, Versions also in a git remote$' 'the git project: its own icon and words'
 ui_expect_log '^Start page group public: Archive/ \| Workshop/ \| Lamp shade \| Terrace$' 'My public projects once MitCad Cloud is on'

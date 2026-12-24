@@ -27,7 +27,9 @@
 // "Cloud community: search \"gear\" in Tools" ("all", "more"; "search all
 // tagged printable, case" with tags, mitcad#2386), "Cloud
 // community: publication p1", "Cloud community: copying p1", "Cloud
-// community: copied p1 into Planetary gears", "Cloud community: not sent
+// community: copied p1 into Planetary gears", "Cloud community: Pro and
+// Enterprise libraries shown" ("hidden"; askSubscriberLibraries' answers),
+// "Cloud community: not sent
 // (MitCad Cloud is off)", "Cloud community: failed: <class>"; Insert from
 // Community's (mitcad#2360) "Cloud community: projects all, drafts", "Cloud community: draft <id>",
 // "Cloud community: fetching part p1", "Cloud community: part p1 fetched"
@@ -66,6 +68,9 @@ public:
     std::function<QString(const QString& space, const QString& project, const QString& id)> folder;
     // Opens the working copy at `root` as the window's project.
     std::function<void(const QString& root)> openWorkingCopy;
+    // Who asks: the account's id, the app's own identity's too; "" signed
+    // out (subscriberLibrariesShown).
+    std::function<QString()> caller;
   };
 
   explicit CloudCommunity(Host host, QObject* parent = nullptr);
@@ -120,7 +125,24 @@ public:
   // while off, `done` gets offAnswer() at once and nothing is sent.
   void command(const QJsonObject& cmd, Answer done);
 
+  // MitCad's Pro and Enterprise libraries (mitcad#6093): whether MitCad
+  // Cloud lets the application show them to this caller, as it last answered
+  // them (mitcad-cloud#177). Kept in the settings
+  // (libraryBrowser/subscriberLibrariesShown) for that service and account
+  // alone, so an answer holds offline, and another account's or a signed-out
+  // window's is its own. False until answered and while MitCad Cloud is off.
+  bool subscriberLibrariesShown() const;
+  // Asks again (the groups' answer has it); subscriberLibrariesAnswered
+  // follows. A failed answer leaves the last one as it is.
+  void askSubscriberLibraries();
+
+signals:
+  void subscriberLibrariesAnswered(bool shown);
+
 private:
+  // The kept answer's name of this service and caller: a hash, so that the
+  // settings name no account.
+  QString subscriberCaller() const;
   // Runs a command while on; while off answers offAnswer() at once and
   // sends nothing.
   void send(const QJsonObject& command, Answer done);

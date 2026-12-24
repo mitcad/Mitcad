@@ -17,7 +17,7 @@ UI_TIMEOUT=360
 export MITCAD_TEST_WORK=$UI_OUT/files
 mkdir -p "$MITCAD_TEST_WORK"
 "$cli" run "$here/ui-scripts/knurl.json" --save "$MITCAD_TEST_WORK/knurl.mitcad" || exit 1
-MITCAD_TEST_INPUT=$here/ui-scripts/knurl.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$here/ui-scripts/knurl.mitcad-ui \
   ui_run_app knurl --ui=qt --no-recovery --no-mcp --open "$MITCAD_TEST_WORK/knurl.mitcad"
 ui_expect_log 'Added knurl \(Crossed, Raised Points \(RGE\)\)' 'the knurl was added'
 ui_expect_log '^TestDriver: done' 'Knurl (mitcad#4614): every step of the script'

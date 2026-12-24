@@ -22,7 +22,7 @@ mkdir -p "$MITCAD_TEST_WORK"
 sed -e "s/^ENTER_SKETCH$/dblclick-logged '^Timeline Sketch1 at '/" \
   -e "s/^ENTER_SKETCH2$/dblclick-logged '^Timeline Sketch2 at '/" \
   "$here/ui-scripts/sketch-arc-dimensions.mitcad-ui" > "$MITCAD_TEST_WORK/workflow.mitcad-ui"
-MITCAD_TEST_INPUT=$MITCAD_TEST_WORK/workflow.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$MITCAD_TEST_WORK/workflow.mitcad-ui \
   ui_run_app sketch-arc-dimensions --ui=qt --no-recovery --no-mcp --open "$MITCAD_TEST_WORK/arcs.mitcad"
 ui_expect_log '^TestDriver: done' "the arc's typed radius and angle are its dimensions, in one undo step"
 ui_expect_no_log 'TestDriver: FAIL' 'no failed step'

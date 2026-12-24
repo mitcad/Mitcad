@@ -48,6 +48,7 @@ void UpdateRow::connectNotice(UpdateNotice& notice) {
   connect(&notice, &UpdateNotice::laterClicked, this, &UpdateRow::laterClicked);
   connect(&notice, &UpdateNotice::cancelClicked, this, &UpdateRow::cancelClicked);
   connect(&notice, &UpdateNotice::retryClicked, this, &UpdateRow::retryClicked);
+  connect(&notice, &UpdateNotice::actionClicked, this, &UpdateRow::actionClicked);
   connect(&notice, &UpdateNotice::closed, this, &UpdateRow::closed);
 }
 
@@ -79,13 +80,13 @@ void UpdateRow::prune() {
 void UpdateRow::present(UpdateNotice& notice) const {
   switch (m_kind) {
   case Kind::Offer:
-    notice.showOffer(m_text, m_installable, m_skippable);
+    notice.showOffer(m_text, m_installable, m_skippable, m_actions, m_notes);
     break;
   case Kind::Progress:
     notice.showProgress(m_text, m_received, m_total);
     break;
   case Kind::Message:
-    notice.showMessage(m_text, m_level, m_retry);
+    notice.showMessage(m_text, m_level, m_retry, m_actions);
     break;
   case Kind::Empty:
     break;
@@ -103,8 +104,11 @@ void UpdateRow::presentAll() {
   show();
 }
 
-void UpdateRow::showOffer(const QString& html, bool installable, bool skippable) {
+void UpdateRow::showOffer(const QString& html, bool installable, bool skippable, const QList<UpdateAction>& actions,
+                          bool notes) {
   m_kind = Kind::Offer;
+  m_actions = actions;
+  m_notes = notes;
   m_text = html;
   m_installable = installable;
   m_skippable = skippable;
@@ -119,8 +123,9 @@ void UpdateRow::showProgress(const QString& plain, qint64 received, qint64 total
   presentAll();
 }
 
-void UpdateRow::showMessage(const QString& plain, NoticeLevel level, bool retry) {
+void UpdateRow::showMessage(const QString& plain, NoticeLevel level, bool retry, const QList<UpdateAction>& actions) {
   m_kind = Kind::Message;
+  m_actions = actions;
   m_text = plain;
   m_level = level;
   m_retry = retry;

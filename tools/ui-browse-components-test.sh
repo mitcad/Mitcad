@@ -116,6 +116,7 @@ ui_step "Update (Alt+U)"                   ui_key alt+u
 ui_expect_new "Library fetched: library Test blocks (test-blocks) from $BLOCKS" "the block's library fetched" 30
 ui_expect_new "Library fetched: library Test plates (test-plates) from $PLATES" "the plate's library fetched" 30
 ui_expect_new "Library fetch of 2 source(s): 0 failed" "no failures" 30
+ui_library_fetched '^Insert from Library$'
 
 echo "--- 3. One view: both components, Insert"
 ui_expect_new "Library search '': 2 components, 0 hidden by the licence" "both libraries' components in one view"

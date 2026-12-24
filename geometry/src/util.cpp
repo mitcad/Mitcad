@@ -8,6 +8,7 @@
 #include <cmath>
 #include <cstddef>
 #include <limits>
+#include <map>
 #include <optional>
 #include <sstream>
 #include <stdexcept>
@@ -17,11 +18,13 @@
 
 #include <BRepAdaptor_Curve.hxx>
 #include <BRepBndLib.hxx>
+#include <BRepBuilderAPI_MakeVertex.hxx>
 #include <BRepCheck.hxx>
 #include <BRepCheck_Analyzer.hxx>
 #include <BRepCheck_Edge.hxx>
 #include <BRepCheck_Result.hxx>
 #include <BRepCheck_Solid.hxx>
+#include <BRepExtrema_DistShapeShape.hxx>
 #include <TopExp_Explorer.hxx>
 #include <BRepGProp.hxx>
 #include <BRepLib_CheckCurveOnSurface.hxx>
@@ -47,7 +50,9 @@
 #include <TopoDS_Edge.hxx>
 #include <TopoDS_Face.hxx>
 #include <TopoDS_Iterator.hxx>
+#include <TopoDS_TShape.hxx>
 #include <TopoDS_Vertex.hxx>
+#include <gp_Pnt.hxx>
 #include <gp_Pnt2d.hxx>
 
 #include "content_cache.hpp"
@@ -1094,6 +1099,85 @@ int vertices_wider_than_their_faces(const TopoDS_Shape& shape, bool tighten) {
     if (tighten) {
       // (Set directly: BRep_Builder only widens a tolerance.)
       occ::down_cast<BRep_TVertex>(vertex.TShape())->Tolerance(needed);
+    }
+  }
+  return count;
+}
+
+int vertices_reaching_across(const TopoDS_Shape& shape, const TopoDS_Shape& beside, double gap, bool tighten) {
+  // (As in vertices_wider_than_their_faces: the kernel's own tolerance.)
+  constexpr double kFloor = 10.0 * Precision::Confusion();
+  VertexAncestors edges_of;
+  VertexAncestors faces_of;
+  TopExp::MapShapesAndUniqueAncestors(shape, TopAbs_VERTEX, TopAbs_EDGE, edges_of);
+  ShapeMap others;
+  TopExp::MapShapes(beside, TopAbs_EDGE, others);
+  std::vector<Bnd_Box> boxes; // (of `others`, made once a vertex asks)
+  // One vertex may stand at several places of the shape (an extrusion's two
+  // ends share theirs), with one tolerance for all: what each place needs is
+  // gathered first, and the tolerances are set after all are looked at.
+  struct Shared {
+    occ::handle<BRep_TVertex> vertex;
+    double least = 0.0; // the tolerance its places need
+    int across = 0;     // its places that reach across a gap
+  };
+  std::map<const TopoDS_TShape*, Shared> shared;
+  for (int i = 1; i <= edges_of.Extent(); ++i) {
+    const TopoDS_Vertex& vertex = TopoDS::Vertex(edges_of.FindKey(i));
+    const double tolerance = BRep_Tool::Tolerance(vertex);
+    if (tolerance <= std::max(kFloor, gap)) {
+      continue;
+    }
+    if (faces_of.IsEmpty()) {
+      TopExp::MapShapesAndUniqueAncestors(shape, TopAbs_EDGE, TopAbs_FACE, faces_of);
+      for (int k = 1; k <= others.Extent(); ++k) {
+        Bnd_Box box;
+        BRepBndLib::Add(others(k), box, false);
+        boxes.push_back(box);
+      }
+    }
+    Shared& own = shared[vertex.TShape().get()];
+    own.vertex = occ::down_cast<BRep_TVertex>(vertex.TShape());
+    const double needed = needed_tolerance(vertex, edges_of(i), faces_of);
+    if (tolerance <= 10.0 * needed) {
+      own.least = tolerance; // (Needed here: kept at its other places too.)
+      continue;
+    }
+    const gp_Pnt at = BRep_Tool::Pnt(vertex);
+    const TopoDS_Vertex exact = BRepBuilderAPI_MakeVertex(at);
+    Bnd_Box reach;
+    reach.Add(at);
+    reach.Enlarge(2.0 * tolerance);
+    double met = 0.0; // (the farthest edge nearer than the gap)
+    bool across = false;
+    for (int k = 1; k <= others.Extent(); ++k) {
+      if (BRep_Tool::Degenerated(TopoDS::Edge(others(k))) || boxes[static_cast<std::size_t>(k - 1)].IsOut(reach)) {
+        continue;
+      }
+      BRepExtrema_DistShapeShape between(exact, others(k));
+      if (!between.IsDone() || between.NbSolution() == 0) {
+        continue;
+      }
+      const double distance = between.Value();
+      if (distance < std::max(gap, needed)) {
+        met = std::max(met, distance);
+      } else if (distance <= tolerance + BRep_Tool::Tolerance(TopoDS::Edge(others(k)))) {
+        across = true;
+      }
+    }
+    own.least = std::max({own.least, needed, 1.01 * met + Precision::Confusion()});
+    own.across += across ? 1 : 0;
+  }
+  int count = 0;
+  for (const auto& entry : shared) {
+    const Shared& own = entry.second;
+    if (own.across == 0 || own.least >= own.vertex->Tolerance()) {
+      continue;
+    }
+    count += own.across;
+    if (tighten) {
+      // (Set directly: BRep_Builder only widens a tolerance.)
+      own.vertex->Tolerance(own.least);
     }
   }
   return count;

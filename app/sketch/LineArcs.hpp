@@ -9,6 +9,7 @@
 // with `tangent` or `normal`).
 
 #include <optional>
+#include <vector>
 
 #include "SketchGeometry.hpp"
 
@@ -54,5 +55,33 @@ std::optional<Curve2> lineArc(LineArcKind kind, const V2& start, const V2& leavi
 // exactly.
 V2 lineArcEnd(const V2& start, const V2& direction, const V2& cursor, std::optional<double> radius,
               std::optional<double> sweepAngle);
+
+// Which of the curves that end at one point an arc from it continues
+// (mitcad#6010), given the directions they leave the point with
+// (`leaving`, outwards: the way each would go on past it), the point
+// `start` and where the arc goes, `toward`: the one leaving nearest the way
+// to `toward`, so that an arc drawn to either side of a joint continues the
+// curve on that side. Curves leaving the same way (within 1e-6) count as
+// one, the first; the first too when `toward` is at `start`. The model's
+// `sketch.arc` without `curve` chooses the same way. -1 when `leaving` is
+// empty.
+int nearestLeaving(const std::vector<V2>& leaving, const V2& start, const V2& toward);
+
+// The direction a Tangent Arc started partway along a curve leaves its
+// start `start` with (mitcad#6025): the curve's direction there, `tangent`,
+// in the sense toward `toward` (the arc's end: the shorter of the two arcs
+// to it), the curve's own sense when `toward` is square to it or at
+// `start`. The model's `sketch.arc` with `tangent` and a `from` partway
+// along `curve` leaves the same way.
+V2 alongCurveLeaving(const V2& tangent, const V2& start, const V2& toward);
+
+// Which of the curves that pass through one point partway along them a
+// Tangent Arc from it leaves (mitcad#6119), given their directions there
+// (`tangents`), the point `start` and where the arc goes, `toward`: as
+// nearestLeaving, each curve leaving both ways, so the one running nearest
+// the way to `toward`, in either sense; the sense is alongCurveLeaving's.
+// Curves running the same way count as one, the first; the first too when
+// `toward` is at `start`. -1 when `tangents` is empty.
+int nearestAlong(const std::vector<V2>& tangents, const V2& start, const V2& toward);
 
 } // namespace mitcad::sketch

@@ -40,8 +40,10 @@ impl<K: Kernel> Document<K> {
     /// (mitcad#4092) has `online_texture`: `source` (`polyhaven`,
     /// `ambientcg`), `source_name`, `asset`, `url` (its page), `license`,
     /// `resolution`, `size` (mm, one repeat), `rotation` (radians),
-    /// `projection`, `bytes` (the download) and `embedded` (whether the
-    /// design embeds it: the listed texture is then the fetched set).
+    /// `projection`, `bytes` (the download), `embedded` (whether the
+    /// design embeds it: the listed texture is then the fetched set),
+    /// `amount` (mm, how deep its height image's relief is) and
+    /// `height_image` (whether the embedded set has that image, mitcad#6169).
     pub fn appearances_json(&self) -> Value {
         self.appearances_json_of(None)
     }
@@ -102,6 +104,13 @@ impl<K: Kernel> Document<K> {
                             "projection": set.projection(),
                             "bytes": set.bytes,
                             "embedded": self.state.library_looks.iter().any(|l| l.id == a.id),
+                            "amount": set.amount,
+                            "height_image": self.state.library_looks.iter().any(|l| {
+                                l.id == a.id
+                                    && l.texture
+                                        .as_ref()
+                                        .is_some_and(|t| t.displacement.is_some())
+                            }),
                         });
                     }
                     value["display_color"] = json!(a.display_color());

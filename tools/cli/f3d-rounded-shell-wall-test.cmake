@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: MIT
+cmake_minimum_required(VERSION 3.24)
 # A rounded inward shell whose wall the file stores with a face the other
 # way round (mitcad#5204, after mitcad#5056; port patch 5056): a design of
 # MITCAD_F3D_BACKUP or MITCAD_F3D_CORPUS (never committed), found by its
@@ -21,29 +22,46 @@
 # alike where the check finds them so (geometry.brep_import_misoriented_face),
 # and the wall is compared by its own volume.
 #
-# Imported with mitcad-cli import-f3d: 13 of the 15 items parametric,
-# Fillet6 a fallback, the component insert (no geometry) skipped, Shell2
-# parametric with its inputs read, and the final wall measured as a solid
-# (not 15 072.9 mm3 as its faces stood). This test does not ask whether
-# Shell2 is verified. When it was written it was not: the stored wall's edge
-# ends lay up to 0.0166 mm from their vertices, and its inner faces were the
-# file's approximations of the offset, 0.30 % more volume than the replay's
-# 12 053.40 mm3. Since mitcad#5236 the stored wall's inner faces are the
-# exact offsets and Shell2 is verified (cli.f3d_rounded_shell_offsets checks
-# that). The test prints Shell2's outcome, how its inputs were read, its change against the file's,
-# what its faces said, its note and the final body's deviation from the
-# file's, on success too; where Shell2 is otherwise, its lines of the import
-# trace as well. Skipped when the design is not there.
+# The final wall is measured as a solid (not 15 072.9 mm3 as its faces
+# stood) and Shell2 is parametric with its inputs read. Since mitcad#5236 the
+# stored wall's inner faces are the exact offsets and Shell2 is verified:
+# f3d-rounded-shell-offsets-test.cmake checks that. It was the test
+# cli.f3d_rounded_shell_offsets, which imported the design a second time;
+# since mitcad#6053 it runs here as a child `cmake -P` on this import, also
+# where this check failed.
+#
+# The design is imported as it was reported, with the document it inserts
+# (mitcad#6179; from mitcad#6053 until the document's two suppressed
+# roundings were fast, mitcad#6069 and mitcad#6082, without it), and every
+# item's outcome is asked for: 13 of the 15 parametric, Fillet6 a fallback,
+# the component insert (no geometry) skipped.
+#
+# Another 110 s went to the import trace's own cut of the final wall by the
+# stored one: its 4 s limit did not stop the geometry kernel's boolean, and
+# from mitcad#6053 to mitcad#6181 the test left the cut out. A boolean is now
+# given up once it is to stop, so the cut runs here as in every traced
+# import: the trace tells its pieces or that it was stopped, and the final
+# bodies' comparison with it ends within a minute.
+# The two walls are written (MITCAD_IMPORT_DUMP_FINAL) for cli.f3d_rounded_shell_wall_cut,
+# which runs that cut on them and prints the step it runs on in.
+#
+# The test prints the import's slow steps, Shell2's outcome, how its inputs
+# were read, its change against the file's, what its faces said, its note and
+# the final body's deviation from the file's, on success too; where Shell2 is
+# otherwise, its lines of the import trace as well. Skipped when the design is
+# not there.
 #
 # cmake -DCLI=<mitcad-cli> -P f3d-rounded-shell-wall-test.cmake
 
 if(NOT DEFINED CLI)
   message(FATAL_ERROR "f3d-rounded-shell-wall-test.cmake needs -DCLI=...")
 endif()
+include("${CMAKE_CURRENT_LIST_DIR}/slow-steps.cmake")
 
 set(design_id "cb878d35")
 set(bytes 630146)
 set(label "f3d rounded shell wall")
+set(stem "${CMAKE_CURRENT_BINARY_DIR}/f3d-rounded-shell-wall")
 
 # The design under the folders of MITCAD_F3D_BACKUP and MITCAD_F3D_CORPUS
 # (each one folder or several separated by ':' or ';').
@@ -76,14 +94,13 @@ if(design STREQUAL "")
 endif()
 
 # The import trace (standard error) in a file of its own beside the test
-# (its working directory), read only where Shell2 is not as wanted; the
-# report beside it as text (.txt) and as JSON (.json), for the whole item
-# table after a bundle check.
-set(stem "${CMAKE_CURRENT_BINARY_DIR}/f3d-rounded-shell-wall")
+# (its working directory); the report beside it as text (.txt) and as JSON
+# (.json), for the whole item table after a bundle check.
 set(trace "${stem}.trace")
 set(report_file "${stem}.json")
-execute_process(COMMAND "${CMAKE_COMMAND}" -E env MITCAD_IMPORT_TRACE=1 "${CLI}" import-f3d "${design}"
-                        --report "${report_file}"
+mitcad_slow_steps_env(traced_run IMPORT)
+execute_process(COMMAND ${traced_run} "MITCAD_IMPORT_DUMP_FINAL=${stem}-final"
+                        "${CLI}" import-f3d "${design}" --report "${report_file}"
   RESULT_VARIABLE code OUTPUT_VARIABLE out ERROR_FILE "${trace}")
 file(WRITE "${stem}.txt" "${out}")
 if(NOT code EQUAL 0)
@@ -96,7 +113,19 @@ if(NOT code EQUAL 0)
   file(READ "${trace}" trace_end OFFSET ${from})
   message(FATAL_ERROR "${label}: mitcad-cli import-f3d exited with ${code}\n${out}\n  the trace's end:\n${trace_end}")
 endif()
+mitcad_slow_steps("${label}" "${trace}")
+
+# The offsets' check of the same import.
+execute_process(COMMAND "${CMAKE_COMMAND}" "-DTEXT=${stem}.txt" "-DREPORT=${report_file}" "-DTRACE=${trace}"
+                        -P "${CMAKE_CURRENT_LIST_DIR}/f3d-rounded-shell-offsets-test.cmake"
+  RESULT_VARIABLE offsets_code OUTPUT_VARIABLE offsets_out ERROR_VARIABLE offsets_out)
+string(STRIP "${offsets_out}" offsets_out)
+message("${offsets_out}")
+
 set(failed "")
+if(NOT offsets_code EQUAL 0)
+  string(APPEND failed "\n  the stored offsets (formerly cli.f3d_rounded_shell_offsets; mitcad#5236, mitcad#5259): the lines above")
+endif()
 if(NOT out MATCHES "15 timeline items: 13 parametric, 0 partial, 1 fallback, 1 skipped")
   string(REGEX MATCH "[^\n]*timeline items[^\n]*" summary "${out}")
   string(APPEND failed "\n  the summary: ${summary}")
@@ -111,12 +140,43 @@ if(NOT fillet MATCHES "Fillet6" OR NOT fillet MATCHES " fallback ")
   string(APPEND failed "\n  Fillet6 (expected a fallback until mitcad#5055): ${fillet}")
 endif()
 
+# The trace's cut of the final wall by the stored one (mitcad#6181): made,
+# with its pieces or the words that its time stopped it, and the comparison
+# of the design's final bodies (the last one of the trace), where it runs,
+# within a minute on the trace's clock. It took 115 s when the cut ran on.
+file(STRINGS "${trace}" cuts ENCODING UTF-8 REGEX "^import: F[0-9]+[.]b[0-9]+: material only in ")
+string(REPLACE ";" "," cuts "${cuts}")
+string(FIND "${cuts}" "import: F" last_cut REVERSE)
+if(last_cut EQUAL -1)
+  string(APPEND failed "\n  the trace has no cut of the final wall by the stored one")
+else()
+  string(SUBSTRING "${cuts}" ${last_cut} 600 cut)
+  message("${label}: ${cut}")
+  if(NOT cut MATCHES "material only in the replay (\\[|not known: the cut was stopped after 4 s)")
+    string(APPEND failed "\n  the trace's cut of the final wall was not made: ${cut}")
+  endif()
+endif()
+file(STRINGS "${trace}" compared ENCODING UTF-8
+  REGEX "^import: \\[[0-9.]+\\] (comparing the final bodies|the final bodies' rows made)")
+string(REGEX REPLACE ".*\\[([0-9]+)[.0-9]*\\] comparing the final bodies.*" "\\1" compare_from "${compared}")
+string(REGEX REPLACE ".*\\[([0-9]+)[.0-9]*\\] the final bodies' rows made.*" "\\1" compare_to "${compared}")
+if(NOT compare_from MATCHES "^[0-9]+$" OR NOT compare_to MATCHES "^[0-9]+$")
+  string(APPEND failed "\n  the trace does not tell when the final bodies were compared: ${compared}")
+else()
+  math(EXPR compare_seconds "${compare_to} - ${compare_from}")
+  message("${label}: the final bodies compared in ${compare_seconds} s")
+  if(compare_seconds GREATER 60)
+    string(APPEND failed "\n  the final bodies' comparison took ${compare_seconds} s (at most 60): the trace's cut ran on past its 4 s")
+  endif()
+endif()
+
 # Shell2 (item 14): its row, and from the JSON report its inputs, its
 # change against the file's, its faces' verdict and its note.
 string(REGEX MATCH "\n +14 [^\n]*" row "${out}")
 string(STRIP "${row}" row)
 set(shell "")
 file(READ "${report_file}" report)
+mitcad_slow_items("${label}" "${report}")
 string(JSON count ERROR_VARIABLE no_items LENGTH "${report}" designs 0 items)
 if(no_items)
   set(count 0)
@@ -125,10 +185,21 @@ if(count GREATER 0)
   math(EXPR last "${count} - 1")
   foreach(i RANGE ${last})
     string(JSON name GET "${report}" designs 0 items ${i} name)
+    string(JSON outcome GET "${report}" designs 0 items ${i} outcome)
+    # Every item's outcome: the insert (the first) builds nothing, Fillet6
+    # falls back (mitcad#5055), the rest are parametric.
+    set(expected parametric)
+    if(i EQUAL 0)
+      set(expected skipped)
+    elseif(name STREQUAL "Fillet6")
+      set(expected fallback)
+    endif()
+    if(NOT outcome STREQUAL expected)
+      string(APPEND failed "\n  ${name}: ${outcome}, expected ${expected}")
+    endif()
     if(NOT name STREQUAL "Shell2")
       continue()
     endif()
-    string(JSON outcome GET "${report}" designs 0 items ${i} outcome)
     set(shell "outcome ${outcome}")
     foreach(key IN ITEMS verified input_provenance change_difference geometric_check geometric_deviation note)
       string(JSON value ERROR_VARIABLE missing GET "${report}" designs 0 items ${i} ${key})
@@ -150,9 +221,9 @@ endif()
 string(REGEX MATCHALL "\n  body [^\n]*" bodies "${out}")
 string(REPLACE "\n  " "\n    " bodies "${bodies}")
 
-# Shell2 is parametric with its inputs read. Whether it is verified is
-# cli.f3d_rounded_shell_offsets' check: since mitcad#5236 it is (the stored
-# wall rebuilt, its inner faces the exact offsets). This check prints it.
+# Shell2 is parametric with its inputs read. Whether it is verified is the
+# offsets' check: since mitcad#5236 it is (the stored wall rebuilt, its
+# inner faces the exact offsets). This check prints it.
 set(shell_ok TRUE)
 if(NOT row MATCHES "Shell2" OR NOT row MATCHES "ShellFeature +parametric +-> F[0-9]+")
   set(shell_ok FALSE)

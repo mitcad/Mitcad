@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "../browser/DocumentSnapshot.hpp"
+#include "../framework/BackgroundCheck.hpp"
 #include "../framework/DialogFolders.hpp"
 #include "../framework/Dialogs.hpp"
 #include "../framework/Theme.hpp"
@@ -26,6 +27,7 @@
 #include <QRegularExpression>
 #include <QSet>
 #include <QSettings>
+#include <QSignalBlocker>
 #include <QStandardPaths>
 #include <QTextStream>
 #include <QVariantMap>
@@ -679,6 +681,7 @@ PrintSettings PrintSettings::load() {
   print.deviation = std::clamp(settings.value(QStringLiteral("deviation"), print.deviation).toDouble(), 0.001, 10.0);
   print.angle = std::clamp(settings.value(QStringLiteral("angle"), print.angle).toDouble(), 0.5, 90.0);
   print.reuseWindow = settings.value(QStringLiteral("reuseWindow"), print.reuseWindow).toBool();
+  print.mergeOnePart = settings.value(QStringLiteral("mergeOnePart"), print.mergeOnePart).toBool();
   return print;
 }
 
@@ -695,6 +698,7 @@ void PrintSettings::save() const {
   settings.setValue(QStringLiteral("deviation"), deviation);
   settings.setValue(QStringLiteral("angle"), angle);
   settings.setValue(QStringLiteral("reuseWindow"), reuseWindow);
+  settings.setValue(QStringLiteral("mergeOnePart"), mergeOnePart);
 }
 
 namespace {
@@ -1139,11 +1143,53 @@ QComboBox* slicerComboBox(const QVector<Slicer>& found, const Slicer& current, c
     // The bundle's folder, not the inside of a bundle picked as "Name.app/";
     // a Flatpak launcher's, not flatpak's.
     rememberDialogFolder(DialogGroup::Program, slicerPickedFolderPath(program, chosenSlicer));
-    combo->insertItem(index, itemLabel(chosenSlicer), slicerData(chosenSlicer));
-    combo->setCurrentIndex(index);
-    combo->setProperty("previous", index);
+    // Before Other program…, the last entry: the found slicers may have
+    // come in while the file dialog was open (mitcad#5518).
+    const int at = combo->count() - 1;
+    combo->insertItem(at, itemLabel(chosenSlicer), slicerData(chosenSlicer));
+    combo->setCurrentIndex(at);
+    combo->setProperty("previous", at);
   });
   return combo;
+}
+
+void setFoundSlicers(QComboBox* combo, const QVector<Slicer>& found, const Slicer& current,
+                     const QString& noneLabel) {
+  // No change is told: the choice stays what it was (the Settings window
+  // saves on a change).
+  const QSignalBlocker blocker(combo);
+  const auto slicerAt = [combo](int index) {
+    const QVariant data = combo->itemData(index);
+    return index <= 0 || data.toString() == kBrowse ? Slicer{} : slicerFromData(data);
+  };
+  const bool onOther = combo->currentData().toString() == kBrowse;
+  const Slicer selected = slicerAt(combo->currentIndex());
+  const Slicer previous = slicerAt(combo->property("previous").toInt());
+  // As slicerComboBox lists them, and after them the programs chosen by
+  // hand meanwhile.
+  QVector<Slicer> listed = found;
+  if (current.isValid() && !listed.contains(current)) {
+    listed.prepend(current);
+  }
+  for (int i = 1; i < combo->count(); ++i) {
+    const Slicer slicer = slicerAt(i);
+    if (slicer.isValid() && !listed.contains(slicer)) {
+      listed << slicer;
+    }
+  }
+  const QString otherLabel = combo->itemText(combo->count() - 1);
+  combo->clear();
+  combo->addItem(noneLabel, slicerData(Slicer{}));
+  for (const Slicer& slicer : std::as_const(listed)) {
+    combo->addItem(itemLabel(slicer), slicerData(slicer));
+    combo->setItemData(combo->count() - 1, slicer.describe(), Qt::ToolTipRole);
+  }
+  combo->addItem(otherLabel, kBrowse);
+  const auto indexOf = [&listed](const Slicer& slicer) {
+    return slicer.isValid() ? static_cast<int>(listed.indexOf(slicer)) + 1 : 0;
+  };
+  combo->setCurrentIndex(onOther ? combo->count() - 1 : indexOf(selected));
+  combo->setProperty("previous", indexOf(previous));
 }
 
 Slicer slicerOf(const QComboBox* combo) {
@@ -1268,12 +1314,23 @@ bool printPlatesAtStart(int plates, bool printableSelection, bool isolated) {
 
 SlicerPreferencesBox::SlicerPreferencesBox(QWidget* parent) : QGroupBox(tr("3D Print"), parent) {
   auto* form = new QFormLayout(this);
-  const QVector<Slicer> found = findSlicers();
   const Slicer current = PrintSettings::load().slicer;
-  m_slicers = slicerComboBox(found, current,
-                             found.isEmpty() ? tr("Folder only")
-                                             : tr("Automatic: %1").arg(found.first().name),
-                             this);
+  // The saved choice at once; the slicers are looked for off the UI thread
+  // (mitcad#5518: a real-time scanner checks each folder and program
+  // probed), the first entry says "Looking…" until they are found.
+  m_slicers = slicerComboBox({}, current, tr("Looking…"), this);
+  runBackgroundCheck(
+      this, QStringLiteral("Preferences slicer search"), [] { return findSlicers(); },
+      [this, current](const QVector<Slicer>& found) {
+        setFoundSlicers(m_slicers, found, current,
+                        found.isEmpty() ? tr("Folder only") : tr("Automatic: %1").arg(found.first().name));
+        QStringList names;
+        for (const Slicer& slicer : found) {
+          names << slicer.name;
+        }
+        qDebug().noquote() << QStringLiteral("Preferences: slicers found: %1")
+                                  .arg(names.isEmpty() ? QStringLiteral("none") : names.join(QStringLiteral(", ")));
+      });
   m_slicers->setToolTip(tr("The program 3D Print sends the files to"));
   // Its entries name programs with their paths: a long path neither widens
   // Preferences nor sets its minimum width (mitcad#690); each entry's

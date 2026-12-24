@@ -768,3 +768,100 @@ fn the_command_line_defines_inserts_edits_and_explodes_a_block() {
     assert!(d.model.get(h).is_none());
     assert_eq!(lines(&d.model).len(), 2);
 }
+
+/// While a block is edited in place in a sheet's paper space, all that the
+/// sheet's model space viewports show is drawn faded, as the rest of the
+/// sheet is (mitcad#6121): with the sheet's plot styles shown too, but not
+/// in another sheet's viewports, the model space's own view or a plot.
+#[test]
+fn a_sheets_viewports_fade_while_a_block_is_edited_in_place_on_the_sheet() {
+    use crate::plot::{PlotPens, display_view, plot_view};
+    use crate::render::{ViewTiles, render_view_holding};
+
+    let mut d = Drafting::new();
+    let block = door(&mut d);
+    let layer = layer0(&d);
+    // The model space: a line, and one drawn through a reference.
+    line(&mut d, [0.0, 20.0], [10.0, 20.0]);
+    let in_model = d
+        .insert_block(
+            &SpaceId::Model,
+            Common::on(layer),
+            &InsertSpec::at(block, [0.0, 0.0]),
+        )
+        .unwrap();
+    let sheet = SpaceId::Paper("P1".to_string());
+    for key in ["P1", "P2"] {
+        d.papers.insert(key.to_string(), Store::new());
+    }
+    let on_sheet = d
+        .insert_block(
+            &sheet,
+            Common::on(layer),
+            &InsertSpec::at(block, [100.0, 100.0]),
+        )
+        .unwrap();
+
+    let spec = ViewSpec {
+        window: Rect::new([-50.0, -50.0], [50.0, 50.0]),
+        pixel: 0.01,
+        viewport_scale: Some(1.0),
+        frozen_layers: Vec::new(),
+        view_height: None,
+    };
+    let none = |_: &Entity| false;
+    // Each pen's opacity and how many lines it draws.
+    let pens_of = |tiles: ViewTiles| -> Vec<(Option<u8>, usize)> {
+        tiles
+            .tiles
+            .iter()
+            .flat_map(|t| &t.groups)
+            .map(|g| (g.alpha, g.lines.len()))
+            .collect()
+    };
+    let shown = |d: &Drafting, sheet: Option<&str>| {
+        let known = HashSet::new();
+        pens_of(render_view_holding(d, &SpaceId::Model, &spec, &known, &[], &none, sheet).unwrap())
+    };
+    let pens = PlotPens::new(&d, None, true, 1.0);
+    let with_styles = |d: &Drafting| {
+        let known = HashSet::new();
+        pens_of(
+            display_view(
+                d,
+                &SpaceId::Model,
+                &spec,
+                &known,
+                &[],
+                &none,
+                Some("P1"),
+                &pens,
+            )
+            .unwrap(),
+        )
+    };
+    let plotted =
+        |d: &Drafting| pens_of(plot_view(d, &SpaceId::Model, &spec, &pens, &none).unwrap());
+    let plain = vec![(None, 2)];
+    let faded = vec![(Some(128), 2)];
+    assert_eq!(shown(&d, Some("P1")), plain, "nothing is edited yet");
+
+    let before = style_key(&d);
+    d.open_block_edit(&sheet, Some(on_sheet), None).unwrap();
+    assert_ne!(style_key(&d), before, "a view asks for its tiles again");
+    assert_eq!(shown(&d, Some("P1")), faded);
+    assert_eq!(with_styles(&d), faded);
+    assert_eq!(shown(&d, Some("P2")), plain, "another sheet's viewport");
+    assert_eq!(shown(&d, None), plain, "the model space's own view");
+    assert_eq!(plotted(&d), plain, "a plot draws the drawing as it is");
+    d.close_block_edit(false).unwrap();
+    assert_eq!(shown(&d, Some("P1")), plain);
+
+    // Edited in the model space: a viewport shows the working copy as it
+    // is and the rest faded, as the model space's own view does.
+    d.open_block_edit(&SpaceId::Model, Some(in_model), None)
+        .unwrap();
+    let mut both = shown(&d, Some("P1"));
+    both.sort();
+    assert_eq!(both, [(None, 1), (Some(128), 1)]);
+}

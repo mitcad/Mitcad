@@ -150,7 +150,7 @@ wait-idle
 command view.fit
 wait-idle
 mark
-button '^Show profiles$' paletteProfiles
+button '^Profiles$' paletteProfiles
 wait-log '^View profile outlines: 5 regions, ([1-9][0-9]*) of \1 edges drawn by their curves$'
 wait-idle
 command view.turn_up

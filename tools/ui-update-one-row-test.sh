@@ -29,7 +29,7 @@ trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 for name in first second; do
   "$cli" run "$here/ui-scripts/panel-message-top.json" --save "$work/$name.mitcad" || exit 1
 done
-export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=100
+export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/update-one-row.mitcad-ui
 # MITCAD_NO_UPDATE_CHECK stays set (ui-test-lib.sh): no automatic check and
 # no request; the fake offer answers Check for Updates all the same.

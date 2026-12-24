@@ -41,7 +41,7 @@ mkdir -p "$workshop"
 printf 'notes\n' > "$workshop/notes.txt"
 echo "ok   the folder is made"
 
-export MITCAD_TEST_WORKSHOP=$workshop MITCAD_TEST_STEP_MS=100
+export MITCAD_TEST_WORKSHOP=$workshop
 export MITCAD_TEST_UNREACHABLE=https://127.0.0.1:9/nobody/nothing.git
 export MITCAD_TEST_INPUT=$here/ui-scripts/project-local-subfolder.mitcad-ui
 ui_start_display

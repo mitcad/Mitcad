@@ -4,7 +4,7 @@
 # 10 x 20 mm rectangle sketched on XZ (F1), extruded 5 mm (F2), so the body
 # is 5 mm deep along Y.
 #   1. No names: the Browser's Origin rows read XY, XZ and YZ.
-#   2. Preferences › Display › Origin planes › Names…: Top, Front and Right
+#   2. Preferences › 3D View › Origin planes › Names…: Top, Front and Right
 #      typed for XY, XZ and YZ; saved with Preferences' OK, the rows renamed
 #      at once.
 #   3. Each named row picks its own plane: Create Sketch on Top starts on
@@ -36,7 +36,7 @@ expect-near ${depth} 5
 
 # 2. Three names typed in Preferences.
 mark
-command tools.preferences.display
+command tools.preferences.view3d
 focus-dialog '^(Preferences|Settings)$'
 focus-widget originPlaneNames
 key space
@@ -102,7 +102,7 @@ wait-idle
 
 # 4. Front cleared: XZ again, the others kept.
 mark
-command tools.preferences.display
+command tools.preferences.view3d
 focus-dialog '^(Preferences|Settings)$'
 focus-widget originPlaneNames
 key space

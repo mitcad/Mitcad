@@ -14,8 +14,29 @@
 #   5. The cube at 150 %: the body follows, its front region still turns.
 #   6. Body2 in its place (replace); its box made taller: the corner draws
 #      it anew; Restore Orientation Cube: the standard cube.
-#   7. Body2 again, then its box deleted: the standard cube is back by
-#      itself; Restore Orientation Cube is off again.
+#   7. Body2 again, then its box deleted: its last copy stays in the corner
+#      (mitcad#6379) and its regions still open the menu, whose Restore
+#      Orientation Cube gives the standard cube back.
+#   8. Body1 again with the cube at 75 % (mitcad#5886): its regions hover
+#      ("Orientation cube hover right", "... front"), a click turns the
+#      view to Front, a drag orbits it, selecting nothing, and its menu
+#      opens; back to 100 %.
+#   9. A body of a component turned 90° about Z and moved (mitcad#5886):
+#      the same wide flat box lies in the corner long along the design's Y
+#      ("Orientation cube body extent: x 0.44, y 0.87, z 0.22", Body1's
+#      x 0.87, y 0.44), as the design shows it; its right region turns the
+#      view to Right.
+#  10. Another design in a window of its own shows the same body, lying the
+#      same way (mitcad#6379); its right region turns the view there; the
+#      first design's window keeps it too.
+#  11. Another design in the same window (mitcad#6049): with Open in the
+#      current window on, New Design in the first design's window (its
+#      changes not saved) installs the new design there; the body stays in
+#      the corner (mitcad#6379). The setting is turned off again. Restore
+#      Orientation Cube there gives the standard cube in the other window
+#      too, for the next run, which has the same settings.
+# Run by tools/ui-cube-body-test.sh (Linux), tools/ui-windows-cube-body-test.ps1
+# (Windows) and tools/ui-macos-cube-body-test.sh (macOS).
 expect-ever 'View area' 30
 wait-idle
 expect-ever '^Orientation cube front at ' 30
@@ -55,6 +76,7 @@ qt-choice cubeBodyChoice 'Body1'
 button '^OK$'
 wait-log '^Orientation cube body chosen: Body1$'
 wait-log '^Orientation cube body: [0-9]+ triangles, [0-9]+ directions$'
+wait-log '^Orientation cube body extent: x 0\.87, y 0\.44, z 0\.22$'
 focus-main
 wait-log '^Orientation cube right at ' 30
 wait-idle
@@ -113,6 +135,7 @@ wait-log '^Context menu Cube Size: '
 popup 'Cube Size/100 %'
 wait-log '^Orientation cube size 100 %$'
 wait-idle
+wait-log '^Orientation cube front at ' 30
 
 # 6. Body2 in its place; its box made taller; Restore.
 mark
@@ -146,7 +169,7 @@ wait-log '^Orientation cube restored \(from the menu\)$'
 wait-log '^Orientation cube body: none \(the cube\)$'
 wait-idle
 
-# 7. Body2 again, then deleted: the cube is back by itself.
+# 7. Body2 again, then deleted: its last copy stays until Restore.
 wait-log '^Orientation cube front at ' 30
 mark
 pointer-logged press '^Orientation cube front at ' right
@@ -159,17 +182,211 @@ button '^OK$'
 wait-log '^Orientation cube body chosen: Body2$'
 focus-main
 wait-idle
+wait-log '^Orientation cube front at ' 30
 mark
 model-command '{"cmd":"delete_feature","uid":"${tall}"}'
 expect-model-bodies 1 8000
-wait-log '^Orientation cube restored \(body removed\)$'
+wait-idle
+expect-no-log '^Orientation cube body: '
+expect-no-log '^Orientation cube restored '
+mark
+pointer-logged press '^Orientation cube front at ' right
+pointer-logged release '^Orientation cube front at ' right
+wait-log '^Context menu: Home \| Camera \| '
+wait-log '^Context menu Restore Orientation Cube: on$'
+popup 'Restore Orientation Cube'
+wait-log '^Orientation cube restored \(from the menu\)$'
 wait-log '^Orientation cube body: none \(the cube\)$'
+wait-idle
+wait-log '^Orientation cube front at ' 30
+
+# 8. Body1 again, the cube at 75 % (mitcad#5886): its regions hover, a
+# click turns the view, a drag orbits it, and its menu opens.
+mark
+pointer-logged press '^Orientation cube front at ' right
+pointer-logged release '^Orientation cube front at ' right
+wait-log '^Context menu: Home \| Camera \| '
+popup 'Use Body as Orientation Cube…'
+focus-dialog '^Use Body as Orientation Cube$'
+qt-choice cubeBodyChoice 'Body1'
+button '^OK$'
+wait-log '^Orientation cube body chosen: Body1$'
+wait-log '^Orientation cube body: [0-9]+ triangles, [0-9]+ directions$'
+focus-main
+wait-idle
+wait-log '^Orientation cube front at ' 30
+mark
+pointer-logged press '^Orientation cube front at ' right
+pointer-logged release '^Orientation cube front at ' right
+wait-log '^Context menu Cube Size: '
+wait-log '^Context menu Restore Orientation Cube: on$'
+popup 'Cube Size/75 %'
+wait-log '^Orientation cube size 75 %$'
+wait-idle
+wait-log '^Orientation cube front at ' 30
+wait-log '^Orientation cube right at ' 30
+mark
+hover-logged '^Orientation cube right at '
+wait-log '^Orientation cube hover right$' 10
+hover-logged '^Orientation cube front at '
+wait-log '^Orientation cube hover front$' 10
+wait-idle
+mark
+click-logged '^Orientation cube front at '
+wait-log '^Camera direction -?0 1 -?0 up ' 30
+wait-idle
+wait-log '^Orientation cube front at ' 30
+mark
+pointer-logged press '^Orientation cube front at ' left
+pointer-logged move '^Orientation cube front at ' left 30 10
+pointer-logged move '^Orientation cube front at ' left 60 20
+pointer-logged release '^Orientation cube front at ' left 60 20
+wait-log '^Orientation cube pressed on '
+wait-log '^Camera direction ' 30
+wait-idle
+expect-selection 0 0
+expect-model-bodies 1 8000
+mark
+command view.iso
+wait-idle
+wait-log '^Orientation cube front at ' 30
+mark
+pointer-logged press '^Orientation cube front at ' right
+pointer-logged release '^Orientation cube front at ' right
+wait-log '^Context menu: Home \| Camera \| Cube Size \| Reset Cube Position \| Use Body as Orientation Cube… \| Restore Orientation Cube \| Set Current View as Home \| Reset Home \| Fit$'
+wait-log '^Context menu Restore Orientation Cube: on$'
+popup 'Cube Size/100 %'
+wait-log '^Orientation cube size 100 %$'
+wait-idle
+wait-log '^Orientation cube front at ' 30
+
+# 9. A body of a component turned 90° about Z and moved (mitcad#5886): the
+# same wide flat box, long along its component's X, lies in the corner long
+# along the design's Y, as the design shows it; its right region still
+# turns the view to Right.
+model-command '{"cmd":"create_component","name":"Turned","transform":{"translation":[0,-80,0],"rotation":{"axis":[0,0,1],"angle":"90 deg"}},"activate":true}'
+wait-idle
+model-command '{"cmd":"add_feature","def":{"type":"box","plane":{"type":"origin","plane":"xy"},"corner":[0,0],"length":40,"width":20,"height":10,"operation":"new_body"}}'
+expect-model-bodies 2 16000
+capture-model-text turned '{"query":"instances"}' 'component_name=Turned.body'
+model-command '{"cmd":"rename_body","uid":"${turned}","name":"TurnedBody"}'
 wait-idle
 wait-log '^Orientation cube front at ' 30
 mark
 pointer-logged press '^Orientation cube front at ' right
 pointer-logged release '^Orientation cube front at ' right
 wait-log '^Context menu: Home \| Camera \| '
+popup 'Use Body as Orientation Cube…'
+focus-dialog '^Use Body as Orientation Cube$'
+qt-choice cubeBodyChoice 'TurnedBody'
+button '^OK$'
+wait-log '^Orientation cube body chosen: TurnedBody$'
+wait-log '^Orientation cube body: [0-9]+ triangles, [0-9]+ directions$'
+wait-log '^Orientation cube body extent: x 0\.44, y 0\.87, z 0\.22$'
+focus-main
+wait-idle
+wait-log '^Orientation cube right at ' 30
+mark
+click-logged '^Orientation cube right at '
+wait-log '^Camera direction -1 -?0 -?0 up ' 30
+wait-idle
+expect-selection 0 0
+
+# 10. Another design (mitcad#6379): its window shows TurnedBody too, lying
+# as in its own design; this design's window keeps it.
+# Each view command waits for its camera direction: the cube's places are logged
+# just before it, and only when the view rests in another direction than before
+# (a view command that cuts the last one's turn short may log none).
+capture-document-window first
+mark
+command file.new_design
+wait-log '^Document window created: ' 30
+wait-log '^Document window active: ' 30
+wait-idle
+expect-document-windows 2
+capture-document-window second
+wait-log '^Orientation cube body: [0-9]+ triangles, [0-9]+ directions$'
+wait-log '^Orientation cube body extent: x 0\.44, y 0\.87, z 0\.22$'
+# The right region is in sight in the isometric view, in which a new design
+# opens: the top view first, so that the cube turns there and logs its places.
+mark
+command view.top
+wait-log '^Camera direction -?0 -?0 -1 up ' 30
+wait-idle
+mark
+command view.iso
+wait-log '^Camera direction -0\.577 0\.577 -0\.577 up ' 30
+wait-idle
+mark
+click-logged '^Orientation cube right at '
+wait-log '^Camera direction -1 -?0 -?0 up ' 30
+wait-idle
+expect-no-log '^Orientation cube body: none'
+focus-document-window first
+expect-document-window-active first
+wait-idle
+mark
+command view.iso
+wait-log '^Camera direction -0\.577 0\.577 -0\.577 up ' 30
+wait-idle
+mark
+pointer-logged press '^Orientation cube front at ' right
+pointer-logged release '^Orientation cube front at ' right
+wait-log '^Context menu: Home \| Camera \| '
+wait-log '^Context menu Restore Orientation Cube: on$'
+key Escape
+wait-idle
+
+# 11. Another design in the same window (mitcad#6049): New Design with Open
+# in the current window on replaces the first window's design (installed in
+# that window, MainWindow::installDocument): the body stays in the corner
+# (mitcad#6379) until Restore Orientation Cube, which clears it in every
+# window. The settings are shared by the Floating and the Docked run here,
+# so the setting is turned off again right after and the cube restored.
+set-setting documents/openInCurrentWindow true
+mark
+command file.new_design
+wait-log '^Save question: ' 30
+focus-dialog '^Save changes to .*\?$'
+button "^Don't Save$"
+expect-model-bodies 0 0
+set-setting documents/openInCurrentWindow false
+focus-main
+wait-idle
+expect-document-windows 2
+expect-document-window-active first
+expect-no-log '^Document window created: '
+expect-no-log '^Orientation cube body: '
+expect-no-log '^Orientation cube restored '
+# A new design opens in the isometric view: the front view turns its cube,
+# whose places are logged where it comes to rest (before the camera's line).
+mark
+command view.front
+wait-log '^Camera direction -?0 1 -?0 up ' 30
+wait-log '^Orientation cube front at ' 30
+mark
+pointer-logged press '^Orientation cube front at ' right
+pointer-logged release '^Orientation cube front at ' right
+wait-log '^Context menu: Home \| Camera \| '
+wait-log '^Context menu Restore Orientation Cube: on$'
+popup 'Restore Orientation Cube'
+wait-log '^Orientation cube restored \(from the menu\)$'
+wait-log '^Orientation cube body: none \(the cube\)$'
+wait-idle
+focus-document-window second
+expect-document-window-active second
+wait-idle
+mark
+command view.top
+wait-log '^Camera direction -?0 -?0 -1 up ' 30
+wait-idle
+mark
+command view.iso
+wait-log '^Camera direction -0\.577 0\.577 -0\.577 up ' 30
+wait-idle
+mark
+pointer-logged press '^Orientation cube front at ' right
+pointer-logged release '^Orientation cube front at ' right
 wait-log '^Context menu Restore Orientation Cube: off$'
 key Escape
 wait-idle

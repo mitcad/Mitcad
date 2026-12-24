@@ -800,12 +800,21 @@ impl Configurations {
 /// `16`); None for an expression that does not evaluate without
 /// parameters.
 pub fn constant_text(expression: &str) -> Option<String> {
+    constant_text_in(expression, None)
+}
+
+/// [`constant_text`] with a length or an angle in `unit` (its parameter's,
+/// as [`Configurations::designation_values`] gives it: `0.25 in` of an
+/// `in` parameter gives `0.25`); None: millimetres or degrees.
+pub fn constant_text_in(expression: &str, unit: Option<crate::expr::Unit>) -> Option<String> {
     let expr = Expr::parse(expression).ok()?;
     let context = crate::parameters::default_context();
     match expr.eval_value(&(), &context).ok()? {
         crate::expr::Value::Text(text) => Some(text),
         crate::expr::Value::Number(q) => {
-            let value = crate::expr::Unit::display_for(q.dims)
+            let value = unit
+                .filter(|unit| unit.dims() == q.dims)
+                .or_else(|| crate::expr::Unit::display_for(q.dims))
                 .map_or(q.value, |unit| unit.canonical_to_unit(q.value));
             Some(format_number(value, DEFAULT_DECIMALS))
         }

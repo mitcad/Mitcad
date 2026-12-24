@@ -1,0 +1,15 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "Measure on open edges of surface bodies (mitcad#6374, GitHub mitcad/Mitcad#1902), the design of tools/ui-measure-open-edges-test.sh: an open box and an open tube beside it, as reported. All geometry is synthetic. F1: a box 40 x 30 x 20 on XY from the origin, Body1 (F1.b0), whose top face Unstitch1 (F2) takes out into a surface body of its own (F2.b0), which RemoveBody1 (F3) deletes: Body1 is an open shell whose rim runs along the four walls' top edges at z = 20, 40, 30, 40 and 30 mm long, the one along y = 0 with its middle at (20, 0, 20). Sketch1 (F4) on XY: a circle c1 of radius 10 round (80, 15), which Extrude1 (F5) sweeps 20 up as a surface (F5.b0): a tube with an open circle at each end, 2 pi 10 = 62.83185307 mm round."},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [0, 0], "length": 40, "width": 30,
+   "height": 20, "operation": "new_body"}},
+  {"cmd": "add_feature", "def": {"type": "unstitch", "body": "F1.b0", "faces": ["F1:top"]}},
+  {"cmd": "add_feature", "def": {"type": "remove_body", "bodies": ["F2.b0"]}},
+  {"expect": {"feature": "F3", "status": "ok"}},
+  {"cmd": "sketch.create", "plane": "xy"},
+  {"cmd": "sketch.add_circle", "sketch": "F4", "center": [80, 15], "diameter": 20},
+  {"cmd": "add_feature", "def": {"type": "extrude", "surface": true, "operation": "new_body",
+   "curves": {"sketch": "F4", "curves": ["c1"]}, "extent": {"type": "distance", "distance": 20}}},
+  {"expect": {"feature": "F5", "status": "ok"}},
+  {"expect": {"bodies": 2}}
+]

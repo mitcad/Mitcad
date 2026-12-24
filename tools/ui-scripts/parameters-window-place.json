@@ -1,0 +1,7 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A design for tools/ui-scripts/parameters-window-place.mitcad-ui (mitcad#6043): two user parameters with comments and a box whose sizes are the model parameters, so that the Parameters window's table has rows in its columns."},
+  {"cmd": "add_parameter", "name": "Width", "unit": "mm", "expression": "40 mm", "comment": "The block's width"},
+  {"cmd": "add_parameter", "name": "Depth", "unit": "mm", "expression": "Width / 2", "comment": "Half the width"},
+  {"cmd": "add_feature", "name": "Block", "def": {"type": "box", "plane": "xy", "corner": [0, 0], "length": "40 mm", "width": "20 mm", "height": "5 mm", "operation": "new_body"}}
+]

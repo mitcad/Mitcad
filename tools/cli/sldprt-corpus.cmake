@@ -16,7 +16,7 @@
 # import wrote it into the file emptied before it), or when fewer parts pass than the
 # share MITCAD_SLDPRT_MIN_PASS (0 to 1; 0 when unset). Skipped without the
 # corpus. A part whose file holds the same bytes as another's is imported
-# once and counted with that one's outcome (mitcad#4853). A part of 120 s
+# once and counted with that one's outcome (mitcad#4853). A part of 30 s
 # or more prints where its time went, from its report (mitcad#5048), each
 # slow item with the steps of its translation (mitcad#2930), and where the
 # builds of its bodies of 100 stored faces or more went (mitcad#4954). The
@@ -30,16 +30,19 @@
 # not taken is listed with why (mitcad#5733).
 #
 #   cmake -DCLI=<mitcad-cli> -DWORK=<dir> [-DRUNNER=<mitcad_run_parallel>]
-#         [-DSHARD=<k> -DSHARDS=<n>] [-DSIZE=small|large -DLARGE=<bytes>]
+#         [-DSHARD=<k> -DSHARDS=<n> [-DTIMES=<file>] [-DSLOW=ON]]
 #         -P sldprt-corpus.cmake
 #
-# With SHARD and SHARDS, only the k-th of every n parts (in the sorted
-# list; k from 1): the corpus is n ctests that run beside each other
-# (sldprt.corpus.1 ... sldprt.corpus.n), each within the ctest's time.
-# With SIZE and LARGE, only the parts of at most LARGE bytes (small) or
-# of more (large) are dealt so: the large files are the slow ones (a
-# replayed history of many features, minutes each under a check's load),
-# and get more ctests of fewer parts each.
+# With SHARD and SHARDS, only the k-th of n shares of the parts: the corpus
+# is n ctests that run beside each other, each within the ctest's time.
+# TIMES names the parts' known times (sldprt-corpus-times.txt): the parts
+# of 30 s or more are left out, the other listed ones dealt so that
+# each share takes about as long (sldprt-corpus-deal.cmake), and the parts
+# not listed, all short, dealt in turn (in the sorted list). With SLOW
+# besides, only the parts of 30 s or more, dealt likewise
+# (the sldprt.corpus.* and, where a part is that slow, sldprt.corpus_slow.*
+# tests are the whole corpus, each part in one of them; mitcad#6059).
+# Without TIMES every n-th part is a share's.
 # With RUNNER, each part is imported in a child process of its own (this
 # script with -DPART=<file>), several at once, as the other corpus tests
 # do (MITCAD_CORPUS_JOBS, MITCAD_CORPUS_MEMORY; the child's limit a minute
@@ -66,9 +69,11 @@ if(NOT DEFINED LIMIT)
   endif()
 endif()
 set(over_limit "over its time limit")
-# A slow part (mitcad#5048): one of this many seconds or more (the time an
-# idle node is asked to import a part in), or over its time limit.
-set(slow 120)
+# A slow part (mitcad#5048): one of this many seconds or more (the parts
+# that belong to sldprt.corpus_slow.*, sldprt-corpus-deal.cmake), or over
+# its time limit.
+include("${CMAKE_CURRENT_LIST_DIR}/sldprt-corpus-deal.cmake")
+set(slow ${SLDPRT_SLOW_SECONDS})
 
 # Whether a part was slow in the run before this one (mitcad#5048): its
 # marker (`<WORK>/<id>.slow`, written by that run) says so, or its report
@@ -215,6 +220,8 @@ if(DEFINED PART)
   return()
 endif()
 
+# When this run began, for its step times (below).
+string(TIMESTAMP step_began "%s")
 set(roots "$ENV{MITCAD_SLDPRT_CORPUS}")
 if(roots STREQUAL "")
   message("sldprt corpus: skipped (MITCAD_SLDPRT_CORPUS not set)")
@@ -238,78 +245,118 @@ if(count EQUAL 0)
   return()
 endif()
 file(MAKE_DIRECTORY "${WORK}")
+# The known times of the parts, and the shares they are dealt to.
+set(sharing FALSE)
+if(DEFINED SHARD AND DEFINED SHARDS AND SHARDS GREATER 0)
+  set(sharing TRUE)
+endif()
+set(timed_ids "")
+if(sharing AND DEFINED TIMES)
+  sldprt_corpus_times_read("${TIMES}")
+  set(timed_ids ${sldprt_timed_slow} ${sldprt_timed_other})
+  if(SLOW)
+    sldprt_corpus_deal(${SHARDS} ${sldprt_timed_slow})
+  else()
+    sldprt_corpus_deal(${SHARDS} ${sldprt_timed_other})
+  endif()
+endif()
 # Each content once (mitcad#4853): a part whose file holds the same bytes as
 # an earlier one (a copy in another folder; about one part in six, 13 % of
 # the corpus's time) is not imported again but counted with that one's
-# outcome (`copies_<id>`). Two contents whose ids (the first 8 hex digits)
-# meet keep ids of their own.
-set(ids "")
-set(distinct "")
+# outcome (`copies_<id>`). Only files of one size can be copies, so only
+# those, and the files of a timed part's size, are read for it (a fifth of
+# the corpus's bytes); of the others each share reads its own parts, for
+# their ids (mitcad#6059: every test read the whole corpus first).
 foreach(part IN LISTS parts)
-  file(SHA256 "${part}" hash)
-  if(DEFINED content_${hash})
-    set(id "${content_${hash}}")
-    math(EXPR copies_${id} "${copies_${id}} + 1")
-    continue()
+  file(SIZE "${part}" bytes)
+  if(DEFINED of_size_${bytes})
+    set(of_size_${bytes} 2)
+  else()
+    set(of_size_${bytes} 1)
+  endif()
+endforeach()
+foreach(id IN LISTS timed_ids)
+  set(of_size_${sldprt_bytes_${id}} 2)
+endforeach()
+# The distinct contents: each one's first part, with its hash where it was
+# read (`-` where not) and its copies.
+set(distinct "")
+set(hashes "")
+set(n 0)
+foreach(part IN LISTS parts)
+  file(SIZE "${part}" bytes)
+  set(hash "-")
+  if(of_size_${bytes} GREATER 1)
+    file(SHA256 "${part}" hash)
+    if(DEFINED content_${hash})
+      math(EXPR copies_at_${content_${hash}} "${copies_at_${content_${hash}}} + 1")
+      continue()
+    endif()
+    set(content_${hash} ${n})
+  endif()
+  set(copies_at_${n} 1)
+  list(APPEND distinct "${part}")
+  list(APPEND hashes "${hash}")
+  math(EXPR n "${n} + 1")
+endforeach()
+# This share's parts, by their places among the distinct ones: the timed
+# ones dealt to it, the longest first, then its share of the others.
+set(places "")
+set(untimed 0)
+set(place 0)
+foreach(hash IN LISTS hashes)
+  string(SUBSTRING "${hash}" 0 8 id)
+  # (Another content whose id meets a timed one's counts as not listed.)
+  if(id IN_LIST timed_ids AND NOT DEFINED place_of_${id})
+    set(place_of_${id} ${place})
+  elseif(NOT SLOW)
+    if(sharing)
+      math(EXPR k "${untimed} % ${SHARDS} + 1")
+    endif()
+    if(NOT sharing OR k EQUAL SHARD)
+      list(APPEND places ${place})
+    endif()
+    math(EXPR untimed "${untimed} + 1")
+  endif()
+  math(EXPR place "${place} + 1")
+endforeach()
+set(first_places "")
+if(timed_ids)
+  foreach(id IN LISTS sldprt_dealt_${SHARD})
+    if(DEFINED place_of_${id})
+      list(APPEND first_places ${place_of_${id}})
+    endif()
+  endforeach()
+endif()
+set(places ${first_places} ${places})
+# Their ids, the first 8 hex digits of their contents' hashes. Two contents
+# of this share whose ids meet keep ids of their own.
+set(share_parts "")
+set(ids "")
+foreach(place IN LISTS places)
+  list(GET distinct ${place} part)
+  list(GET hashes ${place} hash)
+  if(hash STREQUAL "-")
+    file(SHA256 "${part}" hash)
   endif()
   string(SUBSTRING "${hash}" 0 8 id)
   if(id IN_LIST ids)
     list(LENGTH ids n)
     set(id "${id}-${n}")
   endif()
-  set(content_${hash} "${id}")
-  set(copies_${id} 1)
+  set(copies_${id} ${copies_at_${place}})
   list(APPEND ids "${id}")
-  list(APPEND distinct "${part}")
+  list(APPEND share_parts "${part}")
 endforeach()
-set(parts "${distinct}")
+set(parts "${share_parts}")
 list(LENGTH parts count)
-# Only the small or the large parts (by their file's size).
-set(size_label "")
-if(DEFINED SIZE AND DEFINED LARGE)
-  set(sized_parts "")
-  set(sized_ids "")
-  math(EXPR last "${count} - 1")
-  foreach(i RANGE ${last})
-    list(GET parts ${i} part)
-    file(SIZE "${part}" bytes)
-    if((SIZE STREQUAL "large" AND bytes GREATER LARGE)
-       OR (SIZE STREQUAL "small" AND NOT bytes GREATER LARGE))
-      list(GET ids ${i} id)
-      list(APPEND sized_parts "${part}")
-      list(APPEND sized_ids "${id}")
-    endif()
-  endforeach()
-  set(parts "${sized_parts}")
-  set(ids "${sized_ids}")
-  list(LENGTH parts count)
-  set(size_label " (${SIZE} parts)")
-  if(count EQUAL 0)
-    message("sldprt corpus: skipped (no ${SIZE} parts)")
-    return()
-  endif()
+if(count EQUAL 0)
+  message("sldprt corpus: skipped (no parts in this part of the corpus)")
+  return()
 endif()
-# This shard's parts: the k-th of every n.
-if(DEFINED SHARD AND DEFINED SHARDS AND SHARDS GREATER 1)
-  set(shard_parts "")
-  set(shard_ids "")
-  math(EXPR last "${count} - 1")
-  foreach(i RANGE ${last})
-    math(EXPR k "${i} % ${SHARDS} + 1")
-    if(k EQUAL SHARD)
-      list(GET parts ${i} part)
-      list(GET ids ${i} id)
-      list(APPEND shard_parts "${part}")
-      list(APPEND shard_ids "${id}")
-    endif()
-  endforeach()
-  set(parts "${shard_parts}")
-  set(ids "${shard_ids}")
-  list(LENGTH parts count)
-  if(count EQUAL 0)
-    message("sldprt corpus: skipped (no parts in this part of the corpus)")
-    return()
-  endif()
+set(share_label "")
+if(SLOW)
+  set(share_label " (slow parts)")
 endif()
 # The parts counted: the contents imported and their copies.
 set(files 0)
@@ -317,8 +364,8 @@ foreach(id IN LISTS ids)
   math(EXPR files "${files} + ${copies_${id}}")
 endforeach()
 math(EXPR copied "${files} - ${count}")
-if(DEFINED SHARD AND DEFINED SHARDS AND SHARDS GREATER 1)
-  message("sldprt corpus: part ${SHARD} of ${SHARDS}${size_label}: ${files} parts (${count} imported, ${copied} copies of their files counted with them), ${LIMIT} s each at most")
+if(sharing)
+  message("sldprt corpus: part ${SHARD} of ${SHARDS}${share_label}: ${files} parts (${count} imported, ${copied} copies of their files counted with them), ${LIMIT} s each at most")
 else()
   message("sldprt corpus: ${files} parts (${count} imported, ${copied} copies of their files counted with them), ${LIMIT} s each at most")
 endif()
@@ -332,10 +379,15 @@ foreach(id IN LISTS ids)
 endforeach()
 # (A slow part's trace of this run is no older than this.)
 string(TIMESTAMP run_started "%s")
+math(EXPR step_dealing "${run_started} - ${step_began}")
 set(jobs "$ENV{MITCAD_CORPUS_JOBS}")
 if(DEFINED RUNNER AND NOT jobs STREQUAL "1")
   # (One list per part of the corpus: they run beside each other.)
-  set(list "${WORK}/parts${SIZE}${SHARD}.txt")
+  set(list_name "parts")
+  if(SLOW)
+    string(APPEND list_name "-slow")
+  endif()
+  set(list "${WORK}/${list_name}${SHARD}.txt")
   file(WRITE "${list}" "")
   foreach(i RANGE ${last})
     list(GET ids ${i} id)
@@ -364,6 +416,8 @@ else()
     check_part("${part}" "${id}")
   endforeach()
 endif()
+string(TIMESTAMP step_imported "%s")
+math(EXPR step_imports "${step_imported} - ${run_started}")
 # The outcomes by kind, each content counted as many times as there are
 # parts of it (its copies).
 set(kinds "")
@@ -617,18 +671,17 @@ endforeach()
 # a check keeps no lines of a passing test, so the census summed over the
 # shards is read from these files after the check.
 set(census_name "listed-census")
-if(DEFINED SIZE AND DEFINED LARGE)
-  string(APPEND census_name "-${SIZE}")
+if(SLOW)
+  string(APPEND census_name "-slow")
 endif()
-if(DEFINED SHARD AND DEFINED SHARDS AND SHARDS GREATER 1)
+if(sharing)
   string(APPEND census_name "-${SHARD}-of-${SHARDS}")
 endif()
 string(TIMESTAMP census_at "%Y-%m-%dT%H:%M:%SZ" UTC)
 list(JOIN listed_lines "\n" listed_text)
 file(WRITE "${WORK}/${census_name}.txt" "${census_at}\n${listed_census}\n${listed_text}\n")
 # Where a slow part's time went (mitcad#5048), from its report of this run:
-# a part of `slow` seconds or more (the time an idle node is asked to
-# import a part in) prints its steps' times (`step_seconds`: its stored
+# a part of `slow` seconds or more prints its steps' times (`step_seconds`: its stored
 # bodies built, its feature history, the rest) and each replayed item's
 # time of 1 s or more with its definitions' part of it (the rest of an
 # item's time is its translation and its checks), all on the import's clock, so
@@ -802,6 +855,26 @@ foreach(i RANGE ${last})
   slow_report("${id}")
   slow_trace("${id}" "${part}")
 endforeach()
+# Where this test's own time went (mitcad#6059): the corpus listed and
+# dealt, the imports (and their own times' sum, which over the imports'
+# time is how many ran at once), the reports counted.
+set(own_tenths 0)
+foreach(id IN LISTS ids)
+  if(EXISTS "${WORK}/${id}.json")
+    file(READ "${WORK}/${id}.json" json)
+    string(JSON seconds ERROR_VARIABLE json_error GET "${json}" seconds)
+    if(NOT json_error)
+      tenths("${seconds}" seconds)
+      if(seconds MATCHES "^([0-9]+)\\.([0-9])$")
+        math(EXPR own_tenths "${own_tenths} + ${CMAKE_MATCH_1} * 10 + ${CMAKE_MATCH_2}")
+      endif()
+    endif()
+  endif()
+endforeach()
+math(EXPR own_seconds "${own_tenths} / 10")
+string(TIMESTAMP step_counted "%s")
+math(EXPR step_counting "${step_counted} - ${step_imported}")
+message("sldprt corpus: step times: dealt in ${step_dealing} s, imported in ${step_imports} s (${own_seconds} s of imports), counted in ${step_counting} s")
 if(no_report GREATER 0)
   message(FATAL_ERROR "sldprt corpus: ${no_report_imports} of ${count} imports ended without a report (${no_report} of ${files} parts)")
 endif()

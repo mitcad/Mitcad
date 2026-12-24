@@ -2,9 +2,11 @@
 # After toolbar-button-order.mitcad-ui, the application started again on
 # the same settings (mitcad#3396): Sketch › Create's buttons in the order
 # set (Arcs right after Lines, the two pins before Dimension), its menu in
-# the default's order with Chamfer added last; Reset This Group from Create's caption gives the
-# default's order back, and Preferences › Restore Default Layout leaves
-# the settings as the next run expects them.
+# the default's order with Chamfer added last; Reset This Group from the
+# Arcs button's right-click menu (mitcad#6257, GitHub #1862) asks and gives
+# the default's order back, after which neither the button's menu nor
+# Create's caption offers it; and Preferences › Restore Default Layout
+# leaves the settings as the next run expects them.
 expect-ever 'View area' 30
 wait-idle
 command sketch.create
@@ -28,18 +30,34 @@ expect-popup-entries '^Lines \| Point \| Rectangles \| Circles \| Arcs \| Other 
 key Escape
 wait-idle
 
-# Reset This Group: the default's order, the pins gone.
+# Reset This Group from a toolbar button's menu, after the other entries of
+# its group: the default's order, the pins gone.
 mark
-context-menu-logged '^Ribbon SKETCH/CREATE at ' 'Reset This Group'
+context-menu-logged '^Ribbon split SKETCH/CREATE/Arcs at ' 'Reset This Group'
+wait-log '^Toolbar menu SKETCH/CREATE/Arcs sketch\.arc: .*Move to Group[^|]* [|] Also Show in Group.* [|] Reset This Group( [|] - [|] [^|]*Quick Access)?$'
+focus-dialog '^(Reset This Group|Reset the Create group[?])$'
+button '^Reset$'
+focus-main
+wait-log '^Toolbar group reset: SKETCH/CREATE \(2 pins cleared\)$'
 wait-log '^Ribbon groups made again from the layout$'
 wait-log '^Ribbon group SKETCH/CREATE buttons: sketch\.line, sketch\.point, sketch\.rectangle, sketch\.circle, sketch\.arc, sketch\.dimension$'
 expect-no-log '^Ribbon group SKETCH/CREATE button order: '
+wait-log '^Ribbon split SKETCH/CREATE/Arcs at '
 wait-idle
 sleep 300
+# Nothing left to reset: disabled in the button's and the caption's menu.
+context-menu-logged '^Ribbon split SKETCH/CREATE/Arcs at ' keep-open
+expect-popup-entries '^Pin to Toolbar.*\| Reset This Group \(disabled\)'
+key Escape
+wait-idle
+context-menu-logged '^Ribbon SKETCH/CREATE at ' keep-open
+expect-popup-entries '^Move Group Left.*\| Reset This Group \(disabled\)'
+key Escape
+wait-idle
 
 # Restore Default Layout (Modify's Chamfer back).
 mark
-command tools.preferences.display
+command tools.preferences.appearance
 focus-dialog '^(Preferences|Settings)$'
 focus-widget restoreDefaultLayout
 key space

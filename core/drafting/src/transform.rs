@@ -674,7 +674,8 @@ impl EntityKind {
             EntityKind::Region(r) => {
                 // Its loops (mitcad#5218); a mirror turns their sense, so
                 // each is run the other way to keep its area on its left.
-                // Its body is written anew from them.
+                // Its body (in the entity or the data storage) is written
+                // anew from them.
                 for l in &mut r.loops {
                     for e in &mut l.edges {
                         map_edge(e, m);
@@ -684,6 +685,7 @@ impl EntityKind {
                     }
                 }
                 r.body.clear();
+                r.stored.clear();
             }
             EntityKind::PdfUnderlay(u) => {
                 // Moved, scaled and turned (mirroring refused above).

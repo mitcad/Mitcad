@@ -60,3 +60,47 @@ relevant empty, invalid and busy states. For layout changes inspect both
 layouts at a narrow width with larger text. For color changes inspect light
 and dark appearances. Check keyboard operation and the affected automated
 checks. Report what was verified and any gaps.
+
+## Where a new preference goes
+
+Preferences' pages stand under five groups, in this order; each page starts
+with its name and one line saying what it holds, and its rows stand in titled
+sections by subject.
+
+| Group | Page | What it holds |
+|---|---|---|
+| Look | Appearance | The windows' look: theme, sizes, font, layout, menus and toolbars, selection and component colors, pointer and hints |
+| Look | 3D View | How the modeling view draws the model: camera, orientation cube, environment, light sources, edges and bodies, origin and planes, screen size |
+| Look | Browser and Timeline | What the Browser and the timeline show and how their rows look |
+| Look | Graphics | This computer's graphics: render device, render worker, anti-aliasing |
+| Work | General | Language, start and quit, windows and tabs |
+| Work | Design | Units, new designs, import tolerance, the values commands start with that several cards share (Default distance), picking |
+| Work | Sketch | How sketches open and finish, draw, select, dimension and look |
+| Work | Assembly | Joints and motion links, components, the folders assemblies search |
+| Work | Drawings | Drafting selection, corners, the colors drawings lie on |
+| Work | 3D Print | The slicer |
+| Work | One page per command card with settings of its own (Extrude, Selection card) | The card's own settings, named as the card is |
+| Files | Files and Saving, Git, Cache, Textures, Fonts, Suppliers | Files, saving and the folders and services files come from |
+| Input | Navigation | The mouse, trackpad, keys and 3D mouse |
+| Connect | MitCad Cloud, Links, AI Assistants, Updates, Diagnostics | Connections to services and the debug log |
+
+Rules:
+
+1. A new setting goes on the page of its subject, in the section of its
+   subject; never on General or on a page as a catch-all. Its row's control
+   has an object name, and the placement table
+   (`app/view/PreferencePages.cpp`, `preferenceRowPlaces`) names its page and
+   section; a row without a place is logged and fails the Preferences pages
+   UI test.
+2. A setting that only one command card reads goes on that card's page under
+   Work; a card that has none yet gets a new page named as the card. A
+   setting several cards share stays on its subject's page (Default distance
+   on Design), and each of those card pages says where it is in one line.
+3. A new page needs a group, an icon of `app/icons/`, its one line, and at
+   least one section; a new section is added to `preferenceSections`.
+4. A row with several settings side by side keeps 12 px or more between
+   settings (less between the parts of one setting): the placement splits
+   such a row at those gaps when its settings belong to different pages.
+5. The old page ids stay valid as aliases (`preferencePageAliases`): a link
+   or a remembered page naming one opens the page that holds the setting
+   asked for.

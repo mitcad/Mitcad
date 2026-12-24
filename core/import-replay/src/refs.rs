@@ -14,6 +14,10 @@ use crate::history::{Sig, StoredBody};
 use crate::report::{BodyReport, DeviationPart, DeviationSide};
 use std::sync::Arc;
 
+// Closed edges found as loops, wherever they start (mitcad#6120).
+mod closed_loops;
+pub(crate) use closed_loops::dressup_edge_match_on;
+
 // Planar faces for sketch and construction planes, and the planar faces and
 // edges kept by body version, shared with the FreeCAD import
 // (`mitcad-import-base`).
@@ -1280,7 +1284,7 @@ pub(crate) fn resolve_datum_edge<K: Kernel>(
     fp: &Fingerprint,
 ) -> Option<(BodyUid, EdgeName)> {
     resolve_edge(doc, fp).or_else(|| {
-        let found = dressup_edge_match(&ReplayEdges::of(doc), fp).ok()?;
+        let found = dressup_edge_match_on(doc, &ReplayEdges::of(doc), fp).ok()?;
         // (A sliver's other edge is no datum's.)
         match found.iter().filter(|e| !e.sliver_twin).collect::<Vec<_>>()[..] {
             [found] => Some((found.body, found.name.clone())),
@@ -1305,7 +1309,7 @@ pub fn resolve_file_edge_where<K: Kernel>(
             .map(|b| b.uid)
             .filter(|&b| keep(b))
             .collect();
-        let found = dressup_edge_match(&ReplayEdges::of(doc).only(&bodies), fp).ok()?;
+        let found = dressup_edge_match_on(doc, &ReplayEdges::of(doc).only(&bodies), fp).ok()?;
         match found.iter().filter(|e| !e.sliver_twin).collect::<Vec<_>>()[..] {
             [found] => Some((found.body, found.name.clone())),
             _ => None,
@@ -1941,6 +1945,14 @@ const BODY_CUT_SECONDS: f64 = 4.0;
 /// How long all the trace's cuts of an import may take, s (mitcad#4793).
 const CUT_SECONDS: f64 = 8.0;
 
+/// Whether a body's cuts of `took` s, given `budget` s, ran on well past
+/// them: twice the time and half a second more (mitcad#6179: a cut stopped
+/// "after 4 s" in the trace's words had run 110 s, as the geometry kernel's
+/// boolean did not stop when its limit was over).
+fn ran_on(took: f64, budget: f64) -> bool {
+    took > 2.0 * budget + 0.5
+}
+
 /// The trace's cuts of each body against the file's where their face
 /// counts agree and their volumes do not (mitcad#2930): where they differ.
 /// Each body's cuts stop after [`BODY_CUT_SECONDS`], all of them after
@@ -2087,9 +2099,17 @@ impl TraceCuts {
         };
         let only_replay = cut(replay, file);
         let only_file = cut(file, replay);
-        self.used += crate::since(started).as_secs_f64();
+        let took = crate::since(started).as_secs_f64();
+        self.used += took;
+        // (In which step the kernel's boolean ran on, its own line says:
+        // "boolean-trace:" on standard error, with this trace too.)
+        let past = if ran_on(took, budget) {
+            format!("; the cuts took {took:.1} s where they had {budget:.2} s")
+        } else {
+            String::new()
+        };
         format!(
-            "material only in the replay {}; only in the file {}",
+            "material only in the replay {}; only in the file {}{past}",
             only_replay.words(),
             only_file.words()
         )
@@ -2147,6 +2167,65 @@ impl TraceCuts {
 /// take the bodies as apart; the deviation says enough. (The stored
 /// geometry's own approximations, spline fits, lie within it.)
 const BOOLEANS_ABOVE: f64 = 0.01;
+
+/// The variable by which a design check accepts a known deviation of one
+/// stored body (mitcad#5907): `<faces>:<mm>`, the stored body of that many
+/// faces and the distance its replayed body may lie from it
+/// ([`AcceptedDeviation`]). The design checks set it from a row's
+/// `accepted deviation:` (`tools/cli/f3d-design-rows.cmake`); other
+/// imports leave it unset, and every body keeps [`BOOLEANS_ABOVE`].
+pub(crate) const ACCEPTED_DEVIATION_VARIABLE: &str = "MITCAD_IMPORT_ACCEPTED_DEVIATION";
+
+/// A known deviation of one stored body, accepted by its design's row
+/// (mitcad#5907): the stored body is told by its face count, and within
+/// `mm` of it the replayed body is measured by its points only, neither
+/// by the comparison's boolean differences nor by the trace's cuts. A body
+/// whose deviation the file's own construction makes (5ef2dbd5's plate:
+/// the file's rounding ends otherwise at one of two mirrored ends, 0.0216
+/// mm) would otherwise run booleans that never finish in their time.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct AcceptedDeviation {
+    pub faces: usize,
+    pub mm: f64,
+}
+
+impl AcceptedDeviation {
+    /// `<faces>:<mm>` ([`ACCEPTED_DEVIATION_VARIABLE`]); None for anything
+    /// else (no faces, a distance not above zero or not finite).
+    pub(crate) fn parse(text: &str) -> Option<Self> {
+        let (faces, mm) = text.trim().split_once(':')?;
+        let faces = faces.trim().parse::<usize>().ok().filter(|&f| f > 0)?;
+        let mm = mm
+            .trim()
+            .parse::<f64>()
+            .ok()
+            .filter(|m| m.is_finite() && *m > 0.0)?;
+        Some(Self { faces, mm })
+    }
+
+    /// The accepted distance for a stored body of `faces` faces, if it is
+    /// the accepted one.
+    pub(crate) fn for_faces(accepted: Option<Self>, faces: usize) -> Option<f64> {
+        accepted.filter(|a| a.faces == faces).map(|a| a.mm)
+    }
+
+    /// The comparison's `booleans_above` for a body with an accepted
+    /// distance: never lower than the options' own, and infinite stays.
+    pub(crate) fn booleans_above(own: f64, accepted: Option<f64>) -> f64 {
+        accepted.map_or(own, |mm| own.max(mm))
+    }
+}
+
+/// The accepted deviation of this import ([`ACCEPTED_DEVIATION_VARIABLE`]).
+fn accepted_deviation() -> Option<AcceptedDeviation> {
+    static ACCEPTED: std::sync::OnceLock<Option<AcceptedDeviation>> = std::sync::OnceLock::new();
+    *ACCEPTED.get_or_init(|| {
+        std::env::var(ACCEPTED_DEVIATION_VARIABLE)
+            .ok()
+            .as_deref()
+            .and_then(AcceptedDeviation::parse)
+    })
+}
 
 /// The file's stored bodies against the replay: each matched to the Mitcad
 /// body with the same signature (in its component, `components[k]` for
@@ -2258,6 +2337,9 @@ pub(crate) fn compare_bodies<K: Kernel>(
         };
         if let Some(i) = pair {
             let (uid, name, shape, mine) = &bodies[i];
+            // (A known deviation of this stored body accepted by the design's
+            // row, mitcad#5907: no booleans within it, no trace's cut.)
+            let accepted = AcceptedDeviation::for_faces(accepted_deviation(), sig.faces);
             report.mitcad = Some(format!("{uid} {name}"));
             report.uid = Some(*uid);
             report.mitcad_volume = Some(mine.volume);
@@ -2347,6 +2429,14 @@ pub(crate) fn compare_bodies<K: Kernel>(
                     eprintln!(
                         "import: {uid}: material only in the replay and only in the file not known: the bodies are not compared in this import"
                     );
+                } else if mine.faces == sig.faces
+                    && let Some(mm) = accepted
+                {
+                    // (No commas before the why's end: the design check
+                    // reads the why to its first comma.)
+                    eprintln!(
+                        "import: {uid}: material only in the replay and only in the file not known: its deviation up to {mm} mm is accepted by the design's row (mitcad#5907)"
+                    );
                 } else if mine.faces == sig.faces {
                     tick();
                     let cut_from = crate::now();
@@ -2409,9 +2499,18 @@ pub(crate) fn compare_bodies<K: Kernel>(
             // (Bodies of many faces by their points only, and only where
             // every body is to be measured; mitcad#5240.)
             let how = if in_turn {
-                let faces = |s: &K::Shape| kernel.faces(s).map_or(usize::MAX, |f| f.len());
+                // (The signatures' counts: asking the kernel for the faces
+                // measured the area of every one of them first, 2 s a body
+                // with two surfaces of thousands of spans, mitcad#6072.)
+                let faces = |sig: &Sig, s: &K::Shape| {
+                    if sig.faces > 0 {
+                        sig.faces
+                    } else {
+                        kernel.faces(s).map_or(usize::MAX, |f| f.len())
+                    }
+                };
                 how_measured(
-                    faces(shape).max(faces(&body.shape)),
+                    faces(mine, shape).max(faces(sig, &body.shape)),
                     identical,
                     measuring_every_body(),
                 )
@@ -2451,6 +2550,8 @@ pub(crate) fn compare_bodies<K: Kernel>(
                 if how == Measured::PointsOnly {
                     options.booleans_above = f64::INFINITY;
                 }
+                options.booleans_above =
+                    AcceptedDeviation::booleans_above(options.booleans_above, accepted);
                 let measured_from = crate::now();
                 compare_body(
                     kernel,
@@ -2493,9 +2594,15 @@ fn compare_body<K: Kernel>(
             sig.volume,
             mine.volume,
             if options.booleans_above.is_infinite() {
-                ", its deviation only (the same measures, or many faces)"
+                ", its deviation only (the same measures, or many faces)".to_owned()
+            } else if options.booleans_above > BOOLEANS_ABOVE {
+                // (A deviation the design's row accepts, mitcad#5907.)
+                format!(
+                    ", its boolean differences only past the {} mm the design's row accepts",
+                    options.booleans_above
+                )
             } else {
-                ""
+                String::new()
             }
         );
     }
@@ -2617,6 +2724,8 @@ pub(crate) fn body_compare_options(
         booleans_above,
         b_sliver_width: tolerance,
         resolution: tolerance * RESOLUTION_OF_TOLERANCE,
+        // (Both bodies' signatures hold their volumes, mitcad#6072.)
+        volumes: false,
         ..CompareOptions::default()
     }
 }
@@ -6052,8 +6161,9 @@ mod trace_cut_tests {
     use std::time::Instant;
 
     /// Cuts by the target's history: `slow` runs until its monitor stops
-    /// it (as the geometry kernel's booleans do, at most 30 s), `memory`
-    /// runs out of memory, `lost` fails, any other gives one piece.
+    /// it (as the geometry kernel's booleans do, at most 30 s), `deaf` runs
+    /// for 0.8 s and sees only then that it was stopped, `memory` runs out
+    /// of memory, `lost` fails, any other gives one piece.
     #[derive(Default)]
     struct Cuts {
         monitors: Mutex<Vec<Arc<RecomputeMonitor>>>,
@@ -6092,6 +6202,10 @@ mod trace_cut_tests {
                         pieces: Vec::new(),
                         touched: vec![false],
                     })
+                }
+                "deaf" => {
+                    std::thread::sleep(std::time::Duration::from_millis(800));
+                    Err(KernelError::failed("the operation was cancelled"))
                 }
                 "memory" => Err(KernelError::failed("cut: out of memory")),
                 "lost" => Err(KernelError::failed("the geometry kernel lost the faces")),
@@ -6190,6 +6304,22 @@ mod trace_cut_tests {
         );
         let took = begun.elapsed().as_secs_f64();
         assert!(took < 3.0, "the cuts took {took} s");
+    }
+
+    /// A cut the kernel ends long after its limit says how long it ran
+    /// (mitcad#6179), besides why it was stopped.
+    #[test]
+    fn a_cut_that_runs_on_past_its_limit_says_how_long() {
+        assert!(ran_on(110.0, 4.0));
+        assert!(!ran_on(4.2, 4.0));
+        let kernel = Cuts::default();
+        mitcad_model::monitor::pace_for_tests(Some(1.0));
+        let mut cuts = TraceCuts::with_limits(Vec::new(), 0.05, 1.0);
+        let told = cuts.differences(&kernel, &shape("deaf"), &shape("file"), 10);
+        let words = "material only in the replay not known: the cut was stopped after 0.05 s, the trace's time for a body; only in the file not known: the cut was not started: the body's first cut used the trace's 0.05 s for a body; the cuts took ";
+        assert!(told.starts_with(words), "{told}");
+        assert!(told.ends_with(" s where they had 0.05 s"), "{told}");
+        assert_eq!(kernel.calls.load(Ordering::Relaxed), 1);
     }
 
     /// Cuts that run out of memory or fail are told in words and return;
@@ -6318,6 +6448,10 @@ mod body_compare_tests {
         assert_eq!(same.samples, 100);
         assert_eq!(same.b_sliver_width, 0.01);
         let apart = body_compare_options(60.0, 1.0, false, 0.01, 1.0);
+        // Neither has its volumes measured again: the signatures hold them
+        // (mitcad#6072).
+        assert!(!same.volumes && !apart.volumes);
+        assert!(CompareOptions::default().volumes);
         assert_eq!(apart.booleans_above, BOOLEANS_ABOVE);
         assert_eq!(apart.seconds, Some(BODY_COMPARE_SECONDS));
         assert_eq!(apart.samples, 600);
@@ -6546,5 +6680,75 @@ mod deviation_part_tests {
             assert_eq!(how_measured(12, true, every_body), Measured::PointsOnly);
         }
         assert_eq!(how_measured(COMPARE_FACES + 1, false, false), Measured::No);
+    }
+}
+
+#[cfg(test)]
+mod accepted_deviation_tests {
+    //! A design row's accepted deviation of one stored body (mitcad#5907).
+    use super::*;
+
+    /// `<faces>:<mm>` is read; anything else (no faces, a distance of zero,
+    /// below or not finite, a missing part) is no accepted deviation.
+    #[test]
+    fn the_variable_names_the_body_by_its_faces_and_the_distance() {
+        assert_eq!(
+            AcceptedDeviation::parse("229:0.025"),
+            Some(AcceptedDeviation {
+                faces: 229,
+                mm: 0.025
+            })
+        );
+        assert_eq!(
+            AcceptedDeviation::parse(" 229 : 0.025 "),
+            Some(AcceptedDeviation {
+                faces: 229,
+                mm: 0.025
+            })
+        );
+        for wrong in [
+            "",
+            "229",
+            "0.025",
+            "0:0.025",
+            "229:0",
+            "229:-0.02",
+            "229:inf",
+            "229:NaN",
+            "x:0.02",
+            "229:0.02:1",
+        ] {
+            assert_eq!(AcceptedDeviation::parse(wrong), None, "{wrong:?}");
+        }
+    }
+
+    /// Only the stored body of the named face count gets the distance; the
+    /// others keep the comparison's own booleans (the import's 0.01 mm).
+    #[test]
+    fn only_the_named_body_is_accepted() {
+        let accepted = AcceptedDeviation::parse("229:0.025");
+        assert_eq!(AcceptedDeviation::for_faces(accepted, 229), Some(0.025));
+        assert_eq!(AcceptedDeviation::for_faces(accepted, 228), None);
+        assert_eq!(AcceptedDeviation::for_faces(None, 229), None);
+    }
+
+    /// The accepted distance raises the booleans' threshold, never lowers
+    /// it, and a body measured by its points only stays so.
+    #[test]
+    fn the_booleans_run_only_past_the_accepted_distance() {
+        let apart = body_compare_options(60.0, 1.0, false, 0.01, 1.0);
+        assert_eq!(
+            AcceptedDeviation::booleans_above(apart.booleans_above, Some(0.025)),
+            0.025
+        );
+        assert_eq!(
+            AcceptedDeviation::booleans_above(apart.booleans_above, None),
+            BOOLEANS_ABOVE
+        );
+        assert_eq!(
+            AcceptedDeviation::booleans_above(apart.booleans_above, Some(0.005)),
+            BOOLEANS_ABOVE
+        );
+        assert!(AcceptedDeviation::booleans_above(f64::INFINITY, Some(0.025)).is_infinite());
     }
 }

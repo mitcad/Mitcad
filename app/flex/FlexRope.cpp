@@ -45,6 +45,34 @@ QPointF unitOf(const QPointF& v, const QPointF& fallback) {
   return size > 1e-9 ? v / size : fallback;
 }
 
+// A band along a tube, `share` of its half width wide (at least `least`
+// pixels) and `shift` of it beside its middle; none where the half width is
+// under `from` pixels. One line for each stretch of about the same width,
+// not one for each piece: a hanging item of 400 points is painted in every
+// frame (mitcad#1952).
+void paintBand(QPainter& painter, const std::vector<QPointF>& centres, const std::vector<double>& halves,
+               const QColor& color, double share, double least, const QPointF& shift, double from) {
+  const std::size_t count = centres.size();
+  for (std::size_t first = 0; first + 1 < count;) {
+    const double half = 0.5 * (halves[first] + halves[first + 1]);
+    std::size_t last = first + 1;
+    while (last + 1 < count &&
+           std::abs(0.5 * (halves[last] + halves[last + 1]) - half) <= std::max(0.25, 0.03 * half)) {
+      ++last;
+    }
+    if (half >= from) {
+      QPolygonF line;
+      line.reserve(static_cast<qsizetype>(last - first + 1));
+      for (std::size_t i = first; i <= last; ++i) {
+        line << centres[i] + shift * half;
+      }
+      painter.setPen(QPen(color, std::max(least, share * half), Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+      painter.drawPolyline(line);
+    }
+    first = last;
+  }
+}
+
 } // namespace
 
 std::vector<RopeSample> ropeSamples(const FlexItem& item, const gp_Trsf& placement) {
@@ -162,19 +190,10 @@ void paintFlexRope(QPainter& painter, const std::vector<RopeSample>& samples, co
   painter.drawEllipse(centres.front(), halves.front(), halves.front());
   painter.drawEllipse(centres.back(), halves.back(), halves.back());
   const QPointF lit(-0.22, -0.22); // of the half width, towards the light
-  for (std::size_t i = 0; i + 1 < count; ++i) {
-    const double half = 0.5 * (halves[i] + halves[i + 1]);
-    painter.setPen(QPen(look.color, std::max(1.0, 1.2 * half), Qt::SolidLine, Qt::RoundCap));
-    painter.drawLine(centres[i] + lit * half, centres[i + 1] + lit * half);
-  }
-  for (std::size_t i = 0; i + 1 < count; ++i) {
-    const double half = 0.5 * (halves[i] + halves[i + 1]);
-    if (half < 3.0) {
-      continue; // too thin for a highlight of its own
-    }
-    painter.setPen(QPen(light, 0.35 * half, Qt::SolidLine, Qt::RoundCap));
-    painter.drawLine(centres[i] + lit * (2.0 * half), centres[i + 1] + lit * (2.0 * half));
-  }
+  painter.setBrush(Qt::NoBrush);
+  paintBand(painter, centres, halves, look.color, 1.2, 1.0, lit, 0.0);
+  // (Under 3 pixels it is too thin for a highlight of its own.)
+  paintBand(painter, centres, halves, light, 0.35, 0.0, lit * 2.0, 3.0);
   painter.restore();
 }
 

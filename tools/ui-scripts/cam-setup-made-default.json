@@ -1,0 +1,26 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "New Setup's made default Controller and Program Units (mitcad#6328): a cylinder 40 mm across and 60 long in a millimeter design without setups, a router and a lathe with a turning tool."},
+  {"cmd": "add_feature", "def": {"type": "cylinder", "plane": "xy", "center": [0, 0], "diameter": 40, "height": 60,
+    "operation": "new_body"}},
+  {"cmd": "cam_machine_put", "machine": {
+    "id": "router",
+    "machine": {"name": "Router", "controller": "grbl",
+                "travel": {"min": [0, 0, -100], "max": [500, 500, 0]},
+                "spindle": {"min_rpm": 8000, "max_rpm": 24000, "nose_diameter": 50, "nose_length": 80},
+                "max_feed": 5000, "rapid_feed": 6000},
+    "tools": {"tools": []}
+  }},
+  {"cmd": "cam_machine_put", "machine": {
+    "id": "lathe",
+    "machine": {"name": "Lathe", "controller": "fanuc_turning",
+                "travel": {"min": [-5, 0, -300], "max": [150, 0, 200]},
+                "spindle": {"min_rpm": 50, "max_rpm": 3000, "nose_diameter": 0, "nose_length": 0},
+                "max_feed": 5000, "rapid_feed": 20000,
+                "lathe": {"turret_stations": 8, "chuck_diameter": 160, "chuck_length": 50}},
+    "tools": {"tools": [
+      {"number": 1, "name": "Turning", "shape": {"kind": "turning", "nose_radius": 0.4},
+       "diameter": 20, "flute_length": 3, "length": 30}
+    ]}
+  }}
+]

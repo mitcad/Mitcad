@@ -1,0 +1,23 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT. GitHub #995's design as in fillet_wrapped_text_reported_t1.json (mitcad#6052): the w's, the first t's and the second t's end faces rounded with 0.25 one after another (Fillet11 to Fillet13), one body, every new fillet and the ten saved ones without a note; saved for fillet_wrapped_text_reported_reopen.json. The last steps of the design's one opening, after each letter's own script."},
+  {"cmd": "add_feature", "def": {"type": "fillet", "body": "F2.b0", "sets": [
+    {"faces": ["F4:end(r{t1.g8.c0})"], "size": {"type": "constant", "radius": 0.25}, "tangent_chain": true}]}},
+  {"cmd": "add_feature", "def": {"type": "fillet", "body": "F2.b0", "sets": [
+    {"faces": ["F4:end(r{t1.g16.c0})"], "size": {"type": "constant", "radius": 0.25}, "tangent_chain": true}]}},
+  {"cmd": "add_feature", "def": {"type": "fillet", "body": "F2.b0", "sets": [
+    {"faces": ["F4:end(r{t1.g19.c0})"], "size": {"type": "constant", "radius": 0.25}, "tangent_chain": true}]}},
+  {"expect": {"bodies": 1}},
+  {"expect": {"feature": "Fillet1", "status": "ok"}},
+  {"expect": {"feature": "Fillet2", "status": "ok"}},
+  {"expect": {"feature": "Fillet3", "status": "ok"}},
+  {"expect": {"feature": "Fillet4", "status": "ok"}},
+  {"expect": {"feature": "Fillet5", "status": "ok"}},
+  {"expect": {"feature": "Fillet6", "status": "ok"}},
+  {"expect": {"feature": "Fillet7", "status": "ok"}},
+  {"expect": {"feature": "Fillet8", "status": "ok"}},
+  {"expect": {"feature": "Fillet9", "status": "ok"}},
+  {"expect": {"feature": "Fillet10", "status": "ok"}},
+  {"expect": {"feature": "Fillet11", "status": "ok"}},
+  {"expect": {"feature": "Fillet12", "status": "ok"}},
+  {"expect": {"feature": "Fillet13", "status": "ok"}}
+]

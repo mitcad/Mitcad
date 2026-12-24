@@ -1,0 +1,6 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The holder of tools/ui-cut-preview-scope-test.sh (mitcad#6251), run in the folder of pair.mitcad: the pair linked at the origin."},
+  {"cmd": "insert_component", "path": "pair.mitcad", "transform": [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0]]},
+  {"expect": {"bodies": 3, "instances": 3, "world_volume": 23303.008881569225}}
+]

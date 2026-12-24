@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-# The Sketch Palette's Keep selection off (mitcad#4537, GitHub
+# The Sketch Palette's Keep Selection off (mitcad#4537, GitHub
 # mitcad/Mitcad#1543), the first start. The wrapper replaces ENTER_SKETCH
 # with the frontend's ordinary timeline activation on the fixture's
 # Sketch1 (sketch-keep-selection.json): a nearly vertical line A (mid
@@ -18,7 +18,7 @@ key F6
 # in Preferences › Sketch.
 expect-widget-property paletteKeepSelection checked true
 mark
-button '^Keep selection$' paletteKeepSelection
+button '^Keep Selection$' paletteKeepSelection
 wait-log '^Palette: Keep selection unchecked$'
 expect-widget-property paletteKeepSelection checked false
 expect-setting sketch/keepSelectionAfterConstraint false
@@ -40,7 +40,7 @@ expect-setting sketch/keepSelectionAfterConstraint true
 expect-widget-property paletteKeepSelection checked true
 # Off again on the palette for the cases below.
 mark
-button '^Keep selection$' paletteKeepSelection
+button '^Keep Selection$' paletteKeepSelection
 wait-log '^Palette: Keep selection unchecked$'
 expect-setting sketch/keepSelectionAfterConstraint false
 

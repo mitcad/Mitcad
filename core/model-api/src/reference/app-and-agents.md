@@ -202,6 +202,9 @@ instances, the occurrence's subtree only).
   step (a library component's hidden, a design file's shown when left
   out;
   [Systems on mount frames and grid boards edge to edge](linked-designs.md#systems)).
+  Hidden, it also hides the origin an occurrence's Origin folder's eye
+  draws (`set_occurrence_origin_visible`,
+  [An occurrence's origin drawn by its eye](assemblies.md#an-occurrences-origin-drawn-by-its-eye)).
 - `joints`: the component's Joints folder. Unlike the other folders it is
   hidden until its eye shows it, so a design without it draws no joint;
   a joint is drawn while its own eye (`set_joint_shown`) is on or its
@@ -777,7 +780,9 @@ embeds it. The maps share the base colour's `size`, `rotation` and
   `appearance::DEFAULT_DISPLACEMENT_AMOUNT`). The rendered view shades it
   as a bump of the surface (the mesh is not moved, nothing is
   subdivided); the shaded view, the drawings and the exports (web, glTF,
-  USDZ) leave it out. Another map with an `amount`, or an amount outside
+  USDZ) leave it out. A 3MF or STL export with `print_textures` gives the
+  bodies with a print appearance real relief from it
+  ([Print appearances](printing.md#print-appearances)). Another map with an `amount`, or an amount outside
   0 to 100, is refused (`texture: occlusion: only the displacement map
   takes an amount`, `texture: displacement: the amount must be from 0 to
   100 mm, got 150`), in a command and in a design file.
@@ -1163,7 +1168,9 @@ in that order.
   (`Plywood - spruce`). That material is the design's own, its
   `reference` the library, found again by name and density for every
   part that names it (a design or built-in material of that name and
-  density is used instead); a block with a density only is the built-in
+  density is used instead; a block gives no strengths, so not a design
+  material with property values that came from elsewhere, another
+  component's for example); a block with a density only is the built-in
   material of that density, if one has it. BUILD gives it when it places,
   connects or edits a part (a member's row changed takes the new row's, a
   material set by hand stays), and a design opened gives it to every body
@@ -1297,8 +1304,9 @@ A material's mechanical and thermal properties, their units, the bundled
 material dataset and materials as JSON and CSV files
 (`core/model/src/material.rs`, `material_units.rs`, `material_dataset.rs`,
 `material_exchange.rs`, `document/material_import.rs`,
-`api/materials.rs`). The properties are data: no analysis of the model
-uses them; they are shown on the material, in Physical Properties
+`api/materials.rs`). Simulation studies use them (the elastic values, the
+expansion and the conductivity, [simulation.md](simulation.md)); they are
+shown on the material, in Physical Properties
 (`properties`) and in a parts list, and carried by the design file, the
 libraries and the files below.
 
@@ -1311,13 +1319,20 @@ libraries and the files below.
   zero), `thermal_expansion` (the coefficient, µm/(m·°C)),
   `thermal_conductivity` (W/(m·K), above 0) and `specific_heat` (the
   specific heat capacity, J/(kg·K), above 0); Mechanical the
-  first five, Thermal the last four; and `stress_strain_curve` (Mechanical), the
+  first five, Thermal the last four; a printed part's
+  `tensile_strength_xy` (along its layers), `tensile_strength_z` and
+  `youngs_modulus_z` (across them; MPa, above 0, Mechanical); and `stress_strain_curve` (Mechanical), the
   curve of a tensile test as `[strain, true stress in MPa]` points from
   the yield point on: the strain the total strain without a unit, the
   strains growing from point to point, the stress never falling, the
   first above 0, at most 500 points (the form of the nonlinear studies'
   plastic `curve`); an empty list or `null` takes it away, and a change
-  gives it whole. A value not given is left out, never 0; a file without
+  gives it whole. Mechanical too, for fatigue studies:
+  `endurance_limit` (MPa, above 0, the fully reversed stress amplitude a
+  smooth specimen stands without end) and `sn_curve`, `[cycles, stress
+  amplitude in MPa]` points, the cycles from 1 up and growing, the stress
+  falling and not under the endurance limit, at most 500, changed as the
+  other curve is. A value not given is left out, never 0; a file without
   them has none. `create_material` and `edit_material` take `properties`
   with the values that change (`null` takes one away; an unknown key is
   refused). The **printing** values are the print settings' own (no
@@ -1393,7 +1408,7 @@ design shows in any case (`steel` beside the built-in `Steel` is `steel
 
 | Query | Fields | Result |
 |---|---|---|
-| `material_units` | `units` (`metric` or `imperial`: the design's when left out), `temperature` (`C` or `F`, the preferred unit when left out) | `units`, `temperature`, `quantities` (`density`, `stress`, `temperature`, `expansion`, `conductivity`, `strain` (the elongation, %), `specific_heat`, `ratio`: each `{symbol, scale, offset}`, a value in the model's unit shown as `value * scale + offset`: psi's scale is 145.0377), `properties` (`{key, name, group, group_title, quantity, unit}` in their order), `curves` (the stress–strain curve, `{key, name, group, group_title, strain_name, stress_name, strain_quantity, stress_quantity, unit, max_points}`, `unit` its stresses'), `printing` (the print settings' `temperature` and `bed_temperature`: `{key, name, quantity, unit}`) |
+| `material_units` | `units` (`metric` or `imperial`: the design's when left out), `temperature` (`C` or `F`, the preferred unit when left out) | `units`, `temperature`, `quantities` (`density`, `stress`, `temperature`, `expansion`, `conductivity`, `strain` (the elongation, %), `specific_heat`, `ratio`: each `{symbol, scale, offset}`, a value in the model's unit shown as `value * scale + offset`: psi's scale is 145.0377), `properties` (`{key, name, group, group_title, quantity, unit}` in their order), `curves` (the stress–strain curve and the S-N curve, whose `strain_name` is Cycles, each `{key, name, group, group_title, strain_name, stress_name, strain_quantity, stress_quantity, unit, max_points}`, `unit` its stresses'), `printing` (the print settings' `temperature` and `bed_temperature`: `{key, name, quantity, unit}`) |
 | `material_dataset` | `search` (words each found material's name, material, grade or id holds, any case; all when left out) | `name`, `license` (the third-party dataset's), `caution` (that the values are typical), `sources` (`{name, license}` of each part: `material-properties dataset`, `Apache-2.0`; `MitCad wood and panel materials`, `MIT`), `count` (all its materials), `materials`: `{id, name, class, density, properties, filament, reference}` in the model's units |
 | `export_materials` | `format` (`json` or `csv`), `ids` (the design's and built-in materials; the design's own when left out and no `materials` are given), `materials` (materials given whole, as `materials` or `library_items` list them: a library's items), `units` (the design's when left out), `temperature` (the preferred unit when left out) | `text` (the file), `count`, `format`, `units`, `temperature` |
 
@@ -1784,10 +1799,10 @@ path without corners starts where it bends most, and once more inside its
 last piece when that piece and its first are one line or arc.
 
 Images: PNG (every colour type, depth and interlacing), BMP (1 to 32
-bits, RLE) and baseline JPEG are decoded by the model itself
+bits, RLE) and JPEG (baseline and progressive) are decoded by the model itself
 (`core/image-trace`); colours count by their brightness, transparent
-pixels as white paper. A progressive JPEG, WebP and HEIF image is refused
-in words (insert it as a PNG or baseline JPEG image). An image of more
+pixels as white paper. A WebP or HEIF image is refused in words
+(insert it as a PNG or JPEG image). An image of more
 than 16 million pixels is traced whole at a whole fraction of its size (a
 note says so); a region, the magnetic path and a corridor are traced at
 full size in the part of the image around them.
@@ -2343,20 +2358,31 @@ Design…").
   as its controller `my:<id>`; a holder by its name, case and spaces
   free. When unsure, an item counts as used: a text that only happens to
   match keeps it. A copy's `based_on` is no use. The design's own copy of
-  the default material (`steel`) is always used. The set of the default
-  material's library look (the built-in one's, or the one the design's
-  copy names) is used while a body shows that look: a body
-  made of the default material (no material of its own or from a
-  component up its path, or one that names it) without an appearance of
-  its own or its component's covering it (a body whose every face has an
-  appearance of its own shows none of it), read from the evaluated design.
-  A suppressed feature makes no body and a failed one leaves the bodies it
-  was given, so neither keeps the look. A feature after the timeline
-  marker counts when it may make bodies (a new body, pieces, copies, a new
-  component): what it would make is not known, and the look counts as
-  shown; a sketch, a construction feature or a feature that cannot make
-  bodies (a fillet, a move without copies) does not. While the design is
-  not evaluated or is edited in place, the look counts as shown too.
+  the default material (`steel`) is always used.
+- **A material's look**: a material uses no library look's set by being
+  named. The set of its look (its `appearance`) is used while a body
+  shows that look on at least one face: a body made of the material (its
+  own, one from a component up its path, or the default material for a
+  body with none) without an appearance of its own or its component's
+  covering it (a body whose every face has an appearance of its own shows
+  none of it). A face that keeps the look of the body it came from (Keep
+  Appearances) shows it too. This applies to the built-in materials and
+  the design's own alike, and is read from the evaluated design. The
+  other looks a material offers (its `appearances`) are used only where
+  something else names them. Two names of a material count: an own
+  material that nothing names is an unused item, which uses the looks it
+  lists; and while a body's material follows an expression, a text it can
+  take a material from (`'brass'`, a table's cell) uses that material's
+  look.
+- **What the bodies show** follows the timeline: a suppressed feature
+  makes no body and a failed one leaves the bodies it was given, so
+  neither keeps a look. A feature after the timeline marker counts when
+  it may make bodies (a new body, pieces, copies, a new component): what
+  it would make is not known. A sketch, a construction feature or a
+  feature that cannot make bodies (a fillet, a move without copies) does
+  not. While it is not known what the bodies show (also while the design
+  is not evaluated or is edited in place), the default material and every
+  material the design names use their looks.
 - `freed_by` (only when not empty): the listed items that alone use this
   one (an appearance that only an unused material lists, a parameter
   only an unused parameter's formula refers to); it can be removed only
@@ -2398,7 +2424,9 @@ another naming place; the query lists exactly the unused ones; removing
 them shortens the saved file by their bytes, and it reopens and
 round-trips; undo and redo; refusals; a shared image kept once; the
 material-then-appearance and parameter chains; a library look set back to
-Default frees its set) and the UI test `tools/ui-optimize-design-test.sh`.
+Default frees its set), `material_looks_6411_tests.rs` beside it (a
+material's look is used while a body shows it) and the UI test
+`tools/ui-optimize-design-test.sh`.
 
 ## The design packed for a report
 
@@ -2811,7 +2839,7 @@ as it is and no undo step is made. One function serves all of these:
 | `instances` query | `"display_state": "Review"` | the placements the state shows, as `"shown": true` lists them once the state is applied; not with `hidden`. What `mitcad-cli render --display-state` renders (`docs/rendering.md`, "Final render") |
 | render shot | the shot's `display_state` ([Render shots](#render-shots)) | the bodies a render through the shot shows (`mitcad-cli render --shot`); a state that is not there is refused when it is set |
 | drawing view | a base view's `"subject": {"type": "display_state", "name": "Review"}` (`drawing-views.md`, "Base views") | the state's bodies in the drawing's component, worked out each time the view is drawn; its projected, section and detail views show them too |
-| `export` | `"display_state": "Review"` (`import-export.md`, "Export of the visible bodies") | the visible bodies as the state shows them; stands for `visible` |
+| `export` | `"display_state": "Review"` (`import-export.md`, "Export of the visible bodies") | the visible bodies as the state shows them; stands for `visible`. MCP's `model_export` takes it too |
 
 - **Renaming** a state renames it in the named views, the render shots
   and the drawing views that name it, in the same undo step.
@@ -2964,3 +2992,92 @@ with its preset name, nozzle temperature and colour, the yellow faces on the
 separate body's slot; two faces of one colour in two materials and a face of
 the body's colour in another material; appearance-only faces unchanged; set,
 listed, kept, cleared, undone and refused through the model commands).
+
+## Project and Design Instructions
+
+Guidance for AI assistants written once, the way a software project keeps
+an agents file: modelling conventions, design intent, working practices.
+**Project Instructions** apply to every design of a project: Markdown in
+the project's shared settings (the marker, `set_project_settings` with
+`shared.instructions`, versioned like the other shared settings; empty or
+null clears them). **Design Instructions** go with the design file, also a
+design in no project, as a supplement to the project's
+(`document/design_instructions.rs`, `api/design_instructions.rs`). Neither
+is a comment: no target, no status, no author, no replies; they cannot be
+addressed or resolved.
+
+| Command | Fields | Result |
+|---|---|---|
+| `set_design_instructions` | `text` (Markdown; empty or null clears them; line ends kept as `\n`, trailing blank lines dropped; at most 100,000 characters, no control characters but line ends and tabs) | `changed`, `empty`, `characters` (never the text); undo step `Design Instructions` (`Clear Design Instructions`) unless nothing changes; nothing is recomputed |
+
+| Query | Fields | Result |
+|---|---|---|
+| `design_instructions` | | `text`, `empty`, `characters`. Through MCP: the scope's status as `agent_instructions` gives it (below), the text only when approved |
+| `agent_instructions` | | the instructions that apply, each scope apart: `{"document": "D1", "project": {"status": "approved", "text": "…"}, "design": {"status": "pending"}}`. The model alone answers it without any text (`project` `unavailable`, `design` `none` or `pending`); MCP answers it from the user's approvals |
+
+A scope's `status`: `approved` (with `text`), `pending` (never approved,
+or `"changed": true` when approved before with other text), `disabled`
+(Open Without AI Instructions; kept out whatever was approved), `none` (no
+text; for the project also a design in no project) or `unavailable` (no
+approvals could be read).
+
+The design file keeps `"design_instructions": "<Markdown>"` (left out when
+empty); the project marker `"instructions"`. Neither ever holds an
+approval.
+
+### AI assistant content: what an assistant may read
+
+Instructions, comments, replies, resolutions and comment images are text
+and pictures from whoever wrote the design or the project, and may hold
+indirect prompt injections. MitCad discloses none of it to an assistant
+(external MCP clients, the integrated chat, the headless server) until
+the user approved that exact content on this computer
+(`core/mcp/src/agent_content.rs`):
+
+- **Items**: the project's instructions, the design's instructions, a
+  comment's text with its images (`comment:C1`), its resolution
+  (`resolution:C1`) and each reply with its images (`reply:C1/2`). An
+  item's digest is the SHA-256 of its text, author and its images' names
+  and SHA-256s.
+- **Approvals** bind the item's source (the design's file or the
+  project's folder on this computer, never an id written in the file),
+  the item and its digest. They are kept in the user's own file
+  (`agent-approvals.json` in MitCad's configuration folder, or
+  `MITCAD_AGENT_APPROVALS`), never in a design or a project, and never
+  published. A copy, a download or a publication is another source:
+  nothing approved. Changed text (an `edit_comment` keeps the author, so
+  an author never vouches for the text), a synchronized change, a new
+  reply or image: a new digest, pending again. Moving a comment's target
+  or any geometry edit changes no item.
+- **No tool or command approves**: approvals are made and revoked only by
+  the user, in the application's review (Review Content), with Share with
+  AI assistants as they write, or with `mitcad-cli ai-content` at a
+  terminal, which no MCP tool can run. Approval grants no
+  tool, folder, setting or permission.
+- **Checked at delivery**: `mitcad://comments`, the `comments`,
+  `design_instructions` and `agent_instructions` queries,
+  `comment_attachment` (by id), `mitcad://project/instructions`, the
+  chat's attached comments and every subscriber notification follow the
+  approvals as they are when the answer is sent, so an answer asked
+  before a revocation is withheld when it arrives.
+- **Withheld pieces** keep their id, status, target, `label` and `place`
+  and say `"content": "pending"` (a resolution: `resolution` null and
+  `"resolution_content": "pending"`); the `comments` answer counts them in
+  `withheld`. An image not approved is refused in words.
+
+MCP's resource `mitcad://project/instructions` (live) answers as
+`agent_instructions` for the design the connection uses; a subscriber
+hears when an approval, a revocation, an edit or the design used changes
+it. The headless server reads the same approvals file for designs opened
+from files: without an approval there, nothing is disclosed.
+
+Tests: `core.model.api` (`design_instructions_5776_tests.rs`: set,
+edited, cleared, undone, refused, saved and read back, the model's
+answer without the text), `core.vcs` (`instructions_5776.rs`: the
+project's instructions versioned and cleared) and `core.mcp`
+(`agent_content_tests.rs`: legacy and malicious content withheld, piece
+by piece approval, an edit keeping the author, images by id, sources,
+the store, document switches, revocations, delivery checks, the headless
+server, no approving tool, one design opened without its instructions;
+`agent_content_cli_tests.rs` and `cli.ai_content_6100`: `mitcad-cli
+ai-content`).

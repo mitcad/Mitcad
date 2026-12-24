@@ -37,6 +37,7 @@ if ($null -ne $exitCode -and "$exitCode" -ne '' -and $exitCode -ne 0) {
 Ui-ExpectLog 'Sketch Make Driven waits until the model is idle' 'Make Driven waits for the held job'
 Ui-ExpectLog 'Undo: Make Driven in Sketch1' 'Make Driven after the job, one undo step'
 Ui-ExpectLog 'Undo: Delete in Sketch1' 'Delete after the job, one undo step'
+Ui-ExpectLog 'Sketch press goes on: the model is idle' 'a constraint pick waits for the held job (mitcad#6114)'
 Ui-ExpectLog 'TestDriver: done' 'sketch edits while a job holds the model'
 Ui-StopApp
 Write-Host 'PASS: sketch edits while a job holds the model'

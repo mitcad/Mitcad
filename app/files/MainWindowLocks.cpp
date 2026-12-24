@@ -24,9 +24,11 @@
 #include "../framework/Dialogs.hpp"
 #include "../framework/Json.hpp"
 #include "Autosave.hpp"
+#include "DesignActivity.hpp"
 #include "DiskChange.hpp"
 #include "LiveController.hpp"
 #include "LockController.hpp"
+#include "ManufacturingServices.hpp"
 #include "ProjectIndicator.hpp"
 #include "RemoteController.hpp"
 
@@ -70,7 +72,7 @@ void MainWindow::createLocks() {
     showStatus(message, warning ? NoticeLevel::Warning : NoticeLevel::Information);
   };
   host.readAgain = [this](QString& error) {
-    if (m_filePath.isEmpty() || modelBusy() || m_mode != Mode::Idle || isModified() ||
+    if (m_filePath.isEmpty() || modelBusy() || m_mode != Mode::Idle || isModified() || titleBlockChanged() ||
         diskStateOf(m_filePath, m_autosave->baseDigest()) != DiskState::Changed) {
       return false;
     }
@@ -81,9 +83,10 @@ void MainWindow::createLocks() {
     return read;
   };
   m_locks = new LockController(*this, *m_remote, *m_indicator, std::move(host), this);
-  // A view change is activity (an idle lock is released), a frame drawn
-  // for a highlight under the mouse is not: the camera that came to rest.
-  connect(m_viewer, &OcctViewer::cameraRested, m_locks, &LockController::activity);
+  // What the user does in the window but its plain keys and clicks
+  // (createActivity, mitcad#6378), and every rest of the 3D view.
+  connect(m_activity, &DesignActivity::worked, m_locks, &LockController::activity);
+  connect(m_activity, &DesignActivity::viewSettled, m_locks, &LockController::activity);
 }
 
 bool MainWindow::windowReadOnly() const {
@@ -155,6 +158,11 @@ bool MainWindow::readOnlyCommand(const CommandDef& def) {
       QStringLiteral("assemble.mode_joints"), QStringLiteral("assemble.mode_full"),
       QStringLiteral("assemble.mode_cycle"),
   };
+  // Send to a manufacturing service writes a Zip, never the design
+  // (mitcad#2043).
+  if (manufacturingServiceOf(def.id) != nullptr) {
+    return true;
+  }
   return allowed.contains(def.id) || def.id.startsWith(QLatin1String("view.")) ||
          def.id.startsWith(QLatin1String("cloud.")) ||
          def.id.startsWith(QLatin1String("inspect.")) || def.id.startsWith(QLatin1String("help."));
@@ -194,6 +202,8 @@ bool MainWindow::readOnlyModelCommand(const QString& name) {
       QStringLiteral("set_sketch_dimensions_shown"),
       // A joint's eye (mitcad#4351): display state.
       QStringLiteral("set_joint_shown"),
+      // An occurrence's Origin folder's eye (mitcad#6001): display state.
+      QStringLiteral("set_occurrence_origin_visible"),
       // The timeline written as a script (mitcad#2245): read only.
       QStringLiteral("export_script"),
       // Poses (mitcad#5279): for the session, never saved, no undo step;
@@ -201,8 +211,16 @@ bool MainWindow::readOnlyModelCommand(const QString& name) {
       QStringLiteral("pose_occurrence"), QStringLiteral("set_assembly_pose"),
       QStringLiteral("reset_assembly_pose"), QStringLiteral("pose_by_move"),
       QStringLiteral("set_movement_level"),
+      // The design's file name, the computed File name (mitcad#6006): the
+      // window's own context, never saved.
+      QStringLiteral("set_file_name"),
+      // Whether the window asks before keeping a move off assembly
+      // constraints (mitcad#5818): the window's own state.
+      QStringLiteral("set_constraint_questions"),
       // A drawing's 2D drafting written as DXF (mitcad#4748): read only.
       QStringLiteral("drafting_export_dxf"),
+      // Bodies packed for a manufacturing service (mitcad#2043).
+      QStringLiteral("export_quote_package"),
   };
   return allowed.contains(name);
 }
@@ -259,6 +277,10 @@ void MainWindow::readOnlyChanged() {
 bool MainWindow::showLockedVersion(const QString& commit, QString& error) {
   if (m_filePath.isEmpty() || modelBusy() || m_mode != Mode::Idle) {
     error = tr("the window is busy");
+    return false;
+  }
+  if (titleBlockChanged()) { // mitcad#6418
+    error = tr("a title block is being edited");
     return false;
   }
   const QString file = m_filePath;

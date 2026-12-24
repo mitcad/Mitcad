@@ -33,7 +33,7 @@ mkdir -p "$root/build"
 work=$(mktemp -d "$root/build/ui-surface-revolve-free-edge.XXXXXX")
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 design=$work/surface-revolve-free-edge.mitcad
-export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=100
+export MITCAD_TEST_WORK=$work
 "$cli" run "$here/ui-scripts/surface-revolve-free-edge.json" --save "$design" > "$work/cli.log" 2>&1 || {
   cat "$work/cli.log"
   ui_fail 'mitcad-cli'

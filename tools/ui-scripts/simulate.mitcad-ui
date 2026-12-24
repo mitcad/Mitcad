@@ -1,0 +1,243 @@
+# SPDX-License-Identifier: MIT
+# The Simulate workspace (mitcad#1335, app/COMMANDS.md "The Simulate workspace"), the
+# input script of tools/ui-simulate-test.sh, on tools/ui-scripts/simulate.json
+# (a 100 x 20 x 10 block and the material Shop steel with its elastic
+# values):
+#
+#   1. the Simulate workspace and its type's tab chosen, New Study: Static1 of the block, its
+#      Browser row (not ready: no supports, no loads);
+#   2. Fixed on a side face picked first, Pressure on the top face, their
+#      glyphs drawn (mitcad#3881);
+#   3. Check: the block's Plain iron has no Young's modulus;
+#   4. Study Material with the block picked in the Browser: Shop steel
+#      chosen by default (the first with the values); Check: ready;
+#   5. Mesh Settings: the element size typed;
+#   6. Solve: the block meshed and solved;
+#   7. Results: the panel has the results; Escape; again with the lowest
+#      and highest values marked and the deformed shape animated
+#      (mitcad#3352); again with a section across the block and a probe
+#      picked on its top, kept with the study (mitcad#3881); Show Mesh
+#      with the worst elements marked; Add View to Report (mitcad#5179);
+#      Save Report… as a web page and as a PDF with that view; Clear
+#      Report Views;
+#   8. the Browser's rows: Pressure1 opened in its panel by a double click;
+#      Fixed1 deleted from its menu, back on Undo;
+#   9. a second study of the cylinder: Pin and Bearing Load on its side
+#      face, Remote Load on its top, Moment without an axis refused.
+wait-idle
+command view.fit
+wait-idle
+
+# 1. The Simulate workspace and New Study.
+mark
+# The Simulate workspace (mitcad#5712) and its Static tab, the study's type.
+workspace SIMULATE
+click-logged '^Ribbon tab SIMULATE_STATIC at '
+wait-log '^Ribbon tab shown: SIMULATE_STATIC$'
+mark
+click-logged '^Browser Root/Bodies/Body1 at '
+wait-log 'Selected: 1 '
+command simulate.new_study
+wait-log '^Command New Study started'
+key Return
+wait-log '^Simulation study added: Static1$'
+wait-log '^Browser simulation: Static1 \[\] not ready$'
+
+# 2. Fixed on a side face, Pressure on the top face, each picked first.
+mark
+click-pick-offset 'face F1[.]b0/F1:side' 0 0 '^face F1:side'
+wait-log '^Selected: 1 face'
+command simulate.fixed
+wait-log '^Command Fixed started'
+key Return
+wait-log '^Simulation support added in Static1: Fixed1 fixed$'
+mark
+click-pick-offset 'face F1[.]b0/F1:top' 0 0 '^face F1:top'
+wait-log '^Selected: 1 face'
+command simulate.pressure
+wait-log '^Command Pressure started'
+key Return
+wait-log '^Simulation load added in Static1: Pressure1 pressure$'
+wait-log '^Browser simulation: Static1 \[Fixed1 fixed, Pressure1 pressure\] not ready$'
+# Their glyphs in the view (mitcad#3881): the support's symbols, the
+# pressure's arrows and hatching.
+wait-log '^Simulation glyphs: Static1 1 support[(]s[)], 1 load[(]s[)], 0 contact side[(]s[)]; [1-9][0-9]* symbols, [1-9][0-9]* arrows, [1-9][0-9]* hatched face triangle[(]s[)]$'
+
+# 3. Check: the block's Plain iron lacks Young's modulus.
+mark
+command simulate.check
+wait-log '^Simulation check Static1: body Body1: Young.s modulus not given for Plain iron$'
+
+# 4. Study Material: the block picked in the Browser; the body's own
+# (Plain iron) by default since mitcad#5925, Shop steel chosen for the study.
+mark
+click-logged '^Browser Root/Bodies/Body1 at '
+wait-log 'Selected: 1 '
+command simulate.material
+wait-log '^Command Study Material started'
+wait-log '^Simulation material panel: own [(]Plain iron[)]$'
+qt-choice input_material 'Shop steel'
+key Return
+wait-log '^Simulation material of Static1: shop_steel for F1[.]b0$'
+wait-log '^Browser simulation: Static1 \[Fixed1 fixed, Pressure1 pressure\] ready$'
+mark
+command simulate.check
+wait-log '^Simulation check Static1: ready$'
+
+# 5. Mesh Settings: a 5 mm element.
+mark
+command simulate.mesh_settings
+wait-log '^Command Mesh Settings started'
+type-in '^Panel Mesh Settings input max_size at ' '5 mm'
+key Return
+wait-log '^Simulation mesh settings of Static1: .*"max_size":5'
+
+# 6. Solve: the block meshed (mitcad#2630), then solved.
+mark
+command simulate.solve
+wait-log '^Simulation solve Static1 started$' 60
+wait-log '^Simulation solved Static1: 1 load case[(]s[)], solved$' 180
+
+# 7. Results: the panel has them; Escape.
+mark
+command simulate.results
+wait-log '^Simulation results panel: Static1, solved$'
+key Escape
+wait-idle
+
+# 7b. Results again (mitcad#3352): the lowest and highest values marked;
+# Animate moves the deformed shape from rest and back; Escape stops it.
+mark
+command simulate.results
+wait-log '^Simulation results panel: Static1, solved$'
+wait-log '^Simulation markers: Static1 min [-0-9.e+]+ MPa, max [-0-9.e+]+ MPa$'
+mark
+click-logged '^Panel Results input animate at '
+wait-log '^Simulation animation: Static1 .*, [0-9]+ vertices$'
+mark
+key Escape
+wait-log '^Simulation animation: stopped$'
+wait-idle
+
+# 7b2. Results again (mitcad#3881): Section cuts the block across x
+# halfway, its cut face shown; a click on the block's top picks a probe,
+# labeled with its value; OK keeps it with the study.
+mark
+command simulate.results
+wait-log '^Simulation results panel: Static1, solved$'
+mark
+click-logged '^Panel Results input section at '
+wait-log '^Simulation section: Static1 [1-9][0-9]* cut triangles$'
+mark
+click-pick-offset 'face F1[.]b0/F1:top' 0 0 '^face F1:top'
+wait-log '^Simulation probe picked: P1 at '
+wait-log '^Simulation probes: Static1 P1 [-0-9.e+]+ MPa$'
+mark
+key Return
+wait-log '^Simulation probes of Static1: P1$'
+wait-log '^Simulation results kept: Simulation results overlay: Static1 '
+command simulate.hide_results
+wait-idle
+
+# 7c. Show Mesh: the mesh colored by its elements' quality, its ten worst
+# elements marked; OK keeps it.
+mark
+command simulate.show_mesh
+wait-log '^Command Show Mesh started'
+wait-log '^Simulation mesh panel: Static1, solved$'
+wait-log '^Simulation markers: Static1 10 worst elements, lowest quality [0-9.e-]+$'
+key Return
+wait-log '^Simulation mesh kept: Simulation results overlay: Static1 +element_quality, [0-9]+ vertices'
+
+# 7d. Add View to Report (mitcad#5179): the mesh as shown chosen for the
+# report; Save Report…: the study's report with that picture, as a web
+# page and as a PDF; Clear Report Views takes it off again.
+mark
+command simulate.add_report_view
+wait-log '^Simulation report view added: Static1, 1 view[(]s[)]: Simulation legend: Element quality'
+mark
+command simulate.report
+focus-dialog '^Save Report$'
+key Ctrl+A
+type '${MITCAD_TEST_WORK}/report.html'
+key Return
+focus-main
+wait-log '^Simulation report saved: Static1, html, 1 picture[(]s[)]$' 30
+expect-file '${MITCAD_TEST_WORK}/report.html'
+mark
+command simulate.report
+focus-dialog '^Save Report$'
+key Ctrl+A
+type '${MITCAD_TEST_WORK}/report.pdf'
+key Return
+focus-main
+wait-log '^Simulation report saved: Static1, pdf, 1 picture[(]s[)]$' 30
+expect-file '${MITCAD_TEST_WORK}/report.pdf'
+mark
+command simulate.clear_report_views
+wait-log '^Simulation report views cleared: Static1, 1 view[(]s[)]$'
+command simulate.hide_results
+wait-idle
+
+# 8. The Browser's rows.
+mark
+dblclick-logged '^Browser Root/Simulation Studies/Static1/Pressure1 at '
+wait-log '^Editing simulation load Pressure1 with Pressure'
+key Escape
+wait-idle
+mark
+context-menu-logged '^Browser Root/Simulation Studies/Static1/Fixed1 at ' 'Delete'
+wait-log '^Simulation support deleted from Static1: Fixed1$'
+wait-log '^Browser simulation: Static1 \[Pressure1 pressure\] not ready$'
+mark
+command edit.undo
+wait-log '^Browser simulation: Static1 \[Fixed1 fixed, Pressure1 pressure\] ready$'
+# 9. A second study of the cylinder: Pin and Bearing Load on its side face
+# (their axis the face's), Remote Load on its top; Moment on the top has no
+# axis to take and is refused in words.
+mark
+click-logged '^Browser Root/Bodies/Body2 at '
+wait-log 'Selected: 1 '
+command simulate.new_study
+wait-log '^Command New Study started'
+key Return
+wait-log '^Simulation study added: Static2$'
+mark
+click-pick-offset 'face F2[.]b0/F2:side0' 0 0 '^face F2:side0'
+wait-log '^Selected: 1 face'
+command simulate.pin
+wait-log '^Command Pin started'
+key Return
+wait-log '^Simulation support added in Static2: Pin1 pin$'
+mark
+click-pick-offset 'face F2[.]b0/F2:side0' 0 0 '^face F2:side0'
+wait-log '^Selected: 1 face'
+command simulate.bearing
+wait-log '^Command Bearing Load started'
+type-in '^Panel Bearing Load input fx at ' '500'
+key Return
+wait-log '^Simulation load added in Static2: Bearing1 bearing$'
+mark
+click-pick-offset 'face F2[.]b0/F2:top' 0 0 '^face F2:top'
+wait-log '^Selected: 1 face'
+command simulate.remote
+wait-log '^Command Remote Load started'
+key Return
+wait-log '^Simulation load added in Static2: Remote1 remote$'
+wait-log '^Browser simulation: .*Static2 \[Pin1 pin, Bearing1 bearing, Remote1 remote\] '
+mark
+click-pick-offset 'face F2[.]b0/F2:top' 0 0 '^face F2:top'
+wait-log '^Selected: 1 face'
+command simulate.moment
+wait-log '^Command Moment started'
+key Return
+wait-log '^Simulation moment refused: no axis$'
+key Escape
+wait-idle
+# Copy Study (mitcad#5178): the current study copied under a new name,
+# without results, and made the current one.
+command simulate.copy_study
+wait-log '^Simulation study copied: Static2 to Static2 Copy$'
+wait-log '^Browser simulation: .*Static2 Copy \[Pin1 pin, Bearing1 bearing, Remote1 remote\] '
+wait-idle
+expect-never 'TestDriver: FAIL|Simulation study refused|Simulation support refused|Simulation load refused|Simulation material refused|Simulation mesh settings refused|Simulation probes refused|Simulation glyphs not read|Simulation solve [^ ]+ (refused|stopped)|Simulation report (refused|not saved)'

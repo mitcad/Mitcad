@@ -46,13 +46,15 @@ mkdir -p "$HP_FOLDER"
 [ -f "$design" ] || ui_fail "mitcad-cli did not save the design in the Hangul folder"
 echo "ok   the design saved in a folder and a file named in Hangul"
 
-export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=100
+# The driver's pacing (mitcad#5990): a 10 ms tick and a 60 ms settle after an
+# input, in place of the 100 ms tick and 250 ms settle this test had.
+export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=10 MITCAD_TEST_SETTLE_MS=60
 export MITCAD_TEST_INPUT=$here/ui-scripts/hangul-paths.mitcad-ui
 ui_start_display
 ui_start_app --ui=qt --no-mcp --no-native-dialogs --chrome=docked --open "$design"
-for _ in $(seq 1 900); do
+for _ in $(seq 1 3600); do
   kill -0 "$UI_RUNNER" 2> /dev/null || break
-  sleep 0.2
+  sleep 0.05
 done
 kill -0 "$UI_RUNNER" 2> /dev/null && ui_fail 'the Hangul paths driver timed out'
 wait "$UI_RUNNER" || ui_fail "the Hangul paths driver failed: $(grep -E 'TestDriver' "$UI_LOG" | tail -8)"

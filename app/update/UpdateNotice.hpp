@@ -12,11 +12,14 @@
 // fits the page, and logged as "Update notice in Preferences (<state>):
 // ...", so that the bars' lines stay as they were.
 
+#include <QList>
 #include <QString>
 #include <QWidget>
 
+#include "TrialOffer.hpp"
 #include "framework/NoticeLevel.hpp"
 
+class QHBoxLayout;
 class QLabel;
 class QProgressBar;
 class QPushButton;
@@ -38,15 +41,20 @@ public:
   // for this platform, mitcad#1390). `html` is rich text: the caller
   // escapes every value in it (toHtmlEscaped), as values come from the
   // network (mitcad#938).
-  void showOffer(const QString& html, bool installable, bool skippable);
+  // `actions`: more buttons, before the notice's own (a trial version's
+  // Open Release Page, mitcad#5973); `notes`: Release Notes.
+  void showOffer(const QString& html, bool installable, bool skippable, const QList<UpdateAction>& actions = {},
+                 bool notes = true);
   // A download or check under way; total 0: no percentage. Plain text.
   void showProgress(const QString& plain, qint64 received, qint64 total);
   // Plain text, shown as it is: an error may carry a server's text. Its
   // level gives its icon (mitcad#1040): an error's, a success's check (up
   // to date after Check for Updates), the update icon for information.
   // `retry`: Try Again beside Close (an update that was not installed,
-  // mitcad#1454).
-  void showMessage(const QString& plain, NoticeLevel level = NoticeLevel::Information, bool retry = false);
+  // mitcad#1454). `actions`: buttons before Close (a trial version's Sign
+  // In…, mitcad#5973).
+  void showMessage(const QString& plain, NoticeLevel level = NoticeLevel::Information, bool retry = false,
+                   const QList<UpdateAction>& actions = {});
   // The notice's text as shown, without markup.
   QString text() const;
 
@@ -57,11 +65,17 @@ signals:
   void laterClicked();
   void cancelClicked();
   void retryClicked();
+  // A button of `actions`, by its id.
+  void actionClicked(const QString& id);
   // Close and Later both hide the notice (closed() follows each).
   void closed();
 
 private:
   void present(const QString& state, const QString& html);
+  // The buttons of `actions` in the place of the earlier ones.
+  void setActions(const QList<UpdateAction>& actions);
+  // Every button in the order they stand.
+  QList<QPushButton*> buttons() const;
 
   // "Update notice" in a bar, "Update notice in Preferences" on the page.
   QString m_logName;
@@ -75,6 +89,10 @@ private:
   QPushButton* m_cancel = nullptr;
   QPushButton* m_retry = nullptr;
   QPushButton* m_close = nullptr;
+  // The row the buttons stand in, and the buttons of the actions shown.
+  QHBoxLayout* m_buttonRow = nullptr;
+  QList<UpdateAction> m_actions;
+  QList<QPushButton*> m_actionButtons;
 };
 
 } // namespace mitcad

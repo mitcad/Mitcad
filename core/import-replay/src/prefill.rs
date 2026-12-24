@@ -53,12 +53,12 @@ impl<K: ImportKernel> Importer<'_, K> {
                 .set_monitor(Some(progress.recompute_monitor(previous.clone())));
         }
         // The copies' features evaluated on the import's free threads
-        // (mitcad#5920): each copy evaluates every feature of its document
-        // again (a feature's results are named by its uid, so the source's
-        // cannot stand in), and the features of the copies' components,
-        // independent of each other, run side by side on the recompute's
-        // workers (mitcad#842), the results, names and the cache those of
-        // one thread. The threads come from the import's budget, which the
+        // (mitcad#5920): what a copy cannot take of its document's results
+        // (mitcad#6081, `Document::fill_component_copy`) is evaluated
+        // again, and the features of the copies' components, independent
+        // of each other, run side by side on the recompute's workers
+        // (mitcad#842), the results, names and the cache those of one
+        // thread. The threads come from the import's budget, which the
         // work beside the import shares, and only while the process has
         // memory to spare (`Progress::helper`); given back after the fills.
         let workers = self.doc.recompute_workers();
@@ -134,6 +134,17 @@ impl<K: ImportKernel> Importer<'_, K> {
             }
             if let Some(source) = sources.get(&document) {
                 linker.fill(self.doc, &mut self.report, &document, source);
+                // Its results are the copies' now; where they took none of
+                // them they would be held twice while memory is tight
+                // (mitcad#6081). A later copy evaluates its features again.
+                if self
+                    .options
+                    .progress
+                    .as_ref()
+                    .is_some_and(|p| p.memory_share() >= crate::memory_guard::MEMORY_TIGHT)
+                {
+                    source.document.release_results_for_copies();
+                }
                 trace!("components of {document} filled");
             }
         }
@@ -183,12 +194,19 @@ impl<K: ImportKernel> Importer<'_, K> {
         // and recomputed the whole design with every filled component, some
         // 300 times for a design with ten documents.
         let moves: Vec<_> = last.iter().map(|(_, o, local)| (*o, *local)).collect();
+        let recomputes = self.doc.recompute_count();
         let refused = self.doc.set_occurrence_transforms(&moves);
         if crate::tracing() {
             let e = evaluated(self.doc);
             trace!(
                 "the occurrences inside placed: {} features evaluated, {:.2} s of evaluation; the longest of 0.5 s or more: [{}]",
                 e.count, e.seconds, e.longest
+            );
+            // (More than one: the step was refused as a whole and each was
+            // placed in a step of its own, mitcad#5920.)
+            trace!(
+                "the occurrences inside placed in {} recomputes of the design",
+                self.doc.recompute_count() - recomputes
             );
         }
         self.tick();

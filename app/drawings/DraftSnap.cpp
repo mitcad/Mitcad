@@ -60,7 +60,7 @@ DraftSnap DraftSnap::fromAnswer(const QJsonObject& answer) {
 sketch::SnapMarker draftSnapMarker(const DraftSnap& s) {
   using sketch::SnapMarker;
   const QString& k = s.snap;
-  if (k == QLatin1String("endpoint")) {
+  if (k == QLatin1String("endpoint") || k == QLatin1String("origin")) {
     return SnapMarker::Point;
   }
   if (k == QLatin1String("midpoint")) {
@@ -123,6 +123,7 @@ QString draftSnapName(const QString& kind) {
       {"tangent", QT_TRANSLATE_NOOP("DraftSnap", "Tangent")},
       {"nearest", QT_TRANSLATE_NOOP("DraftSnap", "Nearest")},
       {"parallel", QT_TRANSLATE_NOOP("DraftSnap", "Parallel")},
+      {"origin", QT_TRANSLATE_NOOP("DraftSnap", "Origin")},
       {"polar", QT_TRANSLATE_NOOP("DraftSnap", "Polar")},
       {"ortho", QT_TRANSLATE_NOOP("DraftSnap", "Ortho")},
       {"tracking", QT_TRANSLATE_NOOP("DraftSnap", "Tracking")},

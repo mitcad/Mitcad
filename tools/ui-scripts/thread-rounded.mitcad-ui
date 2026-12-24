@@ -10,7 +10,9 @@
 #   3. Edited again: the box cleared shows the clearance fields; OK, and
 #      the thread has no `rounded`.
 # Run by tools/ui-thread-rounded-test.sh (Linux).
-expect-ever 'View area'
+# The open models the thread before the first frame: 12 s on a loaded check
+# machine, more than the step's default 6 s (mitcad#5993).
+expect-ever 'View area' 60
 wait-idle
 command view.fit
 wait-idle

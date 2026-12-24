@@ -65,7 +65,8 @@ fn every_schema_default_filled_in_exports_a_drawing() {
         json!({"format": "pdf", "drawing": {"drawing": "D1"}, "overwrite": false,
                "labels": false, "construction": false, "points": true, "on_bed": false,
                "center": true, "drop": true, "auto_orient": true, "spacing": 5,
-               "print_colors": false, "effort": 100, "velocity": 1}),
+               "print_colors": false, "effort": 100, "velocity": 1,
+               "print_textures": false}),
         "out.pdf",
     )
     .unwrap();
@@ -113,6 +114,10 @@ fn a_value_other_than_the_default_is_still_refused_where_it_does_not_belong() {
             "print_colors is for a USDZ export",
         ),
         (json!({"effort": 50}), "effort is for URDF export"),
+        (
+            json!({"print_textures": true}),
+            "print_textures is for a 3MF or STL export",
+        ),
     ] {
         let mut arguments = json!({"format": "pdf", "drawing": {"drawing": "D1"}});
         for (key, value) in extra.as_object().unwrap() {
@@ -244,6 +249,121 @@ fn the_other_formats_keep_every_body() {
     }
 }
 
+// The visible bodies by a Display State (mitcad#6142, GitHub #1871): passed
+// on to `export`, which works them out without applying the state and
+// refuses it with listed bodies and with the print plates.
+
+#[test]
+fn a_display_state_is_passed_on_for_every_format_of_the_bodies() {
+    for (format, path) in [
+        ("stl", "i.stl"),
+        ("3mf", "i.3mf"),
+        ("step", "i.step"),
+        ("iges", "i.iges"),
+        ("brep", "i.brep"),
+        ("obj", "i.obj"),
+        ("usdz", "i.usdz"),
+    ] {
+        let command = plan(json!({"format": format, "display_state": "One"}), path).unwrap();
+        assert_eq!(
+            command,
+            json!({"cmd": "export", "path": path, "format": format, "display_state": "One"})
+        );
+    }
+    // With the fields of the same export.
+    let command = plan(
+        json!({"format": "3mf", "display_state": "One", "dialect": "bambu_studio",
+               "on_bed": true, "occurrence": "Arm:1"}),
+        "bed.3mf",
+    )
+    .unwrap();
+    for (key, value) in [
+        ("display_state", json!("One")),
+        ("dialect", json!("bambu_studio")),
+        ("on_bed", json!(true)),
+        ("occurrence", json!("Arm:1")),
+    ] {
+        assert_eq!(command[key], value, "{command}");
+    }
+    // Null is not given: the shown bodies by default, as before.
+    let command = plan(json!({"format": "stl", "display_state": null}), "i.stl").unwrap();
+    assert_eq!(
+        command,
+        json!({"cmd": "export", "path": "i.stl", "format": "stl", "visible": true})
+    );
+}
+
+#[test]
+fn a_display_state_with_bodies_or_plates_is_left_to_export_to_refuse() {
+    for (key, value) in [
+        ("bodies", json!(["F1.b0"])),
+        ("plates", json!("one_file")),
+        ("plate", json!("Red")),
+    ] {
+        let mut arguments = json!({"format": "3mf", "display_state": "One"});
+        arguments[key] = value.clone();
+        let command = plan(arguments, "i.3mf").unwrap();
+        assert_eq!(command["display_state"], "One", "{command}");
+        assert_eq!(command[key], value, "{command}");
+    }
+    // `export` reads [] as no bodies listed, model_export as every body.
+    let error = plan(
+        json!({"format": "stl", "display_state": "One", "bodies": []}),
+        "i.stl",
+    )
+    .unwrap_err();
+    assert!(
+        error.ends_with("give bodies or display_state, not both"),
+        "{error}"
+    );
+}
+
+#[test]
+fn a_display_state_is_refused_where_no_bodies_are_exported() {
+    for (mut arguments, path) in [
+        (json!({"format": "pdf"}), "sheet.pdf"),
+        (
+            json!({"format": "dxf", "drawing": {"drawing": "D1"}}),
+            "sheet.dxf",
+        ),
+        (json!({"format": "dxf", "sketch": "F1"}), "sketch.dxf"),
+        (json!({"format": "iges", "sketch": "F1"}), "sketch.igs"),
+        (
+            json!({"format": "dxf", "flat_pattern": "F3.b0"}),
+            "flat.dxf",
+        ),
+    ] {
+        arguments["display_state"] = json!("One");
+        let error = plan(arguments.clone(), path).unwrap_err();
+        assert_eq!(
+            error,
+            "display_state is for an export of the bodies, not of a drawing, sketch or Flat \
+             Pattern",
+            "{arguments}"
+        );
+    }
+    for (key, path) in [("cut_sheet", "sheet.dxf"), ("drafting", "drawing.dxf")] {
+        let mut arguments = json!({"format": "dxf", "display_state": "One"});
+        arguments[key] = json!("D1");
+        let error = plan(arguments, path).unwrap_err();
+        assert_eq!(error, format!("{key} does not take display_state"));
+    }
+    // A URDF package is the design as it is shown.
+    let error = plan(
+        json!({"format": "urdf", "display_state": "One"}),
+        "robot.urdf",
+    )
+    .unwrap_err();
+    assert!(
+        error.starts_with("display_state is not for URDF export"),
+        "{error}"
+    );
+    for value in [json!(""), json!(1)] {
+        let error = plan(json!({"format": "stl", "display_state": value}), "i.stl").unwrap_err();
+        assert_eq!(error, "display_state must be a nonempty string");
+    }
+}
+
 // A drawing's 2D drafting written as DXF (mitcad#5131): drafting_export_dxf
 // with the drawing, a block and the version given; refused for another
 // format and with what it does not take; block and version only with it.
@@ -348,4 +468,21 @@ fn a_drawings_2d_drafting_refuses_what_it_does_not_take() {
     )
     .unwrap();
     assert_eq!(command["cmd"], "export_sketch", "{command}");
+}
+
+// A URDF package's name and its joints' limits (mitcad#6147): passed on to
+// `export`.
+
+#[test]
+fn a_urdf_packages_name_effort_and_velocity_are_passed_on() {
+    let command = plan(
+        json!({"format": "urdf", "package": "arm", "effort": 50, "velocity": 2}),
+        "arm.urdf",
+    )
+    .unwrap();
+    assert_eq!(
+        command,
+        json!({"cmd": "export", "path": "arm.urdf", "format": "urdf",
+               "package": "arm", "effort": 50, "velocity": 2})
+    );
 }

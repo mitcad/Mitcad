@@ -38,7 +38,7 @@ run() {
   [ -s "$work/address" ] || { cat "$work/server-$1.log"; echo 'FAIL: the stand-in service did not start' >&2; exit 1; }
   MITCAD_CLOUD_SERVICE=$(cat "$work/address") MITCAD_TEST_KEYCHAIN=off MITCAD_TEST_CLOUD_ENABLED=1 \
     MITCAD_TEST_CLOUD_BROWSER="curl -s -L -o /dev/null" MITCAD_CLOUD_SHOTS=$work/shots \
-    MITCAD_TEST_INPUT=$here/ui-scripts/$2 MITCAD_TEST_STEP_MS=100 \
+    MITCAD_TEST_INPUT=$here/ui-scripts/$2 \
     ui_run_app "cloud-$1" --ui=qt --no-recovery --no-mcp --no-native-dialogs
 }
 run journeys cloud-mitcad.mitcad-ui

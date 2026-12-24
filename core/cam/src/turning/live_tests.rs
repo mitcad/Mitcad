@@ -92,6 +92,8 @@ pub(super) fn flange_program() -> TurningProgram {
             bottom: -6.0,
             peck: 0.0,
             feed: 100.0,
+            pitch: 0.0,
+            rigid: false,
         }],
     };
     let slot = Toolpath {
@@ -131,6 +133,8 @@ pub(super) fn flange_program() -> TurningProgram {
             bottom: 10.0,
             peck: 2.0,
             feed: 80.0,
+            pitch: 0.0,
+            rigid: false,
         }],
     };
     let wrapped = Toolpath {
@@ -442,6 +446,8 @@ fn mill_turn_lathe(mills: bool) -> Machine {
             ..Lathe::default()
         }),
         tool_change_z: None,
+        acceleration: None,
+        corner_tolerance: None,
     }
 }
 
@@ -627,4 +633,60 @@ fn live_tools_go_to_the_tool_change_position_by_g30() {
     };
     assert_eq!(cuts(&read), cuts(&before));
     assert!(!cuts(&read).is_empty());
+}
+
+/// The flange's face holes as `kind`, out of the hole at the feed.
+fn face_holes_as(kind: CycleKind) -> TurningProgram {
+    let mut program = flange_program();
+    program.operations.truncate(1);
+    let path = &mut program.operations[0].live.as_mut().unwrap().path;
+    path.cycles[0].kind = kind;
+    for up in [3, 7] {
+        let Move::Rapid { to } = path.moves[up] else {
+            panic!("{:?}", path.moves[up]);
+        };
+        path.moves[up] = line(to, 100.0);
+    }
+    program
+}
+
+/// A tap in a live holder (mitcad#6477) was written as `G1 Z-6. F100.` and
+/// straight back out, or with Canned Cycles as `G83 ... Z-6.`: the tap still
+/// turning into the hole, torn out of it. Refused in words, both ways.
+#[test]
+fn a_live_tool_never_taps() {
+    for kind in [CycleKind::Tap, CycleKind::TapLeft] {
+        for canned_cycles in [false, true] {
+            let settings = PostSettings {
+                canned_cycles,
+                ..PostSettings::default()
+            };
+            let posted = turning_post(&face_holes_as(kind), &FanucTurning, &settings);
+            assert_eq!(
+                posted.map_err(|e| e.message),
+                Err("Face holes: MitCad writes no tapping with a live tool. A tap is never written as plain moves or as a drilling cycle (they would break it).".to_owned())
+            );
+        }
+    }
+}
+
+/// A reaming with a live tool (mitcad#6477) was written with Canned Cycles
+/// as `G83 X20. C0. Z-6. R-4. F100.`, out of the hole at the rapid: its moves
+/// instead, out at the feed. A drilling keeps the control's cycle.
+#[test]
+fn a_live_reaming_comes_out_at_the_feed() {
+    let settings = PostSettings {
+        canned_cycles: true,
+        ..PostSettings::default()
+    };
+    let drilled = turning_post(&face_holes_as(CycleKind::Drill), &FanucTurning, &settings).unwrap();
+    assert!(
+        drilled.contains("G83 X20. C0. Z-6. R-4. F100."),
+        "{drilled}"
+    );
+    for kind in [CycleKind::Ream, CycleKind::BoreDwell, CycleKind::BoreStop] {
+        let text = turning_post(&face_holes_as(kind), &FanucTurning, &settings).unwrap();
+        assert!(!text.contains("G83"), "{text}");
+        assert!(text.contains("G1 Z-6. F100.\nZ5.\n"), "{text}");
+    }
 }

@@ -31,9 +31,13 @@ pub mod entry;
 pub(crate) mod path;
 pub mod rest;
 
-pub use adaptive::{Adaptive, adaptive_face, adaptive_pocket, engagement};
+pub use adaptive::{
+    Adaptive, EarlierCut, adaptive_face, adaptive_open_sides, adaptive_pocket, engagement,
+    engagement_after, left_after, left_for_smaller_tool, open_sides_after, pocket_after,
+    pocket_leaving, predrill_unused, straight_down,
+};
 pub use contour::ContourRamp;
-pub use contour::{Lead, LeadKind, TabLayout, Tabs, unused_entry_positions};
+pub use contour::{Lead, LeadKind, TabLayout, TabShape, Tabs, unused_entry_positions};
 // The leads and the extension checked against the part (mitcad#3079).
 pub use contour::{PART_TOLERANCE, PartLevel, contour_with_part};
 pub use entry::{Entry, EntryUsed};
@@ -48,15 +52,57 @@ pub mod waterline;
 pub(crate) mod zlevel;
 
 pub use raster::{RasterOp, raster};
-pub use roughing::{Roughing3dOp, roughing};
+pub use roughing::{Roughing3dOp, Told, roughing, roughing_after, roughing_told};
 pub use surface::{Contact, Surface, SurfaceCutter};
 pub use waterline::{WaterlineOp, waterline};
+
+// Horizontal finishing: the level areas of the bodies, each at its own
+// height (mitcad#6015).
+pub mod horizontal;
+
+pub use horizontal::{Floor, HorizontalOp, HorizontalPath, horizontal};
 
 // Router Edge milling: a router bit along the centre lines of the model's
 // Router Edge cut (mitcad#2604, step 7).
 pub mod router;
 
 pub use router::{RouterOp, router_edge};
+
+// V-Carve: a V-bit along the medial axis of closed outlines, as deep as
+// they are wide (mitcad#5828).
+pub mod vcarve;
+
+pub use vcarve::{VCarveArea, VCarveLetter, VCarveOp, VCarveStats, VCarved, vcarve};
+// Its clearance tools (VC4, mitcad#5834).
+pub use vcarve::{ClearedBy, VCarveClearOp, vcarve_clearance};
+// Round finishing: a spiral or radii round a center over the bodies'
+// surfaces (mitcad#6017).
+pub mod round;
+
+pub use round::{RoundOp, RoundPattern, round_finish};
+
+// Helical Bore: round holes milled to size down a helix (mitcad#6014).
+pub mod helical_bore;
+
+pub use helical_bore::{BoreFinish, BoreHole, HelicalBoreOp, helical_bore};
+
+// Trace: the tool along lines, on them or beside them.
+pub mod trace;
+
+pub use trace::{
+    Hop, Sideways, TraceLine, TraceOp, line_depth, single_strokes, specks_on_strokes, trace,
+};
+
+// Thread Milling: a thread mill round holes and bosses on the thread's
+// helix.
+pub mod thread_mill;
+
+pub use thread_mill::{ThreadMillOp, ThreadPlace, ThreadSchedule, thread_mill};
+
+// Deburr: a chamfer mill along every sharp edge it reaches from above.
+pub mod deburr;
+
+pub use deburr::{DeburrHolder, DeburrOnly, DeburrOp, DeburrPart, Deburred, Left, Why, deburr};
 
 /// The depths an operation cuts between: from `top` down to `bottom` in
 /// passes of at most `step_down`.

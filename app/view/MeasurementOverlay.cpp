@@ -496,10 +496,11 @@ void MeasurementOverlay::paintEvent(QPaintEvent* /*event*/) {
     shapes.push_back(layoutMeasurement(m, project));
   }
   QPainter painter(this);
-  // What lies behind, while the camera is where it was taken.
+  // What lies behind, while the camera is where it was taken. A dark
+  // fixed colour outlined where it lies over what is dark (mitcad#6042).
   const bool current = !m_backdrop.image.isNull() && m_backdropKey == m_drawnKey;
   paintMeasurements(painter, shapes, m_viewer->sketchHaloColor(), measurementFont(font()), 1.0,
-                    current ? &m_backdrop : nullptr);
+                    current ? &m_backdrop : nullptr, true);
 }
 
 } // namespace mitcad

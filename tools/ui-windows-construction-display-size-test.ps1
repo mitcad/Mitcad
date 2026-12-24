@@ -26,7 +26,6 @@ if ($LASTEXITCODE -ne 0) { Ui-Fail "mitcad-cli run construction-display-size.jso
 
 $env:MITCAD_TEST_WORK = $work
 $env:MITCAD_TEST_STEP_MS = '50'
-$env:MITCAD_LOG_PICKS = '1'
 $env:MITCAD_TEST_INPUT = Join-Path $PSScriptRoot 'ui-scripts/construction-display-size.mitcad-ui'
 Ui-StartApp 'construction-display-size' @('--ui=qt', '--no-mcp', '--no-native-dialogs', '--open', $design)
 $null = $script:UiProcess.Handle

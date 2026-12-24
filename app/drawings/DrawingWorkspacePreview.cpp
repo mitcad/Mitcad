@@ -79,6 +79,14 @@ void DrawingWorkspace::followDraftSnap(DraftSnapper* snapper, bool onSheet) {
       plotPointer(at, onSheet);
       return;
     }
+    // Linked Leader's and the others' (mitcad#5816), on the sheet; the
+    // Model tab's snap, cleared at each step, says nothing of them.
+    if (m_link.tool != LinkTool::None) {
+      if (onSheet) {
+        linkPointer(at);
+      }
+      return;
+    }
     if (!at) {
       if (m_draftLine->ask() != QLatin1String("entity")) {
         previewer->pointAt(std::nullopt, pixel, false);
@@ -174,7 +182,7 @@ QJsonObject DrawingWorkspace::draftPreviewQuery(const QPointF& at, double pixel,
     query.insert(QStringLiteral("handle"), handle);
   }
   try {
-    return m_host.model().queryObject(query);
+    return readModel().queryObject(query);
   } catch (const std::exception& e) {
     // An older model without the query, or a drawing gone: no preview,
     // the command goes on.

@@ -22,7 +22,7 @@ UI_TIMEOUT=240
 export MITCAD_TEST_WORK=$UI_OUT/files
 mkdir -p "$MITCAD_TEST_WORK"
 "$cli" run "$here/ui-scripts/parameters-shown-units.json" --save "$MITCAD_TEST_WORK/parameters-shown-units.mitcad" || exit 1
-MITCAD_TEST_INPUT=$here/ui-scripts/parameters-shown-units.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$here/ui-scripts/parameters-shown-units.mitcad-ui \
   ui_run_app parameters-shown-units --ui=qt --no-recovery --no-mcp --open "$MITCAD_TEST_WORK/parameters-shown-units.mitcad"
 ui_expect_log '^Formula editor opened for parameter explicit with: 10 mm$' 'Edit Formula… holds the expression as saved'
 ui_expect_log "^Expression editor of parameter explicit holds: 10 mm$" "the cell's editor holds the expression as saved"

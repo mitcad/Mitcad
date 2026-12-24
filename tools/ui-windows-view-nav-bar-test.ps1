@@ -18,11 +18,15 @@
 #   4. In a sketch on XZ, after Isometric View, the bar's Look At looks at
 #      the sketch plane (from FRONT, along 0 1 0); the Sketch Palette's
 #      Snap to grid is the bar's Snap to Grid.
-#   5. Preferences > Display > Show the navigation bar off hides the bar,
+#   5. Preferences > 3D View > Show the navigation bar off hides the bar,
 #      on shows it again.
 # The drop-down's list is a popup, which session 0 closes at once
 # (tools/ui-windows-lib.ps1); the Linux counterpart,
 # tools/ui-view-nav-bar-test.sh, chooses a style in it.
+# The bar's buttons are clicked through Bar-Click: the bar moves when the
+# start hint leaves the message band, and a click that missed the moved
+# button is sent again to its new place, as the app logged it (mitcad#5331,
+# mitcad#5846; bar_click in the Linux test).
 #
 # Usage: powershell -ExecutionPolicy Bypass -File tools\ui-windows-view-nav-bar-test.ps1 [-App build\dev\mitcad.exe] [-Out dir] [-QtBin dir]
 param(
@@ -35,7 +39,7 @@ param(
 Ui-Init $App $Out $QtBin @{ 'sketch.create' = 'F7'; 'view.snap_grid' = 'F8'; 'view.grid' = 'F3';
   'view.style.wireframe' = 'Shift+F5'; 'view.style.visible_edges' = 'Shift+F6'; 'view.iso' = 'F12';
   'view.style.wireframe_visible' = 'Shift+F7';
-  'tools.preferences.display' = 'Shift+F8' } -StepPause 0
+  'tools.preferences.view3d' = 'Shift+F8' } -StepPause 0
 
 # Expect-States grid snap style description: the bar's last states line, as
 # the bar's buttons and the View menu's actions have them.
@@ -43,12 +47,76 @@ function Expect-States([string]$Grid, [string]$Snap, [string]$Style, [string]$De
   Ui-ExpectNew "Navigation bar states: Layout Grid $Grid (View menu $Grid), Snap to Grid $Snap (View menu $Snap), Visual Style $Style" $Description
 }
 
-# Toggle-Preference on|off: Preferences on its Display page, Show the
+# Bar-Place NAME [from]: the place of the bar's button NAME (@(x, y)) that
+# was logged last, in the whole log or in its lines from index `from` on
+# (a mark, Ui-Mark); $null when none.
+function Bar-Place([string]$Name, [int]$From = 0) {
+  $lines = @(Ui-LogLines)
+  $pattern = '^Navigation bar ' + [regex]::Escape($Name) + ' at (-?\d+),(-?\d+)$'
+  for ($n = $lines.Count - 1; $n -ge [Math]::Max(0, $From); $n--) {
+    $match = [regex]::Match($lines[$n], $pattern)
+    if ($match.Success) { return @([int]$match.Groups[1].Value, [int]$match.Groups[2].Value) }
+  }
+  return $null
+}
+
+# Bar-MovedOff @(x, y) @(x, y): the second place is more than 10 px from the
+# first along x or y, outside a button centred on the first.
+function Bar-MovedOff([int[]]$From, [int[]]$To) {
+  return ([Math]::Abs($To[0] - $From[0]) -gt 10) -or ([Math]::Abs($To[1] - $From[1]) -gt 10)
+}
+
+# Bar-Click NAME "step" "hit" "description": a mark, then a click on the
+# bar's button NAME where it was logged last, waited for until the app logs
+# `hit`, the line it writes as the click reaches the button (the button's
+# "Navigation bar: Fit"; the Visual Style drop-down's "Context menu: ",
+# logged as the list is about to show), up to 6 s, as Ui-ExpectNew waits.
+# The bar moves while the test runs (mitcad#5331): the start hint leaves the
+# message band after its 6 s, the band frees its row above the Timeline and
+# the Floating layout lowers the bar's card by the row. A click sent to the
+# place logged before that move but handled after it lands on the view, and
+# no hit follows. The app logs the button's new place as it moves
+# ("Navigation bar NAME at x,y"), in the order it handles the move and the
+# click: a new place more than 10 px away (half a button) logged before any
+# hit is that miss, and the button is clicked again at its new place. A
+# move after the hit, or one within the button, does not click twice. As
+# bar_click in tools/ui-view-nav-bar-test.sh.
+function Bar-Click([string]$Name, [string]$Step, [string]$Hit, [string]$Description) {
+  # Not $Name in the step's block: Ui-Step runs it in a scope below its own,
+  # whose $Name is the step's description.
+  $barButton = "Navigation bar $Name"
+  Ui-Mark
+  $start = $script:UiMark
+  $at = Bar-Place $Name
+  Ui-Step $Step { Ui-ClickLogged $barButton }
+  $clock = [Diagnostics.Stopwatch]::StartNew()
+  do {
+    $lines = @(Ui-LogLines)
+    for ($n = [Math]::Max(0, $start); $n -lt $lines.Count; $n++) {
+      if ($lines[$n].Contains($Hit)) { Write-Host "ok   $Description"; return }
+    }
+    $new = Bar-Place $Name $start
+    if ($null -ne $new -and $null -ne $at -and (Bar-MovedOff $at $new)) {
+      Write-Host "note: the bar's $Name moved from $($at -join ',') to $($new -join ',') before the click reached it"
+      $at = $new
+      # From the last line, as Ui-Mark: lines from here on are the new
+      # click's.
+      $start = $lines.Count - 1
+      Ui-Step "$Step, at its new place" { Ui-ClickLogged $barButton }
+      $clock.Restart()
+      continue
+    }
+    Start-Sleep -Milliseconds 50
+  } while ($clock.ElapsedMilliseconds -lt 6000)
+  Ui-Fail "${Description}: '$Hit' not in the log since the click"
+}
+
+# Toggle-Preference on|off: Preferences on its 3D View page, Show the
 # navigation bar (Alt+V), OK.
 function Toggle-Preference([string]$Layout, [string]$Shown) {
   Ui-Mark
-  Ui-Step 'Preferences: Display (Shift+F8)' { Ui-Key 'shift+F8' }
-  Ui-ExpectNew 'Preferences opened: Display, ' "${Layout}: Preferences on its Display page"
+  Ui-Step 'Preferences: 3D View (Shift+F8)' { Ui-Key 'shift+F8' }
+  Ui-ExpectNew 'Preferences opened: 3D View, ' "${Layout}: Preferences on its 3D View page"
   Ui-FocusDialog '^Preferences$'
   Ui-Step 'Show the navigation bar (Alt+V)' { Ui-Key 'alt+v' }
   Ui-Step 'OK (Enter)'                    { Ui-Key 'Return' }
@@ -71,16 +139,14 @@ function Round([string]$Layout, [string]$Chrome, [string]$Place) {
   Expect-States 'on' 'on' 'Shaded with Visible Edges Only' "${Layout}: the grid and the snap on, the default style"
 
   Write-Host '--- Snap to Grid, Layout Grid and the style in step with the View menu'
-  Ui-Mark
-  Ui-Step 'Snap to Grid (bar)'            { Ui-ClickLogged 'Navigation bar Snap to Grid' }
+  Bar-Click 'Snap to Grid' 'Snap to Grid (bar)' 'Navigation bar: Snap to Grid' "${Layout}: the bar's Snap to Grid clicked"
   Ui-ExpectNew 'Snap to grid off' "${Layout}: snap off"
   Expect-States 'on' 'off' 'Shaded with Visible Edges Only' "${Layout}: the View menu's Snap to Grid off with the bar's"
   Ui-Mark
   Ui-Step 'Snap to Grid (View menu command, F8)' { Ui-Key 'F8' }
   Ui-ExpectNew 'Snap to grid on' "${Layout}: snap on from the View menu's command"
   Expect-States 'on' 'on' 'Shaded with Visible Edges Only' "${Layout}: the bar's Snap to Grid on with the View menu's"
-  Ui-Mark
-  Ui-Step 'Layout Grid (bar)'             { Ui-ClickLogged 'Navigation bar Layout Grid' }
+  Bar-Click 'Layout Grid' 'Layout Grid (bar)' 'Navigation bar: Layout Grid' "${Layout}: the bar's Layout Grid clicked"
   Ui-ExpectNew 'Layout grid off' "${Layout}: the grid off"
   Expect-States 'off' 'on' 'Shaded with Visible Edges Only' "${Layout}: the View menu's Layout Grid off with the bar's"
   Ui-Mark
@@ -92,8 +158,7 @@ function Round([string]$Layout, [string]$Chrome, [string]$Place) {
   Expect-States 'on' 'on' 'Wireframe' "${Layout}: the bar's style is the View menu's Wireframe"
   # The sixth style (mitcad#2155): in the bar's list (logged as it opens),
   # chosen by its command, kept after a restart.
-  Ui-Mark
-  Ui-Step 'Visual Style (bar)'            { Ui-ClickLogged 'Navigation bar Visual Style' }
+  Bar-Click 'Visual Style' 'Visual Style (bar)' 'Context menu: ' "${Layout}: the bar's list shown"
   Ui-ExpectNew '| Wireframe with Hidden Edges | Wireframe with Visible Edges Only' "${Layout}: the bar's list has the new style last"
   # An open menu takes the keys (the shortcut below was lost in it,
   # mitcad#2248): Esc closes the list; with the list already closed it
@@ -113,9 +178,7 @@ function Round([string]$Layout, [string]$Chrome, [string]$Place) {
   Expect-States 'on' 'on' 'Shaded with Visible Edges Only' "${Layout}: the default style again"
 
   Write-Host '--- Fit'
-  Ui-Mark
-  Ui-Step 'Fit (bar)'                     { Ui-ClickLogged 'Navigation bar Fit' }
-  Ui-ExpectNew 'Navigation bar: Fit' "${Layout}: the bar's Fit clicked"
+  Bar-Click 'Fit' 'Fit (bar)' 'Navigation bar: Fit' "${Layout}: the bar's Fit clicked"
   Ui-ExpectNew 'Fit: everything shown' "${Layout}: the view fitted"
 
   Write-Host '--- In a sketch'
@@ -129,18 +192,29 @@ function Round([string]$Layout, [string]$Chrome, [string]$Place) {
   if ((Ui-LastMatch 'Navigation bar (shown|hidden)') -ne 'shown') {
     Ui-Fail "${Layout}: the bar is not shown in the sketch"
   }
-  Ui-Mark
-  Ui-Step 'Look At (bar)'                 { Ui-ClickLogged 'Navigation bar Look At' }
+  Bar-Click 'Look At' 'Look At (bar)' 'Navigation bar: Look At' "${Layout}: the bar's Look At clicked"
   Ui-ExpectNew 'Look at sketch' "${Layout}: the bar's Look At looks at the sketch"
   Ui-ExpectNew 'Sketch plane seen from FRONT (along 0 1 0)' "${Layout}: the sketch plane seen from FRONT again"
+  if ($Chrome -eq 'floating') {
+    # Snap to (mitcad#5804) comes after Show, below the short card's sight:
+    # Show folded first, unfolded again after the snap steps.
+    Ui-Mark
+    Ui-Step 'fold Show (palette heading)'  { Ui-ClickLogged 'Palette heading Show' }
+    Ui-ExpectNew 'Palette section Show folded' "${Layout}: Show folded, Snap to moves up"
+    Ui-ExpectNew 'Palette paletteGrid at' "${Layout}: the palette's Snap to grid laid out again"
+  }
   Ui-Mark
   Ui-Step 'Snap to grid (palette)'        { Ui-ClickLogged 'Palette paletteGrid' }
   Ui-ExpectNew 'Snap to grid off' "${Layout}: snap off from the palette"
   Expect-States 'on' 'off' 'Shaded with Visible Edges Only' "${Layout}: the bar's Snap to Grid off with the palette's"
-  Ui-Mark
-  Ui-Step 'Snap to Grid (bar, in the sketch)' { Ui-ClickLogged 'Navigation bar Snap to Grid' }
+  Bar-Click 'Snap to Grid' 'Snap to Grid (bar, in the sketch)' 'Navigation bar: Snap to Grid' "${Layout}: the bar's Snap to Grid clicked in the sketch"
   Ui-ExpectNew 'Snap to grid on' "${Layout}: snap on from the bar in the sketch"
   Expect-States 'on' 'on' 'Shaded with Visible Edges Only' "${Layout}: snap on again"
+  if ($Chrome -eq 'floating') {
+    Ui-Mark
+    Ui-Step 'unfold Show (palette heading)' { Ui-ClickLogged 'Palette heading Show' }
+    Ui-ExpectNew 'Palette section Show shown' "${Layout}: Show unfolded again"
+  }
   Ui-Mark
   Ui-Step 'finish sketch (Ctrl+Enter)'    { Ui-Key 'ctrl+Return' }
   Ui-ExpectNew 'Sketch finished' "${Layout}: the sketch finished"

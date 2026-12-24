@@ -66,7 +66,7 @@ wait-idle
 
 # 2. Model size, 60 mm: the planes reach the box.
 mark
-command tools.preferences.display
+command tools.preferences.view3d
 focus-dialog '^Preferences$'
 qt-choice originSize Model
 focus-widget originSizeMm
@@ -143,7 +143,7 @@ wait-idle
 
 # 4. Screen size again.
 mark
-command tools.preferences.display
+command tools.preferences.view3d
 focus-dialog '^Preferences$'
 qt-choice originSize Screen
 key Return

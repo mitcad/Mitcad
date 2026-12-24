@@ -10,7 +10,9 @@
 #   geometry the file keeps and no box (mitcad#333), and every wall, slab
 #   and column of the
 #   export agreed with by a feature (its volume within 1 %, its box within
-#   5 mm, by GlobalId); without the IFC corpus, only the first part;
+#   5 mm, by GlobalId); without the IFC corpus, only the first part; and
+#   the imported design saved with the preview mitcad-cli draws for it
+#   (mitcad#5009, mitcad#5994), the save's seconds in the log;
 # - a 2024 structural sample project (aab838f8) next to the 2024
 #   architectural sample (bb62c161) under the name it links it by: the
 #   link found and its elements imported into its component.
@@ -90,6 +92,20 @@ function(check_project project)
   if(NOT status EQUAL 0)
     message(FATAL_ERROR "${id}: import-rvt failed (${status}): ${err}")
   endif()
+  # The save of the imported design (mitcad#5994): the largest design a
+  # check saves, 12 600 features, with the preview mitcad-cli draws for a
+  # design without one (mitcad#5009); a file manager's thumbnail of it is
+  # what a user sees. Its seconds (the report is written before the save,
+  # the design after it) for the log: the save took 3 minutes while each
+  # body's picture made every body's name (mitcad#5994).
+  file(STRINGS "${WORK}/${id}.mitcad" previewed REGEX "^  \"preview\": {$" LIMIT_COUNT 1)
+  if(previewed STREQUAL "")
+    message(FATAL_ERROR "${id}: the saved design has no preview: ${err}")
+  endif()
+  file(TIMESTAMP "${WORK}/${id}.json" reported "%s" UTC)
+  file(TIMESTAMP "${WORK}/${id}.mitcad" saved "%s" UTC)
+  math(EXPR save_seconds "${saved} - ${reported}")
+  message("rvt corpus: ${id}: saved with its preview in about ${save_seconds} s")
   read_report("${WORK}/${id}.json" report)
   # Where the import's time went (mitcad#4561): its seconds and the seconds
   # of each of its steps, for the check's log.

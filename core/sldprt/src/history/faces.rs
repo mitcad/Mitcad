@@ -10,7 +10,8 @@
 //! record), a u16, the u32 id of the feature that made the face, the u32
 //! stamp of that feature, and the face's place among the faces the feature
 //! made: one u32 or more (an end face of an extrusion is `k, 0`), up to the
-//! next entry.
+//! next entry. A part of 2006, whose tree is in its model stream, keeps two
+//! zero words between the stamp and the place (mitcad#5923).
 //!
 //! The stored bodies' faces carry the same names: each face's id attribute
 //! is `kind, feature id, stamp, 0`, then the place *(the private corpus: a
@@ -193,6 +194,25 @@ fn declared_first(d: &[u8], q: usize) -> Option<(FaceKey, usize)> {
     None
 }
 
+/// Where an entry's place starts in a tree kept in a model stream
+/// ([`archive::model_stream`]), `q` right after the entry's stamp: a part of
+/// 2006 keeps two zero words there before the place, which the stored
+/// faces' ids do not keep *(the reporter's parts of GitHub #1840, mitcad#5923:
+/// a side face of the block's extrusion `0, 0, 1` in the records and `…, 0,
+/// 1` in its id, its start face `0, 0, 0, 0` and `…, 0, 0, 0`; a cut's wall
+/// `0, 0, 5, -1, 0` and `…, 0, 5, -1, 0`, in every record of their fillets,
+/// chamfer and shell)*. Skipped where they are there and more follows
+/// before the next entry; else (a layout without them: an end face's `0,
+/// 0` then the next entry) the place starts at `q`.
+fn older_place(d: &[u8], q: usize, id_tag: Option<[u8; 2]>) -> usize {
+    let zeros = archive::u32_at(d, q) == Some(0) && archive::u32_at(d, q + 4) == Some(0);
+    if zeros && archive::u32_at(d, q + 8).is_some() && !entry_at(d, q + 8, id_tag) {
+        q + 8
+    } else {
+        q
+    }
+}
+
 /// The entries of the record whose marker is at `at`.
 fn record(d: &[u8], at: usize) -> Vec<FaceKey> {
     let mut q = at + MARKER.len() + 2;
@@ -207,6 +227,8 @@ fn record(d: &[u8], at: usize) -> Vec<FaceKey> {
     let mut id_tag = None;
     // A key whose nested name has no place yet (the next entry has it).
     let mut pending: Option<FaceKey> = None;
+    // A tree kept in a model stream (a part of 2006, [`older_place`]).
+    let older = archive::model_stream(d);
     while entry_at(d, q, id_tag) {
         id_tag = Some([d[q + 4], d[q + 5]]);
         let (Some(feature), Some(stamp)) = (archive::u32_at(d, q + 8), archive::u32_at(d, q + 12))
@@ -214,6 +236,9 @@ fn record(d: &[u8], at: usize) -> Vec<FaceKey> {
             break;
         };
         q += 16;
+        if older {
+            q = older_place(d, q, id_tag);
+        }
         let mut tail = Vec::new();
         let mut delimited = false;
         while tail.len() < MAX_TAIL {
@@ -736,7 +761,7 @@ pub fn inside_point(body: &Body, face: &mitcad_asm::brep::Face) -> Option<V> {
 
 /// The surface's own normal at a point on it (a plane's normal; away from
 /// a cone's axis, a sphere's centre, a torus's ring).
-fn surface_normal(surface: &Surface, p: V) -> Option<V> {
+pub(super) fn surface_normal(surface: &Surface, p: V) -> Option<V> {
     match surface {
         Surface::Plane { normal, .. } => unit(*normal),
         Surface::Cone {
@@ -775,7 +800,7 @@ fn surface_normal(surface: &Surface, p: V) -> Option<V> {
 }
 
 /// The point of a plane, cone, sphere, torus or B-spline nearest to `q`.
-fn project_on(surface: &Surface, q: V) -> Option<V> {
+pub(super) fn project_on(surface: &Surface, q: V) -> Option<V> {
     match surface {
         Surface::Plane { origin, normal, .. } => {
             let n = unit(*normal)?;

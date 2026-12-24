@@ -35,7 +35,12 @@
 //                          at most about 300 kB (made smaller to fit),
 //                          logged as "TestDriver: the screen at the failure
 //                          (...): <path>" after the FAIL line. Unset,
-//                          nothing is taken; a passing script takes none
+//                          nothing is taken; a passing script takes none.
+//                          The harness asks for one at a failure of its own
+//                          while the script runs (a run over its time,
+//                          mitcad#5743): it writes its script line into
+//                          <prefix>.request, which the driver removes and
+//                          answers with the same picture and log line
 // The driver also reads variables for the script: ${NAME} in an argument is
 // the environment variable NAME (see below).
 //
@@ -203,6 +208,10 @@
 //   show-workspace DESIGN|RENDER  that workspace shown in either layout:
 //                           by the selector (Floating), else a click on its
 //                           tab (RENDER, SOLID for Design; mitcad#2092)
+//   ribbon-tab <tab>        a tab of the shown workspace (SIMULATE_PUMP): a
+//                           click on it, or, folded into the » of a tab row
+//                           too narrow for every tab, shown as the »'s entry
+//                           does (mitcad#6074)
 //   guide-step <json> [refused <regex>]  a tutorial's guide step (docs/
 //                           tutorials.md "Guide steps") shown in the design's
 //                           window, as live MCP's ui_guide shows it, without
@@ -304,6 +313,10 @@
 //                              request Qt sends after the hover delay,
 //                              which a posted move does not start (a
 //                              value arrow's tooltip, mitcad#3833)
+//   dialog-tooltip-logged <regex>  the same in the Qt dialog focus-dialog
+//                              chose, at its widget under the logged point
+//                              (main-window coordinates, as
+//                              dialog-click-logged; mitcad#6266)
 //   timeline-leave             leave the timeline and clear its preview
 //   leave-widget <objectName>  the pointer leaves that widget (its viewport
 //                              too): a notice's hover ends (mitcad#1327)
@@ -318,6 +331,19 @@
 //                              level, mitcad#4647)
 //   expect-timeline-hover <uids|none>  actual preview feature identifiers
 //   expect-timeline-tooltip <regex>  actual visible tooltip plain text
+//   timeline-tooltip-clear <feature name|marker>  that strip cell's (or the
+//                              marker's) tooltip asked for as the pointer's
+//                              rest asks for it, in whichever window shows
+//                              the strip: it must not cover the cell, lie
+//                              right above or below it, and leave every
+//                              point of the cell to a click (mitcad#6004);
+//                              logs "Timeline tooltip clear of <name>:
+//                              above|below, <gap> px"
+//   timeline-tooltip-ask <feature name|marker>  the same tooltip asked for,
+//                              its place not checked: logs "Timeline tooltip
+//                              asked for <name>: cell at x,y WxH in its
+//                              window", for a test that reads the
+//                              compositor's place of it (mitcad#6192)
 //   capture-view-image <path>  save only the OCCT framebuffer
 //   expect-view-image <path> same|changed  compare the actual framebuffer
 //   capture-view-pixel <var> <regex>  the OCCT framebuffer's colour
@@ -424,7 +450,12 @@
 //                           picture there (the face filled): no pattern of
 //                           the face's triangles in the selection's fill
 //                           (mitcad#5809); logs "TestDriver: view face
-//                           unstepped: ..."
+//                           unstepped: ..."; on its failure, with
+//                           MITCAD_TEST_FAILURE_PICTURE, also the view's
+//                           frame (<prefix>.fail-<line>.view.png) and the
+//                           square enlarged: the picture's, the frame's and
+//                           its stepped pixels (<prefix>.fail-<line>.
+//                           square.png, mitcad#6037)
 //   preview-back-faces cull|draw  see-through previews of closed solids
 //                           without their back faces (the fix) or
 //                           double-sided as before it
@@ -489,6 +520,11 @@
 //                           press, moves and release; a left one a window
 //                           selection, or a command's drag on its plane:
 //                           Place Component's cells, mitcad#3997)
+//   drag-view-points-then-click <x,y,z> <x,y,z> <x,y,z>  a left drag from the
+//                           first model point's place to the second's, and a
+//                           click at the third's whose press comes right
+//                           after the drag's release, before the view can
+//                           draw a frame (mitcad#6244)
 //   move-view-point <x,y,z> [mods]  the pointer moved there, no button
 //                           held, with the keys `mods` (ctrl, shift, alt,
 //                           meta joined by '+') held: the view's hover
@@ -498,6 +534,8 @@
 //   drag-logged-to-view-point <regex> <x,y,z>  a drag from a logged place
 //                           (a Projects panel row) to a model point's
 //                           place in the view (mitcad#2428)
+//   drag-logged-to-view-point-now <regex> <x,y,z>  the same without the
+//                           wait for an idle model (mitcad#6373)
 //   wheel-view-point <x,y,z> <notches>  the wheel at a model point's place
 //                           (positive: zoom in; mitcad#2684)
 //   expect-navigation-runtime      saved navigation bindings and camera gestures
@@ -547,17 +585,30 @@
 //                           pixel scroll through the viewer's wheel handler
 //   click-logged <regex> [button]       the last log line matching regex that
 //                           has "at <x>,<y>" ("Datum xy at ...", "Ribbon ...
-//                           at ...", "Panel <command> input <id> at ...")
+//                           at ...", "Panel <command> input <id> at ...").
+//                           As every step that takes a logged place, never
+//                           one that a later "<name> out of sight" withdrew:
+//                           a Browser row is scrolled into sight first,
+//                           anything else fails saying so (mitcad#6351)
 //   dblclick-logged <regex>
-//   dialog-click-logged <regex>
+//   dialog-click-logged <regex> [left] [mods]
 //   dialog-dblclick-logged <regex>  logged main-window coordinates delivered
-//                           to the visible Qt dialog chosen by focus-dialog
-//   context-menu-logged <regex> <entry|cancel|keep-open> a real context-menu
+//                           to the visible Qt dialog chosen by focus-dialog;
+//                           mods: ctrl adds a row to a list's selection
+//                           (mitcad#6104)
+//   context-menu-logged <regex> <entry|cancel|keep-open|none> a real context-menu
 //                           event at the visible live Qt widget under a
 //                           logged point; choose its actual Qt/AppKit menu
 //                           entry; keep-open (Qt frontend, mitcad#5007):
 //                           the menu stays open for the next steps
-//                           (expect-popup-entries, popup, key Escape)
+//                           (expect-popup-entries, popup, key Escape);
+//                           `none` (Qt frontend, mitcad#6328): no menu is
+//                           to open, nothing is chosen; expect-no-qt-popup
+//                           after it checks that. A third argument
+//                           `disabled` (mitcad#6386): the widget must be a
+//                           disabled one (it must be enabled otherwise);
+//                           any other is a model command run while the menu
+//                           is open (mitcad#4158)
 //   dialog-context-menu-logged <regex> <entry|cancel|none>  the same in the
 //                           Qt dialog focus-dialog chose, at its widget
 //                           under the logged point (main-window
@@ -640,7 +691,15 @@
 //                           tooltip's window when it takes the pointer, as
 //                           the platform does, else to the view; logs
 //                           "press under the tooltip at x,y goes to the
-//                           view|tooltip" (mitcad#4105)
+//                           view|tooltip (how)" (mitcad#4105)
+//   click-under-tooltip <regex>|<x,y,z>  the same for any 3D view tooltip:
+//                           the pointer rests on a logged place or a model
+//                           point (the move and Qt's tooltip request)
+//                           until its tip shows, then one left click in
+//                           the tip's middle at once; on Windows the
+//                           system's own hit test decides where the press
+//                           goes, in session 0 the windows' order and
+//                           styles (mitcad#4105)
 //   sketch-dblclick <x> <y> [button] [mods]  double-click through the same
 //                           viewport pointer path at a sketch coordinate
 //   capture-sketch <uid> <path>   save an idle sketch's real JSON query,
@@ -681,6 +740,11 @@
 //   sketch-pointer press|move|release <x> <y> [mods]  separate held left-drag
 //                           events; mods (shift, alt, ...) held on that event
 //                           only, e.g. Shift during a drag (mitcad#1538)
+//   input-on-job <label> release <x> <y>|escape  the next job <label>
+//                           gets the left button's release at a sketch point
+//                           (mm), or Esc, inside the event loop of its wait
+//                           (mitcad#6161); the job must outlast 50 ms
+//                           (MITCAD_TEST_JOB_SLEEP_MS)
 //   drawing-sheet-pointer press|move|release <x> <y> [mods]  the same
 //                           left-drag events at drawing sheet millimetres
 //   drawing-sheet-move <x> <y> [mods]  the pointer moved to a drawing sheet
@@ -737,8 +801,10 @@
 //   type-in <regex> <text>  reveal/focus the identified panel field, select
 //                           all and type through its actual frontend editor
 //   qt-choice <id> <label> open a Qt combo (or a wrapper's child combo),
-//                           scrolled into its panel's view first, then
-//                           click its displayed enabled popup row; a
+//                           scrolled into its panel's view first, a dialog
+//                           larger than the screen moved so that the combo
+//                           is on it (mitcad#6349), then click its
+//                           displayed enabled popup row; a
 //                           choice shown as a row of icon buttons
 //                           (InputDef::choiceIcons, mitcad#4784): click
 //                           its shown, enabled button of that label
@@ -870,8 +936,9 @@
 //                           window: window 0x<id>, main window 0x<id>; ..."
 // The interface walked (mitcad#1473, TestDriverWalk.cpp; the command walk,
 // tools/ui-command-walk.sh, which records every translation lookup in
-// English, mitcad#2755, and the menus of a language's start test,
-// tools/ui-language-start-lib.sh, mitcad#2793):
+// English, mitcad#2755, and the menus of a language's start checks,
+// ui_language_start_run of tools/ui-language-lib.sh, mitcad#2793 and
+// mitcad#6038):
 //   walk-commands <regex> [exclude]  each command whose id matches the
 //                           regex and not the exclusion, in the order of
 //                           their ids: started as its button would ("Walk:
@@ -1054,12 +1121,35 @@
 //                           While a press of it is held, move and release
 //                           are off the pressed place, whatever was logged
 //                           since (a dragged handle logs its place anew)
+//   pointer-window <name>|design  the logged places of the pointer steps
+//                           after it (hover-logged, click-logged,
+//                           dblclick-logged, pointer-logged, tooltip-logged)
+//                           are in the coordinates of the app's window of
+//                           that object name, a panel's window of its own
+//                           (the Floating layout's Timeline window,
+//                           timelineWindow); waits until it is in sight.
+//                           The pointer's input goes to what is at the place
+//                           on the screen: a tool window of that window
+//                           shown over it (a Sketch steps item list over
+//                           the Timeline's own window, mitcad#5878), the
+//                           window, else the design window there. `design`:
+//                           the design window's coordinates again, as
+//                           before any pointer-window (its panels' places
+//                           are read in them). Logs "TestDriver: pointer
+//                           window <name>"
 //   capture-view-orientation <var> record actual camera direction and up
 //   expect-view-orientation <before> changed|unchanged compare that orientation
 //   expect-view-buttons none|left|right|middle inspect OCCT's actual held buttons
 //   expect-selection <total> <profiles> inspect the actual shared selection
 //   expect-view-projection orthographic|perspective|stereo check the actual view
 //   capture-view-height <var> record the actual OCCT camera height in mm
+//   view-frame-box <x,y,z> <x,y,z>  the view fitted at once to the box
+//                           between two model points, along its direction,
+//                           in the part no card covers (as Fit frames the
+//                           selection), then at rest, with the places of an
+//                           active input's sketch curves logged again: what
+//                           the next steps aim at lies clear of the panels
+//                           on a small screen too (mitcad#6351)
 //   view-scale <mm>         zoom at once so that a device pixel covers <mm>
 //                           at the camera's target (mitcad#5232)
 //   expect-view-zoom <before> in|out|unchanged compare actual camera height
@@ -1265,6 +1355,11 @@
 //                           or WindowText for a drop-down, within
 //                           antialiasing); logs "TestDriver: choice
 //                           readable: …" (mitcad#5716)
+//   expect-focus-ring <objectName> wait until a visible widget has the
+//                           keyboard and its window draws a ring in the
+//                           accent at the middle of each of its edges, at
+//                           least 3:1 against what is behind it; logs
+//                           "TestDriver: focus ring: …" (mitcad#6317)
 //   wheel-widget <objectName> <notches>  turn the wheel over the center of
 //                           a visible widget in the target window
 //   dialog-resize <w> <h>   resize the focused Qt dialog in logical pixels
@@ -1292,7 +1387,9 @@
 //                           many, each one's cell matching; logs
 //                           "TestDriver: parameter <name> rows: ..."
 //   expect-dialog-fits [<w> <h>] the focused Qt dialog's frame within its
-//                           screen's available area (at most w x h), its
+//                           screen's available area, at most w x h (on a
+//                           screen smaller than w x h the size alone,
+//                           mitcad#6349), its
 //                           dialog buttons visible outside any scroll area
 //                           and its scroll areas reaching their ends (a
 //                           window that is not a dialog, the macOS Settings
@@ -1379,6 +1476,10 @@
 //                           or its first special character: the state the
 //                           app logged instead)
 //   expect-no-log <regex>          no line since the mark matches (now)
+//   expect-no-log-now <regex>      the same without waiting for the model
+//                           first: while a hold (hold-model-preview and
+//                           the like) keeps it computing (mitcad#5989; the
+//                           other waits up to 60 s for the hold's end)
 //   expect-ever <regex> [seconds]  a line anywhere in the log matches (also
 //                           what was logged before the script started)
 //   expect-never <regex>           no line in the whole log matches
@@ -1391,6 +1492,12 @@
 //
 // The system:
 //   wait-idle [seconds]            no job computes (60 s)
+//   background-job <label>  jobs of that label ("Computing <label>
+//                           started" to "... done in", from this step on)
+//                           count as nothing computing: wait-idle and the
+//                           steps that give input go on beside them, as the
+//                           user does (an installation in the background,
+//                           mitcad#6292)
 //   sleep <ms>
 //   rest <ms>               as sleep, with the driver's own timer stopped
 //                           for the time: MitCad at rest without the
@@ -1434,6 +1541,18 @@
 //                           (Qt::WA_OpaquePaintEvent) or not: `on` is the
 //                           mistake mitcad#4349 fixed, for a test's check
 //                           that its paint watch catches it
+//   watch-start-page-order  from here on, whether one of the view's children
+//                           that are under the Start page now (the cube's
+//                           Home, Pan and Zoom buttons, its arrows and
+//                           handle, the version) shows above it at a turn
+//                           of the event loop, so in a frame (mitcad#6376)
+//   expect-start-page-on-top   none did since then, and the cube's controls
+//                           were placed at least once; ends the watch
+//   watch-drawing-order     the same watch of the open drawing (mitcad#6380);
+//                           the version watermark has to show above it then
+//   expect-drawing-on-top   none of the controls was above the drawing since
+//                           then, the watermark never under it, and the
+//                           cube's controls were placed; ends the watch
 //   application-font <percent>   the application font set to <percent>
 //                           (50 to 300) of the run's font at its first such
 //                           step, as when the system's font changes while
@@ -1663,8 +1782,25 @@ private:
   int findLine(const QRegularExpression& re, int from, QString* line = nullptr) const;
   int findLastLine(const QRegularExpression& re, int from, QString* line = nullptr,
                    QRegularExpressionMatch* match = nullptr) const;
+  // The last logged "<name> at x,y" that matches, never one that a later
+  // "<name> out of sight" withdrew (mitcad#6351): false then, with the
+  // reason in m_waitDetail. A Browser row scrolled away, or not shown yet,
+  // is scrolled into sight (revealBrowserRow), so that a waiting step finds
+  // its new place.
   bool loggedPoint(const QRegularExpression& re, int from, QPoint& out) const;
+  // Scrolls the shown Browser to the first row out of its sight whose place
+  // would match; false when there is none.
+  bool revealBrowserRow(const QRegularExpression& re) const;
   bool sketchPoint(double x, double y, QPoint& out) const;
+  // A click at `at` (window pixels) where the shown 3D view tooltip lies
+  // (mitcad#4105, TestDriverSketch.cpp): the press sent where the platform
+  // sends it (showViewToolTip's pressOverShownToolTip), logged as "press
+  // under the tooltip at x,y goes to the view|tooltip (how)"; false after
+  // fail() when it would go to another window. `pressedTip` is the tip
+  // when it took the press. The release follows where the press went and
+  // logs whether the tip closed.
+  bool pressUnderTooltip(const QPoint& at, int line, QPointer<QWidget>& pressedTip, bool& tipTookPress);
+  void releaseUnderTooltip(const QPoint& at, const QPointer<QWidget>& pressedTip, bool tipTookPress);
   // Whether the edited sketch's logged places may be read (mitcad#3510): none
   // pending (SketchController::viewPlacesPending: a navigation, a wheel's
   // zoom glide, still going) or `since` waited kSettleLimitMs for them.
@@ -1685,6 +1821,14 @@ private:
   // or continues a sequence and ends none waits for the next one.
   bool triggerShortcut(QWidget* window, const KeyPress& press);
   GlassCard* cardAt(const QPoint& windowPos) const;
+  // The window the pointer steps' places are in (pointer-window,
+  // mitcad#5878): the one chosen while it is in sight, else topWindow().
+  QWidget* pointerWindow() const;
+  // The window that takes the pointer at a place in pointerWindow()'s
+  // coordinates: with no pointer-window, a native glass card there or the
+  // top window, as before; with one, a tool window of it over the place,
+  // the window, else the top window's card or the top window there.
+  QWidget* pointerWindowAt(const QPoint& windowPos) const;
   void sendText(const QString& text);
   void sendMouse(QEvent::Type type, const QPoint& windowPos, Qt::MouseButton button, Qt::MouseButtons buttons,
                  Qt::KeyboardModifiers modifiers);
@@ -1695,7 +1839,7 @@ private:
   // its place (0.81.0 on macOS).
   void queueClickFollowing(const QString& logged, const QPoint& at, Qt::MouseButton button,
                            Qt::KeyboardModifiers modifiers, int clicks);
-  void queueDialogClick(const QPoint& at, int clicks);
+  void queueDialogClick(const QPoint& at, int clicks, Qt::KeyboardModifiers modifiers = Qt::NoModifier);
   // A left drag in the focused dialog from `from` to `to` (top window
   // coordinates), the press's widget getting every move and the release.
   void queueDialogDrag(const QPoint& from, const QPoint& to);
@@ -1753,8 +1897,12 @@ private:
   // none shows); `count`, when given, gets their number.
   QImage topLevelWindowsImage(int* count) const;
   // On a failing step (mitcad#5742): a picture of the screen at that
-  // moment, MITCAD_TEST_FAILURE_PICTURE.fail-<line>.png, its place logged.
+  // moment, MITCAD_TEST_FAILURE_PICTURE.fail-<line>.png, its place logged;
+  // and the step's own pictures (m_failurePictures, mitcad#6037).
   void saveFailurePicture(int line) const;
+  // The same picture when the harness asks for it (mitcad#5743): the file
+  // MITCAD_TEST_FAILURE_PICTURE.request, holding the line to name it by.
+  void takeRequestedPicture();
   // Card widths and windows within the screen (mitcad#818,
   // TestDriverWindowFit.cpp): runs the step if it is one of those.
   bool runWindowFitStep(const QString& name, const QStringList& a, int line);
@@ -1772,7 +1920,12 @@ private:
   // cards (mitcad#2152, TestDriverNativeWindows.cpp): runs the step if it
   // is one of those.
   bool runNativeWindowStep(const QString& name, const QStringList& args, int line);
-  void walkClose(qint64 notBefore, qint64 until, int line);
+  // startLines: the log's lines when the walked item was started (-1: a
+  // wait after a close, which waits notBefore out); seenLines and
+  // quietSince: the lines last seen and since when there were no more
+  // (TestDriverWalk.cpp, mitcad#5989).
+  void walkClose(qint64 notBefore, qint64 until, int line, int startLines = -1, int seenLines = -1,
+                 qint64 quietSince = -1);
 
   // A step's spec, from TestDriver.cpp's table or an area's; the area of a
   // step that an area file runs (mitcad#2173).
@@ -1867,6 +2020,9 @@ private:
   QMetaObject::Connection m_jobPickConnection;
   QString m_jobPickLabel;
   int m_jobPickLine = 0;
+  QMetaObject::Connection m_jobInputConnection; // input-on-job (mitcad#6161)
+  QString m_jobInputLabel;
+  int m_jobInputLine = 0;
 
   QPointer<QWidget> m_main;
   QHash<QString, QPointer<QWidget>> m_documentWindows;
@@ -1874,6 +2030,7 @@ private:
   QPointer<QWidget> m_grab;   // the widget a pressed mouse button belongs to
   std::optional<QPoint> m_pointerHeld; // pointer-logged's held press
   QPointer<QWidget> m_pointerTarget; // the last ungrabbed pointer receiver
+  QPointer<QWidget> m_pointerWindow; // pointer-window's window; none: the top window (mitcad#5878)
   QPointer<QWidget> m_lastPressed;   // the widget the last mouse press went to (typed text's note)
   // The submenu a popup stage opened ("Sub/Item"), taken by the stage
   // that chooses in it; set only while that stage is queued.
@@ -1897,17 +2054,25 @@ private:
   QElapsedTimer m_waitClock;
   qint64 m_waitLimitMs = 0;
   QString m_waitMessage;
-  QString m_waitDetail;
+  mutable QString m_waitDetail; // a const check of a wait says why too (loggedPoint)
+  // A waiting step's own pictures for its failure (mitcad#6037): set by its
+  // check each time it is not ready, cleared when a wait starts or ends
+  // ready; saveFailurePicture calls it with the failure picture's place
+  // without its ending (MITCAD_TEST_FAILURE_PICTURE.fail-<line>).
+  std::function<void(const QString&)> m_failurePictures;
   int m_waitLine = 0;
   QPointer<QWidget> m_gate;
   qint64 m_blockedSince = -1;
   qint64 m_busySince = -1;
+  // When the harness's request for a picture was last looked for.
+  qint64 m_pictureLookedMs = 0;
 
   QHash<QString, QString> m_vars;
   int m_mark = 0;
 
   mutable QMutex m_mutex;
   QStringList m_lines;
+  QStringList m_backgroundJobs; // background-job's labels, under m_mutex
   std::atomic<int> m_started{0};
   std::atomic<int> m_ended{0};
   int m_ignoreStarted = -1;

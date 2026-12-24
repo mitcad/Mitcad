@@ -47,6 +47,13 @@ step's time and the shapes written: for a design whose whole test runs past
 the time limit, or a case whose kernel input the OCCT lab needs. It never
 fails on the shell's outcome or time.
 
+v5's and v6's Sharp walls keep the refusal they had, words and painted faces
+(SHARP_REFUSED), however soon it comes (mitcad#6070). Their Sharp 2 mm, once
+refused only after some 50 s, is previewed with the shell's trace on: each
+step of a second or more is printed, and the shell must have worked out once
+only what its Sharp wall and the question whether Rounded builds it share
+(ASKED_AGAIN).
+
 The shell's trace (MITCAD_SHELL_TRACE) and the error's detail are printed
 only with `--probe` or MITCAD_SHELL_REPORTED_TRACE=1 (a probe run); `--probe`
 also never fails.
@@ -65,7 +72,7 @@ import re
 import subprocess
 import sys
 
-from reported_designs import check, find_design, run
+from reported_designs import check, find_design, run, timed_run
 
 FOLDER = "cloud-2038"
 DESIGNS = {"v4": "304b9caa", "v4b": "9b3718c7", "v5": "0274fbc8", "v6": "edc5c150"}
@@ -101,6 +108,31 @@ CASES = [
 # own); in the OCCT lab, on the kernel input the timed probe dumped, that
 # wall is valid, 6129.7 mm3.
 MUST_BUILD = {"v4": {(1.0, True, True), (2.0, True, True)}}
+
+# How v5's and v6's Sharp walls, 1 and 2 mm, are refused: the words, and the
+# faces painted (mitcad#6070: the same as before the refusal came sooner).
+SHARP_REFUSED = ("shell failed; the faces that meet at a corner have inside walls that do not meet there at this "
+                 "thickness, so the wall cannot keep that corner sharp")
+SHARP_PLACES = {
+    "v5": ["F100:side(c2)", "F99:end(r{c2})#0",
+           "F99:side(E{F30:end(r{c5[c21,c7],c7[c5,c10],c10[c7,c12],c12[c15,c10],c15[c12,c17],c17[c20,c15],"
+           "c20[c17,c21],c21[c5,c20]})|F30:side(c10[c7,c12])})"],
+    "v6": ["F100:side(c2)", "F96:side(c2)", "F100:end(r{c2})#1"],
+}
+# The shell's trace of what it kept, and how many bodies with a narrow part
+# taken away v5's and v6's Sharp 2 mm ask for a second time at least: the
+# Sharp cavity takes v5's five and v6's four parts away one by one, then all
+# at once, and the question whether Rounded builds the wall asks for all of
+# them again (mitcad#6070).
+KEPT = re.compile(r"shell trace: kept in this shell: (\d+) bodies without faces \((\d+) asked for again\), "
+                  r"(\d+) moved corners \((\d+) asked for again\)")
+ASKED_AGAIN = 5
+# The last line the shell's trace writes of each of the kernel's offsets, the
+# wall's and the cavity's (StepWatch::finish), with the steps that took
+# longest: printed, so that a check's log says which of the kernel's steps
+# holds a refusal (mitcad#6070).
+OFFSET_STEPS = "; its steps by time"
+OFFSET_STEPS_WIDTH = 700  # characters of each
 
 
 def label(wall, rounded, chain):
@@ -176,6 +208,32 @@ def trace(cli, work, design, case, definition):
         print(f"   {line[:500]}")
     if len(lines) > 400:
         print(f"   ... {len(lines) - 400} more lines")
+
+
+def traced_preview(cli, work, design, case, definition):
+    """`definition` previewed with the shell's trace on, its steps of a second
+    or more printed (timed_run) and what the kernel's offsets spent their time
+    on (OFFSET_STEPS): the preview's answer, and how many bodies with faces
+    taken away were known when asked for again (KEPT)."""
+    asked = os.path.join(work, f"{case}-preview-preview.json")
+    answer = os.path.join(work, f"{case}-preview-preview-answer.json")
+    script = os.path.join(work, f"{case}-preview-script.json")
+    with open(script, "w", encoding="utf-8") as f:
+        json.dump([], f)
+    with open(asked, "w", encoding="utf-8") as f:
+        json.dump({"cmd": "add_feature", "def": definition}, f)
+    done = timed_run(f"{case}-preview", [cli, "run", script, "--open", design, "--preview", asked, answer],
+                     env=dict(os.environ, MITCAD_SHELL_TRACE="1"))
+    check(done.returncode == 0, f"{case}: mitcad-cli run failed ({done.returncode}):\n{done.stdout}{done.stderr}")
+    for line in done.stderr.splitlines():
+        if OFFSET_STEPS in line:
+            print(f"   {line[:OFFSET_STEPS_WIDTH]}")
+    kept = KEPT.search(done.stderr)
+    check(kept, f"{case}: the shell's trace does not say what it kept")
+    print(f"   {case}: {kept.group(0)}")
+    check(int(kept.group(4)) > 0, f"{case}: no moved corner was known when asked for again: {kept.group(0)}")
+    with open(answer, encoding="utf-8") as f:
+        return json.load(f), int(kept.group(2))
 
 
 def built(cli, work, design, case, definition, kept_area, wall, opened):
@@ -300,8 +358,15 @@ def main():
         case = slug(wall, rounded, chain)
         what = label(wall, rounded, chain)
         definition = shell(wall, rounded, chain, opened)
-        preview, _ = run(args.cli, work, f"{case}-preview", design, [],
-                         preview={"cmd": "add_feature", "def": definition})
+        sharp_places = SHARP_PLACES.get(args.part) if not rounded else None
+        if sharp_places and wall == 2.0:
+            preview, again = traced_preview(args.cli, work, design, case, definition)
+            if again < ASKED_AGAIN:
+                failures.append(f"{what}: only {again} bodies without a narrow part were known when asked for "
+                                f"again, not {ASKED_AGAIN} at least")
+        else:
+            preview, _ = run(args.cli, work, f"{case}-preview", design, [],
+                             preview={"cmd": "add_feature", "def": definition})
         ok = isinstance(preview, dict) and preview.get("status") == "ok"
         if ok:
             failed = built(args.cli, work, design, case, definition, kept_area, wall, opened)
@@ -326,6 +391,9 @@ def main():
             failures.append(f"{what}: refused, but it must build (port patch 5367): {message[:600]}")
         elif not message or re.search(r"E\{|F\d+:|\d+\.\d{3}", message) or not places:
             failures.append(f"{what}: refused without words or places: {message or json.dumps(notice)[:800]}")
+        elif sharp_places and (message != SHARP_REFUSED or [p.get("name") for p in places] != sharp_places):
+            failures.append(f"{what}: refused in other words or places than before: {message}; "
+                            f"{[p.get('name') for p in places]}")
         else:
             print(f"ok   {what}: not built; refused in words, placed on {len(places)} edges and faces")
             outcomes.append(f"{what}: refused, {len(places)} places")

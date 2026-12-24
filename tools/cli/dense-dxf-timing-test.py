@@ -29,6 +29,20 @@ checked, so a failure says where the time goes.
    both drawings inserted as in 1., and in the reported design both
    pockets' depths edited (to nine tenths of their values), a new sketch
    on XZ and a line in it. Skipped when the files are not there.
+4. With the reported drawing of GitHub #1836 under MITCAD_MITCAD_REPORTED
+   (mitcad#5889; `github-1836/`, the drawing ba2b318e, a .dxf or in a
+   .zip, found by its content id; never committed): inserted in inches,
+   exactly its 28167 curves (4 arcs), 28171 points, 458 profiles and the
+   271 of its outline set (a whole sketch's pick); a plate under it
+   (Sketch2, Extrude1, 6 mm down from the drawing's plane); with
+   --raises-1836, the outline set raised 1 mm on the plate's top face by
+   Extrude Join (Extrude2), what a user does with the drawing, the whole
+   run within a deadline; with --raises-1836-all (by hand), that raise
+   and, in a design of its own, the raise by Emboss (Emboss1), and each
+   raise's depth edited. Every stage printed, without limits of their own
+   (the window's goals are tools/ui-dense-dxf-reported-test.sh's).
+   Skipped when the folder is not there; a folder without the drawing
+   fails.
 
 A step's time counts the step that evaluates what it changed: a
 parameter's edit with the `bodies` query after it.
@@ -54,9 +68,36 @@ and whether it was the work or the waits.
 
     python3 dense-dxf-timing-test.py --cli <mitcad-cli> --work <folder>
     python3 dense-dxf-timing-test.py --write-dxf <file.dxf>
+    python3 dense-dxf-timing-test.py --cli <mitcad-cli> --work <folder> --designs-1836 <file.dxf>
+    python3 dense-dxf-timing-test.py --cli <mitcad-cli> --work <folder> --raises-1836
+    python3 dense-dxf-timing-test.py --cli <mitcad-cli> --work <folder> --raises-1836-all
 
 The second form only writes the drawing of 1. (for
-tools/ui-dense-dxf-test.sh).
+tools/ui-dense-dxf-test.sh); the third only makes the designs of 4. from
+the reported drawing (for tools/ui-dense-dxf-reported-test.sh), without the
+edits, and prints a line `design <kind>: <path>` for each (inserted, plate,
+extrude, emboss). The first runs 4. without its raises (the insert, the
+counts and the plate, a few seconds; the ctest cli.dense_dxf_timing).
+
+The fourth is the ctest cli.dense_dxf_raise_timing_reported (mitcad#5889,
+TIMEOUT 100 s, twice a day: tools/test-categories.tsv): 4. alone with
+its one raise by Extrude Join, each stage's time and the raise's kernel
+phases printed, skipped without the drawing. The whole run has a deadline
+of RAISE_DEADLINE (95 s, times MITCAD_TEST_TIME_SCALE), a little under the
+ctest's limit, so that a run over it fails here with its stages printed
+and the words "the raise is too slow: optimise the program". That failure
+is the signal the test is for: it opens a ticket that makes the program
+faster; the limit is never relaxed and the drawing never simplified to
+make the test pass.
+
+The fifth runs 4. alone with both raises and their edits, by hand
+(six evaluations of a body of some 28 600 faces, minutes of work, no
+ctest), when the Emboss raise's or an edit's time is in question:
+
+    python3 tools/cli/dense-dxf-timing-test.py --cli build/dev/tools/cli/mitcad-cli \\
+        --work build/dense-dxf-raises --raises-1836-all
+
+with MITCAD_MITCAD_REPORTED set.
 """
 
 import argparse
@@ -69,6 +110,11 @@ import subprocess
 import sys
 import time
 import zipfile
+
+# The script's own folder, for test_time_scale also where it runs with
+# python3 -I (tools/ui-dense-dxf-test.sh), which leaves it out of the path.
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import test_time_scale  # noqa: E402
 
 TIMEOUT = 1200  # s, one mitcad-cli run
 
@@ -110,6 +156,23 @@ OTHER_DRAWING = "bedbc00c"
 DESIGN = "f54dc519"
 REPORTED_PARAMETERS = ("d3", "d9")  # the depths of Extrude2 and Extrude3
 
+# The reported drawing of 4. (GitHub #1836, mitcad#5889): 458 closed R12
+# POLYLINEs, none touching another, of 28167 vertices, 4 of them with a
+# bulge, nested up to six deep; a drawing without a unit, read in inches
+# (its -2..2 x -3..3 the reported plate's size).
+DRAWING_1836_FOLDER = "github-1836"
+DRAWING_1836 = "ba2b318e"
+DRAWING_1836_UNIT = "in"
+DRAWING_1836_CURVES = 28167
+DRAWING_1836_ARCS = 4
+DRAWING_1836_POINTS = DRAWING_1836_CURVES + DRAWING_1836_ARCS  # the vertices and the arc centers
+DRAWING_1836_PROFILES = 458  # a profile inside each polyline
+DRAWING_1836_OUTLINE = 271  # those at an even nesting depth: a whole sketch's pick
+PLATE_HALF = (56.0, 82.0)  # mm: the drawing's 4 x 6 in and about 5 mm round it
+PLATE_THICKNESS = 6.0
+RAISE = 1.0
+RAISE_EDITED = "1.5 mm"
+
 TIMING = re.compile(r"^Timing steps\[(\d+)\] (.*): ([0-9.]+) ms")
 # MITCAD_LOG_TIMING's lines on standard error: a feature's evaluation
 # (core/model recompute.rs) and a script step as it ends, after the
@@ -118,10 +181,32 @@ EVALUATED = re.compile(r"^Timing evaluate (\S+ .*): ([0-9.]+) ms$")
 SCRIPT_STARTED = "Timing script steps: started"
 SCRIPT_STEP = re.compile(
     r"^Timing script steps\[(\d+)\] .*: ([0-9.]+) ms, processor (?:none|([0-9.]+) ms)$")
+# MITCAD_BOOLEAN_TRACE's lines on standard error (mitcad#5889): an
+# extrusion's phases (geometry extrude.cpp) and a boolean's (boolean.cpp),
+# each with its whole time in seconds.
+PHASES = re.compile(r"^(extrude|boolean)-trace: .*?total=([0-9.]+)")
+# A boolean's line is printed from this many seconds on (an extrusion's
+# always).
+PHASE_LEAST = 0.5
 
 # A run with a stage over its limit runs again, at most this many tries in
 # all; each stage keeps its best try.
 TRIES = 3
+
+# --raises-1836 (the ctest cli.dense_dxf_raise_timing_reported, TIMEOUT
+# 100 s): the whole run's deadline, in seconds from the script's start,
+# times MITCAD_TEST_TIME_SCALE; a little under the ctest's limit, so that
+# the failure is this script's, with its stages printed. Never raised to
+# make the test pass (mitcad#5889): a run over it means the raise is too
+# slow, and the program is to be made faster.
+RAISE_DEADLINE = 95
+# The raises of 4.: by Extrude Join, and by Emboss in a design of its own.
+RAISE_KINDS = ("extrude", "emboss")
+RAISE_TOO_SLOW = ("the raise is too slow: optimise the program, see mitcad#5889 "
+                  "(never relax this test's limit or simplify its drawing)")
+# The deadline of every mitcad-cli run (time.monotonic()), None for TIMEOUT
+# alone.
+deadline = None
 
 failures = []
 stages = []
@@ -329,7 +414,24 @@ def write(path, text):
 # --- mitcad-cli ---------------------------------------------------------
 
 
-def run(cli, work, name, steps, timed=(), open_path=None, save_path=None):
+def phase_lines(name, err):
+    """The kernel's phase lines of a run with MITCAD_BOOLEAN_TRACE (each
+    extrusion's, each boolean's of PHASE_LEAST s or more), printed, so that a
+    slow raise shows which phase its time went to (mitcad#5889: the outline
+    set of GitHub #1836's drawing raised onto the plate took minutes)."""
+    shown = []
+    for line in err.splitlines():
+        line = line.rstrip("\r")
+        m = PHASES.match(line)
+        if m and (m.group(1) == "extrude" or float(m.group(2)) >= PHASE_LEAST):
+            shown.append(line[:800])
+    print(f"phases of {name} (extrusions, booleans of {PHASE_LEAST} s or more; "
+          f"{len(shown)} lines):")
+    for line in shown[:60]:
+        print("  " + line)
+
+
+def run(cli, work, name, steps, timed=(), open_path=None, save_path=None, trace=False):
     """`mitcad-cli run` of `steps`, its stages timed: (answers, {step index:
     wall ms}, wall ms of the run).
 
@@ -342,11 +444,14 @@ def run(cli, work, name, steps, timed=(), open_path=None, save_path=None):
     A query step (`{"query": …}`) runs as an expectation of that query
     alone, which asks it and is timed as a step; its answer is the same
     query asked again after the script (`--query`), so a script asks its
-    queries after the commands whose results they read."""
+    queries after the commands whose results they read.
+
+    `trace`: the run with MITCAD_BOOLEAN_TRACE, its kernel phases printed
+    (phase_lines)."""
     best = {}
     for attempt in range(1, TRIES + 1):
         answers, times, wall, logged, opened = run_once(cli, work, name, steps, open_path,
-                                                        save_path)
+                                                        save_path, trace)
         for what, indices, _ in timed:
             this = (Timed(wall, attempt=attempt) if indices is None
                     else timed_steps(times, logged, indices, attempt))
@@ -368,7 +473,7 @@ def run(cli, work, name, steps, timed=(), open_path=None, save_path=None):
     return answers, times, wall
 
 
-def run_once(cli, work, name, steps, open_path, save_path):
+def run_once(cli, work, name, steps, open_path, save_path, trace=False):
     """One `mitcad-cli run` of `steps` (see run): (answers, {step index:
     wall ms}, wall ms, the log's steps and opening (read_log))."""
     stem = os.path.join(work, name.replace(" ", "-"))
@@ -398,8 +503,21 @@ def run_once(cli, work, name, steps, open_path, save_path):
     # Each step's processor time and the features it evaluated, on
     # standard error (read_log).
     env = dict(os.environ, MITCAD_LOG_TIMING="1")
+    if trace:
+        env["MITCAD_BOOLEAN_TRACE"] = "1"
     started = time.monotonic()
-    result = subprocess.run(command, capture_output=True, timeout=TIMEOUT, env=env)
+    timeout = TIMEOUT if deadline is None else max(1.0, min(TIMEOUT, deadline - started))
+    try:
+        result = subprocess.run(command, capture_output=True, timeout=timeout, env=env)
+    except subprocess.TimeoutExpired as expired:
+        err = (expired.stderr or b"").decode(errors="replace")
+        if trace:
+            phase_lines(name, err)
+        if deadline is None:
+            fail(f"{name}: mitcad-cli run over {TIMEOUT} s")
+        fail(f"{name}: not done within the test's deadline of "
+             f"{test_time_scale.limit(RAISE_DEADLINE)} s ({RAISE_DEADLINE} s times "
+             f"MITCAD_TEST_TIME_SCALE): {RAISE_TOO_SLOW}")
     wall = (time.monotonic() - started) * 1000.0
     out = result.stdout.decode(errors="replace")
     err = result.stderr.decode(errors="replace")
@@ -408,6 +526,8 @@ def run_once(cli, work, name, steps, open_path, save_path):
     check(result.returncode == 0,
           f"{name}: mitcad-cli run failed ({result.returncode}):\n{out[-3000:]}\n"
           f"{result.stderr.decode(errors='replace')[-2000:]}")
+    if trace:
+        phase_lines(name, err)
     times = {}
     for line in out.splitlines():
         m = TIMING.match(line)
@@ -665,11 +785,197 @@ def reported(cli, work):
         open_path=edited)
 
 
+def reported_drawing_1836(work):
+    """The reported drawing of 4. (a path), or None and why not. A folder of
+    the report without the drawing is a failure, not a skip, so that the
+    stage cannot pass unseen when the file is renamed or replaced."""
+    reported = os.environ.get("MITCAD_MITCAD_REPORTED", "")
+    folder = os.path.join(reported, DRAWING_1836_FOLDER)
+    if not reported or not os.path.isdir(folder):
+        return None, f"no {DRAWING_1836_FOLDER} under MITCAD_MITCAD_REPORTED"
+    for name in sorted(os.listdir(folder)):
+        path = os.path.join(folder, name)
+        lower = name.lower()
+        if not os.path.isfile(path):
+            continue
+        if lower.endswith(".dxf"):
+            with open(path, "rb") as f:
+                if content_id(f.read()) == DRAWING_1836:
+                    return path, ""
+        elif lower.endswith(".zip"):
+            # Unpacked into the work folder under its content id, nothing
+            # written beside the reported files.
+            with zipfile.ZipFile(path) as z:
+                for info in z.infolist():
+                    if info.is_dir() or "__MACOSX" in info.filename:
+                        continue
+                    data = z.read(info)
+                    if content_id(data) == DRAWING_1836:
+                        target = os.path.join(work, "reported")
+                        os.makedirs(target, exist_ok=True)
+                        out = os.path.join(target, DRAWING_1836 + ".dxf")
+                        with open(out, "wb") as f:
+                            f.write(data)
+                        return out, ""
+    fail(f"the test files' folder {DRAWING_1836_FOLDER} holds no drawing {DRAWING_1836} "
+         "(a .dxf, or one in a .zip)")
+    return None, ""
+
+
+def plate_sketch():
+    """Sketch2's rectangle round the drawing (mm, on XY)."""
+    hx, hy = PLATE_HALF
+    corners = [(-hx, -hy), (hx, -hy), (hx, hy), (-hx, hy)]
+    entities = [{"id": f"p{k + 1}", "type": "point", "at": list(c), "fixed": True}
+                for k, c in enumerate(corners)]
+    entities += [{"id": f"c{k + 5}", "type": "line", "start": f"p{k + 1}",
+                  "end": f"p{(k + 1) % 4 + 1}"} for k in range(4)]
+    return {"type": "sketch", "plane": "xy", "entities": entities}
+
+
+def depth_parameter(parameters, owner, value):
+    """The name of `owner`'s one model parameter of `value` mm."""
+    own = [p for p in items(parameters, "parameters")
+           if p.get("owner") == owner and p.get("kind") == "model"
+           and abs(p.get("value", 0.0) - value) < 1e-6]
+    check(len(own) == 1, f"reported drawing 1836: one parameter of {owner} of {value} mm, got {own}")
+    return own[0]["name"]
+
+
+def reported_1836(cli, work, dxf, raises=RAISE_KINDS, edits=True, save_raised=True):
+    """4.: the reported drawing of GitHub #1836 inserted (Insert DXF in
+    inches: XY, the plate of the report), a plate under it; for each kind
+    in `raises` ("extrude", "emboss"), the drawing's outline set (what a
+    whole sketch picked gives Extrude) raised on the plate's top face, by
+    Extrude Join or, in a design of its own, by Emboss, saved with
+    `save_raised`, and with `edits` each raise's depth edited. Every
+    stage's time printed, no limits of their own (the window's goals are
+    tools/ui-dense-dxf-reported-test.sh's), and each raise's kernel phases
+    (phase_lines). Each raise evaluates a body of some 28 600 faces, and
+    each run that opens a raised design evaluates it again: the ctest
+    cli.dense_dxf_raise_timing_reported (--raises-1836) raises once, by
+    Extrude Join, within its deadline; the Emboss raise and the edits run
+    by hand (--raises-1836-all), mitcad#5889.
+    Returns the designs' paths: inserted, plate, and each saved raise's
+    kind."""
+    name = "reported drawing 1836"
+    inserted = os.path.join(work, "reported-1836-inserted.mitcad")
+    answers, _, _ = run(cli, work, f"{name} inserted", [
+        {"cmd": "sketch.create", "plane": "xy"},
+        {"cmd": "sketch.import_dxf", "sketch": "F1", "path": dxf, "unit": DRAWING_1836_UNIT},
+        {"query": "sketch", "uid": "F1"},
+        {"query": "profiles", "sketch": "F1"},
+        {"cmd": "add_feature", "uid": "F2", "def": plate_sketch()},
+        {"query": "sketch", "uid": "F2"},
+    ], timed=[
+        (f"{name}: Insert DXF", [1], None),
+        (f"{name}: the sketch query", [2], None),
+        (f"{name}: the profiles query", [3], None),
+        (f"{name}: the plate's sketch", [4], None),
+        (f"{name}: the run (start and end included)", None, None),
+    ], save_path=inserted)
+    imported, sketch, profiles, plate = answers[1], answers[2], answers[3], answers[5]
+    # Unchanged geometry (the ticket's Done-when): the file's closed
+    # polylines, none touching another, each a curve per vertex.
+    check(imported.get("curves") == DRAWING_1836_CURVES,
+          f"{name}: {DRAWING_1836_CURVES} curves, got {imported.get('curves')}")
+    check(imported.get("points") == DRAWING_1836_POINTS,
+          f"{name}: {DRAWING_1836_POINTS} points (vertices and arc centers), "
+          f"got {imported.get('points')}")
+    check(imported.get("region_count") == DRAWING_1836_PROFILES,
+          f"{name}: {DRAWING_1836_PROFILES} profiles, got {imported.get('region_count')}")
+    curves = curves_of(sketch)
+    arcs = [c for c in curves if c["type"] == "arc"]
+    check(len(curves) == DRAWING_1836_CURVES and len(arcs) == DRAWING_1836_ARCS,
+          f"{name}: {DRAWING_1836_CURVES} lines and arcs, {DRAWING_1836_ARCS} arcs, got "
+          f"{len(curves)} with {len(arcs)} arcs")
+    rows = [r for r in items(profiles, "profiles") if r.get("sketch") == "F1"]
+    check(len(rows) == DRAWING_1836_PROFILES,
+          f"{name}: {DRAWING_1836_PROFILES} profiles, got {len(rows)}")
+    outline = [r["region"] for r in rows if r.get("outline")]
+    check(len(outline) == DRAWING_1836_OUTLINE,
+          f"{name}: its outline set {DRAWING_1836_OUTLINE} profiles (the even nesting depths), "
+          f"got {len(outline)}")
+    check(len(plate["regions"]) == 1, f"{name}: the plate's one region, got {plate['regions']}")
+    raised = [{"sketch": "F1", "region": key} for key in outline]
+
+    plated = os.path.join(work, "reported-1836-plate.mitcad")
+    answers, _, _ = run(cli, work, f"{name} plate", [
+        {"cmd": "add_feature", "uid": "F3", "def": {
+            "type": "extrude", "profiles": [{"sketch": "F2", "region": plate["regions"][0]["key"]}],
+            "extent": {"type": "distance", "distance": PLATE_THICKNESS}, "flip": True,
+            "operation": "new_body"}},
+        {"expect": {"feature": "F3", "status": "ok"}},
+        {"query": "faces", "body": "F3.b0", "normal": [0, 0, 1], "geometry": True},
+    ], timed=[
+        (f"{name}: open (run of the plate)", None, None),
+        (f"{name}: the plate (Extrude1)", [0, 1], None),
+    ], open_path=inserted, save_path=plated)
+    tops = sorted(items(answers[2], "faces"), key=lambda f: -f["area"])
+    check(tops, f"{name}: the plate's faces facing up, got {answers[2]}")
+    top = tops[0]["names"][0]
+
+    designs = {"inserted": inserted, "plate": plated}
+    definitions = {
+        "extrude": {"type": "extrude", "profiles": raised,
+                    "extent": {"type": "distance", "distance": RAISE},
+                    "operation": "join", "participants": ["F3.b0"]},
+        "emboss": {"type": "emboss", "profiles": raised,
+                   "face": {"body": "F3.b0", "face": top}, "depth": RAISE,
+                   "mode": "raise"},
+    }
+    for kind in raises:
+        definition = definitions[kind]
+        what = "Extrude2 (Join)" if kind == "extrude" else "Emboss1 (Raise)"
+        made = os.path.join(work, f"reported-1836-{kind}.mitcad")
+        answers, _, _ = run(cli, work, f"{name} {kind}", [
+            {"cmd": "add_feature", "uid": "F4", "def": definition},
+            {"expect": {"feature": "F4", "status": "ok"}},
+            {"query": "bodies"},
+            {"query": "parameters"},
+        ], timed=[
+            (f"{name}: open (run of the {kind})", None, None),
+            (f"{name}: the outline set raised by {what}", [0, 1, 2], None),
+        ], open_path=plated, save_path=made if save_raised or edits else None, trace=True)
+        bodies = items(answers[2], "bodies")
+        check(len(bodies) == 1, f"{name}: the raise joined to the plate, one body, got {bodies}")
+        if save_raised:
+            designs[kind] = made
+        if not edits:
+            continue
+        depth = depth_parameter(answers[3], "F4", RAISE)
+        run(cli, work, f"{name} {kind} edited", [
+            {"cmd": "set_parameter", "name": depth, "expression": RAISE_EDITED},
+            {"query": "bodies"},
+            {"expect": {"feature": "F4", "status": "ok"}},
+        ], timed=[
+            (f"{name}: open (run of the {kind}'s edit)", None, None),
+            (f"{name}: {what}'s depth edited", [0, 1], None),
+        ], open_path=made)
+    return designs
+
+
+def reported_1836_stage(cli, work, raises=(), edits=False, save_raised=False):
+    """GitHub #1836's part: the insert and the plate, then the raises of
+    `raises` (reported_1836). True when it ran, False when the drawing is
+    not there (skipped)."""
+    dxf, why = reported_drawing_1836(work)
+    if dxf is None:
+        print(f"dense dxf timing: the reported drawing of {DRAWING_1836_FOLDER} skipped ({why})")
+        return False
+    reported_1836(cli, work, dxf, raises=raises, edits=edits, save_raised=save_raised)
+    return True
+
+
 def main():
+    global deadline
     parser = argparse.ArgumentParser()
     parser.add_argument("--cli")
     parser.add_argument("--work")
     parser.add_argument("--write-dxf")
+    parser.add_argument("--designs-1836")
+    parser.add_argument("--raises-1836", action="store_true")
+    parser.add_argument("--raises-1836-all", action="store_true")
     args = parser.parse_args()
     if args.write_dxf:
         write(args.write_dxf, dense_drawing())
@@ -678,10 +984,41 @@ def main():
         parser.error("--cli and --work, or --write-dxf")
     work = os.path.abspath(args.work)
     os.makedirs(work, exist_ok=True)
+    if args.designs_1836:
+        # Only the designs of 4. (for tools/ui-dense-dxf-reported-test.sh),
+        # each stage's time printed; a line per design for the caller.
+        designs = reported_1836(args.cli, work, os.path.abspath(args.designs_1836), edits=False)
+        for kind, path in designs.items():
+            print(f"design {kind}: {path}")
+        return 0
+    if args.raises_1836 or args.raises_1836_all:
+        # Only GitHub #1836's part: with --raises-1836 (the ctest
+        # cli.dense_dxf_raise_timing_reported) its one raise by Extrude
+        # Join within the deadline; with --raises-1836-all (by hand) both
+        # raises and their edits, without one.
+        if args.raises_1836_all:
+            raises, edits = RAISE_KINDS, True
+        else:
+            raises, edits = ("extrude",), False
+            seconds = test_time_scale.limit(RAISE_DEADLINE)
+            deadline = time.monotonic() + seconds
+            print(f"dense dxf raise timing: the insert, the plate and one raise by Extrude Join "
+                  f"within {seconds} s; a timeout means {RAISE_TOO_SLOW}", flush=True)
+        if not reported_1836_stage(args.cli, work, raises=raises, edits=edits):
+            print("dense dxf raise timing: skipped")
+            return 0
+        summary()
+        if failures:
+            for message in failures:
+                print(f"FAIL: {message}")
+            return 1
+        print("dense dxf raise timing: every stage printed")
+        return 0
     check_read_log()
     generated_drawing(args.cli, work)
     generated_design(args.cli, work)
     reported(args.cli, work)
+    reported_1836_stage(args.cli, work)
     summary()
     if failures:
         for message in failures:

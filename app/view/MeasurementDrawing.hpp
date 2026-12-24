@@ -383,8 +383,23 @@ struct MeasurementBackdrop {
 // of the background tone (measurementAutoColor).
 QColor measurementAutoInk(const MeasurementBackdrop* backdrop, const QPointF& at, const QColor& halo);
 QColor measurementAutoInk(const MeasurementBackdrop* backdrop, const MeasurementShape& shape, const QColor& halo);
+// The contrast ratio of two colours (WCAG 2's, 1 to 21).
+double measurementContrast(const QColor& a, const QColor& b);
+// The outline a fixed colour takes in the view over what is dark
+// (mitcad#6042): Auto's light ink.
+QColor measurementOutlineColor();
+// Whether a fixed colour `ink` takes that outline over `behind`: what lies
+// behind is dark (as Auto tells it) and the colour's contrast with it is
+// under 3:1 (Black and Dark Gray over the dark background).
+bool measurementOutlined(const QColor& ink, const QColor& behind);
+// `outlineOnDark` (the view, mitcad#6042): a fixed colour that hardly
+// shows over what is dark behind it (measurementOutlined) takes a thin
+// outline in the light ink there, under its lines, terminators and text;
+// no box or band. Snapshots, prints and rendered pictures leave it out and
+// draw the colour as chosen.
 void paintMeasurements(QPainter& painter, const std::vector<MeasurementShape>& shapes, const QColor& halo,
-                       const QFont& font, double scale = 1.0, const MeasurementBackdrop* backdrop = nullptr);
+                       const QFont& font, double scale = 1.0, const MeasurementBackdrop* backdrop = nullptr,
+                       bool outlineOnDark = false);
 
 // A drag of an annotation's text (`line` false) or dimension line by
 // `delta` pixels on the picture, in millimetres along the plane's axes

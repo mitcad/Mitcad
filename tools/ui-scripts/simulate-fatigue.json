@@ -1,0 +1,19 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT. The fatigue studies' UI test (mitcad#6150, tools/ui-simulate-fatigue-test.sh): a quarter of a plate with a hole of 10 mm in its middle (Box1, F1, 50 x 50 x 4, the hole at its corner by Cylinder1, F2) on its symmetry planes, pulled with 30 MPa, or pressed with them: about 90 MPa at the hole's edge. Its metal has an S-N curve of its own, 160 MPa at 1000 cycles to its endurance limit of 80 MPa at 1 000 000. The static study is not solved: the fatigue study's solve does it."},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": {"type": "origin", "plane": "xy"},
+    "corner": [0, 0], "length": 50, "width": 50, "height": 4, "operation": "new_body"}},
+  {"cmd": "add_feature", "def": {"type": "cylinder", "plane": "xy", "center": [0, 0], "diameter": 10, "height": 4,
+    "operation": "cut", "participants": ["F1.b0"]}},
+  {"cmd": "create_material", "id": "shop_metal", "name": "Shop metal", "density": 7.85, "class": "metal",
+    "properties": {"youngs_modulus": 210000, "poissons_ratio": 0.3, "yield_strength": 450, "tensile_strength": 600,
+                   "endurance_limit": 80, "sn_curve": [[1000, 160], [1000000, 80]]}},
+  {"cmd": "add_simulation_study", "name": "Plate", "bodies": ["F1.b0"],
+    "materials": [{"body": "F1.b0", "material": "shop_metal"}],
+    "supports": [{"name": "X", "faces": ["F1:side3"], "type": "frictionless"},
+                 {"name": "Y", "faces": ["F1:side0"], "type": "frictionless"},
+                 {"name": "Z", "faces": ["F1:bottom"], "type": "frictionless"}],
+    "loads": [{"name": "Pull", "faces": ["F1:side1"], "type": "pressure", "pressure": -30}],
+    "load_cases": [{"name": "Service", "loads": [["Pull", 1]]}, {"name": "Back", "loads": [["Pull", -1]]}],
+    "mesh": {"max_size": 6, "curvature": 8}},
+  {"expect": {"query": {"query": "simulation_check", "study": "Plate"}, "result": {"ready": true}}}
+]

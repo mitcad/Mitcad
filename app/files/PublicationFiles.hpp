@@ -8,6 +8,10 @@
 // (Publish…) and its add card's publish form (Publish Design to MitCad
 // Cloud…, which publishes in one go).
 //
+// Also the parts of MitCad's libraries for subscribers that the designs
+// have (mitcad#6093), which the publish forms name: they keep their own
+// licence.
+//
 // Logs "Start page publish: no 3D view of <file>: <why>" for a design whose
 // 3D view could not be made, and "Cloud publish design: the preview copied
 // with it" (or "not copied") for a published design's copy.
@@ -33,6 +37,12 @@ QStringList designPictures(const QStringList& designs);
 // the files made (none when `context` is gone first, then not called).
 void makeViewer(QObject* context, const QStringList& designs,
                 std::function<void(std::shared_ptr<QTemporaryDir> folder, const QStringList& files)> done);
+// The names of the parts in the designs that keep the Part Library Licence
+// (the core's design_library_parts), each once, read on a worker thread;
+// `done` on `context`'s thread (not called when `context` is gone first).
+// Logs "Publish: parts that keep their own license: <names>" ("none").
+void readLicensedParts(QObject* context, const QStringList& designs,
+                       std::function<void(const QStringList& names)> done);
 // The design's preview copied as the preview of its copy `copy` (previews
 // are kept by a design's path): the copy has its picture without being
 // opened and saved first (owner 26.11.2026). False when there was none to

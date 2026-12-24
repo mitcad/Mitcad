@@ -16,6 +16,7 @@ use std::collections::btree_map::Entry;
 use super::{CAM_SURFACE_DEVIATION, GONE_BODY, Outlines, SetupFrame, level_loops};
 use crate::cam::CamInput;
 use crate::cam::CamOperation;
+use crate::cam::OperationKind;
 use crate::cam::outline;
 use crate::document::Document;
 use crate::exchange::{FaceMeshes, MeshTolerance};
@@ -45,6 +46,8 @@ impl Outlines {
                 .collect();
             self.contours.push((region.outer.clone(), z));
             self.regions.push((region, z));
+            // Not a picked face's own outline: cleared as it is.
+            self.region_sources.push(super::AreaSource::Other);
             for contour in all {
                 self.widen(&contour);
                 self.all.push((contour, z));
@@ -90,7 +93,8 @@ impl<K: Kernel> Document<K> {
         op: &CamOperation,
         sf: &SetupFrame,
     ) -> Result<bool, String> {
-        if !op.kind.machines_surfaces() {
+        // Horizontal Finishing's faces are the floors it finishes: level.
+        if !op.kind.machines_surfaces() || op.kind == OperationKind::HorizontalFinish {
             return Ok(false);
         }
         for input in &op.inputs {

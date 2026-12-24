@@ -13,7 +13,9 @@
 
 #include <QJsonArray>
 #include <QJsonObject>
+#include <QList>
 #include <QString>
+#include <QStringList>
 
 namespace mitcad::cam {
 
@@ -24,6 +26,11 @@ enum class Cutters {
   EndMillOrVBit, // Contour on the line: also an engraving cutter or a chamfer mill
   Finishing,     // a flat, ball or bull nose end mill
   VBit,          // 2D Chamfer: a chamfer mill or an engraving cutter
+  Engraver,      // V-Carve: an engraving cutter or a chamfer mill, not a countersink
+  FlatEndMill,   // V-Carve Clearance (mitcad#5844): a flat end mill only
+  ThreadMill,    // Thread Milling: a thread mill
+  Deburring,     // Deburr: a chamfer mill, an engraving cutter or a ball end mill
+  Tracing,       // Trace: a flat, ball or bull nose end mill, an engraving cutter or a chamfer mill
 };
 
 // The cutters of an operation of `type` (the model's kind: `facing`,
@@ -46,7 +53,8 @@ QJsonObject toolOf(const QJsonArray& tools, int number);
 QJsonArray offeredTools(const QJsonArray& tools, Cutters cutters, int current);
 
 // The number (as text) of the tool an operation starts with: a drill for
-// Drill (else the first tool), a ball end mill for the finishing when there
+// Drill (else the first tool), an engraving cutter for a Trace when there is
+// one (else the first that fits), a ball end mill for the finishing when there
 // is one, else the first tool that fits; empty when none fits.
 QString defaultTool(const QJsonArray& tools, const QString& type, const QString& side);
 
@@ -62,5 +70,40 @@ bool cutsBefore(const QJsonObject& bigger, const QJsonObject& cutter);
 // `current` too when it is not (a saved operation's, kept in sight to be
 // replaced). Only `current`'s, if any, when `cutter` is not among `tools`.
 QJsonArray biggerTools(const QJsonArray& tools, int cutter, int current);
+
+// V-Carve Clearance (mitcad#5844): the end mills that clear a V-Carve's
+// flat floors before its V-bit, each an operation of its own
+// (`v_carve_clearance`, its `kind.v_carve` the V-Carve's id) before the
+// V-Carve, largest first. A setup's operations are the snapshot's (`id`,
+// `name`, `tool`, `kind`).
+
+// The flat end mills of `tools` the V-Carve panel's Clearance Tools list,
+// largest first; equal ones in the machine's order.
+QJsonArray clearanceMills(const QJsonArray& tools);
+
+// Whether `op` is a V-Carve Clearance of the V-Carve `carve`.
+bool clearsFor(const QJsonObject& op, int carve);
+
+// Where among `operations` a new V-Carve Clearance of `carve` cutting with
+// a tool `diameter` wide goes, largest first: before the first clearance
+// of `carve` with a smaller tool, else right before `carve`; -1 when
+// `carve` is not among them.
+int clearanceIndex(const QJsonArray& operations, int carve, double diameter, const QJsonArray& tools);
+
+// What the V-Carve panel's Finish does to the V-Carve Clearances of `carve`
+// (in the setup `setup` of `setups`, its machine's `tools`) so that they
+// are those of the tools `ticked` (numbers): `commands` (cam_operation_delete
+// and cam_operation_add, with `index`, in that order), and the operations
+// and tools in words for the log. A clearance in another setup goes; one of
+// a tool the list does not show (not a flat end mill) stays as it is; the
+// ones that stay keep their feeds and Allowance.
+struct ClearancePlan {
+  QJsonArray commands;
+  QStringList added;   // the tools of the clearances added
+  QStringList kept;    // the names of the clearances kept
+  QStringList deleted; // the names of the clearances deleted
+};
+ClearancePlan clearancePlan(const QJsonArray& setups, int setup, int carve, const QList<int>& ticked,
+                            const QJsonArray& tools);
 
 } // namespace mitcad::cam

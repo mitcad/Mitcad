@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-# Preferences › Display › Plane color and Preferences › Sketch ›
+# Preferences › 3D View › Plane color and Preferences › Sketch ›
 # Construction curve color (mitcad#4680, GitHub mitcad/Mitcad#1616) on
 # plane-construction-colors.json: Plane1 (F1) 20 above XY and Sketch1 (F2)
 # on XY with a circle and two construction lines from its centre. Read from
@@ -16,8 +16,9 @@
 #      saved, the finished sketch's construction lines in it, dashed.
 #   4. Sketch1 edited, its construction lines in #20a0a0, dashed; the
 #      planes keep their colour.
-# Run by tools/ui-plane-construction-colors-test.sh (Linux, Floating) and
-# tools/ui-macos-plane-construction-colors-test.sh (macOS, Floating), where
+# Run by tools/ui-plane-construction-colors-test.sh (Linux, Floating),
+# tools/ui-windows-plane-construction-colors-test.ps1 (Windows, Floating)
+# and tools/ui-macos-plane-construction-colors-test.sh (macOS, Floating), where
 # Preferences is the Settings window (no OK, a change saved as it is made);
 # MITCAD_TEST_PREFERENCES_DONE is the key that closes Preferences keeping
 # the changes (Return for OK, ctrl+w for the Settings window).
@@ -30,7 +31,7 @@ wait-idle
 
 # 2. Plane color, OK.
 mark
-command tools.preferences.display
+command tools.preferences.view3d
 focus-dialog '^(Preferences|Settings)$'
 focus-widget planeColor
 key space

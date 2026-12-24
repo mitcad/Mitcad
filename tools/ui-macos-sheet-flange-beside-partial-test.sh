@@ -22,7 +22,7 @@ UI_TIMEOUT=240
 export MITCAD_TEST_WORK=$UI_OUT/files
 mkdir -p "$MITCAD_TEST_WORK"
 "$cli" run "$here/ui-scripts/sheet-flange-beside-partial.json" --save "$MITCAD_TEST_WORK/beside.mitcad" || exit 1
-MITCAD_TEST_INPUT=$here/ui-scripts/sheet-flange-beside-partial.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$here/ui-scripts/sheet-flange-beside-partial.mitcad-ui \
   ui_run_app sheet-flange-beside-partial --ui=qt --no-recovery --no-mcp --open "$MITCAD_TEST_WORK/beside.mitcad"
 ui_expect_log '^Edited F6' 'the Flange was edited'
 ui_expect_log '^Added Flange as F7$' 'a second Flange was added on the stretch freed again'

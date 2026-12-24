@@ -12,9 +12,13 @@ use gix::ObjectId;
 use serde_json::{Value, json};
 
 use super::build::{self, Fit, Picker, System};
+use super::index::{DesignRead, Designs};
 use super::manifest::{
-    ACCEPTED_LICENSES, Manifest, ManifestComponent, license_note, matches, search_words,
+    ACCEPTED_LICENSES, Manifest, ManifestComponent, PART_LIBRARY_LICENSE,
+    PART_LIBRARY_LICENSE_NAME, PART_LIBRARY_LICENSE_URL, PART_LIBRARY_NOTE, license_note, matches,
+    search_words,
 };
+use super::numbers::OwnArticles;
 use super::{
     ClonesRead, FetchOptions, LibraryCache, LibraryRepo, LibraryVersion, RepoKind, publish,
     repository_key,
@@ -41,8 +45,7 @@ pub fn command(
         serde_json::from_str(json).map_err(|e| invalid(format!("not valid JSON: {e}")))?;
     let name = text(&command, "cmd")?;
     let answer = match name {
-        "licenses" => json!({"licenses": ACCEPTED_LICENSES.iter()
-            .map(|(id, note)| json!({"id": id, "note": note})).collect::<Vec<_>>()}),
+        "licenses" => licenses(),
         "library_fetch" => {
             let url = text(&command, "url")?;
             let mut log = Vec::new();
@@ -75,6 +78,8 @@ pub fn command(
         "library_preview" => preview(cache, &command)?,
         "library_diff" => diff(cache, &command)?,
         "library_check" => publish::check_command(&command, Some(cache))?,
+        // What the lists read from the designs, kept in a file (mitcad#6102).
+        "library_index" => super::index::index_command(&command)?,
         "library_init" => publish::init_command(&command)?,
         "library_add" => publish::add_command(&command)?,
         "library_build_candidates" => build_candidates(cache, &command)?,
@@ -89,33 +94,67 @@ pub fn command(
         "tutorial_picture" => super::tutorials::picture(cache, &command)?,
         // The suppliers' shops by region and the product links of
         // articles (mitcad#950, `mitcad_model::supplier_shops`).
-        "supplier_shops" => supplier_shops(&command),
+        "supplier_shops" => supplier_shops(&command, cache),
         "supplier_links" => supplier_links(&command),
+        // A supplier's order list from parts list rows (mitcad#6166).
+        "order_list" => order_list(&command)?,
         // The Library Manager (mitcad#2776): a library of one's own read
         // for people, edited, and the Community tree's curated placement
         // taken into its manifest.
         "library_manifest" => super::edit::manifest_command(&command, Some(cache))?,
         "library_edit" => super::edit::edit_command(&command, Some(cache))?,
         "library_placement_apply" => super::edit::placement_command(&command, Some(cache))?,
+        // The user's own list of suppliers' part numbers (mitcad#6168).
+        "my_part_numbers" | "import_my_part_numbers" | "remove_my_part_numbers" => {
+            super::numbers::command(name, &command, cache)?
+        }
+        // The library parts of designs about to be published (mitcad#6093).
+        "design_library_parts" => super::design_parts::command(&command)?,
         other => return Err(invalid(format!("unknown library command “{other}”"))),
     };
     Ok(answer.to_string())
 }
 
+/// The `licenses` command: the licences MitCad knows, each with its `name`
+/// for people, its `note` and whether it is `offered` for a library or
+/// project of one's own; the subscriber libraries' is not (mitcad#6093).
+fn licenses() -> Value {
+    let mut list: Vec<Value> = ACCEPTED_LICENSES
+        .iter()
+        .map(|(id, note)| json!({"id": id, "name": id, "note": note, "offered": true}))
+        .collect();
+    list.push(
+        json!({"id": PART_LIBRARY_LICENSE, "name": PART_LIBRARY_LICENSE_NAME, "note": PART_LIBRARY_NOTE,
+               "url": PART_LIBRARY_LICENSE_URL, "offered": false}),
+    );
+    json!({"licenses": list})
+}
+
 /// The `supplier_shops` command (mitcad#950): MitCad's suppliers with
 /// their shops by region; with `region` and `shops` (supplier ids) also
-/// `chosen`, those of the shops that sell in the region.
-fn supplier_shops(command: &Value) -> Value {
+/// `chosen`, those of the shops that sell in the region, then those that
+/// are suppliers of My Part Numbers (mitcad#6168), chosen in every region
+/// and without one (an empty `region`).
+fn supplier_shops(command: &Value, cache: &LibraryCache) -> Value {
     use mitcad_model::supplier_shops::{chosen_shops, shops_json};
     let mut answer = shops_json(optional(command, "locale").unwrap_or(""));
-    if let Some(region) = optional(command, "region") {
+    if let Some(region) = command.get("region").and_then(Value::as_str) {
         let shops: Vec<String> = command["shops"]
             .as_array()
             .into_iter()
             .flatten()
             .filter_map(|s| s.as_str().map(str::to_owned))
             .collect();
-        answer["chosen"] = json!(chosen_shops(region, &shops));
+        let mut chosen: Vec<String> = chosen_shops(region, &shops)
+            .into_iter()
+            .map(str::to_owned)
+            .collect();
+        for own in super::numbers::chosen_own(cache, &shops) {
+            if !chosen.contains(&own) {
+                chosen.push(own);
+            }
+        }
+        answer["chosen"] = json!(chosen);
     }
     answer
 }
@@ -158,6 +197,40 @@ fn supplier_links(command: &Value) -> Value {
         answer["rows"] = json!(linked);
     }
     answer
+}
+
+/// The `order_list` command (mitcad#6166): the order list for one supplier
+/// (`mitcad_model::order_list`) of the `rows` given, as `parts_list` with
+/// `order` gives them, of one design or several (each row with its
+/// `design` and `design_path`); the other fields and the answer are the
+/// `order_list` query's.
+fn order_list(command: &Value) -> Result<Value, VcsError> {
+    use mitcad_model::order_list::{OrderRequest, order_list, parts_of_rows};
+    let text = |key: &str| optional(command, key).unwrap_or("").to_owned();
+    let texts = |key: &str| -> Vec<String> {
+        command[key]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|s| s.as_str().map(str::to_owned))
+            .collect()
+    };
+    let request = OrderRequest {
+        supplier: text("supplier"),
+        region: text("region"),
+        shops: texts("shops"),
+        pack_suppliers: texts("pack_suppliers"),
+        packs: match command.get("packs") {
+            Some(packs) => serde_json::from_value(packs.clone())
+                .map_err(|e| invalid(format!("the packs to order cannot be read: {e}")))?,
+            None => Vec::new(),
+        },
+        form: text("form"),
+        file_name: text("file_name"),
+    };
+    let rows = command["rows"].as_array().cloned().unwrap_or_default();
+    let list = order_list(&parts_of_rows(&rows), &request).map_err(invalid)?;
+    Ok(json!(list))
 }
 
 /// The repository a command names by `url` (else `id`).
@@ -234,6 +307,12 @@ fn list(cache: &LibraryCache) -> Value {
                     value["name"] = json!(manifest.name);
                     value["description"] = json!(manifest.description);
                     value["license"] = json!(manifest.license);
+                    // Who gets its newest version from MitCad Cloud
+                    // (mitcad#6093); it is used here whatever this says.
+                    value["access"] =
+                        access_json(&versions.first().map_or_else(String::new, |v| {
+                            repo.access_of(&v.label, manifest.license.as_deref())
+                        }));
                     value["authors"] = json!(manifest.authors);
                     value["components"] = json!(manifest.components.len());
                     value["problems"] = json!(manifest.problems());
@@ -278,17 +357,11 @@ fn remove(cache: &LibraryCache, command: &Value) -> Result<Value, VcsError> {
     }))
 }
 
-/// A component's design at a commit, as JSON.
-fn component_design(repo: &LibraryRepo, commit: ObjectId, path: &str) -> Option<Value> {
-    let data = repo.read(commit, path).ok()??;
-    serde_json::from_slice(&data).ok()
-}
-
 /// A design's configuration table, if it has one, in the form of
 /// mitcad#798 (an old table's selectors made options, as opening the
 /// design makes them). Row fields read apart (a row's `part_number`,
 /// mitcad#375) are read with [`build::rows`].
-fn design_table(design: &Value) -> Option<Configurations> {
+pub(super) fn design_table(design: &Value) -> Option<Configurations> {
     let mut table = design.get("configurations")?.clone();
     if let Some(rows) = table.get_mut("rows").and_then(Value::as_array_mut) {
         for row in rows.iter_mut().filter_map(Value::as_object_mut) {
@@ -317,12 +390,14 @@ fn row_part_numbers(design: &Value) -> BTreeMap<String, String> {
         .collect()
 }
 
+/// A component as the lists show it; with its design (`read`), its
+/// configuration table, options and parts' frames too. `own`: the user's
+/// own part numbers of its sizes (mitcad#6168).
 fn component_json(
-    repo: &LibraryRepo,
-    commit: ObjectId,
     manifest: &Manifest,
     component: &ManifestComponent,
-    tables: bool,
+    read: Option<&DesignRead>,
+    own: &OwnArticles,
 ) -> Value {
     let license = manifest.license_of(component);
     let mut value = json!({
@@ -348,7 +423,7 @@ fn component_json(
         // The standards and suppliers of its rows (mitcad#949): what the
         // Standard and Supplier filters offer.
         "standards": component.row_standards(&[]),
-        "suppliers": component.row_suppliers(&manifest.suppliers),
+        "suppliers": own.suppliers(&component.row_suppliers(&manifest.suppliers)),
         // Not for print services (mitcad#2214): the component's, else the
         // library's; the pickers' details say so.
         "non_printable": manifest.non_printable_of(component),
@@ -359,36 +434,33 @@ fn component_json(
         // from Library makes a component of each, or of the one chosen.
         "parts": component.parts,
     });
-    let design = if tables {
-        component_design(repo, commit, &component.path)
-    } else {
-        None
-    };
+    // Those of a component without rows (of a row: in the table below).
+    if !own.whole().is_empty() {
+        value["supplier_parts"] = json!(own.whole());
+    }
     // With the design read, each part with its own mount frames
     // (mitcad#2947): Insert from Library places a part chosen alone by one
     // of them.
-    if design.is_some() && !component.parts.is_empty() {
-        value["parts"] = super::parts::parts_json(&component.parts, design.as_ref());
+    if let Some(read) = read
+        && !component.parts.is_empty()
+    {
+        value["parts"] = super::parts::parts_json(&component.parts, Some(&read.frames()));
     }
     // A part cut to length whose design at this version has no length
     // option (mitcad#4462): its design with the option, so that the table
     // and the options offer the length as `library_configure` does.
-    let lengthened = if design.is_some() {
-        lengthened_state(repo, commit, component)
-    } else {
-        None
-    };
+    let lengthened = read.and_then(|read| lengthened_state(read, component));
     let length = lengthened
         .as_ref()
         .and_then(|_| CutLength::of(component.build.as_ref()));
-    if let Some(design) = design
+    if let Some(read) = read
         && let Some(mut table) =
-            design_table(&design).or_else(|| length.as_ref().map(|_| Configurations::default()))
+            design_table(&read.json).or_else(|| length.as_ref().map(|_| Configurations::default()))
     {
         if let Some(length) = &length {
             length.add_option(&mut table);
         }
-        let own: BTreeMap<String, build::Row> = build::rows(&design)
+        let design_rows: BTreeMap<String, build::Row> = build::rows(&read.json)
             .into_iter()
             .map(|row| (row.name.clone(), row))
             .collect();
@@ -405,10 +477,10 @@ fn component_json(
             "default": table.default_row().map(|r| r.name.clone()),
             "rows": table.rows.iter().map(|r| {
                 let mut row = json!({"name": r.name, "select": table.row_option_texts(r)});
-                if let Some(number) = own.get(&r.name).and_then(|o| o.part_number.as_ref()) {
+                if let Some(number) = design_rows.get(&r.name).and_then(|o| o.part_number.as_ref()) {
                     row["part_number"] = json!(number);
                 }
-                if let Some(url) = own.get(&r.name).and_then(|o| o.supplier_url.as_ref()) {
+                if let Some(url) = design_rows.get(&r.name).and_then(|o| o.supplier_url.as_ref()) {
                     row["supplier_url"] = json!(url);
                 }
                 if let Some(designation) = &r.designation {
@@ -418,11 +490,16 @@ fn component_json(
                 if component.row_previews.contains_key(&r.name) {
                     row["preview"] = json!(true);
                 }
-                // Its standards and suppliers' articles (mitcad#949).
-                if let Some(block) = component.rows.get(&r.name) {
+                // Its standards and suppliers' articles (mitcad#949), the
+                // user's own part numbers first (mitcad#6168).
+                let block = component.rows.get(&r.name);
+                if let Some(block) = block {
                     row["standards"] = json!(block.standards);
-                    row["supplier_parts"] =
-                        json!(manifest.named_supplier_parts(component, &r.name));
+                }
+                let articles =
+                    own.row(&r.name, manifest.named_supplier_parts(component, &r.name));
+                if block.is_some() || !articles.is_empty() {
+                    row["supplier_parts"] = json!(articles);
                 }
                 row
             }).collect::<Vec<_>>(),
@@ -433,7 +510,7 @@ fn component_json(
         // row, for a chooser per option (mitcad#801).
         if !table.options.is_empty() {
             value["options"] = lengthened
-                .or_else(|| component_state(repo, commit, &component.path))
+                .or_else(|| read.state())
                 .and_then(|state| {
                     part_options::configure_state(
                         &state,
@@ -453,42 +530,46 @@ fn component_json(
     value
 }
 
-/// A component's design at a commit, read as a design (for its options).
-fn component_state(
-    repo: &LibraryRepo,
-    commit: ObjectId,
-    path: &str,
-) -> Option<mitcad_model::DocState> {
-    let data = repo.read(commit, path).ok()??;
-    let text = String::from_utf8(data).ok()?;
-    mitcad_model::file::load_state(&text)
-        .ok()
-        .map(|(state, _)| state)
+/// What the lists answer about a component from its design, for a library's
+/// index to be checked against the designs (mitcad#6102): the component
+/// with its table, options and parts, its entry in the installed libraries
+/// and its rows' part numbers.
+pub(super) fn answers(
+    manifest: &Manifest,
+    component: &ManifestComponent,
+    read: &DesignRead,
+) -> (
+    Value,
+    mitcad_model::library::InstalledComponent,
+    BTreeMap<String, String>,
+) {
+    (
+        // Of the design alone, without the user's part numbers.
+        component_json(manifest, component, Some(read), &OwnArticles::default()),
+        installed_component(component, Some(read)),
+        row_part_numbers(&read.json),
+    )
 }
 
 /// A component cut to length's design with its length an option, when the
-/// design at the commit has none for it (mitcad#4462: a library version
-/// written before its parts cut to length had the option); None for any
-/// other component or design.
+/// design has none for it (mitcad#4462: a library version written before
+/// its parts cut to length had the option); None for any other component
+/// or design.
 fn lengthened_state(
-    repo: &LibraryRepo,
-    commit: ObjectId,
+    read: &DesignRead,
     component: &ManifestComponent,
 ) -> Option<mitcad_model::DocState> {
     CutLength::of(component.build.as_ref())?;
-    let state = component_state(repo, commit, &component.path)?;
-    part_options::with_cut_length_option(&state, component.build.as_ref())
+    part_options::with_cut_length_option(&read.state()?, component.build.as_ref())
 }
 
-/// A component's design at a commit as its options are read: with the
-/// length option of a part cut to length ([`lengthened_state`]), else as
-/// it is.
+/// A component's design as its options are read: with the length option of
+/// a part cut to length ([`lengthened_state`]), else as it is.
 fn options_state(
-    repo: &LibraryRepo,
-    commit: ObjectId,
+    read: &DesignRead,
     component: &ManifestComponent,
 ) -> Option<mitcad_model::DocState> {
-    let state = component_state(repo, commit, &component.path)?;
+    let state = read.state()?;
     Some(part_options::with_cut_length_option(&state, component.build.as_ref()).unwrap_or(state))
 }
 
@@ -522,10 +603,11 @@ pub(crate) fn installed_libraries(
         if !manifest.problems().is_ok() {
             continue;
         }
+        let designs = Designs::new(&repo, commit);
         let components = manifest
             .components
             .iter()
-            .map(|component| installed_component(&repo, commit, component))
+            .map(|component| installed_component(component, designs.read(component).as_ref()))
             .collect();
         out.push(mitcad_model::library::InstalledLibrary {
             id: manifest.id.clone(),
@@ -533,6 +615,8 @@ pub(crate) fn installed_libraries(
             url: crate::remote::redact(&repo.url().unwrap_or_default()),
             rev: commit.to_string(),
             label: version.label.clone(),
+            license: manifest.license.clone().unwrap_or_default(),
+            access: repo.access_of(&version.label, manifest.license.as_deref()),
             components,
         });
     }
@@ -543,9 +627,8 @@ pub(crate) fn installed_libraries(
 /// default row and published parameters; a design that cannot be read
 /// has none.
 fn installed_component(
-    repo: &LibraryRepo,
-    commit: ObjectId,
     component: &ManifestComponent,
+    read: Option<&DesignRead>,
 ) -> mitcad_model::library::InstalledComponent {
     let mut out = mitcad_model::library::InstalledComponent {
         id: component.id.clone(),
@@ -553,7 +636,7 @@ fn installed_component(
         category: component.home_category().to_owned(),
         ..Default::default()
     };
-    if let Some(state) = options_state(repo, commit, component) {
+    if let Some(state) = read.and_then(|read| options_state(read, component)) {
         let table = &state.configurations;
         out.options = table.options.clone();
         out.rows = table.rows.iter().map(|row| row.name.clone()).collect();
@@ -615,7 +698,9 @@ fn configure(cache: &LibraryCache, command: &Value) -> Result<Value, VcsError> {
     let component = manifest
         .component(id)
         .ok_or_else(|| VcsError::NotFound(format!("{} has no component {id}", manifest.id)))?;
-    let state = options_state(&repo, commit, component)
+    let state = Designs::new(&repo, commit)
+        .read(component)
+        .and_then(|read| options_state(&read, component))
         .ok_or_else(|| invalid(format!("the design of {id} cannot be read")))?;
     let mut values = Vec::new();
     if let Some(given) = command.get("values").and_then(Value::as_object) {
@@ -643,8 +728,10 @@ fn configure(cache: &LibraryCache, command: &Value) -> Result<Value, VcsError> {
     answer["library"] = json!(manifest.id);
     answer["rev"] = json!(commit.to_string());
     // The rows with their option values, standards and suppliers'
-    // articles (mitcad#949): what the Standard and Supplier filters narrow
-    // the choosers to; the combination's row's standard and articles.
+    // articles (mitcad#949), the user's own part numbers first
+    // (mitcad#6168): what the Standard and Supplier filters narrow the
+    // choosers to; the combination's row's standard and articles.
+    let own = OwnArticles::of(&repo, commit, &manifest, component);
     let table = &state.configurations;
     answer["rows"] = Value::Array(
         table
@@ -656,7 +743,10 @@ fn configure(cache: &LibraryCache, command: &Value) -> Result<Value, VcsError> {
                     "name": r.name,
                     "select": table.row_option_texts(r),
                     "standards": block.map(|b| b.standards.clone()).unwrap_or_default(),
-                    "supplier_parts": block.map(|b| b.supplier_parts.clone()).unwrap_or_default(),
+                    "supplier_parts": own.row(
+                        &r.name,
+                        block.map(|b| b.supplier_parts.clone()).unwrap_or_default(),
+                    ),
                 })
             })
             .collect(),
@@ -664,7 +754,12 @@ fn configure(cache: &LibraryCache, command: &Value) -> Result<Value, VcsError> {
     let row = answer["row"].as_str().map(str::to_owned);
     let block = row.as_deref().and_then(|name| rows.get(name));
     answer["standard"] = json!(block.and_then(|b| b.named_standard(chosen)));
-    answer["supplier_parts"] = json!(block.map(|b| b.supplier_parts.clone()).unwrap_or_default());
+    let designation = answer["designation"].as_str().unwrap_or("").to_owned();
+    answer["supplier_parts"] = json!(own.combination(
+        row.as_deref(),
+        &designation,
+        block.map(|b| b.supplier_parts.clone()).unwrap_or_default(),
+    ));
     Ok(answer)
 }
 
@@ -685,13 +780,23 @@ fn show(cache: &LibraryCache, command: &Value) -> Result<Value, VcsError> {
     match repo.kind(commit) {
         RepoKind::Library => {
             let manifest = repo.manifest(commit)?;
+            let designs = Designs::new(&repo, commit);
+            let rev = commit.to_string();
+            let label = versions
+                .iter()
+                .find(|v| v.rev == rev)
+                .map_or("", |v| v.label.as_str());
+            value["access"] = access_json(&repo.access_of(label, manifest.license.as_deref()));
             value["kind"] = json!("library");
             value["problems"] = json!(manifest.problems());
             value["components"] = Value::Array(
                 manifest
                     .components
                     .iter()
-                    .map(|c| component_json(&repo, commit, &manifest, c, true))
+                    .map(|c| {
+                        let own = OwnArticles::of(&repo, commit, &manifest, c);
+                        component_json(&manifest, c, designs.read(c).as_ref(), &own)
+                    })
                     .collect(),
             );
             value["manifest"] = json!(manifest);
@@ -782,18 +887,30 @@ fn component_texts<'a>(manifest: &'a Manifest, c: &'a ManifestComponent) -> Vec<
     texts
 }
 
-/// A found component with its library's fields; with `tables`, its
-/// configuration table (`configurations`) as `library_show` gives it.
+/// A version's access level as the answers give it (mitcad#6093):
+/// `everyone`, `pro` or `enterprise`, null when it is not known.
+fn access_json(access: &str) -> Value {
+    if access.is_empty() {
+        Value::Null
+    } else {
+        json!(access)
+    }
+}
+
+/// A found component with its library's fields and the access level of
+/// the version (`access`); with its design (`read`),
+/// its configuration table (`configurations`) as `library_show` gives it.
 fn found_json(
-    repo: &LibraryRepo,
-    commit: ObjectId,
     manifest: &Manifest,
     c: &ManifestComponent,
     url: &str,
     version: &LibraryVersion,
-    tables: bool,
+    access: &str,
+    read: Option<&DesignRead>,
+    own: &OwnArticles,
 ) -> Value {
-    let mut item = component_json(repo, commit, manifest, c, tables);
+    let mut item = component_json(manifest, c, read, own);
+    item["access"] = access_json(access);
     item["library"] = json!(manifest.id);
     item["library_name"] = json!(manifest.name);
     item["url"] = json!(url);
@@ -805,10 +922,12 @@ fn found_json(
 
 /// Whether a component has `number` as its part number, one of its rows'
 /// or one of its rows' suppliers' articles (mitcad#949; compared without
-/// case).
+/// case), the user's own among them (mitcad#6168).
 fn has_part_number(
+    designs: &Designs<'_>,
     repo: &LibraryRepo,
     commit: ObjectId,
+    manifest: &Manifest,
     c: &ManifestComponent,
     number: &str,
 ) -> bool {
@@ -817,19 +936,28 @@ fn has_part_number(
         || c.rows
             .values()
             .any(|row| row.supplier_parts.iter().any(|p| same(&p.part_number)))
-        || component_design(repo, commit, &c.path)
-            .is_some_and(|design| row_part_numbers(&design).values().any(|n| same(n)))
+        || OwnArticles::of(repo, commit, manifest, c).has_part_number(number)
+        || designs
+            .read(c)
+            .is_some_and(|read| row_part_numbers(&read.json).values().any(|n| same(n)))
 }
 
 /// Whether a component is sold by `supplier`: its own `supplier`, or a
-/// supplier with articles on its rows (mitcad#949), by id or name
-/// (compared without case).
-fn has_supplier(manifest: &Manifest, c: &ManifestComponent, supplier: &str) -> bool {
+/// supplier with articles on its rows (mitcad#949) or of the user's own
+/// list (mitcad#6168), by id or name (compared without case).
+fn has_supplier(
+    repo: &LibraryRepo,
+    commit: ObjectId,
+    manifest: &Manifest,
+    c: &ManifestComponent,
+    supplier: &str,
+) -> bool {
     let same = |other: &str| other.trim().eq_ignore_ascii_case(supplier.trim());
     same(&c.supplier)
         || c.row_suppliers(&manifest.suppliers)
             .iter()
             .any(|s| same(&s.id) || same(&s.name))
+        || OwnArticles::of(repo, commit, manifest, c).has_supplier(supplier)
 }
 
 /// The clones a picker or the search read and those left out
@@ -986,12 +1114,16 @@ fn search(cache: &LibraryCache, command: &Value) -> Result<Value, VcsError> {
             continue;
         }
         let (repo, manifest, url) = (&f.repo, &f.manifest, &f.url);
+        let designs = Designs::new(repo, f.commit);
         if only
             .as_ref()
             .is_some_and(|set| !set.contains(&manifest.id) && !set.contains(url))
         {
             continue;
         }
+        let access = f
+            .repo
+            .access_of(&f.version.label, manifest.license.as_deref());
         for c in &manifest.components {
             let license = manifest.license_of(c);
             if category.is_some_and(|wanted| !c.in_category(wanted)) {
@@ -1000,21 +1132,24 @@ fn search(cache: &LibraryCache, command: &Value) -> Result<Value, VcsError> {
             if build_only && !matches!(build::fit_picker(c, &picker), Fit::Fits(_)) {
                 continue;
             }
-            if supplier.is_some_and(|s| !has_supplier(manifest, c, s)) {
+            if supplier.is_some_and(|s| !has_supplier(repo, f.commit, manifest, c, s)) {
                 continue;
             }
             if !matches(&words, &component_texts(manifest, c)) {
                 continue;
             }
-            if part_number.is_some_and(|n| !has_part_number(repo, f.commit, c, n)) {
+            if part_number
+                .is_some_and(|n| !has_part_number(&designs, repo, f.commit, manifest, c, n))
+            {
                 continue;
             }
             if !license_passes(license.as_deref(), &filter, unlicensed) {
                 hidden += 1;
                 continue;
             }
+            let own = OwnArticles::of(repo, f.commit, manifest, c);
             components.push(found_json(
-                repo, f.commit, manifest, c, url, &f.version, false,
+                manifest, c, url, &f.version, &access, None, &own,
             ));
         }
     }
@@ -1065,12 +1200,14 @@ fn build_candidates(cache: &LibraryCache, command: &Value) -> Result<Value, VcsE
             continue;
         };
         let url = repo.url().unwrap_or_default();
+        let access = repo.access_of(&version.label, manifest.license.as_deref());
         if only
             .as_ref()
             .is_some_and(|set| !set.contains(&manifest.id) && !set.contains(&url))
         {
             continue;
         }
+        let designs = Designs::new(&repo, commit);
         for c in &manifest.components {
             let fit = match junction {
                 Some(junction) => build::fit_junction(c, junction),
@@ -1088,7 +1225,15 @@ fn build_candidates(cache: &LibraryCache, command: &Value) -> Result<Value, VcsE
                     score,
                     c.name.to_lowercase(),
                     // With its rows: every row a part of the picker (mitcad#484).
-                    found_json(&repo, commit, &manifest, c, &url, &version, true),
+                    found_json(
+                        &manifest,
+                        c,
+                        &url,
+                        &version,
+                        &access,
+                        designs.read(c).as_ref(),
+                        &OwnArticles::of(&repo, commit, &manifest, c),
+                    ),
                 )),
                 // A greyed row: which part, and why.
                 Fit::Near(reason) => refused.push(json!({
@@ -1151,6 +1296,7 @@ pub(crate) fn build_parts(
             continue;
         };
         let url = repo.url().unwrap_or_default();
+        let designs = Designs::new(&repo, commit);
         for c in &manifest.components {
             let Fit::Fits(score) = build::fit_picker(c, &picker) else {
                 continue;
@@ -1160,7 +1306,9 @@ pub(crate) fn build_parts(
             {
                 continue;
             }
-            let rows = component_state(&repo, commit, &c.path)
+            let rows = designs
+                .read(c)
+                .and_then(|read| read.state())
                 .map(|state| {
                     state
                         .configurations
@@ -1559,6 +1707,29 @@ pub fn describe(command: &str, answer: &str) -> Result<String, VcsError> {
                 s(&answer["id"]),
                 answer["components"]
             );
+        }
+        "library_index" => {
+            for e in answer["errors"].as_array().into_iter().flatten() {
+                let _ = writeln!(out, "Error: {}", s(e));
+            }
+            if answer["ok"] != true {
+                out.push_str("The index is not written.");
+                return Err(VcsError::Command(out));
+            }
+            let _ = writeln!(
+                out,
+                "{}: the index of {} written, {} KB",
+                s(&answer["id"]),
+                match answer["designs"].as_u64().unwrap_or(0) {
+                    1 => "1 design".to_owned(),
+                    n => format!("{n} designs"),
+                },
+                answer["bytes"].as_u64().unwrap_or(0).div_ceil(1024)
+            );
+        }
+        // The user's own list (mitcad#6168).
+        "my_part_numbers" | "import_my_part_numbers" | "remove_my_part_numbers" => {
+            out = super::numbers::describe(&command, &answer);
         }
         _ => {
             out = serde_json::to_string_pretty(&answer).expect("JSON");

@@ -8,7 +8,7 @@
 //! B-rep data (`file/mod.rs`). Derived parts are made from it, so the design
 //! needs no library to open or recompute.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::sync::{Arc, OnceLock};
 
@@ -18,7 +18,7 @@ use serde_json::Value;
 use super::SourceId;
 use crate::document::DocState;
 use crate::file::{BlobStore, Sha256};
-use crate::library::{LibraryRef, LibrarySource};
+use crate::library::{LibraryRef, LibraryRow, LibrarySource, SupplierPart};
 
 /// Largest design text of a library source, read from a project's store
 /// or taken from a library (mitcad#928): a library component's design with
@@ -161,10 +161,28 @@ pub struct LibrarySourceDef {
     pub supplier: String,
     pub part_number: String,
     pub supplier_url: String,
+    /// The standards and the suppliers' articles of the design's
+    /// configuration rows (mitcad#949), by the row's name, as the manifest
+    /// gives them: what `{standard}` is in a part's designation
+    /// (mitcad#6281), and the articles a component with options records
+    /// (mitcad#6298). Empty when the manifest gives none, and in a design
+    /// saved before they were kept (then `standard`, and no articles).
+    pub rows: BTreeMap<String, LibraryRow>,
     /// A section of a sketch of the design (mitcad#5762, Profile's Custom
     /// Sketch Profile): the sketch and the region its design is made of
     /// and follows (`sketch_section.rs`); None for a library's part.
     pub section: Option<super::SketchSection>,
+}
+
+/// The standards and suppliers' articles of a library component's rows
+/// (mitcad#949), by the row's name; a row with neither is left out.
+fn row_blocks(source: &LibrarySource) -> BTreeMap<String, LibraryRow> {
+    source
+        .rows
+        .iter()
+        .filter(|(_, row)| !row.standards.is_empty() || !row.supplier_parts.is_empty())
+        .map(|(name, row)| (name.clone(), row.clone()))
+        .collect()
 }
 
 impl LibrarySourceDef {
@@ -247,9 +265,28 @@ impl LibrarySourceDef {
             supplier: source.supplier.clone().unwrap_or_default(),
             part_number: source.part_number.clone().unwrap_or_default(),
             supplier_url: source.supplier_url.clone().unwrap_or_default(),
+            rows: row_blocks(source),
             // A library's part, not a sketch's section (mitcad#5762).
             section: None,
         })
+    }
+
+    /// Takes the rows' standards and articles as `source`, the same
+    /// component at the same version, gives them: the source may have been
+    /// saved without them (mitcad#6281, mitcad#6298).
+    pub fn take_rows(&mut self, source: &LibrarySource) {
+        let rows = row_blocks(source);
+        if !rows.is_empty() {
+            self.rows = rows;
+        }
+    }
+
+    /// The suppliers' articles of the row `row` (mitcad#6298); none for a
+    /// combination that is no row.
+    pub fn row_supplier_parts(&self, row: Option<&str>) -> Vec<SupplierPart> {
+        row.and_then(|name| self.rows.get(name))
+            .map(|row| row.supplier_parts.clone())
+            .unwrap_or_default()
     }
 
     /// Its design's state as its options are read: a component cut to
@@ -263,6 +300,16 @@ impl LibrarySourceDef {
             crate::part_options::with_cut_length_option(&design, self.build.as_ref())
                 .map_or(design, Arc::new),
         )
+    }
+
+    /// The parameter its `build` block cuts it to length by, if any.
+    pub fn length_parameter(&self) -> Option<&str> {
+        self.build
+            .as_ref()?
+            .get("length")?
+            .get("parameter")?
+            .as_str()
+            .filter(|name| !name.is_empty())
     }
 
     /// The source's name for people: the component's name, else its id in
@@ -314,6 +361,21 @@ impl LibrarySources {
                     && s.library.rev == rev
             })
             .map(|s| s.id)
+    }
+
+    /// Keeps `source` under its id: added when the design has none of that
+    /// id, else the one it has takes the rows' standards and articles
+    /// when it was saved without articles (mitcad#6281, mitcad#6298).
+    pub fn keep(&mut self, source: &LibrarySourceDef) {
+        match self.get_mut(source.id) {
+            Some(kept) => {
+                let articles = |row: &LibraryRow| !row.supplier_parts.is_empty();
+                if !source.rows.is_empty() && !kept.rows.values().any(articles) {
+                    kept.rows.clone_from(&source.rows);
+                }
+            }
+            None => self.0.push(source.clone()),
+        }
     }
 
     pub(crate) fn version(&self, id: SourceId) -> Option<u128> {
@@ -418,6 +480,9 @@ pub(crate) struct SourceOut<'a> {
     part_number: &'a str,
     #[serde(skip_serializing_if = "str::is_empty")]
     supplier_url: &'a str,
+    /// The rows' standards and articles (mitcad#6281, mitcad#6298).
+    #[serde(skip_serializing_if = "BTreeMap::<String, LibraryRow>::is_empty")]
+    rows: &'a BTreeMap<String, LibraryRow>,
     /// A sketch's section (mitcad#5762).
     #[serde(skip_serializing_if = "Option::is_none")]
     section: Option<&'a super::SketchSection>,
@@ -445,6 +510,7 @@ impl<'a> SourceOut<'a> {
             supplier: &source.supplier,
             part_number: &source.part_number,
             supplier_url: &source.supplier_url,
+            rows: &source.rows,
             section: source.section.as_ref(),
         }
     }
@@ -468,6 +534,8 @@ pub(crate) struct SourceIn {
     part_number: String,
     #[serde(default)]
     supplier_url: String,
+    #[serde(default)]
+    rows: BTreeMap<String, LibraryRow>,
     #[serde(default)]
     section: Option<super::SketchSection>,
 }
@@ -523,6 +591,7 @@ impl SourceIn {
             supplier: self.supplier,
             part_number: self.part_number,
             supplier_url: self.supplier_url,
+            rows: self.rows,
             section: self.section,
         })
     }

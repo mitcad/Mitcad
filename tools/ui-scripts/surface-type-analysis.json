@@ -1,0 +1,14 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "Surface Type Analysis' design (mitcad#5960, tools/ui-scripts/surface-type-analysis.mitcad-ui): five bodies side by side on XY, each a primitive of one kind of surface: a 30 x 20 x 10 mm box (Body1), a cylinder 20 mm across and 30 mm high (Body2), a frustum of radius 10 to 4 and 30 mm high (Body3), a sphere 30 mm across (Body4) and a torus 40 mm across with a 10 mm section (Body5)."},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [0, 0],
+    "length": 30, "width": 20, "height": 10, "operation": "new_body"}},
+  {"cmd": "add_feature", "def": {"type": "cylinder", "plane": "xy", "center": [60, 10],
+    "diameter": 20, "height": 30, "operation": "new_body"}},
+  {"cmd": "add_feature", "def": {"type": "cone", "plane": "xy", "center": [100, 10],
+    "radius": 10, "top_radius": 4, "height": 30, "operation": "new_body"}},
+  {"cmd": "add_feature", "def": {"type": "sphere", "plane": "xy", "center": [140, 10],
+    "diameter": 30, "operation": "new_body"}},
+  {"cmd": "add_feature", "def": {"type": "torus", "plane": "xy", "center": [200, 10],
+    "diameter": 40, "section_diameter": 10, "operation": "new_body"}}
+]

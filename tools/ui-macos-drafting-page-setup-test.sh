@@ -25,7 +25,7 @@ rm -f "$MITCAD_TEST_WORK/before.pdf" "$MITCAD_TEST_WORK/after.pdf"
 "$cli" run "$here/ui-scripts/drafting-page-setup.json" --save "$MITCAD_TEST_WORK/drafting.mitcad" || exit 1
 # Whether a PDF file strokes in a color (its "r g b RG" operator).
 pdf_strokes() { grep -aqE "(^|[^0-9.])$2 RG" "$1"; }
-MITCAD_TEST_INPUT=$here/ui-scripts/drafting-page-setup.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$here/ui-scripts/drafting-page-setup.mitcad-ui \
   ui_run_app drafting-page-setup --ui=qt --no-recovery --no-mcp --open "$MITCAD_TEST_WORK/drafting.mitcad"
 ui_expect_log '^Drawing plot settings: sheet 1, table none' 'the sheet panel showed the sheet without a plot style table'
 ui_expect_log '^Drawing plot settings: sheet 1, table monochrome[.]ctb' 'monochrome.ctb chosen in the sheet panel'

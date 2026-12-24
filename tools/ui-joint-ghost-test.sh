@@ -30,8 +30,8 @@ FILE=$WORK/ghost.mitcad
 trap 'ui_cleanup; rm -rf "$WORK"' EXIT
 RECT='r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}'
 
-# Base (C1, Base:1 O1): Sketch1 F1, Extrude1 F2 (Body1); Lid (C2, Lid:1
-# O2): Sketch2 F3, Extrude2 F4 (Body2).
+# Base (C1, Base:1 O1): Sketch1 F1, Extrude1 F2 (body Base); Lid (C2,
+# Lid:1 O2): Sketch2 F3, Extrude2 F4 (body Lid).
 sed "s/RECT/$RECT/g" > "$WORK/model.json" << 'EOF'
 [
   {"cmd": "create_component", "name": "Base"},
@@ -132,7 +132,7 @@ ui_mark
 ui_key ctrl+s
 ui_expect_new "Saved $FILE" "saved"
 check "the lid lies on the base, its top face on the base's top face" \
-  '{"expect": {"occurrence": "Lid:1", "body": "Body2", "center": [5, 5, 12.5], "tolerance": 1e-6}}'
+  '{"expect": {"occurrence": "Lid:1", "body": "Lid", "center": [5, 5, 12.5], "tolerance": 1e-6}}'
 
 echo "--- As-Built Joint: component B through the ghost of A"
 ui_mark

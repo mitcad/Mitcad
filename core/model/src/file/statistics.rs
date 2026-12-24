@@ -10,12 +10,20 @@
 //! ```json
 //! "statistics": { "created": "2026-11-01T09:41:38Z",
 //!   "last_saved": "2026-11-01T10:02:11Z", "last_saved_by": "anna",
-//!   "last_saved_with": "MitCad 0.18.0" }
+//!   "last_saved_with": "MitCad 0.18.0",
+//!   "open_seconds": 5400, "active_seconds": 3120 }
 //! ```
 //!
 //! Times are UTC, `YYYY-MM-DDTHH:MM:SSZ`. Each field is left out while it
 //! is not known: a design whose file was saved before MitCad kept
 //! statistics has no `created`, and keeps none when it is saved again.
+//!
+//! `open_seconds` and `active_seconds` (mitcad#6378) are how long the
+//! design has been open and worked on, all sessions together; left out
+//! while 0, as in a file saved before MitCad counted them. The application
+//! counts the session it has the design open for and tells the document
+//! ([`crate::Document::set_session_time`]); a stamped save that changes the
+//! file adds what the totals do not hold yet.
 
 use serde::{Deserialize, Serialize};
 
@@ -35,6 +43,25 @@ pub struct DesignStatistics {
     /// The MitCad of that save (`MitCad 0.18.0`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_saved_with: Option<String>,
+    /// How long the design has been open, in seconds, all sessions up to
+    /// the last save together (mitcad#6378).
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub open_seconds: u64,
+    /// How long it has been worked on, counted the same way.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub active_seconds: u64,
+}
+
+fn is_zero(seconds: &u64) -> bool {
+    *seconds == 0
+}
+
+/// How long a design has been open and worked on, in seconds, since it was
+/// opened or made (mitcad#6378): the application's count.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct SessionTime {
+    pub open_seconds: u64,
+    pub active_seconds: u64,
 }
 
 impl DesignStatistics {
@@ -65,7 +92,7 @@ impl SaveStamp {
         Self {
             time: utc_text(seconds),
             by: os_user(),
-            with: format!("MitCad {}", env!("CARGO_PKG_VERSION")),
+            with: mitcad_appinfo::program(),
         }
     }
 }
@@ -79,14 +106,18 @@ pub(crate) struct KeptStatistics {
     /// import made, or an empty design file), not one whose file was
     /// saved before MitCad kept statistics.
     pub(crate) created_at_next_save: bool,
+    /// The open session's times as the application last gave them.
+    pub(crate) session: SessionTime,
+    /// What of the open session the file's totals hold already.
+    pub(crate) counted: SessionTime,
 }
 
 impl KeptStatistics {
     /// A new design's: nothing known, created when first saved.
     pub(crate) fn new_design() -> Self {
         Self {
-            file: DesignStatistics::default(),
             created_at_next_save: true,
+            ..Self::default()
         }
     }
 
@@ -97,30 +128,49 @@ impl KeptStatistics {
         match file {
             Some(file) => Self {
                 file,
-                created_at_next_save: false,
+                ..Self::default()
             },
             None => Self {
-                file: DesignStatistics::default(),
                 created_at_next_save: new,
+                ..Self::default()
             },
         }
     }
 
-    /// The statistics after a save stamped `stamp`.
+    /// The statistics after a save stamped `stamp`: the session's times
+    /// that the totals did not hold yet are added to them.
     pub(crate) fn stamped(&self, stamp: &SaveStamp) -> Self {
         let created = self
             .file
             .created
             .clone()
             .or_else(|| self.created_at_next_save.then(|| stamp.time.clone()));
+        let (session, counted) = (self.session, self.counted);
+        let added =
+            |total: u64, now: u64, before: u64| total.saturating_add(now.saturating_sub(before));
         Self {
             file: DesignStatistics {
                 created,
                 last_saved: Some(stamp.time.clone()),
                 last_saved_by: (!stamp.by.trim().is_empty()).then(|| stamp.by.trim().to_owned()),
                 last_saved_with: Some(stamp.with.clone()),
+                open_seconds: added(
+                    self.file.open_seconds,
+                    session.open_seconds,
+                    counted.open_seconds,
+                ),
+                active_seconds: added(
+                    self.file.active_seconds,
+                    session.active_seconds,
+                    counted.active_seconds,
+                ),
             },
             created_at_next_save: false,
+            session,
+            counted: SessionTime {
+                open_seconds: session.open_seconds.max(counted.open_seconds),
+                active_seconds: session.active_seconds.max(counted.active_seconds),
+            },
         }
     }
 }
@@ -207,5 +257,47 @@ mod tests {
                 .last_saved_by,
             None
         );
+    }
+
+    #[test]
+    fn a_stamped_save_adds_the_session_to_the_totals_once() {
+        let time = |open_seconds, active_seconds| SessionTime {
+            open_seconds,
+            active_seconds,
+        };
+        let mut kept = KeptStatistics::new_design();
+        kept.session = time(600, 300);
+        let mut first = kept.stamped(&stamp("2026-11-01T10:00:00Z"));
+        assert_eq!(
+            (first.file.open_seconds, first.file.active_seconds),
+            (600, 300)
+        );
+        // The same session goes on: only what came since is added.
+        first.session = time(900, 420);
+        let second = first.stamped(&stamp("2026-11-01T10:05:00Z"));
+        assert_eq!(
+            (second.file.open_seconds, second.file.active_seconds),
+            (900, 420)
+        );
+        // Read back, another session starts at 0 and adds to the totals.
+        let mut next = KeptStatistics::read(Some(second.file), false);
+        assert_eq!(next.session, SessionTime::default());
+        next.session = time(60, 30);
+        let third = next.stamped(&stamp("2026-11-02T10:00:00Z"));
+        assert_eq!(
+            (third.file.open_seconds, third.file.active_seconds),
+            (960, 450)
+        );
+    }
+
+    #[test]
+    fn the_totals_are_left_out_of_the_file_while_zero() {
+        let none = KeptStatistics::new_design().stamped(&stamp("2026-11-01T10:00:00Z"));
+        let text = serde_json::to_string(&none.file).unwrap();
+        assert!(!text.contains("seconds"), "{text}");
+        // A file saved before the totals were kept: 0.
+        let old: DesignStatistics =
+            serde_json::from_str(r#"{"last_saved": "2026-11-01T10:00:00Z"}"#).unwrap();
+        assert_eq!((old.open_seconds, old.active_seconds), (0, 0));
     }
 }

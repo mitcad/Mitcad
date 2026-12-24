@@ -10,6 +10,8 @@
 // A rendered view's image is in the picture only when the picture has its
 // camera and the view's aspect; otherwise the bodies are drawn as under no
 // image (mitcad#4886: it was stretched over every turntable frame).
+// OcctViewer::offscreenFrame is a snapshot in place of the view's own frame
+// while the view is not on the screen (mitcad#6143).
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
@@ -173,6 +175,9 @@ QImage OcctViewer::snapshot(const QSize& size, bool transparent, bool withMeasur
                               .arg(size.height())
                               .arg(renderedWhy);
   }
+  // No card lies over the picture: a flow's lines whole (mitcad#6074). The
+  // next frame cuts them again.
+  clipFlowPictures(false);
   QImage image;
   try {
     if (transparent) {
@@ -231,6 +236,21 @@ QImage OcctViewer::snapshot(const QSize& size, bool transparent, bool withMeasur
   return image;
 }
 
+QImage OcctViewer::offscreenFrame() {
+  const qreal ratio = devicePixelRatioF();
+  QImage frame = snapshot(size() * ratio, false, true);
+  if (frame.isNull()) {
+    return frame;
+  }
+  frame.setDevicePixelRatio(ratio);
+  for (const QPointer<ViewPaintLayer>& layer : m_paintLayers) {
+    if (layer) {
+      layer->paintOver(frame);
+    }
+  }
+  return frame;
+}
+
 QImage OcctViewer::snapshotFrom(const occ::handle<Graphic3d_Camera>& camera, const QSize& size, gp_Dir* direction) {
   if (m_view.IsNull() || camera.IsNull()) {
     return QImage();
@@ -246,6 +266,42 @@ QImage OcctViewer::snapshotFrom(const occ::handle<Graphic3d_Camera>& camera, con
   m_view->Camera()->Copy(own);
   m_view->Invalidate();
   update();
+  return image;
+}
+
+QImage OcctViewer::camSetupPicture(const occ::handle<Graphic3d_Camera>& camera, const QSize& size) {
+  if (m_view.IsNull() || camera.IsNull()) {
+    return QImage();
+  }
+  // The toolpaths and Simulate's tool out of the picture, shown again as
+  // they are shown (mode 0, never picked) after it.
+  std::vector<occ::handle<AIS_InteractiveObject>> hidden;
+  for (const occ::handle<AIS_InteractiveObject>& object : {m_camToolpaths, m_camToolpathTool, m_camToolSolid}) {
+    if (!object.IsNull() && m_context->IsDisplayed(object)) {
+      m_context->Erase(object, false);
+      hidden.push_back(object);
+    }
+  }
+  // The view's camera object stays (its owners keep the handle): its
+  // values are swapped for the picture's and back.
+  const occ::handle<Graphic3d_Camera> own = new Graphic3d_Camera(m_view->Camera());
+  m_view->Camera()->Copy(camera);
+  const QImage clear = snapshot(size, true, false);
+  m_view->Camera()->Copy(own);
+  for (const occ::handle<AIS_InteractiveObject>& object : hidden) {
+    m_context->Display(object, 0, -1, false);
+  }
+  m_view->Invalidate();
+  update();
+  if (clear.isNull()) {
+    return QImage();
+  }
+  // Over white, as printed.
+  QImage image(clear.size(), QImage::Format_RGB32);
+  image.fill(Qt::white);
+  QPainter painter(&image);
+  painter.drawImage(0, 0, clear);
+  painter.end();
   return image;
 }
 

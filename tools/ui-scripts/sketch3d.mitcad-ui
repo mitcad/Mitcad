@@ -228,7 +228,7 @@ key Escape
 wait-log '^3D sketch Esc: Line pending points dropped'
 wait-log '^3D sketch Line: chain ended'
 # The palette's hint says the next Esc leaves the tool (mitcad#2721).
-wait-log '^3D Sketch Palette hint: Line: click its start[.].* Esc leaves the tool and returns to selecting sketch geometry[.]'
+wait-log '^3D Sketch tool hint: Line: click its start[.].* Esc leaves the tool and returns to selecting sketch geometry[.]'
 key Escape
 wait-log '^3D sketch tool Line: stopped'
 expect-no-log '^Sketch finished'

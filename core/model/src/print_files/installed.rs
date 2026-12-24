@@ -1210,7 +1210,51 @@ pub fn printer_extruders(
     folders
         .iter()
         .filter(|s| s.dialect == dialect)
-        .find_map(|slicer| PrinterPresets::of(&slicer.folder).extruders(names, model))
+        .find_map(|slicer| {
+            PrinterPresets::of(&slicer.folder)
+                .preset(names, model)
+                .and_then(|preset| nozzle_count(&preset))
+        })
+}
+
+/// The values of `keys` in a printer's preset of the slicer `dialect`
+/// (mitcad#5785): the preset [`printer_extruders`] finds (by `names`, else
+/// by `model`), with what it inherits and includes filled in; each key
+/// the preset has, as it gives it (a list keeps its entries per extruder
+/// or per nozzle variant). Empty when no preset is found. Read only.
+pub fn printer_preset_values(
+    folders: &[SlicerFolder],
+    dialect: Dialect,
+    names: &[&str],
+    model: Option<&str>,
+    keys: &[&str],
+) -> BTreeMap<String, Value> {
+    folders
+        .iter()
+        .filter(|s| s.dialect == dialect)
+        .find_map(|slicer| PrinterPresets::of(&slicer.folder).preset(names, model))
+        .map(|preset| {
+            keys.iter()
+                .filter_map(|key| Some(((*key).to_owned(), preset.get(*key)?.clone())))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// The entries of a resolved printer preset's `nozzle_diameter` (a list,
+/// or a text of `,` or `;` separated values), None when it has none.
+fn nozzle_count(preset: &Map<String, Value>) -> Option<usize> {
+    match preset.get("nozzle_diameter")? {
+        Value::Array(items) if !items.is_empty() => Some(items.len()),
+        Value::String(text) => {
+            let n = text
+                .split([',', ';'])
+                .filter(|t| !t.trim().is_empty())
+                .count();
+            (n > 0).then_some(n)
+        }
+        _ => None,
+    }
 }
 
 /// The printer presets of a slicer's data folder (`machine`, the user's of
@@ -1256,8 +1300,8 @@ impl<'a> PrinterPresets<'a> {
             .map(|r| r.map)
     }
 
-    /// See [`printer_extruders`].
-    fn extruders(&self, names: &[&str], model: Option<&str>) -> Option<usize> {
+    /// The printer preset [`printer_extruders`] reads, resolved.
+    fn preset(&self, names: &[&str], model: Option<&str>) -> Option<Map<String, Value>> {
         let named = |name: &str| {
             self.order.iter().find(|p| {
                 self.files
@@ -1273,7 +1317,7 @@ impl<'a> PrinterPresets<'a> {
             .filter(|n| !n.is_empty())
             .find_map(named)
             .and_then(|path| self.resolved(path));
-        let preset = by_name.or_else(|| {
+        by_name.or_else(|| {
             let model = model.map(str::trim).filter(|m| !m.is_empty())?;
             // Meant to be chosen unless `instantiation` is false (the
             // slicer's rule, as in `SystemIndex::of`).
@@ -1287,18 +1331,7 @@ impl<'a> PrinterPresets<'a> {
                 .filter(|p| self.files.get(*p).is_some_and(chosen))
                 .filter_map(|p| self.resolved(p))
                 .find(|m| text_of(m, "printer_model").as_deref() == Some(model))
-        })?;
-        match preset.get("nozzle_diameter")? {
-            Value::Array(items) if !items.is_empty() => Some(items.len()),
-            Value::String(text) => {
-                let n = text
-                    .split([',', ';'])
-                    .filter(|t| !t.trim().is_empty())
-                    .count();
-                (n > 0).then_some(n)
-            }
-            _ => None,
-        }
+        })
     }
 }
 
@@ -2085,6 +2118,64 @@ mod tests {
                 None
             ),
             None
+        );
+    }
+
+    /// mitcad#5785: a printer preset's values of the keys asked for, as
+    /// the preset gives them with what it inherits (a list per nozzle
+    /// variant keeps its entries); a key the preset lacks is not there,
+    /// and no preset found gives none.
+    #[test]
+    fn a_printers_preset_values_are_read_through_its_bases() {
+        let folder = scratch("preset-values").join("BambuStudio");
+        let machine = folder.join("system/Acme/machine");
+        write(
+            &machine.join("fdm_machine_common.json"),
+            &json!({"type": "machine", "name": "fdm_machine_common", "instantiation": "false",
+                    "nozzle_diameter": ["0.4"], "nozzle_type": ["brass"]}),
+        );
+        write(
+            &machine.join("Acme Duo 0.4 nozzle.json"),
+            &json!({"type": "machine", "name": "Acme Duo 0.4 nozzle",
+                    "inherits": "fdm_machine_common", "printer_model": "Acme Duo",
+                    "nozzle_diameter": ["0.4", "0.4"],
+                    "nozzle_type": ["hardened_steel", "hardened_steel", "hardened_steel"]}),
+        );
+        write(
+            &machine.join("Acme Solo 0.4 nozzle.json"),
+            &json!({"type": "machine", "name": "Acme Solo 0.4 nozzle",
+                    "inherits": "fdm_machine_common", "printer_model": "Acme Solo"}),
+        );
+        let folders = vec![SlicerFolder {
+            dialect: Dialect::BambuStudio,
+            folder: folder.clone(),
+            flatpak: false,
+        }];
+        let bambu = Dialect::BambuStudio;
+        let keys = ["nozzle_type", "nozzle_hrc"];
+        let duo = printer_preset_values(&folders, bambu, &["Acme Duo 0.4 nozzle"], None, &keys);
+        assert_eq!(
+            duo.get("nozzle_type"),
+            Some(&json!([
+                "hardened_steel",
+                "hardened_steel",
+                "hardened_steel"
+            ]))
+        );
+        assert!(!duo.contains_key("nozzle_hrc"));
+        // Inherited, and found by the printer model.
+        let solo = printer_preset_values(&folders, bambu, &["No such"], Some("Acme Solo"), &keys);
+        assert_eq!(solo.get("nozzle_type"), Some(&json!(["brass"])));
+        assert!(printer_preset_values(&folders, bambu, &["No such"], None, &keys).is_empty());
+        assert!(
+            printer_preset_values(
+                &folders,
+                Dialect::OrcaSlicer,
+                &["Acme Duo 0.4 nozzle"],
+                None,
+                &keys
+            )
+            .is_empty()
         );
     }
 }

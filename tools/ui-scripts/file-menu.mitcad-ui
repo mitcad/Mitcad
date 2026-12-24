@@ -33,7 +33,7 @@ mark
 menu 'File/Design Properties'
 # No separator before Exit on macOS, which moves Quit to the application
 # menu (MainWindow's menu bar from the layout, mitcad#3349).
-wait-log '^File menu: New Design [|] New Project [|] Open [|] Open Recent > [|] Close [|] - [|] Save [|] Save As [|] Save with Description [|] Version History [|] Design Properties [|] Optimize Design [|] - [|] Project > \[New Project [|] Open\] [|] Share > \[Publish Design to MitCad Cloud [|] Web Viewer [|] Update Web Viewer\] [|] - [|] Import [|] Export( [|] Print)? [|] Drawing Book( [|] -)? [|] Exit$'
+wait-log '^File menu: New Design [|] New Project [|] Open [|] Open Recent > [|] Close [|] - [|] Save [|] Save As [|] Revert [|] Save with Description [|] Version History [|] Design Properties [|] Design Instructions [|] Review AI Assistant Content [|] Optimize Design [|] - [|] Project > \[New Project [|] Open\] [|] Share > \[Publish Design to MitCad Cloud [|] Web Viewer [|] Update Web Viewer\] [|] - [|] Import [|] Export( [|] Print)? [|] Drawing Book( [|] -)? [|] Exit$'
 expect-no-log '^File menu: .*(Open from Project|Open Read-Only|Save to Project|Check for Newer Versions|Turn on MitCad Cloud|Sign In|Sign Out|Export Snapshot|Export Timeline|Create Drawing|Export Drawing|MitCad Cloud >)'
 focus-dialog '^Design Properties$'
 key Escape
@@ -71,7 +71,7 @@ wait-log '^Project menu: Project: Hook \(MitCad Cloud\)$' 30
 wait-idle
 mark
 menu 'File/Design Properties'
-wait-log '^File menu: .* [|] Design Properties [|] Optimize Design [|] - [|] Project: Hook \(MitCad Cloud\) > \[Sync [|] Open in Browser [|] Project Settings [|] Export Drawing Pack [|] Close Project\] [|] Share > \[Publish Design to MitCad Cloud [|] Web Viewer [|] Update Web Viewer\] [|] - [|] Import [|] Export'
+wait-log '^File menu: .* [|] Design Properties [|] Design Instructions [|] Review AI Assistant Content [|] Optimize Design [|] - [|] Project: Hook \(MitCad Cloud\) > \[Sync [|] Open in Browser [|] Project Settings [|] Export Drawing Pack [|] Close Project\] [|] Share > \[Publish Design to MitCad Cloud [|] Web Viewer [|] Update Web Viewer\] [|] - [|] Import [|] Export'
 focus-dialog '^Design Properties$'
 key Escape
 focus-main
@@ -103,7 +103,7 @@ wait-log '^Project menu: Project: Rama \(Local\)$' 30
 wait-idle
 mark
 menu 'File/Design Properties'
-wait-log '^File menu: .* [|] Design Properties [|] Optimize Design [|] - [|] Project: Rama \(Local\) > \[Sync [|] Open in Browser [|] Project Settings [|] Export Drawing Pack [|] Close Project\] [|] Share > '
+wait-log '^File menu: .* [|] Design Properties [|] Design Instructions [|] Review AI Assistant Content [|] Optimize Design [|] - [|] Project: Rama \(Local\) > \[Sync [|] Open in Browser [|] Project Settings [|] Export Drawing Pack [|] Close Project\] [|] Share > '
 focus-dialog '^Design Properties$'
 key Escape
 focus-main

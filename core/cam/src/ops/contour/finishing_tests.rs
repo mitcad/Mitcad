@@ -27,6 +27,7 @@ fn op(side: Side) -> ContourOp {
             spindle_rpm: 18000.0,
             feed: 1000.0,
             plunge_feed: 300.0,
+            ramp_feed: None,
         },
         entry: Entry::Plunge,
         tabs: None,
@@ -352,6 +353,7 @@ fn the_overlap_stops_short_of_the_first_tab() {
         layout: TabLayout::Count { count: 4 },
         width: 4.0,
         height: 2.0,
+        shape: TabShape::Flat,
     });
     o.finishing_overlap = 1000.0;
     let p = contour(&o, &tool()).unwrap();
@@ -394,6 +396,7 @@ fn bad_values_and_combinations_are_refused_in_words() {
         layout: TabLayout::Count { count: 2 },
         width: 4.0,
         height: 2.0,
+        shape: TabShape::Flat,
     });
     assert!(refused(&o).contains("Holding tabs and multiple finishing passes"));
     let mut on = op(Side::On);

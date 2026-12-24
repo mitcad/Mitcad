@@ -41,7 +41,10 @@ WorkerChoice RenderClient::workerChoice() {
 }
 
 RenderDeviceList RenderClient::deviceList(bool listNow) {
-  const WorkerChoice worker = workerChoice();
+  return deviceListOf(workerChoice(), shippedWorkerExecutable(), listNow);
+}
+
+RenderDeviceList RenderClient::deviceListOf(const WorkerChoice& worker, const QString& shipped, bool listNow) {
   RenderDeviceList list = renderDeviceList(worker.path, listNow);
   if (list.devices.isEmpty() && worker.picked) {
     // A picked worker that does not list its devices (mitcad#1332): the
@@ -49,7 +52,7 @@ RenderDeviceList RenderClient::deviceList(bool listNow) {
     if (listNow) {
       qWarning().noquote() << QStringLiteral("Render devices of %1 not listed: %2").arg(worker.path, list.error);
     }
-    list = renderDeviceList(shippedWorkerExecutable(), listNow);
+    list = renderDeviceList(shipped, listNow);
   }
   return list;
 }

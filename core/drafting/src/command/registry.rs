@@ -906,6 +906,21 @@ pub const COMMANDS: &[CommandDef] = &[
         make: super::named_view_cmd::make_view,
         transparent: false,
     },
+    // Sketch Mode on the Model tab (mitcad#5926): the Design sketch's
+    // Dimension on the drawing's entities, an annotational constraint.
+    CommandDef {
+        id: "sketch_dimension",
+        name: "Sketch Dimension",
+        make: super::sketch_dim_cmd::make_sketch_dimension,
+        transparent: false,
+    },
+    // Add Symbol (mitcad#6225).
+    CommandDef {
+        id: "symbol",
+        name: "Add Symbol",
+        make: super::symbol_cmd::make_symbol,
+        transparent: false,
+    },
 ];
 
 /// The classic aliases (mitcad#4735) as (alias, id), by the ids the
@@ -1027,6 +1042,8 @@ pub const ALIASES: &[(&str, &str)] = &[
     ("xc", "xclip"),
     // Named views (mitcad#5226).
     ("v", "view"),
+    // Add Symbol (mitcad#6225); the app opens its quick search for it.
+    ("sy", "symbol"),
 ];
 
 /// The commands the command line starts, found by id, name or alias.
@@ -1142,19 +1159,32 @@ impl Registry {
         &self.defs
     }
 
-    /// The command typed: its id, its name or an alias, in any case.
+    /// The command typed: its id, its name or an alias, in any case. A
+    /// dash before it (`-qselect`, mitcad#5453) asks for the command's
+    /// command line steps where the app also offers a dialog for it, as
+    /// the established programs type it: here every command is its steps,
+    /// so the dash is passed over (an alias of its own with the dash comes
+    /// first).
     pub fn find(&self, typed: &str) -> Option<&CommandDef> {
         let key = typed.trim().to_lowercase();
         if key.is_empty() {
             return None;
         }
-        self.defs
-            .iter()
-            .find(|d| d.id.to_lowercase() == key || d.name.to_lowercase() == key)
-            .or_else(|| {
-                let id = self.aliases.get(&key)?;
-                self.defs.iter().find(|d| d.id == id.as_str())
-            })
+        let named = |key: &str| {
+            self.defs
+                .iter()
+                .find(|d| d.id.to_lowercase() == key || d.name.to_lowercase() == key)
+                .or_else(|| {
+                    let id = self.aliases.get(key)?;
+                    self.defs.iter().find(|d| d.id == id.as_str())
+                })
+        };
+        named(&key).or_else(|| {
+            key.strip_prefix('-')
+                .map(str::trim)
+                .filter(|rest| !rest.is_empty() && !rest.starts_with('-'))
+                .and_then(named)
+        })
     }
 
     /// The aliases of a command, sorted.

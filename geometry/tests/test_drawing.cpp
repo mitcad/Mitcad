@@ -2265,8 +2265,10 @@ void test_tangent_edges_of_a_filleted_crotch() {
 // (cli.drawing_tangent_edges_reported): no tangent edges drawn with
 // Tangent Edges off: the body as the model makes it, and the same body with
 // its edges' continuity left out as a later operation or an import leaves
-// it.
-int check_brep_file(const char* path) {
+// it. `stored` and `bare`: with the first alone the body as it is (and its
+// hidden edges), with the second alone the one without continuity
+// (mitcad#6056: a reported body's checks in two tests).
+int check_brep_file(const char* path, bool stored, bool bare_edges) {
   TopoDS_Shape shape;
   TopoDS_Shape bare;
   BRep_Builder builder;
@@ -2275,29 +2277,35 @@ int check_brep_file(const char* path) {
     std::fprintf(stderr, "test_drawing: cannot read %s\n", path);
     return 1;
   }
-  test::guarded("the reported design's tangent edges", [&] {
-    // OCCT's fillet records G1 on the tangent edges it makes (port patch
-    // 0350 takes their tangency whichever way the faces face, mitcad#1880),
-    // so OCCT's hidden-line removal alone draws none of them as sharp; the
-    // check holds the drawing to that.
-    check_tangent_edges(std::make_shared<Shape>(shape), path);
-  });
-  test::guarded("the reported design's tangent edges without their continuity", [&] {
-    clear_continuities(bare);
-    const TangentViewCounts counts =
-        check_tangent_edges(std::make_shared<Shape>(bare), std::string(path) + " without continuity");
-    // The premise: without the continuity, the body's tangent edges are
-    // drawn as sharp ones by OCCT's hidden-line removal alone.
-    CHECK(counts.raw > counts.raw_seams);
-  });
-  test::guarded("the reported design's hidden edges and seams", [&] {
-    // mitcad#2447: hidden tangent edges left out with Tangent Edges off,
-    // seams never drawn, every other edge drawn whole with both on.
-    TopoDS_Shape again;
-    if (BRepTools::Read(again, path, builder) && !again.IsNull()) {
-      check_hidden_edges(std::make_shared<Shape>(again), path);
-    }
-  });
+  if (stored) {
+    test::guarded("the reported design's tangent edges", [&] {
+      // OCCT's fillet records G1 on the tangent edges it makes (port patch
+      // 0350 takes their tangency whichever way the faces face, mitcad#1880),
+      // so OCCT's hidden-line removal alone draws none of them as sharp; the
+      // check holds the drawing to that.
+      check_tangent_edges(std::make_shared<Shape>(shape), path);
+    });
+  }
+  if (bare_edges) {
+    test::guarded("the reported design's tangent edges without their continuity", [&] {
+      clear_continuities(bare);
+      const TangentViewCounts counts =
+          check_tangent_edges(std::make_shared<Shape>(bare), std::string(path) + " without continuity");
+      // The premise: without the continuity, the body's tangent edges are
+      // drawn as sharp ones by OCCT's hidden-line removal alone.
+      CHECK(counts.raw > counts.raw_seams);
+    });
+  }
+  if (stored) {
+    test::guarded("the reported design's hidden edges and seams", [&] {
+      // mitcad#2447: hidden tangent edges left out with Tangent Edges off,
+      // seams never drawn, every other edge drawn whole with both on.
+      TopoDS_Shape again;
+      if (BRepTools::Read(again, path, builder) && !again.IsNull()) {
+        check_hidden_edges(std::make_shared<Shape>(again), path);
+      }
+    });
+  }
   if (test::failures == 0) {
     std::puts("test_drawing: all checks passed");
   }
@@ -3451,9 +3459,12 @@ SheetViewCounts check_views_at_scale(const ShapePtr& shape, const std::string& n
     const double tolerance = near_tolerance * (2.0 * base.quick_deviation + 0.01);
     const double shortest = near_gap / scale;
     const double cell = 0.05 / scale;
+    // What is seen from there, by rays: the same with and without tangent
+    // edges, found once (mitcad#6056).
+    ViewTruth truth = view_truth(shape, edges, sight, base, cell);
     for (const bool smooth : {false, true}) {
       const DrawingViewSpec spec = sheet_view(eye, x, scale, smooth);
-      const ViewTruth truth = view_truth(shape, edges, sight, spec, cell);
+      truth.spec = spec;
       char label[160];
       std::snprintf(label, sizeof label, "%s from (%.3f, %.3f, %.3f) %s tangent edges", name.c_str(), eye.X(),
                     eye.Y(), eye.Z(), smooth ? "with" : "without");
@@ -4415,8 +4426,14 @@ MITCAD_BUNDLED_TEST_ARGS(drawing) {
   if (argc == 4 && std::string(argv[1]) == "--round-outlines") {
     return print_round_outlines(argv[2], std::atof(argv[3]));
   }
-  if (argc == 3 && std::string(argv[1]) == "--tangent-edges") {
-    return check_brep_file(argv[2]);
+  if ((argc == 3 || argc == 4) && std::string(argv[1]) == "--tangent-edges") {
+    // Both checks, or one: --stored or --bare.
+    const std::string only = argc == 4 ? argv[3] : "";
+    if (!only.empty() && only != "--stored" && only != "--bare") {
+      std::fprintf(stderr, "test_drawing: --tangent-edges takes --stored or --bare, not %s\n", only.c_str());
+      return 1;
+    }
+    return check_brep_file(argv[2], only != "--bare", only != "--stored");
   }
   if (argc == 2 && std::string(argv[1]) == "--hexagon-flange") {
     return print_hexagon_flange_cases();

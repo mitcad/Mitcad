@@ -61,8 +61,16 @@
 # on that import's kept text (the report and the trace's warning lines)
 # and JSON report.
 #
+# With WHOLE the import is of the whole design. Without it only the items
+# the design's test names were replayed, the others taking the file's bodies
+# (f3d-floor-loop-design-test.cmake), so what needs every item is left to
+# the whole import's test: the summary's counts, the first deviation and
+# Fillet44. Mirror3, Extrude16, Extrude54, Fillet34 with its own result and
+# the seven skipped items are checked in both, and without WHOLE that only
+# items left out fell back besides Fillet34.
+#
 # cmake -DDESIGN=<content id> -DTEXT=<kept .txt> -DREPORT=<kept .json>
-#       -P f3d-floor-loop-roundings-test.cmake
+#       [-DWHOLE=ON] -P f3d-floor-loop-roundings-test.cmake
 
 if(NOT DEFINED DESIGN OR NOT DEFINED TEXT OR NOT DEFINED REPORT)
   message(FATAL_ERROR "f3d-floor-loop-roundings-test.cmake needs -DDESIGN=... -DTEXT=... -DREPORT=...")
@@ -72,11 +80,35 @@ set(label "f3d floor loop roundings")
 set(design_id "${DESIGN}")
 file(READ "${TEXT}" out)
 set(failed "")
-if(NOT out MATCHES "199 timeline items: 190 parametric, 0 partial, 2 fallback, 7 skipped")
+# The report's text for lists of its rows: a note may hold a semicolon
+# ("suppressed in the file; its definition did not come in: ..."), at which
+# a CMake list would cut the row in two.
+string(REPLACE ";" "," rows_text "${out}")
+# The note of an item the import was asked not to replay.
+set(left_out "not replayed: the import was asked for other timeline items")
+if(NOT WHOLE)
+  # Only some items replayed, as the design's test asks, and none of them
+  # fell back but Fillet34 (below).
+  if(NOT out MATCHES "\n  warning: only the timeline items asked for were replayed")
+    string(APPEND failed "\n  no warning that only the items asked for were replayed")
+  endif()
+  if(NOT out MATCHES "(^|\n)[^\n]*: 199 timeline items: ")
+    string(REGEX MATCH "[^\n]*timeline items[^\n]*" summary "${out}")
+    string(APPEND failed "\n  the summary (wanted 199 timeline items): ${summary}")
+  endif()
+  string(REGEX MATCHALL "\n +[0-9]+ [^\n]* fallback   ?[^\n]*" fell_back "${rows_text}")
+  foreach(r IN LISTS fell_back)
+    string(STRIP "${r}" r)
+    if(NOT r MATCHES "^137 " AND NOT r MATCHES "${left_out}")
+      string(SUBSTRING "${r}" 0 400 r)
+      string(APPEND failed "\n  replayed and fell back: ${r}")
+    endif()
+  endforeach()
+elseif(NOT out MATCHES "199 timeline items: 190 parametric, 0 partial, 2 fallback, 7 skipped")
   string(REGEX MATCH "[^\n]*timeline items[^\n]*" summary "${out}")
   string(APPEND failed "\n  the summary: ${summary}")
 endif()
-if(NOT out MATCHES "The replay first deviates from the file at timeline item 137\\.")
+if(WHOLE AND NOT out MATCHES "The replay first deviates from the file at timeline item 137\\.")
   string(REGEX MATCH "\n  replay: [^\n]*" replay "${out}")
   string(APPEND failed "\n  the first deviation:${replay}")
 endif()
@@ -136,13 +168,18 @@ endif()
 # to be changed with it. The fallback's cause text is not checked: it depends
 # on the item's time share ("fillet failed", or "no definition gave the
 # file's result" when the definitions were cut short).
-foreach(row_item "137:Fillet34" "191:Fillet44")
+set(stored_rows "137:Fillet34")
+if(WHOLE)
+  list(APPEND stored_rows "191:Fillet44")
+endif()
+foreach(row_item IN LISTS stored_rows)
   string(REPLACE ":" ";" row_item "${row_item}")
   list(GET row_item 0 index)
   list(GET row_item 1 feature)
   string(REGEX MATCH "\n +${index} [^\n]*" row "${out}")
   string(STRIP "${row}" row)
-  if(NOT row MATCHES "${feature} " OR NOT row MATCHES " fallback +-> F[0-9]+: ")
+  if(NOT row MATCHES "${feature} " OR NOT row MATCHES " fallback +-> F[0-9]+: "
+     OR row MATCHES "${left_out}")
     string(SUBSTRING "${row}" 0 400 row)
     string(APPEND failed "\n  ${feature}: ${row}")
   endif()
@@ -155,17 +192,32 @@ endforeach()
 # the time again (the item took 91.6 s in bundle-dev-1059). That retry is no
 # longer made, so the report has no exact retry for the item, and its
 # seconds stay within the item's time and a margin for its checks (75 s;
-# not checked where MITCAD_TEST_TIME_SCALE lengthens the times).
+# not checked where MITCAD_TEST_TIME_SCALE lengthens the times). Where
+# every body before it is the state's within the tolerance (the pattern of
+# Fillet35 and Fillet36 since port patch 4255, mitcad#4255), there is
+# nothing to bring and no retry either: the report then notes the bodies
+# kept and none replaced ("nothing to replace: not tried again"). A retry
+# that was made replaced some body.
+# (Only in the whole import: Fillet44 is left out otherwise.)
 set(fillet44_time "no report")
-if(EXISTS "${REPORT}")
+if(NOT WHOLE)
+  set(fillet44_time "")
+elseif(EXISTS "${REPORT}")
   string(JSON fillet44_name ERROR_VARIABLE e1 GET "${report}" designs 0 items 191 name)
   string(JSON fillet44_retry ERROR_VARIABLE no_retry GET "${report}" designs 0 items 191 exact_retry)
+  set(fillet44_replaced 0)
+  if(NOT no_retry AND NOT fillet44_retry STREQUAL "null")
+    string(JSON fillet44_replaced ERROR_VARIABLE no_replaced LENGTH "${fillet44_retry}" replaced)
+    if(no_replaced)
+      set(fillet44_replaced 0)
+    endif()
+  endif()
   string(JSON fillet44_seconds ERROR_VARIABLE e2 GET "${report}" designs 0 items 191 seconds)
   set(fillet44_time "")
   set(scale "$ENV{MITCAD_TEST_TIME_SCALE}")
   if(e1 OR NOT fillet44_name STREQUAL "Fillet44")
     set(fillet44_time "item 191 is ${fillet44_name}")
-  elseif(NOT no_retry AND NOT fillet44_retry STREQUAL "null")
+  elseif(fillet44_replaced GREATER 0)
     set(fillet44_time "tried again on the state exactly: ${fillet44_retry}")
   elseif(e2)
     set(fillet44_time "no seconds")
@@ -204,12 +256,16 @@ endif()
 # (item 133), the assembly context of a component of another design.
 # (The outcome column is 10 wide: "skipped" and three spaces, then the
 # item's component or its note.)
-string(REGEX MATCHALL "\n +[0-9]+ [^\n]* skipped   [^\n]*" skipped_rows "${out}")
+string(REGEX MATCHALL "\n +[0-9]+ [^\n]* skipped   [^\n]*" skipped_rows "${rows_text}")
 set(other_skipped "")
 set(placing 0)
 set(skipped_list "")
 foreach(r IN LISTS skipped_rows)
   string(STRIP "${r}" r)
+  # (The design's suppressed item, 103, where it is left out.)
+  if(NOT WHOLE AND r MATCHES "${left_out}")
+    continue()
+  endif()
   string(SUBSTRING "${r}" 0 160 short)
   string(APPEND skipped_list "\n  skipped: ${short}")
   if(r MATCHES "Occurrence|ComponentInsert")
@@ -234,10 +290,10 @@ endif()
 if(NOT failed STREQUAL "")
   # What explains it: the items that are not parametric (the occurrences
   # and inserts aside, which build nothing).
-  string(REGEX MATCHALL "\n +[0-9]+ [^\n]*(skipped|fallback|partial) [^\n]*" odd "${out}")
+  string(REGEX MATCHALL "\n +[0-9]+ [^\n]*(skipped|fallback|partial) [^\n]*" odd "${rows_text}")
   foreach(r IN LISTS odd)
     string(STRIP "${r}" r)
-    if(NOT r MATCHES "Occurrence|ComponentInsert")
+    if(NOT r MATCHES "Occurrence|ComponentInsert" AND NOT r MATCHES "${left_out}")
       string(SUBSTRING "${r}" 0 400 r)
       string(APPEND failed "\n  not parametric: ${r}")
     endif()

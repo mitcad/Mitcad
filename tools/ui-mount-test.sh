@@ -186,6 +186,7 @@ ui_focus_dialog '^Library Sources$'
 ui_expect_new "Library source added: $LIB" "the source added"
 ui_step "Fetch All (Alt+F)"                ui_key alt+f
 ui_expect_new "Library fetched: library Test mounts (test-mounts) from $LIB" "fetched" 30
+ui_library_fetched '^Library Sources$'
 ui_step "close (Alt+C)"                    ui_key alt+c
 ui_focus_main
 
@@ -291,6 +292,7 @@ print(first("grid").replace(" ", "_"), first("foot").replace(" ", "_"))' "$MITCA
   ui_focus_dialog '^Library Sources$'
   ui_step "Fetch All (Alt+F)"              ui_key alt+f
   ui_expect_new "Library fetched: library " "the model's library fetched" 60
+  ui_library_fetched '^Library Sources$'
   ui_step "close (Alt+C)"                  ui_key alt+c
   ui_focus_main
   ui_mark
@@ -394,6 +396,7 @@ ui_step "the own library"                  eval 'ui_type_text "$MINE"; ui_key Re
 ui_focus_dialog '^Library Sources$'
 ui_step "Fetch All (Alt+F)"                ui_key alt+f
 ui_expect_new "Library fetched: library My screws (my-screws) from $MINE" "the own library fetched" 30
+ui_library_fetched '^Library Sources$'
 ui_step "close (Alt+C)"                    ui_key alt+c
 ui_focus_main
 ui_mark
@@ -483,6 +486,7 @@ ui_focus_dialog '^Library Sources$'
 ui_expect_new "Library source added: $PARTS" "the source added"
 ui_step "Fetch All (Alt+F)"                ui_key alt+f
 ui_expect_new "Library fetched: library Mitcad parts (mitcad-parts) from $PARTS" "the fasteners fetched" 30
+ui_library_fetched '^Library Sources$'
 ui_step "close (Alt+C)"                    ui_key alt+c
 ui_focus_main
 # Where a click picks the hole's rim on the plate's top: Fillet logs its

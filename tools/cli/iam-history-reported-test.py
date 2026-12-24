@@ -3,6 +3,23 @@
 follow-up of mitcad#5352 and mitcad#4325; never committed), imported whole
 with every part's design history by the real kernel.
 
+A diagnosis script run by hand, not a ctest (mitcad#6045): the import
+takes about 15 minutes and about 12 GB of memory. Run it with a built
+mitcad-cli and MITCAD_MITCAD_REPORTED set (on a shared machine inside a
+memory-capped job):
+
+  python3 tools/cli/iam-history-reported-test.py \
+      --cli <build>/tools/cli/mitcad-cli --work <scratch folder>
+
+The facts it found have narrow ctests: `cli.import_iam_nested` (the stack
+overflow of mitcad#4325, a made-up chain of nested assemblies),
+`cli.ipt_revolve_guessed_axis_reported` (the guessed revolve axis that
+stalled, mitcad#5352), `cli.ipt_first_join_reported` and
+`cli.ipt_circular_step_reported` (mitcad#6011),
+`cli.import_iam_history_fallback` (a part whose replay fails comes in as
+its stored bodies with its reason) and `cli.import_iam_history_hang_limit`
+(`import-iam --history --hang-limit`).
+
 The reporter's assembly lies in `cloud-1634/` under MITCAD_MITCAD_REPORTED
 (the test files' `mitcad-reported/cloud-1634/`) with every file it refers
 to (113 assemblies, 554 parts); its `SHA256SUMS` lists them. The main

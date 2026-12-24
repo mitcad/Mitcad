@@ -341,11 +341,12 @@ pub(crate) fn prepare(sys: &System) -> Prepared {
 pub(crate) fn compile(sys: &System) -> (Vec<Equation>, HashSet<(usize, usize)>) {
     let classes = sys.point_classes();
     // Points known to lie on each entity (by coincidence class): its end
-    // points and the points every constraint that puts a point on a curve
-    // holds there: point on curve, a midpoint (of a line or an arc), and
-    // collinear lines' end points on each other's line. A tangent through
-    // one of them is a join there (mitcad#2006: an arc starting at a line's
-    // midpoint; the distance form is then implied by the midpoint).
+    // points, the end of an ellipse's own major axis (mitcad#6135) and the
+    // points every constraint that puts a point on a curve holds there:
+    // point on curve, a midpoint (of a line or an arc), and collinear lines'
+    // end points on each other's line. A tangent through one of them is a
+    // join there (mitcad#2006: an arc starting at a line's midpoint; the
+    // distance form is then implied by the midpoint).
     let mut on: Vec<Vec<(usize, usize)>> = vec![Vec::new(); sys.entities.len()];
     for (i, r) in sys.entities.iter().enumerate() {
         if let Some(r) = r
@@ -354,6 +355,11 @@ pub(crate) fn compile(sys: &System) -> (Vec<Equation>, HashSet<(usize, usize)>) 
             for p in ends {
                 on[i].push((classes[p], p));
             }
+        }
+        if let Some(EntityData::Ellipse { a, .. } | EntityData::EllipticalArc { a, .. }) =
+            r.as_ref().map(|r| &r.data)
+        {
+            on[i].push((classes[*a], *a));
         }
     }
     for (_, c) in sys.live_constraints() {

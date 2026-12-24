@@ -49,7 +49,7 @@ pub fn export_plan(arguments: &Value, path: &Path) -> Result<ExportPlan, String>
         .into_iter()
         .chain(THREE_MF_FIELDS)
         .chain(BED_FIELDS)
-        .chain(["occurrence", "refinement", "animation", "print_colors"])
+        .chain(BODY_FIELDS)
         .chain(URDF_FIELDS)
         .find(|k| given_field(arguments, k))
         {
@@ -99,7 +99,7 @@ pub fn export_plan(arguments: &Value, path: &Path) -> Result<ExportPlan, String>
         .into_iter()
         .chain(THREE_MF_FIELDS)
         .chain(BED_FIELDS)
-        .chain(["occurrence", "refinement", "animation", "print_colors"])
+        .chain(BODY_FIELDS)
         .chain(URDF_FIELDS)
         .find(|k| given_field(arguments, k))
         {
@@ -212,7 +212,7 @@ pub fn export_plan(arguments: &Value, path: &Path) -> Result<ExportPlan, String>
     let given: Vec<&str> = THREE_MF_FIELDS
         .into_iter()
         .chain(BED_FIELDS)
-        .chain(["occurrence", "refinement", "animation", "print_colors"])
+        .chain(BODY_FIELDS)
         .chain(URDF_FIELDS)
         .filter(|k| given_field(arguments, k))
         .collect();
@@ -239,6 +239,24 @@ pub fn export_plan(arguments: &Value, path: &Path) -> Result<ExportPlan, String>
         return Err(format!(
             "print_colors is for a USDZ export, not {format}: a 3MF for a slicer gets the \
              filament changes themselves with dialect"
+        ));
+    }
+    // The visible bodies by a Display State (mitcad#6142): not a URDF's,
+    // which is the design as it is shown.
+    if given.contains(&"display_state") {
+        string(arguments, "display_state")?;
+        if format == "urdf" {
+            return Err(
+                "display_state is not for URDF export: the package is written from the design as \
+                 it is shown; apply the Display State first (apply_display_state)"
+                    .to_owned(),
+            );
+        }
+    }
+    // The print appearances' relief (mitcad#6169): 3MF and STL.
+    if given.contains(&"print_textures") && !matches!(format, "3mf" | "stl") {
+        return Err(format!(
+            "print_textures is for a 3MF or STL export, not {format}"
         ));
     }
     let body_export = drawing.is_none() && sketch.is_none() && flat.is_none();
@@ -271,6 +289,19 @@ pub fn export_plan(arguments: &Value, path: &Path) -> Result<ExportPlan, String>
             .is_some_and(|items| items.iter().all(Value::is_string))
     {
         return Err("bodies must be an array of strings".to_owned());
+    }
+    // Listed bodies with a Display State are refused by `export`, which
+    // reads [] as none listed; here [] asks for every body (mitcad#6142).
+    if given.contains(&"display_state")
+        && bodies
+            .and_then(Value::as_array)
+            .is_some_and(|items| items.is_empty())
+    {
+        return Err(
+            "a Display State chooses the bodies written, and [] asks for every body: give bodies \
+             or display_state, not both"
+                .to_owned(),
+        );
     }
     let text = path_text(path)?;
     let mut extra = Vec::new();
@@ -320,7 +351,9 @@ pub fn export_plan(arguments: &Value, path: &Path) -> Result<ExportPlan, String>
 /// shown. Listed `bodies` (`[]` for every body, hidden ones too), the print
 /// plates (`plates`, `plate`) and the placements chosen (`occurrence`,
 /// `occurrences`, `whole`) keep their own scopes; the other formats, the
-/// model's `export` and the CLI keep writing every body.
+/// model's `export` and the CLI keep writing every body. A Display State
+/// given (`display_state`, mitcad#6142) stands for `visible` in `export`,
+/// for every format of the bodies.
 fn shown_bodies_by_default(
     format: &str,
     body_export: bool,
@@ -333,7 +366,7 @@ fn shown_bodies_by_default(
         && !given.iter().any(|k| {
             matches!(
                 *k,
-                "plates" | "plate" | "occurrence" | "occurrences" | "whole"
+                "display_state" | "plates" | "plate" | "occurrence" | "occurrences" | "whole"
             )
         })
 }
@@ -341,7 +374,7 @@ fn shown_bodies_by_default(
 /// The defaults `model_export`'s schema declares for the fields
 /// `export_plan` checks by whether they are given (`catalog.rs`, the same
 /// as `export`'s and `export_cut_sheet`'s own).
-const EXPORT_DEFAULTS: [(&str, ExportDefault); 11] = [
+const EXPORT_DEFAULTS: [(&str, ExportDefault); 12] = [
     ("labels", ExportDefault::Bool(false)),
     ("construction", ExportDefault::Bool(false)),
     ("points", ExportDefault::Bool(true)),
@@ -353,6 +386,7 @@ const EXPORT_DEFAULTS: [(&str, ExportDefault); 11] = [
     ("print_colors", ExportDefault::Bool(false)),
     ("effort", ExportDefault::Number(100.0)),
     ("velocity", ExportDefault::Number(1.0)),
+    ("print_textures", ExportDefault::Bool(false)),
 ];
 
 /// A schema default of [`EXPORT_DEFAULTS`].
@@ -380,6 +414,19 @@ fn given_field(arguments: &Value, key: &str) -> bool {
         _ => true,
     }
 }
+
+/// The `export` fields of the bodies' formats that `model_export` passes
+/// on: the placements of an occurrence, the mesh, a USDZ's animation and
+/// print colours, the Display State whose visible bodies are written
+/// (mitcad#6142) and the print appearances' relief (mitcad#6169).
+const BODY_FIELDS: [&str; 6] = [
+    "occurrence",
+    "refinement",
+    "animation",
+    "print_colors",
+    "display_state",
+    "print_textures",
+];
 
 /// The `export` fields of a 3MF that `model_export` passes on
 /// (mitcad#1490): the design's print plates, the slicer whose settings go

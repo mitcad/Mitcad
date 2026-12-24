@@ -16,15 +16,24 @@
 //! Only the islands the part stands in above the bottom are kept (a hole
 //! going down is cut over); and nothing of the part may stand above the
 //! bottom inside an open area but its islands, within the tool's reach.
+//!
+//! Adaptive Clearing without Stock Contours runs out an open
+//! pocket the same way ([`Document::open_pocket_region`], and its open
+//! chains, [`Document::open_chain_areas`]), so that it too is cleared from
+//! outside the stock in; the tick adds the floor round bosses cleared out
+//! to the whole stock. Where the run-out cannot be made, the area is
+//! cleared as picked (its open sides on the stock's edge, else from a
+//! way down inside it).
 
 use super::super::Document;
 use crate::cam::ExtensionMethod;
 use crate::cam::{CamSetup, engine};
 use crate::exchange::MeshTolerance;
 use crate::kernel::Kernel;
+use mitcad_cam::covered::{covered_regions, joined_islands};
 use mitcad_cam::geom::{Contour, Region, Vertex};
 
-use super::{CAM_SURFACE_DEVIATION, SetupFrame};
+use super::{AreaSource, CAM_SURFACE_DEVIATION, SetupFrame};
 
 /// An area to clear: its region, its floor's height, and whether it is
 /// open (cleared from outside the stock in) or an ordinary pocket.
@@ -36,7 +45,7 @@ pub(super) struct Area {
 
 /// The setup's part as triangles in the work coordinates, within the
 /// tool's reach of the stock.
-struct Part {
+pub(super) struct Part {
     triangles: Vec<[[f64; 3]; 3]>,
 }
 
@@ -58,6 +67,40 @@ impl Part {
             top = Some(top.map_or(z, |t: f64| t.max(z)));
         }
         top
+    }
+
+    /// The part's triangles cut off at `bottom`, what of them stands above
+    /// it, those reaching into the box `lo`..`hi` (what the part
+    /// covers above the bottom, seen from above).
+    fn above(&self, bottom: f64, lo: [f64; 2], hi: [f64; 2]) -> Vec<[[f64; 3]; 3]> {
+        let level = bottom + 1e-4;
+        let mut out = Vec::new();
+        for t in &self.triangles {
+            let off = |k: usize| t.iter().all(|p| p[k] < lo[k]) || t.iter().all(|p| p[k] > hi[k]);
+            if off(0) || off(1) || t.iter().all(|p| p[2] <= level) {
+                continue;
+            }
+            if t.iter().all(|p| p[2] > level) {
+                out.push(*t);
+                continue;
+            }
+            // The piece above the plane at `level`, corners in order.
+            let mut kept: Vec<[f64; 3]> = Vec::new();
+            for e in 0..3 {
+                let (a, b) = (t[e], t[(e + 1) % 3]);
+                if a[2] > level {
+                    kept.push(a);
+                }
+                if (a[2] > level) != (b[2] > level) {
+                    let s = (level - a[2]) / (b[2] - a[2]);
+                    kept.push([0, 1, 2].map(|i| a[i] + (b[i] - a[i]) * s));
+                }
+            }
+            for k in 1..kept.len().saturating_sub(1) {
+                out.push([kept[0], kept[k], kept[k + 1]]);
+            }
+        }
+        out
     }
 
     /// The part's corners above `bottom`, in the plane.
@@ -148,29 +191,8 @@ impl<K: Kernel> Document<K> {
         let mut areas = Vec::new();
         let mut bosses: Vec<Contour> = Vec::new();
         let mut boss_floor: Option<(f64, f64)> = None;
-        // The open chains closed across their ends; a closed outline picked
-        // inside one is its island (a boss in the open pocket).
-        let mut opened: Vec<(Contour, Vec<bool>, f64, Vec<Contour>)> = Vec::new();
-        for (chain, z) in chains {
-            let (outer, open) = open_chain_outline(chain)?;
-            opened.push((outer, open, *z, Vec::new()));
-        }
-        let mut rest: Vec<&(Region, f64)> = Vec::new();
-        for picked_area in picked {
-            let inside = opened.iter_mut().find(|(outer, ..)| {
-                picked_area
-                    .0
-                    .outer
-                    .vertices
-                    .iter()
-                    .all(|v| outer.contains(v.pos()) && outer.distance_to(v.pos()) > 1e-6)
-            });
-            match inside {
-                Some((.., islands)) => islands.push(picked_area.0.outer.clone()),
-                None => rest.push(picked_area),
-            }
-        }
-        for (region, z) in rest {
+        let (opened, rest) = chain_pockets(picked, chains)?;
+        for (region, z) in rest.iter().map(|&i| &picked[i]) {
             let bottom = bottom_of(*z)?;
             let standing = part.standing(bottom);
             let islands: Vec<Contour> = region
@@ -200,18 +222,18 @@ impl<K: Kernel> Document<K> {
                 boss_floor = Some((bottom, *z));
                 bosses.extend(islands);
             } else {
-                let open = ways_in(&outer, &open, method, stock, [flo, fhi], |c| {
-                    stray(
-                        &part,
-                        bottom,
-                        stock,
-                        reach,
-                        &Region::new(c.clone(), islands.clone()),
-                    )
-                    .is_none()
-                });
-                let extended = extend(&outer, &open, method, stock, [flo, fhi])
-                    .map_err(|r| refusal_text(sf, r, bottom))?;
+                let extended = run_out(
+                    &part,
+                    &outer,
+                    &open,
+                    &islands,
+                    method,
+                    stock,
+                    [flo, fhi],
+                    bottom,
+                    reach,
+                )
+                .map_err(|r| refusal_text(sf, r, bottom))?;
                 areas.push(Area {
                     region: Region::new(extended, islands),
                     z: *z,
@@ -260,6 +282,395 @@ impl<K: Kernel> Document<K> {
         }
         Ok(areas)
     }
+}
+
+/// How near the stock's box (mm) a stretch of an outline counts as lying
+/// on its edge.
+const ON_EDGE: f64 = 1e-3;
+
+/// Which stretches of the anticlockwise outline are straight and lie
+/// along a side of the stock's box (the part's side there flush with
+/// the stock's).
+fn on_stock_edge(outer: &Contour, stock: [[f64; 2]; 2]) -> Vec<bool> {
+    let [lo, hi] = stock;
+    let n = outer.vertices.len();
+    (0..n)
+        .map(|i| {
+            let (a, b) = (outer.vertices[i], outer.vertices[(i + 1) % n]);
+            let (pa, pb) = (a.pos(), b.pos());
+            a.bulge.abs() < 1e-9
+                && chord(pa, pb) > ON_EDGE
+                && (0..2).any(|k| {
+                    [lo[k], hi[k]]
+                        .iter()
+                        .any(|&e| (pa[k] - e).abs() <= ON_EDGE && (pb[k] - e).abs() <= ON_EDGE)
+                })
+        })
+        .collect()
+}
+
+impl<K: Kernel> Document<K> {
+    /// Adaptive Clearing without Stock Contours: the picked `region` with
+    /// those sides that are open (the part drops away just outside them)
+    /// and lie on the stock's own edge run straight out into the air past
+    /// it, for the engine to clear the same material from there in. None
+    /// where there is no such side, or what is added would reach into the
+    /// stock or the part. `part` is read once (only when a side lies on
+    /// the stock's edge) and kept for the operation's other areas.
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn open_sides_region(
+        &self,
+        setup: &CamSetup,
+        sf: &SetupFrame,
+        part: &mut Option<Part>,
+        region: &Region,
+        bottom: f64,
+        radius: f64,
+    ) -> Result<Option<Region>, String> {
+        let stock = [
+            [sf.stock_min[0], sf.stock_min[1]],
+            [sf.stock_max[0], sf.stock_max[1]],
+        ];
+        let outer = region.outer.oriented(true);
+        let edge = on_stock_edge(&outer, stock);
+        if !edge.iter().any(|&e| e) {
+            return Ok(None);
+        }
+        let reach = 2.0 * radius + engine::ops::pocket_outside::OUTSIDE;
+        if part.is_none() {
+            *part = Some(self.stock_contours_part(setup, sf, reach)?);
+        }
+        let part = part.as_ref().expect("read");
+        let open: Vec<bool> = open_stretches(&outer, part, bottom)
+            .into_iter()
+            .zip(&edge)
+            .map(|(o, &e)| o && e)
+            .collect();
+        if !open.iter().any(|&o| o) || open.iter().all(|&o| o) {
+            return Ok(None);
+        }
+        let far = engine::ops::pocket_outside::far_box(stock, radius);
+        let Ok(extended) = extend(&outer, &open, ExtensionMethod::Parallel, stock, far) else {
+            return Ok(None);
+        };
+        // What is added is all outside the stock's box: no point of the
+        // new outline inside it but on the picked outline.
+        let [lo, hi] = stock;
+        let inside = |q: [f64; 2]| {
+            q[0] > lo[0] + ON_EDGE
+                && q[0] < hi[0] - ON_EDGE
+                && q[1] > lo[1] + ON_EDGE
+                && q[1] < hi[1] - ON_EDGE
+        };
+        let m = extended.vertices.len();
+        // Along each stretch as it is (an arc's points, not its chord's:
+        // a chord of a rounded corner lies off the picked outline).
+        let added_inside = (0..m).any(|i| {
+            let (a, b) = (extended.vertices[i], extended.vertices[(i + 1) % m]);
+            let steps = (chord(a.pos(), b.pos()) / 0.25).ceil().clamp(1.0, 4000.0) as usize;
+            (0..=steps).any(|k| {
+                let (q, _) = point_and_tangent(a, b, k as f64 / steps as f64);
+                inside(q) && outer.distance_to(q) > ON_EDGE
+            })
+        });
+        if added_inside {
+            return Ok(None);
+        }
+        let opened = Region::new(extended, region.islands.clone());
+        if stray(part, bottom, stock, reach, &opened).is_some() {
+            return Ok(None);
+        }
+        Ok(Some(opened))
+    }
+}
+
+impl<K: Kernel> Document<K> {
+    /// Adaptive Clearing without Stock Contours: the area it clears for the
+    /// picked `region` at `bottom`. A picked face's holes are cut over: an inner loop is kept as an island only where the part
+    /// stands above the bottom in or on it (a boss), or something of the
+    /// part stands above the bottom inside it (a pin in a counterbore);
+    /// else it is a hole, a pocket or a counterbore going down, dropped.
+    /// Inside a closed chain of the model's edges or a sketch's outline,
+    /// where the part stands above the bottom but on its islands, the
+    /// part's bosses are found and gone round ([`with_bosses`]: each piece
+    /// of what the part covers above the bottom that lies inside the
+    /// outline is an island). Where the part still stands inside (a boss
+    /// joined to the wall, or the outline crosses the part), the chain of
+    /// edges is refused in words with the place (the tool would cut into
+    /// it), and the sketch's area cleared with the bosses found: a
+    /// sketched pocket is often not modelled, the part standing there. The
+    /// stock's area is cleared as it is. `radius` is the tool's (and the
+    /// Stock Offset); `part` is read only when needed and kept for the
+    /// operation's other areas.
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn adaptive_area(
+        &self,
+        setup: &CamSetup,
+        sf: &SetupFrame,
+        part: &mut Option<Part>,
+        region: &Region,
+        source: AreaSource,
+        bottom: f64,
+        radius: f64,
+    ) -> Result<Region, String> {
+        let face = source == AreaSource::Face;
+        if source == AreaSource::Other || (face && region.islands.is_empty()) {
+            return Ok(region.clone());
+        }
+        let stock = [
+            [sf.stock_min[0], sf.stock_min[1]],
+            [sf.stock_max[0], sf.stock_max[1]],
+        ];
+        let reach = 2.0 * radius + engine::ops::pocket_outside::OUTSIDE;
+        if part.is_none() {
+            *part = Some(self.stock_contours_part(setup, sf, reach)?);
+        }
+        let part = part.as_ref().expect("read");
+        if !face {
+            if stray(part, bottom, stock, reach, region).is_none() {
+                return Ok(region.clone());
+            }
+            let found = with_bosses(part, bottom, region);
+            let left = stray(part, bottom, stock, reach, found.as_ref().unwrap_or(region));
+            return match (left, source) {
+                (Some(q), AreaSource::Edges) => Err(placed_refusal(sf, STANDS_INSIDE, q, bottom)),
+                _ => Ok(found.unwrap_or_else(|| region.clone())),
+            };
+        }
+        let standing = part.standing(bottom);
+        let islands: Vec<Contour> = region
+            .islands
+            .iter()
+            .filter(|i| {
+                standing.iter().any(|&q| on(i, q))
+                    || stray(
+                        part,
+                        bottom,
+                        stock,
+                        reach,
+                        &Region::new((*i).clone(), Vec::new()),
+                    )
+                    .is_some()
+            })
+            .cloned()
+            .collect();
+        Ok(Region::new(region.outer.clone(), islands))
+    }
+
+    /// Adaptive Clearing without Stock Contours: the picked
+    /// `region`, when it is an open pocket (walls and open stretches, the
+    /// part dropping away just outside the open ones, wherever they lie),
+    /// with its open stretches run out to the stock's far box by the
+    /// Extension Method (`method`), as Stock Contours runs out an open
+    /// pocket, for the engine to clear it from outside the stock in. None
+    /// for a closed pocket, an area open all round (the floor round
+    /// bosses: that still takes the tick), or where the run-out is refused
+    /// or would take in some of the part: the caller falls back to the
+    /// area as picked. `radius` is the tool's and the Stock Offset; `part`
+    /// is read once and kept for the operation's other areas.
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn open_pocket_region(
+        &self,
+        setup: &CamSetup,
+        sf: &SetupFrame,
+        part: &mut Option<Part>,
+        region: &Region,
+        bottom: f64,
+        radius: f64,
+        method: ExtensionMethod,
+    ) -> Result<Option<Region>, String> {
+        let stock = [
+            [sf.stock_min[0], sf.stock_min[1]],
+            [sf.stock_max[0], sf.stock_max[1]],
+        ];
+        let reach = 2.0 * radius + engine::ops::pocket_outside::OUTSIDE;
+        if part.is_none() {
+            *part = Some(self.stock_contours_part(setup, sf, reach)?);
+        }
+        let part = part.as_ref().expect("read");
+        let outer = region.outer.oriented(true);
+        let open = open_stretches(&outer, part, bottom);
+        if !open.iter().any(|&o| o) || open.iter().all(|&o| o) {
+            return Ok(None);
+        }
+        let far = engine::ops::pocket_outside::far_box(stock, radius);
+        let Ok(extended) = run_out(
+            part,
+            &outer,
+            &open,
+            &region.islands,
+            method,
+            stock,
+            far,
+            bottom,
+            reach,
+        ) else {
+            return Ok(None);
+        };
+        let opened = Region::new(extended, region.islands.clone());
+        if stray(part, bottom, stock, reach, &opened).is_some() {
+            return Ok(None);
+        }
+        Ok(Some(opened))
+    }
+
+    /// Adaptive Clearing without Stock Contours: each open chain of
+    /// edges or sketch curves in `chains` is an open pocket, run out to the
+    /// stock's far box between its ends by the Extension Method as Stock
+    /// Contours runs it out, the closed outlines picked inside it its
+    /// islands; refused in words where that cannot be done (there is no
+    /// closed area to fall back to). With the picked areas inside no
+    /// chain (their indices in `picked`), which stay as they are.
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn open_chain_areas(
+        &self,
+        setup: &CamSetup,
+        sf: &SetupFrame,
+        picked: &[(Region, f64)],
+        chains: &[(Contour, f64)],
+        bottom_of: &dyn Fn(f64) -> Result<f64, String>,
+        radius: f64,
+        method: ExtensionMethod,
+    ) -> Result<(Vec<Area>, Vec<usize>), String> {
+        let stock = [
+            [sf.stock_min[0], sf.stock_min[1]],
+            [sf.stock_max[0], sf.stock_max[1]],
+        ];
+        let reach = 2.0 * radius + engine::ops::pocket_outside::OUTSIDE;
+        let part = self.stock_contours_part(setup, sf, reach)?;
+        let far = engine::ops::pocket_outside::far_box(stock, radius);
+        let (opened, rest) = chain_pockets(picked, chains)?;
+        let mut areas = Vec::new();
+        for (outer, open, z, islands) in opened {
+            let bottom = bottom_of(z)?;
+            let extended = extend(&outer, &open, method, stock, far)
+                .map_err(|r| refusal_text(sf, r, bottom))?;
+            let region = Region::new(extended, islands);
+            if let Some(q) = stray(&part, bottom, stock, reach, &region) {
+                return Err(placed_refusal(
+                    sf,
+                    "The part stands above the bottom where the open chain's pocket runs out to \
+                     the stock: the tool would cut into it. Pick the walls of the open pocket, \
+                     or set the bottom higher.",
+                    q,
+                    bottom,
+                ));
+            }
+            areas.push(Area {
+                region,
+                z,
+                open: true,
+            });
+        }
+        Ok((areas, rest))
+    }
+}
+
+/// A picked area and its floor's height.
+type Picked = (Region, f64);
+
+/// Why a sketch profile, a chain or the stock is refused where the part
+/// stands inside it.
+const STANDS_INSIDE: &str = "The part stands above the bottom inside the picked edges' outline: \
+     the tool would cut into it. Pick the floor's face (its bosses are gone round), the bosses' \
+     edges too, or set the bottom higher.";
+
+/// An open chain closed across its ends: its outline, which stretches are
+/// open, its floor's height and its islands.
+type ChainPocket = (Contour, Vec<bool>, f64, Vec<Contour>);
+
+/// The open chains closed across their ends (`open_chain_outline`), each
+/// with the closed outlines picked inside it as its islands (a boss in the
+/// open pocket), and the picked areas inside no chain.
+fn chain_pockets(
+    picked: &[Picked],
+    chains: &[(Contour, f64)],
+) -> Result<(Vec<ChainPocket>, Vec<usize>), String> {
+    let mut opened: Vec<ChainPocket> = Vec::new();
+    for (chain, z) in chains {
+        let (outer, open) = open_chain_outline(chain)?;
+        opened.push((outer, open, *z, Vec::new()));
+    }
+    let mut rest: Vec<usize> = Vec::new();
+    for (index, picked_area) in picked.iter().enumerate() {
+        let inside = opened.iter_mut().find(|(outer, ..)| {
+            picked_area
+                .0
+                .outer
+                .vertices
+                .iter()
+                .all(|v| outer.contains(v.pos()) && outer.distance_to(v.pos()) > 1e-6)
+        });
+        match inside {
+            Some((.., islands)) => islands.push(picked_area.0.outer.clone()),
+            None => rest.push(index),
+        }
+    }
+    Ok((opened, rest))
+}
+
+/// An open pocket's anticlockwise `outer` with its `open` stretches run
+/// out to the `far` box by `method`: only those open runs that are ways in
+/// from outside the stock (`ways_in`, with nothing of the part standing
+/// above `bottom` in what they make, its `islands` apart). Stock Contours'
+/// open pockets and, without it, Adaptive Clearing's.
+#[allow(clippy::too_many_arguments)]
+fn run_out(
+    part: &Part,
+    outer: &Contour,
+    open: &[bool],
+    islands: &[Contour],
+    method: ExtensionMethod,
+    stock: [[f64; 2]; 2],
+    far: [[f64; 2]; 2],
+    bottom: f64,
+    reach: f64,
+) -> Result<Contour, Refusal> {
+    let open = ways_in(outer, open, method, stock, far, |c| {
+        stray(
+            part,
+            bottom,
+            stock,
+            reach,
+            &Region::new(c.clone(), islands.to_vec()),
+        )
+        .is_none()
+    });
+    extend(outer, &open, method, stock, far)
+}
+
+/// `region` with the part's bosses inside it as islands, None if
+/// there are none: what the part covers above `bottom` seen from above
+/// (its triangles cut off at the bottom, laid flat and joined: the
+/// footprint, drafts and overhangs taken in, not a section at one
+/// height), each piece of it inside the outline grown by the mesh's
+/// deviation (its chords lie inside a curved boss's true outline) and
+/// joined with the region's islands it reaches. A piece that crosses the
+/// outline (the part round the pocket, a boss joined to its wall) is not
+/// one: [`stray`] still finds it.
+fn with_bosses(part: &Part, bottom: f64, region: &Region) -> Option<Region> {
+    let grow = 2.0 * CAM_SURFACE_DEVIATION + 1e-3;
+    let (lo, hi) = region.outer.bounds()?;
+    let triangles = part.above(
+        bottom,
+        [lo[0] - grow, lo[1] - grow],
+        [hi[0] + grow, hi[1] + grow],
+    );
+    let outer = &region.outer;
+    let bosses: Vec<Contour> = covered_regions(&triangles)
+        .into_iter()
+        .map(|piece| piece.outer)
+        .filter(|c| {
+            c.vertices
+                .iter()
+                .all(|v| outer.contains(v.pos()) || outer.distance_to(v.pos()) < grow)
+        })
+        .collect();
+    if bosses.is_empty() {
+        return None;
+    }
+    let islands = joined_islands(&bosses, grow, &region.islands);
+    Some(Region::new(region.outer.clone(), islands))
 }
 
 /// A place where the part stands above `bottom` inside `region` (not on

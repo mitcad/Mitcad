@@ -734,16 +734,20 @@ fn fill_faces(
                 .insert(f, filled);
         }
     };
+    // (A stopped read ends its threads, then here, mitcad#6090.)
+    let reading = mitcad_reading::current();
     std::thread::scope(|scope| {
         for _ in 1..threads {
+            let reading = reading.clone();
             // (One that does not start leaves its faces to the others.)
             let _ = std::thread::Builder::new()
                 .name("mitcad-import-appearances".to_owned())
                 .stack_size(64 << 20)
-                .spawn_scoped(scope, work);
+                .spawn_scoped(scope, move || mitcad_reading::share(reading, work));
         }
         work();
     });
+    mitcad_reading::step();
     out.into_inner()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
 }

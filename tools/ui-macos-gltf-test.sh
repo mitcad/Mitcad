@@ -32,7 +32,7 @@ mkdir -p "$MITCAD_TEST_WORK"
 "$cli" run "$here/ui-scripts/gltf.json" --save "$MITCAD_TEST_WORK/robot.mitcad" > "$UI_OUT/setup.log" 2>&1 ||
   { cat "$UI_OUT/setup.log" >&2; echo 'FAIL: mitcad-cli: the design' >&2; exit 1; }
 
-MITCAD_TEST_INPUT=$here/ui-scripts/gltf.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$here/ui-scripts/gltf.mitcad-ui \
   ui_run_app gltf --ui=qt --no-recovery --no-mcp --no-native-dialogs --open "$MITCAD_TEST_WORK/robot.mitcad"
 ui_expect_log '^TestDriver: done' 'File > Export writes .glb and .gltf; File > Import reads both'
 ui_expect_no_log 'TestDriver: FAIL' 'no failed glTF export or import step'
@@ -46,7 +46,7 @@ echo 'ok   robot.glb binary, robot.gltf refers to its buffer beside it'
   { cat "$UI_OUT/read.log" >&2; echo 'FAIL: mitcad-cli: the files read back' >&2; exit 1; }
 echo 'ok   both files read back: names, placements, triangles, colours; the .glb imported as components'
 
-MITCAD_TEST_INPUT=$here/ui-scripts/gltf-open.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$here/ui-scripts/gltf-open.mitcad-ui \
   ui_run_app gltf-open --ui=qt --no-recovery --no-mcp --no-native-dialogs --open "$MITCAD_TEST_WORK/robot.glb"
 ui_expect_log '^TestDriver: done' 'File > Open of the .glb: a new document of its two components'
 ui_expect_no_log 'TestDriver: FAIL' 'no failed glTF open step'

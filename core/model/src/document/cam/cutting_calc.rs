@@ -30,7 +30,7 @@ use crate::cam::cutting_data_file::{
 };
 use crate::cam::cutting_query::{CalcMachineRef, CuttingCalculate};
 use crate::cam::{
-    CamOperation, CamTool, CamValue, OperationKind, ToolKind, ToolMaterial, ValueKind,
+    CamOperation, CamTool, CamValue, CutSize, OperationKind, ToolKind, ToolMaterial, ValueKind,
 };
 use crate::kernel::Kernel;
 
@@ -103,18 +103,32 @@ fn row_cut(tool: &CalcTool) -> CutKind {
 
 /// The cut an operation makes. A Contour may meet a full width of stock
 /// round the part, so it is worked out as a slot; Rest and 3D Roughing as
-/// a pocket.
+/// a pocket, 3D Roughing with Adaptive as adaptive clearing.
 fn op_cut(kind: &OperationKind) -> Result<CutKind, String> {
     Ok(match kind {
         OperationKind::Facing { .. } => CutKind::Face,
-        OperationKind::Contour { .. } => CutKind::Slot,
-        OperationKind::Pocket | OperationKind::Rest { .. } | OperationKind::Roughing3d { .. } => {
-            CutKind::Pocket
+        // A V-Carve's cone meets both walls of the stroke, as a slot does
+        // (mitcad#5828); a Helical Bore's first helix cuts its full width.
+        OperationKind::Contour { .. }
+        | OperationKind::VCarve { .. }
+        | OperationKind::Trace { .. }
+        | OperationKind::HelicalBore { .. } => CutKind::Slot,
+        OperationKind::Pocket
+        | OperationKind::Rest { .. }
+        | OperationKind::Roughing3d {
+            adaptive: false, ..
         }
-        OperationKind::Adaptive { .. } => CutKind::Adaptive,
+        | OperationKind::VCarveClearance { .. } => CutKind::Pocket,
+        OperationKind::Adaptive { .. } | OperationKind::Roughing3d { adaptive: true, .. } => {
+            CutKind::Adaptive
+        }
         OperationKind::Chamfer2d { .. }
         | OperationKind::RasterFinish { .. }
-        | OperationKind::WaterlineFinish { .. } => CutKind::Finish,
+        | OperationKind::WaterlineFinish { .. }
+        | OperationKind::HorizontalFinish
+        | OperationKind::ThreadMill { .. }
+        | OperationKind::Deburr { .. }
+        | OperationKind::RoundFinish { .. } => CutKind::Finish,
         OperationKind::Drill { .. } => CutKind::Hole,
         other => {
             return Err(format!(
@@ -191,12 +205,86 @@ impl<K: Kernel> Document<K> {
             .tools
             .get(op.tool)
             .ok_or_else(|| invalid("The operation's tool is not in the machine's tool library."))?;
-        let cut = op_cut(&op.kind).map_err(invalid)?;
-        let calc_tool = calc_tool(tool).map_err(invalid)?;
+        let mut cut = op_cut(&op.kind).map_err(invalid)?;
+        let mut calc_tool = calc_tool(tool).map_err(invalid)?;
+        // A Contour's Width of Cut (user 2026-12-14): narrower than the
+        // tool, a side cut that wide; none or the whole tool, a slot. Its
+        // Height of Cut (user 2026-12-15): the cut's height in place of
+        // the step down, which it leaves as it is.
+        let mut side_width = None;
+        let mut cut_height = None;
+        if let OperationKind::Contour {
+            width_of_cut,
+            height_of_cut,
+            ..
+        } = &op.kind
+        {
+            let mm = |size: &CutSize, what: &str| -> Result<f64, ModelError> {
+                let mm = match size {
+                    CutSize::Percent(p) => p / 100.0 * tool.diameter,
+                    CutSize::Length(v) => self
+                        .cam_value(&Some(v.clone()), ValueKind::Length)
+                        .map_err(invalid)?
+                        .unwrap_or(tool.diameter),
+                };
+                if mm.is_finite() && mm > 0.0 {
+                    Ok(mm)
+                } else {
+                    Err(invalid(format!(
+                        "A Contour's {what} of Cut must be more than 0."
+                    )))
+                }
+            };
+            if let Some(width) = width_of_cut {
+                let width = mm(width, "Width")?;
+                if width < tool.diameter {
+                    cut = CutKind::SideCut;
+                    side_width = Some(width);
+                }
+            }
+            if let Some(height) = height_of_cut {
+                let height = mm(height, "Height")?;
+                if tool.flute_length > 0.0 && height > tool.flute_length {
+                    return Err(invalid(format!(
+                        "The Height of Cut {} mm is taller than the tool's {} mm flutes.",
+                        (height * 1000.0).round() / 1000.0,
+                        (tool.flute_length * 1000.0).round() / 1000.0
+                    )));
+                }
+                cut_height = Some(height);
+            }
+        }
         let (shop, shop_note) = shop_cutting_data();
         let given = |v: &Option<CamValue>| -> Result<Option<f64>, ModelError> {
             self.cam_value(v, ValueKind::Length).map_err(invalid)
         };
+        // A V-Carve cuts between its tip's width and its widest, at the
+        // Flat Depth or where its cone ends (mitcad#5828): the calculator
+        // takes the mean of the two as the cutter's width.
+        if let OperationKind::VCarve { flat_depth, .. } = &op.kind
+            && let Ok(engine_tool) = tool.engine()
+            && let mitcad_cam::tool::ToolShape::VBit {
+                angle,
+                tip_diameter,
+            } = engine_tool.shape
+            && angle > 0.0
+            && angle < 180.0
+        {
+            let tan = (angle / 2.0).to_radians().tan();
+            let cone = (engine_tool.diameter - tip_diameter).max(0.0) / 2.0 / tan;
+            let deepest = given(flat_depth)?.map_or(cone, |d| d.min(cone));
+            let widest = tip_diameter + 2.0 * deepest * tan;
+            calc_tool.diameter = (tip_diameter + widest) / 2.0;
+        }
+        // And a Trace's V-bit between its tip's width and the line's.
+        if matches!(op.kind, OperationKind::Trace { .. })
+            && let Ok(engine_tool) = tool.engine()
+            && let mitcad_cam::tool::ToolShape::VBit { tip_diameter, .. } = engine_tool.shape
+            && let Ok(values) = self.cam_trace_values(&op, &engine_tool)
+            && let Some(width) = values.line_width
+        {
+            calc_tool.diameter = (tip_diameter + width) / 2.0;
+        }
         let has_stepover = matches!(
             op.kind,
             OperationKind::Facing { .. }
@@ -204,12 +292,18 @@ impl<K: Kernel> Document<K> {
                 | OperationKind::Adaptive { .. }
                 | OperationKind::Rest { .. }
                 | OperationKind::Roughing3d { .. }
+                | OperationKind::VCarveClearance { .. }
         );
         let has_levels = !matches!(
             op.kind,
             OperationKind::RasterFinish { .. }
+                | OperationKind::HorizontalFinish
                 | OperationKind::Chamfer2d { .. }
                 | OperationKind::Drill { .. }
+                | OperationKind::HelicalBore { .. }
+                | OperationKind::ThreadMill { .. }
+                | OperationKind::Deburr { .. }
+                | OperationKind::RoundFinish { .. }
         );
         let request = CalcRequest {
             material,
@@ -219,9 +313,11 @@ impl<K: Kernel> Document<K> {
             stepover: if has_stepover {
                 given(&op.stepover)?
             } else {
-                None
+                side_width
             },
-            stepdown: if has_levels {
+            stepdown: if cut_height.is_some() {
+                cut_height
+            } else if has_levels {
                 given(&op.depths.step_down)?
             } else {
                 None
@@ -241,7 +337,10 @@ impl<K: Kernel> Document<K> {
         if has_stepover && let Some(stepover) = result.stepover {
             changes["stepover"] = json!(stepover);
         }
-        if has_levels && let Some(step_down) = result.stepdown {
+        if has_levels
+            && cut_height.is_none()
+            && let Some(step_down) = result.stepdown
+        {
             // The whole depths, so that an edit keeps the top and bottom.
             let mut depths = serde_json::to_value(&op.depths).unwrap_or_else(|_| json!({}));
             depths["step_down"] = json!(step_down);

@@ -53,10 +53,10 @@ wait-idle
 sleep 300
 expect-no-log '^Context menu: '
 context-menu-logged '^Start page card start-a\.mitcad at ' cancel
-wait-log '^Context menu: Open \| Pin \| Remove from List$'
+wait-log '^Context menu: Open \| Pin \| Show in Folder \| Remove from List$'
 wait-idle
 expect-no-qt-popup
-expect-no-log '^Context menu: (?!Open \| Pin \| Remove from List$)'
+expect-no-log '^Context menu: (?!Open \| Pin \| Show in Folder \| Remove from List$)'
 mark
 click-logged '^Start page background at ' right
 wait-idle

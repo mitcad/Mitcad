@@ -131,7 +131,8 @@ public:
   using Published = std::function<void(const QString& error, bool nameTaken, const QJsonObject& project,
                                        const QString& tagsError)>;
   void publishDesign(const QString& parentId, const QString& name, const QString& licence, bool makePrivate,
-                     const QString& design, const QStringList& tags, Published done);
+                     const QString& design, const QStringList& tags, Published done,
+                     const QJsonObject& instructions = QJsonObject());
   // A project's or a design's tags, the whole list replaced
   // (mitcad-cloud#52, #55); `name` names a design, which is not listed.
   void setTags(const QString& id, const QStringList& tags, Done done, const QString& name = QString());

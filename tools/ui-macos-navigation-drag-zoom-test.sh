@@ -20,7 +20,7 @@ UI_TIMEOUT=120
 for chrome in floating docked; do
   export MITCAD_SETTINGS_DIR=$UI_ROOT/settings-$chrome
   mkdir -p "$MITCAD_SETTINGS_DIR"
-  MITCAD_TEST_INPUT=$here/ui-scripts/navigation-drag-zoom.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+  MITCAD_TEST_INPUT=$here/ui-scripts/navigation-drag-zoom.mitcad-ui \
     ui_run_app "drag-zoom-$chrome" --ui=qt --chrome="$chrome" --no-recovery --no-mcp --demo
   ui_expect_log 'Drag zoom: straight up came closer, straight down went away, sideways kept the zoom, an upward drag with a sideways wobble came closer at every step \(Shift \+ middle\)' \
     "$chrome: Shift + middle zooms by the vertical motion"

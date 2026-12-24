@@ -16,27 +16,20 @@ use super::super::{Document, ModelError, invalid};
 use super::{SetupRun, rest_previous};
 use crate::cam::engine::sort::{self, Kept, SortItem};
 use crate::cam::engine::{self, Toolpath};
-use crate::cam::{CamOperation, CamSetup, OperationKind, RestSource, SetupRef};
+use crate::cam::{CamOperation, CamSetup, RestSource, SetupRef};
 use crate::kernel::Kernel;
 
 /// What a rest machining follows: the operations of its source (none for
 /// another kind), or `None` for the previous operations (all before it).
 fn rest_sources(setup: &CamSetup, op: &CamOperation) -> Option<Vec<u32>> {
-    match op.kind {
-        OperationKind::Rest {
-            source: RestSource::PreviousOperations,
-            ..
-        } => None,
-        OperationKind::Rest {
-            source: RestSource::Operation {
-                operation: Some(id),
-            },
-            ..
-        } => Some(vec![id]),
-        OperationKind::Rest {
-            source: RestSource::BiggerTool,
-            ..
-        } => Some(rest_previous(setup, op).map(|o| o.id).into_iter().collect()),
+    match op.kind.rest_source() {
+        Some(RestSource::PreviousOperations) => None,
+        Some(RestSource::Operation {
+            operation: Some(id),
+        }) => Some(vec![id]),
+        Some(RestSource::BiggerTool) => {
+            Some(rest_previous(setup, op).map(|o| o.id).into_iter().collect())
+        }
         _ => Some(Vec::new()),
     }
 }

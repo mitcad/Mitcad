@@ -47,7 +47,8 @@
 # in one run of the kernel's union started with that value instead of
 # three (the exact join lost volume, the retry broke in the merge, the
 # third run held: 7.4 s of the 16.8 s). The fills' exact cuts by their
-# rods, against conic faces of 7 x 699 poles, stay the larger part.
+# rods, against conic faces of 7 x 699 poles, stayed the larger part
+# until mitcad#6082 (below).
 # Seen in the bundle check that first ran the row again (bundle-dev-1167,
 # #37 parametric with its weight in 12.3 s), each also in bundle-dev-1148:
 # - #41, one of the four suppressed fillets above, comes in parametric
@@ -78,7 +79,14 @@
 # (#63 2.7 s and 3.1 s, #65 2.2 s and 2.5 s, #60 1.4 s and 1.7 s). The
 # row's check time is the fastest of the three runs, 46 s: the design's
 # work now, not a slowed run.
+# mitcad#6082: #37's conic faces have 3 poles across, over the knots of
+# the walk they follow, where they had 7 x 699; #41's first build of the
+# node's rims no longer fails (each rim starts with an edge 1e-6 mm long,
+# and the kernel ran it along the chord between its ends, port patch
+# 6082), so that the six builds after it are not needed. In
+# bundle-dev-1215 #37 took 4.62 s and #41 0.12 s of the wall clock, the
+# import 31 s: its check time now, and the design is back in the parts.
 parametric: #0,#1,#2,#3,#4,#5,#6,#7,#8,#9,#10,#11,#12,#13,#14,#15,#16,#17,#18,#19,#20,#21,#22,#23,#24,#25,#26,#27,#28,#29,#30,#31,#32,#33,#34,#35,#36,#37,#38,#39,#43,#44,#46,#47,#48,#49,#50,#51,#52,#53,#54,#55,#56,#57,#58,#59,#60,#61,#62,#63,#64,#65
 inferred: #41
 volume tolerance: 1e-5
-check time: 46
+check time: 31

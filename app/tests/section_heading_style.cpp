@@ -4,9 +4,11 @@
 // setSectionHeadingStyle, and the result rows' group headers, are drawn the
 // same unfolded (checked), folded and with the pointer over them, so no box
 // or fill in any state, in the light and the dark theme; their text at 0.85
-// of the card's font, DemiBold, in TextSecondary; a click still folds a
-// group.
+// of the card's font, DemiBold, in the quiet text's color (quietTextRole:
+// TextSecondary in the Docked layout, TextHidden on the Floating one's
+// see-through cards, mitcad#6416); a click still folds a group.
 #include "UnitTests.hpp"
+#include "framework/ChromeStyle.hpp"
 #include "framework/Command.hpp"
 #include "framework/ResultRows.hpp"
 #include "framework/Theme.hpp"
@@ -88,7 +90,7 @@ QColor strongestText(const QImage& image, int textWidth, const QColor& fill) {
 
 // `button` a flat heading on `panel` in `dark`'s theme: drawn alike folded,
 // unfolded and hovered; its text at 0.85 of `base`, DemiBold, its strongest
-// pixel nearer TextSecondary than Text.
+// pixel nearer the quiet text's color than Text.
 void checkFlat(QWidget& panel, QToolButton* button, const QFont& base, bool dark, int line) {
   check(button != nullptr, "the heading", line);
   if (button == nullptr) {
@@ -114,14 +116,14 @@ void checkFlat(QWidget& panel, QToolButton* button, const QFont& base, bool dark
   }
 
   const QColor fill = panel.palette().color(QPalette::Window);
-  const QColor secondary = themeColor(ColorRole::TextSecondary, dark);
+  const QColor quiet = themeColor(quietTextRole(), dark);
   const QColor text = themeColor(ColorRole::Text, dark);
   const int textWidth = QFontMetrics(font).horizontalAdvance(button->text());
   const QColor seen = strongestText(unfolded, textWidth, fill);
-  check(distance(seen, secondary) < distance(seen, text), "its text in TextSecondary", line);
-  if (distance(seen, secondary) >= distance(seen, text)) {
-    std::fprintf(stderr, "  %s theme: text %s, TextSecondary %s, Text %s\n", dark ? "dark" : "light",
-                 seen.name().toUtf8().constData(), secondary.name().toUtf8().constData(),
+  check(distance(seen, quiet) < distance(seen, text), "its text in the quiet text's color", line);
+  if (distance(seen, quiet) >= distance(seen, text)) {
+    std::fprintf(stderr, "  %s theme: text %s, quiet %s, Text %s\n", dark ? "dark" : "light",
+                 seen.name().toUtf8().constData(), quiet.name().toUtf8().constData(),
                  text.name().toUtf8().constData());
   }
 }
@@ -192,8 +194,13 @@ void headingTests(bool dark) {
 int sectionHeadingStyleTests() {
   failures = 0;
   const QPalette before = QApplication::palette();
-  headingTests(false);
-  headingTests(true);
+  const ChromeStyle style = chromeStyle();
+  for (const ChromeStyle layout : {ChromeStyle::Floating, ChromeStyle::Docked}) {
+    setChromeStyle(layout);
+    headingTests(false);
+    headingTests(true);
+  }
+  setChromeStyle(style);
   QApplication::setPalette(before);
   return failures;
 }

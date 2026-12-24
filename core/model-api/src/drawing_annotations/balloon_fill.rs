@@ -166,7 +166,8 @@ impl<K: Kernel> BalloonFill<K> for Document<K> {
         for balloon in drawn
             .annotations
             .iter()
-            .filter(|a| a.kind == AnnotationType::Balloon)
+            // One on a body the view alone hides is not drawn (mitcad#6258).
+            .filter(|a| a.kind == AnnotationType::Balloon && !view.hides_annotation(a))
         {
             let Some(pick) = balloon.picks.first() else {
                 continue;

@@ -11,7 +11,6 @@
 #include <QJsonDocument>
 #include <QProcess>
 #include <QRegularExpression>
-#include <QSettings>
 #include <QStandardPaths>
 #include <QUrl>
 #include <QtLogging>
@@ -19,7 +18,6 @@
 #include "../files/RemoteTask.hpp"
 #include "../framework/Json.hpp"
 #include "../framework/OutsideProgram.hpp"
-#include "CloudService.hpp"
 #include "mitcad_bridge/lib.h"
 
 namespace mitcad {
@@ -29,12 +27,6 @@ namespace {
 struct Text {
   Q_DECLARE_TR_FUNCTIONS(CloudClient)
 };
-
-// The address given with --cloud-service for this run ("" none).
-QString& serviceOption() {
-  static QString option;
-  return option;
-}
 
 // A name made safe as a folder's name on every system.
 QString folderName(const QString& name) {
@@ -52,17 +44,10 @@ QString folderName(const QString& name) {
 
 } // namespace
 
-void setCloudServiceOption(const QString& address) { serviceOption() = address.trimmed(); }
-
 void setCloudAppVersion(const QString& version) {
   if (!cloud_set_app_version(rustStr(version.toUtf8()))) {
     qWarning("MitCad Cloud: the app's version was set after the first request");
   }
-}
-
-QString cloudServiceAddress() {
-  return cloudServiceAddressFrom(serviceOption(), qEnvironmentVariable("MITCAD_CLOUD_SERVICE"),
-                                 QSettings().value(QStringLiteral("cloud/service")).toString());
 }
 
 QString cloudWorkingCopiesFolder() {

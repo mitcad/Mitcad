@@ -16,7 +16,8 @@
 //!   saved, of a format or version MitCad does not write, or a `.dwg`
 //!   holding content the DWG writer leaves out (a multileader, a table:
 //!   [`check_dwg_whole`] writes it as Save would and says what would be
-//!   lost, mitcad#5313).
+//!   lost, mitcad#5313), or a `.dxf` holding regions MitCad could not read
+//!   and cannot write back (`check_dxf_whole`, mitcad#6171).
 //! - **Locked drawing:** while it is open, every entity of the drawing that
 //!   is not part of the working set is drawn faded and snapped to, but
 //!   cannot be selected ([`crate::select::selectable`]), and a step that
@@ -361,6 +362,27 @@ fn check_dwg_whole(name: &str, path: &str, writable: &Writable) -> Result<(), St
     ))
 }
 
+/// Checks that a `.dxf` reference's drawing is written back whole
+/// (mitcad#6171): the DXF writer leaves out only regions in the file's own
+/// version, those whose body MitCad could not read and the file keeps where
+/// its version does not ([`crate::dxf::regions_left_out`]). Refused in words.
+fn check_dxf_whole(name: &str, path: &str, writable: &Writable) -> Result<(), String> {
+    if writable.format != Format::Dxf {
+        return Ok(());
+    }
+    let d = &writable.drawing;
+    let version = crate::dxf::written_version(d, &crate::dxf::WriteOptions::default());
+    let regions = match crate::dxf::regions_left_out(d, &version).regions_left_out() {
+        0 => return Ok(()),
+        1 => "1 region".to_string(),
+        n => format!("{n} regions"),
+    };
+    Err(format!(
+        "“{name}” cannot be edited in place: its drawing file {path} holds {regions} that could \
+         not be read, which saving it back would lose."
+    ))
+}
+
 /// The bytes of a `.dwg` file Save writes, refused in words (the file not
 /// written) when the writer left anything out after all (mitcad#5313): a
 /// kind the edit added that the writer has no form for.
@@ -494,6 +516,7 @@ pub fn open_edit(
     let file = files.file(&path);
     let writable = check_writable(&name, &path, &file, files)?;
     check_dwg_whole(&name, &path, &writable)?;
+    check_dxf_whole(&name, &path, &writable)?;
     let stamp = file_stamp(&file);
     if !def.xref_stamp.is_empty() && def.xref_stamp != stamp {
         return Err(changed_on_disk(&name, &path));

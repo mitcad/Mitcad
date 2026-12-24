@@ -31,6 +31,9 @@
 #      through the window, the draft found in the timeline's search and
 #      opened for editing shows its fixed edges, one per face, and OK
 #      without changes rebuilds the same bodies.
+# Parts 1 to 3 run here; 4, whose import takes most of the time, is
+# UI_DRAFT_PULL_PART=ipt, which tools/ui-draft-pull-ipt-test.sh sets
+# (mitcad#6062; run twice a day).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-draft-pull-test.sh
@@ -42,11 +45,18 @@ CLI=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
 WORK=$(mktemp -d "$root/build/ui-draft-pull.XXXXXX")
 trap 'ui_cleanup; rm -rf -- "${WORK:?}"' EXIT
+UI_DRAFT_PULL_PART=${UI_DRAFT_PULL_PART:-main}
+# No pixel is read here: the view draws without anti-aliasing and turns
+# without animation.
+export MITCAD_VIEWPORT_AA=off
+mkdir -p "$UI_CONFIG/Mitcad"
+printf '\n[view]\nanimate=false\n' >> "$UI_CONFIG/Mitcad/Mitcad.conf"
 R='r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}'
 TOP="F2:end($R)"
 FRONT='F2:side(c1[c4,c2])'
 TOP_FRONT="E{$TOP|$FRONT}"
 
+if [ "$UI_DRAFT_PULL_PART" = main ]; then
 # 1. A 60 x 40 x 20 block (Body1, F2.b0) and a cylinder along +Z beside it
 # (F3.b0), 20 across and 20 high, about (100, 20).
 cat > "$WORK/pull.json" << EOF
@@ -100,6 +110,7 @@ for design in pull tube kept; do
   "$CLI" run "$WORK/$design.json" --save "$WORK/$design.mitcad" > "$WORK/cli.log" 2>&1 ||
     { cat "$WORK/cli.log"; ui_fail "mitcad-cli ($design)"; }
 done
+fi # UI_DRAFT_PULL_PART main
 
 # y_of "text": the y of the last "<text> at x,y" line.
 y_of() { grep -F -- "$1 at " "$UI_LOG" | tail -1 | sed -n 's/.* at [0-9-]*,\([0-9-]*\).*/\1/p'; }
@@ -120,6 +131,7 @@ unchanged() {
 
 ui_start_display
 
+if [ "$UI_DRAFT_PULL_PART" = main ]; then
 echo "=== 1. Pull Direction apart from the Plane"
 ui_start_app --open "$WORK/pull.mitcad"
 ui_step "fit (F6)"                         ui_key F6
@@ -240,6 +252,9 @@ ui_wait_idle
 unchanged "OK without changes"
 ui_stop_app
 
+fi # UI_DRAFT_PULL_PART main
+
+if [ "$UI_DRAFT_PULL_PART" = ipt ]; then
 echo "=== 4. An .ipt draft about fixed edges"
 # The test files' part d0027e64, found by its content id.
 IPT=""
@@ -323,5 +338,6 @@ ui_expect_new "Edited $uid" "$name edited" 600
 ui_wait_idle
 unchanged "OK without changes"
 ui_stop_app
+fi # UI_DRAFT_PULL_PART ipt
 
 ui_finish "UI Draft pull direction and fixed edges"

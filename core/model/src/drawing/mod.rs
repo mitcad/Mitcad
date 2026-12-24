@@ -58,6 +58,12 @@ pub mod drafting_def;
 // The paper space frames of a sheet's model space views, a frame hidden
 // (mitcad#5813).
 pub mod view_frames_def;
+// Parametric sketches under a drawing view (mitcad#5811).
+pub mod view_sketch_def;
+// Leaders and offsets between a sheet's views (mitcad#5816).
+pub mod view_link_def;
+// The model space views counted on their own (mitcad#6105).
+mod view_numbers;
 pub use mitcad_model_base::drawing_view::{AlignedCut, CutPath, OffsetLeg};
 
 use serde::{Deserialize, Serialize};

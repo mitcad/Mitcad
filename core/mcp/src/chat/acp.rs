@@ -216,7 +216,7 @@ fn initialize_params() -> Value {
             "fs": {"readTextFile": false, "writeTextFile": false},
             "terminal": false,
         },
-        "clientInfo": {"name": "mitcad", "title": "MitCad", "version": env!("CARGO_PKG_VERSION")},
+        "clientInfo": {"name": "mitcad", "title": "MitCad", "version": mitcad_appinfo::version()},
     })
 }
 

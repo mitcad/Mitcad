@@ -26,11 +26,17 @@
 //    button is held that point follows the pointer, the rest hanging from
 //    it (flex.hang_step with the grab, one step at a time at the frame
 //    rate the model allows: a step in flight is never joined by a queued
-//    one; a tick meanwhile is skipped); released, it settles again. The
-//    steps run on the model's worker as runtime commands
+//    one; a tick meanwhile is skipped); released, it settles again.
+//    What is drawn is not the last answer but the item between the
+//    answers, played back evenly (HangPlayback, mitcad#1952), by the view
+//    itself in its own frames (a ViewPaintLayer). The steps
+//    run on the model's worker as runtime commands
 //    (CommandHost::modelRuntimeCommandAsync): the view, the panel and the
 //    mouse go on while one is computed, and every other use of the model
 //    waits for it (takeModel) rather than being refused.
+//  - dropAgain() is the panel's Drop Again: the item back on its route and
+//    let hang from there again, its pins, length and damping kept
+//    (flex.hang_set restart).
 //  - lock() is the panel's OK: it keeps the shape it rests in as the item's
 //    nodes (flex.hang_lock); a lock the model refuses leaves it hanging.
 //    release() puts it back (flex.hang_cancel): the panel's Cancel; inputs
@@ -52,6 +58,7 @@
 #include <QElapsedTimer>
 #include <QObject>
 #include <QPointF>
+#include <QPointer>
 #include <QString>
 #include <QTimer>
 
@@ -62,14 +69,14 @@
 #include "GravityLogic.hpp"
 
 class QEvent;
+class QPainter;
 
 namespace mitcad {
 
 class SketchHost;
+class ViewPaintLayer;
 
 namespace gravity {
-
-class GravityOverlay;
 
 class GravityController : public QObject {
   Q_OBJECT
@@ -124,6 +131,9 @@ public:
   // The panel's Clear: the item put back first, then gravity.clear (one
   // undo step); false when the model refused it.
   bool clearGravity();
+  // The panel's Drop Again (mitcad#1952): the hanging item back along its
+  // route, falling from there; nothing when none hangs or it is dragged.
+  void dropAgain();
   // The panel's OK: keeps the shape the item rests in (settling still: what
   // is left of it first); false when none hangs or the model refused (it
   // still hangs, the model's words in lastError).
@@ -133,7 +143,7 @@ public:
   // along its chain meanwhile).
   void placeShown(std::vector<BodyDisplay>& bodies) const;
 
-  // --- What the overlay draws (widget pixels).
+  // --- What is drawn over the view (widget pixels).
   struct Scene {
     std::optional<ScreenArrow> marker; // the direction of gravity
     QPointF markerAt;
@@ -178,8 +188,11 @@ private:
   QString hint() const;
   // Lets the Flex item `flex` hang; false with the model's refusal.
   bool hang(const QString& flex, double damping);
-  // One step of the drag or the settling, unless one is in flight.
+  // A frame of the view, and a step of the drag or the settling unless one
+  // is in flight.
   void tick();
+  // The next step now, unless another job or call has the model.
+  void beginStep();
   // Starts a step on the model's worker (a runtime command, never waited
   // for; at once where the host cannot); its answer comes to stepDone.
   void startStep(const QJsonObject& command);
@@ -211,7 +224,16 @@ private:
   // It no longer hangs here; the overlay and the actions follow.
   void end();
   void showFaded();
+  // What is drawn shown or hidden, and painted again.
   void updateOverlay();
+  void drawAgain();
+  // Paints it, in the view's frame (ViewPaintLayer).
+  void paint(QPainter& painter);
+  // What is shown brought to this moment while it moves.
+  void advanceShown();
+  // The item as it is shown now, and where a node's handle is on it.
+  const std::vector<Hanging::Frame>& shownFrames() const;
+  std::optional<QPointF> handleAt(const HangNode& node) const;
   gp_Pnt design(const Vec3& local) const;
   Vec3 local(const gp_Pnt& design) const;
   Vec3 down() const;
@@ -224,7 +246,7 @@ private:
   SketchHost& m_host;
   OcctViewer& m_viewer;
   Hooks m_hooks;
-  GravityOverlay* m_overlay = nullptr;
+  QPointer<ViewPaintLayer> m_layer; // the view's
   QTimer m_timer;
   Direction m_direction;
   bool m_panelOpen = false;
@@ -235,13 +257,20 @@ private:
   Phase m_phase = Phase::None;
   QString m_flex;
   QString m_name; // the item's own name ("Hose 10"), else the feature's
-  std::optional<Hanging> m_hanging;
+  std::optional<Hanging> m_hanging; // the model's newest answer
+  // What is shown of it while it moves, the time since it was last brought
+  // forward, and the frames drawn (since when the last).
+  HangPlayback m_playback;
+  QElapsedTimer m_shownClock;
+  FramePace m_pace;
+  QElapsedTimer m_paintClock;
   gp_Trsf m_placement;
   flex::RopeLook m_look;
   // The grabbed point of the chain where the press took it (the item's
   // coordinates), the plane the pointer moves on (through it, facing the
   // viewer, in the design) and the pointer's point on it.
   Vec3 m_grab{};
+  int m_grabIndex = -1; // its point of the chain
   gp_Pnt m_through;
   std::optional<Vec3> m_target;
   std::optional<QPointF> m_pointer;

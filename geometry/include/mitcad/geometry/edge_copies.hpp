@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "mitcad/geometry/shape.hpp"
+#include "mitcad/geometry/surface_offsets.hpp"
 
 namespace mitcad::geometry {
 
@@ -25,6 +26,15 @@ namespace mitcad::geometry {
 // (copies without names) or one name per edge, each different.
 ShapePtr edge_copies(const Shape& shape, const std::vector<std::string>& edges,
                      const std::vector<std::string>& curves = {});
+
+// The one free edge of the body that `opening` picks (an edge of its open
+// boundary, which has no name; surface_offsets.hpp), copied as edge_copies
+// copies a named one: its own curve and vertices where it is in the body,
+// the only edge of a new shape without faces, named "E{<curve>|<curve>}".
+// What Measure measures of an open edge (mitcad#6374). Throws, in words,
+// for an opening the body does not have, and when the opening picks no edge
+// or several (one point in `at` picks one).
+ShapePtr free_edge_copy(const Shape& body, const OpeningEdges& opening, const std::string& curve);
 
 // How many edges of the shape bound no face (free curves, such as
 // edge_copies makes); degenerate edges are not counted.

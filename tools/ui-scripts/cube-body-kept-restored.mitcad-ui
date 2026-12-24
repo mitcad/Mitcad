@@ -1,0 +1,29 @@
+# SPDX-License-Identifier: MIT
+# The standard orientation cube after a restart, once Restore Orientation
+# Cube cleared the kept body (mitcad#6379, after
+# cube-body-kept-restart.mitcad-ui): nothing is loaded, no body is drawn, and
+# Restore Orientation Cube is off, also with the body's design open.
+#
+# Each view command waits for its camera direction: the cube's places are logged
+# just before it, and only when the view rests in another direction than before
+# (a view command that cuts the last one's turn short may log none).
+expect-ever 'View area' 30
+wait-idle
+expect-model-bodies 1 8000
+mark
+command view.top
+wait-log '^Camera direction -?0 -?0 -1 up ' 30
+wait-idle
+mark
+command view.iso
+wait-log '^Camera direction -0\.577 0\.577 -0\.577 up ' 30
+wait-idle
+mark
+pointer-logged press '^Orientation cube front at ' right
+pointer-logged release '^Orientation cube front at ' right
+wait-log '^Context menu Restore Orientation Cube: off$'
+key Escape
+wait-idle
+expect-never '^Orientation cube body loaded: '
+expect-never '^Orientation cube body: '
+expect-never 'OCCT view event failed|TestDriver: FAIL|View operation failed'

@@ -43,6 +43,7 @@
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QJsonValue>
+#include <QKeySequence>
 #include <QStringList>
 #include <QTimer>
 #include <QVector>
@@ -50,6 +51,7 @@
 
 #include "browser/BrowserController.hpp"
 #include "browser/BrowserPanel.hpp"
+#include "commands/CommandSupport.hpp"
 #include "drawings/NestFlatPatternsDialog.hpp"
 #include "framework/Command.hpp"
 #include "framework/CommandRegistry.hpp"
@@ -70,6 +72,7 @@
 #include "print/PrintValuePicker.hpp"
 #include "print/ProfilePickerRows.hpp"
 #include "print/SlicerMaterialRows.hpp"
+#include "sketch/TextCommands.hpp"
 #include "view/AnnotationDialogs.hpp"
 #include "view/HitPoints.hpp"
 
@@ -218,8 +221,15 @@ void MainWindow::registerAnnotateCommands() {
   // Select group; Annotation would read as the Annotations window's
   // Annotations beside it, and Annotate is the group's name, no word of
   // the command's.
+  // Its Text is a box of several lines (mitcad#6044, GitHub
+  // mitcad/Mitcad#1868), as Edit Text's: Enter starts a new line,
+  // Ctrl+Enter (Cmd+Enter on macOS) or Add adds the note. The lines go to
+  // the model with `\n` between them, as Edit Annotation's Text sends them
+  // (sketch::textWithLineBreaks: `\r\n`, a lone `\r` and the Unicode line
+  // and paragraph separators as `\n`); only the text's ends are trimmed.
   const auto noteText = [](const CommandState& state) {
-    return QJsonObject{{QStringLiteral("text"), state.text(QStringLiteral("text")).trimmed()}};
+    return QJsonObject{
+        {QStringLiteral("text"), sketch::textWithLineBreaks(state.text(QStringLiteral("text"))).trimmed()}};
   };
   CommandDef note = annotate("make.note", tr("Add Annotation…"), "drawing-note",
                              tr("Adds a note with an arrow to the face, edge, vertex or sketch geometry picked"),
@@ -232,7 +242,11 @@ void MainWindow::registerAnnotateCommands() {
                                  .withTooltip(tr("The face, edge, vertex or sketch curve or point the note's arrow "
                                                  "points at, or a body where clicked"))),
                  textInput(QStringLiteral("text"), tr("Text"))
-                     .withTooltip(tr("What the note says, at the end of its leader"))};
+                     .withMultiLine()
+                     .withTooltip(tr("What the note says, at the end of its leader; Enter starts a new line, "
+                                     "%1 adds the note")
+                                      .arg(QKeySequence(Qt::CTRL | Qt::Key_Enter)
+                                               .toString(QKeySequence::NativeText)))};
   // Also over an open sketch, 2D or 3D, which stays open (mitcad#5780):
   // the idle sketch's context menu starts it on the curve or point
   // selected; its Add is a step inside the sketch's range.
@@ -765,18 +779,18 @@ MakeBodyCard* MainWindow::createMakeCard() {
   auto* card = new MakeBodyCard;
   // The model commands rebuild the card: after its own signal.
   connect(card, &MakeBodyCard::materialChosen, this, [this](const QString& key) {
-    QTimer::singleShot(0, this, [this, key] { setMakeCardMaterial(key); });
+    afterEventWhenReadable(*this, this, [this, key] { setMakeCardMaterial(key); });
   });
   connect(card, &MakeBodyCard::materialsRequested, this,
-          [this] { QTimer::singleShot(0, this, [this] { openMakeCardMaterials(); }); });
+          [this] { afterEventWhenReadable(*this, this, [this] { openMakeCardMaterials(); }); });
   connect(card, &MakeBodyCard::printerChosen, this, [this](const QString& key) {
-    QTimer::singleShot(0, this, [this, key] { setMakeCardProfile(QStringLiteral("printer"), key); });
+    afterEventWhenReadable(*this, this, [this, key] { setMakeCardProfile(QStringLiteral("printer"), key); });
   });
   connect(card, &MakeBodyCard::processChosen, this, [this](const QString& key) {
-    QTimer::singleShot(0, this, [this, key] { setMakeCardProfile(QStringLiteral("process"), key); });
+    afterEventWhenReadable(*this, this, [this, key] { setMakeCardProfile(QStringLiteral("process"), key); });
   });
   connect(card, &MakeBodyCard::managerRequested, this, [this](const QString& kind, const QString& key) {
-    QTimer::singleShot(0, this, [this, kind, key] {
+    afterEventWhenReadable(*this, this, [this, kind, key] {
       // The Printers or Processes manager on the one chosen (its key names
       // its place), as Send to Slicer's last rows; on none selected for
       // Slicer default. The choice stays.
@@ -786,22 +800,25 @@ MakeBodyCard* MainWindow::createMakeCard() {
     });
   });
   connect(card, &MakeBodyCard::valueEdited, this, [this](const QString& set, const QString& key, const QString& typed) {
-    QTimer::singleShot(0, this, [this, set, key, typed] { setMakeCardValue(set, key, typed); });
+    afterEventWhenReadable(*this, this, [this, set, key, typed] { setMakeCardValue(set, key, typed); });
   });
   connect(card, &MakeBodyCard::addValueRequested, this,
-          [this] { QTimer::singleShot(0, this, [this] { addMakeCardValue(); }); });
+          [this] { afterEventWhenReadable(*this, this, [this] { addMakeCardValue(); }); });
   connect(card, &MakeBodyCard::valueRemoved, this, [this](const QString& set, const QString& key, const QString& name) {
-    QTimer::singleShot(0, this, [this, set, key, name] { removeMakeCardValue(set, key, name); });
+    afterEventWhenReadable(*this, this, [this, set, key, name] { removeMakeCardValue(set, key, name); });
   });
   // Send to Slicer (mitcad#1377), greyed where the command is.
   connect(card, &MakeBodyCard::sendRequested, this,
-          [this] { QTimer::singleShot(0, this, [this] { sendMakeCardToSlicer(); }); });
+          [this] { afterEventWhenReadable(*this, this, [this] { sendMakeCardToSlicer(); }); });
   // On the bed and Lay Flat (mitcad#2910).
   connect(card, &MakeBodyCard::orientationChosen, this, [this](const QString& side) {
-    QTimer::singleShot(0, this, [this, side] { setMakeCardOrientation(side); });
+    afterEventWhenReadable(*this, this, [this, side] { setMakeCardOrientation(side); });
   });
   connect(card, &MakeBodyCard::layFlatRequested, this,
-          [this] { QTimer::singleShot(0, this, [this] { layMakeCardFlat(); }); });
+          [this] { afterEventWhenReadable(*this, this, [this] { layMakeCardFlat(); }); });
+  // The print appearance's row (mitcad#6169).
+  connect(card, &MakeBodyCard::printAppearanceRequested, this,
+          [this] { afterEventWhenReadable(*this, this, [this] { editMakeCardPrintAppearance(); }); });
   if (QAction* send = m_registry->action(QStringLiteral("make.print3d"))) {
     card->setSendEnabled(send->isEnabled());
     connect(send, &QAction::changed, card, [card, send] { card->setSendEnabled(send->isEnabled()); });
@@ -827,6 +844,27 @@ void MainWindow::sendMakeCardToSlicer() {
   qInfo().noquote() << QStringLiteral("Make card send to slicer: %1").arg(bodyName(body));
   // The panel's Bodies start from the selection (printStartBodies): the
   // card's body alone, in its occurrence.
+  setSelection({SelectionItem{SelectKind::Body, body, QString(), QString(), occurrence}});
+  trigger(id);
+}
+
+void MainWindow::editMakeCardPrintAppearance() {
+  QString body;
+  QString occurrence;
+  if (m_mode != Mode::Idle || !selectedBody(m_selection, &body, &occurrence)) {
+    return;
+  }
+  if (modelBusy()) {
+    whenIdle(this, [this] { editMakeCardPrintAppearance(); });
+    return;
+  }
+  const QString id = QStringLiteral("make.print_appearance");
+  const CommandDef* def = m_registry->find(id);
+  if (def == nullptr || !isAvailable(*def)) {
+    return;
+  }
+  qInfo().noquote() << QStringLiteral("Make card print appearance: %1").arg(bodyName(body));
+  // The tool's faces start from the selection: the card's body.
   setSelection({SelectionItem{SelectKind::Body, body, QString(), QString(), occurrence}});
   trigger(id);
 }
@@ -1169,6 +1207,9 @@ void MainWindow::updateMakeCard() {
       card.down = shownBody.printDown;
     }
     card.orientationError = card.orientation.isEmpty() ? QString() : shownBody.printBedError;
+    if (shownBody.printDepth > 0.0) {
+      card.printDepth = cmd::lengthText(shownBody.printDepth, *this); // mitcad#6169
+    }
     const SelectionItem& item = m_selection.first();
     if (item.kind == SelectKind::Face && item.geometry == QLatin1String("plane")) {
       card.selectedFace = item.name;

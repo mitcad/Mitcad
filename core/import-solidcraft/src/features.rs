@@ -1707,8 +1707,8 @@ fn hole<K: Kernel>(
 }
 
 /// MitCad's standard of a tapped hole's designation (SolidCraft's: ISO
-/// metric, UNC and UNF, G, Rc and NPT); none for one MitCad does not cut
-/// (`Rp`, ISO 7-1's parallel internal thread).
+/// metric, UNC and UNF, G, Rc, Rp and NPT); none for one MitCad does not
+/// cut.
 fn hole_thread_standard(designation: &str) -> Option<&'static str> {
     let d = designation.trim();
     let upper = d.to_ascii_uppercase();
@@ -1719,7 +1719,7 @@ fn hole_thread_standard(designation: &str) -> Option<&'static str> {
     } else if upper.starts_with("RC") {
         Some("iso_taper")
     } else if upper.starts_with("RP") {
-        None
+        Some("iso_parallel")
     } else if upper.starts_with('G') {
         Some("whitworth")
     } else if upper.contains("UN") {
@@ -1747,6 +1747,7 @@ fn thread<K: Kernel>(
         Some("trapezoidal") => Some("trapezoidal"),
         Some("bspp") => Some("whitworth"),
         Some("bspt") => Some("iso_taper"),
+        Some("rp") => Some("iso_parallel"),
         Some("npt") => Some("npt"),
         Some(other) => {
             return Err(NotMapped::Unmapped(format!(

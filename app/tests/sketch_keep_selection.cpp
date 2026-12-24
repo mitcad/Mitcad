@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Keep the selection after a constraint (mitcad#4537, GitHub
 // mitcad/Mitcad#1543; sketch/KeepSelection.hpp), the setting the Sketch
-// Palette's Keep selection and Preferences › Sketch share:
+// Palette's Keep Selection and Preferences › Sketch share:
 // - nothing saved: on, the kept selection of mitcad#3232;
 // - off and on stored and read back as the next start reads them, also as
 //   an ini file has them (text); a store that changes nothing says so, so

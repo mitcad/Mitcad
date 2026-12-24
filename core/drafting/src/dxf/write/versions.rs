@@ -18,6 +18,7 @@ use std::sync::Arc;
 
 use crate::entity::{Color, Entity, EntityKind, Transparency};
 use crate::handle::{Handle, HandleSeed};
+use crate::region::sat::{Unwritten, unwritten};
 use crate::space::Drafting;
 use crate::store::Store;
 
@@ -114,9 +115,16 @@ pub struct LeftOut {
     pub true_colors: usize,
     /// Gradient fills written as solid fills (before R2004).
     pub gradients: usize,
-    /// Regions made or changed in MitCad left out (from R2013, whose
-    /// files keep bodies in their data storage section, mitcad#5218).
+    /// Regions left out because they have no shape to write: no body and
+    /// no loops that make one (mitcad#5218). Every other region is written
+    /// in every version, from R2013 its body in the data storage section
+    /// (mitcad#5251, mitcad#5369), but for `unread_regions`.
     pub regions: usize,
+    /// Regions left out because MitCad could not read their body and the
+    /// version keeps a region's body in the other place and form
+    /// (mitcad#6171): the entity's text from R2013 on, the data storage
+    /// section's binary form before it.
+    pub unread_regions: usize,
     /// Multiline texts' background masks left out (before R2004,
     /// mitcad#5222).
     pub masks: usize,
@@ -137,6 +145,7 @@ impl LeftOut {
             && self.true_colors == 0
             && self.gradients == 0
             && self.regions == 0
+            && self.unread_regions == 0
             && self.masks == 0
             && self.column_texts == 0
             && self.multileaders_as_leaders == 0
@@ -147,15 +156,34 @@ impl LeftOut {
         self.entities.values().sum()
     }
 
+    /// How many regions were left out, for either reason.
+    pub fn regions_left_out(&self) -> usize {
+        self.regions + self.unread_regions
+    }
+
+    /// Counts a region left out.
+    fn count_region(&mut self, why: Unwritten) {
+        match why {
+            Unwritten::NoShape => self.regions += 1,
+            Unwritten::OtherForm => self.unread_regions += 1,
+        }
+    }
+
     /// Each kind of loss as a note in words, for a drawing written in
     /// `version` (an `$ACADVER`).
     pub fn notes(&self, version: &str) -> Vec<String> {
+        self.notes_in(version, "DXF")
+    }
+
+    /// The notes ([`Self::notes`]) of a file of `format` (`DXF`, or `DWG`
+    /// for a `.dwg` written in the version's form, mitcad#5249).
+    pub fn notes_in(&self, version: &str, format: &str) -> Vec<String> {
         let label = DxfVersion::of_code(version).map_or(version, |v| v.label());
         let mut out = Vec::new();
         for (kind, n) in &self.entities {
             let (one, many) = kind_words(kind);
             out.push(format!(
-                "{} left out: a DXF file of {label} has none",
+                "{} left out: a {format} file of {label} has none",
                 plural(*n, one, many)
             ));
         }
@@ -167,44 +195,49 @@ impl LeftOut {
         }
         if self.entity_transparencies > 0 {
             out.push(format!(
-                "the transparency of {} left out: a DXF file of {label} has none",
+                "the transparency of {} left out: a {format} file of {label} has none",
                 plural(self.entity_transparencies, "entity", "entities")
             ));
         }
         if self.layer_transparencies > 0 {
             out.push(format!(
-                "the transparency of {} left out: a DXF file of {label} has none",
+                "the transparency of {} left out: a {format} file of {label} has none",
                 plural(self.layer_transparencies, "layer", "layers")
             ));
         }
         if self.true_colors > 0 {
             out.push(format!(
-                "{} written as the nearest index color: a DXF file of {label} has none",
+                "{} written as the nearest index color: a {format} file of {label} has none",
                 plural(self.true_colors, "true color", "true colors")
             ));
         }
         if self.gradients > 0 {
             out.push(format!(
-                "{} written as a solid fill: a DXF file of {label} has none",
+                "{} written as a solid fill: a {format} file of {label} has none",
                 plural(self.gradients, "gradient fill", "gradient fills")
             ));
         }
         if self.regions > 0 {
             out.push(format!(
-                "{} made or changed in MitCad left out: MitCad writes a region's shape \
-                 in DXF files up to R2010",
+                "{} without a shape left out",
                 plural(self.regions, "region", "regions")
+            ));
+        }
+        if self.unread_regions > 0 {
+            out.push(format!(
+                "{} that could not be read left out: a {format} file of {label} keeps a region's shape in another form",
+                plural(self.unread_regions, "region", "regions")
             ));
         }
         if self.masks > 0 {
             out.push(format!(
-                "the background mask of {} left out: a DXF file of {label} has none",
+                "the background mask of {} left out: a {format} file of {label} has none",
                 plural(self.masks, "multiline text", "multiline texts")
             ));
         }
         if self.column_texts > 0 {
             out.push(format!(
-                "{} with columns written as a text per column: a DXF file of {label} has no columns",
+                "{} with columns written as a text per column: a {format} file of {label} has no columns",
                 plural(self.column_texts, "multiline text", "multiline texts")
             ));
         }
@@ -295,9 +328,9 @@ impl<'v> Has<'v> {
 fn entity_in(e: &Entity, has: Has<'_>, left: &mut LeftOut) -> Option<Option<Entity>> {
     let kind = e.kind.dxf_name();
     if let EntityKind::Region(r) = &e.kind
-        && crate::region::sat::left_out_of(r, has.version)
+        && let Some(why) = unwritten(r, has.version)
     {
-        left.regions += 1;
+        left.count_region(why);
         return None;
     }
     if !has.kind(kind) {
@@ -482,4 +515,22 @@ pub fn in_version<'d>(d: &'d Drafting, version: &str) -> (Cow<'d, Drafting>, Lef
         Some(d) => (Cow::Owned(d), left),
         None => (Cow::Borrowed(d), left),
     }
+}
+
+/// The regions the writer leaves out of a drawing written in a version (an
+/// `$ACADVER`), counted alone (mitcad#6171): for a drawing written in its
+/// own version, which [`in_version`] does not form.
+pub fn regions_left_out(d: &Drafting, version: &str) -> LeftOut {
+    let mut left = LeftOut::default();
+    let spaces = std::iter::once(&d.model)
+        .chain(d.papers.values())
+        .chain(d.tables.blocks.iter().map(|b| &b.entities));
+    for e in spaces.flat_map(|s| s.iter()) {
+        if let EntityKind::Region(r) = &e.kind
+            && let Some(why) = unwritten(r, version)
+        {
+            left.count_region(why);
+        }
+    }
+    left
 }

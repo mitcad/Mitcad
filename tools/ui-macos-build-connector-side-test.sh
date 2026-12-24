@@ -10,7 +10,7 @@
 # the bracket by default on the first slot with its wall towards the
 # side's middle, Flip and the F key over the view put the wall on the
 # other edge and back, Tab steps Slot to slot 2, Each Slot connects one on
-# each slot.
+# each slot, the Flip command turns the bracket and puts it back.
 # Usage: tools/ui-macos-build-connector-side-test.sh <app> <mitcad-cli> [output directory]
 set -uo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -51,7 +51,7 @@ ui_expect_log "Connector: F reverses Flip [(]by the key's position[)]" "a Russia
 ui_expect_log 'Connector: Tab steps Slot' 'Tab steps Slot'
 ui_expect_log ', flipped, slot 2' 'connected on slot 2, flipped'
 ui_expect_log ', flipped, each slot [(]2[)]' 'one connected on each slot'
-ui_expect_log 'TestDriver: done' 'Flip and Slot through the Connector panel'
+ui_expect_log 'TestDriver: done' 'Flip and Slot through the Connector panel, the Flip command turns the bracket and puts it back'
 ui_expect_no_log '^TestDriver: FAIL' 'no failed driver assertion'
 [ "$UI_FAILURES" = 0 ] || exit 1
 echo 'PASS: Qt build-connector-side'

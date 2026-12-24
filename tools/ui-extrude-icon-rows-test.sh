@@ -14,10 +14,11 @@
 #     body face's only Profile Plane and Offset (a chosen Object set back
 #     to Profile Plane), the sketch profile's all three again;
 #   - no icon button is cut off by the panel;
-#   - Extent's four buttons in one line under its label, where beside it
-#     they would not fit in one line, and Start's three beside its label
-#     (mitcad#4845: Extent went three beside the label and one alone under
-#     them in the 300 px Docked panel).
+#   - Extent's four buttons and Start's three each in one line beside
+#     their labels (mitcad#4845: Extent went three beside the label and one
+#     alone under them in the 300 px Docked panel; mitcad#6089: Manual
+#     Profile Selection no longer widens the labels' column, so that all
+#     four fit beside it), and every other row beside its label too.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-extrude-icon-rows-test.sh
@@ -29,7 +30,7 @@ cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
 work=$(mktemp -d "$root/build/ui-extrude-icon-rows.XXXXXX")
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
-export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=100 MITCAD_LOG_PICKS=1
+export MITCAD_TEST_WORK=$work MITCAD_LOG_PICKS=1
 export MITCAD_TEST_INPUT=$here/ui-scripts/extrude-icon-rows.mitcad-ui
 
 "$cli" run "$here/ui-scripts/extrude-icon-rows.json" --save "$work/block.mitcad" > "$work/cli.log" 2>&1 ||
@@ -57,9 +58,9 @@ for layout in docked floating; do
   ui_expect_log 'Panel Extrude options start: Profile Plane | Offset' 'a body face offers two starts'
   ui_expect_log 'Extrude: Start set back to Profile Plane' 'the chosen Object set back for the face'
   ui_expect_log 'TestDriver: done' "Extrude's icon rows ($layout)"
-  # Where the rows went (mitcad#4845): Extent's buttons on one line, left
-  # of Start's first button (under the label, from the panel's left edge);
-  # Start's buttons on one line beside its label.
+  # Where the rows went (mitcad#4845, mitcad#6089): Extent's buttons on one
+  # line from Start's first button's place (beside the label, in the
+  # fields' column); Start's buttons on one line beside its label.
   distance=$(icon_at extent=distance)
   to_next=$(icon_at extent=to_next)
   plane=$(icon_at start=profile_plane)
@@ -68,12 +69,12 @@ for layout in docked floating; do
     ui_fail "the Extent and Start buttons' places were not logged ($layout)"
   elif [ "${distance#*,}" != "${to_next#*,}" ]; then
     ui_fail "Extent's buttons wrap into a second line ($layout: Distance at $distance, To Next at $to_next)"
-  elif [ "${distance%,*}" -ge "${plane%,*}" ]; then
-    ui_fail "Extent's buttons are not under its label ($layout: Distance at $distance, Start's Profile Plane at $plane)"
+  elif [ "${distance%,*}" -ne "${plane%,*}" ]; then
+    ui_fail "Extent's buttons are not beside its label ($layout: Distance at $distance, Start's Profile Plane at $plane)"
   elif [ "${plane#*,}" != "${offset#*,}" ]; then
     ui_fail "Start's buttons wrap into a second line ($layout: Profile Plane at $plane, Offset at $offset)"
   else
-    echo "ok   Extent in one line under its label, Start beside its label ($layout)"
+    echo "ok   Extent and Start each in one line beside its label ($layout)"
   fi
 done
 

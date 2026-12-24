@@ -26,11 +26,12 @@ shot=${1:-}
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 work=$root/build/ui-min-radius
 mkdir -p "$work"
+# Without the design locks of a run stopped while its design was open (mitcad#6030).
+ui_clear_design_locks "$work"
 trap 'ui_cleanup' EXIT
 file=$work/min-radius-part.mitcad
 "$cli" run "$here/ui-scripts/min-radius.json" --save "$file" > "$work/cli.log" 2>&1 ||
   { cat "$work/cli.log"; echo "FAIL: mitcad-cli: the rounded block"; exit 1; }
-export MITCAD_TEST_STEP_MS=100
 export MITCAD_TEST_INPUT=$here/ui-scripts/min-radius.mitcad-ui
 export MITCAD_TEST_WORK=$work
 ui_start_display

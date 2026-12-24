@@ -19,7 +19,8 @@
 #   fallbacks, each with its open ticket in the row's comments) aside,
 #   which may fall back and replace the replay's bodies after them, and
 #   one of which that comes in parametric is a note to move it to
-#   `parametric:`;
+#   `parametric:`; so may the items a row names `broken in the design:`
+#   (mitcad#5112), whose note in the report must then say that they are;
 # - no parametric item went through a retry on the file's exact state,
 #   and every modelling input was read, none inferred from the history
 #   (but those of the items its row names `inferred:`);
@@ -184,6 +185,13 @@
 # that fails prints "f3d designs: FAILED <id>: <its first problem>" first,
 # the line the check summaries show.
 #
+# With OWN=<id> (mitcad#6060) only that design is checked, as a part of one
+# design: the ctest f3d.slow_designs.<id> of a design whose row says `own
+# test:` (its import takes over about 60 s), which no part checks. Its
+# lines and failure name it, its limit is f3d_design_own_timeout's, and it
+# runs in a child process with a deadline whatever MITCAD_CORPUS_JOBS says
+# (the test runner gives a test of one file one job).
+#
 # Each import runs with MITCAD_TRACE_FILLET_SEAM_FORMS (mitcad#5859): the
 # rounding walk (OCCT port patch 5549) says on the standard error, in the
 # design's `<id>.trace`, each piece walked on past a face's seam that needs
@@ -194,8 +202,14 @@
 # a seam ...`, not a failure, so that the corpus check finds the designs
 # with that order without the walk's whole trace.
 #
+# A row's `check script:` (mitcad#6053) names a script of tools/cli that
+# checks more of the design's own run, with the traces its `check traces:`
+# asks for: a test that imported the same design once more for a few items
+# is then a part of the one import here. Its lines are printed, and its
+# failure is one of the design's problems.
+#
 #   cmake -DCLI=<mitcad-cli> -DWORK=<dir> [-DSLOWER=<factor>] [-DRUNNER=<mitcad_run_parallel>]
-#         [-DROWS=<folder of row files>] [-DPART=<k> -DPARTS=<n>] -P f3d-designs.cmake
+#         [-DROWS=<folder of row files>] [-DPART=<k> -DPARTS=<n> | -DOWN=<id>] -P f3d-designs.cmake
 
 cmake_minimum_required(VERSION 3.24)
 
@@ -230,6 +244,8 @@ endif()
 include("${CMAKE_CURRENT_LIST_DIR}/f3d-design-rows.cmake")
 if(DEFINED DESIGN)
   f3d_design_rows_read("${ROWS}" "${DESIGN}")
+elseif(DEFINED OWN)
+  f3d_design_rows_read("${ROWS}" "${OWN}")
 else()
   f3d_design_rows_read("${ROWS}")
 endif()
@@ -245,6 +261,10 @@ set(after_replay_limits "${f3d_after_replay_limits}")
 set(probe_rows "${f3d_probes}")
 set(departure_fails "${f3d_departure_fails}")
 set(fallback_rows "${f3d_fallbacks}")
+set(broken_rows "${f3d_broken_in_design}")
+set(accepted_rows "${f3d_accepted_deviations}")
+set(script_rows "${f3d_check_scripts}")
+set(script_trace_rows "${f3d_check_traces}")
 
 # One part of the designs (mitcad#4782): dealt by their check times, as the
 # configure step dealt them for the parts' timeouts.
@@ -290,7 +310,32 @@ if(DEFINED PART AND NOT DEFINED DESIGN)
     set(out_of_test "")
   else()
     list(APPEND designs ${f3d_queued_rows})
+    # The designs no part checks (mitcad#6060).
+    if(f3d_own_tests)
+      list(JOIN f3d_own_tests ", " own_shown)
+      message("f3d designs: in tests of their own, f3d.slow_designs.<id>, not checked here: ${own_shown}")
+    endif()
   endif()
+  set(part_budget "its designs' check times make ${f3d_part_${PART}_seconds} s, ${part_wall} s two at once")
+endif()
+
+# One design by itself (mitcad#6060): its row alone was read above.
+if(DEFINED OWN AND NOT DEFINED DESIGN)
+  if(DEFINED PART)
+    message(FATAL_ERROR "f3d designs: OWN (one design) and PART are not for the same run")
+  endif()
+  set(part_name " (${OWN} by itself)")
+  set(list_name "designs-${OWN}.txt")
+  foreach(design IN LISTS designs)
+    f3d_design_row_seconds(own_seconds "${design}")
+    f3d_design_own_timeout(own_timeout "${design}")
+    message("f3d designs: ${OWN} by itself: ${own_seconds} s of check time (limit ${own_timeout} s)")
+    set(part_budget "its check time makes ${own_seconds} s")
+    if(DEFINED TIMEOUT AND NOT TIMEOUT STREQUAL "${own_timeout}")
+      message("f3d designs: ${OWN}'s TIMEOUT is ${TIMEOUT} s from the configure step, its row now makes "
+              "${own_timeout} s (the row changed since; configure again)")
+    endif()
+  endforeach()
 endif()
 
 # Fails the test with the problems found so far, if any. A design's child
@@ -516,7 +561,7 @@ endif()
 
 file(MAKE_DIRECTORY "${WORK}")
 set(jobs "$ENV{MITCAD_CORPUS_JOBS}")
-if(DEFINED RUNNER AND NOT DEFINED DESIGN AND NOT jobs STREQUAL "1")
+if(DEFINED RUNNER AND NOT DEFINED DESIGN AND (DEFINED OWN OR NOT jobs STREQUAL "1"))
   # Each design in a child process of its own; the runner prints their
   # lines in this order and "FAILED <id>: ..." for a child that failed.
   set(memory "$ENV{MITCAD_CORPUS_MEMORY}")
@@ -671,8 +716,7 @@ if(DEFINED RUNNER AND NOT DEFINED DESIGN AND NOT jobs STREQUAL "1")
   endforeach()
   if(out_of_time)
     string(CONCAT out_of_time_line "the part ran out of its time: stopped after ${run_seconds} s at its own deadline, "
-                  "${F3D_DESIGN_PART_MARGIN} s before its TIMEOUT of ${TIMEOUT} s (its designs' check times make "
-                  "${f3d_part_${PART}_seconds} s, ${part_wall} s two at once)")
+                  "${F3D_DESIGN_PART_MARGIN} s before its TIMEOUT of ${TIMEOUT} s (${part_budget})")
     list(APPEND problems "${out_of_time_line}")
   elseif(NOT status EQUAL 0 AND named EQUAL 0)
     list(APPEND problems "a design${part_name} failed (FAILED lines above), or ${RUNNER} could not run them (exit ${status})")
@@ -1105,12 +1149,13 @@ endfunction()
 # or more in either run (outcome, seconds, and the probe's note where the
 # outcome differs), the threads' line and its time lines
 # (item_time_lines). Reads the design's run from the caller: `report`,
-# `took`, `own_start`, `path_<id>`.
+# `took`, `own_start`, `path_<id>`, `accepted_env` (the row's accepted
+# deviation, mitcad#5907).
 function(probe_run id switches)
   string(REPLACE " " ";" switch_list "${switches}")
   string(TIMESTAMP probe_started "%s")
   execute_process(
-    COMMAND "${CMAKE_COMMAND}" -E env MITCAD_IMPORT_TRACE=1 MITCAD_DRESSUP_TRACE=1 ${switch_list}
+    COMMAND "${CMAKE_COMMAND}" -E env MITCAD_IMPORT_TRACE=1 MITCAD_DRESSUP_TRACE=1 ${accepted_env} ${switch_list}
             "${CLI}" import-f3d "${path_${id}}" --report "${WORK}/${id}.probe.json" ${own_start}
     OUTPUT_FILE "${WORK}/${id}.probe.txt" ERROR_FILE "${WORK}/${id}.probe.trace" RESULT_VARIABLE probe_status)
   string(TIMESTAMP probe_ended "%s")
@@ -1285,6 +1330,13 @@ foreach(design IN LISTS designs)
       string(REPLACE "," ";" fallback_items "${CMAKE_MATCH_2}")
     endif()
   endforeach()
+  # Those of them broken in the design itself (mitcad#5112).
+  set(broken_items "")
+  foreach(entry IN LISTS broken_rows)
+    if(entry MATCHES "^([^:]+):(.*)$" AND CMAKE_MATCH_1 STREQUAL id)
+      string(REPLACE "," ";" broken_items "${CMAKE_MATCH_2}")
+    endif()
+  endforeach()
   list(FIND found_ids "${id}" at)
   if(at EQUAL -1)
     if(NOT DEFINED DESIGN)
@@ -1310,6 +1362,15 @@ foreach(design IN LISTS designs)
   if(NOT deviation STREQUAL "")
     set(every_body MITCAD_IMPORT_EVERY_BODY=1)
   endif()
+  # A row's `accepted deviation:` (mitcad#5907): the one stored body's known
+  # deviation, measured by its points alone up to it (no booleans, no
+  # trace's cut). Its probe run gets it too (probe_run).
+  set(accepted_env "")
+  foreach(entry IN LISTS accepted_rows)
+    if(entry MATCHES "^([^:]+):(.*)$" AND CMAKE_MATCH_1 STREQUAL id)
+      set(accepted_env "MITCAD_IMPORT_ACCEPTED_DEVIATION=${CMAKE_MATCH_2}")
+    endif()
+  endforeach()
   # The items whose results the replay must carry on (the row's `carried:`,
   # mitcad#5252): the design is saved for their check.
   set(carried "")
@@ -1351,10 +1412,24 @@ foreach(design IN LISTS designs)
     file(MAKE_DIRECTORY "${WORK}/${id}.dump")
     list(APPEND trace_env "MITCAD_IMPORT_DUMP=${WORK}/${id}.dump" "MITCAD_IMPORT_DUMP_ITEMS=${departure_items}")
   endif()
+  # A row's `check script:` (mitcad#6053): more checks of this one run, and
+  # the traces they read.
+  set(check_script "")
+  foreach(entry IN LISTS script_rows)
+    if(entry MATCHES "^([^:]+):(.*)$" AND CMAKE_MATCH_1 STREQUAL id)
+      set(check_script "${CMAKE_MATCH_2}")
+    endif()
+  endforeach()
+  foreach(entry IN LISTS script_trace_rows)
+    if(entry MATCHES "^([^:]+):(.*)$" AND CMAKE_MATCH_1 STREQUAL id)
+      string(REPLACE " " ";" script_traces "${CMAKE_MATCH_2}")
+      list(APPEND trace_env ${script_traces})
+    endif()
+  endforeach()
   string(TIMESTAMP started "%s")
   execute_process(
     COMMAND "${CMAKE_COMMAND}" -E env MITCAD_IMPORT_TRACE=1 MITCAD_DRESSUP_TRACE=1
-            MITCAD_TRACE_FILLET_SEAM_FORMS=1 ${every_body} ${trace_env}
+            MITCAD_TRACE_FILLET_SEAM_FORMS=1 ${every_body} ${accepted_env} ${trace_env}
             "${CLI}" import-f3d "${path_${id}}" --report "${WORK}/${id}.json" ${own_start} ${save_args}
     OUTPUT_FILE "${WORK}/${id}.txt" ERROR_FILE "${WORK}/${id}.trace" RESULT_VARIABLE status)
   string(TIMESTAMP ended "%s")
@@ -1437,6 +1512,20 @@ foreach(design IN LISTS designs)
       # may, mitcad#5689.)
       if(may_fall GREATER -1)
         list(APPEND fallen "#${index}")
+        # An item the row names broken in the design says so in its note.
+        list(FIND broken_items "${name}" broken_at)
+        if(broken_at EQUAL -1)
+          list(FIND broken_items "#${index}" broken_at)
+        endif()
+        if(broken_at GREATER -1)
+          f3d_design_item_note("${report}" ${i} item_note)
+          f3d_design_broken_note(says_broken "${item_note}")
+          if(says_broken)
+            message("f3d designs: ${id}: #${index} ${type} is broken in the design itself, as its row says")
+          else()
+            list(APPEND problems "${id}: #${index} ${type} falls back, but its note does not say that it is broken in the design, as its row does (${item_note})")
+          endif()
+        endif()
       else()
         list(APPEND fell "#${index}")
       endif()
@@ -1519,6 +1608,14 @@ foreach(design IN LISTS designs)
     foreach(note IN LISTS f3d_carried_notes)
       message("f3d designs: ${note}")
     endforeach()
+  endif()
+  # The row's own check script on this run (mitcad#6053).
+  if(NOT check_script STREQUAL "")
+    f3d_design_check_script("${id}" "${check_script}" "${WORK}")
+    message("f3d designs: ${id}: ${check_script}:\n${f3d_script_out}")
+    if(NOT f3d_script_problem STREQUAL "")
+      list(APPEND problems "${f3d_script_problem}")
+    endif()
   endif()
   # Fully parametric (mitcad#2739): a design whose items fall back goes to
   # the lab queue.

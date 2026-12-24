@@ -20,8 +20,9 @@ Imported with its JSON report (`mitcad-cli import-f3d --report`): no item
 falls back or is partial, and the two items are parametric and checked
 against the file's own state after them (`verified`).
 
-Then named size parameters are raised by 20 % on the imported design
-(`mitcad-cli run --open`): every feature recomputes without an error; the
+Then named size parameters are raised by 20 % on the imported design, in one
+opening (`mitcad-cli run --open`, parameter_changes.py), each taken back
+before the next: every feature recomputes without an error; the
 length, the width, the height, the section and a spring's travel change
 the bodies, the four user parameters that no dimension or feature of the
 design uses change nothing (as in the file). The width moves the plates
@@ -35,18 +36,20 @@ letters (the edges its plane cuts from the file's bodies after the text's
 extrusion), so the extrusion's bodies are the file's and the height change
 thickens every plate.
 
-The `info` and every `run --open` share one result store in the work
-folder (`--result-store`, mitcad#4857): each opening of the imported design
-recomputed all of it before its change, ten times over (most of the test's
-time); now the first one evaluates and stores the results, the others
-restore them, and each change evaluates only the features that read its
-parameter and those after them. Each change's notes say how many features
-were restored and evaluated and how long its step took. Results of another
-build are never restored (the store's build id).
+The changes run in two tests (`--part`, mitcad#6052: one test of them all,
+an opening for each, took 202 s in the bundle checks):
+
+- `changes`, every bundle check: the section, the travel and the four
+  parameters nothing uses, on the design opened with the import's own
+  results (`import-f3d --result-store`), as the application opens an import;
+- `sizes`, twice a day: the length, the width and the height, each of which
+  makes the plates' texts again (over 20 s a change), on the saved design
+  opened without them, every feature evaluated again: the bodies are the
+  import's within 1e-6.
 
 Skipped when the folder or the design is not there.
 
-  python3 f3d-reported-spring-generator-test.py --cli <mitcad-cli> --work <folder>
+  python3 f3d-reported-spring-generator-test.py --cli <mitcad-cli> --work <folder> [--part changes|sizes]
 """
 
 import argparse
@@ -54,26 +57,32 @@ import hashlib
 import json
 import os
 import shutil
-import subprocess
 import sys
+
+from parameter_changes import differing_volumes, failed_features, import_design, run_changes
 
 DESIGN = "e4fd1345"  # the spring generator
 # The rectangular pattern along an origin axis and the text extruded from
 # a face up to another face, by their timeline names.
 READ = ["R-Pattern8", "Extrude21"]
-# Parameter changes (+20 %), with what the bodies do: some differ, every one
-# differs (the height thickens the springs and every plate), or the same.
-CHANGES = [
-    ("length", [("LARGO", "36 mm")], "differs"),
-    ("width", [("ANCHO", "24 mm")], "differs"),
-    ("height", [("ALTO", "3.6 mm")], "every"),
-    ("section", [("SECCION", "2.4 mm")], "differs"),
-    ("travel", [("M3_RECORRIDO", "3.6 mm")], "differs"),
-    ("d105", [("d105", "26.31446733768 mm")], "same"),
-    ("d247", [("d247", "5.1685167828 mm")], "same"),
-    ("d263", [("d263", "8.64 mm")], "same"),
-    ("d268", [("d268", "12.48 mm")], "same"),
-]
+# Each part's parameter changes (+20 %), with what the bodies do: some
+# differ, every one differs (the height thickens the springs and every
+# plate), or the same.
+PARTS = {
+    "changes": [
+        ("section", [("SECCION", "2.4 mm")], "differs"),
+        ("travel", [("M3_RECORRIDO", "3.6 mm")], "differs"),
+        ("d105", [("d105", "26.31446733768 mm")], "same"),
+        ("d247", [("d247", "5.1685167828 mm")], "same"),
+        ("d263", [("d263", "8.64 mm")], "same"),
+        ("d268", [("d268", "12.48 mm")], "same"),
+    ],
+    "sizes": [
+        ("length", [("LARGO", "36 mm")], "differs"),
+        ("width", [("ANCHO", "24 mm")], "differs"),
+        ("height", [("ALTO", "3.6 mm")], "every"),
+    ],
+}
 SKIP = "f3d reported spring generator: skipped"
 # The note of a sketch whose texts take the file's own letters (mitcad#3875).
 OWN_LETTERS = "texts drawn with the file's own letters"
@@ -108,28 +117,38 @@ def find(root, suffix, wanted):
     return None
 
 
-def run(command):
-    done = subprocess.run(command, capture_output=True, text=True, encoding="utf-8",
-                          errors="replace")
-    return done.returncode, done.stdout or "", done.stderr or ""
-
-
 def volumes(report):
     return [float(body.get("volume", 0.0)) for body in report.get("bodies", [])]
 
 
-def store_notes(label, err):
-    """The result store's line and the steps' times of a run (on standard
-    error with --json), as notes."""
-    for line in err.splitlines():
-        if line.startswith("Result store:") or line.startswith("Timing steps"):
-            print(f"note {label}: {line.strip()}")
+def check_change(label, base, report, expect, failures):
+    """The report after the change `label`: no feature fails and the bodies
+    do what `expect` says against the volumes `base` as opened."""
+    for name, error in failed_features(report):
+        failures.append(f"{label}: {name} fails: {error}")
+    got = volumes(report)
+    print(f"note {label}: {got}")
+    if len(got) != len(base):
+        failures.append(f"{label}: {len(got)} bodies, {len(base)} as opened")
+        return
+    tolerance = [VOLUME_TOLERANCE * max(abs(b), 1.0) for b in base]
+    differs = any(abs(g - b) > t for g, b, t in zip(got, base, tolerance))
+    if expect == "differs" and not differs:
+        failures.append(f"{label}: the change does not change the bodies")
+    # Every body (mitcad#3875: no stored body keeps a plate at the file's
+    # thickness).
+    kept = [i for i, (g, b, t) in enumerate(zip(got, base, tolerance)) if abs(g - b) <= t]
+    if expect == "every" and kept:
+        failures.append(f"{label}: bodies {kept} keep their volumes: {got}")
+    if expect == "same" and differs:
+        failures.append(f"{label}: the bodies change: {got}")
 
 
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--cli", required=True)
     parser.add_argument("--work", required=True)
+    parser.add_argument("--part", choices=sorted(PARTS), default="changes")
     options = parser.parse_args()
     root = folder()
     if not root or not os.path.isdir(root):
@@ -143,17 +162,16 @@ def main():
     work = os.path.abspath(options.work)
     os.makedirs(work, exist_ok=True)
 
-    imported = os.path.join(work, "imported.mitcad")
-    report_path = os.path.join(work, "report.json")
-    status, out, err = run([options.cli, "import-f3d", design, "--save", imported,
-                            "--report", report_path, "--hang-limit", "600"])
-    with open(os.path.join(work, "import-output.txt"), "w", encoding="utf-8") as f:
-        f.write(out + err)
-    if status != 0:
-        print(f"FAIL the import failed ({status}):\n{(out + err)[-4000:]}")
+    # The import's results for the opening (`changes`), empty at the start.
+    store = None
+    if options.part == "changes":
+        store = os.path.join(work, "results")
+        shutil.rmtree(store, ignore_errors=True)
+        os.makedirs(store, exist_ok=True)
+    imported, report = import_design(options.cli, work, design, store)
+    if imported is None:
+        print(f"FAIL {report}")
         return 1
-    with open(report_path, encoding="utf-8") as f:
-        report = json.load(f)["designs"][0]
     items = report.get("items", [])
     counts = {}
     for item in items:
@@ -193,56 +211,26 @@ def main():
     if not any(OWN_LETTERS in str(item.get("note") or "") for item in items):
         failures.append(f"no sketch notes \"{OWN_LETTERS}\"")
 
-    # One result store for the openings of the imported design (mitcad#4857),
-    # empty at the start: the first opening fills it.
-    store = os.path.join(work, "results")
-    shutil.rmtree(store, ignore_errors=True)
-    os.makedirs(store, exist_ok=True)
-    status, out, err = run([options.cli, "info", imported, "--json", "--result-store", store])
-    if status != 0:
-        print(f"FAIL info failed ({status}):\n{(out + err)[-4000:]}")
-        return 1
-    store_notes("info", err)
-    base = volumes(json.loads(out))
-    print(f"note the design's volumes as imported: {base}")
-
-    for label, sets, expect in CHANGES:
-        script = [{"cmd": "set_parameter", "name": n, "value": v} for n, v in sets]
-        script_path = os.path.join(work, f"{label}.script.json")
-        with open(script_path, "w", encoding="utf-8") as f:
-            json.dump(script, f)
-        status, out, err = run([options.cli, "run", script_path, "--open", imported,
-                                "--save", os.path.join(work, f"{label}.mitcad"), "--json",
-                                "--result-store", store, "--timings"])
-        store_notes(label, err)
-        with open(os.path.join(work, f"{label}.json"), "w", encoding="utf-8") as f:
-            f.write(out)
-        if status != 0:
-            failures.append(f"{label}: run failed ({status}): {err[-2000:]}")
-            continue
-        # (With --timings the document's report is under "report".)
-        after = json.loads(out)
-        after = after.get("report", after)
-        for feature in (after.get("timeline") or {}).get("features", []):
-            if feature.get("status") != "error":
-                continue
-            failures.append(f"{label}: {feature.get('name')} fails: {feature.get('error')}")
-        got = volumes(after)
-        print(f"note {label}: {got}")
-        if len(got) != len(base):
-            failures.append(f"{label}: {len(got)} bodies, {len(base)} as imported")
-            continue
-        tolerance = [VOLUME_TOLERANCE * max(abs(b), 1.0) for b in base]
-        differs = any(abs(g - b) > t for g, b, t in zip(got, base, tolerance))
-        if expect == "differs" and not differs:
-            failures.append(f"{label}: the change does not change the bodies")
-        # Every body (mitcad#3875: no stored body keeps a plate at the
-        # file's thickness).
-        kept = [i for i, (g, b, t) in enumerate(zip(got, base, tolerance)) if abs(g - b) <= t]
-        if expect == "every" and kept:
-            failures.append(f"{label}: bodies {kept} keep their volumes: {got}")
-        if expect == "same" and differs:
-            failures.append(f"{label}: the bodies change: {got}")
+    changes = PARTS[options.part]
+    ran, why = run_changes(options.cli, work, imported, [(label, sets) for label, sets, _ in changes],
+                           store)
+    if ran is None:
+        failures.append(why)
+    else:
+        opened, after, back = ran
+        base = volumes(opened)
+        print(f"note the design's volumes as opened: {base}")
+        for name, error in failed_features(opened):
+            failures.append(f"as opened: {name} fails: {error}")
+        off = differing_volumes(base, [float(b.get("mitcad_volume") or 0.0) for b in report.get("bodies", [])],
+                                VOLUME_TOLERANCE)
+        if off:
+            failures.append(f"the design opened has other bodies than the import: {off}")
+        for label, _, expect in changes:
+            check_change(label, base, after[label], expect, failures)
+        off = differing_volumes(volumes(back), base, VOLUME_TOLERANCE)
+        if off:
+            failures.append(f"the changes taken back leave other bodies: {off}")
 
     if failures:
         for failure in failures:
@@ -250,7 +238,7 @@ def main():
         return 1
     print("ok   every item of the spring generator replays parametric (the pattern along an "
           "origin axis against its stored vector, the text from a face up to another face), "
-          "and its size parameters rebuild")
+          f"and its parameters rebuild ({', '.join(label for label, _, _ in changes)})")
     return 0
 
 

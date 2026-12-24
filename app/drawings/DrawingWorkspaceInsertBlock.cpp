@@ -252,7 +252,7 @@ void DrawingWorkspace::startInsertBlock() {
     rememberDialogFolder(DialogGroup::Import, path);
     QJsonObject blocks;
     try {
-      blocks = m_host.model().queryObject(
+      blocks = readModel().queryObject(
           QJsonObject{{QStringLiteral("query"), QStringLiteral("drafting_file_blocks")}, {QStringLiteral("file"), path}});
     } catch (const std::exception& e) {
       const QString why = mitcad::modelMessage(QString::fromUtf8(e.what()));

@@ -487,7 +487,7 @@ impl<K: Kernel> Document<K> {
         let round = match &seat.link {
             Some(link) => {
                 let transform = link.transform(self.assembly(), component, &mut |o| {
-                    self.placement(o).unwrap_or(Transform::IDENTITY)
+                    self.evaluated_placement(o).unwrap_or(Transform::IDENTITY)
                 })?;
                 round.transformed(&transform)
             }

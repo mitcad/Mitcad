@@ -26,7 +26,7 @@ mkdir -p "$MITCAD_TEST_WORK"
 "$cli" run "$here/ui-scripts/urdf.json" --save "$MITCAD_TEST_WORK/robot.mitcad" > "$UI_OUT/setup.log" 2>&1 ||
   { cat "$UI_OUT/setup.log" >&2; echo 'FAIL: mitcad-cli: the design' >&2; exit 1; }
 
-MITCAD_TEST_INPUT=$here/ui-scripts/urdf.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$here/ui-scripts/urdf.mitcad-ui \
   ui_run_app urdf --ui=qt --no-recovery --no-mcp --no-native-dialogs --open "$MITCAD_TEST_WORK/robot.mitcad"
 ui_expect_log '^TestDriver: done' 'File > Export writes the URDF package folder'
 ui_expect_no_log 'TestDriver: FAIL' 'no failed URDF export step'

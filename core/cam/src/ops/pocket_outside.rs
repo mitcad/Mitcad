@@ -26,7 +26,7 @@ use super::pocket::{PocketOp, checked_stepover, region_shape, shape_offset};
 use super::{Direction, check_mill};
 use crate::CamError;
 use crate::geom::Contour;
-use crate::tool::Tool;
+use crate::tool::{EntryFeeds, Tool};
 use crate::toolpath::{PathBuilder, Toolpath};
 
 /// How far beyond the tool's radius outside the stock the loops are cut
@@ -309,7 +309,15 @@ pub(crate) fn outside_in(
                 b.rapid([start[0], start[1], op.heights.approach()]);
                 // A cut-off loop starts outside the stock: straight down
                 // there in the air.
-                enter(&mut b, &Entry::Plunge, &path, top, z, plunge, &space);
+                enter(
+                    &mut b,
+                    &Entry::Plunge,
+                    &path,
+                    top,
+                    z,
+                    EntryFeeds::same(plunge),
+                    &space,
+                );
                 entered = true;
             }
             if (piece.offset - wall).abs() < 1e-9 {
@@ -624,6 +632,7 @@ mod tests {
                 spindle_rpm: 18000.0,
                 feed: 1000.0,
                 plunge_feed: 300.0,
+                ramp_feed: None,
             },
             entry: Entry::Plunge,
             adaptive: None,

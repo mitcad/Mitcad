@@ -1,0 +1,1014 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Fillets: a straight edge between a plane and an earlier rounding along it,
+narrower there than the new one's reach: the new rounding takes the earlier
+one away along the edge and is tangent to the plane beyond it (mitcad#6217).
+
+The case: a plate of two layers, the upper one 1 mm high and set back 1 mm
+from the lower one's sides. The lower layer's upright edges are rounded with
+2 first, which cuts the upper layer's corners too; then the two edges, 1 mm
+long, between the upper layer's sides and those roundings are rounded with
+2. The edge lies between a plane F and a convex cylinder K of radius rk
+along it, its axis d from F. A ball of R touching both from inside has its
+centre R from F and rk - R from K's axis: there is none where |R - d| > rk -
+R (here rk = 2, d = 1: from R = 1.5 on). So the walk between F and K has no
+section, and the stripe failed (ChFiDS_WalkingFailure) with 1.6, 1.9 and 2.
+With a radius above rk the walk already starts on the face beyond K, and up
+to 1.5 it goes on there from a section on K's surface; those stay as they
+were.
+
+The reported part has it in a pocket: a slot 27 wide, its corners rounded
+with 2 up to a lip of 1 mm at each side, then the lip's edges beside those
+roundings rounded with 2. The section is the same with the body on its other
+side (the edge and K concave, the ball in the pocket), and so is all that
+follows. With R = rk the walk's outcome there hangs on the last digits: of
+two bodies of the same faces, made in another order, one fails and one gets
+through, and in one body the left edge fails and the right one builds.
+
+The rounding asked for is the ball between F and the plane B that goes on
+tangentially beyond K. Its contacts on F and B lie beyond both edges of K's
+strip, whose section then lies wholly outside the ball: K's strip along the
+edge is taken away whole.
+
+- ChFi3d_FindTakenRounding: such an edge, from its geometry alone: a spine
+  of one straight edge and a constant radius R; F a plane; K a cylinder
+  along the edge, convex or concave; a tangent edge of K along the edge with
+  a plane B; the ball's contacts beyond K's edges, inside F and B; each end
+  of the edge at a vertex of three edges on a plane Fv square to it, where K
+  either ends (Fv's edges with F, K and B follow each other) or goes on with
+  B beyond Fv (a step's floor, a lip's underside); and no other edge of
+  those faces in the corner that goes.
+- ChFi3d_Builder::PerformOverTakenRounding: the cylinder of R between F and
+  B (ChFiKPart_MakeFillet, as for an edge between two planes) as the
+  stripe's one SurfData. Compute asks it for the stripes left failing, by
+  that condition alone; the stripes that are computed stay as they were.
+- ChFi3d_Builder::EndOverTakenRounding, called by PerformFilletOnVertex: the
+  end is the ball's section in Fv's plane. Where Fv lies on the ball's side
+  (a body's cap, a pocket's floor) it is cut along it, else (the face a
+  pocket opens in, the foot a column stands on, a step's floor) it grows up
+  to it; its edge with K goes. Beside a step's floor K goes on: it gets that
+  section, a line on B from the contact to the tangent edge, and K's own arc
+  from there to the edge's vertex, so that K and B are kept below the floor.
+  The tangent edge is cut at the floor (or goes, between two caps).
+
+What this does not cover, and leaves failing as before: an edge that is not
+straight, ends not square to the edge or with more edges at their vertices,
+a face beyond that is not a plane, and another rounding of the same fillet
+along an edge that is cut there.
+
+Tolerances: tolesp, the walks' own, for the coincidences (the faces' edges
+within their own tolerances); the section's curves are exact.
+
+Its test and the lab's runs:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 6217.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
+index 7846e8f2..17532003 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
+@@ -12955,6 +12955,21 @@ void ChFi3d_Builder::Compute(const Message_ProgressRange& theRange)
+     st->Spine()->SetErrorStatus(aStatus);
+     itBad.Next();
+   }
++  // Stripes that failed along an edge beside an earlier rounding narrower
++  // there than the ball's reach: the ball between the edge's other face and
++  // the plane beyond that rounding, which it takes away (mitcad#6217). (The
++  // condition is the edge's own geometry; a stripe that builds stays.)
++  for (NCollection_List<occ::handle<ChFiDS_Stripe>>::Iterator itBad(badstripes); itBad.More();)
++  {
++    if (PerformOverTakenRounding(itBad.Value()))
++    {
++      badstripes.Remove(itBad);
++    }
++    else
++    {
++      itBad.Next();
++    }
++  }
+   done = (badstripes.IsEmpty());
+   // Stripes whose blends ran over a narrow face of their edge onto a face
+   // where another stripe's contact lies are computed again rolling on the
+@@ -16774,6 +16789,17 @@ void ChFi3d_Builder::PerformFilletOnVertex(const int Index)
+     int sens                      = 0;
+     int num                       = ChFi3d_IndexOfSurfDataAt(Vtx, myVDataMap(Index), i, sens);
+     isfirst                       = (sens == 1);
++    // (Over an earlier rounding it takes away: its end is of its own kind,
++    // mitcad#6217.)
++    if (myOverTakenRoundings.Contains(stripe))
++    {
++      myCorner = Corner_End;
++      if (!EndOverTakenRounding(stripe, isfirst))
++      {
++        throw Standard_Failure("the end of a rounding over an earlier one it takes away is not found");
++      }
++      return;
++    }
+     // A lone stripe whose end its own walk made (RolledEndCutByEndFace) has
+     // no corner.
+     if (myVDataMap(Index).Extent() == 1 && stripe->IsInDS(isfirst) > 0)
+@@ -17163,6 +17189,7 @@ void ChFi3d_Builder::Reset()
+   myLensFaces.Clear();
+   myLensOrder.Clear();
+   myLensJoined = false;
++  myOverTakenRoundings.Clear();
+ 
+   NCollection_List<occ::handle<ChFiDS_Stripe>>::Iterator itel;
+   for (itel.Initialize(myListStripe); itel.More();)
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.hxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.hxx
+index d8062338..36e008ae 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.hxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.hxx
+@@ -1883,6 +1883,24 @@ private:
+   Standard_EXPORT bool IsLensPair(const occ::handle<ChFiDS_Stripe>& S1,
+                                   const occ::handle<ChFiDS_Stripe>& S2) const;
+ 
++  //! (mitcad#6217) The rounding of one straight edge between a plane F and
++  //! an earlier rounding along it (a cylinder), beyond which a plane B goes
++  //! on tangentially, narrower there than the reach of the ball of the
++  //! stripe's constant radius: no such ball touches both F and that
++  //! cylinder, and the stripe's walk fails. Convex, or a pocket's concave.
++  //! The ball rolls between F and B, its blend a cylinder, and takes the
++  //! earlier rounding away whole along the edge. Each end of the edge lies
++  //! on a plane square to it, where the earlier rounding ends or goes on
++  //! (a step's floor). Returns false, changing nothing, where the edge is
++  //! not of that kind.
++  Standard_EXPORT bool PerformOverTakenRounding(const occ::handle<ChFiDS_Stripe>& Stripe);
++
++  //! (mitcad#6217) The end of a stripe PerformOverTakenRounding made: the
++  //! face there is cut along the ball's section or grows up to it; a step's
++  //! floor meets B from the contact on it to the tangent edge and the
++  //! earlier rounding, kept beyond the floor, from there to the vertex.
++  Standard_EXPORT bool EndOverTakenRounding(const occ::handle<ChFiDS_Stripe>& Stripe, const bool isFirst);
++
+   Standard_EXPORT void ConexFaces(const occ::handle<ChFiDS_Spine>&  Sp,
+                                   const int                         IEdge,
+                                   occ::handle<BRepAdaptor_Surface>& HS1,
+@@ -1929,6 +1947,8 @@ private:
+   //! beyond that edge and did not close on that face (PerformSetOfSurf;
+   //! ChFi3d_RolledOnEndEdgeCutAtTurn).
+   NCollection_List<occ::handle<ChFiDS_Spine>> myRollEndEdgeSpines[2];
++  //! The stripes PerformOverTakenRounding made (mitcad#6217).
++  NCollection_List<occ::handle<ChFiDS_Stripe>> myOverTakenRoundings;
+ };
+ 
+ #endif // _ChFi3d_Builder_HeaderFile
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_TakenRounding.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_TakenRounding.cxx
+new file mode 100644
+index 00000000..726e42dd
+--- /dev/null
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_TakenRounding.cxx
+@@ -0,0 +1,841 @@
++// This file is part of Open CASCADE Technology software library.
++//
++// This library is free software; you can redistribute it and/or modify it under
++// the terms of the GNU Lesser General Public License version 2.1 as published
++// by the Free Software Foundation, with special exception defined in the file
++// OCCT_LGPL_EXCEPTION.txt. Consult the file LICENSE_LGPL_21.txt included in OCCT
++// distribution for complete text of the license and disclaimer of any warranty.
++
++// A straight edge between a plane and an earlier rounding along it, narrower
++// there than the ball's reach: the ball rolls between the plane and the plane
++// beyond the earlier rounding, which is taken away along the edge
++// (ChFi3d_Builder::PerformOverTakenRounding, EndOverTakenRounding). Convex, in a
++// body's corner (the ball in the body), or concave, in a pocket's (the ball in
++// the pocket): the same section, the body on its other side.
++
++#include <BRepAdaptor_Curve.hxx>
++#include <BRepAdaptor_Surface.hxx>
++#include <BRepClass_FaceClassifier.hxx>
++#include <BRep_Tool.hxx>
++#include <ChFi3d_Builder.hxx>
++#include <ChFi3d_Builder_0.hxx>
++#include <ChFiDS_CommonPoint.hxx>
++#include <ChFiDS_FaceInterference.hxx>
++#include <ChFiDS_FilSpine.hxx>
++#include <ChFiDS_Map.hxx>
++#include <ChFiDS_Spine.hxx>
++#include <ChFiDS_Stripe.hxx>
++#include <ChFiDS_SurfData.hxx>
++#include <ChFiKPart_ComputeData_FilPlnPln.hxx>
++#include <ElCLib.hxx>
++#include <ElSLib.hxx>
++#include <Geom2d_Circle.hxx>
++#include <Geom2d_Curve.hxx>
++#include <Geom2d_Line.hxx>
++#include <Geom_Circle.hxx>
++#include <Geom_CylindricalSurface.hxx>
++#include <Geom_Line.hxx>
++#include <Geom_TrimmedCurve.hxx>
++#include <NCollection_HSequence.hxx>
++#include <NCollection_List.hxx>
++#include <NCollection_Sequence.hxx>
++#include <Precision.hxx>
++#include <TopExp.hxx>
++#include <TopExp_Explorer.hxx>
++#include <TopOpeBRepDS_Curve.hxx>
++#include <TopOpeBRepDS_CurvePointInterference.hxx>
++#include <TopOpeBRepDS_DataStructure.hxx>
++#include <TopOpeBRepDS_HDataStructure.hxx>
++#include <TopOpeBRepDS_Point.hxx>
++#include <TopOpeBRepDS_SurfaceCurveInterference.hxx>
++#include <TopoDS.hxx>
++#include <TopoDS_Edge.hxx>
++#include <TopoDS_Face.hxx>
++#include <TopoDS_Vertex.hxx>
++#include <gp_Ax2.hxx>
++#include <gp_Ax22d.hxx>
++#include <gp_Ax3.hxx>
++#include <gp_Circ.hxx>
++#include <gp_Circ2d.hxx>
++#include <gp_Cylinder.hxx>
++#include <gp_Lin.hxx>
++#include <gp_Pln.hxx>
++
++#include <algorithm>
++#include <cmath>
++#include <utility>
++
++// One end of such a rounding: the vertex V of its edge, the face Fv there (a
++// plane square to the edge), Fv's edges with the plane beside the edge (Arc)
++// and with the earlier rounding (Taken).
++struct ChFi3d_TakenRoundingEnd
++{
++  TopoDS_Vertex      V;
++  TopoDS_Face        Fv;
++  gp_Pln             Plane;
++  gp_Vec             Out; // along the edge, out of the rounding
++  bool               IsStep = false; // the earlier rounding goes on beyond Fv
++  bool               Grows  = false; // Fv grows over the corner up to the section, else is cut there
++  TopoDS_Edge        Arc, Taken;
++  TopoDS_Edge        ArcBeyond; // Fv's edge with the plane beyond (no step)
++  gp_Pnt             Q, QBeyond, QTangent; // on Arc, on the plane beyond, on the tangent edge
++  double             ParQ = 0., ParBeyond = 0., ParTangent = 0.;
++  TopAbs_Orientation TransQ = TopAbs_FORWARD, TransBeyond = TopAbs_FORWARD, TransTangent = TopAbs_FORWARD;
++};
++
++// The whole of it: the edge, the plane F beside it, the earlier rounding
++// (Rounding) and the plane beyond (Beyond) with their tangent edge.
++struct ChFi3d_TakenRounding
++{
++  double                  Radius = 0., Length = 0.;
++  gp_Lin                  Line; // the edge's, from the spine's first vertex
++  TopoDS_Edge             Edge, Tangent;
++  TopoDS_Face             F, Rounding, Beyond;
++  bool                    IsFirst = true; // F on the stripe's first side
++  bool                    IsConvex = true; // the ball in the body, else in its pocket
++  gp_Vec                  NormalF, NormalBeyond; // the planes', away from the ball
++  gp_Pln                  PlaneF, PlaneBeyond;
++  gp_Cylinder             Cylinder;
++  gp_Pnt                  Centre; // the ball's, at the first end
++  ChFi3d_TakenRoundingEnd End[2];
++};
++
++namespace
++{
++
++// A plane's normal as its parameters give it.
++gp_Vec naturalNormal(const gp_Pln& P)
++{
++  return gp_Vec(P.Position().XDirection()).Crossed(gp_Vec(P.Position().YDirection()));
++}
++
++gp_Vec outwardNormal(const TopoDS_Face& F, const gp_Pln& P)
++{
++  const gp_Vec N = naturalNormal(P);
++  return F.Orientation() == TopAbs_REVERSED ? N.Reversed() : N;
++}
++
++// The orientation of a curve of tangent T in a face of parameters' normal N
++// (taken forward) that lies on its side D.
++TopAbs_Orientation orientationOf(const gp_Vec& T, const gp_Vec& N, const gp_Vec& D)
++{
++  return N.Crossed(T).Dot(D) > 0. ? TopAbs_FORWARD : TopAbs_REVERSED;
++}
++
++// The face across edge E from F; null where E is not between two faces.
++TopoDS_Face faceAcross(const ChFiDS_Map& EFMap, const TopoDS_Edge& E, const TopoDS_Face& F)
++{
++  TopoDS_Face aFace;
++  if (!EFMap.Contains(E))
++  {
++    return aFace;
++  }
++  for (NCollection_List<TopoDS_Shape>::Iterator it(EFMap(E)); it.More(); it.Next())
++  {
++    if (it.Value().IsSame(F))
++    {
++      continue;
++    }
++    if (!aFace.IsNull() && !aFace.IsSame(it.Value()))
++    {
++      return TopoDS_Face();
++    }
++    aFace = TopoDS::Face(it.Value());
++  }
++  return aFace;
++}
++
++// The two edges at V besides E: false where there are not exactly two.
++bool otherEdges(const ChFiDS_Map& VEMap, const TopoDS_Vertex& V, const TopoDS_Edge& E, TopoDS_Edge& E1, TopoDS_Edge& E2)
++{
++  if (!VEMap.Contains(V))
++  {
++    return false;
++  }
++  for (NCollection_List<TopoDS_Shape>::Iterator it(VEMap(V)); it.More(); it.Next())
++  {
++    const TopoDS_Edge& aE = TopoDS::Edge(it.Value());
++    if (aE.IsSame(E) || (!E1.IsNull() && aE.IsSame(E1)) || (!E2.IsNull() && aE.IsSame(E2)))
++    {
++      continue;
++    }
++    if (BRep_Tool::Degenerated(aE) || !E2.IsNull())
++    {
++      return false;
++    }
++    (E1.IsNull() ? E1 : E2) = aE;
++  }
++  return !E1.IsNull() && !E2.IsNull();
++}
++
++// The vertex of E other than V (null where E is closed).
++TopoDS_Vertex farVertex(const TopoDS_Edge& E, const TopoDS_Vertex& V)
++{
++  TopoDS_Vertex V1, V2;
++  TopExp::Vertices(E, V1, V2);
++  if (V1.IsNull() || V2.IsNull() || V1.IsSame(V2))
++  {
++    return TopoDS_Vertex();
++  }
++  return V1.IsSame(V) ? V2 : V1;
++}
++
++// The point P on the straight edge E strictly inside it: its parameter.
++bool onLineEdge(const TopoDS_Edge& E, const gp_Pnt& P, const double Tol, double& Par)
++{
++  const BRepAdaptor_Curve C(E);
++  if (C.GetType() != GeomAbs_Line || C.Line().Distance(P) > std::max(Tol, BRep_Tool::Tolerance(E)))
++  {
++    return false;
++  }
++  Par = ElCLib::Parameter(C.Line(), P);
++  return Par > C.FirstParameter() + 10. * Tol && Par < C.LastParameter() - 10. * Tol;
++}
++
++// The transition on E of the cut at Par that takes the side of V away.
++TopAbs_Orientation keptAwayFrom(const TopoDS_Edge& E, const TopoDS_Vertex& V, const double Par)
++{
++  return BRep_Tool::Parameter(V, E) < Par ? TopAbs_FORWARD : TopAbs_REVERSED;
++}
++
++bool insideFace(const TopoDS_Face& F, const gp_Pnt& P, const double Tol)
++{
++  return BRepClass_FaceClassifier(F, P, Tol).State() == TopAbs_IN;
++}
++
++// E cut at both its vertices, so that the builder drops it.
++void dropEdge(TopOpeBRepDS_DataStructure& DStr, const TopoDS_Edge& theEdge)
++{
++  const TopoDS_Edge E  = TopoDS::Edge(theEdge.Oriented(TopAbs_FORWARD));
++  const int         IE = DStr.AddShape(E);
++  for (TopExp_Explorer ex(E, TopAbs_VERTEX); ex.More(); ex.Next())
++  {
++    const TopoDS_Vertex& V    = TopoDS::Vertex(ex.Current());
++    const int            IV   = DStr.AddShape(V);
++    bool                 aHas = false;
++    for (NCollection_List<occ::handle<TopOpeBRepDS_Interference>>::Iterator it(DStr.ShapeInterferences(IE));
++         it.More() && !aHas;
++         it.Next())
++    {
++      aHas = it.Value()->GeometryType() == TopOpeBRepDS_VERTEX && it.Value()->Geometry() == IV;
++    }
++    if (!aHas)
++    {
++      DStr.ChangeShapeInterferences(IE).Append(
++        ChFi3d_FilVertexInDS(TopAbs::Reverse(V.Orientation()), IE, IV, BRep_Tool::Parameter(V, E)));
++    }
++  }
++}
++
++// The arc of radius R about the point O of plane P from A to B (less than half
++// a turn), its parameter from 0 at A to theAngle at B; its curve on P.
++occ::handle<Geom_Curve> arcOnPlane(const gp_Pln&              P,
++                                   const gp_Pnt&              O,
++                                   const double               R,
++                                   const gp_Pnt&              A,
++                                   const gp_Pnt&              B,
++                                   double&                    theAngle,
++                                   occ::handle<Geom2d_Curve>& PCurve)
++{
++  const gp_Vec   aA(O, A), aB(O, B);
++  const gp_Circ  aCirc(gp_Ax2(O, gp_Dir(aA.Crossed(aB)), gp_Dir(aA)), R);
++  const gp_Ax3&  aPos = P.Position();
++  const gp_Dir   aX = aCirc.XAxis().Direction(), aY = aCirc.YAxis().Direction();
++  double         u = 0., v = 0.;
++  ElSLib::PlaneParameters(aPos, O, u, v);
++  const gp_Dir2d aX2(aX.Dot(aPos.XDirection()), aX.Dot(aPos.YDirection()));
++  const gp_Dir2d aY2(aY.Dot(aPos.XDirection()), aY.Dot(aPos.YDirection()));
++  theAngle = aA.Angle(aB);
++  PCurve   = new Geom2d_Circle(gp_Circ2d(gp_Ax22d(gp_Pnt2d(u, v), aX2, aY2), R));
++  return new Geom_TrimmedCurve(new Geom_Circle(aCirc), 0., theAngle);
++}
++
++// The line from A along D on plane P, its parameter the length from A.
++occ::handle<Geom2d_Curve> lineOnPlane(const gp_Pln& P, const gp_Pnt& A, const gp_Dir& D)
++{
++  const gp_Ax3& aPos = P.Position();
++  double        u = 0., v = 0.;
++  ElSLib::PlaneParameters(aPos, A, u, v);
++  return new Geom2d_Line(gp_Pnt2d(u, v), gp_Dir2d(D.Dot(aPos.XDirection()), D.Dot(aPos.YDirection())));
++}
++
++// Whether a point of an edge of face F, other than the edges of theKnown, lies
++// in the corner the rounding takes away: between the two planes, outside the
++// ball and beyond the chord of its contacts, between the two ends.
++bool holdsEdgeInCorner(const TopoDS_Face&                    F,
++                       const ChFi3d_TakenRounding&           X,
++                       const NCollection_List<TopoDS_Shape>& theKnown,
++                       const double                          Tol)
++{
++  const gp_Vec &aNf = X.NormalF, &aNb = X.NormalBeyond;
++  const gp_Vec aToCorner = (aNf + aNb).Normalized();
++  const gp_Pnt aQf = X.End[0].Q, aQb = X.End[0].QBeyond;
++  for (TopExp_Explorer ex(F, TopAbs_EDGE); ex.More(); ex.Next())
++  {
++    const TopoDS_Edge& E       = TopoDS::Edge(ex.Current());
++    bool               isKnown = BRep_Tool::Degenerated(E);
++    for (NCollection_List<TopoDS_Shape>::Iterator it(theKnown); it.More() && !isKnown; it.Next())
++    {
++      isKnown = it.Value().IsSame(E);
++    }
++    if (isKnown)
++    {
++      continue;
++    }
++    const BRepAdaptor_Curve C(E);
++    for (int i = 0; i <= 16; i++)
++    {
++      const gp_Pnt P = C.Value(C.FirstParameter() + (C.LastParameter() - C.FirstParameter()) * i / 16.);
++      const double w = ElCLib::Parameter(X.Line, P);
++      if (w < -Tol || w > X.Length + Tol || gp_Vec(aQf, P).Dot(aNf) > Tol || gp_Vec(aQb, P).Dot(aNb) > Tol
++          || gp_Vec(aQf, P).Dot(aToCorner) <= Tol)
++      {
++        continue;
++      }
++      if (gp_Lin(X.Centre, X.Line.Direction()).Distance(P) > X.Radius + Tol)
++      {
++        return true;
++      }
++    }
++  }
++  return false;
++}
++
++// One end of the rounding, k (0 the spine's first vertex); X's other fields
++// are set.
++bool findEnd(ChFi3d_TakenRounding& X,
++             const int             k,
++             const gp_Pnt&         Q,
++             const gp_Pnt&         QBeyond,
++             const ChFiDS_Map&     EFMap,
++             const ChFiDS_Map&     VEMap,
++             const double          Tol)
++{
++  ChFi3d_TakenRoundingEnd& A = X.End[k];
++  const gp_Vec             aAlong(X.Line.Direction());
++  A.Out = k == 0 ? aAlong.Reversed() : aAlong;
++  const auto isOf = [&EFMap](const TopoDS_Edge& E, const TopoDS_Face& G) {
++    if (EFMap.Contains(E))
++    {
++      for (NCollection_List<TopoDS_Shape>::Iterator it(EFMap(E)); it.More(); it.Next())
++      {
++        if (it.Value().IsSame(G))
++        {
++          return true;
++        }
++      }
++    }
++    return false;
++  };
++  // The faces at V: F, the earlier rounding and Fv.
++  TopoDS_Edge E1, E2;
++  if (!otherEdges(VEMap, A.V, X.Edge, E1, E2))
++  {
++    return false;
++  }
++  if (!isOf(E1, X.F))
++  {
++    std::swap(E1, E2);
++  }
++  if (!isOf(E1, X.F) || !isOf(E2, X.Rounding))
++  {
++    return false;
++  }
++  const TopoDS_Face aAcross = faceAcross(EFMap, E1, X.F);
++  if (aAcross.IsNull() || !isOf(E2, aAcross) || aAcross.IsSame(X.Rounding) || aAcross.IsSame(X.Beyond))
++  {
++    return false;
++  }
++  A.Fv    = aAcross;
++  A.Arc   = E1;
++  A.Taken = E2;
++  const BRepAdaptor_Surface aSv(A.Fv, false);
++  if (aSv.GetType() != GeomAbs_Plane)
++  {
++    return false;
++  }
++  A.Plane           = aSv.Plane();
++  const gp_Vec aNv  = outwardNormal(A.Fv, A.Plane);
++  // (Square to the edge within the tolerance over the corner's width.)
++  if (aNv.Crossed(aAlong).Magnitude() * 2. * X.Radius > Tol)
++  {
++    return false;
++  }
++  // (Fv's side of the section: a body's cap and a pocket's floor lie on the
++  // ball's, a step's floor and the face a pocket opens in on the corner's.)
++  A.Grows    = (aNv.Dot(A.Out) < 0.) == X.IsConvex;
++  const double w = k == 0 ? 0. : X.Length;
++  A.Q        = Q.Translated(w * aAlong);
++  A.QBeyond  = QBeyond.Translated(w * aAlong);
++  if (!onLineEdge(A.Arc, A.Q, Tol, A.ParQ))
++  {
++    return false;
++  }
++  A.TransQ = keptAwayFrom(A.Arc, A.V, A.ParQ);
++  // The tangent edge's point in Fv's plane.
++  const gp_Lin aLt = BRepAdaptor_Curve(X.Tangent).Line();
++  A.QTangent       = ElCLib::Value(ElCLib::Parameter(aLt, A.QBeyond), aLt);
++  const TopoDS_Vertex aFar = farVertex(A.Taken, A.V);
++  if (aFar.IsNull())
++  {
++    return false;
++  }
++  const BRepAdaptor_Curve aCt(A.Taken);
++  A.IsStep = BRep_Tool::Pnt(aFar).Distance(A.QTangent) > std::max(Tol, BRep_Tool::Tolerance(aFar));
++  if (!A.IsStep)
++  {
++    // The earlier rounding ends at Fv: its edge there goes from V to the
++    // tangent edge's vertex, where Fv's edge with the plane beyond starts.
++    TopoDS_Edge E3, E4;
++    if (!otherEdges(VEMap, aFar, A.Taken, E3, E4))
++    {
++      return false;
++    }
++    if (E3.IsSame(X.Tangent))
++    {
++      std::swap(E3, E4);
++    }
++    if (!E4.IsSame(X.Tangent) || !isOf(E3, A.Fv) || !isOf(E3, X.Beyond) || !onLineEdge(E3, A.QBeyond, Tol, A.ParBeyond))
++    {
++      return false;
++    }
++    A.ArcBeyond   = E3;
++    A.TransBeyond = keptAwayFrom(E3, aFar, A.ParBeyond);
++    return true;
++  }
++  // A step: its floor's edge with the earlier rounding leaves V away from the
++  // tangent edge, which runs on past the floor's plane.
++  if (!A.Grows || !onLineEdge(X.Tangent, A.QTangent, Tol, A.ParTangent))
++  {
++    return false;
++  }
++  A.TransTangent = gp_Vec(aLt.Direction()).Dot(A.Out) > 0. ? TopAbs_FORWARD : TopAbs_REVERSED;
++  gp_Pnt P;
++  gp_Vec D;
++  const double aParV = BRep_Tool::Parameter(A.V, A.Taken);
++  aCt.D1(aParV, P, D);
++  if (std::abs(aParV - aCt.FirstParameter()) > std::abs(aParV - aCt.LastParameter()))
++  {
++    D.Reverse();
++  }
++  const gp_Pnt aO = ElCLib::Value(ElCLib::Parameter(gp_Lin(X.Cylinder.Axis()), P), gp_Lin(X.Cylinder.Axis()));
++  if (D.Dot(gp_Vec(P, A.QTangent)) >= 0. || gp_Vec(aO, P).Angle(gp_Vec(aO, A.QTangent)) <= Precision::Angular())
++  {
++    return false;
++  }
++  return insideFace(X.Beyond, A.QBeyond, Tol)
++         && insideFace(X.Beyond, gp_Pnt(0.5 * (A.QBeyond.XYZ() + A.QTangent.XYZ())), Tol);
++}
++
++} // namespace
++
++//=======================================================================
++// function : ChFi3d_FindTakenRounding
++// purpose  : The edge of theStripe, between a plane F and a cylinder along it
++//            (a body's, convex, or a pocket's, concave) beyond which a plane
++//            goes on tangentially, where the
++//            contacts of the ball between the two planes lie beyond both
++//            edges of the cylinder's strip: it is taken away whole between
++//            them. That ball, and the ends of the edge.
++//            False where the edge is not of that kind.
++//=======================================================================
++
++static bool ChFi3d_FindTakenRounding(const occ::handle<ChFiDS_Stripe>& theStripe,
++                                     const TopoDS_Face&                Fa,
++                                     const TopoDS_Face&                Fb,
++                                     const ChFiDS_Map&                 EFMap,
++                                     const ChFiDS_Map&                 VEMap,
++                                     const double                      Tol,
++                                     ChFi3d_TakenRounding&             X)
++{
++  const occ::handle<ChFiDS_FilSpine> aSpine = occ::down_cast<ChFiDS_FilSpine>(theStripe->Spine());
++  if (aSpine.IsNull() || aSpine->NbEdges() != 1 || aSpine->IsPeriodic() || !aSpine->IsConstant() || Fa.IsSame(Fb))
++  {
++    return false;
++  }
++  X.Radius = aSpine->Radius();
++  X.Edge   = aSpine->Edges(1);
++  const BRepAdaptor_Curve aCe(X.Edge);
++  if (aCe.GetType() != GeomAbs_Line || X.Radius <= 10. * Tol)
++  {
++    return false;
++  }
++  X.End[0].V        = aSpine->FirstVertex();
++  X.End[1].V        = aSpine->LastVertex();
++  const gp_Pnt aPe[2] = {BRep_Tool::Pnt(X.End[0].V), BRep_Tool::Pnt(X.End[1].V)};
++  X.Length          = aPe[0].Distance(aPe[1]);
++  if (X.Length <= 10. * Tol)
++  {
++    return false;
++  }
++  X.Line = gp_Lin(aPe[0], aCe.Line().Direction());
++  if (gp_Vec(X.Line.Direction()).Dot(gp_Vec(aPe[0], aPe[1])) < 0.)
++  {
++    X.Line.Reverse();
++  }
++  const gp_Vec aAlong(X.Line.Direction());
++  const auto   isAlong = [&aAlong, &X, Tol](const gp_Dir& D) {
++    return gp_Vec(D).Crossed(aAlong).Magnitude() * X.Length <= Tol;
++  };
++  X.IsFirst                  = BRepAdaptor_Surface(Fa, false).GetType() == GeomAbs_Plane;
++  X.F                        = X.IsFirst ? Fa : Fb;
++  X.Rounding                 = X.IsFirst ? Fb : Fa;
++  const BRepAdaptor_Surface aSf(X.F, false), aSr(X.Rounding, false);
++  if (aSf.GetType() != GeomAbs_Plane || aSr.GetType() != GeomAbs_Cylinder)
++  {
++    return false;
++  }
++  X.PlaneF   = aSf.Plane();
++  X.Cylinder = aSr.Cylinder();
++  // A cylinder along the edge: a body's (convex) or a pocket's (concave).
++  const double r = X.Cylinder.Radius();
++  if (!isAlong(X.Cylinder.Axis().Direction()))
++  {
++    return false;
++  }
++  X.IsConvex = X.Cylinder.Position().Direct() == (X.Rounding.Orientation() != TopAbs_REVERSED);
++  const auto awayFromBall = [&X](const TopoDS_Face& G, const gp_Pln& P) {
++    const gp_Vec N = outwardNormal(G, P);
++    return X.IsConvex ? N : N.Reversed();
++  };
++  X.NormalF        = awayFromBall(X.F, X.PlaneF);
++  const gp_Vec aNf = X.NormalF;
++  for (TopExp_Explorer ex(X.Rounding, TopAbs_EDGE); ex.More(); ex.Next())
++  {
++    // The tangent edge with the plane beyond.
++    X.Tangent = TopoDS::Edge(ex.Current());
++    if (X.Tangent.IsSame(X.Edge) || BRep_Tool::Degenerated(X.Tangent))
++    {
++      continue;
++    }
++    const BRepAdaptor_Curve aCt(X.Tangent);
++    if (aCt.GetType() != GeomAbs_Line || !isAlong(aCt.Line().Direction()))
++    {
++      continue;
++    }
++    X.Beyond = faceAcross(EFMap, X.Tangent, X.Rounding);
++    if (X.Beyond.IsNull() || X.Beyond.IsSame(X.F))
++    {
++      continue;
++    }
++    const BRepAdaptor_Surface aSb(X.Beyond, false);
++    if (aSb.GetType() != GeomAbs_Plane)
++    {
++      continue;
++    }
++    X.PlaneBeyond      = aSb.Plane();
++    X.NormalBeyond     = awayFromBall(X.Beyond, X.PlaneBeyond);
++    const gp_Vec aNb   = X.NormalBeyond;
++    const gp_Pnt aPt   = ElCLib::Value(ElCLib::Parameter(aCt.Line(), aPe[0]), aCt.Line());
++    const gp_Lin anAxis(X.Cylinder.Axis());
++    const gp_Pnt aO    = ElCLib::Value(ElCLib::Parameter(anAxis, aPe[0]), anAxis);
++    const double aCos  = aNf.Dot(aNb);
++    const double aTolT = std::max(Tol, BRep_Tool::Tolerance(X.Tangent));
++    if (aPt.Distance(aO.Translated(r * aNb)) > aTolT || std::abs(aCos) > 1. - Precision::Angular())
++    {
++      continue;
++    }
++    // The ball between the two planes: its centre, R from both, and its
++    // contacts at the first end.
++    const double dF = gp_Vec(X.PlaneF.Location(), aPe[0]).Dot(aNf) + X.Radius;
++    const double dB = gp_Vec(X.PlaneBeyond.Location(), aPe[0]).Dot(aNb) + X.Radius;
++    const double aS = 1. - aCos * aCos;
++    X.Centre = aPe[0].Translated(((aCos * dB - dF) / aS) * aNf + ((aCos * dF - dB) / aS) * aNb);
++    const gp_Pnt aQ = X.Centre.Translated(X.Radius * aNf), aQb = X.Centre.Translated(X.Radius * aNb);
++    // Both contacts beyond the earlier rounding's edges, and its section
++    // between them outside the ball: it is taken away whole.
++    const gp_Vec aFromCorner = -(aNf + aNb);
++    if (gp_Vec(aPe[0], aQ).Dot(aFromCorner) <= 10. * Tol || gp_Vec(aPt, aQb).Dot(aFromCorner) <= 10. * Tol)
++    {
++      continue;
++    }
++    const gp_Vec aVe(aO, aPe[0]), aVt(aO, aPt);
++    const double anAngle = aVe.Angle(aVt);
++    bool         isTaken = anAngle > Precision::Angular() && anAngle < M_PI - Precision::Angular();
++    for (int i = 0; i <= 8 && isTaken; i++)
++    {
++      const gp_Vec aDir = aVe.Rotated(gp_Ax1(aO, gp_Dir(aVe.Crossed(aVt))), anAngle * i / 8.);
++      isTaken           = aO.Translated(aDir).Distance(X.Centre) >= X.Radius - Tol;
++    }
++    if (!isTaken || !findEnd(X, 0, aQ, aQb, EFMap, VEMap, Tol) || !findEnd(X, 1, aQ, aQb, EFMap, VEMap, Tol))
++    {
++      X.End[0].Arc.Nullify();
++      continue;
++    }
++    // The contacts inside their faces, and nothing else in the corner.
++    NCollection_List<TopoDS_Shape> aKnown;
++    aKnown.Append(X.Edge);
++    aKnown.Append(X.Tangent);
++    for (const ChFi3d_TakenRoundingEnd& A : X.End)
++    {
++      aKnown.Append(A.Arc);
++      aKnown.Append(A.Taken);
++      if (!A.IsStep)
++      {
++        aKnown.Append(A.ArcBeyond);
++      }
++    }
++    for (int i = 1; i <= 3 && isTaken; i++)
++    {
++      const gp_Vec aShift = (0.25 * i * X.Length) * aAlong;
++      isTaken = insideFace(X.F, aQ.Translated(aShift), Tol) && insideFace(X.Beyond, aQb.Translated(aShift), Tol);
++    }
++    for (const TopoDS_Face& aFace : {X.F, X.Rounding, X.Beyond, X.End[0].Fv, X.End[1].Fv})
++    {
++      isTaken = isTaken && !holdsEdgeInCorner(aFace, X, aKnown, 10. * Tol);
++    }
++    if (isTaken)
++    {
++      return true;
++    }
++  }
++  return false;
++}
++
++//=================================================================================================
++
++bool ChFi3d_Builder::PerformOverTakenRounding(const occ::handle<ChFiDS_Stripe>& Stripe)
++{
++  if (occ::down_cast<ChFiDS_FilSpine>(Stripe->Spine()).IsNull())
++  {
++    return false;
++  }
++  occ::handle<BRepAdaptor_Surface> HS1, HS2;
++  ConexFaces(Stripe->Spine(), 1, HS1, HS2);
++  ChFi3d_TakenRounding X;
++  if (!ChFi3d_FindTakenRounding(Stripe, HS1->Face(), HS2->Face(), myEFMap, myVEMap, tolesp, X))
++  {
++    return false;
++  }
++  // (Alone at its ends: no other rounding ends at a vertex it takes away or
++  // runs along an edge it cuts.)
++  const auto stripesAt = [this](const TopoDS_Vertex& V) {
++    for (int i = 1; i <= myVDataMap.Extent(); i++)
++    {
++      if (myVDataMap.FindKey(i).IsSame(V))
++      {
++        return myVDataMap.FindFromIndex(i).Extent();
++      }
++    }
++    return 0;
++  };
++  for (const ChFi3d_TakenRoundingEnd& A : X.End)
++  {
++    if (stripesAt(A.V) != 1 || (!A.IsStep && stripesAt(farVertex(A.Taken, A.V)) != 0))
++    {
++      return false;
++    }
++    for (NCollection_List<occ::handle<ChFiDS_Stripe>>::Iterator it(myListStripe); it.More(); it.Next())
++    {
++      const occ::handle<ChFiDS_Spine>& aSp = it.Value()->Spine();
++      for (int i = 1; it.Value() != Stripe && i <= aSp->NbEdges(); i++)
++      {
++        const TopoDS_Edge& E = aSp->Edges(i);
++        if (E.IsSame(A.Arc) || E.IsSame(A.Taken) || (!A.IsStep && E.IsSame(A.ArcBeyond)))
++        {
++          return false;
++        }
++      }
++    }
++  }
++
++  TopOpeBRepDS_DataStructure& DStr = myDS->ChangeDS();
++  // (The side of each plane's parameters' normal the ball lies on.)
++  const TopAbs_Orientation aOf = X.F.Orientation(), aOb = X.Beyond.Orientation();
++  const auto               toBall = [&X](const TopAbs_Orientation O) { return X.IsConvex ? TopAbs::Reverse(O) : O; };
++  const occ::handle<ChFiDS_SurfData> Fd = new ChFiDS_SurfData();
++  if (!ChFiKPart_MakeFillet(DStr,
++                            Fd,
++                            X.IsFirst ? X.PlaneF : X.PlaneBeyond,
++                            X.IsFirst ? X.PlaneBeyond : X.PlaneF,
++                            toBall(X.IsFirst ? aOf : aOb),
++                            toBall(X.IsFirst ? aOb : aOf),
++                            X.Radius,
++                            X.Line,
++                            0.,
++                            X.IsFirst ? aOf : aOb))
++  {
++    return false;
++  }
++  const int aSolid = ChFi3d_SolidIndex(Stripe->Spine(), DStr, myESoMap, myEShMap);
++  Stripe->Reset();
++  Stripe->SetSolidIndex(aSolid);
++  Stripe->Spine()->SetErrorStatus(ChFiDS_Ok);
++  TopAbs_Orientation aO1 = TopAbs_FORWARD, aO2 = TopAbs_FORWARD;
++  int                aChoix = 0;
++  StripeOrientations(Stripe->Spine(), aO1, aO2, aChoix);
++  Stripe->OrientationOnFace1(aO1);
++  Stripe->OrientationOnFace2(aO2);
++  Stripe->Choix(aChoix);
++
++  Fd->ChangeIndexOfS1(DStr.AddShape(X.IsFirst ? X.F : X.Beyond));
++  Fd->ChangeIndexOfS2(DStr.AddShape(X.IsFirst ? X.Beyond : X.F));
++  Fd->FirstSpineParam(Stripe->Spine()->FirstParameter(1));
++  Fd->LastSpineParam(Stripe->Spine()->LastParameter(1));
++  const int aSideF = X.IsFirst ? 1 : 2;
++  for (int k = 0; k < 2; k++)
++  {
++    const ChFi3d_TakenRoundingEnd& A       = X.End[k];
++    const bool                     isFirst = k == 0;
++    const double                   w       = isFirst ? 0. : X.Length;
++    for (const int s : {1, 2})
++    {
++      Fd->ChangeInterference(s).SetParameter(w, isFirst);
++      ChFiDS_CommonPoint& aCP = Fd->ChangeVertex(isFirst, s);
++      aCP.SetPoint(s == aSideF ? A.Q : A.QBeyond);
++      aCP.SetVector(gp_Vec(X.Line.Direction()));
++      aCP.SetParameter(w);
++      if (s == aSideF)
++      {
++        aCP.SetArc(BRep_Tool::Tolerance(A.Arc), A.Arc, A.ParQ, A.TransQ);
++      }
++      else if (!A.IsStep)
++      {
++        aCP.SetArc(BRep_Tool::Tolerance(A.ArcBeyond), A.ArcBeyond, A.ParBeyond, A.TransBeyond);
++      }
++      else
++      {
++        aCP.SetTolerance(Precision::Confusion());
++      }
++    }
++  }
++  occ::handle<NCollection_HSequence<occ::handle<ChFiDS_SurfData>>>& HData = Stripe->ChangeSetOfSurfData();
++  HData = new NCollection_HSequence<occ::handle<ChFiDS_SurfData>>();
++  HData->ChangeSequence().Append(Fd);
++  NCollection_List<int> aSurfs;
++  aSurfs.Append(Fd->Surf());
++  myEVIMap.UnBind(X.Edge);
++  myEVIMap.Bind(X.Edge, aSurfs);
++  myOverTakenRoundings.Append(Stripe);
++  return true;
++}
++
++//=================================================================================================
++
++bool ChFi3d_Builder::EndOverTakenRounding(const occ::handle<ChFiDS_Stripe>& Stripe, const bool isFirst)
++{
++  occ::handle<BRepAdaptor_Surface> HS1, HS2;
++  ConexFaces(Stripe->Spine(), 1, HS1, HS2);
++  ChFi3d_TakenRounding X;
++  if (!ChFi3d_FindTakenRounding(Stripe, HS1->Face(), HS2->Face(), myEFMap, myVEMap, tolesp, X))
++  {
++    return false;
++  }
++  TopOpeBRepDS_DataStructure&         DStr = myDS->ChangeDS();
++  const occ::handle<ChFiDS_SurfData>& Fd   = Stripe->SetOfSurfData()->Value(1);
++  const ChFi3d_TakenRoundingEnd&      A    = X.End[isFirst ? 0 : 1];
++  const int                           aSideF = X.IsFirst ? 1 : 2;
++  const double                        w      = isFirst ? 0. : X.Length;
++  for (const int s : {1, 2})
++  {
++    Stripe->SetIndexPoint(ChFi3d_IndexPointInDS(Fd->Vertex(isFirst, s), DStr), isFirst, s);
++  }
++  Stripe->InDS(isFirst);
++  const int    aIQ = Stripe->IndexPoint(isFirst, aSideF), aIQb = Stripe->IndexPoint(isFirst, 3 - aSideF);
++  const int    aIFv = DStr.AddShape(A.Fv);
++  const gp_Vec aNv  = naturalNormal(A.Plane);
++
++  // The rounding's section in Fv's plane, from the contact on F to the one on
++  // the plane beyond.
++  {
++    const gp_Pnt              aO     = X.Centre.Translated(w * gp_Vec(X.Line.Direction()));
++    double                    aAngle = 0.;
++    occ::handle<Geom2d_Curve> aPv;
++    const occ::handle<Geom_Curve> aC = arcOnPlane(A.Plane, aO, X.Radius, A.Q, A.QBeyond, aAngle, aPv);
++    const gp_Pnt2d aS1 = Fd->Interference(aSideF).PCurveOnSurf()->Value(w);
++    const gp_Pnt2d aS2 = Fd->Interference(3 - aSideF).PCurveOnSurf()->Value(w);
++    const occ::handle<Geom2d_Curve> aPs = new Geom2d_Line(aS1, gp_Dir2d(gp_Vec2d(aS1, aS2)));
++    const occ::handle<Geom_CylindricalSurface> aCyl =
++      occ::down_cast<Geom_CylindricalSurface>(DStr.Surface(Fd->Surf()).Surface());
++    if (aCyl.IsNull())
++    {
++      return false;
++    }
++    gp_Pnt aP;
++    gp_Vec aT;
++    aC->D1(0.5 * aAngle, aP, aT);
++    const gp_Vec aRadial(aO, aP);
++    const gp_Vec aNs = aCyl->Position().Direct() ? aRadial : aRadial.Reversed();
++    const int    aIc = DStr.AddCurve(TopOpeBRepDS_Curve(aC, Precision::Confusion()));
++    DStr.ChangeCurveInterferences(aIc).Append(ChFi3d_FilPointInDS(TopAbs_FORWARD, aIc, aIQ, 0.));
++    DStr.ChangeCurveInterferences(aIc).Append(ChFi3d_FilPointInDS(TopAbs_REVERSED, aIc, aIQb, aAngle));
++    // (The ball's side of it is kept, or the corner's grown up to it.)
++    DStr.ChangeShapeInterferences(aIFv).Append(
++      ChFi3d_FilCurveInDS(aIc, aIFv, aPv, orientationOf(aT, aNv, A.Grows ? aRadial : aRadial.Reversed())));
++    DStr.ChangeSurfaceInterferences(Fd->Surf())
++      .Append(ChFi3d_FilCurveInDS(aIc, Fd->Surf(), aPs, orientationOf(aT, aNs, A.Out.Reversed())));
++  }
++  dropEdge(DStr, X.Edge);
++  if (!A.IsStep)
++  {
++    dropEdge(DStr, A.Taken);
++    if (!X.End[isFirst ? 1 : 0].IsStep)
++    {
++      dropEdge(DStr, X.Tangent);
++    }
++    return true;
++  }
++
++  // The step's floor grows under what was taken away: it meets the plane
++  // beyond from the rounding's contact to the tangent edge, and the earlier
++  // rounding, which is kept below it, from there to the vertex.
++  const int aIt  = DStr.AddShape(X.Tangent);
++  const int aIFb = DStr.AddShape(X.Beyond);
++  const int aIFr = DStr.AddShape(X.Rounding);
++  const int aIV  = DStr.AddShape(A.V);
++  const int aIPt = DStr.AddPoint(TopOpeBRepDS_Point(A.QTangent, BRep_Tool::Tolerance(X.Tangent)));
++  DStr.ChangeShapeInterferences(aIt).Append(ChFi3d_FilPointInDS(A.TransTangent, aIt, aIPt, A.ParTangent));
++  {
++    const gp_Vec aT(A.QBeyond, A.QTangent);
++    const double aLength = aT.Magnitude();
++    const gp_Dir aDir(aT);
++    const int    aIc = DStr.AddCurve(
++      TopOpeBRepDS_Curve(new Geom_TrimmedCurve(new Geom_Line(A.QBeyond, aDir), 0., aLength), Precision::Confusion()));
++    DStr.ChangeCurveInterferences(aIc).Append(ChFi3d_FilPointInDS(TopAbs_FORWARD, aIc, aIQb, 0.));
++    DStr.ChangeCurveInterferences(aIc).Append(ChFi3d_FilPointInDS(TopAbs_REVERSED, aIc, aIPt, aLength));
++    DStr.ChangeShapeInterferences(aIFv).Append(
++      ChFi3d_FilCurveInDS(aIc,
++                          aIFv,
++                          lineOnPlane(A.Plane, A.QBeyond, aDir),
++                          orientationOf(aT, aNv, X.NormalBeyond.Reversed())));
++    DStr.ChangeShapeInterferences(aIFb).Append(
++      ChFi3d_FilCurveInDS(aIc,
++                          aIFb,
++                          lineOnPlane(X.PlaneBeyond, A.QBeyond, aDir),
++                          orientationOf(aT, naturalNormal(X.PlaneBeyond), A.Out)));
++  }
++  {
++    const gp_Lin              anAxis(X.Cylinder.Axis());
++    const gp_Pnt              aPv = BRep_Tool::Pnt(A.V);
++    const gp_Pnt              aO  = ElCLib::Value(ElCLib::Parameter(anAxis, A.QTangent), anAxis);
++    double                    aAngle = 0.;
++    occ::handle<Geom2d_Curve> aP2v;
++    const occ::handle<Geom_Curve> aC =
++      arcOnPlane(A.Plane, aO, X.Cylinder.Radius(), A.QTangent, aPv, aAngle, aP2v);
++    // (On the earlier rounding in the period of the tangent edge's curve.)
++    double                          f = 0., l = 0.;
++    const TopoDS_Face               aFr = TopoDS::Face(X.Rounding.Oriented(TopAbs_FORWARD));
++    const occ::handle<Geom2d_Curve> aPt = BRep_Tool::CurveOnSurface(X.Tangent, aFr, f, l);
++    if (aPt.IsNull())
++    {
++      return false;
++    }
++    const gp_Pnt2d aS1 = aPt->Value(A.ParTangent);
++    double         u = 0., v = 0.;
++    ElSLib::Parameters(X.Cylinder, aPv, u, v);
++    u = ElCLib::InPeriod(u, aS1.X() - M_PI, aS1.X() + M_PI);
++    const occ::handle<Geom2d_Curve> aPr = new Geom2d_Line(aS1, gp_Dir2d(u > aS1.X() ? 1. : -1., 0.));
++    gp_Pnt                          aP;
++    gp_Vec                          aT;
++    aC->D1(0.5 * aAngle, aP, aT);
++    const gp_Vec aRadial(aO, aP);
++    const gp_Vec aNr = X.Cylinder.Position().Direct() ? aRadial : aRadial.Reversed();
++    const int    aIc = DStr.AddCurve(TopOpeBRepDS_Curve(aC, BRep_Tool::Tolerance(A.V)));
++    DStr.ChangeCurveInterferences(aIc).Append(ChFi3d_FilPointInDS(TopAbs_FORWARD, aIc, aIPt, 0.));
++    DStr.ChangeCurveInterferences(aIc).Append(ChFi3d_FilPointInDS(TopAbs_REVERSED, aIc, aIV, aAngle, true));
++    DStr.ChangeShapeInterferences(aIFv).Append(
++      ChFi3d_FilCurveInDS(aIc, aIFv, aP2v, orientationOf(aT, aNv, aRadial.Reversed())));
++    DStr.ChangeShapeInterferences(aIFr).Append(ChFi3d_FilCurveInDS(aIc, aIFr, aPr, orientationOf(aT, aNr, A.Out)));
++  }
++  return true;
++}
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/FILES.cmake b/src/ModelingAlgorithms/TKFillet/ChFi3d/FILES.cmake
+index 1464b868..20ae3c34 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/FILES.cmake
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/FILES.cmake
+@@ -22,6 +22,7 @@ set(OCCT_ChFi3d_FILES
+   ChFi3d_Builder_TightConcave.cxx
+   ChFi3d_Builder_Guide.cxx
+   ChFi3d_Builder_StillBall.cxx
++  ChFi3d_Builder_TakenRounding.cxx
+   ChFi3d_ChBuilder.cxx
+   ChFi3d_ChBuilder.hxx
+   ChFi3d_ChBuilder_C2.cxx

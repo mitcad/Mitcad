@@ -5,8 +5,9 @@
 // (Direction From: a planar face or a plane, gravity pulling against its
 // normal, or an axis, a straight edge or a sketch line, along it; Reverse;
 // Clear Gravity), the item's Length (applied once committed: the field left
-// or Enter), the Damping (a slider and its field, applied as it moves) and
-// its ends pinned or let go. An application panel: each change makes
+// or Enter), the Damping (a slider and its field, applied as it moves),
+// its ends pinned or let go, and Drop Again (mitcad#1952: back along its
+// route, falling from there). An application panel: each change makes
 // the panel's definition so in the view (the main window's hooks,
 // gravity/GravityController): the direction set (gravity.set; the item
 // goes on hanging and settles again), the item let hang, its length,
@@ -47,6 +48,7 @@ const QString kLength = QStringLiteral("length");
 const QString kDamping = QStringLiteral("damping");
 const QString kStartPinned = QStringLiteral("start_pinned");
 const QString kEndPinned = QStringLiteral("end_pinned");
+const QString kDrop = QStringLiteral("drop");
 // Not inputs: the `gravity` query's answer (read when the panel opens and
 // when the model changed beside it), whether the item came with the
 // selection made before the command (its pick field is then not shown),
@@ -195,6 +197,21 @@ CommandDef letItHangCommand(const CommandContext& context, LetItHangHooks hooks)
       valueInput(kDamping, QObject::tr("Damping"), ValueKind::Unitless, QStringLiteral("0.5"))
           .withTooltip(QObject::tr("How quickly it stops swinging, from 0 to 1; 0.5 gives a slight swing"))
           .withSlider(0.0, 1.0, 2),
+      // While the design has a direction and an item is picked: it hangs.
+      noteInput(
+          kDrop,
+          [](const CommandState& state) {
+            return hasDirection(state) && !state.items(kItem).isEmpty()
+                       ? InputNote{QString(), {QObject::tr("Drop Again")}, {}}
+                       : InputNote{};
+          },
+          [shared](int, const CommandState&, const CommandContext&) {
+            if (shared->dropAgain) {
+              shared->dropAgain();
+            }
+          })
+          .withFieldColumn()
+          .withTooltip(QObject::tr("Puts the item back on its route and lets it fall again")),
       checkInput(kStartPinned, QObject::tr("Start Pinned"), true)
           .withHeading(QObject::tr("Ends"))
           .withTooltip(QObject::tr("The item's first node stays where it is")),

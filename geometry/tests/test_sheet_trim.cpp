@@ -544,6 +544,54 @@ void overlapping_relief_tools() {
   CHECK(both_aliases);
 }
 
+// A panel bounded by an ellipse's arc around the end of its major axis,
+// trimmed by a hole elsewhere (mitcad#6262): the arc's history is found on
+// whatever turn its parameters lie, as a trim in a mirrored chart leaves them
+// negative.
+void ellipse_arc_on_any_turn() {
+  area_context = "ellipse arc on any turn";
+  Segment ellipse;
+  ellipse.kind = SegmentKind::EllipseArc;
+  ellipse.center = {0, 0};
+  ellipse.radius = 4;
+  ellipse.minor_radius = 2;
+  Segment chord;
+  chord.kind = SegmentKind::Line;
+  chord.start = {-4 * std::cos(1.0), -2 * std::sin(1.0)};
+  chord.end = {-4 * std::cos(1.0), 2 * std::sin(1.0)};
+  for (const double middle : {-3 * kPi, -kPi, kPi, 3 * kPi}) {
+    const ParamSpan range{middle - 1, middle + 1};
+    ellipse.start_angle = range.first;
+    ellipse.end_angle = range.last;
+    MaterialLoop outline;
+    outline.edges.push_back({{"arc", 0}, {ellipse, range}});
+    outline.edges.push_back({{"chord", 0}, {chord, {0, 1}}});
+    MaterialRegion cap;
+    cap.loops.push_back(outline);
+    SheetTrimSpec spec;
+    spec.domains.push_back({{SheetDomainKind::Panel, "F2", 0}, {cap}, {}});
+    spec.tools = {named(circle_region(-3, 0, 0.3), "hole")};
+    const auto cut = sheet_trim_domain(spec);
+    CHECK_NEAR_TOL(total_area(cut), 8 * (1 - std::sin(1.0) * std::cos(1.0)) - 0.09 * kPi, 1.0e-9);
+    check_lineage(cut);
+    int arcs = 0;
+    for (const auto& region : cut.domains[0].regions) {
+      for (const auto& loop : region.loops) {
+        for (const auto& edge : loop.edges) {
+          for (const auto& source : edge.lineage) {
+            if (source.source.piece.curve == "arc") {
+              ++arcs;
+              CHECK_NEAR_TOL(std::min(source.span.first, source.span.last), range.first, 1.0e-9);
+              CHECK_NEAR_TOL(std::max(source.span.first, source.span.last), range.last, 1.0e-9);
+            }
+          }
+        }
+      }
+    }
+    CHECK(arcs == 1);
+  }
+}
+
 void invalid_seams_and_cancellation() {
   area_context = "invalid inputs and cancellation";
   auto spec = l_sheet();
@@ -582,6 +630,7 @@ MITCAD_BUNDLED_TEST(sheet_trim) {
   test::guarded("sheet trim bounded periodic rational splines", periodic_spline_transport);
   test::guarded("sheet trim concave corner union", concave_corner_union);
   test::guarded("sheet trim overlapping relief tools", overlapping_relief_tools);
+  test::guarded("sheet trim ellipse arc on any turn", ellipse_arc_on_any_turn);
   test::guarded("sheet trim invalid inputs and cancellation", invalid_seams_and_cancellation);
   if (test::failures == 0) {
     std::puts("test_sheet_trim: all checks passed");

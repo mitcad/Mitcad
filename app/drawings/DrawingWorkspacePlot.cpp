@@ -9,7 +9,9 @@
 //
 // Page setup in the sheet's panel (mitcad#5225, app/COMMANDS.md "2D
 // drafting: page setup and plot styles"): the sheet's plot settings as
-// rows of the panel after Template, each change one model command.
+// rows of the panel after Template, each change one model command. Plot
+// Style Table's Edit… and the Drawing tab's Plot Style Tables… open the Plot
+// Style Table editor (mitcad#5328, PlotStyleTableDialog.hpp).
 #include "DrawingWorkspace.hpp"
 
 #include <algorithm>
@@ -22,14 +24,16 @@
 #include <QHash>
 #include <QIcon>
 #include <QJsonArray>
+#include <QJsonDocument>
 #include <QJsonValue>
 #include <QLabel>
 #include <QLineEdit>
 #include <QScrollBar>
 #include <QSignalBlocker>
 #include <QStringList>
+#include <QRect>
 #include <QStyle>
-#include <QTimer>
+#include <QStyleOption>
 #include <QToolButton>
 #include <QVBoxLayout>
 #include <QVariant>
@@ -40,6 +44,8 @@
 #include "../framework/ModelMessages.hpp"
 #include "../framework/Theme.hpp"
 #include "../framework/UserText.hpp"
+#include "DrawingSheetView.hpp"
+#include "PlotStyleTableDialog.hpp"
 
 namespace mitcad::drawings {
 
@@ -193,7 +199,7 @@ QStringList DrawingWorkspace::sheetPlotStyleNames() const {
 void DrawingWorkspace::runPlotSettingsCommand(const QJsonObject& command) {
   // After the signal that asked for it: its answer builds the panel again,
   // and a refusal (said in the status bar) puts back what it showed.
-  QTimer::singleShot(0, this, [this, command] {
+  afterEvent([this, command] {
     if (!isOpen()) {
       return;
     }
@@ -257,7 +263,7 @@ void DrawingWorkspace::addPlotSettingsRows() {
   }
 
   // Plot Style Table: None first, the drawing's own tables and MitCad's,
-  // a table the sheet names that is not there, then Load….
+  // a table the sheet names that is not there, then Load… and Edit….
   const QString ownTable = settings.value(QStringLiteral("style_table")).toString();
   auto* table = new QComboBox;
   table->setObjectName(QStringLiteral("drawingPlotStyleTable"));
@@ -272,15 +278,24 @@ void DrawingWorkspace::addPlotSettingsRows() {
   }
   table->addItem(tr("Load…"), QString());
   const int loadIndex = table->count() - 1;
+  // The Plot Style Table editor on the sheet's table (mitcad#5328).
+  table->addItem(tr("Edit…"), QString());
+  const int editIndex = table->count() - 1;
   table->setCurrentIndex(ownTable.isEmpty() ? 0 : table->findData(ownTable, Qt::UserRole, Qt::MatchFixedString));
-  connect(table, &QComboBox::activated, this, [this, table, loadIndex, edit, drawing, sheet](int index) {
+  connect(table, &QComboBox::activated, this, [this, table, loadIndex, editIndex, edit, drawing, sheet](int index) {
+    if (index == editIndex) {
+      // After the popup has closed; the panel is built again when the
+      // editor closes, its choice the sheet's table again.
+      QTimer::singleShot(0, this, [this] { editPlotStyleTables(); });
+      return;
+    }
     if (index != loadIndex) {
       edit(QStringLiteral("style_table"), table->itemData(index).toString());
       return;
     }
     // The system's open dialog after the popup has closed; the file read
     // into the drawing and taken by the sheet in one undo step.
-    QTimer::singleShot(0, this, [this, drawing, sheet] {
+    afterEvent([this, drawing, sheet] {
       const QString path = dialogOpenFileName(this, tr("Load Plot Style Table"),
                                               dialogStartFolder(DialogGroup::Import, QDir::homePath()),
                                               tr("Plot style tables (*.ctb *.stb);;All files (*)"));
@@ -364,6 +379,93 @@ void DrawingWorkspace::addPlotSettingsRows() {
   }
 }
 
+void DrawingWorkspace::editPlotStyleTables() {
+  if (!isOpen() || m_cutSheet) {
+    return;
+  }
+  if (!m_host.canChangeModel()) {
+    setStatus(m_host.changeBlockedReason(), true);
+    fillPanel();
+    return;
+  }
+  const QString drawing = m_drawing;
+  PlotStyleHost host;
+  host.setup = [this, drawing](const QString& table) {
+    QJsonObject query{{QStringLiteral("query"), QStringLiteral("drafting_plot_setup")},
+                      {QStringLiteral("drawing"), drawing}};
+    if (!table.isEmpty()) {
+      query.insert(QStringLiteral("table"), table);
+    }
+    return draftingQuery(query);
+  };
+  // As run(), a refusal said in the editor instead of the status bar behind
+  // it.
+  host.run = [this, drawing](const QJsonObject& fields, QJsonObject* result, QString* error) {
+    if (!m_host.canChangeModel()) {
+      *error = m_host.changeBlockedReason();
+      return false;
+    }
+    QJsonObject command = fields;
+    command.insert(QStringLiteral("cmd"), QStringLiteral("drafting_plot_style_table"));
+    command.insert(QStringLiteral("drawing"), drawing);
+    qDebug().noquote() << QStringLiteral("Drawing command: %1")
+                              .arg(QString::fromUtf8(QJsonDocument(command).toJson(QJsonDocument::Compact)));
+    if (m_host.runModelCommand(command, result)) {
+      return true;
+    }
+    if (!m_host.lastCancelled()) {
+      qDebug().noquote() << QStringLiteral("Drawing command refused: %1").arg(m_host.lastError());
+      *error = mitcad::modelMessage(userText(m_host.lastError()));
+    }
+    m_sheetView->clearEdit();
+    return false;
+  };
+  // It opens on the table the shown sheet plots with.
+  QString table;
+  for (const QJsonValue& value : host.setup(QString()).value(QStringLiteral("sheets")).toArray()) {
+    const QJsonObject sheet = value.toObject();
+    if (sheet.value(QStringLiteral("sheet")).toInt(-1) == m_sheet) {
+      table = sheet.value(QStringLiteral("settings")).toObject().value(QStringLiteral("style_table")).toString();
+    }
+  }
+  PlotStyleTableDialog dialog(host, table, this);
+  prepareModal(&dialog);
+  execDialog(&dialog);
+  // The tables the panel lists and the choice that opened the editor.
+  if (isOpen()) {
+    fillPanel();
+  }
+}
+
+int DrawingWorkspace::fieldTextInset() const {
+  // Where a line edit of the panel's style starts its text (mitcad#5381):
+  // its contents as the style lays them out (a style sheet's padding
+  // too), its text margins and QLineEdit's own 2 px round its text.
+  QLineEdit probe;
+  probe.setFont(m_panel->font());
+  probe.ensurePolished();
+  QStyleOptionFrame option;
+  option.initFrom(&probe);
+  option.rect = QRect(QPoint(0, 0), probe.sizeHint());
+  option.lineWidth = probe.hasFrame() ? probe.style()->pixelMetric(QStyle::PM_DefaultFrameWidth, &option, &probe) : 0;
+  option.midLineWidth = 0;
+  option.state |= QStyle::State_Sunken;
+  option.features = QStyleOptionFrame::None;
+  const QRect contents = probe.style()->subElementRect(QStyle::SE_LineEditContents, &option, &probe);
+  constexpr int kOwnMargin = 2;
+  return std::max(0, contents.left() + probe.textMargins().left() + kOwnMargin);
+}
+
+void DrawingWorkspace::alignWithFields(QLabel* value) const {
+  value->setIndent(fieldTextInset());
+}
+
+QLabel* DrawingWorkspace::panelValue(const QString& text) const {
+  auto* value = new QLabel(text);
+  alignWithFields(value);
+  return value;
+}
+
 int DrawingWorkspace::panelFormWidth() const {
   // The panel's width less its margins (8 each side) and, as the fields
   // scroll in a narrow window, the scroll bar and the gap kept before it.
@@ -396,7 +498,9 @@ void DrawingWorkspace::addFittedRow(const QString& text, QWidget* control) {
     need = std::max(need, edit->fontMetrics().horizontalAdvance(edit->text()) + 16);
   } else if (auto* value = qobject_cast<QLabel*>(control)) {
     value->setWordWrap(true);
-    need = std::max(need, std::min(value->fontMetrics().horizontalAdvance(value->text()), form / 2));
+    // Its text where the fields' values start (mitcad#5381).
+    alignWithFields(value);
+    need = std::max(need, std::min(value->indent() + value->fontMetrics().horizontalAdvance(value->text()), form / 2));
   }
   const int spacing = 8;
   if (labelWidth * 100 <= form * 45 && labelWidth + spacing + need <= form) {

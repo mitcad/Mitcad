@@ -21,7 +21,7 @@ fi
 ui_init "$1" "$3"
 cli=$2
 UI_TIMEOUT=240
-export MITCAD_TEST_WORK=$UI_ROOT/files MITCAD_TEST_STEP_MS=100
+export MITCAD_TEST_WORK=$UI_ROOT/files
 mkdir -p "$MITCAD_TEST_WORK"
 for name in a b; do
   "$cli" run "$here/ui-scripts/start-page.json" --save "$MITCAD_TEST_WORK/open-$name.mitcad" \

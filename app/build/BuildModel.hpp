@@ -130,6 +130,8 @@ struct BuildPart {
 };
 
 QVector<BuildPart> buildParts(const CommandContext& context);
+// The parts of a build_parts answer's `parts`.
+QVector<BuildPart> buildPartsOf(const QJsonArray& entries);
 // Whether the design has BUILD parts (false when the model cannot say).
 bool hasBuildParts(const CommandContext& context);
 // The BUILD part an item of the view belongs to: the component its
@@ -141,7 +143,8 @@ QVector<BuildPart> partsOf(const Selection& items, const CommandContext& context
 QJsonArray junctions(const CommandContext& context);
 // Where a junction is in the design: its part A's frame there.
 std::optional<gp_Pnt> junctionPoint(const QJsonObject& junction);
-// "L junction of Part1 and Part2", with ", connected" when it has connectors.
+// "L junction of Part1 and Part2", with ", connected" when it has connectors
+// (many junctions: readDesign, build/DesignRead.hpp).
 QString junctionText(const QJsonObject& junction, const CommandContext& context);
 
 // --- Answers of build_preview
@@ -164,5 +167,15 @@ TopoDS_Shape boxAlong(const Frame& frame, double width, double height, double le
 // mitcad#1940); empty when OCCT cannot make it.
 TopoDS_Shape arrowAlong(const gp_Pnt& from, const gp_Dir& direction, double length);
 QJsonArray pointJson(const gp_Pnt& point);
+
+// --- End A and End B in the view (mitcad#6293)
+
+// An end (`a`, `b`) by the name the From and End choices give it, in the
+// interface language.
+QString endLabel(const QString& end);
+// The marks of the ends a From choice names, for a panel's previewMarkers
+// ([{label, point}]): of an answer's `from_ends` ({a, b} in the design), an
+// end it does not have left out.
+QJsonArray fromEndMarkers(const QJsonValue& fromEnds);
 
 } // namespace mitcad::build

@@ -43,6 +43,7 @@ const std::pair<const char*, const char*> kShortLabels[] = {
     {"make.split_for_bed", QT_TRANSLATE_NOOP("RibbonLabel", "Split")},
     {"make.print_regions", QT_TRANSLATE_NOOP("RibbonLabel", "Regions")},
     {"make.support_regions", QT_TRANSLATE_NOOP("RibbonLabel", "Supports")},
+    {"make.print_appearance", QT_TRANSLATE_NOOP("RibbonLabel", "Relief")},
     // Manage
     {"solid.parameters", QT_TRANSLATE_NOOP("RibbonLabel", "Parameters")},
     {"solid.configurations", QT_TRANSLATE_NOOP("RibbonLabel", "Configs")},
@@ -56,7 +57,7 @@ const std::pair<const char*, const char*> kShortLabels[] = {
     {"sketch.dimension", QT_TRANSLATE_NOOP("RibbonLabel", "Dimension")},
     {"sketch.fillet", QT_TRANSLATE_NOOP("RibbonLabel", "Fillet")},
     {"sketch.constraint.horizontal_vertical", QT_TRANSLATE_NOOP("RibbonLabel", "Horiz/Vert")},
-    {"sketch.constraint.perpendicular", QT_TRANSLATE_NOOP("RibbonLabel", "Perpend.")},
+    {"sketch.constraint.perpendicular", QT_TRANSLATE_NOOP("RibbonLabel", "Perpendicular")},
     {"sketch.insert_dxf", QT_TRANSLATE_NOOP("RibbonLabel", "DXF")},
     {"sketch.finish", QT_TRANSLATE_NOOP("RibbonLabel", "Finish")},
     {"sketch.cancel", QT_TRANSLATE_NOOP("RibbonLabel", "Cancel")},
@@ -100,6 +101,10 @@ const std::pair<const char*, const char*> kShortLabels[] = {
     {"solid.materials", QT_TRANSLATE_NOOP("RibbonLabel", "Materials")},
     {"file.design_properties", QT_TRANSLATE_NOOP("RibbonLabel", "Properties")},
     {"sheet.export_bend_table", QT_TRANSLATE_NOOP("RibbonLabel", "Bend Table")},
+    // Send to a manufacturing service (mitcad#2043): the company alone, for
+    // a toolbar where the user makes the menu entry a button.
+    {"make.send_to_jlccnc", QT_TRANSLATE_NOOP("RibbonLabel", "JLCCNC")},
+    {"sheet.send_to_jlccnc", QT_TRANSLATE_NOOP("RibbonLabel", "JLCCNC")},
     // The Assembly tab's wide Assemble group and its Insert group
     // (mitcad#2859): names too long under an icon in some languages.
     {"assemble.as_built_joint", QT_TRANSLATE_NOOP("RibbonLabel", "As-Built")},
@@ -108,6 +113,35 @@ const std::pair<const char*, const char*> kShortLabels[] = {
     {"assemble.drive_joint", QT_TRANSLATE_NOOP("RibbonLabel", "Drive")},
     {"assemble.animate_joint", QT_TRANSLATE_NOOP("RibbonLabel", "Animate")},
     {"insert.library_component", QT_TRANSLATE_NOOP("RibbonLabel", "Library")},
+    // The Simulate workspace's long names (mitcad#1335): cut under their icons
+    // in some languages.
+    {"simulate.edit_study", QT_TRANSLATE_NOOP("RibbonLabel", "Edit")},
+    {"simulate.material", QT_TRANSLATE_NOOP("RibbonLabel", "Material")},
+    {"simulate.mesh_settings", QT_TRANSLATE_NOOP("RibbonLabel", "Mesh")},
+    // Optimize Infill (mitcad#6068).
+    {"simulate.optimize_infill", QT_TRANSLATE_NOOP("RibbonLabel", "Infill")},
+    // The flow studies (mitcad#6074).
+    {"simulate.flow_parameters", QT_TRANSLATE_NOOP("RibbonLabel", "Parameters")},
+    {"simulate.flow_range", QT_TRANSLATE_NOOP("RibbonLabel", "Range")},
+    {"simulate.keep_result", QT_TRANSLATE_NOOP("RibbonLabel", "Keep")},
+    {"simulate.compare_results", QT_TRANSLATE_NOOP("RibbonLabel", "Compare")},
+    {"simulate.propeller_point", QT_TRANSLATE_NOOP("RibbonLabel", "Operation")},
+    {"simulate.propeller_results", QT_TRANSLATE_NOOP("RibbonLabel", "Results")},
+    {"simulate.pump_point", QT_TRANSLATE_NOOP("RibbonLabel", "Operation")},
+    {"simulate.pump_results", QT_TRANSLATE_NOOP("RibbonLabel", "Results")},
+    {"simulate.airflow_results", QT_TRANSLATE_NOOP("RibbonLabel", "Results")},
+    // Aerodynamics studies (mitcad#6073, mitcad#6077).
+    {"simulate.aircraft_controls", QT_TRANSLATE_NOOP("RibbonLabel", "Controls")},
+    {"simulate.aircraft_balance", QT_TRANSLATE_NOOP("RibbonLabel", "Balance")},
+    {"simulate.aircraft_conditions", QT_TRANSLATE_NOOP("RibbonLabel", "Conditions")},
+    {"simulate.aerodynamics_results", QT_TRANSLATE_NOOP("RibbonLabel", "Results")},
+    {"simulate.flight_modes", QT_TRANSLATE_NOOP("RibbonLabel", "Modes")},
+    // Fatigue studies (mitcad#6150).
+    {"simulate.fatigue_cycles", QT_TRANSLATE_NOOP("RibbonLabel", "Cycles")},
+    {"simulate.fatigue_settings", QT_TRANSLATE_NOOP("RibbonLabel", "S-N Curve")},
+    {"simulate.fatigue_results", QT_TRANSLATE_NOOP("RibbonLabel", "Results")},
+    // Bolt Preload (mitcad#3278).
+    {"simulate.bolt", QT_TRANSLATE_NOOP("RibbonLabel", "Bolt")},
     // The Surface tab's Curves group (mitcad#3532); Offset Curve keeps its
     // name, Offset being Offset Plane's label on the same tab.
     {"surface.curve_on_face", QT_TRANSLATE_NOOP("RibbonLabel", "On Face")},
@@ -222,7 +256,10 @@ const std::pair<const char*, const char*> kShortLabels[] = {
     {"inspect.terrain_volume", QT_TRANSLATE_NOOP("RibbonLabel", "Terrain Volume")},
     {"inspect.zebra", QT_TRANSLATE_NOOP("RibbonLabel", "Zebra")},
     {"make.cam_chamfer_2d", QT_TRANSLATE_NOOP("RibbonLabel", "2D Chamfer")},
+    {"make.cam_deburr", QT_TRANSLATE_NOOP("RibbonLabel", "Deburr")},
     {"make.cam_facing", QT_TRANSLATE_NOOP("RibbonLabel", "Facing")},
+    {"make.cam_helical_bore", QT_TRANSLATE_NOOP("RibbonLabel", "Helical Bore")},
+    {"make.cam_thread_mill", QT_TRANSLATE_NOOP("RibbonLabel", "Thread Mill")},
     {"make.cam_nest_parts", QT_TRANSLATE_NOOP("RibbonLabel", "Nest Parts")},
     {"make.cam_pattern", QT_TRANSLATE_NOOP("RibbonLabel", "New Pattern")},
     {"make.cam_pocket", QT_TRANSLATE_NOOP("RibbonLabel", "Pocket")},
@@ -230,11 +267,18 @@ const std::pair<const char*, const char*> kShortLabels[] = {
     {"make.cam_post", QT_TRANSLATE_NOOP("RibbonLabel", "Post Process")},
     {"make.cam_raster_finish", QT_TRANSLATE_NOOP("RibbonLabel", "Raster Finishing")},
     {"make.cam_rest", QT_TRANSLATE_NOOP("RibbonLabel", "Rest Machining")},
+    // Its name, Round Finishing, is a pixel wider than the room: the name's
+    // first word, no other label's on the CNC tab (mitcad#6279).
+    //: The caption of Round Finishing under its toolbar icon: finishing in passes round a center.
+    {"make.cam_round_finish", QT_TRANSLATE_NOOP("RibbonLabel", "Round")},
+    {"make.cam_turn_drill", QT_TRANSLATE_NOOP("RibbonLabel", "Turn Drill")},
+    {"make.cam_trace", QT_TRANSLATE_NOOP("RibbonLabel", "Trace")},
     {"make.cam_turn_face", QT_TRANSLATE_NOOP("RibbonLabel", "Turn Facing")},
     {"make.cam_turn_finish", QT_TRANSLATE_NOOP("RibbonLabel", "Turn Finishing")},
     {"make.cam_turn_groove", QT_TRANSLATE_NOOP("RibbonLabel", "Grooving")},
     {"make.cam_turn_part_off", QT_TRANSLATE_NOOP("RibbonLabel", "Parting Off")},
     {"make.cam_turn_thread", QT_TRANSLATE_NOOP("RibbonLabel", "Threading")},
+    {"make.cam_v_carve", QT_TRANSLATE_NOOP("RibbonLabel", "V-Carve")},
     {"make.datum_label", QT_TRANSLATE_NOOP("RibbonLabel", "Datum Label")},
     {"make.hole_callout", QT_TRANSLATE_NOOP("RibbonLabel", "Hole Callout")},
     {"make.material_note", QT_TRANSLATE_NOOP("RibbonLabel", "Material Note")},
@@ -251,6 +295,7 @@ const std::pair<const char*, const char*> kShortLabels[] = {
     {"sheet.flat_pack", QT_TRANSLATE_NOOP("RibbonLabel", "Flat Pack")},
     {"sheet.glue_flap", QT_TRANSLATE_NOOP("RibbonLabel", "Glue Flap")},
     {"sheet.hem", QT_TRANSLATE_NOOP("RibbonLabel", "Hem")},
+    {"sheet.insert_parts", QT_TRANSLATE_NOOP("RibbonLabel", "Sheet Parts")},
     {"sheet.kerf_bend", QT_TRANSLATE_NOOP("RibbonLabel", "Kerf Bend")},
     {"sheet.lofted_flange", QT_TRANSLATE_NOOP("RibbonLabel", "Lofted Flange")},
     {"sheet.punch", QT_TRANSLATE_NOOP("RibbonLabel", "Punch")},
@@ -359,6 +404,7 @@ const std::pair<const char*, const char*> kShortLabels[] = {
     {"solid.web", QT_TRANSLATE_NOOP("RibbonLabel", "Web")},
     {"surface.blend", QT_TRANSLATE_NOOP("RibbonLabel", "Blend Surface")},
     {"surface.fair", QT_TRANSLATE_NOOP("RibbonLabel", "Fair Surface")},
+    {"surface.flatten", QT_TRANSLATE_NOOP("RibbonLabel", "Flatten")},
     {"surface.helix", QT_TRANSLATE_NOOP("RibbonLabel", "Surface Helix")},
     {"surface.loft", QT_TRANSLATE_NOOP("RibbonLabel", "Surface Loft")},
     {"surface.match", QT_TRANSLATE_NOOP("RibbonLabel", "Match Surface")},
@@ -428,6 +474,7 @@ const std::pair<const char*, const char*> kShortLabels[] = {
     {"sketch.edit_mirror_3d", QT_TRANSLATE_NOOP("RibbonLabel", "Edit Pattern")},
     {"sketch.edit_rectangular_pattern_3d", QT_TRANSLATE_NOOP("RibbonLabel", "Edit Pattern")},
     {"sketch.edit_circular_pattern_3d", QT_TRANSLATE_NOOP("RibbonLabel", "Edit Pattern")},
+    {"sketch.move_3d", QT_TRANSLATE_NOOP("RibbonLabel", "Move/Copy")},
     {"solid.wrap_body", QT_TRANSLATE_NOOP("RibbonLabel", "Wrap Body")},
     {"tools.preferences.cloud", QT_TRANSLATE_NOOP("RibbonLabel", "Preferences: Git")},
     // Surface's Projected Curve (mitcad#4962), as the curves above.
@@ -467,13 +514,39 @@ const std::pair<const char*, const char*> kShortLabels[] = {
     // The drawing view sketch's commands in Drawing › Geometry (mitcad#5811,
     // mitcad#5882): whole in English, but Sketch Line, Sketch Circle, Hatch
     // Fill, Finish Sketch and Cancel Sketch were too wide under the icon in
-    // 15 languages. The label is the name in English and the name's head
-    // noun or verb ("Line", "Finish") where the name does not fit.
+    // 15 languages. The label is the name in English and a shorter form of
+    // it where the name does not fit: a verb ("Finish"), or for the line,
+    // the circle and the hatch one that is not the drawing's own Line,
+    // Circle or Hatch on the same tab (mitcad#6451).
     {"drawing.sketch_line", QT_TRANSLATE_NOOP("RibbonLabel", "Sketch Line")},
     {"drawing.sketch_circle", QT_TRANSLATE_NOOP("RibbonLabel", "Sketch Circle")},
     {"drawing.sketch_hatch", QT_TRANSLATE_NOOP("RibbonLabel", "Hatch Fill")},
     {"drawing.sketch_finish", QT_TRANSLATE_NOOP("RibbonLabel", "Finish Sketch")},
     {"drawing.sketch_cancel", QT_TRANSLATE_NOOP("RibbonLabel", "Cancel Sketch")},
+    // The drafting commands' names over or near the room (mitcad#6414).
+    // Plot Style Tables… and Sketch Rectangle are whole in English in
+    // Segoe UI only, so their labels are shorter in English too; Sketch
+    // Rect. and Sketch Dim. stay apart from the drawing's own Rectangle and
+    // Dimension on the same tab: no one or two whole words of the names are
+    // both apart from those and narrow enough (mitcad#6451). Each label
+    // takes at most nine tenths of the room (ribbon_label_fit's
+    // kRoomyLabels).
+    {"drawing.plot_style_tables", QT_TRANSLATE_NOOP("RibbonLabel", "Plot Styles")},
+    {"drawing.sketch_rectangle", QT_TRANSLATE_NOOP("RibbonLabel", "Sketch Rect.")},
+    {"drawing.sketch_constraint", QT_TRANSLATE_NOOP("RibbonLabel", "Constraint")},
+    {"drawing.sketch_dimension", QT_TRANSLATE_NOOP("RibbonLabel", "Sketch Dim.")},
+    {"drawing.sketch_line_type", QT_TRANSLATE_NOOP("RibbonLabel", "Line Type")},
+    {"drawing.sketch_delete", QT_TRANSLATE_NOOP("RibbonLabel", "Delete")},
+    // Sketch Mode and its tab's constraints; those the Design sketch has
+    // too share its labels.
+    {"drafting.sketch_mode", QT_TRANSLATE_NOOP("RibbonLabel", "Sketch Mode")},
+    {"drafting.constraint_horizontal", QT_TRANSLATE_NOOP("RibbonLabel", "Horizontal")},
+    {"drafting.constraint_vertical", QT_TRANSLATE_NOOP("RibbonLabel", "Vertical")},
+    {"drafting.constraint_parallel", QT_TRANSLATE_NOOP("RibbonLabel", "Parallel")},
+    {"drafting.constraint_perpendicular", QT_TRANSLATE_NOOP("RibbonLabel", "Perpendicular")},
+    {"drafting.constraint_concentric", QT_TRANSLATE_NOOP("RibbonLabel", "Concentric")},
+    {"drafting.constraint_collinear", QT_TRANSLATE_NOOP("RibbonLabel", "Collinear")},
+    {"drafting.delete_constraints", QT_TRANSLATE_NOOP("RibbonLabel", "Delete")},
     // The sketch repair commands in Sketch › Modify (mitcad#5835,
     // mitcad#5942): whole in English, but Join Open Ends, Merge Regions and
     // Check Sketch were too wide under the icon in 27 languages (55 labels).
@@ -483,6 +556,42 @@ const std::pair<const char*, const char*> kShortLabels[] = {
     {"sketch.join_open_ends", QT_TRANSLATE_NOOP("RibbonLabel", "Join Open Ends")},
     {"sketch.merge_regions", QT_TRANSLATE_NOOP("RibbonLabel", "Merge Regions")},
     {"sketch.check", QT_TRANSLATE_NOOP("RibbonLabel", "Check Sketch")},
+    // Drawing Sketch in Drawing › Geometry (mitcad#5811, mitcad#6221): whole
+    // in English, but too wide under the icon in six languages. The label is
+    // the name in English and where it fits, else a shorter form of it (its
+    // head noun, Sketch, in the language's word).
+    {"drawing.sketch", QT_TRANSLATE_NOOP("RibbonLabel", "Drawing Sketch")},
+    // The Simulate workspace's Thermal Settings and Heat Generation: whole in
+    // English in Segoe UI only, so their labels are shorter in English too,
+    // at most nine tenths of the room in every language (ribbon_label_fit's
+    // kRoomyLabels). The rest are whole in English; their label is the name,
+    // shorter in the languages where the name came within 3 px of the room.
+    {"simulate.thermal_settings", QT_TRANSLATE_NOOP("RibbonLabel", "Thermal Set.")},
+    {"simulate.heat_generation", QT_TRANSLATE_NOOP("RibbonLabel", "Heat Gen.")},
+    {"simulate.copy_study", QT_TRANSLATE_NOOP("RibbonLabel", "Copy Study")},
+    {"simulate.elastic", QT_TRANSLATE_NOOP("RibbonLabel", "Elastic Support")},
+    {"simulate.point_mass", QT_TRANSLATE_NOOP("RibbonLabel", "Point Mass")},
+    {"simulate.propeller_load", QT_TRANSLATE_NOOP("RibbonLabel", "Propeller Load")},
+    {"simulate.cancel_range", QT_TRANSLATE_NOOP("RibbonLabel", "Cancel Range")},
+    {"make.infill_zones", QT_TRANSLATE_NOOP("RibbonLabel", "Infill Zones")},
+    // The Simulate workspace's buttons whose names are over the room in
+    // English too: elided in nearly every language. Among kRoomyLabels.
+    {"simulate.nonlinear_settings", QT_TRANSLATE_NOOP("RibbonLabel", "Nonlinear Set.")},
+    {"simulate.topology_settings", QT_TRANSLATE_NOOP("RibbonLabel", "Topology Set.")},
+    {"simulate.load_displacement", QT_TRANSLATE_NOOP("RibbonLabel", "Load–Displ.")},
+    {"simulate.temperature_history", QT_TRANSLATE_NOOP("RibbonLabel", "Over Time")},
+    // The Symbol Library's commands (mitcad#6225) pinned to the toolbar, each
+    // by words of its name (mitcad#6444; Search Symbols whole is too wide);
+    // the drawing's Add Symbol has its own ("Symbol") under the Blocks
+    // group's caption.
+    {"sketch.add_symbol", QT_TRANSLATE_NOOP("RibbonLabel", "Add Symbol")},
+    {"sketch.symbol_search", QT_TRANSLATE_NOOP("RibbonLabel", "Search")},
+    {"sketch.export_symbol", QT_TRANSLATE_NOOP("RibbonLabel", "As Symbol")},
+    {"sketch.update_symbol", QT_TRANSLATE_NOOP("RibbonLabel", "Update")},
+    {"drafting.symbol_search", QT_TRANSLATE_NOOP("RibbonLabel", "Search")},
+    {"drafting.export_symbol", QT_TRANSLATE_NOOP("RibbonLabel", "As Symbol")},
+    {"drafting.update_symbol", QT_TRANSLATE_NOOP("RibbonLabel", "Update")},
+    {"tools.symbol_library", QT_TRANSLATE_NOOP("RibbonLabel", "Symbol Library")},
 };
 
 // Names at the edge of the room in English: whole under an icon in one
@@ -530,6 +639,30 @@ const std::pair<const char*, const char*> kEdgeNameLabels[] = {
     {"view.message_history", QT_TRANSLATE_NOOP("RibbonLabel", "Message History")},
     {"view.turn_down", QT_TRANSLATE_NOOP("RibbonLabel", "Turn View Down")},
     {"window.previous_design", QT_TRANSLATE_NOOP("RibbonLabel", "Previous Design")},
+    // The Simulate workspace's names whole in English whose translations are
+    // longer in some languages (mitcad#1335): a shorter label there, the
+    // name's translation elsewhere.
+    {"simulate.new_study", QT_TRANSLATE_NOOP("RibbonLabel", "New Study")},
+    {"simulate.study_settings", QT_TRANSLATE_NOOP("RibbonLabel", "Study Settings")},
+    {"simulate.cancel", QT_TRANSLATE_NOOP("RibbonLabel", "Cancel Solve")},
+    {"simulate.hide_results", QT_TRANSLATE_NOOP("RibbonLabel", "Hide Results")},
+    {"simulate.export_vtk", QT_TRANSLATE_NOOP("RibbonLabel", "Export VTK")},
+    {"simulate.find_bolts", QT_TRANSLATE_NOOP("RibbonLabel", "Find Bolts")},
+    {"simulate.show_mesh", QT_TRANSLATE_NOOP("RibbonLabel", "Show Mesh")},
+    {"simulate.generate_mesh", QT_TRANSLATE_NOOP("RibbonLabel", "Generate Mesh")},
+    {"simulate.load_cases", QT_TRANSLATE_NOOP("RibbonLabel", "Load Cases")},
+    {"simulate.report", QT_TRANSLATE_NOOP("RibbonLabel", "Save Report")},
+    {"simulate.print_report", QT_TRANSLATE_NOOP("RibbonLabel", "Print Report")},
+    {"simulate.idealise", QT_TRANSLATE_NOOP("RibbonLabel", "Beam or Shell")},
+    {"simulate.topology_shape", QT_TRANSLATE_NOOP("RibbonLabel", "Show Shape")},
+    {"simulate.topology_body", QT_TRANSLATE_NOOP("RibbonLabel", "Make Body")},
+    {"simulate.frictionless", QT_TRANSLATE_NOOP("RibbonLabel", "Frictionless")},
+    {"simulate.displacement", QT_TRANSLATE_NOOP("RibbonLabel", "Displacement")},
+    {"simulate.pin", QT_TRANSLATE_NOOP("RibbonLabel", "Pin")},
+    {"simulate.remote", QT_TRANSLATE_NOOP("RibbonLabel", "Remote Load")},
+    {"simulate.bearing", QT_TRANSLATE_NOOP("RibbonLabel", "Bearing Load")},
+    {"simulate.heat_flux", QT_TRANSLATE_NOOP("RibbonLabel", "Heat Flux")},
+    {"simulate.radiation", QT_TRANSLATE_NOOP("RibbonLabel", "Radiation")},
 };
 
 // The short labels whose English word means another thing on another

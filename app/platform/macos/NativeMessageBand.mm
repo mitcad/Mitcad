@@ -184,6 +184,7 @@ NSTrackingArea* hoverTracking(NSView* view) {
   // place gives its own).
   NSView* __weak _hovered;
   mitcad::NoticeHover _noticeHover;
+  bool _textHovered; // what textHovered was last called with (mitcad#6253)
 }
 
 - (instancetype)initWithFrame:(NSRect)frame {
@@ -307,6 +308,11 @@ NSTrackingArea* hoverTracking(NSView* view) {
   NSView* view = _hovered;
   const mitcad::MessageEntry* entry = nullptr;
   if (_log != nullptr && view != nil && !view.hidden) entry = view == _text ? _log->full() : _log->stub();
+  const bool overText = entry != nullptr && view == _text;
+  if (overText != _textHovered) {
+    _textHovered = overText;
+    if (textHovered) textHovered(overText);
+  }
   if (_noticeHover.update(entry != nullptr, entry != nullptr ? entry->feature : QString())) {
     if (noticeHovered) noticeHovered(_noticeHover.feature());
   }

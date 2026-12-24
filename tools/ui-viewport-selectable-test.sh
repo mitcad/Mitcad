@@ -27,8 +27,10 @@ cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 # The design in build/ui-viewport-selectable/ (overwritten by the next run).
 work=$root/build/ui-viewport-selectable
 mkdir -p "$work"
+# Without the design locks of a run stopped while its design was open (mitcad#6030).
+ui_clear_design_locks "$work"
 trap 'ui_cleanup' EXIT
-export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=100
+export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/viewport-selectable.mitcad-ui
 "$cli" run "$here/ui-scripts/viewport-selectable.json" --save "$work/selectable.mitcad" || exit 1
 ui_start_display

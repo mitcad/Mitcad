@@ -30,7 +30,7 @@ design=$UI_OUT/files/panel-busy-waiting.mitcad
 
 for layout in docked floating; do
   echo "--- $layout"
-  MITCAD_TEST_WORK=$UI_OUT/files MITCAD_TEST_STEP_MS=100 \
+  MITCAD_TEST_WORK=$UI_OUT/files \
     MITCAD_TEST_INPUT=$here/ui-scripts/panel-busy-waiting.mitcad-ui \
     ui_run_app "panel-busy-waiting-$layout" --ui=qt --no-recovery --no-mcp --chrome=$layout --open "$design"
   ui_expect_log '^Preview Extrude: waits for the model' "$layout: the next preview waits for another job"

@@ -2,7 +2,8 @@
 # Start action (mitcad#3546), New design in the Docked layout
 # (tools/ui-start-action-test.sh): the Start page's New Design runs by
 # itself once the window shows: a new design in the default units, in the
-# launch's window, the page left for it.
+# launch's window, the page left for it. MitCad made it, so a design opened
+# next takes its place (mitcad#6295): moved.mitcad of the runner.
 expect-ever '^Start page at launch: shown$' 30
 expect-ever '^Start action: new_design$' 30
 wait-log '^New document$' 30
@@ -13,4 +14,9 @@ expect-document-windows 1
 expect-document-frame-design open
 sleep 1000
 expect-never '^Open dialog'
+mark
+open-file '${MITCAD_TEST_WORK}/moved.mitcad'
+wait-log '^Opened .*moved\.mitcad$' 60
+wait-idle
+expect-document-windows 1
 expect-never 'TestDriver: FAIL'

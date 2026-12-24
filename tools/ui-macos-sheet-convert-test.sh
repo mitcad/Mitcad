@@ -21,7 +21,7 @@ UI_TIMEOUT=180
 export MITCAD_TEST_WORK=$UI_OUT/files
 mkdir -p "$MITCAD_TEST_WORK"
 "$cli" run "$here/ui-scripts/sheet-convert.json" --save "$MITCAD_TEST_WORK/tray.mitcad" || exit 1
-MITCAD_TEST_INPUT=$here/ui-scripts/sheet-convert.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$here/ui-scripts/sheet-convert.mitcad-ui \
   ui_run_app sheet-convert --ui=qt --no-recovery --no-mcp --open "$MITCAD_TEST_WORK/tray.mitcad"
 ui_expect_log '^Added Convert to Sheet Metal as F3$' 'the conversion was added'
 ui_expect_log '^TestDriver: done' 'a solid tray converted through the panel, its corners ripped'

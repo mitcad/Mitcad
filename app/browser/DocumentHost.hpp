@@ -15,6 +15,7 @@
 
 class QWidget;
 
+#include "../files/WorkTime.hpp"
 #include "../framework/Command.hpp"
 #include "../framework/GroupSeeThrough.hpp"
 #include "../framework/NoticeLevel.hpp"
@@ -82,6 +83,11 @@ public:
   // A job computes the model (P7; its caller waits in an event loop): a
   // call that comes from a queued signal meanwhile waits for it (whenIdle).
   virtual bool modelBusy() const = 0;
+  // A job holds the model and does not give way to a read of it
+  // (mitcad#6114): what reads the document from an event handler waits or
+  // is refused then (InputTurn.hpp). Unlike modelBusy, false while only a
+  // read in the background runs, which a read stops.
+  virtual bool modelHeld() const { return modelBusy(); }
   // Calls `call` once no job computes the model (soon when none does now),
   // unless `context` is gone by then.
   virtual void whenIdle(QObject* context, std::function<void()> call) = 0;
@@ -147,6 +153,13 @@ public:
                                    const QJsonObject& /*command*/) {
     return false;
   }
+  // A sketch already in the design that the running command uses (a loft
+  // section's, mitcad#4669: Section Sketches), edited without leaving the
+  // command as editSketchInCommand's is, nothing made and no input set:
+  // the panel is set aside while the sketch is edited, and Finish Sketch
+  // brings it back with its preview computed anew. False when the command
+  // `commandId` is not the one running or the sketch did not open.
+  virtual bool editSketchFromCommand(const QString& /*commandId*/, const QString& /*sketch*/) { return false; }
   // Whether the print windows can change the design now (mitcad#655): as
   // canChangeModel, and also while 3D Print's panel is open, which has no
   // preview and whose Edit... opens them; likewise beside the Material and
@@ -160,6 +173,10 @@ public:
   // Cloud design with the Reader right, a Community publication): no Edit in
   // Place is offered for its linked components (mitcad#3617).
   virtual bool designReadOnly() const { return !readOnlyReason().isEmpty(); }
+  // How long the design has been open and worked on since it was opened or
+  // made, in seconds (mitcad#6378, files/WorkTime.hpp); 0 for a host that
+  // does not count.
+  virtual DesignTimes designTimes() const { return {}; }
   // Which design is open: an id that changes whenever another design is
   // opened or a new one started (mitcad#452: BUILD's part placed last does
   // not carry over to the next design); empty when the host has none.
@@ -172,10 +189,25 @@ public:
   virtual void showFeatureStatus(const QString& message, NoticeLevel level, const QString& /*feature*/) {
     showStatus(message, level);
   }
+  // The same for a message that names its places itself (mitcad#3655: the
+  // screws of a connector that touch), painted while the pointer is over
+  // it. A host without a message band shows the message alone.
+  virtual void showPlacedStatus(const QString& message, NoticeLevel level, const QJsonArray& /*places*/) {
+    showStatus(message, level);
+  }
   // A message with details behind it (mitcad#4397; mitcad#4903: a
   // drawing's font substitutions): its row in the message history opens
   // them. A host without a message history shows the message alone.
   virtual void showDetailedStatus(const QString& message, NoticeLevel level, const MessageDetails& /*details*/) {
+    showStatus(message, level);
+  }
+  // An error about a command that was not sent (mitcad#5381: a value the
+  // drawing panel refused before its command ran), about that command's
+  // `subject` (MessageLog::commandSubject of the command it would have
+  // run), so that the same command's later success puts it right as it
+  // puts right the command's own refusal. A host without a message
+  // history shows the message alone.
+  virtual void showSubjectStatus(const QString& message, NoticeLevel level, const QString& /*subject*/) {
     showStatus(message, level);
   }
   // Whether the context menus offer Show Warning History (mitcad#4510:
@@ -383,6 +415,14 @@ public:
   // Save Component as Design (mitcad#1057): a component (uid, its name)
   // written as a design file the user chooses.
   virtual void saveComponentAsDesign(const QString& /*component*/, const QString& /*name*/) {}
+  // New Component's In Its Own File (mitcad#6002): the file asked for as
+  // Save Component as Design asks for it (`name` proposed, else the next
+  // free ComponentN), an empty component with the Component preset made in
+  // the active component, written there and replaced with a link to it as
+  // one undo step, and Edit in Place started on it when `editInPlace`.
+  // False when nothing was made (cancelled, or refused with the reason
+  // shown).
+  virtual bool newComponentInOwnFile(const QString& /*name*/, bool /*editInPlace*/) { return false; }
   // Save as Single Body (mitcad#3421): the solids the root (`occurrence`
   // empty) or an occurrence (its path, "O1/O4") shows, written as one body
   // of a design file the user chooses; `name` is the row's.
@@ -525,6 +565,12 @@ public:
   virtual void copyCamSetup(int /*setup*/) {}
   virtual bool hasCamSetupCopied() const { return false; }
   virtual void pasteCamSetup() {}
+  // CAM templates (idea C1): a setup's operations (`operations`; all of
+  // them and the setup itself when empty) saved in the user's library; a
+  // template's operations inserted into `setup` at `index`, or a setup's
+  // template made a new setup (`setup` 0).
+  virtual void saveCamTemplate(int /*setup*/, const QList<int>& /*operations*/) {}
+  virtual void insertCamTemplate(int /*setup*/, int /*index*/) {}
   virtual void setCurrentCamOperation(int /*operation*/) {}
   // Toolpath patterns (PT2, cam/MainWindowCamPattern.cpp): Pattern on some
   // of a mill setup's operations (their Browser rows, in the setup's
@@ -532,6 +578,13 @@ public:
   // `patterns`) edited in its panel.
   virtual void patternCamOperations(int /*setup*/, const QList<int>& /*operations*/) {}
   virtual void editCamPattern(int /*setup*/, int /*pattern*/) {}
+
+  // Simulation studies (mitcad#1335, simulate/MainWindowSimulate.cpp): an
+  // action on a study (`action`: activate, edit, check, solve, results)
+  // or on one of its supports or loads (`kind` support or load, `item`
+  // its name; `action` edit or delete).
+  virtual void runSimulationAction(const QString& /*action*/, const QString& /*study*/,
+                                   const QString& /*kind*/ = QString(), const QString& /*item*/ = QString()) {}
 
   // Forms (mitcad#1757, MainWindowForm.cpp): whether a body carries a
   // control cage kept from an import (an `.f3d` Form body's), and that cage

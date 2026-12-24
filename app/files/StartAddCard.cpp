@@ -40,6 +40,7 @@
 #include <QVBoxLayout>
 #include <QtLogging>
 
+#include "../agent/CloudInstructions.hpp"
 #include "../cloud/CloudCommunity.hpp"
 #include "../cloud/CloudDialogs.hpp"
 #include "../cloud/CloudSpaces.hpp"
@@ -288,6 +289,10 @@ void StartAddCard::build() {
   m_reviewNote->setObjectName(QStringLiteral("startAddReviewNote"));
   m_reviewNote->hide();
   column->addWidget(m_reviewNote);
+  m_partsNote = dimLine();
+  m_partsNote->setObjectName(QStringLiteral("startAddPartsNote"));
+  m_partsNote->hide();
+  column->addWidget(m_partsNote);
 
   // Add Project's three ways side by side.
   m_ways = new QWidget;
@@ -533,6 +538,9 @@ void StartAddCard::build() {
   m_warning->setWordWrap(true);
   setRoleStyleSheet(m_warning, ColorRole::WarningText);
   column->addWidget(m_warning);
+  // Publish Design's instructions for AI assistants (mitcad#5776).
+  m_instructions = new agent::PublishInstructionsChoice;
+  column->addWidget(m_instructions);
 
   // The move form's choices (mitcad#2486), as Move Project's dialog asked
   // them: what to upload, and one project or a project per folder.
@@ -664,6 +672,14 @@ void StartAddCard::showPublish(const spaces::Group& group, Publish publish) {
   m_subtitle->setText(m_publish.untitled ? moving::publishSaveText() : moving::publishCopyText());
   // How it differs from Submit to Community Library (mitcad#2777).
   m_reviewNote->show();
+  // The design's parts that keep their own licence (mitcad#6093).
+  m_partsNote->hide();
+  publication::readLicensedParts(this, {m_publish.design}, [this, design = m_publish.design](const QStringList& parts) {
+    if (m_publish.design == design) {
+      m_partsNote->setText(moving::licensedPartsText(parts));
+      m_partsNote->setVisible(!parts.isEmpty());
+    }
+  });
   m_name->setText(name);
   m_name->selectAll();
   m_create->setText(tr("Publish"));
@@ -671,6 +687,9 @@ void StartAddCard::showPublish(const spaces::Group& group, Publish publish) {
   // category with it.
   m_descriptionRow->show();
   m_categoryRow->show();
+  // The project's and the design's instructions for AI assistants, when
+  // there are some: each goes only when checked (mitcad#5776).
+  m_instructions->setDesign(m_publish.design);
   readCategories();
   fillGroups();
   // Suggest with AI while the chat's agent takes a message (mitcad#2609);
@@ -801,6 +820,7 @@ void StartAddCard::fill(const spaces::Group& group, const QString& parentId, Way
   // shows them), and its progress only while it publishes.
   m_suggestNote->hide();
   m_reviewNote->hide();
+  m_partsNote->hide();
   m_description->clear();
   m_descriptionRow->hide();
   m_categoryRow->hide();
@@ -811,6 +831,9 @@ void StartAddCard::fill(const spaces::Group& group, const QString& parentId, Way
   // forms (fillGroups shows them).
   m_groupRow->hide();
   m_privateNote->hide();
+  // Instructions for AI assistants only in the publish form, unchecked
+  // (showPublish reads the design's, mitcad#5776).
+  m_instructions->clear();
   // The move form's list and choices only in it (showMove shows them).
   m_moveList->hide();
   m_moveChoices->hide();
@@ -1277,6 +1300,14 @@ void StartAddCard::publish() {
   // What follows it, kept with the request: the copy is made and published
   // even when the card was canceled or shown again meanwhile.
   const Publish request = m_publish;
+  const QJsonObject instructions = m_instructions->fields();
+  if (!instructions.isEmpty()) {
+    qInfo().noquote() << QStringLiteral("Start page add card: with the %1 instructions for AI assistants")
+                             .arg(instructions.size() == 2 ? QStringLiteral("project's and the design's")
+                                  : instructions.contains(QStringLiteral("design_instructions"))
+                                      ? QStringLiteral("design's")
+                                      : QStringLiteral("project's"));
+  }
   cloud->publishDesign(
       parent.isEmpty() ? m_group.rootId : parent, name, licence, m_group.kind == spaces::GroupKind::Private,
       request.design, tags,
@@ -1309,17 +1340,21 @@ void StartAddCard::publish() {
           return;
         }
         publishMade(request, name, where, publicCopy, project, tagsError, fields);
-      });
+      },
+      instructions);
 }
 
 void StartAddCard::publishMade(const Publish& request, const QString& name, const QString& where, bool publicCopy,
-                               const QJsonObject& project, const QString& tagsError, const QJsonObject& fields) {
+                               const QJsonObject& project, const QString& tagsError, const QJsonObject& words) {
   // Its pictures: the copy's preview (copied from the design's); its 3D
   // view made from the copy off the UI thread, as the project card's
   // Publish… makes them.
   const QString root = project.value(QStringLiteral("root")).toString();
   const QStringList designs = publication::projectDesigns(root);
   const QStringList pictures = publication::designPictures(designs);
+  // The designs whose library parts the publication names (mitcad#6093).
+  QJsonObject fields = words;
+  fields.insert(QStringLiteral("designs"), QJsonArray::fromStringList(designs));
   if (m_publish.design == request.design) {
     m_progress->setText(designs.isEmpty() ? tr("Publishing…") : tr("Making the 3D view…"));
   }

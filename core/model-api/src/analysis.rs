@@ -12,7 +12,8 @@ use serde_json::{Value, json};
 
 use super::measure_axes::{self, Element};
 use super::physical_extent::{
-    BodyIdentities, ComponentArg, Extent, PhysicalExtentOps, PlacedProperties, Placement,
+    BodyIdentities, ComponentArg, Counted, Extent, PhysicalExtentOps, PlacedProperties, Placement,
+    mass_override_json, resolve_masses,
 };
 use super::prelude::*;
 use super::{ApiError, parse, read_json};
@@ -20,9 +21,10 @@ use mitcad_model::analysis::{
     self, CompareOptions, Comparison, Measurement, PhysicalProperties, Selection, Separation,
 };
 use mitcad_model::datum::{Datum, DatumPlane, OriginDatum, SurfaceGeometry, Vec3};
-use mitcad_model::features::OccurrencePath;
 use mitcad_model::features::construction::{DrawnExtent, DrawnSource};
 use mitcad_model::features::geom_ref::GeomRef;
+use mitcad_model::features::sheet_edges::single_free_edge;
+use mitcad_model::features::{OccurrencePath, Opening};
 use mitcad_model::ids::{BodyUid, ComponentUid, FeatureUid, OccurrenceUid};
 use mitcad_model::internal::fingerprint::Fingerprint;
 use mitcad_model::internal::joints::path_component;
@@ -53,6 +55,34 @@ fn interference_warning(whole: bool, bodies: usize) -> Option<String> {
              only those that can meet."
         )
     })
+}
+
+/// The `interference` answer's warning about the pairs whose overlap could
+/// not be computed (mitcad#6392), for an agent: each by its two bodies'
+/// names, as the answer's `uncomputed` lists them.
+fn uncomputed_warning(uncomputed: &[Value]) -> Option<String> {
+    let named: Vec<String> = uncomputed
+        .iter()
+        .map(|pair| {
+            format!(
+                "{} and {}",
+                interference_side(pair, 0),
+                interference_side(pair, 1)
+            )
+        })
+        .collect();
+    match named.as_slice() {
+        [] => None,
+        [pair] => Some(format!(
+            "The overlap of {pair} could not be computed: they are not known to be clear of each \
+             other."
+        )),
+        pairs => Some(format!(
+            "The overlaps of these pairs of bodies could not be computed: {}. They are not known \
+             to be clear of each other.",
+            pairs.join("; ")
+        )),
+    }
 }
 
 /// Two planes whose normals are closer than this (radians, either way) are
@@ -98,7 +128,7 @@ pub(super) struct PropertiesQuery {
     temperature: Option<String>,
 }
 
-/// A body, a face, edge or vertex of it, or a datum.
+/// A body, a face, edge, open edge or vertex of it, or a datum.
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct SelectionInput {
@@ -110,6 +140,14 @@ pub(super) struct SelectionInput {
     edge: Option<EdgeName>,
     #[serde(default)]
     vertex: Option<VertexName>,
+    /// One open edge of a surface body (mitcad#6374), an edge of one face
+    /// only, which has no name: the opening it lies on, with `at`.
+    #[serde(default)]
+    opening: Option<Opening>,
+    /// The point that picks one edge of `opening`, the nearest, in the
+    /// coordinates of the body (its component's).
+    #[serde(default)]
+    at: Option<[f64; 3]>,
     /// A construction feature (`F5`) or an origin datum by its id or name
     /// in any case (`xy`, `XY`, `origin`; mitcad#985).
     #[serde(default)]
@@ -140,6 +178,14 @@ pub(super) struct SelectionInput {
     _reference: Option<Value>,
     #[serde(default, rename = "text")]
     _text: Option<Value>,
+}
+
+/// An open edge as the view names a picked one (mitcad#6374).
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct OpenEdgeName {
+    opening: Opening,
+    at: [f64; 3],
 }
 
 /// A selection as fields, or as text: a datum (`xy`, `F5`), or a body
@@ -583,6 +629,10 @@ fn measurement_json(m: &Measurement) -> Value {
         value["circle"] = json!({"center": c.center, "axis": c.axis, "radius": c.radius,
                                  "sweep": c.sweep});
     }
+    // A rim's wall (mitcad#6404): a field of its own, as the edge is no circle.
+    if let Some(radius) = m.wall_radius {
+        value["wall"] = json!({"diameter": 2.0 * radius, "radius": radius});
+    }
     if let Some(v) = m.boundary_length {
         value["boundary_length"] = json!(v);
     }
@@ -632,6 +682,9 @@ impl SelectionInput {
             };
         }
         let body = self.body.map(|b| b.to_string()).unwrap_or_default();
+        if self.opening.is_some() {
+            return format!("{body} open edge");
+        }
         match (&self.face, &self.edge, &self.vertex) {
             (Some(face), _, _) => format!("{body} face {face}"),
             (_, Some(edge), _) => format!("{body} edge {edge}"),
@@ -916,6 +969,22 @@ impl<K: Kernel> AnalysisApi<K> for Document<K> {
                 for body in result["bodies"].as_array().into_iter().flatten() {
                     properties_text(&mut text, body);
                 }
+                // Components' and occurrences' mass overrides (mitcad#5822),
+                // each once for the bodies it stands for.
+                for group in result["overrides"].as_array().into_iter().flatten() {
+                    let _ = writeln!(
+                        text,
+                        "Mass override of {} for {} placed bodies: mass {:.6} kg, center of mass {}",
+                        group["target"]["name"].as_str().unwrap_or_default(),
+                        group["bodies"].as_u64().unwrap_or(0),
+                        group["mass"].as_f64().unwrap_or(0.0),
+                        if group["center_of_mass"].is_array() {
+                            point(vec3(&group["center_of_mass"]))
+                        } else {
+                            "unavailable".to_owned()
+                        }
+                    );
+                }
                 let total = &result["total"];
                 extent_text(&mut text, "Total ", total);
                 match total["mass"].as_f64() {
@@ -925,7 +994,11 @@ impl<K: Kernel> AnalysisApi<K> for Document<K> {
                             "Total: mass {:.6} kg, volume {:.3} mm3, center of mass {}",
                             mass,
                             total["volume"].as_f64().unwrap_or(0.0),
-                            point(vec3(&total["center_of_mass"]))
+                            if total["center_of_mass"].is_array() {
+                                point(vec3(&total["center_of_mass"]))
+                            } else {
+                                "unavailable".to_owned()
+                            }
                         );
                     }
                     // Bodies without a material (mitcad#1817): no mass.
@@ -1316,14 +1389,17 @@ impl<K: Kernel> AnalysisOps<K> for Document<K> {
         let temperature = super::materials::temperature_of(query.temperature.as_deref())?;
         let system = super::materials::MaterialsOps::material_system(self);
         let mut bodies = Vec::new();
-        let mut all = Vec::new();
+        // The placements the totals count, resolved with the mass
+        // overrides once all are known (mitcad#5822); the geometry's
+        // volume and area, which no override changes.
+        let mut counted: Vec<Counted<'_, K::Shape>> = Vec::new();
+        let (mut volume, mut area) = (0.0, 0.0);
         // One entry per placement of a body, its properties, box and
         // material where the occurrence places it (mitcad#1095, #1110).
         let scope = self.properties_scope(&query.bodies, &query.components)?;
         let mut computed = PlacedProperties::new(self);
         let mut extent = Extent::default();
         let identities = BodyIdentities::new(self);
-        let mut without_material = 0usize;
         let own = [Placement::OWN];
         for (BodyView { uid, name, shape }, placements) in &scope.bodies {
             let (uid, name, shape) = (*uid, name.as_str(), *shape);
@@ -1379,7 +1455,6 @@ impl<K: Kernel> AnalysisOps<K> for Document<K> {
                                 fields.remove(key);
                             }
                         }
-                        without_material += 1;
                     }
                 }
                 identities.write(self, uid, placement, &mut value);
@@ -1417,13 +1492,87 @@ impl<K: Kernel> AnalysisOps<K> for Document<K> {
                 placed.write(&mut value);
                 extent.add(&placed);
                 bodies.push(value);
-                all.push(properties);
+                volume += properties.volume;
+                area += properties.area;
+                counted.push(Counted {
+                    uid,
+                    shape,
+                    name,
+                    placement,
+                    density,
+                });
             }
         }
-        let total = analysis::combine(&all);
+        // Mass overrides (mitcad#5822): a body's own replaces its mass,
+        // center and inertia; a component's or an occurrence's stands for
+        // the bodies it covers once, in `overrides`.
+        let resolution = resolve_masses(self, &mut computed, &counted)?;
+        for (i, row) in resolution.rows.iter().enumerate() {
+            let value = &mut bodies[i];
+            if let Some((applied, resolved)) = &row.own {
+                let mut calculated = json!({"center_of_mass": value["center_of_mass"]});
+                for key in ["mass", "inertia"] {
+                    if let Some(found) = value.get(key) {
+                        calculated[key] = found.clone();
+                    }
+                }
+                let p = &resolved.properties;
+                value["mass"] = json!(p.mass);
+                if resolved.center_known {
+                    value["center_of_mass"] = json!(p.center_of_mass);
+                }
+                if resolved.inertia_known {
+                    value["inertia"] = json!(p.inertia);
+                    value["principal_moments"] = json!(p.principal_moments);
+                    value["principal_axes"] = json!(p.principal_axes);
+                } else if let Some(fields) = value.as_object_mut() {
+                    for key in ["inertia", "principal_moments", "principal_axes"] {
+                        fields.remove(key);
+                    }
+                }
+                value["calculated"] = calculated;
+                value["mass_override"] = mass_override_json(self, applied, resolved);
+                if let Some(fields) = value.as_object_mut() {
+                    fields.remove("no_material");
+                }
+            }
+            if let Some(group) = row.covered_by {
+                value["covered_by"] = json!(group);
+            }
+            if let Some(mass) = resolution.counted_mass(i) {
+                value["counted_mass"] = json!(mass);
+            }
+        }
+        let overrides: Vec<Value> = resolution
+            .groups
+            .iter()
+            .map(|group| {
+                let p = &group.resolved.properties;
+                let mut value = mass_override_json(self, &group.applied, &group.resolved);
+                value["path"] = json!(OccurrencePath(group.prefix.clone()).to_string());
+                value["occurrence"] = json!(self.assembly().path_name(&group.prefix));
+                value["bodies"] = json!(group.rows.len());
+                value["mass"] = json!(p.mass);
+                if group.resolved.center_known {
+                    value["center_of_mass"] = json!(p.center_of_mass);
+                }
+                if group.resolved.inertia_known {
+                    value["inertia"] = json!(p.inertia);
+                    value["principal_moments"] = json!(p.principal_moments);
+                    value["principal_axes"] = json!(p.principal_axes);
+                }
+                if let Some(c) = &group.calculated {
+                    value["calculated"] = json!({"mass": c.mass,
+                        "center_of_mass": c.center_of_mass, "inertia": c.inertia});
+                }
+                value
+            })
+            .collect();
+        let totals = resolution.totals();
+        let total = analysis::combine(&totals.parts);
         let mut result = json!({
             "bodies": bodies,
-            "total": {"volume": total.volume, "area": total.area, "mass": total.mass,
+            "total": {"volume": volume, "area": area, "mass": total.mass,
                       "center_of_mass": total.center_of_mass, "inertia": total.inertia},
             // The design's unit system: what the window shows by default
             // (mitcad#2905).
@@ -1441,14 +1590,48 @@ impl<K: Kernel> AnalysisOps<K> for Document<K> {
         }
         extent.write(&mut result["total"]);
         // Bodies without a material (mitcad#1817): the total has no mass,
-        // and so no center of mass or inertia, but how many they are.
-        if without_material > 0 {
+        // and so no center of mass or inertia, but how many they are; and
+        // the mass and center of what has a mass (`known_mass`,
+        // `known_center_of_mass`, mitcad#5822: the window's summary).
+        if totals.without_material > 0 {
             if let Some(fields) = result["total"].as_object_mut() {
                 for key in ["mass", "inertia", "center_of_mass"] {
                     fields.remove(key);
                 }
             }
-            result["total"]["no_material"] = json!(without_material);
+            result["total"]["no_material"] = json!(totals.without_material);
+            if !totals.parts.is_empty() {
+                result["total"]["known_mass"] = json!(total.mass);
+                if totals.center_unknown == 0 {
+                    result["total"]["known_center_of_mass"] = json!(total.center_of_mass);
+                }
+            }
+        }
+        // An override whose center or inertia could not be had (mitcad#5822):
+        // none of the total either, never an invented one.
+        let mut unavailable = Vec::new();
+        if totals.center_unknown > 0 {
+            unavailable.extend(["center", "inertia"]);
+        } else if totals.inertia_unknown > 0 {
+            unavailable.push("inertia");
+        }
+        if !unavailable.is_empty() {
+            if let Some(fields) = result["total"].as_object_mut() {
+                for key in &unavailable {
+                    fields.remove(if *key == "center" {
+                        "center_of_mass"
+                    } else {
+                        "inertia"
+                    });
+                }
+            }
+            result["total"]["unavailable"] = json!(unavailable);
+        }
+        if totals.overridden > 0 {
+            result["total"]["overridden"] = json!(totals.overridden);
+        }
+        if !overrides.is_empty() {
+            result["overrides"] = Value::Array(overrides);
         }
         if !scope.components.is_empty() {
             result["components"] = Value::Array(scope.components);
@@ -1648,38 +1831,57 @@ impl<K: Kernel> AnalysisOps<K> for Document<K> {
                     return Err(ModelError::Cancelled.into());
                 }
                 let found = self.kernel().interruptible(monitor, || {
-                    self.kernel().interferences(&shapes, query.min_volume)
+                    self.kernel().interference_check(&shapes, query.min_volume)
                 });
                 if monitor.is_cancelled() {
                     return Err(ModelError::Cancelled.into());
                 }
                 found
             }
-            None => self.kernel().interferences(&shapes, query.min_volume),
+            None => self.kernel().interference_check(&shapes, query.min_volume),
         }
         .map_err(kernel_error("interference"))?;
         let assembly = self.assembly();
+        let pair_of = |first: usize, second: usize| {
+            let (a, b) = (&bodies[first], &bodies[second]);
+            let mut pair = json!({"a": a.uid, "b": b.uid, "names": [a.name, b.name]});
+            // Which placements overlap (mitcad#2685), where a component
+            // places either: their paths by ids and by names.
+            if !(a.occurrence.is_empty() && b.occurrence.is_empty()) {
+                pair["occurrences"] = json!([a.occurrence, b.occurrence]);
+                pair["occurrence_names"] = json!([
+                    assembly.path_name(&a.occurrence.0),
+                    assembly.path_name(&b.occurrence.0)
+                ]);
+            }
+            pair
+        };
         let pairs: Vec<Value> = found
+            .pairs
             .iter()
             .map(|i| {
-                let (a, b) = (&bodies[i.first], &bodies[i.second]);
-                let mut pair = json!({"a": a.uid, "b": b.uid, "volume": i.volume,
-                       "names": [a.name, b.name]});
-                // Which placements overlap (mitcad#2685), where a component
-                // places either: their paths by ids and by names.
-                if !(a.occurrence.is_empty() && b.occurrence.is_empty()) {
-                    pair["occurrences"] = json!([a.occurrence, b.occurrence]);
-                    pair["occurrence_names"] = json!([
-                        assembly.path_name(&a.occurrence.0),
-                        assembly.path_name(&b.occurrence.0)
-                    ]);
-                }
+                let mut pair = pair_of(i.first, i.second);
+                pair["volume"] = json!(i.volume);
                 pair
             })
             .collect();
         let mut answer = json!({"bodies": bodies.len(), "pairs": pairs});
-        if let Some(warning) = interference_warning(targets.is_empty(), bodies.len()) {
-            answer["warning"] = json!(warning);
+        // The pairs the check has no answer for (mitcad#6392): named beside
+        // the others, never left out as if they were clear.
+        let uncomputed: Vec<Value> = found
+            .uncomputed
+            .iter()
+            .map(|&(first, second)| pair_of(first, second))
+            .collect();
+        let warnings: Vec<String> = uncomputed_warning(&uncomputed)
+            .into_iter()
+            .chain(interference_warning(targets.is_empty(), bodies.len()))
+            .collect();
+        if !uncomputed.is_empty() {
+            answer["uncomputed"] = Value::Array(uncomputed);
+        }
+        if !warnings.is_empty() {
+            answer["warning"] = json!(warnings.join(" "));
         }
         Ok(answer)
     }
@@ -1856,6 +2058,10 @@ impl<K: Kernel> AnalysisOps<K> for Document<K> {
         // marker or why it cannot lie on the bed.
         if let Some(bed) = self.print_bed_face_json(uid) {
             value["print_bed_face"] = bed;
+        }
+        // Its relief in the 3D print (mitcad#6169).
+        if let Some(print) = super::print_appearances::body_json(self, uid) {
+            value["print_appearance"] = print;
         }
         // The print orientation (mitcad#2910): that face, or a direction
         // down in the body's own coordinates.
@@ -2267,6 +2473,8 @@ impl<K: Kernel> AnalysisLocal<K> for Document<K> {
             || input.edge.is_some()
             || input.vertex.is_some()
             || input.datum.is_some()
+            || input.opening.is_some()
+            || input.at.is_some()
         {
             return Err(ApiError(
                 "a selection is an entity (\"kind\", \"owner\", \"name\", \"occurrence\") or \
@@ -2287,6 +2495,18 @@ impl<K: Kernel> AnalysisLocal<K> for Document<K> {
             ..SelectionInput::default()
         };
         match kind {
+            // An open edge as the view names it (mitcad#6374).
+            "edge" if name.starts_with('{') => {
+                let edge: OpenEdgeName = serde_json::from_str(name).map_err(|e| {
+                    ApiError(format!(
+                        "the edge entity's \"name\" {name} is no open edge ({{\"at\": [x, y, z], \
+                         \"opening\": {{\"faces\": [...]}}}}): {e}"
+                    ))
+                })?;
+                fields.body = Some(self.body_by_text(owner)?);
+                fields.opening = Some(edge.opening);
+                fields.at = Some(edge.at);
+            }
             "face" | "edge" | "vertex" => {
                 fields.body = Some(self.body_by_text(owner)?);
                 let wrong = || {
@@ -2548,13 +2768,23 @@ impl<K: Kernel> AnalysisLocal<K> for Document<K> {
         ];
         let mut names = names.into_iter().flatten();
         let name = names.next();
-        if names.next().is_some() {
+        if names.next().is_some() || (name.is_some() && input.opening.is_some()) {
             return Err(ApiError(
-                "a selection names one face, edge or vertex".to_owned(),
+                "a selection names one face, edge, open edge or vertex".to_owned(),
             ));
         }
+        // An open edge (mitcad#6374): its opening and the point on it.
+        let open_edge = match (&input.opening, input.at) {
+            (Some(opening), Some(at)) => Some((opening, at)),
+            (None, None) => None,
+            _ => {
+                return Err(ApiError(
+                    "an open edge is given by its \"opening\" and a point on it, \"at\"".to_owned(),
+                ));
+            }
+        };
         match (&input.datum, input.body) {
-            (Some(id), None) if name.is_none() => {
+            (Some(id), None) if name.is_none() && open_edge.is_none() => {
                 let (_, label, datum) = self.datum_by_id(id)?;
                 // A construction feature's datum is in its component's
                 // coordinates; an origin datum in the occurrence's given.
@@ -2586,16 +2816,31 @@ impl<K: Kernel> AnalysisLocal<K> for Document<K> {
                     occurrence.as_ref(),
                     &format!("body {body}"),
                 )?;
+                // An open edge is measured on a copy of that edge alone,
+                // by the copy's name (mitcad#6374); any other pick on the
+                // body itself.
+                let (shape, name) = match open_edge {
+                    Some((opening, at)) => {
+                        let maker = self
+                            .feature(body.feature)
+                            .map_or_else(|| body.feature.to_string(), |e| e.name.clone());
+                        let (copy, edge) =
+                            single_free_edge(self.kernel(), body, &maker, local, opening, at)
+                                .map_err(ApiError)?;
+                        (copy, Some(TopoName::Edge(edge)))
+                    }
+                    None => (local.clone(), name),
+                };
                 // The pick's plane, axis, line or point in its body's
                 // coordinates, then placed.
                 let element = name
                     .as_ref()
-                    .and_then(|name| self.measure_element(local, name))
+                    .and_then(|name| self.measure_element(&shape, name))
                     .and_then(|element| measure_axes::moved_element(&element, &transform));
                 // The body itself, placed only where a measurement needs it
                 // (placed_shape, mitcad#981).
                 Ok(Resolved {
-                    shape: local.clone(),
+                    shape,
                     name,
                     element,
                     placed: transform,
@@ -2604,7 +2849,8 @@ impl<K: Kernel> AnalysisLocal<K> for Document<K> {
             }
             _ => Err(ApiError(
                 "a selection is {\"body\": ...} with an optional \"face\", \"edge\" or \
-                 \"vertex\", or {\"datum\": ...}, each with an optional \"occurrence\", or an \
+                 \"vertex\" (or \"opening\" and \"at\", an open edge), or {\"datum\": ...}, \
+                 each with an optional \"occurrence\", or an \
                  entity as ui_state lists it ({\"kind\", \"owner\", \"name\", \"occurrence\"})"
                     .to_owned(),
             )),
@@ -3182,7 +3428,7 @@ impl<K: Kernel> PreparedSection<K> {
         // (mitcad#824): none cut tells the panel why the section is empty.
         let mut counts = [0usize; 3];
         for (((fields, name), item), side) in self.bodies.iter().zip(&self.items).zip(&self.sides) {
-            let (edges, faces, body_length, body_area) = match item {
+            let (edges, faces, body_length, body_area, holes) = match item {
                 SectionInput::Cut(..) => {
                     let section = sections
                         .next()
@@ -3193,9 +3439,10 @@ impl<K: Kernel> PreparedSection<K> {
                         section.face_count,
                         section.length,
                         section.area,
+                        section.hole_count,
                     )
                 }
-                SectionInput::Passes => (0, 0, 0.0, 0.0),
+                SectionInput::Passes => (0, 0, 0.0, 0.0, 0),
                 SectionInput::Failed(error) => return Err(kernel_error(name)(error.clone())),
             };
             length += body_length;
@@ -3205,6 +3452,9 @@ impl<K: Kernel> PreparedSection<K> {
             body["faces"] = json!(faces);
             body["length"] = json!(body_length);
             body["area"] = json!(body_area);
+            // The faces' inner loops: the openings the plane passes through
+            // (mitcad#6051).
+            body["holes"] = json!(holes);
             body["clip"] = json!(side.as_str());
             counts[match side {
                 ClipSide::Cut => 0,
@@ -3360,6 +3610,7 @@ fn flat_pattern_boundary_json<K: Kernel>(doc: &Document<K>, arg: &SelectionArg) 
         || input.face.is_some()
         || input.edge.is_some()
         || input.vertex.is_some()
+        || input.opening.is_some()
     {
         return None;
     }
@@ -3437,8 +3688,10 @@ fn properties_text(text: &mut String, body: &Value) {
         .as_str()
         .map(|path| format!(" in {path}"))
         .unwrap_or_default();
-    // No material (mitcad#1817): no density, mass or moments.
-    if body["no_material"].as_bool() == Some(true) {
+    // No material (mitcad#1817): no density, mass or moments; unless a mass
+    // override gives them (mitcad#5822).
+    let manual = body.get("mass_override").is_some();
+    if body["no_material"].as_bool() == Some(true) && !manual {
         let _ = writeln!(
             text,
             "{} ({}){placed}: no material",
@@ -3459,12 +3712,21 @@ fn properties_text(text: &mut String, body: &Value) {
         extent_text(text, "    ", body);
         return;
     }
+    let made_of = if body["density"].is_number() {
+        format!("{material}, density {} g/cm3", number("density"))
+    } else {
+        "no material".to_owned()
+    };
     let _ = writeln!(
         text,
-        "{} ({}){placed}: {material}, density {} g/cm3",
+        "{} ({}){placed}: {made_of}{}",
         body["name"].as_str().unwrap_or_default(),
         body["uid"].as_str().unwrap_or_default(),
-        number("density")
+        if manual {
+            ", manual mass properties"
+        } else {
+            ""
+        }
     );
     let _ = writeln!(
         text,
@@ -3555,6 +3817,14 @@ fn measurement_text(text: &mut String, label: &str, m: &Value) {
             "radius {radius:.6} mm, diameter {:.6} mm, center {}",
             2.0 * radius,
             point(vec3(&circle["center"]))
+        ));
+    }
+    if let Some(wall) = m.get("wall") {
+        // The cylindrical face a rim goes round (mitcad#6404).
+        parts.push(format!(
+            "cylinder radius {:.6} mm, cylinder diameter {:.6} mm",
+            wall["radius"].as_f64().unwrap_or(0.0),
+            wall["diameter"].as_f64().unwrap_or(0.0)
         ));
     }
     if let Some(axis) = m.get("axis") {
@@ -3833,5 +4103,41 @@ mod boundary_split_tests {
             ),
             "{text}"
         );
+    }
+}
+
+#[cfg(test)]
+mod rim_wall_6404_tests {
+    use super::{Measurement, measurement_json, measurement_text};
+
+    // A rim that is no circle has the cylindrical face's diameter in a
+    // field of its own and no `circle`; the text says it is the cylinder's.
+    #[test]
+    fn a_rims_wall_is_no_circle_of_the_edge() {
+        let rim = Measurement {
+            kind: "edge".to_owned(),
+            length: Some(19.479367),
+            wall_radius: Some(3.1),
+            ..Measurement::default()
+        };
+        let value = measurement_json(&rim);
+        assert_eq!(value["wall"]["diameter"].as_f64(), Some(6.2));
+        assert_eq!(value["wall"]["radius"].as_f64(), Some(3.1));
+        assert_eq!(value["length"].as_f64(), Some(19.479367));
+        assert!(value.get("circle").is_none(), "{value}");
+        let mut text = String::new();
+        measurement_text(&mut text, "rim", &value);
+        assert_eq!(
+            text,
+            "rim (edge): length 19.479367 mm, cylinder radius 3.100000 mm, \
+             cylinder diameter 6.200000 mm\n"
+        );
+
+        let free = Measurement {
+            wall_radius: None,
+            ..rim
+        };
+        let value = measurement_json(&free);
+        assert!(value.get("wall").is_none(), "{value}");
     }
 }

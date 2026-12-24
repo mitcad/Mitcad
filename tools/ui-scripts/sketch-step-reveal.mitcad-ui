@@ -36,7 +36,7 @@ capture-undo-depth baseline
 
 # 1. Show constraints off.
 mark
-button '^Show constraints$' paletteConstraints
+button '^Constraints$' paletteConstraints
 wait-idle
 expect-widget-property paletteConstraints checked false
 
@@ -130,7 +130,7 @@ wait-idle
 
 # 6. Show constraints on: the Tangent step's own Delete.
 mark
-button '^Show constraints$' paletteConstraints
+button '^Constraints$' paletteConstraints
 wait-idle
 expect-widget-property paletteConstraints checked true
 mark

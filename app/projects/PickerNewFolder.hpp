@@ -16,6 +16,12 @@ namespace mitcad {
 // would refuse it): New Folder, New Folder 2, ...
 QString freeFolderName(const QString& base, const QStringList& taken);
 
+// The name proposed for a copy of the design `name` (without .mitcad): the
+// first of "`name` 2", "`name` 3", ... that no design among `entries`, the
+// names of the files in its folder, has, case ignored (Duplicate Design,
+// mitcad#6254).
+QString freeCopyName(const QString& name, const QStringList& entries);
+
 // A folder's name as typed (trimmed); "" when no folder can have it: empty,
 // starting or ending with a dot, or holding / \ < > : " | ? * or a control
 // character. Other names the core refuses (CON, NUL and the like) come back

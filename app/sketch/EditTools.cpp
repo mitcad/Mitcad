@@ -27,6 +27,7 @@
 #include "../framework/UserText.hpp"
 #include "FieldClearance.hpp"
 #include "MiddlePick.hpp"
+#include "OffsetPointPick.hpp"
 #include "SketchConflict.hpp"
 #include "SketchController.hpp"
 #include "SketchLengthText.hpp"
@@ -595,6 +596,27 @@ void replaceByDimension(SketchController& c, const QJsonObject& driving, const Q
   }
 }
 
+// For UI tests: the point of the sketch that `tool` (its name) takes where it
+// lies on a point a derived offset computes (mitcad#6428, mitcad#6435).
+void logOwnPoint(const QString& tool, const QString& own, const QString& computed) {
+  qDebug().noquote() << QStringLiteral("%1 takes %2, not the offset's %3 at the same place").arg(tool, own, computed);
+}
+
+// What a click at `screen` takes where SketchController::entityAt() with
+// `filter` found `computed`, a point a derived offset computes: what lies at
+// the same place (a line's end held on the end of an ellipse's offset) and
+// is a point of `view`, the sketch as the tool picks it; `computed` itself
+// where nothing else lies there.
+QString ownPickAt(const SketchController& c, const SketchModel& view, const PointData& computed, const QPointF& screen,
+                  unsigned filter) {
+  const QString own = c.entityAt(screen, filter | PickNoOffsetPoints);
+  const std::optional<V2> at = view.pointAt(own); // none for a curve
+  if (!at || QLineF(c.toScreen(*at), c.toScreen(computed.at)).length() > kSamePlacePixels) {
+    return computed.id;
+  }
+  return own;
+}
+
 class DimensionTool : public SketchTool {
 public:
   explicit DimensionTool(SketchController& c) : SketchTool(c), m_selection(c.host().selection()) {}
@@ -647,6 +669,9 @@ public:
         supported = false;
       }
     }
+    if (supported) {
+      takeOwnPoints();
+    }
     if (!supported || !decide()) {
       reset();
       m_c.hint(refused.isEmpty() ? QObject::tr("Sketch Dimension: these cannot be dimensioned together.") : refused);
@@ -681,7 +706,14 @@ public:
     // painted, and its Replace goes (mitcad#1761, mitcad#2090).
     m_c.setConflict(QStringLiteral("action"), {});
     m_cursor = snap.at;
-    takePick(entityAt(snap.screen));
+    const QString entity = entityAt(snap.screen);
+    if (canPick(entity) && isPosition(view(), entity)) {
+      const PointData* there = m_c.model().point(m_c.entityAt(snap.screen, PickPoints));
+      if (there != nullptr && there->derived && there->id != entity) {
+        logOwnPoint(name(), entity, there->id);
+      }
+    }
+    takePick(entity);
   }
 
   // The right-click menu (mitcad#1540): for the circle or arc under the
@@ -830,6 +862,22 @@ private:
   // Where a dimension meets a circle or arc: its centre, or its tangent
   // side nearest the other pick or farthest from it (mitcad#2451).
   enum class Side { Center, Near, Far };
+
+  // The selection's points that a derived offset computes, which no
+  // dimension takes, replaced by the sketch's own points at their places
+  // (mitcad#6435), as a click there takes them (pickedAt()).
+  void takeOwnPoints() {
+    for (QString& pick : m_picks) {
+      const PointData* p = m_c.model().point(pick);
+      if (p == nullptr || !p->derived) {
+        continue;
+      }
+      if (const QString own = ownPointAt(m_c.model(), pick, m_picks); !own.isEmpty()) {
+        logOwnPoint(name(), own, pick);
+        pick = own;
+      }
+    }
+  }
 
   // A pick, by a left click or a choice of the right-click menu.
   void takePick(const QString& entity) {
@@ -1012,14 +1060,11 @@ private:
                               .arg(kindOf(d->json), d->driven ? QStringLiteral("(%1)").arg(value) : value);
   }
 
-  // A dimension's type for the log, with its side or sign: "horizontal_distance
-  // signed" (mitcad#409), "tangent_circle_distance inside" (mitcad#1540),
-  // "tangent_distance far", "tangent_circle_distance near_far" (mitcad#2451).
+  // A dimension's type for the log, with its side: "tangent_circle_distance
+  // inside" (mitcad#1540), "tangent_distance far", "tangent_circle_distance
+  // near_far" (mitcad#2451).
   static QString kindOf(const QJsonObject& dimension) {
     QString kind = dimension.value(QStringLiteral("type")).toString();
-    if (dimension.value(QStringLiteral("signed")).toBool()) {
-      kind += QStringLiteral(" signed");
-    }
     const QString side = dimension.value(QStringLiteral("side")).toString();
     if (!side.isEmpty() && side != QStringLiteral("outside")) {
       kind += QStringLiteral(" ") + side;
@@ -1052,7 +1097,18 @@ private:
     // A control polygon segment where it is nearer than the curve under
     // the pointer, or lies on its own spline, which nothing here measures
     // (mitcad#4706); a point stays the pick.
-    return m_c.segmentOr(screen, m_c.entityAt(screen, kPicks), false);
+    return m_c.segmentOr(screen, pickedAt(screen, kPicks), false);
+  }
+
+  // What entityAt() of the sketch finds, but where that is a point a
+  // derived offset computes, which no dimension takes, and a point of the
+  // sketch lies at the same place: that point (mitcad#6435), as the
+  // constraint tools take it (mitcad#6428). Alone, the offset's point stays
+  // the pick, and the model says why it is not dimensioned.
+  QString pickedAt(const QPointF& screen, unsigned filter) const {
+    const QString picked = m_c.entityAt(screen, filter);
+    const PointData* computed = m_c.model().point(picked);
+    return computed != nullptr && computed->derived ? ownPickAt(m_c, view(), *computed, screen, filter) : picked;
   }
 
   // What Sketch Dimension picks besides the midpoints.
@@ -1062,7 +1118,7 @@ private:
   // close as the snaps take a midpoint; empty where a point there wins or
   // no curve's middle is near.
   QString midpointAt(const QPointF& screen) const {
-    const QString picked = m_c.entityAt(screen, kPicks | PickMidpoints);
+    const QString picked = pickedAt(screen, kPicks | PickMidpoints);
     return view().isMidpoint(picked) ? picked : QString();
   }
 
@@ -1718,12 +1774,6 @@ private:
     } else {
       return std::nullopt;
     }
-    // The palette's Signed distances (mitcad#409): the offset from the
-    // first point, which may be negative.
-    if (m_c.signedDistances() && d.isAxisDistance()) {
-      d.json.insert(QStringLiteral("signed"), true);
-      d.signedOffset = true;
-    }
     if (const auto value = measure(d, model)) {
       d.measured = *value;
     } else {
@@ -1808,7 +1858,7 @@ private:
     if (box.isEmpty()) {
       return;
     }
-    const QPoint window = m_c.viewer().mapTo(m_c.viewer().window(), QPoint(0, 0));
+    const QPoint window = m_c.viewer().viewWidget().mapTo(m_c.viewer().viewWidget().window(), QPoint(0, 0));
     const QPointF placed = box.center();
     const auto windowText = [&window](const QPointF& at) {
       return QStringLiteral("%1,%2").arg(qRound(at.x() + window.x())).arg(qRound(at.y() + window.y()));
@@ -1865,17 +1915,11 @@ private:
     cmd.insert(QStringLiteral("text"), xy(at));
     QJsonObject result;
     bool driven = chosenDriven;
+    // A negative number typed for a horizontal or vertical distance puts
+    // the point on the other side of the first: the model keeps the size
+    // and turns the dimension's direction (mitcad#5804).
     bool ok = op.run(cmd, &result);
     const QString type = definition.value(QStringLiteral("type")).toString();
-    if (!ok && !chosenDriven && op.error().contains(QStringLiteral("must not be negative")) &&
-        (type == QStringLiteral("horizontal_distance") || type == QStringLiteral("vertical_distance")) &&
-        !dimension.value(QStringLiteral("signed")).toBool()) {
-      // A negative value typed for a horizontal or vertical distance makes
-      // it signed (mitcad#409): the point goes to that side of the first.
-      dimension.insert(QStringLiteral("signed"), true);
-      cmd.insert(QStringLiteral("dimension"), dimension);
-      ok = op.run(cmd, &result);
-    }
     // What blocked the value (mitcad#2090): the one item a Replace swaps
     // out, or Shift+Enter swapped out at once, and its kind (mitcad#3303).
     QString blocker;
@@ -1936,11 +1980,12 @@ private:
     op.commit();
     const QString id = result.value(QStringLiteral("dimensions")).toArray().first().toString();
     const DimensionData* d = m_c.model().dimension(id);
-    // "horizontal_distance signed" for a signed one (mitcad#409),
-    // "tangent_circle_distance inside" for a gap inside a circle (mitcad#1540).
+    // "horizontal_distance reversed" for one that measures toward the
+    // left or down (mitcad#5804), "tangent_circle_distance inside" for a
+    // gap inside a circle (mitcad#1540).
     QString kind = kindOf(dimension);
-    if (d != nullptr && d->signedOffset && !kind.contains(QStringLiteral(" signed"))) {
-      kind = type + QStringLiteral(" signed");
+    if (d != nullptr && d->isAxisDistance() && d->json.value(QStringLiteral("reversed")).toBool()) {
+      kind = type + QStringLiteral(" reversed");
     }
     if (chosenDriven) {
       // As asked in the menu: what it measures, as the view shows it; an
@@ -1979,7 +2024,8 @@ private:
       qDebug().noquote() << QStringLiteral("Added dimension %1 %2 %3 = %4")
                                 .arg(id, kind, d != nullptr ? d->parameter : QString(), expression);
     }
-    if (d != nullptr && d->signedOffset) {
+    // What a horizontal or vertical distance shows: its size (mitcad#5804).
+    if (d != nullptr && d->isAxisDistance()) {
       qDebug().noquote() << QStringLiteral("Dimension %1 shows %2").arg(id, m_c.overlay().dimensionText(*d));
     }
     logPlacedValue(id, kind);
@@ -2255,6 +2301,28 @@ QString segmentRefusal(const QString& type, const QStringList& picks, const QStr
   return model.lineDirection(entity) ? QString() : QObject::tr("pick a line or a control polygon segment");
 }
 
+// Everything the constraint `type` takes, for a selection it does not take
+// as a whole (mitcad#6369): more than it takes, or lines with points for
+// Horizontal/Vertical.
+QString takesWhole(const QString& type) {
+  if (type == QStringLiteral("midpoint")) {
+    return QObject::tr("it takes a point and one line or arc, two lines or arcs, or three points");
+  }
+  if (type == QStringLiteral("symmetric")) {
+    return QObject::tr("it takes two entities and one line or center point");
+  }
+  if (type == QStringLiteral("horizontal_vertical")) {
+    return QObject::tr("it takes lines and spline handles, or points, but not both together");
+  }
+  if (type == QStringLiteral("smooth")) {
+    return QObject::tr("it takes two curves");
+  }
+  if (type == QStringLiteral("fix")) {
+    return QObject::tr("it takes points and curves of the sketch");
+  }
+  return QObject::tr("it takes only two entities at a time");
+}
+
 // Why `entity` cannot be the next pick; empty when it can (mitcad#865: a
 // refused pick says why on the status line).
 QString refusal(const QString& type, const QStringList& picks, const QString& entity, const SketchModel& model) {
@@ -2265,6 +2333,12 @@ QString refusal(const QString& type, const QStringList& picks, const QString& en
                      picks.size() == 1 && endsMeet(model, entity);
   if (picks.contains(entity) && !twice) {
     return QObject::tr("it is picked already");
+  }
+  // The picks complete the constraint: nothing goes with them (mitcad#6369,
+  // GitHub mitcad/Mitcad#1896). Fix/Unfix takes any number.
+  if (type != QStringLiteral("fix") && !picks.isEmpty() &&
+      static_cast<int>(picks.size()) >= needed(type, picks, model)) {
+    return takesWhole(type);
   }
   // A spline's tangent handle, or a pick with one (mitcad#3619).
   if (model.isHandle(entity) ||
@@ -3088,6 +3162,20 @@ QStringList constraintSelectionPicks(SketchController& c, const Selection& selec
       }
     }
   }
+  // A selected point a derived offset computes, where the constraint cannot
+  // hold it and a point of the sketch lies on it (mitcad#6428): that point,
+  // as a click there takes it (ConstraintTool::pickedAt).
+  for (int i = 0; i < picks.size(); ++i) {
+    const PointData* p = c.model().point(picks[i]);
+    if (p == nullptr || !p->derived ||
+        takesOffsetPoint(type, i > 0 && madeByDerivedOffset(c.model(), picks.first()))) {
+      continue;
+    }
+    if (const QString own = ownPointAt(c.model(), picks[i], picks); !own.isEmpty()) {
+      logOwnPoint(constraintName(type), own, picks[i]);
+      picks[i] = own;
+    }
+  }
   return picks;
 }
 
@@ -3148,7 +3236,9 @@ public:
     const QString why = pickRefusal(m_picks, entity);
     if (!why.isEmpty()) {
       qDebug().noquote() << QStringLiteral("%1 pick %2 refused: %3").arg(name(), entity, why);
-      m_c.notice(QObject::tr("%1 does not take that: %2").arg(name(), why));
+      // An error, as for a selection (selectionNotTaken): with the picks so
+      // far it is an incompatible set of picks (docs/ui/feedback.md).
+      showRefused(QObject::tr("%1 does not take that: %2").arg(name(), why));
       prompt();
       return;
     }
@@ -3156,6 +3246,15 @@ public:
     // prompt replaces on the status line, are no longer painted
     // (mitcad#1761).
     m_c.setConflict(QStringLiteral("action"), {});
+    clearRefused();
+    // For UI tests: the point of the sketch taken where an offset's
+    // computed point lies too (mitcad#6428).
+    if (view().point(entity) != nullptr || view().isMidpoint(entity)) {
+      const QString there = m_c.entityAt(snap.screen, PickPoints);
+      if (const PointData* p = m_c.model().point(there); there != entity && p != nullptr && p->derived) {
+        logOwnPoint(name(), entity, there);
+      }
+    }
     // For UI tests: a body edge or vertex picked, projected only when the
     // constraint is added (mitcad#1782), one out of the plane as what it
     // projects to (mitcad#3237).
@@ -3253,6 +3352,7 @@ public:
     // back (mitcad#3232 keeps it only for a constraint added).
     m_retained.clear();
     m_picks.clear();
+    clearRefused();
     m_clicks.clear();
     m_end.clear();
     showDirection(QString());
@@ -3344,12 +3444,10 @@ private:
   // plane (mitcad#1782), when they fit in their order and are fewer than
   // the constraint takes (constrainSelection applies a selection that is
   // complete): the tool then waits for the rest. A selection that does not
-  // fit is left as it is, and the notice says why.
+  // fit is left as it is, and the notice says why, whatever is selected
+  // (mitcad#6369, GitHub mitcad/Mitcad#1896).
   void takeSelection() {
     const Selection selected = std::exchange(m_selection, {});
-    if (m_type == QStringLiteral("fix")) {
-      return;
-    }
     // The sketch's axes and origin selected (mitcad#899) as the entities
     // the sketch has for them, else as their picks, and body items: made
     // or projected when the constraint is added (applyEach).
@@ -3362,27 +3460,26 @@ private:
               ? QObject::tr("it takes body edges only of a visible body before the sketch")
               : QObject::tr("it takes body edges and vertices only in the sketch plane, of a visible body "
                             "before the sketch");
-      qDebug().noquote() << QStringLiteral("%1 does not take the selection: %2").arg(name(), why);
-      m_c.notice(QObject::tr("%1 does not take the selection: %2").arg(name(), why));
+      selectionNotTaken(why);
       return;
     }
     if (picks.isEmpty()) {
-      return;
-    }
-    QStringList taken;
-    for (const QString& pick : picks) {
-      const QString why = pickRefusal(taken, pick);
-      if (!why.isEmpty()) {
-        qDebug().noquote() << QStringLiteral("%1 does not take the selection: %2").arg(name(), why);
-        m_c.notice(QObject::tr("%1 does not take the selection: %2").arg(name(), why));
-        return;
+      // Only items no constraint takes (a profile, a dimension, a body; an
+      // axis for Fix/Unfix). The edited sketch itself, selected in the
+      // timeline or the Browser to open it, is no choice of geometry.
+      const bool chosen = std::any_of(selected.begin(), selected.end(), [this](const SelectionItem& item) {
+        return item.owner != m_c.uid() || (item.kind != SelectKind::Sketch && item.kind != SelectKind::Feature);
+      });
+      if (chosen) {
+        selectionNotTaken(QObject::tr("it takes points and curves of the sketch"));
       }
-      taken << pick;
-    }
-    if (static_cast<int>(taken.size()) >= needed(m_type, taken, view())) {
       return;
     }
-    m_picks = taken;
+    if (const QString why = selectionRefusal(picks); !why.isEmpty()) {
+      selectionNotTaken(why);
+      return;
+    }
+    m_picks = picks;
     m_c.setPicked(m_picks, SketchController::PickedLook::Selection);
     // Kept to be given back when the constraint is added (mitcad#3232);
     // meanwhile the picks show what the constraint takes.
@@ -3390,6 +3487,62 @@ private:
     m_c.host().setSelection({});
     qDebug().noquote() << QStringLiteral("%1 takes the selection as its picks: %2")
                               .arg(name(), m_picks.join(QStringLiteral(", ")));
+  }
+
+  // The notice for a selection the tool does not take, logged: an
+  // incompatible set of picks is an error (docs/ui/feedback.md "Decide by
+  // outcome", mitcad#6428). The selection stays and the tool waits for its
+  // picks.
+  void selectionNotTaken(const QString& why) {
+    qDebug().noquote() << QStringLiteral("%1 does not take the selection: %2").arg(name(), why);
+    showRefused(QObject::tr("%1 does not take the selection: %2").arg(name(), why));
+  }
+
+  // A refused selection or click, as an error in front of the next prompt;
+  // it goes when the tool takes a pick, drops its picks or ends
+  // (mitcad#6428).
+  void showRefused(const QString& message) {
+    m_c.notice(message, NoticeLevel::Error);
+    m_refusedShown = true;
+  }
+
+  void clearRefused() {
+    if (std::exchange(m_refusedShown, false)) {
+      m_c.clearToolError();
+    }
+  }
+
+  // Why the selection's `picks` cannot be the tool's first picks; empty when
+  // they can, fewer than the constraint takes (mitcad#6369). Decided as
+  // selectionSets() decides, so what that leaves is never left without a
+  // reason: several picks of a pairwise constraint by the first with each of
+  // the others, or each alone (Horizontal/Vertical on lines); the rest in
+  // their order.
+  QString selectionRefusal(const QStringList& picks) const {
+    if (pairwise(m_type) && picks.size() >= 2) {
+      const QStringList first{picks.first()};
+      if (const QString why = pickRefusal(QStringList(), first.first()); !why.isEmpty()) {
+        return why;
+      }
+      const bool alone = needed(m_type, first, view()) == 1;
+      for (const QString& pick : picks.mid(1)) {
+        if (const QString why = pickRefusal(alone ? QStringList() : first, pick); !why.isEmpty()) {
+          return why;
+        }
+        if (alone && needed(m_type, QStringList{pick}, view()) != 1) {
+          return takesWhole(m_type);
+        }
+      }
+      return takesWhole(m_type);
+    }
+    QStringList taken;
+    for (const QString& pick : picks) {
+      if (const QString why = pickRefusal(taken, pick); !why.isEmpty()) {
+        return why;
+      }
+      taken << pick;
+    }
+    return static_cast<int>(taken.size()) >= needed(m_type, taken, view()) ? takesWhole(m_type) : QString();
   }
 
   // The constraint started from the selection is added (mitcad#3232,
@@ -3406,7 +3559,7 @@ private:
     m_c.setHover(QString());
     m_end.clear();
     showDirection(QString());
-    // Keep selection off (mitcad#4537, GitHub mitcad/Mitcad#1543): nothing
+    // Keep Selection off (mitcad#4537, GitHub mitcad/Mitcad#1543): nothing
     // is given back, the selection stays empty.
     const bool keep = keepSelectionAfterConstraint();
     const Selection kept = keep ? existingSelection(m_c, retained) : Selection();
@@ -3478,6 +3631,7 @@ private:
     if (index < 0 || m_picks.contains(other) || !pickRefusal(m_picks.mid(0, index), other).isEmpty()) {
       return false;
     }
+    clearRefused();
     m_picks[index] = other;
     qDebug().noquote() << QStringLiteral("%1 pick %2 swapped for %3 lying on it").arg(name(), was, other);
     m_c.setPicked(m_picks, SketchController::PickedLook::Selection);
@@ -3486,9 +3640,26 @@ private:
     return true;
   }
 
+  // What entityAt() of the sketch finds, but where that is a point a
+  // derived offset computes which the constraint cannot hold, and a point
+  // of the sketch lies at the same place (a line's end held on the end of
+  // an ellipse's offset): that point (mitcad#6428, GitHub
+  // mitcad/Mitcad#1896). The offset's point came first there, and Symmetry
+  // and Midpoint on three points were refused. Alone, the offset's point
+  // stays the pick, and the model says why it is not held.
+  QString pickedAt(const QPointF& screen, unsigned filter) const {
+    const QString picked = m_c.entityAt(screen, filter);
+    const PointData* computed = m_c.model().point(picked);
+    if (computed == nullptr || !computed->derived ||
+        takesOffsetPoint(m_type, !m_picks.isEmpty() && madeByDerivedOffset(view(), m_picks.first()))) {
+      return picked;
+    }
+    return ownPickAt(m_c, view(), *computed, screen, filter);
+  }
+
   QString entityWithoutSegments(const QPointF& screen) const {
     if (m_type == QStringLiteral("fix")) {
-      return m_c.entityAt(screen, PickAll);
+      return pickedAt(screen, PickAll);
     }
     // A spline's handle tip first (mitcad#3619), off the curve.
     if (takesHandles(m_type)) {
@@ -3499,10 +3670,10 @@ private:
     m_c.bodyGeometry(takesOutOfPlane(m_type));
     constexpr unsigned filter = PickAll | PickBody | PickAxes;
     if (!takesMidpoints(m_type)) {
-      return m_c.entityAt(screen, filter);
+      return pickedAt(screen, filter);
     }
     // The midpoints of lines and arcs where it takes them (mitcad#3356).
-    const QString picked = m_c.entityAt(screen, filter | PickMidpoints);
+    const QString picked = pickedAt(screen, filter | PickMidpoints);
     const QString curve = view().midpointCurve(picked);
     if (curve.isEmpty()) {
       return picked;
@@ -3608,6 +3779,8 @@ private:
   // A constraint started from the selection was added: the tool ends at
   // the release (mitcad#3232).
   bool m_finished = false;
+  // The error of a refused selection or click is shown (showRefused()).
+  bool m_refusedShown = false;
   QStringList m_picks;
   // Where each pick was clicked: a tangent's end (mitcad#783). None for the
   // picks the selection gave.
@@ -3713,7 +3886,7 @@ bool constrainSelection(SketchController& c, const QString& type) {
     c.hint(middleOfPointsAdded());
   }
   if (done && !keepSelectionAfterConstraint()) {
-    // Keep selection off (mitcad#4537, GitHub mitcad/Mitcad#1543): the
+    // Keep Selection off (mitcad#4537, GitHub mitcad/Mitcad#1543): the
     // selection is cleared once the constraint is added, so the next click
     // starts a new one; nothing is kept for the same constraint again.
     c.keepConstraintSelection(QString(), Selection());

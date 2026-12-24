@@ -33,20 +33,20 @@ mkdir -p "$MITCAD_TEST_WORK"
   "$test_exchange" --write-iam-moved "$MITCAD_TEST_WORK/moved"; } > "$UI_OUT/setup.log" 2>&1 ||
   { cat "$UI_OUT/setup.log" >&2; echo 'FAIL: test_exchange: the test files' >&2; exit 1; }
 
-MITCAD_TEST_INPUT=$here/ui-scripts/iam-missing-files-locate.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$here/ui-scripts/iam-missing-files-locate.mitcad-ui \
   ui_run_app iam-missing-files-locate --ui=qt --no-recovery --no-mcp --no-native-dialogs \
   --open "$MITCAD_TEST_WORK/iam/top.iam"
 ui_expect_log '^TestDriver: done' 'the empty component of missing.ipt filled from bracket.ipt'
 ui_expect_no_log 'TestDriver: FAIL' 'no failed step of Locate Missing File'
 [ "$UI_FAILURES" = 0 ] || exit 1
 
-MITCAD_TEST_INPUT=$here/ui-scripts/iam-missing-files-dialog.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$here/ui-scripts/iam-missing-files-dialog.mitcad-ui \
   ui_run_app iam-missing-files-dialog --ui=qt --no-recovery --no-mcp --no-native-dialogs
 ui_expect_log '^TestDriver: done' 'Skip, Browse, Search Folder and Import of the Missing Files dialog'
 ui_expect_no_log 'TestDriver: FAIL' 'no failed step of the Missing Files dialog'
 [ "$UI_FAILURES" = 0 ] || exit 1
 
-MITCAD_TEST_INPUT=$here/ui-scripts/iam-missing-files-remembered.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$here/ui-scripts/iam-missing-files-remembered.mitcad-ui \
   ui_run_app iam-missing-files-remembered --ui=qt --no-recovery --no-mcp --no-native-dialogs
 ui_expect_log '^TestDriver: done' 'the folder searched before found the part, nothing asked'
 ui_expect_no_log 'TestDriver: FAIL' 'no failed step of the remembered folder'

@@ -21,10 +21,15 @@
 // boolean runs instead.
 
 #include <cstddef>
+#include <functional>
+#include <optional>
 #include <string>
 #include <vector>
 
+#include <Bnd_Box.hxx>
+#include <TopoDS_Face.hxx>
 #include <TopoDS_Shape.hxx>
+#include <gp_Trsf.hxx>
 
 #include "mitcad/geometry/shape.hpp"
 
@@ -136,5 +141,81 @@ void require_valid_near(const TopoDS_Shape& result, const TopoDS_Shape& changed,
 // already (a thread's whole faces, which detail::join_surface_pieces
 // checks as it joins them).
 void require_closed_near(const TopoDS_Shape& result, const TopoDS_Shape& changed, const char* operation);
+
+// One tool's cut placed at the tool's copies (mitcad#6079, local_placed.cpp).
+
+// The box a local boolean finds the body's faces near a tool with.
+Bnd_Box local_tool_box(const TopoDS_Shape& tool);
+
+// A face a local boolean made, with the body's face it is a piece of (its
+// index), or -1 for a piece of the tool's.
+struct LocalPiece {
+  TopoDS_Face face;
+  int origin = -1;
+};
+
+// A tool's local boolean and what it did to the body.
+struct LocalPieces {
+  // The result with its faces' names only, as local_boolean's without
+  // `edge_names`.
+  ShapePtr shape;
+  // The result's faces that are not the body's as they were.
+  std::vector<LocalPiece> made;
+  // The body's faces near the tool (their indices): those the result no
+  // longer holds as they were, and those it does.
+  std::vector<int> taken;
+  std::vector<int> near_kept;
+};
+
+// local_boolean with one tool, of a body of any size, telling what it did.
+// Nothing where it cannot be done locally, or where local_boolean would run
+// the ordinary boolean and a face of the result is both the body's and the
+// tool's: the ordinary one gives it the names of both.
+std::optional<LocalPieces> local_boolean_pieces(const Shape& body, const NamedTool& tool, LocalOperation operation);
+
+// A copy of a tool: the rigid move that takes the tool onto it, the moved
+// tool (its box is read, so the tool only located there does), the name its
+// faces get and a box round all the tool can change (tighter than its
+// surfaces' poles tell).
+struct PlacedCopy {
+  gp_Trsf move;
+  TopoDS_Shape tool;
+  std::string name;
+  Bnd_Box reach;
+};
+
+struct PlacedResult {
+  // The body with the tool and the placed copies applied, its faces' names
+  // only.
+  ShapePtr shape;
+  // Which copies are applied; the caller applies the others.
+  std::vector<bool> placed;
+  // Why the first of the others was not, in a word for the trace.
+  std::string refused;
+};
+
+// Runs work(0) to work(count - 1), side by side or in turn. A work that
+// throws is left out; a cancel request is thrown on.
+using SideBySide = std::function<void(std::size_t count, const std::function<void(std::size_t)>& work)>;
+
+// `body` with `tool` and its copies cut out of it or fused to it, the
+// boolean run for the tool only: where the body round a copy is the body
+// round the tool, moved, the faces the boolean made there are moved to the
+// copy and take the place of the body's faces they were made from. (The
+// grooves of a hundred alike holes were intersected with each hole's wall
+// anew.) A face the boolean changed only within its outline (the block's
+// top the holes share, its edge at the hole cut by grooves that run out
+// through it, mitcad#6091) keeps its other wires and gets the changed ones,
+// moved, in place of its own at each copy. That is checked, not assumed:
+// every face the boolean took has its counterpart at the copy, on the same
+// surface with the same edges (a face changed within its outline: the same
+// wires where it changed and the same edges near the copy), any other face
+// near the copy is the counterpart of one the tool left alone, and the
+// result is closed. A copy where it does not hold is left to the caller.
+// The reaches of the tool (`reach`) and of its copies must be apart from
+// each other. Nothing where local_boolean_pieces gives nothing.
+std::optional<PlacedResult> local_boolean_placed(const Shape& body, const NamedTool& tool, const Bnd_Box& reach,
+                                                 const std::vector<PlacedCopy>& copies, LocalOperation operation,
+                                                 const SideBySide& side_by_side);
 
 } // namespace mitcad::geometry::detail

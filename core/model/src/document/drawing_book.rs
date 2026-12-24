@@ -134,6 +134,10 @@ pub struct SourceView {
     pub sheet: usize,
     pub sheet_name: String,
     pub label: Option<String>,
+    /// A model space view's number (mitcad#5591, mitcad#6105: a `base` view
+    /// of the drawing's 2D model space), named Model Space View N, not Base
+    /// View; None for the other views.
+    pub model_space: Option<u32>,
 }
 
 /// A design whose drawings can go into the book: the design itself, or a
@@ -208,6 +212,7 @@ pub(super) fn offered(state: &DocState) -> Vec<SourceDrawing> {
                         sheet: si,
                         sheet_name: sheet.name.clone(),
                         label: sheet.label(v.id),
+                        model_space: v.model_space_number,
                     })
                 })
                 .collect(),

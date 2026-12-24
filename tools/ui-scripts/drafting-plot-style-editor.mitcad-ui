@@ -1,0 +1,148 @@
+# SPDX-License-Identifier: MIT
+# The Plot Style Table editor (mitcad#5328) on drafting-page-setup.json:
+# Drawing1 with one blank A3 sheet holding a red line.
+#   1. Plot Style Table chosen as monochrome.ctb in the sheet's panel and
+#      the drawing exported as PDF (before.pdf): the line in black. Edit… of
+#      the same choice opens the editor on monochrome.ctb, its 255 colors
+#      listed.
+#   2. Color 1's Color chosen as Blue: one drafting_plot_style_table, one
+#      undo step, in the drawing's copy of the table. Color 2's Screening
+#      typed as 50.
+#   3. Save As… writes the table to pens.ctb.
+#   4. New Table… makes the named table Office.stb; Add Style… adds Thick,
+#      whose Line weight is chosen as 0.70 mm.
+#   5. In a narrow window the editor still fits, its buttons in sight.
+#   6. Closed: the drawing exported again (after.pdf), the line in blue, and
+#      pens.ctb read back with Color 1 blue and Color 2 at 50 %.
+#   7. Plot Style Tables… of the Drawing tab opens the editor on the sheet's
+#      table; closed without a change, it is no undo step.
+# The wrapper reads the PDF files' stroke colors.
+# Run by tools/ui-windows-drafting-plot-style-editor-test.ps1 (Windows),
+# tools/ui-drafting-plot-style-editor-test.sh (Linux, hidden Xvfb) and
+# tools/ui-macos-drafting-plot-style-editor-test.sh (macOS).
+wait-idle
+mark
+dblclick-logged '^Browser Root/Drawings/Drawing1 at '
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 1'
+wait-log '^Drawing plot settings: sheet 1, table none, '
+wait-idle
+
+# 1. The sheet plotted with monochrome.ctb, then the editor.
+mark
+reveal-widget drawingPlotStyleTable
+qt-choice drawingPlotStyleTable monochrome.ctb
+wait-log '^Drawing plot settings: sheet 1, table monochrome[.]ctb, plot styles on, '
+wait-idle
+model-command '{"cmd":"export_drawing","drawing":"D1","path":"${MITCAD_TEST_WORK}/before.pdf"}'
+wait-log '^TestDriver model command: export_drawing'
+expect-file "${MITCAD_TEST_WORK}/before.pdf"
+wait-idle
+capture-undo-depth before_edit
+mark
+reveal-widget drawingPlotStyleTable
+qt-choice drawingPlotStyleTable 'Edit…'
+focus-dialog '^Plot Style Tables$'
+wait-log '^Plot style table shown: monochrome[.]ctb, color, 255 style\(s\), MitCad.s$'
+wait-log '^Plot style shown: Color_1: color #000000, screening 100, '
+expect-dialog-fits
+look-picture plot-style-editor-color dialog
+
+# 2. Color 1 in blue, color 2 at half its ink.
+mark
+qt-choice plotStyleColor Blue
+wait-log '^Drawing command: (?=.*"cmd":"drafting_plot_style_table")(?=.*"color":"#0000ff")(?=.*"style":1[,}])'
+wait-log '^Plot style shown: Color_1: color #0000ff, screening 100, '
+wait-log '^Plot style table shown: monochrome[.]ctb, color, 255 style\(s\), the drawing.s$'
+wait-idle
+expect-undo-depth ${before_edit} 1
+expect-model-text '{"query":"document"}' 'undo' '^Plot Style Tables of Drawing1$'
+mark
+focus-widget plotStyleList
+key Down
+wait-log '^Plot style shown: Color_2: color #000000, screening 100, '
+focus-widget plotStyleScreening
+key ctrl+a
+type 50
+key Tab
+wait-log '^Plot style shown: Color_2: color #000000, screening 50, '
+wait-idle
+expect-undo-depth ${before_edit} 2
+
+# 3. Its file.
+mark
+button '.*' plotStyleSaveAs
+focus-dialog '^Save Plot Style Table$'
+focus-widget fileNameEdit
+key ctrl+a
+type "${MITCAD_TEST_WORK}/pens.ctb"
+key Return
+wait-log '^Plot style table saved: .*pens[.]ctb$'
+expect-file "${MITCAD_TEST_WORK}/pens.ctb"
+focus-dialog '^Plot Style Tables$'
+wait-idle
+expect-undo-depth ${before_edit} 2
+
+# 4. A named table with a style of its own.
+mark
+button '.*' plotStyleNewTable
+focus-dialog '^New Plot Style Table$'
+focus-widget plotStyleNewTableName
+type Office
+qt-choice plotStyleNewTableKind 'Named (.stb)'
+button '.*' plotStyleNewTableCreate
+expect-dialog-gone '^New Plot Style Table$'
+focus-dialog '^Plot Style Tables$'
+wait-log '^Plot style table shown: Office[.]stb, named, 1 style\(s\), the drawing.s$'
+button '.*' plotStyleAdd
+focus-dialog '^Add Style$'
+type Thick
+key Return
+expect-dialog-gone '^Add Style$'
+focus-dialog '^Plot Style Tables$'
+wait-log '^Plot style shown: Thick: color object, '
+# The quoted character is a nonbreaking space, as in the choice (mitcad#6389).
+set nbsp ' '
+qt-choice plotStyleLineweight '0.70${nbsp}mm'
+wait-log '^Plot style shown: Thick: (?=.*line weight 0[.]7,)'
+look-picture plot-style-editor-named dialog
+wait-idle
+expect-undo-depth ${before_edit} 5
+expect-no-log '^Drawing command refused'
+
+# 5. Narrow: the styles above the settings.
+dialog-resize 440 520
+expect-dialog-fits 480 580
+look-picture plot-style-editor-narrow dialog
+
+# 6. Closed; plotted with the edited table, the file read back.
+mark
+button '.*' plotStyleClose
+expect-dialog-gone '^Plot Style Tables$'
+focus-main
+wait-idle
+# A number reads with 17 digits: 0.7 as the double nearest to it.
+expect-model-text '{"query":"drafting_plot_setup","drawing":"D1","table":"Office.stb"}' 'table.styles.name=Thick.lineweight' '^0[.](7|69999999999999996)$'
+expect-model-text '{"query":"drafting_plot_setup","drawing":"D1","sheet":0}' 'sheets.0.settings.style_table' '^monochrome[.]ctb$'
+model-command '{"cmd":"export_drawing","drawing":"D1","path":"${MITCAD_TEST_WORK}/after.pdf"}'
+wait-log '^TestDriver model command: export_drawing'
+expect-file "${MITCAD_TEST_WORK}/after.pdf"
+wait-idle
+mark
+model-command '{"cmd":"drafting_plot_style_table","drawing":"D1","path":"${MITCAD_TEST_WORK}/pens.ctb"}'
+wait-log '^TestDriver model command: drafting_plot_style_table'
+wait-idle
+expect-model-text '{"query":"drafting_plot_setup","drawing":"D1","table":"pens.ctb"}' 'table.styles.name=Color_1.color' '^#0000ff$'
+expect-model-text '{"query":"drafting_plot_setup","drawing":"D1","table":"pens.ctb"}' 'table.styles.name=Color_2.screening' '^50$'
+
+# 7. The Drawing tab's entry.
+capture-undo-depth before_look
+mark
+command drawing.plot_style_tables
+focus-dialog '^Plot Style Tables$'
+wait-log '^Plot style table shown: monochrome[.]ctb, color, 255 style\(s\), the drawing.s$'
+key Escape
+expect-dialog-gone '^Plot Style Tables$'
+focus-main
+wait-idle
+expect-undo-depth ${before_look} 0
+expect-never 'TestDriver: FAIL'

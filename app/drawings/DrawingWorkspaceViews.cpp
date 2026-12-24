@@ -25,7 +25,6 @@
 #include <QLabel>
 #include <QStringList>
 #include <QTabBar>
-#include <QTimer>
 #include <QToolButton>
 #include <QTreeWidget>
 #include <QTreeWidgetItem>
@@ -100,7 +99,9 @@ void DrawingWorkspace::restoreNamedView(const QString& name, int sheet, const QR
   }
   const bool other = sheet != m_sheet || m_modelShown;
   if (sheet != m_sheet) {
-    switchSheet(sheet);
+    if (!switchSheet(sheet)) {
+      return; // the title block edited was refused (mitcad#6418)
+    }
   } else {
     showModelSpace(false);
   }
@@ -109,7 +110,7 @@ void DrawingWorkspace::restoreNamedView(const QString& name, int sheet, const QR
   m_sheetView->update();
   if (other) {
     // Once the sheet shown is laid out again.
-    QTimer::singleShot(0, this, [this, sheet, window] {
+    afterEvent([this, sheet, window] {
       if (isOpen() && !m_modelShown && m_sheet == sheet) {
         m_sheetView->showSheetWindow(window);
         m_sheetView->update();
@@ -124,7 +125,7 @@ void DrawingWorkspace::addDraftViewsSection() {
   }
   QJsonObject answer;
   try {
-    answer = m_host.model().queryObject(QJsonObject{{QStringLiteral("query"), QStringLiteral("drafting_named_views")},
+    answer = readModel().queryObject(QJsonObject{{QStringLiteral("query"), QStringLiteral("drafting_named_views")},
                                                     {QStringLiteral("drawing"), m_drawing}});
   } catch (const std::exception& error) {
     qDebug().noquote() << QStringLiteral("Drafting named views not read: %1").arg(QString::fromUtf8(error.what()));
@@ -228,7 +229,7 @@ void DrawingWorkspace::addDraftViewsSection() {
                         pointOf(QJsonValue::fromVariant(corners.at(1))));
     // After the click's signal: showing another sheet builds the panel
     // again.
-    QTimer::singleShot(0, this, [this, name, sheet, window] { restoreNamedView(name, sheet, window); });
+    afterEvent([this, name, sheet, window] { restoreNamedView(name, sheet, window); });
   });
 }
 

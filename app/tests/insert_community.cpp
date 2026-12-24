@@ -27,9 +27,11 @@
 #include <QJsonObject>
 #include <QJsonValue>
 #include <QList>
+#include <QSettings>
 #include <QString>
 #include <QStringList>
 #include <QTemporaryDir>
+#include <QVariant>
 
 namespace {
 
@@ -147,6 +149,7 @@ struct Recorder {
   bool writes = false;
   QList<QJsonObject> sent;
   QList<QJsonObject> answers;
+  QString account = QStringLiteral("account-1");
 
   CloudCommunity::Host host() {
     CloudCommunity::Host host;
@@ -167,6 +170,7 @@ struct Recorder {
       done(answer);
     };
     host.account = [] { return true; };
+    host.caller = [this] { return account; };
     return host;
   }
 };
@@ -458,6 +462,69 @@ void fetchTests() {
   qunsetenv("MITCAD_COMMUNITY_PARTS_DIR");
 }
 
+// Whether MitCad Cloud lets the application show its Pro and Enterprise
+// libraries (mitcad#6093): shown, hidden, missing, changed while MitCad
+// runs, and the last answer kept for its account alone.
+void subscriberLibrariesTests() {
+  const QString key = QStringLiteral("libraryBrowser/subscriberLibrariesShown");
+  const QVariant kept = QSettings().value(key);
+  QSettings().remove(key);
+  const auto answer = [](const char* shown) {
+    return parse((QByteArray(R"({"items": [], "error": null)") + shown + "}").constData());
+  };
+  Recorder recorder;
+  CloudCommunity cloud(recorder.host());
+  QList<bool> answered;
+  QObject::connect(&cloud, &CloudCommunity::subscriberLibrariesAnswered, &cloud,
+                   [&answered](bool shown) { answered << shown; });
+  // Nothing answered yet: hidden, also offline.
+  CHECK(!cloud.subscriberLibrariesShown());
+  recorder.answers = {parse(R"({"error": {"class": "unreachable", "message": "x"}})")};
+  cloud.askSubscriberLibraries();
+  CHECK(!cloud.subscriberLibrariesShown());
+  CHECK(recorder.sent.value(0).value(QStringLiteral("cmd")).toString() == QLatin1String("community_groups"));
+  // Shown; offline then the last answer stands, also for another window.
+  recorder.answers = {answer(R"(, "subscriber_libraries_shown": true)")};
+  cloud.askSubscriberLibraries();
+  CHECK(cloud.subscriberLibrariesShown());
+  recorder.answers = {parse(R"({"error": {"class": "unreachable", "message": "x"}})")};
+  cloud.askSubscriberLibraries();
+  CHECK(cloud.subscriberLibrariesShown());
+  Recorder second;
+  CHECK(CloudCommunity(second.host()).subscriberLibrariesShown());
+  // Signed out or another account: its own answer, hidden until then.
+  recorder.account.clear();
+  CHECK(!cloud.subscriberLibrariesShown());
+  recorder.account = QStringLiteral("account-2");
+  CHECK(!cloud.subscriberLibrariesShown());
+  recorder.account = QStringLiteral("account-1");
+  CHECK(cloud.subscriberLibrariesShown());
+  CHECK(!QSettings().value(key).toString().contains(QStringLiteral("account-1")));
+  // Turned off while MitCad runs, and an older service that does not say it.
+  recorder.answers = {answer(R"(, "subscriber_libraries_shown": false)")};
+  cloud.askSubscriberLibraries();
+  CHECK(!cloud.subscriberLibrariesShown());
+  recorder.answers = {answer(R"(, "subscriber_libraries_shown": true)"), answer("")};
+  cloud.askSubscriberLibraries();
+  CHECK(cloud.subscriberLibrariesShown());
+  cloud.askSubscriberLibraries();
+  CHECK(!cloud.subscriberLibrariesShown());
+  CHECK(answered == QList<bool>({false, true, true, false, true, false}));
+  // Off: nothing sent, nothing shown.
+  recorder.answers = {answer(R"(, "subscriber_libraries_shown": true)")};
+  cloud.askSubscriberLibraries();
+  recorder.on = false;
+  const qsizetype sent = recorder.sent.size();
+  cloud.askSubscriberLibraries();
+  CHECK(recorder.sent.size() == sent);
+  CHECK(!cloud.subscriberLibrariesShown());
+  if (kept.isValid()) {
+    QSettings().setValue(key, kept);
+  } else {
+    QSettings().remove(key);
+  }
+}
+
 } // namespace
 
 int insertCommunityTests() {
@@ -467,6 +534,7 @@ int insertCommunityTests() {
   partTests();
   propertyTests();
   fetchTests();
+  subscriberLibrariesTests();
   return failures;
 }
 MITCAD_UNIT_TEST(insertCommunityTests);

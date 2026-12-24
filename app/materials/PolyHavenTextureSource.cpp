@@ -2,6 +2,7 @@
 #include "PolyHavenTextureSource.hpp"
 
 #include <algorithm>
+#include <array>
 #include <utility>
 
 #include <QCryptographicHash>
@@ -74,7 +75,7 @@ QStringList resolutionsUpTo(int pixels) {
 }
 
 // The file keys of `/files/<id>` as map names; empty for the others
-// (displacement, the packed `arm`, DirectX normals, blend, gltf, ...).
+// (the packed `arm`, DirectX normals, blend, gltf, ...).
 QString mapOfKey(const QString& key) {
   const QString k = key.toLower();
   if (k == QLatin1String("diffuse") || k == QLatin1String("diff") || k == QLatin1String("albedo") ||
@@ -93,7 +94,22 @@ QString mapOfKey(const QString& key) {
   if (k == QLatin1String("ao")) {
     return QStringLiteral("occlusion");
   }
+  if (k == QLatin1String("displacement") || k == QLatin1String("disp")) {
+    return QStringLiteral("displacement"); // the height image (mitcad#6169)
+  }
   return QString();
+}
+
+// The formats a map is taken in, the first first. A height image as PNG,
+// which has 16 bits (mitcad#6169): a veneer's whole relief is as little as
+// three of a JPEG's steps. One too large to embed as JPEG.
+std::array<const char*, 2> formatsOf(const QString& map, const QJsonObject& formats) {
+  const double png =
+      formats.value(QLatin1String("png")).toObject().value(QLatin1String("size")).toDouble(kMaxEmbeddedImage + 1.0);
+  if (map == QLatin1String("displacement") && png <= static_cast<double>(kMaxEmbeddedImage)) {
+    return {"png", "jpg"};
+  }
+  return {"jpg", "png"};
 }
 
 bool fresh(const QString& file, qint64 maxAgeSeconds) {
@@ -227,7 +243,7 @@ PolyHavenFiles parsePolyHavenFiles(const QByteArray& json) {
         continue;
       }
       const QJsonObject formats = res.value().toObject();
-      for (const char* format : {"jpg", "png"}) {
+      for (const char* format : formatsOf(map, formats)) {
         const QJsonObject entry = formats.value(QLatin1String(format)).toObject();
         const QString url = entry.value(QStringLiteral("url")).toString();
         if (!httpsUrl(url)) {

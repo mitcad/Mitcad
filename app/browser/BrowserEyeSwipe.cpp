@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
 // The Browser's eye swipe (mitcad#5167, GitHub mitcad/Mitcad#1700): a press
-// on a row's eye dragged over other rows' eyes sets them all to the first
-// row's new state, one undo step (BrowserController.hpp, "The eye swipe").
+// on a row's eye dragged over the eyes of other rows of its type under the
+// same parent row (mitcad#6255) sets them all to the first row's new state,
+// one undo step (BrowserController.hpp, "The eye swipe").
 // The rows' rules: EyeSwipe.cpp; the pointer: BrowserTree (BrowserPanel.cpp).
 #include "BrowserController.hpp"
 
@@ -26,7 +27,10 @@ eye_swipe::Row BrowserController::swipeRow(const BrowserNode& node) const {
   // The Origin folder's origin is drawn only with View › Show › Origins on
   // too (toggleVisibility); a selection set's eye is on while all of its
   // rows are shown (BrowserPanel::applySetEyes).
-  row.shown = node.type == BrowserNode::Type::Origin ? node.visible && m_snapshot.showOrigins : node.visible;
+  // An occurrence's Origin folder's eye is its own (mitcad#6001).
+  row.shown = node.type == BrowserNode::Type::Origin && node.occurrence.isEmpty()
+                  ? node.visible && m_snapshot.showOrigins
+                  : node.visible;
   row.isolatedOut = node.isolatedOut && node.visible && !m_snapshot.isolation.isEmpty();
   row.hiddenWithParent = !node.hiddenWith.isEmpty();
   if (node.type == BrowserNode::Type::Body) {
@@ -54,6 +58,11 @@ QString rowPath(const BrowserNode& node) { return node.path.isEmpty() ? node.nam
 } // namespace
 
 void BrowserController::eyeSwipeStarted(const BrowserNode& first, const QString& key) {
+  // A simulation study's eye shows one study's results (mitcad#5924): no
+  // swipe from it.
+  if (first.type == BrowserNode::Type::SimulationStudy) {
+    return;
+  }
   m_swipe = EyeSwipe();
   m_swipe.active = true;
   m_swipe.first = first;
@@ -63,7 +72,7 @@ void BrowserController::eyeSwipeStarted(const BrowserNode& first, const QString&
   // by its click).
   if (first.type == BrowserNode::Type::SelectionSet) {
     m_swipe.show = !first.visible;
-  } else if (first.type == BrowserNode::Type::Origin) {
+  } else if (first.type == BrowserNode::Type::Origin && first.occurrence.isEmpty()) {
     m_swipe.show = !(first.visible && m_snapshot.showOrigins);
   } else {
     m_swipe.show = !BrowserPanel::eyeShown(first);
@@ -88,7 +97,8 @@ void BrowserController::eyeSwipePassed(const QString& key) {
   // The row as it is now: an earlier row of the swipe may have hidden it
   // with an occurrence above it.
   const BrowserNode node = m_browser->nodeOfKey(key);
-  if (!node.isValid() || !node.hasEye) {
+  // Simulation studies' eyes take no part in a swipe (mitcad#5924).
+  if (!node.isValid() || !node.hasEye || node.type == BrowserNode::Type::SimulationStudy) {
     return;
   }
   const QString path = rowPath(node);

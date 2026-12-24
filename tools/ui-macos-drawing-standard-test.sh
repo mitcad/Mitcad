@@ -19,7 +19,7 @@ UI_TIMEOUT=180
 export MITCAD_TEST_WORK=$UI_OUT/files
 mkdir -p "$MITCAD_TEST_WORK"
 "$cli" run "$here/ui-scripts/drawing-standard.json" --save "$MITCAD_TEST_WORK/standard.mitcad" || exit 1
-MITCAD_TEST_INPUT=$here/ui-scripts/drawing-standard.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$here/ui-scripts/drawing-standard.mitcad-ui \
   ui_run_app drawing-standard --ui=qt --no-recovery --no-mcp --open "$MITCAD_TEST_WORK/standard.mitcad"
 ui_expect_log '^TestDriver: done' 'Standard ASME relaid the dimension out and undid in one step; Create Drawing kept ANSI'"'"'s ASME'
 ui_expect_no_log 'TestDriver: FAIL' 'no failed drawing standard assertion'

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Panel layouts and design tags (mitcad#3634, GitHub mitcad/Mitcad#1232),
 # the first start, Docked, with first.mitcad open and nothing captured:
-#   1. The Browser floated; Preferences › Display › Panel layouts: Capture…
+#   1. The Browser floated; Preferences › Appearance › Panel layouts: Capture…
 #      twice (the first capture the default), the second renamed, moved up,
 #      made the default, removed (no default left), the first made the
 #      default again.
@@ -27,7 +27,7 @@ expect-dock-area browserDock left
 dock-float browserDock 700 80 300 400
 expect-dock-float browserDock 700 80 300 400
 mark
-command tools.preferences.display
+command tools.preferences.appearance
 focus-dialog '^(Preferences|Settings)$'
 mark
 focus-widget panelLayoutCapture
@@ -80,7 +80,7 @@ wait-idle
 dock-area browserDock left
 expect-dock-area browserDock left
 mark
-command tools.preferences.display
+command tools.preferences.appearance
 focus-dialog '^(Preferences|Settings)$'
 focus-widget panelLayoutApply
 key space

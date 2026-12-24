@@ -626,6 +626,41 @@ vcpkg_from_github(
         5877-selectmgr-one-frustum-per-scale-for-an-objects-own-transformation.patch
         5540-chfi3d-two-roundings-whose-ends-cross-on-a-narrowing-face-and-an-end-on-its-face-s-seam.patch
         5622-chfi3d-roundings-of-a-narrow-face-meet-on-its-middle-line-also-where-a-ride-has-width.patch
+        5798-chfi3d-chamfer-chain-ending-on-a-hairline-wall-cut-on-the-piece-before.patch
+        3375-chfi3d-blend-end-cut-by-the-face-beyond-its-contact-edge.patch
+        3740-brepoffset-smooth-face-met-at-a-cusp-tip-gets-its-edge.patch
+        5510-brepoffset-arc-join-smooth-face-met-at-a-cusp-tip-gets-its-edge.patch
+        5890-chfi3d-where-a-failed-walk-stopped.patch
+        4255-chfi3d-fold-at-a-tip-filled-by-a-ball-of-the-tips-radius-between-its-neighbours.patch
+        6072-shapeanalysis-next-point-searched-near-the-one-before-first.patch
+        5946-brepoffset-faces-that-stay-beside-faces-that-stay-kept-as-they-are.patch
+        6087-shapeupgrade-unifysamedomain-next-edge-within-its-vertex-s-tolerance.patch
+        6107-extrema-arcs-at-one-distance-not-on-one-axis.patch
+        6113-intpatch-walked-line-into-a-collapsed-side.patch
+        6082-chfi3d-guide-of-a-rim-starting-with-an-edge-shorter-than-the-tolerance.patch
+        5467-brepoffset-sharp-wall-of-a-notched-cup.patch
+        6214-chfi3d-rounding-end-at-a-square-face-under-the-foot-of-a-boss.patch
+        6133-brepoffset-round-notch-in-a-rounded-rim-keeps-its-offset.patch
+        6156-chfi3d-closed-chain-s-last-walk-ends-at-its-first-piece.patch
+        6228-geom-osculating-surface-of-a-rational-surface-built-with-its-weights.patch
+        6132-bopalgo-wiresplitter-hairline-edge-within-its-vertex-kept-in-the-outline.patch
+        5595-chfi3d-rounding-end-at-a-vertex-where-its-surface-misses-the-end-face.patch
+        6070-bopalgo-removefeatures-stopped-at-the-first-feature-that-stays.patch
+        6232-geom-offset-surface-derivatives-with-the-sign-of-the-normal-at-a-last-side-that-is-one-point.patch
+        6205-chfi3d-rounding-end-closed-onto-its-corner.patch
+        6071-geom-offset-surface-derivatives-only-as-far-as-they-are-read.patch
+        6127-brepcheck-face-edges-near-the-other-wire-listed-once.patch
+        6103-bopalgo-vertex-of-a-shallow-edge-face-crossing-on-the-section-curve.patch
+        6188-geom-offset-surface-dn-with-more-derivatives-along-u-than-along-v.patch
+        6237-blendfunc-geomfill-normal-derivatives-with-the-sign-of-the-normal-at-a-last-side-that-is-one-point.patch
+        6275-projlib-arc-beside-a-torus-that-is-not-its-tube-s-circle.patch
+        6284-chfi3d-rolled-end-pieces-go-on-from-the-rounding-as-one-surface.patch
+        5873-chfi3d-concave-and-convex-rounding-on-one-line-end-on-one-flat.patch
+        6282-chfi3d-no-rounding-carried-round-a-rib-that-stands-out-past-the-rim.patch
+        2930-chfi3d-roundings-in-line-along-a-face-are-no-ride.patch
+        6287-brepoffset-sharp-wall-of-a-notched-cup-built.patch
+        6493-shapeupgrade-unifysamedomain-degenerated-edge-before-the-edge-past-it.patch
+        6217-chfi3d-rounding-beside-an-earlier-one-takes-it-away-to-the-plane-beyond.patch
 )
 
 # The compiler cache (docs/development.md, "The compiler cache of the vcpkg

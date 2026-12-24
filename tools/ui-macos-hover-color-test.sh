@@ -37,7 +37,7 @@ awk '/^key alt\+h$/ { print "focus-widget qt_colorname_lineedit"; next }
 # panel has none).
 export MITCAD_TEST_PREFERENCES_DONE=ctrl+w
 export MITCAD_TEST_HOVER_BEFORE='#e040e0' MITCAD_TEST_HOVER_AFTER='#20c040'
-MITCAD_TEST_INPUT=$script MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$script \
   ui_run_app hover-color --ui=qt --no-native-dialogs --no-recovery --no-mcp --open "$MITCAD_TEST_WORK/hover-color.mitcad"
 ui_expect_log '^View hover color: #e040e0 \(faces, edges and vertices #e040e0, sketch points #e040e0\)$' \
   'the hover in the default magenta at the start'

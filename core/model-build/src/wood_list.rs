@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::cut_list::CutListCrateOps;
 use crate::cut_list::MachiningItem;
-use crate::parts::{designation, part_number, part_values};
+use crate::parts::{has_text_options, part_number, part_option_values, typed_section};
 use crate::prelude::*;
 use crate::{BuildRole, MaterialMeta, SourceId};
 use mitcad_model::Document;
@@ -120,7 +120,7 @@ pub(crate) fn sheet_rows<K: Kernel>(
         };
         let [width, height, thickness] = std::array::from_fn(|i| bounds.max[i] - bounds.min[i]);
         let (grain, grain_set) = grain_of(info.record.grain.as_deref(), width, height);
-        let values = part_values(def, params);
+        let values = part_option_values(def, params);
         let config = def.config.as_deref();
         let machining = doc.part_joinery(&info);
         let material = info.meta.material.clone().unwrap_or_default();
@@ -129,7 +129,7 @@ pub(crate) fn sheet_rows<K: Kernel>(
             .as_ref()
             .map_or((width, height), |b| b.cut_size(width, height));
         let key = format!(
-            "{}|{config:?}|{}|{}|{}|{}|{}|{}|{:?}|{:?}",
+            "{}|{config:?}|{}|{}|{}|{}|{}|{}|{:?}|{:?}|{:?}",
             source.id,
             round(width),
             round(height),
@@ -143,16 +143,22 @@ pub(crate) fn sheet_rows<K: Kernel>(
                 .collect::<Vec<_>>(),
             banding
                 .as_ref()
-                .map(|b| (b.edges.clone(), round(b.thickness)))
+                .map(|b| (b.edges.clone(), round(b.thickness))),
+            // Panels of other texts (a color, a material) are other
+            // panels (mitcad#6280).
+            has_text_options(source)
+                .then(|| typed_section(source, config, &values, None, None))
+                .flatten()
+                .map(|s| s.size)
         );
         let volume = width * height * thickness / 1e9;
         let density = info.meta.density();
         let quantity = quantities.get(&info.component).copied().unwrap_or(1).max(1);
         let row = groups.entry(key).or_insert_with(|| SheetRow {
             source: source.id,
-            designation: designation(source, config, &values),
+            designation: info.designation(params).unwrap_or_default(),
             supplier: source.supplier.clone(),
-            part_number: part_number(source, config),
+            part_number: part_number(source, info.row.as_deref()),
             config: def.config.clone(),
             width,
             height,

@@ -497,7 +497,8 @@ impl Parameters {
 /// `draft`, hold angles; counts (a Punch's `tabs` too),
 /// factors and ratios (`helix.revolutions`, `extent.fraction`,
 /// `start_condition.weight`, `tangency_weight`, `direction1.quantity`,
-/// `scale.factor`, a thread's `starts`) are unitless; everything else
+/// `scale.factor`, a thread's `starts`, a Flatten's `seam_position`) are
+/// unitless; everything else
 /// lengths.
 pub fn slot_unit(slot: &str) -> Unit {
     let field = slot.rsplit('.').next().unwrap_or(slot);
@@ -564,6 +565,9 @@ pub fn slot_unit(slot: &str) -> Unit {
         || slot == "keep"
         // A pattern's Size per Step, in percent (mitcad#5440).
         || field == "size_step"
+        // Where Flatten's seam runs through its edge, a share of the edge's
+        // length (mitcad#6260).
+        || slot == "seam_position"
     {
         Unit::NONE
     } else {

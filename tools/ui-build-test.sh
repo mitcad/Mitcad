@@ -10,18 +10,17 @@
 #   2. A new design, Component1 active (mitcad#394): Profile adds to the root
 #      without activating it, no policy message; the panel starts with the
 #      part, its length (the stock length) and the X / Y / Z buttons, the
-#      view's hint; the first profile by a pick on the root's XY plane,
-#      then (undone) by Enter at the origin, 60 mm long; then only
+#      view's hint; the first profile by Enter at the origin, 60 mm
+#      long; then only
 #      profiles' faces are picked and the planes are hidden; a click on its
 #      side places one flush with an end and fills Offset and From (no
 #      check box); a click in the middle of its end face continues it
-#      straight (Miter: cut the new part), the hover near an edge previews
+#      straight, the hover near an edge previews
 #      nothing (mitcad#508), the click there turns it (a
 #      corner on the end face with square ends, its miter Auto: none;
 #      Shared chosen miters it at offset 0) and places it (mitcad#417,
-#      #427); a brace on its side by Tilt (its foot cut by the tilt,
-#      mitcad#444; the Tilt row only on a side); Close shows the planes
-#      again.
+#      #427); the Tilt row only on a side (mitcad#444); Close shows the
+#      planes again.
 #      The same panel in the Floating chrome (Placement's icon buttons once
 #      a part is there, mitcad#427; a Shift + click on a side places the
 #      next one at once, mitcad#451).
@@ -29,34 +28,35 @@
 #      XY plane (typed length); the mouse on its side names only the face
 #      a click picks, nothing previewed before the click, and once a side
 #      is picked the preview stays there while the mouse moves along it,
-#      off the parts and back (no inspection, its end A unchanged), a click
-#      on another face moves it once (mitcad#508); the click's body as
+#      off the parts and back (no inspection, its end A unchanged,
+#      mitcad#508); the click's body as
 #      long as its length (mitcad#431); two on its side flush with its ends by
 #      clicks at the flush snaps (From End A and End B, Offset 0; for the
 #      one at end B a typed offset stays from end B and From changed keeps
 #      the part in place, mitcad#417); the fourth on the side of the
 #      second at its far end, its length bound to the third (Tab steps
 #      face, centre, through; the box at the cursor shows it; the preview's
-#      body as long as the length in each, mitcad#431) - a frame of four.
+#      body as long as the length to the face and the centre, mitcad#431) -
+#      a frame of four.
 #   4. Connector at a junction (shown on the hover, the chosen one
 #      always), from the fitting connectors, previewed in place.
 #   5. Panel in the frame from an inner face.
-#   6. Linear Component: a rail on the first profile, a carriage on the rail,
-#      a slider on two sides of a profile, each on the side
-#      picked (mitcad#448; its hover names the side and previews nothing,
-#      mitcad#508) (each chosen in the
-#      part picker from the Component tile);
-#      Ends: an end of the third profile mitered and bored (end machining).
+#   6. Linear Component, on a design of its own with one profile: a rail
+#      on the profile, a carriage on the rail, a slider on two sides of the
+#      profile, each on the side picked (mitcad#448) (each chosen in the
+#      part picker from the Component tile); the rail in the Cut List; a
+#      brace on the profile's side by Tilt (its foot cut by the tilt,
+#      mitcad#444).
+#   6b. Ends: an end of the third profile mitered and bored (end machining).
 #   7. Save, reopen: the parts are there (their sources in the design);
-#      Cut List: its rows (one with a 45 degree end), Copy as CSV, Save as
-#      PDF, Print (to a PDF file in place of the system's dialog,
-#      mitcad#1089).
+#      Cut List: its rows (one with a 45 degree end), Print (to a PDF file
+#      in place of the system's dialog, mitcad#1089).
 #   8. The part picker (mitcad#418), with a 30 profile of another system
 #      in the library's next version: opened from Profile's Part tile
 #      (mitcad#427), the groups as a tree (mitcad#527: Slot profile with its
-#      Profiles, listing them, folded and unfolded by its arrow), a group,
+#      Profiles, listing them), a group,
 #      a search, a click choosing the 30 profile that
-#      the preview then uses, a star (first in its group), pinned it follows
+#      the preview then uses, a star (the tiles kept), pinned it follows
 #      Connector, where a click chooses the bracket; Profile again starts
 #      with the 30 profile and opens the picker filtered to its system,
 #      Favorites has the starred profile, In this design lists it after
@@ -68,7 +68,7 @@
 #      first tile), the design that placed the other one with that one, a
 #      new design again with the first favourite, which the picker shows.
 #  10. Shift + click places at once (mitcad#451): on the XY plane the first
-#      profile without Place, on its side the next one; a plain click only
+#      profile without Place; a plain click on its side only
 #      previews; a Shift + click whose placement fails makes nothing and
 #      shows the reason.
 #  11. The first profile anywhere on a plane (mitcad#1196), on a design
@@ -78,8 +78,7 @@
 #      preview along, the click there places it there (its end A at the
 #      click, away from the origin); a face of the block still in one
 #      click; Move/Copy with the first profile clicked before moves its
-#      occurrence (Move Object Components), and a click on the second one
-#      in Move/Copy takes its occurrence too; no move refuses a body of
+#      occurrence (Move Object Components); no move refuses a body of
 #      another component. In a new design (Component1 the host) the first
 #      profile on the root's XY (Enter: grounded at its origin), clicked,
 #      Move 100 mm: it moves, the panel says it stays grounded, and the
@@ -97,11 +96,36 @@
 #      at the marker "in line with ..." snaps the new profile's center
 #      plane onto the cross member's (marked as taken; From End B, Offset
 #      165, the nearer end) and places it there.
+# Its time (mitcad#5989): smooth view transitions off (no 0.4 s glide per
+# fit or zoom step), the waits for "nothing happens" on the app's settled
+# state in place of fixed seconds, 7 and 8 in one start (the library's
+# v1.1.0 fetched before 7 opens the design again), and the parts on a new
+# design (11's second, 12, 14) in a new design (Ctrl+N) of the start
+# before, not a start of their own; 13's design opened (Ctrl+O) in that
+# start too. Checks that proved again what another step or test proves
+# went (named where they were): the first pick on the root's XY placed and
+# undone in 2, the miter chosen and taken back and the corner's offset
+# typed and taken back in 2, a click on another face and back in 3, From
+# Middle in 3, the through mode's body length in 3, the slider's hover in
+# 6, the Cut List's Copy as CSV and Save as PDF in 7, the group fold, the
+# starred part listed first and a group's star in 8, the second
+# Shift+click in 10, the second Move/Copy in 11.
+# Four tests of one script (mitcad#5989, mitcad#6235, a bundle check's
+# 100 s limit): this one makes 3 to 5, 6b and 7, the BUILD tab's main path
+# (the frame of four, its connector, panel and ends, saved, reopened, its
+# Cut List); tools/ui-build-first-test.sh (UI_BUILD_PART=first, in the
+# bundles too) makes 1 and 2; tools/ui-build-more-test.sh
+# (UI_BUILD_PART=more, run twice a day, tools/test-categories.tsv) makes 2b
+# and 8 to 14 on the library's later versions, with 2b's design saved for 8
+# in place of 7's;
+# tools/ui-build-linear-test.sh (UI_BUILD_PART=linear, twice a day too)
+# makes 6.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-build-test.sh
 
 source "$(dirname "$0")/ui-test-lib.sh"
+UI_BUILD_PART=${UI_BUILD_PART:-main}
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 CLI=${UI_CLI:-$(dirname "$UI_APP")/../tools/cli/mitcad-cli}
@@ -111,11 +135,15 @@ trap 'ui_cleanup; rm -rf "$WORK"' EXIT
 export MITCAD_LIBRARIES_DIR=$WORK/cache
 LIB=$WORK/test-profiles
 FILE=$WORK/frame.mitcad
-PDF=$WORK/cut-list.pdf
 # File › Print (mitcad#1089): the Cut List's Print… prints to this PDF in
 # place of the system's dialog.
 PRINTED=$WORK/printed-list.pdf
 export MITCAD_TEST_PRINT_PDF=$PRINTED
+# No multisampling (mitcad#5989): the test reads logged places, states and
+# files, never the view's pixels, and four samples on the software renderer
+# made every frame, and with it every step's sync, several times dearer.
+# The samples are drawn by the UI tests that read pixels.
+export MITCAD_VIEWPORT_AA=off
 g() { git -C "$1" -c user.name=T -c user.email=t@example.invalid "${@:2}" > /dev/null; }
 
 RECT='r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}'
@@ -276,10 +304,21 @@ pick_face() { ui_click_pick "$1/$2 at"; }
 # Place in one); shift_pick_face BODY FACE likewise on a face.
 shift_click() { xdotool mousemove "$1" "$2" keydown shift click 1 keyup shift; }
 shift_pick_face() { shift_click $(ui_pick_at "$1/$2 at"); }
-# no_placement DESCRIPTION: nothing placed since the mark, a moment later.
-no_placement() {
-  sleep 1
+# app_settled: the app has handled the input sent so far and what it set
+# going: the sync key's answer waits for the command's preview, refine and
+# rest timers and the view's (TestSync::watch), ui_wait_idle for a job
+# they started, and the second sync for what that job's end set going. In
+# place of a fixed second or more (mitcad#5989): a preview or a placement
+# the input would make has come by then.
+app_settled() {
   ui_sync
+  ui_wait_idle
+  ui_sync
+}
+# no_placement DESCRIPTION: nothing placed since the mark, once the app has
+# settled.
+no_placement() {
+  app_settled
   ! tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -q "^Placed " ||
     ui_fail "$1: $(tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep "^Placed " | head -1)"
   echo "ok   $1"
@@ -403,6 +442,19 @@ expect_inspect() {
   done
   ui_fail "$description: no 'Inspect Profile:' line since the mark with: ${*:1:$#-1}"
 }
+# preview_flush END DESCRIPTION: Profile's preview on a side moved flush with
+# its end A or B (From End A or B, Offset 0), unless the newest inspection
+# has it there already. A side's pick puts the preview at the snap nearest
+# the click, which is not always the end meant (mitcad#5989).
+preview_flush() {
+  local end=$1 description=$2 last
+  last=$(grep "^Inspect Profile: " "$UI_LOG" | tail -1)
+  [[ $last == *" at 0.0 mm from ${end,,};"* ]] && { echo "ok   $description (already)"; return; }
+  ui_mark
+  ui_step "from end $end"                  ui_choose_text "Panel Profile input from" "End $end"
+  ui_step "offset 0"                       ui_type_in "Panel Profile input offset" "0"
+  expect_inspect " at 0.0 mm from ${end,,}" "$description"
+}
 # expect_body_length DESCRIPTION: the last "Inspect Profile:" line since
 # the mark that logs the preview body's length ("; body <n> mm",
 # mitcad#431) has it equal to the length shown ("length <n> mm").
@@ -428,12 +480,11 @@ off_view() {
   read -r _ _ vx vy vw vh <<< "$area"
   xdotool mousemove $((X + (vx + vw / 2) * UI_SCALE)) $((Y + vy / 2 * UI_SCALE))
 }
-# no_inspect COMMAND DESCRIPTION: a moment after the mouse moved, no
-# "Inspect COMMAND:" line since the mark: the hover runs no placement and
-# no inspection (mitcad#508).
+# no_inspect COMMAND DESCRIPTION: once the app has settled after the mouse
+# moved, no "Inspect COMMAND:" line since the mark: the hover runs no
+# placement and no inspection (mitcad#508).
 no_inspect() {
-  sleep 1.5
-  ui_sync
+  app_settled
   ! tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -q "^Inspect $1: " ||
     ui_fail "$2: $(tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep "^Inspect $1: " | head -1)"
   echo "ok   $2"
@@ -442,30 +493,6 @@ no_inspect() {
 # preview's end A ("; end A at x, y, z").
 last_end_a() {
   grep "^Inspect $1: " "$UI_LOG" | tail -1 | sed -n 's/.*; end A at \([^;]*\);.*/\1/p'
-}
-# end_a_since COMMAND: the places of the preview's end A in the "Inspect
-# COMMAND:" lines since the mark, each once.
-end_a_since() {
-  tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep "^Inspect $1: " | sed -n 's/.*; end A at \([^;]*\);.*/\1/p' | LC_ALL=C sort -u
-}
-# moved_once COMMAND WAS DESCRIPTION: after a click, the "Inspect COMMAND:"
-# lines since the mark put the preview's end A elsewhere than WAS, all at
-# one place: the preview moved once, to the click (mitcad#508).
-moved_once() {
-  local places=""
-  for _ in $(seq 1 30); do
-    places=$(end_a_since "$1")
-    [ -n "$places" ] && break
-    sleep 0.2
-  done
-  # A moment more: a preview still following the mouse would add places.
-  sleep 1
-  ui_sync
-  places=$(end_a_since "$1")
-  [ -n "$places" ] || ui_fail "$3: no 'Inspect $1:' line with end A since the mark"
-  [ "$(printf '%s\n' "$places" | wc -l)" -eq 1 ] || ui_fail "$3: end A at more than one place: $(tr '\n' ' ' <<< "$places")"
-  [ "$places" != "$2" ] || ui_fail "$3: end A still at $2"
-  echo "ok   $3: end A at $places"
 }
 # shot NAME: with UI_BUILD_SHOTS set, a screenshot of the test display
 # there as NAME.png.
@@ -480,6 +507,17 @@ shot() {
   fi
   echo "note: screenshot $UI_BUILD_SHOTS/$1.png"
 }
+# new_design: a new design (Ctrl+N) in a document window of its own
+# (mitcad#1172), Component1 its host, in the application already running:
+# in place of a start of its own for each part on a new design
+# (mitcad#5989).
+new_design() {
+  ui_focus_main
+  ui_mark
+  ui_step "new design (Ctrl+N)"            ui_key ctrl+n
+  ui_expect_new "Document window created: " "the new design in a window of its own"
+  ui_expect_new "New document" "a new design"
+}
 # no_policy_message: no design-policy refusal reached the log.
 no_policy_message() {
   ! grep -q "does not allow" "$UI_LOG" || ui_fail "a policy refusal: $(grep "does not allow" "$UI_LOG" | head -1)"
@@ -487,6 +525,123 @@ no_policy_message() {
 }
 
 ui_start_display
+# Smooth view transitions off ([view] animate, the Navigation preferences):
+# F6's fits and marker_in_middle's wheel steps move the camera at once,
+# not in a 0.4 s glide of frames drawn in software, and the places are
+# logged again where the move rests (mitcad#5989). The glides themselves
+# are tools/ui-sketch-enter-glide-test.sh's and the view tests'. Kept for
+# every start of this test (its own settings folder).
+mkdir -p "$UI_CONFIG/Mitcad"
+printf '\n[view]\nanimate=false\n' >> "$UI_CONFIG/Mitcad/Mitcad.conf"
+if [ "$UI_BUILD_PART" = linear ]; then
+# On a design with only its root, the active component, and one profile 400
+# long on the XY plane, placed as 3's first one.
+ui_start_app --open "$WORK/start.mitcad" --no-native-dialogs
+ui_step "the BUILD tab"                    ui_click_tab "BUILD"
+ui_mark
+ui_step "Profile (command search)"         ui_command "Profile"
+ui_expect_new "Command Profile started" "Profile started"
+ui_step "a typed length of 400"            ui_type_in "Panel Profile input length" "400"
+ui_show_origin
+ui_step "on the XY plane"                  ui_click_logged "Datum xy"
+ui_expect_new "Inspect Profile: place " "the preview"
+ui_mark
+ui_step "Place (Enter)"                    ui_key Return
+ui_expect_new "Placed Profile 20 test as " "the profile placed" 30
+B1=$(placed_body)
+[ -n "$B1" ] || ui_fail "no body of the profile"
+ui_step "Close (Escape)"                   ui_key Escape
+ui_step "fit the view (F6)"                ui_key F6
+
+echo "--- 6. Linear Component: a rail, a carriage and a slider"
+ui_mark
+ui_step "Linear Component (command search)"     ui_command "Linear Component"
+ui_expect_new "BUILD parts linear: 3" "the rail, the carriage and the slider"
+choose_in_picker "Linear Component" "test-profiles/rail-test"
+ui_step "a typed length of 100"            ui_type_in "Panel Linear Component input length" "100"
+RAILFACE=$(faces_of "$B1" "$SIDE" | head -1)
+[ -n "$RAILFACE" ] || ui_fail "no side of the profile ($B1) to pick for the rail"
+ui_step "the profile's $RAILFACE"         pick_face "$B1" "$RAILFACE"
+ui_expect_new "Inspect Linear Component: place " "the rail's preview"
+ui_mark
+ui_step "Place (Enter)"                    ui_key Return
+ui_expect_new "Placed Rail 15 test as " "the rail placed" 30
+BRAIL=$(placed_body)
+choose_in_picker "Linear Component" "test-profiles/carriage-test"
+refresh_picks "Linear Component"
+RAILTOP=$(faces_of "$BRAIL" "$SIDE" | grep -F "side(c3[" | head -1)
+[ -n "$RAILTOP" ] || RAILTOP=$(faces_of "$BRAIL" "$SIDE" | head -1)
+[ -n "$RAILTOP" ] || ui_fail "no side of the rail ($BRAIL) to pick"
+ui_mark
+ui_step "the rail's $RAILTOP"              pick_face "$BRAIL" "$RAILTOP"
+ui_expect_new "Inspect Linear Component: " "the carriage's preview"
+ui_step "Place (Enter)"                    ui_key Return
+ui_expect_new "Placed Carriage 15 test as " "the carriage placed on the rail" 30
+# A slider on two sides of a profile (mitcad#448): each on the side
+# picked, as a profile on a side, not on the profile's first frame.
+choose_in_picker "Linear Component" "test-profiles/slider-test"
+refresh_picks "Linear Component"
+# The rail takes 100 of the 400 mm of its side, from the end by the place
+# clicked, so the side's middle and thirds, which the app tries for a place,
+# stay clear of it, and both sides the view shows have a place.
+BSLIDER=$B1
+SLIDERFACES=$(faces_of "$BSLIDER" "$SIDE")
+[ "$(printf '%s\n' "$SLIDERFACES" | grep -c .)" -ge 2 ] ||
+  ui_fail "the profile ($BSLIDER) has not two sides to pick: ${SLIDERFACES:-none}"
+SLIDE1=$(printf '%s\n' "$SLIDERFACES" | sed -n 1p)
+SLIDE2=$(printf '%s\n' "$SLIDERFACES" | sed -n 2p)
+# (The hover on the side previewing no slider went with mitcad#5989: the
+# same hover rule as Profile's in 3, mitcad#508.)
+ui_mark
+ui_step "$BSLIDER's $SLIDE1"               pick_face "$BSLIDER" "$SLIDE1"
+ui_expect_new "Inspect Linear Component: place side" "the slider on the side picked (On the side)"
+ui_step "Place (Enter)"                    ui_key Return
+ui_expect_new "Placed Slider 5 test as " "the first slider placed" 30
+refresh_picks "Linear Component"
+ui_mark
+ui_step "$BSLIDER's $SLIDE2"               pick_face "$BSLIDER" "$SLIDE2"
+ui_expect_new "Inspect Linear Component: place side" "the slider on the other side picked (On the side)"
+ui_step "Place (Enter)"                    ui_key Return
+ui_expect_new "Placed Slider 5 test as " "the second slider placed" 30
+ui_step "Close (Escape)"                   ui_key Escape
+
+echo "--- The rail in the Cut List"
+ui_mark
+ui_step "Cut List (command search)"        ui_command "Cut List"
+ui_focus_dialog '^Cut List$'
+ui_expect_new "x Rail 15 test" "the rail in it"
+ui_step "close (Escape)"                   ui_key Escape
+ui_focus_main
+
+echo "--- A brace by Tilt"
+# A brace on the profile's side (mitcad#444): Tilt, its foot cut by the
+# tilt to lie on the side.
+ui_mark
+ui_step "Profile (command search)"         ui_command "Profile"
+ui_expect_new "Command Profile started" "Profile started"
+refresh_picks "Profile"
+SIDE0=$(faces_of "$B1" "$SIDE" | head -1)
+[ -n "$SIDE0" ] || ui_fail "no side of the profile ($B1) to pick for the brace"
+ui_mark
+ui_step "its side"                         pick_face "$B1" "$SIDE0"
+ui_expect_new "Inspect Profile: place side" "on the side"
+ui_step "60 mm long"                       ui_type_in "Panel Profile input length" "60"
+expect_row tilt shown "Tilt for a side pick"
+ui_mark
+ui_step "tilt 30 deg"                      ui_type_in "Panel Profile input tilt" "30 deg"
+expect_inspect "Inspect Profile: place side, " "ends A 30 deg" "; tilt 30.00 deg" \
+  "the preview tilted 30 deg, its foot cut by 30 deg"
+ui_step "Place (Enter)"                    ui_key Return
+ui_expect_new "Placed Profile 20 test as " "the brace placed" 30
+no_policy_message
+ui_step "Close (Escape)"                   ui_key Escape
+grep -q "Recompute failed" "$UI_LOG" && ui_fail "a recompute failed"
+ui_stop_app
+ui_finish "the BUILD tab's Linear Component and Tilt"
+exit 0
+fi
+
+if [ "$UI_BUILD_PART" = first ]; then
 # A new design (mitcad#394): Component1 active, the root with the Assembly policy.
 ui_start_app --no-native-dialogs
 
@@ -515,21 +670,11 @@ expect_row offset hidden "no Offset before a side pick"
 expect_row rotate hidden "no Rotate before another part is picked"
 expect_row place hidden "no Placement before a part to go on (mitcad#427)"
 expect_row tilt hidden "no Tilt before a side pick (mitcad#444)"
+# (The root's XY picked from Component1, placed and undone, went with
+# mitcad#5989: 11's second half places on the root's XY from Component1.)
+# The origin shown, as it was for that pick: the planes are hidden for the
+# side and end placements below and shown again when Profile ends.
 ui_show_origin
-ui_mark
-ui_step "on the root's XY plane"           ui_click_logged "Datum xy"
-ui_expect_new "Inspect Profile: place grounded, length 1000.00 mm (typed), square ends; adds to Component1" \
-  "on the XY plane, the root's plane picked from Component1: grounded at its origin until a click says where (mitcad#1196)"
-ui_step "Place (Enter)"                    ui_key Return
-ui_expect_new "Placed Profile 20 test as " "placed by a pick on the XY plane" 30
-no_policy_message
-ui_step "Close (Escape)"                   ui_key Escape
-ui_mark
-ui_step "undo it (Ctrl+Z)"                 ui_key ctrl+z
-ui_sync
-ui_mark
-ui_step "Profile again"                    ui_command "Profile"
-ui_expect_new "BUILD profile adds to Component1 (a ground placement)" "a new design again"
 ui_step "60 mm long"                       ui_type_in "Panel Profile input length" "60"
 ui_mark
 ui_step "along X"                          ui_click_logged "Panel Profile input axis=x"
@@ -579,11 +724,8 @@ expect_row mitre shown "Miter for an end pick"
 expect_row offset hidden "no side Offset for an end pick"
 expect_row corner_offset hidden "no corner Offset straight on"
 expect_row tilt hidden "no Tilt for an end pick (mitcad#444)"
-ui_mark
-ui_step "miter the new part"               ui_choose "Panel Profile input mitre" 3
-ui_expect_new "ends A 45 deg" "the new part's end mitered"
-ui_mark
-ui_step "the miter Auto again"             ui_choose "Panel Profile input mitre" -3
+# (Miter: cut the new part and back to Auto went with mitcad#5989: Shared
+# below and 6b's mitered end in the Cut List prove a chosen miter.)
 expect_inspect "; end straight towards " "mitre none" "Auto: no miter straight on"
 # Near an edge of the end face (its zone's marker): the hover previews
 # nothing, the part stays straight on (mitcad#508); the click there turns
@@ -600,40 +742,25 @@ ui_expect_new "BUILD end click: edge towards " "a click near an edge turns the p
 expect_inspect "; end edge towards " "mitre none, offset 0.0 mm" "square ends" \
   "a square corner on the end face, flush with the outer side: its miter Auto: none (mitcad#427)"
 expect_row corner_offset shown "the corner's Offset"
-ui_mark
-ui_step "the corner's offset 10"           ui_type_in "Panel Profile input corner_offset" "10"
-expect_inspect "; end edge towards " "mitre none, offset 10.0 mm" "at another offset the miter is none"
-ui_mark
-ui_step "the corner's offset 0"            ui_type_in "Panel Profile input corner_offset" "0"
-expect_inspect "; end edge towards " "mitre none, offset 0.0 mm" "square ends" "on the end face again at offset 0"
+# (The corner's offset typed as 10 and back to 0 went with mitcad#5989: it
+# left nothing behind; the square corner's miter none is checked above.)
 ui_mark
 ui_step "Miter: Shared"                    ui_choose "Panel Profile input mitre" 2
 expect_inspect "; end edge towards " "mitre shared, offset 0.0 mm" "ends A 45 deg" "Shared chosen: both on the bisector"
 ui_step "Place (Enter)"                    ui_key Return
 ui_expect_new "Placed Profile 20 test as " "the third profile placed at the corner, mitered" 30
 no_policy_message
-# A brace on the first one's side (mitcad#444): Tilt, its foot cut by the
-# tilt to lie on the side.
-refresh_picks "Profile"
-SIDE0=$(faces_of "$B1" "$SIDE" | head -1)
-[ -n "$SIDE0" ] || ui_fail "no side of the first profile ($B1) to pick for the brace"
-ui_mark
-ui_step "its side again"                   pick_face "$B1" "$SIDE0"
-ui_expect_new "Inspect Profile: place side" "on the side"
-expect_row tilt shown "Tilt for a side pick again"
-ui_mark
-ui_step "tilt 30 deg"                      ui_type_in "Panel Profile input tilt" "30 deg"
-expect_inspect "Inspect Profile: place side, " "ends A 30 deg" "; tilt 30.00 deg" \
-  "the preview tilted 30 deg, its foot cut by 30 deg"
-ui_step "Place (Enter)"                    ui_key Return
-ui_expect_new "Placed Profile 20 test as " "the brace placed" 30
-no_policy_message
 ui_mark
 ui_step "Close (Escape)"                   ui_key Escape
-ui_expect_new "Closed Profile after 4" "Close keeps them"
+ui_expect_new "Closed Profile after 3" "Close keeps them"
 ui_expect_new "Construction geometry shown again" "the planes shown again when the command ends"
+grep -q "Recompute failed" "$UI_LOG" && ui_fail "a recompute failed"
 ui_stop_app
+ui_finish "the BUILD tab's first profiles"
+exit 0
+fi
 
+if [ "$UI_BUILD_PART" = more ]; then
 echo "--- 2b. The same panel in the Floating chrome"
 ui_start_app --no-native-dialogs --chrome=floating
 ui_mark
@@ -657,8 +784,17 @@ ui_expect_new "Profile Place On: Shift+click places at once" "a Shift+click in t
 ui_expect_new "Placed Profile 20 test as " "placed on the side without Place" 30
 ui_expect_new "Applied Profile (2)" "the floating card stays for the next one"
 ui_step "Close (Escape)"                   ui_key Escape
+# Saved for 8, which opens it with the library's next version: two placed
+# 20 profiles, one part of the library in the design, as 7's frame has.
+ui_mark
+ui_step "save as (Ctrl+Shift+S)"           ui_key ctrl+shift+s
+ui_type_path "Save As" "$FILE"
+ui_focus_main
+ui_expect_new "Saved $FILE" "saved for the part picker"
 ui_stop_app
+fi
 
+if [ "$UI_BUILD_PART" = main ]; then
 # The rest on a design with only its root, the active component.
 ui_start_app --open "$WORK/start.mitcad" --no-native-dialogs
 ui_step "the BUILD tab"                    ui_click_tab "BUILD"
@@ -719,18 +855,8 @@ ui_step "the mouse on the side again"      xdotool mousemove $(ui_pick_at "$B1/$
 no_inspect "Profile" "no preview and no inspection while the mouse moves after the click"
 [ "$(last_end_a "Profile")" = "$END_A1" ] || ui_fail "the preview's end A moved from $END_A1"
 echo "ok   the preview's end A still at $END_A1"
-OTHER1=$(faces_of "$B1" "$SIDE" | grep -vxF -- "$SIDE1" | head -1)
-[ -n "$OTHER1" ] || OTHER1=$(faces_of "$B1" ":end_b" | head -1)
-[ -n "$OTHER1" ] || ui_fail "no other face of the first profile ($B1) to click"
-ui_mark
-ui_step "a click on another face"          pick_face "$B1" "$OTHER1"
-moved_once "Profile" "$END_A1" "a click on $OTHER1 moves the preview once"
-ui_mark
-ui_step "the first profile's side again"   pick_face "$B1" "$SIDE1"
-ui_expect_new "BUILD side click: From " "the click on the side again"
-ui_sync
-[ "$(last_end_a "Profile")" = "$END_A1" ] || ui_fail "the click on the side again: end A not at $END_A1"
-echo "ok   the click on the side again: end A at $END_A1"
+# (A click on another face moving the preview once, and back, went with
+# mitcad#5989: every pick below checks where its click put the preview.)
 expect_row offset shown "Offset for a side pick (no check box)"
 expect_row from shown "From for a side pick"
 ui_step "length 300"                       ui_type_in "Panel Profile input length" "300"
@@ -764,12 +890,10 @@ ui_mark
 ui_step "from end A"                       ui_choose "Panel Profile input from" -1
 ui_expect_new "BUILD From End A keeps the part in place: Offset 350 mm" "From End A keeps the part in place"
 expect_inspect " at 350.0 mm from a" "350 mm from end A: the same place"
+# (From Middle keeping it in place went with mitcad#5989: the same rule as
+# From End A just above.)
 ui_mark
-ui_step "from the middle"                  ui_choose "Panel Profile input from" 2
-ui_expect_new "BUILD From Middle keeps the part in place: Offset 160 mm" "From Middle keeps the part in place"
-expect_inspect " at 160.0 mm from middle" "160 mm from the middle: the same place"
-ui_mark
-ui_step "from end B again"                 ui_choose "Panel Profile input from" -1
+ui_step "from end B again"                 ui_choose "Panel Profile input from" 1
 ui_expect_new "BUILD From End B keeps the part in place: Offset 30 mm" "From End B again"
 ui_mark
 ui_step "offset 0"                         ui_type_in "Panel Profile input offset" "0"
@@ -804,6 +928,11 @@ for face in "${FACES2[@]}"; do
 done
 [ -n "$found" ] || ui_fail "no side of the second profile a click reaches has its auto length to the third"
 echo "ok   $found of the second profile runs to the third: bound"
+# At the second one's far end (its end B; end A is at the first profile):
+# the click may snap flush with end A, where the fourth would lie against
+# the first one's inner side and hide it from Panel's pick in 5 (bundle
+# check of mitcad#5989).
+preview_flush B "the fourth at the second one's far end"
 # The preview's body ends at the third profile, in each mode (mitcad#431).
 expect_body_length "the body to the third profile's face"
 shot "431-bound-face"
@@ -813,13 +942,11 @@ ui_expect_new "Profile: Length = Auto: to its center" "Tab: to the centre"
 ui_expect_new "(bound, auto: to the center to " "bound to the third profile's centre"
 expect_body_length "the body to the third profile's centre"
 shot "431-bound-centre"
+# Through it and back to the face in one step (mitcad#5989: the through
+# mode's body length was the same rule as the face's and the centre's).
 ui_mark
-ui_step "through (Tab)"                    ui_key Tab
+ui_step "through and to the face (Tab Tab)" ui_key Tab Tab
 ui_expect_new "Profile: Length = Auto: through it" "Tab: through"
-ui_expect_new "(bound, auto: through to " "bound through the third profile"
-expect_body_length "the body through the third profile"
-shot "431-bound-through"
-ui_step "to the face (Tab)"                ui_key Tab
 ui_expect_new "Profile: Length = Auto: to the face it meets" "Tab: to the face again"
 ui_expect_new "Cursor box Profile length: " "the auto length in the box at the cursor"
 ui_expect_new "(bound, auto: to the face to " "bound to the third profile's face"
@@ -862,73 +989,33 @@ echo "--- 5. Panel"
 ui_mark
 ui_step "Panel (command search)"           ui_command "Panel"
 ui_expect_new "BUILD parts panel: 1" "the picker lists the panel"
-ui_step "the frame's inner face"           pick_face "$B1" "$SIDE1"
+# The places a click picks logged again with Panel's own card up: the view
+# fitted last for Connector's, and in the Floating layout (the tests' own
+# since mitcad#5991) the first profile's inner side, a narrow strip between
+# the two on it, was not among the places listed when Panel started
+# (mitcad#5989). Only that side will do (on another one no profile faces
+# across it: "the face is not inside a frame"); seen from the fit's corner
+# it is a narrow strip between the two profiles on it, so if the places
+# miss it the view zooms in about the first profile and they are logged
+# again.
+refresh_picks "Panel"
+PANELFACE=$(faces_of "$B1" "$SIDE1" | head -1)
+if [ -z "$PANELFACE" ]; then
+  ZOOMFACE=$(faces_of "$B1" ":" | head -1)
+  [ -n "$ZOOMFACE" ] || ui_fail "no face of the first profile ($B1) to zoom in about"
+  ui_mark
+  ui_step "zoom in about the first profile"  xdotool mousemove $(ui_pick_at "$B1/$ZOOMFACE at") click --repeat 4 --delay 150 4
+  ui_expect_new "View wheel at" "the wheel reached the view"
+  ui_step "Panel's pick again"             ui_click_logged "Panel Panel input at"
+  app_settled
+  PANELFACE=$(faces_of "$B1" "$SIDE1" | head -1)
+fi
+[ -n "$PANELFACE" ] || ui_fail "the frame's inner side $SIDE1 of $B1 not among the places a click picks"
+ui_step "the frame's inner side"           pick_face "$B1" "$PANELFACE"
 ui_expect_new "Inspect Panel: panel Panel test" "the panel's preview"
 ui_mark
 ui_step "Place (Enter)"                    ui_key Return
 ui_expect_new "Placed panel Panel test as " "the panel placed" 30
-ui_step "Close (Escape)"                   ui_key Escape
-
-echo "--- 6. Linear Component: a rail, a carriage and a slider"
-ui_mark
-ui_step "Linear Component (command search)"     ui_command "Linear Component"
-ui_expect_new "BUILD parts linear: 3" "the rail, the carriage and the slider"
-choose_in_picker "Linear Component" "test-profiles/rail-test"
-ui_step "a typed length of 200"            ui_type_in "Panel Linear Component input length" "200"
-# Another side of the first profile than the frame's, else that one.
-RAILFACE=$(faces_of "$B1" "$SIDE" | grep -vxF -- "$SIDE1" | head -1)
-[ -n "$RAILFACE" ] || RAILFACE=$SIDE1
-ui_step "the first profile's $RAILFACE"   pick_face "$B1" "$RAILFACE"
-ui_expect_new "Inspect Linear Component: place " "the rail's preview"
-ui_mark
-ui_step "Place (Enter)"                    ui_key Return
-ui_expect_new "Placed Rail 15 test as " "the rail placed" 30
-BRAIL=$(placed_body)
-choose_in_picker "Linear Component" "test-profiles/carriage-test"
-refresh_picks "Linear Component"
-RAILTOP=$(faces_of "$BRAIL" "$SIDE" | grep -F "side(c3[" | head -1)
-[ -n "$RAILTOP" ] || RAILTOP=$(faces_of "$BRAIL" "$SIDE" | head -1)
-[ -n "$RAILTOP" ] || ui_fail "no side of the rail ($BRAIL) to pick"
-ui_mark
-ui_step "the rail's $RAILTOP"              pick_face "$BRAIL" "$RAILTOP"
-ui_expect_new "Inspect Linear Component: " "the carriage's preview"
-ui_step "Place (Enter)"                    ui_key Return
-ui_expect_new "Placed Carriage 15 test as " "the carriage placed on the rail" 30
-# A slider on two sides of a profile (mitcad#448): each on the side
-# picked, as a profile on a side, not on the profile's first frame.
-choose_in_picker "Linear Component" "test-profiles/slider-test"
-refresh_picks "Linear Component"
-# Two sides of a profile that a click can reach: the first profile's sides
-# are mostly covered (the panel, the rail and the carriage), so of the
-# profiles with two side pick places, the rail's last.
-BSLIDER=""
-for body in "$B2" "$B3" "$B4" "$B1"; do
-  [ -n "$body" ] || continue
-  SLIDERFACES=$(faces_of "$body" "$SIDE")
-  if [ "$(printf '%s\n' "$SLIDERFACES" | grep -c .)" -ge 2 ]; then
-    BSLIDER=$body
-    break
-  fi
-done
-[ -n "$BSLIDER" ] || ui_fail "no profile ($B1, $B2, $B3, $B4) with two sides to pick"
-SLIDE1=$(printf '%s\n' "$SLIDERFACES" | sed -n 1p)
-SLIDE2=$(printf '%s\n' "$SLIDERFACES" | sed -n 2p)
-ui_sync
-ui_mark
-ui_step "the mouse on $BSLIDER's $SLIDE1"  xdotool mousemove $(ui_pick_at "$BSLIDER/$SLIDE1 at")
-ui_expect_new "BUILD hover pick: face $SLIDE1 of $BSLIDER" "the hover names the side a click picks"
-no_inspect "Linear Component" "the hover previews no slider (mitcad#508)"
-ui_mark
-ui_step "$BSLIDER's $SLIDE1"               pick_face "$BSLIDER" "$SLIDE1"
-ui_expect_new "Inspect Linear Component: place side" "the slider on the side picked (On the side)"
-ui_step "Place (Enter)"                    ui_key Return
-ui_expect_new "Placed Slider 5 test as " "the first slider placed" 30
-refresh_picks "Linear Component"
-ui_mark
-ui_step "$BSLIDER's $SLIDE2"               pick_face "$BSLIDER" "$SLIDE2"
-ui_expect_new "Inspect Linear Component: place side" "the slider on the other side picked (On the side)"
-ui_step "Place (Enter)"                    ui_key Return
-ui_expect_new "Placed Slider 5 test as " "the second slider placed" 30
 ui_step "Close (Escape)"                   ui_key Escape
 
 echo "--- 6b. Ends: an end of the third profile mitered and bored"
@@ -953,48 +1040,10 @@ ui_type_path "Save As" "$FILE"
 ui_focus_main
 ui_expect_new "Saved $FILE" "saved"
 ui_stop_app
-ui_start_app --open "$FILE" --no-native-dialogs
-ui_expect_log "Opened $FILE" "reopened"
-ui_mark
-ui_step "Profile (command search)"         ui_command "Profile"
-ui_expect_new "BUILD parts profile: 1 (1 in the design)" "the profile's source is in the design"
-ui_step "Close (Escape)"                   ui_key Escape
-ui_mark
-ui_step "Cut List (command search)"        ui_command "Cut List"
-ui_focus_dialog '^Cut List$'
-ui_expect_new "Cut list row: " "the cut list's rows"
-ui_expect_new "x Profile 20 test" "the profiles in it"
-ui_expect_new " 45 deg (" "the mitered end"
-ui_expect_new "x Rail 15 test" "the rail in it"
-ui_expect_new "machining D6.8" "the bored end"
-rows=$(tail -n +$((UI_MARK + 1)) "$UI_LOG" | sed -n 's/^Cut list: \([0-9]*\) row(s).*/\1/p' | tail -1)
-[ "${rows:-0}" -ge 3 ] || ui_fail "the cut list has ${rows:-no} rows, not three or more"
-echo "ok   $rows rows: the profiles by length and ends, and the rail"
-ui_mark
-ui_step "Copy as CSV (Alt+C)"              ui_key alt+c
-ui_expect_new "Build list CSV: Quantity,Component,Length (mm),End A,End B,Machining,Own Features,Supplier,Part Number,Mass Each (kg)" \
-  "the CSV's header"
-ui_expect_new ",Test supplier,P20-T," "the profiles' supplier and part number"
-ui_expect_new "Build list copied as CSV: " "copied"
-ui_step "Save as PDF (Alt+P)"              ui_key alt+p
-ui_type_path "Save Cut List as PDF" "$PDF"
-ui_focus_dialog '^Cut List$'
-ui_expect_new "Build list PDF written: $PDF (" "the PDF written"
-ui_expect_new "Cut List of frame" "with the design's name"
-[ "$(head -c 5 "$PDF")" = "%PDF-" ] || ui_fail "$PDF is no PDF"
-echo "ok   $PDF is a PDF"
-ui_step "Print (Alt+I)"                    ui_key alt+i
-ui_expect_new "Print dialog skipped (test): printing to $PRINTED" "the print path, the test's PDF in place of the dialog"
-ui_expect_new "Printed Cut List: 1 page(s) to $PRINTED" "the cut list printed as its PDF lays it out"
-[ "$(head -c 5 "$PRINTED")" = "%PDF-" ] || ui_fail "$PRINTED is no PDF"
-echo "ok   the printed cut list is a PDF"
-ui_step "close (Escape)"                   ui_key Escape
-ui_focus_main
-ui_stop_app
-
-echo "--- 8. The part picker (mitcad#418)"
+fi
 # A 30 x 30 profile of I-type slot 6 on a 30 mm grid in the library's next
-# version, fetched before the design is opened again.
+# version (8. The part picker), fetched before the design is opened again
+# (7's reopen lists it too).
 { bar 30
   frame "slot_x+_1" "[15, 0, 0]" "[1, 0, 0]" "[0, 0, 1]"
   frame "slot_x-_1" "[-15, 0, 0]" "[-1, 0, 0]" "[0, 0, 1]"
@@ -1023,6 +1072,42 @@ g "$LIB" tag v1.1.0
 "$CLI" library fetch "$LIB" > /dev/null || ui_fail "library fetch of v1.1.0"
 ui_start_app --open "$FILE" --no-native-dialogs
 ui_expect_log "Opened $FILE" "reopened"
+if [ "$UI_BUILD_PART" = main ]; then
+ui_mark
+ui_step "Profile (command search)"         ui_command "Profile"
+# The library's 30 profile beside the one the design has its source of.
+ui_expect_new "BUILD parts profile: 2 (1 in the design)" "the profile's source is in the design"
+ui_step "Close (Escape)"                   ui_key Escape
+ui_mark
+ui_step "Cut List (command search)"        ui_command "Cut List"
+ui_focus_dialog '^Cut List$'
+ui_expect_new "Cut list row: " "the cut list's rows"
+ui_expect_new "x Profile 20 test" "the profiles in it"
+ui_expect_new " 45 deg (" "the mitered end"
+ui_expect_new "machining D6.8" "the bored end"
+rows=$(tail -n +$((UI_MARK + 1)) "$UI_LOG" | sed -n 's/^Cut list: \([0-9]*\) row(s).*/\1/p' | tail -1)
+[ "${rows:-0}" -ge 3 ] || ui_fail "the cut list has ${rows:-no} rows, not three or more"
+echo "ok   $rows rows: the profiles by length and ends"
+# (Copy as CSV and Save as PDF went with mitcad#5989: the Cut List's Copy
+# as CSV is tools/ui-build-lists-text-test.sh's, a build list's Save as
+# PDF tools/ui-scripts/bom-kinds.mitcad-ui's.)
+ui_mark
+ui_step "Print (Alt+I)"                    ui_key alt+i
+ui_expect_new "Print dialog skipped (test): printing to $PRINTED" "the print path, the test's PDF in place of the dialog"
+ui_expect_new "Printed Cut List: 1 page(s) to $PRINTED" "the cut list printed as its PDF lays it out"
+[ "$(head -c 5 "$PRINTED")" = "%PDF-" ] || ui_fail "$PRINTED is no PDF"
+echo "ok   the printed cut list is a PDF"
+ui_step "close (Escape)"                   ui_key Escape
+ui_focus_main
+grep -q "Recompute failed" "$UI_LOG" && ui_fail "a recompute failed"
+ui_stop_app
+ui_finish "the BUILD tab"
+exit 0
+fi
+
+echo "--- 8. The part picker (mitcad#418)"
+# On 2b's design opened again with the library's v1.1.0 (its 30 profile)
+# fetched before.
 ui_step "the BUILD tab"                    ui_click_tab "BUILD"
 # expect_picker_place TEXT description: the picker logged where TEXT is
 # since the mark ("Part picker tile <part> at x,y; in the picker x,y").
@@ -1052,21 +1137,12 @@ GROUPS_TREE=$(grep "^Part picker groups: " "$UI_LOG" | tail -1)
 # Each with its count (mitcad#1015).
 [[ $GROUPS_TREE == *"All components (2), Slot profile (2), Slot profile/Profiles (2)" ]] ||
   ui_fail "the groups are '$GROUPS_TREE', not Slot profile with its Profiles, two profiles each"
-expect_picker_place "Part picker place group fold Slot profile" "the fold's place"
 ui_mark
 ui_step "the group Slot profile"           ui_click_logged "Part picker group row Slot profile"
 ui_expect_new "Part picker group Slot profile: 2 parts" "the main group lists its subgroup's profiles"
-ui_mark
-ui_step "fold Slot profile (its arrow)"    ui_click_logged "Part picker place group fold Slot profile"
-ui_expect_new "Part picker group Slot profile folded" "folded"
-ui_mark
-# The same place as the click before: apart from it (ui_apart), or Qt makes
-# the two a double-click, which the tree takes as no click on the arrow.
-ui_step "unfold it (its arrow)" \
-  eval 'ui_apart $(ui_logged_at "Part picker place group fold Slot profile");
-        ui_click_logged "Part picker place group fold Slot profile"'
-ui_expect_new "Part picker group Slot profile unfolded" "unfolded"
-expect_picker_place "Part picker group row Slot profile/Profiles" "its subgroup's row again"
+# (Folding and unfolding Slot profile by its arrow went with mitcad#5989: a
+# tree row's arrow; the tree itself is checked above and by the clicks on
+# its rows.)
 ui_mark
 ui_step "the group Profiles"               ui_click_logged "Part picker group row Slot profile/Profiles"
 ui_expect_new "Part picker group Slot profile/Profiles: 2 parts" "the group of profiles"
@@ -1108,22 +1184,9 @@ ui_expect_new "Part picker tiles kept: $TILES_BEFORE; current test-profiles/p30-
 ui_expect_new "Part picker groups kept: $GROUPS_BEFORE" "the groups stay in their places"
 tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -q "^Part picker group Slot profile/Profiles: " &&
   ui_fail "a star made the tiles again"
-ui_mark
-ui_step "All components (the group row)"        ui_click_logged "Part picker group row All components"
-ui_expect_new "Part picker group All components: " "another group"
-ui_mark
-ui_step "Profiles again (the group row)"   ui_click_logged "Part picker group row Slot profile/Profiles"
-ui_expect_new "Part picker group Slot profile/Profiles: 2 parts, first test-profiles/p30-test" "the starred profile first now"
-# A group's star changes only the star too: its row stays where it is.
-GROUPS_BEFORE=$(grep "^Part picker groups: " "$UI_LOG" | tail -1 | sed 's/^Part picker groups: //; s/ ([0-9]*)//g')
-ui_mark
-ui_step "star the group (its star)"        ui_click_logged "Part picker place group star Slot profile/Profiles"
-ui_expect_new "Part picker group star slot profile/profiles on" "the group Profiles starred"
-ui_expect_new "Part picker groups kept: $GROUPS_BEFORE" "the groups stay in their places"
-ui_mark
-ui_step "its star off again"               ui_click_logged "Part picker place group star Slot profile/Profiles"
-ui_expect_new "Part picker group star slot profile/profiles off" "the group's star off"
-ui_expect_new "Part picker groups kept: $GROUPS_BEFORE" "the groups stay in their places"
+# (The starred part first once the group is listed again went with
+# mitcad#5989: 9's All components lists the favourites first. A group's
+# star on and off went too: the same rule as the part's star just above.)
 ui_mark
 ui_step "pin the picker"                   ui_click_logged "Part picker place pin"
 ui_expect_new "Part picker pinned on" "pinned"
@@ -1180,8 +1243,7 @@ ui_expect_new "Inspect Profile: OK off while it asks" "Place stays off while the
 ! tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -q "^Inspect Profile: failed: " ||
   ui_fail "the wait for the next click shown as a failure"
 ui_expect_new "View hint Profile: Click a plane or a face for the next one" "the view asks for the next one's plane"
-sleep 1.5
-ui_sync
+app_settled
 ! tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -q "^Inspect Profile: place grounded" ||
   ui_fail "a profile previewed at the origin after Place: $(tail -n +$((UI_MARK + 1)) "$UI_LOG" |
     grep "^Inspect Profile: place grounded" | head -1)"
@@ -1318,11 +1380,8 @@ ui_mark
 ui_step "a plain click on its side"        pick_face "$B10" "$SIDE10"
 ui_expect_new "Inspect Profile: place side" "a plain click previews on the side"
 no_placement "a plain click only previews"
-ui_mark
-ui_step "Shift+click on its side"          shift_pick_face "$B10" "$SIDE10"
-ui_expect_new "Profile Place On: Shift+click places at once" "a second Shift+click"
-ui_expect_new "Placed $(part_name "$FIRST") as " "the next profile placed on the side without Place" 30
-ui_expect_new "Applied Profile (2)" "the panel stays for the next one"
+# (A Shift+click on its side placing the next one went with mitcad#5989:
+# 2b's Shift+click on a side in the Floating layout does it.)
 # A placement the model refuses: a length over the part's 3000 mm.
 ui_step "a typed length of 5000"           ui_type_in "Panel Profile input length" "5000"
 refresh_picks "Profile"
@@ -1337,7 +1396,7 @@ ui_expect_new "longer than the part's longest, 3000 mm" "the reason: the length 
 no_placement "a failed Shift+click makes nothing"
 ui_mark
 ui_step "Close (Escape)"                   ui_key Escape
-ui_expect_new "Closed Profile after 2" "Close keeps the two"
+ui_expect_new "Closed Profile after 1" "Close keeps the one placed"
 ui_stop_app
 
 echo "--- 11. The first profile anywhere on a plane, and Move on a placed one (mitcad#1196)"
@@ -1380,8 +1439,10 @@ ui_expect_new "BUILD plane chosen: plane xy" "XY chosen again"
 # is, and the click places the profile there.
 read -r IX IY <<< "$(ui_logged_at "Datum xy")"
 read -r FX FY <<< "$(ui_view_at 20 80)"
+# (At 60 %, not 80 %: in the Floating layout the command card lies over the
+# view's right, mitcad#5989.)
 if [ $(((FX - IX) * (FX - IX) + (FY - IY) * (FY - IY))) -lt 22500 ]; then
-  read -r FX FY <<< "$(ui_view_at 80 80)"
+  read -r FX FY <<< "$(ui_view_at 60 80)"
 fi
 ui_mark
 ui_step "the mouse far from the icon"      xdotool mousemove "$FX" "$FY"
@@ -1437,28 +1498,17 @@ ui_expect_new "Preview Move/Copy: ok" "previewed"
 ui_step "OK (Enter)"                       ui_key Return
 ui_expect_new "Moved 1 components (" "the profile's occurrence moved"
 ui_step "Escape (clear the selection)"     ui_key Escape
-# Move with nothing selected, the second profile clicked in it.
-ui_mark
-ui_step "Move/Copy, nothing selected"      ui_command "Move/Copy"
-ui_expect_new "Command Move/Copy started" "Move/Copy started"
-ui_expect_new "Panel Move/Copy input tx at" "the panel is laid out"
-ui_mark
-ui_step "click the second profile"         ui_click_logged "Body $B11B in $P11B"
-ui_expect_new "is of another component than the active one: moving $P11B (Move Object: Components)" \
-  "a click on the profile takes its occurrence"
-ui_step "-30 mm along X"                 ui_type_in "Panel Move/Copy input tx" "-30"
-ui_expect_new "Preview Move/Copy: ok" "previewed"
-ui_step "OK (Enter)"                       ui_key Return
-ui_expect_new "Moved 1 components (" "the second profile's occurrence moved"
+# (Move/Copy with nothing selected and the second profile clicked in it
+# went with mitcad#5989: moving a placed profile's occurrence is proved by
+# the move above and by the grounded profile's below.)
 ! grep -q "a feature works on the bodies of its own component" "$UI_LOG" ||
   ui_fail "a move refused a body of another component"
 echo "ok   no move refused a body of another component"
 grep -q "Recompute failed" "$UI_LOG" && ui_fail "a recompute failed"
-ui_stop_app
 # A new design, Component1 the host: the first profile on the root's XY
 # (Enter, at its origin) is grounded; Move moves it 100 mm, and it stays
 # grounded there (the panel says so instead of refusing).
-ui_start_app --no-native-dialogs
+new_design
 ui_step "the BUILD tab"                    ui_click_tab "BUILD"
 ui_mark
 ui_step "Profile (command search)"         ui_command "Profile"
@@ -1507,14 +1557,16 @@ print([o.get("grounded", False) for o in doc["occurrences"] if o["uid"] == sys.a
   "$WORK/grounded.mitcad" "${P12##*/}") || ui_fail "cannot read the saved design"
 [ "$GROUNDED" = "[True]" ] || ui_fail "the moved profile ${P12##*/} is not grounded: $GROUNDED"
 echo "ok   the moved profile is still grounded"
-ui_stop_app
 
 echo "--- 12. Middle of Gap: a profile centred in a free stretch of a side"
 # mitcad#1401: a side with a cross member at its middle; a click near the
 # middle of one half snaps to the middle of that free stretch (its marker
 # "middle of gap", marked as the snap taken), From Middle of Gap, Offset
-# 0, and the profile is placed there.
-ui_start_app --open "$WORK/start.mitcad" --no-native-dialogs
+# 0, and the profile is placed there. In a new design of 11's start
+# (mitcad#5989: it had a start of its own on a design with only its root;
+# the snaps are a side's, whatever component hosts the profiles, and
+# placing in the root is 3's, 11's and 13's).
+new_design
 ui_step "the BUILD tab"                    ui_click_tab "BUILD"
 ui_mark
 ui_step "Profile (command search)"         ui_command "Profile"
@@ -1550,6 +1602,22 @@ ui_expect_new "Inspect Profile: place side" "on the side"
 ui_mark
 GAP13=$(marker_in_middle "middle of gap")
 [ -n "$GAP13" ] || ui_fail "no middle of gap marker in the middle of the view"
+# The side's pick puts the preview at the snap nearest the click, a flush
+# end too, and its tilt ring and value box there may cover the nearer
+# half's marker (bundle-dev-1212: the click opened the tilt's value box):
+# of the two halves' markers the one farther from the ring is clicked.
+RING13=$(sed -n 's/^Ring centre Profile tilt at \([0-9]*\),\([0-9]*\)$/\1 \2/p' "$UI_LOG" | tail -1)
+GAPS13=$(grep -E "^Preview marker Profile (> )?middle of gap world " "$UI_LOG" | tail -2 |
+  sed -n 's/.* at \([0-9]*\),\([0-9]*\)$/\1 \2/p')
+if [ -n "$RING13" ] && [ "$(printf '%s\n' "$GAPS13" | wc -l)" -eq 2 ]; then
+  read -r rx ry <<< "$RING13"
+  FAR13=$(printf '%s\n' "$GAPS13" | awk -v rx="$rx" -v ry="$ry" '
+    { d = ($1 - rx) ^ 2 + ($2 - ry) ^ 2; if (NR == 1 || d > best) { best = d; at = $1 " " $2 } }
+    END { print at }')
+  read -r gx gy <<< "$FAR13"
+  GAP13="$((X + gx * UI_SCALE)) $((Y + gy * UI_SCALE))"
+fi
+echo "ok   the middle of gap marker clicked at $GAP13 (the tilt ring at ${RING13:-none})"
 ui_mark
 ui_step "a click at a half's middle"       xdotool mousemove $GAP13 click 1
 ui_expect_new "BUILD side click: From Middle of Gap, Offset 0 mm (gap)" \
@@ -1570,19 +1638,24 @@ ui_step "Place (Enter)"                    ui_key Return
 ui_expect_new "Placed " "the profile placed in the middle of the free stretch" 30
 ui_step "Close (Escape)"                   ui_key Escape
 grep -q "Recompute failed" "$UI_LOG" && ui_fail "a recompute failed"
-ui_stop_app
 
 echo "--- 13. Length to a face: an upright on a base ends level with the first one's top"
 # mitcad#1630: the first upright, 500 long, on XY; the second on a block's
 # top 100 higher, beside it, its length to the first one's top face
 # (Length: Auto: to a face you pick, then To Face): 400 long, bound; Face
 # Offset 10 ends it 10 above; placed, the design keeps a bound length to
-# that face with the offset.
+# that face with the offset. Opened (Ctrl+O) in 11's start, in a document
+# window of its own (mitcad#5989: it had a start of its own).
 design "$WORK/split.mitcad" << 'EOF'
 [{"cmd": "add_feature", "def": {"type": "box", "plane": {"type": "origin", "plane": "xy"},
   "corner": [150, -50], "length": 100, "width": 100, "height": 100, "operation": "new_body"}}]
 EOF
-ui_start_app --open "$WORK/split.mitcad" --no-native-dialogs
+ui_focus_main
+ui_mark
+ui_step "open (Ctrl+O)"                    ui_key ctrl+o
+ui_type_path "Open" "$WORK/split.mitcad"
+ui_focus_main
+ui_expect_new "Opened $WORK/split.mitcad" "the design with the block opened"
 ui_step "the BUILD tab"                    ui_click_tab "BUILD"
 ui_show_origin
 ui_step "fit the view (F6)"                ui_key F6
@@ -1654,15 +1727,15 @@ sys.exit(0 if found else 1)
 EOF
 echo "ok   the saved design keeps the bound length to the face"
 grep -q "Recompute failed" "$UI_LOG" && ui_fail "a recompute failed"
-ui_stop_app
 
 echo "--- 14. In line with another profile: a profile on a side lines up with one on another side"
 # mitcad#1886: a side 600 long (grid 20); a cross member (30 wide) on one
 # of its sides, its near face 405 from end A (its center plane at 420, on
 # no grid point); on another side the click at the marker in line with it
 # puts the new profile's center plane on the cross member's: its near
-# face at 405, its far face (30 wide) 165 from end B, the nearer end.
-ui_start_app --open "$WORK/start.mitcad" --no-native-dialogs
+# face at 405, its far face (30 wide) 165 from end B, the nearer end. In a
+# new design of 13's start (mitcad#5989, as 12).
+new_design
 ui_step "the BUILD tab"                    ui_click_tab "BUILD"
 ui_mark
 ui_step "Profile (command search)"         ui_command "Profile"
@@ -1694,6 +1767,10 @@ refresh_picks "Profile"
 ui_mark
 ui_step "another side"                     pick_face "$B15" "${SIDES15[1]}"
 ui_expect_new "Inspect Profile: place side" "on another side"
+# The preview flush with end A first: at the snap nearest the side's pick
+# (the middle) its tilt ring and value box covered the in line marker, and
+# the click opened the tilt's value box (mitcad#5989).
+preview_flush A "the preview flush with end A, clear of the in line marker"
 ui_mark
 INLINE15=$(marker_in_middle "in line with .*")
 [ -n "$INLINE15" ] || ui_fail "no in line with marker in the middle of the view"

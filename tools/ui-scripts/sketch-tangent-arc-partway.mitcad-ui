@@ -1,0 +1,195 @@
+# SPDX-License-Identifier: MIT
+# Tangent Arc started partway along a curve (mitcad#6025) and on a sketch
+# point there (mitcad#6119), with the tool itself, on
+# sketch-tangent-arc-partway.json (its comment lists the curves and points).
+# Each arc is made and held tangent to the clicked curve at its start, and
+# the curve is still one curve with its own ends.
+#   1. The line c3, clicked away from its middle, its ends and its point: a
+#      new start point, held on the line.
+#   2. The circle c6, clicked away from its quadrants and its point.
+#   3. The point p4 on the line c3, 4. p7 on the circle c6, 5. p12 on the
+#      arc c11, 6. p16 on the ellipse c15: the arc starts at that point.
+#   7. The point p23, where the lines c19 and c22 cross: an arc drawn to the
+#      right leaves the level line; undone and drawn upward from the same
+#      point it leaves the upright one.
+#   8. The line's end p2: the arc continues the line, as before (mitcad#6010).
+#   9. The sketch's origin on the line c34, where the sketch has no point
+#      (mitcad#6135): the arc starts at the origin's fixed point, made in the
+#      same step and held on the line.
+# Run by tools/ui-sketch-tangent-arc-partway-test.sh (Linux).
+expect-ever 'View area'
+wait-idle
+expect-ever '^Timeline Sketch1 at '
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F1 \(Sketch1\)' 30
+key F6
+wait-idle
+capture-undo-depth before
+
+mark
+command sketch.arc_tangent
+wait-log '^Sketch tool Tangent Arc$'
+
+# 1. Partway along the line, no point there.
+sketch-click -18 25
+sketch-click -13 30
+wait-log '^Tangent Arc: leaves c3 partway at \('
+capture arc1 '^Added arc (c[0-9]+), radius '
+wait-idle
+expect-model-text '{"query": "sketch", "uid": "F1"}' constraints.b=${arc1}.type '^tangent$'
+expect-model-text '{"query": "sketch", "uid": "F1"}' constraints.b=${arc1}.a '^c3$'
+capture-model-text start1 '{"query": "sketch", "uid": "F1"}' constraints.b=${arc1}.at
+expect-model-text '{"query": "sketch", "uid": "F1"}' constraints.point=${start1}.entity '^c3$'
+expect-undo-depth ${before} 1
+
+# 2. Partway along the circle, no point there.
+mark
+sketch-click 13.6 24.8
+sketch-click 10 14
+wait-log '^Tangent Arc: leaves c6 partway at \('
+capture arc2 '^Added arc (c[0-9]+), radius '
+wait-idle
+expect-model-text '{"query": "sketch", "uid": "F1"}' constraints.b=${arc2}.type '^tangent$'
+expect-model-text '{"query": "sketch", "uid": "F1"}' constraints.b=${arc2}.a '^c6$'
+capture-model-text start2 '{"query": "sketch", "uid": "F1"}' constraints.b=${arc2}.at
+expect-model-text '{"query": "sketch", "uid": "F1"}' constraints.point=${start2}.entity '^c6$'
+expect-undo-depth ${before} 2
+
+# 3. The point on the line: the arc starts at it. It leaves to the left and
+# turns up, clockwise, so p4 is the end of the stored arc.
+mark
+sketch-click -30 25
+sketch-click -36 31
+wait-log '^Tangent Arc: leaves c3 partway at p4$'
+capture arc3 '^Added arc (c[0-9]+), radius '
+wait-idle
+expect-model-text '{"query": "sketch", "uid": "F1"}' constraints.b=${arc3}.type '^tangent$'
+expect-model-text '{"query": "sketch", "uid": "F1"}' constraints.b=${arc3}.a '^c3$'
+expect-model-text '{"query": "sketch", "uid": "F1"}' constraints.b=${arc3}.at '^p4$'
+expect-model-text '{"query": "sketch", "uid": "F1"}' entities.id=${arc3}.end '^p4$'
+expect-undo-depth ${before} 3
+
+# 4. The point on the circle, the arc drawn down past it: it turns right, so p7
+# is the end of the stored arc. The end is clear of the orientation cube and
+# its controls in the Docked and the Floating layout.
+mark
+sketch-click 26.4 24.8
+sketch-click 30 10
+wait-log '^Tangent Arc: leaves c6 partway at p7$'
+capture arc4 '^Added arc (c[0-9]+), radius '
+wait-idle
+expect-model-text '{"query": "sketch", "uid": "F1"}' constraints.b=${arc4}.type '^tangent$'
+expect-model-text '{"query": "sketch", "uid": "F1"}' constraints.b=${arc4}.a '^c6$'
+expect-model-text '{"query": "sketch", "uid": "F1"}' constraints.b=${arc4}.at '^p7$'
+expect-model-text '{"query": "sketch", "uid": "F1"}' entities.id=${arc4}.end '^p7$'
+expect-undo-depth ${before} 4
+
+# 5. The point on the arc; this arc and the next turn left, so the point is
+# the start of the stored arc.
+mark
+sketch-click -24 -2
+sketch-click -14 -3
+wait-log '^Tangent Arc: leaves c11 partway at p12$'
+capture arc5 '^Added arc (c[0-9]+), radius '
+wait-idle
+expect-model-text '{"query": "sketch", "uid": "F1"}' constraints.b=${arc5}.type '^tangent$'
+expect-model-text '{"query": "sketch", "uid": "F1"}' constraints.b=${arc5}.a '^c11$'
+expect-model-text '{"query": "sketch", "uid": "F1"}' constraints.b=${arc5}.at '^p12$'
+expect-model-text '{"query": "sketch", "uid": "F1"}' entities.id=${arc5}.start '^p12$'
+expect-undo-depth ${before} 5
+
+# 6. The point on the ellipse.
+mark
+sketch-click 27.2 -15.2
+sketch-click 38 -14
+wait-log '^Tangent Arc: leaves c15 partway at p16$'
+capture arc6 '^Added arc (c[0-9]+), radius '
+wait-idle
+expect-model-text '{"query": "sketch", "uid": "F1"}' constraints.b=${arc6}.type '^tangent$'
+expect-model-text '{"query": "sketch", "uid": "F1"}' constraints.b=${arc6}.a '^c15$'
+expect-model-text '{"query": "sketch", "uid": "F1"}' constraints.b=${arc6}.at '^p16$'
+expect-model-text '{"query": "sketch", "uid": "F1"}' entities.id=${arc6}.start '^p16$'
+expect-undo-depth ${before} 6
+
+# 7. The point where two lines cross: to the right the level line. The ends
+# are on the 5 mm grid the clicks snap to, and well off the 45 degree way
+# between the lines, where neither is nearer.
+mark
+sketch-click -5 -25
+sketch-click 5 -30
+wait-log '^Tangent Arc: leaves c19 partway at p23$'
+wait-log '^Added arc c[0-9]+, radius '
+wait-idle
+expect-undo-depth ${before} 7
+# Taken back, so that p23 ends no curve again.
+mark
+key Escape
+wait-log '^Sketch tool ended: Tangent Arc$'
+wait-idle
+mark
+command edit.undo
+wait-log '^Undo: '
+wait-idle
+expect-undo-depth ${before} 6
+# Upward: the upright line.
+mark
+command sketch.arc_tangent
+wait-log '^Sketch tool Tangent Arc$'
+sketch-click -5 -25
+sketch-click -10 -10
+wait-log '^Tangent Arc: leaves c22 partway at p23$'
+capture arc7 '^Added arc (c[0-9]+), radius '
+wait-idle
+expect-model-text '{"query": "sketch", "uid": "F1"}' constraints.b=${arc7}.type '^tangent$'
+expect-model-text '{"query": "sketch", "uid": "F1"}' constraints.b=${arc7}.a '^c22$'
+expect-model-text '{"query": "sketch", "uid": "F1"}' constraints.b=${arc7}.at '^p23$'
+expect-undo-depth ${before} 7
+
+# 8. The line's end: continued.
+mark
+sketch-click -10 25
+sketch-click -5 20
+wait-log '^Tangent Arc: continues c3 at p2$'
+wait-log '^Added arc c[0-9]+, radius '
+wait-idle
+expect-undo-depth ${before} 8
+
+# 9. The origin on a line through it. The arc turns right, so the origin's
+# point is the end of the stored arc.
+mark
+sketch-click 0 0
+sketch-click 8 -5
+wait-log '^Tangent Arc: leaves c34 partway at p[0-9]+$'
+capture arc8 '^Added arc (c[0-9]+), radius '
+wait-idle
+expect-model-text '{"query": "sketch", "uid": "F1"}' constraints.b=${arc8}.type '^tangent$'
+expect-model-text '{"query": "sketch", "uid": "F1"}' constraints.b=${arc8}.a '^c34$'
+capture-model-text origin '{"query": "sketch", "uid": "F1"}' constraints.b=${arc8}.at
+expect-model-text '{"query": "sketch", "uid": "F1"}' entities.id=${arc8}.end '^${origin}$'
+expect-model-text '{"query": "sketch", "uid": "F1"}' entities.id=${origin}.at '^\[0,0\]$'
+expect-model-text '{"query": "sketch", "uid": "F1"}' entities.id=${origin}.fixed '^true$'
+expect-model-text '{"query": "sketch", "uid": "F1"}' constraints.point=${origin}.entity '^c34$'
+expect-model-text '{"query": "sketch", "uid": "F1"}' redundant '^\[\]$'
+expect-undo-depth ${before} 9
+
+# Every clicked curve is one curve still, with the ends it had.
+expect-model-text '{"query": "sketch", "uid": "F1"}' entities.id=c3.type '^line$'
+expect-model-text '{"query": "sketch", "uid": "F1"}' entities.id=c3.start '^p1$'
+expect-model-text '{"query": "sketch", "uid": "F1"}' entities.id=c3.end '^p2$'
+expect-model-text '{"query": "sketch", "uid": "F1"}' entities.id=c6.type '^circle$'
+expect-model-text '{"query": "sketch", "uid": "F1"}' entities.id=c11.start '^p9$'
+expect-model-text '{"query": "sketch", "uid": "F1"}' entities.id=c11.end '^p10$'
+expect-model-text '{"query": "sketch", "uid": "F1"}' entities.id=c15.type '^ellipse$'
+expect-model-text '{"query": "sketch", "uid": "F1"}' entities.id=c22.start '^p20$'
+expect-model-text '{"query": "sketch", "uid": "F1"}' entities.id=c22.end '^p21$'
+expect-model-text '{"query": "sketch", "uid": "F1"}' entities.id=c34.start '^p32$'
+expect-model-text '{"query": "sketch", "uid": "F1"}' entities.id=c34.end '^p33$'
+
+mark
+key Escape
+wait-log '^Sketch tool ended: Tangent Arc$'
+wait-idle
+command sketch.finish
+wait-log '^Sketch finished'
+expect-never 'Sketch command sketch\.arc refused|TestDriver: FAIL'

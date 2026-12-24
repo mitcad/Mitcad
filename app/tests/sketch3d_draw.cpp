@@ -696,6 +696,20 @@ void commandTests() {
   CHECK(pointSource(middle).isNull());
   CHECK(pointCommand(QStringLiteral("F2"), placed[0]).value(QStringLiteral("source")).toObject().value(
             QStringLiteral("sketch")) == QStringLiteral("F3"));
+  // Only a source of another component may be left out by the model when a
+  // later feature moves it (mitcad#6140), of a point's command and of an
+  // attachment alike.
+  const QString unlink = QStringLiteral("unlink_if_moved");
+  CHECK(!pointCommand(QStringLiteral("F2"), placed[0]).contains(unlink));
+  CHECK(!steps.at(0).toObject().contains(unlink));
+  PlacedPoint other = placed[0];
+  other.snap.source = QJsonObject{{QStringLiteral("sketch"), QStringLiteral("F3")},
+                                  {QStringLiteral("point"), QStringLiteral("p2")},
+                                  {QStringLiteral("occurrence"), QStringLiteral("O1")}};
+  CHECK(pointCommand(QStringLiteral("F2"), other).value(unlink).toBool());
+  const QJsonArray attached =
+      followUps(QStringLiteral("F2"), {other}, {QStringLiteral("p7")}, QString(), true);
+  CHECK(attached.size() == 1 && attached.at(0).toObject().value(unlink).toBool());
 }
 
 void curveTests() {
@@ -742,6 +756,18 @@ void curveTests() {
   CHECK(continuableCurves(model, QStringLiteral("p4")) == QStringList{QStringLiteral("c6")});
   const QStringList joint = continuableCurves(model, QStringLiteral("p2"));
   CHECK(joint.size() == 2 && joint.contains(QStringLiteral("c3")) && joint.contains(QStringLiteral("c6")));
+  // mitcad#6010: at the joint p2 the Tangent Arc continues the curve on
+  // the pointer's side: c3 goes on along +x, c6 along -x; at the point
+  // itself the first; a point with one curve keeps it whatever the side.
+  const QString p2 = QStringLiteral("p2");
+  CHECK(continuedCurve(model, joint, p2, {50, 1, 0}) == QStringLiteral("c3"));
+  CHECK(continuedCurve(model, joint, p2, {48, -6, 0}) == QStringLiteral("c3"));
+  CHECK(continuedCurve(model, joint, p2, {30, 1, 0}) == QStringLiteral("c6"));
+  CHECK(continuedCurve(model, joint, p2, {35, -8, 2}) == QStringLiteral("c6"));
+  CHECK(continuedCurve(model, joint, p2, {40, 0, 0}) == joint.first());
+  const QStringList one{QStringLiteral("c6")};
+  CHECK(continuedCurve(model, one, QStringLiteral("p4"), {0, 0, 0}) == QStringLiteral("c6"));
+  CHECK(continuedCurve(model, QStringList(), p2, {50, 0, 0}).isEmpty());
 }
 
 // mitcad#1550: the plane-bound shapes' geometry on the frame planes and

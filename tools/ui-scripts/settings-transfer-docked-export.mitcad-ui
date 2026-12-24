@@ -62,7 +62,7 @@ sleep 300
 
 # 3. Export Settings… with the default groups.
 mark
-command tools.preferences.display
+command tools.preferences.appearance
 focus-dialog '^(Preferences|Settings)$'
 button '^Export Settings$' preferencesExportSettings
 focus-dialog '^Export Settings$'

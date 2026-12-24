@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: MIT
 # Romanian ribbon, English command search, language preference and a model message.
-# Layouts: Docked and Floating
+# Layouts: Floating
 expect-ever '^Language: ro [(]--language[)]$' 30
 wait-idle
-expect-ribbon-labels Acasă Solide Suprafețe Plasă 'Piese din tablă' Ansamblu Fabricație 'Imprimare 3D' Laser CNC Gestionare
+expect-ribbon-labels Acasă Solide Suprafețe Plasă 'Piese din tablă' Ansamblu Fabricație Static Modal Flambaj Termic 'Tensiuni termice' Neliniar Oboseală Topologie 'Rezistența piesei imprimate' Aerodinamică Elice Pompă 'Flux de aer' 'Imprimare 3D' Laser CNC Gestionare
 
 command tools.search
 focus-widget commandSearchInput

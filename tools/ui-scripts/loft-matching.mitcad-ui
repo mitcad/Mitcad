@@ -1,0 +1,149 @@
+# SPDX-License-Identifier: MIT
+# Loft matching points, tangent sections, connection lines, section
+# sketches and Surface Loft's Guide Type (mitcad#4669), on loft-matching.json
+# (Loft1 F6: a surface loft through three circles with a match of fixed
+# points and its middle circle crossed at right angles; Sketch4 F7 and
+# Sketch5 F8: two circles round (60, 0) 20 mm apart; Sketch6 F9: the line
+# c1 between their centres):
+#   1. Loft1 from the timeline opens in Surface Loft with Guide Type None:
+#      its match of fixed points is a kept row of Matching Points, its
+#      middle circle the pick of Tangent Sections; OK writes both as saved.
+#      Opened again (mitcad#6198), Section Sketches opens the middle
+#      circle's sketch from the edit; Finish Sketch brings the panel back
+#      and OK keeps the loft's sections, match and tangent section.
+#   2. A new Surface Loft with Guide Type Centerline: the line as its
+#      Centerline, then the two circles; the preview reports its connection
+#      lines. Section Sketches opens Sketch4 from the panel; Finish Sketch
+#      brings the panel back with its inputs, and OK adds the loft along the
+#      Centerline.
+# Run by tools/ui-loft-matching-test.sh (Linux),
+# tools/ui-windows-loft-matching-test.ps1 (Windows) and
+# tools/ui-macos-loft-matching-test.sh (macOS).
+expect-ever 'View area'
+wait-idle
+command view.iso
+wait-idle
+command view.fit
+wait-idle
+
+# 1. Loft1: the match kept, the tangent section picked, both written again.
+wait-log '^Timeline Loft1 at ' 30
+wait-idle
+mark
+dblclick-logged '^Timeline Loft1 at '
+wait-log '^Editing F6 with Surface Loft$' 30
+wait-log '^Loft: match 1 kept as saved$' 30
+wait-log '^Preview Surface Loft: ok' 60
+wait-idle
+expect-choice-text guide '^None$'
+expect-no-log '^Panel Surface Loft error: '
+mark
+key Return
+wait-log '^Edited F6$' 60
+wait-idle
+expect-model-text '{"query":"feature","uid":"F6"}' def.matching.0.points.1.point '^\[15,0,10\]$'
+expect-model-text '{"query":"feature","uid":"F6"}' def.matching.1 '^null$'
+expect-model-text '{"query":"feature","uid":"F6"}' def.inner_tangency '^\[1\]$'
+expect-model-text '{"query":"feature","uid":"F6"}' def.surface '^true$'
+
+# 1b. Loft1 edited again, a section's sketch opened from the panel and
+# finished: the edit goes on with its inputs (mitcad#6198).
+wait-log '^Timeline Loft1 at ' 30
+wait-idle
+mark
+dblclick-logged '^Timeline Loft1 at '
+wait-log '^Editing F6 with Surface Loft$' 30
+wait-log '^Preview Surface Loft: ok' 60
+wait-log '^Panel Surface Loft action section_sketches[.]1 at ' 10
+wait-idle
+mark
+button '^Edit Sketch2$' note_action_1
+wait-log '^Surface Loft: editing sketch F3 [(]Sketch2[)] from the command$' 10
+wait-log '^Editing sketch F3 [(]Sketch2[)]$' 30
+wait-idle
+mark
+command sketch.finish
+wait-log '^Sketch finished$'
+wait-log '^Surface Loft back from the sketch Sketch2$' 30
+wait-log '^Preview Surface Loft: ok' 60
+wait-idle
+expect-choice-text guide '^None$'
+expect-no-log '^Panel Surface Loft error: '
+mark
+key Return
+wait-log '^Edited F6$' 60
+wait-idle
+expect-model-text '{"query":"feature","uid":"F6"}' def.sections.0.sketch '^F1$'
+expect-model-text '{"query":"feature","uid":"F6"}' def.sections.1.sketch '^F3$'
+expect-model-text '{"query":"feature","uid":"F6"}' def.sections.2.sketch '^F5$'
+expect-model-text '{"query":"feature","uid":"F6"}' def.matching.0.points.1.point '^\[15,0,10\]$'
+expect-model-text '{"query":"feature","uid":"F6"}' def.matching.1 '^null$'
+expect-model-text '{"query":"feature","uid":"F6"}' def.inner_tangency '^\[1\]$'
+expect-model-text '{"query":"feature","uid":"F6"}' def.surface '^true$'
+
+# 2. A new surface loft along a Centerline: the line first, then the
+# circles, so that no preview covers the line when it is picked.
+mark
+command surface.loft
+wait-log '^Command Surface Loft started'
+wait-idle
+# The two circles and the line between them beside the panel, large enough
+# to click on a small screen too (mitcad#6351).
+view-frame-box 45,-15,-5 75,15,25
+wait-idle
+qt-choice input_guide 'Centerline'
+wait-idle
+expect-choice-text guide '^Centerline$'
+wait-log '^Panel Surface Loft input centerline at ' 10
+wait-idle
+click-logged '^Panel Surface Loft input centerline at '
+wait-idle
+expect-ever '^Sketch entity F9/c1 at '
+mark
+click-logged '^Sketch entity F9/c1 at '
+# The line itself: in a small view a circle can lie within the pick's reach
+# of the line's middle and be taken in its place.
+wait-log '^Surface Loft Centerline: 1 sketch curve \[sketch curve c1 of F9' 10
+wait-idle
+# Sections' Select button pressed as a button: the pointer's click right
+# after the pick in the view reached no panel widget in the bundle check.
+mark
+button '.*' select_sections
+wait-log '^Panel Surface Loft selecting sections: Selecting…' 10
+wait-idle
+mark
+click-pick 'profile F7/'
+wait-log '^Surface Loft Sections: 1 profile'
+wait-idle
+mark
+click-pick 'profile F8/'
+wait-log '^Surface Loft Sections: .*2 profiles'
+wait-log '^Preview Surface Loft: ok' 60
+wait-log '^Loft: [1-9][0-9]* connection lines$' 30
+wait-idle
+expect-no-log '^Panel Surface Loft error: '
+
+# Section Sketches: Sketch4 opened from the panel and back.
+wait-log '^Panel Surface Loft action section_sketches[.]0 at ' 10
+mark
+button '^Edit Sketch4$' note_action_0
+wait-log '^Surface Loft: editing sketch F7 [(]Sketch4[)] from the command$' 10
+wait-log '^Editing sketch F7 [(]Sketch4[)]$' 30
+wait-idle
+mark
+command sketch.finish
+wait-log '^Sketch finished$'
+wait-log '^Surface Loft back from the sketch Sketch4$' 30
+wait-log '^Preview Surface Loft: ok' 60
+wait-idle
+expect-choice-text guide '^Centerline$'
+expect-no-log '^Panel Surface Loft error: '
+mark
+key Return
+wait-log '^Added surface loft through 2 sections' 60
+wait-idle
+expect-model-text '{"query":"feature","uid":"F10"}' def.centerline.sketch '^F9$'
+expect-model-text '{"query":"feature","uid":"F10"}' def.sections.0.sketch '^F7$'
+expect-model-text '{"query":"feature","uid":"F10"}' def.sections.1.sketch '^F8$'
+expect-model-text '{"query":"feature","uid":"F10"}' def.surface '^true$'
+expect-never 'Recompute failed|OCCT view event failed|TestDriver: FAIL'

@@ -20,6 +20,7 @@
 #include <cmath>
 #include <cstdio>
 #include <exception>
+#include <memory>
 #include <string>
 #include <utility>
 #include <vector>
@@ -29,11 +30,15 @@
 #include <BRepAlgoAPI_Cut.hxx>
 #include <BRepAlgoAPI_Fuse.hxx>
 #include <BRepCheck_Analyzer.hxx>
+#include <BRepFilletAPI_MakeFillet.hxx>
 #include <BRepGProp.hxx>
 #include <BRepPrimAPI_MakeBox.hxx>
 #include <BRepPrimAPI_MakeCylinder.hxx>
 #include <BRep_Tool.hxx>
 #include <GProp_GProps.hxx>
+#include <GeomAPI_ProjectPointOnCurve.hxx>
+#include <Geom_BSplineSurface.hxx>
+#include <Geom_Curve.hxx>
 #include <NCollection_IndexedDataMap.hxx>
 #include <NCollection_List.hxx>
 #include <TopTools_ShapeMapHasher.hxx>
@@ -44,6 +49,7 @@
 #include <gp_Pnt.hxx>
 #include <gp_Vec.hxx>
 
+#include "../src/blend.hpp"
 #include "check.hpp"
 #include "mitcad/geometry/dressup.hpp"
 #include "mitcad/geometry/import.hpp"
@@ -229,6 +235,41 @@ double off_the_pipes(const TopoDS_Face& face) {
   return best_valley;
 }
 
+// The least cosine between the normal of a rounding's surface along its two
+// sides (its contacts) and the normal there of the tube it touches: the
+// tube whose surface the point lies on.
+double tangent_to_a_tube(const Geom_BSplineSurface& surface) {
+  double least = 1.0;
+  double u0 = 0.0;
+  double u1 = 0.0;
+  double v0 = 0.0;
+  double v1 = 0.0;
+  surface.Bounds(u0, u1, v0, v1);
+  for (const double u : {u0, u1}) {
+    for (int i = 0; i <= 20; ++i) {
+      gp_Pnt p;
+      gp_Vec du;
+      gp_Vec dv;
+      surface.D1(u, v0 + (v1 - v0) * i / 20.0, p, du, dv);
+      double best = 1e300;
+      double cosine = 0.0;
+      for (const gp_Dir& axis : {kA, kA2, kB, kC}) {
+        const gp_Vec from(gp::Origin(), p);
+        const gp_Vec radial = from - gp_Vec(axis) * from.Dot(gp_Vec(axis));
+        const double off = std::abs(radial.Magnitude() - kTube);
+        // (Where two tubes cross, the one it is tangent to.)
+        const double c = std::abs(du.Crossed(dv).Normalized().Dot(radial.Normalized()));
+        if (off < best - 1e-5 || (off < best + 1e-5 && c > cosine)) {
+          best = std::min(best, off);
+          cosine = c;
+        }
+      }
+      least = std::min(least, best < 1e-4 ? cosine : 0.0);
+    }
+  }
+  return least;
+}
+
 double volume_of(const TopoDS_Shape& shape) {
   GProp_GProps props;
   BRepGProp::VolumeProperties(shape, props);
@@ -351,6 +392,111 @@ void test_weighted_valleys_rounded_through_the_nodes() {
   CHECK(added > 0.0 && added < added_round);
 }
 
+// One valley's conic re-cut as the construction through the nodes makes it
+// (mitcad#6082; conic_rounding in node_dressup.cpp): the two tubes as rods,
+// cut by the side plane at one end and square to the valley a little past
+// the node at the other, the kernel's rolling ball of radius 2 along the
+// valley, and reweight_blends over the walk's own knots at weight 2 (the
+// reported design's valleys). The surface is the conic itself across
+// (degree 2, 3 poles) and tangent to both tubes: a Gordon surface through
+// the same curves had 7 x 699 poles, and every boolean on it took seconds.
+void test_a_valleys_conic_over_its_walks_knots() {
+  constexpr double kRadius = 2.0;
+  const Valley ball = valley_of(kA, kB);
+  // The valley itself: the ellipse the two tubes cross in.
+  const double along_u = kTube / std::sin(std::acos(ball.u.Dot(kA)));
+  const auto at = [&](double t) {
+    return gp::Origin().Translated(gp_Vec(ball.u) * (along_u * std::cos(t)) + gp_Vec(ball.n) * (kTube * std::sin(t)));
+  };
+  // Where the valley ends at the node (it crosses the node's axis there),
+  // and the way out of it.
+  constexpr double kNode = -0.6155;
+  const gp_Dir out(gp_Vec(ball.u) * (along_u * std::sin(kNode)) - gp_Vec(ball.n) * (kTube * std::cos(kNode)));
+  TopoDS_Shape rods = BRepAlgoAPI_Fuse(cylinder(kA, kTube, -100.0, 100.0), cylinder(kB, kTube, -100.0, 100.0)).Shape();
+  const std::vector<gp_Ax2> ends = {
+      gp_Ax2(gp::Origin().Translated(gp_Vec(kSideNormal) * kSide), kSideNormal.Reversed()),
+      gp_Ax2(at(kNode).Translated(gp_Vec(out) * (3.0 * kRadius)), out)};
+  for (const gp_Ax2& end : ends) {
+    // (The half past the end's plane.)
+    const gp_Pnt corner =
+        end.Location().Translated(gp_Vec(end.XDirection()) * -400.0 + gp_Vec(end.YDirection()) * -400.0);
+    const TopoDS_Shape past =
+        BRepPrimAPI_MakeBox(gp_Ax2(corner, end.Direction(), end.XDirection()), 800.0, 800.0, 400.0).Shape();
+    rods = BRepAlgoAPI_Cut(rods, past).Shape();
+  }
+  // The rods' edge along the valley.
+  TopoDS_Edge along;
+  for (TopExp_Explorer it(rods, TopAbs_EDGE); it.More() && along.IsNull(); it.Next()) {
+    double first = 0.0;
+    double last = 0.0;
+    const occ::handle<Geom_Curve> curve = BRep_Tool::Curve(TopoDS::Edge(it.Current()), first, last);
+    if (curve.IsNull()) {
+      continue;
+    }
+    const GeomAPI_ProjectPointOnCurve foot(at(0.2), curve, first, last);
+    if (foot.NbPoints() > 0 && foot.LowerDistance() < 1e-5) {
+      along = TopoDS::Edge(it.Current());
+    }
+  }
+  CHECK(!along.IsNull());
+  if (along.IsNull()) {
+    return;
+  }
+  BRepFilletAPI_MakeFillet rounding(rods);
+  rounding.Add(kRadius, along);
+  rounding.Build();
+  CHECK(rounding.IsDone());
+  if (!rounding.IsDone()) {
+    return;
+  }
+  const auto named = [](const TopoDS_Shape& shape, const std::string& blend) {
+    std::vector<Shape::NamedFace> faces;
+    for (TopExp_Explorer it(shape, TopAbs_FACE); it.More(); it.Next()) {
+      const TopoDS_Face& face = TopoDS::Face(it.Current());
+      const BRepAdaptor_Surface surface(face, false);
+      std::string name = "N:end";
+      if (surface.GetType() == GeomAbs_Cylinder) {
+        name = surface.Cylinder().Axis().Direction().IsParallel(kA, 1e-3) ? "N:tube(0)" : "N:tube(1)";
+      } else if (surface.GetType() != GeomAbs_Plane) {
+        name = blend;
+      }
+      faces.push_back({face, NameList{name}});
+    }
+    return std::make_shared<Shape>(shape, faces);
+  };
+  const auto tubes = named(rods, "N:end");
+  const std::string edge = tubes->edge_name(tubes->edge_index(along));
+  CHECK(!edge.empty());
+  const std::string blend = "N:fillet(" + edge + ")";
+  const auto rolled = named(rounding.Shape(), blend);
+  detail::BlendSection section;
+  section.weight = 2.0;
+  const ShapePtr recut = detail::reweight_blends("N", *tubes, *rolled, {{edge, section}}, nullptr, true);
+  CHECK(BRepCheck_Analyzer(recut->occt()).IsValid());
+  int count = 0;
+  for (int f = 0; f < recut->face_count(); ++f) {
+    const NameList& names = recut->face_names(f);
+    if (std::find(names.begin(), names.end(), blend) == names.end()) {
+      continue;
+    }
+    ++count;
+    const occ::handle<Geom_BSplineSurface> conics =
+        occ::down_cast<Geom_BSplineSurface>(BRep_Tool::Surface(recut->face(f)));
+    CHECK(!conics.IsNull());
+    if (conics.IsNull()) {
+      continue;
+    }
+    std::printf("a valley's conic surface: %d x %d poles of degree %d x %d\n", conics->NbUPoles(), conics->NbVPoles(),
+                conics->UDegree(), conics->VDegree());
+    CHECK(conics->UDegree() == 2 && conics->NbUPoles() == 3);
+    CHECK(conics->NbVPoles() <= 200);
+    const double tangent = tangent_to_a_tube(*conics);
+    std::printf("its normals at its contacts within %.3g rad of the tubes'\n", std::acos(std::min(1.0, tangent)));
+    CHECK(tangent > std::cos(1e-3));
+  }
+  CHECK(count == 1);
+}
+
 } // namespace
 } // namespace test
 
@@ -358,6 +504,7 @@ MITCAD_BUNDLED_TEST(fillet_tube_node) {
   test::guarded("test_valleys_rounded_through_the_nodes", test::test_valleys_rounded_through_the_nodes);
   test::guarded("test_weighted_valleys_rounded_through_the_nodes",
                 test::test_weighted_valleys_rounded_through_the_nodes);
+  test::guarded("test_a_valleys_conic_over_its_walks_knots", test::test_a_valleys_conic_over_its_walks_knots);
   if (test::failures == 0) {
     std::puts("test_fillet_tube_node: all checks passed");
   }

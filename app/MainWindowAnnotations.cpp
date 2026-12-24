@@ -89,9 +89,9 @@ void MainWindow::connectAnnotations() {
   // The dialogs and menus after the mouse event that asked for them, and
   // never while a job computes the model (mitcad#888).
   actions.opened = [this](const QString& name) {
-    afterEventWhenIdle(*this, this, [this, name] { editAnnotationNamed(name); });
+    afterEventWhenIdle(*this, this, [this, name] { editAnnotationNamed(name, true); });
   };
-  actions.menu = [this](const QString& name, const QPoint& global) {
+  actions.menu =[this](const QString& name, const QPoint& global) {
     afterEventWhenIdle(*this, this, [this, name, global] { annotationMenu(name, global); });
   };
   actions.moved = [this](const QString& name, bool line, double alongX, double alongY) {
@@ -185,7 +185,7 @@ void MainWindow::openAnnotations() {
                             .arg(m_snapshot.measurements.size());
 }
 
-void MainWindow::editAnnotationNamed(const QString& name) {
+void MainWindow::editAnnotationNamed(const QString& name, bool fromView) {
   // An editor open is no pick waited for, of this annotation or another.
   endAnnotationPick();
   // Hidden ones too, with the kinds their picks have (mitcad#716).
@@ -243,6 +243,16 @@ void MainWindow::editAnnotationNamed(const QString& name) {
         }
       }
     }
+    // A new colour chosen from the view shows at once (mitcad#6042): the
+    // view's highlight, drawn in the selection's colour, leaves the edited
+    // annotation. The Annotations window's rows stay selected; its Color
+    // column shows the colour.
+    if (fromView && edit->change.contains(QStringLiteral("color"))) {
+      QStringList kept = m_viewer->highlightedAnnotations();
+      kept.removeAll(name);
+      kept.removeAll(current);
+      highlightAnnotations(kept);
+    }
   }
   if (!edit->pick.isEmpty()) {
     startAnnotationPick(current, edit->pick, edit->withPick);
@@ -261,7 +271,7 @@ void MainWindow::annotationMenu(const QString& name, const QPoint& global) {
     connect(action, &QAction::triggered, &menu, std::move(call));
     entries << text;
   };
-  add(QStringLiteral("edit"), tr("Edit…"), [this, name] { editAnnotationNamed(name); });
+  add(QStringLiteral("edit"), tr("Edit…"), [this, name] { editAnnotationNamed(name, true); });
   add(QStringLiteral("eye-off"), tr("Hide"), [this, name] {
     runAnnotationCommand({{QStringLiteral("cmd"), QStringLiteral("edit_annotation")},
                           {QStringLiteral("name"), name},

@@ -170,7 +170,7 @@ void SketchController::openPickList() {
   m_pickListHeld = true;
   m_pickListCurves = listed;
   if (m_pickList == nullptr) {
-    m_pickList = new PickList(&m_viewer);
+    m_pickList = new PickList(&m_viewer.viewWidget());
     connect(m_pickList, &PickList::rowHovered, this, &SketchController::hoverPickListRow);
     connect(m_pickList, &PickList::rowChosen, this, &SketchController::choosePickListRow);
     connect(m_pickList, &PickList::dismissed, this, [this](const QString& why) { closePickList(why); });
@@ -184,10 +184,10 @@ void SketchController::openPickList() {
     rows << words;
     logged << QStringLiteral("%1 [%2]").arg(id, words);
   }
-  m_pickList->open(rows, m_pickListPosition.toPoint(), m_viewer.rect().marginsRemoved(m_viewer.overlayInsets()),
+  m_pickList->open(rows, m_pickListPosition.toPoint(), m_viewer.viewWidget().rect().marginsRemoved(m_viewer.overlayInsets()),
                    m_viewer.coveredRects());
   m_overlay->update();
-  const QPoint pointer = m_viewer.mapTo(m_viewer.window(), m_pickListPosition.toPoint());
+  const QPoint pointer = m_viewer.viewWidget().mapTo(m_viewer.viewWidget().window(), m_pickListPosition.toPoint());
   // "n curves" as before when only curves are listed, "n items" with points.
   qDebug().noquote() << QStringLiteral("Sketch pick list at %1,%2: %3 %4: %5")
                             .arg(QString::number(pointer.x()), QString::number(pointer.y()),
@@ -200,7 +200,7 @@ void SketchController::openPickList() {
     if (place.isEmpty()) {
       continue; // scrolled out of sight
     }
-    const QPoint middle = m_pickList->mapTo(m_viewer.window(), place.center());
+    const QPoint middle = m_pickList->mapTo(m_viewer.viewWidget().window(), place.center());
     qDebug().noquote() << QStringLiteral("Sketch pick list row %1 %2 at %3,%4")
                               .arg(QString::number(row + 1), logged.at(row), QString::number(middle.x()),
                                    QString::number(middle.y()));

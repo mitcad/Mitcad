@@ -152,6 +152,8 @@ def interference(uids):
 
 
 def common_of(answer, a, b):
+    uncomputed = (answer or {}).get("uncomputed")
+    check(not uncomputed, f"overlaps that could not be computed: {uncomputed}")
     for pair in (answer or {}).get("pairs") or []:
         if {pair.get("a"), pair.get("b")} == {a, b}:
             return float(pair.get("volume") or 0.0)

@@ -17,7 +17,6 @@ ui_init "$1" "${3:-ui-macos-sketch-convert-curve-options}"
 workflow=$UI_OUT/workflow.mitcad-ui
 sed "s/^ENTER_SKETCH$/dblclick-logged '^Timeline Sketch1 at '/" \
   "$here/ui-scripts/sketch-convert-curve-options.mitcad-ui" > "$workflow" || exit 1
-export MITCAD_TEST_STEP_MS=100
 UI_TIMEOUT=240
 for layout in floating docked; do
   export MITCAD_TEST_WORK=$UI_OUT/$layout

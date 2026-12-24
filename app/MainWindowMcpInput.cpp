@@ -50,6 +50,7 @@
 #include "mcp/ModalGuard.hpp"
 #include "mcp/UiCommandList.hpp"
 #include "mcp/UiKeys.hpp"
+#include "agent/AgentContent.hpp"
 
 namespace mitcad {
 namespace {
@@ -80,10 +81,19 @@ bool waitFor(const std::function<bool()>& done, int milliseconds) {
 }
 
 // What a click or the keys reach, for the agent: its class, its object
-// name, a button's or a field's text and its tooltip.
+// name, a button's or a field's text and its tooltip. Of one kept from
+// agents only that it is there, as ui_dialog's read (mitcad#6274).
 QJsonObject widgetJson(const QWidget* widget) {
   QJsonObject entry{{QStringLiteral("class"), QString::fromLatin1(widget->metaObject()->className())},
                     {QStringLiteral("name"), widget->objectName()}};
+  if (agent::privateFromAgents(widget)) {
+    if (qobject_cast<const QLineEdit*>(widget) != nullptr) {
+      entry.insert(QStringLiteral("field"), true);
+    }
+    entry.insert(QStringLiteral("withheld"), true);
+    entry.insert(QStringLiteral("note"), QStringLiteral("Not shown to AI assistants"));
+    return entry;
+  }
   if (const auto* button = qobject_cast<const QAbstractButton*>(widget)) {
     entry.insert(QStringLiteral("text"), mcp::buttonText(button));
   } else if (const auto* line = qobject_cast<const QLineEdit*>(widget)) {
@@ -98,10 +108,7 @@ QJsonObject widgetJson(const QWidget* widget) {
   return entry;
 }
 
-QString titleOf(const QWidget* window) {
-  return window->windowTitle().isEmpty() ? QString::fromLatin1(window->metaObject()->className())
-                                         : window->windowTitle();
-}
+QString titleOf(const QWidget* window) { return mcp::dialogName(window); }
 
 // Activates a window as a click on it does: a window the system did not
 // activate (a session without a user at the console) has no focused widget
@@ -149,6 +156,25 @@ void MainWindow::mcpRequireInput(bool whileDialog) const {
   }
   if (m_nativeUi) {
     refuse(QStringLiteral("ui_click, ui_type and ui_dialog work only in the Qt window, not in the AppKit one."));
+  }
+  // AI assistant content (mitcad#5776): while the review or an editor of
+  // instructions is open, no click, key or dialog of an agent's reaches
+  // the application, and nothing of it is read.
+  for (const QWidget* window : QApplication::topLevelWidgets()) {
+    // A comment's tooltip is only kept out of the pictures (mitcad#6266); a
+    // menu over a comment's field is its child, no window the user works in
+    // (mitcad#6274).
+    if (!window->isVisible() || window->windowType() == Qt::ToolTip || window->windowType() == Qt::Popup ||
+        !agent::privateFromAgents(window)) {
+      continue;
+    }
+    if (window->property(agent::kPrivateFromAgents).toBool()) {
+      refuse(QStringLiteral("The user is reviewing what AI assistants may read; clicks, keys and dialogs of agents "
+                            "wait until the user closes that window."));
+    }
+    // A dialog over a comment's image: its words or its file.
+    refuse(QStringLiteral("The user is working on a comment's image in a window not shown to AI assistants; clicks, "
+                          "keys and dialogs of agents wait until the user closes that window."));
   }
   if (whileDialog) {
     return;

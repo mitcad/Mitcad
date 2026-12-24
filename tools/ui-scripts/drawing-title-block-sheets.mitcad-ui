@@ -8,8 +8,8 @@
 #      the sheet edited (now the second), Done writes the block onto that
 #      sheet, and the other (now the first) keeps its own.
 #      Before the delete, the panel's controls of mitcad#4505 (Align, Label
-#      Height, Cell Width, Grid Off, a property) go into the block Done
-#      writes.
+#      Height, Cell Width, Grid Off, a property) and the revision table's
+#      Place (mitcad#6259) go into the block Done writes.
 #   2. Edit Title Block on the second sheet, then Delete Sheet of that
 #      sheet: the editor ends, nothing is written.
 # Run by tools/ui-drawing-title-block-sheets-test.sh (Linux),
@@ -77,6 +77,10 @@ qt-choice titleBlockGrid Off
 wait-log '^Title block grid: off'
 wait-idle
 mark
+qt-choice titleBlockRevisionPlace 'Top Right of Frame'
+wait-log '^Title block revision place: frame_top_right'
+wait-idle
+mark
 # Add Property lies below the panel's part in sight (the page scrolls):
 # pressed with the keyboard, as no click place of it is logged.
 focus-widget titleBlockPropertyAdd
@@ -108,6 +112,7 @@ focus-widget titleBlockDone
 key Space
 wait-log '^Drawing command: (?=.*"cmd":"edit_drawing_title_block")(?=.*"sheet":1,)'
 wait-log '^Drawing command: (?=.*"cmd":"edit_drawing_title_block")(?=.*"align":"center")(?=.*"label_height":1[.]8)(?=.*"properties":\[\{"name":"Checked By"\}\])'
+wait-log '^Drawing command: (?=.*"cmd":"edit_drawing_title_block")(?=.*"place":"frame_top_right")'
 wait-log '^Title block editor: done '
 wait-log '^Drawing title block [(].*EDITED=yes'
 expect-no-log '^Drawing command refused'

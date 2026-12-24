@@ -99,6 +99,12 @@ QString duration(double seconds) {
 
 std::array<double, 3> xyz(const gp_XYZ& v) { return {v.X(), v.Y(), v.Z()}; }
 
+// A point or a direction of a render's camera as "x y z", to a thousandth
+// (the log line "Render image view: ...", mitcad#5507).
+QString pointText(const std::array<double, 3>& v) {
+  return QStringLiteral("%1 %2 %3").arg(v[0], 0, 'f', 3).arg(v[1], 0, 'f', 3).arg(v[2], 0, 'f', 3);
+}
+
 // The camera drop-down's entries: what (UserRole: a view's name or a
 // shot's id) and of which kind (kKindRole: "view", "shot"; none for the
 // current view).
@@ -605,6 +611,18 @@ QString RenderImagePanel::shotName(const QString& id) const {
 bool RenderImagePanel::isRendering() const { return m_waiting || m_job->isRunning(); }
 
 void RenderImagePanel::refresh() {
+  if (m_host.modelHeld()) {
+    // Once, when no job holds the model (mitcad#6319): an open command's
+    // preview may compute while a setting is changed here.
+    if (!m_refreshWaits) {
+      m_refreshWaits = true;
+      m_host.whenIdle(this, [this] {
+        m_refreshWaits = false;
+        refresh();
+      });
+    }
+    return;
+  }
   try {
     m_settings = m_host.model().queryObject({{QStringLiteral("query"), QStringLiteral("render_settings")}});
   } catch (const std::exception& e) {
@@ -675,6 +693,10 @@ void RenderImagePanel::updateEnabled() {
 }
 
 void RenderImagePanel::change(const QString& field, const QJsonValue& value) {
+  if (m_host.modelHeld()) {
+    m_host.whenIdle(this, [this, field, value] { change(field, value); });
+    return;
+  }
   if (!m_host.canChangeModel()) {
     m_message->setText(m_host.changeBlockedReason());
     qDebug().noquote() << "Render settings: finish the command or the sketch first";
@@ -699,6 +721,10 @@ void RenderImagePanel::change(const QString& field, const QJsonValue& value) {
 
 void RenderImagePanel::choosePreset(int index) {
   if (m_building || index <= 0 || index > static_cast<int>(std::size(kPresets))) {
+    return;
+  }
+  if (m_host.modelHeld()) {
+    m_host.whenIdle(this, [this, index] { choosePreset(index); });
     return;
   }
   if (!m_host.canChangeModel()) {
@@ -868,6 +894,13 @@ void RenderImagePanel::renderScene() {
     m_message->setText(shot ? tr("That shot is gone.") : tr("There is no named view %1.").arg(named));
     return;
   }
+  // The camera the image is made with: a named view's as the `named_views`
+  // query gives it now, also after the view was edited (mitcad#5507,
+  // tools/ui-scripts/named-view-angles-uses.mitcad-ui).
+  qDebug().noquote() << QStringLiteral("Render image view: %1, eye %2, target %3, up %4, %5, height %6")
+                            .arg(cameraName, pointText(camera.eye), pointText(camera.target), pointText(camera.up),
+                                 camera.perspective ? QStringLiteral("perspective") : QStringLiteral("orthographic"))
+                            .arg(camera.halfHeight * 2.0, 0, 'f', 3);
   // A folder of its own for each render (a finished image stays until the
   // next one).
   m_dir = std::make_shared<QTemporaryDir>();
@@ -1188,6 +1221,10 @@ void RenderImagePanel::renderAllShots() {
   if (isRendering() || m_batchRunning) {
     return;
   }
+  if (m_host.modelHeld()) {
+    m_host.whenIdle(this, [this] { renderAllShots(); });
+    return;
+  }
   refresh();
   QList<BatchRow> rows;
   for (const QJsonValue& value : m_settings.value(QStringLiteral("shots")).toArray()) {
@@ -1204,6 +1241,10 @@ void RenderImagePanel::renderAllShots() {
 
 void RenderImagePanel::renderRows(const QList<BatchRow>& rows, bool sheet) {
   if (isRendering() || m_batchRunning) {
+    return;
+  }
+  if (m_host.modelHeld()) {
+    m_host.whenIdle(this, [this, rows, sheet] { renderRows(rows, sheet); });
     return;
   }
   if (beforeRenderAll && !beforeRenderAll()) {

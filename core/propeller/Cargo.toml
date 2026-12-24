@@ -1,0 +1,20 @@
+# SPDX-License-Identifier: MIT
+[package]
+name = "mitcad-propeller"
+description = "Propeller performance (mitcad#6074): thrust, torque and power by blade element momentum theory, standing and in flight, and a blade read off its triangulation"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lib]
+name = "mitcad_propeller"
+
+# Below the model, like mitcad-fea: no OCCT, no kernel, no model types. A
+# blade comes in as stations or as plain triangles.
+[dependencies]
+mitcad-airfoil = { path = "../airfoil" }
+mitcad-vec3 = { path = "../vec3" }
+# The air, the results and the loads are kept in a study's results file.
+serde.workspace = true

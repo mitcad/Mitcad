@@ -8,7 +8,8 @@
 //! (the image reference's frame, `core/model/src/document/image_references.rs`).
 //!
 //! - [`decode`]: PNG (every colour type, bit depth and interlacing), BMP
-//!   (uncompressed 1 to 32 bits, RLE4 and RLE8) and baseline JPEG to
+//!   (uncompressed 1 to 32 bits, RLE4 and RLE8) and JPEG (baseline and
+//!   progressive) to
 //!   [`Grey`] brightness, transparency laid over white paper. Our own
 //!   decoders: the core takes no image library.
 //! - [`edges`]: the image's edges after Canny (1986): Gaussian smoothing,

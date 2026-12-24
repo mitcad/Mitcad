@@ -32,4 +32,5 @@ A new section goes at the end of its topic's file, and its headings get rows in
 | [printing.md](printing.md) | 3D printing: print profiles, print plates, filaments, support and print regions and print checks |
 | [build.md](build.md) | BUILD: profile assemblies, timber construction and casework |
 | [app-and-agents.md](app-and-agents.md) | The application and agents: tutorials, comments, appearances, materials, render and camera, display, design review, Optimize Design and feedback |
+| [simulation.md](simulation.md) | Simulation: simulation studies: structural, thermal, modal, buckling, nonlinear and topology studies, their meshes, conditions, contacts, bolts, beams and shells, solving and results |
 | [drafting.md](drafting.md) | Drafting in drawings: 2D drafting in a drawing's model space and its sheets' paper spaces: entities, the command line, snaps, layers, texts, dimensions, hatches, blocks, plotting, DXF and DWG files, external references, images, constraints and viewports |

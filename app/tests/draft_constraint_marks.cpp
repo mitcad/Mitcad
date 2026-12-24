@@ -129,6 +129,28 @@ int draftConstraintMarksTests() {
     check(none.text == QStringLiteral("symbols: hidden; dynamic: hidden; unmet 1; conflicting 0; fully constrained 1"),
           "hidden: what the log says");
   }
+  // An annotational constraint's label (mitcad#5926): read, placed where
+  // its label is to be picked and edited as a value, said apart in the log.
+  {
+    QJsonObject withLabel = answer;
+    withLabel.insert(QStringLiteral("labels"),
+                     QJsonDocument::fromJson(R"([{"constraint": "2E", "kind": "aligned", "name": "d2",
+                                                  "expression": "2*6", "at": [40, 30]}])")
+                         .array());
+    const DraftConstraintMarks labelled = mitcad::drawings::parseDraftConstraintMarks(withLabel);
+    check(labelled.labels.size() == 1 && labelled.labels.at(0).name == QStringLiteral("d2") &&
+              samePoint(labelled.labels.at(0).at, QPointF(40.0, 30.0)),
+          "read: an annotational constraint's label");
+    const DraftConstraintPlaced placedLabel = mitcad::drawings::placeDraftConstraintMarks(
+        nullptr, labelled, toWidget, area, DraftConstraintLook(), QString(), QString(), width);
+    const auto label = mitcad::drawings::draftConstraintHitAt(placedLabel.hits, QPointF(240.0, 170.0));
+    check(label && label->dynamic && label->annotational && label->constraint == QStringLiteral("2E") &&
+              label->expression == QStringLiteral("2*6"),
+          "the annotational constraint's label found under the pointer, editable");
+    check(placedLabel.text == QStringLiteral("symbols: horizontal, parallel; dynamic: d1=80; unmet 1; conflicting 2; "
+                                             "fully constrained 1; annotational: d2=2*6"),
+          "the log says the annotational labels after the rest");
+  }
   return failures;
 }
 MITCAD_UNIT_TEST(draftConstraintMarksTests);

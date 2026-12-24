@@ -19,7 +19,7 @@ export MITCAD_TEST_WORK=$UI_OUT/files
 mkdir -p "$MITCAD_TEST_WORK"
 "$cli" run "$here/ui-scripts/surface-sweep-free-edge.json" \
   --save "$MITCAD_TEST_WORK/surface-sweep-free-edge.mitcad" || exit 1
-MITCAD_TEST_INPUT=$here/ui-scripts/surface-sweep-free-edge.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$here/ui-scripts/surface-sweep-free-edge.mitcad-ui \
   ui_run_app surface-sweep-free-edge --ui=qt --no-recovery --no-mcp \
   --open "$MITCAD_TEST_WORK/surface-sweep-free-edge.mitcad"
 ui_expect_log '^Surface Sweep Path: 1 edge [[]edge [{]"at":\[20,5,5\]' 'a click takes the single free edge as the path'

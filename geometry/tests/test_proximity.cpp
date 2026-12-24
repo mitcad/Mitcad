@@ -11,10 +11,14 @@
 //   B-spline helix (its pieces' boxes, not its whole box, tell which pairs
 //   are measured) with boxes in and through it, segments, another helix
 //   and a B-spline face.
+// - The boxes alone (may_come_within, mitcad#6377) never tell apart shapes
+//   that come within the limit, and do tell apart boxes, a point beside one
+//   and two slanted segments whose whole boxes overlap.
 // - A Proximity made once answers for many shapes in turn, the solid's
 //   classifier kept between them.
 // - Points on and off a B-spline surface, a cylinder and a plane, within
-//   and beyond the tolerance, also points outside the poles' box.
+//   and beyond the tolerance, also points outside the poles' box; their feet
+//   as a projection of each point alone gives them.
 // - Pairs of edges told apart by the halves of their pieces (mitcad#1796):
 //   circles, arcs, segments and an ellipse against a helix, apart by a
 //   hair, crossing it and touching it, at limits about their distance.
@@ -32,6 +36,7 @@
 
 #include <cmath>
 #include <cstdio>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -75,6 +80,7 @@
 #include <gp_Circ.hxx>
 #include <gp_Elips.hxx>
 #include <gp_Pln.hxx>
+#include <gp_Pnt2d.hxx>
 #include <gp_Vec.hxx>
 
 #include "check.hpp"
@@ -89,6 +95,7 @@ namespace {
 using mitcad::geometry::detail::BoundaryRays;
 using mitcad::geometry::detail::ContentCache;
 using mitcad::geometry::detail::InputCopy;
+using mitcad::geometry::detail::may_come_within;
 using mitcad::geometry::detail::shape_bytes;
 using mitcad::geometry::detail::PointSide;
 using mitcad::geometry::detail::Proximity;
@@ -116,6 +123,13 @@ void agrees(const char* what, const TopoDS_Shape& a, const TopoDS_Shape& b) {
     const bool expected = d <= limit;
     if (within_distance(a, b, limit) != expected || within_distance(b, a, limit) != expected) {
       std::printf("  %s: distance %.9g, limit %.9g: within_distance differs\n", what, d, limit);
+      CHECK(false);
+    }
+    // (The boxes alone never tell apart shapes that come within the limit,
+    // mitcad#6377.)
+    if (expected && !(may_come_within(Proximity(a), Proximity(b), limit) &&
+                      may_come_within(Proximity(b), Proximity(a), limit))) {
+      std::printf("  %s: distance %.9g, limit %.9g: told apart by the boxes\n", what, d, limit);
       CHECK(false);
     }
   }
@@ -191,6 +205,25 @@ void test_shapes() {
   agrees("helix and a spline face", helix, BRepBuilderAPI_MakeFace(wavy(9.0), Precision::Confusion()).Face());
 }
 
+// Shapes told apart by their boxes, nothing measured (mitcad#6377): boxes, a
+// point beside one, and two slanted segments whose whole boxes overlap, told
+// apart by the boxes of their halves.
+void test_told_apart() {
+  const Proximity box(box_at(0, 0, 0, 10, 10, 10));
+  const Proximity beside(box_at(12.5, 0, 0, 5, 5, 5));
+  CHECK(!may_come_within(box, beside, 2.4));
+  CHECK(may_come_within(box, beside, 2.6));
+  const Proximity point(BRepBuilderAPI_MakeVertex(gp_Pnt(1, 1, 4)).Vertex());
+  CHECK(!may_come_within(point, beside, 11.0));
+  CHECK(may_come_within(point, beside, 12.0));
+  CHECK(may_come_within(point, box, 0.0));
+  // (6 / sqrt(2) = 4.24 apart, their ends 2 outside each other's box.)
+  const Proximity slanted(BRepBuilderAPI_MakeEdge(gp_Pnt(0, 0, 0), gp_Pnt(10, 10, 0)).Edge());
+  const Proximity along(BRepBuilderAPI_MakeEdge(gp_Pnt(2, -4, 0), gp_Pnt(14, 8, 0)).Edge());
+  CHECK(!may_come_within(slanted, along, 1.5));
+  CHECK(may_come_within(slanted, along, 4.3));
+}
+
 // One Proximity of the box against many shapes: the same answers as made
 // anew for each (its classifier and the vertices it classified kept).
 void test_reused() {
@@ -244,6 +277,22 @@ void test_surfaces() {
       moved[moved.size() / 2].Translate(gp_Vec(off, off, off));
       sets.push_back(moved);
       sets.push_back({gp_Pnt(on.front().X(), on.front().Y(), on.front().Z() + off)});
+    }
+    // The foot of each point as a projection of its own gives it, one probe
+    // for all of them (mitcad#6377).
+    SurfaceProbe feet(surface);
+    for (const auto& points : sets) {
+      for (const gp_Pnt& p : points) {
+        const GeomAPI_ProjectPointOnSurf alone(p, surface);
+        const std::optional<gp_Pnt2d> foot = feet.foot(p);
+        CHECK(foot.has_value() == (alone.NbPoints() > 0));
+        if (foot && alone.NbPoints() > 0) {
+          double u = 0.0;
+          double v = 0.0;
+          alone.LowerDistanceParameters(u, v);
+          CHECK(foot->X() == u && foot->Y() == v);
+        }
+      }
     }
     sets.push_back({});
     for (const auto& points : sets) {
@@ -517,6 +566,7 @@ void test_content_cache() {
 
 MITCAD_BUNDLED_TEST(proximity) {
   test::guarded("shapes", test::test_shapes);
+  test::guarded("told apart", test::test_told_apart);
   test::guarded("reused", test::test_reused);
   test::guarded("surfaces", test::test_surfaces);
   test::guarded("edge halves", test::test_edge_halves);

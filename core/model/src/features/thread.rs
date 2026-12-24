@@ -4,7 +4,7 @@
 //! `threads` query lists for display. A modelled thread builds its
 //! standard's profile on the faces: the 60-degree one (ISO metric, Unified
 //! and NPT threads), or the 55-degree one of the Whitworth (BSW, BSF, G)
-//! and ISO 7-1 (R, Rc) threads, flanks at 27.5 degrees to the radius,
+//! and ISO 7-1 (R, Rc, Rp) threads, flanks at 27.5 degrees to the radius,
 //! whose crests and roots are flat (P/6 wide at the size's d and d1; the
 //! standard's rounding, r = 0.137329 P, is left out; mitcad#3606): the
 //! basic profile of
@@ -129,24 +129,10 @@ impl ThreadSize {
         if let Some(class) = &self.class {
             thread_table::check_class(self.standard, class, internal)?;
         }
-        // ISO 7-1 names the side: `Rc` internal, `R` external (mitcad#733).
-        if self.standard == ThreadStandard::IsoTaper
-            && let Some(internal) = internal
-        {
-            let rc = data.designation.starts_with("Rc");
-            let size = data.designation.trim_start_matches(['R', 'c', ' ']);
-            if internal && !rc {
-                return Err(format!(
-                    "{} is an external thread; use Rc {size} for a hole",
-                    data.designation
-                ));
-            }
-            if !internal && rc {
-                return Err(format!(
-                    "{} is an internal thread; use R {size} for a shaft",
-                    data.designation
-                ));
-            }
+        // ISO 7-1 names the side: `Rc` and `Rp` internal, `R` external
+        // (mitcad#733, mitcad#6297).
+        if let Some(internal) = internal {
+            thread_table::check_side(&data, internal)?;
         }
         Ok(data)
     }

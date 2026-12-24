@@ -57,7 +57,7 @@ expect-ever '^Menu bar button at ' 30
 expect-ever '^Menu bar hidden: Floating$' 30
 expect-ever '^Floating cards: .*; titleRow 0,0 ' 30
 expect-ever '^Ribbon group DRAWING/SHEET buttons: drawing.edit_sheet$' 30
-expect-ribbon-labels Start Solid Surface Mesh 'Sheet Parts' Assembly Build '3D Print' Laser CNC Manage
+expect-ribbon-labels Start Solid Surface Mesh 'Sheet Parts' Assembly Build Static Modal Buckling Thermal 'Thermal Stress' Nonlinear Fatigue Topology 'Print Strength' Aerodynamics Propeller Pump Airflow '3D Print' Laser CNC Manage
 wait-idle
 
 # The top bar's items on one centre line: the design's tab (its block) as
@@ -97,10 +97,11 @@ screenshot '${MITCAD_TEST_WORK}/workspaces-solid.png'
 # 2. Design -> Make.
 mark
 click-logged '^Ribbon workspace at '
-wait-log '^Ribbon workspace menu: Design [(]current[)] [|] Make [|] Render [|] Drawing$'
+wait-log '^Ribbon workspace menu: Design [(]current[)] [|] Simulate [|] Make [|] Render [|] Drawing$'
 wait-log '^Ribbon workspace entry MAKE at '
 wait-log '^Ribbon workspace entry MAKE tabs: 3D Print · Laser · CNC$'
 screenshot '${MITCAD_TEST_WORK}/workspaces-list.png'
+key Down
 key Down
 key Return
 wait-log '^Ribbon workspace chosen: MAKE$'
@@ -133,7 +134,7 @@ screenshot '${MITCAD_TEST_WORK}/workspaces-make-cnc.png'
 sleep 300
 mark
 click-logged '^Ribbon workspace at '
-wait-log '^Ribbon workspace menu: Design [|] Make [(]current[)] [|] Render [|] Drawing$'
+wait-log '^Ribbon workspace menu: Design [|] Simulate [|] Make [(]current[)] [|] Render [|] Drawing$'
 wait-log '^Ribbon workspace entry RENDER at '
 key Down
 key Return
@@ -150,7 +151,7 @@ screenshot '${MITCAD_TEST_WORK}/workspaces-render.png'
 sleep 300
 mark
 click-logged '^Ribbon workspace at '
-wait-log '^Ribbon workspace menu: Design [|] Make [|] Render [(]current[)] [|] Drawing$'
+wait-log '^Ribbon workspace menu: Design [|] Simulate [|] Make [|] Render [(]current[)] [|] Drawing$'
 key Down
 key Return
 wait-log '^Ribbon workspace chosen: DRAWING$'
@@ -202,7 +203,8 @@ wait-idle
 sleep 300
 mark
 click-logged '^Ribbon workspace at '
-wait-log '^Ribbon workspace menu: Design [|] Make [|] Render [|] Drawing [(]current[)]$'
+wait-log '^Ribbon workspace menu: Design [|] Simulate [|] Make [|] Render [|] Drawing [(]current[)]$'
+key Up
 key Up
 key Up
 key Up
@@ -219,7 +221,8 @@ wait-log '^Ribbon tab MAKE_PRINT out of sight$'
 sleep 300
 mark
 click-logged '^Ribbon workspace at '
-wait-log '^Ribbon workspace menu: Design [(]current[)] [|] Make [|] Render [|] Drawing$'
+wait-log '^Ribbon workspace menu: Design [(]current[)] [|] Simulate [|] Make [|] Render [|] Drawing$'
+key Down
 key Down
 key Return
 wait-log '^Ribbon workspace chosen: MAKE$'
@@ -228,7 +231,8 @@ wait-idle
 sleep 300
 mark
 click-logged '^Ribbon workspace at '
-wait-log '^Ribbon workspace menu: Design [|] Make [(]current[)] [|] Render [|] Drawing$'
+wait-log '^Ribbon workspace menu: Design [|] Simulate [|] Make [(]current[)] [|] Render [|] Drawing$'
+key Up
 key Up
 key Return
 wait-log '^Ribbon workspace chosen: DESIGN$'
@@ -242,7 +246,8 @@ wait-idle
 sleep 300
 mark
 click-logged '^Ribbon workspace at '
-wait-log '^Ribbon workspace menu: Design [(]current[)] [|] Make [|] Render [|] Drawing$'
+wait-log '^Ribbon workspace menu: Design [(]current[)] [|] Simulate [|] Make [|] Render [|] Drawing$'
+key Down
 key Down
 key Return
 wait-log '^Ribbon workspace chosen: MAKE$'

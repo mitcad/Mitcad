@@ -28,10 +28,11 @@ mkdir -p "$UI_OUT/files"
   cat "$UI_OUT/setup.log" >&2
   exit 1
 }
-MITCAD_TEST_STEP_MS=100 MITCAD_TEST_WORK=$UI_OUT/files MITCAD_TEST_INPUT=$here/ui-scripts/gravity.mitcad-ui \
+MITCAD_TEST_WORK=$UI_OUT/files MITCAD_TEST_INPUT=$here/ui-scripts/gravity.mitcad-ui \
   ui_run_app gravity --ui=qt --no-recovery --no-mcp --open "$UI_OUT/files/gravity.mitcad"
 ui_expect_log '^Hang panel opened' 'Let It Hang opened its panel from the hose'"'"'s context menu'
 ui_expect_log '^Hang started F4 \(Hose 6\): ' 'the hose let hang once the direction was given'
+ui_expect_log '^Hang dropped again F4: ' 'Drop Again put the hose back on its route'
 ui_expect_log '^Hang locked F4: nodes n1,' 'OK kept its shape'
 ui_expect_log '^Let It Hang: its steps merged into Edit Flex1' 'the direction and the shape are one undo step'
 ui_expect_log '^Let It Hang: 1 direction change\(s\) taken back' 'Esc took the direction back'

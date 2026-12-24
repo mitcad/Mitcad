@@ -18,7 +18,7 @@
 //! body the other side's item left as it was); a main face off is a
 //! different result.
 
-use mitcad_model::{BodyUid, Kernel, KernelError};
+use mitcad_model::{BodyUid, Kernel, KernelError, NewFace};
 
 use crate::history::{self, Sig};
 use crate::{trace_clock, tracing};
@@ -71,6 +71,36 @@ const ALL_POINTS: usize = 3000;
 
 /// The fewest points measured on a new face.
 const FEWEST: usize = 4;
+
+/// The part of the change of a pattern's second moments by which they may
+/// be off the file's ([`copies_elsewhere`]): as its volume may
+/// ([`history::CHANGE`]).
+const MOMENTS: f64 = history::CHANGE;
+
+/// Why a pattern whose copies lie elsewhere than the file's is not taken.
+const COPIES_ELSEWHERE: &str =
+    "its result has the file's volume and area, but its copies lie in other places than the file's";
+
+/// Whether an item's change moves the bodies' second moments
+/// ([`mitcad_model::Kernel::second_moments`], summed over the bodies)
+/// otherwise than the file's operation did (mitcad#6249): the bodies before
+/// and after it, the replay's (`ours`) and the file's states (`theirs`). A
+/// pattern's copies with a wrong spacing lie evenly to both sides of the
+/// original where it is symmetric: volume, area, centre and face count are
+/// the file's, and only the second moments tell. Changes below the measures'
+/// rounding ([`history::WIDENING_NOISE`] of the moments) are not compared.
+pub(crate) fn copies_elsewhere(ours: [[f64; 6]; 2], theirs: [[f64; 6]; 2]) -> bool {
+    let largest = |m: [f64; 6]| m.iter().fold(0.0, |a: f64, v| a.max(v.abs()));
+    let change = |[before, after]: [[f64; 6]; 2]| std::array::from_fn(|i| after[i] - before[i]);
+    let (a, b): ([f64; 6], [f64; 6]) = (change(ours), change(theirs));
+    let off = largest(std::array::from_fn(|i| a[i] - b[i]));
+    let whole = ours
+        .into_iter()
+        .chain(theirs)
+        .map(largest)
+        .fold(0.0, f64::max);
+    off > history::WIDENING_NOISE * whole && off > MOMENTS * largest(a).max(largest(b))
+}
 
 std::thread_local! {
     /// For the trace: the farthest points of the faces a check found off
@@ -871,6 +901,76 @@ impl<K: crate::ImportKernel> crate::Importer<'_, K> {
         }
     }
 
+    /// Whether the copies a pattern or mirror (`c`) made lie where the
+    /// file's do (mitcad#6249), for a result the measures took: an error
+    /// where the bodies' second moments change otherwise than the file's
+    /// ([`copies_elsewhere`]) and the changed faces do not lie on the file's
+    /// either. Asked with the result in the document, `before` the bodies
+    /// before the item. Items that make no copies, and kernels or states
+    /// that do not tell, pass.
+    pub(crate) fn copies_check(
+        &mut self,
+        name: &str,
+        c: &crate::Candidate,
+        before: &[(BodyUid, K::Shape)],
+        states: States,
+    ) -> Result<(), String> {
+        if !crate::ops::makes_copies(c) {
+            return Ok(());
+        }
+        let kernel = self.doc.kernel();
+        let sum = |shapes: &[K::Shape]| -> Option<[f64; 6]> {
+            let mut total = [0.0; 6];
+            for shape in shapes.iter().filter(|s| Sig::of(kernel, s).is_some()) {
+                let moments = kernel.second_moments(shape).ok()?;
+                for (t, m) in total.iter_mut().zip(moments) {
+                    *t += m;
+                }
+            }
+            Some(total)
+        };
+        let after: Vec<K::Shape> = crate::body_scope::bodies(self.doc)
+            .iter()
+            .map(|b| b.shape.clone())
+            .collect();
+        let start: Vec<K::Shape> = before.iter().map(|(_, s)| s.clone()).collect();
+        let (Some(first), Some(last)) = (sum(&start), sum(&after)) else {
+            return Ok(());
+        };
+        let mut state = |index: usize| -> Option<(usize, [f64; 6])> {
+            let bodies = self.oracle.state(kernel, index).ok()?;
+            let shapes: Vec<K::Shape> = bodies.iter().map(|(b, _)| b.shape.clone()).collect();
+            Some((shapes.len(), sum(&shapes)?))
+        };
+        let reference = match states.before {
+            Some(s) => state(s),
+            None => Some((0, [0.0; 6])),
+        };
+        let (Some((_, reference)), Some((count, target))) = (reference, state(states.after)) else {
+            return Ok(());
+        };
+        // (A state that keeps bodies the item merged counts them twice.)
+        let solids = after
+            .iter()
+            .filter(|s| Sig::of(kernel, s).is_some())
+            .count();
+        if count != solids || !copies_elsewhere([first, last], [reference, target]) {
+            return Ok(());
+        }
+        trace!(
+            "{name}: the second moments change by another amount than the file's: {first:.4?} to \
+             {last:.4?} against {reference:.4?} to {target:.4?}"
+        );
+        match self.faces_verdict(name, before, states, 0.0, true) {
+            Some((Verdict::Agrees(_), _)) => Ok(()),
+            Some((Verdict::Differs(why), _)) => {
+                self.faces_refused = true;
+                Err(format!("{COPIES_ELSEWHERE}: {why}"))
+            }
+            None => Err(COPIES_ELSEWHERE.to_owned()),
+        }
+    }
+
     /// The item's change and the file's as the faces each changed bound
     /// them ([`mitcad_model::Kernel::changed_volume`]): the replay's bodies
     /// `before` the item to the document's now, and the file's state the
@@ -1213,7 +1313,9 @@ impl<K: crate::ImportKernel> crate::Importer<'_, K> {
     /// state `states.after`, and the faces the file's operation made or
     /// changed (against `states.before`) that lie off the result: each with
     /// its area, the largest distance of its points from the other side and
-    /// the point where it is largest.
+    /// the point where it is largest. The largest faces first, for
+    /// [`MISS_TIME`] a side; the line says how many were left. (The caller
+    /// leaves the trace's time out of the item's.)
     pub(crate) fn trace_miss(
         &mut self,
         name: &str,
@@ -1245,45 +1347,46 @@ impl<K: crate::ImportKernel> crate::Importer<'_, K> {
         // `other` by the smallest distance of its points.
         let report = |whose: &str, old: &[&K::Shape], shapes: &[K::Shape], other: &[K::Shape]| {
             let mut lines = Vec::new();
-            let mut count = 0;
-            let mut area = 0.0;
+            let mut faces: Vec<NewFace> = Vec::new();
             for shape in shapes {
                 // (More points than the check's: a trace looks for where.)
-                let Ok(faces) = kernel.new_faces(old, shape, 8 * POINTS) else {
-                    lines.push("new faces not listed".to_owned());
-                    continue;
-                };
-                for f in faces {
-                    count += 1;
-                    area += f.area;
-                    if f.points.is_empty() {
-                        continue;
-                    }
-                    // (The distance from the nearest body of the other side.)
-                    let mut best: Option<(f64, [f64; 3])> = None;
-                    for o in other {
-                        let Ok(d) = kernel.boundary_distances(o, &f.points) else {
-                            continue;
-                        };
-                        let (k, worst) = d
-                            .iter()
-                            .enumerate()
-                            .map(|(k, &v)| (k, if v.is_nan() { f64::INFINITY } else { v }))
-                            .fold((0, 0.0), |a, b| if b.1 > a.1 { b } else { a });
-                        if best.is_none_or(|(w, _)| worst < w) {
-                            best = Some((worst, f.points[k]));
-                        }
-                    }
-                    if let Some((worst, p)) = best.filter(|(w, _)| *w > tolerance()) {
-                        lines.push(format!(
-                            "{:.4} mm² {:.4} mm off at ({:.3}, {:.3}, {:.3})",
-                            f.area, worst, p[0], p[1], p[2]
-                        ));
-                    }
+                match kernel.new_faces(old, shape, 8 * POINTS) {
+                    Ok(new) => faces.extend(new),
+                    Err(_) => lines.push("new faces not listed".to_owned()),
                 }
             }
+            let area = faces.iter().fold(0.0, |sum, f| sum + f.area);
+            faces.sort_by(|a, b| b.area.total_cmp(&a.area));
+            let left = until_over(&faces, MISS_TIME, |f| {
+                if f.points.is_empty() {
+                    return;
+                }
+                // (The distance from the nearest body of the other side.)
+                let mut best: Option<(f64, [f64; 3])> = None;
+                for o in other {
+                    let Ok(d) = kernel.boundary_distances(o, &f.points) else {
+                        continue;
+                    };
+                    let (k, worst) = d
+                        .iter()
+                        .enumerate()
+                        .map(|(k, &v)| (k, if v.is_nan() { f64::INFINITY } else { v }))
+                        .fold((0, 0.0), |a, b| if b.1 > a.1 { b } else { a });
+                    if best.is_none_or(|(w, _)| worst < w) {
+                        best = Some((worst, f.points[k]));
+                    }
+                }
+                if let Some((worst, p)) = best.filter(|(w, _)| *w > tolerance()) {
+                    lines.push(format!(
+                        "{:.4} mm² {:.4} mm off at ({:.3}, {:.3}, {:.3})",
+                        f.area, worst, p[0], p[1], p[2]
+                    ));
+                }
+            });
             trace!(
-                "{name}: miss: {whose} {count} new faces ({area:.4} mm²), {} off{}",
+                "{name}: miss: {whose} {} new faces ({area:.4} mm²; the {left} smallest not \
+                 measured), {} off{}",
+                faces.len(),
                 lines.len(),
                 if lines.is_empty() {
                     String::new()
@@ -1324,10 +1427,29 @@ impl<K: crate::ImportKernel> crate::Importer<'_, K> {
     }
 }
 
+/// How long [`crate::Importer::trace_miss`] measures the new faces of one side: a
+/// trace, which must not take the import's time. A pattern of 1077 copies
+/// that missed its state had 2155 new faces against the file's 4298, each
+/// measured on six bodies of up to 23430 faces: its one trace ran past 12
+/// minutes and the design's check past its limit (mitcad#6282).
+const MISS_TIME: std::time::Duration = std::time::Duration::from_secs(2);
+
+/// Calls `measure` with one item after another until `time` is over, with
+/// the first in any case; how many were left.
+fn until_over<T>(items: &[T], time: std::time::Duration, mut measure: impl FnMut(&T)) -> usize {
+    let started = std::time::Instant::now();
+    for (k, item) in items.iter().enumerate() {
+        if k > 0 && started.elapsed() >= time {
+            return items.len() - k;
+        }
+        measure(item);
+    }
+    0
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use mitcad_model::NewFace;
     use mitcad_model::testing::MockShape;
 
     #[test]
@@ -1337,6 +1459,20 @@ mod tests {
         assert!(dumps_item(Some(" "), "Fillet2"));
         assert!(dumps_item(Some("Fillet1, Fillet2"), "Fillet2"));
         assert!(!dumps_item(Some("Fillet1,Fillet22"), "Fillet2"));
+    }
+
+    /// mitcad#6282: a missed pattern's trace measured thousands of faces.
+    #[test]
+    fn a_miss_trace_ends_when_its_time_is_over() {
+        use std::time::Duration;
+        let measured = |time: Duration| {
+            let mut seen = Vec::new();
+            let left = until_over(&[3, 2, 1], time, |v| seen.push(*v));
+            (seen, left)
+        };
+        assert_eq!(measured(Duration::ZERO), (vec![3], 2));
+        assert_eq!(measured(Duration::from_secs(3600)), (vec![3, 2, 1], 0));
+        assert_eq!(until_over(&[] as &[i32], Duration::ZERO, |_| ()), 0);
     }
 
     #[test]
@@ -1983,5 +2119,39 @@ mod tests {
             ..changed
         };
         assert!((changed.off() - 0.7862).abs() < 1e-9);
+    }
+
+    /// A symmetric pattern's holes with half their spacing keep the volume,
+    /// the area and the centre of the file's body: the second moments tell
+    /// (mitcad#6249, the reported design: 9 holes over 160 mm, 17.5 mm
+    /// apart, placed 8.75 mm apart).
+    #[test]
+    fn copies_at_half_their_spacing_lie_elsewhere() {
+        // A bar of 48 000 mm3 along z, less holes of 88 mm3 at `spacing`.
+        let bar = |holes: i32, spacing: f64| {
+            let mut m = [2.0e7, 5.0e6, 48_000.0 * 160.0 * 160.0 / 12.0, 0.0, 0.0, 0.0];
+            for k in -(holes / 2)..=holes / 2 {
+                let z = f64::from(k) * spacing;
+                for (m, by) in m
+                    .iter_mut()
+                    .zip([4.5e4, 3.6e3, 88.0 * z * z, 0.0, 0.0, 0.0])
+                {
+                    *m -= by;
+                }
+            }
+            m
+        };
+        let start = bar(1, 0.0);
+        let file = [start, bar(9, 17.5)];
+        assert!(copies_elsewhere([start, bar(9, 8.75)], file));
+        assert!(!copies_elsewhere(file, file));
+        // Within the change's tolerance, and a difference carried from
+        // before the item, which its change does not hold.
+        assert!(!copies_elsewhere([start, bar(9, 17.51)], file));
+        let carried = |m: [f64; 6]| m.map(|v| v * 1.000_01);
+        assert!(!copies_elsewhere([carried(start), carried(file[1])], file));
+        // Rounding alone is no change.
+        let rounded = start.map(|v| v * (1.0 + 1e-13));
+        assert!(!copies_elsewhere([start, rounded], [start, start]));
     }
 }

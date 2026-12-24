@@ -336,3 +336,87 @@ fn tight_turns_and_values_are_refused_in_words() {
         None
     );
 }
+
+/// A replaced bend's seam along `y` from 0 to 700 at `x = 0`, the bend on
+/// `x > 0`, a rectangular bend relief 2 wide and 3 deep beside each end
+/// (mitcad#6029); nine hits of the 2 mm tool on a 100 mm turn put the first
+/// hit `98 tan(5°)` past the old seam.
+fn nine_hits_reach() -> f64 {
+    98.0 * 5f64.to_radians().tan()
+}
+
+const SPAN: f64 = 700.0;
+
+/// The `x` of the outlines' corners: the old seam's line and the reliefs'
+/// backs.
+const CORNERS: &[f64] = &[0.0, -3.0];
+
+fn in_slot(p: P2) -> bool {
+    (-2.0..=0.0).contains(&p[1]) || (SPAN..=SPAN + 2.0).contains(&p[1])
+}
+
+#[test]
+fn a_relief_at_the_edge_is_filled_in_where_nothing_lies_beside_the_hits() {
+    // A flange on part of an 800 mm edge at Edge: the panel's edge is the
+    // old seam's line (x = 0), its reliefs 3 deep notches beside the ends.
+    let reach = nine_hits_reach();
+    // (Points within 1e-7 of the outline count as material, as
+    // `flat::contains` has them: the refill ends on the outline itself.)
+    let inside = |p: P2| p[0] <= 1e-7 && !(in_slot(p) && p[0] >= -3.0);
+    let start = end_relief(&inside, (0.0, false), reach, (2.0, 3.0), CORNERS).unwrap();
+    let ([x0, y0], [x1, y1]) = start.refill.unwrap();
+    assert_eq!((x0, y0, x1, y1), (-3.0, -2.0, 0.0, 0.0));
+    assert!(!start.cut, "nothing beside the first hit's end");
+    let end = end_relief(&inside, (SPAN, true), reach, (2.0, 3.0), CORNERS).unwrap();
+    let ([_, y0], [x1, y1]) = end.refill.unwrap();
+    assert_eq!((y0, x1, y1), (SPAN, 0.0, SPAN + 2.0));
+    assert!(!end.cut);
+    // Many hits leave the first one closer than the relief's depth: the
+    // notch is filled in up to where its relief begins, which is cut.
+    let close = 2.0;
+    let near_hit = end_relief(&inside, (0.0, false), close, (2.0, 3.0), CORNERS).unwrap();
+    let (_, [x1, _]) = near_hit.refill.unwrap();
+    assert!(near(x1, close - 3.0, 1e-12), "{x1}");
+    assert!(near_hit.cut);
+}
+
+#[test]
+fn a_relief_beside_a_bend_set_into_the_sheet_moves_to_the_first_hit() {
+    // A flange set 100 mm into the sheet: the panel goes on beside the
+    // bend's ends to its edge (x = 100); its relief slots run from 3 behind
+    // the old seam out through that edge.
+    let reach = nine_hits_reach();
+    let inside = |p: P2| {
+        p[0] <= 100.0
+            && !(in_slot(p) && p[0] >= -3.0)
+            && !((0.0..=SPAN).contains(&p[1]) && p[0] > 0.0)
+    };
+    for (end, upper, band) in [(0.0, false, (-2.0, 0.0)), (SPAN, true, (SPAN, SPAN + 2.0))] {
+        let made = end_relief(&inside, (end, upper), reach, (2.0, 3.0), CORNERS).unwrap();
+        let ([x0, y0], [x1, y1]) = made.refill.unwrap();
+        assert_eq!((x0, y0, y1), (-3.0, band.0, band.1));
+        assert!(near(x1, reach - 3.0, 1e-12), "{x1}");
+        assert!(made.cut, "the relief is cut 3 behind the first hit");
+    }
+    // No relief was cut (none beside the end yet): nothing to fill in, the
+    // hit's relief is cut.
+    let whole = |p: P2| p[0] <= 100.0 && !((0.0..=SPAN).contains(&p[1]) && p[0] > 0.0);
+    let made = end_relief(&whole, (0.0, false), reach, (2.0, 3.0), CORNERS).unwrap();
+    assert_eq!(made.refill, None);
+    assert!(made.cut);
+}
+
+#[test]
+fn a_bend_over_its_walls_whole_edge_takes_no_relief() {
+    // Nothing beside the ends: the wall ends where the bend does.
+    let inside = |p: P2| p[0] <= 0.0 && (0.0..=SPAN).contains(&p[1]);
+    let reach = nine_hits_reach();
+    assert_eq!(
+        end_relief(&inside, (0.0, false), reach, (2.0, 3.0), CORNERS),
+        None
+    );
+    assert_eq!(
+        end_relief(&inside, (SPAN, true), reach, (2.0, 3.0), CORNERS),
+        None
+    );
+}

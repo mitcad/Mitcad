@@ -27,8 +27,8 @@ FILE=$WORK/joint-direction.mitcad
 trap 'ui_cleanup; rm -rf "$WORK"' EXIT
 RECT='r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}'
 
-# Plate (C1, Plate:1 O1): Sketch1 F1, Extrude1 F2 (Body1); Pin (C2, Pin:1
-# O2): Sketch2 F3, Extrude2 F4 (Body2).
+# Plate (C1, Plate:1 O1): Sketch1 F1, Extrude1 F2 (body Plate); Pin (C2,
+# Pin:1 O2): Sketch2 F3, Extrude2 F4 (body Pin).
 sed "s/RECT/$RECT/g" > "$WORK/model.json" << 'EOF'
 [
   {"cmd": "create_component", "name": "Plate"},

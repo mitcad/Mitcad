@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-# Preferences › Display › Body edge color and Body edge width (mitcad#3839,
+# Preferences › 3D View › Body edge color and Body edge width (mitcad#3839,
 # GitHub mitcad/Mitcad#1235) on selection-look.json: a block (F1.b0) and
 # Sketch1 (F3) with a line from (10, 10) to (50, 10) over it, in the
 # default display style (Shaded with Visible Edges Only).
@@ -36,7 +36,7 @@ view-line-width before ${MITCAD_TEST_EDGES_BEFORE_PX} 'edge F1[.]b0/E[{]F1:side1
 
 # 2. Body edge color and width, OK.
 mark
-command tools.preferences.display
+command tools.preferences.view3d
 focus-dialog '^(Preferences|Settings)$'
 focus-widget bodyEdgeColor
 key space

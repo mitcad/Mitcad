@@ -28,7 +28,6 @@ SHOTS=${MITCAD_UI_LOG_DIR:-$WORK}/cam-refusal-place-shots
 mkdir -p "$SHOTS"
 trap 'ui_cleanup; rm -rf -- "${WORK:?}"' EXIT
 export MITCAD_TEST_WORK=$WORK
-export MITCAD_TEST_STEP_MS=100
 export MITCAD_TEST_SHOTS=$SHOTS
 export MITCAD_TEST_INPUT=$here/ui-scripts/cam-refusal-place.mitcad-ui
 export MITCAD_CAM_LIBRARY_DIR=$WORK/cam-library

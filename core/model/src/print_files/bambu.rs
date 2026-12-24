@@ -1108,6 +1108,9 @@ pub(super) fn export(
     self_index(&mut config, dialect, slots);
     process_variants(&mut config, &process_keys, &mut keyed);
     bed_surface(&mut config, shared, &mut warnings, &mut keyed);
+    // The nozzle values the design's printer lacks, from the slicer's own
+    // preset of it (mitcad#5785).
+    preset_printer_values(&mut config, shared, &mut keyed);
     // The design's purge volumes (mitcad#705).
     write_purge(&mut config, &shared.purge, shared.extruders);
     // The build's objects, each with its parts.
@@ -1606,6 +1609,62 @@ fn process_variants(
             &sizes,
             "the process's lists per nozzle variant have different lengths: the slicer may \
              misread its nozzles",
+        ));
+    }
+}
+
+/// The printer's nozzle type and the filaments' nozzle hardness
+/// (mitcad#5785).
+const NOZZLE_TYPE: &str = "nozzle_type";
+const REQUIRED_HRC: &str = "required_nozzle_hrc";
+
+/// The values of [`super::PRESET_PRINTER_KEYS`] a Bambu Studio project
+/// gets from the slicer's own preset of the printer (mitcad#5785,
+/// `shared.preset_values`, found by the document) when the design's
+/// printer keeps none: as the preset gives them (`nozzle_type` an entry
+/// per nozzle variant), and not listed in `different_settings_to_system`,
+/// as they are the preset's. Without `nozzle_type` the slicer takes an
+/// undefined nozzle, of hardness 0: a filament that needs a harder nozzle
+/// (`required_nozzle_HRC` above 0) is a warning, with the key, that tells
+/// to import the printer again.
+fn preset_printer_values(
+    config: &mut Map<String, Value>,
+    shared: &Shared<'_>,
+    keyed: &mut Vec<KeyedWarning>,
+) {
+    if shared.dialect != Dialect::BambuStudio {
+        return;
+    }
+    for key in super::PRESET_PRINTER_KEYS {
+        if !config.contains_key(*key)
+            && let Some(value) = shared.preset_values.get(*key)
+        {
+            config.insert((*key).to_owned(), value.clone());
+        }
+    }
+    if config.contains_key(NOZZLE_TYPE) {
+        return;
+    }
+    let harder = config
+        .iter()
+        .find(|(key, _)| key.eq_ignore_ascii_case(REQUIRED_HRC))
+        .is_some_and(|(_, value)| {
+            let texts: Vec<String> = match value {
+                Value::Array(items) => items.iter().filter_map(source::json_text).collect(),
+                other => source::json_text(other).into_iter().collect(),
+            };
+            texts.iter().any(|t| {
+                print_keys::parse_number(t)
+                    .ok()
+                    .is_some_and(|hrc| hrc > 0.0)
+            })
+        });
+    if harder {
+        keyed.push(KeyedWarning::new(
+            vec![NOZZLE_TYPE.to_owned()],
+            "the printer's settings do not say its nozzle type, and the slicer then takes a \
+             nozzle softer than the filaments need: import the printer from the slicer again"
+                .to_owned(),
         ));
     }
 }

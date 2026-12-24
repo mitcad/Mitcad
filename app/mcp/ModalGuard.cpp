@@ -13,6 +13,8 @@
 #include <QWidget>
 #include <QtLogging>
 
+#include "agent/AgentContent.hpp"
+
 namespace mitcad::mcp {
 
 ModalGuard::ModalGuard() {
@@ -59,8 +61,8 @@ QWidget* openDialog() {
 }
 
 QString dialogName(const QWidget* dialog) {
-  return dialog->windowTitle().isEmpty() ? QString::fromLatin1(dialog->metaObject()->className())
-                                         : dialog->windowTitle();
+  const QString title = agent::titleForAgents(dialog);
+  return title.isEmpty() ? QString::fromLatin1(dialog->metaObject()->className()) : title;
 }
 
 bool recoveryAtStart(const QWidget* dialog) {

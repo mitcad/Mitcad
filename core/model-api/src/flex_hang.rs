@@ -3,7 +3,8 @@
 //! model's side is `Document::flex_hang` and the rest): `flex.hang` lets an
 //! item hang toward the design's direction of gravity, `flex.hang_step`
 //! moves it one step (dragged by a point, or settling), `flex.hang_set`
-//! pins and lets go its nodes or changes its length, `flex.hang_lock` keeps
+//! pins and lets go its nodes, changes its length or lets it hang again from
+//! its route, `flex.hang_lock` keeps
 //! where it rests as its nodes (one undo step) and `flex.hang_cancel` puts
 //! it back. The `flex_hang` query gives the chain to draw. The commands are
 //! variants of `flex::FlexCommand` (their namespace); their fields and
@@ -57,6 +58,10 @@ pub(super) struct HangStepCommand {
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct HangSetCommand {
+    /// The item back along its route and let hang again from there
+    /// (mitcad#1952), its pins, length and damping as they are unless given.
+    #[serde(default)]
+    restart: bool,
     /// The ids of the nodes that stay where they are (the others let go).
     #[serde(default)]
     pins: Option<Vec<String>>,
@@ -101,12 +106,21 @@ pub(super) fn set<K: Kernel>(
     doc: &mut Document<K>,
     command: HangSetCommand,
 ) -> Result<Value, ApiError> {
-    if command.pins.is_none() && command.length.is_none() && command.damping.is_none() {
+    if !command.restart
+        && command.pins.is_none()
+        && command.length.is_none()
+        && command.damping.is_none()
+    {
         return Err(ApiError(
-            "flex.hang_set takes pins, a length, a damping or more of them".to_owned(),
+            "flex.hang_set takes a restart, pins, a length, a damping or more of them".to_owned(),
         ));
     }
-    let state = doc.flex_hang_set(command.pins, command.length, command.damping)?;
+    let state = doc.flex_hang_set(
+        command.restart,
+        command.pins,
+        command.length,
+        command.damping,
+    )?;
     Ok(state_json(&state))
 }
 

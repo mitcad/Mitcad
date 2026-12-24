@@ -372,6 +372,15 @@ the same way (the history keeps each call as before;
   comments" knows what to do. The agent addresses each one with a short
   note after its change, in the same undo step; you resolve them in the
   Comments panel ([MCP: Comments for agents](mcp.md#comments-for-agents)).
+  Only comments and replies you approved go (mitcad#5776): the others
+  stay out until you approve them in **Review AI Assistant Content…**.
+  They are checked again when the message is sent, also a message
+  queued while the agent works, so one revoked meanwhile stays out.
+- **Instructions** (the button in the chat's header): shows the
+  project's and the design's instructions for AI assistants with their
+  status (approved, waiting for review, disabled, none) and **Review
+  Content…**; only approved instructions reach the agent
+  ([MCP: AI assistant content](mcp.md#ai-assistant-content-instructions-approvals-and-their-limits)).
 - **View**: a picture of the view goes with the message.
 - **Attach File…** (the button beside **View**), or a picture, an SVG
   drawing or a PDF file dropped or pasted on the message field: your own

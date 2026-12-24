@@ -25,7 +25,7 @@ wait-log '^Sketch readouts painted: 3, fill #dcf8f9fb, text #1d2026$'
 command view.environment.white
 expect-view-background '#ffffff' '#ffffff'
 mark
-command tools.preferences.display
+command tools.preferences.appearance
 focus-dialog '^Preferences$'
 qt-choice preferencesTheme 'Dark'
 key Return
@@ -41,7 +41,7 @@ wait-log '^Sketch readouts painted: 3, fill #dc1f2024, text #e6e8ec$'
 command view.environment.dark
 expect-view-background '#3b424d' '#1c2027'
 mark
-command tools.preferences.display
+command tools.preferences.appearance
 focus-dialog '^Preferences$'
 qt-choice preferencesTheme 'Light'
 key Return

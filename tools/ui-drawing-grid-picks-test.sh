@@ -2,6 +2,8 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/drawings core/model-drawing/src/grid.rs core/model-drawing/src/compose.rs
 # check-all sources: core/model-api/src/drawing_spacing.rs core/model-api/src/drawings.rs tools/cli
+# check-all sources: app/framework/TestDriver.cpp tools/ui-scripts/drawing-section-grid.mitcad-ui
+# check-all sources: tools/ui-scripts/drawing-section-grid.json
 # Snap to Grid for the clicks of Line, Arc, Break and Detail View and for a
 # detail's letter and label (mitcad#4635, GitHub #1518) through the real
 # UI, on a 40 x 30 x 20 block mitcad-cli makes:
@@ -21,6 +23,11 @@
 #   - the detail's letter and its label dragged: their anchors on the
 #     sheet's grid;
 #   - Snap to Grid switched off: a Line click where it is clicked.
+# Then a section's line (mitcad#6124, GitHub #1848) in a second start, by
+# the input script tools/ui-scripts/drawing-section-grid.mitcad-ui on a
+# plate mitcad-cli makes: Section View's clicks, a straight section's ends
+# and an offset section's end and leg dragged onto the grid, a hole's
+# center before the grid, Shift and Snap to Grid off free.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-drawing-grid-picks-test.sh
@@ -48,30 +55,14 @@ EOF
 "$CLI" run "$WORK/block.json" --save "$FILE" > "$WORK/cli.log" 2>&1 ||
   { cat "$WORK/cli.log"; ui_fail "mitcad-cli"; }
 
-# sheet_at x y: the screen position of a sheet point (mm), from the last
-# "Drawing sheet view x0,y0 x1,y1 x2,y2" (sheet points (0, 0), (100, 0),
-# (0, 100) in the window).
-sheet_at() {
-  local view
-  view=$(grep -o "Drawing sheet view [-0-9,]* [-0-9,]* [-0-9,]*" "$UI_LOG" | tail -1)
-  [ -n "$view" ] || ui_fail "the app did not log the drawing's sheet"
-  awk -v view="$view" -v x="$1" -v y="$2" -v wx="$X" -v wy="$Y" -v s="$UI_SCALE" 'BEGIN {
-    split(view, part, " "); split(part[4], o, ","); split(part[5], a, ","); split(part[6], b, ",")
-    px = o[1] + (a[1] - o[1]) * x / 100 + (b[1] - o[1]) * y / 100
-    py = o[2] + (a[2] - o[2]) * x / 100 + (b[2] - o[2]) * y / 100
-    printf "%d %d\n", wx + px * s + 0.5, wy + py * s + 0.5 }'
-}
-sheet_click() { ui_sync; xdotool mousemove $(sheet_at "$1" "$2") click 1; ui_sync; }
-sheet_shift_click() { ui_sync; xdotool mousemove $(sheet_at "$1" "$2") keydown shift click 1 keyup shift; ui_sync; }
+sheet_click() { ui_sync; xdotool mousemove $(ui_sheet_at "$1" "$2") click 1; ui_sync; }
+sheet_shift_click() { ui_sync; xdotool mousemove $(ui_sheet_at "$1" "$2") keydown shift click 1 keyup shift; ui_sync; }
 # sheet_drag_by "logged place" dx dy [shift]: a left drag from a logged
 # place by that many sheet millimetres, with Shift held when asked.
 sheet_drag_by() {
-  local fx fy tx ty ox oy i
+  local fx fy tx ty i
   read -r fx fy <<< "$(ui_logged_at "$1")"
-  read -r ox oy <<< "$(sheet_at 0 0)"
-  read -r tx ty <<< "$(sheet_at "$2" "$3")"
-  tx=$((fx + tx - ox))
-  ty=$((fy + ty - oy))
+  read -r tx ty <<< "$(ui_sheet_from "$fx" "$fy" "$2" "$3")"
   ui_apart "$fx" "$fy"
   [ "${4:-}" = shift ] && xdotool keydown shift
   xdotool mousemove "$fx" "$fy" mousedown 1
@@ -211,7 +202,7 @@ ui_step "the second at the same place"     sheet_click "$(plus "$BX" 0.7)" "$BY"
 ui_expect_new "turned down: the same place" "the same place turned down"
 # The refusal's own line also starts "Drawing point 2 at"; a taken point is
 # one without "turned down".
-since_mark | grep "Drawing point 2 at" | grep -qv "turned down" &&
+grep -qv "turned down" < <(since_mark | grep "Drawing point 2 at") &&
   ui_fail "a second side at the first's place was taken"
 ui_step "the second 10.8 mm right"         sheet_click "$(plus "$BX" 10.8)" "$BY"
 ui_expect_new "Drawing point 2 at $(plus1 "$BX" 10)," "its other side on the grid"
@@ -276,5 +267,26 @@ since_mark | grep "Drawing point 1 at" | tail -1 | grep -q "(on the grid)" &&
 echo "ok   off: where it is clicked"
 ui_step "drop the line (Esc)"              ui_key Escape
 no_refusal
+
+echo "--- A section's line: its clicks, its ends and a leg dragged on the grid"
+ui_stop_app
+"$CLI" run "$here/ui-scripts/drawing-section-grid.json" --save "$WORK/plate.mitcad" > "$WORK/cli.log" 2>&1 ||
+  { cat "$WORK/cli.log"; ui_fail "mitcad-cli: the plate"; }
+export MITCAD_TEST_WORK=$WORK
+export MITCAD_TEST_INPUT=$here/ui-scripts/drawing-section-grid.mitcad-ui
+ui_start_app --ui=qt --no-mcp --no-recovery --no-native-dialogs --open "$WORK/plate.mitcad"
+for _ in $(seq 1 300); do
+  kill -0 "$UI_RUNNER" 2> /dev/null || break
+  sleep 0.2
+done
+kill -0 "$UI_RUNNER" 2> /dev/null && { ui_fail "the section line driver timed out"; exit 1; }
+wait "$UI_RUNNER" || { cat "$UI_LOG" >&2; exit 1; }
+UI_RUNNER=""
+ui_expect_log 'Drawing point 2 at 185.0,170.0 (on the grid)' "a section made on the grid"
+ui_expect_log 'Drawing view 2 section line corner 1 dragged to 232.4,175.0: on the 5.00 mm grid' \
+  "its end dragged onto the grid"
+ui_expect_log 'Drawing view 3 section line leg 2 dragged to 238.2,170.0: on the 5.00 mm grid' \
+  "an offset section's leg dragged onto the grid"
+ui_expect_log 'TestDriver: quit' "the section's clicks and drags ran"
 
 ui_finish 'UI drawing grid picks'

@@ -19,7 +19,7 @@ UI_TIMEOUT=180
 export MITCAD_TEST_WORK=$UI_OUT/files
 mkdir -p "$MITCAD_TEST_WORK"
 "$cli" run "$here/ui-scripts/drawing-hole-callout.json" --save "$MITCAD_TEST_WORK/holed.mitcad" || exit 1
-MITCAD_TEST_INPUT=$here/ui-scripts/drawing-hole-callout.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$here/ui-scripts/drawing-hole-callout.mitcad-ui \
   ui_run_app drawing-hole-callout --ui=qt --no-recovery --no-mcp --open "$MITCAD_TEST_WORK/holed.mitcad"
 ui_expect_log '^Drawing command: .*"type":"hole_callout"' 'the hole callout asked for'
 ui_expect_log '^TestDriver: done' 'the callout written, its own text after it, the hole followed'

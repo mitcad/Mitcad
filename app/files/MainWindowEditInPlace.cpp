@@ -47,6 +47,7 @@
 #include <QtLogging>
 
 #include "../WindowManager.hpp"
+#include "../drawings/DrawingWorkspace.hpp"
 #include "../framework/CommandRegistry.hpp"
 #include "../framework/Dialogs.hpp"
 #include "../framework/SavedState.hpp"
@@ -54,6 +55,7 @@
 #include "../framework/Json.hpp"
 #include "../framework/MessageBand.hpp"
 #include "../framework/PlaceWatcher.hpp"
+#include "../framework/ResultCache.hpp"
 #include "../framework/TestSync.hpp"
 #include "../framework/TitleBar.hpp"
 #include "Autosave.hpp"
@@ -348,6 +350,10 @@ void MainWindow::editInPlace(const QString& component) {
     showError(tr("%1 is read-only. Open the linked design to view it.").arg(fileNameOf(file)));
     return;
   }
+  // The linked design takes this one's place in the window (mitcad#6418).
+  if (!mayDropTitleBlock()) {
+    return;
+  }
   // The design's own document: its tab's, lent while the mode lasts, else
   // the file read without a tab.
   QPointer<MainWindow> tab = m_windowManager != nullptr ? m_windowManager->findByPath(file) : nullptr;
@@ -448,9 +454,10 @@ void MainWindow::editInPlace(const QString& component) {
     done = runJob(tr("Edit in Place"), tr("Reading %1").arg(fileNameOf(file)), [&](ModelJob& job) {
       if (!linked) {
         rust::Box<Document> document = load_document_at(rustStr(json), rustStr(location));
+        useResultStore(*document, fileNameOf(file));
         {
           const AttachedJob attached(*document, job);
-          document->command(rustStr(links));
+          reportLinkedDesigns(parseObject(document->command(rustStr(links))), fileNameOf(file));
           document->command(rustStr(recompute));
         }
         // As read: its design file's (P8); not marked (logged,
@@ -538,6 +545,10 @@ void MainWindow::finishEditInPlace() {
   }
   if (!canChangeModel()) {
     showError(changeBlockedReason());
+    return;
+  }
+  // This window's own design comes back in its place (mitcad#6418).
+  if (!mayDropTitleBlock()) {
     return;
   }
   try {
@@ -827,6 +838,11 @@ bool MainWindow::writeInPlaceDesign(Document& document, const QString& file, con
     tab->m_fileWatch->stopReading(); // a file being read is not renamed over everywhere
   }
   try {
+    // The tab that lent the design counts its times (mitcad#6378); a design
+    // open only in place has no session of its own.
+    if (tab) {
+      tab->countWorkTime(document);
+    }
     const rust::String content =
         document.save_design_stamped(rustStr(file.toUtf8()), "auto", rust::Slice<const std::uint8_t>(&none, 0));
     writtenDigest = fileDigest(QByteArrayView(content.data(), static_cast<qsizetype>(content.size())));
@@ -1085,6 +1101,11 @@ bool MainWindow::endInPlaceFor(const QString& path, InPlaceEnd how) {
   const QString name = fileNameOf(m_inPlaceFile);
   if (!canChangeModel()) {
     showError(tr("%1 is not released: %2").arg(name, changeBlockedReason()));
+    return false;
+  }
+  // Nobody is asked here: a title block being edited goes into the design,
+  // as with Done, unless its changes are to go (mitcad#6418).
+  if (how != InPlaceEnd::Discard && drawingOpen() && !m_drawingWorkspace->keepTitleBlock()) {
     return false;
   }
   bool modified = false;

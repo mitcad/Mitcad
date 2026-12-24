@@ -3,8 +3,8 @@
 # GitHub mitcad/Mitcad#1829) in the Docked layout, on
 # tools/ui-scripts/sketch-steps-above.json (Sketch1 with the steps s1 Line,
 # s2 Circle and s3 Tangent; Base; Plane1):
-#   1. Preferences › Display: Timeline History list, Sketch steps Above the
-#      timeline (the Timeline dock under the Browser's).
+#   1. Preferences › Browser and Timeline: Timeline History list, Sketch
+#      steps Above the timeline (the Timeline dock under the Browser's).
 #   2. The pointer resting on Sketch1's row: its card right above the list's
 #      buttons (over the dock's title and the Browser's lowest rows), the
 #      rows and the buttons where they were; off the row it goes.
@@ -25,7 +25,7 @@ sleep 300
 
 # 1. The History list, Sketch steps above the timeline.
 mark
-command tools.preferences.display
+command tools.preferences.browser
 focus-dialog '^(Preferences|Settings)$'
 qt-choice timelinePresentation 'History list'
 qt-choice sketchStepsPlace 'Above the timeline'
@@ -106,7 +106,7 @@ wait-idle
 
 # 5. The strip, and In place of the timeline again.
 mark
-command tools.preferences.display
+command tools.preferences.browser
 focus-dialog '^(Preferences|Settings)$'
 qt-choice timelinePresentation 'Strip'
 qt-choice sketchStepsPlace 'In place of the timeline'

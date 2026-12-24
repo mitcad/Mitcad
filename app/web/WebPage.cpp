@@ -204,15 +204,12 @@ namespace {
 // Throws what loading throws.
 rust::Box<Document> loadComputed(const QFileInfo& design) {
   rust::Box<Document> document = load_design(rustStr(design.absoluteFilePath().toUtf8()));
-  const QByteArray store = resultStoreDirectory().toUtf8();
-  const QByteArray buildId = resultStoreBuildId().toUtf8();
-  const QByteArray label = design.fileName().toUtf8();
-  document->set_result_store(rustStr(store), rustStr(buildId), rustStr(label));
+  useResultStore(*document, design.fileName());
   document->command(rustStr(compactJson(
       {{QStringLiteral("cmd"), QStringLiteral("update_links")}, {QStringLiteral("base"), design.absolutePath()}})));
   const QJsonObject recomputed =
       parseObject(document->command(rustStr(compactJson({{QStringLiteral("cmd"), QStringLiteral("recompute")}}))));
-  if (!store.isEmpty() && recomputed.value(QStringLiteral("recomputed")).toInt() > 0) {
+  if (recomputed.value(QStringLiteral("recomputed")).toInt() > 0) {
     document->persist_results(resultStoreMinMs());
   }
   return document;

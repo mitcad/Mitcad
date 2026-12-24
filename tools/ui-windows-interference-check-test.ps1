@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-# check-all sources: app/commands/InspectCommands.cpp app/framework/CommandSession.cpp app/browser app/MainWindow.cpp
+# check-all sources: app/commands/InspectCommands.cpp app/commands/InterferenceResult.cpp app/framework/CommandSession.cpp app/browser app/MainWindow.cpp
 # check-all sources: core/model/src/document/analyses.rs tools/ui-scripts/interference-check.mitcad-ui tools/ui-scripts/interference-check-reopen.mitcad-ui
 # Interference checks kept in the Analysis folder (mitcad#2664) in the build
 # VM, as tools/ui-interference-check-test.sh on Linux: the shared steps

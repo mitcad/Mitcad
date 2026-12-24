@@ -1,0 +1,158 @@
+# SPDX-License-Identifier: MIT
+# Sketch Mode on the Model tab (mitcad#5926) on drafting-sketch-mode.json
+# (Drawing1, one A3 sheet, its model space empty):
+#   1. The Model tab: the Drafting tab; Sketch Mode from its Draw group
+#      shows the Sketch Mode tab in its place, with Create, Modify,
+#      Constraints and Finish Sketch. Horizontal, Vertical and Delete
+#      Constraints show icons of their own (mitcad#6203).
+#   2. Line from the Sketch Mode tab: a line from 10,10 to 50,10.
+#   3. Horizontal from its Constraints group on the line.
+#   4. Dimension on the line, its label clicked above it, 30 typed: the
+#      line 30 long, an annotational constraint whose label the Model tab
+#      gives as a place to pick.
+#   5. Finish Sketch: the Drafting tab again; the label double-clicked and
+#      2*6 typed: the line 12 long, the expression kept.
+#   6. Sketch Mode again edits the same constraint (its label still
+#      there); the sheet's tab ends it and shows the Drawing tab.
+# The labels are drawn (and logged, and placed for the clicks) when the
+# Model tab is painted: each check of them grabs the canvas first, as a
+# window that is not exposed (Windows' session 0) is never painted.
+# In the Floating and the Docked layout, by
+# tools/ui-drafting-sketch-mode-test.sh (Linux, hidden Xvfb),
+# tools/ui-windows-drafting-sketch-mode-test.ps1 (Windows) and
+# tools/ui-macos-drafting-sketch-mode-test.sh (macOS).
+wait-idle
+mark
+dblclick-logged '^Browser Root/Drawings/Drawing1 at '
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 1'
+wait-log '^Drawing Model tab at '
+wait-log '^Drawing command line at '
+wait-log '^Ribbon tabs: DRAWING [(]shown DRAWING[)]$'
+wait-idle
+
+# 1. The Model tab, then Sketch Mode.
+mark
+click-logged '^Drawing Model tab at '
+wait-log '^Drawing model space shown: D1'
+wait-log '^Ribbon tabs: DRAFTING [(]shown DRAFTING[)]$'
+wait-log '^Ribbon button drafting[.]sketch_mode at '
+wait-idle
+
+# The view on a window of the model space, so that its points can be
+# picked.
+mark
+click-logged '^Drawing command line at '
+focus-widget draft_command_field
+key shift
+expect-focus-widget draft_command_field
+wait-log '^Drafting commands: '
+type z
+key Return
+wait-log '^Drafting command line: (?=.*"command":"zoom")'
+type 0,0
+key Return
+type 80,60
+key Return
+wait-log '^Drafting view change: window on the model space'
+wait-idle
+wait-log '^Drafting view origin '
+wait-idle
+
+mark
+click-logged '^Ribbon button drafting[.]sketch_mode at '
+wait-log '^Drafting Sketch Mode: on$'
+wait-log '^Ribbon tabs: SKETCH MODE [(]shown SKETCH MODE[)]$'
+expect-ever '^Ribbon groups of SKETCH MODE: CREATE, MODIFY, CONSTRAINTS, FINISH SKETCH$' 10
+wait-log '^Ribbon button drafting[.]line at '
+wait-log '^Ribbon button drafting[.]sketch_dimension at '
+wait-log '^Ribbon button drafting[.]constraint_horizontal at '
+wait-log '^Ribbon button drafting[.]sketch_finish at '
+wait-idle
+expect-command-icon drafting.constraint_horizontal constraint-horizontal drafting.constraint_vertical
+expect-command-icon drafting.constraint_vertical constraint-vertical drafting.constraint_horizontal
+expect-command-icon drafting.delete_constraints constraints-delete drafting.erase
+
+# 2. Line from the Sketch Mode tab.
+mark
+click-logged '^Ribbon button drafting[.]line at '
+wait-log '^Drafting command from the toolbar: line$'
+wait-log '^Drafting command line: (?=.*"command":"line")(?=.*"prompt":"First point")'
+wait-idle
+drafting-click 10 10
+wait-log '^Drafting command line: (?=.*"command":"line")(?=.*"prompt":"Next point")'
+wait-idle
+mark
+drafting-click 50 10
+wait-log '^Drafting command line: (?=.*"command":"line")(?=.*"prompt":"Next point")'
+wait-idle
+key Return
+wait-log '^Drafting command line: (?=.*"ended":"finished")'
+wait-idle
+expect-model-text '{"query":"drafting_pick","drawing":"D1","at":[30,10],"tolerance":0.5}' 'entity.type' '^LINE$'
+
+# 3. Horizontal on the line.
+mark
+click-logged '^Ribbon button drafting[.]constraint_horizontal at '
+wait-log '^Drafting command from the toolbar: geometric_constraint horizontal$'
+wait-log '^Drafting command line: (?=.*"command":"geometric_constraint")(?=.*"prompt":"Select the object")'
+wait-idle
+drafting-click 30 10
+wait-log '^Drafting command line: (?=.*"ended":"finished")'
+expect-model-text '{"query":"drafting_constraints","drawing":"D1"}' 'constraints.0.kind' '^horizontal$'
+wait-idle
+
+# 4. Dimension: the line, its label's place, 30.
+mark
+click-logged '^Ribbon button drafting[.]sketch_dimension at '
+wait-log '^Drafting command from the toolbar: sketch_dimension$'
+wait-log '^Drafting command line: (?=.*"command":"sketch_dimension")(?=.*"prompt":"Select a line, a circle or an arc")'
+wait-idle
+drafting-click 30 10
+wait-log '^Drafting command line: (?=.*"command":"sketch_dimension")(?=.*"prompt":"Click where the dimension goes, or select a second line for an angle")'
+wait-idle
+drafting-click 30 25
+wait-log '^Drafting command line: (?=.*"command":"sketch_dimension")(?=.*"prompt":"Value or expression")'
+type 30
+key Return
+wait-log '^Drafting command line: (?=.*"ended":"finished")'
+expect-model-text '{"query":"drafting_constraints","drawing":"D1"}' 'constraints.1.dimensional.form' '^annotational$'
+expect-model-text '{"query":"drafting_constraints","drawing":"D1"}' 'constraints.1.dimensional.value' '^30(\.0+)?$'
+wait-idle
+screenshot-widget draftingCanvas '${MITCAD_TEST_WORK}/drafting-sketch-mode-dimension.png'
+wait-log '^Drafting constraints: .*; annotational: d1=30$'
+wait-log '^Drafting constraint value d1 at '
+wait-idle
+
+# 5. Finish Sketch, then the value edited on the Drafting tab.
+mark
+click-logged '^Ribbon button drafting[.]sketch_finish at '
+wait-log '^Drafting Sketch Mode: off$'
+wait-log '^Ribbon tabs: DRAFTING [(]shown DRAFTING[)]$'
+wait-idle
+mark
+dblclick-logged '^Drafting constraint value d1 at '
+wait-log '^Drafting constraint editor opened: d1$'
+type 2*6
+key Return
+wait-log '^Drawing command: (?=.*"cmd":"drafting_edit_constraint")(?=.*"expression":"2\*6")'
+expect-model-text '{"query":"drafting_constraints","drawing":"D1"}' 'constraints.1.dimensional.value' '^12(\.0+)?$'
+expect-model-text '{"query":"drafting_constraints","drawing":"D1"}' 'constraints.1.dimensional.expression' '^2\*6$'
+wait-idle
+screenshot-widget draftingCanvas '${MITCAD_TEST_WORK}/drafting-sketch-mode-formula.png'
+wait-log '^Drafting constraints: .*; annotational: d1=2[*]6$'
+wait-idle
+
+# 6. Sketch Mode again: the same constraint; the sheet's tab ends it.
+mark
+click-logged '^Ribbon button drafting[.]sketch_mode at '
+wait-log '^Drafting Sketch Mode: on$'
+wait-log '^Ribbon tabs: SKETCH MODE [(]shown SKETCH MODE[)]$'
+expect-model-text '{"query":"drafting_constraints","drawing":"D1"}' 'constraints.1.dimensional.name' '^d1$'
+wait-idle
+mark
+click-logged '^Drawing Sheet tab 1 at '
+wait-log '^Drafting Sketch Mode: off$'
+wait-log '^Ribbon tabs: DRAWING [(]shown DRAWING[)]$'
+wait-idle
+expect-no-log '^Drawing command refused'
+expect-never 'TestDriver: FAIL'

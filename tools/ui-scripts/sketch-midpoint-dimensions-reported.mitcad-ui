@@ -34,7 +34,7 @@ wait-log '^Context menu: ' 10
 popup 'Driven'
 wait-log '^Sketch Dimension preview: horizontal_distance [(]8[.]00[)]$' 10
 sketch-click -21 -8
-wait-log '^Added driven dimension k[0-9]+ horizontal_distance = 8[.]00$' 20
+wait-log '^Added driven dimension k[0-9]+ horizontal_distance reversed = 8[.]00$' 20
 wait-idle
 expect-model-text '{"query": "sketch", "uid": "F7"}' dimensions.type=horizontal_distance.a '^c19:mid$'
 

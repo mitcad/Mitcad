@@ -19,6 +19,15 @@ the user's own names (mitcad#4973: Design Policy's own presets):
   preset's) is said in a warning, and nothing is saved.
 - **Where else:** wherever a preset is chosen (a preference's list, a
   question's buttons), the own presets follow the built-in ones by name.
+- **A name a built-in preset takes later** (mitcad#5953): an own preset
+  saved before a built-in preset took its name is never dropped and never
+  hides the built-in one. It is read as `<name> (own)`, or
+  `<name> (own 2)` when that is taken, with its settings, and the rest of
+  the list stays. The new name is saved at once and a preference naming
+  the preset follows. The message band says it once, as information. A
+  project's stored preset is listed among the project's settings problems
+  until its policy is saved again. A name typed from now on is refused as
+  before.
 
 ### A project's shared section
 

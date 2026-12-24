@@ -93,6 +93,10 @@ public:
   // not list its devices (mitcad#1332), which renders instead. With
   // `listNow` false only lists this run already has (renderDeviceList).
   static RenderDeviceList deviceList(bool listNow = true);
+  // The same for `worker` (workerChoice()) with `shipped` the shipped
+  // worker, both taken on the UI thread: what a pool thread lists
+  // (Preferences, mitcad#5518).
+  static RenderDeviceList deviceListOf(const WorkerChoice& worker, const QString& shipped, bool listNow = true);
 
   void start();
   // Asks the worker to stop and waits a moment for it, then ends it.

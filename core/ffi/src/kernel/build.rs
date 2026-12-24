@@ -19,5 +19,16 @@ pub mod ffi {
             from: &[String],
             to: &[String],
         ) -> Result<SharedPtr<Shape>>;
+
+        /// The names the shape's faces, open edges and free curves carry,
+        /// each once (mitcad#6081).
+        fn carried_names(shape: &Shape) -> Result<Vec<String>>;
+        /// The shape with each carried name `from[i]` as `to[i]`, its B-rep
+        /// shared; an error for a name that is not in `from`.
+        fn with_carried_names(
+            shape: &Shape,
+            from: &[String],
+            to: &[String],
+        ) -> Result<SharedPtr<Shape>>;
     }
 }

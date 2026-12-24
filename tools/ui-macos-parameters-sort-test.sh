@@ -22,7 +22,7 @@ UI_TIMEOUT=240
 export MITCAD_TEST_WORK=$UI_OUT/files
 mkdir -p "$MITCAD_TEST_WORK"
 "$cli" run "$here/ui-scripts/parameters-sort.json" --save "$MITCAD_TEST_WORK/parameters-sort.mitcad" || exit 1
-MITCAD_TEST_INPUT=$here/ui-scripts/parameters-sort.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$here/ui-scripts/parameters-sort.mitcad-ui \
   ui_run_app parameters-sort --ui=qt --no-recovery --no-mcp --open "$MITCAD_TEST_WORK/parameters-sort.mitcad"
 ui_expect_log '^Parameters sorted by name ascending$' "Name's header sorts the rows"
 ui_expect_log '^Parameters sorted in creation order$' 'a third click goes back to the creation order'

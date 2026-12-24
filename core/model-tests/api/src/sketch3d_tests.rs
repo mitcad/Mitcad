@@ -2264,3 +2264,64 @@ fn a_used_driven_reference_survives_the_conversion() {
     query(&doc, json!({"query": "sketch", "uid": "F1"}));
     assert!((value(&doc, "d3") - 10.0).abs() <= TOL);
 }
+
+/// Construction (X) on selected curves of a 3D sketch (mitcad#5957), as
+/// the application sends it: lines and a fitted spline through the same
+/// points, the lines made construction curves in one undo step and the
+/// spline left ordinary, so that the chains a Sweep or a Pipe takes leave
+/// the lines out; the same command with `construction: false` makes them
+/// ordinary again, and undo brings each state back.
+#[test]
+fn selected_curves_are_made_construction_and_back() {
+    let mut doc = Document::new(MockKernel::default());
+    command(&mut doc, json!({"cmd": "sketch3d.create"}));
+    let [ab, bc, cd] = route(&mut doc);
+    let spline = command(
+        &mut doc,
+        json!({"cmd": "sketch3d.add_spline", "sketch": "F1",
+               "points": [ab["start"], ab["end"], bc["end"], cd["end"]]}),
+    );
+    let spline = made(&spline);
+    let lines = [made(&ab), made(&bc), made(&cd)];
+    let construction = |doc: &Document<MockKernel>, id: &Value| {
+        item(&sketch(doc, "F1"), "curves", id)["construction"] == true
+    };
+    let ordinary_chains = sketch(&doc, "F1")["chains"].clone();
+    assert!(lines.iter().all(|line| !construction(&doc, line)));
+
+    // The lines made construction curves: one step, the spline ordinary.
+    command(
+        &mut doc,
+        json!({"cmd": "sketch3d.set_construction", "sketch": "F1", "curves": lines}),
+    );
+    assert_eq!(undo_label(&doc), "Construction in 3DSketch1");
+    assert!(lines.iter().all(|line| construction(&doc, line)));
+    assert!(!construction(&doc, &spline));
+    // The chains leave the construction lines out: the spline alone.
+    let s = sketch(&doc, "F1");
+    let chains = s["chains"].as_array().unwrap();
+    assert_eq!(chains.len(), 1, "{s}");
+    assert_eq!(chains[0]["curves"], json!([spline]), "{s}");
+    assert_eq!(
+        chains[0]["path"],
+        json!({"spatial_sketch": "F1", "curves": [spline]}),
+        "{s}"
+    );
+
+    // All of them construction: Construction (X) again makes them ordinary.
+    command(
+        &mut doc,
+        json!({"cmd": "sketch3d.set_construction", "sketch": "F1", "curves": lines,
+               "construction": false}),
+    );
+    assert!(lines.iter().all(|line| !construction(&doc, line)));
+    assert_eq!(sketch(&doc, "F1")["chains"], ordinary_chains);
+
+    // Undo brings each state back.
+    command(&mut doc, json!({"cmd": "undo"}));
+    assert!(lines.iter().all(|line| construction(&doc, line)));
+    command(&mut doc, json!({"cmd": "undo"}));
+    assert!(lines.iter().all(|line| !construction(&doc, line)));
+    assert!(!construction(&doc, &spline));
+    assert_eq!(sketch(&doc, "F1")["chains"], ordinary_chains);
+}

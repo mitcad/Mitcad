@@ -432,6 +432,8 @@ pub(super) fn lathe() -> Machine {
             change_g30: false,
         }),
         tool_change_z: None,
+        acceleration: None,
+        corner_tolerance: None,
     }
 }
 
@@ -655,6 +657,70 @@ fn a_bore_roughed_with_no_stock_to_leave_posts_as_a_cycle_and_reads_back() {
         refuse(&cycle("", "0.")),
         "Line 6: G71 from where the tool is not known."
     );
+}
+
+/// The boring of a blind bore stays above its floor and does not take the
+/// bar over the center: the floor's contour ends inside the hole, and does
+/// not turn round there (with a rounded nose it came back below the floor).
+#[test]
+fn a_blind_bore_is_not_cut_below_its_floor() {
+    let part = |inside: Vec<PV>| TurnPart {
+        outside: vec![PV::new(12.0, 0.0), PV::new(20.0, 0.0), PV::new(20.0, -50.0)],
+        inside,
+        stock_radius: 22.0,
+        stock_inner_radius: 6.0,
+        stock_face: 1.0,
+    };
+    let flat = part(vec![
+        PV::new(12.0, 0.0),
+        PV::new(12.0, -30.0),
+        PV::new(0.0, -30.0),
+    ]);
+    // A floor rounded down to the center.
+    let round = part(vec![
+        PV::new(12.0, 0.0),
+        PV::arc(12.0, -18.0, -(std::f64::consts::FRAC_PI_8).tan()),
+        PV::new(0.0, -30.0),
+    ]);
+    for (part, nose_radius) in [(&flat, 0.4), (&flat, 0.0), (&round, 0.4)] {
+        let bar = TurningTool {
+            kind: TurningToolKind::Boring { bar_diameter: 8.0 },
+            ..turning_tool(3, "Boring", nose_radius)
+        };
+        let rough = ops::rough(
+            part,
+            &ops::RoughOp {
+                side: ops::TurnSide::Inside,
+                depth: 2.0,
+                retract: 0.5,
+                allowance_x: 0.2,
+                allowance_z: 0.1,
+                clearance: 2.0,
+                feed: 0.25,
+                plunge: 0.0,
+            },
+            &bar,
+        )
+        .unwrap();
+        let finish = ops::finish(
+            part,
+            &ops::FinishOp {
+                side: ops::TurnSide::Inside,
+                clearance: 2.0,
+                feed: 0.1,
+                plunge: 0.0,
+                roughed: true,
+            },
+            &bar,
+        )
+        .unwrap();
+        for path in [rough, finish] {
+            let (min, _) = path.bounds().unwrap();
+            assert!(min[1] >= -30.0 - 1e-6, "{:?}", path.moves);
+            // The start's radius, less the roughing's stock to leave.
+            assert!(min[0] >= 4.0 - 0.2 - 1e-6, "{:?}", path.moves);
+        }
+    }
 }
 
 #[test]

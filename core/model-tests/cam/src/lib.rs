@@ -20,10 +20,14 @@ pub(crate) static USER_LIBRARY: std::sync::Mutex<()> = std::sync::Mutex::new(())
 
 mod cam_tests;
 
+// The Ramp Feedrate (RF1).
+mod ramp_feed_tests;
+
 // The stock simulation (mitcad#1013, phase 3).
 mod simulate_tests;
 
 // Turning on a lathe (mitcad#1869).
+mod turn_drill_tests;
 mod turning_tests;
 
 // Live tools on a lathe with a C axis (mitcad#2067).
@@ -212,9 +216,50 @@ mod checks_partial_5405_tests;
 mod boundary_faces_5415_tests;
 // A Contour's holding tabs laid out by their spacing (mitcad#5661).
 mod tab_spacing_5661_tests;
+// A Contour's holding tabs placed at picked points, and triangular ones
+// (mitcad#6197).
+mod placed_tabs_6197_tests;
 // A Pocket round raised lettering from the face to the post: every stroke
 // kept, overlapping ones too (mitcad#5747).
 mod lettering_5747_tests;
 // Picked sketch curves that cross themselves or each other, or stay open,
 // left out in words while the valid outlines are cut (mitcad#5835).
 mod curve_picks_5835_tests;
+// V-Carve: a V-bit along the centre line of closed outlines, as deep as
+// they are wide (mitcad#5828).
+mod v_carve_5828_tests;
+// A V-Carve's picked sketch curves: invalid outlines left out in words,
+// the valid areas carved (mitcad#5917).
+mod v_carve_curve_picks_5917_tests;
+// V-Carve's clearance tools as operations of their own, Corner Sharpen
+// and the end mill offered for a pointed bit's floor (mitcad#5834).
+mod v_carve_5834_tests;
+// V-Carve of text and whole sketches: letters named, typed text, Edit as
+// Sketch (mitcad#5836).
+mod v_carve_5836_tests;
+// Waterline Finishing's Ramp down a block with a draft angle, through
+// Generate, the post and Simulate (mitcad#6016).
+mod waterline_ramp_6016_tests;
+// Horizontal Finishing: the level areas of a stepped part each finished at
+// its height after 3D Roughing (mitcad#6015).
+mod horizontal_finish_6015_tests;
+// Round Finishing: a spiral or radii over a dome, simulated, its picked
+// center followed (mitcad#6017).
+mod round_finish_6017_tests;
+// The font of a V-Carve's typed text: a font file kept with its letters, no
+// font and a family that is not installed (mitcad#6177).
+mod v_carve_font_file_6177_tests;
+// RichAuto's DSP hand controllers as a milling post (mitcad#6457).
+mod richauto_6457_tests;
+// Trace: lines cut on their center or beside them, a V-bit's Line Width and
+// single-line text.
+mod trace_tests;
+// Thread Milling: a hole's own thread or one chosen, inside and outside,
+// its depth Turn Threading's.
+mod thread_mill_tests;
+// Deburr: every sharp edge a chamfer mill reaches, only the picked or all but
+// them, clear of the fixtures, and what is left in words.
+mod deburr_tests;
+// Adaptive Clearing's Rest Machining and Predrill Positions.
+mod adaptive_predrill_tests;
+mod adaptive_rest_tests;

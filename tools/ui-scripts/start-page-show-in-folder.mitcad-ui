@@ -1,0 +1,54 @@
+# SPDX-License-Identifier: MIT
+# A design card's Show in Folder on the Start tab (mitcad#5998), after
+# start-page.mitcad-ui and start-page-off.mitcad-ui, with start-a.mitcad's
+# file moved away by tools/ui-start-page-test.sh before this start:
+#   1. Recent lists start-a as missing.
+#   2. start-b's card (its file there): Show in Folder after Open and Pin or
+#      Unpin, before Remove from List; chosen, it opens the folder that holds
+#      the design (MITCAD_TEST_LOG_URLS: logged, not opened).
+#   3. start-a's card (its file gone), found by the search (the fourth card
+#      of Recent is below the page's fold, so its place is not logged
+#      there): Show in Folder off, as Open is.
+# Run with MITCAD_START_PAGE=1 by tools/ui-start-page-test.sh.
+expect-ever '^Start page at launch: shown$' 30
+expect-ever '^Start page shown$' 30
+wait-idle
+sleep 500
+
+# 1. Recent, start-a missing.
+expect-ever '^Start page filter Recent at ' 10
+mark
+click-logged '^Start page filter Recent at '
+expect-log '^Start page filter: all$'
+expect-log '^Start page recent designs \(all\): .*start-a\.mitcad \(missing\)'
+wait-idle
+sleep 300
+expect-ever '^Start page card start-b\.mitcad at ' 10
+
+# 2. A design on this computer: on, and its folder opened.
+mark
+context-menu-logged '^Start page card start-b\.mitcad at ' 'Show in Folder'
+wait-log '^Context menu: Open \| (Pin|Unpin) \| Show in Folder \| Remove from List$' 10
+wait-log '^Start page: show in folder start-b\.mitcad$' 10
+wait-log '^Open URL \(test, not opened\): file:///.*/ui-start-page\.[A-Za-z0-9]+$' 10
+wait-idle
+expect-no-qt-popup
+expect-no-log '^Start page chosen: '
+
+# 3. A recent design whose file is gone, as the search's card: off.
+sleep 300
+mark
+click-logged '^Start page search at '
+type start-a
+expect-log '^Start page search results: 1 \(start-a\.mitcad\)$'
+wait-log '^Start page card start-a\.mitcad at ' 10
+wait-idle
+sleep 300
+mark
+context-menu-logged '^Start page card start-a\.mitcad at ' cancel
+wait-log '^Context menu: Open \(off\) \| Pin \| Show in Folder \(off\) \| Remove from List$' 10
+wait-idle
+expect-no-qt-popup
+expect-no-log '^Start page: show in folder '
+expect-no-log '^Open URL '
+expect-never 'TestDriver: FAIL'

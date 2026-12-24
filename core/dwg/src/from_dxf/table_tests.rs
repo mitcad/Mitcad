@@ -139,6 +139,9 @@ fn tables_and_fields_come_back_in_every_version() {
     {
         let first = convert(&sample2d::drawing(v)).unwrap_or_else(|e| panic!("{v}: {e}"));
         let written = write(&first.pairs, &options(v, v)).unwrap_or_else(|e| panic!("{v}: {e}"));
+        if v >= Version::R2007 {
+            keep("table-field", v, &written.bytes);
+        }
         for kind in KINDS {
             assert_eq!(written.left_out.get(kind), None, "{v}: {kind}");
         }
@@ -308,6 +311,7 @@ fn merged_and_block_cells_come_back() {
             _ => {}
         });
         let written = write(&changed, &options(v, v)).unwrap_or_else(|e| panic!("{v}: {e}"));
+        keep("table-cells", v, &written.bytes);
         let back = convert(&written.bytes).unwrap_or_else(|e| panic!("{v}: {e}"));
         assert_eq!(back.failed, 0, "{v}: {:?}", back.warnings);
         assert_eq!(
@@ -333,15 +337,11 @@ fn merged_and_block_cells_come_back() {
     }
 }
 
-/// With `MITCAD_DXF_PROBE_DIR` set, a file written is kept there under
-/// `4877/` as `layout-<name>-<version>.dwg` (its layout, though a file
-/// written leaves it out) for a strict reader's check.
+/// Keeps a file as a layout's probe ([`super::probe_file_tests`]):
+/// `layout-<name>-<version>.dwg`, though a drawing's file may leave the
+/// layout out.
 fn keep(name: &str, v: Version, bytes: &[u8]) {
-    if let Some(dir) = std::env::var_os("MITCAD_DXF_PROBE_DIR") {
-        let dir = std::path::PathBuf::from(dir).join("4877");
-        std::fs::create_dir_all(&dir).unwrap();
-        std::fs::write(dir.join(format!("layout-{name}-{}.dwg", v.name())), bytes).unwrap();
-    }
+    super::probe_file_tests::keep(&format!("layout-{name}"), v, bytes);
 }
 
 /// The groups with a record's (by its handle) changed by `change` (its
@@ -451,9 +451,9 @@ fn head_of(table: &[Pair]) -> &[Pair] {
 /// and the whole table's overrides of its style and borders: up to R2007
 /// written and read back with every value, the cell's and the table's
 /// text styles by name; written again, the same. From R2010 a cell's
-/// content format holds its alignment, color, text style and height,
-/// read back as its overrides; its fill and borders and the whole
-/// table's overrides have no place there, and the warnings say so.
+/// content format holds its alignment, color, text style and height, and
+/// its own cell style its fill and borders, read back as its overrides;
+/// the whole table's overrides are not written, and the warnings say so.
 /// Kept for a strict reader as `4877/layout-table-overrides-<version>`.
 #[test]
 fn cell_and_table_overrides_come_back() {
@@ -484,14 +484,22 @@ fn cell_and_table_overrides_come_back() {
         );
         let (_, table) = by_handle(&back.pairs, handles::TABLE).unwrap();
         let c = cells(table);
-        assert_eq!(values(&c[1], 7), vec!["Standard"], "{v}");
+        for (code, want) in [
+            (7, "Standard"),
+            (91, "262143"),
+            (170, "4"),
+            (283, "1"),
+            (63, "3"),
+            (64, "4"),
+            (140, "2.5"),
+            (279, "30"),
+            (288, "1"),
+            (69, "2"),
+        ] {
+            assert_eq!(values(&c[1], code), vec![want], "{v}: {code}");
+        }
         let head = head_of(table);
         if v < Version::R2010 {
-            assert_eq!(values(&c[1], 91), vec!["262143"], "{v}");
-            assert_eq!(values(&c[1], 170), vec!["4"], "{v}");
-            assert_eq!(values(&c[1], 279), vec!["30"], "{v}");
-            assert_eq!(values(&c[1], 288), vec!["1"], "{v}");
-            assert_eq!(values(&c[1], 69), vec!["2"], "{v}");
             assert_eq!(values(head, 93), vec!["8388605"], "{v}");
             assert_eq!(values(head, 281), vec!["1"], "{v}");
             assert_eq!(values(head, 7), vec!["Standard"; 3], "{v}");
@@ -501,15 +509,12 @@ fn cell_and_table_overrides_come_back() {
             }
             assert_eq!(values(head, 274).len(), 3, "{v}");
         } else {
-            assert_eq!(values(&c[1], 91), vec!["57"], "{v}");
-            assert_eq!(values(&c[1], 170), vec!["4"], "{v}");
-            assert_eq!(values(&c[1], 140), vec!["2.5"], "{v}");
             assert_eq!(values(head, 93), vec!["0"], "{v}");
             assert!(
                 written
                     .warnings
                     .iter()
-                    .any(|w| w.contains("no place in R2010")),
+                    .any(|w| w.contains("not written in R2010")),
                 "{v}: {:?}",
                 written.warnings
             );
@@ -519,6 +524,81 @@ fn cell_and_table_overrides_come_back() {
         let again = convert(&again.bytes).unwrap();
         assert_eq!(again.failed, 0, "{v}: {:?}", again.warnings);
         same_records(&back.pairs, &again.pairs, &["ACAD_TABLE"], &v.to_string());
+    }
+}
+
+/// The parts of a table's file told apart for a strict reader
+/// (mitcad#6406), where a file leaves its table out: the drawing without
+/// it (`4877/layout-table-none-<version>`), with a table of plain texts
+/// (`layout-table-plain-…`), with its field's cell too
+/// (`layout-table-field-…`; from R2007), with a merged and a block cell
+/// (`layout-table-cells-…`), with overrides (`layout-table-overrides-…`).
+/// The plain table reads back with its four texts and no field.
+#[test]
+fn a_plain_table_comes_back() {
+    for v in VERSIONS
+        .into_iter()
+        .filter(|v| super::table::written_in(*v))
+    {
+        let first = convert(&sample2d::drawing(v)).unwrap();
+        let none = super::write(&first.pairs, &options(v, v)).unwrap();
+        if refused("ACAD_TABLE", v) {
+            keep("table-none", v, &none.bytes);
+        }
+        let plain = with_cells(&first.pairs, |n, cell| {
+            cell.retain(|p| !matches!(p.code, 1 | 2 | 91 | 178 | 170 | 344));
+            cell.push(pair(1, ["A1", "B1", "A2", "B2"][n]));
+        });
+        let written = write(&plain, &options(v, v)).unwrap();
+        keep("table-plain", v, &written.bytes);
+        let back = convert(&written.bytes).unwrap();
+        assert_eq!(back.failed, 0, "{v}: {:?}", back.warnings);
+        assert_eq!(back.kept_raw.get("ACAD_TABLE"), None, "{v}");
+        let (_, table) = by_handle(&back.pairs, handles::TABLE).unwrap();
+        assert_eq!(values(table, 1), ["A1", "B1", "A2", "B2"], "{v}");
+        assert!(values(table, 344).is_empty(), "{v}");
+    }
+}
+
+/// A field's cell in R2004 (mitcad#6406): its handle after the block's and
+/// the style's, NULL for a cell of a text of its own, and no text beside
+/// the field; read back with the field and the field's text.
+#[test]
+fn a_cell_of_r2004_names_its_field() {
+    let v = Version::R2004;
+    let first = convert(&sample2d::drawing(Version::R2007)).unwrap();
+    let written = write(&first.pairs, &options(v, Version::R2007)).unwrap();
+    let back = convert(&written.bytes).unwrap();
+    assert_eq!(back.failed, 0, "{:?}", back.warnings);
+    let (_, table) = by_handle(&back.pairs, handles::TABLE).unwrap();
+    let field = format!("{:X}", handles::CELL_FIELD);
+    let c = cells(table);
+    let fields: Vec<Vec<&str>> = c.iter().map(|c| values(c, 344)).collect();
+    let none: Vec<&str> = Vec::new();
+    assert_eq!(fields, [none.clone(), none.clone(), none, vec![&*field]]);
+    let texts: Vec<Vec<&str>> = c.iter().map(|c| values(c, 1)).collect();
+    assert_eq!(texts, [["A1"], ["B1"], ["A2"], ["$378.00"]]);
+}
+
+/// A file a drawing gives has its table styles from R2004 on and its table
+/// in R2007, the version whose tables are checked against the format's
+/// own drawings; in the others the table is left out, counted and said
+/// ([`refused`]).
+#[test]
+fn a_file_has_its_table_in_r2007_and_its_table_styles_from_r2004() {
+    for v in VERSIONS {
+        let first = convert(&sample2d::drawing(v)).unwrap();
+        let written = super::write(&first.pairs, &options(v, v)).unwrap();
+        let back = convert(&written.bytes).unwrap();
+        assert_eq!(back.failed, 0, "{v}: {:?}", back.warnings);
+        let r2007 = v == Version::R2007;
+        assert_eq!(written.left_out.contains_key("ACAD_TABLE"), !r2007, "{v}");
+        assert_eq!(of_kind(&back.pairs, "ACAD_TABLE").len(), usize::from(r2007));
+        let styles = v >= Version::R2004;
+        assert_eq!(written.left_out.contains_key("TABLESTYLE"), !styles, "{v}");
+        assert_eq!(!of_kind(&back.pairs, "TABLESTYLE").is_empty(), styles);
+        let said = written.warnings.iter().any(|w| w.contains(REFUSED));
+        assert_eq!(said, !r2007 && styles, "{v}: {:?}", written.warnings);
     }
 }
 

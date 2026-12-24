@@ -35,6 +35,13 @@ QJsonArray noticePlaces(const QJsonArray& notices);
 // order; none where it has no notices.
 QStringList noticeMessages(const QJsonObject& result, const QString& level);
 
+// What a command panel says of a preview that built, in plain words: its
+// warnings, then its information (how it was built, mitcad#1106, and what
+// the panel points out while it is open, mitcad#1914). The report's own
+// `infos` and `remarks` are not read: `infos` names faces and edges for
+// agents and the log (mitcad#6159).
+QStringList previewMessages(const QJsonObject& report);
+
 // Places given by numbers in the coordinates of the component of
 // `occurrence` (an occurrence path, "O1/O4"; empty for the root): each
 // `point`, `segment` and `box` of `places` without an `occurrence` of its

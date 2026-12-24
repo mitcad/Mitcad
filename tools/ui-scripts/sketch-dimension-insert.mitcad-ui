@@ -1,0 +1,104 @@
+# SPDX-License-Identifier: MIT
+# A click on a dimension of the edited sketch puts its parameter's name into
+# the value field of a sketch command's panel that has the keyboard
+# (mitcad#5999), on sketch-dimension-insert.json's Sketch1 (c3, a line from
+# (-30, -20) to (-20, -20); c6, a line from (-30, 10) to (-20, 10) whose
+# 10 mm length dimension, the sketch's only one, has its value at (-25, 16)):
+#   1. c3 selected, Rectangular Pattern with Quantity 3 and Quantity 2 of 1;
+#      "2*" typed into Spacing, the pointer over the dimension highlights it
+#      and shows its tooltip, a click on it inserts its name ("2*d1"), does
+#      not pick it, and the preview steps the copies by 20 mm: c3's ends at
+#      (-10, -20) and (20, -20). OK adds the pattern.
+#   2. The dimension edited to 12 mm: the pattern follows, Edit Pattern
+#      shows the copies 24 mm apart ((-6, -20), (28, -20)).
+#   3. In Edit Pattern's Spacing the same click: "3*" and the name, the
+#      copies 36 mm apart ((6, -20)); OK keeps it.
+# The wrapper replaces ENTER_SKETCH with the frontend's ordinary timeline
+# activation and runs the steps in the Floating and the Docked layout. Run
+# by tools/ui-sketch-dimension-insert-test.sh (Linux),
+# tools/ui-windows-sketch-dimension-insert-test.ps1 (Windows) and
+# tools/ui-macos-sketch-dimension-insert-test.sh (macOS).
+wait-idle
+ENTER_SKETCH
+expect-log '^Editing sketch F1 \(Sketch1\)'
+key F6
+wait-idle
+capture dim '^Dimension (k[0-9]+) text at '
+
+# 1. Rectangular Pattern's Spacing takes the dimension's name by a click.
+mark
+sketch-click -25 -20
+expect-selection 1 0
+mark
+command sketch.rectangular_pattern
+wait-log '^Command Rectangular Pattern started'
+expect-log '^Rectangular Pattern Objects: 1 sketch curve'
+wait-idle
+mark
+type-in '^Panel Rectangular Pattern input quantity1 at ' '3'
+wait-idle
+mark
+type-in '^Panel Rectangular Pattern input quantity2 at ' '1'
+wait-idle
+mark
+type-in '^Panel Rectangular Pattern input distance1 at ' '2*'
+wait-log '^Parameter labels for Rectangular Pattern: '
+wait-idle
+mark
+sketch-move -25 16
+wait-log '^Sketch dimension for the panel.s field hovered: ${dim}$'
+wait-log '^Dimension tooltip ${dim}: d[0-9]+ = 10'
+mark
+sketch-click -25 16
+wait-log '^Sketch dimension ${dim} inserted into Rectangular Pattern distance1: d[0-9]+$'
+capture name '^Sketch dimension k[0-9]+ inserted into Rectangular Pattern distance1: (d[0-9]+)$'
+expect-log '^Panel Rectangular Pattern input distance1: inserted ${name}, now 2[*]${name}$'
+wait-log '^Preview Rectangular Pattern copies: .*\(-10\.000, -20\.000\)'
+expect-log '^Preview Rectangular Pattern copies: .*\(20\.000, -20\.000\)'
+expect-no-log '^Sketch dimension picked for the command'
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/sketch-dimension-insert.png'
+mark
+button '^OK$'
+wait-log '^Rectangular pattern of 1 object\(s\), 3 x 1$'
+wait-idle
+
+# 2. The pattern follows the dimension.
+mark
+dblclick-logged '^Dimension ${dim} text at '
+wait-log '^Sketch value editor at '
+key ctrl+a
+type 12
+key Return
+wait-log '^Dimension ${dim} = 12 '
+wait-idle
+mark
+sketch-click -25 -20
+expect-selection 1 0
+mark
+command sketch.edit_pattern
+wait-log '^Command Edit Pattern started'
+wait-log '^Preview Edit Pattern copies: .*\(-6\.000, -20\.000\)'
+expect-log '^Preview Edit Pattern copies: .*\(28\.000, -20\.000\)'
+wait-idle
+
+# 3. Edit Pattern's Spacing takes it the same way.
+mark
+type-in '^Panel Edit Pattern input distance1 at ' '3*'
+wait-log '^Parameter labels for Edit Pattern: '
+wait-idle
+mark
+sketch-click -25 16
+wait-log '^Sketch dimension ${dim} inserted into Edit Pattern distance1: ${name}$'
+expect-log '^Panel Edit Pattern input distance1: inserted ${name}, now 3[*]${name}$'
+wait-log '^Preview Edit Pattern copies: .*\(6\.000, -20\.000\)'
+expect-no-log '^Sketch dimension picked for the command'
+wait-idle
+mark
+button '^OK$'
+wait-log '^Edited pattern k[0-9]+: 3 in all$'
+wait-idle
+
+command sketch.finish
+wait-log '^Sketch finished'
+expect-never 'Recompute failed|TestDriver: FAIL'

@@ -157,6 +157,12 @@ QString renamedTabPlace(const QString& place) {
   if (place.startsWith(oldKey + QLatin1Char('/'))) {
     return newKey + place.mid(oldKey.size());
   }
+  // The Simulate tab became the Simulate workspace's tabs, one per study
+  // type (mitcad#5712): a place of its groups is the Static tab's.
+  static const QString simulate = QStringLiteral("SIMULATE/");
+  if (place.startsWith(simulate)) {
+    return QStringLiteral("SIMULATE_STATIC/") + place.mid(simulate.size());
+  }
   return place;
 }
 
@@ -335,6 +341,7 @@ CommandLayout CommandLayout::fromJson(const QJsonObject& json, QString* error) {
         problem = QStringLiteral("a group of %1 without a key").arg(tab.key);
         return fail();
       }
+      group.keep = groupObject.value(QStringLiteral("keep")).toBool();
       if (!parseEntries(groupObject.value(QStringLiteral("entries")), &group.entries,
                         tab.key + QLatin1Char('/') + group.key, &problem)) {
         return fail();
@@ -368,8 +375,12 @@ QJsonObject CommandLayout::toJson() const {
   for (const LayoutTab& tab : tabs) {
     QJsonArray groupArray;
     for (const LayoutGroup& group : tab.groups) {
-      groupArray.append(QJsonObject{{QStringLiteral("group"), group.key},
-                                    {QStringLiteral("entries"), entriesJson(group.entries)}});
+      QJsonObject groupObject{{QStringLiteral("group"), group.key},
+                              {QStringLiteral("entries"), entriesJson(group.entries)}};
+      if (group.keep) {
+        groupObject.insert(QStringLiteral("keep"), true);
+      }
+      groupArray.append(groupObject);
     }
     tabArray.append(QJsonObject{{QStringLiteral("tab"), tab.key}, {QStringLiteral("groups"), groupArray}});
   }
@@ -647,6 +658,19 @@ LayoutUserLayer LayoutUserLayer::fromJson(const QJsonObject& json, QString* erro
       }
     }
   }
+  // The Simulate tab hidden before it became the Simulate workspace's tabs
+  // (mitcad#5712): every study type's tab hidden.
+  if (layer.hiddenTabs.removeAll(QStringLiteral("SIMULATE")) > 0) {
+    for (const char* tab : {"SIMULATE_STATIC", "SIMULATE_MODAL", "SIMULATE_BUCKLING", "SIMULATE_THERMAL",
+                            "SIMULATE_THERMAL_STRESS", "SIMULATE_NONLINEAR", "SIMULATE_TOPOLOGY",
+                            "SIMULATE_PRINT_STRENGTH", "SIMULATE_AERODYNAMICS", "SIMULATE_PROPELLER",
+                            "SIMULATE_PUMP", "SIMULATE_AIRFLOW", "SIMULATE_FATIGUE"}) {
+      const QString key = QString::fromLatin1(tab);
+      if (!layer.hiddenTabs.contains(key)) {
+        layer.hiddenTabs.append(key);
+      }
+    }
+  }
   layer.hiddenGroups = stringList(json.value(QStringLiteral("hiddenGroups")));
   for (QString& place : layer.hiddenGroups) {
     place = renamedTabPlace(place);
@@ -853,13 +877,20 @@ void LayoutUserLayer::setGroupHidden(const QString& place, bool hidden) {
   }
 }
 
+namespace {
+
+// Whether Reset Toolbar of `tab` drops the change: one of a place on the
+// tab ("SOLID/CREATE", its submenus) or a move of one of the tab's groups.
+bool tabChange(const LayoutChange& change, const QString& tab, const QString& prefix) {
+  return change.place.startsWith(prefix) || (change.op == LayoutChange::Op::Group && change.place == tab);
+}
+
+} // namespace
+
 void LayoutUserLayer::resetTab(const QString& tab) {
   const QString prefix = tab + QLatin1Char('/');
   changes.erase(std::remove_if(changes.begin(), changes.end(),
-                               [&prefix, &tab](const LayoutChange& change) {
-                                 return change.place.startsWith(prefix) ||
-                                        (change.op == LayoutChange::Op::Group && change.place == tab);
-                               }),
+                               [&prefix, &tab](const LayoutChange& change) { return tabChange(change, tab, prefix); }),
                 changes.end());
   pins.remove(tab);
   hiddenGroups.removeIf([&prefix](const QString& place) { return place.startsWith(prefix); });
@@ -869,6 +900,16 @@ void LayoutUserLayer::resetTab(const QString& tab) {
   for (auto it = buttonOrders.begin(); it != buttonOrders.end();) {
     it = it.key().startsWith(prefix) ? buttonOrders.erase(it) : std::next(it);
   }
+}
+
+bool LayoutUserLayer::tabChanged(const QString& tab) const {
+  const QString prefix = tab + QLatin1Char('/');
+  const auto onTab = [&prefix](const QString& place) { return place.startsWith(prefix); };
+  return pins.contains(tab) || std::any_of(hiddenGroups.cbegin(), hiddenGroups.cend(), onTab) ||
+         std::any_of(submenuButtons.keyBegin(), submenuButtons.keyEnd(), onTab) ||
+         std::any_of(buttonOrders.keyBegin(), buttonOrders.keyEnd(), onTab) ||
+         std::any_of(changes.begin(), changes.end(),
+                     [&prefix, &tab](const LayoutChange& change) { return tabChange(change, tab, prefix); });
 }
 
 namespace {
@@ -1483,7 +1524,8 @@ QString oldFileMenuPlace(const QString& id) {
       {"file.close", ""},                {"file.save", ""},
       {"file.save_as", ""},              {"file.save_to_project", ""},
       {"file.save_version", ""},         {"file.version_history", ""},
-      {"file.design_properties", ""},    {"cloud.turn_on", ""},
+      {"file.design_properties", ""},    {"file.design_instructions", ""},
+      {"file.review_ai_content", ""},    {"cloud.turn_on", ""},
       {"file.import", ""},               {"file.export", ""},
       {"file.export_script", ""},        {"view.export_snapshot", ""},
       {"view.export_turntable", ""},

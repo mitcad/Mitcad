@@ -98,6 +98,7 @@ impl<K: Kernel> Document<K> {
             frame,
             link,
             to_sketch,
+            moved,
             ..
         } = target;
         // In the sketch's component's coordinates, where its frame is.
@@ -140,6 +141,7 @@ impl<K: Kernel> Document<K> {
                     "Project to {sketch}"
                 },
                 construction: construction || guides,
+                moved,
             },
         )
     }

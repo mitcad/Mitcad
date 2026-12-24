@@ -26,7 +26,7 @@ UI_TIMEOUT=300
 export MITCAD_TEST_WORK=$UI_OUT/files
 rm -rf "$MITCAD_TEST_WORK"
 mkdir -p "$MITCAD_TEST_WORK"
-MITCAD_TEST_INPUT=$here/ui-scripts/form-transform.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$here/ui-scripts/form-transform.mitcad-ui \
   ui_run_app form-transform --ui=qt --no-recovery --no-mcp
 ui_expect_log 'Handle world Edit Form tx[+]ty: plane at' "the XY plane square at the picks' middle"
 ui_expect_log 'Form edit Transform in Form1: done: [{]"angles":' 'Transform applied as one form.transform'

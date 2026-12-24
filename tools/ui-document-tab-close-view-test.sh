@@ -5,11 +5,13 @@
 # check-all sources: app/framework/TestDriverViewPixels.cpp app/framework/TestDriverEnvironment.cpp
 # check-all sources: app/framework/DisplayPlatform.cpp app/framework/GraphicsStart.cpp
 # check-all sources: tools/ui-scripts/document-tab-close-view.mitcad-ui tools/cli
-# check-all sources: app/framework/TestDriverNativeWindows.cpp
+# check-all sources: app/framework/TestDriverNativeWindows.cpp app/MainWindowStart.cpp
 # Closing a design's tab leaves the other designs' 3D views drawn
 # (mitcad#5171): six designs as tabs in one window, closed one after
 # another with a tab's ×, a middle click, the tab menu's Close and File ›
-# Close, by the shared input script tools/ui-scripts/document-tab-close-view.mitcad-ui.
+# Close, a design moved to a new window and dropped back, the last one
+# closed to the Start page and opened again, by the shared input script
+# tools/ui-scripts/document-tab-close-view.mitcad-ui.
 # After each close the view that goes says it let go of its OpenGL
 # resources in its own context, the shown view's first frame after it
 # reads a state it can draw with, its picture is the one from before, and
@@ -52,7 +54,6 @@ cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
 work=$(mktemp -d "$root/build/ui-document-tab-close-view.XXXXXX")
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
-export MITCAD_TEST_STEP_MS=100
 
 export MITCAD_TEST_WORK=$work/run
 mkdir -p "$MITCAD_TEST_WORK/crashes"
@@ -74,7 +75,7 @@ ui_start_display
 
 # run egl|glx: the script once, with its checks.
 run() {
-  local mode=$1 status closed
+  local mode=$1 status closed screens
   echo "--- $mode"
   if [ "$mode" = glx ]; then
     export QT_XCB_GL_INTEGRATION=xcb_glx
@@ -113,9 +114,12 @@ run() {
       { ui_fail "egl: the view drew in its own EGL context, not with Qt's"; exit 1; }
   fi
   closed=$(grep -c 'its OpenGL resources let go in its own context$' "$UI_LOG")
-  [ "$closed" -ge 5 ] || { ui_fail "$mode: only $closed of the five closed views let go in their own context"; exit 1; }
-  echo "ok   $mode: five tabs closed (×, middle click, tab menu, File › Close): the remaining views drew the same pictures"
+  [ "$closed" -ge 6 ] || { ui_fail "$mode: only $closed of the six closed views let go in their own context"; exit 1; }
+  screens=$(grep -c '^Screen shows the view: ' "$UI_LOG")
+  [ "$screens" -ge 12 ] || { ui_fail "$mode: only $screens of the twelve screen checks were logged"; exit 1; }
+  echo "ok   $mode: six tabs closed (×, middle click, tab menu, File › Close): the remaining views drew the same pictures"
   echo "ok   $mode: a state counted as broken rebuilt the view, told in words, the same picture"
+  echo "ok   $mode: a design moved to a new window and dropped back, and the last one closed to the Start page and opened again: the views drew the same pictures"
 }
 
 for mode in $RUNS; do

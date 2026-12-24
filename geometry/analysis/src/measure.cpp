@@ -9,6 +9,8 @@
 
 #include <BRepAdaptor_Curve.hxx>
 #include <BRepAdaptor_Surface.hxx>
+#include <BRepBndLib.hxx>
+#include <BRepClass3d_SolidClassifier.hxx>
 #include <BRepClass3d_SolidExplorer.hxx>
 #include <BRepClass_FaceClassifier.hxx>
 #include <BRepExtrema_DistShapeShape.hxx>
@@ -16,11 +18,14 @@
 #include <BRepGProp_Face.hxx>
 #include <BRepTools.hxx>
 #include <BRepTools_WireExplorer.hxx>
+#include <BRep_Builder.hxx>
 #include <BRep_CurveRepresentation.hxx>
 #include <BRep_GCurve.hxx>
 #include <BRep_TEdge.hxx>
 #include <BRep_Tool.hxx>
+#include <Bnd_Box.hxx>
 #include <GProp_GProps.hxx>
+#include <GeomAdaptor_Surface.hxx>
 #include <Geom2d_BSplineCurve.hxx>
 #include <Geom2d_Curve.hxx>
 #include <Geom2d_OffsetCurve.hxx>
@@ -42,8 +47,10 @@
 #include <TopLoc_Location.hxx>
 #include <TopTools_ShapeMapHasher.hxx>
 #include <TopoDS.hxx>
+#include <TopoDS_Compound.hxx>
 #include <TopoDS_Edge.hxx>
 #include <TopoDS_Face.hxx>
+#include <TopoDS_Iterator.hxx>
 #include <TopoDS_Vertex.hxx>
 #include <TopoDS_Wire.hxx>
 #include <gp_Circ.hxx>
@@ -371,6 +378,68 @@ const char* surface_problem(occ::handle<Geom_Surface> surface, bool& of_curve) {
   return nullptr;
 }
 
+// Whether OCCT's extrema look for the other shape's vertices inside this one.
+bool is_solid(const TopoDS_Shape& shape) {
+  return shape.ShapeType() == TopAbs_SOLID || shape.ShapeType() == TopAbs_COMPSOLID;
+}
+
+// The tolerance (mm) at which a vertex on a solid's boundary is not inside
+// it, as OCCT's extrema take it.
+constexpr double kInsideTolerance = 0.001;
+
+// (mitcad#6055) The first vertex of `other` that lies inside `solid`, as
+// OCCT's extrema between two shapes look for it first, but only among the
+// vertices in the solid's box: one outside it is not inside the solid.
+// OCCT's extrema classify every vertex of each solid in the other, wherever
+// it lies, each by a line met with the solid's faces: between two bent
+// panels of 440 faces, 232 mm apart, that was all but the whole of 22 s.
+// The box is of the surfaces, not of the triangles shown, so that it holds
+// the whole solid.
+std::optional<gp_Pnt> vertex_inside(const TopoDS_Shape& solid, const TopoDS_Shape& other,
+                                    const Message_ProgressScope& scope) {
+  Bnd_Box box;
+  BRepBndLib::Add(solid, box, false);
+  if (box.IsVoid()) {
+    return std::nullopt;
+  }
+  box.Enlarge(kInsideTolerance);
+  NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> vertices;
+  TopExp::MapShapes(other, TopAbs_VERTEX, vertices);
+  std::optional<BRepClass3d_SolidClassifier> classifier;
+  for (int i = 1; i <= vertices.Extent(); ++i) {
+    const gp_Pnt point = BRep_Tool::Pnt(TopoDS::Vertex(vertices(i)));
+    if (box.IsOut(point)) {
+      continue;
+    }
+    if (scope.UserBreak()) {
+      return std::nullopt;
+    }
+    if (!classifier) {
+      classifier.emplace(solid);
+    }
+    classifier->Perform(point, kInsideTolerance);
+    if (classifier->State() == TopAbs_IN) {
+      return point;
+    }
+  }
+  return std::nullopt;
+}
+
+// A solid's shells (a compsolid's solids) as a compound: the same vertices,
+// edges and faces, in which OCCT's extrema look for no vertex inside.
+TopoDS_Shape boundary_of(const TopoDS_Shape& shape) {
+  if (!is_solid(shape)) {
+    return shape;
+  }
+  TopoDS_Compound boundary;
+  BRep_Builder builder;
+  builder.MakeCompound(boundary);
+  for (TopoDS_Iterator it(shape); it.More(); it.Next()) {
+    builder.Add(boundary, it.Value());
+  }
+  return boundary;
+}
+
 } // namespace
 
 void require_evaluable(const TopoDS_Shape& shape, const char* measurement) {
@@ -430,7 +499,25 @@ Distance min_distance(const TopoDS_Shape& a, const TopoDS_Shape& b, const Messag
   // The extrema stop at the range's user break (mitcad#2577); without one
   // the range is empty and stops nothing.
   Message_ProgressScope scope(range, "Distance", 1.0);
-  BRepExtrema_DistShapeShape distance(a, b, Extrema_ExtFlag_MINMAX, Extrema_ExtAlgo_Grad, scope.Next());
+  // A vertex of one inside a solid of the other: the distance is 0, at it
+  // (looked for here and not by the extrema, vertex_inside).
+  for (const auto& [solid, other] : {std::pair(&a, &b), std::pair(&b, &a)}) {
+    if (!is_solid(*solid)) {
+      continue;
+    }
+    if (const std::optional<gp_Pnt> point = vertex_inside(*solid, *other, scope)) {
+      Distance result;
+      result.on_a = detail::vec(*point);
+      result.on_b = result.on_a;
+      result.inside = true;
+      return result;
+    }
+  }
+  if (scope.UserBreak()) {
+    throw Error("the distance measurement was cancelled");
+  }
+  BRepExtrema_DistShapeShape distance(boundary_of(a), boundary_of(b), Extrema_ExtFlag_MINMAX, Extrema_ExtAlgo_Grad,
+                                      scope.Next());
   if (scope.UserBreak()) {
     throw Error("the distance measurement was cancelled");
   }
@@ -441,7 +528,6 @@ Distance min_distance(const TopoDS_Shape& a, const TopoDS_Shape& b, const Messag
   result.value = distance.Value();
   result.on_a = detail::vec(distance.PointOnShape1(1));
   result.on_b = detail::vec(distance.PointOnShape2(1));
-  result.inside = distance.InnerSolution();
   return result;
 }
 
@@ -724,6 +810,32 @@ bool curved_outline(const TopoDS_Face& face, EdgeSet& outline, EdgeSet& traced) 
   return true;
 }
 
+// The circle of a face on a cylinder or a sphere: `surface`, in the face's
+// place.
+std::optional<Circle> round_face(const TopoDS_Face& face, const Adaptor3d_Surface& surface) {
+  if (surface.GetType() == GeomAbs_Sphere) {
+    const gp_Sphere sphere = surface.Sphere();
+    Circle result;
+    result.center = detail::vec(sphere.Location());
+    result.radius = sphere.Radius();
+    return result;
+  }
+  if (surface.GetType() == GeomAbs_Cylinder) {
+    const gp_Cylinder cylinder = surface.Cylinder();
+    const GProp_GProps props = surface_properties(face);
+    const gp_Ax1 axis = cylinder.Axis();
+    const gp_Vec offset(axis.Location(), props.CentreOfMass());
+    const gp_Pnt center =
+        axis.Location().Translated(gp_Vec(axis.Direction()) * offset.Dot(gp_Vec(axis.Direction())));
+    Circle result;
+    result.center = detail::vec(center);
+    result.axis = detail::vec(axis.Direction());
+    result.radius = cylinder.Radius();
+    return result;
+  }
+  return std::nullopt;
+}
+
 } // namespace
 
 std::optional<BoundarySplit> boundary_split(const TopoDS_Shape& shape) {
@@ -797,28 +909,15 @@ std::optional<Circle> circle(const TopoDS_Shape& shape) {
     return std::nullopt;
   }
   const TopoDS_Face& face = TopoDS::Face(shape);
-  const BRepAdaptor_Surface surface(face);
-  if (surface.GetType() == GeomAbs_Sphere) {
-    const gp_Sphere sphere = surface.Sphere();
-    Circle result;
-    result.center = detail::vec(sphere.Location());
-    result.radius = sphere.Radius();
-    return result;
+  return round_face(face, BRepAdaptor_Surface(face));
+}
+
+std::optional<Circle> circle(const TopoDS_Face& face, const occ::handle<Geom_Surface>& surface) {
+  require(face);
+  if (surface.IsNull()) {
+    return std::nullopt;
   }
-  if (surface.GetType() == GeomAbs_Cylinder) {
-    const gp_Cylinder cylinder = surface.Cylinder();
-    const GProp_GProps props = surface_properties(face);
-    const gp_Ax1 axis = cylinder.Axis();
-    const gp_Vec offset(axis.Location(), props.CentreOfMass());
-    const gp_Pnt center =
-        axis.Location().Translated(gp_Vec(axis.Direction()) * offset.Dot(gp_Vec(axis.Direction())));
-    Circle result;
-    result.center = detail::vec(center);
-    result.axis = detail::vec(axis.Direction());
-    result.radius = cylinder.Radius();
-    return result;
-  }
-  return std::nullopt;
+  return round_face(face, GeomAdaptor_Surface(surface));
 }
 
 Vec3 point(const TopoDS_Shape& vertex) {

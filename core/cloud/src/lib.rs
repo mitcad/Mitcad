@@ -56,6 +56,11 @@
 //!   own folder), updated and removed as the service serves them; opened
 //!   by `mitcad://cloud/tutorial` links.
 //!
+//! - **Settings sync** ([`settings`], mitcad#1959): the application's
+//!   settings through sync profiles, only on a computer where the user
+//!   turned it on: the catalogue that says what may be sent, the
+//!   three-way merge by key, and the profiles, computers and live changes.
+//!
 //! The application and mitcad-cli use the JSON commands of [`api`]
 //! (`core/model-api/src/reference/documents.md`, "MitCad Cloud"). The service's
 //! address is configurable; nothing of the service's own code is here.
@@ -87,6 +92,12 @@ pub mod libraries;
 // Open from the Community: a publication read-only, without an account or a
 // fork (mitcad#2983).
 pub mod community_open;
+// The application's settings through sync profiles (mitcad#1959).
+pub mod settings;
+// Votes on and reports of the Community library's components (mitcad#1962).
+pub mod library_votes;
+// A trial version's channel (mitcad#5973).
+pub mod trials;
 
 #[cfg(any(test, feature = "fake-server"))]
 pub mod fake;

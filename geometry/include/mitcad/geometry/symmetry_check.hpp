@@ -89,6 +89,44 @@ constexpr double kSymmetryMinTolerance = 1e-4;
 std::vector<FaceSymmetry> symmetry_check(const Shape& body, const gp_Pnt& origin, const gp_Dir& normal,
                                          double tolerance);
 
+// How much symmetric_plane may do before it leaves its answer open
+// (mitcad#6117). `work` counts what it asks of the kernel, about a quarter
+// of a millisecond each: a distance from a point to the body is 1 (more on
+// a body of many faces), a Boolean of coincident faces 30. It decides alike
+// on every machine. `seconds`, of the calling thread's processor time, is
+// for a single kernel operation that does not end, which no count sees.
+struct SymmetryLimit {
+  double work = 40000.0;
+  double seconds = 10.0;
+};
+
+// What symmetric_plane found.
+struct SymmetricPlane {
+  // The index of the first plane every face is Symmetric about; -1 for none.
+  int plane = -1;
+  // Whether the test decided about at least one plane.
+  bool tested = false;
+  // Whether the limit left it open about a plane before `plane` (or, without
+  // one, about any).
+  bool ran_out = false;
+  // The work done, as SymmetryLimit counts it.
+  double work = 0.0;
+};
+
+// The first of the planes through `origin` with `normals` that every face of
+// `body` is Symmetric about (symmetry_check's class, by the same rules and
+// the same tolerance). Only a yes or no per plane is wanted, so each plane
+// is given up at the first point whose mirror image lies past the
+// tolerance: first the vertices about every plane (one whose image lies on
+// another vertex asks no distance), then for each plane left, in order, the
+// middles of the faces and at last the faces' whole images, free-form ones
+// last. A face whose image cannot be bounded leaves its plane open unless
+// another face decides it. The planes left share the limit evenly, what one
+// does not use going to the next. Throws std::invalid_argument for a
+// tolerance as symmetry_check does. The body is not modified. Cancellable.
+SymmetricPlane symmetric_plane(const Shape& body, const gp_Pnt& origin, const std::vector<gp_Dir>& normals,
+                               double tolerance, const SymmetryLimit& limit = {});
+
 // The centroid of the faces' areas (indices in the body): the pieces of a
 // split face together. Throws std::invalid_argument for no face or no area.
 gp_Pnt faces_centroid(const Shape& body, const std::vector<int>& faces);

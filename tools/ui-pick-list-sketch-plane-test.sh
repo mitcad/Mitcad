@@ -26,7 +26,6 @@ cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
 work=$(mktemp -d "$root/build/ui-pick-list-sketch-plane.XXXXXX")
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
-export MITCAD_TEST_STEP_MS=100
 export MITCAD_TEST_INPUT=$here/ui-scripts/pick-list-sketch-plane.mitcad-ui
 "$cli" run "$here/ui-scripts/pick-list-sketch-plane.json" --save "$work/pick-list-sketch-plane.mitcad" || exit 1
 ui_start_display

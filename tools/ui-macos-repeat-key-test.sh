@@ -29,7 +29,7 @@ mkdir -p "$MITCAD_TEST_WORK"
 design=$MITCAD_TEST_WORK/repeat.mitcad
 "$cli" run "$here/ui-scripts/repeat-key.json" --save "$design" > "$UI_OUT/setup.log" 2>&1 ||
   { cat "$UI_OUT/setup.log"; echo 'FAIL: mitcad-cli run repeat-key.json' >&2; exit 1; }
-MITCAD_TEST_INPUT=$here/ui-scripts/repeat-key.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$here/ui-scripts/repeat-key.mitcad-ui \
   ui_run_app repeat-key --ui=qt --no-recovery --no-mcp --no-native-dialogs --open "$design"
 ui_expect_log '^Keyboard Shortcuts key: Repeat \| 3D View, Sketch = Space$' 'Space given to Repeat in Keyboard Shortcuts'
 ui_expect_log '^Repeat Extrude \(Space\)$' 'Space in the 3D view repeats Extrude'

@@ -63,6 +63,7 @@
 #include "render/RenderImagePanel.hpp"
 #include "render/RenderMode.hpp"
 #include "render/RenderReadyCheck.hpp"
+#include "../framework/InputTurn.hpp"
 
 namespace mitcad {
 
@@ -204,7 +205,7 @@ protected:
     QListWidget::paintEvent(event);
     if (count() == 0 && !m_emptyText.isEmpty()) {
       QPainter painter(viewport());
-      painter.setPen(palette().color(QPalette::PlaceholderText));
+      painter.setPen(themeColor(quietTextRole(), palette()));
       painter.drawText(viewport()->rect().adjusted(4, 4, -4, -4), Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap,
                        m_emptyText);
     }
@@ -217,7 +218,7 @@ private:
 QLabel* hint(const QString& text) {
   auto* label = new QLabel(text);
   label->setWordWrap(true);
-  setRoleStyleSheet(label, ColorRole::TextSecondary);
+  setRoleStyleSheet(label, quietTextRole());
   return label;
 }
 
@@ -753,6 +754,17 @@ void RenderWorkspace::refresh() {
   if (!m_open) {
     return;
   }
+  if (m_host.modelHeld()) {
+    // Once, when no job holds the model (mitcad#6319).
+    if (!m_refreshWaits) {
+      m_refreshWaits = true;
+      m_host.whenIdle(this, [this] {
+        m_refreshWaits = false;
+        refresh();
+      });
+    }
+    return;
+  }
   try {
     m_settings = m_host.model().queryObject({{QStringLiteral("query"), QStringLiteral("render_settings")}});
     m_bodies = m_host.model().queryArray(QStringLiteral("bodies"));
@@ -877,14 +889,14 @@ void RenderWorkspace::buildLook() {
   // After the click's own handling: the model command fills the list anew.
   connect(m_swatches, &QListWidget::itemClicked, this, [this](QListWidgetItem* item) {
     const QString id = item->data(Qt::UserRole).toString();
-    TestSync::singleShot(0, this, [this, id] { chooseAppearance(id, true); });
+    TestSync::singleShot(0, this, onceReadable(m_host, this, [this, id] { chooseAppearance(id, true); }));
   });
   connect(m_swatches, &QListWidget::itemDoubleClicked, this, [this](QListWidgetItem* item) {
     const QString id = item->data(Qt::UserRole).toString();
-    TestSync::singleShot(0, this, [this, id] {
+    TestSync::singleShot(0, this, onceReadable(m_host, this, [this, id] {
       chooseAppearance(id, false);
       m_paint->setChecked(true);
-    });
+    }));
   });
   connect(m_swatches, &QListWidget::customContextMenuRequested, this, [this](const QPoint& at) {
     QListWidgetItem* item = m_swatches->itemAt(at);
@@ -914,7 +926,7 @@ void RenderWorkspace::buildLook() {
   m_pickedName = new QLabel;
   m_pickedName->setObjectName(QStringLiteral("renderLookPicked"));
   m_pickedName->setWordWrap(true);
-  setRoleStyleSheet(m_pickedName, ColorRole::TextSecondary);
+  setRoleStyleSheet(m_pickedName, quietTextRole());
   chosenColumn->addWidget(m_pickedName);
   auto* chosenRow = new QHBoxLayout;
   m_chosenSwatch = new QLabel;
@@ -1272,7 +1284,7 @@ void RenderWorkspace::refreshLightList() {
   auto* env = new QTreeWidgetItem(m_lightList, {tr("Environment"), summary});
   env->setData(0, Qt::UserRole, QStringLiteral("environment"));
   env->setIcon(0, themeIcon(QStringLiteral("environment")));
-  env->setForeground(1, themeColor(ColorRole::TextSecondary));
+  env->setForeground(1, themeColor(quietTextRole()));
   env->setToolTip(0, tr("The light all around the design, its background and its ground"));
   QTreeWidgetItem* current = env;
   for (const QJsonValue& value : m_settings.value(QStringLiteral("lights")).toArray()) {
@@ -1287,7 +1299,7 @@ void RenderWorkspace::refreshLightList() {
     item->setToolTip(0, tr("A %1: its place, power and color").arg(type));
     item->setToolTip(1, on ? tr("On: click to turn the light off (it is kept)") : tr("Off: click to turn the light on"));
     if (!on) {
-      item->setForeground(0, themeColor(ColorRole::TextSecondary));
+      item->setForeground(0, themeColor(quietTextRole()));
     }
     if (id == m_lightRow) {
       current = item;
@@ -1371,10 +1383,10 @@ void RenderWorkspace::buildLight() {
       return;
     }
     const bool on = !item->data(1, Qt::UserRole).toBool();
-    TestSync::singleShot(0, this, [this, id, on] {
+    TestSync::singleShot(0, this, onceReadable(m_host, this, [this, id, on] {
       m_environment->setLightEnabled(id, on);
       refresh();
-    });
+    }));
   });
 
   // Light's settings: Render Environment's, docked (mitcad#2013): the
@@ -1448,12 +1460,15 @@ void RenderWorkspace::buildFrame() {
   });
   connect(m_views, &QListWidget::itemClicked, this, [this](QListWidgetItem* item) {
     const QString name = item->text();
-    for (const QJsonValue& value : m_host.model().queryArray(QStringLiteral("named_views"))) {
-      if (value.toObject().value(QStringLiteral("name")).toString() == name) {
-        m_viewer.setCamera(cameraOf(value.toObject()));
-        qInfo().noquote() << QStringLiteral("Render frame view %1").arg(name);
+    // A click comes in a job's wait too (mitcad#6319).
+    onceReadable(m_host, this, [this, name] {
+      for (const QJsonValue& value : m_host.model().queryArray(QStringLiteral("named_views"))) {
+        if (value.toObject().value(QStringLiteral("name")).toString() == name) {
+          m_viewer.setCamera(cameraOf(value.toObject()));
+          qInfo().noquote() << QStringLiteral("Render frame view %1").arg(name);
+        }
       }
-    }
+    })();
   });
 
   // Frame's card: the chosen shot's camera.
@@ -1608,6 +1623,10 @@ bool RenderWorkspace::checkReady(bool allShots) {
 }
 
 void RenderWorkspace::render() {
+  if (m_host.modelHeld()) {
+    m_host.whenIdle(this, [this] { render(); });
+    return;
+  }
   refresh();
   showStage(Stage::Output);
   // A problem the check finds (nothing shown, the environment's image
@@ -1696,7 +1715,7 @@ void RenderWorkspace::flattenSections(QWidget* root) {
     }
     font.setWeight(QFont::DemiBold);
     heading->setFont(font);
-    setRoleStyleSheet(heading, ColorRole::TextSecondary,
+    setRoleStyleSheet(heading, quietTextRole(),
                       QStringLiteral("QToolButton { color: %1; border: none; background: transparent; padding: 2px 0px; }"));
     QLayoutItem* replaced = holder->replaceWidget(box, section);
     if (replaced == nullptr) {

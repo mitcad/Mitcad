@@ -1,15 +1,21 @@
 # SPDX-License-Identifier: MIT
-# Preferences › Display › Show hints in the message band (mitcad#4535,
+# Preferences › Appearance › Show hints in the message band (mitcad#4535,
 # GitHub mitcad/Mitcad#1486) in the Floating layout, on sketch-drag-join.json
 # (Sketch1: two free points that frame the view's fit at (-40, -30) and
 # (40, 30)):
 #   1. On (the default): a line's end dragged, the drag's hint shows in full
 #      in the message band, as it always did.
-#   2. Preferences › Display: the check box is checked; unchecked and OK:
+#   2. Preferences › Appearance: the check box is checked; unchecked and OK:
 #      saved, and the window's band keeps hints out.
 #   3. Off: the same drag again, its hint is kept out of the band (nothing
 #      shown in full).
 #   4. View › Message History lists the drag's hint.
+#   5. Keep messages in the band (mitcad#6253), under the check box: 6 s at
+#      first; 15 s chosen and OK: saved, the window's band takes it.
+#   6. The pointer over the text of a message shown in full holds it; when
+#      the pointer leaves, its 15 s start again.
+#   7. Until closed: saved, the window's band takes it; a message's × closes
+#      it.
 # Run by tools/ui-message-band-hints-test.sh.
 expect-ever 'View area'
 wait-idle
@@ -42,9 +48,9 @@ expect-log '^Message band full: hint Drag: the point snaps to points and curves'
 expect-no-log '^Message band kept out: '
 wait-idle
 
-# 2. Preferences › Display: Show hints in the message band unchecked.
+# 2. Preferences › Appearance: Show hints in the message band unchecked.
 mark
-command tools.preferences.display
+command tools.preferences.appearance
 focus-dialog '^(Preferences|Settings)$'
 expect-widget-property messageBandHints checked true
 focus-widget messageBandHints
@@ -82,4 +88,51 @@ wait-idle
 
 command sketch.finish
 wait-log '^Sketch finished'
+wait-idle
+
+# 5. Preferences › Display: Keep messages in the band, 15 s.
+expect-ever '^Message band time: 6000 ms$'
+mark
+command tools.preferences.display
+focus-dialog '^(Preferences|Settings)$'
+expect-widget-property messageBandTime currentIndex 0
+qt-choice messageBandTime '15 s (warnings 25 s)'
+expect-widget-property messageBandTime currentIndex 1
+focus-widget preferencesSearch
+key Return
+focus-main
+wait-log '^Preferences: message band time 15s$'
+wait-log '^Message band time: 15000 ms$'
+expect-setting view/messageBandTime 15s
+wait-idle
+
+# 6. The pointer over a message's text, then away.
+mark
+test-status-message info 'A message to read'
+wait-log '^Message band full: info A message to read$'
+expect-ever '^Message band text at '
+hover-logged '^Message band text at '
+wait-log '^Message band held under the pointer: info A message to read$'
+leave-widget messageBandText
+wait-log '^Message band released: info A message to read [(]15000 ms[)]$'
+wait-idle
+
+# 7. Until closed, then a message and its ×.
+mark
+command tools.preferences.display
+focus-dialog '^(Preferences|Settings)$'
+qt-choice messageBandTime 'Until closed'
+focus-widget preferencesSearch
+key Return
+focus-main
+wait-log '^Preferences: message band time until-closed$'
+wait-log '^Message band time: until closed$'
+expect-setting view/messageBandTime until-closed
+wait-idle
+test-status-message info 'A message kept until closed'
+wait-log '^Message band full: info A message kept until closed$'
+expect-ever '^Message band close at '
+click-logged '^Message band close at '
+wait-log '^Message band freed: info A message kept until closed [(]closed[)]$'
+wait-idle
 expect-never 'TestDriver: FAIL'

@@ -28,7 +28,7 @@ cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
 work=$(mktemp -d "$root/build/ui-panel-busy-mark.XXXXXX")
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
-export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=100
+export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_RECOMPUTE_DELAY_MS=0,preview=1000
 export MITCAD_TEST_INPUT=$here/ui-scripts/panel-busy-mark.mitcad-ui
 "$cli" run "$here/ui-scripts/panel-message-top.json" --save "$work/panel-busy-mark.mitcad" || exit 1
@@ -50,8 +50,12 @@ run_layout() {
   ui_expect_log 'Panel Extrude busy mark shown after ' "$1: the busy mark shown while the preview computes"
   ui_expect_log 'Panel Extrude busy mark hidden after ' "$1: and hidden once it has ended"
   ui_expect_log 'TestDriver: done' "$1: a preview being computed resizes nothing"
-  # From the end of the edit's first preview to the panel's end (Esc).
-  lines=$(sed -n '/^Panel Extrude busy \(mark hidden\|ended\) after /,/^Command Extrude cancelled/p' "$UI_LOG" |
+  # From the edit's first preview shown to the panel's end (Esc). Not from
+  # the first busy line's end: an edit opened while the open's queued model
+  # calls still ran (the driver's default tick, mitcad#5993) waits for them
+  # first, and that wait's busy lines, its end too, carry the panel's size
+  # before its layout settled (262x537, then 262x512 from the computing on).
+  lines=$(sed -n '/^Preview Extrude: ok/,/^Command Extrude cancelled/p' "$UI_LOG" |
     grep -E '^Panel Extrude busy')
   [ "$(printf '%s\n' "$lines" | grep -c '^Panel Extrude busy mark shown after ')" -ge 1 ] ||
     ui_fail "$1: the busy mark did not show during the drag"

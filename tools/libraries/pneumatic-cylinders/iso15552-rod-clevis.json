@@ -49,6 +49,8 @@
       {"id": "k4", "type": "vertical_distance", "a": "p1", "b": "p2", "signed": true, "value": "0"}]}},
   {"cmd": "add_feature", "uid": "F10", "name": "Pin frame", "def": {"type": "joint_origin", "geometry": {"sketch": "F9", "point": "p2"}, "frame_override": {"z_axis": [1, 0, 0], "x_axis": [0, 0, -1]}, "mount": {"name": "pin", "kind": "hole", "joint": "revolute"}}},
   {"cmd": "rename_body", "uid": "F3.b0", "name": "Rod clevis"},
+  {"cmd": "create_material", "id": "steel_unalloyed", "name": "Steel, unalloyed", "density": 7.85, "appearance": "steel_satin", "class": "metal", "properties": {"youngs_modulus": 210000, "poissons_ratio": 0.3}},
+  {"cmd": "set_body_material", "uid": "F3.b0", "material": "steel_unalloyed"},
   {"cmd": "set_body_appearance", "uid": "F3.b0", "appearance": "steel_satin"},
   {"cmd": "set_parameter", "name": "Bore", "label": "Bore", "help": "The bore of the ISO 15552 cylinder it is for, in mm."},
   {"cmd": "set_parameter_group_properties", "group": "Mounting", "label": "ISO 15552 rod clevis", "help": "A rod clevis (ISO 8140) for the rod of an ISO 15552 cylinder.", "published": true},

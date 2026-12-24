@@ -1129,6 +1129,8 @@ pub(crate) fn turn_analysis(def: &mut AnalysisDef, ctx: &Turned<'_>) -> bool {
             }
             changed
         }
+        // Bodies and faces by their names (mitcad#5960): nothing turns.
+        AnalysisDef::SurfaceType(_) => false,
     }
 }
 

@@ -52,7 +52,8 @@ pub const FACE_ITEM: [u8; 16] = type_id("ccb59f50d1114f6b0008a1ba32a3dc09");
 /// A feature's reference to a face (`2c81aa03…`), the record whose node
 /// number a face item's value is: the body, a list (kind 8) of feature
 /// nodes, an empty list and a byte, then the face's own table entry, u32
-/// n and n entries of the faces around it, and the item last *(seen)*.
+/// n and n entries of its edges, and the item last *(seen; the entries are
+/// names of the face's edges: 121 of a wall of 121 edges, mitcad#6375)*.
 pub const FACE_REFERENCE: [u8; 16] = type_id("2c81aa03d211ff2600081fbb32a3dc09");
 
 /// A decoded name of a table entry.
@@ -110,8 +111,9 @@ impl TagName {
     ///   the end caps), u32 0; the attribute: the number, 0, the kind;
     /// - swept (`a5c24506…`): as generated, then seven u32; the attribute
     ///   the same ten numbers;
-    /// - flange (`341b896f…`): bytes a, b, c, u32 d, f, e, g; the
-    ///   attribute: a, b, c, d, e, f, g;
+    /// - flange (`341b896f…`): bytes a, b, c, u32 d, f, e, g, in newer
+    ///   parts two u32 more; the attribute: a, b, c, d, e, f, g and those
+    ///   two;
     /// - blend (`98415d8e…`): u8, u32, u32, zeros; the attribute the three
     ///   numbers and four zeros;
     /// - hole (`7a260eae…`): u32, u16; the attribute the two;
@@ -193,6 +195,15 @@ impl TagName {
             && let Some(last) = i64_at(&self.fields, 40)
         {
             fields.push(Some(last));
+        }
+        // A flange's attribute of nine numbers holds the name's last two
+        // u32 too *(seen: the faces of a flange in a part of major 30,
+        // whose corners a corner round names, mitcad#6194)*.
+        if self.class == TAG_FLANGE
+            && tag.fields.len() == fields.len() + 2
+            && let (Some(a), Some(b)) = (i64_at(&self.fields, 19), i64_at(&self.fields, 23))
+        {
+            fields.extend([Some(a), Some(b)]);
         }
         tag.kind() == kind
             && tag.features == self.features
@@ -284,9 +295,15 @@ impl<'a> Naming<'a> {
     /// The table entry a face item names (mitcad#2789): the item's value
     /// (the u32 before its closing -1) is the node number of a face
     /// reference ([`FACE_REFERENCE`]), whose first table entry is the
-    /// face's own name; the entries of the faces around it and the item
-    /// follow it to the record's end.
+    /// face's own name; the entries of its edges and the item follow it to
+    /// the record's end.
     pub fn face_item_entry(&self, item: usize) -> Option<u32> {
+        self.face_item_names(item).map(|(face, _)| face)
+    }
+
+    /// The table entries of the face a face item names and of the edges the
+    /// reference lists for it (mitcad#6375; [`Naming::face_item_entry`]).
+    pub fn face_item_names(&self, item: usize) -> Option<(u32, Vec<u32>)> {
         if !self.dc.is(item, &FACE_ITEM) {
             return None;
         }
@@ -301,11 +318,17 @@ impl<'a> Naming<'a> {
         let at = (self.dc.header_len()..rb.len().saturating_sub(4))
             .find(|&k| u32_at(rb, k) == Some(table))?;
         let entry = u32_at(rb, at + 4)?;
-        // The faces around it, each the table and an entry, then the item.
-        let around = u32_at(rb, at + 8)? as usize;
-        let end = at + 12 + 8 * around;
+        // Its edges, each the table and an entry, then the item.
+        let count = u32_at(rb, at + 8)? as usize;
+        let end = at + 12 + 8 * count;
         let item_ref = u32_at(rb, end)?;
-        (end + 4 == rb.len() && dc::reference(item_ref) == Some(item)).then_some(entry)
+        if end + 4 != rb.len() || dc::reference(item_ref) != Some(item) {
+            return None;
+        }
+        let edges = (0..count)
+            .filter_map(|k| self.entry_at(rb, at + 12 + 8 * k))
+            .collect();
+        Some((entry, edges))
     }
 
     /// Where a name record's own data starts: after the head (u32, u16,
@@ -724,6 +747,37 @@ impl Naming<'_> {
         }
     }
 
+    /// The faces of a state a face reference names, by the face's name and
+    /// the names of its edges ([`Naming::face_item_names`]): where several
+    /// faces have the name (a face another feature split, mitcad#6375: the
+    /// round side of an extrusion on both sides of a disc, of which each of
+    /// two drafts tilts one), the one that has every listed edge the state
+    /// still has; all of them where the edges do not single one out. A
+    /// listed edge that is not in the state, or lies on none of the faces,
+    /// tells nothing.
+    pub fn faces_with_edges(
+        &self,
+        entry: u32,
+        edges: &[u32],
+        state: &BrepState,
+    ) -> Result<Vec<usize>, String> {
+        let faces = self.faces_of(entry, state)?;
+        if faces.len() < 2 {
+            return Ok(faces);
+        }
+        let mut whole = faces.clone();
+        for &edge in edges {
+            let Ok(named) = self.edge_candidates(edge, state) else {
+                continue;
+            };
+            let has = |f: usize| named.iter().any(|e| state.faces[f].edges.contains(e));
+            if faces.iter().any(|&f| has(f)) {
+                whole.retain(|&f| has(f));
+            }
+        }
+        Ok(if whole.len() == 1 { whole } else { faces })
+    }
+
     /// The edge of a state (its entity) an edge's name names: the edges the
     /// two faces it lies between share; where they share more than one, the
     /// one whose ends are the vertices its name names (by the faces that
@@ -1138,6 +1192,35 @@ pub fn edge_reference(edge: &StateEdge) -> serde_json::Value {
     })
 }
 
+/// An edge of a history state as a fillet's or chamfer's edge input (cm),
+/// as the `.f3d` decoder gives one it found by its names: its middle,
+/// length, ends and direction, and for a closed edge whose curve is no
+/// circle the points round it (`round`).
+fn edge_fingerprint(
+    g: &mitcad_f3d_names::EdgeGeometry,
+    round: impl FnOnce() -> Option<Vec<[f64; 3]>>,
+) -> mitcad_dump::Fingerprint {
+    let cm = |p: [f64; 3]| p.map(|x| x / 10.0);
+    let closed = mitcad_vec3::distance(g.start, g.end) <= 1e-6 * g.length.max(1.0);
+    mitcad_dump::Fingerprint {
+        object_type: Some("BRepEdge".to_owned()),
+        mid_point: Some(cm(g.mid)),
+        length: Some(g.length / 10.0),
+        start_point: Some(Some(cm(g.start))),
+        end_point: Some(Some(cm(g.end))),
+        f3d: Some(mitcad_dump::FingerprintF3d {
+            found: Some("the history state before the feature".to_owned()),
+            direction: Some(g.direction),
+            loop_points: closed
+                .then(round)
+                .flatten()
+                .map(|points| points.into_iter().map(cm).collect()),
+            ..mitcad_dump::FingerprintF3d::default()
+        }),
+        ..mitcad_dump::Fingerprint::default()
+    }
+}
+
 /// What the decoder resolves features' edges with: the definitions'
 /// names, the history state table and the part's B-rep record (read when
 /// first asked for).
@@ -1210,6 +1293,99 @@ impl<'a> Resolver<'a> {
             .ok_or("its face was not found in the history state")?;
         let fp = crate::appearance::face_fingerprint(&named, i)?;
         serde_json::to_value(mitcad_dump::Reference::Face(Box::new(fp))).map_err(|e| e.to_string())
+    }
+
+    /// Every face the face items name in the history state before `feature`
+    /// (all the pieces of a face that is split there), once each, in the
+    /// items' order, as fingerprints (a direct edit's moved faces,
+    /// mitcad#6194).
+    pub fn face_inputs(
+        &self,
+        items: &[usize],
+        feature: usize,
+    ) -> Result<Vec<mitcad_dump::Fingerprint>, String> {
+        let before = self
+            .before(feature)
+            .ok_or("the history state it starts from is not in the file")?;
+        let brep = self.brep().ok_or("the part's bodies were not read")?;
+        let state = brep
+            .state(before)
+            .ok_or("the history state it starts from was not read")?;
+        let named = brep
+            .named_state(before)
+            .ok_or("the history state it starts from was not read")?;
+        let mut found: Vec<usize> = Vec::new();
+        for &item in items {
+            let entry = self
+                .naming
+                .face_item_entry(item)
+                .ok_or("a face's name was not read")?;
+            let faces = self.naming.faces_of(entry, &state);
+            if faces.is_err() && std::env::var_os("MITCAD_IMPORT_TRACE").is_some() {
+                self.naming.trace_tag(entry, &state);
+            }
+            for face in faces? {
+                if !found.contains(&face) {
+                    found.push(face);
+                }
+            }
+        }
+        found
+            .into_iter()
+            .map(|face| {
+                let entity = state.faces[face].entity;
+                let i = named
+                    .faces
+                    .iter()
+                    .position(|f| f.entity == entity)
+                    .ok_or("a face was not found in the history state")?;
+                crate::appearance::face_fingerprint(&named, i)
+            })
+            .collect()
+    }
+
+    /// The edges a fillet's or chamfer's edge set under `root` names, found
+    /// in the history state before `feature` ([`Naming::edge_set`]) and
+    /// given as fingerprints with their geometry there (cm), curved ones
+    /// too, once each (mitcad#6194). An error when a name leads to no edge:
+    /// the set's other edges alone are not what the file selected.
+    pub fn edge_inputs(
+        &self,
+        root: usize,
+        feature: usize,
+    ) -> Result<Vec<mitcad_dump::Fingerprint>, String> {
+        let before = self
+            .before(feature)
+            .ok_or("the history state it starts from is not in the file")?;
+        let brep = self.brep().ok_or("the part's bodies were not read")?;
+        let state = brep
+            .state(before)
+            .ok_or("the history state it starts from was not read")?;
+        let named = brep
+            .named_state(before)
+            .ok_or("the history state it starts from was not read")?;
+        let items = self.naming.items_under(root);
+        if items.is_empty() {
+            return Err("an edge set names no edges".to_owned());
+        }
+        let mut found: Vec<usize> = Vec::new();
+        for edge in self.naming.edge_set_entities(&items, &state) {
+            let edge = edge?;
+            if !found.contains(&edge) {
+                found.push(edge);
+            }
+        }
+        found
+            .into_iter()
+            .map(|entity| {
+                let i = named
+                    .edges
+                    .iter()
+                    .position(|e| e.entity == entity)
+                    .ok_or("an edge was not found in the history state")?;
+                Ok(edge_fingerprint(&named.edge(i)?, || named.loop_points(i)))
+            })
+            .collect()
     }
 
     /// The edges the items under `root` name, each found in the history
@@ -1295,6 +1471,15 @@ impl Naming<'_> {
         let Some(state) = state.as_ref() else {
             return self.edges(items, brep, before);
         };
+        self.edge_set_entities(items, state)
+            .into_iter()
+            .map(|e| straight_reference(state, e?))
+            .collect()
+    }
+
+    /// The edges (entities of `state`) of one edge set, as
+    /// [`Naming::edge_set`] shares them out; straight or not.
+    fn edge_set_entities(&self, items: &[usize], state: &BrepState) -> Vec<Result<usize, String>> {
         let candidates: Vec<Result<Vec<usize>, String>> = items
             .iter()
             .map(|&item| {
@@ -1319,7 +1504,7 @@ impl Naming<'_> {
             .map(|(k, found)| {
                 let found = found.as_ref().map_err(Clone::clone)?;
                 match found.as_slice() {
-                    [e] => return straight_reference(state, *e),
+                    [e] => return Ok(*e),
                     [] => return Err("its faces share no edge in the history state".to_owned()),
                     _ => {}
                 }
@@ -1333,7 +1518,7 @@ impl Naming<'_> {
                     ));
                 }
                 let rank = same.iter().position(|&j| j == k).unwrap_or(0);
-                straight_reference(state, found[rank])
+                Ok(found[rank])
             })
             .collect()
     }
@@ -1505,9 +1690,9 @@ mod tests {
     }
 
     /// A face item's name (mitcad#2789): its value is the node of a face
-    /// reference, whose first table entry is the face's own name, the
-    /// faces around it and the item after it; the name is the faces of the
-    /// state with its tag.
+    /// reference, whose first table entry is the face's own name, its
+    /// edges and the item after it; the name is the faces of the state with
+    /// its tag.
     #[test]
     fn face_items_name_the_faces_of_a_state() {
         let names = [generated(8, 20), generated(0, 12)];
@@ -1520,7 +1705,7 @@ mod tests {
         let mut records: Vec<([u8; 16], Vec<u8>)> = vec![([0; 16], header(1)), (TABLE, table)];
         records.extend(names.into_iter().map(|n| (TAG_GENERATED, n)));
         // 4: the face reference (node 902): the body, the feature nodes, an
-        // empty list and a byte, the face (entry 1), one face around it
+        // empty list and a byte, the face (entry 1), one more entry
         // (entry 2), then the item (record 5).
         let mut r = header(902);
         r.extend(u32s(&[0, 0x8000_0008, 0x3000_0008, 0]));
@@ -1542,11 +1727,41 @@ mod tests {
         let dc = Definitions::from_records(24, &records);
         let naming = Naming::new(&dc);
         assert_eq!(naming.face_item_entry(5), Some(1));
+        assert_eq!(naming.face_item_names(5), Some((1, vec![2])));
         assert_eq!(naming.face_item_entry(6), None);
         // An edge item is not a face item.
         assert_eq!(naming.face_item_entry(4), None);
         assert_eq!(naming.faces_of(1, &state()), Ok(vec![0]));
         assert_eq!(naming.faces_of(2, &state()), Ok(vec![1]));
+    }
+
+    /// Two faces of one name (a side face another feature split,
+    /// mitcad#6375): the edges listed for the face single out the one that
+    /// has them; an edge on neither, or one the state does not have, tells
+    /// nothing; without edges, or with an edge both have, both.
+    #[test]
+    fn the_listed_edges_tell_the_pieces_of_a_split_face_apart() {
+        let (dc, _, _) = definitions();
+        let naming = Naming::new(&dc);
+        let mut s = state();
+        // The other piece of side 8, which does not reach the cap (face 1).
+        s.faces.push(StateFace {
+            entity: 4,
+            tags: vec![tag(&[8, 0, 20])],
+            edges: vec![13],
+        });
+        assert_eq!(naming.faces_of(1, &s), Ok(vec![0, 3]));
+        assert_eq!(naming.faces_with_edges(1, &[], &s), Ok(vec![0, 3]));
+        // Entry 4: the edge between side 8 and the cap.
+        assert_eq!(naming.faces_with_edges(1, &[4], &s), Ok(vec![0]));
+        // Entry 5: an edge of side 6; entry 99: not in the table.
+        assert_eq!(naming.faces_with_edges(1, &[5, 99], &s), Ok(vec![0, 3]));
+        assert_eq!(naming.faces_with_edges(1, &[5, 4, 99], &s), Ok(vec![0]));
+        // Both pieces reach the cap by one edge each.
+        s.faces[3].edges.push(12);
+        assert_eq!(naming.faces_with_edges(1, &[4], &s), Ok(vec![0, 3]));
+        // A face of its own name needs no edges.
+        assert_eq!(naming.faces_with_edges(2, &[], &s), Ok(vec![1]));
     }
 
     /// An item's name is its reference record's table entry; an edge
@@ -1693,5 +1908,74 @@ mod tests {
             assert_eq!(state.faces.len(), 1, "{kind}");
             assert_eq!(state.faces[0].edges.len(), 4, "{kind}");
         }
+    }
+
+    /// A fillet's or chamfer's edges may be curved (mitcad#6194), a sheet
+    /// corner's not; an edge input holds the edge's geometry in cm.
+    #[test]
+    fn an_edge_set_of_curved_edges_names_them() {
+        let (dc, first, second) = definitions();
+        let naming = Naming::new(&dc);
+        let mut state = state();
+        for e in state.edges.values_mut() {
+            e.straight = false;
+        }
+        assert_eq!(
+            naming.edge_set_entities(&[first, second], &state),
+            [Ok(11), Ok(12)]
+        );
+        assert!(straight_reference(&state, 11).is_err());
+
+        let geometry = mitcad_f3d_names::EdgeGeometry {
+            mid: [10.0, 0.0, 0.0],
+            length: 40.0,
+            start: [-10.0, 0.0, 0.0],
+            end: [-10.0, 0.0, 0.0],
+            direction: [0.0, 1.0, 0.0],
+        };
+        let round = || Some(vec![[-10.0, 0.0, 0.0], [10.0, 0.0, 0.0]]);
+        let fp = edge_fingerprint(&geometry, round);
+        assert_eq!(fp.mid_point, Some([1.0, 0.0, 0.0]));
+        assert_eq!(fp.length, Some(4.0));
+        assert_eq!(fp.start_point, Some(Some([-1.0, 0.0, 0.0])));
+        let f3d = fp.f3d.unwrap();
+        assert_eq!(f3d.direction, Some([0.0, 1.0, 0.0]));
+        assert_eq!(
+            f3d.loop_points,
+            Some(vec![[-1.0, 0.0, 0.0], [1.0, 0.0, 0.0]])
+        );
+        // The points only of a closed edge.
+        let open = mitcad_f3d_names::EdgeGeometry {
+            end: [10.0, 0.0, 0.0],
+            ..geometry
+        };
+        assert_eq!(
+            edge_fingerprint(&open, round).f3d.unwrap().loop_points,
+            None
+        );
+    }
+
+    /// A flange's face in a newer part: its attribute holds two numbers more,
+    /// which the name holds after the others (mitcad#6194).
+    #[test]
+    fn a_newer_flanges_names_match_its_faces() {
+        let mut fields = vec![2u8, 0, 0];
+        fields.extend(u32s(&[55, 0, 0, 0, 0, 0x0400_0004]));
+        let name = TagName {
+            class: TAG_FLANGE,
+            features: vec![311],
+            context: Vec::new(),
+            fields,
+        };
+        let tag = |numbers: &[i64]| Tag {
+            class: "INV_NMX_FLANGE_TAG".to_owned(),
+            features: vec![311],
+            fields: numbers.to_vec(),
+        };
+        assert!(name.matches(&tag(&[2, 0, 0, 55, 0, 0, 0, 0, 67_108_868])));
+        assert!(!name.matches(&tag(&[2, 0, 0, 55, 0, 0, 0, 0, 67_109_380])));
+        assert!(!name.matches(&tag(&[1, 0, 0, 55, 0, 0, 0, 0, 67_108_868])));
+        // The seven numbers alone, as in older parts.
+        assert!(name.matches(&tag(&[2, 0, 0, 55, 0, 0, 0])));
     }
 }

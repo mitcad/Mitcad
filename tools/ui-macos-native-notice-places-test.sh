@@ -35,7 +35,7 @@ mkdir -p "$MITCAD_TEST_WORK" "$MITCAD_TEST_SHOTS"
 "$cli" run "$here/ui-scripts/notice-places.json" --save "$MITCAD_TEST_WORK/notice-places.mitcad" \
   > "$UI_OUT/setup.log" 2>&1 || { cat "$UI_OUT/setup.log" >&2; exit 1; }
 
-MITCAD_TEST_STEP_MS=100 MITCAD_TEST_INPUT=$here/ui-scripts/native-macos-notice-places.mitcad-ui \
+MITCAD_TEST_INPUT=$here/ui-scripts/native-macos-notice-places.mitcad-ui \
   ui_run_app native-notice-places --ui=native --no-recovery --no-mcp --open "$MITCAD_TEST_WORK/notice-places.mitcad"
 ui_expect_log '^Notice hover highlighted: timeline: ' 'the AppKit Timeline item paints its places'
 ui_expect_log '^Notice hover highlighted: message band: ' 'the AppKit message band paints its places'

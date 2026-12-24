@@ -28,6 +28,8 @@ reqwest = { version = "0.13", default-features = false, features = ["rustls-no-p
 mitcad-model.workspace = true
 # Comparison of two designs or versions (P12c, mitcad#777).
 mitcad-model-diff = { path = "../model-diff" }
+# The running MitCad's version and the name of its data folder (mitcad#5973).
+mitcad-appinfo = { path = "../appinfo" }
 serde.workspace = true
 serde_json.workspace = true
 

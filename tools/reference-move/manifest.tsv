@@ -2526,6 +2526,7 @@ commands.md	1	2	import-export	hand	Deep assemblies import on a stack of their ow
 -	1	2	manufacturing	hand	CAM: 2D Chamfer
 -	1	2	manufacturing	hand	CAM: Pocket and Stock Contours
 -	1	2	manufacturing	hand	CAM: Adaptive Clearing
+-	1	4	manufacturing	hand	CAM: 3D adaptive clearing
 -	1	2	manufacturing	hand	CAM: Rest Machining
 -	1	2	manufacturing	hand	CAM: Drill and holes
 -	1	3	manufacturing	hand	Drilling
@@ -2547,6 +2548,7 @@ commands.md	1	2	import-export	hand	Deep assemblies import on a stack of their ow
 -	1	3	manufacturing	hand	CAM: the next tool selected ahead of its change
 -	1	3	manufacturing	hand	CAM: Haas pre-NGC and the example machine
 -	1	3	manufacturing	hand	CAM: MASSO G3
+-	1	3	manufacturing	hand	CAM: RichAuto DSP
 -	1	2	manufacturing	hand	CAM: turning on a lathe
 -	1	3	manufacturing	hand	Lathe machines
 -	1	3	manufacturing	hand	Lathe tools
@@ -2765,6 +2767,30 @@ commands.md	1	2	import-export	hand	Deep assemblies import on a stack of their ow
 -	1	2	drawing-annotations	hand	A drawing table without a title
 -	1	2	drawing-annotations	hand	Linear dimensions parallel or perpendicular to an edge
 -	1	3	dress-ups	hand	Two roundings across a strip between parallel faces
+commands.md	1	2	simulation	hand	Topology studies: directions, milling, the safety factor and occurrences
+commands.md	1	2	simulation	hand	Simulation studies: the solving device
+commands.md	1	2	simulation	hand	Simulation studies: copies, contours, iso-surfaces, views side by side and coordinate systems
+commands.md	1	2	simulation	hand	Simulation studies: the report's chosen views and a re-solve
+commands.md	1	2	simulation	hand	Simulation studies: results on the reference meshes and meshing time
+commands-3.md	1	2	simulation	hand	Modal and buckling studies
+commands-3.md	1	2	simulation	hand	Simulation studies: contacts between bodies
+commands-3.md	1	2	simulation	hand	Simulation studies: mesh convergence and the mortar tie
+commands-3.md	1	2	simulation	hand	Simulation studies: heat through contacts, thermal inch units
+commands-3.md	1	2	simulation	hand	Nonlinear simulation studies
+commands-3.md	1	2	simulation	hand	Simulation studies: contacts that open and slide, bolt preload
+commands-3.md	1	2	simulation	hand	Simulation studies: bolts found on the design
+commands-3.md	1	2	simulation	hand	Simulation studies: plasticity from the material, tensile strength, plastic bodies
+commands-3.md	1	2	simulation	hand	Simulation studies: Show Mesh, markers and the report
+commands-3.md	1	2	simulation	hand	Topology studies
+commands-3.md	1	2	simulation	hand	Simulation studies: beams, shells and mixed models
+commands-3.md	1	2	simulation	hand	Simulation studies: the GPU
+commands-3.md	1	2	simulation	hand	Simulation studies: bodies where their occurrences place them
+commands-3.md	1	2	simulation	hand	Simulation studies: a component placed more than once
+commands-3.md	1	2	simulation	hand	Simulation studies: glyphs, probes, sections, whole-body mesh sizes and the mesher's reference
+commands-3.md	1	2	simulation	hand	Simulation studies: BUILD joints, sheet metal shells and member diagrams
+commands-2.md	1	2	simulation	hand	Simulation studies
+commands-2.md	1	2	simulation	hand	Thermal simulation studies
+commands-3.md	1	2	simulation	hand	Simulation studies: the analysis mesher's diagnosis
 -	1	3	sheet-metal	hand	Arcs in a Contour Flange's chain
 -	1	3	solid-features	hand	Mirrored components of asymmetric components
 -	1	4	solid-features	hand	Implementation of mirrored components
@@ -2989,6 +3015,9 @@ commands.md	1	3	drafting	hand	`drafting_extents` query
 -	1	2	linked-designs	hand	The linked parameter beside a driven dimension
 -	1	2	build	hand	A sketch's region as a profile's section
 -	1	2	holes-machine-elements	hand	Tapped holes in a sheet laid flat by Unfold
+-	1	2	simulation	hand	Simulation studies: results read from the results folder
+-	1	2	simulation	hand	Simulation studies: the material each study uses for a body
+-	1	2	simulation	hand	Simulation studies: the mesher's notes of a body's mesh
 -	1	4	sheet-metal	hand	Sheet Cut: on a contour roll's curved regions
 -	1	3	sheet-metal	hand	Rounded and bevelled corners of a lofted flange or a contour roll
 -	1	2	core	hand	Dependencies of a design object
@@ -3013,10 +3042,137 @@ commands.md	1	3	drafting	hand	`drafting_extents` query
 -	1	3	drafting	hand	`drafting_file_blocks` query
 -	1	2	core	hand	Drawing Only designs
 -	1	2	dress-ups	hand	Roundings wider than a narrow face: the middle line, the corner rule and the clean-result check
+-	1	2	drawing-views	hand	Previews of views being placed
+-	1	2	face-features	hand	Draft: Move Parting Line
+-	1	2	drafting	hand	2D drafting: Sketch Mode's Dimension on the Model tab
 -	1	2	holes-machine-elements	hand	Recognize Threads
 -	1	3	holes-machine-elements	hand	thread_conversion
+-	1	2	app-and-agents	hand	Project and Design Instructions
+-	1	3	app-and-agents	hand	AI assistant content: what an assistant may read
 -	1	2	face-features	hand	Shell refused at a corner is not tried again with a seam moved
 -	1	2	solid-features	hand	Copies placed by their parameter steps
 -	1	2	dress-ups	hand	A narrow strip's pointed section swept round a rounded corner
+-	1	2	sheet-metal	hand	Insert Sheet Parts
+-	1	3	sheet-metal	hand	Insert Sheet Parts: the source sketch
+-	1	3	sheet-metal	hand	Insert Sheet Parts: the parts
+-	1	3	sheet-metal	hand	Insert Sheet Parts: parts of one shape
+-	1	3	sheet-metal	hand	Insert Sheet Parts: Keep Layout
 -	1	2	core	hand	A sketch's brief definition
 -	1	3	sheet-metal	hand	sheet_bump_bend
+-	1	2	assemblies	hand	An occurrence's origin drawn by its eye
+-	1	2	sketch-geometry	hand	Tangent arcs from a point where curves meet
+-	1	2	face-features	hand	Move Face and Offset Face past a smooth edge of a face around them
+-	1	2	sweeps-surfaces	hand	Boundary Surface through chains of tangent curves
+-	1	2	import-export	hand	XT import
+-	1	2	drawing-views	hand	Title block lines' Width, Pattern and Pattern Scale
+-	1	2	sweeps-surfaces	hand	Keep Opening: a loft between two faces' openings
+-	1	2	manufacturing	hand	CAM: V-Carve
+-	1	2	sketch-geometry	hand	A sketch's plane, read alone
+-	1	2	sweeps-surfaces	hand	Exact sides along a path's lines and arcs
+-	1	2	assemblies	hand	Ground first component
+-	1	2	drawing-annotations	hand	Snap to Grid for a new view's place and a viewing arrow
+-	1	2	manufacturing	hand	CAM: V-Carve Clearance
+-	1	2	dress-ups	hand	Where a walk along the edges stopped
+-	1	2	sketch-geometry	hand	Tangent arcs from partway along a curve
+-	1	2	drawing-annotations	hand	Drawing sketches
+-	1	3	drawing-annotations	hand	Editing overlays of a drawing sketch
+-	1	3	drawing-annotations	hand	The design sketch's commands on a drawing sketch
+-	1	2	parameters	hand	A design's file name as a computed value
+-	1	2	drawing-annotations	hand	Leaders and offsets between a sheet's views
+-	1	3	drawing-annotations	hand	`add_drawing_link`
+-	1	3	drawing-annotations	hand	`edit_drawing_link`
+-	1	3	drawing-annotations	hand	`delete_drawing_link`
+-	1	3	drawing-annotations	hand	`drawing_links` query
+-	1	3	drawing-annotations	hand	`drawing_link_distance` query
+-	1	3	drawing-annotations	hand	`drafting_viewport_snap` query
+-	1	2	construction-measure	hand	Mass property overrides
+-	1	2	assemblies	hand	The first inserted occurrence grounded
+-	1	2	manufacturing	hand	CAM: V-Carve's whole sketches, typed text and letters
+-	1	2	drawing-views	hand	Hidden lines and center marks in drawing views
+-	1	2	manufacturing	hand	Waterline Finishing's Ramp
+-	1	2	sweeps-surfaces	hand	Loft matching points, tangency at inner sections and connection lines
+-	1	3	sheet-metal	hand	Unfold and Refold of chosen arcs of a Contour Roll
+-	1	2	assemblies	hand	Asking before moving components off assembly constraints
+-	1	2	manufacturing	hand	CAM: Horizontal Finishing
+-	1	2	dress-ups	hand	A narrow strip's rims running on into earlier roundings
+-	1	2	manufacturing	hand	CAM: Helical Bore
+-	1	3	manufacturing	hand	A Helical Bore's kind
+-	1	3	manufacturing	hand	A Helical Bore's holes and their bottoms
+-	1	3	manufacturing	hand	What a Helical Bore refuses
+-	1	3	manufacturing	hand	Helical Bore in Make Hole Operations
+-	1	3	manufacturing	hand	The helix in the programs
+-	1	2	drawing-views	hand	Model space view numbers
+-	1	2	printing	hand	Print appearances
+-	1	2	linked-designs	hand	The index of a library
+-	1	2	solid-features	hand	The symmetry test of mirrored components
+-	1	3	solid-features	hand	Implementation of the symmetry test
+-	1	4	sheet-metal	hand	Bump Bending: the replaced bend's reliefs
+-	1	2	drafting	hand	2D drafting: the Quick Select and Image Adjust dialogs
+-	1	3	drafting	hand	`drafting_quick_select_choices` query
+-	1	2	manufacturing	hand	CAM: Round Finishing
+-	1	2	drawing-views	hand	A point that slides along a line to the grid
+-	1	2	holes-machine-elements	hand	Holes of a sketch started on a face or plane
+-	1	2	import-export	hand	A quote package for a manufacturing service
+-	1	2	build	hand	Text options of a placed part
+-	1	2	construction-measure	hand	Surface type analysis
+-	1	3	build	hand	A connector's fasteners keep clear of each other
+-	1	2	sketch-geometry	hand	Where a sketch edit shows the components
+-	1	2	linked-designs	hand	Linked designs and the result store
+-	1	2	sketch-projections	hand	Geometry a later feature moves
+-	1	2	linked-designs	hand	Order lists
+-	1	2	documents	hand	MitCad Cloud: settings sync
+-	1	3	drawing-annotations	hand	Circles seen tilted
+-	1	2	sweeps-surfaces	hand	Surface Sweep: exact sides along a path's lines and arcs
+-	1	2	linked-designs	hand	Votes and reports of Community components
+-	1	2	sketch-3d	hand	Moving and copying 3D sketch geometry
+-	1	2	linked-designs	hand	My Part Numbers
+-	1	3	linked-designs	hand	Rows read without evaluating the design
+-	1	2	drawing-annotations	hand	The revision table's place
+-	1	3	sheet-metal	hand	Sheet Cut: Projected
+-	1	2	documents	hand	MitCad Cloud: links to a library's component
+-	1	2	drawing-views	hand	Bodies and components hidden in a view
+-	1	2	documents	hand	MitCad Cloud: a trial version's channel
+-	1	2	core	hand	The material a preview removes
+-	1	3	sweeps-surfaces	hand	flatten
+-	1	4	import-export	hand	The folds of a flattened body
+-	1	2	dress-ups	hand	A rounding of an edge that ends in an earlier rounding
+-	1	2	holes-machine-elements	hand	Parallel internal pipe threads Rp
+-	1	2	simulation	hand	Simulation studies: a convection or a radiation on whole bodies
+-	1	2	simulation	hand	Simulation studies: print strength
+-	1	2	simulation	hand	Simulation studies: an optimized infill
+-	1	2	printing	hand	Infill Zones: infill_zones
+-	1	2	simulation	hand	Simulation studies: propeller performance
+-	1	2	simulation	hand	Simulation studies: airflow
+-	1	2	simulation	hand	Simulation studies: pump performance
+-	1	2	simulation	hand	Simulation studies: aerodynamics of an aircraft
+-	1	2	simulation	hand	Simulation studies: test flight
+-	1	2	simulation	hand	Simulation studies: an aircraft's air forces in any flight
+-	1	2	simulation	hand	Simulation studies: parameters, kept results and ranges
+-	1	2	simulation	hand	Simulation studies: load cases, forces by geometry, reactions and the mesh before the solve
+-	1	2	simulation	hand	Simulation studies: elastic supports, point masses, liquids and areas
+-	1	2	simulation	hand	Thermal studies over time
+-	1	2	simulation	hand	Simulation studies: fatigue
+-	1	2	linked-designs	hand	Libraries for Pro and Enterprise subscribers
+-	1	3	build	hand	A connector's fasteners taken off and put in again
+-	1	2	printing	hand	Bodies sent as one part
+-	1	2	printing	hand	A print project's nozzle type
+-	1	2	drafting	hand	The Symbol Library
+-	1	3	drafting	hand	`symbols` query
+-	1	3	drafting	hand	`symbol_picture` query
+-	1	3	drafting	hand	`symbol_selection` query
+-	1	3	drafting	hand	`symbol_origin` query
+-	1	3	drafting	hand	`symbol_import` query
+-	1	2	linked-designs	hand	Placing on a hole frame
+-	1	2	simulation	hand	Simulation studies: experimental
+-	1	2	simulation	hand	Simulation studies: wood
+-	1	2	simulation	hand	Simulation studies: strengths, warnings and values inside the bodies
+-	1	2	simulation	hand	Simulation studies: axes that follow the design
+-	1	2	assemblies	hand	Pairs whose overlap could not be computed
+-	1	2	dress-ups	hand	Roundings and bevels over holes beside a concave edge
+-	1	2	dress-ups	hand	A rounding beside an earlier rounding it takes away
+-	1	2	manufacturing	hand	CAM: Trace
+-	1	2	manufacturing	hand	CAM: Thread Milling
+-	1	3	manufacturing	hand	A Thread Milling's kind
+-	1	3	manufacturing	hand	A Thread Milling's worked out values
+-	1	3	manufacturing	hand	What a Thread Milling refuses
+-	1	2	manufacturing	hand	CAM: Deburr

@@ -2,7 +2,10 @@
 //! Small XT bodies made with the writer, for tests here and in the
 //! `.sldprt` reader: a cube (planes and lines, one face coloured) and a
 //! cylinder (its two circular edges ring edges without vertices), as a
-//! part (the body the root) or a partition (a world holding the body).
+//! part (the body the root) or a partition (a world holding the body);
+//! and as XT files (mitcad#5979) in the text form or neutral binary, a
+//! cube with a face on foreign geometry, and an assembly of two instances
+//! of one named cube.
 
 use crate::read::Value;
 use crate::schema::node;
@@ -53,7 +56,7 @@ fn frame(ids: &mut Ids, partition: bool) -> Frame {
     }
 }
 
-fn write_frame(w: &mut Writer, f: &Frame, first_face: u32) {
+fn write_frame(w: &mut Writer, f: &Frame, first_face: u32, attributes: u32) {
     if let Some(world) = f.world {
         w.node(base_node(
             node::WORLD,
@@ -68,6 +71,7 @@ fn write_frame(w: &mut Writer, f: &Frame, first_face: u32) {
             ("body_type", Value::Int(1)),
             ("region", p(f.void_region)),
             ("owner", p(f.world.unwrap_or(0))),
+            ("attributes_groups", p(attributes)),
         ],
     ));
     w.node(base_node(
@@ -130,8 +134,23 @@ pub fn version_17_cube(size: f64, partition: bool) -> Vec<u8> {
 }
 
 fn cube_written(size: f64, partition: bool, mut w: Writer) -> Vec<u8> {
-    let mut ids = Ids(0);
-    let f = frame(&mut ids, partition);
+    cube_nodes(&mut w, &mut Ids(0), size, partition, Extras::default());
+    w.finish()
+}
+
+/// What a test body carries besides its geometry (mitcad#5979).
+#[derive(Clone, Copy, Default)]
+struct Extras<'a> {
+    /// The body's name (`SDL/TYSA_NAME`).
+    name: Option<&'a str>,
+    /// The first face's surface foreign geometry, which the converter does
+    /// not read.
+    foreign_face: bool,
+}
+
+/// The cube's nodes, their indices from `ids` on; the body's index.
+fn cube_nodes(w: &mut Writer, ids: &mut Ids, size: f64, partition: bool, extras: Extras) -> u32 {
+    let f = frame(ids, partition);
     let corner = |i: usize| {
         [
             (i & 1) as f64 * size,
@@ -173,8 +192,9 @@ fn cube_written(size: f64, partition: bool, mut w: Writer) -> Vec<u8> {
     let colour = [ids.next(), ids.next(), ids.next(), ids.next()];
     let face_id = [ids.next(), ids.next(), ids.next(), ids.next()];
     let later_id = [ids.next(), ids.next()];
+    let name_ids = extras.name.map(|_| NameIds::new(ids));
 
-    write_frame(&mut w, &f, face_ids[0]);
+    write_frame(w, &f, face_ids[0], name_ids.map_or(0, |n| n.attribute));
     for (i, (corners, normal)) in faces.iter().enumerate() {
         let x_axis = if normal[2].abs() > 0.5 {
             [1.0, 0.0, 0.0]
@@ -200,17 +220,29 @@ fn cube_written(size: f64, partition: bool, mut w: Writer) -> Vec<u8> {
             loop_ids[i],
             &[("fin", p(fin_ids[i][0])), ("face", p(face_ids[i]))],
         ));
-        w.node(base_node(
-            node::PLANE,
-            plane_ids[i],
-            &[
-                ("owner", p(face_ids[i])),
-                ("sense", c(b'+')),
-                ("pvec", v(corner(corners[0]))),
-                ("normal", v(*normal)),
-                ("x_axis", v(x_axis)),
-            ],
-        ));
+        if i == 0 && extras.foreign_face {
+            w.node(base_node(
+                node::PE_SURF,
+                plane_ids[i],
+                &[
+                    ("owner", p(face_ids[i])),
+                    ("sense", c(b'+')),
+                    ("type", c(b'E')),
+                ],
+            ));
+        } else {
+            w.node(base_node(
+                node::PLANE,
+                plane_ids[i],
+                &[
+                    ("owner", p(face_ids[i])),
+                    ("sense", c(b'+')),
+                    ("pvec", v(corner(corners[0]))),
+                    ("normal", v(*normal)),
+                    ("x_axis", v(x_axis)),
+                ],
+            ));
+        }
         for k in 0..4 {
             let (a, b) = (corners[k], corners[(k + 1) % 4]);
             let e = edges
@@ -373,14 +405,209 @@ fn cube_written(size: f64, partition: bool, mut w: Writer) -> Vec<u8> {
         values,
         &[("values", Value::Reals(vec![1.0, 0.0, 0.0]))],
     ));
-    w.finish()
+    if let (Some(n), Some(name)) = (name_ids, extras.name) {
+        n.write(w, f.body, name);
+    }
+    f.body
+}
+
+/// The nodes of a name attribute (`SDL/TYSA_NAME`): the attribute, its
+/// definition, the definition's name and the characters.
+#[derive(Clone, Copy)]
+struct NameIds {
+    attribute: u32,
+    definition: u32,
+    identifier: u32,
+    values: u32,
+}
+
+impl NameIds {
+    fn new(ids: &mut Ids) -> NameIds {
+        NameIds {
+            attribute: ids.next(),
+            definition: ids.next(),
+            identifier: ids.next(),
+            values: ids.next(),
+        }
+    }
+
+    /// Writes the attribute naming `owner` `name`.
+    fn write(self, w: &mut Writer, owner: u32, name: &str) {
+        w.node(base_node(
+            node::ATTRIBUTE,
+            self.attribute,
+            &[
+                ("definition", p(self.definition)),
+                ("owner", p(owner)),
+                ("fields", Value::Ptrs(vec![self.values])),
+            ],
+        ));
+        w.node(base_node(
+            node::ATTRIB_DEF,
+            self.definition,
+            &[
+                ("identifier", p(self.identifier)),
+                ("type_id", Value::Int(8017)),
+                ("fields", Value::Ints(vec![3])),
+            ],
+        ));
+        w.node(base_node(
+            node::ATT_DEF_ID,
+            self.identifier,
+            &[("string", Value::Text(crate::assembly::NAME.into()))],
+        ));
+        w.node(base_node(
+            node::CHAR_VALUES,
+            self.values,
+            &[("values", Value::Text(name.into()))],
+        ));
+    }
+}
+
+/// The cube as an XT file (mitcad#5979): the text form (`.x_t`) or neutral
+/// binary (`.x_b`), after the block of `**`-lines a file begins with.
+pub fn cube_file(size: f64, text: bool) -> Vec<u8> {
+    let mut w = if text {
+        Writer::text_part()
+    } else {
+        Writer::part(true)
+    };
+    cube_nodes(&mut w, &mut Ids(0), size, false, Extras::default());
+    w.finish_file()
+}
+
+/// The cube as an XT file whose first face lies on foreign geometry,
+/// which the converter does not read (mitcad#5979).
+pub fn foreign_face_cube_file(size: f64, text: bool) -> Vec<u8> {
+    let mut w = if text {
+        Writer::text_part()
+    } else {
+        Writer::part(true)
+    };
+    let extras = Extras {
+        foreign_face: true,
+        ..Extras::default()
+    };
+    cube_nodes(&mut w, &mut Ids(0), size, false, extras);
+    w.finish_file()
+}
+
+/// The cylinder as an XT file (mitcad#5979), as [`cube_file`].
+pub fn cylinder_file(radius: f64, height: f64, text: bool) -> Vec<u8> {
+    let mut w = if text {
+        Writer::text_part()
+    } else {
+        Writer::part(true)
+    };
+    cylinder_nodes(&mut w, &mut Ids(0), radius, height, false);
+    w.finish_file()
+}
+
+/// The placements of [`assembly_file`]'s two instances, in model units
+/// (metres), rows of `[m0, m1, m2, t]` (`p' = M p + t`): the first 100 mm
+/// along x; the second a quarter turn about z, 50 mm along y and 20 mm up.
+pub const ASSEMBLY_PLACEMENTS: [[[f64; 4]; 3]; 2] = [
+    [
+        [1.0, 0.0, 0.0, 0.1],
+        [0.0, 1.0, 0.0, 0.0],
+        [0.0, 0.0, 1.0, 0.0],
+    ],
+    [
+        [0.0, -1.0, 0.0, 0.0],
+        [1.0, 0.0, 0.0, 0.05],
+        [0.0, 0.0, 1.0, 0.02],
+    ],
+];
+
+/// An assembly as an XT file (mitcad#5979): its root an assembly named
+/// `Frame` with two instances of one part, a 10 mm cube named `Block`
+/// (one face red), at [`ASSEMBLY_PLACEMENTS`].
+pub fn assembly_file(text: bool) -> Vec<u8> {
+    let mut w = if text {
+        Writer::text_part()
+    } else {
+        Writer::part(true)
+    };
+    let mut ids = Ids(0);
+    let assembly = ids.next();
+    let instances = [ids.next(), ids.next()];
+    let transforms = [ids.next(), ids.next()];
+    let name = NameIds::new(&mut ids);
+    let body_first = ids.0 + 1;
+    w.node(base_node(
+        node::ASSEMBLY,
+        assembly,
+        &[
+            ("highest_node_id", Value::Int(100)),
+            ("attributes_groups", p(name.attribute)),
+            ("res_size", Value::Real(1000.0)),
+            ("res_linear", Value::Real(1e-8)),
+            ("state", Value::Int(1)),
+            ("type", Value::Int(1)),
+            ("sub_instance", p(instances[0])),
+        ],
+    ));
+    for (k, (&instance, &transform)) in instances.iter().zip(&transforms).enumerate() {
+        let other = instances[1 - k];
+        w.node(base_node(
+            node::INSTANCE,
+            instance,
+            &[
+                ("node_id", Value::Int(i64::from(instance))),
+                ("type", Value::Int(1)),
+                ("part", p(body_first)),
+                ("transform", p(transform)),
+                ("assembly", p(assembly)),
+                ("next_in_part", p(if k == 0 { other } else { 0 })),
+                ("prev_in_part", p(if k == 1 { other } else { 0 })),
+                ("next_of_part", p(if k == 0 { other } else { 0 })),
+                ("prev_of_part", p(if k == 1 { other } else { 0 })),
+            ],
+        ));
+        let rows = ASSEMBLY_PLACEMENTS[k];
+        let rotation: Vec<f64> = rows.iter().flat_map(|r| r[..3].to_vec()).collect();
+        w.node(base_node(
+            node::TRANSFORM,
+            transform,
+            &[
+                ("node_id", Value::Int(i64::from(transform))),
+                ("owner", p(instance)),
+                ("rotation_matrix", Value::Reals(rotation)),
+                (
+                    "translation_vector",
+                    v([rows[0][3], rows[1][3], rows[2][3]]),
+                ),
+                ("scale", Value::Real(1.0)),
+                ("flag", Value::Int(if k == 0 { 1 } else { 3 })),
+                ("perspective_vector", v([0.0; 3])),
+            ],
+        ));
+    }
+    name.write(&mut w, assembly, "Frame");
+    let extras = Extras {
+        name: Some("Block"),
+        ..Extras::default()
+    };
+    let body = cube_nodes(&mut w, &mut ids, 0.01, false, extras);
+    debug_assert_eq!(body, body_first);
+    w.finish_file()
 }
 
 /// A cylinder of `radius` and `height` metres on the xy plane about z:
 /// its circular edges are ring edges.
 pub fn cylinder(radius: f64, height: f64, partition: bool) -> Vec<u8> {
-    let mut ids = Ids(0);
-    let f = frame(&mut ids, partition);
+    let mut w = if partition {
+        Writer::partition(true)
+    } else {
+        Writer::part(true)
+    };
+    cylinder_nodes(&mut w, &mut Ids(0), radius, height, partition);
+    w.finish()
+}
+
+/// The cylinder's nodes, their indices from `ids` on.
+fn cylinder_nodes(w: &mut Writer, ids: &mut Ids, radius: f64, height: f64, partition: bool) {
+    let f = frame(ids, partition);
     let [bottom, top, side] = [ids.next(), ids.next(), ids.next()];
     let [bottom_loop, top_loop, side_bottom_loop, side_top_loop] =
         [ids.next(), ids.next(), ids.next(), ids.next()];
@@ -389,12 +616,7 @@ pub fn cylinder(radius: f64, height: f64, partition: bool) -> Vec<u8> {
     let [bottom_circle, top_circle] = [ids.next(), ids.next()];
     let [fin_bottom, fin_side_bottom, fin_top, fin_side_top] =
         [ids.next(), ids.next(), ids.next(), ids.next()];
-    let mut w = if partition {
-        Writer::partition(true)
-    } else {
-        Writer::part(true)
-    };
-    write_frame(&mut w, &f, bottom);
+    write_frame(w, &f, bottom, 0);
     let face = |id: u32, l: u32, s: u32, next: u32| {
         base_node(
             node::FACE,
@@ -508,5 +730,4 @@ pub fn cylinder(radius: f64, height: f64, partition: bool) -> Vec<u8> {
     ));
     w.node(fin(fin_top, top_loop, fin_side_top, top_edge, b'+'));
     w.node(fin(fin_side_top, side_top_loop, fin_top, top_edge, b'-'));
-    w.finish()
 }

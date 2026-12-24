@@ -18,6 +18,8 @@
 //   valid closed ring, its ends joined; a row of ten hexagonal tiles joined
 //   into one body likewise; two strips side by side at the radius of their
 //   combined width meet without a gap; 180 degrees makes half a ring.
+// - (mitcad#5803) A ring of six wrapped tiles with holes, joined, wrapped
+//   again round another axis: one valid solid, its faces under their names.
 
 #include <cmath>
 #include <cstdio>
@@ -31,6 +33,7 @@
 #include <BRepAlgoAPI_Fuse.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
 #include <BRepBuilderAPI_MakePolygon.hxx>
+#include <BRepBuilderAPI_Transform.hxx>
 #include <BRepCheck_Analyzer.hxx>
 #include <BRepGProp.hxx>
 #include <BRepPrimAPI_MakeBox.hxx>
@@ -47,9 +50,11 @@
 #include <TopoDS_Edge.hxx>
 #include <TopoDS_Vertex.hxx>
 #include <gp.hxx>
+#include <gp_Ax1.hxx>
 #include <gp_Ax2.hxx>
 #include <gp_Dir.hxx>
 #include <gp_Pnt.hxx>
+#include <gp_Trsf.hxx>
 #include <gp_Vec.hxx>
 
 #include "bundled_test.hpp"
@@ -337,6 +342,73 @@ void test_tile_ring() {
   CHECK_NEAR_TOL(volume(ring->occt()), plan * (2.0 + 2.0 / radius), 1e-5);
 }
 
+// (mitcad#5803, MitCad Cloud report 2249's case) A ring wrapped again: the
+// plate with its hole bent round the axis along y at R = 120 / 2 pi (a
+// sixth of a turn), six copies of it turned about that axis and joined
+// into one ring, the faces on one surface merged (as Combine's join does:
+// the bottoms and tops whole cylinders, the sides whole annuli), then the
+// ring bent once more, round an axis along z 120 from the plane x = 0
+// through its middle (across the second axis is y, the ring's width; the
+// ring reaches 21 on both sides of the plane). One valid solid with every
+// face of the ring under its name once, of the volume the map's stretch
+// gives (the ring's volume times 1 + h / R at its centroid's h); the ring
+// as it was.
+void test_ring_wrapped_again() {
+  const double first = 120.0 / (2.0 * kPi);
+  const g::ShapePtr tile = g::wrap_body(*plate(6.0), below(first));
+  CHECK(tile != nullptr);
+  if (!tile) {
+    return;
+  }
+  TopoDS_Shape joined = tile->occt();
+  for (int k = 1; k < 6; ++k) {
+    gp_Trsf turn;
+    turn.SetRotation(gp_Ax1(gp_Pnt(0, 0, -first), gp::DY()), k * kPi / 3.0);
+    joined = BRepAlgoAPI_Fuse(joined, BRepBuilderAPI_Transform(tile->occt(), turn, true).Shape()).Shape();
+  }
+  ShapeUpgrade_UnifySameDomain unify(joined, true, true, false);
+  unify.Build();
+  joined = unify.Shape();
+  CHECK(BRepCheck_Analyzer(joined).IsValid());
+  CHECK(solids(joined) == 1);
+  std::vector<g::Shape::NamedFace> names;
+  int count = 0;
+  for (TopExp_Explorer f(joined, TopAbs_FACE); f.More(); f.Next()) {
+    names.push_back({f.Current(), {"R:" + std::to_string(count++)}});
+  }
+  const g::ShapePtr ring = std::make_shared<g::Shape>(joined, names);
+  const double before = volume(ring->occt());
+  GProp_GProps props;
+  BRepGProp::VolumeProperties(ring->occt(), props);
+  const double radius = 120.0;
+  g::WrapBodySpec spec;
+  spec.origin = {0, 0, 0};
+  spec.along = {0, 0, 1};
+  spec.away = {1, 0, 0};
+  spec.radius = radius;
+  const g::ShapePtr again = g::wrap_body(*ring, spec);
+  CHECK(again != nullptr);
+  if (!again) {
+    return;
+  }
+  CHECK(BRepCheck_Analyzer(again->occt()).IsValid());
+  CHECK(solids(again->occt()) == 1);
+  CHECK(again->face_count() == ring->face_count());
+  int lost = 0;
+  for (int i = 0; i < count; ++i) {
+    if (again->find_faces("R:" + std::to_string(i)).size() != 1) {
+      ++lost;
+    }
+  }
+  if (lost != 0) {
+    std::printf("wrap_body ring wrapped again: %d of %d faces not found once by their names\n", lost, count);
+  }
+  CHECK(lost == 0);
+  CHECK_NEAR_TOL(volume(again->occt()), before * (1.0 + props.CentreOfMass().X() / radius), 1e-5);
+  CHECK_NEAR(volume(ring->occt()), before);
+  CHECK(ring->face_count() == count);
+}
+
 // (mitcad#5420) Two strips 100 across side by side, wrapped at the radius
 // 200 / 2 pi their combined width gives: each half a ring, the first's
 // start and the second's end meeting without a gap (both have the corner
@@ -394,6 +466,7 @@ MITCAD_BUNDLED_TEST(wrap_body) {
   test::guarded("full turn", test::test_full_turn);
   test::guarded("tile ring", test::test_tile_ring);
   test::guarded("meeting ends", test::test_meeting_ends);
+  test::guarded("ring wrapped again", test::test_ring_wrapped_again);
   if (test::failures == 0) {
     std::puts("test_wrap_body: all checks passed");
   }

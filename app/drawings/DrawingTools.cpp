@@ -1183,6 +1183,238 @@ void addAnnotationTools(QVector<DrawingToolDef>& tools) {
                 &surfaceFinish, false, QString(), &onePick, &finishType, true});
 }
 
+// --- Drawing sketches (mitcad#5811) -----------------------------------------
+
+// One edit of the open sketch; nothing without one.
+QJsonObject sketchEdit(const QJsonObject& edit) {
+  const SketchSession& open = activeSketch();
+  if (open.view <= 0) {
+    return {};
+  }
+  return {{QStringLiteral("cmd"), QStringLiteral("edit_drawing_sketch")},
+          {QStringLiteral("drawing"), open.drawing},
+          {QStringLiteral("view"), open.view},
+          {QStringLiteral("sketch"), open.sketch},
+          {QStringLiteral("edits"), QJsonArray{edit}}};
+}
+
+// Drawing Sketch: a new sketch of the view clicked, its lines projected.
+QJsonObject newSketch(const QString& drawing, int /*sheet*/, const ToolPicks& picks,
+                      const QHash<QString, QString>& /*options*/) {
+  if (picks.view <= 0) {
+    return {};
+  }
+  return {{QStringLiteral("cmd"), QStringLiteral("add_drawing_sketch")},
+          {QStringLiteral("drawing"), drawing},
+          {QStringLiteral("view"), picks.view},
+          {QStringLiteral("project"), true}};
+}
+
+QJsonObject sketchLineEdit(const QString& /*drawing*/, int /*sheet*/, const ToolPicks& picks,
+                           const QHash<QString, QString>& /*options*/) {
+  if (picks.points.size() < 2 || picks.points[0] == picks.points[1]) {
+    return {};
+  }
+  return sketchEdit({{QStringLiteral("op"), QStringLiteral("line")},
+                     {QStringLiteral("points"), QJsonArray{point(picks.points[0]), point(picks.points[1])}}});
+}
+
+QJsonObject sketchCircleEdit(const QString& /*drawing*/, int /*sheet*/, const ToolPicks& picks,
+                             const QHash<QString, QString>& /*options*/) {
+  if (picks.points.size() < 2 || picks.points[0] == picks.points[1]) {
+    return {};
+  }
+  return sketchEdit({{QStringLiteral("op"), QStringLiteral("circle")},
+                     {QStringLiteral("center"), point(picks.points[0])},
+                     {QStringLiteral("through"), point(picks.points[1])}});
+}
+
+QJsonObject sketchRectangleEdit(const QString& /*drawing*/, int /*sheet*/, const ToolPicks& picks,
+                                const QHash<QString, QString>& /*options*/) {
+  if (picks.points.size() < 2 || std::abs(picks.points[0].x() - picks.points[1].x()) < 1e-9 ||
+      std::abs(picks.points[0].y() - picks.points[1].y()) < 1e-9) {
+    return {};
+  }
+  return sketchEdit({{QStringLiteral("op"), QStringLiteral("rectangle")},
+                     {QStringLiteral("corners"), QJsonArray{point(picks.points[0]), point(picks.points[1])}}});
+}
+
+// The edit of one click at a sheet point: `op` with `at`.
+QJsonObject sketchClick(const QString& op, const ToolPicks& picks) {
+  if (picks.points.isEmpty()) {
+    return {};
+  }
+  return sketchEdit({{QStringLiteral("op"), op}, {QStringLiteral("at"), point(picks.points.first())}});
+}
+
+QJsonObject sketchProjectEdit(const QString& /*drawing*/, int /*sheet*/, const ToolPicks& picks,
+                              const QHash<QString, QString>& /*options*/) {
+  return sketchClick(QStringLiteral("project"), picks);
+}
+
+QJsonObject sketchHideEdit(const QString& /*drawing*/, int /*sheet*/, const ToolPicks& picks,
+                           const QHash<QString, QString>& /*options*/) {
+  return sketchClick(QStringLiteral("hide"), picks);
+}
+
+QJsonObject sketchDeleteEdit(const QString& /*drawing*/, int /*sheet*/, const ToolPicks& picks,
+                             const QHash<QString, QString>& /*options*/) {
+  return sketchClick(QStringLiteral("delete"), picks);
+}
+
+// Sketch Constraint: its Type between the two clicks' items; Horizontal
+// and Vertical take the first click's line alone.
+QJsonObject sketchConstrainEdit(const QString& /*drawing*/, int /*sheet*/, const ToolPicks& picks,
+                                const QHash<QString, QString>& options) {
+  if (picks.points.size() < 2) {
+    return {};
+  }
+  const QString kind = toolOption("drawing.sketch_constraint", options, "type");
+  QJsonArray at{point(picks.points[0])};
+  if (kind != QStringLiteral("horizontal") && kind != QStringLiteral("vertical")) {
+    at.append(point(picks.points[1]));
+  }
+  return sketchEdit({{QStringLiteral("op"), QStringLiteral("constrain")},
+                     {QStringLiteral("kind"), kind},
+                     {QStringLiteral("at"), at}});
+}
+
+// Sketch Dimension: one item clicked twice for its size, or two items; its
+// Value as typed (in the design's units without one), or what it
+// measures when left empty.
+QJsonObject sketchDimensionEdit(const QString& /*drawing*/, int /*sheet*/, const ToolPicks& picks,
+                                const QHash<QString, QString>& options) {
+  if (picks.points.size() < 2) {
+    return {};
+  }
+  QJsonObject edit{{QStringLiteral("op"), QStringLiteral("dimension_at")},
+                   {QStringLiteral("at"), QJsonArray{point(picks.points[0]), point(picks.points[1])}}};
+  const QString value = toolOption("drawing.sketch_dimension", options, "value").trimmed();
+  if (!value.isEmpty()) {
+    edit.insert(QStringLiteral("value"), value);
+  }
+  return sketchEdit(edit);
+}
+
+// Line Type: the Width and the Pattern of the line clicked, each unless
+// Unchanged; a projected line's in its view.
+QJsonObject sketchLineTypeEdit(const QString& /*drawing*/, int /*sheet*/, const ToolPicks& picks,
+                               const QHash<QString, QString>& options) {
+  if (picks.points.isEmpty()) {
+    return {};
+  }
+  QJsonObject edit{{QStringLiteral("op"), QStringLiteral("pen")}, {QStringLiteral("at"), point(picks.points.first())}};
+  const QString width = toolOption("drawing.sketch_line_type", options, "width");
+  const QString pattern = toolOption("drawing.sketch_line_type", options, "pattern");
+  if (width != QStringLiteral("unchanged")) {
+    edit.insert(QStringLiteral("width"), width);
+  }
+  if (pattern != QStringLiteral("unchanged")) {
+    edit.insert(QStringLiteral("pattern"), pattern);
+  }
+  if (edit.size() == 2) {
+    return {};
+  }
+  return sketchEdit(edit);
+}
+
+// Hatch Fill: the drawing's Hatch, in the open sketch.
+QJsonObject sketchHatchEdit(const QString& /*drawing*/, int /*sheet*/, const ToolPicks& picks,
+                            const QHash<QString, QString>& options) {
+  if (picks.points.isEmpty()) {
+    return {};
+  }
+  bool number = false;
+  const double spacing = toolOption("drawing.sketch_hatch", options, "spacing").trimmed().toDouble(&number);
+  if (!number || !(spacing > 0.0)) {
+    return {};
+  }
+  return sketchEdit({{QStringLiteral("op"), QStringLiteral("hatch")},
+                     {QStringLiteral("at"), point(picks.points.first())},
+                     {QStringLiteral("angle"), toolOption("drawing.sketch_hatch", options, "angle").toInt()},
+                     {QStringLiteral("spacing"), spacing}});
+}
+
+void addSketchTools(QVector<DrawingToolDef>& tools) {
+  const auto choice = [](const QString& id, const QString& label, const QList<QPair<QString, QString>>& choices,
+                         const QString& value) {
+    return ToolOption{id, label, ToolOption::Kind::Choice, choices, value};
+  };
+  const QPair<QString, QString> unchanged{QStringLiteral("unchanged"), Text::tr("Unchanged")};
+  tools.append({QStringLiteral("drawing.sketch"), Text::tr("Drawing Sketch"), QStringLiteral("sketch"),
+                Text::tr("Sketches in a view at true size, with constraints and dimensions"), SheetPick::Point,
+                Text::tr("Click the view to sketch in"), {}, &newSketch, false, QString(), nullptr, nullptr, false});
+  tools.append({QStringLiteral("drawing.sketch_line"), Text::tr("Sketch Line"), QStringLiteral("line"),
+                Text::tr("Draws a line in the open drawing sketch"), SheetPick::Segment,
+                Text::tr("Click the line's two ends"), {}, &sketchLineEdit, false, QString(), nullptr, nullptr, true});
+  tools.append({QStringLiteral("drawing.sketch_circle"), Text::tr("Sketch Circle"), QStringLiteral("circle"),
+                Text::tr("Draws a circle in the open drawing sketch"), SheetPick::CirclePoints,
+                Text::tr("Click the center, then a point on the circle"), {}, &sketchCircleEdit, false, QString(),
+                nullptr, nullptr, true});
+  tools.append({QStringLiteral("drawing.sketch_rectangle"), Text::tr("Sketch Rectangle"), QStringLiteral("rectangle"),
+                Text::tr("Draws a rectangle in the open drawing sketch"), SheetPick::Corners,
+                Text::tr("Click two opposite corners"), {}, &sketchRectangleEdit, false, QString(), nullptr, nullptr,
+                true});
+  tools.append({QStringLiteral("drawing.sketch_project"), Text::tr("Project"), QStringLiteral("sketch-project"),
+                Text::tr("Brings an edge of the view into the open sketch, linked to it"), SheetPick::Point,
+                Text::tr("Click an edge of the view"), {}, &sketchProjectEdit, false, QString(), nullptr, nullptr,
+                true});
+  tools.append({QStringLiteral("drawing.sketch_constraint"), Text::tr("Sketch Constraint"), QStringLiteral("constraint"),
+                Text::tr("Holds items of the open sketch to one another"), SheetPick::Segment,
+                Text::tr("Click the first item, then the second (Horizontal and Vertical: the line, then anywhere)"),
+                {choice(QStringLiteral("type"), Text::tr("Type"),
+                        {{QStringLiteral("coincident"), Text::tr("Coincident")},
+                         {QStringLiteral("horizontal"), Text::tr("Horizontal")},
+                         {QStringLiteral("vertical"), Text::tr("Vertical")},
+                         {QStringLiteral("parallel"), Text::tr("Parallel")},
+                         {QStringLiteral("perpendicular"), Text::tr("Perpendicular")},
+                         {QStringLiteral("collinear"), Text::tr("Collinear")},
+                         {QStringLiteral("tangent"), Text::tr("Tangent")},
+                         {QStringLiteral("equal"), Text::tr("Equal")},
+                         {QStringLiteral("concentric"), Text::tr("Concentric")}},
+                        QStringLiteral("coincident"))},
+                &sketchConstrainEdit, false, QString(), nullptr, nullptr, true});
+  tools.append({QStringLiteral("drawing.sketch_dimension"), Text::tr("Sketch Dimension"), QStringLiteral("dimension"),
+                Text::tr("Drives the open sketch's sizes at true size"), SheetPick::Segment,
+                Text::tr("Click an item twice for its size, or two items for the distance or angle between them"),
+                {ToolOption{QStringLiteral("value"), Text::tr("Value"), ToolOption::Kind::Text, {}, QString()}},
+                &sketchDimensionEdit, false, QString(), nullptr, nullptr, true});
+  QList<QPair<QString, QString>> widths{unchanged};
+  widths.append(widthChoices());
+  QList<QPair<QString, QString>> patterns{unchanged};
+  patterns.append(patternChoices());
+  tools.append({QStringLiteral("drawing.sketch_line_type"), Text::tr("Line Type"), QStringLiteral("centerline"),
+                Text::tr("Sets the width and the pattern of a sketch line or a projected line"), SheetPick::Point,
+                Text::tr("Click a line of the open sketch"),
+                {choice(QStringLiteral("width"), Text::tr("Width"), widths, QStringLiteral("unchanged")),
+                 choice(QStringLiteral("pattern"), Text::tr("Pattern"), patterns, QStringLiteral("unchanged"))},
+                &sketchLineTypeEdit, false, QString(), nullptr, nullptr, true});
+  tools.append({QStringLiteral("drawing.sketch_hide"), Text::tr("Hide"), QStringLiteral("eye-off"),
+                Text::tr("Leaves a sketch line off the sheet, still bounding hatches"), SheetPick::Point,
+                Text::tr("Click a line of the open sketch (a hidden one to show it again)"), {}, &sketchHideEdit,
+                false, QString(),
+                nullptr, nullptr, true});
+  tools.append({QStringLiteral("drawing.sketch_hatch"), Text::tr("Hatch Fill"), QStringLiteral("drawing-hatch"),
+                Text::tr("Hatches a closed area of the open sketch and its view"), SheetPick::Point,
+                Text::tr("Click inside a closed area"),
+                {choice(QStringLiteral("angle"), Text::tr("Angle"), hatchAngleChoices(), QStringLiteral("45")),
+                 ToolOption{QStringLiteral("spacing"), Text::tr("Spacing (mm)"), ToolOption::Kind::Text, {},
+                            QStringLiteral("2.5")}},
+                &sketchHatchEdit, false, QString(), nullptr, nullptr, true});
+  tools.append({QStringLiteral("drawing.sketch_delete"), Text::tr("Delete Sketch Item"), QStringLiteral("delete"),
+                Text::tr("Deletes a line, a point or a hatch of the open sketch"), SheetPick::Point,
+                Text::tr("Click what to delete"), {}, &sketchDeleteEdit, false, QString(), nullptr, nullptr, true});
+  tools.append({QStringLiteral("drawing.sketch_finish"), Text::tr("Finish Sketch"), QStringLiteral("finish-sketch"),
+                Text::tr("Closes the open drawing sketch, its changes one undo step"), SheetPick::None, QString(), {},
+                nullptr, false, QString(), nullptr, nullptr, false});
+  tools.append({QStringLiteral("drawing.sketch_cancel"), Text::tr("Cancel Sketch"), QStringLiteral("cancel"),
+                Text::tr("Closes the open drawing sketch as it was before it was opened"), SheetPick::None, QString(),
+                {}, nullptr, false, QString(), nullptr, nullptr, false});
+  // A click meant for Finish Sketch never takes the sketch's changes back
+  // (mitcad#6154), as the Design sketch's pair (mitcad#4622).
+  tools.last().spacedApart = true;
+}
+
 QVector<DrawingToolDef> makeTools() {
   const QList<QPair<QString, QString>> directions = {
       {QStringLiteral("front"), Text::tr("Front")},
@@ -1326,10 +1558,25 @@ QVector<DrawingToolDef> makeTools() {
   addTableTools(tools);
   addWeldTools(tools);
   addEdgeBreakTools(tools);
+  // Drawing sketches (mitcad#5811).
+  addSketchTools(tools);
   return tools;
 }
 
+SketchSession& sketchSession() {
+  static SketchSession session;
+  return session;
+}
+
 } // namespace
+
+const SketchSession& activeSketch() { return sketchSession(); }
+
+void setActiveSketch(const SketchSession& session) { sketchSession() = session; }
+
+bool isSketchTool(const QString& id) {
+  return id.startsWith(QStringLiteral("drawing.sketch_"));
+}
 
 const QVector<DrawingToolDef>& drawingTools() {
   static const QVector<DrawingToolDef> tools = makeTools();
@@ -1352,6 +1599,10 @@ int toolGroup(const DrawingToolDef& tool) {
       id == QStringLiteral("drawing.hatch") || id == QStringLiteral("drawing.center_pattern") ||
       id == QStringLiteral("drawing.edge_extension") || id == QStringLiteral("drawing.circle") ||
       id == QStringLiteral("drawing.rectangle")) {
+    return 1;
+  }
+  // Drawing sketches (mitcad#5811): Geometry too.
+  if (id == QStringLiteral("drawing.sketch") || isSketchTool(id)) {
     return 1;
   }
   if (id == QStringLiteral("drawing.dimension") || id == QStringLiteral("drawing.ordinate") ||
@@ -2688,7 +2939,10 @@ QList<QPair<QString, QString>> patternChoices() {
           {QStringLiteral("dashed"), Text::tr("Dashed")},
           {QStringLiteral("chain"), Text::tr("Center Line")},
           // ISO 128 type 05, the phantom line (mitcad#1546).
-          {QStringLiteral("phantom"), Text::tr("Long Dash Double Dot")}};
+          {QStringLiteral("phantom"), Text::tr("Long Dash Double Dot")},
+          // ISO 128 types 07 and 10 (mitcad#5811).
+          {QStringLiteral("dotted"), Text::tr("Dotted")},
+          {QStringLiteral("dash_dotted"), Text::tr("Dash Dot")}};
 }
 
 QList<QPair<QString, QString>> hatchAngleChoices() {
@@ -2909,10 +3163,147 @@ QString lineStylesText(const QJsonArray& lines) {
     if (!body.isEmpty() && !occurrence.isEmpty()) {
       what += QStringLiteral(" in %1").arg(occurrence);
     }
-    parts << QStringLiteral("%1 %2 %3").arg(what, line.value(QStringLiteral("width")).toString(),
-                                            line.value(QStringLiteral("pattern")).toString());
+    QString part = QStringLiteral("%1 %2 %3").arg(what, line.value(QStringLiteral("width")).toString(),
+                                                  line.value(QStringLiteral("pattern")).toString());
+    // Its color and its lines left out (mitcad#5933), only where chosen.
+    const QString color = line.value(QStringLiteral("color")).toString();
+    if (!color.isEmpty()) {
+      part += QStringLiteral(" %1").arg(color);
+    }
+    if (!line.value(QStringLiteral("shown")).toBool(true)) {
+      part += QStringLiteral(" hidden");
+    }
+    parts << part;
   }
   return parts.isEmpty() ? QStringLiteral("none") : parts.join(QStringLiteral("; "));
+}
+
+QJsonObject lineLookEdit(const QString& drawing, int view, const QJsonObject& pick, const QString& of,
+                         const LineLook& look, bool reset, const QList<QJsonObject>& more) {
+  QJsonObject command = lineStyleEdit(drawing, view, pick, of, look.width, look.pattern, reset);
+  if (command.isEmpty()) {
+    return command;
+  }
+  if (!reset) {
+    command.insert(QStringLiteral("color"), look.color.isEmpty() ? QStringLiteral("auto") : look.color);
+    command.insert(QStringLiteral("shown"), look.shown);
+  }
+  // The other edges picked with Ctrl+click: all of them at once.
+  if (of != QStringLiteral("edge") || more.isEmpty()) {
+    return command;
+  }
+  QJsonArray edges;
+  const auto addEdge = [&edges](const QJsonObject& edgePick) {
+    const QString body = edgePick.value(QStringLiteral("body")).toString();
+    const QString edge = edgePick.value(QStringLiteral("edge")).toString();
+    if (body.isEmpty() || edge.isEmpty()) {
+      return;
+    }
+    QJsonObject entry{{QStringLiteral("body"), body}, {QStringLiteral("edge"), edge}};
+    const QString occurrence = edgePick.value(QStringLiteral("occurrence")).toString();
+    if (!occurrence.isEmpty()) {
+      entry.insert(QStringLiteral("occurrence"), occurrence);
+    }
+    edges.append(entry);
+  };
+  addEdge(pick);
+  for (const QJsonObject& other : more) {
+    if (!sameEdgePick(other, pick)) {
+      addEdge(other);
+    }
+  }
+  if (edges.size() < 2) {
+    return command;
+  }
+  command.remove(QStringLiteral("body"));
+  command.remove(QStringLiteral("occurrence"));
+  command.remove(QStringLiteral("edge"));
+  command.insert(QStringLiteral("edges"), edges);
+  return command;
+}
+
+std::optional<LineLook> lineLookOf(const QJsonArray& lines, const QJsonObject& pick, const QString& of) {
+  const std::optional<LineTarget> target = lineTarget(pick, of);
+  if (!target) {
+    return std::nullopt;
+  }
+  for (const QJsonValue& value : lines) {
+    const QJsonObject line = value.toObject();
+    if (line.value(QStringLiteral("body")).toString() == target->body &&
+        line.value(QStringLiteral("occurrence")).toString() == target->occurrence &&
+        line.value(QStringLiteral("edge")).toString() == target->edge) {
+      LineLook look;
+      look.width = line.value(QStringLiteral("width")).toString();
+      look.pattern = line.value(QStringLiteral("pattern")).toString();
+      look.color = line.value(QStringLiteral("color")).toString(QStringLiteral("auto"));
+      look.shown = line.value(QStringLiteral("shown")).toBool(true);
+      return look;
+    }
+  }
+  return std::nullopt;
+}
+
+bool sameEdgePick(const QJsonObject& a, const QJsonObject& b) {
+  const auto key = [](const QJsonObject& p, const char* name) { return p.value(QLatin1String(name)).toString(); };
+  return !key(a, "edge").isEmpty() && key(a, "edge") == key(b, "edge") && key(a, "body") == key(b, "body") &&
+         key(a, "occurrence") == key(b, "occurrence");
+}
+
+QJsonObject centerMarkHide(const QString& drawing, int view, const QJsonObject& mark) {
+  const QString body = mark.value(QStringLiteral("body")).toString();
+  if (body.isEmpty()) {
+    return {};
+  }
+  QJsonObject command{{QStringLiteral("cmd"), QStringLiteral("hide_drawing_center_mark")},
+                      {QStringLiteral("drawing"), drawing},
+                      {QStringLiteral("view"), view},
+                      {QStringLiteral("body"), body}};
+  for (const char* key : {"occurrence", "edge", "face"}) {
+    const QString value = mark.value(QLatin1String(key)).toString();
+    if (!value.isEmpty()) {
+      command.insert(QLatin1String(key), value);
+    }
+  }
+  return command;
+}
+
+QJsonObject placementsEdit(const QString& drawing, int view, bool hide, const QJsonArray& placements,
+                           const QString& inViews) {
+  if (placements.isEmpty()) {
+    return {};
+  }
+  return {{QStringLiteral("cmd"), QStringLiteral("edit_drawing_view")},
+          {QStringLiteral("drawing"), drawing},
+          {QStringLiteral("view"), view},
+          {hide ? QStringLiteral("hide_placements") : QStringLiteral("show_placements"), placements},
+          {QStringLiteral("in_views"), inViews}};
+}
+
+QJsonObject placementsShowAll(const QString& drawing, int view) {
+  return {{QStringLiteral("cmd"), QStringLiteral("edit_drawing_view")},
+          {QStringLiteral("drawing"), drawing},
+          {QStringLiteral("view"), view},
+          {QStringLiteral("hidden_placements"), QJsonArray()}};
+}
+
+QList<QPair<QString, QJsonObject>> hiddenPlacements(const QJsonObject& view) {
+  const QJsonArray hidden = view.value(QStringLiteral("hidden_placements")).toArray();
+  const QJsonArray names = view.value(QStringLiteral("hidden_placement_names")).toArray();
+  QList<QPair<QString, QJsonObject>> out;
+  for (qsizetype i = 0; i < hidden.size() && i < names.size(); ++i) {
+    const QJsonObject named = names.at(i).toObject();
+    if (named.value(QStringLiteral("gone")).toBool()) {
+      continue;
+    }
+    const QString body = named.value(QStringLiteral("name")).toString();
+    const QString component = named.value(QStringLiteral("occurrence_name")).toString();
+    QString label = body.isEmpty() ? component : body;
+    if (!body.isEmpty() && !component.isEmpty()) {
+      label = QStringLiteral("%1 (%2)").arg(body, component);
+    }
+    out.append(qMakePair(label, hidden.at(i).toObject()));
+  }
+  return out;
 }
 
 QJsonObject hatchEdit(const QString& drawing, int view, const QJsonObject& found, const QString& of,

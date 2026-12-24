@@ -33,7 +33,7 @@ mkdir -p "$root/build"
 work=$(mktemp -d "$root/build/ui-move-activate-destination.XXXXXX")
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 design=$work/move-activate-destination.mitcad
-export MITCAD_TEST_STEP_MS=100 MITCAD_LOG_PICKS=1
+export MITCAD_LOG_PICKS=1
 export MITCAD_TEST_INPUT=$here/ui-scripts/move-activate-destination.mitcad-ui
 "$cli" run "$here/ui-scripts/move-activate-destination.json" --save "$design" > "$work/cli.log" 2>&1 || {
   cat "$work/cli.log"

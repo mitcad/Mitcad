@@ -1438,6 +1438,7 @@ bool ManipulatorOverlay::viewerEvent(QEvent* event) {
       m_pending = -1;
       const Handle& handle = m_handles[static_cast<std::size_t>(m_drag)];
       m_dragStart = handle.value;
+      m_dragSent = handle.value;
       // An arrow keeps the point grabbed under the cursor; a ring turns by
       // as much as the cursor turns about it from where it was pressed. An
       // arrow drawn clear of its origin (mitcad#2481) is grabbed where it
@@ -1535,8 +1536,13 @@ bool ManipulatorOverlay::viewerEvent(QEvent* event) {
         update();
       }
       const QString key = handle.key;
-      if (value.snapped != handle.value) {
+      // Also when the command made its handles again with another value of
+      // the input than the one dragged to (a Free Move ring whose own angle
+      // stays, mitcad#6118) and the drag comes to that value: turned back to
+      // its start, the ring's last step was never sent.
+      if (value.snapped != handle.value || value.snapped != m_dragSent) {
         handle.value = value.snapped;
+        m_dragSent = value.snapped;
         ++m_semanticChanges;
         emit dragged(key, value.snapped);
       }
@@ -1701,6 +1707,37 @@ void ManipulatorOverlay::paintEvent(QPaintEvent*) {
     } else {
       painter.drawPolyline(points);
     }
+  }
+  // The zones' names (the CAM height planes', user 2026-12-15): each at its
+  // corner furthest right on screen, moved down clear of the one above
+  // where planes lie close together.
+  struct ZoneLabel {
+    QPointF at;
+    QString text;
+    QColor swatch;
+  };
+  std::vector<ZoneLabel> zoneLabels;
+  for (const ViewZone& zone : m_zones) {
+    if (zone.label.isEmpty() || zone.points.empty()) {
+      continue;
+    }
+    QPointF right = m_viewer.toWidgetF(zone.points.front());
+    for (const gp_Pnt& point : zone.points) {
+      const QPointF at = m_viewer.toWidgetF(point);
+      if (at.x() > right.x() || (at.x() == right.x() && at.y() > right.y())) {
+        right = at;
+      }
+    }
+    zoneLabels.push_back({right, zone.label, viewColor(zone.role, false)});
+  }
+  std::sort(zoneLabels.begin(), zoneLabels.end(),
+            [](const ZoneLabel& a, const ZoneLabel& b) { return a.at.y() < b.at.y(); });
+  const double labelStep = painter.fontMetrics().height() + 8.0;
+  for (std::size_t i = 1; i < zoneLabels.size(); ++i) {
+    zoneLabels[i].at.setY(std::max(zoneLabels[i].at.y(), zoneLabels[i - 1].at.y() + labelStep));
+  }
+  for (const ZoneLabel& label : zoneLabels) {
+    markerLabel(painter, label.at, label.text, label.swatch);
   }
   painter.setBrush(Qt::NoBrush);
   for (std::size_t i = 0; i < m_handles.size(); ++i) {

@@ -40,6 +40,7 @@
 #include "Bindings.hpp"
 #include "BrowserController.hpp"
 #include "DocumentHost.hpp"
+#include "../framework/InputTurn.hpp"
 
 namespace mitcad {
 namespace {
@@ -153,7 +154,7 @@ void BrowserController::runMaterialPick(const QMenu* menu, const std::function<v
   // menu, its actions and this slot's captures under it. The pick runs
   // from the main loop instead, with copies of what it needs.
   if (menu != nullptr && menu->property(kQueued).toBool()) {
-    QTimer::singleShot(0, this, pick);
+    afterEventWhenReadable(m_host, this, pick);
     return;
   }
   pick();

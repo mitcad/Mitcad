@@ -27,6 +27,19 @@ empty design is **Untitled**.
 first. If you open a file that is not a valid design, MitCad names the
 place of the error.
 
+**Revert.** **File › Revert** drops your unsaved changes and opens the
+design again as you last saved it, in the same tab and with the same view.
+MitCad asks first, because Undo cannot bring the changes back: **Revert**
+drops them, **Cancel** (the default) keeps them. After Revert the design
+has no undo history, and MitCad does not offer the dropped changes for
+recovery. If another program changed the file since you opened it, Revert
+opens the file as it is now. If MitCad cannot read the file, for example
+because it was moved or deleted, it says so, and your design stays open
+with its changes. Revert is off when there are no unsaved changes, for a
+design that you have not saved yet and for a design that is open
+read-only. To go back to an older version of a design in a project, use
+**Version History…** (refer to [Versions](#versions)).
+
 **Save when the file changed outside MitCad.** Another program or another
 MitCad can change the file of a design while you have it open, for example
 in a shared or a synced folder. MitCad then says so once: "part.mitcad
@@ -58,7 +71,7 @@ that has no file yet asks where to save it:
 
 Select **Remember my choice** to save new designs the same way from now
 on, without the question. To get the question back, set **Save of a new
-design** to **Ask** on the General page of **Tools › Preferences**
+design** to **Ask** on the Files and Saving page of **Tools › Preferences**
 (**MitCad › Settings** on macOS). There you can also choose **On this
 computer** or **To a project** yourself. Without a Git project, Save
 of a new design works as Save As. Save As, Save to Project and the Save
@@ -114,7 +127,9 @@ Designs…** is the last entry.
 - **This computer**: the path of the file, with the design's name
   filled in. Type another name or path and press Enter, or click
   **Browse…** for the system's file dialog. If the file is there
-  already, MitCad asks before it replaces it.
+  already, MitCad asks before it replaces it. The window opens wide
+  enough to show the whole path with room for a longer name, as far as
+  the screen allows; a longer path scrolls in the field.
 - **A project**: **Continue** opens the project picker. In a project,
   the picker starts in the design's project and folder, and **Another
   Folder…** saves outside the projects. Else it is the picker of
@@ -172,9 +187,11 @@ not change. **Cancel** changes nothing.
 
 ### Several designs at once
 
-New Design and Open keep your current design open. They reuse an empty,
-unchanged Untitled design, and otherwise add another document. Opening a
-file already open brings its document forward. Every document keeps its
+New Design and Open keep your current design open and add another document.
+A design that you made with New Design stays open too, even while it is
+empty. Only the empty Untitled design that MitCad starts with, or that waits
+under the Start page when no design is open, gives its place to the next
+design. Opening a file already open brings its document forward. Every document keeps its
 own selection, running command, undo history and save questions.
 
 **Window › New Window** (Ctrl+Shift+N, Cmd+Shift+N on macOS) opens a separate
@@ -281,7 +298,7 @@ asks first in the same way.
 
 **Autosave** writes the unsaved changes every 5 minutes to a recovery
 folder in your user data. It never writes next to your design. The
-settings are on the General page of **Tools › Preferences**:
+settings are on the Files and Saving page of **Tools › Preferences**:
 
 - Autosave on or off
 - The interval, 1 to 60 minutes
@@ -303,6 +320,11 @@ three buttons:
 
 If you select **Discard**, MitCad deletes the selected autosaved
 designs. You cannot get them back.
+
+When the MitCad window stops responding for 5 seconds, MitCad writes each
+modified design to the recovery folder, also when autosave is off. The
+copy has your last finished change, not the values in an open command. If
+you must end MitCad then, the next start offers the designs.
 
 **When you sign out or shut down with unsaved changes.** When your
 session ends (you sign out, shut down, or a remote desktop session
@@ -537,7 +559,10 @@ Version History has these buttons:
   that version as a new version, for example `Restore v3 of
   bracket.mitcad (abc1234)`. The versions since then stay. MitCad never
   rewrites the history.
-- **Save Copy As** writes a version to a file that you select.
+- **Save Copy As** writes a version to a file that you select. Its linked
+  components stay linked to the same designs, also from another folder. In
+  another project, MitCad asks about the linked designs, as for *Duplicate
+  a design* below.
 - **Mark as Release** marks the selected version as a release of the
   design, refer to *Releases* below.
 
@@ -729,6 +754,26 @@ another folder or onto the project moves a design or a folder in its
 project. Each rename or move is one version, for example `Move
 parts/a.mitcad to old/a.mitcad`. A design that is open follows its new
 name. You cannot move a design between projects.
+
+**Duplicate a design.** **Duplicate Design…** (the context menu of a
+design) makes a separate copy of the design. Select the project and the
+folder for the copy, type its name and click **Duplicate**. MitCad proposes
+the folder of the design and a free name, for example `bracket 2`. The copy
+does not open; the panel selects it.
+
+- The copy is made from the saved file. Changes that you did not save are
+  not in it.
+- The copy and the original are independent. If you change one, the other
+  stays as it is. The copy starts its own version history.
+- In the same project, linked components stay linked to the same designs.
+- In another project, MitCad does not follow links to designs outside that
+  project. Before it writes the copy, MitCad asks what to do with them:
+  - **Copy into the Project and Link** copies the linked designs, and the
+    designs that they link, into the `parts` folder of that project. The
+    copy links these copies. The original designs do not change.
+  - **Keep Saved Bodies** copies only the design. The linked components keep
+    the bodies that they had and do not update. A warning tells you so.
+  - **Cancel** writes nothing.
 
 **Drag a design into the open design.** Drag a design out of the panel
 and drop it on the 3D view to insert it as a component of the active
@@ -1051,8 +1096,10 @@ settings:
 
 - The git program that sends and gets the versions of Git projects.
   MitCad finds it on `PATH`, on Windows also where Git for Windows
-  installs itself, or you select it. The sign-in is git's own. Local
-  projects need no git program.
+  installs itself, or you select it. The line under it names the git
+  found, its version and git-lfs's. It says *Looking…* until git
+  answers, and says so if git does not answer within a few seconds. The
+  sign-in is git's own. Local projects need no git program.
 - The default author, used when git has none
 - The defaults of projects: if MitCad sends each version at once, if it
   gets newer versions automatically, and how often it checks for newer
@@ -1126,7 +1173,7 @@ these, MitCad does one of these:
 
 - With no unsaved changes, MitCad sends the versions of the design and
   releases the lock.
-- With unsaved changes and autosave on (Preferences › General), MitCad
+- With unsaved changes and autosave on (Preferences › Files and Saving), MitCad
   saves them as a version first ("Saved automatically before releasing
   the edit lock").
 - With autosave off, the lock stays, marked idle. A request gets it at
@@ -1209,8 +1256,8 @@ without locks.
 
 If you do not want the hidden file, for example in a folder that git
 tracks, turn off **Lock designs outside projects while editing** in
-**Preferences › General** (on macOS, **Settings › General**). MitCad then
-neither writes such files nor looks for them. If MitCad cannot write the
+**Preferences › Files and Saving** (on macOS, **Settings › Files and
+Saving**). MitCad then neither writes such files nor looks for them. If MitCad cannot write the
 file, for example in a folder that you may only read, it says that the
 design is not locked, and you can edit it all the same. If a Take Over
 cannot be written, the design stays read-only.
@@ -1385,7 +1432,10 @@ rights per file. You need no git program.
   and the gallery's category of its publication, and click **Publish**;
   nothing else of the design's folder or project is uploaded. The copy
   is published in the Community gallery at once, with the design's
-  picture and a 3D view of it. MitCad then goes back to your design, and
+  picture and a 3D view of it. If the design contains components of
+  MitCad's libraries for subscribers, the card names them: they keep their
+  own license ([Community library](libraries.md#community-library)).
+  MitCad then goes back to your design, and
   a notice says the copy is in the gallery; **View on the Web** opens its
   page. If the gallery refuses it, the copy stays a draft and MitCad says
   why: **Publish…** on its card on the Start page tries again.
@@ -1443,7 +1493,8 @@ rights per file. You need no git program.
   publication's title, description (the project's), tags, category and
   pictures in the card; **Publish** makes the publication with the
   designs' pictures and a 3D view of the designs for the web, and the
-  project is then Published. A publication holds the MitCad project, its
+  project is then Published. The card names the components that keep their
+  own license, as above. A publication holds the MitCad project, its
   pictures and that 3D view: no STEP, 3MF, STL or drawing files. The
   pictures and the 3D view are made from the designs on this computer, so
   open the project here first to include them.

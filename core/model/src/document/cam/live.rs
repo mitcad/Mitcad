@@ -30,7 +30,7 @@ use serde_json::{Value, json};
 
 use super::super::Document;
 use super::turning::TurnFrame;
-use super::{Outlines, SetupFrame, level_loops};
+use super::{AreaSource, Outlines, SetupFrame, level_loops};
 use crate::cam::engine::ProgramOp;
 use crate::cam::engine::stock::{self as sim, HeightMap, MAX_NODES};
 use crate::cam::engine::turning::live::PlaneKind;
@@ -78,6 +78,7 @@ impl<K: Kernel> Document<K> {
             bodies_top: tf.part.face_z(),
             model_box: None,
             safe_z: tf.part.stock_face + safe,
+            clamp_z: None,
             nest: None,
         })
     }
@@ -243,7 +244,7 @@ impl<K: Kernel> Document<K> {
             "A face of the operation is not round the spindle axis at one radius.",
         )?;
         let mut out = Outlines::default();
-        out.add_loops(loops, z);
+        out.add_loops(loops, z, AreaSource::Other);
         Ok((out, radius))
     }
 
@@ -375,10 +376,10 @@ impl<K: Kernel> Document<K> {
                 outline::chains(loops_segs),
                 "A sketch wrapped onto the diameter must lie on a plane along the spindle axis.",
             )?;
-            out.add_loops(loops, z);
+            out.add_loops(loops, z, AreaSource::Other);
         }
         for chain in outline::chains(open_segs) {
-            out.add_chain(chain);
+            out.add_chain(chain, AreaSource::Other);
         }
         Ok((out, radius))
     }
@@ -486,6 +487,7 @@ impl<K: Kernel> Document<K> {
             bodies_top: hi[2],
             model_box: None,
             safe_z: hi[2] + safe,
+            clamp_z: None,
             nest: None,
         })
     }
@@ -551,6 +553,14 @@ impl<K: Kernel> Document<K> {
         let tool = machine.tools.get(op.tool).ok_or_else(|| {
             "The operation's tool is not in the machine's tool library.".to_owned()
         })?;
+        // No lathe post reverses a live tool: a tapping would be written as
+        // a drilling (mitcad#6477).
+        if matches!(tool.shape, crate::cam::ToolKind::Tap { .. }) {
+            return Err(
+                "MitCad writes no tapping with a live tool: its spindle would not reverse at the bottom, and the tap would break. Tap a hole on the spindle axis with Turn Drill, the others on a mill."
+                    .to_owned(),
+            );
+        }
         let place = op.live.unwrap_or_default();
         let mount = tool.mount.unwrap_or_default();
         match (place, mount) {
@@ -757,6 +767,7 @@ impl<K: Kernel> Document<K> {
                     bodies_top: stock,
                     model_box: None,
                     safe_z: stock + safe,
+                    clamp_z: None,
                     nest: None,
                 };
                 let milled =

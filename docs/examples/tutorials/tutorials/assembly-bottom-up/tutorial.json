@@ -1,0 +1,13 @@
+{
+  "id": "assembly-bottom-up",
+  "title": "Bottom up (Component-Assembly): designs of their own in a project",
+  "language": "en",
+  "version": "1.0",
+  "min_mitcad": "0.94.0",
+  "license": "CC0-1.0",
+  "description": "Component designs saved in a project, Insert Component Linked and as a Copy, joints, a revised source with Update Link, and versions, review and release.",
+  "start": "index.html",
+  "duration": 35,
+  "level": "intermediate",
+  "order": 4
+}

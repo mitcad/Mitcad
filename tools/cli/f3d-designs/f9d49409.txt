@@ -20,3 +20,4 @@ parametric: #0,#1,#2,#3,#4,#5,#6,#7,#8,#9,#10,#11,#12,#13,#14,#15,#16,#17,#18,#1
 inferred: #58,#59,#60,#61,#62,#63,#64,#65
 volume tolerance: 1e-6
 check time: 175
+own test: up to 140 s in the bundle checks of 22.12.2026 (mitcad#6060)

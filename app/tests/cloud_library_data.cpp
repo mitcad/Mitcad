@@ -7,7 +7,9 @@
 // component named by the components' names; refusals in words; Publish to
 // Library's ids made from names and its version step (mitcad#2907); a
 // catalogue component's picture and rows, and library_info's versions with
-// their sizes (mitcad#4070).
+// their sizes (mitcad#4070); a component's votes, the next vote, refused
+// votes in words, and a report: what it still needs and what is sent
+// (mitcad#1962).
 #include "UnitTests.hpp"
 #include "cloud/CloudLibraryData.hpp"
 
@@ -46,9 +48,17 @@ void commandTests() {
   CHECK(components.value(QStringLiteral("cmd")).toString() == QStringLiteral("library_components"));
   CHECK(components.value(QStringLiteral("category")).toString() == QStringLiteral("fasteners/screws"));
   CHECK(!components.contains(QStringLiteral("q")));
-  const QJsonObject ofLibrary = cloudlibrary::libraryComponentsCommand(service, QStringLiteral("gridfinity"));
+  const QJsonObject ofLibrary = cloudlibrary::libraryComponentsCommand(service, QStringLiteral("gridfinity"), true);
   CHECK(ofLibrary.value(QStringLiteral("cmd")).toString() == QStringLiteral("library_components"));
   CHECK(ofLibrary.value(QStringLiteral("library")).toString() == QStringLiteral("gridfinity"));
+  // The libraries for subscribers (mitcad#6093) only when asked for.
+  CHECK(!components.contains(QStringLiteral("subscriber")));
+  CHECK(cloudlibrary::componentsCommand(service, QString(), QString(), true)
+            .value(QStringLiteral("subscriber"))
+            .toBool());
+  CHECK(ofLibrary.value(QStringLiteral("subscriber")).toBool());
+  CHECK(!cloudlibrary::libraryComponentsCommand(service, QStringLiteral("gridfinity"), false)
+             .contains(QStringLiteral("subscriber")));
   const QJsonObject submit = cloudlibrary::submitCommand(service, QStringLiteral("/lib"), QStringLiteral("/stage"),
                                                          QStringLiteral("  "));
   CHECK(submit.value(QStringLiteral("cmd")).toString() == QStringLiteral("library_submit"));
@@ -264,6 +274,11 @@ void installedCommunityTests() {
   CHECK(cloudlibrary::libraryOfAddress(service, QStringLiteral("https://cloud.example.invalid/libraries/a/b")).isEmpty());
   CHECK(cloudlibrary::libraryOfAddress(QString(), QStringLiteral("/libraries/gridfinity")).isEmpty());
 
+  // The label a design records with a part, as the version to get
+  // (mitcad#6099).
+  CHECK(cloudlibrary::versionOfLabel(QStringLiteral("v0.1.0")) == QStringLiteral("0.1.0"));
+  CHECK(cloudlibrary::versionOfLabel(QString()).isEmpty());
+
   // 0.1.0 kept; MitCad Cloud has 0.2.0 and 0.1.0 approved (0.3.0 hidden
   // and 0.2.1 in review are left out by readVersions).
   const QList<cloudlibrary::LibraryVersion> cloud = cloudlibrary::readVersions(json(
@@ -321,6 +336,199 @@ void installedCommunityTests() {
   CHECK(cloudlibrary::newerVersion(untagged, numbered) == QStringLiteral("0.10.0"));
 }
 
+// Votes on and reports of a component (mitcad#1962).
+void voteTests() {
+  const QString service = QStringLiteral("https://cloud.example.invalid");
+  const QList<cloudlibrary::Component> components = cloudlibrary::readComponents(json(
+      R"({"items": [{"library": {"key": "example-bolts"}, "key": "hex-bolt", "ups": 7, "downs": 2, "my_vote": -1,
+                     "open_reports": 1}]})"));
+  CHECK(components.size() == 1);
+  CHECK(components[0].votes.ups == 7 && components[0].votes.downs == 2);
+  CHECK(components[0].votes.mine == -1 && components[0].votes.openReports == 1);
+  // A vote's answer names no open reports: those known stand.
+  const cloudlibrary::Votes voted =
+      cloudlibrary::readVotes(json(R"({"ups": 8, "downs": 1, "score": 0.5, "my_vote": 1})"), 1);
+  CHECK(voted.ups == 8 && voted.downs == 1 && voted.mine == 1 && voted.openReports == 1);
+  // Pressing one's own vote takes it back, the other one changes it.
+  CHECK(cloudlibrary::nextVote(0, 1) == 1);
+  CHECK(cloudlibrary::nextVote(1, 1) == 0);
+  CHECK(cloudlibrary::nextVote(1, -1) == -1);
+  CHECK(cloudlibrary::nextVote(-1, -1) == 0);
+  const QJsonObject vote =
+      cloudlibrary::voteCommand(service, QStringLiteral("example-bolts"), QStringLiteral("hex-bolt"), -1);
+  CHECK(vote.value(QStringLiteral("cmd")).toString() == QStringLiteral("library_component_vote"));
+  CHECK(vote.value(QStringLiteral("component")).toString() == QStringLiteral("hex-bolt"));
+  CHECK(vote.value(QStringLiteral("value")).toInt() == -1);
+
+  CHECK(cloudlibrary::voteErrorText(json(R"({"error": null, "ups": 1})")).isEmpty());
+  CHECK(cloudlibrary::voteErrorText(json(R"({"error": {"class": "forbidden", "detail": {"code": "own_library"}}})")) ==
+        QStringLiteral("You cannot vote on a component of your own library."));
+  CHECK(cloudlibrary::voteErrorText(
+            json(R"({"error": {"class": "forbidden", "detail": {"code": "email_unverified"}}})"))
+            .contains(QStringLiteral("not verified")));
+  const QString isNew = cloudlibrary::voteErrorText(json(
+      R"({"error": {"class": "forbidden", "detail": {"code": "account_too_new",
+                    "details": {"vote_from": "2026-12-24T12:00:00.123456Z"}}}})"));
+  CHECK(isNew.contains(QStringLiteral("can vote from ")));
+  CHECK(!isNew.contains(QStringLiteral("2026-12-24T")));
+  CHECK(cloudlibrary::voteErrorText(json(R"({"error": {"class": "network"}})")) ==
+        QStringLiteral("MitCad Cloud is not reachable just now."));
+}
+
+void reportTests() {
+  const QString service = QStringLiteral("https://cloud.example.invalid");
+  CHECK(cloudlibrary::reportReasons().size() == 9);
+  cloudlibrary::Report report;
+  CHECK(cloudlibrary::reportMissing(report, true) == QStringLiteral("Choose what is wrong."));
+  report.reason = QStringLiteral("wrong_dimensions");
+  CHECK(cloudlibrary::reportMissing(report, true).startsWith(QStringLiteral("Confirm")));
+  report.goodFaith = true;
+  CHECK(cloudlibrary::reportMissing(report, true).isEmpty());
+  CHECK(cloudlibrary::reportMissing(report, false).isEmpty());
+  report.row = QStringLiteral(" M5x16 ");
+  report.dimension = QStringLiteral("k");
+  report.name = QStringLiteral("Ada");
+  report.email = QStringLiteral("ada");
+  // An address that is none; with an account none is asked or sent.
+  CHECK(cloudlibrary::reportMissing(report, false).contains(QStringLiteral("name@example.org")));
+  CHECK(cloudlibrary::reportMissing(report, true).isEmpty());
+  const QJsonObject sent = cloudlibrary::reportCommand(service, QStringLiteral("example-bolts"),
+                                                       QStringLiteral("hex-bolt"), report, true);
+  CHECK(sent.value(QStringLiteral("cmd")).toString() == QStringLiteral("library_component_report"));
+  CHECK(sent.value(QStringLiteral("row")).toString() == QStringLiteral("M5x16"));
+  CHECK(sent.value(QStringLiteral("good_faith")).toBool());
+  CHECK(!sent.contains(QStringLiteral("model_value")) && !sent.contains(QStringLiteral("details")));
+  CHECK(!sent.contains(QStringLiteral("name")) && !sent.contains(QStringLiteral("email")));
+  // The dimension goes with wrong dimensions alone; a copyright notice
+  // without an account needs a name and an address.
+  report.reason = QStringLiteral("copyright");
+  report.email.clear();
+  CHECK(cloudlibrary::reportMissing(report, false).contains(QStringLiteral("copyright notice")));
+  report.email = QStringLiteral("ada@example.invalid");
+  CHECK(cloudlibrary::reportMissing(report, false).isEmpty());
+  const QJsonObject notice = cloudlibrary::reportCommand(service, QStringLiteral("example-bolts"),
+                                                         QStringLiteral("hex-bolt"), report, false);
+  CHECK(!notice.contains(QStringLiteral("row")));
+  CHECK(notice.value(QStringLiteral("email")).toString() == QStringLiteral("ada@example.invalid"));
+  report.details = QString(4001, QLatin1Char('x'));
+  CHECK(cloudlibrary::reportMissing(report, false).contains(QStringLiteral("4,000")));
+}
+
+// A web page's link to a component (mitcad#6182): link_target's target as
+// Insert from Library opens on it, at the link's version, with the versions
+// that can be fetched, the row and Copy.
+void linkedComponentTests() {
+  const cloudlibrary::LinkedComponent linked = cloudlibrary::readLinkedComponent(json(
+      R"({"kind": "library_component", "title": "Hex bolt", "author": "Ben Example",
+          "library": {"key": "example-bolts", "name": "Example bolts", "versions": [
+            {"version": "1.2.0", "state": "in_review"},
+            {"version": "1.1.0", "state": "approved", "size_bytes": 900},
+            {"version": "1.0.0", "state": "approved", "size_bytes": 800}]},
+          "component": {"library": {"key": "example-bolts", "name": "Example bolts", "version": "1.0.0"},
+                        "key": "hex-bolt", "name": "Hex bolt", "standard": "ISO 4017",
+                        "category": "Fasteners/Screws", "licence": "MIT", "tags": ["bolt"],
+                        "preview_url": "/api/v1/libraries/example-bolts/components/hex-bolt/preview"},
+          "version": "1.0.0", "row": "M5 × 16", "copy": true})"));
+  CHECK(linked.component.library == QStringLiteral("example-bolts"));
+  CHECK(linked.component.key == QStringLiteral("hex-bolt"));
+  CHECK(linked.component.version == QStringLiteral("1.0.0"));
+  CHECK(linked.component.licence == QStringLiteral("MIT"));
+  CHECK(!linked.component.previewUrl.isEmpty());
+  CHECK(linked.versions.size() == 2);
+  CHECK(linked.versions.value(0).version == QStringLiteral("1.1.0"));
+  CHECK(linked.row == QStringLiteral("M5 × 16"));
+  CHECK(linked.copy);
+  // Without a row and copy: the default row, linked.
+  const cloudlibrary::LinkedComponent plain = cloudlibrary::readLinkedComponent(
+      json(R"({"component": {"library": {"key": "example-bolts", "version": "1.0.0"}, "key": "hex-bolt"},
+              "version": "1.0.0", "row": null, "copy": false})"));
+  CHECK(plain.component.key == QStringLiteral("hex-bolt"));
+  CHECK(plain.row.isEmpty() && !plain.copy);
+}
+
+// The libraries for Pro and Enterprise subscribers (mitcad#6093): what a
+// version needs, the version chosen for a new insert, the refusal in words.
+void subscriberTests() {
+  const QList<cloudlibrary::Component> components = cloudlibrary::readComponents(json(
+      R"({"items": [{"key": "dowel-pin", "name": "Dowel pin", "library": {"key": "precision-pins", "access": "pro"}},
+                    {"key": "hex-bolt", "name": "Hex bolt", "library": {"key": "example-bolts"}}]})"));
+  CHECK(components.size() == 2);
+  CHECK(components.value(0).access == QStringLiteral("pro"));
+  CHECK(components.value(1).access == QStringLiteral("everyone"));
+
+  const QList<cloudlibrary::LibraryVersion> cloud = cloudlibrary::readVersions(json(
+      R"({"library": {"versions": [
+          {"version": "1.3.0", "state": "approved", "access": "enterprise", "can_fetch": false},
+          {"version": "1.2.0", "state": "approved", "access": "pro", "can_fetch": false},
+          {"version": "1.1.0", "state": "approved", "access": "pro", "can_fetch": null},
+          {"version": "1.0.0", "state": "approved", "access": "pro", "can_fetch": true},
+          {"version": "0.9.0", "state": "approved"}]}})"));
+  CHECK(cloud.size() == 5);
+  CHECK(!cloud.value(0).fetchable);
+  CHECK(!cloud.value(1).fetchable);
+  CHECK(cloud.value(2).fetchable); // not known: the service says when it is asked for
+  CHECK(cloud.value(3).fetchable);
+  CHECK(cloud.value(4).fetchable);
+  CHECK(cloud.value(4).access == QStringLiteral("everyone"));
+  CHECK(cloudlibrary::versionLabel(cloud.value(0)) == QStringLiteral("1.3.0 (needs Enterprise)"));
+  CHECK(cloudlibrary::versionLabel(cloud.value(1)) ==
+        QStringLiteral("1.2.0 (needs Pro or Enterprise)"));
+  CHECK(cloudlibrary::versionLabel(cloud.value(3)) == QStringLiteral("1.0.0"));
+  CHECK(cloudlibrary::versionNamed(cloud, QStringLiteral("1.2.0")).access == QStringLiteral("pro"));
+  CHECK(cloudlibrary::versionNamed(cloud, QStringLiteral("9.0.0")).fetchable);
+
+  // 1.0.0 on this computer, the subscription ended: it stays the one chosen
+  // for a new insert, and the newer ones say what they need.
+  const QJsonArray kept =
+      json(R"json({"versions": [{"rev": "aaaaaaa1", "label": "v1.0.0", "text": "v1.0.0 (aaaaaaa)"}]})json")
+          .value(QStringLiteral("versions"))
+          .toArray();
+  const QList<cloudlibrary::OfferedVersion> ended = cloudlibrary::offeredVersions(kept, cloud.mid(0, 2));
+  CHECK(ended.size() == 3);
+  CHECK(ended.value(1).text == QStringLiteral("1.2.0 (needs Pro or Enterprise)"));
+  CHECK(!ended.value(1).downloaded());
+  CHECK(cloudlibrary::preferredVersion(ended) == 2);
+  CHECK(ended.value(2).version == QStringLiteral("1.0.0"));
+  // With a subscription the newest that it opens.
+  CHECK(cloudlibrary::preferredVersion(cloudlibrary::offeredVersions(kept, cloud)) == 2);
+  CHECK(cloudlibrary::preferredVersion(cloudlibrary::offeredVersions({}, cloud.mid(0, 2))) == 0);
+  CHECK(cloudlibrary::preferredVersion({}) == -1);
+
+  // The service's refusal, by the level it names; no other failure is one.
+  const QJsonObject refused = json(
+      R"({"error": {"class": "subscription_required", "message": "x",
+                    "detail": {"code": "subscription_required", "details": {"level": "pro"}}}})");
+  CHECK(cloudlibrary::needsSubscription(refused));
+  CHECK(cloudlibrary::errorText(refused) == cloudlibrary::subscriptionText(QStringLiteral("pro")));
+  CHECK(cloudlibrary::errorText(refused).contains(QStringLiteral("needs a Pro or Enterprise subscription")));
+  CHECK(cloudlibrary::subscriptionText(QStringLiteral("enterprise"))
+            .contains(QStringLiteral("needs an Enterprise subscription")));
+  CHECK(cloudlibrary::subscriptionText(QString()).contains(QStringLiteral("needs a subscription")));
+  CHECK(!cloudlibrary::needsSubscription(json(R"({"error": {"class": "forbidden", "message": "x"}})")));
+  CHECK(!cloudlibrary::needsSubscription(json(R"({"error": null})")));
+
+  // MitCad Cloud's switch: shown only when the groups' answer says so.
+  CHECK(cloudlibrary::readSubscriberLibrariesShown(json(R"({"items": [], "subscriber_libraries_shown": true})")));
+  CHECK(!cloudlibrary::readSubscriberLibrariesShown(json(R"({"items": [], "subscriber_libraries_shown": false})")));
+  CHECK(!cloudlibrary::readSubscriberLibrariesShown(json(R"({"items": []})")));
+  CHECK(!cloudlibrary::readSubscriberLibrariesShown(json(R"({"error": {"class": "unreachable", "message": "x"}})")));
+  CHECK(cloudlibrary::accessBadge(QStringLiteral("pro")) == QStringLiteral("Pro"));
+  CHECK(cloudlibrary::accessBadge(QStringLiteral("enterprise")) == QStringLiteral("Enterprise"));
+  CHECK(cloudlibrary::accessBadge(QStringLiteral("everyone")).isEmpty());
+  CHECK(cloudlibrary::accessBadge(QString()).isEmpty());
+  // Hidden: only the open version is told of, and a refusal says nothing of
+  // subscriptions.
+  CHECK(cloudlibrary::shownVersions(cloud, true).size() == 5);
+  const QList<cloudlibrary::LibraryVersion> open = cloudlibrary::shownVersions(cloud, false);
+  CHECK(open.size() == 1 && open.value(0).version == QStringLiteral("0.9.0"));
+  CHECK(cloudlibrary::fetchErrorText(refused, true) == cloudlibrary::errorText(refused));
+  CHECK(!cloudlibrary::fetchErrorText(refused, false).isEmpty());
+  CHECK(!cloudlibrary::fetchErrorText(refused, false).contains(QStringLiteral("subscri"), Qt::CaseInsensitive));
+  CHECK(cloudlibrary::fetchErrorText(json(R"({"error": null})"), false).isEmpty());
+  CHECK(cloudlibrary::notOffered(json(R"({"error": {"class": "not_found", "message": "x"}})")));
+  CHECK(!cloudlibrary::notOffered(refused));
+}
+
 } // namespace
 
 int cloudLibraryDataTests() {
@@ -331,6 +539,10 @@ int cloudLibraryDataTests() {
   errorTests();
   publishTests();
   installedCommunityTests();
+  voteTests();
+  reportTests();
+  linkedComponentTests();
+  subscriberTests();
   return failures;
 }
 

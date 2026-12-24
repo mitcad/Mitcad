@@ -28,6 +28,10 @@
 #include <Graphic3d_ArrayOfTriangles.hxx>
 #include <Graphic3d_AspectFillArea3d.hxx>
 #include <Graphic3d_AspectLine3d.hxx>
+#include <Graphic3d_ClipPlane.hxx>
+#include <Graphic3d_SequenceOfHClipPlane.hxx>
+#include <V3d_View.hxx>
+#include <gp_Pln.hxx>
 #include <Graphic3d_Group.hxx>
 #include <Geom_Axis2Placement.hxx>
 #include <Graphic3d_MaterialAspect.hxx>
@@ -43,6 +47,7 @@
 #include <gp_Vec.hxx>
 
 #include "../OcctViewer.hpp"
+#include "../cam/CamSection.hpp"
 #include "../cam/CamStock.hpp"
 #include "../framework/Theme.hpp"
 
@@ -154,6 +159,75 @@ protected:
 
 private:
   cam::StockMesh m_mesh;
+  bool m_dark = false;
+  cam::StockLook m_look = cam::StockLook::Aluminium;
+};
+
+// Simulate's section's cut face (I8): unlit, so its three colours read as
+// they are, both sides, the stock's outline over it.
+class CamSectionFace : public AIS_InteractiveObject {
+public:
+  CamSectionFace(const cam::SectionMesh& mesh, bool dark, cam::StockLook look)
+      : m_mesh(mesh), m_dark(dark), m_look(look) {}
+
+  bool AcceptDisplayMode(const int mode) const override { return mode == 0; }
+
+protected:
+  void Compute(const occ::handle<PrsMgr_PresentationManager>&, const occ::handle<Prs3d_Presentation>& presentation,
+               const int mode) override {
+    if (mode != 0 || m_mesh.empty()) {
+      return;
+    }
+    const std::array<Quantity_Color, cam::kSectionKinds> colours{
+        stockColor(viewColor(cam::stockLookRole(m_look), m_dark)), stockColor(viewColor(ColorRole::SectionCap, m_dark)),
+        stockColor(viewColor(ColorRole::CamGouge, m_dark))};
+    // Each vertex the colour of its triangle (no vertex is shared by two
+    // kinds).
+    const int vertices = static_cast<int>(m_mesh.points.size() / 3);
+    std::vector<unsigned char> kindOf(static_cast<std::size_t>(vertices), 0);
+    for (std::size_t t = 0; t < m_mesh.kinds.size(); ++t) {
+      for (std::size_t c = 0; c < 3; ++c) {
+        kindOf[static_cast<std::size_t>(m_mesh.triangles[t * 3 + c])] = m_mesh.kinds[t];
+      }
+    }
+    occ::handle<Graphic3d_ArrayOfTriangles> triangles = new Graphic3d_ArrayOfTriangles(
+        vertices, static_cast<int>(m_mesh.triangles.size()), Graphic3d_ArrayFlags_VertexColor);
+    for (int v = 0; v < vertices; ++v) {
+      const std::size_t k = static_cast<std::size_t>(v) * 3;
+      triangles->AddVertex(gp_Pnt(m_mesh.points[k], m_mesh.points[k + 1], m_mesh.points[k + 2]),
+                           colours[std::min<std::size_t>(kindOf[static_cast<std::size_t>(v)], colours.size() - 1)]);
+    }
+    for (std::size_t t = 0; t + 2 < m_mesh.triangles.size(); t += 3) {
+      triangles->AddEdges(m_mesh.triangles[t] + 1, m_mesh.triangles[t + 1] + 1, m_mesh.triangles[t + 2] + 1);
+    }
+    occ::handle<Graphic3d_AspectFillArea3d> fill = new Graphic3d_AspectFillArea3d();
+    fill->SetInteriorStyle(Aspect_IS_SOLID);
+    fill->SetShadingModel(Graphic3d_TypeOfShadingModel_Unlit);
+    fill->SetFaceCulling(Graphic3d_TypeOfBackfacingModel_DoubleSided);
+    fill->SetDistinguishOff();
+    const occ::handle<Graphic3d_Group> faces = presentation->NewGroup();
+    faces->SetGroupPrimitivesAspect(fill);
+    faces->AddPrimitiveArray(triangles);
+    const auto lines = [&](const std::vector<float>& segments, double width) {
+      if (segments.size() < 6) {
+        return;
+      }
+      occ::handle<Graphic3d_ArrayOfSegments> array = new Graphic3d_ArrayOfSegments(static_cast<int>(segments.size() / 3));
+      for (std::size_t k = 0; k + 2 < segments.size(); k += 3) {
+        array->AddVertex(gp_Pnt(segments[k], segments[k + 1], segments[k + 2]));
+      }
+      const occ::handle<Graphic3d_Group> group = presentation->NewGroup();
+      group->SetGroupPrimitivesAspect(new Graphic3d_AspectLine3d(
+          stockColor(viewColor(ColorRole::CamStockEdge, m_dark)), Aspect_TOL_SOLID, width));
+      group->AddPrimitiveArray(array);
+    };
+    lines(m_mesh.outline, 2.0);
+    lines(m_mesh.partLine, 1.0);
+  }
+  void ComputeSelection(const occ::handle<SelectMgr_Selection>&, const int) override {}
+
+private:
+  cam::SectionMesh m_mesh;
   bool m_dark = false;
   cam::StockLook m_look = cam::StockLook::Aluminium;
 };
@@ -408,6 +482,7 @@ void OcctViewer::setCamWorkZeros(const std::vector<cam::WorkZero>& zeros) {
     // the stock and the toolpaths. Shown, never picked (no selection mode),
     // so the model is picked as before.
     arrows->SetZLayer(m_camWorkZeroLayer);
+    keepUncut(arrows);
     m_context->Display(arrows, 0, -1, false);
     m_camWorkZeros.push_back(arrows);
     drawn.push_back(zero);
@@ -415,6 +490,58 @@ void OcctViewer::setCamWorkZeros(const std::vector<cam::WorkZero>& zeros) {
   const QString logged = cam::workZerosLog(drawn);
   if (logged != m_loggedCamWorkZeros) {
     m_loggedCamWorkZeros = logged;
+    qDebug().noquote() << logged;
+  }
+  sceneChanged();
+}
+
+} // namespace mitcad
+
+namespace mitcad {
+
+void OcctViewer::keepUncut(const occ::handle<AIS_InteractiveObject>& object) {
+  if (object.IsNull()) {
+    return;
+  }
+  occ::handle<Graphic3d_SequenceOfHClipPlane> none = new Graphic3d_SequenceOfHClipPlane();
+  none->SetOverrideGlobal(true);
+  object->SetClipPlanes(none);
+}
+
+void OcctViewer::setCamSection(const std::optional<std::pair<std::array<double, 3>, std::array<double, 3>>>& kept,
+                               const cam::SectionMesh& face) {
+  if (!m_camSectionFace.IsNull()) {
+    m_context->Remove(m_camSectionFace, false);
+    m_camSectionFace.Nullify();
+  }
+  if (!kept) {
+    if (!m_camSectionClip.IsNull()) {
+      m_view->RemoveClipPlane(m_camSectionClip);
+      m_camSectionClip.Nullify();
+    }
+  } else {
+    // OCCT keeps the side the plane's normal points to.
+    const gp_Pln plane(gp_Pnt(kept->first[0], kept->first[1], kept->first[2]),
+                       gp_Dir(kept->second[0], kept->second[1], kept->second[2]));
+    if (m_camSectionClip.IsNull()) {
+      m_camSectionClip = new Graphic3d_ClipPlane(plane);
+      m_view->AddClipPlane(m_camSectionClip);
+    } else {
+      m_camSectionClip->SetEquation(plane);
+    }
+    if (!face.empty()) {
+      m_camSectionFace = new CamSectionFace(face, m_backgroundDark, m_camStockLook);
+      keepUncut(m_camSectionFace);
+      m_context->Display(m_camSectionFace, 0, -1, false);
+      // With the stock, so each hides what is behind the other.
+      m_context->SetZLayer(m_camSectionFace, Graphic3d_ZLayerId_Topmost);
+    }
+  }
+  const QString logged = !kept       ? QStringLiteral("CAM section face: none")
+                         : face.empty() ? QStringLiteral("CAM section face: the plane misses the stock")
+                                        : QStringLiteral("CAM section face: %1 triangles").arg(face.triangleCount());
+  if (logged != m_loggedCamSection) {
+    m_loggedCamSection = logged;
     qDebug().noquote() << logged;
   }
   sceneChanged();

@@ -1,7 +1,14 @@
 [
   {"comment": "SPDX-License-Identifier: MIT"},
-  {"comment": "Sketch1 on XY for tools/ui-scripts/sketch-drag-join.mitcad-ui (mitcad#1538): only two free points that frame the view's fit, at (-40, -30) and (40, 30); the test draws its open polyline itself."},
+  {"comment": "Sketch1 on XY for tools/ui-scripts/sketch-drag-join.mitcad-ui (mitcad#1538): only two free points that frame the view's fit, at (-40, -30) and (40, 30); the test draws its open polyline itself. Sketch2 (F2, mitcad#6322) with the same two points and a level line c3 from the fixed (-12, 4) to (0, 4), whose end p5 slides along y = 4, and the fixed point p6 at (8, 10), which that end cannot reach."},
   {"cmd": "sketch.create"},
   {"cmd": "sketch.add_point", "sketch": "F1", "at": [-40, -30]},
-  {"cmd": "sketch.add_point", "sketch": "F1", "at": [40, 30]}
+  {"cmd": "sketch.add_point", "sketch": "F1", "at": [40, 30]},
+  {"cmd": "sketch.create"},
+  {"cmd": "sketch.add_point", "sketch": "F2", "at": [-40, -30]},
+  {"cmd": "sketch.add_point", "sketch": "F2", "at": [40, 30]},
+  {"cmd": "sketch.add_line", "sketch": "F2", "start": [-12, 4], "end": [0, 4]},
+  {"cmd": "sketch.set_fixed", "sketch": "F2", "entities": ["p4"]},
+  {"cmd": "sketch.add_constraint", "sketch": "F2", "constraint": {"type": "horizontal", "line": "c3"}},
+  {"cmd": "sketch.add_point", "sketch": "F2", "at": [8, 10], "fixed": true}
 ]

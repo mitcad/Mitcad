@@ -31,7 +31,6 @@ fi
 ui_init "$1" "$3"
 cli=$2
 UI_TIMEOUT=240
-export MITCAD_TEST_STEP_MS=100
 export MITCAD_TEST_INPUT=$here/ui-scripts/sketch-project-picks.mitcad-ui
 
 # picks NAME [app arguments]: the script's steps in one layout, on a new copy

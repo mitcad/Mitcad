@@ -54,12 +54,28 @@ int pickSearchNotesTests() {
         QStringLiteral(" (pick place searches: 2, 60 ms in all; the costliest, 30 ms: first)"));
 
   // What the view picks were made of (mitcad#5772): the selector's own
-  // picks and the edges' sight tests; the pixels of refusedPickPoints()'s
-  // first search only when there were any.
-  CHECK(PickSearchNotes::viewPicks(40, 300, 450, 0) ==
-        QStringLiteral(" (the selector's picks 40 ms, 300 edge sight tests in 450 ms)"));
-  CHECK(PickSearchNotes::viewPicks(12, 0, 0, 2363) ==
-        QStringLiteral(" (the selector's picks 12 ms, 0 edge sight tests in 0 ms, 2363 pixels from the first "
+  // picks, of them the search trees they built and the order of what they
+  // found, the most items one of them found (mitcad#5877) and the edges'
+  // sight tests; the pixels of refusedPickPoints()'s first search only when
+  // there were any.
+  PickSearchNotes::ViewPicks picks;
+  picks.selectorMs = 40;
+  picks.trees = 512;
+  picks.treesMs = 21;
+  picks.orderingMs = 7;
+  picks.mostUnderPixel = 812;
+  picks.sightTests = 300;
+  picks.sightMs = 450;
+  CHECK(PickSearchNotes::viewPicks(picks) ==
+        QStringLiteral(" (the selector's picks 40 ms, of them 512 search trees built in 21 ms and the order of the "
+                       "items 7 ms, up to 812 items under a pixel, 300 edge sight tests in 450 ms)"));
+  picks = PickSearchNotes::ViewPicks();
+  picks.selectorMs = 12;
+  picks.mostUnderPixel = 3;
+  picks.sharedPicks = 2363;
+  CHECK(PickSearchNotes::viewPicks(picks) ==
+        QStringLiteral(" (the selector's picks 12 ms, of them 0 search trees built in 0 ms and the order of the items "
+                       "0 ms, up to 3 items under a pixel, 0 edge sight tests in 0 ms, 2363 pixels from the first "
                        "search)"));
   return failures;
 }

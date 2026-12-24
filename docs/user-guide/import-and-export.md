@@ -26,7 +26,8 @@ file's history.
 | DWG (`.dwg`, R13 to R2018) | Open, Import. 3D solids become bodies, 3D faces and meshes become mesh bodies, blocks become components with their occurrences | A drawing (R2000) | None. A drawing keeps no history |
 | `.3dm` (format versions 5 to 8) | Open, Import. Polysurfaces, surfaces and extrusions become bodies, meshes become mesh bodies, blocks become components with their occurrences | None | SubD objects as editable Forms. Otherwise none: a `.3dm` model keeps no history |
 | `.serp` (format versions 1 to 9) | Open, Import. Solids and surfaces become bodies, meshes become mesh bodies, layers become folders, blocks become components with their occurrences | None | None: a `.serp` file keeps no history MitCad reads |
-| `.sldprt` (parts), `.sldasm` (assemblies) | Open, Import. A part's bodies with their colors; an assembly's parts and sub-assemblies become components with their occurrences, its mates joints | None | A part's sketches, extrusions, revolutions, sweeps, holes, fillets, chamfers, shells, drafts, mirrors, linear and circular patterns of features and sketch-driven patterns when it has no other features and the replayed history gives the bodies stored in the file. Otherwise the bodies only |
+| `.sldprt` (parts), `.sldasm` (assemblies) | Open, Import. A part's bodies with their colors; an assembly's parts and sub-assemblies become components with their occurrences, its mates joints | None | A part's sketches, extrusions, revolutions, sweeps, holes, fillets, chamfers, shells, drafts, ribs, split lines, mirrors, linear and circular patterns of features and sketch-driven patterns when it has no other features and the replayed history gives the bodies stored in the file. Otherwise the bodies only |
+| XT (`.x_t` text, `.x_b` binary) | Open, Import. Exact bodies with their colors; an assembly's parts and sub-assemblies become components with their occurrences | None | None: an XT file keeps no history |
 | STEP (`.step`, `.stp`) | Bodies with their colors as their appearances; faces of another color get appearances in it. An assembly: its parts become components, each placed by an occurrence per instance | Bodies (AP214 or AP242) with their colors and the colors of faces with appearances of their own. Components as an assembly | None |
 | IGES (`.iges`, `.igs`) | Bodies with their colors as their appearances; faces of another color get appearances in it | Bodies with their colors and the colors of faces with appearances of their own | None |
 | BRep (`.brep`, `.brp`) | Bodies | Bodies | None |
@@ -244,6 +245,8 @@ Design files open as new designs:
 - `.sldprt` parts and `.sldasm` assemblies open as new designs of their
   bodies and components ([.sldprt and .sldasm
   import](#sldprt-and-sldasm-import)).
+- XT files (`.x_t`, `.x_b`) open as new designs of their bodies and
+  components ([XT import](#xt-import-x_t-x_b)).
 
 To build an assembly from `.ipt` parts, `.iam` assemblies, `.f3d`
 designs or FreeCAD documents, import them into the open design as
@@ -1181,7 +1184,7 @@ dialog asks once per import:
 The import report lists, for each feature tried again, the bodies kept
 and the bodies replaced.
 
-The *Import tolerance* setting (Preferences › General) is the distance
+The *Import tolerance* setting (Preferences › Design) is the distance
 that replayed geometry can be from the file's geometry where it is not
 exact. The default is 0.01 mm, and the allowed range is 0.001 mm to 1 mm.
 Preferences shows and edits the value in the unit of *Default units for
@@ -1756,6 +1759,17 @@ drawing keeps no history. Thus everything is imported as bodies:
   after the layer (`Layer Tubes`, in a component `Segment layer
   Tubes`). The bodies take the entities' colors: their own, their
   layer's, or the block's that inserts them.
+- What the drawing does not show comes in hidden: the content of layers
+  that are off or frozen, and invisible entities. The import report gives
+  the number of the hidden bodies and occurrences. Show them in the
+  browser.
+- The content of a block on layer `0` takes the color and the state of the
+  layer that the block is inserted on. An insert on a layer that is off
+  comes in as a hidden occurrence. If the block also has content on layers
+  that are on, that content stays shown. Such an insert then gets a
+  component of its own, for example `Frame (1)`.
+- One component has one set of colors. A block inserted on layers of
+  different colors takes the color of its first insert that is shown.
 - The drawing's units (`$INSUNITS`) become the design's units. A
   drawing without units is read as millimeters.
 
@@ -1868,7 +1882,8 @@ the parts that MitCad can rebuild:
 
 - A part opened or imported on its own whose features are only
   sketches, extrusions, revolutions, sweeps, holes made with the hole
-  wizard, fillets, chamfers, shells, drafts, mirrors of features or
+  wizard, fillets, chamfers, shells, drafts, ribs, split lines (a
+  sketch's curves splitting flat faces), mirrors of features or
   bodies and linear and circular patterns of features (or of some of a
   hole's faces), and sketch-driven patterns (a Pattern at Points at the
   places of the copies stored in the file), possibly starting
@@ -1880,9 +1895,13 @@ the parts that MitCad can rebuild:
   curve), hole (simple, counterbore, countersink; a slot as a cut of its outline; a tapped hole as its
   drilled hole), fillet and chamfer (on straight edges between flat
   faces, and on circular edges where a cylinder meets a flat face; a
+  fillet also on the edges where two cylinders cross; a
   chamfer of one distance, two distances or a distance and an angle),
   shell (removing flat faces), draft (of flat faces about a neutral
-  plane), mirror (of features or bodies), and Rectangular Pattern or
+  plane), rib (from an open sketch, evenly about the sketch's plane), split
+  line (as Split Face), sheet metal (a base flange, an edge flange, and a
+  flat base flange's bend along a sketched line, which comes in as a Fold),
+  mirror (of features or bodies), and Rectangular Pattern or
   Circular Pattern (of the features it copies, with its counts, spacings
   and directions or axis) or Pattern at Points (a sketch-driven pattern)
   as a feature you can edit; an imported body
@@ -1955,6 +1974,31 @@ The import report:
 A body whose geometry the geometry kernel cannot build within its time
 limit (five minutes) is given up with a message, and the rest of the
 file comes in. The import runs in a process of its own.
+
+### XT import (.x_t, .x_b)
+
+An XT file opens as a new design: the text form (`.x_t`) or the binary
+form (`.x_b`), the files many suppliers send their models in. Use File ›
+Open or Import, or `mitcad-cli import-xt`. What comes in is the
+geometry and the assembly's structure (an XT file keeps no feature
+history):
+
+- The bodies as exact solids and surfaces (not meshes), in one base
+  feature named after the file, with their colors. Faces of another
+  color than their body get appearances of their own.
+- An assembly's parts become components: each part once, with its body,
+  and each placement of it an occurrence where the file puts it.
+  Sub-assemblies become components with their own occurrences.
+- Parts and bodies take the names the file gives them; otherwise the
+  file's name, numbered when there are several.
+
+The import report lists each body with its face count and whether it is
+a valid solid, each component and occurrence, and in its warnings the
+geometry that could not be read (foreign geometry, meshes, blends of
+varying radius) and the bodies that could not be built or are not valid.
+A file that cannot be read says why, for example one saved in the
+machine-dependent binary form (save it as text or as neutral binary
+instead). The import runs in a process of its own.
 
 ### Circuit boards (.kicad_pcb)
 

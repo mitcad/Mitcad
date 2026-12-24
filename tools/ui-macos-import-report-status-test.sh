@@ -34,14 +34,14 @@ mkdir -p "$MITCAD_TEST_WORK"
   "$test_exchange" --write-iam "$MITCAD_TEST_WORK/iam"; } > "$UI_OUT/setup.log" 2>&1 ||
   { cat "$UI_OUT/setup.log" >&2; echo 'FAIL: test_exchange: the test files' >&2; exit 1; }
 
-MITCAD_TEST_INPUT=$here/ui-scripts/import-report-status.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$here/ui-scripts/import-report-status.mitcad-ui \
   ui_run_app import-report-status --ui=qt --no-recovery --no-mcp --no-native-dialogs \
   --open "$MITCAD_TEST_WORK/designed.ipt"
 ui_expect_log '^TestDriver: done' 'designed.ipt: everything came in, every row OK, the filter'
 ui_expect_no_log 'TestDriver: FAIL' 'no failed step on the part'
 [ "$UI_FAILURES" = 0 ] || exit 1
 
-MITCAD_TEST_INPUT=$here/ui-scripts/import-report-status-iam.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$here/ui-scripts/import-report-status-iam.mitcad-ui \
   ui_run_app import-report-status-iam --ui=qt --no-recovery --no-mcp --no-native-dialogs \
   --open "$MITCAD_TEST_WORK/iam/top.iam"
 ui_expect_log '^TestDriver: done' 'top.iam: one file could not be imported, its row an error, the filter'
@@ -54,7 +54,7 @@ else
 fi
 [ "$UI_FAILURES" = 0 ] || exit 1
 
-MITCAD_TEST_INPUT=$here/ui-scripts/import-report-fits.mitcad-ui MITCAD_TEST_STEP_MS=100 MITCAD_TEST_IMPORT_REPORT_WARNINGS=150 \
+MITCAD_TEST_INPUT=$here/ui-scripts/import-report-fits.mitcad-ui MITCAD_TEST_IMPORT_REPORT_WARNINGS=150 \
   ui_run_app import-report-fits --ui=qt --no-recovery --no-mcp --no-native-dialogs \
   --open "$MITCAD_TEST_WORK/designed.ipt"
 ui_expect_log '^TestDriver: done' 'designed.ipt with 150 warnings: within the screen, it scrolls, the filter'

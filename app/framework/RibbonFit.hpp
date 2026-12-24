@@ -18,6 +18,9 @@ namespace mitcad {
 // not fit either, and only when it gets narrower that way (a group whose
 // buttons fit under its name is no wider with them, mitcad#696). A group
 // of pinned buttons only collapses once they have all folded.
+// A kept group (mitcad#6479: the Simulate tabs' Solve) takes its turn after
+// every other group and only its pinned buttons fold: its own buttons stay
+// in sight. What does not fit even so is the caller's (the »).
 struct RibbonFitGroup {
   bool collapsible = false; // it has buttons (its own or pinned) to hide
   int ownButtons = 0;       // its buttons before the user's pins
@@ -25,6 +28,7 @@ struct RibbonFitGroup {
   // Its turn to fold: the highest first (its place in the default layout's
   // order of the tab's groups); -1 its place in `groups`.
   int rank = -1;
+  bool keep = false; // its own buttons never collapse
   // Its width with its own buttons and its first k pinned buttons shown,
   // k = 0 .. its pins (the last one is its full width).
   std::vector<int> widths;

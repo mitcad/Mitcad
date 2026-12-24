@@ -43,10 +43,12 @@ selected, and prints its outcome (the ticket's table of letters and radii):
 The cases (radius or chamfer distance in mm):
 
 - both sources: Fillet 0.4 (the reporter's radius) and Chamfer 0.4 built on
-  every letter; Fillet 1, 2 and 4 on the first and the fourth letter,
-  whose rims bend round the material at radii near 0.8 to 1.2 mm, fits
-  or too tight (in the STEP model refused, at most 0.816 and 1.012 mm
-  fitting). No case is expected too tight: the second letter's (U-shaped)
+  every letter; Fillet 1 on the first and the fourth letter and 2 on the
+  fourth, whose rims bend round the material at radii near 0.8 to 1.2 mm,
+  fits or too tight (in the STEP model refused, at most 0.816 and 1.012 mm
+  fitting). Fillet 2 and 4 on the first letter and 4 on the fourth only in
+  the STEP model (mitcad#6054): the drawing's outlines are the same, and
+  the larger radii were refused there in the same words. No case is expected too tight: the second letter's (U-shaped)
   Fillet 4, once expected so from the drawing's control points round the
   material between its arms, builds in the STEP model (a valid solid,
   700.0 mm3 taken against the swept section's 713.0 mm3); the unit test
@@ -107,7 +109,7 @@ FIRST, SECOND, THIRD, FOURTH = range(LETTERS)
 # Both sources: (letter, feature type, size) built; (letter, radius) fits or
 # too tight; (letter, radius) too tight.
 COMMON_BUILT = [(k, "fillet", 0.4) for k in range(LETTERS)] + [(k, "chamfer", 0.4) for k in range(LETTERS)]
-COMMON_FITS_OR_TOO_TIGHT = [(k, r) for k in (FIRST, FOURTH) for r in (1.0, 2.0, 4.0)]
+COMMON_FITS_OR_TOO_TIGHT = [(FIRST, 1.0), (FOURTH, 1.0), (FOURTH, 2.0)]
 # (None: the U-shaped letter's Fillet 4, once expected here, builds in the
 # STEP model, mitcad#5169.)
 COMMON_TOO_TIGHT = []
@@ -116,7 +118,7 @@ SOURCES = {
     "step": {
         "built": COMMON_BUILT + [(SECOND, "fillet", 1.0), (SECOND, "fillet", 4.0),
                                  (THIRD, "fillet", 1.0), (THIRD, "fillet", 2.0)],
-        "fits_or_too_tight": COMMON_FITS_OR_TOO_TIGHT,
+        "fits_or_too_tight": COMMON_FITS_OR_TOO_TIGHT + [(FIRST, 2.0), (FIRST, 4.0), (FOURTH, 4.0)],
         "too_tight": COMMON_TOO_TIGHT,
         # (The third letter at 4 mm, mitcad#5723.)
         "built_or_refused": [(THIRD, 4.0)],
@@ -572,6 +574,9 @@ def main():
         print(f"{SKIP} (MITCAD_MITCAD_REPORTED/{FOLDER} is not there)")
         return 0
     os.makedirs(work, exist_ok=True)
+    # (Each slow run says which tries of its rounding took the time,
+    # print_own_times, mitcad#6054.)
+    os.environ["MITCAD_DRESSUP_TRIES"] = "1"
     step = find_file(work, folder, STEP, (".step", ".stp"), "reported.step")
     svg = find_file(work, folder, SVG, (".svg",), "reported.svg")
     if step is None and svg is None:

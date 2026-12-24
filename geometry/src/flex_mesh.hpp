@@ -62,6 +62,23 @@ struct FlexNearest {
   bool inside = false;
 };
 
+// What the mesh keeps of a point that moves a little from one question to
+// the next (a route's point, pass after pass, mitcad#6057): its last answer,
+// and the triangles near enough to it that, while it stays within `margin`
+// of where they were gathered, the nearest is one of them. The answers are
+// those of a search through the whole mesh.
+struct FlexFollowed {
+  static constexpr int kMost = 16;
+  static constexpr double kWidest = 0.25;
+  int triangle = -1; // the last answer's (-1: none)
+  gp_XYZ last;       // the point it was the answer for
+  gp_XYZ at;         // where the triangles were gathered
+  double margin = 0.0;
+  double reach = kWidest; // the widest margin to gather with (less where the triangles are dense)
+  int count = 0;          // of the triangles gathered (0: none are)
+  std::array<int, kMost> gathered{};
+};
+
 // A point of a path along the surfaces, with the normals of the triangles
 // the path arrives and leaves in (the same inside a triangle; different
 // where it crosses an edge) and whether either is of a curved face.
@@ -89,6 +106,9 @@ public:
 
   // The nearest point of all the obstacles within `within`.
   FlexNearest nearest(const gp_XYZ& p, double within = kFlexFar) const;
+  // The same for a point followed from question to question: most answers
+  // come from the few triangles gathered near it.
+  FlexNearest nearest(const gp_XYZ& p, FlexFollowed& followed) const;
   // The nearest point of one obstacle, of one of its faces unless `face`
   // is -1.
   FlexNearest nearest_on(const gp_XYZ& p, int body, int face) const;
@@ -143,8 +163,8 @@ private:
     Box box;
     int left = -1;
     int right = -1;
-    int first = 0;
-    int count = 0; // above 0: a leaf of triangles m_order[first ...]
+    int first = 0; // its triangles are m_order[first ...]
+    int count = 0; // above 0: a leaf, of so many
   };
   struct Filter {
     int body = -1;     // only this body
@@ -157,6 +177,14 @@ private:
   void build_graph();
   int build_bvh(int first, int count);
   FlexNearest nearest(const gp_XYZ& p, double within, const Filter& filter) const;
+  // The point of the triangle nearest to p.
+  gp_XYZ nearest_in(int triangle, const gp_XYZ& p) const;
+  // The triangles within `within` of p into `out`; false when they are more
+  // than it holds.
+  bool gather(const gp_XYZ& p, double within, FlexFollowed& out) const;
+  // Whether the search for the triangle nearest to p comes to a before b:
+  // of two as near (they share an edge or a corner) it answers the first.
+  bool searched_before(int a, int b, const gp_XYZ& p) const;
   // The normal that tells which side of the surface p lies on, where its
   // nearest point is on the triangle: the triangle's inside it, on an edge
   // the sum of the edge's triangles', at a corner the corner's (the
@@ -194,6 +222,7 @@ private:
   int m_nodes = 0;
   std::vector<BvhNode> m_bvh;
   std::vector<int> m_order;
+  std::vector<int> m_place; // of each triangle in m_order
 };
 
 } // namespace mitcad::geometry::detail

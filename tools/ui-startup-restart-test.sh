@@ -47,10 +47,12 @@ export UI_DEFAULT_CHROME=1
 # The Interface size alone scales the app at the next start.
 unset QT_SCALE_FACTOR MITCAD_USER_QT_SCALE_FACTOR
 
-# display_page: Preferences on its Display page, with the keyboard.
-display_page() {
-  ui_step "Preferences: Display (search)" ui_command "Preferences: Display"
-  ui_expect_new "Preferences opened: Display, " "Preferences on its Display page"
+# preferences_page [name]: Preferences on that page (Appearance if none),
+# with the keyboard.
+preferences_page() {
+  local page=${1:-Appearance}
+  ui_step "Preferences: $page (search)" ui_command "Preferences: $page"
+  ui_expect_new "Preferences opened: $page, " "Preferences on its $page page"
   ui_focus_dialog '^Preferences$'
 }
 
@@ -95,7 +97,7 @@ echo "--- 1. Interface size 200%: one question, Later"
 ui_start_app --no-native-dialogs --open "$PLATE"
 ui_expect_log "Chrome: floating (the platform's default)" "Floating without a choice"
 ui_mark
-display_page
+preferences_page
 ui_step "Interface size (Alt+I, End: 200%)" ui_key alt+i End
 ui_step "OK (Enter)" ui_key Return
 ui_expect_new "Preferences: interface size 200% (at the next start)" "200% saved"
@@ -110,7 +112,7 @@ ui_crashed && ui_fail "MitCad ended after Later"
 
 echo "--- 2. Back to this run's 100%: no question"
 ui_mark
-display_page
+preferences_page
 ui_step "Interface size (Alt+I, Home: 100%)" ui_key alt+i Home
 ui_step "OK (Enter)" ui_key Return
 ui_expect_new "Preferences: interface size 100% (at the next start)" "100% saved"
@@ -118,8 +120,8 @@ not_asked "the Interface size back at this run's"
 
 echo "--- 3. A setting applied at once alone: no question"
 ui_mark
-display_page
-ui_expect_new "Preferences browser background at " "the Browser background on the Display page"
+preferences_page "Browser and Timeline"
+ui_expect_new "Preferences browser background at " "the Browser background on the Browser and Timeline page"
 ui_step "Browser background (Alt+B, Home: Card)" ui_key alt+b Home
 ui_step "OK (Enter)" ui_key Return
 ui_expect_new "Preferences: browser background card" "the Card background saved"
@@ -127,7 +129,7 @@ not_asked "the Browser background alone"
 
 echo "--- 4. Interface size, Text size and Layout in one OK: one question"
 ui_mark
-display_page
+preferences_page
 ui_step "Interface size (Alt+I, Home, Down, Down: 150%)" ui_key alt+i Home Down Down
 ui_step "Text size (Alt+X, Right: 105%)" ui_key alt+x Right
 ui_step "Layout (Alt+L, Home: Docked)" ui_key alt+l Home
@@ -149,7 +151,7 @@ echo "ok   no second question"
 
 echo "--- 5. Text size once more: one question for all that waits; Restart Now"
 ui_mark
-display_page
+preferences_page
 # Alt+X, as in 4 (Icon size's own is Alt+N since mitcad#3068).
 ui_step "Text size (Alt+X, Right: 110%)" ui_key alt+x Right
 ui_step "OK (Enter)" ui_key Return

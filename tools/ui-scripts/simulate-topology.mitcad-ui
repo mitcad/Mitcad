@@ -1,0 +1,100 @@
+# SPDX-License-Identifier: MIT
+# Topology studies in the Simulate workspace (mitcad#3281, app/COMMANDS.md "The
+# Simulate workspace: topology studies"), the input script of
+# tools/ui-simulate-topology-test.sh and app.ui-windows-simulate-topology,
+# on tools/ui-scripts/simulate-topology.json (a 100 x 20 x 10 block and the
+# material Shop steel):
+#
+#   1. the Simulate workspace and its type's tab chosen, New Study of the block with the Type
+#      Topology;
+#   2. Study Material: Shop steel; Fixed on a side face, Pressure on the
+#      top; Topology Settings: 40 % of the volume, 2 mm voxels (five
+#      across the 10 mm thickness, so that the voxels at the supported and
+#      loaded faces leave most of it to optimize), 30 iterations; Check:
+#      ready;
+#   3. Solve: optimized, the shape checked as a body;
+#   4. Optimization History lists the iterations; Show Shape shows the
+#      shape; Make Body makes it a body of the design.
+wait-idle
+command view.fit
+wait-idle
+
+# 1. The Simulate workspace and New Study, Topology.
+mark
+# The Simulate workspace (mitcad#5712) and its Topology tab, the study's type.
+workspace SIMULATE
+click-logged '^Ribbon tab SIMULATE_TOPOLOGY at '
+wait-log '^Ribbon tab shown: SIMULATE_TOPOLOGY$'
+mark
+click-logged '^Browser Root/Bodies/Body1 at '
+wait-log 'Selected: 1 '
+command simulate.new_study
+wait-log '^Command New Study started'
+wait-idle
+key Return
+wait-log '^Simulation study added: Topology1$'
+wait-log '^Simulation study type of Topology1: topology$'
+
+# 2. Material, a support and a load, the topology settings.
+mark
+click-logged '^Browser Root/Bodies/Body1 at '
+wait-log 'Selected: 1 '
+command simulate.material
+wait-log '^Command Study Material started'
+wait-log '^Simulation material panel: shop_steel$'
+key Return
+wait-log '^Simulation material of Topology1: shop_steel for F1[.]b0$'
+mark
+click-pick-offset 'face F1[.]b0/F1:side' 0 0 '^face F1:side'
+wait-log '^Selected: 1 face'
+command simulate.fixed
+wait-log '^Command Fixed started'
+key Return
+wait-log '^Simulation support added in Topology1: Fixed1 fixed$'
+mark
+click-pick-offset 'face F1[.]b0/F1:top' 0 0 '^face F1:top'
+wait-log '^Selected: 1 face'
+command simulate.pressure
+wait-log '^Command Pressure started'
+type-in '^Panel Pressure input pressure at ' '0.2'
+key Return
+wait-log '^Simulation load added in Topology1: Pressure1 pressure$'
+mark
+key Escape
+wait-idle
+command simulate.topology_settings
+wait-log '^Command Topology Settings started'
+wait-log '^Simulation topology settings panel: Topology1$'
+type-in '^Panel Topology Settings input volume_fraction at ' '40'
+type-in '^Panel Topology Settings input voxel_size at ' '2'
+type-in '^Panel Topology Settings input max_iterations at ' '30'
+key Return
+wait-log '^Simulation topology settings of Topology1: .*"max_iterations":30'
+mark
+command simulate.check
+wait-log '^Simulation check Topology1: ready$'
+
+# 3. Solve: the design iterations, then the shape checked as a body.
+mark
+command simulate.solve
+wait-log '^Simulation solve Topology1 started$' 60
+wait-log '^Simulation solved Topology1: 1 load case[(]s[)], solved$' 300
+wait-log '^Simulation topology of Topology1: (converged|iteration_limit), [0-9]+ iteration[(]s[)], volume [0-9.]+ %, check solved$'
+# The results' switch is off until a study's results are shown (mitcad#5924):
+# the solve shows no shape; Show Shape below shows it and turns the switch on.
+wait-idle
+
+# 4. The history, the shape and a body of it.
+mark
+command simulate.topology_history
+wait-log '^Command Optimization History started'
+wait-log '^Simulation topology history panel: Topology1, [0-9]+ iteration[(]s[)]$'
+key Return
+wait-idle
+mark
+command simulate.topology_shape
+wait-log '^Simulation topology shape of Topology1: [0-9]+ triangles$'
+mark
+command simulate.topology_body
+wait-log '^Simulation topology body of Topology1: .+, [0-9]+ triangles$' 120
+expect-never 'TestDriver: FAIL|Simulation study refused|Simulation topology settings refused|Simulation topology body refused|Simulation material refused|Simulation solve [^ ]+ (refused|stopped)'

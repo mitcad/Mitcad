@@ -31,7 +31,7 @@ design=$UI_OUT/files/panel-busy-mark.mitcad
 
 for layout in docked floating; do
   echo "--- $layout"
-  MITCAD_TEST_WORK=$UI_OUT/files MITCAD_TEST_STEP_MS=100 \
+  MITCAD_TEST_WORK=$UI_OUT/files \
     MITCAD_TEST_RECOMPUTE_DELAY_MS=0,preview=1000 \
     MITCAD_TEST_INPUT=$here/ui-scripts/panel-busy-mark.mitcad-ui \
     ui_run_app "panel-busy-mark-$layout" --ui=qt --no-recovery --no-mcp --chrome=$layout --open "$design"

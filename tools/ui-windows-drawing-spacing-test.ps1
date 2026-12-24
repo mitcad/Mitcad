@@ -50,17 +50,7 @@ if ($LASTEXITCODE -ne 0 -or -not (Test-Path $design)) { Ui-Fail "mitcad-cli: $($
 
 $invariant = [Globalization.CultureInfo]::InvariantCulture
 
-# Sheet-At x y: the window point of a sheet point (mm), from the logged
-# "Drawing sheet view x0,y0 x1,y1 x2,y2" (sheet points (0, 0), (100, 0),
-# (0, 100)).
-function Sheet-At([double]$X, [double]$Y) {
-  $view = Ui-LastMatch 'Drawing sheet view ([-0-9.,]+ [-0-9.,]+ [-0-9.,]+)'
-  if (-not $view) { Ui-Fail 'the app did not log the drawing''s sheet' }
-  $p = $view -split ' ' | ForEach-Object { , ($_ -split ',' | ForEach-Object { [double]::Parse($_, $invariant) }) }
-  $px = $p[0][0] + ($p[1][0] - $p[0][0]) * $X / 100 + ($p[2][0] - $p[0][0]) * $Y / 100
-  $py = $p[0][1] + ($p[1][1] - $p[0][1]) * $X / 100 + ($p[2][1] - $p[0][1]) * $Y / 100
-  return @([int][Math]::Round($px), [int][Math]::Round($py))
-}
+function Sheet-At([double]$X, [double]$Y) { return Ui-SheetAt $X $Y }
 
 function Sheet-Click([double]$X, [double]$Y) {
   $at = Sheet-At $X $Y
@@ -89,9 +79,8 @@ function Sheet-AltClick([double]$X, [double]$Y) {
 # annotation's) by that many sheet millimetres.
 function Sheet-DragBy([string]$Text, [double]$Dx, [double]$Dy) {
   $from = Ui-LoggedAt $Text
-  $origin = Sheet-At 0 0
-  $by = Sheet-At $Dx $Dy
-  Ui-Drag $from[0] $from[1] ($from[0] + $by[0] - $origin[0]) ($from[1] + $by[1] - $origin[1])
+  $to = Ui-SheetFrom $from[0] $from[1] $Dx $Dy
+  Ui-Drag $from[0] $from[1] $to[0] $to[1]
   Ui-Sync
 }
 
@@ -208,7 +197,7 @@ Ui-Step "zoom in (wheel x$zoomSteps)"      {
   [UiInput]::Wheel($script:UiWindow, $at[0], $at[1], $zoomSteps)
 }
 Ui-ExpectNew 'Drawing sheet view ' 'the sheet zoomed in'
-$mmPerPixel = 100 / [Math]::Abs((Sheet-At 100 0)[0] - (Sheet-At 0 0)[0])
+$mmPerPixel = 1 / (Ui-SheetPlace)[2]
 if ($mmPerPixel -gt 1.0) { Ui-Fail "the sheet is still $mmPerPixel mm a pixel" }
 Write-Host "ok   the sheet at $([Math]::Round($mmPerPixel, 2)) mm a pixel"
 

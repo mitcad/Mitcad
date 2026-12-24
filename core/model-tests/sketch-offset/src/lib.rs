@@ -60,3 +60,7 @@ mod sketch_offset_kind_3860_tests;
 // without their points, go with its record in one undo step; a part alone
 // is refused in words, a two-sided offset's other side stays (mitcad#4525).
 mod sketch_offset_delete_whole_4525_tests;
+// Offsets of the curves an offset of an ellipse or a spline computes: they
+// follow the first offset, its source and what vanishes, after reopening
+// too (mitcad#6368, GitHub mitcad/Mitcad#1895).
+mod sketch_offset_of_derived_6368_tests;

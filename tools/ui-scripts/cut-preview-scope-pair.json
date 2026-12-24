@@ -1,0 +1,23 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The design edited by tools/ui-cut-preview-scope-test.sh (mitcad#6251): Upper (F1 at x 0..20 and F2 at x 40..60) and Lower (F3 at x 20..40, touching both), blocks of 20 x 40 x 10. In the root, each through all three blocks but cutting Upper only: Hole1 (4 mm across along X, F2 left out: 80 pi of F1), Revolve1 (a bar of radius 2 about the X axis, a quarter of it in the blocks: 20 pi each) and Combine1 (the bar F4: 160 each); last a sketch on YZ, a 4 x 4 square, for the test's Extrude."},
+  {"cmd": "create_component", "name": "Upper"},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [0, 0], "length": 20, "width": 40, "height": 10, "operation": "new_body"}},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [40, 0], "length": 20, "width": 40, "height": 10, "operation": "new_body"}},
+  {"cmd": "activate_component", "component": "C0"},
+  {"cmd": "create_component", "name": "Lower"},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [20, 0], "length": 20, "width": 40, "height": 10, "operation": "new_body"}},
+  {"cmd": "activate_component", "component": "C0"},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [-5, 34], "length": 70, "width": 2, "height": 4, "operation": "new_body"}},
+  {"cmd": "sketch.create", "plane": "xy"},
+  {"cmd": "sketch.add_rectangle", "sketch": "F5", "corner": [-5, 0], "width": 70, "height": 2},
+  {"cmd": "add_feature", "def": {"type": "hole", "placement": {"type": "plane", "plane": "yz", "points": [[0, 10, 5]]}, "diameter": 4, "flat": true, "extent": {"type": "through_all"}, "flip": true, "cut_scope": {"context": {"component": "C0", "occurrence": ""}, "targets": {"type": "explicit", "included": [{"component": "C1", "occurrence": "O1"}], "excluded_bodies": [{"component": "C1", "occurrence": "O1", "body": "F2.b0"}]}}}},
+  {"cmd": "add_feature", "def": {"type": "revolve", "profiles": [{"sketch": "F5", "region": "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}], "axis": "x", "extent": {"type": "full"}, "operation": "cut", "cut_scope": {"context": {"component": "C0", "occurrence": ""}, "targets": {"type": "explicit", "included": [{"component": "C1", "occurrence": "O1"}]}}}},
+  {"cmd": "add_feature", "def": {"type": "combine", "tools": ["F4.b0"], "operation": "cut", "cut_scope": {"context": {"component": "C0", "occurrence": ""}, "targets": {"type": "explicit", "included": [{"component": "C1", "occurrence": "O1"}]}}}},
+  {"cmd": "sketch.create", "plane": "yz"},
+  {"cmd": "sketch.add_rectangle", "sketch": "F9", "corner": [-7, 18], "width": 4, "height": 4},
+  {"expect": {"feature": "Hole1", "status": "ok"}},
+  {"expect": {"feature": "Revolve1", "status": "ok"}},
+  {"expect": {"feature": "Combine1", "status": "ok"}},
+  {"expect": {"bodies": 3, "total_volume": 23303.008881569225}}
+]

@@ -56,7 +56,7 @@ wait-idle
 expect-widget-property paletteProfiles checked false
 expect-profiles 0
 mark
-button '^Show profiles$' paletteProfiles
+button '^Profiles$' paletteProfiles
 wait-log '^Show profiles on$'
 wait-idle
 expect-widget-property paletteProfiles checked true
@@ -100,7 +100,7 @@ wait-idle
 expect-widget-property paletteProfiles checked true
 expect-profiles 1
 mark
-button '^Show profiles$' paletteProfiles
+button '^Profiles$' paletteProfiles
 wait-log '^Show profiles off$'
 wait-idle
 expect-widget-property paletteProfiles checked false

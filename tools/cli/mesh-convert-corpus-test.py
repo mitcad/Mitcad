@@ -67,7 +67,7 @@ LEAKS = [
     re.compile(r"\(\s*-?\d+(\.\d+)?\s*,\s*-?\d+(\.\d+)?\s*,\s*-?\d+(\.\d+)?\s*\)"),  # a point
 ]
 # A refusal says why: nothing converted, or what Faceted solid needs.
-SAYS_WHY = re.compile(r"no geometry was converted|Faceted solid (needs|takes)|encloses no volume|"
+SAYS_WHY = re.compile(r"no geometry was converted|Faceted solid (needs|takes)|encloses? no volume|"
                       r"cannot be oriented|shells of the mesh")
 
 

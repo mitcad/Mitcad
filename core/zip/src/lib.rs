@@ -207,6 +207,26 @@ const ZIP64_EOCD_SIG: u32 = 0x0606_4b50;
 const CENTRAL_SIG: u32 = 0x0201_4b50;
 const LOCAL_SIG: u32 = 0x0403_4b50;
 
+/// A whole file, read a piece at a time: each piece is a step of the read
+/// (`mitcad_reading`, mitcad#6090), so that a large file on a slow disk
+/// shows its progress and can be stopped.
+fn read_file(path: &std::path::Path) -> std::io::Result<Vec<u8>> {
+    use std::io::Read;
+    const PIECE: u64 = 4 << 20;
+    let mut file = std::fs::File::open(path)?;
+    let size = file.metadata().map_or(0, |m| m.len());
+    let mut data = Vec::new();
+    // (As `std::fs::read`: the whole size at once, an error when it does
+    // not fit; one byte more finds the end without growing.)
+    data.try_reserve_exact(usize::try_from(size).unwrap_or(0).saturating_add(1))?;
+    loop {
+        mitcad_reading::step();
+        if file.by_ref().take(PIECE).read_to_end(&mut data)? == 0 {
+            return Ok(data);
+        }
+    }
+}
+
 impl Archive {
     /// Reads the central directory of a zip file held in memory.
     pub fn new(data: Vec<u8>) -> Result<Self, ZipError> {
@@ -216,7 +236,7 @@ impl Archive {
 
     pub fn open(path: &std::path::Path) -> Result<Self, ZipError> {
         let data =
-            std::fs::read(path).map_err(|e| ZipError::Corrupt(format!("cannot read file: {e}")))?;
+            read_file(path).map_err(|e| ZipError::Corrupt(format!("cannot read file: {e}")))?;
         Archive::new(data)
     }
 
@@ -295,6 +315,7 @@ impl Archive {
         check_declared_size(entry, limit)?;
         let size = usize::try_from(entry.size)
             .map_err(|_| ZipError::Unsupported(format!("entry {} is too large", entry.name)))?;
+        mitcad_reading::step();
         let raw = self.raw(entry)?;
         let size_mismatch = |actual| {
             ZipError::Decompress(format!(
@@ -405,6 +426,7 @@ fn decompress_zstd_into(raw: &[u8], size: usize, out: &mut Vec<u8>) -> Result<()
             return Err("more data than the entry size".to_string());
         }
         loop {
+            mitcad_reading::tick();
             let remaining = size.saturating_sub(out.len());
             let request = buffer.len().min(remaining.saturating_add(1));
             let read = match decoder.read(&mut buffer[..request]) {

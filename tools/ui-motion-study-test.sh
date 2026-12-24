@@ -31,8 +31,8 @@ FILE=$WORK/study.mitcad
 trap 'ui_cleanup; rm -rf "$WORK"' EXIT
 RECT='r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}'
 
-# Plate (O1): F1, F2 (Body1); Pin (O2): F3, F4 (Body2); Knob (O3): F5, F6
-# (Body3); Joint1 F7 (slider along x), Joint2 F8 (revolute, off the
+# Each body named after its component (mitcad#5791): Plate (O1): F1, F2;
+# Pin (O2): F3, F4; Knob (O3): F5, F6; Joint1 F7 (slider along x), Joint2 F8 (revolute, off the
 # plate's middle so that the pin and the knob stand apart).
 sed "s/RECT/$RECT/g" > "$WORK/model.json" << 'EOF'
 [

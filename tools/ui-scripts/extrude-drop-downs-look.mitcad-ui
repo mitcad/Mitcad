@@ -44,13 +44,14 @@ wait-idle
 mark
 command solid.extrude
 wait-log '^Command Extrude started'
+wait-log '^Panel Extrude input type: drop-down [(]preference[)]$'
 wait-log '^Panel Extrude input start: drop-down [(]preference[)]$'
 wait-log '^Panel Extrude input direction: drop-down [(]preference[)]$'
 wait-log '^Panel Extrude input extent: drop-down [(]preference[)]$'
 wait-log '^Panel Extrude input extent2: drop-down [(]preference[)]$'
 wait-log '^Extrude Profiles: 1 profile '
 wait-idle
-expect-no-log '^Panel Extrude input (start|direction|extent2?)=[a-z_]+ at '
+expect-no-log '^Panel Extrude input (type|start|direction|extent2?)=[a-z_]+ at '
 expect-choice-text start '^Profile Plane$'
 mark
 qt-choice input_direction 'Two Sides'
@@ -64,6 +65,13 @@ expect-widgets-in-order input_start input_direction input_extent input_extent2
 expect-widgets-disjoint input_start input_direction
 expect-widgets-disjoint input_direction input_extent
 expect-widgets-disjoint input_extent input_extent2
+expect-widgets-disjoint input_sketch input_type
+expect-widgets-disjoint input_type input_profiles
+reveal-widget input_type
+wait-idle
+expect-widgets-disjoint label_type input_type
+expect-widget-whole input_type
+expect-choice-readable input_type 4.5
 reveal-widget input_start
 wait-idle
 expect-widgets-disjoint label_start input_start

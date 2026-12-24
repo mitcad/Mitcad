@@ -1,0 +1,283 @@
+# SPDX-License-Identifier: MIT
+# Sketch Mode's circle, arc, radius and angle on the Model tab
+# (mitcad#6203, for mitcad#5926) on drafting-sketch-mode.json (Drawing1,
+# one A3 sheet, its model space empty), every tool from the Sketch Mode
+# tab:
+#   1. The Model tab and Sketch Mode.
+#   2. A circle of 8 about 20,30. Esc in the middle of a second one, its
+#      center clicked: nothing drawn, no undo step, Sketch Mode still on.
+#   3. An arc of 8 about 50,25 by its center, start and end; two lines at
+#      a right angle, 50,5 to 25,5 to 25,17.
+#   4. Equal on the circle and the arc.
+#   5. Dimension on the arc, Esc while its label's place is asked: no
+#      constraint. Again, 10 typed: the arc and, by Equal, the circle 10.
+#   6. Dimension on the one line, then the other: their angle, 60 typed.
+#   7. Undo twice takes back the angle, then the radius (both curves 8
+#      again); Redo twice brings them back.
+#   8. Saved, closed and opened again: the drawing opens with the Drafting
+#      tab; the three constraints are there, and in Sketch Mode the
+#      radius's label double-clicked and 12 typed changes both curves.
+# The labels are drawn (and logged, and placed for the clicks) when the
+# Model tab is painted: each check of them grabs the canvas first, as a
+# window that is not exposed (Windows' session 0) is never painted.
+# In the Floating layout, by tools/ui-drafting-sketch-mode-curves-test.sh
+# (Linux, hidden Xvfb), tools/ui-windows-drafting-sketch-mode-curves-test.ps1
+# (Windows) and tools/ui-macos-drafting-sketch-mode-curves-test.sh (macOS).
+wait-idle
+
+# 1. The Model tab on a window of the model space, Sketch Mode.
+mark
+dblclick-logged '^Browser Root/Drawings/Drawing1 at '
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 1'
+wait-log '^Drawing Model tab at '
+wait-idle
+mark
+click-logged '^Drawing Model tab at '
+wait-log '^Drawing model space shown: D1'
+wait-log '^Ribbon button drafting[.]sketch_mode at '
+wait-idle
+mark
+click-logged '^Drawing command line at '
+focus-widget draft_command_field
+key shift
+expect-focus-widget draft_command_field
+wait-log '^Drafting commands: '
+type z
+key Return
+wait-log '^Drafting command line: (?=.*"command":"zoom")'
+type 0,0
+key Return
+type 80,60
+key Return
+wait-log '^Drafting view change: window on the model space'
+wait-idle
+mark
+click-logged '^Ribbon button drafting[.]sketch_mode at '
+wait-log '^Drafting Sketch Mode: on$'
+wait-log '^Ribbon tabs: SKETCH MODE [(]shown SKETCH MODE[)]$'
+wait-log '^Ribbon button drafting[.]circle at '
+wait-idle
+
+# 2. A circle; a second one stopped with Esc.
+mark
+click-logged '^Ribbon button drafting[.]circle at '
+wait-log '^Drafting command from the toolbar: circle$'
+wait-log '^Drafting command line: (?=.*"command":"circle")(?=.*"prompt":"Center point")'
+type 20,30
+key Return
+wait-log '^Drafting command line: (?=.*"command":"circle")(?=.*"prompt":"Radius")'
+type 8
+key Return
+wait-log '^Drafting command line: (?=.*"ended":"finished")'
+wait-idle
+expect-model-text '{"query":"document"}' 'undo' '^Circle in the model space of Drawing1$'
+mark
+click-logged '^Ribbon button drafting[.]circle at '
+wait-log '^Drafting command from the toolbar: circle$'
+wait-log '^Drafting command line: (?=.*"command":"circle")(?=.*"prompt":"Center point")'
+wait-idle
+drafting-click 40 45
+wait-log '^Drafting command line: (?=.*"command":"circle")(?=.*"prompt":"Radius")'
+key Escape
+wait-log '^Drafting command line: (?=.*"ended":"cancelled")'
+wait-idle
+expect-model-text '{"query":"document"}' 'undo' '^Circle in the model space of Drawing1$'
+expect-model-text '{"query":"drafting_query","drawing":"D1","window":[[-1000,-1000],[1000,1000]],"types":["CIRCLE"]}' 'total' '^1$'
+expect-no-log '^Drafting Sketch Mode: off$'
+
+# 3. An arc by its center; two lines at a right angle.
+mark
+click-logged '^Ribbon button drafting[.]arc at '
+wait-log '^Drafting command from the toolbar: arc$'
+wait-log '^Drafting command line: (?=.*"command":"arc")(?=.*"prompt":"Start point")'
+type center
+key Return
+wait-log '^Drafting command line: (?=.*"command":"arc")(?=.*"prompt":"Center point")'
+type 50,25
+key Return
+wait-log '^Drafting command line: (?=.*"command":"arc")(?=.*"base":.50,25.)(?=.*"prompt":"Start point")'
+type 58,25
+key Return
+wait-log '^Drafting command line: (?=.*"command":"arc")(?=.*"prompt":"End point")'
+type 50,33
+key Return
+wait-log '^Drafting command line: (?=.*"ended":"finished")'
+wait-idle
+expect-model-text '{"query":"drafting_query","drawing":"D1","window":[[-1000,-1000],[1000,1000]],"types":["CIRCLE"]}' 'entities.0.radius' '^(8(\.0+)?|8\.0{4,}[0-9]*|7\.9{4,}[0-9]*)$'
+expect-model-text '{"query":"drafting_query","drawing":"D1","window":[[-1000,-1000],[1000,1000]],"types":["ARC"]}' 'entities.0.radius' '^(8(\.0+)?|8\.0{4,}[0-9]*|7\.9{4,}[0-9]*)$'
+mark
+click-logged '^Ribbon button drafting[.]line at '
+wait-log '^Drafting command from the toolbar: line$'
+wait-log '^Drafting command line: (?=.*"command":"line")(?=.*"prompt":"First point")'
+type 50,5
+key Return
+wait-log '^Drafting command line: (?=.*"command":"line")(?=.*"base":.50,5.)'
+type 25,5
+key Return
+wait-log '^Drafting command line: (?=.*"command":"line")(?=.*"base":.25,5.)'
+type 25,17
+key Return
+wait-log '^Drafting command line: (?=.*"command":"line")(?=.*"base":.25,17.)'
+key Return
+wait-log '^Drafting command line: (?=.*"ended":"finished")'
+wait-idle
+
+# 4. Equal on the circle and the arc, each picked at 45 degrees.
+mark
+click-logged '^Ribbon button drafting[.]constraint_equal at '
+wait-log '^Drafting command from the toolbar: geometric_constraint equal$'
+wait-log '^Drafting command line: (?=.*"command":"geometric_constraint")(?=.*"prompt":"Select the first object")'
+wait-idle
+drafting-click 25.657 35.657
+wait-log '^Drafting command line: (?=.*"command":"geometric_constraint")(?=.*"prompt":"Select the second object")'
+wait-idle
+drafting-click 55.657 30.657
+wait-log '^Drafting command line: (?=.*"ended":"finished")'
+expect-model-text '{"query":"drafting_constraints","drawing":"D1"}' 'constraints.0.kind' '^equal$'
+wait-idle
+
+# 5. The arc's radius: Esc before its label is placed, then 10.
+mark
+click-logged '^Ribbon button drafting[.]sketch_dimension at '
+wait-log '^Drafting command from the toolbar: sketch_dimension$'
+wait-log '^Drafting command line: (?=.*"command":"sketch_dimension")(?=.*"prompt":"Select a line, a circle or an arc")'
+wait-idle
+drafting-click 55.657 30.657
+wait-log '^Drafting command line: (?=.*"command":"sketch_dimension")(?=.*"prompt":"Click where the dimension goes")'
+key Escape
+wait-log '^Drafting command line: (?=.*"ended":"cancelled")'
+wait-idle
+expect-model-text '{"query":"document"}' 'undo' '^Geometric Constraint in the model space of Drawing1$'
+expect-no-log '^Drafting Sketch Mode: off$'
+mark
+click-logged '^Ribbon button drafting[.]sketch_dimension at '
+wait-log '^Drafting command from the toolbar: sketch_dimension$'
+wait-log '^Drafting command line: (?=.*"command":"sketch_dimension")(?=.*"prompt":"Select a line, a circle or an arc")'
+wait-idle
+drafting-click 55.657 30.657
+wait-log '^Drafting command line: (?=.*"command":"sketch_dimension")(?=.*"prompt":"Click where the dimension goes")'
+wait-idle
+drafting-click 62 38
+wait-log '^Drafting command line: (?=.*"command":"sketch_dimension")(?=.*"prompt":"Value or expression")(?=.*"default":"8")'
+type 10
+key Return
+wait-log '^Drafting command line: (?=.*"ended":"finished")'
+expect-model-text '{"query":"drafting_constraints","drawing":"D1"}' 'constraints.1.kind' '^radius$'
+expect-model-text '{"query":"drafting_constraints","drawing":"D1"}' 'constraints.1.dimensional.form' '^annotational$'
+expect-model-text '{"query":"drafting_query","drawing":"D1","window":[[-1000,-1000],[1000,1000]],"types":["CIRCLE"]}' 'entities.0.radius' '^(10(\.0+)?|10\.0{4,}[0-9]*|9\.9{4,}[0-9]*)$'
+expect-model-text '{"query":"drafting_query","drawing":"D1","window":[[-1000,-1000],[1000,1000]],"types":["ARC"]}' 'entities.0.radius' '^(10(\.0+)?|10\.0{4,}[0-9]*|9\.9{4,}[0-9]*)$'
+wait-idle
+screenshot-widget draftingCanvas '${MITCAD_TEST_WORK}/drafting-sketch-mode-curves-radius.png'
+wait-log '^Drafting constraints: .*; annotational: rad1=10$'
+
+# 6. The two lines' angle.
+mark
+click-logged '^Ribbon button drafting[.]sketch_dimension at '
+wait-log '^Drafting command from the toolbar: sketch_dimension$'
+wait-log '^Drafting command line: (?=.*"command":"sketch_dimension")(?=.*"prompt":"Select a line, a circle or an arc")'
+wait-idle
+drafting-click 42 5
+wait-log '^Drafting command line: (?=.*"command":"sketch_dimension")(?=.*"prompt":"Click where the dimension goes, or select a second line for an angle")'
+wait-idle
+drafting-click 25 14
+wait-log '^Drafting command line: (?=.*"command":"sketch_dimension")(?=.*"prompt":"Click where the dimension goes")'
+wait-idle
+drafting-click 34 14
+wait-log '^Drafting command line: (?=.*"command":"sketch_dimension")(?=.*"prompt":"Value or expression")(?=.*"default":"90")'
+type 60
+key Return
+wait-log '^Drafting command line: (?=.*"ended":"finished")'
+expect-model-text '{"query":"drafting_constraints","drawing":"D1"}' 'constraints.2.kind' '^angular$'
+expect-model-text '{"query":"drafting_constraints","drawing":"D1"}' 'constraints.2.dimensional.expression' '^60$'
+expect-model-text '{"query":"drafting_constraints","drawing":"D1"}' 'constraints.2.dimensional.form' '^annotational$'
+expect-model-text '{"query":"drafting_constraints","drawing":"D1"}' 'groups' '^(?![\s\S]*"solved":false)'
+wait-idle
+screenshot-widget draftingCanvas '${MITCAD_TEST_WORK}/drafting-sketch-mode-curves-angle.png'
+wait-log '^Drafting constraints: .*; annotational: (?=.*rad1=10)(?=.*ang1=60)'
+
+# 7. Undo and Redo, one finished command each.
+mark
+command edit.undo
+wait-idle
+expect-model-text '{"query":"document"}' 'undo' '^Sketch Dimension in the model space of Drawing1$'
+expect-model-text '{"query":"drafting_constraints","drawing":"D1"}' 'constraints' '^(?![\s\S]*"angular")[\s\S]*"radius"'
+command edit.undo
+wait-idle
+expect-model-text '{"query":"document"}' 'undo' '^Geometric Constraint in the model space of Drawing1$'
+expect-model-text '{"query":"drafting_constraints","drawing":"D1"}' 'constraints' '^(?![\s\S]*"(angular|radius)")[\s\S]*"equal"'
+expect-model-text '{"query":"drafting_query","drawing":"D1","window":[[-1000,-1000],[1000,1000]],"types":["CIRCLE"]}' 'entities.0.radius' '^(8(\.0+)?|8\.0{4,}[0-9]*|7\.9{4,}[0-9]*)$'
+expect-model-text '{"query":"drafting_query","drawing":"D1","window":[[-1000,-1000],[1000,1000]],"types":["ARC"]}' 'entities.0.radius' '^(8(\.0+)?|8\.0{4,}[0-9]*|7\.9{4,}[0-9]*)$'
+command edit.redo
+wait-idle
+expect-model-text '{"query":"drafting_query","drawing":"D1","window":[[-1000,-1000],[1000,1000]],"types":["CIRCLE"]}' 'entities.0.radius' '^(10(\.0+)?|10\.0{4,}[0-9]*|9\.9{4,}[0-9]*)$'
+expect-model-text '{"query":"drafting_query","drawing":"D1","window":[[-1000,-1000],[1000,1000]],"types":["ARC"]}' 'entities.0.radius' '^(10(\.0+)?|10\.0{4,}[0-9]*|9\.9{4,}[0-9]*)$'
+command edit.redo
+wait-idle
+expect-model-text '{"query":"drafting_constraints","drawing":"D1"}' 'constraints.2.dimensional.expression' '^60$'
+expect-no-log '^Drafting Sketch Mode: off$'
+expect-no-log '^Drawing command refused'
+
+# 8. Saved, closed and opened again; a value edited in Sketch Mode.
+mark
+command file.save
+wait-log '^Saved .*drafting[.]mitcad$' 30
+wait-idle
+mark
+command drawing.close
+wait-log '^Drawing closed$'
+wait-idle
+mark
+command file.close
+wait-log '^Last design closed: Start page$' 30
+mark
+open-file '${MITCAD_TEST_WORK}/drafting.mitcad'
+wait-log '^Opened .*drafting[.]mitcad$' 60
+wait-idle 30
+mark
+dblclick-logged '^Browser Root/Drawings/Drawing1 at '
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 1'
+wait-idle
+mark
+click-logged '^Drawing Model tab at '
+wait-log '^Drawing model space shown: D1'
+wait-log '^Ribbon tabs: DRAFTING [(]shown DRAFTING[)]$'
+wait-idle
+expect-model-text '{"query":"drafting_constraints","drawing":"D1"}' 'constraints.0.kind' '^equal$'
+expect-model-text '{"query":"drafting_constraints","drawing":"D1"}' 'constraints.1.dimensional.expression' '^10$'
+expect-model-text '{"query":"drafting_constraints","drawing":"D1"}' 'constraints.1.dimensional.form' '^annotational$'
+expect-model-text '{"query":"drafting_constraints","drawing":"D1"}' 'constraints.2.dimensional.expression' '^60$'
+expect-model-text '{"query":"drafting_constraints","drawing":"D1"}' 'constraints.2.dimensional.form' '^annotational$'
+expect-model-text '{"query":"drafting_query","drawing":"D1","window":[[-1000,-1000],[1000,1000]],"types":["CIRCLE"]}' 'entities.0.radius' '^(10(\.0+)?|10\.0{4,}[0-9]*|9\.9{4,}[0-9]*)$'
+expect-model-text '{"query":"drafting_query","drawing":"D1","window":[[-1000,-1000],[1000,1000]],"types":["ARC"]}' 'entities.0.radius' '^(10(\.0+)?|10\.0{4,}[0-9]*|9\.9{4,}[0-9]*)$'
+# Another window than before, so that the labels' places are logged anew.
+mark
+focus-widget draft_command_field
+wait-idle
+type z
+key Return
+wait-log '^Drafting command line: (?=.*"command":"zoom")'
+type 4,0
+key Return
+type 78,56
+key Return
+wait-log '^Drafting view change: window on the model space'
+wait-idle
+mark
+click-logged '^Ribbon button drafting[.]sketch_mode at '
+wait-log '^Drafting Sketch Mode: on$'
+wait-log '^Ribbon tabs: SKETCH MODE [(]shown SKETCH MODE[)]$'
+wait-idle
+mark
+screenshot-widget draftingCanvas '${MITCAD_TEST_WORK}/drafting-sketch-mode-curves-reopened.png'
+dblclick-logged '^Drafting constraint value rad1 at '
+wait-log '^Drafting constraint editor opened: rad1$'
+type 12
+key Return
+wait-log '^Drawing command: (?=.*"cmd":"drafting_edit_constraint")(?=.*"expression":"12")'
+wait-idle
+expect-model-text '{"query":"drafting_query","drawing":"D1","window":[[-1000,-1000],[1000,1000]],"types":["CIRCLE"]}' 'entities.0.radius' '^(12(\.0+)?|12\.0{4,}[0-9]*|11\.9{4,}[0-9]*)$'
+expect-model-text '{"query":"drafting_query","drawing":"D1","window":[[-1000,-1000],[1000,1000]],"types":["ARC"]}' 'entities.0.radius' '^(12(\.0+)?|12\.0{4,}[0-9]*|11\.9{4,}[0-9]*)$'
+expect-model-text '{"query":"drafting_constraints","drawing":"D1"}' 'constraints.2.dimensional.expression' '^60$'
+expect-no-log '^Drafting Sketch Mode: off$'
+expect-no-log '^Drawing command refused'
+expect-never 'TestDriver: FAIL'

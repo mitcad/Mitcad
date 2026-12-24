@@ -82,7 +82,13 @@ done
 cli version save "$SHOP/many.mitcad" -m "Add the design of many bodies" --author "$AUTHOR"
 echo "ok   the project is made"
 
-export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=100
+export MITCAD_TEST_WORK=$work
+# The tick of 100 ms kept (mitcad#5993): on the driver's default tick the
+# hang watchdog found the UI thread blocked for 7.2 s right after the open's
+# idle, while 100 of the Box features' placements were loaded one by one
+# ("Place Box: ..." lines). That block is the product's, still to be found;
+# until then this test keeps the pace it passed with.
+export MITCAD_TEST_STEP_MS=100
 # The watchdog at its default threshold, on although this is a UI test;
 # the open's turns every 100 ms of its UI-thread part.
 export MITCAD_HANG_WATCHDOG_MS=5000 MITCAD_BUSY_TURN_MS=100

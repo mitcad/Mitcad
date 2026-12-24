@@ -28,7 +28,7 @@ mkdir -p "$MITCAD_TEST_WORK"
 "$cli" serp-test-file "$MITCAD_TEST_WORK/sample.serp" > "$UI_OUT/setup.log" 2>&1 ||
   { cat "$UI_OUT/setup.log" >&2; echo 'FAIL: mitcad-cli: the test file' >&2; exit 1; }
 
-MITCAD_TEST_INPUT=$here/ui-scripts/serp.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$here/ui-scripts/serp.mitcad-ui \
   ui_run_app serp --ui=qt --no-recovery --no-mcp --no-native-dialogs --open "$MITCAD_TEST_WORK/sample.serp"
 ui_expect_log '^TestDriver: done' 'File > Open of the .serp: its bodies and the block placed twice; File > Import asks where it goes'
 ui_expect_no_log 'TestDriver: FAIL' 'no failed .serp open or import step'

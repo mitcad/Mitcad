@@ -97,6 +97,7 @@
 #include <gp_Trsf.hxx>
 
 #include "canonical.hpp"
+#include "exact_pipe_sides.hpp"
 #include "helix_brep.hpp"
 #include "history.hpp"
 #include "pipe_folds.hpp"
@@ -2619,6 +2620,16 @@ ShapePtr sweep(const SweepSpec& requested) {
         const detail::UnfoldedSweep unfolded = detail::swept_resolving_folds(folded, profiles, whole);
         result = unfolded.shape;
         resolved = unfolded.resolved;
+        // (mitcad#5958) The sides along the path's lines and arcs on their
+        // exact surfaces (cylinders, tori, planes, cones): in the carried
+        // and corrected Frenet modes OCCT approximates them as B-splines.
+        std::vector<NamedWire> loops;
+        for (const detail::SweptProfile& profile : profiles) {
+          loops.insert(loops.end(), profile.loops.begin(), profile.loops.end());
+        }
+        if (ShapePtr exact = detail::exact_piece_sides(*result, swept, folded.at, loops, mode, tolerance)) {
+          result = exact;
+        }
       }
     }
     ShapePtr done = detail::finished(*result, "the sweep");
@@ -2802,7 +2813,13 @@ ShapePtr pipe(const PipeSpec& spec) {
     }
     const detail::UnfoldedSweep result =
         detail::swept_resolving_folds(folded, {profile}, [&] { return whole(mode); }, close_circular_spline);
-    ShapePtr done = detail::finished(*result.shape, "the pipe");
+    // (mitcad#5958) The sides along the path's lines and arcs on their
+    // exact surfaces, as a sweep's.
+    ShapePtr built = result.shape;
+    if (ShapePtr exact = detail::exact_piece_sides(*built, swept, folded.at, profile.loops, mode, kPipeTolerance)) {
+      built = exact;
+    }
+    ShapePtr done = detail::finished(*built, "the pipe");
     if (result.resolved) {
       done->add_info(detail::kFoldsResolved);
     }

@@ -107,26 +107,75 @@ bool parse_arguments(const std::vector<std::string>& args, const std::vector<std
   return true;
 }
 
+namespace {
+
+// Whether MITCAD_LOG_TIMING is on: set, not empty and not `0` (MSVC
+// deprecates getenv).
+bool timing_logged() {
+  static const bool logged = [] {
+#ifdef _MSC_VER
+    char* value = nullptr;
+    std::size_t length = 0;
+    if (_dupenv_s(&value, &length, "MITCAD_LOG_TIMING") != 0 || value == nullptr) {
+      return false;
+    }
+    const std::string text(value);
+    std::free(value);
+#else
+    const char* value = std::getenv("MITCAD_LOG_TIMING");
+    const std::string text(value != nullptr ? value : "");
+#endif
+    return !text.empty() && text != "0";
+  }();
+  return logged;
+}
+
+rust::Box<mitcad::Document> read_design(const std::string& path) {
+  const RunStage stage("read");
+  return mitcad::load_design(path);
+}
+
+} // namespace
+
+RunStage::~RunStage() {
+  if (timing_logged()) {
+    const std::chrono::duration<double, std::milli> took = std::chrono::steady_clock::now() - m_start;
+    std::fprintf(stderr, "Timing run %s: %.2f ms\n", m_name.c_str(), took.count());
+    std::fflush(stderr);
+  }
+}
+
 rust::Box<mitcad::Document> open_document(const std::string& path, const StoreOptions& store, std::ostream* log,
                                           bool follow_links) {
   // A version 3 file's B-rep data comes from its project's store (P12a).
-  rust::Box<mitcad::Document> document = mitcad::load_design(path);
+  rust::Box<mitcad::Document> document = read_design(path);
   if (!store.dir.empty()) {
     document->set_result_store(store.dir, mitcad::geometry::kernel_build_id(),
                                std::filesystem::path(path).filename().string());
+    document->set_linked_min_ms(store.min_ms);
   }
   // Linked components follow their files, relative to the design's; with
   // --keep-links (mitcad#4331) they stay as saved, so that the links, the
   // Update Link preview and a held update_link see what is pending.
+  // What evaluating the linked designs that changed took (mitcad#6131).
+  QJsonObject linked;
   if (follow_links) {
+    const RunStage stage("links");
     std::string base = std::filesystem::path(path).parent_path().string();
     if (base.empty()) {
       base = ".";
     }
-    document->command(R"({"cmd": "update_links", "base": )" + json_string(base) + "}");
+    const std::string followed(document->command(R"({"cmd": "update_links", "base": )" + json_string(base) + "}"));
+    linked = QJsonDocument::fromJson(QByteArray::fromStdString(followed))
+                 .object()
+                 .value(QStringLiteral("linked_designs"))
+                 .toObject();
   }
   const auto start = std::chrono::steady_clock::now();
-  const std::string recomputed(document->command(R"({"cmd": "recompute"})"));
+  const std::string recomputed = [&document] {
+    const RunStage stage("recompute");
+    return std::string(document->command(R"({"cmd": "recompute"})"));
+  }();
   const std::chrono::duration<double, std::milli> recompute_ms = std::chrono::steady_clock::now() - start;
   // The drawings of an older design file whose views now keep the bodies
   // they showed (mitcad#1293), one line each.
@@ -142,6 +191,7 @@ rust::Box<mitcad::Document> open_document(const std::string& path, const StoreOp
   // (mitcad#1115). A refused upgrade leaves them as they are and the
   // design opens as loaded (mitcad#1151).
   try {
+    const RunStage stage("connectors");
     document->command(R"({"cmd": "build_upgrade"})");
   } catch (const std::exception& e) {
     std::cerr << "warning: connectors of the first rule were not placed again: " << e.what() << "\n";
@@ -153,8 +203,15 @@ rust::Box<mitcad::Document> open_document(const std::string& path, const StoreOp
            << ", evaluated: " << json_count(recomputed, "recomputed")
            << "; stored: " << json_count(persisted, "results") << " ("
            << json_count(persisted, "bytes") << " bytes, " << json_count(persisted, "quick")
-           << " quick); recompute " << std::lround(recompute_ms.count())
-           << " ms\n";
+           << " quick); recompute " << std::lround(recompute_ms.count()) << " ms";
+      // The linked designs read, whose work is none of the recompute's
+      // (mitcad#6131).
+      if (linked.value(QStringLiteral("reads")).toInt() > 0) {
+        *log << "; linked designs: restored " << linked.value(QStringLiteral("restored")).toInt() << ", evaluated "
+             << linked.value(QStringLiteral("evaluated")).toInt() << ", "
+             << std::lround(linked.value(QStringLiteral("ms")).toDouble()) << " ms";
+      }
+      *log << "\n";
     }
   }
   return document;
@@ -230,6 +287,31 @@ int import(const std::vector<std::string>& args) {
 
 namespace {
 
+// Timeline indices and ranges of them ("75-79,121") as the JSON pairs of the
+// import's `replay_items` ("[[75, 79], [121, 121]]"); empty when `text` is
+// anything else.
+std::string item_ranges(const std::string& text) {
+  std::string out;
+  std::istringstream parts(text + ",");
+  std::string part;
+  while (std::getline(parts, part, ',')) {
+    const std::size_t dash = part.find('-');
+    const std::string first = part.substr(0, dash);
+    const std::string last = dash == std::string::npos ? first : part.substr(dash + 1);
+    for (const std::string& index : {first, last}) {
+      if (index.empty() || index.size() > 9 || index.find_first_not_of("0123456789") != std::string::npos) {
+        return {};
+      }
+    }
+    if (std::stol(first) > std::stol(last)) {
+      return {};
+    }
+    out += (out.empty() ? "[[" : ", [") + std::to_string(std::stol(first)) + ", " +
+           std::to_string(std::stol(last)) + "]";
+  }
+  return out.empty() ? out : out + "]";
+}
+
 // The timeline import (T1): the design replayed as Mitcad features.
 int import_f3d_timeline(const Arguments& a) {
   std::string options = "{";
@@ -268,6 +350,18 @@ int import_f3d_timeline(const Arguments& a) {
       return usage("--last-item needs a timeline index (0 or more)");
     }
     add(R"("last_item": )" + std::to_string(std::stol(*index)));
+  }
+  // The timeline items replayed (mitcad#5992): the others take the file's
+  // bodies.
+  if (const std::string* items = a.option("--replay-items")) {
+    const std::string ranges = item_ranges(*items);
+    if (ranges.empty()) {
+      return usage("--replay-items needs timeline indices or ranges of them (75-79,121) separated by commas");
+    }
+    if (a.flag("--no-verify")) {
+      return usage("--replay-items does not go with --no-verify");
+    }
+    add(R"("replay_items": )" + ranges);
   }
   // A factor on the time an item is tried from its own start (mitcad#847):
   // a debug build's checks give their slowdown.
@@ -401,6 +495,17 @@ int import_f3d_timeline(const Arguments& a) {
       std::fprintf(stderr, "import: the design saved in %.2f s\n", took.count());
     }
   }
+  // The import's evaluation handed over (mitcad#6052), as the application's
+  // import process does: the saved design opened with this store takes the
+  // results from it instead of evaluating every feature again.
+  if (const std::string* dir = a.option("--result-store")) {
+    const std::string* save = a.option("--save");
+    const std::string named = save != nullptr ? *save : a.positional[0];
+    const std::string handed(document->hand_off_results(*dir, mitcad::geometry::kernel_build_id(),
+                                                        std::filesystem::path(named).filename().string()));
+    std::cerr << "Result store: handed over: " << json_count(handed, "results") << " ("
+              << json_count(handed, "bytes") << " bytes)\n";
+  }
   if (json) {
     std::cout << R"({"import": )" << report << R"(, "document": )"
               << std::string(document->query(R"({"query": "report"})")) << "}\n";
@@ -418,7 +523,8 @@ int import_f3d(const std::vector<std::string>& args) {
   if (!parse_arguments(args,
                        {"--save", "--report", "--dump", "--design", "--time-limit", "--hang-limit", "--threads",
                         "--learn", "--references", "--geometric-tolerance", "--retry-bodies",
-                        "--accept-deviations", "--own-start-time-scale", "--set", "--last-item"},
+                        "--accept-deviations", "--own-start-time-scale", "--set", "--last-item", "--replay-items",
+                        "--result-store"},
                        {"--bodies-only", "--history", "--owners", "--json", "--no-verify", "--no-fallback",
                         "--no-compare", "--no-references", "--count-items"},
                        a, problem)) {
@@ -432,6 +538,9 @@ int import_f3d(const std::vector<std::string>& args) {
       return usage("--history and --owners go with --bodies-only");
     }
     return import_f3d_timeline(a);
+  }
+  if (a.option("--result-store") != nullptr) {
+    return usage("--result-store does not go with --bodies-only");
   }
   const bool json = a.flag("--json");
   const auto yes_no = [&a](const char* flag) { return a.flag(flag) ? "true" : "false"; };
@@ -1031,6 +1140,45 @@ int import_sldprt(const std::vector<std::string>& args) {
   const bool pass = mitcad::sldprt_report_passes(json_report);
   // The text form of the same report, without importing again.
   const std::string report = json ? json_report : std::string(mitcad::sldprt_report_text(json_report));
+  if (const std::string* save = a.option("--save")) {
+    save_document(*document, *save);
+  }
+  if (json) {
+    std::cout << R"({"import": )" << report << R"(, "document": )"
+              << std::string(document->query(R"({"query": "report"})")) << "}\n";
+  } else {
+    std::cout << report << std::string(document->report(false));
+  }
+  // --check: the exit status says whether the report's checks pass.
+  return a.flag("--check") && !pass ? 1 : 0;
+}
+
+// An XT file's bodies or its assembly's components (mitcad#5979).
+int import_xt(const std::vector<std::string>& args) {
+  Arguments a;
+  std::string problem;
+  if (!parse_arguments(args, {"--save", "--report", "--write-test"}, {"--json", "--check"}, a, problem)) {
+    return usage(problem);
+  }
+  // The import's test files, for the tests.
+  if (const std::string* dir = a.option("--write-test")) {
+    mitcad::xt_write_test_files(*dir);
+    return 0;
+  }
+  if (a.positional.size() != 1) {
+    return usage(a.positional.empty() ? "no .x_t or .x_b file" : "more than one file");
+  }
+  const bool json = a.flag("--json");
+  std::string options = R"({"text": false)";
+  if (const std::string* path = a.option("--report")) {
+    options += R"(, "report_path": )" + json_string(*path);
+  }
+  options += "}";
+  rust::Box<mitcad::Document> document = mitcad::new_document();
+  const std::string json_report(document->import_xt(a.positional[0], options));
+  const bool pass = mitcad::xt_report_passes(json_report);
+  // The text form of the same report, without importing again.
+  const std::string report = json ? json_report : std::string(mitcad::xt_report_text(json_report));
   if (const std::string* save = a.option("--save")) {
     save_document(*document, *save);
   }

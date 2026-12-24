@@ -21,7 +21,7 @@ UI_TIMEOUT=240
 export MITCAD_TEST_WORK=$UI_OUT/files
 mkdir -p "$MITCAD_TEST_WORK"
 "$cli" run "$here/ui-scripts/surface-loft-perpendicular.json" --save "$MITCAD_TEST_WORK/loft.mitcad" || exit 1
-MITCAD_TEST_INPUT=$here/ui-scripts/surface-loft-perpendicular.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$here/ui-scripts/surface-loft-perpendicular.mitcad-ui \
   ui_run_app surface-loft-perpendicular --ui=qt --no-recovery --no-mcp --open "$MITCAD_TEST_WORK/loft.mitcad"
 ui_expect_log '^Added surface loft through 2 sections' 'the surface loft builds with Perpendicular to Face at both ends'
 ui_expect_log '^Edited F7$' 'the loft of two chains of edges opens in its panel again'

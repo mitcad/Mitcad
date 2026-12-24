@@ -306,8 +306,10 @@ fn auto_explode_slides_along_a_joint_and_out_from_the_centre() {
                    "factor": 2, "append": true}),
     );
     let views = query(&rig.doc, json!({"query": "explode_views"}));
-    assert_eq!(views[0]["steps"].as_array().unwrap().len(), 5);
-    assert_eq!(views[0]["steps"][4]["distance"], "30 mm");
+    let longer = views[0]["steps"].as_array().unwrap();
+    assert_eq!(longer.len(), 5);
+    assert_eq!(longer[..4], steps[..], "the steps it had, in their order");
+    assert_eq!(longer[4]["distance"], "30 mm");
     let explode = query(
         &rig.doc,
         json!({"query": "explode_view", "name": "Explode1"}),

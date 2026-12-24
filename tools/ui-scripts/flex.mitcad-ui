@@ -10,8 +10,9 @@
 #   2. A click off the model places nothing without Alt (the status line
 #      says to hold Alt); with Alt held clicks off the model are free nodes
 #      on the placement plane, which Tab steps (Automatic to XY Plane); the
-#      pointer resting with Alt shows the route alone, the solid comes once
-#      the node is placed; Backspace takes the last node back; a double
+#      pointer moved with Alt shows the route alone, which follows its next
+#      move in place and goes where no node can be placed (mitcad#1952); the
+#      solid comes once the node is placed; Backspace takes the last node back; a double
 #      click ends the item (Flex2, F7), also while the preview it waits for
 #      computes.
 #   3. A flat section (Section: Rectangular) from the block's top onto
@@ -23,10 +24,11 @@
 #   5. From Pipe1's end to Pipe2's end: the click on the second end port
 #      ends the item at once. Run first and undone (the item of 1 covers
 #      Pipe1's end).
-#   6. Flex1 edited from the timeline: the panel opens with its three
-#      nodes, another diameter, OK edits it.
+#   (6. Flex1 edited from the timeline: tools/ui-flex-edit-test.sh's,
+#      mitcad#5989.)
 #   7. Save as Type: the panel's item saved to My library under a name.
-# Run by tools/ui-flex-test.sh (Linux) and tools/ui-windows-flex-test.ps1
+# Run by tools/ui-flex-test.sh (Linux, Floating; Docked by
+# tools/ui-flex-docked-test.sh) and tools/ui-windows-flex-test.ps1
 # (Windows), in the Docked and the Floating layout.
 expect-ever 'View area'
 wait-idle
@@ -86,8 +88,12 @@ wait-log '^Preview Flex: not built: Click where the item goes next'
 wait-log '^Flex: section of the end port of F2: round 8([.]0+)? mm'
 expect-input-text diameter '^8([.]0+)?( mm)?$'
 mark
+# (Taken also when the click lands while the route under the pointer is
+# computed: under load the click was refused then, "select Route", and the
+# node never came, mitcad#6235.)
 click-pick 'face F3[.]b0/F3:top'
 wait-log '^Flex: node 2 on face F3:top'
+expect-no-log '^Refused pick '
 wait-log '^Preview Flex: ok' 60
 wait-log '^Panel Flex note: Length: [0-9.]+ mm'
 wait-idle
@@ -129,13 +135,24 @@ click 36 79
 wait-log '^Flex: click in empty space not taken'
 wait-idle
 expect-no-log '^Flex: node 2 '
-# With Alt held the pointer resting there shows the route alone (no solid
-# before the node is placed), and the click is a free node.
+# With Alt held the pointer there shows the route alone (no solid before
+# the node is placed), and the click is a free node.
 mark
 view-pointer move 35 79 none alt
 wait-idle
 view-pointer move 36 79 none alt
 wait-log '^Flex route under the pointer: 2 node[(]s[)]' 30
+wait-idle
+# The next move: another route in its place, the one before drawn until
+# then. Without Alt no node goes there, and the route is taken away.
+mark
+view-pointer move 34 78 none alt
+wait-log '^Flex route under the pointer: 2 node[(]s[)]' 30
+wait-idle
+expect-no-log '^Flex route (taken away|under the pointer: none)'
+mark
+view-pointer move 35 78 none
+wait-log '^Flex route taken away: '
 wait-idle
 mark
 click 36 79 alt
@@ -164,7 +181,9 @@ dblclick 30 77 alt
 wait-log '^Flex: node 3 free'
 wait-log '^Flex: a click on the last node ends the item at node 3'
 expect-model-busy true
-expect-no-log '^Added flex item '
+# (-now: expect-no-log waits for the model first, which the hold keeps
+# computing: 60 s lost in each layout, mitcad#5989.)
+expect-no-log-now '^Added flex item '
 hold-model-preview false
 wait-log '^Added flex item .* through 3 node[(]s[)]' 60
 wait-log '^Added Flex as F7'
@@ -191,17 +210,27 @@ wait-idle
 # ring, about 58 px around the node, then reached Flex2's second node at
 # 36 %, 75 %, and a click there was the ring's: the face's pick place keeps
 # clear of the command's handles.)
+# (The refinement of its preview's display meshes held, for the next step.)
 mark
+hold-model-display true
 click 30 74 alt
 wait-log '^Flex: node 2 free'
 wait-log '^Preview Flex: ok' 60
-wait-idle
-# The pointer resting on Flex2 (a place a click makes a node of, no Alt
-# needed): the route to it. The click there: the click on the plane, the
-# item under it and the view's own pick are one click, one node; not a
-# second one at the same place, which would end the item.
+wait-log '^Preview Flex: refining the display meshes' 30
+expect-model-busy true
+# The pointer moved onto Flex2 (a place a click makes a node of, no Alt
+# needed) while that refinement runs, and left there: the route to it once
+# the model is idle, without another move (mitcad#6235: "no place for a
+# node under the pointer", now and then). The view picks nothing while the
+# job runs: the hover on Flex2 comes after it. The click there: the click on
+# the plane, the item under it and the view's own pick are one click, one
+# node; not a second one at the same place, which would end the item.
 mark
-pointer-logged move '^Pick face F7[.]b0/F7:side0 at ' none
+hover-logged-now '^Pick face F7[.]b0/F7:side0 at '
+expect-model-busy true
+expect-no-log-now '^Command hover: face F7:side0 '
+hold-model-display false
+wait-log '^Command hover: face F7:side0 ' 30
 wait-log '^Flex route under the pointer: 3 node[(]s[)]' 30
 wait-idle
 mark
@@ -239,24 +268,9 @@ key Escape
 wait-log '^Command Flex cancelled'
 wait-idle
 
-# 6. Flex1 edited from the timeline.
-mark
-dblclick-logged '^Timeline Flex1 at '
-wait-log '^Editing F6 with Flex' 30
-wait-log '^Flex: editing an item of 3 node[(]s[)]'
-wait-log '^Preview Flex: ok' 60
-# Its edit session (owner 14.11.2026): the item's handles beside the panel.
-wait-log '^Flex edit shown: F6 ' 60
-wait-idle
-mark
-type-in '^Panel Flex input diameter at ' '3 mm'
-wait-log '^Preview Flex: ok' 60
-wait-idle
-mark
-key Return
-wait-log '^Edited F6' 60
-wait-log '^Flex edit hidden: F6'
-wait-idle
+# (6. Flex1 edited from the timeline went with mitcad#5989: a double click
+# on a Flex item's timeline row opening its panel, its edit session's
+# handles and OK editing it are tools/ui-flex-edit-test.sh's.)
 
 # 7. Save as Type.
 mark

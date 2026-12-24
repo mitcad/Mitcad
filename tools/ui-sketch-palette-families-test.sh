@@ -20,10 +20,11 @@
 #      toolbar takes no choice while not shared: its Circles shows 3-Point
 #      Circle only while it runs (mitcad#4711), Center Diameter Circle again
 #      after it.
-#   5. Share variants with toolbar: the toolbar's Lines split button shows
+#   5. Share variants with toolbar, checked in Preferences > Sketch (its
+#      search, mitcad#5804): the toolbar's Lines split button shows
 #      Midpoint Line at once; a variant chosen from the toolbar's Arcs
 #      submenu becomes the palette's too.
-#   6. Remember variants on, MitCad started again (a new design): the
+#   6. Remember variants on (Preferences > Sketch), MitCad started again (a new design): the
 #      palette and the toolbar show the choices again. Both options off,
 #      started again: the layout's defaults.
 #   7. The sections' "…" buttons (mitcad#5482, GitHub mitcad/Mitcad#1756):
@@ -64,9 +65,26 @@ section_y() {
   sed -n "s/.*[:,] $2 \([0-9]*\).*/\1/p" <<< "$1"
 }
 
+# variants_option "search words" object: one of the variants' options
+# toggled in Preferences > Sketch (mitcad#5804: the Sketch Palette's rows
+# below the groups before): the page's search finds it, Return gives it
+# the keyboard, Space toggles it, Enter is OK. The caller marks before.
+variants_option() {
+  ui_step "Preferences: Sketch (search)"    ui_command "Preferences: Sketch"
+  ui_focus_dialog '^Preferences$'
+  ui_step "search: $1"                     xdotool type --delay 20 -- "$1"
+  ui_sync
+  ui_step "Return (to the option)"         ui_key Return
+  ui_expect_new "Preferences search: Return focuses $2 on" "the search gives the option the keyboard"
+  ui_step "toggle (Space)"                 ui_key space
+  ui_step "OK (Enter)"                     ui_key Return
+  ui_focus_main
+  ui_sync
+}
+
 # reveal name button: the palette scrolled by the wheel (button 5 down, 4
 # up) over its scroll bar, at the right of its view (over the view the
-# wheel could turn the Dimension text drop-down), until "<name> at x,y" is
+# wheel could turn a drop-down), until "<name> at x,y" is
 # the newest place logged for it and that point is inside the view. A family
 # button can be partly visible while its menu corner is below the view.
 reveal() {
@@ -93,6 +111,23 @@ reveal() {
   ui_fail "'$1' did not come into sight in the palette"
 }
 
+# band_rested: in the Floating layout, until the message band shows no hint
+# in full. A hint that fades frees the band's row, and the Sketch Palette
+# above it is laid out anew, its buttons about 26 px lower: when that came
+# between a place's reading and the click, the click on Create's "…" started
+# Slot, the button above it. The band logs each change; a hint under the
+# pointer stays, and moves nothing then.
+band_rested() {
+  local i last
+  [ "${layout:-}" = floating ] || return 0
+  ui_sync
+  for i in $(seq 1 65); do
+    last=$(grep -E '^Message band (full|stub|freed|cleared)' "$UI_LOG" | tail -1)
+    [[ $last == "Message band full: hint "* ]] || break
+    ui_poll_pause "$i"
+  done
+}
+
 # menu_down entries entry: the Down presses that reach `entry` in a menu
 # logged as "A | B | C" (it opens with nothing active).
 menu_down() {
@@ -111,6 +146,7 @@ menu_down() {
 # button's corner, the entry chosen with the keys.
 family_choose() {
   local before menu
+  band_rested
   reveal "Palette paletteFamily_$1 corner" 5
   before=$(grep -c "^Palette family menu $1 (click): " "$UI_LOG")
   ui_click_logged "Palette paletteFamily_$1 corner"
@@ -165,6 +201,7 @@ place_current() {
 # <section> disabled: b" or none).
 more_choose() {
   local before
+  band_rested
   reveal "Palette paletteMore_$1" 5
   before=$(grep -c "^Palette more $1: " "$UI_LOG")
   ui_click_logged "Palette paletteMore_$1"
@@ -279,12 +316,14 @@ for layout in floating docked; do
   create_y=$(section_y "$places" Create)
   modify_y=$(section_y "$places" Modify)
   constraint_y=$(section_y "$places" Constraints)
-  options_y=$(section_y "$places" "Remember variants")
-  [ -n "$create_y" ] && [ -n "$modify_y" ] && [ -n "$constraint_y" ] && [ -n "$options_y" ] ||
+  [ -n "$create_y" ] && [ -n "$modify_y" ] && [ -n "$constraint_y" ] ||
     ui_fail "the sections' places are not all logged: $places"
-  [ "$create_y" -lt "$modify_y" ] && [ "$modify_y" -lt "$constraint_y" ] && [ "$constraint_y" -lt "$options_y" ] ||
-    ui_fail "not Create, Modify, Constraints, then the options from the top: $places"
-  echo "ok   Modify sits between Create and Constraints, the options below the groups"
+  [ "$create_y" -lt "$modify_y" ] && [ "$modify_y" -lt "$constraint_y" ] ||
+    ui_fail "not Create, Modify, then Constraints from the top: $places"
+  echo "ok   Modify sits between Create and Constraints"
+  # The variants' options are in Preferences > Sketch (mitcad#5804).
+  no_new_line "Palette paletteRememberVariants" "no Remember variants in the palette"
+  no_new_line "Palette paletteShareVariants" "no Share variants with toolbar in the palette"
 
   echo "--- 2. The menu opens when the pointer rests on the corner"
   reveal "Palette paletteFamily_Lines corner" 5
@@ -335,9 +374,9 @@ for layout in floating docked; do
   ui_step "end the tool (Esc)"             ui_key Escape
 
   echo "--- 5. Shared with the toolbar"
-  ui_step "the palette scrolled to its options" reveal "Palette paletteShareVariants" 5
   ui_mark
-  ui_step "Share variants with toolbar"    ui_click_logged "Palette paletteShareVariants"
+  variants_option "Share variants with toolbar" sketchShareVariants
+  ui_expect_new "Preferences: share variants with toolbar on" "Share variants with toolbar checked in Preferences"
   ui_expect_new "Tool variants shared with the toolbar: on" "shared"
   ui_expect_new "Ribbon split SKETCH/CREATE/Lines shows sketch.line_midpoint" "the toolbar's Lines shows Midpoint Line"
   ui_expect_new "Ribbon split SKETCH/CREATE/Circles shows sketch.circle_3pt" "the toolbar's Circles shows 3-Point Circle"
@@ -350,9 +389,8 @@ for layout in floating docked; do
   ui_step "end the tool (Esc)"             ui_key Escape
 
   echo "--- 6. Remembered across a restart"
-  ui_step "the palette's options in sight" reveal "Palette paletteRememberVariants" 5
   ui_mark
-  ui_step "Remember variants"              ui_click_logged "Palette paletteRememberVariants"
+  variants_option "Remember variants" sketchRememberVariants
   ui_expect_new "Tool variants remembered: on" "remembered"
   ui_step "finish sketch (Ctrl+Enter)"     ui_key ctrl+Return
   ui_expect_new "Sketch finished" "the sketch finished"
@@ -367,12 +405,12 @@ for layout in floating docked; do
   ui_expect_new "Palette family Arcs: arc_center" "Arcs shows Center Point Arc after the restart"
   # The toolbar is made as the app starts, before the mark.
   ui_expect_log "Ribbon split SKETCH/CREATE/Lines shows sketch.line_midpoint" "the toolbar shows them too (still shared)"
-  ui_step "the palette scrolled to its options" reveal "Palette paletteRememberVariants" 5
   ui_mark
-  ui_step "Remember variants off"          ui_click_logged "Palette paletteRememberVariants"
+  variants_option "Remember variants" sketchRememberVariants
   ui_expect_new "Tool variants remembered: off" "not remembered"
-  ui_step "Share variants with toolbar in sight" reveal "Palette paletteShareVariants" 5
-  ui_step "Share variants with toolbar off" ui_click_logged "Palette paletteShareVariants"
+  ui_mark
+  variants_option "Share variants with toolbar" sketchShareVariants
+  ui_expect_new "Tool variants shared with the toolbar: off" "not shared"
   ui_expect_new "Ribbon split SKETCH/CREATE/Lines shows sketch.line" "the toolbar's configured Line again"
   ui_step "finish sketch (Ctrl+Enter)"     ui_key ctrl+Return
   ui_expect_new "Sketch finished" "the sketch finished"

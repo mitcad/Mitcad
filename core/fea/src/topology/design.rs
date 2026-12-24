@@ -1,0 +1,785 @@
+// SPDX-License-Identifier: MIT
+//! From the design variables to the voxels' densities, and the
+//! sensitivities back (mitcad#3281, mitcad#4810), each step from its paper:
+//!
+//! 1. **Variables:** one per group of design voxels that must stay equal:
+//!    a voxel and its mirror images across the symmetry planes, and every
+//!    voxel of a line along the extrusion direction.
+//! 2. **Density filter** (Bruns and Tortorelli 2001; Bourdin 2001): each
+//!    design voxel's density the weighted mean of the variables within the
+//!    filter radius, weights `r − distance`, over the voxels of the design
+//!    space only. Its radius sets the smallest member.
+//! 3. **Heaviside projection** (Wang, Lazarov and Sigmund 2011):
+//!    `(tanh(βη) + tanh(β(ρ̃ − η))) / (tanh(βη) + tanh(β(1 − η)))`,
+//!    `η = ½`, β raised during the optimisation, so that the result is
+//!    solid or void.
+//! 4. **Milling direction:** a tool coming along a direction reaches a
+//!    voxel only through voids, so the density may only grow along it:
+//!    each voxel's density is the largest of the voxels before it on its
+//!    line (the cumulative maximum; its sensitivity goes to the voxel it
+//!    came from). Milled from both sides, a void must open to one of the
+//!    two ends: the density is the smaller of the cumulative maxima from
+//!    either end (it rises and then falls along the line).
+//! 5. **Overhang** for additive manufacturing (Langelaar, "An additive
+//!    manufacturing filter for topology optimization of print-ready
+//!    designs", 2017): layer by layer from the build plate, a voxel's
+//!    printed density is the smooth minimum of its density and the smooth
+//!    maximum of the printed densities that support it in the layer below
+//!    (the voxels whose centres lie within the overhang cone about the
+//!    build direction: under 45° along an axis, the one below and its four
+//!    neighbours), `smax = (Σ xᵖ)^(1/Q)`, `Q = P + ln n / ln ξ₀`,
+//!    `P = 40`, `ξ₀ = ½`, `smin = ½ (x + y − √((x − y)² + ε) + √ε)`,
+//!    `ε = 10⁻⁴`.
+//!
+//! **Directions** (mitcad#4810) may be any unit vector, not only along X,
+//! Y or Z. The voxels are ordered along a direction by the grid axis it
+//! runs most along (its main axis): one layer of voxels per step along
+//! it. A line along the direction is the voxels whose centres, moved back
+//! along the direction to the first layer, round to the same voxel there;
+//! each layer has at most one voxel of a line, and along an axis the lines
+//! are the grid's columns. An extruded design's filter works within the
+//! layers, weighted by the distance across the direction, so that the
+//! filtered densities stay equal along each line. A printed voxel's
+//! supports are the voxels of the layer below within the cone (always the
+//! one nearest to the build direction); the build plate is the plane across
+//! the build direction through the lowest voxel of the design space, and
+//! the voxels within one voxel of it rest on it.
+//!
+//! Preserved voxels are 1 and void ones 0 throughout.
+
+use std::collections::HashMap;
+
+use mitcad_vec3::Vec3;
+
+use super::grid::{Role, VoxelGrid};
+
+/// A direction of a manufacturing constraint: a unit vector.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Direction(Vec3);
+
+impl Direction {
+    /// The unit vector along `vector`; none when it is zero or not finite.
+    pub fn new(vector: Vec3) -> Option<Self> {
+        mitcad_vec3::unit_above(vector, 1e-12).map(Self)
+    }
+
+    /// Along axis `axis` (0, 1, 2: X, Y, Z), towards larger coordinates
+    /// when `positive`.
+    pub fn axis(axis: usize, positive: bool) -> Self {
+        let mut v = [0.0; 3];
+        v[axis.min(2)] = if positive { 1.0 } else { -1.0 };
+        Self(v)
+    }
+
+    /// The unit vector.
+    pub fn vector(self) -> Vec3 {
+        self.0
+    }
+
+    /// The axis it runs along, when it runs along one exactly.
+    pub fn along_axis(self) -> Option<usize> {
+        (0..3).find(|&d| self.0[d].abs() == 1.0)
+    }
+}
+
+/// A milling direction: the direction the tool moves in, and whether it
+/// also comes from the other side.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Milling {
+    pub direction: Direction,
+    pub two_sided: bool,
+}
+
+const SMAX_P: f64 = 40.0;
+const SMAX_XI0: f64 = 0.5;
+const SMIN_EPS: f64 = 1e-4;
+const ETA: f64 = 0.5;
+/// The farthest a support may lie across the build direction, in voxels.
+const SUPPORT_REACH: isize = 8;
+
+/// A direction on the grid: its main axis (the one it runs most along),
+/// whether it runs towards larger coordinates on it, and its sideways
+/// movement per step along the main axis on the two other axes.
+#[derive(Clone, Copy, Debug)]
+struct Frame {
+    axis: usize,
+    positive: bool,
+    slope: [f64; 2],
+    vector: Vec3,
+}
+
+impl Frame {
+    fn of(direction: Direction) -> Self {
+        let v = direction.vector();
+        let axis = (0..3)
+            .max_by(|&a, &b| v[a].abs().total_cmp(&v[b].abs()))
+            .unwrap_or(2);
+        let [a, b] = other_axes(axis);
+        let along = v[axis].abs();
+        Self {
+            axis,
+            positive: v[axis] > 0.0,
+            slope: [v[a] / along, v[b] / along],
+            vector: v,
+        }
+    }
+
+    /// The step of a voxel along the direction: its layer, from the first.
+    fn step(&self, ijk: [usize; 3], cells: [usize; 3]) -> usize {
+        if self.positive {
+            ijk[self.axis]
+        } else {
+            cells[self.axis] - 1 - ijk[self.axis]
+        }
+    }
+
+    /// The line of a voxel: where its centre lies in the first layer when
+    /// moved back along the direction, rounded to a voxel.
+    fn line(&self, ijk: [usize; 3], cells: [usize; 3]) -> [i64; 2] {
+        let [a, b] = other_axes(self.axis);
+        let t = self.step(ijk, cells) as f64;
+        [
+            (ijk[a] as f64 - t * self.slope[0] + 0.5).floor() as i64,
+            (ijk[b] as f64 - t * self.slope[1] + 0.5).floor() as i64,
+        ]
+    }
+
+    /// The voxels in layers, from the first along the direction: each
+    /// layer's voxels with the first of the two other axes fastest.
+    fn layers(&self, grid: &VoxelGrid) -> Vec<Vec<usize>> {
+        let axis = self.axis;
+        let [a, b] = other_axes(axis);
+        let cells = grid.cells;
+        (0..cells[axis])
+            .map(|s| {
+                let level = if self.positive {
+                    s
+                } else {
+                    cells[axis] - 1 - s
+                };
+                let mut layer = Vec::with_capacity(cells[a] * cells[b]);
+                for j in 0..cells[b] {
+                    for i in 0..cells[a] {
+                        let mut ijk = [0; 3];
+                        ijk[a] = i;
+                        ijk[b] = j;
+                        ijk[axis] = level;
+                        layer.push(grid.cell_index(ijk));
+                    }
+                }
+                layer
+            })
+            .collect()
+    }
+
+    /// The lines along the direction, each with its voxels from the first
+    /// layer on (at most one per layer).
+    fn lines(&self, grid: &VoxelGrid) -> Vec<Vec<usize>> {
+        let mut index: HashMap<[i64; 2], usize> = HashMap::new();
+        let mut lines: Vec<Vec<usize>> = Vec::new();
+        for layer in self.layers(grid) {
+            for cell in layer {
+                let key = self.line(grid.cell_coords(cell), grid.cells);
+                let line = *index.entry(key).or_insert_with(|| {
+                    lines.push(Vec::new());
+                    lines.len() - 1
+                });
+                lines[line].push(cell);
+            }
+        }
+        lines
+    }
+}
+
+/// The overhang filter's set-up: the build direction, the offsets (on the
+/// two other axes) of the supports in the layer below, and the voxels that
+/// rest on the build plate.
+struct Overhang {
+    frame: Frame,
+    offsets: Vec<[isize; 2]>,
+    on_plate: Vec<bool>,
+}
+
+/// The pipeline of one grid and set-up.
+pub struct Pipeline {
+    grid: VoxelGrid,
+    roles: Vec<Role>,
+    /// The variable of each design voxel (`u32::MAX` for the others).
+    variable: Vec<u32>,
+    /// The number of variables.
+    variables: usize,
+    /// The filter's neighbour offsets and weights (the voxel itself
+    /// first).
+    offsets: Vec<([isize; 3], f64)>,
+    /// Each voxel's sum of weights over the design space (0 off it).
+    weight_sums: Vec<f64>,
+    /// The lines along the milling direction and whether the tool comes
+    /// from both ends.
+    milling: Option<(Vec<Vec<usize>>, bool)>,
+    overhang: Option<Overhang>,
+    threads: usize,
+}
+
+/// The intermediate densities of one evaluation, for the sensitivities.
+pub struct Densities {
+    /// The filtered densities (all voxels).
+    pub filtered: Vec<f64>,
+    /// After the projection.
+    pub projected: Vec<f64>,
+    /// After the milling constraint: each voxel's source.
+    milled_from: Vec<u32>,
+    /// After the milling constraint.
+    pub milled: Vec<f64>,
+    /// The overhang filter's support maximum of each voxel (above the
+    /// build plate).
+    support: Vec<f64>,
+    /// The densities the analysis uses.
+    pub physical: Vec<f64>,
+    beta: f64,
+}
+
+impl Pipeline {
+    /// The pipeline of `roles` on `grid`: mirror planes (axis, the cell
+    /// index the plane lies at), an extrusion direction, a milling
+    /// direction, an overhang (build direction, angle from the build plate
+    /// in radians) and the filter radius (in lengths).
+    #[allow(clippy::too_many_arguments)]
+    pub fn new(
+        grid: VoxelGrid,
+        roles: Vec<Role>,
+        mirrors: &[(usize, usize)],
+        extrusion: Option<Direction>,
+        milling: Option<Milling>,
+        overhang: Option<(Direction, f64)>,
+        radius: f64,
+        threads: usize,
+    ) -> Self {
+        let count = grid.cell_count();
+        // Union–find over the design voxels.
+        let mut parent: Vec<u32> = (0..count as u32).collect();
+        fn find(parent: &mut [u32], mut i: u32) -> u32 {
+            while parent[i as usize] != i {
+                let up = parent[parent[i as usize] as usize];
+                parent[i as usize] = up;
+                i = up;
+            }
+            i
+        }
+        let join = |parent: &mut Vec<u32>, a: usize, b: usize| {
+            let (ra, rb) = (find(parent, a as u32), find(parent, b as u32));
+            if ra != rb {
+                parent[ra.max(rb) as usize] = ra.min(rb);
+            }
+        };
+        for cell in 0..count {
+            if roles[cell] != Role::Design {
+                continue;
+            }
+            let ijk = grid.cell_coords(cell);
+            for &(axis, at) in mirrors {
+                let i = ijk[axis];
+                if i < 2 * at {
+                    let mut other = ijk;
+                    other[axis] = 2 * at - 1 - i;
+                    let other = grid.cell_index(other);
+                    if roles[other] == Role::Design {
+                        join(&mut parent, cell, other);
+                    }
+                }
+            }
+        }
+        let extruded = extrusion.map(Frame::of);
+        if let Some(frame) = &extruded {
+            // Each design voxel joined with the design voxel before it on
+            // its line.
+            for line in frame.lines(&grid) {
+                let mut last: Option<usize> = None;
+                for cell in line {
+                    if roles[cell] != Role::Design {
+                        continue;
+                    }
+                    if let Some(before) = last {
+                        join(&mut parent, cell, before);
+                    }
+                    last = Some(cell);
+                }
+            }
+        }
+        let mut variable = vec![u32::MAX; count];
+        let mut numbers = vec![u32::MAX; count];
+        let mut variables = 0u32;
+        for cell in 0..count {
+            if roles[cell] != Role::Design {
+                continue;
+            }
+            let root = find(&mut parent, cell as u32) as usize;
+            if numbers[root] == u32::MAX {
+                numbers[root] = variables;
+                variables += 1;
+            }
+            variable[cell] = numbers[root];
+        }
+        let offsets = filter_offsets(&grid, radius, extruded.as_ref());
+        let overhang = overhang.map(|(direction, angle)| {
+            let frame = Frame::of(direction);
+            Overhang {
+                offsets: support_offsets(&frame, angle),
+                on_plate: on_plate(&grid, &roles, &frame),
+                frame,
+            }
+        });
+        let milling = milling.map(|m| (Frame::of(m.direction).lines(&grid), m.two_sided));
+        let mut pipeline = Self {
+            grid,
+            roles,
+            variable,
+            variables: variables as usize,
+            offsets,
+            weight_sums: Vec::new(),
+            milling,
+            overhang,
+            threads,
+        };
+        pipeline.weight_sums = pipeline.map_cells(|cell| {
+            if pipeline.roles[cell] == Role::Void {
+                return 0.0;
+            }
+            pipeline
+                .neighbours(cell)
+                .filter(|&(other, _)| pipeline.roles[other] != Role::Void)
+                .map(|(_, w)| w)
+                .sum()
+        });
+        pipeline
+    }
+
+    /// The number of design variables.
+    pub fn variables(&self) -> usize {
+        self.variables
+    }
+
+    /// The voxels' roles.
+    pub fn roles(&self) -> &[Role] {
+        &self.roles
+    }
+
+    /// The variable of a design voxel.
+    pub fn variable_of(&self, cell: usize) -> Option<usize> {
+        match self.variable[cell] {
+            u32::MAX => None,
+            v => Some(v as usize),
+        }
+    }
+
+    /// The voxels within the filter radius of `cell` with their weights.
+    fn neighbours(&self, cell: usize) -> impl Iterator<Item = (usize, f64)> + '_ {
+        let ijk = self.grid.cell_coords(cell);
+        let cells = self.grid.cells;
+        self.offsets.iter().filter_map(move |&(offset, w)| {
+            let mut other = [0usize; 3];
+            for d in 0..3 {
+                let v = ijk[d] as isize + offset[d];
+                if v < 0 || v >= cells[d] as isize {
+                    return None;
+                }
+                other[d] = v as usize;
+            }
+            Some((self.grid.cell_index(other), w))
+        })
+    }
+
+    /// `f(cell)` for every voxel, in parallel.
+    fn map_cells(&self, f: impl Fn(usize) -> f64 + Sync) -> Vec<f64> {
+        let count = self.grid.cell_count();
+        let mut out = vec![0.0; count];
+        if self.threads <= 1 || count < 8192 {
+            for (cell, value) in out.iter_mut().enumerate() {
+                *value = f(cell);
+            }
+            return out;
+        }
+        let per = count.div_ceil(self.threads);
+        std::thread::scope(|scope| {
+            for (t, chunk) in out.chunks_mut(per).enumerate() {
+                let f = &f;
+                scope.spawn(move || {
+                    for (i, value) in chunk.iter_mut().enumerate() {
+                        *value = f(t * per + i);
+                    }
+                });
+            }
+        });
+        out
+    }
+
+    /// Each voxel's value before the filter: its variable, 1 preserved,
+    /// 0 void.
+    fn cell_values(&self, x: &[f64]) -> Vec<f64> {
+        (0..self.grid.cell_count())
+            .map(|cell| match self.roles[cell] {
+                Role::Void => 0.0,
+                Role::Solid => 1.0,
+                Role::Design => x[self.variable[cell] as usize],
+            })
+            .collect()
+    }
+
+    /// The projection and its derivative; β 0: none.
+    fn projection(&self, value: f64, beta: f64) -> (f64, f64) {
+        if beta <= 0.0 {
+            return (value, 1.0);
+        }
+        let denominator = (beta * ETA).tanh() + (beta * (1.0 - ETA)).tanh();
+        let t = (beta * (value - ETA)).tanh();
+        (
+            ((beta * ETA).tanh() + t) / denominator,
+            beta * (1.0 - t * t) / denominator,
+        )
+    }
+
+    /// The densities of the variables `x` with the projection's `beta`.
+    pub fn forward(&self, x: &[f64], beta: f64) -> Densities {
+        let values = self.cell_values(x);
+        let filtered = self.map_cells(|cell| match self.roles[cell] {
+            Role::Design => {
+                let sum: f64 = self
+                    .neighbours(cell)
+                    .filter(|&(other, _)| self.roles[other] != Role::Void)
+                    .map(|(other, w)| w * values[other])
+                    .sum();
+                sum / self.weight_sums[cell]
+            }
+            _ => values[cell],
+        });
+        let projected: Vec<f64> = filtered
+            .iter()
+            .zip(&self.roles)
+            .map(|(&value, role)| match role {
+                Role::Design => self.projection(value, beta).0,
+                _ => value,
+            })
+            .collect();
+        // Milling: the cumulative maximum from the tool's side; from both
+        // sides, the smaller of the two.
+        let mut milled = projected.clone();
+        let mut milled_from: Vec<u32> = (0..projected.len() as u32).collect();
+        if let Some((lines, two_sided)) = &self.milling {
+            for line in lines {
+                let forward = self.running_maximum(line.iter().copied(), &projected);
+                if !two_sided {
+                    for (&cell, best) in line.iter().zip(forward) {
+                        if let Some(b) = best
+                            && self.roles[cell] == Role::Design
+                        {
+                            milled[cell] = projected[b];
+                            milled_from[cell] = b as u32;
+                        }
+                    }
+                    continue;
+                }
+                let mut backward = self.running_maximum(line.iter().rev().copied(), &projected);
+                backward.reverse();
+                for ((&cell, ahead), behind) in line.iter().zip(forward).zip(backward) {
+                    if self.roles[cell] != Role::Design {
+                        continue;
+                    }
+                    let source = match (ahead, behind) {
+                        (Some(a), Some(b)) if projected[b] < projected[a] => b,
+                        (Some(a), _) => a,
+                        (None, Some(b)) => b,
+                        (None, None) => cell,
+                    };
+                    milled[cell] = projected[source];
+                    milled_from[cell] = source as u32;
+                }
+            }
+        }
+        // Overhang: layer by layer from the plate.
+        let mut physical = milled.clone();
+        let mut support = vec![0.0; physical.len()];
+        if let Some(overhang) = &self.overhang {
+            let layers = overhang.frame.layers(&self.grid);
+            for (index, layer) in layers.iter().enumerate().skip(1) {
+                let below = &layers[index - 1];
+                for (position, &cell) in layer.iter().enumerate() {
+                    if self.roles[cell] != Role::Design || overhang.on_plate[cell] {
+                        continue;
+                    }
+                    let supports: Vec<f64> = self
+                        .supporting(overhang, position)
+                        .map(|p| physical[below[p]])
+                        .collect();
+                    let (smax, _) = smooth_max(&supports);
+                    support[cell] = smax;
+                    physical[cell] = smooth_min(milled[cell], smax).0;
+                }
+            }
+        }
+        Densities {
+            filtered,
+            projected,
+            milled_from,
+            milled,
+            support,
+            physical,
+            beta,
+        }
+    }
+
+    /// Along a line's voxels in the order given, the voxel with the largest
+    /// density so far (void voxels, off the design space, are passed over
+    /// and have none of their own).
+    fn running_maximum(
+        &self,
+        cells: impl Iterator<Item = usize>,
+        values: &[f64],
+    ) -> Vec<Option<usize>> {
+        let mut best: Option<usize> = None;
+        cells
+            .map(|cell| {
+                if self.roles[cell] != Role::Void && best.is_none_or(|b| values[cell] > values[b]) {
+                    best = Some(cell);
+                }
+                best
+            })
+            .collect()
+    }
+
+    /// The positions in the layer below that support `position` (an index
+    /// in its layer, the first of the two other axes fastest).
+    fn supporting<'a>(
+        &'a self,
+        overhang: &'a Overhang,
+        position: usize,
+    ) -> impl Iterator<Item = usize> + 'a {
+        let [a, b] = other_axes(overhang.frame.axis);
+        let (na, nb) = (self.grid.cells[a] as isize, self.grid.cells[b] as isize);
+        let (i, j) = ((position as isize) % na, (position as isize) / na);
+        overhang.offsets.iter().filter_map(move |&[da, db]| {
+            let (p, q) = (i + da, j + db);
+            (p >= 0 && p < na && q >= 0 && q < nb).then_some((p + na * q) as usize)
+        })
+    }
+
+    /// The sensitivities of a function of the physical densities with
+    /// respect to the variables, from its sensitivities `d_physical` to
+    /// the physical densities.
+    pub fn backward(&self, densities: &Densities, d_physical: &[f64]) -> Vec<f64> {
+        let count = self.grid.cell_count();
+        // Through the overhang filter, layers from the top down.
+        let mut d_milled = d_physical.to_vec();
+        if let Some(overhang) = &self.overhang {
+            let layers = overhang.frame.layers(&self.grid);
+            let mut d_xi = d_physical.to_vec();
+            for index in (0..layers.len()).rev() {
+                let layer = &layers[index];
+                for (position, &cell) in layer.iter().enumerate() {
+                    if self.roles[cell] != Role::Design {
+                        d_milled[cell] = 0.0;
+                        continue;
+                    }
+                    if index == 0 || overhang.on_plate[cell] {
+                        d_milled[cell] = d_xi[cell];
+                        continue;
+                    }
+                    let below = &layers[index - 1];
+                    let g = d_xi[cell];
+                    let (_, (d_x, d_y)) =
+                        smooth_min(densities.milled[cell], densities.support[cell]);
+                    d_milled[cell] = g * d_x;
+                    let positions: Vec<usize> = self.supporting(overhang, position).collect();
+                    let supports: Vec<f64> = positions
+                        .iter()
+                        .map(|&p| densities.physical[below[p]])
+                        .collect();
+                    let (_, d_supports) = smooth_max(&supports);
+                    for (&p, d) in positions.iter().zip(d_supports) {
+                        let under = below[p];
+                        if self.roles[under] == Role::Design {
+                            d_xi[under] += g * d_y * d;
+                        }
+                    }
+                }
+            }
+        }
+        // Through the milling constraint.
+        let mut d_projected = vec![0.0; count];
+        for cell in 0..count {
+            if self.roles[cell] == Role::Design {
+                d_projected[densities.milled_from[cell] as usize] += d_milled[cell];
+            }
+        }
+        // Through the projection.
+        let d_filtered: Vec<f64> = (0..count)
+            .map(|cell| match self.roles[cell] {
+                Role::Design => {
+                    d_projected[cell] * self.projection(densities.filtered[cell], densities.beta).1
+                }
+                _ => 0.0,
+            })
+            .collect();
+        // Through the filter (its transpose: the weights are symmetric).
+        let d_values = self.map_cells(|cell| {
+            if self.roles[cell] != Role::Design {
+                return 0.0;
+            }
+            self.neighbours(cell)
+                .filter(|&(other, _)| self.roles[other] == Role::Design)
+                .map(|(other, w)| w / self.weight_sums[other] * d_filtered[other])
+                .sum()
+        });
+        // Summed over each variable's voxels.
+        let mut d_x = vec![0.0; self.variables];
+        for cell in 0..count {
+            if let Some(v) = self.variable_of(cell) {
+                d_x[v] += d_values[cell];
+            }
+        }
+        d_x
+    }
+}
+
+/// The filter's offsets (in voxels) with their weights `r − distance`, the
+/// voxel itself first; none farther than the grid reaches. With an
+/// extrusion, within the layers across its main axis only, the distance
+/// measured across the direction: the filtered densities then stay equal
+/// along its lines.
+fn filter_offsets(
+    grid: &VoxelGrid,
+    radius: f64,
+    extruded: Option<&Frame>,
+) -> Vec<([isize; 3], f64)> {
+    let h = grid.size;
+    let across = extruded.map_or(1.0, |f| f.vector[f.axis].abs());
+    let reach = (radius / (h * across)).ceil().max(0.0) as isize;
+    let reach: [isize; 3] = std::array::from_fn(|d| {
+        if extruded.is_some_and(|f| f.axis == d) {
+            0
+        } else {
+            reach.min(grid.cells[d] as isize - 1).max(0)
+        }
+    });
+    let mut offsets = vec![([0isize; 3], radius.max(h * 1e-9))];
+    for dk in -reach[2]..=reach[2] {
+        for dj in -reach[1]..=reach[1] {
+            for di in -reach[0]..=reach[0] {
+                if (di, dj, dk) == (0, 0, 0) {
+                    continue;
+                }
+                let v = [di as f64, dj as f64, dk as f64];
+                let length = match extruded {
+                    None => mitcad_vec3::norm(v),
+                    Some(frame) => {
+                        let along = mitcad_vec3::dot(v, frame.vector);
+                        (mitcad_vec3::dot(v, v) - along * along).max(0.0).sqrt()
+                    }
+                };
+                let distance = length * h;
+                if distance < radius {
+                    offsets.push(([di, dj, dk], radius - distance));
+                }
+            }
+        }
+    }
+    offsets
+}
+
+/// The offsets (on the two other axes) of the voxels in the layer below
+/// that support a voxel printed along `frame` with overhangs no flatter
+/// than `angle` (radians from the build plate): those whose centres lie
+/// within the cone of half-angle 90° − `angle` about the build direction,
+/// and always the one nearest to the build direction.
+fn support_offsets(frame: &Frame, angle: f64) -> Vec<[isize; 2]> {
+    let [a, b] = other_axes(frame.axis);
+    let sin = angle.sin();
+    let step = if frame.positive { 1.0 } else { -1.0 };
+    // From the support up to the voxel: one step along the main axis, and
+    // back across by the offset.
+    let rise = |da: isize, db: isize| {
+        let mut w = [0.0; 3];
+        w[frame.axis] = step;
+        w[a] = -(da as f64);
+        w[b] = -(db as f64);
+        w
+    };
+    let centre = [
+        (-frame.slope[0]).round() as isize,
+        (-frame.slope[1]).round() as isize,
+    ];
+    let mut offsets: Vec<[isize; 2]> = Vec::new();
+    let mut nearest: Option<([isize; 2], f64)> = None;
+    for db in centre[1] - SUPPORT_REACH..=centre[1] + SUPPORT_REACH {
+        for da in centre[0] - SUPPORT_REACH..=centre[0] + SUPPORT_REACH {
+            let w = rise(da, db);
+            let length = mitcad_vec3::norm(w);
+            let along = mitcad_vec3::dot(w, frame.vector);
+            if along >= length * sin - 1e-9 {
+                offsets.push([da, db]);
+            }
+            let cosine = along / length;
+            if nearest.is_none_or(|(_, best)| cosine > best + 1e-12) {
+                nearest = Some(([da, db], cosine));
+            }
+        }
+    }
+    if let Some((offset, _)) = nearest
+        && !offsets.contains(&offset)
+    {
+        offsets.push(offset);
+    }
+    // The one straight below first, as along an axis.
+    offsets.sort_by_key(|&[da, db]| ((da - centre[0]).abs() + (db - centre[1]).abs(), db, da));
+    offsets
+}
+
+/// The voxels that rest on the build plate: the plate lies across the
+/// build direction through the lowest voxel of the design space, and a
+/// voxel within one voxel of it (measured along the build direction) rests
+/// on it.
+fn on_plate(grid: &VoxelGrid, roles: &[Role], frame: &Frame) -> Vec<bool> {
+    let height = |cell: usize| {
+        let ijk = grid.cell_coords(cell);
+        (0..3).map(|d| ijk[d] as f64 * frame.vector[d]).sum::<f64>()
+    };
+    let lowest = (0..grid.cell_count())
+        .filter(|&cell| roles[cell] != Role::Void)
+        .map(height)
+        .fold(f64::INFINITY, f64::min);
+    (0..grid.cell_count())
+        .map(|cell| height(cell) - lowest < 1.0 - 1e-9)
+        .collect()
+}
+
+/// The two axes other than `axis`, in order.
+fn other_axes(axis: usize) -> [usize; 2] {
+    match axis {
+        0 => [1, 2],
+        1 => [0, 2],
+        _ => [0, 1],
+    }
+}
+
+/// Langelaar's smooth maximum and its derivatives.
+fn smooth_max(values: &[f64]) -> (f64, Vec<f64>) {
+    let n = values.len().max(1) as f64;
+    let q = SMAX_P + n.ln() / SMAX_XI0.ln();
+    let sum: f64 = values.iter().map(|v| v.max(0.0).powf(SMAX_P)).sum();
+    if sum <= 1e-300 {
+        return (0.0, vec![0.0; values.len()]);
+    }
+    let value = sum.powf(1.0 / q);
+    let common = value / (q * sum) * SMAX_P;
+    let derivatives = values
+        .iter()
+        .map(|v| common * v.max(0.0).powf(SMAX_P - 1.0))
+        .collect();
+    (value, derivatives)
+}
+
+/// Langelaar's smooth minimum of `x` and `y` and its derivatives.
+fn smooth_min(x: f64, y: f64) -> (f64, (f64, f64)) {
+    let root = ((x - y) * (x - y) + SMIN_EPS).sqrt();
+    let value = 0.5 * (x + y - root + SMIN_EPS.sqrt());
+    let slope = (x - y) / root;
+    (value, (0.5 * (1.0 - slope), 0.5 * (1.0 + slope)))
+}

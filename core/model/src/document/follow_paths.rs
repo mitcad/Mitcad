@@ -356,6 +356,16 @@ fn follow_sheet_paths(
                 kept_changed |= take_kept(&mut line.occurrence, new);
             }
         }
+        // An automatic centre mark hidden (mitcad#5933) as a line style.
+        for mark in &mut view.hidden_marks {
+            if !bodies.contains(&mark.body) {
+                continue;
+            }
+            let path = mark.occurrence.clone().unwrap_or_default();
+            if let Some(new) = map(from, &path.0) {
+                kept_changed |= take_kept(&mut mark.occurrence, new);
+            }
+        }
         // A body's hidden and tangent edges (mitcad#5158) as a line style.
         for choice in &mut view.body_edges {
             if !choice.body.is_some_and(|b| bodies.contains(&b)) {
@@ -364,6 +374,16 @@ fn follow_sheet_paths(
             let path = choice.occurrence.clone().unwrap_or_default();
             if let Some(new) = map(from, &path.0) {
                 kept_changed |= take_kept(&mut choice.occurrence, new);
+            }
+        }
+        // A body the view alone hides (mitcad#6258) as a line style.
+        for hidden in &mut view.hidden_placements {
+            if !hidden.body.is_some_and(|b| bodies.contains(&b)) {
+                continue;
+            }
+            let path = hidden.occurrence.clone().unwrap_or_default();
+            if let Some(new) = map(from, &path.0) {
+                kept_changed |= take_kept(&mut hidden.occurrence, new);
             }
         }
     }
@@ -425,6 +445,14 @@ fn rename_sheet_bodies(sheet: &mut DrawingSheet, rename: &dyn Fn(&mut Value) -> 
         // The bodies' hidden and tangent edges (mitcad#5158).
         for choice in &mut view.body_edges {
             changed |= renamed(choice, rename);
+        }
+        // The automatic centre marks hidden (mitcad#5933).
+        for mark in &mut view.hidden_marks {
+            changed |= renamed(mark, rename);
+        }
+        // What the view alone hides (mitcad#6258).
+        for hidden in &mut view.hidden_placements {
+            changed |= renamed(hidden, rename);
         }
     }
     changed

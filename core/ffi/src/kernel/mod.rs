@@ -163,13 +163,19 @@ pub mod sliver_faces;
 pub mod wrap_body;
 // Face sets: the edges of a set of a body's faces (mitcad#5629).
 pub mod face_set;
+// Flat layers united in their plane: a board's copper (mitcad#5994).
+pub mod flat_union;
+// Surface types of faces: Surface Type Analysis (mitcad#5960).
+pub mod surface_types;
+// Flatten: faces laid flat as one net (mitcad#6260).
+pub mod flatten;
 
 use std::sync::Arc;
 
 use cxx::SharedPtr;
 use mitcad_model::analysis::{
-    CompareOptions, Comparison, Interference, Measurement, PhysicalProperties, Section, Selection,
-    Separation,
+    CompareOptions, Comparison, Interference, InterferenceCheck, Measurement, PhysicalProperties,
+    Section, Selection, Separation,
 };
 use mitcad_model::datum::{
     CurveGeometry, PathParameter, PathPoint, SurfaceGeometry, SurfacePoint, Vec3,
@@ -180,9 +186,9 @@ use mitcad_model::exchange::{
 use mitcad_model::topo::FaceBoundaryRef;
 use mitcad_model::{BodyKind, ImportBody};
 use mitcad_model::{
-    BooleanOp, BooleanOutput, BooleanPiece, BoundingBox, Chamfer, ChamferSize, EdgeInfo, EdgeName,
-    ExtrudeSpec, FaceInfo, FaceName, FeatureUid, Kernel, KernelError, MassProperties,
-    ProfileRegion, SketchFrame,
+    BooleanOp, BooleanOutput, BoundingBox, Chamfer, ChamferSize, EdgeInfo, EdgeName, ExtrudeSpec,
+    FaceInfo, FaceName, FeatureUid, Kernel, KernelError, MassProperties, ProfileRegion,
+    SketchFrame,
 };
 use mitcad_model::{Cylinder, ExtrudeFeatureSpec, HoleSpec, Plane, RevolveSpec, ThreadSpec};
 use mitcad_model::{Instance, PrimitiveShape, PrimitiveSpec, TopoName, Transform};
@@ -356,26 +362,11 @@ impl Kernel for OcctKernel {
         targets: &[&Self::Shape],
         tool: &Self::Shape,
     ) -> Result<BooleanOutput<Self::Shape>, KernelError> {
-        let mut list = shape::ffi::new_shape_list();
-        for target in targets {
-            occt(target)?;
-            list.pin_mut().push((*target).clone());
-        }
-        let tool = occt(tool)?;
-        let result = match op {
-            BooleanOp::Join => boolean::ffi::boolean_join(&list, tool),
-            BooleanOp::Cut => boolean::ffi::boolean_cut(&list, tool),
-            BooleanOp::Intersect => boolean::ffi::boolean_intersect(&list, tool),
-        }
-        .map_err(failed)?;
-        Ok(BooleanOutput {
-            pieces: (0..result.piece_count())
-                .map(|i| BooleanPiece {
-                    shape: result.piece(i),
-                    sources: result.piece_sources(i),
-                })
-                .collect(),
-            touched: (0..targets.len()).map(|i| result.touched(i)).collect(),
+        // Given up on a cancel, as the booleans below (mitcad#6181).
+        boolean::output(targets, tool, move |targets, tool| match op {
+            BooleanOp::Join => boolean::ffi::boolean_join(targets, tool),
+            BooleanOp::Cut => boolean::ffi::boolean_cut(targets, tool),
+            BooleanOp::Intersect => boolean::ffi::boolean_intersect(targets, tool),
         })
     }
 
@@ -445,6 +436,7 @@ impl Kernel for OcctKernel {
             other_side: spec.other_side,
             has_pull: spec.pull.is_some(),
             pull: spec.pull.unwrap_or([0.0, 0.0, 1.0]),
+            move_parting_line: spec.move_parting_line,
         };
         faceops::ffi::draft(
             &feature.to_string(),
@@ -780,12 +772,7 @@ impl Kernel for OcctKernel {
     }
 
     fn unite(&self, shapes: &[&Self::Shape]) -> Result<Self::Shape, KernelError> {
-        let mut list = shape::ffi::new_shape_list();
-        for shape in shapes {
-            occt(shape)?;
-            list.pin_mut().push((*shape).clone());
-        }
-        transform::ffi::unite(&list).map_err(failed)
+        boolean::of_list(shapes, |list| transform::ffi::unite(list).map_err(failed))
     }
 
     fn face_tool(
@@ -987,21 +974,26 @@ impl Kernel for OcctKernel {
             .map_err(failed)
     }
 
-    fn interferences(
+    fn interference_check(
         &self,
         bodies: &[&Self::Shape],
         min_volume: f64,
-    ) -> Result<Vec<Interference<Self::Shape>>, KernelError> {
+    ) -> Result<InterferenceCheck<Self::Shape>, KernelError> {
         let found = analysis::ffi::analysis_interferences(&*shape_list(bodies)?, min_volume)
             .map_err(failed)?;
-        Ok((0..found.count())
-            .map(|i| Interference {
-                first: found.first(i),
-                second: found.second(i),
-                volume: found.volume(i),
-                shape: found.shape(i),
-            })
-            .collect())
+        Ok(InterferenceCheck {
+            pairs: (0..found.count())
+                .map(|i| Interference {
+                    first: found.first(i),
+                    second: found.second(i),
+                    volume: found.volume(i),
+                    shape: found.shape(i),
+                })
+                .collect(),
+            uncomputed: (0..found.uncomputed_count())
+                .map(|i| (found.uncomputed_first(i), found.uncomputed_second(i)))
+                .collect(),
+        })
     }
 
     fn section(
@@ -1352,6 +1344,7 @@ impl Kernel for OcctKernel {
             options.booleans_above,
             options.b_sliver_width,
             options.resolution,
+            options.volumes,
         )
         .map(analysis::comparison)
         .map_err(failed)
@@ -1478,9 +1471,14 @@ impl Kernel for OcctKernel {
         after: &Self::Shape,
         slack: f64,
     ) -> Result<Vec<Self::Shape>, KernelError> {
-        let result =
-            boolean::ffi::removed_material(occt(before)?, occt(after)?, slack).map_err(failed)?;
-        Ok((0..result.piece_count()).map(|i| result.piece(i)).collect())
+        occt(before)?;
+        occt(after)?;
+        let (before, after) = (before.clone(), after.clone());
+        abandon::abandonable_boolean(move || {
+            let result = boolean::ffi::removed_material(occt(&before)?, occt(&after)?, slack)
+                .map_err(failed)?;
+            Ok((0..result.piece_count()).map(|i| result.piece(i)).collect())
+        })
     }
 
     // Near copies joined (boolean.rs, mitcad#88).
@@ -1491,21 +1489,18 @@ impl Kernel for OcctKernel {
         copy: &Self::Shape,
         slack: f64,
     ) -> Result<Option<BooleanOutput<Self::Shape>>, KernelError> {
-        let result =
-            boolean::ffi::join_near_copy(occt(body)?, occt(copy)?, slack).map_err(failed)?;
-        // Not a near copy: no piece and the body not touched.
-        if !result.touched(0) {
-            return Ok(None);
-        }
-        Ok(Some(BooleanOutput {
-            pieces: (0..result.piece_count())
-                .map(|i| BooleanPiece {
-                    shape: result.piece(i),
-                    sources: result.piece_sources(i),
-                })
-                .collect(),
-            touched: vec![true],
-        }))
+        occt(body)?;
+        occt(copy)?;
+        let (body, copy) = (body.clone(), copy.clone());
+        abandon::abandonable_boolean(move || {
+            let result =
+                boolean::ffi::join_near_copy(occt(&body)?, occt(&copy)?, slack).map_err(failed)?;
+            // Not a near copy: no piece and the body not touched.
+            Ok(result.touched(0).then(|| BooleanOutput {
+                pieces: boolean::pieces(&result),
+                touched: vec![true],
+            }))
+        })
     }
 
     // Every face's and edge's geometry at once (the .f3d import's joint
@@ -1717,13 +1712,10 @@ impl Kernel for OcctKernel {
         body: &Self::Shape,
         tools: &[&Self::Shape],
     ) -> Result<Option<Self::Shape>, KernelError> {
-        let mut list = shape::ffi::new_shape_list();
-        for tool in tools {
-            occt(tool)?;
-            list.pin_mut().push((*tool).clone());
-        }
-        let joined = face_copy::ffi::join_copied_pieces(occt(body)?, &list).map_err(failed)?;
-        Ok((!joined.is_null()).then_some(joined))
+        boolean::with_tool(tools, body, |tools, body| {
+            let joined = face_copy::ffi::join_copied_pieces(body, tools).map_err(failed)?;
+            Ok((!joined.is_null()).then_some(joined))
+        })
     }
 
     // Face boxes (the `.f3d` import's face lookups through a point,
@@ -1825,21 +1817,8 @@ impl Kernel for OcctKernel {
         tool: &Self::Shape,
         tolerance: f64,
     ) -> Result<BooleanOutput<Self::Shape>, KernelError> {
-        let mut list = shape::ffi::new_shape_list();
-        for target in targets {
-            occt(target)?;
-            list.pin_mut().push((*target).clone());
-        }
-        let result =
-            boolean::ffi::boolean_join_within(&list, occt(tool)?, tolerance).map_err(failed)?;
-        Ok(BooleanOutput {
-            pieces: (0..result.piece_count())
-                .map(|i| BooleanPiece {
-                    shape: result.piece(i),
-                    sources: result.piece_sources(i),
-                })
-                .collect(),
-            touched: (0..targets.len()).map(|i| result.touched(i)).collect(),
+        boolean::output(targets, tool, move |targets, tool| {
+            boolean::ffi::boolean_join_within(targets, tool, tolerance)
         })
     }
 
@@ -1851,21 +1830,8 @@ impl Kernel for OcctKernel {
         tool: &Self::Shape,
         tolerance: f64,
     ) -> Result<BooleanOutput<Self::Shape>, KernelError> {
-        let mut list = shape::ffi::new_shape_list();
-        for target in targets {
-            occt(target)?;
-            list.pin_mut().push((*target).clone());
-        }
-        let result =
-            boolean::ffi::boolean_cut_within(&list, occt(tool)?, tolerance).map_err(failed)?;
-        Ok(BooleanOutput {
-            pieces: (0..result.piece_count())
-                .map(|i| BooleanPiece {
-                    shape: result.piece(i),
-                    sources: result.piece_sources(i),
-                })
-                .collect(),
-            touched: (0..targets.len()).map(|i| result.touched(i)).collect(),
+        boolean::output(targets, tool, move |targets, tool| {
+            boolean::ffi::boolean_cut_within(targets, tool, tolerance)
         })
     }
 
@@ -1920,12 +1886,9 @@ impl Kernel for OcctKernel {
         shapes: &[&Self::Shape],
         tolerance: f64,
     ) -> Result<Self::Shape, KernelError> {
-        let mut list = shape::ffi::new_shape_list();
-        for shape in shapes {
-            occt(shape)?;
-            list.pin_mut().push((*shape).clone());
-        }
-        transform::ffi::unite_within(&list, tolerance).map_err(failed)
+        boolean::of_list(shapes, move |list| {
+            transform::ffi::unite_within(list, tolerance).map_err(failed)
+        })
     }
 
     // Contact sets (mitcad#454; motion_contact.rs).
@@ -4306,7 +4269,13 @@ impl Kernel for OcctKernel {
         body: &Self::Shape,
         tool: &Self::Shape,
     ) -> Result<Option<Self::Shape>, KernelError> {
-        let joined = glued_join::ffi::glued_join(occt(body)?, occt(tool)?).map_err(failed)?;
+        occt(body)?;
+        occt(tool)?;
+        let (body, tool) = (body.clone(), tool.clone());
+        // (Given up on a cancel as every boolean, mitcad#6181.)
+        let joined = abandon::abandonable_boolean(move || {
+            glued_join::ffi::glued_join(occt(&body)?, occt(&tool)?).map_err(failed)
+        })?;
         Ok((!joined.is_null()).then_some(joined))
     }
 
@@ -4333,6 +4302,27 @@ impl Kernel for OcctKernel {
                 },
             })
             .collect())
+    }
+
+    fn symmetric_plane(
+        &self,
+        shape: &Self::Shape,
+        origin: [f64; 3],
+        normals: &[[f64; 3]],
+        tolerance: f64,
+    ) -> Result<mitcad_model::kernel::SymmetricPlane, KernelError> {
+        let found = symmetry_check::ffi::symmetric_plane(
+            occt(shape)?,
+            origin,
+            normals.as_flattened(),
+            tolerance,
+        )
+        .map_err(failed)?;
+        Ok(mitcad_model::kernel::SymmetricPlane {
+            plane: usize::try_from(found.plane).ok(),
+            tested: found.tested,
+            ran_out: found.ran_out,
+        })
     }
 
     fn face_centroid(&self, shape: &Self::Shape, face: &FaceName) -> Result<[f64; 3], KernelError> {
@@ -4392,7 +4382,14 @@ impl Kernel for OcctKernel {
         rolling_ball_corners: bool,
         setbacks: &[mitcad_model::kernel::CornerSetback],
     ) -> Result<Self::Shape, KernelError> {
-        fillet_built(feature, body, sets, rolling_ball_corners, setbacks, false)
+        fillet_built(
+            feature,
+            body,
+            sets,
+            rolling_ball_corners,
+            setbacks,
+            FilletRide::MiddleLine,
+        )
     }
 
     fn chamfer_with_setbacks(
@@ -4698,22 +4695,158 @@ impl Kernel for OcctKernel {
         rolling_ball_corners: bool,
         setbacks: &[mitcad_model::kernel::CornerSetback],
     ) -> Result<Self::Shape, KernelError> {
-        fillet_built(feature, body, sets, rolling_ball_corners, setbacks, true)
+        fillet_built(
+            feature,
+            body,
+            sets,
+            rolling_ball_corners,
+            setbacks,
+            FilletRide::ContactLine,
+        )
+    }
+
+    // An importer's fillet (mitcad#5974; dressup.rs): the contact-line
+    // ride, a result whose edges end off their vertices kept with an info.
+    fn fillet_as_imported(
+        &self,
+        feature: FeatureUid,
+        body: &Self::Shape,
+        sets: &[FilletSet<'_>],
+        rolling_ball_corners: bool,
+        setbacks: &[mitcad_model::kernel::CornerSetback],
+    ) -> Result<Self::Shape, KernelError> {
+        fillet_built(
+            feature,
+            body,
+            sets,
+            rolling_ball_corners,
+            setbacks,
+            FilletRide::Imported,
+        )
+    }
+
+    // Flat layers united in their plane (mitcad#5994; flat_union.rs).
+    fn unite_flat_layer(
+        &self,
+        shapes: &[&Self::Shape],
+        [z0, z1]: [f64; 2],
+    ) -> Result<Self::Shape, KernelError> {
+        let list = shape_list(shapes)?;
+        flat_union::ffi::unite_flat_layer(&list, z0, z1).map_err(failed)
+    }
+
+    // Whether bodies touch within a distance (mitcad#6061; contact.rs).
+    fn touch_within(
+        &self,
+        a: &Self::Shape,
+        b: &Self::Shape,
+        distance: f64,
+    ) -> Result<bool, KernelError> {
+        contact::ffi::touch_within(occt(a)?, occt(b)?, distance).map_err(failed)
+    }
+
+    // A loft's connection lines (mitcad#4669; sweeps.rs).
+    fn loft_connections(
+        &self,
+        tool: &Self::Shape,
+        spec: &mitcad_model::LoftSpec<'_, Self::Shape>,
+    ) -> Result<Vec<Vec<[f64; 3]>>, KernelError> {
+        sweeps::loft_connections(tool, spec)
+    }
+
+    // A copied design's results under its copy's names (mitcad#6081).
+
+    fn copied_shape(
+        &self,
+        shape: &Self::Shape,
+        _features: &std::collections::BTreeMap<FeatureUid, FeatureUid>,
+        renamed: &dyn Fn(&str) -> Option<String>,
+    ) -> Result<Self::Shape, KernelError> {
+        let shape = occt(shape)?;
+        let from = build::ffi::carried_names(shape).map_err(failed)?;
+        let to = from
+            .iter()
+            .map(|name| renamed(name))
+            .collect::<Option<Vec<String>>>()
+            .ok_or_else(|| KernelError::failed("a name of the body has no copy"))?;
+        build::ffi::with_carried_names(shape, &from, &to).map_err(failed)
+    }
+
+    // Surface types of faces: Surface Type Analysis (mitcad#5960;
+    // surface_types.rs).
+    fn face_surface_types(
+        &self,
+        shape: &Self::Shape,
+    ) -> Result<Vec<mitcad_model::kernel::FaceSurfaceType>, KernelError> {
+        let found = surface_types::ffi::face_surface_types(occt(shape)?).map_err(failed)?;
+        Ok(surface_types::face_surface_types(found))
+    }
+
+    // Flatten: faces laid flat as one net (mitcad#6260; flatten.rs).
+
+    fn flatten_faces(
+        &self,
+        feature: FeatureUid,
+        body: &Self::Shape,
+        spec: &mitcad_model::kernel::FlattenSpec<'_>,
+    ) -> Result<mitcad_model::kernel::Flattened<Self::Shape>, KernelError> {
+        flatten::flatten_faces(feature, body, spec)
+    }
+
+    // An open edge measured (mitcad#6374; edge_copies.rs).
+    fn free_edge_copy(
+        &self,
+        shape: &Self::Shape,
+        opening: &mitcad_model::OpeningEdges<'_>,
+        curve: &FaceName,
+    ) -> Result<Self::Shape, KernelError> {
+        let at: Vec<f64> = opening.at.iter().flatten().copied().collect();
+        let index = i32::try_from(opening.index)
+            .map_err(|_| KernelError::failed(format!("no opening {}", opening.index)))?;
+        edge_copies::ffi::free_edge_copy(
+            occt(shape)?,
+            index,
+            &face_names(opening.faces),
+            &at,
+            &curve.to_string(),
+        )
+        .map_err(failed)
+    }
+
+    // Where a body's copies lie (mitcad#6249).
+
+    fn second_moments(&self, shape: &Self::Shape) -> Result<[f64; 6], KernelError> {
+        let moments = query::ffi::second_moments(occt(shape)?).map_err(failed)?;
+        Ok(moments.values)
     }
 }
 
+/// How [`fillet_built`] builds two roundings wider than a strip between
+/// parallel faces, and what it does with a result whose edges end off
+/// their vertices (mitcad#5622, mitcad#5974).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum FilletRide {
+    /// On the strip's middle line ([`Kernel::fillet`]).
+    MiddleLine,
+    /// The older section ([`Kernel::fillet_on_contact_lines`]).
+    ContactLine,
+    /// The older section, such a result kept with an info
+    /// ([`Kernel::fillet_as_imported`]).
+    Imported,
+}
+
 /// The fillet through the bridge, with the setbacks asked for (none for
-/// the worked-out ones) and, with `contact_line_rides`, the older section
-/// of two roundings wider than a strip between parallel faces
-/// (mitcad#5622, [`Kernel::fillet_on_contact_lines`]).
+/// the worked-out ones) and its ride ([`FilletRide`]).
 fn fillet_built(
     feature: FeatureUid,
     body: &SharedPtr<Shape>,
     sets: &[FilletSet<'_>],
     rolling_ball_corners: bool,
     setbacks: &[mitcad_model::kernel::CornerSetback],
-    contact_line_rides: bool,
+    ride: FilletRide,
 ) -> Result<SharedPtr<Shape>, KernelError> {
+    let contact_line_rides = ride != FilletRide::MiddleLine;
+    let imported = ride == FilletRide::Imported;
     let sets = fillet_sets(sets);
     let setbacks = corner_setbacks(setbacks);
     // OCCT's fillet does not look at its progress range everywhere: a
@@ -4729,6 +4862,7 @@ fn fillet_built(
             rolling_ball_corners,
             &setbacks,
             contact_line_rides,
+            imported,
         )
         .map_err(failed)
     })
@@ -4925,6 +5059,7 @@ fn section_of(section: &analysis::ffi::AnalysisSection) -> Section<SharedPtr<Sha
         face_count: section.face_count(),
         length: section.length(),
         area: section.area(),
+        hole_count: section.hole_count(),
     }
 }
 

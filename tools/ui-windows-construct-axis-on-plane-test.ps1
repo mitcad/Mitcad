@@ -26,7 +26,6 @@ if ($LASTEXITCODE -ne 0) { Ui-Fail "mitcad-cli run construct-axis-on-plane.json:
 
 $env:MITCAD_TEST_WORK = $work
 $env:MITCAD_TEST_STEP_MS = '50'
-$env:MITCAD_LOG_PICKS = '1'
 $env:MITCAD_TEST_INPUT = Join-Path $PSScriptRoot 'ui-scripts/construct-axis-on-plane.mitcad-ui'
 Ui-StartApp 'construct-axis-on-plane' @('--ui=qt', '--no-mcp', '--no-native-dialogs', '--open', $design)
 $null = $script:UiProcess.Handle

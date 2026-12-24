@@ -73,3 +73,9 @@ mod sketch_fillet_mirror_5730_tests;
 // Sketch repair for imported outlines: messy SVG and DXF drawings cleaned
 // up in one undo step, Check Sketch, the single repairs (mitcad#5835).
 mod sketch_repair_5835_tests;
+// Tangent and normal arcs from a point where curves meet continue the
+// curve on the side they are drawn to, or the one named (mitcad#6010).
+mod sketch_tangent_arc_joint_6010_tests;
+// Tangent arcs from partway along a line, an arc, a circle or an ellipse:
+// held on the curve and tangent there, the curve not split (mitcad#6025).
+mod sketch_tangent_arc_partway_6025_tests;

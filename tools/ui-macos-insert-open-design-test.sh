@@ -21,7 +21,7 @@ for design in first second; do
 done
 script=$MITCAD_TEST_WORK/workflow.mitcad-ui
 python3 "$here/ui-scripts/insert-open-design-script.py" "$frontend" > "$script" || exit 1
-MITCAD_TEST_INPUT=$script MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$script \
   ui_run_app insert-open-design --ui="$frontend" --no-native-dialogs --no-mcp --no-recovery --open "$MITCAD_TEST_WORK/first.mitcad"
 ui_expect_log 'TestDriver: quit' 'open-design selection, saved-state insertion, Save/Cancel and independent undo'
 [ "$UI_FAILURES" = 0 ] || exit 1

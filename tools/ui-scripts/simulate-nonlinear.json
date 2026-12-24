@@ -1,0 +1,8 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT. The Simulate workspace's nonlinear studies' UI test (mitcad#3279, tools/ui-simulate-nonlinear-test.sh): a 100 x 20 x 10 block (Box1, F1) and a material with the elastic values and the yield strength a plastic body needs, and a tensile strength (mitcad#3354) but no stress-strain curve."},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": {"type": "origin", "plane": "xy"},
+    "corner": [0, 0], "length": 100, "width": 20, "height": 10, "operation": "new_body"}},
+  {"cmd": "create_material", "id": "shop_steel", "name": "Shop steel", "density": 7.85, "class": "metal",
+    "properties": {"youngs_modulus": 210000, "poissons_ratio": 0.3, "yield_strength": 235, "tensile_strength": 360}},
+  {"expect": {"bodies": 1}}
+]

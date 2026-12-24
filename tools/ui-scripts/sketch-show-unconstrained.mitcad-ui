@@ -2,14 +2,20 @@
 # Show Unconstrained (mitcad#2026, GitHub mitcad/Mitcad#413) on
 # sketch-show-unconstrained.json: Sketch1 with two fully constrained lines
 # (their points fixed) and one free line, whose two points are free too.
-#   1. The Sketch Palette's Show Unconstrained button selects exactly the
-#      free line and its two points.
+#   1. The Sketch Palette's Show › Unconstrained (mitcad#5804), a box:
+#      checked, the free line stays highlighted in the SketchUnconstrained
+#      role without being selected, its free points only once Points is
+#      checked; fixed, nothing is highlighted, and Undo brings the
+#      highlight back; cleared, nothing is highlighted. The status's row
+#      has no button.
 #   2. Esc clears the selection; a click on the degrees of freedom badge
 #      selects the same three again, and the view does not take the click
 #      (no window, the selection stays). A drag from the badge stays the
 #      view's window (tools/ui-sketch-select-test.sh starts one there).
 #   3. The sketch's context menu offers Show Unconstrained, which does the
 #      same.
+#   4. The Circle tool's prompt on the hint line ends with "Esc ends the
+#      tool; Enter accepts typed values." (mitcad#5804), once.
 # Run by tools/ui-sketch-show-unconstrained-test.sh (Linux),
 # tools/ui-windows-sketch-show-unconstrained-test.ps1 (Windows) and
 # tools/ui-macos-sketch-show-unconstrained-test.sh (macOS).
@@ -20,13 +26,46 @@ wait-log '^Editing sketch F1 \(Sketch1\)'
 wait-idle
 expect-selection 0 0
 
-# 1. The palette's button.
+# 1. The palette's Unconstrained box: a lasting highlight, no selection.
+expect-never '^Palette Show Unconstrained at '
 mark
-click-logged '^Palette Show Unconstrained at '
-wait-log '^Palette: Show Unconstrained$'
-wait-log '^Show Unconstrained: 1 curve\(s\), 2 point\(s\): c[0-9]+, p[0-9]+, p[0-9]+$'
+click-logged '^Palette paletteShowUnconstrained at '
+wait-log '^Palette: Unconstrained checked$'
+wait-log '^Show Unconstrained highlight on: c[0-9]+, p[0-9]+, p[0-9]+$'
+# Points is off: the free line alone, in the role's teal.
+wait-log '^Sketch overlay unconstrained: c[0-9]+ in #'
 wait-idle
-expect-selection 3 0
+expect-selection 0 0
+mark
+click-logged '^Palette palettePoints at '
+wait-log '^Sketch overlay unconstrained: c[0-9]+, p[0-9]+, p[0-9]+ in #'
+wait-idle
+expect-selection 0 0
+# Fixed (the badge's selection, then Fix): nothing free is left, and the
+# highlight follows at once; Undo brings it back.
+mark
+click-logged '^Sketch badge middle at '
+wait-log '^Show Unconstrained: 1 curve\(s\), 2 point\(s\): '
+wait-idle
+mark
+command sketch.constraint.fix
+wait-log '^Sketch overlay unconstrained: none$'
+wait-idle
+mark
+key Escape
+key ctrl+z
+wait-log '^Sketch overlay unconstrained: c[0-9]+, p[0-9]+, p[0-9]+ in #'
+wait-idle
+# Cleared: nothing highlighted.
+mark
+click-logged '^Palette paletteShowUnconstrained at '
+wait-log '^Palette: Unconstrained unchecked$'
+wait-log '^Show Unconstrained highlight off: '
+wait-log '^Sketch overlay unconstrained: none$'
+wait-idle
+mark
+click-logged '^Palette palettePoints at '
+wait-idle
 
 # 2. Cleared, then the badge.
 mark
@@ -53,6 +92,16 @@ popup 'Show Unconstrained'
 wait-log '^Show Unconstrained: 1 curve\(s\), 2 point\(s\): c[0-9]+, p[0-9]+, p[0-9]+$'
 wait-idle
 expect-selection 3 0
+
+# 4. A drawing tool's prompt on the hint line ends with how Esc and Enter
+# act (mitcad#5804: the palette's tool row that said so is gone).
+mark
+key Escape
+command sketch.circle
+wait-log '^Message band: hint [^:]+: .* Esc ends the tool; Enter accepts typed values[.]$'
+expect-no-log '^Message band: hint .*Esc ends the tool; Enter accepts typed values[.] Esc ends the tool'
+key Escape
+wait-idle
 mark
 command sketch.finish
 wait-log '^Sketch finished$'

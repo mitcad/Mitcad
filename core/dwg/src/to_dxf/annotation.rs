@@ -234,6 +234,13 @@ pub(super) fn mtext(o: &mut Obj, item: &mut Item, cx: &mut Cx) -> Result<(), Dwg
             background.i(441, i64::from(transparency));
         }
     }
+    // R2018's columns (mitcad#5254): the bit, then when it is set the
+    // object's own fields, written back as the DXF's embedded object.
+    let embedded = if v >= Version::R2018 && o.data.remaining() > 0 && o.data.bit()? {
+        mtext_columns(o)?
+    } else {
+        G::default()
+    };
     let style = o.h()?;
     cx.lifted(&[at[2]]);
     let g = &mut item.body;
@@ -257,7 +264,68 @@ pub(super) fn mtext(o: &mut Obj, item: &mut Item, cx: &mut Cx) -> Result<(), Dwg
         g.r(44, factor);
     }
     g.extend(background);
+    g.extend(embedded);
     Ok(())
+}
+
+/// An R2018 multiline text's own fields after its background, when its
+/// bit says they follow (mitcad#5254): the class version, the default
+/// flag, the application's handle (in the handle stream before the
+/// style's), the attachment, the direction, the insertion point, the
+/// box's width and height and its extents', then the column type and,
+/// when there are columns, their count, width, gutter, auto height, flow
+/// reversed and each column's height (dynamic columns of manual height).
+/// The groups of the DXF's embedded object (`101 Embedded Object`) when
+/// the text has columns, none when it has not.
+fn mtext_columns(o: &mut Obj) -> Result<G, DwgError> {
+    let d = &mut o.data;
+    d.bs()?;
+    let default_flag = d.bit()?;
+    o.h()?;
+    let d = &mut o.data;
+    d.bl()?;
+    let direction = d.bd3()?;
+    let insertion = d.bd3()?;
+    let width = d.bd()?;
+    let height = d.bd()?;
+    let extents_width = d.bd()?;
+    let extents_height = d.bd()?;
+    let kind = d.bs()?;
+    let mut g = G::default();
+    if kind == 0 {
+        return Ok(g);
+    }
+    let count = d.bl()?;
+    let column_width = d.bd()?;
+    let gutter = d.bd()?;
+    let auto_height = d.bit()?;
+    let reversed = d.bit()?;
+    let mut heights = Vec::new();
+    if kind == 2 && !auto_height {
+        let n = super::entities::count(o, count, 2)?;
+        heights.reserve(n.min(1024));
+        for _ in 0..n {
+            heights.push(o.data.bd()?);
+        }
+    }
+    g.s(101, "Embedded Object");
+    g.i(70, i64::from(default_flag));
+    g.p3(10, direction);
+    g.p3(11, insertion);
+    g.r(40, width);
+    g.r(41, height);
+    g.r(42, extents_width);
+    g.r(43, extents_height);
+    g.i(71, i64::from(kind));
+    g.i(72, i64::from(count));
+    g.r(44, column_width);
+    g.r(45, gutter);
+    g.i(73, i64::from(auto_height));
+    g.i(74, i64::from(reversed));
+    for h in heights {
+        g.r(46, h);
+    }
+    Ok(g)
 }
 
 /// A leader's data after its points: its plane, offsets, the text box

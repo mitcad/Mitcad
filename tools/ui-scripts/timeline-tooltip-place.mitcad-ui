@@ -1,0 +1,47 @@
+# SPDX-License-Identifier: MIT
+# A Timeline strip cell's and the marker's tooltip clear of what it tells
+# about (mitcad#6004, docs/user-guide.md "The timeline"), on
+# timeline-filter-default.json (Base:1 with Sketch1 and Extrude1, Pin:1 in
+# Base with Sketch2, Lid:1 with Sketch3), run by
+# tools/ui-timeline-tooltip-place-test.sh in the Floating and the Docked
+# layout and at the largest Icon size, the strip near the screen's bottom
+# edge:
+#   1. The pointer resting on Extrude1's cell: its tooltip (the same text,
+#      the same log line) right above the cell, the whole cell left to a
+#      click; a sketch's cell the same. A click on the cell while the
+#      tooltip shows selects the feature.
+#   2. Lid activated (features of components not shown): the marker's
+#      tooltip right above the marker.
+expect-ever 'View area'
+wait-idle
+
+# 1. A feature's cell: the pointer's rest, then the tooltip's place.
+mark
+hover-logged '^Timeline Extrude1 at '
+wait-log '^Timeline tooltip: Extrude1' 10
+timeline-tooltip-clear Extrude1
+wait-log '^Timeline tooltip clear of Extrude1: above, 4 px$'
+timeline-tooltip-clear Sketch1
+wait-log '^Timeline tooltip clear of Sketch1: above, 4 px$'
+# A click on the cell while its tooltip shows: the feature selected.
+timeline-tooltip-clear Extrude1
+mark
+click-logged '^Timeline Extrude1 at '
+wait-log '^Selected: .*\[.*\]$' 10
+timeline-leave
+wait-idle
+expect-selection 1 0
+expect-selection-info '(?s)Selected: Extrude1'
+key Escape
+expect-selection 0 0
+
+# 2. The marker with features of components not shown.
+mark
+model-command '{"cmd":"activate_component","component":"Lid"}'
+wait-log '^Timeline filter: Active Component [(]Lid[)] with Subcomponents: 1 of 4 features$'
+wait-idle
+mark
+timeline-tooltip-clear marker
+wait-log '^Timeline tooltip: Timeline marker: '
+wait-log '^Timeline tooltip clear of marker: above, 4 px$'
+expect-never 'TestDriver: FAIL'

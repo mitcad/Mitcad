@@ -48,6 +48,8 @@ fn router(changer: ToolChanger) -> Machine {
         table: None,
         lathe: None,
         tool_change_z: None,
+        acceleration: None,
+        corner_tolerance: None,
     }
 }
 
@@ -229,11 +231,14 @@ fn drill_op(peck: bool, chip_break: bool, dwell: f64) -> DrillOp {
             spindle_rpm: 3000.0,
             feed: 200.0,
             plunge_feed: 150.0,
+            ramp_feed: None,
         },
         dwell,
         peck_reduction: 0.0,
         min_peck: 1.0,
         order: Default::default(),
+        tap: None,
+        bore: None,
     }
 }
 

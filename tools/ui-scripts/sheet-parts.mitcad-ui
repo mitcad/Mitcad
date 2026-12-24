@@ -1,0 +1,180 @@
+# SPDX-License-Identifier: MIT
+# Insert Sheet Parts (mitcad#5795) through the real UI, the input script of
+# tools/ui-sheet-parts-test.sh (Linux, the Floating and the Docked layout),
+# on the drawing the runner writes to ${MITCAD_TEST_WORK}/panels.dxf: two
+# panels on the layer PLY10 (100 x 60 mm at (0, 0) with a hole of 20 mm at
+# (50, 30), named SHELF; 100 x 60 mm at (150, 0), named SIDE) and one on
+# PLY15 (80 x 60 mm at (0, 100), named TOP), millimetres:
+#   1. Insert Sheet Parts… reads it into a source sketch: 13 curves, four
+#      profiles (the hole's disc among them), the three panels chosen;
+#   2. clicks in the view: the hole's disc added and taken away again, the
+#      panel SIDE taken away and added again; a row of Bend Lines added
+#      and removed; Clear Profiles, then Add the Layer's Profiles for
+#      each layer (mitcad#6109);
+#   3. OK: three components named by their texts (the thickness from the
+#      layers' names), one undo step with the source sketch;
+#   4. a second Insert Sheet Parts… cancelled leaves the design as it was;
+#   5. a line that folds a panel, and Keep Layout (mitcad#6109), on
+#      ${MITCAD_TEST_WORK}/folds.dxf: three panels on the layer STEEL2
+#      (100 x 60 mm at (0, 0), named BRACKET; 100 x 60 mm at (150, 0),
+#      named PLATE; 80 x 60 mm at (0, 100), named LID) and a line across
+#      BRACKET at x 50 on the layer BEND, in the new design's active
+#      Component1: the cut sheet, the nest, and the answer's warning shown
+#      (mitcad#6136).
+wait-idle
+capture-undo-depth baseline
+
+# 1. The drawing read into a source sketch, its outermost outlines chosen.
+mark
+command sheet.insert_parts
+focus-dialog '^Insert Sheet Parts$'
+key ctrl+a
+type "${MITCAD_TEST_WORK}/panels.dxf"
+sleep 300
+key Return
+focus-main
+wait-log '^Insert Sheet Parts source panels\.dxf: 13 curves, 4 profiles, 3 chosen, 0 open ends, 0 duplicates removed, 0 gaps closed, 0 bend lines$' 30
+wait-log '^Insert Sheet Parts panel opened: 2 layers, 3 profiles chosen$' 30
+wait-idle 30
+
+# 2. Clicks add and take away profiles: the hole's disc, then SIDE.
+mark
+click-view-point 50,30,0
+wait-log '^Insert Sheet Parts Profiles: 4 profiles' 30
+wait-idle 30
+mark
+click-view-point 50,30,0
+wait-log '^Insert Sheet Parts Profiles: 3 profiles' 30
+wait-idle 30
+mark
+click-view-point 200,30,0
+wait-log '^Insert Sheet Parts Profiles: 2 profiles' 30
+wait-idle 30
+mark
+click-view-point 200,30,0
+wait-log '^Insert Sheet Parts Profiles: 3 profiles' 30
+wait-idle 30
+
+# 2b. Bend Lines is a list of rows, each line with its own Fixed Side and
+# Angle: a row added and taken away again leaves the parts unfolded.
+mark
+click-logged '^Panel Insert Sheet Parts add bends at '
+wait-log '^Insert Sheet Parts: added bends row 1$' 30
+wait-idle 30
+mark
+button '.*' remove_bends.0
+wait-log '^Insert Sheet Parts: removed bends row 1$' 30
+wait-idle 30
+
+# 2c. Clear Profiles empties the input; Add the Layer's Profiles adds the
+# chosen layer's outlines only: PLY10's two, then PLY15's one beside them.
+mark
+button '^Clear Profiles$' input_clear_profiles
+wait-log '^Insert Sheet Parts Profiles: nothing$' 30
+wait-idle 30
+mark
+button "^Add the Layer's Profiles$" input_layer_profiles
+wait-log '^Insert Sheet Parts: the profiles of PLY10 added, 2 profiles$' 30
+wait-log '^Insert Sheet Parts Profiles: 2 profiles' 30
+wait-idle 30
+mark
+qt-choice input_layer PLY15
+wait-log '^Insert Sheet Parts: Layers = PLY15$' 30
+wait-idle 30
+mark
+button "^Add the Layer's Profiles$" input_layer_profiles
+wait-log '^Insert Sheet Parts: the profiles of PLY15 added, 3 profiles$' 30
+wait-log '^Insert Sheet Parts Profiles: 3 profiles' 30
+wait-idle 30
+
+# 3. OK: a component for each panel, named by its text, one undo step.
+mark
+button '^OK$'
+wait-log '^Insert Sheet Parts: 3 profiles, 2 layers, 0 bend lines, layout off, same shapes on$' 30
+wait-log '^Inserted sheet parts from panels\.dxf: 3 parts in 3 components \(' 120
+expect-log '^Inserted sheet parts from panels\.dxf: .*SHELF'
+expect-log '^Inserted sheet parts from panels\.dxf: .*SIDE'
+expect-log '^Inserted sheet parts from panels\.dxf: .*TOP'
+wait-idle 60
+expect-undo-depth ${baseline} 1
+mark
+key ctrl+z
+wait-log '^Undo: Insert Sheet Parts from panels\.dxf$' 30
+wait-idle 30
+expect-undo-depth ${baseline} 0
+
+# 4. Cancel leaves nothing.
+mark
+command sheet.insert_parts
+focus-dialog '^Insert Sheet Parts$'
+key ctrl+a
+type "${MITCAD_TEST_WORK}/panels.dxf"
+sleep 300
+key Return
+focus-main
+wait-log '^Insert Sheet Parts panel opened: 2 layers, 3 profiles chosen$' 30
+wait-idle 30
+expect-undo-depth ${baseline} 1
+mark
+button '^Cancel$'
+wait-log '^Insert Sheet Parts cancelled: nothing of panels\.dxf kept$' 30
+wait-idle 30
+expect-undo-depth ${baseline} 0
+
+# 5. The layer BEND set to be one of bend lines: its line is a row already.
+# That row is removed, and a new one filled by a click on the line. The
+# new design's Component1 stays active (mitcad#6136).
+mark
+command sheet.insert_parts
+focus-dialog '^Insert Sheet Parts$'
+key ctrl+a
+type "${MITCAD_TEST_WORK}/folds.dxf"
+sleep 300
+key Return
+focus-main
+wait-log '^Insert Sheet Parts source folds\.dxf: 13 curves, .* 0 bend lines$' 30
+wait-log '^Insert Sheet Parts panel opened: 2 layers, ' 30
+wait-idle 30
+mark
+qt-choice input_layer BEND
+wait-log '^Insert Sheet Parts: Layers = BEND$' 30
+wait-idle 30
+mark
+button '.*' input_bend_layer
+wait-log '^Insert Sheet Parts source folds\.dxf: 13 curves, 3 profiles, 3 chosen, 0 open ends, 0 duplicates removed, 0 gaps closed, 1 bend lines$' 30
+expect-log '^Insert Sheet Parts: Layer of Bend Lines = on$'
+wait-idle 30
+mark
+button '.*' remove_bends.0
+wait-log '^Insert Sheet Parts: removed bends row 1$' 30
+wait-idle 30
+mark
+button '^Add Bend Line$' add_bends
+wait-log '^Insert Sheet Parts: added bends row 1$' 30
+wait-idle 30
+mark
+click-view-point 50,30,0
+wait-log '^Insert Sheet Parts Bend Line: 1 sketch curve ' 30
+wait-idle 30
+
+# 5b. OK with Keep Layout: the clicked line folds BRACKET, the cut sheet
+# holds the three panels and one nest the two flat ones, in Component1 as
+# well (mitcad#6136); the folded one's absence from the nest is shown as a
+# warning; one undo step.
+mark
+button '.*' input_layout
+wait-log '^Insert Sheet Parts: Keep Layout = on$' 30
+wait-idle 30
+mark
+button '^OK$'
+wait-log '^Insert Sheet Parts: 3 profiles, 1 layers, 1 bend lines, layout on, same shapes on$' 30
+wait-log '^Inserted sheet parts from folds\.dxf: 3 parts in 3 components \(.*BRACKET.*\), cut sheet D[0-9]+, 1 nests, 1 warnings$' 120
+wait-log '^Status warning: Inserted 3 sheet parts from folds[.]dxf[.] Folded sheet parts are on the cut sheet as their blanks and not in a nest: a router cuts flat sheet parts[.]$' 30
+wait-idle 60
+expect-undo-depth ${baseline} 1
+mark
+key ctrl+z
+wait-log '^Undo: Insert Sheet Parts from folds\.dxf$' 30
+wait-idle 30
+expect-undo-depth ${baseline} 0
+expect-never 'TestDriver: FAIL|Could not insert sheet parts'

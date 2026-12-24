@@ -37,7 +37,6 @@ trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
   { cat "$work/cli.log"; echo "FAIL: mitcad-cli: the holder"; exit 1; }
 # The script with the linked design's path.
 sed "s|@SOURCE@|$work/link-parts-source.mitcad|" "$here/ui-scripts/link-parts.mitcad-ui" > "$work/link-parts.mitcad-ui"
-export MITCAD_TEST_STEP_MS=100
 export MITCAD_TEST_INPUT=$work/link-parts.mitcad-ui
 export MITCAD_TEST_WORK=$work
 ui_start_display

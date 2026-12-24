@@ -6,8 +6,8 @@
 // smoke test (tools/ui-command-walk.sh, mitcad#2793) that records every
 // translation lookup it makes (MITCAD_RECORD_LOOKUPS, mitcad#2755). With
 // MITCAD_LOG_UNTRANSLATED=1 in another language, the texts the filled menus
-// show that no catalogue translated are logged (the languages' start tests,
-// tools/ui-language-start-lib.sh); see TestDriver.hpp.
+// show that no catalogue translated are logged (the languages' start checks,
+// ui_language_start_run of tools/ui-language-lib.sh); see TestDriver.hpp.
 #include "TestDriver.hpp"
 
 #include <algorithm>
@@ -40,8 +40,23 @@ namespace {
 // How long the walk waits for one command's computation and windows to end.
 constexpr qint64 kWalkCloseMs = 20000;
 // How long a command has to show what it opens (a window shown once its
-// list is read) before the walk closes it.
+// list is read) before the walk closes it, unless it has shown it sooner
+// (below).
 constexpr qint64 kWalkSettleMs = 400;
+// A command or context menu that has reacted (logged a line or shown a
+// panel, popup, dialog or window) is closed once this long has passed since
+// it was started and the log has been quiet for kWalkQuietMs (mitcad#5989:
+// the fixed settle was most of each walked command's half second, about
+// half of each walk part's time); one that does nothing visible, as a
+// window shown later once its list is read, keeps the whole kWalkSettleMs.
+constexpr qint64 kWalkShownMs = 150;
+constexpr qint64 kWalkQuietMs = 100;
+// How long the walk looks again after it closed something (a popup, a
+// dialog, a window, the message history) or pressed Esc (mitcad#5989): what
+// that sets going (a dialog closing, a command ending, the next dialog
+// opening) has this long, as it had at the walk's former tick of 100 ms,
+// while a wait with nothing to close runs at the driver's own tick.
+constexpr qint64 kWalkAfterCloseMs = 100;
 
 // A menu entry's text as the log names it (no '&').
 QString walkText(QString text) {
@@ -152,7 +167,9 @@ bool TestDriver::runWalkStep(const QString& name, const QStringList& a, int line
           QContextMenuEvent event(QContextMenuEvent::Mouse, local, guard->viewport()->mapToGlobal(local));
           QCoreApplication::sendEvent(guard->viewport(), &event);
         });
-        queue([this, line] { walkClose(m_clock.elapsed() + kWalkSettleMs, m_clock.elapsed() + kWalkCloseMs, line); });
+        queue([this, line] {
+          walkClose(m_clock.elapsed() + kWalkSettleMs, m_clock.elapsed() + kWalkCloseMs, line, lineCount());
+        });
       }
     }
     qDebug().noquote() << QStringLiteral("Walk: %1 rows").arg(count);
@@ -187,18 +204,30 @@ bool TestDriver::runWalkStep(const QString& name, const QStringList& a, int line
   for (QAction* action : std::as_const(actions)) {
     const QPointer<QAction> guard(action);
     const QString id = action->objectName().mid(8);
-    queue([guard, id] {
+    queue([this, guard, id, line] {
       if (!guard) {
         return;
       }
       if (!guard->isEnabled()) {
+        // Nothing started, so nothing to wait for or close (mitcad#5989:
+        // the settle after each of the hundred or so commands off in the
+        // walk's design took a fifth of a part's time).
         qDebug().noquote() << QStringLiteral("Walk: command %1 (disabled)").arg(id);
         return;
       }
       qDebug().noquote() << QStringLiteral("Walk: command %1").arg(id);
+      // The closing queued first, as the next micro-event: a command that
+      // opens a modal dialog runs its event loop inside trigger(), and the
+      // driver's ticks in that loop take the closing from the queue's front.
+      // The log's lines from here on are the command's reaction.
+      // The times from the closing's first turn, after trigger() returned or
+      // in the dialog's loop, as before.
+      const int lines = lineCount();
+      m_micro.push_front([this, line, lines] {
+        walkClose(m_clock.elapsed() + kWalkSettleMs, m_clock.elapsed() + kWalkCloseMs, line, lines);
+      });
       guard->trigger();
     });
-    queue([this, line] { walkClose(m_clock.elapsed() + kWalkSettleMs, m_clock.elapsed() + kWalkCloseMs, line); });
   }
   qDebug().noquote() << QStringLiteral("Walk: %1 commands").arg(actions.size());
   return true;
@@ -207,16 +236,51 @@ bool TestDriver::runWalkStep(const QString& name, const QStringList& a, int line
 // One step of closing what the walk opened, queued again in front of the
 // rest until nothing is left: a popup, a modal dialog, a window opened since
 // the walk began, the message history, the command's panel (Esc); waits while the model computes,
-// and from the start until notBefore. The walk's step (line) fails when the
+// and from the start until notBefore, or, for the walked item's first wait
+// (startLines), until it has reacted and the log is quiet (kWalkShownMs,
+// kWalkQuietMs). The walk's step (line) fails when the
 // command open before the walk (a sketch) has ended: Esc cannot bring it
 // back, and every command after it would wait until its own time is out
 // (mitcad#2261).
-void TestDriver::walkClose(qint64 notBefore, qint64 until, int line) {
-  const auto again = [this, notBefore, until, line] {
-    m_micro.push_front([this, notBefore, until, line] { walkClose(notBefore, until, line); });
+void TestDriver::walkClose(qint64 notBefore, qint64 until, int line, int startLines, int seenLines,
+                           qint64 quietSince) {
+  const qint64 now = m_clock.elapsed();
+  // The log's lines followed while the walked item settles: since when no
+  // line came.
+  int seen = seenLines;
+  qint64 quiet = quietSince;
+  if (startLines >= 0) {
+    const int count = lineCount();
+    if (count != seen) {
+      seen = count;
+      quiet = now;
+    }
+  }
+  const auto again = [this, notBefore, until, line, startLines, seen, quiet] {
+    m_micro.push_front([this, notBefore, until, line, startLines, seen, quiet] {
+      walkClose(notBefore, until, line, startLines, seen, quiet);
+    });
   };
-  if (m_clock.elapsed() > until) {
-    const auto* window = qobject_cast<MainWindow*>(m_main.data());
+  auto* window = qobject_cast<MainWindow*>(m_main.data());
+  // Whether the walked item shows something the walk closes.
+  const auto shows = [this, window] {
+    if (QApplication::activePopupWidget() != nullptr || QApplication::activeModalWidget() != nullptr) {
+      return true;
+    }
+    for (QWidget* top : QApplication::topLevelWidgets()) {
+      if (top->isVisible() && closable(top) && !m_walkKeep.contains(top)) {
+        return true;
+      }
+    }
+    if (window == nullptr) {
+      return false;
+    }
+    const QList<MessageHistory*> histories = window->findChildren<MessageHistory*>();
+    return window->activeCommandName() != m_walkCommand ||
+           std::any_of(histories.cbegin(), histories.cend(),
+                       [](const MessageHistory* history) { return history->isVisible(); });
+  };
+  if (now > until) {
     if (window != nullptr && !m_walkCommand.isEmpty() && window->activeCommandName().isEmpty()) {
       fail(line, QStringLiteral("walk: '%1', open before the walk, was left by the last command walked; "
                                 "exclude that command")
@@ -229,13 +293,31 @@ void TestDriver::walkClose(qint64 notBefore, qint64 until, int line) {
     noteStep(QStringLiteral(" (walk: not closed in time: reached its limit)"));
     return;
   }
-  if (computing() || m_clock.elapsed() < notBefore) {
+  if (computing()) {
     again();
     return;
   }
+  if (now < notBefore) {
+    // Settled sooner (kWalkShownMs): it reacted, kWalkShownMs have passed
+    // since the closing's first turn (notBefore less kWalkSettleMs) and the
+    // log has been quiet since. A wait after a close (startLines -1) waits
+    // its time out.
+    const bool reacted = startLines >= 0 && (seen > startLines || shows());
+    if (!reacted || now - (notBefore - kWalkSettleMs) < kWalkShownMs || now - quiet < kWalkQuietMs) {
+      again();
+      return;
+    }
+    notBefore = now;
+  }
+  // Again after something was closed or Esc pressed: not before what that
+  // set going had kWalkAfterCloseMs.
+  const auto afterClose = [this, notBefore, until, line] {
+    const qint64 next = std::max(notBefore, m_clock.elapsed() + kWalkAfterCloseMs);
+    m_micro.push_front([this, next, until, line] { walkClose(next, until, line); });
+  };
   if (QWidget* popup = QApplication::activePopupWidget()) {
     popup->close();
-    again();
+    afterClose();
     return;
   }
   if (QWidget* modal = QApplication::activeModalWidget()) {
@@ -245,18 +327,17 @@ void TestDriver::walkClose(qint64 notBefore, qint64 until, int line) {
     } else {
       modal->close();
     }
-    again();
+    afterClose();
     return;
   }
   for (QWidget* top : QApplication::topLevelWidgets()) {
     if (top->isVisible() && closable(top) && !m_walkKeep.contains(top)) {
       qDebug().noquote() << QStringLiteral("Walk: closes the window '%1'").arg(top->windowTitle());
       top->close();
-      again();
+      afterClose();
       return;
     }
   }
-  auto* window = qobject_cast<MainWindow*>(m_main.data());
   // View > Message History (mitcad#2864) opens over the view inside the
   // window, neither a popup window nor a dialog: it stays until a click
   // elsewhere or Esc while it has the focus, and a later click on the view
@@ -266,17 +347,18 @@ void TestDriver::walkClose(qint64 notBefore, qint64 until, int line) {
       if (history->isVisible()) {
         qDebug().noquote() << QStringLiteral("Walk: closes the message history");
         history->dismiss();
-        again();
+        afterClose();
         return;
       }
     }
   }
   if (window != nullptr && window->activeCommandName() != m_walkCommand) {
-    // Esc as the user cancels a command; once more each tick until it ends.
+    // Esc as the user cancels a command; once more every kWalkAfterCloseMs
+    // until it ends.
     KeyPress escape;
     escape.key = Qt::Key_Escape;
     sendKey(escape);
-    again();
+    afterClose();
   }
 }
 

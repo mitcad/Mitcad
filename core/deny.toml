@@ -18,6 +18,12 @@ targets = [
 [advisories]
 # Known vulnerabilities fail the check; so do yanked crates.
 yanked = "deny"
+# paste (a macro crate used only while compiling) is unmaintained, with no
+# known vulnerability; the simulation's sparse factorisation (faer, through
+# its gemm crates) needs it (mitcad#3331).
+ignore = [
+  { id = "RUSTSEC-2024-0436", reason = "paste is unmaintained but has no vulnerability; a compile-time macro of faer's gemm" },
+]
 
 [licenses]
 # Permissive licences only. Taking in a copyleft licence (for example GPL-3.0

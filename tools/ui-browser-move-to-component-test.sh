@@ -30,7 +30,6 @@ mkdir -p "$root/build"
 work=$(mktemp -d "$root/build/ui-browser-move-to-component.XXXXXX")
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 design=$work/browser-move-to-component.mitcad
-export MITCAD_TEST_STEP_MS=100
 export MITCAD_TEST_INPUT=$here/ui-scripts/browser-move-to-component.mitcad-ui
 "$cli" run "$here/ui-scripts/browser-move-to-component.json" --save "$design" > "$work/cli.log" 2>&1 || {
   cat "$work/cli.log"

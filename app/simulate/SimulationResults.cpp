@@ -1,0 +1,577 @@
+// SPDX-License-Identifier: MIT
+// Simulation results in the 3D view (mitcad#1335): see SimulationResults.hpp.
+#include "SimulationResults.hpp"
+
+#include "ExperimentalNotice.hpp"
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstddef>
+#include <limits>
+#include <numeric>
+#include <utility>
+
+#include <QCoreApplication>
+#include <QJsonArray>
+#include <QStringList>
+
+namespace mitcad::simulate {
+
+ResultsMesh ResultsMesh::of(const QJsonObject& field) {
+  ResultsMesh mesh;
+  // A mesh generated before any solve is `meshed` alone (mitcad#6149).
+  if (!field.value(QStringLiteral("solved")).toBool() && !field.value(QStringLiteral("meshed")).toBool()) {
+    return mesh;
+  }
+  const QJsonArray points = field.value(QStringLiteral("points")).toArray();
+  const QJsonArray values = field.value(QStringLiteral("values")).toArray();
+  const QJsonArray triangles = field.value(QStringLiteral("triangles")).toArray();
+  if (points.size() % 3 != 0 || triangles.size() % 3 != 0 || values.size() * 3 != points.size()) {
+    return mesh;
+  }
+  const qsizetype vertices = values.size();
+  for (const QJsonValue& index : triangles) {
+    const int k = index.toInt(-1);
+    if (k < 0 || k >= vertices) {
+      return ResultsMesh();
+    }
+    mesh.triangles.push_back(k);
+  }
+  mesh.points.reserve(static_cast<std::size_t>(points.size()));
+  for (const QJsonValue& coordinate : points) {
+    mesh.points.push_back(static_cast<float>(coordinate.toDouble()));
+  }
+  mesh.values.reserve(static_cast<std::size_t>(values.size()));
+  // A place whose value is not known comes as null: not a number, never 0.
+  for (const QJsonValue& value : values) {
+    mesh.withoutValue = mesh.withoutValue || !value.isDouble();
+    mesh.values.push_back(static_cast<float>(value.toDouble(std::numeric_limits<double>::quiet_NaN())));
+  }
+  // The element edges of Show Mesh (mitcad#3352); edges that name no
+  // vertex refuse the whole answer, as triangles do.
+  const QJsonArray edges = field.value(QStringLiteral("edges")).toArray();
+  if (edges.size() % 2 != 0) {
+    return ResultsMesh();
+  }
+  for (const QJsonValue& index : edges) {
+    const int k = index.toInt(-1);
+    if (k < 0 || k >= vertices) {
+      return ResultsMesh();
+    }
+    mesh.edges.push_back(k);
+  }
+  // The markers: the places of the lowest and highest values, or the
+  // worst elements (mitcad#3352).
+  const auto place = [](const QJsonValue& value, ResultsMarker& marker) {
+    const QJsonArray at = value.toArray();
+    if (at.size() != 3) {
+      return false;
+    }
+    marker.x = static_cast<float>(at.at(0).toDouble());
+    marker.y = static_cast<float>(at.at(1).toDouble());
+    marker.z = static_cast<float>(at.at(2).toDouble());
+    return true;
+  };
+  ResultsMarker lowest;
+  lowest.kind = ResultsMarker::Kind::Lowest;
+  if (place(field.value(QStringLiteral("min_at")), lowest)) {
+    mesh.markers.push_back(lowest);
+  }
+  ResultsMarker highest;
+  highest.kind = ResultsMarker::Kind::Highest;
+  if (place(field.value(QStringLiteral("max_at")), highest)) {
+    mesh.markers.push_back(highest);
+  }
+  const QJsonObject hidden = field.value(QStringLiteral("hidden")).toObject();
+  const auto addHidden = [&mesh, &hidden, &place](const QString& key, ResultsMarker::Kind kind) {
+    const QJsonObject entry = hidden.value(key).toObject();
+    ResultsMarker marker;
+    marker.kind = kind;
+    marker.value = entry.value(QStringLiteral("value")).toDouble();
+    if (entry.value(QStringLiteral("value")).isDouble() && place(entry.value(QStringLiteral("at")), marker)) {
+      mesh.markers.push_back(marker);
+    }
+  };
+  addHidden(QStringLiteral("min"), ResultsMarker::Kind::HiddenLowest);
+  addHidden(QStringLiteral("max"), ResultsMarker::Kind::HiddenHighest);
+  for (const QJsonValue& value : field.value(QStringLiteral("worst")).toArray()) {
+    ResultsMarker worst;
+    worst.kind = ResultsMarker::Kind::Worst;
+    worst.value = value.toObject().value(QStringLiteral("radius_ratio")).toDouble();
+    if (place(value.toObject().value(QStringLiteral("at")), worst)) {
+      mesh.markers.push_back(worst);
+    }
+  }
+  // The probes labeled and a section's cut face (mitcad#3881); a probe
+  // without its place is left out, a cut larger than the mesh refuses.
+  for (const QJsonValue& value : field.value(QStringLiteral("probes")).toArray()) {
+    const QJsonObject entry = value.toObject();
+    ResultsMarker drawn;
+    if (!place(entry.value(QStringLiteral("drawn")), drawn)) {
+      continue;
+    }
+    ResultsProbe probe;
+    probe.name = entry.value(QStringLiteral("name")).toString();
+    probe.x = drawn.x;
+    probe.y = drawn.y;
+    probe.z = drawn.z;
+    probe.hasValue = entry.value(QStringLiteral("value")).isDouble();
+    probe.value = entry.value(QStringLiteral("value")).toDouble();
+    probe.notReached = !probe.hasValue && field.value(QStringLiteral("reach")).isDouble() &&
+                       !entry.value(QStringLiteral("body")).isNull();
+    probe.unknown = !probe.hasValue && !probe.notReached && entry.value(QStringLiteral("body")).isString();
+    mesh.probes.push_back(probe);
+  }
+  const int cut = field.value(QStringLiteral("section")).toObject().value(QStringLiteral("cut_triangles")).toInt();
+  if (cut < 0 || cut > mesh.triangleCount()) {
+    return ResultsMesh();
+  }
+  mesh.cutTriangles = cut;
+  // Iso-surfaces, the undeformed outline and the results beside
+  // (mitcad#5178): a surface or an outline whose numbers do not make whole
+  // triangles or segments is left out.
+  for (const QJsonValue& value : field.value(QStringLiteral("iso")).toArray()) {
+    const QJsonObject entry = value.toObject();
+    const QJsonArray floats = entry.value(QStringLiteral("points")).toArray();
+    if (floats.size() % 9 != 0) {
+      continue;
+    }
+    ResultsIso iso;
+    iso.value = entry.value(QStringLiteral("value")).toDouble();
+    iso.points.reserve(static_cast<std::size_t>(floats.size()));
+    for (const QJsonValue& coordinate : floats) {
+      iso.points.push_back(static_cast<float>(coordinate.toDouble()));
+    }
+    mesh.isoSurfaces.push_back(std::move(iso));
+  }
+  const QJsonArray outline = field.value(QStringLiteral("outline")).toArray();
+  if (outline.size() % 6 == 0) {
+    for (const QJsonValue& coordinate : outline) {
+      mesh.outline.push_back(static_cast<float>(coordinate.toDouble()));
+    }
+  }
+  const QJsonObject beside = field.value(QStringLiteral("beside")).toObject();
+  mesh.besideStudy = beside.value(QStringLiteral("study")).toString();
+  mesh.besideCase = beside.value(QStringLiteral("load_case")).toString();
+  mesh.min = field.value(QStringLiteral("min")).toDouble();
+  mesh.max = field.value(QStringLiteral("max")).toDouble();
+  mesh.study = field.value(QStringLiteral("study")).toString();
+  mesh.loadCase = field.value(QStringLiteral("load_case")).toString();
+  mesh.quantity = field.value(QStringLiteral("quantity")).toString();
+  mesh.unit = field.value(QStringLiteral("unit")).toString();
+  mesh.scale = field.value(QStringLiteral("scale")).toDouble();
+  mesh.current = field.value(QStringLiteral("current")).toBool(true);
+  mesh.logarithmic = field.value(QStringLiteral("scale_type")).toString() == QLatin1String("logarithmic");
+  mesh.orMore = field.value(QStringLiteral("or_more")).toDouble();
+  // The infill's zones for the legend (mitcad#6068).
+  mesh.zones = infillZones(field.value(QStringLiteral("zones")).toArray());
+  if (mesh.edges.empty()) {
+    mesh.creases = creaseEdges(mesh);
+  }
+  return mesh;
+}
+
+QString ResultsMesh::log() const {
+  if (empty()) {
+    return QStringLiteral("Simulation results overlay: none");
+  }
+  return QStringLiteral("Simulation results overlay: %1 %2 %3, %4 vertices, %5 triangles, %6 to %7")
+      .arg(study, loadCase, quantity)
+      .arg(vertices())
+      .arg(triangleCount())
+      .arg(valueText(min), valueText(max));
+}
+
+QString ResultsMesh::valueText(double value) const {
+  const QString text = legendValue(value, unit);
+  return orMore > 0.0 && value >= orMore * (1.0 - 1e-6)
+             ? QCoreApplication::translate("SimulationLegend", "%1 or more").arg(text)
+             : text;
+}
+
+QString ResultsMesh::markerLabel(const ResultsMarker& marker) const {
+  switch (marker.kind) {
+  case ResultsMarker::Kind::Lowest:
+    return QCoreApplication::translate("SimulationLegend", "Min %1").arg(valueText(min));
+  case ResultsMarker::Kind::Highest:
+    return QCoreApplication::translate("SimulationLegend", "Max %1").arg(valueText(max));
+  case ResultsMarker::Kind::HiddenLowest:
+    return (cutTriangles > 0 ? QCoreApplication::translate("SimulationLegend", "Min not shown %1")
+                             : QCoreApplication::translate("SimulationLegend", "Min inside %1"))
+        .arg(valueText(marker.value));
+  case ResultsMarker::Kind::HiddenHighest:
+    return (cutTriangles > 0 ? QCoreApplication::translate("SimulationLegend", "Max not shown %1")
+                             : QCoreApplication::translate("SimulationLegend", "Max inside %1"))
+        .arg(valueText(marker.value));
+  case ResultsMarker::Kind::Worst:
+    break;
+  }
+  return QString::number(marker.value, 'g', 2);
+}
+
+QStringList ResultsMesh::hiddenTexts() const {
+  QStringList texts;
+  for (const ResultsMarker& marker : markers) {
+    if (marker.kind == ResultsMarker::Kind::HiddenLowest) {
+      texts << (cutTriangles > 0 ? QCoreApplication::translate("SimulationLegend", "lowest not shown: %1")
+                                 : QCoreApplication::translate("SimulationLegend", "lowest inside: %1"))
+                   .arg(valueText(marker.value));
+    } else if (marker.kind == ResultsMarker::Kind::HiddenHighest) {
+      texts << (cutTriangles > 0 ? QCoreApplication::translate("SimulationLegend", "highest not shown: %1")
+                                 : QCoreApplication::translate("SimulationLegend", "highest inside: %1"))
+                   .arg(valueText(marker.value));
+    }
+  }
+  return texts;
+}
+
+QString ResultsMesh::markersLog() const {
+  if (empty() || !showMarkers || markers.empty()) {
+    return QStringLiteral("Simulation markers: none");
+  }
+  QStringList parts;
+  int worst = 0;
+  double lowestQuality = 1.0;
+  for (const ResultsMarker& marker : markers) {
+    if (marker.kind == ResultsMarker::Kind::Worst) {
+      ++worst;
+      lowestQuality = std::min(lowestQuality, marker.value);
+    } else if (marker.kind == ResultsMarker::Kind::HiddenLowest || marker.kind == ResultsMarker::Kind::HiddenHighest) {
+      parts << (marker.kind == ResultsMarker::Kind::HiddenHighest ? QStringLiteral("hidden max %1")
+                                                                 : QStringLiteral("hidden min %1"))
+                   .arg(valueText(marker.value));
+    } else {
+      parts << (marker.kind == ResultsMarker::Kind::Highest ? QStringLiteral("max %1") : QStringLiteral("min %1"))
+                   .arg(valueText(marker.kind == ResultsMarker::Kind::Highest ? max : min));
+    }
+  }
+  if (worst > 0) {
+    parts << QStringLiteral("%1 worst elements, lowest quality %2").arg(worst).arg(lowestQuality, 0, 'g', 2);
+  }
+  return QStringLiteral("Simulation markers: %1 %2").arg(study, parts.join(QStringLiteral(", ")));
+}
+
+QString ResultsMesh::probeLabel(const ResultsProbe& probe) const {
+  if (probe.notReached) {
+    return QCoreApplication::translate("SimulationLegend", "%1 not reached").arg(probe.name);
+  }
+  if (probe.unknown) {
+    return QCoreApplication::translate("SimulationLegend", "%1 no value").arg(probe.name);
+  }
+  if (!probe.hasValue) {
+    return QCoreApplication::translate("SimulationLegend", "%1 outside the bodies").arg(probe.name);
+  }
+  return QStringLiteral("%1 %2").arg(probe.name, valueText(probe.value));
+}
+
+QString ResultsMesh::probesLog() const {
+  if (empty() || probes.empty()) {
+    return QStringLiteral("Simulation probes: none");
+  }
+  QStringList parts;
+  for (const ResultsProbe& probe : probes) {
+    parts << (probe.hasValue     ? QStringLiteral("%1 %2").arg(probe.name, valueText(probe.value))
+              : probe.notReached ? QStringLiteral("%1 not reached").arg(probe.name)
+              : probe.unknown    ? QStringLiteral("%1 no value").arg(probe.name)
+                                 : QStringLiteral("%1 outside").arg(probe.name));
+  }
+  return QStringLiteral("Simulation probes: %1 %2").arg(study, parts.join(QStringLiteral(", ")));
+}
+
+QString ResultsMesh::sectionLog() const {
+  if (empty() || cutTriangles == 0) {
+    return QStringLiteral("Simulation section: none");
+  }
+  return QStringLiteral("Simulation section: %1 %2 cut triangles").arg(study).arg(cutTriangles);
+}
+
+QString ResultsMesh::optionsLog() const {
+  QStringList parts;
+  if (!isoSurfaces.empty()) {
+    parts << QStringLiteral("%1 iso-surfaces").arg(static_cast<int>(isoSurfaces.size()));
+  }
+  if (!outline.empty()) {
+    parts << QStringLiteral("outline %1 segments").arg(static_cast<int>(outline.size() / 6));
+  }
+  if (!besideStudy.isEmpty()) {
+    parts << QStringLiteral("beside %1").arg(besideCase.isEmpty() ? besideStudy : besideStudy + QLatin1Char(' ') + besideCase);
+  }
+  if (fixedRange) {
+    parts << QStringLiteral("fixed range %1 to %2").arg(legendValue(rangeMin, unit), legendValue(rangeMax, unit));
+  }
+  if (bands >= 2) {
+    parts << QStringLiteral("%1 bands").arg(bands);
+  }
+  if (empty() || parts.isEmpty()) {
+    return QStringLiteral("Simulation view options: none");
+  }
+  return QStringLiteral("Simulation view options: %1 %2").arg(study, parts.join(QStringLiteral(", ")));
+}
+
+double scaleOf(double value, double min, double max) {
+  if (!(max > min) || !std::isfinite(value)) {
+    return 0.5;
+  }
+  return std::clamp((value - min) / (max - min), 0.0, 1.0);
+}
+
+double bandedScale(double t, int bands) {
+  if (bands < 2) {
+    return t;
+  }
+  const double clamped = std::clamp(t, 0.0, 1.0);
+  const int band = std::min(static_cast<int>(clamped * bands), bands - 1);
+  return (band + 0.5) / bands;
+}
+
+double ResultsMesh::colorAt(double value) const {
+  if (logarithmic && colorMin() > 0.0 && value > 0.0) {
+    return bandedScale(scaleOf(std::log10(value), std::log10(colorMin()), std::log10(colorMax())), bands);
+  }
+  return bandedScale(scaleOf(value, colorMin(), colorMax()), bands);
+}
+
+QColor scaleColor(double t, const QColor& low, const QColor& mid, const QColor& high) {
+  const double clamped = std::clamp(t, 0.0, 1.0);
+  const QColor& from = clamped <= 0.5 ? low : mid;
+  const QColor& to = clamped <= 0.5 ? mid : high;
+  const double s = clamped <= 0.5 ? clamped * 2.0 : (clamped - 0.5) * 2.0;
+  const auto mix = [s](double a, double b) { return static_cast<float>(a + (b - a) * s); };
+  QColor color;
+  color.setRgbF(mix(from.redF(), to.redF()), mix(from.greenF(), to.greenF()), mix(from.blueF(), to.blueF()));
+  return color;
+}
+
+std::vector<float> vertexNormals(const ResultsMesh& mesh) {
+  std::vector<double> sums(mesh.points.size(), 0.0);
+  const auto at = [&mesh](int vertex, int axis) {
+    return static_cast<double>(mesh.points[static_cast<std::size_t>(vertex) * 3 + static_cast<std::size_t>(axis)]);
+  };
+  for (std::size_t t = 0; t + 2 < mesh.triangles.size(); t += 3) {
+    const int a = mesh.triangles[t];
+    const int b = mesh.triangles[t + 1];
+    const int c = mesh.triangles[t + 2];
+    const double u[3] = {at(b, 0) - at(a, 0), at(b, 1) - at(a, 1), at(b, 2) - at(a, 2)};
+    const double v[3] = {at(c, 0) - at(a, 0), at(c, 1) - at(a, 1), at(c, 2) - at(a, 2)};
+    // The cross product's length is twice the area: the weight.
+    const double n[3] = {u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]};
+    for (const int vertex : {a, b, c}) {
+      for (std::size_t axis = 0; axis < 3; ++axis) {
+        sums[static_cast<std::size_t>(vertex) * 3 + axis] += n[axis];
+      }
+    }
+  }
+  std::vector<float> normals(mesh.points.size(), 0.0f);
+  for (std::size_t vertex = 0; vertex + 2 < sums.size(); vertex += 3) {
+    const double length = std::sqrt(sums[vertex] * sums[vertex] + sums[vertex + 1] * sums[vertex + 1] +
+                                    sums[vertex + 2] * sums[vertex + 2]);
+    if (length > 0.0) {
+      for (std::size_t axis = 0; axis < 3; ++axis) {
+        normals[vertex + axis] = static_cast<float>(sums[vertex + axis] / length);
+      }
+    } else {
+      normals[vertex + 2] = 1.0f;
+    }
+  }
+  return normals;
+}
+
+std::vector<int> creaseEdges(const ResultsMesh& mesh, double degrees) {
+  const std::size_t vertices = mesh.points.size() / 3;
+  const auto place = [&mesh](int vertex) {
+    const std::size_t k = static_cast<std::size_t>(vertex) * 3;
+    return std::array<float, 3>{mesh.points[k], mesh.points[k + 1], mesh.points[k + 2]};
+  };
+  // Each vertex's first one at the same place.
+  std::vector<int> order(vertices);
+  std::iota(order.begin(), order.end(), 0);
+  std::sort(order.begin(), order.end(), [&place](int a, int b) {
+    const std::array<float, 3> first = place(a);
+    const std::array<float, 3> second = place(b);
+    return first != second ? first < second : a < b;
+  });
+  std::vector<int> same(vertices);
+  for (std::size_t i = 0; i < vertices; ++i) {
+    same[static_cast<std::size_t>(order[i])] =
+        i > 0 && place(order[i]) == place(order[i - 1]) ? same[static_cast<std::size_t>(order[i - 1])] : order[i];
+  }
+  // Every triangle's sides with its normal, a side's triangles together.
+  struct Side {
+    int low = 0;
+    int high = 0;
+    std::array<double, 3> normal{};
+  };
+  std::vector<Side> sides;
+  sides.reserve(mesh.triangles.size());
+  for (std::size_t t = 0; t + 2 < mesh.triangles.size(); t += 3) {
+    std::array<int, 3> corners{};
+    std::array<std::array<double, 3>, 3> at{};
+    for (std::size_t k = 0; k < 3; ++k) {
+      corners[k] = same[static_cast<std::size_t>(mesh.triangles[t + k])];
+      const std::array<float, 3> point = place(corners[k]);
+      for (std::size_t axis = 0; axis < 3; ++axis) {
+        at[k][axis] = static_cast<double>(point[axis]);
+      }
+    }
+    const std::array<double, 3> u{at[1][0] - at[0][0], at[1][1] - at[0][1], at[1][2] - at[0][2]};
+    const std::array<double, 3> v{at[2][0] - at[0][0], at[2][1] - at[0][1], at[2][2] - at[0][2]};
+    std::array<double, 3> normal{u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]};
+    const double length = std::sqrt(normal[0] * normal[0] + normal[1] * normal[1] + normal[2] * normal[2]);
+    if (!(length > 0.0)) {
+      continue; // no area, no direction
+    }
+    for (double& part : normal) {
+      part /= length;
+    }
+    for (std::size_t k = 0; k < 3; ++k) {
+      Side side;
+      side.low = std::min(corners[k], corners[(k + 1) % 3]);
+      side.high = std::max(corners[k], corners[(k + 1) % 3]);
+      side.normal = normal;
+      sides.push_back(side);
+    }
+  }
+  std::sort(sides.begin(), sides.end(),
+            [](const Side& a, const Side& b) { return a.low != b.low ? a.low < b.low : a.high < b.high; });
+  const double least = std::cos(degrees * 3.14159265358979323846 / 180.0);
+  std::vector<int> found;
+  for (std::size_t first = 0; first < sides.size();) {
+    std::size_t end = first + 1;
+    while (end < sides.size() && sides[end].low == sides[first].low && sides[end].high == sides[first].high) {
+      ++end;
+    }
+    bool sharp = end - first != 2; // the surface ends there, or more than two parts of it meet
+    if (!sharp) {
+      const std::array<double, 3>& a = sides[first].normal;
+      const std::array<double, 3>& b = sides[first + 1].normal;
+      sharp = a[0] * b[0] + a[1] * b[1] + a[2] * b[2] < least;
+    }
+    if (sharp) {
+      found.push_back(sides[first].low);
+      found.push_back(sides[first].high);
+    }
+    first = end;
+  }
+  return found;
+}
+
+QString cyclesText(double cycles) {
+  if (!(cycles >= 1.0) || !std::isfinite(cycles)) {
+    return QString::number(cycles, 'g', 3);
+  }
+  // Rounded to three digits; one under a thousand to whole cycles.
+  const double step = std::pow(10.0, std::max(0.0, std::floor(std::log10(cycles) + 1e-12) - 2.0));
+  const QString digits = QString::number(std::round(cycles / step) * step, 'f', 0);
+  QString text;
+  for (qsizetype i = 0; i < digits.size(); ++i) {
+    if (i > 0 && (digits.size() - i) % 3 == 0) {
+      text += QChar(0x00A0);
+    }
+    text += digits.at(i);
+  }
+  return text;
+}
+
+QString legendValue(double value, const QString& unit) {
+  if (unit == QLatin1String("cycles")) {
+    return QCoreApplication::translate("SimulationLegend", "%1 cycles").arg(cyclesText(value));
+  }
+  const QString number = QString::number(value, 'g', 3);
+  return unit.isEmpty() ? number : number + QLatin1Char(' ') + unit;
+}
+
+LegendText legendText(const ResultsMesh& mesh) {
+  LegendText text;
+  text.title = mesh.title.isEmpty() ? mesh.quantity : mesh.title;
+  // The other results beside, on the same range (mitcad#5178).
+  if (!mesh.besideStudy.isEmpty()) {
+    const QString other =
+        mesh.besideStudy == mesh.study || mesh.besideCase.isEmpty()
+            ? (mesh.besideCase.isEmpty() ? mesh.besideStudy : mesh.besideCase)
+            : QStringLiteral("%1, %2").arg(mesh.besideStudy, mesh.besideCase);
+    text.title = QCoreApplication::translate("SimulationLegend", "%1; beside: %2").arg(text.title, other);
+  }
+  text.scene = mesh.scene.legend;
+  if (!mesh.setting && mesh.quantity != QLatin1String("element_quality")) {
+    text.notice = experimentalLine();
+  }
+  if (!mesh.hasScale()) {
+    // Arrows alone (mitcad#6075): no scale, only what they are.
+    text.title = mesh.scene.title.isEmpty() ? text.title : mesh.scene.title;
+    if (!mesh.current) {
+      text.footer = QCoreApplication::translate("SimulationLegend", "Out of date: the design changed");
+    }
+    return text;
+  }
+  text.low = mesh.valueText(mesh.colorMin());
+  text.high = mesh.valueText(mesh.colorMax());
+  if (mesh.rigid) {
+    // A flow study's bodies do not deform (mitcad#6074).
+    if (!mesh.current) {
+      text.footer = QCoreApplication::translate("SimulationLegend", "Out of date: the design changed");
+    }
+    return text;
+  }
+  text.footer = mesh.scale > 0.0
+                    ? QCoreApplication::translate("SimulationLegend", "Deformation \u00d7%1")
+                          .arg(QString::number(mesh.scale, 'g', 3))
+                    : QCoreApplication::translate("SimulationLegend", "Undeformed");
+  // A fixed range and bands (mitcad#5178).
+  if (mesh.fixedRange) {
+    text.footer += QCoreApplication::translate("SimulationLegend", "; fixed range");
+  }
+  if (mesh.bands >= 2) {
+    text.footer += QCoreApplication::translate("SimulationLegend", "; %1 bands").arg(mesh.bands);
+  }
+  if (mesh.withoutValue) {
+    text.footer += QCoreApplication::translate("SimulationLegend", "; gray: not known");
+  }
+  for (const QString& hidden : mesh.hiddenTexts()) {
+    text.footer += QStringLiteral("; ") + hidden;
+  }
+  if (!mesh.note.isEmpty()) {
+    text.footer += QStringLiteral("; ") + mesh.note;
+  }
+  if (!mesh.current) {
+    text.footer += QCoreApplication::translate("SimulationLegend", "; out of date: the design changed");
+  }
+  text.zones = infillZoneLines(mesh.zones);
+  return text;
+}
+
+QString legendLog(const LegendText& text) {
+  // A flow study's: its scale without a deformation, its scene's lines.
+  if (!text.scene.isEmpty() || text.footer.isEmpty() || text.low.isEmpty()) {
+    QStringList parts;
+    if (!text.low.isEmpty()) {
+      parts << QStringLiteral("%1 to %2").arg(text.low, text.high);
+    }
+    if (!text.footer.isEmpty()) {
+      parts << text.footer;
+    }
+    parts << text.scene;
+    return QStringLiteral("Simulation legend: %1: %2").arg(text.title, parts.join(QStringLiteral("; ")));
+  }
+  const QString line = QStringLiteral("Simulation legend: %1: %2 to %3; %4").arg(text.title, text.low, text.high, text.footer);
+  return text.zones.isEmpty() ? line : line + QStringLiteral("; zones ") + text.zones.join(QStringLiteral(", "));
+}
+
+QString legendWords(const LegendText& text) {
+  if (!text.scene.isEmpty() || text.footer.isEmpty() || text.low.isEmpty()) {
+    QStringList parts;
+    if (!text.low.isEmpty()) {
+      parts << QCoreApplication::translate("SimulationLegend", "%1 to %2").arg(text.low, text.high);
+    }
+    if (!text.footer.isEmpty()) {
+      parts << text.footer;
+    }
+    parts << text.scene;
+    return parts.join(QStringLiteral("; "));
+  }
+  const QString words =
+      QCoreApplication::translate("SimulationLegend", "%1 to %2; %3").arg(text.low, text.high, text.footer);
+  return text.zones.isEmpty() ? words : words + QStringLiteral("; ") + text.zones.join(QStringLiteral(", "));
+}
+
+} // namespace mitcad::simulate

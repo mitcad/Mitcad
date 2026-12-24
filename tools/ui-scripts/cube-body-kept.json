@@ -1,0 +1,11 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A wide flat box (F1.b0, 40 x 20 x 10 mm) in a red appearance with its right face (+X) in a blue one, and a green appearance no body uses yet (mitcad#6379, tools/ui-cube-body-kept-test.sh)."},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [0, 0],
+    "length": 40, "width": 20, "height": 10, "operation": "new_body"}},
+  {"cmd": "create_appearance", "id": "cube_red", "name": "Cube Red", "base_color": [1.0, 0.0, 0.0]},
+  {"cmd": "create_appearance", "id": "cube_blue", "name": "Cube Blue", "base_color": [0.0, 0.0, 1.0]},
+  {"cmd": "create_appearance", "id": "cube_green", "name": "Cube Green", "base_color": [0.0, 1.0, 0.0]},
+  {"cmd": "set_body_appearance", "uid": "F1.b0", "appearance": "cube_red"},
+  {"cmd": "set_face_appearance", "uid": "F1.b0", "faces": ["F1:side1"], "appearance": "cube_blue"}
+]

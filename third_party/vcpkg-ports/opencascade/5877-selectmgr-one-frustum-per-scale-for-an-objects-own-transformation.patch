@@ -1,91 +1,668 @@
 Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
 SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
 
-A pick in an object placed by a transformation makes the selecting
-frustum of each scale once per traversal of the object, not once per
-sensitive entity (mitcad#5877).
+A pick over a small, dense part of a scene costs a fraction of what it
+did, with the same owners picked in the same order (mitcad#5877).
 
-SelectMgr_ViewerSelector::traverseObject tests each sensitive entity
-that the object's tree reaches with a frustum that computeFrustum makes
-for it: scaled to the entity's sensitivity when that is below the
-selector's tolerance, and moved into the object's coordinates when the
-object has a transformation. Only the scaled frustum of an object without
-a transformation was kept for the next entity of the same scale; with a
-transformation, every entity got a frustum made anew: a new intersector,
-its corners projected on the near and far planes again (each projection
-inverts the camera's two matrices), transformed and its planes and
-projections computed. Every component of an assembly is such an object,
-and a selector whose largest sensitivity is above the bodies' (a view
-cube's corners) scales every face, edge and vertex, so a pick paid that
-for every entity of the components under the pointer: a pick over a
-tube of 138 faces in a reported assembly took 6 to 10 ms, against
-0.45 ms per pick in a single part of 1400 faces.
+In a view fitted to an assembly, a bearing or a clamping collar of some
+hundred faces is 10 to 15 pixels wide: the pick's tolerance (6 pixels for
+a face, 12 for an edge) covers a good part of its faces, edges and
+vertices at once, thousands of entities, nearly all of them inside the
+selecting frustum and at nearly the same depth. Such a pick took 5 to
+10 ms, against 0.5 ms over a plain shaft. Each entity paid for:
 
-- computeFrustum takes a second cache, for the frustums made with the
-  transformation the traversal gives it: an entity without an initial
-  location of its own whose transformation is that one (toTransform)
-  takes the frustum of its scale from there, made once with the same
-  call as before (ScaleAndTransform of the global frustum with the
-  entity's scale and that transformation), and the object's clipping as
-  before.
-- traverseObject keeps that cache for one traversal and gives it for
-  every entity without transformation persistence and flipping of its
-  own, whose transformation is the object's; the others (and an entity
-  with an initial location) are made per entity as before.
-- The matrix that a flipping entity's flipper computes from is made
-  only for an entity that flips.
-
-The frustums are the same as before, made fewer times: the same owners
-are picked, at the same depths and points.
+1. Its frustum. SelectMgr_ViewerSelector::traverseObject had
+   computeFrustum make a frustum for each entity of an object with a
+   transformation (every component of an assembly): a new intersector,
+   its corners projected on the near and far planes again. Only an object
+   without a transformation kept its scaled frustum, and that one was
+   copied twice for each entity, its clipping set again.
+   - computeFrustum takes a second cache, for the frustums made with the
+     object's own transformation, by scale. Both caches keep the volume
+     with the object's clipping set, and it is used in place, not copied.
+     An entity with a location, transformation persistence or flipping of
+     its own gets its frustum as before.
+   - The object's transformation, which takes a picked point back to the
+     world, is inverted once per object, not once per entity found.
+   - The matrix a flipper computes from is made for a flipping entity only.
+2. Its overlap tests. A box, segment or triangle inside the frustum went
+   through every axis of the separating axis test (18 for a box), as only
+   a separation ends it early. SelectMgr_Frustum's hasBoxOverlap,
+   hasSegmentOverlap and hasTriangleOverlap now stop after the frustum's
+   own planes when these show the box's center, an end or a corner to lie
+   inside the frustum, by a millionth of its width: no axis separates two
+   bodies that share an inner point. (A box asked whether it lies wholly
+   inside is tested as before.)
+3. Its elements behind the nearest one. Select3D_SensitiveSet::matches
+   tested every segment or triangle of an entity within the tolerance and
+   kept the nearest. A pick now looks at the nearer node of the BVH tree
+   first and skips a node that lies behind the element found
+   (NearestBoxDepth, new in the selecting volumes: known for a frustum
+   built on a point; the others skip nothing). Of equally near elements
+   the first in the tree's order is kept, as before. Only sets that say
+   their elements are found within their boxes take part
+   (isElementDepthInBox: polylines and triangulations' interiors).
+4. Its place in the order. SelectMgr_SortCriterion::IsCloserDepth
+   computed the angle between two faces' normals (an arc cosine and a
+   cosine) for each comparison of owners at one depth. It now takes the
+   cosine from the scalar product, only where the comparison uses it, and
+   computes the angle as before where rounding could decide the result.
 
 The patch's test and its before/after proof:
 third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 5877.
 
 Upstream: new.
 
+--- a/src/Visualization/TKV3d/Select3D/Select3D_SensitivePoly.hxx
++++ b/src/Visualization/TKV3d/Select3D/Select3D_SensitivePoly.hxx
+@@ -132,6 +132,9 @@
+   Standard_EXPORT void DumpJson(Standard_OStream& theOStream, int theDepth = -1) const override;
+ 
+ protected:
++  //! A segment is found at a depth between its ends'.
++  bool isElementDepthInBox() const override { return true; }
++
+   //! Checks whether the segment with index theIdx overlaps the current selecting volume
+   Standard_EXPORT bool overlapsElement(SelectBasics_PickResult&             thePickResult,
+                                        SelectBasics_SelectingVolumeManager& theMgr,
+--- a/src/Visualization/TKV3d/Select3D/Select3D_SensitiveSet.cxx
++++ b/src/Visualization/TKV3d/Select3D/Select3D_SensitiveSet.cxx
+@@ -17,6 +17,8 @@
+ 
+ #include <BVH_LinearBuilder.hxx>
+ 
++#include <utility>
++
+ IMPLEMENT_STANDARD_RTTIEXT(Select3D_SensitiveSet, Select3D_SensitiveEntity)
+ 
+ namespace
+@@ -71,13 +73,15 @@
+ {
+   NodeInStack(int theId = 0, bool theIsFullInside = false)
+       : Id(theId),
+-        IsFullInside(theIsFullInside)
++        IsFullInside(theIsFullInside),
++        NearestDepth(RealFirst())
+   {
+   }
+ 
+   int Id;           //!< node identifier
+                     // clang-format off
+     bool IsFullInside; //!< if the node is completely inside the current selection volume
++    double NearestDepth; //!< a depth that none of the node's elements is nearer than, when asked for
+                     // clang-format on
+ };
+ } // namespace
+@@ -113,7 +117,9 @@
+         continue;
+       }
+ 
+-      if (thePickResult.Depth() > aPickResult.Depth())
++      // the nearest element, the first in the tree's order of equally near ones
++      if (thePickResult.Depth() > aPickResult.Depth()
++          || (thePickResult.Depth() == aPickResult.Depth() && anIdx < myDetectedIdx))
+       {
+         thePickResult = aPickResult;
+         myDetectedIdx = anIdx;
+@@ -140,15 +146,17 @@
+ 
+   const Select3D_BndBox3d& aGlobalBox   = myContent.Box();
+   bool                     isFullInside = true;
++  const bool toCheckFullInside = (theMgr.GetActiveSelectionType() != SelectMgr_SelectionType_Point);
+ 
+-  if (!theMgr.OverlapsBox(aGlobalBox.CornerMin(), aGlobalBox.CornerMax(), &isFullInside))
++  if (!theMgr.OverlapsBox(aGlobalBox.CornerMin(),
++                          aGlobalBox.CornerMax(),
++                          toCheckFullInside ? &isFullInside : nullptr))
+   {
+     return false;
+   }
+ 
+   int aMatchesNb = -1;
+ 
+-  const bool toCheckFullInside = (theMgr.GetActiveSelectionType() != SelectMgr_SelectionType_Point);
+   if (toCheckFullInside && isFullInside)
+   {
+     int aSize = myContent.Size();
+@@ -171,8 +179,23 @@
+ 
+     int aHead = -1;
+ 
++    // A pick keeps the nearest element alone: the nearer of two nodes is looked at first, and once
++    // an element is found, a node that holds none as near is skipped.
++    const bool toSkipFarther = !toCheckFullInside && isElementDepthInBox();
++
+     for (;;)
+     {
++      if (toSkipFarther && aMatchesNb != -1 && aNode.NearestDepth > thePickResult.Depth())
++      {
++        if (aHead < 0)
++        {
++          break;
++        }
++
++        aNode = aStack[aHead--];
++        continue;
++      }
++
+       const BVH_Vec4i& aData = aBVH->NodeInfoBuffer()[aNode.Id];
+ 
+       if (aData.x() == 0) // is inner node
+@@ -213,6 +236,24 @@
+           }
+         }
+ 
++        if (toSkipFarther)
++        {
++          if (toCheckLft)
++          {
++            aLeft.NearestDepth =
++              theMgr.NearestBoxDepth(aBVH->MinPoint(aLeft.Id), aBVH->MaxPoint(aLeft.Id));
++          }
++          if (toCheckRgh)
++          {
++            aRight.NearestDepth =
++              theMgr.NearestBoxDepth(aBVH->MinPoint(aRight.Id), aBVH->MaxPoint(aRight.Id));
++          }
++          if (toCheckLft && toCheckRgh && aRight.NearestDepth < aLeft.NearestDepth)
++          {
++            std::swap(aLeft, aRight);
++          }
++        }
++
+         if (toCheckLft || toCheckRgh)
+         {
+           aNode = toCheckLft ? aLeft : aRight;
+--- a/src/Visualization/TKV3d/Select3D/Select3D_SensitiveSet.hxx
++++ b/src/Visualization/TKV3d/Select3D/Select3D_SensitiveSet.hxx
+@@ -139,6 +139,11 @@
+                                int                                  theElemIdx,
+                                bool                                 theIsFullInside) = 0;
+ 
++  //! Returns true if overlapsElement() finds each element at a depth within the element's Box():
++  //! a pick then skips the nodes of the BVH tree that lie behind the nearest element found.
++  //! The base method returns false, and every overlapped element is tested.
++  virtual bool isElementDepthInBox() const { return false; }
++
+   //! Calculates distance from the 3d projection of used-picked screen point to center of the
+   //! geometry
+   virtual double distanceToCOG(SelectBasics_SelectingVolumeManager& theMgr) = 0;
+--- a/src/Visualization/TKV3d/Select3D/Select3D_SensitiveTriangulation.hxx
++++ b/src/Visualization/TKV3d/Select3D/Select3D_SensitiveTriangulation.hxx
+@@ -129,6 +129,9 @@
+   Select3D_BndBox3d applyTransformation();
+ 
+ private:
++  //! A triangle is found at a depth between its corners'.
++  bool isElementDepthInBox() const override { return mySensType == Select3D_TOS_INTERIOR; }
++
+   //! Checks whether the element with index theIdx overlaps the current selecting volume
+   Standard_EXPORT bool overlapsElement(SelectBasics_PickResult&             thePickResult,
+                                        SelectBasics_SelectingVolumeManager& theMgr,
+--- a/src/Visualization/TKV3d/SelectBasics/SelectBasics_SelectingVolumeManager.hxx
++++ b/src/Visualization/TKV3d/SelectBasics/SelectBasics_SelectingVolumeManager.hxx
+@@ -54,6 +54,18 @@
+                            const NCollection_Vec3<double>& theBoxMax,
+                            bool*                           theInside = nullptr) const = 0;
+ 
++  //! Returns a depth that no detection result lying within the given axis-aligned box can be
++  //! nearer than (in the units of SelectBasics_PickResult::Depth()), so that boxes farther than
++  //! an already found result may be skipped. The base method knows none and returns the lowest
++  //! number.
++  virtual double NearestBoxDepth(const NCollection_Vec3<double>& theBoxMin,
++                                 const NCollection_Vec3<double>& theBoxMax) const
++  {
++    (void)theBoxMin;
++    (void)theBoxMax;
++    return RealFirst();
++  }
++
+   //! Returns true if selecting volume is overlapped by point thePnt
+   virtual bool OverlapsPoint(const gp_Pnt&            thePnt,
+                              SelectBasics_PickResult& thePickResult) const = 0;
+--- a/src/Visualization/TKV3d/SelectMgr/SelectMgr_BaseIntersector.hxx
++++ b/src/Visualization/TKV3d/SelectMgr/SelectMgr_BaseIntersector.hxx
+@@ -144,6 +144,16 @@
+                            const NCollection_Vec3<double>& theBoxMax,
+                            bool*                           theInside = nullptr) const = 0;
+ 
++  //! Returns a depth that no detection result lying within the given axis-aligned box can be
++  //! nearer than. The base method knows none and returns the lowest number.
++  virtual double NearestBoxDepth(const NCollection_Vec3<double>& theBoxMin,
++                                 const NCollection_Vec3<double>& theBoxMax) const
++  {
++    (void)theBoxMin;
++    (void)theBoxMax;
++    return RealFirst();
++  }
++
+   //! Intersection test between defined volume and given point
+   virtual bool OverlapsPoint(const gp_Pnt&                  thePnt,
+                              const SelectMgr_ViewClipRange& theClipRange,
+--- a/src/Visualization/TKV3d/SelectMgr/SelectMgr_Frustum.hxx
++++ b/src/Visualization/TKV3d/SelectMgr/SelectMgr_Frustum.hxx
+@@ -118,6 +118,18 @@
+   bool isDotInside(const gp_Pnt& thePnt, const NCollection_Array1<gp_Pnt>& theVertices) const;
+ 
+ private:
++  //! Returns true if a point's projection onto the normal of the plane with the given index lies
++  //! within the frustum's, by a millionth of its width (so that no rounding decides it). A point
++  //! for which that holds on every plane lies inside the frustum: what it belongs to overlaps the
++  //! frustum, and no other axis can separate them.
++  bool isWithinPlanes(const double theProjection, const int thePlaneIdx) const
++  {
++    const double aMargin =
++      (myMaxVertsProjections[thePlaneIdx] - myMinVertsProjections[thePlaneIdx]) * 1.0e-6;
++    return theProjection > myMinVertsProjections[thePlaneIdx] + aMargin
++           && theProjection < myMaxVertsProjections[thePlaneIdx] - aMargin;
++  }
++
+   //! Return true if one segment enclosed between the points thePnt1Seg1 and thePnt2Seg1
+   //! intersects another segment that enclosed between thePnt1Seg2 and thePnt2Seg2.
+   bool isSegmentsIntersect(const gp_Pnt& thePnt1Seg1,
+--- a/src/Visualization/TKV3d/SelectMgr/SelectMgr_Frustum.lxx
++++ b/src/Visualization/TKV3d/SelectMgr/SelectMgr_Frustum.lxx
+@@ -146,7 +146,8 @@
+     }
+   }
+ 
+-  const int anIncFactor = (Camera()->IsOrthographic() && N == 4) ? 2 : 1;
++  bool      isCenterInside = true;
++  const int anIncFactor    = (Camera()->IsOrthographic() && N == 4) ? 2 : 1;
+   for (int aPlaneIdx = 0; aPlaneIdx < N + 1; aPlaneIdx += anIncFactor)
+   {
+     const gp_XYZ& aPlane = myPlanes[aPlaneIdx].XYZ();
+@@ -171,6 +172,14 @@
+       *theInside &= aBoxProjMin >= myMinVertsProjections[aPlaneIdx]
+                     && aBoxProjMax <= myMaxVertsProjections[aPlaneIdx];
+     }
++    isCenterInside =
++      isCenterInside && isWithinPlanes((aBoxProjMin + aBoxProjMax) * 0.5, aPlaneIdx);
++  }
++
++  // the box's center lies inside the frustum: no other axis separates them
++  if (isCenterInside && theInside == nullptr)
++  {
++    return true;
+   }
+ 
+   for (int aDim = 0; aDim < 3; ++aDim)
+@@ -232,6 +241,7 @@
+   if (aDir.Modulus() < Precision::Confusion())
+     return true;
+ 
++  bool      isStartInside = true, isEndInside = true;
+   const int anIncFactor = (Camera()->IsOrthographic() && N == 4) ? 2 : 1;
+   for (int aPlaneIdx = 0; aPlaneIdx < N + 1; aPlaneIdx += anIncFactor)
+   {
+@@ -250,6 +260,14 @@
+     {
+       return false;
+     }
++    isStartInside = isStartInside && isWithinPlanes(aProj1, aPlaneIdx);
++    isEndInside   = isEndInside && isWithinPlanes(aProj2, aPlaneIdx);
++  }
++
++  // an end lies inside the frustum: no other axis separates them
++  if (isStartInside || isEndInside)
++  {
++    return true;
+   }
+ 
+   double aMin1 = DBL_MAX, aMax1 = -DBL_MAX;
+@@ -407,6 +425,7 @@
+                               thePnt3.XYZ() - thePnt2.XYZ(),
+                               thePnt1.XYZ() - thePnt3.XYZ()};
+ 
++  bool      isInside1 = true, isInside2 = true, isInside3 = true;
+   const int anIncFactor = (Camera()->IsOrthographic() && N == 4) ? 2 : 1;
+   for (int aPlaneIdx = 0; aPlaneIdx < N + 1; aPlaneIdx += anIncFactor)
+   {
+@@ -416,14 +435,17 @@
+     aTriangleProj           = aPlane.Dot(thePnt1.XYZ());
+     double aTriangleProjMin = aTriangleProj;
+     double aTriangleProjMax = aTriangleProj;
++    isInside1               = isInside1 && isWithinPlanes(aTriangleProj, aPlaneIdx);
+ 
+     aTriangleProj    = aPlane.Dot(thePnt2.XYZ());
+     aTriangleProjMin = std::min(aTriangleProjMin, aTriangleProj);
+     aTriangleProjMax = std::max(aTriangleProjMax, aTriangleProj);
++    isInside2        = isInside2 && isWithinPlanes(aTriangleProj, aPlaneIdx);
+ 
+     aTriangleProj    = aPlane.Dot(thePnt3.XYZ());
+     aTriangleProjMin = std::min(aTriangleProjMin, aTriangleProj);
+     aTriangleProjMax = std::max(aTriangleProjMax, aTriangleProj);
++    isInside3        = isInside3 && isWithinPlanes(aTriangleProj, aPlaneIdx);
+ 
+     double aFrustumProjMax = myMaxVertsProjections[aPlaneIdx];
+     double aFrustumProjMin = myMinVertsProjections[aPlaneIdx];
+@@ -434,6 +456,13 @@
+   }
+ 
+   theNormal = aTrEdges[2].Crossed(aTrEdges[0]);
++
++  // a corner lies inside the frustum: no other axis separates them
++  if (isInside1 || isInside2 || isInside3)
++  {
++    return true;
++  }
++
+   if (isSeparated(thePnt1, thePnt2, thePnt3, theNormal.XYZ()))
+   {
+     return false;
+--- a/src/Visualization/TKV3d/SelectMgr/SelectMgr_RectangularFrustum.cxx
++++ b/src/Visualization/TKV3d/SelectMgr/SelectMgr_RectangularFrustum.cxx
+@@ -1114,6 +1114,31 @@
+ 
+ //=================================================================================================
+ 
++double SelectMgr_RectangularFrustum::NearestBoxDepth(
++  const NCollection_Vec3<double>& theBoxMin,
++  const NCollection_Vec3<double>& theBoxMax) const
++{
++  if (mySelectionType != SelectMgr_SelectionType_Point)
++  {
++    return RealFirst();
++  }
++
++  const gp_XYZ& aDir    = myViewRayDir.XYZ();
++  const double  aLength = aDir.Modulus();
++  if (aLength <= gp::Resolution())
++  {
++    return RealFirst();
++  }
++
++  const double aProj =
++    aDir.X() * ((aDir.X() < 0.0 ? theBoxMax.x() : theBoxMin.x()) - myNearPickedPnt.X())
++    + aDir.Y() * ((aDir.Y() < 0.0 ? theBoxMax.y() : theBoxMin.y()) - myNearPickedPnt.Y())
++    + aDir.Z() * ((aDir.Z() < 0.0 ? theBoxMax.z() : theBoxMin.z()) - myNearPickedPnt.Z());
++  return (aProj / aLength - 1.0e-7 * aLength) * myScale;
++}
++
++//=================================================================================================
++
+ void SelectMgr_RectangularFrustum::GetPlanes(
+   NCollection_DynamicArray<NCollection_Vec4<double>>& thePlaneEquations) const
+ {
+--- a/src/Visualization/TKV3d/SelectMgr/SelectMgr_RectangularFrustum.hxx
++++ b/src/Visualization/TKV3d/SelectMgr/SelectMgr_RectangularFrustum.hxx
+@@ -219,6 +219,12 @@
+   //! depth
+   Standard_EXPORT gp_Pnt DetectedPoint(const double theDepth) const override;
+ 
++  //! Returns the depth of the given axis-aligned box along the picking ray: its nearest corner's
++  //! projection on the ray, less a small part of the ray's length for the rounding of the depths
++  //! compared with it. Known only for a frustum built on a single point.
++  Standard_EXPORT double NearestBoxDepth(const NCollection_Vec3<double>& theBoxMin,
++                                         const NCollection_Vec3<double>& theBoxMax) const override;
++
+   //! A set of helper functions that return rectangular selecting frustum data
+   const gp_Pnt* GetVertices() const { return myVertices; }
+ 
+--- a/src/Visualization/TKV3d/SelectMgr/SelectMgr_SelectingVolumeManager.hxx
++++ b/src/Visualization/TKV3d/SelectMgr/SelectMgr_SelectingVolumeManager.hxx
+@@ -207,6 +207,16 @@
+                                       const bool     theIsFilled,
+                                       bool*          theInside = nullptr) const override;
+ 
++  //! Returns a depth that no detection result lying within the given axis-aligned box can be
++  //! nearer than, or the lowest number when the active volume knows none.
++  double NearestBoxDepth(const NCollection_Vec3<double>& theBoxMin,
++                         const NCollection_Vec3<double>& theBoxMax) const override
++  {
++    return !myActiveSelectingVolume.IsNull()
++             ? myActiveSelectingVolume->NearestBoxDepth(theBoxMin, theBoxMax)
++             : RealFirst();
++  }
++
+   //! Measures distance between 3d projection of user-picked
+   //! screen point and given point theCOG
+   Standard_EXPORT double DistToGeometryCenter(const gp_Pnt& theCOG) const override;
+--- a/src/Visualization/TKV3d/SelectMgr/SelectMgr_SortCriterion.hxx
++++ b/src/Visualization/TKV3d/SelectMgr/SelectMgr_SortCriterion.hxx
+@@ -21,6 +21,10 @@
+ #include <Standard_TypeDef.hxx>
+ #include <Precision.hxx>
+ #include <Select3D_SensitiveEntity.hxx>
++#include <gp_Dir.hxx>
++#include <gp_XYZ.hxx>
++
++#include <cmath>
+ 
+ //! This class provides data and criterion for sorting candidate
+ //! entities in the process of interactive selection by mouse click
+@@ -72,20 +76,13 @@
+       return Depth < theOther.Depth;
+     }
+ 
+-    double aCos = 1.0;
+-    if (Normal.Modulus() > 0 && theOther.Normal.Modulus() > 0)
+-    {
+-      gp_Dir aNormal(Normal.x(), Normal.y(), Normal.z());
+-      gp_Dir anOtherNormal(theOther.Normal.x(), theOther.Normal.y(), theOther.Normal.z());
+-      aCos = std::abs(std::cos(aNormal.Angle(anOtherNormal)));
+-    }
+-
+     double aDepth       = Depth - Tolerance;
+     double anOtherDepth = theOther.Depth - theOther.Tolerance;
+     // Comparison depths taking into account tolerances occurs when the surfaces are parallel
+     // or have the same sensitivity and the angle between them is less than 60 degrees.
+     if (std::abs(aDepth - anOtherDepth) > Precision::Confusion())
+     {
++      const double aCos = absCosOfNormals(theOther);
+       if ((aCos > 0.5 && std::abs(Tolerance - theOther.Tolerance) < Precision::Confusion())
+           || std::abs(aCos - 1.0) < Precision::Confusion())
+       {
+@@ -136,6 +133,28 @@
+ 
+     return Depth < theOther.Depth;
+   }
++
++private:
++  //! Returns the absolute cosine of the angle between the two normals, 1 if one is undefined.
++  //! A sort of the many owners found at one depth asks it for each comparison: the angle itself
++  //! is computed only where the comparison's bounds are so near that rounding could decide it.
++  double absCosOfNormals(const SelectMgr_SortCriterion& theOther) const
++  {
++    const gp_XYZ aNormal(Normal.x(), Normal.y(), Normal.z());
++    const gp_XYZ anOtherNormal(theOther.Normal.x(), theOther.Normal.y(), theOther.Normal.z());
++    const double aSquares = aNormal.SquareModulus() * anOtherNormal.SquareModulus();
++    if (Normal.Modulus() > 0 && theOther.Normal.Modulus() > 0)
++    {
++      const double aCos = std::abs(aNormal.Dot(anOtherNormal)) / std::sqrt(aSquares);
++      if (std::abs(aCos - 0.5) > 1.0e-9
++          && std::abs(aCos - (1.0 - Precision::Confusion())) > 1.0e-9)
++      {
++        return aCos;
++      }
++      return std::abs(std::cos(gp_Dir(aNormal).Angle(gp_Dir(anOtherNormal))));
++    }
++    return 1.0;
++  }
+ };
+ 
+ #endif // _SelectMgr_SortCriterion_HeaderFile
 --- a/src/Visualization/TKV3d/SelectMgr/SelectMgr_ViewerSelector.cxx
 +++ b/src/Visualization/TKV3d/SelectMgr/SelectMgr_ViewerSelector.cxx
-@@ -358,6 +358,7 @@
+@@ -84,7 +84,8 @@
+                                              const SelectBasics_PickResult& thePickResult,
+                                              const occ::handle<Select3D_SensitiveEntity>& theEntity,
+                                              const gp_GTrsf& theInversedTrsf,
+-                                             const SelectMgr_SelectingVolumeManager& theMgr) const
++                                             const SelectMgr_SelectingVolumeManager& theMgr,
++                                             std::optional<gp_GTrsf>* theObjectTrsf) const
+ {
+   if (theMgr.GetActiveSelectionType() != SelectMgr_SelectionType_Point)
+   {
+@@ -113,14 +114,24 @@
+     theCriterion.Point = theMgr.DetectedPoint(theCriterion.Depth);
+   }
+ 
+-  gp_GTrsf anInvTrsf = theInversedTrsf;
+-  if (theCriterion.Entity->HasInitLocation())
++  const bool hasInitLoc = theCriterion.Entity->HasInitLocation();
++  gp_GTrsf   anEntInvTrsf;
++  if (hasInitLoc)
+   {
+-    anInvTrsf = theCriterion.Entity->InvInitLocation() * anInvTrsf;
++    anEntInvTrsf = theCriterion.Entity->InvInitLocation() * theInversedTrsf;
+   }
++  const gp_GTrsf& anInvTrsf = hasInitLoc ? anEntInvTrsf : theInversedTrsf;
+   if (anInvTrsf.Form() != gp_Identity)
+   {
+-    const gp_GTrsf anInvInvTrsd = anInvTrsf.Inverted();
++    // the object's own transformation, the same for its entities: inverted once
++    std::optional<gp_GTrsf>  anEntTrsf;
++    std::optional<gp_GTrsf>& aTrsf =
++      theObjectTrsf != nullptr && !hasInitLoc ? *theObjectTrsf : anEntTrsf;
++    if (!aTrsf.has_value())
++    {
++      aTrsf = anInvTrsf.Inverted();
++    }
++    const gp_GTrsf& anInvInvTrsd = *aTrsf;
+     anInvInvTrsd.Transforms(theCriterion.Point.ChangeCoord());
+     if (hasNormal)
+     {
+@@ -268,7 +279,8 @@
+ //=======================================================================
+ void SelectMgr_ViewerSelector::checkOverlap(const occ::handle<Select3D_SensitiveEntity>& theEntity,
+                                             const gp_GTrsf&                   theInversedTrsf,
+-                                            SelectMgr_SelectingVolumeManager& theMgr)
++                                            SelectMgr_SelectingVolumeManager& theMgr,
++                                            std::optional<gp_GTrsf>*          theObjectTrsf)
+ {
+   const occ::handle<SelectMgr_EntityOwner>& anOwner = theEntity->OwnerId();
+   occ::handle<SelectMgr_SelectableObject>   aSelectable =
+@@ -313,7 +325,7 @@
+     aCriterion.NbOwnerMatches = aPrevCriterion->NbOwnerMatches;
+     if (theMgr.GetActiveSelectionType() != SelectMgr_SelectionType_Box)
+     {
+-      updatePoint3d(aCriterion, aPickResult, theEntity, theInversedTrsf, theMgr);
++      updatePoint3d(aCriterion, aPickResult, theEntity, theInversedTrsf, theMgr, theObjectTrsf);
+       if (aCriterion.IsCloserDepth(*aPrevCriterion))
+       {
+         *aPrevCriterion = aCriterion;
+@@ -323,7 +335,7 @@
+   else
+   {
+     aCriterion.NbOwnerMatches = 1;
+-    updatePoint3d(aCriterion, aPickResult, theEntity, theInversedTrsf, theMgr);
++    updatePoint3d(aCriterion, aPickResult, theEntity, theInversedTrsf, theMgr, theObjectTrsf);
+     mystored.Add(anOwner, aCriterion);
+   }
+ }
+@@ -352,32 +364,56 @@
+ 
+ //=================================================================================================
+ 
+-void SelectMgr_ViewerSelector::computeFrustum(
++SelectMgr_SelectingVolumeManager& SelectMgr_ViewerSelector::computeFrustum(
+   const occ::handle<Select3D_SensitiveEntity>&                theEnt,
+   const SelectMgr_SelectingVolumeManager&                     theMgrGlobal,
    const SelectMgr_SelectingVolumeManager&                     theMgrObject,
    const gp_GTrsf&                                             theInvTrsf,
    NCollection_DataMap<int, SelectMgr_SelectingVolumeManager>& theCachedMgrs,
 +  NCollection_DataMap<int, SelectMgr_SelectingVolumeManager>* theCachedTrsfMgrs,
    SelectMgr_SelectingVolumeManager&                           theResMgr)
  {
-   int            aScale = isToScaleFrustum(theEnt) ? sensitivity(theEnt) : 1;
-@@ -365,7 +366,21 @@
-     theEnt->HasInitLocation() ? theEnt->InvInitLocation() * theInvTrsf : theInvTrsf;
-   const bool toScale     = aScale != 1;
-   const bool toTransform = aTrsfMtr.Form() != gp_Identity;
+-  int            aScale = isToScaleFrustum(theEnt) ? sensitivity(theEnt) : 1;
+-  const gp_GTrsf aTrsfMtr =
+-    theEnt->HasInitLocation() ? theEnt->InvInitLocation() * theInvTrsf : theInvTrsf;
+-  const bool toScale     = aScale != 1;
+-  const bool toTransform = aTrsfMtr.Form() != gp_Identity;
 -  if (toScale && toTransform)
-+  if (toTransform && theCachedTrsfMgrs != nullptr && !theEnt->HasInitLocation())
++  int        aScale     = isToScaleFrustum(theEnt) ? sensitivity(theEnt) : 1;
++  const bool hasInitLoc = theEnt->HasInitLocation();
++  gp_GTrsf   anEntTrsf;
++  if (hasInitLoc)
++  {
++    anEntTrsf = theEnt->InvInitLocation() * theInvTrsf;
++  }
++  const gp_GTrsf& aTrsfMtr    = hasInitLoc ? anEntTrsf : theInvTrsf;
++  const bool      toScale     = aScale != 1;
++  const bool      toTransform = aTrsfMtr.Form() != gp_Identity;
++  if (toTransform && theCachedTrsfMgrs != nullptr && !hasInitLoc)
 +  {
 +    // The object's own transformation, the same for each of its entities without a location of
 +    // their own: the frustum of each scale is made once per traversal of the object, not once
 +    // per entity (each made anew projected its corners on the view planes again). An object
 +    // placed by a transformation (an assembly's component) paid that for every entity a pick
 +    // reached.
-+    if (!theCachedTrsfMgrs->Find(aScale, theResMgr))
++    SelectMgr_SelectingVolumeManager* aCachedMgr = theCachedTrsfMgrs->ChangeSeek(aScale);
++    if (aCachedMgr == nullptr)
 +    {
 +      theResMgr = theMgrGlobal.ScaleAndTransform(aScale, aTrsfMtr, nullptr);
-+      theCachedTrsfMgrs->Bind(aScale, theResMgr);
++      theResMgr.SetViewClipping(theMgrObject);
++      aCachedMgr = theCachedTrsfMgrs->Bound(aScale, theResMgr);
 +    }
-+    theResMgr.SetViewClipping(theMgrObject);
++    return *aCachedMgr;
 +  }
 +  else if (toScale && toTransform)
    {
      theResMgr = theMgrGlobal.ScaleAndTransform(aScale, aTrsfMtr, nullptr);
      theResMgr.SetViewClipping(theMgrObject);
-@@ -524,6 +539,8 @@
+   }
+   else if (toScale)
+   {
+-    if (!theCachedMgrs.Find(aScale, theResMgr))
++    SelectMgr_SelectingVolumeManager* aCachedMgr = theCachedMgrs.ChangeSeek(aScale);
++    if (aCachedMgr == nullptr)
+     {
+       theResMgr = theMgrGlobal.ScaleAndTransform(aScale, gp_Trsf(), nullptr);
+-      theCachedMgrs.Bind(aScale, theResMgr);
++      theResMgr.SetViewClipping(theMgrObject);
++      aCachedMgr = theCachedMgrs.Bound(aScale, theResMgr);
+     }
+-    theResMgr.SetViewClipping(theMgrObject);
++    return *aCachedMgr;
+   }
+   else if (toTransform)
+   {
+@@ -388,6 +424,7 @@
+   {
+     theResMgr = theMgrObject;
+   }
++  return theResMgr;
+ }
+ 
+ //=======================================================================
+@@ -524,7 +561,11 @@
    int                                                        aHead = -1;
    int                                                        aNode = 0; // a root node
    NCollection_DataMap<int, SelectMgr_SelectingVolumeManager> aScaledTrnsfFrustums;
 +  // the frustums made with the object's own transformation, by scale (computeFrustum)
 +  NCollection_DataMap<int, SelectMgr_SelectingVolumeManager> anObjectTrsfFrustums;
    SelectMgr_SelectingVolumeManager                           aTmpMgr;
++  // the object's own transformation, inverted back from aInversedTrsf once an entity needs it
++  std::optional<gp_GTrsf> anObjectTrsf;
    for (;;)
    {
-@@ -637,23 +654,33 @@
+     if (!aSensitivesTree->IsOuter(aNode))
+@@ -611,6 +652,23 @@
+ 
+           const occ::handle<Select3D_SensitiveEntity>& anEnt = aSensitive->BaseSensitive();
+ 
++          // Without transformation persistence and flipping of its own, the entity's
++          // transformation is the object's: the same frustums serve all such entities.
++          if (anEnt->TransformPersistence().IsNull() && anEnt->Flipper().IsNull())
++          {
++            checkOverlap(anEnt,
++                         aInversedTrsf,
++                         computeFrustum(anEnt,
++                                        theMgr,
++                                        aMgr,
++                                        aInversedTrsf,
++                                        aScaledTrnsfFrustums,
++                                        &anObjectTrsfFrustums,
++                                        aTmpMgr),
++                         &anObjectTrsf);
++            continue;
++          }
++
+           gp_GTrsf aInvSensTrsf = aInversedTrsf;
+           if (!anEnt->TransformPersistence().IsNull())
+           {
+@@ -637,24 +695,31 @@
            // (the sensitive entity does not carry a reference to its host group). For
            // consumers that set a non-identity group trsf on the flipping group, the
            // decision can still differ from render time near the flip boundary.
@@ -114,36 +691,82 @@ Upstream: new.
  
            gp_GTrsf aInvFlippingAndPers = aFlippingTrsf * aInvSensTrsf;
 -          computeFrustum(anEnt, theMgr, aMgr, aInvFlippingAndPers, aScaledTrnsfFrustums, aTmpMgr);
-+          // Without transformation persistence and flipping of its own, the entity's
-+          // transformation is the object's: the same frustums serve all such entities.
-+          const bool isObjectTrsf =
-+            anEnt->TransformPersistence().IsNull() && anEnt->Flipper().IsNull();
-+          computeFrustum(anEnt,
-+                         theMgr,
-+                         aMgr,
-+                         aInvFlippingAndPers,
-+                         aScaledTrnsfFrustums,
-+                         isObjectTrsf ? &anObjectTrsfFrustums : nullptr,
-+                         aTmpMgr);
-           checkOverlap(anEnt, aInvFlippingAndPers, aTmpMgr);
+-          checkOverlap(anEnt, aInvFlippingAndPers, aTmpMgr);
++          checkOverlap(anEnt,
++                       aInvFlippingAndPers,
++                       computeFrustum(anEnt,
++                                      theMgr,
++                                      aMgr,
++                                      aInvFlippingAndPers,
++                                      aScaledTrnsfFrustums,
++                                      nullptr,
++                                      aTmpMgr));
          }
        }
+       if (aHead < 0)
 --- a/src/Visualization/TKV3d/SelectMgr/SelectMgr_ViewerSelector.hxx
 +++ b/src/Visualization/TKV3d/SelectMgr/SelectMgr_ViewerSelector.hxx
-@@ -371,11 +371,16 @@
+@@ -35,6 +35,9 @@
+ #include <Standard_Integer.hxx>
+ #include <NCollection_Array1.hxx>
+ #include <NCollection_HArray1.hxx>
++#include <gp_GTrsf.hxx>
++
++#include <optional>
+ 
+ class SelectMgr_SensitiveEntitySet;
+ class SelectMgr_EntityOwner;
+@@ -347,9 +350,15 @@
+ 
+   //! Internal function that checks if a particular sensitive
+   //! entity theEntity overlaps current selecting volume precisely
++  //! @param[in] theEntity  the entity to check
++  //! @param[in] theInversedTrsf  the inverted transformation of the entity
++  //! @param[in] theMgr  the selecting volume in the entity's coordinates
++  //! @param[in,out] theObjectTrsf  when given, theInversedTrsf is the same for every call with this
++  //! argument, and its inversion is kept here once made
+   Standard_EXPORT void checkOverlap(const occ::handle<Select3D_SensitiveEntity>& theEntity,
+                                     const gp_GTrsf&                              theInversedTrsf,
+-                                    SelectMgr_SelectingVolumeManager&            theMgr);
++                                    SelectMgr_SelectingVolumeManager&            theMgr,
++                                    std::optional<gp_GTrsf>* theObjectTrsf = nullptr);
+ 
+   //! Update z-layers order map.
+   Standard_EXPORT void updateZLayers(const occ::handle<V3d_View>& theView);
+@@ -371,12 +380,20 @@
  
    //! Internal function that checks if a current selecting frustum needs to be scaled and
    //! transformed for the entity and performs necessary calculations.
+-  void computeFrustum(const occ::handle<Select3D_SensitiveEntity>&                theEnt,
+-                      const SelectMgr_SelectingVolumeManager&                     theMgrGlobal,
+-                      const SelectMgr_SelectingVolumeManager&                     theMgrObject,
+-                      const gp_GTrsf&                                             theInvTrsf,
+-                      NCollection_DataMap<int, SelectMgr_SelectingVolumeManager>& theCachedMgrs,
+-                      SelectMgr_SelectingVolumeManager&                           theResMgr);
++  //! Returns the selecting volume for the entity, with the object's clipping: one kept in a cache
++  //! (theCachedMgrs, for one object's traversal too), or theResMgr.
 +  //! theCachedTrsfMgrs, when given, keeps the frustums of one object's traversal made with
 +  //! theInvTrsf, the object's own inverted transformation (the same for each of its entities
 +  //! without transformation persistence or flipping), by their scale: an entity without an
 +  //! initial location of its own takes the frustum of its scale from there, made once.
-   void computeFrustum(const occ::handle<Select3D_SensitiveEntity>&                theEnt,
-                       const SelectMgr_SelectingVolumeManager&                     theMgrGlobal,
-                       const SelectMgr_SelectingVolumeManager&                     theMgrObject,
-                       const gp_GTrsf&                                             theInvTrsf,
-                       NCollection_DataMap<int, SelectMgr_SelectingVolumeManager>& theCachedMgrs,
-+                      NCollection_DataMap<int, SelectMgr_SelectingVolumeManager>* theCachedTrsfMgrs,
-                       SelectMgr_SelectingVolumeManager&                           theResMgr);
++  SelectMgr_SelectingVolumeManager& computeFrustum(
++    const occ::handle<Select3D_SensitiveEntity>&                theEnt,
++    const SelectMgr_SelectingVolumeManager&                     theMgrGlobal,
++    const SelectMgr_SelectingVolumeManager&                     theMgrObject,
++    const gp_GTrsf&                                             theInvTrsf,
++    NCollection_DataMap<int, SelectMgr_SelectingVolumeManager>& theCachedMgrs,
++    NCollection_DataMap<int, SelectMgr_SelectingVolumeManager>* theCachedTrsfMgrs,
++    SelectMgr_SelectingVolumeManager&                           theResMgr);
  
  private:
+   //! Compute 3d position for detected entity.
+@@ -384,7 +401,8 @@
+                      const SelectBasics_PickResult&               thePickResult,
+                      const occ::handle<Select3D_SensitiveEntity>& theEntity,
+                      const gp_GTrsf&                              theInversedTrsf,
+-                     const SelectMgr_SelectingVolumeManager&      theMgr) const;
++                     const SelectMgr_SelectingVolumeManager&      theMgr,
++                     std::optional<gp_GTrsf>*                     theObjectTrsf) const;
+ 
+ protected:
+   double                         myDepthTolerance;

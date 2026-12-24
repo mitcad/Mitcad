@@ -2,11 +2,12 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/drawings app/framework/TestDriver.cpp app/framework/TestDriverWidgets.cpp app/icons tools/cli
 # check-all sources: core/model-api/src/drafting_viewports.rs core/model-api/src/drafting_dxf.rs core/drafting/src/dxf/viewports.rs
+# check-all sources: core/model-api/src/drawings.rs core/model/src/drawing/view_numbers.rs
 # check-all sources: tools/ui-scripts/drafting-plot-to-sheet-5584.mitcad-ui tools/ui-scripts/drafting-plot-to-sheet-5584.json
 # The model space on a sheet (mitcad#5584): the shared input script
 # tools/ui-scripts/drafting-plot-to-sheet-5584.mitcad-ui on the design
 # that mitcad-cli makes (tools/ui-scripts/drafting-plot-to-sheet-5584.json:
-# one A3 sheet, an empty model space): a 200 x 100 rectangle drawn on the
+# one A3 sheet with a base view, an empty model space): a 200 x 100 rectangle drawn on the
 # Model tab, Plot to Sheet cancelled, then its area placed at 1:10 (a
 # 20 x 10 frame where it was placed), Model Space View fitting the model
 # into a frame drawn by two corners, and its panel's Scale set to 1:5.
@@ -24,7 +25,7 @@ mkdir -p "$root/build"
 work=$(mktemp -d "$root/build/ui-drafting-plot-to-sheet-5584.XXXXXX")
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 "$cli" run "$here/ui-scripts/drafting-plot-to-sheet-5584.json" --save "$work/plot.mitcad" || exit 1
-export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=100
+export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/drafting-plot-to-sheet-5584.mitcad-ui
 ui_start_display
 ui_start_app --ui=qt --no-mcp --open "$work/plot.mitcad"

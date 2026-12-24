@@ -66,12 +66,16 @@
 #include "../framework/ModelMessages.hpp"
 #include "BuildModel.hpp"
 #include "CutListTables.hpp"
+#include "OrderList.hpp"
+#include "OrderListDialog.hpp"
 #include "PurchasedItemDialog.hpp"
 #include "PurchasedItems.hpp"
+#include "../library/PartOptions.hpp"
 #include "../library/SupplierShops.hpp"
 #include "../printing/PaperPrint.hpp"
 
 #include "../platform/MacDialogs.hpp"
+#include "../framework/InputTurn.hpp"
 
 namespace mitcad::build {
 namespace {
@@ -487,10 +491,10 @@ QVector<ListTable> partsListTables(const QJsonObject& answer, const QJsonObject&
                       text(row, "designation").isEmpty() ? text(row, "name") : text(row, "designation"),
                       text(row, "supplier"),
                       text(row, "part_number"),
-                      text(row, "supplier_parts_text"),
+                      rowSupplierPartsText(row),
                       text(row, "library"),
                       text(row, "version"),
-                      text(row, "license")};
+                      text(row, "license_name").isEmpty() ? text(row, "license") : text(row, "license_name")};
     if (linked) {
       cells.insert(5, productUrls(row).join(QLatin1Char(' ')));
     }
@@ -811,6 +815,18 @@ BuildListsDialog::BuildListsDialog(const CommandContext& model, const QString& d
   auto* printButton = buttons->addButton(tr("Pr&int…"), QDialogButtonBox::ActionRole);
   printButton->setObjectName(QStringLiteral("listPrint"));
   printButton->setToolTip(tr("Prints the tab shown as its PDF lays it out"));
+  // The Bill of Materials as one supplier's order (mitcad#6166).
+  m_order = buttons->addButton(tr("Ord&er List…"), QDialogButtonBox::ActionRole);
+  m_order->setObjectName(QStringLiteral("listOrder"));
+  connect(m_order, &QPushButton::clicked, this, &BuildListsDialog::showOrderList);
+  const auto orderState = [this] {
+    const bool parts = m_tabs->currentIndex() == 1;
+    m_order->setEnabled(parts);
+    m_order->setToolTip(parts ? tr("Lists the parts shown as an order for one supplier, one article a line")
+                              : tr("Made from the Bill of Materials tab"));
+  };
+  orderState();
+  connect(m_tabs, &QTabWidget::currentChanged, this, orderState);
   auto* printKey = new QShortcut(QKeySequence::Print, this);
   connect(printKey, &QShortcut::activated, this, &BuildListsDialog::print);
   connect(printButton, &QPushButton::clicked, this, &BuildListsDialog::print);
@@ -934,7 +950,9 @@ void BuildListsDialog::load() {
     const QString view = m_view->currentData().toString();
     QJsonObject query{{QStringLiteral("query"), QStringLiteral("parts_list")},
                       {QStringLiteral("group_identical"), m_groupIdentical->isChecked()},
-                      {QStringLiteral("view"), view}};
+                      {QStringLiteral("view"), view},
+                      // What Order List… needs of each row (mitcad#6166).
+                      {QStringLiteral("order"), true}};
     if (!keys.isEmpty()) {
       query.insert(QStringLiteral("properties"), QJsonArray::fromStringList(keys));
     }
@@ -1052,6 +1070,9 @@ void BuildListsDialog::load() {
   // Shown as sorted and filtered (mitcad#4627), the cells that can be set
   // marked.
   showParts(true);
+  if (m_orderList) {
+    m_orderList->setRows(orderRows());
+  }
   // For UI tests: what the lists hold; a frame's members with their frame
   // (mitcad#522, the last column).
   const bool byFrame = !m_cut[0].columns.isEmpty() && m_cut[0].columns.last() == QObject::tr("Frame");
@@ -1382,7 +1403,7 @@ void BuildListsDialog::cellChanged(QTableWidgetItem* item) {
     m_partsNote->setText(tr("Another part of the project has the number %1: give this part another one.").arg(typed));
     m_partsNote->setVisible(true);
     qInfo().noquote() << QStringLiteral("Build BOM cell refused: %1 %2: %3 is taken").arg(name, heading, typed);
-    QTimer::singleShot(0, this, &BuildListsDialog::load);
+    afterEventWhenReadable(this, [this] { load(); });
     return;
   }
   const QJsonObject command = cellCommand(row, target, typed);
@@ -1632,9 +1653,9 @@ void BuildListsDialog::partsMenu(const QPoint& at) {
   }
   // The dialog or the command after the menu's own event is over.
   if (chosen == add) {
-    QTimer::singleShot(0, this, &BuildListsDialog::addPurchasedRow);
+    afterEventWhenReadable(this, [this] { addPurchasedRow(); });
   } else if (chosen == edit) {
-    QTimer::singleShot(0, this, [this, designation] { editPurchasedRow(designation); });
+    afterEventWhenReadable(this, [this, designation] { editPurchasedRow(designation); });
   } else if (chosen == remove) {
     removePurchasedRow(designation);
   }
@@ -2135,15 +2156,74 @@ void BuildListsDialog::saveText() {
            QStringLiteral("text"), textTableOf(shownTables()));
 }
 
+QJsonArray BuildListsDialog::orderRows() const {
+  QJsonArray rows;
+  for (int r = 0; r < m_shown.rows.size(); ++r) {
+    const int listed = listedRow(r);
+    // Not a parent shown only for a row under it.
+    if (listed >= 0 && !m_shown.context.value(r)) {
+      rows.append(m_partRows.at(listed));
+    }
+  }
+  return rows;
+}
+
+void BuildListsDialog::showOrderList() {
+  OrderListDialog::Choose choose;
+  if (m_host != nullptr) {
+    choose = [this](const QJsonArray& choices, const QString& partNumber) { chooseArticle(choices, partNumber); };
+  }
+  OrderListDialog dialog(orderRows(), m_design, exportFolder(), choose, this);
+  m_orderList = &dialog;
+  prepareModal(&dialog);
+  execDialog(&dialog);
+  m_orderList = nullptr;
+}
+
+void BuildListsDialog::chooseArticle(const QJsonArray& choices, const QString& partNumber) {
+  const QVector<QPair<QString, QJsonArray>> designs = orderChoiceCommands(choices, partNumber);
+  const bool project = projectScope();
+  const QString label = partNumber.isEmpty() ? tr("Clear Article to Order") : tr("Choose Article to Order");
+  // The model command refreshes the window: not while the drop-down is
+  // still handling its choice.
+  afterEventWhenIdle(*m_host, this, [this, designs, project, label, partNumber] {
+    QString error;
+    for (const auto& [design, commands] : designs) {
+      bool done = false;
+      if (project && m_project->run) {
+        done = m_project->run(design, commands, label, error);
+      } else {
+        done = m_host->runNamedModelCommands(commands, label);
+        if (!done) {
+          error = m_host->lastCancelled() ? tr("Canceled.") : mitcad::modelMessage(m_host->lastError());
+        }
+      }
+      if (!done) {
+        break;
+      }
+      qInfo().noquote() << QStringLiteral("Order list article %1: %2 part(s)%3")
+                               .arg(partNumber.isEmpty() ? QStringLiteral("cleared")
+                                                         : QStringLiteral("chosen [%1]").arg(partNumber),
+                                    QString::number(commands.size()),
+                                    design.isEmpty() ? QString() : QStringLiteral(" in ") + design);
+    }
+    load(); // the order list follows
+    if (!error.isEmpty() && m_orderList) {
+      m_orderList->showProblem(error);
+    }
+  });
+}
+
+QString BuildListsDialog::exportFolder() const {
+  const auto* host = dynamic_cast<const DocumentHost*>(parentWidget());
+  const QString folder = host != nullptr ? host->documentFolder() : QString();
+  return folder.isEmpty() ? QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation) : folder;
+}
+
 bool BuildListsDialog::saveList(const QString& caption, const QString& extension, const QString& filter,
                                 const QString& errorTitle, const QString& what, const QString& contents) {
   const QString name = m_design.isEmpty() ? tr("Untitled") : QFileInfo(m_design).completeBaseName();
-  const auto* host = dynamic_cast<const DocumentHost*>(parentWidget());
-  QString fallback = host != nullptr ? host->documentFolder() : QString();
-  if (fallback.isEmpty()) {
-    fallback = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
-  }
-  const QString folder = dialogStartFolder(DialogGroup::Export, fallback);
+  const QString folder = dialogStartFolder(DialogGroup::Export, exportFolder());
   const QString path = dialogSaveFileName(this, caption, QDir(folder).filePath(name + extension), filter);
   if (path.isEmpty()) {
     return false;

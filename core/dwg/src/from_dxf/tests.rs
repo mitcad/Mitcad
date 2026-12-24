@@ -90,27 +90,31 @@ fn options(v: Version) -> Options {
     }
 }
 
-/// What the writer leaves out of the test drawing in every version: the
-/// kinds DWG TrueView refuses as their layouts are written ([`refused`],
-/// mitcad#4877).
-const LEFT_OUT: [&str; 6] = [
-    "ACAD_TABLE",
-    "TABLESTYLE",
-    "MULTILEADER",
-    "MLEADERSTYLE",
-    "ACDB_MLEADEROBJECTCONTEXTDATA_CLASS",
-    "REGION",
-];
+/// What a file of a version leaves out of the test drawing (mitcad#4877):
+/// what the version has no place for (multileaders and their styles
+/// before R2007, tables and their styles in R2000) and the kinds whose
+/// layout in it is not checked ([`refused`]).
+fn left_out(v: Version) -> &'static [&'static str] {
+    match v {
+        Version::R2000 => &["ACAD_TABLE", "MLEADERSTYLE", "MULTILEADER", "TABLESTYLE"],
+        Version::R2004 => &["ACAD_TABLE", "MLEADERSTYLE", "MULTILEADER"],
+        Version::R2007 => &[],
+        _ => &["ACAD_TABLE", "MULTILEADER"],
+    }
+}
 
-/// What a file of R2000 or R2004 leaves out of it, having no place for it
-/// (mitcad#4877): a multileader and its context data (its style is
-/// written in every version).
-const NOT_BEFORE_R2007: [&str; 2] = ["MULTILEADER", "ACDB_MLEADEROBJECTCONTEXTDATA_CLASS"];
-
-/// What a file of R2000 leaves out besides, having no place for it: tables,
-/// table styles and multileader styles (written there, DWG TrueView
-/// refuses the file as damaged).
-const NOT_IN_R2000: [&str; 3] = ["ACAD_TABLE", "TABLESTYLE", "MLEADERSTYLE"];
+/// A record's groups without the mark the writer gives a multileader and
+/// its style of R2007 ([`mleader::NEW_FORMAT_APP`]).
+fn unmarked(groups: &[Pair]) -> &[Pair] {
+    match groups {
+        [rest @ .., app, two]
+            if app.code == 1001 && app.value == mleader::NEW_FORMAT_APP && two.code == 1070 =>
+        {
+            rest
+        }
+        _ => groups,
+    }
+}
 
 /// The test drawing read, written and read again: every record of the
 /// first reading but those left out comes back with the same groups, and
@@ -121,14 +125,8 @@ fn the_2d_drawing_comes_back_in_every_version() {
         let first = convert(&sample2d::drawing(v)).unwrap_or_else(|e| panic!("{v}: {e}"));
         let written = write(&first.pairs, &options(v)).unwrap_or_else(|e| panic!("{v}: {e}"));
         assert_eq!(written.version, v);
-        for kind in written.left_out.keys() {
-            let old = v < Version::R2007 && NOT_BEFORE_R2007.contains(&kind.as_str())
-                || v < Version::R2004 && NOT_IN_R2000.contains(&kind.as_str());
-            assert!(
-                LEFT_OUT.contains(&kind.as_str()) || old,
-                "{v}: {kind} left out"
-            );
-        }
+        let left: Vec<&str> = written.left_out.keys().map(String::as_str).collect();
+        assert_eq!(left, left_out(v), "{v}: {:?}", written.warnings);
         let again = convert(&written.bytes).unwrap_or_else(|e| panic!("{v}: {e}"));
         assert_eq!(again.version, v);
         assert_eq!(again.failed, 0, "{v}: {:?}", again.warnings);
@@ -147,31 +145,97 @@ fn the_2d_drawing_comes_back_in_every_version() {
                     .find(|(k, g)| *k == kind && handle_of(g) == Some(h));
                 match found {
                     Some((_, g)) => {
-                        if let Err(e) = compare(groups, g) {
+                        if let Err(e) = compare(groups, unmarked(g)) {
                             panic!("{v}: {kind} {h} of {name}: {e}");
                         }
                     }
                     None => assert!(
-                        written.left_out.contains_key(kind) || LEFT_OUT.contains(&kind),
+                        left.contains(&kind),
                         "{v}: {kind} {h} of {name} did not come back"
                     ),
                 }
             }
         }
         // The entities by type, but those left out.
-        let left: Vec<&str> = LEFT_OUT
-            .into_iter()
-            .chain(written.left_out.keys().map(String::as_str))
-            .collect();
         let mut expected = first.entities.clone();
         for kind in &left {
             expected.remove(*kind);
         }
-        let mut got = again.entities.clone();
-        for kind in &left {
-            got.remove(*kind);
+        assert_eq!(again.entities, expected, "{v}");
+    }
+}
+
+/// An object of a file as it is stored: its frame, read past its common
+/// data by `f`.
+fn object<T>(bytes: &[u8], handle: u64, f: impl FnOnce(&mut crate::to_dxf::frame::Obj) -> T) -> T {
+    let (v, sections) = crate::container::read(bytes).unwrap();
+    let map = crate::objmap::read(&sections.handles).unwrap();
+    let classes = crate::classes::read(&sections.classes, v, sections.maintenance).unwrap();
+    let at = map[&handle] as usize;
+    let mut o = crate::to_dxf::frame::read(&sections.objects, at, v, &classes).unwrap();
+    f(&mut o)
+}
+
+/// From R2004 on a layout lists the viewports of its block, the active one
+/// (the paper's own) first, and names the view it plots by its handle; the
+/// model's layout lists none. (The reader gives neither a DXF group but
+/// the view's name.)
+#[test]
+fn a_layout_lists_its_viewports_and_names_the_view_it_plots() {
+    use crate::to_dxf::frame::object_common;
+    for v in VERSIONS {
+        let mut pairs = convert(&sample2d::drawing_with_views(v)).unwrap().pairs;
+        // Layout1 plots its view `Title` (a 74 of 3, the name in 6).
+        let layout = pairs
+            .iter()
+            .position(|p| p.code == 1 && p.value == "Layout1")
+            .unwrap();
+        let plot = pairs[..layout]
+            .iter()
+            .rposition(|p| p.code == 100 && p.value == "AcDbPlotSettings")
+            .unwrap();
+        pairs.insert(
+            plot + 1,
+            Pair {
+                code: 6,
+                value: "Title".to_string(),
+                line: 0,
+            },
+        );
+        let written = write(&pairs, &options(v)).unwrap_or_else(|e| panic!("{v}: {e}"));
+        let again = convert(&written.bytes).unwrap();
+        assert_eq!(again.failed, 0, "{v}: {:?}", again.warnings);
+        let recs = records(&again.pairs);
+        let find = |h: u64| {
+            let h = format!("{h:X}");
+            recs.iter()
+                .find(|(k, g)| *k == "LAYOUT" && handle_of(g) == Some(h.as_str()))
+                .map(|(_, g)| *g)
+                .unwrap_or_else(|| panic!("{v}: no layout {h}"))
+        };
+        assert_eq!(value(find(handles::LAYOUT1), 6), Some("Title"), "{v}");
+        assert_eq!(value(find(handles::MODEL_LAYOUT), 6), None, "{v}");
+        if v < Version::R2004 {
+            continue;
         }
-        assert_eq!(got, expected, "{v}");
+        let last_handles = |handle: u64| {
+            object(&written.bytes, handle, |o| {
+                object_common(o).unwrap();
+                o.rest_handles()
+            })
+        };
+        // The view, (R2007 on) a visual style, the block, the active
+        // viewport, two UCSs, then the viewports.
+        let own = if v >= Version::R2007 { 6 } else { 5 };
+        let paper = last_handles(handles::LAYOUT1);
+        assert_eq!(paper[0], (5, handles::VIEW_PAPER), "{v}");
+        assert_eq!(
+            paper[own..],
+            [(4, handles::PAPER_VIEWPORT), (4, handles::MODEL_VIEWPORT)],
+            "{v}"
+        );
+        let model = last_handles(handles::MODEL_LAYOUT);
+        assert_eq!(model.len(), own, "{v}: {model:?}");
     }
 }
 
@@ -361,13 +425,11 @@ fn the_r2007_file_in_its_own_container_is_whole() {
     let drawing = sample2d::drawing(v);
     let first = convert(&drawing).unwrap();
     let file = write(&first.pairs, &options(v)).unwrap().bytes;
-    if let Some(dir) = std::env::var_os("MITCAD_DXF_PROBE_DIR") {
-        let dir = std::path::PathBuf::from(dir).join("4877");
-        std::fs::create_dir_all(&dir).unwrap();
-        std::fs::write(dir.join("sample2d-R2007-own.dwg"), &file).unwrap();
+    if std::env::var_os("MITCAD_DXF_PROBE_DIR").is_some() {
+        super::probe_file_tests::keep_as("sample2d-R2007-own", "sample2d-R2007-own", v, &file);
         for (name, variant) in crate::r2007::probe_variants(&file) {
-            let path = dir.join(format!("sample2d-R2007-own-{name}.dwg"));
-            std::fs::write(path, variant).unwrap();
+            let stem = format!("sample2d-R2007-own-{name}");
+            super::probe_file_tests::keep_as(&stem, &stem, v, &variant);
         }
     }
     assert_eq!(&file[..6], b"AC1021");
@@ -435,8 +497,8 @@ fn the_r2007_file_in_its_own_container_is_whole() {
 
 /// An object kept as stored (a constraint group of the associative
 /// framework, mitcad#5117) is written back as stored, under its own
-/// type, in the version it was stored in; in another version as a proxy
-/// object of its class, without its bytes (mitcad#4877).
+/// type, in the version it was stored in; in another version it is left
+/// out, counted and said, or a proxy (the test after this one).
 #[test]
 fn kept_objects_go_back_as_stored() {
     for v in VERSIONS {
@@ -458,44 +520,274 @@ fn kept_objects_go_back_as_stored() {
         let (kind2, groups2) = find(&b, &h).unwrap_or_else(|| panic!("{v}: not written"));
         assert_eq!(kind, kind2, "{v}");
         compare(groups, groups2).unwrap_or_else(|e| panic!("{v}: {e}"));
-        // In another version: left out, refused as a proxy object of its
-        // class; that layout written for its test.
-        let other = if v == Version::R2000 {
-            Version::R2018
-        } else {
-            Version::R2000
+    }
+}
+
+/// A drawing's object kept as stored in a file of another version
+/// (mitcad#4877): from R2007 and R2010 into R2013 a proxy object of its
+/// class with its data as it was; into any other version left out,
+/// counted and said. The layout reaches every version (its test writes
+/// them, a proxy entity with its graphics too) but R2000 and R2004 with
+/// data of R2007 or later, whose strings have no known place there:
+/// the class's number, the version of the data, the data's bits, the
+/// class's name before the data's strings and its handles. With `MITCAD_DXF_PROBE_DIR` set the files
+/// are kept under `4877/` as `proxies-<from>-<version>.dwg`.
+#[test]
+fn a_kept_object_goes_into_another_version_as_a_proxy() {
+    use crate::to_dxf::frame::{entity_common, object_common};
+    for from in VERSIONS {
+        let number = match from {
+            Version::R2000 => 23,
+            Version::R2004 => 25,
+            Version::R2007 => 27,
+            Version::R2010 => 29,
+            Version::R2013 => 31,
+            _ => 33,
         };
+        let bytes = sample2d::drawing_with(from, "ACDBASSOC2DCONSTRAINTGROUP");
+        let first = convert(&bytes).unwrap();
+        for v in VERSIONS.into_iter().filter(|v| *v != from) {
+            let what = format!("{from} into {v}");
+            let options = Options {
+                version: v,
+                kept_version: Some(from),
+                time: Some(0.0),
+            };
+            let object_key = format!("ACAD_PROXY_OBJECT (stored in {})", from.name());
+            let entity_key = format!("ACAD_PROXY_ENTITY (stored in {})", from.name());
+            let file = write(&first.pairs, &options).unwrap();
+            let checked = v == Version::R2013 && matches!(from, Version::R2007 | Version::R2010);
+            assert_eq!(!file.left_out.contains_key(&object_key), checked, "{what}");
+            assert!(file.left_out.contains_key(&entity_key), "{what}");
+            let written = write_refused_too(&first.pairs, &options).unwrap();
+            let laid_out = from < Version::R2007 || v >= Version::R2007;
+            for key in [&object_key, &entity_key] {
+                assert_eq!(
+                    !written.left_out.contains_key(key),
+                    laid_out,
+                    "{what}: {key}"
+                );
+            }
+            if !laid_out {
+                continue;
+            }
+            let name = format!("proxies-{}", from.name());
+            super::probe_file_tests::keep(&name, v, &written.bytes);
+            let again = convert(&written.bytes).unwrap();
+            assert_eq!(again.failed, 0, "{what}: {:?}", again.warnings);
+            for (bytes, handle, code, name) in [
+                (&written.bytes, handles::UNKNOWN, 499, "cn:MitCadData"),
+                (&written.bytes, handles::PROXY, 498, "cn:MitCadThing"),
+            ] {
+                object(bytes, handle, |o| {
+                    assert_eq!(o.type_code, code, "{what}");
+                    if code == 498 {
+                        assert_eq!(o.graphics, Some(sample2d::proxy_graphics()), "{what}");
+                        entity_common(o).unwrap();
+                    } else {
+                        assert_eq!(object_common(o).unwrap().owner, handles::ROOT, "{what}");
+                    }
+                    let class = if code == 498 { 500 } else { 501 };
+                    assert_eq!(o.data.bl().unwrap(), class, "{what}");
+                    let format = o.data.bl().unwrap();
+                    assert_eq!(format & 0xffff, number, "{what}");
+                    if v >= Version::R2018 {
+                        o.data.bl().unwrap();
+                    }
+                    assert!(!o.data.bit().unwrap(), "{what}");
+                    // The object's own data: the number 42.
+                    assert_eq!(o.data.bl().unwrap(), 42, "{what}");
+                    o.at_data_end().unwrap();
+                    if v >= Version::R2007 {
+                        assert_eq!(o.text().unwrap(), name, "{what}");
+                    }
+                });
+            }
+            // A file of its own version keeps the object's type.
+            if checked {
+                let recs = records(&again.pairs);
+                let h = format!("{:X}", handles::UNKNOWN);
+                let (kind, groups) = recs
+                    .iter()
+                    .find(|(_, g)| handle_of(g) == Some(h.as_str()))
+                    .unwrap_or_else(|| panic!("{what}: no proxy"));
+                assert_eq!(*kind, "ACAD_PROXY_OBJECT", "{what}");
+                assert_eq!(value(groups, 91), Some("501"), "{what}");
+            }
+        }
+    }
+}
+
+/// The `{MITCAD_DWG` group of an object of `from` kept as stored.
+pub(super) fn stored_group(from: Version, code: u16, w: ObjectWriter) -> Vec<(i32, String)> {
+    let bytes = w.finish(false);
+    let mut p = 0;
+    let size = crate::bits::modular_short(&bytes, &mut p).unwrap() as usize;
+    let mut g = crate::to_dxf::G::default();
+    g.s(102, "{MITCAD_DWG");
+    g.s(1, from.id());
+    g.i(70, i64::from(code));
+    if from >= Version::R2010 {
+        let bits = crate::bits::modular_char(&bytes, &mut p, false).unwrap();
+        g.i(90, bits);
+    }
+    crate::to_dxf::frame::binary(&mut g, 310, &bytes[p..p + size]);
+    g.s(102, "}");
+    g.0.into_iter()
+        .map(|(code, value)| match value {
+            crate::to_dxf::V::S(s) => (code, s),
+            crate::to_dxf::V::I(i) => (code, i.to_string()),
+            _ => (code, String::new()),
+        })
+        .collect()
+}
+
+/// The groups with the `{MITCAD_DWG` group of the object of a handle
+/// replaced.
+fn with_stored(pairs: &[Pair], handle: &str, group: Vec<(i32, String)>) -> Vec<Pair> {
+    let mut group = Some(group);
+    let mut out: Vec<Pair> = Vec::new();
+    let mut its = false;
+    let mut inside = false;
+    let add = |out: &mut Vec<Pair>, code: i32, value: String| {
+        out.push(Pair {
+            code,
+            value,
+            line: 0,
+        });
+    };
+    for p in pairs {
+        if p.code == 0 {
+            its = false;
+        }
+        its |= p.code == 5 && p.value == handle;
+        if its && p.code == 102 && p.value == "{MITCAD_DWG" {
+            inside = true;
+            for (code, value) in group.take().unwrap_or_default() {
+                add(&mut out, code, value);
+            }
+        }
+        if !inside {
+            add(&mut out, p.code, p.value.clone());
+        }
+        if inside && p.code == 102 && p.value == "}" {
+            inside = false;
+        }
+    }
+    out
+}
+
+/// Data of R2004 in a proxy of a later version (mitcad#6406): its text
+/// stays among its bits, as the data's version reads it, and the string
+/// stream has the class's name only. Data of R2018 partly in the file's
+/// data storage goes into no other version.
+#[test]
+fn a_proxy_of_older_data_keeps_its_texts_among_its_bits() {
+    use crate::to_dxf::frame::object_common;
+    let h = format!("{:X}", handles::UNKNOWN);
+    let kept = |from: Version| {
+        let bytes = sample2d::drawing_with(from, "ACDBASSOC2DCONSTRAINTGROUP");
+        convert(&bytes).unwrap().pairs
+    };
+    let into = |v: Version, from: Version, pairs: &[Pair]| {
         let options = Options {
-            version: other,
-            kept_version: Some(v),
+            version: v,
+            kept_version: Some(from),
             time: Some(0.0),
         };
-        let file = write(&first.pairs, &options).unwrap();
-        assert!(
-            file.left_out
-                .keys()
-                .any(|k| k.starts_with("ACAD_PROXY_OBJECT (stored in")),
-            "{v}: {:?}",
-            file.left_out
-        );
-        // (The drawing's proxy entity, an entity kept as stored, is still
-        // left out there.)
-        let written = write_refused_too(&first.pairs, &options).unwrap();
-        assert!(
-            !written
-                .left_out
-                .keys()
-                .any(|k| k.starts_with("ACAD_PROXY_OBJECT (stored in")),
-            "{v}: {:?}",
-            written.left_out
-        );
-        let again = convert(&written.bytes).unwrap();
-        assert_eq!(again.failed, 0, "{v}: {:?}", again.warnings);
-        let (kind2, groups2) =
-            find(&records(&again.pairs), &h).unwrap_or_else(|| panic!("{v}: no proxy"));
-        assert_eq!(kind2, "ACAD_PROXY_OBJECT", "{v}");
-        let class = |g: &[Pair]| value(g, 91).map(str::to_string);
-        assert_eq!(class(groups2), class(groups), "{v}");
+        write_refused_too(pairs, &options).unwrap()
+    };
+    let from = Version::R2004;
+    let mut w = ObjectWriter::new(from, 501, handles::UNKNOWN, false);
+    w.data.bl(0).bit(true);
+    w.h(4, handles::ROOT);
+    w.data.bl(7);
+    w.text("kept");
+    w.data.bd(2.5);
+    w.h(4, handles::LINE);
+    let pairs = with_stored(&kept(from), &h, stored_group(from, 501, w));
+    for v in VERSIONS.into_iter().filter(|v| *v >= Version::R2007) {
+        let written = into(v, from, &pairs);
+        object(&written.bytes, handles::UNKNOWN, |o| {
+            assert_eq!(o.type_code, 499, "{v}");
+            object_common(o).unwrap();
+            assert_eq!(o.data.bl().unwrap(), 501, "{v}");
+            assert_eq!(o.data.bl().unwrap() & 0xffff, 25, "{v}");
+            if v >= Version::R2018 {
+                o.data.bl().unwrap();
+            }
+            assert!(!o.data.bit().unwrap(), "{v}");
+            assert_eq!(o.data.bl().unwrap(), 7, "{v}");
+            assert_eq!(o.data.text8().unwrap(), "kept", "{v}");
+            assert_eq!(o.data.bd().unwrap(), 2.5, "{v}");
+            o.at_data_end().unwrap();
+            assert_eq!(o.text().unwrap(), "cn:MitCadData", "{v}");
+            assert_eq!(o.rest_handles(), [(4, handles::LINE)], "{v}");
+        });
+    }
+
+    let from = Version::R2018;
+    for in_storage in [false, true] {
+        let mut w = ObjectWriter::new(from, 501, handles::UNKNOWN, false);
+        w.data.bl(0).bit(true).bit(in_storage).bl(7);
+        w.h(4, handles::ROOT);
+        let pairs = with_stored(&kept(from), &h, stored_group(from, 501, w));
+        let written = into(Version::R2013, from, &pairs);
+        let key = "ACAD_PROXY_OBJECT (stored in R2018)";
+        assert_eq!(written.left_out.contains_key(key), in_storage);
+    }
+}
+
+/// A proxy's strings and handles come after its class's name and as they
+/// were: a stored object of R2010 with a text and two handles of its own,
+/// in R2013; and a proxy stored in R2010 keeps its data's version.
+#[test]
+fn a_proxy_keeps_its_data_s_strings_and_handles() {
+    use crate::to_dxf::frame::object_common;
+    let from = Version::R2010;
+    let stored = |code: u16, proxy: bool| -> Vec<(i32, String)> {
+        let mut w = ObjectWriter::new(from, code, handles::UNKNOWN, false);
+        w.data.bl(0).bit(true);
+        w.h(4, handles::ROOT);
+        if proxy {
+            // Its class, its data of R2007, not of DXF's form.
+            w.data.bl(501).bl(27 | (6 << 16)).bit(false);
+            w.text("cn:MitCadData");
+        }
+        w.data.bl(7).bd(2.5);
+        w.text("kept");
+        w.h(4, handles::LINE);
+        w.h(3, handles::CIRCLE);
+        stored_group(from, code, w)
+    };
+    let first = convert(&sample2d::drawing_with(from, "ACDBASSOC2DCONSTRAINTGROUP")).unwrap();
+    let h = format!("{:X}", handles::UNKNOWN);
+    for (code, proxy, number) in [(501, false, 29), (499, true, 27)] {
+        // The object's stored bytes replaced by these, their version named
+        // by their group (the drawing's own is another).
+        let pairs = with_stored(&first.pairs, &h, stored(code, proxy));
+        let written = write(
+            &pairs,
+            &Options {
+                version: Version::R2013,
+                kept_version: Some(Version::R2018),
+                time: Some(0.0),
+            },
+        )
+        .unwrap();
+        object(&written.bytes, handles::UNKNOWN, |o| {
+            assert_eq!(o.type_code, 499);
+            object_common(o).unwrap();
+            assert_eq!(o.data.bl().unwrap(), 501);
+            assert_eq!(o.data.bl().unwrap() & 0xffff, number);
+            assert!(!o.data.bit().unwrap());
+            assert_eq!(o.data.bl().unwrap(), 7);
+            assert_eq!(o.data.bd().unwrap(), 2.5);
+            o.at_data_end().unwrap();
+            assert_eq!(o.text().unwrap(), "cn:MitCadData");
+            assert_eq!(o.text().unwrap(), "kept");
+            assert_eq!(o.rest_handles(), [(4, handles::LINE), (3, handles::CIRCLE)]);
+        });
     }
 }
 
@@ -621,6 +913,7 @@ fn a_stored_object_takes_its_class_s_number_now() {
             None
         };
         let st = Stored {
+            version: None,
             type_code: 501,
             handle_bits,
             bytes: bytes[p..p + size].to_vec(),
@@ -631,6 +924,7 @@ fn a_stored_object_takes_its_class_s_number_now() {
             let out = stored_object(&st, v, 0x66, Some(code)).unwrap();
             let classes = [Class {
                 number: code,
+                flags: 0,
                 app_name: "x".to_string(),
                 cpp_name: "x".to_string(),
                 dxf_name: "THING".to_string(),
@@ -806,35 +1100,39 @@ fn a_stored_entity_of_r2000_is_linked_where_it_is_written() {
     assert_eq!(got, want);
 }
 
-/// The kinds DWG TrueView refuses as written are left out of every
-/// version, each counted and said, and every one of [`LEFT_OUT`] is one
-/// (mitcad#4877); with them written too, the test drawing has each.
+/// What a version leaves out of the test drawing is counted, said with
+/// its reason and not in the file: that the version has none, or that its
+/// layout there is not checked ([`refused`], mitcad#4877).
 #[test]
-fn the_kinds_refused_are_left_out_of_every_version() {
-    for kind in LEFT_OUT {
-        assert!(refused(kind), "{kind}");
-    }
+fn what_a_version_leaves_out_is_said() {
     for v in VERSIONS {
         let first = convert(&sample2d::drawing(v)).unwrap();
         let written = write(&first.pairs, &options(v)).unwrap();
         let again = convert(&written.bytes).unwrap();
         assert_eq!(again.failed, 0, "{v}: {:?}", again.warnings);
-        for kind in LEFT_OUT {
-            let has = first.pairs.iter().any(|p| p.code == 0 && p.value == kind);
-            if !has {
-                continue;
-            }
-            assert!(written.left_out.contains_key(kind), "{v}: {kind}");
+        for kind in left_out(v) {
             assert!(
-                !again.pairs.iter().any(|p| p.code == 0 && p.value == kind),
+                first.pairs.iter().any(|p| p.code == 0 && p.value == *kind),
+                "{v}: no {kind} in the test drawing"
+            );
+            assert!(
+                !again.pairs.iter().any(|p| p.code == 0 && p.value == *kind),
                 "{v}: {kind} written"
             );
+            let why = if mleader::needs_r2007(kind) && !mleader::written_in(v) {
+                mleader::BEFORE_R2007
+            } else if table::needs_r2004(kind) && !table::written_in(v) {
+                table::BEFORE_R2004
+            } else {
+                assert!(refused(kind, v), "{v}: {kind}");
+                REFUSED
+            };
+            let said = format!("{kind} left out: {why}");
+            assert!(
+                written.warnings.contains(&said),
+                "{v}: {:?}",
+                written.warnings
+            );
         }
-        // (R2000 says it has none.)
-        assert!(
-            v < Version::R2004 || written.warnings.iter().any(|w| w.contains(REFUSED)),
-            "{v}: {:?}",
-            written.warnings
-        );
     }
 }

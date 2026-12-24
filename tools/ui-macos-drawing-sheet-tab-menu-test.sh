@@ -23,7 +23,7 @@ export MITCAD_TEST_WORK=$UI_OUT/files
 mkdir -p "$MITCAD_TEST_WORK"
 "$cli" run "$here/ui-scripts/drawing-sheet-tab-menu.json" --save "$MITCAD_TEST_WORK/tabs.mitcad" || exit 1
 for layout in floating docked; do
-  MITCAD_TEST_INPUT=$here/ui-scripts/drawing-sheet-tab-menu.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+  MITCAD_TEST_INPUT=$here/ui-scripts/drawing-sheet-tab-menu.mitcad-ui \
     ui_run_app "drawing-sheet-tab-menu-$layout" --ui=qt --no-recovery --no-mcp "--chrome=$layout" \
     --open "$MITCAD_TEST_WORK/tabs.mitcad"
   ui_expect_log '^Drawing sheet menu: sheet 1: Rename' "the shown sheet's tab opened its menu ($layout)"

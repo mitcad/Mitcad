@@ -495,6 +495,42 @@ void supplierArticleTests() {
         (QList<SupplierColumn>{SupplierColumn::Supplier, SupplierColumn::PartNumber, SupplierColumn::Region}));
   CHECK(supplierCell(shopFirst[0], SupplierColumn::Region) == QStringLiteral("FI"));
   CHECK(supplierColumnName(SupplierColumn::Region) == QStringLiteral("Region"));
+  // Numbers of the user's own list (mitcad#6168, My Part Numbers): the
+  // columns List and Pieces in Pack, the list's product page and not the
+  // row's, and the mark in the one-line text.
+  const QJsonArray mine = parse(R"({"p": [
+      {"supplier": "Screw Shop", "supplier_name": "Screw Shop", "part_number": "0061 10", "material": "A2",
+       "own": true, "pack": 100, "product_page": "https://shop.example/0061-10",
+       "product_url": "https://shop.example/0061-10"},
+      {"supplier": "Bolt Bar", "supplier_name": "Bolt Bar", "part_number": "7", "own": true},
+      {"supplier": "wurth", "supplier_name": "Würth", "part_number": "0084 5 16", "material": "8.8"}]})")
+                               .value(QStringLiteral("p"))
+                               .toArray();
+  const QList<SupplierArticle> owned = supplierArticles(mine, suppliers, QStringLiteral("https://shop.example/m5x16"));
+  CHECK(owned.size() == 3 && owned[0].own && owned[0].pack == 100 && !owned[2].own);
+  CHECK(supplierColumns(owned) ==
+        (QList<SupplierColumn>{SupplierColumn::Supplier, SupplierColumn::PartNumber, SupplierColumn::List,
+                               SupplierColumn::Material, SupplierColumn::Pack, SupplierColumn::ProductPage}));
+  CHECK(supplierCell(owned[0], SupplierColumn::List) == QStringLiteral("My Part Numbers"));
+  // The count above the table (mitcad#6391): the number and the size in the
+  // sentence, the user's list named only with a number of it.
+  const QString withOwn = supplierArticlesCount(owned, QStringLiteral("M6x20"));
+  CHECK(withOwn.startsWith(QStringLiteral("3 article")) && withOwn.contains(QStringLiteral("M6x20")) &&
+        withOwn.contains(QStringLiteral("My Part Numbers")));
+  const QString one = supplierArticlesCount(owned.mid(2), QStringLiteral("M6x20"));
+  CHECK(one.startsWith(QStringLiteral("1 article")) && one.contains(QStringLiteral("M6x20")) &&
+        !one.contains(QStringLiteral("My Part Numbers")));
+  CHECK(supplierCell(owned[2], SupplierColumn::List).isEmpty());
+  CHECK(supplierCell(owned[0], SupplierColumn::Pack) == QStringLiteral("100"));
+  CHECK(supplierCell(owned[1], SupplierColumn::Pack).isEmpty());
+  CHECK(supplierCellLink(owned[0], SupplierColumn::PartNumber) == QStringLiteral("https://shop.example/0061-10"));
+  CHECK(supplierCellLink(owned[1], SupplierColumn::ProductPage).isEmpty());
+  CHECK(supplierCellLink(owned[2], SupplierColumn::ProductPage) == QStringLiteral("https://shop.example/m5x16"));
+  CHECK(supplierPartsText(mine) == QStringLiteral("Screw Shop 0061 10 (A2, my number); Bolt Bar 7 (my number); "
+                                                  "Würth 0084 5 16 (8.8)"));
+  CHECK(rowSupplierPartsText({{QStringLiteral("supplier_parts"), mine}}) == supplierPartsText(mine));
+  CHECK(rowSupplierPartsText({{QStringLiteral("supplier_parts_text"), QStringLiteral("Etra 1")}}) ==
+        QStringLiteral("Etra 1"));
   // No articles: no columns.
   CHECK(supplierArticles(QJsonArray(), suppliers, QString()).isEmpty());
   CHECK(supplierColumns({}).isEmpty());

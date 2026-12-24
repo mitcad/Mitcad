@@ -48,7 +48,8 @@ expect_3mf() {
   echo "ok   $3"
 }
 
-# Lid at the origin and Box 40 mm away, a 20 mm box each; PETG HF.
+# Lid at the origin and Box 40 mm away, a 20 mm box each (the bodies Lid
+# and Box, named after their components, mitcad#5791); PETG HF.
 cat > "$WORK/model.json" << 'EOF'
 [
   {"cmd": "create_component", "name": "Lid"},
@@ -102,7 +103,7 @@ ui_mark
 ui_command "Send to Slicer"
 # A row per body (mitcad#2008): the Lid's material by its name, and the
 # Box without a material of its own sent with it, as its row shows.
-ui_expect_new "3D Print materials: Body1: PETG HF | Body2: PETG HF" \
+ui_expect_new "3D Print materials: Lid: PETG HF | Box: PETG HF" \
   "the Lid's material by its name, the Box's row the same"
 ui_expect_new "Panel Send to Slicer input material_1 shows: PETG HF" "the Lid's field"
 ui_expect_new "Panel Send to Slicer input material_2 shows: PETG HF" "the Box's field"
@@ -114,8 +115,8 @@ ui_mark
 ui_step "Send (Enter)"                     ui_key Return
 ui_expect_new "3D Print delivery sent: project" "a print project"
 ui_expect_new "3D Print: print settings for bambu_studio, filaments 1,1" "Bambu Studio's settings, one filament"
-ui_expect_new "Print export: Body1 material petg-hf, " "the Lid's part is of PETG HF"
-ui_expect_new "Print export: Body2 material petg-hf, " "the Box's as its row shows (mitcad#2008)"
+ui_expect_new "Print export: Lid material petg-hf, " "the Lid's part is of PETG HF"
+ui_expect_new "Print export: Box material petg-hf, " "the Box's as its row shows (mitcad#2008)"
 # No printer chosen (mitcad#1727): the slicer gets a stand-in printer,
 # which the notice says in plain words, naming no command.
 ui_expect_new "no printer was chosen: the slicer gets a stand-in printer" \
@@ -136,7 +137,7 @@ expect_3mf '.filament_type' '["PETG"]' "its type"
 expect_3mf '.nozzle_temperature' '["255"]' "PETG HF's nozzle temperature"
 expect_3mf '.hot_plate_temp' '["70"]' "PETG HF's bed temperature"
 model=$(unzip -p "$FOLDER/lid-box.3mf" Metadata/model_settings.config) || ui_fail "no model settings in the 3MF"
-lid=$(printf '%s\n' "$model" | grep -A1 -F '<metadata key="name" value="Body1"/>' | tail -1)
+lid=$(printf '%s\n' "$model" | grep -A1 -F '<metadata key="name" value="Lid"/>' | tail -1)
 case $lid in
   *'key="extruder" value="1"'*) echo "ok   the Lid's part prints with filament 1" ;;
   *) ui_fail "the Lid's part is not on filament 1: $model" ;;

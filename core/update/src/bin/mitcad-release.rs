@@ -10,9 +10,9 @@ use std::path::Path;
 use std::process::ExitCode;
 
 use mitcad_update::{
-    BrowserPackage, MANIFEST_FORMAT, MANIFEST_VALIDITY_DAYS, Manifest, TrustedKeys, assess,
-    date_text, parse_date, parse_version, public_key, sign_browser_package, sign_file, signing_key,
-    today,
+    BrowserPackage, MANIFEST_FORMAT, MANIFEST_VALIDITY_DAYS, Manifest, TRIAL_MANIFEST_FORMAT,
+    TRIAL_VALIDITY_DAYS, TrialManifest, TrustedKeys, assess, date_text, parse_date, parse_version,
+    public_key, sign_browser_package, sign_file, sign_trial_file, signing_key, today,
 };
 
 const USAGE: &str = "\
@@ -42,10 +42,25 @@ Usage:
   mitcad-release browser --manifest FILE --key PUBLIC-KEY --platform PLATFORM --abi ABI
       Prints the browser package of the platform and interface the
       manifest lists (version, CEF, fingerprint, URL), or nothing.
+  mitcad-release trial-public-key
+      Prints the public key of the trial key (packaging/trial-key.txt).
+  mitcad-release trial-manifest --channel NAME --version VERSION
+                                --kind prerelease|untested --base RELEASE
+                                [--date YYYY-MM-DD] [--expires YYYY-MM-DD]
+                                [--asset PLATFORM FILE]... --out FILE
+      Signs each file as the trial's file for its platform and writes the
+      signed manifest of a trial version for its MitCad Cloud channel
+      (mitcad#5973). RELEASE is the release the trial was made from; the
+      expiry defaults to 30 days from today.
+  mitcad-release trial-verify --manifest FILE --channel NAME --key PUBLIC-KEY
+                              [--asset PLATFORM FILE]...
+      Checks a trial manifest and files against a public key.
 
 The release key (64 hex digits, the Ed25519 seed; for example from
 `openssl rand -hex 32`) is MITCAD_RELEASE_KEY, or the content of the file
-MITCAD_RELEASE_KEY_FILE names.";
+MITCAD_RELEASE_KEY_FILE names. The trial key, another key, is
+MITCAD_TRIAL_KEY or the file MITCAD_TRIAL_KEY_FILE names; only the trial-
+commands use it, and they never use the release key.";
 
 enum Failure {
     Usage(String),
@@ -84,6 +99,12 @@ fn run(args: &[String]) -> Result<(), Failure> {
         "renew" => renew(rest),
         "verify" => verify(rest),
         "browser" => browser(rest),
+        "trial-public-key" if rest.is_empty() => {
+            println!("{}", public_key(&trial_key()?));
+            Ok(())
+        }
+        "trial-manifest" => trial_manifest(rest),
+        "trial-verify" => trial_verify(rest),
         "help" | "--help" | "-h" => {
             println!("{USAGE}");
             Ok(())
@@ -95,12 +116,26 @@ fn run(args: &[String]) -> Result<(), Failure> {
     }
 }
 
-/// The private key from the environment.
+/// The private release key from the environment.
 fn release_key() -> Result<ed25519_dalek::SigningKey, Failure> {
-    let text = if let Some(key) = env::var_os("MITCAD_RELEASE_KEY").filter(|v| !v.is_empty()) {
+    key_from("MITCAD_RELEASE_KEY", "MITCAD_RELEASE_KEY_FILE", "release")
+}
+
+/// The private trial key from the environment: variables of its own, so
+/// that neither key signs the other's manifests by accident.
+fn trial_key() -> Result<ed25519_dalek::SigningKey, Failure> {
+    key_from("MITCAD_TRIAL_KEY", "MITCAD_TRIAL_KEY_FILE", "trial")
+}
+
+fn key_from(
+    variable: &str,
+    file_variable: &str,
+    kind: &str,
+) -> Result<ed25519_dalek::SigningKey, Failure> {
+    let text = if let Some(key) = env::var_os(variable).filter(|v| !v.is_empty()) {
         key.into_string()
-            .map_err(|_| error("MITCAD_RELEASE_KEY is not text"))?
-    } else if let Some(path) = env::var_os("MITCAD_RELEASE_KEY_FILE").filter(|v| !v.is_empty()) {
+            .map_err(|_| error(format!("{variable} is not text")))?
+    } else if let Some(path) = env::var_os(file_variable).filter(|v| !v.is_empty()) {
         fs::read_to_string(&path).map_err(|e| {
             error(format!(
                 "cannot read the key file {}: {e}",
@@ -108,9 +143,9 @@ fn release_key() -> Result<ed25519_dalek::SigningKey, Failure> {
             ))
         })?
     } else {
-        return Err(error(
-            "no release key: set MITCAD_RELEASE_KEY or MITCAD_RELEASE_KEY_FILE",
-        ));
+        return Err(error(format!(
+            "no {kind} key: set {variable} or {file_variable}"
+        )));
     };
     signing_key(&text).map_err(error)
 }
@@ -169,7 +204,7 @@ fn manifest(args: &[String]) -> Result<(), Failure> {
         Some(date) => date.to_string(),
         None => date_text(today()),
     };
-    let expires = expiry(&found)?;
+    let expires = expiry(&found, MANIFEST_VALIDITY_DAYS)?;
     let key = release_key()?;
     let mut assets = BTreeMap::new();
     for (_, values) in found.iter().filter(|(option, _)| *option == "--asset") {
@@ -272,14 +307,14 @@ fn browser(args: &[String]) -> Result<(), Failure> {
     Ok(())
 }
 
-/// `--expires`, checked, or the default validity from today.
-fn expiry(found: &[(&str, &[String])]) -> Result<String, Failure> {
+/// `--expires`, checked, or `days` from today.
+fn expiry(found: &[(&str, &[String])], days: i64) -> Result<String, Failure> {
     match single(found, "--expires") {
         Some(date) if parse_date(date).is_some() => Ok(date.to_string()),
         Some(date) => Err(Failure::Usage(format!(
             "--expires takes a date YYYY-MM-DD, not '{date}'"
         ))),
-        None => Ok(date_text(today() + MANIFEST_VALIDITY_DAYS)),
+        None => Ok(date_text(today() + days)),
     }
 }
 
@@ -317,7 +352,7 @@ fn renew(args: &[String]) -> Result<(), Failure> {
     };
     let path = required("--manifest")?;
     let out = required("--out")?;
-    let expires = expiry(&found)?;
+    let expires = expiry(&found, MANIFEST_VALIDITY_DAYS)?;
     let key = release_key()?;
     let data = fs::read(path).map_err(|e| error(format!("cannot read {path}: {e}")))?;
     let mut manifest = Manifest::read(
@@ -379,6 +414,109 @@ fn verify(args: &[String]) -> Result<(), Failure> {
         let status =
             assess(&manifest, current, mitcad_update::Channel::Stable, "").map_err(error)?;
         println!("for {current}: {status:?}");
+    }
+    Ok(())
+}
+
+/// A trial version's manifest, signed with the trial key (mitcad#5973).
+fn trial_manifest(args: &[String]) -> Result<(), Failure> {
+    let found = options(
+        args,
+        &[
+            ("--channel", 1),
+            ("--version", 1),
+            ("--kind", 1),
+            ("--base", 1),
+            ("--date", 1),
+            ("--expires", 1),
+            ("--asset", 2),
+            ("--out", 1),
+        ],
+    )?;
+    let required = |name: &str| {
+        single(&found, name).ok_or_else(|| Failure::Usage(format!("{name} is required")))
+    };
+    let channel = required("--channel")?.to_string();
+    let version = required("--version")?.to_string();
+    let kind = match required("--kind")? {
+        "prerelease" => mitcad_appinfo::TrialKind::Prerelease,
+        "untested" => mitcad_appinfo::TrialKind::Untested,
+        other => {
+            return Err(Failure::Usage(format!(
+                "--kind takes prerelease or untested, not '{other}'"
+            )));
+        }
+    };
+    let base = required("--base")?.to_string();
+    let out = required("--out")?;
+    let date = match single(&found, "--date") {
+        Some(date) => date.to_string(),
+        None => date_text(today()),
+    };
+    let expires = expiry(&found, TRIAL_VALIDITY_DAYS)?;
+    let key = trial_key()?;
+    let mut assets = BTreeMap::new();
+    for (_, values) in found.iter().filter(|(option, _)| *option == "--asset") {
+        let (platform, file) = (&values[0], Path::new(&values[1]));
+        let asset = sign_trial_file(&channel, &version, platform, file, &key).map_err(error)?;
+        println!(
+            "{platform}: {} ({} bytes, SHA-256 {})",
+            asset.name, asset.size, asset.sha256
+        );
+        assets.insert(platform.clone(), asset);
+    }
+    let manifest = TrialManifest {
+        format: TRIAL_MANIFEST_FORMAT,
+        channel,
+        version,
+        kind,
+        date,
+        expires,
+        base,
+        assets,
+    };
+    let signed = manifest.signed(&key);
+    // What the application reads must pass its checks.
+    let trusted = TrustedKeys::parse(&public_key(&key)).map_err(error)?;
+    TrialManifest::read(signed.as_bytes(), &trusted, &manifest.channel).map_err(error)?;
+    fs::write(out, signed).map_err(|e| error(format!("cannot write {out}: {e}")))?;
+    println!(
+        "{out}: MitCad Trial {} {} signed with {}, expires {}",
+        manifest.channel,
+        manifest.version,
+        public_key(&key),
+        manifest.expires
+    );
+    Ok(())
+}
+
+fn trial_verify(args: &[String]) -> Result<(), Failure> {
+    let found = options(
+        args,
+        &[
+            ("--manifest", 1),
+            ("--channel", 1),
+            ("--key", 1),
+            ("--asset", 2),
+        ],
+    )?;
+    let required = |name: &str| {
+        single(&found, name).ok_or_else(|| Failure::Usage(format!("{name} is required")))
+    };
+    let path = required("--manifest")?;
+    let channel = required("--channel")?;
+    let keys = TrustedKeys::parse(required("--key")?).map_err(error)?;
+    let data = fs::read(path).map_err(|e| error(format!("cannot read {path}: {e}")))?;
+    let manifest = TrialManifest::read(&data, &keys, channel).map_err(error)?;
+    println!(
+        "{path}: MitCad Trial {channel} {} of {}, expires {}, signature good",
+        manifest.version, manifest.date, manifest.expires
+    );
+    for (_, values) in found.iter().filter(|(option, _)| *option == "--asset") {
+        manifest
+            .verify_file(&values[0], Path::new(&values[1]), &keys)
+            .map_err(|e| error(format!("{}: {e}", values[1])))?;
+        println!("{}: {} file good", values[1], values[0]);
     }
     Ok(())
 }

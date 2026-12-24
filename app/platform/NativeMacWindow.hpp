@@ -333,6 +333,9 @@ struct NativeMacWindowCallbacks {
   // left it (empty; mitcad#1379): the view paints the places of the
   // feature's notices meanwhile, as over the Qt band.
   std::function<void(const QString&)> messageNoticeHovered;
+  // The pointer came over the text of the band's message shown in full, or
+  // left it (mitcad#6253): the message does not fade meanwhile.
+  std::function<void(bool)> messageTextHovered;
 };
 
 #ifdef MITCAD_MAC_UI

@@ -35,8 +35,8 @@ struct SettingsGroup {
   bool defaultOn;    // checked by default in Export Settings
 };
 // Every group, in the dialogs' order: Preferences, Navigation and 3D mouse,
-// Keyboard shortcuts, Pins, Ribbon and panels, Library sources, Recent
-// files (off), Folders and programs (off).
+// Keyboard shortcuts, Pins, Ribbon and panels, Library sources, My
+// Library, Recent files (off), Folders and programs (off).
 const QList<SettingsGroup>& settingsGroups();
 // The group's entry; nullptr for an id that is not one.
 const SettingsGroup* settingsGroup(const QString& id);
@@ -71,11 +71,26 @@ struct SettingsFileContents {
 // The problem in words, for a message box ("" for None).
 QString settingsFileProblemText(const SettingsFileContents& contents);
 
-// Writes the settings of `groups` in `from` to `path` (replacing the
-// file). False with `error` in words when the file cannot be written.
+// My Library's symbols and thread lists (mitcad#6225) in the group
+// "my_library": files of the user library's folder, not settings, so they
+// are carried as values under this prefix, `myLibrary/symbols/<file>` and
+// `myLibrary/threads/<file>`, each with its file's text. `folder` empty or
+// not there: none.
+inline constexpr const char* kMyLibraryPrefix = "myLibrary/";
+QMap<QString, QVariant> myLibraryValues(const QString& folder);
+// Writes an import's files (SettingsImportPlan::myLibrary) into `folder`,
+// in place of those of the same names; the others stay. False with `error`
+// in words at the first that cannot be written; `count` is how many were.
+bool writeMyLibraryFiles(const QString& folder, const QMap<QString, QString>& files, QString* error,
+                         int* count = nullptr);
+
+// Writes the settings of `groups` in `from`, with `library` (myLibraryValues)
+// for the group my_library, which the file names only when it holds any, to
+// `path` (replacing the file). False with `error` in words when the file
+// cannot be written.
 // `count` is the number of settings written.
 bool writeSettingsFile(const QSettings& from, const QStringList& groups, const QString& path, QString* error,
-                       int* count = nullptr);
+                       int* count = nullptr, const QMap<QString, QVariant>& library = {});
 // Reads a settings file; `problem` says why nothing can be imported.
 SettingsFileContents readSettingsFile(const QString& path);
 
@@ -111,6 +126,10 @@ struct SettingsImportPlan {
   QMap<QString, QVariant> write;
   QStringList remove;
   QList<SkippedSettingsPath> skipped;
+  // My Library's files, by their place in its folder ("symbols/s1.json"):
+  // added to this computer's, none of whose others are removed. Only plain
+  // names of its two folders are taken from a file.
+  QMap<QString, QString> myLibrary;
 };
 using PathExists = std::function<bool(const QString& path)>;
 SettingsImportPlan planSettingsImport(const SettingsFileContents& contents, const QStringList& groups,

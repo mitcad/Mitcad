@@ -13,6 +13,7 @@
 #include <QStringList>
 #include <QVector>
 
+#include "MessageBandTime.hpp"
 #include "NoticeLevel.hpp"
 
 namespace mitcad {
@@ -92,6 +93,13 @@ struct MessageEntry {
 // - Hints, progress, information and successes fade after 6 s, a warning
 //   after 10 s (expire); an error stays until the user closes it (close)
 //   or starts the next command (commandStarted).
+// - Those times are the default of Preferences › Display › Keep messages
+//   in the band (mitcad#6253, setBandTime): 15 s and a warning 25 s, or
+//   until closed, when no message fades and a cleared status line leaves
+//   the message too: it stays until its ×, until a newer message of the
+//   same or a higher level takes its place, or until what it is about
+//   takes it away (clear, withdraw, sourceClosed). An error and a message
+//   with a button keep their own rule.
 // - Faded or closed, the band shows the latest message as a one-line stub,
 //   which opens the history, when that message is a problem (a warning or
 //   an error) or came with a button (leavesStub). A routine notice (a
@@ -136,13 +144,23 @@ public:
 
   // How long a message of the level is shown in full, in milliseconds; 0
   // for an error, which stays until it is closed or the next command
-  // starts.
-  static int lifetime(NoticeLevel level);
+  // starts, and for every level with MessageBandTime::UntilClosed
+  // (mitcad#6253).
+  static int lifetime(NoticeLevel level, MessageBandTime time = MessageBandTime::Standard);
+  // How long the message shown in full is shown, with the time chosen
+  // (setBandTime); 0 when it does not fade: an error, a message with a
+  // button (mitcad#1416), until closed, or no message in full.
+  int fullLifetime() const;
+  // The time chosen in Preferences (mitcad#6253; Standard by default).
+  // Returns whether it changed.
+  bool setBandTime(MessageBandTime time);
+  MessageBandTime bandTime() const { return m_bandTime; }
 
   // A message: recorded in the history and shown in full unless a problem
   // of a higher level is shown (see above). Returns whether it is shown in
   // full now. An empty text records nothing and turns a message shown in
-  // full that is not a problem into the stub (a cleared status line).
+  // full that is not a problem into the stub (a cleared status line),
+  // unless messages stay until closed (setBandTime).
   // `action`: the label of the message's button (mitcad#1416), or empty;
   // `source`: what raised it (MessageEntry::source), or empty.
   // `subject`: what an error is about (MessageEntry::subject), or empty.
@@ -253,6 +271,7 @@ private:
   bool m_cleared = false;             // no stub until the next message (clear)
   int m_numbered = 0;                 // the last entry's number (MessageEntry::number)
   bool m_hintsShown = true;           // hints in the band (setHintsShown, mitcad#4535)
+  MessageBandTime m_bandTime = MessageBandTime::Standard; // setBandTime, mitcad#6253
 };
 
 } // namespace mitcad

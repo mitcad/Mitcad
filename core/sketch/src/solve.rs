@@ -721,7 +721,7 @@ impl Built {
                             }
                         }
                     }
-                    vec![s]
+                    s
                 }
                 _ => built
                     .constraint(&c.kind)
@@ -1614,16 +1614,29 @@ pub(crate) fn planar_dimension(
             b: at(*b)?,
             value,
         },
-        D::HorizontalDistance { a, b, signed } => S::HorizontalDistance {
+        // The stored direction (mitcad#5804): `b - a` at the value, or
+        // `a - b`. One whose direction is still to be read (never one the
+        // model settled) holds its size on the side its point is.
+        D::HorizontalDistance {
+            a,
+            b,
+            signed,
+            reversed,
+        } => S::HorizontalDistance {
             a: at(*a)?,
             b: at(*b)?,
-            value,
+            value: if *reversed { -value } else { value },
             signed: *signed,
         },
-        D::VerticalDistance { a, b, signed } => S::VerticalDistance {
+        D::VerticalDistance {
+            a,
+            b,
+            signed,
+            reversed,
+        } => S::VerticalDistance {
             a: at(*a)?,
             b: at(*b)?,
-            value,
+            value: if *reversed { -value } else { value },
             signed: *signed,
         },
         D::PointLineDistance { point, line } => S::PointLineDistance {
@@ -1830,8 +1843,8 @@ pub fn measure(kind: &DimensionKind, solved: &Solved) -> Option<f64> {
     };
     Some(match kind {
         D::Distance { a, b } => dist(at(a)?, at(b)?),
-        D::HorizontalDistance { a, b, signed } => signed_or_abs(at(b)?[0] - at(a)?[0], *signed),
-        D::VerticalDistance { a, b, signed } => signed_or_abs(at(b)?[1] - at(a)?[1], *signed),
+        D::HorizontalDistance { a, b, .. } => directed(at(b)?[0] - at(a)?[0], kind),
+        D::VerticalDistance { a, b, .. } => directed(at(b)?[1] - at(a)?[1], kind),
         D::PointLineDistance { point, line: l } => point_line(at(point)?, line(l)?),
         D::LineDistance { a, b } => {
             let (b0, b1) = line(b)?;
@@ -1990,9 +2003,15 @@ pub fn measure(kind: &DimensionKind, solved: &Solved) -> Option<f64> {
     })
 }
 
-/// A signed dimension's offset as it is, another one's size.
-fn signed_or_abs(offset: f64, signed: bool) -> f64 {
-    if signed { offset } else { offset.abs() }
+/// A horizontal or vertical distance's measure of the offset `b - a`
+/// (mitcad#5804): the offset in its stored direction, or the size for one
+/// whose direction is still to be read.
+fn directed(offset: f64, kind: &DimensionKind) -> f64 {
+    match kind.stored_direction() {
+        Some(true) => -offset,
+        Some(false) => offset,
+        None => offset.abs(),
+    }
 }
 
 /// [`measure`], also of a spacing dimension: the size of its equal

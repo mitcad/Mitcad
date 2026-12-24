@@ -75,9 +75,7 @@ type_row() {
 }
 # refused: fails when the model refused a change of the texture.
 refused() {
-  if tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -q "Appearance walnut_veneer texture .* refused"; then
-    ui_fail "$1: refused: $(grep "Appearance walnut_veneer texture .* refused" "$UI_LOG" | tail -1)"
-  fi
+  ui_expect_none -E "Appearance walnut_veneer texture .* refused" "$1: not refused"
 }
 
 ui_start_display
@@ -194,10 +192,7 @@ ui_step "View > Rendered"               ui_command "Rendered"
 ui_expect_new "Render worker ready: Cycles" "the worker runs Cycles" 30
 ui_expect_new "Render body F1.b0: appearance walnut_veneer" "the box goes in the appearance"
 expect_done "the view rendered"
-if tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -qE "cannot read the texture image|a texture image is not drawn|map is left out"; then
-  ui_fail "an image of the set is said to be missing"
-fi
-echo "ok   every image of the set is read"
+ui_expect_none -E "cannot read the texture image|a texture image is not drawn|map is left out" "every image of the set is read"
 ui_step "leave the rendered view"       ui_command "Rendered"
 
 ui_finish "a texture's images one row each"

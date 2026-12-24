@@ -4,15 +4,16 @@
 //! from R2007 on and read back, has them, its context data object at its
 //! own scale with the multileader's layout, and written again from what
 //! was read the same groups once more; R2000 and R2004 leave the
-//! multileader and its context data out, counted, and keep the style. The
-//! format's own drawing with annotative multileaders
-//! (`MITCAD_DWG_SAMPLES`) comes back with every one of them.
+//! multileader, its context data and its style out, counted. A file a
+//! drawing gives has them in R2007, and the style in every later version
+//! too ([`refused`]). The format's own drawing with annotative
+//! multileaders (`MITCAD_DWG_SAMPLES`) comes back with every one of them.
 
 use mitcad_dxf::Pair;
 
 use super::*;
-// The multileaders' layouts: written too, though left out of a file
-// ([`refused`]).
+// The multileaders' layouts: written too in the versions whose files
+// leave them out ([`refused`]).
 use super::write_refused_too as write;
 use crate::to_dxf::convert;
 
@@ -197,15 +198,11 @@ fn same(a: &[Pair], b: &[Pair]) -> bool {
         })
 }
 
-/// With `MITCAD_DXF_PROBE_DIR` set, a file written is kept there under
-/// `4877/` as `layout-<name>-<version>.dwg` (its layout, though a file
-/// written leaves it out) for a strict reader's check.
+/// Keeps a file as a layout's probe ([`super::probe_file_tests`]):
+/// `layout-<name>-<version>.dwg`, though a drawing's file may leave the
+/// layout out.
 fn keep(name: &str, v: Version, bytes: &[u8]) {
-    if let Some(dir) = std::env::var_os("MITCAD_DXF_PROBE_DIR") {
-        let dir = std::path::PathBuf::from(dir).join("4877");
-        std::fs::create_dir_all(&dir).unwrap();
-        std::fs::write(dir.join(format!("layout-{name}-{}.dwg", v.name())), bytes).unwrap();
-    }
+    super::probe_file_tests::keep(&format!("layout-{name}"), v, bytes);
 }
 
 /// The multileader, its style and its context data object come back in
@@ -265,11 +262,14 @@ fn multileaders_with_their_styles_and_context_data_come_back() {
         assert_eq!(number(s, 93), ORANGE as f64, "{v}");
         assert_eq!(number(s, 94), BLUE as f64, "{v}");
         assert_eq!(number(s, 45), 3.5, "{v}");
-        // A style of R2007 marked as laid out in the new format (its text
-        // angle type and always-left alignment written), by its
-        // application's data (1070: 2), the application made.
-        let marked = value(s, 1001) == Some(mleader::NEW_FORMAT_APP) && number(s, 1070) == 2.0;
-        assert_eq!(marked, v == Version::R2007, "{v}: {s:?}");
+        // A style and a multileader of R2007 marked as laid out in the new
+        // format (a style's text angle type and always-left alignment
+        // written), by their application's data (1070: 2), the application
+        // made.
+        for r in [s, m] {
+            let marked = value(r, 1001) == Some(mleader::NEW_FORMAT_APP) && number(r, 1070) == 2.0;
+            assert_eq!(marked, v == Version::R2007, "{v}: {r:?}");
+        }
         if v == Version::R2007 {
             let app = recs
                 .iter()
@@ -306,18 +306,98 @@ fn multileaders_with_their_styles_and_context_data_come_back() {
     }
 }
 
-/// A file of R2000 or R2004 has no multileaders: the multileader and its
-/// context data are left out, each counted (the drafting crate's writer
-/// gives such a file leaders instead, [`mleader::BEFORE_R2007`]); the
-/// style is written in R2004 and left out of R2000, which has none
-/// ([`super::table::BEFORE_R2004`]), and the file reads.
+/// A multileader without scales of its own (mitcad#6406): no extension
+/// dictionary and no context data object. Kept for a strict reader as
+/// `4877/layout-mleader-alone-<version>`, beside the whole one
+/// (`layout-mleader-…`) and the drawing as a file has it
+/// (`layout-mleader-none-…`), to tell which record a refusal is about.
 #[test]
-fn r2000_and_r2004_leave_multileaders_out_but_keep_their_styles() {
+fn a_multileader_without_context_data_objects_comes_back() {
+    let all = drawing();
+    let mut pairs: Vec<Pair> = Vec::new();
+    let mut k = 0;
+    while k < all.len() {
+        let end = all[k + 1..]
+            .iter()
+            .position(|p| p.code == 0)
+            .map_or(all.len(), |p| k + 1 + p);
+        let record = &all[k..end];
+        k = end;
+        let handle = value(record, 5).unwrap_or_default();
+        if matches!(handle, "51" | "52" | "55" | "56") {
+            continue;
+        }
+        let mut dictionary = false;
+        for p in record {
+            dictionary |= p.code == 102 && p.value == "{ACAD_XDICTIONARY";
+            if !dictionary {
+                pairs.push(Pair {
+                    code: p.code,
+                    value: p.value.clone(),
+                    line: 0,
+                });
+            }
+            dictionary &= p.code != 102 || p.value != "}";
+        }
+    }
+    for v in VERSIONS.into_iter().filter(|v| mleader::written_in(*v)) {
+        let written = write(&pairs, &options(v)).unwrap_or_else(|e| panic!("{v}: {e}"));
+        keep("mleader-alone", v, &written.bytes);
+        let again = convert(&written.bytes).unwrap_or_else(|e| panic!("{v}: {e}"));
+        assert_eq!(again.failed, 0, "{v}: {:?}", again.warnings);
+        let recs = records(&again.pairs);
+        let m = record(&recs, "MULTILEADER", "50").unwrap_or_else(|| panic!("{v}: lost"));
+        assert!(!m.iter().any(|p| p.value == "{ACAD_XDICTIONARY"), "{v}");
+        let inner = context_of(after(m, "AcDbMLeader"));
+        assert_eq!(value(inner, 304), Some("Note"), "{v}");
+        assert_eq!(again.kept_raw.get("MULTILEADER"), None, "{v}");
+    }
+}
+
+/// The file a drawing gives has the multileader, its style and its
+/// context data in R2007; from R2010 on it has the style, and leaves the
+/// multileader and its context data out, each counted and said.
+#[test]
+fn a_file_has_its_multileaders_in_r2007_and_their_styles_from_r2007_on() {
+    let pairs = drawing();
+    for v in VERSIONS.into_iter().filter(|v| mleader::written_in(*v)) {
+        let written = super::write(&pairs, &options(v)).unwrap_or_else(|e| panic!("{v}: {e}"));
+        if refused("MULTILEADER", v) {
+            keep("mleader-none", v, &written.bytes);
+        }
+        let again = convert(&written.bytes).unwrap_or_else(|e| panic!("{v}: {e}"));
+        assert_eq!(again.failed, 0, "{v}: {:?}", again.warnings);
+        let recs = records(&again.pairs);
+        for (kind, handle) in [
+            ("MULTILEADER", "50"),
+            ("MLEADERSTYLE", "60"),
+            ("ACDB_MLEADEROBJECTCONTEXTDATA_CLASS", "56"),
+        ] {
+            let has = v == Version::R2007 || kind == "MLEADERSTYLE";
+            assert_eq!(record(&recs, kind, handle).is_some(), has, "{v}: {kind}");
+            let left = written.left_out.get(kind);
+            assert_eq!(left, (!has).then_some(&1), "{v}: {kind}");
+        }
+        assert_eq!(
+            written.warnings.iter().any(|w| w.contains(REFUSED)),
+            v > Version::R2007,
+            "{v}: {:?}",
+            written.warnings
+        );
+    }
+}
+
+/// A file of R2000 or R2004 has no multileaders: the multileader, its
+/// context data and its style are left out, each counted (the drafting
+/// crate's writer gives such a file leaders instead,
+/// [`mleader::BEFORE_R2007`]), and the file reads.
+#[test]
+fn r2000_and_r2004_leave_multileaders_and_their_styles_out() {
     let pairs = drawing();
     for v in [Version::R2000, Version::R2004] {
         let written = write(&pairs, &options(v)).unwrap_or_else(|e| panic!("{v}: {e}"));
         keep("mleader-groups", v, &written.bytes);
-        for kind in ["MULTILEADER", "ACDB_MLEADEROBJECTCONTEXTDATA_CLASS"] {
+        for kind in KINDS {
             assert_eq!(
                 written.left_out.get(kind),
                 Some(&1),
@@ -325,12 +405,6 @@ fn r2000_and_r2004_leave_multileaders_out_but_keep_their_styles() {
                 written.left_out
             );
         }
-        assert_eq!(
-            written.left_out.contains_key("MLEADERSTYLE"),
-            v < Version::R2004,
-            "{v}: {:?}",
-            written.left_out
-        );
         assert!(
             written
                 .warnings
@@ -344,16 +418,7 @@ fn r2000_and_r2004_leave_multileaders_out_but_keep_their_styles() {
         assert_eq!(again.entities.get("MULTILEADER"), None, "{v}");
         assert!(!again.kept_raw.contains_key("MLEADERSTYLE"), "{v}");
         let recs = records(&again.pairs);
-        if v < Version::R2004 {
-            assert!(record(&recs, "MLEADERSTYLE", "60").is_none(), "{v}");
-            continue;
-        }
-        let s = record(&recs, "MLEADERSTYLE", "60").unwrap_or_else(|| panic!("{v}: no style"));
-        assert_eq!(value(s, 3), Some("Notes of the fixture"), "{v}");
-        assert_eq!(number(s, 91), BY_BLOCK as f64, "{v}");
-        assert_eq!(number(s, 94), BLUE as f64, "{v}");
-        assert_eq!(number(s, 45), 3.5, "{v}");
-        assert_eq!(number(s, 93) as i64 as u32, ORANGE as u32, "{v}");
+        assert!(record(&recs, "MLEADERSTYLE", "60").is_none(), "{v}");
     }
 }
 

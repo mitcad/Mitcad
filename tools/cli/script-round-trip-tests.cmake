@@ -9,6 +9,14 @@
 # export leaves imported bodies out or refuses the design in words, or the
 # script needs a file or an option its own test gives it) is skipped with
 # exit status 5, and the output says why.
+# A script's simulation studies are not solved for it: the design is built
+# without the solves, the use of their results and the expectations, which
+# the script's own test checks (script_export::unsolved_script). Only a
+# script that makes a feature of a result is run whole.
+# A new script that only its test's own opened design can run (`run --open`,
+# a reported design) goes into tests/opened-design/ instead: the glob below
+# takes no subfolder, so no round trip that could only be skipped is
+# registered for it (mitcad#6052).
 #
 # Included from tools/cli/CMakeLists.txt inside its BUILD_TESTING block.
 
@@ -20,12 +28,17 @@ add_test(NAME cli.export_script
           "-DWORK=${CMAKE_CURRENT_BINARY_DIR}/export-script" -P "${CMAKE_CURRENT_SOURCE_DIR}/export-script-test.cmake")
 set_tests_properties(cli.export_script PROPERTIES TIMEOUT 300)
 
+# One time limit for the whole family, 400 s times MITCAD_TEST_TIME_SCALE, with
+# no exceptions: no round trip that passes takes that long (the slowest pass
+# of a week of checks took 338 s), so one that runs into it has become slower
+# or hangs. A script whose round trip needs more gets a smaller design, not a
+# higher limit.
 file(GLOB round_trip_scripts CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/tests/*.json")
 foreach(path IN LISTS round_trip_scripts)
   get_filename_component(script "${path}" NAME_WE)
   add_test(NAME cli.script_round_trip.${script} COMMAND mitcad-cli export-script "${path}" --check)
   set_tests_properties(cli.script_round_trip.${script} PROPERTIES
-    SKIP_RETURN_CODE 5 TIMEOUT 900 LABELS script_round_trip RESOURCE_LOCK cli_script_${script})
+    SKIP_RETURN_CODE 5 TIMEOUT 400 LABELS script_round_trip RESOURCE_LOCK cli_script_${script})
 endforeach()
 
 # A round trip runs its script's commands, file exports too, in the same

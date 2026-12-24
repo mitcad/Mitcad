@@ -5,8 +5,9 @@
 # entry point by name (tools/test-bundle/bundled_test.hpp) and each ctest
 # runs `<bundle> <name> [arguments]`: one test in a process of its own, so
 # tests share no state (the kernel's globals, the environment, the working
-# directory) and a crash ends only its own test. A bundle links the same
-# static libraries as the application.
+# directory) and a crash ends only its own test. A bundle names the same
+# libraries as the application; a Linux debug build links them as one shared
+# library (cmake/SharedCore.cmake, mitcad#2042).
 #
 # A test of a bundle is registered in a file of its own,
 # <folder>/<test file's stem>.cmake (geometry/tests/bundled, app/tests/bundled,

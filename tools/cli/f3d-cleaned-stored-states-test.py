@@ -53,8 +53,8 @@ core/import/docs/f3d-fallbacks.md "The bands measured on their faces"):
   close it); the item fell back.
 - The other items as they are: parametric, Fillet2 (item 40) skipped (it
   left the bodies as they were in the file). Fillet1 (item 37) is
-  mitcad#5042's (cli.f3d_frame_corner_roundings): its outcome is printed,
-  not asked for.
+  mitcad#5042's (f3d-frame-corner-roundings-test.py): its outcome is
+  printed, not asked for.
 
 The import runs with MITCAD_IMPORT_TRACE set, and the cleaning's lines of
 its trace are always printed (the first wanted item of mitcad#5157): each
@@ -62,25 +62,19 @@ stored body's faces taken out, and each face taken out or kept up to four
 times the tolerance wide, with its width (on its face, with the width
 between its edges' 3D curves, where measured there), length, area and why
 it was kept; a body whose shell did not close again with the same lines.
-The whole output is in <work>/import-output.txt.
 
-Skipped when the design is not there.
+This is a check of the import cli.f3d_frame_corner_roundings makes of the
+design (mitcad#6053; f3d-frame-corner-roundings-test.py runs it): it was the
+test cli.f3d_cleaned_stored_states, which imported the design a second time.
 
-  python3 f3d-cleaned-stored-states-test.py --cli <mitcad-cli> --work <folder>
+  python3 f3d-cleaned-stored-states-test.py --report <report.json>
+      --output <the import's output, its trace with it>
 """
 
 import argparse
-import hashlib
 import json
-import os
 import sys
 
-from reported_designs import timed_run
-
-LABEL = "f3d cleaned stored states"
-DESIGN_ID = "920a1cef"
-# (Only files of the design's size are hashed.)
-BYTES = 524412
 ITEMS = 50
 REVOLVE = 34
 EXTRUDE = 36
@@ -131,29 +125,6 @@ def cleaning_lines(output):
             if (line.startswith(TRACE_FIRST) and TRACE_BODY in line) or TRACE_BAND in line]
 
 
-def find_design():
-    """The design under MITCAD_F3D_BACKUP or MITCAD_F3D_CORPUS (each one
-    folder or several separated by ':' or ';'), or None."""
-    folders = []
-    for variable in ("MITCAD_F3D_BACKUP", "MITCAD_F3D_CORPUS"):
-        for folder in os.environ.get(variable, "").replace(";", ":").split(":"):
-            if folder and os.path.isdir(folder):
-                folders.append(folder)
-    for folder in folders:
-        for root, dirs, files in os.walk(folder):
-            dirs.sort()
-            for name in sorted(files):
-                if not name.lower().endswith(".f3d"):
-                    continue
-                path = os.path.join(root, name)
-                if os.path.getsize(path) != BYTES:
-                    continue
-                with open(path, "rb") as f:
-                    if hashlib.sha256(f.read()).hexdigest()[:8] == DESIGN_ID:
-                        return path
-    return None
-
-
 def short(item):
     """One line of an item for a failure or a note."""
     keys = ("index", "name", "type", "outcome", "verified", "input_provenance",
@@ -164,30 +135,12 @@ def short(item):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--cli", required=True)
-    parser.add_argument("--work", required=True)
+    parser.add_argument("--report", required=True)
+    parser.add_argument("--output", required=True)
     options = parser.parse_args()
-    work = os.path.abspath(options.work)
-    os.makedirs(work, exist_ok=True)
-    design = find_design()
-    if design is None:
-        print(f"{LABEL}: skipped (no design {DESIGN_ID} in MITCAD_F3D_BACKUP or "
-              f"MITCAD_F3D_CORPUS)")
-        return 0
-
-    imported = os.path.join(work, "imported.mitcad")
-    report_path = os.path.join(work, "report.json")
-    output_path = os.path.join(work, "import-output.txt")
-    done = timed_run("import", [options.cli, "import-f3d", design, "--save", imported,
-                                "--report", report_path, "--hang-limit", "900"],
-                     env=dict(os.environ, MITCAD_IMPORT_TRACE="1"))
-    output = (done.stdout or "") + (done.stderr or "")
-    with open(output_path, "w", encoding="utf-8") as f:
-        f.write(output)
-    if done.returncode != 0:
-        print(f"FAIL the import failed ({done.returncode}):\n{output[-4000:]}")
-        return 1
-    with open(report_path, encoding="utf-8") as f:
+    with open(options.output, encoding="utf-8") as f:
+        output = f.read()
+    with open(options.report, encoding="utf-8") as f:
         report = json.load(f)["designs"][0]
 
     failures = []
@@ -246,7 +199,7 @@ def main():
     for line in trace[:TRACE_LINES]:
         print(f"trace {line[:400]}")
     if len(trace) > TRACE_LINES:
-        print(f"trace ({len(trace) - TRACE_LINES} lines more in {output_path})")
+        print(f"trace ({len(trace) - TRACE_LINES} lines more in {options.output})")
 
     if failures:
         # What explains it too: the replay's word on its bodies.

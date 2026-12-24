@@ -3,7 +3,8 @@
 //! may name, in braces as a title block field does, a parameter
 //! (`{param:Length}`) or another property of the same owner (`{Key}`,
 //! `{Set/Key}`), the computed ones included (`{Mass}`, `{Volume}`,
-//! `{Area}`, `{Thickness}`). The value is stored as written; wherever it
+//! `{Area}`, `{Thickness}`, `{File name}`, mitcad#6006). The value is
+//! stored as written; wherever it
 //! is read (Property Sets, the bills of materials, title blocks, Find in
 //! Design) it is filled in, a mass, area or volume with the design's
 //! decimals of physical quantities. A name that names nothing stays as

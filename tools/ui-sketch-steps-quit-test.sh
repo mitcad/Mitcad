@@ -31,8 +31,9 @@ cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 # A folder of its own under build/, written over by the next run.
 work=$root/build/ui-sketch-steps-quit
 mkdir -p "$work"
+# Without the design locks of a run stopped while its design was open (mitcad#6030).
+ui_clear_design_locks "$work"
 trap 'ui_cleanup' EXIT
-export MITCAD_TEST_STEP_MS=100
 export MITCAD_TEST_WORK=$work
 "$cli" run "$here/ui-scripts/sketch-steps-above.json" --save "$work/sketch-steps-quit.mitcad" || exit 1
 ui_start_display

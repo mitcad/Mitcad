@@ -11,6 +11,7 @@
 //! Lengths are millimetres and feeds millimetres per minute throughout;
 //! a post-processor writes inches when asked.
 
+pub mod clamp;
 pub mod geom;
 pub mod machine;
 pub mod ops;
@@ -36,7 +37,7 @@ pub use geom::{Contour, Region, Vertex};
 pub use machine::{FindingKind, Machine, PlacedFinding, Placement, ToolChanger, check};
 pub use post::{PostProcessor, PostSettings, Units, dialect, dialects, post};
 pub use program::{Coolant, Program, ProgramOp, SpindleDirection};
-pub use tool::{Cutting, Tool, ToolLibrary, ToolShape};
+pub use tool::{Cutting, EntryFeeds, Tool, ToolLibrary, ToolShape};
 pub use toolpath::{CycleKind, DrillCycle, Move, Toolpath};
 // The spindle assembly and its collisions (mitcad#1013, phase 2).
 pub use collision::{
@@ -134,6 +135,7 @@ mod tests {
             spindle_rpm: 18000.0,
             feed: 1200.0,
             plunge_feed: 300.0,
+            ramp_feed: None,
         };
         let heights = Heights {
             clearance: 10.0,
@@ -233,6 +235,8 @@ mod tests {
             table: None,
             lathe: None,
             tool_change_z: None,
+            acceleration: None,
+            corner_tolerance: None,
         };
         // The stock's corner at (100, 100), its top 100 mm down: the clamp
         // is 20 mm off the stock's left side and 20 mm above its top,

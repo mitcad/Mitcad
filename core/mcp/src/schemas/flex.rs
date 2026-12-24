@@ -238,8 +238,9 @@ pub(super) fn spec(name: &str) -> Option<Value> {
             ]
         }),
         "flex.hang_set" => json!({
-            "description": format!("Changes the hanging item's pins, length or damping (one or more of them); changes only the session (no undo step). {HANGING_ITEM} {HANGING}."),
+            "description": format!("Changes the hanging item's pins, length or damping, or lets it hang again from its route (one or more of them); changes only the session (no undo step). {HANGING_ITEM} {HANGING}."),
             "properties": {
+                "restart": flag(false, "Puts the item back along its route and lets it hang again from there; its pins, length and damping stay unless given"),
                 "pins": ids("The nodes pinned; the others are let go"),
                 "length": {"type": "number", "exclusiveMinimum": 0, "description": "The item's length, mm"},
                 "damping": damping("How strongly the air holds it back, 0 to 1")
@@ -247,7 +248,8 @@ pub(super) fn spec(name: &str) -> Option<Value> {
             "required": [],
             "examples": [
                 {"cmd": "flex.hang_set", "length": 320},
-                {"cmd": "flex.hang_set", "pins": ["n1"], "damping": 0.3}
+                {"cmd": "flex.hang_set", "pins": ["n1"], "damping": 0.3},
+                {"cmd": "flex.hang_set", "restart": true}
             ]
         }),
         "flex.hang_lock" => json!({

@@ -1,0 +1,14 @@
+# FieldCraft's crate, vendored unchanged except for this manifest (the
+# workspace's values written out): third_party/fieldcraft/README.md.
+[package]
+name = "fieldcraft-parallel"
+description = "FieldCraft's deterministic data parallelism: fixed work partitions on a thread pool, results independent of the thread count"
+version = "0.10.1"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+rust-version = "1.95"
+publish = false
+
+# The browser build runs everything on the calling thread (same results, no threads).
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+rayon = "1.12"

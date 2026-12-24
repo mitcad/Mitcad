@@ -49,7 +49,7 @@ endif()
 include(cmake/VcpkgCompilerCache.cmake)
 
 project(Mitcad
-  VERSION 0.95.0
+  VERSION 0.96.0
   DESCRIPTION "Open source parametric desktop CAD"
   LANGUAGES CXX)
 mitcad_vcpkg_compiler_cache_done()
@@ -376,6 +376,26 @@ if(MITCAD_UPDATE_TEST_HOOKS)
                  "(MITCAD_UPDATE_TEST_HOOKS); not for a release")
 endif()
 
+# One shared core library for the test programs and mitcad-cli instead of a
+# copy of the core in each (mitcad#2042, cmake/SharedCore.cmake). On in the
+# linux-debug preset, which the dev preset inherits; off by default and in
+# every release preset, and refused on Windows and macOS, in a build that is
+# not a debug build and in a release configure.
+option(MITCAD_SHARED_CORE
+       "Linux debug builds: link the core once, as a library the test programs and mitcad-cli share" OFF)
+include(cmake/SharedCore.cmake)
+mitcad_shared_core_problem("${MITCAD_SHARED_CORE}" "${CMAKE_SYSTEM_NAME}" "${CMAKE_BUILD_TYPE}"
+                           "${mitcad_required_devices}" mitcad_problem)
+if(mitcad_problem)
+  message(FATAL_ERROR "MITCAD_SHARED_CORE is on, but ${mitcad_problem}; configure with -DMITCAD_SHARED_CORE=OFF")
+endif()
+
+# Trial versions (mitcad#5973, docs/updates.md#trial-versions): a package
+# with an identity file beside the program (mitcad-trial.json) is a trial of
+# that file's channel and version, from the same build. Off: the file is
+# ignored and --version prints "trial identity: off".
+option(MITCAD_TRIAL_IDENTITY "Read a trial package's identity file beside the program" ON)
+
 if(WIN32)
   # windows.h must not define min/max macros that break std::min/std::max.
   add_compile_definitions(NOMINMAX WIN32_LEAN_AND_MEAN)
@@ -558,6 +578,43 @@ if(BUILD_TESTING)
       COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/test_ui_failure_line.py")
     set_tests_properties(repo.ui-failure-line PROPERTIES ENVIRONMENT
       "PYTHONDONTWRITEBYTECODE=1;UI_FAILURE_LINE_WORK=${CMAKE_CURRENT_BINARY_DIR}/ui-failure-line-self-test")
+    # The check script's UI step on stand-in tests, nodes and test queue: each
+    # run's start, end and host for the check history, and its phases.
+    add_test(NAME repo.ui-step
+      COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/test_ui_step.py")
+    set_tests_properties(repo.ui-step PROPERTIES
+      ENVIRONMENT "PYTHONDONTWRITEBYTECODE=1;UI_STEP_WORK=${CMAKE_CURRENT_BINARY_DIR}/ui-step-self-test"
+      REQUIRED_FILES
+        "${CMAKE_CURRENT_SOURCE_DIR}/tools/check-all.sh;${CMAKE_CURRENT_SOURCE_DIR}/tools/check-step-order.sh")
+    # The UI tests' fingerprints made in one pass (tools/ui-fingerprints.py)
+    # are the check script's own, byte for byte.
+    add_test(NAME repo.ui-fingerprints
+      COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/test_ui_fingerprints.py")
+    set_tests_properties(repo.ui-fingerprints PROPERTIES
+      ENVIRONMENT "PYTHONDONTWRITEBYTECODE=1;UI_FINGERPRINTS_WORK=${CMAKE_CURRENT_BINARY_DIR}/ui-fingerprints-self-test"
+      REQUIRED_FILES
+        "${CMAKE_CURRENT_SOURCE_DIR}/tools/check-all.sh;${CMAKE_CURRENT_SOURCE_DIR}/tools/check-step-order.sh;${CMAKE_CURRENT_SOURCE_DIR}/tools/ui-fingerprints.py")
+    # The UI test scripts on the test driver's default tick (mitcad#5993,
+    # tools/default-ui-tick.py): its rewrite on fixed cases, and no script
+    # with a copied MITCAD_TEST_STEP_MS=100 without a comment naming the tick.
+    add_test(NAME repo.ui-default-tick
+      COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/default-ui-tick.py"
+        --self-test --check --root "${CMAKE_CURRENT_SOURCE_DIR}")
+    set_tests_properties(repo.ui-default-tick PROPERTIES ENVIRONMENT "PYTHONDONTWRITEBYTECODE=1")
+  endif()
+  # The shared core of the Linux debug builds (mitcad#2042,
+  # cmake/SharedCore.cmake): which configures refuse it and how a program's
+  # libraries are replaced, on made-up values.
+  add_test(NAME repo.shared_core_rules
+           COMMAND "${CMAKE_COMMAND}" -P "${CMAKE_CURRENT_SOURCE_DIR}/tools/shared-core-rules-test.cmake")
+  # What the build made of it: the programs without a copy of the core of
+  # their own, the application without the library, only the core's names
+  # exported.
+  if(MITCAD_SHARED_CORE AND BASH_EXECUTABLE)
+    add_test(NAME repo.shared_core
+             COMMAND "${BASH_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/shared-core-test.sh"
+                     "$<TARGET_FILE:mitcad_core>" "$<TARGET_FILE:mitcad>" "$<TARGET_FILE:mitcad-cli>"
+                     "$<TARGET_FILE:test_core_bridge>" "$<TARGET_FILE:test_geometry_sheet>")
   endif()
   # What the Linux check script runs beside what (mitcad#2886): its
   # decisions, and the order in which tools/check-all.sh starts its steps.
@@ -585,17 +642,37 @@ if(BUILD_TESTING)
     add_test(NAME repo.ui-ribbon-menu
       COMMAND "${BASH_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/check-ui-ribbon-menu.sh"
         "${CMAKE_CURRENT_BINARY_DIR}/ui-ribbon-menu-self-test")
+    # The Linux UI test library wheels a Sketch Palette box into the
+    # palette's view before it clicks it (mitcad#6078).
+    add_test(NAME repo.ui-palette-reveal
+      COMMAND "${BASH_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/check-ui-palette-reveal.sh"
+        "${CMAKE_CURRENT_BINARY_DIR}/ui-palette-reveal-self-test")
     # The port prebuild (mitcad#4806): the configure it runs and what it
     # reports of OCCT's port, with a stand-in cmake.
     add_test(NAME repo.port-prebuild
       COMMAND "${BASH_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/check-port-prebuild.sh"
         "${CMAKE_CURRENT_BINARY_DIR}/port-prebuild-self-test")
+    # The check script's configure before its caller's build lock
+    # (--ports-cached, --configured), with a stand-in cmake.
+    add_test(NAME repo.check-configured
+      COMMAND "${BASH_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/check-configured.sh"
+        "${CMAKE_CURRENT_BINARY_DIR}/check-configured-self-test")
+    # Where the check script's build step runs: here when the machine has the
+    # room (MITCAD_BUILD_ROOM), else on a node, with stand-ins for both.
+    add_test(NAME repo.check-build-place
+      COMMAND "${BASH_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/check-build-place.sh"
+        "${CMAKE_CURRENT_BINARY_DIR}/check-build-place-self-test")
     # The check script's corpus step prints each f3d designs part's header
     # line from its own log (tools/corpus-part-headers.sh), with fixtures
     # from tools/corpus-part-headers-fixtures.txt.
     add_test(NAME repo.corpus-part-headers
       COMMAND "${BASH_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/corpus-part-headers.sh" --self-test
         "${CMAKE_CURRENT_BINARY_DIR}/corpus-part-headers-self-test")
+    # The check log keeps the numbers the tests measured, passed tests' too
+    # (mitcad#6366), with made logs.
+    add_test(NAME repo.check-measured-lines
+      COMMAND "${BASH_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/check-measured-lines.sh"
+        "${CMAKE_CURRENT_BINARY_DIR}/check-measured-lines-self-test")
     # A crash's backtrace beside the test's log (mitcad#5782): the test
     # runner's child that crashes on purpose (SIGSEGV, SIGABRT), run as the
     # check runs a ctest and a UI test, on this machine and on each cluster
@@ -620,6 +697,8 @@ endif()
 # library a few at a time (mitcad#1441). After every add_subdirectory, so
 # that it sees every target.
 include(cmake/RustLinkPool.cmake)
+# The shared core's programs first: they no longer link the Rust library.
+mitcad_use_shared_core()
 mitcad_pool_rust_links()
 
 # The time scale of a slower machine (mitcad#2683): every ctest's timeout

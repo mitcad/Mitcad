@@ -141,7 +141,14 @@ with`).
   Italian part shares a class with, and an older part's later extrusions
   stayed of an unknown type (mitcad#2930; on the corpus, 34 nodes change,
   13 holes, 7 planes and 2 extrusions from no class, 12 extrusions
-  between extrusion classes, none of another kind). A node whose class stays unresolved
+  between extrusion classes, none of another kind). A feature's code tells
+  classes apart too: its lowest bit is set for a split line and a chamfer
+  and never for a fillet, a draft, a point, an axis or a coordinate system
+  (the declared nodes of 1598 parts); a feature whose low 16 bits are 0 and
+  whose class stays open among planes, axes, points, coordinate systems
+  and annotations alone changes no body whichever it is
+  (`archive::REFERENCE_GEOMETRY`; the coordinate systems of NIST's CTC 2,
+  CTC 4 and FTC 8 named after their datums, `DEF`, mitcad#2930). A node whose class stays unresolved
   changes no body when its default name says so (a plane, a folder's end,
   an attribute, a parameter, a coordinate system, a reference dimension
   `RD2`, an equation's `Value`). A name of digits alone is a parameter's
@@ -175,7 +182,13 @@ with`).
   two splines now replay). A curve written twice (an arc in both senses,
   a line drawn on a construction line's ends) is kept once, drawn where
   either copy is: a bar's outline closed by a line on a construction
-  line's points otherwise stayed open. The plane is
+  line's points otherwise stayed open. A thin line (kind words 5, 1, 1)
+  without a segment id is an aid the sketch was laid out with, and
+  construction geometry, where the drawn curves with an id close on their
+  own (`without_drawing_aids`: of the 415 outlines of 1575 parts that do,
+  304 have such lines; taken as drawn, one of NIST's FTC 9 cut a sliver
+  off the base's outline, and the corner its Fillet1 rounds went with it,
+  mitcad#2930). The plane is
   the last block of the sketch's span: a flag byte, the rotation (its
   columns the sketch's axes; absent on the front plane), the translation
   t and the scale 1.0 before a fixed trailer; the plane's origin is −R·t
@@ -280,8 +293,12 @@ with`).
   nothing the other way, none lost). A blind cut whose regions the stored
   bodies show emptied alike on both sides of its sketch (the replay's
   `Importer::cut_both_sides`, set where it chooses the regions) is tried
-  with its distance both ways first: a second direction is not read (one
-  distance stored; 5 turned tool holders cut across, mitcad#2930). A cut
+  with its distance both ways first: these keep one distance (5 turned
+  tool holders cut across, mitcad#2930). An extrusion with a depth for
+  each side of its sketch keeps them as `D1` and `D2`; its end condition's
+  byte 2 is then 0 and the second side's type, a u32 at 20, blind
+  (`design::blind_both_ways`, NIST's FTC 6 and CTC 2). Other second sides
+  (through all, up to a face) are not read. A cut
   up to a planar face parallel to its sketch is tested for the regions it
   emptied down to that face, as a blind cut is down to its depth (four
   processor bars' slot cut up to an earlier rebate's floor took every
@@ -424,7 +441,10 @@ with`).
   lists contours only) and, where M is not 0, an object array
   (`suObArray`) of M contours (`moSketchChain_c`: a u16 count and that
   many u32 segment ids, a loop of whole curves, then a tail; a chooser
-  can list both regions and contours, and a contour can be open). A
+  can list both regions and contours, and a contour can be open). In
+  newer files (NIST's FTC 7 and FTC 10, mitcad#2930) an edge ends four
+  bytes later, and an entry of kind 2 that names no segment is no curve of
+  the region. A
   first use keeps its chooser in its sketch's span (from the sketch's
   node to the extrusion's). Each region keeps, after its edges, one box
   object: a u32 1, the region's box centre (3 doubles, metres, model
@@ -536,7 +556,11 @@ with`).
   stored bodies holding no face of the additions before it, while some
   stored body holds theirs, made a body of its own (its "merge result"
   off, which is not read): it comes in as a new body (`own_body`; a
-  sprocket's jaws, a welder frame's second body). A pattern of a new-body
+  sprocket's jaws, a welder frame's second body). Any other addition joins
+  the bodies before it where it touches one, else it too is a body of its
+  own until a later addition touches both; the replay sees which
+  (`_join_or_new_body`; NIST's FTC 6: a ball turned above the plate, then a
+  rod from the plate up to the ball). A pattern of a new-body
   extrusion with a cut, whose cut's copies keep to the bodies the cut
   changed, cuts each copy of the body too (the model's patterns,
   mitcad#2930: a split bearing's halves).
@@ -614,7 +638,10 @@ with`).
   item adds material and no history state settles it (the replay's
   `Importer::revolved_set`; 12 parts, among them tool holders whose ring
   is drawn as a rectangle on the outline's edge, a region of its own,
-  mitcad#2930).
+  mitcad#2930). A full turn that cuts takes the regions it emptied: fewer
+  than half of the turned points with material before it keep it in the
+  final bodies (NIST's FTC 6: a half circle on a face, cut as half a ball,
+  where the replay took the rest of the face).
 - **Sketch texts** (`moDimText_c`, `history::text`): the record keeps
   the string (length-prefixed UTF-16), a character format
   (`utCharFormat_c`: the font's name and the capitals' height, metres)
@@ -676,7 +703,20 @@ with`).
   `Глубина сквозного отверстия` are read as `Thru Hole Dia.` and `Thru
   Hole Depth`, and close the hole's sketches as those do (mitcad#4797: a
   Russian sheet metal part's three holes had no diameter read, and its
-  second hole took the next cut's sketch). A hole whose centres lie on no stored planar face (drilled
+  second hole took the next cut's sketch). After the sizes comes the
+  hole's record: its type (a u32: 200s and 210s counterbores, 220s drilled
+  holes, 230s through holes, 240s and 250s tapped ones), two u32s, its
+  standard, screw and size as strings, and after an empty string and a
+  u32 0 the depth it was cut to at each of its points
+  (`archive::hole_depths`). That depth equals the hole's size, except on
+  through holes that leave by a round or an open face: their size is the
+  depth where their axis meets that face, and the record's goes on to the
+  far side of their rim (7 holes of CTC 2, FTC 7 and FTC 10; none of 700
+  other parts), so a through hole takes the record's where it is more. A
+  through hole has no drill point (no `Drill Angle`; every blind one has
+  it) and comes in with a flat end (FTC 10's 14 holes up to the bores
+  across them had a drill point's cone left in the bore, mitcad#2930). A
+  hole whose centres lie on no stored planar face (drilled
   into a cylinder from a tangent plane) starts on its sketch's plane, as a
   construction plane; its direction there is not read, so the replay tries
   the other way where the first cuts nothing (mitcad#2930). The plane is
@@ -769,7 +809,29 @@ with`).
   and a cut placed before a fillet created earlier keeps its smaller id,
   so the ids are compared by their features' places among the history's
   items (`edges::blend_edges_ordered`; by the ids themselves where a name's
-  feature is not among them). A circular blend whose face borders a face a later
+  feature is not among them). A cylinder an earlier feature made ends the
+  edge where its line meets or touches it, not at the corner that
+  cylinder's own sides met in (mitcad#2930: NIST's CTC 1, whose pockets'
+  short floor edges had no length). Where the blend face ends on another
+  blend of its own feature that gives no corner so (a ball in a corner of
+  three rounded edges, a toroidal blend, a rolling ball's between crossing
+  cylinders, more than one face at an end), the edge ran on to that
+  blend's other side: the face it is tangent to that is no side of this
+  one, over a ball the side of the blends round the ball; the corner is
+  where this blend's two sides and that face meet, by Newton's method from
+  the blend's own end (`edges::corners`; an end's faces have to agree, and
+  the faces have to carry their ids). A toroidal blend's arc and a rolling
+  ball's curve get their ends the same way, and the curve is then followed
+  on both sides' own surfaces from corner to corner instead of taken from
+  the ball's contacts, which is off by up to a tenth of a millimetre
+  between cylinders (NIST's CTC 5's Fillet1, 25 edges, FTC 8's Fillet8 and
+  Fillet9, FTC 10's Fillet2). A fillet of upright inner edges and of the
+  loop round their ends in one feature runs the loop's blend round the
+  uprights' own: such a toroidal piece, about the axis of a cylinder of its
+  own feature and of its radius (`edges::corners::round_own_blend`),
+  rounded no edge of the body before and gives none, and the loop's edges
+  beside it run on to the corner the upright's own sides give (NIST's
+  FTC 10's Fillet1: 57 edges, 14 such pieces). A circular blend whose face borders a face a later
   feature made (a chamfer round a disc's rim, the teeth cut into it
   after) was made on the whole circle; its other pieces on that circle
   (later cuts split it, also over several bodies) are the same edge, kept
@@ -819,7 +881,9 @@ with`).
   axis (a turned part's shoulder between a cylinder and a cone, two
   cones, a cone and a plane): in the half plane through the axis each
   face is a line its section touches (a cone's sense read from that), and
-  the edge was the circle where the two lines meet. Its side may be
+  the edge was the circle where the two lines meet. A side may be a ball
+  centred on the axis: the edge is where the other side's line meets it
+  (NIST's FTC 6's Fillet2, a rod run into a ball). Its side may be
   another fillet's torus about the axis: an earlier fillet, and the edge
   was the corner it left with the other side (that side's line meeting
   its section); or a later fillet that took a shoulder away whole, and
@@ -919,6 +983,19 @@ with`).
   chamfer. A straight edge's reference carries an `_f3d` block without a
   direction, so that the replay finds it as it finds the stream decoder's
   edges (also where the replay splits it, and traced when missing).
+- **Split lines** (`history::on_faces::split_line`, `moPLine_c`,
+  mitcad#2930): the faces a projected sketch split carry the split's name
+  on every piece. The dump gets a `SplitFaceFeature` with a point inside
+  each piece and, as its tool, the latest sketch before it along one of
+  whose lines, arcs or circles every piece meets another piece. Flat faces
+  only. *(NIST's CTC 2, CTC 4 and FTC 8.)*
+- **Ribs** (`history::on_faces::rib`, `moRib_c`, mitcad#2930): the drawn
+  curves of the sketch before it, one open chain of lines and arcs; the
+  thickness between its two sides, the stored faces of its name parallel
+  to the sketch, which have to lie evenly about it; the side it grew to
+  against the outward normal of its faces over the chain's lines; up to
+  the next faces, its ends run on to the body where those faces reach past
+  the sketch's ends. *(NIST's FTC 6.)*
 - **Mirrors of features** (`history::mirror`, `moMirrorPattern_c`): the
   copied features are a list of object references (a class tag, a u16
   count, u16 object indices, then the same tag with a count of 0). The
@@ -1127,8 +1204,9 @@ with`).
   be a value the sheet metal node before it or its own span keeps, and at
   most a fifth of the profile's smaller extent. It goes to the replay's
   sheet family as a `face` sheet item of a new body (`core/import/SCHEMA.md`,
-  *Sheet metal*): MitCad's sheet rules and Face. The bend radius (the
-  thickness), the K-factor (0.5) and the reliefs (round, of the thickness)
+  *Sheet metal*): MitCad's sheet rules and Face. The K-factor is the sheet
+  metal node's `D2` (0.5, listed as not read, without one, mitcad#6212). The
+  bend radius (the thickness) and the reliefs (round, of the thickness)
   are not read and listed so; a plate has no bend for them to shape. A base
   flange after the sheet's body is a tab, a `face` of operation join, its
   material on the side its own faces away from its sketch plane lie. The
@@ -1278,7 +1356,13 @@ with`).
   one way or the other (within 0.01 mm), and every face moved the same:
   the motion is that translation. A turning move (an angle as its first
   dimension, the stored face turned) or one along another direction is
-  not read.
+  not read. Walls features of the history made move too
+  (`dressup::move_walls`, mitcad#2930): the wall stood on the plane of a
+  line of a sketch read before, extruded along that sketch's normal, and
+  its stored face lies the distance from there along its normal; the
+  first record may be the edge the motion's direction runs along, whose
+  face still stands on its own line *(NIST's CTC 3: two walls of a cut
+  moved 5.08 mm)*.
 - **Shells and drafts** (`history::dressup`): a shell's thickness is its
   first dimension and the records before it name the faces it removes;
   what is left of a removed face (the rim) keeps its id, so a point inside
@@ -1325,7 +1409,10 @@ with`).
   only (taken back by the inverse; where the file keeps the body's own
   placement, that settles which way the rows read). The dump's
   `MoveFeature` names the body by points on its edges before the move
-  (`_f3d.edge_points`), its transform as a 4×4 matrix (cm), and `_copy`,
+  (`_f3d.edge_points`), a move's also by the item that made it
+  (`_f3d.producer`: the feature of the face the record names, as later
+  features can have made every edge the stored body has left, NIST's FTC
+  10), its transform as a 4×4 matrix (cm), and `_copy`,
   which the replay gives MitCad's move as `copy`.
 - **The design** (`history::design`): sketches with their plane,
   extrusions and revolutions on the sketch right before them, holes,
@@ -1588,11 +1675,11 @@ the translation as a whole, the region sets, the regions by the stored
 bodies, the crossings of the bodies before and of the stored bodies, the
 lines crossed, the points classified, the bodies measured, a cut's
 material on the bodies; a step inside another counts in both,
-mitcad#2930). The ctests `sldprt.corpus.*` print it for every part of
-120 s or more (`sldprt corpus: slow part <content id>: …`, each item of
+mitcad#2930). The ctests `sldprt.corpus.*` and
+`sldprt.corpus_slow.*` print it for every part of 30 s or more (`sldprt corpus: slow part <content id>: …`, each item of
 1 s or more with its steps of 1 s or more), so each bundle check names a
 slow part's slow step without a run of its own. A part slow in the run
-before (120 s or more, or over its time limit) is imported with the trace
+before (30 s or more, or over its time limit) is imported with the trace
 in the next; the test keeps it as `<content id>.trace.log` in its work
 folder and prints its gaps of 2 s or more and its last line, the part's
 file name replaced by `<part>`. Each stored body's entry in the report
@@ -1602,7 +1689,12 @@ checked, measured, boxed and the others; the build before healing split
 into its curves, its surfaces with the rolling-ball blends walked for
 them, and its faces' loops walked; the edges given their curves on faces
 by the walk, and those healing still projects by surface kind, closed and
-periodic ones apart). The corpus ctests print it for each body of 100
+periodic ones apart; and for the walk and for healing, the points found
+from the one before, those of them found near it without Newton (each of
+which took a search of the whole surface before), and the searches of a
+whole surface, both with their reason: from a knot line of a C0 surface,
+after Newton failed, or a loop's start or an edge's end;
+mitcad#6072). The corpus ctests print it for each body of 100
 stored faces or more of a slow part (`sldprt corpus: slow part <content
 id>, a body of <n> stored faces: …`).
 
@@ -1688,6 +1780,16 @@ standard error past the test harness's capture, so every check's log of
 the test (`testrun/ctest/logs/core.sldprt.reading_time_1.log` and the
 others) holds them: the hot steps of each part's read come from the
 checks that run the tests anyway, not from a probe run with a profiler.
+
+The same file checks the other models' features as the file's stored
+faces have them (mitcad#2930): CTC 1's Fillet1, CTC 5's (25 edges that
+meet in their corners), FTC 6's Fillet2, FTC 8's Fillet8 and FTC 10's two, FTC 9's
+drawing aid, the split lines of CTC 2, CTC 4 and FTC 8, FTC 6's rib and
+CTC 3's Move Face; `edges::corners`' and `on_faces`' unit tests hold the
+same shapes with round numbers. The ctests `sldprt.nist_<model>`
+(`tools/cli/sldprt-nist-test.cmake`) import five models whole: the stored
+bodies of CTC 2 and FTC 7 are valid solids, and CTC 3, FTC 6 and FTC 10
+replay to theirs.
 
 The feature history (`history::tests`, `history::edges`,
 `history::mirror`): fillets and chamfers on circular edges of a shaft's
@@ -1949,6 +2051,10 @@ for where the list does not agree.
   than half of its points with material before it keep material) or have
   had no material before it; a region it does not list must not be
   emptied, unless an item after it may have emptied it. A later addition
+  that takes regions of the same sketch as its file lists them accounts for
+  the new material in those, where this one's list reads by its edges too
+  (NIST's FTC 10: two bosses of one sketch, 8 mm and 4 mm high, each
+  listing its own outline; mitcad#2930). Any other later addition
   excuses no region: the stored bodies do not tell its material from this
   item's, nor from what a stale list or a point that picked one piece of
   a region leaves out (three parts of `sldprt.history_files` whose first
@@ -1970,6 +2076,14 @@ for where the list does not agree.
   "the regions the file lists are not taken", the region's area and at how
   many of its points), and the extrusion is chosen by the stored bodies as
   before.
+- **A list that grew** (mitcad#2930): a first use's span often keeps
+  several lists, the last holding the first's regions and more (FTC 10's
+  Cut-Extrude2, whose two slots only the last names; 183 of 280 first uses
+  with a list of regions in a sample of 362 of the private corpus' parts).
+  The check reads the first; where the stored bodies agree with it, which
+  they can when a later hole may have emptied the rest, the last
+  (`contours::fuller`, `_profile_listed_fuller`) is checked too and taken
+  where they agree with it as well.
 
 **The 1044-face sign** (three contents): the plate's extrusion is a first
 use of the sketch its three cuts share, and lists one contour, an outline
@@ -2258,6 +2372,160 @@ rectangle by 2 mm in the record container
 (`an_offset_of_construction_lines_by_its_stored_points`), and the picks
 that name no curve (`a_stored_point_names_one_curve`).
 
+## Converted curves, and sketch offsets across chains and splines (mitcad#5533)
+
+**Converted curves.** The lines, arcs and circles a feature stream's
+sketch converts from model edges or other sketches' curves (a record
+that keeps the reference's objects and its name, `Edge`, `Line3@Sketch4`,
+`Arc2@Sketch7`, then its segment between points of the sketch's own) are
+read as the lines projected from planes are (mitcad#5448): construction
+curves that stay where the reference is (`isReference`), in their places
+among the line or circle records, so that dimensions and relations that
+name them come in (`sketch::read_with`, `Sketch::converted`). The curve is
+the one the file projected: its points are the sketch's. They keep no
+segment ids (no chosen contour takes them, as before), and the guesses
+that look for a sketch's lines over a stored wall (`sketch_lines`,
+`sketch_arcs` in `design.rs`, for fillets' and chamfers' edges) leave
+them out, as before; splines converted from other sketches stay not
+read. A plane's or axis's name the tree keeps still makes a projected
+line, any other name a converted curve.
+
+**Offsets named by their stored points** (`history::offset_loop`), what
+mitcad#5509 left:
+
+- The chains are walked over the sketch's curves as they are drawn: of
+  curves drawn over each other one (the sketch's own before a converted
+  one, a drawn one before construction), and construction and drawn
+  curves join (NIST's CTC 5's sources are a drawn line between two
+  construction lines). A stored point may lie on several curves (a
+  joint, a converted edge under a drawn line); each is tried.
+- **One chain.** The sources are a chain of the stored count of curves
+  through a curve the source point lies on, the results one through a
+  curve the result point lies on (each way through a joint of three or
+  more curves is a chain, `offset_loop::paths`), both closed or both
+  open, of the same kinds (a line's offset a line, an arc's an arc, a
+  spline's a spline), paired at the distance as the replay pairs them,
+  and for open chains each free end of the results at the distance from
+  one of the sources' (an open chain's ends move square to it). Splines
+  count where their points lie at the distance within the import's
+  0.01 mm. The offset comes in where exactly one such pair of chains
+  exists.
+- **Several chains.** Where no one chain has the stored count, whole
+  chains of the sketch (each joint of exactly two curves) paired at the
+  distance make it up: one through the stored points, the others any that
+  together give the count, closed ones offset to the same side (outwards
+  or inwards, by how far each reaches) as that one. It comes in, one
+  `OffsetConstraint` per chain held by the one dimension, where exactly one
+  way makes up the count.
+
+What decides the sources, then, is the stored count and the geometry:
+the profile data's per-edge words and the offset's own ids (1 to 3 on
+CTC 5, 4 to 7 on the corpus's four circles) still map to no numbering of
+the sketch found (the words were read later: mitcad#6101, below), and no caps were found among the offsets. The capped ends
+mitcad#5509 supposed (results' chains longer than the sources') are the
+results of the stored count continued by curves drawn after the offset:
+CTC 5's results are a U of three construction lines, and the loop of six
+the README of mitcad#5509 took for them runs through a drawn line over
+the U's bottom.
+
+How it was checked (study scripts over the streams, not kept; numbers of
+distinct offsets, by part, sketch, distance and stored point): the private
+corpus and NIST's models keep 625 copies of such loop data, 552 distinct
+offsets. By mitcad#5509's rule 34 come in; now 296 (294 as one chain, 2
+as several: four circles by 28 mm, eight by 11 mm), all 34 among them.
+Of mitcad#5509's groups: stored points on no single curve, 200 of 432 now
+come in; results' chains longer than the sources, 56 of 60; sources not
+one chain, 5 of 25. Left out, by cause:
+
+- 176 whose stored source or result point lies on no curve read: all but
+  one in sketches whose offset's own spline copies keep only their two
+  end points (the copy's record holds the knots 0, 0, 1, 1 and the two
+  ends; its shape the file derives from the source and does not store),
+  read as straight two-point splines, or spline records that hold no
+  knots at all (read as lines): the stored points lie on none of the
+  curves read (on one such part 9.8 mm from the nearest), and the file
+  keeps no shape for those copies to read.
+- 42 where no chains of the stored count pair: 41 in such sketches, where
+  the results' chain runs through those copies; one offset of 12 curves
+  whose sources' chain has 11.
+- 38 that more than one way makes up: 37 offsets of several open chains
+  where a chain lies at the distance from two others (a bar's outlines
+  offset by the same distance twice), each chain pairing both ways and an
+  open chain having no outward side to choose by; one of four curves with
+  five ways.
+
+Tests: `sketch::place_tests` (`a_plane_s_projected_line_is_read` with a
+model edge's line, `an_arc_converted_from_a_model_edge_is_read`,
+`records_not_read_take_their_places`); `offset_loop::tests` on public and
+corpus bytes: NIST's CTC 5's 29.21 mm offset
+(`ctc_5_s_offset_comes_in_with_its_sources`), four circles by 28 mm
+(`an_offset_of_several_circles`), a spline by 2 mm (`an_offset_of_a_spline`),
+the curves a point lies on and the view of curves drawn over each other
+(`the_curves_a_stored_point_lies_on`), and mitcad#5509's three; and
+`read::history_nist::ctc_5_offset_comes_in_with_its_sources` on the part
+itself.
+
+## Trimmed splines, offset copies and spline records without knots (mitcad#5539)
+
+mitcad#5533 left out the sketch offsets whose stored points lie on no curve
+read, in sketches whose spline copies keep only their two ends. What the
+file keeps there:
+
+- **Trimmed splines.** A spline the sketch trims keeps its whole curve in
+  its record; its segment runs between two points along it. The reader
+  took only splines whose control points end at the segment's ends and
+  left the others out, so the stored points that lie on them lay on no
+  curve. Of the 1,090 shaped spline records of the sketches of offsets
+  with loop data in the private corpus, 216 end off their curve's ends; in
+  172 both ends lie on the curve within the import's 0.01 mm (90 within
+  0.1 µm, 44 within 1 µm, the others within 10 µm): each is now read as
+  the part of its curve between them (`Spline::between_ends`: the curve
+  cut there by knot insertion, exactly its points, run from the segment's
+  start to its end, its end control points put on the ends). In the
+  others an end lies off the curve; they stay out (30 splines, not the 44
+  counted here first; why: mitcad#6101, below).
+- **The offset's copies.** The construction spline records of segment id 0
+  that keep the knots 0, 0, 1, 1 and two control points (496) keep no
+  shape: the compressed block after one holds an XT body of its two end
+  points only. Each lies between the ends of a spline record of its sketch
+  (291) or between the ends of a trimmed record's whole curve (188): the
+  copy is that curve, the offset's source or result as it was offset, and
+  is read so (a spline written twice where it is the record's own); 5 lie
+  between no record's ends and stay straight. On a corpus part a drawn
+  spline trimmed 61 mm before its curve's end is offset by 9 mm: the
+  stored source point lies on its curve, the other spline is 9 mm from
+  the whole curve, not from the trimmed part, so the copy is a side of the
+  offset (its result, as mitcad#6101 found; taken for its source here).
+- **Spline records without knots** (626 records, 228 bytes, the spline
+  kind word without the knots and control points) were read as lines.
+  They are splines: one between the ends of a spline record of its sketch
+  (154) or of a record's curve (4) is that curve; the others (on a corpus
+  part the results of an offset of splines whose dimension keeps no loop
+  data; no shape for them was found in the sketch) are read as splines
+  kept by their two ends (straight, where the lines were, no longer
+  lines).
+
+How it was checked (study scripts over the private corpus's feature
+streams, not kept; offsets with loop data counted by part, distance and
+stored points, 604): both stored points lie on a curve as read in 381
+before and 511 after, none fewer; the 93 others lie on curves the reader
+does not read (projected body edges, splines converted from other
+sketches) or on splines 0.1 mm off their segment's ends.
+
+**Several open chains each at the distance from two others**
+(mitcad#5533's 37 offsets of a bar's outlines offset twice by the same
+distance) were left out here; mitcad#6101 reads them.
+
+Tests: `sketch::trim_tests` on records of a corpus part
+(`a_trimmed_spline_and_its_copy`: a spline from 4 to 11 whose curve runs
+on 61 mm to 5, read as its part of 27 control points, and the copy from 4
+to 5 as the whole curve; `a_spline_record_without_knots`: with a spline
+record between its ends one curve of both segment ids, alone a spline
+kept by its ends; `a_part_of_a_curve`), and
+`offset_loop::tests::an_offset_of_a_spline_the_sketch_trims`: the 9 mm
+offset of that part's copy comes in, its stored source point on the copy
+and the trimmed part, the trimmed part alone no source.
+
 ## Driven dimensions confirmed by their stored values (mitcad#5535)
 
 A feature stream's sketch dimension is driven where its node keeps the
@@ -2400,6 +2668,137 @@ the points do not measure it vertically;
 `a_distance_s_class_by_its_reference` the same nodes referring to the
 classes by index, and a reference with a choice of classes, which is not
 tied.
+
+## Derived offsets whose results meet where the file's curves cross (mitcad#5533)
+
+With mitcad#5533 a family of similar parts lost one parametric sketch each
+(29 distinct parts in bundle-dev-1072, see mitcad#5581's section). The
+reader now names the offset in a sketch on one of their faces: arcs and
+splines that run on smoothly, offset by 14 or 15 mm. The replay makes it a
+derived offset, which MitCad computes from the source chain
+(`import-replay`, `sketch::groups::spline_offset`), and no solve with it
+kept the file's points, so the sketch came in without it, partial.
+
+The study over the private corpus gives the cause. The file's offset
+splines are another program's approximation: 2e-3 to 9e-3 mm from the
+exact offset (the median 5e-3 mm, over the 226 named offsets with a
+spline). Their free ends lie on the exact offset of the sources' ends
+within 1e-9 mm, but the curves of a chain meet where the file's spline
+crosses its neighbour's offset. Where the two run on nearly tangent (at
+most 0.7° between them), that crossing lies 0.05 to 0.09 mm along the
+curves from where MitCad's offset joins them: the exact offset of the
+sources' joint. This holds for all 104 such joints, in 26 parts of the
+family. Each of those joints lies within 3e-4 mm of the exact offset, so
+the curves are the file's within the import's geometric tolerance and only
+their shared point slid along them. Measured as a point, though, it moved
+0.05 to 0.09 mm, more than the tolerance.
+
+The replay's check of a solve (`features::SketchCheck::within`) now
+measures such a joint by how far the file's point lies from the solved
+curves that meet there, or from the solved point where that is nearer
+(`features::offset_joints`). A joint is a point where two results of a
+derived offset meet and no other curve of the sketch goes through. Every
+other point is measured as before, and a solve that moves points by more
+than 1e-4 mm is still the file's sketch only where it keeps the file's
+regions.
+
+The corpus summary (`sldprt.corpus.*`) gives the after numbers; the
+bundle check that held fix-5533 last (bundle-dev-1096) did not keep its
+logs.
+
+Tests: `features::offset_joints::tests` in `mitcad-import-replay`: the
+joint of an arc and a line run on from it, and none at a point another
+curve shares or of an offset that is not derived; that joint 0.087 mm along
+the line counts as on the curves, 0.05 mm off them as 0.05 mm, and a point
+that is no joint by how far it moved. `sldprt.derived_offset_joints`, on
+the smallest part of the family (by its content id, under
+`MITCAD_SLDPRT_CORPUS`): no sketch's replay notes say its offset was left
+out (skipped without the corpus).
+
+The bundle check after this change (bundle-dev-1142) still left the offset
+of that part's last sketch out, but not for its joints: the model refused
+every sketch with the derived offset kept, so no solve was measured (the
+note "with it, the sketch was not made"). The model refuses a derived
+offset where a constraint or dimension names what it computes, beyond a
+Coincident of a point of the sketch, a Tangent of a circle or an arc and a
+Perpendicular of a line (`check_derived` in `core/sketch/src/def.rs`), and
+where it cannot compute the offset from the solved sources. The note now
+adds the model's first refusal in its own words ("the model refused the
+sketch with that offset: …"), so that the narrow test's output and the
+corpus logs give the cause. Test: `features::offset_joints::tests::a_refusal_is_noted_in_the_model_s_words`.
+
+The next check (bundle-dev-1151) gave it: "point p12 does not exist". The
+model's solve leaves out what a derived offset computes, its curves and
+their points (`core/sketch/src/solve.rs`), and the part's sketch has lines
+that run on from the offset splines' free ends at those very points, so
+the lines named points the solve does not have. The model takes such a
+touch as a Coincident of a point of the sketch with the computed point,
+held on the exact offset of the source. The replay's sketch translation
+(`sketch::derived_points` in `mitcad-import-replay`, for every import that
+translates a sketch) now gives each curve that shares a point with a
+derived offset's curves a point of its own at that place, held there by a
+Coincident, with the shared point's file position as its own. Tests:
+`sketch::derived_points::tests` (a line run on from a result's end gets its
+own point held at it; nothing changes without a derived offset), and
+`sldprt.derived_offset_joints`.
+
+The closing review (publish-dev-1210) found 15 sketches of 14 parts still
+partial with the offset refused in the model's words: a constraint or
+dimension names a computed point (`k6: p9` in 8 parts of one family,
+`k1: p2` and `k2: p6` in 3 each). The result splines' ends are the file's
+own points (`groups::spline_offset::derived` keeps them), so the file's
+relations at those ends name computed points. The curves that ran on from
+them were given points of their own, but a relation at the shared end (a
+Tangent or Smooth of two of those curves, whose model form names the
+computed point it is at), a result's end on a curve of the sketch, a
+relation between points or a dimension still named the computed point, and
+the model refuses every such relation but a Coincident of a point of the
+sketch with it. `sketch::derived_points` now gives each computed point that
+the sketch's own curves, relations or dimensions name one point of the
+sketch at its place, held by one Coincident; the curves, the refused
+relations and the dimensions all name it (two curves that met there still
+meet), and the Coincidents the model holds as they are stay. Tests:
+`sketch::derived_points::tests` (curves sharing a computed point share one
+held point; a Tangent at it and a result's end on a curve of the sketch, a
+relation between points and dimensions name the held point; the
+Coincidents the model holds stay), and `sldprt.derived_offset_joints`, now
+on one part of each of the three groups too (by content id; no sketch's
+notes say its offset was left out). The remaining corpus counts are in
+the next bundle check's `sldprt.corpus.*` logs: the lines
+`sldprt corpus: sketches by part (parametric/read)` and the
+`sldprt corpus: part …: sketch #… partial` lines with "the model refused
+the sketch with that offset".
+
+The bundle check after it (bundle-dev-1214) brought the `k1` and `k2`
+parts in whole; the `k6` part got past `k6` and stopped at the next
+refusal: a point of the sketch held at a trimmed inner corner of the
+offset (`k2: p11`, where two results cross and are cut), which the
+model's hold refused because the corner moves along both results as the
+source changes. Holding it on both exact offsets is what that corner is:
+`offset_hold`'s `at_crossing` now writes two `PointOnOffset`s on the
+point, one on each source curve with a parameter of its own (a line's
+free along its line, an arc's round its circle, a spline's within its
+source), so the point is where the two offsets cross and has no freedom
+of its own. Test: `offset_hold_5533_tests` in `mitcad-sketch` (a line
+and a spline whose offsets cross: the point is on both, at the offset's
+own corner, keeps the source's degrees of freedom and follows when the
+spline moves), and `sldprt.derived_offset_joints` on the `k6` part.
+
+The next check (bundle-dev-1217) showed the `k6` part's corner is a sharp
+one: the offset runs on straight past a spline's end along its end
+tangent to cross the neighbour's offset (the file's offsets have sharp
+corners), and the hold refused a point past the spline's end. The
+solver's point on an offset now runs on the same way past a spline's end,
+`S(end) + (t - end) S'(end)` with the end's normal, when the range it is
+given reaches past it (`offset_frame` in `mitcad-solver`; without such a
+range a point stays within the spline as before), and `at_crossing`
+starts the spline's parameter where the corner is along that run on.
+Only a sharp corner past an elliptical arc's end stays refused (the
+solver's ellipse runs round, not straight on), in words of its own.
+Tests: `offset_hold_5533_tests` (a sharp offset whose corner lies past a
+spline's end) and the model test
+`a_point_at_a_trimmed_inner_corner_is_held_where_the_offsets_cross` (the
+inward offset's trimmed corner, refused before).
 
 ## The listed regions' census, boxes off their sketch's plane, and choosers of regions and contours (mitcad#5733)
 
@@ -2577,7 +2976,13 @@ regions alone, as before.
   shard, and each shard now also writes them, with its lines of the
   extrusions not taken, to `listed-census-<shard>-of-<shards>.txt` in its
   work folder (`build/dev/tools/cli/sldprt-corpus`). The counts summed
-  over those files after a check are the census.
+  over those files after a check are the census (with the
+  `listed-census-slow-<shard>-of-<shards>.txt` of the
+  `sldprt.corpus_slow.*` tests, where there are any; they run twice a day.
+  Each file's first line says when it was written. Files
+  `listed-census-small-*` and `listed-census-large-*`, and those of another
+  number of shards, `-of-24` and `-slow-…-of-6`, are from before
+  mitcad#6059's deals and not part of it).
 
 The import's count could be read only in part: the reports of the
 corpus import's work folder are overwritten by each check, and when this
@@ -2758,3 +3163,316 @@ Tests:
   boxes share a corner (also kept 11 mm off along the normal, and when the
   bar was shortened from its far end); a box moved along the bar, or on
   the other side of the corner, shares none.
+
+## The corpus dealt by its parts' times (mitcad#6059)
+
+The ctests `sldprt.corpus.*` were every eighth of the small files and every
+sixteenth of the files over 1 MB, and nine of the 24 took 103 to 163 s in
+the bundle checks. The reports of two checks show why: a test runs two
+imports at once and takes about half its imports' time and 14 s besides,
+never less than its longest import, and the parts of a minute or more, 12
+of 1349 contents, lay as they fell. Two of them are under 1 MB: one part of
+90 s set the time of each of the two slow tests of small files, not their
+135 imports.
+
+The first deal, into 24 tests and 6 slow ones (the numbers now are below):
+
+- `tools/cli/sldprt-corpus-times.txt` listed the parts of 5 s or more (84)
+  by content id, with their bytes and seconds. `sldprt-corpus-deal.cmake`
+  deals them, the longest first, each to the test with the least so far;
+  the short parts go in turn. Each `sldprt.corpus.*` test so had 84 to
+  110 s of imports, the longest of 56 s.
+- The 12 parts of 60 s or more were `sldprt.corpus_slow.1` to `.6`, two
+  each, in the `twice-daily` category, until they were made faster (the
+  section on mitcad#6195 at the end). No part is left out.
+- A test reads the bytes of only the files whose size another file or a
+  listed part has (to find the copies) and of its own parts, not the whole
+  corpus.
+- Each test prints its step times: `sldprt corpus: step times: dealt in …
+  s, imported in … s (… s of imports), counted in … s`.
+
+Where the 12 parts' time goes (mitcad#6072), from their reports and traces: the walk of
+their B-spline faces' loops in the stored body's build (15 to 33 s), the
+same walk again in the build of the history's own copy of the body (another
+20 to 31 s) and the comparison of the final bodies (20 to 31 s), both read
+from the traces of three of them; in one
+part of 40 faces, healing's projection of 8 edges onto B-spline surfaces,
+twice (56 and 60 s).
+
+**Dealt again after mitcad#6072.** With that merged the listed times were
+several times too long (the 12 slow parts took 9 to 44 s instead of 74 to
+124 s), and two parts of 21 and 23 s were not listed, one of them in
+`sldprt.corpus.20`: it had the most, 89 s of imports, and took 105 s on a
+node. The others had 38 to 80 s and took mostly 21 to 60 s, but on the
+check's own machine with all its cores busy 1.5 to 1.8 times their
+imports' time: so five of the six that went over 100 s once (102 to
+130 s; the sixth's load is not in the history). Three at once took 188 to
+204 s there beside a full check.
+
+- The times are the medians of up to five samples a part, so that one busy
+  run does not set them; the parts of 3 s or more are listed (100).
+- 48 tests instead of 24 (`SLDPRT_CORPUS_TESTS` in `sldprt-corpus-deal.cmake`),
+  of 24 to 40 s of imports each, the longest of 29 s: at twice its
+  imports' time a test is still under 100 s.
+- A slow part is one of 30 s or more. Four are left, `sldprt.corpus_slow.1`
+  and `.2`: three of the 12 and one of 33 s that was in `sldprt.corpus.6`.
+  The nine others are in `sldprt.corpus.*` again, in every bundle check
+  that runs the corpus. No part is left out.
+
+Tests: `cli.sldprt_corpus_deal` (each planted content imported by exactly
+one share, the slow ones by the slow shares alone, a copy counted; the real
+times dealt evenly), `cli.sldprt_corpus_sketch_lines`.
+
+## The slow parts' stored bodies and final comparison (mitcad#6072)
+
+Twelve parts of the corpus took 74 to 124 s each. Three steps took nearly
+all of it, read from their reports and traces:
+
+- **The walk of the free-form faces' loops, and healing's projections**: 20
+  to 60 s a body. From the code, each point of an edge along a knot line of
+  a surface that counts as C0 took a search of the whole surface. A point
+  is now looked for near the one before it first (OCCT port patch 6072),
+  and a loop's first point from the surface's nearest poles. Each body's
+  `build_steps` count the searches left, by their reason.
+- **The history's own copy of the body**: its faces are mostly the stored
+  body's, and were walked again. The builds of a part share the walks
+  (`brep::WalkedFaces`, `BodyWalks` in the bridge): a face whose data and
+  built edges are the same takes copies of the curves. `build_steps` say how
+  many ("... of the walked curves from the same faces walked before"). A
+  body healed again within one build takes them too.
+- **The comparison of the final bodies**: 17 to 32 s, none of it spent on
+  distances. The areas of all faces, which only share the sample points
+  out, were integrated exactly and one face after another (5 to 11 s a
+  body, two surfaces of some 47 x 100 spans taking most of it); that used
+  up the comparison's time limit, so that no point was measured. Then both
+  volumes were integrated (5 to 8 s), which the import had already, and
+  before it every face's area once more, to count the faces (some 4 s).
+  The areas are now taken with few points a span and on all cores
+  (`analysis::sampling_areas`), the volumes left out
+  (`CompareOptions::volumes`) and the faces counted from the signatures. The
+  points are so measured within the limit: a body of the stored measures
+  can have a deviation in the report where it had none.
+
+## The way an offset's chains run, and trimmed splines off their curve (mitcad#6101)
+
+**The profile data.** After an offset's loop data comes its profile data
+(`sgPGMProfileData_c`), which `offset_loop::profile` reads: a count of
+loops; per loop its first and last id, a count of edges, and per edge a
+word, with a section handle on a spline; last the distance again. On all
+560 offsets with loop data in the private corpus and NIST's models it is
+laid out so, and its edges are as many as the loop data's count. It tells:
+
+- **Which curves make a chain:** each loop is one chain, its edges in the
+  order the loop runs, each a spline or not.
+- **Which way it runs:** the bits `0x480` of an edge's word on a curve run
+  as it is kept (a record's start to its end, an arc counter-clockwise),
+  `0x900` on one run against it, `0x20` on an open loop's last edge.
+- **The side:** the distance after the edges is signed against the loop's
+  run: negative to the left, positive to the right; on a closed loop
+  positive outside, negative inside. The distance before the points has
+  the other sign on 32 offsets, which is why mitcad#5539 found it to
+  disagree with the side.
+- **The source:** with the side known, of two chains at the distance one
+  is the source. Where the stored points lie on splines, the first one is
+  the source's and the second the result's, the other way round than
+  elsewhere: the line between them is exactly square to the first one's
+  curve (on 294 of 295), and the second one's curve is the file's approximation of an
+  offset. The reader took 249 of its 434 offsets the wrong way round, all
+  with splines: the bar's own edge as computed from the curve inside it.
+
+**Several chains.** A bar's side is at the distance from the chain outside
+it and from the one inside it. The run and the sign leave two ways for the
+second side: from the side inwards, or from the outer chain back to the
+side. The records tell them apart: the results' numbers are higher than
+their sources' (`Sketch::numbers`; not on 53 offsets of four parts, so it
+only chooses between ways). The chains of the other loops may be parts of
+longer outlines (a bar's side closed by lines drawn later). Of the ways
+left, one whose results' ends are square to the sources' ends is taken
+before one the sketch trimmed later, and whole chains before parts.
+
+An offset is now told from another by its sources and its results together
+(`dims::offset_key`): the two offsets of a bar's sides have the same
+sources and distance, and the second was taken for the first given twice.
+
+**The counts** (study scripts over the feature streams, not kept): of the
+560 offsets 539 are named, 434 before, none fewer. Of the 21 left out, 20
+have a stored point on no curve read, and one of 12 sources has a chain of
+11 in the sketch.
+
+**Trimmed splines off their curve.** 30 splines in 15 parts have an end
+0.1 mm or more off their record's curve (mitcad#5539 counted 44: 16 of
+them were read with the wrong points by its study, and 2 were missed). The
+cause is in the files: the curve was computed anew after the spline was
+trimmed, and the trim was not. After its control points a spline record
+keeps a u32 2 and the two parameters it is trimmed at. In these 30 the
+parameters are the same in parts whose curves differ (0.01830 and 0.97986
+on bars 949 and 877 mm long, the curves of 19 and 18 control points), and
+the ends are where the lines that meet them end. In one group of three
+parts six sibling parts keep the same parameter with its end on the curve
+(within 5 µm); in the three the end was moved 27 or 66 mm past it. The
+file's points and its curve do not agree, and nothing in it says which one
+the sketch means, so these splines stay out: read as the curve, they would
+not meet the lines at their ends, and read to the points they would not be
+the file's curve.
+
+Tests: `offset_loop::profile_tests` on bytes of corpus parts: the profile
+data's layout (`an_offset_s_profile_data`, `profile_data_with_long_class_tags`),
+a bar's sides offset by 14 mm both ways (`a_bar_s_sides_offset_both_ways`),
+a line's offsets to both sides (`the_second_distance_tells_the_side`), a
+trimmed result beside its copy (`a_result_trimmed_after_the_offset`) and a
+loop of one curve (`a_loop_of_whole_chains`); the tests of
+`offset_loop::tests` keep their profile data now, and the two offsets of a
+spline come in the right way round.
+
+## Fillets, chamfers and shells of parts saved in 2006 (mitcad#5923)
+
+The reporter's parts of GitHub #1840 (`_MO_VERSION_3100`, their trees in
+their model streams, the section of mitcad#5441 above): the block of
+GitHub #1657 with its four upright edges rounded 10 mm, the loop of its
+front face's edges rounded 2 mm, the loop of its back face's edges
+chamfered 2 mm at 45°, then a sketch and a cut 10 mm deep; the same block
+shelled 2 mm inwards with its back face open; and a sheet metal part with
+a base flange and a sketched bend. Their fillets and chamfer were read,
+their sizes and feature ids too, but two steps failed, and either one
+kept the history from being replayed (the stored bodies came in alone):
+
+- **The face records of a part of 2006** keep two zero words between an
+  entry's stamp and its place, which the stored faces' ids do not keep
+  (`faces::older_place`): a side face of the block's extrusion is `0, 0,
+  1` in the records and `…, 0, 1` in its id, its back face `0, 0, 0, 0`
+  and `…, 0, 0, 0`. No record named a stored face, so the shell's removed
+  face was "not on the stored bodies". In a model stream the two words
+  are skipped where they are there and more follows before the next entry
+  (a model stream without them reads as before). The shell's removed face
+  now names the two pieces its rest left on the stored body (the rim
+  round the opening and round the hole), both on the back face: the
+  replay removes that face once (`ShellFeature` in
+  `core/import-replay/src/ops.rs`).
+- **A straight fillet ending on a torus of its own chain**: the 2 mm
+  fillet's straight edges ran into the circles the 10 mm fillet left,
+  tangent to them, and its faces end on its own tori there. The edge's end
+  was read only on a plane, a cylinder or a cone (`edges::end_on`); now
+  also on a torus: where the edge's line meets the cylinder beside the
+  torus about its axis, the circle the torus rounded (`edges::torus_end`).
+  The fillet's four arcs were found before (`circle_rim`), its four lines
+  were not.
+- **The sheet metal part's base flange and sketched bend** were not
+  translated (mitcad#6212, the section below): it is a part of its own, with
+  none of the blends.
+
+The fillets and the chamfer resolve against the stored bodies as other
+parts' do: by the faces their feature ids name and the planes and
+cylinders round them, an end that a later feature cut back read on the
+earlier faces beyond it (the 10 mm fillet's ends at the 2 mm fillet's tori
+and the chamfer's cones). The shell's side comes from its inner walls.
+
+Tests: `tests/read/history_older_blends.rs` on the three parts (the two
+fillets and the chamfer with their sizes and edges, the cut, the shell of
+2 mm inwards opening the back face only, the names and order of the file;
+the sheet metal part, the section below), the unit
+tests `records_of_a_part_of_2006_name_faces_without_the_zero_words`,
+`a_fillet_of_a_chain_ends_where_its_line_meets_the_torus_s_cylinder` and
+`a_sketched_bend_is_listed_as_not_translated_with_its_bend` (on a body no
+base flange made), and the cli
+test `cli.sldprt_history_older_blends` (the first block replayed and
+kept; each radius and the chamfer's distance and angle edited on its own,
+saved, reopened and set back to the imported volume).
+
+The shelled block replays too (mitcad#6107; the same cli test: its stored
+volume, the wall and the 2 mm fillet under it edited on their own, saved,
+reopened and set back). Its body before the shell was right, and so was the
+wall the geometry kernel built of it. In a 2 mm wall the 2 mm fillet closes
+up to its centre line, and measuring how far the wall is from such a fillet,
+for the shell's notes, raised an error of the geometry kernel's without a
+message: the shell was refused as "the geometry kernel's offset raised an
+error without a message", and the block's stored body came in alone. Port
+patch 6107 gives that distance (`geometry.port.6107`,
+`geometry.shell_rounding_closing_up_at_a_corner`).
+
+## Sketched bends of a plate (mitcad#6212)
+
+The reporter's sheet metal part of 2006 (GitHub #1840, the section above): a
+base flange of 100 x 20 mm, 1.5 mm thick, then a sketched bend
+(`moSM3dBend_c`, its bend `moOneBend_c` right after it) of 90 degrees along a
+line drawn obliquely across the plate's top. Its history was not replayed.
+
+- **The flange's thickness** was not read because the later bend renames
+  faces: every face the bend moves, and one side of the sheet that stays flat
+  (here the underside), carries the bend's `kind, id, stamp, 0` and then the
+  flange's own name (`55, 67, ..., 0, 40, 33, ..., 0, 0, 0`). Only the other
+  side was still named by the flange alone, so the plate showed one side. The
+  two zero words of the 2006 face records (`faces::older_place`) have no part
+  in it: the flange's stored faces are named as newer parts' are. Where the
+  faces the flange alone names show one side only, `sheet::plate` now also
+  takes those made from its faces (`sheet::made_from`).
+- **The bend** (`sheet::sketched_bend`) is MitCad's Fold (`sheet_fold`, a
+  `fold` sheet item, `core/import/SCHEMA.md`, *Sheet metal*) along the one
+  line of the sketch before it. The file's own values: the inside radius
+  (`D1`, 10 mm), the angle (`D4`, 90 degrees) and the K-factor (`D2`, 0.78,
+  given to the fold only where the sheet's rules have another). They are held
+  to the stored bodies: the bend's cylinders of that radius and the thickness
+  more about one axis along the line, that radius off the plate; the wall at
+  that angle. Read from the stored faces: the side of the plate it turns
+  towards (its axis's side), the side of the line that stays (where the flat
+  sheet lies from the bend) and where the bend lies against its line, from
+  the distance between the line and the bend's first tangent line. In this
+  part that is 8.773 mm, half of the 17.546 mm the bend develops to with its
+  K-factor: centred on the line (`bend_line`). At a setback to the outer or
+  inner virtual sharp it is `inside` or `outside`, at none `edge` (no file
+  seen has these).
+
+Not translated, each with a note saying so: a sketched bend of several bends
+or lines, one on a sheet no base flange of a closed profile made (a contour's
+wall, a converted body), one whose flat sheet lies on both sides of the bend
+on the stored bodies, and one whose values the stored bodies do not show. The
+file's own word for the bend's position is not decoded (one part has one).
+The three edges of the plate converted into the bend line's sketch are not
+read, as in every sketch kept in a model stream: the line stays where the
+file has it, without its distances from those edges.
+
+Tests: `tests/read/history_older_blends.rs`
+(`a_2006_sheet_metal_part_s_sketched_bend_is_a_fold`), the unit tests
+`sheet::tests::a_sketched_bend_of_a_plate` and
+`a_sketched_bend_the_stored_bodies_do_not_show`, the replay's
+`a_fold_s_fixed_side_direction_and_position` (`core/import-sheet`), and
+`cli.sldprt_history_older_blends` (replayed to the stored body, the angle
+edited, saved, reopened and set back).
+
+## The slow parts back among the others (mitcad#6195)
+
+With the shared walks, the searches near the point before and the faster
+comparison (mitcad#6072) the twelve parts of a minute or more import in 7
+to 44 s in the bundle checks. The seconds of the longer of two runs, before
+(as mitcad#6059 listed them) and with it:
+
+| Part | Before | Now | Part | Before | Now |
+|---|---|---|---|---|---|
+| `6964a602` | 124 | 33 | `6fbfbe11` | 92 | 7 |
+| `7ab8bfab` | 122 | 41 | `69c703b0` | 90 | 9 |
+| `1a217dde` | 120 | 15 | `1fac8dc1` | 87 | 12 |
+| `e5cf1cce` | 106 | 26 | `8b923c54` | 81 | 7 |
+| `667474d2` | 99 | 43 | `d343be31` | 77 | 21 |
+| `62ec7621` | 97 | 14 | `964c2694` | 74 | 7 |
+
+The walk of the loops, 15 to 33 s in the parts it slowed, takes at most
+0.6 s, and 2.7 s in `62ec7621`, of 3435 curves. What is left:
+
+- `6964a602`: healing's two passes, 14.5 and 13.1 s (53.7 and 52.5 s
+  before). 4072 of its 4098 searches of a whole surface follow a Newton
+  step that failed with no point near the one before.
+- `7ab8bfab` and `667474d2`: the history, 34 to 39 s; the stored body takes
+  3 s.
+
+So no part is a minute or more. mitcad#6059 dealt the same parts again at
+the same time, by newer times and with a lower bar: a slow part is one of
+30 s or more, four are left, in `sldprt.corpus_slow.1` and `.2`, and the
+others are dealt to 48 `sldprt.corpus.*` tests ([The corpus dealt by its
+parts' times](#the-corpus-dealt-by-its-parts-times-mitcad6059)); that
+dealing stands. From this ticket: the number of slow tests follows the
+times file (`sldprt_corpus_slow_tests`), two parts each at most and none
+without a slow part, and their two lines in `tools/test-categories.tsv` are
+there only with a slow part.
+
+Tests: `cli.sldprt_corpus_deal` (the real times dealt to the tests, at most
+30 s of listed parts each; the number of slow tests for 0, 1, 2, 3 and 12
+slow parts; the categories' lines there only with a slow part).

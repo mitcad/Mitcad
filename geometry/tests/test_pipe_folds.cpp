@@ -44,11 +44,14 @@
 //   mitered (a round section: the frame it is swept in does not matter).
 
 #include <algorithm>
+#include <array>
+#include <chrono>
 #include <cstddef>
 #include <cmath>
 #include <cstdio>
 #include <functional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <BRepAlgoAPI_Check.hxx>
@@ -778,21 +781,38 @@ PlaneBend spline_bend() {
                    0, 1);
 }
 
+// The samples a bend's curve is looked for the nearest point of among: at
+// k / kBendSamples of its parameter range.
+constexpr int kBendSamples = 64;
+
+std::vector<gp_Pnt> bend_samples(const PlaneBend& bend) {
+  std::vector<gp_Pnt> out;
+  for (int k = 0; k <= kBendSamples; ++k) {
+    out.push_back(bend.curve(bend.first + (bend.last - bend.first) * k / kBendSamples));
+  }
+  return out;
+}
+
 // The distance in the plane from (x, y) to the path: its legs, and the
-// curve sampled and refined about its nearest sample.
-double plane_distance(const PlaneBend& bend, double x, double y) {
+// curve from its `samples` (bend_samples) refined about the nearest of them
+// by golden sections, until its parameter is within 1e-9 of the range (the
+// distance, least there, then to its last digits). (The samples were worked
+// out again for every point and refined by 200 more points of the curve:
+// over the grid of check_plane_bend that was most of this test's time,
+// mitcad#6057.)
+double plane_distance(const PlaneBend& bend, const std::vector<gp_Pnt>& samples, double x, double y) {
   const gp_Pnt p(x, y, 0);
   double best = 1e100;
-  for (const PathCurve& leg : {bend.path[0], bend.path[2]}) {
-    const gp_Vec d(leg.curve.start, leg.curve.end);
-    const double t = std::clamp(gp_Vec(leg.curve.start, p).Dot(d) / d.SquareMagnitude(), 0.0, 1.0);
-    best = std::min(best, p.Distance(leg.curve.start.Translated(d * t)));
+  for (const PathCurve* leg : {&bend.path[0], &bend.path[2]}) {
+    const gp_Vec d(leg->curve.start, leg->curve.end);
+    const double t = std::clamp(gp_Vec(leg->curve.start, p).Dot(d) / d.SquareMagnitude(), 0.0, 1.0);
+    best = std::min(best, p.Distance(leg->curve.start.Translated(d * t)));
   }
-  const int n = 64;
+  const int n = kBendSamples;
   int nearest = 0;
   double closest = 1e100;
   for (int k = 0; k <= n; ++k) {
-    const double d = p.Distance(bend.curve(bend.first + (bend.last - bend.first) * k / n));
+    const double d = p.SquareDistance(samples[static_cast<std::size_t>(k)]);
     if (d < closest) {
       closest = d;
       nearest = k;
@@ -800,22 +820,32 @@ double plane_distance(const PlaneBend& bend, double x, double y) {
   }
   double lo = bend.first + (bend.last - bend.first) * std::max(0, nearest - 1) / n;
   double hi = bend.first + (bend.last - bend.first) * std::min(n, nearest + 1) / n;
-  for (int i = 0; i < 100; ++i) {
-    const double m1 = lo + (hi - lo) / 3;
-    const double m2 = hi - (hi - lo) / 3;
-    if (p.Distance(bend.curve(m1)) < p.Distance(bend.curve(m2))) {
+  const double golden = (std::sqrt(5.0) - 1) / 2;
+  double m1 = hi - (hi - lo) * golden;
+  double m2 = lo + (hi - lo) * golden;
+  double d1 = p.SquareDistance(bend.curve(m1));
+  double d2 = p.SquareDistance(bend.curve(m2));
+  while (hi - lo > 1e-9 * (bend.last - bend.first)) {
+    if (d1 < d2) {
       hi = m2;
+      m2 = m1;
+      d2 = d1;
+      m1 = hi - (hi - lo) * golden;
+      d1 = p.SquareDistance(bend.curve(m1));
     } else {
       lo = m1;
+      m1 = m2;
+      d1 = d2;
+      m2 = lo + (hi - lo) * golden;
+      d2 = p.SquareDistance(bend.curve(m2));
     }
   }
   return std::min(best, p.Distance(bend.curve((lo + hi) / 2)));
 }
 
-// The height of the swept set over (x, y): within 2 of the path, less
-// within 1 with the wall.
-double swept_height(const PlaneBend& bend, double x, double y, bool hollow) {
-  const double d = plane_distance(bend, x, y);
+// The height of the swept set `d` from the path in the plane: within 2 of
+// it, less within 1 with the wall.
+double swept_height(double d, bool hollow) {
   const double outer = d < 2 ? 2 * std::sqrt(4 - d * d) : 0.0;
   const double bore = hollow && d < 1 ? 2 * std::sqrt(1 - d * d) : 0.0;
   return outer - bore;
@@ -827,16 +857,31 @@ double precise_volume(const TopoDS_Shape& shape) {
   return props.Mass();
 }
 
+// How long a step took: the paths below are the slow part of this test
+// (mitcad#6057).
+void print_time(const std::string& what, const char* step, std::chrono::steady_clock::time_point started) {
+  std::printf("%s: %s in %.2f s\n", what.c_str(), step,
+              std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count());
+}
+
 void check_plane_bend(const PlaneBend& bend, const gp_Pnt& low, const gp_Pnt& high, const char* name) {
   const double h = 0.01;
   const int points = 200;
-  for (const bool hollow : {false, true}) {
-    double reference = 0;
-    for (double x = low.X() + h / 2; x < high.X(); x += h) {
-      for (double y = low.Y() + h / 2; y < high.Y(); y += h) {
-        reference += swept_height(bend, x, y, hollow) * h * h;
-      }
+  const std::vector<gp_Pnt> samples = bend_samples(bend);
+  // The sampled integrals, solid and with the wall, of one grid.
+  const auto started = std::chrono::steady_clock::now();
+  double solid_reference = 0;
+  double hollow_reference = 0;
+  for (double x = low.X() + h / 2; x < high.X(); x += h) {
+    for (double y = low.Y() + h / 2; y < high.Y(); y += h) {
+      const double d = plane_distance(bend, samples, x, y);
+      solid_reference += swept_height(d, false) * h * h;
+      hollow_reference += swept_height(d, true) * h * h;
     }
+  }
+  print_time(name, "sampled", started);
+  for (const bool hollow : {false, true}) {
+    const double reference = hollow ? hollow_reference : solid_reference;
     const TopoDS_Shape box = BRepPrimAPI_MakeBox(low, high).Shape();
     Frame frame;
     frame.origin = bend.path[0].curve.start;
@@ -851,8 +896,10 @@ void check_plane_bend(const PlaneBend& bend, const gp_Pnt& low, const gp_Pnt& hi
     double piped_window = 0;
     for (const bool piped : {true, false}) {
       const std::string what = std::string(piped ? "pipe, " : "sweep, ") + (hollow ? "hollow, " : "") + name;
+      const auto building = std::chrono::steady_clock::now();
       const ShapePtr shape = piped ? pipe_of(bend.path, PipeSection::Circular, 4, hollow)
                                    : sweep_on(bend.path, frame, false, 2, hollow);
+      print_time(what, "built", building);
       const TopoDS_Shape& s = shape->occt();
       int solids = 0;
       for (TopExp_Explorer e(s, TopAbs_SOLID); e.More(); e.Next()) {
@@ -892,7 +939,7 @@ void check_plane_bend(const PlaneBend& bend, const gp_Pnt& low, const gp_Pnt& hi
       for (int k = 0; k < points; ++k) {
         const gp_Pnt p(low.X() + (high.X() - low.X()) * next(), low.Y() + (high.Y() - low.Y()) * next(),
                        -2.2 + 4.4 * next());
-        const double d = plane_distance(bend, p.X(), p.Y());
+        const double d = plane_distance(bend, samples, p.X(), p.Y());
         const double reach = d * d + p.Z() * p.Z();
         const bool in_sweep = reach <= 4 && (!hollow || reach >= 1);
         BRepClass3d_SolidClassifier classifier(s, p, 1e-7);
@@ -959,20 +1006,35 @@ Path helix_bend() {
           {"c3", line3(b, b.Translated(helix_tangent(kPi / 2) * 40))}};
 }
 
-// The distance from the point to the helix bend's path.
+// The distance from the point to the helix bend's path. (The helix's samples
+// worked out once: they were for every point, three times over, much of this
+// case's time, mitcad#6057.)
 double helix_distance(const gp_Pnt& p) {
+  constexpr int n = 48;
+  static const std::vector<gp_Pnt> samples = [] {
+    std::vector<gp_Pnt> out;
+    for (int k = 0; k <= n; ++k) {
+      out.push_back(helix_point(kPi / 2 * k / n));
+    }
+    return out;
+  }();
+  static const std::array<std::pair<gp_Pnt, gp_Vec>, 2> legs{
+      std::make_pair(helix_point(0), helix_tangent(0) * -40),
+      std::make_pair(helix_point(kPi / 2), helix_tangent(kPi / 2) * 40)};
   double best = 1e100;
-  for (const auto& [a, d] : {std::make_pair(helix_point(0), helix_tangent(0) * -40),
-                             std::make_pair(helix_point(kPi / 2), helix_tangent(kPi / 2) * 40)}) {
+  for (const auto& [a, d] : legs) {
     const double f = std::clamp(gp_Vec(a, p).Dot(d) / d.SquareMagnitude(), 0.0, 1.0);
     best = std::min(best, p.Distance(a.Translated(d * f)));
   }
-  const int n = 48;
+  std::array<double, n + 1> away{};
+  for (std::size_t k = 0; k <= n; ++k) {
+    away[k] = p.Distance(samples[k]);
+  }
   for (int k = 0; k <= n; ++k) {
-    const double here = p.Distance(helix_point(kPi / 2 * k / n));
+    const std::size_t at = static_cast<std::size_t>(k);
+    const double here = away[at];
     best = std::min(best, here);
-    if ((k > 0 && p.Distance(helix_point(kPi / 2 * (k - 1) / n)) < here) ||
-        (k < n && p.Distance(helix_point(kPi / 2 * (k + 1) / n)) < here)) {
+    if ((k > 0 && away[at - 1] < here) || (k < n && away[at + 1] < here)) {
       continue;
     }
     // Newton's steps on the square of the distance, within the samples
@@ -1069,8 +1131,10 @@ void test_helix_bend() {
   // Points sampled round the bend.
   const gp_Pnt low(-3, -3, -3.5);
   const gp_Pnt high(5.5, 5.5, 5);
+  const auto started = std::chrono::steady_clock::now();
   const double outer = helix_union_volume(3, 100, 256);
   const double bore = helix_union_volume(2, 100, 256);
+  print_time("tight helix", "sampled", started);
   for (const bool hollow : {false, true}) {
     const double reference = hollow ? outer - bore : outer;
     double piped_volume = 0;
@@ -1086,8 +1150,10 @@ void test_helix_bend() {
         frame.x_axis = gp_Dir(1, 0, 0).Transformed(spin);
         frame.y_axis = gp_Dir(helix_tangent(0).Crossed(gp_Vec(frame.x_axis)));
       }
+      const auto building = std::chrono::steady_clock::now();
       const ShapePtr shape = piped ? pipe_of(helix_bend(), PipeSection::Circular, 6, hollow)
                                    : sweep_on(helix_bend(), frame, false, 3, hollow);
+      print_time(what, "built", building);
       const TopoDS_Shape& s = shape->occt();
       int solids = 0;
       for (TopExp_Explorer e(s, TopAbs_SOLID); e.More(); e.Next()) {

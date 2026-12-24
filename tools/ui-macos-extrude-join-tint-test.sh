@@ -24,7 +24,7 @@ export MITCAD_TEST_WORK=$UI_OUT/files
 rm -rf "$MITCAD_TEST_WORK"
 mkdir -p "$MITCAD_TEST_WORK"
 "$cli" run "$here/ui-scripts/extrude-join-tint.json" --save "$MITCAD_TEST_WORK/tint.mitcad" || exit 1
-MITCAD_TEST_INPUT=$here/ui-scripts/extrude-join-tint.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$here/ui-scripts/extrude-join-tint.mitcad-ui \
   ui_run_app extrude-join-tint --ui=qt --no-recovery --no-mcp --open "$MITCAD_TEST_WORK/tint.mitcad"
 ui_expect_log '^TestDriver: view point pixel .*, off ' 'the target body nearer its own color than the red'
 ui_expect_log '^TestDriver: view point pixel .*, blue [0-9]* over red ' 'the added material blue'

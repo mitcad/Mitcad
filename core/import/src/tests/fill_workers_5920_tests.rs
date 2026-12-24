@@ -40,8 +40,10 @@ fn block(doc: &mut Document<MockKernel>) -> FeatureUid {
     .uid
 }
 
-/// The part: components A and B, each with a block of its own.
-fn two_block_part() -> Document<MockKernel> {
+/// The part: components A and B, each with a block of its own; with the
+/// `results` of its features for the copies to take (mitcad#6081), or
+/// without, so that the copies evaluate them.
+fn two_block_part(results: bool) -> Document<MockKernel> {
     let mut part = Document::new(MockKernel::default());
     for (name, x) in [("A", 0.0), ("B", 40.0)] {
         part.create_component(Some(name), Transform::translation([x, 0.0, 0.0]), true)
@@ -49,6 +51,7 @@ fn two_block_part() -> Document<MockKernel> {
         block(&mut part);
         part.activate_component(ComponentUid::ROOT).unwrap();
     }
+    part.keep_for_copies(results);
     part
 }
 
@@ -74,9 +77,13 @@ fn assembly_dump() -> Dump {
 }
 
 /// The assembly imported with `threads` threads (no progress: the fill
-/// takes them all), and what its kernel and the kernel's forks did.
-fn import_with(threads: usize) -> (Document<MockKernel>, DesignReport, Arc<WorkerLog>) {
-    let part = two_block_part();
+/// takes them all), and what its kernel and the kernel's forks did. The
+/// part has the `results` of its features or not ([`two_block_part`]).
+fn import_with(
+    threads: usize,
+    results: bool,
+) -> (Document<MockKernel>, DesignReport, Arc<WorkerLog>) {
+    let part = two_block_part(results);
     let guids = HashMap::new();
     let objects = HashMap::new();
     let stored = HashMap::new();
@@ -137,8 +144,8 @@ fn on_workers(log: &WorkerLog) -> usize {
 
 #[test]
 fn the_copies_components_are_evaluated_on_the_recompute_workers_as_one_thread_does() {
-    let (mut serial, serial_report, serial_log) = import_with(1);
-    let (mut parallel, parallel_report, parallel_log) = import_with(4);
+    let (mut serial, serial_report, serial_log) = import_with(1, false);
+    let (mut parallel, parallel_report, parallel_log) = import_with(4, false);
     // The part filled in both, its two blocks copied.
     for report in [&serial_report, &parallel_report] {
         let link = &report.components.link;
@@ -176,4 +183,34 @@ fn the_copies_components_are_evaluated_on_the_recompute_workers_as_one_thread_do
     };
     assert_eq!(bodies(&parallel), bodies(&serial));
     assert_eq!(parallel.bodies().len(), 2);
+}
+
+#[test]
+fn a_filled_component_takes_the_results_of_its_document() {
+    // mitcad#6081: the part's blocks, evaluated in its own import, are not
+    // evaluated again for its copy, on one thread or on several; the
+    // assembly is the one whose copies evaluate them.
+    let (evaluating, _, log) = import_with(1, false);
+    let extrusions = |log: &WorkerLog| {
+        log.events()
+            .iter()
+            .filter(|e| e.op == "extrusion begins")
+            .count()
+    };
+    assert_eq!(extrusions(&log), 2, "{:?}", log.events());
+    let bodies = |doc: &Document<MockKernel>| {
+        doc.bodies()
+            .iter()
+            .map(|b| (b.uid, b.shape.clone()))
+            .collect::<Vec<_>>()
+    };
+    for threads in [1, 4] {
+        let (taking, report, log) = import_with(threads, true);
+        let link = &report.components.link;
+        assert_eq!(link.linked.len(), 1, "{link:?}");
+        assert_eq!(extrusions(&log), 0, "{threads}: {:?}", log.events());
+        assert_eq!(features(&taking), features(&evaluating), "{threads}");
+        assert_eq!(bodies(&taking).len(), 2, "{threads}");
+        assert_eq!(bodies(&taking), bodies(&evaluating), "{threads}");
+    }
 }

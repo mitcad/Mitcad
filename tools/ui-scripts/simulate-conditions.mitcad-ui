@@ -1,0 +1,173 @@
+# SPDX-License-Identifier: MIT
+# Elastic Support, Point Mass, a pressure's liquid and a load's area
+# (mitcad#6151, app/COMMANDS.md "The Simulate workspace: elastic supports,
+# point masses, liquids and areas"), the input script of
+# tools/ui-simulate-conditions-test.sh,
+# tools/ui-windows-simulate-conditions-test.ps1 and
+# tools/ui-macos-simulate-conditions-test.sh, run in the Floating and the
+# Docked layout on tools/ui-scripts/simulate-conditions.json (a 60 x 40 x 10
+# steel block with a circle sketched on its top):
+#
+#   1. a static study of the block;
+#   2. Elastic Support on a side face: 2000 N/mm in every direction;
+#   3. Force on the circle's profile, no face picked: its area hatched;
+#   4. Point Mass on the top, its center at a picked corner, and Gravity;
+#   5. Pressure on the side face as a liquid whose surface is the top;
+#   6. Check: ready; Solve;
+#   7. the Browser's rows open the panels with what was set.
+wait-idle
+command view.fit
+wait-idle
+
+# 1. A static study.
+mark
+workspace SIMULATE
+wait-log '^Ribbon tab shown: SIMULATE_STATIC$'
+click-logged '^Browser Root/Bodies/Body1 at '
+wait-log 'Selected: 1 '
+command simulate.new_study
+wait-log '^Command New Study started'
+key Return
+wait-log '^Simulation study added: Static1$'
+
+# 2. Elastic Support on a side face picked first.
+mark
+click-pick-offset 'face F1[.]b0/F1:side' 0 0 '^face F1:side'
+wait-log '^Selected: 1 face'
+command simulate.elastic
+wait-log '^Command Elastic Support started'
+type-in '^Panel Elastic Support input stiffness at ' '2000'
+qt-choice input_along 'In Every Direction'
+key Return
+wait-log '^Simulation support added in Static1: Elastic1 elastic$'
+expect-model-text '{"query":"simulation_studies"}' '0.supports.0.stiffness' '^2000$'
+expect-model-text '{"query":"simulation_studies"}' '0.supports.0.along' '^all$'
+
+# 3. Force on the circle's profile; the sketch's other profile is the rest
+# of the face round it.
+mark
+key Escape
+wait-idle
+command simulate.force
+wait-log '^Command Force started'
+click-logged '^Panel Force input area at '
+wait-idle
+click-pick 'profile F2/r[{]c2[}]'
+wait-idle
+type-in '^Panel Force input fz at ' '-50'
+key Return
+wait-log '^Simulation load added in Static1: Force1 force$'
+expect-model-text '{"query":"simulation_studies"}' '0.loads.0.area.sketch' '^F2$'
+expect-model-text '{"query":"simulation_studies"}' '0.loads.0.area.regions.0' '^r[{]c2[}]$'
+expect-model-text '{"query":"simulation_studies"}' '0.loads.0.force.2' '^-50$'
+wait-log '^Simulation glyphs: Static1 1 support[(]s[)], 1 load[(]s[)], 0 contact side[(]s[)]; [1-9][0-9]* symbols, [1-9][0-9]* arrows, [1-9][0-9]* hatched face triangle[(]s[)]$'
+
+# 4. Point Mass on the top, its center at a corner; Gravity pulls it. The
+# top is picked in the panel, which takes faces alone: the sketch's profile
+# lies on it, and a click with no command open may pick that.
+mark
+key Escape
+wait-idle
+command simulate.point_mass
+wait-log '^Command Point Mass started'
+click-pick-offset 'face F1[.]b0/F1:top' 0 0 '^face F1:top'
+wait-idle
+type-in '^Panel Point Mass input mass at ' '2'
+click-logged '^Panel Point Mass input point at '
+wait-idle
+click-pick 'vertex F1[.]b0/V[{](?=[^ ]*F1:side0[|}])(?=[^ ]*F1:side1[|}])(?=[^ ]*F1:top[|}])[^ ]*[}] at '
+wait-idle
+key Return
+wait-log '^Simulation load added in Static1: Mass1 point_mass$'
+expect-model-text '{"query":"simulation_studies"}' '0.loads.1.mass' '^2$'
+expect-model-text '{"query":"simulation_studies"}' '0.loads.1.point.0' '^(59[.]99999|60($|[.]00000))'
+expect-model-text '{"query":"simulation_studies"}' '0.loads.1.point.2' '^(9[.]99999|10($|[.]00000))'
+mark
+command simulate.gravity
+wait-log '^Command Gravity started'
+key Return
+wait-log '^Simulation load added in Static1: Gravity1 gravity$'
+
+# 5. Pressure as a liquid standing to the block's top.
+mark
+key Escape
+wait-idle
+click-pick-offset 'face F1[.]b0/F1:side' 0 0 '^face F1:side'
+wait-log '^Selected: 1 face'
+command simulate.pressure
+wait-log '^Command Pressure started'
+qt-choice input_distribution 'Liquid'
+wait-idle
+click-logged '^Panel Pressure input surface at '
+wait-idle
+click-pick-offset 'face F1[.]b0/F1:top' 0 0 '^face F1:top'
+wait-idle
+key Return
+wait-log '^Simulation load added in Static1: Pressure1 pressure$'
+expect-model-text '{"query":"simulation_studies"}' '0.loads.3.liquid.density' '^1$'
+expect-model-text '{"query":"simulation_studies"}' '0.loads.3.liquid.surface.face' '^F1:top$'
+expect-model-text '{"query":"simulation_studies"}' '0.loads.3.pressure' '^0$'
+wait-log '^Browser simulation: Static1 \[Elastic1 elastic, Force1 force, Mass1 point_mass, Gravity1 gravity, Pressure1 pressure\] ready$'
+
+# 6. Check and Solve.
+mark
+command simulate.check
+wait-log '^Simulation check Static1: ready$'
+command simulate.solve
+wait-log '^Simulation solved Static1: 1 load case[(]s[)], (solved|from the cache)$' 180
+wait-idle
+
+# 7. The Browser's rows: each panel opens with what was set; OK writes it
+# back. The rows are more than the card holds in a small window: all
+# collapsed, then the study's alone opened.
+mark
+key Escape
+wait-idle
+expect-ever '^Browser Root at ' 30
+mark
+context-menu-logged '^Browser Root at ' 'Collapse All'
+wait-log '^Browser collapsed all$' 10
+wait-idle
+expect-ever '^Browser arrow Root/Simulation Studies at ' 30
+mark
+click-logged '^Browser arrow Root/Simulation Studies at '
+wait-log '^Browser row expanded: Root/Simulation Studies$' 10
+wait-log '^Browser arrow Root/Simulation Studies/Static1 at ' 30
+wait-idle
+mark
+click-logged '^Browser arrow Root/Simulation Studies/Static1 at '
+wait-log '^Browser row expanded: Root/Simulation Studies/Static1$' 10
+wait-log '^Browser Root/Simulation Studies/Static1/Pressure1 at ' 30
+wait-idle
+mark
+dblclick-logged '^Browser Root/Simulation Studies/Static1/Elastic1 at '
+wait-log '^Editing simulation support Elastic1 with Elastic Support$'
+wait-idle
+type-in '^Panel Elastic Support input stiffness at ' '3000'
+key Return
+wait-log '^Simulation support edited in Static1: Elastic1 elastic$'
+expect-model-text '{"query":"simulation_studies"}' '0.supports.0.stiffness' '^3000$'
+expect-model-text '{"query":"simulation_studies"}' '0.supports.0.along' '^all$'
+mark
+dblclick-logged '^Browser Root/Simulation Studies/Static1/Mass1 at '
+wait-log '^Editing simulation load Mass1 with Point Mass$'
+wait-idle
+key Return
+wait-log '^Simulation load edited in Static1: Mass1 point_mass$'
+expect-model-text '{"query":"simulation_studies"}' '0.loads.1.point.0' '^(59[.]99999|60($|[.]00000))'
+mark
+dblclick-logged '^Browser Root/Simulation Studies/Static1/Pressure1 at '
+wait-log '^Editing simulation load Pressure1 with Pressure$'
+wait-idle
+key Return
+wait-log '^Simulation load edited in Static1: Pressure1 pressure$'
+expect-model-text '{"query":"simulation_studies"}' '0.loads.3.liquid.surface.face' '^F1:top$'
+expect-model-text '{"query":"simulation_studies"}' '0.loads.3.pressure' '^0$'
+mark
+dblclick-logged '^Browser Root/Simulation Studies/Static1/Force1 at '
+wait-log '^Editing simulation load Force1 with Force$'
+wait-idle
+key Return
+wait-log '^Simulation load edited in Static1: Force1 force$'
+expect-model-text '{"query":"simulation_studies"}' '0.loads.0.area.sketch' '^F2$'
+expect-never 'TestDriver: FAIL|Simulation (study|support|load) refused|Simulation glyphs not read|Simulation solve [^ ]+ (refused|stopped)'

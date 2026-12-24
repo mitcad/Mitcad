@@ -9,7 +9,11 @@
 #   build            beside it the crates' test build (core.cargo_build and
 #                    core.cargo_build_release, the ctests themselves, when
 #                    the ctest plan runs them; its own cargo jobs and memory
-#                    limit), which needs nothing the build makes; with the
+#                    limit), which needs nothing the build makes; in a check
+#                    whose caller frees its build lock on the phase file it
+#                    compiles on a node, asked for while the build step runs,
+#                    or here only after the build step, when that lock is
+#                    free (phase rust-later); with the
 #                    cluster's test queue answering also the ctest step
 #                    (mitcad#2964; the test runner's own target built
 #                    first, check-logs/build-runner.log): through the queue
@@ -111,6 +115,20 @@
 #       0 when the test runner is given the build step's state as its
 #       --build-gate: the state says running or failed (a runner gated on
 #       "failed" starts nothing)
+#   step_order_build_over PHASE_FILE
+#       0 when the build step has ended (its state says ok or failed): the
+#       crates' test build then stops asking for a node
+#   step_order_on_node LOG
+#       the node the test runner placed a step on, from the step's lines
+#       (check-logs/<step>.node-step.log, "on <host> ("); 1 while there is none
+#   step_order_test_gate_prio GIVEN FREED
+#       the compile gate's priority (MITCAD_GATE_PRIO) of what the ctest step
+#       compiles: the one GIVEN, else "check" when the caller frees its build
+#       lock at compile-done (FREED 1), so that a crates' test build of the
+#       ctest step's own yields to the next check's build; else nothing
+#   step_order_phases_to_done PHASE_FILE ID
+#       the phases of the check ID in the pipeline's phase file that led to
+#       compile-done, with ", " between (check-all's line on the crates' tests)
 #   step_order_kill_tree PID
 #       stops the process and every process below it, the highest first:
 #       each process's children are listed, then it is stopped, then they
@@ -222,6 +240,32 @@ step_order_build_gate() {
   [ "$word" = running ] || [ "$word" = failed ]
 }
 
+step_order_build_over() {
+  local word=""
+  read -r word _ 2> /dev/null < "$1"
+  [ "$word" = ok ] || [ "$word" = failed ]
+}
+
+step_order_on_node() {
+  local host
+  host=$(sed -n 's/^mitcad-testrun --step-on-node: on \([^ ]*\) (.*/\1/p' "$1" 2> /dev/null | tail -n 1)
+  [ -n "$host" ] && echo "$host"
+}
+
+step_order_test_gate_prio() {
+  if [ -n "$1" ]; then
+    echo "$1"
+  elif [ "$2" = 1 ]; then
+    echo check
+  fi
+}
+
+step_order_phases_to_done() {
+  awk -v id="$2" '$1 != id { next }
+    $2 == "compile-done" { print said; exit }
+    { said = said (said == "" ? "" : ", ") $2 }' "$1" 2> /dev/null
+}
+
 step_order_kill_tree() {
   local child children
   children=$(pgrep -P "$1" 2> /dev/null)
@@ -269,6 +313,311 @@ step_order_node_queue() {
   elif [ -n "$wait" ]; then
     echo "--node-wait $wait"
   fi
+}
+
+# The crates' test build and its caller's lock, run as the check script has
+# it: the functions themselves, cut out of the script CHECK, with stand-ins
+# for the node (node_try), the build here (scope-memory.sh) and the ctest
+# plan; nothing compiles. Each case in a folder of its own under DIR
+# (overwritten). Part of the self-test: reports by its fail.
+step_order_self_test_crates() {
+  local dir=$1 check=$2 name text
+  # mapfile and BASHPID are the check script's own need; an older bash
+  # (macOS's) skips the cases.
+  [ "${BASH_VERSINFO[0]}" -ge 4 ] || return 0
+  # crates_use name: the case's files; crates_new name: emptied too.
+  crates_use() {
+    LOGS=$dir/crates-$1
+    PIPE=$LOGS
+    PIPELINE_ID=$1
+    PIPELINE_PHASE=$LOGS/pipeline.phase
+    COMPILE_DONE_AT=$LOGS/compile-done.time
+    BUILD_PHASE=$LOGS/build.phase
+    CARGO_PHASE=$LOGS/cargo-tests.phase
+    CARGO_BUILDS=$LOGS/cargo-tests.builds
+    CARGO_MESSAGES=$LOGS/cargo-messages
+    CARGO_WHERE=$LOGS/cargo-tests.where
+  }
+  crates_new() {
+    local file
+    crates_use "$1"
+    mkdir -p "$LOGS/tools" || return 1
+    for file in "$PIPELINE_PHASE" "$COMPILE_DONE_AT" "$CARGO_PHASE" "$CARGO_BUILDS" "$CARGO_WHERE" \
+      "$LOGS/asked" "$LOGS/node" "$LOGS/built" "$LOGS/out" "$LOGS/cargo-tests.node-step.log"; do
+      : > "$file"
+    done
+    echo running > "$BUILD_PHASE"
+    printf '%s\t%s\t%s\t%s\n' core.cargo_build run f1 changed > "$LOGS/plan"
+    # The build here: the compile gate's variables it gets, a line a build.
+    printf '%s\n' 'echo "here prio=${MITCAD_GATE_PRIO:-} hold=${MITCAD_GATE_HOLD_WAIT:-}" >> "${1%/*}/built"' \
+      > "$LOGS/tools/scope-memory.sh"
+  }
+  # crates_until file text: until the file has the line (20 s at least).
+  crates_until() {
+    local i
+    for ((i = 0; i < 400; i++)); do
+      grep -qxE -e "$2" "$1" 2> /dev/null && return 0
+      sleep
+    done
+    fail "crates, $LOGS: no line \"$2\" in ${1##*/}: $(tr '\n' ';' < "$1")"
+  }
+  # crates_ended pid: waits for the group's end (20 s at least).
+  crates_ended() {
+    local i
+    for ((i = 0; i < 400; i++)); do
+      kill -0 "$1" 2> /dev/null || break
+      sleep
+    done
+    if kill -0 "$1" 2> /dev/null; then
+      fail "crates, $LOGS: the crates' test build does not end"
+      step_order_kill_tree "$1"
+    fi
+    wait "$1" 2> /dev/null
+  }
+  # crates_is what file text: the file is the text, its lines joined by ";".
+  crates_is() {
+    local got
+    got=$(tr '\n' ';' < "$2")
+    [ "${got%;}" = "$3" ] || fail "crates, $1: ${2##*/} is \"${got%;}\", not \"$3\""
+  }
+  # crates_phases what text: the check's phases up to compile-done, without
+  # its name (a later rust-done may have come already).
+  crates_phases() {
+    local got
+    got=$(sed "s/^$PIPELINE_ID //; /^compile-done\$/q" "$PIPELINE_PHASE" | tr '\n' ' ')
+    [ "${got% }" = "$2" ] || fail "crates, $1: the phases are \"${got% }\", not \"$2\""
+  }
+  # crates_said what regex: the check's one line on the build.
+  crates_said() {
+    local got
+    got=$(cargo_where)
+    [[ $got =~ $2 ]] || fail "crates, $1: the check's line is \"$got\", not \"$2\""
+  }
+  # The build step passes: the main shell's three lines after it.
+  crates_build_ok() {
+    echo ok > "$BUILD_PHASE"
+    pipeline_mark links-done >> "$LOGS/out"
+    cargo_later >> "$LOGS/out"
+  }
+  crates_begin() {
+    failed=0
+    set -u
+    unset MITCAD_CHECK_SLICE MITCAD_GATE_PRIO MITCAD_GATE_HOLD_WAIT MITCAD_CARGO_JOB_MIB NODE_WAIT
+    for name in pipeline_mark cargo_node_taken cargo_ask_node cargo_later cargo_where cargo_early; do
+      text=$(awk -v head="$name() {" '$0 == head { on = 1 } on { print } on && $0 == "}" { exit }' "$check")
+      [ -n "$text" ] || fail "crates: check-all.sh has no function $name"
+      eval "$text"
+    done
+    command -v flock > /dev/null 2>&1 || flock() { :; }
+    sleep() { command sleep 0.05; }
+    now_us() { echo 0; }
+    seconds_since() { echo 0; }
+    record() { :; }
+    cargo_jobs_default() { echo 2; }
+    scope_memory_summary() { :; }
+    scope_memory_value() { :; }
+    scope_memory_cargo_units() { :; }
+    ctest_plan() { cp "$LOGS/plan" "$LOGS/$1.tsv"; }
+    # The node: none while the file "node" is empty; it builds while the
+    # file says "takes", and then has built ("built") or is lost ("lost").
+    node_try() {
+      echo "${NODE_WAIT:-own}" >> "$LOGS/asked"
+      while [ ! -s "$LOGS/node" ]; do
+        [ "${NODE_WAIT:-0}" -gt 0 ] || return 75
+        sleep
+      done
+      echo "mitcad-testrun --step-on-node: on node-7 (10.0.0.7): 20 threads" > "$LOGS/$1.node-step.log"
+      while ! grep -qE '^(built|lost)$' "$LOGS/node"; do sleep; done
+      grep -qx built "$LOGS/node" || return 75
+      echo "on node-7" >> "$LOGS/built"
+    }
+    GATE_BUDGET_MIB=""
+    CARGO_BUILD_JOBS=2
+    RESERVE_MIB=0
+    NODE_STEPS=1
+    CARGO_LATER=1
+    CARGO_NODE_WAIT=7200
+    CARGO_NODE=""
+    CARGO_WAITED=0
+    CARGO_ASKED=0
+  }
+
+  # No node while the build step runs: one request all that time, nothing
+  # compiled here, the lock free as soon as the build step has passed, and
+  # only then the build here, yielding (check priority) and starting nothing
+  # while a release holds the lock (the hold's wait).
+  (
+    crates_begin
+    crates_new no-node
+    cargo_early >> "$LOGS/out" 2>&1 &
+    crates_until "$LOGS/asked" 7200
+    for _ in 1 2 3 4 5; do sleep; done
+    crates_is "no node, the build step running" "$LOGS/built" ""
+    crates_phases "no node, the build step running" ""
+    crates_build_ok
+    crates_phases "no node, the build step passed" "links-done rust-later compile-done"
+    crates_ended $!
+    crates_is "no node" "$LOGS/asked" 7200
+    crates_is "no node" "$LOGS/built" "here prio=check hold=1"
+    crates_is "no node" "$CARGO_PHASE" ok
+    crates_said "no node" "^== pipeline: crates' tests: compiled here at .* \(no node took it in [0-9]+ s, .*\); the lock's end: compile-done at [0-9:]+ \(links-done, rust-later\)$"
+    exit "$failed"
+  ) || failed=1
+
+  # A node that has the room only later in the build step takes it, and the
+  # lock is free when the build step has passed, the node still building.
+  (
+    crates_begin
+    crates_new node-later
+    cargo_early >> "$LOGS/out" 2>&1 &
+    crates_until "$LOGS/asked" 7200
+    for _ in 1 2 3 4 5; do sleep; done
+    echo takes > "$LOGS/node"
+    crates_until "$PIPELINE_PHASE" "node-later rust-on-node"
+    crates_build_ok
+    crates_phases "a node later" "rust-on-node links-done compile-done"
+    echo built > "$LOGS/node"
+    crates_ended $!
+    crates_is "a node later" "$LOGS/built" "on node-7"
+    crates_is "a node later" "$CARGO_PHASE" ok
+    crates_said "a node later" "tests: compiled on node-7, which took it after [0-9]+ s; .* \(rust-on-node, links-done\)$"
+    exit "$failed"
+  ) || failed=1
+
+  # A node lost in the middle of the build step, and one lost after the lock
+  # was freed: built here at once, both times at check priority and without
+  # holding the lock.
+  (
+    crates_begin
+    crates_new lost-early
+    echo takes > "$LOGS/node"
+    cargo_early >> "$LOGS/out" 2>&1 &
+    crates_until "$PIPELINE_PHASE" "lost-early rust-on-node"
+    echo lost > "$LOGS/node"
+    crates_ended $!
+    crates_is "a node lost early" "$BUILD_PHASE" running
+    crates_is "a node lost early" "$LOGS/built" "here prio=check hold=1"
+    crates_build_ok
+    crates_phases "a node lost early" "rust-on-node rust-done links-done compile-done"
+    crates_said "a node lost early" "\(node-7 took it after [0-9]+ s and was lost\)"
+    crates_new lost-late
+    echo takes > "$LOGS/node"
+    cargo_early >> "$LOGS/out" 2>&1 &
+    crates_until "$PIPELINE_PHASE" "lost-late rust-on-node"
+    crates_build_ok
+    crates_phases "a node lost late" "rust-on-node links-done compile-done"
+    crates_is "a node lost late, before" "$LOGS/built" ""
+    echo lost > "$LOGS/node"
+    crates_ended $!
+    crates_is "a node lost late" "$LOGS/built" "here prio=check hold=1"
+    crates_said "a node lost late" "and was lost\); .* \(rust-on-node, links-done\)$"
+    exit "$failed"
+  ) || failed=1
+
+  # The build step fails during the wait: the request ends and nothing is
+  # built, here or on a node that is free a moment later; no phase says that
+  # the check compiles no more.
+  (
+    crates_begin
+    crates_new build-fails
+    cargo_early >> "$LOGS/out" 2>&1 &
+    crates_until "$LOGS/asked" 7200
+    pipeline_mark build-failed >> "$LOGS/out"
+    echo failed > "$BUILD_PHASE"
+    crates_ended $!
+    echo built > "$LOGS/node"
+    for _ in 1 2 3 4 5; do sleep; done
+    crates_is "the build failed" "$LOGS/built" ""
+    crates_is "the build failed" "$CARGO_PHASE" failed
+    crates_phases "the build failed" build-failed
+    exit "$failed"
+  ) || failed=1
+
+  # A plan still being made when the build step ends holds no lock; a node
+  # is then asked for once, without waiting. A plan that names no build of
+  # them asks for none.
+  (
+    crates_begin
+    crates_new plan-late
+    crates_build_ok
+    crates_phases "a late plan" "links-done rust-later compile-done"
+    cargo_early >> "$LOGS/out" 2>&1 &
+    crates_ended $!
+    crates_is "a late plan" "$LOGS/asked" 0
+    crates_is "a late plan" "$LOGS/built" "here prio=check hold=1"
+    crates_new plan-none
+    printf '%s\t%s\t%s\t%s\n' core.model run f3 changed > "$LOGS/plan"
+    cargo_early >> "$LOGS/out" 2>&1 &
+    crates_ended $!
+    crates_build_ok
+    crates_is "no build planned" "$LOGS/asked" ""
+    crates_is "no build planned" "$LOGS/built" ""
+    crates_phases "no build planned" "rust-done links-done compile-done"
+    crates_said "no build planned" "tests: none beside the build step "
+    exit "$failed"
+  ) || failed=1
+
+  # A caller that does not free its lock on the phase file (a release, a run
+  # by hand): one request of the steps' own wait, then here beside the build
+  # step at the check's own priority; without node steps no request.
+  (
+    crates_begin
+    CARGO_LATER=0
+    crates_new no-caller
+    cargo_early >> "$LOGS/out" 2>&1 &
+    crates_ended $!
+    crates_is "no caller" "$BUILD_PHASE" running
+    crates_is "no caller" "$LOGS/asked" own
+    crates_is "no caller" "$LOGS/built" "here prio= hold="
+    crates_build_ok
+    crates_phases "no caller" "rust-done links-done compile-done"
+    NODE_STEPS=0
+    crates_new no-node-steps
+    cargo_early >> "$LOGS/out" 2>&1 &
+    crates_ended $!
+    crates_is "no node steps" "$LOGS/asked" ""
+    crates_is "no node steps" "$LOGS/built" "here prio= hold="
+    exit "$failed"
+  ) || failed=1
+
+  # Two bundles side by side, one node: each frees its own lock at its own
+  # build step's end, the one with the node and the one without. In one
+  # phase file the marks of one check never end the other's lock.
+  (
+    crates_begin
+    crates_new first
+    cargo_early >> "$LOGS/out" 2>&1 &
+    name=$!
+    crates_until "$LOGS/asked" 7200
+    crates_new second
+    echo takes > "$LOGS/node"
+    cargo_early >> "$LOGS/out" 2>&1 &
+    crates_until "$PIPELINE_PHASE" "second rust-on-node"
+    crates_use first
+    crates_build_ok
+    crates_phases "two bundles, the first" "links-done rust-later compile-done"
+    crates_ended "$name"
+    crates_is "two bundles, the first" "$LOGS/built" "here prio=check hold=1"
+    crates_use second
+    crates_phases "two bundles, the second" rust-on-node
+    crates_build_ok
+    crates_phases "two bundles, the second" "rust-on-node links-done compile-done"
+    echo built > "$LOGS/node"
+    crates_ended $!
+    crates_is "two bundles, the second" "$LOGS/built" "on node-7"
+    crates_new one-file
+    PIPELINE_ID=a
+    pipeline_mark links-done >> "$LOGS/out"
+    PIPELINE_ID=b
+    pipeline_mark rust-later >> "$LOGS/out"
+    crates_is "one phase file" "$PIPELINE_PHASE" "a links-done;b rust-later"
+    PIPELINE_ID=a
+    cargo_later >> "$LOGS/out"
+    crates_is "one phase file" "$PIPELINE_PHASE" "a links-done;b rust-later;a rust-later;a compile-done"
+    exit "$failed"
+  ) || failed=1
+  unset -f crates_use crates_new crates_until crates_ended crates_is crates_phases crates_said crates_build_ok \
+    crates_begin
 }
 
 # The self-test: its scratch files, overwritten by each run, in the folder
@@ -413,6 +762,39 @@ step_order_self_test() {
   done
   ! step_order_build_failed "$dir/no-such-phase" || fail "build failed: no state file stops the ctest step"
   ! step_order_build_gate "$dir/no-such-phase" || fail "build gate: no state file gates the tests"
+
+  # The crates' test build asks for a node until the build step has ended;
+  # the node it got, from the step's lines.
+  for want in ok failed; do
+    echo "$want" > "$phase"
+    step_order_build_over "$phase" || fail "build over: \"$want\" goes on asking for a node"
+  done
+  for want in none running "" okay; do
+    echo "$want" > "$phase"
+    ! step_order_build_over "$phase" || fail "build over: \"$want\" ends the wait for a node"
+  done
+  ! step_order_build_over "$dir/no-such-phase" || fail "build over: no state file ends the wait for a node"
+  printf '%s\n' 'mitcad-testrun --step-on-node: the queue holds a node for it until one has 11.0 GiB' \
+    'mitcad-testrun --step-on-node: no free node now (the test queue: no node yet): it waits for one up to 7200 s' \
+    > "$dir/node-step.log"
+  ! out=$(step_order_on_node "$dir/node-step.log") || fail "on node: \"$out\" while it waits"
+  echo 'mitcad-testrun --step-on-node: on node-7 (10.0.0.7): 20 threads, after 143 s waiting' >> "$dir/node-step.log"
+  out=$(step_order_on_node "$dir/node-step.log")
+  [ "$out" = node-7 ] || fail "on node: \"$out\", not node-7"
+  ! step_order_on_node "$dir/no-such-log" > /dev/null || fail "on node: a missing log names one"
+
+  # What the ctest step compiles yields to the next check's build when the
+  # lock is free by then; a priority given stays.
+  [ "$(step_order_test_gate_prio "" 1)" = check ] || fail "test gate prio: the lock freed at compile-done"
+  [ -z "$(step_order_test_gate_prio "" 0)" ] || fail "test gate prio: a caller that keeps its lock"
+  [ "$(step_order_test_gate_prio low 1)" = low ] || fail "test gate prio: the one given"
+
+  # The phases up to compile-done, of this check only.
+  printf '%s\n' 'a links-done' 'b rust-done' 'a rust-later' 'a compile-done' 'a rust-done' > "$dir/pipeline.phase"
+  out=$(step_order_phases_to_done "$dir/pipeline.phase" a)
+  [ "$out" = "links-done, rust-later" ] || fail "phases to done: \"$out\""
+  out=$(step_order_phases_to_done "$dir/pipeline.phase" b)
+  [ -z "$out" ] || fail "phases to done, no compile-done: \"$out\""
 
   # A stop reaches each process before its children (mitcad#3451): the
   # tree 1 > (2 > 4, 3), with pgrep and kill stood in for.
@@ -586,9 +968,19 @@ step_order_self_test() {
     'files_digest() { step_order_files_digest "$@"; }' 'files_digest "${UI_BASE[@]}" | ui_base_files' \
     'source "$PIPE/tools/corpus-part-headers.sh"' \
     '[ "$name" != corpus ] || corpus_part_headers "$out/results.tsv" "$out/logs" "$out/changed.txt"' \
-    '"$(step_order_patch_body "$patch" | md5sum | cut -d'; do
+    '"$(step_order_patch_body "$patch" | md5sum | cut -d' \
+    '[ "$NODE_STEPS" = 0 ] || ! caller_frees_lock || CARGO_LATER=1' \
+    'prio=$(step_order_test_gate_prio "${MITCAD_GATE_PRIO:-}" "$on")' 'MITCAD_GATE_PRIO=$prio \'; do
     grep -qF -e "$want" "$check" || fail "check-all.sh does not use $want"
   done
+  # The crates' test build frees the caller's lock with the build step's
+  # end: cargo_later right after links-done, and the line on it after the
+  # last group's end.
+  grep -x -A1 -e '  pipeline_mark links-done' "$check" | grep -qx -e '  cargo_later' ||
+    fail "check-all.sh does not mark rust-later right after links-done"
+  grep -x -A1 -e 'bg_join corpus' "$check" | grep -qx -e cargo_where ||
+    fail "check-all.sh does not say where the crates' tests compiled after its groups"
+  step_order_self_test_crates "$dir" "$check"
   local early build beside normal ui_plan_after ui_call queued with_build running defined
   early=$(line 'bg_start cargo-tests cargo_early')
   build=$(line 'step build cmake --build')

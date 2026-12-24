@@ -74,9 +74,12 @@ if (-not ($written | Where-Object { $_.StartsWith('(- Pocket 1: the tool cuts in
 if (-not ($written | Where-Object { $_.StartsWith('(- Drill 1: the tool cuts into the part') })) {
   Ui-Fail "the drill's problem is not listed"
 }
+# The program's code (setup sheets SS1d) follows the notice: one line.
+$codes = @($written | Where-Object { $_ -match '^\(MitCad program code [2-9A-HJ-NP-Z]{6}\)$' })
+if ($codes.Count -ne 1) { Ui-Fail "the program does not give its code once" }
 $listed = 4
 while ($listed -lt $written.Count -and
-       $written[$listed] -match '^\((WARNING: written|Find each in Simulate|- |  )') { $listed += 1 }
+       $written[$listed] -match '^\((WARNING: written|Find each in Simulate|MitCad program code|- |  )') { $listed += 1 }
 $lines = @($written[0..3]) + @($written[$listed..($written.Count - 1)])
 # The notice that CAM is highly experimental, four comments, comes first.
 if ($lines[0] -ne '(WARNING: MitCad CAM is highly experimental.)') {

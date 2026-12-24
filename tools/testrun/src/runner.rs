@@ -12,6 +12,7 @@ use std::process::Command;
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use crate::backtrace::{Place, Reader};
 use crate::changed;
 use crate::cluster::{self, Cluster, Host, Movable};
 use crate::concurrency;
@@ -41,7 +42,7 @@ const SAVE_EVERY: Duration = Duration::from_secs(60);
 /// ctest's default timeout, for tests without TIMEOUT.
 const DEFAULT_TIMEOUT: f64 = 1500.0;
 /// How long after its timeout ctest gets before the runner stops it.
-const GRACE: f64 = 120.0;
+pub const GRACE: f64 = 120.0;
 /// How long, in seconds, a test that waits for an empty host may wait with
 /// nothing else of the run running before the run starts it here itself
 /// (`last_left`, mitcad#5652).
@@ -333,7 +334,6 @@ impl Test {
 
     /// What decides whether it may run on a cluster node (`cluster::may_leave`).
     fn movable(&self) -> Movable {
-        let fixture = !self.def.fixtures_setup.is_empty() || !self.def.fixtures_cleanup.is_empty();
         let lost_twice = self.losses >= 2;
         Movable {
             // Back from a node left out: an idle node, else here
@@ -342,7 +342,7 @@ impl Test {
             ..cluster::movable(
                 &self.prediction,
                 self.def.serial_across(),
-                fixture,
+                self.def.keeps_here(),
                 lost_twice,
                 self.is_rerun(),
             )
@@ -748,7 +748,14 @@ fn ctest_listing(o: &Options, select: &[String]) -> Result<String, String> {
 /// names go through a file, never as one `-R` expression, which ctest
 /// refuses past its size); the `extra-slow` tests only on request.
 fn list_tests(o: &Options) -> Result<Vec<TestDef>, String> {
-    let defs = ctest::parse_tests(&ctest_listing(o, &o.select)?)?;
+    let mut defs = ctest::parse_tests(&ctest_listing(o, &o.select)?)?;
+    // Here, not by ctest's own --exclude-from-file (CMake 3.29): a cluster
+    // node's ctest may be older.
+    if let Some(path) = &o.exclude_from {
+        let text = fs::read_to_string(path)
+            .map_err(|e| format!("cannot read the names to leave out {}: {e}", path.display()))?;
+        defs = ctest::leave_out(defs, &ctest::read_names(&text));
+    }
     let defs = select_named_from(o, defs)?;
     // The extra-slow tests (mitcad#5264): left out unless asked for, also
     // when a list names them, and said so in one line; never counted as
@@ -939,7 +946,8 @@ impl<'o> Runner<'o> {
         let ui_bound = concurrency::bound(o.ui_max, ui_jobs.as_deref());
         let (before, setups) = link(&selected);
         // Each test's own prediction (a guess by its kind without history),
-        // then the guesses replaced by the median of known siblings.
+        // then the guesses replaced by the median of known siblings, at
+        // least the peak the test declares.
         let own: Vec<Prediction> = selected
             .iter()
             .map(|def| {
@@ -957,7 +965,8 @@ impl<'o> Runner<'o> {
             .enumerate()
             .map(|(i, group)| {
                 let theirs: Vec<Prediction> = group.iter().map(|&j| own[j]).collect();
-                profile::borrow(own[i], &theirs)
+                let declared = profile::declared_peak(&selected[i].environment);
+                profile::with_declared_peak(profile::borrow(own[i], &theirs), declared)
             })
             .collect();
         let known = own.iter().filter(|p| p.known).count();
@@ -986,10 +995,12 @@ impl<'o> Runner<'o> {
                 && o.sensitive.iter().any(|p| ctest::glob_match(p, &def.name));
             let score = history.failure_score;
             let kind = profile::kind_of(&def.name, &def.labels);
+            let guess = profile::kind_defaults(kind, &defaults).memory;
+            let declared = profile::declared_peak(&def.environment);
             let limit_facts = LimitFacts {
                 peak_p90: if own.known { own.memory_raw } else { 0 },
                 spread: profile::peak_spread(&history.runs),
-                kind_memory: profile::kind_defaults(kind, &defaults).memory,
+                kind_memory: guess.max(declared.unwrap_or(0)),
                 serial: def.run_serial,
                 rerun: false,
             };
@@ -2686,6 +2697,7 @@ impl<'o> Runner<'o> {
             None => sys::spawn(&spec).map(Proc::Here),
             Some((address, _)) => {
                 let mut job = remote::Job::of(&spec, self.cwd.clone());
+                job.timeout = (timeout > 0.0).then_some(timeout);
                 // What the node waits to see before it starts the test
                 // (mitcad#2906): a crate's test's binaries, linked here a
                 // moment ago, and the program; each at least as new as
@@ -2995,6 +3007,7 @@ impl<'o> Runner<'o> {
                     &dirs,
                     &prefix,
                     crash::names_a_crash(&output),
+                    &Reader::here(Place::Runner),
                 );
             }
             for file in crash::written_since(&prefix, active.begun) {

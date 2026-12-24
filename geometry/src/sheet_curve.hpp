@@ -7,8 +7,10 @@
 
 namespace mitcad::geometry::detail {
 
-// OCCT lines use distance; the public line support uses [0,1]. Other supported
-// curves retain their native parameter. No sampled or approximate conversion.
+// OCCT lines use distance; the public line support uses [0,1]. An ellipse's
+// native range starts within the first turn from 0, whole turns from its public
+// one. Other supported curves retain their native parameter. No sampled or
+// approximate conversion.
 struct Curve2 {
   occ::handle<Geom2d_Curve> curve;
   ParamSpan native_range;

@@ -1,0 +1,22 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "Three cylinders for Warn after dragging a component (mitcad#6028, GitHub mitcad/Mitcad#1863), tools/ui-drag-warning-test.sh: Base:1 (O1, grounded) with Cylinder1 (F1.b0, diameter 8, height 4); Stem:1 (O2) with Cylinder2 (F2.b0, diameter 12, height 4) on it by Joint1 (F4), a slider from the base's top to the stem's bottom limited to -10 to 10 mm, wider than the base so that the front view's pick at its center finds the stem wherever the slider holds it; Loose:1 (O3) with Cylinder3 (F3.b0, diameter 6, height 4) 20 mm beside them, held by no joint. All geometry is synthetic."},
+  {"cmd": "create_component", "name": "Base"},
+  {"cmd": "add_feature", "def": {"type": "cylinder", "plane": "xy", "center": [0, 0],
+    "diameter": 8, "height": 4, "operation": "new_body"}},
+  {"cmd": "activate_component", "component": "Root"},
+  {"cmd": "ground_occurrence", "occurrence": "Base:1"},
+  {"cmd": "create_component", "name": "Stem"},
+  {"cmd": "add_feature", "def": {"type": "cylinder", "plane": "xy", "center": [0, 0],
+    "diameter": 12, "height": 4, "operation": "new_body"}},
+  {"cmd": "activate_component", "component": "Root"},
+  {"cmd": "create_component", "name": "Loose", "transform": {"translation": [20, 0, 0]}},
+  {"cmd": "add_feature", "def": {"type": "cylinder", "plane": "xy", "center": [0, 0],
+    "diameter": 6, "height": 4, "operation": "new_body"}},
+  {"cmd": "activate_component", "component": "Root"},
+  {"cmd": "add_joint", "kind": "slider",
+    "a": {"occurrence": "Base:1", "geometry": {"body": "F1.b0", "face": "F1:top"}},
+    "b": {"occurrence": "Stem:1", "geometry": {"body": "F2.b0", "face": "F2:bottom"}},
+    "limits": {"tz": {"min": -10, "max": 10}}, "start": {"tz": 0}},
+  {"expect": {"query": {"query": "joints"}, "result": {"joints": [{"name": "Joint1", "solved": true}]}}}
+]

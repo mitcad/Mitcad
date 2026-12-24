@@ -1,0 +1,12 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "Make Parameter… on one face's boundary rows, a vertex's Z and two vertices' Δz (mitcad#6005, GitHub mitcad/Mitcad#1850), the design of tools/ui-measured-parameter-rows-test.sh. All geometry is synthetic. F1: a box 40 x 20 x 10 on XY from the origin (F1.b0); F2: a 6 mm hole through it at (20, 10). Its top: Total boundary length 120 + 6 pi, Outer 120, Inner 6 pi; its corner V{F1:side1|F1:side2|F1:top} at (40, 20, 10), V{F1:bottom|F1:side0|F1:side1} at (40, 0, 0)."},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": {"type": "origin", "plane": "xy"},
+    "corner": [0, 0], "length": 40, "width": 20, "height": 10, "operation": "new_body"}},
+  {"cmd": "add_feature", "def": {"type": "cylinder", "plane": "xy", "center": [20, 10], "diameter": 6,
+    "height": 30, "symmetric": true, "operation": "cut", "participants": ["F1.b0"]}},
+  {"expect": {"feature": "F2", "status": "ok"}},
+  {"expect": {"query": {"query": "measure", "a": {"body": "F1.b0", "face": "F1:top"}},
+    "result": {"a": {"boundary_length": 138.84955592153875, "outer_boundary_length": 120,
+                     "inner_boundary_length": 18.84955592153876}}, "tolerance": 1e-6}}
+]

@@ -27,7 +27,6 @@ here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 UI_SCREEN_WIDTH=1366
 UI_SCREEN_HEIGHT=768
 trap 'ui_cleanup' EXIT
-export MITCAD_TEST_STEP_MS=100
 export MITCAD_TEST_INPUT=$here/ui-scripts/preferences-check-updates.mitcad-ui
 # The administrator's switch off (ui-test-lib.sh sets it: it disables the
 # page's Channel choice) and the start-up check off in the test's own

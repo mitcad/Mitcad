@@ -1474,8 +1474,9 @@ fn segment_meets_box(a: [f64; 3], b: [f64; 3], min: [f64; 3], max: [f64; 3]) -> 
     true
 }
 
-/// The tool of a straight cut kept as an overlay.
-fn straight_tool<K: Kernel>(
+/// The tool of a straight cut kept as an overlay (and the sweep of a
+/// projected one, mitcad#6262).
+pub(in crate::sheet) fn straight_tool<K: Kernel>(
     ctx: &EvalContext<'_, K>,
     overlay: &SheetOverlay,
 ) -> Result<K::Shape, String> {

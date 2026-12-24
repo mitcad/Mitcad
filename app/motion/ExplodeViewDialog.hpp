@@ -4,10 +4,11 @@
 // The Explode panel (mitcad#2113; reference/assemblies.md, "Exploded views"): an
 // explode view of the design with its steps in a list (Add Step, Edit Step
 // and a double-click open Explode Step's panel; Remove, Up and Down change
-// the list), Trail lines for every step, Auto Explode with its factor, and
-// a play bar: Play and Play Back run the steps in order from assembled to
-// exploded and back, each in its own time, Previous and Next go a step,
-// and the slider scrubs. The view shows the explode at the panel's time;
+// the list), Trail lines for every step, Auto Explode with its factor (for a
+// view with steps it asks first: Replace, Add after Existing or Cancel,
+// mitcad#6261), and a play bar: Play and Play Back run the steps in order
+// from assembled to exploded and back, each in its own time, Previous and
+// Next go a step, and the slider scrubs. The view shows the explode at the panel's time;
 // closing the panel leaves the view shown exploded (the Browser's row
 // shows it assembled again).
 

@@ -81,12 +81,21 @@ QToolButton* fxButton(QWidget* parent = nullptr);
 //   fields of no group, each section's own fields. The column takes its
 //   whole most first (a room with space for every label and control
 //   stacks nothing), its 45 % share instead where that keeps more rows on
-//   their lines. When a stacked row's value does not show whole beside the
-//   row's buttons, every stacked row has its buttons on its label's line,
-//   its control across the row's whole width. No value is elided;
-//   a label is elided only where even the row's width is too narrow for
-//   it, with its whole text first in its tooltip. The same for the rows'
-//   drop-down (Preset) and the owner's leading rows.
+//   their lines, each column measured with the labels of the groups it
+//   keeps on their lines (mitcad#5610). When a stacked row's value does not
+//   show whole beside the row's buttons, every stacked row has its buttons
+//   on its label's line, its control across the row's whole width; there
+//   the buttons the row never shows (a reset button without a formula, an
+//   fx button it does not offer, a help mark without help) give their room
+//   to the label (a check box, which has none above it, takes it
+//   itself), up to the first one it may show (mitcad#5610). No value
+//   is elided: a check box's text wraps at its words under itself where
+//   its control's room is short (mitcad#5610). A label above its control
+//   that is longer than its line (less the buttons drawn beside it) wraps
+//   at its words, the buttons on its first line (mitcad#6199); it is
+//   elided only where one of its words is wider than that, with its whole
+//   text first in its tooltip. The same for the rows' drop-down (Preset)
+//   and the owner's leading rows.
 // - A field that a rule's warning is about (its `warnings`) shows the
 //   warning's icon at the end of its label, the messages as the label's
 //   and the control's tooltip; the label column does not change for it.
@@ -117,7 +126,10 @@ QToolButton* fxButton(QWidget* parent = nullptr);
 // stays where it is; a field being typed in keeps the text typed.
 //
 // The compact form (setCompact, the Published Parameters card): rows 4 px
-// apart and a label column of at most 120 px, for a narrow card.
+// apart and a label column of at most 120 px, for a narrow card; at 400 px
+// and wider (a wide Docked card) the full column's 220 px (mitcad#5869),
+// and a label or a check box's text too long for its room there wraps at
+// its words on its line in place of the row stacking (mitcad#6341).
 //
 // Logged for UI tests (the "Parameter form" of each line is setLogName's
 // name): "Parameter form: <formLog>" when the form shown
@@ -147,6 +159,16 @@ public:
 
   // The form's width at most (docs/ui-conventions.md, "A parameter form").
   static constexpr int kWidth = 560;
+  // The share of a dialog's width a column holding the form takes beside
+  // the dialog's other part (columnBeside).
+  static constexpr double kColumnShare = 0.45;
+  // The width of a dialog's column that holds the form beside the dialog's
+  // other part (Insert from Library's details beside its results,
+  // mitcad#5610: the column stayed at its least width in a wide dialog):
+  // kColumnShare of `across` (the room of both), at most what the form
+  // uses (kWidth and `extra`, the column's scroll bar and margins), the
+  // other part keeping at least `besideLeast`, and at least `least`.
+  static int columnBeside(int across, int least, int extra, int besideLeast);
 
   explicit ParameterForm(Sink sink, QWidget* parent = nullptr);
   ~ParameterForm() override;
@@ -206,18 +228,32 @@ public:
   // The label column's width at depth 0 (the fields of no group).
   int labelColumn() const { return m_labelColumn; }
   // The owner's rows outside the form that line up with it (mitcad#5567:
-  // a tool card's own inputs above its options form): the x from the
-  // form's left where their controls need to start at least (their widest
-  // label and their spacing). The label column is at least that wide less
-  // the form's spacing, unless that is wider than the column may be (then
-  // those rows go under their labels on their own); 0 for none.
-  void setOuterControlsStart(int x);
+  // a tool card's own inputs above its options form): `controlsStart`, the
+  // x from the form's left where their controls need to start at least
+  // (their widest label and their spacing), and `controlsNeed`, the least
+  // width their widest control needs on its line; 0 and 0 for none. They
+  // are one more group of the form's layout (mitcad#5731): on their lines
+  // with the form's groups, in its label column, while their labels are
+  // within the column's most and their controls have their room there,
+  // and only while a labelled row of the form is on its line too (never a
+  // column that no row of the form uses); else under their labels, as the
+  // form's stacked groups (outerInLine).
+  void setOuterRows(int controlsStart, int controlsNeed);
+  // Whether the owner's rows (setOuterRows) are on their lines: their
+  // controls from controlsStart(); else their labels above their controls.
+  bool outerInLine() const { return m_outerInLine; }
   // Where the controls of the rows on their line start and where every
   // control ends (the rows' buttons' room after it), in the form's
-  // coordinates at its width now; -1 before it has one. columnsChanged()
-  // says when they changed: the owner lines its own rows up with them.
+  // coordinates at its width now; -1 before it has one. controlsStart() is
+  // -1 too while no labelled row of the form is on its line (every row's
+  // label above its control: the owner's rows then go under their labels
+  // too, mitcad#5731). columnsChanged() says when they or outerInLine()
+  // changed: the owner lines its own rows up with them.
   int controlsStart() const { return m_controlsStart; }
   int controlsEnd() const { return m_controlsEnd; }
+  // The layout's log lines ("<name> layout: …", above) of the rows shown,
+  // as last laid out at the form's width, one per line.
+  const QString& layoutText() const { return m_loggedLayout; }
   QComboBox* rowChooser() const { return m_rows; }
   // The row a closed table's options chose, shown under the fields
   // (forms::RowChoice::Shown); hidden otherwise.
@@ -253,7 +289,8 @@ signals:
   // A field's binding edited (the fx affordance): `expression` is what it
   // is to be bound to, empty to unbind it.
   void bindingEdited(const QString& name, const QString& expression);
-  // controlsStart() or controlsEnd() changed (mitcad#5567).
+  // controlsStart(), controlsEnd() or outerInLine() changed (mitcad#5567,
+  // mitcad#5731).
   void columnsChanged();
 
 protected:
@@ -334,9 +371,12 @@ private:
   BindingEditor m_bindingEditor;
   QString m_starting; // a binding started by the fx button, not yet typed
   QJsonObject m_json;  // the form shown, for a binding started or left
-  // The owner's rows lined up with the form (setOuterControlsStart) and
-  // the controls' columns (mitcad#5567).
+  // The owner's rows lined up with the form (setOuterRows), whether they
+  // are on their lines, and the controls' columns (mitcad#5567,
+  // mitcad#5731).
   int m_outerControlsStart = 0;
+  int m_outerControlsNeed = 0;
+  bool m_outerInLine = false;
   int m_controlsStart = -1;
   int m_controlsEnd = -1;
 };

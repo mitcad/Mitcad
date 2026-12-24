@@ -475,7 +475,9 @@ impl<K: Kernel> Evaluate<K> for CombineDef {
                     // they share between the two solids, and both pieces
                     // were open there (the reported funnel and two of its
                     // ribs).
-                    if let Some(rebuilt) = apart_kept_whole(ctx, &target, &tools, &pieces) {
+                    if let Some(rebuilt) =
+                        apart_kept_whole(ctx, &target, &tools, &pieces, &left.clear)
+                    {
                         pieces = match rebuilt {
                             Ok(rebuilt) => rebuilt,
                             Err(e) => return Err(self.join_failure(ctx, target_uid, &e)),
@@ -864,6 +866,24 @@ fn joined_pieces<K: Kernel>(kernel: &K, joined: K::Shape) -> Vec<K::Shape> {
     }
 }
 
+/// The names of each face of a shape, read alone where the kernel can
+/// ([`Kernel::face_name_lists`]): [`Kernel::faces`] measures every face's
+/// area too, a costly step for a join of hundreds of bodies (mitcad#6061).
+/// None for a shape the kernel does not list.
+fn face_names<K: Kernel>(kernel: &K, shape: &K::Shape) -> Vec<Vec<String>> {
+    kernel.face_name_lists(shape).unwrap_or_else(|_| {
+        kernel
+            .faces(shape)
+            .map(|faces| faces.into_iter().map(|face| face.names).collect())
+            .unwrap_or_default()
+    })
+}
+
+/// Every name of a shape's faces ([`face_names`]).
+fn face_name_set<K: Kernel>(kernel: &K, shape: &K::Shape) -> BTreeSet<String> {
+    face_names(kernel, shape).into_iter().flatten().collect()
+}
+
 /// The pieces of a join with the one holding the target first
 /// (mitcad#2986), the others in their order: of the pieces whose box holds
 /// the target's (within 0.001 mm), the one with the most faces named as
@@ -888,17 +908,12 @@ fn target_first<K: Kernel>(
     };
     let candidates: Vec<usize> = (0..pieces.len()).filter(|k| holds(&pieces[*k])).collect();
     let chosen = if candidates.len() > 1 {
-        let names: BTreeSet<String> = kernel
-            .faces(target)
-            .map(|faces| faces.into_iter().flat_map(|f| f.names).collect())
-            .unwrap_or_default();
+        let names = face_name_set(kernel, target);
         let shared = |k: usize| {
-            kernel.faces(&pieces[k]).map_or(0, |faces| {
-                faces
-                    .iter()
-                    .filter(|f| f.names.iter().any(|n| names.contains(n)))
-                    .count()
-            })
+            face_names(kernel, &pieces[k])
+                .iter()
+                .filter(|face| face.iter().any(|n| names.contains(n)))
+                .count()
         };
         // The most shared names; of equals, the first.
         candidates
@@ -955,6 +970,8 @@ struct LeftApart {
     touching: (usize, Vec<crate::notice::NoticePlace>),
     apart: (usize, Vec<crate::notice::NoticePlace>),
     unknown: (usize, Vec<crate::notice::NoticePlace>),
+    /// The pieces measured not to touch the target's, by index.
+    clear: BTreeSet<usize>,
 }
 
 impl LeftApart {
@@ -974,8 +991,10 @@ impl LeftApart {
 /// is not said to be apart). A piece that holds no tool (a solid of a
 /// target that was several before) is not the tools' and is left out.
 /// Each piece of tools is measured against the target's piece
-/// ([`Kernel::measure_between`]): touching within `tolerance` or reaching
-/// into it, apart, or unknown where the kernel does not measure.
+/// ([`Kernel::touch_within`]): touching within `tolerance` or reaching
+/// into it, apart, or unknown where the kernel does not measure. (Not how
+/// far apart they are, mitcad#6061: the words need only whether they touch,
+/// and the exact distance to a target of thousands of faces is costly.)
 fn tools_left_apart<K: Kernel>(
     kernel: &K,
     bodies: &[BodyUid],
@@ -987,12 +1006,7 @@ fn tools_left_apart<K: Kernel>(
     if pieces.len() < 2 {
         return left;
     }
-    let names = |shape: &K::Shape| -> BTreeSet<String> {
-        kernel
-            .faces(shape)
-            .map(|faces| faces.into_iter().flat_map(|f| f.names).collect())
-            .unwrap_or_default()
-    };
+    let names = |shape: &K::Shape| face_name_set(kernel, shape);
     let piece_names: Vec<BTreeSet<String>> = pieces.iter().map(names).collect();
     // The tools of each piece apart, by piece.
     let mut held: BTreeMap<usize, usize> = BTreeMap::new();
@@ -1019,20 +1033,15 @@ fn tools_left_apart<K: Kernel>(
         let contact = if measured >= MEASURED_PIECES {
             Contact::Unknown
         } else {
-            let piece = crate::analysis::Selection {
-                shape: &pieces[k],
-                name: None,
-            };
-            let target = crate::analysis::Selection {
-                shape: &pieces[0],
-                name: None,
-            };
-            match kernel.measure_between(&piece, &target) {
-                Ok(between) if between.inside || between.distance <= tolerance => Contact::Touching,
-                Ok(_) => Contact::Apart,
+            match kernel.touch_within(&pieces[k], &pieces[0], tolerance) {
+                Ok(true) => Contact::Touching,
+                Ok(false) => Contact::Apart,
                 Err(_) => Contact::Unknown,
             }
         };
+        if contact == Contact::Apart {
+            left.clear.insert(k);
+        }
         let kind = left.kind_mut(contact);
         kind.0 += count;
         if let Ok(Some(b)) = kernel.bounding_box(&pieces[k]) {
@@ -1054,23 +1063,23 @@ fn tools_left_apart<K: Kernel>(
 /// None where no piece holds one tool alone, or where the union made again
 /// has not as many pieces as the union's pieces that hold no tool of their
 /// own (the union's pieces then stand as they were); the kernel's error
-/// where that union fails.
+/// where that union fails. Where no piece of tools touches the target's
+/// (`clear`, [`LeftApart`]), the union split nothing between them: the
+/// target's pieces stand as the first union made them, and that union,
+/// the longest step of a join of many bodies, is not made a second time
+/// (mitcad#6061).
 fn apart_kept_whole<K: Kernel>(
     ctx: &mut EvalContext<'_, K>,
     target: &K::Shape,
     tools: &[K::Shape],
     pieces: &[K::Shape],
+    clear: &BTreeSet<usize>,
 ) -> Option<Result<Vec<K::Shape>, crate::kernel::KernelError>> {
     if pieces.len() < 2 {
         return None;
     }
     let kernel = ctx.kernel;
-    let names = |shape: &K::Shape| -> BTreeSet<String> {
-        kernel
-            .faces(shape)
-            .map(|faces| faces.into_iter().flat_map(|f| f.names).collect())
-            .unwrap_or_default()
-    };
+    let names = |shape: &K::Shape| face_name_set(kernel, shape);
     let piece_names: Vec<BTreeSet<String>> = pieces.iter().map(names).collect();
     let target_names = names(target);
     // The tools of each piece other than the target's that holds no face
@@ -1092,18 +1101,24 @@ fn apart_kept_whole<K: Kernel>(
     if !of_piece.values().any(|held| held.len() == 1) {
         return None;
     }
-    let mut parts: Vec<&K::Shape> = vec![target];
-    parts.extend(fused.iter().map(|i| &tools[*i]));
-    let joined = if parts.len() == 1 {
-        target.clone()
+    let own = if !fused.is_empty() && of_piece.keys().all(|k| clear.contains(k)) {
+        (0..pieces.len())
+            .filter(|k| !of_piece.contains_key(k))
+            .map(|k| pieces[k].clone())
+            .collect()
     } else {
-        match ctx.unite(&parts) {
-            Ok(joined) => joined,
-            Err(e) => return Some(Err(e)),
-        }
+        let mut parts: Vec<&K::Shape> = vec![target];
+        parts.extend(fused.iter().map(|i| &tools[*i]));
+        let joined = if parts.len() == 1 {
+            target.clone()
+        } else {
+            match ctx.unite(&parts) {
+                Ok(joined) => joined,
+                Err(e) => return Some(Err(e)),
+            }
+        };
+        target_first(kernel, target, joined_pieces(kernel, joined))
     };
-    let kernel = ctx.kernel;
-    let own = target_first(kernel, target, joined_pieces(kernel, joined));
     if own.len() != pieces.len() - of_piece.len() {
         return None;
     }

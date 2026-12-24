@@ -115,8 +115,8 @@ struct Rewrite<'a> {
     /// What the part itself (a bare `F7`) becomes: the feature of its first
     /// body.
     itself: FeatureUid,
-    /// Body i of the part becomes `bodies[i]`.
-    bodies: &'a [BodyUid],
+    /// What each body of the part becomes, by its number (mitcad#6305).
+    bodies: &'a BTreeMap<u32, BodyUid>,
     /// End A's and B's face: a square end's, or a mitre box's bottom.
     ends: [Option<FaceName>; 2],
     /// The boxes that cut the ends.
@@ -296,7 +296,7 @@ impl Rewrite<'_> {
             }
             return self
                 .bodies
-                .get(body.index as usize)
+                .get(&body.index)
                 .map(|b| Some(b.to_string()))
                 .ok_or_else(unmapped);
         }
@@ -1052,6 +1052,15 @@ impl<K: Kernel> Document<K> {
             .collect();
         let made_set: BTreeSet<FeatureUid> = made.iter().copied().collect();
 
+        // What each body of the part becomes, by the number it has there
+        // (mitcad#6305).
+        let numbered: BTreeMap<u32, BodyUid> = state
+            .assembly
+            .part_numbers(component, part, &evaluated.sources)
+            .into_iter()
+            .zip(bodies.iter().copied())
+            .collect();
+
         // Every reference to the part, rewritten.
         let ends = [0, 1].map(|end| match end_boxes[end] {
             Some(tool) => Some(FaceName::new(tool, "bottom", None)),
@@ -1062,7 +1071,7 @@ impl<K: Kernel> Document<K> {
             sources: &sources,
             plain: plain_faces.as_ref(),
             itself,
-            bodies: &bodies,
+            bodies: &numbered,
             ends,
             end_boxes,
             joinery: &joinery,
@@ -1116,6 +1125,21 @@ impl<K: Kernel> Document<K> {
         rewrite.items(&mut next.filament_changes, "a filament change", &mut lost)?;
         rewrite.items(&mut next.comments, "a comment", &mut lost)?;
         rewrite.items(&mut next.decals, "a decal", &mut lost)?;
+        // The geometry the steps of explode views move along and turn about
+        // (mitcad#6325). Only that: a step's values are expressions, whose
+        // names are parameters'. Geometry a step cannot find already is not
+        // lost by the conversion; the step reports it as before.
+        for view in &mut next.explode_views {
+            for step in &mut view.steps {
+                for axis in [&mut step.direction, &mut step.axis].into_iter().flatten() {
+                    let mut unmapped = Vec::new();
+                    rewrite.item(axis, "an explode view", &view.name, &mut unmapped)?;
+                    if !unmapped.is_empty() && self.explode_axis(view.component, axis).is_ok() {
+                        lost.append(&mut unmapped);
+                    }
+                }
+            }
+        }
         let others: Vec<ComponentUid> = next
             .assembly
             .components
@@ -1160,6 +1184,30 @@ impl<K: Kernel> Document<K> {
                     Ok(None) => {}
                     Err(u) => lost.push(Lost::of("a print bed face", &holder, u)),
                 }
+            }
+            // The faces of a print appearance (mitcad#6169).
+            if let Some(print) = attributes.print_appearance.take() {
+                let faces: Vec<&String> = print.faces.iter().chain(print.kinds.keys()).collect();
+                let mut renamed: BTreeMap<&str, String> = BTreeMap::new();
+                for face in faces {
+                    match rewrite.text(face) {
+                        Ok(Some(new)) => {
+                            renamed.insert(face, new);
+                        }
+                        Ok(None) => {}
+                        Err(u) => {
+                            lost.push(Lost::of("a face of a print appearance", &holder, u));
+                        }
+                    }
+                }
+                attributes.print_appearance = Some(print.renamed(|face| {
+                    Some(
+                        renamed
+                            .get(face)
+                            .cloned()
+                            .unwrap_or_else(|| face.to_owned()),
+                    )
+                }));
             }
         }
         if let Some(first) = lost.first() {
@@ -1263,9 +1311,19 @@ impl<K: Kernel> Document<K> {
         }
         next.release_params(part);
 
+        // An appearance given to the part's faces, and what shows by its
+        // bodies and its feature under a name (mitcad#6311).
+        next.replace_part_look(part, &made, &bodies);
+        for (new, i) in bodies.iter().zip(0u32..) {
+            let old = BodyUid::new(part, i);
+            next.replace_display_body(old, *new);
+            next.replace_construction_body(old, *new);
+        }
+        next.replace_set_feature(part, itself);
+
         // What the design kept of the part's bodies follows them.
-        for (i, new) in bodies.iter().enumerate() {
-            let old = BodyUid::new(part, i as u32);
+        for (number, new) in &numbered {
+            let old = BodyUid::new(part, *number);
             if let Some(name) = next.body_names.remove(&old) {
                 next.body_names.insert(*new, name);
             }
@@ -1288,6 +1346,20 @@ impl<K: Kernel> Document<K> {
                 }
                 next.flat_patterns.insert(*new, flat);
             }
+            // The formula its name follows, its measured masses and its
+            // places in selection sets (mitcad#6308).
+            if let Some(formula) = next.name_formulas.bodies.remove(&old) {
+                next.name_formulas.bodies.insert(*new, formula);
+            }
+            next.replace_mass_body(old, *new);
+            next.replace_set_body(old, *new);
+        }
+        // What the view shows alone and does not pick, and what the steps
+        // of explode views move (mitcad#6325).
+        for (new, i) in bodies.iter().zip(0u32..) {
+            let old = BodyUid::new(part, i);
+            next.display.replace_body(old, *new);
+            next.replace_explode_body(old, *new);
         }
         next.feature_visibility.remove(&part);
         next.datum_display_sizes.remove(&part);
@@ -1326,10 +1398,9 @@ impl<K: Kernel> Document<K> {
             component,
             features,
             history,
-            bodies: bodies
-                .iter()
-                .enumerate()
-                .map(|(i, b)| (BodyUid::new(part, i as u32), *b))
+            bodies: numbered
+                .into_iter()
+                .map(|(number, body)| (BodyUid::new(part, number), body))
                 .collect(),
             rewritten,
         };

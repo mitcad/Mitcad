@@ -120,6 +120,50 @@ impl DocState {
         state
     }
 
+    /// [`DocState::new_design_for`] with its first component grounded when
+    /// `ground_first` (mitcad#6033, Preferences › Design › Ground first
+    /// component): a Hybrid design's Component1:1; the other presets start
+    /// with the root alone and have nothing to ground.
+    pub(crate) fn new_design_start(
+        length: LengthUnit,
+        start: StartPreset,
+        display: Option<&crate::SketchDisplay>,
+        ground_first: bool,
+    ) -> Self {
+        let mut state = Self::new_design_for(length, start, display);
+        if ground_first
+            && let Some(first) = state
+                .assembly
+                .occurrences
+                .iter_mut()
+                .find(|o| o.parent == ComponentUid::ROOT)
+        {
+            first.grounded = true;
+        }
+        state
+    }
+
+    /// Grounds the first occurrence an edit placed in the root when the
+    /// root held no occurrence `before` it (mitcad#6033): New Component,
+    /// a feature's New Component operation, Insert Component and Insert
+    /// from Library into an empty root. An occurrence the edit only moved
+    /// into the root, and every later one, stays as it is.
+    pub(crate) fn ground_first_placed(&mut self, before: &DocState) {
+        let in_root = |o: &crate::assembly::Occurrence| o.parent == ComponentUid::ROOT;
+        if before.assembly.occurrences.iter().any(in_root) {
+            return;
+        }
+        if let Some(first) = self
+            .assembly
+            .occurrences
+            .iter_mut()
+            .filter(|o| in_root(o) && before.assembly.occurrence(o.uid).is_none())
+            .min_by_key(|o| o.uid)
+        {
+            first.grounded = true;
+        }
+    }
+
     pub(crate) fn new_design_from_preset(length: LengthUnit, preset: DesignPreset) -> Self {
         let mut state = Self::new_design_with_preset(preset);
         let mut context = state.parameters.context();
@@ -284,6 +328,56 @@ impl<K: Kernel> Document<K> {
         let mut document = Self::from_state(kernel, state);
         document.mark_saved();
         document
+    }
+
+    /// [`Document::new_design_for`] with the new design's first component
+    /// grounded when `ground_first` (mitcad#6033, Preferences › Design ›
+    /// Ground first component, [`DocState::new_design_start`]): its
+    /// initial state, no undo step, and it is not modified.
+    pub fn new_design_start(
+        kernel: K,
+        length: LengthUnit,
+        start: StartPreset,
+        display: &crate::SketchDisplay,
+        ground_first: bool,
+    ) -> Self {
+        let state = DocState::new_design_start(length, start, Some(display), ground_first);
+        let mut document = Self::from_state(kernel, state);
+        document.mark_saved();
+        document
+    }
+
+    /// Whether a component placed in the root while the root holds no
+    /// other occurrence starts grounded (mitcad#6033,
+    /// [`Document::set_ground_first_component`]).
+    pub fn ground_first_component(&self) -> bool {
+        self.ground_first_component
+    }
+
+    /// Preferences › Design › Ground first component (mitcad#6033): when
+    /// on, the first occurrence a command places in the root while the
+    /// root holds no other one is grounded in that command's undo step
+    /// (New Component, a feature's New Component operation, Insert
+    /// Component, Insert from Library), but not by the Build tab's
+    /// commands ([`Document::with_own_grounding`]). It changes what
+    /// commands do from then on only: nothing in the design changes now,
+    /// and it is neither saved nor undone. A design opened or imported is
+    /// not changed by it.
+    pub fn set_ground_first_component(&mut self, on: bool) {
+        self.ground_first_component = on;
+    }
+
+    /// Runs `command`, which grounds what it places by a rule of its own
+    /// (the Build tab's commands, mitcad#6108): what it places first in an
+    /// empty root is not grounded for being the first, so that a part held
+    /// by its joint still follows what it is joined to. The preference
+    /// ([`Document::set_ground_first_component`]) is as before afterwards,
+    /// also when the command is refused.
+    pub fn with_own_grounding<T>(&mut self, command: impl FnOnce(&mut Self) -> T) -> T {
+        let before = std::mem::replace(&mut self.ground_first_component, false);
+        let result = command(self);
+        self.ground_first_component = before;
+        result
     }
 
     /// Whether the assembly is still a new design's

@@ -1,5 +1,9 @@
 [
   {"comment": "The reported nut design's Chamfer8 (mitcad#1821), opened by chamfer-remnants-reported-test.cmake: its edge's tangent chain runs round an octagonal rim rounded 1 on the nut's end, chamfered 2.55, wider than the end face along the octagon's sides. At each of the 8 corners the kernel's bevel round the corner's arc folded over, leaving two pieces of the old end face between the straight bevels (0.0517 mm2 at the bottom of a groove, and a sliver of 0.0028 mm2 past the bevels' contact lines' crossing, 0.03 short of the bore), kept silently. The bevels now meet at a mitre there: Chamfer8 is ok without a warning, and the body's faces under 0.1 mm2 are only the two thread ends it had before (a piece of each thread's run-out)."},
+  {"comment": "mitcad#5988: the design's Fillet5 (F150), the edges between a revolved cut's face and a modelled thread's flank, builds again: its try past the narrow faces with walls leaves the thread's piece apart from the selected edges' piece unless the plane of the wall's face parts them, so it no longer runs to the kernel's 300 s time limit (three quarters of this test's time from bundle-dev-1064 on) and is built over the cut-outs. Its one warning is the design's own: an edge of its selection stored as the thread's sixth low-flank piece is found as the first after a change in Thread3, a reference repaired, not a fault of the rounding."},
+  {"comment": "mitcad#6336: the design's Fillet38 (F228), the rounding of an edge chain on the body after Chamfer8, finds its edges and is built: with Chamfer8 built another way it lost them, which showed only in the number of small faces."},
+  {"expect": {"feature": "F150", "status": "warning"}},
   {"expect": {"feature": "F224", "status": "ok"}},
+  {"expect": {"feature": "F228", "status": "ok"}},
   {"expect": {"query": {"query": "faces", "body": "F184.b0", "max_area": 0.1}, "result": {"total": 2}}}
 ]

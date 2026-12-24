@@ -2,8 +2,9 @@
 # A new error in a panel higher than its page is scrolled into view by the
 # panel itself (mitcad#1884), on panel-message-cut.json (a 20 mm cube 30 mm
 # off the xz plane: Sketch1 F1, Extrude1 F2; a slot cut into it from the
-# xz plane, symmetric 40 mm: Sketch2 F3, Extrude2 F4), in a window of
-# 1280 x 940 and the layout the runner chose (Docked, Floating):
+# xz plane, symmetric 40 mm: Sketch2 F3, Extrude2 F4), in the layout the
+# runner chose (Docked, Floating) and a window 1280 px wide and
+# MITCAD_TEST_WINDOW_HEIGHT high (720 px Docked, 940 px Floating):
 #   Extrude2 edited, its Distance typed 10: the cut reaches no body and the
 #   model refuses the preview (a distance of 0 is only a hint, mitcad#2481;
 #   a negative symmetric one goes both ways by its size, mitcad#4090), and
@@ -35,11 +36,16 @@
 # view, scrolled 340 of 363"). Each 80 px of window add 80 px to both
 # pages: at 940 px the Docked page (about 607 px) still scrolls to the box
 # and the Floating page (about 417 px) shows the box and the field.
+# Since mitcad#6089 Extrude's rows stand beside their labels: the Docked
+# panel with its error ends 548 px down its page, which showed all of it at
+# 940 px, and nothing scrolled. Each layout has its own height now: Docked
+# 720 px (a page of about 387 px: more than the field and the box together,
+# about 240 px, and well under the 548 px), Floating 940 px as before.
 # Run by tools/ui-panel-message-reveal-test.sh (Linux) and
 # tools/ui-windows-panel-message-reveal-test.ps1 (Windows).
 expect-ever 'View area'
 wait-idle
-window-resize 1280 940
+window-resize 1280 ${MITCAD_TEST_WINDOW_HEIGHT}
 command view.fit
 wait-idle
 

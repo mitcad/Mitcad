@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #include "UpdatePreferences.hpp"
 
+#include <optional>
 #include <utility>
 
 #include <QCheckBox>
@@ -13,6 +14,7 @@
 
 #include "UpdateNotice.hpp"
 #include "UpdateRow.hpp"
+#include "framework/TrialIdentity.hpp"
 
 namespace mitcad {
 
@@ -36,6 +38,17 @@ UpdatePreferencesBox::UpdatePreferencesBox(std::function<void(UpdateSettings::Ch
   settingsRow->addStretch(1);
   settingsRow->addWidget(channelLabel);
   settingsRow->addWidget(m_channel);
+  if (const std::optional<TrialIdentity>& trial = trialIdentity()) {
+    // A trial version follows its own channel in MitCad Cloud alone
+    // (mitcad#5973).
+    m_automatic->setToolTip(tr("Asks MitCad Cloud with your sign-in; nothing is installed without asking"));
+    channelLabel->hide();
+    m_channel->hide();
+    auto* trialLabel = new QLabel(tr("Trial channel: %1").arg(trial->channel));
+    trialLabel->setObjectName(QStringLiteral("updatesTrialChannel"));
+    trialLabel->setTextFormat(Qt::PlainText);
+    settingsRow->addWidget(trialLabel);
+  }
   form->addRow(settingsRow);
   if (updatesDisabledByAdministrator()) {
     m_automatic->setChecked(false);
@@ -55,7 +68,8 @@ UpdatePreferencesBox::UpdatePreferencesBox(std::function<void(UpdateSettings::Ch
   m_checkNow->setObjectName(QStringLiteral("updatesCheckNow"));
   m_checkNow->setAutoDefault(false);
   m_checkNow->setDefault(false);
-  m_checkNow->setToolTip(tr("Asks now whether a newer MitCad is out, on the channel chosen here"));
+  m_checkNow->setToolTip(trialIdentity() ? tr("Asks now whether the trial channel has a newer version")
+                                         : tr("Asks now whether a newer MitCad is out, on the channel chosen here"));
   auto* buttonRow = new QHBoxLayout;
   buttonRow->addWidget(m_checkNow);
   buttonRow->addStretch(1);

@@ -10,6 +10,9 @@
 #   3. The same drag without Shift: the point snaps to the first point and
 #      is held there (the two line ends become one point), the profile is
 #      closed, and drag and hold are one undo step: Undo opens it again.
+#   4. Sketch2's level line, its end dropped on a fixed point off its
+#      level: the end slides along, nothing holds it on the point, and the
+#      reason is a warning (mitcad#6322; before, a hint).
 # The clicks stay within x -30..30 mm, y -25..25 mm: the free part of the
 # view after the fit also in session 0's 1024x768 window on Windows.
 # Run by tools/ui-sketch-drag-join-test.sh (Linux) and
@@ -75,6 +78,30 @@ expect-undo-depth ${baseline} 0
 wait-idle
 expect-profiles 0
 
+mark
+command sketch.finish
+wait-log '^Sketch finished'
+wait-idle
+
+# 4. A hold the model refuses.
+mark
+dblclick-logged '^Timeline Sketch2 at '
+wait-log '^Editing sketch F2 \(Sketch2\)'
+key F6
+wait-idle
+mark
+sketch-pointer press 0 4
+sketch-pointer move 3 6
+sketch-pointer move 6 8
+sketch-pointer move 8 10
+wait-log '^Drag snap of p5: point p6$'
+sketch-pointer release 8 10
+wait-log '^Drag of p5 dropped on point p6: nothing added$'
+expect-log '^Sketch notice: Coincident not added: '
+expect-log '^Sketch notice level: warning$'
+expect-log '^Status warning: Coincident not added: '
+wait-idle
+mark
 command sketch.finish
 wait-log '^Sketch finished'
 expect-never 'TestDriver: FAIL'

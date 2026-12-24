@@ -18,7 +18,8 @@ command (`--preview`), asking a query or several of the same opening
 more (`time <case>: <s> s`, from MITCAD_LOG_TIMING), so that a check's
 log shows where a slow test's time goes (mitcad#4858); `timed_run` also
 the steps of a kernel trace the caller turns on that took a second or more
-(TRACED_STEPS, mitcad#4915).
+(TRACED_STEPS, mitcad#4915; OWN_TIMES, mitcad#6054), and every traced step
+that says why something was refused (TRACE_CAUSE, mitcad#5995).
 """
 
 import hashlib
@@ -44,8 +45,22 @@ SLOWEST = 5  # features printed per run
 TRACED_STEPS = ("taper-trace: ",)
 # The trace's own clock in a step's line (`taper-trace: 1.234 s: draft`).
 TRACE_CLOCK = re.compile(r"^(\S+: )[0-9.]+ s: (.*)$")
+# The lines of the kernel traces that give a step's time themselves
+# (mitcad#6054): a try of a fillet or chamfer (MITCAD_DRESSUP_TRIES,
+# `dressup-tries:   F3 fillet's way: as asked: returned in 0.427 s`) and a
+# step of a shell (MITCAD_SHELL_TRACE, `shell trace: step the cavity:
+# 14.694 s`, `… failed after 1.782 s`).
+OWN_TIMES = re.compile(r"^((?:dressup-tries|shell trace): .*?)(?: in|: failed after|:) ([0-9.]+) s$")
 SLOW_STEP = 1.0  # seconds: a step printed from this long on
 SLOWEST_STEPS = 8  # steps printed per run
+# A traced step that says why something was refused, printed however long
+# it took (print_trace_causes, mitcad#5995: the taper's resolved taper,
+# `resolved taper (11 loops): rejected: the fuse, exact gave ...`; its
+# taper from the profile's moving front, `front taper: not built: ...`), or
+# where it is likely to be (`resolved taper (1 loop): crowded: 14 walls ...`).
+TRACE_CAUSE = (": rejected: ", ": not built: ", ": crowded: ")
+TRACE_CAUSES = 16  # such lines printed per run
+TRACE_CAUSE_WIDTH = 400  # characters of each
 
 
 def fail(message):
@@ -81,6 +96,10 @@ def _candidates(folder):
                 archive = content_id(f.read())
             with zipfile.ZipFile(path) as z:
                 for info in z.infolist():
+                    # (A zip made on macOS also holds each file's resource
+                    # fork, `__MACOSX/._<name>`: no design, mitcad#5467.)
+                    if info.filename.startswith("__MACOSX/") or os.path.basename(info.filename).startswith("._"):
+                        continue
                     if info.filename.lower().endswith(".mitcad"):
                         data = z.read(info)
                         found.append((f"{name}/{info.filename}", data, {content_id(data), archive}))
@@ -198,7 +217,29 @@ def timed_run(case, arguments, **options):
     stderr = "".join(line for _, line in lines)
     print_times(case, ended - started, stderr)
     print_slow_steps(lines, ended)
+    print_trace_causes(lines)
+    print_own_times(stderr)
     return subprocess.CompletedProcess(arguments, process.returncode, stdout, untimed(stderr))
+
+
+def print_trace_causes(lines):
+    """The traced steps that say why a step was refused (TRACE_CAUSE), in
+    their order, however long they took: the slow steps alone show where
+    the time went, these why it was spent in vain (mitcad#5995). At most
+    TRACE_CAUSES of them, each cut to TRACE_CAUSE_WIDTH characters."""
+    causes = []
+    for _, line in lines:
+        if not line.startswith(TRACED_STEPS) or not any(cause in line for cause in TRACE_CAUSE):
+            continue
+        words = line.strip()
+        m = TRACE_CLOCK.match(words)
+        if m:
+            words = f"{m.group(1)}{m.group(2)}"
+        causes.append(words[:TRACE_CAUSE_WIDTH])
+    for words in causes[:TRACE_CAUSES]:
+        print(f"  cause {words}")
+    if len(causes) > TRACE_CAUSES:
+        print(f"  ... {len(causes) - TRACE_CAUSES} more refusals")
 
 
 def print_slow_steps(lines, ended):
@@ -224,6 +265,21 @@ def print_slow_steps(lines, ended):
         print(f"  step {words}: {seconds:.1f} s{' (up to the end of the run)' if last else ''}")
     if len(slow) > SLOWEST_STEPS:
         print(f"  ... {len(slow) - SLOWEST_STEPS} more steps of a second or more")
+
+
+def print_own_times(stderr):
+    """The steps whose own line gives their time (OWN_TIMES) that took a
+    second or more, in the order they ended, at most 3 * SLOWEST_STEPS of
+    them (a try's line follows those of the tries inside it)."""
+    slow = []
+    for line in (stderr or "").splitlines():
+        m = OWN_TIMES.match(line)
+        if m and float(m.group(2)) >= SLOW_STEP:
+            slow.append((m.group(1)[:200], float(m.group(2))))
+    for words, seconds in slow[:3 * SLOWEST_STEPS]:
+        print(f"  {words}: {seconds:.1f} s")
+    if len(slow) > 3 * SLOWEST_STEPS:
+        print(f"  ... {len(slow) - 3 * SLOWEST_STEPS} more steps of a second or more")
 
 
 def print_times(case, seconds, stderr):

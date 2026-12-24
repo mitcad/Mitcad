@@ -173,12 +173,60 @@ void packedMapsTests() {
   CHECK(a.texture.maps[1].file == a.texture.maps[2].file && a.texture.maps[2].file == a.texture.maps[3].file);
 }
 
+// The height image of a source's set with a normal map is not drawn
+// (mitcad#6169): the normal map shows the same relief. A set without a
+// normal map and an image of the user's own are.
+void heightImageTests() {
+  const auto image = [](const char* name, const char* digest) {
+    return QJsonObject{{QStringLiteral("path"), QLatin1String(name)},
+                       {QStringLiteral("embedded"), true},
+                       {QStringLiteral("image_sha256"), QLatin1String(digest)}};
+  };
+  QJsonObject texture = image("wood_01_diff_2k.jpg", "ee05");
+  texture.insert(QStringLiteral("normal"), image("wood_01_nor_gl_2k.jpg", "ee06"));
+  QJsonObject height = image("wood_01_disp_2k.png", "ee07");
+  height.insert(QStringLiteral("amount"), 0.3);
+  texture.insert(QStringLiteral("displacement"), height);
+  texture.insert(QStringLiteral("source"), QJsonObject{{QStringLiteral("id"), QStringLiteral("polyhaven")},
+                                                       {QStringLiteral("asset"), QStringLiteral("wood_01")}});
+  const auto drawnOf = [](const QJsonObject& of) {
+    return appearanceOf(QJsonObject{{QStringLiteral("id"), QStringLiteral("wood")}, {QStringLiteral("texture"), of}})
+        .texture.maps[kDisplacementMap];
+  };
+  AppearanceMap map = drawnOf(texture);
+  CHECK(map.present && !map.drawn && map.amount == 0.3);
+
+  // Its image is not even asked for.
+  Appearance wood =
+      appearanceOf(QJsonObject{{QStringLiteral("id"), QStringLiteral("wood")}, {QStringLiteral("texture"), texture}});
+  QTemporaryDir folder;
+  CHECK(folder.isValid());
+  QStringList asked;
+  resolveTextureMaps(wood.texture, folder.path(), [&asked](const QString& name) {
+    asked << name;
+    return pngBytes('h');
+  });
+  CHECK(!asked.contains(QStringLiteral("displacement")) && asked.contains(QStringLiteral("normal")));
+  CHECK(wood.texture.maps[kDisplacementMap].file.isEmpty() && wood.texture.maps[kDisplacementMap].missing.isEmpty());
+
+  QJsonObject flat = texture;
+  flat.remove(QStringLiteral("normal"));
+  CHECK(drawnOf(flat).drawn);
+  QJsonObject own = texture;
+  own.insert(QStringLiteral("displacement"), image("my_relief.png", "ee08"));
+  CHECK(drawnOf(own).drawn);
+  QJsonObject local = texture;
+  local.remove(QStringLiteral("source"));
+  CHECK(drawnOf(local).drawn);
+}
+
 } // namespace
 
 int textureMapsTests() {
   failures = 0;
   mapsTests();
   packedMapsTests();
+  heightImageTests();
   return failures;
 }
 MITCAD_UNIT_TEST(textureMapsTests);

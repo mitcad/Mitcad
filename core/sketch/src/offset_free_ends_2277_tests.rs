@@ -109,6 +109,7 @@ fn arc_offset(
                 a: crate::Ref::Point(EntityUid(1)),
                 b: crate::Ref::Point(EntityUid(3)),
                 signed: false,
+                reversed: false,
             },
             Some(&ValueInput::Number(span)),
             false,

@@ -14,9 +14,18 @@
 //! none and no advance. Layout (`text.rs`) places the characters of a line
 //! in their visual order, so a right-to-left run reads from right to left.
 //!
+//! **Single-line fonts.** A TrueType contour is always closed. A single-line
+//! font for engraving draws a stroke there and back, or leaves it open and
+//! counts on a program that does not close it: closed with a line as any
+//! contour, its L would be a triangle. A font with letters of one line is
+//! read as such ([`FontData::has_open_strokes`]) and its open strokes are
+//! closed by going back along themselves, so that both kinds are strokes
+//! drawn there and back.
+//!
 //! [`Kernel::font_glyphs`]: crate::kernel::Kernel::font_glyphs
 
 use std::path::Path;
+use std::sync::LazyLock;
 
 use harfrust::{Buffer, Direction, ShapeOptions, ShaperFont};
 use skrifa::attribute::{Style, Weight};
@@ -32,6 +41,27 @@ use crate::kernel::{FontGlyphs, Glyph};
 /// The slant of an italic made from an upright face (x moves by this
 /// times y), about 11 degrees.
 const SLANT: f64 = 0.2;
+
+/// The family of the bundled single-line font, whose letters are lines to
+/// engrave (`third_party/fonts/relief-singleline`).
+pub const SINGLE_LINE_FONT: &str = "Relief SingleLine CAD";
+
+/// The font of a family bundled with the model and read here, not by the
+/// kernel: the kernel closes every contour, which a single-line font's
+/// strokes must not be.
+pub fn bundled(family: &str) -> Option<&'static FontData> {
+    static SINGLE_LINE: LazyLock<Option<FontData>> = LazyLock::new(|| {
+        let bytes = include_bytes!(
+            "../../../third_party/fonts/relief-singleline/ReliefSingleLineCAD-Regular.ttf"
+        );
+        FontData::from_bytes(bytes.to_vec(), 0).ok()
+    });
+    if family == SINGLE_LINE_FONT {
+        SINGLE_LINE.as_ref()
+    } else {
+        None
+    }
+}
 
 /// The bytes of a font (an OpenType font or collection: WOFF and WOFF2 are
 /// decoded) and the face used.
@@ -132,6 +162,31 @@ impl FontData {
         self.font().attributes().weight >= Weight::SEMI_BOLD
     }
 
+    /// Whether the font is a single-line one: one of its plainest letters
+    /// has a contour that is one straight line. An outline font's strokes
+    /// all have a width.
+    pub fn has_open_strokes(&self) -> bool {
+        let font = self.font();
+        let em = f64::from(
+            font.metrics(Size::unscaled(), LocationRef::default())
+                .units_per_em
+                .max(1),
+        );
+        let outlines = font.outline_glyphs();
+        "TILl1-".chars().any(|c| {
+            let Some(drawn) = font.charmap().map(c).and_then(|id| outlines.get(id)) else {
+                return false;
+            };
+            let mut outline = Outline::new(em, [0.0; 2], 0.0, false);
+            let settings = DrawSettings::unhinted(Size::unscaled(), LocationRef::default());
+            drawn.draw(settings, &mut outline).is_ok()
+                && outline
+                    .finish()
+                    .iter()
+                    .any(|c| c.len() == 2 && c.iter().all(|piece| piece.len() == 2))
+        })
+    }
+
     /// The text shaped in the font (see the module's notes), in em units.
     /// `italic` slants an upright face.
     pub fn shape(&self, text: &str, italic: bool) -> ShapedText {
@@ -166,6 +221,7 @@ impl FontData {
                     .bounds(id)
             })
             .map_or(0.0, |b| f64::from(b.y_max) / em);
+        let strokes = self.has_open_strokes();
         let Some(shaper_font) = harfrust::Font::new(self.bytes.clone(), self.index) else {
             return result;
         };
@@ -214,7 +270,7 @@ impl FontData {
                         ids.push(info.glyph_id);
                         let dx = (pen + f64::from(position.x_offset)) / em;
                         let dy = f64::from(position.y_offset) / em;
-                        let mut outline = Outline::new(em, [dx, dy], slant);
+                        let mut outline = Outline::new(em, [dx, dy], slant, strokes);
                         if let Some(drawn) = outlines.get(GlyphId::new(info.glyph_id)) {
                             let settings =
                                 DrawSettings::unhinted(Size::unscaled(), LocationRef::default());
@@ -273,17 +329,48 @@ struct Outline {
     em: f64,
     offset: [f64; 2],
     slant: f64,
+    /// A single-line font's: an open stroke is closed by its way back.
+    strokes: bool,
     contours: Vec<Vec<Vec<[f64; 2]>>>,
     start: [f64; 2],
     pen: [f64; 2],
 }
 
+/// Ends of a single-line font's stroke this close (ems) meet: a ring drawn
+/// all round.
+const MEETS: f64 = 0.01;
+
+/// Whether the pieces of a stroke run out and back along themselves but for
+/// the last line to the start: the first piece is that line the other way,
+/// and nothing is enclosed.
+fn comes_back(contour: &[Vec<[f64; 2]>], last: [f64; 2]) -> bool {
+    let near = |a: [f64; 2], b: [f64; 2]| (a[0] - b[0]).hypot(a[1] - b[1]) <= MEETS / 2.0;
+    let Some(first) = contour.first() else {
+        return true;
+    };
+    if first.len() != 2 || !near(first[1], last) {
+        return false;
+    }
+    let points: Vec<[f64; 2]> = contour
+        .iter()
+        .flat_map(|p| p[1..].iter().copied())
+        .collect();
+    let mut area = 0.0;
+    let mut from = first[0];
+    for p in points.iter().chain([&first[0]]) {
+        area += from[0] * p[1] - from[1] * p[0];
+        from = *p;
+    }
+    (area / 2.0).abs() <= MEETS / 10.0
+}
+
 impl Outline {
-    fn new(em: f64, offset: [f64; 2], slant: f64) -> Self {
+    fn new(em: f64, offset: [f64; 2], slant: f64, strokes: bool) -> Self {
         Self {
             em,
             offset,
             slant,
+            strokes,
             contours: Vec::new(),
             start: [0.0; 2],
             pen: [0.0; 2],
@@ -342,7 +429,8 @@ impl OutlinePen for Outline {
     }
 
     /// Closes the contour being built with a line back to its start, and
-    /// makes its last piece end exactly there.
+    /// makes its last piece end exactly there. A single-line font's open
+    /// stroke goes back the way it came.
     fn close(&mut self) {
         let start = self.start;
         let Some(contour) = self.contours.last_mut() else {
@@ -351,7 +439,15 @@ impl OutlinePen for Outline {
         let Some(last) = contour.last().map(|p| p[p.len() - 1]) else {
             return;
         };
-        if (last[0] - start[0]).hypot(last[1] - start[1]) > 1e-9 {
+        let gap = (last[0] - start[0]).hypot(last[1] - start[1]);
+        if self.strokes && gap > MEETS && !comes_back(contour, last) {
+            let back: Vec<Vec<[f64; 2]>> = contour
+                .iter()
+                .rev()
+                .map(|piece| piece.iter().rev().copied().collect())
+                .collect();
+            contour.extend(back);
+        } else if gap > 1e-9 {
             contour.push(vec![last, start]);
         } else if let Some(piece) = contour.last_mut() {
             let n = piece.len();
@@ -360,3 +456,7 @@ impl OutlinePen for Outline {
         self.pen = start;
     }
 }
+
+#[cfg(test)]
+#[path = "fonts_open_strokes_tests.rs"]
+mod open_strokes_tests;

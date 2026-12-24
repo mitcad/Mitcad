@@ -1152,6 +1152,43 @@ fn body_expectations<K: Kernel>(doc: &Document<K>, script: &mut Vec<Value>) {
     }
 }
 
+/// The commands that solve a simulation study, and those that keep or use
+/// the results without making a feature of them.
+const SOLVED: [&str; 7] = [
+    "mesh_simulation_study",
+    "solve_simulation_study",
+    "solve_simulation_range",
+    "keep_simulation_result",
+    "rename_simulation_result",
+    "delete_simulation_result",
+    "use_simulation_values",
+];
+
+/// The steps of a script that build its design when it solves a simulation
+/// study, without the solves: neither the commands of `SOLVED` nor the
+/// expectations and queries, which may read their results (the script's own
+/// test checks them). None when the script solves nothing. A round trip
+/// needs the design alone, and a solve takes minutes. A script that makes a
+/// feature of a result does not run without its solve.
+pub fn unsolved_script(json: &str) -> Result<Option<String>, ApiError> {
+    let Value::Array(steps) = super::read_json(json)? else {
+        return Err(ApiError("a script is a JSON array of steps".to_owned()));
+    };
+    let solved = |step: &Value| {
+        step.get("cmd")
+            .and_then(Value::as_str)
+            .is_some_and(|cmd| SOLVED.contains(&cmd))
+    };
+    if !steps.iter().any(solved) {
+        return Ok(None);
+    }
+    let building: Vec<Value> = steps
+        .into_iter()
+        .filter(|step| !solved(step) && step.get("expect").is_none() && step.get("query").is_none())
+        .collect();
+    Ok(Some(script_text(&building)))
+}
+
 /// What a round trip found ([`round_trip`]).
 #[derive(Debug, Clone)]
 pub struct RoundTrip {

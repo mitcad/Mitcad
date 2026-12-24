@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // The 3D sketch's curvature comb (mitcad#3636, Sketch3dController.hpp
-// "Curvature comb"): the curves the comb is for, the curvature_comb query
+// "Curvature comb"): the curves the comb is for (a shown Curvature Comb
+// analysis' curves of this sketch, mitcad#5804), the curvature_comb query
 // in the sketch's local coordinates (the model's solved curves, or a
 // drag's live geometry as `geometry3` items) and the log line.
 #include "Sketch3dController.hpp"
@@ -11,7 +12,6 @@
 
 #include <QJsonArray>
 #include <QJsonObject>
-#include <QSettings>
 #include <QtLogging>
 
 namespace mitcad::sketch {
@@ -95,16 +95,16 @@ QJsonObject combGeometry(const Sketch3dCurve& curve, const QJsonObject& geometry
 
 } // namespace
 
-void Sketch3dController::setShowCurvatureComb(bool on) {
-  if (on == m_showComb) {
+void Sketch3dController::setKeptCurvatureComb(const SketchCurvatureComb& kept) {
+  if (kept == m_keptComb) {
     return;
   }
-  m_showComb = on;
-  QSettings().setValue(QStringLiteral("sketch3d/curvatureComb"), on);
-  // For UI tests.
-  qDebug().noquote() << QStringLiteral("3D sketch curvature comb %1").arg(on ? QStringLiteral("on") : QStringLiteral("off"));
+  m_keptComb = kept;
+  // For UI tests (mitcad#5804).
+  qDebug().noquote() << (kept.empty() ? QStringLiteral("3D sketch kept curvature comb: none")
+                                      : QStringLiteral("3D sketch kept curvature comb %1: %2")
+                                            .arg(kept.name, kept.curves.join(QLatin1Char(' '))));
   refreshCurvatureComb();
-  emit changed();
 }
 
 void Sketch3dController::refreshCurvatureComb() {
@@ -114,21 +114,15 @@ void Sketch3dController::refreshCurvatureComb() {
 }
 
 void Sketch3dController::updateCurvatureComb() {
-  if (!m_showComb || !isActive()) {
+  if (!curvatureCombShown() || !isActive()) {
     m_comb = CurvatureCombDrawing();
     m_combLogged.clear();
     m_combScale = 0.0;
     return;
   }
-  // The selected curves and the one dragged; with none selected, the
-  // splines and ellipses, where a comb tells most (as the 2D sketch's).
-  QStringList chosen = editSelection().curves;
+  // The kept analysis' curves of this sketch (mitcad#5804).
+  const QStringList& chosen = m_keptComb.curves;
   const bool dragging = m_drag.active;
-  if (!chosen.isEmpty() && dragging && m_drag.kind != Drag::Kind::Point && !chosen.contains(m_drag.entity)) {
-    chosen << m_drag.entity;
-  }
-  static const QStringList freeForm{QStringLiteral("spline"), QStringLiteral("fitted_spline"),
-                                    QStringLiteral("ellipse"), QStringLiteral("elliptical_arc")};
   // While a drag previews, its curves where it would leave them; else the
   // model's solved curves, in the sketch's own frame.
   const bool live = dragging && !m_drag.refused && !m_drag.preview.isEmpty();
@@ -144,8 +138,7 @@ void Sketch3dController::updateCurvatureComb() {
   QJsonArray items;
   QStringList combed;
   for (const Sketch3dCurve& curve : m_model.curves) {
-    const bool wanted = chosen.isEmpty() ? freeForm.contains(curve.type) : chosen.contains(curve.id);
-    if (!wanted) {
+    if (!chosen.contains(curve.id)) {
       continue;
     }
     QJsonObject item;
@@ -170,8 +163,9 @@ void Sketch3dController::updateCurvatureComb() {
     const std::optional<double> scale =
         dragging && m_combScale > 0.0 ? std::optional<double>(m_combScale) : std::nullopt;
     try {
-      comb = curvatureCombDrawing(
-          queryModel(curvatureCombQuery(items, CurvatureCombSettings::load(), scale, true)));
+      const std::optional<double> limit =
+          m_keptComb.limit > 0.0 ? std::optional<double>(m_keptComb.limit) : std::nullopt;
+      comb = curvatureCombDrawing(queryModel(curvatureCombQuery(items, m_keptComb.settings, scale, true, limit)));
     } catch (const std::exception& e) {
       qWarning().noquote() << QStringLiteral("3D sketch curvature comb: %1").arg(QString::fromUtf8(e.what()));
     }

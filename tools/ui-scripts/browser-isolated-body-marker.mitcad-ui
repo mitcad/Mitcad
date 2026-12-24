@@ -20,7 +20,7 @@
 #   5. Base's Selectable off from its row: both markers, the filter nearest
 #      the eye and the crossed pointer left of it, each with its tooltip;
 #      the eyes still in one line.
-#   6. Preferences › Display › Browser Show eye: Right. Both markers left of
+#   6. Preferences › Browser and Timeline › Browser Show eye: Right. Both markers left of
 #      Base's eye in the column, the name before them; the eye column where
 #      it is on the other rows; a click on Base's eye takes it out of the
 #      isolation (the marker goes), Undo brings it back.
@@ -181,7 +181,7 @@ expect-near ${shankEye} ${otherEye} 0 0.5
 
 # 6. The eye on the right: both markers left of it in the column.
 mark
-command tools.preferences.display
+command tools.preferences.browser
 focus-dialog '^(Preferences|Settings)$'
 expect-widget-property browserEyePlace currentIndex 0
 qt-choice browserEyePlace 'Right'
@@ -229,7 +229,7 @@ wait-log '^Browser isolated marker Root/Bodies/Base: hidden$'
 wait-log '^Browser isolated marker Root/Bolt:2/Bodies/Shank: hidden$'
 wait-idle
 mark
-command tools.preferences.display
+command tools.preferences.browser
 focus-dialog '^(Preferences|Settings)$'
 qt-choice browserEyePlace 'Classic'
 key Return

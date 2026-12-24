@@ -30,7 +30,6 @@ ui_init "$1" "${3:-ui-macos-sketch3d-202}"
 cli=$2
 UI_TIMEOUT=420
 export MITCAD_TEST_WORK=$UI_OUT/files
-export MITCAD_TEST_STEP_MS=100
 export MITCAD_NO_UPDATE_CHECK=1
 mkdir -p "$MITCAD_TEST_WORK"
 design=$MITCAD_TEST_WORK/route.mitcad

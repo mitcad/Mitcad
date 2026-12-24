@@ -1045,6 +1045,10 @@ record! {
         "loops" => loops: Vec<ProfileLoop>,
         "area" => area: f64,
         "centroid" => centroid: Vec3,
+        /// The boundary the `.ipt` file selected: its loops as points along
+        /// them, in the sketch's coordinates (cm), the holes among them
+        /// (mitcad#6194).
+        "_ipt_loops" => outline: Vec<Vec<[f64; 2]>>,
     }
 }
 
@@ -1189,6 +1193,11 @@ record! {
         /// own direction in the file (the face whose coedge runs that way
         /// lies on its left; mitcad#96).
         "direction" => direction: Vec3,
+        /// A closed edge found that is no circle or ellipse: points along
+        /// its curve all the way round (cm), from its start vertex in its
+        /// own direction, the start once (mitcad#6120). By them the import
+        /// finds the replay's loop wherever that starts.
+        "loop_points" => loop_points: Vec<Vec3>,
         /// A body: the timeline index of the item that made it (its body
         /// record's producer, mitcad#96), by which the import finds it
         /// among the bodies that item made. A fillet's or chamfer's edge

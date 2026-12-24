@@ -40,7 +40,7 @@ export MITCAD_CLOUD_AVAILABLE=1 # MitCad Cloud available for the run whatever th
 MITCAD_CLOUD_SERVICE=$(cat "$work/address") MITCAD_TEST_KEYCHAIN=off \
   MITCAD_TEST_CLOUD_BROWSER="curl -s -L -o /dev/null" \
   MITCAD_THUMBNAIL_DIR=$work/thumbnails MITCAD_COMMUNITY_PARTS_DIR=$work/parts \
-  MITCAD_TEST_INPUT=$here/ui-scripts/insert-community.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+  MITCAD_TEST_INPUT=$here/ui-scripts/insert-community.mitcad-ui \
   ui_run_app insert-community --ui=qt --no-recovery --no-mcp --no-native-dialogs
 ui_expect_log '^Insert from Community button: Insert \(off\)$' 'its own window, Insert off until a card is chosen'
 ui_expect_log '^Insert from Community cards: 5 of 5 ' 'the five published projects as cards'

@@ -159,6 +159,55 @@ void runTests() {
             def, [&gone](const QJsonObject&, bool) { return gone; }, got) == QStringLiteral("not there"));
 }
 
+// A shown comb in an open sketch (mitcad#5804): that sketch's curves go to
+// the sketch, the others stay in the overlay's definition.
+void openSketchTests() {
+  mitcad::CurvatureCombSettings settings;
+  settings.teeth = 24;
+  settings.size = 1.5;
+  QJsonArray picked = curves();
+  picked.append(QJsonObject{{QStringLiteral("sketch"), QStringLiteral("F3")}, {QStringLiteral("curve"), QStringLiteral("c5")}});
+  picked.append(QJsonObject{{QStringLiteral("sketch"), QStringLiteral("F4")}, {QStringLiteral("curve"), QStringLiteral("c1")}});
+  QJsonObject def = mitcad::curvatureCombAnalysisDef(picked, settings, 5.0);
+  def.insert(QStringLiteral("name"), QStringLiteral("CurvatureComb2"));
+
+  const mitcad::SketchCurvatureComb comb = mitcad::sketchCurvatureCombOf(def, QStringLiteral("F3"));
+  CHECK(comb.name == QStringLiteral("CurvatureComb2"));
+  CHECK(comb.sketch == QStringLiteral("F3"));
+  CHECK(comb.curves == QStringList({QStringLiteral("c2"), QStringLiteral("c5")}));
+  CHECK(comb.settings.teeth == 24);
+  CHECK(comb.settings.size == 1.5);
+  CHECK(comb.limit == 5.0);
+  CHECK(!comb.empty());
+  // The overlay keeps the edge and the other sketch's curve, in order.
+  const QJsonArray rest = mitcad::curvatureCombWithoutSketch(def, QStringLiteral("F3")).value(QStringLiteral("curves")).toArray();
+  CHECK(rest.size() == 2);
+  CHECK(rest.at(0).toObject().value(QStringLiteral("edge")).toString() == QStringLiteral("E{F2:side0|F2:top}"));
+  CHECK(rest.at(1).toObject().value(QStringLiteral("sketch")).toString() == QStringLiteral("F4"));
+  CHECK(mitcad::curvatureCombWithoutSketch(def, QStringLiteral("F3")).value(QStringLiteral("teeth")).toInt() == 24);
+
+  // No open sketch, a sketch without its curves, another analysis: nothing
+  // for the sketch, the definition as it is.
+  CHECK(mitcad::sketchCurvatureCombOf(def, QString()).empty());
+  CHECK(mitcad::sketchCurvatureCombOf(def, QStringLiteral("F9")).empty());
+  CHECK(mitcad::curvatureCombWithoutSketch(def, QString()) == def);
+  CHECK(mitcad::curvatureCombWithoutSketch(def, QStringLiteral("F9")).value(QStringLiteral("curves")).toArray().size() == 4);
+  const QJsonObject other{{QStringLiteral("type"), QStringLiteral("min_radius")}, {QStringLiteral("curves"), picked}};
+  CHECK(mitcad::sketchCurvatureCombOf(other, QStringLiteral("F3")).empty());
+  CHECK(mitcad::curvatureCombWithoutSketch(other, QStringLiteral("F3")) == other);
+  // All the curves the sketch's: the overlay's curves empty.
+  QJsonArray own;
+  own.append(QJsonObject{{QStringLiteral("sketch"), QStringLiteral("F3")}, {QStringLiteral("curve"), QStringLiteral("c2")}});
+  const QJsonObject sketchOnly = mitcad::curvatureCombAnalysisDef(own, settings, 0.0);
+  CHECK(mitcad::curvatureCombWithoutSketch(sketchOnly, QStringLiteral("F3")).value(QStringLiteral("curves")).toArray().isEmpty());
+  CHECK(mitcad::sketchCurvatureCombOf(sketchOnly, QStringLiteral("F3")).limit == 0.0);
+  // Equal combs compare equal; another Scale does not.
+  mitcad::SketchCurvatureComb changed = comb;
+  CHECK(changed == comb);
+  changed.settings.size = 2.0;
+  CHECK(changed != comb);
+}
+
 } // namespace
 
 int curvatureCombAnalysisTests() {
@@ -166,6 +215,7 @@ int curvatureCombAnalysisTests() {
   definitionTests();
   overlayTests();
   runTests();
+  openSketchTests();
   return failures;
 }
 MITCAD_UNIT_TEST(curvatureCombAnalysisTests);

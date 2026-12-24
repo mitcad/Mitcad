@@ -3,7 +3,9 @@
 //! a class object) as DXF's groups (mitcad#4752).
 //!
 //! A table is read in three layouts. Up to R2004 each cell holds its text
-//! or block, as the specification gives it. In R2007 a cell's text is a
+//! or block, as the specification gives it: a text cell has a handle, its
+//! field object's, and a text only where that is NULL (mitcad#6406). In
+//! R2007 a cell's text is a
 //! typed value (its type, its data and the text shown) after the cell's
 //! overrides of its style, and each text cell has one handle, its field
 //! object's (none for a plain text): so R2007's tables of the sample
@@ -45,7 +47,7 @@ use crate::{DwgError, Version};
 
 use super::entities::count;
 use super::field;
-use super::frame::{Obj, cmc, color_groups};
+use super::frame::{Obj, cmc, color_groups, color_of_value};
 use super::{G, Item, V};
 
 /// The block reference's part of a table: its place, scale, rotation and
@@ -101,14 +103,8 @@ struct Cell {
     /// A block cell: its block and its attribute definitions' handles.
     block: Option<u64>,
     attdefs: Vec<u64>,
-    /// How many attribute definitions' handles follow the block's (up to
-    /// R2007, where the handles are read after the data).
-    attdef_count: usize,
-    /// The field object of a text cell (R2007 on; 0 for none).
+    /// The field object of a text cell (0 for none).
     field: u64,
-    /// Its overrides hold a text style, whose handle follows its own
-    /// (before R2010).
-    text_style: bool,
 }
 
 impl Cell {
@@ -172,6 +168,13 @@ pub(super) fn table(o: &mut Obj, item: &mut Item) -> Result<(), DwgError> {
     for _ in 0..rows {
         heights.push(o.data.bd()?);
     }
+    // The handles: its block, its style, then each cell's own in the cells'
+    // order (a text cell's field object, a block cell's block and attribute
+    // definitions, its overrides' text style): each taken with its cell, as
+    // a text cell before R2007 has its text only without a field
+    // (mitcad#6406).
+    let block = o.h()?;
+    let style = o.h()?;
     let mut cells: Vec<Cell> = Vec::with_capacity(cells_n.min(4096));
     for _ in 0..cells_n {
         let d = &mut o.data;
@@ -192,11 +195,18 @@ pub(super) fn table(o: &mut Obj, item: &mut Item) -> Result<(), DwgError> {
         g.i(176, i64::from(height));
         g.r(145, cell_rotation);
         match kind {
-            // From R2007 the text is the cell's value, after its overrides.
-            1 if v < Version::R2007 => cell.text = Some(o.text()?),
-            1 => cell.text = Some(String::new()),
+            1 => {
+                cell.field = o.h()?;
+                // From R2007 the text is the cell's value, after its
+                // overrides; before, a field's cell shows its field's.
+                cell.text = Some(if v < Version::R2007 && cell.field == 0 {
+                    o.text()?
+                } else {
+                    String::new()
+                });
+            }
             2 => {
-                cell.block = Some(0);
+                cell.block = Some(o.h()?);
                 let block_scale = o.data.bd()?;
                 cell.g.r(144, block_scale);
                 if o.data.bit()? {
@@ -209,7 +219,10 @@ pub(super) fn table(o: &mut Obj, item: &mut Item) -> Result<(), DwgError> {
                         cell.g.i(179, i64::from(index));
                         cell.g.s(300, text);
                     }
-                    cell.attdef_count = n;
+                    for _ in 0..n {
+                        let h = o.h()?;
+                        cell.attdefs.push(h);
+                    }
                 }
             }
             _ => {}
@@ -217,7 +230,10 @@ pub(super) fn table(o: &mut Obj, item: &mut Item) -> Result<(), DwgError> {
         if o.data.bit()? {
             // Up to R2004 in the same layout as R2007's (mitcad#4877).
             let flags = cell_overrides(o, &mut cell.g)?;
-            cell.text_style = flags & 0x10 != 0;
+            if flags & 0x10 != 0 {
+                let h = o.h()?;
+                cell.g.n(7, h);
+            }
         }
         if v >= Version::R2007 {
             let _unknown = o.data.bl()?;
@@ -230,25 +246,6 @@ pub(super) fn table(o: &mut Obj, item: &mut Item) -> Result<(), DwgError> {
     }
     let overrides = table_overrides(o)?;
     o.at_data_end()?;
-    // The handles: its block, its style, then each cell's own (from R2007
-    // a text cell's field object).
-    let block = o.h()?;
-    let style = o.h()?;
-    for cell in &mut cells {
-        if cell.block.is_some() {
-            cell.block = Some(o.h()?);
-            for _ in 0..cell.attdef_count {
-                let h = o.h()?;
-                cell.attdefs.push(h);
-            }
-        } else if v >= Version::R2007 && cell.text.is_some() {
-            cell.field = o.h()?;
-        }
-        if cell.text_style {
-            let h = o.h()?;
-            cell.g.n(7, h);
-        }
-    }
     // The whole table's text styles.
     let mut overrides_groups = overrides.before;
     for _ in 0..overrides.styles {
@@ -268,6 +265,10 @@ pub(super) fn table(o: &mut Obj, item: &mut Item) -> Result<(), DwgError> {
     write(item, &head, shape, cells);
     Ok(())
 }
+
+/// The flag of a table's values (DXF 90) as the drawings read have it and
+/// a table made in MitCad has it; R2010's layout has no field for it.
+pub(crate) const VALUE_FLAG: i64 = 22;
 
 /// The table's own part of its DXF form.
 struct Shape {
@@ -528,13 +529,12 @@ fn color_with_method(o: &mut Obj) -> Result<((i16, Option<u32>), bool), DwgError
         o.text()?;
     }
     let some = rgb >> 24 != 0xc8;
-    Ok(((index, Some(rgb).filter(|c| c >> 24 == 0xc2)), some))
+    Ok((color_of_value(index, rgb), some))
 }
 
 /// A content format (R2010 on): how a cell's content is shown.
 struct Format {
-    /// The properties it overrides (0x20 alignment, 0x40 color, 0x80 text
-    /// style, 0x100 height, …).
+    /// The properties it overrides ([`FORMAT_OVERRIDES`]).
     overrides: i32,
     data_type: i32,
     unit_type: i32,
@@ -573,8 +573,19 @@ fn content_format(o: &mut Obj) -> Result<Format, DwgError> {
     })
 }
 
+/// The flags of a cell style's overrides of its background and its text
+/// flow from bottom to top (merge flags), and of a border's: its line
+/// weight, color and invisibility.
+pub(crate) const BACKGROUND: i32 = 0x200;
+pub(crate) const BOTTOM_UP: i32 = 0x1_0000;
+pub(crate) const BORDER_WEIGHT: i32 = 0x2;
+pub(crate) const BORDER_COLOR: i32 = 0x8;
+pub(crate) const BORDER_INVISIBLE: i32 = 0x10;
+
 /// A border of a cell style (R2010 on).
 struct Border {
+    /// What of the border it overrides.
+    overrides: i32,
     weight: i32,
     color: (i16, Option<u32>),
     visible: bool,
@@ -586,6 +597,10 @@ struct Border {
 /// inside horizontal). A style with no data has none of them.
 #[derive(Default)]
 struct CellStyle {
+    /// What a cell's own style overrides ([`BACKGROUND`] is read).
+    overrides: i32,
+    /// Its merge flags ([`BOTTOM_UP`] is read).
+    merge: i32,
     background: Option<((i16, Option<u32>), bool)>,
     format: Option<Format>,
     margins: Option<[f64; 6]>,
@@ -599,8 +614,8 @@ fn cell_style(o: &mut Obj) -> Result<CellStyle, DwgError> {
     if data == 0 {
         return Ok(style);
     }
-    let _overrides = o.data.bl()?;
-    let _merge = o.data.bl()?;
+    style.overrides = o.data.bl()?;
+    style.merge = o.data.bl()?;
     style.background = Some(color_with_method(o)?);
     let _layout = o.data.bl()?;
     style.format = Some(content_format(o)?);
@@ -612,10 +627,14 @@ fn cell_style(o: &mut Obj) -> Result<CellStyle, DwgError> {
         style.margins = Some(margins);
     }
     let n = o.data.bl()?;
-    let n = count(o, n, 16)?;
+    let n = count(o, n, 2)?;
     for _ in 0..n {
         let edge = o.data.bl()?;
-        let _overrides = o.data.bl()?;
+        if edge == 0 {
+            // No edge: no fields.
+            continue;
+        }
+        let overrides = o.data.bl()?;
         let _kind = o.data.bl()?;
         let color = cmc(o)?;
         let weight = o.data.bl()?;
@@ -625,6 +644,7 @@ fn cell_style(o: &mut Obj) -> Result<CellStyle, DwgError> {
         style.borders.push((
             edge,
             Border {
+                overrides,
                 weight,
                 color,
                 visible: invisible == 0,
@@ -773,7 +793,7 @@ fn content_table(o: &mut Obj, item: &mut Item, head: Head) -> Result<(), DwgErro
         block,
         style,
         direction,
-        value_flag: 0,
+        value_flag: VALUE_FLAG,
         heights,
         widths,
         overrides: no_overrides(),
@@ -831,8 +851,8 @@ fn content_cell(o: &mut Obj) -> Result<Cell, DwgError> {
         }
     }
     // The cell's own overrides of its style (the specification's, before
-    // its style; mitcad#4877).
-    cell_style(o)?;
+    // its style; mitcad#4877): its fill and its borders.
+    let own = cell_style(o)?;
     let _style = o.data.bl()?;
     if o.data.bl()? != 0 {
         let _flag = o.data.bl()?;
@@ -857,8 +877,9 @@ fn content_cell(o: &mut Obj) -> Result<Cell, DwgError> {
     g.i(172, 0);
     g.i(173, 0);
     g.i(174, 0);
-    g.i(175, 0);
-    g.i(176, 0);
+    // Its spans, as before R2010 (a merged range's are set after).
+    g.i(175, 1);
+    g.i(176, 1);
     g.r(145, rotation);
     if cell.block.is_some() {
         g.r(144, 1.0);
@@ -873,21 +894,51 @@ fn content_cell(o: &mut Obj) -> Result<Cell, DwgError> {
     } else {
         cell.text = Some(text.unwrap_or_default());
     }
-    if let Some(f) = format {
-        content_overrides(&mut cell.g, &f);
-    }
+    content_overrides(&mut cell.g, format.as_ref(), &own);
     Ok(cell)
 }
 
-/// A content format's overrides (R2010 on) as a cell's overrides before
-/// R2010: its alignment (0x20, as 0x01: 170), color (0x40, as 0x08: 64),
-/// text style (0x80, as 0x10: 7) and height (0x100, as 0x20: 140); none
-/// when it overrides none of them.
-fn content_overrides(g: &mut G, f: &Format) {
+/// The properties a content format overrides (R2010 on) that a cell before
+/// R2010 overrides too, each its flag in the format and in the cell: the
+/// alignment (0x10, 0x01), the color (0x20, 0x08), the text style (0x40,
+/// 0x10) and the height (0x80, 0x20). The specification's other flags of
+/// a format: the data type 1, the data format 2, the rotation 4, the
+/// block scale 8.
+pub(crate) const FORMAT_OVERRIDES: [(i32, i64); 4] =
+    [(0x10, 0x01), (0x20, 0x08), (0x40, 0x10), (0x80, 0x20)];
+
+/// A cell's overrides (R2010 on) as before R2010, in the order
+/// [`cell_overrides`] gives them: those of its content's format
+/// ([`FORMAT_OVERRIDES`]: DXF's 170, 64, 140 and 7) and those of its own
+/// style: its fill (283 and 63) and its borders' colors, line weights and
+/// visibility; none when it overrides none of them.
+fn content_overrides(g: &mut G, format: Option<&Format>, own: &CellStyle) {
     let mut flags = 0i64;
-    for (bit, cell_bit) in [(0x20, 0x01), (0x40, 0x08), (0x80, 0x10), (0x100, 0x20)] {
-        if f.overrides & bit != 0 {
-            flags |= cell_bit;
+    if let Some(f) = format {
+        for (bit, cell_bit) in FORMAT_OVERRIDES {
+            if f.overrides & bit != 0 {
+                flags |= cell_bit;
+            }
+        }
+    }
+    let fill = own.background.filter(|_| own.overrides & BACKGROUND != 0);
+    if fill.is_some() {
+        flags |= 0x02 | 0x04;
+    }
+    // The borders by CELL_BORDERS' order: top, right, bottom, left.
+    let borders = [1, 2, 4, 8].map(|edge| own.borders.iter().find(|b| b.0 == edge));
+    for (b, (color, weight, visible, _)) in borders.iter().zip(CELL_BORDERS) {
+        let Some((_, b)) = b else {
+            continue;
+        };
+        for (bit, cell_bit) in [
+            (BORDER_COLOR, color),
+            (BORDER_WEIGHT, weight),
+            (BORDER_INVISIBLE, visible),
+        ] {
+            if b.overrides & bit != 0 {
+                flags |= i64::from(cell_bit);
+            }
         }
     }
     if flags == 0 {
@@ -895,16 +946,36 @@ fn content_overrides(g: &mut G, f: &Format) {
     }
     g.i(91, flags);
     g.i(178, 0);
-    if flags & 0x01 != 0 {
+    if let Some(f) = format.filter(|_| flags & 0x01 != 0) {
         g.i(170, i64::from(f.alignment));
     }
-    if flags & 0x08 != 0 {
-        color_groups(g, 64, f.color);
+    if let Some((color, filled)) = fill {
+        g.i(283, i64::from(filled));
+        color_groups(g, 63, color);
     }
-    if flags & 0x20 != 0 {
-        g.r(140, f.height);
+    if let Some(f) = format {
+        if flags & 0x08 != 0 {
+            color_groups(g, 64, f.color);
+        }
+        if flags & 0x20 != 0 {
+            g.r(140, f.height);
+        }
     }
-    if flags & 0x10 != 0 {
+    for (b, (_, _, _, [color, weight, visible])) in borders.iter().zip(CELL_BORDERS) {
+        let Some((_, b)) = b else {
+            continue;
+        };
+        if b.overrides & BORDER_COLOR != 0 {
+            color_groups(g, color, b.color);
+        }
+        if b.overrides & BORDER_WEIGHT != 0 {
+            g.i(weight, i64::from(b.weight));
+        }
+        if b.overrides & BORDER_INVISIBLE != 0 {
+            g.i(visible, i64::from(b.visible));
+        }
+    }
+    if let Some(f) = format.filter(|_| flags & 0x10 != 0) {
         g.n(7, f.text_style);
     }
 }
@@ -996,9 +1067,21 @@ fn cell_styles(o: &mut Obj, g: &mut G) -> Result<(), DwgError> {
         styles.push((id, style));
     }
     o.at_data_end()?;
-    let margins = table.margins.unwrap_or_default();
+    // The table's own cell style's margins, else its data cells' (a style
+    // may keep them in either).
+    let margins = table
+        .margins
+        .or_else(|| {
+            styles
+                .iter()
+                .find(|(id, _)| *id == 3)
+                .and_then(|(_, s)| s.margins)
+        })
+        .unwrap_or_default();
     g.s(3, description);
-    g.i(70, 0);
+    // Its flow: from bottom to top when the table's own cell style says
+    // so.
+    g.i(70, i64::from(table.merge & BOTTOM_UP != 0));
     g.i(71, i64::from(flags));
     g.r(40, margins[1]);
     g.r(41, margins[0]);

@@ -22,6 +22,10 @@
 //! `display_plot_styles`) has its paper space and its viewports drawn with
 //! its plot style table's pens (`mitcad_drafting::plot::display_view`).
 //!
+//! While a block or an external reference is edited in place in a sheet's
+//! paper space, its viewports are drawn faded, as the rest of the paper
+//! space is (mitcad#6121).
+//!
 //! The store's spatial index answers it: nothing here walks every entity
 //! of a space.
 //!
@@ -202,13 +206,37 @@ pub(crate) fn view<K: Kernel>(
         .and_then(|si| drawing.sheets.get(si))
         .and_then(|sheet| sheet.paper.as_deref())
         .and_then(|key| PlotPens::display(drafting, &settings_of(drafting, key)));
+    // The paper space a viewport lies in: an edit in place there fades what
+    // the viewport shows (mitcad#6121).
+    let on_sheet = viewport
+        .as_ref()
+        .and(query.sheet)
+        .and_then(|si| drawing.sheets.get(si))
+        .and_then(|sheet| sheet.paper.as_deref());
     // The multiline texts laid out for this answer (mitcad#5321): those
     // not laid out before in the same text and style are counted.
     let laid_before = layouts_made();
     // The annotational constraints' tile by its own token (mitcad#5132).
     let tiles = match &pens {
-        Some(pens) => display_view(drafting, &space, &spec, &known, &query.known, &skip, pens),
-        None => render_view_holding(drafting, &space, &spec, &known, &query.known, &skip),
+        Some(pens) => display_view(
+            drafting,
+            &space,
+            &spec,
+            &known,
+            &query.known,
+            &skip,
+            on_sheet,
+            pens,
+        ),
+        None => render_view_holding(
+            drafting,
+            &space,
+            &spec,
+            &known,
+            &query.known,
+            &skip,
+            on_sheet,
+        ),
     };
     let laid_out = layouts_made().saturating_sub(laid_before);
     // A frame hidden or shown again changes no chunk: the style says so, so

@@ -118,6 +118,7 @@ ModelMessageCatalogue::ModelMessageCatalogue(const char* const* templates, int c
       entry.fixed += static_cast<int>(pieces.at(p).size());
       own += wordsOf(pieces.at(p), p > 0, p + 1 < pieces.size());
     }
+    entry.words = static_cast<int>(own.size());
     pattern += QStringLiteral("\\z");
     // A value is on one line: a message of several lines is matched line by
     // line (translate) unless its template has the line breaks.
@@ -225,18 +226,27 @@ QString ModelMessageCatalogue::translateWhole(const QString& message, const Tran
     *matched = false;
     return message;
   }
+  // A template of one or two words fits many sentences that are not its own
+  // (mitcad#6130: "%1 is not %2" took "a rounding …, which is not less than
+  // its radius; the inside …"). One without words ("%1: %2") puts none in.
+  const int ownWords = m_templates[static_cast<std::size_t>(found.index)].words;
+  const bool general = ownWords == 1 || ownWords == 2;
   QStringList values = found.values;
-  if (depth < 3) {
-    for (QString& value : values) {
-      // A value that is a sentence may be a message of its own ("%1: %2");
-      // names and numbers are not.
-      if (value.contains(QLatin1Char(' '))) {
-        bool inner = false;
-        const QString text = translateWhole(value, translated, depth + 1, &inner);
-        if (inner) {
-          value = text;
-        }
+  for (QString& value : values) {
+    // A value that is a sentence may be a message of its own ("%1: %2");
+    // names and numbers are not.
+    bool inner = false;
+    if (depth < 3 && value.contains(QLatin1Char(' '))) {
+      const QString text = translateWhole(value, translated, depth + 1, &inner);
+      if (inner) {
+        value = text;
       }
+    }
+    if (general && !inner && value.contains(QStringLiteral("; "))) {
+      // Clauses of a sentence, not a value: the whole message stays English
+      // rather than mixing languages.
+      *matched = false;
+      return message;
     }
   }
   return fillTemplate(target, values);
@@ -259,7 +269,7 @@ QString ModelMessageCatalogue::translate(const QString& message, const Translate
     return whole;
   }
   if (match(message).found()) {
-    // Its template is not translated.
+    // Its template is not translated, or too general for it.
     if (untranslated != nullptr) {
       *untranslated = true;
     }

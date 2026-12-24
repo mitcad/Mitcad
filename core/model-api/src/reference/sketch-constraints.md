@@ -377,6 +377,14 @@ pair; a fixed one holds it. A line as `axis` mirrors about the line
   direction. It has no solution at the opposite direction, so a drag that
   turns one arc's end by more than a quarter turn at once does not flip
   the other arc's end to the far side of its circle.
+- An ellipse's or elliptical arc's own point is a center too: the end of
+  its major axis (its `major` point) or a point held on it by a
+  Coincident. The point goes to the middle of the two and the ellipse
+  changes its size to follow. Where the point was held on the line
+  between the two, the Symmetry implies that Coincident, which goes in
+  its favour (`implied_removed`). A radius dimension of the ellipse, or
+  anything else that keeps the point off the middle, refuses the Symmetry
+  and is named and listed as in every conflict.
 - Refused: a center that is one of the two points (`an entity is
   constrained to itself`), a curve other than a line as `axis`, two curves
   of different kinds, ellipses and splines (as about a line).
@@ -415,7 +423,12 @@ and without `radii` its start, dragged five and three times by 110 to
 `core/model-tests/sketch-constraints/src/sketch_symmetry_center_3d_3455_tests.rs`
 (lines, arcs and points about the origin and a free point, kept through
 the conversion, drags in the 3D sketch and the conversion back; a
-midpoint center refused).
+midpoint center refused) and
+`core/model-tests/sketch-constraints/src/sketch_symmetry_ellipse_point_6371_tests.rs`
+(a line's ends about the end of the major axis of an ellipse and of an
+elliptical arc, and about a point held on each, through drags, undo, redo,
+a reopened design and a changed dimension; a radius dimension that blocks
+it named).
 
 ### A line's or an arc's midpoint as a constraint's point
 
@@ -642,8 +655,14 @@ reversing one, a neighbouring sector (the supplement).
   the text when the supplement is (without a text position, the sector
   between the directions or a neighbour of it); without a value, or with
   neither angle being it, neither field.
+- Any value is taken modulo a whole turn, and one over 180 degrees as the
+  rest of the turn: 270 degrees holds 90, 315 holds 45,
+  -60 holds 60, 400 holds 40. The same holds for a `handle_angle` and a
+  `segment_angle`; the value itself stays as written.
 
 Tests: `core/model-tests/sketch/src/sketch_tests.rs` (`an_angle_dimension_*`),
+`core/model-tests/sketch/src/sketch_directions_5804_tests.rs`
+(`angles_are_taken_modulo_a_whole_turn`),
 `core/sketch/src/tests.rs`, `core/model-tests/sketch-refs/src/projection_tests.rs`,
 `core/import/src/tests/constraint_tests.rs`, `tools/ui-sketch-angle-test.sh`.
 
@@ -653,9 +672,10 @@ A dimension of type `arc_angle` (`arc`: an arc) holds the arc's sweep: the
 angle from its start to its end as the arc runs, counter-clockwise, in
 radians (a person's value in degrees, `"270 deg"`). Unlike an `angle`
 between two lines, which measures 0 to 180 degrees, it takes any value
-more than 0 and less than 360 degrees; 0, 360 degrees and more, and
-negative values are refused (`… must be more than 0 and less than 360
-degrees, got 360°`). It takes one degree of freedom away (an arc with a
+more than 0 and less than 360 degrees. A value outside
+that is taken modulo a whole turn (400 degrees holds 40, -30 holds 330);
+one that comes to 0 (0, 360, 720 degrees) is refused (`… must be more
+than 0 and less than 360 degrees, got 0°`). It takes one degree of freedom away (an arc with a
 fixed centre and start and its sweep is fully constrained), measures the
 sweep in the sketch query's `dimensions`, and a changed value moves the
 arc's end round its circle, across 180 degrees in either direction (the
@@ -688,61 +708,75 @@ changed values across 180 degrees; refusals; Sketch Scale) and
 
 ### Signed point dimensions
 
-A `horizontal_distance` or `vertical_distance` with `"signed": true` is
-the coordinate offset `b.x - a.x` (`b.y - a.y`) in sketch axes, which may
-be negative, instead of its size. Its sign says on which side of `a` the
-point `b` lies, so a point `p3` dimensioned from a centre `p1` with
+A `horizontal_distance` or `vertical_distance` holds the coordinate
+offset `b.x - a.x` (`b.y - a.y`) in sketch axes at its value, or
+`a.x - b.x` (`a.y - b.y`) with `"reversed": true`. Its
+direction is stored, not read from the geometry at each solve, so that no
+value is refused for its sign and a value below zero puts `b` on the
+other side of `a`. A point `p3` dimensioned from a centre `p1` with
 
 ```json
 {"cmd": "sketch.add_dimension", "sketch": "F1", "value": "r * cos(angle)",
- "dimension": {"type": "horizontal_distance", "a": "p1", "b": "p3", "signed": true}}
+ "dimension": {"type": "horizontal_distance", "a": "p1", "b": "p3"}}
 {"cmd": "sketch.add_dimension", "sketch": "F1", "value": "r * sin(angle)",
- "dimension": {"type": "vertical_distance", "a": "p1", "b": "p3", "signed": true}}
+ "dimension": {"type": "vertical_distance", "a": "p1", "b": "p3"}}
 ```
 
-follows the parameter `angle` through all four quadrants: a value that
-changes sign moves `p3` to the other side of `p1`, where an unsigned
-dimension would refuse it. To dimension a point from the sketch origin,
+follows the parameter `angle` through all four quadrants, its x with the
+sign of `cos(angle)`, its y with the sign of `sin(angle)` (drawn there
+first, at a small `angle`). To dimension a point from the sketch origin,
 use a fixed point at [0, 0] (`sketch.add_point` with `"fixed": true`) as
 `a`.
 
-- Without `signed` (default false; the imports write none), the
-  dimension is the size `|b.x - a.x|`, never negative (a negative value is
-  an error of the sketch, `d4 must not be negative`), on the side where
-  `b` is when the sketch is solved.
-- Its value may be any finite number; a driven one measures the signed
-  offset (its reference parameter and the `measured` field in the `sketch`
-  query), as does a driving one added without a value.
-- The `sketch` query and saved files give `"signed": true` only on a
-  signed dimension.
+- The direction of a new dimension: toward where `b` is when it is added
+  (`reversed` where `b` lies on `a`'s negative side, level points
+  measuring toward `b`), so that it measures a positive value there.
+  `"signed": true` (the form of earlier versions) or `"reversed"` given in
+  the command sets it instead: `signed` alone is `b - a`.
+- A plain negative number (`-20`, `"-20 mm"`), given to
+  `sketch.add_dimension` or `sketch.set_dimension`, is stored as its size
+  with the direction turned around: the point goes to the other side and
+  the value reads 20. An expression keeps its sign inside it (`-w`,
+  `r * cos(a)`): below zero, the point lies on the other side.
+- A driving dimension's `measured` in the `sketch` query is its value; a
+  driven one measures in its direction (`b - a`, or `a - b` when
+  `reversed`), as does a driving one added without a value (then the
+  size). The app shows every horizontal and vertical distance as its size.
+- The `sketch` query and saved files give `"signed": true` on every one
+  (its direction is stored) and `"reversed": true` on one that measures
+  `a - b`.
+- Older designs: a dimension saved with `"signed": true` keeps `b - a`; one
+  saved without it (the size, on the side where `b` was solved) takes its
+  direction once, from the saved positions, as the sketch is read, so that
+  it opens in place. A signed one saved with a plain negative number is
+  turned into its size the other way round at the sketch's next edit.
+- Sketch Move and Sketch Scale's Angle by a half or quarter turn turn the
+  direction around where the turn changes the offset's sign, a quarter
+  turn also making it the other axis's distance; Mirror makes no
+  dimensions for its copies and leaves the originals' as they are.
 - Solver: `HorizontalDistance { signed: true }` keeps side 1 and holds
-  `dx - d` (`core/solver/README.md`).
+  `dx - d`, with `d` the value negated for a reversed one
+  (`core/solver/README.md`).
 
-`sketch.set_signed` switches an existing horizontal or vertical distance
-between signed and unsigned, one undo step `Change Dimension in Sketch1`,
-keeping the point where it is:
+`sketch.set_signed` is kept for older scripts: there is
+no signed or unsigned to switch between, so it leaves a horizontal or
+vertical distance, its value and its point as they are; other dimension
+types are refused (`dimension k3 is not a horizontal or vertical
+distance`).
 
 ```json
 {"cmd": "sketch.set_signed", "sketch": "F1", "dimension": "k4", "signed": true}
 ```
 
-- Where `b` lies on the positive side of `a` (or level with it), the
-  value stays as it is. Where it lies on the negative side, a driving
-  value is negated: a value without parameters as a number (30 becomes
-  -30), an expression as `-(…)` (`r * 0.6` becomes `-(r * 0.6)`; one
-  that is `-(…)` already loses it instead, so switching back and forth
-  does not nest), and a dimension that uses another parameter by name
-  gets an expression of its own (`w` becomes `-w`).
-- A driven dimension only measures the other way.
-- Other dimension types are refused (`dimension k3 is a length, not a
-  horizontal or vertical distance`); switching to what it is already
-  changes nothing.
-
 Tests: `core/model-tests/sketch/src/sketch_tests.rs` (`a_signed_point_dimension_*`,
-`an_unsigned_point_dimension_*`, `signed_point_dimensions_round_trip_*`,
-`switching_a_distance_signed_*`, `unsigned_point_dimensions_switched_*`),
+`a_point_dimension_added_without_a_sign_*`, `point_dimensions_round_trip_*`,
+`set_signed_leaves_a_distance_*`, `unsigned_point_dimensions_switched_*`),
+`core/model-tests/sketch/src/sketch_directions_5804_tests.rs` (every quadrant,
+a typed negative number, older designs' signed and unsigned distances,
+half and quarter turns, Mirror), `core/sketch/src/directions_5804_tests.rs`,
 `core/solver/tests/planar/constraints.rs`
-(`signed_distances_follow_through_all_quadrants`).
+(`signed_distances_follow_through_all_quadrants`) and
+`tools/ui-sketch-signed-test.sh`.
 
 ### Tangent dimensions between circles
 

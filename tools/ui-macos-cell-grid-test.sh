@@ -17,7 +17,7 @@ UI_TIMEOUT=180
 export MITCAD_TEST_WORK=$UI_OUT/files
 mkdir -p "$MITCAD_TEST_WORK"
 "$cli" run "$here/ui-scripts/cell-grid.json" --save "$MITCAD_TEST_WORK/cell-grid.mitcad" || exit 1
-MITCAD_TEST_INPUT=$here/ui-scripts/cell-grid.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$here/ui-scripts/cell-grid.mitcad-ui \
   ui_run_app cell-grid --ui=qt --no-recovery --no-mcp --open "$MITCAD_TEST_WORK/cell-grid.mitcad"
 ui_expect_log 'Preview Cell Grid: ok, remark: 34 cells, open area 1884.47 mm' 'the hexagons counted'
 ui_expect_log 'Added cell grid [(]hexagon, whole edge cells[)] of 1 profile' 'the cell grid was added'

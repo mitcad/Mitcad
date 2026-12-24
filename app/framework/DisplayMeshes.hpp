@@ -72,7 +72,8 @@ enum class DisplayTier {
 DisplayShapes shownBodyShapes(const Document& document, std::vector<std::string>* uids = nullptr);
 
 // A preview's changed and made bodies (its report's `bodies` with
-// `changed`, and `instances`) and its tool body.
+// `changed`, and `instances`), its tool body and what it removes (its
+// report's `removed_material`, mitcad#6251).
 DisplayShapes previewShapes(const Document& document, const QJsonObject& report);
 
 // The bodies a preview changes as the document has them before it (its

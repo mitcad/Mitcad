@@ -43,6 +43,12 @@ target_sources(mitcad-cli PRIVATE drawing.cpp drawing.hpp)
 target_sources(mitcad-cli PRIVATE mesh_compare.cpp mesh_compare.hpp)
 # A DXF file's 2D content converted to a design (mitcad#4751).
 target_sources(mitcad-cli PRIVATE drafting.cpp drafting.hpp)
+# A trial package's identity file (mitcad#5973, docs/updates.md "Trial
+# versions"): the bundled command-line program is the same trial.
+target_sources(mitcad-cli PRIVATE "${app}/framework/TrialIdentity.hpp" "${app}/framework/TrialIdentityFile.cpp"
+               "${app}/framework/TrialIdentityFile.hpp")
+target_compile_definitions(mitcad-cli PRIVATE MITCAD_TRIAL_IDENTITY=$<BOOL:${MITCAD_TRIAL_IDENTITY}>
+                           MITCAD_UPDATE_TEST_HOOKS=$<BOOL:${MITCAD_UPDATE_TEST_HOOKS}>)
 
 if(BUILD_TESTING)
   # Synthetic planar-face profiles with the real model/kernel bridge
@@ -267,7 +273,7 @@ if(BUILD_TESTING)
   set_tests_properties(cli.f6_part_edit PROPERTIES FIXTURES_REQUIRED cli_f6_linked FIXTURES_SETUP cli_f6_edited)
   add_test(NAME cli.f6_link_update COMMAND mitcad-cli info "${f6}/linked.mitcad")
   set_tests_properties(cli.f6_link_update PROPERTIES FIXTURES_REQUIRED cli_f6_edited PASS_REGULAR_EXPRESSION
-    "Warning: plate is updated from plate\\.mitcad.*Placed bodies: 8.*plate:1/Plate:1/Body1 \\(F2\\.b0\\): volume 8000\\.000 mm3")
+    "Warning: plate is updated from plate\\.mitcad.*Placed bodies: 8.*plate:1/Plate:1/Plate \\(F2\\.b0\\): volume 8000\\.000 mm3")
 
   # A version 1 file of V0 opens and recomputes to the same geometry.
   add_test(NAME cli.info_v1 COMMAND mitcad-cli info "${scripts}/v1_boss.mitcad")
@@ -553,6 +559,24 @@ if(BUILD_TESTING)
     COMMAND mitcad-cli import-f3d "${exchange}/deviation/Rounding.f3d" --last-item -1)
   set_tests_properties(cli.import_f3d_last_item_refused PROPERTIES FIXTURES_REQUIRED cli_f3d_deviation
     PASS_REGULAR_EXPRESSION "--last-item needs a timeline index \\(0 or more\\)")
+  # Only the timeline items asked for replayed (mitcad#5992): the rounding,
+  # not among them, takes the file's bodies without being tried, the report
+  # saying so; a range backwards and a run without the history are refused.
+  add_test(NAME cli.import_f3d_replay_items
+    COMMAND mitcad-cli import-f3d "${exchange}/deviation/Rounding.f3d" --dump "${exchange}/deviation/Rounding.dump.json"
+            --accept-deviations 2 --replay-items 0-1)
+  set_tests_properties(cli.import_f3d_replay_items PROPERTIES FIXTURES_REQUIRED cli_f3d_deviation
+    PASS_REGULAR_EXPRESSION
+    "Extrude1 +ExtrudeFeature +parametric.*Fillet1 +FilletFeature +fallback[^\n]*not replayed: the import was asked for other timeline items.*warning: only the timeline items asked for were replayed"
+    FAIL_REGULAR_EXPRESSION "Fillet1 +FilletFeature +parametric")
+  add_test(NAME cli.import_f3d_replay_items_refused
+    COMMAND mitcad-cli import-f3d "${exchange}/deviation/Rounding.f3d" --replay-items 1,3-2)
+  set_tests_properties(cli.import_f3d_replay_items_refused PROPERTIES FIXTURES_REQUIRED cli_f3d_deviation
+    PASS_REGULAR_EXPRESSION "--replay-items needs timeline indices or ranges of them")
+  add_test(NAME cli.import_f3d_replay_items_no_verify
+    COMMAND mitcad-cli import-f3d "${exchange}/deviation/Rounding.f3d" --replay-items 1 --no-verify)
+  set_tests_properties(cli.import_f3d_replay_items_no_verify PROPERTIES FIXTURES_REQUIRED cli_f3d_deviation
+    PASS_REGULAR_EXPRESSION "--replay-items does not go with --no-verify")
   # After an import whose geometry kernel hung (mitcad#82): the exit status
   # of the import (1 when every try hung, 0 when one finished) while the
   # threads the hang watchdog gave up still run, not a crash at exit.
@@ -840,10 +864,29 @@ if(BUILD_TESTING)
   add_test(NAME cli.info_iam_located COMMAND mitcad-cli info "${exchange}/iam/located.mitcad")
   set_tests_properties(cli.info_iam_located PROPERTIES FIXTURES_REQUIRED cli_iam_located
     PASS_REGULAR_EXPRESSION "Bodies: 6")
+  # Every assembly of the corpus (iam-corpus.cmake). The five that take 20
+  # to 70 s each in a check have a test of their own, by content id
+  # (mitcad#6060), and iam.corpus checks all the others: one test of them
+  # all took 146 to 212 s. Its largest assembly by occurrences (1,326) is
+  # not one of them: it imports in 3.4 s, but its peak of 1.5 GiB sets the
+  # memory limit of each child of its test, so few of the slow ones ran at
+  # once beside it. An assembly whose file changes has another id: it is
+  # then checked by iam.corpus, never by none.
+  set(iam_own_assemblies 5776e241 871c07bf c71542a1 c9bbb1af fb22ddd0)
+  list(JOIN iam_own_assemblies "," iam_own_list)
   add_test(NAME iam.corpus
     COMMAND "${CMAKE_COMMAND}" "-DCLI=$<TARGET_FILE:mitcad-cli>" "-DRUNNER=$<TARGET_FILE:mitcad_run_parallel>"
-            "-DWORK=${CMAKE_CURRENT_BINARY_DIR}/iam-corpus" -P "${CMAKE_CURRENT_SOURCE_DIR}/iam-corpus.cmake")
+            "-DWORK=${CMAKE_CURRENT_BINARY_DIR}/iam-corpus" "-DLEAVE=${iam_own_list}"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/iam-corpus.cmake")
   set_tests_properties(iam.corpus PROPERTIES SKIP_REGULAR_EXPRESSION "iam corpus: skipped")
+  foreach(iam_assembly IN LISTS iam_own_assemblies)
+    add_test(NAME iam.corpus_assembly.${iam_assembly}
+      COMMAND "${CMAKE_COMMAND}" "-DCLI=$<TARGET_FILE:mitcad-cli>" "-DRUNNER=$<TARGET_FILE:mitcad_run_parallel>"
+              "-DWORK=${CMAKE_CURRENT_BINARY_DIR}/iam-corpus-assembly/${iam_assembly}" "-DASSEMBLY=${iam_assembly}"
+              -P "${CMAKE_CURRENT_SOURCE_DIR}/iam-corpus.cmake")
+    set_tests_properties(iam.corpus_assembly.${iam_assembly} PROPERTIES
+      SKIP_REGULAR_EXPRESSION "iam corpus: skipped")
+  endforeach()
   # Reorient Design on the test files' bench (c71542a1) and drawer
   # (1dc60c2a) assemblies, found by content id under MITCAD_IAM_CORPUS (else MITCAD_IPT_CORPUS)
   # (mitcad#537): every offered turn taken, the drawer also turned twice.
@@ -1170,7 +1213,7 @@ if(BUILD_TESTING)
   # of all the designs grew from 240-360 s to 1300-1500 s under a check's
   # load (61 designs, 2206 s of children) and a slowed design hid among the
   # others until the whole test hit its 1500 s timeout. The designs are
-  # dealt into F3D_DESIGN_PARTS ctests, f3d.corpus_designs.1 to .8, of about
+  # dealt into F3D_DESIGN_PARTS ctests, f3d.corpus_designs.1 to .16, of about
   # the same time by their rows' known-good `check time:` (f3d_design_deal
   # in f3d-design-rows.cmake; each part's run deals them alike and checks
   # its own), which the test runner spreads over the nodes and slots. Each
@@ -1181,6 +1224,12 @@ if(BUILD_TESTING)
   # own part, which ends itself just before it and names its designs. The row
   # files and the corpus folders' lab queues are read here for that, and a
   # row file or a lab queue added or changed configures again.
+  # Sixteen parts, and the designs over about 60 s in none of them
+  # (mitcad#6060): the eight parts took 166 to 346 s, each held by one to
+  # three such designs. Those (their rows' `own test:`) are the ctests
+  # f3d.slow_designs.<id> (ctests/f3d-slow-designs.cmake), run twice a day;
+  # the other 70 add up to 1108 s of children, 97 s at most in a part one
+  # after another, the longest 54 s.
   include("${CMAKE_CURRENT_SOURCE_DIR}/f3d-design-rows.cmake")
   file(GLOB f3d_design_row_files CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/f3d-designs/*.txt")
   set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${f3d_design_row_files})
@@ -1191,7 +1240,7 @@ if(BUILD_TESTING)
     endif()
   endforeach()
   f3d_design_rows_read("${CMAKE_CURRENT_SOURCE_DIR}/f3d-designs")
-  set(F3D_DESIGN_PARTS 8)
+  set(F3D_DESIGN_PARTS 16)
   # The lab-queued designs (never checked) are left out of the deal, as each
   # part's run leaves them out (f3d_design_deal).
   f3d_design_deal(${F3D_DESIGN_PARTS} ${f3d_designs})
@@ -3363,6 +3412,108 @@ if(BUILD_TESTING)
     SKIP_REGULAR_EXPRESSION "fillet nozzle dome reported: skipped" TIMEOUT 900)
 endif()
 
+# Simulation studies (mitcad#1335): set up, checked against the design,
+# changed and undone on the real kernel, then read back from the saved file.
+if(BUILD_TESTING)
+  set(simulation_design "${CMAKE_CURRENT_BINARY_DIR}/simulation-study.mitcad")
+  add_test(NAME cli.simulation_study
+    COMMAND mitcad-cli run "${CMAKE_CURRENT_SOURCE_DIR}/tests/simulation_study.json" --save "${simulation_design}")
+  set_tests_properties(cli.simulation_study PROPERTIES FIXTURES_SETUP cli_simulation_study)
+  add_test(NAME cli.simulation_study_reopened
+    COMMAND mitcad-cli run "${CMAKE_CURRENT_SOURCE_DIR}/tests/simulation_study_reopened.json"
+            --open "${simulation_design}")
+  set_tests_properties(cli.simulation_study_reopened PROPERTIES FIXTURES_REQUIRED cli_simulation_study)
+  # mitcad-cli simulate on the saved design (mitcad#2630): the cantilever
+  # (100 x 10 x 10 steel, 100 N at its tip, its load case Service with 1.5
+  # times its weight) meshed by the analysis mesher and solved; the tip's
+  # largest displacement is Timoshenko's 0.192 mm (bending 0.1905 mm, shear
+  # 0.0015 mm, the weight's under 0.0001 mm), which the regular expression
+  # reads to 0.18 to 0.20 mm (the case's keys sorted: max_displacement's
+  # value just before max_von_mises).
+  add_test(NAME cli.simulate_cantilever
+    COMMAND mitcad-cli simulate "${simulation_design}" Cantilever
+            --cache "${CMAKE_CURRENT_BINARY_DIR}/simulation-cache")
+  set_tests_properties(cli.simulate_cantilever PROPERTIES FIXTURES_REQUIRED cli_simulation_study
+    PASS_REGULAR_EXPRESSION "\"value\":0[.]1[89][0-9]*},\"max_von_mises\"")
+endif()
+
+# Modal and buckling studies (mitcad#3276): set up and checked on the real
+# kernel (a free body's modal study is ready without supports; a prestress
+# or a buckling study needs them).
+if(BUILD_TESTING)
+  add_test(NAME cli.simulation_modal_study
+    COMMAND mitcad-cli run "${CMAKE_CURRENT_SOURCE_DIR}/tests/simulation_modal_study.json")
+endif()
+
+# Thermal and thermal stress studies (mitcad#3277): set up and checked
+# against the design on the real kernel (conductivity, expansion, faces,
+# the thermal study a thermal stress study takes its temperatures from).
+if(BUILD_TESTING)
+  add_test(NAME cli.simulation_thermal_study
+    COMMAND mitcad-cli run "${CMAKE_CURRENT_SOURCE_DIR}/tests/simulation_thermal_study.json")
+endif()
+
+# Nonlinear studies (mitcad#3279): a bar on the real kernel, meshed by the
+# analysis mesher, stretched past yield in load steps (bilinear hardening),
+# its last step on the bilinear law; an edit makes the results out of date.
+if(BUILD_TESTING)
+  add_test(NAME cli.simulation_nonlinear_study
+    COMMAND mitcad-cli run "${CMAKE_CURRENT_SOURCE_DIR}/tests/simulation_nonlinear_study.json")
+endif()
+
+# Show Mesh and the study's report (mitcad#3352): simulation_mesh and
+# simulation_report on a cantilever meshed and solved on the real kernel;
+# mitcad-cli simulate --report on the saved cantilever of
+# cli.simulation_study, its HTML page read; an owner's design of the private
+# test files (MITCAD_DESIGN_CORPUS, found by its content id and copied into
+# the test's folder) set up, meshed, solved, its results and report read
+# (skipped without the design).
+if(BUILD_TESTING)
+  add_test(NAME cli.simulation_views
+    COMMAND mitcad-cli run "${CMAKE_CURRENT_SOURCE_DIR}/tests/simulation_views.json")
+  add_test(NAME cli.simulate_report
+    COMMAND "${CMAKE_COMMAND}" "-DCLI=$<TARGET_FILE:mitcad-cli>"
+            "-DDESIGN=${CMAKE_CURRENT_BINARY_DIR}/simulation-study.mitcad" "-DSTUDY=Cantilever"
+            "-DWORK=${CMAKE_CURRENT_BINARY_DIR}/simulate-report"
+            "-DEXPECT=Shop steel|<h3>Reactions: Service</h3>|<h3>Load cases</h3>"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/simulate-report-test.cmake")
+  set_tests_properties(cli.simulate_report PROPERTIES FIXTURES_REQUIRED cli_simulation_study)
+  add_test(NAME cli.simulate_owner_design
+    COMMAND "${CMAKE_COMMAND}" "-DCLI=$<TARGET_FILE:mitcad-cli>"
+            "-DSCRIPTS=${CMAKE_CURRENT_SOURCE_DIR}/tests"
+            "-DWORK=${CMAKE_CURRENT_BINARY_DIR}/simulate-owner-design"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/simulate-owner-design-test.cmake")
+  set_tests_properties(cli.simulate_owner_design PROPERTIES
+    SKIP_REGULAR_EXPRESSION "simulate owner design: skipped" TIMEOUT 900)
+endif()
+
+# Bolts found on the design (mitcad#3355): a bolt body with a modelled
+# thread through two plates (one bolt, its section in the upper plate's
+# middle, kept when found again, gone through one plate), and an inserted
+# library screw made by the fastener generator through two plates (its
+# size from the library item; needs Python).
+if(BUILD_TESTING)
+  add_test(NAME cli.simulation_bolts_thread
+    COMMAND mitcad-cli run "${CMAKE_CURRENT_SOURCE_DIR}/tests/simulation_bolts_thread.json")
+  find_package(Python3 COMPONENTS Interpreter QUIET)
+  if(GIT_FOUND AND Python3_Interpreter_FOUND)
+    add_test(NAME cli.simulation_bolts_library
+      COMMAND "${CMAKE_COMMAND}" "-DCLI=$<TARGET_FILE:mitcad-cli>" "-DPYTHON=${Python3_EXECUTABLE}"
+              "-DGENERATOR=${PROJECT_SOURCE_DIR}/tools/libraries/make-fastener-library.py"
+              "-DWORK=${CMAKE_CURRENT_BINARY_DIR}/simulation-bolts-library"
+              -P "${CMAKE_CURRENT_SOURCE_DIR}/simulation-bolts-library-test.cmake")
+  endif()
+endif()
+
+# Topology studies (mitcad#3281): a block on the real kernel optimised on a
+# voxel grid to a target volume, its shape checked by a static analysis and
+# made a body of the design (Convert Mesh, Faceted solid) in one undo step;
+# an edit makes the results out of date.
+if(BUILD_TESTING)
+  add_test(NAME cli.simulation_topology_study
+    COMMAND mitcad-cli run "${CMAKE_CURRENT_SOURCE_DIR}/tests/simulation_topology_study.json")
+endif()
+
 # A test's PASS_REGULAR_EXPRESSION is a list: a ';' in its text splits it
 # into alternatives of which any one passes, so that the test no longer
 # checks what it says (mitcad#1913). Write '.' for a ';' of the output.
@@ -3761,8 +3912,16 @@ endif()
 # GitHub #686's drawing of a filleted tube (mitcad#2447) under
 # MITCAD_MITCAD_REPORTED: its drawing written, its body's edges listed and
 # projected by the drawing test of test_geometry_surfaces (tangent edges,
-# seams, hidden edges); skipped without the report's archive.
+# seams, hidden edges); skipped without the report's archive. The same
+# body's tangent edges without their stored continuity are a test of their
+# own (mitcad#6056).
 if(BUILD_TESTING)
+  add_test(NAME cli.drawing_tube_bare_edges_reported
+    COMMAND "${CMAKE_COMMAND}" "-DCLI=$<TARGET_FILE:mitcad-cli>" "-DTEST=$<TARGET_FILE:test_geometry_surfaces>"
+            -DTEST_NAME=drawing "-DWORK=${CMAKE_CURRENT_BINARY_DIR}/drawing/tube-bare-edges-reported"
+            -DPART=bare -P "${CMAKE_CURRENT_SOURCE_DIR}/drawing-tube-reported-test.cmake")
+  set_tests_properties(cli.drawing_tube_bare_edges_reported PROPERTIES
+    SKIP_REGULAR_EXPRESSION "drawing tube reported: skipped" TIMEOUT 900)
   add_test(NAME cli.drawing_tube_reported
     COMMAND "${CMAKE_COMMAND}" "-DCLI=$<TARGET_FILE:mitcad-cli>" "-DTEST=$<TARGET_FILE:test_geometry_surfaces>"
             -DTEST_NAME=drawing "-DWORK=${CMAKE_CURRENT_BINARY_DIR}/drawing/tube-reported"
@@ -4140,13 +4299,15 @@ endif()
 # the component's bodies kept, the lines drawn seen at 1:1 drawn at every
 # scale without a gap, a rescaled view the same as one placed at its scale
 # (skipped without the design). One ctest per part (mitcad#5868: the whole
-# took 423-668 s): each scale as set and with hidden edges, and the Browser
-# drawing's cases in four parts, of which browser-1 makes the drawing and
-# its 1:1 control for the others (a fixture).
+# took 423-668 s): each scale as set and with hidden edges; browser-setup
+# makes the Browser drawing and browser-1 its 1:1 control, both fixtures of
+# the parts after them; 1:1 with hidden edges and the rescaled views run
+# twice a day (tools/test-categories.tsv, mitcad#6056).
 if(BUILD_TESTING)
   find_package(Python3 COMPONENTS Interpreter QUIET)
   if(Python3_Interpreter_FOUND)
-    foreach(part scale-1 scale-2 scale-5 scale-10 browser-1 browser-2 browser-5 browser-10)
+    foreach(part scale-1 scale-2 scale-5 scale-10 browser-setup browser-1 browser-2 browser-5 browser-10
+        browser-1-hidden browser-rescaled-2 browser-rescaled-5)
       add_test(NAME cli.drawing_shaft_outlines_reported.${part}
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/drawing-shaft-outlines-reported-test.py"
                 --cli "$<TARGET_FILE:mitcad-cli>"
@@ -4155,12 +4316,16 @@ if(BUILD_TESTING)
       set_tests_properties(cli.drawing_shaft_outlines_reported.${part} PROPERTIES TIMEOUT 1800
         ENVIRONMENT "PYTHONDONTWRITEBYTECODE=1"
         SKIP_REGULAR_EXPRESSION "drawing shaft outlines reported: skipped")
-      if(part STREQUAL "browser-1")
+      if(part STREQUAL "browser-setup")
         set_tests_properties(cli.drawing_shaft_outlines_reported.${part} PROPERTIES
           FIXTURES_SETUP cli_drawing_shaft_outlines_browser)
+      elseif(part STREQUAL "browser-1")
+        set_tests_properties(cli.drawing_shaft_outlines_reported.${part} PROPERTIES
+          FIXTURES_REQUIRED cli_drawing_shaft_outlines_browser
+          FIXTURES_SETUP cli_drawing_shaft_outlines_control)
       elseif(part MATCHES "^browser-")
         set_tests_properties(cli.drawing_shaft_outlines_reported.${part} PROPERTIES
-          FIXTURES_REQUIRED cli_drawing_shaft_outlines_browser)
+          FIXTURES_REQUIRED "cli_drawing_shaft_outlines_browser;cli_drawing_shaft_outlines_control")
       endif()
     endforeach()
   endif()
@@ -4459,36 +4624,48 @@ if(BUILD_TESTING)
   set_tests_properties(cli.import_sldprt_mates PROPERTIES FIXTURES_REQUIRED cli_sldprt PASS_REGULAR_EXPRESSION
     "Imported Mated\\.SLDASM \\(compound file\\): 2 part files \\(2 imported, 0 missing, 0 failed\\), 0 sub-assemblies, 4 occurrences placed.*mates: 6 read, 4 in 3 joints \\(planar, revolute, planar\\), 2 not mapped; frames on faces: 3 of 6 sides.*Coincident3 \\(coincident\\): the mate does not hold where the file places its components.*Tangent1 \\(tangent\\): a tangent mate has no joint counterpart yet.*pass")
   # The parts under MITCAD_SLDPRT_CORPUS (sldprt-corpus.cmake), counted by
-  # outcome: skipped without it. In parts that run beside each other, each
-  # part's file under its own time limit (about 1600 parts; with the
-  # feature histories replayed, mitcad#2930, a few take minutes each). The
-  # files over 1 MB (about a fifth of the parts, two thirds of the time,
-  # every part over its time limit among them) run in sixteen tests,
-  # sldprt.corpus.9 to .24; the others in eight, .1 to .8. Under a check's
-  # load a test's runner may hold its other children back for memory and
-  # run its parts one after another; even so each test stays well within
-  # its 1500 s (twelve tests of every twelfth part had two over it).
-  set(sldprt_large_bytes 1000000)
-  set(sldprt_small_shards 8)
-  set(sldprt_large_shards 16)
-  math(EXPR sldprt_shards "${sldprt_small_shards} + ${sldprt_large_shards}")
+  # outcome: skipped without it. In tests that run beside each other, each
+  # part's file under its own time limit (about 1600 parts, 1350 contents).
+  # The parts are dealt by their known times (sldprt-corpus-times.txt,
+  # sldprt-corpus-deal.cmake, which has the number of sldprt.corpus.* tests;
+  # mitcad#6059): those of 30 s or more to sldprt.corpus_slow.*, which run
+  # twice a day (tools/test-categories.tsv), two each, so that each takes
+  # about its longest part's time (no such part, no such test:
+  # mitcad#6195); the others to sldprt.corpus.*, 24 to 40 s of imports each,
+  # two or more at once.
+  include("${CMAKE_CURRENT_SOURCE_DIR}/sldprt-corpus-deal.cmake")
+  set(sldprt_times "${CMAKE_CURRENT_SOURCE_DIR}/sldprt-corpus-times.txt")
+  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${sldprt_times}")
+  set(sldprt_shards ${SLDPRT_CORPUS_TESTS})
+  # (The least number of files each imports, for the test runner: it then
+  # plans the test by its newest run, not by every file an earlier deal
+  # gave it, `corpus::current` in tools/testrun.)
   foreach(sldprt_test RANGE 1 ${sldprt_shards})
-    if(sldprt_test GREATER sldprt_small_shards)
-      set(sldprt_size large)
-      math(EXPR sldprt_shard "${sldprt_test} - ${sldprt_small_shards}")
-      set(sldprt_of ${sldprt_large_shards})
-    else()
-      set(sldprt_size small)
-      set(sldprt_shard ${sldprt_test})
-      set(sldprt_of ${sldprt_small_shards})
-    endif()
     add_test(NAME sldprt.corpus.${sldprt_test}
       COMMAND "${CMAKE_COMMAND}" "-DCLI=$<TARGET_FILE:mitcad-cli>" "-DRUNNER=$<TARGET_FILE:mitcad_run_parallel>"
-              "-DWORK=${CMAKE_CURRENT_BINARY_DIR}/sldprt-corpus" "-DSHARD=${sldprt_shard}" "-DSHARDS=${sldprt_of}"
-              "-DSIZE=${sldprt_size}" "-DLARGE=${sldprt_large_bytes}"
+              "-DWORK=${CMAKE_CURRENT_BINARY_DIR}/sldprt-corpus" "-DSHARD=${sldprt_test}" "-DSHARDS=${sldprt_shards}"
+              "-DTIMES=${sldprt_times}"
               -P "${CMAKE_CURRENT_SOURCE_DIR}/sldprt-corpus.cmake")
-    set_tests_properties(sldprt.corpus.${sldprt_test} PROPERTIES SKIP_REGULAR_EXPRESSION "sldprt corpus: skipped")
+    set_tests_properties(sldprt.corpus.${sldprt_test} PROPERTIES SKIP_REGULAR_EXPRESSION "sldprt corpus: skipped"
+      ENVIRONMENT "MITCAD_CORPUS_COUNT=25")
   endforeach()
+  # (The slow ones' files are known here: the runner plans each by them.)
+  sldprt_corpus_times_read("${sldprt_times}")
+  sldprt_corpus_slow_tests(sldprt_slow_shards ${sldprt_timed_slow})
+  if(sldprt_slow_shards GREATER 0)
+    sldprt_corpus_deal(${sldprt_slow_shards} ${sldprt_timed_slow})
+    foreach(sldprt_test RANGE 1 ${sldprt_slow_shards})
+      list(LENGTH sldprt_dealt_${sldprt_test} sldprt_count)
+      list(JOIN sldprt_dealt_${sldprt_test} "," sldprt_keys)
+      add_test(NAME sldprt.corpus_slow.${sldprt_test}
+        COMMAND "${CMAKE_COMMAND}" "-DCLI=$<TARGET_FILE:mitcad-cli>" "-DRUNNER=$<TARGET_FILE:mitcad_run_parallel>"
+                "-DWORK=${CMAKE_CURRENT_BINARY_DIR}/sldprt-corpus" "-DSHARD=${sldprt_test}" "-DSHARDS=${sldprt_slow_shards}"
+                "-DTIMES=${sldprt_times}" -DSLOW=ON
+                -P "${CMAKE_CURRENT_SOURCE_DIR}/sldprt-corpus.cmake")
+      set_tests_properties(sldprt.corpus_slow.${sldprt_test} PROPERTIES SKIP_REGULAR_EXPRESSION "sldprt corpus: skipped"
+        ENVIRONMENT "MITCAD_CORPUS_COUNT=${sldprt_count};MITCAD_CORPUS_KEYS=${sldprt_keys}")
+    endforeach()
+  endif()
 endif()
 
 # Gear Drive's worm drive (mitcad#2827): a worm and a wheel of 30 teeth in a
@@ -5576,8 +5753,9 @@ endif()
 # Raised lettering wrapped around a cylinder (mitcad#2992, GitHub #995;
 # mitcad#3680, MitCad Cloud report #1324): in GitHub #995's design the w's
 # and each t's end face, in report #1324's each t's, rounded with 0.25 one by
-# one, previewed, committed and saved, each result one valid closed body with
-# the saved fillets of the other letters intact, and every feature
+# one in one opening of the design (mitcad#6052), previewed and committed,
+# each result one valid closed body with the saved fillets of the other
+# letters intact, then all of them together and saved, and every feature
 # recomputed when the saved design is opened again (each design read from
 # its report's archive in `github-995/` or `cloud-1324/` under
 # MITCAD_MITCAD_REPORTED, left out without it, skipped without both). Port
@@ -5828,6 +6006,18 @@ if(BUILD_TESTING)
     set_tests_properties(cli.design_write_guard PROPERTIES TIMEOUT 300
       ENVIRONMENT "PYTHONDONTWRITEBYTECODE=1")
   endif()
+endif()
+
+# What AI assistants may read of a design, reviewed at a terminal
+# (mitcad#6100); its test in ctests/ai-content-6100.cmake.
+target_sources(mitcad-cli PRIVATE ai-content.cpp ai-content.hpp)
+
+# A study's load cases with factors, a force into a face that a parameter
+# slants, a rotation, the mesh made and shown before the solve, and each
+# case's reactions beside its loads (mitcad#6149).
+if(BUILD_TESTING)
+  add_test(NAME cli.simulation_loads_6149
+    COMMAND mitcad-cli run "${CMAKE_CURRENT_SOURCE_DIR}/tests/simulation_loads_6149.json")
 endif()
 
 if(BUILD_TESTING AND WIN32)

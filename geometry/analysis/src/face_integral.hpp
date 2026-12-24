@@ -32,6 +32,11 @@ struct IntegralCost {
   // probe).
   bool across_u = true;
   std::size_t clamped = 0;
+  // The curves looked at as the one that follows a boundary curve at its
+  // last vertex, in all (a gap between the two is bridged, mitcad#325): one
+  // for each curve of a simple loop, however many curves the face has
+  // (mitcad#6127).
+  std::size_t next_curves = 0;
 };
 
 // The direction the integrals go across the face: the one its surface needs
@@ -60,5 +65,12 @@ struct FaceIntegrals {
 };
 std::optional<FaceIntegrals> integrate_face_both(const TopoDS_Face& face, const gp_Pnt& at,
                                                  IntegralCost* cost = nullptr);
+
+// The area of a face on a B-spline or Bezier surface of many pieces with
+// few points in each piece: exact enough to share points out by, in a small
+// part of integrate_face's time, which grows with the product of the pieces
+// both ways (a face of 47 x 100 spans evaluated 16 million surface points,
+// 2 s; mitcad#6072). Empty for every other face.
+std::optional<double> quick_area(const TopoDS_Face& face);
 
 } // namespace mitcad::analysis::detail

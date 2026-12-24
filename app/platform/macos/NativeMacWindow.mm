@@ -763,6 +763,7 @@ struct NativeMacWindowState {
     messageBand->closed = nullptr;
     messageBand->featureChosen = nullptr;
     messageBand->noticeHovered = nullptr;
+    messageBand->textHovered = nullptr;
     for (MITCADBindingBadge* badge in bindingBadges.allObjects) {
       badge->state = nullptr;
       [badge->hoverTimer invalidate];
@@ -1786,6 +1787,9 @@ struct NativeMacWindowState {
     };
     messageBand->noticeHovered = [this](const QString& uid) {
       if (!closing && callbacks.messageNoticeHovered) callbacks.messageNoticeHovered(uid);
+    };
+    messageBand->textHovered = [this](bool over) {
+      if (!closing && callbacks.messageTextHovered) callbacks.messageTextHovered(over);
     };
     fill(messageBand, messageCard.body);
     [canvasRoot addSubview:messageCard];

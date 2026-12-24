@@ -51,7 +51,7 @@ unset MITCAD_TEST_CLOUD_ENABLED MITCAD_START_PAGE
 export MITCAD_CLOUD_AVAILABLE=1 # MitCad Cloud available for the run whatever this computer's preference says (mitcad#2988)
 
 ui_start_display
-MITCAD_TEST_INPUT=$here/ui-scripts/insert-community.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$here/ui-scripts/insert-community.mitcad-ui \
   ui_start_app --ui=qt --no-mcp
 for _ in $(seq 1 1000); do
   kill -0 "$UI_RUNNER" 2> /dev/null || break

@@ -55,7 +55,8 @@ use std::sync::Arc;
 use serde_json::{Value, json};
 
 use super::component_options::{
-    file_source, file_stem, naming, rows_json, source_id, trial_values_in,
+    check_change, file_source, file_stem, naming, recorded_standard, rows_json, source_id,
+    trial_values_in,
 };
 use super::component_reuse::{ProductKey, per_occurrence_texts, renamed_after_values};
 use super::components::{check_transform, design_digest, file_label, recorded_link_path};
@@ -151,6 +152,35 @@ pub(super) fn is_bound(text: &str) -> bool {
     !Expr::parse(expression).is_ok_and(|e| e.is_constant())
 }
 
+/// Lets go of the constants among a component's values as written (`texts`)
+/// that another `row` of its source, or the values `given`, set
+/// (mitcad#6281, `part_options::released`).
+pub(super) fn release_texts(
+    source: &LibrarySourceDef,
+    design: &DocState,
+    texts: &mut BTreeMap<String, String>,
+    given: &BTreeSet<String>,
+    row: bool,
+) {
+    let length = part_options::length_parameter(source.build.as_ref());
+    let own = texts
+        .iter()
+        .filter(|(_, text)| !is_bound(text))
+        .map(|(name, _)| name.as_str());
+    let gone = part_options::released(&design.configurations, own, given, row, length.as_deref());
+    texts.retain(|name, _| !gone.contains(name));
+}
+
+/// The options of values as written that are bound to this design's
+/// parameters ([`is_bound`]).
+pub(super) fn bound_names(texts: &BTreeMap<String, String>) -> BTreeSet<String> {
+    texts
+        .iter()
+        .filter(|(_, text)| is_bound(text))
+        .map(|(name, _)| name.clone())
+        .collect()
+}
+
 /// The source's design `design` (named `label`) in the row `config` and
 /// the values `texts`, evaluated in `params`: the cascade moves constants
 /// (written into the values), a bound value that breaks a rule is left
@@ -172,34 +202,8 @@ pub(super) fn configure_tree(
         )));
     }
     let (values, pinned) = trial_values_in(params, design, label, &as_inputs(texts))?;
-    let mut configured =
+    let configured =
         part_options::configure_state(design, label, config, &values, &pinned).map_err(invalid)?;
-    // A closed table's row goes with its combination, as in the design
-    // itself: the row the values choose sets its other parameters too,
-    // but for those the values set.
-    let table = configured.state.configurations.clone();
-    if table.closed
-        && configured.broken.is_none()
-        && let Some(row) = table.matching_row(&configured.state.parameters).cloned()
-    {
-        let mut expressions = Vec::new();
-        for (name, expression) in &row.values {
-            if table.is_option(name) || texts.contains_key(name.as_str()) {
-                continue;
-            }
-            if let Some(id) = configured.state.parameters.find(name) {
-                expressions.push((id, expression.as_str()));
-            }
-        }
-        if !expressions.is_empty() {
-            configured
-                .state
-                .parameters
-                .set_expressions(&expressions)
-                .map_err(|e| invalid(format!("{label} {}: {e}", row.name)))?;
-            configured.state.settle_bindings();
-        }
-    }
     let mut parameters = texts.clone();
     for moved in &configured.moves {
         parameters.insert(moved.option.clone(), moved.to_expression.clone());
@@ -255,9 +259,7 @@ impl DocState {
         } = read;
         if let Some(mut source) = source {
             source.id = source_id(self, &source);
-            if self.library_sources.get(source.id).is_none() {
-                self.library_sources.0.push(source.clone());
-            }
+            self.library_sources.keep(&source);
             options.source = source.id;
         }
         options
@@ -383,6 +385,12 @@ impl<K: Kernel> Document<K> {
             config.as_deref(),
             &texts,
         )?;
+        // Values that no row of the table has together are refused
+        // (mitcad#6281).
+        if !options.own_values {
+            let given: BTreeSet<String> = texts.keys().cloned().collect();
+            part_options::check_given(&label, &made.configured, &given, None).map_err(invalid)?;
+        }
         // A value that breaks the design's rules gives chosen parts nothing
         // to read them from.
         if let (Some(_), Some(broken)) = (&chosen, &made.configured.broken) {
@@ -519,9 +527,7 @@ impl<K: Kernel> Document<K> {
         let undo = format!("Insert {file}");
         self.apply(|state| {
             source.id = source_id(state, &source);
-            if state.library_sources.get(source.id).is_none() {
-                state.library_sources.0.push(source.clone());
-            }
+            state.library_sources.keep(&source);
             let name = match &options.name {
                 Some(name) => {
                     state.check_component_name(name, ComponentUid(u32::MAX))?;
@@ -646,11 +652,19 @@ impl<K: Kernel> Document<K> {
             config.as_deref(),
             &texts,
         )?;
+        // Values that no row of the table has together are refused
+        // (mitcad#6281).
+        if !options.own_values {
+            let length = part_options::length_parameter(source.build.as_ref());
+            let given: BTreeSet<String> = texts.keys().cloned().collect();
+            part_options::check_given(&label, &made.configured, &given, length.as_deref())
+                .map_err(invalid)?;
+        }
         let configured = &made.configured.state;
         let combination = part_options::combination(
             configured,
             config.as_deref(),
-            &naming(&source, false),
+            &naming(&source, false, &part.standard),
             &BTreeMap::new(),
         );
         // As its one component (mitcad#2429) when it has that shape.
@@ -714,9 +728,7 @@ impl<K: Kernel> Document<K> {
         let undo = format!("Insert {wanted}");
         self.apply(|state| {
             source.id = source_id(state, &source);
-            if state.library_sources.get(source.id).is_none() {
-                state.library_sources.0.push(source.clone());
-            }
+            state.library_sources.keep(&source);
             let name = match &options.name {
                 Some(name) => {
                     state.check_component_name(name, ComponentUid(u32::MAX))?;
@@ -829,14 +841,23 @@ impl<K: Kernel> Document<K> {
                 .state()
                 .map_err(|e| invalid(format!("{name}: {e}")))?;
             let config = change.config.clone().or_else(|| options.config.clone());
+            // Its own values that go with the row it leaves (mitcad#6281).
+            let mut texts = options.parameters.clone();
+            if change.config.is_some() {
+                release_texts(&source, &design, &mut texts, &BTreeSet::new(), true);
+            }
             let made = configure_tree(
                 &self.state.parameters,
                 &design,
                 &label,
                 config.as_deref(),
-                &options.parameters,
+                &texts,
             )
             .map_err(|e| invalid(format!("{name}: {e}")))?;
+            if let Some(row) = &change.config {
+                part_options::check_row(&label, &made.configured, row, &bound_names(&texts))
+                    .map_err(|e| invalid(format!("{name}: {e}")))?;
+            }
             if let Some(broken) = &made.configured.broken {
                 return Err(invalid(format!("{name}: {}", broken.text)));
             }
@@ -998,6 +1019,15 @@ impl<K: Kernel> Document<K> {
             .as_ref()
             .map(|o| o.parameters.clone())
             .unwrap_or_default();
+        // Its own values that go with the row it leaves (mitcad#6281).
+        let given: BTreeSet<String> = change.parameters.keys().cloned().collect();
+        release_texts(
+            &source,
+            &design,
+            &mut texts,
+            &given,
+            change.config.is_some(),
+        );
         for (option, value) in &change.parameters {
             match value {
                 Some(value) => {
@@ -1021,6 +1051,9 @@ impl<K: Kernel> Document<K> {
             config.as_deref(),
             &texts,
         )?;
+        // Values that no row of the table has together are refused
+        // (mitcad#6281).
+        check_change(&source, &made.configured, change, &bound_names(&texts))?;
         let moves = made.configured.moves.clone();
         let broken = made.configured.broken.clone();
         // A variant's name follows its values (mitcad#2691): the source's
@@ -1395,7 +1428,7 @@ impl DocState {
                 part_options::combination(
                     &c.state,
                     options.config.as_deref(),
-                    &naming(source, false),
+                    &naming(source, false, recorded_standard(self, component)),
                     &BTreeMap::new(),
                 )
             })
@@ -1426,7 +1459,8 @@ impl<K: Kernel> Document<K> {
         config: Option<&str>,
     ) -> Option<Result<Value, ModelError>> {
         let (_, _, options) = tree_options_of(&self.state, component)?;
-        Some(self.tree_configure_answer(&options, overrides, config))
+        let standard = recorded_standard(&self.state, component);
+        Some(self.tree_configure_answer(&options, overrides, config, standard))
     }
 
     fn tree_configure_answer(
@@ -1434,6 +1468,7 @@ impl<K: Kernel> Document<K> {
         options: &TreeOptions,
         overrides: &BTreeMap<String, ValueInput>,
         config: Option<&str>,
+        standard: &str,
     ) -> Result<Value, ModelError> {
         let source = self
             .state
@@ -1461,6 +1496,9 @@ impl<K: Kernel> Document<K> {
         }
         let row = config.or(options.config.as_deref());
         let mut texts = options.parameters.clone();
+        // Its own values that go with the row it would leave (mitcad#6281).
+        let given: BTreeSet<String> = overrides.keys().cloned().collect();
+        release_texts(source, &design, &mut texts, &given, config.is_some());
         for (option, value) in overrides {
             texts.insert(option.clone(), option_text(&design, option, value));
         }
@@ -1473,7 +1511,7 @@ impl<K: Kernel> Document<K> {
             &values,
             &pinned,
             &texts,
-            Some(&naming(source, false)),
+            Some(&naming(source, false, standard)),
         )
         .map_err(invalid)?;
         rows_json(&mut answer, &design, row);

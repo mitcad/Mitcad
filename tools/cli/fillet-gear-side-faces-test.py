@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 """Fillet and Chamfer on both side faces of a spur gear (mitcad#5380): the
-script tests/fillet_gear_side_faces.json run by mitcad-cli, watched for a
-stall (hang_watch.py).
+script tests/gear-side-faces/fillet_gear_side_faces_reported.json run by
+mitcad-cli, watched for a stall (hang_watch.py).
 
 The script ends within RUN_LIMIT seconds (times MITCAD_TEST_TIME_SCALE),
 well within the ctest's timeout, and passes its expectations; where it does
@@ -9,7 +9,7 @@ not end in time, the test fails at once with a stack sample of the stalled
 build, the dressup's tries and trace. A reported design with this gear and
 rounding stalled its open in the fillet.
 
-  python3 fillet-gear-side-faces-test.py --cli <mitcad-cli> --script <tests/fillet_gear_side_faces.json>
+  python3 fillet-gear-side-faces-test.py --cli <mitcad-cli> --script <the script>
 """
 
 import argparse

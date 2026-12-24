@@ -9,6 +9,8 @@
 #include <QHash>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QMutex>
+#include <QMutexLocker>
 #include <QProcess>
 #include <QSettings>
 
@@ -249,10 +251,16 @@ QList<RenderDevice> renderDevices(const QString& worker, QString& error) {
 }
 
 RenderDeviceList renderDeviceList(const QString& worker, bool listNow) {
-  // Per worker: the list is asked for once.
+  // Per worker: the list is asked for once. Preferences asks off the UI
+  // thread (mitcad#5518), so the lists are guarded; the worker runs
+  // unlocked.
   static QHash<QString, RenderDeviceList> known;
-  if (const auto found = known.constFind(worker); found != known.constEnd()) {
-    return *found;
+  static QMutex knownLock;
+  {
+    const QMutexLocker locker(&knownLock);
+    if (const auto found = known.constFind(worker); found != known.constEnd()) {
+      return *found;
+    }
   }
   RenderDeviceList list;
   if (worker.isEmpty()) {
@@ -278,6 +286,7 @@ RenderDeviceList renderDeviceList(const QString& worker, bool listNow) {
     return list;
   }
   list = RenderDeviceList::fromJson(answer);
+  const QMutexLocker locker(&knownLock);
   known.insert(worker, list);
   return list;
 }

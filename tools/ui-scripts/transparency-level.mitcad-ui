@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: MIT
-# Preferences › Display › Default transparency (mitcad#3250, GitHub
+# Preferences › 3D View › Default transparency (mitcad#3250, GitHub
 # mitcad/Mitcad#898; setting view/transparency, 75 % by default), in the
 # Floating layout from a fresh profile, on transparency-level.json (Body1 and
 # Body2 in the root, Outer:1 with a body and Inner:1 inside it with another):
-#   1. Preferences › Display shows 75 %, from 5 to 95 %.
+#   1. Preferences › 3D View shows 75 %, from 5 to 95 %.
 #   2. Body1 made Transparent from the view's context menu: drawn see-through
 #      at 75 %.
 #   3. Outer:1 made Transparent from its Browser row's menu: its body and
@@ -24,7 +24,7 @@ wait-idle
 
 # 1. The default, and the range.
 mark
-command tools.preferences.display
+command tools.preferences.view3d
 focus-dialog '^(Preferences|Settings)$'
 wait-idle
 # The spin box focused first: the step sets the window the steps below
@@ -62,7 +62,7 @@ wait-idle
 
 # 4. 95 %: the bodies already transparent drawn with it at once.
 mark
-command tools.preferences.display
+command tools.preferences.view3d
 focus-dialog '^(Preferences|Settings)$'
 wait-idle
 focus-widget preferencesTransparency
@@ -105,7 +105,7 @@ wait-idle
 
 # 7. 5 %: the other end of the range.
 mark
-command tools.preferences.display
+command tools.preferences.view3d
 focus-dialog '^(Preferences|Settings)$'
 wait-idle
 focus-widget preferencesTransparency

@@ -173,10 +173,17 @@ CommandDef curvatureCombCommand() {
                   QStringLiteral("porcupine"), QStringLiteral("smoothness"), QStringLiteral("radius"),
                   QStringLiteral("bend"),      QStringLiteral("minimum radius")};
   // OK keeps it in the document as an analysis, shown (mitcad#3636, as
-  // Minimum Radius); Cancel keeps nothing. Sketch mode has its own
-  // Curvature Comb option for the sketch it edits.
+  // Minimum Radius); Cancel keeps nothing.
   def.keepsSection = true;
   def.changesNoDesign = true;
+  // Also over an open 2D or 3D sketch, which stays open (mitcad#5804: the
+  // sketch palettes' own Curvature Comb box went): its Curves take the
+  // sketch's curves, OK's analysis is a step inside the sketch's range
+  // (Cancel Sketch takes it back) and, while shown, the sketch draws the
+  // combs of its own curves so that they follow a drag
+  // (MainWindow::followSketchCurvatureComb).
+  def.inSketch = true;
+  def.inSketch3d = true;
   InputDef readAt = selectionInput(QStringLiteral("read_at"), QObject::tr("Point"),
                                    SelectKind::Edge | SelectKind::SketchCurve, 0, 1)
                         .withSketchesBehind()

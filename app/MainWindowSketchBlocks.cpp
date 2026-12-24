@@ -27,6 +27,14 @@ void MainWindow::editSketchBlock(const QString& name) {
   const QString sketch = result.value(QStringLiteral("sketch")).toString();
   qDebug().noquote() << QStringLiteral("Editing block %1 in its own sketch %2").arg(name, sketch);
   editSketch(sketch);
+  if (m_mode != Mode::Sketch) {
+    // Its opening was canceled (mitcad#6364): the block's own sketch goes,
+    // as Cancel Block takes it.
+    if (runCommand({{QStringLiteral("cmd"), QStringLiteral("finish_sketch_block")}, {QStringLiteral("cancel"), true}})) {
+      refreshScene();
+    }
+    return;
+  }
   showHint(tr("Editing block %1: its base point is at the origin. Finish Block (or Finish Sketch) takes the "
               "edit; Cancel Block leaves it as it was.")
                .arg(name));

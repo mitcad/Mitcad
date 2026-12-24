@@ -24,7 +24,7 @@ mkdir -p "$MITCAD_TEST_WORK"
 "$cli" run "$here/ui-scripts/construction-cursor.json" --save "$MITCAD_TEST_WORK/cursor.mitcad" || exit 1
 for layout in floating docked; do
   cp "$MITCAD_TEST_WORK/cursor.mitcad" "$MITCAD_TEST_WORK/cursor-$layout.mitcad"
-  MITCAD_TEST_INPUT=$here/ui-scripts/construction-cursor.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+  MITCAD_TEST_INPUT=$here/ui-scripts/construction-cursor.mitcad-ui \
     ui_run_app "construction-cursor-$layout" --ui=qt --no-recovery --no-mcp "--chrome=$layout" \
     --open "$MITCAD_TEST_WORK/cursor-$layout.mitcad"
   # Sketch precision cross off by default (mitcad#4442): the arrow, the

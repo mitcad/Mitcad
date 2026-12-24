@@ -1,0 +1,43 @@
+{
+ "title": "Pure bending through a distributing coupling",
+ "kind": "theory",
+ "source": "Euler–Bernoulli pure bending, σ = M_y z/I, θ = ML/(EI) (exact in elasticity for ν = 0); Timoshenko and Goodier, Theory of Elasticity, 3rd ed., 1970, §102",
+ "quantities": [
+  {
+   "id": "sigma_top",
+   "quantity": "bending stress σ_xx at mid-span, top fibre (10, 0.5, 1)",
+   "measure": {
+    "command": "solve.probe",
+    "params": {
+     "step": "Bend",
+     "at": [
+      [
+       10.0,
+       0.5,
+       1.0
+      ]
+     ]
+    },
+    "pointer": "/nodes/0/stress/0"
+   },
+   "value": 15.0,
+   "tolerance": {
+    "relative": 0.005
+   },
+   "reason": "with ν = 0 pure bending is a quadratic displacement field that hex20 represents exactly; the coupling's nodal forces are the consistent loads of the linear traction, so the field is exact to the end face; the probe is five depths from it (Saint-Venant)"
+  },
+  {
+   "id": "rotation",
+   "quantity": "rotation of the reference point about y",
+   "measure": {
+    "from": "solve",
+    "pointer": "/reference_points/0/displacement/4"
+   },
+   "value": 0.30000000000000004,
+   "tolerance": {
+    "relative": 0.01
+   },
+   "reason": "the reference point follows the best-fit rigid motion of the end section, and the coupling's nodal forces are the consistent loads of the linear traction, so the field is exact to the end face"
+  }
+ ]
+}

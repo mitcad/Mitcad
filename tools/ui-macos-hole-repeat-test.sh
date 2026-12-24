@@ -20,7 +20,7 @@ UI_TIMEOUT=240
 export MITCAD_TEST_WORK=$UI_OUT/files
 mkdir -p "$MITCAD_TEST_WORK"
 "$cli" run "$here/ui-scripts/hole-repeat.json" --save "$MITCAD_TEST_WORK/hole-repeat.mitcad" || exit 1
-MITCAD_TEST_INPUT=$here/ui-scripts/hole-repeat.mitcad-ui MITCAD_TEST_STEP_MS=100   ui_run_app hole-repeat --ui=qt --no-recovery --no-mcp --open "$MITCAD_TEST_WORK/hole-repeat.mitcad"
+MITCAD_TEST_INPUT=$here/ui-scripts/hole-repeat.mitcad-ui ui_run_app hole-repeat --ui=qt --no-recovery --no-mcp --open "$MITCAD_TEST_WORK/hole-repeat.mitcad"
 ui_expect_log '^TestDriver: done' 'the sizes follow the thread, a typed one stays typed'
 ui_expect_no_log 'TestDriver: FAIL' 'no failed assertion'
 [ "$UI_FAILURES" = 0 ] || exit 1

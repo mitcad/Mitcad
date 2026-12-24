@@ -22,7 +22,7 @@ cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
 work=$(mktemp -d "$root/build/ui-stale-item-queries.XXXXXX")
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
-export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=100
+export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/stale-item-queries.mitcad-ui
 "$cli" run "$here/ui-scripts/stale-item-queries.json" --save "$work/stale-items.mitcad"
 [ -f "$work/stale-items.mitcad" ] || { ui_fail 'stale item design creation failed'; exit 1; }

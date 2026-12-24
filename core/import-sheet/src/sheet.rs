@@ -190,9 +190,10 @@ pub trait Sheets<K: ImportKernel> {
         found: &[(String, Value)],
     ) -> Result<Vec<Candidate>, String>;
 
-    /// A fold (the `.ipt` fold, mitcad#242): its angle, radius and line are
-    /// read; which side stays and which way it folds are not decoded (see
-    /// `core/ipt/README.md`, *Sheet metal*), so it is not translated.
+    /// A fold along a line of its sketch as a `sheet_fold`: a `.sldprt`
+    /// sketched bend (mitcad#6212), or the one case of the `.ipt` fold whose
+    /// fixed side and direction are decoded (mitcad#242, mitcad#280;
+    /// [`fold_form`]).
     fn sheet_fold_item(&mut self, sheet: &Map<String, Value>) -> Result<Vec<Candidate>, String>;
 
     /// The thickness of a sheet's rules.
@@ -1573,22 +1574,7 @@ impl<K: ImportKernel> Sheets<K> for Importer<'_, K> {
         if state["status"] != "valid" {
             return Err(self.lost_sheet(&body, &state));
         }
-        // The decoded case (mitcad#280): enumeration 1, both booleans
-        // false: the bend starts at the line, the material on the line's
-        // right (seen along the sketch's normal) stays and the other side
-        // turns against the sketch's normal.
-        let flags: Vec<Option<bool>> = sheet
-            .get("flags")
-            .and_then(Value::as_array)
-            .map(|a| a.iter().map(Value::as_bool).collect())
-            .unwrap_or_default();
-        let kind = sheet.get("kind_enumeration").and_then(Value::as_u64);
-        if kind != Some(1) || flags.get(..2) != Some(&[Some(false), Some(false)][..]) {
-            return Err(format!(
-                "a fold of enumeration {kind:?} and booleans {flags:?}: only 1 with both first \
-                 booleans false is decoded"
-            ));
-        }
+        let form = fold_form(sheet)?;
         let line = &sheet["line"];
         let (Some(point), Some(direction)) = (vector(&line["point"]), vector(&line["direction"]))
         else {
@@ -1635,7 +1621,7 @@ impl<K: ImportKernel> Sheets<K> for Importer<'_, K> {
         };
         let middle = add(*p, sub(*q, *p).map(|c| c / 2.0));
         // The panel whose plane holds the line, its material around it.
-        let n_sketch = frame.normal();
+        let (stays, turns) = form.directions(direction, frame.normal());
         let t = self
             .sheet_thickness(&state)
             .ok_or("its sheet has no thickness")?;
@@ -1683,7 +1669,6 @@ impl<K: ImportKernel> Sheets<K> for Importer<'_, K> {
         };
         // Left or right of the Mitcad line (its own direction, in the
         // panel's front frame): where the side that stays lies.
-        let stays = cross(direction, n_sketch);
         let along = [dot(sub(*q, *p), *x), dot(sub(*q, *p), *y)];
         let right = [along[1], -along[0]];
         let side = if dot(stays, *x) * right[0] + dot(stays, *y) * right[1] > 0.0 {
@@ -1692,8 +1677,8 @@ impl<K: ImportKernel> Sheets<K> for Importer<'_, K> {
             "left"
         };
         // A positive angle turns the moving side towards the material's
-        // front-to-back normal; the fold turns against the sketch's normal.
-        let negative = dot(n_sketch, *n) > 0.0;
+        // front-to-back normal.
+        let negative = dot(turns, *n) < 0.0;
         let value = |key: &str, negative: bool| -> Result<Value, String> {
             let v = self
                 .value(&sheet.get(key).and_then(reference))
@@ -1704,23 +1689,24 @@ impl<K: ImportKernel> Sheets<K> for Importer<'_, K> {
                 (true, v) => json!(-v.as_f64().unwrap_or(0.0)),
             })
         };
-        let def = json!({
+        let mut def = json!({
             "type": "sheet_fold",
             "body": body,
             "panel": panel,
             "line": {"sketch": sketch_uid, "curve": format!("c{}", curve.0)},
             "stationary_side": side,
             "angle": value("angle", negative)?,
-            "position": "edge",
+            "position": form.position(),
             "radius": value("radius", false)?,
         });
+        // The fold's own K-factor, where the file gives it another than
+        // its sheet's (mitcad#6212).
+        if let Some(k) = sheet.get("k_factor") {
+            def["allowance"] = json!({"type": "k_factor", "k": self.sheet_value(k, "K-factor")?});
+        }
         let mut c = Candidate::new(def);
         c.input_provenance = InputProvenance::Read;
-        c.note = Some(
-            "a fold: its line a line of its sketch, the side that stays and its direction from \
-             the fold's enumeration and booleans (the one decoded case)"
-                .to_owned(),
-        );
+        c.note = Some(form.note().to_owned());
         Ok(vec![c])
     }
 
@@ -3023,6 +3009,93 @@ fn ray_hit(p: [f64; 2], d: [f64; 2], a: [f64; 2], b: [f64; 2]) -> Option<f64> {
     (s > -1e-6 && (-1e-9..=1.0 + 1e-9).contains(&u)).then_some(s.max(0.0))
 }
 
+/// How a fold item bends its sheet about its line.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum FoldForm {
+    /// The unit vectors from the line towards the side that stays and the
+    /// one the other side turns towards, and where the bend lies against the
+    /// line, a Fold's `position` (a `.sldprt` sketched bend, mitcad#6212).
+    Given {
+        stays: [f64; 3],
+        turns: [f64; 3],
+        position: &'static str,
+    },
+    /// The one decoded case of an `.ipt` fold (mitcad#280): the bend starts
+    /// at the line, the material on the line's right (seen along the
+    /// sketch's normal) stays and the other side turns against the sketch's
+    /// normal.
+    RightStays,
+}
+
+impl FoldForm {
+    /// The side that stays and the one the other side turns towards, for a
+    /// line along `direction` in a sketch of normal `normal`.
+    fn directions(&self, direction: [f64; 3], normal: [f64; 3]) -> ([f64; 3], [f64; 3]) {
+        match *self {
+            FoldForm::Given { stays, turns, .. } => (stays, turns),
+            FoldForm::RightStays => (cross(direction, normal), normal.map(|c| -c)),
+        }
+    }
+
+    fn position(&self) -> &'static str {
+        match *self {
+            FoldForm::Given { position, .. } => position,
+            FoldForm::RightStays => "edge",
+        }
+    }
+
+    /// The candidate's note: where its sides come from.
+    fn note(&self) -> &'static str {
+        match self {
+            FoldForm::Given { .. } => {
+                "a fold: its line a line of its sketch, the side that stays, its direction and \
+                 its place against the line from its faces on the stored bodies"
+            }
+            FoldForm::RightStays => {
+                "a fold: its line a line of its sketch, the side that stays and its direction \
+                 from the fold's enumeration and booleans (the one decoded case)"
+            }
+        }
+    }
+}
+
+/// A fold item's form: `stays`, `turns` and `position` where the decoder
+/// read them, else an `.ipt` fold's enumeration 1 with both first booleans
+/// false, the one case decoded.
+fn fold_form(sheet: &Map<String, Value>) -> Result<FoldForm, String> {
+    if let Some(stays) = sheet.get("stays") {
+        let (Some(stays), Some(turns)) = (vector(stays), sheet.get("turns").and_then(vector))
+        else {
+            return Err("its fixed side and direction were not read".to_owned());
+        };
+        let position = match sheet.get("position").and_then(Value::as_str) {
+            Some("bend_line") => "bend_line",
+            Some("inside") => "inside",
+            Some("outside") => "outside",
+            Some("edge") => "edge",
+            _ => return Err("its place against its line was not read".to_owned()),
+        };
+        return Ok(FoldForm::Given {
+            stays,
+            turns,
+            position,
+        });
+    }
+    let flags: Vec<Option<bool>> = sheet
+        .get("flags")
+        .and_then(Value::as_array)
+        .map(|a| a.iter().map(Value::as_bool).collect())
+        .unwrap_or_default();
+    let kind = sheet.get("kind_enumeration").and_then(Value::as_u64);
+    if kind != Some(1) || flags.get(..2) != Some(&[Some(false), Some(false)][..]) {
+        return Err(format!(
+            "a fold of enumeration {kind:?} and booleans {flags:?}: only 1 with both first \
+             booleans false is decoded"
+        ));
+    }
+    Ok(FoldForm::RightStays)
+}
+
 /// A body by its id as the sheet queries take it.
 fn query_body(body: &str) -> Result<mitcad_model::BodyUid, String> {
     body.parse().map_err(|e| format!("invalid query: {e}"))
@@ -3031,6 +3104,29 @@ fn query_body(body: &str) -> Result<mitcad_model::BodyUid, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A fold item's sense: a `.sldprt` sketched bend's as it gives it
+    /// (mitcad#6212), an `.ipt` fold's from its enumeration and booleans
+    /// (mitcad#280: the line's right stays, the rest turns against the
+    /// sketch's normal, from the line on); anything else is not decoded.
+    #[test]
+    fn a_fold_s_fixed_side_direction_and_position() {
+        let form = |v: Value| fold_form(v.as_object().expect("an object"));
+        let sides = |f: &FoldForm| f.directions([0.0, 1.0, 0.0], [0.0, 0.0, 1.0]);
+        let given = json!({"stays": [-1.0, 0.0, 0.0], "turns": [0.0, 0.0, 1.0],
+            "position": "bend_line"});
+        let f = form(given.clone()).unwrap();
+        assert_eq!(sides(&f), ([-1.0, 0.0, 0.0], [0.0, 0.0, 1.0]));
+        assert_eq!(f.position(), "bend_line");
+        let mut other = given;
+        other["position"] = json!("elsewhere");
+        assert!(form(other).is_err());
+        let f = form(json!({"kind_enumeration": 1, "flags": [false, false, true]})).unwrap();
+        assert_eq!(sides(&f), ([1.0, 0.0, 0.0], [0.0, 0.0, -1.0]));
+        assert_eq!(f.position(), "edge");
+        assert!(form(json!({"kind_enumeration": 1, "flags": [true, false]})).is_err());
+        assert!(form(json!({})).is_err());
+    }
 
     /// A flange's edges that meet end to end in order make its corners
     /// (mitcad#3807): two edges of a plate's corner one, three round three

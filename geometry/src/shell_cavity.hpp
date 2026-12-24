@@ -6,9 +6,12 @@
 // the wall stay solid. Internal to the geometry library; faceops.cpp's
 // shell falls back on it.
 
+#include <functional>
 #include <map>
+#include <memory>
 #include <optional>
 #include <set>
+#include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
@@ -98,7 +101,9 @@ namespace mitcad::geometry::detail {
 // common edge, mitcad#2968). Only cuts the filled body less their cylinders
 // (running past the body where no floor closes them) gives back exactly are
 // filled; the faces of the grown cylinders are named as the inside of the
-// wall of the cut's faces.
+// wall of the cut's faces. Where the body's own cavity took away roundings
+// nowhere wider than the wall, the cuts are filled on the body without them
+// first, and on the body with them where that builds nothing (mitcad#6327).
 //
 // Where that fails too, a body kept only where it meets balls (the spheres
 // some of its kept faces lie on, the material inside, no vertex of the body
@@ -206,6 +211,12 @@ std::vector<std::pair<int, int>> turned_edges(const Shape& body, const std::set<
 // opening, are not named (mitcad#3891): a face whose wall reaches exactly to
 // a removed face, and a face whose inside would lie within such a wall (the
 // flange's side under a flange top whose wall is the flange's height).
+//
+// Nothing here decides about the wall, which is built and checked before
+// (mitcad#6268): where the geometry kernel cannot measure one of these faces
+// (it raises an error, crashes or finds no distance), the wall stays as it
+// is and a note says that it could not be measured beside that face, the
+// face its place.
 void note_missing_walls(const std::string& feature, const Shape& body, const std::set<int>& removed,
                         double thickness, Shape& result, const std::map<int, double>& own = {});
 
@@ -277,9 +288,83 @@ struct CavityStop {
   // refuses, null where none was: the shell's refusal places its finding
   // (the offsets of the faces near it do not close up there).
   TopoDS_Shape invalid_offset;
+  // (mitcad#6268) The check of a hollowed body that is running, and the
+  // first one in which the geometry kernel raised an error (one of the
+  // k...Unchecked refusals below; null: none). A crash that comes back past
+  // the cavity leaves the check it was in as the running one.
+  const char* checking = nullptr;
+  const char* unchecked = nullptr;
 };
 void clear_cavity_stop();
 const CavityStop& cavity_stop();
+
+// (mitcad#6268) The refusals of a wall that was built but that the geometry
+// kernel could not check, as it raised an error in the measurement that
+// decides about the wall: each names that check, not the offset, which had
+// done its work. (The model lists them for the translations: shell.rs,
+// GEOMETRY_REFUSALS.)
+inline constexpr const char* kOpeningsUnchecked =
+    "shell failed; the wall was built, but the geometry kernel raised an error while checking that it leaves the "
+    "removed faces open";
+inline constexpr const char* kSolidUnchecked =
+    "shell failed; the wall was built, but the geometry kernel raised an error while checking that it is a valid "
+    "solid";
+inline constexpr const char* kKeptFacesUnchecked =
+    "shell failed; the wall was built, but the geometry kernel raised an error while checking that it keeps the "
+    "other faces of the body whole";
+inline constexpr const char* kHollowUnchecked =
+    "shell failed; the wall was built, but the geometry kernel raised an error while checking that the body is "
+    "hollow inside it";
+
+// A wall refused so. The failure is known: no diagnosis of why an offset
+// could fail is put in its place.
+struct WallUnchecked : std::runtime_error {
+  using std::runtime_error::runtime_error;
+};
+
+// Runs `measure`; false where the geometry kernel raises an error in it or
+// crashes (`raised`, when given, gets its text; the shell's trace says it
+// with `what`). A cancel, a failed allocation and MitCad's own errors go on.
+bool kernel_measured(const std::string& what, const std::function<void()>& measure, std::string* raised = nullptr);
+
+// Runs a check that decides about a wall that is built; where the geometry
+// kernel raises an error in it, throws WallUnchecked with `refusal` (one of
+// the above), the kernel's text in the detail. What the check itself throws
+// goes on as it is.
+void check_built_wall(const char* refusal, const std::function<void()>& check);
+
+// (mitcad#6070) What the cavities of one shell work out that does not depend
+// on the shell type, kept in this thread while one lives: a body with faces
+// taken away (a thin or narrow part, roundings), or that they cannot be, and
+// how much that changes the body. A refused Sharp shell asks whether Rounded
+// builds the wall, whose cavity takes the same parts away from the same body:
+// asked for the same faces of the same body, a later cavity is given the
+// answer of an earlier one. Within one cavity everything is worked out each
+// time it is asked for: the geometry kernel's offset widens the tolerances
+// of the body it runs on, and faces that could not be taken away before an
+// offset may come away after it. Without a memory, always.
+struct CavityKept;
+class CavityMemory {
+public:
+  CavityMemory();
+  ~CavityMemory();
+  CavityMemory(const CavityMemory&) = delete;
+  CavityMemory& operator=(const CavityMemory&) = delete;
+  // The next cavity of the shell begins.
+  void next_cavity();
+  // How often faces were taken away from a body, and how often the answer
+  // was known.
+  int removals() const;
+  int known_removals() const;
+  // Whether an inward offset crashed since: the body it ran on is then not
+  // used for another cavity.
+  bool crashed() const;
+
+private:
+  std::unique_ptr<CavityKept> m_kept;
+  CavityKept* m_outer;
+};
+
 // Whether MITCAD_SHELL_TRACE is set (mitcad#2050): the shell then writes to
 // stderr why the geometry kernel's offset failed and where the cavity
 // stopped, for a design whose shell fails.
@@ -333,6 +418,17 @@ std::string thinning_amounts(double thinnest, double shortfall);
 // Empty where no such point is found.
 std::string closed_opening_error(const Shape& body, const std::set<int>& removed, double thickness,
                                  const TopoDS_Shape& wall);
+
+// The refusal in words, with the faces painted, of a wall of the body (the
+// faces `removed` open) whose inside runs through kept faces that have no
+// inside of the wall of their own (mitcad#6133): the wall is broken there,
+// not only thin. The geometry kernel's wall of a tray with a round notch
+// across its rounded rim left the notch's inside out, the inside of the top
+// running on through the notch, valid by the shape check. The faces beside a
+// removed face are not judged: the inside of the wall may end at them, on
+// the opening. Empty where there are none, or the kernel cannot tell.
+std::string wall_through_faces_error(const std::string& feature, const Shape& body, const std::set<int>& removed,
+                                     const Shape& wall);
 
 // (mitcad#5367) The kept faces of `body` (by index) narrower than the wall
 // `thickness` (every point within half of it of the face's boundary) that

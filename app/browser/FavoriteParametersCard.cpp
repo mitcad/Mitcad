@@ -57,7 +57,7 @@ FavoriteParametersCard::FavoriteParametersCard(DocumentHost& host, QWidget* pare
   empty->setSpacing(8);
   auto* hint = new QLabel(tr("Publish parameters with the ★ of the Parameters window to edit them here."), m_empty);
   hint->setWordWrap(true);
-  setRoleStyleSheet(hint, ColorRole::TextSecondary);
+  setRoleStyleSheet(hint, quietTextRole());
   empty->addWidget(hint);
   auto* open = new CapsuleButton(tr("Open Parameters…"), false, m_empty);
   open->setObjectName(QStringLiteral("favoriteParametersOpen"));

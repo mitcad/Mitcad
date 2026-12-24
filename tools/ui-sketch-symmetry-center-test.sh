@@ -26,7 +26,6 @@ mkdir -p "$ROOT/build"
 WORK=$(mktemp -d "$ROOT/build/ui-sketch-symmetry-center.XXXXXX")
 trap 'ui_cleanup; rm -rf -- "${WORK:?}"' EXIT
 export MITCAD_TEST_WORK=${MITCAD_UI_LOG_DIR:-$WORK}
-export MITCAD_TEST_STEP_MS=100
 # The script waits for its zoom out's glide to end (mitcad#3926): smooth
 # zoom on, whatever the machine's reduced-motion setting says.
 export MITCAD_REDUCED_MOTION=0

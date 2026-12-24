@@ -1,0 +1,157 @@
+# SPDX-License-Identifier: MIT
+# Order List… of the Bill of Materials (mitcad#6166) on the design
+# tools/ui-order-list-test.sh makes: a purchased Bushing without an article,
+# two M6x20 screws in 8.8, one in A2, 25 M6 nuts, an M6x20 screw with two
+# articles to choose from and 25 rivets of Acme, whose part numbers mean
+# packs here (MITCAD_TEST_PACK_SUPPLIERS); Finland and Würth's shop in
+# Preferences; My Part Numbers has Acme's number of the nut, 10 pieces in a
+# pack.
+#   1. the list for Würth: its lines, the part that waits, the parts left
+#      out; the same from the `order_list` query;
+#   2. Copy and Save as CSV…: the same text, with what is left out;
+#   3. an article chosen (one undo step) and Choose Again;
+#   4. the supplier by the pack (mitcad#6313): the nuts' packs are filled in
+#      from My Part Numbers (mitcad#6391) and typed over, the other lines
+#      wait until their packs are typed; the Bill of Materials' filter.
+# Run by tools/ui-order-list-test.sh (Linux).
+wait-idle 60
+capture-undo-depth before
+mark
+command build.parts_list
+focus-dialog '^Bill of Materials$'
+wait-log '^Build BOM order: ' 20
+wait-idle
+
+# 1. The list for the shop chosen in Preferences.
+mark
+button '.*' listOrder
+focus-dialog '^Order List$'
+wait-log '^Order list: Würth, 3 line\(s\), 1 unresolved, 2 left out$' 20
+expect-log '^Order list line: 2 x \[00846  20\] TP 1 M6x20 8\.8, 8\.8 zinc-plated, by the piece, https://eshop\.wurth\.fi/product/00846%20%2020\.sku/'
+expect-log '^Order list line: 1 x \[00966  20\] TP 1 M6x20 A2, A2, by the piece, '
+expect-log '^Order list line: 25 x \[03176\] TP 1 M6, 8, by the piece, '
+expect-log '^Order list unresolved: 1 x TP 1 M6x20, 2 articles$'
+expect-log '^Order list left out: 1 x Bushing: Not sold by Würth$'
+expect-log '^Order list left out: 25 x Rivet: Not sold by Würth$'
+expect-widget-property orderListPacksNote visible false
+expect-widget-property orderListLeftOut visible true
+expect-widget-property orderListUpload visible false
+expect-model-text '{"query":"order_list","shops":["wurth"],"region":"FI"}' totals.lines '^3$'
+expect-model-text '{"query":"order_list","shops":["wurth"],"region":"FI"}' totals.unresolved '^1$'
+expect-model-text '{"query":"order_list","shops":["wurth"],"region":"FI"}' left_out.0.designation '^Bushing$'
+
+# 2. Copy and Save as CSV….
+button '.*' orderListCopy
+expect-clipboard '\A"Part Number","Pieces","Designation"\r\n"00846  20",2,"TP 1 M6x20 8\.8"\r\n"00966  20",1,"TP 1 M6x20 A2"\r\n"03176",25,"TP 1 M6"\r\n,,"1 part[^"]* left out until an article is chosen\."\r\n,,"2 purchased part[^"]* left out: not ordered from Würth\."\r\n\z'
+button '.*' orderListSaveCsv
+focus-dialog '^Save Order List as CSV$'
+focus-widget fileNameEdit
+key Ctrl+a
+type "${MITCAD_TEST_WORK}/order.csv"
+key Return
+expect-dialog-gone '^Save Order List as CSV$'
+focus-dialog '^Order List$'
+expect-log '^Order list saved as CSV: '
+expect-clipboard-file "${MITCAD_TEST_WORK}/order.csv"
+
+# 3. The article of the screw that waits: kept with the design, in the line
+# of the same article.
+mark
+qt-choice orderListChoice0 '00966  20 (A2)'
+wait-log '^Order list article chosen \[0096 6 20\]: 1 part\(s\)$' 20
+wait-log '^Order list: Würth, 3 line\(s\), 0 unresolved, 2 left out$' 20
+expect-log '^Order list line: 2 x \[00966  20\] '
+wait-idle
+expect-undo-depth ${before} 1
+expect-model-text '{"query":"order_list","shops":["wurth"],"region":"FI"}' totals.unresolved '^0$'
+mark
+qt-choice orderListChoice1 'Choose Again'
+wait-log '^Order list article cleared: 1 part\(s\)$' 20
+wait-log '^Order list: Würth, 3 line\(s\), 1 unresolved, 2 left out$' 20
+wait-idle
+expect-undo-depth ${before} 2
+
+# 4. The other supplier's part numbers mean packs: the pieces are shown, and
+# Copy and the CSV have the packs. The 25 nuts are 3 packs of 10 by My Part
+# Numbers; a line without a pack there is not ordered until its packs are
+# typed. A cleared field waits.
+mark
+qt-choice orderListSupplier 'Acme'
+wait-log '^Order list: Acme, 1 line\(s\), 2 unresolved, 3 left out$' 20
+expect-log '^Order list line: 2 x \[A-620\] TP 1 M6x20 8\.8, 8\.8, no packs, '
+expect-log '^Order list line: 25 x \[N-6\] TP 1 M6, , 3 packs, '
+expect-log '^Order list line: 25 x \[R-4\] Rivet, , no packs, '
+expect-widget-property orderListPacksNote visible true
+expect-widget-property orderListPacks0 text ''
+expect-widget-property orderListPacks1 text '3'
+expect-widget-property orderListPacks2 text ''
+expect-widget-property orderListCopy enabled true
+mark
+focus-widget orderListPacks1
+key Ctrl+a
+key Backspace
+wait-log '^Order list: Acme, 0 line\(s\), 3 unresolved, 3 left out$' 20
+expect-widget-property orderListPacks1 text ''
+expect-widget-property orderListCopy enabled false
+expect-widget-property orderListSaveCsv enabled false
+mark
+type 4
+wait-log '^Order list: Acme, 1 line\(s\), 2 unresolved, 3 left out$' 20
+expect-log '^Order list line: 25 x \[N-6\] TP 1 M6, , 4 packs, '
+expect-focus-widget orderListPacks1
+mark
+focus-widget orderListPacks2
+type 3
+wait-log '^Order list: Acme, 2 line\(s\), 1 unresolved, 3 left out$' 20
+expect-log '^Order list line: 25 x \[R-4\] Rivet, , 3 packs, '
+expect-focus-widget orderListPacks2
+button '.*' orderListCopy
+expect-clipboard '\A"Part Number","Packs","Designation"\r\n"N-6",4,"TP 1 M6"\r\n"R-4",3,"Rivet"\r\n,,"1 article[^"]* left out until the packs to order are given\."\r\n,,"3 purchased part[^"]* left out: not ordered from Acme\."\r\n\z'
+button '.*' orderListSaveCsv
+focus-dialog '^Save Order List as CSV$'
+focus-widget fileNameEdit
+key Ctrl+a
+type "${MITCAD_TEST_WORK}/packs.csv"
+key Return
+expect-dialog-gone '^Save Order List as CSV$'
+focus-dialog '^Order List$'
+expect-clipboard-file "${MITCAD_TEST_WORK}/packs.csv"
+mark
+focus-widget orderListPacks2
+key Backspace
+wait-log '^Order list: Acme, 1 line\(s\), 2 unresolved, 3 left out$' 20
+# Both cleared, and the list read again for the other supplier and back: the
+# nuts' field is filled again, the rivets' stays empty.
+mark
+focus-widget orderListPacks1
+key Backspace
+wait-log '^Order list: Acme, 0 line\(s\), 3 unresolved, 3 left out$' 20
+mark
+qt-choice orderListSupplier 'Würth'
+wait-log '^Order list: Würth, 3 line\(s\), 1 unresolved, 2 left out$' 20
+mark
+qt-choice orderListSupplier 'Acme'
+wait-log '^Order list: Acme, 1 line\(s\), 2 unresolved, 3 left out$' 20
+expect-widget-property orderListPacks1 text '3'
+expect-widget-property orderListPacks2 text ''
+key Escape
+expect-dialog-gone '^Order List$'
+focus-dialog '^Bill of Materials$'
+# The Bill of Materials' own filter is the list's: no part is Normal.
+mark
+qt-choice buildPartsStructure 'Normal'
+wait-log '^Build parts list filter: kind .*, structure Normal' 20
+wait-idle
+button '.*' listOrder
+focus-dialog '^Order List$'
+wait-log '^Order list: Würth, 0 line\(s\), 0 unresolved, 0 left out$' 20
+expect-widget-property orderListCopy enabled false
+expect-widget-property orderListLeftOut visible false
+key Escape
+expect-dialog-gone '^Order List$'
+focus-dialog '^Bill of Materials$'
+key Escape
+expect-dialog-gone '^Bill of Materials$'
+focus-main
+wait-idle
+expect-never '^Order list not made: |^Order list problem: |^Parts list not read'

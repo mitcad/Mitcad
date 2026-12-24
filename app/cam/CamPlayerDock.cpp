@@ -395,6 +395,78 @@ CamPlayerDock::CamPlayerDock(QWidget* parent) : QDockWidget(tr("Simulate"), pare
   m_compare->hide();
   layout->addWidget(m_compare);
 
+  // The section (I8): the stock cut along X, Y or Z where the box and the
+  // slider put it, the reading at the mouse beside it.
+  m_section = new QWidget;
+  m_section->setObjectName(QStringLiteral("camPlayerSection"));
+  auto* sectionRow = new QHBoxLayout(m_section);
+  sectionRow->setContentsMargins(0, 0, 0, 0);
+  m_sectionOn = new QToolButton;
+  m_sectionOn->setObjectName(QStringLiteral("camPlayerSectionOn"));
+  m_sectionOn->setText(tr("Section"));
+  m_sectionOn->setToolTip(tr("Cut the stock and the part at a plane to see depths and wall thickness"));
+  m_sectionOn->setCheckable(true);
+  m_sectionAxis = new QComboBox;
+  m_sectionAxis->setObjectName(QStringLiteral("camPlayerSectionAxis"));
+  m_sectionAxis->setToolTip(tr("The plane square to the setup's X, Y or Z axis"));
+  for (const QString& axis : {QStringLiteral("X"), QStringLiteral("Y"), QStringLiteral("Z")}) {
+    m_sectionAxis->addItem(axis, axis);
+  }
+  m_sectionAxis->setCurrentIndex(1);
+  m_sectionAt = new QDoubleSpinBox;
+  m_sectionAt->setObjectName(QStringLiteral("camPlayerSectionAt"));
+  m_sectionAt->setDecimals(3);
+  m_sectionAt->setSingleStep(0.5);
+  m_sectionAt->setSuffix(tr(" mm"));
+  m_sectionAt->setToolTip(tr("Where the plane is, in the setup's work coordinates"));
+  m_sectionAt->setKeyboardTracking(false);
+  m_sectionSlider = new QSlider(Qt::Horizontal);
+  m_sectionSlider->setObjectName(QStringLiteral("camPlayerSectionSlider"));
+  m_sectionSlider->setRange(0, 1000);
+  m_sectionSlider->setMinimumWidth(120);
+  m_sectionFlip = new QToolButton;
+  m_sectionFlip->setObjectName(QStringLiteral("camPlayerSectionFlip"));
+  m_sectionFlip->setText(tr("Flip"));
+  m_sectionFlip->setToolTip(tr("Keep the other side of the plane"));
+  m_sectionFlip->setCheckable(true);
+  m_sectionValue = new QLabel;
+  m_sectionValue->setObjectName(QStringLiteral("camPlayerSectionValue"));
+  for (QWidget* widget : {static_cast<QWidget*>(m_sectionOn), static_cast<QWidget*>(m_sectionAxis),
+                          static_cast<QWidget*>(m_sectionAt), static_cast<QWidget*>(m_sectionSlider),
+                          static_cast<QWidget*>(m_sectionFlip)}) {
+    sectionRow->addWidget(widget);
+  }
+  sectionRow->addWidget(m_sectionValue, 1);
+  const auto sectionWidgets = [this](bool on) {
+    for (QWidget* widget : {static_cast<QWidget*>(m_sectionAxis), static_cast<QWidget*>(m_sectionAt),
+                            static_cast<QWidget*>(m_sectionSlider), static_cast<QWidget*>(m_sectionFlip)}) {
+      widget->setEnabled(on);
+    }
+    m_sectionValue->setText(on ? tr("point at the cut face") : QString());
+  };
+  sectionWidgets(false);
+  connect(m_sectionOn, &QToolButton::toggled, this, [this, sectionWidgets](bool on) {
+    sectionWidgets(on);
+    emit sectionChanged();
+  });
+  connect(m_sectionAxis, &QComboBox::currentIndexChanged, this, [this](int axis) {
+    const std::size_t k = static_cast<std::size_t>(std::clamp(axis, 0, 2));
+    placeSection((m_sectionLow[k] + m_sectionHigh[k]) / 2.0);
+    emit sectionChanged();
+  });
+  connect(m_sectionAt, &QDoubleSpinBox::valueChanged, this, [this](double at) {
+    placeSection(at);
+    emit sectionChanged();
+  });
+  connect(m_sectionSlider, &QSlider::valueChanged, this, [this](int value) {
+    const std::size_t k = static_cast<std::size_t>(std::clamp(m_sectionAxis->currentIndex(), 0, 2));
+    placeSection(m_sectionLow[k] + (m_sectionHigh[k] - m_sectionLow[k]) * value / 1000.0);
+    emit sectionChanged();
+  });
+  connect(m_sectionFlip, &QToolButton::toggled, this, [this] { emit sectionChanged(); });
+  m_section->hide();
+  layout->addWidget(m_section);
+
   m_remaining = new QLabel;
   m_remaining->setObjectName(QStringLiteral("camPlayerRemaining"));
   m_remaining->setWordWrap(true);
@@ -647,6 +719,40 @@ void CamPlayerDock::setComparison(const QString& text, const QList<std::pair<QCo
 }
 
 void CamPlayerDock::showCompare(bool shown) { m_compare->setVisible(shown); }
+
+CamPlayerDock::Section CamPlayerDock::section() const {
+  Section section;
+  section.on = m_sectionOn->isChecked() && m_section->isVisible();
+  section.axis = std::clamp(m_sectionAxis->currentIndex(), 0, 2);
+  section.at = m_sectionAt->value();
+  section.flipped = m_sectionFlip->isChecked();
+  return section;
+}
+
+void CamPlayerDock::showSection(bool shown) {
+  m_section->setVisible(shown);
+}
+
+void CamPlayerDock::setSectionRange(const std::array<double, 3>& low, const std::array<double, 3>& high) {
+  m_sectionLow = low;
+  m_sectionHigh = high;
+  const std::size_t k = static_cast<std::size_t>(std::clamp(m_sectionAxis->currentIndex(), 0, 2));
+  placeSection((low[k] + high[k]) / 2.0);
+}
+
+void CamPlayerDock::placeSection(double at) {
+  const std::size_t k = static_cast<std::size_t>(std::clamp(m_sectionAxis->currentIndex(), 0, 2));
+  const double low = std::min(m_sectionLow[k], m_sectionHigh[k]);
+  const double high = std::max(m_sectionLow[k], m_sectionHigh[k]);
+  const QSignalBlocker boxQuiet(m_sectionAt);
+  const QSignalBlocker sliderQuiet(m_sectionSlider);
+  m_sectionAt->setRange(low, high);
+  m_sectionAt->setValue(std::clamp(at, low, high));
+  m_sectionSlider->setValue(high > low ? static_cast<int>(std::lround((m_sectionAt->value() - low) / (high - low) * 1000.0))
+                                       : 0);
+}
+
+void CamPlayerDock::setSectionReading(const QString& text) { m_sectionValue->setText(text); }
 
 void CamPlayerDock::setLeftover(double leftover, bool agreed) {
   {

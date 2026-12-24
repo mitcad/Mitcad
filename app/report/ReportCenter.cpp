@@ -388,6 +388,9 @@ QString ReportCenter::recentActions() const { return m_actions.join(QLatin1Char(
 QString ReportCenter::diagnostics(const report::CrashReport* crash) const {
   QStringList lines;
   lines << QStringLiteral("MitCad %1").arg(QApplication::applicationVersion());
+  if (const QString trial = trialReportLine(); !trial.isEmpty()) {
+    lines << trial; // which trial, and its commit (mitcad#5973)
+  }
   lines << QStringLiteral("System: %1 (%2 %3, %4)")
                .arg(QSysInfo::prettyProductName(), QSysInfo::kernelType(), QSysInfo::kernelVersion(),
                     QSysInfo::currentCpuArchitecture());

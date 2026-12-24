@@ -11,14 +11,14 @@
 # the real UI, in the Floating and the Docked layout, on the History list's
 # design (tools/ui-scripts/timeline-history-list.json):
 # tools/ui-scripts/history-row-spacing.mitcad-ui shows the History list,
-# at Standard, then sets Preferences › Display › History list row spacing to
-# Compact (rows lower than at Standard, in timeline order, the Browser's
-# spacing unchanged; a stepped drag of the marker visits the boundaries one
-# row at a time), Comfortable (rows higher) and Compact again; after a
-# restart history-row-spacing-restart.mitcad-ui finds the list at Compact,
-# the rows as high as before the restart, and Restore Defaults for Display
-# sets Standard again. The heights come from the log: "History list row
-# spacing <spacing>: rows <n> px high".
+# at Standard, then sets Preferences › Browser and Timeline › History list
+# row spacing to Compact (rows lower than at Standard, in timeline order,
+# the Browser's spacing unchanged; a stepped drag of the marker visits the
+# boundaries one row at a time), Comfortable (rows higher) and Compact
+# again; after a restart history-row-spacing-restart.mitcad-ui finds the
+# list at Compact, the rows as high as before the restart, and Restore
+# Defaults for Browser and Timeline sets Standard again. The heights come
+# from the log: "History list row spacing <spacing>: rows <n> px high".
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-history-row-spacing-test.sh
@@ -30,7 +30,6 @@ cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
 work=$(mktemp -d "$root/build/ui-history-row-spacing.XXXXXX")
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
-export MITCAD_TEST_STEP_MS=100
 export MITCAD_TEST_WORK=$work
 "$cli" run "$here/ui-scripts/timeline-history-list.json" --save "$work/timeline-history-list.mitcad" || exit 1
 ui_start_display
@@ -77,6 +76,7 @@ for layout in floating docked; do
   [ "$kept" = "$compact" ] ||
     ui_fail "$layout: after the restart the rows are ${kept:-not logged} px high at Compact, before it $compact"
   echo "ok   $layout: Compact kept for the next start, rows $kept px high"
-  ui_expect_log 'Preferences: restore defaults, current group: display' "$layout: Restore Defaults for Display"
+  ui_expect_log 'Preferences: restore defaults, current group: browser' \
+    "$layout: Restore Defaults for Browser and Timeline"
 done
 ui_finish 'UI History list row spacing'

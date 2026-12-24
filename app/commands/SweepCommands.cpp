@@ -35,6 +35,7 @@
 #include "CurveOnFaceInsert.hpp"
 #include "LoftEdit.hpp"
 #include "LoftEnds.hpp"
+#include "LoftPanelExtras.hpp"
 #include "PathLinks.hpp"
 #include "PlaceInputs.hpp"
 #include "RibDraft.hpp"
@@ -838,6 +839,54 @@ QVector<Selection> loftSections(const CommandState& state, const CommandContext&
                            [&context](const Selection& picks) { return loftProfileGroups(picks, context); });
 }
 
+// Keep Opening (mitcad#5928): two faces' openings lofted through as well.
+const QString kKeepOpening = QStringLiteral("keep_opening");
+
+// Whether the panel offers Keep Opening: two sections, each a face (the
+// panel takes planar ones), no guide, not Closed, and free ends or a
+// Tangent end at one of them. Whether each face has one opening the model
+// tells, naming the section.
+bool keepOpeningOffered(const CommandState& state, const CommandContext& context) {
+  const QVector<Selection> groups = loftSections(state, context);
+  if (groups.size() != 2) {
+    return false;
+  }
+  for (const Selection& group : groups) {
+    if (group.size() != 1 || group.first().kind != SelectKind::Face) {
+      return false;
+    }
+  }
+  if (state.choice(QStringLiteral("guide")) != QStringLiteral("none") || state.checked(QStringLiteral("closed"))) {
+    return false;
+  }
+  const QString start = endCondition(state, false);
+  const QString end = endCondition(state, true);
+  const auto freeEnd = [](const QString& condition) {
+    return condition.isEmpty() || condition == QStringLiteral("free");
+  };
+  const auto tangentEnd = [](const QString& condition) { return condition == QStringLiteral("tangent"); };
+  return (freeEnd(start) && freeEnd(end)) || (freeEnd(start) && tangentEnd(end)) ||
+         (tangentEnd(start) && freeEnd(end));
+}
+
+// Loft's Centerline: a path input without Chain Selection of its own
+// (mitcad#1550), whose centre line kept as saved gives way to curves picked
+// (mitcad#4669).
+InputDef loftCenterlineInput(const CommandContext& context, std::function<bool(const CommandState&)> shown) {
+  InputDef input = pathInputs(QStringLiteral("centerline"), QObject::tr("Centerline"), context, std::move(shown),
+                              QString())
+                       .first();
+  input.onChange = replacingKept(QStringLiteral("centerline"), QString(), input.onChange);
+  return input;
+}
+
+// The saved link of the curve a kept path runs along (mitcad#4669), from
+// the edited loft's `datum_links`, as a kept auxiliary curve's.
+void addKeptPathLink(const QJsonValue& path, const QJsonObject& keptLinks, QJsonObject& datumLinks) {
+  addFrameLink(QJsonObject{{QStringLiteral("type"), QStringLiteral("auxiliary")}, {QStringLiteral("curve"), path}},
+               keptLinks, datumLinks);
+}
+
 } // namespace
 
 // --- A loft's end conditions, shared with Surface Loft (mitcad#2345)
@@ -945,7 +994,16 @@ CommandDef loftCommand(const CommandContext& context) {
           // A region under the cursor before a curve across it: a rail
           // through the sections.
           .withCurvesBehindProfiles()
-          .withOrdered(),
+          .withOrdered()
+          // The sections' sketches for Section Sketches (mitcad#4669).
+          .withOnChange([](CommandState& state, const CommandContext& model) { noteLoftSectionSketches(state, model); }),
+      // Keep Opening (mitcad#5928), below Profiles: offered for two faces
+      // with free ends or one Tangent end (keepOpeningOffered).
+      checkInput(kKeepOpening, QObject::tr("Keep Opening"), false)
+          .withTooltip(QObject::tr("Loft the opening of each face through as well, so that the loft is hollow"))
+          .withVisible([&context](const CommandState& state) { return keepOpeningOffered(state, context); }),
+      // A section's sketch opened without leaving the panel (mitcad#4669).
+      loftSectionSketchesInput(QStringLiteral("solid.loft")),
   };
   def.inputs += endInputs(false);
   def.inputs += endInputs(true);
@@ -965,20 +1023,33 @@ CommandDef loftCommand(const CommandContext& context) {
                      .withAccepts([&context](const SelectionItem& item) { return pathTakes(item, context); })
                      .withRefusedHint([&context](const SelectionItem& item, const CommandState&) {
                        return pathRefusal(item, context);
-                     })},
+                     })
+                     // A rail kept as saved gives way to curves picked in
+                     // its row (mitcad#4669).
+                     .withOnChange(replacingKept(QStringLiteral("path"), kRails, nullptr))},
                 QObject::tr("Add Rail"), QObject::tr("Rail %1"))
           .withVisible(guide("rails")),
       checkInput(QStringLiteral("chain"), QObject::tr("Chain Selection"), true)
           .withTooltip(QObject::tr("Also take the curves joined to the selected ones"))
           .withVisible(guide("rails")),
-      pathInputs(QStringLiteral("centerline"), QObject::tr("Centerline"), context, guide("centerline"), QString())
-          .first(),
+      loftCenterlineInput(context, guide("centerline")),
       checkInput(QStringLiteral("closed"), QObject::tr("Closed"), false)
           .withTooltip(QObject::tr("From the last section back to the first")),
       checkInput(QStringLiteral("ruled"), QObject::tr("Ruled"), false)
           .withTooltip(QObject::tr("Straight between neighboring sections")),
       choiceInput(kTangentEdges, QObject::tr("Tangent Edges"), kTangentEdgesChoices, QStringLiteral("merge"))
           .withTooltip(QObject::tr("Merge: a section's smoothly joined edges make one face; Keep: a face per edge")),
+      // Which point of each section meets which (mitcad#4669): rails match
+      // the sections themselves.
+      loftMatchingInput([](const CommandState& state) { return state.choice(QStringLiteral("guide")) != kRails; }),
+      // The inner sections crossed at right angles (mitcad#4669): not along
+      // a center line, nor ruled; along rails that cross them so
+      // (mitcad#6198).
+      loftTangentSectionsInput(SelectKind::Profile | SelectKind::SketchCurve | SelectKind::Face,
+                               [](const CommandState& state) {
+                                 return state.choice(QStringLiteral("guide")) != QStringLiteral("centerline") &&
+                                        !state.checked(QStringLiteral("ruled"));
+                               }),
   };
   def.inputs += operationInputs();
   // Keep Appearances of a join (mitcad#5765).
@@ -1000,6 +1071,11 @@ CommandDef loftCommand(const CommandContext& context) {
     }
     for (const Selection& group : groups) {
       const SelectionItem& item = group.first();
+      // A section the panel cannot show, kept as saved (mitcad#4669).
+      if (isKeptInput(item)) {
+        sections.append(keptInputValue(item));
+        continue;
+      }
       switch (item.kind) {
       case SelectKind::SketchCurve:
         // A profile of curves (mitcad#3447): each sketch's curves as
@@ -1048,7 +1124,16 @@ CommandDef loftCommand(const CommandContext& context) {
       QJsonArray rails;
       for (int i = 0; i < state.rows(kRails); ++i) {
         const QString key = CommandState::rowKey(kRails, i, QStringLiteral("path"));
-        const Selection picks = state.row(kRails, i).items(QStringLiteral("path"));
+        const Selection row = state.row(kRails, i).items(QStringLiteral("path"));
+        // A rail the panel cannot show, kept as saved while it stays alone
+        // in its row; picks beside it replace it (mitcad#4669).
+        const QJsonValue kept = keptAlone(row);
+        if (!kept.isUndefined()) {
+          rails.append(kept);
+          addKeptPathLink(kept, state.object(kKeptPathLinks), datumLinks);
+          continue;
+        }
+        const Selection picks = withoutKept(row);
         // A 3D sketch's curves in their typed form (mitcad#1550), running
         // as an edited rail ran; an edited rail chained and turned as it
         // was saved while its picks stay (mitcad#4625).
@@ -1065,15 +1150,23 @@ CommandDef loftCommand(const CommandContext& context) {
     } else if (guide == QStringLiteral("centerline")) {
       const QString id = QStringLiteral("centerline");
       // No Chain Selection of its own: unchained, or as an edited centre
-      // line was saved while its picks stay (mitcad#4625).
-      const Selection& picks = state.items(id);
-      QJsonValue line = pathOf(picks, pathSavedChain(keptPaths, picks), result, id, context, pathReversed(state, id));
-      if (!result.error.isEmpty()) {
-        return result;
+      // line was saved while its picks stay (mitcad#4625). One the panel
+      // cannot show stays as saved while it is alone (mitcad#4669).
+      const QJsonValue keptLine = keptAlone(state.items(id));
+      if (!keptLine.isUndefined()) {
+        result.def.insert(QStringLiteral("centerline"), keptLine);
+        addKeptPathLink(keptLine, state.object(kKeptPathLinks), datumLinks);
+      } else {
+        const Selection picks = withoutKept(state.items(id));
+        QJsonValue line =
+            pathOf(picks, pathSavedChain(keptPaths, picks), result, id, context, pathReversed(state, id));
+        if (!result.error.isEmpty()) {
+          return result;
+        }
+        addKeptReversed(line, keptPaths, picks);
+        result.def.insert(QStringLiteral("centerline"), line);
+        addPathLinks(picks, context, datumLinks);
       }
-      addKeptReversed(line, keptPaths, picks);
-      result.def.insert(QStringLiteral("centerline"), line);
-      addPathLinks(picks, context, datumLinks);
       // An edited loft's frame and orientation along the centre line
       // (mitcad#543, mitcad#547: the imports' pipe modes), which the panel
       // does not show, kept as they are.
@@ -1099,6 +1192,17 @@ CommandDef loftCommand(const CommandContext& context) {
     if (state.choice(kTangentEdges) == QStringLiteral("merge")) {
       result.def.insert(kTangentEdges, QStringLiteral("merge"));
     }
+    // Keep Opening (mitcad#5928), only where the panel offers it; off is
+    // the field left out.
+    if (state.checked(kKeepOpening) && keepOpeningOffered(state, context)) {
+      result.def.insert(kKeepOpening, true);
+    }
+    // Matching Points where shown, Tangent Sections where shown
+    // (mitcad#4669).
+    if (!addLoftMatching(result.def, state, groups, guide != kRails,
+                         guide != QStringLiteral("centerline") && !state.checked(QStringLiteral("ruled")), result)) {
+      return result;
+    }
     addOperation(result.def, state);
     addKeepAppearances(result.def, state);
     return result;
@@ -1106,14 +1210,21 @@ CommandDef loftCommand(const CommandContext& context) {
 
   def.load = [](const QJsonObject& feature, CommandState& state, const CommandContext& context) {
     // A profile of curves as its curves (mitcad#3447); one the panel
-    // cannot show (canEdit) left out.
+    // cannot show (a point given as coordinates, a profile of curves
+    // chained or with portions) a kept pick, written as saved while it
+    // stays (mitcad#4669).
+    const LoftInputChecks checks = loftInputChecks(context);
     Selection sections;
     QVector<Selection> saved;
     for (const QJsonValue& value : feature.value(QStringLiteral("sections")).toArray()) {
-      if (const auto items = loftSectionPicks(value.toObject(), context)) {
-        sections += *items;
-        saved.append(*items);
+      const QJsonObject section = value.toObject();
+      const auto items = checks.section(section) ? loftSectionPicks(section, context) : std::nullopt;
+      const Selection picks = items ? *items : Selection{keptSection(section)};
+      if (!items) {
+        qDebug().noquote() << QStringLiteral("Loft: profile %1 kept as saved").arg(saved.size() + 1);
       }
+      sections += picks;
+      saved.append(picks);
     }
     state.setItems(QStringLiteral("sections"), sections);
     // Each saved section stays one while its picks stay together
@@ -1138,10 +1249,15 @@ CommandDef loftCommand(const CommandContext& context) {
       for (int i = 0; i < rails.size(); ++i) {
         bool chained = false;
         const QString key = CommandState::rowKey(kRails, i, QStringLiteral("path"));
-        if (auto path = pathItems(rails[i], context, &chained)) {
+        if (auto path = checks.rail(rails[i]) ? pathItems(rails[i], context, &chained) : std::nullopt) {
           relinkPicks(*path, datumLinks);
           state.setItems(key, *path);
           keepPathFlags(keptPaths, *path, rails[i]);
+        } else {
+          // A rail of fixed geometry, or of curves the panel cannot show:
+          // its row's kept pick (mitcad#4669).
+          state.setItems(key, {keptPath(rails[i])});
+          qDebug().noquote() << QStringLiteral("Loft: rail %1 kept as saved").arg(i + 1);
         }
         // A 3D sketch's rail keeps its direction (mitcad#1550).
         keepPathDirection(rails[i], state, key);
@@ -1154,16 +1270,22 @@ CommandDef loftCommand(const CommandContext& context) {
     } else if (feature.contains(QStringLiteral("centerline"))) {
       state.setChoice(QStringLiteral("guide"), QStringLiteral("centerline"));
       const QJsonValue line = feature.value(QStringLiteral("centerline"));
-      if (auto path = pathItems(line, context)) {
+      if (auto path = checks.centerline(line) ? pathItems(line, context) : std::nullopt) {
         relinkPicks(*path, datumLinks);
         state.setItems(QStringLiteral("centerline"), *path);
         keepPathFlags(keptPaths, *path, line);
+      } else {
+        // A centre line the panel cannot show, kept (mitcad#4669).
+        state.setItems(QStringLiteral("centerline"), {keptPath(line)});
+        qDebug().noquote() << QStringLiteral("Loft: the centerline kept as saved");
       }
       keepPathDirection(line, state, QStringLiteral("centerline"));
     }
     state.setObject(kKeptPaths, keptPaths);
     state.setChecked(QStringLiteral("closed"), feature.value(QStringLiteral("closed")).toBool());
     state.setChecked(QStringLiteral("ruled"), feature.value(QStringLiteral("ruled")).toBool());
+    // Keep Opening (mitcad#5928); a loft without the field fills its faces.
+    state.setChecked(kKeepOpening, feature.value(kKeepOpening).toBool());
     // A loft without the field keeps its tangent edges, as it was built.
     state.setChoice(kTangentEdges, feature.value(kTangentEdges).toString() == QStringLiteral("merge")
                                        ? QStringLiteral("merge")
@@ -1179,22 +1301,21 @@ CommandDef loftCommand(const CommandContext& context) {
       }
     }
     state.setObject(QStringLiteral("kept"), kept);
+    // The matches and the tangent sections, by the sections as the panel
+    // groups them (mitcad#4669).
+    loadLoftMatching(feature, state, context, loftSections(state, context));
   };
 
   // A surface is the SURFACE group's to edit (mitcad#455). Fixed points or
-  // paths, and profiles of curves chained or with portions, have no inputs:
-  // the notice names the first such input (editRefusal, mitcad#4625).
-  // Rails chained and not, and sections of curves next to each other on
-  // one plane, the panel keeps as saved (load).
-  def.canEdit = [&context](const QJsonObject& feature) {
-    return loftPanelEdits(feature, LoftPanel::Solid) &&
-           loftEditBlocker(feature, LoftPanel::Solid, loftInputChecks(context)).isEmpty();
-  };
-  def.editRefusal = [&context](const QJsonObject& feature) {
-    return loftPanelEdits(feature, LoftPanel::Solid)
-               ? loftEditBlocker(feature, LoftPanel::Solid, loftInputChecks(context))
-               : QString();
-  };
+  // paths, and profiles of curves chained or with portions, are kept picks
+  // of their inputs (load, mitcad#4669), so every solid loft opens. Rails
+  // chained and not, and sections of curves next to each other on one
+  // plane, the panel keeps as saved (load, mitcad#4625).
+  def.canEdit = [](const QJsonObject& feature) { return loftPanelEdits(feature, LoftPanel::Solid); };
+
+  // The connection lines of the preview drawn over the view (mitcad#4669).
+  def.previewReported = takeLoftConnectionLines;
+  def.viewLines = loftConnectionLines;
 
   def.describe = [](const CommandState& state, const CommandContext& model) {
     return QStringLiteral("Added loft (%1) through %2 sections")

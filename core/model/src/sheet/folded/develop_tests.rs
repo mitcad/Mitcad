@@ -502,6 +502,7 @@ fn pieces_keep_their_own_ports_bends_and_open_state() {
         bend: bend_id(5),
         by: FeatureUid(9),
         stationary: Some(panel(4)),
+        stationary_at: None,
     });
     let base_piece = partition(&cut, &[m(base, 0)].into()).unwrap();
     assert_eq!(base_piece.charts.len(), 1);

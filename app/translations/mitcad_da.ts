@@ -2,6 +2,77 @@
 <!DOCTYPE TS>
 <TS version="2.1" language="da" sourcelanguage="en">
 <context>
+    <name>AirflowStudy</name>
+    <message>
+        <source>%1 GB</source>
+        <translation>%1 GB</translation>
+    </message>
+    <message>
+        <source>%1 MB</source>
+        <translation>%1 MB</translation>
+    </message>
+    <message>
+        <source>%1 million cells</source>
+        <translation>%1 millioner celler</translation>
+    </message>
+    <message>
+        <source>%1 cells</source>
+        <translation>%1 celler</translation>
+    </message>
+    <message>
+        <source>%1 of %2, %3 of memory</source>
+        <translation>%1 af %2, %3 hukommelse</translation>
+    </message>
+    <message>
+        <source>At most %1 on %2</source>
+        <translation>Højst %1 på %2</translation>
+    </message>
+    <message>
+        <source>Solved on %1; the time is known after the first solve</source>
+        <translation>Beregnes på %1; tiden kendes efter den første beregning</translation>
+    </message>
+    <message>
+        <source>the wind has traveled %1 body lengths</source>
+        <translation>vinden har tilbagelagt %1 legemslængder</translation>
+    </message>
+    <message>
+        <source>, drag %1</source>
+        <translation>, modstand %1</translation>
+    </message>
+    <message>
+        <source>, at most %1 left</source>
+        <translation>, højst %1 tilbage</translation>
+    </message>
+    <message>
+        <source>The flow so far: the study is still being solved.</source>
+        <translation>Strømningen indtil nu: studiet beregnes stadig.</translation>
+    </message>
+    <message>
+        <source>The solve was stopped before the drag settled: the numbers are those of the flow so far.</source>
+        <translation>Beregningen blev standset, før modstanden faldt til ro: tallene gælder strømningen indtil nu.</translation>
+    </message>
+    <message>
+        <source>The drag settled.</source>
+        <translation>Modstanden faldt til ro.</translation>
+    </message>
+    <message>
+        <source>The drag settled: its last averages differ by %1 %.</source>
+        <translation>Modstanden faldt til ro: dens seneste gennemsnit afviger %1 %.</translation>
+    </message>
+    <message>
+        <source>The drag had not settled when the solve ended.</source>
+        <translation>Modstanden var ikke faldet til ro, da beregningen sluttede.</translation>
+    </message>
+    <message>
+        <source>The drag had not settled when the solve ended: its last averages differ by %1 %.</source>
+        <translation>Modstanden var ikke faldet til ro, da beregningen sluttede: dens seneste gennemsnit afviger %1 %.</translation>
+    </message>
+    <message>
+        <source>%1: in a body or outside the air solved</source>
+        <translation>%1: i et legeme eller uden for den beregnede luft</translation>
+    </message>
+</context>
+<context>
     <name>Annotations</name>
     <message>
         <source>Distance</source>
@@ -323,6 +394,10 @@ Tjek internetforbindelsen, og åbn vejledningen igen.</translation>
         <translation>Webbrowserkomponenten kunne ikke hentes: %1</translation>
     </message>
     <message>
+        <source>The installation of the web browser component was stopped.</source>
+        <translation>Installationen af webbrowserkomponenten blev stoppet.</translation>
+    </message>
+    <message>
         <source>The web browser component&apos;s package is empty.</source>
         <translation>Webbrowserkomponentens pakke er tom.</translation>
     </message>
@@ -585,6 +660,10 @@ m/min</translation>
     <message>
         <source>Depths</source>
         <translation>Dybder</translation>
+    </message>
+    <message>
+        <source>V-Carve</source>
+        <translation>V-gravering</translation>
     </message>
     <message>
         <source>Passes</source>
@@ -991,6 +1070,10 @@ m/min</translation>
         <translation>Zigzag</translation>
     </message>
     <message>
+        <source>Constant Z</source>
+        <translation>Konstant Z</translation>
+    </message>
+    <message>
         <source>Not given</source>
         <translation>Ikke angivet</translation>
     </message>
@@ -1059,6 +1142,10 @@ m/min</translation>
         <translation>Diameterområde</translation>
     </message>
     <message>
+        <source>Drilling</source>
+        <translation>Boring</translation>
+    </message>
+    <message>
         <source>Drilling - Rapid Out</source>
         <translation>Boring med hurtig værktøjsindtrækning</translation>
     </message>
@@ -1079,12 +1166,56 @@ m/min</translation>
         <translation>Dyb hulboring med fuld værktøjsindtrækning</translation>
     </message>
     <message>
+        <source>% of Tool Diameter</source>
+        <translation>% af værktøjsdiameteren</translation>
+    </message>
+    <message>
+        <source>Full Slot</source>
+        <translation>Fuld not</translation>
+    </message>
+    <message>
+        <source>Step Down</source>
+        <translation>Skæredybde</translation>
+    </message>
+    <message>
+        <source>Tapping</source>
+        <translation>Gevindskæring</translation>
+    </message>
+    <message>
+        <source>Reaming - Feed Out</source>
+        <translation>Rivaling - udkørsel med tilspænding</translation>
+    </message>
+    <message>
+        <source>Boring - Dwell and Feed Out</source>
+        <translation>Udboring - dvæletid og udkørsel med tilspænding</translation>
+    </message>
+    <message>
+        <source>Stop Boring - Rapid Out, Spindle Turning</source>
+        <translation>Udboring med stop - ilgang ud, roterende spindel</translation>
+    </message>
+    <message>
         <source>By Count</source>
         <translation>Efter antal</translation>
     </message>
     <message>
         <source>By Spacing</source>
         <translation>Efter afstand</translation>
+    </message>
+    <message>
+        <source>At Positions</source>
+        <translation>Ved positioner</translation>
+    </message>
+    <message>
+        <source>Radial</source>
+        <translation>Radial</translation>
+    </message>
+    <message>
+        <source>Inside Out</source>
+        <translation>Indefra og ud</translation>
+    </message>
+    <message>
+        <source>Outside In</source>
+        <translation>Udefra og ind</translation>
     </message>
     <message>
         <source>From Tool Library…</source>
@@ -1145,6 +1276,14 @@ m/min</translation>
     <message>
         <source>New profile</source>
         <translation>Opret ny profil</translation>
+    </message>
+    <message>
+        <source>Full Diameter</source>
+        <translation>Fuld diameter</translation>
+    </message>
+    <message>
+        <source>Tip</source>
+        <translation>Spids</translation>
     </message>
     <message>
         <source>Custom</source>
@@ -2079,6 +2218,10 @@ m/min</translation>
         <translation>Justeret</translation>
     </message>
     <message>
+        <source>Projected</source>
+        <translation>Projiceret</translation>
+    </message>
+    <message>
         <source>Perpendicular</source>
         <translation>Vinkelret</translation>
     </message>
@@ -2365,6 +2508,30 @@ m/min</translation>
     <message>
         <source>Flat Pattern inner</source>
         <translation>Udfoldning indre</translation>
+    </message>
+    <message>
+        <source>X coordinate</source>
+        <translation>X-koordinat</translation>
+    </message>
+    <message>
+        <source>Y coordinate</source>
+        <translation>Y-koordinat</translation>
+    </message>
+    <message>
+        <source>Z coordinate</source>
+        <translation>Z-koordinat</translation>
+    </message>
+    <message>
+        <source>Δx</source>
+        <translation>Δx</translation>
+    </message>
+    <message>
+        <source>Δy</source>
+        <translation>Δy</translation>
+    </message>
+    <message>
+        <source>Δz</source>
+        <translation>Δz</translation>
     </message>
     <message>
         <source>Center</source>
@@ -3339,6 +3506,10 @@ m/min</translation>
         <translation>ISO koniske rørgevind (R, Rc)</translation>
     </message>
     <message>
+        <source>ISO Parallel Pipe Threads (Rp)</source>
+        <translation>ISO cylindriske rørgevind (Rp)</translation>
+    </message>
+    <message>
         <source>Align</source>
         <translation>Juster</translation>
     </message>
@@ -4255,6 +4426,26 @@ m/min</translation>
         <translation>Alle stykker</translation>
     </message>
     <message>
+        <source>Off (Center)</source>
+        <translation>Fra (midte)</translation>
+    </message>
+    <message>
+        <source>Left (Climb)</source>
+        <translation>Venstre (medløb)</translation>
+    </message>
+    <message>
+        <source>Right (Conventional)</source>
+        <translation>Højre (modløb)</translation>
+    </message>
+    <message>
+        <source>Equal</source>
+        <translation>Ens</translation>
+    </message>
+    <message>
+        <source>Decreasing</source>
+        <translation>Aftagende</translation>
+    </message>
+    <message>
         <source>Whole Mesh</source>
         <translation>Hele mesh</translation>
     </message>
@@ -4569,6 +4760,747 @@ m/min</translation>
     <message>
         <source>YZ plane</source>
         <translation>YZ-plan</translation>
+    </message>
+    <message>
+        <source>None: the design&apos;s default</source>
+        <translation>Ingen: designets standard</translation>
+    </message>
+    <message>
+        <source>Keep in Place</source>
+        <translation>Behold på plads</translation>
+    </message>
+    <message>
+        <source>On XY Plane</source>
+        <translation>På XY-planet</translation>
+    </message>
+    <message>
+        <source>Highest</source>
+        <translation>Højeste</translation>
+    </message>
+    <message>
+        <source>Lowest</source>
+        <translation>Laveste</translation>
+    </message>
+    <message>
+        <source>Found on the Bodies</source>
+        <translation>Fundet på legemerne</translation>
+    </message>
+    <message>
+        <source>Picked</source>
+        <translation>Valgt</translation>
+    </message>
+    <message>
+        <source>Time to reach a temperature</source>
+        <translation>Tid til at nå en temperatur</translation>
+    </message>
+    <message>
+        <source>Von Mises stress</source>
+        <translation>Von Mises-spænding</translation>
+    </message>
+    <message>
+        <source>Displacement</source>
+        <translation>Flytning</translation>
+    </message>
+    <message>
+        <source>Displacement X</source>
+        <translation>Flytning X</translation>
+    </message>
+    <message>
+        <source>Displacement Y</source>
+        <translation>Flytning Y</translation>
+    </message>
+    <message>
+        <source>Displacement Z</source>
+        <translation>Flytning Z</translation>
+    </message>
+    <message>
+        <source>Largest principal stress</source>
+        <translation>Største hovedspænding</translation>
+    </message>
+    <message>
+        <source>Smallest principal stress</source>
+        <translation>Mindste hovedspænding</translation>
+    </message>
+    <message>
+        <source>Tresca stress</source>
+        <translation>Tresca-spænding</translation>
+    </message>
+    <message>
+        <source>Temperature</source>
+        <translation>Temperatur</translation>
+    </message>
+    <message>
+        <source>Heat flux</source>
+        <translation>Varmeflux</translation>
+    </message>
+    <message>
+        <source>Heat flux X</source>
+        <translation>Varmeflux X</translation>
+    </message>
+    <message>
+        <source>Heat flux Y</source>
+        <translation>Varmeflux Y</translation>
+    </message>
+    <message>
+        <source>Heat flux Z</source>
+        <translation>Varmeflux Z</translation>
+    </message>
+    <message>
+        <source>Equivalent plastic strain</source>
+        <translation>Ækvivalent plastisk tøjning</translation>
+    </message>
+    <message>
+        <source>Contact pressure</source>
+        <translation>Kontakttryk</translation>
+    </message>
+    <message>
+        <source>Contact gap</source>
+        <translation>Kontaktspalte</translation>
+    </message>
+    <message>
+        <source>Sliding distance</source>
+        <translation>Glideafstand</translation>
+    </message>
+    <message>
+        <source>Contact status</source>
+        <translation>Kontaktstatus</translation>
+    </message>
+    <message>
+        <source>Axial force</source>
+        <translation>Normalkraft</translation>
+    </message>
+    <message>
+        <source>Shear force 1</source>
+        <translation>Forskydningskraft 1</translation>
+    </message>
+    <message>
+        <source>Shear force 2</source>
+        <translation>Forskydningskraft 2</translation>
+    </message>
+    <message>
+        <source>Torque</source>
+        <translation>Drejningsmoment</translation>
+    </message>
+    <message>
+        <source>Bending moment 1</source>
+        <translation>Bøjningsmoment 1</translation>
+    </message>
+    <message>
+        <source>Bending moment 2</source>
+        <translation>Bøjningsmoment 2</translation>
+    </message>
+    <message>
+        <source>Stress XX</source>
+        <translation>Spænding XX</translation>
+    </message>
+    <message>
+        <source>Stress YY</source>
+        <translation>Spænding YY</translation>
+    </message>
+    <message>
+        <source>Stress ZZ</source>
+        <translation>Spænding ZZ</translation>
+    </message>
+    <message>
+        <source>Shear stress XY</source>
+        <translation>Forskydningsspænding XY</translation>
+    </message>
+    <message>
+        <source>Shear stress YZ</source>
+        <translation>Forskydningsspænding YZ</translation>
+    </message>
+    <message>
+        <source>Shear stress ZX</source>
+        <translation>Forskydningsspænding ZX</translation>
+    </message>
+    <message>
+        <source>Middle principal stress</source>
+        <translation>Mellemste hovedspænding</translation>
+    </message>
+    <message>
+        <source>Equivalent strain</source>
+        <translation>Ækvivalent tøjning</translation>
+    </message>
+    <message>
+        <source>Strain XX</source>
+        <translation>Tøjning XX</translation>
+    </message>
+    <message>
+        <source>Strain YY</source>
+        <translation>Tøjning YY</translation>
+    </message>
+    <message>
+        <source>Strain ZZ</source>
+        <translation>Tøjning ZZ</translation>
+    </message>
+    <message>
+        <source>Shear strain XY</source>
+        <translation>Forskydningstøjning XY</translation>
+    </message>
+    <message>
+        <source>Shear strain YZ</source>
+        <translation>Forskydningstøjning YZ</translation>
+    </message>
+    <message>
+        <source>Shear strain ZX</source>
+        <translation>Forskydningstøjning ZX</translation>
+    </message>
+    <message>
+        <source>Safety factor</source>
+        <translation>Sikkerhedsfaktor</translation>
+    </message>
+    <message>
+        <source>Print safety factor</source>
+        <translation>Sikkerhedsfaktor for printet</translation>
+    </message>
+    <message>
+        <source>Material safety factor</source>
+        <translation>Sikkerhedsfaktor for materialet</translation>
+    </message>
+    <message>
+        <source>Layer adhesion safety factor</source>
+        <translation>Sikkerhedsfaktor for lagvedhæftningen</translation>
+    </message>
+    <message>
+        <source>Infill zones</source>
+        <translation>Fyldzoner</translation>
+    </message>
+    <message>
+        <source>Infill density</source>
+        <translation>Fyldtæthed</translation>
+    </message>
+    <message>
+        <source>Static</source>
+        <translation>Statisk</translation>
+    </message>
+    <message>
+        <source>Modal</source>
+        <translation>Modal</translation>
+    </message>
+    <message>
+        <source>Buckling</source>
+        <translation>Knækning</translation>
+    </message>
+    <message>
+        <source>Thermal</source>
+        <translation>Termisk</translation>
+    </message>
+    <message>
+        <source>Thermal Stress</source>
+        <translation>Termisk spænding</translation>
+    </message>
+    <message>
+        <source>One temperature</source>
+        <translation>Én temperatur</translation>
+    </message>
+    <message>
+        <source>Nonlinear</source>
+        <translation>Ikke-lineær</translation>
+    </message>
+    <message>
+        <source>Topology</source>
+        <translation>Topologi</translation>
+    </message>
+    <message>
+        <source>Print Strength</source>
+        <translation>Printstyrke</translation>
+    </message>
+    <message>
+        <source>Aerodynamics</source>
+        <translation>Aerodynamik</translation>
+    </message>
+    <message>
+        <source>Propeller</source>
+        <translation>Propel</translation>
+    </message>
+    <message>
+        <source>Pump</source>
+        <translation>Pumpe</translation>
+    </message>
+    <message>
+        <source>Airflow</source>
+        <translation>Luftstrømning</translation>
+    </message>
+    <message>
+        <source>Fatigue</source>
+        <translation>Udmattelse</translation>
+    </message>
+    <message>
+        <source>Down Z</source>
+        <translation>Ned Z</translation>
+    </message>
+    <message>
+        <source>Down Y</source>
+        <translation>Ned Y</translation>
+    </message>
+    <message>
+        <source>Down X</source>
+        <translation>Ned X</translation>
+    </message>
+    <message>
+        <source>Up Z</source>
+        <translation>Op Z</translation>
+    </message>
+    <message>
+        <source>Up Y</source>
+        <translation>Op Y</translation>
+    </message>
+    <message>
+        <source>Up X</source>
+        <translation>Op X</translation>
+    </message>
+    <message>
+        <source>Exaggerated</source>
+        <translation>Overdrevet</translation>
+    </message>
+    <message>
+        <source>Actual</source>
+        <translation>Faktisk</translation>
+    </message>
+    <message>
+        <source>Undeformed</source>
+        <translation>Udeformeret</translation>
+    </message>
+    <message>
+        <source>Everywhere</source>
+        <translation>Overalt</translation>
+    </message>
+    <message>
+        <source>Where the error is large</source>
+        <translation>Hvor fejlen er stor</translation>
+    </message>
+    <message>
+        <source>Largest von Mises stress</source>
+        <translation>Største von Mises-spænding</translation>
+    </message>
+    <message>
+        <source>Largest displacement</source>
+        <translation>Største flytning</translation>
+    </message>
+    <message>
+        <source>Probe point</source>
+        <translation>Målepunkt</translation>
+    </message>
+    <message>
+        <source>Times N</source>
+        <translation>Gange N</translation>
+    </message>
+    <message>
+        <source>Nothing</source>
+        <translation>Intet</translation>
+    </message>
+    <message>
+        <source>Usual</source>
+        <translation>Sædvanlig</translation>
+    </message>
+    <message>
+        <source>Trained model</source>
+        <translation>Trænet model</translation>
+    </message>
+    <message>
+        <source>Estimate</source>
+        <translation>Skøn</translation>
+    </message>
+    <message>
+        <source>Found from the bodies</source>
+        <translation>Fundet ud fra legemerne</translation>
+    </message>
+    <message>
+        <source>Lift left before the stall</source>
+        <translation>Opdrift tilbage før stall</translation>
+    </message>
+    <message>
+        <source>Section lift coefficient</source>
+        <translation>Profilets opdriftskoefficient</translation>
+    </message>
+    <message>
+        <source>Lift per span</source>
+        <translation>Opdrift pr. spændvidde</translation>
+    </message>
+    <message>
+        <source>As the sliders give it</source>
+        <translation>Som skyderne angiver</translation>
+    </message>
+    <message>
+        <source>At the stall</source>
+        <translation>Ved stall</translation>
+    </message>
+    <message>
+        <source>−X</source>
+        <translation>−X</translation>
+    </message>
+    <message>
+        <source>−Y</source>
+        <translation>−Y</translation>
+    </message>
+    <message>
+        <source>−Z</source>
+        <translation>−Z</translation>
+    </message>
+    <message>
+        <source>Face or axis</source>
+        <translation>Flade eller akse</translation>
+    </message>
+    <message>
+        <source>Air</source>
+        <translation>Luft</translation>
+    </message>
+    <message>
+        <source>Quick</source>
+        <translation>Hurtig</translation>
+    </message>
+    <message>
+        <source>Own cell size</source>
+        <translation>Egen cellestørrelse</translation>
+    </message>
+    <message>
+        <source>Pressure</source>
+        <translation>Tryk</translation>
+    </message>
+    <message>
+        <source>Air speed</source>
+        <translation>Lufthastighed</translation>
+    </message>
+    <message>
+        <source>Beam</source>
+        <translation>Bjælke</translation>
+    </message>
+    <message>
+        <source>Shell</source>
+        <comment>Simulation: a body modelled as a shell</comment>
+        <translation>Skal</translation>
+    </message>
+    <message>
+        <source>Liquid</source>
+        <translation>Væske</translation>
+    </message>
+    <message>
+        <source>Face or Plane</source>
+        <translation>Flade eller plan</translation>
+    </message>
+    <message>
+        <source>All Faces Together</source>
+        <translation>Alle flader samlet</translation>
+    </message>
+    <message>
+        <source>Per Area</source>
+        <translation>Pr. areal</translation>
+    </message>
+    <message>
+        <source>Along the Normal</source>
+        <translation>Langs normalen</translation>
+    </message>
+    <message>
+        <source>In Every Direction</source>
+        <translation>I alle retninger</translation>
+    </message>
+    <message>
+        <source>Bonded</source>
+        <translation>Fast forbundet</translation>
+    </message>
+    <message>
+        <source>Separating</source>
+        <translation>Adskillelig</translation>
+    </message>
+    <message>
+        <source>Frictionless</source>
+        <translation>Friktionsfri</translation>
+    </message>
+    <message>
+        <source>Friction</source>
+        <translation>Friktion</translation>
+    </message>
+    <message>
+        <source>Bolt body</source>
+        <translation>Boltlegeme</translation>
+    </message>
+    <message>
+        <source>Connector</source>
+        <translation>Forbindelse</translation>
+    </message>
+    <message>
+        <source>Force</source>
+        <translation>Kraft</translation>
+    </message>
+    <message>
+        <source>Shortening</source>
+        <translation>Forkortelse</translation>
+    </message>
+    <message>
+        <source>Bolt steel</source>
+        <translation>Boltestål</translation>
+    </message>
+    <message>
+        <source>Along X, Y, Z</source>
+        <translation>Langs X, Y, Z</translation>
+    </message>
+    <message>
+        <source>Normal to Face</source>
+        <translation>Vinkelret på fladen</translation>
+    </message>
+    <message>
+        <source>Along Axis or Edge</source>
+        <translation>Langs akse eller kant</translation>
+    </message>
+    <message>
+        <source>Fully Reversed</source>
+        <translation>Helt vekslende</translation>
+    </message>
+    <message>
+        <source>From Zero to Full</source>
+        <translation>Fra nul til fuld</translation>
+    </message>
+    <message>
+        <source>By a Ratio</source>
+        <translation>Med et forhold</translation>
+    </message>
+    <message>
+        <source>Between Two Load Cases</source>
+        <translation>Mellem to lasttilfælde</translation>
+    </message>
+    <message>
+        <source>History from a File</source>
+        <translation>Forløb fra en fil</translation>
+    </message>
+    <message>
+        <source>Choose a load case</source>
+        <translation>Vælg et lasttilfælde</translation>
+    </message>
+    <message>
+        <source>Choose a column</source>
+        <translation>Vælg en kolonne</translation>
+    </message>
+    <message>
+        <source>Signed Von Mises</source>
+        <translation>Von Mises med fortegn</translation>
+    </message>
+    <message>
+        <source>Goodman</source>
+        <translation>Goodman</translation>
+    </message>
+    <message>
+        <source>Gerber</source>
+        <translation>Gerber</translation>
+    </message>
+    <message>
+        <source>Soderberg</source>
+        <translation>Soderberg</translation>
+    </message>
+    <message>
+        <source>Not Counted</source>
+        <translation>Medregnes ikke</translation>
+    </message>
+    <message>
+        <source>Polished</source>
+        <translation>Poleret</translation>
+    </message>
+    <message>
+        <source>Ground Smooth</source>
+        <translation>Finslebet</translation>
+    </message>
+    <message>
+        <source>Machined</source>
+        <translation>Maskinbearbejdet</translation>
+    </message>
+    <message>
+        <source>Hot Rolled</source>
+        <translation>Varmvalset</translation>
+    </message>
+    <message>
+        <source>As Forged</source>
+        <translation>Som smedet</translation>
+    </message>
+    <message>
+        <source>Bending</source>
+        <translation>Bøjning</translation>
+    </message>
+    <message>
+        <source>Pull and Push</source>
+        <translation>Træk og tryk</translation>
+    </message>
+    <message>
+        <source>Twisting</source>
+        <translation>Vridning</translation>
+    </message>
+    <message>
+        <source>50 %</source>
+        <translation>50 %</translation>
+    </message>
+    <message>
+        <source>90 %</source>
+        <translation>90 %</translation>
+    </message>
+    <message>
+        <source>95 %</source>
+        <translation>95 %</translation>
+    </message>
+    <message>
+        <source>99 %</source>
+        <translation>99 %</translation>
+    </message>
+    <message>
+        <source>99.9 %</source>
+        <translation>99.9 %</translation>
+    </message>
+    <message>
+        <source>99.99 %</source>
+        <translation>99.99 %</translation>
+    </message>
+    <message>
+        <source>Life</source>
+        <translation>Levetid</translation>
+    </message>
+    <message>
+        <source>Damage</source>
+        <translation>Skade</translation>
+    </message>
+    <message>
+        <source>Fatigue safety factor</source>
+        <translation>Sikkerhedsfaktor mod udmattelse</translation>
+    </message>
+    <message>
+        <source>Equivalent alternating stress</source>
+        <translation>Ækvivalent vekselspænding</translation>
+    </message>
+    <message>
+        <source>All load cases</source>
+        <translation>Alle lasttilfælde</translation>
+    </message>
+    <message>
+        <source>No prestress</source>
+        <translation>Ingen forspænding</translation>
+    </message>
+    <message>
+        <source>Every load</source>
+        <translation>Alle laster</translation>
+    </message>
+    <message>
+        <source>Bilinear</source>
+        <translation>Bilineær</translation>
+    </message>
+    <message>
+        <source>Stress–strain curve</source>
+        <translation>Spænding-tøjning-kurve</translation>
+    </message>
+    <message>
+        <source>Elastic</source>
+        <translation>Elastisk</translation>
+    </message>
+    <message>
+        <source>From material</source>
+        <translation>Fra materialet</translation>
+    </message>
+    <message>
+        <source>From Print Settings</source>
+        <translation>Fra printindstillingerne</translation>
+    </message>
+    <message>
+        <source>From Print Orientation</source>
+        <translation>Fra printretningen</translation>
+    </message>
+    <message>
+        <source>Gyroid</source>
+        <translation>Gyroide</translation>
+    </message>
+    <message>
+        <source>Cubic</source>
+        <translation>Kubisk</translation>
+    </message>
+    <message>
+        <source>Rectilinear</source>
+        <translation>Retlinjet</translation>
+    </message>
+    <message>
+        <source>Line</source>
+        <translation>Linje</translation>
+    </message>
+    <message>
+        <source>Stars</source>
+        <translation>Stjerner</translation>
+    </message>
+    <message>
+        <source>Concentric</source>
+        <translation>Koncentrisk</translation>
+    </message>
+    <message>
+        <source>Thrust along the Blade</source>
+        <translation>Fremdrift langs bladet</translation>
+    </message>
+    <message>
+        <source>Angle of Attack</source>
+        <translation>Indfaldsvinkel</translation>
+    </message>
+    <message>
+        <source>Other Liquid</source>
+        <translation>Anden væske</translation>
+    </message>
+    <message>
+        <source>Volume fraction</source>
+        <translation>Volumenandel</translation>
+    </message>
+    <message>
+        <source>Mass</source>
+        <translation>Masse</translation>
+    </message>
+    <message>
+        <source>Along Z</source>
+        <translation>Langs Z</translation>
+    </message>
+    <message>
+        <source>Steady</source>
+        <translation>Stationær</translation>
+    </message>
+    <message>
+        <source>Over Time</source>
+        <translation>Over tid</translation>
+    </message>
+    <message>
+        <source>Seconds</source>
+        <translation>Sekunder</translation>
+    </message>
+    <message>
+        <source>Minutes</source>
+        <translation>Minutter</translation>
+    </message>
+    <message>
+        <source>Hours</source>
+        <translation>Timer</translation>
+    </message>
+    <message>
+        <source>On for a Time</source>
+        <translation>Tændt i et tidsrum</translation>
+    </message>
+    <message>
+        <source>Table</source>
+        <translation>Tabel</translation>
+    </message>
+    <message>
+        <source>Break Only These</source>
+        <translation>Bryd kun disse</translation>
+    </message>
+    <message>
+        <source>Break All but These</source>
+        <translation>Bryd alle undtagen disse</translation>
+    </message>
+    <message>
+        <source>All Sharp Edges</source>
+        <translation>Alle skarpe kanter</translation>
+    </message>
+    <message>
+        <source>Outside Edges Only</source>
+        <translation>Kun udvendige kanter</translation>
+    </message>
+    <message>
+        <source>Hole Edges Only</source>
+        <translation>Kun hulkanter</translation>
+    </message>
+    <message>
+        <source>The Hole&apos;s Own</source>
+        <translation>Hullets eget</translation>
+    </message>
+    <message>
+        <source>Diameter and Pitch</source>
+        <translation>Diameter og stigning</translation>
     </message>
 </context>
 <context>
@@ -5261,6 +6193,37 @@ m/min</translation>
     </message>
 </context>
 <context>
+    <name>ConstraintBreak</name>
+    <message>
+        <source>%1, row %2 (%3): %4</source>
+        <translation>%1, række %2 (%3): %4</translation>
+    </message>
+    <message>
+        <source>Assembly Constraints</source>
+        <translation>Samlingsbegrænsninger</translation>
+    </message>
+    <message>
+        <source>This change moves a component off an assembly constraint that holds now.</source>
+        <translation>Denne ændring flytter en komponent væk fra en samlingsbegrænsning, der er opfyldt nu.</translation>
+    </message>
+    <message>
+        <source>This change moves components off %1 rows of assembly constraints that hold now.</source>
+        <translation>Denne ændring flytter komponenter væk fra %1 rækker af samlingsbegrænsninger, der er opfyldt nu.</translation>
+    </message>
+    <message>
+        <source>A constraint does not follow the moves after it: Continue keeps the component where this change puts it, and the constraint warns in the timeline. Undo takes it back.</source>
+        <translation>En begrænsning følger ikke de flytninger, der kommer efter den: Fortsæt beholder komponenten, hvor denne ændring placerer den, og begrænsningen giver en advarsel i tidslinjen. Fortryd tager ændringen tilbage.</translation>
+    </message>
+    <message>
+        <source>A constraint does not follow the moves after it: Continue keeps the components where this change puts them, and the constraints warn in the timeline. Undo takes it back.</source>
+        <translation>En begrænsning følger ikke de flytninger, der kommer efter den: Fortsæt beholder komponenterne, hvor denne ændring placerer dem, og begrænsningerne giver en advarsel i tidslinjen. Fortryd tager ændringen tilbage.</translation>
+    </message>
+    <message>
+        <source>&amp;Continue</source>
+        <translation>&amp;Fortsæt</translation>
+    </message>
+</context>
+<context>
     <name>ConvertToFeatures</name>
     <message>
         <source>Convert to Features</source>
@@ -5755,6 +6718,10 @@ m/min</translation>
         <translation>Parallel</translation>
     </message>
     <message>
+        <source>Origin</source>
+        <translation>Origo</translation>
+    </message>
+    <message>
         <source>Polar</source>
         <translation>Polar</translation>
     </message>
@@ -5816,6 +6783,10 @@ m/min</translation>
     <message>
         <source>Finish</source>
         <translation>Overflade</translation>
+    </message>
+    <message>
+        <source>Leader</source>
+        <translation>Henvisning</translation>
     </message>
 </context>
 <context>
@@ -6545,6 +7516,186 @@ m/min</translation>
         <translation>Krav</translation>
     </message>
     <message>
+        <source>Unchanged</source>
+        <translation>Uændret</translation>
+    </message>
+    <message>
+        <source>Drawing Sketch</source>
+        <translation>Tegningsskitse</translation>
+    </message>
+    <message>
+        <source>Sketches in a view at true size, with constraints and dimensions</source>
+        <translation>Skitserer i en visning i sand størrelse med begrænsninger og mål</translation>
+    </message>
+    <message>
+        <source>Click the view to sketch in</source>
+        <translation>Klik på den visning, der skal skitseres i</translation>
+    </message>
+    <message>
+        <source>Sketch Line</source>
+        <translation>Skitselinje</translation>
+    </message>
+    <message>
+        <source>Draws a line in the open drawing sketch</source>
+        <translation>Tegner en linje i den åbne tegningsskitse</translation>
+    </message>
+    <message>
+        <source>Sketch Circle</source>
+        <translation>Skitsecirkel</translation>
+    </message>
+    <message>
+        <source>Draws a circle in the open drawing sketch</source>
+        <translation>Tegner en cirkel i den åbne tegningsskitse</translation>
+    </message>
+    <message>
+        <source>Click the center, then a point on the circle</source>
+        <translation>Klik på centrum og derefter på et punkt på cirklen</translation>
+    </message>
+    <message>
+        <source>Sketch Rectangle</source>
+        <translation>Skitserektangel</translation>
+    </message>
+    <message>
+        <source>Draws a rectangle in the open drawing sketch</source>
+        <translation>Tegner et rektangel i den åbne tegningsskitse</translation>
+    </message>
+    <message>
+        <source>Click two opposite corners</source>
+        <translation>Klik på to modstående hjørner</translation>
+    </message>
+    <message>
+        <source>Project</source>
+        <translation>Projicér</translation>
+    </message>
+    <message>
+        <source>Brings an edge of the view into the open sketch, linked to it</source>
+        <translation>Henter en kant fra visningen ind i den åbne skitse, linket til den</translation>
+    </message>
+    <message>
+        <source>Click an edge of the view</source>
+        <translation>Klik på en kant i visningen</translation>
+    </message>
+    <message>
+        <source>Sketch Constraint</source>
+        <translation>Skitsebegrænsning</translation>
+    </message>
+    <message>
+        <source>Holds items of the open sketch to one another</source>
+        <translation>Holder elementer i den åbne skitse i forhold til hinanden</translation>
+    </message>
+    <message>
+        <source>Click the first item, then the second (Horizontal and Vertical: the line, then anywhere)</source>
+        <translation>Klik på det første element og derefter på det andet (Vandret og Lodret: linjen og derefter et vilkårligt sted)</translation>
+    </message>
+    <message>
+        <source>Coincident</source>
+        <translation>Sammenfaldende</translation>
+    </message>
+    <message>
+        <source>Parallel</source>
+        <translation>Parallel</translation>
+    </message>
+    <message>
+        <source>Perpendicular</source>
+        <translation>Vinkelret</translation>
+    </message>
+    <message>
+        <source>Collinear</source>
+        <translation>Kollineær</translation>
+    </message>
+    <message>
+        <source>Tangent</source>
+        <translation>Tangent</translation>
+    </message>
+    <message>
+        <source>Equal</source>
+        <translation>Lige</translation>
+    </message>
+    <message>
+        <source>Concentric</source>
+        <translation>Koncentrisk</translation>
+    </message>
+    <message>
+        <source>Sketch Dimension</source>
+        <translation>Skitsemål</translation>
+    </message>
+    <message>
+        <source>Drives the open sketch&apos;s sizes at true size</source>
+        <translation>Styrer den åbne skitses størrelser i sand størrelse</translation>
+    </message>
+    <message>
+        <source>Click an item twice for its size, or two items for the distance or angle between them</source>
+        <translation>Klik to gange på et element for dets størrelse eller på to elementer for afstanden eller vinklen mellem dem</translation>
+    </message>
+    <message>
+        <source>Value</source>
+        <translation>Værdi</translation>
+    </message>
+    <message>
+        <source>Line Type</source>
+        <translation>Linjetype</translation>
+    </message>
+    <message>
+        <source>Sets the width and the pattern of a sketch line or a projected line</source>
+        <translation>Angiver bredden og mønsteret for en skitselinje eller en projiceret linje</translation>
+    </message>
+    <message>
+        <source>Click a line of the open sketch</source>
+        <translation>Klik på en linje i den åbne skitse</translation>
+    </message>
+    <message>
+        <source>Hide</source>
+        <translation>Skjul</translation>
+    </message>
+    <message>
+        <source>Leaves a sketch line off the sheet, still bounding hatches</source>
+        <translation>Udelader en skitselinje fra arket, mens den stadig afgrænser skraveringer</translation>
+    </message>
+    <message>
+        <source>Click a line of the open sketch (a hidden one to show it again)</source>
+        <translation>Klik på en linje i den åbne skitse (en skjult linje for at vise den igen)</translation>
+    </message>
+    <message>
+        <source>Hatch Fill</source>
+        <translation>Skravér</translation>
+    </message>
+    <message>
+        <source>Hatches a closed area of the open sketch and its view</source>
+        <translation>Skraverer et lukket område i den åbne skitse og dens visning</translation>
+    </message>
+    <message>
+        <source>Click inside a closed area</source>
+        <translation>Klik inden i et lukket område</translation>
+    </message>
+    <message>
+        <source>Delete Sketch Item</source>
+        <translation>Slet skitseelement</translation>
+    </message>
+    <message>
+        <source>Deletes a line, a point or a hatch of the open sketch</source>
+        <translation>Sletter en linje, et punkt eller en skravering i den åbne skitse</translation>
+    </message>
+    <message>
+        <source>Click what to delete</source>
+        <translation>Klik på det, der skal slettes</translation>
+    </message>
+    <message>
+        <source>Finish Sketch</source>
+        <translation>Afslut skitse</translation>
+    </message>
+    <message>
+        <source>Closes the open drawing sketch, its changes one undo step</source>
+        <translation>Lukker den åbne tegningsskitse, så dens ændringer er ét fortrydelsestrin</translation>
+    </message>
+    <message>
+        <source>Cancel Sketch</source>
+        <translation>Annullér skitse</translation>
+    </message>
+    <message>
+        <source>Closes the open drawing sketch as it was before it was opened</source>
+        <translation>Lukker den åbne tegningsskitse, som den var, før den blev åbnet</translation>
+    </message>
+    <message>
         <source>Front</source>
         <translation>Forfra</translation>
     </message>
@@ -6955,6 +8106,14 @@ m/min</translation>
         <translation>Lang streg dobbelt prik</translation>
     </message>
     <message>
+        <source>Dotted</source>
+        <translation>Prikket</translation>
+    </message>
+    <message>
+        <source>Dash Dot</source>
+        <translation>Streg-prik</translation>
+    </message>
+    <message>
         <source>45°</source>
         <translation>45°</translation>
     </message>
@@ -7045,6 +8204,25 @@ m/min</translation>
     <message>
         <source>Passing or Undercut (±)</source>
         <translation>Udragende eller underskåret (±)</translation>
+    </message>
+</context>
+<context>
+    <name>DrawingViewName</name>
+    <message>
+        <source>Model Space View %1</source>
+        <translation>Modelrumsvisning %1</translation>
+    </message>
+    <message>
+        <source>View %1</source>
+        <translation>Visning %1</translation>
+    </message>
+    <message>
+        <source>%1: %2</source>
+        <translation>%1: %2</translation>
+    </message>
+    <message>
+        <source>%1 out of date: %2</source>
+        <translation>%1 forældet: %2</translation>
     </message>
 </context>
 <context>
@@ -7628,12 +8806,421 @@ m/min</translation>
         <translation>Gemmer designet i en anden fil, et projekt eller MitCad Cloud</translation>
     </message>
     <message>
+        <source>Revert</source>
+        <translation>Gendan</translation>
+    </message>
+    <message>
+        <source>Drops the unsaved changes and opens the design as last saved</source>
+        <translation>Kasserer de ikke-gemte ændringer og åbner designet, som det sidst blev gemt</translation>
+    </message>
+    <message>
+        <source>finish Edit in Place first</source>
+        <translation>afslut først Rediger på plads</translation>
+    </message>
+    <message>
+        <source>the design is open read-only</source>
+        <translation>designet er åbnet skrivebeskyttet</translation>
+    </message>
+    <message>
+        <source>the design has not been saved yet</source>
+        <translation>designet er ikke gemt endnu</translation>
+    </message>
+    <message>
         <source>Exit</source>
         <translation>Afslut</translation>
     </message>
     <message>
         <source>Ends MitCad, asking about unsaved changes first</source>
         <translation>Afslutter MitCad, spørger om ikke-gemte ændringer først</translation>
+    </message>
+</context>
+<context>
+    <name>FlowStudy</name>
+    <message>
+        <source>Thrust</source>
+        <translation>Fremdrift</translation>
+    </message>
+    <message>
+        <source>Torque</source>
+        <translation>Drejningsmoment</translation>
+    </message>
+    <message>
+        <source>Shaft power</source>
+        <translation>Akseleffekt</translation>
+    </message>
+    <message>
+        <source>Efficiency</source>
+        <translation>Virkningsgrad</translation>
+    </message>
+    <message>
+        <source>Figure of merit</source>
+        <translation>Godhedstal</translation>
+    </message>
+    <message>
+        <source>Thrust coefficient</source>
+        <translation>Fremdriftskoefficient</translation>
+    </message>
+    <message>
+        <source>Power coefficient</source>
+        <translation>Effektkoefficient</translation>
+    </message>
+    <message>
+        <source>Advance ratio</source>
+        <translation>Fremgangstal</translation>
+    </message>
+    <message>
+        <source>Tip Mach number</source>
+        <translation>Machtal ved bladspidsen</translation>
+    </message>
+    <message>
+        <source>Reynolds number</source>
+        <translation>Reynoldstal</translation>
+    </message>
+    <message>
+        <source>Stalled share</source>
+        <translation>Andel i stall</translation>
+    </message>
+    <message>
+        <source>Speed without thrust</source>
+        <translation>Hastighed uden fremdrift</translation>
+    </message>
+    <message>
+        <source>Diameter</source>
+        <translation>Diameter</translation>
+    </message>
+    <message>
+        <source>Flight speed</source>
+        <translation>Flyvehastighed</translation>
+    </message>
+    <message>
+        <source>Rotation speed</source>
+        <translation>Omdrejningstal</translation>
+    </message>
+    <message>
+        <source>Blade start</source>
+        <translation>Bladets start</translation>
+    </message>
+    <message>
+        <source>Reversed rotation</source>
+        <translation>Omvendt omdrejning</translation>
+    </message>
+    <message>
+        <source>Height above the sea</source>
+        <translation>Højde over havet</translation>
+    </message>
+    <message>
+        <source>Temperature</source>
+        <translation>Temperatur</translation>
+    </message>
+    <message>
+        <source>Axis position</source>
+        <translation>Aksens placering</translation>
+    </message>
+    <message>
+        <source>Axis direction</source>
+        <translation>Akseretning</translation>
+    </message>
+    <message>
+        <source>Bodies</source>
+        <translation>Legemer</translation>
+    </message>
+    <message>
+        <source>Best flow</source>
+        <translation>Bedste flow</translation>
+    </message>
+    <message>
+        <source>Best flow, lowest</source>
+        <translation>Bedste flow, laveste</translation>
+    </message>
+    <message>
+        <source>Best flow, highest</source>
+        <translation>Bedste flow, højeste</translation>
+    </message>
+    <message>
+        <source>Head</source>
+        <translation>Løftehøjde</translation>
+    </message>
+    <message>
+        <source>Pressure rise</source>
+        <translation>Trykstigning</translation>
+    </message>
+    <message>
+        <source>NPSH, lowest</source>
+        <translation>NPSH, laveste</translation>
+    </message>
+    <message>
+        <source>NPSH, highest</source>
+        <translation>NPSH, højeste</translation>
+    </message>
+    <message>
+        <source>NPSH</source>
+        <translation>NPSH</translation>
+    </message>
+    <message>
+        <source>Best flow, range</source>
+        <translation>Bedste flow, område</translation>
+    </message>
+    <message>
+        <source>Specific speed</source>
+        <translation>Specifikt omdrejningstal</translation>
+    </message>
+    <message>
+        <source>Throat area</source>
+        <translation>Halsareal</translation>
+    </message>
+    <message>
+        <source>Outlet diameter</source>
+        <translation>Udløbsdiameter</translation>
+    </message>
+    <message>
+        <source>Ring gap</source>
+        <translation>Ringspalte</translation>
+    </message>
+    <message>
+        <source>Roughness</source>
+        <translation>Ruhed</translation>
+    </message>
+    <message>
+        <source>Liquid</source>
+        <translation>Væske</translation>
+    </message>
+    <message>
+        <source>Liquid&apos;s temperature</source>
+        <translation>Væskens temperatur</translation>
+    </message>
+    <message>
+        <source>Liquid&apos;s density</source>
+        <translation>Væskens massefylde</translation>
+    </message>
+    <message>
+        <source>Liquid&apos;s viscosity</source>
+        <translation>Væskens viskositet</translation>
+    </message>
+    <message>
+        <source>Drag</source>
+        <translation>Modstand</translation>
+    </message>
+    <message>
+        <source>Lift</source>
+        <translation>Opdrift</translation>
+    </message>
+    <message>
+        <source>Side force</source>
+        <translation>Sidekraft</translation>
+    </message>
+    <message>
+        <source>Largest force across the wind</source>
+        <translation>Største kraft på tværs af vinden</translation>
+    </message>
+    <message>
+        <source>Drag coefficient</source>
+        <translation>Modstandskoefficient</translation>
+    </message>
+    <message>
+        <source>Lift coefficient</source>
+        <translation>Opdriftskoefficient</translation>
+    </message>
+    <message>
+        <source>Side force coefficient</source>
+        <translation>Sidekraftkoefficient</translation>
+    </message>
+    <message>
+        <source>Moment coefficient</source>
+        <translation>Momentkoefficient</translation>
+    </message>
+    <message>
+        <source>Frontal area</source>
+        <translation>Frontareal</translation>
+    </message>
+    <message>
+        <source>Vortex shedding</source>
+        <translation>Hvirvelafløsning</translation>
+    </message>
+    <message>
+        <source>Cell size</source>
+        <translation>Cellestørrelse</translation>
+    </message>
+    <message>
+        <source>Time</source>
+        <translation>Tid</translation>
+    </message>
+    <message>
+        <source>Wind direction</source>
+        <translation>Vindretning</translation>
+    </message>
+    <message>
+        <source>Detail</source>
+        <translation>Detaljegrad</translation>
+    </message>
+    <message>
+        <source>Gap to the ground</source>
+        <translation>Afstand til jorden</translation>
+    </message>
+    <message>
+        <source>Fluid</source>
+        <translation>Fluid</translation>
+    </message>
+    <message>
+        <source>Fluid&apos;s density</source>
+        <translation>Fluidets massefylde</translation>
+    </message>
+    <message>
+        <source>Fluid&apos;s viscosity</source>
+        <translation>Fluidets viskositet</translation>
+    </message>
+    <message>
+        <source>Stall speed</source>
+        <translation>Stallhastighed</translation>
+    </message>
+    <message>
+        <source>Stall angle</source>
+        <translation>Stallvinkel</translation>
+    </message>
+    <message>
+        <source>Highest lift coefficient</source>
+        <translation>Højeste opdriftskoefficient</translation>
+    </message>
+    <message>
+        <source>Best lift-to-drag ratio</source>
+        <translation>Bedste glidetal</translation>
+    </message>
+    <message>
+        <source>Best glide speed</source>
+        <translation>Bedste glidehastighed</translation>
+    </message>
+    <message>
+        <source>Speed</source>
+        <translation>Hastighed</translation>
+    </message>
+    <message>
+        <source>Lift-to-drag ratio</source>
+        <translation>Glidetal</translation>
+    </message>
+    <message>
+        <source>Sink rate</source>
+        <translation>Synkehastighed</translation>
+    </message>
+    <message>
+        <source>Angle of attack</source>
+        <translation>Indfaldsvinkel</translation>
+    </message>
+    <message>
+        <source>Elevator</source>
+        <translation>Højderor</translation>
+    </message>
+    <message>
+        <source>Stability margin</source>
+        <translation>Stabilitetsmargin</translation>
+    </message>
+    <message>
+        <source>Ahead of the neutral point</source>
+        <translation>Foran neutralpunktet</translation>
+    </message>
+    <message>
+        <source>Neutral point&apos;s spread</source>
+        <translation>Neutralpunktets spredning</translation>
+    </message>
+    <message>
+        <source>Mass</source>
+        <translation>Masse</translation>
+    </message>
+    <message>
+        <source>Center of gravity</source>
+        <translation>Tyngdepunkt</translation>
+    </message>
+    <message>
+        <source>Wing area</source>
+        <translation>Vingeareal</translation>
+    </message>
+    <message>
+        <source>Wing span</source>
+        <translation>Spændvidde</translation>
+    </message>
+    <message>
+        <source>Rough surface</source>
+        <translation>Ru overflade</translation>
+    </message>
+    <message>
+        <source>Extra drag area</source>
+        <translation>Ekstra modstandsareal</translation>
+    </message>
+    <message>
+        <source>Wanted stability margin</source>
+        <translation>Ønsket stabilitetsmargin</translation>
+    </message>
+    <message>
+        <source>%1 to %2</source>
+        <translation>%1 til %2</translation>
+    </message>
+    <message>
+        <source>Yes</source>
+        <translation>Ja</translation>
+    </message>
+    <message>
+        <source>No</source>
+        <translation>Nej</translation>
+    </message>
+    <message>
+        <source>Flow</source>
+        <translation>Flow</translation>
+    </message>
+    <message>
+        <source>Now</source>
+        <translation>Nu</translation>
+    </message>
+    <message>
+        <source>%1 (best)</source>
+        <translation>%1 (bedst)</translation>
+    </message>
+    <message>
+        <source>This setting differs: the results differ by more than the design</source>
+        <translation>Denne indstilling er forskellig: resultaterne afviger af flere grunde end designet</translation>
+    </message>
+    <message>
+        <source>%1 (%2)</source>
+        <translation>%1 (%2)</translation>
+    </message>
+    <message>
+        <source>less than a second</source>
+        <translation>under et sekund</translation>
+    </message>
+    <message>
+        <source>%1 s</source>
+        <translation>%1 s</translation>
+    </message>
+    <message>
+        <source>%1 min</source>
+        <translation>%1 min</translation>
+    </message>
+    <message>
+        <source>%1 h %2 min</source>
+        <translation>%1 t %2 min</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n step(s)</source>
+        <translation>
+            <numerusform>%n trin</numerusform>
+            <numerusform>%n trin</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>%1, about %2</source>
+        <translation>%1, cirka %2</translation>
+    </message>
+    <message>
+        <source>step %1 of %2</source>
+        <translation>trin %1 af %2</translation>
+    </message>
+    <message>
+        <source>%1, about %2 left</source>
+        <translation>%1, cirka %2 tilbage</translation>
+    </message>
+</context>
+<context>
+    <name>GroundedWarning</name>
+    <message>
+        <source>This design has no grounded component, so a drag can move every component. To keep one in place, right-click it in the Browser and choose Ground.</source>
+        <translation>Dette design har ingen fastlåst komponent, så et træk kan flytte alle komponenter. Hvis en komponent skal blive på sin plads, skal du højreklikke på den i Modeltræ og vælge Fastlås.</translation>
     </message>
 </context>
 <context>
@@ -8070,6 +9657,29 @@ m/min</translation>
     </message>
 </context>
 <context>
+    <name>LoadCases</name>
+    <message>
+        <source>no loads</source>
+        <translation>ingen laster</translation>
+    </message>
+    <message>
+        <source>Sum of the reactions</source>
+        <translation>Sum af reaktionerne</translation>
+    </message>
+    <message>
+        <source>Sum of the loads</source>
+        <translation>Sum af lasterne</translation>
+    </message>
+    <message>
+        <source>Force %1 (%2)</source>
+        <translation>Kraft %1 (%2)</translation>
+    </message>
+    <message>
+        <source>Moment %1 (%2)</source>
+        <translation>Moment %1 (%2)</translation>
+    </message>
+</context>
+<context>
     <name>MacDialogs</name>
     <message>
         <source>Search</source>
@@ -8141,6 +9751,30 @@ m/min</translation>
         <translation>Annullér</translation>
     </message>
     <message>
+        <source>Installing the web browser component…</source>
+        <translation>Installerer webbrowserkomponenten…</translation>
+    </message>
+    <message>
+        <source>Clearance</source>
+        <translation>Frihøjde</translation>
+    </message>
+    <message>
+        <source>Retract</source>
+        <translation>Tilbagetrækningshøjde</translation>
+    </message>
+    <message>
+        <source>Feed Height</source>
+        <translation>Fremføringshøjde</translation>
+    </message>
+    <message>
+        <source>Top</source>
+        <translation>Top</translation>
+    </message>
+    <message>
+        <source>Bottom</source>
+        <translation>Bund</translation>
+    </message>
+    <message>
         <source>%1 is T%2 here, in another holder: check its stick-out.</source>
         <translation>%1 er T%2 her, i en anden holder: kontrollér dets udhæng.</translation>
     </message>
@@ -8151,6 +9785,29 @@ m/min</translation>
     <message>
         <source>%1 added as T%2.</source>
         <translation>%1 tilføjet som T%2.</translation>
+    </message>
+    <message>
+        <source>Not shown to AI assistants</source>
+        <translation>Vises ikke for AI-assistenter</translation>
+    </message>
+</context>
+<context>
+    <name>ManufacturingService</name>
+    <message>
+        <source>Send to JLCCNC…</source>
+        <translation>Send til JLCCNC…</translation>
+    </message>
+    <message>
+        <source>Packs the selected bodies for a machining quote and opens its page</source>
+        <translation>Pakker de valgte legemer til et tilbud på bearbejdning og åbner tilbudssiden</translation>
+    </message>
+    <message>
+        <source>Send to JLCCNC Sheet Metal…</source>
+        <translation>Send til JLCCNC (metalplade)…</translation>
+    </message>
+    <message>
+        <source>Packs the selected sheets for a sheet metal quote and opens its page</source>
+        <translation>Pakker de valgte plader til et tilbud på pladearbejde og åbner tilbudssiden</translation>
     </message>
 </context>
 <context>
@@ -8905,6 +10562,17 @@ m/min</translation>
     <message>
         <source>%1 measures %2 of the linked component %3</source>
         <translation>%1 måler %2 i den linkede komponent %3</translation>
+    </message>
+</context>
+<context>
+    <name>PartOptions</name>
+    <message>
+        <source>my number</source>
+        <translation>mit nummer</translation>
+    </message>
+    <message>
+        <source>My Part Numbers</source>
+        <translation>Mine varenumre</translation>
     </message>
 </context>
 <context>
@@ -10046,6 +11714,42 @@ m/min</translation>
         <source>Who has access to the project, with which role, and why</source>
         <translation>Hvem har adgang til projektet, med hvilken rolle og hvorfor</translation>
     </message>
+    <message>
+        <source>Project instructions for AI assistants (saved as a version)</source>
+        <translation>Projektinstruktioner til AI-assistenter (gemt som en version)</translation>
+    </message>
+    <message>
+        <source>Edit Instructions…</source>
+        <translation>Rediger instruktioner…</translation>
+    </message>
+    <message>
+        <source>Writes the guidance AI assistants read for every design of the project</source>
+        <translation>Skriver den vejledning, som AI-assistenter læser for hvert design i projektet</translation>
+    </message>
+    <message>
+        <source>None. Instructions apply to every design of the project: modeling conventions, manufacturing rules, design intent and working practices.</source>
+        <translation>Ingen. Instruktioner gælder for hvert design i projektet: modelleringskonventioner, fremstillingsregler, designhensigt og arbejdsgange.</translation>
+    </message>
+    <message>
+        <source>Shared with the AI assistants on this computer.</source>
+        <translation>Delt med AI-assistenterne på denne computer.</translation>
+    </message>
+    <message>
+        <source>Not shared with AI assistants until you approve it (Review AI Assistant Content…).</source>
+        <translation>Ikke delt med AI-assistenter, før du godkender dem (Gennemse indhold til AI-assistenter…).</translation>
+    </message>
+    <message>
+        <source>Project Instructions</source>
+        <translation>Projektinstruktioner</translation>
+    </message>
+    <message>
+        <source>Guidance for AI assistants that applies to every design of this project, shared with everyone in it through the project&apos;s versions.</source>
+        <translation>Vejledning til AI-assistenter, som gælder for hvert design i dette projekt, delt med alle i projektet gennem projektets versioner.</translation>
+    </message>
+    <message>
+        <source>Could not save the approval: %1</source>
+        <translation>Godkendelsen kunne ikke gemmes: %1</translation>
+    </message>
 </context>
 <context>
     <name>ProjectStorage</name>
@@ -10165,6 +11869,14 @@ m/min</translation>
 <context>
     <name>QObject</name>
     <message>
+        <source>An untested trial version of the channel %1, made from commit %2.</source>
+        <translation>En utestet prøveversion af kanalen %1, bygget ud fra commit %2.</translation>
+    </message>
+    <message>
+        <source>A trial version of the channel %1, made from commit %2.</source>
+        <translation>En prøveversion af kanalen %1, bygget ud fra commit %2.</translation>
+    </message>
+    <message>
         <source>A parametric desktop CAD application with a history-based modeling workflow.</source>
         <translation>En parametrisk desktop CAD program med en historie-baseret modellering workflow.</translation>
     </message>
@@ -10191,6 +11903,10 @@ m/min</translation>
     <message>
         <source>Droid Sans fonts, Google Corporation (Apache-2.0)</source>
         <translation>Dens fulde navn er Droid Sans fonts, Google Corporation (Apache-2.0).</translation>
+    </message>
+    <message>
+        <source>Relief SingleLine font, The Relief SingleLine Project Authors (OFL-1.1)</source>
+        <translation>Skrifttypen Relief SingleLine, The Relief SingleLine Project Authors (OFL-1.1)</translation>
     </message>
     <message>
         <source>Material data from the material-properties dataset, its contributors (Apache-2.0)</source>
@@ -10241,6 +11957,10 @@ m/min</translation>
         <translation>Symmetrikontrol</translation>
     </message>
     <message>
+        <source>Surface Type Analysis</source>
+        <translation>Overfladetypeanalyse</translation>
+    </message>
+    <message>
         <source>Print Analysis</source>
         <translation>Analyse af udskrift</translation>
     </message>
@@ -10285,8 +12005,8 @@ m/min</translation>
         <translation>&amp;Spørg ikke igen</translation>
     </message>
     <message>
-        <source>The General page of Tools › Preferences asks again</source>
-        <translation>Siden Generelt i Værktøjer › Indstillinger spørger igen</translation>
+        <source>The Design page of Tools › Preferences asks again</source>
+        <translation>Siden Design i Værktøjer › Indstillinger spørger igen</translation>
     </message>
     <message>
         <source>gone</source>
@@ -12993,6 +14713,10 @@ m/min</translation>
         <translation>Rammens profiler har allerede denne komponent, størrelse og hjørner: vælg noget andet.</translation>
     </message>
     <message>
+        <source>Off: they are taken off. On for a connector without them: they are put into it again</source>
+        <translation>Fra: de tages af. Til for en forbindelse uden dem: de sættes i den igen</translation>
+    </message>
+    <message>
         <source>The component every profile of the frame is made of; a click (or Enter) opens the component picker</source>
         <translation>Komponenten, som hver profil i rammen er lavet af; et klik (eller Enter) åbner komponentvælgeren</translation>
     </message>
@@ -13228,10 +14952,6 @@ m/min</translation>
         <translation>Et stik eller en af dets møtrikker eller skruer</translation>
     </message>
     <message>
-        <source>Off: they are taken off. On for a connector without them: it is connected again with them</source>
-        <translation>Fra: de er taget af.Til for et stik uden dem: det er tilsluttet igen med dem</translation>
-    </message>
-    <message>
         <source>The connector&apos;s nuts or screws of one kind, to give another size</source>
         <translation>Forbindelsens møtrikker eller skruer af én slags, så de får en anden størrelse</translation>
     </message>
@@ -13246,10 +14966,6 @@ m/min</translation>
     <message>
         <source>No nuts or screws</source>
         <translation>Ingen møtrikker eller skruer</translation>
-    </message>
-    <message>
-        <source>%1 is at no junction to connect again.</source>
-        <translation>%1 er ved ingen krydsning at forbinde igen.</translation>
     </message>
     <message>
         <source>Fasteners of %1</source>
@@ -16986,6 +18702,14 @@ m/min</translation>
         <translation>Flader: En flade grænser ikke op til delelinjen.</translation>
     </message>
     <message>
+        <source>Move Parting Line</source>
+        <translation>Flyt delelinje</translation>
+    </message>
+    <message>
+        <source>Keep the faces&apos; size at their far ends and lean them out towards the plane</source>
+        <translation>Bevar fladernes størrelse ved deres yderste ender, og hæld dem udad mod planet</translation>
+    </message>
+    <message>
         <source>The faces to tilt about where they meet the plane</source>
         <translation>Fladerne, der skal vippes om, hvor de møder planet</translation>
     </message>
@@ -17138,8 +18862,56 @@ m/min</translation>
         <translation>Udvid opdelingsværktøjet</translation>
     </message>
     <message>
+        <source>No part number</source>
+        <translation>Intet varenummer</translation>
+    </message>
+    <message>
+        <source>Cut to length, not counted in pieces</source>
+        <translation>Skæres til i længde, tælles ikke i stykker</translation>
+    </message>
+    <message>
+        <source>No supplier</source>
+        <translation>Ingen leverandør</translation>
+    </message>
+    <message>
+        <source>Not sold by %1</source>
+        <translation>Sælges ikke af %1</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n part(s) left out until an article is chosen.</source>
+        <translation>
+            <numerusform>%n del er udeladt, indtil en artikel er valgt.</numerusform>
+            <numerusform>%n dele er udeladt, indtil en artikel er valgt.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n article(s) left out until the packs to order are given.</source>
+        <translation>
+            <numerusform>%n artikel er udeladt, indtil antallet af pakker, der skal bestilles, er angivet.</numerusform>
+            <numerusform>%n artikler er udeladt, indtil antallet af pakker, der skal bestilles, er angivet.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n purchased part(s) left out: no supplier is known.</source>
+        <translation>
+            <numerusform>%n købt del er udeladt: ingen leverandør er kendt.</numerusform>
+            <numerusform>%n købte dele er udeladt: ingen leverandør er kendt.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n purchased part(s) left out: not ordered from %1.</source>
+        <translation>
+            <numerusform>%n købt del er udeladt: bestilles ikke hos %1.</numerusform>
+            <numerusform>%n købte dele er udeladt: bestilles ikke hos %1.</numerusform>
+        </translation>
+    </message>
+    <message>
         <source>Pieces</source>
         <translation>Stykker</translation>
+    </message>
+    <message>
+        <source>Packs</source>
+        <translation>Pakker</translation>
     </message>
     <message>
         <source>The pieces to keep, by number (1, 3): click their dots in the view</source>
@@ -17808,10 +19580,6 @@ m/min</translation>
         <translation>Klik på det sted, hvor objektet starter: enden af et rør, en flade eller et punkt.</translation>
     </message>
     <message>
-        <source>Click where the item goes next: a face, an edge or a point. Alt places a node in space; Shift shows the route as the pointer moves.</source>
-        <translation>Klik på, hvor objektet skal hen: en flade, en kant eller et punkt. Alt placerer en node i rummet; Shift viser ruten, når markøren bevæger sig.</translation>
-    </message>
-    <message>
         <source>An item meets an end of a pipe or of another item only with its own ends.</source>
         <translation>Et emne møder en ende af et rør eller et andet emne kun med sine egne ender.</translation>
     </message>
@@ -17893,6 +19661,10 @@ m/min</translation>
     <message>
         <source>Section</source>
         <translation>Tværsnit</translation>
+    </message>
+    <message>
+        <source>Click where the item goes next: a face, an edge or a point. Alt places a node in space.</source>
+        <translation>Klik, hvor emnet fortsætter: en flade, en kant eller et punkt. Alt placerer en knude i rummet.</translation>
     </message>
     <message>
         <source>The item&apos;s cross-section: round, rectangular, or the outline its type gives</source>
@@ -18782,6 +20554,14 @@ m/min</translation>
         <translation>Hvor hurtigt det stopper med at svinge, fra 0 til 1; 0.5 giver et let sving</translation>
     </message>
     <message>
+        <source>Drop Again</source>
+        <translation>Lad falde igen</translation>
+    </message>
+    <message>
+        <source>Puts the item back on its route and lets it fall again</source>
+        <translation>Lægger emnet tilbage på sin rute og lader det falde igen</translation>
+    </message>
+    <message>
         <source>Start Pinned</source>
         <translation>Start fastgjort</translation>
     </message>
@@ -19336,6 +21116,14 @@ m/min</translation>
     <message>
         <source>Rename Preset</source>
         <translation>Omdøb forudindstilling</translation>
+    </message>
+    <message>
+        <source>Start the holes on the sketch&apos;s plane, or on a face or plane the points are carried to</source>
+        <translation>Start hullerne på skitsens plan eller på en flade eller et plan, som punkterne føres hen til</translation>
+    </message>
+    <message>
+        <source>The flat face or plane the holes start on; a face&apos;s body goes into Objects to Cut</source>
+        <translation>Den plane flade eller det plan, hullerne starter på; en flades legeme føjes til Objekter til at skære</translation>
     </message>
     <message>
         <source>The nut the pocket holds; with Screw Size it fills the pocket&apos;s width and depth</source>
@@ -19922,6 +21710,14 @@ m/min</translation>
         <translation>Det sidste hul ligger ikke på sin flade; klik på fladen igen</translation>
     </message>
     <message>
+        <source>Select the face or plane the holes start on.</source>
+        <translation>Vælg den flade eller det plan, hullerne starter på.</translation>
+    </message>
+    <message>
+        <source>The start is in %1: the holes start on a face or plane of their own component.</source>
+        <translation>Starten er i %1: hullerne starter på en flade eller et plan i deres egen komponent.</translation>
+    </message>
+    <message>
         <source>Enter a clearance of zero or more</source>
         <translation>Enter en clearance på nul eller mere</translation>
     </message>
@@ -20118,6 +21914,45 @@ m/min</translation>
         <translation>toroidal flade</translation>
     </message>
     <message>
+        <source>cylindrical face (spline)</source>
+        <translation>cylindrisk flade (spline)</translation>
+    </message>
+    <message>
+        <source>conical face (spline)</source>
+        <translation>konisk flade (spline)</translation>
+    </message>
+    <message>
+        <source>spherical face (spline)</source>
+        <translation>sfærisk flade (spline)</translation>
+    </message>
+    <message>
+        <source>toroidal face (spline)</source>
+        <translation>toroidal flade (spline)</translation>
+    </message>
+    <message numerus="yes">
+        <source>%1 (%n stored as a spline)</source>
+        <translation>
+            <numerusform>%1 (%n gemt som spline)</numerusform>
+            <numerusform>%1 (%n gemt som spline)</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>spline face</source>
+        <translation>splineflade</translation>
+    </message>
+    <message>
+        <source>revolved face</source>
+        <translation>roteret flade</translation>
+    </message>
+    <message>
+        <source>extruded face</source>
+        <translation>ekstruderet flade</translation>
+    </message>
+    <message>
+        <source>offset face</source>
+        <translation>forskudt flade</translation>
+    </message>
+    <message>
         <source>sketch line</source>
         <translation>Skitselinje</translation>
     </message>
@@ -20152,6 +21987,50 @@ m/min</translation>
     <message>
         <source>sketch spline</source>
         <translation>Skitsespline</translation>
+    </message>
+    <message>
+        <source>spline edge</source>
+        <translation>splinekant</translation>
+    </message>
+    <message>
+        <source>parabolic edge</source>
+        <translation>parabolsk kant</translation>
+    </message>
+    <message>
+        <source>hyperbolic edge</source>
+        <translation>hyperbolsk kant</translation>
+    </message>
+    <message>
+        <source>offset edge</source>
+        <translation>forskudt kant</translation>
+    </message>
+    <message>
+        <source>Planar</source>
+        <translation>Planar</translation>
+    </message>
+    <message>
+        <source>Cylindrical</source>
+        <translation>Cylindrisk</translation>
+    </message>
+    <message>
+        <source>Conical</source>
+        <translation>Konisk</translation>
+    </message>
+    <message>
+        <source>Spherical</source>
+        <translation>Sfærisk</translation>
+    </message>
+    <message>
+        <source>Toroidal</source>
+        <translation>Toroidal</translation>
+    </message>
+    <message>
+        <source>No body to analyze.</source>
+        <translation>Intet legeme at analysere.</translation>
+    </message>
+    <message>
+        <source>&lt;i&gt;A face stored as a spline that lies on a plane, cylinder, cone, sphere or torus counts as that surface.&lt;/i&gt;</source>
+        <translation>&lt;i&gt;En flade, der er gemt som spline og ligger på et plan, en cylinder, en kegle, en kugle eller en torus, tæller som den overfladetype.&lt;/i&gt;</translation>
     </message>
     <message>
         <source>Body %1: %2</source>
@@ -20430,8 +22309,48 @@ m/min</translation>
         <translation>Samlet areal</translation>
     </message>
     <message>
+        <source>Cylinder diameter: %1</source>
+        <translation>Cylinderdiameter: %1</translation>
+    </message>
+    <message>
+        <source>Cylinder radius: %1</source>
+        <translation>Cylinderradius: %1</translation>
+    </message>
+    <message>
+        <source>Cylinder diameter</source>
+        <translation>Cylinderdiameter</translation>
+    </message>
+    <message>
+        <source>The diameter of the cylindrical face this edge goes round</source>
+        <translation>Diameteren af den cylindriske flade, som denne kant går rundt om</translation>
+    </message>
+    <message>
+        <source>Cylinder radius</source>
+        <translation>Cylinderradius</translation>
+    </message>
+    <message>
+        <source>The radius of the cylindrical face this edge goes round</source>
+        <translation>Radius af den cylindriske flade, som denne kant går rundt om</translation>
+    </message>
+    <message>
+        <source>%1 (open)</source>
+        <translation>%1 (åben)</translation>
+    </message>
+    <message>
+        <source>Open edge</source>
+        <translation>Åben kant</translation>
+    </message>
+    <message>
         <source>Maximum distance</source>
         <translation>Maksimal afstand</translation>
+    </message>
+    <message>
+        <source>The exploded view shows the picks away from where the design has them. Show the assembled design to keep a position as a parameter.</source>
+        <translation>Den sprængte visning viser de valgte elementer et andet sted end i designet. Vis det samlede design for at gemme en position som parameter.</translation>
+    </message>
+    <message>
+        <source>The component that keeps the parameter is placed moved or turned in the design, so it would measure this value otherwise than Measure shows it. Activate the root component to keep it.</source>
+        <translation>Komponenten, der gemmer parameteren, er flyttet eller drejet i designet og ville derfor måle værdien anderledes, end Mål viser den. Aktivér rodkomponenten for at gemme den.</translation>
     </message>
     <message>
         <source>What a click picks: faces, edges and vertices, whole bodies, sketch geometry or points on faces</source>
@@ -20517,6 +22436,14 @@ m/min</translation>
         </translation>
     </message>
     <message>
+        <source>The overlap of %1 and %2 could not be computed. They may overlap: look at them with Section Analysis.</source>
+        <translation>Overlappet mellem %1 og %2 kunne ikke beregnes. De overlapper måske: se på dem med Snitanalyse.</translation>
+    </message>
+    <message>
+        <source>The overlaps of these pairs could not be computed: %1. They may overlap: look at them with Section Analysis.</source>
+        <translation>Overlappene mellem disse par kunne ikke beregnes: %1. De overlapper måske: se på dem med Snitanalyse.</translation>
+    </message>
+    <message>
         <source>Pair</source>
         <translation>Par</translation>
     </message>
@@ -20527,6 +22454,10 @@ m/min</translation>
     <message>
         <source>Shows only the bodies of the listed pairs until Unisolate</source>
         <translation>Viser kun legemerne i de viste par, indtil isoleringen ophæves</translation>
+    </message>
+    <message>
+        <source>The other pairs of the %1 bodies do not overlap.</source>
+        <translation>De andre par af de %1 legemer overlapper ikke.</translation>
     </message>
     <message>
         <source>The plane is beyond the bodies: it cuts them all away. Change Distance or turn on Flip.</source>
@@ -20677,6 +22608,10 @@ m/min</translation>
         <translation>Analyse af flader</translation>
     </message>
     <message>
+        <source>Reading the surface types</source>
+        <translation>Læser overfladetyperne</translation>
+    </message>
+    <message>
         <source>Measuring the walls</source>
         <translation>Måling af væggene</translation>
     </message>
@@ -20817,8 +22752,88 @@ m/min</translation>
         <translation>Flader farvet efter deres slip i forhold til en trækretning, før støbning</translation>
     </message>
     <message>
+        <source>Faces colored by the type of their surface</source>
+        <translation>Flader farvet efter deres overfladetype</translation>
+    </message>
+    <message>
         <source>Decimals of masses, areas, volumes and of stored values on Automatic, saved with the design</source>
         <translation>Decimaler for masser, arealer, volumener og lagrede værdier ved Automatisk, gemmes med designet</translation>
+    </message>
+    <message>
+        <source>The root component&apos;s mass is that of its bodies and components</source>
+        <translation>Rodkomponentens masse er massen af dens legemer og komponenter</translation>
+    </message>
+    <message>
+        <source>Select one body or one component to override its mass properties</source>
+        <translation>Vælg ét legeme eller én komponent for at tilsidesætte dens masseegenskaber</translation>
+    </message>
+    <message>
+        <source>Override Mass Properties</source>
+        <translation>Tilsidesæt masseegenskaber</translation>
+    </message>
+    <message>
+        <source>%1, wherever it is placed</source>
+        <translation>%1, uanset hvor det er placeret</translation>
+    </message>
+    <message>
+        <source>Applies to</source>
+        <translation>Gælder for</translation>
+    </message>
+    <message>
+        <source>Every occurrence of %1</source>
+        <translation>Hver forekomst af %1</translation>
+    </message>
+    <message>
+        <source>The component&apos;s definition: every occurrence of it with all it holds</source>
+        <translation>Komponentens definition: hver forekomst af den med alt, hvad den indeholder</translation>
+    </message>
+    <message>
+        <source>This occurrence alone, before the definition&apos;s override</source>
+        <translation>Kun denne forekomst, forud for definitionens tilsidesættelse</translation>
+    </message>
+    <message>
+        <source>Mass unit</source>
+        <translation>Masseenhed</translation>
+    </message>
+    <message>
+        <source>Center of mass</source>
+        <translation>Massecenter</translation>
+    </message>
+    <message>
+        <source>Off: the center calculated from the geometry</source>
+        <translation>Fra: centret beregnet ud fra geometrien</translation>
+    </message>
+    <message>
+        <source>Moments of inertia</source>
+        <translation>Inertimomenter</translation>
+    </message>
+    <message>
+        <source>Off: the moments calculated from the geometry, scaled to the mass</source>
+        <translation>Fra: momenterne beregnet ud fra geometrien, skaleret til massen</translation>
+    </message>
+    <message>
+        <source>The center and the moments are in the component&apos;s own coordinates, the moments about the center of mass. The material and the geometry stay as they are; Restore Automatic brings their values back.</source>
+        <translation>Centret og momenterne er i komponentens egne koordinater, momenterne om massecentret. Materialet og geometrien forbliver, som de er; Gendan automatisk henter deres værdier tilbage.</translation>
+    </message>
+    <message>
+        <source>Enter the mass as a number.</source>
+        <translation>Indtast massen som et tal.</translation>
+    </message>
+    <message>
+        <source>Enter each coordinate of the center of mass as a number.</source>
+        <translation>Indtast hver koordinat for massecentret som et tal.</translation>
+    </message>
+    <message>
+        <source>Enter each moment of inertia as a number.</source>
+        <translation>Indtast hvert inertimoment som et tal.</translation>
+    </message>
+    <message>
+        <source>Could not override the mass properties.</source>
+        <translation>Kunne ikke tilsidesætte masseegenskaberne.</translation>
+    </message>
+    <message>
+        <source>Could not override the mass properties: %1.</source>
+        <translation>Kunne ikke tilsidesætte masseegenskaberne: %1.</translation>
     </message>
     <message>
         <source>Pull Direction</source>
@@ -21219,6 +23234,22 @@ m/min</translation>
     <message>
         <source>Copy the values as tab-separated text</source>
         <translation>Kopiere værdierne som tabulatorsepareret tekst</translation>
+    </message>
+    <message>
+        <source>Override Mass Properties…</source>
+        <translation>Tilsidesæt masseegenskaber…</translation>
+    </message>
+    <message>
+        <source>Enter a measured mass, center of mass and moments of inertia</source>
+        <translation>Indtast en målt masse, et massecenter og inertimomenter</translation>
+    </message>
+    <message>
+        <source>Restore Automatic</source>
+        <translation>Gendan automatisk</translation>
+    </message>
+    <message>
+        <source>Use the mass, center and moments calculated from the geometry and material</source>
+        <translation>Brug massen, centret og momenterne beregnet ud fra geometrien og materialet</translation>
     </message>
     <message>
         <source>Physical Properties</source>
@@ -22840,6 +24871,18 @@ m/min</translation>
         <translation>Vælg et udseende.</translation>
     </message>
     <message>
+        <source>The appearance the picked bodies and faces have</source>
+        <translation>Udseendet på de valgte legemer og flader</translation>
+    </message>
+    <message>
+        <source>Several appearances</source>
+        <translation>Flere udseender</translation>
+    </message>
+    <message>
+        <source>From the material</source>
+        <translation>Fra materialet</translation>
+    </message>
+    <message>
         <source>The geometry is not there any more.</source>
         <translation>Geometrien er der ikke længere.</translation>
     </message>
@@ -23495,6 +25538,10 @@ m/min</translation>
         <translation>Ved sin ramme %1, %2</translation>
     </message>
     <message>
+        <source>%1, By Diameter</source>
+        <translation>%1, efter diameter</translation>
+    </message>
+    <message>
         <source>The chosen cells %1 overlap each other: click one of them to take it out.</source>
         <translation>De valgte celler %1 overlapper hinanden. Klik på en af dem for at fravælge den.</translation>
     </message>
@@ -23543,6 +25590,18 @@ m/min</translation>
     <message>
         <source>Click a free cell to add it, a chosen one to take it out; Place places them all in one step</source>
         <translation>Klik på en ledig celle for at tilføje den eller på en valgt celle for at fravælge den. Placér placerer alle på én gang</translation>
+    </message>
+    <message>
+        <source>In its hole %1</source>
+        <translation>I sit hul %1</translation>
+    </message>
+    <message>
+        <source>On its shaft %1</source>
+        <translation>På sin aksel %1</translation>
+    </message>
+    <message>
+        <source>Size by the hole&apos;s diameter: %1</source>
+        <translation>Størrelse efter hullets diameter: %1</translation>
     </message>
     <message>
         <source>Click to place it on this cell</source>
@@ -25848,12 +27907,28 @@ m/min</translation>
         <translation>Tom: Komponent1, komponent2, …</translation>
     </message>
     <message>
+        <source>In Its Own File</source>
+        <translation>I sin egen fil</translation>
+    </message>
+    <message>
+        <source>Writes the new component as a Component design file and inserts it linked</source>
+        <translation>Skriver den nye komponent som en komponentdesignfil og indsætter den linket</translation>
+    </message>
+    <message>
         <source>Activate</source>
         <translation>Aktivér</translation>
     </message>
     <message>
         <source>New features go into the new component</source>
         <translation>Nye funktioner går ind i den nye komponent</translation>
+    </message>
+    <message>
+        <source>Edit in Place</source>
+        <translation>Rediger på plads</translation>
+    </message>
+    <message>
+        <source>Edits the new linked component&apos;s design inside this design after OK</source>
+        <translation>Redigerer den nye linkede komponents design inde i dette design efter OK</translation>
     </message>
     <message>
         <source>Each body becomes a component of its own, where it is</source>
@@ -26095,16 +28170,44 @@ m/min</translation>
         <translation>Masse</translation>
     </message>
     <message>
+        <source>%1 (manual)</source>
+        <translation>%1 (manuel)</translation>
+    </message>
+    <message>
         <source>Bodies without material</source>
         <translation>Legemer uden materiale</translation>
+    </message>
+    <message>
+        <source>Manual mass properties</source>
+        <translation>Manuelle masseegenskaber</translation>
+    </message>
+    <message>
+        <source>Mass of %1</source>
+        <translation>Masse af %1</translation>
     </message>
     <message>
         <source>Center of Mass</source>
         <translation>Massecenter</translation>
     </message>
     <message>
+        <source>Unavailable: a manual mass has no center to go by</source>
+        <translation>Ikke tilgængelig: en manuel masse har intet center at gå ud fra</translation>
+    </message>
+    <message>
         <source>Bounding Box</source>
         <translation>Afgrænsningsboks</translation>
+    </message>
+    <message>
+        <source>Calculated mass</source>
+        <translation>Beregnet masse</translation>
+    </message>
+    <message>
+        <source>Counted in</source>
+        <translation>Medregnet i</translation>
+    </message>
+    <message>
+        <source>The manual mass properties of %1</source>
+        <translation>De manuelle masseegenskaber for %1</translation>
     </message>
     <message>
         <source>Principal Moments</source>
@@ -27359,6 +29462,10 @@ m/min</translation>
         <translation>Vælg flader af to forskellige bøjninger.</translation>
     </message>
     <message>
+        <source>The curved face takes the arc of the roll&apos;s section. For the arc the roll runs along, pick the narrow side of the sheet there.</source>
+        <translation>Den krumme flade får buen fra valsningens tværsnit. For den bue, som valsningen løber langs, skal du vælge pladens smalle side dér.</translation>
+    </message>
+    <message>
         <source>Unfold</source>
         <translation>Udfold</translation>
     </message>
@@ -27375,12 +29482,12 @@ m/min</translation>
         <translation>Den plane flade, der står fast, eller en buet flade eller konturvalsning, der skal foldes ud</translation>
     </message>
     <message>
-        <source>Faces of the bends to open; none to lay a curved face flat</source>
-        <translation>Flader af bøjninger til at åbne; ingen til at lægge en buet flade fladt</translation>
+        <source>Faces of the bends or roll arcs to open; none to lay a curved face flat</source>
+        <translation>Flader på de bukninger eller valsede buer, der skal åbnes; ingen for at folde en buet flade ud</translation>
     </message>
     <message>
-        <source>A contour roll is unfolded whole: leave Bends empty, and pick the roll&apos;s face as the Fixed Face.</source>
-        <translation>En konturvalsning foldes helt ud: lad Bøjninger være tom, og vælg en flade på valsningen som Fast flade.</translation>
+        <source>This part of the contour roll is straight: pick it on one of its arcs, or leave Bends empty to lay the whole roll flat.</source>
+        <translation>Denne del af konturvalsningen er lige: vælg den på en af dens buer, eller lad Bøjninger være tom for at lægge hele valsningen fladt ud.</translation>
     </message>
     <message>
         <source>Select bends of the same sheet.</source>
@@ -27431,8 +29538,8 @@ m/min</translation>
         <translation>Skærer profiler gennem en plades tykkelse eller trimmer plane flader til et plan</translation>
     </message>
     <message>
-        <source>Profiles: square to the material; Straight: along the sketch&apos;s normal; To Plane: trims flat faces</source>
-        <translation>Profiler: firkantet til materialet; Lige: langs skitsens normale; Til Plane: trimmer flade flader</translation>
+        <source>Profiles: on a face; Straight: a sweep; To Plane: trims faces; Projected: a sweep cut square</source>
+        <translation>Profiler: på en flade; Lige: langs en bane; Til plan: trimmer flader; Projiceret: langs en bane, skåret vinkelret</translation>
     </message>
     <message>
         <source>Closed sketch profiles to cut through the sheet&apos;s thickness</source>
@@ -27453,6 +29560,14 @@ m/min</translation>
     <message>
         <source>The sheet-metal body to cut, or one of its faces</source>
         <translation>Den metalplade, der skal skæres, eller en af dens sider</translation>
+    </message>
+    <message>
+        <source>Projected Onto</source>
+        <translation>Projiceret på</translation>
+    </message>
+    <message>
+        <source>The surface of the sheet the profiles meet: its front, the middle of its thickness or its back</source>
+        <translation>Den overflade af pladen, som profilerne møder: forsiden, midten af tykkelsen eller bagsiden</translation>
     </message>
     <message>
         <source>How far the cut reaches along the sketch&apos;s normal; Symmetric: through all on both sides</source>
@@ -28759,6 +30874,34 @@ m/min</translation>
         <translation>Punkter og kurver i 3D-skitsen; en kurves punkter følger med den</translation>
     </message>
     <message>
+        <source>The axis is one of the objects to turn: pick another line or edge.</source>
+        <translation>Aksen er et af de objekter, der skal roteres: vælg en anden linje eller kant.</translation>
+    </message>
+    <message>
+        <source>Moves, turns or copies 3D sketch geometry; a move keeps its relations</source>
+        <translation>Flytter, roterer eller kopierer geometri i 3D-skitsen; en flytning bevarer dens relationer</translation>
+    </message>
+    <message>
+        <source>Translate: by distances; Rotate: about an axis; Point to Point: from one point to another</source>
+        <translation>Oversæt: med afstande; Roter: om en akse; Punkt til punkt: fra ét punkt til et andet</translation>
+    </message>
+    <message>
+        <source>How far the objects move along the sketch&apos;s z axis, out of the sketch plane</source>
+        <translation>Hvor langt objekterne flyttes langs skitsens Z-akse, ud af skitseplanet</translation>
+    </message>
+    <message>
+        <source>An axis, edge, cylinder or straight sketch line, also of this sketch; none: the Sketch Axis</source>
+        <translation>En akse, kant, cylinder eller lige skitselinje, også i denne skitse; ingen: skitseaksen</translation>
+    </message>
+    <message>
+        <source>The 3D sketch&apos;s X, Y or Z axis the objects turn about, with no axis picked</source>
+        <translation>3D-skitsens X-, Y- eller Z-akse, som objekterne roterer om, når ingen akse er valgt</translation>
+    </message>
+    <message>
+        <source>How far the objects turn; positive: counter-clockwise looking against the axis</source>
+        <translation>Hvor langt objekterne roterer; positiv: mod uret set mod aksens retning</translation>
+    </message>
+    <message>
         <source>No 3D sketch is being edited.</source>
         <translation>Ingen 3D-skitse redigeres.</translation>
     </message>
@@ -29487,6 +31630,10 @@ m/min</translation>
         <translation>Skrift</translation>
     </message>
     <message>
+        <source>The text&apos;s font; Relief SingleLine CAD is a font of single lines, for engraving</source>
+        <translation>Tekstens skrifttype; Relief SingleLine CAD er en skrifttype af enkelte linjer, til gravering</translation>
+    </message>
+    <message>
         <source>File…</source>
         <translation>Fil…</translation>
     </message>
@@ -29969,10 +32116,6 @@ m/min</translation>
     <message>
         <source>The conic curve whose Rho to change</source>
         <translation>Keglesnitskurven, hvis Rho skal ændres</translation>
-    </message>
-    <message>
-        <source>The text&apos;s font: the bundled one, an installed one or a font file</source>
-        <translation>Tekstens skrifttype: den medfølgende, en installeret eller en skrifttypefil</translation>
     </message>
     <message>
         <source>The text or web address the code reads as</source>
@@ -30627,8 +32770,8 @@ m/min</translation>
         <translation>Tangentbue</translation>
     </message>
     <message>
-        <source>An arc that continues a line or an arc smoothly</source>
-        <translation>En bue, der fortsætter en linje eller en bue glat</translation>
+        <source>An arc that leaves a curve smoothly</source>
+        <translation>En bue, der forlader en kurve glat</translation>
     </message>
     <message>
         <source>Ellipse</source>
@@ -31409,6 +33552,10 @@ m/min</translation>
         <translation>Forbind tværsnittenes andre ender for at rette loftet ud</translation>
     </message>
     <message>
+        <source>None, Rails the sections follow, or a Centerline the loft runs along (profiles and faces)</source>
+        <translation>Ingen, Skinner, som tværsnittene følger, eller en Midterlinje, som loftet løber langs (profiler og flader)</translation>
+    </message>
+    <message>
         <source>Rails</source>
         <translation>Skinner</translation>
     </message>
@@ -31451,14 +33598,6 @@ m/min</translation>
     <message>
         <source>Merge: a section&apos;s smoothly joined curves make one face; Keep: a face per curve</source>
         <translation>Flet: et afsnits jævnt sammenføjede kurver danner en flade; Behold: en flade pr. kurve</translation>
-    </message>
-    <message>
-        <source>A loft has a centerline or rails, not both: remove the rails or clear the centerline.</source>
-        <translation>Et loft har en midterlinje eller skinner, ikke begge dele: fjern skinnerne, eller ryd midterlinjen.</translation>
-    </message>
-    <message>
-        <source>A loft of sketch curves or edges has no centerline: clear the centerline, or select profiles and faces.</source>
-        <translation>Et loft af skitsekurver eller kanter har ingen midterlinje: ryd midterlinjen, eller vælg profiler og flader.</translation>
     </message>
     <message>
         <source>Whole Opening</source>
@@ -31757,8 +33896,56 @@ m/min</translation>
         <translation>Flader af et legeme, eller et legeme for alle sine flader</translation>
     </message>
     <message>
+        <source>Flatten</source>
+        <translation>Fold ud</translation>
+    </message>
+    <message>
+        <source>Lays flat, cylindrical and conical faces out in one plane, unstretched</source>
+        <translation>Folder plane, cylindriske og koniske flader ud i ét plan uden at strække dem</translation>
+    </message>
+    <message>
+        <source>Faces of one body, the first one staying in place, or a body for all of its faces</source>
+        <translation>Flader på ét legeme, hvor den første bliver på plads, eller et legeme for alle dets flader</translation>
+    </message>
+    <message>
+        <source>Cut Edges</source>
+        <translation>Snitkanter</translation>
+    </message>
+    <message>
+        <source>Edges between the faces where the flat body is cut open instead of folded</source>
+        <translation>Kanter mellem fladerne, hvor det udfoldede legeme skæres op i stedet for at blive foldet</translation>
+    </message>
+    <message>
+        <source>Seam Point</source>
+        <translation>Sømpunkt</translation>
+    </message>
+    <message>
+        <source>A point or an edge where a face that goes all the way round is cut open</source>
+        <translation>Et punkt eller en kant, hvor en flade, der går hele vejen rundt, skæres op</translation>
+    </message>
+    <message>
+        <source>The face&apos;s own seam</source>
+        <translation>Fladens egen søm</translation>
+    </message>
+    <message>
+        <source>Seam Position</source>
+        <translation>Sømposition</translation>
+    </message>
+    <message>
+        <source>Where the seam is on the edge, from 0 at its start to 1 at its end</source>
+        <translation>Hvor på kanten sømmen er, fra 0 ved dens start til 1 ved dens slutning</translation>
+    </message>
+    <message>
+        <source>Keep in Place: in the plane of the first face, or touching it; On XY Plane: at the origin</source>
+        <translation>Behold på plads: i den første flades plan eller i berøring med den; På XY-planet: ved origo</translation>
+    </message>
+    <message>
         <source>Select faces or a body.</source>
         <translation>Vælg flader eller et legeme.</translation>
+    </message>
+    <message>
+        <source>Select Cut Edges on the body of the faces.</source>
+        <translation>Vælg snitkanter på fladernes legeme.</translation>
     </message>
     <message>
         <source>Unstitch</source>
@@ -31951,6 +34138,14 @@ m/min</translation>
     <message>
         <source>Select sketch curves and edges as sections, or profiles and faces; not both kinds. A point can be first or last with either.</source>
         <translation>Vælg skitsekurver og -kanter som sektioner, eller profiler og flader; ikke begge slags. Et punkt kan være først eller sidst med begge.</translation>
+    </message>
+    <message>
+        <source>Select the centerline: sketch curves or edges the loft runs along.</source>
+        <translation>Vælg midterlinjen: skitsekurver eller kanter, som loftet løber langs.</translation>
+    </message>
+    <message>
+        <source>A loft of sketch curves or edges has no centerline: choose another Guide Type, or select profiles and faces.</source>
+        <translation>Et loft af skitsekurver eller kanter har ingen midterlinje: vælg en anden Styretype, eller vælg profiler og flader.</translation>
     </message>
     <message>
         <source>Extends a face, sketch curves or a curve on the surface so that they cut across it</source>
@@ -32483,6 +34678,14 @@ m/min</translation>
     <message>
         <source>How the rail sizes the profile: Scale evenly, Stretch only toward the rail, or None</source>
         <translation>Hvordan skinnen dimensionerer profilet: Skala jævnt, Stræk kun mod skinnen, eller Ingen</translation>
+    </message>
+    <message>
+        <source>Keep Opening</source>
+        <translation>Behold åbning</translation>
+    </message>
+    <message>
+        <source>Loft the opening of each face through as well, so that the loft is hollow</source>
+        <translation>Lav også loft gennem hver flades åbning, så loftet bliver hult</translation>
     </message>
     <message>
         <source>None, Rails the sections follow, or a Centerline the loft runs along</source>
@@ -33602,8 +35805,105 @@ m/min</translation>
         <translation>Hvor mange tenons, dyvler, kiks, nøgler eller huller, jævnt fordelt</translation>
     </message>
     <message>
+        <source>Holes and round openings stay smooth</source>
+        <translation>Huller og runde åbninger forbliver glatte</translation>
+    </message>
+    <message>
+        <source>Threads</source>
+        <translation>Gevind</translation>
+    </message>
+    <message>
+        <source>Threads, modeled and cosmetic, inside and outside, stay smooth</source>
+        <translation>Gevind, modellerede og kosmetiske, indvendige og udvendige, forbliver glatte</translation>
+    </message>
+    <message>
+        <source>Machine Elements</source>
+        <translation>Maskinelementer</translation>
+    </message>
+    <message>
+        <source>The faces of gears, pulleys and bearings stay smooth</source>
+        <translation>Fladerne på tandhjul, remskiver og lejer forbliver glatte</translation>
+    </message>
+    <message>
+        <source>Fits and Joints</source>
+        <translation>Pasninger og samlinger</translation>
+    </message>
+    <message>
+        <source>Snap fits, lips and grooves, finger joints, mortises, tenons and T-nut slots stay smooth</source>
+        <translation>Snaplåse, læber og riller, fingersamlinger, taphuller, tappe og riller til T-møtrikker forbliver glatte</translation>
+    </message>
+    <message>
+        <source>Print Bed Face</source>
+        <translation>Flade mod printpladen</translation>
+    </message>
+    <message>
+        <source>The face the body lies on on the print bed stays smooth</source>
+        <translation>Fladen, som legemet ligger på på printpladen, forbliver glat</translation>
+    </message>
+    <message>
+        <source>Fillets and Chamfers</source>
+        <translation>Afrundinger og affasninger</translation>
+    </message>
+    <message>
+        <source>Rounded and beveled edges stay smooth</source>
+        <translation>Afrundede og affasede kanter forbliver glatte</translation>
+    </message>
+    <message>
+        <source>Raised and sunken text and shapes stay smooth</source>
+        <translation>Hævet og forsænket tekst og former forbliver glatte</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n face(s) of %1</source>
+        <translation>
+            <numerusform>%n flade på %1</numerusform>
+            <numerusform>%n flader på %1</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%1 without %n face(s)</source>
+        <translation>
+            <numerusform>%1 uden %n flade</numerusform>
+            <numerusform>%1 uden %n flader</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>About %1 triangles in the print</source>
+        <translation>Omkring %1 trekanter i printet</translation>
+    </message>
+    <message>
+        <source>Slicers get slow with a body of over 2 million triangles. A larger Detail makes fewer.</source>
+        <translation>Slicere bliver langsomme med et legeme på over 2 millioner trekanter. En større detaljestørrelse giver færre.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n picked face(s) stay smooth: only flat and cylindrical faces get relief.</source>
+        <translation>
+            <numerusform>%n valgt flade forbliver glat: kun plane og cylindriske flader får relief.</numerusform>
+            <numerusform>%n valgte flader forbliver glatte: kun plane og cylindriske flader får relief.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>%1 has no height image, so its faces stay smooth. Add one as its Displacement map in Edit Appearances, or choose another appearance.</source>
+        <translation>%1 har intet højdebillede, så dets flader forbliver glatte. Tilføj et som dets Forskydning-billede i Rediger udseende, eller vælg et andet udseende.</translation>
+    </message>
+    <message>
+        <source>Some of the faces have no appearance, so they stay smooth. Choose one with a height image.</source>
+        <translation>Nogle af fladerne har intet udseende, så de forbliver glatte. Vælg et med et højdebillede.</translation>
+    </message>
+    <message>
+        <source>The height image of %1 is all one height, so its faces stay smooth.</source>
+        <translation>Højdebilledet for %1 har samme højde overalt, så dets flader forbliver glatte.</translation>
+    </message>
+    <message>
+        <source>Print Appearance</source>
+        <translation>Printudseende</translation>
+    </message>
+    <message>
         <source>Relief</source>
         <translation>Aflastning</translation>
+    </message>
+    <message>
+        <source>Stays smooth</source>
+        <translation>Forbliver glat</translation>
     </message>
     <message>
         <source>&amp;Description</source>
@@ -33700,6 +36000,10 @@ m/min</translation>
     <message>
         <source>%1 (uses this design)</source>
         <translation>%1 (bruger dette design)</translation>
+    </message>
+    <message>
+        <source>Model Space View</source>
+        <translation>Modelrumsvisning</translation>
     </message>
     <message>
         <source>Base View</source>
@@ -33852,6 +36156,10 @@ m/min</translation>
     <message>
         <source>What kind of component it is</source>
         <translation>Hvilken slags komponent det er</translation>
+    </message>
+    <message>
+        <source>The design&apos;s file name, a linked component&apos;s its file&apos;s</source>
+        <translation>Designets filnavn; for en linket komponent dens fils navn</translation>
     </message>
     <message>
         <source>The property Description</source>
@@ -34968,6 +37276,14 @@ m/min</translation>
         <translation>Importer samlingen med dette valg, som bliver husket</translation>
     </message>
     <message>
+        <source>text form</source>
+        <translation>tekstform</translation>
+    </message>
+    <message>
+        <source>neutral binary</source>
+        <translation>neutral binær</translation>
+    </message>
+    <message>
         <source>%1 part files: %2 imported, %3 missing, %4 failed</source>
         <translation>%1 delfiler: %2 importeret, %3 mangler, %4 mislykkedes</translation>
     </message>
@@ -35086,6 +37402,14 @@ m/min</translation>
     <message>
         <source>&lt;b&gt;%1&lt;/b&gt; (assembly, %2)&lt;br&gt;%3; %4 sub-assemblies, %5 occurrences placed.&lt;br&gt;Checked against the file: %6 of %7 parts&apos; bodies lie within the boxes it stores for them.&lt;br&gt;The parts&apos; bodies only: their feature history is not imported.</source>
         <translation>&lt;b&gt;%1&lt;/b&gt; (samling, %2)&lt;br&gt;%3; %4 undersamlinger, %5 forekomster placeret.&lt;br&gt;Kontrolleret mod filen: legemerne for %6 af %7 dele ligger inden for de kasser, som filen gemmer for dem.&lt;br&gt;Kun delenes legemer: deres funktionshistorik importeres ikke.</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;%1&lt;/b&gt; (XT assembly, %2)&lt;br&gt;%3 components, %4 occurrences placed.&lt;br&gt;Bodies: %5.</source>
+        <translation>&lt;b&gt;%1&lt;/b&gt; (XT-samling, %2)&lt;br&gt;%3 komponenter, %4 forekomster placeret.&lt;br&gt;Legemer: %5.</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;%1&lt;/b&gt; (XT file, %2)&lt;br&gt;%3 bodies stored in the file, one base feature: %4.</source>
+        <translation>&lt;b&gt;%1&lt;/b&gt; (XT-fil, %2)&lt;br&gt;%3 legemer gemt i filen, én basisfunktion: %4.</translation>
     </message>
     <message>
         <source>&lt;b&gt;%1&lt;/b&gt; (%2, view %3, from %4)&lt;br&gt;%5 products: %6.&lt;br&gt;%7 bodies, %8 features, %9 type shapes as components; %10 storey planes, %11 grid axes.&lt;br&gt;Checked against the file: %12 of %13 element volumes agree with its quantities.</source>
@@ -35501,6 +37825,22 @@ m/min</translation>
         <source>Fetch this library when MitCad starts</source>
         <translation>Hent dette bibliotek, når MitCad starter</translation>
     </message>
+    <message>
+        <source>%1
+
+Sign in to an account with a subscription now?</source>
+        <translation>%1
+
+Vil du logge ind på en konto med et abonnement nu?</translation>
+    </message>
+    <message>
+        <source>Getting a library of the Community library needs a MitCad Cloud account.
+
+Sign in now?</source>
+        <translation>Hentning af et bibliotek fra fællesskabsbiblioteket kræver en MitCad Cloud-konto.
+
+Log ind nu?</translation>
+    </message>
     <message numerus="yes">
         <source>%1 %n warning(s): %2</source>
         <translation>
@@ -35701,8 +38041,8 @@ m/min</translation>
         <translation>&amp;Husk mit valg</translation>
     </message>
     <message>
-        <source>Default design preset on the General page of Tools › Preferences asks again</source>
-        <translation>Standarddesignforudindstillingen på siden Generelt i Værktøjer › Indstillinger spørger igen</translation>
+        <source>Default design preset on the Design page of Tools › Preferences asks again</source>
+        <translation>Standarddesignforudindstillingen på siden Design i Værktøjer › Indstillinger spørger igen</translation>
     </message>
     <message>
         <source>This project&apos;s design policy allows only these presets: %1.</source>
@@ -35745,8 +38085,8 @@ m/min</translation>
         <translation>Gem i &amp;projekt…</translation>
     </message>
     <message>
-        <source>Save of a new design on the General page of Tools › Preferences asks again</source>
-        <translation>Gem af et nyt design på siden Generelt i Værktøjer › Indstillinger spørger igen</translation>
+        <source>Save of a new design on the Files and Saving page of Tools › Preferences asks again</source>
+        <translation>Gem af et nyt design på siden Filer og lagring i Værktøjer › Indstillinger spørger igen</translation>
     </message>
     <message>
         <source>Not sent yet: %1 has %2 print bed faces. Click the green one to put on the bed.</source>
@@ -36553,6 +38893,20 @@ Holdes sammen, komponenterne får: %2</translation>
     <message>
         <source>These values cannot be used: %1</source>
         <translation>Disse værdier kan ikke bruges: %1</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n article(s) of %1 in the library and My Part Numbers.</source>
+        <translation>
+            <numerusform>%n artikel til %1 i biblioteket og Mine varenumre.</numerusform>
+            <numerusform>%n artikler til %1 i biblioteket og Mine varenumre.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n article(s) of %1 in the library.</source>
+        <translation>
+            <numerusform>%n artikel til %1 i biblioteket.</numerusform>
+            <numerusform>%n artikler til %1 i biblioteket.</numerusform>
+        </translation>
     </message>
     <message>
         <source>does not fit</source>
@@ -37385,8 +39739,8 @@ Holdes sammen, komponenterne får: %2</translation>
         <translation>cirkel</translation>
     </message>
     <message>
-        <source>Tangent Arc: click the end of a line or an arc.</source>
-        <translation>Tangentbue: Klik på slutningen af en streg eller bue.</translation>
+        <source>Tangent Arc: click along a line, an arc, a circle or an ellipse, or at the end of a curve.</source>
+        <translation>Tangentbue: Klik et sted langs en linje, en bue, en cirkel eller en ellipse eller i enden af en kurve.</translation>
     </message>
     <message>
         <source>Center Point Arc: click the center.</source>
@@ -37399,6 +39753,10 @@ Holdes sammen, komponenterne får: %2</translation>
     <message>
         <source>Center Point Arc: click the end, or type the angle.</source>
         <translation>Midtpunktsbue: Klik på enden, eller skriv vinklen.</translation>
+    </message>
+    <message>
+        <source>Tangent Arc: click a line, an arc or a circle.</source>
+        <translation>Tangentbue: Klik på en linje, en bue eller en cirkel.</translation>
     </message>
     <message>
         <source>Tangent Arc: click the end point.</source>
@@ -37787,6 +40145,30 @@ Holdes sammen, komponenterne får: %2</translation>
     <message>
         <source>pick a line or a control polygon segment</source>
         <translation>vælg en linje eller et kontrolpolygonsegment</translation>
+    </message>
+    <message>
+        <source>it takes a point and one line or arc, two lines or arcs, or three points</source>
+        <translation>det tager et punkt og én linje eller bue, to linjer eller buer eller tre punkter</translation>
+    </message>
+    <message>
+        <source>it takes two entities and one line or center point</source>
+        <translation>det tager to objekter og én linje eller et centerpunkt</translation>
+    </message>
+    <message>
+        <source>it takes lines and spline handles, or points, but not both together</source>
+        <translation>det tager linjer og spline-håndtag eller punkter, men ikke begge dele sammen</translation>
+    </message>
+    <message>
+        <source>it takes two curves</source>
+        <translation>det tager to kurver</translation>
+    </message>
+    <message>
+        <source>it takes points and curves of the sketch</source>
+        <translation>det tager punkter og kurver i skitsen</translation>
+    </message>
+    <message>
+        <source>it takes only two entities at a time</source>
+        <translation>det tager kun to objekter ad gangen</translation>
     </message>
     <message>
         <source>the point picked is an end of this curve: pick another curve</source>
@@ -38635,6 +41017,14 @@ Holdes sammen, komponenterne får: %2</translation>
         <translation>Antal billeder: %1</translation>
     </message>
     <message>
+        <source>Share with AI assistants</source>
+        <translation>Del med AI-assistenter</translation>
+    </message>
+    <message>
+        <source>Lets the AI assistants on this computer read this text and its images</source>
+        <translation>Lader AI-assistenterne på denne computer læse denne tekst og dens billeder</translation>
+    </message>
+    <message>
         <source>Write the comment first.</source>
         <translation>Skriv kommentaren først.</translation>
     </message>
@@ -38733,6 +41123,18 @@ Holdes sammen, komponenterne får: %2</translation>
     <message>
         <source>CA (middle pans, middle + right orbits, right tap zooms)</source>
         <translation>CA (midterste panorering, midten + højre kredsløb, højre tap zooms)</translation>
+    </message>
+    <message>
+        <source>Orbit: Trackball Classic</source>
+        <translation>Kredsløb: Trackball klassisk</translation>
+    </message>
+    <message>
+        <source>Orbit: Trackball</source>
+        <translation>Kredsløb: Trackball</translation>
+    </message>
+    <message>
+        <source>Orbit: Rounded Arcball</source>
+        <translation>Kredsløb: Afrundet Arcball</translation>
     </message>
     <message>
         <source>Pinch: Zoom</source>
@@ -39770,6 +42172,160 @@ Holdes sammen, komponenterne får: %2</translation>
         <source>Made smaller to fit the frame: %1 %2 high</source>
         <translation>Gjort mindre, så den passer i rammen: %1 %2 høj</translation>
     </message>
+    <message>
+        <source>Your own design preset %1 is now named %2: %1 is the name of a built-in preset.</source>
+        <translation>Din egen designforudindstilling %1 hedder nu %2: %1 er navnet på en indbygget forudindstilling.</translation>
+    </message>
+    <message>
+        <source>Matching Points</source>
+        <translation>Matchende punkter</translation>
+    </message>
+    <message>
+        <source>A point on each section, in the sections&apos; order: the points meet along one line of the loft</source>
+        <translation>Et punkt på hvert tværsnit i tværsnittenes rækkefølge: punkterne mødes langs én linje i loftet</translation>
+    </message>
+    <message>
+        <source>Add Match</source>
+        <translation>Tilføj match</translation>
+    </message>
+    <message>
+        <source>Match %1</source>
+        <translation>Match %1</translation>
+    </message>
+    <message>
+        <source>Which point of each section meets which point of the next</source>
+        <translation>Hvilket punkt på hvert tværsnit der møder hvilket punkt på det næste</translation>
+    </message>
+    <message>
+        <source>Tangent Sections</source>
+        <translation>Tangente tværsnit</translation>
+    </message>
+    <message>
+        <source>Inner sections the loft runs through at right angles to their plane</source>
+        <translation>Indre tværsnit, som loftet går igennem vinkelret på deres plan</translation>
+    </message>
+    <message>
+        <source>Open a section&apos;s sketch without leaving the loft</source>
+        <translation>Åbn et tværsnits skitse uden at forlade loftet</translation>
+    </message>
+    <message>
+        <source>Edit %1</source>
+        <translation>Rediger %1</translation>
+    </message>
+    <message>
+        <source>Section Sketches</source>
+        <translation>Tværsnitsskitser</translation>
+    </message>
+    <message>
+        <source>Edit a section&apos;s sketch; the panel comes back when the sketch is finished</source>
+        <translation>Rediger et tværsnits skitse; panelet kommer tilbage, når skitsen er afsluttet</translation>
+    </message>
+    <message>
+        <source>A tangent section is an inner section of the loft: pick a section between the first and the last.</source>
+        <translation>Et tangent tværsnit er et indre tværsnit i loftet: vælg et tværsnit mellem det første og det sidste.</translation>
+    </message>
+    <message>
+        <source>Set by the organization&apos;s profile “%1”</source>
+        <translation>Angivet af organisationens profil “%1”</translation>
+    </message>
+    <message>
+        <source>The grayed settings of this page are set by the organization&apos;s profile “%1” and cannot be changed here.</source>
+        <translation>De nedtonede indstillinger på denne side er angivet af organisationens profil “%1” og kan ikke ændres her.</translation>
+    </message>
+    <message>
+        <source>Add Symbol</source>
+        <translation>Tilføj symbol</translation>
+    </message>
+    <message>
+        <source>%1: click where its base point goes, or type X and Y and press Enter; type Rotate, or press Space, to turn it. Esc ends.</source>
+        <translation>%1: klik, hvor basispunktet skal ligge, eller skriv X og Y og tryk på Enter; skriv en vinkel i Roter, eller tryk på mellemrum, for at dreje det. Esc afslutter.</translation>
+    </message>
+    <message>
+        <source>Could not place the symbol: %1</source>
+        <translation>Symbolet kunne ikke placeres: %1</translation>
+    </message>
+    <message numerus="yes">
+        <source>Placed without %n text(s), hatch(es) or attribute(s), which a sketch cannot hold.</source>
+        <translation>
+            <numerusform>Placeret uden %n tekst, skravering eller attribut, som en skitse ikke kan indeholde.</numerusform>
+            <numerusform>Placeret uden %n tekster, skraveringer eller attributter, som en skitse ikke kan indeholde.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Export as Symbol</source>
+        <translation>Eksportér som symbol</translation>
+    </message>
+    <message>
+        <source>Export as Symbol: click the point the symbol is placed by, then OK in the card.</source>
+        <translation>Eksportér som symbol: klik på det punkt, symbolet placeres efter, og derefter på OK i kortet.</translation>
+    </message>
+    <message>
+        <source>MitCad symbol library (*%1)</source>
+        <translation>MitCad-symbolbibliotek (*%1)</translation>
+    </message>
+    <message>
+        <source>Edit Symbol</source>
+        <translation>Rediger symbol</translation>
+    </message>
+    <message>
+        <source>The symbol&apos;s name in its library</source>
+        <translation>Symbolets navn i biblioteket</translation>
+    </message>
+    <message>
+        <source>Its group in the library; / makes a subgroup</source>
+        <translation>Dets gruppe i biblioteket; / opretter en undergruppe</translation>
+    </message>
+    <message>
+        <source>Group</source>
+        <translation>Gruppe</translation>
+    </message>
+    <message>
+        <source>Other words the symbol is found by</source>
+        <translation>Andre ord, som symbolet findes på</translation>
+    </message>
+    <message>
+        <source>Search Words</source>
+        <translation>Søgeord</translation>
+    </message>
+    <message>
+        <source>Infill Zones</source>
+        <translation>Fyldzoner</translation>
+    </message>
+    <message>
+        <source>Zones of a body printed with infill densities of their own</source>
+        <translation>Zoner af et legeme, der printes med deres egne fyldtætheder</translation>
+    </message>
+    <message>
+        <source>Zone %1 Infill (%)</source>
+        <translation>Fyld i zone %1 (%)</translation>
+    </message>
+    <message>
+        <source>%1 % of the infill</source>
+        <translation>%1 % af fyldet</translation>
+    </message>
+    <message>
+        <source>The infill density this zone is printed with, 0 to 100</source>
+        <translation>Den fyldtæthed, denne zone printes med, 0 til 100</translation>
+    </message>
+    <message>
+        <source>Where zones overlap, the later one is printed.</source>
+        <translation>Hvor zoner overlapper, printes den seneste.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n more zone(s) stay as they are.</source>
+        <translation>
+            <numerusform>%n zone mere forbliver, som den er.</numerusform>
+            <numerusform>%n zoner mere forbliver, som de er.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Use in Print Settings of a print strength study makes the zones.</source>
+        <translation>Brug i printindstillinger i et printstyrkestudie danner zonerne.</translation>
+    </message>
+    <message>
+        <source>An infill density is from 0 to 100 %.</source>
+        <translation>En fyldtæthed er fra 0 til 100 %.</translation>
+    </message>
 </context>
 <context>
     <name>QPlatformTheme</name>
@@ -39840,10 +42396,6 @@ Holdes sammen, komponenterne får: %2</translation>
 <context>
     <name>RecognizeThreads</name>
     <message>
-        <source>%1 mm</source>
-        <translation>%1 mm</translation>
-    </message>
-    <message>
         <source>Recognize Threads…</source>
         <translation>Genkend gevind…</translation>
     </message>
@@ -39896,12 +42448,12 @@ Holdes sammen, komponenterne får: %2</translation>
         <translation>Gevind modelleret som riller i %1. Markerede gevind bliver kosmetiske gevind: rillerne erstattes af det glatte hul eller den glatte aksel, og det importerede legeme forbliver, som det var før konverteringen.</translation>
     </message>
     <message>
-        <source>Size</source>
-        <translation>Størrelse</translation>
+        <source>&amp;Size</source>
+        <translation>&amp;Størrelse</translation>
     </message>
     <message>
-        <source>Convert</source>
-        <translation>Konverter</translation>
+        <source>Con&amp;vert</source>
+        <translation>Kon&amp;verter</translation>
     </message>
     <message>
         <source>Choose a size</source>
@@ -40068,6 +42620,10 @@ Holdes sammen, komponenterne får: %2</translation>
         <translation>3D-skrub</translation>
     </message>
     <message>
+        <source>3D Adaptive</source>
+        <translation>3D-adaptiv</translation>
+    </message>
+    <message>
         <source>Turn Roughing</source>
         <translation>Skrubdrejning</translation>
     </message>
@@ -40213,7 +42769,7 @@ Holdes sammen, komponenterne får: %2</translation>
     </message>
     <message>
         <source>New Setup</source>
-        <translation>Ny opspænding</translation>
+        <translation>Ny opspænd.</translation>
     </message>
     <message>
         <source>Auto Constrain</source>
@@ -40416,6 +42972,18 @@ Holdes sammen, komponenterne får: %2</translation>
         <translation>Til ark</translation>
     </message>
     <message>
+        <source>Place</source>
+        <translation>Placér</translation>
+    </message>
+    <message>
+        <source>Link</source>
+        <translation>Link</translation>
+    </message>
+    <message>
+        <source>Select</source>
+        <translation>Markér</translation>
+    </message>
+    <message>
         <source>Current</source>
         <translation>Aktuel</translation>
     </message>
@@ -40424,7 +42992,7 @@ Holdes sammen, komponenterne får: %2</translation>
         <translation>Vandret/lodret</translation>
     </message>
     <message>
-        <source>Perpend.</source>
+        <source>Perpendicular</source>
         <translation>Vinkelret</translation>
     </message>
     <message>
@@ -40570,6 +43138,11 @@ Holdes sammen, komponenterne får: %2</translation>
     <message>
         <source>Intersect</source>
         <translation>Skæring</translation>
+    </message>
+    <message>
+        <source>Round</source>
+        <extracomment>The caption of Round Finishing under its toolbar icon: finishing in passes round a center.</extracomment>
+        <translation>Rund</translation>
     </message>
     <message>
         <source>2-Point Circle</source>
@@ -41572,6 +44145,106 @@ Holdes sammen, komponenterne får: %2</translation>
         <translation>Zebra</translation>
     </message>
     <message>
+        <source>Relief</source>
+        <translation>Relief</translation>
+    </message>
+    <message>
+        <source>JLCCNC</source>
+        <translation>JLCCNC</translation>
+    </message>
+    <message>
+        <source>Edit</source>
+        <translation>Redigér</translation>
+    </message>
+    <message>
+        <source>Material</source>
+        <translation>Materiale</translation>
+    </message>
+    <message>
+        <source>Infill</source>
+        <translation>Fyld</translation>
+    </message>
+    <message>
+        <source>Range</source>
+        <translation>Område</translation>
+    </message>
+    <message>
+        <source>Keep</source>
+        <translation>Behold</translation>
+    </message>
+    <message>
+        <source>Compare</source>
+        <translation>Sammenlign</translation>
+    </message>
+    <message>
+        <source>Operation</source>
+        <translation>Drift</translation>
+    </message>
+    <message>
+        <source>Results</source>
+        <translation>Resultater</translation>
+    </message>
+    <message>
+        <source>Controls</source>
+        <translation>Ror</translation>
+    </message>
+    <message>
+        <source>Balance</source>
+        <translation>Balance</translation>
+    </message>
+    <message>
+        <source>Conditions</source>
+        <translation>Forhold</translation>
+    </message>
+    <message>
+        <source>Modes</source>
+        <translation>Egenformer</translation>
+    </message>
+    <message>
+        <source>Cycles</source>
+        <translation>Cyklusser</translation>
+    </message>
+    <message>
+        <source>S-N Curve</source>
+        <translation>S-N-kurve</translation>
+    </message>
+    <message>
+        <source>Bolt</source>
+        <translation>Bolt</translation>
+    </message>
+    <message>
+        <source>Deburr</source>
+        <translation>Afgratning</translation>
+    </message>
+    <message>
+        <source>Helical Bore</source>
+        <translation>Helixfræsning</translation>
+    </message>
+    <message>
+        <source>Thread Mill</source>
+        <translation>Gevindfræs</translation>
+    </message>
+    <message>
+        <source>Turn Drill</source>
+        <translation>Drejeboring</translation>
+    </message>
+    <message>
+        <source>Trace</source>
+        <translation>Linjefræs</translation>
+    </message>
+    <message>
+        <source>V-Carve</source>
+        <translation>V-gravering</translation>
+    </message>
+    <message>
+        <source>Sheet Parts</source>
+        <translation>Pladedele</translation>
+    </message>
+    <message>
+        <source>Flatten</source>
+        <translation>Fold ud</translation>
+    </message>
+    <message>
         <source>Wrap Body</source>
         <translation>Svøb legeme</translation>
     </message>
@@ -41652,6 +44325,38 @@ Holdes sammen, komponenterne får: %2</translation>
         <translation>Annullér skitse</translation>
     </message>
     <message>
+        <source>Plot Styles</source>
+        <translation>Plotstile</translation>
+    </message>
+    <message>
+        <source>Sketch Rect.</source>
+        <translation>Skitserekt.</translation>
+    </message>
+    <message>
+        <source>Constraint</source>
+        <translation>Begrænsning</translation>
+    </message>
+    <message>
+        <source>Sketch Dim.</source>
+        <translation>Skitsemål</translation>
+    </message>
+    <message>
+        <source>Line Type</source>
+        <translation>Linjetype</translation>
+    </message>
+    <message>
+        <source>Sketch Mode</source>
+        <translation>Skitsetilstand</translation>
+    </message>
+    <message>
+        <source>Horizontal</source>
+        <translation>Vandret</translation>
+    </message>
+    <message>
+        <source>Vertical</source>
+        <translation>Lodret</translation>
+    </message>
+    <message>
         <source>Join Open Ends</source>
         <translation>Forbind ender</translation>
     </message>
@@ -41662,6 +44367,70 @@ Holdes sammen, komponenterne får: %2</translation>
     <message>
         <source>Check Sketch</source>
         <translation>Kontrollér</translation>
+    </message>
+    <message>
+        <source>Thermal Set.</source>
+        <translation>Term. indst.</translation>
+    </message>
+    <message>
+        <source>Heat Gen.</source>
+        <translation>Varmeudvikl.</translation>
+    </message>
+    <message>
+        <source>Copy Study</source>
+        <translation>Kopiér studie</translation>
+    </message>
+    <message>
+        <source>Elastic Support</source>
+        <translation>Elastisk</translation>
+    </message>
+    <message>
+        <source>Point Mass</source>
+        <translation>Punktmasse</translation>
+    </message>
+    <message>
+        <source>Propeller Load</source>
+        <translation>Propellast</translation>
+    </message>
+    <message>
+        <source>Cancel Range</source>
+        <translation>Stop område</translation>
+    </message>
+    <message>
+        <source>Infill Zones</source>
+        <translation>Fyldzoner</translation>
+    </message>
+    <message>
+        <source>Nonlinear Set.</source>
+        <translation>Ikke-lin. indst.</translation>
+    </message>
+    <message>
+        <source>Topology Set.</source>
+        <translation>Topol. indst.</translation>
+    </message>
+    <message>
+        <source>Load–Displ.</source>
+        <translation>Last-flytning</translation>
+    </message>
+    <message>
+        <source>Over Time</source>
+        <translation>Over tid</translation>
+    </message>
+    <message>
+        <source>Add Symbol</source>
+        <translation>Tilføj symbol</translation>
+    </message>
+    <message>
+        <source>As Symbol</source>
+        <translation>Som symbol</translation>
+    </message>
+    <message>
+        <source>Update</source>
+        <translation>Opdatér</translation>
+    </message>
+    <message>
+        <source>Symbol Library</source>
+        <translation>Symboler</translation>
     </message>
     <message>
         <source>Capture Position</source>
@@ -41772,12 +44541,100 @@ Holdes sammen, komponenterne får: %2</translation>
         <translation>Forrige design</translation>
     </message>
     <message>
+        <source>New Study</source>
+        <translation>Nyt studie</translation>
+    </message>
+    <message>
+        <source>Study Settings</source>
+        <translation>Studieindst.</translation>
+    </message>
+    <message>
+        <source>Cancel Solve</source>
+        <translation>Annullér</translation>
+    </message>
+    <message>
+        <source>Hide Results</source>
+        <translation>Skjul result.</translation>
+    </message>
+    <message>
+        <source>Export VTK</source>
+        <translation>Eksp. VTK</translation>
+    </message>
+    <message>
+        <source>Find Bolts</source>
+        <translation>Find bolte</translation>
+    </message>
+    <message>
+        <source>Show Mesh</source>
+        <translation>Vis net</translation>
+    </message>
+    <message>
+        <source>Generate Mesh</source>
+        <translation>Dan net</translation>
+    </message>
+    <message>
+        <source>Load Cases</source>
+        <translation>Lasttilfælde</translation>
+    </message>
+    <message>
+        <source>Save Report</source>
+        <translation>Gem rapport</translation>
+    </message>
+    <message>
+        <source>Print Report</source>
+        <translation>Udskriv</translation>
+    </message>
+    <message>
+        <source>Beam or Shell</source>
+        <translation>Bjælke/skal</translation>
+    </message>
+    <message>
+        <source>Show Shape</source>
+        <translation>Vis form</translation>
+    </message>
+    <message>
+        <source>Make Body</source>
+        <translation>Lav legeme</translation>
+    </message>
+    <message>
+        <source>Frictionless</source>
+        <translation>Friktionsfri</translation>
+    </message>
+    <message>
+        <source>Displacement</source>
+        <translation>Flytning</translation>
+    </message>
+    <message>
+        <source>Pin</source>
+        <translation>Charnier</translation>
+    </message>
+    <message>
+        <source>Remote Load</source>
+        <translation>Fjernlast</translation>
+    </message>
+    <message>
+        <source>Bearing Load</source>
+        <translation>Lejelast</translation>
+    </message>
+    <message>
+        <source>Heat Flux</source>
+        <translation>Varmeflux</translation>
+    </message>
+    <message>
+        <source>Radiation</source>
+        <translation>Stråling</translation>
+    </message>
+    <message>
         <source>Plane Along Path</source>
         <translation>Plan langs bane</translation>
     </message>
     <message>
         <source>Annotations</source>
         <translation>Annoteringer</translation>
+    </message>
+    <message>
+        <source>Search</source>
+        <translation>Søg</translation>
     </message>
     <message>
         <source>Open Log Folder</source>
@@ -41810,6 +44667,14 @@ Holdes sammen, komponenterne får: %2</translation>
     <message>
         <source>Close with a Line</source>
         <translation>Luk med linje</translation>
+    </message>
+    <message>
+        <source>Drawing Sketch</source>
+        <translation>Tegningsskitse</translation>
+    </message>
+    <message>
+        <source>Symbol</source>
+        <translation>Symbol</translation>
     </message>
 </context>
 <context>
@@ -42107,8 +44972,92 @@ Holdes sammen, komponenterne får: %2</translation>
         <translation>Biblioteker</translation>
     </message>
     <message>
+        <source>Simulate</source>
+        <translation>Simulér</translation>
+    </message>
+    <message>
+        <source>Study</source>
+        <translation>Studie</translation>
+    </message>
+    <message>
+        <source>Supports</source>
+        <translation>Understøtninger</translation>
+    </message>
+    <message>
+        <source>Loads</source>
+        <translation>Laster</translation>
+    </message>
+    <message>
+        <source>Solve</source>
+        <translation>Beregn</translation>
+    </message>
+    <message>
+        <source>Results</source>
+        <translation>Resultater</translation>
+    </message>
+    <message>
         <source>Share</source>
         <translation>Del</translation>
+    </message>
+    <message>
+        <source>Thermal</source>
+        <translation>Termisk</translation>
+    </message>
+    <message>
+        <source>Contacts</source>
+        <translation>Kontakter</translation>
+    </message>
+    <message>
+        <source>Static</source>
+        <translation>Statisk</translation>
+    </message>
+    <message>
+        <source>Modal</source>
+        <translation>Modal</translation>
+    </message>
+    <message>
+        <source>Buckling</source>
+        <translation>Knækning</translation>
+    </message>
+    <message>
+        <source>Thermal Stress</source>
+        <translation>Termisk spænding</translation>
+    </message>
+    <message>
+        <source>Nonlinear</source>
+        <translation>Ikke-lineær</translation>
+    </message>
+    <message>
+        <source>Topology</source>
+        <translation>Topologi</translation>
+    </message>
+    <message>
+        <source>Print Strength</source>
+        <translation>Printstyrke</translation>
+    </message>
+    <message>
+        <source>Aerodynamics</source>
+        <translation>Aerodynamik</translation>
+    </message>
+    <message>
+        <source>Propeller</source>
+        <translation>Propel</translation>
+    </message>
+    <message>
+        <source>Pump</source>
+        <translation>Pumpe</translation>
+    </message>
+    <message>
+        <source>Airflow</source>
+        <translation>Luftstrømning</translation>
+    </message>
+    <message>
+        <source>Flight</source>
+        <translation>Flyvning</translation>
+    </message>
+    <message>
+        <source>Fatigue</source>
+        <translation>Udmattelse</translation>
     </message>
     <message>
         <source>Drafting</source>
@@ -42121,6 +45070,10 @@ Holdes sammen, komponenterne får: %2</translation>
     <message>
         <source>Layers</source>
         <translation>Lag</translation>
+    </message>
+    <message>
+        <source>Sketch Mode</source>
+        <translation>Skitsetilstand</translation>
     </message>
     <message>
         <source>Project / Intersect</source>
@@ -42287,6 +45240,30 @@ Holdes sammen, komponenterne får: %2</translation>
     <message>
         <source>Tube radius</source>
         <translation>Rørradius</translation>
+    </message>
+    <message>
+        <source>Fixed path, kept as saved</source>
+        <translation>Fast bane, beholdt som gemt</translation>
+    </message>
+    <message>
+        <source>Curves or edges, kept as saved</source>
+        <translation>Kurver eller kanter, beholdt som gemt</translation>
+    </message>
+    <message>
+        <source>Fixed point, kept as saved</source>
+        <translation>Fast punkt, beholdt som gemt</translation>
+    </message>
+    <message>
+        <source>Profile of curves, kept as saved</source>
+        <translation>Profil af kurver, beholdt som gemt</translation>
+    </message>
+    <message>
+        <source>Matching points, kept as saved</source>
+        <translation>Matchende punkter, beholdt som gemt</translation>
+    </message>
+    <message>
+        <source>Section, kept as saved</source>
+        <translation>Tværsnit, beholdt som gemt</translation>
     </message>
     <message>
         <source>Close-up of the points under the pointer</source>
@@ -42613,7 +45590,1070 @@ Holdes sammen, komponenterne får: %2</translation>
     </message>
 </context>
 <context>
+    <name>SettingNames</name>
+    <message>
+        <source>Appearance and theme</source>
+        <translation>Udseende og tema</translation>
+    </message>
+    <message>
+        <source>View and navigation</source>
+        <translation>Visning og navigation</translation>
+    </message>
+    <message>
+        <source>Units and defaults</source>
+        <translation>Enheder og standarder</translation>
+    </message>
+    <message>
+        <source>Keyboard shortcuts</source>
+        <translation>Tastaturgenveje</translation>
+    </message>
+    <message>
+        <source>Toolbars and commands</source>
+        <translation>Værktøjslinjer og kommandoer</translation>
+    </message>
+    <message>
+        <source>Sketch</source>
+        <translation>Skitse</translation>
+    </message>
+    <message>
+        <source>Drawings</source>
+        <translation>Tegninger</translation>
+    </message>
+    <message>
+        <source>Assembly</source>
+        <translation>Samling</translation>
+    </message>
+    <message>
+        <source>Library addresses</source>
+        <translation>Biblioteksadresser</translation>
+    </message>
+    <message>
+        <source>Drawing templates and title blocks</source>
+        <translation>Tegningsskabeloner og tegningshoveder</translation>
+    </message>
+    <message>
+        <source>Appearance and material libraries</source>
+        <translation>Udseende- og materialebiblioteker</translation>
+    </message>
+    <message>
+        <source>Panel layout, without window positions</source>
+        <translation>Panellayout, uden vinduesplaceringer</translation>
+    </message>
+    <message>
+        <source>Theme</source>
+        <translation>Tema</translation>
+    </message>
+    <message>
+        <source>Language</source>
+        <translation>Sprog</translation>
+    </message>
+    <message>
+        <source>Interface size</source>
+        <translation>Grænsefladens størrelse</translation>
+    </message>
+    <message>
+        <source>Text size</source>
+        <translation>Tekststørrelse</translation>
+    </message>
+    <message>
+        <source>Icon size</source>
+        <translation>Ikonstørrelse</translation>
+    </message>
+    <message>
+        <source>Font</source>
+        <translation>Skrift</translation>
+    </message>
+    <message>
+        <source>Layout</source>
+        <translation>Layout</translation>
+    </message>
+    <message>
+        <source>Toolbar labels</source>
+        <translation>Værktøjslinjens etiketter</translation>
+    </message>
+    <message>
+        <source>Boost button</source>
+        <translation>Boost-knap</translation>
+    </message>
+    <message>
+        <source>Discord button</source>
+        <translation>Discord-knap</translation>
+    </message>
+    <message>
+        <source>Browser background</source>
+        <translation>Modeltræets baggrund</translation>
+    </message>
+    <message>
+        <source>Browser rows&apos; share of the view</source>
+        <translation>Modeltræets rækkers andel af visningen</translation>
+    </message>
+    <message>
+        <source>Component colors</source>
+        <translation>Komponentfarver</translation>
+    </message>
+    <message>
+        <source>Custom component colors</source>
+        <translation>Egne komponentfarver</translation>
+    </message>
+    <message>
+        <source>Selection color</source>
+        <translation>Markeringsfarve</translation>
+    </message>
+    <message>
+        <source>Selected line width</source>
+        <translation>Linjebredde for markering</translation>
+    </message>
+    <message>
+        <source>Selected face color</source>
+        <translation>Farve for valgt flade</translation>
+    </message>
+    <message>
+        <source>Hover color</source>
+        <translation>Farve under markøren</translation>
+    </message>
+    <message>
+        <source>Menu bar</source>
+        <translation>Menulinje</translation>
+    </message>
+    <message>
+        <source>Menu bar in windows</source>
+        <translation>Menulinje i vinduer</translation>
+    </message>
+    <message>
+        <source>Sort menus by name</source>
+        <translation>Sortér menuer efter navn</translation>
+    </message>
+    <message>
+        <source>High-contrast pointer</source>
+        <translation>Pointer med høj kontrast</translation>
+    </message>
+    <message>
+        <source>Hints in the message band</source>
+        <translation>Tip i beskedlinjen</translation>
+    </message>
+    <message>
+        <source>Keep messages in the band</source>
+        <translation>Behold meddelelser i båndet</translation>
+    </message>
+    <message>
+        <source>Warnings at the pointer</source>
+        <translation>Advarsler ved markøren</translation>
+    </message>
+    <message>
+        <source>Version in the view</source>
+        <translation>Version i visningen</translation>
+    </message>
+    <message>
+        <source>Compact view</source>
+        <translation>Kompakt visning</translation>
+    </message>
+    <message>
+        <source>Navigation scheme</source>
+        <translation>Navigationsskema</translation>
+    </message>
+    <message>
+        <source>Navigation preset</source>
+        <translation>Forudindstilling for navigation</translation>
+    </message>
+    <message>
+        <source>Navigation</source>
+        <translation>Navigation</translation>
+    </message>
+    <message>
+        <source>Navigation bindings</source>
+        <translation>Navigationsbindinger</translation>
+    </message>
+    <message>
+        <source>Zoom to cursor</source>
+        <translation>Zoom til markøren</translation>
+    </message>
+    <message>
+        <source>Reverse zoom</source>
+        <translation>Omvendt zoom</translation>
+    </message>
+    <message>
+        <source>Constrained orbit</source>
+        <translation>Begrænset kredsløb</translation>
+    </message>
+    <message>
+        <source>Orbit style</source>
+        <translation>Kredsløbsstil</translation>
+    </message>
+    <message>
+        <source>Smooth transitions</source>
+        <translation>Glatte overgange</translation>
+    </message>
+    <message>
+        <source>Orbit speed</source>
+        <translation>Kredsløbshastighed</translation>
+    </message>
+    <message>
+        <source>Pan speed</source>
+        <translation>Panoreringshastighed</translation>
+    </message>
+    <message>
+        <source>Zoom speed</source>
+        <translation>Zoomhastighed</translation>
+    </message>
+    <message>
+        <source>Trackpad speed</source>
+        <translation>Pegefeltets hastighed</translation>
+    </message>
+    <message>
+        <source>Reverse horizontal pan</source>
+        <translation>Omvendt vandret panorering</translation>
+    </message>
+    <message>
+        <source>Reverse vertical pan</source>
+        <translation>Omvendt lodret panorering</translation>
+    </message>
+    <message>
+        <source>Reverse scroll orbit</source>
+        <translation>Omvendt rullekredsløb</translation>
+    </message>
+    <message>
+        <source>Orbit center</source>
+        <translation>Kredsløbscenter</translation>
+    </message>
+    <message>
+        <source>Arrow key step</source>
+        <translation>Trin for piletaster</translation>
+    </message>
+    <message>
+        <source>Keep the zoom on faces</source>
+        <translation>Behold zoom ved fladevisninger</translation>
+    </message>
+    <message>
+        <source>Turntable speed</source>
+        <translation>Drejeskivens hastighed</translation>
+    </message>
+    <message>
+        <source>Mouse gestures</source>
+        <translation>Musebevægelser</translation>
+    </message>
+    <message>
+        <source>Middle click accepts</source>
+        <translation>Midterklik accepterer</translation>
+    </message>
+    <message>
+        <source>Roll near the edge</source>
+        <translation>Rul nær kanten</translation>
+    </message>
+    <message>
+        <source>Use a 3D mouse</source>
+        <translation>Brug en 3D-mus</translation>
+    </message>
+    <message>
+        <source>3D mouse</source>
+        <translation>3D-mus</translation>
+    </message>
+    <message>
+        <source>Perspective camera</source>
+        <translation>Perspektivkamera</translation>
+    </message>
+    <message>
+        <source>Orthographic faces</source>
+        <translation>Ortografiske flader</translation>
+    </message>
+    <message>
+        <source>Orientation cube projection</source>
+        <translation>Orienteringsterningens projektion</translation>
+    </message>
+    <message>
+        <source>Orientation cube size</source>
+        <translation>Orienteringsterningens størrelse</translation>
+    </message>
+    <message>
+        <source>Orientation cube label height</source>
+        <translation>Orienteringsterningens etikethøjde</translation>
+    </message>
+    <message>
+        <source>Orientation cube style</source>
+        <translation>Orienteringsterningens stil</translation>
+    </message>
+    <message>
+        <source>Orientation cube</source>
+        <translation>Orienteringsterning</translation>
+    </message>
+    <message>
+        <source>Orientation cube position</source>
+        <translation>Orienteringsterningens placering</translation>
+    </message>
+    <message>
+        <source>Focal length</source>
+        <translation>Brændvidde</translation>
+    </message>
+    <message>
+        <source>Anaglyph 3D</source>
+        <translation>Anaglyph 3D</translation>
+    </message>
+    <message>
+        <source>Anaglyph focal length</source>
+        <translation>Brændvidde for anaglyf</translation>
+    </message>
+    <message>
+        <source>Stereo depth</source>
+        <translation>Stereodybde</translation>
+    </message>
+    <message>
+        <source>Stereo convergence</source>
+        <translation>Stereokonvergens</translation>
+    </message>
+    <message>
+        <source>View background</source>
+        <translation>Visningens baggrund</translation>
+    </message>
+    <message>
+        <source>Background top color</source>
+        <translation>Baggrundens topfarve</translation>
+    </message>
+    <message>
+        <source>Background bottom color</source>
+        <translation>Baggrundens bundfarve</translation>
+    </message>
+    <message>
+        <source>Ghost inactive components</source>
+        <translation>Nedton inaktive komponenter</translation>
+    </message>
+    <message>
+        <source>Pick the active component first</source>
+        <translation>Vælg den aktive komponent først</translation>
+    </message>
+    <message>
+        <source>Navigation bar</source>
+        <translation>Navigationslinje</translation>
+    </message>
+    <message>
+        <source>Small circles</source>
+        <translation>Små cirkler</translation>
+    </message>
+    <message>
+        <source>Origin style</source>
+        <translation>Origostil</translation>
+    </message>
+    <message>
+        <source>Origin size</source>
+        <translation>Origostørrelse</translation>
+    </message>
+    <message>
+        <source>Origin size in millimeters</source>
+        <translation>Origostørrelse i millimeter</translation>
+    </message>
+    <message>
+        <source>Origin plane names</source>
+        <translation>Navne på origoplaner</translation>
+    </message>
+    <message>
+        <source>Plane color</source>
+        <translation>Planfarve</translation>
+    </message>
+    <message>
+        <source>Default transparency</source>
+        <translation>Standard gennemsigtighed</translation>
+    </message>
+    <message>
+        <source>Hidden edge style</source>
+        <translation>Stil for skjulte kanter</translation>
+    </message>
+    <message>
+        <source>Body edge color</source>
+        <translation>Farve på legemers kanter</translation>
+    </message>
+    <message>
+        <source>Body edge width</source>
+        <translation>Bredde på legemers kanter</translation>
+    </message>
+    <message>
+        <source>Ignore body appearances in wireframe</source>
+        <translation>Ignorer legemers udseende i trådramme</translation>
+    </message>
+    <message>
+        <source>Brightness in Dark</source>
+        <translation>Lysstyrke i mørkt tema</translation>
+    </message>
+    <message>
+        <source>Light sources</source>
+        <translation>Lyskilder</translation>
+    </message>
+    <message>
+        <source>Visual style</source>
+        <translation>Visuel stil</translation>
+    </message>
+    <message>
+        <source>Component colors in the view</source>
+        <translation>Komponentfarver i visningen</translation>
+    </message>
+    <message>
+        <source>Component color grouping</source>
+        <translation>Gruppering af komponentfarver</translation>
+    </message>
+    <message>
+        <source>Grid</source>
+        <translation>Gitter</translation>
+    </message>
+    <message>
+        <source>Grid spacing</source>
+        <translation>Gitterafstand</translation>
+    </message>
+    <message>
+        <source>Snap to grid</source>
+        <translation>Fastgør til gitter</translation>
+    </message>
+    <message>
+        <source>Comment pins</source>
+        <translation>Kommentarnåle</translation>
+    </message>
+    <message>
+        <source>Click adds to the selection</source>
+        <translation>Klik føjer til markeringen</translation>
+    </message>
+    <message>
+        <source>Selection card lines</source>
+        <translation>Linjer på valgkortet</translation>
+    </message>
+    <message>
+        <source>Sketches through bodies</source>
+        <translation>Skitser gennem legemer</translation>
+    </message>
+    <message>
+        <source>Selection through bodies</source>
+        <translation>Markering gennem legemer</translation>
+    </message>
+    <message>
+        <source>Body cycle step</source>
+        <translation>Trin ved gennemløb af legemer</translation>
+    </message>
+    <message>
+        <source>Quick Snapshot format</source>
+        <translation>Format for hurtigbillede</translation>
+    </message>
+    <message>
+        <source>Used sketches under their features</source>
+        <translation>Brugte skitser under deres funktioner</translation>
+    </message>
+    <message>
+        <source>Sketch buttons on feature rows</source>
+        <translation>Skitseknapper på funktionsrækker</translation>
+    </message>
+    <message>
+        <source>Sketch button click</source>
+        <translation>Klik på skitseknap</translation>
+    </message>
+    <message>
+        <source>Activate button&apos;s place</source>
+        <translation>Placering af knappen Aktivér</translation>
+    </message>
+    <message>
+        <source>Show eye&apos;s place</source>
+        <translation>Placering af øjet Vis</translation>
+    </message>
+    <message>
+        <source>Browser row spacing</source>
+        <translation>Rækkeafstand i modeltræet</translation>
+    </message>
+    <message>
+        <source>Highlight the active component</source>
+        <translation>Fremhæv den aktive komponent</translation>
+    </message>
+    <message>
+        <source>Design policy in the Browser</source>
+        <translation>Designpolitik i modeltræet</translation>
+    </message>
+    <message>
+        <source>Timeline</source>
+        <translation>Tidslinje</translation>
+    </message>
+    <message>
+        <source>History row spacing</source>
+        <translation>Rækkeafstand i historikken</translation>
+    </message>
+    <message>
+        <source>Sketch steps</source>
+        <translation>Skitsetrin</translation>
+    </message>
+    <message>
+        <source>Subcomponents in the timeline</source>
+        <translation>Underkomponenter på tidslinjen</translation>
+    </message>
+    <message>
+        <source>Compact list on the Start page</source>
+        <translation>Kompakt liste på startsiden</translation>
+    </message>
+    <message>
+        <source>Start page view</source>
+        <translation>Startsidens visning</translation>
+    </message>
+    <message>
+        <source>Other unit in Measure</source>
+        <translation>Anden enhed i Mål</translation>
+    </message>
+    <message>
+        <source>Components in Measure</source>
+        <translation>X-, Y- og Z-dele i Mål</translation>
+    </message>
+    <message>
+        <source>Curvature comb</source>
+        <translation>Krumningskam</translation>
+    </message>
+    <message>
+        <source>Units of new designs</source>
+        <translation>Enheder for nye designs</translation>
+    </message>
+    <message>
+        <source>Temperature unit</source>
+        <translation>Temperaturenhed</translation>
+    </message>
+    <message>
+        <source>Decimals of sketch lengths</source>
+        <translation>Decimaler for skitselængder</translation>
+    </message>
+    <message>
+        <source>Import tolerance</source>
+        <translation>Importtolerance</translation>
+    </message>
+    <message>
+        <source>Board parts left out of the BOM</source>
+        <translation>Printkortdele, der er udeladt fra styklisten</translation>
+    </message>
+    <message>
+        <source>Copper of imported boards</source>
+        <translation>Kobber på importerede printkort</translation>
+    </message>
+    <message>
+        <source>Holes of imported boards</source>
+        <translation>Huller i importerede printkort</translation>
+    </message>
+    <message>
+        <source>Silkscreen of imported boards</source>
+        <translation>Silketryk på importerede printkort</translation>
+    </message>
+    <message>
+        <source>Stand-ins for missing board parts</source>
+        <translation>Erstatninger for manglende printkortdele</translation>
+    </message>
+    <message>
+        <source>Link imported designs</source>
+        <translation>Sammenkæd importerede designs</translation>
+    </message>
+    <message>
+        <source>History of imported assembly parts</source>
+        <translation>Historik for importerede samlingsdele</translation>
+    </message>
+    <message>
+        <source>Convert inserted meshes to solids</source>
+        <translation>Konvertér indsatte net til solide legemer</translation>
+    </message>
+    <message>
+        <source>Move inserted meshes to the origin</source>
+        <translation>Flyt indsatte net til origo</translation>
+    </message>
+    <message>
+        <source>Autosave</source>
+        <translation>Automatisk lagring</translation>
+    </message>
+    <message>
+        <source>Autosave interval</source>
+        <translation>Interval for automatisk lagring</translation>
+    </message>
+    <message>
+        <source>Open in the current window</source>
+        <translation>Åbn i det aktuelle vindue</translation>
+    </message>
+    <message>
+        <source>Open designs in</source>
+        <translation>Åbn designs i</translation>
+    </message>
+    <message>
+        <source>Quit when the last window closes</source>
+        <translation>Afslut, når det sidste vindue lukkes</translation>
+    </message>
+    <message>
+        <source>Lock open designs</source>
+        <translation>Lås åbne designs</translation>
+    </message>
+    <message>
+        <source>Idle after</source>
+        <translation>Inaktiv efter</translation>
+    </message>
+    <message>
+        <source>Where new designs are saved</source>
+        <translation>Hvor nye designs gemmes</translation>
+    </message>
+    <message>
+        <source>New design preset</source>
+        <translation>Forudindstilling for nyt design</translation>
+    </message>
+    <message>
+        <source>Ground first component</source>
+        <translation>Fastlås første komponent</translation>
+    </message>
+    <message>
+        <source>At start</source>
+        <translation>Ved start</translation>
+    </message>
+    <message>
+        <source>Order of switching designs</source>
+        <translation>Rækkefølge ved skift mellem designs</translation>
+    </message>
+    <message>
+        <source>Own design presets</source>
+        <translation>Egne designforudindstillinger</translation>
+    </message>
+    <message>
+        <source>Start page at launch</source>
+        <translation>Startside ved programstart</translation>
+    </message>
+    <message>
+        <source>Extrude starts with</source>
+        <translation>Ekstrudering begynder med</translation>
+    </message>
+    <message>
+        <source>Default distance</source>
+        <translation>Standardafstand</translation>
+    </message>
+    <message>
+        <source>Ctrl hides the preview</source>
+        <translation>Ctrl skjuler forhåndsvisningen</translation>
+    </message>
+    <message>
+        <source>Drop-down lists in Extrude</source>
+        <translation>Rullelister i Ekstrudér</translation>
+    </message>
+    <message>
+        <source>Suppliers&apos; region</source>
+        <translation>Leverandørernes region</translation>
+    </message>
+    <message>
+        <source>Suppliers&apos; shops</source>
+        <translation>Leverandørernes butikker</translation>
+    </message>
+    <message>
+        <source>Textures from the internet</source>
+        <translation>Teksturer fra internettet</translation>
+    </message>
+    <message>
+        <source>Texture resolution</source>
+        <translation>Teksturopløsning</translation>
+    </message>
+    <message>
+        <source>3D Print saves to a folder only</source>
+        <translation>3D-print gemmer kun i en mappe</translation>
+    </message>
+    <message>
+        <source>3D Print format</source>
+        <translation>Format for 3D-print</translation>
+    </message>
+    <message>
+        <source>3D Print refinement</source>
+        <translation>Finhed for 3D-print</translation>
+    </message>
+    <message>
+        <source>3D Print surface deviation</source>
+        <translation>Overfladeafvigelse for 3D-print</translation>
+    </message>
+    <message>
+        <source>3D Print normal deviation</source>
+        <translation>Normalafvigelse for 3D-print</translation>
+    </message>
+    <message>
+        <source>Reuse the slicer&apos;s window</source>
+        <translation>Genbrug slicerens vindue</translation>
+    </message>
+    <message>
+        <source>Merge into One Part</source>
+        <translation>Flet til én del</translation>
+    </message>
+    <message>
+        <source>Advanced print settings</source>
+        <translation>Avancerede printindstillinger</translation>
+    </message>
+    <message>
+        <source>Print analysis</source>
+        <translation>Printanalyse</translation>
+    </message>
+    <message>
+        <source>Own hole presets</source>
+        <translation>Egne hulforudindstillinger</translation>
+    </message>
+    <message>
+        <source>Keyboard shortcut</source>
+        <translation>Tastaturgenvej</translation>
+    </message>
+    <message>
+        <source>Navigation bar&apos;s commands</source>
+        <translation>Navigationslinjens kommandoer</translation>
+    </message>
+    <message>
+        <source>Toolbar and menu changes</source>
+        <translation>Ændringer af værktøjslinje og menuer</translation>
+    </message>
+    <message>
+        <source>Quick-access toolbar</source>
+        <translation>Værktøjslinjen Hurtig adgang</translation>
+    </message>
+    <message>
+        <source>Quick-access commands</source>
+        <translation>Kommandoer for hurtig adgang</translation>
+    </message>
+    <message>
+        <source>Quick-access toolbar&apos;s commands</source>
+        <translation>Kommandoer på værktøjslinjen Hurtig adgang</translation>
+    </message>
+    <message>
+        <source>Quick-access toolbar taken over</source>
+        <translation>Værktøjslinjen Hurtig adgang overtaget</translation>
+    </message>
+    <message>
+        <source>Pinned recent commands</source>
+        <translation>Fastgjorte seneste kommandoer</translation>
+    </message>
+    <message>
+        <source>Order of recent commands</source>
+        <translation>Rækkefølge af seneste kommandoer</translation>
+    </message>
+    <message>
+        <source>Scale to the first dimension</source>
+        <translation>Skalér til det første mål</translation>
+    </message>
+    <message>
+        <source>Click adds to the selection in sketches</source>
+        <translation>Klik føjer til markeringen i skitser</translation>
+    </message>
+    <message>
+        <source>Esc leaves an unchanged sketch</source>
+        <translation>Esc forlader en uændret skitse</translation>
+    </message>
+    <message>
+        <source>Show profiles when a sketch opens</source>
+        <translation>Vis profiler, når en skitse åbnes</translation>
+    </message>
+    <message>
+        <source>Project the face&apos;s edges</source>
+        <translation>Projicér fladens kanter</translation>
+    </message>
+    <message>
+        <source>Projected geometry</source>
+        <translation>Projiceret geometri</translation>
+    </message>
+    <message>
+        <source>Hide used sketches</source>
+        <translation>Skjul brugte skitser</translation>
+    </message>
+    <message>
+        <source>Fit when a sketch is edited</source>
+        <translation>Tilpas visningen, når en skitse redigeres</translation>
+    </message>
+    <message>
+        <source>Fit zoom</source>
+        <translation>Zoom ved tilpasning</translation>
+    </message>
+    <message>
+        <source>Look at the sketch when it opens</source>
+        <translation>Se lige på skitsen, når den åbnes</translation>
+    </message>
+    <message>
+        <source>Circle dimension</source>
+        <translation>Cirkelmål</translation>
+    </message>
+    <message>
+        <source>Own style of constrained curves</source>
+        <translation>Egen stil for begrænsede kurver</translation>
+    </message>
+    <message>
+        <source>Constrained curve color</source>
+        <translation>Farve på begrænsede kurver</translation>
+    </message>
+    <message>
+        <source>Constrained curve width</source>
+        <translation>Bredde på begrænsede kurver</translation>
+    </message>
+    <message>
+        <source>Fade bodies</source>
+        <translation>Dæmp legemer</translation>
+    </message>
+    <message>
+        <source>Show viewport size</source>
+        <translation>Vis visningsvinduets størrelse</translation>
+    </message>
+    <message>
+        <source>Hide planes while sketching</source>
+        <translation>Skjul planer under skitsering</translation>
+    </message>
+    <message>
+        <source>Show sketch points</source>
+        <translation>Vis skitsepunkter</translation>
+    </message>
+    <message>
+        <source>Show center points</source>
+        <translation>Vis centerpunkter</translation>
+    </message>
+    <message>
+        <source>Show Autoselect after sketching</source>
+        <translation>Vis Autoselect efter skitsering</translation>
+    </message>
+    <message>
+        <source>Link projected geometry</source>
+        <translation>Sammenkæd projiceret geometri</translation>
+    </message>
+    <message>
+        <source>Add constraints while drawing</source>
+        <translation>Tilføj begrænsninger under tegning</translation>
+    </message>
+    <message>
+        <source>Project body references as construction</source>
+        <translation>Projicér legemereferencer som konstruktion</translation>
+    </message>
+    <message>
+        <source>Profile fill color</source>
+        <translation>Profilens fyldfarve</translation>
+    </message>
+    <message>
+        <source>Profile fill opacity</source>
+        <translation>Profilfyldets dækkeevne</translation>
+    </message>
+    <message>
+        <source>Keep the selection after a constraint</source>
+        <translation>Behold markeringen efter en begrænsning</translation>
+    </message>
+    <message>
+        <source>Projected curve width</source>
+        <translation>Bredde på projicerede kurver</translation>
+    </message>
+    <message>
+        <source>Construction curve color</source>
+        <translation>Farve på konstruktionskurver</translation>
+    </message>
+    <message>
+        <source>Key that pauses alignment hints</source>
+        <translation>Tast, der sætter justeringstip på pause</translation>
+    </message>
+    <message>
+        <source>Dark value fields</source>
+        <translation>Mørke værdifelter</translation>
+    </message>
+    <message>
+        <source>Value field width</source>
+        <translation>Værdifeltets bredde</translation>
+    </message>
+    <message>
+        <source>Snap to alignment guides</source>
+        <translation>Fastgør til justeringshjælpelinjer</translation>
+    </message>
+    <message>
+        <source>Hide construction geometry of finished sketches</source>
+        <translation>Skjul konstruktionsgeometri i færdige skitser</translation>
+    </message>
+    <message>
+        <source>Decimals of sketch angles</source>
+        <translation>Decimaler for skitsevinkler</translation>
+    </message>
+    <message>
+        <source>Trim zeros of sketch angles</source>
+        <translation>Fjern nuller i skitsevinkler</translation>
+    </message>
+    <message>
+        <source>Trim zeros of sketch lengths</source>
+        <translation>Fjern nuller i skitselængder</translation>
+    </message>
+    <message>
+        <source>Sketch axes</source>
+        <translation>Skitseakser</translation>
+    </message>
+    <message>
+        <source>Sketch constraints shown</source>
+        <translation>Viste skitsebegrænsninger</translation>
+    </message>
+    <message>
+        <source>Sketch dimensions shown</source>
+        <translation>Viste skitsemål</translation>
+    </message>
+    <message>
+        <source>Sketch points shown</source>
+        <translation>Viste skitsepunkter</translation>
+    </message>
+    <message>
+        <source>Sketch open ends shown</source>
+        <translation>Viste åbne ender i skitser</translation>
+    </message>
+    <message>
+        <source>Sketch curvature comb</source>
+        <translation>Krumningskam i skitse</translation>
+    </message>
+    <message>
+        <source>Sketch dimension text</source>
+        <translation>Tekst for skitsemål</translation>
+    </message>
+    <message>
+        <source>Point alignment</source>
+        <translation>Punktjustering</translation>
+    </message>
+    <message>
+        <source>3D sketch curvature comb</source>
+        <translation>Krumningskam i 3D-skitse</translation>
+    </message>
+    <message>
+        <source>Sketch pen pointer</source>
+        <translation>Skitsepennens markør</translation>
+    </message>
+    <message>
+        <source>Sketch precision cross</source>
+        <translation>Præcisionskors i skitse</translation>
+    </message>
+    <message>
+        <source>Always show corners</source>
+        <translation>Vis altid hjørner</translation>
+    </message>
+    <message>
+        <source>Corner dot size</source>
+        <translation>Størrelse på hjørnepunkter</translation>
+    </message>
+    <message>
+        <source>Preview views while placing</source>
+        <translation>Forhåndsvis visninger under placering</translation>
+    </message>
+    <message>
+        <source>Classic drafting selection</source>
+        <translation>Klassisk tegnevalg</translation>
+    </message>
+    <message>
+        <source>Drafting backgrounds</source>
+        <translation>Baggrunde ved 2D-tegning</translation>
+    </message>
+    <message>
+        <source>Create Drawing&apos;s last choices</source>
+        <translation>Seneste valg i Opret tegning</translation>
+    </message>
+    <message>
+        <source>Joint&apos;s component</source>
+        <translation>Leddets komponent</translation>
+    </message>
+    <message>
+        <source>Warn when no component is grounded</source>
+        <translation>Advar, når ingen komponent er fastlåst</translation>
+    </message>
+    <message>
+        <source>Joint names by type</source>
+        <translation>Lednavne efter type</translation>
+    </message>
+    <message>
+        <source>Joint names follow the type</source>
+        <translation>Lednavne følger typen</translation>
+    </message>
+    <message>
+        <source>Motion link names by type</source>
+        <translation>Navne på bevægelseskoblinger efter type</translation>
+    </message>
+    <message>
+        <source>Motion link names follow the type</source>
+        <translation>Navne på bevægelseskoblinger følger typen</translation>
+    </message>
+    <message>
+        <source>Ask to activate a component</source>
+        <translation>Spørg, om en komponent skal aktiveres</translation>
+    </message>
+    <message>
+        <source>Warn after a drag</source>
+        <translation>Advar efter træk</translation>
+    </message>
+    <message>
+        <source>Component activation action</source>
+        <translation>Handling ved aktivering af komponent</translation>
+    </message>
+    <message>
+        <source>Edit in Place from a linked component&apos;s row</source>
+        <translation>Rediger på plads fra en sammenkædet komponents række</translation>
+    </message>
+    <message>
+        <source>Library sources</source>
+        <translation>Bibliotekets kilder</translation>
+    </message>
+    <message>
+        <source>Fetch libraries with git</source>
+        <translation>Hent biblioteker med git</translation>
+    </message>
+    <message>
+        <source>Docked panels</source>
+        <translation>Forankrede paneler</translation>
+    </message>
+    <message>
+        <source>Left column&apos;s split</source>
+        <translation>Venstre kolonnes opdeling</translation>
+    </message>
+    <message>
+        <source>Command panel width</source>
+        <translation>Kommandopanelets bredde</translation>
+    </message>
+    <message>
+        <source>Browser width</source>
+        <translation>Modeltræets bredde</translation>
+    </message>
+    <message>
+        <source>Inspector width</source>
+        <translation>Inspektørens bredde</translation>
+    </message>
+    <message>
+        <source>Projects card width</source>
+        <translation>Projektkortets bredde</translation>
+    </message>
+    <message>
+        <source>Projects panel width</source>
+        <translation>Projektpanelets bredde</translation>
+    </message>
+    <message>
+        <source>Projects panel</source>
+        <translation>Projektpanel</translation>
+    </message>
+    <message>
+        <source>Projects panel in the top bar</source>
+        <translation>Projektpanel i den øverste linje</translation>
+    </message>
+    <message>
+        <source>Drawing panel width</source>
+        <translation>Tegningspanelets bredde</translation>
+    </message>
+    <message>
+        <source>Configuration card folded</source>
+        <translation>Konfigurationskort foldet sammen</translation>
+    </message>
+    <message>
+        <source>Timeline hidden</source>
+        <translation>Tidslinje skjult</translation>
+    </message>
+    <message>
+        <source>Toolbar panel hidden</source>
+        <translation>Værktøjspanel skjult</translation>
+    </message>
+    <message>
+        <source>Command search width</source>
+        <translation>Kommandosøgningens bredde</translation>
+    </message>
+    <message>
+        <source>Default</source>
+        <translation>Standard</translation>
+    </message>
+    <message>
+        <source>On</source>
+        <translation>Til</translation>
+    </message>
+    <message>
+        <source>Off</source>
+        <translation>Fra</translation>
+    </message>
+    <message>
+        <source>None</source>
+        <translation>Ingen</translation>
+    </message>
+    <message>
+        <source>Custom</source>
+        <translation>Tilpasset</translation>
+    </message>
+</context>
+<context>
     <name>Settings</name>
+    <message>
+        <source>My Library&apos;s folder could not be written.</source>
+        <translation>Mappen til Mit bibliotek kunne ikke skrives.</translation>
+    </message>
     <message>
         <source>Preferences</source>
         <translation>Indstillinger</translation>
@@ -42637,6 +46677,10 @@ Holdes sammen, komponenterne får: %2</translation>
     <message>
         <source>Library sources</source>
         <translation>Bibliotekets kilder</translation>
+    </message>
+    <message>
+        <source>My Library: symbols and thread sizes</source>
+        <translation>Mit bibliotek: symboler og gevindstørrelser</translation>
     </message>
     <message>
         <source>Recent files</source>
@@ -42696,6 +46740,508 @@ Holdes sammen, komponenterne får: %2</translation>
     <message>
         <source>Sheet Height</source>
         <translation>Arkhøjde</translation>
+    </message>
+</context>
+<context>
+    <name>SimulationAero</name>
+    <message>
+        <source>The balance is not known: give the bodies materials or type a mass.</source>
+        <translation>Balancen er ikke kendt: giv legemerne materialer, eller skriv en masse.</translation>
+    </message>
+    <message>
+        <source>Stable: the center of gravity is %1 in front of the neutral point, %2 % of the mean chord.</source>
+        <translation>Stabilt: tyngdepunktet er %1 foran neutralpunktet, %2 % af middelkorden.</translation>
+    </message>
+    <message>
+        <source>Not stable: the center of gravity is %1 behind the neutral point, %2 % of the mean chord.</source>
+        <translation>Ikke stabilt: tyngdepunktet er %1 bag neutralpunktet, %2 % af middelkorden.</translation>
+    </message>
+    <message>
+        <source>Lift %1, drag %2, lift-to-drag ratio %3</source>
+        <translation>Opdrift %1, modstand %2, glidetal %3</translation>
+    </message>
+    <message>
+        <source>The lift is %1 times the weight</source>
+        <translation>Opdriften er %1 gange vægten</translation>
+    </message>
+    <message>
+        <source>%1 %2 %3</source>
+        <translation>%1 %2 %3</translation>
+    </message>
+    <message>
+        <source>nose up</source>
+        <translation>næsen op</translation>
+    </message>
+    <message>
+        <source>nose down</source>
+        <translation>næsen ned</translation>
+    </message>
+    <message>
+        <source>rolls to the right</source>
+        <translation>ruller til højre</translation>
+    </message>
+    <message>
+        <source>rolls to the left</source>
+        <translation>ruller til venstre</translation>
+    </message>
+    <message>
+        <source>nose to the right</source>
+        <translation>næsen til højre</translation>
+    </message>
+    <message>
+        <source>nose to the left</source>
+        <translation>næsen til venstre</translation>
+    </message>
+    <message>
+        <source>Balanced: nothing turns the aircraft</source>
+        <translation>I balance: intet drejer flyet</translation>
+    </message>
+    <message>
+        <source>Turning: %1</source>
+        <translation>Drejer: %1</translation>
+    </message>
+    <message>
+        <source>A part of the aircraft is past its stall</source>
+        <translation>En del af flyet er forbi sit stall</translation>
+    </message>
+    <message>
+        <source>The part nearest to its stall has %1 % of its lift left</source>
+        <translation>Den del, der er nærmest sit stall, har %1 % af sin opdrift tilbage</translation>
+    </message>
+    <message>
+        <source>Neutral point</source>
+        <translation>Neutralpunkt</translation>
+    </message>
+    <message>
+        <source>Center of gravity</source>
+        <translation>Tyngdepunkt</translation>
+    </message>
+    <message>
+        <source>Wanted center of gravity</source>
+        <translation>Ønsket tyngdepunkt</translation>
+    </message>
+    <message>
+        <source>%1 %2, angle of attack %3°</source>
+        <translation>%1 %2, indfaldsvinkel %3°</translation>
+    </message>
+    <message>
+        <source>%1, %2 %: chord %3 %4, twist %5°</source>
+        <translation>%1, %2 %: korde %3 %4, vridning %5°</translation>
+    </message>
+</context>
+<context>
+    <name>SimulationFatigue</name>
+    <message>
+        <source>%1 or more</source>
+        <translation>%1 eller mere</translation>
+    </message>
+    <message>
+        <source>without end</source>
+        <translation>ubegrænset</translation>
+    </message>
+    <message>
+        <source>under one cycle</source>
+        <translation>under én cyklus</translation>
+    </message>
+    <message>
+        <source>over %1</source>
+        <translation>over %1</translation>
+    </message>
+    <message>
+        <source>Smooth specimen&apos;s endurance limit</source>
+        <translation>Det glatte prøvelegemes udmattelsesgrænse</translation>
+    </message>
+    <message>
+        <source>Surface finish</source>
+        <translation>Overfladefinish</translation>
+    </message>
+    <message>
+        <source>Size</source>
+        <translation>Størrelse</translation>
+    </message>
+    <message>
+        <source>Kind of loading</source>
+        <translation>Lasttype</translation>
+    </message>
+    <message>
+        <source>Reliability</source>
+        <translation>Pålidelighed</translation>
+    </message>
+    <message>
+        <source>Notch</source>
+        <translation>Kærv</translation>
+    </message>
+    <message>
+        <source>Part&apos;s endurance limit</source>
+        <translation>Delens udmattelsesgrænse</translation>
+    </message>
+    <message>
+        <source>Life</source>
+        <translation>Levetid</translation>
+    </message>
+    <message>
+        <source>Lasts the load cycles</source>
+        <translation>Holder til lastcyklusserne</translation>
+    </message>
+    <message>
+        <source>%1 times</source>
+        <translation>%1 gange</translation>
+    </message>
+    <message>
+        <source>Damage</source>
+        <translation>Skade</translation>
+    </message>
+    <message>
+        <source>Fatigue safety factor</source>
+        <translation>Sikkerhedsfaktor mod udmattelse</translation>
+    </message>
+    <message>
+        <source>Safety factor against yielding</source>
+        <translation>Sikkerhedsfaktor mod flydning</translation>
+    </message>
+    <message>
+        <source>Largest von Mises stress</source>
+        <translation>Største von Mises-spænding</translation>
+    </message>
+    <message>
+        <source>Material</source>
+        <translation>Materiale</translation>
+    </message>
+    <message>
+        <source>Cycles</source>
+        <translation>Cyklusser</translation>
+    </message>
+    <message>
+        <source>Amplitude</source>
+        <translation>Amplitude</translation>
+    </message>
+    <message>
+        <source>Mean</source>
+        <translation>Middel</translation>
+    </message>
+    <message>
+        <source>Smooth specimen</source>
+        <translation>Glat prøvelegeme</translation>
+    </message>
+    <message>
+        <source>Part</source>
+        <translation>Del</translation>
+    </message>
+    <message>
+        <source>Stress amplitude (%1)</source>
+        <translation>Spændingsamplitude (%1)</translation>
+    </message>
+</context>
+<context>
+    <name>SimulationFlight</name>
+    <message>
+        <source>Shown %1 times faster than it is.</source>
+        <translation>Vises %1 gange hurtigere, end det er.</translation>
+    </message>
+    <message>
+        <source>Shown %1 times slower than it is.</source>
+        <translation>Vises %1 gange langsommere, end det er.</translation>
+    </message>
+    <message>
+        <source>Stalled</source>
+        <translation>I stall</translation>
+    </message>
+    <message>
+        <source>The flight ended: its motion became too fast to compute.</source>
+        <translation>Flyvningen sluttede: bevægelsen blev for hurtig til at beregne.</translation>
+    </message>
+    <message>
+        <source>The aircraft hit the ground at %1 %2.</source>
+        <translation>Flyet ramte jorden ved %1 %2.</translation>
+    </message>
+</context>
+<context>
+    <name>SimulationInfill</name>
+    <message numerus="yes">
+        <source>%n wall loop(s)</source>
+        <translation>
+            <numerusform>%n vægomgang</numerusform>
+            <numerusform>%n vægomgange</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>none</source>
+        <translation>ingen</translation>
+    </message>
+    <message>
+        <source>%1 %: %2 % of the infill</source>
+        <extracomment>%1 a zone&apos;s infill density, %2 its share of the infill&apos;s volume.</extracomment>
+        <translation>%1 %: %2 % af fyldet</translation>
+    </message>
+    <message>
+        <source>%1: no interior left</source>
+        <translation>%1: intet indre tilbage</translation>
+    </message>
+    <message>
+        <source>%1: heavier than the budget</source>
+        <translation>%1: tungere end budgettet</translation>
+    </message>
+    <message>
+        <source>%1 (chosen)</source>
+        <translation>%1 (valgt)</translation>
+    </message>
+    <message>
+        <source>%1: infill %2 %, stiffness %3, safety %4 material, %5 layers</source>
+        <extracomment>%1 the wall loops, %2 the mean infill density, %3 the stiffness beside the uniform infill&apos;s (1), %4 and %5 the lowest safety factors.</extracomment>
+        <translation>%1: fyld %2 %, stivhed %3, sikkerhed %4 materiale, %5 lag</translation>
+    </message>
+    <message>
+        <source>%1 % stiffer than uniform %2 % infill of the same mass</source>
+        <extracomment>%1 percent, %2 the uniform infill&apos;s density.</extracomment>
+        <translation>%1 % stivere end ensartet fyld på %2 % med samme masse</translation>
+    </message>
+    <message>
+        <source>%1 % less stiff than uniform %2 % infill of the same mass</source>
+        <translation>%1 % mindre stiv end ensartet fyld på %2 % med samme masse</translation>
+    </message>
+    <message>
+        <source>Material safety factor %1, lower than the uniform infill&apos;s %2</source>
+        <translation>Sikkerhedsfaktor for materialet %1, lavere end det ensartede fylds %2</translation>
+    </message>
+    <message>
+        <source>Material safety factor %1, uniform infill %2</source>
+        <translation>Sikkerhedsfaktor for materialet %1, ensartet fyld %2</translation>
+    </message>
+    <message>
+        <source>Layer adhesion safety factor %1, lower than the uniform infill&apos;s %2</source>
+        <translation>Sikkerhedsfaktor for lagvedhæftningen %1, lavere end det ensartede fylds %2</translation>
+    </message>
+    <message>
+        <source>Layer adhesion safety factor %1, uniform infill %2</source>
+        <translation>Sikkerhedsfaktor for lagvedhæftningen %1, ensartet fyld %2</translation>
+    </message>
+    <message>
+        <source>Estimated mass %1 g, filament %2 m</source>
+        <extracomment>%1 grams, %2 meters of filament.</extracomment>
+        <translation>Anslået masse %1 g, filament %2 m</translation>
+    </message>
+    <message>
+        <source>Optimized infill: %1</source>
+        <translation>Optimeret fyld: %1</translation>
+    </message>
+    <message>
+        <source>Wall loops tried:</source>
+        <translation>Afprøvede vægomgange:</translation>
+    </message>
+    <message>
+        <source>Stopped before the last count: Solve tries them all</source>
+        <translation>Standset før det sidste antal: Beregn prøver dem alle</translation>
+    </message>
+    <message>
+        <source>infill with %1 (%2 of %3), iteration %4</source>
+        <extracomment>%1 the wall loops tried now, %2 its number among the %3 counts, %4 the design iteration.</extracomment>
+        <translation>fyld med %1 (%2 af %3), iteration %4</translation>
+    </message>
+</context>
+<context>
+    <name>SimulationLegend</name>
+    <message>
+        <source>%1 or more</source>
+        <translation>%1 eller mere</translation>
+    </message>
+    <message>
+        <source>Min %1</source>
+        <translation>Min. %1</translation>
+    </message>
+    <message>
+        <source>Max %1</source>
+        <translation>Maks. %1</translation>
+    </message>
+    <message>
+        <source>Min not shown %1</source>
+        <translation>Min. ikke vist %1</translation>
+    </message>
+    <message>
+        <source>Min inside %1</source>
+        <translation>Min. indvendigt %1</translation>
+    </message>
+    <message>
+        <source>Max not shown %1</source>
+        <translation>Maks. ikke vist %1</translation>
+    </message>
+    <message>
+        <source>Max inside %1</source>
+        <translation>Maks. indvendigt %1</translation>
+    </message>
+    <message>
+        <source>lowest not shown: %1</source>
+        <translation>laveste ikke vist: %1</translation>
+    </message>
+    <message>
+        <source>lowest inside: %1</source>
+        <translation>laveste indvendigt: %1</translation>
+    </message>
+    <message>
+        <source>highest not shown: %1</source>
+        <translation>højeste ikke vist: %1</translation>
+    </message>
+    <message>
+        <source>highest inside: %1</source>
+        <translation>højeste indvendigt: %1</translation>
+    </message>
+    <message>
+        <source>%1 not reached</source>
+        <translation>%1 ikke nået</translation>
+    </message>
+    <message>
+        <source>%1 no value</source>
+        <translation>%1 ingen værdi</translation>
+    </message>
+    <message>
+        <source>%1 outside the bodies</source>
+        <translation>%1 uden for legemerne</translation>
+    </message>
+    <message>
+        <source>%1 cycles</source>
+        <translation>%1 cyklusser</translation>
+    </message>
+    <message>
+        <source>%1; beside: %2</source>
+        <translation>%1; ved siden af: %2</translation>
+    </message>
+    <message>
+        <source>Out of date: the design changed</source>
+        <translation>Forældet: designet er ændret</translation>
+    </message>
+    <message>
+        <source>Deformation ×%1</source>
+        <translation>Deformation ×%1</translation>
+    </message>
+    <message>
+        <source>Undeformed</source>
+        <translation>Udeformeret</translation>
+    </message>
+    <message>
+        <source>; fixed range</source>
+        <translation>; fast område</translation>
+    </message>
+    <message>
+        <source>; %1 bands</source>
+        <translation>; %1 bånd</translation>
+    </message>
+    <message>
+        <source>; gray: not known</source>
+        <translation>; grå: ukendt</translation>
+    </message>
+    <message>
+        <source>; out of date: the design changed</source>
+        <translation>; forældet: designet er ændret</translation>
+    </message>
+    <message>
+        <source>%1 to %2</source>
+        <translation>%1 til %2</translation>
+    </message>
+    <message>
+        <source>%1 to %2; %3</source>
+        <translation>%1 til %2; %3</translation>
+    </message>
+</context>
+<context>
+    <name>SimulationMesh</name>
+    <message>
+        <source>Every load case watched; %1 changed the most</source>
+        <translation>Alle lasttilfælde følges; %1 ændrede sig mest</translation>
+    </message>
+    <message>
+        <source>Still finer meshes would change it by about %1 %</source>
+        <translation>Endnu finere net ville ændre det med cirka %1 %</translation>
+    </message>
+    <message>
+        <source>A finer mesh could not be solved. The results are of the last one that was: %1</source>
+        <translation>Et finere net kunne ikke beregnes. Resultaterne er fra det sidste, der kunne: %1</translation>
+    </message>
+    <message>
+        <source>The mesh did not become finer where the result is read. Give the faces there a local size in Mesh Settings.</source>
+        <translation>Nettet blev ikke finere der, hvor resultatet aflæses. Giv fladerne der en lokal størrelse i Netindstillinger.</translation>
+    </message>
+</context>
+<context>
+    <name>SimulationModes</name>
+    <message>
+        <source>%1: ×%2, reversed</source>
+        <translation>%1: ×%2, omvendt</translation>
+    </message>
+    <message>
+        <source>%1: ×%2</source>
+        <translation>%1: ×%2</translation>
+    </message>
+    <message>
+        <source>%1: %2 Hz, rigid</source>
+        <translation>%1: %2 Hz, stivlegeme</translation>
+    </message>
+    <message>
+        <source>%1: %2 Hz</source>
+        <translation>%1: %2 Hz</translation>
+    </message>
+    <message>
+        <source>No buckling in the direction of the loads up to ×%1.</source>
+        <translation>Ingen knækning i lasternes retning op til ×%1.</translation>
+    </message>
+    <message>
+        <source>The multipliers are upper bounds, for a perfect shape that does not yield. Thin shells often buckle at a third of them.</source>
+        <translation>Multiplikatorerne er øvre grænser for en perfekt form, der ikke flyder. Tynde skaller knækker ofte ved en tredjedel af dem.</translation>
+    </message>
+</context>
+<context>
+    <name>SimulationNotice</name>
+    <message>
+        <source>MitCad Simulate is experimental: its results can be wrong. Do not size a real part, wing or machine by them alone. Check them by hand or with another program.</source>
+        <translation>MitCads simulering er eksperimentel: resultaterne kan være forkerte. Dimensionér ikke en rigtig del, vinge eller maskine ud fra dem alene. Kontrollér dem ved håndberegning eller med et andet program.</translation>
+    </message>
+    <message>
+        <source>MitCad Simulate is experimental: its results can be wrong. Do not size a real aircraft by them alone. Check them by hand or with another program.</source>
+        <translation>MitCads simulering er eksperimentel: resultaterne kan være forkerte. Dimensionér ikke et rigtigt fly ud fra dem alene. Kontrollér dem ved håndberegning eller med et andet program.</translation>
+    </message>
+    <message>
+        <source>Experimental: check these results</source>
+        <translation>Eksperimentelt: kontrollér disse resultater</translation>
+    </message>
+</context>
+<context>
+    <name>SimulationSteps</name>
+    <message>
+        <source>%1 %</source>
+        <translation>%1 %</translation>
+    </message>
+    <message>
+        <source>%1: %2</source>
+        <translation>%1: %2</translation>
+    </message>
+    <message numerus="yes">
+        <source>%1 to %2: %n iteration(s), residuals %3</source>
+        <translation>
+            <numerusform>%1 til %2: %n iteration, residualer %3</numerusform>
+            <numerusform>%1 til %2: %n iterationer, residualer %3</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>%1 to %2: did not converge, residuals %3</source>
+        <translation>%1 til %2: konvergerede ikke, residualer %3</translation>
+    </message>
+    <message>
+        <source>%1: %2 %3</source>
+        <translation>%1: %2 %3</translation>
+    </message>
+    <message>
+        <source>Displacement (%1)</source>
+        <translation>Flytning (%1)</translation>
+    </message>
+    <message>
+        <source>Load (%)</source>
+        <translation>Last (%)</translation>
+    </message>
+    <message>
+        <source>Largest von Mises stress %1 %2: %3 % of the tensile strength there (%4 %2)</source>
+        <translation>Største von Mises-spænding %1 %2: %3 % af trækstyrken der (%4 %2)</translation>
+    </message>
+    <message>
+        <source>Lowest tensile strength over the stress: %1</source>
+        <translation>Laveste trækstyrke i forhold til spændingen: %1</translation>
     </message>
 </context>
 <context>
@@ -43742,6 +48288,336 @@ Holdes sammen, komponenterne får: %2</translation>
     </message>
 </context>
 <context>
+    <name>Symbol</name>
+    <message>
+        <source>Electrical</source>
+        <translation>El</translation>
+    </message>
+    <message>
+        <source>Conductors</source>
+        <translation>Ledere</translation>
+    </message>
+    <message>
+        <source>Protection</source>
+        <translation>Beskyttelse</translation>
+    </message>
+    <message>
+        <source>Switching</source>
+        <translation>Kobling</translation>
+    </message>
+    <message>
+        <source>Controls</source>
+        <translation>Betjening</translation>
+    </message>
+    <message>
+        <source>Machines and Supplies</source>
+        <translation>Maskiner og forsyninger</translation>
+    </message>
+    <message>
+        <source>Components</source>
+        <translation>Komponenter</translation>
+    </message>
+    <message>
+        <source>Pneumatic</source>
+        <translation>Pneumatik</translation>
+    </message>
+    <message>
+        <source>Supply</source>
+        <translation>Forsyning</translation>
+    </message>
+    <message>
+        <source>Air Preparation</source>
+        <translation>Luftbehandling</translation>
+    </message>
+    <message>
+        <source>Flow Valves</source>
+        <translation>Strømningsventiler</translation>
+    </message>
+    <message>
+        <source>Directional Valves</source>
+        <translation>Retningsventiler</translation>
+    </message>
+    <message>
+        <source>Actuation</source>
+        <translation>Aktivering</translation>
+    </message>
+    <message>
+        <source>Drives</source>
+        <translation>Drev</translation>
+    </message>
+    <message>
+        <source>Vacuum</source>
+        <translation>Vakuum</translation>
+    </message>
+    <message>
+        <source>Conductor Junction</source>
+        <translation>Ledningsforbindelse</translation>
+    </message>
+    <message>
+        <source>Terminal</source>
+        <translation>Klemme</translation>
+    </message>
+    <message>
+        <source>Earth</source>
+        <translation>Jord</translation>
+    </message>
+    <message>
+        <source>Protective Earth</source>
+        <translation>Beskyttelsesjord</translation>
+    </message>
+    <message>
+        <source>Fuse</source>
+        <translation>Sikring</translation>
+    </message>
+    <message>
+        <source>Circuit Breaker</source>
+        <translation>Automatsikring</translation>
+    </message>
+    <message>
+        <source>Residual Current Device</source>
+        <translation>Fejlstrømsafbryder</translation>
+    </message>
+    <message>
+        <source>Overload Relay</source>
+        <translation>Overbelastningsrelæ</translation>
+    </message>
+    <message>
+        <source>Contactor and Relay Coil</source>
+        <translation>Kontaktor- og relæspole</translation>
+    </message>
+    <message>
+        <source>Make Contact</source>
+        <translation>Sluttekontakt</translation>
+    </message>
+    <message>
+        <source>Break Contact</source>
+        <translation>Brydekontakt</translation>
+    </message>
+    <message>
+        <source>Changeover Contact</source>
+        <translation>Skiftekontakt</translation>
+    </message>
+    <message>
+        <source>Isolator</source>
+        <translation>Adskiller</translation>
+    </message>
+    <message>
+        <source>Push Button</source>
+        <translation>Trykknap</translation>
+    </message>
+    <message>
+        <source>Emergency Stop</source>
+        <translation>Nødstop</translation>
+    </message>
+    <message>
+        <source>Selector Switch</source>
+        <translation>Drejeomskifter</translation>
+    </message>
+    <message>
+        <source>Limit Switch</source>
+        <translation>Endestopkontakt</translation>
+    </message>
+    <message>
+        <source>Proximity Switch</source>
+        <translation>Nærhedsføler</translation>
+    </message>
+    <message>
+        <source>Lamp</source>
+        <translation>Lampe</translation>
+    </message>
+    <message>
+        <source>Single-Phase Motor</source>
+        <translation>Enfaset motor</translation>
+    </message>
+    <message>
+        <source>Three-Phase Motor</source>
+        <translation>Trefaset motor</translation>
+    </message>
+    <message>
+        <source>Transformer</source>
+        <translation>Transformer</translation>
+    </message>
+    <message>
+        <source>Power Supply</source>
+        <translation>Strømforsyning</translation>
+    </message>
+    <message>
+        <source>Battery</source>
+        <translation>Batteri</translation>
+    </message>
+    <message>
+        <source>Resistor</source>
+        <translation>Modstand</translation>
+    </message>
+    <message>
+        <source>Capacitor</source>
+        <translation>Kondensator</translation>
+    </message>
+    <message>
+        <source>Inductor</source>
+        <translation>Spole</translation>
+    </message>
+    <message>
+        <source>Diode</source>
+        <translation>Diode</translation>
+    </message>
+    <message>
+        <source>LED</source>
+        <translation>Lysdiode</translation>
+    </message>
+    <message>
+        <source>Transistor</source>
+        <translation>Transistor</translation>
+    </message>
+    <message>
+        <source>Socket Outlet</source>
+        <translation>Stikkontakt</translation>
+    </message>
+    <message>
+        <source>Plug</source>
+        <translation>Stikprop</translation>
+    </message>
+    <message>
+        <source>Pressure Source</source>
+        <translation>Trykkilde</translation>
+    </message>
+    <message>
+        <source>Exhaust</source>
+        <translation>Afgang</translation>
+    </message>
+    <message>
+        <source>Silencer</source>
+        <translation>Lyddæmper</translation>
+    </message>
+    <message>
+        <source>Pressure Gauge</source>
+        <translation>Manometer</translation>
+    </message>
+    <message>
+        <source>Service Unit</source>
+        <translation>Luftbehandlingsenhed</translation>
+    </message>
+    <message>
+        <source>Filter</source>
+        <translation>Filter</translation>
+    </message>
+    <message>
+        <source>Pressure Regulator</source>
+        <translation>Trykregulator</translation>
+    </message>
+    <message>
+        <source>Lubricator</source>
+        <translation>Smøreapparat</translation>
+    </message>
+    <message>
+        <source>Shut-Off Valve</source>
+        <translation>Afspærringsventil</translation>
+    </message>
+    <message>
+        <source>Check Valve</source>
+        <translation>Kontraventil</translation>
+    </message>
+    <message>
+        <source>Throttle Valve</source>
+        <translation>Drøvleventil</translation>
+    </message>
+    <message>
+        <source>One-Way Flow Control Valve</source>
+        <translation>Drøvlekontraventil</translation>
+    </message>
+    <message>
+        <source>Quick Exhaust Valve</source>
+        <translation>Hurtigudluftningsventil</translation>
+    </message>
+    <message>
+        <source>Shuttle Valve</source>
+        <translation>Skifteventil</translation>
+    </message>
+    <message>
+        <source>2/2 Valve</source>
+        <translation>2/2-ventil</translation>
+    </message>
+    <message>
+        <source>3/2 Valve</source>
+        <translation>3/2-ventil</translation>
+    </message>
+    <message>
+        <source>5/2 Valve</source>
+        <translation>5/2-ventil</translation>
+    </message>
+    <message>
+        <source>5/3 Valve</source>
+        <translation>5/3-ventil</translation>
+    </message>
+    <message>
+        <source>Manual Actuation</source>
+        <translation>Manuel aktivering</translation>
+    </message>
+    <message>
+        <source>Button Actuation</source>
+        <translation>Knapaktivering</translation>
+    </message>
+    <message>
+        <source>Roller Actuation</source>
+        <translation>Rulleaktivering</translation>
+    </message>
+    <message>
+        <source>Spring Actuation</source>
+        <translation>Fjederaktivering</translation>
+    </message>
+    <message>
+        <source>Pilot Actuation</source>
+        <translation>Pilotaktivering</translation>
+    </message>
+    <message>
+        <source>Solenoid Actuation</source>
+        <translation>Magnetaktivering</translation>
+    </message>
+    <message>
+        <source>Single-Acting Cylinder</source>
+        <translation>Enkeltvirkende cylinder</translation>
+    </message>
+    <message>
+        <source>Double-Acting Cylinder</source>
+        <translation>Dobbeltvirkende cylinder</translation>
+    </message>
+    <message>
+        <source>Cushioned Cylinder</source>
+        <translation>Cylinder med endedæmpning</translation>
+    </message>
+    <message>
+        <source>Rotary Actuator</source>
+        <translation>Drejeaktuator</translation>
+    </message>
+    <message>
+        <source>Gripper</source>
+        <translation>Griber</translation>
+    </message>
+    <message>
+        <source>Air Motor</source>
+        <translation>Luftmotor</translation>
+    </message>
+    <message>
+        <source>Vacuum Ejector</source>
+        <translation>Vakuumejektor</translation>
+    </message>
+    <message>
+        <source>Suction Cup</source>
+        <translation>Sugekop</translation>
+    </message>
+</context>
+<context>
+    <name>SymbolLibrary</name>
+    <message>
+        <source>My Library</source>
+        <translation>Mit bibliotek</translation>
+    </message>
+    <message>
+        <source>This Design</source>
+        <translation>Dette design</translation>
+    </message>
+</context>
+<context>
     <name>SyncState</name>
     <message>
         <source>Waiting for the project&apos;s other server work…</source>
@@ -43827,6 +48703,194 @@ Holdes sammen, komponenterne får: %2</translation>
     <message>
         <source>%1, last sync %2</source>
         <translation>%1, sidste synkronisering %2</translation>
+    </message>
+</context>
+<context>
+    <name>ThermalTimes</name>
+    <message>
+        <source>Type the table as pairs of a time and a factor separated by semicolons: 0 1; 10 0.</source>
+        <translation>Skriv tabellen som par af en tid og en faktor adskilt af semikolon: 0 1; 10 0.</translation>
+    </message>
+    <message>
+        <source>Line %1 of the file is not a time and a factor.</source>
+        <translation>Linje %1 i filen er ikke en tid og en faktor.</translation>
+    </message>
+    <message>
+        <source>The file has no lines with a time and a factor.</source>
+        <translation>Filen har ingen linjer med en tid og en faktor.</translation>
+    </message>
+    <message>
+        <source>Highest of the whole time: %1 at %2</source>
+        <translation>Højeste i hele tidsrummet: %1 ved %2</translation>
+    </message>
+    <message>
+        <source>Lowest of the whole time: %1 at %2</source>
+        <translation>Laveste i hele tidsrummet: %1 ved %2</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n step(s) solved, %1 times kept</source>
+        <translation>
+            <numerusform>%n trin beregnet, %1 tidspunkter beholdt</numerusform>
+            <numerusform>%n trin beregnet, %1 tidspunkter beholdt</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Canceled at %1 of %2. Solve calculates it again from the start.</source>
+        <translation>Annulleret ved %1 af %2. Beregn beregner det igen fra starten.</translation>
+    </message>
+    <message>
+        <source>Time (%1)</source>
+        <translation>Tid (%1)</translation>
+    </message>
+    <message>
+        <source>Temperature (%1)</source>
+        <translation>Temperatur (%1)</translation>
+    </message>
+</context>
+<context>
+    <name>Trial</name>
+    <message>
+        <source>This is a trial package, but the file that says which trial it is cannot be used, so it runs as an ordinary MitCad. Install the trial again.</source>
+        <translation>Dette er en prøvepakke, men filen, der angiver, hvilken prøveversion det er, kan ikke bruges, så den kører som et almindeligt MitCad. Installer prøveversionen igen.</translation>
+    </message>
+</context>
+<context>
+    <name>TrialOffer</name>
+    <message>
+        <source>Sign &amp;In…</source>
+        <translation>Log &amp;ind…</translation>
+    </message>
+    <message>
+        <source>Signs in to MitCad Cloud and checks again</source>
+        <translation>Logger ind på MitCad Cloud og kontrollerer igen</translation>
+    </message>
+    <message>
+        <source>Open Trial &amp;Terms</source>
+        <translation>Åbn prøve&amp;vilkår</translation>
+    </message>
+    <message>
+        <source>Opens the page where the trial terms are accepted</source>
+        <translation>Åbner siden, hvor prøvevilkårene accepteres</translation>
+    </message>
+    <message>
+        <source>Open &amp;Trial Versions</source>
+        <translation>Åbn &amp;prøveversioner</translation>
+    </message>
+    <message>
+        <source>Opens your trial versions in MitCad Cloud</source>
+        <translation>Åbner dine prøveversioner i MitCad Cloud</translation>
+    </message>
+    <message>
+        <source>Open Release &amp;Page</source>
+        <translation>Åbn udgivelses&amp;side</translation>
+    </message>
+    <message>
+        <source>Opens the page of MitCad&apos;s releases</source>
+        <translation>Åbner siden med MitCads udgivelser</translation>
+    </message>
+    <message>
+        <source>Sign in to MitCad Cloud to get newer trial versions of the channel %1.</source>
+        <translation>Log ind på MitCad Cloud for at få nyere prøveversioner af kanalen %1.</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud is connected without an account. Sign in with an account to get newer trial versions of the channel %1.</source>
+        <translation>MitCad Cloud er forbundet uden en konto. Log ind med en konto for at få nyere prøveversioner af kanalen %1.</translation>
+    </message>
+    <message>
+        <source>Your account is not a member of the trial channel %1, or the channel has been removed. This trial version gets no newer versions.</source>
+        <translation>Din konto er ikke medlem af prøvekanalen %1, eller kanalen er blevet fjernet. Denne prøveversion får ingen nyere versioner.</translation>
+    </message>
+    <message>
+        <source>The trial channel %1 is closed. This trial version gets no newer versions.</source>
+        <translation>Prøvekanalen %1 er lukket. Denne prøveversion får ingen nyere versioner.</translation>
+    </message>
+    <message>
+        <source>Accept the trial terms in MitCad Cloud to get newer trial versions of the channel %1.</source>
+        <translation>Accepter prøvevilkårene i MitCad Cloud for at få nyere prøveversioner af kanalen %1.</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud gives no trial versions yet, as its trial terms have not been published.</source>
+        <translation>MitCad Cloud leverer endnu ingen prøveversioner, da prøvevilkårene ikke er offentliggjort.</translation>
+    </message>
+    <message>
+        <source>This trial version has been withdrawn, so do not rely on it for designs you need.</source>
+        <translation>Denne prøveversion er trukket tilbage, så brug den ikke til designs, du har brug for.</translation>
+    </message>
+    <message>
+        <source>The reason: %1</source>
+        <translation>Årsagen: %1</translation>
+    </message>
+    <message>
+        <source>MitCad %1 has been released since this trial version was made.</source>
+        <translation>MitCad %1 er udgivet, siden denne prøveversion blev lavet.</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;MitCad %1&lt;/b&gt; of %2 is available (this is %3).</source>
+        <translation>&lt;b&gt;MitCad %1&lt;/b&gt; fra %2 er tilgængelig (dette er %3).</translation>
+    </message>
+    <message>
+        <source>It is an untested build of the trial channel %1.</source>
+        <translation>Det er et utestet build fra prøvekanalen %1.</translation>
+    </message>
+    <message>
+        <source>It is a pre-release build of the trial channel %1.</source>
+        <translation>Det er et forhåndsbuild fra prøvekanalen %1.</translation>
+    </message>
+    <message>
+        <source>Its update information expired on %1, so MitCad does not install it; if that date has not passed, check the date of this computer.</source>
+        <translation>Dens opdateringsoplysninger udløb den %1, så MitCad installerer den ikke; hvis den dato ikke er passeret endnu, skal du kontrollere datoen på denne computer.</translation>
+    </message>
+    <message>
+        <source>There is no download for this computer yet.</source>
+        <translation>Der er endnu ingen download til denne computer.</translation>
+    </message>
+    <message>
+        <source>This trial version is installed for all users and does not update itself. Reinstall it for yourself only to get updates.</source>
+        <translation>Denne prøveversion er installeret for alle brugere og opdaterer ikke sig selv. Geninstaller den kun for dig selv for at få opdateringer.</translation>
+    </message>
+    <message>
+        <source>Download it from your trial versions in MitCad Cloud.</source>
+        <translation>Hent den fra dine prøveversioner i MitCad Cloud.</translation>
+    </message>
+    <message>
+        <source>You skipped this version.</source>
+        <translation>Du har springet denne version over.</translation>
+    </message>
+    <message>
+        <source>MitCad checks for updates once a day; Tools › Preferences turns that off.</source>
+        <translation>MitCad søger efter opdateringer én gang om dagen; Værktøjer › Indstillinger slår det fra.</translation>
+    </message>
+    <message>
+        <source>The update check failed: %1</source>
+        <translation>Opdateringskontrollen mislykkedes: %1</translation>
+    </message>
+    <message>
+        <source>Get it from its release page; it is installed beside this trial version.</source>
+        <translation>Hent den fra dens udgivelsesside; den installeres ved siden af denne prøveversion.</translation>
+    </message>
+    <message>
+        <source>MitCad %1 is the newest version of the trial channel %2.</source>
+        <translation>MitCad %1 er den nyeste version i prøvekanalen %2.</translation>
+    </message>
+    <message>
+        <source>MitCad %1 was not installed: it has been withdrawn.</source>
+        <translation>MitCad %1 blev ikke installeret: Den er trukket tilbage.</translation>
+    </message>
+    <message>
+        <source>MitCad %1 was not installed: the trial channel no longer has it. Check for updates again.</source>
+        <translation>MitCad %1 blev ikke installeret: Prøvekanalen har den ikke længere. Søg efter opdateringer igen.</translation>
+    </message>
+    <message>
+        <source>MitCad %1 was not installed: MitCad Cloud gave an answer this MitCad does not know.</source>
+        <translation>MitCad %1 blev ikke installeret: MitCad Cloud gav et svar, som dette MitCad ikke kender.</translation>
+    </message>
+    <message>
+        <source>MitCad %1 is an untested build. Do you want untested builds of this trial channel?</source>
+        <translation>MitCad %1 er et utestet build. Vil du have utestede builds fra denne prøvekanal?</translation>
+    </message>
+    <message>
+        <source>An untested build was made without running its tests. It can fail or damage a design, so keep copies of the designs you need. MitCad asks this once; your trial versions in MitCad Cloud turn untested builds off again.</source>
+        <translation>Et utestet build er lavet uden at køre dets test. Det kan gå ned eller beskadige et design, så behold kopier af de designs, du har brug for. MitCad spørger kun om dette én gang; du kan slå utestede builds fra igen under dine prøveversioner i MitCad Cloud.</translation>
     </message>
 </context>
 <context>
@@ -44258,6 +49322,14 @@ Holdes sammen, komponenterne får: %2</translation>
         <translation>Generelt</translation>
     </message>
     <message>
+        <source>Extrude</source>
+        <translation>Ekstrudér</translation>
+    </message>
+    <message>
+        <source>Design</source>
+        <translation>Design</translation>
+    </message>
+    <message>
         <source>Sketch</source>
         <translation>Skitse</translation>
     </message>
@@ -44438,10 +49510,6 @@ Holdes sammen, komponenterne får: %2</translation>
         <translation>Navigation</translation>
     </message>
     <message>
-        <source>Display</source>
-        <translation>Visning</translation>
-    </message>
-    <message>
         <source>Cache</source>
         <translation>Cache</translation>
     </message>
@@ -44450,12 +49518,24 @@ Holdes sammen, komponenterne får: %2</translation>
         <translation>Git</translation>
     </message>
     <message>
+        <source>How Open in MitCad links of web pages open</source>
+        <translation>Hvordan links af typen Åbn i MitCad på websider åbnes</translation>
+    </message>
+    <message>
+        <source>The assistants&apos; connections, and the folders and comments they may use</source>
+        <translation>Assistenternes forbindelser samt de mapper og kommentarer, de må bruge</translation>
+    </message>
+    <message>
         <source>Updates</source>
         <translation>Opdateringer</translation>
     </message>
     <message>
         <source>3D Print</source>
         <translation>3D-print</translation>
+    </message>
+    <message>
+        <source>How MitCad looks for new versions</source>
+        <translation>Hvordan MitCad søger efter nye versioner</translation>
     </message>
     <message>
         <source>Diagnostics</source>
@@ -44482,12 +49562,328 @@ Holdes sammen, komponenterne får: %2</translation>
         <translation>Samling</translation>
     </message>
     <message>
+        <source>Look</source>
+        <translation>Visning</translation>
+    </message>
+    <message>
+        <source>Work</source>
+        <translation>Arbejde</translation>
+    </message>
+    <message>
+        <source>Files</source>
+        <translation>Filer</translation>
+    </message>
+    <message>
+        <source>Input</source>
+        <translation>Input</translation>
+    </message>
+    <message>
+        <source>Connect</source>
+        <translation>Forbindelser</translation>
+    </message>
+    <message>
+        <source>Appearance</source>
+        <translation>Udseende</translation>
+    </message>
+    <message>
+        <source>How MitCad&apos;s windows look: theme, sizes, font, layout, menus and colors</source>
+        <translation>Hvordan MitCads vinduer ser ud: tema, størrelser, skrifttype, layout, menuer og farver</translation>
+    </message>
+    <message>
+        <source>3D View</source>
+        <translation>3D-visning</translation>
+    </message>
+    <message>
+        <source>How the modeling view draws the model: camera, cube, environment, edges and planes</source>
+        <translation>Hvordan modelleringsvisningen tegner modellen: kamera, terning, miljø, kanter og planer</translation>
+    </message>
+    <message>
+        <source>Browser and Timeline</source>
+        <translation>Modeltræ og tidslinje</translation>
+    </message>
+    <message>
+        <source>What the Browser and the timeline show, and how their rows look</source>
+        <translation>Hvad modeltræet og tidslinjen viser, og hvordan deres rækker ser ud</translation>
+    </message>
+    <message>
+        <source>Graphics</source>
+        <translation>Grafik</translation>
+    </message>
+    <message>
+        <source>This computer&apos;s graphics: the render device and the smoothing of edges</source>
+        <translation>Denne computers grafik: gengivelsesenheden og udjævningen af kanter</translation>
+    </message>
+    <message>
+        <source>The language, what MitCad does when it starts, and how designs open</source>
+        <translation>Sproget, hvad MitCad gør ved start, og hvordan designs åbnes</translation>
+    </message>
+    <message>
+        <source>Units, import tolerance, the distance new features start with, and picking</source>
+        <translation>Enheder, importtolerance, den afstand nye funktioner starter med, og valg ved klik</translation>
+    </message>
+    <message>
+        <source>How sketches open and finish, draw, dimension and look</source>
+        <translation>Hvordan skitser åbnes og afsluttes, tegnes, målsættes og ser ud</translation>
+    </message>
+    <message>
+        <source>Joints and motion links, component activation, and the folders assemblies search</source>
+        <translation>Led og bevægelseslinks, aktivering af komponenter og de mapper, samlinger søger i</translation>
+    </message>
+    <message>
+        <source>Drawings</source>
+        <translation>Tegninger</translation>
+    </message>
+    <message>
+        <source>How drawings are picked in and show their corners, and the colors they lie on</source>
+        <translation>Hvordan der vælges i tegninger, hvordan deres hjørner vises, og hvilke farver de ligger på</translation>
+    </message>
+    <message>
+        <source>The program 3D prints are sent to</source>
+        <translation>Programmet, som 3D-print sendes til</translation>
+    </message>
+    <message>
+        <source>The Extrude card&apos;s settings: the operation it starts with and how options show</source>
+        <translation>Ekstruderingskortets indstillinger: den operation, det starter med, og hvordan valgmuligheder vises</translation>
+    </message>
+    <message>
+        <source>Selection card</source>
+        <translation>Valgkort</translation>
+    </message>
+    <message>
+        <source>The lines the selection card shows about what is selected</source>
+        <translation>De linjer, valgkortet viser om det, der er valgt</translation>
+    </message>
+    <message>
+        <source>Files and Saving</source>
+        <translation>Filer og lagring</translation>
+    </message>
+    <message>
+        <source>Recovery data, saving and locking designs, and the format of snapshots</source>
+        <translation>Gendannelsesdata, lagring og låsning af designs samt formatet for snapshots</translation>
+    </message>
+    <message>
+        <source>Git remotes, the author of versions, and live connections to brokers</source>
+        <translation>Git-fjernlagre, versionernes forfatter og liveforbindelser til brokere</translation>
+    </message>
+    <message>
+        <source>Where computed results are kept, and how much of them</source>
+        <translation>Hvor beregnede resultater gemmes, og hvor mange af dem</translation>
+    </message>
+    <message>
+        <source>The folders and online sources Edit Appearances takes textures from</source>
+        <translation>De mapper og onlinekilder, som Rediger udseende henter teksturer fra</translation>
+    </message>
+    <message>
+        <source>The folders of font files for sketch text</source>
+        <translation>Mapperne med skrifttypefiler til skitsetekst</translation>
+    </message>
+    <message>
+        <source>Your region, and the shops the supplier filters start with</source>
+        <translation>Din region og de butikker, leverandørfiltrene starter med</translation>
+    </message>
+    <message>
+        <source>How the mouse, the trackpad, the keys and a 3D mouse move the view</source>
+        <translation>Hvordan musen, pegefeltet, tasterne og en 3D-mus flytter visningen</translation>
+    </message>
+    <message>
         <source>MitCad Cloud</source>
         <translation>MitCad Cloud</translation>
     </message>
     <message>
+        <source>Your MitCad Cloud connection, account and terms</source>
+        <translation>Din MitCad Cloud-forbindelse, din konto og vilkårene</translation>
+    </message>
+    <message>
+        <source>Sync</source>
+        <translation>Synkronisér</translation>
+    </message>
+    <message>
+        <source>This computer&apos;s settings synced through MitCad Cloud</source>
+        <translation>Denne computers indstillinger, der synkroniseres via MitCad Cloud</translation>
+    </message>
+    <message>
         <source>Links</source>
         <translation>Links</translation>
+    </message>
+    <message>
+        <source>The debug log that a problem report can include</source>
+        <translation>Fejlsøgningsloggen, som en problemrapport kan indeholde</translation>
+    </message>
+    <message>
+        <source>Theme</source>
+        <translation>Tema</translation>
+    </message>
+    <message>
+        <source>Size and font</source>
+        <translation>Størrelse og skrifttype</translation>
+    </message>
+    <message>
+        <source>Layout</source>
+        <translation>Layout</translation>
+    </message>
+    <message>
+        <source>Menus and toolbars</source>
+        <translation>Menuer og værktøjslinjer</translation>
+    </message>
+    <message>
+        <source>Colors</source>
+        <translation>Farver</translation>
+    </message>
+    <message>
+        <source>Pointer and hints</source>
+        <translation>Markør og tip</translation>
+    </message>
+    <message>
+        <source>Camera</source>
+        <translation>Kamera</translation>
+    </message>
+    <message>
+        <source>Orientation cube</source>
+        <translation>Orienteringsterning</translation>
+    </message>
+    <message>
+        <source>Environment</source>
+        <translation>Miljø</translation>
+    </message>
+    <message>
+        <source>Light sources</source>
+        <translation>Lyskilder</translation>
+    </message>
+    <message>
+        <source>Edges and bodies</source>
+        <translation>Kanter og legemer</translation>
+    </message>
+    <message>
+        <source>Origin and planes</source>
+        <translation>Origo og planer</translation>
+    </message>
+    <message>
+        <source>In the view</source>
+        <translation>I visningen</translation>
+    </message>
+    <message>
+        <source>Screen</source>
+        <translation>Skærm</translation>
+    </message>
+    <message>
+        <source>Browser</source>
+        <translation>Modeltræ</translation>
+    </message>
+    <message>
+        <source>Active component</source>
+        <translation>Aktiv komponent</translation>
+    </message>
+    <message>
+        <source>Timeline</source>
+        <translation>Tidslinje</translation>
+    </message>
+    <message>
+        <source>Rendering</source>
+        <translation>Gengivelse</translation>
+    </message>
+    <message>
+        <source>Simulation</source>
+        <translation>Simulering</translation>
+    </message>
+    <message>
+        <source>Language</source>
+        <translation>Sprog</translation>
+    </message>
+    <message>
+        <source>Start and quit</source>
+        <translation>Start og afslutning</translation>
+    </message>
+    <message>
+        <source>Windows and tabs</source>
+        <translation>Vinduer og faner</translation>
+    </message>
+    <message>
+        <source>Units</source>
+        <translation>Enheder</translation>
+    </message>
+    <message>
+        <source>New designs</source>
+        <translation>Nye designs</translation>
+    </message>
+    <message>
+        <source>Import</source>
+        <translation>Import</translation>
+    </message>
+    <message>
+        <source>Commands</source>
+        <translation>Kommandoer</translation>
+    </message>
+    <message>
+        <source>Picking</source>
+        <translation>Valg ved klik</translation>
+    </message>
+    <message>
+        <source>Opening and finishing</source>
+        <translation>Åbning og afslutning</translation>
+    </message>
+    <message>
+        <source>Drawing</source>
+        <translation>Tegning af skitser</translation>
+    </message>
+    <message>
+        <source>Selection</source>
+        <translation>Markering</translation>
+    </message>
+    <message>
+        <source>Dimensions and values</source>
+        <translation>Mål og værdier</translation>
+    </message>
+    <message>
+        <source>Pointer</source>
+        <translation>Markør</translation>
+    </message>
+    <message>
+        <source>Joints and motion links</source>
+        <translation>Led og bevægelseslinks</translation>
+    </message>
+    <message>
+        <source>Components</source>
+        <translation>Komponenter</translation>
+    </message>
+    <message>
+        <source>Folders</source>
+        <translation>Mapper</translation>
+    </message>
+    <message>
+        <source>Views</source>
+        <translation>Visninger</translation>
+    </message>
+    <message>
+        <source>Corners</source>
+        <translation>Hjørner</translation>
+    </message>
+    <message>
+        <source>Backgrounds</source>
+        <translation>Baggrunde</translation>
+    </message>
+    <message>
+        <source>Lines shown</source>
+        <translation>Viste linjer</translation>
+    </message>
+    <message>
+        <source>Recovery</source>
+        <translation>Gendannelse</translation>
+    </message>
+    <message>
+        <source>Saving</source>
+        <translation>Lagring</translation>
+    </message>
+    <message>
+        <source>Snapshots</source>
+        <translation>Snapshots</translation>
+    </message>
+    <message>
+        <source>Active time</source>
+        <translation>Aktiv tid</translation>
+    </message>
+    <message>
+        <source>Default distance, which Extrude, Chamfer and Offset start with, is on the Design page.</source>
+        <translation>Standardafstanden, som Ekstrudér, Affas og Forskydning starter med, findes på siden Design.</translation>
     </message>
 </context>
 <context>
@@ -46945,8 +52341,8 @@ Holdes sammen, komponenterne får: %2</translation>
         <translation>Åbner MitCad&apos;s Ko-fi side</translation>
     </message>
     <message>
-        <source>Hides this button; Preferences › Display shows it again</source>
-        <translation>Skjuler denne knap; Indstillinger › Visning viser den igen</translation>
+        <source>Hides this button; Preferences › Appearance shows it again</source>
+        <translation>Skjuler denne knap; Indstillinger › Udseende viser den igen</translation>
     </message>
 </context>
 <context>
@@ -47181,6 +52577,10 @@ Holdes sammen, komponenterne får: %2</translation>
     <message>
         <source>the Center of Mass marker</source>
         <translation>Center for Mass markør</translation>
+    </message>
+    <message>
+        <source>simulation study %1</source>
+        <translation>simuleringsstudie %1</translation>
     </message>
     <message>
         <source>setup %1 with its operations</source>
@@ -47891,6 +53291,10 @@ Holdes sammen, komponenterne får: %2</translation>
         <translation>Ny symmetrikontrol</translation>
     </message>
     <message>
+        <source>New Surface Type Analysis</source>
+        <translation>Ny overfladetypeanalyse</translation>
+    </message>
+    <message>
         <source>New Joint</source>
         <translation>Nyt led</translation>
     </message>
@@ -47979,6 +53383,10 @@ Holdes sammen, komponenterne får: %2</translation>
         <translation>Rediger symmetrikontrol</translation>
     </message>
     <message>
+        <source>Edit Surface Type Analysis</source>
+        <translation>Redigér overfladetypeanalyse</translation>
+    </message>
+    <message>
         <source>Edit Section Analysis</source>
         <translation>Rediger snitanalyse</translation>
     </message>
@@ -47989,6 +53397,54 @@ Holdes sammen, komponenterne får: %2</translation>
     <message>
         <source>New Motion Link</source>
         <translation>Ny bevægelseskobling</translation>
+    </message>
+    <message>
+        <source>New Study</source>
+        <translation>Nyt studie</translation>
+    </message>
+    <message>
+        <source>Edit Study</source>
+        <translation>Redigér studie</translation>
+    </message>
+    <message>
+        <source>Check</source>
+        <translation>Kontrollér</translation>
+    </message>
+    <message>
+        <source>Solve</source>
+        <translation>Beregn</translation>
+    </message>
+    <message>
+        <source>Show Results</source>
+        <translation>Vis resultater</translation>
+    </message>
+    <message>
+        <source>Find Contacts</source>
+        <translation>Find kontakter</translation>
+    </message>
+    <message>
+        <source>Find Bolts</source>
+        <translation>Find bolte</translation>
+    </message>
+    <message>
+        <source>Use Body&apos;s Own Material</source>
+        <translation>Brug legemets eget materiale</translation>
+    </message>
+    <message>
+        <source>Compare Results</source>
+        <translation>Sammenlign resultater</translation>
+    </message>
+    <message>
+        <source>Use These Values</source>
+        <translation>Brug disse værdier</translation>
+    </message>
+    <message>
+        <source>Make Elastic</source>
+        <translation>Gør elastisk</translation>
+    </message>
+    <message>
+        <source>Make Solid</source>
+        <translation>Gør massivt</translation>
     </message>
     <message>
         <source>New Motion Study</source>
@@ -48150,6 +53606,10 @@ Holdes sammen, komponenterne får: %2</translation>
         <translation>Kopiér først en opspænding</translation>
     </message>
     <message>
+        <source>Insert Setup Template…</source>
+        <translation>Indsæt opspændingsskabelon…</translation>
+    </message>
+    <message>
         <source>Generate</source>
         <translation>Generer</translation>
     </message>
@@ -48222,6 +53682,26 @@ Holdes sammen, komponenterne får: %2</translation>
         <translation>Simulér fra råemne</translation>
     </message>
     <message>
+        <source>Setup Sheet (All Setups)…</source>
+        <translation>Opspændingsark (alle opspændinger)…</translation>
+    </message>
+    <message>
+        <source>Add a setup first</source>
+        <translation>Tilføj først en opspænding</translation>
+    </message>
+    <message>
+        <source>Save Setup as Template…</source>
+        <translation>Gem opspænding som skabelon…</translation>
+    </message>
+    <message>
+        <source>Templates are for mill setups</source>
+        <translation>Skabeloner er til fræseopspændinger</translation>
+    </message>
+    <message>
+        <source>Insert Template…</source>
+        <translation>Indsæt skabelon…</translation>
+    </message>
+    <message>
         <source>Edit Pattern…</source>
         <translation>Rediger værktøjsstimønster…</translation>
     </message>
@@ -48260,6 +53740,14 @@ Holdes sammen, komponenterne får: %2</translation>
     <message>
         <source>Paste After</source>
         <translation>Indsæt efter</translation>
+    </message>
+    <message>
+        <source>Save as Template…</source>
+        <translation>Gem som skabelon…</translation>
+    </message>
+    <message>
+        <source>Insert Template After…</source>
+        <translation>Indsæt skabelon efter…</translation>
     </message>
     <message>
         <source>New Operation After</source>
@@ -49111,6 +54599,10 @@ Fortryd tager redigeringen og opdelingen tilbage sammen.</translation>
         <translation>; dens resultat er i %1</translation>
     </message>
     <message>
+        <source>%1: zones of %2 printed with infill of %3</source>
+        <translation>%1: zoner af %2 printet med et fyld på %3</translation>
+    </message>
+    <message>
         <source>crease table</source>
         <translation>Foldebord</translation>
     </message>
@@ -49258,6 +54750,296 @@ Fortryd tager redigeringen og opdelingen tilbage sammen.</translation>
     <message>
         <source>%1: suppressed, rolled back or gone</source>
         <translation>%1: undertrykt, rullet tilbage eller væk</translation>
+    </message>
+    <message>
+        <source>Simulation Studies</source>
+        <translation>Simuleringsstudier</translation>
+    </message>
+    <message numerus="yes">
+        <source>%1: thermal analysis of %n body(s)</source>
+        <translation>
+            <numerusform>%1: termisk analyse af %n legeme</numerusform>
+            <numerusform>%1: termisk analyse af %n legemer</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%1: thermal stress analysis of %n body(s)</source>
+        <translation>
+            <numerusform>%1: termisk spændingsanalyse af %n legeme</numerusform>
+            <numerusform>%1: termisk spændingsanalyse af %n legemer</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%1: nonlinear analysis of %n body(s)</source>
+        <translation>
+            <numerusform>%1: ikke-lineær analyse af %n legeme</numerusform>
+            <numerusform>%1: ikke-lineær analyse af %n legemer</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%1: topology optimization of %n body(s)</source>
+        <translation>
+            <numerusform>%1: topologioptimering af %n legeme</numerusform>
+            <numerusform>%1: topologioptimering af %n legemer</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%1: print strength of %n body(s)</source>
+        <translation>
+            <numerusform>%1: printstyrke for %n legeme</numerusform>
+            <numerusform>%1: printstyrke for %n legemer</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%1: aerodynamics of an aircraft of %n body(s)</source>
+        <translation>
+            <numerusform>%1: aerodynamik for et fly af %n legeme</numerusform>
+            <numerusform>%1: aerodynamik for et fly af %n legemer</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%1: propeller performance of %n body(s)</source>
+        <translation>
+            <numerusform>%1: propelydelse for %n legeme</numerusform>
+            <numerusform>%1: propelydelse for %n legemer</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%1: pump performance of %n body(s)</source>
+        <translation>
+            <numerusform>%1: pumpeydelse for %n legeme</numerusform>
+            <numerusform>%1: pumpeydelse for %n legemer</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%1: airflow past %n body(s)</source>
+        <translation>
+            <numerusform>%1: luftstrømning forbi %n legeme</numerusform>
+            <numerusform>%1: luftstrømning forbi %n legemer</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>%1: fatigue under the loads of %2</source>
+        <translation>%1: udmattelse under lasterne i %2</translation>
+    </message>
+    <message numerus="yes">
+        <source>%1: static analysis of %n body(s)</source>
+        <translation>
+            <numerusform>%1: statisk analyse af %n legeme</numerusform>
+            <numerusform>%1: statisk analyse af %n legemer</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>; ready to solve</source>
+        <translation>; klar til beregning</translation>
+    </message>
+    <message>
+        <source>; not ready: %1</source>
+        <translation>; ikke klar: %1</translation>
+    </message>
+    <message>
+        <source>; lowest safety factors: material %1, layer adhesion %2</source>
+        <translation>; laveste sikkerhedsfaktorer: materiale %1, lagvedhæftning %2</translation>
+    </message>
+    <message>
+        <source>; lowest safety factors before the last change: material %1, layer adhesion %2</source>
+        <translation>; laveste sikkerhedsfaktorer før den seneste ændring: materiale %1, lagvedhæftning %2</translation>
+    </message>
+    <message>
+        <source>; before the last change: %1</source>
+        <translation>; før den seneste ændring: %1</translation>
+    </message>
+    <message>
+        <source> (not checked at this speed and size)</source>
+        <translation> (ikke kontrolleret ved denne hastighed og størrelse)</translation>
+    </message>
+    <message>
+        <source>%1 %2 (study&apos;s own)</source>
+        <translation>%1 %2 (studiets eget)</translation>
+    </message>
+    <message>
+        <source>%1 %2</source>
+        <translation>%1 %2</translation>
+    </message>
+    <message>
+        <source>; materials: %1</source>
+        <translation>; materialer: %1</translation>
+    </message>
+    <message>
+        <source>Hide the study&apos;s results</source>
+        <translation>Skjul studiets resultater</translation>
+    </message>
+    <message>
+        <source>Show the study&apos;s results</source>
+        <translation>Vis studiets resultater</translation>
+    </message>
+    <message>
+        <source>%1: %2 (study&apos;s own)</source>
+        <translation>%1: %2 (studiets eget)</translation>
+    </message>
+    <message>
+        <source>%1: %2</source>
+        <translation>%1: %2</translation>
+    </message>
+    <message>
+        <source>%1 uses %2 in this study only; its own material, %3, stays</source>
+        <translation>%1 bruger kun %2 i dette studie; dets eget materiale, %3, bevares</translation>
+    </message>
+    <message>
+        <source>%1 uses its own material, %2</source>
+        <translation>%1 bruger sit eget materiale, %2</translation>
+    </message>
+    <message>
+        <source>%1: a load case with %2</source>
+        <translation>%1: et lasttilfælde med %2</translation>
+    </message>
+    <message>
+        <source>separating contact</source>
+        <translation>adskillelig kontakt</translation>
+    </message>
+    <message>
+        <source>frictionless contact</source>
+        <translation>friktionsfri kontakt</translation>
+    </message>
+    <message>
+        <source>friction contact, coefficient %1</source>
+        <translation>friktionskontakt, koefficient %1</translation>
+    </message>
+    <message>
+        <source>bonded contact</source>
+        <translation>fast forbundet kontakt</translation>
+    </message>
+    <message>
+        <source>%1: %2, found automatically</source>
+        <translation>%1: %2, fundet automatisk</translation>
+    </message>
+    <message>
+        <source>; suppressed</source>
+        <translation>; undertrykt</translation>
+    </message>
+    <message>
+        <source>%1: bolt connector</source>
+        <translation>%1: boltforbindelse</translation>
+    </message>
+    <message>
+        <source>%1: bolt body</source>
+        <translation>%1: boltlegeme</translation>
+    </message>
+    <message>
+        <source>, preloaded by a force</source>
+        <translation>, forspændt med en kraft</translation>
+    </message>
+    <message>
+        <source>, preloaded by a shortening</source>
+        <translation>, forspændt med en forkortelse</translation>
+    </message>
+    <message>
+        <source>; found automatically</source>
+        <translation>; fundet automatisk</translation>
+    </message>
+    <message>
+        <source>; %1, found automatically</source>
+        <translation>; %1, fundet automatisk</translation>
+    </message>
+    <message>
+        <source>bilinear hardening from the material&apos;s yield strength</source>
+        <translation>bilineær hærdning fra materialets flydespænding</translation>
+    </message>
+    <message>
+        <source>bilinear hardening</source>
+        <translation>bilineær hærdning</translation>
+    </message>
+    <message>
+        <source>hardening along the material&apos;s stress–strain curve</source>
+        <translation>hærdning langs materialets spænding-tøjning-kurve</translation>
+    </message>
+    <message>
+        <source>hardening along the study&apos;s stress–strain curve</source>
+        <translation>hærdning langs studiets spænding-tøjning-kurve</translation>
+    </message>
+    <message>
+        <source>no law</source>
+        <translation>ingen lov</translation>
+    </message>
+    <message>
+        <source>%1: plastic, %2</source>
+        <translation>%1: plastisk, %2</translation>
+    </message>
+    <message>
+        <source>; %1</source>
+        <translation>; %1</translation>
+    </message>
+    <message>
+        <source>%1: shell, %2 mm thick</source>
+        <translation>%1: skal, %2 mm tyk</translation>
+    </message>
+    <message>
+        <source>%1: shell, as thick as its sheet metal</source>
+        <translation>%1: skal, så tyk som dens metalplade</translation>
+    </message>
+    <message>
+        <source>%1: beam, pinned ends</source>
+        <translation>%1: bjælke, ender med charnier</translation>
+    </message>
+    <message>
+        <source>%1: beam</source>
+        <translation>%1: bjælke</translation>
+    </message>
+    <message>
+        <source>pinned</source>
+        <translation>charnier</translation>
+    </message>
+    <message>
+        <source>sliding</source>
+        <translation>glidende</translation>
+    </message>
+    <message>
+        <source>rigid</source>
+        <translation>stiv</translation>
+    </message>
+    <message>
+        <source>%1 %2 to %3</source>
+        <translation>%1 %2 til %3</translation>
+    </message>
+    <message>
+        <source>; joints: %1</source>
+        <translation>; samlinger: %1</translation>
+    </message>
+    <message>
+        <source>%1: a wing</source>
+        <translation>%1: en vinge</translation>
+    </message>
+    <message>
+        <source>%1: a tailplane</source>
+        <translation>%1: et haleplan</translation>
+    </message>
+    <message>
+        <source>%1: a fin</source>
+        <translation>%1: en finne</translation>
+    </message>
+    <message>
+        <source>%1: a control surface on %2</source>
+        <translation>%1: en rorflade på %2</translation>
+    </message>
+    <message>
+        <source>Fuselage</source>
+        <translation>Krop</translation>
+    </message>
+    <message>
+        <source>The fuselage: it adds drag and takes from the stability</source>
+        <translation>Kroppen: den øger modstanden og mindsker stabiliteten</translation>
+    </message>
+    <message>
+        <source>%1: %2 g, not modeled</source>
+        <translation>%1: %2 g, ikke modelleret</translation>
+    </message>
+    <message>
+        <source>%1: a kept result of %2 with the parameters it was solved with</source>
+        <translation>%1: et beholdt resultat af %2 med de parametre, det blev beregnet med</translation>
+    </message>
+    <message>
+        <source>Surface Type Analysis</source>
+        <translation>Overfladetypeanalyse</translation>
     </message>
     <message>
         <source>%1 of the root&apos;s origin: activate %2 to pick it</source>
@@ -49875,8 +55657,8 @@ Fortryd tager redigeringen og opdelingen tilbage sammen.</translation>
         <translation>Lav huloperationer</translation>
     </message>
     <message>
-        <source>The setup&apos;s holes in groups. Tick the ones to drill: one Spot starts every drill, then one Drill a group, each kept to its group as the model changes. Tools not in the machine are put in it.</source>
-        <translation>Opspændingens huller i grupper. Markér dem, der skal bores: én Centrering starter hvert bor, derefter ét Bor pr. gruppe, hver holdt til sin gruppe, når modellen ændres. Værktøjer, der ikke er i maskinen, lægges i den.</translation>
+        <source>The setup&apos;s holes in groups. Tick the ones to drill: one Spot starts every drill, then one Drill a group, each kept to its group as the model changes. Where no drill fits, choose an end mill: the group is milled with a Helical Bore. Tools not in the machine are put in it.</source>
+        <translation>Opspændingens huller i grupper. Markér dem, der skal bores: én Centrering starter hvert bor, derefter ét Bor pr. gruppe, hver holdt til sin gruppe, når modellen ændres. Hvor intet bor passer, vælg en pindfræser: gruppen fræses med en Helixfræsning. Værktøjer, der ikke er i maskinen, lægges i den.</translation>
     </message>
     <message>
         <source>Holes</source>
@@ -49923,6 +55705,26 @@ Fortryd tager redigeringen og opdelingen tilbage sammen.</translation>
         <translation>Centreringsværktøj</translation>
     </message>
     <message>
+        <source>Tap Threaded Holes</source>
+        <translation>Skær gevind i gevindhuller</translation>
+    </message>
+    <message>
+        <source>One Tap for each tapped group, after the drills</source>
+        <translation>Én gevindskæring for hver gruppe af gevindhuller, efter borene</translation>
+    </message>
+    <message>
+        <source>Tap Clear of Blind Bottom</source>
+        <translation>Gevindtappens afstand til blindhullets bund</translation>
+    </message>
+    <message>
+        <source>3 pitches</source>
+        <translation>3 stigninger</translation>
+    </message>
+    <message>
+        <source>How far taps keep above a blind hole&apos;s bottom (mm); empty: at least three pitches</source>
+        <translation>Hvor langt over et blindhuls bund gevindtappe stopper (mm); tom: mindst tre stigninger</translation>
+    </message>
+    <message>
         <source>Make Operations</source>
         <translation>Lav operationer</translation>
     </message>
@@ -49949,6 +55751,10 @@ Fortryd tager redigeringen og opdelingen tilbage sammen.</translation>
     <message>
         <source>%1 %2</source>
         <translation>%1 %2</translation>
+    </message>
+    <message>
+        <source>Helical Bore, T%1 %2</source>
+        <translation>Helixfræsning, T%1 %2</translation>
     </message>
     <message>
         <source>T%1 %2</source>
@@ -50786,6 +56592,10 @@ Fortryd tager redigeringen og opdelingen tilbage sammen.</translation>
         <translation>Hastigheder og fremføringer</translation>
     </message>
     <message>
+        <source>%1, on center</source>
+        <translation>%1, i centrum</translation>
+    </message>
+    <message>
         <source>%1, live on the diameter</source>
         <translation>%1, levende på diameteren</translation>
     </message>
@@ -51008,6 +56818,30 @@ Fortryd tager redigeringen og opdelingen tilbage sammen.</translation>
     <message>
         <source>Rapid Rate per Minute</source>
         <translation>Hurtig sats pr. minut</translation>
+    </message>
+    <message>
+        <source>How fast the axes speed up and slow down (mm/s²), for the machine time; empty: 600</source>
+        <translation>Hvor hurtigt akserne accelererer og bremser (mm/s²), til maskintiden; tom: 600</translation>
+    </message>
+    <message>
+        <source>600</source>
+        <translation>600</translation>
+    </message>
+    <message>
+        <source>How far a corner may be rounded to keep speed (G64 P), for the machine time; empty: 0.01 mm</source>
+        <translation>Hvor meget et hjørne må afrundes for at holde farten (G64 P), til maskintiden; tom: 0.01 mm</translation>
+    </message>
+    <message>
+        <source>0.01 mm</source>
+        <translation>0.01 mm</translation>
+    </message>
+    <message>
+        <source>Acceleration (mm/s²)</source>
+        <translation>Acceleration (mm/s²)</translation>
+    </message>
+    <message>
+        <source>Corner Tolerance</source>
+        <translation>Hjørnetolerance</translation>
     </message>
     <message>
         <source>The spindle motor&apos;s power in kW, for the speeds and feeds calculator&apos;s power check</source>
@@ -51488,6 +57322,14 @@ Fortryd tager redigeringen og opdelingen tilbage sammen.</translation>
     <message>
         <source>The Tool Change Height must be a machine Z at or under zero (as -2 mm), or empty.</source>
         <translation>Værktøjsskifthøjden skal være en maskin-Z ved eller under nul (som -2 mm) eller tom.</translation>
+    </message>
+    <message>
+        <source>The Acceleration must be a number of mm/s² above zero, or empty.</source>
+        <translation>Accelerationen skal være et antal mm/s² over nul eller tom.</translation>
+    </message>
+    <message>
+        <source>The Corner Tolerance must be a length of zero or more (as 0.01 mm), or empty.</source>
+        <translation>Hjørnetolerancen skal være en længde på nul eller mere (f.eks. 0.01 mm) eller tom.</translation>
     </message>
     <message>
         <source>Could not change the machine</source>
@@ -52504,6 +58346,34 @@ Fortryd tager redigeringen og opdelingen tilbage sammen.</translation>
         <translation>Vis det dybeste snit i den færdige del</translation>
     </message>
     <message>
+        <source>Section</source>
+        <translation>Snit</translation>
+    </message>
+    <message>
+        <source>Cut the stock and the part at a plane to see depths and wall thickness</source>
+        <translation>Skær emnet og delen op ved et plan for at se dybder og vægtykkelse</translation>
+    </message>
+    <message>
+        <source>The plane square to the setup&apos;s X, Y or Z axis</source>
+        <translation>Planet vinkelret på opspændingens X-, Y- eller Z-akse</translation>
+    </message>
+    <message>
+        <source>Where the plane is, in the setup&apos;s work coordinates</source>
+        <translation>Hvor planet ligger, i opspændingens arbejdskoordinater</translation>
+    </message>
+    <message>
+        <source>Flip</source>
+        <translation>Vend</translation>
+    </message>
+    <message>
+        <source>Keep the other side of the plane</source>
+        <translation>Behold den anden side af planet</translation>
+    </message>
+    <message>
+        <source>point at the cut face</source>
+        <translation>peg på snitfladen</translation>
+    </message>
+    <message>
         <source>Simulate: %1</source>
         <translation>Simulere: %1</translation>
     </message>
@@ -52684,6 +58554,151 @@ Fortryd tager redigeringen og opdelingen tilbage sammen.</translation>
     </message>
 </context>
 <context>
+    <name>mitcad::CamTemplateDialog</name>
+    <message>
+        <source>Insert Template</source>
+        <translation>Indsæt skabelon</translation>
+    </message>
+    <message>
+        <source>Insert Setup Template</source>
+        <translation>Indsæt opspændingsskabelon</translation>
+    </message>
+    <message>
+        <source>Template</source>
+        <translation>Skabelon</translation>
+    </message>
+    <message>
+        <source>Delete…</source>
+        <translation>Slet…</translation>
+    </message>
+    <message>
+        <source>Delete this template from your library</source>
+        <translation>Slet denne skabelon fra dit bibliotek</translation>
+    </message>
+    <message>
+        <source>Tools: the same tool on the machine is used; for any other, choose.</source>
+        <translation>Værktøjer: det samme værktøj på maskinen bruges; vælg for alle andre.</translation>
+    </message>
+    <message>
+        <source>Template&apos;s Tool</source>
+        <translation>Skabelonens værktøj</translation>
+    </message>
+    <message>
+        <source>On This Machine</source>
+        <translation>På denne maskine</translation>
+    </message>
+    <message>
+        <source>Notes</source>
+        <translation>Bemærkninger</translation>
+    </message>
+    <message>
+        <source>Operations</source>
+        <translation>Operationer</translation>
+    </message>
+    <message>
+        <source>Operation</source>
+        <translation>Operation</translation>
+    </message>
+    <message>
+        <source>Tool</source>
+        <translation>Værktøj</translation>
+    </message>
+    <message>
+        <source>Geometry</source>
+        <translation>Geometri</translation>
+    </message>
+    <message>
+        <source>Insert</source>
+        <translation>Indsæt</translation>
+    </message>
+    <message>
+        <source>Not read from your library: %1</source>
+        <translation>Kunne ikke læses fra dit bibliotek: %1</translation>
+    </message>
+    <message>
+        <source>Your library has no operation templates yet. Right-click operations, or a setup, and choose Save as Template… to make one.</source>
+        <translation>Dit bibliotek har endnu ingen operationsskabeloner. Højreklik på operationer eller på en opspænding, og vælg Gem som skabelon… for at lave en.</translation>
+    </message>
+    <message>
+        <source>Your library has no setup templates yet. Right-click a setup and choose Save Setup as Template… to make one.</source>
+        <translation>Dit bibliotek har endnu ingen opspændingsskabeloner. Højreklik på en opspænding, og vælg Gem opspænding som skabelon… for at lave en.</translation>
+    </message>
+    <message>
+        <source>Made on %1.</source>
+        <translation>Lavet på %1.</translation>
+    </message>
+    <message>
+        <source>This design has not got the template&apos;s machine: it is added with its tools.</source>
+        <translation>Dette design har ikke skabelonens maskine: den tilføjes med sine værktøjer.</translation>
+    </message>
+    <message>
+        <source>T%1, the same tool</source>
+        <translation>T%1, det samme værktøj</translation>
+    </message>
+    <message>
+        <source>Make the exact same tool as T%1</source>
+        <translation>Lav præcis det samme værktøj som T%1</translation>
+    </message>
+    <message>
+        <source>Use %1</source>
+        <translation>Brug %1</translation>
+    </message>
+    <message>
+        <source>Leave its operations out</source>
+        <translation>Udelad dets operationer</translation>
+    </message>
+    <message>
+        <source>Added to the machine with the template&apos;s holder, stick-out and flutes&apos; length.</source>
+        <translation>Tilføjes til maskinen med skabelonens holder, udhæng og skærlængde.</translation>
+    </message>
+    <message>
+        <source>The operations that cut with it, or rest after it, are not inserted.</source>
+        <translation>Operationerne, der skærer med det eller restbearbejder efter det, indsættes ikke.</translation>
+    </message>
+    <message>
+        <source>Only its name or speeds differ.</source>
+        <translation>Kun navnet eller skæredata er forskellige.</translation>
+    </message>
+    <message>
+        <source>Pick its geometry after the insert</source>
+        <translation>Vælg dens geometri efter indsættelsen</translation>
+    </message>
+    <message numerus="yes">
+        <source>Its Hole Selection, from %n hole(s) found like the template&apos;s</source>
+        <translation>
+            <numerusform>Dens hulvalg, ud fra %n fundet hul, der ligner skabelonens</numerusform>
+            <numerusform>Dens hulvalg, ud fra %n fundne huller, der ligner skabelonens</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Its Hole Selection finds the holes</source>
+        <translation>Dens hulvalg finder hullerne</translation>
+    </message>
+    <message>
+        <source>The stock</source>
+        <translation>Emnet</translation>
+    </message>
+    <message>
+        <source>Nothing to pick</source>
+        <translation>Intet at vælge</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n operation(s) need their geometry picked after the insert: Generate says which.</source>
+        <translation>
+            <numerusform>For %n operation skal geometrien vælges efter indsættelsen: Generer viser hvilken.</numerusform>
+            <numerusform>For %n operationer skal geometrien vælges efter indsættelsen: Generer viser hvilke.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Delete Template</source>
+        <translation>Slet skabelon</translation>
+    </message>
+    <message>
+        <source>Delete the template %1 from your library? Jobs made with it keep their operations.</source>
+        <translation>Slet skabelonen %1 fra dit bibliotek? Job, der er lavet med den, beholder deres operationer.</translation>
+    </message>
+</context>
+<context>
     <name>mitcad::CamToolLibraryDialog</name>
     <message>
         <source>Name</source>
@@ -52732,6 +58747,10 @@ Fortryd tager redigeringen og opdelingen tilbage sammen.</translation>
     <message>
         <source>Speeds and Feeds</source>
         <translation>Hastigheder og fremføringer</translation>
+    </message>
+    <message>
+        <source>Insert</source>
+        <translation>Skær</translation>
     </message>
     <message>
         <source>Other Values</source>
@@ -52989,6 +59008,10 @@ Fortryd tager redigeringen og opdelingen tilbage sammen.</translation>
     <message>
         <source>%1 rpm, feed %2 mm/min, plunge %3 mm/min</source>
         <translation>%1 omdr./min., fremføring %2 mm/min, dyk %3 mm/min</translation>
+    </message>
+    <message>
+        <source>tip %1°, approach %2°</source>
+        <translation>spids %1°, indstillingsvinkel %2°</translation>
     </message>
     <message>
         <source>New Library</source>
@@ -53350,8 +59373,12 @@ Fortryd tager redigeringen og opdelingen tilbage sammen.</translation>
         <translation>Byg ud fra magasiner</translation>
     </message>
     <message>
-        <source>Every milling tool of your machines comes from a standard library already, or they have none.</source>
-        <translation>Hvert fræseværktøj på dine maskiner kommer allerede fra et standardbibliotek, eller de har ingen.</translation>
+        <source>Every tool of your machines comes from a standard library already, or they have none.</source>
+        <translation>Alle værktøjer på dine maskiner kommer allerede fra et standardbibliotek, eller også har maskinerne ingen værktøjer.</translation>
+    </message>
+    <message>
+        <source>The file has no tool.</source>
+        <translation>Filen indeholder intet værktøj.</translation>
     </message>
     <message>
         <source>The same tool in several machines becomes one library tool. Each machine&apos;s tool keeps its values: where it differs from the library tool (stick-out, holder, speeds…) the value stays its own. Nothing cuts or posts differently.</source>
@@ -53427,20 +59454,12 @@ Fortryd tager redigeringen og opdelingen tilbage sammen.</translation>
         <source>A tool without a name</source>
         <translation>Et værktøj uden navn</translation>
     </message>
-    <message>
-        <source>a lathe tool</source>
-        <translation>et drejebænkværktøj</translation>
-    </message>
     <message numerus="yes">
         <source>Not read (%n):</source>
         <translation>
             <numerusform>Ikke læst (%n):</numerusform>
             <numerusform>Ikke læst (%n):</numerusform>
         </translation>
-    </message>
-    <message>
-        <source>The file has no milling tool.</source>
-        <translation>Filen har ingen fræseværktøj.</translation>
     </message>
     <message numerus="yes">
         <source>Add %n tool(s) of %1 to %2?</source>
@@ -55231,6 +61250,181 @@ Click: %2</translation>
     </message>
 </context>
 <context>
+    <name>mitcad::ComponentReportDialog</name>
+    <message>
+        <source>Report Component</source>
+        <translation>Rapportér komponent</translation>
+    </message>
+    <message>
+        <source>A person reads every report. Tell what is wrong with the component, or what breaks the content rules of MitCad Cloud.</source>
+        <translation>Et menneske læser hver rapport. Fortæl, hvad der er galt med komponenten, eller hvad der bryder indholdsreglerne for MitCad Cloud.</translation>
+    </message>
+    <message>
+        <source>Choose what is wrong</source>
+        <translation>Vælg, hvad der er galt</translation>
+    </message>
+    <message>
+        <source>What is wrong with the component</source>
+        <translation>Hvad der er galt med komponenten</translation>
+    </message>
+    <message>
+        <source>&amp;What is wrong:</source>
+        <translation>&amp;Hvad er galt:</translation>
+    </message>
+    <message>
+        <source>The size it is wrong at, such as M5x16; empty for every size</source>
+        <translation>Den størrelse, hvor det er forkert, f.eks. M5x16; tom for alle størrelser</translation>
+    </message>
+    <message>
+        <source>Si&amp;ze:</source>
+        <translation>S&amp;tørrelse:</translation>
+    </message>
+    <message>
+        <source>The dimension that is wrong, such as the head&apos;s height</source>
+        <translation>Det mål, der er forkert, f.eks. hovedets højde</translation>
+    </message>
+    <message>
+        <source>Di&amp;mension:</source>
+        <translation>&amp;Mål:</translation>
+    </message>
+    <message>
+        <source>What the standard gives for it, with its unit</source>
+        <translation>Hvad standarden angiver for det, med enhed</translation>
+    </message>
+    <message>
+        <source>In the s&amp;tandard:</source>
+        <translation>I st&amp;andarden:</translation>
+    </message>
+    <message>
+        <source>What the component has, with its unit</source>
+        <translation>Hvad komponenten har, med enhed</translation>
+    </message>
+    <message>
+        <source>In the com&amp;ponent:</source>
+        <translation>I &amp;komponenten:</translation>
+    </message>
+    <message>
+        <source>What is wrong, as precisely as you can</source>
+        <translation>Hvad der er galt, så præcist som muligt</translation>
+    </message>
+    <message>
+        <source>&amp;Details:</source>
+        <translation>&amp;Detaljer:</translation>
+    </message>
+    <message>
+        <source>Optional, but for a copyright notice</source>
+        <translation>Valgfrit, undtagen ved en ophavsretsanmeldelse</translation>
+    </message>
+    <message>
+        <source>Your &amp;name:</source>
+        <translation>Dit &amp;navn:</translation>
+    </message>
+    <message>
+        <source>Where the decision is sent; optional, but for a copyright notice</source>
+        <translation>Hvor afgørelsen sendes hen; valgfrit, undtagen ved en ophavsretsanmeldelse</translation>
+    </message>
+    <message>
+        <source>Your &amp;e-mail:</source>
+        <translation>Din &amp;e-mail:</translation>
+    </message>
+    <message>
+        <source>I &amp;believe in good faith that this report is accurate and complete</source>
+        <translation>Jeg erklærer i g&amp;od tro, at denne rapport er korrekt og fuldstændig</translation>
+    </message>
+    <message>
+        <source>&amp;Send Report</source>
+        <translation>&amp;Send rapport</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Annullér</translation>
+    </message>
+    <message>
+        <source>Sending the report…</source>
+        <translation>Sender rapporten…</translation>
+    </message>
+    <message>
+        <source>Could not send the report. %1</source>
+        <translation>Kunne ikke sende rapporten. %1</translation>
+    </message>
+    <message>
+        <source>The report is sent. A person reviews it; the decision comes to your notifications in MitCad Cloud.</source>
+        <translation>Rapporten er sendt. Et menneske gennemgår den; afgørelsen kommer til dine notifikationer i MitCad Cloud.</translation>
+    </message>
+    <message>
+        <source>The report is sent. A person reviews it; the decision comes by e-mail.</source>
+        <translation>Rapporten er sendt. Et menneske gennemgår den; afgørelsen kommer pr. e-mail.</translation>
+    </message>
+    <message>
+        <source>The report is sent. A person reviews it.</source>
+        <translation>Rapporten er sendt. Et menneske gennemgår den.</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::ComponentVotes</name>
+    <message>
+        <source>Report…</source>
+        <translation>Rapportér…</translation>
+    </message>
+    <message>
+        <source>Tell what is wrong with this component</source>
+        <translation>Fortæl, hvad der er galt med denne komponent</translation>
+    </message>
+    <message>
+        <source>The votes are not read from MitCad Cloud yet</source>
+        <translation>Stemmerne er ikke læst fra MitCad Cloud endnu</translation>
+    </message>
+    <message>
+        <source>Vote this component up; press again to take the vote back</source>
+        <translation>Stem for denne komponent; tryk igen for at trække stemmen tilbage</translation>
+    </message>
+    <message>
+        <source>Vote this component down; press again to take the vote back</source>
+        <translation>Stem imod denne komponent; tryk igen for at trække stemmen tilbage</translation>
+    </message>
+    <message numerus="yes">
+        <source>Vote up, %n vote(s)</source>
+        <translation>
+            <numerusform>Stem for, %n stemme</numerusform>
+            <numerusform>Stem for, %n stemmer</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Vote down, %n vote(s)</source>
+        <translation>
+            <numerusform>Stem imod, %n stemme</numerusform>
+            <numerusform>Stem imod, %n stemmer</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n open report(s) on this component</source>
+        <translation>
+            <numerusform>%n åben rapport om denne komponent</numerusform>
+            <numerusform>%n åbne rapporter om denne komponent</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Vote</source>
+        <translation>Stem</translation>
+    </message>
+    <message>
+        <source>Voting needs a MitCad Cloud account.
+
+Sign in now?</source>
+        <translation>Afstemning kræver en MitCad Cloud-konto.
+
+Vil du logge ind nu?</translation>
+    </message>
+    <message>
+        <source>Your vote was not counted. %1</source>
+        <translation>Din stemme blev ikke talt med. %1</translation>
+    </message>
+    <message>
+        <source>Report</source>
+        <translation>Rapport</translation>
+    </message>
+</context>
+<context>
     <name>mitcad::ComputeProgress</name>
     <message>
         <source>Computing</source>
@@ -56146,6 +62340,10 @@ Click: %2</translation>
         <translation>Kunne ikke vise afhængighederne: %1</translation>
     </message>
     <message>
+        <source>%1 is no longer in the design.</source>
+        <translation>%1 er ikke længere i designet.</translation>
+    </message>
+    <message>
         <source>Made From (%1)</source>
         <translation>Lavet af (%1)</translation>
     </message>
@@ -56276,8 +62474,32 @@ Click: %2</translation>
         <translation>Sidst gemt med:</translation>
     </message>
     <message>
+        <source>%1 this session, %2 in total</source>
+        <translation>%1 i denne session, %2 i alt</translation>
+    </message>
+    <message>
+        <source>Open time:</source>
+        <translation>Tid åbent:</translation>
+    </message>
+    <message>
+        <source>Active time:</source>
+        <translation>Aktiv tid:</translation>
+    </message>
+    <message>
+        <source>Active time stops while you do nothing for the time set in Preferences › Files and Saving › Idle after. Save adds this session to the totals.</source>
+        <translation>Den aktive tid stopper, når du ikke foretager dig noget i den tid, der er angivet i Indstillinger › Filer og lagring › Inaktiv efter. Gem lægger denne session til de samlede tider.</translation>
+    </message>
+    <message>
         <source>Statistics</source>
         <translation>Statistik</translation>
+    </message>
+    <message>
+        <source>%1 min</source>
+        <translation>%1 min</translation>
+    </message>
+    <message>
+        <source>%1 h %2 min</source>
+        <translation>%1 h %2 min</translation>
     </message>
 </context>
 <context>
@@ -56291,8 +62513,8 @@ Click: %2</translation>
         <translation>MitCad på Discord</translation>
     </message>
     <message>
-        <source>Hides this button; Preferences › Display shows it again</source>
-        <translation>Skjuler denne knap; Indstillinger › Visning viser den igen</translation>
+        <source>Hides this button; Preferences › Appearance shows it again</source>
+        <translation>Skjuler denne knap; Indstillinger › Udseende viser den igen</translation>
     </message>
 </context>
 <context>
@@ -56445,6 +62667,36 @@ Click: %2</translation>
     </message>
 </context>
 <context>
+    <name>mitcad::DraftCommandHistory</name>
+    <message>
+        <source>Command History</source>
+        <translation>Kommandohistorik</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Luk</translation>
+    </message>
+    <message>
+        <source>Closes the command history (%1)</source>
+        <translation>Lukker kommandohistorikken (%1)</translation>
+    </message>
+    <message>
+        <source>No commands yet in this session.</source>
+        <translation>Ingen kommandoer endnu i denne session.</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::DraftCommandLine</name>
+    <message>
+        <source>Command History</source>
+        <translation>Kommandohistorik</translation>
+    </message>
+    <message>
+        <source>Shows or hides the command history: this session&apos;s prompts and answers (%1)</source>
+        <translation>Viser eller skjuler kommandohistorikken: denne sessions prompter og svar (%1)</translation>
+    </message>
+</context>
+<context>
     <name>mitcad::DraftLayerList</name>
     <message>
         <source>On: click to turn the layer off</source>
@@ -56535,8 +62787,8 @@ Click: %2</translation>
         <translation>Standard</translation>
     </message>
     <message>
-        <source>%1 mm</source>
-        <translation>%1 mm</translation>
+        <source>%1&#xa0;mm</source>
+        <translation>%1&#xa0;mm</translation>
     </message>
     <message>
         <source>Name</source>
@@ -57037,6 +63289,29 @@ Click: %2</translation>
         <translation>geometri af %1</translation>
     </message>
     <message>
+        <source>Auto Explode</source>
+        <translation>Eksplodér automatisk</translation>
+    </message>
+    <message numerus="yes">
+        <source>Auto Explode replaces the %n step(s) of %1.</source>
+        <translation>
+            <numerusform>Eksplodér automatisk erstatter det ene trin i %1.</numerusform>
+            <numerusform>Eksplodér automatisk erstatter de %n trin i %1.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Replace what is there, or add the new steps after it. Undo brings back what was replaced.</source>
+        <translation>Erstat det, der er der, eller tilføj de nye trin efter det. Fortryd henter det erstattede tilbage.</translation>
+    </message>
+    <message>
+        <source>&amp;Replace</source>
+        <translation>E&amp;rstat</translation>
+    </message>
+    <message>
+        <source>&amp;Add after Existing</source>
+        <translation>&amp;Tilføj efter eksisterende</translation>
+    </message>
+    <message>
         <source>Explode</source>
         <translation>Eksplodér!</translation>
     </message>
@@ -57113,8 +63388,8 @@ Click: %2</translation>
         <translation>A&amp;utomatisk sprængt visning</translation>
     </message>
     <message>
-        <source>Steps that move each component out from the assembly&apos;s center, in place of the view&apos;s</source>
-        <translation>Trin, der flytter hver komponent ud fra samlingens centrum i stedet for visningen</translation>
+        <source>Moves each component out from the assembly&apos;s center, in place of the view&apos;s steps or after them</source>
+        <translation>Flytter hver komponent ud fra samlingens midte, i stedet for visningens trin eller efter dem</translation>
     </message>
     <message>
         <source>&amp;Factor</source>
@@ -57482,6 +63757,213 @@ Click: %2</translation>
     <message>
         <source>, hidden</source>
         <translation>, skjult</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::FlightDock</name>
+    <message>
+        <source>Test Flight</source>
+        <translation>Prøveflyvning</translation>
+    </message>
+    <message>
+        <source>Start height</source>
+        <translation>Starthøjde</translation>
+    </message>
+    <message>
+        <source>How high over the ground the flight starts</source>
+        <translation>Hvor højt over jorden flyvningen starter</translation>
+    </message>
+    <message>
+        <source>Start speed</source>
+        <translation>Starthastighed</translation>
+    </message>
+    <message>
+        <source>The speed through the air at the start; Balanced: the speed it flies at hands off</source>
+        <translation>Hastigheden gennem luften ved start; I balance: den hastighed, det flyver med uden styring</translation>
+    </message>
+    <message>
+        <source>Balanced</source>
+        <translation>I balance</translation>
+    </message>
+    <message>
+        <source>Wind</source>
+        <translation>Vind</translation>
+    </message>
+    <message>
+        <source>The wind 2 m over the ground; it grows with the height</source>
+        <translation>Vinden 2 m over jorden; den tiltager med højden</translation>
+    </message>
+    <message>
+        <source>Height</source>
+        <translation>Højde</translation>
+    </message>
+    <message>
+        <source>Speed</source>
+        <translation>Hastighed</translation>
+    </message>
+    <message>
+        <source>Wind direction</source>
+        <translation>Vindretning</translation>
+    </message>
+    <message>
+        <source>Where the wind comes from, seen along the start</source>
+        <translation>Hvor vinden kommer fra, set langs starten</translation>
+    </message>
+    <message>
+        <source>From ahead</source>
+        <translation>Forfra</translation>
+    </message>
+    <message>
+        <source>From the right</source>
+        <translation>Fra højre</translation>
+    </message>
+    <message>
+        <source>From behind</source>
+        <translation>Bagfra</translation>
+    </message>
+    <message>
+        <source>From the left</source>
+        <translation>Fra venstre</translation>
+    </message>
+    <message>
+        <source>Propeller</source>
+        <translation>Propel</translation>
+    </message>
+    <message>
+        <source>The solved propeller study whose propeller pulls the aircraft</source>
+        <translation>Det beregnede propelstudie, hvis propel trækker flyet</translation>
+    </message>
+    <message>
+        <source>Play</source>
+        <translation>Afspil</translation>
+    </message>
+    <message>
+        <source>Flies on, or pauses the flight (Space)</source>
+        <translation>Flyver videre eller sætter flyvningen på pause (mellemrum)</translation>
+    </message>
+    <message>
+        <source>Reset</source>
+        <translation>Nulstil</translation>
+    </message>
+    <message>
+        <source>Back to the start</source>
+        <translation>Tilbage til starten</translation>
+    </message>
+    <message>
+        <source>View</source>
+        <translation>Visning</translation>
+    </message>
+    <message>
+        <source>Chase</source>
+        <translation>Følg</translation>
+    </message>
+    <message>
+        <source>Seen from behind the aircraft</source>
+        <translation>Set bagfra bag flyet</translation>
+    </message>
+    <message>
+        <source>Ground</source>
+        <translation>Jorden</translation>
+    </message>
+    <message>
+        <source>Seen by a pilot who stands on the ground</source>
+        <translation>Set af en pilot, der står på jorden</translation>
+    </message>
+    <message>
+        <source>Up Arrow Raises the Nose</source>
+        <translation>Pil op hæver næsen</translation>
+    </message>
+    <message>
+        <source>Off: the down arrow raises it, as a stick pulled back does</source>
+        <translation>Fra: pil ned hæver den, ligesom når en styrepind trækkes tilbage</translation>
+    </message>
+    <message>
+        <source>The speed through the air</source>
+        <translation>Hastigheden gennem luften</translation>
+    </message>
+    <message>
+        <source>The height over the ground</source>
+        <translation>Højden over jorden</translation>
+    </message>
+    <message>
+        <source>The angle between the wing&apos;s direction and the air</source>
+        <translation>Vinklen mellem vingens retning og luften</translation>
+    </message>
+    <message>
+        <source>The share of the propeller study&apos;s rotation speed</source>
+        <translation>Andelen af propelstudiets omdrejningstal</translation>
+    </message>
+    <message>
+        <source>Shown while the air has let go of a part of the wing or tail</source>
+        <translation>Vises, mens luften har sluppet en del af vingen eller halen</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Luk</translation>
+    </message>
+    <message>
+        <source>Ends the flight (Esc)</source>
+        <translation>Afslutter flyvningen (Esc)</translation>
+    </message>
+    <message>
+        <source>Test Flight: %1</source>
+        <translation>Prøveflyvning: %1</translation>
+    </message>
+    <message>
+        <source>From %1°</source>
+        <translation>Fra %1°</translation>
+    </message>
+    <message>
+        <source>None</source>
+        <translation>Ingen</translation>
+    </message>
+    <message>
+        <source>Pause</source>
+        <translation>Pause</translation>
+    </message>
+    <message>
+        <source>Speed %1</source>
+        <translation>Hastighed %1</translation>
+    </message>
+    <message>
+        <source>Height %1</source>
+        <translation>Højde %1</translation>
+    </message>
+    <message>
+        <source>Angle of attack %1</source>
+        <translation>Indfaldsvinkel %1</translation>
+    </message>
+    <message>
+        <source>Throttle %1 %</source>
+        <translation>Gas %1 %</translation>
+    </message>
+    <message>
+        <source>Up arrow: nose up</source>
+        <translation>Pil op: næsen op</translation>
+    </message>
+    <message>
+        <source>Down arrow: nose up</source>
+        <translation>Pil ned: næsen op</translation>
+    </message>
+    <message>
+        <source>Left and right arrows: roll</source>
+        <translation>Venstre og højre pil: rulning</translation>
+    </message>
+    <message>
+        <source>A and D: rudder</source>
+        <translation>A og D: sideror</translation>
+    </message>
+    <message>
+        <source>W and S: throttle</source>
+        <translation>W og S: gas</translation>
+    </message>
+    <message>
+        <source>Space: play or pause</source>
+        <translation>Mellemrum: afspil eller pause</translation>
+    </message>
+    <message>
+        <source>Esc: close</source>
+        <translation>Esc: luk</translation>
     </message>
 </context>
 <context>
@@ -58026,6 +64508,17 @@ Click: %2</translation>
     </message>
 </context>
 <context>
+    <name>mitcad::HangWatchdog</name>
+    <message>
+        <source>The 3D view lost the connection to the graphics card, and MitCad does not respond. Close MitCad and start it again. It offers the recovery copies of your designs.</source>
+        <translation>3D-visningen mistede forbindelsen til grafikkortet, og MitCad reagerer ikke. Luk MitCad, og start det igen. Det tilbyder genoprettelseskopierne af dine designs.</translation>
+    </message>
+    <message>
+        <source>The 3D view lost the connection to the graphics card, and MitCad does not respond. Close MitCad and start it again.</source>
+        <translation>3D-visningen mistede forbindelsen til grafikkortet, og MitCad reagerer ikke. Luk MitCad, og start det igen.</translation>
+    </message>
+</context>
+<context>
     <name>mitcad::ImportDetailsDialog</name>
     <message>
         <source>Import Details</source>
@@ -58201,6 +64694,10 @@ Click: %2</translation>
         <source>not fetched</source>
         <translation>ikke hentet</translation>
     </message>
+    <message>
+        <source>This is the address of a library in the MitCad Cloud Community library, not of a git repository. Get it in Insert from Library, with Community chosen in Source.</source>
+        <translation>Dette er adressen på et bibliotek i MitCad Clouds fællesskabsbibliotek, ikke på et git-lager. Hent det i Indsæt fra bibliotek med Fællesskab valgt i Kilde.</translation>
+    </message>
 </context>
 <context>
     <name>mitcad::LibraryAutoUpdate</name>
@@ -58268,6 +64765,14 @@ Click: %2</translation>
     <message>
         <source>My own</source>
         <translation>Min egen.</translation>
+    </message>
+    <message>
+        <source>Show Pro and &amp;Enterprise libraries</source>
+        <translation>Vis Pro- og &amp;Enterprise-biblioteker</translation>
+    </message>
+    <message>
+        <source>Also list MitCad&apos;s libraries that need a subscription</source>
+        <translation>Vis også MitCads biblioteker, der kræver et abonnement</translation>
     </message>
     <message>
         <source>The component keeps this version; it changes only with Components in This Design › Update</source>
@@ -58358,6 +64863,10 @@ Click: %2</translation>
         <translation>&lt;p&gt;&lt;b&gt;Mærker:&lt;/b&gt; %1&lt;/p&gt;</translation>
     </message>
     <message>
+        <source>&lt;p&gt;&lt;b&gt;Size from the link:&lt;/b&gt; %1&lt;/p&gt;</source>
+        <translation>&lt;p&gt;&lt;b&gt;Størrelse fra linket:&lt;/b&gt; %1&lt;/p&gt;</translation>
+    </message>
+    <message>
         <source>&lt;p&gt;This version of the library has no %1.&lt;/p&gt;</source>
         <translation>&lt;p&gt;Denne version af biblioteket har ingen %1.&lt;/p&gt;</translation>
     </message>
@@ -58372,6 +64881,10 @@ Click: %2</translation>
     <message>
         <source>no license</source>
         <translation>Ingen licens</translation>
+    </message>
+    <message>
+        <source>&lt;p&gt;&lt;b&gt;The link&apos;s size is not in this version of the component.&lt;/b&gt; Choose a size before you insert it.&lt;/p&gt;</source>
+        <translation>&lt;p&gt;&lt;b&gt;Linkets størrelse findes ikke i denne version af komponenten.&lt;/b&gt; Vælg en størrelse, før du indsætter den.&lt;/p&gt;</translation>
     </message>
     <message>
         <source>%1: %2</source>
@@ -58483,14 +64996,6 @@ Vælg en under Version; Indsæt henter den. Komponenter, der allerede er i et de
     <message>
         <source>Get Library</source>
         <translation>Hent bibliotek</translation>
-    </message>
-    <message>
-        <source>Getting a library of the Community library needs a MitCad Cloud account.
-
-Sign in now?</source>
-        <translation>Hentning af et bibliotek fra fællesskabsbiblioteket kræver en MitCad Cloud-konto.
-
-Log ind nu?</translation>
     </message>
     <message>
         <source>%1 %2 (%3)</source>
@@ -58863,12 +65368,24 @@ Vælg derefter komponentens størrelse og indstillinger; Indsæt placerer den.</
         <translation>en kopi: følger ikke biblioteket</translation>
     </message>
     <message>
+        <source>library not on this computer, getting it needs a subscription (the component keeps its saved bodies)</source>
+        <translation>biblioteket er ikke på denne computer, og hentning af det kræver et abonnement (komponenten beholder sine gemte legemer)</translation>
+    </message>
+    <message>
         <source>library not on this computer (the component keeps its saved bodies)</source>
         <translation>biblioteket er ikke på denne computer (komponenten beholder sine gemte legeme)</translation>
     </message>
     <message>
         <source>to update</source>
         <translation>Klik for at opdatere</translation>
+    </message>
+    <message>
+        <source>its version is not on this computer (the component keeps its saved bodies)</source>
+        <translation>dets version findes ikke på denne computer (komponenten beholder sine gemte legemer)</translation>
+    </message>
+    <message>
+        <source>a newer version in the Community library: %1</source>
+        <translation>en nyere version i fællesskabsbiblioteket: %1</translation>
     </message>
     <message>
         <source>a newer version in the Community library: %1 (not downloaded)</source>
@@ -58903,24 +65420,20 @@ Vælg derefter komponentens størrelse og indstillinger; Indsæt placerer den.</
         <translation>Ingen ændringer valgt.</translation>
     </message>
     <message>
+        <source>%1: it is not on this computer. Get Missing Libraries gets it.</source>
+        <translation>%1: det findes ikke på denne computer. Hent manglende biblioteker henter det.</translation>
+    </message>
+    <message>
+        <source>%1: MitCad Cloud is off. To check this library, select Turn on MitCad Cloud… in the account indicator&apos;s menu.</source>
+        <translation>%1: MitCad Cloud er slået fra. Vælg Tænd for MitCad Cloud… i kontoindikatorens menu for at kontrollere dette bibliotek.</translation>
+    </message>
+    <message>
         <source>Check for Newer Versions</source>
         <translation>Søg efter nyere versioner</translation>
     </message>
     <message>
-        <source>Could not read the newer versions of a Community library in MitCad Cloud: %1</source>
-        <translation>Kunne ikke læse de nyere versioner af et fælles bibliotek i MitCad Cloud: %1</translation>
-    </message>
-    <message>
         <source>Get Library</source>
         <translation>Hent bibliotek</translation>
-    </message>
-    <message>
-        <source>Getting a library of the Community library needs a MitCad Cloud account.
-
-Sign in now?</source>
-        <translation>Hentning af et bibliotek fra fællesskabsbiblioteket kræver en MitCad Cloud-konto.
-
-Log ind nu?</translation>
     </message>
     <message>
         <source>%1 %2 (%3)</source>
@@ -58947,6 +65460,20 @@ Komponenten skifter først til det med Opdatér.</translation>
         <translation>Kunne ikke hente %1: %2</translation>
     </message>
     <message>
+        <source>%1 (MitCad Cloud Community library, license %2)</source>
+        <translation>%1 (MitCad Clouds fællesskabsbibliotek, licens %2)</translation>
+    </message>
+    <message>
+        <source>%1: it is in another MitCad Cloud than the one MitCad uses now</source>
+        <translation>%1: det ligger i en anden MitCad Cloud end den, MitCad bruger nu</translation>
+    </message>
+    <message>
+        <source>Could not check these libraries for newer versions:
+%1</source>
+        <translation>Kunne ikke søge efter nyere versioner af disse biblioteker:
+%1</translation>
+    </message>
+    <message>
         <source>Get Missing Libraries</source>
         <translation>Hent manglende biblioteker</translation>
     </message>
@@ -58959,6 +65486,20 @@ Fetch them?</source>
 %1
 
 Hent dem?</translation>
+    </message>
+    <message>
+        <source>%1: MitCad Cloud is not available</source>
+        <translation>%1: MitCad Cloud er ikke tilgængelig</translation>
+    </message>
+    <message>
+        <source>Could not get these libraries:
+%1</source>
+        <translation>Kunne ikke hente disse biblioteker:
+%1</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud does not have the version this design uses</source>
+        <translation>MitCad Cloud har ikke den version, dette design bruger</translation>
     </message>
 </context>
 <context>
@@ -58985,6 +65526,10 @@ Hent dem?</translation>
     <message>
         <source>The texture of %1 was not fetched: %2</source>
         <translation>Teksturen til %1 blev ikke hentet: %2</translation>
+    </message>
+    <message>
+        <source>no height image came</source>
+        <translation>der kom intet højdebillede</translation>
     </message>
     <message>
         <source>The texture of %1 could not be added to the design: %2</source>
@@ -59028,6 +65573,14 @@ Hent dem?</translation>
     <message>
         <source>Makes this MitCad open MitCad Cloud links, for your user account only</source>
         <translation>Gør dette MitCad åbne MitCad Cloud links, kun for din brugerkonto</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud links on web pages open the released MitCad, not this trial version.</source>
+        <translation>MitCad Cloud-links på websider åbner det udgivne MitCad, ikke denne prøveversion.</translation>
+    </message>
+    <message>
+        <source>Looking…</source>
+        <translation>Søger…</translation>
     </message>
 </context>
 <context>
@@ -60216,6 +66769,10 @@ Det, der ikke er sendt inden for %n sekunder, sendes, næste gang projektet åbn
         <translation>afslutte det, der er åbent først</translation>
     </message>
     <message>
+        <source>not in a drawing&apos;s sketch</source>
+        <translation>ikke i en tegningsskitse</translation>
+    </message>
+    <message>
         <source>only in a sketch</source>
         <translation>kun i en skitse</translation>
     </message>
@@ -60270,6 +66827,14 @@ Det, der ikke er sendt inden for %n sekunder, sendes, næste gang projektet åbn
     <message>
         <source>Computation canceled.</source>
         <translation>Beregning annulleret.</translation>
+    </message>
+    <message>
+        <source>Not kept: the change would move components off assembly constraints.</source>
+        <translation>Ikke beholdt: ændringen ville flytte komponenter væk fra samlingsbegrænsninger.</translation>
+    </message>
+    <message>
+        <source>%1 is grounded as the base. To free it, choose Unground in the Browser.</source>
+        <translation>%1 er fastlåst som basis. Vælg Frigør i Modeltræ for at frigøre den.</translation>
     </message>
     <message>
         <source>%1 was hidden; shown so the new body can be seen.</source>
@@ -60428,14 +66993,6 @@ Det, der ikke er sendt inden for %n sekunder, sendes, næste gang projektet åbn
     <message>
         <source>Edit Dimension</source>
         <translation>Rediger mål</translation>
-    </message>
-    <message>
-        <source>Make Distance Signed</source>
-        <translation>Giv afstanden fortegn</translation>
-    </message>
-    <message>
-        <source>Make Distance Unsigned</source>
-        <translation>Fjern afstandens fortegn</translation>
     </message>
     <message>
         <source>Make Diameter</source>
@@ -60684,6 +67241,10 @@ Det, der ikke er sendt inden for %n sekunder, sendes, næste gang projektet åbn
     <message>
         <source>Saved %1. %2</source>
         <translation>Gemte %1. %2</translation>
+    </message>
+    <message>
+        <source>The design as it was before this trial version is kept as %1.</source>
+        <translation>Designet, som det var før denne prøveversion, er bevaret som %1.</translation>
     </message>
     <message>
         <source>%1 has no version history.</source>
@@ -61774,6 +68335,46 @@ Det, der ikke er sendt inden for %n sekunder, sendes, næste gang projektet åbn
         <translation>Samlingsstilling</translation>
     </message>
     <message>
+        <source>%1 turned %2 from where they were</source>
+        <translation>%1 er drejet %2 fra deres tidligere placering</translation>
+    </message>
+    <message>
+        <source>%1 turned %2 from where it was</source>
+        <translation>%1 er drejet %2 fra sin tidligere placering</translation>
+    </message>
+    <message>
+        <source>%1 moved %2 from where they were</source>
+        <translation>%1 er flyttet %2 fra deres tidligere placering</translation>
+    </message>
+    <message>
+        <source>%1 moved %2 from where it was</source>
+        <translation>%1 er flyttet %2 fra sin tidligere placering</translation>
+    </message>
+    <message>
+        <source>Reset Pose</source>
+        <translation>Nulstil position</translation>
+    </message>
+    <message>
+        <source>Put Back</source>
+        <translation>Sæt tilbage</translation>
+    </message>
+    <message>
+        <source>Puts the posed components back where they were before the drag</source>
+        <translation>Sætter de positionerede komponenter tilbage, hvor de var før trækket</translation>
+    </message>
+    <message>
+        <source>Takes the drag back: the components go back where they were before it</source>
+        <translation>Fortryder trækket: komponenterne kommer tilbage, hvor de var før det</translation>
+    </message>
+    <message>
+        <source>Could not put the dragged components back. The design changed after the drag.</source>
+        <translation>De trukne komponenter kunne ikke sættes tilbage. Designet er ændret efter trækket.</translation>
+    </message>
+    <message>
+        <source>Finish the open sketch or command first, then undo the drag.</source>
+        <translation>Afslut først den åbne skitse eller kommando, og fortryd derefter trækket.</translation>
+    </message>
+    <message>
         <source>No joint has a free motion to animate.</source>
         <translation>Intet led har en fri bevægelse til at animere.</translation>
     </message>
@@ -61836,10 +68437,6 @@ Det, der ikke er sendt inden for %n sekunder, sendes, næste gang projektet åbn
     <message>
         <source>Text</source>
         <translation>Tekst</translation>
-    </message>
-    <message>
-        <source>What the note says, at the end of its leader</source>
-        <translation>Hvad noten siger, for enden af dens henvisningslinje</translation>
     </message>
     <message>
         <source>Type the note&apos;s text.</source>
@@ -62027,6 +68624,10 @@ Det, der ikke er sendt inden for %n sekunder, sendes, næste gang projektet åbn
         <translation>Fladen, kanten, hjørnepunktet eller skitsekurven eller -punktet, som notens pil peger på, eller et legeme, hvor der blev klikket</translation>
     </message>
     <message>
+        <source>What the note says, at the end of its leader; Enter starts a new line, %1 adds the note</source>
+        <translation>Notens tekst for enden af dens henvisningslinje; Enter starter en ny linje, %1 tilføjer noten</translation>
+    </message>
+    <message>
         <source>Pick where the note points: a face, edge or vertex, a sketch&apos;s curve or point, or a body where clicked.</source>
         <translation>Vælg, hvor noten peger: en flade, en kant eller et hjørnepunkt, en skitses kurve eller punkt, eller et legeme, hvor der klikkes.</translation>
     </message>
@@ -62162,6 +68763,10 @@ Det, der ikke er sendt inden for %n sekunder, sendes, næste gang projektet åbn
     <message>
         <source>Pick what to measure first.</source>
         <translation>Vælg, hvad der skal måles først.</translation>
+    </message>
+    <message>
+        <source>An open edge cannot be kept as a dimension: pick the body&apos;s corners or other edges</source>
+        <translation>En åben kant kan ikke beholdes som et mål: vælg legemets hjørner eller andre kanter</translation>
     </message>
     <message>
         <source>Sketch geometry cannot be kept as a dimension: pick the body&apos;s corners or edges</source>
@@ -62388,6 +68993,10 @@ Det, der ikke er sendt inden for %n sekunder, sendes, næste gang projektet åbn
         <translation>Symmetrikontrol %1</translation>
     </message>
     <message>
+        <source>Surface type analysis %1</source>
+        <translation>Overfladetypeanalyse %1</translation>
+    </message>
+    <message>
         <source>Print analysis of %1</source>
         <translation>Print analyse af %1</translation>
     </message>
@@ -62396,8 +69005,8 @@ Det, der ikke er sendt inden for %n sekunder, sendes, næste gang projektet åbn
         <translation>Kameravinkler</translation>
     </message>
     <message>
-        <source>Hide Above Sketch</source>
-        <translation>Skjul over skitse</translation>
+        <source>Above Sketch</source>
+        <translation>Over skitsen</translation>
     </message>
     <message>
         <source>Section Analysis</source>
@@ -62408,8 +69017,16 @@ Det, der ikke er sendt inden for %n sekunder, sendes, næste gang projektet åbn
         <translation>%1: %2 vist som helhed: %3</translation>
     </message>
     <message>
+        <source>%1 could not be cut at the sketch plane with Above Sketch cleared; it is shown whole.</source>
+        <translation>%1 kunne ikke skæres ved skitseplanet med Over skitsen slået fra; det vises helt.</translation>
+    </message>
+    <message>
         <source>%1 could not cut %2; it is shown whole.</source>
         <translation>%1 kunne ikke skære %2; det vises hele.</translation>
+    </message>
+    <message>
+        <source>%1 bodies (%2) could not be cut at the sketch plane with Above Sketch cleared; they are shown whole.</source>
+        <translation>%1 legemer (%2) kunne ikke skæres ved skitseplanet med Over skitsen slået fra; de vises hele.</translation>
     </message>
     <message>
         <source>%1 could not cut %2 bodies (%3); they are shown whole.</source>
@@ -63641,8 +70258,172 @@ Det, der ikke er sendt inden for %n sekunder, sendes, næste gang projektet åbn
         <translation>Rampevinklen skal være større end 0° og mindre end 90°.</translation>
     </message>
     <message>
+        <source>Trace</source>
+        <translation>Linjefræsning</translation>
+    </message>
+    <message>
+        <source>Horizontal Finishing</source>
+        <translation>Vandret finish</translation>
+    </message>
+    <message>
+        <source>Helical Bore</source>
+        <translation>Helixfræsning</translation>
+    </message>
+    <message>
+        <source>Thread Milling</source>
+        <translation>Gevindfræsning</translation>
+    </message>
+    <message>
+        <source>Round Finishing</source>
+        <translation>Rundfinish</translation>
+    </message>
+    <message>
+        <source>Deburr</source>
+        <translation>Afgratning</translation>
+    </message>
+    <message>
+        <source>Adds a cut along lines, open or closed: engraving, single-line text, narrow slots</source>
+        <translation>Tilføjer et snit langs åbne eller lukkede linjer: gravering, tekst af enkelte linjer, smalle slidser</translation>
+    </message>
+    <message>
+        <source>Adds finishing passes over the bodies&apos; level areas, each at its own height</source>
+        <translation>Tilføjer finishpas over legemernes vandrette områder, hvert i sin egen højde</translation>
+    </message>
+    <message>
+        <source>Adds round holes milled to size down a helix with an end mill</source>
+        <translation>Tilføjer runde huller, der fræses til mål ned langs en helix med en pindfræser</translation>
+    </message>
+    <message>
+        <source>Adds threads in drilled holes or on bosses, cut with a thread mill</source>
+        <translation>Tilføjer gevind i borede huller eller på fremspring, skåret med en gevindfræser</translation>
+    </message>
+    <message>
+        <source>Adds a finishing spiral or passes along radii over round surfaces</source>
+        <translation>Tilføjer en afsluttende spiral eller snit langs radier over runde overflader</translation>
+    </message>
+    <message>
+        <source>Breaks the bodies&apos; sharp edges, level or sloping, with a chamfer mill</source>
+        <translation>Bryder legemernes skarpe kanter, vandrette eller skrå, med en affasningsfræser</translation>
+    </message>
+    <message>
+        <source>The setup&apos;s machine has no chamfer mill, engraving cutter or ball end mill for a Deburr: add one with Machines and Tools….</source>
+        <translation>Opspændingens maskine har ingen affasningsfræser, graveringsfræser eller kuglefræser til en Afgratning: tilføj en med Maskiner og værktøj….</translation>
+    </message>
+    <message>
+        <source>The setup&apos;s machine has no thread mill for Thread Milling: add one with Machines and Tools….</source>
+        <translation>Opspændingens maskine har ingen gevindfræser til Gevindfræsning: tilføj en med Maskiner og værktøj….</translation>
+    </message>
+    <message>
+        <source>The setup&apos;s machine has no end mill, engraving cutter or chamfer mill for a Trace: add one with Machines and Tools….</source>
+        <translation>Opspændingens maskine har ingen endefræser, graveringsfræser eller affasningsfræser til en Linjefræsning: tilføj en med Maskiner og værktøj….</translation>
+    </message>
+    <message>
+        <source>A Deburr cuts with a chamfer mill, an engraving cutter or a ball end mill: choose one as the Tool.</source>
+        <translation>En Afgratning skærer med en affasningsfræser, en graveringsfræser eller en kuglefræser: vælg en af dem som Værktøj.</translation>
+    </message>
+    <message>
+        <source>Thread Milling cuts with a thread mill: choose one as the Tool.</source>
+        <translation>Gevindfræsning skærer med en gevindfræser: vælg en som Værktøj.</translation>
+    </message>
+    <message>
+        <source>A Trace cuts with an end mill, an engraving cutter or a chamfer mill: choose one as the Tool.</source>
+        <translation>En Linjefræsning skærer med en endefræser, en graveringsfræser eller en affasningsfræser: vælg en af dem som Værktøj.</translation>
+    </message>
+    <message>
+        <source>Clamp Height</source>
+        <translation>Klemmehøjde</translation>
+    </message>
+    <message>
+        <source>Enter the Clamp Height, or untick it.</source>
+        <translation>Angiv Klemmehøjde, eller fjern markeringen.</translation>
+    </message>
+    <message>
+        <source>Pick where the text goes: a point, a straight or round edge, a sketch curve or a planar face.</source>
+        <translation>Vælg, hvor teksten skal være: et punkt, en lige eller rund kant, en skitsekurve eller en plan flade.</translation>
+    </message>
+    <message>
+        <source>Text Height</source>
+        <translation>Teksthøjde</translation>
+    </message>
+    <message>
+        <source>Set how high the text is.</source>
+        <translation>Angiv, hvor høj teksten er.</translation>
+    </message>
+    <message>
+        <source>Text Angle</source>
+        <translation>Tekstvinkel</translation>
+    </message>
+    <message>
+        <source>A tap only taps: choose Tapping (or Auto) as the Cycle Type.</source>
+        <translation>En gevindtap kan kun skære gevind: vælg Gevindskæring (eller Automatisk) som Cyklustype.</translation>
+    </message>
+    <message>
+        <source>Tapping cuts with a tap: choose a tap as the tool.</source>
+        <translation>Gevindskæring udføres med en gevindtap: vælg en gevindtap som værktøj.</translation>
+    </message>
+    <message>
+        <source>Pick the holes: holes&apos; faces, round edges or sketch circles.</source>
+        <translation>Vælg hullerne: hulflader, runde kanter eller skitsecirkler.</translation>
+    </message>
+    <message>
+        <source>Pick what to thread: holes&apos; or round bosses&apos; faces, round edges or sketch circles.</source>
+        <translation>Vælg, hvad der skal have gevind: flader på huller eller runde fremspring, runde kanter eller skitsecirkler.</translation>
+    </message>
+    <message>
+        <source>Pick what to carve: faces, sketch profiles, a sketch text or a sketch; or type a text.</source>
+        <translation>Vælg, hvad der skal graveres: flader, skitseprofiler, en skitsetekst eller en skitse; eller skriv en tekst.</translation>
+    </message>
+    <message>
+        <source>Pick what to trace: sketch curves, edges, faces, profiles, a sketch text or a sketch; or type a text.</source>
+        <translation>Vælg, hvad der skal følges: skitsekurver, kanter, flader, profiler, en skitsetekst eller en skitse; eller skriv en tekst.</translation>
+    </message>
+    <message>
+        <source>Diameter Range needs a smallest or a largest diameter.</source>
+        <translation>Diameterområde kræver en mindste eller en største diameter.</translation>
+    </message>
+    <message>
+        <source>Finishing Stock</source>
+        <translation>Finish-restmateriale</translation>
+    </message>
+    <message>
+        <source>Width of Cut</source>
+        <translation>Snitbredde</translation>
+    </message>
+    <message>
+        <source>Height of Cut</source>
+        <translation>Snithøjde</translation>
+    </message>
+    <message>
+        <source>Give the %1, or choose %2.</source>
+        <translation>Angiv %1, eller vælg %2.</translation>
+    </message>
+    <message>
+        <source>Full Slot</source>
+        <translation>Fuld not</translation>
+    </message>
+    <message>
+        <source>Give the %1 as a number of percent.</source>
+        <translation>Angiv %1 som et procenttal.</translation>
+    </message>
+    <message>
+        <source>Ramp Feed per Minute</source>
+        <translation>Rampetilspænding pr. minut</translation>
+    </message>
+    <message>
+        <source>Fine Stepdown</source>
+        <translation>Fin lagdybde</translation>
+    </message>
+    <message>
+        <source>Stepover Radius</source>
+        <translation>Radius for banedeling</translation>
+    </message>
+    <message>
         <source>Ramp Feedrate</source>
         <translation>Rampe tilførselshastighed</translation>
+    </message>
+    <message>
+        <source>Pass Extension</source>
+        <translation>Pasforlængelse</translation>
     </message>
     <message>
         <source>C Angle</source>
@@ -63721,6 +70502,10 @@ Det, der ikke er sendt inden for %n sekunder, sendes, næste gang projektet åbn
         <translation> (værkstedets tal)</translation>
     </message>
     <message>
+        <source>%1 Z%2</source>
+        <translation>%1 Z%2</translation>
+    </message>
+    <message>
         <source>The Retract Height is below the Top.</source>
         <translation>Tilbagetrækningshøjden er under toppen.</translation>
     </message>
@@ -63759,6 +70544,10 @@ Det, der ikke er sendt inden for %n sekunder, sendes, næste gang projektet åbn
     <message>
         <source>The chamfer is wider than the tool&apos;s cone (%1 mm): pick a bigger tool.</source>
         <translation>Affasningen er bredere end værktøjets kegle (%1 mm): vælg et større værktøj.</translation>
+    </message>
+    <message>
+        <source>%1 to %2 by hole</source>
+        <translation>%1 til %2 efter hul</translation>
     </message>
     <message>
         <source>%1 to %2 by region</source>
@@ -63801,8 +70590,32 @@ Det, der ikke er sendt inden for %n sekunder, sendes, næste gang projektet åbn
         <translation>Auto: emnets top</translation>
     </message>
     <message>
+        <source>Auto: %1 % of the feed</source>
+        <translation>Auto: %1 % af tilspændingen</translation>
+    </message>
+    <message>
+        <source>Auto: goes down as fast as the plunge feed at this angle</source>
+        <translation>Auto: går nedad lige så hurtigt som dyktilspændingen ved denne vinkel</translation>
+    </message>
+    <message>
+        <source>Auto: the plunge feed (an operation made before the Ramp Feed per Minute)</source>
+        <translation>Auto: dyktilspændingen (en operation lavet, før Rampetilspænding pr. minut fandtes)</translation>
+    </message>
+    <message>
         <source>Auto: the setup&apos;s safe height</source>
         <translation>Auto: opspændingens sikre højde</translation>
+    </message>
+    <message>
+        <source>Raised to the setup&apos;s Clamp Height</source>
+        <translation>Hævet til opspændingens Klemmehøjde</translation>
+    </message>
+    <message>
+        <source>Auto: the machine&apos;s maximum feed</source>
+        <translation>Auto: maskinens hurtigste tilspænding</translation>
+    </message>
+    <message>
+        <source>Auto: the cutting feed (more than the machine&apos;s maximum feed)</source>
+        <translation>Auto: skæretilspændingen (mere end maskinens hurtigste tilspænding)</translation>
     </message>
     <message>
         <source>Auto: %1 above the top</source>
@@ -63823,6 +70636,26 @@ Det, der ikke er sendt inden for %n sekunder, sendes, næste gang projektet åbn
     <message>
         <source>Auto: each region to its own floor</source>
         <translation>Auto: hver region til sin egen etage</translation>
+    </message>
+    <message>
+        <source>Auto: from the lines&apos; height</source>
+        <translation>Auto: fra linjernes højde</translation>
+    </message>
+    <message>
+        <source>Auto: from the hole&apos;s thread or the picked wall</source>
+        <translation>Auto: fra hullets gevind eller den valgte væg</translation>
+    </message>
+    <message>
+        <source>Auto: each line to its own depth</source>
+        <translation>Auto: hver linje til sin egen dybde</translation>
+    </message>
+    <message>
+        <source>Auto: each hole to its own bottom</source>
+        <translation>Auto: hvert hul til sin egen bund</translation>
+    </message>
+    <message>
+        <source>Auto: from the Ramping Angle, in the widest hole</source>
+        <translation>Auto: fra Rampevinkel, i det bredeste hul</translation>
     </message>
     <message>
         <source>Auto: the depth of the chosen operation&apos;s areas</source>
@@ -64209,6 +71042,30 @@ Det, der ikke er sendt inden for %n sekunder, sendes, næste gang projektet åbn
         <translation>Afviser en opspænding, hvis arbejdsforskydning ikke er G54</translation>
     </message>
     <message>
+        <source>Programs in millimeters only</source>
+        <translation>Kun programmer i millimeter</translation>
+    </message>
+    <message>
+        <source>Refuses a program in inches</source>
+        <translation>Afviser et program i tommer</translation>
+    </message>
+    <message>
+        <source>No stop for a tool change by hand</source>
+        <translation>Intet stop til manuelt værktøjsskift</translation>
+    </message>
+    <message>
+        <source>Refuses a program that needs another tool put in by hand</source>
+        <translation>Afviser et program, der kræver, at et andet værktøj sættes i med hånden</translation>
+    </message>
+    <message>
+        <source>Helix turns as short lines</source>
+        <translation>Helixvindinger som korte linjer</translation>
+    </message>
+    <message>
+        <source>Writes an arc that also moves Z as lines within the arc tolerance</source>
+        <translation>Skriver en bue, der også bevæger Z, som linjer inden for buetolerancen</translation>
+    </message>
+    <message>
         <source>The lines that end the program</source>
         <translation>De linjer, der afslutter programmet</translation>
     </message>
@@ -64439,8 +71296,280 @@ Navn:</translation>
         <translation>Omkring legemerne: deres boks og margener. Fast størrelse: en boks med størrelsen angivet nedenfor. Et legeme: et legeme i designet</translation>
     </message>
     <message>
+        <source>Moves across that don&apos;t cut stay at or above this height, clear of clamps and screws</source>
+        <translation>Sideværts bevægelser, der ikke skærer, holder sig på eller over denne højde, fri af klemmer og skruer</translation>
+    </message>
+    <message>
+        <source>Clamp Height Z</source>
+        <translation>Klemmehøjde Z</translation>
+    </message>
+    <message>
+        <source>A work Z above the highest clamp, screw or anything else on the table</source>
+        <translation>Et Z i arbejdskoordinater over den højeste klemme, den højeste skrue eller andet på bordet</translation>
+    </message>
+    <message>
+        <source>Setup Notes</source>
+        <translation>Opspændingsbemærkninger</translation>
+    </message>
+    <message>
+        <source>For the operator: on the setup sheet, and as comments at the start of a milling program</source>
+        <translation>Til operatøren: på opspændingsarket og som kommentarer i starten af et fræseprogram</translation>
+    </message>
+    <message>
+        <source>Planar faces, sketch profiles, a whole sketch text, or a sketch in the Browser: all its areas</source>
+        <translation>Plane flader, skitseprofiler, en hel skitsetekst eller en skitse i Modeltræ: alle dens områder</translation>
+    </message>
+    <message>
+        <source>Sketch curves, edges, faces, profiles, a whole text, or a sketch in the Browser</source>
+        <translation>Skitsekurver, kanter, flader, profiler, en hel tekst eller en skitse i modeltræet</translation>
+    </message>
+    <message>
+        <source>Edges to break, or to leave sharp; none: every sharp edge the tool reaches from above</source>
+        <translation>Kanter, der skal brydes eller forblive skarpe; ingen: alle skarpe kanter, som værktøjet når ovenfra</translation>
+    </message>
+    <message>
+        <source>Level faces to finish, or sketch profiles the tool&apos;s center stays within; none: every level area</source>
+        <translation>Vandrette flader, der skal finishbearbejdes, eller skitseprofiler, som værktøjets centrum holder sig inden for; ingen: alle vandrette områder</translation>
+    </message>
+    <message>
+        <source>Holes&apos; faces, round edges or sketch circles; each hole is cut as wide as its pick</source>
+        <translation>Hulflader, runde kanter eller skitsecirkler; hvert hul skæres så bredt som det valgte</translation>
+    </message>
+    <message>
+        <source>Holes&apos; faces or round bosses&apos; faces, round edges or sketch circles, all of one thread</source>
+        <translation>Flader på huller eller runde fremspring, runde kanter eller skitsecirkler, alle med samme gevind</translation>
+    </message>
+    <message>
         <source>Faces or sketch profiles the tool&apos;s center stays within, seen from above; none: the stock</source>
         <translation>Flader eller skitseprofiler, som værktøjets centrum holder sig inden for, set ovenfra; ingen: emnet</translation>
+    </message>
+    <message>
+        <source>The bodies whose edges are broken; none: the setup&apos;s bodies</source>
+        <translation>De legemer, hvis kanter brydes; ingen: opspændingens legemer</translation>
+    </message>
+    <message>
+        <source>Also clears round bosses out to the stock; open pockets are always cleared from outside it</source>
+        <translation>Fræser også rundt om fremspring ud til emnets kant; åbne lommer fræses altid udefra</translation>
+    </message>
+    <message>
+        <source>Starts outside the stock and cuts inwards; only closed areas are entered by a ramp or a helix</source>
+        <translation>Starter uden for emnet og skærer indad; kun lukkede områder får indgang med en rampe eller en spiral</translation>
+    </message>
+    <message>
+        <source>Clears only what the operations before this one left, as with a smaller tool after a bigger one</source>
+        <translation>Fjerner kun det, de foregående operationer har efterladt, f.eks. med et mindre værktøj efter et større</translation>
+    </message>
+    <message>
+        <source>After each deep cut, back up the slopes in small steps; off: a 3D Adaptive stops at the floors</source>
+        <translation>Efter hvert dybt snit tilbage op ad skråningerne i små trin; fra: en 3D-adaptiv stopper ved bundene</translation>
+    </message>
+    <message>
+        <source>Fine Step</source>
+        <translation>Fint trin</translation>
+    </message>
+    <message>
+        <source>The height of the small steps; empty: a quarter of the step down</source>
+        <translation>De små trins højde; tom: en fjerdedel af lagdybden</translation>
+    </message>
+    <message>
+        <source>Wide Where Shallow</source>
+        <translation>Bredt, hvor det er lavt</translation>
+    </message>
+    <message>
+        <source>Half the tool wide instead of the Optimal Load where a level is under a tenth of the tool deep</source>
+        <translation>Halvdelen af værktøjets bredde i stedet for Optimal belastning, hvor et niveau er under en tiendedel af værktøjet dybt</translation>
+    </message>
+    <message>
+        <source>Pattern</source>
+        <translation>Banemønster</translation>
+    </message>
+    <message>
+        <source>One continuous spiral, or passes along radii that thin out near the center</source>
+        <translation>Én sammenhængende spiral eller snit langs radier, der bliver færre nær centrum</translation>
+    </message>
+    <message>
+        <source>Center</source>
+        <translation>Centrum</translation>
+    </message>
+    <message>
+        <source>The boundary&apos;s center</source>
+        <translation>Grænsens centrum</translation>
+    </message>
+    <message>
+        <source>A point, a vertex or a round edge the passes run round; none: the boundary&apos;s center</source>
+        <translation>Et punkt, et hjørne eller en rund kant, som snittene løber omkring; ingen: grænsens centrum</translation>
+    </message>
+    <message>
+        <source>Pass Order</source>
+        <translation>Snitrækkefølge</translation>
+    </message>
+    <message>
+        <source>Whether the passes run from the center to the edge or back in</source>
+        <translation>Om snittene løber fra centrum til kanten eller tilbage ind</translation>
+    </message>
+    <message>
+        <source>Outer edge</source>
+        <translation>Yderkant</translation>
+    </message>
+    <message>
+        <source>How far from the center the passes are the Stepover apart; empty: at the outer edge</source>
+        <translation>Hvor langt fra centrum snittene ligger én banedeling fra hinanden; tom: ved yderkanten</translation>
+    </message>
+    <message>
+        <source>The tool&apos;s tip goes no lower than this, in the work&apos;s Z; empty: as low as the edges need</source>
+        <translation>Værktøjets spids går ikke lavere end dette, i emnets Z; tomt: så lavt som kanterne kræver</translation>
+    </message>
+    <message>
+        <source>Words to trace at the place picked below; empty: only what is picked above</source>
+        <translation>Ord, der skal fræses på stedet valgt nedenfor; tomt: kun det, der er valgt ovenfor</translation>
+    </message>
+    <message>
+        <source>Words to carve at the place picked below; empty: only what is picked above</source>
+        <translation>Ord, der graveres på stedet valgt nedenfor; tomt: kun det, der er valgt ovenfor</translation>
+    </message>
+    <message>
+        <source>Edit as Sketch</source>
+        <translation>Rediger som skitse</translation>
+    </message>
+    <message>
+        <source>Makes the saved typed text a sketch of its own, which the Trace then follows</source>
+        <translation>Gør den gemte indtastede tekst til sin egen skitse, som Linjefræsningen derefter følger</translation>
+    </message>
+    <message>
+        <source>Makes the saved typed text a sketch of its own, which the V-Carve then carves</source>
+        <translation>Gør den gemte indtastede tekst til sin egen skitse, som V-gravering derefter graverer</translation>
+    </message>
+    <message>
+        <source>How high the text is: its font size</source>
+        <translation>Hvor høj teksten er: dens skriftstørrelse</translation>
+    </message>
+    <message>
+        <source>Turns the text from the work&apos;s X. Along an edge it follows the edge</source>
+        <translation>Drejer teksten fra emnets X. Langs en kant følger den kanten</translation>
+    </message>
+    <message>
+        <source>Alignment</source>
+        <translation>Justering</translation>
+    </message>
+    <message>
+        <source>Which end of the text is at the place picked, or where along the edge it goes</source>
+        <translation>Hvilken ende af teksten der er på det valgte sted, eller hvor langs kanten den er</translation>
+    </message>
+    <message>
+        <source>Vertical Alignment</source>
+        <translation>Lodret justering</translation>
+    </message>
+    <message>
+        <source>Which height of the text is at the place picked or on the edge</source>
+        <translation>Hvilken højde af teksten der er på det valgte sted eller på kanten</translation>
+    </message>
+    <message>
+        <source>Place At</source>
+        <translation>Placér ved</translation>
+    </message>
+    <message>
+        <source>A point, an edge or sketch curve the text runs along, or a planar face: its middle</source>
+        <translation>Et punkt, en kant eller skitsekurve, som teksten løber langs, eller en plan flade: dens midte</translation>
+    </message>
+    <message>
+        <source>Level areas below it are not cut; empty: the stock&apos;s bottom</source>
+        <translation>Vandrette områder under den bearbejdes ikke; tom: emnets bund</translation>
+    </message>
+    <message>
+        <source>Where the cut ends, in the work&apos;s Z; empty: each hole&apos;s own bottom</source>
+        <translation>Hvor snittet slutter, i arbejds-Z; tom: hvert huls egen bund</translation>
+    </message>
+    <message>
+        <source>Where the thread ends, in the work&apos;s Z; empty: with the hole&apos;s own thread or wall</source>
+        <translation>Hvor gevindet slutter, i emnets Z; tomt: sammen med hullets eget gevind eller væg</translation>
+    </message>
+    <message>
+        <source>One depth for every line, in the work&apos;s Z; empty: from each line&apos;s own height</source>
+        <translation>Én dybde for alle linjer, i emnets Z; tomt: fra hver linjes egen højde</translation>
+    </message>
+    <message>
+        <source>Descent</source>
+        <translation>Nedføring</translation>
+    </message>
+    <message>
+        <source>Constant Z cuts level by level; Ramp goes round each wall going down all the way</source>
+        <translation>Konstant Z skærer niveau for niveau; Rampe går rundt om hver væg og hele tiden nedad</translation>
+    </message>
+    <message>
+        <source>How steeply the tool goes down round the walls, at most</source>
+        <translation>Hvor stejlt værktøjet højst går ned rundt om væggene</translation>
+    </message>
+    <message>
+        <source>The most each turn goes down, at most the tool&apos;s flutes; empty: from the Ramping Angle</source>
+        <translation>Det meste hver omgang går ned, højst værktøjets skærlængde; tom: fra Rampevinkel</translation>
+    </message>
+    <message>
+        <source>The steepest the tool goes down along the helix; empty: 3°, or none with a Pitch</source>
+        <translation>Det stejleste værktøjet går ned langs helixen; tom: 3°, eller ingen med en Pitch</translation>
+    </message>
+    <message>
+        <source>Finishing Pass</source>
+        <translation>Finishpas</translation>
+    </message>
+    <message>
+        <source>One more helix at the wall after the roughing</source>
+        <translation>En ekstra helix ved væggen efter skrubningen</translation>
+    </message>
+    <message>
+        <source>What the roughing leaves on the wall for the finishing pass</source>
+        <translation>Det, som skrubningen efterlader på væggen til finishpasset</translation>
+    </message>
+    <message>
+        <source>The feed of the finishing pass, a length per minute; empty: the cutting feed</source>
+        <translation>Finishpassets tilspænding, en længde pr. minut; tom: skæretilspændingen</translation>
+    </message>
+    <message>
+        <source>Left on the thread&apos;s depth; less than 0 cuts deeper, for a looser thread</source>
+        <translation>Efterlades på gevindets dybde; mindre end 0 skærer dybere og giver et løsere gevind</translation>
+    </message>
+    <message>
+        <source>How wide the cut on the tool is expected to be, for Calculate…; Full Slot: the whole tool</source>
+        <translation>Hvor bredt værktøjets indgreb ventes at blive, til Beregn…; Fuld not: hele værktøjet</translation>
+    </message>
+    <message>
+        <source>How tall the cut on the tool is expected to be, for Calculate…; Step Down: the step down</source>
+        <translation>Hvor højt værktøjets indgreb ventes at blive, til Beregn…; Skæredybde: lagdybden</translation>
+    </message>
+    <message>
+        <source>%1 (%)</source>
+        <translation>%1 (%)</translation>
+    </message>
+    <message>
+        <source>A share of the tool&apos;s diameter, in percent</source>
+        <translation>En andel af værktøjets diameter, i procent</translation>
+    </message>
+    <message>
+        <source>%1 Distance</source>
+        <translation>%1: afstand</translation>
+    </message>
+    <message>
+        <source>The distance across the cut</source>
+        <translation>Afstanden på tværs af snittet</translation>
+    </message>
+    <message>
+        <source>A length per minute for ramps and helixes going down into the material; empty: 70 % of the feed</source>
+        <translation>En længde pr. minut for ramper og spiraler ned i materialet; tom: 70 % af tilspændingen</translation>
+    </message>
+    <message>
+        <source>How much wider each next helix is in a wide hole; empty: a share of the diameter</source>
+        <translation>Hvor meget bredere hver næste helix er i et bredt hul; tom: en andel af diameteren</translation>
+    </message>
+    <message>
+        <source>The feed of the moves between cuts that cut nothing; empty: the machine&apos;s maximum feed</source>
+        <translation>Tilspændingen for bevægelser mellem snit, der ikke skærer noget; tom: maskinens hurtigste tilspænding</translation>
+    </message>
+    <message>
+        <source>Material left on the floors; empty: as much as on the walls</source>
+        <translation>Materiale, der efterlades på bundene; tom: lige så meget som på væggene</translation>
+    </message>
+    <message>
+        <source>Material left on the floors; empty: none</source>
+        <translation>Materiale, der efterlades på bundene; tom: intet</translation>
     </message>
     <message>
         <source>Which way the spindle turns while the operation cuts</source>
@@ -64459,6 +71588,18 @@ Navn:</translation>
         <translation>Hvor stejlt værktøjet går ned langs helixen</translation>
     </message>
     <message>
+        <source>The smallest helix allowed; an area too tight for it is left uncut, never plunged</source>
+        <translation>Den mindste tilladte spiral; et område, der er for snævert til den, efterlades ufræset, aldrig med lodret indstik</translation>
+    </message>
+    <message>
+        <source>Predrill Positions</source>
+        <translation>Forborede positioner</translation>
+    </message>
+    <message>
+        <source>Drilled holes or points: a closed area with one is entered there, straight down, with no ramp</source>
+        <translation>Borede huller eller punkter: et lukket område med et af dem får indgang dér, lige ned, uden rampe</translation>
+    </message>
+    <message>
         <source>The radius of the lead&apos;s arc into the wall</source>
         <translation>Radius af indføringsbuen ind i væggen</translation>
     </message>
@@ -64475,8 +71616,36 @@ Navn:</translation>
         <translation>Udføringens lige linje: efter buen, eller hele en Vinkelret eller Lige udføring</translation>
     </message>
     <message>
+        <source>Gives each outline the same number of tabs, tabs a set distance apart, or tabs where you click</source>
+        <translation>Giver hver kontur samme antal tappe, tappe med en fast afstand eller tappe, hvor du klikker</translation>
+    </message>
+    <message>
         <source>How many tabs each outline gets, evenly spaced along it</source>
         <translation>Hvor mange tappe hver kontur får, jævnt fordelt langs den</translation>
+    </message>
+    <message>
+        <source>Tab Positions</source>
+        <translation>Tappositioner</translation>
+    </message>
+    <message>
+        <source>Click on an outline where a tab goes, on a tab to take it out; an outline without one gets no tabs</source>
+        <translation>Klik på en kontur, hvor der skal være en tap, og på en tap for at fjerne den; en kontur uden en placeret tap får ingen tappe</translation>
+    </message>
+    <message>
+        <source>Tab Shape</source>
+        <translation>Tapform</translation>
+    </message>
+    <message>
+        <source>Flat lifts the tool straight over each tab; Triangular ramps it up to the middle and down</source>
+        <translation>Flad løfter værktøjet lige over hver tap; Trekantet fører det skråt op til midten og ned igen</translation>
+    </message>
+    <message>
+        <source>Take out</source>
+        <translation>Fjern</translation>
+    </message>
+    <message>
+        <source>Next tab</source>
+        <translation>Næste tap</translation>
     </message>
     <message>
         <source>How long each tab is along the outline</source>
@@ -64487,8 +71656,83 @@ Navn:</translation>
         <translation>Hvor højt tappene står over bunden af snittet</translation>
     </message>
     <message>
+        <source>Rigid Tapping</source>
+        <translation>Stiv gevindskæring</translation>
+    </message>
+    <message>
+        <source>The feed locked to the spindle (an encoder needed); off: a floating tapping holder</source>
+        <translation>Tilspændingen er låst til spindlen (kræver en encoder); fra: en gevindholder med længdeudligning</translation>
+    </message>
+    <message>
+        <source>Already Drilled</source>
+        <translation>Allerede boret</translation>
+    </message>
+    <message>
+        <source>The holes are drilled elsewhere (another setup, by hand): no check that this setup drilled them</source>
+        <translation>Hullerne bores et andet sted (i en anden opspænding, i hånden): ingen kontrol af, at denne opspænding har boret dem</translation>
+    </message>
+    <message>
+        <source>Seconds at the bottom of each hole; needed for Counterboring</source>
+        <translation>Sekunder i bunden af hvert hul; kræves til opboring</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n placed tab(s)</source>
+        <translation>
+            <numerusform>%n placeret tap</numerusform>
+            <numerusform>%n placerede tappe</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>3D Adaptive Clearing</source>
+        <translation>Adaptiv udrømning i 3D</translation>
+    </message>
+    <message>
+        <source>Adds clearing round the bodies at an even load: deep first, then up the slopes</source>
+        <translation>Tilføjer udrømning rundt om legemerne med jævn belastning: først i dybden, så op ad skråningerne</translation>
+    </message>
+    <message>
+        <source>Wrote the setup sheet to %1 without the setup&apos;s pictures: %2</source>
+        <translation>Skrev opspændingsarket til %1 uden opspændingens billeder: %2</translation>
+    </message>
+    <message>
+        <source>the 3D view is not available</source>
+        <translation>3D-visningen er ikke tilgængelig</translation>
+    </message>
+    <message>
+        <source>close Simulate to have them</source>
+        <translation>luk Simulér for at få dem med</translation>
+    </message>
+    <message>
+        <source>%1 has no stock to show</source>
+        <translation>%1 har intet emne at vise</translation>
+    </message>
+    <message>
+        <source>the 3D view could not render them</source>
+        <translation>3D-visningen kunne ikke gengive dem</translation>
+    </message>
+    <message>
         <source>The safety checks did not cover the failed operations: generate again once they are fixed.</source>
         <translation>Sikkerhedskontrollerne dækkede ikke de mislykkede operationer: generér igen, når de er rettet.</translation>
+    </message>
+    <message>
+        <source>Write the Setup Sheet</source>
+        <translation>Skriv opspændingsarket</translation>
+    </message>
+    <message>
+        <source>The whole job&apos;s setup sheet beside the program, named after it, for the operator</source>
+        <translation>Hele jobbets opspændingsark ved siden af programmet, med samme navn, til operatøren</translation>
+    </message>
+    <message>
+        <source>Wrote the program, but no setup sheet: %1</source>
+        <translation>Skrev programmet, men intet opspændingsark: %1</translation>
+    </message>
+    <message>
+        <source>Wrote the program, but could not write the setup sheet %1: %2</source>
+        <translation>Skrev programmet, men kunne ikke skrive opspændingsarket %1: %2</translation>
+    </message>
+    <message>
+        <source>Wrote the program and the setup sheet, the sheet without pictures: %1</source>
+        <translation>Skrev programmet og opspændingsarket, arket uden billeder: %1</translation>
     </message>
     <message>
         <source>Paste CAM Operations</source>
@@ -64540,6 +71784,69 @@ Navn:</translation>
     <message>
         <source>Pasted setup %1 from another design. </source>
         <translation>Indsat opspænding %1 fra et andet design. </translation>
+    </message>
+    <message>
+        <source>%1 operations</source>
+        <translation>Operationer i %1</translation>
+    </message>
+    <message>
+        <source>Save Setup as Template</source>
+        <translation>Gem opspænding som skabelon</translation>
+    </message>
+    <message>
+        <source>Save as Template</source>
+        <translation>Gem som skabelon</translation>
+    </message>
+    <message>
+        <source>The setup and everything in it, saved in your library: right-click the CAM folder › Insert Setup Template… to make it a new setup in any job. No geometry of this part is kept.
+
+Name:</source>
+        <translation>Opspændingen og alt i den, gemt i dit bibliotek: højreklik på mappen CAM › Indsæt opspændingsskabelon… for at gøre den til en ny opspænding i et hvilket som helst job. Ingen geometri fra denne del gemmes.
+
+Navn:</translation>
+    </message>
+    <message>
+        <source>The operations, saved in your library: right-click a setup or an operation › Insert Template… to put them into any job. Picks that are rules (the stock, Hole Selection) are kept; other picks are made again.
+
+Name:</source>
+        <translation>Operationerne, gemt i dit bibliotek: højreklik på en opspænding eller en operation › Indsæt skabelon… for at sætte dem ind i et hvilket som helst job. Valg, der er regler (emnet, Hulvalg), beholdes; andre valg foretages igen.
+
+Navn:</translation>
+    </message>
+    <message>
+        <source>Your library has a template named %1. Replace it?</source>
+        <translation>Dit bibliotek har allerede en skabelon med navnet %1. Skal den erstattes?</translation>
+    </message>
+    <message>
+        <source>Template %1 saved in your library.</source>
+        <translation>Skabelonen %1 er gemt i dit bibliotek.</translation>
+    </message>
+    <message>
+        <source>Template %1 saved in your library. Picked geometry is not kept for: %2.</source>
+        <translation>Skabelonen %1 er gemt i dit bibliotek. Valgt geometri beholdes ikke for: %2.</translation>
+    </message>
+    <message>
+        <source>Tools added to the machine: %1.</source>
+        <translation>Værktøjer tilføjet til maskinen: %1.</translation>
+    </message>
+    <message>
+        <source>Its machine was added with its tools.</source>
+        <translation>Dens maskine blev tilføjet med sine værktøjer.</translation>
+    </message>
+    <message>
+        <source>Left out: %1.</source>
+        <translation>Udeladt: %1.</translation>
+    </message>
+    <message>
+        <source>Pick the geometry of: %1.</source>
+        <translation>Vælg geometrien for: %1.</translation>
+    </message>
+    <message numerus="yes">
+        <source>Inserted %n operation(s) from template %1. </source>
+        <translation>
+            <numerusform>Indsatte %n operation fra skabelonen %1. </numerusform>
+            <numerusform>Indsatte %n operationer fra skabelonen %1. </numerusform>
+        </translation>
     </message>
     <message>
         <source>The setup has no machine to add the tool to.</source>
@@ -64898,10 +72205,6 @@ Navn:</translation>
         <translation>Automatisk: Et punktboreværktøj bruger punktboring, andre boremaskiner bruger en enkelt arbejdsgang op til 1 diameter dybde, spånbrydning op til 4 diametre dybde og fuld tilbagetrækning for dybere huller</translation>
     </message>
     <message>
-        <source>Seconds at the bottom of each hole (G82); needed for Counterboring</source>
-        <translation>Hold pause i bunden af hvert hul i sekunder (G82). Påkrævet til skråboring</translation>
-    </message>
-    <message>
         <source>Each peck after the first this much shorter; the pecks are then written as moves, not as a cycle</source>
         <translation>Forkorter hvert boretrin efter det første med denne mængde Programmet skriver individuelle bevægelser i stedet for en konserveret cyklus</translation>
     </message>
@@ -64924,6 +72227,66 @@ Navn:</translation>
     <message>
         <source>This setup cannot be machined yet: %1</source>
         <translation>Denne konfiguration kan ikke bearbejdes endnu: %1</translation>
+    </message>
+    <message>
+        <source>V-Carve</source>
+        <translation>V-gravering</translation>
+    </message>
+    <message>
+        <source>V-Carve Clearance</source>
+        <translation>Udrømning til V-gravering</translation>
+    </message>
+    <message>
+        <source>Adds a V-bit cut along the middle of closed outlines, as deep as they are wide</source>
+        <translation>Tilføjer et snit med V-fræser langs midten af lukkede konturer, lige så dybt som de er brede</translation>
+    </message>
+    <message>
+        <source>Clears a V-Carve&apos;s flat floor with an end mill before its V-bit</source>
+        <translation>Rydder en V-graverings flade bund med en endefræser før dens V-fræser</translation>
+    </message>
+    <message>
+        <source>The setup&apos;s machine has no engraving cutter or chamfer mill for a V-Carve: add one with Machines and Tools….</source>
+        <translation>Opspændingens maskine har ingen graveringsfræser eller affasningsfræser til en V-gravering: tilføj en med Maskiner og værktøj….</translation>
+    </message>
+    <message>
+        <source>The setup&apos;s machine has no flat end mill for a V-Carve Clearance: add one with Machines and Tools….</source>
+        <translation>Opspændingens maskine har ingen flad endefræser til en Udrømning til V-gravering: tilføj en med Maskiner og værktøj….</translation>
+    </message>
+    <message>
+        <source>A V-Carve cuts with an engraving cutter or a chamfer mill: choose one as the Tool.</source>
+        <translation>En V-gravering skærer med en graveringsfræser eller en affasningsfræser: vælg en af dem som Værktøj.</translation>
+    </message>
+    <message>
+        <source>A V-Carve Clearance cuts with a flat end mill: choose one as the Tool.</source>
+        <translation>En Udrømning til V-gravering skærer med en flad endefræser: vælg en som Værktøj.</translation>
+    </message>
+    <message>
+        <source>Choose the V-Carve the clearance is for.</source>
+        <translation>Vælg den V-gravering, som udrømningen er til.</translation>
+    </message>
+    <message>
+        <source>Maximum Stepdown</source>
+        <translation>Maksimal lagdybde</translation>
+    </message>
+    <message>
+        <source>Start Depth</source>
+        <translation>Startdybde</translation>
+    </message>
+    <message>
+        <source>Flat Depth</source>
+        <translation>Dybde for flad bund</translation>
+    </message>
+    <message>
+        <source>Sharp Corner Angle</source>
+        <translation>Vinkel for skarpe hjørner</translation>
+    </message>
+    <message>
+        <source>Flat Stepover</source>
+        <translation>Banedeling for flad bund</translation>
+    </message>
+    <message>
+        <source>Allowance</source>
+        <translation>Tillæg</translation>
     </message>
     <message>
         <source>Tab Spacing</source>
@@ -65060,6 +72423,10 @@ Navn:</translation>
     <message>
         <source>Empty: the kind and a number</source>
         <translation>Tomt: den slags og et nummer</translation>
+    </message>
+    <message>
+        <source>The V-Carve whose flat floors this end mill clears before its V-bit</source>
+        <translation>Den V-gravering, hvis flade bund denne endefræser rydder før dens V-fræser</translation>
     </message>
     <message>
         <source>The bodies whose surfaces are machined; none: the setup&apos;s bodies</source>
@@ -65282,8 +72649,95 @@ Navn:</translation>
         <translation>Hvor stor frigang værktøjet har til emnet ved siden af affasningen</translation>
     </message>
     <message>
+        <source>How far below the outlines&apos; top the carving starts</source>
+        <translation>Hvor langt under konturernes top graveringen begynder</translation>
+    </message>
+    <message>
+        <source>The deepest the V-bit goes; wider parts get a flat floor. Empty: no limit</source>
+        <translation>Den største dybde, V-fræseren går ned til; bredere dele får en flad bund. Tom: ingen grænse</translation>
+    </message>
+    <message>
+        <source>A pointed V-bit leaves ridges on a flat floor: %1 can clear it flat first.</source>
+        <translation>En spids V-fræser efterlader riller på en flad bund: %1 kan rydde den plant først.</translation>
+    </message>
+    <message>
+        <source>Use %1</source>
+        <translation>Brug %1</translation>
+    </message>
+    <message>
+        <source>Ticks this end mill in the Clearance Tools: it clears the floor before the V-bit</source>
+        <translation>Afkrydser denne endefræser under Udrømningsværktøjer: den rydder bunden før V-fræseren</translation>
+    </message>
+    <message>
+        <source>How far apart the passes clearing a flat floor run</source>
+        <translation>Afstanden mellem de gennemløb, der rydder en flad bund</translation>
+    </message>
+    <message>
+        <source>Corners at least this open are not carved into</source>
+        <translation>Hjørner, der er mindst så åbne, graveres der ikke ind i</translation>
+    </message>
+    <message>
+        <source>How far the fitted path may stray from the exact one, across and in depth</source>
+        <translation>Hvor langt den tilpassede bane må afvige fra den nøjagtige, på tværs og i dybden</translation>
+    </message>
+    <message>
+        <source>Preserve Order</source>
+        <translation>Bevar rækkefølgen</translation>
+    </message>
+    <message>
+        <source>Carves the areas in the order picked; off: nearest first</source>
+        <translation>Graverer områderne i den valgte rækkefølge; fra: nærmeste først</translation>
+    </message>
+    <message>
+        <source>Corner Sharpen</source>
+        <translation>Skærp hjørner</translation>
+    </message>
+    <message>
+        <source>Runs the V-bit into the corners the clearance tools leave round</source>
+        <translation>Fører V-fræseren ind i de hjørner, som udfræsningsværktøjerne efterlader runde</translation>
+    </message>
+    <message>
+        <source>The setup&apos;s machine has no flat end mill.</source>
+        <translation>Opspændingens maskine har ingen flad endefræser.</translation>
+    </message>
+    <message>
+        <source>Each one ticked clears the flat floor first, largest first.</source>
+        <translation>Hver af de afkrydsede rydder den flade bund først, den største først.</translation>
+    </message>
+    <message numerus="yes">
+        <source>The %n largest are listed.</source>
+        <translation>
+            <numerusform>Den største (%n) er vist.</numerusform>
+            <numerusform>De %n største er vist.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Clearance Tools</source>
+        <translation>Udrømningsværktøjer</translation>
+    </message>
+    <message>
+        <source>End mills that clear the flat floor before the V-bit, each an operation of its own</source>
+        <translation>Endefræsere, der rydder den flade bund før V-fræseren, hver som sin egen operation</translation>
+    </message>
+    <message>
+        <source>Clearance Tool</source>
+        <translation>Udrømningsværktøj</translation>
+    </message>
+    <message>
+        <source>Ticked: a V-Carve Clearance with this end mill runs before the V-Carve</source>
+        <translation>Afkrydset: en Udrømning til V-gravering med denne endefræser køres før V-graveringen</translation>
+    </message>
+    <message>
         <source>Depths</source>
         <translation>Dybder</translation>
+    </message>
+    <message>
+        <source>Each area&apos;s own</source>
+        <translation>Hvert områdes egen</translation>
+    </message>
+    <message>
+        <source>Where the carving starts, in the work&apos;s Z; empty: each area&apos;s own height</source>
+        <translation>Hvor graveringen begynder, i arbejds-Z; tom: hvert områdes egen højde</translation>
     </message>
     <message>
         <source>Where the cut starts, in the work&apos;s Z (a diameter on the diameter); empty: the stock&apos;s top</source>
@@ -65324,6 +72778,14 @@ Navn:</translation>
     <message>
         <source>The height between levels; empty: a tenth of the diameter</source>
         <translation>Højden mellem niveauer; tom: en tiendedel af diameteren</translation>
+    </message>
+    <message>
+        <source>One pass</source>
+        <translation>Ét gennemløb</translation>
+    </message>
+    <message>
+        <source>The deepest pass from Start Depth; empty: one pass</source>
+        <translation>Det dybeste gennemløb fra Startdybde; tom: ét gennemløb</translation>
     </message>
     <message>
         <source>How many depths at the bottom are cut at the Finishing Stepdown; empty: none</source>
@@ -65450,20 +72912,16 @@ Navn:</translation>
         <translation>Hvordan værktøjet går fra et snit til det næste, hvor det bliver nede</translation>
     </message>
     <message>
-        <source>cutting feed</source>
-        <translation>Skæring af foder</translation>
-    </message>
-    <message>
-        <source>The feed of the moves between cuts that the simulation shows cut nothing</source>
-        <translation>Feedet af bevægelserne mellem snit, som simuleringen viser, skærer ikke noget</translation>
-    </message>
-    <message>
         <source>How far the tool lifts off the floor on the moves between cuts that cut nothing</source>
         <translation>Hvor langt værktøjet løfter sig fra gulvet i bevægelserne mellem snit, der ikke skærer noget</translation>
     </message>
     <message>
         <source>Material left on the walls for a finishing pass</source>
         <translation>Materiale tilbage på væggene til en afsluttende passage</translation>
+    </message>
+    <message>
+        <source>How far the end mill keeps inside the V-bit&apos;s walls; the V-bit cuts the rest</source>
+        <translation>Hvor langt endefræseren holder sig inden for V-fræserens vægge; V-fræseren skærer resten</translation>
     </message>
     <message>
         <source>Material left on the floor: the bottom is cut this much higher; empty: none</source>
@@ -65532,10 +72990,6 @@ Navn:</translation>
     <message>
         <source>Empty: a quarter of the tool&apos;s diameter</source>
         <translation>Tom: en fjerdedel af værktøjets diameter</translation>
-    </message>
-    <message>
-        <source>The smallest helix allowed; an area too tight for it is refused, never plunged</source>
-        <translation>Den mindste tilladte helix; et område, der er for stramt til det, afvises, aldrig dyppet</translation>
     </message>
     <message>
         <source>The most the helix goes down in one turn; a wide helix turns at a shallower angle</source>
@@ -65612,10 +73066,6 @@ Navn:</translation>
     <message>
         <source>Tab Layout</source>
         <translation>Placering af holdetappe</translation>
-    </message>
-    <message>
-        <source>Gives each outline the same number of tabs, or tabs a set distance apart</source>
-        <translation>Giver hver kontur det samme antal holdetappe, eller holdetappe med en fast afstand</translation>
     </message>
     <message>
         <source>About how far apart the tabs are along each outline; every outline gets at least one</source>
@@ -65774,6 +73224,17 @@ Navn:</translation>
         <translation> (fra værktøjet)</translation>
     </message>
     <message>
+        <source>Flat Depth %1</source>
+        <translation>Dybde for flad bund %1</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n clearance tool(s)</source>
+        <translation>
+            <numerusform>%n udrømningsværktøj</numerusform>
+            <numerusform>%n udrømningsværktøjer</numerusform>
+        </translation>
+    </message>
+    <message>
         <source>Tabs every %1 %2 %3 × %4</source>
         <translation>Holdetappe for hver %1 %2 %3 × %4</translation>
     </message>
@@ -65808,6 +73269,10 @@ Navn:</translation>
     <message>
         <source>Edit CAM Operation</source>
         <translation>Rediger CAM-operation</translation>
+    </message>
+    <message>
+        <source>Add CAM Operation</source>
+        <translation>Tilføj CAM-operation</translation>
     </message>
     <message>
         <source>Make Hole Operations: no holes ticked, nothing made.</source>
@@ -66345,6 +73810,42 @@ Navn:</translation>
         <translation>Tolerancen er finere, end emnets detalje kan vise: vælg Visning ▸ Emnedetalje ▸ Fint, og simulér igen.</translation>
     </message>
     <message>
+        <source>the plane misses the stock</source>
+        <translation>planet rammer ikke emnet</translation>
+    </message>
+    <message>
+        <source>point at the cut face</source>
+        <translation>peg på snitfladen</translation>
+    </message>
+    <message>
+        <source>Z %1: the material %2 wide in X, %3 in Y</source>
+        <translation>Z %1: materialet er %2 bredt i X, %3 i Y</translation>
+    </message>
+    <message>
+        <source>Z %1: no material here</source>
+        <translation>Z %1: intet materiale her</translation>
+    </message>
+    <message>
+        <source>%1 %2: stock top Z %3</source>
+        <translation>%1 %2: emnets top Z %3</translation>
+    </message>
+    <message>
+        <source>, part top Z %1</source>
+        <translation>, delens top Z %1</translation>
+    </message>
+    <message>
+        <source> (cut %1 into the part)</source>
+        <translation> (skåret %1 ind i delen)</translation>
+    </message>
+    <message>
+        <source> (%1 left)</source>
+        <translation> (%1 tilbage)</translation>
+    </message>
+    <message>
+        <source>; at Z %1 the material is %2 wide</source>
+        <translation>; ved Z %1 er materialet %2 bredt</translation>
+    </message>
+    <message>
         <source>Add a setup on a router first: New Setup with a milling machine.</source>
         <translation>Tilføj først en opspænding på en overfræser: Ny opspænding med en fræsemaskine.</translation>
     </message>
@@ -66479,6 +73980,10 @@ Navn:</translation>
         <translation>Afstikning</translation>
     </message>
     <message>
+        <source>Turn Drill</source>
+        <translation>Drejeboring</translation>
+    </message>
+    <message>
         <source>Threading</source>
         <translation>Gevindskæring</translation>
     </message>
@@ -66501,6 +74006,10 @@ Navn:</translation>
     <message>
         <source>Adds parting the part off at its back on a lathe</source>
         <translation>Tilføjer afstikning af emnet på bagsiden på en drejebænk</translation>
+    </message>
+    <message>
+        <source>Adds a hole drilled on center on a lathe, the part turning</source>
+        <translation>Tilføjer et hul boret i centrum på en drejebænk, mens delen roterer</translation>
     </message>
     <message>
         <source>Adds a thread cut in passes on a lathe</source>
@@ -66605,6 +74114,26 @@ Navn:</translation>
     <message>
         <source>Limit X</source>
         <translation>Begræns X</translation>
+    </message>
+    <message>
+        <source>Pitch %1, left hand.</source>
+        <translation>Stigning %1, venstregevind.</translation>
+    </message>
+    <message>
+        <source>Pitch %1, right hand.</source>
+        <translation>Stigning %1, højregevind.</translation>
+    </message>
+    <message>
+        <source>The tip goes to %1.</source>
+        <translation>Spidsen går til %1.</translation>
+    </message>
+    <message>
+        <source>The full diameter goes to %1.</source>
+        <translation>Den fulde diameter går til %1.</translation>
+    </message>
+    <message>
+        <source>Only the point goes in: the hole is narrower than the tool.</source>
+        <translation>Kun spidsen går ind: hullet er smallere end værktøjet.</translation>
     </message>
     <message>
         <source>As X1</source>
@@ -66795,6 +74324,14 @@ Navn:</translation>
         <translation>Den gevindskårne flade: det fylder Z Start, Z End og X1</translation>
     </message>
     <message>
+        <source>Cycle</source>
+        <translation>Cyklus</translation>
+    </message>
+    <message>
+        <source>Drilling: a hole. Tapping: a thread in the drilled hole, with a tap</source>
+        <translation>Boring: et hul. Gevindskæring: et gevind i det borede hul, med en gevindtap</translation>
+    </message>
+    <message>
         <source>A tool on the lathe&apos;s turret</source>
         <translation>Et værktøj på drejebænkens revolver</translation>
     </message>
@@ -66851,6 +74388,42 @@ Navn:</translation>
         <translation>Hvor delen er afskåret, i værkets Z</translation>
     </message>
     <message>
+        <source>The part&apos;s bore</source>
+        <translation>Delens boring</translation>
+    </message>
+    <message>
+        <source>From the part&apos;s face; empty: through the part&apos;s bore, or the tip at a blind bore&apos;s bottom</source>
+        <translation>Fra delens endeflade; tom: gennem delens boring, eller med spidsen til bunden af en blind boring</translation>
+    </message>
+    <message>
+        <source>Depth to</source>
+        <translation>Dybde til</translation>
+    </message>
+    <message>
+        <source>What gets to the depth: the full diameter, its point deeper, or the tip</source>
+        <translation>Hvad der når dybden: den fulde diameter, med spidsen dybere, eller spidsen</translation>
+    </message>
+    <message>
+        <source>Pecking</source>
+        <translation>Trinboring</translation>
+    </message>
+    <message>
+        <source>Auto: a twist drill deeper than 3 diameters retracts after each peck</source>
+        <translation>Auto: et spiralbor, der går dybere end 3 diametre, trækkes tilbage efter hvert boretrin</translation>
+    </message>
+    <message>
+        <source>Peck Depth</source>
+        <translation>Boredybde pr. trin</translation>
+    </message>
+    <message>
+        <source>The drill&apos;s diameter</source>
+        <translation>Borets diameter</translation>
+    </message>
+    <message>
+        <source>How deep each peck goes</source>
+        <translation>Hvor dybt hvert boretrin går</translation>
+    </message>
+    <message>
         <source>Standard</source>
         <translation>Standard</translation>
     </message>
@@ -66897,6 +74470,10 @@ Navn:</translation>
     <message>
         <source>How deep the thread is cut on its radius; empty: from its standard or pitch and the tip radius</source>
         <translation>Hvor dybt gevindet er skåret på sin radius; tom: fra dens standard eller pitch og spidsradius</translation>
+    </message>
+    <message>
+        <source>Meters per minute at the drill&apos;s diameter</source>
+        <translation>Meter pr. minut ved borets diameter</translation>
     </message>
     <message>
         <source>Meters per minute at the cut, kept constant as the diameter changes</source>
@@ -66969,6 +74546,10 @@ Navn:</translation>
     <message>
         <source>Could not read %1 again: %2</source>
         <translation>Kunne ikke læse %1 igen: %2</translation>
+    </message>
+    <message>
+        <source>The browser did not open.</source>
+        <translation>Browseren åbnede ikke.</translation>
     </message>
     <message>
         <source>MitCad Cloud is off: the account indicator&apos;s Turn on MitCad Cloud… connects it</source>
@@ -67359,6 +74940,14 @@ Navn:</translation>
         <translation>Føjer en række til tegningens revisionstabel</translation>
     </message>
     <message>
+        <source>Plot Style Tables…</source>
+        <translation>Plotstiltabeller…</translation>
+    </message>
+    <message>
+        <source>Edits the colors and line weights that the drawing&apos;s plot style tables plot with</source>
+        <translation>Redigerer de farver og linjetykkelser, som tegningens plotstiltabeller plotter med</translation>
+    </message>
+    <message>
         <source>Insert Drawing View…</source>
         <translation>Indsæt tegningsvisning…</translation>
     </message>
@@ -67437,6 +75026,14 @@ Navn:</translation>
     <message>
         <source>%1 come in when %2 is finished or canceled.</source>
         <translation>%1 kommer ind, når %2 er afsluttet eller annulleret.</translation>
+    </message>
+    <message>
+        <source>%1 comes in when the design is computed.</source>
+        <translation>%1 indsættes, når designet er beregnet.</translation>
+    </message>
+    <message>
+        <source>%1 come in when the design is computed.</source>
+        <translation>%1 indsættes, når designet er beregnet.</translation>
     </message>
     <message>
         <source>Imported %1.</source>
@@ -68096,6 +75693,14 @@ Vælg dens fil for at reparere projektionerne?</translation>
         <translation>&amp;Designegenskaber…</translation>
     </message>
     <message>
+        <source>Design Instr&amp;uctions…</source>
+        <translation>Design&amp;instruktioner…</translation>
+    </message>
+    <message>
+        <source>Re&amp;view AI Assistant Content…</source>
+        <translation>&amp;Gennemse indhold til AI-assistenter…</translation>
+    </message>
+    <message>
         <source>Optimi&amp;ze Design…</source>
         <translation>Optim&amp;er design…</translation>
     </message>
@@ -68684,6 +76289,10 @@ Vælg dens fil for at reparere projektionerne?</translation>
         <translation>Gevind&amp;bibliotek…</translation>
     </message>
     <message>
+        <source>S&amp;ymbol Library…</source>
+        <translation>S&amp;ymbolbibliotek…</translation>
+    </message>
+    <message>
         <source>P&amp;rinter Library…</source>
         <translation>P&amp;rinterbibliotek…</translation>
     </message>
@@ -68859,6 +76468,10 @@ Vælg dens fil for at reparere projektionerne?</translation>
     <message>
         <source>the window is busy</source>
         <translation>vinduet er optaget</translation>
+    </message>
+    <message>
+        <source>a title block is being edited</source>
+        <translation>en titelblok er ved at blive redigeret</translation>
     </message>
     <message>
         <source>Saved %1 as a new version; someone else holds its edit lock, so Sync asks which version to keep.</source>
@@ -69112,6 +76725,14 @@ Indsætter det gemte design.</translation>
         <translation>Send</translation>
     </message>
     <message>
+        <source>Unavailable while Send the Design&apos;s Plates is on: each plate keeps its own pieces</source>
+        <translation>Ikke tilgængelig, mens Send designets plader er slået til: hver plade beholder sine egne stykker</translation>
+    </message>
+    <message>
+        <source>Unavailable while the bodies print with different materials: a part prints with one</source>
+        <translation>Ikke tilgængelig, mens legemerne printes med forskellige materialer: en del printes med ét</translation>
+    </message>
+    <message>
         <source>New printer…</source>
         <translation>Ny printer …</translation>
     </message>
@@ -69283,6 +76904,14 @@ Indsætter det gemte design.</translation>
         <translation>3MF: én fil med komponenterne, farverne og printindstillingerne. STL: en fil pr. legeme</translation>
     </message>
     <message>
+        <source>Merge into One Part</source>
+        <translation>Flet til én del</translation>
+    </message>
+    <message>
+        <source>Sends the bodies as one part, the solids joined in the file only</source>
+        <translation>Sender legemerne som én del; solide legemer forenes kun i filen</translation>
+    </message>
+    <message>
         <source>Import from Slicer…</source>
         <translation>Importér fra slicer…</translation>
     </message>
@@ -69340,6 +76969,14 @@ Indsætter det gemte design.</translation>
     <message>
         <source>The largest angle between neighboring triangles</source>
         <translation>Den største vinkel mellem nabotrekanter</translation>
+    </message>
+    <message>
+        <source>Print Textures</source>
+        <translation>Printteksturer</translation>
+    </message>
+    <message>
+        <source>Sends the print appearances&apos; relief; off, the bodies are sent smooth this time</source>
+        <translation>Sender printudseendernes relief; slået fra sendes legemerne glatte denne gang</translation>
     </message>
     <message>
         <source>Open in</source>
@@ -69414,6 +77051,10 @@ Indsætter det gemte design.</translation>
         <translation>Sendt %1 plader til vinduet %2 af %3.</translation>
     </message>
     <message>
+        <source>Sent %1 bodies to the %2 window of %3 as one part.</source>
+        <translation>Sendte %1 legemer til vinduet %2 af %3 som én del.</translation>
+    </message>
+    <message>
         <source>Sent 1 body to the %1 window of %2.</source>
         <translation>Sendte 1 lig til vinduet %1 af %2.</translation>
     </message>
@@ -69440,6 +77081,10 @@ Indsætter det gemte design.</translation>
     <message>
         <source>Sent %1 plates to %2.</source>
         <translation>Sendt %1 plader til %2.</translation>
+    </message>
+    <message>
+        <source>Sent %1 bodies to %2 as one part.</source>
+        <translation>Sendte %1 legemer til %2 som én del.</translation>
     </message>
     <message>
         <source>Sent 1 body to %1.</source>
@@ -69764,6 +77409,24 @@ Indsætter det gemte design.</translation>
     <message>
         <source>Saved %1 as %2.</source>
         <translation>Gemt %1 som %2.</translation>
+    </message>
+    <message>
+        <source>New Component</source>
+        <translation>Ny komponent</translation>
+    </message>
+    <message>
+        <source>A component named %1 is in the design already: choose another name.</source>
+        <translation>En komponent med navnet %1 findes allerede i designet: vælg et andet navn.</translation>
+    </message>
+    <message>
+        <source>Could not make %1:
+%2</source>
+        <translation>Kunne ikke oprette %1:
+%2</translation>
+    </message>
+    <message>
+        <source>Made %1 in its own file %2 and linked it.</source>
+        <translation>Oprettede %1 i sin egen fil %2 og linkede den.</translation>
     </message>
     <message>
         <source>Save as Single Body</source>
@@ -70130,6 +77793,85 @@ Indsætter det gemte design.</translation>
         <source>It could not be opened: %1</source>
         <translation>Det kunne ikke åbnes: %1</translation>
     </message>
+    <message numerus="yes">
+        <source>%1 and %n more</source>
+        <translation>
+            <numerusform>%1 og %n mere</numerusform>
+            <numerusform>%1 og %n mere</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>%1 is outside the copy&apos;s project, so a link to it is not followed: changes to the file will not come in.</source>
+        <translation>%1 er uden for kopiens projekt, så et link til den følges ikke: ændringer i filen vil ikke komme ind.</translation>
+    </message>
+    <message>
+        <source>%1 is outside the copy&apos;s folder, so a link to it is not followed: changes to the file will not come in.</source>
+        <translation>%1 er uden for kopiens mappe, så et link til den følges ikke: ændringer i filen vil ikke komme ind.</translation>
+    </message>
+    <message>
+        <source>Copy it into the project&apos;s parts folder and link that copy, or keep only the bodies saved in this design.</source>
+        <translation>Kopiér den til projektets delemappe og link den kopi, eller behold kun de legemer, der er gemt i dette design.</translation>
+    </message>
+    <message>
+        <source>Copy it into the parts folder beside the copy and link it there, or keep only the bodies saved in this design.</source>
+        <translation>Kopiér den til delemappen ved siden af kopien og link den der, eller behold kun de legemer, der er gemt i dette design.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n linked designs are outside the copy&apos;s project, so links to them are not followed: changes to their files will not come in.</source>
+        <translation>
+            <numerusform>%n linket design er uden for kopiens projekt, så linket til det følges ikke: ændringer i dets fil vil ikke komme ind.</numerusform>
+            <numerusform>%n linkede designs er uden for kopiens projekt, så links til dem følges ikke: ændringer i deres filer vil ikke komme ind.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n linked designs are outside the copy&apos;s folder, so links to them are not followed: changes to their files will not come in.</source>
+        <translation>
+            <numerusform>%n linket design er uden for kopiens mappe, så linket til det følges ikke: ændringer i dets fil vil ikke komme ind.</numerusform>
+            <numerusform>%n linkede designs er uden for kopiens mappe, så links til dem følges ikke: ændringer i deres filer vil ikke komme ind.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Copy them into the project&apos;s parts folder and link those copies, or keep only the bodies saved in this design.</source>
+        <translation>Kopiér dem til projektets delemappe og link de kopier, eller behold kun de legemer, der er gemt i dette design.</translation>
+    </message>
+    <message>
+        <source>Copy them into the parts folder beside the copy and link them there, or keep only the bodies saved in this design.</source>
+        <translation>Kopiér dem til delemappen ved siden af kopien og link dem der, eller behold kun de legemer, der er gemt i dette design.</translation>
+    </message>
+    <message>
+        <source>Copy into the Project and &amp;Link</source>
+        <translation>Kopier ti&amp;l projektet og link</translation>
+    </message>
+    <message>
+        <source>The copy in the project is linked and followed when the design opens</source>
+        <translation>Kopien i projektet linkes og følges, når designet åbnes</translation>
+    </message>
+    <message>
+        <source>The copies in the project are linked and followed when the design opens</source>
+        <translation>Kopierne i projektet linkes og følges, når designet åbnes</translation>
+    </message>
+    <message>
+        <source>Keep &amp;Saved Bodies</source>
+        <translation>Behold &amp;gemte legemer</translation>
+    </message>
+    <message>
+        <source>The links are not followed: the components keep the bodies saved with this design</source>
+        <translation>Linkene følges ikke: komponenterne beholder de legemer, der er gemt med dette design</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n linked design(s) copied along into the parts folder.</source>
+        <translation>
+            <numerusform>%n linket design blev kopieret med til delemappen.</numerusform>
+            <numerusform>%n linkede designs blev kopieret med til delemappen.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n linked component(s) in the copy keep their saved bodies and do not update: their designs are outside its project.</source>
+        <translation>
+            <numerusform>%n linket komponent i kopien beholder sine gemte legemer og opdateres ikke: Dens design ligger uden for kopiens projekt.</numerusform>
+            <numerusform>%n linkede komponenter i kopien beholder deres gemte legemer og opdateres ikke: Deres designs ligger uden for kopiens projekt.</numerusform>
+        </translation>
+    </message>
     <message>
         <source>Save a Copy in a Project</source>
         <translation>Gem en kopi i et projekt</translation>
@@ -70181,8 +77923,112 @@ Indsætter det gemte design.</translation>
         <translation>Tegningsbogen har ingen ark.</translation>
     </message>
     <message>
+        <source>Design Instructions…</source>
+        <translation>Designinstruktioner…</translation>
+    </message>
+    <message>
+        <source>Writes the design&apos;s instructions for AI assistants, kept in the design file</source>
+        <translation>Skriver designets instruktioner til AI-assistenter, gemt i designfilen</translation>
+    </message>
+    <message>
+        <source>Review AI Assistant Content…</source>
+        <translation>Gennemse indhold til AI-assistenter…</translation>
+    </message>
+    <message>
+        <source>Shows what AI assistants may read of the design, to approve or revoke it</source>
+        <translation>Viser, hvad AI-assistenter må læse af designet, så du kan godkende eller tilbagekalde det</translation>
+    </message>
+    <message>
+        <source>the project&apos;s instructions</source>
+        <translation>projektets instruktioner</translation>
+    </message>
+    <message>
+        <source>the design&apos;s instructions</source>
+        <translation>designets instruktioner</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n comment(s)</source>
+        <translation>
+            <numerusform>%n kommentar</numerusform>
+            <numerusform>%n kommentarer</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n reply(ies)</source>
+        <translation>
+            <numerusform>%n svar</numerusform>
+            <numerusform>%n svar</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n resolution(s)</source>
+        <translation>
+            <numerusform>%n løsning</numerusform>
+            <numerusform>%n løsninger</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n image(s)</source>
+        <translation>
+            <numerusform>%n billede</numerusform>
+            <numerusform>%n billeder</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>AI assistant content waiting for your review: %1. AI assistants read none of it until you approve it.</source>
+        <translation>Indhold til AI-assistenter, der venter på din gennemgang: %1. AI-assistenter læser intet af det, før du godkender det.</translation>
+    </message>
+    <message>
+        <source>Review Content…</source>
+        <translation>Gennemse indhold…</translation>
+    </message>
+    <message>
+        <source>Shows each item to approve it for AI assistants, or not</source>
+        <translation>Viser hvert element, så det kan godkendes til AI-assistenter, eller ej</translation>
+    </message>
+    <message>
+        <source>Ignore</source>
+        <translation>Ignorer</translation>
+    </message>
+    <message>
+        <source>Hides this notice until something else waits for review</source>
+        <translation>Skjuler denne meddelelse, indtil noget andet venter på gennemgang</translation>
+    </message>
+    <message>
+        <source>The design is being computed; open Design Instructions again when it is done.</source>
+        <translation>Designet beregnes; åbn Designinstruktioner igen, når det er færdigt.</translation>
+    </message>
+    <message>
+        <source>Could not read the design&apos;s instructions: %1</source>
+        <translation>Designets instruktioner kunne ikke læses: %1</translation>
+    </message>
+    <message>
+        <source>Design Instructions</source>
+        <translation>Designinstruktioner</translation>
+    </message>
+    <message>
+        <source>Guidance for AI assistants that goes with this design file, as a supplement to the project&apos;s instructions: modeling conventions, design intent, working practices.</source>
+        <translation>Vejledning til AI-assistenter, der følger med denne designfil, som supplement til projektets instruktioner: modelleringskonventioner, designhensigt, arbejdsgange.</translation>
+    </message>
+    <message>
+        <source>Could not save the design&apos;s instructions: %1</source>
+        <translation>Designets instruktioner kunne ikke gemmes: %1</translation>
+    </message>
+    <message>
+        <source>Could not save the design&apos;s instructions.</source>
+        <translation>Designets instruktioner kunne ikke gemmes.</translation>
+    </message>
+    <message>
+        <source>Could not save the approval: %1</source>
+        <translation>Godkendelsen kunne ikke gemmes: %1</translation>
+    </message>
+    <message>
         <source>This design</source>
         <translation>Dette design</translation>
+    </message>
+    <message>
+        <source>Could not keep the instructions from AI assistants: %1</source>
+        <translation>Instruktionerne kunne ikke holdes skjult for AI-assistenter: %1</translation>
     </message>
     <message numerus="yes">
         <source>%1 of %2, %n sheet(s)</source>
@@ -70645,6 +78491,110 @@ Indsætter det gemte design.</translation>
         <translation>Laver en blok af objekter med et navn og et basispunkt (alias B)</translation>
     </message>
     <message>
+        <source>Sketch Dimension</source>
+        <translation>Skitsemål</translation>
+    </message>
+    <message>
+        <source>Sets a length, radius, diameter or angle that drives it and prints</source>
+        <translation>Angiver en længde, radius, diameter eller vinkel, der styrer geometrien og udskrives</translation>
+    </message>
+    <message>
+        <source>Coincident</source>
+        <translation>Sammenfald</translation>
+    </message>
+    <message>
+        <source>Puts a point at another point, or on an object</source>
+        <translation>Placerer et punkt på et andet punkt eller på et objekt</translation>
+    </message>
+    <message>
+        <source>Horizontal</source>
+        <translation>Vandret</translation>
+    </message>
+    <message>
+        <source>Makes a line, or two points, level</source>
+        <translation>Gør en linje eller to punkter vandrette</translation>
+    </message>
+    <message>
+        <source>Vertical</source>
+        <translation>Lodret</translation>
+    </message>
+    <message>
+        <source>Makes a line, or two points, plumb</source>
+        <translation>Gør en linje eller to punkter lodrette</translation>
+    </message>
+    <message>
+        <source>Tangent</source>
+        <translation>Tangent</translation>
+    </message>
+    <message>
+        <source>Makes a curve touch a circle, an arc or an ellipse</source>
+        <translation>Får en kurve til at berøre en cirkel, en bue eller en ellipse</translation>
+    </message>
+    <message>
+        <source>Equal</source>
+        <translation>Lig med</translation>
+    </message>
+    <message>
+        <source>Gives two lines one length, or circles and arcs one radius</source>
+        <translation>Giver to linjer samme længde eller cirkler og buer samme radius</translation>
+    </message>
+    <message>
+        <source>Parallel</source>
+        <translation>Parallel</translation>
+    </message>
+    <message>
+        <source>Turns two lines into one direction</source>
+        <translation>Drejer to linjer i samme retning</translation>
+    </message>
+    <message>
+        <source>Perpendicular</source>
+        <translation>Vinkelret</translation>
+    </message>
+    <message>
+        <source>Sets two lines at right angles</source>
+        <translation>Sætter to linjer vinkelret på hinanden</translation>
+    </message>
+    <message>
+        <source>Fix</source>
+        <translation>Fastlås</translation>
+    </message>
+    <message>
+        <source>Keeps a point or an object where it is</source>
+        <translation>Holder et punkt eller et objekt, hvor det er</translation>
+    </message>
+    <message>
+        <source>Concentric</source>
+        <translation>Koncentrisk</translation>
+    </message>
+    <message>
+        <source>Gives circles, arcs or ellipses one center</source>
+        <translation>Giver cirkler, buer eller ellipser ét centrum</translation>
+    </message>
+    <message>
+        <source>Collinear</source>
+        <translation>Kollineær</translation>
+    </message>
+    <message>
+        <source>Puts two lines on one line</source>
+        <translation>Placerer to linjer på én linje</translation>
+    </message>
+    <message>
+        <source>Symmetric</source>
+        <translation>Symmetrisk</translation>
+    </message>
+    <message>
+        <source>Mirrors two points or two curves about a line</source>
+        <translation>Spejler to punkter eller to kurver om en linje</translation>
+    </message>
+    <message>
+        <source>Delete Constraints</source>
+        <translation>Slet begrænsninger</translation>
+    </message>
+    <message>
+        <source>Frees the objects selected of their constraints (alias DELCON)</source>
+        <translation>Frigør de markerede objekter fra deres begrænsninger (alias DELCON)</translation>
+    </message>
+    <message>
         <source>Plot to Sheet</source>
         <translation>Plot til ark</translation>
     </message>
@@ -70667,6 +78617,62 @@ Indsætter det gemte design.</translation>
     <message>
         <source>it works on a sheet, not on the Model tab</source>
         <translation>det virker på et ark, ikke på fanen Model</translation>
+    </message>
+    <message>
+        <source>Linked Leader</source>
+        <translation>Sammenkædet henvisningslinje</translation>
+    </message>
+    <message>
+        <source>Draws a leader from a drafted symbol to a view; both ends follow (alias LLE)</source>
+        <translation>Tegner en henvisningslinje fra et tegnet symbol til en visning; begge ender følger med (alias LLE)</translation>
+    </message>
+    <message>
+        <source>View Offset</source>
+        <translation>Visningsforskydning</translation>
+    </message>
+    <message>
+        <source>Holds a view a set distance from another view or the sheet (alias VOF)</source>
+        <translation>Holder en visning i en fast afstand fra en anden visning eller arket (alias VOF)</translation>
+    </message>
+    <message>
+        <source>Place by Point</source>
+        <translation>Placér med punkt</translation>
+    </message>
+    <message>
+        <source>Moves a model space view so a drafted point lands on a sheet point (alias PBP)</source>
+        <translation>Flytter en visning af modelrummet, så et tegnet punkt lander på et punkt på arket (alias PBP)</translation>
+    </message>
+    <message>
+        <source>Edit Link</source>
+        <translation>Rediger link</translation>
+    </message>
+    <message>
+        <source>Changes a leader&apos;s text or an offset&apos;s distance, or removes the link (alias ELK)</source>
+        <translation>Ændrer en henvisningslinjes tekst eller en forskydnings afstand eller fjerner linket (alias ELK)</translation>
+    </message>
+    <message>
+        <source>Sketch Mode</source>
+        <translation>Skitsetilstand</translation>
+    </message>
+    <message>
+        <source>Draws, constrains and dimensions the model space with the sketch tools</source>
+        <translation>Tegner, begrænser og målsætter i modelrummet med skitseværktøjerne</translation>
+    </message>
+    <message>
+        <source>Leaves Sketch Mode for the Drafting tab; what was drawn stays</source>
+        <translation>Forlader Skitsetilstand og går til fanen Tegning; det tegnede bliver</translation>
+    </message>
+    <message>
+        <source>it works in Sketch Mode on the Model tab</source>
+        <translation>det virker i Skitsetilstand på fanen Model</translation>
+    </message>
+    <message>
+        <source>Quick Select…</source>
+        <translation>Hurtigvalg…</translation>
+    </message>
+    <message>
+        <source>Selects the entities of a type whose property matches a value (typed QSELECT)</source>
+        <translation>Vælger objekterne af en type, hvis egenskab matcher en værdi (skrives QSELECT)</translation>
     </message>
     <message>
         <source>Current Layer</source>
@@ -70726,6 +78732,34 @@ Slet alle alligevel? Disse ændringer går tabt.</translation>
     <message>
         <source>Deleted %1: the project&apos;s history keeps it.</source>
         <translation>Slettet %1: projektets historie holder det.</translation>
+    </message>
+    <message>
+        <source>Duplicate Design</source>
+        <translation>Duplikér design</translation>
+    </message>
+    <message>
+        <source>The project and the folder for the copy of %1, and its name there:</source>
+        <translation>Projektet og mappen til kopien af %1 og dens navn dér:</translation>
+    </message>
+    <message>
+        <source>&amp;Duplicate</source>
+        <translation>&amp;Duplikér</translation>
+    </message>
+    <message>
+        <source>%1 is open: choose another name or folder for the copy.</source>
+        <translation>%1 er åbent: Vælg et andet navn eller en anden mappe til kopien.</translation>
+    </message>
+    <message>
+        <source>%1 is the design itself: choose another name or folder for the copy.</source>
+        <translation>%1 er selve designet: Vælg et andet navn eller en anden mappe til kopien.</translation>
+    </message>
+    <message>
+        <source>Duplicated %1 as %2.</source>
+        <translation>Duplikerede %1 som %2.</translation>
+    </message>
+    <message>
+        <source>Add %1: a copy of %2</source>
+        <translation>Tilføj %1: en kopi af %2</translation>
     </message>
     <message>
         <source>%1 could not be opened: the system has no app for files of this type, or the app did not start.</source>
@@ -71031,6 +79065,10 @@ Slet alle alligevel? Disse ændringer går tabt.</translation>
         <translation>Der er ikke udgivet nogen webbrowserkomponent til denne type computer.</translation>
     </message>
     <message>
+        <source>MitCad is downloading the web browser component already. Try again in a moment.</source>
+        <translation>MitCad henter allerede webbrowserkomponenten. Prøv igen om lidt.</translation>
+    </message>
+    <message>
         <source>The web browser component could not be checked: %1</source>
         <translation>Webbrowserkomponenten kunne ikke kontrolleres: %1</translation>
     </message>
@@ -71181,6 +79219,15 @@ Slet alle alligevel? Disse ændringer går tabt.</translation>
     <message>
         <source>Each copy in its own work offset (G55, G56 …) with the first copy&apos;s coordinates</source>
         <translation>Brug en separat arbejdsforskydning for hver kopi (G55, G56…) og behold den første kopis koordinater</translation>
+    </message>
+    <message>
+        <source>Create</source>
+        <translation>Opret</translation>
+    </message>
+    <message>
+        <source>Add to study</source>
+        <comment>selection card: the Simulate tab&apos;s row</comment>
+        <translation>Føj til studie</translation>
     </message>
     <message>
         <source>Copies the selected components for a Paste in this design or another open one</source>
@@ -71519,6 +79566,5176 @@ Genopret læser det, der kan læses af filen, ind i et nyt design og retter de f
         <source>The drawing cannot be placed here.</source>
         <translation>Tegningen kan ikke placeres her.</translation>
     </message>
+    <message>
+        <source>%1: %2 curves, %3 profiles.</source>
+        <translation>%1: %2 kurver, %3 profiler.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n duplicate curves removed.</source>
+        <translation>
+            <numerusform>%n dubletkurve fjernet.</numerusform>
+            <numerusform>%n dubletkurver fjernet.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n gaps closed.</source>
+        <translation>
+            <numerusform>%n mellemrum lukket.</numerusform>
+            <numerusform>%n mellemrum lukket.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Insert Sheet Parts…</source>
+        <translation>Indsæt pladedele…</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n curve ends meet no other curve: their outlines are marked and make no sheet part.</source>
+        <translation>
+            <numerusform>%n kurveende møder ingen anden kurve: dens kontur er markeret og giver ingen pladedel.</numerusform>
+            <numerusform>%n kurveender møder ingen anden kurve: deres konturer er markeret og giver ingen pladedele.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Makes a component with a sheet part of each profile of a DXF, DWG or SVG file</source>
+        <translation>Opretter en komponent med en pladedel for hver profil i en DXF-, DWG- eller SVG-fil</translation>
+    </message>
+    <message>
+        <source>Insert Sheet Parts</source>
+        <translation>Indsæt pladedele</translation>
+    </message>
+    <message>
+        <source>Drawings (*.dxf *.dwg *.svg);;All files (*)</source>
+        <translation>Tegninger (*.dxf *.dwg *.svg);;Alle filer (*)</translation>
+    </message>
+    <message>
+        <source>Could not insert sheet parts from %1:
+%2</source>
+        <translation>Kunne ikke indsætte pladedele fra %1:
+%2</translation>
+    </message>
+    <message>
+        <source>Finish the open command first, then insert the sheet parts.</source>
+        <translation>Afslut først den åbne kommando, og indsæt derefter pladedelene.</translation>
+    </message>
+    <message>
+        <source>Sheet parts cannot be inserted here.</source>
+        <translation>Pladedele kan ikke indsættes her.</translation>
+    </message>
+    <message>
+        <source>Chooses the profiles of the drawing that become sheet parts</source>
+        <translation>Vælger de profiler i tegningen, der bliver til pladedele</translation>
+    </message>
+    <message>
+        <source>The drawing could not be read with these settings.</source>
+        <translation>Tegningen kunne ikke læses med disse indstillinger.</translation>
+    </message>
+    <message>
+        <source>The plane the drawing and its sheet parts lie on</source>
+        <translation>Planen, som tegningen og dens pladedele ligger på</translation>
+    </message>
+    <message>
+        <source>The thickness of the layer&apos;s sheet parts: a parameter shared by them</source>
+        <translation>Tykkelsen af lagets pladedele: en parameter, de deler</translation>
+    </message>
+    <message>
+        <source>The material of the layer&apos;s sheet parts, on their components</source>
+        <translation>Materialet for lagets pladedele, på deres komponenter</translation>
+    </message>
+    <message>
+        <source>Layer of Bend Lines</source>
+        <translation>Lag med bukkelinjer</translation>
+    </message>
+    <message>
+        <source>The layer&apos;s lines are bend lines: each folds the sheet part it crosses</source>
+        <translation>Lagets linjer er bukkelinjer: hver af dem folder den pladedel, den krydser</translation>
+    </message>
+    <message>
+        <source>Add the Layer&apos;s Profiles</source>
+        <translation>Tilføj lagets profiler</translation>
+    </message>
+    <message>
+        <source>The profiles that become sheet parts, each with its holes: a click adds or takes one away</source>
+        <translation>De profiler, der bliver til pladedele, hver med sine huller: et klik tilføjer eller fjerner en</translation>
+    </message>
+    <message>
+        <source>Not a line of the drawing: click a line across a profile.</source>
+        <translation>Ikke en linje i tegningen: klik på en linje på tværs af en profil.</translation>
+    </message>
+    <message>
+        <source>A straight line across a profile, along which its sheet part is folded</source>
+        <translation>En lige linje på tværs af en profil, som dens pladedel foldes langs</translation>
+    </message>
+    <message>
+        <source>How far this bend line folds its sheet part</source>
+        <translation>Hvor meget denne bukkelinje folder sin pladedel</translation>
+    </message>
+    <message>
+        <source>Lines along which a sheet part folds, each with its side and angle; Laser Sheet uses Kerf Bend</source>
+        <translation>Linjer, som en pladedel foldes langs, hver med sin side og vinkel; Laserplade bruger Snitbøjning</translation>
+    </message>
+    <message>
+        <source>A cut sheet with the sheet parts where the drawing has them, and a nest placing them the same way</source>
+        <translation>En skæreplade med pladedelene, hvor tegningen har dem, og en nesting, der placerer dem på samme måde</translation>
+    </message>
+    <message>
+        <source>Same Shapes as One Component</source>
+        <translation>Samme former som én komponent</translation>
+    </message>
+    <message>
+        <source>Profiles of the same shape, also turned or mirrored, become occurrences of one component</source>
+        <translation>Profiler med samme form, også drejet eller spejlet, bliver forekomster af én komponent</translation>
+    </message>
+    <message>
+        <source>Choose the profiles that become sheet parts.</source>
+        <translation>Vælg de profiler, der bliver til pladedele.</translation>
+    </message>
+    <message>
+        <source>A row of Bend Lines has no line: click a line across a profile, or remove the row.</source>
+        <translation>En række i Bukkelinjer har ingen linje: klik på en linje på tværs af en profil, eller fjern rækken.</translation>
+    </message>
+    <message>
+        <source>The unit of the drawing&apos;s numbers: the file names none</source>
+        <translation>Enheden for tegningens tal: filen angiver ingen</translation>
+    </message>
+    <message>
+        <source>Layers</source>
+        <translation>Lag</translation>
+    </message>
+    <message>
+        <source>The layer whose thickness, material and bend lines the rows below set</source>
+        <translation>Det lag, hvis tykkelse, materiale og bukkelinjer rækkerne nedenfor angiver</translation>
+    </message>
+    <message>
+        <source>Thickness</source>
+        <translation>Tykkelse</translation>
+    </message>
+    <message>
+        <source>Adds every outline of the chosen layer, each with its holes, to Profiles</source>
+        <translation>Føjer hver kontur i det valgte lag, med dens huller, til Profiler</translation>
+    </message>
+    <message>
+        <source>Clear Profiles</source>
+        <translation>Ryd profiler</translation>
+    </message>
+    <message>
+        <source>Takes every profile out of Profiles, to choose them by clicks</source>
+        <translation>Fjerner alle profiler fra Profiler, så de kan vælges med klik</translation>
+    </message>
+    <message>
+        <source>Not a profile of the drawing: click inside one of its outlines.</source>
+        <translation>Ikke en profil i tegningen: klik inden i en af dens konturer.</translation>
+    </message>
+    <message>
+        <source>Bend Lines</source>
+        <translation>Bukkelinjer</translation>
+    </message>
+    <message>
+        <source>Bend Line</source>
+        <translation>Bukkelinje</translation>
+    </message>
+    <message>
+        <source>Fixed Side</source>
+        <translation>Fast side</translation>
+    </message>
+    <message>
+        <source>The side of this bend line, seen along its direction, that stays; the other side folds</source>
+        <translation>Den side af denne bukkelinje, set langs dens retning, der bliver liggende; den anden side foldes</translation>
+    </message>
+    <message>
+        <source>Add Bend Line</source>
+        <translation>Tilføj bukkelinje</translation>
+    </message>
+    <message>
+        <source>Bend Line %1</source>
+        <translation>Bukkelinje %1</translation>
+    </message>
+    <message>
+        <source>The blank is kept as drawn: the folded size follows the Sheet Rules&apos; bend allowance, not the drawing&apos;s.</source>
+        <translation>Emnet bevares som tegnet: den foldede størrelse følger pladereglernes bukketillæg, ikke tegningens.</translation>
+    </message>
+    <message>
+        <source>Gap Tolerance</source>
+        <translation>Mellemrumstolerance</translation>
+    </message>
+    <message>
+        <source>Gaps between curve ends up to this are closed, so that their outlines close</source>
+        <translation>Mellemrum mellem kurveender op til denne værdi lukkes, så deres konturer lukkes</translation>
+    </message>
+    <message>
+        <source>Keep Layout</source>
+        <translation>Bevar placering</translation>
+    </message>
+    <message>
+        <source>The drawing is not read: change a setting that reads it, or choose it again.</source>
+        <translation>Tegningen er ikke læst: ændr en indstilling, der læser den, eller vælg den igen.</translation>
+    </message>
+    <message>
+        <source>A layer of the chosen profiles has no thickness: choose it under Layers and give it one.</source>
+        <translation>Et lag blandt de valgte profiler har ingen tykkelse: vælg det under Lag, og giv det en.</translation>
+    </message>
+    <message numerus="yes">
+        <source>Inserted %n sheet parts from %1.</source>
+        <translation>
+            <numerusform>Indsatte %n pladedel fra %1.</numerusform>
+            <numerusform>Indsatte %n pladedele fra %1.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>the design has no bodies</source>
+        <translation>designet har ingen legemer</translation>
+    </message>
+    <message>
+        <source>%1: select a sheet-metal body first.</source>
+        <translation>%1: vælg først et metalpladelegeme.</translation>
+    </message>
+    <message>
+        <source>%1: select a body first.</source>
+        <translation>%1: vælg først et legeme.</translation>
+    </message>
+    <message>
+        <source>Zip files (*.zip)</source>
+        <translation>Zip-filer (*.zip)</translation>
+    </message>
+    <message>
+        <source>Wrote %1. Drop it on the upload area of the quote page in your browser.</source>
+        <translation>Skrev %1. Slip filen på uploadområdet på tilbudssiden i din browser.</translation>
+    </message>
+    <message>
+        <source>Revert</source>
+        <translation>Gendan</translation>
+    </message>
+    <message>
+        <source>Revert %1 to its last-saved state?</source>
+        <translation>Vil du gendanne %1, som det sidst blev gemt?</translation>
+    </message>
+    <message>
+        <source>All changes made since the last save will be lost. Undo cannot bring them back.</source>
+        <translation>Alle ændringer siden sidste lagring går tabt. Fortryd kan ikke hente dem tilbage.</translation>
+    </message>
+    <message>
+        <source>&amp;Revert</source>
+        <translation>&amp;Gendan</translation>
+    </message>
+    <message>
+        <source>Could not revert %1:
+%2</source>
+        <translation>%1 kunne ikke gendannes:
+%2</translation>
+    </message>
+    <message>
+        <source>The design stays open with its unsaved changes.</source>
+        <translation>Designet forbliver åbent med sine ikke-gemte ændringer.</translation>
+    </message>
+    <message>
+        <source>Reverted %1 to its last-saved state.</source>
+        <translation>%1 er gendannet, som det sidst blev gemt.</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud is not available on this computer.</source>
+        <translation>MitCad Cloud er ikke tilgængelig på denne computer.</translation>
+    </message>
+    <message>
+        <source>No window is open to sign in to MitCad Cloud with.</source>
+        <translation>Der er intet åbent vindue at logge ind på MitCad Cloud med.</translation>
+    </message>
+    <message>
+        <source>The window that asked MitCad Cloud was closed.</source>
+        <translation>Vinduet, der spurgte MitCad Cloud, blev lukket.</translation>
+    </message>
+    <message>
+        <source>Add Symbol</source>
+        <translation>Tilføj symbol</translation>
+    </message>
+    <message>
+        <source>Opens the symbol libraries; the symbol chosen follows the pointer</source>
+        <translation>Åbner symbolbibliotekerne; det valgte symbol følger markøren</translation>
+    </message>
+    <message>
+        <source>Search Symbols</source>
+        <translation>Søg efter symboler</translation>
+    </message>
+    <message>
+        <source>Finds a symbol by its words at the pointer and places it</source>
+        <translation>Finder et symbol på dets ord ved markøren og placerer det</translation>
+    </message>
+    <message>
+        <source>Export as Symbol…</source>
+        <translation>Eksportér som symbol…</translation>
+    </message>
+    <message>
+        <source>Saves the selected geometry in a symbol library</source>
+        <translation>Gemmer den valgte geometri i et symbolbibliotek</translation>
+    </message>
+    <message>
+        <source>Update from Library</source>
+        <translation>Opdatér fra biblioteket</translation>
+    </message>
+    <message>
+        <source>Takes the form the symbol&apos;s library has now, for every one of it in the design</source>
+        <translation>Henter den form, symbolet nu har i sit bibliotek, for alle dets forekomster i designet</translation>
+    </message>
+    <message>
+        <source>Finds a symbol by its words at the pointer and places it (alias SY)</source>
+        <translation>Finder et symbol på dets ord ved markøren og placerer det (alias SY)</translation>
+    </message>
+    <message>
+        <source>Saves what is selected of the drawn entities in a symbol library</source>
+        <translation>Gemmer de valgte tegnede objekter i et symbolbibliotek</translation>
+    </message>
+    <message>
+        <source>Takes the form the symbol&apos;s library has now, for every one of it in the drawing</source>
+        <translation>Henter den form, symbolet nu har i sit bibliotek, for alle dets forekomster i tegningen</translation>
+    </message>
+    <message>
+        <source>Symbol Library…</source>
+        <translation>Symbolbibliotek…</translation>
+    </message>
+    <message>
+        <source>Rename, group, copy, import and export this design&apos;s and your own symbols</source>
+        <translation>Omdøb, gruppér, kopiér, importér og eksportér designets og dine egne symboler</translation>
+    </message>
+    <message>
+        <source>The change was canceled.</source>
+        <translation>Ændringen blev annulleret.</translation>
+    </message>
+    <message>
+        <source>Export as Symbol: select the geometry of the symbol first.</source>
+        <translation>Eksportér som symbol: vælg først symbolets geometri.</translation>
+    </message>
+    <message>
+        <source>Saved the symbol in My Library.</source>
+        <translation>Symbolet blev gemt i Mit bibliotek.</translation>
+    </message>
+    <message>
+        <source>Saved the symbol in This Design.</source>
+        <translation>Symbolet blev gemt i Dette design.</translation>
+    </message>
+    <message>
+        <source>Chart</source>
+        <translation>Diagram</translation>
+    </message>
+    <message>
+        <source>The curve drawn for every result, told apart by its dashes</source>
+        <translation>Kurven tegnet for hvert resultat, adskilt ved stregmønsteret</translation>
+    </message>
+    <message>
+        <source>Compare Results</source>
+        <translation>Sammenlign resultater</translation>
+    </message>
+    <message>
+        <source>Shows the current study&apos;s kept results and the present one side by side</source>
+        <translation>Viser det aktuelle studies beholdte resultater og det nuværende side om side</translation>
+    </message>
+    <message>
+        <source>Nothing to compare yet: Keep Result keeps the present result under a name.</source>
+        <translation>Der er endnu intet at sammenligne: Behold resultat beholder det nuværende resultat under et navn.</translation>
+    </message>
+    <message>
+        <source>The present result is out of date and not in the table: Solve brings it back.</source>
+        <translation>Det nuværende resultat er forældet og ikke i tabellen: Beregn bringer det tilbage.</translation>
+    </message>
+    <message>
+        <source>The results were not solved with the same settings: %1.</source>
+        <translation>Resultaterne blev ikke beregnet med de samme indstillinger: %1.</translation>
+    </message>
+    <message>
+        <source>The chart shows the last %1 results.</source>
+        <translation>Diagrammet viser de sidste %1 resultater.</translation>
+    </message>
+    <message>
+        <source>Result</source>
+        <translation>Resultat</translation>
+    </message>
+    <message>
+        <source>Kept result</source>
+        <translation>Beholdt resultat</translation>
+    </message>
+    <message>
+        <source>The kept result the buttons below work on</source>
+        <translation>Det beholdte resultat, som knapperne nedenfor virker på</translation>
+    </message>
+    <message>
+        <source>Use These Values</source>
+        <translation>Brug disse værdier</translation>
+    </message>
+    <message>
+        <source>Puts the kept result&apos;s parameter values into the design, or deletes it: one undo step</source>
+        <translation>Sætter det beholdte resultats parameterværdier ind i designet eller sletter det: ét fortrydelsestrin</translation>
+    </message>
+    <message>
+        <source>Another name for the kept result: Rename gives it</source>
+        <translation>Et andet navn til det beholdte resultat: Omdøb giver det navnet</translation>
+    </message>
+    <message>
+        <source>Gives the kept result the name above</source>
+        <translation>Giver det beholdte resultat navnet ovenfor</translation>
+    </message>
+    <message>
+        <source>Parameter Range</source>
+        <translation>Parameterområde</translation>
+    </message>
+    <message>
+        <source>Solves the study over a range of a design parameter, on a copy of the design</source>
+        <translation>Beregner studiet over et område for en designparameter, på en kopi af designet</translation>
+    </message>
+    <message>
+        <source>Parameter</source>
+        <translation>Parameter</translation>
+    </message>
+    <message>
+        <source>The design parameter that takes the values from first to last</source>
+        <translation>Den designparameter, der får værdierne fra første til sidste</translation>
+    </message>
+    <message>
+        <source>First</source>
+        <translation>Første</translation>
+    </message>
+    <message>
+        <source>The parameter&apos;s value in the first step</source>
+        <translation>Parameterens værdi i det første trin</translation>
+    </message>
+    <message>
+        <source>Last</source>
+        <translation>Sidste</translation>
+    </message>
+    <message>
+        <source>The parameter&apos;s value in the last step</source>
+        <translation>Parameterens værdi i det sidste trin</translation>
+    </message>
+    <message>
+        <source>Steps</source>
+        <translation>Trin</translation>
+    </message>
+    <message>
+        <source>How many evenly spaced values, from 2 to 50</source>
+        <translation>Hvor mange værdier med lige stor afstand, fra 2 til 50</translation>
+    </message>
+    <message>
+        <source>Second Parameter</source>
+        <translation>Anden parameter</translation>
+    </message>
+    <message>
+        <source>Solves every pair of the two parameters&apos; values</source>
+        <translation>Beregner alle par af de to parametres værdier</translation>
+    </message>
+    <message>
+        <source>Solving %1&apos;s range: %2</source>
+        <translation>Beregner området for %1: %2</translation>
+    </message>
+    <message>
+        <source>Cancel Range</source>
+        <translation>Stop område</translation>
+    </message>
+    <message>
+        <source>%1. Solve Range also adds %2 to the study&apos;s design parameters.</source>
+        <translation>%1. Beregn område føjer også %2 til studiets designparametre.</translation>
+    </message>
+    <message>
+        <source>Solve Range</source>
+        <translation>Beregn område</translation>
+    </message>
+    <message>
+        <source>Solves the steps one after another on a copy: the design stays as it is</source>
+        <translation>Beregner trinene et efter et på en kopi: designet forbliver, som det er</translation>
+    </message>
+    <message>
+        <source>Best By</source>
+        <translation>Bedst efter</translation>
+    </message>
+    <message>
+        <source>The number the best step is chosen by</source>
+        <translation>Det tal, det bedste trin vælges efter</translation>
+    </message>
+    <message>
+        <source>Goal</source>
+        <translation>Mål</translation>
+    </message>
+    <message>
+        <source>Whether the best step has the highest or the lowest number</source>
+        <translation>Om det bedste trin har det højeste eller det laveste tal</translation>
+    </message>
+    <message>
+        <source>Canceled after %1 of %2 steps.</source>
+        <translation>Annulleret efter %1 af %2 trin.</translation>
+    </message>
+    <message>
+        <source>The design changed since this range was solved.</source>
+        <translation>Designet er ændret, siden dette område blev beregnet.</translation>
+    </message>
+    <message>
+        <source>Step</source>
+        <translation>Trin</translation>
+    </message>
+    <message>
+        <source>The step whose values go into the design; the best one at first</source>
+        <translation>Det trin, hvis værdier sættes ind i designet; i starten det bedste</translation>
+    </message>
+    <message>
+        <source>Puts the step&apos;s parameter values into the design: one undo step</source>
+        <translation>Sætter trinets parameterværdier ind i designet: ét fortrydelsestrin</translation>
+    </message>
+    <message>
+        <source>The chart shows the last %1 steps.</source>
+        <translation>Diagrammet viser de sidste %1 trin.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%1&apos;s range was canceled: its %n finished step(s) are kept.</source>
+        <translation>
+            <numerusform>Området for %1 blev annulleret: det %n færdige trin er beholdt.</numerusform>
+            <numerusform>Området for %1 blev annulleret: de %n færdige trin er beholdt.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>%1&apos;s range is solved: Parameter Range shows its steps.</source>
+        <translation>Området for %1 er beregnet: Parameterområde viser trinene.</translation>
+    </message>
+    <message>
+        <source>Axis</source>
+        <translation>Akse</translation>
+    </message>
+    <message>
+        <source>What it turns about: found from the bodies&apos; round faces, or picked</source>
+        <translation>Det, den drejer om: fundet ud fra legemernes runde flader eller valgt</translation>
+    </message>
+    <message>
+        <source>Turns About</source>
+        <translation>Drejer om</translation>
+    </message>
+    <message>
+        <source>A cylindrical face, an axis or a circular edge</source>
+        <translation>En cylindrisk flade, en akse eller en cirkulær kant</translation>
+    </message>
+    <message>
+        <source>Choose a parameter</source>
+        <translation>Vælg en parameter</translation>
+    </message>
+    <message>
+        <source>The parameter&apos;s value in the design: a change edits the design itself</source>
+        <translation>Parameterens værdi i designet: en ændring redigerer selve designet</translation>
+    </message>
+    <message>
+        <source>Design Parameters</source>
+        <translation>Designparametre</translation>
+    </message>
+    <message>
+        <source>A parameter of the design to change from this study</source>
+        <translation>En parameter i designet, der skal ændres fra dette studie</translation>
+    </message>
+    <message>
+        <source>Value</source>
+        <translation>Værdi</translation>
+    </message>
+    <message>
+        <source>Add Parameter</source>
+        <translation>Tilføj parameter</translation>
+    </message>
+    <message>
+        <source>Parameter %1</source>
+        <translation>Parameter %1</translation>
+    </message>
+    <message>
+        <source>Design parameters</source>
+        <translation>Designparametre</translation>
+    </message>
+    <message>
+        <source>The design&apos;s parameters changed from this study, kept with it</source>
+        <translation>De af designets parametre, der ændres fra dette studie, bevaret med det</translation>
+    </message>
+    <message>
+        <source>%1 solved: Results shows its numbers and curves.</source>
+        <translation>%1 er beregnet: Resultater viser tallene og kurverne.</translation>
+    </message>
+    <message>
+        <source>The design changed: solving it again.</source>
+        <translation>Designet er ændret: beregner det igen.</translation>
+    </message>
+    <message>
+        <source>The design changed since these results were solved.</source>
+        <translation>Designet er ændret, siden disse resultater blev beregnet.</translation>
+    </message>
+    <message>
+        <source>Solve</source>
+        <translation>Beregn</translation>
+    </message>
+    <message>
+        <source>The curve drawn, a ring at the study&apos;s own operating point</source>
+        <translation>Den tegnede kurve med en ring ved studiets eget driftspunkt</translation>
+    </message>
+    <message>
+        <source>Kept Results</source>
+        <translation>Beholdte resultater</translation>
+    </message>
+    <message>
+        <source>Draws the kept results&apos; curves dashed beside the present one</source>
+        <translation>Tegner de beholdte resultaters kurver stiplet ved siden af den nuværende</translation>
+    </message>
+    <message>
+        <source>Only a result of the design as it is can be kept.</source>
+        <translation>Kun et resultat af designet, som det er nu, kan beholdes.</translation>
+    </message>
+    <message>
+        <source>Keep Result</source>
+        <translation>Behold resultat</translation>
+    </message>
+    <message>
+        <source>Keeps the numbers, the curves and the parameters&apos; values under a name</source>
+        <translation>Beholder tallene, kurverne og parametrenes værdier under et navn</translation>
+    </message>
+    <message>
+        <source>What this estimate leaves out</source>
+        <translation>Hvad dette skøn udelader</translation>
+    </message>
+    <message>
+        <source>%1 has no results yet: solve it first.</source>
+        <translation>%1 har endnu ingen resultater: beregn det først.</translation>
+    </message>
+    <message>
+        <source>Kept as %1: Compare Results shows the kept results side by side.</source>
+        <translation>Beholdt som %1: Sammenlign resultater viser de beholdte resultater side om side.</translation>
+    </message>
+    <message>
+        <source>The design has these values already.</source>
+        <translation>Designet har allerede disse værdier.</translation>
+    </message>
+    <message>
+        <source>The design has these values now.</source>
+        <translation>Designet har nu disse værdier.</translation>
+    </message>
+    <message>
+        <source>Changes the design&apos;s parameters from the current study and solves it again</source>
+        <translation>Ændrer designets parametre fra det aktuelle studie og beregner det igen</translation>
+    </message>
+    <message>
+        <source>Add the parameters whose effect on the results you want to see.</source>
+        <translation>Tilføj de parametre, hvis virkning på resultaterne du vil se.</translation>
+    </message>
+    <message>
+        <source>A change edits the design and solves the study again.</source>
+        <translation>En ændring redigerer designet og beregner studiet igen.</translation>
+    </message>
+    <message>
+        <source>A change edits the design. Solve then shows its effect.</source>
+        <translation>En ændring redigerer designet. Beregn viser derefter virkningen.</translation>
+    </message>
+    <message>
+        <source>Keeps the current study&apos;s present result under a name to compare others with</source>
+        <translation>Beholder det aktuelle studies nuværende resultat under et navn, så andre kan sammenlignes med det</translation>
+    </message>
+    <message>
+        <source>The kept result&apos;s name; empty: the next free Result and a number</source>
+        <translation>Det beholdte resultats navn; tomt: det næste ledige Result og et nummer</translation>
+    </message>
+    <message>
+        <source>Stops the parameter range that is being solved and keeps its finished steps</source>
+        <translation>Standser det parameterområde, der beregnes, og beholder dets færdige trin</translation>
+    </message>
+    <message>
+        <source>no parameter range is being solved</source>
+        <translation>intet parameterområde beregnes</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n whole body(ies)</source>
+        <translation>
+            <numerusform>%n helt legeme</numerusform>
+            <numerusform>%n hele legemer</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n face(s)</source>
+        <translation>
+            <numerusform>%n flade</numerusform>
+            <numerusform>%n flader</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n edge(s)</source>
+        <translation>
+            <numerusform>%n kant</numerusform>
+            <numerusform>%n kanter</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n vertex(es)</source>
+        <translation>
+            <numerusform>%n hjørnepunkt</numerusform>
+            <numerusform>%n hjørnepunkter</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>%1 on %2</source>
+        <translation>%1 på %2</translation>
+    </message>
+    <message>
+        <source>Local sizes: %1</source>
+        <translation>Lokale størrelser: %1</translation>
+    </message>
+    <message>
+        <source>%1 elements: %2 %3, changed %4 %</source>
+        <translation>%1 elementer: %2 %3, ændret %4 %</translation>
+    </message>
+    <message>
+        <source>%1 elements: %2 %3</source>
+        <translation>%1 elementer: %2 %3</translation>
+    </message>
+    <message>
+        <source>Mesh convergence: settled within %1 % after %2 meshes</source>
+        <translation>Netkonvergens: faldt til ro inden for %1 % efter %2 net</translation>
+    </message>
+    <message>
+        <source>Mesh convergence: not settled within %1 % in %2 meshes</source>
+        <translation>Netkonvergens: ikke faldet til ro inden for %1 % på %2 net</translation>
+    </message>
+    <message>
+        <source>; the peak keeps rising, as at a sharp corner or a point load: read the results away from it</source>
+        <translation>; spidsværdien bliver ved med at stige, som ved et skarpt hjørne eller en punktlast: aflæs resultaterne et stykke derfra</translation>
+    </message>
+    <message>
+        <source>meshing</source>
+        <translation>danner net</translation>
+    </message>
+    <message>
+        <source>checking</source>
+        <translation>kontrollerer</translation>
+    </message>
+    <message>
+        <source>assembling</source>
+        <translation>opstiller ligninger</translation>
+    </message>
+    <message>
+        <source>factorizing</source>
+        <translation>faktoriserer</translation>
+    </message>
+    <message>
+        <source>solving</source>
+        <translation>beregner</translation>
+    </message>
+    <message>
+        <source>optimizing</source>
+        <translation>optimerer</translation>
+    </message>
+    <message>
+        <source>counting the damage</source>
+        <translation>tæller skaden op</translation>
+    </message>
+    <message>
+        <source>computing the stresses</source>
+        <translation>beregner spændingerne</translation>
+    </message>
+    <message>
+        <source>Add a study first: New Study in the Simulate workspace.</source>
+        <translation>Tilføj først et studie: Nyt studie i arbejdsområdet Simulér.</translation>
+    </message>
+    <message>
+        <source>Edit Study</source>
+        <translation>Redigér studie</translation>
+    </message>
+    <message>
+        <source>Changes the current study&apos;s name and bodies</source>
+        <translation>Ændrer det aktuelle studies navn og legemer</translation>
+    </message>
+    <message>
+        <source>Copy Study</source>
+        <translation>Kopiér studie</translation>
+    </message>
+    <message>
+        <source>Adds a copy of the current study without its results</source>
+        <translation>Tilføjer en kopi af det aktuelle studie uden dets resultater</translation>
+    </message>
+    <message>
+        <source>Check</source>
+        <translation>Kontrollér</translation>
+    </message>
+    <message>
+        <source>Says what keeps the current study from being solved</source>
+        <translation>Siger, hvad der forhindrer, at det aktuelle studie kan beregnes</translation>
+    </message>
+    <message>
+        <source>Meshes the current study&apos;s bodies and solves it</source>
+        <translation>Danner net for det aktuelle studies legemer og beregner det</translation>
+    </message>
+    <message>
+        <source>Cancel Solve</source>
+        <translation>Annullér</translation>
+    </message>
+    <message>
+        <source>Stops the solve or the meshing that is running</source>
+        <translation>Standser den beregning eller netdannelse, der er i gang</translation>
+    </message>
+    <message>
+        <source>no study is being solved</source>
+        <translation>intet studie beregnes</translation>
+    </message>
+    <message>
+        <source>Hide Results</source>
+        <translation>Skjul result.</translation>
+    </message>
+    <message>
+        <source>Takes the results&apos; colors off the view</source>
+        <translation>Fjerner resultaternes farver fra visningen</translation>
+    </message>
+    <message>
+        <source>Export VTK…</source>
+        <translation>Eksportér VTK…</translation>
+    </message>
+    <message>
+        <source>Writes the current study&apos;s results as a VTK file</source>
+        <translation>Skriver det aktuelle studies resultater som en VTK-fil</translation>
+    </message>
+    <message>
+        <source>make a study first with New Study</source>
+        <translation>opret først et studie med Nyt studie</translation>
+    </message>
+    <message>
+        <source>solve the study first</source>
+        <translation>beregn studiet først</translation>
+    </message>
+    <message>
+        <source>make a thermal study first with New Study</source>
+        <translation>opret først et termisk studie med Nyt studie</translation>
+    </message>
+    <message>
+        <source>a thermal study takes no supports or loads</source>
+        <translation>et termisk studie tager ingen understøtninger eller laster</translation>
+    </message>
+    <message>
+        <source>a flow study takes no supports or loads</source>
+        <translation>et strømningsstudie tager ingen understøtninger eller laster</translation>
+    </message>
+    <message>
+        <source>a fatigue study takes its supports and loads from its static study</source>
+        <translation>et udmattelsesstudie tager sine understøtninger og laster fra sit statiske studie</translation>
+    </message>
+    <message>
+        <source>a topology study takes no gravity</source>
+        <translation>et topologistudie tager ingen tyngdekraft</translation>
+    </message>
+    <message>
+        <source>make a static study first with New Study</source>
+        <translation>opret først et statisk studie med Nyt studie</translation>
+    </message>
+    <message>
+        <source>make a static or thermal stress study first with New Study</source>
+        <translation>opret først et statisk studie eller et termisk spændingsstudie med Nyt studie</translation>
+    </message>
+    <message>
+        <source>make a modal or buckling study first with New Study</source>
+        <translation>opret først et modalt studie eller et knækningsstudie med Nyt studie</translation>
+    </message>
+    <message>
+        <source>make a nonlinear study first with New Study</source>
+        <translation>opret først et ikke-lineært studie med Nyt studie</translation>
+    </message>
+    <message>
+        <source>make a topology study first with New Study</source>
+        <translation>opret først et topologistudie med Nyt studie</translation>
+    </message>
+    <message>
+        <source>make a print strength study first with New Study</source>
+        <translation>opret først et printstyrkestudie med Nyt studie</translation>
+    </message>
+    <message>
+        <source>the study needs two bodies</source>
+        <translation>studiet skal have to legemer</translation>
+    </message>
+    <message>
+        <source>the study is being solved</source>
+        <translation>studiet beregnes</translation>
+    </message>
+    <message>
+        <source>a study is being meshed</source>
+        <translation>der dannes net for et studie</translation>
+    </message>
+    <message>
+        <source>generate the mesh or solve the study first</source>
+        <translation>dan nettet, eller beregn studiet først</translation>
+    </message>
+    <message>
+        <source>add a load to the study first</source>
+        <translation>tilføj først en last til studiet</translation>
+    </message>
+    <message>
+        <source>no results are shown</source>
+        <translation>der vises ingen resultater</translation>
+    </message>
+    <message>
+        <source>a flow study has no element mesh</source>
+        <translation>et strømningsstudie har intet elementnet</translation>
+    </message>
+    <message>
+        <source>a fatigue study has its static study&apos;s bodies, materials and mesh</source>
+        <translation>et udmattelsesstudie har sit statiske studies legemer, materialer og net</translation>
+    </message>
+    <message>
+        <source>a topology study takes no loads of a turning body</source>
+        <translation>et topologistudie tager ingen laster fra et roterende legeme</translation>
+    </message>
+    <message>
+        <source>a topology study takes no elastic support</source>
+        <translation>et topologistudie tager ingen elastisk understøtning</translation>
+    </message>
+    <message>
+        <source>a topology study takes no point mass</source>
+        <translation>et topologistudie tager ingen punktmasse</translation>
+    </message>
+    <message>
+        <source>make an aerodynamics, propeller, pump or airflow study first with New Study</source>
+        <translation>opret først et aerodynamik-, propel-, pumpe- eller luftstrømningsstudie med Nyt studie</translation>
+    </message>
+    <message>
+        <source>keep a result first with Keep Result</source>
+        <translation>behold først et resultat med Behold resultat</translation>
+    </message>
+    <message>
+        <source>make an aerodynamics study first with New Study</source>
+        <translation>opret først et aerodynamikstudie med Nyt studie</translation>
+    </message>
+    <message>
+        <source>make a propeller study first with New Study</source>
+        <translation>opret først et propelstudie med Nyt studie</translation>
+    </message>
+    <message>
+        <source>make a pump study first with New Study</source>
+        <translation>opret først et pumpestudie med Nyt studie</translation>
+    </message>
+    <message>
+        <source>make an airflow study first with New Study</source>
+        <translation>opret først et luftstrømningsstudie med Nyt studie</translation>
+    </message>
+    <message>
+        <source>make a fatigue study first with New Study</source>
+        <translation>opret først et udmattelsesstudie med Nyt studie</translation>
+    </message>
+    <message>
+        <source>New Study</source>
+        <translation>Nyt studie</translation>
+    </message>
+    <message>
+        <source>Adds a study of the shown tab&apos;s type, offering its next free name</source>
+        <translation>Tilføjer et studie af den viste fanes type og foreslår dens næste ledige navn</translation>
+    </message>
+    <message>
+        <source>Empty: its type&apos;s next free name</source>
+        <translation>Tomt: typens næste ledige navn</translation>
+    </message>
+    <message>
+        <source>Type</source>
+        <translation>Type</translation>
+    </message>
+    <message>
+        <source>Stresses, frequencies, buckling, heat, yielding and large motion, or the stiffest shape</source>
+        <translation>Spændinger, frekvenser, knækning, varme, flydning og store bevægelser eller den stiveste form</translation>
+    </message>
+    <message>
+        <source>The bodies it analyzes; none: every body</source>
+        <translation>De legemer, det analyserer; ingen: alle legemer</translation>
+    </message>
+    <message>
+        <source>Static Study</source>
+        <translation>Statisk studie</translation>
+    </message>
+    <message>
+        <source>The study whose loads repeat; its stresses are counted</source>
+        <translation>Det studie, hvis laster gentages; dets spændinger medregnes</translation>
+    </message>
+    <message>
+        <source>Temperatures</source>
+        <translation>Temperaturer</translation>
+    </message>
+    <message>
+        <source>A thermal study&apos;s temperatures, or one for every body</source>
+        <translation>Et termisk studies temperaturer eller én for alle legemer</translation>
+    </message>
+    <message>
+        <source>Temperature (°C)</source>
+        <translation>Temperatur (°C)</translation>
+    </message>
+    <message>
+        <source>Temperature</source>
+        <translation>Temperatur</translation>
+    </message>
+    <message>
+        <source>The temperature of every body</source>
+        <translation>Temperaturen af alle legemer</translation>
+    </message>
+    <message>
+        <source>At Time (min)</source>
+        <translation>Ved tid (min)</translation>
+    </message>
+    <message>
+        <source>End</source>
+        <translation>Slut</translation>
+    </message>
+    <message>
+        <source>At Time (%1)</source>
+        <translation>Ved tid (%1)</translation>
+    </message>
+    <message>
+        <source>The time whose temperatures it takes; empty: the end of the thermal study</source>
+        <translation>Det tidspunkt, hvis temperaturer det tager; tomt: slutningen af det termiske studie</translation>
+    </message>
+    <message>
+        <source>Reference (°C)</source>
+        <translation>Reference (°C)</translation>
+    </message>
+    <message>
+        <source>Reference</source>
+        <translation>Reference</translation>
+    </message>
+    <message>
+        <source>The temperature at which the bodies have no thermal strain</source>
+        <translation>Den temperatur, hvor legemerne ikke har nogen termisk tøjning</translation>
+    </message>
+    <message>
+        <source>Make a static study first: a fatigue study repeats its loads.</source>
+        <translation>Opret først et statisk studie: et udmattelsesstudie gentager dets laster.</translation>
+    </message>
+    <message>
+        <source>Body&apos;s own (%1)</source>
+        <translation>Legemets eget (%1)</translation>
+    </message>
+    <message>
+        <source>Bodies&apos; own (%1)</source>
+        <translation>Legemernes egne (%1)</translation>
+    </message>
+    <message>
+        <source>Bodies&apos; own</source>
+        <translation>Legemernes egne</translation>
+    </message>
+    <message>
+        <source>Young&apos;s modulus</source>
+        <translation>Youngs modul</translation>
+    </message>
+    <message>
+        <source>Poisson&apos;s ratio</source>
+        <translation>Poissons forhold</translation>
+    </message>
+    <message>
+        <source>thermal conductivity</source>
+        <translation>termisk ledningsevne</translation>
+    </message>
+    <message>
+        <source>thermal expansion</source>
+        <translation>varmeudvidelse</translation>
+    </message>
+    <message>
+        <source>Young&apos;s modulus across the layers</source>
+        <translation>Youngs modul på tværs af lagene</translation>
+    </message>
+    <message>
+        <source>tensile strength</source>
+        <translation>trækstyrke</translation>
+    </message>
+    <message>
+        <source>tensile strength across the layers</source>
+        <translation>trækstyrke på tværs af lagene</translation>
+    </message>
+    <message>
+        <source>%1 is used by this study only; the body&apos;s own material, %2, stays.</source>
+        <translation>%1 bruges kun af dette studie; legemets eget materiale, %2, bevares.</translation>
+    </message>
+    <message>
+        <source>%1 is used by this study only; the bodies&apos; own materials stay.</source>
+        <translation>%1 bruges kun af dette studie; legemernes egne materialer bevares.</translation>
+    </message>
+    <message>
+        <source>%1 has no %2 for this study: Check reports it.</source>
+        <translation>%1 har ingen %2 til dette studie: Kontrollér melder det.</translation>
+    </message>
+    <message>
+        <source> or </source>
+        <translation> eller </translation>
+    </message>
+    <message>
+        <source>%1 has no %2 for this study: Check reports it; choose a material that has it to use it in this study only.</source>
+        <translation>%1 har ingen %2 til dette studie: Kontrollér melder det; vælg et materiale, der har den, for kun at bruge det i dette studie.</translation>
+    </message>
+    <message>
+        <source>Study Material</source>
+        <translation>Studiets materiale</translation>
+    </message>
+    <message>
+        <source>Sets the material the current study uses for bodies</source>
+        <translation>Angiver det materiale, det aktuelle studie bruger til legemer</translation>
+    </message>
+    <message>
+        <source>Bodies of the study</source>
+        <translation>Studiets legemer</translation>
+    </message>
+    <message>
+        <source>The bodies&apos; own material, or one this study uses instead of it</source>
+        <translation>Legemernes eget materiale eller et, dette studie bruger i stedet for det</translation>
+    </message>
+    <message>
+        <source>Choose a material.</source>
+        <translation>Vælg et materiale.</translation>
+    </message>
+    <message>
+        <source>Fixed</source>
+        <translation>Fast</translation>
+    </message>
+    <message>
+        <source>Holds faces, edges or vertices of the study&apos;s bodies in place</source>
+        <translation>Holder flader, kanter eller hjørnepunkter på studiets legemer på plads</translation>
+    </message>
+    <message>
+        <source>Frictionless</source>
+        <translation>Friktionsfri</translation>
+    </message>
+    <message>
+        <source>Displacement</source>
+        <translation>Flytning</translation>
+    </message>
+    <message>
+        <source>Moves faces, edges or vertices by the given distances along X, Y or Z</source>
+        <translation>Flytter flader, kanter eller hjørnepunkter de angivne afstande langs X, Y eller Z</translation>
+    </message>
+    <message>
+        <source>Force</source>
+        <translation>Kraft</translation>
+    </message>
+    <message>
+        <source>A total force spread over faces, edges or vertices</source>
+        <translation>En samlet kraft fordelt over flader, kanter eller hjørnepunkter</translation>
+    </message>
+    <message>
+        <source>Pressure</source>
+        <translation>Tryk</translation>
+    </message>
+    <message>
+        <source>A pressure on faces, normal to them, positive pushing in</source>
+        <translation>Et tryk på flader, vinkelret på dem, positivt skubber indad</translation>
+    </message>
+    <message>
+        <source>Pin</source>
+        <translation>Charnier</translation>
+    </message>
+    <message>
+        <source>Moment</source>
+        <translation>Moment</translation>
+    </message>
+    <message>
+        <source>A moment about an axis spread over faces</source>
+        <translation>Et moment om en akse fordelt over flader</translation>
+    </message>
+    <message>
+        <source>Remote Load</source>
+        <translation>Fjernlast</translation>
+    </message>
+    <message>
+        <source>A force and a moment at a point, carried onto faces</source>
+        <translation>En kraft og et moment i et punkt, overført til flader</translation>
+    </message>
+    <message>
+        <source>Bearing Load</source>
+        <translation>Lejelast</translation>
+    </message>
+    <message>
+        <source>A shaft&apos;s force on a cylindrical face, over the half it presses</source>
+        <translation>En aksels kraft på en cylindrisk flade, over den halvdel, den trykker på</translation>
+    </message>
+    <message>
+        <source>Gravity</source>
+        <translation>Tyngdekraft</translation>
+    </message>
+    <message>
+        <source>The bodies&apos; weight from their densities</source>
+        <translation>Legemernes vægt ud fra deres massefylder</translation>
+    </message>
+    <message>
+        <source>Empty: its type and a number</source>
+        <translation>Tomt: typen og et nummer</translation>
+    </message>
+    <message>
+        <source>Held</source>
+        <translation>Fastholdt</translation>
+    </message>
+    <message>
+        <source>Loaded</source>
+        <translation>Belastet</translation>
+    </message>
+    <message>
+        <source>Faces, edges or vertices of the study&apos;s bodies</source>
+        <translation>Flader, kanter eller hjørnepunkter på studiets legemer</translation>
+    </message>
+    <message>
+        <source>Prescribe %1</source>
+        <translation>Foreskriv %1</translation>
+    </message>
+    <message>
+        <source>Moves the picked places by a set distance along %1; off: free along %1</source>
+        <translation>Flytter de valgte steder en fast afstand langs %1; fra: frie langs %1</translation>
+    </message>
+    <message>
+        <source>Distance %1</source>
+        <translation>Afstand %1</translation>
+    </message>
+    <message>
+        <source>How far the picked places move along %1; 0: held there</source>
+        <translation>Hvor langt de valgte steder flyttes langs %1; 0: holdt der</translation>
+    </message>
+    <message>
+        <source>Force %1 (N)</source>
+        <translation>Kraft %1 (N)</translation>
+    </message>
+    <message>
+        <source>Force %1</source>
+        <translation>Kraft %1</translation>
+    </message>
+    <message>
+        <source>The total force along %1</source>
+        <translation>Den samlede kraft langs %1</translation>
+    </message>
+    <message>
+        <source>Hold radially</source>
+        <translation>Hold radialt</translation>
+    </message>
+    <message>
+        <source>Hold around the axis</source>
+        <translation>Hold rundt om aksen</translation>
+    </message>
+    <message>
+        <source>Keeps the faces from turning about the axis</source>
+        <translation>Forhindrer fladerne i at dreje om aksen</translation>
+    </message>
+    <message>
+        <source>Hold along the axis</source>
+        <translation>Hold langs aksen</translation>
+    </message>
+    <message>
+        <source>Keeps the faces from sliding along the axis</source>
+        <translation>Forhindrer fladerne i at glide langs aksen</translation>
+    </message>
+    <message>
+        <source>Moment (N·mm)</source>
+        <translation>Moment (N·mm)</translation>
+    </message>
+    <message>
+        <source>About the axis, by the right-hand rule</source>
+        <translation>Om aksen efter højrehåndsreglen</translation>
+    </message>
+    <message>
+        <source>Where the force acts</source>
+        <translation>Hvor kraften virker</translation>
+    </message>
+    <message>
+        <source>Moment %1 (N·mm)</source>
+        <translation>Moment %1 (N·mm)</translation>
+    </message>
+    <message>
+        <source>Moment %1</source>
+        <translation>Moment %1</translation>
+    </message>
+    <message>
+        <source>The moment about %1 at the point</source>
+        <translation>Momentet om %1 i punktet</translation>
+    </message>
+    <message>
+        <source>The way gravity pulls the study&apos;s bodies</source>
+        <translation>Den retning, tyngdekraften trækker studiets legemer</translation>
+    </message>
+    <message>
+        <source>Acceleration (mm/s²)</source>
+        <translation>Acceleration (mm/s²)</translation>
+    </message>
+    <message>
+        <source>Acceleration</source>
+        <translation>Acceleration</translation>
+    </message>
+    <message>
+        <source>Standard gravity</source>
+        <translation>Normal tyngdeacceleration</translation>
+    </message>
+    <message>
+        <source>Empty: the standard gravity, 9.80665 m/s²</source>
+        <translation>Tomt: den normale tyngdeacceleration, 9,80665 m/s²</translation>
+    </message>
+    <message>
+        <source>Lets faces slide but not lift off or sink in: symmetry planes</source>
+        <translation>Lader flader glide, men ikke løfte sig eller synke ind: symmetriplaner</translation>
+    </message>
+    <message>
+        <source>Holds a whole hole or shaft about its axis: it pulls as well as it pushes</source>
+        <translation>Holder et helt hul eller en hel aksel om dets akse: det både trækker og trykker</translation>
+    </message>
+    <message>
+        <source>Keeps the faces from moving toward or away from the axis, all around: the pin also pulls</source>
+        <translation>Forhindrer fladerne i at bevæge sig mod eller væk fra aksen hele vejen rundt: charnieret trækker også</translation>
+    </message>
+    <message>
+        <source>A cylindrical face, an axis or a circular edge, which it then follows; none: the first face&apos;s axis</source>
+        <translation>En cylindrisk flade, en akse eller en cirkulær kant, som den så følger; ingen: den første flades akse</translation>
+    </message>
+    <message>
+        <source>Coordinate System</source>
+        <translation>Koordinatsystem</translation>
+    </message>
+    <message>
+        <source>Whose X, Y and Z axes it is along: the design&apos;s, a coordinate system&apos;s or a component&apos;s</source>
+        <translation>Hvis X-, Y- og Z-akser den følger: designets, et koordinatsystems eller en komponents</translation>
+    </message>
+    <message>
+        <source>Prescribe at least one of X, Y and Z.</source>
+        <translation>Foreskriv mindst én af X, Y og Z.</translation>
+    </message>
+    <message>
+        <source>Pick a cylindrical face, an axis or a circular edge for the axis.</source>
+        <translation>Vælg en cylindrisk flade, en akse eller en cirkulær kant til aksen.</translation>
+    </message>
+    <message>
+        <source>Mesh Settings</source>
+        <translation>Netindstillinger</translation>
+    </message>
+    <message>
+        <source>Sets the sizes of the current study&apos;s mesh</source>
+        <translation>Angiver størrelserne i det aktuelle studies net</translation>
+    </message>
+    <message>
+        <source>Element Size</source>
+        <translation>Elementstørrelse</translation>
+    </message>
+    <message>
+        <source>A twentieth of each body</source>
+        <translation>En tyvendedel af hvert legeme</translation>
+    </message>
+    <message>
+        <source>The largest element; empty: a twentieth of each body&apos;s box diagonal</source>
+        <translation>Det største element; tomt: en tyvendedel af diagonalen i hvert legemes boks</translation>
+    </message>
+    <message>
+        <source>Elements per 90°</source>
+        <translation>Elementer pr. 90°</translation>
+    </message>
+    <message>
+        <source>Elements along a quarter of a curved face&apos;s arc</source>
+        <translation>Elementer langs en kvart bue af en krum flade</translation>
+    </message>
+    <message>
+        <source>Growth Rate</source>
+        <translation>Vækstrate</translation>
+    </message>
+    <message>
+        <source>The largest size ratio of neighboring elements</source>
+        <translation>Det største størrelsesforhold mellem naboelementer</translation>
+    </message>
+    <message>
+        <source>Refine Until Settled</source>
+        <translation>Forfin til ro</translation>
+    </message>
+    <message>
+        <source>Solves, refines the mesh and solves again until the watched result settles</source>
+        <translation>Beregner, forfiner nettet og beregner igen, indtil det overvågede resultat falder til ro</translation>
+    </message>
+    <message>
+        <source>Refine</source>
+        <translation>Forfin</translation>
+    </message>
+    <message>
+        <source>Where each new mesh is finer</source>
+        <translation>Hvor hvert nyt net er finere</translation>
+    </message>
+    <message>
+        <source>Watch</source>
+        <translation>Overvåg</translation>
+    </message>
+    <message>
+        <source>The result whose change decides when the mesh is fine enough</source>
+        <translation>Det resultat, hvis ændring afgør, hvornår nettet er fint nok</translation>
+    </message>
+    <message>
+        <source>Settled Within (%)</source>
+        <translation>I ro inden for (%)</translation>
+    </message>
+    <message>
+        <source>The largest change of the watched result between two solves</source>
+        <translation>Den største ændring af det overvågede resultat mellem to beregninger</translation>
+    </message>
+    <message>
+        <source>Most Solves</source>
+        <translation>Flest beregninger</translation>
+    </message>
+    <message>
+        <source>Solves at most this many meshes, the first one included</source>
+        <translation>Beregner højst dette antal net, det første medregnet</translation>
+    </message>
+    <message>
+        <source>Clear Local Sizes</source>
+        <translation>Ryd lokale størrelser</translation>
+    </message>
+    <message>
+        <source>Takes the local sizes kept off the mesh</source>
+        <translation>Fjerner de beholdte lokale størrelser fra nettet</translation>
+    </message>
+    <message>
+        <source>Local Size On</source>
+        <translation>Lokal størrelse på</translation>
+    </message>
+    <message>
+        <source>Faces, edges or vertices with a smaller element size, or bodies meshed with a size of their own</source>
+        <translation>Flader, kanter eller hjørnepunkter med en mindre elementstørrelse eller legemer med deres egen elementstørrelse</translation>
+    </message>
+    <message>
+        <source>Local Size</source>
+        <translation>Lokal størrelse</translation>
+    </message>
+    <message>
+        <source>The largest element on the picked faces, edges or vertices, or the picked bodies&apos; element size</source>
+        <translation>Det største element på de valgte flader, kanter eller hjørnepunkter eller de valgte legemers elementstørrelse</translation>
+    </message>
+    <message>
+        <source>Type the local element size for the picked faces, edges, vertices or bodies.</source>
+        <translation>Skriv den lokale elementstørrelse for de valgte flader, kanter, hjørnepunkter eller legemer.</translation>
+    </message>
+    <message>
+        <source>Lowest safety factors: material %1, layer adhesion %2</source>
+        <translation>Laveste sikkerhedsfaktorer: materiale %1, lagvedhæftning %2</translation>
+    </message>
+    <message>
+        <source>Mass as printed: %1 g</source>
+        <translation>Masse som printet: %1 g</translation>
+    </message>
+    <message>
+        <source>Filament: %1 m, %2 g (the print&apos;s estimate)</source>
+        <translation>Filament: %1 m, %2 g (printets skøn)</translation>
+    </message>
+    <message>
+        <source>Print time: at least %1, the extrusion only</source>
+        <translation>Printtid: mindst %1, kun ekstruderingen</translation>
+    </message>
+    <message>
+        <source>%1 min</source>
+        <translation>%1 min</translation>
+    </message>
+    <message>
+        <source>Print time: the print settings give no speeds</source>
+        <translation>Printtid: printindstillingerne angiver ingen hastigheder</translation>
+    </message>
+    <message>
+        <source>Results</source>
+        <translation>Resultater</translation>
+    </message>
+    <message>
+        <source>Shows the current study&apos;s results in color on its bodies</source>
+        <translation>Viser det aktuelle studies resultater i farver på dets legemer</translation>
+    </message>
+    <message>
+        <source>Load Case</source>
+        <translation>Lasttilfælde</translation>
+    </message>
+    <message>
+        <source>Load Step</source>
+        <translation>Lasttrin</translation>
+    </message>
+    <message>
+        <source>The load case, or the mode, whose results are shown</source>
+        <translation>Det lasttilfælde eller den egenform, hvis resultater vises</translation>
+    </message>
+    <message>
+        <source>Load (%)</source>
+        <translation>Last (%)</translation>
+    </message>
+    <message>
+        <source>The share of the full load: the load step nearest it is shown</source>
+        <translation>Andelen af den fulde last: det nærmeste lasttrin vises</translation>
+    </message>
+    <message>
+        <source>Time (min)</source>
+        <translation>Tid (min)</translation>
+    </message>
+    <message>
+        <source>Time (%1)</source>
+        <translation>Tid (%1)</translation>
+    </message>
+    <message>
+        <source>The time whose results are shown</source>
+        <translation>Det tidspunkt, hvis resultater vises</translation>
+    </message>
+    <message>
+        <source>The quantity the bodies are colored by</source>
+        <translation>Den størrelse, legemerne farves efter</translation>
+    </message>
+    <message>
+        <source>Reaches (°C)</source>
+        <translation>Når (°C)</translation>
+    </message>
+    <message>
+        <source>Reaches (%1)</source>
+        <translation>Når (%1)</translation>
+    </message>
+    <message>
+        <source>The temperature each place is to reach, warming up or cooling down</source>
+        <translation>Den temperatur, hvert sted skal nå ved opvarmning eller afkøling</translation>
+    </message>
+    <message>
+        <source>Deformation</source>
+        <translation>Deformation</translation>
+    </message>
+    <message>
+        <source>How the deformed shape is drawn: scaled up to be seen, as computed, N times, or not</source>
+        <translation>Hvordan den deformerede form tegnes: skaleret op, så den kan ses, som beregnet, N gange eller slet ikke</translation>
+    </message>
+    <message>
+        <source>Times</source>
+        <translation>Gange</translation>
+    </message>
+    <message>
+        <source>How many times the actual displacements the shape is moved</source>
+        <translation>Hvor mange gange de faktiske flytninger formen flyttes</translation>
+    </message>
+    <message>
+        <source>Undeformed Outline</source>
+        <translation>Udeformeret omrids</translation>
+    </message>
+    <message>
+        <source>Draws the bodies&apos; edges where they are before the deformation</source>
+        <translation>Tegner legemernes kanter, hvor de er før deformationen</translation>
+    </message>
+    <message>
+        <source>Range</source>
+        <translation>Område</translation>
+    </message>
+    <message>
+        <source>The values the colors span: the results&apos; lowest to highest, or fixed</source>
+        <translation>De værdier, farverne spænder over: resultaternes laveste til højeste eller faste</translation>
+    </message>
+    <message>
+        <source>Lowest</source>
+        <translation>Laveste</translation>
+    </message>
+    <message>
+        <source>The value shown blue, in the legend&apos;s unit</source>
+        <translation>Den værdi, der vises blå, i farveskalaens enhed</translation>
+    </message>
+    <message>
+        <source>Highest</source>
+        <translation>Højeste</translation>
+    </message>
+    <message>
+        <source>The value shown violet, in the legend&apos;s unit</source>
+        <translation>Den værdi, der vises violet, i farveskalaens enhed</translation>
+    </message>
+    <message>
+        <source>Bands</source>
+        <translation>Bånd</translation>
+    </message>
+    <message>
+        <source>Flat color bands; 0 for smooth colors</source>
+        <translation>Ensfarvede bånd; 0 for glidende farver</translation>
+    </message>
+    <message>
+        <source>Iso-Surfaces</source>
+        <translation>Isoflader</translation>
+    </message>
+    <message>
+        <source>Values, separated by semicolons, where surfaces inside the bodies are drawn</source>
+        <translation>Værdier adskilt af semikolon, hvor flader inde i legemerne tegnes</translation>
+    </message>
+    <message>
+        <source>Beside</source>
+        <translation>Ved siden af</translation>
+    </message>
+    <message>
+        <source>Another load case or study shown beside this one, on the same colors</source>
+        <translation>Et andet lasttilfælde eller studie vist ved siden af dette med samme farver</translation>
+    </message>
+    <message>
+        <source>Animate</source>
+        <translation>Animér</translation>
+    </message>
+    <message>
+        <source>Moves the shape between its rest and its deformed places</source>
+        <translation>Bevæger formen mellem dens hvilestilling og dens deformerede stilling</translation>
+    </message>
+    <message>
+        <source>Min and Max</source>
+        <translation>Min. og maks.</translation>
+    </message>
+    <message>
+        <source>Marks the places of the lowest and highest values with their values</source>
+        <translation>Markerer stederne for de laveste og højeste værdier med deres værdier</translation>
+    </message>
+    <message>
+        <source>Animate Steps</source>
+        <translation>Animér trin</translation>
+    </message>
+    <message>
+        <source>Shows the load steps one after another</source>
+        <translation>Viser lasttrinene efter hinanden</translation>
+    </message>
+    <message>
+        <source>Animate over Time</source>
+        <translation>Animér over tid</translation>
+    </message>
+    <message>
+        <source>Shows the temperatures from the start to the end on one range of colors</source>
+        <translation>Viser temperaturerne fra start til slut på ét farveområde</translation>
+    </message>
+    <message>
+        <source>Probes</source>
+        <translation>Målepunkter</translation>
+    </message>
+    <message>
+        <source>Click the bodies where a value is to be read: each click adds a probe</source>
+        <translation>Klik på legemerne, hvor en værdi skal aflæses: hvert klik tilføjer et målepunkt</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n probe(s)</source>
+        <translation>
+            <numerusform>%n målepunkt</numerusform>
+            <numerusform>%n målepunkter</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Clear Probes</source>
+        <translation>Ryd målepunkter</translation>
+    </message>
+    <message>
+        <source>Takes the probes the study keeps off it</source>
+        <translation>Fjerner de målepunkter, studiet beholder</translation>
+    </message>
+    <message>
+        <source>Section</source>
+        <translation>Snit</translation>
+    </message>
+    <message>
+        <source>Cuts the results with a plane to show their inside</source>
+        <translation>Skærer resultaterne med et plan for at vise det indre</translation>
+    </message>
+    <message>
+        <source>Across</source>
+        <translation>På tværs</translation>
+    </message>
+    <message>
+        <source>The axis the section plane stands square to</source>
+        <translation>Den akse, snitplanet står vinkelret på</translation>
+    </message>
+    <message>
+        <source>Position (%)</source>
+        <translation>Position (%)</translation>
+    </message>
+    <message>
+        <source>Where the plane lies across the bodies along the axis</source>
+        <translation>Hvor planet ligger på tværs af legemerne langs aksen</translation>
+    </message>
+    <message>
+        <source>Flip Side</source>
+        <translation>Vend siden om</translation>
+    </message>
+    <message>
+        <source>Takes away the other side of the plane</source>
+        <translation>Fjerner den anden side af planet</translation>
+    </message>
+    <message>
+        <source>No results shown.</source>
+        <translation>Ingen resultater vist.</translation>
+    </message>
+    <message>
+        <source>; out of date: the design changed</source>
+        <translation>; forældet: designet er ændret</translation>
+    </message>
+    <message>
+        <source>Lowest %1 (blue) to highest %2 (violet); deformation ×%3%4</source>
+        <translation>Laveste %1 (blå) til højeste %2 (violet); deformation ×%3%4</translation>
+    </message>
+    <message>
+        <source>Lowest %1 (blue) to highest %2 (violet)%3</source>
+        <translation>Laveste %1 (blå) til højeste %2 (violet)%3</translation>
+    </message>
+    <message>
+        <source>The section does not show every value: %1. Move it to see them.</source>
+        <translation>Snittet viser ikke alle værdier: %1. Flyt det for at se dem.</translation>
+    </message>
+    <message>
+        <source>The surface does not show every value: %1. Turn on Section to see them.</source>
+        <translation>Overfladen viser ikke alle værdier: %1. Slå Snit til for at se dem.</translation>
+    </message>
+    <message>
+        <source>Type the temperature to reach.</source>
+        <translation>Skriv den temperatur, der skal nås.</translation>
+    </message>
+    <message>
+        <source>Type a time from 0 to %1.</source>
+        <translation>Skriv et tidspunkt fra 0 til %1.</translation>
+    </message>
+    <message>
+        <source>The deformation&apos;s factor must be above 0.</source>
+        <translation>Deformationens faktor skal være over 0.</translation>
+    </message>
+    <message>
+        <source>The iso-surfaces&apos; values must be numbers separated by semicolons.</source>
+        <translation>Isofladernes værdier skal være tal adskilt af semikolon.</translation>
+    </message>
+    <message>
+        <source>The highest value must be above the lowest.</source>
+        <translation>Den højeste værdi skal være over den laveste.</translation>
+    </message>
+    <message>
+        <source>%1 was canceled before its end: solve it to export it.</source>
+        <translation>%1 blev annulleret før slutningen: beregn det for at eksportere det.</translation>
+    </message>
+    <message>
+        <source>Export VTK</source>
+        <translation>Eksp. VTK</translation>
+    </message>
+    <message>
+        <source>VTK unstructured grid (*.vtu)</source>
+        <translation>VTK ustruktureret net (*.vtu)</translation>
+    </message>
+    <message>
+        <source>%1 is ready to solve. Note: %2</source>
+        <translation>%1 er klar til beregning. Bemærk: %2</translation>
+    </message>
+    <message>
+        <source>%1 is ready to solve.</source>
+        <translation>%1 er klar til beregning.</translation>
+    </message>
+    <message>
+        <source>%1 is not ready to solve: %2</source>
+        <translation>%1 er ikke klar til beregning: %2</translation>
+    </message>
+    <message numerus="yes">
+        <source>%1 has %n contact(s) between its bodies.</source>
+        <translation>
+            <numerusform>%1 har %n kontakt mellem sine legemer.</numerusform>
+            <numerusform>%1 har %n kontakter mellem sine legemer.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>No library fastener or modeled thread of %1 passes through two of its bodies.</source>
+        <translation>Ingen befæstelse fra biblioteket og intet modelleret gevind i %1 går gennem to af dets legemer.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%1 has %n bolt(s) found on the design.</source>
+        <translation>
+            <numerusform>%1 har %n bolt fundet i designet.</numerusform>
+            <numerusform>%1 har %n bolte fundet i designet.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>%1 has no panel yet: change it with the model&apos;s commands.</source>
+        <translation>%1 har endnu intet panel: ændr det med modellens kommandoer.</translation>
+    </message>
+    <message>
+        <source>%1 is being solved: Cancel Solve stops it.</source>
+        <translation>%1 beregnes: Annullér beregning standser det.</translation>
+    </message>
+    <message>
+        <source>A study is being meshed: Cancel Solve stops it.</source>
+        <translation>Der dannes net for et studie: Annullér beregning standser det.</translation>
+    </message>
+    <message>
+        <source>Solving %1…</source>
+        <translation>Beregner %1…</translation>
+    </message>
+    <message>
+        <source>iteration %1</source>
+        <translation>iteration %1</translation>
+    </message>
+    <message>
+        <source>Solving %1: %2</source>
+        <translation>Beregner %1: %2</translation>
+    </message>
+    <message>
+        <source>Solving %1: %2 %3%</source>
+        <translation>Beregner %1: %2 %3%</translation>
+    </message>
+    <message>
+        <source>Solving %1 was canceled.</source>
+        <translation>Beregningen af %1 blev annulleret.</translation>
+    </message>
+    <message>
+        <source>%1 solved: Results shows it on the bodies.</source>
+        <translation>%1 er beregnet: Resultater viser det på legemerne.</translation>
+    </message>
+    <message>
+        <source>%1: span %2, mean chord %3, sweep %4°, dihedral %5°</source>
+        <translation>%1: spændvidde %2, middelkorde %3, pilform %4°, V-form %5°</translation>
+    </message>
+    <message>
+        <source>Fuselage: length %1</source>
+        <translation>Krop: længde %1</translation>
+    </message>
+    <message>
+        <source>Tells which bodies are the wing, tail and fuselage, and shows their sections</source>
+        <translation>Fortæller, hvilke legemer der er vinge, hale og krop, og viser deres profilsnit</translation>
+    </message>
+    <message>
+        <source>Half Is Modeled</source>
+        <translation>Halvdelen er modelleret</translation>
+    </message>
+    <message>
+        <source>The other half is its mirror image, in the mass too</source>
+        <translation>Den anden halvdel er dens spejlbillede, også i massen</translation>
+    </message>
+    <message>
+        <source>Section Data</source>
+        <translation>Profildata</translation>
+    </message>
+    <message>
+        <source>Wing</source>
+        <translation>Vinge</translation>
+    </message>
+    <message>
+        <source>The wing&apos;s bodies, without its ailerons</source>
+        <translation>Vingens legemer uden krængerorene</translation>
+    </message>
+    <message>
+        <source>What gives the sections&apos; lift and drag; usual: the trained model for a wing</source>
+        <translation>Det, der giver profilsnittenes opdrift og modstand; sædvanlig: den trænede model for en vinge</translation>
+    </message>
+    <message>
+        <source>Tailplane</source>
+        <translation>Haleplan</translation>
+    </message>
+    <message>
+        <source>The tailplane&apos;s bodies, without the elevator; none: tailless</source>
+        <translation>Haleplanets legemer uden højderoret; ingen: haleløst</translation>
+    </message>
+    <message>
+        <source>What gives the sections&apos; lift and drag; usual: the estimate for a tailplane</source>
+        <translation>Det, der giver profilsnittenes opdrift og modstand; sædvanlig: skønnet for et haleplan</translation>
+    </message>
+    <message>
+        <source>Fin</source>
+        <translation>Finne</translation>
+    </message>
+    <message>
+        <source>The fin&apos;s bodies, without the rudder</source>
+        <translation>Finnens legemer uden sideroret</translation>
+    </message>
+    <message>
+        <source>What gives the sections&apos; lift and drag; usual: the estimate for a fin</source>
+        <translation>Det, der giver profilsnittenes opdrift og modstand; sædvanlig: skønnet for en finne</translation>
+    </message>
+    <message>
+        <source>Fuselage</source>
+        <translation>Krop</translation>
+    </message>
+    <message>
+        <source>Its bodies: they add drag and take from the stability</source>
+        <translation>Dens legemer: de øger modstanden og mindsker stabiliteten</translation>
+    </message>
+    <message>
+        <source>OK reads the bodies picked.</source>
+        <translation>OK aflæser de valgte legemer.</translation>
+    </message>
+    <message>
+        <source>Read from the bodies</source>
+        <translation>Aflæst fra legemerne</translation>
+    </message>
+    <message>
+        <source>Sections Of</source>
+        <translation>Profilsnit af</translation>
+    </message>
+    <message>
+        <source>The surface whose sections are shown and corrected</source>
+        <translation>Den del, hvis profilsnit vises og rettes</translation>
+    </message>
+    <message>
+        <source>%1 % of the way out</source>
+        <translation>%1 % af vejen ud</translation>
+    </message>
+    <message>
+        <source>%1 (the study&apos;s own)</source>
+        <translation>%1 (studiets eget)</translation>
+    </message>
+    <message>
+        <source>From the root, 0 %, to the tip; the view shows it on the surface</source>
+        <translation>Fra roden, 0 %, til spidsen; visningen viser det på overfladen</translation>
+    </message>
+    <message>
+        <source>The study&apos;s own value</source>
+        <translation>Studiets egen værdi</translation>
+    </message>
+    <message>
+        <source>Chord</source>
+        <translation>Korde</translation>
+    </message>
+    <message>
+        <source>The section&apos;s length from nose to tail; empty: as read</source>
+        <translation>Profilsnittets længde fra næse til hale; tomt: som aflæst</translation>
+    </message>
+    <message>
+        <source>Twist (°)</source>
+        <translation>Vridning (°)</translation>
+    </message>
+    <message>
+        <source>The section&apos;s angle to the direction of flight, nose up; empty: as read</source>
+        <translation>Profilsnittets vinkel til flyveretningen, næsen op; tomt: som aflæst</translation>
+    </message>
+    <message>
+        <source>The chord must be above 0.</source>
+        <translation>Korden skal være over 0.</translation>
+    </message>
+    <message>
+        <source>Control Surfaces</source>
+        <translation>Rorflader</translation>
+    </message>
+    <message>
+        <source>Tells where the elevator, the ailerons and the rudder are</source>
+        <translation>Fortæller, hvor højderoret, krængerorene og sideroret er</translation>
+    </message>
+    <message>
+        <source>Elevator</source>
+        <translation>Højderor</translation>
+    </message>
+    <message>
+        <source>Ailerons</source>
+        <translation>Krængeror</translation>
+    </message>
+    <message>
+        <source>Rudder</source>
+        <translation>Sideror</translation>
+    </message>
+    <message>
+        <source>The aircraft has an elevator: it balances the flight at each speed</source>
+        <translation>Flyet har et højderor: det holder flyvningen i balance ved hver hastighed</translation>
+    </message>
+    <message>
+        <source>The aircraft has ailerons: one goes up as the other goes down</source>
+        <translation>Flyet har krængeror: det ene går op, når det andet går ned</translation>
+    </message>
+    <message>
+        <source>The aircraft has a rudder</source>
+        <translation>Flyet har et sideror</translation>
+    </message>
+    <message>
+        <source>Read from its bodies</source>
+        <translation>Aflæst fra dets legemer</translation>
+    </message>
+    <message>
+        <source>The surface it is hinged to</source>
+        <translation>Den flade, det er hængslet til</translation>
+    </message>
+    <message>
+        <source>Its body, or the left and the right one; none: a part of the surface</source>
+        <translation>Dets legeme, eller det venstre og det højre; ingen: en del af fladen</translation>
+    </message>
+    <message>
+        <source>From (%)</source>
+        <translation>Fra (%)</translation>
+    </message>
+    <message>
+        <source>Where it begins, from the root to the tip; empty: read from its bodies</source>
+        <translation>Hvor det begynder, fra roden til spidsen; tomt: aflæst fra dets legemer</translation>
+    </message>
+    <message>
+        <source>To (%)</source>
+        <translation>Til (%)</translation>
+    </message>
+    <message>
+        <source>Where it ends, from the root to the tip; empty: read from its bodies</source>
+        <translation>Hvor det slutter, fra roden til spidsen; tomt: aflæst fra dets legemer</translation>
+    </message>
+    <message>
+        <source>Hinge (%)</source>
+        <translation>Hængsel (%)</translation>
+    </message>
+    <message>
+        <source>The hinge&apos;s place along the chord; 0: all of it turns; empty: read from its bodies</source>
+        <translation>Hængslets sted langs korden; 0: det hele drejer; tomt: aflæst fra dets legemer</translation>
+    </message>
+    <message>
+        <source>Tell the surfaces first: Surfaces.</source>
+        <translation>Angiv først fladerne: Overflader.</translation>
+    </message>
+    <message>
+        <source>Pick its bodies, or type From, To and Hinge.</source>
+        <translation>Vælg dets legemer, eller skriv Fra, Til og Hængsel.</translation>
+    </message>
+    <message>
+        <source>Mass and Balance</source>
+        <translation>Masse og balance</translation>
+    </message>
+    <message>
+        <source>Sets the aircraft&apos;s mass, its center of gravity and weights that are not modeled</source>
+        <translation>Angiver flyets masse, dets tyngdepunkt og vægte, der ikke er modelleret</translation>
+    </message>
+    <message>
+        <source>Mass (%1)</source>
+        <translation>Masse (%1)</translation>
+    </message>
+    <message>
+        <source>From the bodies&apos; materials and the added weights</source>
+        <translation>Fra legemernes materialer og de tilføjede vægte</translation>
+    </message>
+    <message>
+        <source>Mass (kg)</source>
+        <translation>Masse (kg)</translation>
+    </message>
+    <message>
+        <source>The whole aircraft</source>
+        <translation>Hele flyet</translation>
+    </message>
+    <message>
+        <source>The flying aircraft&apos;s mass; empty: the bodies&apos; by their materials, and the weights&apos;</source>
+        <translation>Det flyvende flys masse; tomt: legemernes ud fra deres materialer og vægtenes</translation>
+    </message>
+    <message>
+        <source>Center X</source>
+        <translation>Midtpunkt X</translation>
+    </message>
+    <message>
+        <source>Center Y</source>
+        <translation>Midtpunkt Y</translation>
+    </message>
+    <message>
+        <source>Center Z</source>
+        <translation>Midtpunkt Z</translation>
+    </message>
+    <message>
+        <source>The center of gravity in the design; all three empty: from the masses</source>
+        <translation>Tyngdepunktet i designet; alle tre tomme: ud fra masserne</translation>
+    </message>
+    <message>
+        <source>Wanted Margin (%)</source>
+        <translation>Ønsket margin (%)</translation>
+    </message>
+    <message>
+        <source>The stability margin the advice aims at, by the mean chord: 5 to 15 is usual</source>
+        <translation>Den stabilitetsmargin, rådet sigter mod, i forhold til middelkorden: 5 til 15 er sædvanligt</translation>
+    </message>
+    <message>
+        <source>Added Weights</source>
+        <translation>Tilføjede vægte</translation>
+    </message>
+    <message>
+        <source>What it is: the advice names it, so call the battery Battery</source>
+        <translation>Hvad det er: rådet nævner det ved navn, så kald batteriet Batteri</translation>
+    </message>
+    <message>
+        <source>Its mass</source>
+        <translation>Dens masse</translation>
+    </message>
+    <message>
+        <source>Its place in the design along X</source>
+        <translation>Dens sted i designet langs X</translation>
+    </message>
+    <message>
+        <source>Its place in the design along Y</source>
+        <translation>Dens sted i designet langs Y</translation>
+    </message>
+    <message>
+        <source>Its place in the design along Z</source>
+        <translation>Dens sted i designet langs Z</translation>
+    </message>
+    <message>
+        <source>Add Weight</source>
+        <translation>Tilføj vægt</translation>
+    </message>
+    <message>
+        <source>Weight %1</source>
+        <translation>Vægt %1</translation>
+    </message>
+    <message>
+        <source>What is not modeled: a battery, a motor, a receiver</source>
+        <translation>Det, der ikke er modelleret: et batteri, en motor, en modtager</translation>
+    </message>
+    <message>
+        <source>The mass must be above 0.</source>
+        <translation>Massen skal være over 0.</translation>
+    </message>
+    <message>
+        <source>Give all three coordinates of the center of gravity, or none.</source>
+        <translation>Angiv alle tre koordinater for tyngdepunktet eller ingen.</translation>
+    </message>
+    <message>
+        <source>Weight %1 needs a name.</source>
+        <translation>Vægt %1 skal have et navn.</translation>
+    </message>
+    <message>
+        <source>Weight %1 needs a mass above 0.</source>
+        <translation>Vægt %1 skal have en masse over 0.</translation>
+    </message>
+    <message>
+        <source>Flight Conditions</source>
+        <translation>Flyveforhold</translation>
+    </message>
+    <message>
+        <source>Sets the speed, the air and the skin the study solves with</source>
+        <translation>Angiver den hastighed, luft og beklædning, studiet beregnes med</translation>
+    </message>
+    <message>
+        <source>Speed (m/s)</source>
+        <translation>Hastighed (m/s)</translation>
+    </message>
+    <message>
+        <source>Speed (%1)</source>
+        <translation>Hastighed (%1)</translation>
+    </message>
+    <message>
+        <source>Best glide</source>
+        <translation>Bedste glid</translation>
+    </message>
+    <message>
+        <source>The flight of the results; empty: the one with the highest lift-to-drag ratio</source>
+        <translation>Flyvningen i resultaterne; tomt: den med det højeste glidetal</translation>
+    </message>
+    <message>
+        <source>Height (m)</source>
+        <translation>Højde (m)</translation>
+    </message>
+    <message>
+        <source>Height (%1)</source>
+        <translation>Højde (%1)</translation>
+    </message>
+    <message>
+        <source>The flying place&apos;s height above the sea</source>
+        <translation>Flyvestedets højde over havet</translation>
+    </message>
+    <message>
+        <source>Temperature (%1)</source>
+        <translation>Temperatur (%1)</translation>
+    </message>
+    <message>
+        <source>The air&apos;s temperature there</source>
+        <translation>Luftens temperatur der</translation>
+    </message>
+    <message>
+        <source>Rough Surface</source>
+        <translation>Ru overflade</translation>
+    </message>
+    <message>
+        <source>Rough from the nose on, as a 3D printed skin: more drag; the stall speed stays a smooth skin&apos;s</source>
+        <translation>Ru fra næsen og bagud som en 3D-printet overflade: mere modstand; stallhastigheden forbliver den, en glat overflade har</translation>
+    </message>
+    <message>
+        <source>Extra Drag Area (mm²)</source>
+        <translation>Ekstra modstandsareal (mm²)</translation>
+    </message>
+    <message>
+        <source>Extra Drag Area (%1)</source>
+        <translation>Ekstra modstandsareal (%1)</translation>
+    </message>
+    <message>
+        <source>The drag of a landing gear or wires that are not modeled, as an area</source>
+        <translation>Modstanden fra et landingsstel eller wirer, der ikke er modelleret, som et areal</translation>
+    </message>
+    <message>
+        <source>Forward</source>
+        <translation>Fremad</translation>
+    </message>
+    <message>
+        <source>Directions</source>
+        <translation>Retninger</translation>
+    </message>
+    <message>
+        <source>Where the aircraft flies in the design; found: away from the tail</source>
+        <translation>Hvor flyet flyver hen i designet; fundet: væk fra halen</translation>
+    </message>
+    <message>
+        <source>Up</source>
+        <translation>Op</translation>
+    </message>
+    <message>
+        <source>What is up in level flight; found: where the fin stands</source>
+        <translation>Hvad der er op i vandret flyvning; fundet: hvor finnen står</translation>
+    </message>
+    <message>
+        <source>The speed must be above 0.</source>
+        <translation>Hastigheden skal være over 0.</translation>
+    </message>
+    <message>
+        <source>Section Lift Coefficient</source>
+        <translation>Profilets opdriftskoefficient</translation>
+    </message>
+    <message>
+        <source>Lift per Span</source>
+        <translation>Opdrift pr. spændvidde</translation>
+    </message>
+    <message>
+        <source>Lift Left Before the Stall</source>
+        <translation>Opdrift tilbage før stall</translation>
+    </message>
+    <message>
+        <source>The colors of this flight do not belong to the picture: solve the study again.</source>
+        <translation>Farverne for denne flyvning hører ikke til billedet: beregn studiet igen.</translation>
+    </message>
+    <message>
+        <source>%1, at the Stall</source>
+        <translation>%1, ved stall</translation>
+    </message>
+    <message>
+        <source>Lines over the wing: lift per span</source>
+        <translation>Linjer over vingen: opdrift pr. spændvidde</translation>
+    </message>
+    <message>
+        <source>Aerodynamics Results</source>
+        <translation>Aerodynamikresultater</translation>
+    </message>
+    <message>
+        <source>Shows how close the wing is to stalling, the balance and the performance</source>
+        <translation>Viser, hvor tæt vingen er på stall, balancen og ydelsen</translation>
+    </message>
+    <message>
+        <source>Colors</source>
+        <translation>Farver</translation>
+    </message>
+    <message>
+        <source>What the wing, the tail and the fin are colored by</source>
+        <translation>Det, vingen, halen og finnen farves efter</translation>
+    </message>
+    <message>
+        <source>Lift Band</source>
+        <translation>Opdriftsbånd</translation>
+    </message>
+    <message>
+        <source>Draws the lift along the span as lines standing on the wing</source>
+        <translation>Tegner opdriften langs spændvidden som linjer, der står på vingen</translation>
+    </message>
+    <message>
+        <source>Balance Points</source>
+        <translation>Balancepunkter</translation>
+    </message>
+    <message>
+        <source>Marks the center of gravity and the neutral point</source>
+        <translation>Markerer tyngdepunktet og neutralpunktet</translation>
+    </message>
+    <message>
+        <source>Flight</source>
+        <translation>Flyvning</translation>
+    </message>
+    <message>
+        <source>The flight shown: the sliders&apos;, or the slowest one, where the wing stalls first</source>
+        <translation>Den viste flyvning: skydernes eller den langsomste, hvor vingen først staller</translation>
+    </message>
+    <message>
+        <source>Angle of Attack (°)</source>
+        <translation>Indfaldsvinkel (°)</translation>
+    </message>
+    <message>
+        <source>The angle between the wing&apos;s direction and the air, nose up positive</source>
+        <translation>Vinklen mellem vingens retning og luften, næsen op er positiv</translation>
+    </message>
+    <message>
+        <source>Sideslip (°)</source>
+        <translation>Sideglidning (°)</translation>
+    </message>
+    <message>
+        <source>The air from the right is positive</source>
+        <translation>Luft fra højre er positiv</translation>
+    </message>
+    <message>
+        <source>The speed through the air</source>
+        <translation>Hastigheden gennem luften</translation>
+    </message>
+    <message>
+        <source>Control Surface %1 (°)</source>
+        <translation>Rorflade %1 (°)</translation>
+    </message>
+    <message>
+        <source>Trailing edge down, rolling to the right and nose to the right are positive</source>
+        <translation>Bagkant ned, rulning til højre og næsen til højre er positive</translation>
+    </message>
+    <message>
+        <source>Solved Flight</source>
+        <translation>Beregnet flyvning</translation>
+    </message>
+    <message>
+        <source>Flight Modes</source>
+        <translation>Flyets egenbevægelser</translation>
+    </message>
+    <message>
+        <source>Shows how the aircraft swings by itself after a gust, as a moving picture</source>
+        <translation>Viser, hvordan flyet selv svinger efter et vindstød, som et levende billede</translation>
+    </message>
+    <message>
+        <source>Motion</source>
+        <translation>Bevægelse</translation>
+    </message>
+    <message>
+        <source>Fast pitching</source>
+        <translation>Hurtig stampning</translation>
+    </message>
+    <message>
+        <source>Slow pitching</source>
+        <translation>Langsom stampning</translation>
+    </message>
+    <message>
+        <source>Side swing</source>
+        <translation>Sidesving</translation>
+    </message>
+    <message>
+        <source>Roll</source>
+        <translation>Rulning</translation>
+    </message>
+    <message>
+        <source>Spiral</source>
+        <translation>Spiral</translation>
+    </message>
+    <message>
+        <source>One of the aircraft&apos;s own motions about its steady flight</source>
+        <translation>En af flyets egne bevægelser omkring dets jævne flyvning</translation>
+    </message>
+    <message>
+        <source>Size (°)</source>
+        <translation>Størrelse (°)</translation>
+    </message>
+    <message>
+        <source>The largest turning shown: how it swings does not depend on it</source>
+        <translation>Den største viste drejning: hvordan det svinger, afhænger ikke af den</translation>
+    </message>
+    <message>
+        <source>It grows slowly: the pilot corrects it without noticing.</source>
+        <translation>Den vokser langsomt: piloten retter den uden at bemærke det.</translation>
+    </message>
+    <message>
+        <source>It grows by itself: move the center of gravity forward.</source>
+        <translation>Den vokser af sig selv: flyt tyngdepunktet frem.</translation>
+    </message>
+    <message>
+        <source>The aircraft&apos;s directions are not known.</source>
+        <translation>Flyets retninger er ikke kendt.</translation>
+    </message>
+    <message>
+        <source>This motion has no picture.</source>
+        <translation>Denne bevægelse har intet billede.</translation>
+    </message>
+    <message>
+        <source>Wind %1</source>
+        <translation>Vind %1</translation>
+    </message>
+    <message>
+        <source>The picked geometry has no direction: pick a flat or a cylindrical face, a straight or a circular edge, or an axis.</source>
+        <translation>Den valgte geometri har ingen retning: vælg en plan eller en cylindrisk flade, en lige eller en cirkulær kant eller en akse.</translation>
+    </message>
+    <message>
+        <source>The wind needs a direction: give at least one component.</source>
+        <translation>Vinden skal have en retning: angiv mindst én komposant.</translation>
+    </message>
+    <message>
+        <source>The density must be above 0.</source>
+        <translation>Massefylden skal være over 0.</translation>
+    </message>
+    <message>
+        <source>The viscosity must be above 0.</source>
+        <translation>Viskositeten skal være over 0.</translation>
+    </message>
+    <message>
+        <source>The gap to the ground must be above 0.</source>
+        <translation>Afstanden til jorden skal være over 0.</translation>
+    </message>
+    <message>
+        <source>Wind</source>
+        <translation>Vind</translation>
+    </message>
+    <message>
+        <source>Sets the current airflow study&apos;s wind and how finely it is solved</source>
+        <translation>Angiver det aktuelle luftstrømningsstudies vind, og hvor fint det beregnes</translation>
+    </message>
+    <message>
+        <source>A component of the direction; its length does not matter</source>
+        <translation>En komposant af retningen; dens længde er uden betydning</translation>
+    </message>
+    <message>
+        <source>Where the wind blows to; the arrow in the view shows it</source>
+        <translation>Hvor vinden blæser hen; pilen i visningen viser det</translation>
+    </message>
+    <message>
+        <source>Along</source>
+        <translation>Langs</translation>
+    </message>
+    <message>
+        <source>A flat face the wind blows onto, or a round face, an edge or an axis it blows along</source>
+        <translation>En plan flade, vinden blæser ind på, eller en rund flade, en kant eller en akse, den blæser langs</translation>
+    </message>
+    <message>
+        <source>Reverse</source>
+        <translation>Omvendt</translation>
+    </message>
+    <message>
+        <source>The wind blows the other way</source>
+        <translation>Vinden blæser den anden vej</translation>
+    </message>
+    <message>
+        <source>Direction X</source>
+        <translation>Retning X</translation>
+    </message>
+    <message>
+        <source>Direction Y</source>
+        <translation>Retning Y</translation>
+    </message>
+    <message>
+        <source>Direction Z</source>
+        <translation>Retning Z</translation>
+    </message>
+    <message>
+        <source>Speed</source>
+        <translation>Hastighed</translation>
+    </message>
+    <message>
+        <source>How fast the air comes toward the bodies</source>
+        <translation>Hvor hurtigt luften kommer mod legemerne</translation>
+    </message>
+    <message>
+        <source>Fluid</source>
+        <translation>Fluid</translation>
+    </message>
+    <message>
+        <source>What flows past the bodies: air, water, or a fluid by its density and viscosity</source>
+        <translation>Det, der strømmer forbi legemerne: luft, vand eller et fluid angivet ved massefylde og viskositet</translation>
+    </message>
+    <message>
+        <source>The fluid&apos;s temperature where the bodies are, which sets its density and viscosity</source>
+        <translation>Fluidets temperatur ved legemerne, som bestemmer dets densitet og viskositet</translation>
+    </message>
+    <message>
+        <source>The air is thinner higher up. Set the temperature too: it does not follow the height</source>
+        <translation>Luften er tyndere højere oppe. Angiv også temperaturen: den følger ikke højden</translation>
+    </message>
+    <message>
+        <source>Height above Sea (m)</source>
+        <translation>Højde over havet (m)</translation>
+    </message>
+    <message>
+        <source>Height above Sea</source>
+        <translation>Højde over havet</translation>
+    </message>
+    <message>
+        <source>Density (kg/m³)</source>
+        <translation>Massefylde (kg/m³)</translation>
+    </message>
+    <message>
+        <source>The fluid&apos;s mass per volume; water&apos;s is about 1000</source>
+        <translation>Fluidets masse pr. volumen; vands er cirka 1000</translation>
+    </message>
+    <message>
+        <source>Viscosity (Pa·s)</source>
+        <translation>Viskositet (Pa·s)</translation>
+    </message>
+    <message>
+        <source>The fluid&apos;s dynamic viscosity; water&apos;s is about 0.001</source>
+        <translation>Fluidets dynamiske viskositet; vands er cirka 0,001</translation>
+    </message>
+    <message>
+        <source>Ground</source>
+        <translation>Jorden</translation>
+    </message>
+    <message>
+        <source>Tunnel</source>
+        <translation>Tunnel</translation>
+    </message>
+    <message>
+        <source>A ground under the bodies that moves with the wind, as a road under a car</source>
+        <translation>En jord under legemerne, der bevæger sig med vinden, som en vej under en bil</translation>
+    </message>
+    <message>
+        <source>Gap</source>
+        <translation>Afstand</translation>
+    </message>
+    <message>
+        <source>From the bodies&apos; lowest point down to the ground</source>
+        <translation>Fra legemernes laveste punkt ned til jorden</translation>
+    </message>
+    <message>
+        <source>Print Appearance</source>
+        <translation>Printudseende</translation>
+    </message>
+    <message>
+        <source>Prints the height images of appearances as relief on bodies</source>
+        <translation>Printer udseenders højdebilleder som relief på legemer</translation>
+    </message>
+    <message>
+        <source>The faces that get relief. Double-click a face for all faces of its body.</source>
+        <translation>De flader, der får relief. Dobbeltklik på en flade for at få alle flader på dens legeme.</translation>
+    </message>
+    <message>
+        <source>Select bodies or faces that show an appearance.</source>
+        <translation>Vælg legemer eller flader, der viser et udseende.</translation>
+    </message>
+    <message>
+        <source>The appearance the faces have; another one is set on them with OK</source>
+        <translation>Fladernes udseende; et andet anvendes på dem med OK</translation>
+    </message>
+    <message>
+        <source>Getting the height image of %1…</source>
+        <translation>Henter højdebilledet for %1…</translation>
+    </message>
+    <message>
+        <source>The height image of %1 is not in the design yet, so its faces stay smooth.</source>
+        <translation>Højdebilledet for %1 er endnu ikke i designet, så dets flader forbliver glatte.</translation>
+    </message>
+    <message>
+        <source>It could not be fetched: %1</source>
+        <translation>Det kunne ikke hentes: %1</translation>
+    </message>
+    <message>
+        <source>Get Height Image</source>
+        <translation>Hent højdebillede</translation>
+    </message>
+    <message>
+        <source>Depth</source>
+        <translation>Dybde</translation>
+    </message>
+    <message>
+        <source>How high the relief stands on the faces. 0 takes the relief away.</source>
+        <translation>Hvor højt relieffet står over fladerne. 0 fjerner relieffet.</translation>
+    </message>
+    <message>
+        <source>Detail</source>
+        <translation>Detaljegrad</translation>
+    </message>
+    <message>
+        <source>The longest edge of the triangles on faces with relief: the printer&apos;s nozzle width is fine enough</source>
+        <translation>Den længste kant på trekanterne på flader med relief: printerens dysebredde er fin nok</translation>
+    </message>
+    <message>
+        <source>Making the relief…</source>
+        <translation>Laver relieffet…</translation>
+    </message>
+    <message>
+        <source>Exclude</source>
+        <translation>Udelad</translation>
+    </message>
+    <message>
+        <source>Nothing</source>
+        <translation>Intet</translation>
+    </message>
+    <message>
+        <source>How many cells lie across the bodies; twice as many take sixteen times as long</source>
+        <translation>Hvor mange celler der ligger på tværs af legemerne; dobbelt så mange tager seksten gange så lang tid</translation>
+    </message>
+    <message>
+        <source>Airflow Results</source>
+        <translation>Luftstrømningsresultater</translation>
+    </message>
+    <message>
+        <source>Shows the pressure, the streamlines and the drag of the current airflow study</source>
+        <translation>Viser trykket, strømlinjerne og modstanden i det aktuelle luftstrømningsstudie</translation>
+    </message>
+    <message>
+        <source>Pressure colors the bodies; Air speed colors the streamlines and the section</source>
+        <translation>Tryk farver legemerne; Lufthastighed farver strømlinjerne og snittet</translation>
+    </message>
+    <message>
+        <source>Streamlines</source>
+        <translation>Strømlinjer</translation>
+    </message>
+    <message>
+        <source>Draws the paths the air takes past the bodies</source>
+        <translation>Tegner de baner, luften følger forbi legemerne</translation>
+    </message>
+    <message>
+        <source>Lines</source>
+        <translation>Linjer</translation>
+    </message>
+    <message>
+        <source>How many streamlines start ahead of the bodies</source>
+        <translation>Hvor mange strømlinjer der starter foran legemerne</translation>
+    </message>
+    <message>
+        <source>Moves dots along the streamlines as fast as the air, slowed down alike</source>
+        <translation>Bevæger prikker langs strømlinjerne så hurtigt som luften, alle sænket lige meget i fart</translation>
+    </message>
+    <message>
+        <source>Vortices</source>
+        <translation>Hvirvler</translation>
+    </message>
+    <message>
+        <source>Draws surfaces around the places where the air turns, at the solve&apos;s last moment</source>
+        <translation>Tegner flader omkring de steder, hvor luften hvirvler, i beregningens sidste øjeblik</translation>
+    </message>
+    <message>
+        <source>Strength</source>
+        <translation>Styrke</translation>
+    </message>
+    <message>
+        <source>How strongly the air turns at the surfaces; a lower value shows weaker vortices</source>
+        <translation>Hvor kraftigt luften hvirvler ved fladerne; en lavere værdi viser svagere hvirvler</translation>
+    </message>
+    <message>
+        <source>Colors a plane through the air beside the bodies</source>
+        <translation>Farver et plan gennem luften ved siden af legemerne</translation>
+    </message>
+    <message>
+        <source>Click the bodies where the air is to be read: each click adds a probe off the surface</source>
+        <translation>Klik på legemerne, hvor luften skal aflæses: hvert klik tilføjer et målepunkt ud for overfladen</translation>
+    </message>
+    <message>
+        <source>Probe Distance</source>
+        <translation>Målepunktets afstand</translation>
+    </message>
+    <message>
+        <source>One cell</source>
+        <translation>Én celle</translation>
+    </message>
+    <message>
+        <source>How far off the surface the next probe stands; empty: one cell of the air</source>
+        <translation>Hvor langt fra overfladen det næste målepunkt står; tomt: én luftcelle</translation>
+    </message>
+    <message>
+        <source>Drag so far: %1</source>
+        <translation>Modstand indtil nu: %1</translation>
+    </message>
+    <message>
+        <source>No vortex is this strong. Lower the Strength to see weaker ones.</source>
+        <translation>Ingen hvirvel er så stærk. Sænk Styrke for at se svagere.</translation>
+    </message>
+    <message>
+        <source>Air speed</source>
+        <translation>Lufthastighed</translation>
+    </message>
+    <message>
+        <source>Pressure over the still air&apos;s</source>
+        <translation>Tryk over den stillestående lufts</translation>
+    </message>
+    <message>
+        <source>%1, the flow so far</source>
+        <translation>%1, strømningen indtil nu</translation>
+    </message>
+    <message>
+        <source>%1 is ready to solve. %2</source>
+        <translation>%1 er klar til beregning. %2</translation>
+    </message>
+    <message>
+        <source>%1: the drag is %2.</source>
+        <translation>%1: modstanden er %2.</translation>
+    </message>
+    <message>
+        <source>Beam or Shell</source>
+        <translation>Bjælke/skal</translation>
+    </message>
+    <message>
+        <source>Models bodies of a static study as beams or shells instead of solids</source>
+        <translation>Modellerer legemer i et statisk studie som bjælker eller skaller i stedet for massive</translation>
+    </message>
+    <message>
+        <source>The study&apos;s bodies to model this way</source>
+        <translation>De af studiets legemer, der skal modelleres sådan</translation>
+    </message>
+    <message>
+        <source>Model As</source>
+        <translation>Modellér som</translation>
+    </message>
+    <message>
+        <source>A beam along the body&apos;s length, a shell on its mid-surface, or a solid</source>
+        <translation>En bjælke langs legemets længde, en skal på dets midterflade eller et massivt legeme</translation>
+    </message>
+    <message>
+        <source>Pinned Ends</source>
+        <translation>Ender med charnier</translation>
+    </message>
+    <message>
+        <source>The beam&apos;s ends turn freely; an end at a BUILD joint is rigid or pinned as its joint is</source>
+        <translation>Bjælkens ender drejer frit; en ende ved en BUILD-samling er stiv eller har charnier, som samlingen har</translation>
+    </message>
+    <message>
+        <source>Elements</source>
+        <translation>Elementer</translation>
+    </message>
+    <message>
+        <source>The elements along the beam, 1 to 100</source>
+        <translation>Elementerne langs bjælken, 1 til 100</translation>
+    </message>
+    <message>
+        <source>Sheet metal&apos;s</source>
+        <translation>Metalpladens</translation>
+    </message>
+    <message>
+        <source>The shell&apos;s thickness; empty: a sheet metal body&apos;s own</source>
+        <translation>Skallens tykkelse; tomt: et metalpladelegemes egen</translation>
+    </message>
+    <message>
+        <source>Pick the bodies.</source>
+        <translation>Vælg legemerne.</translation>
+    </message>
+    <message>
+        <source>Give 1 to 100 elements.</source>
+        <translation>Angiv 1 til 100 elementer.</translation>
+    </message>
+    <message>
+        <source>Give the shell&apos;s thickness, or leave it empty on a sheet metal body.</source>
+        <translation>Angiv skallens tykkelse, eller lad den stå tom på et metalpladelegeme.</translation>
+    </message>
+    <message>
+        <source>Profiles of a sketch on the face: the load acts inside them only; none: on the whole faces</source>
+        <translation>Profiler i en skitse på fladen: lasten virker kun inden for dem; ingen: på hele fladerne</translation>
+    </message>
+    <message>
+        <source>Distribution</source>
+        <translation>Fordeling</translation>
+    </message>
+    <message>
+        <source>Uniform: the same everywhere; Liquid: growing with the depth below its surface</source>
+        <translation>Uniform: ens overalt; Væske: vokser med dybden under dens overflade</translation>
+    </message>
+    <message>
+        <source>Pressure (MPa)</source>
+        <translation>Tryk (MPa)</translation>
+    </message>
+    <message>
+        <source>Pressure on the Surface</source>
+        <translation>Tryk på overfladen</translation>
+    </message>
+    <message>
+        <source>The gas pressure in a closed tank, on all of the picked faces, also above the liquid; 0: an open tank</source>
+        <translation>Gastrykket i en lukket tank, på alle de valgte flader, også over væsken; 0: en åben tank</translation>
+    </message>
+    <message>
+        <source>Normal to the faces; positive pushes into the body</source>
+        <translation>Vinkelret på fladerne; positivt skubber ind i legemet</translation>
+    </message>
+    <message>
+        <source>Density (g/cm³)</source>
+        <translation>Massefylde (g/cm³)</translation>
+    </message>
+    <message>
+        <source>Density</source>
+        <translation>Massefylde</translation>
+    </message>
+    <message>
+        <source>Water</source>
+        <translation>Vand</translation>
+    </message>
+    <message>
+        <source>The liquid&apos;s density; empty: water&apos;s</source>
+        <translation>Væskens massefylde; tomt: vands</translation>
+    </message>
+    <message>
+        <source>Surface At</source>
+        <translation>Overflade ved</translation>
+    </message>
+    <message>
+        <source>How the liquid&apos;s surface is given: by a flat face or a plane, or by its height</source>
+        <translation>Hvordan væskens overflade angives: med en plan flade eller et plan eller med dens højde</translation>
+    </message>
+    <message>
+        <source>Liquid Surface</source>
+        <translation>Væskeoverflade</translation>
+    </message>
+    <message>
+        <source>A flat face or a plane the liquid&apos;s surface lies in, square to gravity</source>
+        <translation>En plan flade eller et plan, som væskens overflade ligger i, vinkelret på tyngdekraften</translation>
+    </message>
+    <message>
+        <source>How high the liquid&apos;s surface is above the design&apos;s origin, against gravity</source>
+        <translation>Hvor højt væskens overflade er over designets origo, mod tyngdekraften</translation>
+    </message>
+    <message>
+        <source>Pick the faces the pressure acts on, or a sketch&apos;s profile on a face.</source>
+        <translation>Vælg de flader, trykket virker på, eller en skitses profil på en flade.</translation>
+    </message>
+    <message>
+        <source>Pick what the force acts on, or a sketch&apos;s profile on a face.</source>
+        <translation>Vælg det, kraften virker på, eller en skitses profil på en flade.</translation>
+    </message>
+    <message>
+        <source>Pick the area&apos;s profiles from one sketch.</source>
+        <translation>Vælg områdets profiler fra én skitse.</translation>
+    </message>
+    <message>
+        <source>An area lies on faces: pick no edges or vertices with it.</source>
+        <translation>Et område ligger på flader: vælg ingen kanter eller hjørnepunkter sammen med det.</translation>
+    </message>
+    <message>
+        <source>The liquid&apos;s density must be positive.</source>
+        <translation>Væskens massefylde skal være positiv.</translation>
+    </message>
+    <message>
+        <source>Pick the liquid&apos;s surface: a flat face or a plane.</source>
+        <translation>Vælg væskens overflade: en plan flade eller et plan.</translation>
+    </message>
+    <message>
+        <source>Elastic Support</source>
+        <translation>Elastisk</translation>
+    </message>
+    <message>
+        <source>Rests faces on something that gives: rubber feet, soil, a soft mount</source>
+        <translation>Hviler flader på noget, der giver efter: gummifødder, jord, et blødt ophæng</translation>
+    </message>
+    <message>
+        <source>Faces of the study&apos;s bodies that rest on it</source>
+        <translation>Flader på studiets legemer, der hviler på den</translation>
+    </message>
+    <message>
+        <source>Stiffness Of</source>
+        <translation>Stivhed af</translation>
+    </message>
+    <message>
+        <source>Whether the force per unit of length is for all faces together or for each unit of area</source>
+        <translation>Om kraften pr. længdeenhed gælder for alle flader samlet eller for hver arealenhed</translation>
+    </message>
+    <message>
+        <source>Stiffness (N/mm)</source>
+        <translation>Stivhed (N/mm)</translation>
+    </message>
+    <message>
+        <source>Stiffness</source>
+        <translation>Stivhed</translation>
+    </message>
+    <message>
+        <source>How much force it takes to press it in</source>
+        <translation>Hvor meget kraft det kræver at trykke den ind</translation>
+    </message>
+    <message>
+        <source>Gives</source>
+        <translation>Giver efter</translation>
+    </message>
+    <message>
+        <source>Along the Normal leaves the faces free to slide; In Every Direction holds them sideways too</source>
+        <translation>Langs normalen lader fladerne glide frit; I alle retninger holder dem også sidelæns</translation>
+    </message>
+    <message>
+        <source>Set a stiffness above 0.</source>
+        <translation>Angiv en stivhed over 0.</translation>
+    </message>
+    <message>
+        <source>Point Mass</source>
+        <translation>Punktmasse</translation>
+    </message>
+    <message>
+        <source>The mass of a part that is not modeled, such as a motor, carried by faces</source>
+        <translation>Massen af en del, der ikke er modelleret, f.eks. en motor, båret af flader</translation>
+    </message>
+    <message>
+        <source>Carried By</source>
+        <translation>Båret af</translation>
+    </message>
+    <message>
+        <source>The faces of the study&apos;s bodies it is fastened to</source>
+        <translation>De flader på studiets legemer, den er fastgjort til</translation>
+    </message>
+    <message>
+        <source>Mass</source>
+        <translation>Masse</translation>
+    </message>
+    <message>
+        <source>It weighs under Gravity, pulls under Rotation and vibrates in a modal study</source>
+        <translation>Den vejer under Tyngdekraft, trækker under Rotation og svinger i et modalt studie</translation>
+    </message>
+    <message>
+        <source>A vertex or a point where its center of mass is; none: the point typed below</source>
+        <translation>Et hjørnepunkt eller et punkt, hvor dens massemidtpunkt er; intet: punktet skrevet nedenfor</translation>
+    </message>
+    <message>
+        <source>Where its center of mass is</source>
+        <translation>Hvor dens massemidtpunkt er</translation>
+    </message>
+    <message>
+        <source>Own Inertia</source>
+        <translation>Egen inerti</translation>
+    </message>
+    <message>
+        <source>Counts its own resistance to turning about its center; off: all its mass is at the point</source>
+        <translation>Medregner dens egen modstand mod at dreje om sit midtpunkt; fra: hele dens masse er i punktet</translation>
+    </message>
+    <message>
+        <source>Inertia %1 (kg·mm²)</source>
+        <translation>Inerti %1 (kg·mm²)</translation>
+    </message>
+    <message>
+        <source>Inertia %1</source>
+        <translation>Inerti %1</translation>
+    </message>
+    <message>
+        <source>Its moment of inertia about %1 through its center</source>
+        <translation>Dens inertimoment om %1 gennem dens midtpunkt</translation>
+    </message>
+    <message>
+        <source>Set a mass above 0.</source>
+        <translation>Angiv en masse over 0.</translation>
+    </message>
+    <message>
+        <source>A moment of inertia is not negative.</source>
+        <translation>Et inertimoment er ikke negativt.</translation>
+    </message>
+    <message>
+        <source>The picked point has no place in the design; pick another or type the point.</source>
+        <translation>Det valgte punkt har ingen placering i designet; vælg et andet, eller skriv punktet.</translation>
+    </message>
+    <message>
+        <source>Find Bolts</source>
+        <translation>Find bolte</translation>
+    </message>
+    <message>
+        <source>Proposes bolts: library fasteners and modeled threads through two study bodies</source>
+        <translation>Foreslår bolte: befæstelser fra biblioteket og modellerede gevind gennem to af studiets legemer</translation>
+    </message>
+    <message>
+        <source>Contact</source>
+        <translation>Kontakt</translation>
+    </message>
+    <message>
+        <source>Joins faces of two bodies: bonded, separating, frictionless or with friction</source>
+        <translation>Forbinder flader på to legemer: fast forbundet, adskillelig, friktionsfri eller med friktion</translation>
+    </message>
+    <message>
+        <source>Empty: Contact and a number</source>
+        <translation>Tomt: Contact og et nummer</translation>
+    </message>
+    <message>
+        <source>First Side</source>
+        <translation>Første side</translation>
+    </message>
+    <message>
+        <source>Faces of one body</source>
+        <translation>Flader på ét legeme</translation>
+    </message>
+    <message>
+        <source>Second Side</source>
+        <translation>Anden side</translation>
+    </message>
+    <message>
+        <source>The faces of another body they touch or face</source>
+        <translation>De flader på et andet legeme, som de rører eller vender mod</translation>
+    </message>
+    <message>
+        <source>How the faces join: glued, or opening and sliding freely or with friction</source>
+        <translation>Hvordan fladerne forbindes: limet, eller så de åbner sig og glider frit eller med friktion</translation>
+    </message>
+    <message>
+        <source>Coefficient of Friction</source>
+        <translation>Friktionskoefficient</translation>
+    </message>
+    <message>
+        <source>The friction force over the contact pressure</source>
+        <translation>Friktionskraften i forhold til kontakttrykket</translation>
+    </message>
+    <message>
+        <source>The study&apos;s</source>
+        <translation>Studiets</translation>
+    </message>
+    <message>
+        <source>How far apart the faces may be and still touch; empty: the study&apos;s</source>
+        <translation>Hvor langt fra hinanden fladerne må være og stadig røre; tomt: studiets</translation>
+    </message>
+    <message>
+        <source>Conductance (W/(m²·K))</source>
+        <translation>Kontaktledningsevne (W/(m²·K))</translation>
+    </message>
+    <message>
+        <source>Conductance</source>
+        <translation>Kontaktledningsevne</translation>
+    </message>
+    <message>
+        <source>Perfect contact</source>
+        <translation>Perfekt kontakt</translation>
+    </message>
+    <message>
+        <source>How well heat crosses between the faces; empty: a perfect contact, one temperature on both sides</source>
+        <translation>Hvor godt varme passerer mellem fladerne; tomt: en perfekt kontakt, én temperatur på begge sider</translation>
+    </message>
+    <message>
+        <source>Load Steps</source>
+        <translation>Lasttrin</translation>
+    </message>
+    <message>
+        <source>Automatic</source>
+        <translation>Automatisk</translation>
+    </message>
+    <message>
+        <source>The study&apos;s load steps for contacts that open and for bolts; empty: 1, or 4 with friction</source>
+        <translation>Studiets lasttrin for kontakter, der åbner sig, og for bolte; tomt: 1 eller 4 med friktion</translation>
+    </message>
+    <message>
+        <source>Give the coefficient of friction, 0 or more.</source>
+        <translation>Angiv friktionskoefficienten, 0 eller mere.</translation>
+    </message>
+    <message>
+        <source>Give from 1 to 1000 load steps.</source>
+        <translation>Angiv fra 1 til 1000 lasttrin.</translation>
+    </message>
+    <message>
+        <source>Give a conductance above 0, or leave it empty for a perfect contact.</source>
+        <translation>Angiv en kontaktledningsevne over 0, eller lad den stå tom for en perfekt kontakt.</translation>
+    </message>
+    <message>
+        <source>Bolt Preload</source>
+        <translation>Boltforspænding</translation>
+    </message>
+    <message>
+        <source>Preloads a bolt body, or a bolt between two holes&apos; faces, before the loads</source>
+        <translation>Forspænder et boltlegeme eller en bolt mellem to hullers flader før lasterne</translation>
+    </message>
+    <message>
+        <source>Empty: Bolt and a number</source>
+        <translation>Tomt: Bolt og et nummer</translation>
+    </message>
+    <message>
+        <source>Bolt</source>
+        <translation>Bolt</translation>
+    </message>
+    <message>
+        <source>A modeled bolt of the study, or a bolt between two holes without one</source>
+        <translation>En modelleret bolt i studiet eller en bolt mellem to huller uden en</translation>
+    </message>
+    <message>
+        <source>Bolt Body</source>
+        <translation>Boltlegeme</translation>
+    </message>
+    <message>
+        <source>The bolt: its pretension section is placed across the middle of its shank</source>
+        <translation>Bolten: dens forspændingssnit placeres på tværs midt på skaftet</translation>
+    </message>
+    <message>
+        <source>Head Faces</source>
+        <translation>Hovedflader</translation>
+    </message>
+    <message>
+        <source>The hole&apos;s wall at the bolt&apos;s head, or a face no larger than the head</source>
+        <translation>Hullets væg ved boltens hoved eller en flade, der ikke er større end hovedet</translation>
+    </message>
+    <message>
+        <source>The hole&apos;s wall at the nut, or a face no larger than the nut</source>
+        <translation>Hullets væg ved møtrikken eller en flade, der ikke er større end møtrikken</translation>
+    </message>
+    <message>
+        <source>Nut Faces</source>
+        <translation>Møtrikflader</translation>
+    </message>
+    <message>
+        <source>Diameter</source>
+        <translation>Diameter</translation>
+    </message>
+    <message>
+        <source>The bolt&apos;s stressed diameter</source>
+        <translation>Boltens spændingsdiameter</translation>
+    </message>
+    <message>
+        <source>What the bolt is made of, whatever the parts are; bolt steel: 210 000 MPa</source>
+        <translation>Hvad bolten er lavet af, uanset hvad delene er af; boltestål: 210 000 MPa</translation>
+    </message>
+    <message>
+        <source>Preload</source>
+        <translation>Forspænding</translation>
+    </message>
+    <message>
+        <source>The bolt&apos;s tension, or how much it is shortened</source>
+        <translation>Boltens trækkraft, eller hvor meget den forkortes</translation>
+    </message>
+    <message>
+        <source>Force (N)</source>
+        <translation>Kraft (N)</translation>
+    </message>
+    <message>
+        <source>The bolt&apos;s tension after the preload</source>
+        <translation>Boltens trækkraft efter forspændingen</translation>
+    </message>
+    <message>
+        <source>Shortening</source>
+        <translation>Forkortelse</translation>
+    </message>
+    <message>
+        <source>How much the bolt is shortened</source>
+        <translation>Hvor meget bolten forkortes</translation>
+    </message>
+    <message>
+        <source>Pick the bolt body.</source>
+        <translation>Vælg boltlegemet.</translation>
+    </message>
+    <message>
+        <source>Pick the faces under the head and under the nut.</source>
+        <translation>Vælg fladerne under hovedet og under møtrikken.</translation>
+    </message>
+    <message>
+        <source>Give the bolt&apos;s diameter.</source>
+        <translation>Angiv boltens diameter.</translation>
+    </message>
+    <message>
+        <source>How the force points: along X, Y and Z, straight into flat faces, or along picked geometry</source>
+        <translation>Hvordan kraften peger: langs X, Y og Z, vinkelret på plane flader eller langs valgt geometri</translation>
+    </message>
+    <message>
+        <source>How the force points: by its parts along X, Y and Z, or along picked geometry that it then follows</source>
+        <translation>Hvordan kraften peger: med dens dele langs X, Y og Z eller langs valgt geometri, som den derefter følger</translation>
+    </message>
+    <message>
+        <source>The size of the total force</source>
+        <translation>Størrelsen af den samlede kraft</translation>
+    </message>
+    <message>
+        <source>A straight edge, an axis, a cylindrical face for its axis or a flat face for its normal</source>
+        <translation>En lige kant, en akse, en cylindrisk flade for dens akse eller en plan flade for dens normal</translation>
+    </message>
+    <message>
+        <source>Turns the force the other way: out of a face instead of into it</source>
+        <translation>Vender kraften den anden vej: ud af en flade i stedet for ind i den</translation>
+    </message>
+    <message>
+        <source>Normal to Face needs faces: pick faces only, or choose another direction.</source>
+        <translation>Vinkelret på fladen kræver flader: vælg kun flader, eller vælg en anden retning.</translation>
+    </message>
+    <message>
+        <source>Pick the edge, axis or face the force points along.</source>
+        <translation>Vælg den kant, akse eller flade, kraften peger langs.</translation>
+    </message>
+    <message>
+        <source>Give the size of the force, above 0; Flip turns it the other way.</source>
+        <translation>Angiv kraftens størrelse, over 0; Vend vender den om.</translation>
+    </message>
+    <message>
+        <source>Close the panel first: a study&apos;s eye shows its results while no panel is open.</source>
+        <translation>Luk panelet først: et studies øje viser resultaterne, når intet panel er åbent.</translation>
+    </message>
+    <message>
+        <source>%1 has several columns: choose the one that holds the load.</source>
+        <translation>%1 har flere kolonner: vælg den, der indeholder lasten.</translation>
+    </message>
+    <message>
+        <source>A CSV file with the load over time, as times the load case.</source>
+        <translation>En CSV-fil med lasten over tid, som gange lasttilfældet.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%1: %n turning point(s), from %2 to %3 times the load.</source>
+        <translation>
+            <numerusform>%1: %n vendepunkt, fra %2 til %3 gange lasten.</numerusform>
+            <numerusform>%1: %n vendepunkter, fra %2 til %3 gange lasten.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>History</source>
+        <translation>Forløb</translation>
+    </message>
+    <message>
+        <source>%1 solved: %2.</source>
+        <translation>%1 er beregnet: %2.</translation>
+    </message>
+    <message>
+        <source>Load Cycles</source>
+        <translation>Lastcyklusser</translation>
+    </message>
+    <message>
+        <source>Sets how the static study&apos;s loads repeat and how many times</source>
+        <translation>Angiver, hvordan det statiske studies laster gentages, og hvor mange gange</translation>
+    </message>
+    <message>
+        <source>The loads of %1 repeat.</source>
+        <translation>Lasterne i %1 gentages.</translation>
+    </message>
+    <message>
+        <source>What happens to the part: a start, a landing, a day&apos;s use</source>
+        <translation>Det, der sker med delen: en start, en landing, en dags brug</translation>
+    </message>
+    <message>
+        <source>Load</source>
+        <translation>Last</translation>
+    </message>
+    <message>
+        <source>How the load goes in one cycle: one way and the other, on and off, or as told</source>
+        <translation>Hvordan lasten forløber i én cyklus: den ene vej og den anden, til og fra eller som angivet</translation>
+    </message>
+    <message>
+        <source>From</source>
+        <translation>Fra</translation>
+    </message>
+    <message>
+        <source>To</source>
+        <translation>Til</translation>
+    </message>
+    <message>
+        <source>The load case it goes to and back from</source>
+        <translation>Det lasttilfælde, den går til og tilbage fra</translation>
+    </message>
+    <message>
+        <source>Load Ratio</source>
+        <translation>Lastforhold</translation>
+    </message>
+    <message>
+        <source>The lowest load over the highest: -1 is fully reversed, 0 from zero to full</source>
+        <translation>Den laveste last i forhold til den højeste: -1 er helt vekslende, 0 fra nul til fuld</translation>
+    </message>
+    <message>
+        <source>Load History</source>
+        <translation>Lastforløb</translation>
+    </message>
+    <message>
+        <source>CSV files (*.csv *.txt);;All files (*)</source>
+        <translation>CSV-filer (*.csv *.txt);;Alle filer (*)</translation>
+    </message>
+    <message>
+        <source>Column</source>
+        <translation>Kolonne</translation>
+    </message>
+    <message>
+        <source>The file&apos;s column that holds the load, as times the load case</source>
+        <translation>Den kolonne i filen, der indeholder lasten, som gange lasttilfældet</translation>
+    </message>
+    <message>
+        <source>Cycles</source>
+        <translation>Cyklusser</translation>
+    </message>
+    <message>
+        <source>How many times it happens in the part&apos;s life</source>
+        <translation>Hvor mange gange det sker i delens levetid</translation>
+    </message>
+    <message>
+        <source>Add Load Cycles</source>
+        <translation>Tilføj lastcyklusser</translation>
+    </message>
+    <message>
+        <source>Load Cycles %1</source>
+        <translation>Lastcyklusser %1</translation>
+    </message>
+    <message>
+        <source>The static study&apos;s load case that repeats, with every load in it</source>
+        <translation>Det af det statiske studies lasttilfælde, der gentages, med alle dets laster</translation>
+    </message>
+    <message>
+        <source>What the part has to stand; several rows count as if they took turns</source>
+        <translation>Hvad delen skal kunne holde til; flere rækker tæller, som om de skiftedes</translation>
+    </message>
+    <message>
+        <source>All loads of a load case come and go together. If one stays on, such as weight, choose Between Two Load Cases: one with all the loads, one with only those that stay on.</source>
+        <translation>Alle laster i et lasttilfælde kommer og går sammen. Hvis en af dem virker hele tiden, f.eks. vægten, så vælg Mellem to lasttilfælde: et med alle lasterne og et med kun dem, der virker hele tiden.</translation>
+    </message>
+    <message>
+        <source>%1 has one load case: a load between two needs another.</source>
+        <translation>%1 har ét lasttilfælde: en last mellem to kræver et til.</translation>
+    </message>
+    <message>
+        <source>Load Cycles %1: choose the load case.</source>
+        <translation>Lastcyklusser %1: vælg lasttilfældet.</translation>
+    </message>
+    <message>
+        <source>Load Cycles %1: choose another load case to go to.</source>
+        <translation>Lastcyklusser %1: vælg et andet lasttilfælde at gå til.</translation>
+    </message>
+    <message>
+        <source>Load Cycles %1: the load ratio must be under 1.</source>
+        <translation>Lastcyklusser %1: lastforholdet skal være under 1.</translation>
+    </message>
+    <message>
+        <source>Load Cycles %1: choose the file with the load&apos;s history.</source>
+        <translation>Lastcyklusser %1: vælg filen med lastens forløb.</translation>
+    </message>
+    <message>
+        <source>Load Cycles %1: the number of times must be above 0.</source>
+        <translation>Lastcyklusser %1: antallet af gange skal være over 0.</translation>
+    </message>
+    <message>
+        <source>Fatigue Settings</source>
+        <translation>Udmattelsesindstillinger</translation>
+    </message>
+    <message>
+        <source>Sets how stress is counted and what weakens the part, and shows its S-N curve</source>
+        <translation>Angiver, hvordan spænding medregnes, og hvad der svækker delen, og viser dens S-N-kurve</translation>
+    </message>
+    <message>
+        <source>Stress</source>
+        <translation>Spænding</translation>
+    </message>
+    <message>
+        <source>The stress whose cycles are counted: Von Mises suits ductile metals, the principal brittle ones</source>
+        <translation>Den spænding, hvis cyklusser tælles: von Mises passer til duktile metaller, hovedspændingen til sprøde</translation>
+    </message>
+    <message>
+        <source>Mean Stress</source>
+        <translation>Middelspænding</translation>
+    </message>
+    <message>
+        <source>How a steady pull under the cycles shortens the life: Soderberg is the most careful</source>
+        <translation>Hvordan et konstant træk under cyklusserne forkorter levetiden: Soderberg er den mest forsigtige</translation>
+    </message>
+    <message>
+        <source>Surface Finish</source>
+        <translation>Overfladefinish</translation>
+    </message>
+    <message>
+        <source>The part</source>
+        <translation>Delen</translation>
+    </message>
+    <message>
+        <source>How the surface was made: a crack starts sooner on a rough one</source>
+        <translation>Hvordan overfladen blev lavet: en revne starter tidligere på en ru overflade</translation>
+    </message>
+    <message>
+        <source>Section Diameter</source>
+        <translation>Tværsnittets diameter</translation>
+    </message>
+    <message>
+        <source>not counted</source>
+        <translation>medregnes ikke</translation>
+    </message>
+    <message>
+        <source>The diameter of the loaded section, for the size&apos;s effect; empty: not counted</source>
+        <translation>Diameteren af det belastede tværsnit, for størrelsens virkning; tomt: medregnes ikke</translation>
+    </message>
+    <message>
+        <source>Kind of Loading</source>
+        <translation>Lasttype</translation>
+    </message>
+    <message>
+        <source>What the loads mostly do to the part: one pulled all over cracks sooner than one bent</source>
+        <translation>Det, lasterne mest gør ved delen: en, der trækkes overalt, revner tidligere end en, der bøjes</translation>
+    </message>
+    <message>
+        <source>Reliability</source>
+        <translation>Pålidelighed</translation>
+    </message>
+    <message>
+        <source>How many parts of a hundred live at least as long</source>
+        <translation>Hvor mange dele ud af hundrede der lever mindst så længe</translation>
+    </message>
+    <message>
+        <source>Notch Factor</source>
+        <translation>Kærvfaktor</translation>
+    </message>
+    <message>
+        <source>The fatigue notch factor of a groove or a thread that is not modeled; 1: none</source>
+        <translation>Udmattelseskærvfaktoren for en not eller et gevind, der ikke er modelleret; 1: ingen</translation>
+    </message>
+    <message>
+        <source>S-N curve</source>
+        <translation>S-N-kurve</translation>
+    </message>
+    <message>
+        <source>The body whose curve is drawn</source>
+        <translation>Det legeme, hvis kurve tegnes</translation>
+    </message>
+    <message>
+        <source>%1: stress amplitude against cycles.</source>
+        <translation>%1: spændingsamplitude mod cyklusser.</translation>
+    </message>
+    <message>
+        <source>Estimated from the tensile strength: a measured curve in the material is better.</source>
+        <translation>Anslået ud fra trækstyrken: en målt kurve i materialet er bedre.</translation>
+    </message>
+    <message>
+        <source>The notch factor is 1 for no notch, or more.</source>
+        <translation>Kærvfaktoren er 1 for ingen kærv, eller mere.</translation>
+    </message>
+    <message>
+        <source>The section&apos;s diameter must be above 0, or left empty.</source>
+        <translation>Tværsnittets diameter skal være over 0 eller stå tom.</translation>
+    </message>
+    <message>
+        <source>Fatigue Results</source>
+        <translation>Udmattelsesresultater</translation>
+    </message>
+    <message>
+        <source>Shows where and after how many cycles the part cracks</source>
+        <translation>Viser, hvor og efter hvor mange cyklusser delen revner</translation>
+    </message>
+    <message>
+        <source>What the bodies&apos; colors show</source>
+        <translation>Hvad legemernes farver viser</translation>
+    </message>
+    <message>
+        <source>The design or the static study changed since these results were solved.</source>
+        <translation>Designet eller det statiske studie er ændret, siden disse resultater blev beregnet.</translation>
+    </message>
+    <message>
+        <source>%1: %2.</source>
+        <translation>%1: %2.</translation>
+    </message>
+    <message>
+        <source>%1.</source>
+        <translation>%1.</translation>
+    </message>
+    <message>
+        <source>The body whose numbers and curve are shown</source>
+        <translation>Det legeme, hvis tal og kurve vises</translation>
+    </message>
+    <message>
+        <source>Estimated from the tensile strength. The rings are the load cycles.</source>
+        <translation>Anslået ud fra trækstyrken. Ringene er lastcyklusserne.</translation>
+    </message>
+    <message>
+        <source>The material&apos;s own curve. The rings are the load cycles.</source>
+        <translation>Materialets egen kurve. Ringene er lastcyklusserne.</translation>
+    </message>
+    <message>
+        <source>Load cycles where it cracks first</source>
+        <translation>Lastcyklusser, hvor den først revner</translation>
+    </message>
+    <message>
+        <source>What the life leaves out</source>
+        <translation>Hvad levetiden udelader</translation>
+    </message>
+    <message>
+        <source>Test Flight</source>
+        <translation>Prøveflyvning</translation>
+    </message>
+    <message>
+        <source>Flies the study&apos;s aircraft with the keyboard in the 3D view</source>
+        <translation>Flyver studiets fly med tastaturet i 3D-visningen</translation>
+    </message>
+    <message>
+        <source>Optimize Infill</source>
+        <translation>Optimér fyld</translation>
+    </message>
+    <message>
+        <source>Finds the wall loops and infill zones that make the printed body stiffest</source>
+        <translation>Finder de vægomgange og fyldzoner, der gør det printede legeme stivest</translation>
+    </message>
+    <message>
+        <source>Optimize When Solving</source>
+        <translation>Optimér ved beregning</translation>
+    </message>
+    <message>
+        <source>Solve looks for the infill; off: it analyzes the print as set</source>
+        <translation>Beregn leder efter fyldet; fra: det analyserer printet, som det er indstillet</translation>
+    </message>
+    <message>
+        <source>Mean Infill (%)</source>
+        <translation>Middelfyld (%)</translation>
+    </message>
+    <message>
+        <source>With the study&apos;s wall loops it sets the mass; empty: the study&apos;s infill</source>
+        <translation>Sammen med studiets vægomgange bestemmer det massen; tomt: studiets fyld</translation>
+    </message>
+    <message>
+        <source>Levels</source>
+        <translation>Niveauer</translation>
+    </message>
+    <message>
+        <source>How many infill densities are printed, 2 to 5; empty: 3</source>
+        <translation>Hvor mange fyldtætheder der printes, 2 til 5; tomt: 3</translation>
+    </message>
+    <message>
+        <source>Lowest Infill (%)</source>
+        <translation>Laveste fyld (%)</translation>
+    </message>
+    <message>
+        <source>No zone is printed below it; empty: 10</source>
+        <translation>Ingen zone printes under det; tomt: 10</translation>
+    </message>
+    <message>
+        <source>Highest Infill (%)</source>
+        <translation>Højeste fyld (%)</translation>
+    </message>
+    <message>
+        <source>No zone is printed above it; empty: 70</source>
+        <translation>Ingen zone printes over det; tomt: 70</translation>
+    </message>
+    <message>
+        <source>Smallest Member</source>
+        <translation>Mindste godsbredde</translation>
+    </message>
+    <message>
+        <source>Zones thinner than this are not made; empty: twice the line width</source>
+        <translation>Zoner tyndere end dette laves ikke; tomt: det dobbelte af linjebredden</translation>
+    </message>
+    <message>
+        <source>Wall Loops From</source>
+        <translation>Vægomgange fra</translation>
+    </message>
+    <message>
+        <source>Walls</source>
+        <translation>Vægge</translation>
+    </message>
+    <message>
+        <source>The fewest wall loops tried; empty: the study&apos;s own count</source>
+        <translation>Det mindste antal vægomgange, der prøves; tomt: studiets eget antal</translation>
+    </message>
+    <message>
+        <source>Wall Loops To</source>
+        <translation>Vægomgange til</translation>
+    </message>
+    <message>
+        <source>The most wall loops tried, as many as From keeps them; empty: twice the study&apos;s</source>
+        <translation>Det største antal vægomgange, der prøves; samme antal som Fra holder det fast; tomt: det dobbelte af studiets</translation>
+    </message>
+    <message>
+        <source>Voxel Size</source>
+        <translation>Voxelstørrelse</translation>
+    </message>
+    <message>
+        <source>Optimization</source>
+        <translation>Optimering</translation>
+    </message>
+    <message>
+        <source>The side of the optimization&apos;s voxels; empty: about 60 000 in the body&apos;s box</source>
+        <translation>Siden på optimeringens voxler; tomt: cirka 60 000 i legemets boks</translation>
+    </message>
+    <message>
+        <source>Iterations</source>
+        <translation>Iterationer</translation>
+    </message>
+    <message>
+        <source>The most design iterations for each wall loop count; empty: 100</source>
+        <translation>Det største antal designiterationer for hvert antal vægomgange; tomt: 100</translation>
+    </message>
+    <message>
+        <source>A count is a whole number.</source>
+        <translation>Et antal er et helt tal.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%1: with %n wall loop(s) the infill zones are %2 % stiffer than uniform infill of the same mass.</source>
+        <translation>
+            <numerusform>%1: med %n vægomgang er fyldzonerne %2 % stivere end ensartet fyld med samme masse.</numerusform>
+            <numerusform>%1: med %n vægomgange er fyldzonerne %2 % stivere end ensartet fyld med samme masse.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%1: with %n wall loop(s) the infill zones are %2 % less stiff than uniform infill of the same mass.</source>
+        <translation>
+            <numerusform>%1: med %n vægomgang er fyldzonerne %2 % mindre stive end ensartet fyld med samme masse.</numerusform>
+            <numerusform>%1: med %n vægomgange er fyldzonerne %2 % mindre stive end ensartet fyld med samme masse.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>The search was stopped before its last wall loop count.</source>
+        <translation>Søgningen blev standset før det sidste antal vægomgange.</translation>
+    </message>
+    <message>
+        <source>A safety factor is lower than with the uniform infill: see Results.</source>
+        <translation>En sikkerhedsfaktor er lavere end med det ensartede fyld: se Resultater.</translation>
+    </message>
+    <message>
+        <source>Results shows the zones.</source>
+        <translation>Resultater viser zonerne.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%1 and %n wall loop(s) are now in the body&apos;s print settings.</source>
+        <translation>
+            <numerusform>%1 og %n vægomgang er nu i legemets printindstillinger.</numerusform>
+            <numerusform>%1 og %n vægomgange er nu i legemets printindstillinger.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Case %1</source>
+        <translation>Tilfælde %1</translation>
+    </message>
+    <message>
+        <source>The load cases the new load acts in; Load Cases sets its factor in each</source>
+        <translation>De lasttilfælde, den nye last virker i; Lasttilfælde angiver dens faktor i hvert af dem</translation>
+    </message>
+    <message>
+        <source>Load Cases</source>
+        <translation>Lasttilfælde</translation>
+    </message>
+    <message>
+        <source>Groups the study&apos;s loads with factors: each load case has its own results</source>
+        <translation>Grupperer studiets laster med faktorer: hvert lasttilfælde har sine egne resultater</translation>
+    </message>
+    <message>
+        <source>No load cases: every load acts together.</source>
+        <translation>Ingen lasttilfælde: alle laster virker samlet.</translation>
+    </message>
+    <message>
+        <source>New Load Case</source>
+        <translation>Nyt lasttilfælde</translation>
+    </message>
+    <message>
+        <source>Remove Load Case</source>
+        <translation>Fjern lasttilfælde</translation>
+    </message>
+    <message>
+        <source>A new case starts with every load at the factor 1</source>
+        <translation>Et nyt tilfælde starter med alle laster med faktoren 1</translation>
+    </message>
+    <message>
+        <source>The load case whose loads are shown</source>
+        <translation>Det lasttilfælde, hvis laster vises</translation>
+    </message>
+    <message>
+        <source>What the results call the load case</source>
+        <translation>Det, resultaterne kalder lasttilfældet</translation>
+    </message>
+    <message>
+        <source>Loads</source>
+        <translation>Laster</translation>
+    </message>
+    <message>
+        <source>In the load case</source>
+        <translation>I lasttilfældet</translation>
+    </message>
+    <message>
+        <source>Whether the load acts in the load case</source>
+        <translation>Om lasten virker i lasttilfældet</translation>
+    </message>
+    <message>
+        <source>Factor</source>
+        <translation>Faktor</translation>
+    </message>
+    <message>
+        <source>Multiplies the load&apos;s force; for 20 % more speed of a rotation, type 1.44</source>
+        <translation>Ganger lastens kraft; for 20 % højere rotationshastighed skrives 1.44</translation>
+    </message>
+    <message>
+        <source>The study&apos;s loads: on in the load case with a factor, or left out</source>
+        <translation>Studiets laster: til i lasttilfældet med en faktor eller udeladt</translation>
+    </message>
+    <message>
+        <source>Give every load case a name.</source>
+        <translation>Giv hvert lasttilfælde et navn.</translation>
+    </message>
+    <message>
+        <source>Two load cases have the same name.</source>
+        <translation>To lasttilfælde har samme navn.</translation>
+    </message>
+    <message>
+        <source>Give every load of a load case its factor.</source>
+        <translation>Giv hver last i et lasttilfælde sin faktor.</translation>
+    </message>
+    <message>
+        <source>Generate Mesh</source>
+        <translation>Dan net</translation>
+    </message>
+    <message>
+        <source>Meshes the current study&apos;s bodies without solving, and shows the mesh</source>
+        <translation>Danner net for det aktuelle studies legemer uden at beregne og viser nettet</translation>
+    </message>
+    <message>
+        <source>Meshing %1…</source>
+        <translation>Danner net for %1…</translation>
+    </message>
+    <message>
+        <source>Meshing %1: %2%</source>
+        <translation>Danner net for %1: %2%</translation>
+    </message>
+    <message>
+        <source>Meshing %1 was canceled.</source>
+        <translation>Netdannelsen for %1 blev annulleret.</translation>
+    </message>
+    <message>
+        <source>%1 is meshed: %2 elements. Solve uses this mesh.</source>
+        <translation>%1 har fået et net: %2 elementer. Beregn bruger dette net.</translation>
+    </message>
+    <message>
+        <source>Estimating the number of elements…</source>
+        <translation>Anslår antallet af elementer…</translation>
+    </message>
+    <message>
+        <source>The number of elements could not be estimated: %1</source>
+        <translation>Antallet af elementer kunne ikke anslås: %1</translation>
+    </message>
+    <message>
+        <source>More than %1 elements in the first mesh</source>
+        <translation>Mere end %1 elementer i det første net</translation>
+    </message>
+    <message>
+        <source>About %1 elements in the first mesh</source>
+        <translation>Cirka %1 elementer i det første net</translation>
+    </message>
+    <message>
+        <source>More than %1 elements</source>
+        <translation>Mere end %1 elementer</translation>
+    </message>
+    <message>
+        <source>About %1 elements</source>
+        <translation>Cirka %1 elementer</translation>
+    </message>
+    <message>
+        <source>%1 could not be estimated: %2</source>
+        <translation>%1 kunne ikke anslås: %2</translation>
+    </message>
+    <message>
+        <source>Solving it needs about %1 GB of memory, more than the %2 GB the solver may use. A larger element size needs less.</source>
+        <translation>Beregningen kræver cirka %1 GB hukommelse, mere end de %2 GB, løseren må bruge. En større elementstørrelse kræver mindre.</translation>
+    </message>
+    <message>
+        <source>How many elements these sizes give, estimated before any mesh is made</source>
+        <translation>Hvor mange elementer disse størrelser giver, anslået før der dannes et net</translation>
+    </message>
+    <message>
+        <source>Study Settings</source>
+        <translation>Studieindst.</translation>
+    </message>
+    <message>
+        <source>Sets the modes and the load case of the current modal or buckling study</source>
+        <translation>Angiver egenformerne og lasttilfældet for det aktuelle modale studie eller knækningsstudie</translation>
+    </message>
+    <message>
+        <source>How many of the lowest modes or load multipliers it computes</source>
+        <translation>Hvor mange af de laveste egenformer eller lastmultiplikatorer det beregner</translation>
+    </message>
+    <message>
+        <source>Highest Frequency (Hz)</source>
+        <translation>Højeste frekvens (Hz)</translation>
+    </message>
+    <message>
+        <source>Every mode up to this frequency instead of a number of modes</source>
+        <translation>Alle egenformer op til denne frekvens i stedet for et antal egenformer</translation>
+    </message>
+    <message>
+        <source>Lowest Frequency (Hz)</source>
+        <translation>Laveste frekvens (Hz)</translation>
+    </message>
+    <message>
+        <source>The lowest frequency of the range</source>
+        <translation>Den laveste frekvens i området</translation>
+    </message>
+    <message>
+        <source>Modal: the loads that prestress it; buckling: the loads that buckle it</source>
+        <translation>Modal: de laster, der forspænder det; knækning: de laster, der får det til at knække</translation>
+    </message>
+    <message>
+        <source>Nonlinear Settings</source>
+        <translation>Ikke-lineære indstillinger</translation>
+    </message>
+    <message>
+        <source>Sets the load steps and the displacements of the current nonlinear study</source>
+        <translation>Angiver lasttrinene og flytningerne i det aktuelle ikke-lineære studie</translation>
+    </message>
+    <message>
+        <source>Large Displacements</source>
+        <translation>Store flytninger</translation>
+    </message>
+    <message>
+        <source>Follows large displacements and rotations; pressures turn with their faces</source>
+        <translation>Følger store flytninger og rotationer; tryk drejer med deres flader</translation>
+    </message>
+    <message>
+        <source>Equal steps from no load to the full load</source>
+        <translation>Lige store trin fra ingen last til fuld last</translation>
+    </message>
+    <message>
+        <source>Iterations per Step</source>
+        <translation>Iterationer pr. trin</translation>
+    </message>
+    <message>
+        <source>Iterations a step may take before it is halved</source>
+        <translation>Iterationer, et trin må tage, før det halveres</translation>
+    </message>
+    <message>
+        <source>Halvings</source>
+        <translation>Halveringer</translation>
+    </message>
+    <message>
+        <source>How many times a step that does not converge may be halved</source>
+        <translation>Hvor mange gange et trin, der ikke konvergerer, må halveres</translation>
+    </message>
+    <message>
+        <source>The loads the steps apply</source>
+        <translation>De laster, trinene påfører</translation>
+    </message>
+    <message>
+        <source>Plasticity</source>
+        <translation>Plasticitet</translation>
+    </message>
+    <message>
+        <source>Sets which bodies of the current nonlinear study yield and how they harden</source>
+        <translation>Angiver, hvilke legemer i det aktuelle ikke-lineære studie der flyder, og hvordan de hærder</translation>
+    </message>
+    <message>
+        <source>The bodies that yield; none: every body of the study</source>
+        <translation>De legemer, der flyder; ingen: alle legemer i studiet</translation>
+    </message>
+    <message>
+        <source>Hardening</source>
+        <translation>Hærdning</translation>
+    </message>
+    <message>
+        <source>How the material hardens once it yields; Elastic: it does not yield</source>
+        <translation>Hvordan materialet hærder, når det flyder; Elastisk: det flyder ikke</translation>
+    </message>
+    <message>
+        <source>Yield Strength (MPa)</source>
+        <translation>Flydespænding (MPa)</translation>
+    </message>
+    <message>
+        <source>Material&apos;s</source>
+        <translation>Materialets</translation>
+    </message>
+    <message>
+        <source>Yield Strength</source>
+        <translation>Flydespænding</translation>
+    </message>
+    <message>
+        <source>Empty: the material&apos;s yield strength</source>
+        <translation>Tomt: materialets flydespænding</translation>
+    </message>
+    <message>
+        <source>Tangent Modulus (MPa)</source>
+        <translation>Tangentmodul (MPa)</translation>
+    </message>
+    <message>
+        <source>Tangent Modulus</source>
+        <translation>Tangentmodul</translation>
+    </message>
+    <message>
+        <source>The slope of the stress–strain line past yield; 0: perfectly plastic</source>
+        <translation>Hældningen af spænding-tøjning-linjen efter flydning; 0: perfekt plastisk</translation>
+    </message>
+    <message>
+        <source>Curve</source>
+        <translation>Kurve</translation>
+    </message>
+    <message>
+        <source>Strain and true stress pairs from the yield point on, separated by semicolons</source>
+        <translation>Par af tøjning og sand spænding fra flydepunktet og frem, adskilt af semikolon</translation>
+    </message>
+    <message>
+        <source>No body of the study yields yet.</source>
+        <translation>Intet legeme i studiet flyder endnu.</translation>
+    </message>
+    <message>
+        <source>Yielding now: %1</source>
+        <translation>Flyder nu: %1</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n plastic body(s) without a law: give the material a stress–strain curve, or choose Bilinear or Stress–strain curve.</source>
+        <translation>
+            <numerusform>%n plastisk legeme uden en lov: giv materialet en spænding-tøjning-kurve, eller vælg Bilineær eller Spænding-tøjning-kurve.</numerusform>
+            <numerusform>%n plastiske legemer uden en lov: giv materialet en spænding-tøjning-kurve, eller vælg Bilineær eller Spænding-tøjning-kurve.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Plasticity belongs to a nonlinear study: add one with New Study.</source>
+        <translation>Plasticitet hører til et ikke-lineært studie: tilføj et med Nyt studie.</translation>
+    </message>
+    <message>
+        <source>Type the tangent modulus: the slope of the stress–strain line past yield.</source>
+        <translation>Skriv tangentmodulet: hældningen af spænding-tøjning-linjen efter flydning.</translation>
+    </message>
+    <message>
+        <source>Type the curve as strain and stress pairs separated by semicolons.</source>
+        <translation>Skriv kurven som par af tøjning og spænding adskilt af semikolon.</translation>
+    </message>
+    <message>
+        <source>Convergence</source>
+        <translation>Konvergens</translation>
+    </message>
+    <message>
+        <source>Lists each load step&apos;s residuals, iteration by iteration</source>
+        <translation>Viser hvert lasttrins residualer, iteration for iteration</translation>
+    </message>
+    <message>
+        <source>Stopped short of the full load: %1</source>
+        <translation>Standsede før den fulde last: %1</translation>
+    </message>
+    <message>
+        <source>No load steps solved.</source>
+        <translation>Ingen lasttrin beregnet.</translation>
+    </message>
+    <message>
+        <source>%1 has no load steps: it is not a nonlinear study.</source>
+        <translation>%1 har ingen lasttrin: det er ikke et ikke-lineært studie.</translation>
+    </message>
+    <message>
+        <source>Load–Displacement</source>
+        <translation>Last-flytning</translation>
+    </message>
+    <message>
+        <source>Draws how far a point moves at each load step of the current nonlinear study</source>
+        <translation>Tegner, hvor langt et punkt flytter sig ved hvert lasttrin i det aktuelle ikke-lineære studie</translation>
+    </message>
+    <message>
+        <source>The point&apos;s X</source>
+        <translation>Punktets X</translation>
+    </message>
+    <message>
+        <source>The point&apos;s Y</source>
+        <translation>Punktets Y</translation>
+    </message>
+    <message>
+        <source>The point&apos;s Z</source>
+        <translation>Punktets Z</translation>
+    </message>
+    <message>
+        <source>The point lies outside the study&apos;s bodies.</source>
+        <translation>Punktet ligger uden for studiets legemer.</translation>
+    </message>
+    <message>
+        <source>Load and displacement there:
+%1</source>
+        <translation>Last og flytning der:
+%1</translation>
+    </message>
+    <message>
+        <source>%1 stopped short of its full load: %2</source>
+        <translation>%1 standsede før sin fulde last: %2</translation>
+    </message>
+    <message>
+        <source>Print Settings</source>
+        <translation>Printindst.</translation>
+    </message>
+    <message>
+        <source>Shows the print values the study solves with and where each comes from</source>
+        <translation>Viser de printværdier, studiet beregnes med, og hvor hver af dem kommer fra</translation>
+    </message>
+    <message>
+        <source>From the body&apos;s print settings; %1 has its own infill in zones</source>
+        <translation>Fra legemets printindstillinger; %1 har sit eget fyld i zoner</translation>
+    </message>
+    <message>
+        <source>The body&apos;s print settings give none: type the study&apos;s own</source>
+        <translation>Legemets printindstillinger angiver ingen: skriv studiets egen</translation>
+    </message>
+    <message>
+        <source>From the body&apos;s print settings</source>
+        <translation>Fra legemets printindstillinger</translation>
+    </message>
+    <message>
+        <source>Layer Height</source>
+        <translation>Laghøjde</translation>
+    </message>
+    <message>
+        <source>The layers&apos; height; empty: the body&apos;s print settings&apos;</source>
+        <translation>Lagenes højde; tomt: fra legemets printindstillinger</translation>
+    </message>
+    <message>
+        <source>Shell</source>
+        <translation>Skal</translation>
+    </message>
+    <message>
+        <source>Line Width</source>
+        <translation>Linjebredde</translation>
+    </message>
+    <message>
+        <source>The lines&apos; width; empty: the body&apos;s print settings&apos;</source>
+        <translation>Linjernes bredde; tomt: fra legemets printindstillinger</translation>
+    </message>
+    <message>
+        <source>Wall Loops</source>
+        <translation>Vægomgange</translation>
+    </message>
+    <message>
+        <source>The walls&apos; lines along the sides; empty: the body&apos;s print settings&apos;</source>
+        <translation>Væggenes linjer langs siderne; tomt: fra legemets printindstillinger</translation>
+    </message>
+    <message>
+        <source>Top Layers</source>
+        <translation>Toplag</translation>
+    </message>
+    <message>
+        <source>The solid layers under the top faces; empty: the body&apos;s print settings&apos;</source>
+        <translation>De massive lag under topfladerne; tomt: fra legemets printindstillinger</translation>
+    </message>
+    <message>
+        <source>Bottom Layers</source>
+        <translation>Bundlag</translation>
+    </message>
+    <message>
+        <source>The solid layers over the bottom faces; empty: the body&apos;s print settings&apos;</source>
+        <translation>De massive lag over bundfladerne; tomt: fra legemets printindstillinger</translation>
+    </message>
+    <message>
+        <source>Infill (%)</source>
+        <translation>Fyld (%)</translation>
+    </message>
+    <message>
+        <source>The infill&apos;s density; empty: the body&apos;s print settings&apos;</source>
+        <translation>Fyldets tæthed; tomt: fra legemets printindstillinger</translation>
+    </message>
+    <message>
+        <source>Infill</source>
+        <translation>Fyld</translation>
+    </message>
+    <message>
+        <source>Infill Pattern</source>
+        <translation>Fyldmønster</translation>
+    </message>
+    <message>
+        <source>The infill&apos;s pattern: its stiffness and strength are estimates, for its weakest direction</source>
+        <translation>Fyldets mønster: dets stivhed og styrke er skøn for dets svageste retning</translation>
+    </message>
+    <message>
+        <source>Build Direction</source>
+        <translation>Byggeretning</translation>
+    </message>
+    <message>
+        <source>The direction the layers stack along: the body&apos;s print orientation&apos;s, else +Z</source>
+        <translation>Den retning, lagene stables langs: legemets printretning, ellers +Z</translation>
+    </message>
+    <message>
+        <source>Layer Shear Strength (MPa)</source>
+        <translation>Lagenes forskydningsstyrke (MPa)</translation>
+    </message>
+    <message>
+        <source>0.6 times the material&apos;s tensile strength across the layers</source>
+        <translation>0,6 gange materialets trækstyrke på tværs af lagene</translation>
+    </message>
+    <message>
+        <source>The shear strength along the layers; empty: 0.6 times the tensile strength across them</source>
+        <translation>Forskydningsstyrken langs lagene; tomt: 0,6 gange trækstyrken på tværs af dem</translation>
+    </message>
+    <message>
+        <source>Use in Print Settings</source>
+        <translation>Brug i printindstillinger</translation>
+    </message>
+    <message>
+        <source>Writes the study&apos;s print values and infill zones into the body&apos;s settings</source>
+        <translation>Skriver studiets printværdier og fyldzoner i legemets indstillinger</translation>
+    </message>
+    <message>
+        <source>%1 has no body whose print settings could take its values.</source>
+        <translation>%1 har intet legeme, hvis printindstillinger kan overtage dets værdier.</translation>
+    </message>
+    <message>
+        <source>%1 has no print values of its own: every one comes from the body&apos;s print settings.</source>
+        <translation>%1 har ingen egne printværdier: alle kommer fra legemets printindstillinger.</translation>
+    </message>
+    <message>
+        <source>The body&apos;s print settings take %1&apos;s print values.</source>
+        <translation>Legemets printindstillinger overtager printværdierne fra %1.</translation>
+    </message>
+    <message>
+        <source>Turns clockwise seen from behind.</source>
+        <translation>Drejer med uret set bagfra.</translation>
+    </message>
+    <message>
+        <source>Turns counterclockwise seen from behind.</source>
+        <translation>Drejer mod uret set bagfra.</translation>
+    </message>
+    <message>
+        <source>%1 solved: thrust %2, shaft power %3.</source>
+        <translation>%1 er beregnet: fremdrift %2, akseleffekt %3.</translation>
+    </message>
+    <message>
+        <source>Propeller Results</source>
+        <translation>Propelresultater</translation>
+    </message>
+    <message>
+        <source>Shows the propeller&apos;s thrust, torque and power, colors its blades and draws its curves</source>
+        <translation>Viser propellens fremdrift, drejningsmoment og effekt, farver dens blade og tegner dens kurver</translation>
+    </message>
+    <message>
+        <source>What the blades are colored by along the radius</source>
+        <translation>Det, bladene farves efter langs radius</translation>
+    </message>
+    <message>
+        <source>Angle of attack</source>
+        <translation>Indfaldsvinkel</translation>
+    </message>
+    <message>
+        <source>Thrust along the blade</source>
+        <translation>Fremdrift langs bladet</translation>
+    </message>
+    <message>
+        <source>Thrust %1</source>
+        <translation>Fremdrift %1</translation>
+    </message>
+    <message>
+        <source>Propeller Operating Point</source>
+        <translation>Propellens driftspunkt</translation>
+    </message>
+    <message>
+        <source>Sets the propeller&apos;s rotation and flight speeds, and shows its blades as read</source>
+        <translation>Angiver propellens omdrejningstal og flyvehastighed og viser dens blade som aflæst</translation>
+    </message>
+    <message>
+        <source>Rotation Speed (rpm)</source>
+        <translation>Omdrejningstal (omdr./min)</translation>
+    </message>
+    <message>
+        <source>How fast the propeller turns</source>
+        <translation>Hvor hurtigt propellen drejer</translation>
+    </message>
+    <message>
+        <source>Flight Speed (m/s)</source>
+        <translation>Flyvehastighed (m/s)</translation>
+    </message>
+    <message>
+        <source>Flight Speed</source>
+        <translation>Flyvehastighed</translation>
+    </message>
+    <message>
+        <source>The speed along the axis; 0: standing still</source>
+        <translation>Hastigheden langs aksen; 0: stillestående</translation>
+    </message>
+    <message>
+        <source>Height above the Sea (m)</source>
+        <translation>Højde over havet (m)</translation>
+    </message>
+    <message>
+        <source>Height above the Sea</source>
+        <translation>Højde over havet</translation>
+    </message>
+    <message>
+        <source>Air</source>
+        <translation>Luft</translation>
+    </message>
+    <message>
+        <source>The standard air is thinner higher up</source>
+        <translation>Standardluften er tyndere højere oppe</translation>
+    </message>
+    <message>
+        <source>Blades</source>
+        <translation>Blade</translation>
+    </message>
+    <message>
+        <source>Blade start</source>
+        <translation>Bladets start</translation>
+    </message>
+    <message>
+        <source>Blades as read</source>
+        <translation>Blade som aflæst</translation>
+    </message>
+    <message>
+        <source>Sections</source>
+        <translation>Profilsnit</translation>
+    </message>
+    <message>
+        <source>Radius</source>
+        <translation>Radius</translation>
+    </message>
+    <message>
+        <source>Twist</source>
+        <translation>Vridning</translation>
+    </message>
+    <message>
+        <source>The blade by its radius: a click shows the section on the blade</source>
+        <translation>Bladet efter dets radius: et klik viser profilsnittet på bladet</translation>
+    </message>
+    <message>
+        <source>Set right</source>
+        <translation>Korrigér</translation>
+    </message>
+    <message>
+        <source>Turns the Other Way</source>
+        <translation>Drejer den anden vej</translation>
+    </message>
+    <message>
+        <source>Turns it the other way than its blades&apos; edges tell</source>
+        <translation>Drejer den den anden vej, end dens bladkanter viser</translation>
+    </message>
+    <message>
+        <source>Blade Start</source>
+        <translation>Bladets start</translation>
+    </message>
+    <message>
+        <source>Where the blades begin, from the axis; empty: the first radius with separate blades</source>
+        <translation>Hvor bladene begynder, fra aksen; tomt: den første radius med adskilte blade</translation>
+    </message>
+    <message>
+        <source>Set how fast the propeller turns.</source>
+        <translation>Angiv, hvor hurtigt propellen drejer.</translation>
+    </message>
+    <message>
+        <source>Pick the axis the propeller turns about.</source>
+        <translation>Vælg den akse, propellen drejer om.</translation>
+    </message>
+    <message>
+        <source>Section at %1</source>
+        <translation>Profilsnit ved %1</translation>
+    </message>
+    <message>
+        <source>Chord %1, twist %2</source>
+        <translation>Korde %1, vridning %2</translation>
+    </message>
+    <message>
+        <source>Rotation</source>
+        <translation>Rotation</translation>
+    </message>
+    <message>
+        <source>The centrifugal force of the study&apos;s bodies turning about an axis</source>
+        <translation>Centrifugalkraften på studiets legemer, der drejer om en akse</translation>
+    </message>
+    <message>
+        <source>What the bodies turn about and the load follows: a cylindrical face, an axis or a circular edge</source>
+        <translation>Det, legemerne drejer om, og som lasten følger: en cylindrisk flade, en akse eller en cirkulær kant</translation>
+    </message>
+    <message>
+        <source>Speed (rpm)</source>
+        <translation>Omdrejningstal (omdr./min)</translation>
+    </message>
+    <message>
+        <source>How fast the bodies turn; the materials need their density</source>
+        <translation>Hvor hurtigt legemerne drejer; materialerne skal have deres massefylde</translation>
+    </message>
+    <message>
+        <source>Pick the axis the bodies turn about.</source>
+        <translation>Vælg den akse, legemerne drejer om.</translation>
+    </message>
+    <message>
+        <source>Set how fast the bodies turn.</source>
+        <translation>Angiv, hvor hurtigt legemerne drejer.</translation>
+    </message>
+    <message>
+        <source>Propeller Load</source>
+        <translation>Propellast</translation>
+    </message>
+    <message>
+        <source>What the air does to a propeller&apos;s blades at a propeller study&apos;s operating point</source>
+        <translation>Det, luften gør ved en propels blade i et propelstudies driftspunkt</translation>
+    </message>
+    <message>
+        <source>Propeller Study</source>
+        <translation>Propelstudie</translation>
+    </message>
+    <message>
+        <source>The propeller study whose blade loads act on the bodies the two studies share</source>
+        <translation>Det propelstudie, hvis bladlaster virker på de legemer, de to studier er fælles om</translation>
+    </message>
+    <message>
+        <source>Make a propeller study of the same bodies first, on the Propeller tab.</source>
+        <translation>Opret først et propelstudie af de samme legemer på fanen Propel.</translation>
+    </message>
+    <message>
+        <source>Turns clockwise seen from the suction side.</source>
+        <translation>Drejer med uret set fra sugesiden.</translation>
+    </message>
+    <message>
+        <source>Turns counterclockwise seen from the suction side.</source>
+        <translation>Drejer mod uret set fra sugesiden.</translation>
+    </message>
+    <message>
+        <source>The blades stand too straight to tell which way it turns.</source>
+        <translation>Bladene står for lige til at vise, hvilken vej det drejer.</translation>
+    </message>
+    <message>
+        <source>%1 solved: best flow %2, head %3, shaft power %4.</source>
+        <translation>%1 er beregnet: bedste flow %2, løftehøjde %3, akseleffekt %4.</translation>
+    </message>
+    <message>
+        <source>Pump Results</source>
+        <translation>Pumperesultater</translation>
+    </message>
+    <message>
+        <source>Shows the pump&apos;s best flow, head, power and suction head, and draws its curves</source>
+        <translation>Viser pumpens bedste flow, løftehøjde, effekt og sugehøjde og tegner dens kurver</translation>
+    </message>
+    <message>
+        <source>Casing: its throat area %1, as given.</source>
+        <translation>Pumpehus: dets halsareal er %1, som angivet.</translation>
+    </message>
+    <message>
+        <source>Casing: one that suits the impeller, throat area %1.</source>
+        <translation>Pumpehus: et, der passer til løbehjulet, halsareal %1.</translation>
+    </message>
+    <message>
+        <source>Liquid relative to a blade</source>
+        <translation>Væsken i forhold til et blad</translation>
+    </message>
+    <message>
+        <source>Inlet %1</source>
+        <translation>Indløb %1</translation>
+    </message>
+    <message>
+        <source>Inlet: %1 at %2, the blade at %3</source>
+        <translation>Indløb: %1 ved %2, bladet ved %3</translation>
+    </message>
+    <message>
+        <source>Outlet %1</source>
+        <translation>Udløb %1</translation>
+    </message>
+    <message>
+        <source>Outlet: %1 at %2, the blade at %3</source>
+        <translation>Udløb: %1 ved %2, bladet ved %3</translation>
+    </message>
+    <message>
+        <source>%1&apos;s results say nothing of the liquid at the blades.</source>
+        <translation>Resultaterne for %1 siger intet om væsken ved bladene.</translation>
+    </message>
+    <message>
+        <source>Dashed: the blade&apos;s own direction</source>
+        <translation>Stiplet: bladets egen retning</translation>
+    </message>
+    <message>
+        <source>Pump Operating Point</source>
+        <translation>Pumpens driftspunkt</translation>
+    </message>
+    <message>
+        <source>Sets the impeller&apos;s speed and liquid, and shows the impeller as it is read</source>
+        <translation>Angiver løbehjulets omdrejningstal og væske og viser løbehjulet som aflæst</translation>
+    </message>
+    <message>
+        <source>How fast the impeller turns</source>
+        <translation>Hvor hurtigt løbehjulet drejer</translation>
+    </message>
+    <message>
+        <source>Liquid</source>
+        <translation>Væske</translation>
+    </message>
+    <message>
+        <source>Water at a temperature, or a liquid by its density and viscosity</source>
+        <translation>Vand ved en temperatur eller en væske angivet ved massefylde og viskositet</translation>
+    </message>
+    <message>
+        <source>The water&apos;s temperature</source>
+        <translation>Vandets temperatur</translation>
+    </message>
+    <message>
+        <source>The liquid&apos;s density</source>
+        <translation>Væskens massefylde</translation>
+    </message>
+    <message>
+        <source>Viscosity (mm²/s)</source>
+        <translation>Viskositet (mm²/s)</translation>
+    </message>
+    <message>
+        <source>The liquid&apos;s kinematic viscosity, at most 255 mm²/s</source>
+        <translation>Væskens kinematiske viskositet, højst 255 mm²/s</translation>
+    </message>
+    <message>
+        <source>Ring Gap</source>
+        <translation>Ringspalte</translation>
+    </message>
+    <message>
+        <source>Pump</source>
+        <translation>Pumpe</translation>
+    </message>
+    <message>
+        <source>The gap of the wear ring at the suction opening, where liquid leaks back</source>
+        <translation>Spalten ved slidringen i sugeåbningen, hvor væske lækker tilbage</translation>
+    </message>
+    <message>
+        <source>Roughness</source>
+        <translation>Ruhed</translation>
+    </message>
+    <message>
+        <source>The walls&apos; equivalent sand roughness: smooth 0.05 mm, painted casting 0.1 mm, raw cast iron 0.25 mm</source>
+        <translation>Væggenes ækvivalente sandruhed: glat 0.05 mm, malet støbegods 0.1 mm, råt støbejern 0.25 mm</translation>
+    </message>
+    <message>
+        <source>Throat Area (mm²)</source>
+        <translation>Halsareal (mm²)</translation>
+    </message>
+    <message>
+        <source>suits the impeller</source>
+        <translation>passer til løbehjulet</translation>
+    </message>
+    <message>
+        <source>Throat Area</source>
+        <translation>Halsareal</translation>
+    </message>
+    <message>
+        <source>The casing&apos;s smallest section, where its volute ends; empty: a casing that suits the impeller</source>
+        <translation>Pumpehusets mindste tværsnit, hvor dets spiral slutter; tomt: et pumpehus, der passer til løbehjulet</translation>
+    </message>
+    <message>
+        <source>Inlet</source>
+        <translation>Indløb</translation>
+    </message>
+    <message>
+        <source>Outlet</source>
+        <translation>Udløb</translation>
+    </message>
+    <message>
+        <source>Blade angle</source>
+        <translation>Bladvinkel</translation>
+    </message>
+    <message>
+        <source>Blade thickness</source>
+        <translation>Bladtykkelse</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n blade(s)</source>
+        <translation>
+            <numerusform>%n blad</numerusform>
+            <numerusform>%n blade</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>%1, with a shroud. Suction opening %2, wear ring %3.</source>
+        <translation>%1, med dækskive. Sugeåbning %2, slidring %3.</translation>
+    </message>
+    <message>
+        <source>%1, without a shroud. Suction opening %2, wear ring %3.</source>
+        <translation>%1, uden dækskive. Sugeåbning %2, slidring %3.</translation>
+    </message>
+    <message>
+        <source>Impeller as read</source>
+        <translation>Løbehjul som aflæst</translation>
+    </message>
+    <message>
+        <source>Set how fast the impeller turns.</source>
+        <translation>Angiv, hvor hurtigt løbehjulet drejer.</translation>
+    </message>
+    <message>
+        <source>Pick the axis the impeller turns about.</source>
+        <translation>Vælg den akse, løbehjulet drejer om.</translation>
+    </message>
+    <message>
+        <source>Reactions, the moments about the design&apos;s origin</source>
+        <translation>Reaktioner, momenterne om designets origo</translation>
+    </message>
+    <message>
+        <source>No mesh yet: generate it or solve the study first.</source>
+        <translation>Intet net endnu: dan det, eller beregn studiet først.</translation>
+    </message>
+    <message>
+        <source>%1 nodes, %2 elements</source>
+        <translation>%1 knuder, %2 elementer</translation>
+    </message>
+    <message>
+        <source>Solved on %1 by the direct solver, %2 unknowns</source>
+        <translation>Beregnet på %1 af den direkte løser, %2 ubekendte</translation>
+    </message>
+    <message>
+        <source>Solved on %1 by the iterative solver, %2 unknowns</source>
+        <translation>Beregnet på %1 af den iterative løser, %2 ubekendte</translation>
+    </message>
+    <message>
+        <source>%1: %2 elements; dihedral angles %3° to %4°; radius ratio from %5 (mean %6)</source>
+        <translation>%1: %2 elementer; diedervinkler %3° til %4°; radiusforhold fra %5 (middel %6)</translation>
+    </message>
+    <message>
+        <source>; volume %1 % from the body&apos;s</source>
+        <translation>; volumen %1 % fra legemets</translation>
+    </message>
+    <message>
+        <source>; meshed in %1 s</source>
+        <translation>; net dannet på %1 s</translation>
+    </message>
+    <message numerus="yes">
+        <source>; %n face(s) left out</source>
+        <translation>
+            <numerusform>; %n flade udeladt</numerusform>
+            <numerusform>; %n flader udeladt</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>%1 (%2, angles %3° to %4°)</source>
+        <translation>%1 (%2, vinkler %3° til %4°)</translation>
+    </message>
+    <message>
+        <source>Worst elements by radius ratio (1 is a regular tetrahedron): %1</source>
+        <translation>Dårligste elementer efter radiusforhold (1 er et regulært tetraeder): %1</translation>
+    </message>
+    <message>
+        <source>Save Report…</source>
+        <translation>Gem rapport…</translation>
+    </message>
+    <message>
+        <source>Writes the current study&apos;s report as a web page or a PDF</source>
+        <translation>Skriver det aktuelle studies rapport som en webside eller en PDF</translation>
+    </message>
+    <message>
+        <source>Print Report…</source>
+        <translation>Udskriv rapport…</translation>
+    </message>
+    <message>
+        <source>Prints the current study&apos;s report</source>
+        <translation>Udskriver det aktuelle studies rapport</translation>
+    </message>
+    <message>
+        <source>Add View to Report</source>
+        <translation>Føj visning til rapport</translation>
+    </message>
+    <message>
+        <source>Adds the view as it is to the current study&apos;s report</source>
+        <translation>Føjer visningen, som den er, til det aktuelle studies rapport</translation>
+    </message>
+    <message>
+        <source>Clear Report Views</source>
+        <translation>Ryd rapportens visninger</translation>
+    </message>
+    <message>
+        <source>Takes the views added to the current study&apos;s report off it</source>
+        <translation>Fjerner de visninger, der er føjet til det aktuelle studies rapport</translation>
+    </message>
+    <message>
+        <source>no view was added to the report</source>
+        <translation>ingen visning er føjet til rapporten</translation>
+    </message>
+    <message>
+        <source>The report of %1 shows the current view again.</source>
+        <translation>Rapporten for %1 viser igen den aktuelle visning.</translation>
+    </message>
+    <message>
+        <source>Show the study&apos;s results first: Results in the Simulate workspace.</source>
+        <translation>Vis studiets resultater først: Resultater i arbejdsområdet Simulér.</translation>
+    </message>
+    <message>
+        <source>Could not take a picture of the view.</source>
+        <translation>Kunne ikke tage et billede af visningen.</translation>
+    </message>
+    <message>
+        <source>Added view %1 to the report of %2.</source>
+        <translation>Føjede visning %1 til rapporten for %2.</translation>
+    </message>
+    <message>
+        <source>Show Mesh</source>
+        <translation>Vis net</translation>
+    </message>
+    <message>
+        <source>Shows the current study&apos;s mesh colored by its elements&apos; quality</source>
+        <translation>Viser det aktuelle studies net farvet efter elementernes kvalitet</translation>
+    </message>
+    <message>
+        <source>Color by Quality</source>
+        <translation>Farv efter kvalitet</translation>
+    </message>
+    <message>
+        <source>Colors each element by its radius ratio, from blue (poor) to violet (regular)</source>
+        <translation>Farver hvert element efter dets radiusforhold, fra blå (dårligt) til violet (regulært)</translation>
+    </message>
+    <message>
+        <source>Worst Elements</source>
+        <translation>Dårligste elementer</translation>
+    </message>
+    <message>
+        <source>How many of the poorest elements are marked in the view and listed</source>
+        <translation>Hvor mange af de dårligste elementer der markeres i visningen og vises på listen</translation>
+    </message>
+    <message>
+        <source>%1 has no mesh yet: generate it or solve the study first.</source>
+        <translation>%1 har intet net endnu: dan det, eller beregn studiet først.</translation>
+    </message>
+    <message>
+        <source>Element quality (radius ratio)</source>
+        <translation>Elementkvalitet (radiusforhold)</translation>
+    </message>
+    <message>
+        <source>Could not make the report of %1: %2</source>
+        <translation>Kunne ikke lave rapporten for %1: %2</translation>
+    </message>
+    <message>
+        <source>Save Report</source>
+        <translation>Gem rapport</translation>
+    </message>
+    <message>
+        <source>Could not save the report as %1: %2</source>
+        <translation>Kunne ikke gemme rapporten som %1: %2</translation>
+    </message>
+    <message>
+        <source>the PDF could not be written</source>
+        <translation>PDF-filen kunne ikke skrives</translation>
+    </message>
+    <message>
+        <source>Saved the report of %1 as %2.</source>
+        <translation>Gemte rapporten for %1 som %2.</translation>
+    </message>
+    <message>
+        <source>Printed the report of %1.</source>
+        <translation>Udskrev rapporten for %1.</translation>
+    </message>
+    <message>
+        <source>Holds faces, edges or vertices of a thermal study&apos;s bodies at a temperature</source>
+        <translation>Holder flader, kanter eller hjørnepunkter på et termisk studies legemer på en temperatur</translation>
+    </message>
+    <message>
+        <source>Convection</source>
+        <translation>Konvektion</translation>
+    </message>
+    <message>
+        <source>Cools or warms faces by a surrounding fluid</source>
+        <translation>Køler eller opvarmer flader med et omgivende fluid</translation>
+    </message>
+    <message>
+        <source>Heat Flux</source>
+        <translation>Varmeflux</translation>
+    </message>
+    <message>
+        <source>Heat flowing into faces, per area</source>
+        <translation>Varme, der strømmer ind i flader, pr. areal</translation>
+    </message>
+    <message>
+        <source>Heat Generation</source>
+        <translation>Varmeudvikling</translation>
+    </message>
+    <message>
+        <source>Heat made inside bodies, per volume</source>
+        <translation>Varme udviklet inde i legemer, pr. volumen</translation>
+    </message>
+    <message>
+        <source>Radiation</source>
+        <translation>Stråling</translation>
+    </message>
+    <message>
+        <source>Heat radiated from faces to their surroundings</source>
+        <translation>Varme udstrålet fra flader til omgivelserne</translation>
+    </message>
+    <message>
+        <source>The bodies that make the heat; none: every body of the study</source>
+        <translation>De legemer, der udvikler varmen; ingen: alle legemer i studiet</translation>
+    </message>
+    <message>
+        <source>Faces of the study&apos;s bodies, or whole bodies</source>
+        <translation>Flader på studiets legemer eller hele legemer</translation>
+    </message>
+    <message>
+        <source>Faces of the study&apos;s bodies</source>
+        <translation>Flader på studiets legemer</translation>
+    </message>
+    <message>
+        <source>Heat that flows only through an edge or a vertex gives temperatures that depend on the element size. Pick a face as large as the real contact.</source>
+        <translation>Varme, der kun strømmer gennem en kant eller et hjørnepunkt, giver temperaturer, der afhænger af elementstørrelsen. Vælg en flade, der er lige så stor som den virkelige kontakt.</translation>
+    </message>
+    <message>
+        <source>°C in a metric design, °F in an inch design</source>
+        <translation>°C i et metrisk design, °F i et tommedesign</translation>
+    </message>
+    <message>
+        <source>Coefficient (W/(m²·K))</source>
+        <translation>Koefficient (W/(m²·K))</translation>
+    </message>
+    <message>
+        <source>Coefficient</source>
+        <translation>Koefficient</translation>
+    </message>
+    <message>
+        <source>Still air is about 3 to 10 W/(m²·K) on most parts, moving air 25 to 250</source>
+        <translation>Stillestående luft er omkring 3 til 10 W/(m²·K) på de fleste dele, luft i bevægelse 25 til 250</translation>
+    </message>
+    <message>
+        <source>Fluid Temperature (°C)</source>
+        <translation>Fluidets temperatur (°C)</translation>
+    </message>
+    <message>
+        <source>Fluid Temperature</source>
+        <translation>Fluidets temperatur</translation>
+    </message>
+    <message>
+        <source>The fluid&apos;s temperature away from the faces</source>
+        <translation>Fluidets temperatur væk fra fladerne</translation>
+    </message>
+    <message>
+        <source>Heat Flux (W/m²)</source>
+        <translation>Varmeflux (W/m²)</translation>
+    </message>
+    <message>
+        <source>Into the body; negative takes heat out</source>
+        <translation>Ind i legemet; negativ fjerner varme</translation>
+    </message>
+    <message>
+        <source>Power (W/m³)</source>
+        <translation>Effekt (W/m³)</translation>
+    </message>
+    <message>
+        <source>Power</source>
+        <translation>Effekt</translation>
+    </message>
+    <message>
+        <source>The heat made per volume</source>
+        <translation>Den varme, der udvikles pr. volumen</translation>
+    </message>
+    <message>
+        <source>Emissivity</source>
+        <translation>Emissivitet</translation>
+    </message>
+    <message>
+        <source>Above 0 and at most 1: 1 radiates as a black body</source>
+        <translation>Over 0 og højst 1: 1 stråler som et sort legeme</translation>
+    </message>
+    <message>
+        <source>Surroundings (°C)</source>
+        <translation>Omgivelser (°C)</translation>
+    </message>
+    <message>
+        <source>Surroundings</source>
+        <translation>Omgivelser</translation>
+    </message>
+    <message>
+        <source>The temperature of what the faces radiate to</source>
+        <translation>Temperaturen af det, fladerne stråler til</translation>
+    </message>
+    <message>
+        <source>Each face radiates as if it saw only the surroundings. Fins, channels and cavities whose faces see each other get warmer than shown: pick only the outline around them.</source>
+        <translation>Hver flade stråler, som om den kun så omgivelserne. Ribber, kanaler og hulrum, hvis flader ser hinanden, bliver varmere end vist: vælg kun omridset omkring dem.</translation>
+    </message>
+    <message>
+        <source>Thermal conditions belong to a thermal study: add one with New Study.</source>
+        <translation>Termiske betingelser hører til et termisk studie: tilføj et med Nyt studie.</translation>
+    </message>
+    <message numerus="yes">
+        <source>converged after %n iteration(s)</source>
+        <translation>
+            <numerusform>konvergerede efter %n iteration</numerusform>
+            <numerusform>konvergerede efter %n iterationer</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>stopped after %n iteration(s)</source>
+        <translation>
+            <numerusform>standset efter %n iteration</numerusform>
+            <numerusform>standset efter %n iterationer</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>ended at its %n iteration(s)</source>
+        <translation>
+            <numerusform>sluttede ved sin %n iteration</numerusform>
+            <numerusform>sluttede ved sine %n iterationer</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>%1: compliance %2 N·mm, volume %3 %</source>
+        <translation>%1: eftergivelighed %2 N·mm, volumen %3 %</translation>
+    </message>
+    <message>
+        <source>, stress %1 %3 of %2 %3</source>
+        <translation>, spænding %1 %3 af %2 %3</translation>
+    </message>
+    <message>
+        <source>The shape was not checked</source>
+        <translation>Formen blev ikke kontrolleret</translation>
+    </message>
+    <message>
+        <source>The shape could not be checked: %1</source>
+        <translation>Formen kunne ikke kontrolleres: %1</translation>
+    </message>
+    <message>
+        <source>Checked as a body: compliance %1 N·mm, %2 % from the voxels&apos;</source>
+        <translation>Kontrolleret som et legeme: eftergivelighed %1 N·mm, %2 % fra voxlernes</translation>
+    </message>
+    <message>
+        <source>The voxels hold %1 % more than the bodies, so the shape comes out too stiff. Choose a Voxel Size that divides the thinnest side evenly.</source>
+        <translation>Voxlerne fylder %1 % mere end legemerne, så formen bliver for stiv. Vælg en Voxelstørrelse, der går op i den tyndeste side.</translation>
+    </message>
+    <message>
+        <source>The voxels hold %1 % less than the bodies, so the shape comes out too weak. Choose a Voxel Size that divides the thinnest side evenly, or a finer mesh.</source>
+        <translation>Voxlerne fylder %1 % mindre end legemerne, så formen bliver for svag. Vælg en Voxelstørrelse, der går op i den tyndeste side, eller et finere net.</translation>
+    </message>
+    <message>
+        <source>Show Shape</source>
+        <translation>Vis form</translation>
+    </message>
+    <message>
+        <source>Shows the current topology study&apos;s optimized shape</source>
+        <translation>Viser det aktuelle topologistudies optimerede form</translation>
+    </message>
+    <message>
+        <source>Make Body</source>
+        <translation>Lav legeme</translation>
+    </message>
+    <message>
+        <source>Makes the optimized shape a solid body of the design</source>
+        <translation>Gør den optimerede form til et massivt legeme i designet</translation>
+    </message>
+    <message>
+        <source>%1&apos;s shape is the body %2.</source>
+        <translation>Formen i %1 er legemet %2.</translation>
+    </message>
+    <message>
+        <source>Topology Settings</source>
+        <translation>Topologiindstillinger</translation>
+    </message>
+    <message>
+        <source>Sets the target, kept regions and constraints of a topology study</source>
+        <translation>Angiver målet, de bevarede områder og begrænsningerne for et topologistudie</translation>
+    </message>
+    <message>
+        <source>Target</source>
+        <translation>Mål</translation>
+    </message>
+    <message>
+        <source>Keep a share of the design space&apos;s volume, or a mass</source>
+        <translation>Behold en andel af designrummets volumen eller en masse</translation>
+    </message>
+    <message>
+        <source>Volume (%)</source>
+        <translation>Volumen (%)</translation>
+    </message>
+    <message>
+        <source>The share of the design space the result keeps, kept regions included</source>
+        <translation>Den andel af designrummet, resultatet beholder, med bevarede områder medregnet</translation>
+    </message>
+    <message>
+        <source>The result&apos;s mass, from the material&apos;s density</source>
+        <translation>Resultatets masse ud fra materialets massefylde</translation>
+    </message>
+    <message>
+        <source>The side of the optimization&apos;s voxels; empty: about 60 000 in the design space</source>
+        <translation>Siden på optimeringens voxler; tomt: cirka 60 000 i designrummet</translation>
+    </message>
+    <message>
+        <source>The filter radius: members are at least about twice it; empty: 1.5 voxels</source>
+        <translation>Filterradius: godset er mindst cirka dobbelt så bredt; tomt: 1,5 voxler</translation>
+    </message>
+    <message>
+        <source>Keep Around Loads</source>
+        <translation>Behold omkring laster</translation>
+    </message>
+    <message>
+        <source>Material kept beyond the voxels at faces with supports and loads; empty: 0</source>
+        <translation>Materiale beholdt ud over voxlerne ved flader med understøtninger og laster; tomt: 0</translation>
+    </message>
+    <message>
+        <source>Keep Faces</source>
+        <translation>Behold flader</translation>
+    </message>
+    <message>
+        <source>Regions</source>
+        <translation>Områder</translation>
+    </message>
+    <message>
+        <source>More faces whose material is kept</source>
+        <translation>Flere flader, hvis materiale beholdes</translation>
+    </message>
+    <message>
+        <source>Keep Bodies</source>
+        <translation>Behold legemer</translation>
+    </message>
+    <message>
+        <source>Bodies of the study kept whole</source>
+        <translation>Legemer i studiet, der beholdes hele</translation>
+    </message>
+    <message>
+        <source>Obstacles</source>
+        <translation>Forhindringer</translation>
+    </message>
+    <message>
+        <source>Other bodies of the design whose space stays empty</source>
+        <translation>Andre legemer i designet, hvis plads forbliver tom</translation>
+    </message>
+    <message>
+        <source>Symmetric across X</source>
+        <translation>Symmetrisk på tværs af X</translation>
+    </message>
+    <message>
+        <source>Manufacturing</source>
+        <translation>Fremstilling</translation>
+    </message>
+    <message>
+        <source>Mirror-symmetric about a plane across X</source>
+        <translation>Spejlsymmetrisk om et plan på tværs af X</translation>
+    </message>
+    <message>
+        <source>Plane X</source>
+        <translation>Plan X</translation>
+    </message>
+    <message>
+        <source>Where the symmetry plane crosses X</source>
+        <translation>Hvor symmetriplanet skærer X</translation>
+    </message>
+    <message>
+        <source>Symmetric across Y</source>
+        <translation>Symmetrisk på tværs af Y</translation>
+    </message>
+    <message>
+        <source>Mirror-symmetric about a plane across Y</source>
+        <translation>Spejlsymmetrisk om et plan på tværs af Y</translation>
+    </message>
+    <message>
+        <source>Plane Y</source>
+        <translation>Plan Y</translation>
+    </message>
+    <message>
+        <source>Where the symmetry plane crosses Y</source>
+        <translation>Hvor symmetriplanet skærer Y</translation>
+    </message>
+    <message>
+        <source>Symmetric across Z</source>
+        <translation>Symmetrisk på tværs af Z</translation>
+    </message>
+    <message>
+        <source>Mirror-symmetric about a plane across Z</source>
+        <translation>Spejlsymmetrisk om et plan på tværs af Z</translation>
+    </message>
+    <message>
+        <source>Plane Z</source>
+        <translation>Plan Z</translation>
+    </message>
+    <message>
+        <source>Where the symmetry plane crosses Z</source>
+        <translation>Hvor symmetriplanet skærer Z</translation>
+    </message>
+    <message>
+        <source>Extrusion</source>
+        <translation>Ekstrudering</translation>
+    </message>
+    <message>
+        <source>The result stays the same along this direction</source>
+        <translation>Resultatet er det samme langs denne retning</translation>
+    </message>
+    <message>
+        <source>Extrusion X</source>
+        <translation>Ekstrudering X</translation>
+    </message>
+    <message>
+        <source>Extrusion Y</source>
+        <translation>Ekstrudering Y</translation>
+    </message>
+    <message>
+        <source>Extrusion Z</source>
+        <translation>Ekstrudering Z</translation>
+    </message>
+    <message>
+        <source>Milling</source>
+        <translation>Fræsning</translation>
+    </message>
+    <message>
+        <source>The direction the tool moves in: every hollow opens towards it</source>
+        <translation>Den retning, værktøjet bevæger sig i: hver hulhed åbner sig mod det</translation>
+    </message>
+    <message>
+        <source>Milling X</source>
+        <translation>Fræsning X</translation>
+    </message>
+    <message>
+        <source>Milling Y</source>
+        <translation>Fræsning Y</translation>
+    </message>
+    <message>
+        <source>Milling Z</source>
+        <translation>Fræsning Z</translation>
+    </message>
+    <message>
+        <source>Two-Sided Milling</source>
+        <translation>Tosidet fræsning</translation>
+    </message>
+    <message>
+        <source>The tool also comes from the opposite side: every hollow opens to one side</source>
+        <translation>Værktøjet kommer også fra den modsatte side: hver hulhed åbner sig mod én side</translation>
+    </message>
+    <message>
+        <source>3D Printing</source>
+        <translation>3D-print</translation>
+    </message>
+    <message>
+        <source>No overhang flatter than the angle from the build plate</source>
+        <translation>Intet udhæng fladere end vinklen fra byggepladen</translation>
+    </message>
+    <message>
+        <source>The direction the layers are built in</source>
+        <translation>Den retning, lagene bygges i</translation>
+    </message>
+    <message>
+        <source>Build X</source>
+        <translation>Bygning X</translation>
+    </message>
+    <message>
+        <source>Build Y</source>
+        <translation>Bygning Y</translation>
+    </message>
+    <message>
+        <source>Build Z</source>
+        <translation>Bygning Z</translation>
+    </message>
+    <message>
+        <source>Overhang Angle</source>
+        <translation>Udhængsvinkel</translation>
+    </message>
+    <message>
+        <source>The smallest angle from the build plate an overhang may have</source>
+        <translation>Den mindste vinkel fra byggepladen, et udhæng må have</translation>
+    </message>
+    <message>
+        <source>The most design iterations</source>
+        <translation>Det største antal designiterationer</translation>
+    </message>
+    <message>
+        <source>Minimum Safety Factor</source>
+        <translation>Mindste sikkerhedsfaktor</translation>
+    </message>
+    <message>
+        <source>Stresses held under the yield strength over it; empty: not limited</source>
+        <translation>Spændinger holdt under flydespændingen divideret med den; tomt: ikke begrænset</translation>
+    </message>
+    <message>
+        <source>Shape Threshold</source>
+        <translation>Formens tærskel</translation>
+    </message>
+    <message>
+        <source>The density, 0 to 1, at which the shape&apos;s surface lies</source>
+        <translation>Den tæthed, 0 til 1, hvor formens overflade ligger</translation>
+    </message>
+    <message>
+        <source>Check the Shape</source>
+        <translation>Kontrollér formen</translation>
+    </message>
+    <message>
+        <source>Solves the optimized shape as a body afterwards</source>
+        <translation>Beregner bagefter den optimerede form som et legeme</translation>
+    </message>
+    <message>
+        <source>Optimization History</source>
+        <translation>Optimeringshistorik</translation>
+    </message>
+    <message>
+        <source>Lists each design iteration&apos;s compliance and volume</source>
+        <translation>Viser hver designiterations eftergivelighed og volumen</translation>
+    </message>
+    <message>
+        <source>The optimization %1; volume %2 % of the design space.
+%3</source>
+        <translation>Optimeringen %1; volumen %2 % af designrummet.
+%3</translation>
+    </message>
+    <message>
+        <source>No design iteration solved.</source>
+        <translation>Ingen designiteration beregnet.</translation>
+    </message>
+    <message>
+        <source>%1 is not a topology study.</source>
+        <translation>%1 er ikke et topologistudie.</translation>
+    </message>
+    <message>
+        <source>Optimized shape</source>
+        <translation>Optimeret form</translation>
+    </message>
+    <message>
+        <source>Optimized shape, %1</source>
+        <translation>Optimeret form, %1</translation>
+    </message>
+    <message>
+        <source>iteration %1, compliance %2 N·mm, volume %3 %</source>
+        <translation>iteration %1, eftergivelighed %2 N·mm, volumen %3 %</translation>
+    </message>
+    <message>
+        <source>%1: the optimization %2. %3. Make Body turns the shape into a body.</source>
+        <translation>%1: optimeringen %2. %3. Lav legeme gør formen til et legeme.</translation>
+    </message>
+    <message>
+        <source>Thermal Settings</source>
+        <translation>Termiske indstillinger</translation>
+    </message>
+    <message>
+        <source>Sets whether the thermal study is steady or changes over time</source>
+        <translation>Angiver, om det termiske studie er stationært eller ændrer sig over tid</translation>
+    </message>
+    <message>
+        <source>Steady: once nothing changes any more. Over Time: from a starting temperature on</source>
+        <translation>Stationær: når intet længere ændrer sig. Over tid: fra en starttemperatur og frem</translation>
+    </message>
+    <message>
+        <source>Time Unit</source>
+        <translation>Tidsenhed</translation>
+    </message>
+    <message>
+        <source>The unit of the times below</source>
+        <translation>Enheden for tiderne nedenfor</translation>
+    </message>
+    <message>
+        <source>End Time (min)</source>
+        <translation>Sluttid (min)</translation>
+    </message>
+    <message>
+        <source>End Time</source>
+        <translation>Sluttid</translation>
+    </message>
+    <message>
+        <source>How long the study goes on</source>
+        <translation>Hvor længe studiet varer</translation>
+    </message>
+    <message>
+        <source>Time Step (min)</source>
+        <translation>Tidstrin (min)</translation>
+    </message>
+    <message>
+        <source>Time Step</source>
+        <translation>Tidstrin</translation>
+    </message>
+    <message>
+        <source>Empty: short while the temperatures change quickly, longer later</source>
+        <translation>Tomt: korte, mens temperaturerne ændrer sig hurtigt, længere senere</translation>
+    </message>
+    <message>
+        <source>Starts From</source>
+        <translation>Starter fra</translation>
+    </message>
+    <message>
+        <source>One temperature for every body, or a steady thermal study&apos;s result</source>
+        <translation>Én temperatur for alle legemer eller et stationært termisk studies resultat</translation>
+    </message>
+    <message>
+        <source>Starting Temperature (°C)</source>
+        <translation>Starttemperatur (°C)</translation>
+    </message>
+    <message>
+        <source>Starting Temperature (%1)</source>
+        <translation>Starttemperatur (%1)</translation>
+    </message>
+    <message>
+        <source>The temperature of every body at the start</source>
+        <translation>Temperaturen af alle legemer ved starten</translation>
+    </message>
+    <message>
+        <source>Type how long the study goes on: a time above 0.</source>
+        <translation>Skriv, hvor længe studiet varer: en tid over 0.</translation>
+    </message>
+    <message>
+        <source>The time step must be above 0 and at most the end time. Empty: automatic.</source>
+        <translation>Tidstrinnet skal være over 0 og højst sluttiden. Tomt: automatisk.</translation>
+    </message>
+    <message>
+        <source>Type the temperature the bodies start from.</source>
+        <translation>Skriv den temperatur, legemerne starter fra.</translation>
+    </message>
+    <message>
+        <source>Over Time</source>
+        <translation>Over tid</translation>
+    </message>
+    <message>
+        <source>The same the whole time, on from one time to another, or by a table of times</source>
+        <translation>Den samme hele tiden, tændt fra ét tidspunkt til et andet eller efter en tabel med tider</translation>
+    </message>
+    <message>
+        <source>On From (min)</source>
+        <translation>Tændt fra (min)</translation>
+    </message>
+    <message>
+        <source>On From</source>
+        <translation>Tændt fra</translation>
+    </message>
+    <message>
+        <source>The time it starts</source>
+        <translation>Det tidspunkt, den starter</translation>
+    </message>
+    <message>
+        <source>Off At (min)</source>
+        <translation>Slukket ved (min)</translation>
+    </message>
+    <message>
+        <source>Stays on</source>
+        <translation>Forbliver tændt</translation>
+    </message>
+    <message>
+        <source>Off At</source>
+        <translation>Slukket ved</translation>
+    </message>
+    <message>
+        <source>The time the places are let go; empty: held to the end</source>
+        <translation>Det tidspunkt, stederne slippes; tomt: holdt til slutningen</translation>
+    </message>
+    <message>
+        <source>The time it stops; empty: on to the end</source>
+        <translation>Det tidspunkt, den standser; tomt: tændt til slutningen</translation>
+    </message>
+    <message>
+        <source>Times and Factors (min)</source>
+        <translation>Tider og faktorer (min)</translation>
+    </message>
+    <message>
+        <source>Times and Factors</source>
+        <translation>Tider og faktorer</translation>
+    </message>
+    <message>
+        <source>Times and factors in pairs, separated by semicolons: 0 the starting temperature, 1 the typed one</source>
+        <translation>Tider og faktorer i par, adskilt af semikolon: 0 er starttemperaturen, 1 den skrevne</translation>
+    </message>
+    <message>
+        <source>Pairs of a time and a factor of the typed value separated by semicolons</source>
+        <translation>Par af en tid og en faktor af den skrevne værdi adskilt af semikolon</translation>
+    </message>
+    <message>
+        <source>Import CSV…</source>
+        <translation>Importér CSV…</translation>
+    </message>
+    <message>
+        <source>Import Times and Factors</source>
+        <translation>Importér tider og faktorer</translation>
+    </message>
+    <message>
+        <source>%1 was not imported. %2 It needs a column of times (%3) and one of factors.</source>
+        <translation>%1 blev ikke importeret. %2 Den skal have en kolonne med tider (%3) og en med faktorer.</translation>
+    </message>
+    <message>
+        <source>Type the time it starts: 0 or more.</source>
+        <translation>Skriv det tidspunkt, den starter: 0 eller mere.</translation>
+    </message>
+    <message>
+        <source>The time it stops must be after the time it starts. Empty: on to the end.</source>
+        <translation>Det tidspunkt, den standser, skal være efter det, den starter. Tomt: tændt til slutningen.</translation>
+    </message>
+    <message>
+        <source>%1 at %2</source>
+        <translation>%1 ved %2</translation>
+    </message>
+    <message>
+        <source>Time to reach %1</source>
+        <translation>Tid til at nå %1</translation>
+    </message>
+    <message>
+        <source>the highest color: not reached</source>
+        <translation>den højeste farve: ikke nået</translation>
+    </message>
+    <message>
+        <source>%1 solved: Results shows any time from 0 to %2.</source>
+        <translation>%1 er beregnet: Resultater viser ethvert tidspunkt fra 0 til %2.</translation>
+    </message>
+    <message>
+        <source>Solving %1 was canceled at %2 of %3: Results shows the time solved.</source>
+        <translation>Beregningen af %1 blev annulleret ved %2 af %3: Resultater viser den beregnede tid.</translation>
+    </message>
+    <message>
+        <source>Temperature over Time</source>
+        <translation>Temperatur over tid</translation>
+    </message>
+    <message>
+        <source>Draws and lists how the current thermal study&apos;s probes warm up and cool down</source>
+        <translation>Tegner og viser i en tabel, hvordan det aktuelle termiske studies målepunkter varmes op og køler ned</translation>
+    </message>
+    <message>
+        <source>No probes yet: add them in Results by clicking the bodies.</source>
+        <translation>Ingen målepunkter endnu: tilføj dem i Resultater ved at klikke på legemerne.</translation>
+    </message>
+    <message>
+        <source>The probes are outside the study&apos;s bodies.</source>
+        <translation>Målepunkterne er uden for studiets legemer.</translation>
+    </message>
+    <message>
+        <source>The chart shows the first %1 probes, the table every one.</source>
+        <translation>Diagrammet viser de første %1 målepunkter, tabellen dem alle.</translation>
+    </message>
+    <message>
+        <source>%1 is steady: choose Over Time in Thermal Settings and solve it again.</source>
+        <translation>%1 er stationært: vælg Over tid i Termiske indstillinger, og beregn det igen.</translation>
+    </message>
 </context>
 <context>
     <name>mitcad::MakeBodyCard</name>
@@ -71683,6 +84900,18 @@ Genopret læser det, der kan læses af filen, ind i et nyt design og retter de f
         <translation>Vælg en flad overflade af %1 til at lægge den på</translation>
     </message>
     <message>
+        <source>Print Appearance</source>
+        <translation>Printudseende</translation>
+    </message>
+    <message>
+        <source>%1 deep</source>
+        <translation>%1 dybt</translation>
+    </message>
+    <message>
+        <source>The relief of %1&apos;s appearance in the print: opens Print Appearance</source>
+        <translation>Relieffet fra udseendet på %1 i printet: åbner Printudseende</translation>
+    </message>
+    <message>
         <source>Send to Slicer</source>
         <translation>Send til slicer</translation>
     </message>
@@ -71804,8 +85033,8 @@ Genopret læser det, der kan læses af filen, ind i et nyt design og retter de f
         <translation>Fjern det aktuelle punkt</translation>
     </message>
     <message>
-        <source>Stress–strain curve: use a number for the strain and the true stress of point %1.</source>
-        <translation>Spænding-spændingskurve: Brug et tal for belastningen og den sande spænding i punkt %1.</translation>
+        <source>%1: use a number for both values of point %2.</source>
+        <translation>%1: brug et tal til begge værdier i punkt %2.</translation>
     </message>
     <message>
         <source>Source: %1</source>
@@ -72058,6 +85287,14 @@ Genopret læser det, der kan læses af filen, ind i et nyt design og retter de f
     <message>
         <source>Stress–strain curve</source>
         <translation>Spænding-tøjning kurve</translation>
+    </message>
+    <message>
+        <source>Endurance limit</source>
+        <translation>Udmattelsesgrænse</translation>
+    </message>
+    <message>
+        <source>S-N curve</source>
+        <translation>S-N-kurve</translation>
     </message>
     <message>
         <source>Maximum service temperature</source>
@@ -72811,6 +86048,113 @@ Klik for at se denne sessions beskeder.</translation>
     </message>
 </context>
 <context>
+    <name>mitcad::MyPartNumbersBox</name>
+    <message>
+        <source>Designation</source>
+        <translation>Betegnelse</translation>
+    </message>
+    <message>
+        <source>Material</source>
+        <translation>Materiale</translation>
+    </message>
+    <message>
+        <source>Pieces in Pack</source>
+        <translation>Stk. pr. pakke</translation>
+    </message>
+    <message>
+        <source>Product Page</source>
+        <translation>Produktside</translation>
+    </message>
+    <message>
+        <source>My Part Numbers</source>
+        <translation>Mine varenumre</translation>
+    </message>
+    <message>
+        <source>Your own list of any supplier&apos;s part numbers for the sizes of library components. The Supplier filters, Supplier Articles and the bill of materials use it in every design. Import, Export and Remove act at once.</source>
+        <translation>Din egen liste med varenumre fra enhver leverandør til bibliotekskomponenternes størrelser. Leverandørfiltrene, leverandørernes artikler og styklisten bruger den i alle designs. Importér, Eksportér og Fjern virker med det samme.</translation>
+    </message>
+    <message>
+        <source>Suppliers of My Part Numbers</source>
+        <translation>Leverandører i Mine varenumre</translation>
+    </message>
+    <message>
+        <source>The suppliers of your list and how many part numbers each has</source>
+        <translation>Leverandørerne på din liste, og hvor mange varenumre hver af dem har</translation>
+    </message>
+    <message>
+        <source>Supplier</source>
+        <translation>Leverandør</translation>
+    </message>
+    <message>
+        <source>Part Numbers</source>
+        <translation>Varenumre</translation>
+    </message>
+    <message>
+        <source>&amp;Import…</source>
+        <translation>&amp;Importér…</translation>
+    </message>
+    <message>
+        <source>Read part numbers from a CSV file, after showing what would change</source>
+        <translation>Læs varenumre fra en CSV-fil, efter at det er vist, hvad der ville blive ændret</translation>
+    </message>
+    <message>
+        <source>&amp;Export…</source>
+        <translation>&amp;Eksportér…</translation>
+    </message>
+    <message>
+        <source>Save the whole list as a CSV file that Import reads</source>
+        <translation>Gem hele listen som en CSV-fil, som Importér kan læse</translation>
+    </message>
+    <message>
+        <source>Re&amp;move</source>
+        <translation>F&amp;jern</translation>
+    </message>
+    <message>
+        <source>Remove the selected supplier&apos;s part numbers from your list</source>
+        <translation>Fjern den valgte leverandørs varenumre fra din liste</translation>
+    </message>
+    <message>
+        <source>Import Part Numbers</source>
+        <translation>Importér varenumre</translation>
+    </message>
+    <message>
+        <source>Lists (*.csv *.tsv *.txt);;All files (*)</source>
+        <translation>Lister (*.csv *.tsv *.txt);;Alle filer (*)</translation>
+    </message>
+    <message>
+        <source>Nothing was imported. %1</source>
+        <translation>Intet blev importeret. %1</translation>
+    </message>
+    <message>
+        <source>The file is too large for a list of part numbers</source>
+        <translation>Filen er for stor til en liste med varenumre</translation>
+    </message>
+    <message>
+        <source>The file is not a text file</source>
+        <translation>Filen er ikke en tekstfil</translation>
+    </message>
+    <message>
+        <source>Export Part Numbers</source>
+        <translation>Eksportér varenumre</translation>
+    </message>
+    <message>
+        <source>CSV files (*.csv)</source>
+        <translation>CSV-filer (*.csv)</translation>
+    </message>
+    <message>
+        <source>Remove Part Numbers</source>
+        <translation>Fjern varenumre</translation>
+    </message>
+    <message>
+        <source>Remove all part numbers of %1 from My Part Numbers? Undo does not bring them back.</source>
+        <translation>Fjern alle varenumre fra %1 i Mine varenumre? Fortryd bringer dem ikke tilbage.</translation>
+    </message>
+    <message>
+        <source>&amp;Remove</source>
+        <translation>Fje&amp;rn</translation>
+    </message>
+</context>
+<context>
     <name>mitcad::NavigationBar</name>
     <message>
         <source>Navigation bar</source>
@@ -72928,10 +86272,6 @@ Klik for at se denne sessions beskeder.</translation>
         <translation>Rul nær kanten</translation>
     </message>
     <message>
-        <source>An orbit begun in the view&apos;s outer fifth rolls it about its center; needs Constrained orbit off</source>
-        <translation>Et kredsløb, der startes i visningens yderste femtedel, ruller visningen om dens midte; kræver, at Begrænset kredsløb er slået fra</translation>
-    </message>
-    <message>
         <source>°/s</source>
         <translation>°/s</translation>
     </message>
@@ -72954,10 +86294,6 @@ Klik for at se denne sessions beskeder.</translation>
     <message>
         <source>Reverse the zoom direction</source>
         <translation>Vend zoomretningen om</translation>
-    </message>
-    <message>
-        <source>Constrained orbit (Z stays up)</source>
-        <translation>Begrænset kredsløb (Z forbliver oppe)</translation>
     </message>
     <message>
         <source>Smooth view transitions</source>
@@ -73000,8 +86336,20 @@ Klik for at se denne sessions beskeder.</translation>
         <translation>Kubens sider, kanter og hjørner, sidevisningerne og Look At drejer visningen uden at tilpasse den</translation>
     </message>
     <message>
-        <source>Constrained orbit keeps Z upright. Zoom follows the cursor when enabled. The wheel zooms; pinch zooms, rotation rolls, and a two-finger double tap fits.</source>
-        <translation>Zoom følger markøren, når funktionen er aktiveret. Hjulet zoomer; knivspids zoomer, rotation ruller og et dobbelttryk med to fingre passer ind.</translation>
+        <source>An orbit begun in the view&apos;s outer fifth rolls it about its center; not with the Turntable style</source>
+        <translation>Et kredsløb, der startes i visningens yderste femtedel, ruller visningen om dens midte; ikke med stilen Drejeskive</translation>
+    </message>
+    <message>
+        <source>How a mouse orbit drag and the trackpad&apos;s scroll orbit turn the view</source>
+        <translation>Hvordan et kredsløbstræk med musen og et kredsløb ved rulning på pegefeltet drejer visningen</translation>
+    </message>
+    <message>
+        <source>Orbit style:</source>
+        <translation>Kredsløbsstil:</translation>
+    </message>
+    <message>
+        <source>Turntable orbit keeps Z upright. Zoom follows the cursor when enabled. The wheel zooms; pinch zooms, rotation rolls, and a two-finger double tap fits.</source>
+        <translation>Drejeskive-kredsløb holder Z lodret. Zoom følger markøren, når funktionen er aktiveret. Hjulet zoomer; knib zoomer, rotation ruller og et dobbelttryk med to fingre tilpasser visningen.</translation>
     </message>
     <message>
         <source>Mouse and Trackpad</source>
@@ -73014,6 +86362,46 @@ Klik for at se denne sessions beskeder.</translation>
     <message>
         <source>Mouse Gestures</source>
         <translation>Musebevægelser</translation>
+    </message>
+    <message>
+        <source>Free</source>
+        <translation>Fri</translation>
+    </message>
+    <message>
+        <source>Turntable (Z stays up)</source>
+        <translation>Drejeskive (Z forbliver oppe)</translation>
+    </message>
+    <message>
+        <source>Trackball Classic</source>
+        <translation>Trackball klassisk</translation>
+    </message>
+    <message>
+        <source>Trackball</source>
+        <translation>Trackball</translation>
+    </message>
+    <message>
+        <source>Rounded Arcball</source>
+        <translation>Afrundet Arcball</translation>
+    </message>
+    <message>
+        <source>The view turns by how far the pointer is from where the drag began; back there, it is as before</source>
+        <translation>Visningen drejer efter, hvor langt markøren er fra der, hvor trækket begyndte; tilbage dér er den som før</translation>
+    </message>
+    <message>
+        <source>Left and right turn the view about Z, up and down tilt it; Z stays upright</source>
+        <translation>Venstre og højre drejer visningen om Z, op og ned vipper den; Z forbliver lodret</translation>
+    </message>
+    <message>
+        <source>Each move turns the view about the screen&apos;s horizontal and vertical axes; a circle rolls it</source>
+        <translation>Hver bevægelse drejer visningen om skærmens vandrette og lodrette akse; en cirkel ruller den</translation>
+    </message>
+    <message>
+        <source>The model follows the pointer on a ball in the middle of the view; outside the ball it rolls</source>
+        <translation>Modellen følger markøren på en kugle midt i visningen; uden for kuglen ruller den</translation>
+    </message>
+    <message>
+        <source>The model follows the pointer on a ball in the middle of the view, smoothly past its rim too</source>
+        <translation>Modellen følger markøren på en kugle midt i visningen, jævnt også ud over dens kant</translation>
     </message>
     <message>
         <source>Run commands with right-drag gestures</source>
@@ -74399,8 +87787,32 @@ Klik for at se denne sessions beskeder.</translation>
         <translation>Slet parametre</translation>
     </message>
     <message>
+        <source>Export User Parameters…</source>
+        <translation>Eksportér brugerparametre…</translation>
+    </message>
+    <message>
+        <source>Export All Parameters…</source>
+        <translation>Eksportér alle parametre…</translation>
+    </message>
+    <message>
+        <source>Export the user, model and reference parameters to a CSV file</source>
+        <translation>Eksportér bruger-, model- og referenceparametrene til en CSV-fil</translation>
+    </message>
+    <message>
+        <source>Export only the user parameters to a CSV file, to use them in another design</source>
+        <translation>Eksportér kun brugerparametrene til en CSV-fil, så de kan bruges i et andet design</translation>
+    </message>
+    <message>
+        <source>The design has no user parameters</source>
+        <translation>Designet har ingen brugerparametre</translation>
+    </message>
+    <message>
         <source>Export Parameters to CSV</source>
         <translation>Eksporter parametre til CSV</translation>
+    </message>
+    <message>
+        <source>Export User Parameters to CSV</source>
+        <translation>Eksportér brugerparametre til CSV</translation>
     </message>
     <message>
         <source>CSV files (*.csv);;All files (*)</source>
@@ -74409,6 +87821,20 @@ Klik for at se denne sessions beskeder.</translation>
     <message>
         <source>Could not write %1: %2</source>
         <translation>Kunne ikke skrive %1: %2</translation>
+    </message>
+    <message numerus="yes">
+        <source>Exported %n user parameter(s) to %1.</source>
+        <translation>
+            <numerusform>Eksporterede %n brugerparameter til %1.</numerusform>
+            <numerusform>Eksporterede %n brugerparametre til %1.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n of them use(s) model parameters.</source>
+        <translation>
+            <numerusform>%n af dem bruger modelparametre.</numerusform>
+            <numerusform>%n af dem bruger modelparametre.</numerusform>
+        </translation>
     </message>
     <message numerus="yes">
         <source>Exported %n parameter(s) to %1.</source>
@@ -74701,6 +88127,57 @@ Klik for at se denne sessions beskeder.</translation>
     <message>
         <source>All suppliers</source>
         <translation>Se alle leverandører</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::PartNumberImportDialog</name>
+    <message>
+        <source>Import Part Numbers</source>
+        <translation>Importér varenumre</translation>
+    </message>
+    <message>
+        <source>New: %1. Changed: %2. The same: %3. Not matched: %4.</source>
+        <translation>Nye: %1. Ændrede: %2. Uændrede: %3. Uden match: %4.</translation>
+    </message>
+    <message>
+        <source>The file has nothing to add to My Part Numbers.</source>
+        <translation>Filen har intet at føje til Mine varenumre.</translation>
+    </message>
+    <message>
+        <source>These rows are left out:</source>
+        <translation>Disse rækker udelades:</translation>
+    </message>
+    <message>
+        <source>Rows left out</source>
+        <translation>Udeladte rækker</translation>
+    </message>
+    <message>
+        <source>Line</source>
+        <translation>Linje</translation>
+    </message>
+    <message>
+        <source>Designation</source>
+        <translation>Betegnelse</translation>
+    </message>
+    <message>
+        <source>Supplier</source>
+        <translation>Leverandør</translation>
+    </message>
+    <message>
+        <source>Part Number</source>
+        <translation>Varenummer</translation>
+    </message>
+    <message>
+        <source>Reason</source>
+        <translation>Årsag</translation>
+    </message>
+    <message>
+        <source>&amp;Import</source>
+        <translation>&amp;Import</translation>
+    </message>
+    <message>
+        <source>Save the new and changed part numbers in My Part Numbers</source>
+        <translation>Gem de nye og ændrede varenumre i Mine varenumre</translation>
     </message>
 </context>
 <context>
@@ -75187,6 +88664,22 @@ Klik for at se denne sessions beskeder.</translation>
         <translation>Den næste skitse på en plan flade starter med fladens omrids; feltet her ændrer selve indstillingen.</translation>
     </message>
     <message>
+        <source>The operation a new extrusion starts with; the open card keeps its own choices.</source>
+        <translation>Den operation, en ny ekstrudering starter med; det åbne kort beholder sine egne valg.</translation>
+    </message>
+    <message>
+        <source>The distance a new feature starts with unless it is Off; the open card keeps its own values.</source>
+        <translation>Den afstand, en ny funktion starter med, medmindre den er Fra; det åbne kort beholder sine egne værdier.</translation>
+    </message>
+    <message>
+        <source>Whether the next sketch on a planar face starts with the face&apos;s outline; the card&apos;s box changes the same setting.</source>
+        <translation>Om den næste skitse på en plan flade starter med fladens omrids; kortets afkrydsningsfelt ændrer den samme indstilling.</translation>
+    </message>
+    <message>
+        <source>Which lines the card shows of the selected items, and their totals; a change shows at once.</source>
+        <translation>Hvilke linjer kortet viser for de valgte elementer, og deres totaler; en ændring vises med det samme.</translation>
+    </message>
+    <message>
         <source>Settings</source>
         <translation>Indstillinger</translation>
     </message>
@@ -75196,7 +88689,7 @@ Klik for at se denne sessions beskeder.</translation>
     </message>
     <message>
         <source>%1 › %2 › %3</source>
-        <extracomment>A setting&apos;s place: the window, its page and the setting (&quot;Preferences › General › Extrude starts with&quot;).</extracomment>
+        <extracomment>A setting&apos;s place: the window, its page and the setting (&quot;Preferences › Design › Default distance&quot;).</extracomment>
         <translation>%1 › %2 › %3</translation>
     </message>
     <message>
@@ -75208,8 +88701,23 @@ Klik for at se denne sessions beskeder.</translation>
         <translation>Nuværende og startværdi: %1</translation>
     </message>
     <message>
+        <source>Settings: %1</source>
+        <extracomment>A card&apos;s settings button: the settings it opens (&quot;Settings: Preferences › Extrude › Extrude starts with&quot;).</extracomment>
+        <translation>Indstillinger: %1</translation>
+    </message>
+    <message>
         <source>Opens the setting.</source>
         <translation>Åbner indstillingen.</translation>
+    </message>
+    <message>
+        <source>%1 › %2</source>
+        <extracomment>A Preferences page&apos;s place: the window and the page (&quot;Preferences › Sketch&quot;).</extracomment>
+        <translation>%1 › %2</translation>
+    </message>
+    <message>
+        <source>Opens %1</source>
+        <extracomment>A card&apos;s settings button: what it opens (&quot;Opens Preferences › Sketch&quot;).</extracomment>
+        <translation>Åbner %1</translation>
     </message>
 </context>
 <context>
@@ -75722,6 +89230,14 @@ Klik for at se denne sessions beskeder.</translation>
     <message>
         <source>Rename</source>
         <translation>Omdøb</translation>
+    </message>
+    <message>
+        <source>Duplicate Design…</source>
+        <translation>Duplikér design…</translation>
+    </message>
+    <message>
+        <source>Makes a separate copy of the saved design; unsaved changes are not included</source>
+        <translation>Laver en separat kopi af det gemte design; ikke-gemte ændringer kommer ikke med</translation>
     </message>
     <message>
         <source>Version History…</source>
@@ -77198,8 +90714,16 @@ Det, der ikke er sendt inden for %n sekunder, sendes, næste gang projektet åbn
         <translation>Git-programmet på PATH (eller hvor Git til Windows installerer sig selv), når det er gemt.</translation>
     </message>
     <message>
+        <source>Looking…</source>
+        <translation>Søger…</translation>
+    </message>
+    <message>
         <source>git %1 at %2</source>
         <translation>git %1 at %2</translation>
+    </message>
+    <message>
+        <source>, git-lfs did not answer in time</source>
+        <translation>, git-lfs svarede ikke i tide</translation>
     </message>
     <message>
         <source>, without git-lfs</source>
@@ -79274,10 +92798,6 @@ Det, der ikke er sendt inden for %n sekunder, sendes, næste gang projektet åbn
         <translation>Flere faner</translation>
     </message>
     <message>
-        <source>Workspace: switches the toolbar between Design, Make, Render and Drawing</source>
-        <translation>Arbejdsområde: skifter værktøjslinjen mellem Design, Make, Render og Draw</translation>
-    </message>
-    <message>
         <source>Workspace</source>
         <translation>Arbejdsområde</translation>
     </message>
@@ -79334,6 +92854,58 @@ Det, der ikke er sendt inden for %n sekunder, sendes, næste gang projektet åbn
         <translation>Administrere: designets parametre, konfigurationer, materialer og regler</translation>
     </message>
     <message>
+        <source>Static: the bodies&apos; displacements and stresses under supports and loads</source>
+        <translation>Statisk: legemernes flytninger og spændinger under understøtninger og laster</translation>
+    </message>
+    <message>
+        <source>Modal: the bodies&apos; natural frequencies and mode shapes</source>
+        <translation>Modal: legemernes egenfrekvenser og egenformer</translation>
+    </message>
+    <message>
+        <source>Buckling: the load multipliers at which the bodies buckle, and their shapes</source>
+        <translation>Knækning: de lastmultiplikatorer, hvor legemerne knækker, og deres former</translation>
+    </message>
+    <message>
+        <source>Thermal: the bodies&apos; temperatures and heat flows under thermal conditions</source>
+        <translation>Termisk: legemernes temperaturer og varmestrømme under termiske betingelser</translation>
+    </message>
+    <message>
+        <source>Thermal Stress: the stresses of the bodies expanded by their temperatures</source>
+        <translation>Termisk spænding: spændingerne i legemer, der udvides af deres temperaturer</translation>
+    </message>
+    <message>
+        <source>Nonlinear: large displacements and yielding in load steps</source>
+        <translation>Ikke-lineær: store flytninger og flydning i lasttrin</translation>
+    </message>
+    <message>
+        <source>Fatigue: the life of the bodies under a load that repeats</source>
+        <translation>Udmattelse: legemernes levetid under en last, der gentages</translation>
+    </message>
+    <message>
+        <source>Topology: the material that carries the loads most stiffly</source>
+        <translation>Topologi: det materiale, der bærer lasterne stivest</translation>
+    </message>
+    <message>
+        <source>Print Strength: a 3D printed part&apos;s stresses and safety factors as printed from its print settings</source>
+        <translation>Printstyrke: en 3D-printet dels spændinger og sikkerhedsfaktorer, som den er printet ud fra sine printindstillinger</translation>
+    </message>
+    <message>
+        <source>Aerodynamics: an aircraft&apos;s lift, drag and stability, and a test flight</source>
+        <translation>Aerodynamik: et flys opdrift, modstand og stabilitet og en prøveflyvning</translation>
+    </message>
+    <message>
+        <source>Propeller: a propeller&apos;s thrust, torque and power, standing still and in flight</source>
+        <translation>Propel: en propels fremdrift, drejningsmoment og effekt, stillestående og under flyvning</translation>
+    </message>
+    <message>
+        <source>Pump: a centrifugal pump impeller&apos;s best flow, head, power and suction head</source>
+        <translation>Pumpe: et centrifugalpumpeløbehjuls bedste flow, løftehøjde, effekt og sugehøjde</translation>
+    </message>
+    <message>
+        <source>Airflow: the air or water flowing past the bodies, their drag and lift</source>
+        <translation>Luftstrømning: den luft eller det vand, der strømmer forbi legemerne, og deres modstand og opdrift</translation>
+    </message>
+    <message>
         <source>Solid modeling</source>
         <translation>Solid modellering</translation>
     </message>
@@ -79344,6 +92916,34 @@ Det, der ikke er sendt inden for %n sekunder, sendes, næste gang projektet åbn
     <message>
         <source>Reset Toolbar</source>
         <translation>Nulstil værktøjslinje</translation>
+    </message>
+    <message>
+        <source>&amp;Reset</source>
+        <translation>&amp;Nulstil</translation>
+    </message>
+    <message>
+        <source>Your changes to this tab are lost: hidden groups, the order of groups and buttons, commands and buttons you moved, added or removed, submenu buttons and pins. Undo does not bring them back.</source>
+        <translation>Dine ændringer af denne fane går tabt: skjulte grupper, rækkefølgen af grupper og knapper, kommandoer og knapper, du har flyttet, tilføjet eller fjernet, undermenuknapper og fastgørelser. Fortryd henter dem ikke tilbage.</translation>
+    </message>
+    <message>
+        <source>Kept: your changes to the other tabs and the menus, and which tabs are hidden.</source>
+        <translation>Bevares: dine ændringer af de andre faner og menuerne, og hvilke faner der er skjult.</translation>
+    </message>
+    <message>
+        <source>Reset the %1 tab?</source>
+        <translation>Vil du nulstille fanen %1?</translation>
+    </message>
+    <message>
+        <source>Your changes to this group are lost: commands and buttons you moved, added or removed, the order of buttons, submenu buttons and pins. Undo does not bring them back.</source>
+        <translation>Dine ændringer af denne gruppe går tabt: kommandoer og knapper, du har flyttet, tilføjet eller fjernet, rækkefølgen af knapper, undermenuknapper og fastgørelser. Fortryd henter dem ikke tilbage.</translation>
+    </message>
+    <message>
+        <source>Kept: the group&apos;s place on the tab, whether it is shown, and your changes to the other groups.</source>
+        <translation>Bevares: gruppens placering på fanen, om den vises, og dine ændringer af de andre grupper.</translation>
+    </message>
+    <message>
+        <source>Reset the %1 group?</source>
+        <translation>Vil du nulstille gruppen %1?</translation>
     </message>
     <message>
         <source>Customize Toolbar</source>
@@ -79442,6 +93042,10 @@ Det, der ikke er sendt inden for %n sekunder, sendes, næste gang projektet åbn
         <translation>Nulstil denne gruppe</translation>
     </message>
     <message>
+        <source>Workspace: switches the toolbar between Design, Simulate, Make, Render and Drawing</source>
+        <translation>Arbejdsområde: skifter værktøjslinjen mellem Design, Simulér, Fremstil, Gengiv og Tegning</translation>
+    </message>
+    <message>
         <source>Move Button Left</source>
         <translation>Flyt knap til venstre</translation>
     </message>
@@ -79452,6 +93056,10 @@ Det, der ikke er sendt inden for %n sekunder, sendes, næste gang projektet åbn
     <message>
         <source>Make</source>
         <translation>Fremstil</translation>
+    </message>
+    <message>
+        <source>Simulate</source>
+        <translation>Simulér</translation>
     </message>
     <message>
         <source>Render</source>
@@ -79484,6 +93092,10 @@ Det, der ikke er sendt inden for %n sekunder, sendes, næste gang projektet åbn
     <message>
         <source>Cut Sheet: the tools of the cut sheet open</source>
         <translation>Skåret ark: værktøjerne i det skårne ark åbnes</translation>
+    </message>
+    <message>
+        <source>Sketch Mode: the sketch tools on the drawing&apos;s model space</source>
+        <translation>Skitsetilstand: skitseværktøjerne i tegningens modelrum</translation>
     </message>
     <message>
         <source>Drafting: the 2D drafting commands of the drawing&apos;s model space</source>
@@ -79694,6 +93306,32 @@ Det, der ikke er sendt inden for %n sekunder, sendes, næste gang projektet åbn
     </message>
 </context>
 <context>
+    <name>mitcad::SettingsSync</name>
+    <message>
+        <source>This computer</source>
+        <translation>Denne computer</translation>
+    </message>
+    <message>
+        <source>Shortcut for %1</source>
+        <translation>Genvej til %1</translation>
+    </message>
+    <message>
+        <source>This computer now follows the settings profile “%1”, chosen on the web. Preferences › Sync undoes it.</source>
+        <translation>Denne computer følger nu indstillingsprofilen “%1”, som blev valgt på nettet. Fortryd det under Indstillinger › Synkronisering.</translation>
+    </message>
+    <message>
+        <source>“%1” is set by the organization&apos;s profile “%2” and stays as it is.</source>
+        <translation>“%1” er angivet af organisationens profil “%2” og forbliver uændret.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n synced setting(s) take effect when MitCad starts again.</source>
+        <translation>
+            <numerusform>%n synkroniseret indstilling træder i kraft, når MitCad starter igen.</numerusform>
+            <numerusform>%n synkroniserede indstillinger træder i kraft, når MitCad starter igen.</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
     <name>mitcad::SettingsWindow</name>
     <message>
         <source>Changes are saved automatically</source>
@@ -79827,6 +93465,10 @@ Det, der ikke er sendt inden for %n sekunder, sendes, næste gang projektet åbn
     <message>
         <source>3D Print</source>
         <translation>3D-print</translation>
+    </message>
+    <message>
+        <source>Looking…</source>
+        <translation>Søger…</translation>
     </message>
     <message>
         <source>Folder only</source>
@@ -80918,6 +94560,10 @@ Det, der ikke er sendt inden for %n sekunder, sendes, næste gang projektet åbn
         <translation>Pin</translation>
     </message>
     <message>
+        <source>Show in Folder</source>
+        <translation>Vis i mappe</translation>
+    </message>
+    <message>
         <source>Remove from List</source>
         <translation>Fjern fra liste</translation>
     </message>
@@ -81397,12 +95043,20 @@ Det, der ikke er sendt inden for %n sekunder, sendes, næste gang projektet åbn
         <translation>Leverandør reservedelsnummer</translation>
     </message>
     <message>
+        <source>List</source>
+        <translation>Liste</translation>
+    </message>
+    <message>
         <source>Material</source>
         <translation>Materiale</translation>
     </message>
     <message>
         <source>Finish</source>
         <translation>Afslut</translation>
+    </message>
+    <message>
+        <source>Pieces in Pack</source>
+        <translation>Stk. pr. pakke</translation>
     </message>
     <message>
         <source>Region</source>
@@ -81429,14 +95083,6 @@ Det, der ikke er sendt inden for %n sekunder, sendes, næste gang projektet åbn
         <translation>Find denne størrelse</translation>
     </message>
     <message>
-        <source>1 article of %1 in the library.</source>
-        <translation>1 artikel af %1 i biblioteket.</translation>
-    </message>
-    <message>
-        <source>%1 articles of %2 in the library.</source>
-        <translation>%1 artikler af %2 i biblioteket.</translation>
-    </message>
-    <message>
         <source>Click a heading to sort.</source>
         <translation>Klik på en overskrift for at sortere.</translation>
     </message>
@@ -81445,8 +95091,8 @@ Det, der ikke er sendt inden for %n sekunder, sendes, næste gang projektet åbn
         <translation>Artiklerne fra %1 kommer først, som leverandørfilteret valgte.</translation>
     </message>
     <message>
-        <source>A part number in the link color opens its product page in the shop.</source>
-        <translation>Et varenummer i linkfarven åbner sin produktside i shoppen.</translation>
+        <source>A part number in the link color opens its product page.</source>
+        <translation>Et varenummer i linkfarven åbner sin produktside.</translation>
     </message>
     <message>
         <source>%1 in %2 (double-click, Return or Open Link)</source>
@@ -81524,12 +95170,457 @@ Det, der ikke er sendt inden for %n sekunder, sendes, næste gang projektet åbn
         <translation>&amp;Butikker du køber fra:</translation>
     </message>
     <message>
-        <source>The suppliers&apos; part numbers of library components link to their product pages in the region&apos;s shops. The Supplier filters of the component picker and the size choosers start with the shops checked; with none checked they start with All.</source>
-        <translation>Leverandørernes varenumre på bibliotekskomponenter linker til deres produktsider i regionens butikker. Leverandørfiltrene i komponentvælgeren og størrelsesvælgerne starter med de afkrydsede butikker. Hvis ingen er afkrydset, starter de med Alle.</translation>
+        <source>The suppliers&apos; part numbers of library components link to their product pages in the region&apos;s shops. The Supplier filters of the component picker and the size choosers start with the shops checked; with none checked they start with All. The suppliers of My Part Numbers can be checked in every region.</source>
+        <translation>Leverandørernes varenumre på bibliotekskomponenter linker til deres produktsider i regionens butikker. Leverandørfiltrene i komponentvælgeren og størrelsesvælgerne starter med de afkrydsede butikker. Hvis ingen er afkrydset, starter de med Alle. Leverandørerne i Mine varenumre kan afkrydses i alle regioner.</translation>
+    </message>
+    <message>
+        <source>%1 (My Part Numbers)</source>
+        <translation>%1 (Mine varenumre)</translation>
     </message>
     <message>
         <source>%1 (%2)</source>
         <translation>%1 (%2)</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::SyncPreferencesBox</name>
+    <message>
+        <source>Sync</source>
+        <translation>Synkronisér</translation>
+    </message>
+    <message>
+        <source>Sync this computer&apos;s settings</source>
+        <translation>Synkroniser denne computers indstillinger</translation>
+    </message>
+    <message>
+        <source>Keeps the settings of your computers the same through a profile in MitCad Cloud</source>
+        <translation>Holder indstillingerne ens på dine computere med en profil i MitCad Cloud</translation>
+    </message>
+    <message>
+        <source>Off until you turn it on here, also after you sign in. Window places, recent files, folders, keys and passwords never leave this computer.</source>
+        <translation>Slået fra, indtil du slår det til her, også efter at du har logget ind. Vinduesplaceringer, seneste filer, mapper, nøgler og adgangskoder forlader aldrig denne computer.</translation>
+    </message>
+    <message>
+        <source>Sign in to MitCad Cloud to sync settings.</source>
+        <translation>Log ind på MitCad Cloud for at synkronisere indstillinger.</translation>
+    </message>
+    <message>
+        <source>Sign In…</source>
+        <translation>Log ind…</translation>
+    </message>
+    <message>
+        <source>Signs in to MitCad Cloud in your browser</source>
+        <translation>Log ind på MitCad Cloud i din browser</translation>
+    </message>
+    <message>
+        <source>Upload this computer&apos;s settings as a new profile:</source>
+        <translation>Upload denne computers indstillinger som en ny profil:</translation>
+    </message>
+    <message>
+        <source>Name of the new profile</source>
+        <translation>Navn på den nye profil</translation>
+    </message>
+    <message>
+        <source>The new profile&apos;s name in MitCad Cloud</source>
+        <translation>Den nye profils navn i MitCad Cloud</translation>
+    </message>
+    <message>
+        <source>Use an existing profile on this computer:</source>
+        <translation>Brug en eksisterende profil på denne computer:</translation>
+    </message>
+    <message>
+        <source>Existing profile</source>
+        <translation>Eksisterende profil</translation>
+    </message>
+    <message>
+        <source>The profile whose settings this computer takes, after a preview</source>
+        <translation>Den profil, hvis indstillinger denne computer overtager efter en forhåndsvisning</translation>
+    </message>
+    <message>
+        <source>Turn on Sync…</source>
+        <translation>Slå synkronisering til…</translation>
+    </message>
+    <message>
+        <source>Uploads the settings, or shows what the chosen profile changes here</source>
+        <translation>Uploader indstillingerne eller viser, hvad den valgte profil ændrer her</translation>
+    </message>
+    <message>
+        <source>Sync stays off until you click Turn on Sync…</source>
+        <translation>Synkroniseringen forbliver slået fra, indtil du klikker på “Slå synkronisering til…”</translation>
+    </message>
+    <message>
+        <source>Undo</source>
+        <translation>Fortryd</translation>
+    </message>
+    <message>
+        <source>Follows the earlier profile again</source>
+        <translation>Følger den tidligere profil igen</translation>
+    </message>
+    <message>
+        <source>This computer&apos;s name in the lists of your computers</source>
+        <translation>Denne computers navn på listerne over dine computere</translation>
+    </message>
+    <message>
+        <source>This computer:</source>
+        <translation>Denne computer:</translation>
+    </message>
+    <message>
+        <source>The profile whose settings this computer has; another one is previewed first</source>
+        <translation>Den profil, hvis indstillinger denne computer har; en anden forhåndsvises først</translation>
+    </message>
+    <message>
+        <source>Follows the profile:</source>
+        <translation>Følger profilen:</translation>
+    </message>
+    <message>
+        <source>An organization&apos;s profile under yours: its settings apply where yours has none</source>
+        <translation>En organisations profil under din: dens indstillinger gælder, hvor din ikke har nogen</translation>
+    </message>
+    <message>
+        <source>Based on:</source>
+        <translation>Baseret på:</translation>
+    </message>
+    <message>
+        <source>New Profile…</source>
+        <translation>Ny profil…</translation>
+    </message>
+    <message>
+        <source>Makes a profile from this computer&apos;s settings and follows it</source>
+        <translation>Laver en profil ud fra denne computers indstillinger og følger den</translation>
+    </message>
+    <message>
+        <source>Manage Profiles</source>
+        <translation>Administrer profiler</translation>
+    </message>
+    <message>
+        <source>Renames, duplicates, copies or deletes a profile</source>
+        <translation>Omdøber, duplikerer, kopierer eller sletter en profil</translation>
+    </message>
+    <message>
+        <source>Manage on the Web</source>
+        <translation>Administrer på nettet</translation>
+    </message>
+    <message>
+        <source>Opens your profiles, computers and their history in the browser</source>
+        <translation>Åbner dine profiler, computere og deres historik i browseren</translation>
+    </message>
+    <message>
+        <source>Synced with this profile:</source>
+        <translation>Synkroniseres med denne profil:</translation>
+    </message>
+    <message>
+        <source>Keep keyboard shortcuts changed here for %1 only</source>
+        <translation>Behold tastaturgenveje, der er ændret her, kun til %1</translation>
+    </message>
+    <message>
+        <source>Computers with another system keep the profile&apos;s common shortcuts</source>
+        <translation>Computere med et andet system beholder profilens fælles genveje</translation>
+    </message>
+    <message>
+        <source>Sync Now</source>
+        <translation>Synkroniser nu</translation>
+    </message>
+    <message>
+        <source>Sends and receives changed settings now</source>
+        <translation>Sender og modtager ændrede indstillinger nu</translation>
+    </message>
+    <message>
+        <source>Going back…</source>
+        <translation>Går tilbage…</translation>
+    </message>
+    <message>
+        <source>Renaming this computer…</source>
+        <translation>Omdøber denne computer…</translation>
+    </message>
+    <message>
+        <source>Syncing…</source>
+        <translation>Synkroniserer…</translation>
+    </message>
+    <message numerus="yes">
+        <source>Switched to “%1” on the web: %n setting(s) changed here.</source>
+        <translation>
+            <numerusform>Skiftet til “%1” på nettet: %n indstilling blev ændret her.</numerusform>
+            <numerusform>Skiftet til “%1” på nettet: %n indstillinger blev ændret her.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Locked by “%1”: %2</source>
+        <translation>Låst af “%1”: %2</translation>
+    </message>
+    <message>
+        <source>The organization&apos;s profile is no longer available to you. Your settings stay as they are, and nothing is locked.</source>
+        <translation>Organisationens profil er ikke længere tilgængelig for dig. Dine indstillinger forbliver uændrede, og intet er låst.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n setting(s) of the profile do not apply on %1.</source>
+        <translation>
+            <numerusform>%n af profilens indstillinger gælder ikke på %1.</numerusform>
+            <numerusform>%n af profilens indstillinger gælder ikke på %1.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Last synced %1</source>
+        <translation>Senest synkroniseret %1</translation>
+    </message>
+    <message>
+        <source>Not synced yet</source>
+        <translation>Ikke synkroniseret endnu</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n change(s) merged from another computer</source>
+        <translation>
+            <numerusform>%n ændring flettet fra en anden computer</numerusform>
+            <numerusform>%n ændringer flettet fra en anden computer</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n change(s) merged from %1</source>
+        <translation>
+            <numerusform>%n ændring flettet fra %1</numerusform>
+            <numerusform>%n ændringer flettet fra %1</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Sync is paused while you are signed out.</source>
+        <translation>Synkroniseringen er sat på pause, mens du er logget ud.</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud is not reachable. Your changes are sent when it is.</source>
+        <translation>MitCad Cloud er ikke tilgængelig. Dine ændringer sendes, når den er tilgængelig igen.</translation>
+    </message>
+    <message>
+        <source>The settings are larger than one profile holds. Turn off a part of them above.</source>
+        <translation>Indstillingerne fylder mere, end én profil kan rumme. Slå en del af dem fra ovenfor.</translation>
+    </message>
+    <message>
+        <source>The last sync did not finish. It is tried again in a minute.</source>
+        <translation>Den seneste synkronisering blev ikke færdig. Der prøves igen om et minut.</translation>
+    </message>
+    <message>
+        <source>None</source>
+        <translation>Ingen</translation>
+    </message>
+    <message>
+        <source>%1 (%2)</source>
+        <translation>%1 (%2)</translation>
+    </message>
+    <message>
+        <source>Settings Sync</source>
+        <translation>Synkronisering af indstillinger</translation>
+    </message>
+    <message>
+        <source>Sync is not turned on yet.</source>
+        <translation>Synkroniseringen er ikke slået til endnu.</translation>
+    </message>
+    <message>
+        <source>“Sync this computer&apos;s settings” is checked, but sync starts only with Turn on Sync…</source>
+        <translation>“Synkroniser denne computers indstillinger” er markeret, men synkroniseringen starter først med “Slå synkronisering til…”</translation>
+    </message>
+    <message>
+        <source>Leave Sync Off</source>
+        <translation>Lad synkronisering være slået fra</translation>
+    </message>
+    <message>
+        <source>Uploading this computer&apos;s settings…</source>
+        <translation>Uploader denne computers indstillinger…</translation>
+    </message>
+    <message>
+        <source>Reading the profile…</source>
+        <translation>Læser profilen…</translation>
+    </message>
+    <message>
+        <source>Take the settings profile “%1”?</source>
+        <translation>Vil du overtage indstillingsprofilen “%1”?</translation>
+    </message>
+    <message>
+        <source>Take %1</source>
+        <translation>Overtag %1</translation>
+    </message>
+    <message>
+        <source>Taking the profile&apos;s settings…</source>
+        <translation>Overtager profilens indstillinger…</translation>
+    </message>
+    <message>
+        <source>Base “%1” on no other profile?</source>
+        <translation>Skal “%1” ikke baseres på nogen anden profil?</translation>
+    </message>
+    <message>
+        <source>Base “%1” on the organization&apos;s profile “%2”?</source>
+        <translation>Skal “%1” baseres på organisationens profil “%2”?</translation>
+    </message>
+    <message>
+        <source>Remove the Base</source>
+        <translation>Fjern grundlaget</translation>
+    </message>
+    <message>
+        <source>Use as the Base</source>
+        <translation>Brug som grundlag</translation>
+    </message>
+    <message>
+        <source>Changing the profile…</source>
+        <translation>Ændrer profilen…</translation>
+    </message>
+    <message>
+        <source>New Settings Profile</source>
+        <translation>Ny indstillingsprofil</translation>
+    </message>
+    <message>
+        <source>Name:</source>
+        <translation>Navn:</translation>
+    </message>
+    <message>
+        <source>Create</source>
+        <translation>Opret</translation>
+    </message>
+    <message>
+        <source>Copy to My Profiles…</source>
+        <translation>Kopiér til mine profiler…</translation>
+    </message>
+    <message>
+        <source>Copy Settings Profile</source>
+        <translation>Kopiér indstillingsprofil</translation>
+    </message>
+    <message>
+        <source>Name of the copy:</source>
+        <translation>Kopiens navn:</translation>
+    </message>
+    <message>
+        <source>Copy</source>
+        <translation>Kopiér</translation>
+    </message>
+    <message>
+        <source>Rename…</source>
+        <translation>Omdøb…</translation>
+    </message>
+    <message>
+        <source>Rename Settings Profile</source>
+        <translation>Omdøb indstillingsprofil</translation>
+    </message>
+    <message>
+        <source>Rename</source>
+        <translation>Omdøb</translation>
+    </message>
+    <message>
+        <source>Duplicate…</source>
+        <translation>Duplikér…</translation>
+    </message>
+    <message>
+        <source>Duplicate Settings Profile</source>
+        <translation>Duplikér indstillingsprofil</translation>
+    </message>
+    <message>
+        <source>%1 copy</source>
+        <translation>%1 kopi</translation>
+    </message>
+    <message>
+        <source>Duplicate</source>
+        <translation>Duplikér</translation>
+    </message>
+    <message>
+        <source>Make Default</source>
+        <translation>Gør til standard</translation>
+    </message>
+    <message>
+        <source>Delete…</source>
+        <translation>Slet…</translation>
+    </message>
+    <message>
+        <source>Delete Settings Profile</source>
+        <translation>Slet indstillingsprofil</translation>
+    </message>
+    <message>
+        <source>Delete the settings profile “%1”?</source>
+        <translation>Vil du slette indstillingsprofilen “%1”?</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n computer(s) follow it and go to your default profile. Its history is deleted too.</source>
+        <translation>
+            <numerusform>%n computer følger den og går over til din standardprofil. Dens historik slettes også.</numerusform>
+            <numerusform>%n computere følger den og går over til din standardprofil. Dens historik slettes også.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Delete</source>
+        <translation>Slet</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::SyncPreview</name>
+    <message>
+        <source>Settings Profile</source>
+        <translation>Indstillingsprofil</translation>
+    </message>
+    <message>
+        <source>The profile has no settings yet: it takes this computer&apos;s.</source>
+        <translation>Profilen har ingen indstillinger endnu: den overtager denne computers.</translation>
+    </message>
+    <message>
+        <source>This computer&apos;s settings are the same already.</source>
+        <translation>Denne computers indstillinger er allerede de samme.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n setting(s) on this computer change:</source>
+        <translation>
+            <numerusform>%n indstilling på denne computer ændres:</numerusform>
+            <numerusform>%n indstillinger på denne computer ændres:</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Settings that change</source>
+        <translation>Indstillinger, der ændres</translation>
+    </message>
+    <message>
+        <source>Setting</source>
+        <translation>Indstilling</translation>
+    </message>
+    <message>
+        <source>Now</source>
+        <translation>Nu</translation>
+    </message>
+    <message>
+        <source>In the Profile</source>
+        <translation>I profilen</translation>
+    </message>
+    <message>
+        <source>Your file</source>
+        <translation>Din fil</translation>
+    </message>
+    <message>
+        <source>None</source>
+        <translation>Ingen</translation>
+    </message>
+    <message>
+        <source>Library file</source>
+        <translation>Biblioteksfil</translation>
+    </message>
+    <message>
+        <source>%1 (locked)</source>
+        <translation>%1 (låst)</translation>
+    </message>
+    <message numerus="yes">
+        <source>Locked by the organization&apos;s profile “%1”: %n setting(s) you cannot change here.</source>
+        <translation>
+            <numerusform>Låst af organisationens profil “%1”: %n indstilling, du ikke kan ændre her.</numerusform>
+            <numerusform>Låst af organisationens profil “%1”: %n indstillinger, du ikke kan ændre her.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n of them take effect when MitCad starts again.</source>
+        <translation>
+            <numerusform>%n af dem træder i kraft, når MitCad starter igen.</numerusform>
+            <numerusform>%n af dem træder i kraft, når MitCad starter igen.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n setting(s) of the profile do not apply on this system and stay as they are here.</source>
+        <translation>
+            <numerusform>%n af profilens indstillinger gælder ikke på dette system og forbliver uændret her.</numerusform>
+            <numerusform>%n af profilens indstillinger gælder ikke på dette system og forbliver uændrede her.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Keep This Computer&apos;s Settings</source>
+        <translation>Behold denne computers indstillinger</translation>
     </message>
 </context>
 <context>
@@ -82513,6 +96604,10 @@ Det, der ikke er sendt inden for %n sekunder, sendes, næste gang projektet åbn
         <translation>Kunne ikke hente disse kilder: %1</translation>
     </message>
     <message>
+        <source>These sources have no tutorials that MitCad can read: %1</source>
+        <translation>Disse kilder har ingen vejledninger, som MitCad kan læse: %1</translation>
+    </message>
+    <message>
         <source>MitCad Cloud: %1</source>
         <translation>MitCad Cloud: %1</translation>
     </message>
@@ -82804,6 +96899,18 @@ Det, der ikke er sendt inden for %n sekunder, sendes, næste gang projektet åbn
         <source>&amp;Stop and Close</source>
         <translation>&amp;Stop og luk</translation>
     </message>
+    <message>
+        <source>This build of MitCad has no trial key, so it cannot verify trial versions.</source>
+        <translation>Dette build af MitCad har ingen prøvenøgle, så det kan ikke bekræfte prøveversioner.</translation>
+    </message>
+    <message>
+        <source>the trial channel&apos;s answer was refused: %1</source>
+        <translation>prøvekanalens svar blev afvist: %1</translation>
+    </message>
+    <message>
+        <source>&amp;Get Untested Builds</source>
+        <translation>&amp;Hent utestede builds</translation>
+    </message>
 </context>
 <context>
     <name>mitcad::UpdateNotice</name>
@@ -82887,12 +96994,24 @@ Det, der ikke er sendt inden for %n sekunder, sendes, næste gang projektet åbn
         <translation>&amp;Kanal:</translation>
     </message>
     <message>
+        <source>Asks MitCad Cloud with your sign-in; nothing is installed without asking</source>
+        <translation>Spørger MitCad Cloud med dit login; intet installeres uden at spørge</translation>
+    </message>
+    <message>
+        <source>Trial channel: %1</source>
+        <translation>Prøvekanal: %1</translation>
+    </message>
+    <message>
         <source>Update checks are turned off by your administrator.</source>
         <translation>Opdateringskontrol er slået fra af din administrator.</translation>
     </message>
     <message>
         <source>Check for Updates…</source>
         <translation>Søg efter opdateringer…</translation>
+    </message>
+    <message>
+        <source>Asks now whether the trial channel has a newer version</source>
+        <translation>Spørger nu, om prøvekanalen har en nyere version</translation>
     </message>
     <message>
         <source>Asks now whether a newer MitCad is out, on the channel chosen here</source>
@@ -83231,8 +97350,8 @@ Det, der ikke er sendt inden for %n sekunder, sendes, næste gang projektet åbn
         <translation>Indstillingerne på siden %1 vender tilbage til standardindstillingerne, og de andre sider bevarer deres indstillinger, og ændringer, der er foretaget på dem, gemmes.</translation>
     </message>
     <message>
-        <source>Kept: recent files, library sources and fetched libraries, favorites, window sizes and places, API keys, chat histories, and keyboard shortcuts, which Keyboard Shortcuts resets on its own.</source>
-        <translation>Bevaret: seneste filer, bibliotekskilder og hentede biblioteker, favoritter, vinduesstørrelser og steder, API nøgler, chathistorik og tastaturgenveje, som Tastaturgenveje nulstiller på egen hånd.</translation>
+        <source>Kept: recent files, library sources and fetched libraries, favorites, window sizes and places, saved panel layouts, the folders searched for missing files, circuit boards&apos; 3D model folders, API keys, chat histories, and keyboard shortcuts, which Keyboard Shortcuts resets on its own.</source>
+        <translation>Bevares: seneste filer, bibliotekskilder og hentede biblioteker, favoritter, vinduers størrelser og placeringer, gemte panellayout, de mapper, der gennemsøges for manglende filer, printkorts 3D-modelmapper, API-nøgler, chathistorik og tastaturgenveje, som Tastaturgenveje nulstiller for sig.</translation>
     </message>
     <message>
         <source>Restore Defaults</source>
@@ -83315,12 +97434,20 @@ Det, der ikke er sendt inden for %n sekunder, sendes, næste gang projektet åbn
         <translation>%1: Filen har ingen arrangement af Docked layout paneler, så denne computer forbliver som den er.</translation>
     </message>
     <message>
+        <source>%1: those in the file are added to this computer&apos;s, in place of the same ones here. The others in My Library stay.</source>
+        <translation>%1: dem i filen føjes til denne computers og erstatter de samme her. De øvrige i Mit bibliotek bliver.</translation>
+    </message>
+    <message>
         <source>Not on this computer, so skipped and not written:</source>
         <translation>Ikke på denne computer, så springet over og ikke skrevet:</translation>
     </message>
     <message>
         <source>Import</source>
         <translation>Importér</translation>
+    </message>
+    <message>
+        <source>My Library was not imported whole.</source>
+        <translation>Mit bibliotek blev ikke importeret fuldstændigt.</translation>
     </message>
     <message>
         <source>Settings imported from %1.</source>
@@ -83611,10 +97738,6 @@ Det, der ikke er sendt inden for %n sekunder, sendes, næste gang projektet åbn
         <translation>Indstillinger…</translation>
     </message>
     <message>
-        <source>General, navigation, display, cache, cloud, updates and other settings</source>
-        <translation>Generelt, navigation, visning, cache, cloud, opdateringer og andre indstillinger</translation>
-    </message>
-    <message>
         <source>Preferences: %1</source>
         <translation>Indstillinger: %1</translation>
     </message>
@@ -83672,18 +97795,6 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
     <message>
         <source>Body:</source>
         <translation>Legeme:</translation>
-    </message>
-    <message>
-        <source>The body stands for the orientation cube in this window while the design is open. Its edits show in the corner; the design itself does not change.</source>
-        <translation>Legemet står i stedet for orienteringskuben i dette vindue, mens designet er åbent. Dets ændringer vises i hjørnet; selve designet ændres ikke.</translation>
-    </message>
-    <message>
-        <source>The body shown as the orientation cube is no longer in the design, so the standard cube is back.</source>
-        <translation>Legemet, der blev vist som orienteringskube, er ikke længere i designet, så standardkuben er tilbage.</translation>
-    </message>
-    <message>
-        <source>The chosen body has no faces to draw now, so the standard cube shows until it has.</source>
-        <translation>Det valgte legeme har ingen flader at tegne lige nu, så standardkuben vises, indtil det har.</translation>
     </message>
     <message>
         <source>Grid Settings</source>
@@ -83838,6 +97949,10 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
         <translation>&amp;Standard design forudindstilling:</translation>
     </message>
     <message>
+        <source>Grounds a new design&apos;s Component1 and a first component you make; an inserted one always is</source>
+        <translation>Fastlåser et nyt designs Component1 og den første komponent, du laver; en indsat fastlåses altid</translation>
+    </message>
+    <message>
         <source>What MitCad does when it starts without a file; the Start page when that fails</source>
         <translation>Hvad MitCad gør, når den starter uden en fil; Startsiden, når det mislykkes</translation>
     </message>
@@ -83911,10 +98026,6 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
         <translation>I en kommando skjuler Ctrl holdt alene forhåndsvisningen, indtil Ctrl slippes</translation>
     </message>
     <message>
-        <source>Show the v&amp;ersion in the view</source>
-        <translation>Vis v&amp;ersionen i visningen</translation>
-    </message>
-    <message>
         <source>MitCad&apos;s version in small text at the lower right of the 3D view</source>
         <translation>MitCad&apos;s version med lille tekst nederst til højre i 3D-visningen</translation>
     </message>
@@ -83935,10 +98046,6 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
         <translation>Rækken for hver komponent viser dens designpolitik: Hybrid, Komponent, Samling eller Tilpasset</translation>
     </message>
     <message>
-        <source>Show sketch &amp;buttons on feature rows</source>
-        <translation>&amp;Vis skitseknapper på funktionsrækker</translation>
-    </message>
-    <message>
         <source>A button for each sketch a feature uses, on the feature&apos;s row, opens the sketch</source>
         <translation>En knap for hver skitse en funktion bruger, på funktionens række, åbner skitsen</translation>
     </message>
@@ -83957,10 +98064,6 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
     <message>
         <source>&amp;Open a sketch from its button with:</source>
         <translation>&amp;Åbn en skitse fra dens knap med:</translation>
-    </message>
-    <message>
-        <source>&amp;Native macOS interface (experimental)</source>
-        <translation>I&amp;ndbygget macOS-grænseflade (eksperimentel)</translation>
     </message>
     <message>
         <source>Start MitCad with an interface built from the windows and controls of macOS</source>
@@ -84255,6 +98358,18 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
         <translation>En skjult fil ved siden af designet gør det skrivebeskyttet i en anden MitCad</translation>
     </message>
     <message>
+        <source>Active time in Design Properties stops after this long without a key, click or command</source>
+        <translation>Den aktive tid i Designegenskaber stopper efter så lang tid uden tastetryk, klik eller kommando</translation>
+    </message>
+    <message>
+        <source>Idle after:</source>
+        <translation>Inaktiv efter:</translation>
+    </message>
+    <message>
+        <source>Ground first component</source>
+        <translation>Fastlås første komponent</translation>
+    </message>
+    <message>
         <source>PNG</source>
         <translation>PNG</translation>
     </message>
@@ -84269,6 +98384,34 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
     <message>
         <source>Quick Snapshot format:</source>
         <translation>Format for hurtigbillede:</translation>
+    </message>
+    <message>
+        <source>Show the version in the vie&amp;w</source>
+        <translation>Vis &amp;versionen i visningen</translation>
+    </message>
+    <message>
+        <source>&amp;Warn after dragging a component</source>
+        <translation>&amp;Advar efter træk af en komponent</translation>
+    </message>
+    <message>
+        <source>A drag that moves components in the view tells how far they moved and offers to put them back</source>
+        <translation>Et træk, der flytter komponenter i visningen, oplyser, hvor langt de blev flyttet, og tilbyder at sætte dem tilbage</translation>
+    </message>
+    <message>
+        <source>Use the GPU for large simulations</source>
+        <translation>Brug GPU&apos;en til store simuleringer</translation>
+    </message>
+    <message>
+        <source>Simulate solves large models on the GPU when this computer has one</source>
+        <translation>Simulér beregner store modeller på GPU&apos;en, når denne computer har en</translation>
+    </message>
+    <message>
+        <source>Show sketch b&amp;uttons on feature rows</source>
+        <translation>Vis &amp;skitseknapper på funktionsrækker</translation>
+    </message>
+    <message>
+        <source>Native macOS interfac&amp;e (experimental)</source>
+        <translation>Indbygget macOS-&amp;grænseflade (eksperimentel)</translation>
     </message>
     <message>
         <source>Keep the selection after a constraint</source>
@@ -84339,6 +98482,42 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
         <translation>Cirkel og bue &amp;dimensioner:</translation>
     </message>
     <message>
+        <source>Value</source>
+        <translation>Værdi</translation>
+    </message>
+    <message>
+        <source>Name</source>
+        <translation>Navn</translation>
+    </message>
+    <message>
+        <source>Name = value</source>
+        <translation>Navn = værdi</translation>
+    </message>
+    <message>
+        <source>What a dimension shows: its value, its parameter&apos;s name (d3) or both</source>
+        <translation>Hvad et mål viser: dets værdi, dets parameters navn (d3) eller begge dele</translation>
+    </message>
+    <message>
+        <source>Dimension text:</source>
+        <translation>Måltekst:</translation>
+    </message>
+    <message>
+        <source>Remember variants</source>
+        <translation>Husk varianter</translation>
+    </message>
+    <message>
+        <source>Keep the variants chosen in the Sketch Palette for later sessions and designs</source>
+        <translation>Behold de varianter, der er valgt i Skitsepaletten, til senere sessioner og designs</translation>
+    </message>
+    <message>
+        <source>Share variants with toolbar</source>
+        <translation>Del varianter med værktøjslinjen</translation>
+    </message>
+    <message>
+        <source>The Sketch Palette and the toolbar show and choose the same variants</source>
+        <translation>Skitsepaletten og værktøjslinjen viser og vælger de samme varianter</translation>
+    </message>
+    <message>
         <source>Alt or Shift</source>
         <translation>Alt eller Shift</translation>
     </message>
@@ -84351,20 +98530,12 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
         <translation>Shift</translation>
     </message>
     <message>
-        <source>The key that pauses Line extensions and Point alignment while a sketch tool draws</source>
-        <translation>Tasten, der sætter linjeforlængelser og punktjustering på pause, mens et skitseværktøj tegner</translation>
-    </message>
-    <message>
         <source>Pause align&amp;ment hints with:</source>
         <translation>Sæt justeringshint på pa&amp;use med:</translation>
     </message>
     <message>
         <source>Snap to alignment guides</source>
         <translation>Fastgør til justeringshjælpelinjer</translation>
-    </message>
-    <message>
-        <source>Point alignment&apos;s guides move the cursor and add constraints; off, they are only shown</source>
-        <translation>Punktjusteringens hjælpelinjer flytter markøren og tilføjer begrænsninger; slået fra vises de kun</translation>
     </message>
     <message>
         <source>Custom style for fully &amp;constrained curves</source>
@@ -84519,6 +98690,14 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
         <translation>Tegneværktøjer tilføjer de begrænsninger, som deres fang og slutninger viser</translation>
     </message>
     <message>
+        <source>Project body references as construction</source>
+        <translation>Projicér legemereferencer som konstruktion</translation>
+    </message>
+    <message>
+        <source>Edges a snap, dimension or constraint projects from a body become construction, bounding no profile</source>
+        <translation>Kanter, som et fang, et mål eller en begrænsning projicerer fra et legeme, bliver konstruktion og afgrænser ingen profil</translation>
+    </message>
+    <message>
         <source>Dark value fields on a dark view</source>
         <translation>Mørke værdifelter på en mørk visning</translation>
     </message>
@@ -84589,6 +98768,14 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
     <message>
         <source>Adds an Edit in Place button to a linked component&apos;s Browser row; a double-click starts it too</source>
         <translation>Tilføjer en Edit in Place-knap til en sammenkædet komponents Browser-række; et dobbeltklik starter det også</translation>
+    </message>
+    <message>
+        <source>Warn when no component is grounded</source>
+        <translation>Advar, når ingen komponent er fastlåst</translation>
+    </message>
+    <message>
+        <source>When a design opens, says if it places components and none is grounded</source>
+        <translation>Oplyser, når et design åbnes, om det placerer komponenter, uden at nogen er fastlåst</translation>
     </message>
     <message>
         <source>Folders searched for missing files</source>
@@ -84948,6 +99135,34 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
         <translation>Gengivelsesenhed:</translation>
     </message>
     <message>
+        <source>The body shown as the orientation cube could not be saved, so MitCad does not show it after a restart.</source>
+        <translation>Legemet, der vises som orienteringskube, kunne ikke gemmes, så MitCad viser det ikke efter en genstart.</translation>
+    </message>
+    <message>
+        <source>The look, the 3D view, sketches, files, navigation and other settings</source>
+        <translation>Udseendet, 3D-visningen, skitser, filer, navigation og andre indstillinger</translation>
+    </message>
+    <message>
+        <source>The body stands for the orientation cube in every design until you choose Restore Orientation Cube. Its edits show in the corner while its design is open; the design itself does not change.</source>
+        <translation>Legemet står i stedet for orienteringskuben i alle design, indtil du vælger Gendan orienteringskuben. Dets ændringer vises i hjørnet, mens dets design er åbent; selve designet ændres ikke.</translation>
+    </message>
+    <message>
+        <source>The chosen body has no faces to draw, so the orientation cube stays as it is.</source>
+        <translation>Det valgte legeme har ingen flader at tegne, så orienteringskuben forbliver, som den er.</translation>
+    </message>
+    <message>
+        <source>The key that pauses Line Extensions and Point Alignment while a sketch tool draws</source>
+        <translation>Tasten, der sætter Linjeforlængelser og Punktjustering på pause, mens et skitseværktøj tegner</translation>
+    </message>
+    <message>
+        <source>Point Alignment&apos;s guides move the cursor and add constraints; off, they are only shown</source>
+        <translation>Punktjusteringens hjælpelinjer flytter markøren og tilføjer begrænsninger; når den er fra, vises de kun</translation>
+    </message>
+    <message>
+        <source>Looking…</source>
+        <translation>Søger…</translation>
+    </message>
+    <message>
         <source>Shipped (%1)</source>
         <translation>Ikke sendt (%1)</translation>
     </message>
@@ -85086,6 +99301,26 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
     <message>
         <source>Off: the Floating layout&apos;s band leaves hints out; View › Message History lists them</source>
         <translation>Fra: beskedlinjen i layoutet Flydende udelader tip; Vis › Beskedhistorik viser dem</translation>
+    </message>
+    <message>
+        <source>6 s (warnings 10 s)</source>
+        <translation>6 s (advarsler 10 s)</translation>
+    </message>
+    <message>
+        <source>15 s (warnings 25 s)</source>
+        <translation>15 s (advarsler 25 s)</translation>
+    </message>
+    <message>
+        <source>Until closed</source>
+        <translation>Indtil den lukkes</translation>
+    </message>
+    <message>
+        <source>How long the Floating layout&apos;s band shows a message or a hint before it fades</source>
+        <translation>Hvor længe båndet i det flydende layout viser en meddelelse eller et tip, før det toner ud</translation>
+    </message>
+    <message>
+        <source>Keep messages in the band:</source>
+        <translation>Behold meddelelser i båndet:</translation>
     </message>
     <message>
         <source>Docked</source>
@@ -85404,6 +99639,18 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
         <translation>I 2D-tegning tilføjer et klik til valget, Shift+klik fjerner, Esc rydder</translation>
     </message>
     <message>
+        <source>Extrude&apos;s Type, Start, Direction and Extent show their options in lists instead of icon buttons</source>
+        <translation>Type, Start, Retning og Omfang for Ekstrudér viser deres valgmuligheder i lister i stedet for ikonknapper</translation>
+    </message>
+    <message>
+        <source>Preview drawing views while placing</source>
+        <translation>Forhåndsvis tegningsvisninger under placering</translation>
+    </message>
+    <message>
+        <source>Shows a new drawing view at its scale where a click places it; off, only a quick box or frame</source>
+        <translation>Viser en ny tegningsvisning i dens skala, hvor et klik placerer den; fra: kun en hurtig boks eller ramme</translation>
+    </message>
+    <message>
         <source>Model space background:</source>
         <translation>Baggrund i modelrummet:</translation>
     </message>
@@ -85462,10 +99709,6 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
     <message>
         <source>Use drop-down lists for Extrude options</source>
         <translation>Brug rullelister til Ekstrudérs indstillinger</translation>
-    </message>
-    <message>
-        <source>Extrude&apos;s Start, Direction and Extent show their options&apos; names in lists instead of icon buttons</source>
-        <translation>Ekstruderingens Start, Retning og Omfang viser navnene på deres indstillinger i lister i stedet for ikonknapper</translation>
     </message>
     <message>
         <source>Warnings at cursor</source>
@@ -85699,6 +99942,10 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
     <message>
         <source>Restarts MitCad so that the changed settings take effect</source>
         <translation>Genstarter MitCad, så de ændrede indstillinger træder i kraft</translation>
+    </message>
+    <message>
+        <source>Settings sync is still off. To start it, click Turn on Sync… in Preferences › Sync.</source>
+        <translation>Synkronisering af indstillinger er stadig slået fra. Start den ved at klikke på “Slå synkronisering til…” under Indstillinger › Synkronisering.</translation>
     </message>
     <message>
         <source>Settings</source>
@@ -86298,6 +100545,132 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
     </message>
 </context>
 <context>
+    <name>mitcad::agent::AgentContentReview</name>
+    <message>
+        <source>Review AI Assistant Content</source>
+        <translation>Gennemse indhold til AI-assistenter</translation>
+    </message>
+    <message>
+        <source>Images of the item</source>
+        <translation>Elementets billeder</translation>
+    </message>
+    <message>
+        <source>Approved before</source>
+        <translation>Godkendt tidligere</translation>
+    </message>
+    <message>
+        <source>Approving lets AI assistants on this computer read the item as it is now. It grants no permission to act. Revoking stops later reads; an assistant keeps what it already read.</source>
+        <translation>En godkendelse lader AI-assistenter på denne computer læse elementet, som det er nu. Den giver ingen tilladelse til at handle. En tilbagekaldelse stopper senere læsninger; en assistent beholder det, den allerede har læst.</translation>
+    </message>
+    <message>
+        <source>Approve Checked</source>
+        <translation>Godkend markerede</translation>
+    </message>
+    <message>
+        <source>Revoke Checked</source>
+        <translation>Tilbagekald markerede</translation>
+    </message>
+    <message>
+        <source>Enable Instructions</source>
+        <translation>Aktivér instruktioner</translation>
+    </message>
+    <message>
+        <source>Lets the checked instructions, disabled for this design, be reviewed and shared again</source>
+        <translation>Lader de markerede instruktioner, der er deaktiveret for dette design, blive gennemset og delt igen</translation>
+    </message>
+    <message>
+        <source>Shared with AI assistants</source>
+        <translation>Delt med AI-assistenter</translation>
+    </message>
+    <message>
+        <source>Changed since approved</source>
+        <translation>Ændret siden godkendelse</translation>
+    </message>
+    <message>
+        <source>Disabled for this design</source>
+        <translation>Deaktiveret for dette design</translation>
+    </message>
+    <message>
+        <source>None</source>
+        <translation>Ingen</translation>
+    </message>
+    <message>
+        <source>Not available</source>
+        <translation>Ikke tilgængelig</translation>
+    </message>
+    <message>
+        <source>Waiting for review</source>
+        <translation>Venter på gennemgang</translation>
+    </message>
+    <message>
+        <source>Project instructions</source>
+        <translation>Projektinstruktioner</translation>
+    </message>
+    <message>
+        <source>Design instructions</source>
+        <translation>Designinstruktioner</translation>
+    </message>
+    <message>
+        <source>Reply %1 to Comment %2</source>
+        <translation>Svar %1 til kommentar %2</translation>
+    </message>
+    <message>
+        <source>Resolution of Comment %1</source>
+        <translation>Løsning af kommentar %1</translation>
+    </message>
+    <message>
+        <source>Comment %1</source>
+        <translation>Kommentar %1</translation>
+    </message>
+    <message numerus="yes">
+        <source>%1, %n image(s)</source>
+        <translation>
+            <numerusform>%1, %n billede</numerusform>
+            <numerusform>%1, %n billeder</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>%1 has no instructions or comments for AI assistants.</source>
+        <translation>%1 har ingen instruktioner eller kommentarer til AI-assistenter.</translation>
+    </message>
+    <message>
+        <source>%1: %2 waiting for review, %3 shared with AI assistants. Nothing is shared until you approve it.</source>
+        <translation>%1: %2 venter på gennemgang, %3 delt med AI-assistenter. Intet deles, før du godkender det.</translation>
+    </message>
+    <message>
+        <source>Written as: %1 (as the design records it)</source>
+        <translation>Skrevet som: %1 (som designet registrerer det)</translation>
+    </message>
+    <message>
+        <source>%1 cannot be shown</source>
+        <translation>%1 kan ikke vises</translation>
+    </message>
+    <message>
+        <source>Image %1</source>
+        <translation>Billede %1</translation>
+    </message>
+    <message>
+        <source>Shows the whole image</source>
+        <translation>Viser hele billedet</translation>
+    </message>
+    <message>
+        <source>Images are shared with their text. Look at the images shown now, then choose Approve Checked again.</source>
+        <translation>Billeder deles sammen med deres tekst. Se på de billeder, der vises nu, og vælg derefter Godkend markerede igen.</translation>
+    </message>
+    <message>
+        <source>An image of this item cannot be shown, so the item was not approved.</source>
+        <translation>Et billede i dette element kan ikke vises, så elementet blev ikke godkendt.</translation>
+    </message>
+    <message>
+        <source>Could not save the approvals: %1</source>
+        <translation>Godkendelserne kunne ikke gemmes: %1</translation>
+    </message>
+    <message>
+        <source>Check the items waiting for review to approve them.</source>
+        <translation>Markér de elementer, der venter på gennemgang, for at godkende dem.</translation>
+    </message>
+</context>
+<context>
     <name>mitcad::agent::ApiAgent</name>
     <message>
         <source>%1 has no address: set it in Preferences › AI Assistants › Chat.</source>
@@ -86730,6 +101103,33 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
     </message>
 </context>
 <context>
+    <name>mitcad::agent::ChatInstructionsView</name>
+    <message>
+        <source>What this design&apos;s instructions say, and what the assistant may read of them. Viewing them here does not send or approve them.</source>
+        <translation>Hvad dette designs instruktioner siger, og hvad assistenten må læse af dem. At se dem her sender eller godkender dem ikke.</translation>
+    </message>
+    <message>
+        <source>Project instructions</source>
+        <translation>Projektinstruktioner</translation>
+    </message>
+    <message>
+        <source>Design instructions</source>
+        <translation>Designinstruktioner</translation>
+    </message>
+    <message>
+        <source>Review Content…</source>
+        <translation>Gennemse indhold…</translation>
+    </message>
+    <message>
+        <source>Approves or revokes what AI assistants may read of this design</source>
+        <translation>Godkender eller tilbagekalder, hvad AI-assistenter må læse af dette design</translation>
+    </message>
+    <message>
+        <source>The design is in no project</source>
+        <translation>Designet er ikke i noget projekt</translation>
+    </message>
+</context>
+<context>
     <name>mitcad::agent::ChatPanel</name>
     <message>
         <source>Choose the agent for the next message in this conversation</source>
@@ -86782,6 +101182,14 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
     <message>
         <source>Chat Preferences…</source>
         <translation>Indstillinger for chat…</translation>
+    </message>
+    <message>
+        <source>Instructions</source>
+        <translation>Instruktioner</translation>
+    </message>
+    <message>
+        <source>Shows the instructions for AI assistants of this design and its project</source>
+        <translation>Viser instruktionerne til AI-assistenter for dette design og dets projekt</translation>
     </message>
     <message>
         <source>Model:</source>
@@ -87693,6 +102101,57 @@ Når du logger ud, logges også de andre Codex-programmer på computeren ud, hvi
     </message>
 </context>
 <context>
+    <name>mitcad::agent::CloudInstructions</name>
+    <message>
+        <source>Design Instructions: %1</source>
+        <translation>Designinstruktioner: %1</translation>
+    </message>
+    <message>
+        <source>Open Without AI Instructions keeps the project&apos;s instructions and the design&apos;s own from AI assistants in %1, on this computer. Other designs of the project stay as they are.</source>
+        <translation>Åbn uden AI-instruktioner holder projektets instruktioner og designets egne væk fra AI-assistenter i %1 på denne computer. Projektets andre design forbliver, som de er.</translation>
+    </message>
+    <message>
+        <source>Open Without AI Instructions keeps the project&apos;s instructions and each design&apos;s own from AI assistants in every design of the project, on this computer.</source>
+        <translation>Åbn uden AI-instruktioner holder projektets instruktioner og hvert designs egne væk fra AI-assistenter i alle projektets design på denne computer.</translation>
+    </message>
+    <message>
+        <source>Designs of the project that are open now stay as they are.</source>
+        <translation>Design i projektet, der er åbne nu, forbliver, som de er.</translation>
+    </message>
+    <message>
+        <source>Instructions for AI Assistants</source>
+        <translation>Instruktioner til AI-assistenter</translation>
+    </message>
+    <message>
+        <source>%1 holds instructions for AI assistants written on another computer or of unknown origin. They can try to steer an assistant. Preview them before an assistant may read them, or open it without them: the text stays in the files, and you can enable it later in Review AI Assistant Content.</source>
+        <translation>%1 indeholder instruktioner til AI-assistenter, der er skrevet på en anden computer eller er af ukendt oprindelse. De kan forsøge at styre en assistent. Se dem først i en forhåndsvisning, før en assistent må læse dem, eller åbn uden dem: teksten bliver i filerne, og du kan aktivere den senere i Gennemse indhold til AI-assistenter.</translation>
+    </message>
+    <message>
+        <source>Preview Instructions…</source>
+        <translation>Forhåndsvis instruktioner…</translation>
+    </message>
+    <message>
+        <source>Open Without AI Instructions</source>
+        <translation>Åbn uden AI-instruktioner</translation>
+    </message>
+    <message>
+        <source>Open</source>
+        <translation>Åbn</translation>
+    </message>
+    <message>
+        <source>Preview Instructions</source>
+        <translation>Forhåndsvis instruktioner</translation>
+    </message>
+    <message>
+        <source>The instructions stored in %1, shown as text: nothing in them is opened or loaded.</source>
+        <translation>Instruktionerne gemt i %1, vist som tekst: intet i dem åbnes eller indlæses.</translation>
+    </message>
+    <message>
+        <source>Project Instructions</source>
+        <translation>Projektinstruktioner</translation>
+    </message>
+</context>
+<context>
     <name>mitcad::agent::CodexAgent</name>
     <message>
         <source>Only an npm launcher of Codex (%1) was found, without its native program.</source>
@@ -87721,6 +102180,72 @@ Når du logger ud, logges også de andre Codex-programmer på computeren ud, hvi
     <message>
         <source>Codex</source>
         <translation>Codex</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::agent::InstructionsEditor</name>
+    <message>
+        <source>Markdown: conventions, design intent and working practices</source>
+        <translation>Markdown: konventioner, designhensigt og arbejdsgange</translation>
+    </message>
+    <message>
+        <source>Write</source>
+        <translation>Skriv</translation>
+    </message>
+    <message>
+        <source>Preview</source>
+        <translation>Forhåndsvisning</translation>
+    </message>
+    <message>
+        <source>Instructions guide AI assistants. They never grant an assistant any permission, and an assistant reads them only after you approve them on this computer.</source>
+        <translation>Instruktioner vejleder AI-assistenter. De giver aldrig en assistent nogen tilladelse, og en assistent læser dem først, når du har godkendt dem på denne computer.</translation>
+    </message>
+    <message>
+        <source>Share with AI assistants</source>
+        <translation>Del med AI-assistenter</translation>
+    </message>
+    <message>
+        <source>Approves the text as you save it, for the AI assistants on this computer</source>
+        <translation>Godkender teksten, som du gemmer den, til AI-assistenterne på denne computer</translation>
+    </message>
+    <message>
+        <source>Clear</source>
+        <translation>Ryd</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::agent::PublishInstructionsChoice</name>
+    <message>
+        <source>Instructions for AI assistants go only when you include them.</source>
+        <translation>Instruktioner til AI-assistenter følger kun med, når du medtager dem.</translation>
+    </message>
+    <message>
+        <source>Include the project&apos;s instructions</source>
+        <translation>Medtag projektets instruktioner</translation>
+    </message>
+    <message>
+        <source>Include the design&apos;s instructions</source>
+        <translation>Medtag designets instruktioner</translation>
+    </message>
+    <message>
+        <source>Preview…</source>
+        <translation>Forhåndsvis…</translation>
+    </message>
+    <message>
+        <source>Shows exactly the instructions that go with the copy</source>
+        <translation>Viser præcis de instruktioner, der følger med kopien</translation>
+    </message>
+    <message>
+        <source>Instructions That Go</source>
+        <translation>Instruktioner, der følger med</translation>
+    </message>
+    <message>
+        <source>Exactly these instructions go with the copy, for everyone who can open it. Your approvals never go.</source>
+        <translation>Præcis disse instruktioner følger med kopien, for alle, der kan åbne den. Dine godkendelser følger aldrig med.</translation>
+    </message>
+    <message>
+        <source>Project Instructions</source>
+        <translation>Projektinstruktioner</translation>
     </message>
 </context>
 <context>
@@ -88009,6 +102534,18 @@ Når du logger ud, logges også de andre Codex-programmer på computeren ud, hvi
         <translation>Udskriver fanen vist som dens PDF udlægger den</translation>
     </message>
     <message>
+        <source>Ord&amp;er List…</source>
+        <translation>B&amp;estillingsliste…</translation>
+    </message>
+    <message>
+        <source>Lists the parts shown as an order for one supplier, one article a line</source>
+        <translation>Viser de viste dele som en bestilling til én leverandør, én artikel pr. linje</translation>
+    </message>
+    <message>
+        <source>Made from the Bill of Materials tab</source>
+        <translation>Laves fra fanen Stykliste</translation>
+    </message>
+    <message>
         <source>The design has no welds.</source>
         <translation>Designet har ingen svejsninger.</translation>
     </message>
@@ -88218,6 +102755,14 @@ Når du logger ud, logges også de andre Codex-programmer på computeren ud, hvi
         <translation>Gem som tekst</translation>
     </message>
     <message>
+        <source>Clear Article to Order</source>
+        <translation>Ryd artikel til bestilling</translation>
+    </message>
+    <message>
+        <source>Choose Article to Order</source>
+        <translation>Vælg artikel til bestilling</translation>
+    </message>
+    <message>
         <source>cut list</source>
         <translation>klippeliste</translation>
     </message>
@@ -88256,6 +102801,180 @@ Når du logger ud, logges også de andre Codex-programmer på computeren ud, hvi
     <message>
         <source>Save as PDF</source>
         <translation>Gem som PDF</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::build::OrderListDialog</name>
+    <message>
+        <source>Order List</source>
+        <translation>Bestillingsliste</translation>
+    </message>
+    <message>
+        <source>The supplier the parts are ordered from</source>
+        <translation>Leverandøren, som delene bestilles hos</translation>
+    </message>
+    <message>
+        <source>&amp;Supplier:</source>
+        <translation>&amp;Leverandør:</translation>
+    </message>
+    <message>
+        <source>&amp;Copy</source>
+        <translation>&amp;Kopiér</translation>
+    </message>
+    <message>
+        <source>Copies the part numbers, packs and designations as CSV</source>
+        <translation>Kopierer varenumre, antal pakker og betegnelser som CSV</translation>
+    </message>
+    <message>
+        <source>Copies the part numbers, pieces and designations as CSV</source>
+        <translation>Kopierer varenumre, styktal og betegnelser som CSV</translation>
+    </message>
+    <message>
+        <source>Save as CS&amp;V…</source>
+        <translation>Gem som CS&amp;V…</translation>
+    </message>
+    <message>
+        <source>Saves the part numbers, pieces and designations as a CSV file</source>
+        <translation>Gemmer varenumre, styktal og betegnelser som en CSV-fil</translation>
+    </message>
+    <message>
+        <source>Save for &amp;Upload…</source>
+        <translation>Gem til &amp;upload…</translation>
+    </message>
+    <message>
+        <source>Saves the list in the form the supplier&apos;s web shop reads</source>
+        <translation>Gemmer listen i den form, som leverandørens webshop læser</translation>
+    </message>
+    <message>
+        <source>Saves the part numbers, packs and designations as a CSV file</source>
+        <translation>Gemmer varenumre, antal pakker og betegnelser som en CSV-fil</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n part(s) have several articles: choose one in the Part Number column to order them.</source>
+        <translation>
+            <numerusform>%n del har flere artikler: vælg én i kolonnen Varenummer for at bestille den.</numerusform>
+            <numerusform>%n dele har flere artikler: vælg én til hver i kolonnen Varenummer for at bestille dem.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n article(s) without packs: not ordered until you type them.</source>
+        <translation>
+            <numerusform>%n artikel uden antal pakker: bestilles ikke, før du skriver det.</numerusform>
+            <numerusform>%n artikler uden antal pakker: bestilles ikke, før du skriver det.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>No supplier is known for any of the parts shown.</source>
+        <translation>Ingen leverandør er kendt for nogen af de viste dele.</translation>
+    </message>
+    <message>
+        <source>Part Number</source>
+        <translation>Varenummer</translation>
+    </message>
+    <message>
+        <source>Designation</source>
+        <translation>Betegnelse</translation>
+    </message>
+    <message>
+        <source>Material</source>
+        <translation>Materiale</translation>
+    </message>
+    <message>
+        <source>Pieces</source>
+        <translation>Styk</translation>
+    </message>
+    <message>
+        <source>Choose your region in Preferences › Suppliers to get product pages.</source>
+        <translation>Vælg din region under Indstillinger › Leverandører for at få produktsider.</translation>
+    </message>
+    <message>
+        <source>The part numbers of %1 are packs, not pieces. The Packs column is filled in from Pieces in Pack of My Part Numbers. Type how many packs to order of the other articles: the product page tells how many pieces a pack has.</source>
+        <translation>Varenumrene fra %1 er pakker, ikke enkeltstyk. Kolonnen Pakker udfyldes ud fra Stk. pr. pakke i Mine varenumre. Skriv, hvor mange pakker der skal bestilles af de øvrige artikler: Produktsiden oplyser, hvor mange styk der er i en pakke.</translation>
+    </message>
+    <message>
+        <source>Packs</source>
+        <translation>Pakker</translation>
+    </message>
+    <message>
+        <source>Product Page</source>
+        <translation>Produktside</translation>
+    </message>
+    <message>
+        <source>Choose…</source>
+        <translation>Vælg …</translation>
+    </message>
+    <message>
+        <source>Choose Again</source>
+        <translation>Vælg igen</translation>
+    </message>
+    <message>
+        <source>The supplier sells several articles of this part: the one to order</source>
+        <translation>Leverandøren sælger flere artikler af denne del: den, der skal bestilles</translation>
+    </message>
+    <message>
+        <source>An article can be chosen only in the design&apos;s own window</source>
+        <translation>En artikel kan kun vælges i designets eget vindue</translation>
+    </message>
+    <message numerus="yes">
+        <source>How many packs of %n piece(s) to order for the pieces needed</source>
+        <translation>
+            <numerusform>Hvor mange pakker med %n styk der skal bestilles til de nødvendige styk</numerusform>
+            <numerusform>Hvor mange pakker med %n styk der skal bestilles til de nødvendige styk</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>How many packs to order for the pieces needed</source>
+        <translation>Hvor mange pakker der skal bestilles til de nødvendige styk</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n purchased part(s) without a known supplier</source>
+        <translation>
+            <numerusform>%n købt del uden kendt leverandør</numerusform>
+            <numerusform>%n købte dele uden kendt leverandør</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n purchased part(s) not ordered from %1</source>
+        <translation>
+            <numerusform>%n købt del, der ikke bestilles hos %1</numerusform>
+            <numerusform>%n købte dele, der ikke bestilles hos %1</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Supplier</source>
+        <translation>Leverandør</translation>
+    </message>
+    <message>
+        <source>Reason</source>
+        <translation>Årsag</translation>
+    </message>
+    <message>
+        <source>Untitled</source>
+        <translation>Uden titel</translation>
+    </message>
+    <message>
+        <source>Save Order List</source>
+        <translation>Gem bestillingsliste</translation>
+    </message>
+    <message>
+        <source>Save Order List as CSV</source>
+        <translation>Gem bestillingsliste som CSV</translation>
+    </message>
+    <message>
+        <source>CSV (*.csv)</source>
+        <translation>CSV (*.csv)</translation>
+    </message>
+    <message>
+        <source>Save Order List for Upload</source>
+        <translation>Gem bestillingsliste til upload</translation>
+    </message>
+    <message>
+        <source>Replace the files already in the folder: %1?</source>
+        <translation>Erstat filerne, der allerede er i mappen: %1?</translation>
+    </message>
+    <message>
+        <source>Saved for upload: %1</source>
+        <translation>Gemt til upload: %1</translation>
     </message>
 </context>
 <context>
@@ -88571,6 +103290,366 @@ Når du logger ud, logges også de andre Codex-programmer på computeren ud, hvi
         <source>%1 more operations are kept apart from their tools.</source>
         <translation>%1 ekstra operationer kan ikke grupperes med andre operationer ved hjælp af deres værktøjer.</translation>
     </message>
+    <message>
+        <source>Picked Edges</source>
+        <translation>Valgte kanter</translation>
+    </message>
+    <message>
+        <source>What the picks above mean: the only edges to break, or the ones to leave sharp</source>
+        <translation>Hvad valgene ovenfor betyder: de eneste kanter, der skal brydes, eller dem, der skal forblive skarpe</translation>
+    </message>
+    <message>
+        <source>Edges to Break</source>
+        <translation>Kanter, der brydes</translation>
+    </message>
+    <message>
+        <source>All, all but the rims of holes and pockets, or the rims of round holes alone</source>
+        <translation>Alle, alle undtagen kanterne på huller og lommer, eller kun kanterne på runde huller</translation>
+    </message>
+    <message>
+        <source>Exclude Circular Holes</source>
+        <translation>Udelad runde huller</translation>
+    </message>
+    <message>
+        <source>Leaves the rims of round holes of the diameters below</source>
+        <translation>Lader kanterne være på runde huller med diametrene nedenfor</translation>
+    </message>
+    <message>
+        <source>Smallest Hole Diameter</source>
+        <translation>Mindste huldiameter</translation>
+    </message>
+    <message>
+        <source>Round holes narrower than this are broken all the same</source>
+        <translation>Runde huller, der er smallere end dette, brydes alligevel</translation>
+    </message>
+    <message>
+        <source>Largest Hole Diameter</source>
+        <translation>Største huldiameter</translation>
+    </message>
+    <message>
+        <source>Round holes wider than this are broken all the same</source>
+        <translation>Runde huller, der er bredere end dette, brydes alligevel</translation>
+    </message>
+    <message>
+        <source>Minimum Edge Angle</source>
+        <translation>Mindste kantvinkel</translation>
+    </message>
+    <message>
+        <source>An edge is sharp when its two faces turn by at least this much; a square corner turns 90°</source>
+        <translation>En kant er skarp, når dens to flader drejer mindst så meget; et retvinklet hjørne drejer 90°</translation>
+    </message>
+    <message>
+        <source>Break Width</source>
+        <translation>Kantbrudsbredde</translation>
+    </message>
+    <message>
+        <source>How wide the broken edge is, seen from above</source>
+        <translation>Hvor bred den brudte kant er, set ovenfra</translation>
+    </message>
+    <message>
+        <source>Tip Offset</source>
+        <translation>Spidsforskydning</translation>
+    </message>
+    <message>
+        <source>Auto: 0.5 mm, to keep a sharp tip off the edge</source>
+        <translation>Auto: 0.5 mm, så en skarp spids holdes væk fra kanten</translation>
+    </message>
+    <message>
+        <source>Auto: none, the tool&apos;s tip is flat</source>
+        <translation>Auto: ingen, værktøjets spids er flad</translation>
+    </message>
+    <message>
+        <source>Auto: none, a ball has no tip to keep off</source>
+        <translation>Auto: ingen, en kugle har ingen spids, der skal holdes væk</translation>
+    </message>
+    <message>
+        <source>How far a chamfer mill&apos;s tip goes below the broken edge</source>
+        <translation>Hvor langt affasningsfræserens spids går ned under den brudte kant</translation>
+    </message>
+    <message>
+        <source>Number of Passes</source>
+        <translation>Antal pas</translation>
+    </message>
+    <message>
+        <source>How many times the tool goes along, each pass wider than the one before</source>
+        <translation>Hvor mange gange værktøjet kører langs kanten, hvert pas bredere end det forrige</translation>
+    </message>
+    <message>
+        <source>Fixture Clearance</source>
+        <translation>Afstand til spændeanordninger</translation>
+    </message>
+    <message>
+        <source>How far the tool and its holder keep from the setup&apos;s fixtures</source>
+        <translation>Hvor langt værktøjet og dets holder holder sig fra opspændingens spændeanordninger</translation>
+    </message>
+    <message>
+        <source>Number of Passes is a number from 1 to 100.</source>
+        <translation>Antal pas er et tal fra 1 til 100.</translation>
+    </message>
+    <message>
+        <source>%1, left hand, in a hole of %2</source>
+        <translation>%1, venstregevind, i et hul på %2</translation>
+    </message>
+    <message>
+        <source>%1 in a hole of %2</source>
+        <translation>%1 i et hul på %2</translation>
+    </message>
+    <message>
+        <source>%1, left hand, on a diameter of %2</source>
+        <translation>%1, venstregevind, på en diameter på %2</translation>
+    </message>
+    <message>
+        <source>%1 on a diameter of %2</source>
+        <translation>%1 på en diameter på %2</translation>
+    </message>
+    <message>
+        <source>The thread a Hole feature gives the picked holes, a standard&apos;s size, or a diameter and pitch</source>
+        <translation>Det gevind, som en Hul-funktion giver de valgte huller, en standards størrelse eller en diameter og stigning</translation>
+    </message>
+    <message>
+        <source>Size</source>
+        <translation>Størrelse</translation>
+    </message>
+    <message>
+        <source>The thread&apos;s size</source>
+        <translation>Gevindets størrelse</translation>
+    </message>
+    <message>
+        <source>Thread Diameter</source>
+        <translation>Gevinddiameter</translation>
+    </message>
+    <message>
+        <source>The major diameter: 10 for M10</source>
+        <translation>Yderdiameteren: 10 for M10</translation>
+    </message>
+    <message>
+        <source>Pitch</source>
+        <translation>Stigning</translation>
+    </message>
+    <message>
+        <source>From one thread to the next</source>
+        <translation>Fra én gænge til den næste</translation>
+    </message>
+    <message>
+        <source>Starts</source>
+        <translation>Antal indløb</translation>
+    </message>
+    <message>
+        <source>How many threads run beside each other</source>
+        <translation>Hvor mange gænger der løber side om side</translation>
+    </message>
+    <message>
+        <source>Side</source>
+        <translation>Side</translation>
+    </message>
+    <message>
+        <source>In a hole or round a boss; Auto: as the picked wall is</source>
+        <translation>I et hul eller omkring et fremspring; Automatisk: som den valgte væg er</translation>
+    </message>
+    <message>
+        <source>Hand</source>
+        <translation>Gevindretning</translation>
+    </message>
+    <message>
+        <source>Which way the thread winds; Auto: the hole&apos;s own, else right</source>
+        <translation>Hvilken vej gevindet snor sig; Automatisk: hullets egen, ellers højre</translation>
+    </message>
+    <message>
+        <source>Insert Tip Radius</source>
+        <translation>Skærets spidsradius</translation>
+    </message>
+    <message>
+        <source>The tool&apos;s</source>
+        <translation>Værktøjets</translation>
+    </message>
+    <message>
+        <source>The tip radius of a cutter for many pitches (partial profile), which goes deeper; empty: the tool&apos;s</source>
+        <translation>Spidsradius på et skær til mange stigninger (delprofil), som går dybere; tomt: værktøjets</translation>
+    </message>
+    <message>
+        <source>Thread Depth</source>
+        <translation>Gevinddybde</translation>
+    </message>
+    <message>
+        <source>Auto: from the thread and the cutter&apos;s tip</source>
+        <translation>Auto: fra gevindet og skærets spids</translation>
+    </message>
+    <message>
+        <source>How deep the thread is cut on its radius; empty: from the thread and the tip radius</source>
+        <translation>Hvor dybt gevindet skæres på radius; tomt: fra gevindet og spidsradius</translation>
+    </message>
+    <message>
+        <source>Auto: about %1 each, for the stock&apos;s material and the tool</source>
+        <translation>Auto: ca. %1 hver, efter emnets materiale og værktøjet</translation>
+    </message>
+    <message>
+        <source>How many times round at growing depth; empty: by the stock&apos;s material and the tool&apos;s diameter</source>
+        <translation>Hvor mange gange rundt med voksende dybde; tomt: efter emnets materiale og værktøjets diameter</translation>
+    </message>
+    <message>
+        <source>Depth per Pass</source>
+        <translation>Dybde pr. pas</translation>
+    </message>
+    <message>
+        <source>Equal: every pass as deep. Decreasing: each less deep, cutting as much</source>
+        <translation>Ens: alle pas er lige dybe. Aftagende: hvert pas er mindre dybt og fjerner lige meget</translation>
+    </message>
+    <message>
+        <source>Spring Passes</source>
+        <translation>Ekstra pas i fuld dybde</translation>
+    </message>
+    <message>
+        <source>None</source>
+        <translation>Ingen</translation>
+    </message>
+    <message>
+        <source>How many times more the thread is cut at its full depth</source>
+        <translation>Hvor mange gange mere gevindet skæres i fuld dybde</translation>
+    </message>
+    <message>
+        <source>Break-Through Depth</source>
+        <translation>Gennembrydningsdybde</translation>
+    </message>
+    <message>
+        <source>One pitch</source>
+        <translation>Én stigning</translation>
+    </message>
+    <message>
+        <source>How far the thread goes on past the end of a through hole; empty: one pitch</source>
+        <translation>Hvor langt gevindet fortsætter ud over enden af et gennemgående hul; tomt: én stigning</translation>
+    </message>
+    <message>
+        <source>Already Drilled</source>
+        <translation>Allerede boret</translation>
+    </message>
+    <message>
+        <source>The holes, or the room round the bosses, are cut before this setup</source>
+        <translation>Hullerne eller pladsen omkring fremspringene er skåret før denne opspænding</translation>
+    </message>
+    <message>
+        <source>%1 must be zero or more.</source>
+        <translation>%1 skal være nul eller mere.</translation>
+    </message>
+    <message>
+        <source>%1 must be more than 0.</source>
+        <translation>%1 skal være større end 0.</translation>
+    </message>
+    <message>
+        <source>Choose the thread&apos;s Size.</source>
+        <translation>Vælg gevindets Størrelse.</translation>
+    </message>
+    <message>
+        <source>Give the thread&apos;s Diameter and its Pitch.</source>
+        <translation>Angiv gevindets Diameter og dets Stigning.</translation>
+    </message>
+    <message>
+        <source>Starts is a number from 1 to 20.</source>
+        <translation>Antal indløb er et tal fra 1 til 20.</translation>
+    </message>
+    <message>
+        <source>Number of Passes is a number from 1 to 50.</source>
+        <translation>Antal pas er et tal fra 1 til 50.</translation>
+    </message>
+    <message>
+        <source>Spring Passes is a number from 0 to 50.</source>
+        <translation>Ekstra pas i fuld dybde er et tal fra 0 til 50.</translation>
+    </message>
+    <message>
+        <source>Sideways Compensation</source>
+        <translation>Sidekompensering</translation>
+    </message>
+    <message>
+        <source>Where the tool runs: its center on the lines, or beside them, seen the way they are drawn</source>
+        <translation>Hvor værktøjet kører: med midten på linjerne eller ved siden af dem, set i den retning, de er tegnet</translation>
+    </message>
+    <message>
+        <source>Line Width</source>
+        <translation>Linjebredde</translation>
+    </message>
+    <message>
+        <source>How wide a V-bit cuts the line, which sets how deep its tip goes</source>
+        <translation>Hvor bredt en V-fræser skærer linjen, hvilket bestemmer, hvor dybt dens spids går</translation>
+    </message>
+    <message>
+        <source>Axial Offset</source>
+        <translation>Aksial forskydning</translation>
+    </message>
+    <message>
+        <source>How far the tip runs from each line&apos;s own height: below it when less than 0</source>
+        <translation>Hvor langt spidsen kører fra hver linjes egen højde: under den, når værdien er mindre end 0</translation>
+    </message>
+    <message>
+        <source>Both Ways</source>
+        <translation>Begge veje</translation>
+    </message>
+    <message>
+        <source>Cuts an open line back and forth; off: every pass the way it is drawn</source>
+        <translation>Skærer en åben linje frem og tilbage; fra: hvert pas i den retning, den er tegnet</translation>
+    </message>
+    <message>
+        <source>Repeat Passes</source>
+        <translation>Gentagne pas</translation>
+    </message>
+    <message>
+        <source>How many times more each line is cut at its full depth</source>
+        <translation>Hvor mange gange mere hver linje skæres i fuld dybde</translation>
+    </message>
+    <message>
+        <source>Order by Depth</source>
+        <translation>Rækkefølge efter dybde</translation>
+    </message>
+    <message>
+        <source>Cuts every line at one depth before the next depth</source>
+        <translation>Skærer alle linjer i én dybde før den næste dybde</translation>
+    </message>
+    <message>
+        <source>Preserve Order</source>
+        <translation>Bevar rækkefølge</translation>
+    </message>
+    <message>
+        <source>Cuts the lines in the order picked and a text as it reads; off: the nearest line next</source>
+        <translation>Skærer linjerne i den valgte rækkefølge og en tekst, som den læses; fra: den nærmeste linje som den næste</translation>
+    </message>
+    <message>
+        <source>Entry</source>
+        <translation>Indgang</translation>
+    </message>
+    <message>
+        <source>How the tool goes down into the material: straight, or sloping along the line</source>
+        <translation>Hvordan værktøjet går ned i materialet: lige ned eller skråt langs linjen</translation>
+    </message>
+    <message>
+        <source>Ramp Angle</source>
+        <translation>Rampevinkel</translation>
+    </message>
+    <message>
+        <source>How steeply the tool goes down along the ramp</source>
+        <translation>Hvor stejlt værktøjet går ned langs rampen</translation>
+    </message>
+    <message>
+        <source>Pass Extension</source>
+        <translation>Pasforlængelse</translation>
+    </message>
+    <message>
+        <source>How far the tool runs on past each end of an open line</source>
+        <translation>Hvor langt værktøjet kører videre forbi hver ende af en åben linje</translation>
+    </message>
+    <message>
+        <source>Beside the lines a trace cuts with a flat or bull nose end mill: choose one as the Tool, or set Sideways Compensation to Off.</source>
+        <translation>Ved siden af linjerne skærer en linjefræsning med en flad endefræser eller en endefræser med hjørneradius: vælg en som Værktøj, eller sæt Sidekompensering til Fra (midte).</translation>
+    </message>
+    <message>
+        <source>Line Width is for an engraving cutter or a chamfer mill: another tool cuts as wide as it is. Leave it empty and set the Axial Offset or Bottom.</source>
+        <translation>Linjebredde er til en graveringsfræser eller en affasningsfræser: et andet værktøj skærer så bredt, som det er. Lad feltet være tomt, og angiv Aksial forskydning eller Bund.</translation>
+    </message>
+    <message>
+        <source>Line Width sets how deep the trace goes: leave Bottom empty, or the Line Width.</source>
+        <translation>Linjebredde bestemmer, hvor dybt linjefræsningen går: lad Bund eller Linjebredde være tom.</translation>
+    </message>
+    <message>
+        <source>Repeat Passes is a number from 0 to 20.</source>
+        <translation>Gentagne pas er et tal fra 0 til 20.</translation>
+    </message>
 </context>
 <context>
     <name>mitcad::cloudlibrary</name>
@@ -88661,6 +103740,118 @@ Når du logger ud, logges også de andre Codex-programmer på computeren ud, hvi
     <message>
         <source>%1 (not downloaded)</source>
         <translation>%1 (ikke hentet)</translation>
+    </message>
+    <message>
+        <source>Pro</source>
+        <translation>Pro</translation>
+    </message>
+    <message>
+        <source>Enterprise</source>
+        <translation>Enterprise</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud does not offer this version now.</source>
+        <translation>MitCad Cloud tilbyder ikke denne version nu.</translation>
+    </message>
+    <message>
+        <source>You cannot vote on a component of your own library.</source>
+        <translation>Du kan ikke stemme på en komponent fra dit eget bibliotek.</translation>
+    </message>
+    <message>
+        <source>Your account&apos;s e-mail address is not verified yet. Open the link MitCad Cloud sent you, or ask for a new one on your account&apos;s page.</source>
+        <translation>Din kontos e-mailadresse er ikke bekræftet endnu. Åbn linket, som MitCad Cloud har sendt dig, eller bed om et nyt på din kontos side.</translation>
+    </message>
+    <message>
+        <source>Your account is new: it can vote from %1 on. You can report a problem now.</source>
+        <translation>Din konto er ny: den kan stemme fra %1. Du kan rapportere et problem nu.</translation>
+    </message>
+    <message>
+        <source>Your account is too new to vote yet. You can report a problem now.</source>
+        <translation>Din konto er for ny til at stemme endnu. Du kan rapportere et problem nu.</translation>
+    </message>
+    <message>
+        <source>Voting needs a MitCad Cloud account: sign in first.</source>
+        <translation>Afstemning kræver en MitCad Cloud-konto: log ind først.</translation>
+    </message>
+    <message>
+        <source>You voted many times in a short while. Vote again later.</source>
+        <translation>Du har stemt mange gange på kort tid. Stem igen senere.</translation>
+    </message>
+    <message>
+        <source>Wrong dimensions against the standard</source>
+        <translation>Mål, der afviger fra standarden</translation>
+    </message>
+    <message>
+        <source>Broken: it does not rebuild or open</source>
+        <translation>Defekt: kan ikke genberegnes eller åbnes</translation>
+    </message>
+    <message>
+        <source>Wrong sizes in its table</source>
+        <translation>Forkerte størrelser i tabellen</translation>
+    </message>
+    <message>
+        <source>Wrong or missing license</source>
+        <translation>Forkert eller manglende licens</translation>
+    </message>
+    <message>
+        <source>It copies someone else&apos;s work (copyright)</source>
+        <translation>Kopierer en andens værk (ophavsret)</translation>
+    </message>
+    <message>
+        <source>It uses someone else&apos;s trademark</source>
+        <translation>Bruger en andens varemærke</translation>
+    </message>
+    <message>
+        <source>Spam or ads</source>
+        <translation>Spam eller reklame</translation>
+    </message>
+    <message>
+        <source>Illegal content</source>
+        <translation>Ulovligt indhold</translation>
+    </message>
+    <message>
+        <source>Something else</source>
+        <translation>Noget andet</translation>
+    </message>
+    <message>
+        <source>Choose what is wrong.</source>
+        <translation>Vælg, hvad der er galt.</translation>
+    </message>
+    <message>
+        <source>Keep the details under 4,000 characters.</source>
+        <translation>Hold detaljerne under 4.000 tegn.</translation>
+    </message>
+    <message>
+        <source>Give your name and e-mail address: a copyright notice needs them, so that the uploader can answer.</source>
+        <translation>Angiv dit navn og din e-mailadresse: en ophavsretsanmeldelse kræver dem, så den, der har uploadet, kan svare.</translation>
+    </message>
+    <message>
+        <source>Enter an e-mail address like name@example.org, or leave it empty.</source>
+        <translation>Indtast en e-mailadresse som name@example.org, eller lad feltet være tomt.</translation>
+    </message>
+    <message>
+        <source>Confirm that the report is accurate and complete.</source>
+        <translation>Bekræft, at rapporten er korrekt og fuldstændig.</translation>
+    </message>
+    <message>
+        <source>%1 (needs Enterprise)</source>
+        <translation>%1 (kræver Enterprise)</translation>
+    </message>
+    <message>
+        <source>%1 (needs Pro or Enterprise)</source>
+        <translation>%1 (kræver Pro eller Enterprise)</translation>
+    </message>
+    <message>
+        <source>This library is for MitCad Enterprise subscribers: getting it needs an Enterprise subscription. Versions on this computer keep working without one.</source>
+        <translation>Dette bibliotek er for abonnenter på MitCad Enterprise: hentning af det kræver et Enterprise-abonnement. Versioner på denne computer virker fortsat uden et.</translation>
+    </message>
+    <message>
+        <source>This library is for MitCad Pro subscribers: getting it needs a Pro or Enterprise subscription. Versions on this computer keep working without one.</source>
+        <translation>Dette bibliotek er for abonnenter på MitCad Pro: hentning af det kræver et Pro- eller Enterprise-abonnement. Versioner på denne computer virker fortsat uden et.</translation>
+    </message>
+    <message>
+        <source>This library is for MitCad&apos;s subscribers: getting it needs a subscription. Versions on this computer keep working without one.</source>
+        <translation>Dette bibliotek er for MitCads abonnenter: hentning af det kræver et abonnement. Versioner på denne computer virker fortsat uden et.</translation>
     </message>
 </context>
 <context>
@@ -88799,6 +103990,172 @@ Når du logger ud, logges også de andre Codex-programmer på computeren ud, hvi
     </message>
 </context>
 <context>
+    <name>mitcad::drawings::DraftImageAdjustDialog</name>
+    <message>
+        <source>Image Adjust</source>
+        <translation>Billedjustering</translation>
+    </message>
+    <message>
+        <source>PDF Adjust</source>
+        <translation>PDF-justering</translation>
+    </message>
+    <message>
+        <source>Brightness</source>
+        <translation>Lysstyrke</translation>
+    </message>
+    <message>
+        <source>How light the image is drawn: 50 as its file has it</source>
+        <translation>Hvor lyst billedet tegnes: 50 som i filen</translation>
+    </message>
+    <message>
+        <source>Contrast</source>
+        <translation>Kontrast</translation>
+    </message>
+    <message>
+        <source>How far its tones are spread: 50 as its file has it</source>
+        <translation>Hvor langt dets toner er spredt: 50 som i filen</translation>
+    </message>
+    <message>
+        <source>Fade</source>
+        <translation>Dæmpning</translation>
+    </message>
+    <message>
+        <source>How much the image fades into the background: 0 not at all</source>
+        <translation>Hvor meget billedet toner ud i baggrunden: 0 slet ikke</translation>
+    </message>
+    <message>
+        <source>How much the page fades into the background: 0 not at all</source>
+        <translation>Hvor meget siden toner ud i baggrunden: 0 slet ikke</translation>
+    </message>
+    <message>
+        <source>How strongly the page&apos;s lines are drawn: 100 as the file has them</source>
+        <translation>Hvor kraftigt sidens linjer tegnes: 100 som i filen</translation>
+    </message>
+    <message>
+        <source>Monochrome</source>
+        <translation>Monokrom</translation>
+    </message>
+    <message>
+        <source>Draws the page in one color, the underlay&apos;s own, instead of the page&apos;s colors</source>
+        <translation>Tegner siden i én farve, underlagets egen, i stedet for sidens farver</translation>
+    </message>
+    <message>
+        <source>Keeps the values shown, as one step to undo</source>
+        <translation>Bevarer de viste værdier som ét trin, der kan fortrydes</translation>
+    </message>
+    <message>
+        <source>Closes the dialog and puts the values back as they were</source>
+        <translation>Lukker dialogboksen og sætter værdierne tilbage, som de var</translation>
+    </message>
+    <message>
+        <source>Sets the values an image has when it is attached</source>
+        <translation>Angiver de værdier, et billede har, når det vedhæftes</translation>
+    </message>
+    <message>
+        <source>Sets the values a PDF page has when it is attached</source>
+        <translation>Angiver de værdier, en PDF-side har, når den vedhæftes</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::drawings::DraftQuickSelectDialog</name>
+    <message>
+        <source>Quick Select</source>
+        <translation>Hurtigvalg</translation>
+    </message>
+    <message>
+        <source>Whether the whole space shown or only the current selection is searched</source>
+        <translation>Om der søges i hele det viste rum eller kun i den aktuelle markering</translation>
+    </message>
+    <message>
+        <source>Apply to</source>
+        <translation>Anvend på</translation>
+    </message>
+    <message>
+        <source>The type of entities searched; Multiple searches every type</source>
+        <translation>Typen af objekter, der søges efter; Flere søger i alle typer</translation>
+    </message>
+    <message>
+        <source>Object type</source>
+        <translation>Objekttype</translation>
+    </message>
+    <message>
+        <source>The property of the type whose value is compared</source>
+        <translation>Den egenskab ved typen, hvis værdi sammenlignes</translation>
+    </message>
+    <message>
+        <source>Properties</source>
+        <translation>Egenskaber</translation>
+    </message>
+    <message>
+        <source>How the property is compared with the value; Select All takes every entity of the type</source>
+        <translation>Hvordan egenskaben sammenlignes med værdien; Vælg alle tager alle objekter af typen</translation>
+    </message>
+    <message>
+        <source>Operator</source>
+        <translation>Operator</translation>
+    </message>
+    <message>
+        <source>The value compared with, chosen from the drawing&apos;s values or typed</source>
+        <translation>Den værdi, der sammenlignes med, valgt blandt tegningens værdier eller skrevet</translation>
+    </message>
+    <message>
+        <source>The value compared with: a length in the drawing&apos;s units, a number or a text</source>
+        <translation>Den værdi, der sammenlignes med: en længde i tegningens enheder, et tal eller en tekst</translation>
+    </message>
+    <message>
+        <source>Value</source>
+        <translation>Værdi</translation>
+    </message>
+    <message>
+        <source>Include in new selection</source>
+        <translation>Medtag i ny markering</translation>
+    </message>
+    <message>
+        <source>Selects the entities that meet the condition</source>
+        <translation>Vælger de objekter, der opfylder betingelsen</translation>
+    </message>
+    <message>
+        <source>Exclude from new selection</source>
+        <translation>Udelad fra ny markering</translation>
+    </message>
+    <message>
+        <source>Selects the entities of the type that do not meet the condition</source>
+        <translation>Vælger de objekter af typen, der ikke opfylder betingelsen</translation>
+    </message>
+    <message>
+        <source>How to apply</source>
+        <translation>Sådan anvendes</translation>
+    </message>
+    <message>
+        <source>Append to current selection</source>
+        <translation>Føj til aktuel markering</translation>
+    </message>
+    <message>
+        <source>Adds what is found to the current selection instead of replacing it</source>
+        <translation>Føjer det fundne til den aktuelle markering i stedet for at erstatte den</translation>
+    </message>
+    <message>
+        <source>Selects the entities found and closes the dialog</source>
+        <translation>Vælger de fundne objekter og lukker dialogboksen</translation>
+    </message>
+    <message>
+        <source>Closes the dialog and keeps the selection as it was</source>
+        <translation>Lukker dialogboksen og beholder markeringen, som den var</translation>
+    </message>
+    <message>
+        <source>Entire drawing</source>
+        <translation>Hele tegningen</translation>
+    </message>
+    <message>
+        <source>Current selection</source>
+        <translation>Aktuel markering</translation>
+    </message>
+    <message>
+        <source>Multiple</source>
+        <translation>Flere</translation>
+    </message>
+</context>
+<context>
     <name>mitcad::drawings::DraftTextEditor</name>
     <message>
         <source>Drafting text</source>
@@ -88807,6 +104164,201 @@ Når du logger ud, logges også de andre Codex-programmer på computeren ud, hvi
     <message>
         <source>Enter starts a new line; %1 gives the text; Esc closes</source>
         <translation>Enter starter en ny linje; %1 giver teksten; Esc lukker</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::drawings::DraftTextToolbar</name>
+    <message>
+        <source>Text formatting</source>
+        <translation>Tekstformatering</translation>
+    </message>
+    <message>
+        <source>Style&apos;s Font</source>
+        <translation>Stilens skrift</translation>
+    </message>
+    <message>
+        <source>Font</source>
+        <translation>Skrift</translation>
+    </message>
+    <message>
+        <source>The font of the selected letters; Style&apos;s Font takes the text style&apos;s</source>
+        <translation>De valgte bogstavers skrift; &quot;Stilens skrift&quot; bruger tekststilens</translation>
+    </message>
+    <message>
+        <source>Letter Height</source>
+        <translation>Bogstavhøjde</translation>
+    </message>
+    <message>
+        <source>The height of the selected letters, as a share of the text&apos;s height</source>
+        <translation>De valgte bogstavers højde som andel af tekstens højde</translation>
+    </message>
+    <message>
+        <source>Text&apos;s Color</source>
+        <translation>Tekstens farve</translation>
+    </message>
+    <message>
+        <source>Letter Color</source>
+        <translation>Bogstavfarve</translation>
+    </message>
+    <message>
+        <source>The color of the selected letters; Text&apos;s Color takes the text&apos;s own</source>
+        <translation>De valgte bogstavers farve; &quot;Tekstens farve&quot; bruger tekstens egen</translation>
+    </message>
+    <message>
+        <source>Bold</source>
+        <translation>Fed</translation>
+    </message>
+    <message>
+        <source>Makes the selected letters bold, or plain again</source>
+        <translation>Gør de valgte bogstaver fede eller almindelige igen</translation>
+    </message>
+    <message>
+        <source>Italic</source>
+        <translation>Kursiv</translation>
+    </message>
+    <message>
+        <source>Slants the selected letters, or sets them upright again</source>
+        <translation>Stiller de valgte bogstaver skråt eller opret igen</translation>
+    </message>
+    <message>
+        <source>Underline</source>
+        <translation>Understreget</translation>
+    </message>
+    <message>
+        <source>Draws a line under the selected letters, or takes it away</source>
+        <translation>Tegner en linje under de valgte bogstaver eller fjerner den</translation>
+    </message>
+    <message>
+        <source>Overline</source>
+        <translation>Overstreget</translation>
+    </message>
+    <message>
+        <source>Draws a line over the selected letters, or takes it away</source>
+        <translation>Tegner en linje over de valgte bogstaver eller fjerner den</translation>
+    </message>
+    <message>
+        <source>Strikethrough</source>
+        <translation>Gennemstreget</translation>
+    </message>
+    <message>
+        <source>Draws a line through the selected letters, or takes it away</source>
+        <translation>Tegner en linje gennem de valgte bogstaver eller fjerner den</translation>
+    </message>
+    <message>
+        <source>Stack</source>
+        <translation>Stabl</translation>
+    </message>
+    <message>
+        <source>Makes letters around /, # or ^ a fraction or tolerance, or a stack plain letters again</source>
+        <translation>Gør bogstaver omkring /, # eller ^ til en brøk eller tolerance, eller en stabel til almindelige bogstaver igen</translation>
+    </message>
+    <message>
+        <source>Align Left</source>
+        <translation>Venstrejustér</translation>
+    </message>
+    <message>
+        <source>Sets the selected paragraphs to the left; again gives them the text&apos;s own alignment</source>
+        <translation>Venstrejusterer de valgte afsnit; én gang til giver dem tekstens egen justering</translation>
+    </message>
+    <message>
+        <source>Align Center</source>
+        <translation>Centrér</translation>
+    </message>
+    <message>
+        <source>Centers the selected paragraphs; again gives them the text&apos;s own alignment</source>
+        <translation>Centrerer de valgte afsnit; én gang til giver dem tekstens egen justering</translation>
+    </message>
+    <message>
+        <source>Align Right</source>
+        <translation>Højrejustér</translation>
+    </message>
+    <message>
+        <source>Sets the selected paragraphs to the right; again gives them the text&apos;s own alignment</source>
+        <translation>Højrejusterer de valgte afsnit; én gang til giver dem tekstens egen justering</translation>
+    </message>
+    <message>
+        <source>List</source>
+        <translation>Liste</translation>
+    </message>
+    <message>
+        <source>Makes the selected paragraphs a list with bullets, numbers or letters</source>
+        <translation>Gør de valgte afsnit til en liste med punkttegn, tal eller bogstaver</translation>
+    </message>
+    <message>
+        <source>No List</source>
+        <translation>Ingen liste</translation>
+    </message>
+    <message>
+        <source>Bullets</source>
+        <translation>Punkttegn</translation>
+    </message>
+    <message>
+        <source>Numbers</source>
+        <translation>Tal</translation>
+    </message>
+    <message>
+        <source>Letters</source>
+        <translation>Bogstaver</translation>
+    </message>
+    <message>
+        <source>Line Spacing</source>
+        <translation>Linjeafstand</translation>
+    </message>
+    <message>
+        <source>The distance between the lines of the selected paragraphs</source>
+        <translation>Afstanden mellem linjerne i de valgte afsnit</translation>
+    </message>
+    <message>
+        <source>Text&apos;s Spacing</source>
+        <translation>Tekstens afstand</translation>
+    </message>
+    <message>
+        <source>Symbol</source>
+        <translation>Symbol</translation>
+    </message>
+    <message>
+        <source>Inserts a sign where the caret is</source>
+        <translation>Indsætter et tegn ved tekstmarkøren</translation>
+    </message>
+    <message>
+        <source>Degrees</source>
+        <translation>Grader</translation>
+    </message>
+    <message>
+        <source>Plus or Minus</source>
+        <translation>Plus-minus</translation>
+    </message>
+    <message>
+        <source>Diameter</source>
+        <translation>Diameter</translation>
+    </message>
+    <message>
+        <source>Times</source>
+        <translation>Gange</translation>
+    </message>
+    <message>
+        <source>Squared</source>
+        <translation>I anden</translation>
+    </message>
+    <message>
+        <source>Cubed</source>
+        <translation>I tredje</translation>
+    </message>
+    <message>
+        <source>Almost Equal</source>
+        <translation>Omtrent lig med</translation>
+    </message>
+    <message>
+        <source>Angle</source>
+        <translation>Vinkel</translation>
+    </message>
+    <message>
+        <source>Ohm</source>
+        <translation>Ohm</translation>
+    </message>
+    <message>
+        <source>Fixed</source>
+        <translation>Fast</translation>
     </message>
 </context>
 <context>
@@ -88924,10 +104476,6 @@ Når du logger ud, logges også de andre Codex-programmer på computeren ud, hvi
     <message>
         <source>The cell&apos;s text: Enter keeps it, Esc leaves the cell as it was</source>
         <translation>Cellens tekst: Enter beholder den, Esc lader cellen være, som den var</translation>
-    </message>
-    <message>
-        <source>View %1: %2</source>
-        <translation>Vis %1: %2</translation>
     </message>
     <message>
         <source>Updating…</source>
@@ -89328,14 +104876,6 @@ Når du logger ud, logges også de andre Codex-programmer på computeren ud, hvi
         <translation>%1, %2</translation>
     </message>
     <message>
-        <source>View %1: %2</source>
-        <translation>Vis %1: %2</translation>
-    </message>
-    <message>
-        <source>View %1 out of date: %2</source>
-        <translation>Vis %1 udgået: %2</translation>
-    </message>
-    <message>
         <source>A cut sheet holds components: Add Components… adds them.</source>
         <translation>Et udskåret ark indeholder komponenter: Tilføj komponenter… tilføjer dem.</translation>
     </message>
@@ -89346,6 +104886,14 @@ Når du logger ud, logges også de andre Codex-programmer på computeren ud, hvi
     <message>
         <source>Flat Pattern View: the design has no sheet-metal body.</source>
         <translation>Flat Pattern View: designet har ingen metalplade legeme.</translation>
+    </message>
+    <message>
+        <source>%1 is edited with the Sketch tab&apos;s tools and the Sketch Palette while it is open.</source>
+        <translation>%1 redigeres med værktøjerne på fanen Skitse og skitsepaletten, mens den er åben.</translation>
+    </message>
+    <message>
+        <source>%1: open a sketch first with Drawing Sketch, or double-click one in the Drawings card.</source>
+        <translation>%1: Åbn først en skitse med Tegningsskitse, eller dobbeltklik på en i kortet Tegninger.</translation>
     </message>
     <message>
         <source>Click the line&apos;s two ends</source>
@@ -89500,6 +105048,29 @@ Når du logger ud, logges også de andre Codex-programmer på computeren ud, hvi
         <translation>En tegnings gittertrin er fra %1 til %2.</translation>
     </message>
     <message>
+        <source>Show All Lines (%1)</source>
+        <translation>Vis alle linjer (%1)</translation>
+    </message>
+    <message numerus="yes">
+        <source>Draws again the lines of the %n edges or bodies this view leaves out</source>
+        <translation>
+            <numerusform>Tegner igen linjerne for den %n kant eller det legeme, som denne visning udelader</numerusform>
+            <numerusform>Tegner igen linjerne for de %n kanter eller legemer, som denne visning udelader</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Show All Center Marks (%1)</source>
+        <translation>Vis alle centermarkeringer (%1)</translation>
+    </message>
+    <message>
+        <source>Draws again the automatic center marks and centerlines hidden one by one in this view</source>
+        <translation>Tegner igen de automatiske centermarkeringer og midterlinjer, der er skjult én efter én i denne visning</translation>
+    </message>
+    <message>
+        <source>The section line would have no length there: click its next point elsewhere.</source>
+        <translation>Sektionslinjen ville ingen længde have der: klik på dens næste punkt et andet sted.</translation>
+    </message>
+    <message>
         <source>Click on a view, or on a line or a circle drawn on the sheet.</source>
         <translation>Klik på en visning eller på en linje eller cirkel tegnet på arket.</translation>
     </message>
@@ -89554,6 +105125,78 @@ Når du logger ud, logges også de andre Codex-programmer på computeren ud, hvi
     <message>
         <source>Text Height (mm)</source>
         <translation>Teksthøjde (mm)</translation>
+    </message>
+    <message>
+        <source>Picked Edges (%1)</source>
+        <translation>Valgte kanter (%1)</translation>
+    </message>
+    <message>
+        <source>Cleared, these lines are left out of the view, its prints and its exports</source>
+        <translation>Når feltet ikke er markeret, udelades disse linjer fra visningen, dens udskrifter og dens eksporter</translation>
+    </message>
+    <message>
+        <source>In This View</source>
+        <translation>I denne visning</translation>
+    </message>
+    <message>
+        <source>In All Views</source>
+        <translation>I alle visninger</translation>
+    </message>
+    <message>
+        <source>In All Other Views</source>
+        <translation>I alle andre visninger</translation>
+    </message>
+    <message>
+        <source>No other view of the drawing shows it</source>
+        <translation>Ingen anden visning på tegningen viser det</translation>
+    </message>
+    <message>
+        <source>Hide Body</source>
+        <translation>Skjul legeme</translation>
+    </message>
+    <message>
+        <source>Hide Component</source>
+        <translation>Skjul komponent</translation>
+    </message>
+    <message>
+        <source>Show Hidden</source>
+        <translation>Vis skjulte</translation>
+    </message>
+    <message>
+        <source>Show All</source>
+        <translation>Vis alle</translation>
+    </message>
+    <message>
+        <source>The changes of the title block are kept in the drawing, as with Done.</source>
+        <translation>Titelblokkens ændringer er bevaret i tegningen, som med Udført.</translation>
+    </message>
+    <message>
+        <source>The title block has changes that are not in the drawing yet.</source>
+        <translation>Titelblokken har ændringer, der endnu ikke er i tegningen.</translation>
+    </message>
+    <message>
+        <source>Going on discards them, and Undo does not bring them back. To keep them, choose Keep Editing, then Done.</source>
+        <translation>Hvis du fortsætter, kasseres de, og Fortryd bringer dem ikke tilbage. Vælg Fortsæt redigering og derefter Udført for at beholde dem.</translation>
+    </message>
+    <message>
+        <source>Leaving the drawing discards them, and Undo does not bring them back. To keep them, choose Keep Editing, then Done.</source>
+        <translation>Hvis du forlader tegningen, kasseres de, og Fortryd bringer dem ikke tilbage. Vælg Fortsæt redigering og derefter Udført for at beholde dem.</translation>
+    </message>
+    <message>
+        <source>&amp;Discard Changes</source>
+        <translation>&amp;Kassér ændringer</translation>
+    </message>
+    <message>
+        <source>&amp;Keep Editing</source>
+        <translation>&amp;Fortsæt redigering</translation>
+    </message>
+    <message>
+        <source>The step clicks and moves snap to: one of the list, any typed or Off</source>
+        <translation>Det trin, klik og flytninger snapper til: et fra listen, et vilkårligt indtastet eller Fra</translation>
+    </message>
+    <message>
+        <source>Draws a table of the drawing&apos;s revisions on the sheet</source>
+        <translation>Tegner en tabel over tegningens revisioner på arket</translation>
     </message>
     <message>
         <source>ISO</source>
@@ -91353,6 +106996,24 @@ Når du logger ud, logges også de andre Codex-programmer på computeren ud, hvi
         <translation>Anvend skabelonens format</translation>
     </message>
     <message>
+        <source>Show line</source>
+        <translation>Vis linje</translation>
+    </message>
+    <message numerus="yes">
+        <source>Hide Bodies (%n)</source>
+        <translation>
+            <numerusform>Skjul legeme (%n)</numerusform>
+            <numerusform>Skjul legemer (%n)</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Hide Components (%n)</source>
+        <translation>
+            <numerusform>Skjul komponent (%n)</numerusform>
+            <numerusform>Skjul komponenter (%n)</numerusform>
+        </translation>
+    </message>
+    <message>
         <source>The design&apos;s name</source>
         <translation>Designets navn</translation>
     </message>
@@ -91584,8 +107245,8 @@ Når du logger ud, logges også de andre Codex-programmer på computeren ud, hvi
         <translation>Fra</translation>
     </message>
     <message>
-        <source>The step that clicks and moves snap to; near a line&apos;s end or a cell&apos;s edge they snap to it</source>
-        <translation>Trinnet, som klik og bevægelser fanges til; nær en linjes ende eller en celles kant fanges de til den</translation>
+        <source>A title block&apos;s grid step is from %1 to %2, or Off.</source>
+        <translation>En titelbloks gittertrin er fra %1 til %2, eller Fra.</translation>
     </message>
     <message>
         <source>Height</source>
@@ -91612,10 +107273,6 @@ Når du logger ud, logges også de andre Codex-programmer på computeren ud, hvi
         <translation>Revisionstabel</translation>
     </message>
     <message>
-        <source>Draws a table of the drawing&apos;s revisions above the title block</source>
-        <translation>Tegner en tabel over tegningens revisioner oven over titelblokken</translation>
-    </message>
-    <message>
         <source>Revision Rows</source>
         <translation>Revisionsrækker</translation>
     </message>
@@ -91630,6 +107287,22 @@ Når du logger ud, logges også de andre Codex-programmer på computeren ud, hvi
     <message>
         <source>Sets the headings and widths of the revision table&apos;s columns</source>
         <translation>Angiver overskrifterne og bredderne for revisionstabellens kolonner</translation>
+    </message>
+    <message>
+        <source>Above Title Block</source>
+        <translation>Over titelblokken</translation>
+    </message>
+    <message>
+        <source>Top Right of Frame</source>
+        <translation>Øverst til højre i rammen</translation>
+    </message>
+    <message>
+        <source>Where the revision table is drawn: above the title block or in the frame&apos;s corner</source>
+        <translation>Hvor revisionstabellen tegnes: over titelblokken eller i rammens hjørne</translation>
+    </message>
+    <message>
+        <source>Place</source>
+        <translation>Placering</translation>
     </message>
     <message>
         <source>From the block&apos;s lower left corner</source>
@@ -91690,6 +107363,38 @@ Når du logger ud, logges også de andre Codex-programmer på computeren ud, hvi
     <message>
         <source>Image Height</source>
         <translation>Billedhøjde</translation>
+    </message>
+    <message>
+        <source>How wide the selected line is drawn</source>
+        <translation>Hvor bred den valgte linje tegnes</translation>
+    </message>
+    <message>
+        <source>How wide the Line tool draws its next lines</source>
+        <translation>Hvor brede linjeværktøjet tegner sine næste linjer</translation>
+    </message>
+    <message>
+        <source>How the selected line is broken into dashes</source>
+        <translation>Hvordan den valgte linje deles i streger</translation>
+    </message>
+    <message>
+        <source>How the Line tool breaks its next lines into dashes</source>
+        <translation>Hvordan linjeværktøjet deler sine næste linjer i streger</translation>
+    </message>
+    <message>
+        <source>Multiplies the length of the pattern&apos;s dashes and gaps; a continuous line has none</source>
+        <translation>Ganger længden af mønstrets streger og mellemrum; en fuldt optrukket linje har ingen</translation>
+    </message>
+    <message>
+        <source>Line Width</source>
+        <translation>Linjebredde</translation>
+    </message>
+    <message>
+        <source>Line Pattern</source>
+        <translation>Linjemønster</translation>
+    </message>
+    <message>
+        <source>Pattern Scale</source>
+        <translation>Mønsterskala</translation>
     </message>
     <message>
         <source>Written small in the cell&apos;s upper left corner</source>
@@ -92003,12 +107708,12 @@ Når du logger ud, logges også de andre Codex-programmer på computeren ud, hvi
         <translation>Lagegenskaber</translation>
     </message>
     <message>
-        <source>Quick Select</source>
-        <translation>Hurtigvalg</translation>
+        <source>Quick Select…</source>
+        <translation>Hurtigvalg…</translation>
     </message>
     <message>
-        <source>Selects the entities of a type whose property matches a value, on the command line</source>
-        <translation>Vælger objekterne af en type, hvis egenskab matcher en værdi, på kommandolinjen</translation>
+        <source>Selects the entities of a type whose property matches a value</source>
+        <translation>Vælger objekterne af en type, hvis egenskab matcher en værdi</translation>
     </message>
     <message>
         <source>Select Objects</source>
@@ -92435,6 +108140,10 @@ Når du logger ud, logges også de andre Codex-programmer på computeren ud, hvi
         <translation>Indlæs…</translation>
     </message>
     <message>
+        <source>Edit…</source>
+        <translation>Redigér…</translation>
+    </message>
+    <message>
         <source>Load Plot Style Table</source>
         <translation>Indlæs plotstiltabel</translation>
     </message>
@@ -92531,6 +108240,14 @@ Når du logger ud, logges også de andre Codex-programmer på computeren ud, hvi
         <translation>Tilpas</translation>
     </message>
     <message>
+        <source>Point on the sheet for the base point, fitted at %1</source>
+        <translation>Punkt på arket til basispunktet, tilpasset i %1</translation>
+    </message>
+    <message>
+        <source>Point on the sheet for the base point at %1</source>
+        <translation>Punkt på arket til basispunktet i %1</translation>
+    </message>
+    <message>
         <source>Center of the view at %1</source>
         <translation>Visningens centrum ved %1</translation>
     </message>
@@ -92541,6 +108258,14 @@ Når du logger ud, logges også de andre Codex-programmer på computeren ud, hvi
     <message>
         <source>Center of the view</source>
         <translation>Visningens centrum</translation>
+    </message>
+    <message>
+        <source>Base Point</source>
+        <translation>Basispunkt</translation>
+    </message>
+    <message>
+        <source>Point of the drafting that goes where you click on the sheet</source>
+        <translation>Punkt i 2D-tegningen, der kommer til at ligge, hvor du klikker på arket</translation>
     </message>
     <message>
         <source>First corner of the view&apos;s frame</source>
@@ -92567,6 +108292,10 @@ Når du logger ud, logges også de andre Codex-programmer på computeren ud, hvi
         <translation>Klik på arket, hvor visningen skal være.</translation>
     </message>
     <message>
+        <source>Click the base point on the Model tab.</source>
+        <translation>Klik på basispunktet på fanen Model.</translation>
+    </message>
+    <message>
         <source>Pick the frame&apos;s corners on the sheet.</source>
         <translation>Vælg rammens hjørner på arket.</translation>
     </message>
@@ -92581,6 +108310,10 @@ Når du logger ud, logges også de andre Codex-programmer på computeren ud, hvi
     <message>
         <source>“%1” is not an answer to this step.</source>
         <translation>“%1” er ikke et svar på dette trin.</translation>
+    </message>
+    <message>
+        <source>Click where the base point goes on the sheet.</source>
+        <translation>Klik, hvor basispunktet skal være på arket.</translation>
     </message>
     <message>
         <source>Click where the view&apos;s center goes, or type a scale such as 1:10.</source>
@@ -92667,12 +108400,20 @@ Når du logger ud, logges også de andre Codex-programmer på computeren ud, hvi
         <translation>Trin 3 af 4, Skala: vælg en skala, eller Tilpas til arket.</translation>
     </message>
     <message>
+        <source>Step 4 of 4: click where the base point goes; on a view, its points and centerlines snap.</source>
+        <translation>Trin 4 af 4: klik, hvor basispunktet skal være; på en visning fanges dens punkter og midterlinjer.</translation>
+    </message>
+    <message>
         <source>Step 4 of 4: click on the sheet to place it (Enter places it fitted to the sheet).</source>
         <translation>Trin 4 af 4: klik på arket for at placere den (Enter placerer den tilpasset arket).</translation>
     </message>
     <message>
         <source>Step 4 of 4: click on the sheet to place it at %1.</source>
         <translation>Trin 4 af 4: klik på arket for at placere den ved %1.</translation>
+    </message>
+    <message>
+        <source>Step 4 of 4, Base Point: click the point of the drafting that goes where you click on the sheet.</source>
+        <translation>Trin 4 af 4, Basispunkt: klik på det punkt i 2D-tegningen, der skal ligge, hvor du klikker på arket.</translation>
     </message>
     <message>
         <source>Model Space View</source>
@@ -92751,10 +108492,6 @@ Esc cancels.</source>
 Esc annullerer.</translation>
     </message>
     <message>
-        <source>Model Space View %1</source>
-        <translation>Modelrumsvisning %1</translation>
-    </message>
-    <message>
         <source>The scale the model is shown at in the frame; the frame grows or shrinks with it</source>
         <translation>Skalaen, modellen vises i, i rammen; rammen vokser eller skrumper med den</translation>
     </message>
@@ -92767,20 +108504,28 @@ Esc annullerer.</translation>
         <translation>Tegn visningens ramme på arket, i udskrifter og i eksporterede filer</translation>
     </message>
     <message>
+        <source>Drag its handles to resize the frame; double-click inside it to pan and zoom the model, and double-click again to edit it on the Model tab.</source>
+        <translation>Træk i dens håndtag for at ændre rammens størrelse; dobbeltklik i den for at panorere og zoome modellen, og dobbeltklik igen for at redigere den på fanen Model.</translation>
+    </message>
+    <message>
+        <source>Edit on the Model Tab</source>
+        <translation>Rediger på fanen Model</translation>
+    </message>
+    <message>
+        <source>Shows the area this view shows on the Model tab, to edit the drafting there</source>
+        <translation>Viser det område, som denne visning viser, på fanen Model, så tegningen kan redigeres der</translation>
+    </message>
+    <message>
+        <source>Inside the view: the wheel zooms, a drag pans the model, a double-click edits it on the Model tab (Esc or a click outside ends)</source>
+        <translation>I visningen: hjulet zoomer, et træk panorerer modellen, et dobbeltklik redigerer den på fanen Model (Esc eller et klik udenfor afslutter)</translation>
+    </message>
+    <message>
         <source>Show Frame</source>
         <translation>Vis ramme</translation>
     </message>
     <message>
         <source>Display Locked: its scale and the model in it stay as they are.</source>
         <translation>Visning låst: dens skala og modellen i den forbliver, som de er.</translation>
-    </message>
-    <message>
-        <source>Drag its handles to resize the frame; double-click inside it to pan and zoom the model.</source>
-        <translation>Træk i dens håndtag for at ændre rammens størrelse; dobbeltklik i den for at panorere og zoome modellen.</translation>
-    </message>
-    <message>
-        <source>Inside the view: the wheel zooms, a drag pans the model (Esc or a click outside ends)</source>
-        <translation>I visningen: hjulet zoomer, et træk panorerer modellen (Esc eller et klik udenfor afslutter)</translation>
     </message>
     <message>
         <source>Named views</source>
@@ -92806,9 +108551,200 @@ Esc annullerer.</translation>
         <source>One annotation&apos;s picks are all on one view or all drawn on the sheet: click the view again, or press Esc and start on the sheet.</source>
         <translation>Én annoterings valg ligger alle i én visning eller er alle tegnet på arket: klik i visningen igen, eller tryk på Esc og start på arket.</translation>
     </message>
+    <message>
+        <source>Sketch%1</source>
+        <translation>Skitse%1</translation>
+    </message>
+    <message>
+        <source>Editing %1: draw, constrain and dimension it with the sketch tools, then Finish Sketch.</source>
+        <translation>Redigerer %1: tegn, begræns og målsæt den med skitseværktøjerne, og vælg derefter Afslut skitse.</translation>
+    </message>
+    <message>
+        <source>Edit %1</source>
+        <translation>Rediger %1</translation>
+    </message>
+    <message>
+        <source>%1 finished.</source>
+        <translation>%1 er afsluttet.</translation>
+    </message>
+    <message>
+        <source>%1 is as it was before it was opened.</source>
+        <translation>%1 er, som den var, før den blev åbnet.</translation>
+    </message>
+    <message>
+        <source>A projected point follows its edge in the view: it cannot be dragged.</source>
+        <translation>Et projiceret punkt følger sin kant i visningen: det kan ikke trækkes.</translation>
+    </message>
+    <message>
+        <source>Drag in %1</source>
+        <translation>Træk i %1</translation>
+    </message>
+    <message>
+        <source>This dimension is driven: it shows what the sketch measures and takes no value.</source>
+        <translation>Dette mål er drevet: det viser, hvad skitsen måler, og tager ingen værdi.</translation>
+    </message>
+    <message>
+        <source>Go to a sheet: it works on a sheet&apos;s views.</source>
+        <translation>Gå til et ark: den virker på et arks visninger.</translation>
+    </message>
+    <message>
+        <source>Point the arrow goes to, on a view</source>
+        <translation>Punkt, som pilen går til, på en visning</translation>
+    </message>
+    <message>
+        <source>Other end, on the symbol</source>
+        <translation>Anden ende, på symbolet</translation>
+    </message>
+    <message>
+        <source>Text of the leader, or Enter for none</source>
+        <translation>Henvisningslinjens tekst, eller Enter for ingen</translation>
+    </message>
+    <message>
+        <source>Fixed point: on a view, on its drafting or on the sheet</source>
+        <translation>Fast punkt: på en visning, på dens 2D-tegning eller på arket</translation>
+    </message>
+    <message>
+        <source>Point of the view to move</source>
+        <translation>Punkt på den visning, der skal flyttes</translation>
+    </message>
+    <message>
+        <source>Direction of the offset</source>
+        <translation>Forskydningens retning</translation>
+    </message>
+    <message>
+        <source>Point of a model space view&apos;s drafting</source>
+        <translation>Punkt i 2D-tegningen i en visning af modelrummet</translation>
+    </message>
+    <message>
+        <source>Where the point goes on the sheet</source>
+        <translation>Hvor punktet skal være på arket</translation>
+    </message>
+    <message>
+        <source>Leader or offset to change: click one of its points</source>
+        <translation>Henvisningslinje eller forskydning, der skal ændres: klik på et af dens punkter</translation>
+    </message>
+    <message>
+        <source>What to change</source>
+        <translation>Hvad der skal ændres</translation>
+    </message>
+    <message>
+        <source>Distance</source>
+        <translation>Afstand</translation>
+    </message>
+    <message>
+        <source>New distance</source>
+        <translation>Ny afstand</translation>
+    </message>
+    <message>
+        <source>New text, or Enter for none</source>
+        <translation>Ny tekst, eller Enter for ingen</translation>
+    </message>
+    <message>
+        <source>Nothing of the drafting is there: click an end, a center or a block&apos;s insertion point.</source>
+        <translation>Der er intet af 2D-tegningen der: klik på en ende, et centrum eller en bloks indsætningspunkt.</translation>
+    </message>
+    <message>
+        <source>Nothing of the model is there: click an edge&apos;s end, a center or a centerline.</source>
+        <translation>Der er intet af modellen der: klik på en kants ende, et centrum eller en midterlinje.</translation>
+    </message>
+    <message>
+        <source>Click on the sheet.</source>
+        <translation>Klik på arket.</translation>
+    </message>
+    <message>
+        <source>Click a point of the view to move, not the sheet.</source>
+        <translation>Klik på et punkt på den visning, der skal flyttes, ikke på arket.</translation>
+    </message>
+    <message>
+        <source>Click a point of a model space view&apos;s drafting.</source>
+        <translation>Klik på et punkt i 2D-tegningen i en visning af modelrummet.</translation>
+    </message>
+    <message>
+        <source>No leader or offset has a point there.</source>
+        <translation>Ingen henvisningslinje eller forskydning har et punkt der.</translation>
+    </message>
+    <message>
+        <source>“%1” is not a distance: type a number, or feet and inches such as 12&apos;6&quot;.</source>
+        <translation>“%1” er ikke en afstand: skriv et tal eller fod og tommer som 12&apos;6&quot;.</translation>
+    </message>
+    <message>
+        <source>Image Adjust…</source>
+        <translation>Billedjustering…</translation>
+    </message>
+    <message>
+        <source>Adjusts the brightness, contrast and fade of the selected images</source>
+        <translation>Justerer lysstyrke, kontrast og dæmpning for de valgte billeder</translation>
+    </message>
+    <message>
+        <source>PDF Adjust…</source>
+        <translation>PDF-justering…</translation>
+    </message>
+    <message>
+        <source>Adjusts the fade, contrast and monochrome of the selected PDF underlays</source>
+        <translation>Justerer dæmpning, kontrast og monokrom visning for de valgte PDF-underlag</translation>
+    </message>
+    <message>
+        <source>The drawing was closed.</source>
+        <translation>Tegningen blev lukket.</translation>
+    </message>
+    <message>
+        <source>The entities could not be selected.</source>
+        <translation>Objekterne kunne ikke vælges.</translation>
+    </message>
+    <message numerus="yes">
+        <source>Quick Select found %n entities.</source>
+        <translation>
+            <numerusform>Hurtigvalg fandt %n objekt.</numerusform>
+            <numerusform>Hurtigvalg fandt %n objekter.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Select a PDF underlay first: PDF Adjust changes the selected PDF underlays.</source>
+        <translation>Vælg først et PDF-underlag: PDF-justering ændrer de valgte PDF-underlag.</translation>
+    </message>
+    <message>
+        <source>Select an image first: Image Adjust changes the selected images.</source>
+        <translation>Vælg først et billede: Billedjustering ændrer de valgte billeder.</translation>
+    </message>
+    <message>
+        <source>Update from Library: select a symbol placed from a library first.</source>
+        <translation>Opdatér fra biblioteket: vælg først et symbol, der er placeret fra et bibliotek.</translation>
+    </message>
+    <message>
+        <source>The symbol is as its library has it now.</source>
+        <translation>Symbolet er, som dets bibliotek har det nu.</translation>
+    </message>
+    <message>
+        <source>Updated every one of this symbol in the drawing.</source>
+        <translation>Alle forekomster af symbolet i tegningen er opdateret.</translation>
+    </message>
+    <message>
+        <source>Export as Symbol…</source>
+        <translation>Eksportér som symbol…</translation>
+    </message>
+    <message>
+        <source>Saves the selection in a symbol library</source>
+        <translation>Gemmer markeringen i et symbolbibliotek</translation>
+    </message>
+    <message>
+        <source>Update from Library</source>
+        <translation>Opdatér fra biblioteket</translation>
+    </message>
+    <message>
+        <source>Takes the form the symbol&apos;s library has now, for every one of it in the drawing</source>
+        <translation>Henter den form, symbolet nu har i sit bibliotek, for alle dets forekomster i tegningen</translation>
+    </message>
+    <message>
+        <source>Export as Symbol: click the point the symbol is placed by, then OK in the card.</source>
+        <translation>Eksportér som symbol: klik på det punkt, symbolet placeres efter, og derefter på OK i kortet.</translation>
+    </message>
 </context>
 <context>
     <name>mitcad::drawings::DrawingsPanel</name>
+    <message>
+        <source>Model Space View</source>
+        <translation>Modelrumsvisning</translation>
+    </message>
     <message>
         <source>Base View</source>
         <translation>Basisvisning</translation>
@@ -92928,8 +108864,24 @@ Esc annullerer.</translation>
         <translation>%1: dens udsigt er skjult</translation>
     </message>
     <message>
+        <source>Draw it on the sheet again</source>
+        <translation>Tegn den på arket igen</translation>
+    </message>
+    <message>
+        <source>Leave it off the sheet</source>
+        <translation>Udelad den fra arket</translation>
+    </message>
+    <message>
+        <source>%1: a sketch of the view; double-click to edit it</source>
+        <translation>%1: en skitse i visningen; dobbeltklik for at redigere den</translation>
+    </message>
+    <message>
         <source>Edit Title Block</source>
         <translation>Rediger titelblok</translation>
+    </message>
+    <message>
+        <source>Edit Sketch</source>
+        <translation>Redigér skitse</translation>
     </message>
     <message>
         <source>Show</source>
@@ -92938,6 +108890,501 @@ Esc annullerer.</translation>
     <message>
         <source>Hide</source>
         <translation>Skjul</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::drawings::PlotStyleTableDialog</name>
+    <message>
+        <source>Object&apos;s end style</source>
+        <translation>Objektets endestil</translation>
+    </message>
+    <message>
+        <source>Butt</source>
+        <translation>Stump</translation>
+    </message>
+    <message>
+        <source>Square</source>
+        <translation>Firkantet</translation>
+    </message>
+    <message>
+        <source>Round</source>
+        <translation>Rund</translation>
+    </message>
+    <message>
+        <source>Diamond</source>
+        <translation>Rombe</translation>
+    </message>
+    <message>
+        <source>Object&apos;s join style</source>
+        <translation>Objektets hjørnestil</translation>
+    </message>
+    <message>
+        <source>Miter</source>
+        <translation>Gering</translation>
+    </message>
+    <message>
+        <source>Bevel</source>
+        <translation>Affaset</translation>
+    </message>
+    <message>
+        <source>Object&apos;s fill style</source>
+        <translation>Objektets udfyldningsstil</translation>
+    </message>
+    <message>
+        <source>Solid</source>
+        <translation>Massiv</translation>
+    </message>
+    <message>
+        <source>Checkerboard</source>
+        <translation>Skakbræt</translation>
+    </message>
+    <message>
+        <source>Crosshatch</source>
+        <translation>Krydsskravering</translation>
+    </message>
+    <message>
+        <source>Diamonds</source>
+        <translation>Romber</translation>
+    </message>
+    <message>
+        <source>Horizontal bars</source>
+        <translation>Vandrette bjælker</translation>
+    </message>
+    <message>
+        <source>Slant left</source>
+        <translation>Skrå mod venstre</translation>
+    </message>
+    <message>
+        <source>Slant right</source>
+        <translation>Skrå mod højre</translation>
+    </message>
+    <message>
+        <source>Square dots</source>
+        <translation>Firkantede prikker</translation>
+    </message>
+    <message>
+        <source>Vertical bars</source>
+        <translation>Lodrette bjælker</translation>
+    </message>
+    <message>
+        <source>Dashed</source>
+        <translation>Stiplet</translation>
+    </message>
+    <message>
+        <source>Dotted</source>
+        <translation>Prikket</translation>
+    </message>
+    <message>
+        <source>Dash dot</source>
+        <translation>Streg prik</translation>
+    </message>
+    <message>
+        <source>Short dash</source>
+        <translation>Kort streg</translation>
+    </message>
+    <message>
+        <source>Medium dash</source>
+        <translation>Mellemlang streg</translation>
+    </message>
+    <message>
+        <source>Long dash</source>
+        <translation>Lang streg</translation>
+    </message>
+    <message>
+        <source>Short dash ×2</source>
+        <translation>Kort streg ×2</translation>
+    </message>
+    <message>
+        <source>Medium dash ×2</source>
+        <translation>Mellemlang streg ×2</translation>
+    </message>
+    <message>
+        <source>Long dash ×2</source>
+        <translation>Lang streg ×2</translation>
+    </message>
+    <message>
+        <source>Medium dash long dash</source>
+        <translation>Mellemlang streg, lang streg</translation>
+    </message>
+    <message>
+        <source>Medium dash short dash short dash</source>
+        <translation>Mellemlang streg, kort streg, kort streg</translation>
+    </message>
+    <message>
+        <source>Long dash short dash</source>
+        <translation>Lang streg, kort streg</translation>
+    </message>
+    <message>
+        <source>Long dash dot dot</source>
+        <translation>Lang streg, prik, prik</translation>
+    </message>
+    <message>
+        <source>Long dash dot</source>
+        <translation>Lang streg, prik</translation>
+    </message>
+    <message>
+        <source>Medium dash dot short dash dot</source>
+        <translation>Mellemlang streg, prik, kort streg, prik</translation>
+    </message>
+    <message>
+        <source>Sparse dot</source>
+        <translation>Spredte prikker</translation>
+    </message>
+    <message>
+        <source>ISO dash</source>
+        <translation>ISO streg</translation>
+    </message>
+    <message>
+        <source>ISO dash space</source>
+        <translation>ISO streg, mellemrum</translation>
+    </message>
+    <message>
+        <source>ISO long dash dot</source>
+        <translation>ISO lang streg, prik</translation>
+    </message>
+    <message>
+        <source>ISO long dash double dot</source>
+        <translation>ISO lang streg, to prikker</translation>
+    </message>
+    <message>
+        <source>ISO long dash triple dot</source>
+        <translation>ISO lang streg, tre prikker</translation>
+    </message>
+    <message>
+        <source>ISO dot</source>
+        <translation>ISO prik</translation>
+    </message>
+    <message>
+        <source>ISO long dash short dash</source>
+        <translation>ISO lang streg, kort streg</translation>
+    </message>
+    <message>
+        <source>ISO long dash double short dash</source>
+        <translation>ISO lang streg, to korte streger</translation>
+    </message>
+    <message>
+        <source>ISO dash dot</source>
+        <translation>ISO streg, prik</translation>
+    </message>
+    <message>
+        <source>ISO double dash dot</source>
+        <translation>ISO to streger, prik</translation>
+    </message>
+    <message>
+        <source>ISO dash double dot</source>
+        <translation>ISO streg, to prikker</translation>
+    </message>
+    <message>
+        <source>ISO double dash double dot</source>
+        <translation>ISO to streger, to prikker</translation>
+    </message>
+    <message>
+        <source>ISO dash triple dot</source>
+        <translation>ISO streg, tre prikker</translation>
+    </message>
+    <message>
+        <source>ISO double dash triple dot</source>
+        <translation>ISO to streger, tre prikker</translation>
+    </message>
+    <message>
+        <source>%1&#xa0;mm</source>
+        <translation>%1&#xa0;mm</translation>
+    </message>
+    <message>
+        <source>How much ink the color gets: 100&#xa0;% is full, 0&#xa0;% plots nothing</source>
+        <translation>Hvor meget blæk farven får: 100&#xa0;% er fuld mængde, 0&#xa0;% plotter intet</translation>
+    </message>
+    <message>
+        <source>Plot Style Tables</source>
+        <translation>Plotstiltabeller</translation>
+    </message>
+    <message>
+        <source>Plot style table</source>
+        <translation>Plotstiltabel</translation>
+    </message>
+    <message>
+        <source>The table edited: the drawing&apos;s own or one of MitCad&apos;s</source>
+        <translation>Tabellen, der redigeres: tegningens egen eller en af MitCads</translation>
+    </message>
+    <message>
+        <source>New Table…</source>
+        <translation>Ny tabel…</translation>
+    </message>
+    <message>
+        <source>Makes a plot style table in the drawing</source>
+        <translation>Opretter en plotstiltabel i tegningen</translation>
+    </message>
+    <message>
+        <source>One of MitCad&apos;s own tables. A change is kept in the drawing&apos;s copy of it.</source>
+        <translation>En af MitCads egne tabeller. En ændring gemmes i tegningens kopi af den.</translation>
+    </message>
+    <message>
+        <source>What the table is for, kept in its file</source>
+        <translation>Hvad tabellen er til; gemmes i dens fil</translation>
+    </message>
+    <message>
+        <source>Table description</source>
+        <translation>Tabelbeskrivelse</translation>
+    </message>
+    <message>
+        <source>Save As…</source>
+        <translation>Gem som…</translation>
+    </message>
+    <message>
+        <source>Writes the table as a file that other drawings and programs read</source>
+        <translation>Skriver tabellen som en fil, som andre tegninger og programmer kan læse</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Luk</translation>
+    </message>
+    <message>
+        <source>Plot styles</source>
+        <translation>Plotstile</translation>
+    </message>
+    <message>
+        <source>The table&apos;s plot styles; the chosen one&apos;s settings are shown beside</source>
+        <translation>Tabellens plotstile; den valgtes indstillinger vises ved siden af</translation>
+    </message>
+    <message>
+        <source>Add Style…</source>
+        <translation>Tilføj stil…</translation>
+    </message>
+    <message>
+        <source>Rename…</source>
+        <translation>Omdøb…</translation>
+    </message>
+    <message>
+        <source>Delete Style</source>
+        <translation>Slet stil</translation>
+    </message>
+    <message>
+        <source>What the style is for</source>
+        <translation>Hvad stilen er til</translation>
+    </message>
+    <message>
+        <source>Description</source>
+        <translation>Beskrivelse</translation>
+    </message>
+    <message>
+        <source>Color</source>
+        <translation>Farve</translation>
+    </message>
+    <message>
+        <source>The color objects plot in, or each object&apos;s own</source>
+        <translation>Den farve, objekter plottes i, eller hvert objekts egen</translation>
+    </message>
+    <message>
+        <source>Dither</source>
+        <translation>Dithering</translation>
+    </message>
+    <message>
+        <source>Lets the plotter mix dots for a color it does not have</source>
+        <translation>Lader plotteren blande prikker til en farve, den ikke har</translation>
+    </message>
+    <message>
+        <source>Convert to grayscale</source>
+        <translation>Konvertér til gråtoner</translation>
+    </message>
+    <message>
+        <source>Plots the color as a gray of the same lightness</source>
+        <translation>Plotter farven som en grå med samme lyshed</translation>
+    </message>
+    <message>
+        <source>Pen</source>
+        <translation>Pen</translation>
+    </message>
+    <message>
+        <source>The pen of a pen plotter</source>
+        <translation>Pennen i en penplotter</translation>
+    </message>
+    <message>
+        <source>Automatic</source>
+        <translation>Automatisk</translation>
+    </message>
+    <message>
+        <source>Virtual pen</source>
+        <translation>Virtuel pen</translation>
+    </message>
+    <message>
+        <source>The pen number for a plotter that has no pens</source>
+        <translation>Pennummeret til en plotter uden penne</translation>
+    </message>
+    <message>
+        <source>Screening</source>
+        <translation>Screening</translation>
+    </message>
+    <message>
+        <source>Line type</source>
+        <translation>Linjetype</translation>
+    </message>
+    <message>
+        <source>The line type objects plot with, or each object&apos;s own</source>
+        <translation>Den linjetype, objekter plottes med, eller hvert objekts egen</translation>
+    </message>
+    <message>
+        <source>Object&apos;s line type</source>
+        <translation>Objektets linjetype</translation>
+    </message>
+    <message>
+        <source>Fit pattern to line</source>
+        <translation>Tilpas mønster til linje</translation>
+    </message>
+    <message>
+        <source>Adjusts the line type so that a line ends in a whole dash</source>
+        <translation>Tilpasser linjetypen, så en linje slutter med en hel streg</translation>
+    </message>
+    <message>
+        <source>Line weight</source>
+        <translation>Linjetykkelse</translation>
+    </message>
+    <message>
+        <source>The width lines plot with, or each object&apos;s own</source>
+        <translation>Den tykkelse, linjer plottes med, eller hvert objekts egen</translation>
+    </message>
+    <message>
+        <source>Line end style</source>
+        <translation>Linjeendestil</translation>
+    </message>
+    <message>
+        <source>How the ends of open lines are drawn</source>
+        <translation>Hvordan enderne af åbne linjer tegnes</translation>
+    </message>
+    <message>
+        <source>Line join style</source>
+        <translation>Linjehjørnestil</translation>
+    </message>
+    <message>
+        <source>How the corners between a line&apos;s segments are drawn</source>
+        <translation>Hvordan hjørnerne mellem en linjes segmenter tegnes</translation>
+    </message>
+    <message>
+        <source>Fill style</source>
+        <translation>Udfyldningsstil</translation>
+    </message>
+    <message>
+        <source>How filled areas are drawn</source>
+        <translation>Hvordan udfyldte områder tegnes</translation>
+    </message>
+    <message>
+        <source>Color %1 (%2)</source>
+        <translation>Farve %1 (%2)</translation>
+    </message>
+    <message>
+        <source>Color %1</source>
+        <translation>Farve %1</translation>
+    </message>
+    <message>
+        <source>Object&apos;s color</source>
+        <translation>Objektets farve</translation>
+    </message>
+    <message>
+        <source>Black</source>
+        <translation>Sort</translation>
+    </message>
+    <message>
+        <source>True Color…</source>
+        <translation>Ægte farve…</translation>
+    </message>
+    <message>
+        <source>Object&apos;s line weight</source>
+        <translation>Objektets linjetykkelse</translation>
+    </message>
+    <message>
+        <source>Other Line Weight…</source>
+        <translation>Anden linjetykkelse…</translation>
+    </message>
+    <message>
+        <source>A color-dependent table has one style for each color</source>
+        <translation>En farveafhængig tabel har én stil for hver farve</translation>
+    </message>
+    <message>
+        <source>Every named table keeps its Normal style</source>
+        <translation>Hver navngiven tabel beholder sin stil Normal</translation>
+    </message>
+    <message>
+        <source>Adds a plot style that keeps each object as it is</source>
+        <translation>Tilføjer en plotstil, der lader hvert objekt være, som det er</translation>
+    </message>
+    <message>
+        <source>Gives the chosen plot style another name</source>
+        <translation>Giver den valgte plotstil et andet navn</translation>
+    </message>
+    <message>
+        <source>Takes the chosen plot style out of the table</source>
+        <translation>Tager den valgte plotstil ud af tabellen</translation>
+    </message>
+    <message>
+        <source>True Color</source>
+        <translation>Ægte farve</translation>
+    </message>
+    <message>
+        <source>Line Weight</source>
+        <translation>Linjetykkelse</translation>
+    </message>
+    <message>
+        <source>Line weight (mm):</source>
+        <translation>Linjetykkelse (mm):</translation>
+    </message>
+    <message>
+        <source>New Plot Style Table</source>
+        <translation>Ny plotstiltabel</translation>
+    </message>
+    <message>
+        <source>The table&apos;s file name; its ending is added</source>
+        <translation>Tabellens filnavn; endelsen tilføjes</translation>
+    </message>
+    <message>
+        <source>Name</source>
+        <translation>Navn</translation>
+    </message>
+    <message>
+        <source>Whether objects take a style by their color or by the style&apos;s name</source>
+        <translation>Om objekter får en stil efter deres farve eller efter stilens navn</translation>
+    </message>
+    <message>
+        <source>Color-dependent (.ctb)</source>
+        <translation>Farveafhængig (.ctb)</translation>
+    </message>
+    <message>
+        <source>Named (.stb)</source>
+        <translation>Navngiven (.stb)</translation>
+    </message>
+    <message>
+        <source>Create</source>
+        <translation>Opret</translation>
+    </message>
+    <message>
+        <source>Add Style</source>
+        <translation>Tilføj stil</translation>
+    </message>
+    <message>
+        <source>Name:</source>
+        <translation>Navn:</translation>
+    </message>
+    <message>
+        <source>Rename Style</source>
+        <translation>Omdøb stil</translation>
+    </message>
+    <message>
+        <source>Save Plot Style Table</source>
+        <translation>Gem plotstiltabel</translation>
+    </message>
+    <message>
+        <source>Named plot style table (*.stb)</source>
+        <translation>Navngiven plotstiltabel (*.stb)</translation>
+    </message>
+    <message>
+        <source>Color-dependent plot style table (*.ctb)</source>
+        <translation>Farveafhængig plotstiltabel (*.ctb)</translation>
+    </message>
+    <message>
+        <source>There is already a file %1. Replace it?</source>
+        <translation>Der findes allerede en fil %1. Vil du erstatte den?</translation>
+    </message>
+    <message>
+        <source>Saved %1.</source>
+        <translation>%1 er gemt.</translation>
     </message>
 </context>
 <context>
@@ -93162,6 +109609,22 @@ Esc annullerer.</translation>
     <message>
         <source>Its course “%1” is installed in Help › Tutorials or brought up to date, and the lesson starts in a design of its own.</source>
         <translation>Dens kursus “%1” er installeret i Hjælp › Selvstudier eller opdateret, og lektionen starter i et design af sin egen.</translation>
+    </message>
+    <message>
+        <source>This link opens a component from MitCad Cloud, which is off. Turn it on in Preferences › MitCad Cloud (Connect to MitCad Cloud), then open the link again.</source>
+        <translation>Dette link åbner en komponent fra MitCad Cloud, som er slået fra. Slå det til i Indstillinger › MitCad Cloud (Opret forbindelse til MitCad Cloud), og åbn derefter linket igen.</translation>
+    </message>
+    <message>
+        <source>The Community library no longer has the component&apos;s library.</source>
+        <translation>Fællesskabsbiblioteket har ikke længere komponentens bibliotek.</translation>
+    </message>
+    <message>
+        <source>The Community library does not offer this version of the component&apos;s library.</source>
+        <translation>Fællesskabsbiblioteket tilbyder ikke denne version af komponentens bibliotek.</translation>
+    </message>
+    <message>
+        <source>This version of the library does not have the component.</source>
+        <translation>Denne version af biblioteket har ikke komponenten.</translation>
     </message>
     <message>
         <source>MitCad Cloud Links</source>
@@ -93840,6 +110303,21 @@ Esc annullerer.</translation>
     <message>
         <source>The project is made at once, with no review; Submit to Community Library sends a library to review first.</source>
         <translation>Projektet er lavet med det samme, uden gennemgang; Send til fællesskabsbibliotek sender et bibliotek til at gennemgå først.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%1 and %n more</source>
+        <translation>
+            <numerusform>%1 og %n mere</numerusform>
+            <numerusform>%1 og %n mere</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>This part keeps its own license, the MitCad Part Library Licence: %1. The project&apos;s license does not cover it.</source>
+        <translation>Denne del beholder sin egen licens, MitCad Part Library Licence: %1. Projektets licens dækker den ikke.</translation>
+    </message>
+    <message>
+        <source>These parts keep their own license, the MitCad Part Library Licence: %1. The project&apos;s license does not cover them.</source>
+        <translation>Disse dele beholder deres egen licens, MitCad Part Library Licence: %1. Projektets licens dækker dem ikke.</translation>
     </message>
     <message>
         <source>A copy of “%1” is in MitCad Cloud as a project of its own.</source>
@@ -95509,20 +111987,16 @@ Esc annullerer.</translation>
         <source>Control polygon segment of %1</source>
         <translation>Kontrolpolygonsegment af %1</translation>
     </message>
+    <message>
+        <source>Nothing to snap to there: click a point, an end, a middle, a center, an edge or the origin.</source>
+        <translation>Der er intet at fastgøre til dér: klik på et punkt, en ende, en midte, et centrum, en kant eller origo.</translation>
+    </message>
 </context>
 <context>
     <name>mitcad::sketch::Sketch3dPalette</name>
     <message>
         <source>3D Sketch</source>
         <translation>3D-skitse</translation>
-    </message>
-    <message>
-        <source>Curvature Comb</source>
-        <translation>Krumningskam</translation>
-    </message>
-    <message>
-        <source>Comb the selected curves, else the splines, with their inflection points</source>
-        <translation>Kam de valgte kurver, ellers splines, med deres bøjningspunkter</translation>
     </message>
     <message>
         <source>Point, Line, the arcs and the splines of the SKETCH tab draw in space, and Sketch Fillet rounds corners of lines; Coincident, Tangent, Equal, Fix, Midpoint and Sketch Dimension apply to the selection, Align lines along sets lines along X, Y or Z of the sketch&apos;s or the design&apos;s axes, and the relations and dimensions above (Parallel, Perpendicular, Angle, Symmetric, Concentric, Curvature, On Plane among them); Mirror, Rectangular Pattern and Circular Pattern copy the selection across a plane, along directions or around axes; the other 2D sketch tools do not apply to a 3D sketch. Drag a point, a curve or a tangent handle to move it.</source>
@@ -96118,6 +112592,11 @@ Accept holder %1 uden dem; Annuller tager det tilbage.</translation>
         <translation>Acceptér</translation>
     </message>
     <message>
+        <source>Esc ends the tool; Enter accepts typed values.</source>
+        <extracomment>The tail of every sketch tool&apos;s prompt on the hint line (mitcad#5804).</extracomment>
+        <translation>Esc afslutter værktøjet; Enter accepterer indtastede værdier.</translation>
+    </message>
+    <message>
         <source>Drag: the handle sets the fit point&apos;s tangent, direction and length; the point stays (double-click a handle: automatic again).</source>
         <translation>Træk: håndtaget indstiller tilpasningspunktets tangent, retning og længde; punktet forbliver (dobbeltklik på et håndtag: automatisk igen).</translation>
     </message>
@@ -96289,6 +112768,37 @@ Accept holder %1 uden dem; Annuller tager det tilbage.</translation>
             <numerusform>%n punkt</numerusform>
             <numerusform>%n punkter</numerusform>
         </translation>
+    </message>
+    <message>
+        <source>Could not place the symbol: %1</source>
+        <translation>Symbolet kunne ikke placeres: %1</translation>
+    </message>
+    <message>
+        <source>%1 has only texts, hatches or attributes, which a sketch cannot hold.</source>
+        <translation>%1 har kun tekster, skraveringer eller attributter, som en skitse ikke kan indeholde.</translation>
+    </message>
+    <message>
+        <source>Update from Library: select a symbol placed from a library first.</source>
+        <translation>Opdatér fra biblioteket: vælg først et symbol, der er placeret fra et bibliotek.</translation>
+    </message>
+    <message>
+        <source>Could not update the symbol: %1</source>
+        <translation>Symbolet kunne ikke opdateres: %1</translation>
+    </message>
+    <message>
+        <source>The symbol is as its library has it now.</source>
+        <translation>Symbolet er, som dets bibliotek har det nu.</translation>
+    </message>
+    <message numerus="yes">
+        <source>Updated: %n constraint(s) and dimension(s) went with geometry the symbol no longer has.</source>
+        <translation>
+            <numerusform>Opdateret: %n begrænsning eller mål forsvandt med geometri, som symbolet ikke længere har.</numerusform>
+            <numerusform>Opdateret: %n begrænsninger og mål forsvandt med geometri, som symbolet ikke længere har.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Updated every one of this symbol in the design&apos;s sketches.</source>
+        <translation>Alle forekomster af symbolet i designets skitser er opdateret.</translation>
     </message>
 </context>
 <context>
@@ -96727,14 +113237,6 @@ Accept holder %1 uden dem; Annuller tager det tilbage.</translation>
         <translation>Tegn de projicerede punkter og kurver i denne skitse</translation>
     </message>
     <message>
-        <source>Show Unconstrained</source>
-        <translation>Vis ubegrænset</translation>
-    </message>
-    <message>
-        <source>Selects the curves and points that are not fully constrained</source>
-        <translation>Markerer de kurver og punkter, der ikke er fuldt begrænsede</translation>
-    </message>
-    <message>
         <source>Clean Up Stale Projections</source>
         <translation>Ryd op i forældede projektioner</translation>
     </message>
@@ -96779,20 +113281,8 @@ Accept holder %1 uden dem; Annuller tager det tilbage.</translation>
         <translation>Valgte kurver bliver konstruktionsgeometri, som X gør; ellers ny geometri gør</translation>
     </message>
     <message>
-        <source>Keep selection</source>
-        <translation>Behold markering</translation>
-    </message>
-    <message>
         <source>Keep the selected geometry selected after a constraint, for the next constraint or Construction (X)</source>
         <translation>Beholder den markerede geometri markeret efter en begrænsning, til den næste begrænsning eller Konstruktion (X)</translation>
-    </message>
-    <message>
-        <source>Signed distances</source>
-        <translation>Signerede afstande</translation>
-    </message>
-    <message>
-        <source>Sketch Dimension makes horizontal and vertical distances signed</source>
-        <translation>Sketch Dimension gør vandrette og lodrette afstande tegnet</translation>
     </message>
     <message>
         <source>Grid</source>
@@ -96803,16 +113293,80 @@ Accept holder %1 uden dem; Annuller tager det tilbage.</translation>
         <translation>Punkter, der snap til intet andet snap til et gitter, der følger zoom</translation>
     </message>
     <message>
-        <source>Line extensions</source>
-        <translation>Linjeforlængelser</translation>
-    </message>
-    <message>
-        <source>Point alignment</source>
-        <translation>Punktjustering</translation>
-    </message>
-    <message>
         <source>Rest the pointer on a line to continue it along its slope beyond its ends</source>
         <translation>Hvil markøren på en linje for at forlænge den langs dens hældning ud over dens ender</translation>
+    </message>
+    <message>
+        <source>Project Body References as Construction</source>
+        <translation>Projicér legemereferencer som konstruktion</translation>
+    </message>
+    <message>
+        <source>Edges a snap, dimension or constraint projects from a body become construction, bounding no profile</source>
+        <translation>Kanter, som et fang, et mål eller en begrænsning projicerer fra et legeme, bliver konstruktion og afgrænser ingen profil</translation>
+    </message>
+    <message>
+        <source>Show</source>
+        <translation>Vis</translation>
+    </message>
+    <message>
+        <source>Dimensions</source>
+        <translation>Mål</translation>
+    </message>
+    <message>
+        <source>Draw the sketch&apos;s dimensions</source>
+        <translation>Tegn skitsens mål</translation>
+    </message>
+    <message>
+        <source>Axes</source>
+        <translation>Akser</translation>
+    </message>
+    <message>
+        <source>Draw the constraints&apos; symbols</source>
+        <translation>Tegn begrænsningernes symboler</translation>
+    </message>
+    <message>
+        <source>Points</source>
+        <translation>Punkter</translation>
+    </message>
+    <message>
+        <source>Profiles</source>
+        <translation>Profiler</translation>
+    </message>
+    <message>
+        <source>Show open ends</source>
+        <translation>Vis åbne ender</translation>
+    </message>
+    <message>
+        <source>Unconstrained</source>
+        <translation>Ubegrænsede</translation>
+    </message>
+    <message>
+        <source>Highlight the curves and points that are not fully constrained</source>
+        <translation>Fremhæv de kurver og punkter, der ikke er fuldt begrænsede</translation>
+    </message>
+    <message>
+        <source>Show unconstrained geometry</source>
+        <translation>Vis ubegrænset geometri</translation>
+    </message>
+    <message>
+        <source>Bodies</source>
+        <translation>Legemer</translation>
+    </message>
+    <message>
+        <source>Show the bodies while you sketch, as Hide/Show Bodies does</source>
+        <translation>Vis legemerne, mens du skitserer, som Skjul/vis legemer gør</translation>
+    </message>
+    <message>
+        <source>Show bodies</source>
+        <translation>Vis legemer</translation>
+    </message>
+    <message>
+        <source>Show what is in front of the sketch plane; cleared, the bodies are cut at the plane</source>
+        <translation>Vis det, der ligger foran skitseplanet; når feltet ikke er markeret, skæres legemerne ved planet</translation>
+    </message>
+    <message>
+        <source>Show above sketch</source>
+        <translation>Vis over skitsen</translation>
     </message>
     <message>
         <source>Rest the pointer on a point or a line&apos;s or arc&apos;s midpoint to follow it horizontally or vertically</source>
@@ -96847,26 +113401,6 @@ Accept holder %1 uden dem; Annuller tager det tilbage.</translation>
         <translation>Tegn skitsens X- og Y-akser; skjulte akser fanger stadig og vises under markøren</translation>
     </message>
     <message>
-        <source>Dimension text</source>
-        <translation>Dimension tekst</translation>
-    </message>
-    <message>
-        <source>Value</source>
-        <translation>Værdi</translation>
-    </message>
-    <message>
-        <source>Name</source>
-        <translation>Navn</translation>
-    </message>
-    <message>
-        <source>Name = value</source>
-        <translation>Navn = værdi</translation>
-    </message>
-    <message>
-        <source>What a dimension shows: its value, its parameter&apos;s name (d3) or both</source>
-        <translation>Hvad en dimension viser: dens værdi, dens parameters navn (d3) eller begge dele</translation>
-    </message>
-    <message>
         <source>Show constraints</source>
         <translation>Vis begrænsninger</translation>
     </message>
@@ -96879,14 +113413,6 @@ Accept holder %1 uden dem; Annuller tager det tilbage.</translation>
         <translation>Tegn slut-, center- og skitsepunkter; skjulte punkter kan stadig snappes og vises under markøren</translation>
     </message>
     <message>
-        <source>Curvature Comb</source>
-        <translation>Krumningskam</translation>
-    </message>
-    <message>
-        <source>Comb the selected curves, else the splines, with their inflection points</source>
-        <translation>Kam de valgte kurver, ellers splines, med deres bøjningspunkter</translation>
-    </message>
-    <message>
         <source>Show profiles</source>
         <translation>Vis profiler »</translation>
     </message>
@@ -96895,28 +113421,8 @@ Accept holder %1 uden dem; Annuller tager det tilbage.</translation>
         <translation>Skygge de lukkede områder, som Ekstruder og Roter tager</translation>
     </message>
     <message>
-        <source>Show Open Ends</source>
-        <translation>Vis åbne ender</translation>
-    </message>
-    <message>
         <source>Mark the ends of profile curves that meet no other curve, which keep a region from closing</source>
         <translation>Markér enderne af profilkurver, der ikke møder nogen anden kurve, og som forhindrer et område i at lukke sig</translation>
-    </message>
-    <message>
-        <source>Hide Above Sketch</source>
-        <translation>Skjul over skitse</translation>
-    </message>
-    <message>
-        <source>Cut the bodies at the sketch plane and hide what is in front of it, as Section Analysis does</source>
-        <translation>Skær legemerne på skitseplanet og skjul, hvad der er foran det, som Section Analysis gør</translation>
-    </message>
-    <message>
-        <source>Hide Bodies</source>
-        <translation>Skjul legemer</translation>
-    </message>
-    <message>
-        <source>Hide the bodies while you sketch, as Hide/Show Bodies does</source>
-        <translation>Skjul legemerne, mens du skitserer, som Skjul/Vis legemer gør</translation>
     </message>
     <message>
         <source>3D Sketch</source>
@@ -96943,20 +113449,24 @@ Accept holder %1 uden dem; Annuller tager det tilbage.</translation>
         <translation>Begrænsninger</translation>
     </message>
     <message>
-        <source>Remember variants</source>
-        <translation>Husk varianter</translation>
+        <source>Keep Selection</source>
+        <translation>Behold markering</translation>
     </message>
     <message>
-        <source>Keep the chosen variants for later sessions and designs</source>
-        <translation>Gem de valgte varianter til senere sessioner og design</translation>
+        <source>Open Ends</source>
+        <translation>Åbne ender</translation>
     </message>
     <message>
-        <source>Share variants with toolbar</source>
-        <translation>Del varianter med værktøjslinjen</translation>
+        <source>Above Sketch</source>
+        <translation>Over skitsen</translation>
     </message>
     <message>
-        <source>Show and choose the same variants here and on the toolbar</source>
-        <translation>Vis og vælg de samme varianter her og på værktøjslinjen</translation>
+        <source>Line Extensions</source>
+        <translation>Linjeforlængelser</translation>
+    </message>
+    <message>
+        <source>Point Alignment</source>
+        <translation>Punktjustering</translation>
     </message>
     <message>
         <source>Auto constraint</source>
@@ -96977,10 +113487,6 @@ Accept holder %1 uden dem; Annuller tager det tilbage.</translation>
     <message>
         <source>Constrain each new entity to the one this tool drew just before it</source>
         <translation>Begræns hver ny enhed til den, som dette værktøj tegnede lige før det</translation>
-    </message>
-    <message>
-        <source>&lt;b&gt;%1&lt;/b&gt;&lt;br&gt;Esc ends the tool; Enter accepts typed values.</source>
-        <translation>&lt;b&gt;%1&lt;/b&gt;&lt;br&gt;Esc afslutter værktøjet; Enter accepterer indtastede værdier.</translation>
     </message>
     <message>
         <source>%1; its corner opens %2</source>
@@ -97304,6 +113810,301 @@ Accept holder %1 uden dem; Annuller tager det tilbage.</translation>
     <message>
         <source>Remote: %1</source>
         <translation>Fjernbetjent: %1</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::symbols::SymbolBrowser</name>
+    <message>
+        <source>Add Symbol</source>
+        <translation>Tilføj symbol</translation>
+    </message>
+    <message>
+        <source>Search Symbols</source>
+        <translation>Søg efter symboler</translation>
+    </message>
+    <message>
+        <source>Finds symbols by name, group and search words</source>
+        <translation>Finder symboler på navn, gruppe og søgeord</translation>
+    </message>
+    <message>
+        <source>The library or the group whose symbols are listed</source>
+        <translation>Biblioteket eller gruppen, hvis symboler vises</translation>
+    </message>
+    <message>
+        <source>Closes the card; the symbols placed stay</source>
+        <translation>Lukker kortet; de placerede symboler bliver</translation>
+    </message>
+    <message>
+        <source>All Symbols</source>
+        <translation>Alle symboler</translation>
+    </message>
+    <message>
+        <source>There are no symbols here yet.</source>
+        <translation>Der er ingen symboler her endnu.</translation>
+    </message>
+    <message>
+        <source>No symbol matches the search.</source>
+        <translation>Ingen symboler passer til søgningen.</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::symbols::SymbolExportCard</name>
+    <message>
+        <source>Export as Symbol</source>
+        <translation>Eksportér som symbol</translation>
+    </message>
+    <message>
+        <source>The selection as the symbol, with its base point</source>
+        <translation>Markeringen som symbol med dets basispunkt</translation>
+    </message>
+    <message>
+        <source>The symbol&apos;s name in its library</source>
+        <translation>Symbolets navn i biblioteket</translation>
+    </message>
+    <message>
+        <source>Name</source>
+        <translation>Navn</translation>
+    </message>
+    <message>
+        <source>A group of the library or a new one; / makes a subgroup</source>
+        <translation>En gruppe i biblioteket eller en ny; / opretter en undergruppe</translation>
+    </message>
+    <message>
+        <source>Group</source>
+        <translation>Gruppe</translation>
+    </message>
+    <message>
+        <source>Other words the symbol is found by</source>
+        <translation>Andre ord, som symbolet findes på</translation>
+    </message>
+    <message>
+        <source>Search Words</source>
+        <translation>Søgeord</translation>
+    </message>
+    <message>
+        <source>The point the symbol is placed by; click another one in the view</source>
+        <translation>Punktet, symbolet placeres efter; klik på et andet i visningen</translation>
+    </message>
+    <message>
+        <source>Base Point</source>
+        <translation>Basispunkt</translation>
+    </message>
+    <message>
+        <source>True Size</source>
+        <translation>Sand størrelse</translation>
+    </message>
+    <message>
+        <source>Paper Size</source>
+        <translation>Papirstørrelse</translation>
+    </message>
+    <message>
+        <source>True Size follows the drawing&apos;s scale; Paper Size is the same on paper at every scale</source>
+        <translation>Sand størrelse følger tegningens målestok; Papirstørrelse er den samme på papiret i alle målestokke</translation>
+    </message>
+    <message>
+        <source>Size</source>
+        <translation>Størrelse</translation>
+    </message>
+    <message>
+        <source>This Design keeps it in the design&apos;s file, My Library on this computer for every design</source>
+        <translation>Dette design gemmer det i designets fil, Mit bibliotek på denne computer til alle designs</translation>
+    </message>
+    <message>
+        <source>Save To</source>
+        <translation>Gem i</translation>
+    </message>
+    <message>
+        <source>Saves the symbol; what is drawn stays as it is</source>
+        <translation>Gemmer symbolet; det tegnede forbliver, som det er</translation>
+    </message>
+    <message>
+        <source>Closes the card without saving a symbol</source>
+        <translation>Lukker kortet uden at gemme et symbol</translation>
+    </message>
+    <message>
+        <source>The selection cannot be a symbol.</source>
+        <translation>Markeringen kan ikke være et symbol.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n object(s) selected</source>
+        <translation>
+            <numerusform>%n objekt valgt</numerusform>
+            <numerusform>%n objekter valgt</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n that cannot be in a symbol left out</source>
+        <translation>
+            <numerusform>%n, der ikke kan indgå i et symbol, er udeladt</numerusform>
+            <numerusform>%n, der ikke kan indgå i et symbol, er udeladt</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>The point clicked</source>
+        <translation>Det klikkede punkt</translation>
+    </message>
+    <message>
+        <source>The block&apos;s own</source>
+        <translation>Blokkens eget</translation>
+    </message>
+    <message>
+        <source>Middle of the selection</source>
+        <translation>Midten af markeringen</translation>
+    </message>
+    <message>
+        <source>Type a name for the symbol.</source>
+        <translation>Skriv et navn til symbolet.</translation>
+    </message>
+    <message>
+        <source>%1 has a symbol named %2 already. Replace it?</source>
+        <translation>%1 har allerede et symbol med navnet %2. Vil du erstatte det?</translation>
+    </message>
+    <message>
+        <source>The symbols placed from it stay as they are until Update from Library.</source>
+        <translation>Symbolerne, der er placeret fra det, forbliver, som de er, indtil Opdatér fra biblioteket.</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::symbols::SymbolLibraryDialog</name>
+    <message>
+        <source>Symbol Library</source>
+        <translation>Symbolbibliotek</translation>
+    </message>
+    <message>
+        <source>Search Symbols</source>
+        <translation>Søg efter symboler</translation>
+    </message>
+    <message>
+        <source>Finds symbols by name, group and search words</source>
+        <translation>Finder symboler på navn, gruppe og søgeord</translation>
+    </message>
+    <message>
+        <source>Name</source>
+        <translation>Navn</translation>
+    </message>
+    <message>
+        <source>Size</source>
+        <translation>Størrelse</translation>
+    </message>
+    <message>
+        <source>Search Words</source>
+        <translation>Søgeord</translation>
+    </message>
+    <message>
+        <source>Edit…</source>
+        <translation>Redigér…</translation>
+    </message>
+    <message>
+        <source>Changes the name, the group and the search words</source>
+        <translation>Ændrer navnet, gruppen og søgeordene</translation>
+    </message>
+    <message>
+        <source>Delete</source>
+        <translation>Slet</translation>
+    </message>
+    <message>
+        <source>Deletes the selected symbols from their library; those placed stay</source>
+        <translation>Sletter de valgte symboler fra deres bibliotek; de placerede bliver</translation>
+    </message>
+    <message>
+        <source>Copy to This Design</source>
+        <translation>Kopiér til dette design</translation>
+    </message>
+    <message>
+        <source>Copies the selected symbols into the design&apos;s own library</source>
+        <translation>Kopierer de valgte symboler til designets eget bibliotek</translation>
+    </message>
+    <message>
+        <source>Copy to My Library</source>
+        <translation>Kopiér til Mit bibliotek</translation>
+    </message>
+    <message>
+        <source>Copies the selected symbols into this computer&apos;s library for every design</source>
+        <translation>Kopierer de valgte symboler til denne computers bibliotek til alle designs</translation>
+    </message>
+    <message>
+        <source>Export Library…</source>
+        <translation>Eksportér bibliotek…</translation>
+    </message>
+    <message>
+        <source>Writes the library of the selection as one file</source>
+        <translation>Skriver det valgte bibliotek som én fil</translation>
+    </message>
+    <message>
+        <source>Import Library…</source>
+        <translation>Importér bibliotek…</translation>
+    </message>
+    <message>
+        <source>Reads a library file into the library of the selection</source>
+        <translation>Læser en biblioteksfil ind i det valgte bibliotek</translation>
+    </message>
+    <message>
+        <source>Paper Size</source>
+        <translation>Papirstørrelse</translation>
+    </message>
+    <message>
+        <source>True Size</source>
+        <translation>Sand størrelse</translation>
+    </message>
+    <message numerus="yes">
+        <source>Delete %n symbol(s) from My Library? This cannot be undone.</source>
+        <translation>
+            <numerusform>Vil du slette %n symbol fra Mit bibliotek? Dette kan ikke fortrydes.</numerusform>
+            <numerusform>Vil du slette %n symboler fra Mit bibliotek? Dette kan ikke fortrydes.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>%1 has a symbol named %2 already.</source>
+        <translation>%1 har allerede et symbol med navnet %2.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%1 already has %n of these symbols.</source>
+        <translation>
+            <numerusform>%1 har allerede %n af disse symboler.</numerusform>
+            <numerusform>%1 har allerede %n af disse symboler.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Replace</source>
+        <translation>Erstat</translation>
+    </message>
+    <message>
+        <source>Keep Both</source>
+        <translation>Behold begge</translation>
+    </message>
+    <message>
+        <source>Skip</source>
+        <translation>Spring over</translation>
+    </message>
+    <message>
+        <source>Export Library</source>
+        <translation>Eksportér bibliotek</translation>
+    </message>
+    <message>
+        <source>Import Library</source>
+        <translation>Importér bibliotek</translation>
+    </message>
+    <message>
+        <source>The library file could not be read.</source>
+        <translation>Biblioteksfilen kunne ikke læses.</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::symbols::SymbolList</name>
+    <message>
+        <source>Paper Size</source>
+        <translation>Papirstørrelse</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::symbols::SymbolSearch</name>
+    <message>
+        <source>Search Symbols</source>
+        <translation>Søg efter symboler</translation>
+    </message>
+    <message>
+        <source>Finds symbols by name, group and search words; Enter puts one on the pointer</source>
+        <translation>Finder symboler på navn, gruppe og søgeord; Enter sætter et på markøren</translation>
     </message>
 </context>
 </TS>

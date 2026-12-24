@@ -2,6 +2,7 @@
 #include "mitcad/geometry/brep_import.hpp"
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <cstddef>
@@ -14,7 +15,9 @@
 #include <limits>
 #include <map>
 #include <memory>
+#include <mutex>
 #include <new>
+#include <optional>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -168,11 +171,37 @@ struct BuildClock {
   int blends = 0;
   double blend_seconds = 0.0;
   double loops = 0.0;
+  // What the walk's projections took (mitcad#6072), and how many of its
+  // loop starts were found from the surface's poles.
+  ShapeAnalysis_Surface::StepCounts walk;
+  int starts_at_poles = 0;
 };
 thread_local BuildClock build_clock;
 // Whether a rolling-ball blend's walk on this thread is being timed: the
 // blends made inside it are counted, their time is in its own.
 thread_local bool timing_blend = false;
+
+// Adds to `sum` what this thread's projections onto free-form surfaces took
+// while it lives (OCCT port patch 6072).
+class CountedSteps {
+public:
+  explicit CountedSteps(ShapeAnalysis_Surface::StepCounts& sum) : m_sum(sum) {}
+  CountedSteps(const CountedSteps&) = delete;
+  CountedSteps& operator=(const CountedSteps&) = delete;
+  ~CountedSteps() {
+    const ShapeAnalysis_Surface::StepCounts& now = ShapeAnalysis_Surface::ThreadStepCounts();
+    m_sum.Steps += now.Steps - m_start.Steps;
+    m_sum.Near += now.Near - m_start.Near;
+    m_sum.NearOnKnotLine += now.NearOnKnotLine - m_start.NearOnKnotLine;
+    m_sum.Whole += now.Whole - m_start.Whole;
+    m_sum.WholeOnKnotLine += now.WholeOnKnotLine - m_start.WholeOnKnotLine;
+    m_sum.WholeAfterNewton += now.WholeAfterNewton - m_start.WholeAfterNewton;
+  }
+
+private:
+  ShapeAnalysis_Surface::StepCounts& m_sum;
+  ShapeAnalysis_Surface::StepCounts m_start = ShapeAnalysis_Surface::ThreadStepCounts();
+};
 
 double seconds_since(std::chrono::steady_clock::time_point start) {
   return std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
@@ -1120,10 +1149,11 @@ TopoDS_Edge collapsed_side_edge(const TopoDS_Face& face, const TopoDS_Vertex& ve
 // a B-spline surface of hundreds of spans holding tens of thousands of
 // points), and only then steps along the edge from point to point. Here
 // the face's loops are walked instead, edge after edge: the walk starts
-// once per loop with that search and continues from the parameters where
-// the previous edge ended, each point found from its neighbour's (healing's
-// own step, ShapeAnalysis_Surface::NextValueOfUV), at as many points as
-// healing takes (ShapeConstruct_ProjectCurveOnSurface: 23, more on a curve
+// once per loop with a search and continues from the parameters where the
+// previous edge ended, each point found from its neighbour's (healing's own
+// step, ShapeAnalysis_Surface::NextValueOfUV, which looks near the point
+// before where Newton is not tried or fails, OCCT port patch 6072), at as
+// many points as healing takes (ShapeConstruct_ProjectCurveOnSurface: 23, more on a curve
 // of many spans), and a curve through them is given to the edge where it
 // stays on its points' curve between them within the build's tolerance.
 // Edges the walk cannot follow (off the surface, the curve between the
@@ -1158,6 +1188,63 @@ int walk_samples(const Handle(Geom_Curve)& curve, double first, double last) {
   return count;
 }
 
+// The parameters on the surface of a loop's first point: down to the
+// surface from the poles nearest to it (a B-spline's pole lies near the
+// surface at its Greville abscissae; reading the poles costs a small part of
+// the search of a grid of the whole surface, mitcad#6072), taken where that
+// ends within `within` of the point; else by the search of the whole surface.
+gp_Pnt2d start_on_surface(const Handle(ShapeAnalysis_Surface)& surface, const gp_Pnt& p, double tol, double within,
+                          double& gap) {
+  const Handle(Geom_BSplineSurface) spline = Handle(Geom_BSplineSurface)::DownCast(surface->Surface());
+  if (!spline.IsNull() && !spline->IsUPeriodic() && !spline->IsVPeriodic()) {
+    constexpr std::size_t kStarts = 4;
+    std::array<double, kStarts> square{};
+    square.fill(std::numeric_limits<double>::infinity());
+    std::array<std::pair<int, int>, kStarts> nearest{};
+    for (int i = 1; i <= spline->NbUPoles(); ++i) {
+      for (int j = 1; j <= spline->NbVPoles(); ++j) {
+        double d = spline->Pole(i, j).SquareDistance(p);
+        std::pair<int, int> pole{i, j};
+        for (std::size_t k = 0; k < kStarts; ++k) {
+          if (d < square[k]) {
+            std::swap(d, square[k]);
+            std::swap(pole, nearest[k]);
+          }
+        }
+      }
+    }
+    const auto greville = [](const NCollection_Array1<double>& knots, int degree, int pole) {
+      double sum = 0.0;
+      for (int k = 1; k <= degree; ++k) {
+        sum += knots.Value(knots.Lower() + pole - 1 + k);
+      }
+      return sum / degree;
+    };
+    const NCollection_Array1<double>& u_knots = spline->UKnotSequence();
+    const NCollection_Array1<double>& v_knots = spline->VKnotSequence();
+    gp_Pnt2d best;
+    double found = std::numeric_limits<double>::infinity();
+    for (std::size_t k = 0; k < kStarts && found > tol && std::isfinite(square[k]); ++k) {
+      const gp_Pnt2d from(greville(u_knots, spline->UDegree(), nearest[k].first),
+                          greville(v_knots, spline->VDegree(), nearest[k].second));
+      gp_Pnt2d uv;
+      const double d = surface->NearValueOfUV(from, p, tol, uv);
+      if (d < found) {
+        found = d;
+        best = uv;
+      }
+    }
+    if (found <= within) {
+      ++build_clock.starts_at_poles;
+      gap = found;
+      return best;
+    }
+  }
+  const gp_Pnt2d uv = surface->ValueOfUV(p, tol);
+  gap = surface->Gap();
+  return uv;
+}
+
 // The curve on the face of an edge whose 3D curve runs from `start` (its
 // parameters on the surface where the walk arrives at the edge's first
 // point in the loop, or none) along the loop; `end`: set to where it ends
@@ -1185,22 +1272,28 @@ Handle(Geom2d_Curve) walked_curve(const TopoDS_Edge& edge, const Handle(ShapeAna
     points[static_cast<std::size_t>(i)].first = i == n - 1 ? last : first + (last - first) * i / (n - 1);
   }
   double gap = tol;
+  // A point found near the one before is taken within a distance the walk's
+  // points have anyway: ten times the tolerance, or twice the point
+  // before's, at most `off`. The whole surface is searched only where there
+  // is none (mitcad#6072).
+  const auto taken_within = [off, tol](double before) { return std::min(off, std::max(10.0 * tol, 2.0 * before)); };
+  double widest = 0.0;
   for (std::size_t k = 0; k < points.size(); ++k) {
     const std::size_t i = forward ? k : points.size() - 1 - k;
     const gp_Pnt p = curve->Value(points[i].first);
-    if (k == 0) {
-      points[i].second = start != nullptr
-                             ? surface->NextValueOfUV(*start, p, tol, Precision::Confusion() + 1000.0 * gap)
-                             : surface->ValueOfUV(p, tol);
+    if (k == 0 && start == nullptr) {
+      points[i].second = start_on_surface(surface, p, tol, 10.0 * tol, gap);
     } else {
-      points[i].second =
-          surface->NextValueOfUV(points[forward ? i - 1 : i + 1].second, p, tol, Precision::Confusion() + 1000.0 * gap);
+      const gp_Pnt2d before = k == 0 ? *start : points[forward ? i - 1 : i + 1].second;
+      points[i].second = surface->NextValueOfUV(before, p, tol, Precision::Confusion() + 1000.0 * gap,
+                                                taken_within(gap));
+      gap = surface->Gap();
     }
-    gap = surface->Gap();
     // (Negative: not found.)
     if (!(gap >= 0.0 && gap <= off)) {
       return nullptr;
     }
+    widest = std::max(widest, gap);
   }
   end = (forward ? points.back() : points.front()).second;
   ended = true;
@@ -1227,7 +1320,8 @@ Handle(Geom2d_Curve) walked_curve(const TopoDS_Edge& edge, const Handle(ShapeAna
     for (std::size_t i = 0; i + 1 < points.size(); ++i) {
       const double t = 0.5 * (points[i].first + points[i + 1].first);
       const gp_Pnt2d foot =
-          surface->NextValueOfUV(points[i].second, curve->Value(t), tol, Precision::Confusion() + 1000.0 * off);
+          surface->NextValueOfUV(points[i].second, curve->Value(t), tol, Precision::Confusion() + 1000.0 * off,
+                                 taken_within(widest));
       if (!(surface->Gap() >= 0.0 && surface->Gap() <= off)) {
         return nullptr;
       }
@@ -1249,17 +1343,173 @@ Handle(Geom2d_Curve) walked_curve(const TopoDS_Edge& edge, const Handle(ShapeAna
   return nullptr;
 }
 
-// Gives the edges of the (forward) face on `surface` that have no curve on
-// it their curves on it, walking its loops (above); returns how many.
-int walk_face_curves(const TopoDS_Face& face, const Handle(Geom_Surface)& surface, double tol) {
+} // namespace
+
+// The curves the walk gave the edges of faces, by the faces' content
+// (mitcad#6072): a body built again (healed again another way, or the copy
+// of it a part's feature history starts from) takes them where its face is
+// the same, instead of walking it again.
+struct WalkedFaces {
+  // The two 64-bit hashes of a face's data and of its edges as built.
+  using Key = std::array<std::uint64_t, 2>;
+  // What the walk gave the edges of a face's wires, in their order (null
+  // where it gave none).
+  using Curves = std::vector<Handle(Geom2d_Curve)>;
+
+  std::optional<Curves> find(const Key& key) const {
+    const std::lock_guard<std::mutex> lock(m_mutex);
+    const auto at = m_faces.find(key);
+    return at == m_faces.end() ? std::nullopt : std::optional<Curves>(at->second);
+  }
+
+  void keep(const Key& key, Curves curves) {
+    const std::lock_guard<std::mutex> lock(m_mutex);
+    m_faces.emplace(key, std::move(curves));
+  }
+
+private:
+  mutable std::mutex m_mutex;
+  std::map<Key, Curves> m_faces;
+};
+
+std::shared_ptr<WalkedFaces> walked_faces() { return std::make_shared<WalkedFaces>(); }
+
+namespace {
+
+// The keys of the body's faces by their data (reuse::body_keys, below);
+// none where a face's data refers to parts that are not there.
+std::vector<std::optional<WalkedFaces::Key>> stored_face_keys(const Body& body);
+
+// The face's key in WalkedFaces: its data's, the tolerance walked with, and
+// its edges as they were built (their ranges, tolerances and directions,
+// whether they have a curve on the face already, and points along them), so
+// that a face whose edges its neighbours changed is walked for itself.
+WalkedFaces::Key walked_key(const WalkedFaces::Key& stored, const TopoDS_Face& face, double tol) {
+  WalkedFaces::Key key = stored;
+  const auto add = [&key](double value) {
+    std::uint64_t bits = 0;
+    if (value != 0.0) {
+      std::memcpy(&bits, &value, sizeof bits);
+    }
+    for (std::size_t k = 0; k < key.size(); ++k) {
+      std::uint64_t x = (key[k] ^ bits) + 0x9e3779b97f4a7c15ULL * (k + 1);
+      x = (x ^ (x >> 30)) * 0xbf58476d1ce4e5b9ULL;
+      x = (x ^ (x >> 27)) * 0x94d049bb133111ebULL;
+      key[k] = x ^ (x >> 31);
+    }
+  };
+  const auto add_point = [&add](const gp_Pnt& p) {
+    add(p.X());
+    add(p.Y());
+    add(p.Z());
+  };
+  add(tol);
+  for (TopoDS_Iterator w(face); w.More(); w.Next()) {
+    add(-1.0);
+    for (TopoDS_Iterator e(w.Value()); e.More(); e.Next()) {
+      if (e.Value().ShapeType() != TopAbs_EDGE) {
+        continue;
+      }
+      const TopoDS_Edge& edge = TopoDS::Edge(e.Value());
+      add(edge.Orientation() == TopAbs_REVERSED ? 2.0 : 1.0);
+      add(BRep_Tool::Degenerated(edge) ? 2.0 : 1.0);
+      add(BRep_Tool::Tolerance(edge));
+      double first = 0.0;
+      double last = 0.0;
+      const Handle(Geom_Curve) curve = BRep_Tool::Curve(edge, first, last);
+      add(first);
+      add(last);
+      if (!curve.IsNull() && last > first && std::isfinite(first) && std::isfinite(last)) {
+        constexpr int kPoints = 9;
+        for (int i = 0; i < kPoints; ++i) {
+          add_point(curve->Value(first + (last - first) * i / (kPoints - 1)));
+        }
+      }
+      double a = 0.0;
+      double b = 0.0;
+      const Handle(Geom2d_Curve) known = BRep_Tool::CurveOnSurface(edge, face, a, b);
+      add(known.IsNull() ? 1.0 : 2.0);
+      if (!known.IsNull()) {
+        for (const double t : {a, b}) {
+          const gp_Pnt2d q = known->Value(t);
+          add(q.X());
+          add(q.Y());
+        }
+      }
+    }
+  }
+  return key;
+}
+
+// The curves on the face of its wires' edges, in their order: of those that
+// had none before the walk (`had`), copies; null for the others.
+WalkedFaces::Curves curves_given(const TopoDS_Face& face, const std::vector<bool>& had) {
+  WalkedFaces::Curves curves;
+  std::size_t index = 0;
+  for (TopoDS_Iterator w(face); w.More(); w.Next()) {
+    for (TopoDS_Iterator e(w.Value()); e.More(); e.Next()) {
+      Handle(Geom2d_Curve) copy;
+      if (e.Value().ShapeType() == TopAbs_EDGE && index < had.size() && !had[index]) {
+        double a = 0.0;
+        double b = 0.0;
+        const Handle(Geom2d_Curve) curve = BRep_Tool::CurveOnSurface(TopoDS::Edge(e.Value()), face, a, b);
+        if (!curve.IsNull()) {
+          copy = Handle(Geom2d_Curve)::DownCast(curve->Copy());
+        }
+      }
+      curves.push_back(copy);
+      ++index;
+    }
+  }
+  return curves;
+}
+
+// Whether each edge of the face's wires, in their order, has a curve on it.
+std::vector<bool> edges_with_curves(const TopoDS_Face& face) {
+  std::vector<bool> with;
+  for (TopoDS_Iterator w(face); w.More(); w.Next()) {
+    for (TopoDS_Iterator e(w.Value()); e.More(); e.Next()) {
+      double a = 0.0;
+      double b = 0.0;
+      with.push_back(e.Value().ShapeType() == TopAbs_EDGE &&
+                     !BRep_Tool::CurveOnSurface(TopoDS::Edge(e.Value()), face, a, b).IsNull());
+    }
+  }
+  return with;
+}
+
+// Gives the edges of the face's wires the curves of `curves`, copies;
+// returns how many.
+int give_curves(const TopoDS_Face& face, const WalkedFaces::Curves& curves) {
+  BRep_Builder builder;
+  int given = 0;
+  std::size_t index = 0;
+  for (TopoDS_Iterator w(face); w.More(); w.Next()) {
+    for (TopoDS_Iterator e(w.Value()); e.More() && index < curves.size(); e.Next(), ++index) {
+      if (!curves[index].IsNull()) {
+        builder.UpdateEdge(TopoDS::Edge(e.Value()), Handle(Geom2d_Curve)::DownCast(curves[index]->Copy()), face, 0.0);
+        ++given;
+      }
+    }
+  }
+  return given;
+}
+
+// Whether the walk may give the edges of a face on the surface their curves
+// on it (above); closed within the tolerance and singular ones it finds out.
+bool walkable(const Handle(Geom_Surface)& surface) {
   const GeomAbs_SurfaceType type = GeomAdaptor_Surface(surface).GetType();
   if (type != GeomAbs_BSplineSurface && type != GeomAbs_BezierSurface && type != GeomAbs_SurfaceOfExtrusion &&
       type != GeomAbs_OffsetSurface) {
-    return 0;
+    return false;
   }
-  if (surface->IsUPeriodic() || surface->IsVPeriodic() || surface->IsUClosed() || surface->IsVClosed()) {
-    return 0;
-  }
+  return !surface->IsUPeriodic() && !surface->IsVPeriodic() && !surface->IsUClosed() && !surface->IsVClosed();
+}
+
+// Gives the edges of the (forward) face on `surface`, a walkable one, that
+// have no curve on it their curves on it, walking its loops (above);
+// returns how many.
+int walk_face_curves(const TopoDS_Face& face, const Handle(Geom_Surface)& surface, double tol) {
   int given = 0;
   try {
     const Handle(ShapeAnalysis_Surface) analysis = new ShapeAnalysis_Surface(surface);
@@ -2121,6 +2371,10 @@ TopoDS_Shape build_topology(const Body& body, const BuildOptions& options, Build
       preset != nullptr ? &surface_needed : nullptr);
   build_clock.surfaces += seconds_since(clock_start);
   const double tol = options.tolerance;
+  std::vector<std::optional<WalkedFaces::Key>> face_keys(body.faces.size());
+  if (options.fix && options.walked) {
+    face_keys = stored_face_keys(body);
+  }
   BRep_Builder builder;
 
   if (body.vertices.size() % 4 != 0) {
@@ -2864,9 +3118,29 @@ TopoDS_Shape build_topology(const Body& body, const BuildOptions& options, Build
     }
     // Its edges' curves on it where healing would search the whole surface
     // for them (mitcad#4954).
-    if (options.fix) {
+    // (Or those it was given when it was walked before, mitcad#6072.)
+    if (options.fix && walkable(surface)) {
       const auto walk_start = std::chrono::steady_clock::now();
-      report.walked_curves += walk_face_curves(face, surface, tol);
+      const CountedSteps counted(build_clock.walk);
+      std::optional<WalkedFaces::Key> key;
+      std::optional<WalkedFaces::Curves> before;
+      if (options.walked && face_keys[i]) {
+        key = walked_key(*face_keys[i], face, tol);
+        before = options.walked->find(*key);
+      }
+      if (before) {
+        const int given = give_curves(face, *before);
+        report.walked_curves += given;
+        report.walked_before += given;
+      } else {
+        const std::vector<bool> had = key ? edges_with_curves(face) : std::vector<bool>();
+        const int given = walk_face_curves(face, surface, tol);
+        report.walked_curves += given;
+        // (Kept also where it gave none: healing's, as before.)
+        if (key) {
+          options.walked->keep(*key, curves_given(face, had));
+        }
+      }
       build_clock.loops += seconds_since(walk_start);
     }
     if (f.reversed) {
@@ -3048,12 +3322,15 @@ TopoDS_Shape orient_solids(const TopoDS_Shape& shape) {
 
 // OCCT's progress of the build passed on to BuildOptions::progress, each
 // time it has advanced by a ten-thousandth of the work (ShapeFix advances
-// face by face). It never asks to stop.
+// face by face). It asks to stop once BuildOptions::stopped says so.
 class Advance final : public Message_ProgressIndicator {
 public:
-  explicit Advance(const std::function<void()>& progress) : m_progress(progress) {}
+  Advance(const std::function<void()>& progress, const std::function<bool()>& stopped)
+      : m_progress(progress), m_stopped(stopped) {}
 
 protected:
+  bool UserBreak() override { return m_stopped && m_stopped(); }
+
   void Show(const Message_ProgressScope&, const bool) override {
     // (Called under the indicator's lock, never at once.)
     const double position = GetPosition();
@@ -3066,6 +3343,7 @@ protected:
 private:
   static constexpr double kStep = 1e-4;
   const std::function<void()>& m_progress;
+  const std::function<bool()>& m_stopped;
   double m_shown = 0.0;
 };
 
@@ -3132,9 +3410,13 @@ TopoDS_Shape heal(const TopoDS_Shape& shape, const BuildOptions& options, bool i
   }
   occ::handle<Message_ProgressIndicator> advance;
   if (options.progress) {
-    advance = new Advance(options.progress);
+    advance = new Advance(options.progress, options.stopped);
   }
   fix->Perform(Message_ProgressIndicator::Start(advance));
+  if (options.stopped && options.stopped()) {
+    // (Healed in part; the build ends without a shape, `build_into`.)
+    throw std::runtime_error("the build was stopped");
+  }
   geometry::detail::fail_occt_allocation_if_asked("heal");
   if (context != nullptr) {
     *context = fix->Context();
@@ -3398,6 +3680,21 @@ void face_parts(const Body& body, std::size_t face, std::vector<std::uint32_t>& 
 }
 
 } // namespace reuse
+
+namespace {
+
+std::vector<std::optional<WalkedFaces::Key>> stored_face_keys(const Body& body) {
+  const reuse::BodyKeys keys = reuse::body_keys(body);
+  std::vector<std::optional<WalkedFaces::Key>> out(keys.faces.size());
+  for (std::size_t i = 0; i < out.size(); ++i) {
+    if (keys.face_ok[i]) {
+      out[i] = WalkedFaces::Key{keys.faces[i].a, keys.faces[i].b};
+    }
+  }
+  return out;
+}
+
+} // namespace
 
 struct Healed {
   // The body built (it keeps the parts below alive).
@@ -4048,7 +4345,11 @@ public:
     }
     m_report.build_steps = text;
     if (m_on) {
-      std::fprintf(stderr, "brep build trace: a body of %zu stored faces: %s\n", m_faces, text.c_str());
+      // In one write: the C library hands a formatted line to standard error
+      // in pieces, and other threads' trace lines came between them.
+      const std::string line =
+          "brep build trace: a body of " + std::to_string(m_faces) + " stored faces: " + text + "\n";
+      std::fwrite(line.data(), 1, line.size(), stderr);
       std::fflush(stderr);
     }
   }
@@ -4072,8 +4373,31 @@ std::string clock_text(const BuildClock& clock) {
   return text;
 }
 
+// What the projections of points onto free-form surfaces took, by the walk
+// of the faces' loops or by healing (mitcad#6072): the points found from
+// the one before, those of them found near it where Newton was not tried or
+// failed, and the searches of the whole surface by their reason (`asked`:
+// what the others are).
+std::string steps_text(const char* whose, const ShapeAnalysis_Surface::StepCounts& counts, const char* asked) {
+  char text[400];
+  std::snprintf(text, sizeof text,
+                "%s: %d points from the one before, %d of them near it without Newton (%d from a knot line of a C0 "
+                "surface, %d after Newton failed); %d searches of a whole surface (%d from a knot line of a C0 "
+                "surface, %d after Newton failed, %d %s)",
+                whose, counts.Steps, counts.Near, counts.NearOnKnotLine, counts.Near - counts.NearOnKnotLine,
+                counts.Whole, counts.WholeOnKnotLine, counts.WholeAfterNewton,
+                counts.Whole - counts.WholeOnKnotLine - counts.WholeAfterNewton, asked);
+  return text;
+}
+
 // build_body without its check of the memory.
-void build_into(const Body& body, const BuildOptions& options, BuildResult& result) {
+void build_into(const Body& body, const BuildOptions& asked_options, BuildResult& result) {
+  // The faces walked are kept for the body's further builds below, by the
+  // caller's memory of them where it gives one (mitcad#6072).
+  BuildOptions options = asked_options;
+  if (options.fix && !options.walked) {
+    options.walked = walked_faces();
+  }
   BuildReport& report = result.report;
   BuildTrace trace(body.faces.size(), report);
   build_clock = BuildClock{};
@@ -4103,9 +4427,17 @@ void build_into(const Body& body, const BuildOptions& options, BuildResult& resu
     trace.note(clock_text(build_clock));
     if (options.fix) {
       trace.note(std::to_string(report.walked_curves) + " curves on faces walked; " + projections_text(shape));
+      if (report.walked_before > 0) {
+        trace.note(std::to_string(report.walked_before) + " of the walked curves from the same faces walked before");
+      }
+      trace.note(steps_text("the walk", build_clock.walk, "for a loop's start") + ", " +
+                 std::to_string(build_clock.starts_at_poles) + " starts found from the surface's poles");
       trace.mark("counted");
     }
     if (options.fix) {
+      const ShapeAnalysis_Surface::StepCounts walked = build_clock.walk;
+      ShapeAnalysis_Surface::StepCounts healing;
+      std::optional<CountedSteps> counted(healing);
       // Two of ShapeFix's repairs leave some bodies invalid; they are
       // healed again without them when the first healing leaves them
       // invalid:
@@ -4242,6 +4574,15 @@ void build_into(const Body& body, const BuildOptions& options, BuildResult& resu
           note(report, "healed again with the faces of each shell oriented alike");
         }
       }
+      // (The walks of the further builds are the walk's, not healing's.)
+      counted.reset();
+      healing.Steps -= build_clock.walk.Steps - walked.Steps;
+      healing.Near -= build_clock.walk.Near - walked.Near;
+      healing.NearOnKnotLine -= build_clock.walk.NearOnKnotLine - walked.NearOnKnotLine;
+      healing.Whole -= build_clock.walk.Whole - walked.Whole;
+      healing.WholeOnKnotLine -= build_clock.walk.WholeOnKnotLine - walked.WholeOnKnotLine;
+      healing.WholeAfterNewton -= build_clock.walk.WholeAfterNewton - walked.WholeAfterNewton;
+      trace.note(steps_text("healing", healing, "for an edge's end or another point"));
       if (valid) {
         report.valid = true;
       } else {

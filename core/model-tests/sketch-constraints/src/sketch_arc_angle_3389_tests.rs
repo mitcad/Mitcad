@@ -187,9 +187,26 @@ fn a_changed_sweep_moves_the_end_across_180_degrees_both_ways() {
 }
 
 #[test]
-fn a_sweep_outside_0_to_360_degrees_or_on_another_curve_is_refused() {
+fn a_sweep_outside_0_to_360_degrees_is_taken_modulo_a_turn() {
+    // Normalized as every angle (mitcad#5804): 400 degrees holds 40, -30
+    // holds 330.
+    for (value, holds) in [("400 deg", 40.0), ("-30 deg", 330.0)] {
+        let (mut d, arc) = arc(90.0);
+        command(
+            &mut d,
+            json!({"cmd": "sketch.add_dimension", "sketch": "F1",
+                   "dimension": {"type": "arc_angle", "arc": arc}, "value": value}),
+        );
+        let s = sketch(&d);
+        assert_close(sweep(&s, &arc), f64::to_radians(holds), value);
+        assert_eq!(s["dof"], 0, "{value}: the sweep holds the end");
+    }
+}
+
+#[test]
+fn a_sweep_that_comes_to_0_degrees_or_on_another_curve_is_refused() {
     let (mut d, arc) = arc(90.0);
-    for value in ["0 deg", "360 deg", "400 deg", "-30 deg"] {
+    for value in ["0 deg", "360 deg", "720 deg", "-360 deg"] {
         let e = rejected(
             &mut d,
             json!({"cmd": "sketch.add_dimension", "sketch": "F1",

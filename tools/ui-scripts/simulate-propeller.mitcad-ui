@@ -1,0 +1,135 @@
+# SPDX-License-Identifier: MIT
+# Propeller studies in the Simulate workspace (mitcad#6074, mitcad#6123,
+# app/COMMANDS.md "The Simulate workspace: propeller studies" and "The
+# Simulate workspace: flow studies"), the input script of
+# tools/ui-simulate-propeller-test.sh,
+# tools/ui-windows-simulate-propeller-test.ps1 and
+# tools/ui-macos-simulate-propeller-test.sh, run in the Floating and the
+# Docked layout on tools/ui-scripts/simulate-propeller.json (a two-bladed
+# propeller whose pitch is the parameter Pitch), in a 1280 x 800 window:
+#
+#   1. the Propeller tab and New Study: Propeller1 of the type propeller,
+#      without supports, loads or a mesh;
+#   2. Propeller Operating Point: the blades as read, 6000 rpm, a row of the
+#      sections shown on the blade; Solve;
+#   3. Propeller Results: the numbers, the curve, the thrust's arrow, the
+#      blades by the angle of attack; Pitch added to the study's design
+#      parameters, the result kept, Pitch changed to 120 mm: solved again;
+#   4. Compare Results: both side by side in the table and the chart, Use
+#      These Values puts 150 mm back.
+# A parameter range has a test of its own (simulate-propeller-range).
+expect-ever 'View area' 30
+window-resize 1280 800
+wait-idle
+command view.fit
+wait-idle
+
+# 1. The Propeller tab, New Study of every body.
+mark
+workspace SIMULATE
+wait-log '^Ribbon tab shown: SIMULATE_'
+wait-idle
+mark
+ribbon-tab SIMULATE_PROPELLER
+wait-log '^Ribbon tab shown: SIMULATE_PROPELLER$'
+wait-idle
+expect-ever '^Ribbon group SIMULATE_PROPELLER/STUDY buttons: simulate[.]new_study, simulate[.]propeller_point, simulate[.]flow_parameters' 30
+expect-command-enabled simulate.propeller_point false
+expect-command-enabled simulate.propeller_results false
+mark
+command simulate.new_study
+wait-log '^Command New Study started'
+key Return
+wait-log '^Simulation study added: Propeller1$'
+wait-log '^Simulation study type of Propeller1: propeller$'
+expect-command-enabled simulate.propeller_point true
+expect-command-enabled simulate.propeller_results false
+expect-command-tooltip simulate.fixed ': a flow study takes no supports or loads$'
+expect-command-tooltip simulate.mesh_settings ': a flow study has no element mesh$'
+
+# 2. The operating point: the blades read before any solve.
+mark
+command simulate.propeller_point
+wait-log '^Command Propeller Operating Point started'
+wait-log '^Propeller blades of Propeller1: 2 blades, clockwise, [0-9]+ sections$' 60
+wait-log '^Panel Propeller Operating Point table blades: Blades: 2; Diameter: 255.mm; Blade start: '
+type-in '^Panel Propeller Operating Point input rotation_speed at ' '6000'
+mark
+click-logged '^Panel Propeller Operating Point input section=3 at '
+wait-log '^Simulation scene: Propeller1 0 arrows, 1 lines, 0 marks$'
+# A no-break space before each unit.
+wait-log '^Simulation legend: Section at .*mm: Chord .*mm, twist .*°$'
+screenshot '${MITCAD_TEST_WORK}/simulate-propeller-${MITCAD_TEST_LAYOUT}-section.png'
+mark
+button '^OK$'
+wait-log '^Propeller operating point of Propeller1: [{].*"rotation_speed":6000[,}]'
+wait-idle
+mark
+command simulate.solve
+wait-log '^Simulation solve Propeller1 started$' 60
+wait-log '^Propeller solved: Propeller1 thrust 6[.][5-9][0-9]?.N, torque 0[.]1[0-9]+.N·m, power 7[0-9][.][0-9].W$' 120
+wait-idle
+
+# 3. Results: the numbers, a curve, the arrow and the colors.
+expect-command-enabled simulate.propeller_results true
+expect-command-enabled simulate.compare_results false
+expect-command-tooltip simulate.compare_results ': keep a result first with Keep Result$'
+mark
+command simulate.propeller_results
+wait-log '^Simulation results panel: Propeller1, solved$'
+wait-log '^Simulation results overlay: Propeller1 .*thrust_per_length, [0-9]+ vertices, [0-9]+ triangles, '
+wait-log '^Simulation scene: Propeller1 1 arrows [[]Thrust 6[.][5-9][0-9]?.N[]], 0 lines, 0 marks$'
+wait-log '^Panel Propeller Results table numbers: Thrust: 6[.][5-9][0-9]?.N; Torque: .*; Shaft power: 7[0-9][.][0-9].W; '
+wait-log '^Panel Propeller Results chart curve: Flight speed [(]m/s[)] / Thrust [(]N[)]: [0-9]+ points, '
+screenshot '${MITCAD_TEST_WORK}/simulate-propeller-${MITCAD_TEST_LAYOUT}-results.png'
+mark
+qt-choice input_quantity 'Angle of Attack'
+wait-log '^Simulation results overlay: Propeller1 .*angle_of_attack, [0-9]+ vertices, [0-9]+ triangles, '
+wait-log '^Simulation legend: Angle of attack: '
+# Pitch among the study's design parameters, the result kept with it.
+mark
+button '.*' add_design_parameters
+wait-log '^Panel Propeller Results input design_parameters[.]0[.]parameter at '
+qt-choice input_design_parameters.0.parameter 'Pitch'
+wait-log '^Flow study Propeller1 parameters listed: Pitch$'
+wait-idle
+mark
+click-logged '^Panel Propeller Results action keep[.]0 at '
+wait-log '^Flow study Propeller1 result kept: Result 1$'
+wait-idle
+mark
+type-in '^Panel Propeller Results input design_parameters[.]0[.]length at ' '120 mm'
+key Tab
+wait-log '^Flow study Propeller1 parameters changed: [{]"Pitch":120[}]$'
+wait-log '^Simulation solve Propeller1 started$' 60
+wait-log '^Propeller solved: Propeller1 thrust ' 120
+wait-log '^Simulation results panel: Propeller1, solved$'
+wait-idle
+mark
+button '^OK$'
+wait-log '^Simulation results kept in the view: Propeller1$'
+wait-idle
+expect-model-text '{"query":"simulation_parameters","study":"Propeller1"}' 'parameters.0.text' '^120 mm$'
+
+# 4. The kept result and the present one side by side.
+expect-command-enabled simulate.compare_results true
+mark
+command simulate.compare_results
+wait-log '^Flow study comparison: Propeller1, 1 kept, present current$'
+wait-log '^Panel Compare Results note experimental:  [(]info: Experimental: check these results[)]$'
+wait-log '^Panel Compare Results table table: Result 1 [|] Now; Pitch: 150 mm [|] 120 mm; Thrust: 6[.][5-9][0-9]?.N [|] [0-9.]+.N; '
+wait-log '^Panel Compare Results chart curves: Flight speed [(]m/s[)] / Thrust [(]N[)]: curves Result 1, Now; [0-9]+ points, '
+screenshot '${MITCAD_TEST_WORK}/simulate-propeller-${MITCAD_TEST_LAYOUT}-compare.png'
+mark
+click-logged '^Panel Compare Results action use[.]0 at '
+# Factor follows Pitch by its expression: its value changes too.
+wait-log '^Flow study Propeller1 values used: Result 1: Pitch, Factor$'
+wait-log '^Propeller solved: Propeller1 thrust 6[.][5-9][0-9]?.N, ' 120
+wait-log '^Flow study comparison: Propeller1, 1 kept, present current$'
+wait-idle
+mark
+button '^Close$'
+wait-idle
+expect-model-text '{"query":"simulation_parameters","study":"Propeller1"}' 'parameters.0.text' '^150 mm$'
+
+expect-never 'TestDriver: FAIL|Simulation study refused|Propeller operating point refused|Propeller blades of [^ ]+ not read|Flow study query|Flow study [^ ]+ (parameters refused|result not|values not used)|Simulation solve [^ ]+ (refused|stopped)'

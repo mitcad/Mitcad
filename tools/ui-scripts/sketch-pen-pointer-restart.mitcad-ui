@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: MIT
-# Preferences › Display › Sketch pen pointer (mitcad#3911), the start after
+# Preferences › Sketch › Sketch pen pointer (mitcad#3911), the start after
 # sketch-pen-pointer.mitcad-ui (which left it on, High-contrast pointer
 # off), with the design opened anew (construction-cursor.json):
 #   1. Kept across the restart: the check box checked; Sketch1 and
 #      3DSketch1 edited show the pen.
-#   2. Restore Defaults › Current Group (Display) while 3DSketch1 is
+#   2. Restore Defaults › Current Group (Sketch) while 3DSketch1 is
 #      edited: off saved again (the default since mitcad#4442), the arrow
 #      at once.
 # Preferences is the dialog on Linux.
@@ -16,7 +16,7 @@ expect-setting view/sketchPenPointer true
 
 # 1. Kept across the restart.
 mark
-command tools.preferences.display
+command tools.preferences.sketch
 focus-dialog '^(Preferences|Settings)$'
 wait-idle
 focus-widget sketchPenPointer
@@ -41,16 +41,16 @@ wait-log '^Sketch cursor: pen, hot spot 2,21, 24x24, ratio [0-9.]+, [0-9]+x[0-9]
 wait-log '^3D sketch frame at '
 wait-idle
 
-# 2. Restore Defaults of the Display group: the arrow again at once.
+# 2. Restore Defaults of the Sketch group: the arrow again at once.
 mark
-command tools.preferences.display
+command tools.preferences.sketch
 focus-dialog '^(Preferences|Settings)$'
 button '^Restore Defaults$' preferencesRestoreDefaults
-popup 'Current Group (Display)'
-wait-log '^Preferences restore defaults asked: Restore the defaults of the Display settings[?]'
-focus-dialog '^(Restore Defaults|Restore the defaults of (the Display|all) settings[?])$'
+popup 'Current Group (Sketch)'
+wait-log '^Preferences restore defaults asked: Restore the defaults of the Sketch settings[?]'
+focus-dialog '^(Restore Defaults|Restore the defaults of (the Sketch|all) settings[?])$'
 button '^Restore Defaults$'
-wait-log '^Preferences: restore defaults, current group: display$'
+wait-log '^Preferences: restore defaults, current group: sketch$'
 focus-dialog '^(Preferences|Settings)$'
 wait-idle
 expect-widget-property sketchPenPointer checked false

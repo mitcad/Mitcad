@@ -885,13 +885,23 @@ fn meet_at_corner(a: &[(V2, V2)], b: &[(V2, V2)], reach: f64) -> bool {
 /// The relief a bend's feature cuts at the bend's ends: its own (a
 /// Flange's, a Bend's, a Fold's, a Contour Flange's `relief`), else the
 /// rules' bend relief; none for a bend of another feature, which cuts no
-/// bend relief, or a relief whose sizes cannot be read.
-fn bend_relief_of<K: Kernel>(
+/// bend relief, or a relief whose sizes cannot be read. A Bump Bending's
+/// hits take the relief of the bend they replace, else the rules'
+/// (mitcad#6029).
+pub(super) fn bend_relief_of<K: Kernel>(
     ctx: &mut EvalContext<'_, K>,
     feature: FeatureUid,
     rules: &SheetRulesDef<f64>,
 ) -> Option<Relief<f64>> {
-    let own = match &ctx.feature_entry(feature).ok()?.def {
+    let entry = ctx.feature_entry(feature).ok()?;
+    if let FeatureDef::SheetBumpBend(bump) = &entry.def {
+        return Some(
+            bump.bend
+                .and_then(|source| bend_relief_of(ctx, source.feature, rules))
+                .unwrap_or_else(|| rules.bend_relief.clone()),
+        );
+    }
+    let own = match &entry.def {
         FeatureDef::SheetFlange(f) => f.relief.clone(),
         FeatureDef::SheetBend(b) => b.relief.clone(),
         FeatureDef::SheetFold(f) => f.relief.clone(),
@@ -990,6 +1000,36 @@ pub(crate) fn bend_relief_tools<K: Kernel>(
         }
     }
     tools
+}
+
+/// The corners where `bend` (a Bump Bending's outermost hit, mitcad#6029)
+/// meets another bend of `panel`, each `[bend, other]` for
+/// [`flange_corner_reliefs`]: the two bends' seams on the panel end at one
+/// corner within the rules' corner relief's reach ([`meet_at_corner`], as
+/// [`corner_relief_tools`] finds them). None when the rules do not relieve
+/// flange corners.
+pub(super) fn corners_with(
+    state: &SheetState,
+    rules: &SheetRulesDef<f64>,
+    panel: PanelId,
+    bend: BendId,
+) -> Vec<[BendId; 2]> {
+    if !rules.relieves_flange_corners() {
+        return Vec::new();
+    }
+    let reach = rules.corner_relief.width + rules.thickness;
+    let own = seams_on(state, panel, bend);
+    state
+        .bends
+        .iter()
+        .map(|b| b.id)
+        .filter(|other| {
+            *other != bend
+                && neighbours(state, *other).contains(&panel)
+                && meet_at_corner(&own, &seams_on(state, panel, *other), reach)
+        })
+        .map(|other| [bend, other])
+        .collect()
 }
 
 #[cfg(test)]

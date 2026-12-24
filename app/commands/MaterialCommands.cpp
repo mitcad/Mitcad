@@ -46,6 +46,7 @@
 #include "../print/MaterialMenuChoices.hpp"
 #include "../print/MaterialTargets.hpp"
 #include "../print/PrintLibrary.hpp"
+#include "AppearanceRow.hpp"
 #include "CommandFactories.hpp"
 #include "CommandSupport.hpp"
 #include "MaterialBinding.hpp"
@@ -1832,6 +1833,64 @@ CommandDef appearanceCommand(const CommandContext& context) {
     return line;
   };
   return def;
+}
+
+// ---------------------------------------------------------------------------
+// The tool's appearance row in another command's panel (mitcad#6169,
+// AppearanceRow.hpp)
+
+QString defaultAppearanceKey() { return defaultKey(); }
+
+AppearanceRow appearanceRow(const QString& command, const QString& input, const QString& log,
+                            std::function<QString()> defaultName) {
+  const auto cache = std::make_shared<MaterialCache>();
+  const ToolKind kind{false, input, log, QStringLiteral("bodies")};
+  AppearanceRow row;
+  row.input = choiceInput(input, QObject::tr("Appearance"), {}, QString())
+                  .withTooltip(QObject::tr("The appearance the picked bodies and faces have"));
+  row.input
+      .withChoices([cache](const CommandState&) {
+        Choices choices{{defaultKey(), QCoreApplication::translate("Choice", "Default")}};
+        for (const Appearance& look : cache->appearances) {
+          choices.append({look.id, look.name});
+        }
+        return choices;
+      })
+      .withChoiceTile(
+          [cache, kind, shown = std::move(defaultName)](const CommandState& state) {
+            ChoiceTile tile = valueTile(kind, *cache, state);
+            const QString key = state.choice(kind.value);
+            if (key.isEmpty()) {
+              tile.title = QObject::tr("Several appearances");
+            } else if (key == defaultKey()) {
+              // The look that shows, the material's, by its own name.
+              if (const QString name = shown ? shown() : QString(); !name.isEmpty()) {
+                tile.title = name;
+                tile.detail = QObject::tr("From the material");
+                for (const Appearance& look : cache->appearances) {
+                  if (look.name == name) {
+                    tile.image = appearanceSwatch(look, kTileSwatch);
+                    break;
+                  }
+                }
+              }
+            }
+            return tile;
+          },
+          kTileSwatch)
+      .withButton(QObject::tr("Choose…"), QObject::tr("Choose the appearance"),
+                  [cache, kind, command](const CommandState& state, const CommandContext& model) {
+                    const QString materialClass = targetsMaterialClass(*cache, state, model);
+                    openPicker(kind, command, appearanceEntries(*cache, false, materialClass), cache, state, model);
+                  });
+  row.read = [cache](const CommandContext& model) { readCache(*cache, model, false); };
+  row.shared = [cache](const Selection& bodies, const Selection& faces) {
+    CommandState picks;
+    picks.setItems(QStringLiteral("bodies"), bodies);
+    picks.setItems(QStringLiteral("faces"), faces);
+    return sharedAppearance(*cache, picks);
+  };
+  return row;
 }
 
 } // namespace mitcad::cmd

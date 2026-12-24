@@ -26,7 +26,7 @@ cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
 work=$(mktemp -d "$root/build/ui-drawing-large-view.XXXXXX")
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
-export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=100
+export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/drawing-large-view.mitcad-ui
 export MITCAD_TEST_RECOMPUTE_DELAY_MS='add_drawing_view=3000,edit_drawing_view=3000,drawing sheet=3000'
 "$cli" run "$here/ui-scripts/drawing-large-view.json" --save "$work/cylinders.mitcad" || exit 1

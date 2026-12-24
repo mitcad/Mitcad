@@ -1,0 +1,251 @@
+# SPDX-License-Identifier: MIT
+# The symbols of a Tangent between two curves as the view and the sketch
+# around them change (mitcad#6164, after sketch-tangent-pairs.mitcad-ui of
+# mitcad#5894), on sketch-tangent-pairs-view.json's Sketch1 (F1): the arc
+# c4 tangent to the vertical construction line c7 (k11) and to the bottom
+# line c10 (k12); the touching circles c16 and c21, each tangent to a line
+# of its own (k25 with c19, k26 with c24).
+#   1. Filter without Tangent: no Tangent symbol is laid out, its place
+#      picks nothing, and a rest on the arc or on the vertical line draws
+#      none (the line's Vertical only). Tangent chosen again: the same
+#      symbols beside the same curves, and the rest draws both Tangents.
+#   2. The wheel in and out: the four symbols of the two ids each time,
+#      each picked where its own curve's middle says it lies (view pixels
+#      off that point), not where the log says.
+#   3. At 3.8 px per mm the arc's row is its compact mark: a rest on it
+#      shows both Tangents, each hovered and picked as its own pair.
+#   4. A Tangent between the two circles, added here: each circle keeps
+#      its line's symbol and shows the new one's, each picked by its id.
+#   5. Saved, closed and opened again in the application: the ten symbols
+#      by id and curve, the added Tangent's picked beside both circles.
+# view-scale gives the same view pixels per mm in either layout; it takes a
+# device pixel, so the test runs at a pixel ratio of 1. The rest is 1.5 s
+# and the linger 5 s (MITCAD_TEST_REVEAL_MS, MITCAD_TEST_REVEAL_LINGER_MS).
+# Run by tools/ui-sketch-tangent-pairs-view-test.sh (Linux, both layouts)
+# and tools/ui-macos-sketch-tangent-pairs-test.sh (macOS).
+expect-ever 'View area'
+wait-idle
+expect-ever '^Timeline Sketch1 at '
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F1 \(Sketch1\)' 30
+key F6
+wait-idle
+
+# --- 1. The filter, at 12.5 px per mm.
+mark
+view-scale 0.08 5,10,0
+wait-log '^Constraint k11 glyph at [0-9]+,[0-9]+ \(tangent by c4\)$' 10
+wait-log '^Constraint k11 glyph at [0-9]+,[0-9]+ \(tangent by c7\)$' 10
+wait-log '^Constraint k12 glyph at [0-9]+,[0-9]+ \(tangent by c4\)$' 10
+wait-log '^Constraint k12 glyph at [0-9]+,[0-9]+ \(tangent by c10\)$' 10
+wait-idle
+mark
+button '^Filter$' paletteSymbolFilter
+wait-log '^Palette symbol filter opened: Horizontal \(x\), Tangent \(x\), Vertical \(x\); Projected geometry \(x\)$' 10
+button '^Tangent$' paletteSymbolFilter_tangent
+wait-log '^Palette symbol filter choices: Horizontal \(x\), Tangent \( \), Vertical \(x\); Projected geometry \(x\)$' 10
+mark
+button '^OK$' paletteSymbolFilterOk
+wait-log '^Sketch symbol filter: on; hidden: tangent; projected geometry shown$' 10
+wait-log '^Sketch symbols drawn: horizontal 1, vertical 1$' 10
+wait-log '^Constraint k13 glyph at [0-9]+,[0-9]+ \(vertical by c7\)$' 10
+wait-idle
+# The place of k12's symbol beside the arc, logged before the filter.
+click-logged '^Constraint k12 glyph at [0-9]+,[0-9]+ \(tangent by c4\)$'
+wait-idle
+expect-no-log '^Constraint k[0-9]+ glyph at [0-9]+,[0-9]+ \(tangent by '
+expect-no-log '^Selected: .*k1[12] of F1'
+# At rest: the arc's Tangents are left out, the line shows its Vertical.
+mark
+sketch-move -7.071 17.071
+wait-log '^Sketch hover reveals c4: constraints k11 k12; ' 10
+wait-log '^Sketch hover reveal drawn for c4: 0 dimension\(s\), 2 constraint symbol\(s\); highlighted none$' 10
+mark
+sketch-move -10 22
+wait-log '^Sketch hover reveals c7: constraints k11 k13; ' 10
+wait-log '^Sketch hover reveal drawn for c7: 0 dimension\(s\), 2 constraint symbol\(s\); highlighted k13$' 10
+screenshot '${MITCAD_TEST_WORK}/sketch-tangent-pairs-view-filtered.png'
+# Tangent taken back.
+mark
+button '^Filtered$' paletteSymbolFilter
+wait-log '^Palette symbol filter opened: Horizontal \(x\), Tangent \( \), Vertical \(x\); Projected geometry \(x\)$' 10
+button '^Tangent$' paletteSymbolFilter_tangent
+wait-log '^Palette symbol filter choices: Horizontal \(x\), Tangent \(x\), Vertical \(x\); Projected geometry \(x\)$' 10
+mark
+button '^OK$' paletteSymbolFilterOk
+wait-log '^Sketch symbol filter: on; hidden: none; projected geometry shown$' 10
+wait-log '^Sketch symbols drawn: horizontal 1, tangent 8, vertical 1$' 10
+wait-log '^Constraint k11 glyph at [0-9]+,[0-9]+ \(tangent by c4\)$' 10
+wait-log '^Constraint k11 glyph at [0-9]+,[0-9]+ \(tangent by c7\)$' 10
+wait-log '^Constraint k12 glyph at [0-9]+,[0-9]+ \(tangent by c4\)$' 10
+wait-log '^Constraint k12 glyph at [0-9]+,[0-9]+ \(tangent by c10\)$' 10
+wait-idle
+mark
+sketch-move -7.071 17.071
+wait-log '^Sketch hover reveals c4: constraints k11 k12; ' 10
+wait-log '^Sketch hover reveal drawn for c4: 0 dimension\(s\), [0-9]+ constraint symbol\(s\); highlighted k11 k12$' 10
+# The line shows its own again. The arc's reveal ends with it, so that the
+# rest on the compact mark in 3 is a new one.
+mark
+sketch-move -10 22
+wait-log '^Sketch hover reveals c7: constraints k11 k13; ' 10
+wait-log '^Sketch hover reveal drawn for c7: 0 dimension\(s\), [0-9]+ constraint symbol\(s\); highlighted k11 k13$' 10
+
+# --- 2. In by three notches (18 px per mm), then out by six (9.5).
+mark
+wheel 50 50 3
+wait-log '^View wheel zoom (glided|glide finished at once): ' 30
+wait-log '^Constraint k11 glyph at [0-9]+,[0-9]+ \(tangent by c4\)$' 10
+wait-log '^Constraint k11 glyph at [0-9]+,[0-9]+ \(tangent by c7\)$' 10
+wait-log '^Constraint k12 glyph at [0-9]+,[0-9]+ \(tangent by c4\)$' 10
+wait-log '^Constraint k12 glyph at [0-9]+,[0-9]+ \(tangent by c10\)$' 10
+wait-idle
+# The arc's middle, then each line's: the row stands beside it.
+mark
+sketch-pixels click -7.071 2.929 10 -27
+wait-log '^Selected: 1 [a-z ]+ \[[a-z ]+ k11 of F1\]$' 10
+mark
+sketch-pixels click -7.071 2.929 27 -10
+wait-log '^Selected: 1 [a-z ]+ \[[a-z ]+ k12 of F1\]$' 10
+mark
+sketch-pixels click -10 10 -14 9
+wait-log '^Selected: 1 [a-z ]+ \[[a-z ]+ k11 of F1\]$' 10
+mark
+sketch-pixels click 12.5 0 -9 -14
+wait-log '^Selected: 1 [a-z ]+ \[[a-z ]+ k12 of F1\]$' 10
+mark
+wheel 50 50 -6
+wait-log '^View wheel zoom (glided|glide finished at once): ' 30
+wait-log '^Constraint k11 glyph at [0-9]+,[0-9]+ \(tangent by c4\)$' 10
+wait-log '^Constraint k11 glyph at [0-9]+,[0-9]+ \(tangent by c7\)$' 10
+wait-log '^Constraint k12 glyph at [0-9]+,[0-9]+ \(tangent by c4\)$' 10
+wait-log '^Constraint k12 glyph at [0-9]+,[0-9]+ \(tangent by c10\)$' 10
+wait-idle
+mark
+sketch-pixels click -7.071 2.929 10 -27
+wait-log '^Selected: 1 [a-z ]+ \[[a-z ]+ k11 of F1\]$' 10
+mark
+sketch-pixels click -7.071 2.929 27 -10
+wait-log '^Selected: 1 [a-z ]+ \[[a-z ]+ k12 of F1\]$' 10
+mark
+sketch-pixels click -10 10 -14 9
+wait-log '^Selected: 1 [a-z ]+ \[[a-z ]+ k11 of F1\]$' 10
+mark
+sketch-pixels click 12.5 0 -9 -14
+wait-log '^Selected: 1 [a-z ]+ \[[a-z ]+ k12 of F1\]$' 10
+key Escape
+wait-idle
+
+# --- 3. The crowded row, at 3.8 px per mm.
+mark
+view-scale 0.263158 5,10,0
+wait-log '^Sketch compact row of c4 at [0-9]+,[0-9]+: k11 k12$' 10
+wait-idle
+mark
+hover-logged '^Sketch compact row of c4 at [0-9]+,[0-9]+: k11 k12$'
+wait-log '^Sketch compact row of c4 unfolded: k11 k12$' 10
+wait-log '^Sketch hover reveals c4: constraints k11 k12; ' 10
+wait-log '^Sketch hover reveal drawn for c4: .*; highlighted k11 k12$' 10
+expect-sketch-reveal-clear c4
+screenshot '${MITCAD_TEST_WORK}/sketch-tangent-pairs-view-crowded.png'
+mark
+hover-logged '^Constraint k12 glyph at [0-9]+,[0-9]+ \(tangent by c4\)$'
+wait-log '^Sketch symbol hover: k12 shows c4 c10 in #[0-9a-f]+$' 10
+click-logged '^Constraint k12 glyph at [0-9]+,[0-9]+ \(tangent by c4\)$'
+wait-log '^Selected: 1 [a-z ]+ \[[a-z ]+ k12 of F1\]$' 10
+expect-no-log '^Selected: .*k11 of F1'
+mark
+hover-logged '^Constraint k11 glyph at [0-9]+,[0-9]+ \(tangent by c4\)$'
+wait-log '^Sketch symbol hover: k11 shows c4 c7 in #[0-9a-f]+$' 10
+click-logged '^Constraint k11 glyph at [0-9]+,[0-9]+ \(tangent by c4\)$'
+wait-log '^Selected: 1 [a-z ]+ \[[a-z ]+ k11 of F1\]$' 10
+expect-no-log '^Selected: .*k12 of F1'
+key Escape
+wait-idle
+
+# --- 4. A third Tangent between the two circles, at 8 px per mm.
+mark
+view-scale 0.125 60,25,0
+wait-log '^Constraint k25 glyph at [0-9]+,[0-9]+ \(tangent by c16\)$' 10
+wait-log '^Constraint k26 glyph at [0-9]+,[0-9]+ \(tangent by c21\)$' 10
+wait-idle
+mark
+command sketch.constraint.tangent
+wait-log '^Sketch tool Tangent$' 10
+sketch-click 60 5
+wait-log '^Sketch overlay picks: c16 in ' 10
+sketch-click 60 45
+capture third '^Added constraint tangent (k[0-9]+) on c16, c21$' 30
+wait-log '^Constraint ${third:re} glyph at [0-9]+,[0-9]+ \(tangent by c16\)$' 10
+wait-log '^Constraint ${third:re} glyph at [0-9]+,[0-9]+ \(tangent by c21\)$' 10
+wait-log '^Constraint k25 glyph at [0-9]+,[0-9]+ \(tangent by c16\)$' 10
+wait-log '^Constraint k25 glyph at [0-9]+,[0-9]+ \(tangent by c19\)$' 10
+wait-log '^Constraint k26 glyph at [0-9]+,[0-9]+ \(tangent by c21\)$' 10
+wait-log '^Constraint k26 glyph at [0-9]+,[0-9]+ \(tangent by c24\)$' 10
+key Escape
+wait-log '^Sketch tool ended: Tangent$' 10
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/sketch-tangent-pairs-view-circles.png'
+mark
+click-logged '^Constraint ${third:re} glyph at [0-9]+,[0-9]+ \(tangent by c16\)$'
+wait-log '^Selected: 1 [a-z ]+ \[[a-z ]+ ${third:re} of F1\]$' 10
+mark
+click-logged '^Constraint k25 glyph at [0-9]+,[0-9]+ \(tangent by c16\)$'
+wait-log '^Selected: 1 [a-z ]+ \[[a-z ]+ k25 of F1\]$' 10
+mark
+click-logged '^Constraint ${third:re} glyph at [0-9]+,[0-9]+ \(tangent by c21\)$'
+wait-log '^Selected: 1 [a-z ]+ \[[a-z ]+ ${third:re} of F1\]$' 10
+mark
+click-logged '^Constraint k26 glyph at [0-9]+,[0-9]+ \(tangent by c21\)$'
+wait-log '^Selected: 1 [a-z ]+ \[[a-z ]+ k26 of F1\]$' 10
+key Escape
+wait-idle
+
+# --- 5. Saved, closed and opened again here.
+mark
+key ctrl+Return
+wait-log '^Sketch finished' 30
+wait-idle
+mark
+command file.save
+wait-log '^Saved .*tangent-pairs-view[.]mitcad$' 30
+mark
+command file.close
+wait-log '^Last design closed: Start page$' 30
+mark
+open-file '${MITCAD_TEST_WORK}/tangent-pairs-view.mitcad'
+wait-log '^Open tangent-pairs-view[.]mitcad: [0-9]+ ms' 60
+wait-idle
+mark
+dblclick-logged '^Browser Root/Sketches/Sketch1 at '
+wait-log '^Editing sketch F1 \(Sketch1\)' 30
+key F6
+wait-idle
+mark
+view-scale 0.125 60,25,0
+wait-log '^Constraint k11 glyph at -?[0-9]+,-?[0-9]+ \(tangent by c4\)$' 10
+wait-log '^Constraint k11 glyph at -?[0-9]+,-?[0-9]+ \(tangent by c7\)$' 10
+wait-log '^Constraint k12 glyph at -?[0-9]+,-?[0-9]+ \(tangent by c4\)$' 10
+wait-log '^Constraint k12 glyph at -?[0-9]+,-?[0-9]+ \(tangent by c10\)$' 10
+wait-log '^Constraint k25 glyph at [0-9]+,[0-9]+ \(tangent by c16\)$' 10
+wait-log '^Constraint k25 glyph at [0-9]+,[0-9]+ \(tangent by c19\)$' 10
+wait-log '^Constraint k26 glyph at [0-9]+,[0-9]+ \(tangent by c21\)$' 10
+wait-log '^Constraint k26 glyph at [0-9]+,[0-9]+ \(tangent by c24\)$' 10
+wait-log '^Constraint ${third:re} glyph at [0-9]+,[0-9]+ \(tangent by c16\)$' 10
+wait-log '^Constraint ${third:re} glyph at [0-9]+,[0-9]+ \(tangent by c21\)$' 10
+wait-idle
+mark
+click-logged '^Constraint ${third:re} glyph at [0-9]+,[0-9]+ \(tangent by c16\)$'
+wait-log '^Selected: 1 [a-z ]+ \[[a-z ]+ ${third:re} of F1\]$' 10
+key Escape
+wait-idle
+mark
+click-logged '^Constraint ${third:re} glyph at [0-9]+,[0-9]+ \(tangent by c21\)$'
+wait-log '^Selected: 1 [a-z ]+ \[[a-z ]+ ${third:re} of F1\]$' 10
+key Escape
+wait-idle
+# It ends here with the sketch open and the pointer on the symbol: the
+# window's teardown must not take the view's last events as a hover
+# (mitcad#6331, a crash at the exit).
+expect-never 'Recompute failed|TestDriver: FAIL'

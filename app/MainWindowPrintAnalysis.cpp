@@ -22,7 +22,9 @@
 // the model or the design's Plastic Rules change; and a shown Symmetry
 // Check (mitcad#3867, SymmetryCheck.hpp): its faces by class, computed
 // again when its bodies, its plane (the `analyses` query's "plane") or the
-// tolerance change.
+// tolerance change; and a shown Surface Type Analysis (mitcad#5960,
+// SurfaceTypeAnalysis.hpp): its faces in their classes' colors, computed
+// again when its bodies change.
 #include "MainWindow.hpp"
 
 #include <array>
@@ -44,13 +46,17 @@
 #include "commands/MinimumDistance.hpp"
 #include "commands/PointCloudDeviation.hpp"
 #include "commands/PrintAnalysis.hpp"
+#include "commands/PrintAppearanceView.hpp"
 #include "commands/SurfaceAnalysis.hpp"
 #include "commands/SymmetryCheck.hpp"
+#include "commands/SurfaceTypeAnalysis.hpp"
 #include "commands/ThicknessAnalysis.hpp"
 #include "framework/Json.hpp"
 #include "framework/ModelWorker.hpp"
 #include "framework/TestSync.hpp"
 #include "framework/Theme.hpp"
+#include "sketch/Sketch3dController.hpp"
+#include "sketch/SketchController.hpp"
 
 namespace mitcad {
 namespace {
@@ -99,15 +105,26 @@ bool isSymmetry(const QJsonObject& analysis) {
   return analysis.value(QStringLiteral("type")).toString() == QStringLiteral("symmetry");
 }
 
+// Surface Type Analysis (mitcad#5960).
+bool isSurfaceType(const QJsonObject& analysis) {
+  return analysis.value(QStringLiteral("type")).toString() == QStringLiteral("surface_type");
+}
+
 // The kinds of analysis drawn over the bodies (mitcad#620, mitcad#2166,
 // mitcad#2518, mitcad#2639, mitcad#3867), Point Cloud Deviation's points
 // (mitcad#2240), Minimum Distance's line (mitcad#2519) and the surface
 // quality analyses (mitcad#2517).
 bool drawnOverBodies(const QJsonObject& analysis) {
+  // A Curvature Comb whose curves the open sketch draws itself
+  // (mitcad#5804) leaves nothing for the overlay.
+  if (isCurvatureComb(analysis) && analysis.value(QStringLiteral("curves")).toArray().isEmpty()) {
+    return false;
+  }
   const QString type = analysis.value(QStringLiteral("type")).toString();
   return type == QStringLiteral("print") || type == QStringLiteral("draft") || isDeviation(analysis) ||
          isMinRadius(analysis) || isDistance(analysis) || isSurface(analysis) || isAccessibility(analysis) ||
-         isThickness(analysis) || isCurvatureComb(analysis) || isSymmetry(analysis);
+         isThickness(analysis) || isCurvatureComb(analysis) || isSymmetry(analysis) ||
+         isSurfaceType(analysis); // mitcad#5960
 }
 
 // The log's words of the kind: "Print analysis", "Draft analysis",
@@ -125,6 +142,7 @@ QString kindOf(const QJsonObject& analysis) {
          : isThickness(analysis) ? QStringLiteral("Thickness analysis") // mitcad#2639
          : isCurvatureComb(analysis) ? QStringLiteral("Curvature comb") // mitcad#3636
          : isSymmetry(analysis)      ? QStringLiteral("Symmetry check") // mitcad#3867
+         : isSurfaceType(analysis)   ? QStringLiteral("Surface type analysis") // mitcad#5960
                                  : QStringLiteral("Print analysis");
 }
 
@@ -141,6 +159,7 @@ QString titleOf(const QJsonObject& analysis) {
          : isThickness(analysis) ? QObject::tr("Thickness Analysis") // mitcad#2639
          : isCurvatureComb(analysis) ? QObject::tr("Curvature Comb") // mitcad#3636
          : isSymmetry(analysis)      ? QObject::tr("Symmetry Check") // mitcad#3867
+         : isSurfaceType(analysis)   ? QObject::tr("Surface Type Analysis") // mitcad#5960
                                  : QObject::tr("Print Analysis");
 }
 
@@ -151,6 +170,18 @@ QString titleOf(const QJsonObject& analysis) {
 Inspection analyseShown(const QJsonObject& shown, const QString& name, const BodyNames& bodyName,
                         const PrintQuery& query, const QString& unit) {
   Inspection result;
+  // Surface Type Analysis (mitcad#5960): its faces by the type of their
+  // surface. An answer's error (a body or a face gone) leaves nothing
+  // drawn (presentPrintAnalysis).
+  if (isSurfaceType(shown)) {
+    QJsonObject answer;
+    result.error = runSurfaceTypeAnalysis(shown, query, answer);
+    if (result.error.isEmpty()) {
+      result.log = surfaceTypeAnalysisLog(answer, bodyName);
+      result.printOverlay = surfaceTypeOverlayJson(answer, name);
+    }
+    return result;
+  }
   // Symmetry Check (mitcad#3867): its faces by class. An answer's error (a
   // body or a reference gone, faces no longer parallel) leaves nothing
   // drawn (presentPrintAnalysis).
@@ -271,6 +302,27 @@ QJsonObject MainWindow::jobQuery(const QJsonObject& request, const QString& stag
   return parseObject(answer);
 }
 
+QJsonObject MainWindow::printOverlayAnalysis() const {
+  return curvatureCombWithoutSketch(m_snapshot.shownAnalysis(), editingSketchUid());
+}
+
+void MainWindow::followSketchCurvatureComb() {
+  // While an inspection panel is open its own comb is drawn alone, as the
+  // shown analysis gives way to it outside a sketch; an analysis that is
+  // shown but failed (a curve gone) draws nothing.
+  const QJsonObject shown = m_session && m_session->def().inspect ? QJsonObject() : m_snapshot.shownAnalysis();
+  const bool failed = !shown.value(QStringLiteral("error")).toString().isEmpty();
+  if (m_sketch != nullptr) {
+    m_sketch->setKeptCurvatureComb(failed || !m_sketch->isActive() ? SketchCurvatureComb()
+                                                                    : sketchCurvatureCombOf(shown, m_sketch->uid()));
+  }
+  if (m_sketch3d != nullptr) {
+    m_sketch3d->setKeptCurvatureComb(failed || !m_sketch3d->isActive()
+                                         ? SketchCurvatureComb()
+                                         : sketchCurvatureCombOf(shown, m_sketch3d->uid()));
+  }
+}
+
 void MainWindow::showPrintAnalysis(const QJsonObject& overlay) {
   // The panel's own while it is open; the analysis shown in the document
   // again once it closes (followPrintAnalysis: no key equals this one).
@@ -315,11 +367,16 @@ void MainWindow::showPrintOverlay(const QJsonObject& computed) {
   addThicknessOverlay(overlay, thicknessColors(dark), drawn);
   // A Symmetry Check's classes in their own roles (mitcad#3867).
   addSymmetryOverlay(overlay, symmetryColors(dark), drawn);
+  // A Surface Type Analysis' faces in their classes' colors (mitcad#5960).
+  addSurfaceTypeOverlay(overlay, surfaceTypeColors(), drawn);
   // A Curvature Comb's teeth, envelopes, portions under its limit and
   // markers (mitcad#3636): what an inspection points at, and Minimum
   // Radius' under-limit color.
   addCurvatureCombOverlay(
       overlay, {viewColor(ColorRole::PreviewTarget, dark), viewColor(ColorRole::PrintThin, dark)}, drawn);
+  // Print Appearance's relief and the faces that stay smooth (mitcad#6169),
+  // these in the gray of what an analysis leaves out.
+  addPrintAppearanceOverlay(overlay, viewColor(ColorRole::DeviationUnmeasured, dark), drawn);
   // A point cloud a shown deviation colours: its measured points are the
   // deviation's (mitcad#2240), the others drawn dimmed (mitcad#2265); the
   // measured points clipped as their cloud is, in their colors
@@ -334,7 +391,7 @@ void MainWindow::showPrintOverlay(const QJsonObject& computed) {
 }
 
 void MainWindow::followPrintAnalysis() {
-  const QJsonObject shown = m_snapshot.shownAnalysis();
+  const QJsonObject shown = printOverlayAnalysis(); // the open sketch draws its own combs (mitcad#5804)
   const bool drawn = drawnOverBodies(shown);
   // The analysis as the model lists it (its settings, its error), the
   // design's structure, and the shapes of its bodies: a change of any of
@@ -381,8 +438,9 @@ void MainWindow::followPrintAnalysis() {
         }
       }
     }
-    // The bodies of a surface analysis' faces (mitcad#2517).
-    if (isSurface(shown)) {
+    // The bodies of a surface analysis' faces (mitcad#2517), and of a
+    // Surface Type Analysis' (mitcad#5960).
+    if (isSurface(shown) || isSurfaceType(shown)) {
       for (const QJsonValue& face : shown.value(QStringLiteral("faces")).toArray()) {
         if (face.toObject().value(QStringLiteral("body")).isString()) {
           uids.append(face.toObject().value(QStringLiteral("body")));
@@ -458,7 +516,7 @@ void MainWindow::computePrintAnalysis(quint64 generation) {
     whenIdle(this, [this, generation] { computePrintAnalysis(generation); });
     return;
   }
-  const QJsonObject shown = m_snapshot.shownAnalysis();
+  const QJsonObject shown = printOverlayAnalysis();
   if (!drawnOverBodies(shown)) {
     return;
   }
@@ -478,6 +536,7 @@ void MainWindow::computePrintAnalysis(quint64 generation) {
                         : isThickness(shown) ? tr("Thickness analysis %1").arg(name) // mitcad#2639
                         : isCurvatureComb(shown) ? tr("Curvature comb %1").arg(name) // mitcad#3636
                         : isSymmetry(shown)      ? tr("Symmetry check %1").arg(name) // mitcad#3867
+                        : isSurfaceType(shown)   ? tr("Surface type analysis %1").arg(name) // mitcad#5960
                                              : tr("Print analysis of %1").arg(name);
 
   const QString unit = m_snapshot.lengthUnit; // mitcad#3391

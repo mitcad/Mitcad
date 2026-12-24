@@ -7,7 +7,8 @@
 # check-all sources: tools/ui-scripts/build-connector-side.mitcad-ui tools/ui-scripts/build-connector-side.json
 # check-all sources: tools/ui-scripts/build-connector-side-profile.json tools/ui-scripts/build-connector-side-bracket.json
 # check-all sources: tools/ui-scripts/build-connector-side-library.json app/framework/KeyPosition.cpp
-# check-all sources: app/framework/TypedTextLog.cpp
+# check-all sources: app/framework/TypedTextLog.cpp app/framework/TestDriverModel.cpp
+# check-all sources: app/framework/TestDriverViewShapes.cpp app/framework/TestDriverWidgets.cpp
 # A connector's side and slot (mitcad#3654) through the real UI, the shared
 # input script tools/ui-scripts/build-connector-side.mitcad-ui (also run by
 # tools/ui-windows-build-connector-side-test.ps1 and
@@ -19,9 +20,10 @@
 # default on the first slot with its wall towards the side's middle; the
 # panel's Flip and the F key over the view put the wall on the other edge
 # and back; Tab steps Slot to slot 2, connected there; Each Slot connects
-# one on each slot. mitcad#5001: then F's place with the display's real
-# Russian XKB layout, typed through XTest (ui_keyboard_layout), reverses
-# Flip as F does.
+# one on each slot; the Flip command puts the flipped bracket back, turns it
+# and puts it back again (mitcad#6326). mitcad#5001: then F's place with the
+# display's real Russian XKB layout, typed through XTest
+# (ui_keyboard_layout), reverses Flip as F does.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-build-connector-side-test.sh
@@ -56,7 +58,7 @@ sed "s|LIBRARY_URL|$lib|g" "$here/ui-scripts/build-connector-side.json" > "$work
 "$cli" run "$work/design.json" --save "$work/build-connector-side.mitcad" > "$work/cli.log" 2>&1 ||
   { cat "$work/cli.log"; ui_fail 'mitcad-cli: the design'; }
 
-export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=100
+export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/build-connector-side.mitcad-ui
 ui_start_display
 ui_start_app --ui=qt --no-mcp --no-native-dialogs --open "$work/build-connector-side.mitcad"
@@ -73,7 +75,7 @@ ui_expect_log "Connector: F reverses Flip (by the key's position)" "a Russian la
 ui_expect_log 'Connector: Tab steps Slot' 'Tab steps Slot'
 ui_expect_log ', flipped, slot 2' 'connected on slot 2, flipped'
 ui_expect_log ', flipped, each slot (2)' 'one connected on each slot'
-ui_expect_log 'TestDriver: done' 'Flip and Slot through the Connector panel'
+ui_expect_log 'TestDriver: done' 'Flip and Slot through the Connector panel, the Flip command turns the bracket and puts it back'
 
 # mitcad#5001 on a real keyboard layout (Linux X11): the display's layout
 # set to Russian (ui_keyboard_layout) and F's place typed through XTest, so

@@ -1365,7 +1365,7 @@ pub(crate) struct DesignCopy {
 /// a project keeps its data inside and refers to none). Nothing is written;
 /// a file that is not a design, or B-rep data that cannot be read, is
 /// refused before anything is made in MitCad Cloud.
-pub(crate) fn read_design(design: &Path) -> Result<DesignCopy> {
+pub(crate) fn read_design(design: &Path, with_instructions: bool) -> Result<DesignCopy> {
     let not_design = || CloudError::invalid("only a design (a .mitcad file) is published");
     let name = design
         .file_name()
@@ -1378,6 +1378,16 @@ pub(crate) fn read_design(design: &Path) -> Result<DesignCopy> {
     let unreadable = || CloudError::invalid("the design is not a design file MitCad reads");
     let text = std::str::from_utf8(&data).map_err(|_| unreadable())?;
     let references = brep_references(text).map_err(|_| unreadable())?;
+    // The design's instructions for AI assistants (mitcad#5776) go only
+    // when the publisher chose them: otherwise the copy is the design
+    // without them, the source file as it is.
+    let data = if with_instructions {
+        data
+    } else {
+        without_design_instructions(text)
+            .map_err(|_| unreadable())?
+            .map_or(data, String::into_bytes)
+    };
     let mut blobs = Vec::new();
     if !references.is_empty() {
         let missing = || CloudError::invalid("the B-rep data the design refers to is missing");
@@ -1393,6 +1403,36 @@ pub(crate) fn read_design(design: &Path) -> Result<DesignCopy> {
         }
     }
     Ok(DesignCopy { name, data, blobs })
+}
+
+/// A design file's text without its instructions for AI assistants
+/// (mitcad#5776), or None when it has none (the file then goes as it is).
+pub(crate) fn without_design_instructions(text: &str) -> serde_json::Result<Option<String>> {
+    if !text.contains("\"design_instructions\"") {
+        return Ok(None);
+    }
+    let mut file: serde_json::Value = serde_json::from_str(text)?;
+    let Some(fields) = file.as_object_mut() else {
+        return Ok(None);
+    };
+    if fields.remove("design_instructions").is_none() {
+        return Ok(None);
+    }
+    let mut written = serde_json::to_string_pretty(&file)?;
+    written.push('\n');
+    Ok(Some(written))
+}
+
+/// The project's instructions for AI assistants written into the new
+/// project's marker of a published design (mitcad#5776), when the
+/// publisher chose them; versioned and uploaded with the design.
+pub(crate) fn write_project_instructions(dir: &Path, text: &str) -> Result<()> {
+    let (mut settings, _) = mitcad_model::file::settings::ProjectSettings::read(dir);
+    settings.shared.instructions = mitcad_model::normalized_instructions(text);
+    mitcad_model::check_instructions(&settings.shared.instructions).map_err(CloudError::invalid)?;
+    mitcad_model::file::settings::write_shared(dir, &settings.shared)
+        .map_err(|e| CloudError::io("cannot write the project's instructions", &e))?;
+    Ok(())
 }
 
 /// Writes a design read by [`read_design`] into `dir` as the only design of
@@ -1563,6 +1603,9 @@ pub fn rfc3339_seconds(text: &str) -> Option<i64> {
 /// project and the waiting saves (the Projects panel's row).
 pub(crate) fn tree_json(copy: &WorkingCopy) -> serde_json::Value {
     let state = &copy.state;
+    // Designs untouched since an earlier read are not read again
+    // (mitcad#6128).
+    let mut reads = mitcad_vcs::projects::ProjectReads::open(&copy.root);
     let mut folders = BTreeSet::new();
     let mut designs = Vec::new();
     let mut truncated = false;
@@ -1593,8 +1636,13 @@ pub(crate) fn tree_json(copy: &WorkingCopy) -> serde_json::Value {
                     let waiting = state.queue.iter().any(|w| w.path == path);
                     let changed = waiting
                         || known.is_none_or(|entry| {
-                            fs::read(entry_path(&copy.root, &path))
-                                .map_or(true, |data| sha256_hex(&data) != entry.content_sha256)
+                            let full = entry_path(&copy.root, &path);
+                            let digest = fs::metadata(&full).ok().and_then(|metadata| {
+                                reads.digest(&path, "sha256", &metadata, || {
+                                    fs::read(&full).ok().map(|data| sha256_hex(&data))
+                                })
+                            });
+                            digest.as_ref() != Some(&entry.content_sha256)
                         });
                     let modified = entry
                         .metadata()
@@ -1630,6 +1678,7 @@ pub(crate) fn tree_json(copy: &WorkingCopy) -> serde_json::Value {
         "designs": designs,
         "truncated": truncated,
         "history_truncated": false,
+        "read": reads.keep(),
         "mitcad_cloud": {
             "service": state.service, "space": state.space_name, "space_kind": state.space_kind,
             "space_id": state.space_id, "project_id": state.project_id,

@@ -6,7 +6,7 @@
 #   1. A 200 x 200 mm plate (mitcad-cli), seen from the top and zoomed in
 #      until it fills the view; the Browser starts on its card (set in the
 #      settings: Rows is the default, mitcad#2144).
-#   2. Preferences > Display > Browser background: Rows (Alt+B, Down, OK):
+#   2. Preferences > Browser and Timeline > Browser background: Rows (Alt+B, Down, OK):
 #      applied at once and saved; a place beside the rows is logged.
 #   3. A click there selects the plate's face behind the rows; a click on
 #      Body1's row still selects the body; a middle drag beside the rows
@@ -28,7 +28,7 @@ param(
 
 . (Join-Path $PSScriptRoot 'ui-windows-lib.ps1')
 
-Ui-Init $App $Out $QtBin @{ 'tools.preferences.display' = 'F8'; 'view.top' = 'F7' } -StepPause 0
+Ui-Init $App $Out $QtBin @{ 'tools.preferences.browser' = 'F8'; 'view.top' = 'F7' } -StepPause 0
 # The middle button orbits (the drag beside the rows). No Projects card:
 # the Browser's card starts below the floating rows and has the room down
 # to the timeline. The Browser on its card, for the choice of Rows (the
@@ -61,12 +61,12 @@ Set-Content -Encoding ascii $script (@($plateJson) + $moreSketches + @(']'))
 $output = & $cli run $script --save $design
 if ($LASTEXITCODE -ne 0 -or -not (Test-Path $design)) { Ui-Fail "mitcad-cli: $($output -join ' / ')" }
 
-# Set-Background card|rows Up|Down: Preferences > Display (F8), the Browser
-# background one entry up or down (Alt+B), OK.
+# Set-Background card|rows Up|Down: Preferences > Browser and Timeline
+# (F8), the Browser background one entry up or down (Alt+B), OK.
 function Set-Background([string]$Background, [string]$Key) {
   Ui-Mark
-  Ui-Step 'Preferences: Display (F8)'       { Ui-Key 'F8' }
-  Ui-ExpectNew 'Preferences opened: Display, ' 'Preferences on its Display page'
+  Ui-Step 'Preferences: Browser and Timeline (F8)' { Ui-Key 'F8' }
+  Ui-ExpectNew 'Preferences opened: Browser and Timeline, ' 'Preferences on its Browser and Timeline page'
   Ui-FocusDialog '^Preferences$'
   Ui-Step 'the Browser background (Alt+B)'  { Ui-Key 'alt+b' }
   Ui-Step "Browser background: $Background" { Ui-Key $Key }

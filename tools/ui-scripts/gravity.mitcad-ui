@@ -15,7 +15,9 @@
 #   3. Its middle node pinned with a click on its handle, then let go with
 #      another: it settles each time. The damping changed in its field.
 #   4. Dragged by its middle a little up (and back over the plank) and
-#      released: it follows and settles again, lying on the plank.
+#      released: it follows and settles again, lying on the plank. Drop
+#      Again puts it back on its route and it falls again (mitcad#1952),
+#      drawn frame by frame, the panel still open.
 #   5. OK keeps its shape as its nodes: the direction and the shape one undo
 #      step; the marker goes with the panel. Undo takes both back.
 #   6. Let It Hang from the ribbon with the hose selected, a face picked:
@@ -108,6 +110,18 @@ wait-log '^Hang drag of F4 started at '
 wait-log '^Hang drag of F4 released after [1-9][0-9]* step[(]s[)]: it settles'
 wait-log '^Hang rest F4: points [0-9]+, touching [1-9][0-9]*, .*at rest yes; [1-9][0-9]* drag step[(]s[)]' 75
 wait-idle
+expect-undo-depth ${start} 1
+
+# 4b. Drop Again (mitcad#1952): back on its route, touching nothing, and
+#     from there onto the plank again, the view drawing it as it falls;
+#     nothing of the design changes and the panel stays.
+mark
+click-logged '^Panel Let It Hang action drop[.]0 at '
+wait-log '^Let It Hang: drop action 0'
+wait-log '^Hang dropped again F4: points [0-9]+, touching 0, pins n1,n4, '
+wait-log '^Hang rest F4: points [0-9]+, touching [1-9][0-9]*, pins n1,n4, .*at rest yes; .*; [1-9][0-9]* frame[(]s[)] drawn' 75
+wait-idle
+expect-no-log '^Hang (started|panel closed)'
 expect-undo-depth ${start} 1
 
 # 5. OK keeps its shape: the direction and the shape one undo step, the

@@ -37,7 +37,7 @@ work=$(mktemp -d "$root/build/ui-parameters-new-row.XXXXXX")
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_PARAMETERS_SHOTS=${MITCAD_PARAMETERS_SHOTS:-$root/build/ui-parameters-new-row-shots}
 mkdir -p "$MITCAD_PARAMETERS_SHOTS"
-export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=100
+export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/parameters-new-row.mitcad-ui
 "$cli" run "$here/ui-scripts/parameters-new-row.json" --save "$work/parameters-new-row.mitcad" > "$work/cli.log" 2>&1 ||
   { cat "$work/cli.log"; ui_fail "mitcad-cli: the design"; exit 1; }

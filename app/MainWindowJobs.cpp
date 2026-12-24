@@ -16,11 +16,13 @@
 #include <QEventLoop>
 #include <QPointer>
 #include <QScopeGuard>
+#include <QThread>
 #include <QTimer>
 #include <QtLogging>
 
 #include "browser/BrowserController.hpp"
 #include "browser/TimelineWidget.hpp"
+#include "framework/BusyTurns.hpp"
 #include "framework/Command.hpp"
 #include "framework/CommandRegistry.hpp"
 #include "framework/ComputeProgress.hpp"
@@ -44,6 +46,9 @@ constexpr qint64 kDialogAfterMs = 400;
 // How often the progress is read meanwhile, and logged at most.
 constexpr int kTickMs = 100;
 constexpr qint64 kLogEveryMs = 200;
+// How long a batch's dialog shown before a step on the UI thread is waited
+// for to be drawn (showJobBatch).
+constexpr qint64 kPaintWithinMs = 250;
 
 QString featureOf(const JobProgress& progress) {
   return QString::fromUtf8(progress.feature.data(), static_cast<qsizetype>(progress.feature.size()));
@@ -91,6 +96,57 @@ void MainWindow::pauseJobBatch() {
   if (QWidget* back = m_jobBatch->before ? m_jobBatch->before.data() : m_jobBatch->dialog->parentWidget()->window();
       !m_nativeUi && back != nullptr && back->isVisible()) {
     back->activateWindow();
+  }
+}
+
+ComputeProgress* MainWindow::makeBatchDialog(const std::shared_ptr<JobBatch>& batch) {
+  // Kept until the batch ends (endJobBatch), which deletes it. Modal to
+  // what has the input now, as a job's own (waitForJob).
+  QWidget* blocked = QApplication::activeModalWidget();
+  batch->before = QApplication::activeWindow();
+  auto* made = new ComputeProgress(blocked != nullptr ? blocked : this);
+  batch->dialog = made;
+  connect(made, &ComputeProgress::cancelRequested, this, [weak = std::weak_ptr<JobBatch>(batch)] {
+    const std::shared_ptr<JobBatch> stopped = weak.lock();
+    if (!stopped) {
+      return;
+    }
+    qDebug().noquote() << QStringLiteral("Computing %1: cancel requested after %2 ms")
+                              .arg(stopped->stage)
+                              .arg(stopped->clock.elapsed());
+    stopped->cancelled = true;
+    if (stopped->job != nullptr) {
+      stopped->job->control().cancel();
+    }
+  });
+  return made;
+}
+
+bool MainWindow::jobBatchShown() const {
+  return m_jobBatch && m_jobBatch->dialog && m_jobBatch->dialog->isVisible();
+}
+
+void MainWindow::showJobBatch(const QString& label) {
+  const std::shared_ptr<JobBatch> batch = m_jobBatch;
+  if (!batch || jobBatchShown()) {
+    return;
+  }
+  if (batch->dialog) {
+    batch->before = QApplication::activeWindow(); // hidden for a question (pauseJobBatch)
+  } else {
+    makeBatchDialog(batch);
+  }
+  batch->dialog->showProgress(batch->stage, JobProgress(), batch->clock.elapsed());
+  showDialog(batch->dialog.data());
+  qDebug().noquote() << QStringLiteral("Progress dialog shown: %1").arg(label);
+  // Drawn before the caller's step holds the UI thread. The turns take no
+  // input, start no job and draw no frame of the 3D view (BusyTurns.hpp).
+  const BusyTurns::Scope turns(label, 0);
+  QElapsedTimer clock;
+  clock.start();
+  while (batch->dialog && !batch->dialog->painted() && clock.elapsed() < kPaintWithinMs) {
+    BusyTurns::turnIfDue();
+    QThread::msleep(1);
   }
 }
 
@@ -173,7 +229,15 @@ void MainWindow::waitForJob(const QString& label, ModelJob& job, const QElapsedT
       batch->job = outerJob;
     }
   });
-  const auto due = [&batch, &clock] { return (batch ? batch->clock.elapsed() : clock.elapsed()) >= kDialogAfterMs; };
+  // The selection card's reads that give way (mitcad#4944) get no dialog:
+  // they were asked to stop already, so it would have nothing to cancel, and
+  // a modal dialog drops the keys and clicks on their way to the window. An
+  // Esc right after a window selection was lost so (mitcad#6488). Without
+  // it the input waits in Qt's queue and is handled once the reads stopped.
+  const bool readsStopping = m_documentSession->readsGiveWay();
+  const auto due = [&batch, &clock, readsStopping] {
+    return !readsStopping && (batch ? batch->clock.elapsed() : clock.elapsed()) >= kDialogAfterMs;
+  };
   const auto stageNow = [&batch, &job] { return batch && !batch->stage.isEmpty() ? batch->stage : job.stage(); };
   const auto timeShown = [&batch, &clock] { return batch ? batch->clock.elapsed() : clock.elapsed(); };
   std::unique_ptr<ComputeProgress> own; // a dialog of this job's own
@@ -225,24 +289,7 @@ void MainWindow::waitForJob(const QString& label, ModelJob& job, const QElapsedT
       QWidget* blocked = QApplication::activeModalWidget();
       before = QApplication::activeWindow();
       if (batch) {
-        // The batch's, kept until it ends (endJobBatch), which deletes it.
-        auto* made = new ComputeProgress(blocked != nullptr ? blocked : this);
-        batch->dialog = made;
-        batch->before = before;
-        connect(made, &ComputeProgress::cancelRequested, this, [weak = std::weak_ptr<JobBatch>(batch)] {
-          const std::shared_ptr<JobBatch> stopped = weak.lock();
-          if (!stopped) {
-            return;
-          }
-          qDebug().noquote() << QStringLiteral("Computing %1: cancel requested after %2 ms")
-                                    .arg(stopped->stage)
-                                    .arg(stopped->clock.elapsed());
-          stopped->cancelled = true;
-          if (stopped->job != nullptr) {
-            stopped->job->control().cancel();
-          }
-        });
-        dialog = made;
+        dialog = makeBatchDialog(batch);
       } else {
         own = std::make_unique<ComputeProgress>(blocked != nullptr ? blocked : this);
         connect(own.get(), &ComputeProgress::cancelRequested, this, [&job, &label, &clock] {

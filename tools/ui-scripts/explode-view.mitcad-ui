@@ -18,6 +18,10 @@
 #      exploded again.
 #   4b. A fifth step (mitcad#2328): Pin:1 along an upright edge of its own
 #      picked as Direction's Picked Geometry, kept as the edge's reference.
+#   4c. Auto Explode on the view that now has five steps asks first
+#      (mitcad#6261): Cancel, Enter and Esc change nothing; Add after
+#      Existing puts three steps after the five, Replace leaves the three
+#      new ones alone, one undo step each; two Undos bring the five back.
 #   5. The drawing: a base view placed with Exploded View Explode1, its
 #      projection with the trail lines as thin phantom lines.
 #   6. Saved (the wrapper checks the file with explode-view-check.json).
@@ -193,6 +197,86 @@ key Escape
 wait-log '^Explode panel Explode1 closed$'
 focus-main
 wait-idle
+
+# 4c. Auto Explode asks before it changes a view with steps (mitcad#6261).
+mark
+command assemble.explode
+wait-log '^Explode panel Explode1: 5 step'
+focus-dialog '^Explode$'
+wait-idle
+#     Cancel, then Enter, then Esc: the steps and the undo depth as before.
+mark
+button '^Auto Explode$' explodeAuto
+wait-log '^Auto Explode Explode1: asked [(]5 step[(]s[)][)]$'
+focus-dialog '^Auto Explode$|^Auto Explode replaces the 5 steps of Explode1[.]$'
+button '^Cancel$'
+wait-log '^Auto Explode cancelled$'
+focus-dialog '^Explode$'
+wait-idle
+expect-undo-depth ${start} 3
+mark
+button '^Auto Explode$' explodeAuto
+wait-log '^Auto Explode Explode1: asked [(]5 step[(]s[)][)]$'
+focus-dialog '^Auto Explode$|^Auto Explode replaces the 5 steps of Explode1[.]$'
+key Return
+wait-log '^Auto Explode cancelled$'
+focus-dialog '^Explode$'
+wait-idle
+expect-undo-depth ${start} 3
+mark
+button '^Auto Explode$' explodeAuto
+wait-log '^Auto Explode Explode1: asked [(]5 step[(]s[)][)]$'
+focus-dialog '^Auto Explode$|^Auto Explode replaces the 5 steps of Explode1[.]$'
+key Escape
+wait-log '^Auto Explode cancelled$'
+focus-dialog '^Explode$'
+wait-idle
+expect-no-log '^Explode panel Explode1 closed$'
+expect-undo-depth ${start} 3
+#     Add after Existing: the five, then the three new ones.
+mark
+button '^Auto Explode$' explodeAuto
+wait-log '^Auto Explode Explode1: asked [(]5 step[(]s[)][)]$'
+focus-dialog '^Auto Explode$|^Auto Explode replaces the 5 steps of Explode1[.]$'
+button '^Add after Existing$' explodeAutoAddAfter
+wait-log '^Auto Explode Explode1: 8 step[(]s[)] by 1$'
+wait-log '^Auto Explode Explode1: added after$'
+wait-log '^Browser Exploded Views: Explode1 \[8 steps, shown\]$'
+focus-dialog '^Explode$'
+wait-idle
+expect-undo-depth ${start} 4
+expect-model-text '{"query":"explode_views"}' '0.steps.3.name' '^Step 4$'
+expect-model-text '{"query":"explode_views"}' '0.steps.4.name' '^Step 5$'
+expect-model-text '{"query":"explode_views"}' '0.steps.5.name' '^Base:1$'
+#     Replace: the three new ones alone.
+mark
+button '^Auto Explode$' explodeAuto
+wait-log '^Auto Explode Explode1: asked [(]8 step[(]s[)][)]$'
+focus-dialog '^Auto Explode$|^Auto Explode replaces the 8 steps of Explode1[.]$'
+button '^Replace$' explodeAutoReplace
+wait-log '^Auto Explode Explode1: 3 step[(]s[)] by 1$'
+wait-log '^Auto Explode Explode1: replaced$'
+wait-log '^Browser Exploded Views: Explode1 \[3 steps, shown\]$'
+focus-dialog '^Explode$'
+wait-idle
+expect-undo-depth ${start} 5
+mark
+key Escape
+wait-log '^Explode panel Explode1 closed$'
+focus-main
+wait-idle
+#     One undo step each: the eight again, then the five.
+mark
+command edit.undo
+wait-log '^Undo: Auto Explode Explode1$'
+wait-log '^Browser Exploded Views: Explode1 \[8 steps, shown\]$'
+wait-idle
+mark
+command edit.undo
+wait-log '^Undo: Auto Explode Explode1$'
+wait-log '^Browser Exploded Views: Explode1 \[5 steps, shown\]$'
+wait-idle
+expect-undo-depth ${start} 3
 
 # 5. A base view of the drawing with the explode view.
 mark

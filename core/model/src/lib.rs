@@ -59,8 +59,8 @@ pub mod test_support;
 pub use mitcad_model_testkit as testing;
 
 pub use document::{
-    Added, BodyView, ComponentCopy, DocState, Document, FirstFailure, ModelError, PreviewReport,
-    ProfileView, RecomputeStats, ShapeAdded, TimelineItem,
+    Added, BodyView, ComponentCopy, CopiedResults, DocState, Document, FirstFailure, ModelError,
+    PreviewReport, ProfileView, RecomputeStats, ShapeAdded, TimelineItem,
 };
 // A slot's own parameter kept as a user parameter (mitcad#1536).
 pub use document::KeptSlotParameter;
@@ -71,6 +71,8 @@ pub use document::TextExploded;
 // The linked parameter a driven dimension of a linked projection measures
 // (mitcad#5756).
 pub use document::SourceParameter;
+// Design Instructions for AI assistants (mitcad#5776).
+pub use document::{MAX_DESIGN_INSTRUCTIONS, check_instructions, normalized_instructions};
 pub use exchange::{BaseInput, BodyKind, ImportBody, Imported};
 pub use features::{FeatureDef, FeatureEntry, ValueInput};
 pub use file::FileError;
@@ -109,6 +111,11 @@ pub use document::{BodyAttributes, DatumView, DeletedAppearance, FaceAppearance}
 pub use document::FeatureFaces;
 // A face's own filament material (mitcad#5758).
 pub use document::FaceMaterial;
+// Mass property overrides (mitcad#5822).
+pub use document::{
+    AppliedMass, MassOverride, MassTarget, ResolvedMass, check_mass, check_mass_center,
+    check_mass_inertia, overridden_properties, placed_mass_properties, principal_inertia,
+};
 // Appearance, material, suppression and visibility from expressions
 // (mitcad#800).
 pub use document::{BindingKind, Bindings};
@@ -284,6 +291,8 @@ pub use document::DraftAnalysis;
 pub use document::MinRadiusAnalysis;
 #[cfg(test)]
 mod print_analysis_tests;
+// The print time of a print's estimate (mitcad#5986).
+pub mod print_time;
 // Materials as objects and components' default materials (mitcad#640).
 pub use document::{AppearanceChoice, DeletedMaterial, MaterialSource};
 // What a linked design's body takes from its source (mitcad#3365).
@@ -365,7 +374,7 @@ pub use mitcad_model_base::notice::{Notice, NoticeLevel};
 pub use document::{CutKind, CutReference, SaveComponentOptions, SavedComponent};
 // The design's summary and statistics (mitcad#1088).
 pub use document::{SUMMARY_KEYS, SUMMARY_SET};
-pub use file::{DesignStatistics, SaveStamp};
+pub use file::{DesignStatistics, SaveStamp, SessionTime};
 // Comments pinned to the model for an AI agent (mitcad#1119).
 pub use document::{
     AttachmentSource, COMMENT_USER, Comment, CommentAttachment, CommentEdit, CommentEdited,
@@ -374,7 +383,7 @@ pub use document::{
 };
 
 // Read-only BOM grouping (mitcad#1176).
-pub use document::{BomRow, PartSignature};
+pub use document::{BomNeed, BomRow, PartSignature};
 
 // Print plates: bodies and occurrences on plates with counts, plate-level
 // print settings, 3MF files of several plates (mitcad#1050).
@@ -452,7 +461,8 @@ pub mod cam;
 // Linked designs from outside the project: whether a link would be
 // followed, and the file copied into the project to link (mitcad#1719).
 pub use document::{
-    LINK_COPY_FOLDER, LinkCheck, LinkCopy, check_link, copy_link_into_project, link_back,
+    LINK_COPY_FOLDER, LinkCheck, LinkCopy, check_link, copy_link_into_project, designs_to_bring,
+    link_back,
 };
 // Form: control cages, their edits and Catmull-Clark subdivision to the
 // limit surface's patches, the crate mitcad-subdiv (mitcad#1757).
@@ -584,6 +594,36 @@ pub use document::{
 // The kernel inputs of a pattern's fillet and chamfer copies that fail, for
 // the import's failure dump (mitcad#2722).
 pub mod dressup_record;
+// Simulation studies: structural analyses set up with the design, solved
+// by the crate mitcad-fea (mitcad#1335).
+pub mod simulation;
+pub use document::{
+    JobBody, PreparedSimulation, SimulationResults, SimulationSolveJob, SolveReport,
+};
+// Propeller studies (mitcad#6074), calculated by the crate mitcad-propeller.
+pub use document::{
+    PreparedPropeller, PropellerLoadSource, PropellerReport, PropellerSession, PropellerSolveJob,
+};
+// Pump studies (mitcad#6075), calculated by the crate mitcad-pump.
+pub use document::{PreparedPump, PumpReport, PumpSession, PumpSolveJob};
+// Aerodynamics studies (mitcad#6073), calculated by the crate mitcad-aero.
+pub use document::{
+    AerodynamicsReport, AerodynamicsSession, AerodynamicsSolveJob, AircraftSkin,
+    PreparedAerodynamics, StudyAircraft,
+};
+// Flow studies' parameters, kept results and ranges (mitcad#6123).
+pub use document::{
+    KeptValues, PresentResult, RangeEnd, RangeEstimate, RangeParameter, RangeProgress, RangeRow,
+    SimulationRangeJob, SolveTimes, StudyRange,
+};
+// A study's mesh made and estimated before its solve (mitcad#6149).
+pub use document::{
+    GeneratedMesh, MeshEstimate, MeshEstimateBody, MeshEstimateJob, PreparedMesh, SimulationMeshJob,
+};
+// Fatigue studies (mitcad#6150), calculated by the crate mitcad-fea.
+pub use document::{
+    FatigueProgress, FatigueReport, FatigueSession, FatigueSolveJob, PreparedFatigue,
+};
 // Printed circuit boards linked from their .kicad_pcb files (mitcad#2648).
 pub use document::{BoardInsert, BoardInserted, is_board_path};
 // Trace Image: an image reference traced into a sketch's curves, its
@@ -667,6 +707,11 @@ pub use document::{MountShaft, SHAFT_FACE, ShaftHole};
 // A mount frame at the marker below a component, as `frames_under` lists
 // them (Build's Mount Component reads them, mitcad#4345).
 pub use document::FrameAt;
+// The face and the holes a component is mounted by (mitcad#6095).
+pub use document::mount_frames_used;
+// Topology studies' optimised shapes made bodies of the design
+// (mitcad#3281).
+pub use document::{TopologyBody, topology_stopped};
 // Thread libraries of one's own in My library and This project
 // (mitcad#4520).
 pub mod thread_library;
@@ -706,6 +751,9 @@ pub use document::{
     TrialOutcome, dependency_tree,
 };
 
+// The design sketch's commands on a drawing sketch (mitcad#5837).
+pub use document::SketchRedirect;
+
 // Faces that keep the look of the body they came from (mitcad#5759).
 pub use document::{KeptFaceLook, PreviewFaceLook};
 
@@ -720,7 +768,60 @@ pub use document::UsingDesign;
 pub mod thread_recognition;
 pub use document::{ConvertedThread, ThreadPick};
 
+// Infill Zones of a body and Use in Print Settings of a study's optimised
+// infill (mitcad#6068).
+pub use document::{EffectiveZones, UsedInfill, UsedZone};
+
 // A design kept only for its copies: its evaluated geometry dropped
 // (mitcad#5976, `Document::keep_for_copies`).
 #[cfg(test)]
 mod copy_source_tests;
+
+// The first occurrence an interactive insert places in an empty parent,
+// grounded as the base (mitcad#5831).
+pub use document::FirstPlacement;
+
+// Asking before keeping a change that moves components off assembly
+// constraints that hold now (mitcad#5818).
+pub use document::ConstraintBreak;
+
+// Surface Type Analysis kept in the document (mitcad#5960).
+pub use document::{SurfaceClass, SurfaceTypeAnalysis};
+
+// What reading linked designs took: restored from the result store,
+// evaluated, stored (mitcad#6131).
+pub use document::LinkedWork;
+
+// A supplier's order list from a Bill of Materials' rows (mitcad#6166).
+pub mod order_list;
+
+// The user's own list of suppliers' part numbers for the sizes of library
+// components (mitcad#6168).
+pub mod part_numbers;
+
+// The material a previewed cut removes from each body it changes
+// (mitcad#6251).
+pub use document::{RemovedFrom, RemovedMaterial};
+
+// Airflow studies: their solves and results (mitcad#6076).
+pub use document::{AirflowReport, AirflowResults, AirflowSolveJob, PreparedAirflow};
+
+// My Library's symbols, on this computer for every design (mitcad#6225).
+pub mod symbol_library;
+pub use document::{LoneInstance, PlacedSketchSymbol, SketchSymbolForm};
+
+// A part placed on a hole mount frame, and sized by the hole (mitcad#6398).
+pub use document::{FittedSize, HOLE_CLEARANCE, HoleFrame, MountSize};
+
+// The names of faces copied by patterns and mirrors, read by the threads
+// query and by Print Appearance (mitcad#6169).
+pub mod copied_faces;
+// The relief of the appearances' height images in the 3D print
+// (mitcad#6169).
+pub use document::{
+    DEFAULT_PRINT_DETAIL, MAX_PRINT_DEPTH, PRINT_DETAIL, PrintAppearance, PrintAppearanceFaces,
+    PrintFaceScope, PrintSmooth,
+};
+// The bundled materials' values against published ones.
+#[cfg(test)]
+mod material_values_tests;

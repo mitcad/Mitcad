@@ -1,0 +1,8 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The second design of tools/ui-scripts/sketch-open-ends-windows.mitcad-ui (mitcad#6296, GitHub mitcad/Mitcad#1893): Sketch1 (F1) on XY with one line: two open ends, where sketch-open-ends.json has six, so that the log tells the two windows' marks apart."},
+  {"cmd": "add_feature", "name": "Sketch1", "def": {"type": "sketch", "plane": "xy", "entities": [
+    {"id": "p1", "type": "point", "at": [0, 0]},
+    {"id": "p2", "type": "point", "at": [30, 10]},
+    {"id": "c3", "type": "line", "start": "p1", "end": "p2"}]}}
+]

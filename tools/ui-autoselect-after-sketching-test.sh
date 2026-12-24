@@ -27,7 +27,6 @@ cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
 work=$(mktemp -d "$root/build/ui-autoselect-after-sketching.XXXXXX")
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
-export MITCAD_TEST_STEP_MS=100
 export MITCAD_TEST_INPUT=$here/ui-scripts/autoselect-after-sketching.mitcad-ui
 # Panels remember their values, as for a user (ui-test-lib.sh turns that
 # off): the next new Extrude starts with Manual Profile Selection as the

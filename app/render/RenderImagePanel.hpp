@@ -290,6 +290,7 @@ private:
   QString m_imageFormat; // the running render's output.format
   bool m_waiting = false; // for the model to be idle
   bool m_building = false;
+  bool m_refreshWaits = false; // refresh() waits until no job holds the model
   QString m_logged;
 };
 

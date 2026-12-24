@@ -38,7 +38,7 @@ try {
   $env:MITCAD_CLOUD_AVAILABLE = '1' # MitCad Cloud available for the run whatever this computer's preference says (mitcad#2988)
   Remove-Item Env:MITCAD_START_PAGE -ErrorAction SilentlyContinue
   $env:MITCAD_TEST_CLOUD_BROWSER = 'curl.exe -s -L -o NUL'
-  $env:MITCAD_THUMBNAIL_DIR = Join-Path $work 'thumbnails'
+  $script:UiThumbnails = Join-Path $work 'thumbnails' # the library gives it to the app (mitcad#6347)
   $env:MITCAD_COMMUNITY_PARTS_DIR = $parts
   $env:MITCAD_TEST_STEP_MS = '100'
   $env:MITCAD_TEST_INPUT = Join-Path $PSScriptRoot 'ui-scripts/insert-community.mitcad-ui'

@@ -5,9 +5,11 @@
 # centre line's middle at (20, 5); a fixed point at (0, 0).
 #   1. A click at the dashed centre line's middle picks its midpoint, then
 #      the fixed point: a horizontal distance typed 25 moves the slot's
-#      middle to x = 25.
+#      middle to x = 25. It measures from the middle toward the fixed point
+#      on its left, so it is stored reversed and logged so (mitcad#5804).
 #   2. The same from the middle (now at (25, 5)): a vertical distance typed
-#      10 moves it to y = 10.
+#      10 moves it to y = 10 (reversed too where the middle is still above
+#      the fixed point when it is added).
 #   3. The right-click menu at one rounded end's tip (12, 10) offers
 #      Midpoint beside Center, Tangent Near and Tangent Far; Midpoint picks
 #      the tip, a click at the other tip (38, 10) picks that one, and the
@@ -39,7 +41,7 @@ sketch-click 10 -5
 wait-log '^Sketch value editor at' 10
 type 25
 key Return
-wait-log '^Added dimension k[0-9]+ horizontal_distance d[0-9]+ = 25( mm)?$' 20
+wait-log '^Added dimension k[0-9]+ horizontal_distance reversed d[0-9]+ = 25( mm)?$' 20
 wait-idle
 expect-model-text '{"query": "sketch", "uid": "F1"}' dimensions.type=horizontal_distance.a '^c[0-9]+:mid$'
 
@@ -53,7 +55,7 @@ sketch-click -5 2
 wait-log '^Sketch value editor at' 10
 type 10
 key Return
-wait-log '^Added dimension k[0-9]+ vertical_distance d[0-9]+ = 10( mm)?$' 20
+wait-log '^Added dimension k[0-9]+ vertical_distance( reversed)? d[0-9]+ = 10( mm)?$' 20
 wait-idle
 expect-model-text '{"query": "sketch", "uid": "F1"}' dimensions.type=vertical_distance.a '^c[0-9]+:mid$'
 

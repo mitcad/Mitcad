@@ -188,20 +188,26 @@ fn the_schemas_agree_with_the_fields_the_api_reads() {
     }
     for name in schema_commands(&vocabulary) {
         let schema = command_schema(name, &vocabulary, false).unwrap();
-        let properties: BTreeSet<String> = schema["properties"]
+        let mut properties: BTreeSet<String> = schema["properties"]
             .as_object()
             .unwrap()
             .keys()
             .filter(|field| *field != "cmd")
             .cloned()
             .collect();
-        let required: Vec<&str> = schema["required"]
+        let mut required: Vec<&str> = schema["required"]
             .as_array()
             .unwrap()
             .iter()
             .filter_map(Value::as_str)
             .filter(|field| *field != "cmd")
             .collect();
+        // `drawing_sketch` stands in place of `sketch` (mitcad#6233): the
+        // API reads it before the command's own fields, which are those of
+        // the form with `sketch`. Its own test below checks it.
+        if properties.remove("drawing_sketch") {
+            required.push("sketch");
+        }
         let examples = schema["examples"].as_array().unwrap();
         // Each example is read whole: the empty design may refuse it (no
         // such feature), never for its fields.
@@ -248,6 +254,93 @@ fn the_schemas_agree_with_the_fields_the_api_reads() {
         }
     }
     assert!(problems.is_empty(), "{}", problems.join("\n"));
+}
+
+/// The form on a drawing sketch (mitcad#6233): the schema of each
+/// `sketch.*` command the API takes with `drawing_sketch` in place of
+/// `sketch` lists it with the fields the API reads in it, one of the two
+/// given; the other `sketch.*` commands' schemas do not have it.
+#[test]
+fn the_drawing_sketch_form_is_in_the_schemas_of_the_commands_that_take_it() {
+    let vocabulary = live();
+    let mut taken = BTreeSet::new();
+    let mut others = BTreeSet::new();
+    let mut problems = Vec::new();
+    for name in schema_commands(&vocabulary) {
+        if !name.starts_with("sketch.") {
+            continue;
+        }
+        let schema = command_schema(name, &vocabulary, false).unwrap();
+        let form = &schema["properties"]["drawing_sketch"];
+        let mut command = schema["examples"][0].clone();
+        command.as_object_mut().unwrap().remove("sketch");
+        command["drawing_sketch"] = json!({"drawing": "Drawing1", "view": 1, "sketch": 1});
+        // The empty design has no such drawing: a command that takes the
+        // form is refused for that.
+        let error = refusal(&command).unwrap_or_default();
+        if !error.contains("there is no drawing") {
+            others.insert(name);
+            if !form.is_null() || schema.get("oneOf").is_some() {
+                problems.push(format!("{name} has the form the API refuses: {error}"));
+            }
+            continue;
+        }
+        taken.insert(name);
+        if form.is_null() {
+            problems.push(format!("{name} has no drawing_sketch"));
+            continue;
+        }
+        if schema["oneOf"] != json!([{"required": ["sketch"]}, {"required": ["drawing_sketch"]}])
+            || schema["required"]
+                .as_array()
+                .unwrap()
+                .contains(&json!("sketch"))
+        {
+            problems.push(format!("{name} does not say that one of the two is given"));
+        }
+        // The fields the API reads in it, each required.
+        let fields: BTreeSet<String> = form["properties"]
+            .as_object()
+            .unwrap()
+            .keys()
+            .cloned()
+            .collect();
+        let mut probe = command.clone();
+        probe["drawing_sketch"]["zz_probe"] = json!(0);
+        let error = refusal(&probe).unwrap_or_default();
+        if listed_fields(&error).as_ref() != Some(&fields) {
+            problems.push(format!("{name}: the schema has {fields:?}: {error}"));
+        }
+        let required: BTreeSet<String> = form["required"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(Value::as_str)
+            .map(str::to_owned)
+            .collect();
+        if required != fields {
+            problems.push(format!("{name} requires {required:?} of {fields:?}"));
+        }
+        for field in &required {
+            let mut without = command.clone();
+            without["drawing_sketch"]
+                .as_object_mut()
+                .unwrap()
+                .remove(field);
+            let error = refusal(&without).unwrap_or_default();
+            if !error.contains(&format!("missing field `{field}`")) {
+                problems.push(format!("{name} without {field}: {error}"));
+            }
+        }
+    }
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
+    // The API's own list of them.
+    let listed: BTreeSet<&str> = mitcad_model_api::DRAWING_SKETCH_COMMANDS
+        .iter()
+        .copied()
+        .collect();
+    assert_eq!(taken, listed);
+    assert!(taken.contains("sketch.add_line") && others.contains("sketch.spline"));
 }
 
 /// The permitted commands without a JSON Schema, each with the reason a
@@ -395,5 +488,122 @@ fn a_joint_origin_s_direction_is_in_its_schema() {
         if let Some(error) = refusal(&command) {
             assert!(!reading_error(&error), "{command}: {error}");
         }
+    }
+}
+
+/// The conditions in backticks or in parentheses of a text: `Lid == 'Yes'`.
+fn conditions(pieces: &[&str]) -> Vec<String> {
+    pieces
+        .iter()
+        .filter(|piece| [" = ", " == ", " > "].iter().any(|op| piece.contains(op)))
+        .map(|piece| (*piece).to_owned())
+        .collect()
+}
+
+/// Runs a condition example on a design that has what the examples name:
+/// two bodies, the occurrence O1 and the parameters.
+fn accepted(command: &Value) {
+    let mitcad_model::test_support::Block {
+        mut doc,
+        sketch,
+        region,
+        ..
+    } = mitcad_model::test_support::block();
+    let extrude = mitcad_model::test_support::extrude(sketch, &[&region], 5.0, "new_body", &[]);
+    let added = doc.add_feature(&extrude, None).unwrap().uid;
+    assert_eq!(added.to_string(), "F3");
+    let (_, occurrence) = doc
+        .create_component(
+            Some("Board"),
+            mitcad_model::transform::Transform::IDENTITY,
+            false,
+        )
+        .unwrap();
+    assert_eq!(occurrence.to_string(), "O1");
+    for parameter in [
+        json!({"cmd": "add_parameter", "name": "Holes", "expression": "'No'"}),
+        json!({"cmd": "add_parameter", "name": "Lid", "expression": "'Yes'"}),
+        json!({"cmd": "add_parameter", "name": "Color", "expression": "'Black'"}),
+        json!({"cmd": "add_parameter", "name": "w", "expression": "50 mm"}),
+        json!({"cmd": "add_parameter", "name": "Length", "expression": "2 m"}),
+        json!({"cmd": "add_parameter", "name": "Tables", "expression": "1", "unit": ""}),
+        json!({"cmd": "add_parameter", "name": "Power", "expression": "1", "unit": ""}),
+    ] {
+        doc.command(&parameter.to_string()).unwrap();
+    }
+    doc.command(&command.to_string())
+        .unwrap_or_else(|error| panic!("the example {command}: {error}"));
+}
+
+/// The condition examples of a suppression and of a body's and an
+/// occurrence's visibility are run and accepted (mitcad#6286): those of the
+/// schemas, their fields' descriptions and the reference.
+#[test]
+fn the_condition_examples_are_accepted() {
+    let core = include_str!("../../../model-api/src/reference/core.md");
+    let assemblies = include_str!("../../../model-api/src/reference/assemblies.md");
+    let vocabulary = live();
+    let targets = [
+        json!({"cmd": "suppress_feature", "uid": "F3"}),
+        json!({"cmd": "set_body_visible", "uid": "F2.b0"}),
+        json!({"cmd": "set_occurrence_visible", "occurrence": "O1"}),
+    ];
+    let with = |target: &Value, condition: &str| {
+        let mut command = target.clone();
+        command["expression"] = json!(condition);
+        command
+    };
+    for target in &targets {
+        let name = target["cmd"].as_str().unwrap();
+        let schema = command_schema(name, &vocabulary, true).unwrap();
+        let mut found = 0;
+        for example in schema["examples"].as_array().unwrap() {
+            if example.get("expression").is_some() {
+                accepted(example);
+                found += 1;
+            }
+        }
+        assert!(found > 0, "{name}: no example with a condition");
+        let description = schema["properties"]["expression"]["description"]
+            .as_str()
+            .unwrap();
+        let described = conditions(&description.split(['(', ')']).collect::<Vec<_>>());
+        assert!(!described.is_empty(), "{name}: {description}");
+        for condition in &described {
+            accepted(&with(target, condition));
+        }
+    }
+    // The commands' rows of the reference.
+    for (text, target) in [(core, &targets[0]), (assemblies, &targets[2])] {
+        let start = format!("| `{}` |", target["cmd"].as_str().unwrap());
+        let row = text.lines().find(|line| line.starts_with(&start)).unwrap();
+        let shown = conditions(&row.split('`').collect::<Vec<_>>());
+        assert!(!shown.is_empty(), "{row}");
+        for condition in &shown {
+            accepted(&with(target, condition));
+        }
+    }
+    // The section Bindings: its commands and the conditions it names.
+    let (_, section) = core
+        .split_once("\n## Bindings: values from expressions\n")
+        .unwrap();
+    let section = section.split("\n## ").next().unwrap();
+    let commands: Vec<Value> = section
+        .lines()
+        .filter(|line| line.starts_with("{\"cmd\""))
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    assert_eq!(commands.len(), targets.len(), "{commands:?}");
+    for command in &commands {
+        accepted(command);
+    }
+    let checked = section
+        .split("\n- ")
+        .find(|item| item.starts_with("**Checked when set.**"))
+        .unwrap();
+    let shown = conditions(&checked.split('`').collect::<Vec<_>>());
+    assert_eq!(shown.len(), 3, "{shown:?}");
+    for condition in &shown {
+        accepted(&with(&targets[0], condition));
     }
 }

@@ -19,7 +19,7 @@ mkdir -p "$MITCAD_TEST_WORK"
   "$test_exchange" --write-f3d "$MITCAD_TEST_WORK/imported.f3d" >> "$UI_OUT/setup.log" 2>&1 ||
   { cat "$UI_OUT/setup.log" >&2; exit 1; }
 
-MITCAD_TEST_INPUT=$here/ui-scripts/move-imported-component.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$here/ui-scripts/move-imported-component.mitcad-ui \
   ui_run_app move-imported-component --ui=qt --no-recovery --no-mcp --no-native-dialogs \
   --open "$MITCAD_TEST_WORK/host.mitcad"
 ui_expect_log '^TestDriver: done' 'the imported component moved from both picks with either component active'

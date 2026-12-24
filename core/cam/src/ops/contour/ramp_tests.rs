@@ -49,6 +49,7 @@ fn op(contours: Vec<Contour>, side: Side, ramp: ContourRamp) -> ContourOp {
             spindle_rpm: 18000.0,
             feed: 1000.0,
             plunge_feed: 300.0,
+            ramp_feed: None,
         },
         entry: Entry::Plunge,
         tabs: None,
@@ -377,6 +378,7 @@ fn tabs_bad_values_and_outlines_too_short_are_refused() {
         layout: TabLayout::Count { count: 2 },
         width: 3.0,
         height: 2.0,
+        shape: TabShape::Flat,
     });
     assert_eq!(
         contour(&tabs, &tool()).unwrap_err().message,

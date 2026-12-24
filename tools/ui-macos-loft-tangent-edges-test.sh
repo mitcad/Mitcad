@@ -19,7 +19,7 @@ UI_TIMEOUT=240
 export MITCAD_TEST_WORK=$UI_OUT/files
 mkdir -p "$MITCAD_TEST_WORK"
 "$cli" run "$here/ui-scripts/loft-tangent-edges.json" --save "$MITCAD_TEST_WORK/loft.mitcad" || exit 1
-MITCAD_TEST_INPUT=$here/ui-scripts/loft-tangent-edges.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$here/ui-scripts/loft-tangent-edges.mitcad-ui \
   ui_run_app loft-tangent-edges --ui=qt --no-recovery --no-mcp --open "$MITCAD_TEST_WORK/loft.mitcad"
 ui_expect_log '^Added loft [(]New Body[)] through 2 sections' 'the circle-to-slot loft builds with Tangent Edges Merge'
 ui_expect_log '^TestDriver: done' 'the loft has one side face and its caps'

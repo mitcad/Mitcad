@@ -139,6 +139,11 @@ public:
   // what OCCT draws (true when it was drawn), and puts it back.
   bool takeOutPicture();
   void putBackPicture();
+  // Paints it, as it is now, over `frame`: a picture of the whole view at
+  // the view's own size with its device pixel ratio set, made while the view
+  // draws no frames (OcctViewer::offscreenFrame, mitcad#6143). Nothing while
+  // hidden or drawn by a widget over the view.
+  void paintOver(QImage& frame) const;
   // For OcctViewer::handleViewRedraw (mitcad#2437): whether enough of its
   // textures were let go since the view last drew a full frame that the
   // next frame must be one (OCCT lets them go only in full frames), and

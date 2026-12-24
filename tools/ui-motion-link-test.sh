@@ -22,8 +22,8 @@ FILE=$WORK/links.mitcad
 trap 'ui_cleanup; rm -rf "$WORK"' EXIT
 RECT='r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}'
 
-# Plate (O1): F1, F2 (Body1); Pinion (O2): F3, F4 (Body2); Rack (O3): F5,
-# F6 (Body3); Joint1 F7, Joint2 F8.
+# Each body named after its component (mitcad#5791): Plate (O1): F1, F2;
+# Pinion (O2): F3, F4; Rack (O3): F5, F6; Joint1 F7, Joint2 F8.
 sed "s/RECT/$RECT/g" > "$WORK/model.json" << 'EOF'
 [
   {"cmd": "create_component", "name": "Plate"},
@@ -53,7 +53,7 @@ sed "s/RECT/$RECT/g" > "$WORK/model.json" << 'EOF'
     "a": {"occurrence": "Rack:1", "geometry": {"body": "F6.b0", "face": "F6:start(RECT)"}},
     "b": {"occurrence": "Plate:1", "geometry": {"body": "F2.b0", "face": "F2:end(RECT)"},
           "frame_override": {"origin": [20, 15, 10]}}},
-  {"expect": {"occurrence": "Rack:1", "body": "Body3", "center": [20, 15, 12.5], "tolerance": 1e-6}}
+  {"expect": {"occurrence": "Rack:1", "body": "Rack", "center": [20, 15, 12.5], "tolerance": 1e-6}}
 ]
 EOF
 "$CLI" run "$WORK/model.json" --save "$FILE" > "$WORK/cli.log" 2>&1 || { cat "$WORK/cli.log"; ui_fail "mitcad-cli"; }
@@ -115,7 +115,7 @@ ui_mark
 ui_key ctrl+s
 ui_expect_new "Saved $FILE" "saved"
 check "the rack moved and the pinion turned" \
-  '{"expect": {"occurrence": "Rack:1", "body": "Body3", "center": [25, 15, 12.5], "tolerance": 1e-6}},
+  '{"expect": {"occurrence": "Rack:1", "body": "Rack", "center": [25, 15, 12.5], "tolerance": 1e-6}},
    {"expect": {"query": {"query": "joints"},
      "result": {"links": [{"name": "MotionLink1", "ratio": 10, "solved": true, "values": {"a": 0.5, "b": 5}}]}}}'
 
@@ -135,7 +135,7 @@ ui_mark
 ui_key ctrl+s
 ui_expect_new "Saved $FILE" "saved"
 check "the pinion turns 2.5 radians for the rack's 5 mm" \
-  '{"expect": {"occurrence": "Rack:1", "body": "Body3", "center": [25, 15, 12.5], "tolerance": 1e-6}},
+  '{"expect": {"occurrence": "Rack:1", "body": "Rack", "center": [25, 15, 12.5], "tolerance": 1e-6}},
    {"expect": {"query": {"query": "joints"},
      "result": {"links": [{"name": "MotionLink1", "ratio": 2, "solved": true, "values": {"a": 2.5, "b": 5}}]}}}'
 

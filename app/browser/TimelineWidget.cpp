@@ -5,6 +5,7 @@
 #include "BrowserPreferences.hpp"
 #include "TimelineHistoryList.hpp"
 #include "TimelinePresentation.hpp"
+#include "TimelineTipPlace.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -34,8 +35,10 @@
 #include <QPainter>
 #include <QPalette>
 #include <QPixmap>
+#include <QPointer>
 #include <QRegularExpression>
 #include <QResizeEvent>
+#include <QScreen>
 #include <QScrollArea>
 #include <QScrollBar>
 #include <QSettings>
@@ -47,6 +50,7 @@
 #include <QTreeWidget>
 #include <QVBoxLayout>
 #include <QWheelEvent>
+#include <QWindow>
 #include <QtLogging>
 
 #include "ComponentColors.hpp"
@@ -55,6 +59,7 @@
 #include "../framework/ChromeStyle.hpp"
 #include "../framework/Dialogs.hpp"
 #include "../framework/GlassCard.hpp"
+#include "../framework/InterfaceSize.hpp"
 #include "../framework/VisibleTextGuard.hpp"
 #include "../framework/Icons.hpp"
 #include "../framework/PanelTree.hpp"
@@ -510,15 +515,20 @@ public:
   }
   // The features a hover over cell `index` previews (-1: none): the
   // feature, or a folded group's members; only those built before the
-  // marker.
+  // marker. A failed feature under its own cell too when its error names
+  // places: they are painted, though it has no faces of its own to preview
+  // (mitcad#6399).
   QStringList hoverFeaturesAt(int index) const {
     QStringList features;
     if (index < 0 || index >= count()) {
       return features;
     }
+    const bool folded = isHead(index) || isMountHead(index);
     for (const int i : cellMembers(index)) {
       const auto& feature = m_items[i].feature;
-      if (i < m_marker && feature.succeeded() && !feature.suppressed) features << feature.uid;
+      const bool failedWithPlaces =
+          !folded && feature.status == QStringLiteral("error") && !feature.places.isEmpty();
+      if (i < m_marker && !feature.suppressed && (feature.succeeded() || failedWithPlaces)) features << feature.uid;
     }
     return features;
   }
@@ -1046,6 +1056,7 @@ protected:
         QString reason;
         m_dropAllowed = m_dropIndex == m_press || canMove(m_press, m_dropIndex, &reason);
         if (!m_dropAllowed) {
+          releaseTip();
           QToolTip::showText(event->globalPosition().toPoint(), reason, this);
         } else {
           QToolTip::hideText();
@@ -1192,6 +1203,7 @@ protected:
   void leaveEvent(QEvent*) override {
     setHover(-1);
     QToolTip::hideText();
+    releaseTip();
     update();
   }
 
@@ -1246,7 +1258,7 @@ protected:
       if (i < 0 && filteredCount() > 0 && markerRect().adjusted(-3, 0, 3, 0).contains(help->pos())) {
         const QString tip = tr("Timeline marker: %n feature(s) of components not shown are rolled back", nullptr,
                                hiddenAfter);
-        QToolTip::showText(help->globalPos(), tip, this, markerRect());
+        showTipClear(help->globalPos(), tip, markerRect(), false);
         if (tip != m_loggedTip) {
           m_loggedTip = tip;
           qDebug().noquote() << QStringLiteral("Timeline tooltip: %1").arg(tip);
@@ -1267,17 +1279,125 @@ protected:
       }
       // A 2D sketch's cell: its work steps above it too (mitcad#5214); the
       // window shows them while Sketch steps is Above the timeline.
+      const bool stepsAbove = m_owner.itemIsStepsSketch(i) && sketchStepsPlace() == SketchStepsPlace::Above;
       if (m_owner.itemIsStepsSketch(i) && !m_dragItem && !m_dragMarker) {
         const QRect at = cell(i);
         emit m_owner.sketchStepsRequested(m_items[i].feature.uid, QRect(mapToGlobal(at.topLeft()), at.size()));
       }
-      QToolTip::showText(help->globalPos(), cellToolTip(i), this, cell(i));
+      // Clear of the cell (mitcad#6004); below a sketch's cell whose steps
+      // card opens above it.
+      showTipClear(help->globalPos(), cellToolTip(i), cell(i), stepsAbove);
       return true;
     }
     return QWidget::event(event);
   }
 
 private:
+  // The tooltip of `anchor` (a cell or the marker, in this widget's
+  // coordinates) shown clear of it, by the rule of timelineTipPlace. On
+  // Wayland the compositor places the tooltip, from the request Qt makes
+  // when it shows it; Qt makes that request from the pointer's place and
+  // not from the tooltip's own position, so moving the tooltip afterwards
+  // changes nothing on the screen (mitcad#6192). There the tooltip's window
+  // gets the request before it is shown.
+  void showTipClear(const QPoint& at, const QString& text, const QRect& anchor, bool preferBelow) {
+    if (!QGuiApplication::platformName().startsWith(QLatin1String("wayland"))) {
+      QToolTip::showText(at, text, this, anchor);
+      placeTipClear(anchor, preferBelow);
+      return;
+    }
+    const TimelineTipRequest request =
+        timelineTipRequest(QRect(mapTo(window(), anchor.topLeft()), anchor.size()),
+                           userScaleFactor(qgetenv("QT_SCALE_FACTOR")), kTimelineTipGap, preferBelow);
+    // Qt uses a tooltip still shown (the cell's beside this one) again.
+    if (const QWidget* shown = shownTip()) {
+      requestTipPlace(shown->windowHandle(), request);
+    }
+    // A new one gets its Show event before Qt shows its window.
+    TipShowFilter filter([this, &request](QWindow* tip) { requestTipPlace(tip, request); });
+    qApp->installEventFilter(&filter);
+    QToolTip::showText(at, text, this, anchor);
+  }
+
+  // Calls `shown` with a tooltip's window at its Show event.
+  class TipShowFilter : public QObject {
+  public:
+    explicit TipShowFilter(std::function<void(QWindow*)> shown) : m_shown(std::move(shown)) {}
+    bool eventFilter(QObject* watched, QEvent* event) override {
+      if (event->type() == QEvent::Show && watched->isWidgetType() && watched->inherits("QTipLabel")) {
+        m_shown(static_cast<QWidget*>(watched)->windowHandle());
+      }
+      return false;
+    }
+
+  private:
+    std::function<void(QWindow*)> m_shown;
+  };
+
+  // The window's own popup request, which Qt's Wayland platform reads in
+  // place of the one it makes itself.
+  void requestTipPlace(QWindow* tip, const TimelineTipRequest& request) {
+    if (tip == nullptr) {
+      return;
+    }
+    const QVariant edge = QVariant::fromValue(Qt::Edges(request.edge));
+    tip->setProperty(kPopupAnchorRect, request.anchor);
+    tip->setProperty(kPopupAnchor, edge);
+    tip->setProperty(kPopupGravity, edge);
+    tip->setProperty(kPopupAdjustment, request.adjustment);
+    m_placedTip = tip;
+  }
+
+  // The tooltip back to Qt's own place: Qt may use the one still shown
+  // again, for another widget's text or a refused drop's reason.
+  void releaseTip() {
+    if (m_placedTip == nullptr) {
+      return;
+    }
+    for (const char* name : {kPopupAnchorRect, kPopupAnchor, kPopupGravity, kPopupAdjustment}) {
+      m_placedTip->setProperty(name, QVariant());
+    }
+    m_placedTip = nullptr;
+  }
+
+  // The tooltip shown now, null when there is none.
+  static QWidget* shownTip() {
+    const QWidgetList windows = QApplication::topLevelWidgets();
+    for (QWidget* window : windows) {
+      if (window->isVisible() && window->objectName() == QLatin1String("qtooltip_label")) {
+        return window;
+      }
+    }
+    return nullptr;
+  }
+
+  // The tooltip QToolTip::showText has just shown, moved so that it does not
+  // cover `anchor` (a cell or the marker, in this widget's coordinates):
+  // right above it, below it only where the screen has no room above
+  // (`preferBelow`: the other way round), mitcad#6004. Qt puts a tooltip
+  // below and right of the point it is given, over the lower half of the
+  // cell's icon, where a click hit the tooltip instead of the cell. Qt
+  // places it again only when its text, point or widget change, so the move
+  // stays while the pointer rests on the cell.
+  void placeTipClear(const QRect& anchor, bool preferBelow) {
+    QWidget* label = shownTip();
+    if (label == nullptr) {
+      return;
+    }
+    const QRect global(mapToGlobal(anchor.topLeft()), anchor.size());
+    const QScreen* screen = QGuiApplication::screenAt(global.center());
+    if (screen == nullptr) {
+      screen = this->screen();
+    }
+    if (screen == nullptr) {
+      return;
+    }
+    const QPoint at = timelineTipPlace(label->size(), global, screen->availableGeometry(), kTimelineTipGap, preferBelow);
+    if (label->pos() != at) {
+      label->move(at);
+    }
+  }
+
   void setHover(int index) {
     // The pointer left a mount's cell (mitcad#4578): its list closes unless
     // the pointer goes on into it.
@@ -1296,6 +1416,12 @@ private:
     if (index >= 0) {
       m_hoverTimer.start();
     }
+    // No cell under the pointer leaves another control's preview as it is
+    // (mitcad#5799).
+    if (index < 0 && m_owner.m_previewing) {
+      return;
+    }
+    m_owner.m_previewing = false;
     if (features != m_owner.m_hoveredFeatures) {
       m_owner.m_hoveredFeatures = features;
       emit m_owner.featuresHovered(features);
@@ -1333,6 +1459,12 @@ private:
   int m_dropIndex = -1;
   bool m_dropAllowed = true;
   QHash<qint64, QString> m_reorder; // item and index (canMove): why not (empty: allowed)
+  // Qt's Wayland platform's names of a popup's request (QWaylandXdgSurface).
+  static constexpr const char* kPopupAnchorRect = "_q_waylandPopupAnchorRect";
+  static constexpr const char* kPopupAnchor = "_q_waylandPopupAnchor";
+  static constexpr const char* kPopupGravity = "_q_waylandPopupGravity";
+  static constexpr const char* kPopupAdjustment = "_q_waylandPopupConstraintAdjustment";
+  QPointer<QWindow> m_placedTip; // the tooltip with a request of this strip's (mitcad#6192)
   QString m_loggedTip;
   QHash<QString, QString> m_loggedCells; // name: the painted state last logged (mitcad#961)
 };
@@ -1714,6 +1846,7 @@ void TimelineWidget::previewFeatures(const QStringList& uids) {
       features << uid;
     }
   }
+  m_previewing = !features.isEmpty();
   if (features != m_hoveredFeatures) {
     m_hoveredFeatures = features;
     emit featuresHovered(features);
@@ -1729,6 +1862,30 @@ bool TimelineWidget::itemFound(const QString& uid) const { return m_strip->isFou
 bool TimelineWidget::itemMarked(const QString& uid) const { return m_strip->isMarked(uid); }
 
 QString TimelineWidget::itemToolTip(int i) { return m_strip->cellToolTip(i); }
+
+QRect TimelineWidget::requestStripTooltip(const QString& name) {
+  if (m_presentation != Presentation::Strip || !m_strip->isVisible()) {
+    return QRect();
+  }
+  QRect at;
+  if (name == QLatin1String("marker")) {
+    at = m_strip->markerRect();
+  } else {
+    for (int i = 0; i < m_strip->count() && at.isEmpty(); ++i) {
+      if (!m_strip->hidden(i) && !m_strip->isHead(i) && m_strip->item(i)->feature.name == name) {
+        at = m_strip->cell(i);
+      }
+    }
+  }
+  if (at.isEmpty()) {
+    return QRect();
+  }
+  m_scroll->ensureVisible(at.center().x(), at.center().y(), itemSide() * 2, 0);
+  const QPoint middle = at.center();
+  QHelpEvent help(QEvent::ToolTip, middle, m_strip->mapToGlobal(middle));
+  QApplication::sendEvent(m_strip, &help);
+  return QRect(m_strip->mapToGlobal(at.topLeft()), at.size());
+}
 
 void TimelineWidget::clickItem(int i, bool shift, bool toggle) {
   m_strip->clickItem(i, shift, toggle);
@@ -2341,6 +2498,12 @@ QVector<TimelineWidget::ShownGroup> TimelineWidget::shownGroups() const {
 }
 
 void TimelineWidget::hoverFeature(const QString& uid) {
+  // The pointer off the other presentation's rows leaves another control's
+  // preview as it is (mitcad#5799).
+  if (uid.isEmpty() && m_previewing) {
+    return;
+  }
+  m_previewing = false;
   const QStringList features = m_strip->hoverFeaturesAt(uid.isEmpty() ? -1 : m_strip->indexOf(uid));
   if (features != m_hoveredFeatures) {
     m_hoveredFeatures = features;

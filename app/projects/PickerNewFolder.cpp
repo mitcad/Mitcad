@@ -27,6 +27,17 @@ QString freeFolderName(const QString& base, const QStringList& taken) {
   }
 }
 
+QString freeCopyName(const QString& name, const QStringList& entries) {
+  static const QString suffix = QStringLiteral(".mitcad");
+  QStringList taken{name}; // the design itself
+  for (const QString& entry : entries) {
+    if (entry.endsWith(suffix, Qt::CaseInsensitive)) {
+      taken << entry.chopped(suffix.size());
+    }
+  }
+  return freeFolderName(name, taken);
+}
+
 QString folderNameOf(const QString& typed) {
   const QString name = typed.trimmed();
   if (name.isEmpty() || name.startsWith(QLatin1Char('.')) || name.endsWith(QLatin1Char('.'))) {

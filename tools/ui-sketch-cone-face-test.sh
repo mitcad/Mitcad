@@ -32,7 +32,7 @@ rm -rf -- "${pictures:?}"
 mkdir -p "$pictures"
 pictures=$(cd "$pictures" && pwd)
 trap '[ -n "${UI_LOG:-}" ] && cp -f "$UI_LOG" "$pictures/sketch-cone-face.log" 2> /dev/null; ui_cleanup' EXIT
-export MITCAD_TEST_WORK=$pictures MITCAD_TEST_STEP_MS=100
+export MITCAD_TEST_WORK=$pictures
 export MITCAD_TEST_INPUT=$here/ui-scripts/sketch-cone-face.mitcad-ui
 "$cli" run "$here/ui-scripts/sketch-cone-face.json" --save "$pictures/cone.mitcad" || exit 1
 ui_start_display

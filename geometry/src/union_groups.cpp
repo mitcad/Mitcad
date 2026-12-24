@@ -7,8 +7,10 @@
 #include <initializer_list>
 #include <memory>
 #include <numeric>
+#include <optional>
 
 #include <BOPAlgo_Alerts.hxx>
+#include <BOPAlgo_PaveFiller.hxx>
 #include <BOPTools_AlgoTools3D.hxx>
 #include <BRepAdaptor_Curve.hxx>
 #include <BRepAdaptor_Surface.hxx>
@@ -25,6 +27,7 @@
 #include <GProp_GProps.hxx>
 #include <IntCurvesFace_ShapeIntersector.hxx>
 #include <IntTools_Context.hxx>
+#include <Message_Report.hxx>
 #include <NCollection_List.hxx>
 #include <OSD_Parallel.hxx>
 #include <Precision.hxx>
@@ -498,6 +501,13 @@ double solid_volume(const TopoDS_Shape& shape) {
 // possibly inside the other (mm).
 constexpr double kContainedReach = 1.0e-3;
 
+// How far a shape's loose box (from its faces' surfaces) is enlarged before
+// a vertex outside it tells that another shape does not lie in the shape:
+// this (mm) or this share of the box's diagonal, the larger. Far more than
+// kContainedReach and what such a box may fall short of a surface by.
+constexpr double kLooseReach = 1.0e-2;
+constexpr double kLooseShare = 1.0e-2;
+
 // Whether `inner` lies in `outer` enlarged by kContainedReach.
 bool box_within(const Bnd_Box& inner, const Bnd_Box& outer) {
   if (inner.IsVoid() || outer.IsVoid()) {
@@ -640,15 +650,39 @@ bool lies_inside(const Shape& shape, const Shape& other) {
 
 std::vector<std::size_t> contained_inputs(const std::vector<const Shape*>& shapes) {
   const std::size_t count = shapes.size();
-  std::vector<Bnd_Box> boxes(count);
+  std::vector<Bnd_Box> loose(count);
+  std::vector<std::vector<gp_Pnt>> corners(count);
   std::vector<char> solids(count, 0);
   for (std::size_t i = 0; i < count; ++i) {
-    // Tight boxes: a box from the faces' surfaces may stand out of the
-    // shape by more than the reach, and differently for two shapes with
-    // the same faces trimmed differently.
-    BRepBndLib::AddOptimal(shapes[i]->occt(), boxes[i], false, false);
+    BRepBndLib::Add(shapes[i]->occt(), loose[i], false);
+    if (!loose[i].IsVoid()) {
+      loose[i].Enlarge(std::max(kLooseReach, kLooseShare * std::sqrt(loose[i].SquareExtent())));
+    }
+    ShapeMap vertices;
+    TopExp::MapShapes(shapes[i]->occt(), TopAbs_VERTEX, vertices);
+    for (int v = 1; v <= vertices.Extent(); ++v) {
+      corners[i].push_back(BRep_Tool::Pnt(TopoDS::Vertex(vertices(v))));
+    }
     solids[i] = static_cast<char>(TopExp_Explorer(shapes[i]->occt(), TopAbs_SOLID).More() ? 1 : 0);
   }
+  // Whether shape i may lie in shape j (mitcad#6112): none of its vertices
+  // lies outside the other's loose box.
+  const auto may_lie_in = [&loose, &corners](std::size_t i, std::size_t j) {
+    return !loose[j].IsVoid() && std::none_of(corners[i].begin(), corners[i].end(),
+                                              [&](const gp_Pnt& corner) { return loose[j].IsOut(corner); });
+  };
+  // Tight boxes, each made when first asked for: a box from the faces'
+  // surfaces may stand out of the shape by more than the reach, and
+  // differently for two shapes with the same faces trimmed differently.
+  std::vector<std::optional<Bnd_Box>> boxes(count);
+  const auto tight = [&](std::size_t i) -> const Bnd_Box& {
+    if (!boxes[i]) {
+      Bnd_Box box;
+      BRepBndLib::AddOptimal(shapes[i]->occt(), box, false, false);
+      boxes[i] = box;
+    }
+    return *boxes[i];
+  };
   std::vector<char> left_out(count, 0);
   std::vector<std::size_t> contained;
   for (std::size_t i = 0; i < count; ++i) {
@@ -657,7 +691,8 @@ std::vector<std::size_t> contained_inputs(const std::vector<const Shape*>& shape
     }
     double own = -1.0;
     for (std::size_t j = 0; j < count; ++j) {
-      if (j == i || left_out[j] != 0 || solids[j] == 0 || !box_within(boxes[i], boxes[j])) {
+      if (j == i || left_out[j] != 0 || solids[j] == 0 || !may_lie_in(i, j) ||
+          !box_within(tight(i), tight(j))) {
         continue;
       }
       // (A shape OCCT fails on stays in the union.)
@@ -718,6 +753,87 @@ std::string lost_inputs_error(const std::vector<const Shape*>& shapes, const std
     places.clear();
   }
   return placed_error(message, detail, places);
+}
+
+namespace {
+
+// What two boxes that meet have in common (void when they do not meet).
+Bnd_Box common_box(const Bnd_Box& a, const Bnd_Box& b) {
+  Bnd_Box common;
+  if (a.IsVoid() || b.IsVoid() || a.IsOut(b)) {
+    return common;
+  }
+  const gp_Pnt a_min = a.CornerMin();
+  const gp_Pnt a_max = a.CornerMax();
+  const gp_Pnt b_min = b.CornerMin();
+  const gp_Pnt b_max = b.CornerMax();
+  common.Update(std::max(a_min.X(), b_min.X()), std::max(a_min.Y(), b_min.Y()), std::max(a_min.Z(), b_min.Z()),
+                std::min(a_max.X(), b_max.X()), std::min(a_max.Y(), b_max.Y()), std::min(a_max.Z(), b_max.Z()));
+  return common;
+}
+
+} // namespace
+
+std::vector<LoneSeam> lone_seams(const std::vector<const Shape*>& shapes, double gap) {
+  // Each shape's box and its faces', from the surfaces and not from the
+  // triangles shown, so that they hold the whole of them.
+  std::vector<Bnd_Box> boxes(shapes.size());
+  std::vector<std::vector<Bnd_Box>> faces(shapes.size());
+  for (std::size_t i = 0; i < shapes.size(); ++i) {
+    BRepBndLib::Add(shapes[i]->occt(), boxes[i], false);
+    if (boxes[i].IsVoid()) {
+      return {};
+    }
+    boxes[i].Enlarge(gap);
+    for (TopExp_Explorer it(shapes[i]->occt(), TopAbs_FACE); it.More(); it.Next()) {
+      Bnd_Box box;
+      BRepBndLib::Add(it.Current(), box, false);
+      box.Enlarge(gap);
+      faces[i].push_back(box);
+    }
+  }
+  std::vector<LoneSeam> seams;
+  for (std::size_t i = 0; i < shapes.size(); ++i) {
+    for (std::size_t j = i + 1; j < shapes.size(); ++j) {
+      const Bnd_Box where = common_box(boxes[i], boxes[j]);
+      if (where.IsVoid()) {
+        continue;
+      }
+      bool lone = true;
+      for (std::size_t k = 0; lone && k < shapes.size(); ++k) {
+        if (k == i || k == j || boxes[k].IsOut(where)) {
+          continue;
+        }
+        lone = std::all_of(faces[k].begin(), faces[k].end(),
+                           [&where](const Bnd_Box& face) { return face.IsOut(where); });
+      }
+      if (lone) {
+        seams.push_back(LoneSeam{i, j, where});
+      }
+    }
+  }
+  return seams;
+}
+
+bool acquires_self_intersection(const Shape& first, const Shape& second, double fuzzy) {
+  // On copies, with the settings of the union (united, pattern.cpp).
+  const std::vector<TopoDS_Shape> inputs = {first.occt(), second.occt()};
+  const InputCopy copy(inputs);
+  NCollection_List<TopoDS_Shape> arguments;
+  arguments.Append(copy.shape(0));
+  arguments.Append(copy.shape(1));
+  BOPAlgo_PaveFiller filler;
+  filler.SetArguments(arguments);
+  filler.SetNonDestructive(true);
+  filler.SetRunParallel(true);
+  filler.SetFuzzyValue(fuzzy);
+  interruptible([&filler](const Message_ProgressRange& range) { filler.Perform(range); });
+  for (const occ::handle<Message_Alert>& alert : filler.GetReport()->GetAlerts(Message_Warning)) {
+    if (alert->IsKind(STANDARD_TYPE(BOPAlgo_AlertAcquiredSelfIntersection))) {
+      return true;
+    }
+  }
+  return false;
 }
 
 } // namespace mitcad::geometry::detail

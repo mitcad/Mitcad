@@ -1,0 +1,258 @@
+# SPDX-License-Identifier: MIT
+# Project Body References as Construction (mitcad#6365, GitHub
+# mitcad/Mitcad#1834) after the sketch: body edits, Extrude, Import Settings
+# and Restore Defaults, on sketch-body-snaps.json (a 60 x 40 x 20 block;
+# Sketch2 (F3) on its top face, empty; the sketch's x and y are the
+# design's: the back edge at y 40).
+#   1. The box checked. A control contour, a rectangle (16, 32)..(26, 46)
+#      across the back edge, and a line snapped on that edge at (10, 40):
+#      the edge a construction projection, the line's start held on it.
+#      Farther right the Docked layout's view cube and its Pan and Zoom
+#      buttons cover the contour's part beyond the face in the Extrude steps.
+#   2. The block 50 deep instead of 40 (Sketch1's height): the projected
+#      edge moves to y 50, still construction, and the line's start with it;
+#      undone, both are back at y 40.
+#   3. Extrude offers the contour as one region, 140 mm2 (the face's own
+#      edges do not split a drawn shape): picked and joined 5 mm high,
+#      700 mm3 more; undone.
+#   4. The sketch open again: Export Settings (the box checked), Restore
+#      Defaults of the Sketch group: the box in Preferences and the
+#      palette's cleared; Import Settings of the file: both checked.
+#   5. The box cleared, the contour and the line undone and drawn again: the
+#      normal projection splits the contour. Extrude no longer offers the
+#      contour, but its parts on the face (80 mm2) and beyond it (60 mm2);
+#      the first is picked and joined, 400 mm3 more.
+# It leaves the box cleared, as the next layout's start expects it.
+# Run by tools/ui-sketch-body-reference-regions-test.sh in the Floating and
+# the Docked layout.
+expect-ever 'View area'
+wait-idle
+mark
+dblclick-logged '^Timeline Sketch2 at '
+wait-log '^Editing sketch F3 \(Sketch2\)'
+key F6
+wait-idle
+# Fit puts the back edge at the view's top; zoomed out, the contour's far
+# corner (y 46) lies in the view, clear of the toolbar.
+mark
+wheel 50 50 -3
+wait-log '^View wheel zoom (glided|glide finished at once): 1 wheel step[(]s[)] over [0-9]+ frame[(]s[)], zoom factor 0[.]6[0-9]+$' 30
+wait-idle
+
+# 1. Checked, the contour, a line from the back edge.
+mark
+expect-widget-property paletteBodyReferenceConstruction checked false
+button '^Project Body References as Construction$' paletteBodyReferenceConstruction
+wait-log '^Palette: Project Body References as Construction checked$'
+mark
+command sketch.rectangle
+wait-log '^Sketch tool 2-Point Rectangle'
+wait-idle
+sketch-click 16 32
+sketch-click 26 46
+wait-log '^Added rectangle '
+key Escape
+wait-log '^Sketch tool ended: 2-Point Rectangle'
+wait-idle
+mark
+command sketch.line
+wait-log '^Sketch tool Line'
+wait-idle
+sketch-click 10 39.8
+sketch-click 5 20
+wait-log '^Added line c[0-9]+ from '
+key Escape
+key Escape
+wait-log '^Sketch tool ended: Line'
+capture edge '^Projected the body edge E\{.*: (c[0-9]+) as construction geometry$'
+capture start '^Held (p[0-9]+) on c[0-9]+, the projected edge E\{'
+wait-idle
+expect-profiles 2
+mark
+command sketch.finish
+wait-log '^Sketch finished'
+wait-idle
+
+# 2. The body edited: the projection and the held start follow.
+capture-model-number edgeBefore '{"query":"sketch","uid":"F3"}' 'entities.id=${edge}.geometry.start.1'
+expect-near ${edgeBefore} 40 1e-6 0.001
+capture-model-number startBefore '{"query":"sketch","uid":"F3"}' 'entities.id=${start}.at.1'
+expect-near ${startBefore} 40 1e-6 0.001
+capture-model-text depth '{"query":"sketch","uid":"F1"}' dimensions.1.id
+capture-model-number depthBefore '{"query":"sketch","uid":"F1"}' dimensions.1.measured
+expect-near ${depthBefore} 40 1e-6 0.001
+model-command '{"cmd":"sketch.set_dimension","sketch":"F1","dimension":"${depth}","value":50}'
+wait-idle
+expect-model-bodies 1 60000
+capture-model-number edgeStart '{"query":"sketch","uid":"F3"}' 'entities.id=${edge}.geometry.start.1'
+expect-near ${edgeStart} 50 1e-6 0.001
+capture-model-number edgeEnd '{"query":"sketch","uid":"F3"}' 'entities.id=${edge}.geometry.end.1'
+expect-near ${edgeEnd} 50 1e-6 0.001
+capture-model-number startAfter '{"query":"sketch","uid":"F3"}' 'entities.id=${start}.at.1'
+expect-near ${startAfter} 50 1e-6 0.001
+expect-model-text '{"query":"sketch","uid":"F3"}' 'entities.id=${edge}.construction' '^true$'
+command edit.undo
+wait-idle
+expect-model-bodies 1 48000
+capture-model-number startUndone '{"query":"sketch","uid":"F3"}' 'entities.id=${start}.at.1'
+expect-near ${startUndone} 40 1e-6 0.001
+
+# 3. Extrude: the contour whole, on the face and beyond it.
+capture-model-text contour '{"query":"profiles","sketch":"F3","point":[21,44]}' 0.region
+expect-model-text '{"query":"profiles","sketch":"F3","point":[21,36]}' 0.region '^${contour:re}$'
+capture-model-number contourArea '{"query":"profiles","sketch":"F3","measures":true,"point":[21,44]}' 0.area
+expect-near ${contourArea} 140 1e-6 0.001
+mark
+command solid.extrude
+wait-log '^Command Extrude started'
+wait-idle
+# Extrude starts with the newest sketch's outline: cleared, so that the
+# click on the region offered takes it.
+mark
+button '.*' clear_profiles
+wait-log '^Extrude Profiles: nothing$'
+wait-log '^Pick profile F3/${contour:re} at ' 20
+click-pick 'profile F3/${contour:re} at '
+wait-log '^Extrude Profiles: 1 profile ' 20
+type-in '^Panel Extrude input distance at ' '5 mm'
+wait-log '^Preview Extrude: ok' 30
+wait-idle
+mark
+button '^OK$'
+wait-log '^Added extrude \(Join\), distance 5' 30
+wait-idle
+expect-model-bodies 1 48700
+command edit.undo
+wait-idle
+expect-model-bodies 1 48000
+
+# 4. Export, Restore Defaults and Import with the sketch open.
+mark
+dblclick-logged '^Timeline Sketch2 at '
+wait-log '^Editing sketch F3 \(Sketch2\)'
+key F6
+wait-idle
+mark
+command tools.preferences.sketch
+focus-dialog '^(Preferences|Settings)$'
+wait-idle
+expect-widget-property projectBodyReferencesAsConstruction checked true
+button '^Export Settings$' preferencesExportSettings
+focus-dialog '^Export Settings$'
+expect-widget-property settingsGroup_preferences checked true
+# The Docked panels' arrangement stays out of the file: only this setting's
+# group matters here.
+focus-widget settingsGroup_layout
+key space
+expect-widget-property settingsGroup_layout checked false
+button '^Export$' settingsTransferAccept
+focus-dialog '^Save Settings File$'
+key ctrl+a
+type '${MITCAD_TEST_WORK}/body-references.mitcad-settings'
+sleep 300
+key Return
+wait-log '^Preferences: settings exported to .*body-references[.]mitcad-settings: preferences, '
+expect-file '${MITCAD_TEST_WORK}/body-references.mitcad-settings'
+focus-dialog '^(Preferences|Settings)$'
+wait-idle
+mark
+button '^Restore Defaults$' preferencesRestoreDefaults
+popup 'Current Group (Sketch)'
+focus-dialog '^(Restore Defaults|Restore the defaults of (the Sketch|all) settings[?])$'
+button '^Restore Defaults$'
+wait-log '^Preferences: restore defaults, current group: sketch$'
+focus-dialog '^(Preferences|Settings)$'
+wait-idle
+expect-widget-property projectBodyReferencesAsConstruction checked false
+expect-setting sketch/projectBodyReferencesAsConstruction false
+focus-main
+expect-widget-property paletteBodyReferenceConstruction checked false
+focus-dialog '^(Preferences|Settings)$'
+mark
+button '^Import Settings$' preferencesImportSettings
+focus-dialog '^Choose a Settings File$'
+key ctrl+a
+type '${MITCAD_TEST_WORK}/body-references.mitcad-settings'
+sleep 300
+key Return
+wait-log '^Preferences import settings asked: .*body-references[.]mitcad-settings: '
+focus-dialog '^Import Settings$'
+expect-widget-property settingsGroup_preferences checked true
+button '^Import$' settingsTransferAccept
+wait-log '^Preferences: settings imported from .*body-references[.]mitcad-settings: preferences, '
+focus-dialog '^(Preferences|Settings)$'
+wait-idle
+expect-widget-property projectBodyReferencesAsConstruction checked true
+expect-setting sketch/projectBodyReferencesAsConstruction true
+key Escape
+focus-main
+wait-idle
+expect-widget-property paletteBodyReferenceConstruction checked true
+
+# 5. Off: the normal projection splits the contour. Finish Sketch made step 1
+# one undo step: undone, the sketch is empty, and the contour drawn again.
+capture-undo-depth drawn
+command edit.undo
+wait-idle
+expect-undo-depth ${drawn} -1
+expect-model-text '{"query":"sketch","uid":"F3"}' 'projections' '^(\[\]|null)$'
+mark
+button '^Project Body References as Construction$' paletteBodyReferenceConstruction
+wait-log '^Palette: Project Body References as Construction unchecked$'
+expect-setting sketch/projectBodyReferencesAsConstruction false
+mark
+command sketch.rectangle
+wait-log '^Sketch tool 2-Point Rectangle'
+wait-idle
+sketch-click 16 32
+sketch-click 26 46
+wait-log '^Added rectangle '
+key Escape
+wait-log '^Sketch tool ended: 2-Point Rectangle'
+wait-idle
+expect-profiles 2
+mark
+command sketch.line
+wait-log '^Sketch tool Line'
+wait-idle
+sketch-click 10 39.8
+sketch-click 5 20
+wait-log '^Added line c[0-9]+ from '
+key Escape
+key Escape
+wait-log '^Sketch tool ended: Line'
+expect-log '^Projected the body edge E\{.*: c[0-9]+$'
+expect-no-log 'as construction geometry'
+wait-idle
+expect-profiles 3
+mark
+command sketch.finish
+wait-log '^Sketch finished'
+wait-idle
+capture-model-text onFace '{"query":"profiles","sketch":"F3","point":[21,36]}' 0.region
+capture-model-number onFaceArea '{"query":"profiles","sketch":"F3","measures":true,"point":[21,36]}' 0.area
+expect-near ${onFaceArea} 80 1e-6 0.001
+capture-model-text beyond '{"query":"profiles","sketch":"F3","point":[21,44]}' 0.region
+capture-model-number beyondArea '{"query":"profiles","sketch":"F3","measures":true,"point":[21,44]}' 0.area
+expect-near ${beyondArea} 60 1e-6 0.001
+mark
+command solid.extrude
+wait-log '^Command Extrude started'
+wait-idle
+mark
+button '.*' clear_profiles
+wait-log '^Extrude Profiles: nothing$'
+wait-log '^Pick profile F3/${onFace:re} at ' 20
+wait-log '^Pick profile F3/${beyond:re} at ' 20
+expect-no-log '^Pick profile F3/${contour:re} at '
+click-pick 'profile F3/${onFace:re} at '
+wait-log '^Extrude Profiles: 1 profile ' 20
+type-in '^Panel Extrude input distance at ' '5 mm'
+wait-log '^Preview Extrude: ok' 30
+wait-idle
+mark
+button '^OK$'
+wait-log '^Added extrude \(Join\), distance 5' 30
+wait-idle
+expect-model-bodies 1 48400
+expect-never 'Recompute failed|TestDriver: FAIL'

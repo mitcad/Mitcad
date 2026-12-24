@@ -5,7 +5,7 @@
 # diagonal c10 across it and the point p11 held on both lines by Coincident
 # k19 (with c5) and k20 (with c10); the fixed point p21; the lines c13 and
 # c15 joined at p14):
-#   1. Preferences › Display › Hover color set to #20a0f0 before the
+#   1. Preferences › Appearance › Hover color set to #20a0f0 before the
 #      sketch is edited: the preview takes it.
 #   2. Both shown, c10 selected. Either Tangent symbol shows c7 and c5,
 #      Vertical c5 alone, each Coincident p11 and its own line; going from
@@ -25,7 +25,7 @@ wait-idle
 
 # 1. Hover color: the color dialog's HTML field, OK in both.
 mark
-command tools.preferences.display
+command tools.preferences.appearance
 focus-dialog '^(Preferences|Settings)$'
 focus-widget hoverColor
 key space

@@ -82,7 +82,21 @@ ui_command_walk() {
   dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
   script=$dir/ui-scripts/command-walk.mitcad-ui
   trap 'ui_keep_log; exit 143' TERM
-  export MITCAD_TEST_STEP_MS=100
+  # A tick of 20 ms (mitcad#5989; it was 100 ms, a tenth of a second on each
+  # of the walk's thousands of waits and twice that on each command): the
+  # walk's closing still gives what it closed and each Esc its 100 ms
+  # (kWalkAfterCloseMs) and a command its 400 ms to show what it opens
+  # (kWalkSettleMs, app/framework/TestDriverWalk.cpp), at any tick; one that
+  # has reacted is closed after 150 ms once the log is quiet for 100 ms
+  # (kWalkShownMs, kWalkQuietMs; mitcad#5989).
+  export MITCAD_TEST_STEP_MS=20
+  # No multisampling (mitcad#6235): the walk looks at no pixel of the view,
+  # and its 400 frames at four samples on the software renderer took 42 of
+  # the part model's 97 s. By the preference (Display, Anti-aliasing), not
+  # by MITCAD_VIEWPORT_AA, with which Preferences shows another text: the
+  # recorded translation lookups stay the same.
+  mkdir -p "$UI_CONFIG/Mitcad"
+  printf '\n[view]\nviewportAntialiasing=off\n' >> "$UI_CONFIG/Mitcad/Mitcad.conf"
   # In the test's own data folder, which the cleanup removes; the sorted list
   # is kept beside the log.
   export MITCAD_RECORD_LOOKUPS=$UI_DATA/lookups-recorded.tsv

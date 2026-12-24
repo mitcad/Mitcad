@@ -114,10 +114,12 @@ double viewCubeAxesReach(const AIS_ViewCube& cube);
 
 // A body of the open design in the cube's place (mitcad#5825,
 // view/CubeBody.hpp), or the cube again with null (or an empty mesh): the
-// body drawn in the Plain style's opaque colour, aligned with the design's
-// axes and turning with the camera, scaled into the sphere inside the
-// cube's box (so inside the cube's place whichever way the view turns, at
-// every cube size), through the cube's own perspective as its parts are.
+// body drawn opaque in its appearances' colours (`colors`, mitcad#6379: each
+// face in its own, else in the body's, else in the glass's bevel colour),
+// aligned with the design's axes and turning with the camera, scaled into
+// the sphere inside the cube's box (so inside the cube's place whichever
+// way the view turns, at every cube size), through the cube's own
+// perspective as its parts are.
 // Each of its triangles picks and hovers as the cube's part it stands for
 // (CubeBodyTriangle::target): the hover draws that part's triangles in the
 // accent, a click turns to its direction, a drag orbits, the right button
@@ -126,7 +128,12 @@ double viewCubeAxesReach(const AIS_ViewCube& cube);
 // drawn there in either projection. The axes, the size, the place and the
 // names' settings stay. True when it changed: the caller then redisplays
 // the cube and computes its picking again.
-bool setViewCubeBody(AIS_ViewCube& cube, std::shared_ptr<const CubeBodyMesh> body);
+// Other colours on the same mesh change it too; its picking then stays.
+bool setViewCubeBody(AIS_ViewCube& cube, std::shared_ptr<const CubeBodyMesh> body,
+                     const CubeBodyColors& colors = CubeBodyColors());
+// How many distinct colours the body in the cube's place is drawn in; 0 for
+// the cube.
+int viewCubeBodyColorCount(const AIS_ViewCube& cube);
 // Whether a body stands for the cube.
 bool viewCubeShowsBody(const AIS_ViewCube& cube);
 

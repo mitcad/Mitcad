@@ -164,8 +164,12 @@ AppImage until the user removes the entry. MitCad does not remove it.
    must name the glibc dependency (`libc6 (>= …)` or
    `libc.so.6(GLIBC_…)`). A refusal for another reason fails. These runs
    install none of the test's tools, so a system whose repositories no
-   longer carry them still answers. A results table ends the run. For
-   the upgrade step, make two packages of different releases:
+   longer carry them still answers. A results table ends the run, and
+   `clean-systems.tsv` in the packages' folder holds each system's steps
+   and the seconds of its container. An image is pulled when it is not
+   on the machine. With `LINUX_PACKAGES_PULL=newer` (the release's run)
+   a newer image of the same name is pulled too. For the upgrade step,
+   make two packages of different releases:
 
    ```bash
    packaging/linux/make-linux-packages.sh --version 0.91.0 --release 1 build/linux-release/appimage/AppDir build/linux-release/linux-packages
@@ -194,7 +198,9 @@ multi-threaded. That is far less work than the AppImage's own
 `linuxdeploy` and squashfs step (73 s–3 min). The cap of five minutes
 should hold. Whether the total stays under three minutes is not measured
 yet. The first release run that makes them records it in
-`linux-packages-timings.tsv`.
+`linux-packages-timings.tsv`, and the check of
+[In the release](#in-the-release) puts it beside the AppImage step's
+time in its record.
 
 **AppImage first.** The packaging is built so that the AppImage never
 waits for it:
@@ -223,40 +229,113 @@ Nothing changes in the existing paths. `make-appimage.sh`, the AppImage,
 its test, the update manifest (still the AppImages as `linux-x64` and
 `linux-arm64`) and its signing are unchanged, and so are the Windows and
 macOS releases. The release's Linux build script calls the packaging
-only once it adopts these steps.
+and its check as [In the release](#in-the-release) shows.
+
+## In the release
+
+The clean-system run rides on the release's Linux build. That build
+makes the AppImage and from it the packages, so there is no build of
+the packages' own. The release machine has the tools the run needs:
+podman, run rootless by the release's own user; `rpm`, which brings
+`rpmbuild`; and `dpkg-dev`. It also needs network access to the
+distributions' registries.
+[tools/linux-packages-release-check.sh](../tools/linux-packages-release-check.sh)
+takes the release's packages as arguments and does the following:
+
+1. It checks the engine. podman must run rootless, as the user who
+   runs the release, never as root. The check stops with the reason when
+   podman does not answer (for example, when the user has no
+   subordinate ids in `/etc/subuid` and `/etc/subgid`). `--engine docker`
+   uses docker instead.
+2. It puts the packages into a folder of the check's own, as hard links.
+   It also adds the older packages that the upgrade step starts from:
+   - with `--appdir`, packages of the same AppDir one package release
+     lower (`make-linux-packages.sh --release <n-1>`, made in the
+     folder's `older/`). Their payload is the same, so the upgrade
+     installs the release's own packages over them;
+   - with `--older`, the packages given.
+
+   Without either, the systems run no upgrade step.
+3. It runs `tools/linux-packages-test.sh` on that folder: what the
+   packages hold (the check of the ctest `app.linux-packages`), then each
+   system of [Tests](#tests) in a fresh container. A newer image of a
+   system is pulled when its registry has one.
+4. It writes the record:
+   - `linux-packages-record.md`: the tables for this document. They hold
+     the packaging's step times against the AppImage step and the
+     five-minute cap, and the handoff: whether the packages were made in
+     the background, how long the release waited in `--wait`, and
+     whether the AppImage was ready first. They also hold each system's
+     install, libraries, `mitcad-cli`, desktop integration, launch,
+     upgrade and removal, with the system's own glibc version.
+   - `linux-packages-record.tsv`: the same times, one row each, for the
+     release's timeline.
+
+It reads the packaging's times beside the packages, in their folder's
+`linux-packages-timings.tsv` and `linux-packages.status`, and refuses
+packages whose packaging has not finished. Its exit status is the test's.
+It writes the record either way. A failure concerns the packages only:
+the AppImage's release goes on, and the packages are not published.
+
+The release's Linux step, after the `appimage` step (`package` in the
+release timeline):
+
+```bash
+packaging/linux/make-linux-packages.sh --background --version "$version" \
+  build/linux-release/appimage/AppDir build/linux-release/linux-packages
+# ... the AppImage's test, the web browser component, signing ...
+wait_start=$(date +%s)
+packaging/linux/make-linux-packages.sh --wait build/linux-release/linux-packages
+waited=$(($(date +%s) - wait_start))
+tools/linux-packages-release-check.sh \
+  --appdir build/linux-release/appimage/AppDir \
+  --appimage "build/linux-release/Mitcad-$version-x86_64.AppImage" \
+  --appimage-seconds "$(awk -F'\t' '$1 == "package" { print $2; exit }' "$out/release-timings.tsv")" \
+  --waited "$waited" \
+  "$out/linux-packages-check" \
+  build/linux-release/linux-packages/mitcad_*.deb build/linux-release/linux-packages/mitcad-*.rpm
+```
+
+Here `$version` is the release's version and `$out` its folder of logs.
+Start `--background` from the release script's own shell (see
+[Release time](#release-time)). The check itself may run in a
+memory-capped scope: it starts no background work. `--appdir` needs the
+AppDir as the `appimage` step left it. Without it (for example, when a
+later step has removed it), `--older` with the previous release's
+packages gives the upgrade step instead.
+
+The check's folder (`$out/linux-packages-check`) then holds the
+packages, `older/` with its packaging work tree, each system's log
+(`clean-system-<image>.log`), the test's output
+(`linux-packages-test.log`) and the record. The record is what the
+release keeps; the rest can be removed after it. The packages are
+published from `build/linux-release/linux-packages`, and only when the
+check passed.
 
 ## Results
 
 The clean-system run of the tests above has not been made yet
-(mitcad#5282, mitcad#5340). The development machine has `dpkg-deb`, but
-no container engine (podman or docker) and no `rpmbuild`. Installing them
-needs root, which the run's worker does not have. The run needs these
-tools and network access to the distributions' registries. Until then,
-the packages and their timing record are unmeasured, and the
-recommendation above stays conditional.
+(mitcad#5282, mitcad#5340). It rides on the next release's Linux build
+([In the release](#in-the-release)). Until then, the packages and their
+timing record are unmeasured, and the recommendation above stays
+conditional. The release's `linux-packages-record.md` fills the table
+below and the times in [Release time](#release-time).
 
-The run, from a build of current `dev` (as root, once):
-
-```bash
-apt-get install -y podman rpm   # rpm brings rpmbuild; dpkg-dev is already there
-```
-
-Then, as the developer:
+A run by hand, from a build of current `dev`, as the user who runs
+podman:
 
 ```bash
 cmake --build --preset linux-release --target appimage
 packaging/linux/make-linux-packages.sh --version 0.91.0 --release 1 \
   build/linux-release/appimage/AppDir build/linux-release/linux-packages
-packaging/linux/make-linux-packages.sh --version 0.91.0 --release 2 \
-  build/linux-release/appimage/AppDir build/linux-release/linux-packages
-tools/linux-packages-test.sh build/linux-release/linux-packages
+tools/linux-packages-release-check.sh --appdir build/linux-release/appimage/AppDir \
+  build/linux-packages-check build/linux-release/linux-packages/mitcad_0.91.0-1_amd64.deb \
+  build/linux-release/linux-packages/mitcad-0.91.0-1.x86_64.rpm
 ```
 
-The second packaging run's `linux-packages-timings.tsv` is the timing
-record for [Release time](#release-time). The test's table fills the
-one below. The glibc column holds the expected versions, from each
-release's own announcements; the run prints the system's own version in
-its `RESULT system` line.
+The glibc column below holds the expected versions, from each release's
+own announcements. The run's record holds each system's own version,
+from its `RESULT system` line.
 
 | System | glibc | Expected | Install | Launch | Upgrade | Remove |
 |---|---|---|---|---|---|---|
@@ -274,8 +353,14 @@ Ubuntu 25.10 and Fedora 42, which the prototype listed, are past their end
 of life. Their repositories are gone from the usual mirrors, so a clean
 container of them can no longer install anything. Leap 15.6 is past its
 end of life too. It only has to refuse the package, which needs none of
-the test's tools. Whether its package manager still answers there with its
-repositories moved away is for the run to show.
+the test's tools. Its repository on the distribution's download server
+still answered in December 2026. Whether the image's package manager
+reaches it is for the run to show.
+
+openSUSE Leap 16.0's repository (December 2026) carries every tool that the
+clean-system script installs there: `xorg-x11-server-Xvfb`, `Mesa-dri`,
+`desktop-file-utils`, `shared-mime-info`, `file` and `findutils`. Its
+glibc is 2.40, as the table expects.
 
 ## Open points
 

@@ -41,6 +41,7 @@
 #include "ProfilePickerRows.hpp"
 #include "SettingsForm.hpp"
 #include "SlicerImport.hpp"
+#include "../framework/InputTurn.hpp"
 
 namespace mitcad {
 namespace {
@@ -782,7 +783,7 @@ void ProfilesPanel::showCurrent() {
   // Another design changed its library item: asked once, when the design
   // uses it or it is edited (mitcad#655), not on a mere selection.
   if (item->changed && !changeAsked(*item) && usedByDesign(*item)) {
-    TestSync::singleShot(0, this, [this] { askChanges(); });
+    TestSync::singleShot(0, this, onceReadable(this, [this] { askChanges(); }));
   }
   // What the editor shows, for UI tests.
   const QStringList shown = m_form->rows();
@@ -840,7 +841,7 @@ void ProfilesPanel::edit(const QJsonObject& change, const QString& what, const Q
   }
   const LibraryItem target = *item;
   // Not while the field that changed still handles its signal.
-  TestSync::singleShot(0, this, [this, target, change, what, field] {
+  TestSync::singleShot(0, this, onceReadable(this, [this, target, change, what, field] {
     if (!canChange()) {
       refresh();
       return;
@@ -870,7 +871,7 @@ void ProfilesPanel::edit(const QJsonObject& change, const QString& what, const Q
       setMessage(QString());
       m_form->setError(field, m_keys.plainText(mitcad::modelMessage(m_host->lastError())));
     }
-  });
+  }));
 }
 
 QString ProfilesPanel::askWhere(QPushButton* anchor, const QString& what) {

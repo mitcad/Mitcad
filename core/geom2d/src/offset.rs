@@ -254,13 +254,14 @@ fn fold_zones(piece: &Piece) -> Vec<(f64, f64)> {
 /// offsets of two curves on either side of one that vanishes do; what is
 /// left of one curve is its one result, with a corner where its parts meet.
 /// The one stretch left of a single closed curve is cut in two halves, so
-/// that it can meet itself.
+/// that it can meet itself (also one that does not fold over but has a
+/// corner where it closes, mitcad#6368).
 fn split_folds(pieces: Vec<Piece>, single_closed: bool) -> (Vec<Piece>, Vec<usize>) {
     let mut out = Vec::with_capacity(pieces.len());
     let mut owner = Vec::with_capacity(pieces.len());
     for (i, piece) in pieces.into_iter().enumerate() {
         let zones = fold_zones(&piece);
-        if zones.is_empty() {
+        if zones.is_empty() && !single_closed {
             out.push(piece);
             owner.push(i);
             continue;
@@ -294,6 +295,123 @@ fn split_folds(pieces: Vec<Piece>, single_closed: bool) -> (Vec<Piece>, Vec<usiz
         }
     }
     (out, owner)
+}
+
+// Offsets of curves an offset made (mitcad#6368).
+
+/// A spline an offset made turns by more than this (radians) at a triple
+/// knot, or where it closes: a corner there (mitcad#6368).
+const CORNER: f64 = 1e-4;
+
+/// The fewest double knots each stretch of a spline an offset made has
+/// between its corners ([`adaptive_knots`] starts with four pieces).
+const MADE_KNOTS: usize = 3;
+
+/// The parts between the corners of a spline an offset made where its
+/// source folds over ([`Made::Spline`], mitcad#1938), each a spline of its
+/// own over its share of the parameters, for an offset of that offset
+/// (mitcad#6368): the offsets of the curves on either side of a corner
+/// leave a gap or cross, as those of two curves of a chain do. One part
+/// for a closed one whose only corner is where it closes. None for every
+/// other spline: one that has no corner, and one no offset made (told by
+/// its knots: cubic, not rational, double and triple inner knots only, a
+/// triple one at least, and between those the double ones of the pieces
+/// that approximate an offset).
+fn made_parts(n: &Nurbs) -> Option<Vec<Nurbs>> {
+    if n.degree != 3 || !n.weights.is_empty() || n.control.len() < 4 {
+        return None;
+    }
+    let inner = n.knots.get(4..n.knots.len().checked_sub(4)?)?;
+    // Where each triple knot starts in `knots`, and the double ones since
+    // the last.
+    let mut triples: Vec<usize> = Vec::new();
+    let mut doubles = 0;
+    let mut k = 0;
+    while k < inner.len() {
+        let run = inner[k..].iter().take_while(|x| **x == inner[k]).count();
+        match run {
+            2 => doubles += 1,
+            3 if doubles >= MADE_KNOTS => {
+                triples.push(k + 4);
+                doubles = 0;
+            }
+            _ => return None,
+        }
+        k += run;
+    }
+    if triples.is_empty() || doubles < MADE_KNOTS {
+        return None;
+    }
+    let turns = |a: P2, b: P2| cross(a, b).atan2(dot(a, b)).abs() > CORNER;
+    let c = &n.control;
+    // The curve passes through the control point before a triple knot's
+    // second one.
+    let cuts: Vec<usize> = triples
+        .into_iter()
+        .filter(|&i| turns(sub(c[i - 1], c[i - 2]), sub(c[i], c[i - 1])))
+        .collect();
+    let last = c.len() - 1;
+    let closes = n.is_closed() && turns(sub(c[last], c[last - 1]), sub(c[1], c[0]));
+    if cuts.is_empty() && !closes {
+        return None;
+    }
+    let bounds: Vec<Option<usize>> = std::iter::once(None)
+        .chain(cuts.into_iter().map(Some))
+        .chain(std::iter::once(None))
+        .collect();
+    let part = |w: &[Option<usize>]| {
+        let (from, to) = (w[0], w[1]);
+        let mut knots = Vec::new();
+        if let Some(i) = from {
+            knots.extend([n.knots[i]; 4]);
+        }
+        knots.extend(&n.knots[from.map_or(0, |i| i + 3)..to.unwrap_or(n.knots.len())]);
+        if let Some(i) = to {
+            knots.extend([n.knots[i]; 4]);
+        }
+        Nurbs {
+            degree: 3,
+            control: c[from.map_or(0, |i| i - 1)..=to.map_or(last, |i| i - 1)].to_vec(),
+            weights: Vec::new(),
+            knots,
+        }
+    };
+    Some(bounds.windows(2).map(part).collect())
+}
+
+/// The pieces of a chain with each curve an offset made cut at its corners
+/// ([`made_parts`], mitcad#6368), in chain order, with the index of each
+/// one's source curve, and whether any was cut (or has a corner where it
+/// closes).
+fn split_corners(pieces: Vec<Piece>) -> (Vec<Piece>, Vec<usize>, bool) {
+    let mut out = Vec::with_capacity(pieces.len());
+    let mut owner = Vec::with_capacity(pieces.len());
+    let mut cut = false;
+    for (i, piece) in pieces.into_iter().enumerate() {
+        let parts = match &piece.curve {
+            Curve2::Nurbs(n) => made_parts(n),
+            _ => None,
+        };
+        let Some(mut parts) = parts else {
+            out.push(piece);
+            owner.push(i);
+            continue;
+        };
+        cut = true;
+        if !piece.forward {
+            parts.reverse();
+        }
+        for part in parts {
+            out.push(Piece {
+                span: part.domain(),
+                curve: Curve2::Nurbs(part),
+                part: true,
+                ..piece.clone()
+            });
+            owner.push(i);
+        }
+    }
+    (out, owner, cut)
 }
 
 /// How the offsets of two curves meet.
@@ -947,12 +1065,14 @@ fn meeting(
         };
         if kind == Join::Trim || (sharp && kind == Join::Round) {
             // Parts of a curve whose offset folds over (mitcad#1938) cross
-            // where Newton from their ends may not find it.
-            let found = crossing(a, b).or_else(|| beyond(a, b)).or_else(|| {
-                (a.part || b.part)
-                    .then(|| sampled_crossing(pieces, a, b, d, size))
-                    .flatten()
-            });
+            // where Newton from their ends may not find it, or may find
+            // another crossing further off (mitcad#6368).
+            let found = crossing(a, b).or_else(|| beyond(a, b));
+            let found = if a.part || b.part {
+                nearer_crossing(found, pieces, a, b, d, size)
+            } else {
+                found
+            };
             match found {
                 Some((u, v)) => {
                     range[i].1 = through.map_or(u, |g| along(&pieces[i], &pieces[g], u));
@@ -1373,6 +1493,30 @@ fn sampled_crossing(
     best.map(|(_, u, v)| (u, v))
 }
 
+/// Where the offsets of two pieces, one at least a part of a curve, cross
+/// next to their join: `found`, what Newton from their ends finds, unless
+/// [`sampled_crossing`] has a point of the offset that lies nearer the end of
+/// `a` and the start of `b` (mitcad#6368). The offsets run slowly next to a
+/// fold, so that Newton's first step from there overshoots: the two halves
+/// of an ellipse of 30 by 10 mm radii offset 5 mm inward cross at both ends
+/// of the lens, and from one end it came to the other, which left nothing
+/// of either half.
+fn nearer_crossing(
+    found: Option<(f64, f64)>,
+    pieces: &[Piece],
+    a: &Piece,
+    b: &Piece,
+    d: f64,
+    size: f64,
+) -> Option<(f64, f64)> {
+    let sampled = sampled_crossing(pieces, a, b, d, size);
+    let (Some((u, v)), Some((su, sv))) = (found, sampled) else {
+        return found.or(sampled);
+    };
+    let nearer = su > u + 1e-9 && sv < v - 1e-9 && clear(pieces, a.eval(su).0, d, size);
+    if nearer { sampled } else { found }
+}
+
 /// [`crossing`] where the offsets may run on past their ends to meet
 /// ([`Piece::extends`]; another kind within its own range), or cross before
 /// them: a curve between two that vanished, or whose own offset vanishes
@@ -1651,11 +1795,14 @@ struct Collapsed {
 /// are `owner` (of `n`). The parts of one curve that are kept must follow
 /// each other along one outline, or its offset falls apart. `alone`: the
 /// parts of a single closed curve, whose result closes on itself.
+/// `cornered`: some curves are cut at their corners ([`split_corners`]); one
+/// result has no arc to go round the outside of such a corner with.
 fn collapse(
     trimmed: &Trimmed,
     owner: &[usize],
     n: usize,
     alone: bool,
+    cornered: bool,
     name: &dyn Fn(usize) -> String,
 ) -> Result<Collapsed, String> {
     let kept = &trimmed.kept;
@@ -1683,6 +1830,17 @@ fn collapse(
             ),
         )
     };
+    let outside = |k: usize| {
+        crate::said(
+            "the curve has a corner that this offset would have to go round; offset the curve it \
+             was made from instead",
+            format!(
+                "{} has a corner that this offset would have to go round; offset the curve it was \
+                 made from instead",
+                name(owner[kept[k]])
+            ),
+        )
+    };
     let last_of = |k: usize| k + 1 == m || of[k + 1] != of[k];
     // Each result's parts follow each other.
     for k in 0..m {
@@ -1697,6 +1855,9 @@ fn collapse(
         .zip(trimmed.joins.iter().copied())
     {
         let (g, h) = (of[k], of[after]);
+        if cornered && join == Join::Round && (alone || !last_of(k)) {
+            return Err(outside(k));
+        }
         if !last_of(k) {
             // Two parts of one curve meet at a corner of its result.
             if join == Join::Round {
@@ -1847,6 +2008,10 @@ fn joined_spline(
 /// where their offsets cross, or vanish in turn, as whole curves do. What is
 /// left of a curve is its one result, with a corner where its parts meet;
 /// a single closed curve so cut is trimmed as a closed chain of its parts.
+/// A source that is itself such a result (an offset of an offset,
+/// mitcad#6368) is cut at its corners the same way ([`split_corners`]):
+/// toward the inside of a corner its parts meet where their offsets cross,
+/// toward the outside the offset is refused.
 pub fn compute(
     sources: &[(Curve2, bool)],
     d: f64,
@@ -1909,13 +2074,18 @@ fn computed(
     let n = whole_pieces.len();
     let size = chain_size(&whole_pieces);
     let single_closed = n == 1 && sources[0].0.is_closed();
-    // A single closed curve whose offset folds over in places (mitcad#1938).
-    let alone = single_closed && !fold_zones(&whole_pieces[0]).is_empty();
+    // Curves another offset made, cut at their corners (mitcad#6368).
+    let (cut_pieces, cut_owner, cornered) = split_corners(whole_pieces);
+    // A single closed curve whose offset folds over in places (mitcad#1938)
+    // or that has corners.
+    let alone = single_closed && (cornered || !fold_zones(&cut_pieces[0]).is_empty());
     let closed = closed && !single_closed;
     let (mut pieces, owner) = if single_closed && !alone {
-        (whole_pieces, vec![0])
+        (cut_pieces, vec![0])
     } else {
-        split_folds(whole_pieces, alone)
+        let one = alone && cut_pieces.len() == 1;
+        let (pieces, of) = split_folds(cut_pieces, one);
+        (pieces, of.into_iter().map(|i| cut_owner[i]).collect())
     };
     // The whole curves that may run on along their end tangents (a curve
     // cut where its offset folds over keeps its parts' ends).
@@ -1972,7 +2142,7 @@ fn computed(
             left: Vec::new(),
         }
     } else {
-        collapse(&trimmed, &owner, n, alone, name)?
+        collapse(&trimmed, &owner, n, alone, cornered, name)?
     };
     let Trimmed { range, whole, .. } = trimmed;
     // The joins follow the links of the curves that have one after them.

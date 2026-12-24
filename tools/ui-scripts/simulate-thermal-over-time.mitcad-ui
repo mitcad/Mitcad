@@ -1,0 +1,191 @@
+# SPDX-License-Identifier: MIT
+# Thermal studies over time in the Simulate workspace (mitcad#6152,
+# app/COMMANDS.md "The Simulate workspace: thermal studies over time"), the
+# input script of tools/ui-simulate-thermal-over-time-test.sh,
+# tools/ui-windows-simulate-thermal-over-time-test.ps1 and
+# tools/ui-macos-simulate-thermal-over-time-test.sh, run in the Floating and
+# the Docked layout on tools/ui-scripts/simulate-thermal-over-time.json (a
+# block with a heater inside and air around it, a steady study), in a
+# 1280 x 800 window:
+#
+#   1. Thermal Settings: Over Time, 30 minutes from 20 °C;
+#   2. Heat Generation, opened from its Browser row: a table from the CSV
+#      file heater.csv (on for ten minutes, then off); opened again it is
+#      On for a Time;
+#   3. Solve: the steps in the log;
+#   4. Results: the last time, 10 minutes typed into Time, Time to reach a
+#      temperature (30 °C, and 50 °C that no place reaches), Animate over
+#      Time on one range;
+#   5. Temperature over Time: the probes' curves and the table;
+#   6. a thermal stress study that takes the temperatures at 10 minutes;
+#   7. Thermal Settings: Steady again.
+#
+# The block's temperature is known (simulate-thermal-over-time.json): 41.0 °C
+# at 10 minutes, 30 °C after 2.6 minutes, 20.3 °C at the end.
+expect-ever 'View area' 30
+window-resize 1280 800
+wait-idle
+command view.fit
+wait-idle
+
+# 1. The study over time.
+mark
+workspace SIMULATE
+wait-log '^Ribbon tab shown: SIMULATE_'
+wait-idle
+mark
+ribbon-tab SIMULATE_THERMAL
+wait-log '^Ribbon tab shown: SIMULATE_THERMAL$'
+wait-idle
+expect-command-enabled simulate.thermal_settings true
+expect-command-enabled simulate.temperature_history false
+mark
+command simulate.thermal_settings
+wait-log '^Simulation thermal settings panel: Thermal1, steady$'
+qt-choice input_run 'Over Time'
+wait-idle
+type-in '^Panel Thermal Settings input end at ' '30'
+mark
+button '^OK$'
+wait-log '^Simulation thermal settings of Thermal1: [{]"end":1800,"start":20[}]$'
+wait-idle
+
+# 2. The heater on for ten minutes, from a file. The Browser folded, then
+# the study alone opened, so that its rows are in sight.
+expect-ever '^Browser Root at ' 30
+mark
+context-menu-logged '^Browser Root at ' 'Collapse All'
+wait-log '^Browser collapsed all$' 10
+wait-idle
+expect-ever '^Browser arrow Root/Simulation Studies at ' 30
+mark
+click-logged '^Browser arrow Root/Simulation Studies at '
+wait-log '^Browser row expanded: Root/Simulation Studies$' 10
+wait-log '^Browser arrow Root/Simulation Studies/Thermal1 at ' 30
+wait-idle
+mark
+click-logged '^Browser arrow Root/Simulation Studies/Thermal1 at '
+wait-log '^Browser row expanded: Root/Simulation Studies/Thermal1$' 10
+wait-log '^Browser Root/Simulation Studies/Thermal1/Heater1 at ' 30
+wait-idle
+mark
+dblclick-logged '^Browser Root/Simulation Studies/Thermal1/Heater1 at '
+wait-log '^Editing simulation thermal condition Heater1 with Heat Generation'
+wait-idle
+mark
+qt-choice input_time 'Table'
+wait-log '^Panel Heat Generation action time_file[.]0 at '
+click-logged '^Panel Heat Generation action time_file[.]0 at '
+focus-dialog '^Import Times and Factors$'
+key ctrl+a
+type "${MITCAD_TEST_WORK}/heater.csv"
+sleep 300
+key Return
+focus-main
+wait-log '^Simulation times imported: 3 row[(]s[)]$' 20
+expect-input-text time_table '^0 1; 10 1; 10 0$'
+wait-idle
+mark
+button '^OK$'
+wait-log '^Simulation thermal condition edited in Thermal1: Heater1 heat_generation$'
+wait-log '^Simulation thermal condition Heater1 over time: 0 1; 600 1; 600 0$'
+wait-idle
+mark
+dblclick-logged '^Browser Root/Simulation Studies/Thermal1/Heater1 at '
+wait-log '^Editing simulation thermal condition Heater1 with Heat Generation'
+wait-idle
+expect-input-text time_on '^0$'
+expect-input-text time_off '^10$'
+screenshot '${MITCAD_TEST_WORK}/simulate-thermal-over-time-condition-${MITCAD_TEST_LAYOUT}.png'
+key Escape
+wait-idle
+
+# 3. Solved.
+mark
+command simulate.solve
+wait-log '^Simulation solve Thermal1 started$'
+wait-log '^Simulation solved Thermal1: 0 load case[(]s[)], solved$' 90
+wait-log '^Simulation over time of Thermal1: [0-9]+ steps, [0-9]+ times kept to 1800 of 1800 s, completed$'
+wait-idle
+
+# 4. Results.
+mark
+command simulate.results
+wait-log '^Simulation results panel: Thermal1, solved$'
+wait-log '^Simulation whole time: Highest of the whole time: 41([.][0-9])? °C at 10 min$'
+wait-log '^Simulation whole time: Lowest of the whole time: 20 °C at 0 min$'
+wait-log '^Simulation legend: Temperature at 30 min: 20[.][34] °C to 20[.][34] °C; '
+mark
+type-in '^Panel Results input time at ' '10'
+key Tab
+wait-log '^Simulation legend: Temperature at 10 min: (40[.]9|41([.][0-9])?) °C to 41([.][0-9])? °C; '
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/simulate-thermal-over-time-results-${MITCAD_TEST_LAYOUT}.png'
+mark
+qt-choice input_quantity 'Time to reach a temperature'
+wait-idle
+type-in '^Panel Results input reach at ' '30'
+key Tab
+wait-log '^Simulation legend: Time to reach 30 °C: 2[.][56][0-9]? min to 2[.]6?[0-9]* min; Undeformed$'
+wait-log '^Simulation probes: Thermal1 P1 2[.][56][0-9]? min, P2 2[.][56][0-9]? min$'
+mark
+type-in '^Panel Results input reach at ' '50'
+key Tab
+wait-log '^Simulation legend: Time to reach 50 °C: 30 min to 30 min; Undeformed; the highest color: not reached$'
+wait-log '^Simulation probes: Thermal1 P1 not reached, P2 not reached$'
+mark
+qt-choice input_quantity 'Temperature'
+wait-idle
+click-logged '^Panel Results input animate_times at '
+wait-log '^Simulation time animation: Thermal1, 40 pictures to 1800 s, 20 °C to 41([.][0-9])? °C$'
+wait-log '^Simulation time animation: Thermal1 shown to its end$' 30
+mark
+key Escape
+wait-log '^Simulation time animation: stopped$'
+wait-idle
+
+# 5. The probes' curves.
+expect-command-enabled simulate.temperature_history true
+mark
+command simulate.temperature_history
+wait-log '^Simulation temperature over time panel: Thermal1, Time [(]min[)] / Temperature [(]°C[)]: curves P1, P2; [0-9]+ points, x 0 to 30, y 20 to 41'
+wait-log '^Panel Temperature over Time chart curves: Time [(]min[)] / Temperature [(]°C[)]: curves P1, P2; '
+wait-log '^Panel Temperature over Time table values: P1 [|] P2; 0 min: 20 °C [|] 20 °C; '
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/simulate-thermal-over-time-curves-${MITCAD_TEST_LAYOUT}.png'
+button '^Close$'
+wait-idle
+
+# 6. The stresses at ten minutes.
+mark
+ribbon-tab SIMULATE_THERMAL_STRESS
+wait-log '^Ribbon tab shown: SIMULATE_THERMAL_STRESS$'
+wait-idle
+mark
+command simulate.new_study
+wait-log '^Command New Study started'
+wait-idle
+qt-choice input_temperatures 'Thermal1'
+wait-idle
+type-in '^Panel New Study input temperatures_time at ' '10'
+key Return
+wait-log '^Simulation study added: ThermalStress1$'
+wait-log '^Simulation study temperatures of ThermalStress1: Thermal1 at 600 s$'
+wait-idle
+
+# 7. Steady again: the table stays with the heater and is not used.
+mark
+ribbon-tab SIMULATE_THERMAL
+wait-log '^Ribbon tab shown: SIMULATE_THERMAL$'
+wait-idle
+mark
+command simulate.thermal_settings
+wait-log '^Simulation thermal settings panel: Thermal1, over time$'
+expect-input-text end '^30$'
+qt-choice input_run 'Steady'
+wait-idle
+mark
+button '^OK$'
+wait-log '^Simulation thermal settings of Thermal1: steady$'
+wait-idle
+expect-never 'TestDriver: FAIL|Simulation study refused|Simulation thermal condition refused|Simulation times not imported|Simulation time animation: ended|Simulation solve [^ ]+ (refused|stopped)'

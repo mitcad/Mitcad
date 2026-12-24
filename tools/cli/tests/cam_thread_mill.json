@@ -1,0 +1,84 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "Thread Milling on the geometry kernel: an 80 x 60 x 20 plate with a Hole feature tapped M10x1.5 at (15, 15), 8.5 mm wide and 15 deep, threaded 12 deep (F2); a plain 8.5 mm hole through at (45, 15) (F3); and a round 10 mm boss 12 high at (30, 42) (F4)."},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": {"type": "origin", "plane": "xy"},
+    "corner": [0, 0], "length": 80, "width": 60, "height": 20, "operation": "new_body"}},
+  {"cmd": "add_feature", "def": {"type": "hole",
+    "placement": {"type": "face", "body": "F1.b0", "face": "F1:top", "points": [[15, 15, 20]]},
+    "diameter": 8.5, "extent": {"type": "distance", "depth": 15},
+    "thread": {"designation": "M10x1.5", "class": "6H", "length": 12}}},
+  {"cmd": "add_feature", "def": {"type": "cylinder",
+    "plane": {"type": "fixed", "origin": [0, 0, -1], "normal": [0, 0, 1], "x_axis": [1, 0, 0]},
+    "center": [45, 15], "diameter": 8.5, "height": 22, "operation": "cut", "participants": ["F1.b0"]}},
+  {"cmd": "add_feature", "def": {"type": "cylinder",
+    "plane": {"type": "fixed", "origin": [0, 0, 20], "normal": [0, 0, 1], "x_axis": [1, 0, 0]},
+    "center": [30, 42], "diameter": 10, "height": 12, "operation": "join", "participants": ["F1.b0"]}},
+  {"cmd": "cam_machine_put", "machine": {
+    "id": "mill",
+    "machine": {
+      "name": "Mill",
+      "controller": "linuxcnc",
+      "travel": {"min": [0, 0, -200], "max": [600, 400, 0]},
+      "spindle": {"min_rpm": 100, "max_rpm": 12000, "spin_up_seconds": 1, "nose_diameter": 50, "nose_length": 80},
+      "max_feed": 5000,
+      "rapid_feed": 6000,
+      "tool_changer": {"kind": "manual"}
+    },
+    "tools": {"tools": [
+      {"number": 1, "name": "8.5 mm drill", "shape": {"kind": "drill", "point_angle": 118}, "diameter": 8.5,
+       "flute_length": 60, "length": 70, "cutting": {"spindle_rpm": 3000, "feed": 300, "plunge_feed": 300}},
+      {"number": 2, "name": "10 mm flat end mill", "shape": {"kind": "flat"}, "diameter": 10,
+       "flute_length": 30, "length": 45, "cutting": {"spindle_rpm": 6000, "feed": 900, "plunge_feed": 200}},
+      {"number": 3, "name": "7.6 mm thread mill", "shape": {"kind": "thread_mill", "angle": 60, "tip_radius": 0.05},
+       "diameter": 7.6, "shank_diameter": 5.5, "flute_length": 2, "length": 45,
+       "cutting": {"spindle_rpm": 6000, "feed": 400, "plunge_feed": 200}}
+    ]}
+  }},
+  {"cmd": "cam_setup_add", "setup": {"machine": "mill"}},
+
+  {"comment": "The round of the boss cut free and both holes drilled before the threads."},
+  {"cmd": "cam_operation_add", "setup": 1, "operation": {
+    "kind": {"type": "pocket"}, "tool": 2, "inputs": [{"kind": "face", "body": "F1.b0", "face": "F1:top"}]}},
+  {"cmd": "cam_operation_add", "setup": 1, "operation": {
+    "kind": {"type": "drill"}, "depths": {"bottom": -27}, "tool": 1,
+    "inputs": [{"kind": "point", "at": {"body": "F1.b0", "face": "F2:hole0.wall"}}]}},
+  {"cmd": "cam_operation_add", "setup": 1, "operation": {
+    "kind": {"type": "drill"}, "depths": {"bottom": -36}, "tool": 1,
+    "inputs": [{"kind": "point", "at": {"body": "F1.b0", "face": "F3:side0"}}]}},
+
+  {"comment": "The hole's own thread, as deep as Turn Threading cuts it with a 0.05 mm tip: 0.5413 x 1.5 + H/8 - 0.05."},
+  {"cmd": "cam_operation_add", "setup": 1, "operation": {
+    "kind": {"type": "thread_mill"}, "tool": 3,
+    "inputs": [{"kind": "point", "at": {"body": "F1.b0", "face": "F2:hole0.wall"}}]}},
+  {"expect": {"query": {"query": "cam_operation_auto", "setup": 1, "operation": 5},
+    "tolerance": 1e-3,
+    "result": {"values": {"bottom": {"value": -24, "source": "thread"},
+                          "thread_name": {"value": "M10x1.5 - 6H", "source": "model", "inside": true, "left_hand": false},
+                          "thread_crest": {"value": 8.376, "source": "model"},
+                          "thread_depth": {"value": 0.924, "source": "thread"}}}}},
+  {"comment": "A size chosen for the plain hole through the plate: a pitch past it."},
+  {"cmd": "cam_operation_add", "setup": 1, "operation": {
+    "kind": {"type": "thread_mill", "thread": {"standard": "iso_metric", "designation": "M10x1.5"}}, "tool": 3,
+    "inputs": [{"kind": "point", "at": {"body": "F1.b0", "face": "F3:side0"}}]}},
+  {"expect": {"query": {"query": "cam_operation_auto", "setup": 1, "operation": 6},
+    "tolerance": 1e-3,
+    "result": {"values": {"bottom": {"value": -33.5, "source": "thread"}}}}},
+  {"comment": "Outside on the boss, down to 2 mm over the plate."},
+  {"cmd": "cam_operation_add", "setup": 1, "operation": {
+    "kind": {"type": "thread_mill", "thread": {"standard": "iso_metric", "designation": "M10x1.5"}}, "tool": 3,
+    "depths": {"bottom": -10},
+    "inputs": [{"kind": "point", "at": {"body": "F1.b0", "face": "F4:side0"}}]}},
+  {"expect": {"query": {"query": "cam_operation_auto", "setup": 1, "operation": 7},
+    "tolerance": 1e-3,
+    "result": {"values": {"thread_name": {"value": "M10x1.5", "source": "table", "inside": false},
+                          "thread_crest": {"value": 10}}}}},
+  {"cmd": "cam_generate", "setup": 1},
+  {"expect": {"query": {"query": "cam_operations", "setup": 1},
+    "result": {"operations": [{"state": "up_to_date"}, {"state": "up_to_date"}, {"state": "up_to_date"},
+      {"name": "Thread Milling 1", "state": "up_to_date"}, {"name": "Thread Milling 2", "state": "up_to_date"},
+      {"name": "Thread Milling 3", "state": "up_to_date"}]}}},
+  {"comment": "Nothing cut at the rapid rate, the part's walls whole: the teeth are not simulated."},
+  {"expect": {"query": {"query": "cam_simulate", "setup": 1, "result": "remaining", "resolution": 0.25},
+    "tolerance": 1e-6,
+    "result": {"rapid_cuts": [], "remaining": {"gouge": 0, "gouges": []}}}}
+]

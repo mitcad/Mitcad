@@ -55,3 +55,6 @@ mod export_memory_5116_tests;
 // features in the import's undo step (mitcad#5435, GitHub
 // mitcad/Mitcad#1744).
 mod import_to_origin_5435_tests;
+// Bodies packed for a manufacturing service's online quote
+// (mitcad#2043).
+mod quote_package_2043_tests;

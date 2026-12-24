@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-# Preferences › Display › Theme (mitcad#1330, GitHub mitcad/Mitcad#151) on
+# Preferences › Appearance › Theme (mitcad#1330, GitHub mitcad/Mitcad#151) on
 # a light platform scheme, MitCad started with appearance/theme=dark; the
 # widgets as the window draws them ("TestDriver: widget theme ..."):
 #   1. Dark at launch, from the first frame on (the palette the window's
@@ -36,7 +36,7 @@ expect-widget-theme timelineStrip dark
 
 # 2. Light in Preferences.
 mark
-command tools.preferences.display
+command tools.preferences.appearance
 focus-dialog '^Preferences$'
 qt-choice preferencesTheme 'Light'
 key Return
@@ -53,7 +53,7 @@ expect-setting appearance/theme light
 
 # 3. Dark again.
 mark
-command tools.preferences.display
+command tools.preferences.appearance
 focus-dialog '^Preferences$'
 qt-choice preferencesTheme 'Dark'
 key Return
@@ -68,7 +68,7 @@ expect-widget-theme timelineStrip dark
 
 # 4. System: the platform's scheme, light, and its switches.
 mark
-command tools.preferences.display
+command tools.preferences.appearance
 focus-dialog '^Preferences$'
 qt-choice preferencesTheme 'System'
 key Return

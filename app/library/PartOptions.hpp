@@ -255,8 +255,12 @@ void narrowAnswer(OptionsAnswer& answer, const QJsonArray& rows, const RowFilter
 // none. "non-standard" for a row of no standard.
 QString namedStandard(const QJsonObject& row, const QString& chosen);
 // The articles of a row as one text: "Würth 0084 6 8 (8.8 zinc-plated);
-// Etra 123 (A2)"; empty for none.
+// Etra 123 (A2)"; empty for none. A number of the user's own list says so:
+// "Screw Shop 0061 10 (A2, my number)" (mitcad#6168).
 QString supplierPartsText(const QJsonArray& parts);
+// That text of a parts list's row: its `supplier_parts`, else its
+// `supplier_parts_text`.
+QString rowSupplierPartsText(const QJsonObject& row);
 // "Standard DIN 912, Supplier All" for the log.
 QString rowFilterText(const RowFilter& filter);
 
@@ -283,11 +287,16 @@ struct SupplierArticle {
   QString productUrl;
   QString shop;
   QString region;       // the one region of its part number, if any
+  // A number of the user's own list (mitcad#6168, My Part Numbers), and its
+  // pieces in a pack, 0 for none given; productPage is then the list's.
+  bool own = false;
+  int pack = 0;
 };
 
 // The table's columns, in their order (Region only where an article's
-// part number is of one region, mitcad#950).
-enum class SupplierColumn { Supplier, PartNumber, Material, Finish, Region, Checked, ProductPage };
+// part number is of one region, mitcad#950; Pack where an article has one
+// and List where one is of the user's own list, mitcad#6168).
+enum class SupplierColumn { Supplier, PartNumber, List, Material, Finish, Pack, Region, Checked, ProductPage };
 
 // The articles of a row's `supplier_parts`, with each supplier's site from
 // `suppliers` (the library's `suppliers` or the component's: {id, name,
@@ -312,6 +321,10 @@ QString supplierCellLink(const SupplierArticle& article, SupplierColumn column);
 // Tab-separated text: the headings, then a line per article (each ending
 // with a line break); a tab or line break in a cell becomes a space.
 QString supplierArticlesTsv(const QList<SupplierArticle>& articles, const QList<SupplierColumn>& columns);
+// How many articles of `size` there are and where they are listed, for
+// people: in the library, and in My Part Numbers when some are the user's
+// own (mitcad#6168).
+QString supplierArticlesCount(const QList<SupplierArticle>& articles, const QString& size);
 // "Supplier parts of M5x16: 8 articles, columns Supplier, Supplier Part Number,
 // Material, Finish, Checked" for the log.
 QString supplierArticlesLog(const QString& row, const QList<SupplierArticle>& articles,

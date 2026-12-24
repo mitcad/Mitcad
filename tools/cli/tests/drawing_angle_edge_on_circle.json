@@ -1,0 +1,37 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT. An angle on a circle seen edge on (mitcad#6126, GitHub mitcad/Mitcad#1873) through OCCT, the reporter's kind of part: a Contour Flange (F3) along (0,0)-(40,0)-(40,40) on XY, 50 wide along +z, t = 2 on the right of travel, r = 3, so its inner faces are y = 0 and x = 40; both corners of the bottom flange's free end (x 0) rounded with 8 (F4, panel 0's curves 52, 53 and 50). The top view at 1:1 looks along the bend, its origin at (150, 150): the rounds' arcs lie in the planes y = 0 and y = -2 and are drawn as straight lines from x 0 to 8, on the flange's straight edges' lines."},
+  {"cmd": "add_feature", "def": {"type": "sheet_rules", "thickness": 2, "bend_radius": 3, "allowance": {"type": "k_factor", "k": 0.3}, "reference_side": "front", "bend_relief": {"type": "rectangular", "width": 2, "depth": 3}, "corner_relief": {"type": "round", "width": 2, "depth": 3}}},
+  {"cmd": "sketch.create"},
+  {"cmd": "sketch.add_line", "sketch": "F2", "start": [0, 0], "end": [40, 0]},
+  {"cmd": "sketch.add_line", "sketch": "F2", "start": "p3", "end": [40, 40]},
+  {"cmd": "add_feature", "def": {"type": "sheet_contour", "rules": "F1", "sketch": "F2", "curves": ["c1", "c4"], "width": 50}},
+  {"expect": {"feature": "F3", "status": "ok", "bodies": 1, "body": "F3.b0", "min": [0, -2, 0], "max": [42, 40, 50]}},
+  {"cmd": "add_feature", "def": {"type": "sheet_corner_round", "body": "F3.b0", "radius": 8, "corners": [
+    {"panel": {"feature": "F3", "slot": 0}, "incoming": {"type": "generated", "feature": "F3", "slot": 52}, "outgoing": {"type": "generated", "feature": "F3", "slot": 53}},
+    {"panel": {"feature": "F3", "slot": 0}, "incoming": {"type": "generated", "feature": "F3", "slot": 53}, "outgoing": {"type": "generated", "feature": "F3", "slot": 50}}]}},
+  {"expect": {"feature": "F4", "status": "ok", "bodies": 1, "body": "F3.b0", "min": [0, -2, 0], "max": [42, 40, 50]}},
+  {"cmd": "add_drawing", "size": "A3"},
+  {"cmd": "add_drawing_view", "drawing": "D1", "type": "base", "direction": "top", "at": [150, 150], "scale": "1:1", "subject": {"type": "bodies", "bodies": [{"body": "F3.b0"}]}},
+  {"cmd": "edit_drawing_view", "drawing": "D1", "view": 1, "place": [150, 150]},
+
+  {"comment": "Type Angle picks the rounded end's piece, a circle seen edge on, and the other flange's inner edge, a straight edge; Auto picks the same."},
+  {"expect": {"query": {"query": "drawing_pick", "drawing": "D1", "view": 1, "type": "angle", "at": [154, 150]}, "result": {"seen": "circle", "edge_on": true}}},
+  {"expect": {"query": {"query": "drawing_pick", "drawing": "D1", "view": 1, "at": [154, 150]}, "result": {"seen": "circle", "edge_on": true}}},
+  {"expect": {"query": {"query": "drawing_pick", "drawing": "D1", "view": 1, "type": "angle", "at": [190, 170]}, "result": {"seen": "line"}}},
+  {"cmd": "add_drawing_annotation", "drawing": "D1", "view": 1, "type": "angle", "picks": [[154, 150], [190, 170]], "at": [175, 165]},
+  {"cmd": "add_drawing_annotation", "drawing": "D1", "view": 1, "type": "dimension", "picks": [[154, 150], [190, 170]], "at": [165, 175]},
+  {"expect": {"query": {"query": "drawing", "drawing": "D1", "geometry": false}, "tolerance": 1e-6, "result": {"sheets": [{
+    "annotations": [
+      {"id": 1, "type": "angle", "broken": false, "value": 1.5707963267948966, "label": "90°"},
+      {"id": 2, "type": "angle", "broken": false, "value": 1.5707963267948966, "label": "90°"}]}]}}},
+
+  {"comment": "The rounds edited to 12: both angles follow their arc by its name."},
+  {"cmd": "edit_feature", "uid": "F4", "def": {"type": "sheet_corner_round", "body": "F3.b0", "radius": 12, "corners": [
+    {"panel": {"feature": "F3", "slot": 0}, "incoming": {"type": "generated", "feature": "F3", "slot": 52}, "outgoing": {"type": "generated", "feature": "F3", "slot": 53}},
+    {"panel": {"feature": "F3", "slot": 0}, "incoming": {"type": "generated", "feature": "F3", "slot": 53}, "outgoing": {"type": "generated", "feature": "F3", "slot": 50}}]}},
+  {"expect": {"feature": "F4", "status": "ok"}},
+  {"expect": {"query": {"query": "drawing", "drawing": "D1", "geometry": false}, "tolerance": 1e-6, "result": {"sheets": [{
+    "annotations": [
+      {"id": 1, "type": "angle", "broken": false, "value": 1.5707963267948966, "label": "90°"},
+      {"id": 2, "type": "angle", "broken": false, "value": 1.5707963267948966, "label": "90°"}]}]}}}
+]

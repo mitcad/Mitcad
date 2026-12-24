@@ -27,7 +27,7 @@ mkdir -p "$root/build"
 # The work folder stays under build/ (git-ignored).
 work=$(mktemp -d "$root/build/ui-joint-holder-rigid-group.XXXXXX")
 trap 'ui_cleanup' EXIT
-export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=100
+export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/joint-holder-rigid-group.mitcad-ui
 "$cli" run "$here/ui-scripts/joint-holder-linked-switch.json" --save "$work/Switch.mitcad" || exit 1
 # The new design made in the linked design's folder: the link is Switch.mitcad.

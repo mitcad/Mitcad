@@ -48,6 +48,11 @@
 //!   plane's reflection, so that it is the exact mirror image. One deleted
 //!   by hand stays deleted (mitcad#5590, `deleted`, [`declined_mirrored`]):
 //!   its source is not reported again, and its copy stays turned.
+//! - The symmetry test asks the kernel for a yes or no within a limit of
+//!   work (mitcad#6117, [`Kernel::symmetric_plane`]); contents it cannot
+//!   settle in it count as symmetric about none of the planes left, and
+//!   Messages say so. Its answers are kept ([`SymmetryAnswers`]), so that
+//!   OK does not ask again what the preview did.
 //! - A copy can be released (mitcad#3657, `Document::release_pattern_copy`):
 //!   it becomes an ordinary occurrence where it is, and the pattern lists it
 //!   in its `released` copies ([`ReleasedCopy`], by its source and step, a
@@ -56,6 +61,9 @@
 //!   pattern still owns (it comes after the pattern in the timeline and
 //!   wins); release the copy to delete it, make it unique or give it a
 //!   component or a parent of its own.
+
+use std::collections::VecDeque;
+use std::sync::{Mutex, PoisonError};
 
 use serde::{Deserialize, Serialize};
 
@@ -70,8 +78,9 @@ use super::{
 };
 use crate::assembly::{Assembly, inverse};
 use crate::datum::{DatumAxis, DatumPlane};
+use crate::fingerprint::Fingerprint;
 use crate::ids::{ComponentUid, FeatureUid, OccurrenceUid};
-use crate::kernel::{Kernel, SymmetryClass};
+use crate::kernel::{Kernel, SymmetricPlane};
 use crate::parameters::ParamId;
 use crate::transform::Transform;
 use mitcad_vec3::dot;
@@ -148,6 +157,11 @@ pub struct MirroredComponent {
     /// this source.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub deleted: bool,
+    /// Made because the symmetry test ran out of its limit of work
+    /// (mitcad#6117), not because the source was found symmetric about none
+    /// of its own planes: what the mirror's Messages say.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub undecided: bool,
 }
 
 /// An occurrence placed in a mirrored component (mitcad#5590): the image
@@ -176,6 +190,8 @@ pub struct MirroredOccurrence {
 pub struct Unmirrored {
     pub source: OccurrencePath,
     pub axis: u8,
+    /// The symmetry test ran out ([`MirroredComponent::undecided`]).
+    pub undecided: bool,
 }
 
 /// The copies a pattern, mirror or Pattern at Points of components no
@@ -983,6 +999,9 @@ pub(crate) fn along_axis(original: &Transform, normal: [f64; 3]) -> usize {
 struct Contents<S> {
     sources: super::envelope::Sources<S>,
     centre: [f64; 3],
+    /// The fingerprint of the bodies (their versions) and of where they
+    /// are, for [`SymmetryAnswers`].
+    key: u128,
 }
 
 fn contents_of<K: Kernel>(
@@ -990,12 +1009,70 @@ fn contents_of<K: Kernel>(
     component: ComponentUid,
 ) -> Result<Contents<K::Shape>, String> {
     let mut sources = Vec::new();
+    let first = ctx.reads.len();
     super::envelope::gather(ctx, component, Transform::IDENTITY, &mut sources, 0)?;
+    let mut key = Fingerprint::new("mirrored-contents");
+    for read in &ctx.reads[first..] {
+        read.fingerprint(&mut key, ctx.env.params);
+    }
+    for (_, placement) in &sources {
+        for value in placement
+            .linear
+            .iter()
+            .flatten()
+            .chain(&placement.translation)
+        {
+            key.f64(*value);
+        }
+    }
     let bounds = super::envelope::placed_bounds(ctx.kernel, &sources)?;
     let centre = bounds.map_or([0.0; 3], |b| {
         std::array::from_fn(|i| (b.min[i] + b.max[i]) / 2.0)
     });
-    Ok(Contents { sources, centre })
+    Ok(Contents {
+        sources,
+        centre,
+        key: key.finish(),
+    })
+}
+
+/// How many of the kernel's symmetry answers a document keeps.
+const KEPT_ANSWERS: usize = 64;
+
+/// What the kernel answered of the symmetry of mirrored components'
+/// contents ([`Kernel::symmetric_plane`]), by the fingerprint of all it
+/// depends on, the newest last (mitcad#6117, `recompute::Cache::symmetry`).
+#[derive(Debug, Default)]
+pub(crate) struct SymmetryAnswers(Mutex<VecDeque<(u128, SymmetricPlane)>>);
+
+impl SymmetryAnswers {
+    fn known(&self, key: u128) -> Option<SymmetricPlane> {
+        let kept = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        kept.iter().find(|(k, _)| *k == key).map(|(_, a)| *a)
+    }
+
+    fn keep(&self, key: u128, answer: SymmetricPlane) {
+        let mut kept = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        kept.retain(|(k, _)| *k != key);
+        kept.push_back((key, answer));
+        while kept.len() > KEPT_ANSWERS {
+            kept.pop_front();
+        }
+    }
+}
+
+/// What the symmetry test says of a source's contents.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ContentSymmetry {
+    /// Symmetric about the plane chosen.
+    Symmetric,
+    /// Tested, and symmetric about none of their own planes.
+    None,
+    /// None found, and the test ran out of its limit about a plane
+    /// (mitcad#6117).
+    RanOut,
+    /// The kernel could test them about no plane, or there are no bodies.
+    Untested,
 }
 
 /// The component's own axis across whose plane through the centre of its
@@ -1003,7 +1080,7 @@ fn contents_of<K: Kernel>(
 /// mitcad#5446): the first own plane through the centre that the contents
 /// are symmetric about, every face of every body of them within the
 /// design's tolerance (its join tolerance, else
-/// [`crate::DEFAULT_SYMMETRY_TOLERANCE`]; [`Kernel::symmetry_faces`] on
+/// [`crate::DEFAULT_SYMMETRY_TOLERANCE`]; [`Kernel::symmetric_plane`] on
 /// the bodies together), so that the copy is their exact mirror image.
 /// The plane at right angles to the mirror plane ([`across_axis`], the
 /// rule before) is tried first, so that a copy that was already the exact
@@ -1017,38 +1094,53 @@ fn contents_of<K: Kernel>(
 /// feature.
 ///
 /// With it whether the contents are symmetric about the plane found
-/// (mitcad#5521): `Some(true)` when they are, `Some(false)` when the kernel
-/// tested them about at least one own plane and found them symmetric about
-/// none, None when it could test them about none (or there are no bodies).
+/// (mitcad#5521, [`ContentSymmetry`]). The kernel's test gives a plane up at
+/// the first face that is not symmetric and has a limit of work; contents
+/// it leaves open past that count as symmetric about none (mitcad#6117).
+/// Its answer is kept, a failed or cancelled test's is not.
 fn reflection_axis<K: Kernel>(
     ctx: &mut EvalContext<'_, K>,
     contents: &Contents<K::Shape>,
     original: &Transform,
     normal: [f64; 3],
-) -> (usize, Option<bool>) {
+) -> (usize, ContentSymmetry) {
     let across = across_axis(original, normal);
     if contents.sources.is_empty() {
-        return (across, None);
+        return (across, ContentSymmetry::Untested);
     }
     let tolerance = ctx
         .join_tolerance()
         .unwrap_or(crate::DEFAULT_SYMMETRY_TOLERANCE);
-    let Ok(shape) = placed_together(ctx.kernel, &contents.sources) else {
-        return (across, None);
-    };
-    let mut tested = false;
-    for k in std::iter::once(across).chain((0..3).filter(|k| *k != across)) {
-        if let Ok(faces) =
-            ctx.kernel
-                .symmetry_faces(&shape, contents.centre, unit_axis(k), tolerance)
-        {
-            tested = true;
-            if faces.iter().all(|f| f.class == SymmetryClass::Symmetric) {
-                return (k, Some(true));
-            }
-        }
+    let axes: Vec<usize> = std::iter::once(across)
+        .chain((0..3).filter(|k| *k != across))
+        .collect();
+    let mut key = Fingerprint::new("symmetric-plane");
+    key.u128(contents.key).f64(tolerance).u64(across as u64);
+    for value in contents.centre {
+        key.f64(value);
     }
-    (across, tested.then_some(false))
+    let key = key.finish();
+    let answer = match ctx.env.symmetry.known(key) {
+        Some(answer) => answer,
+        None => {
+            let normals: Vec<[f64; 3]> = axes.iter().map(|k| unit_axis(*k)).collect();
+            let asked = placed_together(ctx.kernel, &contents.sources).and_then(|shape| {
+                ctx.kernel
+                    .symmetric_plane(&shape, contents.centre, &normals, tolerance)
+            });
+            let Ok(answer) = asked else {
+                return (across, ContentSymmetry::Untested);
+            };
+            ctx.env.symmetry.keep(key, answer);
+            answer
+        }
+    };
+    match answer.plane.and_then(|i| axes.get(i)) {
+        Some(axis) => (*axis, ContentSymmetry::Symmetric),
+        None if answer.ran_out => (across, ContentSymmetry::RanOut),
+        None if answer.tested => (across, ContentSymmetry::None),
+        None => (across, ContentSymmetry::Untested),
+    }
 }
 
 /// The sources placed in the component's coordinates as one shape: the
@@ -1119,12 +1211,18 @@ pub(crate) fn place_copies<K: Kernel>(
         let made = mirror.and_then(|plane| mirrored_of(assembly, plane.mirrored, source));
         let (centre, own_axis) = match (mirror, made) {
             (Some(_), Some(made)) => {
-                ctx.inform(format!(
-                    "{} is symmetric about none of its own planes, so its mirror image is the \
-                     component {}, which mirrors its bodies",
-                    assembly.name(component),
-                    assembly.name(made.component)
-                ));
+                let (name, image) = (assembly.name(component), assembly.name(made.component));
+                ctx.inform(if made.undecided {
+                    format!(
+                        "{name} is too detailed for a quick symmetry check, so its mirror image is \
+                         the component {image}, which mirrors its bodies"
+                    )
+                } else {
+                    format!(
+                        "{name} is symmetric about none of its own planes, so its mirror image is \
+                         the component {image}, which mirrors its bodies"
+                    )
+                });
                 ([0.0; 3], usize::from(made.axis.min(2)))
             }
             (Some(plane), None) if plane.about_centre => {
@@ -1134,21 +1232,29 @@ pub(crate) fn place_copies<K: Kernel>(
                 // makes it a mirrored component (mitcad#5521), unless one
                 // made for it was deleted by hand (mitcad#5590): then the
                 // copy stays turned, as Messages say.
-                if plane.images
-                    && symmetric == Some(false)
-                    && declined_mirrored(plane.mirrored, source)
-                {
-                    ctx.inform(format!(
-                        "{} is symmetric about none of its own planes and its mirrored component \
-                         was deleted, so its copy is turned, not mirrored",
-                        assembly.name(component)
-                    ));
-                } else if plane.images && symmetric == Some(false) {
-                    let along = along_axis(&original, plane.normal);
-                    unmirrored.push(Unmirrored {
-                        source: source.clone(),
-                        axis: u8::try_from(along).unwrap_or(0),
-                    });
+                // A test that ran out counts as that, and Messages say so
+                // (mitcad#6117).
+                let undecided = symmetric == ContentSymmetry::RanOut;
+                if undecided || symmetric == ContentSymmetry::None {
+                    let name = assembly.name(component);
+                    if plane.images && !declined_mirrored(plane.mirrored, source) {
+                        let along = along_axis(&original, plane.normal);
+                        unmirrored.push(Unmirrored {
+                            source: source.clone(),
+                            axis: u8::try_from(along).unwrap_or(0),
+                            undecided,
+                        });
+                    } else if undecided {
+                        ctx.inform(format!(
+                            "{name} is too detailed for a quick symmetry check, so its copy is \
+                             turned, not mirrored"
+                        ));
+                    } else if plane.images {
+                        ctx.inform(format!(
+                            "{name} is symmetric about none of its own planes and its mirrored \
+                             component was deleted, so its copy is turned, not mirrored"
+                        ));
+                    }
                 }
                 (contents.centre, axis)
             }

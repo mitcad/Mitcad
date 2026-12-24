@@ -13,6 +13,8 @@
 #      Diameter), 0 mm refused at the field in words, 2 mm taken, Both
 #      Ways chosen; saved as climb with both_ways;
 #   2. opened again and OK: Both Ways kept;
+#      2b. the edge of the drilled hole picked for Predrill Positions, kept,
+#      and said not to be used (it is outside the pocket);
 #   3. Saved helix and Saved expression opened and OK: their radius saved
 #      as the equal diameter, 3 mm and (hr) * 2;
 #   4. Saved rest opened: Entry and Helix Radius, as before;
@@ -71,6 +73,29 @@ key Return
 wait-log '^CAM operation edited: Adaptive [0-9]+ in Setup 1$' 30
 expect-model-text '{"query":"cam_operations","setup":"Setup 1"}' 'operations.3.kind.both_ways' '^true$'
 
+# 2b. Predrill Positions: the drilled hole's edge picked, saved as a point,
+# kept when opened again; outside the pocket, so Generate says it is not
+# used.
+mark
+dblclick-logged '^Browser Root/CAM/Setup 1/Adaptive [0-9]+ at '
+wait-log '^Editing CAM operation Adaptive [0-9]+ with Adaptive Clearing$'
+wait-log '^Panel Adaptive Clearing input max_engagement at ' 10
+expect-widget-property label_predrill_positions text 'Predrill Positions'
+click-logged '^Panel Adaptive Clearing input predrill_positions at '
+wait-idle
+click-pick 'edge F1[.]b0/E[{](?=[^ ]*F1:top[|}])(?=[^ ]*F3:side0[|}])[^ ]*[}] at '
+wait-log '^Adaptive Clearing Predrill Positions: 1 '
+key Return
+wait-log '^CAM operation edited: Adaptive [0-9]+ in Setup 1$' 30
+expect-model-text '{"query":"cam_operations","setup":"Setup 1"}' 'operations.3.predrill_positions.0.kind' '^point$'
+mark
+dblclick-logged '^Browser Root/CAM/Setup 1/Adaptive [0-9]+ at '
+wait-log '^Editing CAM operation Adaptive [0-9]+ with Adaptive Clearing$'
+wait-log '^Panel Adaptive Clearing input max_engagement at ' 10
+key Return
+wait-log '^CAM operation edited: Adaptive [0-9]+ in Setup 1$' 30
+expect-model-text '{"query":"cam_operations","setup":"Setup 1"}' 'operations.3.predrill_positions.0.kind' '^point$'
+
 # 3. The older designs' helix radius: shown as its diameter, saved so.
 mark
 dblclick-logged '^Browser Root/CAM/Setup 1/Saved helix at '
@@ -106,4 +131,5 @@ wait-idle
 mark
 command make.cam_generate
 wait-log '^CAM generate Setup 1: Saved helix up_to_date, [1-9][0-9]* moves, .*; Saved expression up_to_date, [1-9][0-9]* moves, .*; Saved rest up_to_date, [1-9][0-9]* moves, .*; Adaptive [0-9]+ up_to_date, [1-9][0-9]* moves, ' 120
+expect-log '^CAM note Adaptive [0-9]+: The predrill position at X48 Y20 is not used: it is outside the areas[.]$'
 expect-never 'TestDriver: FAIL|CAM operation refused|CAM generate Setup 1: .*failed'

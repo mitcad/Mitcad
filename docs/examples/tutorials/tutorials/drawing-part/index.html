@@ -1,0 +1,219 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: CC0-1.0 -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Drawing: views, dimensions and a PDF of a bracket</title>
+<link rel="stylesheet" href="lesson.css">
+</head>
+<body>
+<h1>Drawing</h1>
+<p>Make a drawing of a supplied 3D design, a bracket: a sheet with a base view, a projected view, a
+section, a detail, center marks, dimensions and a title block. Then change the
+bracket and see the drawing follow, and export the sheet as a PDF. Escape or Leave Tutorial stops at any time, and Continue on the lesson's card goes on
+where you left.</p>
+<div id="lesson"></div>
+<script>
+// The bracket's solids' volume when it opened, to tell its change later.
+async function bracketVolume(api) {
+  const solids = await api.solids();
+  if (solids === null) {
+    return null;
+  }
+  return solids.reduce((sum, body) => sum + (body.volume || 0), 0);
+}
+
+window.LESSON = {
+  id: "drawing-part",
+  parts: [
+    {id: "intro", title: "A drawing of a bracket", place: "centre",
+     html: "<p>A drawing shows the design on sheets of paper, for a workshop or a supplier. MitCad keeps " +
+       "each drawing <b>in the design</b>, in its <b>Drawings</b> folder in the Browser, so the views and " +
+       "their dimensions follow every change of the bracket.</p>" +
+       "<p>You will make this sheet: a front view, the view from above, a section through the hole, a " +
+       "detail of the boss, center marks, dimensions and the title block.</p>",
+     figure: {src: "images/sheet.svg", alt: "The expected sheet: front and top views, section A-A, detail B " +
+       "at 2:1, dimensions and the title block.", caption: "The sheet at the end of the lesson, after the " +
+       "bracket is made 80 mm wide."},
+     items: [{read: "<p>The lesson opens the bracket as a design of its own: your designs stay as they are.</p>",
+              button: "Begin"}]},
+
+    {id: "part", title: "The bracket",
+     html: "<p>The bracket is a block 60 × 40 × 20 mm with a boss 30 mm high and a through hole of 10 mm. " +
+       "One upright edge of the block and one of the boss are rounded. Its sizes are parameters: " +
+       "<code>d1</code> is the block's width, <code>d3</code> its height.</p>",
+     items: [
+       {open: "designs/bracket.mitcad", button: "Open the bracket",
+        html: "<p>Open the lesson's bracket. It opens in this window, in place of the lesson's empty design.</p>",
+        check: async api => {
+          const volume = await bracketVolume(api);
+          if (volume === null) {
+            return null;
+          }
+          if (volume <= 0) {
+            return "The bracket has not opened yet.";
+          }
+          api.data.volume = volume;
+          api.say("bracket volume " + Math.round(volume));
+          return null;
+        }}
+     ]},
+
+    {id: "create", title: "Create Drawing…: the sheet and the projection",
+     html: "<p>The Drawing workspace opens the design's drawing, or asks for a new one when it has none.</p>",
+     items: [
+       {guide: {id: "selector", text: "Click the workspace selector.", target: {workspace_selector: true},
+                done: {opened: "workspace_selector"}}},
+       {guide: {id: "workspace", text: "Choose Drawing: Create Drawing asks for the first sheet.",
+                target: {workspace: "Drawing"}, done: {chosen: "Drawing"}},
+        html: "<p>In the dialog choose the Template <b>ISO</b>: it brings the size <b>A3</b>, " +
+          "<b>Landscape</b>, the Projection <b>First Angle</b> and the Standard <b>ISO</b>. Then click " +
+          "OK.</p>"},
+       {todo: "<p><b>First angle</b> (ISO, Europe) puts the view from above <i>below</i> the front view and the " +
+          "view from the left on the <i>right</i>; <b>Third angle</b> (ASME) puts them above and on the " +
+          "left. The title block shows the method.</p>" +
+          "<p>Create Drawing… in the drawing's Sheet group, or on a component's row in the Browser, makes " +
+          "more drawings later.</p>"}
+     ]},
+
+    {id: "base", title: "Base View",
+     html: "<p>The drawing opens and starts <b>Base View</b>. Its panel beside the sheet has the view's " +
+       "orientation, scale, hidden and tangent edges and shading.</p>",
+     items: [
+       {guide: {id: "base", text: "Base View: its button shows pressed while it is on. Click it when it is not.",
+                target: {command: "drawing.base_view"}, done: {tool_entered: "drawing.base_view"}}},
+       {todo: "<ol><li>In the panel choose the orientation <b>Front</b> and the Scale <b>1:1</b>.</li>" +
+          "<li>Click on the sheet, in its upper left quarter: the front view.</li></ol>" +
+          "<p>MitCad goes on with <b>Projected View</b> from the view you placed.</p>",
+        check: async api => {
+          const state = await api.state();
+          return state.tool === "drawing.base_view" ? "Base View is still on: click on the sheet to place it." : null;
+        }}
+     ]},
+
+    {id: "projected", title: "Projected View",
+     items: [
+       {guide: {id: "projected", text: "Projected View is on after a base view. Click it in the Create group when " +
+                "it is not.",
+                target: {command: "drawing.projected_view"}, done: {tool_entered: "drawing.projected_view"}}},
+       {todo: "<ol><li>Move the pointer straight down from the front view and click: the view from above, " +
+          "below the front view (first angle). When you started Projected View yourself, click the front " +
+          "view first.</li>" +
+          "<li>Press <kbd>Esc</kbd>.</li></ol>" +
+          "<p>A projected view stays in line with its base view: move the front view, and the view below " +
+          "follows.</p>"}
+     ]},
+
+    {id: "section", title: "A section and a detail",
+     items: [
+       {guide: {id: "section", text: "Click Section View in the Create group.",
+                target: {command: "drawing.section_view"}, done: {tool_entered: "drawing.section_view"}}},
+       {todo: "<ol><li>On the view from above, click the section line's two ends: above the hole's center " +
+          "and below it, straight across the bracket.</li>" +
+          "<li>Click to the right of that view: <b>SECTION A-A</b>, its cut faces hatched.</li>" +
+          "<li>Press <kbd>Esc</kbd>.</li></ol>"},
+       {guide: {id: "detail", text: "Open the Create group's menu and choose Detail View.",
+                target: {command: "drawing.detail_view"}, done: {tool_entered: "drawing.detail_view"}}},
+       {todo: "<ol><li>On the front view, click the top left corner of the boss (the circle's middle), " +
+          "then a point a few millimeters away (its edge).</li>" +
+          "<li>Click a free place right of the front view: <b>DETAIL B</b>, at twice the view's scale.</li>" +
+          "<li>Press <kbd>Esc</kbd>.</li></ol>"}
+     ]},
+
+    {id: "marks", title: "Center marks",
+     html: "<p>A view draws center marks on its circles and centerlines through its holes by itself, as the " +
+       "view from above and SECTION A-A show. <b>Center Marks</b> in a view's panel turns them off, and " +
+       "<b>Center Mark</b> then marks only what you choose.</p>",
+     items: [
+       {todo: "<ol><li>Click the view from above, on a free place inside its outline.</li>" +
+          "<li>Clear <b>Center Marks</b> in its panel: its center marks go, the ones of SECTION A-A " +
+          "stay.</li></ol>"},
+       {guide: {id: "center-mark", text: "Click Center Mark in the Geometry group.",
+                target: {command: "drawing.center_mark"}, done: {tool_entered: "drawing.center_mark"}}},
+       {todo: "<ol><li>Click the hole's circle in the view from above: its center mark.</li>" +
+          "<li>Press <kbd>Esc</kbd>.</li></ol>"}
+     ]},
+
+    {id: "dimensions", title: "Dimensions",
+     html: "<p>The <b>Dimension</b> tool chooses what to measure by what you click: one straight edge for its " +
+       "length, a circle for its diameter, two edges or points for the distance between them. Then click " +
+       "where the dimension goes.</p>",
+     items: [
+       {guide: {id: "dimension", text: "Click Dimension in the Dimensions group.",
+                target: {command: "drawing.dimension"}, done: {tool_entered: "drawing.dimension"}}},
+       {todo: "<ol><li>View from above: its left edge and its right edge, then below it: <b>60</b>. (Its bottom " +
+          "edge ends where the corner is rounded, so that edge alone is 58.)</li>" +
+          "<li>Its left edge, then left of it: <b>40</b>.</li>" +
+          "<li>Front view: its bottom edge and the boss's top edge, then left of the view: <b>30</b>.</li>" +
+          "<li>View from above: the hole's circle, then beside it: <b>Ø10</b>.</li>" +
+          "<li>Its left edge and the hole's center, then above the view: <b>45</b>.</li>" +
+          "<li>Press <kbd>Esc</kbd>.</li></ol>" +
+          "<p>Drag a dimension's value to place it; its panel has Text Before, Text After and Tolerance….</p>"}
+     ]},
+
+    {id: "title", title: "The title block",
+     items: [
+       {guide: {id: "sheet", text: "Click Sheet… above the sheet (or in the Sheet group).",
+                target: {command: "drawing.edit_sheet"}},
+        html: "<ol><li>Give the title block's Title <code>Bracket</code>, Drawing Number <code>BR-001</code> " +
+          "and your name in Drawn By. The date is today's when you give none.</li><li>Click OK, then " +
+          "Done here.</li></ol><p class=\"note\">Edit Title Block, in a sheet tab's menu, changes the " +
+          "block itself: its lines, fields and a logo.</p>"}
+     ]},
+
+    {id: "change", title: "Change the bracket: the drawing follows",
+     html: "<p>The drawing shows the design as it is now. Make the block 80 mm wide.</p>",
+     items: [
+       {todo: "<ol><li>Click <b>Edit Parameters…</b> above the sheet. The design's parameters show over the " +
+          "drawing.</li>" +
+          "<li>Give <code>d1</code> (Sketch1 width) the value <code>80</code> and press <kbd>Enter</kbd>, " +
+          "then close the table.</li></ol>",
+        check: async api => {
+          const volume = await bracketVolume(api);
+          if (volume === null || api.data.volume === undefined) {
+            return null;
+          }
+          if (api.near(volume, api.data.volume, 1)) {
+            return "The bracket has not changed yet: give d1 the value 80 and press Enter.";
+          }
+          api.say("bracket volume now " + Math.round(volume));
+          return null;
+        }},
+       {read: "<p>Look at the sheet: the views are wider, the dimension that read 60 reads <b>80</b>, and " +
+          "the center mark, the section and the 45 stay on the hole. A dimension whose edge is gone would " +
+          "show as broken, with the reason in its panel.</p>"}
+     ]},
+
+    {id: "pdf", title: "The sheet as a PDF",
+     figure: {src: "images/sheet.svg", alt: "The expected sheet with the bracket 80 mm wide.",
+       caption: "The expected sheet."},
+     items: [
+       {guide: {id: "pdf", text: "Open the Export group's menu and choose PDF….",
+                target: {command: "drawing.export_pdf"}, done: {command: "drawing.export_pdf"}}},
+       {todo: "<p>Save the PDF, open it and compare it with the picture: the front view, the view from " +
+          "above, SECTION A-A, DETAIL B, the dimensions with 80, and the title block with Bracket and " +
+          "BR-001.</p><p><b>Close Drawing</b>, the Drawing tab's first button, shows the 3D view again. " +
+          "File › Save As… keeps the bracket with its drawing.</p>"}
+     ]}
+  ],
+  end: "<p>You made a drawing of a bracket: the sheet and its projection method, a base view, a projected " +
+    "view, a section and a detail, center marks, dimensions and the title block; you changed the bracket " +
+    "and the drawing followed; and you exported the sheet as a PDF.</p><p>More in MitCad's User Guide: " +
+    "<i>Drawings</i>.</p>",
+  // Continue: the bracket is in the design the lesson was left in while a
+  // window shows it; in a new design the lesson opens it again.
+  resume: async (api, left) => {
+    const volume = await bracketVolume(api);
+    if (left >= 1 && volume !== null && volume <= 0) {
+      return {index: 1, text: "The bracket is not in this design, so the lesson opens it again."};
+    }
+    if (volume !== null && volume > 0) {
+      api.data.volume = volume;
+    }
+    return {index: left, text: "The bracket is in this design."};
+  }
+};
+</script>
+<script src="lesson.js"></script>
+</body>
+</html>

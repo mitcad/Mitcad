@@ -3,8 +3,8 @@
 # check-all sources: core/vcs core/ffi/src/vcs.rs tools/cli
 # Input-driven Windows UI test of File > Save to Project (mitcad#503) in the
 # build VM (tools/ui-windows-lib.ps1 says how the input is posted); the
-# Linux counterparts are the sections of tools/ui-project-test.sh and
-# tools/ui-version-test.sh. A project of the projects folder made with
+# Linux counterparts are tools/ui-project-save-test.sh and
+# tools/ui-version-save-to-project-test.sh. A project of the projects folder made with
 # mitcad-cli, two loose designs outside it, no network:
 #   1. The File menu has Save to Project right after Save As and no Move to
 #      a Project. F12 is saved in the settings under the id the command had
@@ -106,12 +106,12 @@ Ui-ExpectNew 'File menu: ' 'the File menu opened'
 $menu = Ui-LastMatch 'File menu: (.*)$'
 # Save to Project left the File menu (mitcad#2628: Save As... chooses the
 # place); its command and the old id's F12 stay.
-if ($null -eq $menu -or -not $menu.Contains('Save As | Save with Description')) {
+if ($null -eq $menu -or -not $menu.Contains('Save As | Revert | Save with Description')) {
   Ui-Fail "Save with Description is not right after Save As: $menu"
 }
 if ($menu.Contains('Save to Project')) { Ui-Fail "the File menu still has Save to Project: $menu" }
 if ($menu.Contains('Move to a Project')) { Ui-Fail "the File menu still has Move to a Project: $menu" }
-Write-Host 'ok   Save with Description after Save As, no Save to Project or Move to a Project'
+Write-Host 'ok   Save with Description after Save As and Revert, no Save to Project or Move to a Project'
 Ui-Step 'close the menu (Escape)'        { Ui-Key 'Escape' }
 Ui-FocusMain
 Ui-Mark

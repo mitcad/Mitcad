@@ -56,8 +56,8 @@ unset MITCAD_RENDER_TEST_DENOISER MITCAD_RENDER_TEST_COMPARE_DENOISER
 unset MITCAD_RENDER_TEST_DENOISER_FAILURE MITCAD_RENDER_TEST_DEVICE_FAILURE
 unset MITCAD_RENDER_TEST_NATIVE_PASS_COMPARE MITCAD_RENDER_TEST_COMMAND_TRACE
 unset CYCLES_TEST_SINGLE_SAMPLE_UPDATES
-mkdir -p "$MITCAD_SETTINGS_DIR/nocodo.fi"
-printf '[render]\ndevice=metal\n' > "$MITCAD_SETTINGS_DIR/nocodo.fi/Mitcad.ini"
+mkdir -p "$MITCAD_SETTINGS_DIR/mitcad.org"
+printf '[render]\ndevice=metal\n' > "$MITCAD_SETTINGS_DIR/mitcad.org/Mitcad.ini"
 script="$UI_OUT/render.script"
 cat > "$script" <<'DRIVER'
 expect-ever 'View area'
@@ -110,7 +110,7 @@ DRIVER
 if [ "${MITCAD_RENDER_ACCEPTANCE:-0}" = 1 ]; then
   cat >> "$script" <<'DRIVER'
 # Preferences changes the running worker, rather than just a saved setting.
-command tools.preferences.display
+command tools.preferences.graphics
 focus-dialog '^Settings$'
 focus-widget renderDevice
 key Home Down
@@ -120,7 +120,7 @@ wait-log 'Render device: .*\(asked for cpu\)' 30
 expect-log 'Render diagnostics: backend CPU,'
 wait-log 'Render frame view [0-9]+ [0-9]+x[0-9]+ samples 16 ' 120
 mark
-command tools.preferences.display
+command tools.preferences.graphics
 focus-dialog '^Settings$'
 focus-widget renderDevice
 key Home Down Down

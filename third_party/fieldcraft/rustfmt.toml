@@ -1,0 +1,6 @@
+# FieldCraft's own rustfmt settings (its repository's rustfmt.toml, MIT OR
+# Apache-2.0): `cargo fmt --all` in core/ reaches these crates as path
+# dependencies and so formats them as FieldCraft does, leaving the vendored
+# sources unchanged (README.md).
+max_width = 150
+use_small_heuristics = "Max"

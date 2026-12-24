@@ -7,6 +7,7 @@
 #include <QDateTime>
 #include <QString>
 #include <QStringList>
+#include <QUrl>
 
 namespace mitcad {
 
@@ -23,6 +24,11 @@ struct UpdateSettings {
   QString skippedVersion;
   QDateTime lastCheck; // invalid: never
   bool hintShown = false;
+  // A trial version's own (mitcad#5973): the release "Skip This Version"
+  // chose (updates/skippedRelease) and the one consent to untested builds
+  // (updates/untestedBuilds).
+  QString skippedRelease;
+  bool untestedBuilds = false;
 
   static UpdateSettings load();
   void save() const;
@@ -60,8 +66,9 @@ struct UpdateSource {
   // placeholder, and then no request is made at all, whatever test key is
   // set (docs/updates.md).
   QString builtInKeys;
-  // A PEM certificate the update requests trust besides the system's (in a
-  // test build MITCAD_UPDATE_TEST_CA: a test's local HTTPS server).
+  // A PEM certificate the update requests and the web browser component's
+  // downloads trust besides the system's (in a test build
+  // MITCAD_UPDATE_TEST_CA: a test's local HTTPS server).
   QString testCertificates;
   // The version compared with the releases: this build's, or in a test
   // build MITCAD_TEST_VERSION (never passed on to the MitCad an update
@@ -77,6 +84,18 @@ struct UpdateSource {
   // environment: such an update never installs with administrator rights
   // it asks for (restrictToUserRights, mitcad#921).
   bool testSource = false;
+  // A trial version (mitcad#5973): its channel ("" for a release), and the
+  // trial keys built in, which its manifests are signed with. None of the
+  // tests' variables is read then.
+  QString trialChannel;
+  QString trialKeys;
+  // A test build's trial of the stand-in service on this computer: its
+  // addresses, the only ones that may be plain HTTP ("" otherwise).
+  QString testService;
+
+  // Whether an update may be asked for at `url`: HTTPS, or the stand-in
+  // service on this computer.
+  bool allows(const QUrl& url) const;
 
   static UpdateSource fromEnvironment();
   // The log's lines of the source: "Update source: manifest at <url>,

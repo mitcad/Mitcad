@@ -94,6 +94,8 @@
   !insertmacro ${OPERATION} kicad_pcb
   !insertmacro ${OPERATION} sldprt
   !insertmacro ${OPERATION} sldasm
+  !insertmacro ${OPERATION} x_t
+  !insertmacro ${OPERATION} x_b
 !macroend
 
 ; Explorer's thumbnails of designs (mitcad#1695): the thumbnail handler

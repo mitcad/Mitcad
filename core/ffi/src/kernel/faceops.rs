@@ -44,7 +44,8 @@ pub mod ffi {
     /// line the faces are drafted from (mitcad#4618), `other_side` drafting
     /// the faces on its other side where no faces are given. With
     /// `has_pull`, `pull` is the pull direction apart from the plane
-    /// (mitcad#4619).
+    /// (mitcad#4619). `move_parting_line` turns each side's faces about
+    /// their far end instead of the plane (mitcad#5972).
     struct DraftParams {
         angle: f64,
         two_sided: bool,
@@ -56,6 +57,7 @@ pub mod ffi {
         other_side: bool,
         has_pull: bool,
         pull: [f64; 3],
+        move_parting_line: bool,
     }
 
     unsafe extern "C++" {

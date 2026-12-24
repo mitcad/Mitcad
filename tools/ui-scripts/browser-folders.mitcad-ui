@@ -47,6 +47,9 @@ context-menu-logged '^Browser Root/Rail:1 at ' 'Move to Folder/New Folder'
 wait-log '^Moved 2 components to Folder1$'
 wait-log '^Renaming Root/Folder1$'
 wait-idle
+# The keys for the name only once its editor has the keyboard: the menu
+# that asked for the folder closes after it (mitcad#5993).
+expect-focus-widget treeRenameEditor
 key Ctrl+a
 type 'Frame'
 key Return
@@ -89,6 +92,7 @@ mark
 context-menu-logged '^Browser Root/Frame at ' 'Rename'
 wait-log '^Renaming Root/Frame$'
 wait-idle
+expect-focus-widget treeRenameEditor
 key Ctrl+a
 type 'Rails'
 key Return
@@ -139,6 +143,7 @@ context-menu-logged '^Browser Root/Bodies/Pane at ' 'Move to Folder/New Folder'
 wait-log '^Moved 2 bodies to Folder1$'
 wait-log '^Renaming Root/Bodies/Folder1$'
 wait-idle
+expect-focus-widget treeRenameEditor
 key Ctrl+a
 type 'Glass'
 key Return

@@ -283,7 +283,7 @@ fn shown(d: &Drafting) -> (String, Vec<PenGroup>) {
     let known = HashSet::new();
     let skip = |_: &Entity| false;
     let tiles = match PlotPens::display(d, &settings_of(d, "P1")) {
-        Some(pens) => display_view(d, &space, &spec, &known, &[], &skip, &pens),
+        Some(pens) => display_view(d, &space, &spec, &known, &[], &skip, None, &pens),
         None => render_view(d, &space, &spec, &known, &skip),
     }
     .unwrap();

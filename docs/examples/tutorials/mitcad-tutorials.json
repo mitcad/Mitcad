@@ -2,5 +2,5 @@
   "format": "mitcad-tutorials",
   "version": 1,
   "name": "Example tutorials",
-  "description": "The layout of a tutorials repository: one tutorial, a sketch and an extrude."
+  "description": "MitCad's lessons: a first part, 2D drafting, a drawing of a part, and Bottom up and Hybrid assemblies in a project."
 }

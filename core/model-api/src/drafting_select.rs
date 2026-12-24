@@ -281,7 +281,8 @@ fn select_in(
                 let current = selection.handles().to_vec();
                 let found = quick_select(drafting, space, filter, &current).map_err(ApiError)?;
                 extra = json!({"found": found.len()});
-                selection.found(found, filter.apply == Apply::Append);
+                // `append` (mitcad#5453) adds what include or exclude found.
+                selection.found(found, filter.apply == Apply::Append || filter.append);
             }
             How::Similar => {
                 let sources = if s.handles.is_empty() {

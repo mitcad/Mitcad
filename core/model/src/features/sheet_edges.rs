@@ -219,6 +219,46 @@ pub(crate) fn resolve<K: Kernel>(
     Ok(resolved)
 }
 
+/// One open edge of a body to be measured (mitcad#6374): the free edge of
+/// `opening` nearest `at` (in the body's coordinates), as a shape of its
+/// own that holds a copy of that edge alone ([`Kernel::free_edge_copy`]),
+/// and the copy's name in it. So it is measured by a name as any edge: its
+/// length, its line or circle, and what lies between it and another pick.
+/// `maker` is the name of the body's feature. An opening the body does not
+/// have, or one without such an edge, is refused in words.
+pub fn single_free_edge<K: Kernel>(
+    kernel: &K,
+    body: BodyUid,
+    maker: &str,
+    shape: &K::Shape,
+    opening: &Opening,
+    at: [f64; 3],
+) -> Result<(K::Shape, EdgeName), String> {
+    let gone = |detail: String| {
+        crate::notice::said(
+            "the surface has no open edge where it was picked: pick the edge again",
+            format!("open edge of {body}: {detail}"),
+        )
+    };
+    if opening.faces.is_empty() {
+        return Err(gone("its opening names no faces".to_owned()));
+    }
+    let index = super::patch::opening_index(kernel, body, maker, shape, opening).map_err(gone)?;
+    let curve = FaceName::new(body.feature, "open_edge", None);
+    let copy = kernel
+        .free_edge_copy(
+            shape,
+            &OpeningEdges {
+                index,
+                faces: &[],
+                at: &[at],
+            },
+            &curve,
+        )
+        .map_err(|e| gone(e.to_string()))?;
+    Ok((copy, EdgeName::new(curve.clone(), curve)))
+}
+
 /// Why [`free_edge_pieces`] found no pieces; each caller says it in its
 /// own words.
 #[derive(Debug, Clone, PartialEq)]

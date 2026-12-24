@@ -28,3 +28,6 @@ mod panel_joint_tests;
 mod lumber_tests;
 // The metals of library parts: aluminium profiles and plates (mitcad#3660).
 mod library_metal_tests;
+// Convert to Features keeps the part's bodies in explode views, the
+// isolation and what the view does not pick (mitcad#6325).
+mod convert_keeps_6325_tests;

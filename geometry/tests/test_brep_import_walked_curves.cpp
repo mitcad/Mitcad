@@ -7,11 +7,18 @@
 // edges get their curves from the walk, each on its 3D line within the
 // build's tolerance, and the body is a valid solid of the volume under the
 // dome (exact from the surface's poles).
+//
+// The same box with its top's knots of the degree's multiplicity, as a
+// surface stored as Bezier patches (mitcad#6072): its edges run along knot
+// lines of a surface that counts as C0, where every point took a search of
+// the whole surface; the walk needs none. A box built again with the walks
+// of the first takes them instead of walking.
 
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -89,11 +96,11 @@ struct Builder {
 };
 
 // The clamped uniform knots of a cubic of `spans` spans on [0, 1], each
-// repeated by its multiplicity.
-std::vector<double> flat_knots(int spans) {
+// repeated by its multiplicity (the inner ones `inner`).
+std::vector<double> flat_knots(int spans, int inner) {
   std::vector<double> knots(kDegree, 0.0);
   for (int i = 0; i <= spans; ++i) {
-    knots.push_back(static_cast<double>(i) / spans);
+    knots.insert(knots.end(), i == 0 || i == spans ? 1 : inner, static_cast<double>(i) / spans);
   }
   knots.insert(knots.end(), kDegree, 1.0);
   return knots;
@@ -118,17 +125,21 @@ std::vector<double> basis_integrals(const std::vector<double>& knots, int poles)
   return integral;
 }
 
-double dome_height(int i, int j, int nu, int nv, const std::vector<double>& gu, const std::vector<double>& gv) {
+// The poles of such a cubic.
+int pole_count(int spans, int inner) { return inner * (spans - 1) + kDegree + 1; }
+
+double dome_height(int i, int j, int nu, int nv, const std::vector<double>& gu, const std::vector<double>& gv,
+                   double dome) {
   if (i == 0 || j == 0 || i == nu - 1 || j == nv - 1) {
     return kHeight;
   }
-  return kHeight + kDome * std::sin(kPi * gu[i]) * std::sin(kPi * gv[j]);
+  return kHeight + dome * std::sin(kPi * gu[i]) * std::sin(kPi * gv[j]);
 }
 
 constexpr int kUSpans = 6;
 constexpr int kVSpans = 4;
 
-brep::Body domed_box() {
+brep::Body domed_box(int inner = 1, double dome = kDome) {
   Builder k;
   const std::uint32_t c[8] = {k.vertex(0, 0, 0),          k.vertex(kWidth, 0, 0),      k.vertex(kWidth, kDepth, 0),
                               k.vertex(0, kDepth, 0),     k.vertex(0, 0, kHeight),     k.vertex(kWidth, 0, kHeight),
@@ -147,17 +158,17 @@ brep::Body domed_box() {
   const std::uint32_t v37 = k.line(c[3], c[7]);
 
   // The dome: x = width u, y = depth v, z the height above the poles.
-  const int nu = kUSpans + kDegree;
-  const int nv = kVSpans + kDegree;
-  const std::vector<double> gu = greville(flat_knots(kUSpans), nu);
-  const std::vector<double> gv = greville(flat_knots(kVSpans), nv);
+  const int nu = pole_count(kUSpans, inner);
+  const int nv = pole_count(kVSpans, inner);
+  const std::vector<double> gu = greville(flat_knots(kUSpans, inner), nu);
+  const std::vector<double> gv = greville(flat_knots(kVSpans, inner), nv);
   std::vector<std::int32_t> ints = {kDegree, kDegree, kUSpans + 1, kVSpans + 1, nu, nv, 0, 0, 0};
   std::vector<double> reals;
   for (int i = 0; i <= kUSpans; ++i) {
-    ints.push_back(i == 0 || i == kUSpans ? kDegree + 1 : 1);
+    ints.push_back(i == 0 || i == kUSpans ? kDegree + 1 : inner);
   }
   for (int j = 0; j <= kVSpans; ++j) {
-    ints.push_back(j == 0 || j == kVSpans ? kDegree + 1 : 1);
+    ints.push_back(j == 0 || j == kVSpans ? kDegree + 1 : inner);
   }
   for (int i = 0; i <= kUSpans; ++i) {
     reals.push_back(static_cast<double>(i) / kUSpans);
@@ -167,7 +178,7 @@ brep::Body domed_box() {
   }
   for (int i = 0; i < nu; ++i) {
     for (int j = 0; j < nv; ++j) {
-      reals.insert(reals.end(), {kWidth * gu[i], kDepth * gv[j], dome_height(i, j, nu, nv, gu, gv)});
+      reals.insert(reals.end(), {kWidth * gu[i], kDepth * gv[j], dome_height(i, j, nu, nv, gu, gv, dome)});
     }
   }
   const std::uint32_t top = k.surface(4, ints, reals);
@@ -192,11 +203,11 @@ brep::Body domed_box() {
 // The volume under the dome: width x depth times the mean of the surface's
 // height, which is each pole's height weighted by its basis functions'
 // integrals (x and y run linearly with u and v).
-double domed_box_volume() {
-  const int nu = kUSpans + kDegree;
-  const int nv = kVSpans + kDegree;
-  const std::vector<double> ku = flat_knots(kUSpans);
-  const std::vector<double> kv = flat_knots(kVSpans);
+double domed_box_volume(int inner = 1) {
+  const int nu = pole_count(kUSpans, inner);
+  const int nv = pole_count(kVSpans, inner);
+  const std::vector<double> ku = flat_knots(kUSpans, inner);
+  const std::vector<double> kv = flat_knots(kVSpans, inner);
   const std::vector<double> gu = greville(ku, nu);
   const std::vector<double> gv = greville(kv, nv);
   const std::vector<double> au = basis_integrals(ku, nu);
@@ -204,7 +215,7 @@ double domed_box_volume() {
   double mean = 0.0;
   for (int i = 0; i < nu; ++i) {
     for (int j = 0; j < nv; ++j) {
-      mean += dome_height(i, j, nu, nv, gu, gv) * au[i] * av[j];
+      mean += dome_height(i, j, nu, nv, gu, gv, kDome) * au[i] * av[j];
     }
   }
   return kWidth * kDepth * mean;
@@ -279,12 +290,48 @@ void test_the_report_names_the_builds_steps() {
   }
 }
 
+// The edges run along the border of a surface that is C0 at each knot, a
+// knot line: no point is searched for on the whole surface, the loop's first
+// one is found from the poles (mitcad#6072).
+void test_a_c0_surface_is_walked_without_whole_searches() {
+  const brep::BuildResult built = brep::build_body(domed_box(kDegree));
+  const std::string& steps = built.report.build_steps;
+  std::printf("  %s\n", steps.c_str());
+  CHECK(built.report.valid && built.report.solid);
+  CHECK(built.report.faces == 6);
+  CHECK(built.report.walked_curves == 4);
+  CHECK(built.report.walked_before == 0);
+  CHECK_NEAR_TOL(built.report.volume, domed_box_volume(kDegree), 1e-6);
+  CHECK(steps.find("after Newton failed); 0 searches of a whole surface (0 from a knot line of a C0 surface, 0 after "
+                   "Newton failed, 0 for a loop's start), 1 starts found from the surface's poles") !=
+        std::string::npos);
+}
+
+// A body with the faces of one built before takes their walks; one whose
+// top is another surface walks it (mitcad#6072).
+void test_the_same_face_is_not_walked_again() {
+  brep::BuildOptions options;
+  options.walked = brep::walked_faces();
+  const brep::BuildResult first = brep::build_body(domed_box(), options);
+  const brep::BuildResult again = brep::build_body(domed_box(), options);
+  const brep::BuildResult other = brep::build_body(domed_box(1, 0.5 * kDome), options);
+  CHECK(first.report.valid && again.report.valid && other.report.valid);
+  CHECK(first.report.walked_curves == 4 && first.report.walked_before == 0);
+  CHECK(again.report.walked_curves == 4 && again.report.walked_before == 4);
+  CHECK(other.report.walked_curves == 4 && other.report.walked_before == 0);
+  CHECK(again.report.build_steps.find("the walk: 0 points from the one before") != std::string::npos);
+  CHECK(again.report.volume == first.report.volume);
+  CHECK(again.report.faces == first.report.faces && again.report.edges == first.report.edges);
+}
+
 } // namespace
 
 MITCAD_BUNDLED_TEST(brep_import_walked_curves) {
   test::guarded("a B-spline face's edges get their curves by the walk",
                 test_a_b_spline_faces_edges_get_their_curves_by_the_walk);
   test::guarded("the report names the build's steps", test_the_report_names_the_builds_steps);
+  test::guarded("a C0 surface is walked without whole searches", test_a_c0_surface_is_walked_without_whole_searches);
+  test::guarded("the same face is not walked again", test_the_same_face_is_not_walked_again);
   if (test::failures == 0) {
     std::puts("test_brep_import_walked_curves: all checks passed");
   }

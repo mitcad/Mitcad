@@ -20,7 +20,7 @@ root=$(cd "$here/.." && pwd)
 mkdir -p "$root/build"
 work=$(mktemp -d "$root/build/ui-board-import.XXXXXX")
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
-export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=100
+export MITCAD_TEST_WORK=$work
 cp "$root/core/pcb/testdata/sample.kicad_pcb" "$work/sample.kicad_pcb" ||
   { ui_fail 'the sample board'; exit 1; }
 

@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: MIT
+[package]
+name = "mitcad-reading"
+description = "The steps and the stop of a long read of a file, shared by the readers and what watches them"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lib]
+name = "mitcad_reading"
+
+# No dependencies: below every reader.
+[dependencies]

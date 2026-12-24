@@ -23,6 +23,11 @@ pub mod ffi {
         center: [f64; 3],
     }
 
+    /// The integrals of x², y², z², yz, xz and xy over the volume.
+    struct SecondMoments {
+        values: [f64; 6],
+    }
+
     struct VertexMean {
         point: [f64; 3],
         /// Vertices counted (0: no point).
@@ -51,6 +56,8 @@ pub mod ffi {
         /// The volume integral of the faces, each by its orientation,
         /// about a point (mitcad#3448).
         fn signed_volume_about(shape: &Shape, at: [f64; 3]) -> Result<f64>;
+        /// The second moments of the volume about the origin (mitcad#6249).
+        fn second_moments(shape: &Shape) -> Result<SecondMoments>;
         /// The mean of the vertex points as the edges use them
         /// (mitcad#3448).
         fn vertex_mean(shape: &Shape) -> Result<VertexMean>;

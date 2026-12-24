@@ -6,6 +6,7 @@
 //! drift test `core/model-tests/api/src/mcp_schema_tests.rs` checks them
 //! against the API like the others.
 
+use mitcad_model_api::DRAWING_SKETCH_COMMANDS;
 use serde_json::{Value, json};
 
 use super::{choice, feature_uid, flag, id, ids, number, object, text, value_input};
@@ -127,6 +128,8 @@ pub(super) const COMMANDS: &[&str] = &[
     "sketch3d.rectangular_pattern",
     "sketch3d.circular_pattern",
     "sketch3d.edit_pattern",
+    // Move/Copy in a 3D sketch (mitcad#6144).
+    "sketch3d.move",
 ];
 
 /// A 3D sketch's Mirror plane, pattern direction or axis (mitcad#4707).
@@ -326,6 +329,17 @@ fn position3(description: &str) -> Value {
            "description": format!("{description}: [x, y, z] in the sketch's frame (numbers only)")})
 }
 
+/// A point a 3D sketch's move reads once (mitcad#6144).
+fn point_once3(description: &str) -> Value {
+    json!({
+        "description": format!("{description}: an existing point \"p<n>\", or [x, y, z] in the sketch's frame (numbers: it is read once and cannot follow parameters)"),
+        "oneOf": [
+            {"type": "string", "pattern": "^p[0-9]+$"},
+            {"type": "array", "minItems": 3, "maxItems": 3, "items": {"type": "number"}}
+        ]
+    })
+}
+
 /// A definition's item by its `type`, its fields in the reference.
 fn typed(types: &[&str], description: &str) -> Value {
     json!({
@@ -441,7 +455,8 @@ fn planar(name: &str) -> Option<Value> {
             },
             "required": ["sketch", "end"],
             "examples": [{"cmd": "sketch.add_line", "sketch": "F1", "start": [0, 0], "end": ["w", 0]},
-                         {"cmd": "sketch.add_line", "sketch": "F1", "start": "p3", "end": [10, 20], "construction": true}]
+                         {"cmd": "sketch.add_line", "sketch": "F1", "start": "p3", "end": [10, 20], "construction": true},
+                         {"cmd": "sketch.add_line", "drawing_sketch": {"drawing": "Drawing1", "view": 1, "sketch": 1}, "start": [5, 5], "end": [15, 6]}]
         }),
         "sketch.rectangle" => json!({
             "description": "Four joined lines, counter-clockwise; with radius four arcs too. Result: made (the lines, then the arcs).",
@@ -481,15 +496,16 @@ fn planar(name: &str) -> Option<Value> {
             "description": "An arc, counter-clockwise unless clockwise. Result: made (the arc), inputs (the point at each point input as written; center mode: end is the arc's end point).",
             "properties": {
                 "sketch": sketch(),
-                "mode": choice(&["three_point", "center", "tangent", "normal"], "three_point (start, through, end), center (center, start, end, clockwise), tangent (from, end) or normal (from, end, toward)"),
+                "mode": choice(&["three_point", "center", "tangent", "normal"], "three_point (start, through, end), center (center, start, end, clockwise), tangent (from, end, curve) or normal (from, end, toward, curve)"),
                 "start": point("Its start"),
                 "through": point("three_point: a point it passes; a position makes no point (numbers only), an existing point is held on it"),
                 "end": point("Its end; center mode: the direction of the end, a position [x, y] of numbers"),
                 "center": point("center: its centre"),
                 "clockwise": flag(false, "center: clockwise"),
-                "from": id("tangent, normal: the end point of a curve it continues (p<n>)"),
+                "from": point_once("tangent, normal: the end point of a curve it continues; tangent with curve: also a point or a position partway along that line, arc, circle or ellipse, held on it (normal: a point id only)"),
                 "toward": position("normal: the side the arc leaves to"),
-                "construction": flag(false, "A construction arc")
+                "construction": flag(false, "A construction arc"),
+                "curve": id("tangent, normal: the curve it continues at from (c<n>); default: of the curves ending there, the one leaving nearest the way to end")
             },
             "required": ["sketch", "mode"],
             "examples": [{"cmd": "sketch.arc", "sketch": "F1", "mode": "three_point", "start": [0, 0], "through": [5, 5], "end": [10, 0]}]
@@ -662,7 +678,7 @@ fn planar(name: &str) -> Option<Value> {
             "examples": [{"cmd": "sketch.set_driven", "sketch": "F1", "dimension": "k3"}]
         }),
         "sketch.set_signed" => json!({
-            "description": "Makes a horizontal or vertical distance signed (b - a) or not; the point stays.",
+            "description": "Kept for older scripts: every horizontal and vertical distance keeps its direction, so this leaves the dimension and its point as they are; another dimension type is refused.",
             "properties": {"sketch": sketch(), "dimension": id("The dimension (k<n>)"), "signed": flag(true, "Signed")},
             "required": ["sketch", "dimension"],
             "examples": [{"cmd": "sketch.set_signed", "sketch": "F1", "dimension": "k3"}]
@@ -937,7 +953,8 @@ fn planar(name: &str) -> Option<Value> {
                 "construction": flag(false, "The new curves are construction geometry"),
                 "assembly_link": flag(false, "While the design is edited in place: an edge, face or vertex of the assembly around it stays linked to the assembly's file (implies linked)"),
                 "position": text("A saved assembly Position (its name or id): another component's edge, face or vertex, picked with occurrence, is seen and stays where that Position puts it (implies linked)"),
-                "keep_source": flag(false, "Without linked: the source is remembered, so that sketch.set_projection_link can link the projection later; not for a section")
+                "keep_source": flag(false, "Without linked: the source is remembered, so that sketch.set_projection_link can link the projection later; not for a section"),
+                "unlink_if_moved": flag(false, "With linked, while the sketch is edited: geometry that a later feature (a joint) moves relative to the sketch's component is projected where it is shown, without the link, instead of refused; notes say so")
             },
             "required": ["sketch"],
             "examples": [{"cmd": "sketch.project", "sketch": "F3", "source": {"sketch": "F1", "curve": "c4"}, "linked": true}]
@@ -1466,7 +1483,8 @@ fn spatial(name: &str) -> Option<Value> {
                 "sketch": sketch3d(),
                 "at": {"type": "array", "minItems": 3, "maxItems": 3, "items": {"type": ["number", "string"]}, "description": format!("Where: [x, y, z]; {EXPRESSIONS}")},
                 "source": source("Attached to a source point, or put on a source curve or face"),
-                "fixed": flag(false, "Fixed where it is")
+                "fixed": flag(false, "Fixed where it is"),
+                "unlink_if_moved": flag(false, "While the sketch is edited: a source that a later feature (a joint) moves relative to the sketch's component is left out and the point stays where it is given, instead of refused; notes say so")
             },
             "required": ["sketch", "at"],
             "examples": [{"cmd": "sketch3d.add_point", "sketch": "F1", "at": ["w", 0, "h"]}]
@@ -1484,7 +1502,8 @@ fn spatial(name: &str) -> Option<Value> {
                 "offsets": {"type": "array", "minItems": 3, "maxItems": 3, "items": {"type": ["number", "string", "null"]}, "description": "Driving signed offsets from start to end along X, Y and Z; null leaves one free"},
                 "start_source": source("Attaches the start"),
                 "end_source": source("Attaches the end"),
-                "frame": object("A rotated placement plane {\"x\", \"normal\"}: axis and offsets along its axes")
+                "frame": object("A rotated placement plane {\"x\", \"normal\"}: axis and offsets along its axes"),
+                "unlink_if_moved": flag(false, "While the sketch is edited: a source that a later feature (a joint) moves relative to the sketch's component is left out and the point stays where it is given, instead of refused; notes say so")
             },
             "required": ["sketch", "start", "end"],
             "examples": [{"cmd": "sketch3d.add_line", "sketch": "F1", "start": [0, 0, 0], "end": [40, 0, 0], "axis": "x", "length": "w", "start_source": "origin"}]
@@ -1506,7 +1525,8 @@ fn spatial(name: &str) -> Option<Value> {
                 "radius": value_input("A driving radius"),
                 "arc_length": value_input("A driving arc length"),
                 "start_source": source("Attaches the start"),
-                "end_source": source("Attaches the end")
+                "end_source": source("Attaches the end"),
+                "unlink_if_moved": flag(false, "While the sketch is edited: a source that a later feature (a joint) moves relative to the sketch's component is left out and the point stays where it is given, instead of refused; notes say so")
             },
             "required": ["sketch", "mode", "start", "end"],
             "examples": [{"cmd": "sketch3d.add_arc", "sketch": "F1", "mode": "three_point", "start": [0, 0, 0], "through": [5, 5, 0], "end": [10, 0, 0]}]
@@ -1598,7 +1618,8 @@ fn spatial(name: &str) -> Option<Value> {
                 "sketch": sketch3d(),
                 "point": id("The point (p<n>)"),
                 "source": source("The source"),
-                "projected": flag(false, "The source projected onto the sketch's plane instead of in true 3D")
+                "projected": flag(false, "The source projected onto the sketch's plane instead of in true 3D"),
+                "unlink_if_moved": flag(false, "While the sketch is edited: a source that a later feature (a joint) moves relative to the sketch's component is left out and the point stays where it is given, instead of refused; notes say so")
             },
             "required": ["sketch", "point", "source"],
             "examples": [{"cmd": "sketch3d.attach", "sketch": "F1", "point": "p1", "source": "origin"}]
@@ -1789,12 +1810,61 @@ fn spatial(name: &str) -> Option<Value> {
             "required": ["sketch", "pattern"],
             "examples": [{"cmd": "sketch3d.edit_pattern", "sketch": "F1", "pattern": "k3", "directions": [{"count": 4}]}]
         }),
+        // Move/Copy (mitcad#6144).
+        "sketch3d.move" => json!({
+            "description": "Moves, turns or copies points and curves once, rigidly; the relations are kept. Give by, from and to, or rotate. Result: made (the copies), held (what stopped the move short).",
+            "properties": {
+                "sketch": sketch3d(),
+                "entities": ids("p<n>, c<n>: points and lines, arcs, circles and splines; a curve's points go with it"),
+                "by": position3("The offset in mm; a move is read once and cannot follow parameters"),
+                "from": point_once3("Point to Point: from"),
+                "to": point_once3("Point to Point: to"),
+                "rotate": {"type": "object", "description": "A right-handed turn about an axis, read before the move", "properties": {
+                    "axis": pattern_ref("The axis, also a straight line of this sketch that is not among the entities; the sketch's Z axis when left out"),
+                    "angle": number("Radians")
+                }, "required": ["angle"], "additionalProperties": false},
+                "copy": flag(false, "Copies instead of moving, with the relations among the copied entities")
+            },
+            "required": ["sketch", "entities"],
+            "examples": [{"cmd": "sketch3d.move", "sketch": "F1", "entities": ["c1", "c2"], "by": [0, 0, 10]},
+                         {"cmd": "sketch3d.move", "sketch": "F1", "entities": ["c1"], "rotate": {"axis": {"reference": {"sketch": "F1", "curve": "c2"}}, "angle": 1.5}, "copy": true}]
+        }),
         _ => return None,
     };
     Some(spec)
 }
 
+/// The form on a drawing sketch (mitcad#6233) added to the schema of a
+/// command that takes it: `drawing_sketch` in place of `sketch`, one of the
+/// two given.
+fn with_drawing_sketch(mut spec: Value) -> Value {
+    spec["properties"]["sketch"] = feature_uid(
+        "The sketch (a planar sketch's uid); give either sketch or drawing_sketch, not both",
+    );
+    spec["properties"]["drawing_sketch"] = json!({
+        "type": "object",
+        "description": "In place of sketch: a sketch under a drawing view, which the command edits as it edits a design sketch, in the sketch's own coordinates (true size, mm), changing nothing of the design; give either sketch or drawing_sketch, not both",
+        "properties": {
+            "drawing": text("The drawing by uid or name"),
+            "view": {"type": "integer", "minimum": 1, "description": "The view's number on the drawing"},
+            "sketch": {"type": "integer", "minimum": 1, "description": "The sketch's number in the view (the add_drawing_sketch result's sketch)"}
+        },
+        "required": ["drawing", "view", "sketch"],
+        "additionalProperties": false
+    });
+    if let Some(required) = spec["required"].as_array_mut() {
+        required.retain(|field| field != "sketch");
+    }
+    spec["oneOf"] = json!([{"required": ["sketch"]}, {"required": ["drawing_sketch"]}]);
+    spec
+}
+
 /// A sketch command's schema as [`super`] writes its own.
 pub(super) fn spec(name: &str) -> Option<Value> {
-    planar(name).or_else(|| spatial(name))
+    let spec = planar(name).or_else(|| spatial(name))?;
+    Some(if DRAWING_SKETCH_COMMANDS.contains(&name) {
+        with_drawing_sketch(spec)
+    } else {
+        spec
+    })
 }

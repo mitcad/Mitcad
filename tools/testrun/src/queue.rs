@@ -223,7 +223,8 @@ pub struct Entry {
     pub serial: bool,
     pub locks: Vec<String>,
     /// What keeps it from a node (`cluster::Movable`): it sets up or
-    /// cleans up a fixture, it lost its node twice, it is a rerun.
+    /// cleans up a fixture or is labelled here-only, it lost its node
+    /// twice, it is a rerun.
     pub fixture: bool,
     pub lost: bool,
     pub rerun: bool,

@@ -18,7 +18,7 @@ UI_TIMEOUT=230
 export MITCAD_TEST_WORK=$UI_OUT/files
 mkdir -p "$MITCAD_TEST_WORK"
 "$cli" run "$here/ui-scripts/measure-edge-total.json" --save "$MITCAD_TEST_WORK/chain.mitcad" || exit 1
-MITCAD_TEST_INPUT=$here/ui-scripts/measure-chain.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$here/ui-scripts/measure-chain.mitcad-ui \
   ui_run_app measure-chain --ui=qt --no-recovery --no-mcp --open "$MITCAD_TEST_WORK/chain.mitcad"
 ui_expect_log '^Measure: a click on empty space clears Selection 1, Selection 2$' 'a click on empty space clears both picks'
 ui_expect_log '^TestDriver: done' 'Cmd + click chains the measurements, empty space clears them'

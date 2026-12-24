@@ -213,6 +213,50 @@ inline OrbitCenter orbitCenterFromId(const QString& id) {
   return id == QLatin1String("cursor") ? OrbitCenter::Cursor : OrbitCenter::Model;
 }
 
+// How a mouse orbit drag and the trackpad's scroll orbit turn the view
+// (mitcad#5956, GitHub mitcad/Mitcad#1845; `view/orbitStyle`), in the
+// order Preferences lists them. Free and Turntable are OCCT's orbits
+// (unlocked, and Z up locked); the other three are view/OrbitTurn.hpp's,
+// turned by OcctViewer::styledOrbit. The orientation cube's drag and the
+// 3D mouse keep their own behaviour.
+//   - Free (the default): the view at the press turned by the pointer's
+//     offset from the press, about the screen's vertical and horizontal
+//     axes as they were at the press; the pointer back at the press point
+//     gives the view back as it was.
+//   - Turntable (Z stays up): left and right turn about Z, up and down tilt.
+//   - Trackball Classic: each move turns the view about the screen's
+//     horizontal and vertical axes as they are then; a circle rolls it.
+//   - Trackball: the model point under the pointer follows the pointer on a
+//     virtual ball in the middle of the view; outside the ball the view
+//     rolls about its line of sight.
+//   - Rounded Arcball: the same ball, eased into a smooth sheet past its
+//     rim instead of rolling there.
+enum class OrbitStyle { Free, Turntable, TrackballClassic, Trackball, RoundedArcball };
+
+inline constexpr OrbitStyle kOrbitStyles[] = {OrbitStyle::Free, OrbitStyle::Turntable, OrbitStyle::TrackballClassic,
+                                              OrbitStyle::Trackball, OrbitStyle::RoundedArcball};
+
+inline const char* orbitStyleId(OrbitStyle style) {
+  switch (style) {
+  case OrbitStyle::Free: return "free";
+  case OrbitStyle::Turntable: return "turntable";
+  case OrbitStyle::TrackballClassic: return "trackballClassic";
+  case OrbitStyle::Trackball: return "trackball";
+  case OrbitStyle::RoundedArcball: return "roundedArcball";
+  }
+  return "free";
+}
+
+// The style of an id; `fallback` for an unknown one.
+inline OrbitStyle orbitStyleFromId(const QString& id, OrbitStyle fallback = OrbitStyle::Free) {
+  for (const OrbitStyle style : kOrbitStyles) {
+    if (id == QLatin1String(orbitStyleId(style))) {
+      return style;
+    }
+  }
+  return fallback;
+}
+
 // The named presets (mitcad#3138, GitHub mitcad/Mitcad#987 and #1061): the
 // default mouse navigation of six programs, named by their abbreviation
 // only, each as that program's public documentation describes it (the
@@ -342,7 +386,12 @@ struct NavigationSettings {
   NavigationScheme scheme = NavigationScheme::MiddlePan;
   bool zoomToCursor = true;
   bool reverseZoom = false;
-  bool constrainedOrbit = false;
+  // The orbit style (mitcad#5956, `view/orbitStyle`), Free by default.
+  OrbitStyle orbitStyle = OrbitStyle::Free;
+  // Constrained orbit (Z stays up, `view/constrainedOrbit`): the Turntable
+  // style, read by Roll near the edge, rollView, the guide and the 3D
+  // mouse's Lock horizon default.
+  bool constrainedOrbit() const { return orbitStyle == OrbitStyle::Turntable; }
   bool animate = true;
   QVector<NavigationBinding> customBindings;
   double orbitSpeed = 1.0;
@@ -390,7 +439,7 @@ struct NavigationSettings {
   // Roll near the edge (mitcad#5006, GitHub mitcad/Mitcad#1650;
   // `view/orbitEdgeRoll`), off by default: a mouse orbit drag pressed in the
   // band along the 3D view's edges (view/OrbitRoll.hpp) rolls the view about
-  // its centre instead; nothing with Constrained orbit on.
+  // its centre instead; nothing with the Turntable orbit style.
   bool orbitEdgeRoll = false;
 };
 
@@ -711,6 +760,13 @@ inline void loadNavigationDetails(const QSettings& store, NavigationSettings& se
   settings.middleClickAccepts = store.value(prefix + QStringLiteral("middleClickAccepts"), false).toBool();
   // Roll near the edge (mitcad#5006), off unless saved on.
   settings.orbitEdgeRoll = store.value(prefix + QStringLiteral("orbitEdgeRoll"), false).toBool();
+  // The orbit style (mitcad#5956) by its id; without one, from Constrained
+  // orbit as earlier versions saved it: on Turntable, off Free.
+  const bool constrained = store.value(prefix + QStringLiteral("constrainedOrbit"), false).toBool();
+  const OrbitStyle earlier = constrained ? OrbitStyle::Turntable : OrbitStyle::Free;
+  settings.orbitStyle = store.contains(prefix + QStringLiteral("orbitStyle"))
+                            ? orbitStyleFromId(store.value(prefix + QStringLiteral("orbitStyle")).toString(), earlier)
+                            : earlier;
   // View › Turntable's speed (mitcad#3249), 30 degrees a second unless saved.
   bool turntableOk = false;
   const double turntable =
@@ -771,6 +827,10 @@ inline void saveNavigationDetails(QSettings& store, const NavigationSettings& se
   store.setValue(prefix + QStringLiteral("keepZoomOnFaces"), settings.keepZoomOnFaces);
   store.setValue(prefix + QStringLiteral("middleClickAccepts"), settings.middleClickAccepts); // mitcad#4136
   store.setValue(prefix + QStringLiteral("orbitEdgeRoll"), settings.orbitEdgeRoll);           // mitcad#5006
+  // The orbit style (mitcad#5956), and Constrained orbit beside it for
+  // earlier versions and the 3D mouse's Lock horizon default.
+  store.setValue(prefix + QStringLiteral("orbitStyle"), QLatin1String(orbitStyleId(settings.orbitStyle)));
+  store.setValue(prefix + QStringLiteral("constrainedOrbit"), settings.constrainedOrbit());
   store.setValue(prefix + QStringLiteral("turntableSpeed"), sanitizeTurntableSpeed(settings.turntableSpeed));
   if (const NavigationPresetSpec* preset = navigationPresetSpec(navigationPresetInEffect(settings))) {
     store.setValue(prefix + QStringLiteral("navigationPreset"), QLatin1String(preset->id)); // mitcad#3138

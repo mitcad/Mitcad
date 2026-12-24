@@ -55,7 +55,7 @@ g "$lib" tag v1.0.0
 (cd "$work" && "$cli" run "$here/ui-scripts/component-options-card.json" --save "$work/component-options-card.mitcad") \
   > "$work/cli.log" 2>&1 || { cat "$work/cli.log"; ui_fail 'mitcad-cli: the design'; }
 
-export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=100
+export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/component-options-card.mitcad-ui
 ui_start_display
 ui_start_app --ui=qt --no-mcp --no-native-dialogs --open "$work/component-options-card.mitcad"
@@ -66,7 +66,13 @@ done
 kill -0 "$UI_RUNNER" 2> /dev/null && { ui_fail 'the options card driver timed out'; exit 1; }
 wait "$UI_RUNNER" || { cat "$UI_LOG" >&2; ui_fail 'the options card driver failed'; exit 1; }
 ui_expect_log 'Placing options form of test-cards/bin' "Place Component's card shows the bin's form"
-ui_expect_log 'Panel Place Component input columns from ' "Place Component's own inputs line up with its options form"
+# On their lines in the form's column, or all under their labels
+# (mitcad#5731).
+if grep -qE '^Panel Place Component (input columns from|inputs under their labels, ending at) ' "$UI_LOG"; then
+  echo "ok   Place Component's own inputs line up with its options form"
+else
+  ui_fail "Place Component's own inputs do not line up with its options form"
+fi
 ui_expect_log 'on Baseplate:1, cells 1–2 of row 1; grid zones 2 x 1 cells' 'the pick stays and the preview covers the new cells'
 ui_expect_log "with options Size = 'double' (row Double)" "placed with the card's options"
 ui_expect_log 'Browser gear click Root/' "the Browser's gear opens the options' card"

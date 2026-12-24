@@ -67,7 +67,6 @@ ui_stop_app
 echo "--- Edited in a component: the loaded point and line where the profiles are (mitcad#1599)"
 "$CLI" run "$HERE/ui-scripts/extrude-to-point-component.json" --save "$WORK/component.mitcad" \
   > "$WORK/cli-component.log" 2>&1 || { cat "$WORK/cli-component.log"; ui_fail "mitcad-cli (component)"; }
-export MITCAD_TEST_STEP_MS=100
 export MITCAD_TEST_INPUT=$HERE/ui-scripts/extrude-to-point-component.mitcad-ui
 ui_start_app --ui=qt --no-mcp --open "$WORK/component.mitcad"
 for _ in $(seq 1 900); do

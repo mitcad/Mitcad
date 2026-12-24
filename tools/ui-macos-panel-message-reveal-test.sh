@@ -5,8 +5,9 @@
 # A panel's new error scrolled into view by the panel itself (mitcad#1884)
 # on macOS, through the test driver (tools/ui-scripts/panel-message-reveal.mitcad-ui,
 # the same script as the Linux and Windows tests'): a symmetric cut from a
-# plane 30 mm off a cube edited in a 1280 x 940 window, Docked and then
-# Floating, its Distance typed 10 reaches no body and fails the preview,
+# plane 30 mm off a cube edited, Docked in a 1280 x 720 window and then
+# Floating in a 1280 x 940 one (the script's header says why), its
+# Distance typed 10 reaches no body and fails the preview,
 # and the panel's error box and the Distance field typed
 # in lie within the page's view ("Panel Extrude view y A to B") without the
 # test scrolling to the box; Docked, the page scrolled to it by itself.
@@ -40,8 +41,11 @@ in_view() {
 }
 
 for layout in docked floating; do
+  height=940
+  [ "$layout" = docked ] && height=720
+  export MITCAD_TEST_WINDOW_HEIGHT=$height
   echo "--- $layout"
-  MITCAD_TEST_WORK=$UI_OUT/files MITCAD_TEST_STEP_MS=100 \
+  MITCAD_TEST_WORK=$UI_OUT/files \
     MITCAD_TEST_INPUT=$here/ui-scripts/panel-message-reveal.mitcad-ui \
     ui_run_app "panel-message-reveal-$layout" --ui=qt --no-recovery --no-mcp --chrome=$layout --open "$design"
   ui_expect_log '^Panel Extrude message box: error: ' "$layout: its error in the panel's box"
@@ -63,7 +67,7 @@ for layout in docked floating; do
     if [ "${scrolled:-0}" -gt 0 ]; then
       ui_pass "docked: the page scrolled $scrolled px to the error by itself"
     else
-      ui_fail "docked: the page did not scroll for the error (the panel is no longer higher than its page at 1280 x 940)"
+      ui_fail "docked: the page did not scroll for the error (the panel is no longer higher than its page at 1280 x $height)"
     fi
   fi
 done

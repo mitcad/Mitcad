@@ -1,0 +1,47 @@
+# SPDX-License-Identifier: MIT
+# Check for Newer Versions with a git library whose address does not answer
+# and MitCad Cloud off (mitcad#6204). The wrapper,
+# tools/ui-library-not-fetched-test.sh, made the design: a bracket of a git
+# library (MITCAD_TEST_GIT_LIBRARY, a folder that is gone) and the Hex bolt
+# of the Community library example-bolts at 1.0.0 and at 1.1.0, all of them
+# in the library cache of this run. Its git program hangs in the first
+# fetch.
+#   1. The fetch cancelled: no failure; the warning names the Community
+#      library alone, not asked for because MitCad Cloud is off.
+#   2. Again, the fetch failing: one warning names the git library with the
+#      reason, and the Community library.
+expect-ever 'View area'
+wait-idle
+
+# 1. The fetch cancelled. The progress window is modal to the dialog under
+# it: a step for a window that the active modal one does not own waits.
+mark
+command tools.library_parts
+focus-dialog '^Components in This Design$'
+wait-log '^Library part .*: test-brackets v1\.0\.0 [(][0-9a-f]+[)], .*newest version$' 10
+wait-log '^Library part .*: example-bolts v1\.1\.0 [(][0-9a-f]+[)], .*newest version$' 10
+button '^Check for Newer Versions$'
+focus-dialog '^Fetch Libraries$'
+button '^Cancel$'
+wait-log '^Remote task library_fetch: cancel$' 10
+wait-log '^Components in This Design: warning: Example bolts: MitCad Cloud is off\. To check this library, select Turn on MitCad Cloud… ' 30
+focus-dialog '^Check for Newer Versions$'
+expect-log '^Library fetch failed: ${MITCAD_TEST_GIT_LIBRARY:re}: cancelled$'
+expect-no-log '^Components in This Design: warning: Test brackets'
+button '^OK$'
+focus-dialog '^Components in This Design$'
+expect-dialog-gone '^(Check for Newer Versions|Fetch Libraries)$'
+
+# 2. The fetch failing.
+mark
+button '^Check for Newer Versions$'
+wait-log '^Components in This Design: warning: Test brackets: Fetching ${MITCAD_TEST_GIT_LIBRARY:re} failed: there is no repository at that address' 30
+wait-log '^Components in This Design: warning: Example bolts: MitCad Cloud is off\. ' 10
+focus-dialog '^Check for Newer Versions$'
+expect-no-log '^Components in This Design: asking for the versions of '
+button '^OK$'
+focus-dialog '^Components in This Design$'
+expect-dialog-gone '^(Check for Newer Versions|Fetch Libraries)$'
+key Escape
+focus-main
+expect-never 'TestDriver: FAIL'

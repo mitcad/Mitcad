@@ -34,6 +34,19 @@
 pub mod sat;
 #[cfg(test)]
 mod tests;
+// Regions' bodies in the data storage section of R2013 and later
+// (mitcad#5251).
+#[cfg(test)]
+mod data_storage_tests;
+// Regions MitCad could not read left out of the versions that keep bodies
+// in the other place; the strict reader's drawings of regions alone
+// (mitcad#6171).
+#[cfg(test)]
+mod stored_6171_tests;
+// The entity and the data storage section as a strict writer's files of
+// R2013 and R2018 have them (mitcad#6288).
+#[cfg(test)]
+mod strict_layout_6288_tests;
 
 use std::f64::consts::{PI, TAU};
 

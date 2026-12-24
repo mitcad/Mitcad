@@ -630,7 +630,11 @@ impl<K: Kernel> ParallelCrateOps<K> for Document<K> {
         if write_length {
             changed.push("length".to_owned());
         }
-        let config = input.config.clone().or_else(|| info.config());
+        // The row its option values choose, as if it was named
+        // (mitcad#6281).
+        let chosen =
+            crate::parts::edited_row(self, &info, input.config.as_deref(), &input.parameters)?;
+        let config = chosen.row.clone().or_else(|| info.config());
         if input.config.is_some() {
             changed.push("config".to_owned());
         }
@@ -646,6 +650,10 @@ impl<K: Kernel> ParallelCrateOps<K> for Document<K> {
             parameters = def.parameters;
         }
         parameters.remove(&length_name);
+        // Those the row sets are the row's.
+        let given = input.parameters.keys().cloned().collect();
+        let of_row = crate::parts::row_values(self.state(), part, &given, true);
+        parameters.retain(|name, _| !of_row.contains(name));
         parameters.extend(input.parameters.clone());
         // Placed anew so, on the frame of the same side.
         let place = PlaceInput {
@@ -682,7 +690,8 @@ impl<K: Kernel> ParallelCrateOps<K> for Document<K> {
             .map(|(_, value, _)| value)
             .ok_or_else(|| refuse("the slide along the side is missing"))?;
         let new_length = plan.values.get(&length_name).cloned();
-        let new_config = input.config.clone();
+        let new_config = chosen.row.clone();
+        let gone = chosen.gone.clone();
         let edited = input.parameters.clone();
         let label = format!("Edit {}", info.name);
         let joint = now.joint;
@@ -699,6 +708,7 @@ impl<K: Kernel> ParallelCrateOps<K> for Document<K> {
                     if let Some(row) = new_config {
                         def.config = Some(row);
                     }
+                    def.parameters.retain(|name, _| !gone.contains(name));
                     for (name, value) in edited {
                         def.parameters.insert(name, value);
                     }

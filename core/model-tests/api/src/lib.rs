@@ -412,6 +412,10 @@ mod script_box_axes_5260_tests;
 // A script's "none" and "some" in the array at a key path of a query's
 // answer (mitcad#5614).
 mod script_none_at_5614_tests;
+
+// A script's step that asks a query (mitcad#6052).
+mod script_query_6052_tests;
+
 // 2D drafting: sketch interop both ways, a sketch's curves into a drawing
 // and a drafting copy into a sketch (mitcad#4754).
 mod drafting_sketch_4754_tests;
@@ -585,3 +589,43 @@ mod drafting_blocks_5810_tests;
 // A model space viewport's Display Locked in drafting_view's answer
 // (mitcad#5826).
 mod drafting_view_locked_5826_tests;
+
+// The eye of an occurrence's Origin folder: display state per occurrence
+// path, undo, the design file (mitcad#6001).
+mod occurrence_origin_eye_6001_tests;
+// Design Instructions for AI assistants (mitcad#5776).
+mod design_instructions_5776_tests;
+// Where a sketch lies, without its geometry: the sketch_plane_def query
+// (mitcad#5910).
+mod sketch_plane_def_5910_tests;
+// Insert Sheet Parts: sheet.insert_source and sheet.parts_from_sketch
+// (mitcad#5795).
+mod sheet_parts_5795_tests;
+
+// 2D drafting: regions in DXF files of every version, R2013 on in the data
+// storage section, kept for a strict reader's probe (mitcad#5251).
+mod drafting_region_storage_5251_tests;
+
+// Sketch Mode on the Model tab: Sketch Dimension, its annotational
+// constraint shown and printed by the model space views (mitcad#5926).
+mod drafting_sketch_mode_5926_tests;
+
+// The Quick Select and Image Adjust dialogs' model side:
+// drafting_quick_select_choices, the filter's append, a dash before a
+// command's name (mitcad#5453).
+mod drafting_dialogs_5453_tests;
+
+// A sheet's own lines, arcs and texts faded beside an edit in place and on
+// a locked layer (mitcad#6137).
+mod drawing_sheet_faded_6137_tests;
+
+// A sheet's viewports faded while a block is edited in place on the sheet
+// (mitcad#6121).
+mod drafting_view_edit_6121_tests;
+
+// Move/Copy in a 3D sketch: sketch3d.move (mitcad#6144).
+mod sketch3d_move_6144_tests;
+
+// The Symbol Library: the symbol.* commands and queries, both sizes, the
+// three libraries and Update from Library (mitcad#6225).
+mod symbols_6225_tests;

@@ -76,6 +76,10 @@ void SketchController::pressReplace(int offer) {
     qDebug().noquote() << QStringLiteral("Sketch conflict replace pressed: no offer");
     return;
   }
+  // While a job computes the model it waits for it (mitcad#6114).
+  if (!waitForModel(QStringLiteral("Replace"), [this, offer] { pressReplace(offer); })) {
+    return;
+  }
   ReplaceOffer pressed = std::move(*m_replaceOffer);
   m_replaceOffer.reset();
   // Never a stale button: the blocking item still there, and no edit or

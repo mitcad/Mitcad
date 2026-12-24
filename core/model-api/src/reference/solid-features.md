@@ -993,9 +993,10 @@ scope; changing an extent never removes an exclusion. Alternatively,
 `{"type": "explicit", "included": [...]}` limits it to the listed
 component/path pairs; `included: []` means no targets. Both modes accept
 `excluded_bodies` for finer selection. A missing included target fails the
-cut, instead of broadening its scope; so does an exclusion whose path does
-not exist in the design or places another component, and an excluded body
-that is in another component. Such a target's row in `cut_targets` says
+cut, instead of broadening its scope; so does an exclusion whose path
+places another component, and an excluded body that is in another
+component. An exclusion at a path with an occurrence that is not in the
+design is ignored. A failing target's row in `cut_targets` says
 its `reason` in plain words, without ids (the row names its component);
 the feature's error names the occurrence, component or body for agents.
 The creators of the context and of included
@@ -1012,8 +1013,9 @@ dependent of no feature that builds that occurrence's bodies or that body:
 the `dependents` query does not list the cut for them, `delete_feature`
 deletes them without refusing, `delete_feature` with `"dependents": true`
 does not take the cut along, and they may be suppressed or moved after the
-cut. An exclusion of an occurrence that is not placed yet at the cut, or
-of a body that is not there at the cut, leaves nothing alone there and
+cut. An exclusion of an occurrence that is not placed yet at the cut or
+is not in the design (designs saved from Edit in Place by earlier versions
+may name the assembly that was around them), or of a body that is not there at the cut, leaves nothing alone there and
 does not fail it. When a delete (`delete_feature`, `delete_occurrence`,
 `build_remove`) takes the excluded occurrence or body out of the design,
 or the feature that made the body, the exclusion is dropped from the
@@ -1332,8 +1334,8 @@ shows it again when it is opened.
   (`tools/cli/taper-many-edges-reported-test.py`, the reporter's two
   outlines of about 300 segments each under `MITCAD_MITCAD_REPORTED`,
   skipped without them: both at 10 mm and 1 degree, two valid solids; one
-  outline and both at 100 mm, each previewed and added, valid solids no
-  lower than the untapered prism or the taper's error in words; also with
+  outline and both at 100 mm, each previewed and added, valid solids of the
+  tapered profile's volume; also with
   the AppImage's mitcad-cli, `tools/appimage-test.sh`),
   `core.model.features-profile` (`extrude_to_next_tests.rs`),
   `core.model-tests.features-extrude` (`thin_source_tests.rs`,
@@ -1411,9 +1413,14 @@ with bodies, or made a new body.
   or `project_axis` (refused: `a revolution of a body face takes no
   sketch profiles or edges`, `a revolution of a body face has no surface
   or curves`, `a revolution of a body face does not project its axis`).
-  The face may touch the axis. A face that is gone, not planar, a mesh
-  body's, names several faces, crosses the axis or has the axis through it
-  fails the feature, and so does an object the turn does not reach with
+  The face may touch the axis. A face that straddles the axis line is
+  parted there as a sketch profile is (below), for every
+  extent of less than half a turn and up to an object. A face that is
+  gone, not planar, a mesh body's, names several faces, straddles the
+  axis for half a turn or more (`the face reaches 0.64 mm past the
+  revolve axis; it can only turn less than half a turn`; up to an object:
+  `…, and the turn up to the object is half a turn or more`) or has the
+  axis through it fails the feature, and so does an object the turn does not reach with
   the whole face (`the target does not cut across the whole profile`); no
   other profile is taken instead. Faces: `side(<edge>)` from each edge of
   the face off the axis (by the edge's name in the body, an edge without
@@ -1480,7 +1487,15 @@ The profile may touch the axis. Regions that touch are united into one
 face before the turn, so two parts of one surface that their shared edge
 would cut in two stay one face. A profile that straddles the axis line (an
 imported one: an edge on the axis with a part beyond it) is parted at the
-line and each part turns on its own side. An axis that passes through a
+line and each part turns on its own side, for a turn of less than half a
+turn, and up to an object: each part turns up to the
+object (a plane through the axis is reached by the parts on both sides
+after the same angle) and the parts are fused. A part that reaches the
+object only after half a turn or more, and a turn of half a turn or more,
+would make the parts overlap: refused, saying how far the profile reaches
+past the axis (`a profile reaches 5 mm past the revolve axis; it can only
+turn less than half a turn`, up to an object `…, and the turn up to the
+object is half a turn or more`). An axis that passes through a
 profile is refused, and so is an axis square to the sketch plane, about
 which a profile turns within its own plane and sweeps no volume (`the
 revolve axis is square to the plane of profile <region>`). Faces are named as an extrusion's (a face across two
@@ -1659,7 +1674,10 @@ others take those their subsections name):
   every body without them. The copies of those bodies the same pattern
   made (copies of a patterned feature before it that made the body) count
   as bodies it changed: a body's extrusion and a cut through it patterned
-  together cut each copy of the body. The `.f3d` import sets it for
+  together cut each copy of the body. So do the copies of a body the
+  feature merged into another: a second body and the extrusion that joined
+  it to the first, patterned together, join each copy to the first as well.
+  The `.f3d` import sets it for
   patterns and mirrors of features.
 - Participants the feature itself consumed: the copies act on the bodies
   there are at the pattern. A join that touched several of its
@@ -3087,7 +3105,7 @@ is a valid sheet metal body keeps the copies sheets
   `cli.pattern_to_object_face`, `cli.pattern_rim_pieces`,
   `cli.pattern_rim_pieces_reported`, `cli.mirror_faces_reported`,
   `cli.rectangular_pattern_two_sides_reported`,
-  `cli.pattern_on_path_run_reported`, `cli.f3d_cusp_profile_rounding_chain`,
+  `cli.pattern_on_path_run_reported`, `f3d.corpus_designs`' row `fc4f1709`,
   `cli.sheet_cut_parallel_patterns` and its `_reopen`, the sheet copies'
   `sheet_copy_stable_slots`, `sheet_copy_overlay`, `sheet_copy_scaled`,
   `sheet_copy_patterns`, `sheet_copy_join_any`, `sheet_mirror_bend_join`,
@@ -3273,7 +3291,7 @@ through the evaluation, so the copy follows when they change.
 Which of its planes `S_c` reflects in decides how the copy is turned:
 the copy is the exact mirror image of contents symmetric about that
 plane. The mirror tests the component's planes through `c` with the
-Symmetry Check's face classes (`Kernel::symmetry_faces`, on all the
+Symmetry Check's rules (`Kernel::symmetric_plane`, on all the
 bodies of the contents together, as placed in the component) and takes
 the first that every face is symmetric about within the design's
 tolerance (its join tolerance where it has one, else 0.01 mm):
@@ -3301,7 +3319,9 @@ then a component the kernel tested about at least one of its planes and
 found symmetric about none gets a mirrored component of its own, its
 exact mirror image ([Mirrored components of asymmetric
 components](#mirrored-components-of-asymmetric-components)). The test
-runs once per source each time the mirror is evaluated, only for
+has a limit of work ([The symmetry test of mirrored
+components](#the-symmetry-test-of-mirrored-components)) and runs once per
+source and contents, only for
 `about_centre` mirrors and not for a source that has a mirrored
 component; a mirror saved with `about_centre: true` before this rule
 takes it on opening.
@@ -6594,8 +6614,10 @@ with the boxes of the pieces it is about as its places
 (`{"kind": "box"}`), painted while the pointer is over the message. A
 tool belongs to the piece holding most of its named faces; a piece that
 holds no tool (a solid of a target that was several before) is not said.
-Each piece of tools is measured against the target's piece
-(`Kernel::measure_between`):
+Each piece of tools is asked whether it touches the target's piece
+(`Kernel::touch_within`: Join's own contact test, which measures only
+faces near each other; not how far apart they are, which is costly for a
+target of thousands of faces):
 
 | Kind | When | Remark (one tool; several: "3 tool bodies …, so they stay separate bodies …") |
 |---|---|---|
@@ -6620,7 +6642,9 @@ Each piece of tools is measured against the target's piece
   split the narrow band they share between the two). A piece of several
   tools stays as the union made it; where the target's union made again
   comes out in a different number of pieces, the first union's pieces
-  stand.
+  stand. Where no piece of tools touches the target's, the first union
+  split nothing between them: the target's piece is that union's, and the
+  union is made once.
 
 Example: ribs 0.8 thick standing in planes
 through a funnel's axis, with an edge on its outer wall, touch it along a
@@ -6637,7 +6661,8 @@ mock kernel: a tool apart in the preview and on apply, with its box;
 touching tools, four and five of them, a body not picked left out; touching
 and distant tools told apart; fully disjoint and fully joined; a kernel
 that does not measure; Keep Tools and `one_body`; recompute, reopening and
-Undo), `cli.combine_partial_join_reported` (the reported funnel, the real
+Undo; one union and no distance where no tool touches),
+`geometry.tool_contacts` (`touch_within`), `cli.combine_partial_join_reported` (the reported funnel, the real
 kernel: contacts, solid counts, volumes and closure before and after;
 the four- and five-tool selections, the ribs alone, the tab alone, an
 overlapping and a disjoint control; first a trace of what the opened
@@ -6710,8 +6735,9 @@ section), `cli.weld_pipe_branch` (the real kernel: a round branch on a
 round pipe, found all round, previewed, one valid bead touching both pipes
 without overlap, its length and volume, recomputed, cosmetic, refused where
 the main pipe ends 1 mm beyond the seam), `cli.weld_branch_reported` (a
-reported design: a branch at 30°, found and picked edge by edge, solid and
-cosmetic, saved and opened again), and `cli.weld` (the
+reported design: a branch at 30°, picked as reported, saved and opened
+again), `cli.weld_branch_reported_kinds` (twice a day: found, picked edge
+by edge, solid and cosmetic), and `cli.weld` (the
 straight, round and spline welds as before).
 
 ## The tube primitive: tube
@@ -6976,3 +7002,51 @@ ends), slots fanned between two rounded squares by a stepped angle
 (Circular Pattern at 0), and diagonal slots each side of a square plate's
 diagonal that shorten toward opposite corners, their round ends a
 clearance from the edges (two parameters stepped in one direction).
+
+## The symmetry test of mirrored components
+
+A mirror of components with `about_centre` asks whether each source's
+contents are symmetric about one of their own planes ([Mirror of components
+about the centre of their
+contents](#mirror-of-components-about-the-centre-of-their-contents)). It
+needs a yes or no per plane, not the class of every face that the
+`symmetry_check` query gives:
+
+- a plane is given up at the first point whose mirror image lies farther
+  than the tolerance from the bodies: the vertices are looked at about all
+  three planes first, then for each plane left the middles of the faces,
+  and only then the faces' whole images. The planes keep their order, and
+  a plane taken is one every face is symmetric about by the Symmetry
+  Check's rules;
+- the test has a limit: a count of the distances and booleans it asks,
+  the same on every machine, and 10 s of processor time for an operation
+  that does not end. The planes left to test share it;
+- a source it cannot settle within the limit counts as symmetric about
+  none of its planes. With `mirror_images` it gets a mirrored component,
+  its exact mirror image either way, whose entry in `mirrored` has
+  `undecided: true`, and the mirror's `infos` say `Bearing is too detailed
+  for a quick symmetry check, so its mirror image is the component Bearing
+  Mirrored, which mirrors its bodies`. Without `mirror_images`, or where
+  that component was deleted by hand, the copy is turned and they say
+  `Bearing is too detailed for a quick symmetry check, so its copy is
+  turned, not mirrored`;
+- the answer is kept while the document is open, by the bodies, their
+  places, the tolerance and the order of the planes: OK after a preview,
+  a recompute or another edit does not test the same contents again.
+  Recompute All does.
+
+### Implementation of the symmetry test
+
+<!-- mcp: internal -->
+
+- `Kernel::symmetric_plane` (`core/model-base/src/kernel.rs`),
+  `geometry::symmetric_plane` with `SymmetryLimit`
+  (`geometry/src/symmetry_check.cpp`), `reflection_axis` and
+  `SymmetryAnswers` (`component_pattern.rs`), kept in `Cache::symmetry`
+  (`core/model/src/recompute.rs`).
+- Tests: `geometry.symmetry_check` (`test_yes_or_no_agrees_with_the_classes`,
+  `test_yes_or_no_of_a_bearing`: seven bodies in one compound, a cap on
+  the work of the answer no, the limit, a cancel request);
+  `component_pattern_3111_tests.rs`
+  (`the_symmetry_of_a_source_is_asked_once_for_the_preview_and_ok`,
+  `a_source_too_detailed_to_test_gets_a_mirrored_component_and_says_so`).

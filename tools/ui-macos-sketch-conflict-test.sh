@@ -28,7 +28,6 @@ fi
 cli=$2
 ui_init "$1" "${3:-ui-macos-sketch-conflict}"
 export MITCAD_TEST_WORK=$UI_OUT/files
-export MITCAD_TEST_STEP_MS=100
 mkdir -p "$MITCAD_TEST_WORK"
 UI_TIMEOUT=300
 for name in sketch-conflict sketch-conflict-replace; do

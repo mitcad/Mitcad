@@ -13,7 +13,7 @@ use super::path::{self, Path};
 use super::pocket::{open_offset, shape_offset};
 use super::{Depths, Direction, Heights, check_cutter};
 use crate::CamError;
-use crate::geom::Contour;
+use crate::geom::{Contour, Segment};
 use crate::tool::{Cutting, Tool, ToolShape};
 use crate::toolpath::{PathBuilder, Toolpath};
 
@@ -189,33 +189,84 @@ const ENTRY_LEAD_INTO_PART: &str = "A lead at the entry position runs into the p
 const TWO_ENTRIES: &str = "Two entry positions are nearest one outline; keep one.";
 const EXTENSION_INTO_PART: &str = "The tangential extension runs into the part; make it shorter.";
 
+/// Placed tabs (mitcad#6197) that cannot stand where they were placed:
+/// refused in words, with the place, never moved.
+const TABS_OVERLAP: &str = "Two placed tabs overlap; move them apart or make the tabs narrower.";
+const TAB_DOES_NOT_FIT: &str =
+    "A placed tab does not fit on its outline there; move it or make the tabs narrower.";
+const TAB_OFF_THE_CUT: &str =
+    "The tool does not run along the outline where a tab is placed; move the tab.";
+const TAB_AT_ENTRY: &str =
+    "A placed tab lies over an entry position; move the tab or the entry position.";
+const ENTRY_LEAD_INTO_TAB: &str = "A lead at the entry position runs through a placed tab; move \
+     the tab or the entry position, or make the lead smaller.";
+const LEAD_INTO_TAB: &str = "A lead in or out has no room beside the placed tabs; make its radius \
+     or length smaller, or place fewer tabs.";
+
+/// How far a placed tab may reach past the ends of a cut that starts right
+/// beside it (mm): what starting an outline at a point rounds.
+const TAB_SLACK: f64 = 1e-4;
+
 /// Where the tabs go along each outline.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "by", rename_all = "snake_case")]
 pub enum TabLayout {
     /// This many tabs on each outline, evenly spaced.
     Count { count: u32 },
     /// A tab about every `spacing` mm along each outline, at least one.
     Spacing { spacing: f64 },
+    /// One tab for each point in the work plane (mitcad#6197), on the
+    /// outline it is nearest (as drawn), centered on every pass's loop at
+    /// the place nearest the outline's; an outline without a point has no
+    /// tabs. Tabs that overlap or do not fit are refused with the place.
+    Positions { points: Vec<[f64; 2]> },
+}
+
+/// The shape of the tabs along the cut (mitcad#6197).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TabShape {
+    /// Level at the tabs' height: the tool goes straight up before a tab
+    /// and straight down after it.
+    #[default]
+    Flat,
+    /// A triangle: the tool climbs steadily along the outline to the tabs'
+    /// height over a tab's middle and goes down again the same way, over
+    /// the span a flat tab takes, at the cutting feed.
+    Triangular,
+}
+
+impl TabShape {
+    pub fn is_flat(&self) -> bool {
+        *self == TabShape::Flat
+    }
 }
 
 /// Holding tabs of a contour.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Tabs {
     pub layout: TabLayout,
     /// The width of the material left standing, along the outline (mm).
     pub width: f64,
     /// How high the tabs stand above the bottom of the cut (mm).
     pub height: f64,
+    #[serde(default, skip_serializing_if = "TabShape::is_flat")]
+    pub shape: TabShape,
 }
 
 impl Tabs {
     pub fn validate(&self, depths: &Depths) -> Result<(), CamError> {
-        match self.layout {
+        match &self.layout {
             TabLayout::Count { count: 0 } => {
                 return Err(CamError::new("Give at least one tab."));
             }
-            TabLayout::Spacing { spacing } if !(spacing.is_finite() && spacing > 0.0) => {
+            TabLayout::Positions { points } if points.is_empty() => {
+                return Err(CamError::new("Place at least one tab."));
+            }
+            TabLayout::Positions { points } if !points.iter().flatten().all(|c| c.is_finite()) => {
+                return Err(CamError::new("A tab position is not a point."));
+            }
+            TabLayout::Spacing { spacing } if !(spacing.is_finite() && *spacing > 0.0) => {
                 return Err(CamError::new(
                     "The spacing of the tabs must be more than zero.",
                 ));
@@ -472,7 +523,7 @@ pub(crate) fn shape_loops(shape: &Shape<f64>, reverse: bool) -> Vec<Contour> {
 
 /// An open outline run on by `by` past each end, straight along its ends'
 /// directions.
-fn extended(c: &Contour, by: f64) -> Contour {
+pub(crate) fn extended(c: &Contour, by: f64) -> Contour {
     if by <= 0.0 || c.closed || c.vertices.len() < 2 {
         return c.clone();
     }
@@ -615,7 +666,13 @@ pub fn contour_with_part(
         min_ramp: tool.radius(),
         max_helix_step: None,
     };
-    let tab_top = op.tabs.map(|t| op.depths.bottom + t.height);
+    let tab_top = op.tabs.as_ref().map(|t| op.depths.bottom + t.height);
+    // Tabs placed by points (mitcad#6197): what they span along the cut.
+    let placed_span = op
+        .tabs
+        .as_ref()
+        .filter(|t| matches!(t.layout, TabLayout::Positions { .. }))
+        .map(|t| t.width + tool.diameter);
     let mut b = PathBuilder::new();
     let mut at = [0.0, 0.0];
     let count = passes.len();
@@ -629,23 +686,29 @@ pub fn contour_with_part(
         } else {
             feed
         };
-        let mut remaining: Vec<(Contour, Option<[f64; 2]>)> = entry_loops(op, loops, &entries, d);
+        let places = tab_places(op, &loops, d, tool.diameter)?;
+        let mut remaining: Vec<_> = entry_loops(op, loops, &entries, d)
+            .into_iter()
+            .zip(places)
+            .map(|((c, entry), places)| (c, entry, places))
+            .collect();
         while !remaining.is_empty() {
             // The nearest outline next, started where it is nearest (or at
             // its entry position).
             let (i, _) = remaining
                 .iter()
                 .enumerate()
-                .map(|(i, (c, _))| (i, distance_to(c, at)))
+                .map(|(i, (c, ..))| (i, distance_to(c, at)))
                 .fold(
                     (0, f64::INFINITY),
                     |best, x| if x.1 < best.1 { x } else { best },
                 );
-            let (c, entry) = remaining.remove(i);
+            let (c, entry, places) = remaining.remove(i);
             let c = if let Some(p) = entry {
                 c.started_near(p)
             } else if c.closed {
-                c.started_near(at)
+                // Not over a placed tab: right after it.
+                started_off_tabs(c.started_near(at), &places, placed_span)
             } else if op.side == Side::On {
                 nearer_end_first(c, at)
             } else {
@@ -658,7 +721,7 @@ pub fn contour_with_part(
                 // At an entry position: there or refused, with the place.
                 (Some(l), Some(lo)) if c.closed && op.side != Side::On && entry.is_some() => {
                     let step = (d * 0.05).clamp(0.005, 0.1);
-                    let (whole, _) = finishing_cut(op, &c, last, tool.diameter)?;
+                    let (whole, spans) = finishing_cut(op, &c, last, tool.diameter, &places)?;
                     let (lead_in, lead_out) =
                         leads(&whole, &l, &lo, op.direction == Direction::Conventional);
                     if let Some(q) = lead_in
@@ -669,6 +732,15 @@ pub fn contour_with_part(
                     {
                         return Err(
                             CamError::new(ENTRY_LEAD_INTO_PART).placed_at([q[0], q[1], lead_in_z])
+                        );
+                    }
+                    if placed_span.is_some()
+                        && let Some(q) = [&lead_in, &lead_out]
+                            .into_iter()
+                            .find_map(|p| into_tab(&whole, &spans, tool.radius(), p, step))
+                    {
+                        return Err(
+                            CamError::new(ENTRY_LEAD_INTO_TAB).placed_at([q[0], q[1], lead_in_z])
                         );
                     }
                     (c, Some((lead_in, lead_out)))
@@ -688,17 +760,36 @@ pub fn contour_with_part(
                         along += len;
                     }
                     middles.sort_by(|a, b| b.0.total_cmp(&a.0));
+                    // Between placed tabs too, the widest gap first.
+                    if let Some(span) = placed_span {
+                        middles.extend(tab_gaps(&whole, &places, span));
+                    }
+                    let mut by_tabs = false;
                     let found = std::iter::once(c.clone())
                         .chain(middles.iter().map(|(_, m)| c.started_near(*m)))
                         .find_map(|cand| {
-                            let (whole, _) = finishing_cut(op, &cand, last, tool.diameter).ok()?;
+                            let (whole, spans) =
+                                finishing_cut(op, &cand, last, tool.diameter, &places).ok()?;
                             let (lead_in, lead_out) =
                                 leads(&whole, &l, &lo, op.direction == Direction::Conventional);
-                            (clear(&lead_in) && clear(&lead_out))
-                                .then_some((cand, lead_in, lead_out))
+                            if !(clear(&lead_in) && clear(&lead_out)) {
+                                return None;
+                            }
+                            if placed_span.is_some()
+                                && [&lead_in, &lead_out].into_iter().any(|p| {
+                                    into_tab(&whole, &spans, tool.radius(), p, step).is_some()
+                                })
+                            {
+                                by_tabs = true;
+                                return None;
+                            }
+                            Some((cand, lead_in, lead_out))
                         });
                     match found {
                         Some((cand, lead_in, lead_out)) => (cand, Some((lead_in, lead_out))),
+                        None if by_tabs => {
+                            return Err(CamError::new(LEAD_INTO_TAB));
+                        }
                         None => {
                             return Err(CamError::new(LEAD_INTO_PART));
                         }
@@ -737,7 +828,7 @@ pub fn contour_with_part(
                 }
                 _ => (c, None),
             };
-            let (mut cut, spans) = finishing_cut(op, &c, last, tool.diameter)?;
+            let (mut cut, mut spans) = finishing_cut(op, &c, last, tool.diameter, &places)?;
             // A closed outline's cut that ends away from its start (an
             // overlap): back up between depths. An open outline keeps its own
             // way between depths.
@@ -781,12 +872,27 @@ pub fn contour_with_part(
                     Some((lead_in, _)) => lead_in.joined(&ramp_along),
                     None => ramp_along,
                 };
-                enter(&mut b, &op.entry, &entry_path, top, z, plunge, &space);
+                enter(
+                    &mut b,
+                    &op.entry,
+                    &entry_path,
+                    top,
+                    z,
+                    op.cutting.entry_feeds(),
+                    &space,
+                );
                 if let Some((lead_in, _)) = &lead {
                     lead_in.cut(&mut b, z, z, feed);
                 }
-                match tab_top {
-                    Some(t) if with_tabs => cut_with_tabs(&mut b, &cut, &spans, z, t, feed, plunge),
+                match (tab_top, &op.tabs) {
+                    (Some(t), Some(tabs)) if with_tabs => match tabs.shape {
+                        TabShape::Flat => {
+                            cut_with_tabs(&mut b, &cut, &spans, z, t, feed, plunge);
+                        }
+                        TabShape::Triangular => {
+                            cut_over_triangles(&mut b, &cut, &spans, z, op.depths.bottom, t, feed);
+                        }
+                    },
                     _ => cut.cut(&mut b, z, z, feed),
                 }
                 if let Some((_, lead_out)) = &lead {
@@ -794,8 +900,17 @@ pub fn contour_with_part(
                 }
                 if !c.closed && op.side == Side::On {
                     // An open outline on the line is cut back and forth (its
-                    // tabs lie the same both ways).
+                    // even tabs lie the same both ways, placed ones the
+                    // other way round).
                     cut = cut.reversed();
+                    if placed_span.is_some() {
+                        let total = cut.length();
+                        spans = spans
+                            .iter()
+                            .rev()
+                            .map(|&(a, e)| (total - e, total - a))
+                            .collect();
+                    }
                 }
                 top = z;
             }
@@ -1058,15 +1173,21 @@ fn finishing_passes(op: &ContourOp, tool: &Tool) -> Result<Vec<Vec<Contour>>, Ca
 
 /// The cut round one loop: the final pass of a closed outline a second
 /// lap (Repeat Finishing Pass) and on past its start by the overlap,
-/// short of the first tab; with the holding tabs' spans along it.
+/// short of the first tab; with the holding tabs' spans along it (those of
+/// placed tabs round this loop's `places`, [`tab_places`]).
 fn finishing_cut(
     op: &ContourOp,
     c: &Contour,
     last: bool,
     diameter: f64,
+    places: &[[f64; 2]],
 ) -> Result<(Path, Vec<(f64, f64)>), CamError> {
     let base = Path::of(c);
     let base_spans = match &op.tabs {
+        Some(t) if matches!(t.layout, TabLayout::Positions { .. }) => {
+            placed_spans(&base, t.width + diameter, places)
+                .map_err(|q| CamError::new(TAB_AT_ENTRY).placed_at([q[0], q[1], op.depths.top]))?
+        }
         Some(t) => tab_spans(&base, t, diameter)?,
         None => Vec::new(),
     };
@@ -1394,11 +1515,14 @@ pub(crate) fn tab_spans(
     diameter: f64,
 ) -> Result<Vec<(f64, f64)>, CamError> {
     let total = cut.length();
-    let n = match tabs.layout {
-        TabLayout::Count { count } => count as usize,
-        TabLayout::Spacing { spacing } => ((total / spacing).round() as usize).max(1),
-    };
     let span = tabs.width + diameter;
+    let n = match &tabs.layout {
+        TabLayout::Count { count } => *count as usize,
+        TabLayout::Spacing { spacing } => ((total / spacing).round() as usize).max(1),
+        TabLayout::Positions { points } => {
+            return placed_spans(cut, span, points).map_err(|_| CamError::new(TAB_DOES_NOT_FIT));
+        }
+    };
     if n as f64 * span >= total - 1e-9 {
         return Err(CamError::new(
             "The tabs do not fit along an outline; use fewer or narrower tabs.",
@@ -1434,6 +1558,215 @@ fn cut_with_tabs(
         from = e;
     }
     cut.slice(from, cut.length()).cut(b, z, z, feed);
+}
+
+/// Cuts along `cut` at `z` over triangular tabs (mitcad#6197): each rises
+/// from `bottom` at its span's ends to `tab_top` at its middle, and the tool
+/// climbs and goes down along the part of it above `z`, never straight up
+/// or down.
+fn cut_over_triangles(
+    b: &mut PathBuilder,
+    cut: &Path,
+    spans: &[(f64, f64)],
+    z: f64,
+    bottom: f64,
+    tab_top: f64,
+    feed: f64,
+) {
+    let above = ((tab_top - z) / (tab_top - bottom)).clamp(0.0, 1.0);
+    let mut from = 0.0;
+    for &(a, e) in spans {
+        let mid = (a + e) / 2.0;
+        let reach = (e - a) / 2.0 * above;
+        cut.slice(from, mid - reach).cut(b, z, z, feed);
+        cut.slice(mid - reach, mid).cut(b, z, tab_top, feed);
+        cut.slice(mid, mid + reach).cut(b, tab_top, z, feed);
+        from = mid + reach;
+    }
+    cut.slice(from, cut.length()).cut(b, z, z, feed);
+}
+
+/// Where the placed tabs (mitcad#6197) go on each of a pass's loops: a
+/// point belongs to the outline it is nearest, its tab to the loop beside
+/// that outline (on the line: the outline itself), centered at the loop's
+/// place nearest the outline's. Refused with the place, never moved: a tab
+/// over another or past an open outline's end, and one where the tool does
+/// not run along the outline. Nothing for the even layouts.
+fn tab_places(
+    op: &ContourOp,
+    loops: &[Contour],
+    d: f64,
+    diameter: f64,
+) -> Result<Vec<Vec<[f64; 2]>>, CamError> {
+    let mut out = vec![Vec::new(); loops.len()];
+    let Some(tabs) = &op.tabs else {
+        return Ok(out);
+    };
+    let TabLayout::Positions { points } = &tabs.layout else {
+        return Ok(out);
+    };
+    let span = tabs.width + diameter;
+    let refused =
+        |why: &str, q: [f64; 2]| Err(CamError::new(why).placed_at([q[0], q[1], op.depths.top]));
+    let paths: Vec<Path> = loops.iter().map(Path::of).collect();
+    let mut middles: Vec<Vec<f64>> = vec![Vec::new(); loops.len()];
+    for &p in points {
+        let Some(i) = nearest_outline(op, p) else {
+            continue;
+        };
+        let on = Path::of(&op.contours[i]).nearest(p).map_or(p, |(_, q)| q);
+        let Some(k) = loop_by_outline(op, loops, i, on, d) else {
+            return refused(TAB_OFF_THE_CUT, on);
+        };
+        let Some((mid, at)) = paths[k].nearest(on) else {
+            return refused(TAB_OFF_THE_CUT, on);
+        };
+        let total = paths[k].length();
+        let closed = loops[k].closed;
+        let past_end =
+            !closed && (mid < span / 2.0 - TAB_SLACK || mid > total - span / 2.0 + TAB_SLACK);
+        if span >= total - 1e-9 || past_end {
+            return refused(TAB_DOES_NOT_FIT, at);
+        }
+        let over_another = middles[k].iter().any(|other| {
+            let apart = (mid - other).abs();
+            let apart = if closed {
+                apart.min(total - apart)
+            } else {
+                apart
+            };
+            apart < span - 1e-6
+        });
+        if over_another {
+            return refused(TABS_OVERLAP, at);
+        }
+        middles[k].push(mid);
+        out[k].push(at);
+    }
+    Ok(out)
+}
+
+/// The loop, of a pass's, that runs beside outline `i` nearest its point
+/// `on`: at `d` from the outline somewhere (outlines close together share a
+/// loop, one with a narrow waist has several). On the line, the outline's
+/// own.
+fn loop_by_outline(
+    op: &ContourOp,
+    loops: &[Contour],
+    i: usize,
+    on: [f64; 2],
+    d: f64,
+) -> Option<usize> {
+    if op.side == Side::On {
+        return (i < loops.len()).then_some(i);
+    }
+    let outline = &op.contours[i];
+    let beside = |c: &Contour| {
+        let path = Path::of(c);
+        let mut along = 0.0;
+        path.lens.iter().any(|&len| {
+            // Each piece's start and middle.
+            let near = [along, along + len / 2.0]
+                .into_iter()
+                .filter_map(|t| path.point_at(t))
+                .any(|q| (outline.distance_to(q) - d).abs() < 1e-3);
+            along += len;
+            near
+        })
+    };
+    let mut order: Vec<(f64, usize)> = loops
+        .iter()
+        .enumerate()
+        .map(|(k, c)| (c.distance_to(on), k))
+        .collect();
+    order.sort_by(|a, b| a.0.total_cmp(&b.0));
+    order
+        .into_iter()
+        .map(|(_, k)| k)
+        .find(|&k| beside(&loops[k]))
+}
+
+/// The spans of the tabs placed at `places` along `cut`, in its order; the
+/// place of one that reaches past the cut's start or end when there is one.
+fn placed_spans(cut: &Path, span: f64, places: &[[f64; 2]]) -> Result<Vec<(f64, f64)>, [f64; 2]> {
+    let total = cut.length();
+    let mut spans = Vec::with_capacity(places.len());
+    for (mid, at) in places.iter().filter_map(|&p| cut.nearest(p)) {
+        let (a, e) = (mid - span / 2.0, mid + span / 2.0);
+        if a < -TAB_SLACK || e > total + TAB_SLACK {
+            return Err(at);
+        }
+        spans.push((a.max(0.0), e.min(total)));
+    }
+    spans.sort_by(|x, y| x.0.total_cmp(&y.0));
+    Ok(spans)
+}
+
+/// The closed loop `c`, started right after the placed tab its start lies
+/// over (each `span` long along it); as it is when it lies over none.
+fn started_off_tabs(c: Contour, places: &[[f64; 2]], span: Option<f64>) -> Contour {
+    let Some(span) = span else {
+        return c;
+    };
+    let path = Path::of(&c);
+    let total = path.length();
+    let over = places
+        .iter()
+        .filter_map(|&p| path.nearest(p))
+        .map(|(mid, _)| mid)
+        .find(|mid| *mid < span / 2.0 || *mid > total - span / 2.0);
+    match over.and_then(|mid| path.point_at((mid + span / 2.0) % total)) {
+        Some(q) => c.started_near(q),
+        None => c,
+    }
+}
+
+/// The gaps between the tabs placed along the closed loop `path`, the
+/// longest first: each its length and the point at its middle.
+fn tab_gaps(path: &Path, places: &[[f64; 2]], span: f64) -> Vec<(f64, [f64; 2])> {
+    let total = path.length();
+    let mut mids: Vec<f64> = places
+        .iter()
+        .filter_map(|&p| path.nearest(p))
+        .map(|(mid, _)| mid)
+        .collect();
+    mids.sort_by(f64::total_cmp);
+    let mut gaps: Vec<(f64, [f64; 2])> = Vec::new();
+    for (k, &mid) in mids.iter().enumerate() {
+        let next = mids.get(k + 1).copied().unwrap_or(mids[0] + total);
+        if let Some(q) = path.point_at(((mid + next) / 2.0) % total) {
+            gaps.push((next - mid - span, q));
+        }
+    }
+    gaps.sort_by(|a, b| b.0.total_cmp(&a.0));
+    gaps
+}
+
+/// Where the tool, its center along `lead`, would first cut into a placed
+/// tab of `cut` (its `spans`): the bridge left across the cut, as wide as
+/// the tool's diameter `2 r` and a tool's radius shorter at each end than
+/// the span the tool runs over it.
+fn into_tab(cut: &Path, spans: &[(f64, f64)], r: f64, lead: &Path, step: f64) -> Option<[f64; 2]> {
+    // The bridge's two ends: straight across the cut.
+    let ends: Vec<Segment> = spans
+        .iter()
+        .flat_map(|&(a, e)| [a + r, e - r])
+        .filter_map(|t| {
+            let p = cut.point_at(t)?;
+            let w = cut.tangent_at(t);
+            Some(Segment {
+                start: [p[0] + r * w[1], p[1] - r * w[0]],
+                end: [p[0] - r * w[1], p[1] + r * w[0]],
+                arc: None,
+            })
+        })
+        .collect();
+    lead.samples(step).into_iter().find(|&q| {
+        let beside = cut.nearest(q).is_some_and(|(t, p)| {
+            path::dist2(p, q) < 2.0 * r - 1e-3 && spans.iter().any(|&(a, e)| t > a + r && t < e - r)
+        });
+        beside || ends.iter().any(|s| path::seg_distance(s, q) < r - 1e-3)
+    })
 }
 
 fn distance_to(c: &Contour, at: [f64; 2]) -> f64 {
@@ -1484,6 +1817,7 @@ mod tests {
                 spindle_rpm: 18000.0,
                 feed: 1000.0,
                 plunge_feed: 300.0,
+                ramp_feed: None,
             },
             entry: Entry::Plunge,
             tabs: None,
@@ -1572,6 +1906,7 @@ mod tests {
             layout: TabLayout::Count { count: 4 },
             width: 4.0,
             height: 1.5,
+            shape: TabShape::Flat,
         });
         let p = contour(&o, &tool).unwrap();
         assert_no_gouge(&o, &tool, &p);
@@ -1625,6 +1960,7 @@ mod tests {
             layout: TabLayout::Spacing { spacing: 70.0 },
             width: 5.0,
             height: 1.0,
+            shape: TabShape::Flat,
         };
         assert_eq!(tab_spans(&lp, &t, tool.diameter).unwrap().len(), 4);
         let crowded = Tabs {
@@ -1637,8 +1973,8 @@ mod tests {
             bottom: -3.0,
             step_down: 1.0,
         };
-        assert!(Tabs { height: 3.0, ..t }.validate(&d).is_err());
         assert!(t.validate(&d).is_ok());
+        assert!(Tabs { height: 3.0, ..t }.validate(&d).is_err());
     }
 
     #[test]
@@ -1905,6 +2241,7 @@ mod open_beside_tests {
                 spindle_rpm: 18000.0,
                 feed: 1000.0,
                 plunge_feed: 300.0,
+                ramp_feed: None,
             },
             entry: Entry::Plunge,
             tabs: None,
@@ -2221,3 +2558,7 @@ mod part_tests;
 // Entry Positions and the lead kinds (LK5a).
 #[cfg(test)]
 mod entry_tests;
+
+// Tabs placed by points and triangular tabs (mitcad#6197).
+#[cfg(test)]
+mod tab_tests;

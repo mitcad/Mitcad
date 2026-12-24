@@ -7,7 +7,8 @@
 // copied into the group placed at its end and then anywhere in it, pins
 // dragged into a new order keeping the places the order gives them. The
 // order is read back after a restart, leaves the group's menu in the
-// default's order, and Reset This Group and Reset Toolbar drop it.
+// default's order, and Reset This Group and Reset Toolbar drop it; a moved
+// button alone enables Reset Toolbar of its tab (mitcad#6026).
 #include "UnitTests.hpp"
 #include "framework/CommandLayout.hpp"
 
@@ -212,6 +213,99 @@ void storeTests() {
   QSettings().remove(CommandLayoutStore::settingsKey());
 }
 
+// Reset Toolbar's enabled state (mitcad#6026, GitHub #1860): a button
+// moved alone counts as a change of its tab, not of another tab; moved back
+// into the default's order (no order kept) or reset, it does not.
+void tabChangedTests() {
+  const QString kSolid = QStringLiteral("SOLID");
+  LayoutUserLayer layer;
+  CHECK(!layer.tabChanged(kSketch));
+  layer.setButtonOrder(kCreatePlace, kArcAfterLine);
+  CHECK(layer.tabChanged(kSketch));
+  CHECK(!layer.tabChanged(kSolid));
+  // Back in the default's order: Move Button Left/Right keeps no order.
+  layer.setButtonOrder(kCreatePlace, QStringList());
+  CHECK(!layer.tabChanged(kSketch));
+  layer.setButtonOrder(kCreatePlace, kArcAfterLine);
+  layer.resetTab(kSketch);
+  CHECK(!layer.tabChanged(kSketch));
+  CHECK(layer.isEmpty());
+
+  // tabChanged agrees with resetTab changing the layer, field by field, so
+  // that the two cannot drift apart again: each layer below holds one kind
+  // of change, of the Sketch tab, of another tab or of no tab at all.
+  std::vector<LayoutUserLayer> layers(1); // the empty layer
+  {
+    LayoutUserLayer one;
+    one.setButtonOrder(kCreatePlace, kArcAfterLine);
+    layers.push_back(one);
+  }
+  {
+    LayoutUserLayer one;
+    one.setButtonOrder(kSolidCreate, {QStringLiteral("solid.revolve"), QStringLiteral("solid.extrude")});
+    layers.push_back(one);
+  }
+  {
+    LayoutUserLayer one;
+    one.pins.insert(kSketch, {kChamfer});
+    layers.push_back(one);
+  }
+  {
+    LayoutUserLayer one;
+    one.setGroupHidden(kModifyPlace, true);
+    layers.push_back(one);
+  }
+  {
+    LayoutUserLayer one;
+    one.setSubmenuButton(kCreatePlace + QStringLiteral("/Lines"), LayoutUserLayer::SubmenuButton::Menu);
+    layers.push_back(one);
+  }
+  {
+    LayoutUserLayer one;
+    one.hide(kCreatePlace, kPoint);
+    layers.push_back(one);
+  }
+  {
+    LayoutUserLayer one;
+    one.hide(kSolidCreate, QStringLiteral("solid.revolve"));
+    layers.push_back(one);
+  }
+  {
+    LayoutUserLayer one;
+    one.hide(QStringLiteral("menu/FILE"), QStringLiteral("file.open"));
+    layers.push_back(one);
+  }
+  {
+    // A move of one of the tab's groups: its place is the tab itself.
+    LayoutUserLayer one;
+    mitcad::LayoutChange change;
+    change.op = mitcad::LayoutChange::Op::Group;
+    change.place = kSketch;
+    change.id = QStringLiteral("MODIFY");
+    one.changes.push_back(change);
+    layers.push_back(one);
+  }
+  {
+    LayoutUserLayer one;
+    one.setTabHidden(kSolid, true);
+    layers.push_back(one);
+  }
+  int changedLayers = 0;
+  for (const LayoutUserLayer& one : layers) {
+    for (const QString& tab : {kSketch, kSolid}) {
+      LayoutUserLayer reset = one;
+      reset.resetTab(tab);
+      const bool dropped = reset.toJson() != one.toJson();
+      CHECK(one.tabChanged(tab) == dropped);
+      CHECK(!reset.tabChanged(tab));
+      changedLayers += dropped && tab == kSketch ? 1 : 0;
+    }
+  }
+  // The button order, pin, hidden group, submenu choice, Sketch change and
+  // group move of the Sketch tab.
+  CHECK(changedLayers == 6);
+}
+
 int toolbarButtonOrderTests() {
   // The settings in a folder of the test's own, never the user's.
   QTemporaryDir directory;
@@ -227,6 +321,7 @@ int toolbarButtonOrderTests() {
   moveTests();
   placeTests();
   storeTests();
+  tabChangedTests();
   QSettings::setDefaultFormat(format);
   QCoreApplication::setOrganizationName(organization);
   QCoreApplication::setApplicationName(application);

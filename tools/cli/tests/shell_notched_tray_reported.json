@@ -1,0 +1,22 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT. MitCad Cloud report #2361 (mitcad#6133; opened with --open, never committed; tools/cli/shell-notched-tray-reported-test.cmake): Body1 (F2.b0), a tray 120 x 120 at its bottom and 50 high with a pocket, all sides leaning 10 degrees, a round notch of 5 (Extrude3, F12) across the front of its rim, the notch's edges with the top (Fillet4, F13) and the rim's edges (Fillet5, F14) rounded 1.5. Shell1 (F15) as saved: 2 mm inside, Sharp, Tangent Chain on, the bottom removed. Before, the notch had no inside of the wall, the top's inside ran through it ('the wall is thinner than 2 mm beside 9 faces: down to 0.00 mm') and a face of the wall could not be meshed."},
+  {"expect": {"bodies": 1}},
+  {"comment": "The one warning left: the roundings of 1.5 close up in the 2 mm wall."},
+  {"expect": {"feature": "Shell1", "status": "warning", "error_contains": "a rounding over 26 faces closes up at this wall thickness"}},
+  {"expect": {"query": {"query": "feature", "uid": "F15"}, "result": {"status": "warning", "notices": [{"level": "warning"}]}}},
+  {"expect": {"body": "F2.b0", "has_face": "F15:offset(F12:side(c1[c6,c6]#0))"}},
+  {"comment": "The volume of the wall: 77157.355 (geometry.port.6133, the same body rebuilt, integrated to 1e-9), also the body's less the cavity of the tray without the roundings of 1.5. The body's measured volume is integrated without a tolerance and lies up to 2.2 off on this shape; without the notch's inside it was 347 less."},
+  {"expect": {"body": "F2.b0", "volume": 77157.4, "tolerance": 5e-5}},
+  {"expect": {"query": {"query": "check_geometry", "bodies": ["F2.b0"], "intersections": false},
+    "result": {"bodies": [{"valid": true}]}}},
+
+  {"comment": "The same Shell previewed as its panel does, then Rounded: the same wall (every edge that meets inside is convex)."},
+  {"preview": {"cmd": "edit_feature", "uid": "F15", "def": {"type": "shell", "body": "F2.b0",
+    "faces": ["F2:start(r{c1[c11,c2],c2[c1,c3],c3[c2,c23],c4[c23,c11],c11[c4,c1],c23[c3,c4]})"], "inside": "2 mm", "tangent_chain": true, "rounded": false}}},
+  {"cmd": "edit_feature", "uid": "F15", "def": {"type": "shell", "body": "F2.b0",
+    "faces": ["F2:start(r{c1[c11,c2],c2[c1,c3],c3[c2,c23],c4[c23,c11],c11[c4,c1],c23[c3,c4]})"], "inside": "2 mm", "tangent_chain": true, "rounded": true}},
+  {"expect": {"feature": "Shell1", "status": "warning", "error_contains": "a rounding over 26 faces closes up at this wall thickness"}},
+  {"expect": {"query": {"query": "feature", "uid": "F15"}, "result": {"status": "warning", "notices": [{"level": "warning"}]}}},
+  {"expect": {"body": "F2.b0", "has_face": "F15:offset(F12:side(c1[c6,c6]#0))"}},
+  {"expect": {"body": "F2.b0", "volume": 77157.4, "tolerance": 5e-5}}
+]

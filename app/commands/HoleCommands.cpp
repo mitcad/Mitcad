@@ -307,16 +307,10 @@ QString ctrlKeyText() {
 // the active one.
 const QString kHoleOwner = QStringLiteral("hole_owner");
 
-// Why a hole cannot end at the object (mitcad#762): a face or body of
-// another component than the hole's, which the model reads only in the
-// hole's own component, or such a construction plane (mitcad#772); empty
-// when it can.
-QString foreignObject(const CommandState& state, const CommandContext& context) {
-  const Selection& objects = state.items(QStringLiteral("object"));
-  if (objects.isEmpty()) {
-    return QString();
-  }
-  const SelectionItem& object = objects.first();
+// The component a picked object is in when it is another than the hole's
+// (mitcad#762): the model reads a hole's faces, bodies and construction
+// planes (mitcad#772) only in the hole's own component; empty when it can.
+QString foreignComponent(const SelectionItem& object, const CommandState& state, const CommandContext& context) {
   const bool plane = object.kind == SelectKind::Plane;
   // A point or a straight line (mitcad#1329) is in the component where it
   // was picked, as a face is; the origin point and axes are every
@@ -342,11 +336,68 @@ QString foreignObject(const CommandState& state, const CommandContext& context) 
       return QString();
     }
   }
-  if (at == own) {
+  return at == own ? QString() : at;
+}
+
+// Why a hole cannot end at the object (mitcad#762); empty when it can.
+QString foreignObject(const CommandState& state, const CommandContext& context) {
+  const Selection& objects = state.items(QStringLiteral("object"));
+  const QString at = objects.isEmpty() ? QString() : foreignComponent(objects.first(), state, context);
+  if (at.isEmpty()) {
     return QString();
   }
   return QObject::tr("The object is in %1: a hole ends at a plane, face, body, point or line of its own component.")
       .arg(componentName(at, context));
+}
+
+// Where the holes of a sketch's points start (mitcad#6134, the model's
+// `start` of `sketch_points`): on the sketch's plane, or on a planar face or
+// a plane the points are carried to along the sketch's normal. A row of icon
+// buttons, as Extrude's Start (mitcad#4784), with its icons.
+const QString kHoleStart = QStringLiteral("start");
+const QString kStartObject = QStringLiteral("start_object");
+const QString kAtObject = QStringLiteral("object");
+const QString kAtSketchPlane = QStringLiteral("sketch_plane");
+const Choices kHoleStarts = {{kAtSketchPlane, QStringLiteral("Sketch Plane")},
+                             {kAtObject, QStringLiteral("Object")}};
+const QHash<QString, QString> kHoleStartIcons = {
+    {kAtSketchPlane, QStringLiteral("extrude-start-profile-plane")},
+    {kAtObject, QStringLiteral("extrude-start-object")}};
+
+bool startsAtObject(const CommandState& state) {
+  return state.choice(QStringLiteral("placement")) == QStringLiteral("sketch") &&
+         state.choice(kHoleStart) == kAtObject;
+}
+
+// The body of the face the holes start on; empty at a plane, or with no
+// Start Object.
+QString startBody(const CommandState& state) {
+  if (!startsAtObject(state)) {
+    return QString();
+  }
+  const Selection& object = state.items(kStartObject);
+  return !object.isEmpty() && object.first().kind == SelectKind::Face ? object.first().owner : QString();
+}
+
+// The body Objects to Cut took from the Start Object, `{"body": uid}`.
+const QString kStartBody = QStringLiteral("start_object_body");
+
+// The face the holes start on says which body they go into: Objects to Cut
+// takes its body, and lets it go with the face. Bodies the user picked there
+// stay, and so does a list the user emptied, until another face is picked.
+void followStartBody(CommandState& state, const CommandContext&) {
+  const QString before = state.object(kStartBody).value(QStringLiteral("body")).toString();
+  const QString body = startBody(state);
+  if (body == before) {
+    return;
+  }
+  const Selection objects = state.items(QStringLiteral("objects"));
+  if (objects.isEmpty() || (objects.size() == 1 && objects.first().owner == before)) {
+    state.setItems(QStringLiteral("objects"), body.isEmpty() ? Selection() : bodiesOf(QJsonArray{body}));
+    qDebug().noquote() << QStringLiteral("Hole Start Object: Objects to Cut %1")
+                              .arg(body.isEmpty() ? QStringLiteral("cleared") : body);
+  }
+  state.setObject(kStartBody, body.isEmpty() ? QJsonObject() : QJsonObject{{QStringLiteral("body"), body}});
 }
 
 std::function<bool(const CommandState&)> choiceIs(const QString& id, const QString& value) {
@@ -393,6 +444,11 @@ struct ThreadStandard {
   QStringList internal;
   QString defaultExternal;
   QString defaultInternal;
+  // For holes only (mitcad#6297: ISO 7-1's parallel pipe threads, Rp).
+  bool internalOnly = false;
+  // The designations that name their side, true for a hole's (mitcad#6306:
+  // ISO 7-1's taper pipe threads, `R 1/4` on a shaft, `Rc 1/4` in a hole).
+  QHash<QString, bool> designationInside;
   // Custom's bases (mitcad#4503): the standards a custom thread may be
   // based on (id, title), ISO metric first, and what a suggested
   // designation starts with on each that suggests one (`M`, `Tr`).
@@ -420,6 +476,14 @@ const QVector<ThreadStandard>& threadTable(const CommandContext& context) {
     for (const QJsonValue& size : standard.value(QStringLiteral("sizes")).toArray()) {
       const QJsonObject sized = size.toObject();
       entry.sizes.append({str(sized, "size"), strings(sized.value(QStringLiteral("designations")))});
+      // (One in both lists goes on either side.)
+      const QStringList outside = strings(sized.value(QStringLiteral("designations_external")));
+      const QStringList inside = strings(sized.value(QStringLiteral("designations_internal")));
+      for (const QString& designation : outside + inside) {
+        if (outside.contains(designation) != inside.contains(designation)) {
+          entry.designationInside.insert(designation, inside.contains(designation));
+        }
+      }
       if (sized.contains(QStringLiteral("tap_drill"))) {
         entry.tapDrills.insert(str(sized, "size"), sized.value(QStringLiteral("tap_drill")).toDouble());
       }
@@ -431,6 +495,7 @@ const QVector<ThreadStandard>& threadTable(const CommandContext& context) {
     entry.internal = strings(standard.value(QStringLiteral("classes_internal")));
     entry.defaultExternal = str(standard, "default_class_external");
     entry.defaultInternal = str(standard, "default_class_internal");
+    entry.internalOnly = standard.value(QStringLiteral("internal_only")).toBool();
     for (const QJsonValue& basis : standard.value(QStringLiteral("bases")).toArray()) {
       const QJsonObject based = basis.toObject();
       entry.bases.append({str(based, "basis"), str(based, "title")});
@@ -1158,6 +1223,36 @@ QString threadKey(const CommandState& state, const CommandContext& context, cons
   return parts.join(QStringLiteral(", "));
 }
 
+// Whether a designation goes on a side (mitcad#6306): those that name the
+// other one do not (`R 1/4` in a hole); any does while the side is unknown.
+bool goesOnSide(const ThreadStandard& standard, const QString& designation, const QString& side) {
+  const auto named = standard.designationInside.constFind(designation);
+  return side.isEmpty() || named == standard.designationInside.cend() || named.value() == (side == kInternal);
+}
+
+// Keeps the designation on the faces' side (mitcad#6306): one that names
+// the other side becomes the size's first of the faces' side (`R 1/4` on a
+// hole's wall becomes `Rc 1/4`).
+void keepDesignationOnSide(CommandState& state, const CommandContext& context) {
+  const ThreadStandard* standard = standardOf(context, state.choice(QStringLiteral("standard")));
+  const QString side = state.choice(kSide);
+  if (standard == nullptr || goesOnSide(*standard, state.choice(QStringLiteral("designation")), side)) {
+    return;
+  }
+  const QString size = state.choice(QStringLiteral("size"));
+  for (const auto& entry : standard->sizes) {
+    if (entry.first != size) {
+      continue;
+    }
+    for (const QString& designation : entry.second) {
+      if (goesOnSide(*standard, designation, side)) {
+        state.setChoice(QStringLiteral("designation"), designation);
+        return;
+      }
+    }
+  }
+}
+
 // Keeps the class on the faces' side (mitcad#691): a class of the other
 // side becomes the standard's default of the faces' side (6g on a hole
 // becomes 6H); `internalOnly`: always the internal side (tapped holes).
@@ -1189,11 +1284,15 @@ const QString kSizeChosen = QStringLiteral("size_chosen");
 
 void markSizeChosen(CommandState& state) { state.setChecked(kSizeChosen, true); }
 
+// The designation an edited thread was saved with, kept in the state beside
+// the inputs: its size lists it whatever the faces' side (mitcad#6306).
+const QString kSavedDesignation = QStringLiteral("saved_designation");
+
 // The size table's inputs: Thread Type, Size, Designation and Class,
 // starting at an ISO metric size (M6x1 6H for holes,
-// M10x1.5 6g for threads); `internalOnly`: the classes are a nut's (tapped
-// holes), else those of the faces' side (`kSide`), both while it is
-// unknown (threads).
+// M10x1.5 6g for threads); `internalOnly`: the designations and the classes
+// are a nut's (tapped holes), else those of the faces' side (`kSide`), both
+// while it is unknown (threads).
 struct ThreadStart {
   QString size;
   QString designation;
@@ -1216,10 +1315,14 @@ QVector<InputDef> threadInputs(const CommandContext& context, const ThreadStart&
   };
   // The library sizes as this panel starts (mitcad#4520).
   readLibraryThreads(context);
-  // The designations of the state's size: the built-in ones, then the
-  // library sizes of its major diameter, each marked with its place, and
-  // with its list where the designation is shown twice (mitcad#4520).
-  const auto designationsIn = [standardIn](const CommandState& state) {
+  const auto sideIn = [internalOnly](const CommandState& state) {
+    return internalOnly ? kInternal : state.choice(kSide);
+  };
+  // The designations of the state's size: the built-in ones of the faces'
+  // side (and an edited thread's own, mitcad#6306), then the library sizes
+  // of its major diameter, each marked with its place, and with its list
+  // where the designation is shown twice (mitcad#4520).
+  const auto designationsIn = [standardIn, sideIn](const CommandState& state) {
     QVector<QPair<QString, QString>> options;
     const ThreadStandard* standard = standardIn(state);
     if (standard == nullptr) {
@@ -1228,9 +1331,14 @@ QVector<InputDef> threadInputs(const CommandContext& context, const ThreadStart&
     const QString size = state.choice(QStringLiteral("size"));
     QStringList shown;
     for (const auto& [name, designations] : standard->sizes) {
-      if (name == size) {
-        options += labelled(designations);
-        shown += designations;
+      if (name != size) {
+        continue;
+      }
+      for (const QString& designation : designations) {
+        if (goesOnSide(*standard, designation, sideIn(state)) || designation == state.choice(kSavedDesignation)) {
+          options.append({designation, designation});
+          shown << designation;
+        }
       }
     }
     const double major =
@@ -1247,26 +1355,36 @@ QVector<InputDef> threadInputs(const CommandContext& context, const ThreadStart&
     }
     return options;
   };
-  // Another standard starts at the start size (Unified at 1/4, else its
-  // first) with its coarse designation and the default class of the same
-  // side.
-  const auto startStandard = [&context, standardIn, start, internalOnly, sized](CommandState& state,
-                                                                               const CommandContext& model) {
+  // The designation a new size starts with: its coarse one, of the faces'
+  // side where the designation names it (mitcad#6306).
+  const auto startDesignation = [standardIn, sideIn, designationsIn](const CommandState& state) {
+    const ThreadStandard* standard = standardIn(state);
+    const QVector<QPair<QString, QString>> options = designationsIn(state);
+    for (const auto& option : options) {
+      if (standard != nullptr && goesOnSide(*standard, option.first, sideIn(state))) {
+        return option.first;
+      }
+    }
+    return options.value(0).first;
+  };
+  // ISO metric starts at the start size, whose name is in millimeters;
+  // another standard at 1/4, else at its first size (a name such as 6 is
+  // inches there, mitcad#6304). The size's start designation and the
+  // default class of the same side go with it.
+  const auto startStandard = [&context, standardIn, startDesignation, start, internalOnly,
+                              sized](CommandState& state, const CommandContext& model) {
     const ThreadStandard* standard = standardIn(state);
     if (standard == nullptr || standard->sizes.isEmpty()) {
       return;
     }
-    auto size = standard->sizes.begin();
-    for (const QString& preferred : {start.size, QStringLiteral("1/4")}) {
-      const auto found = std::find_if(standard->sizes.begin(), standard->sizes.end(),
-                                      [&preferred](const auto& entry) { return entry.first == preferred; });
-      if (found != standard->sizes.end()) {
-        size = found;
-        break;
-      }
+    const QString preferred = standard->id == kIsoBasis ? start.size : QStringLiteral("1/4");
+    auto size = std::find_if(standard->sizes.begin(), standard->sizes.end(),
+                             [&preferred](const auto& entry) { return entry.first == preferred; });
+    if (size == standard->sizes.end()) {
+      size = standard->sizes.begin();
     }
     state.setChoice(QStringLiteral("size"), size->first);
-    state.setChoice(QStringLiteral("designation"), size->second.value(0));
+    state.setChoice(QStringLiteral("designation"), startDesignation(state));
     const QString current = state.choice(QStringLiteral("class"));
     const auto& all = threadTable(context);
     const bool internal = internalOnly || std::any_of(all.begin(), all.end(), [&current](const ThreadStandard& s) {
@@ -1293,6 +1411,13 @@ QVector<InputDef> threadInputs(const CommandContext& context, const ThreadStart&
       choiceInput(QStringLiteral("standard"), QObject::tr("Thread Type"), standards, standards.first().first)
           .withTooltip(QObject::tr("A standard's table of sizes, or Custom: a major diameter and a pitch of your own"))
           .withVisible(shown)
+          // A standard of internal threads only is not offered for a shaft
+          // (mitcad#6297); one chosen before the shaft was picked stays, and
+          // the model says which thread to use.
+          .withChoiceOffered([&context](const CommandState& state, const QString& id) {
+            const ThreadStandard* standard = standardOf(context, id);
+            return standard == nullptr || !standard->internalOnly || state.choice(kSide) != kExternal;
+          })
           .withOnChange(startStandard),
       choiceInput(QStringLiteral("size"), QObject::tr("Size"), {}, start.size)
           .withTooltip(QObject::tr("The nominal size"))
@@ -1324,9 +1449,9 @@ QVector<InputDef> threadInputs(const CommandContext& context, const ThreadStart&
             }
             return options;
           })
-          .withOnChange([designationsIn, keepClass](CommandState& state, const CommandContext& model) {
+          .withOnChange([startDesignation, keepClass](CommandState& state, const CommandContext& model) {
             markSizeChosen(state);
-            state.setChoice(QStringLiteral("designation"), designationsIn(state).value(0).first);
+            state.setChoice(QStringLiteral("designation"), startDesignation(state));
             keepClass(state, model);
           })
           .withVisible(tabled),
@@ -1343,12 +1468,12 @@ QVector<InputDef> threadInputs(const CommandContext& context, const ThreadStart&
       choiceInput(QStringLiteral("class"), QObject::tr("Class"), {}, start.threadClass)
           .withTooltip(internalOnly ? QObject::tr("The tolerance class of the tapped hole")
                                     : QObject::tr("The tolerance class: 6g outside, 6H inside"))
-          .withChoices([standardIn, internalOnly](const CommandState& state) {
+          .withChoices([standardIn, sideIn](const CommandState& state) {
             const ThreadStandard* standard = standardIn(state);
             if (standard == nullptr) {
               return QVector<QPair<QString, QString>>();
             }
-            const QString side = internalOnly ? kInternal : state.choice(kSide);
+            const QString side = sideIn(state);
             return labelled(side == kInternal   ? standard->internal
                             : side == kExternal ? standard->external
                                                 : standard->external + standard->internal);
@@ -1437,6 +1562,7 @@ void loadThreadInputs(const QJsonObject& thread, CommandState& state, const Comm
       state.setChoice(QStringLiteral("designation"), found->second);
     }
   }
+  state.setChoice(kSavedDesignation, state.choice(QStringLiteral("designation")));
   // (A custom thread's class is its own input, mitcad#4503.)
   if (id == kCustom) {
     state.setChoice(kCustomClass, str(thread, "class"));
@@ -2589,7 +2715,11 @@ CommandDef holeCommand(const CommandContext& context) {
             // keeps its placement (mitcad#733). The labels in the
             // interface language (HoleChoices.hpp, mitcad#3938).
             return holePlacementChoices(!state.object(kKept).isEmpty(), keptType(state));
-          }).withOnChange(updatePocketSeat),
+          })
+          .withOnChange([](CommandState& state, const CommandContext& model) {
+            updatePocketSeat(state, model);
+            followStartBody(state, model); // (From Sketch's Start Object, mitcad#6134)
+          }),
       // Beside the placement (mitcad#656), on a face or from a sketch.
       flipInput(QStringLiteral("flip"), QObject::tr("Flip")).withBesidePrevious(),
       // A kept placement's distances (mitcad#733).
@@ -2850,6 +2980,21 @@ CommandDef holeCommand(const CommandContext& context) {
                    item.geometry == QStringLiteral("ellipse");
           })
           .withVisible(choiceIs(QStringLiteral("placement"), QStringLiteral("sketch"))),
+      // Where the holes start (mitcad#6134): a sketch below the bodies
+      // places holes on the face picked, one Hole per face.
+      choiceInput(kHoleStart, QObject::tr("Start"), kHoleStarts, kAtSketchPlane)
+          .withChoiceIcons(kHoleStartIcons)
+          .withTooltip(QObject::tr("Start the holes on the sketch's plane, or on a face or plane the points are "
+                                   "carried to"))
+          .withVisible(choiceIs(QStringLiteral("placement"), QStringLiteral("sketch")))
+          .withOnChange(followStartBody),
+      selectionInput(kStartObject, QObject::tr("Start Object"), kPlaneKinds, 1, 1)
+          .withTooltip(QObject::tr("The flat face or plane the holes start on; a face's body goes into Objects to Cut"))
+          .withAccepts([](const SelectionItem& item) { return isPlanar(item); })
+          .withoutMeshes()
+          .withPlanesByDepth() // a face in front of an origin plane is the pick (mitcad#762)
+          .withVisible(startsAtObject)
+          .withOnChange(followStartBody),
       choiceInput(QStringLiteral("extent"), QObject::tr("Extents"),
                   {{QStringLiteral("distance"), QStringLiteral("Distance")},
                    {QStringLiteral("to_object"), QStringLiteral("To")},
@@ -3086,6 +3231,7 @@ CommandDef holeCommand(const CommandContext& context) {
                         kHolePresetActions,
                         QStringLiteral("placement"),
                         QStringLiteral("flip"),
+                        kHoleStart, // the placement's (mitcad#6134)
                         kOffset1,
                         kOffset2,
                         kShaftOffset,
@@ -3212,6 +3358,21 @@ CommandDef holeCommand(const CommandContext& context) {
       placement = {{QStringLiteral("type"), QStringLiteral("sketch_points")},
                    {QStringLiteral("sketch"), sketch},
                    {QStringLiteral("points"), points}};
+      // The face or plane the holes start on (mitcad#6134).
+      if (startsAtObject(state)) {
+        const Selection& object = state.items(kStartObject);
+        if (object.isEmpty()) {
+          return Built::failure(QObject::tr("Select the face or plane the holes start on."), kStartObject);
+        }
+        const QString at = foreignComponent(object.first(), state, model);
+        if (!at.isEmpty()) {
+          return Built::failure(
+              QObject::tr("The start is in %1: the holes start on a face or plane of their own component.")
+                  .arg(componentName(at, model)),
+              kStartObject);
+        }
+        placement.insert(QStringLiteral("start"), object.first().reference());
+      }
     }
     // A press-fit hole is a simple one (mitcad#1517), a heat-set insert's
     // too (mitcad#3865), and a rivet nut's (mitcad#4346).
@@ -3408,6 +3569,9 @@ CommandDef holeCommand(const CommandContext& context) {
     state.setObject(kEditedHole, feature.contains(QStringLiteral("uid"))
                                      ? QJsonObject{{QStringLiteral("edited"), true}}
                                      : QJsonObject());
+    // From Sketch's start (mitcad#6134), set below for a hole that has one.
+    state.setChoice(kHoleStart, kAtSketchPlane);
+    state.setItems(kStartObject, Selection());
     const QString placed = str(placement, "type");
     if (placed == QStringLiteral("at")) {
       state.setChoice(QStringLiteral("placement"), QStringLiteral("face"));
@@ -3478,6 +3642,13 @@ CommandDef holeCommand(const CommandContext& context) {
                          : itemOf(QJsonObject{{QStringLiteral("sketch"), sketch}, {QStringLiteral("curve"), id}}, context));
       }
       state.setItems(QStringLiteral("points"), items);
+      if (placement.contains(QStringLiteral("start"))) {
+        const SelectionItem start = itemOf(placement.value(QStringLiteral("start")), context);
+        if (start.isValid()) {
+          state.setChoice(kHoleStart, kAtObject);
+          state.setItems(kStartObject, {start});
+        }
+      }
     }
     loadValue(state, QStringLiteral("diameter"), feature.value(QStringLiteral("diameter")), feature, context);
     const QJsonObject kind = feature.value(QStringLiteral("kind")).toObject();
@@ -3600,6 +3771,13 @@ CommandDef holeCommand(const CommandContext& context) {
     markLoaded(feature, state, context);
     state.setChecked(QStringLiteral("flip"), feature.value(QStringLiteral("flip")).toBool());
     state.setItems(QStringLiteral("objects"), bodiesOf(feature.value(QStringLiteral("participants")).toArray()));
+    // The only body cut is the one the holes start on (mitcad#6134): it goes
+    // with the Start Object, as when it was picked.
+    const Selection& cut = state.items(QStringLiteral("objects"));
+    const QString started = startBody(state);
+    state.setObject(kStartBody, !started.isEmpty() && cut.size() == 1 && cut.first().owner == started
+                                    ? QJsonObject{{QStringLiteral("body"), started}}
+                                    : QJsonObject());
     // Its scope across components (mitcad#2160), kept wherever its component
     // is; a hole saved without one cuts its own component's bodies.
     loadCutScope(feature, state, context, true);
@@ -3628,6 +3806,12 @@ CommandDef holeCommand(const CommandContext& context) {
         if (!point.isString()) {
           return false;
         }
+      }
+      // A start that no pick shows (mitcad#6134); a hole on every point of
+      // its sketch keeps its placement whole.
+      if (!placement.value(QStringLiteral("all")).toBool() && placement.contains(QStringLiteral("start")) &&
+          !isShowable(placement.value(QStringLiteral("start")), context)) {
+        return false;
       }
     }
     const QJsonObject thread = feature.value(QStringLiteral("thread")).toObject();
@@ -3756,9 +3940,11 @@ CommandDef threadCommand(const CommandContext& context) {
                 }
               },
               false)
-          // The faces' side keeps the class on it (mitcad#691).
+          // The faces' side keeps the designation (mitcad#6306) and the
+          // class (mitcad#691) on it.
           .withOnChange([](CommandState& state, const CommandContext& model) {
             state.setChoice(kSide, sideOf(state.items(QStringLiteral("faces")), model));
+            keepDesignationOnSide(state, model);
             keepClassOnSide(state, model, false);
           }),
   };
@@ -3774,7 +3960,14 @@ CommandDef threadCommand(const CommandContext& context) {
       }
     }
     state.setChoice(kSide, sideOf(faces, model));
+    keepDesignationOnSide(state, model);
     keepClassOnSide(state, model, false);
+  };
+  // An edited thread's side, read where its faces are before it (a modeled
+  // or tapered thread replaces them): its designations and classes are
+  // offered, what it was saved with stays (mitcad#6306).
+  def.rolledBack = [](CommandState& state, const CommandContext& model) {
+    state.setChoice(kSide, sideOf(state.items(QStringLiteral("faces")), model));
   };
   // The size the panel's settings are kept with (mitcad#1298): the first
   // cylindrical face's, the one that suggests the size. A new Thread on a

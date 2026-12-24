@@ -1,0 +1,10 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "Home while a drawing is open (mitcad#6381), tools/ui-scripts/drawing-home.mitcad-ui: a 60 x 40 x 10 box, Drawing1 (D1) with its top view and the empty cut sheet CutSheet1 (D2)."},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [0, 0],
+    "length": 60, "width": 40, "height": 10, "operation": "new_body"}},
+  {"cmd": "add_drawing", "size": "A3"},
+  {"cmd": "add_drawing_view", "drawing": "D1", "type": "base", "direction": "top",
+    "at": [210, 150], "scale": "2:1"},
+  {"cmd": "add_cut_sheet", "width": 600, "height": 300}
+]

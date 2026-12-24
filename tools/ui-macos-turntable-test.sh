@@ -41,7 +41,7 @@ else
   export TURNTABLE_QUALITY_COMBO=turntableOutput TURNTABLE_QUALITY='PNG frames'
 fi
 "$cli" run "$here/ui-scripts/turntable.json" --save "$MITCAD_TEST_WORK/turntable.mitcad" || exit 1
-MITCAD_TEST_INPUT=$here/ui-scripts/turntable.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$here/ui-scripts/turntable.mitcad-ui \
   ui_run_app turntable --ui=qt --no-recovery --no-mcp --open "$MITCAD_TEST_WORK/turntable.mitcad"
 ui_expect_log 'Turntable frame 36 of 36: camera direction .*, step 10[.]00 deg' 'the 36th frame, 10 degrees on'
 ui_expect_log 'turn-frames: 36 frames, 320 x 240' 'the 36 frames written'

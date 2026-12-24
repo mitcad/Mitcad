@@ -85,9 +85,9 @@ fn uids(answer: &Value) -> Vec<String> {
 }
 
 /// Body1 (F2.b0), a 20 x 20 x 10 block at the origin of the root, and
-/// Body2 (F4.b0), a 20 mm cube in Arm (C1), placed by O1 at (100, 20, 30)
-/// turned 90 degrees about Z: in the design x 80 to 100, y 20 to 40,
-/// z 30 to 50.
+/// Arm (F4.b0, named after its component, mitcad#5791), a 20 mm cube in
+/// Arm (C1), placed by O1 at (100, 20, 30) turned 90 degrees about Z: in
+/// the design x 80 to 100, y 20 to 40, z 30 to 50.
 fn two_boxes() -> Document<MockKernel> {
     // Steel as the design's default material: a body without a material
     // has no mass (mitcad#1817).
@@ -161,8 +161,8 @@ fn boxes_lie_along_the_design_axes_and_counts_add_up() {
 #[test]
 fn a_selected_component_counts_its_own_bodies_and_its_sub_components() {
     let mut doc = two_boxes();
-    // Pin (C2) in Arm, placed by O2 at (5, 7, 11) in Arm, with Body3
-    // (F6.b0), 20 x 20 x 5: in the design x 73 to 93, y 25 to 45, z 41
+    // Pin (C2) in Arm, placed by O2 at (5, 7, 11) in Arm, with its body
+    // Pin (F6.b0), 20 x 20 x 5: in the design x 73 to 93, y 25 to 45, z 41
     // to 46.
     command(
         &mut doc,
@@ -372,6 +372,104 @@ fn a_component_placed_twice_counts_once_per_occurrence() {
         ),
         "{text}"
     );
+
+    // Mass overrides (mitcad#5822): the second placement measured at 1 kg
+    // with its center at the cube's middle in Arm's coordinates; the first
+    // keeps its calculated mass.
+    command(
+        &mut doc,
+        json!({"cmd": "override_mass_properties", "occurrence": name.as_str(),
+               "mass": 1000, "unit": "g", "center": [10, 10, 10]}),
+    );
+    let cube = 8000.0 * STEEL;
+    let body1 = 4000.0 * STEEL;
+    let weighted = |parts: &[(f64, [f64; 3])]| {
+        let mass: f64 = parts.iter().map(|(m, _)| m).sum();
+        let center: [f64; 3] =
+            std::array::from_fn(|i| parts.iter().map(|(m, c)| m * c[i]).sum::<f64>() / mass);
+        (mass, center)
+    };
+    let answer = properties(&doc, json!({"query": "properties"}));
+    let bodies = answer["bodies"].as_array().unwrap();
+    // The placement keeps its own values for the window; the override
+    // stands for it in the total, once.
+    near(&bodies[2]["mass"], cube, 1e-12);
+    assert_eq!(bodies[2]["covered_by"], 0, "{answer}");
+    near(&bodies[2]["counted_mass"], 1.0, 1e-12);
+    assert_eq!(bodies[1].get("covered_by"), None, "{answer}");
+    let group = &answer["overrides"][0];
+    assert_eq!(group["target"]["name"], name.as_str(), "{answer}");
+    assert_eq!(group["bodies"], 1, "{answer}");
+    assert_eq!(group["manual"], json!(["mass", "center"]), "{answer}");
+    near(&group["mass"], 1.0, 1e-12);
+    near_point(&group["center_of_mass"], [10.0, -40.0, 80.0]);
+    let (mass, center) = weighted(&[
+        (body1, [10.0, 10.0, 5.0]),
+        (cube, [90.0, 30.0, 40.0]),
+        (1.0, [10.0, -40.0, 80.0]),
+    ]);
+    near(&answer["total"]["mass"], mass, 1e-12);
+    near_point(&answer["total"]["center_of_mass"], center);
+    // Geometric quantities stay the geometry's.
+    near(&answer["total"]["volume"], 20000.0, 1e-6);
+    assert_eq!(answer["total"]["overridden"], 1, "{answer}");
+    assert_total_is_the_center_of_mass(&doc, &answer);
+
+    // Arm by name: both placements, the overridden one by its override.
+    let arm = properties(&doc, json!({"query": "properties", "components": ["Arm"]}));
+    near(&arm["total"]["mass"], cube + 1.0, 1e-12);
+    // The occurrence alone: its override; the cube asked for alone: its
+    // own calculated values at both placements (a child's values for
+    // separate inspection).
+    let one = properties(
+        &doc,
+        json!({"query": "properties", "components": [{"occurrence": name.as_str()}]}),
+    );
+    near(&one["total"]["mass"], 1.0, 1e-12);
+    near_point(&one["total"]["center_of_mass"], [10.0, -40.0, 80.0]);
+    assert!(
+        one["components"][0]["occurrence_override"].is_object(),
+        "{one}"
+    );
+    let cube_alone = properties(&doc, json!({"query": "properties", "bodies": ["F4.b0"]}));
+    near(&cube_alone["total"]["mass"], 2.0 * cube, 1e-12);
+    assert_eq!(cube_alone.get("overrides"), None, "{cube_alone}");
+    // Overlapping selections: the cube and the overridden occurrence count
+    // each placement once, the occurrence's by its override.
+    let both = properties(
+        &doc,
+        json!({"query": "properties", "bodies": ["F4.b0"],
+               "components": [{"occurrence": name.as_str()}]}),
+    );
+    assert_eq!(uids(&both), ["F4.b0", "F4.b0"]);
+    near(&both["total"]["mass"], cube + 1.0, 1e-12);
+
+    // Arm's definition overridden too: Arm:1 takes it at its calculated
+    // center, the copy keeps its own occurrence's.
+    command(
+        &mut doc,
+        json!({"cmd": "override_mass_properties", "component": "Arm", "mass": 2.0}),
+    );
+    let answer = properties(&doc, json!({"query": "properties"}));
+    near(&answer["total"]["mass"], body1 + 3.0, 1e-12);
+    let (_, center) = weighted(&[
+        (body1, [10.0, 10.0, 5.0]),
+        (2.0, [90.0, 30.0, 40.0]),
+        (1.0, [10.0, -40.0, 80.0]),
+    ]);
+    near_point(&answer["total"]["center_of_mass"], center);
+    assert_total_is_the_center_of_mass(&doc, &answer);
+    // Restoring the occurrence's reveals the definition's there.
+    command(
+        &mut doc,
+        json!({"cmd": "restore_mass_properties", "occurrence": name.as_str()}),
+    );
+    let answer = properties(&doc, json!({"query": "properties"}));
+    near(&answer["total"]["mass"], body1 + 4.0, 1e-12);
+    let restored: Vec<&Value> = answer["overrides"].as_array().unwrap().iter().collect();
+    assert_eq!(restored.len(), 2, "{answer}");
+    near_point(&restored[1]["center_of_mass"], [10.0, -40.0, 80.0]);
+    assert_total_is_the_center_of_mass(&doc, &answer);
 }
 
 /// Each occurrence with the material it has on its path (mitcad#1110):

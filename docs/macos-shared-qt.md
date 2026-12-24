@@ -51,7 +51,7 @@ Native, because the system or the keyboard needs them:
   Alt+C mnemonic (macOS has none).
 - **Menus:** the system menu bar holds the menus; Quit, About and Settings
   go to the application menu (menu roles). The window's own copy of the
-  menu bar is hidden by default (Settings › Display › Show the menu bar in
+  menu bar is hidden by default (Settings › Appearance › Show the menu bar in
   the window).
 - **Appearance:** the 3D view's background follows the system's light or
   dark appearance by default (Automatic Background).

@@ -5,7 +5,8 @@
 // a missing uid; and a snapshot whose features were added otherwise. A
 // feature's remarks (mitcad#1914) mark nothing in the timeline. Curve
 // features as the model marks them and by their types (mitcad#5358). A
-// Flat Pack's icon (mitcad#5940).
+// Flat Pack's icon (mitcad#5940). The key changes with every list the
+// Browser shows (mitcad#6412).
 #include "UnitTests.hpp"
 #include "browser/DocumentSnapshot.hpp"
 
@@ -13,9 +14,11 @@
 #include <memory>
 #include <utility>
 
+#include <QByteArray>
 #include <QFile>
 #include <QJsonArray>
 #include <QJsonObject>
+#include <QJsonValue>
 #include <QString>
 
 #include "framework/Command.hpp"
@@ -231,6 +234,89 @@ void flatPackIconTests() {
   CHECK(QFile::exists(QStringLiteral(":/icons/cut-sheet.svg")));
 }
 
+// A model that gives one query an answer of its own; every other is empty.
+class AnswerModel : public CommandContext {
+public:
+  AnswerModel(QString name, QJsonValue answer) : m_name(std::move(name)), m_answer(std::move(answer)) {}
+
+  QJsonValue query(const QJsonObject& query) const override {
+    return query.value(QStringLiteral("query")).toString() == m_name ? m_answer : QJsonValue();
+  }
+  std::shared_ptr<geometry::Shape> bodyShape(const QString&) const override { return nullptr; }
+  TopoDS_Shape itemShape(const SelectionItem&) const override { return TopoDS_Shape(); }
+  TopoDS_Shape analysisShape(const QJsonObject&) const override { return TopoDS_Shape(); }
+
+private:
+  QString m_name;
+  QJsonValue m_answer;
+};
+
+QByteArray keyWith(const char* query, const QJsonValue& answer) {
+  return DocumentSnapshot::read(AnswerModel(QString::fromLatin1(query), answer)).key;
+}
+
+// The Browser is rebuilt when the key changes (mitcad#6412, GitHub
+// mitcad/Mitcad#1904: a deleted sketch block kept its row): an item added
+// to any of the lists read() gathers changes it, whichever list it is.
+void keyListTests() {
+  struct List {
+    const char* query;
+    const char* field; // of the answer's object; nullptr: the answer is the list
+  };
+  static const List kLists[] = {
+      {"named_views", nullptr},       {"analyses", nullptr},         {"joints", "joints"},
+      {"sheet_bodies", nullptr},      {"motion_studies", nullptr},   {"contact_sets", nullptr},
+      {"assembly_positions", "positions"}, {"measurements", nullptr}, {"drawings", nullptr},
+      {"image_references", nullptr},  {"sketch_blocks", "blocks"},   {"selection_sets", nullptr},
+      {"point_clouds", nullptr},      {"decals", nullptr},           {"explode_views", nullptr},
+      {"construction_sets", nullptr}, {"cam_setups", "setups"},      {"cam_setups", "machines"},
+      {"build_mounts", "mounts"},     {"display_states", nullptr},   {"purchased_items", "items"},
+      {"simulation_studies", nullptr},
+  };
+  for (const List& list : kLists) {
+    const auto answer = [&list](const QJsonArray& items) {
+      return list.field == nullptr ? QJsonValue(items)
+                                   : QJsonValue(QJsonObject{{QString::fromLatin1(list.field), items}});
+    };
+    QJsonArray one;
+    one.append(QJsonObject{{QStringLiteral("name"), QStringLiteral("Item")}});
+    if (keyWith(list.query, answer(one)) == keyWith(list.query, answer(QJsonArray()))) {
+      std::fprintf(stderr, "document_snapshot.cpp: the key leaves out %s\n", list.query);
+      ++failures;
+    }
+  }
+}
+
+// A sketch block's row shows its name and how many instances it has: both
+// are in the key, its outline is not, and equal answers give equal keys.
+void sketchBlockKeyTests() {
+  const auto blocks = [](const char* name, int instances, double length) {
+    QJsonArray outline;
+    outline.append(length);
+    QJsonArray list;
+    list.append(QJsonObject{{QStringLiteral("name"), QString::fromLatin1(name)},
+                            {QStringLiteral("instances"), instances},
+                            {QStringLiteral("outline"), outline}});
+    return keyWith("sketch_blocks", QJsonObject{{QStringLiteral("blocks"), list}});
+  };
+  const QByteArray key = blocks("Slot", 0, 20);
+  CHECK(key == blocks("Slot", 0, 20));
+  CHECK(key != blocks("Long slot", 0, 20));
+  CHECK(key != blocks("Slot", 1, 20));
+  CHECK(key == blocks("Slot", 0, 30));
+}
+
+// A display state's row shows its name alone.
+void displayStateKeyTests() {
+  const auto states = [](const char* name, bool origin) {
+    QJsonArray list;
+    list.append(QJsonObject{{QStringLiteral("name"), QString::fromLatin1(name)}, {QStringLiteral("origin"), origin}});
+    return keyWith("display_states", list);
+  };
+  CHECK(states("Review", false) != states("Front", false));
+  CHECK(states("Review", false) == states("Review", true));
+}
+
 } // namespace
 
 int documentSnapshotTests() {
@@ -241,6 +327,9 @@ int documentSnapshotTests() {
   remarkTests();
   curveFeatureTests();
   flatPackIconTests();
+  keyListTests();
+  sketchBlockKeyTests();
+  displayStateKeyTests();
   return failures;
 }
 MITCAD_UNIT_TEST(documentSnapshotTests);

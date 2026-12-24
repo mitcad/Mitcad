@@ -70,9 +70,17 @@ LAST_SKIP = re.compile(r"^(the application's log: |the crash report|the screen a
 # test's end and the driver's own line. Never a failure, also when the step's
 # text holds "TestDriver: FAIL" or "failed".
 SLOW_STEP = re.compile(r"^(TestDriver: )?slow step ")
-# The crash handler's own frames and the signal trampoline above the crash.
+# The crash handler's own frames and the signal trampoline above the crash:
+# also the geometry's signal dispatch in front of the handler, the C library's
+# trampoline and the C++ runtime's terminate path without their names
+# ("libc.so.6(+0x45cb0)"), so that the first frames are the crash's own (a
+# "pure virtual method called" at the app's end showed ten frames of the
+# handler's path and none of the code; check-all's ui_crash_signature keys
+# its reruns under gdb by them).
 HANDLER_FRAME = re.compile(r"writeReport|onSignal|onTerminate|__restore_rt|"
-                           r"\(raise\+|\(abort\+|pthread_kill|\(gsignal\+|CrashHandler")
+                           r"\(raise\+|\(abort\+|pthread_kill|\(gsignal\+|CrashHandler|"
+                           r"call_signal_handler|dispatch_occt_signal|libc\.so\.6\(\+0x|"
+                           r"libstdc\+\+\.so\.6\(\+0x|\(_ZSt9terminatev\+|\(_ZSt10unexpectedv\+")
 
 
 def clean(line):

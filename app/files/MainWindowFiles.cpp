@@ -3,7 +3,8 @@
 // mitcad#145, projects/MainWindowProjectsPanel.cpp), Open (designs, and any
 // file Import takes, as a new document), Open from Project (mitcad#530,
 // MainWindowProjects.cpp), Open Recent, Open Read-Only, Close,
-// Save, Save As, Save with Description (P12d), Version History (P12e),
+// Save, Save As, Revert (mitcad#6256, MainWindowRevert.cpp), Save with
+// Description (P12d), Version History (P12e),
 // Design Properties (mitcad#1088, browser/DesignPropertiesDialog.cpp), the
 // Project submenu (mitcad#89, MainWindowProjects.cpp), Import, Export,
 // Print (mitcad#1089, printing/MainWindowPaperPrint.cpp), Recover Designs
@@ -33,8 +34,10 @@
 #include <QDragEnterEvent>
 #include <QDragMoveEvent>
 #include <QDropEvent>
+#include <QElapsedTimer>
 #include <QFileDialog>
 #include <QFileInfo>
+#include <QHash>
 #include <QIcon>
 #include <QJsonArray>
 #include <QMenu>
@@ -49,7 +52,6 @@
 #include <QSet>
 #include <QSettings>
 #include <QTemporaryDir>
-#include <QTimer>
 #include <QUrl>
 #include <QtLogging>
 #include <QtMath>
@@ -71,6 +73,7 @@
 #include "../framework/CommandRegistry.hpp"
 #include "../framework/Icons.hpp"
 #include "../framework/IdleCall.hpp"
+#include "../framework/InputTurn.hpp"
 #include "../framework/Json.hpp"
 #include "../framework/ModelShapes.hpp"
 #include "../framework/WaitCursor.hpp"
@@ -85,6 +88,7 @@
 #include "FileFormats.hpp"
 #include "F3dImport.hpp"
 #include "ImportDeviations.hpp"
+#include "InsertedOutlines.hpp"
 #include "Print3d.hpp"
 #include "RecentDesigns.hpp"
 #include "RecentEntries.hpp"
@@ -320,7 +324,7 @@ struct DesignImportBatch {
 
 void MainWindow::registerFileCommands() {
   // The File menu's document commands (mitcad#1090): Open, Close, Save,
-  // Save As and Exit.
+  // Save As, Revert and Exit.
   FileCommandRuns runs;
   runs.open = [this] { openDocument(); };
   runs.close = [this] { closeDocument(); };
@@ -338,6 +342,9 @@ void MainWindow::registerFileCommands() {
   // keeps; it refreshes Save's state too), an untitled design, or a
   // read-only window, whose Save offers a copy or a new version.
   runs.saveEnabled = [this] { return isWindowModified() || m_filePath.isEmpty() || windowReadOnly(); };
+  // Revert (mitcad#6256, files/MainWindowRevert.cpp).
+  runs.revert = [this] { revertDocument(); };
+  runs.revertState = [this] { return revertState(); };
   for (const CommandDef& fileCommand : fileDocumentCommands(runs)) {
     m_registry->add(fileCommand);
   }
@@ -406,6 +413,9 @@ void MainWindow::registerFileCommands() {
   m_registry->add(pointsSketch);
   // Circuit boards from .kicad_pcb files (mitcad#2648, MainWindowBoard.cpp).
   registerBoardCommand();
+  // Insert Sheet Parts… and its panel (mitcad#5795,
+  // files/MainWindowSheetParts.cpp).
+  registerSheetPartsCommands();
   CommandDef component = def("insert.component", tr("Insert Component"), "insert-component",
                              tr("Places another MitCad design here, linked or as a copy"),
                              [this] { insertComponent(); });
@@ -476,6 +486,8 @@ void MainWindow::registerFileCommands() {
   // Plates… (mitcad#1050, MainWindowPlates.cpp): last in the 3D Print
   // group.
   m_registry->add(platesCommand());
+  // Print Appearance (mitcad#6169, MainWindowPrintAppearance.cpp).
+  m_registry->add(printAppearanceCommand());
   CommandDef recover = def("file.recover", tr("Recover Designs…"), "recover",
                            tr("Restores changes that were not saved when MitCad last ended without closing"),
                            [this] { recoverDocuments(false); });
@@ -584,6 +596,8 @@ void MainWindow::prepareFileMenuActions() {
   // that Save to Project left the menu), the Project and Share submenus'
   // entries (Close Project, Publish Design…); the commands that left the
   // menu keep their texts for the command search and the other menus.
+  // Revert (mitcad#6256) has no underlined letter: each of its letters is
+  // another entry's.
   const std::pair<const char*, QString> texts[] = {
       {"file.new_with_preset", tr("&New Design…")},
       {"file.new_project", tr("New Pro&ject…")},
@@ -597,6 +611,9 @@ void MainWindow::prepareFileMenuActions() {
       {"file.save_version", tr("Save &with Description…")},
       {"file.version_history", tr("Version &History…")},
       {"file.design_properties", tr("Design Proper&ties…")},
+      // AI assistant content (mitcad#5776).
+      {"file.design_instructions", tr("Design Instr&uctions…")},
+      {"file.review_ai_content", tr("Re&view AI Assistant Content…")},
       {"file.optimize_design", tr("Optimi&ze Design…")},
       {"file.open_project", tr("&Open Project…")},
       {"file.open_remote", tr("Open from &Git…")},
@@ -778,6 +795,7 @@ bool MainWindow::openFile(const QString& path, QString& error) {
   case FileKind::Dwg:
   case FileKind::ThreeDm:
   case FileKind::Sldprt:
+  case FileKind::Xt:
     // After the window shows: the import has a progress dialog. (Opened by
     // openPath, it asks its choices, mitcad#507.)
     afterEventWhenIdle(*this, this,
@@ -822,7 +840,7 @@ void MainWindow::openPath(const QString& path) {
 void MainWindow::connectDraftReferences() {
   // Open Reference: after the command line's response is handled.
   connect(m_drawingWorkspace, &drawings::DrawingWorkspace::openReferenceRequested, this, [this](const QString& file) {
-    QTimer::singleShot(0, this, [this, file] { openReferenceFile(file); });
+    afterEventWhenReadable(*this, this, [this, file] { openReferenceFile(file); });
   });
   m_drawingWorkspace->setUnsavedDrawingFiles([this] { return unsavedDrawingFiles(); });
 }
@@ -1309,6 +1327,8 @@ void MainWindow::dropProjectDesigns(const QStringList& paths, const QPoint& glob
       showStatus(refusals.join(QLatin1Char(' ')), NoticeLevel::Warning);
       return;
     }
+  } else {
+    sayDropWaitsForModel(paths);
   }
   Arrival arrival;
   arrival.paths = paths;
@@ -1353,22 +1373,49 @@ void MainWindow::insertDroppedDesigns(const QStringList& paths, const std::optio
   insertComponents(paths, at);
 }
 
+QJsonObject MainWindow::insertCheckRequest(const QString& path) const {
+  const QFileInfo own(m_filePath);
+  return {{QStringLiteral("query"), QStringLiteral("link_check")},
+          {QStringLiteral("path"), QFileInfo(path).absoluteFilePath()},
+          {QStringLiteral("base"), own.absolutePath()},
+          {QStringLiteral("design"), own.absoluteFilePath()}};
+}
+
+QJsonObject MainWindow::insertLinkParts(const QString& path, const QString& stage, bool whole) {
+  QJsonObject request{{QStringLiteral("query"), QStringLiteral("link_parts")},
+                      {QStringLiteral("path"), QFileInfo(path).absoluteFilePath()}};
+  if (!m_filePath.isEmpty()) {
+    request.insert(QStringLiteral("base"), QFileInfo(m_filePath).absolutePath());
+  }
+  if (!whole) {
+    request.insert(QStringLiteral("rows_only"), true);
+  }
+  QElapsedTimer clock;
+  clock.start();
+  const QJsonObject tree = jobQuery(request, stage);
+  // What came before the dialog (mitcad#6373).
+  qInfo().noquote() << QStringLiteral("Insert Component read %1 in %2 ms, %3")
+                           .arg(QFileInfo(path).fileName())
+                           .arg(clock.elapsed())
+                           .arg(tree.value(QStringLiteral("bodies")).isArray() ? QStringLiteral("evaluated")
+                                                                               : QStringLiteral("not evaluated"));
+  return tree;
+}
+
 QString MainWindow::insertRefusal(const QString& path) {
-  const QString absolute = QFileInfo(path).absoluteFilePath();
-  const QString file = QFileInfo(path).fileName();
   if (m_filePath.isEmpty()) {
     return QString(); // a design never saved has no file to link back to
   }
-  QJsonObject check;
   try {
-    check = queryObject({{QStringLiteral("query"), QStringLiteral("link_check")},
-                         {QStringLiteral("path"), absolute},
-                         {QStringLiteral("base"), QFileInfo(m_filePath).absolutePath()},
-                         {QStringLiteral("design"), QFileInfo(m_filePath).absoluteFilePath()}});
+    return insertRefusalOf(path, queryObject(insertCheckRequest(path)));
   } catch (const std::exception& e) {
     qWarning().noquote() << QStringLiteral("Insert Component: the links back not checked: %1").arg(errorText(e));
     return QString();
   }
+}
+
+QString MainWindow::insertRefusalOf(const QString& path, const QJsonObject& check) {
+  const QString file = QFileInfo(path).fileName();
   const QJsonArray back = check.value(QStringLiteral("back")).toArray();
   if (back.isEmpty()) {
     return QString();
@@ -1495,6 +1542,7 @@ bool MainWindow::importPath(const QString& path, bool interactive, QString* erro
   case FileKind::Dwg:
   case FileKind::ThreeDm:
   case FileKind::Sldprt:
+  case FileKind::Xt:
     // A .sc file of another program is refused before the import starts
     // (mitcad#1622).
     if (fileKind(path) == FileKind::Solidcraft) {
@@ -1872,6 +1920,7 @@ bool MainWindow::importDrawing(const QString& path, bool interactive, QString* e
     logInsertTime(QStringLiteral("ended"));
     // Outlines the drawing leaves open (mitcad#5835): Clean Up… offered.
     const int open = result.value(QStringLiteral("outlines")).toObject().value(QStringLiteral("open")).toInt();
+    logInsertedOutlines(path, result);
     if (open > 0) {
       showHint(tr("Inserted %1: %n of its outline(s) do not close. Clean Up… in the Modify group joins their "
                   "ends and checks the sketch.",
@@ -2002,6 +2051,7 @@ bool MainWindow::importDrawing(const QString& path, bool interactive, QString* e
   // Outlines the drawing leaves open (mitcad#5835): Clean Up… offered in
   // the sketch.
   const int open = result.value(QStringLiteral("outlines")).toObject().value(QStringLiteral("open")).toInt();
+  logInsertedOutlines(path, result);
   if (open > 0) {
     showHint(tr("Inserted %1: %n of its outline(s) do not close. Edit the sketch and use Clean Up… in its Modify "
                 "group to join their ends.",
@@ -2246,12 +2296,6 @@ void MainWindow::insertComponent(const QString& given, const QJsonValue& at) {
     }
     rememberDialogFolder(DialogGroup::Import, path);
   }
-  // This design itself, or a design that links it, would make the design
-  // a component of itself (mitcad#2428): refused in words, nothing asked.
-  if (const QString refusal = insertRefusal(path); !refusal.isEmpty()) {
-    showStatus(refusal, NoticeLevel::Warning);
-    return;
-  }
   const QString absolute = QFileInfo(path).absoluteFilePath();
   const QString base = m_filePath.isEmpty() ? QString() : QFileInfo(m_filePath).absolutePath();
   // A link to a file outside the design's project would not be followed
@@ -2265,18 +2309,12 @@ void MainWindow::insertComponent(const QString& given, const QJsonValue& at) {
   bool chooseParts = false;
   QString copyFolder;
   // The file's occurrences, bodies and configuration rows (the `link_parts`
-  // query), read once: for the row a design is linked in (mitcad#2695) and
-  // for Choose parts…. Read on the model's worker (mitcad#4336: it
-  // evaluates the design), the window running on, with the progress dialog
+  // query): for the row a design is linked in (mitcad#2695), read without
+  // evaluating the design where the rows do not need it (mitcad#6373), and
+  // evaluated for Choose parts… once that is picked. Read on the model's
+  // worker (mitcad#4336), the window running on, with the progress dialog
   // and its Cancel once it takes long (ComputationCancelled).
   const QString readingStage = tr("Reading %1").arg(QFileInfo(path).fileName());
-  const auto linkParts = [this, &absolute, &base, &readingStage] {
-    QJsonObject request{{QStringLiteral("query"), QStringLiteral("link_parts")}, {QStringLiteral("path"), absolute}};
-    if (!base.isEmpty()) {
-      request.insert(QStringLiteral("base"), base);
-    }
-    return jobQuery(request, readingStage);
-  };
   QJsonObject tree;
   // The configuration row it is linked in (`config`); empty: none.
   QString row;
@@ -2302,15 +2340,18 @@ void MainWindow::insertComponent(const QString& given, const QJsonValue& at) {
   if (!base.isEmpty()) {
     QJsonObject check;
     try {
-      check = jobQuery({{QStringLiteral("query"), QStringLiteral("link_check")},
-                        {QStringLiteral("path"), absolute},
-                        {QStringLiteral("base"), base}},
-                       readingStage);
+      check = jobQuery(insertCheckRequest(path), readingStage);
     } catch (const ComputationCancelled&) {
       qDebug().noquote() << QStringLiteral("Insert Component: canceled while reading %1").arg(QFileInfo(path).fileName());
       return;
     } catch (const std::exception& e) {
       qWarning().noquote() << QStringLiteral("Insert Component: the link not checked: %1").arg(errorText(e));
+    }
+    // This design itself, or a design that links it, would make the design
+    // a component of itself (mitcad#2428): refused in words, nothing asked.
+    if (const QString refusal = insertRefusalOf(path, check); !refusal.isEmpty()) {
+      showStatus(refusal, NoticeLevel::Warning);
+      return;
     }
     if (check.value(QStringLiteral("followed")) == QJsonValue(false)) {
       copyFolder = check.value(QStringLiteral("folder")).toString();
@@ -2336,7 +2377,7 @@ void MainWindow::insertComponent(const QString& given, const QJsonValue& at) {
       // (mitcad#3958).
       if (copyIntoProject && !chooseParts) {
         try {
-          tree = linkParts();
+          tree = insertLinkParts(path, readingStage, false);
           readRows();
         } catch (const ComputationCancelled&) {
           qDebug().noquote() << QStringLiteral("Insert Component: canceled while reading %1").arg(QFileInfo(path).fileName());
@@ -2358,7 +2399,7 @@ void MainWindow::insertComponent(const QString& given, const QJsonValue& at) {
     // Not asked yet: a file in the project, or a design not saved. A design
     // with rows is linked whole in one of them.
     try {
-      tree = linkParts();
+      tree = insertLinkParts(path, readingStage, false);
       readRows();
     } catch (const ComputationCancelled&) {
       qDebug().noquote() << QStringLiteral("Insert Component: canceled while reading %1").arg(QFileInfo(path).fileName());
@@ -2376,6 +2417,8 @@ void MainWindow::insertComponent(const QString& given, const QJsonValue& at) {
     row = how->row;
   }
   QJsonObject command = cmd("insert_component", {{QStringLiteral("path"), absolute}, {QStringLiteral("link"), *linked}});
+  // The first in an empty component grounded as the base (mitcad#5831).
+  command.insert(QStringLiteral("ground_first"), true);
   if (!base.isEmpty()) {
     command.insert(QStringLiteral("base"), base);
   }
@@ -2395,10 +2438,10 @@ void MainWindow::insertComponent(const QString& given, const QJsonValue& at) {
     // into the project (made by insert_component) is that file's text, with
     // the same occurrences and body uids, so the parts are recorded against
     // the copy; Cancel here cancels the whole insert and leaves no copy
-    // behind (mitcad#2137). Read again when it was not read above.
-    if (tree.isEmpty()) {
+    // behind (mitcad#2137). Read again when it was not evaluated above.
+    if (!tree.value(QStringLiteral("bodies")).isArray()) {
       try {
-        tree = linkParts();
+        tree = insertLinkParts(path, readingStage, true);
       } catch (const ComputationCancelled&) {
         qDebug().noquote() << QStringLiteral("Insert Component: canceled while reading %1").arg(QFileInfo(path).fileName());
         return;
@@ -2494,8 +2537,29 @@ void MainWindow::insertComponents(const QStringList& paths, const QJsonValue& at
   // (mitcad#2428) is skipped and named; the others go in.
   QStringList refusals;
   QStringList designs;
+  QHash<QString, QJsonObject> checks; // each design's `link_check` answer
+  const auto cancelled = [this](const QString& name) {
+    endJobBatch();
+    qDebug().noquote() << QStringLiteral("Insert Component: canceled while reading %1").arg(name);
+  };
+  // The reads and the inserts behind one progress dialog with Cancel.
+  beginJobBatch(tr("Reading the designs"));
   for (const QString& path : paths) {
-    const QString refusal = insertRefusal(path);
+    if (!m_filePath.isEmpty()) {
+      const QString name = QFileInfo(path).fileName();
+      const QString stage = tr("Reading %1").arg(name);
+      setJobBatchStage(stage);
+      try {
+        checks.insert(path, jobQuery(insertCheckRequest(path), stage));
+      } catch (const ComputationCancelled&) {
+        cancelled(name);
+        return;
+      } catch (const std::exception& e) {
+        qWarning().noquote() << QStringLiteral("Insert Component: the link of %1 not checked: %2")
+                                    .arg(name, errorText(e));
+      }
+    }
+    const QString refusal = insertRefusalOf(path, checks.value(path));
     if (refusal.isEmpty()) {
       designs << path;
     } else {
@@ -2510,6 +2574,7 @@ void MainWindow::insertComponents(const QStringList& paths, const QJsonValue& at
   };
   if (designs.size() < 2) {
     // One left: inserted as one design is, with Choose parts….
+    endJobBatch();
     if (!designs.isEmpty()) {
       insertComponent(designs.first(), at);
     }
@@ -2530,38 +2595,17 @@ void MainWindow::insertComponents(const QStringList& paths, const QJsonValue& at
   std::vector<Planned> planned;
   // The parts folder the copies of designs outside the project go to.
   QString copyFolder;
-  const auto cancelled = [this](const QString& name) {
-    endJobBatch();
-    qDebug().noquote() << QStringLiteral("Insert Component: canceled while reading %1").arg(name);
-  };
-  // The reads and the inserts behind one progress dialog with Cancel.
-  beginJobBatch(tr("Reading the designs"));
   for (const QString& path : std::as_const(designs)) {
     Planned plan;
     plan.path = QFileInfo(path).absoluteFilePath();
     plan.name = QFileInfo(path).fileName();
-    if (!base.isEmpty()) {
-      // A link to a file outside the design's project would not be
-      // followed (mitcad#929, mitcad#1719).
-      const QString stage = tr("Reading %1").arg(plan.name);
-      setJobBatchStage(stage);
-      try {
-        const QJsonObject check = jobQuery({{QStringLiteral("query"), QStringLiteral("link_check")},
-                                            {QStringLiteral("path"), plan.path},
-                                            {QStringLiteral("base"), base}},
-                                           stage);
-        if (check.value(QStringLiteral("followed")) == QJsonValue(false)) {
-          plan.outside = true;
-          if (copyFolder.isEmpty()) {
-            copyFolder = check.value(QStringLiteral("folder")).toString();
-          }
-        }
-      } catch (const ComputationCancelled&) {
-        cancelled(plan.name);
-        return;
-      } catch (const std::exception& e) {
-        qWarning().noquote() << QStringLiteral("Insert Component: the link of %1 not checked: %2")
-                                    .arg(plan.name, errorText(e));
+    // A link to a file outside the design's project would not be followed
+    // (mitcad#929, mitcad#1719).
+    const QJsonObject check = checks.value(path);
+    if (check.value(QStringLiteral("followed")) == QJsonValue(false)) {
+      plan.outside = true;
+      if (copyFolder.isEmpty()) {
+        copyFolder = check.value(QStringLiteral("folder")).toString();
       }
     }
     planned.push_back(plan);
@@ -2607,11 +2651,7 @@ void MainWindow::insertComponents(const QStringList& paths, const QJsonValue& at
     setJobBatchStage(stage);
     QJsonObject tree;
     try {
-      QJsonObject request{{QStringLiteral("query"), QStringLiteral("link_parts")}, {QStringLiteral("path"), plan.path}};
-      if (!base.isEmpty()) {
-        request.insert(QStringLiteral("base"), base);
-      }
-      tree = jobQuery(request, stage);
+      tree = insertLinkParts(plan.path, stage, false);
     } catch (const ComputationCancelled&) {
       cancelled(plan.name);
       return;
@@ -2660,6 +2700,9 @@ void MainWindow::insertComponents(const QStringList& paths, const QJsonValue& at
     setJobBatchStage(tr("Inserting %1 (%2 of %3)").arg(plan.name).arg(index).arg(total));
     QJsonObject command =
         cmd("insert_component", {{QStringLiteral("path"), plan.path}, {QStringLiteral("link"), plan.linked}});
+    // The first that goes into an empty component grounded as the base
+    // (mitcad#5831); a refused one leaves that to the next.
+    command.insert(QStringLiteral("ground_first"), true);
     if (!base.isEmpty()) {
       command.insert(QStringLiteral("base"), base);
     }
@@ -2762,6 +2805,20 @@ void MainWindow::startF3dImport(const QString& path, const QJsonObject& rerun, b
     m_import->setOptions(QJsonObject{{QStringLiteral("recover"), true}});
   }
   m_import->setAskChoices(ask);
+  // Its end reads or replaces the design, or shows a message over it: once
+  // no job holds the model (mitcad#6319). Until then the import counts as
+  // running, and the results it handed over stay.
+  m_import->setDelivery([this, name = QFileInfo(path).fileName()](QObject* context, std::function<void()> tell) {
+    if (!modelHeld()) {
+      tell();
+      return;
+    }
+    qInfo().noquote() << QStringLiteral("Import of %1 waits until the model is idle").arg(name);
+    whenIdle(context, [name, tell = std::move(tell)] {
+      qInfo().noquote() << QStringLiteral("Import of %1 goes on: the model is idle").arg(name);
+      tell();
+    });
+  });
   if (batch) {
     // One progress dialog for the batch: the one before's, kept shown
     // while more files follow.
@@ -3098,7 +3155,7 @@ void MainWindow::insertImportedDesign(const QString& path, const QByteArray& des
   }
   // The next file once this one is in, from the event loop (the import
   // that finished is still ending).
-  const auto next = qScopeGuard([this] { QTimer::singleShot(0, this, [this] { importNextDesign(); }); });
+  const auto next = qScopeGuard([this] { afterEventWhenReadable(*this, this, [this] { importNextDesign(); }); });
   const QString name = QFileInfo(path).fileName();
   const QString stem = QFileInfo(path).completeBaseName();
   // The imported design as a design file, named after the imported file,
@@ -3126,6 +3183,8 @@ void MainWindow::insertImportedDesign(const QString& path, const QByteArray& des
     return;
   }
   QJsonObject command = cmd("insert_component", {{QStringLiteral("path"), file}, {QStringLiteral("link"), batch->linked}});
+  // The first in an empty component grounded as the base (mitcad#5831).
+  command.insert(QStringLiteral("ground_first"), true);
   if (!base.isEmpty()) {
     command.insert(QStringLiteral("base"), base);
   }

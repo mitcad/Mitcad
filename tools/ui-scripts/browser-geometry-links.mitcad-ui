@@ -60,7 +60,7 @@ wait-idle
 # 4. Show used sketches under their features: Extrude1's row in the
 # Features folder carries the marker.
 mark
-command tools.preferences.general
+command tools.preferences.browser
 focus-dialog '^Preferences$'
 expect-widget-property browserConsumeSketches checked false
 focus-widget browserConsumeSketches
@@ -75,7 +75,7 @@ wait-idle
 
 # Off again, so that the next layout's run starts as this one did.
 mark
-command tools.preferences.general
+command tools.preferences.browser
 focus-dialog '^Preferences$'
 focus-widget browserConsumeSketches
 key Space

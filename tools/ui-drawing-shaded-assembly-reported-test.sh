@@ -53,7 +53,7 @@ done < <(find "$work/reported" -type f -name '*.mitcad' | sort)
   --save "$work/shaded-assembly.mitcad" > "$work/setup.log" 2>&1 ||
   { cat "$work/setup.log" >&2; exit 1; }
 
-export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=100
+export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/drawing-shaded-assembly-reported.mitcad-ui
 ui_start_display
 ui_start_app --ui=qt --no-mcp --open "$work/shaded-assembly.mitcad"

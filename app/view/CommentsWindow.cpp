@@ -16,9 +16,11 @@
 #include <QEvent>
 #include <QHBoxLayout>
 #include <QHeaderView>
+#include <QHelpEvent>
 #include <QImage>
 #include <QItemSelectionModel>
 #include <QLabel>
+#include <QModelIndex>
 #include <QMouseEvent>
 #include <QPushButton>
 #include <QScrollBar>
@@ -39,6 +41,7 @@
 #include <QVBoxLayout>
 #include <QtLogging>
 
+#include "../agent/AgentContent.hpp"
 #include "../framework/Dialogs.hpp"
 #include "../framework/Icons.hpp"
 #include "../framework/NoticeLevel.hpp"
@@ -164,6 +167,23 @@ QTextEdit* threadText(QWidget* parent, const QString& name, const QString& acces
   return text;
 }
 
+// The comments' rows. Their tooltips have the comments' texts: in no
+// picture an agent gets, as the rows themselves (mitcad#6266).
+class CommentsTree : public QTreeWidget {
+public:
+  explicit CommentsTree(QWidget* parent) : QTreeWidget(parent) {}
+
+protected:
+  bool viewportEvent(QEvent* event) override {
+    const bool taken = QTreeWidget::viewportEvent(event);
+    if (event->type() == QEvent::ToolTip) {
+      const QModelIndex at = indexAt(static_cast<QHelpEvent*>(event)->pos());
+      agent::markToolTipPrivateFromAgents(at.data(Qt::ToolTipRole).toString());
+    }
+    return taken;
+  }
+};
+
 // Enter in the comment's text accepts the dialog; Shift+Enter is a new
 // line, as in the chat.
 class CommentText : public QPlainTextEdit, public NativeTextEditorCommands {
@@ -224,7 +244,7 @@ CommentsWindow::CommentsWindow(QWidget* parent) : QDialog(parent) {
   filters->addStretch(1);
   layout->addLayout(filters);
 
-  m_tree = new QTreeWidget(this);
+  m_tree = new CommentsTree(this);
   panel::setCompactIndentation(m_tree, panel::Indent::Tree);
   m_tree->setObjectName(QStringLiteral("commentsTable"));
   m_tree->setAccessibleName(tr("Comments"));
@@ -259,6 +279,10 @@ CommentsWindow::CommentsWindow(QWidget* parent) : QDialog(parent) {
     };
     thread->clicked = [this](const QString& image) { openImage(image); };
   }
+  // The comments' texts and images are blank in an agent's picture
+  // (mitcad#6100): it reads what the user approved with the comments query.
+  agent::markPrivateFromAgents(m_tree);
+  agent::markPrivateFromAgents(m_details);
   m_splitter = new QSplitter(Qt::Vertical, this);
   m_splitter->setObjectName(QStringLiteral("commentsSplitter"));
   m_splitter->setChildrenCollapsible(false);
@@ -583,6 +607,7 @@ void CommentsWindow::openImage(const QString& image) {
   // Copied: a refresh while the viewer is open replaces the comments.
   const QString commentId = comment->id;
   const QString title = tr("Comment %1: %2").arg(comment->number).arg(found->name);
+  const QString agentTitle = QStringLiteral("Comment %1: an image").arg(comment->number);
   const QString name = found->name;
   const QByteArray bytes = m_actions.imageBytes(commentId, image);
   if (bytes.isEmpty()) {
@@ -590,7 +615,7 @@ void CommentsWindow::openImage(const QString& image) {
   }
   // Remove Image (mitcad#3549): the viewer closes, then the image goes.
   const bool removable = static_cast<bool>(m_actions.removeImage);
-  if (showCommentImage(this, bytes, title, name, removable) && m_actions.removeImage) {
+  if (showCommentImage(this, bytes, title, name, removable, agentTitle) && m_actions.removeImage) {
     m_actions.removeImage(commentId, image);
   }
 }
@@ -607,6 +632,8 @@ void CommentsWindow::clickedButton(const char* name, const std::function<void(co
 void CommentsWindow::showEvent(QShowEvent* event) {
   QDialog::showEvent(event);
   m_tree->setFocus();
+  // Opened again: its places are told again, also when they are the same.
+  m_loggedPlaces.clear();
   TestSync::singleShot(0, this, [this] { logLayout(); });
 }
 
@@ -699,7 +726,8 @@ void CommentsWindow::logLayout() {
 }
 
 std::optional<QString> askCommentText(QWidget* parent, const QString& title, const QString& what, bool optional,
-                                      const CommentEntry& answers, CommentImageChoice* images, const QString& initial) {
+                                      const CommentEntry& answers, CommentImageChoice* images, const QString& initial,
+                                      bool* share) {
   QDialog dialog(parent);
   dialog.setWindowTitle(title);
   dialog.setObjectName(QStringLiteral("commentDialog"));
@@ -720,6 +748,7 @@ std::optional<QString> askCommentText(QWidget* parent, const QString& title, con
     layout->addWidget(new QLabel(QObject::tr("In answer to:"), &dialog));
     QTextEdit* quote = threadText(&dialog, QStringLiteral("commentAnswering"), QObject::tr("In answer to"));
     quote->setHtml(entriesHtml(QVector<CommentEntry>{answers}));
+    agent::markPrivateFromAgents(quote);
     quote->setMinimumHeight(quote->fontMetrics().lineSpacing() * 4 + 12);
     layout->addWidget(quote, 2);
     qDebug().noquote() << QStringLiteral("Comment dialog answers: %1: %2").arg(answers.heading, oneLine(answers.text));
@@ -727,6 +756,7 @@ std::optional<QString> askCommentText(QWidget* parent, const QString& title, con
   auto* text = new CommentText(&dialog);
   text->setObjectName(QStringLiteral("commentText"));
   text->setAccessibleName(QObject::tr("Comment text"));
+  agent::markPrivateFromAgents(text);
   text->setTabChangesFocus(true);
   text->setPlaceholderText(optional ? QObject::tr("A reply, if you want to give one")
                                     : QObject::tr("What should change here, for the agent"));
@@ -753,6 +783,8 @@ std::optional<QString> askCommentText(QWidget* parent, const QString& title, con
     auto* chosen = new QLabel(&dialog);
     chosen->setObjectName(QStringLiteral("commentImages"));
     chosen->setWordWrap(true);
+    // The images' names are kept from agents as the texts are (mitcad#6272).
+    agent::markPrivateFromAgents(chosen);
     auto* attach = new QPushButton(QObject::tr("Attach Image…"), &dialog);
     attach->setObjectName(QStringLiteral("commentAttachImage"));
     attach->setToolTip(QObject::tr("Attaches a PNG or JPEG image to the comment"));
@@ -789,7 +821,9 @@ std::optional<QString> askCommentText(QWidget* parent, const QString& title, con
           auto* lineLayout = new QHBoxLayout(line);
           lineLayout->setContentsMargins(0, 0, 0, 0);
           auto* name = new QLabel(shown, line);
+          name->setObjectName(QStringLiteral("commentImageName"));
           name->setWordWrap(true);
+          agent::markPrivateFromAgents(name);
           auto* button = new QPushButton(QObject::tr("Remove Image"), line);
           button->setObjectName(objectName);
           button->setAutoDefault(false);
@@ -860,6 +894,16 @@ std::optional<QString> askCommentText(QWidget* parent, const QString& title, con
       show();
     });
   }
+  // Share with AI assistants (mitcad#5776): the user approves what they
+  // write as they write it; off, it waits for the review like any other.
+  QCheckBox* shareBox = nullptr;
+  if (share != nullptr) {
+    shareBox = new QCheckBox(QObject::tr("Share with AI assistants"), &dialog);
+    shareBox->setObjectName(QStringLiteral("commentShare"));
+    shareBox->setToolTip(QObject::tr("Lets the AI assistants on this computer read this text and its images"));
+    shareBox->setChecked(*share);
+    layout->addWidget(shareBox);
+  }
   auto* message = new QLabel(&dialog);
   message->setObjectName(QStringLiteral("commentValidation"));
   message->setWordWrap(true);
@@ -880,6 +924,9 @@ std::optional<QString> askCommentText(QWidget* parent, const QString& title, con
       continue;
     }
     qDebug().noquote() << QStringLiteral("Comment dialog: %1").arg(oneLine(typed));
+    if (shareBox != nullptr) {
+      *share = shareBox->isChecked();
+    }
     return typed;
   }
   qDebug().noquote() << QStringLiteral("Comment dialog cancelled: %1").arg(title);

@@ -29,6 +29,7 @@
 //! round-trip record ([`INVERTED_RECORD`]).
 
 use mitcad_geom2d::geometry::P2;
+use mitcad_geom2d::triangulate::{clip_ears, is_convex};
 use serde::{Deserialize, Serialize};
 
 use crate::entity::{Entity, EntityKind, Insert, Polyline, Vertex, is_default, is_true, yes};
@@ -165,27 +166,6 @@ fn crossing(a: P2, b: P2, c: P2, d: P2) -> Option<f64> {
     (t > 0.0 && t < 1.0 && (0.0..=1.0).contains(&u)).then_some(t)
 }
 
-/// Whether a ring is convex (its turns all one way).
-fn convex(ring: &[P2]) -> bool {
-    let n = ring.len();
-    let mut sign = 0.0_f64;
-    for i in 0..n {
-        let turn = cross(
-            sub(ring[(i + 1) % n], ring[i]),
-            sub(ring[(i + 2) % n], ring[(i + 1) % n]),
-        );
-        if turn.abs() <= 1e-300 {
-            continue;
-        }
-        if sign == 0.0 {
-            sign = turn.signum();
-        } else if turn.signum() != sign {
-            return false;
-        }
-    }
-    true
-}
-
 /// Whether a closed polygon's sides cross each other (sides next to each
 /// other meet at their shared point only).
 pub fn crosses_itself(ring: &[P2]) -> bool {
@@ -208,45 +188,19 @@ pub fn crosses_itself(ring: &[P2]) -> bool {
 /// A counter-clockwise simple ring cut into convex pieces (triangles by
 /// ear clipping; the ring itself when it is convex).
 fn convex_pieces(ring: &[P2]) -> Vec<Vec<P2>> {
-    if convex(ring) {
+    if is_convex(ring) {
         return vec![ring.to_vec()];
     }
-    let mut idx: Vec<usize> = (0..ring.len()).collect();
-    let mut out = Vec::new();
-    let mut guard = 0;
-    while idx.len() > 3 && guard < 10_000 {
-        guard += 1;
-        let n = idx.len();
-        let mut cut = None;
-        for k in 0..n {
-            let (ia, ib, ic) = (idx[(k + n - 1) % n], idx[k], idx[(k + 1) % n]);
-            let (a, b, c) = (ring[ia], ring[ib], ring[ic]);
-            if cross(sub(b, a), sub(c, b)) <= 0.0 {
-                continue;
-            }
-            let tri = [a, b, c];
-            let blocked = idx
-                .iter()
-                .filter(|i| ![ia, ib, ic].contains(*i))
-                .any(|i| inside(&tri, ring[*i]));
-            if !blocked {
-                cut = Some(k);
-                break;
-            }
-        }
-        let Some(k) = cut else {
-            // Not simple after all: the rest as it is.
-            break;
-        };
-        let n = idx.len();
-        out.push(vec![
-            ring[idx[(k + n - 1) % n]],
-            ring[idx[k]],
-            ring[idx[(k + 1) % n]],
-        ]);
-        idx.remove(k);
+    let ears = clip_ears(ring);
+    let mut out: Vec<Vec<P2>> = ears
+        .triangles
+        .iter()
+        .map(|t| t.iter().map(|&i| ring[i]).collect())
+        .collect();
+    if !ears.rest.is_empty() {
+        // Not simple after all: the rest as it is.
+        out.push(ears.rest.iter().map(|&i| ring[i]).collect());
     }
-    out.push(idx.iter().map(|i| ring[*i]).collect());
     out
 }
 
@@ -413,6 +367,21 @@ impl Region {
         } else {
             inner
         }
+    }
+
+    /// The rings of an area under the nonzero rule (a wide polyline's,
+    /// mitcad#6196), each counter-clockwise, cut to what shows, as rings
+    /// of such an area.
+    pub(crate) fn cut_bands(&self, rings: &[Vec<P2>]) -> Vec<Vec<P2>> {
+        let mut out = self.cut_rings(rings);
+        if self.inverted {
+            // The rings whole come first, then their parts inside the
+            // boundary: turned round, those take each ring away there.
+            for hole in out.iter_mut().skip(rings.len()) {
+                hole.reverse();
+            }
+        }
+        out
     }
 
     /// How a box (four corners) stands to the boundary: shown whole

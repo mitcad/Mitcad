@@ -67,7 +67,6 @@
 #include <HLRBRep_PolyAlgo.hxx>
 #include <HLRBRep_PolyHLRToShape.hxx>
 #include <HLRBRep_ShapeBounds.hxx>
-#include <IntCurvesFace_ShapeIntersector.hxx>
 #include <NCollection_Array1.hxx>
 #include <NCollection_IndexedDataMap.hxx>
 #include <NCollection_IndexedMap.hxx>
@@ -101,6 +100,7 @@
 #include "drawing_section_path.hpp"
 #include "mitcad/geometry/trimmed_box.hpp"
 #include "mitcad/geometry/smooth_seams.hpp"
+#include "proximity.hpp"
 #include "util.hpp"
 
 namespace mitcad::geometry {
@@ -125,7 +125,10 @@ constexpr double kTurn = 2.0 * kPi;
 // projects every view the exact algorithm takes (neither in the polygonal
 // style nor of mesh bodies) with it where the quick path would be taken,
 // slow as it may be: its lines, to set beside the quick path's of the same
-// view in another run.
+// view in another run. "drawn" alone (mitcad#6056, the lines each sheet
+// draws, printed by the model) leaves out the notes on where outlines end in
+// the open, whose search over every hidden line and extra lines along the
+// view cost a view of many bodies time no user waits for.
 struct TraceMode {
   bool on = false;
   bool compare = false;
@@ -134,6 +137,7 @@ struct TraceMode {
   bool phases = false;
   bool rounds = false;
   bool exact = false;
+  bool open_ends = false;
 };
 
 const TraceMode& trace_mode() {
@@ -162,6 +166,7 @@ const TraceMode& trace_mode() {
     m.phases = text.find("phases") != std::string::npos;
     m.rounds = text.find("rounds") != std::string::npos;
     m.exact = text.find("exact") != std::string::npos;
+    m.open_ends = text != "drawn";
     return m;
   }();
   return mode;
@@ -1416,7 +1421,11 @@ template <class T> std::vector<T> picked(const std::vector<T>& items, const std:
 // line along the view through the point meets none of their faces. Each
 // shape's faces are loaded for that when a point first falls in its box in
 // the view; a mesh body's box counts as covered (its faces have no
-// surfaces to meet).
+// surfaces to meet). The lines ask only the faces whose own boxes they pass
+// through (detail::BoundaryRays, mitcad#6056). Before, every face of a shape
+// whose box holds the point was asked, a free-form one by its whole
+// surface's polyhedron: in a reported tube's view from the side that was
+// 2.2 of the view's 2.3 seconds.
 class OuterSpace {
 public:
   OuterSpace(const std::vector<TopoDS_Shape>& shapes, const gp_Dir& toward_eye, const gp_Dir& x_axis)
@@ -1544,8 +1553,7 @@ public:
       }
       try {
         if (!part.rays) {
-          part.rays = std::make_unique<IntCurvesFace_ShapeIntersector>();
-          part.rays->Load(part.shape, Precision::Confusion());
+          part.rays = std::make_unique<detail::BoundaryRays>(part.shape, Precision::Confusion());
         }
         part.rays->Perform(gp_Lin(point(q, front_), eye_.Reversed()), 0.0, front_ - depth);
         if (!part.rays->IsDone()) {
@@ -1596,11 +1604,19 @@ private:
       }
       try {
         if (!part.rays) {
-          part.rays = std::make_unique<IntCurvesFace_ShapeIntersector>();
-          part.rays->Load(part.shape, Precision::Confusion());
+          part.rays = std::make_unique<detail::BoundaryRays>(part.shape, Precision::Confusion());
         }
         const gp_Pnt origin(x_.XYZ() * p[0] + y_.XYZ() * p[1] + eye_.XYZ() * front_);
-        part.rays->Perform(gp_Lin(origin, eye_.Reversed()), 0.0, front_ - depth);
+        const gp_Lin line(origin, eye_.Reversed());
+        if (!bounded && own == nullptr && met == nullptr) {
+          // Any face met will do: those behind the first are not asked.
+          part.rays->PerformNearest(line, 0.0, front_ - depth);
+          if (!part.rays->IsDone() || part.rays->NbPnt() > 0) {
+            return false;
+          }
+          continue;
+        }
+        part.rays->Perform(line, 0.0, front_ - depth);
         if (!part.rays->IsDone()) {
           return false;
         }
@@ -1676,7 +1692,7 @@ private:
     double x1 = -1e300;
     double y1 = -1e300;
     double w1 = -1e300; // the depth of its box's corner nearest the eye
-    std::unique_ptr<IntCurvesFace_ShapeIntersector> rays;
+    std::unique_ptr<detail::BoundaryRays> rays;
   };
   gp_Dir eye_;
   gp_Dir x_;
@@ -3757,7 +3773,8 @@ void collect(Output& out, const std::vector<TopoDS_Shape>& loaded, const std::ve
       }
       if (points != nullptr) {
         std::vector<std::string> why;
-        const int going_on = see_open_outline_ends(all, *outer, *points, shift, trace.on() ? &why : nullptr);
+        const int going_on = see_open_outline_ends(all, *outer, *points, shift,
+                                                   trace.on() && trace_mode().open_ends ? &why : nullptr);
         trace.mark("open-ends");
         if (trace.on()) {
           trace.note("open-outline-segments-seen=" + std::to_string(going_on) +

@@ -13,7 +13,8 @@
 // and the date, with the same layout used for printing (mitcad#1089). The
 // Bill of Materials sorts by a header's click and filters each column by a
 // header's filter button (mitcad#4627); Copy, Save and Print take its rows
-// as shown.
+// as shown, and so does Order List…, which makes one supplier's order of
+// them (mitcad#6166, OrderListDialog.hpp).
 
 #include <memory>
 
@@ -22,6 +23,7 @@
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QJsonValue>
+#include <QPointer>
 #include <QString>
 #include <QStringList>
 #include <QVector>
@@ -30,6 +32,7 @@
 #include "CutListTables.hpp"
 #include "ListPages.hpp"
 #include "ListTables.hpp"
+#include "OrderListDialog.hpp"
 #include "ProjectBom.hpp"
 
 class QCheckBox;
@@ -258,6 +261,19 @@ private:
   QJsonArray m_ownItems;
   QStringList m_ownNames;
   QJsonValue m_root;
+
+  // Order List… (mitcad#6166, OrderListDialog.hpp): the Bill of Materials'
+  // rows shown (not a parent shown only for a row under it) as one
+  // supplier's order, in a window of its own that follows the list while
+  // it is open; the article chosen there for a part with several, kept
+  // with the part's design (an empty part number clears it); and where
+  // files are saved first.
+  QJsonArray orderRows() const;
+  void showOrderList();
+  void chooseArticle(const QJsonArray& choices, const QString& partNumber);
+  QString exportFolder() const;
+  QPushButton* m_order = nullptr;
+  QPointer<OrderListDialog> m_orderList;
 };
 
 } // namespace build

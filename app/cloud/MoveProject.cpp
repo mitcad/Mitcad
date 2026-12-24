@@ -225,6 +225,25 @@ QString publishReviewText() {
             "first.");
 }
 
+QString licensedPartsText(const QStringList& names) {
+  constexpr qsizetype kNamed = 5;
+  if (names.isEmpty()) {
+    return {};
+  }
+  QString listed = names.mid(0, kNamed).join(QStringLiteral(", "));
+  if (names.size() > kNamed) {
+    listed = QCoreApplication::translate("mitcad::moving", "%1 and %n more", nullptr,
+                                         static_cast<int>(names.size() - kNamed))
+                 .arg(listed);
+  }
+  return names.size() == 1 ? tr("This part keeps its own license, the MitCad Part Library Licence: %1. The project's "
+                                "license does not cover it.")
+                                 .arg(listed)
+                           : tr("These parts keep their own license, the MitCad Part Library Licence: %1. The "
+                                "project's license does not cover them.")
+                                 .arg(listed);
+}
+
 QString placeText(const QString& group, const QString& folder) {
   return folder.isEmpty() ? group : group + QStringLiteral(" › ") + folder;
 }

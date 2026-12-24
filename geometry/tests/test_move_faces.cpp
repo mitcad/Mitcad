@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <memory>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -12,13 +13,23 @@
 #include <vector>
 
 #include <BRepBndLib.hxx>
+#include <BRepBuilderAPI_Copy.hxx>
 #include <BRepCheck_Analyzer.hxx>
 #include <BRepClass3d_SolidClassifier.hxx>
 #include <BRepGProp.hxx>
+#include <BRep_Builder.hxx>
+#include <BRep_Tool.hxx>
 #include <Bnd_Box.hxx>
 #include <GProp_GProps.hxx>
+#include <Geom_Curve.hxx>
+#include <Geom_TrimmedCurve.hxx>
+#include <NCollection_IndexedMap.hxx>
 #include <TopAbs.hxx>
+#include <TopExp.hxx>
 #include <TopExp_Explorer.hxx>
+#include <TopLoc_Location.hxx>
+#include <TopTools_ShapeMapHasher.hxx>
+#include <TopoDS.hxx>
 #include <gp_Ax1.hxx>
 #include <gp_Pnt.hxx>
 #include <gp_Pnt2d.hxx>
@@ -35,6 +46,7 @@
 #include "mitcad/geometry/press_pull.hpp"
 #include "mitcad/geometry/primitive.hpp"
 #include "mitcad/geometry/profile.hpp"
+#include "mitcad/geometry/transform.hpp"
 
 namespace test {
 namespace {
@@ -792,6 +804,101 @@ void test_filleted_boss_moved_past_its_corners() {
   CHECK_NEAR(volume_of(*once), volume_of(*staged));
   check_same_box(box_of_faces(*once, boss.faces), box_of_faces(*staged, boss.faces));
 }
+
+// A copy of the body whose edges hold curves bounded to the edge.
+ShapePtr with_bounded_curves(const Shape& body) {
+  BRepBuilderAPI_Copy copy(body.occt());
+  const TopoDS_Shape own = copy.Shape();
+  NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> edges;
+  TopExp::MapShapes(own, TopAbs_EDGE, edges);
+  const BRep_Builder builder;
+  for (int i = 1; i <= edges.Extent(); ++i) {
+    const TopoDS_Edge edge = TopoDS::Edge(edges(i));
+    TopLoc_Location location;
+    double first = 0.0, last = 0.0;
+    const occ::handle<Geom_Curve> curve = BRep_Tool::Curve(edge, location, first, last);
+    const occ::handle<Geom_Curve> own_ends = new Geom_TrimmedCurve(curve, first, last);
+    builder.UpdateEdge(edge, own_ends, location, BRep_Tool::Tolerance(edge));
+  }
+  std::vector<Shape::NamedFace> named;
+  for (int f = 0; f < body.face_count(); ++f) {
+    named.push_back({copy.ModifiedShape(body.face(f)), body.face_names(f)});
+  }
+  return std::make_shared<Shape>(own, named);
+}
+
+// A plate standing askew, its rounded end moved out: the end face with the
+// two roundings beside it, which only touch the sides that stay, and the
+// other way the sides alone, slid along themselves, which touch the
+// roundings that stay (mitcad#6194: "a vertex of a moved face leaves its
+// edge" and "a vertex of the moved faces has no place on the moved
+// surfaces"). `bounded`: each edge holds a curve that ends where the edge
+// ends, as the edges the face merge after a boolean makes of several do.
+void check_rounded_end_and_sides_slid(bool bounded) {
+  const Region outline = rounded_rectangle(30, 20, 20, 12, 3);
+  const double angle = 23.7 * kPi / 180.0;
+  gp_Trsf askew;
+  askew.SetRotation(gp_Ax1(gp_Pnt(0, 0, 0), gp_Dir(0.1, 0.2, 1.0)), angle);
+  Affine map;
+  for (int r = 0; r < 3; ++r) {
+    for (int c = 0; c < 3; ++c) {
+      map.linear[static_cast<std::size_t>(r)][static_cast<std::size_t>(c)] = askew.Value(r + 1, c + 1);
+    }
+  }
+  ShapePtr plate = transform_shape(*extrude("F2", {outline}, 0, 7), map);
+  if (bounded) {
+    plate = with_bounded_curves(*plate);
+  }
+  const double before = volume_of(*plate);
+  // The faces by where they lie on the plate as it was drawn: the end at
+  // x = 50 with its two roundings, and the sides y = 8 and y = 32.
+  std::vector<std::string> end;
+  std::vector<std::string> sides;
+  for (int f = 0; f < plate->face_count(); ++f) {
+    GProp_GProps props;
+    BRepGProp::SurfaceProperties(plate->face(f), props);
+    const gp_Pnt at = props.CentreOfMass().Transformed(askew.Inverted());
+    if (at.Z() < 1.0 || at.Z() > 6.0) {
+      continue;
+    }
+    if (at.X() > 47.0) {
+      end.push_back(plate->face_names(f).front());
+    } else if (std::abs(at.X() - 30.0) < 1.0) {
+      sides.push_back(plate->face_names(f).front());
+    }
+  }
+  CHECK(end.size() == 3);
+  CHECK(sides.size() == 2);
+  if (end.size() != 3 || sides.size() != 2) {
+    return;
+  }
+  gp_Trsf out;
+  out.SetTranslation(gp_Vec(10, 0, 0).Transformed(askew));
+  const ShapePtr longer = move_faces_rigidly("F3", *plate, end, out);
+  CHECK(BRepCheck_Analyzer(longer->occt()).IsValid());
+  CHECK(longer->face_count() == plate->face_count());
+  CHECK_NEAR_TOL(volume_of(*longer), before + 10.0 * 24.0 * 7.0, 1e-5);
+  const ShapePtr same = move_faces_rigidly("F3", *plate, sides, out);
+  CHECK(BRepCheck_Analyzer(same->occt()).IsValid());
+  CHECK(same->face_count() == plate->face_count());
+  CHECK_NEAR_TOL(volume_of(*same), before, 1e-5);
+  // Every edge lies within the ends of its curve, also where it grew.
+  for (const ShapePtr& body : {longer, same}) {
+    for (int e = 0; e < body->edge_count(); ++e) {
+      double first = 0.0, last = 0.0;
+      const occ::handle<Geom_Curve> curve = BRep_Tool::Curve(TopoDS::Edge(body->edge(e)), first, last);
+      CHECK(!curve.IsNull());
+      if (!curve.IsNull() && !curve->IsPeriodic()) {
+        CHECK(first >= curve->FirstParameter() - 1e-9);
+        CHECK(last <= curve->LastParameter() + 1e-9);
+      }
+    }
+  }
+}
+
+void test_rounded_end_and_sides_slid() { check_rounded_end_and_sides_slid(false); }
+
+void test_rounded_end_and_sides_with_bounded_curves_slid() { check_rounded_end_and_sides_slid(true); }
 
 // Turned on the block about an upright axis beside it, and tilted about a
 // level axis through its middle: in one step as in small ones.
@@ -1801,6 +1908,9 @@ void move_faces_tests() {
   guarded("test_boss_side_moved_on_a_block", test_boss_side_moved_on_a_block);
   guarded("test_moves_that_change_the_faces", test_moves_that_change_the_faces);
   guarded("test_filleted_boss_moved_past_its_corners", test_filleted_boss_moved_past_its_corners);
+  guarded("test_rounded_end_and_sides_slid", test_rounded_end_and_sides_slid);
+  guarded("test_rounded_end_and_sides_with_bounded_curves_slid",
+          test_rounded_end_and_sides_with_bounded_curves_slid);
   guarded("test_filleted_boss_turned", test_filleted_boss_turned);
   guarded("test_filleted_boss_moved_off_its_block", test_filleted_boss_moved_off_its_block);
   guarded("test_end_moved_across_a_step", test_end_moved_across_a_step);

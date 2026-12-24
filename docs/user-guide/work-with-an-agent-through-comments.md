@@ -88,3 +88,71 @@ own, reply and mark them addressed (with a note of what it did), but its
 resolve is refused, so every change an agent makes waits for your check.
 **Preferences › AI Assistants › Agents may resolve comments** lets an
 agent resolve them itself, without marking them addressed first.
+
+## Instructions for AI assistants and what they may read
+
+Write down once how AI assistants should work on your designs, the way a
+software project keeps notes for its agents: conventions, design intent,
+working practices ("use metric fasteners, M6 where possible", "keep a
+draft of at least 2 degrees").
+
+- **Project Instructions** apply to every design of a project: Project
+  Settings › *Project instructions for AI assistants* › **Edit
+  Instructions…**. They are saved as a version of the project, so
+  everyone working on it sees them.
+- **Design Instructions** go with one design, also one in no project:
+  **File › Design Instructions…**. Undo takes an edit back.
+
+Both are Markdown, written in **Write** and checked in **Preview**. They
+guide an assistant; your request in the chat or the comments you ask it
+to handle say what to do.
+
+**Nothing is read before you approve it.** Instructions, comments,
+replies, resolutions and comment images can come from anyone who worked
+on the design, and text can try to steer an assistant. MitCad gives an
+assistant (the chat panel's or one connected over MCP) only what you
+approved on this computer, piece by piece:
+
+1. When something waits, the message band says **AI assistant content
+   waiting for your review: …** with what it is: instructions, comments,
+   replies, resolutions and images. **Review Content…** opens the review;
+   **Ignore** hides the notice until something else waits.
+2. **File › Review AI Assistant Content…** lists every piece with its
+   status and its text. A comment's or a reply's images are shown under
+   the text; click one to see it whole. They are shared with the text, so
+   look at them before you approve. Check the ones you want an assistant
+   to read and **Approve Checked**; **Revoke Checked** takes an approval
+   back. Changed text waits for review again and shows what you approved
+   before. Moving or editing geometry keeps your approvals.
+3. When you write instructions, a comment or a reply yourself, **Share
+   with AI assistants** approves it as you save it.
+4. The chat's **Instructions** button shows which instructions the agent
+   gets.
+
+Your approvals stay on this computer, for you alone: they are never
+saved in the design or the project, and never published. A revocation
+stops what MitCad sends from then on, but cannot take back what an
+assistant already read. An assistant that reads your files itself (with
+a shell or file tool) sees everything in them, approved or not.
+
+**MitCad Cloud.** Publish Design to MitCad Cloud offers **Include the
+project's instructions** and **Include the design's instructions**, both
+unchecked, with **Preview…** of exactly what goes; what you leave out is
+not in the copy. When you open a MitCad Cloud project or design whose
+instructions were written elsewhere, also from a link, MitCad asks first:
+
+- **Preview Instructions…** shows the texts.
+- **Open Without AI Instructions** keeps the project's instructions and
+  the design's own from AI assistants in the design you open, also when
+  you approved them before. Other designs of the project stay as they
+  are. When you open a whole project, it does so in each of its designs
+  that is not open already; the dialog says so. The files do not change.
+  Choose **Enable Instructions** in the review to allow them again in a
+  design.
+- **Open** opens it as it is: the instructions still wait for your
+  review.
+- **Cancel** opens nothing.
+
+**Without the application.** On a computer without a screen, `mitcad-cli
+ai-content` lists, shows, approves and revokes the same pieces at a
+terminal ([the command line](command-line.md)).

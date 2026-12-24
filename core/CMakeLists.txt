@@ -34,7 +34,18 @@ endif()
 if(WIN32)
   target_link_libraries(mitcad_ffi INTERFACE bcrypt)
 elseif(APPLE)
-  target_link_libraries(mitcad_ffi INTERFACE "-framework Security" "-framework CoreFoundation")
+  # The simulation GPU backend adds wgpu's Metal and display dependencies
+  # to the Rust archive. Every C++ consumer needs these, including tests.
+  target_link_libraries(mitcad_ffi INTERFACE
+    "-framework Security" "-framework CoreFoundation" "-framework Foundation"
+    "-framework CoreGraphics" "-framework Metal")
+  # The large Rust archive can put DWARF entries beyond the compact unwind
+  # table's 16 MiB offset limit. The linker retains DWARF unwind information.
+  include(CheckLinkerFlag)
+  check_linker_flag(CXX "LINKER:-no_warn_eh_frame_too_large" MITCAD_LINKER_HAS_NO_WARN_EH_FRAME_TOO_LARGE)
+  if(MITCAD_LINKER_HAS_NO_WARN_EH_FRAME_TOO_LARGE)
+    target_link_options(mitcad_ffi INTERFACE "LINKER:-no_warn_eh_frame_too_large")
+  endif()
 endif()
 
 # C++ side of the bridges: the generated mitcad_bridge/*.h and the adapters
@@ -78,6 +89,8 @@ corrosion_add_cxxbridge(mitcad_bridge CRATE mitcad_ffi_bridges_sources FILES
   kernel/cancel.rs
   # Automatic updates (mitcad#9).
   update.rs
+  # A trial package's identity (mitcad#5973).
+  appinfo.rs
   # Triangle meshes for 3D printing (3MF export, mitcad#13).
   kernel/mesh.rs
   # The process's memory against its limits (mitcad#80).
@@ -205,7 +218,13 @@ corrosion_add_cxxbridge(mitcad_bridge CRATE mitcad_ffi_bridges_sources FILES
   # Wrap Body: bodies bent round an axis (mitcad#5024).
   kernel/wrap_body.rs
   # Face sets: the edges of a set of a body's faces (mitcad#5629).
-  kernel/face_set.rs)
+  kernel/face_set.rs
+  # Flat layers united in their plane: a board's copper (mitcad#5994).
+  kernel/flat_union.rs
+  # Surface types of faces: Surface Type Analysis (mitcad#5960).
+  kernel/surface_types.rs
+  # Flatten: faces laid flat as one net (mitcad#6260).
+  kernel/flatten.rs)
 target_sources(mitcad_bridge PRIVATE
   cpp/bridge/boolean.cpp
   cpp/bridge/boolean.hpp
@@ -521,6 +540,20 @@ target_sources(mitcad_bridge PRIVATE
 # The check before mitcad-cli replaces a design file (mitcad#5703).
 target_sources(mitcad_bridge PRIVATE
   cpp/bridge/design_write_guard.hpp)
+# Flat layers united in their plane: a board's copper (mitcad#5994).
+target_sources(mitcad_bridge PRIVATE
+  cpp/bridge/flat_union.cpp
+  cpp/bridge/flat_union.hpp)
+
+# Surface types of faces: Surface Type Analysis (mitcad#5960).
+target_sources(mitcad_bridge PRIVATE
+  cpp/bridge/surface_types.cpp
+  cpp/bridge/surface_types.hpp)
+
+# Flatten: faces laid flat as one net (mitcad#6260).
+target_sources(mitcad_bridge PRIVATE
+  cpp/bridge/flatten.cpp
+  cpp/bridge/flatten.hpp)
 target_include_directories(mitcad_bridge PUBLIC cpp)
 # What corrosion_add_cxxbridge links for a CRATE that Corrosion imported
 # (mitcad#792): the bridge with the Rust library, both ways.
@@ -567,6 +600,11 @@ set_property(TARGET mitcad_bridge PROPERTY LINK_INTERFACE_MULTIPLICITY 3)
 target_link_libraries(mitcad_bridge PRIVATE mitcad_geometry_analysis)
 # Import and export of files (kernel/exchange.rs).
 target_link_libraries(mitcad_bridge PRIVATE mitcad_geometry_io)
+# The Rust library, the bridge and the geometry layers as one shared library
+# for the test programs and mitcad-cli (mitcad#2042, cmake/SharedCore.cmake).
+if(MITCAD_SHARED_CORE)
+  mitcad_add_shared_core()
+endif()
 
 if(BUILD_TESTING)
   # The bridge's C++ tests in one bundle (mitcad#2497, cmake/TestBundles.cmake):
@@ -733,7 +771,7 @@ if(BUILD_TESTING)
   # (cargo-tests.cmake), at the same time, and core.doctests and
   # core.doctests_release run the documentation tests.
   #
-  # mitcad_cargo_test(<name> <package> [RELEASE] [PARTS <part> <filter>...]):
+  # mitcad_cargo_test(<name> <package> [RELEASE] [READS <path>...] [PARTS <part> <filter>...]):
   # the ctest <name> runs the package's tests (RELEASE: optimised; the
   # tests of an integration test binary, tests/<group>/main.rs and its
   # modules, each in a process of its own, mitcad#2496). With
@@ -741,8 +779,28 @@ if(BUILD_TESTING)
   # <name>.rest the others, and <name>.parts checks that the parts together
   # hold each of the package's tests exactly once (a new module goes to the
   # rest until it gets a part of its own).
+  # READS: what the tests open at run time outside core/ (through
+  # CARGO_MANIFEST_DIR), relative to the repository's root, as the tests'
+  # REQUIRED_FILES: a scoped check then runs them when such a file alone
+  # changed (tools/ctest-fingerprints.py, which finds include_str! by
+  # itself; mitcad#6474). A folder counts with every file under it but its
+  # Markdown documents, which <folder>/*.md names. The light check
+  # crate-reads finds a read that is not declared here.
   function(mitcad_cargo_test name package)
-    cmake_parse_arguments(PARSE_ARGV 2 arg "RELEASE" "" "PARTS")
+    cmake_parse_arguments(PARSE_ARGV 2 arg "RELEASE" "" "PARTS;READS")
+    set(reads)
+    foreach(read IN LISTS arg_READS)
+      set(found "${PROJECT_SOURCE_DIR}/${read}")
+      if(read MATCHES "[*]")
+        file(GLOB found CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/${read}")
+      elseif(NOT EXISTS "${found}")
+        set(found)
+      endif()
+      if(NOT found)
+        message(FATAL_ERROR "mitcad_cargo_test(${name}): READS ${read} does not exist")
+      endif()
+      list(APPEND reads ${found})
+    endforeach()
     set(profile debug)
     if(arg_RELEASE)
       set(profile release)
@@ -771,14 +829,19 @@ if(BUILD_TESTING)
       list(APPEND tests ${name}.rest ${name}.parts)
     endif()
     set_tests_properties(${tests} PROPERTIES FIXTURES_REQUIRED cargo_tests_${profile})
+    if(reads)
+      set_tests_properties(${tests} PROPERTIES REQUIRED_FILES "${reads}")
+    endif()
   endfunction()
 
-  mitcad_cargo_test(core.model mitcad-model)
+  mitcad_cargo_test(core.model mitcad-model
+    READS app/browser/DocumentSnapshot.hpp tools/libraries/profiles/linear-belts.json)
   # The general sketch below the model's core (mitcad#780).
   mitcad_cargo_test(core.sketch mitcad-sketch)
   # The Kernel trait and the base data below the model, and the mock
   # kernel's crate (mitcad#777).
-  mitcad_cargo_test(core.model_base mitcad-model-base)
+  mitcad_cargo_test(core.model_base mitcad-model-base
+    READS app/framework/ModelMessageTemplates.cpp docs/user-guide/*.md)
   mitcad_cargo_test(core.model_testkit mitcad-model-testkit)
   # The JSON api above the model (mitcad#777).
   mitcad_cargo_test(core.model_api mitcad-model-api)
@@ -790,7 +853,8 @@ if(BUILD_TESTING)
   # core.model.files-designs.
   # The model's tests through the JSON api, a small crate per area
   # (mitcad#777, core/model-tests/README.md).
-  mitcad_cargo_test(core.model.api mitcad-model-tests-api)
+  mitcad_cargo_test(core.model.api mitcad-model-tests-api
+    READS tools/cli/tests tools/ui-scripts/drafting-dynamic-door.dxf)
   mitcad_cargo_test(core.model.appearance mitcad-model-tests-appearance)
   mitcad_cargo_test(core.model.analysis mitcad-model-tests-analysis)
   mitcad_cargo_test(core.model.sketch mitcad-model-tests-sketch)
@@ -804,7 +868,7 @@ if(BUILD_TESTING)
   mitcad_cargo_test(core.model.links mitcad-model-tests-links)
   mitcad_cargo_test(core.model.drawing mitcad-model-tests-drawing)
   mitcad_cargo_test(core.model.drawing-views mitcad-model-tests-drawing-views)
-  mitcad_cargo_test(core.model.print mitcad-model-tests-print)
+  mitcad_cargo_test(core.model.print mitcad-model-tests-print READS tools/libraries/print-library)
   mitcad_cargo_test(core.model.files mitcad-model-tests-files)
   mitcad_cargo_test(core.model.build-frames mitcad-model-tests-build-frames)
   mitcad_cargo_test(core.model.build-timber mitcad-model-tests-build-timber)
@@ -880,7 +944,8 @@ if(BUILD_TESTING)
   mitcad_cargo_test(core.import-appearances mitcad-import-appearances)
   # The imports' crates split from mitcad-import (mitcad#775): what they
   # share, IFC, .rvt (its corpus tests read MITCAD_RVT_CORPUS and skip
-  # without it) and FreeCAD documents, with the mock kernel.
+  # without it; one test per project, which reads it once and runs every
+  # check of it, mitcad#6058) and FreeCAD documents, with the mock kernel.
   mitcad_cargo_test(core.import-base mitcad-import-base)
   mitcad_cargo_test(core.import-ifc mitcad-import-ifc)
   mitcad_cargo_test(core.import-rvt mitcad-import-rvt)
@@ -913,7 +978,7 @@ if(BUILD_TESTING)
   if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/vcs/src/tests/locks.rs")
     list(APPEND vcs_parts locks tests::locks::)
   endif()
-  mitcad_cargo_test(core.vcs mitcad-vcs PARTS ${vcs_parts})
+  mitcad_cargo_test(core.vcs mitcad-vcs READS tools/libraries/profiles/timber-fasteners.json PARTS ${vcs_parts})
 
   # The zip container shared by the .f3d and .FCStd readers, and the
   # FreeCAD reader on hand-made documents (no OCCT).
@@ -993,7 +1058,9 @@ if(BUILD_TESTING)
   # The test runner's scheduling, profiles and parsers (tools/testrun,
   # mitcad#790); its `runs` tests run the runner on a build tree of their
   # own through this build's ctest and cmake (mitcad#2614).
-  mitcad_cargo_test(tools.testrun mitcad-testrun)
+  mitcad_cargo_test(tools.testrun mitcad-testrun
+    READS cmake/TestTimeScale.cmake cmake/MacTestScheduling.cmake cmake/MacUiTests.cmake
+          tools/test-macos.sh tools/test-macos-test-resources.py)
   set_property(TEST tools.testrun APPEND PROPERTY ENVIRONMENT
                "MITCAD_TESTRUN_CTEST=${CMAKE_CTEST_COMMAND}" "MITCAD_TESTRUN_CMAKE=${CMAKE_COMMAND}")
   # Its time scale test configures a project of its own with this build's
@@ -1019,8 +1086,10 @@ if(BUILD_TESTING)
   # linked; skipped without the variable (docs/cam.md, "Simulation and
   # checks"). The LinuxCNC turning post's programs through LinuxCNC's
   # stand-alone interpreter (MITCAD_LINUXCNC_SIM, mitcad#2425,
-  # core/cam/tests/sim/linuxcnc_lathe_sim.rs), the same way.
-  foreach(sim grbl grblhal linuxcnc)
+  # core/cam/tests/sim/linuxcnc_lathe_sim.rs), the same way. grblhal_long
+  # runs grblHAL's long programs, twice a day (tools/test-categories.tsv,
+  # mitcad#6058).
+  foreach(sim grbl grblhal linuxcnc grblhal_long)
     add_test(NAME core.cam_${sim}_sim
       COMMAND "${CMAKE_COMMAND}" "-DLIST=${CMAKE_CURRENT_BINARY_DIR}/cargo-test/tests-debug.tsv"
               "-DTEST_NAME=core.cam_${sim}_sim"
@@ -1035,15 +1104,67 @@ if(BUILD_TESTING)
   mitcad_cargo_test(core.serp mitcad-serp)
   # MitCad Cloud projects (mitcad#1957; no OCCT): the client against the
   # in-process stand-in for the service, on 127.0.0.1.
-  mitcad_cargo_test(core.cloud mitcad-cloud)
+  # Its settings catalogue is held against every source of the application.
+  mitcad_cargo_test(core.cloud mitcad-cloud READS app)
   # The time scale of a slower machine for the tests that check their own
   # speed (mitcad#2683; MITCAD_TEST_TIME_SCALE, set and unset).
   mitcad_cargo_test(core.test_time mitcad-test-time)
+  # The finite element solver (mitcad#1335; no OCCT, no kernel): tet10
+  # meshes built in the tests, a constant-stress patch, a cantilever and a
+  # thick tube against beam theory and Lamé, loads against reactions, load
+  # cases, the pre-check's messages, the direct and iterative solvers.
+  # Topology optimisation's benchmarks against the published values and its
+  # manufacturing constraints (tests/topology/benchmarks.rs and
+  # constraints.rs, mitcad#4810) run full optimisations: minutes each in a
+  # debug build, more than the default timeout together. They are parts of
+  # their own with a longer timeout, beside the rest; ctest runs the parts
+  # at the same time.
+  mitcad_cargo_test(core.fea mitcad-fea
+    PARTS topology_benchmarks benchmarks:: topology_constraints constraints::)
+  set_tests_properties(core.fea.topology_benchmarks core.fea.topology_constraints PROPERTIES TIMEOUT 3600)
+  # The analysis mesher (mitcad#2630; no OCCT, no kernel): boxes and tubes
+  # meshed into valid tet10 with their faces, edges and vertices, surfaces
+  # refused in words, the cantilever and Lamé's tube solved on generated
+  # meshes, and FieldCraft's linear static verification cases on our solver.
+  mitcad_cargo_test(core.tetmesh mitcad-tetmesh
+    READS third_party/fieldcraft)
+  # The test flight of a model aircraft (mitcad#6077; no OCCT, no kernel):
+  # the equations against closed solutions, two published aircraft's
+  # motions, wings against the lifting line and past stall, a glider that is
+  # balanced and one that is not, the clock, scripts, wind and a propeller.
+  mitcad_cargo_test(core.flight mitcad-flight)
+  # The GPU against the CPU on a real adapter (mitcad#3882): the two
+  # crates' GPU comparisons with MITCAD_FEA_REQUIRE_GPU set, so that a
+  # machine meant to have an adapter fails when it has none; the variable
+  # is found on a Linux machine with a Vulkan driver (mitcad#5694), else
+  # the test is skipped plainly (core/fea/gpu-check.cmake). Each
+  # comparison's adapter and largest relative difference go into the
+  # record fea-gpu-record.md beside, with the verdict (criterion 4 on a
+  # hardware adapter, or only a check of the GPU code on an emulated one).
+  # here-only: the cluster nodes have no Vulkan driver, so the test runs on
+  # the machine of the run, which may have an adapter.
+  add_test(NAME core.fea_gpu
+    COMMAND "${CMAKE_COMMAND}" "-DLIST=${CMAKE_CURRENT_BINARY_DIR}/cargo-test/tests-debug.tsv"
+            "-DRUNNER=${CMAKE_CURRENT_SOURCE_DIR}/cargo-tests.cmake"
+            "-DRECORD=${CMAKE_CURRENT_BINARY_DIR}/fea-gpu-record.md"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/fea/gpu-check.cmake")
+  set_tests_properties(core.fea_gpu PROPERTIES FIXTURES_REQUIRED cargo_tests_debug
+    SKIP_REGULAR_EXPRESSION "the GPU comparison on a real adapter: skipped" TIMEOUT 1500
+    LABELS here-only)
+  # The rules of that check without a GPU: when it is skipped, what it
+  # requires of a machine and what its verdict counts (mitcad#5694).
+  add_test(NAME core.fea_gpu_rules
+    COMMAND "${CMAKE_COMMAND}" "-DWORK=${CMAKE_CURRENT_BINARY_DIR}/fea-gpu-rules"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/fea/gpu-check-test.cmake")
 
   # The .kicad_pcb reader (mitcad#2648; no OCCT): the sample board's
   # outline, holes, footprints, copper and silkscreen, the older format,
   # the 3D models' paths.
   mitcad_cargo_test(core.pcb mitcad-pcb)
+  # The mean-line pump calculation (mitcad#6075; no OCCT, no kernel): closed
+  # solutions and the affinity laws, ten measured pumps, impellers built from
+  # known numbers and read back, each refusal's words.
+  mitcad_cargo_test(core.pump mitcad-pump)
 
   # The XT reader (mitcad#2929; no OCCT): the base schema, embedded schema
   # differences, damaged data, its test bodies converted to the neutral
@@ -1093,6 +1214,9 @@ if(BUILD_TESTING)
   # the sides found by their names; moved from the bridges' crate, which
   # has no test binary (mitcad#4444).
   mitcad_cargo_test(core.import-sldprt mitcad-import-sldprt)
+  # The steps and the stop of a long read (mitcad#6090; no OCCT): the count,
+  # the end of a stopped read and of its threads.
+  mitcad_cargo_test(core.reading mitcad-reading)
   # The plain 2D geometry below the sketch (mitcad#4730; no OCCT): curves,
   # intersections, conics, Extend to Meet's meeting points, offsets and
   # corner fillets, with the unit tests that moved with them.
@@ -1101,6 +1225,40 @@ if(BUILD_TESTING)
   # chunks, tokens, spatial index and queries (a million entities among
   # them), the entities, tables and the chunked saved form.
   mitcad_cargo_test(core.drafting mitcad-drafting)
+  # A trial package's identity file (mitcad#5973; no OCCT): each field
+  # checked, a bad file refused as a whole, the version and the stored name
+  # it gives the process.
+  mitcad_cargo_test(core.appinfo mitcad-appinfo)
+  # The parts the solvers share (mitcad#6076; no OCCT): the GPU as they open
+  # it, and grids of cells over triangle surfaces.
+  mitcad_cargo_test(core.gpu mitcad-gpu)
+  mitcad_cargo_test(core.voxel mitcad-voxel)
+  # Airfoil sections and propellers (mitcad#6074; no OCCT, no kernel):
+  # outlines cut from triangles, section data against NACA reports 586 and
+  # 626, thrust and torque against the actuator disk, a second formulation
+  # and measured rotors, blades read back off modelled ones. The measured
+  # propellers need MITCAD_PROPELLER_DATA.
+  mitcad_cargo_test(core.airfoil mitcad-airfoil)
+  mitcad_cargo_test(core.propeller mitcad-propeller)
+  # The airflow solver (mitcad#6076; no OCCT, no kernel): exact flows, the
+  # sliding lid, the rod in a channel and the sphere against their
+  # published values. The long benchmarks need MITCAD_FLOW_BENCHMARKS.
+  mitcad_cargo_test(core.flow mitcad-flow)
+  # Its GPU steps against the CPU's on a real adapter, as core.fea_gpu.
+  add_test(NAME core.flow_gpu
+    COMMAND "${CMAKE_COMMAND}" "-DLIST=${CMAKE_CURRENT_BINARY_DIR}/cargo-test/tests-debug.tsv"
+            "-DRUNNER=${CMAKE_CURRENT_SOURCE_DIR}/cargo-tests.cmake"
+            "-DTEST_NAME=core.flow_gpu" -DPACKAGE=mitcad-flow -DFILTER=gpu_backend::
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/fea/gpu-check.cmake")
+  set_tests_properties(core.flow_gpu PROPERTIES FIXTURES_REQUIRED cargo_tests_debug
+    SKIP_REGULAR_EXPRESSION "the GPU comparison on a real adapter: skipped" TIMEOUT 600
+    LABELS here-only)
+  # Aerodynamics of a model aircraft (mitcad#6073; no OCCT, no kernel): the
+  # vortex lattice against closed solutions and a textbook's wing, coupled
+  # to section data against measured wings (SERI/STR-217-2559, NACA TN
+  # 1270), balance, stability, stall and refusals of a glider, its surfaces
+  # read off triangles.
+  mitcad_cargo_test(core.aero mitcad-aero)
 
   # The fixtures that build the test binaries, and the documentation tests
   # (cargo with the fixture's packages, so that it builds nothing again).

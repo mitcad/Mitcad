@@ -3,8 +3,8 @@
 # Preferences > Restore Defaults (mitcad#1887, GitHub mitcad/Mitcad#357) in
 # the build VM, as tools/ui-preferences-restore-test.sh on Linux: the shared
 # steps tools/ui-scripts/preferences-restore.mitcad-ui on a new design.
-# Preferences changed on Display, General and Sketch; Restore Defaults >
-# Current Group on Display, confirmed, puts only Display back to its
+# Preferences changed on 3D View, General and Sketch; Restore Defaults >
+# Current Group on 3D View, confirmed, puts only 3D View back to its
 # defaults (shown at once and saved, the other pages keep their changes);
 # > All Settings, confirmed, puts every page back, while a recent file and a
 # library source stay.
@@ -27,13 +27,13 @@ if ($null -ne $exitCode -and "$exitCode" -ne '' -and $exitCode -ne 0) {
 }
 Ui-ExpectLog 'Orientation cube size 100 %' 'Cancel put the orientation cube size back (mitcad#2071)'
 if ("$(Ui-LogText)".Contains('Preferences: orientation cube size ')) { Ui-Fail 'the cancelled cube size was saved' }
-Ui-ExpectLog 'Preferences: small circles full' 'preferences changed on Display'
+Ui-ExpectLog 'Preferences: small circles full' 'preferences changed on 3D View'
 Ui-ExpectLog 'Preferences: click adds to the selection in sketches on' 'and on Sketch'
-Ui-ExpectLog 'Preferences restore defaults asked: Restore the defaults of the Display settings?' 'Current Group asks first, naming the page'
+Ui-ExpectLog 'Preferences restore defaults asked: Restore the defaults of the 3D View settings?' 'Current Group asks first, naming the page'
 Ui-ExpectLog 'Kept: recent files, library sources and fetched libraries, favorites, window sizes and places' 'the question says what is kept'
-Ui-ExpectLog 'Preferences: restore defaults, current group: display' 'Display back to its defaults'
+Ui-ExpectLog 'Preferences: restore defaults, current group: view3d' '3D View back to its defaults'
 Ui-ExpectLog 'Preferences restore defaults asked: Restore the defaults of all settings?' 'All Settings asks first'
-Ui-ExpectLog 'Preferences: restore defaults, all settings: general, navigation, display' 'every page back to its defaults'
+Ui-ExpectLog 'Preferences: restore defaults, all settings: appearance, view3d, browser, graphics, general, design' 'every page back to its defaults'
 Ui-ExpectLog 'TestDriver: done' 'the pages show the defaults, the store holds them, a recent file and a library source stay'
 Ui-StopApp
 Write-Host 'PASS: Preferences Restore Defaults'

@@ -18,7 +18,8 @@ pub use mitcad_model_base::internal::*;
 pub mod build {
     pub use crate::build::geometry::*;
     pub use crate::build::part_info::{
-        PartInfo, TypedSection, designation, part_number, part_values, typed_section,
+        PartInfo, TypedSection, designation, has_text_options, part_number, part_option_values,
+        part_row, part_values, typed_section,
     };
     pub use crate::build::{round, value_in};
 }

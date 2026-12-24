@@ -147,7 +147,7 @@ QString draftLineweightName(int weight) {
   default:
     break;
   }
-  return DraftLayerList::tr("%1 mm").arg(QString::number(weight / 100.0, 'f', 2));
+  return DraftLayerList::tr("%1\u00a0mm").arg(QString::number(weight / 100.0, 'f', 2));
 }
 
 QString draftLinetypeName(const QString& name) {

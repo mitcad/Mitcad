@@ -357,6 +357,10 @@ wait-log '^Command Sweep cancelled' 20
 wait-idle
 
 # --- Pipe along the spline (Sketch1 c1)
+# Each Pipe waits for its path's preview before the size is typed: that
+# preview's message box (the elliptical arc's bend warning) scrolls the panel,
+# and a type-in aimed before the scroll clicked the Operation box instead
+# (mitcad#5993, on the driver's default tick).
 mark
 command solid.pipe
 expect-log '^Command Pipe started'
@@ -365,6 +369,7 @@ wait-idle
 mark
 click-logged '^Sketch entity F1/c1 at '
 wait-log '^Pipe Path: 1 sketch curve \[sketch curve c1 of F1\]' 30
+wait-log '^Preview Pipe: ok' 60
 wait-idle 60
 mark
 type-in '^Panel Pipe input size at ' '1 mm'
@@ -384,6 +389,8 @@ wait-idle
 mark
 click-logged '^Sketch entity F2/c1 at '
 wait-log '^Pipe Path: 1 sketch curve \[sketch curve c1 of F2\]' 30
+wait-log '^Preview Pipe: ok, warning: ' 60
+wait-log '^Panel Pipe message revealed: ' 30
 wait-idle 60
 mark
 type-in '^Panel Pipe input size at ' '1 mm'
@@ -403,6 +410,7 @@ wait-idle
 mark
 click-logged '^Sketch entity F3/c1 at '
 wait-log '^Pipe Path: 1 sketch curve \[sketch curve c1 of F3\]' 30
+wait-log '^Preview Pipe: ok' 60
 wait-idle 60
 mark
 type-in '^Panel Pipe input size at ' '1 mm'
@@ -422,6 +430,7 @@ wait-idle
 mark
 click-logged '^Sketch entity F4/c9 at '
 wait-log '^Pipe Path: 1 sketch curve \[sketch curve c9 of F4\]' 30
+wait-log '^Preview Pipe: ok' 60
 wait-idle 60
 mark
 type-in '^Panel Pipe input size at ' '1 mm'
@@ -441,6 +450,7 @@ wait-idle
 mark
 click-logged '^Sketch entity F5/c5 at '
 wait-log '^Pipe Path: 1 sketch curve \[sketch curve c5 of F5\]' 30
+wait-log '^Preview Pipe: ok' 60
 wait-idle 60
 mark
 type-in '^Panel Pipe input size at ' '1 mm'

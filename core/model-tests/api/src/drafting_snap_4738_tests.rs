@@ -239,3 +239,144 @@ fn the_drawing_query_gives_the_toggles_and_a_toggle_keeps_the_running_command() 
     assert_eq!(t["object_snaps"], false, "{t}");
     assert_eq!(t["ortho"], false, "{t}");
 }
+
+// --- The Origin snap (mitcad#5932) ----------------------------------------------
+
+/// A design with one drawing, D1, with nothing drawn.
+fn empty_drawing() -> Document<MockKernel> {
+    let mut doc = Document::new(MockKernel::default());
+    command(&mut doc, json!({"cmd": "add_drawing", "size": "A3"}));
+    doc
+}
+
+/// The `LINE`s of D1's model space, as start and end.
+fn lines_of(doc: &Document<MockKernel>) -> Vec<([f64; 2], [f64; 2])> {
+    let r = query(
+        doc,
+        json!({"query": "drafting_query", "drawing": "D1",
+               "window": [[-1000, -1000], [1000, 1000]]}),
+    );
+    let xy = |v: &Value| {
+        let p = v.as_array().unwrap_or_else(|| panic!("{v}"));
+        [p[0].as_f64().unwrap(), p[1].as_f64().unwrap()]
+    };
+    r["entities"]
+        .as_array()
+        .unwrap_or_else(|| panic!("{r}"))
+        .iter()
+        .filter(|e| e["type"] == "LINE")
+        .map(|e| (xy(&e["start"]), xy(&e["end"])))
+        .collect()
+}
+
+#[test]
+fn the_origin_snaps_in_a_new_drawing_and_a_click_there_gives_it_exactly() {
+    let mut doc = empty_drawing();
+    let snaps = query(&doc, json!({"query": "drawing", "drawing": "D1"}))["drafting_snaps"].clone();
+    assert!(
+        snaps["running"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("origin")),
+        "{snaps}"
+    );
+    let r = typed(&mut doc, "l");
+    assert_eq!(r["command"], "line", "{r}");
+    let r = snap_at(&doc, [0.4, -0.3], 1.0);
+    assert_eq!(r["snap"], "origin", "{r}");
+    assert_eq!(r["hint"], "Origin", "{r}");
+    assert_eq!(point(&r), [0.0, 0.0], "{r}");
+    click(&mut doc, point(&r));
+    typed(&mut doc, "10,5");
+    typed(&mut doc, "");
+    assert_eq!(lines_of(&doc), vec![([0.0, 0.0], [10.0, 5.0])]);
+    // Away from it: nothing.
+    let r = snap_at(&doc, [3.0, 3.0], 1.0);
+    assert!(r.get("snap").is_none(), "{r}");
+
+    // The line's end on the origin is the line's snap now.
+    let r = snap_at(&doc, [0.2, -0.3], 1.0);
+    assert_eq!(r["snap"], "endpoint", "{r}");
+    assert_eq!(point(&r), [0.0, 0.0], "{r}");
+
+    // A moved and turned UCS, in a drawing with nothing drawn: its origin
+    // and the world's.
+    let mut doc = empty_drawing();
+    typed(&mut doc, "ucs");
+    typed(&mut doc, "20,10");
+    typed(&mut doc, "@10<30");
+    let r = snap_at(&doc, [20.4, 9.8], 1.0);
+    assert_eq!(r["snap"], "origin", "{r}");
+    assert!(near(point(&r), [20.0, 10.0]), "{r}");
+    let r = snap_at(&doc, [0.2, -0.3], 1.0);
+    assert_eq!(r["snap"], "origin", "{r}");
+    assert_eq!(point(&r), [0.0, 0.0], "{r}");
+}
+
+#[test]
+fn ori_holds_the_origin_alone_for_the_next_click() {
+    let mut doc = drawing();
+    typed(&mut doc, "l");
+    let r = typed(&mut doc, "ori");
+    assert_eq!(r["prompt"]["snap"], "origin", "{r}");
+    // No end under ORI.
+    let r = snap_at(&doc, [99.0, 1.0], 3.0);
+    assert!(r.get("snap").is_none(), "{r}");
+    let r = snap_at(&doc, [0.5, 0.4], 1.0);
+    assert_eq!(r["snap"], "origin", "{r}");
+    click(&mut doc, point(&r));
+    // The click after: the running snaps again.
+    let r = snap_at(&doc, [99.0, 1.0], 3.0);
+    assert_eq!(r["snap"], "endpoint", "{r}");
+}
+
+#[test]
+fn resting_on_the_origin_acquires_it_for_tracking() {
+    let doc = empty_drawing();
+    let rest = |time: f64| {
+        query(
+            &doc,
+            json!({"query": "drafting_snap", "drawing": "D1", "at": [0.3, 0.3],
+                   "aperture": 1, "time": time}),
+        )
+    };
+    rest(10.0);
+    let r = rest(10.5);
+    assert_eq!(
+        r["acquired"],
+        json!([{"at": [0.0, 0.0], "snap": "origin"}]),
+        "{r}"
+    );
+    let r = snap_at(&doc, [7.0, 0.3], 1.0);
+    assert_eq!(r["guide"], "tracking", "{r}");
+    assert!(near(point(&r), [7.0, 0.0]), "{r}");
+}
+
+#[test]
+fn a_sheets_paper_space_snaps_to_its_own_ucs_origin() {
+    let mut doc = empty_drawing();
+    for text in ["ucs", "50,40", ""] {
+        let r = command(
+            &mut doc,
+            json!({"cmd": "drafting_command_line", "drawing": "D1", "sheet": 0,
+                   "input": {"input": "text", "text": text}}),
+        );
+        assert!(r.get("message").is_none(), "{text}: {r}");
+    }
+    let on_sheet = |at: [f64; 2]| {
+        query(
+            &doc,
+            json!({"query": "drafting_snap", "drawing": "D1", "sheet": 0, "at": at,
+                   "aperture": 1}),
+        )
+    };
+    let r = on_sheet([50.3, 40.2]);
+    assert_eq!(r["snap"], "origin", "{r}");
+    assert!(near(point(&r), [50.0, 40.0]), "{r}");
+    let r = on_sheet([0.2, 0.1]);
+    assert_eq!(r["snap"], "origin", "{r}");
+    assert_eq!(point(&r), [0.0, 0.0], "{r}");
+    // The model space keeps the world's.
+    let r = snap_at(&doc, [50.3, 40.2], 1.0);
+    assert!(r.get("snap").is_none(), "{r}");
+}

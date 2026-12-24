@@ -22,7 +22,7 @@ if [ "$#" != 2 ]; then
 fi
 ui_init "$1" "$2"
 UI_TIMEOUT=240
-MITCAD_TEST_INPUT=$here/ui-scripts/view-orthographic-faces.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$here/ui-scripts/view-orthographic-faces.mitcad-ui \
   MITCAD_LOG_ORIENTATION_CUBE=1 \
   ui_run_app view-orthographic-faces --ui=qt --no-native-dialogs --no-recovery --no-mcp
 ui_expect_log '[(]orthographic, perspective with orthographic faces[)]$' 'a cube face click gives an orthographic camera'

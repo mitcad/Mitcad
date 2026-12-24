@@ -1,16 +1,19 @@
 # SPDX-License-Identifier: MIT
 # The last steps of tools/ui-macos-plane-construction-colors-look-test.sh
-# (mitcad#4770), after every picture: the Display and the Sketch page with
+# (mitcad#4770; also of tools/ui-plane-construction-colors-look-test.sh on
+# Linux and tools/ui-windows-plane-construction-colors-look-test.ps1 on
+# Windows), after every picture: the 3D View and the Sketch page with
 # their new rows (Plane color, Construction curve color) within 1366 x 690,
 # what the smallest supported screen, 1366 x 768, shows below a title bar
 # and above a taskbar (docs/ui-conventions.md, Spacing; mitcad#25,
-# mitcad#3890). Last, so that a page too large fails the test with every
-# picture already saved.
+# mitcad#3890); on a smaller test desktop (Windows: 1024 x 768) their size
+# alone is checked (mitcad#6349). Last, so that a page too large fails the
+# test with every picture already saved.
 mark
-command tools.preferences.display
+command tools.preferences.view3d
 focus-dialog '^(Preferences|Settings)$'
 wait-idle
-reveal-widget planeColor
+dialog-reveal-widget planeColor
 expect-widget-whole planeColor
 expect-dialog-fits 1366 690
 key ${MITCAD_TEST_PREFERENCES_DONE}
@@ -21,7 +24,7 @@ mark
 command tools.preferences.sketch
 focus-dialog '^(Preferences|Settings)$'
 wait-idle
-reveal-widget constructionColor
+dialog-reveal-widget constructionColor
 expect-widget-whole constructionColor
 expect-dialog-fits 1366 690
 key ${MITCAD_TEST_PREFERENCES_DONE}

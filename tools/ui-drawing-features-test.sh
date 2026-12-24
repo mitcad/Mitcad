@@ -70,19 +70,7 @@ EOF
 "$CLI" run "$WORK/plate.json" --save "$FILE" > "$WORK/cli.log" 2>&1 ||
   { cat "$WORK/cli.log"; ui_fail "mitcad-cli"; }
 
-# sheet_at x y: the screen position of a sheet point (mm), from the last
-# "Drawing sheet view x0,y0 x1,y1 x2,y2" (where the sheet points (0, 0),
-# (100, 0) and (0, 100) are in the window).
-sheet_at() {
-  local view
-  view=$(grep -o "Drawing sheet view [-0-9,]* [-0-9,]* [-0-9,]*" "$UI_LOG" | tail -1)
-  [ -n "$view" ] || ui_fail "the app did not log the drawing's sheet"
-  awk -v view="$view" -v x="$1" -v y="$2" -v wx="$X" -v wy="$Y" -v s="$UI_SCALE" 'BEGIN {
-    split(view, part, " "); split(part[4], o, ","); split(part[5], a, ","); split(part[6], b, ",")
-    px = o[1] + (a[1] - o[1]) * x / 100 + (b[1] - o[1]) * y / 100
-    py = o[2] + (a[2] - o[2]) * x / 100 + (b[2] - o[2]) * y / 100
-    printf "%d %d\n", wx + px * s + 0.5, wy + py * s + 0.5 }'
-}
+sheet_at() { ui_sheet_at "$@"; }
 # sheet_click x y [button]: a click at a sheet point (mm), apart in time
 # from a click just before near it (ui_apart: Qt would make the two a
 # double-click).
@@ -456,10 +444,11 @@ no_refusal
 annotations_drawn | grep -qF "1 = 60.0" || ui_fail "the dimension does not follow the view: $(annotations_drawn)"
 echo "ok   the dimension still measures the plate: $(annotations_drawn)"
 # The view's menu: a quarter turn back. A free place of the turned view
-# (167, 143 turned a quarter about its middle).
+# (167, 143 turned a quarter about its middle), on the plate's face: Hide
+# Body first (mitcad#6258), no edge near for Edit Line….
 ui_mark
 ui_step "right-click the view"             sheet_click 167 157 3
-ui_expect_new "Context menu: Projected View | Auxiliary View | Section View | Detail View | Break | Rotate 90° Left | Rotate 90° Right" "the view's menu"
+ui_expect_new "Context menu: Hide Body | Projected View | Auxiliary View | Section View | Detail View | Break | Rotate 90° Left | Rotate 90° Right" "the view's menu"
 ui_step "choose Rotate 90° Right"          ui_menu_choose "Rotate 90° Right"
 ui_expect_new '"rotation":0' "turned back"
 no_refusal

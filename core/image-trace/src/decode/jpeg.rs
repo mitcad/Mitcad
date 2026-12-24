@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: MIT
-//! Baseline JPEG files (ITU T.81, sequential Huffman coding, 8-bit
+//! Baseline and progressive JPEG files (ITU T.81, Huffman coding, 8-bit
 //! samples): only the first component (the luma, or the grey of a grey
 //! image) is transformed back to pixels; the others are read past.
-//! Restart markers are followed. Progressive, lossless, arithmetic-coded,
-//! 12-bit and four-component (CMYK) files are refused in words.
+//! Restart markers are followed. A progressive file's scans (mitcad#6169)
+//! are gathered into the first component's coefficients, transformed at the
+//! end. Lossless, arithmetic-coded, 12-bit and four-component (CMYK) files
+//! are refused in words.
 
 use super::check_size;
 use crate::grey::Grey;
@@ -17,6 +19,9 @@ const ZIGZAG: [usize; 64] = [
 
 const SHORT: &str = "the JPEG file is cut short";
 const BROKEN: &str = "the JPEG file's image data is broken";
+
+/// The most scans of a progressive file read (encoders write about ten).
+const MOST_SCANS: usize = 200;
 
 #[derive(Debug, Clone, Default)]
 struct Component {
@@ -243,6 +248,11 @@ pub(super) fn decode(data: &[u8]) -> Result<Grey, String> {
     let mut plane: Vec<f32> = Vec::new();
     let mut plane_width = 0usize;
     let mut decoded = false;
+    // A progressive file's coefficients of the first component, 64 a block
+    // (natural order, not yet multiplied by the quantizers), and its scans.
+    let mut progressive = false;
+    let mut coefficients: Vec<i16> = Vec::new();
+    let mut scans = 0usize;
     let table = idct_table();
     let mut at = 2;
     loop {
@@ -306,21 +316,25 @@ pub(super) fn decode(data: &[u8]) -> Result<Grey, String> {
                 }
             }
             0xdd => restart_interval = u16_at(segment, 0)?,
-            // Baseline and extended sequential frames.
-            0xc0 | 0xc1 => {
+            // Baseline, extended sequential and progressive frames.
+            0xc0..=0xc2 => {
+                if !components.is_empty() {
+                    return Err(BROKEN.to_owned());
+                }
+                progressive = marker == 0xc2;
                 if segment.len() < 6 {
                     return Err(SHORT.to_owned());
                 }
                 if segment[0] != 8 {
                     return Err(
-                        "a JPEG image of more than 8 bits a sample cannot be traced".to_owned()
+                        "a JPEG image of more than 8 bits a sample cannot be read".to_owned()
                     );
                 }
                 height = u16_at(segment, 1)?;
                 width = u16_at(segment, 3)?;
                 let count = usize::from(segment[5]);
                 if count == 4 {
-                    return Err("a CMYK JPEG image cannot be traced".to_owned());
+                    return Err("a CMYK JPEG image cannot be read".to_owned());
                 }
                 for k in 0..count {
                     let c = segment.get(6 + 3 * k..9 + 3 * k).ok_or(SHORT)?;
@@ -336,14 +350,8 @@ pub(super) fn decode(data: &[u8]) -> Result<Grey, String> {
                 }
                 check_size(width as u64, height as u64)?;
             }
-            0xc2 | 0xc6 | 0xca | 0xce => {
-                return Err(
-                    "a progressive JPEG image cannot be traced: insert it as a PNG or a baseline JPEG image"
-                        .to_owned(),
-                );
-            }
-            0xc3 | 0xc5 | 0xc7 | 0xc9 | 0xcb | 0xcd | 0xcf => {
-                return Err("a JPEG image of this coding cannot be traced".to_owned());
+            0xc3 | 0xc5..=0xc7 | 0xc9..=0xcb | 0xcd..=0xcf => {
+                return Err("a JPEG image of this coding cannot be read".to_owned());
             }
             // Start of scan.
             0xda => {
@@ -366,7 +374,35 @@ pub(super) fn decode(data: &[u8]) -> Result<Grey, String> {
                     plane_width = mcu_x * components[0].h * 8;
                     plane = vec![0.0; plane_width * mcu_y * components[0].v * 8];
                 }
-                if scan.iter().any(|s| s.0 == 0) {
+                scans += 1;
+                if progressive && scans > MOST_SCANS {
+                    return Err(BROKEN.to_owned());
+                }
+                if progressive && scan.iter().any(|s| s.0 == 0) {
+                    let across = mcu_x * components[0].h;
+                    if coefficients.is_empty() {
+                        coefficients = vec![0; across * mcu_y * components[0].v * 64];
+                    }
+                    let part = segment.get(1 + 2 * count..4 + 2 * count).ok_or(SHORT)?;
+                    let ends = progressive_scan(
+                        data,
+                        start,
+                        &scan,
+                        &components,
+                        (mcu_x, mcu_y, h_max, v_max, width, height),
+                        (&dc, &ac),
+                        restart_interval,
+                        ScanPart {
+                            first: usize::from(part[0]),
+                            last: usize::from(part[1]),
+                            refines: part[2] >> 4 != 0,
+                            low: u32::from(part[2] & 15),
+                        },
+                        (&mut coefficients, across),
+                    )?;
+                    at = next_marker(data, ends);
+                    decoded = true;
+                } else if scan.iter().any(|s| s.0 == 0) {
                     let ends = scan_blocks(
                         data,
                         start,
@@ -394,6 +430,23 @@ pub(super) fn decode(data: &[u8]) -> Result<Grey, String> {
         return Err("the JPEG file has no image data".to_owned());
     }
     let first = &components[0];
+    if progressive {
+        let across = plane_width / 8;
+        let q = &quant[first.quant];
+        let mut coef = [0.0f32; 64];
+        let mut samples = [0.0f32; 64];
+        for (n, block) in coefficients.as_chunks::<64>().0.iter().enumerate() {
+            for (k, &place) in ZIGZAG.iter().enumerate() {
+                coef[place] = f32::from(block[place]) * f32::from(q[k]);
+            }
+            idct(&coef, &table, &mut samples);
+            let (bx, by) = (n % across, n / across);
+            for y in 0..8 {
+                let row = (by * 8 + y) * plane_width + bx * 8;
+                plane[row..row + 8].copy_from_slice(&samples[y * 8..y * 8 + 8]);
+            }
+        }
+    }
     let h_max = components.iter().map(|c| c.h).max().unwrap_or(1);
     let v_max = components.iter().map(|c| c.v).max().unwrap_or(1);
     let mut values = vec![1.0f32; width * height];
@@ -513,4 +566,199 @@ fn scan_blocks(
         }
     }
     Ok(bits.at)
+}
+
+/// Which part of the coefficients a progressive scan holds (T.81 G.1.1):
+/// `first` to `last` in the zig-zag order, their bits from `low` up, or
+/// only the bit `low` where it `refines` what earlier scans gave.
+#[derive(Debug, Clone, Copy)]
+struct ScanPart {
+    first: usize,
+    last: usize,
+    refines: bool,
+    low: u32,
+}
+
+/// One scan of a progressive file read into the first component's
+/// coefficients (`out`: they and the number of blocks across). Returns
+/// where the scan's bits were left.
+#[allow(clippy::too_many_arguments)]
+fn progressive_scan(
+    data: &[u8],
+    start: usize,
+    scan: &[(usize, usize, usize)],
+    components: &[Component],
+    frame: (usize, usize, usize, usize, usize, usize),
+    tables: (&[Option<Huffman>], &[Option<Huffman>]),
+    restart_interval: usize,
+    part: ScanPart,
+    out: (&mut [i16], usize),
+) -> Result<usize, String> {
+    let (mcu_x, mcu_y, h_max, v_max, width, height) = frame;
+    let (dc, ac) = tables;
+    let (coefficients, across_blocks) = out;
+    // The mean values go in scans of their own; only those hold several
+    // components.
+    let mean = part.first == 0;
+    if part.last > 63
+        || part.first > part.last
+        || part.low > 13
+        || (mean && part.last != 0)
+        || (!mean && scan.len() != 1)
+    {
+        return Err(BROKEN.to_owned());
+    }
+    let mut bits = Bits::new(data, start);
+    let mut predictors = vec![0i32; scan.len()];
+    // Blocks left that have no more coefficients in this scan.
+    let mut empty = 0u32;
+    let mut block = |bits: &mut Bits<'_>,
+                     s: usize,
+                     predictors: &mut [i32],
+                     empty: &mut u32,
+                     (bx, by): (usize, usize)|
+     -> Result<(), String> {
+        let (index, dc_id, ac_id) = scan[s];
+        let mut other = [0i16; 64];
+        let from = (by * across_blocks + bx) * 64;
+        let coef: &mut [i16] = if index == 0 {
+            coefficients.get_mut(from..from + 64).ok_or(BROKEN)?
+        } else {
+            &mut other
+        };
+        if mean {
+            if part.refines {
+                if bits.bit() == 1 {
+                    coef[0] |= 1 << part.low;
+                }
+            } else {
+                let t = dc.get(dc_id).and_then(Option::as_ref).ok_or(BROKEN)?;
+                let size = t.decode(bits)?;
+                predictors[s] = predictors[s].wrapping_add(bits.receive_extend(size));
+                coef[0] = (predictors[s] << part.low) as i16;
+            }
+            return Ok(());
+        }
+        let table = ac.get(ac_id).and_then(Option::as_ref).ok_or(BROKEN)?;
+        if part.refines {
+            refine(bits, table, coef, part, empty)
+        } else {
+            if *empty > 0 {
+                *empty -= 1;
+                return Ok(());
+            }
+            let mut k = part.first;
+            while k <= part.last {
+                let rs = table.decode(bits)?;
+                let (run, size) = (usize::from(rs >> 4), rs & 15);
+                if size == 0 {
+                    if run < 15 {
+                        *empty = (1 << run) + bits.bits(run as u32) - 1;
+                        break;
+                    }
+                    k += 16;
+                    continue;
+                }
+                k += run;
+                if k > part.last {
+                    return Err(BROKEN.to_owned());
+                }
+                coef[ZIGZAG[k]] = (bits.receive_extend(size) << part.low) as i16;
+                k += 1;
+            }
+            Ok(())
+        }
+    };
+    let mut done = 0usize;
+    let restart =
+        |bits: &mut Bits<'_>, predictors: &mut [i32], empty: &mut u32, done: usize, last: bool| {
+            if restart_interval > 0 && done.is_multiple_of(restart_interval) && !last {
+                bits.restart();
+                predictors.fill(0);
+                *empty = 0;
+            }
+        };
+    if scan.len() == 1 {
+        let c = &components[scan[0].0];
+        let across = (width * c.h).div_ceil(h_max).div_ceil(8);
+        let down = (height * c.v).div_ceil(v_max).div_ceil(8);
+        let total = across * down;
+        for by in 0..down {
+            for bx in 0..across {
+                block(&mut bits, 0, &mut predictors, &mut empty, (bx, by))?;
+                done += 1;
+                restart(&mut bits, &mut predictors, &mut empty, done, done == total);
+            }
+        }
+    } else {
+        let total = mcu_x * mcu_y;
+        for my in 0..mcu_y {
+            for mx in 0..mcu_x {
+                for (s, &(index, _, _)) in scan.iter().enumerate() {
+                    let c = &components[index];
+                    for v in 0..c.v {
+                        for h in 0..c.h {
+                            let place = (mx * c.h + h, my * c.v + v);
+                            block(&mut bits, s, &mut predictors, &mut empty, place)?;
+                        }
+                    }
+                }
+                done += 1;
+                restart(&mut bits, &mut predictors, &mut empty, done, done == total);
+            }
+        }
+    }
+    Ok(bits.at)
+}
+
+/// A block of a scan that refines coefficients by one bit (T.81 G.1.2.3):
+/// those not zero get the bit, and new ones stand between them.
+fn refine(
+    bits: &mut Bits<'_>,
+    table: &Huffman,
+    coef: &mut [i16],
+    part: ScanPart,
+    empty: &mut u32,
+) -> Result<(), String> {
+    let one = 1i16 << part.low;
+    let better = |bits: &mut Bits<'_>, c: &mut i16| {
+        if bits.bit() == 1 && *c & one == 0 {
+            *c = c.wrapping_add(if *c > 0 { one } else { -one });
+        }
+    };
+    let mut k = part.first;
+    if *empty == 0 {
+        while k <= part.last {
+            let rs = table.decode(bits)?;
+            let (mut run, size) = (rs >> 4, rs & 15);
+            let mut new = 0;
+            if size != 0 {
+                new = if bits.bit() == 1 { one } else { -one };
+            } else if run < 15 {
+                *empty = (1 << run) + bits.bits(u32::from(run));
+                break;
+            }
+            while k <= part.last {
+                let c = &mut coef[ZIGZAG[k]];
+                k += 1;
+                if *c != 0 {
+                    better(bits, c);
+                } else if run == 0 {
+                    *c = new;
+                    break;
+                } else {
+                    run -= 1;
+                }
+            }
+        }
+    }
+    if *empty > 0 {
+        for &place in &ZIGZAG[k..=part.last] {
+            if coef[place] != 0 {
+                better(bits, &mut coef[place]);
+            }
+        }
+        *empty -= 1;
+    }
+    Ok(())
 }

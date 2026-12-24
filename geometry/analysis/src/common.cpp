@@ -575,6 +575,21 @@ GProp_GProps surface_properties(const TopoDS_Shape& shape, bool skip_shared) {
   return sum_of_faces(faces, at, Integral::Surface);
 }
 
+std::vector<double> sampling_areas(const std::vector<TopoDS_Face>& faces) {
+  std::vector<double> areas(faces.size(), 0.0);
+  for_each_face(faces.size(), [&](std::size_t k) {
+    TopLoc_Location location;
+    if (!BRep_Tool::Surface(faces[k], location).IsNull()) {
+      if (const std::optional<double> quick = detail::quick_area(faces[k])) {
+        areas[k] = *quick;
+        return;
+      }
+    }
+    areas[k] = surface_properties(faces[k]).Mass();
+  });
+  return areas;
+}
+
 GProp_GProps faces_volume(const std::vector<TopoDS_Face>& faces, const gp_Pnt& at) {
   std::vector<TopoDS_Face> bounding;
   for (const TopoDS_Face& face : faces) {

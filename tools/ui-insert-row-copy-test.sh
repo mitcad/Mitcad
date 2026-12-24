@@ -39,7 +39,6 @@ mkdir -p "$outside"
   { cat "$work/cli.log"; echo "FAIL: mitcad-cli: the design without components"; exit 1; }
 cp "$outside/frame.mitcad" "$work/frame-original.mitcad" || exit 1
 cp "$outside/bar.mitcad" "$work/bar-original.mitcad" || exit 1
-export MITCAD_TEST_STEP_MS=100
 export MITCAD_TEST_WORK=$work
 ui_start_display
 for name in frame bar; do

@@ -20,3 +20,8 @@ mitcad-zip = { path = "../zip" }
 # model_reference (core/ffi/src/mcp.rs).
 mitcad-model.workspace = true
 mitcad-model-api = { path = "../model-api" }
+# The digests of AI assistant content the user approves (mitcad#5776,
+# `agent_content`); the version core/update already uses.
+sha2 = "0.10.9"
+# The running MitCad's version and trial channel (mitcad#5973).
+mitcad-appinfo = { path = "../appinfo" }

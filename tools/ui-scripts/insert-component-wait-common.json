@@ -1,0 +1,10 @@
+[
+  {"comment":"SPDX-License-Identifier: MIT"},
+  {"comment":"Insert Component without a wait before its dialog (mitcad#6373), tools/ui-scripts/insert-component-wait.mitcad-ui: the design inserted, two sketches in a component, no bodies and no configuration rows, as the reported one."},
+  {"cmd":"create_component","name":"Common"},
+  {"cmd":"sketch.create","plane":"xz"},
+  {"cmd":"sketch.add_circle","sketch":"F1","center":[0,0],"diameter":25.7},
+  {"cmd":"sketch.create","plane":"xy"},
+  {"cmd":"sketch.add_circle","sketch":"F2","center":[0,0],"diameter":33.7},
+  {"expect":{"bodies":0}}
+]

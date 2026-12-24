@@ -997,7 +997,11 @@ fn snap_overrides_and_point_modifiers_at_a_point_prompt() {
     assert_eq!(SnapOverride::typed("tt"), Some(SnapOverride::Tracking));
     assert_eq!(SnapOverride::typed("xyz"), None);
     assert_eq!(SnapOverride::Perpendicular.short_name(), "PER");
-    assert_eq!(SnapOverride::all().count(), 15);
+    assert_eq!(SnapOverride::all().count(), 16);
+    // The origin (mitcad#5932).
+    assert_eq!(SnapOverride::typed("ORI"), Some(SnapOverride::Origin));
+    assert_eq!(SnapOverride::typed("origin"), Some(SnapOverride::Origin));
+    assert_eq!(SnapOverride::Origin.short_name(), "ORI");
     assert_eq!(PointModifier::typed("mtp"), Some(PointModifier::MidBetween));
 }
 

@@ -32,6 +32,10 @@ pub mod ffi {
         axis: [f64; 3],
         radius: f64,
         sweep: f64,
+        /// The cylindrical face a rim that is no circle goes round
+        /// (mitcad#6404).
+        has_wall: bool,
+        wall_radius: f64,
         /// A face's total boundary length (mitcad#3551).
         has_boundary_length: bool,
         boundary_length: f64,
@@ -163,6 +167,10 @@ pub mod ffi {
         fn second(self: &AnalysisInterferences, index: usize) -> usize;
         fn volume(self: &AnalysisInterferences, index: usize) -> f64;
         fn shape(self: &AnalysisInterferences, index: usize) -> SharedPtr<Shape>;
+        /// The pairs whose overlap could not be computed (mitcad#6392).
+        fn uncomputed_count(self: &AnalysisInterferences) -> usize;
+        fn uncomputed_first(self: &AnalysisInterferences, index: usize) -> usize;
+        fn uncomputed_second(self: &AnalysisInterferences, index: usize) -> usize;
 
         fn analysis_section(
             shape: &Shape,
@@ -172,6 +180,7 @@ pub mod ffi {
         fn face_count(self: &AnalysisSection) -> usize;
         fn length(self: &AnalysisSection) -> f64;
         fn area(self: &AnalysisSection) -> f64;
+        fn hole_count(self: &AnalysisSection) -> usize;
         fn curves(self: &AnalysisSection) -> SharedPtr<Shape>;
         fn faces(self: &AnalysisSection) -> SharedPtr<Shape>;
 
@@ -234,7 +243,8 @@ pub mod ffi {
         /// with them), with no sample points of `b`'s faces narrower than
         /// `b_sliver_width` (0: every face's; mitcad#5063), a point found
         /// within `resolution` of the other side measured there
-        /// (mitcad#5394).
+        /// (mitcad#5394), and with both sides' volumes when `volumes` (0
+        /// without; mitcad#6072).
         #[allow(clippy::too_many_arguments)]
         fn analysis_compare_shapes(
             a: &ShapeList,
@@ -245,6 +255,7 @@ pub mod ffi {
             booleans_above: f64,
             b_sliver_width: f64,
             resolution: f64,
+            volumes: bool,
         ) -> Result<AnalysisComparison>;
         /// Distances of points (x, y, z triples) from the shape's faces.
         fn analysis_boundary_distances(shape: &Shape, points: &[f64]) -> Result<Vec<f64>>;
@@ -313,6 +324,7 @@ pub fn measurement(m: ffi::AnalysisMeasure) -> Measurement {
             radius: m.radius,
             sweep: m.sweep,
         }),
+        wall_radius: m.has_wall.then_some(m.wall_radius),
         boundary_length: m.has_boundary_length.then_some(m.boundary_length),
         outer_boundary_length: m.has_boundary_split.then_some(m.outer_boundary_length),
         inner_boundary_length: m.has_boundary_split.then_some(m.inner_boundary_length),

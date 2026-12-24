@@ -113,7 +113,7 @@ run() {
   local layout=$1
   shift
   echo "=== $layout"
-  export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=100
+  export MITCAD_TEST_WORK=$work
   export MITCAD_TEST_INPUT=$here/ui-scripts/view-hint-whole.mitcad-ui
   ui_start_app --ui=qt --no-mcp --no-native-dialogs "$@" --open "$work/empty.mitcad"
   for _ in $(seq 1 900); do

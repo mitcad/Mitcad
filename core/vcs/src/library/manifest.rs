@@ -7,7 +7,10 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
-pub use mitcad_model::library::{DesignPart, LibraryRow, NON_STANDARD, SupplierPart};
+pub use mitcad_model::library::{
+    DesignPart, LibraryRow, NON_STANDARD, PART_LIBRARY_LICENSE, PART_LIBRARY_LICENSE_NAME,
+    PART_LIBRARY_LICENSE_URL, SupplierPart, is_part_library_license,
+};
 
 /// The manifest at a library repository's root.
 pub const LIBRARY_MANIFEST: &str = "mitcad-library.json";
@@ -61,8 +64,30 @@ pub const ACCEPTED_LICENSES: [(&str, &str); 10] = [
     ),
 ];
 
-/// What a user should know about a licence, when it is an accepted one.
+/// What a user of a subscriber library's part should know (mitcad#6093).
+/// The licence is known, shown and searched as the accepted ones are, but
+/// offered for no library or project: only MitCad's own subscriber
+/// libraries carry it.
+pub const PART_LIBRARY_NOTE: &str = "Use it in your designs, also in paid work, and share the designs that contain it; do not pass on \
+     the library or its components on their own.";
+
+/// The licences a component of a subscriber library may have of its own
+/// beside the library's: those that ask nothing of the work they are part
+/// of (MitCad Cloud takes the same).
+const PART_LIBRARY_COMPONENT_LICENSES: [&str; 5] = [
+    "CC0-1.0",
+    "CC-BY-4.0",
+    "MIT",
+    "Apache-2.0",
+    "CERN-OHL-P-2.0",
+];
+
+/// What a user should know about a licence, when it is an accepted one or
+/// the subscriber libraries'.
 pub fn license_note(license: &str) -> Option<&'static str> {
+    if is_part_library_license(license) {
+        return Some(PART_LIBRARY_NOTE);
+    }
     ACCEPTED_LICENSES
         .iter()
         .find(|(id, _)| id.eq_ignore_ascii_case(license.trim()))
@@ -731,6 +756,29 @@ impl Manifest {
                      libraries"
                 ));
             }
+            // A subscriber library's components and an open library's do
+            // not mix their licences (mitcad#6093).
+            if let Some(license) = c.license.as_deref().map(str::trim)
+                && license_note(license).is_some()
+            {
+                let subscriber = self.license.as_deref().is_some_and(is_part_library_license);
+                if subscriber
+                    && !is_part_library_license(license)
+                    && !PART_LIBRARY_COMPONENT_LICENSES
+                        .iter()
+                        .any(|id| id.eq_ignore_ascii_case(license))
+                {
+                    out.warn(format!(
+                        "{label}: a subscriber library takes no component under the license \
+                         {license}"
+                    ));
+                } else if !subscriber && is_part_library_license(license) {
+                    out.warn(format!(
+                        "{label}: only a library under the MitCad Part Library Licence has \
+                         components under it"
+                    ));
+                }
+            }
             if !c.supplier_url.is_empty() && !c.supplier_url.starts_with("https://") {
                 out.error(format!(
                     "{label}: the supplier_url {} is no https:// address",
@@ -875,9 +923,16 @@ impl Manifest {
             .unwrap_or_default()
     }
 
-    /// An article with its supplier's name from `suppliers`.
+    /// An article with its supplier's name from `suppliers`. What only the
+    /// user's own list gives an article (mitcad#6168) is no field of a
+    /// manifest.
     pub fn named_part(&self, part: &SupplierPart) -> SupplierPart {
-        let mut named = part.clone();
+        let mut named = SupplierPart {
+            own: false,
+            pack: None,
+            product_page: String::new(),
+            ..part.clone()
+        };
         if named.supplier_name.trim().is_empty()
             && let Some(supplier) = self.suppliers.iter().find(|s| s.id == part.supplier)
         {

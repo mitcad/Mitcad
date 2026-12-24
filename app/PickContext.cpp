@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: MIT
 #include "PickContext.hpp"
+#include "view/PickAnswers.hpp"
+#include "view/PickOwnParts.hpp"
+#include "view/PickTreeBuilder.hpp"
 #include "view/ViewTessellation.hpp"
 
 #include <algorithm>
@@ -11,16 +14,20 @@
 #include <limits>
 #include <map>
 #include <optional>
+#include <unordered_map>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
 #include <QDebug>
+#include <QElapsedTimer>
 #include <QString>
 #include <QStringList>
 #include <QtGlobal>
 
 #include <BRep_Tool.hxx>
 #include <BVH_BinaryTree.hxx>
+#include <BVH_LinearBuilder.hxx>
 #include <BVH_Triangulation.hxx>
 #include <Graphic3d_Camera.hxx>
 #include <Graphic3d_ClipPlane.hxx>
@@ -32,6 +39,7 @@
 #include <gp_Pnt2d.hxx>
 #include <gp_Trsf.hxx>
 #include <Select3D_SensitiveEntity.hxx>
+#include <Select3D_SensitiveSet.hxx>
 #include <SelectBasics_PickResult.hxx>
 #include <SelectMgr_FrustumBuilder.hxx>
 #include <SelectMgr_SelectableObject.hxx>
@@ -46,6 +54,7 @@
 #include <StdSelect_ViewerSelector3d.hxx>
 #include <TopAbs_ShapeEnum.hxx>
 #include <TopExp_Explorer.hxx>
+#include <TopTools_ShapeMapHasher.hxx>
 #include <gp_Vec.hxx>
 
 namespace mitcad {
@@ -128,10 +137,14 @@ constexpr double kHiddenDepth = 0.01;
 // sight that the mesh's deviation is divided by: a grazing face's mesh
 // may lie far along the line from its surface.
 constexpr double kLeastFacing = 0.1;
-// The most triangles whose bounding volume trees the pick selector keeps
-// between picks (EdgeFirstSelector::treeOf()); past it, the next pick
+// The most triangles whose boxes and bounding volume trees the pick selector
+// keeps between picks (EdgeFirstSelector::meshOf()); past it, the next pick
 // starts the cache again.
 constexpr int kTreeTriangles = 1000000;
+// The most triangles or segments of a face or edge whose search tree is
+// built ahead of the picks (buildPickTrees, mitcad#5877): one tree cannot be
+// cut into slices, so a larger one is built at the first pick that meets it.
+constexpr int kTreeAheadElements = 20000;
 
 // Whether the line from `from` along `along`, for parameters 0 to `reach`,
 // passes through the box (with a hair of slack for rounding).
@@ -196,15 +209,25 @@ class EdgeFirstSelector : public StdSelect_ViewerSelector3d {
 public:
   void SortResult() const override {
     StdSelect_ViewerSelector3d::SortResult();
+    // The rules' own time (pickWork(), mitcad#5877), without the trees they
+    // build (treeOf()), which PickTreeClock has.
+    const OrderingTimer ordering(m_orderingNs);
     m_prioritized = false;
     m_movedAhead = false;
     m_movedFirst = false;
     m_occludersFound = false;
     m_occluders.clear();
     m_hiddenHits.clear();
-    if (m_treeTriangles > kTreeTriangles) {
-      m_trees.clear();
-      m_treeTriangles = 0;
+    m_foundSources.clear();
+    m_foundCovers.clear();
+    m_foundHides.clear();
+    m_foundPreferred.clear();
+    m_foundLast.clear();
+    m_ownParts.clear();
+    m_narrowed.clear();
+    if (m_meshTriangles > kTreeTriangles) {
+      m_meshes.clear();
+      m_meshTriangles = 0;
     }
     // Only a click or the hover has one item to choose; a window takes all.
     // (With nothing picked, the indexes are left over from the last pick.)
@@ -253,6 +276,71 @@ public:
     }
   }
 
+  // pickCost().
+  PickCost cost() const {
+    PickCost ranked;
+    ranked.hits = mystored.Extent();
+    ranked.objectsAsked = static_cast<int>(m_foundSources.asked());
+    return ranked;
+  }
+
+  // pickWork().
+  PickWork work() const {
+    const PickTreeWork built = PickTreeClock::total();
+    PickWork done;
+    done.trees = built.trees;
+    done.treesNs = built.ns;
+    done.orderingNs = m_orderingNs;
+    return done;
+  }
+
+  // queuePickTrees(): the faces and edges that can be picked now and have
+  // no search tree yet. What only one pick met before is in the queue too:
+  // while a tree is not built, OCCT computes the whole face's or edge's box
+  // again at every pick that comes near it (BVH_PrimitiveSet::Box()).
+  void queueTrees() {
+    m_treeQueue.clear();
+    m_treeNext = 0;
+    using Sets = decltype(myMapOfObjectSensitives);
+    for (Sets::Iterator it(myMapOfObjectSensitives); it.More(); it.Next()) {
+      const occ::handle<SelectMgr_SensitiveEntitySet>& set = it.Value();
+      if (set.IsNull()) {
+        continue;
+      }
+      for (int i = 0; i < set->Size(); ++i) {
+        const occ::handle<SelectMgr_SensitiveEntity>& entity = set->GetSensitiveById(i);
+        if (entity.IsNull() || !entity->IsActiveForSelection() || entity->BaseSensitive().IsNull() ||
+            !entity->BaseSensitive()->ToBuildBVH()) {
+          continue;
+        }
+        const auto elements = occ::handle<Select3D_SensitiveSet>::DownCast(entity->BaseSensitive());
+        if (!elements.IsNull() && elements->Size() > 0 && elements->Size() <= kTreeAheadElements) {
+          m_treeQueue.push_back(elements);
+        }
+      }
+    }
+  }
+
+  // buildPickTrees().
+  bool buildTrees(const qint64 milliseconds) {
+    QElapsedTimer clock;
+    clock.start();
+    while (m_treeNext < m_treeQueue.size()) {
+      const occ::handle<Select3D_SensitiveSet> elements = std::move(m_treeQueue[m_treeNext++]);
+      // Taken off the view since (only this handle is left), or met by a
+      // pick meanwhile: nothing to build.
+      if (elements->GetRefCount() > 1 && elements->ToBuildBVH()) {
+        elements->BVH();
+      }
+      if (clock.elapsed() >= milliseconds && m_treeNext < m_treeQueue.size()) {
+        return true;
+      }
+    }
+    m_treeQueue.clear();
+    m_treeNext = 0;
+    return false;
+  }
+
   // setPickPriority(), pickPrioritized().
   void setPreferred(std::function<bool(const occ::handle<SelectMgr_EntityOwner>&)> preferred) {
     m_preferred = std::move(preferred);
@@ -291,25 +379,53 @@ public:
   }
 
 private:
-  // A triangulation's triangles in a bounding volume tree (treeOf()), so
-  // that a line meets the few near it, not all of a face's thousands.
-  struct MeshTree {
+  // Adds the time from its construction to its destruction to `total`, less
+  // what went into search trees meanwhile.
+  class OrderingTimer {
+  public:
+    explicit OrderingTimer(long long& total) : m_total(total), m_treesBefore(PickTreeClock::total().ns) {
+      m_clock.start();
+    }
+    ~OrderingTimer() {
+      const long long trees = PickTreeClock::total().ns - m_treesBefore;
+      m_total += std::max<long long>(0, m_clock.nsecsElapsed() - trees);
+    }
+    OrderingTimer(const OrderingTimer&) = delete;
+    OrderingTimer& operator=(const OrderingTimer&) = delete;
+
+  private:
+    long long& m_total;
+    long long m_treesBefore;
+    QElapsedTimer m_clock;
+  };
+
+  // A triangulation as the lines of sight use it (meshOf(), treeOf()): the
+  // box around it, and its triangles in a bounding volume tree, so that a
+  // line meets the few near it, not all of a face's thousands. The tree is
+  // made when a line first passes through the box.
+  struct SightMesh {
     occ::handle<Poly_Triangulation> mesh; // kept, so that its address stays its own
     int nodes = 0;
     int triangles = 0;
+    BVH_Vec3d low;
+    BVH_Vec3d high;
     occ::handle<BVH_Triangulation<double, 3>> set; // its triangles, in the tree's order
     occ::handle<BVH_Tree<double, 3>> tree;
   };
 
-  // A face the view draws opaque, found under the cursor (occluders()):
-  // its triangles as the view draws them.
-  struct Occluder {
-    occ::handle<Poly_Triangulation> mesh;
-    occ::handle<BVH_Triangulation<double, 3>> set;
-    occ::handle<BVH_Tree<double, 3>> tree;              // of `set`, in its own coordinates
-    gp_Trsf toWorld;                                    // its object's placement and its own location
-    occ::handle<Graphic3d_SequenceOfHClipPlane> planes; // its object's own section planes
-    const SelectMgr_SelectableObject* source = nullptr; // its body (source()), which it does not hide
+  // The faces the view draws opaque, found under the cursor (occluders()),
+  // of one object and placed alike: their triangles as the view draws them.
+  // A line of sight is brought into their coordinates once and left at the
+  // box around them all where it passes beside it (mitcad#5877).
+  struct Occluders {
+    gp_Trsf toWorld; // the object's placement and the faces' own location
+    gp_Trsf toLocal;
+    TopLoc_Location location;
+    occ::handle<Graphic3d_SequenceOfHClipPlane> planes; // the object's own section planes
+    const SelectMgr_SelectableObject* source = nullptr; // their body (source()), which they do not hide
+    BVH_Vec3d low;
+    BVH_Vec3d high;
+    std::vector<SightMesh*> faces; // in m_meshes
   };
 
   // A body's face, edge or vertex hidden behind a surface after the first
@@ -345,7 +461,7 @@ private:
     // tolerances, is hidden like its edges).
     const auto surface = std::find_if(order.begin(), order.end(), [this](const int index) {
       const occ::handle<SelectMgr_EntityOwner>& owner = mystored.FindKey(index);
-      return surfaceHit(mystored.FindFromIndex(index)) && ownedShape(owner) != nullptr && m_hides(owner) &&
+      return surfaceHit(mystored.FindFromIndex(index)) && ownedShape(owner) != nullptr && hidesBehind(owner) &&
              !hiddenHit(index);
     });
     if (surface == order.begin() || surface == order.end()) {
@@ -391,9 +507,12 @@ private:
   // The faces that may hide an edge from the eye: those of the surfaces
   // found under the cursor whose owners hide (setPickOccluders), with a
   // triangulation (the faces the view draws). An owner of a whole body
-  // brings all its faces. Made once for each pick, when first needed; the
-  // faces' trees (treeOf()) are kept between picks.
-  const std::vector<Occluder>& occluders() const {
+  // brings all its faces. Found once for each pick, when first needed,
+  // without their trees: a body's own faces are usually not tried
+  // (hiddenFromEye()), and where all lie on one body none is (mitcad#6083).
+  // Gathered by object and place, each face once (mitcad#5877: hundreds of
+  // a bearing's faces, each compared with those before it).
+  const std::vector<Occluders>& occluders() const {
     if (m_occludersFound) {
       return m_occluders;
     }
@@ -401,32 +520,31 @@ private:
     if (!m_hides) {
       return m_occluders;
     }
-    std::vector<const SelectMgr_SelectableObject*> whole; // objects with all their faces in
-    std::vector<std::pair<const SelectMgr_SelectableObject*, TopoDS_Shape>> faces;
+    // What is in of each object: all its faces, or those named.
+    struct Taken {
+      bool whole = false;
+      std::unordered_set<TopoDS_Shape, TopTools_ShapeMapHasher, TopTools_ShapeMapHasher> faces;
+      std::vector<std::size_t> places; // into m_occluders
+    };
+    std::unordered_map<const SelectMgr_SelectableObject*, Taken> objects;
     for (int rank = myIndexes.Lower(); rank <= myIndexes.Upper(); ++rank) {
       const int index = myIndexes(rank);
       const occ::handle<SelectMgr_EntityOwner>& owner = mystored.FindKey(index);
       const TopoDS_Shape* shape = ownedShape(owner);
       if (shape == nullptr || !owner->HasSelectable() || !surfaceHit(mystored.FindFromIndex(index)) ||
-          !m_hides(owner)) {
+          !hidesBehind(owner)) {
         continue;
       }
-      const occ::handle<SelectMgr_SelectableObject>& object = owner->Selectable();
-      if (std::find(whole.begin(), whole.end(), object.get()) != whole.end()) {
+      const occ::handle<SelectMgr_SelectableObject> object = owner->Selectable();
+      Taken& taken = objects[object.get()];
+      if (taken.whole) {
         continue;
       }
-      const bool oneFace = shape->ShapeType() == TopAbs_FACE;
-      if (oneFace) {
-        if (std::any_of(faces.begin(), faces.end(), [&](const auto& known) {
-              return known.first == object.get() && known.second.IsSame(*shape);
-            })) {
-          continue;
-        }
-        faces.emplace_back(object.get(), *shape);
-      } else {
-        whole.push_back(object.get());
+      if (shape->ShapeType() != TopAbs_FACE) {
+        taken.whole = true;
+      } else if (!taken.faces.insert(*shape).second) {
+        continue;
       }
-      const gp_Trsf placement = object->Transformation();
       for (TopExp_Explorer explorer(*shape, TopAbs_FACE); explorer.More(); explorer.Next()) {
         TopLoc_Location location;
         const occ::handle<Poly_Triangulation>& mesh =
@@ -434,59 +552,93 @@ private:
         if (mesh.IsNull() || mesh->NbTriangles() == 0) {
           continue;
         }
-        const MeshTree& tree = treeOf(mesh);
-        if (tree.tree.IsNull() || tree.tree->Length() == 0) {
+        SightMesh& face = meshOf(mesh);
+        const auto known =
+            std::find_if(taken.places.begin(), taken.places.end(), [this, &location](const std::size_t place) {
+              return m_occluders[place].location.IsEqual(location);
+            });
+        if (known != taken.places.end()) {
+          Occluders& place = m_occluders[*known];
+          place.low = BVH_Vec3d(std::min(place.low.x(), face.low.x()), std::min(place.low.y(), face.low.y()),
+                                std::min(place.low.z(), face.low.z()));
+          place.high = BVH_Vec3d(std::max(place.high.x(), face.high.x()), std::max(place.high.y(), face.high.y()),
+                                 std::max(place.high.z(), face.high.z()));
+          place.faces.push_back(&face);
           continue;
         }
-        Occluder occluder;
-        occluder.mesh = mesh;
-        occluder.set = tree.set;
-        occluder.tree = tree.tree;
-        occluder.toWorld = placement * location.Transformation();
-        occluder.planes = object->ClipPlanes();
-        occluder.source = source(owner);
-        m_occluders.push_back(std::move(occluder));
+        Occluders place;
+        place.toWorld = object->Transformation() * location.Transformation();
+        place.toLocal = place.toWorld.Inverted();
+        place.location = location;
+        place.planes = object->ClipPlanes();
+        place.source = source(owner);
+        place.low = face.low;
+        place.high = face.high;
+        place.faces.push_back(&face);
+        taken.places.push_back(m_occluders.size());
+        m_occluders.push_back(std::move(place));
       }
     }
     return m_occluders;
   }
 
-  // The triangulation's triangles in a bounding volume tree, made once and
-  // kept between picks (a list of pick places makes thousands of picks over
-  // the same faces), as long as the mesh has the same nodes and triangles.
-  const MeshTree& treeOf(const occ::handle<Poly_Triangulation>& mesh) const {
-    const auto known = m_trees.find(mesh.get());
-    if (known != m_trees.end() && known->second.nodes == mesh->NbNodes() &&
-        known->second.triangles == mesh->NbTriangles()) {
-      return known->second;
+  // The triangulation with the box around its nodes, kept between picks (a
+  // list of pick places makes thousands of picks over the same faces), as
+  // long as the mesh has the same nodes and triangles.
+  SightMesh& meshOf(const occ::handle<Poly_Triangulation>& mesh) const {
+    SightMesh& kept = m_meshes[mesh.get()];
+    if (!kept.mesh.IsNull() && kept.nodes == mesh->NbNodes() && kept.triangles == mesh->NbTriangles()) {
+      return kept;
     }
-    MeshTree made;
+    SightMesh made;
     made.mesh = mesh;
     made.nodes = mesh->NbNodes();
     made.triangles = mesh->NbTriangles();
-    made.set = new BVH_Triangulation<double, 3>();
-    BVH::Array<double, 3>::Reserve(made.set->Vertices, made.nodes);
+    constexpr double kFar = std::numeric_limits<double>::max();
+    made.low = BVH_Vec3d(kFar, kFar, kFar);
+    made.high = BVH_Vec3d(-kFar, -kFar, -kFar);
     for (int node = 1; node <= made.nodes; ++node) {
       const gp_Pnt at = mesh->Node(node);
-      BVH::Array<double, 3>::Append(made.set->Vertices, BVH_Vec3d(at.X(), at.Y(), at.Z()));
+      made.low = BVH_Vec3d(std::min(made.low.x(), at.X()), std::min(made.low.y(), at.Y()),
+                           std::min(made.low.z(), at.Z()));
+      made.high = BVH_Vec3d(std::max(made.high.x(), at.X()), std::max(made.high.y(), at.Y()),
+                            std::max(made.high.z(), at.Z()));
     }
-    BVH::Array<int, 4>::Reserve(made.set->Elements, made.triangles);
-    for (int triangle = 1; triangle <= made.triangles; ++triangle) {
+    m_meshTriangles += made.triangles;
+    kept = std::move(made);
+    return kept;
+  }
+
+  // Makes the mesh's triangles' bounding volume tree unless it has one. The
+  // builder OCCT uses for the faces it picks: whether a line meets one of
+  // the triangles does not depend on how they are grouped, and it builds in
+  // a fraction of the default one's time.
+  void treeOf(SightMesh& face) const {
+    if (!face.tree.IsNull()) {
+      return;
+    }
+    const PickTreeTimer timer;
+    const occ::handle<BVH_Builder<double, 3>> builder =
+        new BVH_LinearBuilder<double, 3>(BVH_Constants_LeafNodeSizeDefault, BVH_Constants_MaxTreeDepth);
+    face.set = new BVH_Triangulation<double, 3>(builder);
+    BVH::Array<double, 3>::Reserve(face.set->Vertices, face.nodes);
+    for (int node = 1; node <= face.nodes; ++node) {
+      const gp_Pnt at = face.mesh->Node(node);
+      BVH::Array<double, 3>::Append(face.set->Vertices, BVH_Vec3d(at.X(), at.Y(), at.Z()));
+    }
+    BVH::Array<int, 4>::Reserve(face.set->Elements, face.triangles);
+    for (int triangle = 1; triangle <= face.triangles; ++triangle) {
       int n1 = 0;
       int n2 = 0;
       int n3 = 0;
-      mesh->Triangle(triangle).Get(n1, n2, n3);
-      if (n1 < 1 || n2 < 1 || n3 < 1 || n1 > made.nodes || n2 > made.nodes || n3 > made.nodes) {
+      face.mesh->Triangle(triangle).Get(n1, n2, n3);
+      if (n1 < 1 || n2 < 1 || n3 < 1 || n1 > face.nodes || n2 > face.nodes || n3 > face.nodes) {
         continue;
       }
-      BVH::Array<int, 4>::Append(made.set->Elements, BVH_Vec4i(n1 - 1, n2 - 1, n3 - 1, 0));
+      BVH::Array<int, 4>::Append(face.set->Elements, BVH_Vec4i(n1 - 1, n2 - 1, n3 - 1, 0));
     }
-    made.set->MarkDirty();
-    made.tree = made.set->BVH();
-    m_treeTriangles += made.triangles;
-    MeshTree& kept = m_trees[mesh.get()];
-    kept = std::move(made);
-    return kept;
+    face.set->MarkDirty();
+    face.tree = face.set->BVH();
   }
 
   // Whether a face of occluders() lies on the line of sight through the
@@ -499,16 +651,19 @@ private:
   // outline it bounds is not hidden by it; one a few millimetres behind it
   // is, at any zoom. The line meets only the triangles of the tree's boxes
   // it passes through, so a pick costs a few dozen triangle tests, not
-  // every triangle of the faces under the cursor for each edge.
+  // every triangle of the faces under the cursor for each edge; and only
+  // the faces whose own box it passes through get a tree and are looked at
+  // (mitcad#5877: over a bearing each of hundreds of edges looked at each
+  // of hundreds of faces).
   // Only another body's faces hide (`own` is the point's body, source()):
   // a body's own faces in front of its far side are left to the rules
   // below (a thin sheet's far side face, which the narrow-face rule picks
   // where its edges are both in reach, mitcad#29); with `ownHides` its own
   // faces hide too (nearestEdgeOfFaceFirst, mitcad#5463).
   bool hiddenFromEye(const gp_Pnt& point, const SelectMgr_SelectableObject* own, const bool ownHides = false) const {
-    const std::vector<Occluder>& faces = occluders();
-    if (std::all_of(faces.begin(), faces.end(),
-                    [own, ownHides](const Occluder& face) { return !ownHides && face.source == own; })) {
+    const std::vector<Occluders>& places = occluders();
+    if (std::all_of(places.begin(), places.end(),
+                    [own, ownHides](const Occluders& place) { return !ownHides && place.source == own; })) {
       return false;
     }
     gp_Vec toEye = gp_Vec(mySelectingVolumeMgr.GetViewRayDirection()).Reversed();
@@ -522,53 +677,68 @@ private:
       }
       toEye /= reach;
     }
-    // The line's parameter is the distance in world units (toEye is a unit
-    // vector there), also in a face's own coordinates.
-    std::vector<int> nodes;
-    for (const Occluder& face : faces) {
-      if (!ownHides && face.source == own) {
+    for (const Occluders& place : places) {
+      if (!ownHides && place.source == own) {
         continue;
       }
-      const gp_Trsf toLocal = face.toWorld.Inverted();
-      const gp_Pnt from = point.Transformed(toLocal);
-      const gp_Vec along = toEye.Transformed(toLocal);
-      if (along.Magnitude() <= 1.0e-12) {
+      // The line's parameter is the distance in world units (toEye is a
+      // unit vector there), also in the faces' own coordinates.
+      const gp_Pnt from = point.Transformed(place.toLocal);
+      const gp_Vec along = toEye.Transformed(place.toLocal);
+      if (along.Magnitude() <= 1.0e-12 || !lineMeetsBox(from, along, place.low, place.high, reach)) {
         continue;
       }
-      const double deviation = 2.0 * face.mesh->Deflection();
-      const BVH_Tree<double, 3>& tree = *face.tree;
-      const auto corner = [&face](const int node) {
-        const BVH_Vec3d& at = BVH::Array<double, 3>::Value(face.set->Vertices, node);
-        return gp_Pnt(at.x(), at.y(), at.z());
-      };
-      nodes.assign(1, 0);
-      while (!nodes.empty()) {
-        const int node = nodes.back();
-        nodes.pop_back();
-        if (!lineMeetsBox(from, along, tree.MinPoint(node), tree.MaxPoint(node), reach)) {
-          continue;
-        }
-        if (!tree.IsOuter(node)) {
-          nodes.push_back(tree.Child<0>(node));
-          nodes.push_back(tree.Child<1>(node));
-          continue;
-        }
-        for (int element = tree.BegPrimitive(node); element <= tree.EndPrimitive(node); ++element) {
-          const BVH_Vec4i& triangle = BVH::Array<int, 4>::Value(face.set->Elements, element);
-          double at = 0.0;
-          double facing = 0.0;
-          if (!lineHitsTriangle(from, along, corner(triangle.x()), corner(triangle.y()), corner(triangle.z()), at,
-                                facing)) {
-            continue;
-          }
-          const gp_Pnt hit = from.Translated(along * at).Transformed(face.toWorld);
-          const double distance = point.Distance(hit);
-          if (distance <= kHiddenDepth + deviation / std::max(facing, kLeastFacing) || distance >= reach ||
-              clippedAway(hit, face.planes)) {
-            continue;
-          }
+      for (SightMesh* const face : place.faces) {
+        if (lineMeetsBox(from, along, face->low, face->high, reach) &&
+            faceHides(*face, place, point, from, along, reach)) {
           return true;
         }
+      }
+    }
+    return false;
+  }
+
+  // hiddenFromEye() for one face: `from` and `along` are the point and the
+  // line in the face's own coordinates.
+  bool faceHides(SightMesh& face, const Occluders& place, const gp_Pnt& point, const gp_Pnt& from, const gp_Vec& along,
+                 const double reach) const {
+    treeOf(face);
+    if (face.tree.IsNull() || face.tree->Length() == 0) {
+      return false;
+    }
+    const double deviation = 2.0 * face.mesh->Deflection();
+    const BVH_Tree<double, 3>& tree = *face.tree;
+    const auto corner = [&face](const int node) {
+      const BVH_Vec3d& at = BVH::Array<double, 3>::Value(face.set->Vertices, node);
+      return gp_Pnt(at.x(), at.y(), at.z());
+    };
+    std::vector<int> nodes(1, 0);
+    while (!nodes.empty()) {
+      const int node = nodes.back();
+      nodes.pop_back();
+      if (!lineMeetsBox(from, along, tree.MinPoint(node), tree.MaxPoint(node), reach)) {
+        continue;
+      }
+      if (!tree.IsOuter(node)) {
+        nodes.push_back(tree.Child<0>(node));
+        nodes.push_back(tree.Child<1>(node));
+        continue;
+      }
+      for (int element = tree.BegPrimitive(node); element <= tree.EndPrimitive(node); ++element) {
+        const BVH_Vec4i& triangle = BVH::Array<int, 4>::Value(face.set->Elements, element);
+        double at = 0.0;
+        double facing = 0.0;
+        if (!lineHitsTriangle(from, along, corner(triangle.x()), corner(triangle.y()), corner(triangle.z()), at,
+                              facing)) {
+          continue;
+        }
+        const gp_Pnt hit = from.Translated(along * at).Transformed(place.toWorld);
+        const double distance = point.Distance(hit);
+        if (distance <= kHiddenDepth + deviation / std::max(facing, kLeastFacing) || distance >= reach ||
+            clippedAway(hit, place.planes)) {
+          continue;
+        }
+        return true;
       }
     }
     return false;
@@ -908,21 +1078,24 @@ private:
       }
       return narrow;
     };
-    // The object's square, made once: a body's faces have no location of
-    // their own.
-    std::optional<SelectMgr_SelectingVolumeManager> objectNarrow;
+    // The object's square, made once for a pick: a body's faces have no
+    // location of their own, and hundreds of one body's may be tried
+    // (mitcad#5877). Only the owner's own entities are gone through.
+    std::optional<SelectMgr_SelectingVolumeManager>& objectNarrow = m_narrowed[object.get()];
     double depth = std::numeric_limits<double>::infinity();
-    for (int i = 0; i < (*set)->Size(); ++i) {
+    bool told = true;
+    const auto ownerOf = [set](const int i) -> const SelectMgr_EntityOwner* {
       const occ::handle<SelectMgr_SensitiveEntity>& entity = (*set)->GetSensitiveById(i);
-      if (entity.IsNull() || !entity->IsActiveForSelection()) {
-        continue;
+      if (entity.IsNull() || !entity->IsActiveForSelection() || entity->BaseSensitive().IsNull()) {
+        return nullptr;
       }
-      const occ::handle<Select3D_SensitiveEntity>& sensitive = entity->BaseSensitive();
-      if (sensitive.IsNull() || sensitive->OwnerId() != owner) {
-        continue;
-      }
+      return entity->BaseSensitive()->OwnerId().get();
+    };
+    m_ownParts.each(object.get(), owner.get(), (*set)->Size(), ownerOf, [&](const int i) {
+      const occ::handle<Select3D_SensitiveEntity>& sensitive = (*set)->GetSensitiveById(i)->BaseSensitive();
       if (!sensitive->TransformPersistence().IsNull()) {
-        return std::nullopt;
+        told = false;
+        return false;
       }
       // Matches() leaves the entity's last found element as found here; the
       // view reads none of it (a face is highlighted whole).
@@ -940,6 +1113,10 @@ private:
       if (found) {
         depth = std::min(depth, result.Depth());
       }
+      return true;
+    });
+    if (!told) {
+      return std::nullopt;
     }
     return depth;
   }
@@ -1014,7 +1191,7 @@ private:
     std::vector<int> behind;
     for (int rank = myIndexes.Lower(); rank <= myIndexes.Upper(); ++rank) {
       const int index = myIndexes(rank);
-      (m_last(mystored.FindKey(index)) ? behind : front).push_back(index);
+      (goesLast(mystored.FindKey(index)) ? behind : front).push_back(index);
     }
     if (front.empty() || behind.empty()) {
       return;
@@ -1041,7 +1218,9 @@ private:
     }
     bool moved = false;
     for (std::size_t i = 1; i < order.size(); ++i) {
-      const SelectMgr_SelectableObject* covered = m_covers(mystored.FindKey(order[i]));
+      const occ::handle<SelectMgr_EntityOwner>& owner = mystored.FindKey(order[i]);
+      const SelectMgr_SelectableObject* covered =
+          m_foundCovers.of(owner->Selectable().get(), [this, &owner] { return m_covers(owner); });
       if (covered == nullptr) {
         continue;
       }
@@ -1088,7 +1267,7 @@ private:
     std::vector<int> others;
     for (int rank = myIndexes.Lower(); rank <= myIndexes.Upper(); ++rank) {
       const int index = myIndexes(rank);
-      (m_preferred(mystored.FindKey(index)) ? preferred : others).push_back(index);
+      (goesFirst(mystored.FindKey(index)) ? preferred : others).push_back(index);
     }
     if (preferred.empty() || others.empty() || myIndexes(myIndexes.Lower()) == preferred.front()) {
       return;
@@ -1103,8 +1282,25 @@ private:
     m_prioritized = true;
   }
 
+  // The object the owner's body is picked as (setPickSources), asked once
+  // for each object in a pick (PickAnswers, mitcad#6227): the rules ask for
+  // each hit, narrowFaceFirst() for each hit of each face.
   const SelectMgr_SelectableObject* source(const occ::handle<SelectMgr_EntityOwner>& owner) const {
-    return m_sources ? m_sources(owner) : owner->Selectable().get();
+    const SelectMgr_SelectableObject* object = owner->Selectable().get();
+    return m_sources ? m_foundSources.of(object, [this, &owner] { return m_sources(owner); }) : object;
+  }
+
+  // Whether the owner's object hides what lies behind it (setPickOccluders),
+  // goes first (setPickPriority) or last (setPickLast): asked once for each
+  // object in a pick too, as the answers are the object's (mitcad#5877).
+  bool hidesBehind(const occ::handle<SelectMgr_EntityOwner>& owner) const {
+    return m_foundHides.of(owner->Selectable().get(), [this, &owner] { return m_hides(owner); });
+  }
+  bool goesFirst(const occ::handle<SelectMgr_EntityOwner>& owner) const {
+    return m_foundPreferred.of(owner->Selectable().get(), [this, &owner] { return m_preferred(owner); });
+  }
+  bool goesLast(const occ::handle<SelectMgr_EntityOwner>& owner) const {
+    return m_foundLast.of(owner->Selectable().get(), [this, &owner] { return m_last(owner); });
   }
 
   double cursorOffset(const SelectMgr_SortCriterion& hit) const {
@@ -1139,6 +1335,17 @@ private:
     const auto* nearestSource = source(nearest);
     int bestRank = -1;
     double bestOffset = std::numeric_limits<double>::infinity();
+    // The edges of the first item's body under the cursor, found once, not
+    // again for each of its faces there (mitcad#5721).
+    std::vector<int> bodyEdges;
+    for (int rank = first; rank <= myIndexes.Upper(); ++rank) {
+      const int index = myIndexes(rank);
+      const auto& owner = mystored.FindKey(index);
+      const TopoDS_Shape* shape = ownedShape(owner);
+      if (shape && shape->ShapeType() == TopAbs_EDGE && source(owner) == nearestSource) {
+        bodyEdges.push_back(index);
+      }
+    }
     // On a flat strip OCCT can put an edge first even at the face's
     // centre. Apply the same opposing-edge rule before promoting edges;
     // a face below a selected edge's layer must not take its removal click.
@@ -1149,16 +1356,13 @@ private:
       const auto& faceHit = mystored.FindFromIndex(faceIndex);
       if (!face || face->ShapeType() != TopAbs_FACE || source(faceOwner) != nearestSource ||
           faceHit.ZLayerPosition < edgeHit.ZLayerPosition || edgeOn(faceHit) ||
-          (nearestEdge && (!bounds(*nearestShape, *face) || !onSurface(edgeHit, faceHit)))) { continue; }
+          (nearestEdge && (!onSurface(edgeHit, faceHit) || !bounds(*nearestShape, *face)))) { continue; }
       std::vector<EdgeReach> edges;
       bool sharesBoundary = nearestEdge;
-      for (int rank = first; rank <= myIndexes.Upper(); ++rank) {
-        const int index = myIndexes(rank);
-        const auto& owner = mystored.FindKey(index);
-        const TopoDS_Shape* shape = ownedShape(owner);
+      for (const int index : bodyEdges) {
+        const TopoDS_Shape* shape = ownedShape(mystored.FindKey(index));
         const auto& hit = mystored.FindFromIndex(index);
-        if (!shape || shape->ShapeType() != TopAbs_EDGE || source(owner) != nearestSource ||
-            !bounds(*shape, *face) || !onSurface(hit, faceHit) ||
+        if (!onSurface(hit, faceHit) || !bounds(*shape, *face) ||
             std::any_of(edges.begin(), edges.end(), [&](const EdgeReach& edge) { return edge.shape.IsSame(*shape); })) {
           continue;
         }
@@ -1248,13 +1452,15 @@ private:
       const SelectMgr_SortCriterion& hit = mystored.FindFromIndex(index);
       if (shape == nullptr || shape->ShapeType() != TopAbs_EDGE || shape->IsSame(*edge) ||
           source(owner) != edgeSource || hit.ZLayerPosition != edgeHit.ZLayerPosition ||
-          (m_last && m_last(owner))) {
+          (m_last && goesLast(owner))) {
         continue;
       }
-      const bool ofFace = face != nullptr && bounds(*shape, *face) && onSurface(hit, *faceHit);
       const double offset = cursorOffset(hit);
-      if (offset >= bestOffset ||
-          (!ofFace && (!meetsFirst(*shape) || hiddenFromEye(hit.Point, edgeSource, true)))) {
+      if (offset >= bestOffset) {
+        continue;
+      }
+      const bool ofFace = face != nullptr && onSurface(hit, *faceHit) && bounds(*shape, *face);
+      if (!ofFace && (!meetsFirst(*shape) || hiddenFromEye(hit.Point, edgeSource, true))) {
         continue;
       }
       bestOffset = offset;
@@ -1297,7 +1503,7 @@ private:
       const int dimension = shape != nullptr ? dimensionOf(*shape) : -1;
       const SelectMgr_SortCriterion& data = mystored.FindFromIndex(index);
       if (dimension < 0 || dimension >= nearestDimension || source(owner) != nearestSource ||
-          !bounds(*shape, *nearestShape) || !onSurface(data, hit)) {
+          !onSurface(data, hit) || !bounds(*shape, *nearestShape)) {
         rest.push_back(index);
         continue;
       }
@@ -1353,6 +1559,9 @@ private:
 
   PickSourceResolver m_sources;
   PickCoverResolver m_covers;
+  // Their answers in this pick (source(), coveredFirst()).
+  mutable mitcad::PickAnswers<SelectMgr_SelectableObject, const SelectMgr_SelectableObject*> m_foundSources;
+  mutable mitcad::PickAnswers<SelectMgr_SelectableObject, const SelectMgr_SelectableObject*> m_foundCovers;
   PickNamer m_namer;
   std::function<bool(const occ::handle<SelectMgr_EntityOwner>&)> m_preferred;
   std::function<bool(const occ::handle<SelectMgr_EntityOwner>&)> m_last;
@@ -1369,11 +1578,25 @@ private:
   // hiddenHit()).
   std::function<bool(const occ::handle<SelectMgr_EntityOwner>&)> m_hides;
   mutable bool m_occludersFound = false;
-  mutable std::vector<Occluder> m_occluders;
+  mutable std::vector<Occluders> m_occluders;
   mutable std::map<int, bool> m_hiddenHits;
-  // treeOf()'s trees, kept between picks up to kTreeTriangles triangles.
-  mutable std::map<const Poly_Triangulation*, MeshTree> m_trees;
-  mutable long long m_treeTriangles = 0;
+  mutable mitcad::PickAnswers<SelectMgr_SelectableObject, bool> m_foundHides;
+  mutable mitcad::PickAnswers<SelectMgr_SelectableObject, bool> m_foundPreferred;
+  mutable mitcad::PickAnswers<SelectMgr_SelectableObject, bool> m_foundLast;
+  // meshOf()'s boxes and treeOf()'s trees, kept between picks up to
+  // kTreeTriangles triangles (a map: m_occluders points into it).
+  mutable std::map<const Poly_Triangulation*, SightMesh> m_meshes;
+  mutable long long m_meshTriangles = 0;
+  // depthOnRay()'s: each object's entities by owner, and its square around
+  // the cursor, for one pick.
+  mutable mitcad::PickOwnParts<SelectMgr_SelectableObject, SelectMgr_EntityOwner> m_ownParts;
+  mutable std::unordered_map<const SelectMgr_SelectableObject*, std::optional<SelectMgr_SelectingVolumeManager>>
+      m_narrowed;
+  // The rules' time since the start (pickWork()).
+  mutable long long m_orderingNs = 0;
+  // queueTrees()'s, those from m_treeNext on still to be built.
+  std::vector<occ::handle<Select3D_SensitiveSet>> m_treeQueue;
+  std::size_t m_treeNext = 0;
 
   // Whether an edge or vertex picked with a face lies on the face's surface
   // where the face was hit (within both pick widths), not behind it: the
@@ -1389,6 +1612,18 @@ private:
   }
 };
 
+// The search trees of the faces and edges OCCT picks are built as before, by
+// its own builder, and timed (PickTreeClock, mitcad#5877). OCCT has one
+// builder for all of them: set once, with the first view, before anything is
+// displayed.
+void timeSearchTrees() {
+  static const bool set = [] {
+    Select3D_SensitiveSet::SetDefaultBVHBuilder(new TimedTreeBuilder(Select3D_SensitiveSet::DefaultBVHBuilder()));
+    return true;
+  }();
+  (void)set;
+}
+
 class PickContext : public AIS_InteractiveContext {
   DEFINE_STANDARD_RTTI_INLINE(PickContext, AIS_InteractiveContext)
 
@@ -1397,6 +1632,7 @@ public:
     setViewTessellation(DefaultDrawer());
     // Nothing is displayed yet: the selection manager can still change.
     mgrSelector = new SelectMgr_SelectionManager(new EdgeFirstSelector());
+    timeSearchTrees();
   }
 };
 
@@ -1409,6 +1645,28 @@ occ::handle<AIS_InteractiveContext> makePickContext(const occ::handle<V3d_Viewer
 void setPickSources(const occ::handle<AIS_InteractiveContext>& context, PickSourceResolver resolve) {
   const auto selector = occ::handle<EdgeFirstSelector>::DownCast(context->MainSelector());
   if (!selector.IsNull()) { selector->setSources(std::move(resolve)); }
+}
+
+PickCost pickCost(const occ::handle<AIS_InteractiveContext>& context) {
+  const auto selector = occ::handle<EdgeFirstSelector>::DownCast(context->MainSelector());
+  return selector.IsNull() ? PickCost() : selector->cost();
+}
+
+PickWork pickWork(const occ::handle<AIS_InteractiveContext>& context) {
+  const auto selector = occ::handle<EdgeFirstSelector>::DownCast(context->MainSelector());
+  return selector.IsNull() ? PickWork() : selector->work();
+}
+
+void queuePickTrees(const occ::handle<AIS_InteractiveContext>& context) {
+  const auto selector = occ::handle<EdgeFirstSelector>::DownCast(context->MainSelector());
+  if (!selector.IsNull()) {
+    selector->queueTrees();
+  }
+}
+
+bool buildPickTrees(const occ::handle<AIS_InteractiveContext>& context, int milliseconds) {
+  const auto selector = occ::handle<EdgeFirstSelector>::DownCast(context->MainSelector());
+  return !selector.IsNull() && selector->buildTrees(milliseconds);
 }
 
 void setPickCovers(const occ::handle<AIS_InteractiveContext>& context, PickCoverResolver resolve) {

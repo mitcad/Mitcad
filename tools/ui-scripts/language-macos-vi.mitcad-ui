@@ -1,0 +1,38 @@
+# SPDX-License-Identifier: MIT
+# The Vietnamese interface (mitcad#5655), MitCad started with --language vi:
+#   1. the tabs in Vietnamese;
+#   2. the command search finds a command by its English name (Fit), and
+#      Settings opens as Cài đặt with the language choice Tiếng Việt;
+#   3. a model message (mitcad#1284), the model's refusal of a feature that
+#      does not exist, shown in Vietnamese (model_vi.ts) in plain words.
+# The layouts and the toolbar's labels are checked by language-vi.mitcad-ui
+# (Linux, Windows).
+# Run by tools/ui-macos-language-test.sh with the shared Qt Settings window.
+expect-ever '^Language: vi [(]--language[)]$' 30
+wait-idle
+
+# 1. The tabs.
+expect-ribbon-labels 'Bắt đầu' 'Khối đặc' 'Bề mặt' Lưới 'Chi tiết dạng tấm' 'Cụm lắp' 'Dựng khung' Tĩnh 'Dao động riêng' 'Mất ổn định' Nhiệt 'Ứng suất nhiệt' 'Phi tuyến' Mỏi 'Tối ưu cấu trúc' 'Độ bền bản in' 'Khí động học' 'Cánh quạt' Bơm 'Dòng khí' 'In 3D' Laze CNC 'Quản lý'
+
+# 2. The English name in the command search; Settings opens in Vietnamese.
+command tools.search
+focus-widget commandSearchInput
+type fit
+expect-command-search fit view.fit
+key Escape
+focus-main
+command tools.preferences.general
+focus-dialog '^Cài đặt$'
+qt-choice preferencesLanguage 'Tiếng Việt'
+expect-widget-property preferencesLanguage currentText 'Tiếng Việt'
+expect-widget-whole preferencesLanguage
+key ctrl+w
+expect-dialog-gone '^Cài đặt$'
+focus-main
+
+# 3. A model message (mitcad#1284): the model's refusal in Vietnamese, its
+#    plain words without the feature's id (mitcad#1612): "a feature does not
+#    exist".
+wait-idle
+model-command-refused '{"cmd":"rename_feature","uid":"F999","name":"Renamed"}'
+expect-ever '^Message band: error đặc trưng không tồn tại$' 10

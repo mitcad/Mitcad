@@ -7,7 +7,7 @@
 # mitcad/Mitcad#357) in the Settings window of the Qt frontend: the shared
 # input script tools/ui-scripts/preferences-transfer.mitcad-ui of
 # tools/ui-preferences-transfer-test.sh on a new design. A setting on
-# Display, a keyboard shortcut and a navigation bar pin changed; Export
+# 3D View, a keyboard shortcut and a navigation bar pin changed; Export
 # Settings… with the default groups to a file; Restore Defaults › All
 # Settings and the shortcut and pins back to their defaults; Import
 # Settings… of the file brings all three back, shown in a new Settings
@@ -27,7 +27,7 @@ export MITCAD_TEST_WORK=$UI_OUT/files
 mkdir -p "$MITCAD_TEST_WORK"
 file=$MITCAD_TEST_WORK/setup.mitcad-settings
 [ ! -e "$file" ] || mv -f "$file" "$file.previous"
-MITCAD_TEST_INPUT=$here/ui-scripts/preferences-transfer.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$here/ui-scripts/preferences-transfer.mitcad-ui \
   ui_run_app preferences-transfer --ui=qt --no-native-dialogs --no-recovery --no-mcp
 ui_expect_log 'Preferences: settings exported to ' 'Export Settings wrote the file'
 ui_expect_log 'Preferences: restore defaults, all settings: ' 'every pane back to its defaults'

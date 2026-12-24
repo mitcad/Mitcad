@@ -19,7 +19,6 @@
 #include <QLabel>
 #include <QPushButton>
 #include <QSettings>
-#include <QTimer>
 #include <QVBoxLayout>
 #include <QtLogging>
 
@@ -163,12 +162,12 @@ void DrawingWorkspace::addCuttingRows() {
   }
   auto* nest = new QPushButton(tr("Nest Components…"));
   nest->setObjectName(QStringLiteral("cutSheetNest"));
-  connect(nest, &QPushButton::clicked, this, [this] { QTimer::singleShot(0, this, [this] { nestParts(); }); });
+  connect(nest, &QPushButton::clicked, this, [this] { afterEvent([this] { nestParts(); }); });
   m_form->addRow(QString(), nest);
   auto* program = new QPushButton(tr("Cutting Program…"));
   program->setObjectName(QStringLiteral("cutSheetProgram"));
   connect(program, &QPushButton::clicked, this,
-          [this] { QTimer::singleShot(0, this, [this] { postCuttingProgram(); }); });
+          [this] { afterEvent([this] { postCuttingProgram(); }); });
   m_form->addRow(QString(), program);
 }
 
@@ -258,7 +257,7 @@ void DrawingWorkspace::postCuttingProgram() {
   const auto check = [this, settings, kerf, state, save] {
     QJsonObject answer;
     try {
-      answer = m_host.model().queryObject({{QStringLiteral("query"), QStringLiteral("cut_sheet_cutting")},
+      answer = readModel().queryObject({{QStringLiteral("query"), QStringLiteral("cut_sheet_cutting")},
                                            {QStringLiteral("drawing"), m_drawing},
                                            {QStringLiteral("cutting"), settings()},
                                            {QStringLiteral("kerf"), kerf->value()},

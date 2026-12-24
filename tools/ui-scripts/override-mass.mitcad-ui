@@ -1,0 +1,121 @@
+# SPDX-License-Identifier: MIT
+# The Override Mass Properties dialog (mitcad#6172), the input script of
+# tools/ui-override-mass-test.sh, on tools/ui-scripts/override-mass.json (a
+# 20 mm steel cube, 0.063 kg):
+#   1. The dialog opens with the calculated mass, OK enabled.
+#   2. The mass: empty disables OK without an error; a text and a negative
+#      number say what is wrong under the field, mark it and disable OK,
+#      and Enter then sends nothing; 0.25 is right.
+#   3. The center: on and empty disables OK without an error; a coordinate
+#      that is no number says so; off, it does not count.
+#   4. The moments: 1, 1 and 3, which no object has, say so under them and
+#      disable OK; 1, 1 and 1.5 are right.
+#   5. OK: the window shows the mass and the moments as (manual) beside the
+#      calculated mass.
+#   6. Restore Automatic: the calculated mass is back.
+wait-idle
+window-resize 1280 860
+focus-main
+expect-model-bodies 1 8000
+mark
+click-logged '^Browser Root/Bodies/Body1 at '
+expect-selection 1 0
+mark
+command inspect.properties
+wait-log '^Properties body: Body1: Physical: Material Steel, .*Mass 0[.]063 kg, ' 30
+focus-dialog '^Properties$'
+
+# 1. The dialog as it opens.
+mark
+button '.*' propertiesOverrideMass
+wait-log '^Override Mass Properties problem: none; OK enabled$' 30
+focus-dialog '^Override Mass Properties$'
+expect-widget-property overrideMassOk enabled true
+
+# 2. The mass.
+mark
+focus-widget overrideMassValue
+key Ctrl+a
+key Delete
+wait-log '^Override Mass Properties problem: none; OK disabled$' 30
+expect-widget-property overrideMassOk enabled false
+expect-widget-property overrideMassValueProblem visible false
+mark
+type 'x'
+wait-log '^Override Mass Properties problem: Enter the mass as a number[.] [(]marked Mass[)]; OK disabled$' 30
+mark
+key Ctrl+a
+type '-1'
+wait-log '^Override Mass Properties problem: The mass must be a number greater than zero[.] [(]marked Mass[)]; OK disabled$' 30
+expect-widget-property overrideMassOk enabled false
+expect-widget-property overrideMassValueProblem text 'The mass must be a number greater than zero.'
+expect-widget-whole overrideMassValueProblem
+mark
+key Return
+sleep 300
+expect-no-log '^Override Mass Properties: '
+expect-widget-property overrideMassDialog visible true
+mark
+key Ctrl+a
+type '0.25'
+wait-log '^Override Mass Properties problem: none; OK enabled$' 30
+expect-widget-property overrideMassOk enabled true
+expect-widget-property overrideMassValueProblem visible false
+
+# 3. The center of mass.
+mark
+button '.*' overrideMassCenter
+wait-log '^Override Mass Properties problem: none; OK disabled$' 30
+expect-widget-property overrideMassCenterProblem visible false
+mark
+focus-widget overrideMassCenterY
+type 'x'
+wait-log '^Override Mass Properties problem: Enter each coordinate of the center of mass as a number[.] [(]marked Y[)]; OK disabled$' 30
+expect-widget-property overrideMassCenterProblem visible true
+expect-widget-property overrideMassOk enabled false
+mark
+button '.*' overrideMassCenter
+wait-log '^Override Mass Properties problem: none; OK enabled$' 30
+expect-widget-property overrideMassCenterProblem visible false
+
+# 4. The moments of inertia.
+mark
+button '.*' overrideMassInertia
+wait-log '^Override Mass Properties problem: none; OK disabled$' 30
+focus-widget overrideMassIxx
+type '1'
+focus-widget overrideMassIyy
+type '1'
+mark
+focus-widget overrideMassIzz
+type '3'
+wait-log '^Override Mass Properties problem: These moments of inertia are physically impossible: each principal moment must be at least zero and at most the sum of the other two[.] [(]marked Ixx, Iyy, Izz[)]; OK disabled$' 30
+expect-widget-property overrideMassOk enabled false
+expect-widget-property overrideMassInertiaProblem visible true
+expect-widget-whole overrideMassInertiaProblem
+mark
+key Ctrl+a
+type '1.5'
+wait-log '^Override Mass Properties problem: none; OK enabled$' 30
+expect-widget-property overrideMassInertiaProblem visible false
+
+# 5. Taken: the window measures again and shows the entered values.
+mark
+button '.*' overrideMassOk
+wait-log '^Override Mass Properties: .*"mass":0[.]25' 30
+wait-log '^Properties body: Body1: .*Mass 0[.]250 kg [(]manual[)], Calculated mass 0[.]063 kg, .*Principal Moments [^(]* kg mm2 [(]manual[)]' 30
+focus-dialog '^Properties$'
+
+# 6. Restore Automatic.
+expect-widget-property propertiesRestoreMass enabled true
+mark
+button '.*' propertiesRestoreMass
+wait-log '^Restore Automatic: ' 30
+wait-log '^Properties body: Body1: Physical: Material Steel, .*Mass 0[.]063 kg, ' 30
+expect-no-log '^Properties body: .*[(]manual[)]'
+focus-dialog '^Properties$'
+expect-widget-property propertiesRestoreMass enabled false
+key Escape
+expect-dialog-gone '^Properties$'
+focus-main
+expect-never 'Recompute failed'

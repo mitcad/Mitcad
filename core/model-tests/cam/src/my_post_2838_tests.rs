@@ -554,3 +554,40 @@ fn a_post_goes_to_the_project_library_and_comes_with_its_machine() {
     assert_eq!(copied["controller"], json!("my:shop-grbl"));
     remove_temp(&project);
 }
+
+/// The program's code (setup sheets SS1d): one comment line in a built-in
+/// milling post; none in a lathe's program.
+#[test]
+fn a_milling_program_starts_with_its_code_and_a_lathe_program_does_not() {
+    let doc = milled();
+    let post = query(&doc, json!({"query": "cam_post", "setup": 1}));
+    let written = text(&post);
+    let code = post["record"]["code"].as_str().unwrap().to_owned();
+    let lines: Vec<&str> = written
+        .lines()
+        .filter(|l| l.contains("MitCad program code"))
+        .collect();
+    assert_eq!(lines.len(), 1, "{written}");
+    assert!(lines[0].contains(&code), "{written}");
+    let sheet = query(&doc, json!({"query": "cam_setup_sheet", "setup": 1}));
+    assert_eq!(sheet["code"], json!(code));
+    // The same program posts with the same code; in inches another one.
+    let again = query(&doc, json!({"query": "cam_post", "setup": 1}));
+    assert_eq!(again["record"]["code"], json!(code));
+    let inches = query(
+        &doc,
+        json!({"query": "cam_post", "setup": 1, "units": "inches"}),
+    );
+    assert_ne!(inches["record"]["code"], json!(code));
+
+    let turned = turned();
+    let post = query(&turned, json!({"query": "cam_post", "setup": 1}));
+    let turned_text = text(&post);
+    assert!(
+        !turned_text.contains("MitCad program code"),
+        "{turned_text}"
+    );
+    assert!(post["record"].get("code").is_none(), "{post}");
+    let sheet = query(&turned, json!({"query": "cam_setup_sheet", "setup": 1}));
+    assert!(sheet.get("code").is_none(), "{sheet}");
+}

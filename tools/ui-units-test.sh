@@ -13,7 +13,7 @@
 #   - A new user parameter is in mm, the grid's fixed spacing in mm, and
 #     Physical Properties weighs steel (7.85 g/cm3) in kg.
 #   - Default units for new designs (mitcad#1036): mm by default; set to in
-#     in Preferences > General, the empty untitled design starts again in
+#     in Preferences > Design, the empty untitled design starts again in
 #     inches (mitcad#1452), New makes a design in inches (Units: in in the
 #     browser, not modified) whose rectangle typed 2 x 1 is 2 x 1 in and
 #     extrude distance 1 is an inch; that design, with its body, stays in
@@ -165,13 +165,13 @@ expect_units() {
   ui_expect_new "Browser Root/Design Settings/Units: $1 at" "$2"
 }
 
-# new_design_units unit keys...: Preferences > General > Default units for
+# new_design_units unit keys...: Preferences > Design > Default units for
 # new designs (Alt+U) moved with the keys, OK; the choice saved.
 new_design_units() {
   local unit=$1
   shift
   ui_mark
-  ui_step "Preferences: General (search)"  ui_command "Preferences: General"
+  ui_step "Preferences: Design (search)"   ui_command "Preferences: Design"
   ui_focus_dialog '^Preferences$'
   ui_step "Default units for new designs (Alt+U)" ui_key alt+u
   ui_step "choose $unit ($*)"              ui_key "$@"

@@ -23,7 +23,7 @@ for layout in floating docked; do
   design=$work/workspaces.mitcad
   "$cli" run "$here/ui-scripts/workspaces.json" --save "$design" > "$UI_OUT/setup-$layout.log" 2>&1 ||
     { cat "$UI_OUT/setup-$layout.log"; echo "FAIL: mitcad-cli run workspaces.json ($layout)" >&2; exit 1; }
-  MITCAD_TEST_INPUT=$here/ui-scripts/workspace-render-access.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+  MITCAD_TEST_INPUT=$here/ui-scripts/workspace-render-access.mitcad-ui \
     ui_run_app "workspace-render-access-$layout" --ui=qt --no-recovery --no-mcp "--chrome=$layout" --open "$design"
   ui_expect_log "^Style: .* Chrome: $layout " "the $layout layout is active"
   ui_expect_log '^Render workspace opened$' "the workspace selector opens Render ($layout)"

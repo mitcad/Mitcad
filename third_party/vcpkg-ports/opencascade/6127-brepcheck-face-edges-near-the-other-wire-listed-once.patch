@@ -1,0 +1,107 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+BRepCheck_Face: the check that a face's wires do not cross (IntersectWires,
+Intersect) compared the boxes of two edges only after it had looked up the
+second edge's p-curve. Since patch 4966 an edge of the first wire outside
+the second wire's box is passed by, but every edge inside it was still
+tested with all of the second wire's edges: the top face of a plate with a
+dense drawing's outline set raised on it (20 121 edges in 263 wires, one
+round the other) looked at 13 million pairs, of which 0.4 million have the
+second edge near the first wire at all.
+
+The second wire's edges whose boxes meet the first wire's box (the union of
+its edges' boxes, made in IntersectWires from the same boxes) are now
+listed once for each pair of wires, with their boxes, and an edge's box is
+compared before its p-curve is looked up, on both sides. An edge's box lies
+in its wire's box, so every pair passed by was passed by before too, by the
+edges' own boxes; edges without a box are tested as before. The statuses
+are unchanged.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 6127.
+diff --git a/src/ModelingAlgorithms/TKTopAlgo/BRepCheck/BRepCheck_Face.cxx b/src/ModelingAlgorithms/TKTopAlgo/BRepCheck/BRepCheck_Face.cxx
+index ed18e72e17..c1a98bf01d 100644
+--- a/src/ModelingAlgorithms/TKTopAlgo/BRepCheck/BRepCheck_Face.cxx
++++ b/src/ModelingAlgorithms/TKTopAlgo/BRepCheck/BRepCheck_Face.cxx
+@@ -52,6 +52,9 @@
+ #include <TopTools_ShapeMapHasher.hxx>
+ #include <NCollection_Map.hxx>
+ 
++#include <utility>
++#include <vector>
++
+ IMPLEMENT_STANDARD_RTTIEXT(BRepCheck_Face, BRepCheck_Result)
+ 
+ // #include <BRepAdaptor_Curve2d.hxx>
+@@ -701,10 +704,40 @@ static bool Intersect(const TopoDS_Wire&         wir1,
+   {
+     BoxW2 = theMapEdgeBox(wir2);
+   }
++  // The second wire's edges near the first wire, each with its box, found once: an edge whose box
++  // misses the first wire's box (the union of its edges' boxes) meets none of the first wire's
++  // edges. An edge without a box is kept.
++  std::vector<std::pair<TopoDS_Edge, Bnd_Box2d>> aNearEdges;
++  {
++    const Bnd_Box2d* aBoxW1 = theMapEdgeBox.Seek(wir1);
++    for (exp2.Init(wir2, TopAbs_EDGE); exp2.More(); exp2.Next())
++    {
++      const TopoDS_Edge& anEdge = TopoDS::Edge(exp2.Current());
++      const Bnd_Box2d*   aBoxE  = theMapEdgeBox.Seek(anEdge);
++      if (aBoxE == nullptr)
++      {
++        aNearEdges.emplace_back(anEdge, Bnd_Box2d());
++      }
++      else if (aBoxW1 == nullptr || aBoxW1->IsVoid() || aBoxE->IsVoid() || !aBoxW1->IsOut(*aBoxE))
++      {
++        aNearEdges.emplace_back(anEdge, *aBoxE);
++      }
++    }
++  }
++  if (aNearEdges.empty())
++  {
++    return false;
++  }
+ 
+   for (exp1.Init(wir1, TopAbs_EDGE); exp1.More(); exp1.Next())
+   {
+     const TopoDS_Edge& edg1 = TopoDS::Edge(exp1.Current());
++    // The box before the p-curve, whose lookup costs far more.
++    const Bnd_Box2d* aKeptBox1 = theMapEdgeBox.Seek(edg1);
++    if (aKeptBox1 != nullptr && !aKeptBox1->IsVoid() && !BoxW2.IsVoid() && aKeptBox1->IsOut(BoxW2))
++    {
++      continue;
++    }
+     //    cur1.Initialize(edg1,F);
+     C1.Load(BRep_Tool::CurveOnSurface(edg1, F, first1, last1));
+     // To avoid exception in Segment if C1 is BSpline - IFV
+@@ -730,9 +763,14 @@ static bool Intersect(const TopoDS_Wire&         wir1,
+     {
+       continue;
+     }
+-    for (exp2.Init(wir2, TopAbs_EDGE); exp2.More(); exp2.Next())
++    for (const std::pair<TopoDS_Edge, Bnd_Box2d>& aNear : aNearEdges)
+     {
+-      const TopoDS_Edge& edg2 = TopoDS::Edge(exp2.Current());
++      const TopoDS_Edge& edg2 = aNear.first;
++      // The boxes before the second edge's p-curve.
++      if (!Box1.IsVoid() && !aNear.second.IsVoid() && Box1.IsOut(aNear.second))
++      {
++        continue;
++      }
+       if (!edg1.IsSame(edg2))
+       {
+         // cur2.Initialize(edg2,F);
+@@ -747,11 +785,7 @@ static bool Intersect(const TopoDS_Wire&         wir1,
+           last2 = C2.LastParameter();
+         }
+ 
+-        Box2.SetVoid();
+-        if (theMapEdgeBox.IsBound(edg2))
+-        {
+-          Box2 = theMapEdgeBox(edg2);
+-        }
++        Box2 = aNear.second;
+         if (Box2.IsVoid())
+         {
+           BndLib_Add2dCurve::Add(C2, first2, last2, 0., Box2);

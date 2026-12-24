@@ -37,7 +37,6 @@ work=$(mktemp -d "$root/build/ui-comments-edit.XXXXXX")
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 design=$work/comments-edit.mitcad
 export MITCAD_TEST_WORK=$work
-export MITCAD_TEST_STEP_MS=100
 png=$root/app/branding/png
 # The image file Attach Image… takes: a 256 x 256 PNG.
 cp "$png/mitcad-256.png" "$work/photo.png"

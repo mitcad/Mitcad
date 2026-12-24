@@ -21,7 +21,7 @@ UI_TIMEOUT=240
 export MITCAD_TEST_WORK=$UI_OUT/files
 mkdir -p "$MITCAD_TEST_WORK"
 "$cli" run "$here/ui-scripts/parameter-form.json" --save "$MITCAD_TEST_WORK/parameter-form.mitcad" || exit 1
-MITCAD_TEST_INPUT=$here/ui-scripts/parameter-form.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$here/ui-scripts/parameter-form.mitcad-ui \
   ui_run_app parameter-form --ui=qt --no-recovery --no-mcp --open "$MITCAD_TEST_WORK/parameter-form.mitcad"
 ui_expect_log '^Parameter form: \[Size\] Width = 2 \(spin\), Finish = Matte finish \(dropdown\); \[Holes\] Holes = on \(checkbox\), Hole_D = 5 mm \(field, overridden\)$' 'the Form tab shows the sections and their fields'
 ui_expect_log '^Parameter form sent: [{]"cmd":"configure","values":[{]"Width":3[}][}]$' 'Width typed sends one configure'

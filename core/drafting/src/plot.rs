@@ -256,7 +256,9 @@ pub fn settings_of(drafting: &Drafting, paper: &str) -> PlotSettings {
 /// tiles ([`crate::render::render_view_holding`]) drawn with `pens`
 /// ([`PlotPens::display`]), their style key with the pens' own
 /// ([`PlotPens::key`]), so that a view holding the tiles drawn without
-/// them asks for them again.
+/// them asks for them again. `sheet` is the paper space a viewport lies in,
+/// as [`crate::render::render_view_holding`] takes it.
+#[allow(clippy::too_many_arguments)]
 pub fn display_view(
     drafting: &Drafting,
     space: &SpaceId,
@@ -264,9 +266,10 @@ pub fn display_view(
     known: &HashSet<ChunkToken>,
     held: &[String],
     skip: &dyn Fn(&Entity) -> bool,
+    sheet: Option<&str>,
     pens: &PlotPens,
 ) -> Option<ViewTiles> {
-    let mut tiles = render_display(drafting, space, spec, known, held, skip, pens)?;
+    let mut tiles = render_display(drafting, space, spec, known, held, skip, sheet, pens)?;
     tiles.style = format!("{}-{:x}", tiles.style, pens.key());
     Some(tiles)
 }

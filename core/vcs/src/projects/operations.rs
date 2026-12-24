@@ -31,7 +31,7 @@ use mitcad_model::Project;
 use mitcad_model::file::settings::ProjectSettings;
 use mitcad_model::file::{
     brep_references, empty_design, empty_design_for, empty_design_from_preset, empty_design_in,
-    parse_length_unit, rename_retrying, write_atomically,
+    empty_design_start, parse_length_unit, rename_retrying, write_atomically,
 };
 use mitcad_model::project_policy::StartPreset;
 use serde_json::{Value, json};
@@ -510,7 +510,24 @@ impl ProjectRepo {
                     .map_err(|e| VcsError::Command(format!("\"sketch_display\": {e}")))?,
             ),
         };
+        // `ground_first`: the empty design's first component starts
+        // grounded (mitcad#6033, the application's Ground first component);
+        // not with `text`.
+        let ground_first = match command.get("ground_first") {
+            None | Some(Value::Null) => false,
+            Some(Value::Bool(on)) => *on,
+            Some(_) => {
+                return Err(VcsError::Command(
+                    "\"ground_first\" is true or false".to_owned(),
+                ));
+            }
+        };
         let design = match command.get("text").and_then(Value::as_str) {
+            Some(_) if ground_first => {
+                return Err(VcsError::Command(
+                    "\"ground_first\" is for an empty design, not with \"text\"".to_owned(),
+                ));
+            }
             Some(_) if display.is_some() => {
                 return Err(VcsError::Command(
                     "\"sketch_display\" is for an empty design, not with \"text\"".to_owned(),
@@ -531,6 +548,14 @@ impl ProjectRepo {
                     .map_err(|e| VcsError::Command(format!("\"text\" is not a design: {e}")))?;
                 design.to_owned()
             }
+            None if ground_first => empty_design_start(
+                units.unwrap_or(mitcad_model::expr::LengthUnit::Millimetre),
+                preset.unwrap_or(StartPreset::BuiltIn(
+                    mitcad_model::policy::DesignPreset::Hybrid,
+                )),
+                display.as_ref(),
+                true,
+            ),
             None if display.is_some() || matches!(preset, Some(StartPreset::Own(_))) => {
                 empty_design_for(
                     units.unwrap_or(mitcad_model::expr::LengthUnit::Millimetre),

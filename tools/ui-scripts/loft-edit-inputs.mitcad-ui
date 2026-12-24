@@ -10,10 +10,11 @@
 #   2. Loft2 opens in Loft with Guide Type Rails; OK keeps each rail's own
 #      chain flag.
 #   3. Loft3 opens in Surface Loft; OK keeps its Centerline.
-#   4. Loft4 does not open: the notice names its second rail, and Edit
-#      Parameters stays offered.
-#   5. Preferences › Display › Timeline: History list. Loft2 from its row
-#      opens and keeps its rails again; Loft4 from its row names its rail.
+#   4. Loft4 opens in Loft (mitcad#4669): its fixed rail is Rail 2's kept
+#      row; OK keeps it as saved. Opened again, Rail 2 removed: OK leaves
+#      the loft with its first rail.
+#   5. Preferences › Browser and Timeline › Timeline: History list. Loft2 from
+#      its row opens and keeps its rails again; Loft4 from its row opens too.
 # Run by tools/ui-loft-edit-inputs-test.sh, tools/ui-windows-loft-edit-inputs-test.ps1
 # and tools/ui-macos-loft-edit-inputs-test.sh.
 expect-ever 'View area'
@@ -70,16 +71,43 @@ wait-idle
 expect-model-text '{"query":"feature","uid":"F12"}' def.centerline '^\{"curves":\["c1","c4","c6"\],"sketch":"F8"\}$'
 expect-model-text '{"query":"feature","uid":"F12"}' def.surface '^true$'
 
-# 4. Loft4: its fixed rail named; no panel.
+# 4. Loft4: its fixed rail kept as saved through OK, then removed.
 mark
 dblclick-logged '^Timeline Loft4 at '
-wait-log '^Edit of F13 [(]loft[)]: no edit panel [(]Rail 2 is a path of fixed geometry, which the panel cannot pick[.][)]; Edit Parameters offered$' 30
+wait-log '^Editing F13 with Loft$' 30
+wait-log '^Loft: rail 2 kept as saved$' 30
+wait-log '^Preview Loft: ok' 60
 wait-idle
-expect-no-log '^Editing F13 with '
+expect-choice-text guide '^Rails$'
+expect-no-log '^Panel Loft error: '
+mark
+key Return
+wait-log '^Edited F13$' 60
+wait-idle
+expect-model-text '{"query":"feature","uid":"F13"}' def.rails.0.curves '^\["c1"\]$'
+expect-model-text '{"query":"feature","uid":"F13"}' def.rails.1.start '^\[-10,0,0\]$'
+expect-model-text '{"query":"feature","uid":"F13"}' def.rails.1.end '^\[-10,0,20\]$'
+mark
+dblclick-logged '^Timeline Loft4 at '
+wait-log '^Editing F13 with Loft$' 30
+wait-log '^Loft: rail 2 kept as saved$' 30
+wait-log '^Preview Loft: ok' 60
+wait-idle
+mark
+button '^✕$' remove_rails.1
+wait-log '^Preview Loft: ok' 60
+wait-idle
+expect-no-log '^Panel Loft error: '
+mark
+key Return
+wait-log '^Edited F13$' 60
+wait-idle
+expect-model-text '{"query":"feature","uid":"F13"}' def.rails.0.curves '^\["c1"\]$'
+expect-model-text '{"query":"feature","uid":"F13"}' def.rails.1 '^null$'
 
 # 5. The History list: the same from its rows.
 mark
-command tools.preferences.display
+command tools.preferences.browser
 focus-dialog '^(Preferences|Settings)$'
 qt-choice timelinePresentation 'History list'
 key Return
@@ -125,7 +153,11 @@ wait-log '^History row Loft4 at ' 30
 wait-idle
 mark
 dblclick-logged '^History row Loft4 at '
-wait-log '^Edit of F13 [(]loft[)]: no edit panel [(]Rail 2 is a path of fixed geometry, which the panel cannot pick[.][)]; Edit Parameters offered$' 30
+wait-log '^Editing F13 with Loft$' 30
+wait-log '^Preview Loft: ok' 60
 wait-idle
-expect-no-log '^Editing F13 with '
+mark
+key Escape
+wait-log '^Command Loft cancelled$' 30
+wait-idle
 expect-never 'Recompute failed|OCCT view event failed|TestDriver: FAIL'

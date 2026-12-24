@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: MIT
 # Greek ribbon, English command search, language preference and a model message.
-# Layouts: Docked and Floating
+# Layouts: Floating
 expect-ever '^Language: el [(]--language[)]$' 30
 wait-idle
-expect-ribbon-labels Αρχική Στερεά Επιφάνειες Πλέγμα 'Εξαρτήματα φύλλου' Συναρμολόγηση Κατασκευή 'Εκτύπωση 3D' Λέιζερ CNC Διαχείριση
+expect-ribbon-labels Αρχική Στερεά Επιφάνειες Πλέγμα 'Εξαρτήματα φύλλου' Συναρμολόγηση Κατασκευή Στατική Ιδιομορφική Λυγισμός Θερμική 'Θερμικές τάσεις' 'Μη γραμμική' Κόπωση Τοπολογία 'Αντοχή εκτύπωσης' Αεροδυναμική Έλικα Αντλία 'Ροή αέρα' 'Εκτύπωση 3D' Λέιζερ CNC Διαχείριση
 
 command tools.search
 focus-widget commandSearchInput

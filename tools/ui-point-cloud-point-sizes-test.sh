@@ -34,6 +34,8 @@ fi
 out=${1:-$root/build/ui-point-cloud-point-sizes}
 work=$out/ratio-$UI_SCALE
 mkdir -p "$work"
+# Without the design locks of a run stopped while its design was open (mitcad#6030).
+ui_clear_design_locks "$work"
 work=$(cd "$work" && pwd)
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 trap 'ui_cleanup' EXIT

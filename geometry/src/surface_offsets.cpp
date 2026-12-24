@@ -2247,6 +2247,37 @@ bool box_inside(const Bnd_Box& inner, const Bnd_Box& outer) {
   return a[0] >= b[0] && a[1] >= b[1] && a[2] >= b[2] && a[3] <= b[3] && a[4] <= b[4] && a[5] <= b[5];
 }
 
+std::string creased_offset_error(const Shape& body, const std::vector<int>& faces, const std::string& said,
+                                 const std::string& feature) {
+  std::vector<int> looked;
+  if (faces.empty()) {
+    for (int i = 0; i < body.face_count(); ++i) {
+      looked.push_back(i);
+    }
+  } else {
+    looked = faces;
+  }
+  std::string names;
+  std::vector<ErrorPlace> places;
+  for (const int i : looked) {
+    const occ::handle<Geom_Surface> surface = BRep_Tool::Surface(body.face(i));
+    if (surface.IsNull() || surface->Continuity() != GeomAbs_C0) {
+      continue;
+    }
+    const std::string name = primary_name(body, i);
+    if (!name.empty()) {
+      names += (names.empty() ? "" : ", ") + name;
+      places.push_back(face_place(name));
+    }
+  }
+  return placed_error(said + ": a face has a crease (its surface is continuous only in position there), which "
+                             "the geometry kernel's offset does not take",
+                      feature + ": the kernel's offset refuses the surface of " +
+                          (names.empty() ? std::string("a face") : "face " + names) +
+                          ": it is only C0 continuous inside the face (BRepOffset_C0Geometry)",
+                      places);
+}
+
 } // namespace detail
 
 namespace {
@@ -2367,6 +2398,12 @@ ShapePtr offset_surface(const std::string& feature, const Shape& body, const std
       maker.Initialize(shell, d, kTolerance, BRepOffset_Skin, false, false, GeomAbs_Intersection, false);
       detail::interruptible([&](const Message_ProgressRange& range) { maker.MakeOffsetShape(range); });
       if (!maker.IsDone()) {
+        // A C0 face is refused before any offset (mitcad#5969): its
+        // crease is the cause, not its curvature.
+        if (maker.Error() == BRepOffset_C0Geometry) {
+          throw std::runtime_error(detail::creased_offset_error(body, picked, "offset surface: the faces could not be offset",
+                                                                "offset surface"));
+        }
         throw std::runtime_error("offset surface: the faces could not be offset (a face may be more tightly "
                                  "curved than the distance)");
       }

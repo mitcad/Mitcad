@@ -28,7 +28,6 @@ mkdir -p "$ROOT/build"
 WORK=$(mktemp -d "$ROOT/build/ui-sketch-project-double-click.XXXXXX")
 trap 'ui_cleanup; rm -rf -- "${WORK:?}"' EXIT
 export MITCAD_TEST_WORK=$WORK
-export MITCAD_TEST_STEP_MS=100
 export MITCAD_TEST_INPUT=$here/ui-scripts/sketch-project-double-click.mitcad-ui
 "$CLI" run "$here/ui-scripts/sketch-project-double-click.json" --save "$WORK/project-double-click.mitcad" || exit 1
 ui_start_display

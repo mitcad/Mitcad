@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # The orientation cube's Style (mitcad#4774, GitHub mitcad/Mitcad#1638),
-# Preferences > Display > Style, on a new design with the cube's places
+# Preferences > 3D View > Style, on a new design with the cube's places
 # logged (MITCAD_LOG_ORIENTATION_CUBE=1). The view's pictures go to
 # ${MITCAD_TEST_WORK} as <layout>-<background>-<style>.png
 # (MITCAD_TEST_CHROME is the layout); the unit test view_cube_label.cpp
@@ -35,7 +35,7 @@ capture-view-image '${MITCAD_TEST_WORK}/${MITCAD_TEST_CHROME}-light-glass.png'
 
 # 2. Plain at once, Cancel puts Glass back.
 mark
-command tools.preferences.display
+command tools.preferences.view3d
 focus-dialog '^(Preferences|Settings)$'
 expect-widget-property preferencesCubeStyle currentIndex 0
 qt-choice preferencesCubeStyle Plain
@@ -48,7 +48,7 @@ expect-view-image '${MITCAD_TEST_WORK}/${MITCAD_TEST_CHROME}-light-glass.png' sa
 
 # 3. Plain, saved with OK.
 mark
-command tools.preferences.display
+command tools.preferences.view3d
 focus-dialog '^(Preferences|Settings)$'
 expect-widget-property preferencesCubeStyle currentIndex 0
 qt-choice preferencesCubeStyle Plain
@@ -85,7 +85,7 @@ wait-idle
 
 # 6. Glass again: the view as in 1.
 mark
-command tools.preferences.display
+command tools.preferences.view3d
 focus-dialog '^(Preferences|Settings)$'
 expect-widget-property preferencesCubeStyle currentIndex 1
 qt-choice preferencesCubeStyle Glass
@@ -103,7 +103,7 @@ expect-view-image '${MITCAD_TEST_WORK}/${MITCAD_TEST_CHROME}-light-glass.png' sa
 
 # 7. A face click in Plain still turns the view; Glass again after it.
 mark
-command tools.preferences.display
+command tools.preferences.view3d
 focus-dialog '^(Preferences|Settings)$'
 qt-choice preferencesCubeStyle Plain
 wait-log '^Orientation cube style plain$'
@@ -117,7 +117,7 @@ click-logged '^Orientation cube top at '
 wait-log '^Camera direction -?0 -?0 -1 up ' 30
 wait-idle
 mark
-command tools.preferences.display
+command tools.preferences.view3d
 focus-dialog '^(Preferences|Settings)$'
 qt-choice preferencesCubeStyle Glass
 key Return

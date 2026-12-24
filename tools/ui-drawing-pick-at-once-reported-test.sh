@@ -57,7 +57,7 @@ done < <(find "$work/reported" -type f -name '*.mitcad' | sort)
   --save "$work/pick-at-once.mitcad" > "$work/setup.log" 2>&1 ||
   { cat "$work/setup.log" >&2; exit 1; }
 
-export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=100
+export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/drawing-pick-at-once-reported.mitcad-ui
 # The hang watchdog on at the threshold a user's session has.
 export MITCAD_HANG_WATCHDOG_MS=5000

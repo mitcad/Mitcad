@@ -222,6 +222,7 @@ impl DrawnInputs {
                             a: Ref::Point(origin),
                             b: Ref::Point(point),
                             signed: true,
+                            reversed: false,
                         },
                     )
                 } else {
@@ -231,6 +232,7 @@ impl DrawnInputs {
                             a: Ref::Point(origin),
                             b: Ref::Point(point),
                             signed: true,
+                            reversed: false,
                         },
                     )
                 };

@@ -1,4 +1,8 @@
 // SPDX-License-Identifier: MIT
+// New Component's In Its Own File (mitcad#6002) asks for its file the same
+// way (askComponentDesignFile) and writes an empty Component design there,
+// linked, as one undo step.
+//
 // Save Component as Design (mitcad#1057): a component's browser row writes
 // the component as a design file of its own. A dialog lists what it refers
 // to outside itself, which the new design freezes at its current geometry
@@ -11,6 +15,7 @@
 // of a design of its own, with the same guard against this design's files.
 #include "../MainWindow.hpp"
 
+#include <memory>
 #include <optional>
 
 #include <QCheckBox>
@@ -25,6 +30,7 @@
 #include <QMessageBox>
 #include <QPushButton>
 #include <QStringList>
+#include <QTimer>
 #include <QVBoxLayout>
 #include <QtLogging>
 
@@ -32,6 +38,9 @@
 #include "../framework/Dialogs.hpp"
 #include "../framework/Json.hpp"
 #include "../projects/ProjectPicker.hpp"
+#include "NewDesignPreset.hpp"
+#include "OwnDesignPresets.hpp"
+#include "Projects.hpp"
 #include "RemoteController.hpp"
 #include "SaveComponentTarget.hpp"
 
@@ -101,8 +110,11 @@ enum class OutsideSaveChoice { IntoProject, There };
 // Asked before the file is written, in Insert Component's words for a file
 // outside the project (`askOutsideLink`, mitcad#1719); nothing when
 // cancelled. `inProject`: the design is in a project (else its own folder
-// is what its links are followed in).
-std::optional<OutsideSaveChoice> askOutsideSave(QWidget* parent, const QString& file, bool inProject) {
+// is what its links are followed in). `title` is the box's, `logName`
+// names the work in the log (New Component in Its Own File asks it too,
+// mitcad#6002).
+std::optional<OutsideSaveChoice> askOutsideSave(QWidget* parent, const QString& title, const QString& logName,
+                                                const QString& file, bool inProject) {
   const QString name = QFileInfo(file).fileName();
   const QString text =
       inProject ? QObject::tr("%1 is outside this design's project, so a link to it is not followed: changes to "
@@ -116,7 +128,7 @@ std::optional<OutsideSaveChoice> askOutsideSave(QWidget* parent, const QString& 
                               "chose and link it as it is.")
                 : QObject::tr("Save it into the parts folder beside this design and link that file, or save it "
                               "where you chose and link it as it is.");
-  QMessageBox box(QMessageBox::Warning, QObject::tr("Save Component as Design"), text, QMessageBox::Cancel, parent);
+  QMessageBox box(QMessageBox::Warning, title, text, QMessageBox::Cancel, parent);
   box.setObjectName(QStringLiteral("saveComponentOutsideLink"));
   box.setInformativeText(more);
   QPushButton* into = box.addButton(QObject::tr("Save into the Project and &Link"), QMessageBox::AcceptRole);
@@ -128,11 +140,10 @@ std::optional<OutsideSaveChoice> askOutsideSave(QWidget* parent, const QString& 
   QString thereLabel = there->text();
   intoLabel.remove(QLatin1Char('&'));
   thereLabel.remove(QLatin1Char('&'));
-  qDebug().noquote() << QStringLiteral("Save Component as Design outside the project: %1 (%2); choices %3 | %4 | "
-                                       "Cancel")
-                            .arg(name, inProject ? QStringLiteral("project") : QStringLiteral("folder"), intoLabel,
-                                 thereLabel);
-  qDebug().noquote() << QStringLiteral("Save Component as Design outside the project text: %1 %2").arg(text, more);
+  qDebug().noquote() << QStringLiteral("%1 outside the project: %2 (%3); choices %4 | %5 | Cancel")
+                            .arg(logName, name, inProject ? QStringLiteral("project") : QStringLiteral("folder"),
+                                 intoLabel, thereLabel);
+  qDebug().noquote() << QStringLiteral("%1 outside the project text: %2 %3").arg(logName, text, more);
   prepareModal(&box);
   execDialog(&box);
   std::optional<OutsideSaveChoice> chosen;
@@ -144,7 +155,7 @@ std::optional<OutsideSaveChoice> askOutsideSave(QWidget* parent, const QString& 
     chosen = OutsideSaveChoice::There;
     how = QStringLiteral("save there and link");
   }
-  qDebug().noquote() << QStringLiteral("Save Component as Design outside the project: %1").arg(how);
+  qDebug().noquote() << QStringLiteral("%1 outside the project: %2").arg(logName, how);
   return chosen;
 }
 
@@ -222,100 +233,13 @@ void MainWindow::saveComponentAsDesign(const QString& component, const QString& 
     return;
   }
 
-  // The file, as Save As asks for it: the project picker in a project with
-  // versions, else the file dialog in the design's folder.
-  QString path;
   bool picked = false;
-  const std::pair<QString, QString> place = saveAsProjectPlace();
-  if (!place.first.isEmpty()) {
-    ProjectPickerOptions options;
-    options.title = tr("Save in a Project");
-    options.text = tr("The project and the folder for %1, and its name there:").arg(shown);
-    options.acceptText = tr("&Save");
-    options.otherText = tr("&Another Folder…");
-    options.root = place.first;
-    options.folder = place.second;
-    options.name = shown;
-    offerNewFolder(options);
-    const std::optional<ProjectPickerResult> chosen = pickInProjects(this, options);
-    if (!chosen) {
-      qDebug().noquote() << "Save Component as Design cancelled";
-      return;
-    }
-    if (!chosen->other) {
-      path = chosen->path;
-      picked = true;
-    }
-  }
-  if (path.isEmpty()) {
-    const QString folder =
-        m_filePath.isEmpty() ? dialogFolder(DialogGroup::Open) : QFileInfo(m_filePath).absolutePath();
-    path = dialogSaveFileName(this, tr("Save Design File"),
-                              QDir(folder).filePath(shown + QStringLiteral(".mitcad")),
-                              tr("MitCad designs (*.mitcad)"));
-    if (path.isEmpty()) {
-      qDebug().noquote() << "Save Component as Design cancelled";
-      return;
-    }
-    if (QFileInfo(path).suffix().isEmpty()) {
-      path += QStringLiteral(".mitcad");
-    }
-    rememberDialogFolder(DialogGroup::Open, path);
-  }
-  QString absolute = QFileInfo(path).absoluteFilePath();
-  const QString base = documentFolder();
-  // Replace with a link to a file outside the design's project: the link
-  // would not be followed when the design opens again (mitcad#929). Said
-  // before saving, with the project's parts folder offered instead, as
-  // Insert Component does (mitcad#1719, mitcad#1739). A design not saved
-  // yet has no project to tell.
-  if (*replace && !base.isEmpty()) {
-    QJsonObject check;
-    try {
-      check = queryObject({{QStringLiteral("query"), QStringLiteral("link_check")},
-                           {QStringLiteral("path"), absolute},
-                           {QStringLiteral("base"), base}});
-    } catch (const std::exception& e) {
-      qWarning().noquote() << QStringLiteral("Save Component as Design: the link not checked: %1").arg(errorText(e));
-    }
-    const QString folder = check.value(QStringLiteral("folder")).toString();
-    if (check.value(QStringLiteral("followed")) == QJsonValue(false) && !folder.isEmpty()) {
-      const QString root = QFileInfo(folder).absolutePath();
-      const bool inProject = QFileInfo::exists(QDir(root).filePath(QStringLiteral(".mitcad/project.json")));
-      const std::optional<OutsideSaveChoice> choice = askOutsideSave(this, absolute, inProject);
-      if (!choice) {
-        qDebug().noquote() << "Save Component as Design cancelled";
-        return;
-      }
-      if (*choice == OutsideSaveChoice::IntoProject) {
-        // The folder is made when the first file goes into it; a name
-        // taken there is not written over.
-        if (!QDir().mkpath(folder)) {
-          qWarning().noquote() << QStringLiteral("Save Component as Design: could not make %1").arg(folder);
-        }
-        absolute = freeFileIn(folder, QFileInfo(absolute).fileName());
-        const QString savedInto = QDir(root).relativeFilePath(absolute);
-        qInfo().noquote() << QStringLiteral("Save Component as Design: saving into the project as %1").arg(savedInto);
-      }
-    }
-  }
-  // Not over the design's own file or a file it links, however the path is
-  // spelled (mitcad#1148): a name that differs only in case on a disk that
-  // ignores it, a path through a link or with "..".
-  const QStringList linked = linkedFiles(queryObject({{QStringLiteral("query"), QStringLiteral("components")}}), base);
-  const SaveComponentClash clash = saveComponentClash(absolute, m_filePath, linked);
-  if (clash != SaveComponentClash::None) {
-    const bool own = clash == SaveComponentClash::Design;
-    qDebug().noquote() << QStringLiteral("Save Component as Design refused: %1 is %2")
-                              .arg(absolute, own ? QStringLiteral("this design's own file")
-                                                 : QStringLiteral("a linked component's file"));
-    sheetWarning(this, tr("Save Component as Design"),
-                 own ? tr("Could not save %1 over this design's own file: choose another file.").arg(shown)
-                     : tr("Could not save %1 over %2, which a component of this design is linked from: "
-                          "choose another file.")
-                           .arg(shown, QDir::toNativeSeparators(absolute)));
+  const QString absolute = askComponentDesignFile(tr("Save Component as Design"),
+                                                  QStringLiteral("Save Component as Design"), shown, *replace, &picked);
+  if (absolute.isEmpty()) {
     return;
   }
+  const QString base = documentFolder();
 
   QJsonObject command{{QStringLiteral("cmd"), QStringLiteral("save_component_as_design")},
                       {QStringLiteral("component"), component},
@@ -369,6 +293,259 @@ void MainWindow::saveComponentAsDesign(const QString& component, const QString& 
   } else {
     showHint(status);
   }
+}
+
+QString MainWindow::askComponentDesignFile(const QString& title, const QString& logName, const QString& shown,
+                                           bool replace, bool* picked) {
+  *picked = false;
+  // The file, as Save As asks for it: the project picker in a project with
+  // versions, else the file dialog in the design's folder.
+  QString path;
+  const std::pair<QString, QString> place = saveAsProjectPlace();
+  if (!place.first.isEmpty()) {
+    ProjectPickerOptions options;
+    options.title = tr("Save in a Project");
+    options.text = tr("The project and the folder for %1, and its name there:").arg(shown);
+    options.acceptText = tr("&Save");
+    options.otherText = tr("&Another Folder…");
+    options.root = place.first;
+    options.folder = place.second;
+    options.name = shown;
+    offerNewFolder(options);
+    const std::optional<ProjectPickerResult> chosen = pickInProjects(this, options);
+    if (!chosen) {
+      qDebug().noquote() << QStringLiteral("%1 cancelled").arg(logName);
+      return QString();
+    }
+    if (!chosen->other) {
+      path = chosen->path;
+      *picked = true;
+    }
+  }
+  if (path.isEmpty()) {
+    const QString folder =
+        m_filePath.isEmpty() ? dialogFolder(DialogGroup::Open) : QFileInfo(m_filePath).absolutePath();
+    path = dialogSaveFileName(this, tr("Save Design File"),
+                              QDir(folder).filePath(shown + QStringLiteral(".mitcad")),
+                              tr("MitCad designs (*.mitcad)"));
+    if (path.isEmpty()) {
+      qDebug().noquote() << QStringLiteral("%1 cancelled").arg(logName);
+      return QString();
+    }
+    if (QFileInfo(path).suffix().isEmpty()) {
+      path += QStringLiteral(".mitcad");
+    }
+    rememberDialogFolder(DialogGroup::Open, path);
+  }
+  QString absolute = QFileInfo(path).absoluteFilePath();
+  const QString base = documentFolder();
+  // Replace with a link to a file outside the design's project: the link
+  // would not be followed when the design opens again (mitcad#929). Said
+  // before saving, with the project's parts folder offered instead, as
+  // Insert Component does (mitcad#1719, mitcad#1739). A design not saved
+  // yet has no project to tell.
+  if (replace && !base.isEmpty()) {
+    QJsonObject check;
+    try {
+      check = queryObject({{QStringLiteral("query"), QStringLiteral("link_check")},
+                           {QStringLiteral("path"), absolute},
+                           {QStringLiteral("base"), base}});
+    } catch (const std::exception& e) {
+      qWarning().noquote() << QStringLiteral("%1: the link not checked: %2").arg(logName, errorText(e));
+    }
+    const QString folder = check.value(QStringLiteral("folder")).toString();
+    if (check.value(QStringLiteral("followed")) == QJsonValue(false) && !folder.isEmpty()) {
+      const QString root = QFileInfo(folder).absolutePath();
+      const bool inProject = QFileInfo::exists(QDir(root).filePath(QStringLiteral(".mitcad/project.json")));
+      const std::optional<OutsideSaveChoice> choice = askOutsideSave(this, title, logName, absolute, inProject);
+      if (!choice) {
+        qDebug().noquote() << QStringLiteral("%1 cancelled").arg(logName);
+        return QString();
+      }
+      if (*choice == OutsideSaveChoice::IntoProject) {
+        // The folder is made when the first file goes into it; a name
+        // taken there is not written over.
+        if (!QDir().mkpath(folder)) {
+          qWarning().noquote() << QStringLiteral("%1: could not make %2").arg(logName, folder);
+        }
+        absolute = freeFileIn(folder, QFileInfo(absolute).fileName());
+        const QString savedInto = QDir(root).relativeFilePath(absolute);
+        qInfo().noquote() << QStringLiteral("%1: saving into the project as %2").arg(logName, savedInto);
+      }
+    }
+  }
+  // Not over the design's own file or a file it links, however the path is
+  // spelled (mitcad#1148): a name that differs only in case on a disk that
+  // ignores it, a path through a link or with "..".
+  const QStringList linked = linkedFiles(queryObject({{QStringLiteral("query"), QStringLiteral("components")}}), base);
+  const SaveComponentClash clash = saveComponentClash(absolute, m_filePath, linked);
+  if (clash != SaveComponentClash::None) {
+    const bool own = clash == SaveComponentClash::Design;
+    qDebug().noquote() << QStringLiteral("%1 refused: %2 is %3")
+                              .arg(logName, absolute,
+                                   own ? QStringLiteral("this design's own file")
+                                       : QStringLiteral("a linked component's file"));
+    sheetWarning(this, title,
+                 own ? tr("Could not save %1 over this design's own file: choose another file.").arg(shown)
+                     : tr("Could not save %1 over %2, which a component of this design is linked from: "
+                          "choose another file.")
+                           .arg(shown, QDir::toNativeSeparators(absolute)));
+    return QString();
+  }
+  return absolute;
+}
+
+// New Component's In Its Own File (mitcad#6002): the steps of New
+// Component, Design Policy… › Component and Save Component as Design with
+// Replace with a link to the new file in one go. The file is asked for
+// before anything changes; the component is made, written and linked as
+// one undo step, which Undo takes back (the file stays on disk, as Save
+// Component as Design leaves it).
+bool MainWindow::newComponentInOwnFile(const QString& requested, bool editAfter) {
+  const QString title = tr("New Component");
+  const QString logName = QStringLiteral("New Component in Its Own File");
+  // The name: the Name field's, else the next free ComponentN, as the
+  // model names a new component (Assembly::unused_name), so that the file
+  // is proposed under the component's name.
+  QStringList names;
+  try {
+    for (const QJsonValue& value :
+         queryObject({{QStringLiteral("query"), QStringLiteral("components")}}).value(QStringLiteral("components")).toArray()) {
+      names << value.toObject().value(QStringLiteral("name")).toString();
+    }
+  } catch (const std::exception& e) {
+    qWarning().noquote() << QStringLiteral("%1: the components not read: %2").arg(logName, errorText(e));
+  }
+  QString name = requested.trimmed();
+  if (name.isEmpty()) {
+    for (int n = 1;; ++n) {
+      name = QStringLiteral("Component%1").arg(n);
+      if (!names.contains(name)) {
+        break;
+      }
+    }
+  } else if (names.contains(name)) {
+    // Said before the file is asked for: the model would refuse the name.
+    qDebug().noquote() << QStringLiteral("%1 refused: the name %2 is taken").arg(logName, name);
+    sheetWarning(this, title, tr("A component named %1 is in the design already: choose another name.").arg(name));
+    return false;
+  }
+
+  bool picked = false;
+  const QString absolute = askComponentDesignFile(title, logName, name, true, &picked);
+  if (absolute.isEmpty()) {
+    return false;
+  }
+
+  // The Component preset, unless the file's project enforces a design
+  // policy that does not allow it: then the project's default preset (an
+  // allowed one), as a new design there would have.
+  QString preset = QStringLiteral("part");
+  const ProjectState project = projectOfFile(absolute);
+  if (project.isProject()) {
+    const ProjectDesignPolicy policy = projectDesignPolicyAt(project.root);
+    if (policy.present && policy.enforced && !policy.allowed.isEmpty() && !policy.allowed.contains(preset)) {
+      preset = policy.allowed.contains(policy.defaultPreset) ? policy.defaultPreset : policy.allowed.first();
+      qInfo().noquote() << QStringLiteral("%1: the project's design policy does not allow the Component preset: %2")
+                               .arg(logName, preset);
+    }
+  }
+
+  // In a project with version history the new file is recorded as a
+  // version: a sync moving the project's branch is waited for before a file
+  // in it is written, as Save does.
+  const std::optional<rust::Box<Project>> versioned = versionedProject(absolute);
+  if (versioned) {
+    m_remote->waitForBranch();
+  }
+  const QString base = documentFolder();
+  const QString label = QStringLiteral("New Component %1 in Its Own File").arg(name);
+  const int depth = undoDepth();
+  // Not activated: a linked component cannot be active.
+  QJsonObject made;
+  if (!runCommand({{QStringLiteral("cmd"), QStringLiteral("create_component")},
+                   {QStringLiteral("name"), name},
+                   {QStringLiteral("policy"), preset},
+                   {QStringLiteral("activate"), false}},
+                  &made)) {
+    sheetCritical(this, title, tr("Could not make %1:\n%2").arg(name, m_lastError));
+    return false;
+  }
+  // By its uid: a name that reads as another component's uid is not
+  // mistaken for it.
+  const QString component = made.value(QStringLiteral("component")).toString();
+  QJsonObject save{{QStringLiteral("cmd"), QStringLiteral("save_component_as_design")},
+                   {QStringLiteral("component"), component},
+                   {QStringLiteral("path"), absolute},
+                   {QStringLiteral("replace"), true}};
+  if (!base.isEmpty()) {
+    save.insert(QStringLiteral("base"), base);
+  }
+  if (!runCommand(save)) {
+    // Nothing of it stays: the design as it was before OK.
+    const QString error = m_lastError;
+    for (int guard = 0; guard < 4 && undoDepth() > depth; ++guard) {
+      if (!runCommand({{QStringLiteral("cmd"), QStringLiteral("undo")}})) {
+        break;
+      }
+    }
+    refreshScene();
+    qDebug().noquote() << QStringLiteral("%1: not written, taken back: %2")
+                              .arg(logName, QString(error).replace(QLatin1Char('\n'), QLatin1Char(' ')));
+    sheetCritical(this, title,
+                  tr("Could not save %1 as %2:\n%3").arg(name, QDir::toNativeSeparators(absolute), error));
+    return false;
+  }
+  if (undoDepth() > depth + 1) {
+    runCommand({{QStringLiteral("cmd"), QStringLiteral("merge_undo")},
+                {QStringLiteral("depth"), depth},
+                {QStringLiteral("label"), label}});
+  }
+  refreshScene();
+  qInfo().noquote() << QStringLiteral("%1: %2 (%3) written to %4 with the %5 preset and linked")
+                           .arg(logName, name, component, absolute, preset);
+
+  QString status = tr("Made %1 in its own file %2 and linked it.").arg(name, QDir::toNativeSeparators(absolute));
+  bool problem = false;
+  if (versioned) {
+    if (const std::optional<QString> author = versionAuthor(**versioned)) {
+      const VersionRecord record = recordVersion(**versioned, absolute, QStringList{absolute},
+                                                 QStringLiteral("New component %1 in its own file").arg(name), *author);
+      if (record.problem) {
+        status = record.status;
+        problem = true;
+      }
+    }
+  }
+  if (picked) {
+    showDesignInPanel(absolute);
+  }
+  if (problem) {
+    showWarning(status);
+  } else {
+    showHint(status);
+  }
+
+  // Edit in Place once New Component's panel has closed: the window takes
+  // no change while a command is open.
+  if (editAfter) {
+    const auto start = [this, component] {
+      qDebug().noquote() << QStringLiteral("New Component in Its Own File: Edit in Place of %1").arg(component);
+      editInPlace(component);
+    };
+    if (m_session != nullptr) {
+      auto connection = std::make_shared<QMetaObject::Connection>();
+      *connection = connect(m_session, &CommandSession::finished, this, [this, connection, start](bool committed) {
+        QObject::disconnect(*connection);
+        if (committed) {
+          QTimer::singleShot(0, this, start);
+        }
+      });
+    } else {
+      QTimer::singleShot(0, this, start);
+    }
+  }
+  return true;
 }
 
 // Save as Single Body (mitcad#3421): the solids the root or an occurrence

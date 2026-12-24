@@ -52,20 +52,8 @@ cat > "$DIR/block.json" << EOF
 ]
 EOF
 
-# sheet_click x y: a click on a sheet point (mm), from the logged "Drawing
-# sheet view x0,y0 x1,y1 x2,y2" (as tools/ui-drawings-test.sh).
-sheet_click() {
-  local view
-  view=$(grep -o "Drawing sheet view [-0-9,]* [-0-9,]* [-0-9,]*" "$UI_LOG" | tail -1)
-  [ -n "$view" ] || ui_fail "the app did not log the drawing's sheet"
-  ui_sync
-  xdotool mousemove $(awk -v view="$view" -v x="$1" -v y="$2" -v wx="$X" -v wy="$Y" -v s="$UI_SCALE" 'BEGIN {
-    split(view, part, " "); split(part[4], o, ","); split(part[5], a, ","); split(part[6], b, ",")
-    px = o[1] + (a[1] - o[1]) * x / 100 + (b[1] - o[1]) * y / 100
-    py = o[2] + (a[2] - o[2]) * x / 100 + (b[2] - o[2]) * y / 100
-    printf "%d %d\n", wx + px * s + 0.5, wy + py * s + 0.5 }') click 1
-  ui_sync
-}
+# sheet_click x y: a click on a sheet point (mm).
+sheet_click() { ui_sync; xdotool mousemove $(ui_sheet_at "$1" "$2") click 1; ui_sync; }
 
 # shot name: the mouse off the window (no hover, no tooltip), the screen
 # saved.
@@ -124,7 +112,7 @@ picture() {
   if [ "$theme" = light ]; then
     ui_mark
     ui_step "Close Drawing"                 ui_click_logged "Drawing Close Drawing"
-    ui_expect_new "Ribbon tabs: START, SOLID, SURFACE, MESH, SHEET PARTS, ASSEMBLY, BUILD, MAKE_PRINT, MAKE_LASER, MAKE_CNC, MANAGE (shown SOLID)" "Solid and Build back"
+    ui_expect_new "Ribbon tabs: START, SOLID, SURFACE, MESH, SHEET PARTS, ASSEMBLY, BUILD, SIMULATE_STATIC, SIMULATE_MODAL, SIMULATE_BUCKLING, SIMULATE_THERMAL, SIMULATE_THERMAL_STRESS, SIMULATE_NONLINEAR, SIMULATE_FATIGUE, SIMULATE_TOPOLOGY, SIMULATE_PRINT_STRENGTH, SIMULATE_AERODYNAMICS, SIMULATE_PROPELLER, SIMULATE_PUMP, SIMULATE_AIRFLOW, MAKE_PRINT, MAKE_LASER, MAKE_CNC, MANAGE (shown SOLID)" "Solid and Build back"
     shot "$name-closed"
     open_drawing CutSheet1
     ui_expect_new "Ribbon tabs: CUT SHEET (shown CUT SHEET)" "the Cut Sheet tab"

@@ -108,6 +108,9 @@ struct MakeCardData {
   QVector<double> down;
   QString orientationError;
   QString selectedFace;
+  // Its print appearance (mitcad#6169): the relief's depth as shown ("0.5
+  // mm"); empty without one.
+  QString printDepth;
 
   bool operator==(const MakeCardData& other) const {
     return body == other.body && material == other.material && materialId == other.materialId &&
@@ -117,7 +120,8 @@ struct MakeCardData {
            process == other.process && processId == other.processId && processLevel == other.processLevel &&
            processOwner == other.processOwner && printers == other.printers && processes == other.processes &&
            values == other.values && orientation == other.orientation && down == other.down &&
-           orientationError == other.orientationError && selectedFace == other.selectedFace;
+           orientationError == other.orientationError && selectedFace == other.selectedFace &&
+           printDepth == other.printDepth;
   }
   bool operator!=(const MakeCardData& other) const { return !(*this == other); }
 };
@@ -213,6 +217,8 @@ signals:
   void orientationChosen(const QString& side);
   // Lay Flat clicked (mitcad#2910): the body on the selected face.
   void layFlatRequested();
+  // The print appearance's button clicked (mitcad#6169): its tool.
+  void printAppearanceRequested();
 
 private:
   void rebuild();
@@ -240,6 +246,7 @@ private:
   bool m_sendEnabled = true;
   QComboBox* m_orientation = nullptr;     // On the bed (mitcad#2910)
   QWidget* m_layFlat = nullptr;           // Lay Flat (mitcad#2910)
+  QWidget* m_printAppearance = nullptr;   // the print appearance (mitcad#6169); null without one
 };
 
 } // namespace mitcad

@@ -27,7 +27,6 @@ if ($LASTEXITCODE -ne 0) { Ui-Fail "mitcad-cli: the design was not made: $($outp
 # The script opens the saved design again by this path (forward slashes).
 $env:MITCAD_TEST_WORK = $work -replace '\\', '/'
 $env:MITCAD_TEST_STEP_MS = '100'
-$env:MITCAD_LOG_PICKS = '1'
 $env:MITCAD_TEST_INPUT = Join-Path $PSScriptRoot 'ui-scripts/isolated-occurrence-sketch.mitcad-ui'
 Ui-StartApp 'isolated-occurrence-sketch' @('--ui=qt', '--no-mcp', '--open', $design)
 $null = $script:UiProcess.Handle

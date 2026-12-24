@@ -39,6 +39,7 @@ use mitcad_sldprt::PartFile;
 
 use crate::Document;
 use crate::kernel::Shape;
+use crate::kernel::exchange::ffi::BodyWalks;
 
 /// The stored bodies: the final ones, and the history's states the file
 /// keeps: the one feature's when one feature makes the bodies, and the
@@ -74,11 +75,16 @@ impl StoredGeometry<SharedPtr<Shape>> for Stored {
 
 /// The bodies a part's imported features keep, built (the state its
 /// history starts from); an error in words when there are none or one is
-/// not built.
-fn imported_shapes(part: &PartFile, configuration: u32) -> Result<Vec<SharedPtr<Shape>>, String> {
+/// not built. `walks`: the stored bodies' walks, which it takes for the
+/// faces it shares with them (mitcad#6072).
+fn imported_shapes(
+    part: &PartFile,
+    configuration: u32,
+    walks: &SharedPtr<BodyWalks>,
+) -> Result<Vec<SharedPtr<Shape>>, String> {
     use crate::brep_import::{Source, neutral_to_ffi};
     use crate::kernel::abandon::abandonable;
-    use crate::kernel::exchange::ffi::build_brep_body;
+    use crate::kernel::exchange::ffi::build_brep_body_walked;
     use crate::kernel::shape::ffi::new_shape_list;
     let read = part.imported_bodies(configuration, &mitcad_xt::Options::default());
     if read.bodies.is_empty() {
@@ -106,9 +112,10 @@ fn imported_shapes(part: &PartFile, configuration: u32) -> Result<Vec<SharedPtr<
             &xb.issues,
             xb.skipped_faces,
         );
+        let known = walks.clone();
         let built = abandonable(move || {
             let mut list = new_shape_list();
-            let r = build_brep_body(&data, list.pin_mut());
+            let r = build_brep_body_walked(&data, &known, list.pin_mut());
             Ok((r.built && r.faces > 0).then(|| list.at(list.size() - 1)))
         });
         match built {
@@ -127,7 +134,7 @@ impl Document {
         path: &Path,
         configuration: Option<&str>,
         bodies: &[ImportBody<SharedPtr<Shape>>],
-        read: &mitcad_sldprt::PartBodies,
+        (read, walks): (&mitcad_sldprt::PartBodies, &SharedPtr<BodyWalks>),
         label: &str,
     ) -> (bool, Value) {
         use mitcad_sldprt::history::{not_read, read_report};
@@ -214,7 +221,7 @@ impl Document {
                 if read.are_imported_features_of(chosen.id) && bodies.len() == read.bodies.len() {
                     Ok(bodies.iter().map(|b| b.shape.clone()).collect())
                 } else {
-                    imported_shapes(&part, chosen.id)
+                    imported_shapes(&part, chosen.id, walks)
                 };
             match imported {
                 Ok(shapes) => states.push((

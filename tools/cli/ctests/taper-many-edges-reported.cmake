@@ -4,11 +4,11 @@
 # MITCAD_MITCAD_REPORTED, with the real kernel
 # (taper-many-edges-reported-test.py): two outlines of about 300 segments
 # each at 10 mm and 1 degree, two valid solids; one outline and both at
-# 100 mm, where the taper's walls meet, each previewed and added, valid
-# solids or the taper's error in words, mitcad-cli going on (skipped
-# without the design). The 100 mm cases take minutes: each case is a ctest
-# of its own (cli.taper_many_edges_reported.<case>, mitcad#4858), its own
-# work folder, so that the three run beside each other.
+# 100 mm, where the outlines' corner reliefs close just before the far end,
+# each previewed and added, valid solids of the section's area integrated
+# over the height (mitcad#5995; skipped without the design). Each case is a
+# ctest of its own (cli.taper_many_edges_reported.<case>, mitcad#4858), its
+# own work folder, so that the three run beside each other.
 find_package(Python3 COMPONENTS Interpreter QUIET)
 if(Python3_Interpreter_FOUND)
   foreach(taper_case IN ITEMS control upper both)

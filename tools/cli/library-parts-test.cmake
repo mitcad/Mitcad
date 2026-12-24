@@ -2,8 +2,8 @@
 # Library designs of several parts (mitcad#2909) through mitcad-cli: a
 # synthetic case of two boxes, the bodies Shell and Lid, made with `run`;
 # a library made with `library init`, the case added with `library add
-# --part` (the manifest's parts), `library check` on it; the library
-# recorded, fetched, the case inserted (two components, one per part) and
+# --part` (the manifest's parts), `library check` on it, its index written
+# (`library index`); the library recorded, fetched, the case inserted (two components, one per part) and
 # the parts list (a row of each); then a part naming a body the design
 # lacks and a --part that cannot be read. Nothing goes over the network.
 #
@@ -91,6 +91,16 @@ foreach(entry "0|shell|Shell" "1|lid|Lid")
 endforeach()
 cli(ok library check "${library}")
 expect("test-cases: 1 components?, no errors" "the check of the case's parts")
+# The library's index of its designs (mitcad#6102), which the check takes
+# and the version below has.
+cli(ok library index "${library}")
+expect("test-cases: the index of 1 design written, " "the library's index")
+file(READ "${library}/mitcad-library-index.json" index)
+string(JSON frame GET "${index}" designs "cases/case.mitcad" frames 0 name)
+if(NOT frame STREQUAL "foot")
+  message(FATAL_ERROR "the index has the case's frame ${frame}, not foot:\n${index}")
+endif()
+cli(ok library check "${library}")
 
 # Recorded, fetched, the case inserted: a component of each part.
 if(NOT EXISTS "${library}/.git")

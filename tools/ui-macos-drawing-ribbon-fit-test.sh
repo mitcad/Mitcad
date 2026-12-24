@@ -38,7 +38,7 @@ fit_states() {
 }
 
 for layout in floating docked; do
-  MITCAD_TEST_LAYOUT=$layout MITCAD_TEST_INPUT=$here/ui-scripts/drawing-ribbon-fit.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+  MITCAD_TEST_LAYOUT=$layout MITCAD_TEST_INPUT=$here/ui-scripts/drawing-ribbon-fit.mitcad-ui \
     ui_run_app "drawing-ribbon-fit-$layout" --ui=qt --no-recovery --no-mcp "--chrome=$layout" \
     --open "$MITCAD_TEST_WORK/plate.mitcad"
   ui_expect_log '^TestDriver: done' "the drawing's ribbon at 1280 px ($layout)"

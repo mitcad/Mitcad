@@ -23,7 +23,7 @@ UI_TIMEOUT=540
 export MITCAD_TEST_WORK=$UI_OUT/files
 mkdir -p "$MITCAD_TEST_WORK"
 "$cli" run "$here/ui-scripts/joint-holder.json" --save "$MITCAD_TEST_WORK/joint-holder.mitcad" || exit 1
-MITCAD_TEST_INPUT=$here/ui-scripts/joint-holder.mitcad-ui MITCAD_TEST_STEP_MS=100   ui_run_app joint-holder --ui=qt --no-native-dialogs --no-recovery --no-mcp --open "$MITCAD_TEST_WORK/joint-holder.mitcad"
+MITCAD_TEST_INPUT=$here/ui-scripts/joint-holder.mitcad-ui ui_run_app joint-holder --ui=qt --no-native-dialogs --no-recovery --no-mcp --open "$MITCAD_TEST_WORK/joint-holder.mitcad"
 ui_expect_log '^TestDriver: done' 'the joint goes into the component that holds its picks'
 ui_expect_no_log 'TestDriver: FAIL' 'no failed assertion'
 [ "$UI_FAILURES" = 0 ] || exit 1

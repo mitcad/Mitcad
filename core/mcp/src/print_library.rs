@@ -23,14 +23,19 @@ pub const LIBRARIES_REFUSED: &str = "The print libraries are left to the user (P
 pub const HEADLESS_REFUSED: &str = "The print libraries are not available through the headless MCP server; leave library and based_on out to work on the design's own materials and profiles";
 
 /// The queries that read the libraries' folders.
-pub const QUERIES: &[&str] = &["library_items", "print_library"];
+/// `my_part_numbers` is the user's list in the same folder (mitcad#6168).
+pub const QUERIES: &[&str] = &["library_items", "print_library", "my_part_numbers"];
 
-/// The commands that read or write the libraries' folders by name.
+/// The commands that read or write the libraries' folders by name, those of
+/// the user's own part numbers in the same folder among them
+/// (mitcad#6168): none reads a file by its path.
 pub const COMMANDS: &[&str] = &[
     "copy_from_print_library",
     "update_from_print_library",
     "decline_print_library_update",
     "save_to_print_library",
+    "import_my_part_numbers",
+    "remove_my_part_numbers",
 ];
 
 /// The commands whose library form reads or writes a library's folder
@@ -49,6 +54,14 @@ pub const LIBRARY_FORMS: &[&str] = &[
     "edit_print_profile",
     "delete_print_profile",
     "set_property",
+];
+
+/// Those of [`QUERIES`] and [`COMMANDS`] that work on the user's own part
+/// numbers (mitcad#6168): the user's list alone, so they take no `project`.
+const PART_NUMBERS: &[&str] = &[
+    "my_part_numbers",
+    "import_my_part_numbers",
+    "remove_my_part_numbers",
 ];
 
 /// Whether a command uses the print libraries in a form the preference
@@ -83,9 +96,17 @@ pub fn query_uses(request: &Value) -> bool {
 /// or any folder for a design outside a project, is refused in words.
 /// Folders are compared by their parts (a trailing separator or a `.`
 /// part does not matter); a relative one is another folder. An empty
-/// `project` is as one left out.
+/// `project` is as one left out. A call on the user's own part numbers is
+/// given none.
 pub fn bind_project(request: &Value, project: &str) -> Result<Value, String> {
     let mut request = request.clone();
+    let name = request.get("cmd").or_else(|| request.get("query"));
+    if name
+        .and_then(Value::as_str)
+        .is_some_and(|name| PART_NUMBERS.contains(&name))
+    {
+        return Ok(request);
+    }
     let Some(fields) = request.as_object_mut() else {
         return Ok(request);
     };

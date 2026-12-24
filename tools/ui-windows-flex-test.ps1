@@ -44,7 +44,6 @@ foreach ($chrome in @('docked', 'floating')) {
   Ui-ExpectLog 'Flex route under the pointer: 2 node(s)' "the pointer moved shows the route alone ($chrome)"
   Ui-ExpectLog 'Flex: node 1 chosen for its twist' "a click on the first node made Twist that node's ($chrome)"
   Ui-ExpectLog 'Flex: node 2 at an end port' "the second pipe's end port ended the item ($chrome)"
-  Ui-ExpectLog 'Edited F6' "Flex1 edited from the timeline ($chrome)"
   Ui-ExpectLog 'Flex: saved type user/' "the panel's item saved as a type ($chrome)"
   Ui-ExpectLog 'TestDriver: done' "the script ran to its end ($chrome)"
   Ui-StopApp

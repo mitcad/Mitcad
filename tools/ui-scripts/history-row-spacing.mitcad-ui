@@ -3,7 +3,7 @@
 # layout the runner starts (Floating or Docked), on
 # tools/ui-scripts/timeline-history-list.json (Sketch1, Base, Plane1, the
 # group Posts of Post and Cap; the marker at the end):
-#   1. Preferences › Display › Timeline: History list; the rows at
+#   1. Preferences › Browser and Timeline › Timeline: History list; the rows at
 #      Standard, the default, and the Browser at its own Standard.
 #   2. History list row spacing: Compact. Saved, the rows lower than at
 #      Standard, still in timeline order; the Browser's spacing unchanged.
@@ -24,7 +24,7 @@ sleep 300
 # 1. The History list, at Standard.
 expect-ever '^Timeline Cap at ' 30
 mark
-command tools.preferences.display
+command tools.preferences.browser
 focus-dialog '^(Preferences|Settings)$'
 expect-widget-property historyRowSpacing currentIndex 1
 qt-choice timelinePresentation 'History list'
@@ -41,7 +41,7 @@ expect-ever '^Browser row spacing standard: rows [0-9]+ px high$'
 
 # 2. Compact: lower rows, the Browser as it was.
 mark
-command tools.preferences.display
+command tools.preferences.browser
 focus-dialog '^(Preferences|Settings)$'
 qt-choice historyRowSpacing 'Compact'
 key Return
@@ -87,7 +87,7 @@ sleep 300
 
 # 4. Comfortable: higher rows.
 mark
-command tools.preferences.display
+command tools.preferences.browser
 focus-dialog '^(Preferences|Settings)$'
 qt-choice historyRowSpacing 'Comfortable'
 key Return
@@ -102,7 +102,7 @@ expect-no-log '^Browser row spacing (compact|comfortable): '
 
 # 5. Compact again, for the restart.
 mark
-command tools.preferences.display
+command tools.preferences.browser
 focus-dialog '^(Preferences|Settings)$'
 qt-choice historyRowSpacing 'Compact'
 key Return

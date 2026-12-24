@@ -67,6 +67,7 @@
 #include "Sketch3dEdit.hpp"
 #include "Sketch3dFillet.hpp"
 #include "Sketch3dModel.hpp"
+#include "WaitingPresses.hpp"
 
 class QEvent;
 class QMouseEvent;
@@ -236,6 +237,9 @@ public:
   // view shows its component (once).
   gp_Pnt designPoint(const Xyz& local) const;
   gp_Pnt designOrigin() const;
+  // Where the view shows the sketch's component, as the sketch was last
+  // read with it.
+  const gp_Trsf& designPlacement() const { return m_placement; }
   // A local direction of the sketch in the design.
   gp_Pnt designAlong(const Xyz& local, double length) const;
   // A point of the design in the sketch's local coordinates.
@@ -405,6 +409,16 @@ public:
   // The SKETCH tab's Sketch Dimension and Fix on the selection.
   bool applyAutoDimension();
   bool toggleFix();
+  // Construction (X) in the 3D sketch (mitcad#5957), as the 2D sketch's
+  // SketchController::toggleConstruction: with curves of this sketch
+  // selected and no tool running, they become construction curves
+  // (`sketch3d.set_construction`, one undo step "Construction in
+  // 3DSketch1"), or ordinary ones when all of them already are; Keep
+  // selection off clears the selection afterwards. With no curves selected
+  // or while a tool runs, the mode for new geometry turns over
+  // (setConstruction) and a hint says which, in the 2D sketch's words.
+  // False when the model refused the change (its reason is shown).
+  bool toggleConstruction();
   // A dimension's value typed (a number, an expression or a parameter's
   // name: set_dimension), made driven or driving (set_driven); relations
   // and dimensions removed by their ids.
@@ -493,22 +507,23 @@ public:
 
   // --- Curvature comb (Sketch3dComb.cpp, mitcad#3636)
 
-  // As the 2D sketch's (SketchController::showCurvatureComb): the combs of
-  // the selected curves of this sketch, else of its splines and ellipses,
-  // drawn over the sketch in its own frame with their inflection points,
-  // read again as the sketch changes and at each step of a drag from the
-  // drag's live geometry (at the scale the drag started with). A UI
-  // preference (QSettings sketch3d/curvatureComb, off by default), not in
-  // the design; drawn with the Density and Scale Inspect › Curvature Comb
-  // and the palettes share. Logged "3D sketch curvature comb[ (dragging)]:
-  // c3 c5: <curvatureCombLog>" when it changes.
-  bool showCurvatureComb() const { return m_showComb; }
-  void setShowCurvatureComb(bool on);
-  // The combs read again (the selection or the palette's Density or Scale
-  // changed), at their own scale, and drawn.
+  // As the 2D sketch's (SketchController::setKeptCurvatureComb; no
+  // palette option since mitcad#5804): the combs of a shown Curvature
+  // Comb analysis' curves of this sketch, with its own Density, Scale and
+  // Radius Limit, drawn over the sketch in its own frame with their
+  // inflection points and portions under the limit, read again as the
+  // sketch changes and at each step of a drag from the drag's live
+  // geometry (at the scale the drag started with). Logged "3D sketch kept
+  // curvature comb CurvatureComb2: c3" ("…: none") when the curves change
+  // and "3D sketch curvature comb[ (dragging)]: c3 c5: <curvatureCombLog>"
+  // when the combs do.
+  void setKeptCurvatureComb(const SketchCurvatureComb& kept);
+  bool curvatureCombShown() const { return !m_keptComb.empty() && m_keptComb.sketch == m_uid; }
+  // The combs read again (the sketch reloaded), at their own scale, and
+  // drawn.
   void refreshCurvatureComb();
   // The combs as last read, in the sketch's local coordinates; empty while
-  // the option is off.
+  // none is shown.
   const CurvatureCombDrawing& curvatureComb() const { return m_comb; }
 
 signals:
@@ -717,6 +732,9 @@ private:
   std::vector<PlacedPoint> m_pending;
   QString m_chainPoint; // the committed end the next segment starts from
   QString m_chainCurve; // the curve a Tangent Arc continues
+  // The curves ending at the clicked start of a Tangent Arc, of which the
+  // one leaving nearest the pointer's way is m_chainCurve (mitcad#6010).
+  QStringList m_chainChoices;
   Xyz m_anchor{};
   QString m_anchorPoint;
   std::optional<Xyz> m_placed; // the pointer's last stable place
@@ -727,6 +745,8 @@ private:
   QString m_planeHeldPoint;
   QString m_focusField;
   bool m_leftPressed = false;
+  // The presses waiting for a job to end (mitcad#6114).
+  WaitingPresses m_waitingPresses;
   QPointF m_pressAt;
   bool m_hasPointer = false;
   QString m_loggedSnap;
@@ -796,12 +816,13 @@ private:
   bool m_sourceSnapped = false;
   QString m_editNotice;
   QString m_loggedDrag;
-  // Curvature comb (mitcad#3636): the option, the combs, the scale a drag
-  // keeps and the line last logged; the model's answer to a query
-  // (Sketch3dEditing.cpp), so that Sketch3dComb.cpp needs no view.
+  // Curvature comb (mitcad#3636): the kept analysis' curves (mitcad#5804),
+  // the combs, the scale a drag keeps and the line last logged; the
+  // model's answer to a query (Sketch3dEditing.cpp), so that
+  // Sketch3dComb.cpp needs no view.
   void updateCurvatureComb();
   QJsonObject queryModel(const QJsonObject& query) const;
-  bool m_showComb = false;
+  SketchCurvatureComb m_keptComb;
   CurvatureCombDrawing m_comb;
   double m_combScale = 0.0;
   QString m_combLogged;
@@ -810,11 +831,30 @@ public:
   // A panel over the sketch (mitcad#4707: Mirror and the patterns): while
   // paused, a press in the view drags nothing and no tool runs; the view's
   // picks go to the panel's inputs.
-  void setPaused(bool paused) { m_paused = paused; }
+  void setPaused(bool paused);
   bool paused() const { return m_paused; }
+  // While a panel's input takes points with the sketch's snaps
+  // (InputDef::sketchSnaps, mitcad#6144: Move/Copy's Origin and Target
+  // Point, Sketch3dCommandPicks.cpp): what a click would give it, none when
+  // nothing is near, and the places its inputs hold, in their order.
+  const std::optional<SnapTarget>& panelSnap() const { return m_panelSnap; }
+  std::vector<Xyz> panelPicks() const;
 
 private:
+  // The view's pointer for such an input: it snaps as the drawing tools do,
+  // and a click picks the point it snapped to, or the place
+  // (placePick3, "@x,y,z"). A drag stays the view's. True for an event that
+  // is the pick's.
+  bool panelSnapPick(QEvent* event);
+  void updatePanelSnap();
+  void endPanelSnap();
+  // The snap's place on the exact geometry it is on: a snap onto a curve or
+  // an edge is found on its polyline.
+  Xyz exactPlace(const SnapTarget& snap);
   bool m_paused = false;
+  std::optional<SnapTarget> m_panelSnap;
+  bool m_panelPressed = false;
+  QPointF m_panelPress;
 };
 
 } // namespace sketch

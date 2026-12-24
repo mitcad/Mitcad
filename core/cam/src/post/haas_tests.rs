@@ -40,6 +40,8 @@ fn mini_mill() -> Machine {
         table: None,
         lathe: None,
         tool_change_z: None,
+        acceleration: None,
+        corner_tolerance: None,
     }
 }
 
@@ -157,8 +159,11 @@ fn holes() -> Program {
             spindle_rpm: 2000.0,
             feed: 200.0,
             plunge_feed: 150.0,
+            ramp_feed: None,
         },
         order: Default::default(),
+        tap: None,
+        bore: None,
     };
     let mut p = Program::new("Holes", 15.0);
     p.operations.push(ProgramOp {

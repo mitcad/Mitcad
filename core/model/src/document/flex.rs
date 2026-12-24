@@ -594,7 +594,7 @@ impl<K: Kernel> Document<K> {
         if let Some(link) = link {
             let transform = link
                 .transform(assembly, seen.component, &mut |o| {
-                    self.placement(o).unwrap_or(Transform::IDENTITY)
+                    self.evaluated_placement(o).unwrap_or(Transform::IDENTITY)
                 })
                 .map_err(invalid)?;
             for found in &mut ports {

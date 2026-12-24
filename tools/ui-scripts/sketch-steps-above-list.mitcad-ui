@@ -4,8 +4,8 @@
 # tools/ui-scripts/sketch-steps-above-list.json (Base:1 with Sketch1, whose
 # eighteen steps take more than the preview's two rows, Plane1, Plane2,
 # Sketch2, Plane3 to Plane11 and Sketch3; Lid:1 with Sketch4 and Plane12):
-#   1. Preferences › Display: Timeline History list, Sketch steps Above the
-#      timeline.
+#   1. Preferences › Browser and Timeline: Timeline History list, Sketch
+#      steps Above the timeline.
 #   2. The pointer resting on the first sketch's row (Sketch1, a long
 #      preview) and on one in the middle (Sketch2): the card right above the
 #      list's buttons (its bottom and its steps above the filter button),
@@ -32,7 +32,7 @@ sleep 300
 
 # 1. The History list, Sketch steps above the timeline.
 mark
-command tools.preferences.display
+command tools.preferences.browser
 focus-dialog '^(Preferences|Settings)$'
 qt-choice timelinePresentation 'History list'
 qt-choice sketchStepsPlace 'Above the timeline'
@@ -209,7 +209,7 @@ wait-log '^Context menu: All Components [|] Active Component [|] ' 10
 popup 'All Components'
 wait-idle
 mark
-command tools.preferences.display
+command tools.preferences.browser
 focus-dialog '^(Preferences|Settings)$'
 qt-choice timelinePresentation 'Strip'
 qt-choice sketchStepsPlace 'In place of the timeline'

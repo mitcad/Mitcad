@@ -1,0 +1,221 @@
+# SPDX-License-Identifier: MIT
+# Constraints and joints between origin planes (mitcad#6000, cloud report
+# #2317) on constraint-origin-planes.json: Root active, A:1 (O1) at
+# (60, 40, 30) with a 10 mm box F1.b0, B:1 (O2, grounded) turned 180
+# degrees about Z at (-20, 0, 0); A's YZ is x = 60 facing +X, B's is
+# x = -20 facing -X.
+#   1. Joint Origin still refuses another component's origin: A:1's YZ
+#      from its Origin folder is not taken, the status bar saying why.
+#   2. Constraint, Type Automatic: Geometry 1 A:1's YZ and Geometry 2
+#      B:1's YZ, both from their Origin folders in the Browser: the
+#      preview moves A:1, OK adds an align that puts A's YZ on B's
+#      (A:1 at x = -20).
+#   3. Undo; Constraint again: Geometry 1 A:1's YZ, Geometry 2 the
+#      assembly's own YZ (Root's Origin folder), Orientation Same Way,
+#      Offset 15 mm: A:1 at x = 15.
+#   4. Undo; Joint takes A:1's YZ and B:1's YZ as Origin A and B, and
+#      previews.
+#   5. B active (the root's origin set aside in the Browser): while
+#      Constraint's Geometry 1 takes picks, Root's Origin rows are
+#      selectable; Cancel sets them aside again.
+# Run by tools/ui-constraint-origin-planes-test.sh (Linux, Floating and
+# Docked).
+expect-ever 'View area'
+wait-idle
+command view.iso
+command view.fit
+wait-idle
+# A new joint or constraint goes into the component that holds its picks
+# without a question (mitcad#1856).
+set-setting assembly/jointComponent holder
+expect-shown-body F1.b0 O1 1000 60 40 30 70 50 40
+capture-undo-depth start
+
+# The occurrences open expanded, and the three Origin folders open at
+# once do not fit in the Browser's sight: each step folds the Browser by
+# Collapse All and opens A:1's Origin folder; after A:1's pick, A:1 is
+# folded again and the other side's Origin folder opened, so every row
+# clicked has a place in sight.
+expect-ever '^Browser opened (folded|expanded): ' 30
+expect-ever '^Browser Root at ' 30
+
+# 1. Joint Origin keeps the refusal of another component's origin.
+mark
+context-menu-logged '^Browser Root at ' 'Collapse All'
+wait-log '^Browser collapsed all$' 10
+wait-log '^Browser arrow Root/A:1 at ' 10
+wait-idle
+mark
+click-logged '^Browser arrow Root/A:1 at '
+wait-log '^Browser arrow Root/A:1/Origin at ' 30
+wait-idle
+mark
+click-logged '^Browser arrow Root/A:1/Origin at '
+wait-log '^Browser Root/A:1/Origin/YZ at ' 30
+wait-idle
+mark
+command assemble.joint_origin
+wait-log '^Command Joint Origin started' 30
+wait-idle
+click-logged '^Browser Root/A:1/Origin/YZ at '
+wait-log 'not taken: The origin of A:1 is that component.s own: activate A:1 to use it' 20
+wait-idle
+mark
+key Escape
+wait-log '^Command Joint Origin cancelled' 20
+wait-idle
+
+# 2. A:1's YZ on B:1's YZ, Type Automatic.
+mark
+command assemble.constraint_one
+wait-log '^Command Constraint started' 30
+wait-idle
+click-logged '^Browser Root/A:1/Origin/YZ at '
+wait-log '^Constraint Geometry 1: 1 plane' 20
+expect-no-log 'not taken: The origin of'
+wait-idle
+mark
+click-logged '^Browser arrow Root/A:1 at '
+wait-log '^Browser arrow Root/B:1 at ' 30
+wait-idle
+mark
+click-logged '^Browser arrow Root/B:1 at '
+wait-log '^Browser arrow Root/B:1/Origin at ' 30
+wait-idle
+mark
+click-logged '^Browser arrow Root/B:1/Origin at '
+wait-log '^Browser Root/B:1/Origin/YZ at ' 30
+wait-idle
+click-logged '^Browser Root/B:1/Origin/YZ at '
+wait-log '^Constraint Geometry 2: 1 plane' 20
+wait-log '^Preview Constraint: ok' 30
+wait-log '^Preview Constraint moves O1' 30
+expect-no-log 'not taken: The origin of'
+wait-idle
+mark
+button '^OK$'
+wait-log '^Added constraint Constraint1: align placed, moved O1' 30
+wait-idle
+expect-shown-body F1.b0 O1 1000 -20 40 30 -10 50 40
+expect-undo-depth ${start} 1
+
+# 3. Undo; A:1's YZ 15 mm off the assembly's own YZ, the same way.
+mark
+command edit.undo
+wait-idle
+expect-undo-depth ${start} 0
+expect-shown-body F1.b0 O1 1000 60 40 30 70 50 40
+mark
+context-menu-logged '^Browser Root at ' 'Collapse All'
+wait-log '^Browser collapsed all$' 10
+wait-log '^Browser arrow Root/A:1 at ' 10
+wait-idle
+mark
+click-logged '^Browser arrow Root/A:1 at '
+wait-log '^Browser arrow Root/A:1/Origin at ' 30
+wait-idle
+mark
+click-logged '^Browser arrow Root/A:1/Origin at '
+wait-log '^Browser Root/A:1/Origin/YZ at ' 30
+wait-idle
+mark
+command assemble.constraint_one
+wait-log '^Command Constraint started' 30
+wait-idle
+click-logged '^Browser Root/A:1/Origin/YZ at '
+wait-log '^Constraint Geometry 1: 1 plane' 20
+wait-idle
+mark
+click-logged '^Browser arrow Root/A:1 at '
+wait-log '^Browser arrow Root/B:1 at ' 30
+wait-idle
+mark
+click-logged '^Browser arrow Root/Origin at '
+wait-log '^Browser Root/Origin/YZ at ' 30
+wait-idle
+click-logged '^Browser Root/Origin/YZ at '
+wait-log '^Constraint Geometry 2: 1 plane' 20
+wait-log '^Preview Constraint: ok' 30
+wait-idle
+mark
+qt-choice input_orientation 'Same Way'
+wait-log '^Constraint: Orientation = Same Way'
+wait-log '^Preview Constraint: ok' 30
+wait-idle
+mark
+type-in '^Panel Constraint input offset at ' '15 mm'
+wait-log '^Preview bodies: .*F1[.]b0 in O1 at 15,40,30' 30
+wait-idle
+mark
+button '^OK$'
+wait-log '^Added constraint Constraint1: align placed, moved O1' 30
+wait-idle
+expect-shown-body F1.b0 O1 1000 15 40 30 25 50 40
+expect-undo-depth ${start} 1
+
+# 4. Undo; Joint on the same origin planes.
+mark
+command edit.undo
+wait-idle
+expect-undo-depth ${start} 0
+mark
+context-menu-logged '^Browser Root at ' 'Collapse All'
+wait-log '^Browser collapsed all$' 10
+wait-log '^Browser arrow Root/A:1 at ' 10
+wait-idle
+mark
+click-logged '^Browser arrow Root/A:1 at '
+wait-log '^Browser arrow Root/A:1/Origin at ' 30
+wait-idle
+mark
+click-logged '^Browser arrow Root/A:1/Origin at '
+wait-log '^Browser Root/A:1/Origin/YZ at ' 30
+wait-idle
+mark
+command assemble.joint
+wait-log '^Command Joint started' 30
+wait-idle
+click-logged '^Browser Root/A:1/Origin/YZ at '
+wait-log '^Joint Origin A: 1 plane' 20
+wait-idle
+mark
+click-logged '^Browser arrow Root/A:1 at '
+wait-log '^Browser arrow Root/B:1 at ' 30
+wait-idle
+mark
+click-logged '^Browser arrow Root/B:1 at '
+wait-log '^Browser arrow Root/B:1/Origin at ' 30
+wait-idle
+mark
+click-logged '^Browser arrow Root/B:1/Origin at '
+wait-log '^Browser Root/B:1/Origin/YZ at ' 30
+wait-idle
+click-logged '^Browser Root/B:1/Origin/YZ at '
+wait-log '^Joint Origin B: 1 plane' 20
+wait-log '^Preview Joint: ok' 30
+expect-no-log 'not taken: The origin of'
+wait-idle
+mark
+key Escape
+wait-log '^Command Joint cancelled' 20
+wait-idle
+
+# 5. B active: Root's Origin rows selectable for Constraint's geometry.
+mark
+click-logged '^Browser radio Root/B:1 at '
+wait-log '^Activated B$' 30
+wait-idle
+# The design's Origins are off in the view (nothing drawn); the Browser
+# logs its root origin rows below only while they are set aside, that is
+# while B, placed away from the root, is active.
+mark
+command assemble.constraint_one
+wait-log '^Command Constraint started' 30
+wait-log '^Browser root origin rows: selectable for the input' 30
+wait-idle
+mark
+key Escape
+wait-log '^Command Constraint cancelled' 20
+wait-log '^Browser root origin rows: set aside' 20
+wait-idle
+expect-never 'Recompute failed|TestDriver: FAIL'

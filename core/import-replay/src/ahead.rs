@@ -33,7 +33,11 @@
 //! included, when one is free (a pattern that takes 37 s spent its share
 //! of 20 s and then 37 s again in the second round, 58 s of its item's
 //! 60). The decisions stay those of the rounds; only the time already
-//! run is not spent twice. Results that depend on the time (definitions
+//! run is not spent twice. Once the first of those that gave way has ended
+//! on its worker with a result, it is looked at at once, not after the
+//! share of the definition tried meanwhile (mitcad#6081): it ranks before
+//! that one, and is the one a faster machine would have taken in its
+//! share. Results that depend on the time (definitions
 //! cut short by the item's time) can differ, as they do between two runs
 //! without workers.
 //!
@@ -47,7 +51,7 @@
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
@@ -158,6 +162,17 @@ pub(crate) struct Done<K: Kernel> {
     dressups: Vec<mitcad_model::dressup_record::DressupFailure>,
 }
 
+impl<K: Kernel> Done<K> {
+    /// Whether it ended with a result, for the trace.
+    fn outcome(&self) -> &'static str {
+        if self.added.is_ok() {
+            "with a result"
+        } else {
+            "without a result"
+        }
+    }
+}
+
 /// A candidate given to a worker. The worker is given the item's time
 /// (and the definition's own), not a share of it: the importer gives it
 /// its share by waiting for it no longer, and a definition that gave way
@@ -173,6 +188,9 @@ struct Job<K: Kernel> {
     /// given of its own ([`candidate_seconds`]); on the import's clock.
     started: Instant,
     own: Option<Instant>,
+    /// Whether the importer gave it way at its share (its worker says then
+    /// in the trace when it ends, mitcad#6214).
+    gave_way: Arc<AtomicBool>,
 }
 
 impl<K: Kernel> Job<K> {
@@ -216,7 +234,19 @@ pub(crate) struct Ahead<K: Kernel> {
     off: bool,
     /// A definition of the list was evaluated (and not taken).
     tried: bool,
+    /// The definition the second round would try first, while the first
+    /// round goes on ([`Turns::first_waiting`], mitcad#6081): once it has
+    /// ended with a result on its worker, the wait for the one evaluated
+    /// stops for it ([`EARLIER_ENDED`]).
+    ///
+    /// [`Turns::first_waiting`]: crate::Turns::first_waiting
+    pub(crate) earlier: Option<usize>,
 }
+
+/// The wait for a definition stopped because one ranked before it, which had
+/// given way at its share, has ended on its worker with a result: that one
+/// is looked at first, and the wait goes on after it if it is not taken.
+pub(crate) const EARLIER_ENDED: &str = "a definition ranked before it has ended";
 
 impl<K: Kernel> Ahead<K> {
     /// A candidate the importer passes over: its worker is not needed.
@@ -231,6 +261,14 @@ impl<K: Kernel> Ahead<K> {
     /// it from there, however long it ran already.
     pub(crate) fn continuing(&mut self, k: usize) -> bool {
         self.jobs.get_mut(&k).is_some_and(Job::alive)
+    }
+
+    /// Whether candidate `k`, which gave way at its share, has ended on its
+    /// worker with a result (mitcad#6081).
+    pub(crate) fn ended_with_result(&mut self, k: usize) -> bool {
+        self.jobs.get_mut(&k).is_some_and(|job| {
+            job.alive() && job.finished.as_ref().is_some_and(|done| done.added.is_ok())
+        })
     }
 }
 
@@ -330,6 +368,7 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
             next: 0,
             off: false,
             tried: false,
+            earlier: None,
         })
     }
 
@@ -418,6 +457,8 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
         self.workers.fetch_add(1, Ordering::SeqCst);
         RUNNING.fetch_add(1, Ordering::SeqCst);
         let running = Running(Arc::clone(&self.workers));
+        let gave_way = Arc::new(AtomicBool::new(false));
+        let worker_gave_way = Arc::clone(&gave_way);
         let job: WorkerJob = Box::new(move || {
             let _running = running;
             let _helper = helper;
@@ -433,6 +474,15 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                 own,
                 progress,
             );
+            if worker_gave_way.load(Ordering::SeqCst) {
+                trace!(
+                    "{}: definition {} gave way and has ended on its worker {}, after {}",
+                    owned_name.as_deref().unwrap_or("?"),
+                    j + 1,
+                    done.outcome(),
+                    crate::paced(Duration::from_secs_f64(done.ran), done.wall)
+                );
+            }
             // (Nobody waits once the importer has moved on.)
             let _ = sender.send(done);
         });
@@ -450,6 +500,7 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                 finished: None,
                 started,
                 own,
+                gave_way,
             },
         );
         true
@@ -550,11 +601,23 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
         let limit = job.wait_limit(self.deadline, grace);
         let give_way = share.map(|s| job.started + seconds(s));
         let gave_way = |job: Job<K>, ahead: &mut Ahead<K>| {
-            trace!(
-                "{}: definition {} gives way at its share and goes on on its worker",
-                name.unwrap_or("?"),
-                k + 1
-            );
+            job.gave_way.store(true, Ordering::SeqCst);
+            match &job.finished {
+                // (Its worker ended before it could know.)
+                Some(done) => trace!(
+                    "{}: definition {} gives way at its share: it has ended on its worker {}, \
+                     but only after {}",
+                    name.unwrap_or("?"),
+                    k + 1,
+                    done.outcome(),
+                    crate::paced(Duration::from_secs_f64(done.ran), done.wall)
+                ),
+                None => trace!(
+                    "{}: definition {} gives way at its share and goes on on its worker",
+                    name.unwrap_or("?"),
+                    k + 1
+                ),
+            }
             ahead.jobs.insert(k, job);
             Some(Evaluated {
                 result: Err(GAVE_WAY.to_owned()),
@@ -562,6 +625,27 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                 ran: share,
             })
         };
+        // Why one that gave way is taken when it is (mitcad#6214): its result
+        // is there, or the import has nothing else left to do but wait.
+        if job.gave_way.load(Ordering::SeqCst) && tracing() {
+            // (Takes a result that has come meanwhile into `finished`.)
+            job.alive();
+            match &job.finished {
+                Some(done) => trace!(
+                    "{}: definition {}, which gave way, is taken from its worker: it ended \
+                     {:.2} s ago",
+                    name.unwrap_or("?"),
+                    k + 1,
+                    crate::since(done.ended).as_secs_f64()
+                ),
+                None => trace!(
+                    "{}: definition {}, which gave way, is waited for: it is still evaluated on \
+                     its worker",
+                    name.unwrap_or("?"),
+                    k + 1
+                ),
+            }
+        }
         let done = loop {
             if self.abandoned() || self.stopped(index) {
                 job.cancel.cancel();
@@ -592,6 +676,15 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
             let now = crate::now();
             if give_way.is_some_and(|at| now >= at) {
                 return gave_way(job, ahead);
+            }
+            // One ranked before it, which gave way, has its result now
+            // (mitcad#6081): this one runs on meanwhile.
+            if share.is_some()
+                && let Some(j) = ahead.earlier
+                && ahead.ended_with_result(j)
+            {
+                ahead.jobs.insert(k, job);
+                return Some(halted(EARLIER_ENDED.to_owned()));
             }
             if let Some(limit) = limit
                 && now >= limit
@@ -838,11 +931,17 @@ pub fn in_order_sharing<T: Send>(
         let _ending = Ending(&end);
         for _ in 0..threads {
             let (work, sender) = (&work, sender.clone());
+            // (The read the caller works on, mitcad#6090: its end goes to
+            // the caller as a panic of `f` does.)
+            let reading = mitcad_reading::current();
             // (One that does not start leaves the work to the others.)
             let _ = std::thread::Builder::new()
                 .name("mitcad-import-helper".to_owned())
                 .stack_size(WORKER_STACK)
-                .spawn_scoped(scope, move || work(sender));
+                .spawn_scoped(scope, move || {
+                    let _reading = mitcad_reading::enter(reading);
+                    work(sender);
+                });
         }
         // Once every thread has ended, receiving fails.
         drop(sender);

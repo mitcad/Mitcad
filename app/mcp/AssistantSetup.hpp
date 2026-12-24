@@ -127,6 +127,10 @@ QString assistantShellWord(const QString& value, bool windows, bool always = fal
 // arguments, each quoted only when it needs it; PowerShell's call operator
 // only before a quoted program.
 QString assistantCommand(const QString& program, const QStringList& arguments, bool windows);
+// The name of MitCad's entry in the assistant's settings: "mitcad" (Claude
+// Code and the JSON configuration) or "mitcad-desktop"; a trial version's
+// own, "mitcad-trial-<channel>", beside the release's (mitcad#5973).
+QString assistantServerName(AssistantClient client);
 // The registration's arguments and the JSON configuration start `bridge`
 // with `leading`, then `mcp --connect` (BridgeLaunch).
 QStringList assistantRegistration(AssistantClient client, const QString& bridge, const QStringList& leading = {});

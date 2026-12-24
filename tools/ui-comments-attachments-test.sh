@@ -33,7 +33,6 @@ work=$(mktemp -d "$root/build/ui-comments-attachments.XXXXXX")
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 design=$work/comments-attachments.mitcad
 export MITCAD_TEST_WORK=$work
-export MITCAD_TEST_STEP_MS=100
 # The image file the reply attaches: a 128 x 128 PNG.
 cp "$root/app/branding/png/mitcad-128.png" "$work/photo.png"
 "$cli" run "$here/ui-scripts/comments-attachments.json" --save "$design" > "$work/cli.log" 2>&1 || {

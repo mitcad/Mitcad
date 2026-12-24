@@ -1107,10 +1107,19 @@ pub(crate) fn folded_back(state: &SheetState, unfold: FeatureUid) -> Result<Shee
     Ok(out)
 }
 
-/// Why an Unfold with bends refuses a Contour Roll (mitcad#5719): its arcs
-/// are no bends of the sheet; it is laid flat whole.
-const ROLL_BENDS: &str = "a contour roll is unfolded whole: leave Bends empty to lay the whole roll \
-     flat; its arcs are opened at their developed lengths";
+/// Why an Unfold or Refold of a Contour Roll's arcs refuses the roll while
+/// an Unfold lays it flat whole (mitcad#5722).
+const ROLL_FLAT: &str = "the contour roll lies flat: its arcs are opened or rolled back while it is \
+     rolled; refold the Unfold that laid it flat first";
+
+/// Whether an Unfold lays a Contour Roll of the sheet flat whole
+/// (mitcad#5719).
+fn rolled_flat(state: &SheetState) -> bool {
+    state
+        .opened_panels
+        .iter()
+        .any(|o| matches!(o.folded, SheetEmbedding::Rolled(_)))
+}
 
 /// The Refold of a Contour Roll `d.unfold` laid flat (mitcad#5719): the
 /// roll's body as it was just before the Unfold, and its rolled chart back.
@@ -1194,16 +1203,20 @@ pub(crate) fn unfold<K: Kernel>(
     // guard ([`super::read_rolled`]) still refuses a roll joined to a
     // sheet's edge.
     if super::roll::is_rolled(ctx, d.body) {
-        if !d.bends.is_empty() {
-            return Err(ROLL_BENDS.into());
-        }
         let (state, rules) = super::read_rolled(ctx, d.body)?;
         super::overlay_refusal(ctx, &state, "sheet Unfold")?;
+        // Chosen arcs opened, the others rolled (mitcad#5722).
+        if !d.bends.is_empty() {
+            return super::roll_open::open(ctx, state, &rules, d);
+        }
         let state = laid_flat(&state, d.stationary, ctx.uid, rules.thickness)?;
         return publish(ctx, state, &rules, None);
     }
     let (mut state, rules) = read(ctx, d.body)?;
     super::overlay_refusal(ctx, &state, "sheet Unfold")?;
+    if !d.bends.is_empty() && rolled_flat(&state) {
+        return Err(ROLL_FLAT.into());
+    }
     // No bends: a curved panel laid flat (mitcad#3393).
     if d.bends.is_empty() {
         state = laid_flat(&state, d.stationary, ctx.uid, rules.thickness)?;
@@ -1234,6 +1247,7 @@ pub(crate) fn unfold<K: Kernel>(
         bend: *bend,
         by: ctx.uid,
         stationary: Some(d.stationary),
+        stationary_at: None,
     }));
     check_overlaps(ctx.kernel, &state)?;
     publish(ctx, state, &rules, None)
@@ -1243,6 +1257,12 @@ pub(crate) fn refold<K: Kernel>(
     d: &SheetRefoldDef,
     ctx: &mut EvalContext<'_, K>,
 ) -> Result<FeatureOutput<K::Shape>, String> {
+    // Arcs of a Contour Roll rolled back (mitcad#5722).
+    if super::roll::is_rolled(ctx, d.body) {
+        let (state, rules) = super::read_rolled(ctx, d.body)?;
+        super::overlay_refusal(ctx, &state, "sheet Refold")?;
+        return super::roll_open::roll_back(ctx, state, &rules, d);
+    }
     let (mut state, rules) = read(ctx, d.body)?;
     super::overlay_refusal(ctx, &state, "sheet Refold")?;
     // A curved panel the Unfold laid flat (mitcad#3393).
@@ -1260,6 +1280,10 @@ pub(crate) fn refold<K: Kernel>(
         }
         state = folded_back(&state, d.unfold)?;
         return publish(ctx, state, &rules, None);
+    }
+    // A Contour Roll's arcs while another Unfold lays it flat (mitcad#5722).
+    if rolled_flat(&state) {
+        return Err(ROLL_FLAT.into());
     }
     let owned: Vec<OpenedBend> = state
         .opened

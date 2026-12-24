@@ -169,7 +169,7 @@ fn thread_tables_list_iso_metric_first() {
     let doc = Document::new(MockKernel::default());
     let table = query(&doc, json!({"query": "thread_sizes"}));
     let standards = table["standards"].as_array().unwrap();
-    assert_eq!(standards.len(), 9);
+    assert_eq!(standards.len(), 10);
     assert_eq!(standards[0]["standard"], "iso_metric");
     assert_eq!(standards[0]["title"], "ISO Metric profile");
     assert_eq!(standards[0]["default"], true);
@@ -187,13 +187,40 @@ fn thread_tables_list_iso_metric_first() {
     assert_eq!(standards[6]["default_class_external"], "7e");
     // ISO 7-1's taper pipe threads (mitcad#733) after them.
     assert_eq!(standards[7]["standard"], "iso_taper");
+    // Its parallel internal ones (mitcad#6297), for holes only.
+    assert_eq!(standards[8]["standard"], "iso_parallel");
+    assert_eq!(standards[8]["internal_only"], true);
+    assert!(
+        standards
+            .iter()
+            .all(|s| s["standard"] == "iso_parallel" || s.get("internal_only").is_none())
+    );
+    // A taper pipe thread's designation names its side (mitcad#6306): R on
+    // a shaft, Rc in a hole; no other standard's sizes have sides.
+    for size in standards[7]["sizes"].as_array().unwrap() {
+        let name = size["size"].as_str().unwrap();
+        assert_eq!(
+            size["designations"],
+            json!([format!("R {name}"), format!("Rc {name}")])
+        );
+        assert_eq!(size["designations_external"], json!([format!("R {name}")]));
+        assert_eq!(size["designations_internal"], json!([format!("Rc {name}")]));
+    }
+    assert!(
+        standards
+            .iter()
+            .filter(|s| s["standard"] != "iso_taper")
+            .flat_map(|s| s["sizes"].as_array().unwrap())
+            .all(|s| s.get("designations_external").is_none()
+                && s.get("designations_internal").is_none())
+    );
     // A custom thread (mitcad#893) last: no sizes, no classes.
-    assert_eq!(standards[8]["standard"], "custom");
-    assert_eq!(standards[8]["title"], "Custom");
-    assert_eq!(standards[8]["custom"], true);
-    assert_eq!(standards[8]["sizes"], json!([]));
-    assert_eq!(standards[8]["classes_external"], json!([]));
-    assert!(standards[..8].iter().all(|s| s.get("custom").is_none()));
+    assert_eq!(standards[9]["standard"], "custom");
+    assert_eq!(standards[9]["title"], "Custom");
+    assert_eq!(standards[9]["custom"], true);
+    assert_eq!(standards[9]["sizes"], json!([]));
+    assert_eq!(standards[9]["classes_external"], json!([]));
+    assert!(standards[..9].iter().all(|s| s.get("custom").is_none()));
     // A taper pipe thread's sizes give their tap drills (mitcad#733).
     let quarter = standards[3]["sizes"]
         .as_array()

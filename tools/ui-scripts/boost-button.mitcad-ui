@@ -15,7 +15,7 @@
 #      browser (MITCAD_TEST_LOG_URLS: "Open URL (test, not opened): ...").
 #   3. Its × hides it: "Boost button hidden", saved
 #      (appearance/boostButton false), no link opened.
-#   4. Preferences › Display › Show the Boost development button checked:
+#   4. Preferences › Appearance › Show the Boost development button checked:
 #      saved, the button back with its places.
 # The Discord button right of it (mitcad#2123; its order in the row the
 # wrappers check from the logged parts):
@@ -30,7 +30,7 @@
 #      (appearance/discordButton false), no link opened, Boost development
 #      left shown (the wrappers check the parts logged meanwhile: titleBoost
 #      without titleDiscord).
-#   9. Preferences › Display › Show the Discord button checked (Show the
+#   9. Preferences › Appearance › Show the Discord button checked (Show the
 #      Boost development button still checked): saved, the pill back with
 #      its places.
 # Preferences is a dialog on Windows and Linux (applied on OK) and the
@@ -113,9 +113,9 @@ wait-log '^Discord link opened: https://mitcad[.]org/discord$'
 wait-log '^Open URL [(]test, not opened[)]: https://mitcad[.]org/discord$'
 wait-idle
 
-# 4. Preferences › Display: shown again.
+# 4. Preferences › Appearance: shown again.
 mark
-command tools.preferences.display
+command tools.preferences.appearance
 focus-dialog '^(Preferences|Settings)$'
 expect-widget-property boostVisible checked false
 focus-widget boostVisible
@@ -143,9 +143,9 @@ expect-no-log '^Discord link opened'
 expect-no-log '^Boost button hidden$'
 sleep 300
 
-# 9. Preferences › Display: shown again.
+# 9. Preferences › Appearance: shown again.
 mark
-command tools.preferences.display
+command tools.preferences.appearance
 focus-dialog '^(Preferences|Settings)$'
 expect-widget-property discordVisible checked false
 expect-widget-property boostVisible checked true

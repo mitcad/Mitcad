@@ -23,7 +23,6 @@ cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
 work=$(mktemp -d "$root/build/ui-sketch-projected-point-delete.XXXXXX")
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
-export MITCAD_TEST_STEP_MS=100
 export MITCAD_TEST_INPUT=$work/workflow.mitcad-ui
 export MITCAD_TEST_WORK=$work
 sed "s/^ENTER_SKETCH$/dblclick-logged '^Timeline Sketch2 at '/" \

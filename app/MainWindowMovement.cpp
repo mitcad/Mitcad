@@ -180,6 +180,14 @@ void MainWindow::followMovementCeiling() {
       if (!inModel.isEmpty() && inModel != movementLevelId(m_movement.level())) {
         movementLevelChanged(m_movement.level(), QStringLiteral("a design read"));
       }
+      // And that the window asks before keeping a change that moves
+      // components off assembly constraints (mitcad#5818): a new document
+      // asks nothing until it is told.
+      if (!queryObject({{QStringLiteral("query"), QStringLiteral("constraint_question")}})
+               .value(QStringLiteral("ask"))
+               .toBool()) {
+        tellConstraintQuestions();
+      }
     } catch (const std::exception& e) {
       qDebug().noquote() << QStringLiteral("Mode: the model's level not read: %1").arg(QString::fromUtf8(e.what()));
     }

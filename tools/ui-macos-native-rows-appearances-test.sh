@@ -35,7 +35,7 @@ mkdir -p "$MITCAD_TEST_WORK"
 "$cli" run "$here/ui-scripts/native-rows-appearances.json" --save "$MITCAD_TEST_WORK/rows-appearances.mitcad" \
   > "$UI_OUT/setup.log" 2>&1 || { cat "$UI_OUT/setup.log" >&2; exit 1; }
 
-MITCAD_TEST_STEP_MS=100 MITCAD_TEST_INPUT=$here/ui-scripts/native-macos-rows-appearances.mitcad-ui \
+MITCAD_TEST_INPUT=$here/ui-scripts/native-macos-rows-appearances.mitcad-ui \
   ui_run_app native-rows-appearances --ui=native --no-recovery --no-mcp \
   --open "$MITCAD_TEST_WORK/rows-appearances.mitcad"
 ui_expect_log '^Configurations copied 2 x 2 cells$' 'the Rows sheet copies a 2 x 2 block'

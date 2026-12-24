@@ -36,5 +36,6 @@ preview changes reversible on cancellation.
 ## Focus
 
 Keep a field's keyboard focus when an auxiliary button is clicked where
-editing should continue. Define keyboard access independently. A preference
-link follows its field in Tab order. Activating it must not submit the form.
+editing should continue. Define keyboard access independently. A card's one
+settings button is in its title row and follows the fields in Tab order.
+Activating it must not submit the form.

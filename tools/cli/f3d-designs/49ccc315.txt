@@ -202,3 +202,4 @@ deviation trace: yes
 # state, with the faces only one side has, their surfaces, areas and
 # boxes (`more faces` lines, mitcad#5658), to place #35's strips and the
 # file's two faces in the next check (mitcad#5660).
+own test: up to 111 s in the bundle checks of 22.12.2026 (mitcad#6060)

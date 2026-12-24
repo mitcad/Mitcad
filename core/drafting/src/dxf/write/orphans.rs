@@ -79,6 +79,9 @@ impl W<'_> {
             }
         }
         let objects: Vec<&RawObject> = self.objects.clone();
+        if objects.iter().any(|o| is_draw_order(&o.kind)) {
+            self.drawn = in_use.clone();
+        }
         // What each object owns, and the objects whose owner is gone.
         let mut owned: HashMap<Handle, Vec<Handle>> = HashMap::new();
         let mut gone: Vec<Handle> = Vec::new();
@@ -121,11 +124,72 @@ impl W<'_> {
             }
         }
     }
+
+    /// A block's draw order without the entities the file does not have
+    /// (erased ones, those the version has no place for): each entity (331)
+    /// goes with its sort handle (5) after it (mitcad#6406).
+    pub(super) fn draw_order(&self, o: &RawObject) -> RawObject {
+        let has = |h: &Handle| self.drawn.contains(h) && !self.dropped.contains(h);
+        RawObject {
+            kind: o.kind.clone(),
+            handle: o.handle,
+            groups: with_entities(&o.groups, has),
+        }
+    }
+}
+
+/// Whether an object's DXF type is a block's draw order.
+pub(super) fn is_draw_order(kind: &str) -> bool {
+    kind.eq_ignore_ascii_case("SORTENTSTABLE")
+}
+
+/// A draw order's groups with the entities `has` says are there: another's
+/// 331 and the 5 after it are left out.
+fn with_entities(groups: &[RawGroup], has: impl Fn(&Handle) -> bool) -> Vec<RawGroup> {
+    let mut left_out = false;
+    let mut out = Vec::with_capacity(groups.len());
+    for x in groups {
+        match x.0 {
+            331 => {
+                left_out = !Handle::parse_hex(&x.1).is_some_and(|h| has(&h));
+                if left_out {
+                    continue;
+                }
+            }
+            5 if left_out => {
+                left_out = false;
+                continue;
+            }
+            _ => left_out = false,
+        }
+        out.push(x.clone());
+    }
+    out
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_draw_order_keeps_the_entities_that_are_there() {
+        let groups = [
+            g(330, "30"),
+            g(100, "AcDbSortentsTable"),
+            g(330, "18"),
+            g(331, "A1"),
+            g(5, "A2"),
+            g(331, "A2"),
+            g(5, "A1"),
+            g(331, "A3"),
+            g(5, "A3"),
+        ];
+        let kept = with_entities(&groups, |h| *h != Handle(0xA2));
+        let mut want = groups.to_vec();
+        want.drain(5..7);
+        assert_eq!(kept, want);
+        assert_eq!(with_entities(&groups, |_| true), groups);
+    }
 
     fn g(code: i32, value: &str) -> RawGroup {
         RawGroup(code, value.to_string())

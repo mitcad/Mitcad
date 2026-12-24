@@ -453,6 +453,9 @@ void test_path_sweep_closing_a_slot() {
     CHECK(BRepCheck_Analyzer(swept->occt()).IsValid());
     CHECK_NEAR_TOL(volume(*swept), slotted_volume(), 1e-6);
     CHECK(near(bounding_box(*swept).min.X(), 0.0) && near(bounding_box(*swept).max.X(), 10.0, 1e-7));
+    // The walls beside the slot's mouth are one face past its closing
+    // (mitcad#5995), as an extrusion's are.
+    CHECK(swept->face_count() == 9);
   }
 }
 

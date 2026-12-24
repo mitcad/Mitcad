@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <cstdio>
@@ -1040,12 +1041,116 @@ double off_shell(const TopoDS_Shape& shell, const gp_Pnt& p) {
   return distance.IsDone() ? distance.Value() : 1.0e9;
 }
 
-// The largest distance from the body's boundary of points of the rail.
-double off_rail(const Shape& body, const std::array<gp_Pnt, 4>& rail) {
-  const TopoDS_Shape shell = shell_of(body);
+// How far points lie from a body's boundary, for many points that lie on it
+// or all but. off_shell searches every face anew for each point, a tenth of
+// a second on the bent faces of a loft along rails, whose bends have
+// hundreds of knots: nearly all the time of the lofts below was these
+// distances, not the lofts (mitcad#6057). So each free-form face is looked at
+// at a net of places once, and a point is stepped from the nearest of them
+// along the face to its foot (Newton's steps for a point on a surface).
+class Boundary {
+public:
+  explicit Boundary(const Shape& body) : m_shell(shell_of(body)) {
+    for (TopExp_Explorer f(m_shell, TopAbs_FACE); f.More(); f.Next()) {
+      const TopoDS_Face face = TopoDS::Face(f.Current());
+      Side side;
+      side.surface = new BRepAdaptor_Surface(face);
+      if (side.surface->GetType() == GeomAbs_Plane) {
+        // (A cap: its parameter range reaches beyond its outline.)
+        continue;
+      }
+      BRepTools::UVBounds(face, side.u0, side.u1, side.v0, side.v1);
+      for (int i = 0; i <= kAcross; ++i) {
+        for (int j = 0; j <= kAlong; ++j) {
+          const double u = side.u0 + (side.u1 - side.u0) * i / kAcross;
+          const double v = side.v0 + (side.v1 - side.v0) * j / kAlong;
+          side.net.push_back({u, v, side.surface->Value(u, v)});
+        }
+      }
+      m_sides.push_back(std::move(side));
+    }
+  }
+
+  // The point's distance from a place of a side face when that is below
+  // `limit` (the boundary is then no farther), else its distance from the
+  // boundary. (The side faces are whole surfaces, so every place of their
+  // parameter ranges is on the boundary.)
+  double off(const gp_Pnt& p, double limit) const {
+    for (const Side& side : m_sides) {
+      const double here = foot_distance(side, p);
+      if (here < limit) {
+        return here;
+      }
+    }
+    return off_shell(m_shell, p);
+  }
+
+private:
+  static constexpr int kAcross = 16;
+  static constexpr int kAlong = 48;
+
+  struct Place {
+    double u = 0.0;
+    double v = 0.0;
+    gp_Pnt point;
+  };
+  struct Side {
+    occ::handle<BRepAdaptor_Surface> surface;
+    double u0 = 0.0;
+    double u1 = 0.0;
+    double v0 = 0.0;
+    double v1 = 0.0;
+    std::vector<Place> net;
+  };
+
+  static double foot_distance(const Side& side, const gp_Pnt& p) {
+    const Place* start = &side.net.front();
+    for (const Place& place : side.net) {
+      if (p.SquareDistance(place.point) < p.SquareDistance(start->point)) {
+        start = &place;
+      }
+    }
+    double u = start->u;
+    double v = start->v;
+    double least = p.Distance(start->point);
+    for (int step = 0; step < 20; ++step) {
+      gp_Pnt on;
+      gp_Vec du;
+      gp_Vec dv;
+      side.surface->D1(u, v, on, du, dv);
+      const gp_Vec to(on, p);
+      least = std::min(least, to.Magnitude());
+      const double uu = du.Dot(du);
+      const double uv = du.Dot(dv);
+      const double vv = dv.Dot(dv);
+      const double det = uu * vv - uv * uv;
+      if (!(det > 1.0e-14 * uu * vv)) {
+        break;
+      }
+      const double a = to.Dot(du);
+      const double b = to.Dot(dv);
+      const double next_u = std::clamp(u + (a * vv - b * uv) / det, side.u0, side.u1);
+      const double next_v = std::clamp(v + (b * uu - a * uv) / det, side.v0, side.v1);
+      if (next_u == u && next_v == v) {
+        break;
+      }
+      u = next_u;
+      v = next_v;
+    }
+    return least;
+  }
+
+  TopoDS_Shape m_shell;
+  std::vector<Side> m_sides;
+};
+
+// The largest distance from the body's boundary of points of the rail
+// (within `limit` each, that of a place on it).
+double off_rail(const Shape& body, const std::array<gp_Pnt, 4>& rail, double limit) {
+  const Boundary boundary(body);
   double worst = 0.0;
   for (int k = 0; k <= 16; ++k) {
-    worst = std::max(worst, off_shell(shell, bezier_point(rail, k / 16.0)));
+    worst = std::max(worst, boundary.off(bezier_point(rail, k / 16.0), limit));
   }
   return worst;
 }
@@ -1056,8 +1161,8 @@ double off_rail(const Shape& body, const std::array<gp_Pnt, 4>& rail) {
 // them; the planar caps are left out, their parameter ranges reaching
 // beyond their round outlines (points there are off the body, mirrored or
 // not).
-double off_mirror(const Shape& body) {
-  const TopoDS_Shape shell = shell_of(body);
+double off_mirror(const Shape& body, double limit) {
+  const Boundary boundary(body);
   double worst = 0.0;
   for (TopExp_Explorer f(body.occt(), TopAbs_FACE); f.More(); f.Next()) {
     const TopoDS_Face face = TopoDS::Face(f.Current());
@@ -1073,7 +1178,7 @@ double off_mirror(const Shape& body) {
     for (int i = 0; i <= 4; ++i) {
       for (int j = 0; j <= 5; ++j) {
         const gp_Pnt p = surface.Value(u0 + (u1 - u0) * (0.05 + 0.9 * i / 4), v0 + (v1 - v0) * j / 5);
-        worst = std::max(worst, off_shell(shell, mirrored_in_x(p)));
+        worst = std::max(worst, boundary.off(mirrored_in_x(p), limit));
       }
     }
   }
@@ -1135,8 +1240,8 @@ void test_loft_rails_rounded() {
     if (merge) {
       CHECK(body->face_count() == 4);
     }
-    CHECK(off_rail(*body, right) < 1e-4 && off_rail(*body, left) < 1e-4);
-    const double mirror = off_mirror(*body);
+    CHECK(off_rail(*body, right, 1e-4) < 1e-4 && off_rail(*body, left, 1e-4) < 1e-4);
+    const double mirror = off_mirror(*body, 1e-6);
     std::fprintf(stderr, "  side mirrored in x: %.3g mm off the body\n", mirror);
     CHECK(mirror < 1e-6);
     const BoundingBox box = bounding_box(*body);
@@ -1226,12 +1331,13 @@ std::vector<gp_Pnt> along_line(const gp_Pnt& a, const gp_Pnt& b) {
   return points;
 }
 
-// The largest distance of the points from the body's boundary.
-double off_points(const Shape& body, const std::vector<gp_Pnt>& points) {
-  const TopoDS_Shape shell = shell_of(body);
+// The largest distance of the points from the body's boundary (within
+// `limit` each, that of a place on it).
+double off_points(const Shape& body, const std::vector<gp_Pnt>& points, double limit) {
+  const Boundary boundary(body);
   double worst = 0.0;
   for (const gp_Pnt& p : points) {
-    worst = std::max(worst, off_shell(shell, p));
+    worst = std::max(worst, boundary.off(p, limit));
   }
   return worst;
 }
@@ -1269,8 +1375,9 @@ void test_loft_rails_four_sections() {
     if (merge) {
       CHECK(body->face_count() == 4);
     }
-    CHECK(off_points(*body, along_spline(right)) < 1e-4 && off_points(*body, along_spline(left)) < 1e-4);
-    const double mirror = off_mirror(*body);
+    CHECK(off_points(*body, along_spline(right), 1e-4) < 1e-4 &&
+          off_points(*body, along_spline(left), 1e-4) < 1e-4);
+    const double mirror = off_mirror(*body, 1e-6);
     std::fprintf(stderr, "  side mirrored in x: %.3g mm off the body\n", mirror);
     CHECK(mirror < 1e-6);
     const BoundingBox box = bounding_box(*body);
@@ -1338,14 +1445,17 @@ void test_loft_rails_chained() {
                    corner ? "with a corner" : "smooth", merge ? "merged" : "kept");
       bottle.merge_tangent = merge;
       bottle.rails = {right_rail, left_rail};
+      const auto started = std::chrono::steady_clock::now();
       const ShapePtr body = loft(bottle);
+      std::fprintf(stderr, "  built in %.2f s\n",
+                   std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count());
       CHECK(valid(*body) && edge_names_unique(*body));
-      const double off_right = off_points(*body, right_points);
-      const double off_left = off_points(*body, left_points);
+      const double off_right = off_points(*body, right_points, 1e-4);
+      const double off_left = off_points(*body, left_points, 1e-4);
       std::fprintf(stderr, "  rails off the body: %.3g and %.3g mm\n", off_right, off_left);
       CHECK(off_right < 1e-4 && off_left < 1e-4);
       if (!corner) {
-        const double mirror = off_mirror(*body);
+        const double mirror = off_mirror(*body, 1e-6);
         std::fprintf(stderr, "  side mirrored in x: %.3g mm off the body\n", mirror);
         CHECK(mirror < 1e-6);
       }
@@ -1353,11 +1463,11 @@ void test_loft_rails_chained() {
       // Each chain alone.
       bottle.rails = {left_rail};
       const ShapePtr left_alone = loft(bottle);
-      CHECK(valid(*left_alone) && off_points(*left_alone, left_points) < 1e-4);
+      CHECK(valid(*left_alone) && off_points(*left_alone, left_points, 1e-4) < 1e-4);
       if (!corner) {
         bottle.rails = {right_rail};
         const ShapePtr right_alone = loft(bottle);
-        CHECK(valid(*right_alone) && off_points(*right_alone, right_points) < 1e-4);
+        CHECK(valid(*right_alone) && off_points(*right_alone, right_points, 1e-4) < 1e-4);
       }
     }
   }

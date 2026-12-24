@@ -4,10 +4,12 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdlib>
+#include <initializer_list>
 #include <utility>
 
 #include <QChar>
 #include <QIcon>
+#include <QLabel>
 #include <QLayout>
 #include <QLayoutItem>
 #include <QList>
@@ -21,6 +23,7 @@
 #include "Command.hpp"
 #include "Icons.hpp"
 #include "UiSizes.hpp"
+#include "WindowStyle.hpp"
 
 namespace mitcad {
 namespace {
@@ -119,6 +122,50 @@ QStringList selectionCreateCandidates(const Selection& selection) {
 QStringList selectionCreateCommands(const Selection& selection, const std::function<bool(const QString& id)>& fits) {
   QStringList shown;
   for (const QString& id : selectionCreateCandidates(selection)) {
+    if (shown.size() >= kSelectionCreateButtons) {
+      break;
+    }
+    if (fits && fits(id)) {
+      shown << id;
+    }
+  }
+  return shown;
+}
+
+QStringList simulationCreateCandidates(const Selection& selection, const QString& kind) {
+  if (selection.isEmpty()) {
+    return {};
+  }
+  const SelectKind first = selection.first().kind;
+  if (std::any_of(selection.begin(), selection.end(), [first](const SelectionItem& item) { return item.kind != first; })) {
+    return {};
+  }
+  const bool thermal = kind == QLatin1String("thermal");
+  const auto ids = [](std::initializer_list<const char*> names) {
+    QStringList list;
+    for (const char* name : names) {
+      list << QStringLiteral("simulate.") + QLatin1String(name);
+    }
+    return list;
+  };
+  switch (first) {
+  case SelectKind::Face:
+    return thermal ? ids({"temperature", "convection", "radiation", "heat_flux"})
+                   : ids({"fixed", "force", "pressure", "frictionless"});
+  case SelectKind::Body:
+    return thermal ? ids({"material", "heat_generation", "radiation"}) : ids({"material"});
+  case SelectKind::Edge:
+  case SelectKind::Vertex:
+    return thermal ? ids({"temperature"}) : ids({"fixed", "displacement", "force"});
+  default:
+    return {};
+  }
+}
+
+QStringList simulationCreateCommands(const Selection& selection, const QString& kind,
+                                     const std::function<bool(const QString& id)>& fits) {
+  QStringList shown;
+  for (const QString& id : simulationCreateCandidates(selection, kind)) {
     if (shown.size() >= kSelectionCreateButtons) {
       break;
     }
@@ -298,7 +345,7 @@ SelectionCreatePanel::SelectionCreatePanel(QWidget* parent)
     : SelectionCreatePanel(tr("Create"), QStringLiteral("selectionCreate"), kSelectionCreateButtons, parent) {}
 
 SelectionCreatePanel::SelectionCreatePanel(const QString& title, const QString& name, int buttons, QWidget* parent)
-    : QGroupBox(title, parent) {
+    : QGroupBox(title, parent), m_rowTitle(title) {
   setObjectName(name + QStringLiteral("Panel"));
   auto* column = new QVBoxLayout(this);
   // The tiles (mitcad#5574): one row while every label fits whole, more
@@ -422,12 +469,28 @@ void SelectionCreatePanel::setSectionTitle(QWidget* title) {
   setAccessibleName(title->accessibleName().isEmpty() ? this->title() : title->accessibleName());
   // No frame and no title of the group box's own, as AutoselectPanel.
   m_section = true;
+  m_sectionTitle = title;
   setTitle(QString());
   setFlat(true);
   if (auto* column = qobject_cast<QVBoxLayout*>(layout())) {
     column->setContentsMargins(0, 6, 0, 0);
     column->setSpacing(4);
     column->insertWidget(0, title);
+  }
+}
+
+void SelectionCreatePanel::setRowTitle(const QString& title) {
+  if (title == m_rowTitle) {
+    return;
+  }
+  m_rowTitle = title;
+  setAccessibleName(title);
+  if (!m_section) {
+    setTitle(title);
+  } else if (auto* section = qobject_cast<SectionTitle*>(m_sectionTitle)) {
+    section->setText(title);
+  } else if (auto* label = qobject_cast<QLabel*>(m_sectionTitle)) {
+    label->setText(title);
   }
 }
 

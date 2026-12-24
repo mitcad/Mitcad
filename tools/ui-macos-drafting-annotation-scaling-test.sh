@@ -24,7 +24,7 @@ mkdir -p "$MITCAD_TEST_WORK"
 "$cli" run "$here/ui-scripts/drafting-annotation-scaling.json" --save "$MITCAD_TEST_WORK/drafting.mitcad" || exit 1
 grep -v '^#' "$here/ui-scripts/drafting-annotation-scaling.groups" | tr '|' '\n' > "$MITCAD_TEST_WORK/notes.dxf"
 export MITCAD_DRAFTING_DXF=$MITCAD_TEST_WORK/notes.dxf
-MITCAD_TEST_INPUT=$here/ui-scripts/drafting-annotation-scaling.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$here/ui-scripts/drafting-annotation-scaling.mitcad-ui \
   ui_run_app drafting-annotation-scaling --ui=qt --no-recovery --no-mcp --open "$MITCAD_TEST_WORK/drafting.mitcad"
 ui_expect_log '^Drawing sheet drafting: ' 'the sheet drew its two viewports'
 ui_expect_log '"command":"cannoscale"' 'Annotation Scale was typed in the model space'

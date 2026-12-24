@@ -176,12 +176,16 @@ void paintDraftSelection(QPainter& painter, const DraftSelectionState& state,
     painter.setPen(line);
     painter.setBrush(Qt::NoBrush);
     painter.drawPath(toDevice.map(pen.lines));
-    if (!pen.fills.isEmpty()) {
+    // Fills and the areas polylines' widths cover (mitcad#6196).
+    for (const QPainterPath* area : {&pen.fills, &pen.bands}) {
+      if (area->isEmpty()) {
+        continue;
+      }
       QColor fill = select;
       fill.setAlpha(60);
       painter.setPen(Qt::NoPen);
       painter.setBrush(fill);
-      painter.drawPath(toDevice.map(pen.fills));
+      painter.drawPath(toDevice.map(*area));
     }
     painter.setPen(line);
     painter.setBrush(Qt::NoBrush);

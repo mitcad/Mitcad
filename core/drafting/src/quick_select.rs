@@ -30,6 +30,8 @@
 
 pub mod similar;
 mod summary;
+// The values Quick Select's dialog offers (mitcad#5453).
+pub mod choices;
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 
@@ -181,6 +183,11 @@ pub struct Filter {
     pub value: String,
     #[serde(default)]
     pub apply: Apply,
+    /// What is found (with `apply` `include` or `exclude`) is added to the
+    /// selection instead of replacing it (mitcad#5453: the dialog's Append
+    /// to current selection); `apply` `append` is `include` with it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub append: bool,
 }
 
 /// A value given as a text or as a number.

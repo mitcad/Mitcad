@@ -330,6 +330,17 @@ QList<QKeySequence> CommandRegistry::effectiveShortcuts(const QString& id) const
   return effectiveKeys(*def, settings);
 }
 
+const CommandDef* CommandRegistry::commandWithShortcut(
+    const QKeySequence& key, unsigned contexts, const std::function<bool(const CommandDef&)>& accepts) const {
+  const QSettings settings;
+  for (const auto& def : m_commands) {
+    if ((contextsOf(*def) & contexts) != 0 && accepts(*def) && effectiveKeys(*def, settings).contains(key)) {
+      return def.get();
+    }
+  }
+  return nullptr;
+}
+
 QString CommandRegistry::shortcutHint(const QString& id) const {
   const CommandDef* def = find(id);
   if (def == nullptr) return QString();
@@ -555,34 +566,41 @@ void CommandRegistry::updateEnabled(const std::function<bool(const CommandDef&)>
     for (const CommandDef* def : switched) applyShortcut(*def, settings);
   }
   for (const auto& def : m_commands) {
-    if (QAction* action = m_actions.value(def->id)) {
-      const bool on = available(*def);
-      action->setEnabled(on);
-      if (!def->disabledReason) {
-        continue;
-      }
-      // Its own reason while its own condition holds it back (mitcad#2446);
-      // the plain tooltip otherwise (the mode's reasons are said elsewhere).
-      const auto tip = m_tips.constFind(def->id);
-      if (tip == m_tips.cend()) {
-        continue;
-      }
-      QString reason;
-      if (!on && def->enabled && !def->enabled()) {
-        reason = def->disabledReason();
-      }
-      QString shown = tip.value();
-      if (!reason.isEmpty()) {
-        QString name = def->name;
-        while (name.endsWith(QChar(0x2026)) || name.endsWith(QLatin1Char('.'))) {
-          name.chop(1);
-        }
-        shown = QStringLiteral("%1: %2").arg(name, reason);
-      }
-      if (action->toolTip() != shown) {
-        action->setToolTip(shown);
-      }
+    if (m_actions.contains(def->id)) {
+      updateEnabled(*def, available(*def));
     }
+  }
+}
+
+void CommandRegistry::updateEnabled(const CommandDef& def, bool on) {
+  QAction* action = m_actions.value(def.id);
+  if (action == nullptr) {
+    return;
+  }
+  action->setEnabled(on);
+  if (!def.disabledReason) {
+    return;
+  }
+  // Its own reason while its own condition holds it back (mitcad#2446);
+  // the plain tooltip otherwise (the mode's reasons are said elsewhere).
+  const auto tip = m_tips.constFind(def.id);
+  if (tip == m_tips.cend()) {
+    return;
+  }
+  QString reason;
+  if (!on && def.enabled && !def.enabled()) {
+    reason = def.disabledReason();
+  }
+  QString shown = tip.value();
+  if (!reason.isEmpty()) {
+    QString name = def.name;
+    while (name.endsWith(QChar(0x2026)) || name.endsWith(QLatin1Char('.'))) {
+      name.chop(1);
+    }
+    shown = QStringLiteral("%1: %2").arg(name, reason);
+  }
+  if (action->toolTip() != shown) {
+    action->setToolTip(shown);
   }
 }
 

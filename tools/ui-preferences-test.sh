@@ -15,8 +15,8 @@
 # and its minimum size fit a 1366 x 768 screen with a title
 # bar and a taskbar, it is resizable, its frame lies within the screen's
 # available area, and the page list is as wide as its entries; on its
-# General page (Home in the page list) the minimum is that page's, and it
-# fits too. Once, Preferences on its Navigation page and on its Cloud page
+# first page, Appearance (Home in the page list, which skips the Look
+# heading, mitcad#5812), the minimum is that page's, and it fits too. Once, Preferences on its Navigation page and on its Cloud page
 # (mitcad#1394), each made as low as it goes, then 160 pixels taller: the
 # page fills the window's height (its last line ends within
 # the bottom margin of the area the window gives it), and its list (the
@@ -66,7 +66,7 @@ expect_cloud() {
 
 # preferences_fit "Cloud page regex" description: Preferences opened on its
 # Cloud page, the Cloud page's text about git, the window's sizes and
-# frame, then its General page, then closed.
+# frame, then its first page (Appearance), then closed.
 preferences_fit() {
   local width height x y screen_width screen_height screen_x screen_y state list entries
   ui_mark
@@ -104,10 +104,12 @@ preferences_fit() {
   ui_mark
   # The search field has the keyboard (mitcad#2074): Down goes to the list.
   ui_step "the page list (Down)"             ui_key Down
-  ui_step "the General page (Home)"          ui_key Home
-  ui_expect_new "Preferences page: General, minimum " "Preferences on its General page"
-  read -r width _ height <<< "$(since 's/^Preferences page: General, minimum \([0-9]* x [0-9]*\)$/\1/p')"
-  fits "the General page's minimum size" "$width" "$height"
+  # Home: the first page, Appearance (list row 1; the Look heading above it
+  # cannot be chosen).
+  ui_step "the Appearance page (Home)"       ui_key Home
+  ui_expect_new "Preferences page: Appearance, minimum " "Preferences on its Appearance page"
+  read -r width _ height <<< "$(since 's/^Preferences page: Appearance, minimum \([0-9]* x [0-9]*\)$/\1/p')"
+  fits "the Appearance page's minimum size" "$width" "$height"
   ui_step "close it (Esc)"                   ui_key Escape
   ui_focus_main
 }

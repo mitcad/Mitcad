@@ -3,18 +3,18 @@
   "property": "yield_strength",
   "unit": "MPa",
   "sources": {
+    "basf-1": "BASF - Ultramid B3S R03 Uncolored (polyamide 6) product page, yield stress conditioned in room air (90 MPa when dry), ISO 527-1/-2, https://products-asia.basf.com/products/ultramid-b3s-r03-uncolored-polyamide",
     "copper-development-assoc-1": "Copper Development Association - alloys.copper.org, C11000 data, https://alloys.copper.org/alloy/C11000",
     "copper-development-assoc-2": "Copper Development Association - alloys.copper.org, C26000 data, https://alloys.copper.org/alloy/C26000",
     "covestro-1": "Covestro - Makrolon 2405 product data sheet (ISO values; copy hosted by OKW), https://www.okw.ch/it/PC/RW_Makrolon_2405_en.pdf",
     "eastman-1": "Eastman - Eastar copolyester 6763 Technical Data Sheet (copy hosted by a distributor), https://irp.cdn-website.com/111de763/files/uploaded/Eastman+Eastar-6763-copolyester+TDS.pdf",
-    "engineering-toolbox-1": "Engineering ToolBox - Young's Modulus, Tensile Strength and Yield Strength Values for some Materials, https://www.engineeringtoolbox.com/young-modulus-d_417.html",
     "ineos-styrolution-1": "INEOS Styrolution - Styrolution PS 486N (High Impact Polystyrene) data sheet (copy hosted by Shanghai Susheng), https://sushengpolymer.com/media/pdf/bsuFCg_Styrolution-PS-486N.pdf",
-    "sd3d-1": "SD3D - PLA (Polylactic Acid) Technical Data Sheet (hosted by Harvard SEAS 3D printing lab), https://3dp.seas.harvard.edu/files/2023/01/PLAMDS.pdf"
+    "ultimaker-1": "Ultimaker - PLA technical data sheet version 3.006 (28/02/2017), tensile stress at yield, ISO 527, specimens printed flat at 90 % infill, https://www.utwente.nl/en/rpl/Data%20sheets/Ultimaker%203/PLA.pdf"
   },
   "values": {
-    "3dprinting/pla/default": {"value": 35.9, "source": "sd3d-1"},
+    "3dprinting/pla/default": {"value": 49.5, "source": "ultimaker-1"},
     "3dprinting/hips/default": {"value": 24.0, "source": "ineos-styrolution-1"},
-    "3dprinting/nylon/default": {"value": 45, "source": "engineering-toolbox-1"},
+    "3dprinting/nylon/default": {"value": 45, "source": "basf-1"},
     "3dprinting/petg/default": {"value": 50, "source": "eastman-1"},
     "3dprinting/polycarbonate/default": {"value": 65, "source": "covestro-1"},
     "copper": {"value": 10, "unit": "ksi", "source": "copper-development-assoc-1"},

@@ -25,7 +25,7 @@ trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 "$cli" import-dwg --write-test "$work/plan.dwg" --version R2018 --case 2d > "$work/cli.log" 2>&1 ||
   { cat "$work/cli.log"; ui_fail 'cannot write the 2D test drawing'; exit 1; }
 export MITCAD_DRAFTING_DWG=$work/plan.dwg
-export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=100
+export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/drafting-dwg-open.mitcad-ui
 ui_start_display
 ui_start_app --ui=qt --no-mcp --no-native-dialogs

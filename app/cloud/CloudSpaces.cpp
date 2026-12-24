@@ -723,7 +723,8 @@ void CloudSpaces::createProject(const QString& parentId, const QString& name, co
 }
 
 void CloudSpaces::publishDesign(const QString& parentId, const QString& name, const QString& licence,
-                                bool makePrivate, const QString& design, const QStringList& tags, Published done) {
+                                bool makePrivate, const QString& design, const QStringList& tags, Published done,
+                                const QJsonObject& instructions) {
   const QString problem = spaces::nameProblem(name);
   if (!problem.isEmpty()) {
     done(problem, true, {}, {});
@@ -738,7 +739,8 @@ void CloudSpaces::publishDesign(const QString& parentId, const QString& name, co
   // The core copies the saved design (with the B-rep files it refers to)
   // into the new project's working copy and uploads it; the design and its
   // project are only read.
-  send(spaces::publishDesignCommand(service(), parentId, name, dir, licence, makePrivate, design, client),
+  send(spaces::publishDesignCommand(service(), parentId, name, dir, licence, makePrivate, design, client,
+                                    instructions),
        [this, parentId, name, design, done, tags, dir](const QJsonObject& answer) {
          if (spaces::nameTaken(answer)) {
            logFailure(answer);

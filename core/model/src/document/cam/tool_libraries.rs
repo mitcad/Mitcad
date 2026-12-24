@@ -110,7 +110,7 @@ fn source_tool<'a>(
 }
 
 /// The cribs' tools that could join a standard library: not from one
-/// already and not lathe tools, grouped by the same tool
+/// already, grouped by the same tool
 /// ([`tl::same_tool_key`]) of the same name (case and spaces aside), never
 /// two of one machine (an up-cut and a down-cut bit look the same to the
 /// model: a machine holding both holds two tools), in the order they are
@@ -121,7 +121,7 @@ fn crib_groups(machines: &[LibraryMachine]) -> Vec<Vec<(usize, &CamTool)>> {
     let mut groups: Vec<Vec<(usize, &CamTool)>> = Vec::new();
     for (m, machine) in machines.iter().enumerate() {
         for tool in &machine.tools.tools {
-            if tool.source.is_some() || tool.shape.is_turning() {
+            if tool.source.is_some() {
                 continue;
             }
             let name: String = tool
@@ -235,9 +235,6 @@ impl<K: Kernel> Document<K> {
         let mut numbered = tool.clone();
         numbered.number = numbered.number.max(1);
         let resolved = numbered.resolve(self.parameters()).map_err(invalid)?;
-        if resolved.shape.is_turning() {
-            return Err(invalid("A standard library holds milling tools only."));
-        }
         let mut kept = as_library_tool(&resolved);
         let stored = match tool_id {
             Some(id) => {
@@ -360,7 +357,7 @@ impl<K: Kernel> Document<K> {
     }
 
     /// The `cam_crib_groups` query: the tools of a library's cribs that are
-    /// not from a standard library (lathe tools left out), grouped by the
+    /// not from a standard library, grouped by the
     /// same tool of the same name, never two of one machine, `{groups: [{tool, members: [{machine, machine_name,
     /// number, name, own: [field]}]}]}`: `tool` the library tool the group
     /// would make, `own` the fields a member would keep as its own.
@@ -452,9 +449,6 @@ impl<K: Kernel> Document<K> {
                         "Tool {} of {} is from a tool library already.",
                         r.number, r.machine
                     )));
-                }
-                if tool.shape.is_turning() {
-                    return Err(invalid("A standard library holds milling tools only."));
                 }
                 if members.iter().any(|(other, _)| *other == m) {
                     return Err(invalid(format!(

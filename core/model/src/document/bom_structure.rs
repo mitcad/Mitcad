@@ -36,7 +36,7 @@
 
 use std::collections::BTreeMap;
 
-use super::{Document, MaterialSource, PartSignature, PartsListRow};
+use super::{BomNeed, Document, MaterialSource, PartSignature, PartsListRow};
 use crate::ids::{BodyUid, ComponentUid};
 use crate::kernel::Kernel;
 use crate::properties::{BOM_SET, BOM_STRUCTURE_KEY, PropertyOwner, PropertyValue};
@@ -120,6 +120,11 @@ pub struct BomViewRow {
     /// itself first: each its component and, for a body of the root's own,
     /// that body. Only itself when nothing was combined.
     pub members: Vec<(ComponentUid, Option<BodyUid>)>,
+    /// The parts the row stands for, each with how many of it the whole
+    /// design needs (mitcad#6166), whatever the view's `quantity` counts;
+    /// none of a Reference. What a combined assembly holds is counted in
+    /// the rows below the one it joined.
+    pub needs: Vec<BomNeed>,
 }
 
 /// A view's rows with the whole design's mass (kg; none while a counted
@@ -129,6 +134,22 @@ pub struct BomViewList {
     pub rows: Vec<BomViewRow>,
     pub mass: Option<f64>,
     pub volume: f64,
+}
+
+/// A row kept while equal parts are combined: the row, its key (and
+/// whether it is an assembly's, with what it holds) and its parent's index.
+type KeyedRow = (BomViewRow, Option<(PartSignature, bool)>, Option<usize>);
+
+/// A component as one part, needed `quantity` times; nothing for none.
+fn needs_of(component: ComponentUid, quantity: usize) -> Vec<BomNeed> {
+    if quantity == 0 {
+        return Vec::new();
+    }
+    vec![BomNeed {
+        component,
+        body: None,
+        quantity,
+    }]
 }
 
 /// The deepest assembly a view walks into.
@@ -205,7 +226,7 @@ impl<K: Kernel> Document<K> {
         };
         let mut rows = Vec::new();
         match view {
-            BomView::Structured => walk.structured(ComponentUid::ROOT, 1, "", 0, &mut rows),
+            BomView::Structured => walk.structured(ComponentUid::ROOT, 1, "", 1, 0, &mut rows),
             BomView::Parts => {
                 let mut found: Vec<(ComponentUid, usize, BomStructure)> = Vec::new();
                 walk.parts(ComponentUid::ROOT, 1, 0, &mut found);
@@ -227,6 +248,7 @@ impl<K: Kernel> Document<K> {
                         mass,
                         volume,
                         members: vec![(component, None)],
+                        needs: needs_of(component, if reference { 0 } else { placed }),
                     });
                 }
             }
@@ -250,6 +272,11 @@ impl<K: Kernel> Document<K> {
                 mass,
                 volume,
                 members: vec![(ComponentUid::ROOT, Some(body))],
+                needs: vec![BomNeed {
+                    component: ComponentUid::ROOT,
+                    body: Some(body),
+                    quantity: 1,
+                }],
             });
         }
         if group_identical {
@@ -265,17 +292,18 @@ impl<K: Kernel> Document<K> {
     /// part matches it; the subtree below a row that joined another is
     /// that one's, not listed again. The items are numbered again.
     fn grouped_view_rows(&self, view: BomView, rows: Vec<BomViewRow>) -> Vec<BomViewRow> {
-        // Each kept row with its key (and whether it is an assembly's, with
-        // what it holds) and its parent's index.
-        #[allow(clippy::type_complexity)]
-        let mut out: Vec<(BomViewRow, Option<(PartSignature, bool)>, Option<usize>)> = Vec::new();
+        let mut out: Vec<KeyedRow> = Vec::new();
         // The kept rows' indices in `out` by level: the open parents.
         let mut open: Vec<usize> = Vec::new();
-        // While a joined row's subtree is skipped: its level.
-        let mut skipping: Option<usize> = None;
+        // While a joined row's subtree is skipped: its level and the row it
+        // joined.
+        let mut skipping: Option<(usize, usize)> = None;
         for row in rows {
-            if let Some(level) = skipping {
+            if let Some((level, joined)) = skipping {
                 if row.level > level {
+                    // Its parts are needed all the same (mitcad#6166).
+                    let at = self.equal_row_below(view, &row, &out, joined);
+                    out[at].0.needs.extend(row.needs);
                     continue;
                 }
                 skipping = None;
@@ -289,7 +317,7 @@ impl<K: Kernel> Document<K> {
             let signature = self.view_row_signature(view, &row);
             // An assembly's row joins assemblies' only, a part's parts'.
             let found = signature.as_ref().and_then(|(key, whole)| {
-                out.iter_mut().find(|(other, other_key, other_parent)| {
+                out.iter().position(|(other, other_key, other_parent)| {
                     *other_parent == parent
                         && other.structure == row.structure
                         && other_key
@@ -297,11 +325,13 @@ impl<K: Kernel> Document<K> {
                             .is_some_and(|(k, w)| w == whole && k.matches(key))
                 })
             });
-            if let Some((group, _, _)) = found {
+            if let Some(at) = found {
+                let group = &mut out[at].0;
                 group.quantity += row.quantity;
                 group.placed += row.placed;
                 group.members.extend(row.members);
-                skipping = Some(row.level);
+                group.needs.extend(row.needs);
+                skipping = Some((row.level, at));
                 continue;
             }
             open.push(out.len());
@@ -331,6 +361,46 @@ impl<K: Kernel> Document<K> {
             items.push(row.item.clone());
         }
         rows
+    }
+
+    /// Where the parts of `row` are counted (mitcad#6166), a row below an
+    /// assembly that joined the kept row `joined`: the kept row below that
+    /// one of the same component, else of an equal part; `joined` itself
+    /// when there is none.
+    fn equal_row_below(
+        &self,
+        view: BomView,
+        row: &BomViewRow,
+        kept: &[KeyedRow],
+        joined: usize,
+    ) -> usize {
+        let level = kept[joined].0.level;
+        let below: Vec<(usize, &KeyedRow)> = kept
+            .iter()
+            .enumerate()
+            .skip(joined + 1)
+            .take_while(|(_, (other, _, _))| other.level > level)
+            .filter(|(_, (other, _, _))| {
+                other.level == row.level && other.structure == row.structure
+            })
+            .collect();
+        let same = below
+            .iter()
+            .find(|(_, (other, _, _))| other.component == row.component && other.body == row.body);
+        if let Some((at, _)) = same {
+            return *at;
+        }
+        let Some((key, whole)) = self.view_row_signature(view, row) else {
+            return joined;
+        };
+        below
+            .iter()
+            .find(|(_, (_, other_key, _))| {
+                other_key
+                    .as_ref()
+                    .is_some_and(|(k, w)| *w == whole && k.matches(&key))
+            })
+            .map_or(joined, |(at, _)| *at)
     }
 
     /// The key Group identical parts compares a view's row by (mitcad#2215):
@@ -416,12 +486,14 @@ impl<K: Kernel> Walk<'_, K> {
         out
     }
 
-    /// The structured view's rows below `parent`, numbered after `prefix`.
+    /// The structured view's rows below `parent`, numbered after `prefix`;
+    /// the whole design holds `parent` `times`.
     fn structured(
         &self,
         parent: ComponentUid,
         level: usize,
         prefix: &str,
+        times: usize,
         depth: usize,
         rows: &mut Vec<BomViewRow>,
     ) {
@@ -447,12 +519,21 @@ impl<K: Kernel> Walk<'_, K> {
                 mass,
                 volume,
                 members: vec![(component, None)],
+                needs: needs_of(component, if reference { 0 } else { placed * times }),
             });
             if let Some(item) = item
                 && !structure.closed()
                 && depth < MAX_DEPTH
             {
-                self.structured(component, level + 1, &format!("{item}."), depth + 1, rows);
+                let prefix = format!("{item}.");
+                self.structured(
+                    component,
+                    level + 1,
+                    &prefix,
+                    placed * times,
+                    depth + 1,
+                    rows,
+                );
             }
         }
     }
@@ -510,6 +591,14 @@ impl<K: Kernel> Walk<'_, K> {
         };
         let (material, source) = self.doc.body_material(body, None);
         let volume = properties.volume.abs();
+        // A body's own mass override counts instead (mitcad#5822), also
+        // without a material.
+        if let Some(manual) = self
+            .doc
+            .mass_override(&crate::document::MassTarget::Body(body))
+        {
+            return (Some(manual.mass), volume);
+        }
         // No mass while a body has no material (mitcad#1817).
         let mass = (source != MaterialSource::Default).then_some(volume * material.density * 1e-6);
         (mass, volume)
@@ -543,6 +632,15 @@ impl<K: Kernel> Walk<'_, K> {
                 mass = mass.zip(m).map(|(a, b)| a + b);
                 volume += v;
             }
+        }
+        // A component's definition with a mass override weighs that, for
+        // all it holds (mitcad#5822); its volume stays the geometry's.
+        if !component.is_root()
+            && let Some(manual) = self
+                .doc
+                .mass_override(&crate::document::MassTarget::Component(component))
+        {
+            mass = Some(manual.mass);
         }
         self.masses.borrow_mut().insert(component, (mass, volume));
         (mass, volume)

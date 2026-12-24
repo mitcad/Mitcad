@@ -1,0 +1,10 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A design for tools/ui-scripts/flatten.mitcad-ui (mitcad#6260). Sketch1 (F1) on XZ (x along X, y along -Z): a line from (30, 0, 0) to (0, 0, 40), 50 mm long. Revolve1 (F2) turns it round z into a whole cone's surface to its apex, a surface body of one face (F2.b0) whose base circle is a free edge without a name. All geometry is synthetic."},
+  {"cmd": "sketch.create", "plane": "xz"},
+  {"cmd": "sketch.add_line", "sketch": "F1", "start": [30, 0], "end": [0, -40]},
+  {"cmd": "add_feature", "def": {"type": "revolve", "surface": true, "curves": {"sketch": "F1", "curves": ["c1"]},
+   "axis": "z", "extent": {"type": "full"}, "operation": "new_body"}},
+  {"expect": {"feature": "F2", "status": "ok"}},
+  {"expect": {"body": "F2.b0", "faces": 1, "has_face": "F2:side(c1)"}}
+]

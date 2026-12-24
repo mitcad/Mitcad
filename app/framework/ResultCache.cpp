@@ -8,6 +8,9 @@
 
 #include <QByteArray>
 #include <QDir>
+#include <QJsonArray>
+#include <QJsonObject>
+#include <QJsonValue>
 #include <QSettings>
 #include <QStandardPaths>
 #include <QThreadPool>
@@ -86,6 +89,35 @@ double resultStoreMinMs() {
   bool ok = false;
   const double given = qEnvironmentVariable("MITCAD_RESULT_STORE_MIN_MS").toDouble(&ok);
   return ok && given >= 0.0 ? given : kDefaultMinMs;
+}
+
+void useResultStore(Document& document, const QString& label) {
+  const QByteArray store = resultStoreDirectory().toUtf8();
+  const QByteArray buildId = resultStoreBuildId().toUtf8();
+  const QByteArray name = label.toUtf8();
+  document.set_result_store(rustStr(store), rustStr(buildId), rustStr(name));
+  document.set_linked_min_ms(resultStoreMinMs());
+}
+
+void reportLinkedDesigns(const QJsonObject& followed, const QString& label) {
+  const QJsonObject work = followed.value(QStringLiteral("linked_designs")).toObject();
+  if (work.value(QStringLiteral("reads")).toInt() == 0) {
+    return;
+  }
+  const int stored = work.value(QStringLiteral("stored")).toInt();
+  qInfo().noquote() << QStringLiteral("Linked designs of %1: restored %2, evaluated %3; stored %4 (%5 bytes) in %6 ms")
+                           .arg(label)
+                           .arg(work.value(QStringLiteral("restored")).toInt())
+                           .arg(work.value(QStringLiteral("evaluated")).toInt())
+                           .arg(stored)
+                           .arg(work.value(QStringLiteral("bytes")).toInteger())
+                           .arg(work.value(QStringLiteral("ms")).toDouble(), 0, 'f', 1);
+  for (const QJsonValue& failure : work.value(QStringLiteral("errors")).toArray()) {
+    qWarning().noquote() << "Result store:" << failure.toString();
+  }
+  if (stored > 0) {
+    collectResultStoreGarbage();
+  }
 }
 
 void collectResultStoreGarbage() {

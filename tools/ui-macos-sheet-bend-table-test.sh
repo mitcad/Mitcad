@@ -17,7 +17,7 @@ mkdir -p "$MITCAD_TEST_WORK" || exit 1
 rm -f -- "$MITCAD_TEST_WORK/bends.csv" "$MITCAD_TEST_WORK/bends.json"
 design=$MITCAD_TEST_WORK/bracket.mitcad
 "$2" run "$here/ui-scripts/sheet-flange-remembered.json" --save "$design" || exit 1
-MITCAD_TEST_INPUT=$here/ui-scripts/sheet-bend-table.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$here/ui-scripts/sheet-bend-table.mitcad-ui \
   ui_run_app sheet-bend-table --ui=qt --no-native-dialogs --no-recovery --no-mcp --open "$design"
 ui_expect_log '^TestDriver: done' 'the bend table exports'
 ui_expect_no_log 'TestDriver: FAIL' 'no failed driver assertion'

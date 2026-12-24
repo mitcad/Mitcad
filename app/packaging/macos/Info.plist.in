@@ -423,6 +423,23 @@
         <string>sldasm</string>
       </array>
     </dict>
+    <dict>
+      <key>CFBundleTypeName</key>
+      <string>XT Model</string>
+      <key>CFBundleTypeRole</key>
+      <string>Viewer</string>
+      <key>LSHandlerRank</key>
+      <string>Alternate</string>
+      <key>LSItemContentTypes</key>
+      <array>
+        <string>@MITCAD_BUNDLE_ID@.xt</string>
+      </array>
+      <key>CFBundleTypeExtensions</key>
+      <array>
+        <string>x_t</string>
+        <string>x_b</string>
+      </array>
+    </dict>
   </array>
 
   <key>UTExportedTypeDeclarations</key>
@@ -773,6 +790,24 @@
         <array>
           <string>sldprt</string>
           <string>sldasm</string>
+        </array>
+      </dict>
+    </dict>
+    <dict>
+      <key>UTTypeIdentifier</key>
+      <string>@MITCAD_BUNDLE_ID@.xt</string>
+      <key>UTTypeDescription</key>
+      <string>XT Model</string>
+      <key>UTTypeConformsTo</key>
+      <array>
+        <string>public.data</string>
+      </array>
+      <key>UTTypeTagSpecification</key>
+      <dict>
+        <key>public.filename-extension</key>
+        <array>
+          <string>x_t</string>
+          <string>x_b</string>
         </array>
       </dict>
     </dict>

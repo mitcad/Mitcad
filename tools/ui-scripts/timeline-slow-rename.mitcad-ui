@@ -19,8 +19,11 @@
 #      Plane1's name.
 #  10. With Fillet's panel open, the slow second click on Plane1 is
 #      refused as the menu's Rename (mitcad#5426): no editor.
-# Run by tools/ui-timeline-slow-rename-test.sh (Linux) in the Floating and
-# the Docked layout; the runner counts the edits and the editors.
+# Run by tools/ui-timeline-slow-rename-test.sh (Linux) in the Floating and by
+# tools/ui-timeline-slow-rename-docked-test.sh in the Docked layout; the
+# runner counts the edits and the editors. It makes the double-click interval
+# 200 ms (MITCAD_TEST_DOUBLE_CLICK_MS, mitcad#6063): the pauses of 600 ms are
+# three of it, long enough for a rename that must not come.
 expect-ever 'View area'
 wait-idle
 expect-ever '^Timeline Extrude1 at '
@@ -30,7 +33,7 @@ wait-idle
 mark
 click-logged '^Timeline Extrude1 at '
 wait-idle
-sleep 1000
+sleep 600
 expect-no-log '^Timeline slow click on '
 expect-no-log '^Renaming '
 
@@ -49,7 +52,7 @@ wait-log '^Timeline Block at '
 wait-idle
 
 # 3. Again: Esc keeps the name.
-sleep 1000
+sleep 600
 mark
 click-logged '^Timeline Block at '
 wait-log '^Timeline slow click renames Block$'
@@ -57,15 +60,15 @@ wait-log '^Renaming Block in the timeline$'
 type 'not this name'
 key Escape
 wait-idle
-sleep 500
+sleep 300
 expect-no-log '^Renamed Block to '
 
 # 4. A double-click on the selected feature edits it, no rename.
-sleep 1000
+sleep 600
 mark
 dblclick-logged '^Timeline Block at '
 wait-log '^Editing F2 with Extrude'
-sleep 1000
+sleep 600
 expect-no-log '^Timeline slow click renames '
 expect-no-log '^Renaming '
 key Escape
@@ -74,14 +77,14 @@ wait-idle
 
 # 5. A first click on another feature selects it; Shift+click on it renames
 # nothing.
-sleep 1000
+sleep 600
 mark
 click-logged '^Timeline Plane1 at '
 wait-idle
-sleep 1000
+sleep 600
 click-logged '^Timeline Plane1 at ' shift
 wait-idle
-sleep 1000
+sleep 600
 expect-no-log '^Timeline slow click on '
 expect-no-log '^Renaming '
 
@@ -91,10 +94,10 @@ mark
 click-logged '^Timeline Sketch1 at ' ctrl
 wait-log '^Timeline selected: F1, F3$'
 wait-idle
-sleep 1000
+sleep 600
 click-logged '^Timeline Plane1 at '
 wait-idle
-sleep 1000
+sleep 600
 expect-no-log '^Timeline slow click on '
 expect-no-log '^Renaming '
 
@@ -102,7 +105,7 @@ expect-no-log '^Renaming '
 mark
 drag-from '^Timeline Plane1 at ' 12 0
 wait-idle
-sleep 1000
+sleep 600
 expect-no-log '^Timeline slow click on '
 expect-no-log '^Renaming '
 
@@ -118,7 +121,7 @@ expect-no-log '^Timeline slow click '
 # selects it and gives the strip the keyboard, as a person's click does;
 # F2 opens the editor and Enter renames it Profile. Then on Plane1: F2
 # opens the editor, Esc keeps the name.
-sleep 1000
+sleep 600
 mark
 click-logged '^Timeline Sketch1 at '
 wait-idle
@@ -132,7 +135,7 @@ key Return
 wait-log '^Renamed Sketch1 to Profile$'
 wait-log '^Timeline Profile at '
 wait-idle
-sleep 1000
+sleep 600
 mark
 click-logged '^Timeline Plane1 at '
 wait-idle
@@ -142,7 +145,7 @@ wait-log '^Renaming Plane1 in the timeline$'
 type 'not this name'
 key Escape
 wait-idle
-sleep 500
+sleep 300
 expect-no-log '^Renamed Plane1 to '
 expect-no-log '^Timeline slow click '
 
@@ -150,14 +153,14 @@ expect-no-log '^Timeline slow click '
 # first click on Plane1 leaves it the only feature selected, a second one
 # after the double-click interval is refused as the menu's Rename, in the
 # band; no editor opens.
-sleep 1000
+sleep 600
 mark
 command solid.fillet
 expect-log '^Command Fillet started'
 wait-idle
 click-logged '^Timeline Plane1 at '
 wait-idle
-sleep 1000
+sleep 600
 mark
 click-logged '^Timeline Plane1 at '
 wait-log '^Timeline slow click rename of Plane1 refused: Finish the command or the sketch first[.]$' 10

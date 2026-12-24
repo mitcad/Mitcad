@@ -27,9 +27,9 @@ mkdir -p "$TMPDIR"
 for scheme in light dark; do
   rm -rf "$MITCAD_SETTINGS_DIR"
   # QSettings uses the macOS organization domain even with IniFormat.
-  mkdir -p "$MITCAD_SETTINGS_DIR/nocodo.fi"
+  mkdir -p "$MITCAD_SETTINGS_DIR/mitcad.org"
   printf '[print]\nslicerName=Fixture slicer\nslicerProgram=/usr/bin/true\nformat=3mf\nreuseWindow=false\n' \
-    > "$MITCAD_SETTINGS_DIR/nocodo.fi/Mitcad.ini"
+    > "$MITCAD_SETTINGS_DIR/mitcad.org/Mitcad.ini"
   export MITCAD_TEST_WORK=$UI_OUT/files/$scheme
   rm -rf "$MITCAD_TEST_WORK"
   mkdir -p "$MITCAD_TEST_WORK"

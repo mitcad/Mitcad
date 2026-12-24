@@ -58,3 +58,5 @@ mod sheet_punch_form_tests;
 // A sheet metal body's and component's computed Thickness, and a property
 // that follows the parameter that drives it (mitcad#4504).
 mod sheet_thickness_4504_tests;
+// Sheet Cut projected along the sketch's normal (mitcad#6262).
+mod sheet_cut_projected_6262_tests;

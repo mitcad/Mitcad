@@ -4,6 +4,8 @@
 
 #include <cmath>
 #include <cstdio>
+#include <exception>
+#include <map>
 #include <string>
 #include <utility>
 #include <vector>
@@ -29,6 +31,7 @@
 #include <gp_Pnt2d.hxx>
 
 #include "check.hpp"
+#include "mitcad/geometry/build.hpp"
 #include "mitcad/geometry/input_check.hpp"
 #include "mitcad/geometry/contact.hpp"
 #include "mitcad/geometry/import.hpp"
@@ -89,6 +92,38 @@ void test_moves_keep_or_rename_faces() {
   CHECK(faces_named(*turned, "F9:inst1(" + end_cap("F2", 1) + ")") == 1);
   CHECK(faces_named(*turned, end_cap("F2", 1)) == 0);
   CHECK(edge_names_unique(*turned));
+}
+
+// A copied feature's result (mitcad#6081): every carried name replaced, the
+// B-rep and what was measured of it shared, the original left as it is.
+void test_carried_names_of_a_copy() {
+  const ShapePtr original = block();
+  const double measured = volume(*original);
+  const NameList names = carried_names(*original);
+  CHECK(names.size() == 6);
+  std::map<std::string, std::string> renames;
+  for (const std::string& name : names) {
+    CHECK(name.rfind("F2:", 0) == 0);
+    renames[name] = "F12:" + name.substr(3);
+  }
+  const ShapePtr copy = with_carried_names(*original, renames);
+  CHECK(copy->occt().IsEqual(original->occt()));
+  CHECK(copy->measured().has_value());
+  CHECK(near(volume(*copy), measured));
+  CHECK(faces_named(*copy, end_cap("F12", 1)) == 1);
+  CHECK(faces_named(*copy, end_cap("F2", 1)) == 0);
+  CHECK(copy->find_edges(edge(side("F12", 1, 0), side("F12", 1, 1))).size() == 1);
+  CHECK(edge_names_unique(*copy));
+  CHECK(carried_names(*original) == names);
+  // A name without a new one is refused.
+  renames.erase(names.front());
+  bool refused = false;
+  try {
+    with_carried_names(*original, renames);
+  } catch (const std::exception&) {
+    refused = true;
+  }
+  CHECK(refused);
 }
 
 void test_mirrors_and_scales() {
@@ -1128,6 +1163,7 @@ void test_scale_across_keeps_cylinders() {
 
 void transform_tests() {
   test_moves_keep_or_rename_faces();
+  test_carried_names_of_a_copy();
   test_mirrors_and_scales();
   test_flattened_spheres();
   test_plate_with_flattened_spheres();

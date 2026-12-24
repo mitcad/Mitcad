@@ -5,7 +5,10 @@
 
 #include <optional>
 
+#include <Geom_Surface.hxx>
 #include <Message_ProgressRange.hxx>
+#include <TopoDS_Face.hxx>
+#include <TopoDS_Shape.hxx>
 
 #include "mitcad/analysis/common.hpp"
 
@@ -102,8 +105,15 @@ struct Circle {
   double sweep = 0.0; // arc angle, 2 pi for a full circle; 0 for faces
 };
 
-// The circle of an edge or a face, if it is circular.
+// The circle of an edge or a face, if it is stored as a circle, a cylinder
+// or a sphere.
 std::optional<Circle> circle(const TopoDS_Shape& edge_or_face);
+
+// The circle of a face that lies on `surface` (in the face's place) though
+// it is stored as another type (mitcad#6252: a B-spline cylinder), as
+// circle() gives it for a stored one; none unless the surface is a
+// cylinder or a sphere.
+std::optional<Circle> circle(const TopoDS_Face& face, const occ::handle<Geom_Surface>& surface);
 
 // Coordinates of a vertex.
 Vec3 point(const TopoDS_Shape& vertex);

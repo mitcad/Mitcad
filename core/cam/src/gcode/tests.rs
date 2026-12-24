@@ -355,6 +355,8 @@ fn machine(changer: ToolChanger) -> Machine {
         table: None,
         lathe: None,
         tool_change_z: None,
+        acceleration: None,
+        corner_tolerance: None,
     }
 }
 
@@ -419,7 +421,16 @@ fn every_dialects_program_reads_back_as_its_moves_within_the_rounding() {
         };
         for changer in [ToolChanger::Manual, ToolChanger::Controller, rack()] {
             let m = machine(changer);
+            // A second tool by hand is refused where the program cannot stop
+            // for it, inches where the controller takes none (RichAuto DSP,
+            // mitcad#6457).
+            if m.tool_changer == ToolChanger::Manual && !d.stops_for_operator() {
+                continue;
+            }
             for s in &variants {
+                if s.units == Units::Inches && !d.takes_inches() {
+                    continue;
+                }
                 let what = format!(
                     "{} {:?} {:?} arcs {}",
                     d.id(),
@@ -431,7 +442,8 @@ fn every_dialects_program_reads_back_as_its_moves_within_the_rounding() {
                 assert_eq!(posted.moves.len(), 2, "{what}");
                 assert_eq!(posted.changes.len(), 2, "{what}");
                 let mut reader = plain();
-                reader.select_on_t = matches!(d.id(), "reprapfirmware" | "millenniumos");
+                reader.select_on_t =
+                    matches!(d.id(), "reprapfirmware" | "millenniumos" | "richauto_dsp");
                 let read = reader.read(&posted.text).unwrap_or_else(|e| {
                     panic!("{what}: line {}: {}\n{}", e.line, e.message, posted.text)
                 });
@@ -482,7 +494,11 @@ fn every_dialects_program_reads_back_as_its_moves_within_the_rounding() {
                                 for g in &got {
                                     assert!((g.feed.unwrap() - feed).abs() <= feed_tol, "{at}");
                                 }
-                                if s.arcs {
+                                // A helix as short lines where an arc may
+                                // not move Z.
+                                let from = op.toolpath.moves[mi - 1].to();
+                                let climbs = (mv.to()[2] - from[2]).abs() > 1e-9;
+                                if s.arcs && (d.helical_arcs() || !climbs) {
                                     // A whole turn is two half turns where
                                     // the controller takes no whole turn.
                                     assert!(

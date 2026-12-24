@@ -36,7 +36,6 @@ done
 mkdir -p "$UI_CONFIG/Mitcad"
 printf '[documents]\ndesignSwitchOrder=recent\n' >> "$UI_CONFIG/Mitcad/Mitcad.conf"
 export MITCAD_TEST_WORK=$work
-export MITCAD_TEST_STEP_MS=100
 # The switch's list shows only after the key is held this long: the quick
 # release (step 6) ends before it, the held switch (step 4) waits for it.
 export MITCAD_TEST_DESIGN_SWITCH_LIST_MS=3000

@@ -51,6 +51,10 @@ class MessageLog;
   // The pointer came over the message shown about a feature (its uid) or
   // left it (empty; mitcad#1379).
   std::function<void(const QString&)> noticeHovered;
+  // The pointer came over the text of a message shown in full, about a
+  // feature or not, or left it (mitcad#6253): the message does not fade
+  // meanwhile (MessageCenter::setPointerOver).
+  std::function<void(bool)> textHovered;
 }
 // What the log shows now; the band keeps the log for its history.
 - (void)showLog:(const mitcad::MessageLog*)log;

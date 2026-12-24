@@ -173,7 +173,8 @@ output) is in [Sketch-wide behaviour](#sketch-wide-behaviour).
 
 - `dimensions`:
   - `distance`, `horizontal_distance`, `vertical_distance` (`a`, `b`
-    points, two different ones, and optional `signed`; see [Signed point
+    points, two different ones; the two axis distances with their stored
+    direction, `signed` and `reversed`; see [Signed point
     dimensions](sketch-constraints.md#signed-point-dimensions));
   - `point_line_distance` (`point`, `line`);
   - `line_distance` (`a`, `b` parallel lines);
@@ -359,6 +360,13 @@ output) is in [Sketch-wide behaviour](#sketch-wide-behaviour).
   own. A contour whose pieces do not join end to end bounds no profile;
   the sketch warns "an outline of the letter … of a text is not closed, so
   it bounds no profile", with a box about the letter as its place.
+
+  **Single-line fonts.** `Relief SingleLine CAD` is bundled beside Droid
+  Sans and read by the model itself. A stroke that it, or a font file of
+  the same kind, leaves open goes back along itself, so its contour
+  encloses nothing: a `trace` operation cuts it once. A font is of this
+  kind when one of the characters `T I L l 1 -` has a contour that is one
+  straight line.
 
   **Stored outlines** (`glyphs`): the outlines a file stores for the
   text's characters, `{"text": "…", "font": "…", "bold": false, "italic":
@@ -685,9 +693,13 @@ output) is in [Sketch-wide behaviour](#sketch-wide-behaviour).
     (lines and arcs exactly, an ellipse or spline as a C1 cubic B-spline
     within 1e-4 mm of the exact offset), with round arcs at outer corners
     (whatever `round` says) and trimmed inner corners. `sketch.drag` or
-    `sketch.move` of them moves the whole source chain by the same motion.
+    `sketch.move` of them moves the whole source chain by the same motion
+    (of an offset of a derived offset, the first source chain).
     Their curves cannot be patterned (`… follows an offset and cannot be
     patterned`).
+  - An offset of curves a derived offset computes, alone or in a chain
+    with others, is `derived` too, whatever their kinds (see "Offsets of
+    derived offsets" below).
   - With `"sharp": true` (the `.f3d` import's offsets of chains with a
     spline or an elliptical arc) its outer corners are sharp: the offsets
     on either side run on to where they cross, a line's along itself, an
@@ -719,12 +731,22 @@ output) is in [Sketch-wide behaviour](#sketch-wide-behaviour).
       point, between the two curves' offset directions there (within the
       arc);
     - at a result arc's or a corner arc's centre: at the source arc's
-      centre or the source's corner point.
+      centre or the source's corner point;
+    - at a trimmed inner corner (where two results cross and are cut,
+      which moves along both as the source changes): on the exact offsets
+      of both source curves there, each with a `t` of its own (a line's
+      along its whole line, an arc's round its circle, a spline's or an
+      ellipse's within its source, and at a sharp corner past a spline's
+      end along the straight run on of its end tangent there), so the
+      point stays where the two offsets cross and has no freedom of its
+      own.
 
     This applies to the line and arc pieces of a mixed chain too. A
-    `coincident` at a trimmed inner corner (where two results cross and
-    are cut, which moves along both as the source changes) is refused in
-    words, as are an inner control point of a result spline, a computed
+    `coincident` at a sharp corner where an offset runs on straight past
+    an elliptical arc's end to cross ("… is a sharp corner of offset …
+    where its curves run on straight past the end of an elliptical arc to
+    cross …") is refused in words, as are an inner control
+    point of a result spline, a computed
     point on a curve of the sketch, and every other constraint and
     dimension on them but a `tangent` of a circle or an arc of the sketch
     to a result curve, not to a round corner (see [Circles tangent to
@@ -907,6 +929,28 @@ output) is in [Sketch-wide behaviour](#sketch-wide-behaviour).
     removed with a warning. The definition check accepts an offset of an
     offset whose middle arc vanishes. Tests:
     `core/model-tests/sketch-offset/src/sketch_offset_outlines_1244_tests.rs`.
+  - **Offsets of derived offsets** (an ellipse's, a spline's or a mixed
+    chain's offset offset again): the new offset's `curves` are the first
+    offset's results and round corners, and it is `derived` itself, also
+    when they are only lines or arcs (the solver knows none of them, so it
+    makes no constraints on them; its outer corners are round). It is
+    computed after the first one in every solve, so it follows that
+    offset's distance, side and source, and is made again after it when
+    what vanishes changes, as above; `sketch.remove` of the first offset
+    (`k6`) leaves it an offset of the curves that stay. What is held on it
+    (a point, a tangent circle, a perpendicular line, as on any derived
+    offset) is solved on the exact offset of the first source curve by the
+    distances together. Refused in words: a point at a place that follows
+    a corner where the first offset is trimmed, such as the second
+    offset's round corner about it (`a point cannot be held at this place
+    of an offset of another offset: …`), and an offset toward the outside
+    of a corner inside one result (an ellipse offset inward past the
+    radius at its ends is a lens of one spline): `the curve has a corner
+    that this offset would have to go round; offset the curve it was made
+    from instead`; toward the inside that corner is trimmed. Tests:
+    `core/model-tests/sketch-offset/src/sketch_offset_of_derived_6368_tests.rs`,
+    `core/geom2d/src/offset_of_offset_6368_tests.rs`,
+    `tools/ui-sketch-offset-of-offset-test.sh`.
   - **Open parts, arcs on one circle, crossing walls, parts too small**
     (`offset::trim`):
     - An open chain falls into parts as a closed one does (a waist whose
@@ -1711,7 +1755,7 @@ curve, `geometry::free_curves` from the sweep family's
 `detail::model_edge`) and writes it with `write_file` as an IGES body
 without placements. File › Export offers it with IGES and a design that
 has sketches: Source Bodies (the default) or Sketch, the sketch, and the
-file's Unit ([app/COMMANDS.md](../../../../app/COMMANDS.md#a-sketchs-curves-in-an-iges-file-mitcad3540)).
+file's Unit ([app/COMMANDS.md](../../../../app/COMMANDS-3.md#a-sketchs-curves-in-an-iges-file-mitcad3540)).
 `mitcad-cli export-sketch <design> <sketch> <out.igs>` and the MCP
 server's export with `format` `iges` and `sketch` write it too.
 
@@ -2537,7 +2581,7 @@ with a Korean note and Latin notes through both files;
 | `sketch.add_line` | `start`, `end` (point inputs), `construction`, `centerline`; `mode` (optional): `two_point` (the default: `start`, `end`) or `midpoint` (`center`, `end`: the line runs through `center` to `end` and as far on the other side) | `midpoint` makes a point at `center` (or takes the existing point given) and holds it at the line's middle with a `midpoint` constraint, see [Midpoint lines and normal arcs](#midpoint-lines-and-normal-arcs); `made`: the line |
 | `sketch.rectangle` | `mode`: `two_point` (`a`, `b` corners), `three_point` (side `a`–`b`, `c` on the opposite side: a position [x, y] only), `center` (`center`, `corner`); `a`, `b`, `center` and `corner` are point inputs (an existing point is that corner, or the centre point held at the diagonal's middle); `construction`; `radius` (value, optional: rounded corners, [Rounded rectangles and fillets of several corners](#rounded-rectangles-and-fillets-of-several-corners)) | four joined lines (counter-clockwise), horizontal and vertical (perpendicular for `three_point`), a construction diagonal with the centre at its midpoint for `center`; with `radius` also four arcs (`made`: the lines, then the arcs) |
 | `sketch.circle` | `mode`: `center` (`center` point input, `radius`), `two_point` (`a`, `b`: a diameter), `three_point` (`a`, `b`, `c`), `two_tangent` (`lines` [2], `radius`, `near`: a position [x, y] only), `three_tangent` (`lines` [3]); `construction`; `a`, `b` and `c` are point inputs: an existing point is held on the circle with a `coincident` | tangent constraints for the tangent modes |
-| `sketch.arc` | `mode`: `three_point` (`start`, `through`, `end`), `center` (`center`, `start`, `end`: the direction of the end, a position [x, y] only, `clockwise`; the result's `inputs.end` is the arc's end point on that side, the end as written also for a clockwise arc), `tangent` (`from`: an end point of a curve, `end`), `normal` (`from`: an end point of a line or a circular arc, `end`; `toward` (optional, a position [x, y]): the side the arc leaves toward, else the side `end` is on; see [Midpoint lines and normal arcs](#midpoint-lines-and-normal-arcs)); `construction`; the other points are point inputs: `start` and `end` are the arc's ends, `center` its centre point, and an existing point as `through` is held on the arc with a `coincident` | `tangent` adds a tangent constraint; `normal` leaves `from` square to its curve: it holds the arc's centre on the line with a `coincident`, or adds a construction line from the circular arc's centre to `from` that the new arc is tangent to; refused from a spline or an ellipse and for an `end` straight across from `from` |
+| `sketch.arc` | `mode`: `three_point` (`start`, `through`, `end`), `center` (`center`, `start`, `end`: the direction of the end, a position [x, y] only, `clockwise`; the result's `inputs.end` is the arc's end point on that side, the end as written also for a clockwise arc), `tangent` (`from`: an end point of a curve, or with `curve` a point or a position [x, y] partway along that line, arc, circle or ellipse, see [Tangent arcs from partway along a curve](#tangent-arcs-from-partway-along-a-curve); `end`), `normal` (`from`: an end point of a line or a circular arc, `end`; `toward` (optional, a position [x, y]): the side the arc leaves toward, else the side `end` is on; see [Midpoint lines and normal arcs](#midpoint-lines-and-normal-arcs)); `curve` (optional, `tangent` and `normal`): the curve ending at `from` that the arc continues, by default the one leaving `from` nearest the way to `end` (see [Tangent arcs from a point where curves meet](#tangent-arcs-from-a-point-where-curves-meet)); `construction`; the other points are point inputs: `start` and `end` are the arc's ends, `center` its centre point, and an existing point as `through` is held on the arc with a `coincident` | `tangent` adds a tangent constraint; `normal` leaves `from` square to its curve: it holds the arc's centre on the line with a `coincident`, or adds a construction line from the circular arc's centre to `from` that the new arc is tangent to; refused from a spline or an ellipse and for an `end` straight across from `from` |
 | `sketch.polygon` | `center`, `vertex` (point inputs: an existing point as `center` is the polygon's centre point, no new one is made; as the `vertex` of an inscribed polygon it is the first corner; a circumscribed polygon's `vertex` is a position [x, y] only), `sides` (3–256), `inscribed` (default true; false: `vertex` is a side's middle), `construction` | joined lines that stay a regular polygon (four degrees of freedom: placement, orientation, size): inscribed, equal sides with the corners on a construction circle; circumscribed, the sides tangent to a construction circle and the corners on a second construction circle around the same centre point (the first circle is the one through `vertex`). A polygon in a stored design keeps the constraints it was stored with; `sides` outside 3–256 is refused |
 | `sketch.slot` | `mode`: `center_to_center` (`a`, `b`), `center_point` (`center`, `end`: an end's centre), `arc` (`center`, `start`, `end`: the direction of the far end, a position [x, y] only); `width` (a number); the other points are point inputs: an existing point is that end arc's centre, the slot's middle (held at its centre line's middle) or the arc slot's centre; `construction` (default false: true makes the outline construction geometry too) | two end arcs, two tangent sides, a construction centre line or arc with the arc centres at its ends; a straight slot's end arcs held Equal, an arc slot's equal by its tangents alone (no Equal, which would repeat them) |
 | `sketch.ellipse` | `center` (point input), `major` (end of the major axis; a point input), `minor_radius` (a number), `start` and `end` (point inputs; an elliptical arc), `construction` | |
@@ -2553,7 +2597,7 @@ with a Korean note and Latin notes through both files;
 | `sketch.add_dimension` | `dimension`: as in the definition, without `id`, `value`, `driven`; `value` (a number, a parameter's name or an expression; default: what it measures), `driven` (default false), `text` [x, y] (a position only: where the value is shown), `scale_sketch` (default false: the first driving dimension scales the sketch to itself, see [Scaling a sketch](#scaling-a-sketch)) | adds the dimension, driving (with a parameter of its own) or driven; the result's `dimensions` has its id; undo step `Add Dimension to Sketch1`. A driving dimension the others already imply is refused ("the new dimension would over-constrain the sketch: … (it can be added as a driven dimension)"); one that conflicts is refused naming what blocks it (see [Sketch conflict messages as whole messages](#sketch-conflict-messages-as-whole-messages)). The point slots of `distance`, `horizontal_distance`, `vertical_distance` and `point_line_distance` take a line's or an arc's midpoint `c<n>:mid` (see [Sketch dimensions from a line's or an arc's midpoint](#sketch-dimensions-from-a-lines-or-an-arcs-midpoint)) |
 | `sketch.set_dimension` | `dimension` (`k3`), `value` | a number or an expression changes the dimension's own parameter; a parameter name makes the dimension use that parameter; `name = expression` renames its parameter and sets it (see [Values](core.md#values)); a value that uses the dimension's own parameter keeps that parameter as a user parameter, and its bare name only moves it there (result `user_parameters`; see [Values](core.md#values)); a driven dimension becomes driving (its reference parameter becomes its parameter, under the same name); a radius or diameter's `switched` mark is cleared (see [Radius and diameter switched in place](sketch-constraints.md#radius-and-diameter-switched-in-place)); an offset's distance label sets that offset's distance (see [One sketch dimension label per offset distance](#one-sketch-dimension-label-per-offset-distance)); a value the others already fix is refused ("the new value would over-constrain the sketch: …"); undo step `Change Dimension in Sketch1` |
 | `sketch.set_driven` | `dimension`, `driven` (default true) | driven: it only measures, and its own parameter becomes its reference parameter under the same name; driving again: it takes the value it measures, and a driving dimension that would over-constrain the sketch is refused in words and stays driven; asking for the state it has changes nothing; undo step `Make Driven in Sketch1` (with `driven` true) or `Make Driving in Sketch1` (see [Make Driven and Make Driving on a sketch dimension](#make-driven-and-make-driving-on-a-sketch-dimension)) |
-| `sketch.set_signed` | `dimension` (a `horizontal_distance` or `vertical_distance`), `signed` (default true) | signed measures `b - a` along the axis; the point stays where it is: a driving value is negated where `b` lies on the negative side (see [Signed point dimensions](sketch-constraints.md#signed-point-dimensions)); undo step `Change Dimension in Sketch1` |
+| `sketch.set_signed` | `dimension` (a `horizontal_distance` or `vertical_distance`), `signed` (default true) | kept for older scripts: every horizontal and vertical distance keeps its stored direction, so the dimension, its value and its point stay as they are; another dimension type is refused (see [Signed point dimensions](sketch-constraints.md#signed-point-dimensions)) |
 | `sketch.set_diameter` | `dimension` (a `radius` or `diameter`), `diameter` (default true; false: a radius) | in place: the dimension keeps its id, curve, `text` and whether it drives, the sketch keeps its size; what uses its parameter keeps its value; any other kind of dimension is refused ("the dimension is not a radius or a diameter"); switching to what it is changes nothing; undo step `Make Diameter in Sketch1` / `Make Radius in Sketch1` (see [Radius and diameter switched in place](sketch-constraints.md#radius-and-diameter-switched-in-place)) |
 | `sketch.set_dimension_text` | `dimension` (`k3`), `text` [x, y] (a position only) | where the value is shown; undo step `Move Dimension in Sketch1`. A placed value moves with its geometry in drags and moves (see [Placed dimension values follow translated geometry](sketch-constraints.md#placed-dimension-values-follow-translated-geometry)) |
 | `sketch.set_active` | `items` (constraints and dimensions, `k3`), `active` (default true), `reason` (optional, with `active` false: stored as `inactive_reason`) | inactive ones are kept but left out of the solve; activating is refused, the sketch left as it was, when the sketch then does not solve ("the activated constraints can't hold with other constraints of the sketch (in conflict: 1)") or an activated one is implied by the others; an equal spacing and its spacing dimension go together (activating the dimension activates its equal spacing; deactivating the dimension alone leaves the equal spacing); `made` lists the items whose state changed; undo step `Activate in Sketch1` / `Deactivate in Sketch1` (see [Inactive constraints and dimensions](sketch-constraints.md#inactive-constraints-and-dimensions)) |
@@ -2581,7 +2625,7 @@ with a Korean note and Latin notes through both files;
 | `sketch.convert_to_curve` | `curves` (two or more joined pieces, any order), `tolerance` (mm, default 5 % of the median nonzero piece length), `keep_originals` (default false), `linked` (default false; needs `keep_originals`), `max_control_points` (a whole number 4–60), `keep_corners` (default false), `corner_angle` (degrees 0–180, default 30), `endpoint_conditions` (`[{"point", "condition": "position" or "tangent"}]`) | Convert to Curve: one open path or simple closed loop of lines, arcs, elliptical arcs, open splines and conics replaced by (or, with Keep Originals, drawn beside) smooth cubic splines within the tolerance; refused with nothing changed when the path forks or does not join, a piece is kept or computed by something else, or the fit misses the tolerance; the editing commands' fields, `made`, `replaced`, `removed_points`, `dropped`, `moved`, `closed`, `tolerance`, `deviation`, `control_points`, `kept_originals`, `end_conditions`, `stretches` and `fit` (the linked record, else null); undo step `Convert to Curve in <sketch>`; see [Convert to Curve](#convert-to-curve) |
 | `sketch.edit_convert_to_curve` | `fit` (`k<n>`, a linked conversion's record), and any of `tolerance` (mm or `"auto"`), `max_control_points` (4–60 or `"auto"`), `keep_corners`, `corner_angle` (degrees 0–180, or null: 30), `start`, `end` (`"position"` or `"tangent"`) | Edit Convert to Curve: the record takes the settings given (the others as stored) and its splines are fitted again, keeping their ids; an out-of-date record becomes current; refused with nothing changed as [Linked Convert to Curve and Edit Convert to Curve](#linked-convert-to-curve-and-edit-convert-to-curve) says; result `fit`, `made`, `splines`, `tolerance`, `deviation`, `control_points`, `settings`; undo step `Edit Convert to Curve in <sketch>` |
 | `sketch.convert_projected` | `entities`: curves and points; `profiles` (optional, region keys of the sketch: the projected curves of their boundaries, and the face's edges that bound them projected first; see [The face's outline in a sketch on a face](sketch-projections.md#the-faces-outline-in-a-sketch-on-a-face)) | Convert to Unlinked Sketch Geometry: the projected ones become ordinary free sketch geometry; a curve an offset made frees all of that offset's curves from its source; a spline that follows its original pieces drops its record; as other edits, and `converted` (the entities converted, an offset's curves and a record's splines too), `kept` (their points that stay projected), `offsets` (the offsets freed, when any; a note says `the offset is no longer linked to its source`), `curve_fits` (the records dropped) and `warnings`; undo step `Convert to Unlinked Sketch Geometry in Sketch1`; see [Convert to Unlinked Sketch Geometry](#convert-to-unlinked-sketch-geometry) |
-| `sketch.project` | `source`: an edge, a face (its outline seen along the sketch's normal: its boundary edges without the seams off the outline, and its silhouettes; see [Projecting a curved face](sketch-projections.md#projecting-a-curved-face)) or a vertex of the bodies before the sketch (left out only for a section of a whole `body`), or a curve or point of an earlier sketch, `{"sketch": "F1", "curve": "c4"}` / `{"point": "p3"}`, or `{"sketch": "F1"}` for all its curves (see [Projecting another sketch's curves and points](sketch-projections.md#projecting-another-sketchs-curves-and-points)), or a curve feature's curve `{"feature": "F5"}`, or an open edge of a surface body `{"body", "free_edges": {"opening", "at"}}` (see [Project and Blend Curve take open edges of surface bodies](sketch-projections.md#projecting-an-open-edge-of-a-surface-body)), or a construction plane, axis or point or an origin datum, `{"datum": "F5"}` / `{"datum": "z"}` (a guide line or a point, see [Construction planes, axes and points as sketch references](construction-measure.md#construction-planes-axes-and-points-as-sketch-references)); `body` (optional; none for a sketch's geometry or a datum); `linked` (default false); `occurrence` and `context` (optional: geometry of another component, see [Geometry of other components](sketch-projections.md#geometry-of-other-components)); `section` (default false: a face's or a body's section curves, or the crossing points of an edge or of another sketch's curves, instead; see [Section curves in sketches](sketch-projections.md#section-curves-in-sketches)); `construction` (default false: the new curves are construction geometry, see [Projected curves as construction geometry](sketch-projections.md#projected-curves-as-construction-geometry)); `keep_source` (default false: without `linked`, the source is remembered so that the projection can be linked later; not for a section; see [Projection Link of projected geometry](sketch-projections.md#projection-link-of-projected-geometry-and-what-a-projection-reused)); `assembly_link` (default false: while the design is edited in place, a pick of the assembly around it stays linked to the assembly's file; implies `linked`; see [Assembly projections and Freeze Projection](sketch-projections.md#assembly-projections-and-freeze-projection)); `position` (a saved assembly Position, by name or id: another component's geometry picked with `occurrence` is seen where that Position puts it; implies `linked`; see [Positions of an assembly](assemblies.md#positions-of-an-assembly)) | fixed reference entities, a curve or point the same as another of the source once; a planar B-spline seen edge on is the line between its extreme points, as a conic is; a linked projection follows its source when the model changes, each entity the fresh curve of its kind most like it (`by_geometry` in its record); a projection without `by_geometry` (imports, files written before it was kept) follows only a source whose curves come back of the same kinds, in the same order and joined the same way, or the same curves listed in another order or from another start, only moved or resized (each pairs with one of its kind, none is left over and nothing tears), and otherwise keeps its geometry and warns; one that cannot follow is repaired by [Project Again](sketch-projections.md#project-again); joined to the projected geometry already in the sketch, see [Projected outlines and their offsets](sketch-projections.md#projected-outlines-and-their-offsets) |
+| `sketch.project` | `source`: an edge, a face (its outline seen along the sketch's normal: its boundary edges without the seams off the outline, and its silhouettes; see [Projecting a curved face](sketch-projections.md#projecting-a-curved-face)) or a vertex of the bodies before the sketch (left out only for a section of a whole `body`), or a curve or point of an earlier sketch, `{"sketch": "F1", "curve": "c4"}` / `{"point": "p3"}`, or `{"sketch": "F1"}` for all its curves (see [Projecting another sketch's curves and points](sketch-projections.md#projecting-another-sketchs-curves-and-points)), or a curve feature's curve `{"feature": "F5"}`, or an open edge of a surface body `{"body", "free_edges": {"opening", "at"}}` (see [Project and Blend Curve take open edges of surface bodies](sketch-projections.md#projecting-an-open-edge-of-a-surface-body)), or a construction plane, axis or point or an origin datum, `{"datum": "F5"}` / `{"datum": "z"}` (a guide line or a point, see [Construction planes, axes and points as sketch references](construction-measure.md#construction-planes-axes-and-points-as-sketch-references)); `body` (optional; none for a sketch's geometry or a datum); `linked` (default false); `occurrence` and `context` (optional: geometry of another component, see [Geometry of other components](sketch-projections.md#geometry-of-other-components)); `section` (default false: a face's or a body's section curves, or the crossing points of an edge or of another sketch's curves, instead; see [Section curves in sketches](sketch-projections.md#section-curves-in-sketches)); `construction` (default false: the new curves are construction geometry, see [Projected curves as construction geometry](sketch-projections.md#projected-curves-as-construction-geometry)); `keep_source` (default false: without `linked`, the source is remembered so that the projection can be linked later; not for a section; see [Projection Link of projected geometry](sketch-projections.md#projection-link-of-projected-geometry-and-what-a-projection-reused)); `unlink_if_moved` (default false: with `linked`, geometry that a later feature moves relative to the sketch's component is projected where a sketch edit shows it, without the link, instead of refused; see [Geometry a later feature moves](sketch-projections.md#geometry-a-later-feature-moves)); `assembly_link` (default false: while the design is edited in place, a pick of the assembly around it stays linked to the assembly's file; implies `linked`; see [Assembly projections and Freeze Projection](sketch-projections.md#assembly-projections-and-freeze-projection)); `position` (a saved assembly Position, by name or id: another component's geometry picked with `occurrence` is seen where that Position puts it; implies `linked`; see [Positions of an assembly](assemblies.md#positions-of-an-assembly)) | fixed reference entities, a curve or point the same as another of the source once; a planar B-spline seen edge on is the line between its extreme points, as a conic is; a linked projection follows its source when the model changes, each entity the fresh curve of its kind most like it (`by_geometry` in its record); a projection without `by_geometry` (imports, files written before it was kept) follows only a source whose curves come back of the same kinds, in the same order and joined the same way, or the same curves listed in another order or from another start, only moved or resized (each pairs with one of its kind, none is left over and nothing tears), and otherwise keeps its geometry and warns; one that cannot follow is repaired by [Project Again](sketch-projections.md#project-again); joined to the projected geometry already in the sketch, see [Projected outlines and their offsets](sketch-projections.md#projected-outlines-and-their-offsets) |
 | `sketch.project_again` | `projection` (optional: its index in the sketch's `projections`, an entity of it such as `"c4"`, or its source's name; all the sketch's linked projections that do not follow when left out), `successor` (optional: for one whose source edge is gone, one of its `candidates`, the edge on its curve that took its place, which becomes its source; the projection with that candidate when `projection` is left out) | as other edits, and `again` (one per projection: `{"source", "carried": [{"from", "to"}], "kept": [{"entity", "held_by"}], "left": [constraints and dimensions]}`: the old entities and the new ones that took their place, the old ones kept as construction references with the constraints, dimensions, patterns, offsets, texts and curves that hold them, and the constraints and dimensions that stay on them) and `warnings` (what was kept and why, curves the same as another projection's, regions later features use that change their names); undo step `Project Again in Sketch1`; refused for a projection that follows its source and for one whose source is gone (one with `candidates` asks for a `successor`); see [Project Again](sketch-projections.md#project-again) |
 | `sketch.clean_up_projections` | `merge` (default true: also lines on or overlapping a collinear one) | as other edits, and `cleaned` (`[{"curve", "kept", "how", "link"}]`; `how`: `same`, `on` or `joined`; `link`: the source the removed curve followed when the kept one does not) and `warnings` (what it removed, links lost, regions later features use that change their names); undo step `Clean Up Projections in Sketch1`; see [Clean Up Projections](sketch-projections.md#clean-up-projections) |
 | `sketch.clean_up_stale_projections` | none | as other edits, and `stale` (`{"removed": [curves], "trimmed": [lines], "unlinked": [sources], "kept": [{"curve", "why"}], "preview": {"removed": [{"curve", "type", "geometry"}], "cut": [{"line", "start", "end"}]}}`; `why`: `region`, `user_curve`, `constrained` or `used`; `preview`: the removed curves as they were, geometry as the `sketch` query gives it, and the pieces trimmed off lines, from the old end to the new one, for a preview to draw) and `warnings` (the same in words, and regions later features use that change their names); undo step `Clean Up Stale Projections in Sketch1`; see [Clean Up Stale Projections](sketch-projections.md#clean-up-stale-projections) |
@@ -4203,12 +4247,14 @@ by an offset (`by`), Point to Point (`from`, `to`) or by a rotation
     `vertical` and the other way round (also `horizontal_points`,
     `vertical_points`, an equal spacing's `horizontal` and `vertical`
     modes, and a `horizontal_distance` or `vertical_distance`); a half
-    turn keeps them. A signed distance whose sign the turn would change
-    measures from its other point instead (its `a` and `b` swap).
+    turn keeps them. A horizontal or vertical distance whose offset's sign
+    the turn would change turns its stored direction around (`reversed`,
+    a stored field), so that its value holds.
   - By any other angle the horizontal and vertical lines are held to the
     first of them instead, `parallel` to it where they ran the same way
     and `perpendicular` where they did not; a horizontal or vertical
-    distance between two points level or plumb becomes their `distance`;
+    distance between two points level or plumb becomes their `distance`
+    (one whose value is below zero is deactivated instead);
     the other directional constraints and dimensions are deactivated
     (`turned off the sketch's axes by a rotation`). The result's `notes`
     say which.
@@ -5280,7 +5326,7 @@ with `offset_label`:
   a negative number is refused as Edit Offset refuses it).
 - The app draws one label per `offset` in sketch mode and with Show
   Dimensions
-  ([app/COMMANDS.md](../../../../app/COMMANDS.md#one-sketch-dimension-label-per-offset-distance-mitcad3468)).
+  ([app/COMMANDS.md](../../../../app/COMMANDS-3.md#one-sketch-dimension-label-per-offset-distance-mitcad3468)).
 
 Code: `core/sketch/src/offset_labels.rs` (`offset_labels`,
 `offset_of_label`), `SketchEdit::set_dimension` in
@@ -6442,7 +6488,7 @@ UI script `tools/ui-scripts/dxf-layer-sketches.mitcad-ui`.
 The `sketch` query's `open_ends` lists each end of a profile curve that no other profile curve meets:
 `{"point": [x, y], "curve": "c10"}`, the end in sketch coordinates and the
 curve that ends there, in the order of the curves. One such end keeps the
-curves round it from closing a region; sketch mode's **Show Open Ends**
+curves round it from closing a region; the Sketch Palette's **Open Ends**
 marks each with a hollow red square and counts them (**Open ends: 6**).
 
 - **Found with the regions.** The ends are the vertices of the regions'
@@ -6645,3 +6691,159 @@ edit, refusals) and
 SVG and a messy DXF repaired by Clean Up in one undo step that Undo takes
 back, the inserts' `outlines`, no undo step when nothing changes, Check
 Sketch's places).
+
+## Tangent arcs from a point where curves meet
+
+`sketch.arc` with `"mode": "tangent"` or `"normal"` continues a curve that
+ends at `from`. Where two or more curves end there (a joint
+of a profile, curves drawn from the same point), `curve` names the one to
+continue:
+
+```json
+{"cmd": "sketch.arc", "sketch": "F1", "mode": "tangent", "from": "p3", "curve": "c5", "end": [20, 15]}
+```
+
+Without `curve`, the arc continues the curve whose direction out of `from`
+(the way the curve would go on past its end) is nearest the way from
+`from` to `end`, so an arc drawn to either side of a joint leaves along
+the curve on that side; the first such curve in the sketch on a tie. A
+point where one curve ends keeps that curve whatever the end, also an end
+behind it. Construction curves count only for a construction arc, as
+before. The `tangent` constraint (for `normal`, the centre's hold) goes to
+the chosen curve. A `curve` that does not end at `from` (for `tangent`:
+nor passes through it, see [Tangent arcs from partway along a
+curve](#tangent-arcs-from-partway-along-a-curve)), or a construction
+curve for an arc that is not construction geometry, refuses the command.
+
+The sketch's Tangent Arc tool, the Line tool's drag from a curve's end and
+the 3D sketch's Tangent Arc choose the same curve as the pointer moves,
+so the preview and the made arc agree, and send it as `curve`.
+
+Code: `core/sketch/src/tools.rs` (`SketchEdit::leaving`),
+`app/sketch/LineArcs.cpp` (`nearestLeaving`), `app/sketch/DrawTools.cpp`,
+`app/sketch/Sketch3dDraw.cpp` (`continuedCurve`). Tests:
+`core/model-tests/sketch-curves/src/sketch_tangent_arc_joint_6010_tests.rs`,
+`app/tests/line_arcs.cpp` (`nearestLeavingTests`),
+`app/tests/sketch3d_draw.cpp` (`curveTests`).
+
+## A sketch's plane, read alone
+
+The `sketch_plane_def` query gives what a 2D sketch's definition stores of
+where it lies, and nothing of its geometry: what the selection card, the
+Timeline's and the Browser's tooltips and the Sketch Palette need to say
+what the sketch lies on. The `feature` query gives the same fields inside
+its `def`, with every entity, constraint and dimension of the sketch: for
+a dense drawing that is written out and read again at each selection of
+the sketch and each entry into sketch mode.
+
+```json
+{"query": "sketch_plane_def", "uid": "F3"}
+```
+
+| Query | Fields | Result |
+|---|---|---|
+| `sketch_plane_def` | `uid` (a 2D sketch) | `uid`, `type` (`"sketch"`), `plane` (an origin plane, a construction plane, a face), and where the definition has them `plane_link` (a plane of another component), `frame` (the sketch's own frame), `origin` (the origin chosen on the plane) and `placement` (`offset`, `x`, `y`, `angle`, `flip`, as Redefine Sketch Plane stores them; a value that follows a parameter by the parameter's name): each as the `feature` query's `def` has it. A 3D sketch, which lies on no plane, and any other feature are refused |
+
+- Read from the definition alone: nothing is evaluated or solved.
+- The application reads it for a sketch's "On: …" line once after each
+  change of the design (`MainWindow::sketchPlaneLine`). The card's summary
+  of a sketch reads no definition (no command edits a sketch from a
+  panel), and a double-click on a sketch's row takes its type from the
+  window's snapshot.
+
+Code: `core/model-api/src/sketch_plane_def.rs`; the application's
+`app/MainWindow.cpp` (`sketchPlaneLine`, `editFeature`) and
+`app/browser/FeaturePresentation.hpp`. Tests:
+`core/model-tests/api/src/sketch_plane_def_5910_tests.rs`, and the
+dense drawing's UI timing test, `ui-dense-dxf` (no read of the sketch's
+whole definition from the row's hover to sketch mode's answer).
+
+## Tangent arcs from partway along a curve
+
+`sketch.arc` with `"mode": "tangent"` also starts partway along a line, a
+circle, an arc, an ellipse or an elliptical arc named by `curve`: `from`
+is then a position [x, y] of numbers on the curve, or an existing point
+on it that ends no curve there:
+
+```json
+{"cmd": "sketch.arc", "sketch": "F1", "mode": "tangent", "from": [5, 0], "curve": "c3", "end": [15, 10]}
+```
+
+- **The start**: a position becomes a new point on the curve (the nearest
+  place of the curve; within 0.01 mm, else "the arc's start is not on the
+  curve it leaves"); the result's `inputs.from` is that point. A position
+  at an end of an open curve is that end's point, as a `from` point id
+  that ends the curve is: the arc continues the curve as above. An
+  existing point is used as it is.
+- **What holds it**: the start is held on the curve by a `coincident`
+  (none is added when the start is held there already: by a `coincident`
+  with the curve or its midpoint, by a `midpoint` of the curve, or as the
+  end of the ellipse's own major axis) and the arc is held tangent
+  to the curve with a `tangent` whose `at` is the start, so it stays on
+  the curve and tangent there when the curve or the arc's end is dragged.
+  The curve is not split. All in one undo step.
+- **Which way**: the arc leaves along the curve's direction at the start
+  in the sense toward `end` (the shorter of the two arcs from the start to
+  the end), the curve's own sense when `end` lies square to it.
+- **Refused**: without `curve` a position (only a point id that ends a
+  curve finds its curve), a spline, conic or other curve partway along
+  ("from another curve it starts at one of the curve's ends"), a
+  construction curve for an arc that is not construction geometry, an
+  existing point neither at an end of nor on the curve, and an end
+  straight ahead along the curve's direction. `normal` still starts at a
+  curve's end only.
+
+The sketch's Tangent Arc tool takes a first click anywhere along such a
+curve (snapped onto it, its middle, a quadrant or a crossing) and sends
+its place with `curve`; its preview leaves the same way (`alongCurveLeaving`).
+A click on an existing point that lies on such a curve and ends no curve
+sends the point's id as `from` instead; of several curves through the
+point, the tool names the one running nearest the way to the arc's end
+(`nearestAlong`). A click at the sketch's origin on such a curve, where
+the sketch has no point yet, makes the origin's fixed point in the same
+undo step and sends that.
+The 3D sketch's Tangent Arc still starts at a curve's end.
+
+Code: `core/sketch/src/tools.rs` (`SketchEdit::tangent_start`),
+`app/sketch/LineArcs.cpp` (`alongCurveLeaving`), `app/sketch/DrawTools.cpp`
+(`curveStart`). Tests:
+`core/model-tests/sketch-curves/src/sketch_tangent_arc_partway_6025_tests.rs`,
+`app/tests/tangent_arc_partway.cpp`.
+
+## Where a sketch edit shows the components
+
+A component can be placed by a feature after its sketch: a joint, a Move.
+Edit Sketch rolls the timeline back to just after the sketch, so at the
+marker the component is where the features before the joint leave it,
+usually at the design's origin. `set_marker` with `hold_placements` true
+keeps showing every occurrence where it was before the move:
+
+```json
+{"cmd": "set_marker", "position": 3, "hold_placements": true}
+→ {"recomputed": 0, "error": null, …}
+{"query": "components"}
+→ {"occurrences": [{"name": "Pulley:1", "world": [[1, 0, 0, 60], …], …}], …}
+```
+
+- It also holds the results, as `hold_results` does
+  ([A sketch edit's rolled-back results held](#a-sketch-edits-rolled-back-results-held)).
+- Everything that says where the design shows something reads the held
+  placements: `components` (`transform`, `world`), `instances`, and the
+  queries that place their answer in the design. An occurrence that a
+  rolled-back feature makes (a component pattern's) is not there.
+- What features evaluate is not changed by it. A sketch's plane and its
+  linked projections on another component's geometry take the placements at
+  the sketch's point of the timeline, before the joint, as they do once the
+  timeline is rolled forward. What is picked meanwhile is where it is shown
+  ([Geometry a later feature moves](sketch-projections.md#geometry-a-later-feature-moves)).
+- The hold ends when the marker leaves the sketch (the move back, its undo,
+  any other move) or the sketch is deleted; Recompute All keeps it. A move
+  forward, or to where the marker is, holds nothing. It is not part of the
+  design: never saved, no undo step of its own.
+- Left out, a marker move shows the occurrences where the timeline has them
+  at the marker.
+
+Code: `Document::set_marker_holding_placements` in
+`core/model/src/document/held_placements.rs`, read by
+`Document::placement`. Test:
+`core/model-tests/joints/src/held_sketch_placements_6125_tests.rs`.

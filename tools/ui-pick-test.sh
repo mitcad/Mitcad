@@ -15,17 +15,28 @@
 #   - In Fillet and Chamfer, a picked face leaves its edges available
 #     (mitcad#669); each click waits for the preview's final display meshes,
 #     and the previews' times are printed ("time ...", mitcad#1005).
-# Runs at device pixel ratio 1 and again at 2 (UI_SCALE, QT_SCALE_FACTOR).
+# In three parts (UI_PICK_PART), each a test of its own with one start of the
+# application, so that each stays within 100 s on a loaded machine
+# (mitcad#6239):
+#   edges    this test, ui-pick: the clicks beside the edges at device pixel
+#            ratio 1
+#   ratio-2  tools/ui-pick-ratio-2-test.sh: at ratio 2 (UI_SCALE,
+#            QT_SCALE_FACTOR) what depends on it, the clicks 4 logical pixels
+#            off the inside edge and one outside edge, whose pick width is in
+#            device pixels (mitcad#6063)
+#   faces    tools/ui-pick-faces-test.sh: the faces' middles and the edges
+#            beside a picked face, at ratio 1
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-pick-test.sh
 # check-all sources: tools/cli app/framework app/commands/FilletCommands.cpp
 
-if [ -z "${UI_SCALE:-}" ]; then
-  UI_SCALE=1 bash "$0" "$@" || exit 1
-  UI_SCALE=2 bash "$0" "$@"
-  exit
-fi
+PART=${UI_PICK_PART:-edges}
+case $PART in
+  edges | faces) UI_SCALE=1 ;;
+  ratio-2) UI_SCALE=2 ;;
+  *) echo "FAIL: UI_PICK_PART is edges, ratio-2 or faces, not '$PART'" >&2; exit 1 ;;
+esac
 
 source "$(dirname "$0")/ui-test-lib.sh"
 
@@ -40,6 +51,9 @@ OFF=4
 INSIDE='E{F1:top|F2:side0}'
 WALL_TOP='E{F2:side0|F2:top}'
 FLOOR_FRONT='E{F1:side0|F1:top}'
+# The pick places of these three edges and the two faces only: each Fillet
+# otherwise tries every face, edge and vertex in the view (mitcad#6239).
+export MITCAD_LOG_PICKS_ONLY='F1[.]b0/(F1:top|F2:side0|E[{](F1:top[|]F2:side0|F2:side0[|]F2:top|F1:side0[|]F1:top)[}]) at '
 
 cat > "$WORK/bracket.json" << EOF
 [
@@ -64,8 +78,8 @@ view_dump() {
 # changed_in_view name: how many of the view's pixels differ from the dump
 # "rest" (nothing highlighted).
 changed_in_view() {
-  python3 "$STATS" "$WORK/$1.xwd" $((X + VX * UI_SCALE)) $((Y + VY * UI_SCALE)) $((VW * UI_SCALE)) \
-    $((VH * UI_SCALE)) "$WORK/rest.xwd" | sed -n 's/.*"changed": \([0-9]*\).*/\1/p'
+  python3 "$STATS" --changed "$WORK/$1.xwd" "$WORK/rest.xwd" $((X + VX * UI_SCALE)) $((Y + VY * UI_SCALE)) \
+    $((VW * UI_SCALE)) $((VH * UI_SCALE)) | sed -n 's/.*"changed": \([0-9]*\).*/\1/p'
 }
 
 # edge_off name dy: the screen position dy logical pixels below the edge's
@@ -97,30 +111,37 @@ pick_off() {
   ui_expect_new "Command Fillet cancelled" "no fillet"
 }
 
-echo "=== Device pixel ratio $UI_SCALE"
+echo "=== Device pixel ratio $UI_SCALE, $PART"
 ui_start_display
 ui_start_app --open "$WORK/bracket.mitcad"
 ui_step "front-top (the cube's edge)"      ui_click_logged "Orientation cube front-top"
 ui_expect_log "Camera direction 0 0.707 -0.707" "seen from the front and above"
 ui_step "fit (F6)"                         ui_key F6
-# Over the background on the view's left, where nothing is highlighted.
-ui_step "pointer off the bracket"          xdotool mousemove $(ui_view_at 3 50)
-ui_step "fillet (F)"                       ui_key f
-ui_expect_log "Pick edge F1.b0/$INSIDE at" "the inside edge can be picked"
-view_dump rest
-ui_step "cancel (Esc)"                     ui_key Escape
 
-echo "--- The inside (concave) edge"
-# Above it the wall, below it the floor, both nearer the eye than the edge.
-# (The floor's back bottom edge lies right behind it in this view.)
-pick_off "$INSIDE" -$OFF
-pick_off "$INSIDE" $OFF
+if [ "$PART" != faces ]; then
+  # Over the background on the view's left, where nothing is highlighted.
+  ui_step "pointer off the bracket"          xdotool mousemove $(ui_view_at 3 50)
+  ui_step "fillet (F)"                       ui_key f
+  ui_expect_log "Pick edge F1.b0/$INSIDE at" "the inside edge can be picked"
+  view_dump rest
+  ui_step "cancel (Esc)"                     ui_key Escape
 
-echo "--- Outside (convex) edges"
-for edge in "$WALL_TOP" "$FLOOR_FRONT"; do
-  pick_off "$edge" -$OFF
-  pick_off "$edge" $OFF
-done
+  echo "--- The inside (concave) edge"
+  # Above it the wall, below it the floor, both nearer the eye than the edge.
+  # (The floor's back bottom edge lies right behind it in this view.)
+  pick_off "$INSIDE" -$OFF
+  pick_off "$INSIDE" $OFF
+
+  echo "--- Outside (convex) edges"
+  OUTSIDE=("$WALL_TOP")
+  [ "$PART" = edges ] && OUTSIDE+=("$FLOOR_FRONT")
+  for edge in "${OUTSIDE[@]}"; do
+    pick_off "$edge" -$OFF
+    pick_off "$edge" $OFF
+  done
+  ui_finish "picking edges next to faces at device pixel ratio $UI_SCALE"
+  exit 0
+fi
 
 echo "--- Faces from their middle"
 ui_step "fillet (F)"                       ui_key f
@@ -170,4 +191,4 @@ for tool in Fillet Chamfer; do
   ui_step "cancel (Esc)" ui_key Escape
 done
 
-ui_finish "picking edges next to faces at device pixel ratio $UI_SCALE"
+ui_finish "picking faces, and the edges beside a picked face"

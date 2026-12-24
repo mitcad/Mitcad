@@ -234,7 +234,7 @@ wait-idle
 
 # 6. Sketch steps: Above the timeline.
 mark
-command tools.preferences.display
+command tools.preferences.browser
 focus-dialog '^(Preferences|Settings)$'
 qt-choice sketchStepsPlace 'Above the timeline'
 key Return
@@ -277,7 +277,7 @@ wait-log '^Sketch finished' 10
 wait-log '^Sketch steps above the timeline: none$' 10
 wait-idle
 mark
-command tools.preferences.display
+command tools.preferences.browser
 focus-dialog '^(Preferences|Settings)$'
 qt-choice sketchStepsPlace 'In place of the timeline'
 key Return

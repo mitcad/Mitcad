@@ -5,7 +5,7 @@
 # s2 Circle and s3 Tangent; Base; Plane1):
 #   1. The default, In place of the timeline: editing Sketch1 shows its steps
 #      in the timeline's place, as always.
-#   2. Preferences › Display › Sketch steps: Above the timeline.
+#   2. Preferences › Browser and Timeline › Sketch steps: Above the timeline.
 #   3. Editing Sketch1: the timeline stays, Sketch1's cell marked, the
 #      timeline read-only (a click on Base is not taken); the steps over the
 #      view right above the strip, their hover list as before; the view's
@@ -47,7 +47,7 @@ wait-idle
 
 # 2. Sketch steps: Above the timeline.
 mark
-command tools.preferences.display
+command tools.preferences.browser
 focus-dialog '^(Preferences|Settings)$'
 qt-choice sketchStepsPlace 'Above the timeline'
 key Return
@@ -148,7 +148,7 @@ wait-idle
 
 # 7. The History list.
 mark
-command tools.preferences.display
+command tools.preferences.browser
 focus-dialog '^(Preferences|Settings)$'
 qt-choice timelinePresentation 'History list'
 key Return
@@ -183,7 +183,7 @@ wait-idle
 
 # 8. The strip, and In place of the timeline again.
 mark
-command tools.preferences.display
+command tools.preferences.browser
 focus-dialog '^(Preferences|Settings)$'
 qt-choice timelinePresentation 'Strip'
 qt-choice sketchStepsPlace 'In place of the timeline'

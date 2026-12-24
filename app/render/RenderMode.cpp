@@ -418,6 +418,12 @@ void RenderMode::workerFailed(const QString& reason) {
 }
 
 void RenderMode::scheduleScene() {
+  if (m_enabled && !m_documentVisible) {
+    // Changed in another design's background tab, where the worker rests:
+    // the view's last image shows the design as it was, so a picture of the
+    // view (mitcad#6143) draws the bodies until the tab is shown again.
+    m_viewer.setRenderedImage(QImage());
+  }
   if (!m_enabled || !m_ready || !m_documentVisible || m_scenePending) {
     return;
   }

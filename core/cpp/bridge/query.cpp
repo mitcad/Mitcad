@@ -67,6 +67,12 @@ double signed_volume_about(const geometry::Shape& shape, std::array<double, 3> a
   return geometry::signed_volume_about(shape, gp_Pnt(at[0], at[1], at[2]));
 }
 
+SecondMoments second_moments(const geometry::Shape& shape) {
+  SecondMoments result;
+  result.values = geometry::second_moments(shape);
+  return result;
+}
+
 VertexMean vertex_mean(const geometry::Shape& shape) {
   const geometry::VertexMean mean = geometry::vertex_mean(shape);
   VertexMean result;

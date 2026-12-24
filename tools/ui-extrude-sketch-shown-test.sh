@@ -66,8 +66,7 @@ expect_shown() {
 not_since() {
   ui_sync
   sleep 0.5
-  tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -qF -- "$1" && ui_fail "$2: '$1' is in the log"
-  echo "ok   $2"
+  ui_expect_none "$1" "$2"
 }
 
 ui_start_display

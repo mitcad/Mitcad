@@ -7,7 +7,7 @@
 # check-all sources: app/framework/TestDriver.cpp tools/cli
 # check-all sources: tools/ui-scripts/sketch-pen-pointer.mitcad-ui tools/ui-scripts/sketch-pen-pointer-restart.mitcad-ui
 # check-all sources: tools/ui-scripts/construction-cursor.json
-# Preferences › Display › Sketch pen pointer (mitcad#3911): off by default
+# Preferences › Sketch › Sketch pen pointer (mitcad#3911): off by default
 # since mitcad#4442; off, a 2D and a 3D sketch being edited show the idle
 # arrow, the system's or with High-contrast pointer the high-contrast one;
 # on, the sketch editor's idle pen (mitcad#3609) at once; a sketch tool
@@ -62,7 +62,7 @@ ui_expect_log 'TestDriver: done' 'Sketch1 and 3DSketch1, on, off, high contrast,
 echo "=== Second start: the choice kept, Restore Defaults"
 run sketch-pen-pointer-restart
 ui_expect_log 'Sketch cursor: pen, hot spot 2,21' 'the pen kept across the restart'
-ui_expect_log 'Preferences: restore defaults, current group: display' 'Restore Defaults of the Display page'
+ui_expect_log 'Preferences: restore defaults, current group: sketch' 'Restore Defaults of the Sketch page'
 ui_expect_log 'Sketch cursor: arrow' 'the arrow again after Restore Defaults'
 ui_expect_log 'TestDriver: done' 'kept across the restart, the default restored'
 ui_finish 'UI sketch pen pointer'

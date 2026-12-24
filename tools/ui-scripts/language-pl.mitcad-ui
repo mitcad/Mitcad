@@ -18,7 +18,7 @@ expect-ever '^Language: pl [(]--language[)]$' 30
 wait-idle
 
 # 1. The tabs.
-expect-ribbon-labels Start Bryła Powierzchnia Siatka 'Części arkuszowe' Złożenie Budowa 'Druk 3D' Laser CNC Zarządzaj
+expect-ribbon-labels Start Bryła Powierzchnia Siatka 'Części arkuszowe' Złożenie Budowa Statyczne Modalne Wyboczenie Cieplne 'Naprężenia cieplne' Nieliniowe Zmęczenie Topologia 'Wytrzymałość wydruku' Aerodynamika Śmigło Pompa Opływ 'Druk 3D' Laser CNC Zarządzaj
 
 # 2. The English name in the command search: Fit has the same English name
 #    across platforms; the preferences command itself is called Settings on

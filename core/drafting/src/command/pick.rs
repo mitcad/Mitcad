@@ -120,7 +120,8 @@ pub(crate) fn polyline_segment(p: &Polyline, at: P2) -> Option<(usize, usize, bo
 }
 
 /// Whether an object snap is a point of its own on an entity (an end, a
-/// middle, a centre, a node, a quadrant, a crossing, an insertion point),
+/// middle, a centre, a node, a quadrant, a crossing, an insertion point)
+/// or the origin,
 /// which a click near it means; not a point found along a curve (nearest,
 /// extension, perpendicular, tangent, parallel).
 fn fixed_point(kind: SnapKind) -> bool {
@@ -134,6 +135,7 @@ fn fixed_point(kind: SnapKind) -> bool {
             | SnapKind::Intersection
             | SnapKind::ApparentIntersection
             | SnapKind::Insertion
+            | SnapKind::Origin
     )
 }
 

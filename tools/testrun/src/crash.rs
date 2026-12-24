@@ -28,7 +28,8 @@
 //!   process's name); gdb prints `thread apply all bt` of it into the file,
 //!   after a header that names the program and the dump. No gdb: the file
 //!   says so. A plain pattern's dump is removed once read; apport's stays
-//!   (its folder is the system's, apport keeps it small).
+//!   (its folder is the system's, apport keeps it small). How gdb reads it
+//!   within the host's memory: `backtrace`.
 //! - A relative plain pattern (the nodes' `core`) puts the dump into the
 //!   crashed process's working folder: for a ctest its `Working
 //!   Directory:` in the test's `-V` output (`working_dirs`, mitcad#5782),
@@ -43,13 +44,14 @@
 //!   second thread, ended by SIGSEGV or SIGABRT in a frame of its own name.
 
 use std::collections::HashSet;
-use std::fs::{self, File};
+use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
 use std::sync::{Arc, Barrier};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+use crate::backtrace::{self, Place, Reader};
 
 /// The variable that tags a test's processes (and so their core dumps).
 pub const TAG: &str = "MITCAD_TEST_CORE_TAG";
@@ -79,8 +81,6 @@ const APPORT_DIR: &str = "/var/lib/apport/coredump";
 const CORE_WAIT: Duration = Duration::from_secs(15);
 /// How long a dump may still grow before it counts as written.
 const SETTLE_WAIT: Duration = Duration::from_secs(60);
-/// How long gdb may read one dump.
-const GDB_WAIT: Duration = Duration::from_secs(120);
 /// Older than the test's start by this much still counts (a node's clock,
 /// a file system's coarse times).
 const MARGIN: Duration = Duration::from_secs(5);
@@ -181,8 +181,13 @@ pub fn written_since(prefix: &Path, since: SystemTime) -> Vec<PathBuf> {
         .flatten()
         .filter_map(|entry| {
             let name = entry.file_name().into_string().ok()?;
-            let number = name.strip_prefix(&start)?.strip_suffix(".txt")?;
-            if number.is_empty() || !number.bytes().all(|b| b.is_ascii_digit()) {
+            let which = name.strip_prefix(&start)?.strip_suffix(".txt")?;
+            // A number, or the full backtrace of a crash (`backtrace`).
+            let known = match which.strip_prefix("full-") {
+                Some(kind) => kind.bytes().all(|b| b.is_ascii_hexdigit()),
+                None => which.bytes().all(|b| b.is_ascii_digit()),
+            };
+            if which.is_empty() || !known {
                 return None;
             }
             let modified = entry.metadata().ok()?.modified().ok()?;
@@ -359,10 +364,10 @@ fn candidates(handler: &Handler, dirs: &[PathBuf], since: SystemTime) -> Vec<Pat
 
 /// Waits until a dump stops growing (the handler writes it after the
 /// process ended): its size the same twice, half a second apart.
-fn settle(path: &Path) {
+fn settle(path: &Path, reader: &Reader) {
     let deadline = Instant::now() + SETTLE_WAIT;
     let mut last = None;
-    while Instant::now() < deadline {
+    while Instant::now() < deadline && !reader.stopped() {
         let size = fs::metadata(path).map(|m| m.len()).ok();
         if size.is_some() && size == last {
             return;
@@ -487,21 +492,21 @@ pub fn program_of(notes: &Notes) -> Option<PathBuf> {
     named.or(notes.files.first()).map(PathBuf::from)
 }
 
-fn read_at(file: &mut File, offset: u64, buffer: &mut [u8]) -> Option<()> {
+pub(crate) fn read_at(file: &mut File, offset: u64, buffer: &mut [u8]) -> Option<()> {
     use std::io::{Seek, SeekFrom};
     file.seek(SeekFrom::Start(offset)).ok()?;
     file.read_exact(buffer).ok()
 }
 
-fn u16_at(data: &[u8], at: usize) -> Option<u16> {
+pub(crate) fn u16_at(data: &[u8], at: usize) -> Option<u16> {
     Some(u16::from_le_bytes(data.get(at..at + 2)?.try_into().ok()?))
 }
 
-fn u32_at(data: &[u8], at: usize) -> Option<u32> {
+pub(crate) fn u32_at(data: &[u8], at: usize) -> Option<u32> {
     Some(u32::from_le_bytes(data.get(at..at + 4)?.try_into().ok()?))
 }
 
-fn u64_at(data: &[u8], at: usize) -> Option<u64> {
+pub(crate) fn u64_at(data: &[u8], at: usize) -> Option<u64> {
     Some(u64::from_le_bytes(data.get(at..at + 8)?.try_into().ok()?))
 }
 
@@ -525,13 +530,14 @@ fn next_file(prefix: &Path, since: SystemTime) -> PathBuf {
 }
 
 /// Writes the backtrace of every thread of `core` into `out`: a header,
-/// then gdb's output (or why there is none).
-fn write_backtrace(core: &Path, out: &Path) -> io::Result<()> {
+/// then gdb's output (or why there is none, `backtrace::read`).
+fn write_backtrace(core: &Path, out: &Path, prefix: &Path, reader: &Reader) -> io::Result<()> {
     let notes = read_notes(core);
     let program = notes.as_ref().and_then(program_of);
     let size = fs::metadata(core).map_or(0, |m| m.len());
-    let host = fs::read_to_string("/proc/sys/kernel/hostname").unwrap_or_default();
-    let mut file = File::create(out)?;
+    File::create(out)?;
+    // Appended to, by gdb and by this process in turn.
+    let mut file = OpenOptions::new().read(true).append(true).open(out)?;
     writeln!(
         file,
         "The backtrace of every thread at a crash (mitcad#5742), read by gdb from its core dump."
@@ -545,56 +551,11 @@ fn write_backtrace(core: &Path, out: &Path) -> io::Result<()> {
         "core dump: {} ({} MB) on {}",
         core.display(),
         size.div_ceil(1 << 20),
-        host.trim()
+        backtrace::host()
     )?;
     writeln!(file)?;
     file.flush()?;
-    let mut gdb = Command::new("gdb");
-    gdb.args(["-batch", "-nx", "-q"])
-        .args(["-ex", "set debuginfod enabled off"])
-        .args(["-ex", "set pagination off"])
-        .args(["-ex", "set width 0"])
-        .args(["-ex", "thread apply all bt"]);
-    if let Some(program) = &program {
-        gdb.arg(program);
-    }
-    gdb.arg("-c")
-        .arg(core)
-        .stdin(Stdio::null())
-        .stdout(file.try_clone()?)
-        .stderr(file.try_clone()?);
-    let mut child = match gdb.spawn() {
-        Ok(child) => child,
-        Err(e) if e.kind() == io::ErrorKind::NotFound => {
-            writeln!(
-                file,
-                "No backtrace: gdb is not installed on {}.",
-                host.trim()
-            )?;
-            return Ok(());
-        }
-        Err(e) => {
-            writeln!(file, "No backtrace: gdb did not start: {e}")?;
-            return Ok(());
-        }
-    };
-    let deadline = Instant::now() + GDB_WAIT;
-    loop {
-        if child.try_wait()?.is_some() {
-            return Ok(());
-        }
-        if Instant::now() >= deadline {
-            let _ = child.kill();
-            let _ = child.wait();
-            writeln!(
-                file,
-                "\ngdb did not end in {} s: stopped.",
-                GDB_WAIT.as_secs()
-            )?;
-            return Ok(());
-        }
-        thread::sleep(Duration::from_millis(200));
-    }
+    backtrace::read(program.as_deref(), core, &mut file, prefix, reader)
 }
 
 /// The backtraces of the core dumps the test tagged `tag` left since
@@ -608,8 +569,9 @@ pub fn collect(
     dirs: &[PathBuf],
     prefix: &Path,
     wait: bool,
+    reader: &Reader,
 ) -> Vec<PathBuf> {
-    collect_with(&handler(), tag, since, dirs, prefix, wait)
+    collect_with(&handler(), tag, since, dirs, prefix, wait, reader)
 }
 
 fn collect_with(
@@ -619,6 +581,7 @@ fn collect_with(
     dirs: &[PathBuf],
     prefix: &Path,
     wait: bool,
+    reader: &Reader,
 ) -> Vec<PathBuf> {
     if tag.is_empty() || matches!(handler, Handler::Other(_)) {
         return Vec::new();
@@ -633,7 +596,7 @@ fn collect_with(
             if checked.contains(&core) {
                 continue;
             }
-            settle(&core);
+            settle(&core, reader);
             if holds(&core, &needle) {
                 ours.push(core.clone());
                 new = true;
@@ -641,7 +604,7 @@ fn collect_with(
             checked.insert(core);
         }
         // Once one is found, one more look for the test's other crashes.
-        if (!ours.is_empty() && !new) || Instant::now() >= deadline {
+        if (!ours.is_empty() && !new) || Instant::now() >= deadline || reader.stopped() {
             break;
         }
         thread::sleep(Duration::from_millis(500));
@@ -649,7 +612,7 @@ fn collect_with(
     let mut written = Vec::new();
     for core in ours {
         let out = next_file(prefix, since);
-        if write_backtrace(&core, &out).is_ok() {
+        if write_backtrace(&core, &out, prefix, reader).is_ok() {
             written.push(out);
         }
         // A plain pattern's dump is the test's own file: gone once read.
@@ -699,7 +662,14 @@ pub fn command(args: &[String]) -> u8 {
         .iter()
         .any(|log| names_a_crash(&String::from_utf8_lossy(&fs::read(log).unwrap_or_default())));
     let since = UNIX_EPOCH + Duration::from_secs(since);
-    for file in collect(&tag, since, &dirs, &out, wait) {
+    for file in collect(
+        &tag,
+        since,
+        &dirs,
+        &out,
+        wait,
+        &Reader::here(Place::Library),
+    ) {
         println!(
             "the backtrace of every thread at a crash: {}",
             file.display()
@@ -787,6 +757,13 @@ fn crash_on_purpose_abort() -> ! {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(target_os = "linux")]
+    use std::process::Command;
+
+    /// A machine without a check's variables, whatever this test runs in.
+    fn plain_reader() -> Reader<'static> {
+        Reader::new(Place::Runner, |_| None, None, &backtrace::NEVER)
+    }
 
     fn dir(name: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!(
@@ -930,6 +907,7 @@ mod tests {
             std::slice::from_ref(&dir),
             &dir.join("unit"),
             false,
+            &plain_reader(),
         );
         assert_eq!(written, vec![dir.join("unit.crash-1.txt")]);
         let text = fs::read_to_string(&written[0]).unwrap();
@@ -943,6 +921,13 @@ mod tests {
         assert!(dir.join("core.102").exists() && dir.join("core.103").exists());
         assert_eq!(written_since(&dir.join("unit"), since), written);
         assert!(written_since(&dir.join("other"), since).is_empty());
+        // The full backtrace of one of them is named too, nothing else.
+        let full = dir.join("unit.crash-full-0123456789abcdef.txt");
+        fs::write(&full, "x").unwrap();
+        fs::write(dir.join("unit.crash-notes.txt"), "x").unwrap();
+        let named = written_since(&dir.join("unit"), since);
+        assert_eq!(named.len(), 2, "{named:?}");
+        assert!(named.contains(&full), "{named:?}");
         let _ = fs::remove_dir_all(&dir);
     }
 
@@ -1052,6 +1037,7 @@ mod tests {
                 std::slice::from_ref(&dir),
                 &dir.join("test"),
                 true,
+                &plain_reader(),
             );
             // apport takes one crash at a time and drops one that comes
             // while it writes another's: once more then.

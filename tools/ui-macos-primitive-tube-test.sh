@@ -18,7 +18,7 @@ ui_init "$1" "$2"
 UI_TIMEOUT=120
 export MITCAD_TEST_WORK=$UI_OUT/files
 mkdir -p "$MITCAD_TEST_WORK"
-MITCAD_TEST_INPUT=$here/ui-scripts/primitive-tube.mitcad-ui MITCAD_TEST_STEP_MS=100 MITCAD_LOG_VOLUMES=1 \
+MITCAD_TEST_INPUT=$here/ui-scripts/primitive-tube.mitcad-ui MITCAD_LOG_VOLUMES=1 \
   ui_run_app primitive-tube --ui=qt --no-recovery --no-mcp
 ui_expect_log '^TestDriver: done' 'a tube from the Create group placed on XY and edited, its volumes, faces and refusal'
 ui_expect_no_log 'TestDriver: FAIL' 'no failed primitive tube assertion'

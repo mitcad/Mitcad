@@ -1,0 +1,7 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "Saved by the UI with Root active and A:1's Origin folder's eye on (mitcad#6001; tools/ui-component-origin-test.sh): the design keeps the eye as display state."},
+  {"expect": {"query": {"query": "document"},
+    "result": {"display": {"occurrence_origins": ["O1"]}}}},
+  {"expect": {"query": {"query": "components"}, "result": {"active": "C0"}}}
+]

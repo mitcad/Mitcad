@@ -1,0 +1,401 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+A point projected from its neighbour's parameters is searched near them
+before the whole surface is (mitcad#6072).
+
+ShapeAnalysis_Surface::NextValueOfUV steps from a point's parameters to the
+next point's with Newton's method. On a B-spline surface that is C0 in a
+direction it does not step from a point on one of that direction's knot
+lines: it calls ValueOfUV, which goes through a grid of the whole surface
+and runs a minimisation from each of its local minima. So it does wherever
+Newton fails or leaves the surface by more than the precision. A surface
+whose knots have the degree's multiplicity counts as C0, also where it is
+smooth (an exact circular section, a surface stored as Bezier patches), and
+its border lines are knot lines too: an edge along one paid that search
+for every one of its points, 23 or more. Healing 8 edges of such surfaces
+of a stored part took nearly a minute, and the walk of 270 edges 23 s.
+
+- NearValueOfUV (new) descends from the given parameters to the nearest
+  point of the surface around them: steps of the surface's tangent plane
+  within the surface's bounds, each halved until it comes nearer to the
+  point, so that a crease (a C0 knot line) is crossed or followed and a
+  point beyond the border ends on it. It gives the parameters where it
+  ends, and its distance from the point.
+- NextValueOfUV asks it where it called ValueOfUV on a B-spline, Bezier,
+  swept or offset surface (on a knot line of a C0 surface, and where
+  Newton failed), and takes the result where it lies within the precision
+  of the point, or no farther than twice the distance of the point before
+  (Gap(), of the projection just made), within maxpreci. Otherwise the
+  whole surface is searched as before.
+- StepCounts tells what the steps of this thread took: found near, and
+  from where (a knot line of a C0 surface, Newton failed), and
+  the searches of the whole surface by their reason (a knot line of a C0
+  surface, Newton failed) and those asked for directly.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 6072.
+
+diff --git a/src/ModelingAlgorithms/TKShHealing/ShapeAnalysis/ShapeAnalysis_Surface.cxx b/src/ModelingAlgorithms/TKShHealing/ShapeAnalysis/ShapeAnalysis_Surface.cxx
+index db866cb0..931d860f 100644
+--- a/src/ModelingAlgorithms/TKShHealing/ShapeAnalysis/ShapeAnalysis_Surface.cxx
++++ b/src/ModelingAlgorithms/TKShHealing/ShapeAnalysis/ShapeAnalysis_Surface.cxx
+@@ -1156,6 +1156,207 @@ int ShapeAnalysis_Surface::SurfaceNewton(const gp_Pnt2d& p2dPrev,
+   return false;
+ }
+ 
++//=================================================================================================
++
++ShapeAnalysis_Surface::StepCounts& ShapeAnalysis_Surface::ThreadStepCounts()
++{
++  static thread_local StepCounts THE_COUNTS;
++  return THE_COUNTS;
++}
++
++//=================================================================================================
++
++namespace
++{
++//! Descends from (theU, theV) to the point of the surface nearest to thePnt around it, within the
++//! bounds given: each step is that of the tangent plane (along one parameter alone where the other
++//! is at its bound and would leave it, or where the two directions are parallel), halved until it
++//! comes nearer. So a crease of the surface is crossed or followed, and a point beyond the border
++//! ends on it.
++//! @return the distance reached
++double descendToPoint(const Adaptor3d_Surface& theSurf,
++                      const gp_Pnt&            thePnt,
++                      const double             theUF,
++                      const double             theUL,
++                      const double             theVF,
++                      const double             theVL,
++                      double&                  theU,
++                      double&                  theV)
++{
++  constexpr int    THE_MAX_STEPS    = 50;
++  constexpr int    THE_MAX_HALVINGS = 16;
++  constexpr double THE_MOVE         = 1.e-3 * Precision::Confusion();
++
++  gp_Pnt aPnt;
++  gp_Vec aD1U, aD1V;
++  theU = std::min(std::max(theU, theUF), theUL);
++  theV = std::min(std::max(theV, theVF), theVL);
++  theSurf.D1(theU, theV, aPnt, aD1U, aD1V);
++  double aSqDist = aPnt.SquareDistance(thePnt);
++  for (int aStep = 0; aStep < THE_MAX_STEPS && aSqDist > 0.; ++aStep)
++  {
++    const gp_Vec aTo(aPnt, thePnt);
++    const double aUU = aD1U.SquareMagnitude();
++    const double aVV = aD1V.SquareMagnitude();
++    const double aUV = aD1U.Dot(aD1V);
++    const double aBU = aTo.Dot(aD1U);
++    const double aBV = aTo.Dot(aD1V);
++    // The steps along one parameter alone.
++    const double aDUAlone = aUU > 0. ? aBU / aUU : 0.;
++    const double aDVAlone = aVV > 0. ? aBV / aVV : 0.;
++    double       aDU      = 0.;
++    double       aDV      = 0.;
++    const double aDet     = aUU * aVV - aUV * aUV;
++    if (aDet > 1.e-12 * aUU * aVV)
++    {
++      aDU = (aBU * aVV - aBV * aUV) / aDet;
++      aDV = (aBV * aUU - aBU * aUV) / aDet;
++    }
++    else if (aBU * aDUAlone >= aBV * aDVAlone)
++    {
++      aDU = aDUAlone;
++    }
++    else
++    {
++      aDV = aDVAlone;
++    }
++    const auto leaves = [](const double thePar,
++                           const double theStep,
++                           const double theFirst,
++                           const double theLast) {
++      return (thePar <= theFirst && theStep < 0.) || (thePar >= theLast && theStep > 0.);
++    };
++    if (leaves(theU, aDU, theUF, theUL))
++    {
++      aDU = 0.;
++      aDV = aDVAlone;
++    }
++    if (leaves(theV, aDV, theVF, theVL))
++    {
++      aDV = 0.;
++      aDU = leaves(theU, aDUAlone, theUF, theUL) ? 0. : aDUAlone;
++    }
++    if ((aD1U * aDU + aD1V * aDV).Magnitude() <= THE_MOVE)
++    {
++      break;
++    }
++    bool   isNearer = false;
++    double aFactor  = 1.;
++    for (int aHalving = 0; aHalving < THE_MAX_HALVINGS && !isNearer; ++aHalving, aFactor *= 0.5)
++    {
++      const double aU = std::min(std::max(theU + aFactor * aDU, theUF), theUL);
++      const double aV = std::min(std::max(theV + aFactor * aDV, theVF), theVL);
++      gp_Pnt       aNewPnt;
++      gp_Vec       aNewD1U, aNewD1V;
++      theSurf.D1(aU, aV, aNewPnt, aNewD1U, aNewD1V);
++      const double aNewSqDist = aNewPnt.SquareDistance(thePnt);
++      if (aNewSqDist < aSqDist)
++      {
++        isNearer = true;
++        theU     = aU;
++        theV     = aV;
++        aPnt     = aNewPnt;
++        aD1U     = aNewD1U;
++        aD1V     = aNewD1V;
++        aSqDist  = aNewSqDist;
++      }
++    }
++    if (!isNearer)
++    {
++      break;
++    }
++  }
++  return std::sqrt(aSqDist);
++}
++
++//! The middles of the knot spans around thePar (the one before its span, its own and the one after
++//! it; on a knot line the two on each side), within the bounds given.
++void middlesAround(const NCollection_Array1<double>& theKnots,
++                   const double                      thePar,
++                   const double                      theFirst,
++                   const double                      theLast,
++                   NCollection_Sequence<double>&     theMiddles)
++{
++  int aSpan = theKnots.Lower();
++  while (aSpan + 1 < theKnots.Upper()
++         && theKnots.Value(aSpan + 1) <= thePar + Precision::Confusion())
++  {
++    ++aSpan;
++  }
++  const bool isOnKnot = std::abs(thePar - theKnots.Value(aSpan)) < Precision::Confusion();
++  for (int i = aSpan - (isOnKnot ? 2 : 1); i <= aSpan + 1; ++i)
++  {
++    if (i < theKnots.Lower() || i + 1 > theKnots.Upper())
++    {
++      continue;
++    }
++    const double aMiddle = 0.5 * (theKnots.Value(i) + theKnots.Value(i + 1));
++    if (aMiddle > theFirst && aMiddle < theLast)
++    {
++      theMiddles.Append(aMiddle);
++    }
++  }
++}
++} // namespace
++
++//=================================================================================================
++
++double ShapeAnalysis_Surface::NearValueOfUV(const gp_Pnt2d& p2dPrev,
++                                            const gp_Pnt&   P3D,
++                                            const double    preci,
++                                            gp_Pnt2d&       sol)
++{
++  GeomAdaptor_Surface& SurfAdapt = *Adaptor3d();
++  double               uf, ul, vf, vl;
++  Bounds(uf, ul, vf, vl);
++  double       U    = p2dPrev.X();
++  double       V    = p2dPrev.Y();
++  double       aGap = descendToPoint(SurfAdapt, P3D, uf, ul, vf, vl, U, V);
++  sol.SetCoord(U, V);
++  if (aGap <= preci || SurfAdapt.GetType() != GeomAbs_BSplineSurface)
++  {
++    return aGap;
++  }
++
++  // Not there (a sharp crease can end the way down on its wrong side): from the middles of the
++  // knot spans around, the nearest three.
++  const occ::handle<Geom_BSplineSurface> aBSpline = SurfAdapt.BSpline();
++  NCollection_Sequence<double>           aUs, aVs;
++  middlesAround(aBSpline->UKnots(), p2dPrev.X(), uf, ul, aUs);
++  middlesAround(aBSpline->VKnots(), p2dPrev.Y(), vf, vl, aVs);
++  constexpr int THE_NB_STARTS = 3;
++  gp_Pnt2d      aStarts[THE_NB_STARTS];
++  double        aSqDists[THE_NB_STARTS] = {RealLast(), RealLast(), RealLast()};
++  for (int i = 1; i <= aUs.Length(); ++i)
++  {
++    for (int j = 1; j <= aVs.Length(); ++j)
++    {
++      gp_Pnt2d aStart(aUs.Value(i), aVs.Value(j));
++      double   aSqDist = SurfAdapt.Value(aStart.X(), aStart.Y()).SquareDistance(P3D);
++      for (int k = 0; k < THE_NB_STARTS; ++k)
++      {
++        if (aSqDist < aSqDists[k])
++        {
++          std::swap(aSqDist, aSqDists[k]);
++          std::swap(aStart, aStarts[k]);
++        }
++      }
++    }
++  }
++  for (int k = 0; k < THE_NB_STARTS && aGap > preci && aSqDists[k] < RealLast(); ++k)
++  {
++    U                 = aStarts[k].X();
++    V                 = aStarts[k].Y();
++    const double aNew = descendToPoint(SurfAdapt, P3D, uf, ul, vf, vl, U, V);
++    if (aNew < aGap)
++    {
++      aGap = aNew;
++      sol.SetCoord(U, V);
++    }
++  }
++  return aGap;
++}
++
+ //=======================================================================
+ // function : NextValueOfUV
+ // purpose  : optimizing projection by Newton algo (S4030)
+@@ -1164,10 +1365,36 @@ int ShapeAnalysis_Surface::SurfaceNewton(const gp_Pnt2d& p2dPrev,
+ gp_Pnt2d ShapeAnalysis_Surface::NextValueOfUV(const gp_Pnt2d& p2dPrev,
+                                               const gp_Pnt&   P3D,
+                                               const double    preci,
+-                                              const double    maxpreci)
++                                              const double    maxpreci,
++                                              const double    nearpreci)
+ {
+   GeomAdaptor_Surface& SurfAdapt = *Adaptor3d();
+   GeomAbs_SurfaceType  surftype  = SurfAdapt.GetType();
++  StepCounts&          aCounts   = ThreadStepCounts();
++
++  // How far from P3D a point found near p2dPrev may lie to be taken: the caller's distance, or
++  // without one the precision, or twice the distance of the point projected before (an edge that
++  // runs beside the surface), at most a hundred precisions and maxpreci.
++  double aNear = nearpreci;
++  if (aNear < 0.)
++  {
++    aNear = preci;
++    if (maxpreci > 0. && myGap > 0.)
++    {
++      aNear = std::max(preci, std::min(2. * myGap, std::min(100. * preci, maxpreci)));
++    }
++  }
++  // Looks near p2dPrev before the whole surface is searched.
++  const auto findNear = [&](gp_Pnt2d& theSol) {
++    const double aGap = NearValueOfUV(p2dPrev, P3D, preci, theSol);
++    if (!(aGap <= aNear))
++    {
++      return false;
++    }
++    myGap = aGap;
++    ++aCounts.Near;
++    return true;
++  };
+ 
+   switch (surftype)
+   {
+@@ -1178,6 +1405,8 @@ gp_Pnt2d ShapeAnalysis_Surface::NextValueOfUV(const gp_Pnt2d& p2dPrev,
+     case GeomAbs_OffsetSurface:
+ 
+     {
++      ++aCounts.Steps;
++      gp_Pnt2d aNearSol;
+       if (surftype == GeomAbs_BSplineSurface)
+       {
+         occ::handle<Geom_BSplineSurface> aBSpline = SurfAdapt.BSpline();
+@@ -1192,6 +1421,12 @@ gp_Pnt2d ShapeAnalysis_Surface::NextValueOfUV(const gp_Pnt2d& p2dPrev,
+             double aKnot = aBSpline->UKnot(anIdx);
+             if (std::abs(aKnot - p2dPrev.X()) < Precision::Confusion())
+             {
++              if (findNear(aNearSol))
++              {
++                ++aCounts.NearOnKnotLine;
++                return aNearSol;
++              }
++              ++aCounts.WholeOnKnotLine;
+               return ValueOfUV(P3D, preci);
+             }
+           }
+@@ -1207,6 +1442,12 @@ gp_Pnt2d ShapeAnalysis_Surface::NextValueOfUV(const gp_Pnt2d& p2dPrev,
+             double aKnot = aBSpline->VKnot(anIdx);
+             if (std::abs(aKnot - p2dPrev.Y()) < Precision::Confusion())
+             {
++              if (findNear(aNearSol))
++              {
++                ++aCounts.NearOnKnotLine;
++                return aNearSol;
++              }
++              ++aCounts.WholeOnKnotLine;
+               return ValueOfUV(P3D, preci);
+             }
+           }
+@@ -1232,6 +1473,11 @@ gp_Pnt2d ShapeAnalysis_Surface::NextValueOfUV(const gp_Pnt2d& p2dPrev,
+         myGap = gap;
+         return sol;
+       }
++      if (findNear(aNearSol))
++      {
++        return aNearSol;
++      }
++      ++aCounts.WholeAfterNewton;
+     }
+     break;
+     default:
+@@ -1297,6 +1543,7 @@ gp_Pnt2d ShapeAnalysis_Surface::ValueOfUV(const gp_Pnt& P3D, const double preci)
+         case GeomAbs_SurfaceOfRevolution:
+         case GeomAbs_OffsetSurface: //: d0 abv 3 Mar 98: UKI60107-1 #350
+         {
++          ++ThreadStepCounts().Whole;
+           S = (uf + ul) / 2;
+           T = (vf + vl) / 2; // yaura aumoins qqchose
+                              // pdn to fix hangs PRO17015
+diff --git a/src/ModelingAlgorithms/TKShHealing/ShapeAnalysis/ShapeAnalysis_Surface.hxx b/src/ModelingAlgorithms/TKShHealing/ShapeAnalysis/ShapeAnalysis_Surface.hxx
+index beed7e81..32de1c90 100644
+--- a/src/ModelingAlgorithms/TKShHealing/ShapeAnalysis/ShapeAnalysis_Surface.hxx
++++ b/src/ModelingAlgorithms/TKShHealing/ShapeAnalysis/ShapeAnalysis_Surface.hxx
+@@ -265,11 +265,51 @@ public:
+   //! If <maxpreci> >0. and distance between solution and
+   //! P3D is greater than <maxpreci>, that solution is considered
+   //! as bad, and ValueOfUV() is used.
+-  //! If not succeeded, calls ValueOfUV()
++  //! If not succeeded (also from a knot line of a B-spline surface that
++  //! is C0 there, where Newton is not tried), takes the point found near
++  //! p2dPrev (NearValueOfUV) where it lies within <nearpreci> of P3D, or
++  //! with nearpreci < 0. within preci or twice the distance of the point
++  //! projected before (at most 100 preci and maxpreci).
++  //! If there is none, calls ValueOfUV()
+   Standard_EXPORT gp_Pnt2d NextValueOfUV(const gp_Pnt2d& p2dPrev,
+                                          const gp_Pnt&   P3D,
+                                          const double    preci,
+-                                         const double    maxpreci = -1.0);
++                                         const double    maxpreci  = -1.0,
++                                         const double    nearpreci = -1.0);
++
++  //! Finds the point of the surface nearest to P3D around <p2dPrev>,
++  //! within the surface's bounds, without a search of the whole surface:
++  //! it descends from p2dPrev, and on a B-spline surface, where that ends
++  //! farther than preci from P3D, from the middles of the knot spans
++  //! around p2dPrev too.
++  //! Sets <sol> to its parameters and returns its distance from P3D
++  //! (Gap() stays as it was).
++  Standard_EXPORT double NearValueOfUV(const gp_Pnt2d& p2dPrev,
++                                       const gp_Pnt&   P3D,
++                                       const double    preci,
++                                       gp_Pnt2d&       sol);
++
++  //! What the projections onto B-spline, Bezier, swept and offset surfaces
++  //! took on a thread.
++  struct StepCounts
++  {
++    //! The points projected from the parameters of another (NextValueOfUV).
++    int Steps = 0;
++    //! Of them, those found near these parameters where Newton was not
++    //! tried or failed, and of these the steps from a knot line of a C0
++    //! surface.
++    int Near           = 0;
++    int NearOnKnotLine = 0;
++    //! The searches of the whole surface (ValueOfUV), and of them those of
++    //! steps from a knot line of a C0 surface and of steps whose Newton
++    //! failed; the others were asked for.
++    int Whole            = 0;
++    int WholeOnKnotLine  = 0;
++    int WholeAfterNewton = 0;
++  };
++
++  //! The counts of the calling thread, since it last set them to zero.
++  Standard_EXPORT static StepCounts& ThreadStepCounts();
+ 
+   //! Tries a refinement of an already computed couple (U,V) by
+   //! using projecting 3D point on iso-lines:

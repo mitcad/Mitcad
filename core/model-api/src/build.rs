@@ -28,8 +28,8 @@ use mitcad_model::transform::Transform;
 use mitcad_model_build::internal::{LengthPlan, Plan, SourceUse, Spot};
 use mitcad_model_build::prelude::*;
 use mitcad_model_build::{
-    BuildRole, ConnectInput, CutListOptions, EditInput, MitreCut, PanelInput, PartInput,
-    PlaceInput, Placed,
+    BuildRole, ConnectInput, CutListOptions, EditInput, FastenerClash, Members, MitreCut,
+    PanelInput, PartInput, PlaceInput, Placed,
 };
 
 /// What a placing's ray meets: the occurrence path, the face and the
@@ -416,6 +416,16 @@ pub(crate) struct EndCapsQuery {
     direction: mitcad_model::features::end_cap::CapDirection,
 }
 
+/// The `build_clashes` query (mitcad#6316): the connectors whose fasteners
+/// are checked, or fasteners of theirs (uids or names); left out, every
+/// connector of the design.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct ClashesQuery {
+    #[serde(default)]
+    components: Option<Vec<String>>,
+}
+
 /// A BUILD end cap as answers give it (mitcad#2243).
 fn cap_json(cap: &mitcad_model_build::CapInfo) -> Value {
     json!({
@@ -598,6 +608,54 @@ fn ends_json(
     json!({"a": cut(&ends.a, tilts[0]), "b": cut(&ends.b, tilts[1])})
 }
 
+/// Gives an answer the connectors' fasteners that have too little room
+/// (mitcad#3655): `clashes` for agents, each with its fasteners, frames and
+/// overlap; and a warning per kind, its places the fasteners' occurrences,
+/// and the boxes (in the design) of those only planned. An answer without
+/// any stays as it is.
+fn add_clashes<K: Kernel>(doc: &Document<K>, answer: &mut Value, clashes: &[FastenerClash]) {
+    use mitcad_model::notice::{Notice, NoticePlace, to_json};
+    if clashes.is_empty() {
+        return;
+    }
+    let host = doc.host_placement();
+    let mut warned: Vec<(String, Vec<NoticePlace>)> = Vec::new();
+    for clash in clashes {
+        let message = clash.message();
+        let of_placed = clash.fasteners.iter().filter_map(|c| {
+            let path = doc.assembly().paths_to(*c).into_iter().next()?;
+            Some(NoticePlace::occurrence(path_text(&path)))
+        });
+        let of_planned = clash.boxes.iter().map(|b| {
+            let b = mitcad_model::internal::build::moved_box(b, &host);
+            NoticePlace::Box {
+                min: b.min,
+                max: b.max,
+            }
+        });
+        let places: Vec<NoticePlace> = of_placed.chain(of_planned).collect();
+        match warned.iter_mut().find(|(known, _)| *known == message) {
+            Some((_, known)) => known.extend(places),
+            None => warned.push((message, places)),
+        }
+    }
+    let mut warnings = answer["warnings"].as_array().cloned().unwrap_or_default();
+    warnings.extend(warned.iter().map(|(message, _)| json!(message)));
+    answer["warnings"] = Value::Array(warnings);
+    let notices: Vec<Notice> = warned
+        .into_iter()
+        .map(|(message, places)| Notice::warning(message).with_places(places))
+        .collect();
+    answer["notices"] = to_json(&notices);
+    answer["clashes"] = clashes
+        .iter()
+        .map(|c| {
+            json!({"with": c.with.as_str(), "fasteners": c.fasteners, "frames": c.frames,
+                   "overlap": c.overlap})
+        })
+        .collect();
+}
+
 fn placed_json(placed: &Placed) -> Value {
     let mut value = json!({
         "component": placed.component,
@@ -694,6 +752,9 @@ pub(crate) trait BuildCrateOps<K: Kernel> {
 
     /// The `build_end_caps` query (mitcad#2243).
     fn build_end_caps_json(&self, query: &EndCapsQuery) -> Result<Value, ApiError>;
+
+    /// The `build_clashes` query (mitcad#6316).
+    fn build_clashes_json(&self, query: &ClashesQuery) -> Result<Value, ApiError>;
 }
 
 impl<K: Kernel> BuildCrateOps<K> for Document<K> {
@@ -755,6 +816,8 @@ impl<K: Kernel> BuildCrateOps<K> for Document<K> {
             }
             BuildCommand::BuildFrame(input) => framed_json(&self.build_frame(&input)?),
             BuildCommand::BuildEdit(input) => {
+                // Before the edit: a new size can rename the component.
+                let edited = self.component_by_ref(&input.component).ok();
                 let (changed, warnings) = self.build_edit_warned(&input)?;
                 let frame_edit = changed.first().is_some_and(|c| c == "frame");
                 let mut answer = json!({"changed": changed});
@@ -790,6 +853,18 @@ impl<K: Kernel> BuildCrateOps<K> for Document<K> {
                     answer["count"] = json!(members.len());
                     answer["fasteners"] = json!(self.set_fasteners(lead).len());
                 }
+                // A connector's fasteners placed anew (mitcad#3655), or one
+                // of them in another size (mitcad#6316).
+                if (input.fasteners == Some(true)
+                    || input.flip.is_some()
+                    || input.slot.is_some()
+                    || input.config.is_some()
+                    || !input.parameters.is_empty())
+                    && let Some(c) = edited
+                {
+                    let clashes = self.clashes_of(&self.connectors_of(&[c]));
+                    add_clashes(self, &mut answer, &clashes);
+                }
                 answer
             }
             BuildCommand::BuildConnect(input) => {
@@ -798,6 +873,15 @@ impl<K: Kernel> BuildCrateOps<K> for Document<K> {
                 if input.joint.is_some() {
                     value["cuts"] = json!(self.joinery_json(&placed.features, &input.junction));
                 }
+                // Its fasteners without room (mitcad#3655), those of each
+                // connector with `slot` `each`.
+                let connectors: Vec<ComponentUid> = if placed.members.is_empty() {
+                    placed.component.into_iter().collect()
+                } else {
+                    placed.members.clone()
+                };
+                let clashes = self.clashes_of(&connectors);
+                add_clashes(self, &mut value, &clashes);
                 value
             }
             BuildCommand::BuildPanel(input) => placed_json(&self.build_panel(&input)?),
@@ -823,7 +907,7 @@ impl<K: Kernel> BuildCrateOps<K> for Document<K> {
             }
             BuildCommand::BuildSwapFasteners(input) => {
                 let swapped = self.build_swap_fasteners(&input)?;
-                json!({
+                let mut answer = json!({
                     "swapped": swapped.components,
                     "count": swapped.components.len(),
                     "designation": swapped.designation,
@@ -834,11 +918,19 @@ impl<K: Kernel> BuildCrateOps<K> for Document<K> {
                         "length": size.map(|s| s.1),
                     })).collect::<Vec<_>>(),
                     "warnings": swapped.warnings,
-                })
+                });
+                // Their connectors' fasteners without room (mitcad#6316).
+                let clashes = self.clashes_of(&self.connectors_of(&swapped.components));
+                add_clashes(self, &mut answer, &clashes);
+                answer
             }
             BuildCommand::BuildUpgrade {} => {
                 let placed = self.build_upgrade()?;
-                json!({"upgraded": placed, "count": placed.len()})
+                let mut answer = json!({"upgraded": placed, "count": placed.len()});
+                // Their fasteners without room (mitcad#3655).
+                let clashes = self.clashes_of(&placed);
+                add_clashes(self, &mut answer, &clashes);
+                answer
             }
             // End caps (mitcad#2243).
             BuildCommand::BuildEndCap(input) => {
@@ -973,6 +1065,20 @@ impl<K: Kernel> BuildCrateOps<K> for Document<K> {
                 })
             }
         })
+    }
+
+    fn build_clashes_json(&self, query: &ClashesQuery) -> Result<Value, ApiError> {
+        let components: Vec<ComponentUid> = match &query.components {
+            Some(given) => given
+                .iter()
+                .map(|c| self.component_by_ref(c))
+                .collect::<Result<_, _>>()?,
+            None => self.assembly().components.iter().map(|c| c.uid).collect(),
+        };
+        let clashes = self.clashes_of(&self.connectors_of(&components));
+        let mut answer = json!({"clashes": [], "warnings": [], "notices": []});
+        add_clashes(self, &mut answer, &clashes);
+        Ok(answer)
     }
 
     fn build_end_caps_json(&self, query: &EndCapsQuery) -> Result<Value, ApiError> {
@@ -1237,7 +1343,11 @@ impl<K: Kernel> BuildCrateOps<K> for Document<K> {
                                    "thread": h.def["thread"]["designation"]})
                         })
                         .collect();
-                    json!({
+                    let clashes: Vec<FastenerClash> = plans
+                        .iter()
+                        .flat_map(|p| p.clashes.iter().cloned())
+                        .collect();
+                    let mut answer = json!({
                         "frame": frame_json(&active.after(&plan.placement)),
                         "place": "junction",
                         "junction": plan.junction.id,
@@ -1259,7 +1369,10 @@ impl<K: Kernel> BuildCrateOps<K> for Document<K> {
                         "leans": plan.leans,
                         "frames": plans.iter().map(|p| frame_json(&active.after(&p.placement)))
                             .collect::<Vec<_>>(),
-                    })
+                    });
+                    // Its fasteners without room (mitcad#3655).
+                    add_clashes(self, &mut answer, &clashes);
+                    answer
                 }
                 Err(e) => problems(e),
             },
@@ -1463,24 +1576,18 @@ impl<K: Kernel> BuildCrateOps<K> for Document<K> {
         let angle = |id: ParamId| params.value(id);
         // End caps (mitcad#2243).
         let caps = self.end_caps();
+        // The members the fasteners' seats are measured on, each once.
+        let members = Members::new(self);
         let parts: Vec<Value> = self
             .build_parts_info()
             .into_iter()
             .map(|info| {
-                let values = info
-                    .def
-                    .as_ref()
-                    .map(|d| mitcad_model::internal::build::part_values(d, params))
-                    .unwrap_or_default();
                 let config = info.config();
-                let designation = info
-                    .source
-                    .as_ref()
-                    .map(|s| mitcad_model::internal::build::designation(s, config.as_deref(), &values));
+                let designation = info.designation(params);
                 let part_number = info
                     .source
                     .as_ref()
-                    .map(|s| mitcad_model::internal::build::part_number(s, config.as_deref()));
+                    .map(|s| mitcad_model::internal::build::part_number(s, info.row.as_deref()));
                 let bound = info.record.bound.iter().find_map(|uid| {
                     let entry = self.feature(*uid)?;
                     let FeatureDef::BoundLength(b) = &entry.def else {
@@ -1505,6 +1612,13 @@ impl<K: Kernel> BuildCrateOps<K> for Document<K> {
                         _ => (false, 0.0),
                     },
                     None => (false, 0.0),
+                };
+                // A connector at a junction sits on its own frames, never on
+                // `end_b`: its Flip is in its record (mitcad#6326).
+                let flip = if info.record.role == BuildRole::Connector && info.record.junction.is_some() {
+                    info.record.connector_flip
+                } else {
+                    flip
                 };
                 let machining: Vec<Value> = self
                     .part_machining(&info)
@@ -1539,7 +1653,7 @@ impl<K: Kernel> BuildCrateOps<K> for Document<K> {
                     "junction": info.record.junction,
                     "from": info.record.from.map(|f| f.as_str()),
                     "machining": machining,
-                    "seating": self.wood_seating_json(&info),
+                    "seating": self.wood_seating_json(&members, &info),
                     // Timber construction (mitcad#478).
                     "kind": info.is_timber().then_some("timber"),
                     "grade": info.record.grade.clone().or_else(|| {
@@ -1646,6 +1760,12 @@ impl<K: Kernel> BuildCrateOps<K> for Document<K> {
                     mitcad_model_build::side_offset(self, info.component).or(ground)
                 );
                 part["ground"] = json!(ground.is_some());
+                // Where the ends `from` names are, in the design
+                // (mitcad#6293).
+                part["from_ends"] = json!(
+                    mitcad_model_build::side_from_ends(self, info.component)
+                        .map(|(a, b)| json!({"a": a, "b": b}))
+                );
                 // A profile placed in parallel (mitcad#2201): the target and
                 // its frame, how it stands across the side, its turn (also
                 // as `rotate`, which its joint does not turn) and whether
@@ -2148,7 +2268,12 @@ trait BuildLocal<K: Kernel> {
 
     /// Physical head-top distance from a wood fastener's unchanged entry
     /// face. Positive is sunk into the member; negative stands proud.
-    fn wood_seating_json(&self, info: &mitcad_model::internal::build::PartInfo) -> Option<Value>;
+    /// The members are looked up in `known`.
+    fn wood_seating_json(
+        &self,
+        known: &Members<'_, K>,
+        info: &mitcad_model::internal::build::PartInfo,
+    ) -> Option<Value>;
 }
 
 impl<K: Kernel> BuildLocal<K> for Document<K> {
@@ -2664,12 +2789,16 @@ impl<K: Kernel> BuildLocal<K> for Document<K> {
         Ok(shapes)
     }
 
-    fn wood_seating_json(&self, info: &mitcad_model::internal::build::PartInfo) -> Option<Value> {
+    fn wood_seating_json(
+        &self,
+        known: &Members<'_, K>,
+        info: &mitcad_model::internal::build::PartInfo,
+    ) -> Option<Value> {
         info.meta.wood.as_ref()?;
         info.record.junction.as_ref()?;
         let joint = info.record.joint?;
-        let entry = self.entry_point(joint)?;
-        let member = self.member(info.component)?;
+        let entry = self.entry_point_in(known, joint)?;
+        let member = known.get(info.component)?;
         let axis = info
             .mounts
             .iter()
@@ -2699,7 +2828,7 @@ impl<K: Kernel> BuildLocal<K> for Document<K> {
             });
         // The junction's members its shaft passes through (mitcad#521).
         let junction = info.record.junction.as_deref().unwrap_or_default();
-        let (met, of) = self.shaft_members(junction, entry, z, distance, tip);
+        let (met, of) = self.shaft_members(known, junction, entry, z, distance, tip);
         Some(json!({"head_top_distance": distance, "tip_distance": tip,
                     "members": met, "of": of}))
     }

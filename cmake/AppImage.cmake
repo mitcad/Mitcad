@@ -66,6 +66,8 @@ install(FILES "${PROJECT_SOURCE_DIR}/LICENSE"
   DESTINATION ${mitcad_doc_dir})
 install(FILES "${PROJECT_SOURCE_DIR}/third_party/fonts/droid-sans/LICENSE.txt"
   DESTINATION ${mitcad_doc_dir}/licenses/droid-sans)
+install(FILES "${PROJECT_SOURCE_DIR}/third_party/fonts/relief-singleline/OFL.txt"
+  DESTINATION ${mitcad_doc_dir}/licenses/relief-singleline)
 # The annotations' technical lettering (mitcad#902): a file of its own in
 # share/mitcad/fonts, loaded at run time (LGPL-3.0 with the font exception).
 if(EXISTS "${PROJECT_SOURCE_DIR}/third_party/fonts/iso-lettering/lettering.ttf")
@@ -97,9 +99,22 @@ install(FILES "${PROJECT_SOURCE_DIR}/third_party/material-properties/LICENSE"
 # SolidCraft's format upgrade steps, adapted for the .solidcraft import (third_party/solidcraft).
 install(FILES "${PROJECT_SOURCE_DIR}/third_party/solidcraft/LICENSE-MIT"
   DESTINATION ${mitcad_doc_dir}/licenses/solidcraft)
+# FieldCraft's volume mesher, the simulation studies' (third_party/fieldcraft, mitcad#2630).
+install(FILES "${PROJECT_SOURCE_DIR}/third_party/fieldcraft/LICENSE-MIT"
+  DESTINATION ${mitcad_doc_dir}/licenses/fieldcraft)
+# faer, the simulation's sparse direct solver, and the algorithms it ported (third_party/faer, mitcad#3331).
+install(FILES "${PROJECT_SOURCE_DIR}/third_party/faer/LICENSE-MIT"
+              "${PROJECT_SOURCE_DIR}/third_party/faer/COPYING.SUITE_SPARSE.AMD.BSD"
+              "${PROJECT_SOURCE_DIR}/third_party/faer/COPYING.SUITE_SPARSE.COLAMD.BSD"
+              "${PROJECT_SOURCE_DIR}/third_party/faer/COPYING.LAPACK.BSD"
+              "${PROJECT_SOURCE_DIR}/third_party/faer/COPYING.EIGEN.MPL2"
+  DESTINATION ${mitcad_doc_dir}/licenses/faer)
 # CADCraft's drafting store, adapted for the drawings' 2D drafting (third_party/cadcraft, mitcad#4734).
 install(FILES "${PROJECT_SOURCE_DIR}/third_party/cadcraft/LICENSE-MIT"
   DESTINATION ${mitcad_doc_dir}/licenses/cadcraft)
+# The trained section model of the aerodynamics studies, compiled in as numbers (third_party/airfoil-model, mitcad#6077).
+install(FILES "${PROJECT_SOURCE_DIR}/third_party/airfoil-model/LICENSE"
+  DESTINATION ${mitcad_doc_dir}/licenses/airfoil-model)
 # QtKeychain, linked statically (cmake/Keychain.cmake).
 install(FILES "${MITCAD_QTKEYCHAIN_LICENSE}" DESTINATION ${mitcad_doc_dir}/licenses/qtkeychain)
 set(mitcad_vcpkg_share "${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}/share")

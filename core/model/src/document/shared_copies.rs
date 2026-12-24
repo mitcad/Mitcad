@@ -32,7 +32,11 @@
 //!   (`links.rs`), so a sketch of a component that projects a sibling's
 //!   edges is the same wherever their parent is placed.
 //!
-//! The others are copied as Make Unique copies them.
+//! The others are copied as Make Unique copies them. What their features
+//! read that is copied with them or shared is what the copied ones read, so
+//! the copies take those results under their own names instead of being
+//! evaluated (mitcad#5920, `recompute/copied.rs`); a feature that reads
+//! something else is evaluated.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
@@ -114,7 +118,8 @@ impl<K: Kernel> Document<K> {
     ) -> Result<(ComponentUid, ComponentCopy), ModelError> {
         let component = self.state.require_occurrence(uid)?.component;
         let shared = self.shareable_below(component, copy_also);
-        self.make_unique_with(uid, &shared)
+        let results = self.last_results();
+        self.make_unique_with(uid, &shared, results)
     }
 
     /// Fills the empty component `into` (already placed) with a copy of
@@ -162,7 +167,8 @@ impl<K: Kernel> Document<K> {
         let source_state = self.state.clone();
         let source_path =
             crate::links::first_path(&source_state.assembly, from, None).map_err(invalid)?;
-        self.apply(|state| {
+        let results = self.last_results();
+        self.apply_taking(results, |state, maps| {
             if let Some(name) = name.filter(|n| !n.trim().is_empty()) {
                 let name = state.free_component_name(name);
                 if let Some(c) = state.assembly.component_mut(into) {
@@ -178,9 +184,11 @@ impl<K: Kernel> Document<K> {
                 &HashMap::new(),
                 &shared,
             )?;
+            state.note_copied_within(&source_state, &source_path, into, &shared, &copy, maps);
             let label = format!("Copy into {}", state.assembly.name(into));
-            Ok((label, copy))
+            Ok((label, ((), copy)))
         })
+        .map(|((), copy)| copy)
     }
 
     /// The components placed below `component` that a copy of it can
@@ -328,7 +336,9 @@ impl<K: Kernel> Document<K> {
                     | Read::Pieces(uid, _)
                     | Read::WallFlange(uid, _)
                     | Read::CornerReliefs(uid, _)
-                    | Read::Condition(uid, _) => reach.note(f.uid, component_of(*uid)),
+                    | Read::Condition(uid, _)
+                    | Read::PartNumbers(uid, _, _) => reach.note(f.uid, component_of(*uid)),
+                    Read::Profiles(read) => reach.note(f.uid, component_of(read.sketch)),
                     Read::Sheet(body, _) | Read::Body(body, _) | Read::PrintBed(body, _) => {
                         reach.note(f.uid, body_component(*body));
                     }
@@ -354,7 +364,8 @@ impl<K: Kernel> Document<K> {
                     | Read::PrintVolume(_)
                     | Read::Table(..)
                     // (Beside the whole assembly's read, mitcad#5464.)
-                    | Read::ListsTargets => {}
+                    | Read::ListsTargets
+                    | Read::PiecesUnlisted => {}
                 }
             }
         }
@@ -371,7 +382,7 @@ impl<K: Kernel> Document<K> {
 /// the recompute cache sees an occurrence of the paths go), but the
 /// result does not depend on them. An occurrence that a link passes
 /// through after the shared part is not among them.
-fn cancelling_placements(
+pub(super) fn cancelling_placements(
     a: &Assembly,
     def: &FeatureDef,
     component: ComponentUid,

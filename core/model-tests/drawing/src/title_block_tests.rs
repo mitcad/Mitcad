@@ -998,3 +998,206 @@ fn a_fields_align_and_label_height_are_drawn_in_every_output() {
     );
     std::fs::remove_dir_all(&dir).ok();
 }
+
+/// The line items drawn for a sheet's title block lines: the block's first
+/// line items, one per line of its layout, without its outline and the
+/// projection symbol's lines drawn after them.
+fn block_lines(answer: &Value) -> Vec<Value> {
+    let count = answer["sheets"][0]["title_block_layout"]["lines"]
+        .as_array()
+        .map_or(0, Vec::len);
+    items(answer, "title-block")
+        .into_iter()
+        .filter(|i| i.get("line").is_some())
+        .take(count)
+        .collect()
+}
+
+#[test]
+fn a_block_line_s_width_pattern_and_pattern_scale_are_kept_and_drawn_everywhere() {
+    // mitcad#6007 (GitHub #1852): a title block line set to Thick, Dashed,
+    // Pattern Scale 2 is drawn so on the sheet, after the design is saved
+    // and read again, in a template saved from the sheet and a drawing
+    // made from it, and in the PDF, the SVG (print) and the DXF; bare
+    // lines draw exactly as before.
+    let mut doc = block();
+    command(&mut doc, json!({"cmd": "add_drawing", "template": "iso"}));
+    let before = drawing(&doc, "D1");
+    let mut layout = before["sheets"][0]["title_block_layout"].clone();
+    // The built-in template's lines are bare: thin and continuous.
+    for l in layout["lines"].as_array().unwrap() {
+        assert!(l.is_array(), "{l}");
+    }
+    let lines_before = block_lines(&before);
+    assert!(!lines_before.is_empty());
+    for l in &lines_before {
+        assert_eq!(l["pen"], "thin", "{l}");
+        assert!(l.get("dash_scale").is_none(), "{l}");
+    }
+    let styled = json!({"points": [0.0, 30.0, 50.0, 30.0], "width": "thick",
+                        "pattern": "dashed", "pattern_scale": 2.0});
+    layout["lines"].as_array_mut().unwrap().push(styled.clone());
+    // A continuous line keeps a scale of its own, drawn without one.
+    let continuous = json!({"points": [0.0, 33.0, 50.0, 33.0], "width": "extra_thick",
+                            "pattern_scale": 3.0});
+    layout["lines"]
+        .as_array_mut()
+        .unwrap()
+        .push(continuous.clone());
+    command(
+        &mut doc,
+        json!({"cmd": "edit_drawing_title_block", "drawing": "D1", "title_block": layout}),
+    );
+    let check_drawn = |answer: &Value| {
+        let sheet = &answer["sheets"][0];
+        let kept = sheet["title_block_layout"]["lines"].as_array().unwrap();
+        let n = kept.len();
+        assert_eq!(kept[n - 2], styled);
+        assert_eq!(kept[n - 1], continuous);
+        assert!(kept[..n - 2].iter().all(Value::is_array), "{kept:?}");
+        let corner = &sheet["title_box"][0];
+        let (x0, y0) = (corner[0].as_f64().unwrap(), corner[1].as_f64().unwrap());
+        let drawn = block_lines(answer);
+        let dashed = drawn
+            .iter()
+            .find(|l| l["pen"] == "dashed_thick")
+            .unwrap_or_else(|| panic!("{drawn:?}"));
+        assert_eq!(dashed["dash_scale"], 2.0);
+        assert_eq!(
+            dashed["line"],
+            json!([[x0, y0 + 30.0], [x0 + 50.0, y0 + 30.0]])
+        );
+        let wide = drawn
+            .iter()
+            .find(|l| l["pen"] == "extra_thick")
+            .unwrap_or_else(|| panic!("{drawn:?}"));
+        assert!(wide.get("dash_scale").is_none(), "{wide}");
+        // The bare lines as before, the frame's and the outline's pen too.
+        let bare: Vec<&Value> = drawn
+            .iter()
+            .filter(|l| l["pen"] != "dashed_thick" && l["pen"] != "extra_thick")
+            .collect();
+        assert_eq!(bare, lines_before.iter().collect::<Vec<_>>());
+        assert_eq!(items(answer, "frame"), items(&before, "frame"));
+        // The outline: the block's first polyline (the projection symbol's
+        // cone is drawn after it, in the same pen).
+        let outline = |answer: &Value| {
+            items(answer, "title-block")
+                .into_iter()
+                .find(|i| i.get("polyline").is_some())
+                .unwrap_or_else(|| panic!("no outline"))
+        };
+        let drawn_outline = outline(answer);
+        assert_eq!(drawn_outline["pen"], "frame", "{drawn_outline}");
+        assert_eq!(drawn_outline, outline(&before));
+    };
+    check_drawn(&drawing(&doc, "D1"));
+    // The pens' dashes the sheet scales.
+    assert_eq!(
+        drawing(&doc, "D1")["sheets"][0]["pens"]["dashed_thick"]["dashes"],
+        json!([3.0, 1.0])
+    );
+
+    // Saved and read again.
+    let saved = doc.to_json();
+    let file: Value = serde_json::from_str(&saved).unwrap();
+    let kept = file["drawings"][0]["sheets"][0]["template"]["title_block"]["lines"]
+        .as_array()
+        .unwrap()
+        .clone();
+    assert!(kept.contains(&styled), "{kept:?}");
+    let loaded = Document::from_json(&saved, MockKernel::default()).unwrap();
+    assert_eq!(loaded.to_json(), saved);
+    check_drawn(&drawing(&loaded, "D1"));
+
+    // Saved as a template, listed with its lines, and a drawing made with it.
+    let project = own_folder("styled-lines");
+    let folder = project.to_string_lossy().into_owned();
+    let saved_template = command(
+        &mut doc,
+        json!({"cmd": "save_drawing_template", "drawing": "D1", "library": "project",
+               "name": "Styled Lines", "project": folder}),
+    );
+    let written = std::fs::read_to_string(saved_template["path"].as_str().unwrap()).unwrap();
+    assert!(written.contains("\"pattern_scale\""), "{written}");
+    let listed = query(
+        &doc,
+        json!({"query": "drawing_templates", "project": folder}),
+    );
+    let mut ours = listed["templates"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|t| t["choice"] == saved_template["choice"])
+        .unwrap_or_else(|| panic!("{listed}"))
+        .clone();
+    assert!(
+        ours["title_block"]["lines"]
+            .as_array()
+            .unwrap()
+            .contains(&styled)
+    );
+    ours.as_object_mut().unwrap().remove("choice");
+    let added = command(&mut doc, json!({"cmd": "add_drawing", "template": ours}));
+    let made = drawing(&doc, added["drawing"].as_str().unwrap());
+    check_drawn(&made);
+
+    // Exported: the PDF's and the SVG's dashes twice as long (3 and 1 mm
+    // of the dashed pen), the DXF's line with its own linetype scale.
+    let dir = own_folder("styled-lines-export");
+    let export = |doc: &mut Document<MockKernel>, name: &str| {
+        let path = dir.join(name);
+        command(
+            doc,
+            json!({"cmd": "export_drawing", "drawing": "D1", "path": path.to_string_lossy()}),
+        );
+        path
+    };
+    let pdf = String::from_utf8_lossy(&std::fs::read(export(&mut doc, "sheet.pdf")).unwrap())
+        .into_owned();
+    assert!(pdf.contains("0.35 w [6 2] 0 d"), "the PDF's scaled dashes");
+    let svg = std::fs::read_to_string(export(&mut doc, "sheet.svg")).unwrap();
+    let dashed = svg
+        .lines()
+        .find(|l| l.starts_with("<line ") && l.contains(r#"stroke-dasharray="6 2""#))
+        .expect("the SVG's dashed line");
+    assert!(dashed.contains(r#"stroke-width="0.35""#), "{dashed}");
+    let dxf = std::fs::read_to_string(export(&mut doc, "sheet.dxf")).unwrap();
+    assert!(
+        dxf.contains("  8\nHIDDEN_THICK\n 48\n2.0\n"),
+        "the DXF's line with its linetype scale"
+    );
+    // The bare thin lines carry none.
+    assert_eq!(dxf.matches("\n 48\n").count(), 1);
+
+    // Refused: a scale of 0 or more than 100, a width or a key it has not.
+    for (line, message) in [
+        (
+            json!({"points": [0, 30, 50, 30], "pattern": "dashed", "pattern_scale": 0}),
+            "pattern scale",
+        ),
+        (
+            json!({"points": [0, 30, 50, 30], "pattern_scale": 101}),
+            "pattern scale",
+        ),
+        (
+            json!({"points": [0, 30, 50, 30], "width": "bold"}),
+            "title block's line",
+        ),
+        (
+            json!({"points": [0, 30, 50, 30], "color": "red"}),
+            "title block's line",
+        ),
+        (json!([0, 30, 50]), "four numbers"),
+    ] {
+        let mut bad = before["sheets"][0]["title_block_layout"].clone();
+        bad["lines"].as_array_mut().unwrap().push(line);
+        let error = refused(
+            &mut doc,
+            json!({"cmd": "edit_drawing_title_block", "drawing": "D1", "title_block": bad}),
+        );
+        assert!(error.contains(message), "{error}");
+    }
+    std::fs::remove_dir_all(&dir).ok();
+    std::fs::remove_dir_all(&project).ok();
+}

@@ -250,3 +250,26 @@ mod sheet_drawn_5682_tests;
 // Views of the assembly a Drawing Only design is for, read from its file
 // without a link back to it (mitcad#5815).
 mod containing_views_5815_tests;
+// A model space view named Model Space View in the Drawings card as in its
+// panel, its own label kept (mitcad#5591).
+mod model_space_view_name_5591_tests;
+// Parametric sketches under a drawing view: true size, styles, hidden
+// hatch boundaries (mitcad#5811).
+mod drawing_sketch_5811_tests;
+// Drafted symbols and plans placed by a point, linked leaders and offsets
+// between a sheet's views (mitcad#5816).
+mod view_links_5816_tests;
+// The editing overlays of an open drawing sketch: its marks, free curves,
+// dragged points and values set in place (mitcad#5832).
+mod drawing_sketch_5832_tests;
+// The design sketch's sketch.* commands and sketch query on a drawing
+// sketch (mitcad#5837).
+mod drawing_sketch_5837_tests;
+// Mass overrides in a drawing's title block (mitcad#6172).
+mod mass_override_6172_tests;
+// A revision table in the frame's upper right corner, and what a refused
+// one says would fit (mitcad#6259).
+mod revision_place_6259_tests;
+// Bodies and components a drawing's view alone hides: this view, all views
+// or all others, shown again, exports, the Bill of Materials (mitcad#6258).
+mod hidden_placements_6258_tests;

@@ -27,7 +27,6 @@ fi
 ui_init "$1" "${2:-ui-macos-surface-patch-curves}"
 UI_TIMEOUT=900
 export MITCAD_TEST_WORK=$UI_OUT/files
-export MITCAD_TEST_STEP_MS=100
 export MITCAD_NO_UPDATE_CHECK=1
 mkdir -p "$MITCAD_TEST_WORK/reported"
 unzip -o -q "$zip" -d "$MITCAD_TEST_WORK/reported" || {

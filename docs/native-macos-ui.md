@@ -101,7 +101,7 @@ Owner decision of 1.11.2026 (mitcad#1056): macOS releases are built with
 `MITCAD_MACOS_NATIVE_UI=ON` and ship both frontends. Every build starts in
 Qt unless something chooses AppKit:
 
-- **Preference:** Settings › General › **Native macOS interface
+- **Preference:** Settings › Appearance › **Native macOS interface
   (experimental)**, off by default (the setting
   `appearance/nativeMacInterface`), with the note *Takes effect when MitCad
   starts again.* It exists only in builds with the AppKit frontend. A
@@ -1263,7 +1263,7 @@ dots) open the group's menu: while folded the commands themselves, then
 File, Edit, View and Tools with their commands as checks, Reset to
 Default and Hide Quick-Access Toolbar (mitcad#1189). A check, the reset or
 the hide changes the shared setting through `QuickAccessSettings` once the
-menu has closed. Settings › Display › Show quick-access toolbar and the
+menu has closed. Settings › Appearance › Show quick-access toolbar and the
 hide are one setting (`quickAccess/visible`): `QuickAccessNotifier` makes
 `refreshNativeActions` hand `setQuickAccess` its `visible`, and a group
 that is not visible is hidden whole, its ⋮ too; the workspace item's
@@ -1303,7 +1303,7 @@ its checked state follows View › Comment Pins. The numbered pins remain
 Qt children of the embedded viewport, above its geometry and below the
 native floating cards. Visual Style pops up the View menu's style commands
 with the current one checked,
-its tooltip naming the current style. Preferences › Display › Show the
+its tooltip naming the current style. Preferences › 3D View › Show the
 navigation bar (`view/navigationBar`) shows and hides it; an open drawing
 hides it with the other cards. The bar's place, tooltips, the buttons' and
 View menu items' checks and the pop-up's entries are logged (`Native

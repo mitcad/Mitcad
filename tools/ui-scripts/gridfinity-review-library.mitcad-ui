@@ -18,6 +18,10 @@
 #      scrolled as Place Component's; closed without a change.
 # A picture that a scroll does not change (the form in sight whole) is set
 # aside by tools/ui-gridfinity-review-look.sh (mitcad#5612).
+# Each picture is taken once the app is idle and what it shows is logged
+# (the tiles' pictures read, the form, the card's rows), a short 300 ms
+# after (mitcad#5989: 800 ms before, 16 times in each of the look's eight
+# variants of this script and the design's).
 expect-ever 'View area' 600
 wait-idle 600
 window-resize ${REVIEW_MAIN_W} ${REVIEW_MAIN_H}
@@ -34,17 +38,22 @@ focus-widget librarySearch
 type 'Gridfinity Bin'
 wait-log '^Library browser selected review-gridfinity/gridfinity-bin: version ' 60
 wait-log '^Library form of review-gridfinity/gridfinity-bin$' 60
+# The tiles' pictures read (the carry case has none): in the picture
+# with their thumbnails, not the loading squares.
+wait-log '^Part picker picture of review-gridfinity/gridfinity-bin.*: [0-9]+x[0-9]+$' 60
+wait-log '^Part picker picture of review-gridfinity/gridfinity-baseplate.*: [0-9]+x[0-9]+$' 60
+wait-log '^Part picker picture of review-gridfinity/gridfinity-drawer.*: [0-9]+x[0-9]+$' 60
 wait-idle
 dialog-resize ${REVIEW_DIALOG_W} ${REVIEW_DIALOG_H}
 wait-idle
-sleep 800
+sleep 300
 screenshot-dialog '${REVIEW_SHOTS}/insert-from-library-${REVIEW_VARIANT}.png'
 # The form scrolled to the Walls heading: the Size and Base sections
 # between the top picture and the lower one (mitcad#5612: in the narrow
 # dialog the top ended at Width and the lower began at Stacking lip).
 dialog-reveal-widget parameterFormHeading_Gridfinity/Walls
 wait-idle
-sleep 800
+sleep 300
 screenshot-dialog '${REVIEW_SHOTS}/insert-from-library-middle-${REVIEW_VARIANT}.png'
 # The details scrolled to their end, the Copy choice in sight: the Walls
 # and Interior sections (mitcad#5577), the designation and the Linked or
@@ -52,7 +61,7 @@ screenshot-dialog '${REVIEW_SHOTS}/insert-from-library-middle-${REVIEW_VARIANT}.
 # picture).
 dialog-reveal-widget libraryCopy
 wait-idle
-sleep 800
+sleep 300
 screenshot-dialog '${REVIEW_SHOTS}/insert-from-library-lower-${REVIEW_VARIANT}.png'
 
 # 2. Insert: Place Component's card with the bin's options.
@@ -69,7 +78,7 @@ wait-log '^Pick places:' 60
 wait-log '^Panel Place Component selecting at shows the accent fill: Selecting.' 30
 expect-widget-property select_at checked true
 wait-idle
-sleep 800
+sleep 300
 screenshot '${REVIEW_SHOTS}/placing-card-${REVIEW_VARIANT}.png'
 # The card scrolled to the Base section's end (Half grid): the Size
 # section's last rows and the Base section with its heading (mitcad#5688:
@@ -77,7 +86,7 @@ screenshot '${REVIEW_SHOTS}/placing-card-${REVIEW_VARIANT}.png'
 # began at Holes).
 reveal-widget parameterFormRow_Half_Grid
 wait-idle
-sleep 800
+sleep 300
 screenshot '${REVIEW_SHOTS}/placing-card-base-${REVIEW_VARIANT}.png'
 # The card scrolled to the Walls section's end (its last row, Floor
 # thickness), then to the Interior section's (the label shelf): the Base,
@@ -86,11 +95,11 @@ screenshot '${REVIEW_SHOTS}/placing-card-base-${REVIEW_VARIANT}.png'
 # half of these pictures were the top one again).
 reveal-widget parameterFormRow_Floor_Thickness
 wait-idle
-sleep 800
+sleep 300
 screenshot '${REVIEW_SHOTS}/placing-card-walls-${REVIEW_VARIANT}.png'
 reveal-widget parameterFormRow_Label
 wait-idle
-sleep 800
+sleep 300
 screenshot '${REVIEW_SHOTS}/placing-card-interior-${REVIEW_VARIANT}.png'
 
 # 3. Height one more on the card, then Place without a pick: dropped in at
@@ -130,19 +139,19 @@ wait-log '^Command Edit Options started$' 30
 wait-log '^Edit Options form of ' 60
 wait-log '^Panel Edit Options OK at ' 30
 wait-idle
-sleep 800
+sleep 300
 screenshot '${REVIEW_SHOTS}/edit-options-card-${REVIEW_VARIANT}.png'
 reveal-widget parameterFormRow_Half_Grid
 wait-idle
-sleep 800
+sleep 300
 screenshot '${REVIEW_SHOTS}/edit-options-card-base-${REVIEW_VARIANT}.png'
 reveal-widget parameterFormRow_Floor_Thickness
 wait-idle
-sleep 800
+sleep 300
 screenshot '${REVIEW_SHOTS}/edit-options-card-walls-${REVIEW_VARIANT}.png'
 reveal-widget parameterFormRow_Label
 wait-idle
-sleep 800
+sleep 300
 screenshot '${REVIEW_SHOTS}/edit-options-card-interior-${REVIEW_VARIANT}.png'
 mark
 focus-main

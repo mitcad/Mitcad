@@ -1,20 +1,22 @@
 // SPDX-License-Identifier: MIT
-//! Multileaders in a `.dwg` written (mitcad#4877): DWG TrueView refuses
-//! a `.dwg` with a multileader as `mitcad-dwg` lays it out, and with its
-//! older form (a leader with its text) too, so an annotative multileader
-//! with its style and its context data at 1:1 and 1:2 is left out of the
-//! `.dwg` of every version, counted and said, and the drawing keeps it;
-//! in R2000 and R2004 the `.dxf` has it as the format's older equivalent,
-//! a leader with its arrowhead and hook line and the multiline text it
+//! Multileaders in a `.dwg` written (mitcad#4877): an annotative
+//! multileader with its style and its context data at 1:1 and 1:2 comes
+//! back from R2007 with all of it; from R2010 on, whose layout of one is
+//! not checked against another program's drawing, it is left out of the
+//! `.dwg`, counted and said, and the drawing keeps it; in R2000 and R2004
+//! the `.dxf` and the `.dwg` have it as the format's older equivalent, a
+//! leader with its arrowhead and hook line and the multiline text it
 //! points from, each naming the other.
 
 use mitcad_dwg::Version;
 use mitcad_dwg::from_dxf::VERSIONS;
 
+use super::probe_file_tests::keep;
 use super::{read, write};
 use crate::dxf::WriteOptions;
 use crate::entity::EntityKind;
 use crate::handle::Handle;
+use crate::kinds::MLeaderContent;
 use crate::space::{Drafting, SpaceId};
 
 /// The multileader's kinds: none kept as stored from a `.dwg`.
@@ -116,30 +118,60 @@ fn drawing() -> Drafting {
     d
 }
 
-/// With `MITCAD_DXF_PROBE_DIR` set, a file written (and the DXF it was
-/// written from) is kept there under `4877/` for a strict reader's check.
-fn keep(name: &str, d: &Drafting, v: Version, bytes: &[u8]) {
-    if let Some(dir) = std::env::var_os("MITCAD_DXF_PROBE_DIR") {
-        let dir = std::path::PathBuf::from(dir).join("4877");
-        std::fs::create_dir_all(&dir).unwrap();
-        std::fs::write(dir.join(format!("{name}-{}.dwg", v.name())), bytes).unwrap();
-        let options = WriteOptions {
-            version: crate::dxf::DxfVersion::of_code(v.id()),
-            ..WriteOptions::default()
-        };
-        let text = crate::dxf::write_bytes(d, &options);
-        std::fs::write(dir.join(format!("{name}-{}.dxf", v.name())), text).unwrap();
+/// The annotative multileader comes back from R2007: its text, style and
+/// leader, both its scales each with its context data object (the one
+/// made at 1:2 holding its text whole), nothing of it left out or kept as
+/// stored.
+#[test]
+fn an_annotative_multileader_comes_back_from_r2007() {
+    let d = drawing();
+    let v = Version::R2007;
+    let written = write(&d, &WriteOptions::default(), Some(v)).unwrap();
+    keep("mleader-annotative", &d, v, &written.bytes);
+    let back = read(&written.bytes).unwrap();
+    assert_eq!(back.failed, 0, "{:?}", back.warnings);
+    for kind in KINDS {
+        let left = &written.left_out;
+        assert!(!left.contains_key(kind), "{left:?}");
+        assert!(!back.kept.contains_key(kind), "{kind} kept");
+    }
+    let e = &back.dxf.drafting;
+    let m = e.model.get(Handle(0xA2)).expect("the multileader");
+    let EntityKind::MLeader(ml) = &m.kind else {
+        panic!("{:?}", m.kind);
+    };
+    assert_eq!(ml.style, Handle(0xB1));
+    let styles = &e.tables.mleader_styles;
+    assert!(styles.iter().any(|s| s.handle == Handle(0xB1)), "its style");
+    match &ml.content {
+        MLeaderContent::Text { text, .. } => assert_eq!(text, "Note"),
+        other => panic!("{other:?}"),
+    }
+    assert_eq!(ml.leaders.len(), 1);
+    let a = m.common.annotative.as_ref().expect("annotative");
+    let names: Vec<&str> = a.scales.iter().map(|r| r.scale.name.as_str()).collect();
+    assert_eq!(names, ["1:1", "1:2"]);
+    for r in &a.scales {
+        let o = e.objects.get(r.context).expect("its context data");
+        assert_eq!(o.kind, "ACDB_MLEADEROBJECTCONTEXTDATA_CLASS");
+        assert!(
+            o.groups.iter().any(|g| g.0 == 304 && g.1 == "Note"),
+            "{}: {:?}",
+            r.scale.name,
+            o.groups
+        );
     }
 }
 
-/// The annotative multileader is left out of the `.dwg` of every version,
+/// The annotative multileader is left out of the `.dwg` of R2010 on,
 /// counted and said ([`mitcad_dwg::from_dxf::REFUSED`]), not as a leader
 /// either, nor its context data; the file reads, the drawing keeps it.
+/// R2000 and R2004 have it as its older form (the test after this one).
 #[test]
-fn an_annotative_multileader_is_left_out_of_every_dwg() {
+fn an_annotative_multileader_is_left_out_of_the_dwg_from_r2010_on() {
     let d = drawing();
     let before = d.clone();
-    for v in VERSIONS {
+    for v in VERSIONS.into_iter().filter(|v| *v >= Version::R2010) {
         let written =
             write(&d, &WriteOptions::default(), Some(v)).unwrap_or_else(|e| panic!("{v}: {e}"));
         assert_eq!(written.version, v);
@@ -218,9 +250,12 @@ fn older_form(e: &Drafting, v: &str) {
     assert!(text.common.annotative.is_none(), "{v}");
 }
 
-/// In R2000 and R2004 the `.dxf` has the multileader as its older
-/// equivalent, counted, nothing of it left out; the `.dwg` leaves it out,
-/// not as a leader either; the drawing itself keeps its multileader.
+/// In R2000 and R2004, which have no multileaders, the `.dxf` and the
+/// `.dwg` have the multileader as its older equivalent, counted, nothing
+/// of it left out: a leader with its arrowhead and hook line and the
+/// multiline text it points from, each naming the other (the `.dwg` so
+/// since DWG TrueView opened the `mleader-older-*` probes, mitcad#4877);
+/// the drawing itself keeps its multileader.
 #[test]
 fn r2000_and_r2004_have_the_multileader_as_a_leader_with_its_text() {
     let d = drawing();
@@ -229,15 +264,26 @@ fn r2000_and_r2004_have_the_multileader_as_a_leader_with_its_text() {
         let written =
             write(&d, &WriteOptions::default(), Some(v)).unwrap_or_else(|e| panic!("{v}: {e}"));
         keep("mleader", &d, v, &written.bytes);
-        assert_eq!(
-            written.left_out.get("MULTILEADER"),
-            Some(&1),
+        // Nothing of the multileader is left out. R2004's `.dxf` also
+        // has the multileader style, which that version has no use for
+        // and the `.dwg` leaves out, said, as the probed `mleader-older`
+        // file of R2004 had it left out too.
+        assert!(
+            written.left_out.keys().all(|k| k == "MLEADERSTYLE"),
             "{v}: {:?}",
             written.left_out
         );
+        assert!(
+            !written
+                .warnings
+                .iter()
+                .any(|w| w.contains(mitcad_dwg::from_dxf::REFUSED)),
+            "{v}: {:?}",
+            written.warnings
+        );
         let back = read(&written.bytes).unwrap_or_else(|e| panic!("{v}: {e}"));
         assert_eq!(back.failed, 0, "{v}: {:?}", back.warnings);
-        no_multileader(&back.dxf.drafting, &format!("{v} .dwg"));
+        older_form(&back.dxf.drafting, &format!("{v} .dwg"));
         // The `.dxf` of the version.
         let version = crate::dxf::DxfVersion::of_code(v.id());
         let options = WriteOptions {
@@ -248,11 +294,10 @@ fn r2000_and_r2004_have_the_multileader_as_a_leader_with_its_text() {
         let back = crate::dxf::read(&text).unwrap_or_else(|e| panic!("{v}: {e}"));
         assert!(back.defects.is_empty(), "{v}: {:?}", back.defects);
         older_form(&back.drafting, &format!("{v} .dxf"));
-        // The older form's groups written as a `.dwg` (the leader with the
-        // fields the specification gives after its hook line from R2000):
-        // the leader and its text come back. Kept as `mleader-older-*`
-        // for the strict reader's probe, which decides whether the `.dwg`
-        // writes it in place of leaving the multileader out.
+        // The older form's groups written as a `.dwg` by `mitcad-dwg`
+        // alone (the leader with the fields the specification gives after
+        // its hook line from R2000): the leader and its text come back.
+        // Kept as `mleader-older-*` for the strict reader's probe.
         let pairs = mitcad_dxf::tokenize(&text).unwrap_or_else(|e| panic!("{v}: {e}"));
         let older = mitcad_dwg::from_dxf::write(&pairs, &mitcad_dwg::from_dxf::Options::new(v))
             .unwrap_or_else(|e| panic!("{v}: {e}"));

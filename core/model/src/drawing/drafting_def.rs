@@ -31,6 +31,7 @@
 //!   [`DrawingDrafting::read_chunks`]); version control adds those files
 //!   with the design (`drafting_references`).
 
+use std::collections::HashSet;
 use std::f64::consts::TAU;
 use std::fmt;
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -43,6 +44,7 @@ use mitcad_drafting::entity::{
 };
 use mitcad_drafting::layers::resolve;
 use mitcad_drafting::outline::Outline;
+use mitcad_drafting::render::faded_on_screen;
 use mitcad_drafting::save::{ChunkStore, FileError, SaveCache, SavedDrafting};
 use mitcad_drafting::{
     Attached, Drafting, DrawingUnits, Handle, RawGroup, Rect, SpaceId, Store, Tables, XData,
@@ -296,6 +298,9 @@ fn pattern_linetype(pattern: PenPattern) -> &'static str {
         PenPattern::Dashed => "DASHED",
         PenPattern::Chain => "CENTER",
         PenPattern::Phantom => "PHANTOM",
+        // A drawing sketch's patterns (mitcad#5811).
+        PenPattern::Dotted => "DOT",
+        PenPattern::DashDotted => "DASHDOT",
     }
 }
 
@@ -694,6 +699,28 @@ impl Drawing {
             .collect()
     }
 
+    /// The numbers of what the screen draws faded on a sheet
+    /// (mitcad#6137): what its paper space has on a locked layer and, while
+    /// a block or an external reference is edited in place there,
+    /// everything beside it. Plots and exports draw it as it is.
+    pub fn sheet_sketch_faded(&self, si: usize) -> HashSet<u32> {
+        let (Some(paper), Some(d)) = (self.paper(si), self.drafting.get()) else {
+            return HashSet::new();
+        };
+        let space = SpaceId::Paper(self.sheets[si].paper.clone().unwrap_or_default());
+        // Mostly nothing is: no entity looked at.
+        let edited = d.tables.block_edit.as_ref();
+        if !edited.is_some_and(|e| e.space() == space) && !d.tables.layers.iter().any(|l| l.locked)
+        {
+            return HashSet::new();
+        }
+        paper
+            .iter()
+            .filter(|e| faded_on_screen(&d.tables, &space, e))
+            .filter_map(|e| u32::try_from(e.handle.0).ok())
+            .collect()
+    }
+
     /// The sheet's own item of this number, if it has one.
     pub fn sheet_sketch_item(&self, si: usize, id: u32) -> Option<SketchItem> {
         let d = self.drafting.get()?;
@@ -820,9 +847,11 @@ impl Drawing {
     /// (mitcad#4734): the lines, arcs, texts and hatches its sheets kept
     /// themselves go into their paper spaces, each with its number as its
     /// handle; a model space viewport's own scale goes into its subject;
-    /// the paper spaces of sheets that are gone are dropped. Nothing is
-    /// copied when nothing is to change.
+    /// the paper spaces of sheets that are gone are dropped; a model space
+    /// view without a number gets one (mitcad#6105). Nothing is copied when
+    /// nothing is to change.
     pub fn upgrade_drafting(&mut self) -> Result<(), String> {
+        self.number_model_space_views();
         // Items a sheet may not keep stay where they are, so that the
         // drawing's check refuses them as before.
         let movable = self

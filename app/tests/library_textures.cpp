@@ -81,7 +81,8 @@ QByteArray jpeg(const QColor& color) {
 // into the texture cache, as the real ones keep their files.
 class FakeSource : public TextureSource {
 public:
-  FakeSource(QString sourceId, int* fetches) : m_id(std::move(sourceId)), m_fetches(fetches) {}
+  FakeSource(QString sourceId, int* fetches, const bool* height)
+      : m_id(std::move(sourceId)), m_fetches(fetches), m_height(height) {}
 
   QString id() const override { return m_id; }
   QString name() const override { return m_id; }
@@ -108,8 +109,12 @@ public:
       QColor color;
     } images[] = {{"base_color", "diff.jpg", QColor(110, 74, 48)},
                   {"normal", "nor_gl.jpg", QColor(128, 128, 255)},
-                  {"roughness", "rough.jpg", QColor(140, 140, 140)}};
+                  {"roughness", "rough.jpg", QColor(140, 140, 140)},
+                  {"displacement", "disp.jpg", QColor(90, 90, 90)}};
     for (const auto& image : images) {
+      if (!*m_height && QLatin1String(image.map) == QLatin1String("displacement")) {
+        continue;
+      }
       const QString path = folder + QLatin1Char('/') + asset.id + QLatin1Char('_') + QLatin1String(image.file);
       QFile file(path);
       CHECK(file.open(QIODevice::WriteOnly));
@@ -122,6 +127,7 @@ public:
 private:
   QString m_id;
   int* m_fetches;
+  const bool* m_height; // whether the sets have a height image
 };
 
 QJsonObject look(const QString& id, const QString& name, const QString& source, const QString& asset,
@@ -141,6 +147,8 @@ QJsonObject look(const QString& id, const QString& name, const QString& source, 
                        {QStringLiteral("rotation"), rotation},
                        {QStringLiteral("projection"), projection},
                        {QStringLiteral("bytes"), bytes},
+                       {QStringLiteral("amount"), 0.3},
+                       {QStringLiteral("height_image"), false},
                        {QStringLiteral("embedded"), embedded}}}};
 }
 
@@ -176,6 +184,7 @@ struct Machine {
   QString askedName;
   qint64 askedBytes = 0;
   int fetches = 0;
+  bool height = true;
   QString design = QStringLiteral("design 1");
   QStringList embedded;
   QJsonObject lastTexture;
@@ -197,7 +206,7 @@ struct Machine {
     host.status = [](const QString&) {};
     host.loadSettings = [this] { return settings; };
     host.saveSettings = [this](const TextureSettings& saved) { settings = saved; };
-    host.makeSource = [this](const QString& id) { return std::make_unique<FakeSource>(id, &fetches); };
+    host.makeSource = [this](const QString& id) { return std::make_unique<FakeSource>(id, &fetches, &height); };
     host.mayAsk = [this] { return mayAsk; };
     return host;
   }
@@ -242,6 +251,10 @@ void flowTests() {
   CHECK(!texture.value(QStringLiteral("normal")).toObject().value(QStringLiteral("data")).toString().isEmpty());
   CHECK(!texture.value(QStringLiteral("roughness")).toObject().value(QStringLiteral("data")).toString().isEmpty());
   CHECK(texture.value(QStringLiteral("projection")).toString() == QStringLiteral("grain"));
+  // The height image with the depth of its relief (mitcad#6169).
+  const QJsonObject height = texture.value(QStringLiteral("displacement")).toObject();
+  CHECK(!height.value(QStringLiteral("data")).toString().isEmpty());
+  CHECK(height.value(QStringLiteral("amount")).toDouble() == 0.3);
   CHECK(std::abs(texture.value(QStringLiteral("rotation")).toDouble() - kQuarterTurn) < 1e-9);
   CHECK(texture.value(QStringLiteral("size")).toArray() == (QJsonArray{1800.0, 1800.0}));
   const QJsonObject source = texture.value(QStringLiteral("source")).toObject();
@@ -251,7 +264,7 @@ void flowTests() {
   CHECK(source.value(QStringLiteral("license")).toString() == QStringLiteral("CC0-1.0"));
   // The cache keeps a note of the set.
   const LibraryTextureSet walnut = libraryTextureSetOf(appearances().at(0).toObject());
-  CHECK(readLibraryCache(walnut).maps.size() == 3);
+  CHECK(readLibraryCache(walnut).maps.size() == 4);
   CHECK(!textures.fetching(QStringLiteral("wood_walnut")));
   CHECK(textures.failure(QStringLiteral("wood_walnut")).isEmpty());
 
@@ -314,6 +327,50 @@ void refusalTests() {
   CHECK(machine.embedded == QStringList{QStringLiteral("copper")});
 }
 
+// Print Appearance asks for the height image (mitcad#6169): a set fetched
+// before without it is fetched again, by the same consent; a set from the
+// cache that has it is embedded at once.
+void heightImageTests() {
+  Machine machine;
+  machine.height = false; // a set of the time before
+  LibraryTextures textures(machine.host());
+  const LibraryTextureSet walnut = libraryTextureSetOf(appearances(true).at(0).toObject());
+  CHECK(walnut.embedded);
+  CHECK(!walnut.heightImage);
+  CHECK(walnut.amount == 0.3);
+  textures.fetchNow(walnut);
+  waitFor([&] { return machine.embedded.size() == 1; });
+  CHECK(readLibraryCache(walnut).maps.size() == 3);
+  machine.height = true;
+  textures.fetchHeightImage(walnut, false);
+  CHECK(textures.fetching(QStringLiteral("wood_walnut")));
+  waitFor([&] { return machine.embedded.size() == 2; });
+  CHECK(machine.fetches == 2);
+  CHECK(machine.asked == 1);
+  CHECK(machine.lastTexture.contains(QStringLiteral("displacement")));
+  CHECK(textures.failure(QStringLiteral("wood_walnut")).isEmpty());
+  // In another design: from the cache.
+  machine.design = QStringLiteral("design 2");
+  textures.fetchHeightImage(walnut, false);
+  waitFor([&] { return machine.embedded.size() == 3; });
+  CHECK(machine.fetches == 2);
+  // A design that has it needs nothing.
+  LibraryTextureSet whole = walnut;
+  whole.heightImage = true;
+  textures.fetchHeightImage(whole, true);
+  settle();
+  CHECK(machine.embedded.size() == 3);
+  // A source without one: said once, not tried again by itself.
+  machine.height = false;
+  const LibraryTextureSet steel = libraryTextureSetOf(appearances().at(1).toObject());
+  textures.fetchHeightImage(steel, false);
+  waitFor([&] { return machine.embedded.size() == 4; });
+  CHECK(!textures.failure(QStringLiteral("steel_satin")).isEmpty());
+  textures.fetchHeightImage(steel, false);
+  settle();
+  CHECK(machine.fetches == 3);
+}
+
 void testRunTests() {
   // In a UI test run a look set asks nothing by itself.
   Machine machine;
@@ -338,6 +395,8 @@ int libraryTexturesTests() {
   flowTests();
   qputenv("MITCAD_TEXTURES_DIR", dir.filePath(QStringLiteral("refusal")).toUtf8());
   refusalTests();
+  qputenv("MITCAD_TEXTURES_DIR", dir.filePath(QStringLiteral("height-image")).toUtf8());
+  heightImageTests();
   qputenv("MITCAD_TEXTURES_DIR", dir.filePath(QStringLiteral("test-run")).toUtf8());
   testRunTests();
   if (previous.isNull()) {

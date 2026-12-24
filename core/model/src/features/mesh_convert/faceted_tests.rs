@@ -361,15 +361,9 @@ fn a_closed_mesh_keeps_its_topology_where_close_corners_are_not_joined() {
     assert_eq!(b.vertices.len(), 8);
 }
 
-/// A cluster of seven corners within 0.025 mm of each other on the cube's
-/// top (mitcad#3339): the nearest-vertex weld at 0.01 mm leaves an edge on
-/// more than two triangles. The closed mesh keeps its topology: four of
-/// its edges no longer than 0.01 mm collapse (each vertex moves at most
-/// that far), the others stay, and the cube converts with 6 faces and its
-/// volume. With a triangle of the bottom gone the mesh is open, and is
-/// refused as before with the weld's counts.
-#[test]
-fn short_edges_of_a_closed_mesh_collapse_and_an_open_one_is_refused() {
+/// The cube with seven corners within 0.025 mm of each other on its top,
+/// four of the edges between them to collapse at 0.01 mm.
+fn cube_with_short_edges() -> TriangleMesh {
     let cluster = [
         [5.008, 5.009],
         [4.995, 4.988],
@@ -397,7 +391,19 @@ fn short_edges_of_a_closed_mesh_collapse_and_an_open_one_is_refused() {
         [12, 9, 11],
         [4, 12, 14],
     ];
-    let cube = cube_with_cluster(&cluster, &top);
+    cube_with_cluster(&cluster, &top)
+}
+
+/// A cluster of seven corners within 0.025 mm of each other on the cube's
+/// top (mitcad#3339): the nearest-vertex weld at 0.01 mm leaves an edge on
+/// more than two triangles. The closed mesh keeps its topology: four of
+/// its edges no longer than 0.01 mm collapse (each vertex moves at most
+/// that far), the others stay, and the cube converts with 6 faces and its
+/// volume. With a triangle of the bottom gone the mesh is open, and is
+/// refused as before with the weld's counts.
+#[test]
+fn short_edges_of_a_closed_mesh_collapse_and_an_open_one_is_refused() {
+    let cube = cube_with_short_edges();
     let faceted = faceted_solid(&cube, 0.01, DEFAULT_ANGLE).unwrap();
     assert_eq!(faceted.welded, 4);
     assert_eq!(faceted.duplicates, 0);
@@ -992,7 +998,8 @@ fn four_corners_near_one_line_are_not_split_back_and_forth() {
         [1.5, -0.004, 0.0],
     ];
     let mut triangles = [[0, 1, 2], [1, 0, 3]];
-    let removed = super::faceted::remove_slivers(&points, &mut triangles, 0.01);
+    let removed =
+        super::faceted::remove_slivers(&points, &mut triangles, 0.01, DEFAULT_ANGLE.cos());
     assert_eq!(removed, 0);
     assert_eq!(triangles, [[0, 1, 2], [1, 0, 3]]);
 }
@@ -1676,4 +1683,364 @@ fn repair_mesh_mends_a_one_sided_mesh_body_and_convert_mesh_says_why_it_cannot()
         .to_string();
     assert!(error.contains("the mesh cannot be oriented"), "{error}");
     assert!(error.contains("Repair Mesh"), "{error}");
+}
+
+// Repair Mesh's fill, welded again at its tolerance (mitcad#5980).
+
+/// A small tetrahedron of edges 0.012 to 0.022 with two of its faces
+/// missing (a hole of four edges whose two diagonals are edges of the
+/// mesh), touching at two corners a long tetrahedron with one face missing
+/// (a hole about 8.6 across); each corner of the small one lies more than
+/// 0.01 from the others, the hole's centre within 0.0064 of two of them.
+fn small_hole_beside_a_large_one() -> TriangleMesh {
+    let (a, b, c, d) = (0, 1, 2, 3);
+    let (e, f) = (4, 5);
+    TriangleMesh {
+        vertices: vec![
+            [0.0, 0.0, 0.0],
+            [0.006, 0.011, 0.004],
+            [0.012, 0.0, 0.0],
+            [0.006, -0.011, 0.004],
+            [0.006, 0.0, -5.0],
+            [0.006, 5.0, 2.0],
+        ],
+        // The small tetrahedron's faces along b-d, and the long one's but
+        // c-e-f, all facing out.
+        triangles: vec![[a, d, b], [b, d, c], [a, e, c], [a, c, f], [a, f, e]],
+    }
+}
+
+/// The crowded edges of a Repair Mesh result (mitcad#5980): no free ear
+/// closes the small hole, so the fill made a fan to its centre, which lay
+/// within the weld tolerance of two corners; Convert Mesh's weld at the
+/// same tolerance joined it to one of them, and the fan from there lay on
+/// the diagonal the mesh already had: an edge of four triangles, refused as
+/// open and not manifold. Now no centre is made within the tolerance of a
+/// vertex; with no fan from a corner free the hole is left open and said,
+/// and Faceted solid finds the mesh open only, with the edges Repair Mesh
+/// said it left. The large hole left open is said with its width, and a
+/// Largest Hole of that fills it; at a finer weld both holes are filled.
+#[test]
+fn repair_mesh_makes_no_fan_centre_that_its_own_weld_would_join_to_a_corner() {
+    use crate::mesh_tools::repair::{RepairOptions, repair};
+    let mesh = small_hole_beside_a_large_one();
+    let options = RepairOptions {
+        tolerance: 0.01,
+        max_hole: Some(1.0),
+    };
+    let (fixed, report) = repair(&mesh, &options).unwrap();
+    assert_eq!(report.welded, 0, "{report:?}");
+    assert_eq!(report.non_manifold, 0, "{report:?}");
+    // The corners where the two touch, separated again after the fill.
+    assert_eq!(report.split, 2, "{report:?}");
+    assert_eq!(report.flipped, 0, "{report:?}");
+    assert_eq!(report.holes_filled, 0, "{report:?}");
+    assert_eq!(report.holes_too_small, 1, "{report:?}");
+    assert_eq!(report.holes_left, 1, "{report:?}");
+    assert!(
+        (report.widest_left - 74.000_036_f64.sqrt()).abs() < 1e-9,
+        "{report:?}"
+    );
+    assert_eq!(report.unclosed_edges, 0, "{report:?}");
+    assert_eq!(report.open_edges, 7, "{report:?}");
+    assert_eq!(fixed.triangles.len(), mesh.triangles.len());
+    let lines = report.describe();
+    for line in [
+        "1 hole too small to fill at the weld tolerance was left open",
+        "1 hole larger than the size to fill was left open",
+        "The widest hole left open is 8.603 mm across: a Largest Hole of at least that fills it",
+        "Edges of one triangle only left in the mesh: 7",
+    ] {
+        assert!(lines.iter().any(|l| l == line), "{line}: {lines:?}");
+    }
+    let error = faceted_solid(&fixed, options.tolerance, DEFAULT_ANGLE).unwrap_err();
+    assert!(
+        error.starts_with(
+            "the mesh is open (it has holes) after welding within 0.01 mm: edges of one \
+             triangle only: 7;"
+        ),
+        "{error}"
+    );
+    assert!(!error.contains("more than two triangles"), "{error}");
+    assert!(
+        error.ends_with("Repair Mesh with Fill Holes closes holes up to its Largest Hole across"),
+        "{error}"
+    );
+
+    // A Largest Hole of the width said fills the large hole; the small one
+    // stays open at this weld, and is all Faceted solid finds open.
+    let wider = RepairOptions {
+        max_hole: Some(8.603),
+        ..options
+    };
+    let (fixed, report) = repair(&mesh, &wider).unwrap();
+    assert_eq!(report.holes_filled, 1, "{report:?}");
+    assert_eq!(report.holes_left, 0, "{report:?}");
+    assert_eq!(report.holes_too_small, 1, "{report:?}");
+    assert_eq!(report.open_edges, 4, "{report:?}");
+    let error = faceted_solid(&fixed, wider.tolerance, DEFAULT_ANGLE).unwrap_err();
+    assert!(error.contains("edges of one triangle only: 4;"), "{error}");
+    assert!(!error.contains("more than two triangles"), "{error}");
+
+    // At a weld finer than the small hole, its fan's centre is made: both
+    // holes are filled, every edge on two triangles.
+    let (fine, report) = repair(&mesh, &REPAIR).unwrap();
+    assert_eq!(report.holes_filled, 2, "{report:?}");
+    assert_eq!(report.holes_too_small, 0, "{report:?}");
+    assert_eq!(report.open_edges, 0, "{report:?}");
+    assert_eq!(fine.vertices.len(), mesh.vertices.len() + 2 + 1);
+    assert_eq!(open_and_crowded_when_welded(&fine), (0, 0));
+}
+
+/// A triangle standing alone beside a closed box, touching it at a corner
+/// (mitcad#5980): Repair Mesh removes it rather than fill its rim. The
+/// fill was the same triangle the other way round, two triangles on three
+/// points, which Faceted solid's weld leaves as the one triangle with its
+/// three edges open, while Repair Mesh had counted none open. The repaired
+/// box converts.
+#[test]
+fn repair_mesh_removes_a_triangle_standing_alone_rather_than_fill_its_rim() {
+    use crate::mesh_tools::repair::repair;
+    let lone = TriangleMesh {
+        vertices: vec![[10.0, 10.0, 10.0], [15.0, 10.0, 12.0], [10.0, 15.0, 12.0]],
+        triangles: vec![[0, 1, 2]],
+    };
+    let mesh = joined(&[cuboid([0.0; 3], [10.0; 3]), lone]);
+    let (fixed, report) = repair(&mesh, &REPAIR).unwrap();
+    assert_eq!(report.lone, 1, "{report:?}");
+    assert_eq!(report.holes_filled, 0, "{report:?}");
+    assert_eq!(report.holes_left, 0, "{report:?}");
+    assert_eq!(report.open_edges, 0, "{report:?}");
+    assert_eq!(fixed.triangles.len(), 12);
+    assert_eq!(fixed.vertices.len(), 8);
+    let lines = report.describe();
+    assert!(
+        lines
+            .iter()
+            .any(|l| l
+                == "Removed 1 triangle standing alone (none of its edges on another triangle)"),
+        "{lines:?}"
+    );
+    assert_eq!(open_and_crowded_when_welded(&fixed), (0, 0));
+    let faceted = faceted_solid(&fixed, 0.001, DEFAULT_ANGLE);
+    assert!(faceted.is_ok(), "{:?}", faceted.err());
+}
+
+// Repair Mesh on walls thinner than its weld (mitcad#6190).
+
+/// A mesh closed as it is that the nearest-vertex weld would make not
+/// manifold (as the walls thinner than the weld of a reported design):
+/// Repair Mesh keeps its topology, as Faceted solid does. It tore the mesh
+/// open before (triangles taken out at the edge of more than two, the holes
+/// that left filled or, larger than Largest Hole, left open). Now only the
+/// four short edges collapse, no hole is made and the cube converts.
+#[test]
+fn repair_mesh_keeps_a_closed_mesh_closed_where_its_weld_would_tear_it() {
+    use crate::mesh_tools::repair::{RepairOptions, repair};
+    for max_hole in [None, Some(10.0)] {
+        let options = RepairOptions {
+            tolerance: 0.01,
+            max_hole,
+        };
+        let cube = cube_with_short_edges();
+        let (fixed, report) = repair(&cube, &options).unwrap();
+        assert_eq!(report.welded, 4, "{report:?}");
+        assert_eq!(report.degenerate, 8, "{report:?}");
+        assert_eq!(report.duplicate, 0, "{report:?}");
+        assert_eq!(report.non_manifold, 0, "{report:?}");
+        assert_eq!(report.holes_filled, 0, "{report:?}");
+        assert_eq!(report.flat, 0, "{report:?}");
+        assert_eq!(report.open_edges, 0, "{report:?}");
+        assert_eq!(fixed.vertices.len(), cube.vertices.len() - 4);
+        assert_eq!(fixed.triangles.len(), cube.triangles.len() - 8);
+        assert_eq!(open_and_crowded_when_welded(&fixed), (0, 0));
+        let faceted = faceted_solid(&fixed, 0.01, DEFAULT_ANGLE).unwrap();
+        assert_eq!(faceted.shells, 1);
+        assert_eq!(faceted.boundary.faces.len(), 6);
+        assert!((faceted.volume - 1000.0).abs() < 1e-9, "{}", faceted.volume);
+    }
+}
+
+/// A foil 5 x 5 and 0.002 thick from `x` on, its top's diagonal across the
+/// bottom's: welded at 0.01 mm its sides go and two layers of two triangles
+/// are left, a closed piece of four triangles without volume (as the weld
+/// pinched twelve off a reported design).
+fn foil(x: f64) -> TriangleMesh {
+    let mut foil = cuboid([x, 0.0, 0.0], [x + 5.0, 5.0, 0.002]);
+    assert_eq!(foil.triangles[2..4], [[4, 5, 7], [4, 7, 6]]);
+    foil.triangles[2] = [4, 5, 6];
+    foil.triangles[3] = [5, 7, 6];
+    foil
+}
+
+/// Pieces the weld pressed flat beside a cube: Convert Mesh's refusal says
+/// how many pieces have no volume and names Repair Mesh, which removes them
+/// and says how many, and the cube converts. A mesh of nothing else is left
+/// as it is by Repair Mesh, and refused as a whole.
+#[test]
+fn repair_mesh_removes_flat_pieces_without_volume_and_convert_mesh_counts_them() {
+    use crate::mesh_tools::repair::{RepairOptions, repair};
+    let options = RepairOptions {
+        tolerance: 0.01,
+        max_hole: Some(10.0),
+    };
+    let cube = cuboid([0.0; 3], [10.0; 3]);
+    for (mesh, count, refusal, line) in [
+        (
+            joined(&[cube.clone(), foil(20.0)]),
+            1,
+            "1 piece of the mesh encloses no volume",
+            "Removed 1 flat piece with nothing inside",
+        ),
+        (
+            joined(&[cube.clone(), foil(20.0), foil(30.0)]),
+            2,
+            "2 pieces of the mesh enclose no volume",
+            "Removed 2 flat pieces with nothing inside",
+        ),
+    ] {
+        let error = faceted_solid(&mesh, 0.01, DEFAULT_ANGLE).unwrap_err();
+        assert!(error.starts_with(refusal), "{error}");
+        assert!(error.contains("Repair Mesh removes such"), "{error}");
+        let (fixed, report) = repair(&mesh, &options).unwrap();
+        assert_eq!(report.flat, count, "{report:?}");
+        assert_eq!(report.holes_filled, 0, "{report:?}");
+        assert_eq!(report.open_edges, 0, "{report:?}");
+        assert_eq!((fixed.vertices.len(), fixed.triangles.len()), (8, 12));
+        let lines = report.describe();
+        assert!(lines.iter().any(|l| l == line), "{lines:?}");
+        let faceted = faceted_solid(&fixed, 0.01, DEFAULT_ANGLE).unwrap();
+        assert_eq!(faceted.shells, 1);
+        assert!((faceted.volume - 1000.0).abs() < 1e-9, "{}", faceted.volume);
+    }
+
+    let (alone, report) = repair(&foil(0.0), &options).unwrap();
+    assert_eq!(report.flat, 0, "{report:?}");
+    assert_eq!(alone.triangles.len(), 4);
+    let error = faceted_solid(&alone, 0.01, DEFAULT_ANGLE).unwrap_err();
+    assert!(
+        error.starts_with("the mesh encloses no volume: each of its pieces"),
+        "{error}"
+    );
+}
+
+/// A flat open piece beside a cube: the fill of its rim lies in its own
+/// plane, two layers of triangles without volume. Repair Mesh removes the
+/// piece and says so, and the cube converts. With Fill Holes off the piece
+/// stays open and is kept.
+#[test]
+fn repair_mesh_removes_a_flat_open_piece_its_fill_would_close_without_volume() {
+    use crate::mesh_tools::repair::{RepairOptions, repair};
+    let sheet = TriangleMesh {
+        vertices: vec![
+            [20.0, 0.0, 0.0],
+            [25.0, 0.0, 0.0],
+            [25.0, 5.0, 0.0],
+            [20.0, 5.0, 0.0],
+        ],
+        triangles: vec![[0, 1, 2], [0, 2, 3]],
+    };
+    let mesh = joined(&[cuboid([0.0; 3], [10.0; 3]), sheet]);
+    let (fixed, report) = repair(&mesh, &REPAIR).unwrap();
+    assert_eq!(report.lone, 0, "{report:?}");
+    assert_eq!(report.holes_filled, 1, "{report:?}");
+    assert_eq!(report.flat, 1, "{report:?}");
+    assert_eq!(report.open_edges, 0, "{report:?}");
+    assert_eq!((fixed.vertices.len(), fixed.triangles.len()), (8, 12));
+    assert!(faceted_solid(&fixed, 0.001, DEFAULT_ANGLE).is_ok());
+
+    let unfilled = RepairOptions {
+        max_hole: None,
+        ..REPAIR
+    };
+    let (kept, report) = repair(&mesh, &unfilled).unwrap();
+    assert_eq!(report.flat, 0, "{report:?}");
+    assert_eq!(kept.triangles.len(), 14);
+}
+
+/// A needle turned over against its neighbour (mitcad#6190; as on a printed
+/// part's wall: a-b-c 0.00001 mm wide, c 0.016 mm from b): splitting the
+/// neighbour a-b-x at c makes a sliver 0.0011 mm wide, which the sliver step
+/// refuses, but the needle would be a face whose sides the geometry kernel
+/// cannot tell apart. It leaves, since the sliver is wider than the kernel's
+/// tolerance. Facing its neighbour's way, the needle joins the neighbour's
+/// face and stays.
+#[test]
+fn a_needle_turned_over_leaves_though_its_split_is_a_sliver() {
+    let split = |c: f64| {
+        let points = [
+            [0.0, 0.0, 0.0],
+            [6.0, 0.0, 0.0],
+            [5.984, c, 0.0],
+            [6.3, -0.022, 0.0],
+        ];
+        let mut triangles = [[0, 1, 2], [1, 0, 3]];
+        let removed =
+            super::faceted::remove_slivers(&points, &mut triangles, 0.01, DEFAULT_ANGLE.cos());
+        (removed, triangles)
+    };
+    assert_eq!(split(-0.00001), (1, [[0, 3, 2], [3, 1, 2]]));
+    assert_eq!(split(0.00001), (0, [[0, 1, 2], [1, 0, 3]]));
+}
+
+/// A needle whose corner c also lies on the next edge (mitcad#6190): a, c
+/// and x are on one line, so that splitting the neighbour a-b-x at c would
+/// make a triangle without area. The triangle beyond a-x is split at c too,
+/// and all three triangles left face up, wider than the kernel's tolerance.
+#[test]
+fn a_needle_s_corner_is_handed_on_to_the_triangle_beyond() {
+    // a, b, c, x and the far corner beyond a-x.
+    let points = [
+        [0.0, 0.0, 0.0],
+        [3.372, 0.002, 0.0],
+        [0.028, 0.0, 0.0],
+        [3.856, 0.0, 0.0],
+        [-0.298, -0.02, 0.0],
+    ];
+    let mut triangles = [[0, 1, 2], [1, 0, 3], [0, 4, 3]];
+    let removed =
+        super::faceted::remove_slivers(&points, &mut triangles, 0.01, DEFAULT_ANGLE.cos());
+    assert_eq!(removed, 1);
+    assert_eq!(triangles, [[3, 1, 2], [0, 4, 2], [4, 3, 2]]);
+}
+
+/// The needle on a cube's top (mitcad#6190), its corner 0.016 mm from
+/// another: the top is one face again, and the cube keeps its volume.
+#[test]
+fn a_cube_with_a_needle_turned_over_converts_with_six_faces() {
+    let cube = cube_with_cluster(
+        &[[2.0, 5.0], [8.0, 5.0], [7.984, 4.99999]],
+        &[
+            [4, 5, 9],
+            [4, 9, 8],
+            [8, 9, 10],
+            [4, 8, 6],
+            [8, 10, 6],
+            [10, 7, 6],
+            [10, 9, 7],
+            [9, 5, 7],
+        ],
+    );
+    let faceted = faceted_solid(&cube, 0.01, DEFAULT_ANGLE).unwrap();
+    assert_eq!(faceted.welded, 0);
+    assert_eq!(faceted.unfolded, 0);
+    assert!((faceted.volume - 1000.0).abs() < 1e-9, "{}", faceted.volume);
+    let b = &faceted.boundary;
+    b.check().unwrap();
+    assert_eq!(b.faces.len(), 6);
+    assert_eq!(b.edges.len(), 12);
+    assert_faces_unfolded(b);
+}
+
+/// The solids' faces are numbered solid by solid, each solid's cavities
+/// after its own shell (mitcad#6190: the measures in a refusal's detail were
+/// those of other faces where the mesh has several shells).
+#[test]
+fn the_solids_faces_are_in_the_order_of_their_shells() {
+    let body = crate::boundary::BoundaryBody {
+        shells: vec![vec![4, 1], vec![2], vec![0, 3]],
+        cavities: vec![[1, 2]],
+        ..Default::default()
+    };
+    assert_eq!(body.solid_faces(), [4, 1, 0, 3, 2]);
 }

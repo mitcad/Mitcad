@@ -244,6 +244,26 @@ pub struct CamNest {
     pub thickness: Option<f64>,
     #[serde(default)]
     pub layout: NestLayout,
+    /// Fixed places of the copies (mitcad#5795: Insert Sheet Parts' Keep
+    /// Layout, the parts as a drawing lays them out): when given, nothing
+    /// is packed and every copy lies on one sheet of the first stock where
+    /// its place puts it. Empty: the parts are nested.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub places: Vec<NestPlace>,
+}
+
+/// A copy's fixed place on the sheet (mitcad#5795): the middle of its
+/// outline's box (mm, in the sheet's coordinates from the stock's lower
+/// left corner) and its turn about that middle (degrees counter-clockwise),
+/// as a cut sheet's part's `place` and `rotation`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct NestPlace {
+    /// The index of its part in the nest's.
+    pub part: usize,
+    pub middle: [f64; 2],
+    #[serde(default)]
+    pub rotation: f64,
 }
 
 impl CamNest {
@@ -299,6 +319,29 @@ impl CamNest {
             && !(t.is_finite() && t > 0.0)
         {
             return Err("The job's thickness must be more than zero.".to_owned());
+        }
+        // Fixed places (mitcad#5795): one per copy, of a part of the nest.
+        if !self.places.is_empty() {
+            if self.places.iter().any(|p| {
+                p.part >= self.parts.len()
+                    || !(p.middle.iter().all(|v| v.is_finite()) && p.rotation.is_finite())
+            }) {
+                return Err("A fixed place names a part of the nest and a finite place.".to_owned());
+            }
+            for (i, part) in self.parts.iter().enumerate() {
+                let placed = self.places.iter().filter(|p| p.part == i).count();
+                if placed as u64 != u64::from(part.count) {
+                    return Err(
+                        "With fixed places, each copy of each part has one place.".to_owned()
+                    );
+                }
+            }
+            if !matches!(self.stocks.first(), Some(NestStock::Rectangle { .. })) {
+                return Err(
+                    "With fixed places, the first stock is the rectangle sheet they lie on."
+                        .to_owned(),
+                );
+            }
         }
         Ok(())
     }
@@ -373,10 +416,57 @@ mod tests {
                 }],
                 issues: Vec::new(),
             },
+            places: Vec::new(),
         };
         let text = serde_json::to_string(&nest).expect("written");
         let back: CamNest = serde_json::from_str(&text).expect("read");
         assert_eq!(back, nest);
         assert!(nest.check().is_ok());
+    }
+
+    /// Fixed places (mitcad#5795): one per copy, read back as written, on a
+    /// rectangle sheet.
+    #[test]
+    fn fixed_places_are_one_per_copy_and_read_back() {
+        let mut nest = CamNest {
+            id: 0,
+            name: "Nest 1".to_owned(),
+            parts: vec![NestPart {
+                body: "F2.b0".parse().expect("a body"),
+                occurrence: OccurrencePath::default(),
+                count: 2,
+                face: None,
+                grain: None,
+            }],
+            stocks: vec![NestStock::Rectangle {
+                width: 1000.0,
+                height: 500.0,
+                count: Some(1),
+                grain: StockGrain::Width,
+            }],
+            spacing: 6.0,
+            edge: 10.0,
+            thickness: None,
+            layout: NestLayout::default(),
+            places: vec![NestPlace {
+                part: 0,
+                middle: [100.0, 50.0],
+                rotation: 0.0,
+            }],
+        };
+        let refused = nest.check().expect_err("one place for two copies");
+        assert!(refused.contains("each copy"), "{refused}");
+        nest.places.push(NestPlace {
+            part: 0,
+            middle: [300.0, 50.0],
+            rotation: 90.0,
+        });
+        assert!(nest.check().is_ok());
+        let text = serde_json::to_string(&nest).expect("written");
+        assert!(text.contains("\"places\""), "{text}");
+        let back: CamNest = serde_json::from_str(&text).expect("read");
+        assert_eq!(back, nest);
+        nest.places[1].part = 3;
+        assert!(nest.check().is_err());
     }
 }

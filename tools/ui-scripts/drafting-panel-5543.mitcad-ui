@@ -17,8 +17,8 @@
 #      wrap only where they do not fit), then back to 230 px.
 #   4. Everything picked by a window (four entities, two types): the
 #      Properties header's type filter narrows it to the three lines;
-#      Quick Select and Select Objects start the command line's commands,
-#      Select picking everything again.
+#      Quick Select opens its dialog (mitcad#5453, cancelled) and Select
+#      Objects starts the command line's Select, picking everything again.
 # Windows' session 0 paints a widget only when it is grabbed: the drawing
 # area is painted by a screenshot (screenshot-widget) before it is
 # clicked. The Model tab shows the extents and 5 % round them: every click
@@ -83,7 +83,10 @@ wait-idle
 expect-model-text '{"query":"document"}' 'undo' '^Set CECOLOR of Drawing1$'
 mark
 reveal-widget draftDefaultLineweight
-qt-choice draftDefaultLineweight '0.35 mm'
+# The quoted character is a nonbreaking space, as in the choice (mitcad#6389);
+# the drawing's variable has a plain one.
+set nbsp ' '
+qt-choice draftDefaultLineweight '0.35${nbsp}mm'
 wait-log '^Drawing command: (?=.*"cmd":"drafting_set_variables")(?=.*"CELWEIGHT":"0.35 mm")'
 wait-log '^Drafting defaults: (?=.*"CELWEIGHT":"0.35 mm")'
 wait-idle
@@ -146,9 +149,12 @@ expect-model-text '{"query":"drafting_properties","drawing":"D1","selected":true
 expect-no-log '^Drawing command refused'
 mark
 click-logged '^Drawing panel draftQuickSelect at '
-wait-log '^Drafting command from the toolbar: qselect$'
-wait-idle
-key Escape
+# Quick Select's dialog (mitcad#5453), closed again.
+focus-dialog '^Quick Select$'
+wait-log '^Quick Select dialog opened on the model space$'
+button '^Cancel$' quickSelectCancel
+expect-dialog-gone '^Quick Select$'
+focus-main
 wait-idle
 mark
 reveal-widget draftPropertiesHeader

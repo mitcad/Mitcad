@@ -90,15 +90,36 @@ fn a_library_tool_goes_into_a_crib_and_follows_the_library_when_asked() {
     let listed = libraries(&doc, &folder);
     assert_eq!(listed["libraries"][0]["name"], json!("Shop library"));
     assert_eq!(listed["libraries"][0]["tools"][0]["id"], json!(id));
-    // A lathe tool is no standard library's.
+    // A lathe tool is kept with its insert, and refused by a mill's crib.
+    command(
+        &mut doc,
+        json!({"cmd": "cam_tool_library_put", "library": "project", "project": folder,
+               "id": "turning", "name": "Turning", "new": true}),
+    );
+    let lathe = command(
+        &mut doc,
+        json!({"cmd": "cam_tool_library_tool_put", "library": "project", "project": folder,
+               "file": "turning", "tool": {"number": 1, "shape": {"kind": "turning"},
+               "diameter": 25, "insert": {"insert": "CNMG 120408", "holder": "PCLNL 2525 M12"}}}),
+    );
+    assert_eq!(
+        lathe["tool"]["tool"]["insert"]["hand"],
+        json!("left"),
+        "{lathe}"
+    );
     assert!(
         refused(
             &mut doc,
-            json!({"cmd": "cam_tool_library_tool_put", "library": "project", "project": folder,
-                   "file": "shop", "tool": {"number": 1, "shape": {"kind": "turning"},
-                   "diameter": 20}})
+            json!({"cmd": "cam_crib_add", "library": "project", "project": folder,
+                   "machine": "router",
+                   "from": {"library": "project", "file": "turning", "tool": lathe["tool"]["id"]}})
         )
         .contains("milling tools only")
+    );
+    command(
+        &mut doc,
+        json!({"cmd": "cam_tool_library_delete", "library": "project", "project": folder,
+               "id": "turning"}),
     );
 
     // Into the crib: the next free number (3); a taken number refused.

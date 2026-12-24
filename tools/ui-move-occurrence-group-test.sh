@@ -25,7 +25,7 @@ cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
 work=$(mktemp -d "$root/build/ui-move-occurrence-group.XXXXXX")
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
-export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=100
+export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/move-occurrence-group.mitcad-ui
 "$cli" run "$here/ui-scripts/move-occurrence-group.json" --save "$work/move-occurrence-group.mitcad" || exit 1
 ui_start_display

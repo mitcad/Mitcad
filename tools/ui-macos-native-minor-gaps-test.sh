@@ -90,7 +90,7 @@ EOF
 setup run "$MITCAD_TEST_WORK/pins.json"
 ui_pass "the design and the STEP assembly are made"
 
-MITCAD_TEST_STEP_MS=100 MITCAD_TEST_INPUT=$here/ui-scripts/native-macos-minor-gaps.mitcad-ui \
+MITCAD_TEST_INPUT=$here/ui-scripts/native-macos-minor-gaps.mitcad-ui \
   ui_run_app minor-gaps --ui=native --no-recovery --no-mcp --open "$MITCAD_TEST_WORK/design.mitcad"
 ui_expect_log '^TestDriver: done' 'minor-gaps: the steps'
 ui_expect_log '^Deleted the Center of Mass marker' 'the Delete key removed the marker in Sketch mode'
@@ -98,7 +98,7 @@ ui_expect_log '^Native search swatch native[.]timelineSearchResult[.]F2: none$' 
 ui_expect_log '^Native search swatch native[.]timelineSearchResult[.]F5: #' "Pin post's result has its component's swatch"
 ui_expect_log '^Native search swatch native[.]timelineSearchResult[.]F7: #' "Cap post's result has its component's swatch"
 
-MITCAD_START_PAGE=1 MITCAD_TEST_STEP_MS=100 MITCAD_TEST_INPUT=$here/ui-scripts/native-macos-minor-gaps-start.mitcad-ui \
+MITCAD_START_PAGE=1 MITCAD_TEST_INPUT=$here/ui-scripts/native-macos-minor-gaps-start.mitcad-ui \
   ui_run_app minor-gaps-start --ui=native --no-recovery --no-mcp
 ui_expect_log '^TestDriver: done' 'minor-gaps-start: the steps'
 ui_expect_log '^Import STEP Assembly: cancelled$' 'the STEP assembly question was answered in the native alert'

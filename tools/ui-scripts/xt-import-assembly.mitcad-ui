@@ -1,0 +1,24 @@
+# SPDX-License-Identifier: MIT
+# File > Import of an XT assembly in neutral binary (mitcad#5979), run 2 of
+# tools/ui-xt-import-test.sh: the import's test assembly Frame.x_b
+# (mitcad-cli import-xt --write-test) into the empty design: its part, a
+# cube named Block, one component placed twice, its body an exact valid
+# solid; the Import Report counts the components and occurrences.
+# With MITCAD_TEST_WORK the folder of files/ (forward slashes).
+# ASCII only.
+expect-ever 'View area' 600
+wait-idle 600
+mark
+command file.import
+focus-dialog '^Import$'
+key ctrl+a
+type "${MITCAD_TEST_WORK}/files/Frame.x_b"
+sleep 300
+key Return
+wait-log '^Import report verdict: Frame\.x_b: ' 300
+expect-log '^Import report: Frame\.x_b: 1 valid, 0 not valid, 0 not built$'
+expect-log '^Import report summary: Frame\.x_b \(XT assembly, neutral binary\) 1 components, 2 occurrences placed\. Bodies: 1 valid, 0 not valid, 0 not built\.$'
+focus-dialog '^Import Report$' 30
+key Escape
+wait-idle 60
+expect-never 'TestDriver: FAIL'

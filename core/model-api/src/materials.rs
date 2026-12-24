@@ -18,7 +18,8 @@ use mitcad_model::ids::BodyUid;
 use mitcad_model::internal::document::{library_kind, with_warnings, writable_library};
 use mitcad_model::kernel::Kernel;
 use mitcad_model::material::{
-    Material, MaterialChange, PRINTING_KEYS, PROPERTY_DEFS, PropertyDef, STRESS_STRAIN_CURVE,
+    CURVE_DEFS, CurveDef, Material, MaterialChange, PRINTING_KEYS, PROPERTY_DEFS, PropertyDef,
+    SN_CURVE,
 };
 use mitcad_model::material_dataset;
 use mitcad_model::material_exchange::{self, FileFormat, MaterialRow};
@@ -387,16 +388,21 @@ impl<K: Kernel> MaterialsOps<K> for Document<K> {
                        "unit": unit(Quantity::Temperature)})
             })
             .collect();
-        // The stress–strain curve (mitcad#3353): a table of points under
-        // its group, the strain without a unit, the true stress a stress.
-        let curve = STRESS_STRAIN_CURVE;
-        let curves = vec![json!({
-            "key": curve.key, "name": curve.name, "group": curve.group.id(),
-            "group_title": curve.group.title(), "strain_name": curve.strain_name,
-            "stress_name": curve.stress_name, "strain_quantity": Quantity::Ratio.id(),
-            "stress_quantity": Quantity::Stress.id(), "unit": unit(Quantity::Stress),
-            "max_points": mitcad_model::material::MAX_CURVE_POINTS,
-        })];
+        // The stress–strain curve (mitcad#3353) and the S-N curve
+        // (mitcad#6150): tables of points under their group, the strain and
+        // the cycles without a unit, the stress a stress.
+        let curves: Vec<Value> = CURVE_DEFS
+            .iter()
+            .map(|curve| {
+                json!({
+                    "key": curve.key, "name": curve.name, "group": curve.group.id(),
+                    "group_title": curve.group.title(), "strain_name": curve.strain_name,
+                    "stress_name": curve.stress_name, "strain_quantity": Quantity::Ratio.id(),
+                    "stress_quantity": Quantity::Stress.id(), "unit": unit(Quantity::Stress),
+                    "max_points": mitcad_model::material::MAX_CURVE_POINTS,
+                })
+            })
+            .collect();
         Ok(json!({
             "units": system.id(),
             "temperature": temperature.id(),
@@ -685,11 +691,11 @@ pub(super) fn material_value_text(
         let unit = shown_unit(Quantity::Density, system, temperature);
         return Some(value_text(material.density, unit, 6));
     }
-    if [STRESS_STRAIN_CURVE.key, STRESS_STRAIN_CURVE.name]
+    if let Some(curve) = CURVE_DEFS
         .iter()
-        .any(|w| w.eq_ignore_ascii_case(word))
+        .find(|d| d.key.eq_ignore_ascii_case(word) || d.name.eq_ignore_ascii_case(word))
     {
-        return curve_text(material, system, temperature);
+        return curve_text(material, curve, system, temperature);
     }
     let def: &PropertyDef = PROPERTY_DEFS
         .iter()
@@ -702,19 +708,32 @@ pub(super) fn material_value_text(
     ))
 }
 
-/// A material's stress–strain curve in a line (mitcad#3353): its first and
-/// its last point, `250 MPa at a strain of 0.00125 to 360 MPa at 0.05`, the
-/// stresses in `system`'s unit; none when it has none.
+/// A material's curve in a line (mitcad#3353): its first and its last
+/// point, `250 MPa at a strain of 0.00125 to 360 MPa at 0.05`, the S-N
+/// curve's (mitcad#6150) `324 MPa at 1000 cycles to 180 MPa at 1000000`,
+/// the stresses in `system`'s unit; none when it has none.
 fn curve_text(
     material: &Material,
+    def: &CurveDef,
     system: UnitSystem,
     temperature: TemperatureUnit,
 ) -> Option<String> {
-    let curve = &material.properties.stress_strain_curve;
+    let curve = material.properties.curve(def.key);
     let unit = shown_unit(Quantity::Stress, system, temperature);
     let strain = |value: f64| mitcad_model::material_units::significant(value, 6);
     let [first_strain, first_stress] = *curve.first()?;
     let first = value_text(first_stress, unit, 6);
+    if def.key == SN_CURVE.key {
+        let start = format!("{first} at {} cycles", strain(first_strain));
+        return Some(match curve.last() {
+            Some(&[cycles, stress]) if curve.len() > 1 => format!(
+                "{start} to {} at {}",
+                value_text(stress, unit, 6),
+                strain(cycles)
+            ),
+            _ => start,
+        });
+    }
     Some(match curve.last() {
         Some(&[last_strain, last_stress]) if curve.len() > 1 => format!(
             "{first} at a strain of {} to {} at {}",
@@ -742,9 +761,11 @@ pub(super) fn material_property_rows(
             Some(json!({"key": d.key, "name": d.name, "group": d.group.id(), "text": text}))
         })
         .collect();
-    // The stress–strain curve's first and last point (mitcad#3353).
-    if let Some(text) = curve_text(material, system, temperature) {
-        let curve = STRESS_STRAIN_CURVE;
+    // Each curve's first and last point (mitcad#3353, mitcad#6150).
+    for curve in &CURVE_DEFS {
+        let Some(text) = curve_text(material, curve, system, temperature) else {
+            continue;
+        };
         let at = rows
             .iter()
             .rposition(|r| r["group"] == curve.group.id())
@@ -890,6 +911,23 @@ mod material_value_tests {
         assert_eq!(
             material_value_text(&steel, "stress_strain_curve", UnitSystem::Metric, c).as_deref(),
             Some("250 MPa at a strain of 0.00125")
+        );
+        // mitcad#6150: the S-N curve after it, the endurance limit a value.
+        steel.properties.endurance_limit = Some(180.0);
+        steel.properties.sn_curve = vec![[1e3, 324.0], [1e6, 180.0]];
+        let rows = material_property_rows(&steel, UnitSystem::Metric, c);
+        assert_eq!(
+            rows.iter()
+                .map(|r| (r["key"].as_str().unwrap(), r["text"].as_str().unwrap()))
+                .collect::<Vec<_>>(),
+            [
+                ("youngs_modulus", "200000 MPa"),
+                ("tensile_strength", "400 MPa"),
+                ("endurance_limit", "180 MPa"),
+                ("stress_strain_curve", "250 MPa at a strain of 0.00125"),
+                ("sn_curve", "324 MPa at 1000 cycles to 180 MPa at 1000000"),
+                ("max_service_temperature", "100 °C"),
+            ]
         );
     }
 }

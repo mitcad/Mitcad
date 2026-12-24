@@ -3,10 +3,13 @@
 
 #include <vector>
 
+#include <QPoint>
 #include <QString>
 #include <QStringList>
 #include <QWidget>
 
+#include "NoteChart.hpp"
+#include "NoteTable.hpp"
 #include "NoticeLevel.hpp"
 
 class QEnterEvent;
@@ -29,6 +32,9 @@ class NoteRow : public QWidget {
 
 public:
   explicit NoteRow(QWidget* parent = nullptr);
+  ~NoteRow() override;
+  NoteRow(const NoteRow&) = delete;
+  NoteRow& operator=(const NoteRow&) = delete;
 
   // Shows the text and the buttons; false when it shows them already.
   // `oneLine`: the text on one line, elided in the middle (its whole text
@@ -40,10 +46,27 @@ public:
                bool oneLine = false, const QString& notice = QString(),
                NoticeLevel level = NoticeLevel::Information);
   QString text() const { return m_text; }
+  // Draws `chart` under the text and the notice (InputNote::chart,
+  // mitcad#3354); an empty one hides it. False when it shows it already.
+  bool setChart(const NoteChart& chart);
+  const NoteChart& chart() const { return m_chart; }
+  // Shows `table` under the text and the notice, over the chart
+  // (InputNote::table, mitcad#6123); an empty one hides it. False when it
+  // shows it already.
+  bool setTable(const NoteTable& table);
+  const NoteTable& table() const { return m_table; }
+  // The middle of a line of the table in the row's coordinates, for the
+  // places logged; null while the line is not in sight.
+  QPoint tableLineCenter(int line) const;
   // The tooltip of the text and link buttons (InputDef::tooltip of the row,
   // mitcad#2222: the Plates panel's Take Off Plate); an icon button keeps
   // its action as its tooltip. Set before setNote makes the buttons.
   void setActionTooltip(const QString& tooltip) { m_actionTooltip = tooltip; }
+  // The text's label (the notice's is apart): what a note kept from agents
+  // marks (InputDef::privateFromAgents), so that its buttons stay in their
+  // pictures.
+  QLabel* textLabel() const { return m_label; }
+  QLabel* noticeLabel() const { return m_noticeLabel; }
   // The buttons in order, for the places logged.
   const std::vector<QPushButton*>& buttons() const { return m_buttons; }
 
@@ -53,6 +76,9 @@ signals:
   // The pointer came over the row (true) or left it (mitcad#1643: the
   // places of what the row is about painted meanwhile).
   void hovered(bool on);
+  // The pointer came over a line of the table: its place, -1 when it left
+  // the lines (mitcad#6149: what the line is about marked meanwhile).
+  void tableLineHovered(int line);
 
 protected:
   void enterEvent(QEnterEvent* event) override;
@@ -71,6 +97,10 @@ private:
   QString m_notice;
   NoticeLevel m_noticeLevel = NoticeLevel::Information;
   QLabel* m_noticeLabel = nullptr; // the notice under the text's line
+  QWidget* m_chartView = nullptr;  // the chart under the notice (mitcad#3354)
+  NoteChart m_chart;
+  QWidget* m_tableView = nullptr;  // the table over the chart (mitcad#6123)
+  NoteTable m_table;
   QHBoxLayout* m_textRow = nullptr;
   QVBoxLayout* m_links = nullptr;     // link actions, a row each
   QWidget* m_buttonsWidget = nullptr; // the text buttons' row, hidden without any

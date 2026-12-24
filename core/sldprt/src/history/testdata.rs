@@ -163,9 +163,19 @@ impl Stream {
     /// An extrusion's end condition object (a later object of its class):
     /// its type (0 blind, 1 through all, 6 mid-plane) and reverse flag.
     pub fn end_condition(&mut self, kind: u16, reversed: bool) {
+        self.end_condition_of(kind, reversed, false);
+    }
+
+    /// A blind end condition on both sides of the sketch: the first side's
+    /// reverse flag, its byte 2 not set.
+    pub fn blind_both_ways(&mut self, reversed: bool) {
+        self.end_condition_of(0, reversed, true);
+    }
+
+    fn end_condition_of(&mut self, kind: u16, reversed: bool, two_sides: bool) {
         self.reference(0x7e);
         self.u16(0);
-        self.u32(1);
+        self.u32(u32::from(!two_sides));
         self.u32(0);
         self.u16(u16::from(reversed));
         self.u32(0);

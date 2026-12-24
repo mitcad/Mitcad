@@ -1,0 +1,158 @@
+# SPDX-License-Identifier: MIT
+# The message of an inserted first component grounded as the base
+# (mitcad#6175, mitcad#5831), the input script of
+# tools/ui-ground-first-insert-test.sh, on an empty design
+# (linked-subassembly-row-holder.json) whose root is active. The runner puts
+# in a copy of this script the absolute paths of the two designs to insert
+# (hidden-parent-insert-part.json, a box, saved as plate.mitcad and
+# pin.mitcad) in place of @PLATE@ and @PIN@, and in place of @WIDGET@,
+# @PROPERTY@ and @VALUE@ what shows the message in the layout: the Floating
+# message band, or the Docked status line. The runner counts the messages
+# of the whole run: one in step 2, one in step 6 and one in step 7. "No
+# message" is no new one: an earlier one may fade meanwhile, which is logged
+# with its text ("Message band freed: ..."). ASCII only.
+#   1. Insert Component canceled in its question: no message, and the next
+#      insert is still the first.
+#   2. Insert Component of plate.mitcad: plate:1 grounded in the insert's
+#      undo step, the message shown as information.
+#   3. View > Message History lists it.
+#   4. A second insert, pin.mitcad: free, no message.
+#   5. Ground from pin:1's Browser row: no message.
+#   6. Everything undone, a download (Component from Web's test command,
+#      PB300_mount.step) into the empty root: OK in the Move/Copy it starts
+#      places it 40 mm along X, grounded there, one undo step with the
+#      insert and no Move in the timeline; the message shown.
+#   7. The same with Cancel in Move/Copy: grounded where it came in, one
+#      undo step, the message shown.
+expect-ever 'View area' 600
+wait-idle 600
+capture-undo-depth baseline
+
+# --- 1. A canceled insert.
+mark
+command insert.component
+focus-dialog '^Insert Component$' 20
+type @PLATE@
+key return
+wait-log '^Insert Component asked: plate[.]mitcad$' 30
+focus-dialog '^Insert Component$' 20
+button '^Cancel$'
+wait-log '^Insert Component: canceled$' 20
+focus-main
+wait-idle
+# The message comes from the event loop after an insert's answer.
+sleep 500
+expect-no-log '^Grounded as the base: |^Message log entry [0-9]+: .* is grounded as the base[.]'
+expect-undo-depth ${baseline} 0
+
+# --- 2. The first insert: grounded, said once.
+mark
+command insert.component
+focus-dialog '^Insert Component$' 20
+type @PLATE@
+key return
+wait-log '^Insert Component asked: plate[.]mitcad$' 30
+focus-dialog '^Insert Component$' 20
+button '^OK$'
+wait-log '^Inserted component plate [(]linked[)] from plate[.]mitcad$' 60
+wait-log '^Grounded as the base: plate:1 [(]O[0-9]+[)]$' 20
+wait-log '^Message band full: info plate:1 is grounded as the base[.] To free it, choose Unground in the Browser[.]$' 20
+focus-main
+expect-widget-property @WIDGET@ @PROPERTY@ '@VALUE@'
+wait-idle
+expect-undo-depth ${baseline} 1
+expect-model-text '{"query":"components"}' 'occurrences.name=plate:1.grounded' '^true$'
+
+# --- 3. Listed in the message history.
+mark
+command view.message_history
+wait-log '^Message history opened from the menu$' 20
+wait-log '^Message history row [0-9]+: info plate:1 is grounded as the base[.] To free it, choose Unground in the Browser[.] at ' 20
+key Escape
+wait-log '^Message history: closed$' 20
+wait-idle
+
+# --- 4. The second insert is free.
+mark
+command insert.component
+focus-dialog '^Insert Component$' 20
+type @PIN@
+key return
+wait-log '^Insert Component asked: pin[.]mitcad$' 30
+focus-dialog '^Insert Component$' 20
+button '^OK$'
+wait-log '^Inserted component pin [(]linked[)] from pin[.]mitcad$' 60
+focus-main
+wait-idle
+sleep 500
+expect-no-log '^Grounded as the base: |^Message log entry [0-9]+: .* is grounded as the base[.]'
+expect-undo-depth ${baseline} 2
+expect-model-text '{"query":"components"}' 'occurrences.name=pin:1.grounded' '^false$'
+
+# --- 5. Ground by hand.
+expect-ever '^Browser Root/pin:1 at ' 30
+mark
+context-menu-logged '^Browser Root/pin:1 at ' 'Ground'
+wait-log '^Ground pin(:1)?$' 20
+wait-idle
+sleep 500
+expect-no-log '^Grounded as the base: |^Message log entry [0-9]+: .* is grounded as the base[.]'
+expect-undo-depth ${baseline} 3
+expect-model-text '{"query":"components"}' 'occurrences.name=pin:1.grounded' '^true$'
+
+# --- 6. A download into the empty root, placed with Move/Copy.
+mark
+key ctrl+z
+wait-log '^Undo: ' 20
+wait-idle
+mark
+key ctrl+z
+wait-log '^Undo: ' 20
+wait-idle
+mark
+key ctrl+z
+wait-log '^Undo: ' 20
+wait-idle
+expect-undo-depth ${baseline} 0
+mark
+command test.component_web_file
+wait-log '^Component from Web: PB300_mount(:1)? is the first occurrence; ' 60
+wait-log '^Command Move/Copy started' 30
+wait-idle 60
+expect-no-log '^Grounded as the base: |^Message log entry [0-9]+: .* is grounded as the base[.]'
+expect-undo-depth ${baseline} 1
+type-in '^Panel Move/Copy input tx at ' '40 mm'
+wait-log '^Preview Move/Copy: ok' 60
+wait-idle 60
+mark
+key Return
+wait-log '^Component from Web: placed PB300_mount(:1)? at [(]40, ' 60
+wait-log '^Grounded as the base: PB300_mount:1 [(]O[0-9]+[)]$' 20
+wait-log '^Message band full: info PB300_mount:1 is grounded as the base[.] ' 20
+wait-idle 60
+expect-undo-depth ${baseline} 1
+expect-model-text '{"query":"components"}' 'occurrences.name=PB300_mount:1.grounded' '^true$'
+expect-model-text '{"query":"components"}' 'occurrences.name=PB300_mount:1.transform.0.3' '^(40|39\.9999[0-9]*|40\.0000[0-9]*)$'
+expect-model-text '{"query":"timeline"}' 'features.type=move_occurrence.uid' '^null$'
+expect-model-text '{"query":"document"}' 'undo' '^Insert PB300_mount\.step$'
+mark
+key ctrl+z
+wait-log '^Undo: ' 20
+wait-idle
+expect-undo-depth ${baseline} 0
+
+# --- 7. Cancel in Move/Copy: grounded where it came in.
+mark
+command test.component_web_file
+wait-log '^Command Move/Copy started' 60
+wait-idle 60
+mark
+key Escape
+wait-log '^Command Move/Copy cancelled' 20
+wait-log '^Grounded as the base: PB300_mount:1 [(]O[0-9]+[)]$' 20
+wait-log '^Message band full: info PB300_mount:1 is grounded as the base[.] ' 20
+wait-idle 60
+expect-undo-depth ${baseline} 1
+expect-model-text '{"query":"components"}' 'occurrences.name=PB300_mount:1.grounded' '^true$'
+expect-never 'Component from Web: the Move of .* stays in the timeline'
+expect-never 'Recompute failed|OCCT view event failed|TestDriver: FAIL'

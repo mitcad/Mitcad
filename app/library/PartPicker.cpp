@@ -199,6 +199,9 @@ QImage readImage(const PickerPart& part) {
     qDebug().noquote() << QStringLiteral("Part picker picture of %1: %2")
                               .arg(part.rowPreview ? tileLabel(part) : partLabel(part), size);
   }
+  // Its stored light background see-through, so that the design sits on
+  // the tile on the dark theme too (mitcad#5851).
+  image = pictureOnTile(image);
   cache.insert(key, image);
   return image;
 }
@@ -326,17 +329,7 @@ protected:
 #endif
 
 // A tile: the picture at the top, the name and the sizes under it
-// (tileBox, PartGridLook).
-QRect imageRect(const QRect& tile, int size) {
-  return QRect(tile.left() + (tile.width() - size) / 2, tile.top() + 6, size, size);
-}
-
-QRect starRect(const QRect& tile, int size) {
-  const int side = std::clamp(size / 5, 14, 22);
-  const QRect image = imageRect(tile, size);
-  return QRect(image.right() - side + 1, image.top(), side, side);
-}
-
+// (tileBox, tileImageRect, PartGridLook).
 class TileDelegate : public QStyledItemDelegate {
 public:
   // `current`: the grid's chosen item's key, shown selected also when a
@@ -374,7 +367,7 @@ public:
 
     const int size = *m_tile;
     const QRect tile = option.rect;
-    const QRect image = imageRect(tile, size);
+    const QRect image = tileImageRect(tile, size);
     const QPalette& palette = option.palette;
 #ifdef MITCAD_MAC_UI
     const QColor text = palette.color(selected ? QPalette::HighlightedText : QPalette::Text);
@@ -449,12 +442,21 @@ public:
       painter->drawText(sizesRect, Qt::AlignHCenter | Qt::AlignVCenter,
                         smallMetrics.elidedText(sizes, Qt::ElideRight, sizesRect.width()));
     }
+    // A library for subscribers (mitcad#6093): its badge in the picture's
+    // upper left corner, the count under it.
+    const QString level = index.data(PartGridModel::kLevelRole).toString();
+    int countTop = image.top();
+    if (!level.isEmpty()) {
+      const QRect badge = tileLevelRect(tile, size, level, option.font);
+      paintLevelBadge(painter, badge, level, option.font, palette);
+      countTop = badge.bottom() + 3;
+    }
     // How many times the design uses it (In this design).
     const int count = index.data(PartGridModel::kCountRole).toInt();
     if (count > 0) {
       const QString times = QString(QChar(0x00D7)) + QString::number(count);
       painter->setFont(option.font);
-      const QRect badge(image.left(), image.top(), metrics.horizontalAdvance(times) + 8, line + 2);
+      const QRect badge(image.left(), countTop, metrics.horizontalAdvance(times) + 8, line + 2);
       painter->setRenderHint(QPainter::Antialiasing);
       painter->setPen(Qt::NoPen);
       // The accent under AccentText (mitcad#2727), whatever the palette's
@@ -468,7 +470,7 @@ public:
     if (starred.isValid()) {
       // Over the picture: on a disc of its own whether the tile is
       // selected or not (mitcad#1014).
-      paintTileStar(painter, QRectF(starRect(tile, size)), starred.toBool(), palette);
+      paintTileStar(painter, QRectF(tileStarRect(tile, size)), starred.toBool(), palette);
     }
     painter->restore();
   }
@@ -728,7 +730,7 @@ QVariant PartGridModel::data(const QModelIndex& index, int role) const {
   case Qt::DisplayRole:
     return shown->name;
   case Qt::AccessibleTextRole:
-    return QStringList{shown->name, shown->sizes}.join(QLatin1Char(' ')).trimmed();
+    return QStringList{shown->name, shown->level, shown->sizes}.join(QLatin1Char(' ')).simplified();
   case Qt::ToolTipRole:
     // The hover's details for the native grid; PartGrid takes the Qt
     // view's tooltips and shows its own hover.
@@ -751,6 +753,8 @@ QVariant PartGridModel::data(const QModelIndex& index, int role) const {
     return shown->sizes.isEmpty() ? shown->system : shown->sizes;
   case kCountRole:
     return m_counts.value(shown->key);
+  case kLevelRole:
+    return shown->level;
   case kStarRole:
     return starredTile(*shown);
   case kRefusedRole:
@@ -898,7 +902,8 @@ PartGrid::PartGrid(QWidget* parent) : QWidget(parent), m_group(kAll) {
   // The filters on a row of their own under the search (mitcad#2727), so
   // that the field keeps room for its text at the smallest width.
   m_filters = new QWidget;
-  right->addLayout(makeSearchRows(searchLabel, m_search, m_filters));
+  m_searchRows = makeSearchRows(searchLabel, m_search, m_filters);
+  right->addLayout(m_searchRows);
 #ifdef MITCAD_MAC_UI
   searchLabel->hide();
 #endif
@@ -1276,6 +1281,8 @@ void PartGrid::addFilter(QWidget* widget) {
   addSearchFilter(m_filters, widget);
   m_filters->show();
 }
+
+void PartGrid::addFilterRow(QWidget* widget) { addSearchFilterRow(m_searchRows, widget); }
 
 QStringList PartGrid::shownKeys() const {
   QStringList keys;
@@ -1859,6 +1866,9 @@ void PartGrid::logTiles(bool kept) const {
   QStringList tiles;
   for (int row = 0; row < m_model->rowCount() && row < 24; ++row) {
     QString tile = tileLabel(*m_model->part(row));
+    if (const QString level = m_model->part(row)->level; !level.isEmpty()) {
+      tile += QStringLiteral(" [%1]").arg(level);
+    }
     const int uses = m_model->index(row).data(PartGridModel::kCountRole).toInt();
     if (uses > 0) {
       tile += QStringLiteral(" x%1").arg(uses);
@@ -2035,7 +2045,7 @@ bool PartGrid::eventFilter(QObject* watched, QEvent* event) {
       const QPoint at = mouse->position().toPoint();
       const QModelIndex index = m_view->indexAt(at);
       if (mouse->button() == Qt::LeftButton && index.isValid() &&
-          starRect(m_view->visualRect(index), m_tile).contains(at)) {
+          tileStarRect(m_view->visualRect(index), m_tile).contains(at)) {
         // The star, not the tile: toggled once the view is done with the
         // click (the tiles are made again).
         m_starHit = true;

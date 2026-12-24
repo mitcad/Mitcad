@@ -82,6 +82,9 @@ pub struct BodyAttributes {
     /// that material in its appearance's colour; a face with an appearance
     /// and no material here prints in the body's material.
     pub face_materials: BTreeMap<String, String>,
+    /// The relief of its appearances' height images in the 3D print
+    /// (mitcad#6169, `print_appearance.rs`).
+    pub print_appearance: Option<super::PrintAppearance>,
 }
 
 impl Default for BodyAttributes {
@@ -101,6 +104,7 @@ impl Default for BodyAttributes {
             folder: None,
             grain: None,
             face_materials: BTreeMap::new(),
+            print_appearance: None,
         }
     }
 }

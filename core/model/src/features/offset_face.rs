@@ -47,14 +47,17 @@ pub struct OffsetFaceDef<P = ParamId> {
 /// The geometry's refusals of an offset of faces as a person reads them
 /// (`offset_faces`, `move_faces`, `thickening_failure` and the cells of
 /// `offset_across_seams` in `geometry/src/faceops.cpp`; Replace Face's
-/// rebuild says the first too), listed here as whole messages so that each
+/// rebuild says the first too; the last, `kCarriedPast` of
+/// `geometry/src/carried_past.hpp`, Move Face and Offset Face both say,
+/// mitcad#6048, from every way they try and before the ways' own reasons,
+/// each time in these words), listed here as whole messages so that each
 /// is a template of the model's messages (mitcad#5729). The geometry is
 /// C++, whose texts the template list is not made from: without these the
 /// application matched only the part after a message's first colon to a
 /// shorter template and showed the reporter's refusal half in Spanish,
 /// half in English. The feature passes them on as the geometry words them;
 /// a test checks that the geometry still says each of them.
-pub const GEOMETRY_REFUSALS: [&str; 15] = [
+pub const GEOMETRY_REFUSALS: [&str; 16] = [
     "the faces cannot be moved: the body rebuilt around them does not close up (the geometry kernel's offset leaves gaps between the body's faces)",
     "the neighbouring faces cannot follow the moved faces",
     "the neighbouring faces cannot follow the moved faces: a face of the body has a crease inside it (its surface is continuous only in position there), which the geometry kernel's offset does not take",
@@ -70,6 +73,7 @@ pub const GEOMETRY_REFUSALS: [&str; 15] = [
     "the material between the moved faces and their new positions could not be added to the body",
     "the faces around the moved faces cannot be extended or trimmed along their surfaces to meet their new positions",
     "the offset failed; moved that far, the face would lie beyond the end of the round face beside it, which cannot be extended to meet it there",
+    "the moved faces would carry a face around them past the edge where it runs smoothly into the next face, instead of meeting that face",
 ];
 
 impl<P> OffsetFaceDef<P> {
@@ -138,36 +142,22 @@ impl<K: Kernel> Evaluate<K> for OffsetFaceDef {
 #[cfg(test)]
 mod tests {
     use super::GEOMETRY_REFUSALS;
-
-    /// The geometry's source with its adjacent string literals joined
-    /// (`"a " "b"` across lines read as `"a b"`).
-    fn joined_literals(source: &str) -> String {
-        let bytes = source.as_bytes();
-        let mut out = Vec::with_capacity(bytes.len());
-        let mut i = 0;
-        while i < bytes.len() {
-            if bytes[i] == b'"' {
-                let mut j = i + 1;
-                while j < bytes.len() && bytes[j].is_ascii_whitespace() {
-                    j += 1;
-                }
-                if j > i + 1 && j < bytes.len() && bytes[j] == b'"' {
-                    i = j + 1;
-                    continue;
-                }
-            }
-            out.push(bytes[i]);
-            i += 1;
-        }
-        String::from_utf8_lossy(&out).into_owned()
-    }
+    use crate::test_support::joined_literals;
 
     /// Each refusal listed is still the geometry's (mitcad#5729): every part
-    /// between its colons is a text of `faceops.cpp`, so that the template
-    /// matches the whole message the person is shown.
+    /// between its colons is a text of `faceops.cpp` or, for the refusal of
+    /// a face carried past a smooth edge (mitcad#6048), of
+    /// `carried_past.hpp`, so that the template matches the whole message
+    /// the person is shown.
     #[test]
     fn the_listed_refusals_are_the_geometrys() {
-        let source = joined_literals(include_str!("../../../../geometry/src/faceops.cpp"));
+        let source = joined_literals(
+            &[
+                include_str!("../../../../geometry/src/faceops.cpp"),
+                include_str!("../../../../geometry/src/carried_past.hpp"),
+            ]
+            .concat(),
+        );
         for refusal in GEOMETRY_REFUSALS {
             for part in refusal.split(": ") {
                 assert!(

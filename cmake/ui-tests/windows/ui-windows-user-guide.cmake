@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: MIT
-# Help > User Guide (mitcad#1032), Docked and Floating: the menu entry
-# and the command each would open the guide (the test driver's script,
-# shared with the Linux test).
+# The User Guide (mitcad#1032, mitcad#6129), Floating in English and Docked
+# in Korean: the Start page's row, the Help menu's entry and the command
+# each would open the guide (the test driver's scripts, shared with the
+# Linux test).
 add_test(NAME app.ui-windows-user-guide
   COMMAND powershell -NoProfile -ExecutionPolicy Bypass
           -File "${CMAKE_SOURCE_DIR}/tools/ui-windows-user-guide-test.ps1"

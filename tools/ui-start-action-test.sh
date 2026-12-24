@@ -30,7 +30,7 @@ cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
 work=$(mktemp -d "$root/build/ui-start-action.XXXXXX")
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
-export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=100
+export MITCAD_TEST_WORK=$work
 "$cli" run "$here/ui-scripts/start-page.json" --save "$work/last.mitcad" || exit 1
 export MITCAD_PROJECTS_DIR=$work/projects
 mkdir -p "$MITCAD_PROJECTS_DIR"

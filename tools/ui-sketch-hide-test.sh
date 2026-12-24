@@ -154,7 +154,7 @@ ui_expect_log "Bodies shown: F2.b0, F5.b0, F7.b0" "the bodies shown"
 
 echo "--- A sketch on Plane1"
 ui_create_sketch F3
-ui_expect_log "Palette paletteHideAbove at" "the option is in the palette"
+ui_expect_log "Palette paletteShowAbove at" "the option is in the palette"
 ui_expect_log "In front of the sketch plane: F2.b0 5.0, F5.b0 10.0" "5 mm of Body1 and Body2 in front"
 ui_step "circle tool (C)"                  ui_key c
 ui_step "circle: centre"                   ui_sketch_click 15 10
@@ -164,7 +164,7 @@ ui_step "end the tool (Esc)"               ui_key Escape
 
 echo "--- Hide Above Sketch"
 ui_mark
-ui_step "check Hide Above Sketch"          ui_click_logged "Palette paletteHideAbove"
+ui_step "clear Above Sketch"                ui_click_logged "Palette paletteShowAbove"
 ui_expect_new "Hide Above Sketch on" "on"
 ui_expect_new "In front of the sketch plane: F2.b0 0.0" "Body1 cut at the plane, Body2 gone"
 ui_expect_new "Section caps: 1 face(s)" "Body1's cut face as a cap, not Body3's top"
@@ -238,7 +238,7 @@ ui_expect_new "Offset 1 curve(s) by 5 mm" "offset made"
 still_hidden "after OK"
 
 ui_mark
-ui_step "uncheck Hide Above Sketch"        ui_click_logged "Palette paletteHideAbove"
+ui_step "check Above Sketch"               ui_click_logged "Palette paletteShowAbove"
 ui_expect_new "Hide Above Sketch off" "off"
 ui_expect_new "In front of the sketch plane: F2.b0 5.0, F5.b0 10.0" "the bodies whole again"
 ui_expect_new "Section caps: none" "no caps"
@@ -256,7 +256,7 @@ grep "In front of the sketch plane: " "$UI_LOG" | tail -1 | grep -qF "F2.b0 5.0,
 echo "ok   Offset leaves the option off and the bodies whole"
 
 echo "--- The next sketch"
-ui_step "check Hide Above Sketch"          ui_click_logged "Palette paletteHideAbove"
+ui_step "clear Above Sketch"                ui_click_logged "Palette paletteShowAbove"
 ui_expect_log "Hide Above Sketch on" "on again"
 ui_mark
 ui_step "finish the sketch (Ctrl+Enter)"   ui_key ctrl+Return

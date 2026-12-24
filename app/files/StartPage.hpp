@@ -124,14 +124,17 @@
 // Project"), and StartCommunity.hpp's lines.
 //
 // Reading the projects (mitcad#5750): nothing read by the page yet, the
-// projects earlier reads of the run found show at once ("Start page
-// projects: shown from earlier reads, <n> projects, read again"); the
-// project the page shows, when it is not among them, is read alone first
-// ("Start page projects: <key> read first in <n> ms"), then all of them
-// ("Start page projects: all read in <n> ms"). A whole read that a newer
-// one follows (a project chosen meanwhile) does not take the page off the
-// project it shows. Open Project… shows a project with showProject
-// ("Start page project shown: <root>[, folder <folder>]").
+// projects earlier reads found, the last run's too (mitcad#6128), show at
+// once ("Start page projects: shown from earlier reads, <n> projects, read
+// again"); the project the page shows, when it is not among them, is read
+// alone first ("Start page projects: <key> read first in <n> ms"), then all
+// of them ("Start page projects: all read in <n> ms", then "Start page
+// projects: read times: <folder> project_tree <n> ms, presets <n> ms,
+// unchanged | …", or "<n> files read[, history read]" in place of
+// unchanged). A whole read that a newer one follows (a project chosen
+// meanwhile) does not take the page off the project it shows. Open Project…
+// shows a project with showProject ("Start page project shown: <root>[,
+// folder <folder>]").
 
 #include <functional>
 #include <utility>
@@ -360,6 +363,12 @@ public:
   // the log: "the cloud card", "Open Project"). False while the row is not
   // there (MitCad Cloud off, no cloud).
   bool browseCommunity(const QString& from);
+  // Whether browseCommunity, showAddCard, and showPublishCard and
+  // showMoveCard have what they show; nothing on the page changes
+  // (mitcad#6417: known before an open drawing is left for the page).
+  bool communityAvailable() const;
+  bool addCardAvailable(const QString& groupKey) const;
+  bool cardFormAvailable() const;
   // The page's centre (mitcad#2346): the tutorials to choose from
   // (Help › Tutorials…, the Resources' Tutorials) or the designs' browser.
   // The choice stays while the window lives: the page shows it again when

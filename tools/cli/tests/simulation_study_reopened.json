@@ -1,0 +1,15 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT. The design simulation_study.json saved (mitcad#1335): its study read back from the file as it was, still ready to solve."},
+  {"expect": {"query": {"query": "simulation_studies"}, "result": [{"name": "Cantilever", "kind": "static",
+    "bodies": [{"body": "F1.b0"}],
+    "materials": [{"body": "F1.b0", "material": "shop_steel"}],
+    "supports": [{"name": "Wall", "faces": ["F1:side3"], "type": "fixed"}],
+    "loads": [{"name": "Tip", "faces": ["F1:side1"], "type": "force", "force": [0, 0, -100]},
+              {"name": "Weight", "type": "gravity", "acceleration": [0, 0, -9806.65]}],
+    "load_cases": [{"name": "Service", "loads": [["Tip", 1], ["Weight", 1.5]]}]}]}},
+  {"expect": {"query": {"query": "simulation_check", "study": "Cantilever"}, "result": {"ready": true, "problems": []}}},
+  {"cmd": "delete_simulation_study", "name": "Cantilever"},
+  {"expect": {"query": {"query": "simulation_studies"}, "none": {"name": "Cantilever"}}},
+  {"cmd": "undo"},
+  {"expect": {"query": {"query": "simulation_studies"}, "some": {"name": "Cantilever"}}}
+]

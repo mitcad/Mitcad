@@ -18,7 +18,12 @@ namespace mitcad {
 //   each edit by the user.
 // - "Panel field <input>: <text>": a command panel's text input (the
 //   input's id, as in "Panel <command> input <id> at x,y"), at each edit by
-//   the user.
+//   the user; a box of several lines (InputDef::multiLine) with each line
+//   break as a literal \n ("Panel field text: First\nSecond", mitcad#6044).
+//
+// In a field marked with agent::markPrivateFromAgents (a comment's text, an
+// image's name) the line is the same here, but an agent's ui_log gets it
+// without the text (mcp::logWithheld, mitcad#6274).
 //
 // A field is watched from the first time it has the keyboard; password
 // fields are never logged. Without the variable nothing is installed.

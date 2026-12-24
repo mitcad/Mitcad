@@ -773,6 +773,8 @@ const TestDriver::StepSpec kStepSpecs[] = {
     // Windows: a UI Automation client (mitcad-uia-walk) reads the whole
     // window in one bulk read within the time (mitcad#2227).
     {"uia-walk", 1, 2, TestDriver::kIdle},
+    // A tab of the shown workspace, in sight or folded (mitcad#6074).
+    {"ribbon-tab", 1, 1, TestDriver::kInputOfMain},
 };
 
 } // namespace
@@ -831,6 +833,26 @@ void TestDriver::runChromeStep(const QString& name, const QStringList& a, int li
       return;
     }
     testUiaWalk(line, a.at(0), maxMs);
+  } else if (name == QLatin1String("ribbon-tab")) {
+    // Clicked at its place; a tab folded into the » of a row too narrow for
+    // every tab shown as its entry there shows it. The » itself is clicked
+    // by the UI test simulate-bar.
+    const auto* window = m_main.data();
+    auto* ribbon = window != nullptr ? window->findChild<Ribbon*>() : nullptr;
+    if (ribbon == nullptr) {
+      fail(line, QStringLiteral("ribbon-tab: no toolbar"));
+      return;
+    }
+    if (ribbon->isTabFolded(a.at(0))) {
+      qDebug().noquote() << QStringLiteral("TestDriver: ribbon-tab %1: from the » of the folded tabs").arg(a.at(0));
+      ribbon->showTab(a.at(0));
+      return;
+    }
+    Step click;
+    click.line = line;
+    click.name = QStringLiteral("click-logged");
+    click.args = QStringList{QStringLiteral("^Ribbon tab %1 at ").arg(QRegularExpression::escape(a.at(0)))};
+    run(click);
   }
 }
 

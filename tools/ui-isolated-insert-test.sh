@@ -33,7 +33,6 @@ sed "s|@STEP@|$work/PB300_mount.step|" "$here/ui-scripts/isolated-insert-part.js
   { cat "$work/cli.log"; echo "FAIL: mitcad-cli: the download"; exit 1; }
 "$cli" run "$here/ui-scripts/hidden-parent-insert.json" --save "$work/fairlead.mitcad" > "$work/cli.log" 2>&1 ||
   { cat "$work/cli.log"; echo "FAIL: mitcad-cli: the design"; exit 1; }
-export MITCAD_TEST_STEP_MS=100
 export MITCAD_TEST_INPUT=$here/ui-scripts/isolated-insert.mitcad-ui
 export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_WEB_FILE=$work/PB300_mount.step

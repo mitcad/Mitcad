@@ -26,7 +26,7 @@
 #      toolbar's menu): Measure at the group's end, after Redo.
 #   6. Hide Quick-Access Toolbar (the ⋮'s menu) hides only Measure: the
 #      default items stay in sight; Show Quick-Access Toolbar (Floating) or
-#      Preferences › Display › Show quick-access toolbar (Docked) shows it
+#      Preferences › Appearance › Show quick-access toolbar (Docked) shows it
 #      again.
 #   7. Redo removed (its right-click while it is disabled, nothing to
 #      redo), then a drawing opened (Create
@@ -212,13 +212,13 @@ measure_row_menu() {
 }
 
 # toggle_preference layout shown|hidden: Preferences found by the command
-# search ("quick access" is a phrase of the Display page's settings,
+# search ("quick access" is a phrase of the Appearance page's settings,
 # mitcad#1189), Show quick-access toolbar (Alt+Q) toggled, OK.
 toggle_preference() {
   ui_mark
   ui_step "Preferences (search: quick access)" ui_command "quick access"
-  ui_expect_new "Command search chose tools.preferences.display" "$1: the search finds the setting's page"
-  ui_expect_new "Preferences opened: Display, " "$1: Preferences on its Display page"
+  ui_expect_new "Command search chose tools.preferences.appearance" "$1: the search finds the setting's page"
+  ui_expect_new "Preferences opened: Appearance, " "$1: Preferences on its Appearance page"
   ui_focus_dialog '^Preferences$'
   ui_step "Show quick-access toolbar (Alt+Q)" ui_key alt+q
   ui_step "OK (Enter)"                     ui_key Return

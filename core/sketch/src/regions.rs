@@ -263,17 +263,45 @@ pub fn regions_and_layout(curves: &[RegionCurve]) -> (Vec<Region>, Layout) {
     if curves.is_empty() {
         return (Vec::new(), Layout::default());
     }
+    let bounds: Vec<(P2, P2)> = curves.iter().map(|c| c.curve.bounds()).collect();
+    let parts = far_apart(&bounds);
+    if parts.len() < 2 {
+        return arranged(curves, bounds);
+    }
+    side_by_side(
+        parts
+            .iter()
+            .map(|part| {
+                let own: Vec<RegionCurve> = part.iter().map(|&i| curves[i].clone()).collect();
+                arranged(&own, part.iter().map(|&i| bounds[i]).collect())
+            })
+            .collect(),
+    )
+}
+
+/// The box round all of `bounds`.
+fn whole_box(bounds: &[(P2, P2)]) -> (P2, P2) {
     let mut min = [f64::INFINITY; 2];
     let mut max = [f64::NEG_INFINITY; 2];
-    let bounds: Vec<(P2, P2)> = curves.iter().map(|c| c.curve.bounds()).collect();
-    for (lo, hi) in &bounds {
+    for (lo, hi) in bounds {
         for k in 0..2 {
             min[k] = min[k].min(lo[k]);
             max[k] = max[k].max(hi[k]);
         }
     }
+    (min, max)
+}
+
+/// The regions of curves with one tolerance, by how far they reach.
+fn arranged(curves: &[RegionCurve], bounds: Vec<(P2, P2)>) -> (Vec<Region>, Layout) {
+    let (min, max) = whole_box(&bounds);
     let size = dist(min, max).max(1.0);
-    let tol = (1e-9 * size).max(FLOOR);
+    // (Far from the origin no finer than the coordinates themselves.)
+    let away = [min, max]
+        .iter()
+        .flatten()
+        .fold(0.0_f64, |m, v| m.max(v.abs()));
+    let tol = (1e-9 * size).max(FLOOR).max(1e-14 * away);
     let mut arrangement = Arrangement::new(curves, bounds, tol);
     // The open ends before the first piece is dropped (mitcad#5753): the
     // pruning works inwards from them, and what it drops later ends at
@@ -283,6 +311,92 @@ pub fn regions_and_layout(curves: &[RegionCurve]) -> (Vec<Region>, Layout) {
     let (regions, mut layout) = arrangement.regions();
     layout.open_ends = open_ends;
     (regions, layout)
+}
+
+/// From this extent on (mm) a sketch's curves are looked at in groups that
+/// lie apart ([`far_apart`]): the arrangement's tolerance, a share of the
+/// extent, is a micrometre there.
+const APART_EXTENT: f64 = 1e6;
+
+/// The curves (by index, in their order) in groups whose boxes lie apart,
+/// for a sketch over a kilometre across (mitcad#6194: an imported sketch
+/// with a drawing's texts 3400 km from the profile, whose sides of 19 mm
+/// a tolerance of 3.4 mm took for one another). Curves in boxes apart
+/// neither meet nor lie inside one another, so each group's regions are
+/// found alone, with the tolerance of its own extent. Boxes nearer than a
+/// thousand tolerances of the whole sketch stay together; one group for any
+/// other sketch.
+fn far_apart(bounds: &[(P2, P2)]) -> Vec<Vec<usize>> {
+    let (min, max) = whole_box(bounds);
+    let size = dist(min, max);
+    if !size.is_finite() || size <= APART_EXTENT {
+        return vec![(0..bounds.len()).collect()];
+    }
+    let gap = 1e-6 * size;
+    let near = |a: &(P2, P2), b: &(P2, P2)| {
+        (0..2).all(|k| a.0[k] <= b.1[k] + gap && b.0[k] <= a.1[k] + gap)
+    };
+    let mut groups: Vec<((P2, P2), Vec<usize>)> = Vec::new();
+    for (i, own) in bounds.iter().enumerate() {
+        // The new curve with every group it is near; the grown box can
+        // reach further groups.
+        let mut joined = (*own, vec![i]);
+        while let Some(k) = groups.iter().position(|(at, _)| near(at, &joined.0)) {
+            let (at, members) = groups.swap_remove(k);
+            joined.0 = whole_box(&[at, joined.0]);
+            joined.1.extend(members);
+        }
+        groups.push(joined);
+    }
+    let mut parts: Vec<Vec<usize>> = groups
+        .into_iter()
+        .map(|(_, mut members)| {
+            members.sort_unstable();
+            members
+        })
+        .collect();
+    parts.sort_unstable();
+    parts
+}
+
+/// The regions and layouts of groups of curves apart from each other
+/// ([`far_apart`]) as those of one sketch.
+fn side_by_side(parts: Vec<(Vec<Region>, Layout)>) -> (Vec<Region>, Layout) {
+    let mut regions: Vec<(usize, usize, Region)> = Vec::new();
+    let mut layouts = Vec::new();
+    for (part, (own, layout)) in parts.into_iter().enumerate() {
+        regions.extend(own.into_iter().enumerate().map(|(i, r)| (part, i, r)));
+        layouts.push(layout);
+    }
+    regions.sort_by(|a, b| a.2.profile.key.cmp(&b.2.profile.key));
+    let places: BTreeMap<(usize, usize), usize> = regions
+        .iter()
+        .enumerate()
+        .map(|(place, (part, i, _))| ((*part, *i), place))
+        .collect();
+    let mut whole = Layout::default();
+    for (part, layout) in layouts.into_iter().enumerate() {
+        let (vertices, edges) = (whole.curves_at.len(), whole.edges.len());
+        whole.curves_at.extend(layout.curves_at);
+        whole
+            .edges
+            .extend(layout.edges.into_iter().map(|e| LayoutEdge {
+                ends: e.ends.map(|(a, b)| (a + vertices, b + vertices)),
+                next: e.next.map(|n| n + edges),
+                sides: e.sides.map(|side| {
+                    side.map(|s| LayoutSide {
+                        region: places[&(part, s.region)],
+                        outer: s.outer,
+                    })
+                }),
+                ..e
+            }));
+        whole.aliases.extend(layout.aliases);
+        whole.crossings.extend(layout.crossings);
+        whole.automatic.extend(layout.automatic);
+        whole.open_ends.extend(layout.open_ends);
+    }
+    (regions.into_iter().map(|(_, _, r)| r).collect(), whole)
 }
 
 /// Regions bounded by the sketch and its supporting face. Face edges
@@ -422,9 +536,21 @@ pub fn own_area_regions(own: &[RegionCurve], automatic: &[RegionCurve]) -> OwnAr
     // The own area each piece lies in. The arrangement of all the curves
     // refines that of the own curves, so a piece lies in one area or in
     // none, and a point deep inside it tells which.
+    //
+    // A piece bounded as an area is (the same outer loop of the same own
+    // curves, with no automatic boundary at its corners) is that area,
+    // whatever the sampled outlines say (mitcad#5975): the outlines sample
+    // an arc every 5 degrees, so a chord of a circle of 49 mm lies up to
+    // 0.04 mm inside it, and a triangle of 3e-9 mm² between an arc and two
+    // lines that meet 9e-5 mm outside it lay inside the sampled outline of
+    // the area beyond a circle 0.00018 mm larger. Taken for a piece of that
+    // area, the triangle was no region at all, and no profile could take it.
     let within: Vec<Option<usize>> = pieces
         .iter()
         .map(|piece| {
+            if let Ok(a) = areas.binary_search_by(|a| a.profile.key.cmp(&piece.profile.key)) {
+                return Some(a);
+            }
             let p = deep_point(&piece.outline, &piece.holes, piece.centroid)?;
             areas.iter().position(|a| {
                 polygon_contains(&a.outline, p) && !a.holes.iter().any(|h| polygon_contains(h, p))
@@ -945,7 +1071,9 @@ impl<'a> Arrangement<'a> {
                 {
                     // A coincident stored curve keeps its identity. Of
                     // other overlapping curves prefer the spline (a
-                    // projected edge) and then the lower curve id.
+                    // projected edge), of two lines turned apart the one
+                    // that goes on past the piece (`goes_on_as`), and then
+                    // the lower curve id.
                     let (ue, uf) = (
                         &self.curves[self.edges[e].curve].uid,
                         &self.curves[self.edges[f].curve].uid,
@@ -955,6 +1083,10 @@ impl<'a> Arrangement<'a> {
                         ue.is_face_edge()
                     } else if spline(e) != spline(f) {
                         spline(f)
+                    } else if self.goes_on_as(e, f) {
+                        true
+                    } else if self.goes_on_as(f, e) {
+                        false
                     } else {
                         uf < ue
                     };
@@ -1131,6 +1263,35 @@ impl<'a> Arrangement<'a> {
                 Some((self.curves[from].uid.clone(), self.curves[to].uid.clone()))
             })
             .collect()
+    }
+
+    /// Whether the piece `e` is a whole line that lies on a piece of a longer
+    /// line `f` turned from it (mitcad#6087): continued over the longer
+    /// line's length, the short one leaves it by more than [`RESOLUTION`].
+    /// The piece is then the longer line's, which goes on past it. A line
+    /// 0.0002 mm long, left over between a line's end and the circle it was
+    /// to reach, lay on the start of a line of 7 mm turned 1.3e-4 rad from
+    /// it: with the piece named after the short line, a side built on it had
+    /// the short line's direction, which was the line's it continues, and the
+    /// two sides were one face where the longer line's own side is a face
+    /// apart. Lines meant to coincide (turned by their positions' rounding
+    /// alone) stay with the lower curve id.
+    fn goes_on_as(&self, e: usize, f: usize) -> bool {
+        let (Curve2::Line { a, b }, Curve2::Line { a: c, b: d }) = (self.curve(e), self.curve(f))
+        else {
+            return false;
+        };
+        let whole = |x: usize, start: P2, end: P2| {
+            let reach = 10.0 * self.tol;
+            dist(self.eval(x, self.edges[x].t0)[0], start) <= reach
+                && dist(self.eval(x, self.edges[x].t1)[0], end) <= reach
+        };
+        if !whole(e, *a, *b) || whole(f, *c, *d) {
+            return false;
+        }
+        let (short, long) = (sub(*b, *a), sub(*d, *c));
+        let length = norm(short);
+        length > 0.0 && cross(short, long).abs() / length > RESOLUTION
     }
 
     /// Whether two pieces with the same ends run along each other: points

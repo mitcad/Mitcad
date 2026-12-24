@@ -39,7 +39,7 @@ void clearLayoutPreference();
 bool layoutChoosable();
 void setLayoutChoosable(bool choosable);
 
-// The native macOS interface (mitcad#1056; Settings › General in macOS
+// The native macOS interface (mitcad#1056; Settings › Appearance in macOS
 // builds with the AppKit frontend): the setting appearance/nativeMacInterface,
 // off unless chosen, so that MitCad starts in Qt. main() reads it before the
 // application object exists; --ui=native|qt (and --chrome, a Qt layout)

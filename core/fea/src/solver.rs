@@ -1,0 +1,756 @@
+// SPDX-License-Identifier: MIT
+//! Linear solvers behind one interface (mitcad#1335, section 6), chosen
+//! automatically by the memory they need:
+//!
+//! - **Direct:** a sparse LDLᵀ factorisation by faer (MIT, mitcad#3331):
+//!   an approximate minimum degree ordering keeps the factor's fill small,
+//!   a symbolic analysis gives the factor's pattern and so its exact size
+//!   before any number of it is computed, and the numeric factorisation
+//!   runs column by column or by supernodes (dense blocks), whichever faer
+//!   finds cheaper for the pattern. Factorised once, it solves every load
+//!   case of a study. It does not pivot: the stiffness is positive
+//!   definite, and a shifted matrix of an eigen analysis keeps the pivots'
+//!   signs that the Sturm sequence check counts.
+//! - **Iterative:** conjugate gradients preconditioned by one V-cycle of
+//!   our own smoothed aggregation algebraic multigrid ([`crate::amg`],
+//!   mitcad#3283; it replaced the diagonal preconditioner), with the
+//!   rigid-body motions as its near-null space when the analysis gives
+//!   them. Little memory, and its iterations hardly grow with the mesh.
+//!   Its products and preconditioner run on a compute backend
+//!   ([`crate::compute`], mitcad#3282): the CPU, or for a large system the
+//!   GPU in mixed precision, to the same tolerance.
+//!
+//! The iterative solver checks the cancel flag in every iteration; the
+//! direct one before and after its factorisation and each solve (faer's
+//! factorisation, once started, runs to its end).
+
+use std::sync::Arc;
+
+use faer::dyn_stack::{MemBuffer, MemStack, StackReq};
+use faer::linalg::cholesky::ldlt::factor::{LdltError, LdltRegularization};
+use faer::sparse::linalg::cholesky::supernodal::SupernodalLdltRef;
+use faer::sparse::linalg::cholesky::{
+    CholeskySymbolicParams, LdltRef, SymbolicCholesky, SymbolicCholeskyRaw, SymmetricOrdering,
+    factorize_symbolic_cholesky,
+};
+use faer::sparse::{SparseColMatRef, SymbolicSparseColMatRef};
+use faer::{Conj, MatMut, Par, Side, Spec};
+
+use crate::amg::{Amg, NearNullSpace};
+use crate::compute::{self, ComputeChoice, InnerSolver, Precision};
+use crate::control::{Control, Stage};
+use crate::error::FeaError;
+use crate::sparse::CsrMatrix;
+
+/// Which solver to use.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum SolverChoice {
+    /// Direct when its factor fits in [`DIRECT_PREFERRED`] and
+    /// [`SolverSettings::memory_limit`], iterative otherwise
+    /// ([`method_for`]).
+    #[default]
+    Auto,
+    /// Always the direct solver.
+    Direct,
+    /// Always the iterative solver.
+    Iterative,
+}
+
+/// The largest direct factor the automatic choice takes while the iterative
+/// solver fits in the memory allowed, so that the method of a model does not
+/// change with the computer's memory.
+pub const DIRECT_PREFERRED: u64 = 1 << 30;
+
+/// The solver's settings.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SolverSettings {
+    /// Which solver.
+    pub choice: SolverChoice,
+    /// The iterative solver's relative residual tolerance.
+    pub tolerance: f64,
+    /// The iterative solver's iteration limit (`None`: ten times the
+    /// degrees of freedom, at least 1000).
+    pub max_iterations: Option<usize>,
+    /// The memory the solver may use, in bytes. The caller passes what
+    /// fits comfortably in the free memory (a study's solve does); the
+    /// default is 1 GiB.
+    pub memory_limit: u64,
+    /// Where the iterative solver computes (mitcad#3282): the GPU for a
+    /// large system when one is there and allowed, else the CPU.
+    pub compute: ComputeChoice,
+}
+
+impl Default for SolverSettings {
+    fn default() -> Self {
+        Self {
+            choice: SolverChoice::Auto,
+            tolerance: 1e-10,
+            max_iterations: None,
+            memory_limit: 1 << 30,
+            compute: ComputeChoice::Auto,
+        }
+    }
+}
+
+/// The method a solve used.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Method {
+    /// The sparse LDLᵀ factorisation.
+    Direct,
+    /// Conjugate gradients with the algebraic multigrid preconditioner.
+    Iterative,
+}
+
+/// A system ready to solve right-hand sides.
+pub enum Prepared {
+    /// Factorised.
+    Direct(SparseLdlt),
+    /// The matrix and its preconditioner.
+    Iterative(Box<AmgPcg>),
+}
+
+impl Prepared {
+    /// The method.
+    pub fn method(&self) -> Method {
+        match self {
+            Prepared::Direct(_) => Method::Direct,
+            Prepared::Iterative(_) => Method::Iterative,
+        }
+    }
+
+    /// The device its solves run on (mitcad#3282): `CPU`, or the GPU's
+    /// name.
+    pub fn device(&self) -> &str {
+        match self {
+            Prepared::Direct(_) => "CPU",
+            Prepared::Iterative(pcg) => pcg.device(),
+        }
+    }
+
+    /// The bytes the solver holds.
+    pub fn memory(&self) -> u64 {
+        match self {
+            Prepared::Direct(ldlt) => ldlt.memory(),
+            Prepared::Iterative(pcg) => {
+                (pcg.a.nnz() as u64) * 16 + (pcg.a.n as u64) * 8 * 9 + pcg.amg.memory()
+            }
+        }
+    }
+
+    /// Solves `A x = b`; also returns the iterations (0 for the direct
+    /// solver).
+    pub fn solve(&self, b: &[f64], control: &Control) -> Result<(Vec<f64>, usize), FeaError> {
+        match self {
+            Prepared::Direct(ldlt) => Ok((ldlt.solve(b, control)?, 0)),
+            Prepared::Iterative(pcg) => pcg.solve(b, control),
+        }
+    }
+}
+
+fn iterative_memory(a: &CsrMatrix) -> u64 {
+    // The matrix (values and columns), the multigrid hierarchy (its coarse
+    // matrices and prolongators, about one and a half times the matrix for
+    // elasticity) and nine vectors.
+    (a.nnz() as u64) * 16 * 5 / 2 + (a.n as u64) * 8 * 9
+}
+
+/// The same of a matrix that is not there yet, by its stored entries and
+/// its unknowns (mitcad#6149, [`crate::memory_estimate`]).
+pub(crate) fn iterative_bytes(entries: f64, unknowns: f64) -> f64 {
+    entries * 40.0 + unknowns * 72.0
+}
+
+/// The method that solves a model whose direct factor needs `direct` bytes
+/// and whose iterative solver needs `iterative`, with `limit` allowed; none
+/// when the model does not fit.
+pub fn method_for(choice: SolverChoice, direct: u64, iterative: u64, limit: u64) -> Option<Method> {
+    match choice {
+        SolverChoice::Direct => (direct <= limit).then_some(Method::Direct),
+        SolverChoice::Iterative => (iterative <= limit).then_some(Method::Iterative),
+        SolverChoice::Auto if direct <= limit.min(DIRECT_PREFERRED) => Some(Method::Direct),
+        SolverChoice::Auto if iterative <= limit => Some(Method::Iterative),
+        SolverChoice::Auto => (direct <= limit).then_some(Method::Direct),
+    }
+}
+
+/// Chooses a solver for `a` by `settings` and prepares it. `name` turns an
+/// equation number into the (node, component) a zero pivot is reported at.
+pub fn prepare(
+    a: CsrMatrix,
+    settings: &SolverSettings,
+    control: &Control,
+    name: &dyn Fn(usize) -> (usize, usize),
+) -> Result<Prepared, FeaError> {
+    prepare_with(a, settings, control, name, None)
+}
+
+/// [`prepare`] with the near-null space the iterative solver's multigrid
+/// builds on (the rigid-body motions of an elastic body's nodes; none: the
+/// constant vector).
+///
+/// The choice compares the direct factor's size, which the symbolic
+/// analysis gives exactly before the factorisation, and the iterative
+/// solver's with the memory allowed; a model neither fits in is refused.
+pub fn prepare_with(
+    a: CsrMatrix,
+    settings: &SolverSettings,
+    control: &Control,
+    name: &dyn Fn(usize) -> (usize, usize),
+    near: Option<&NearNullSpace>,
+) -> Result<Prepared, FeaError> {
+    let iterative_bytes = iterative_memory(&a);
+    let limit = settings.memory_limit;
+    let too_large = |needed| FeaError::TooLarge {
+        dofs: a.n,
+        needed,
+        limit,
+    };
+    // The symbolic analysis (the ordering and the factor's pattern) needs
+    // memory of the matrix' size only, so it is run whenever the direct
+    // solver may be chosen.
+    let symbolic = match settings.choice {
+        SolverChoice::Iterative if iterative_bytes > limit => {
+            return Err(too_large(iterative_bytes));
+        }
+        SolverChoice::Iterative => None,
+        SolverChoice::Direct | SolverChoice::Auto => {
+            control.check()?;
+            let symbolic = SymbolicLdlt::analyse(&a)?;
+            let direct_bytes = symbolic.factor_memory();
+            match method_for(settings.choice, direct_bytes, iterative_bytes, limit) {
+                Some(Method::Direct) => Some(symbolic),
+                Some(Method::Iterative) => None,
+                None if settings.choice == SolverChoice::Auto => {
+                    return Err(too_large(direct_bytes.min(iterative_bytes)));
+                }
+                None => return Err(too_large(direct_bytes)),
+            }
+        }
+    };
+    control.report(Stage::Factorisation, 0.0);
+    let prepared = match symbolic {
+        Some(symbolic) => {
+            Prepared::Direct(SparseLdlt::factor(&a, Arc::new(symbolic), control, name)?)
+        }
+        None => {
+            let scalar;
+            let near = match near {
+                Some(near) => near,
+                None => {
+                    scalar = NearNullSpace::scalar(a.n);
+                    &scalar
+                }
+            };
+            Prepared::Iterative(Box::new(AmgPcg::new(a, near, settings, control)?))
+        }
+    };
+    control.report(Stage::Factorisation, 1.0);
+    Ok(prepared)
+}
+
+/// The symbolic analysis of a symmetric matrix' sparse LDLᵀ factorisation
+/// (faer's): the fill-reducing ordering (approximate minimum degree) and
+/// the pattern of the factor, so that the factor's size is known before it
+/// is computed. Every matrix of the analysed pattern reuses it (the
+/// shifted matrices of an eigen analysis).
+pub struct SymbolicLdlt {
+    n: usize,
+    /// The analysed matrix' stored entries (both triangles).
+    nnz: usize,
+    /// The lower triangle by columns (the upper one by rows of the
+    /// symmetric matrix): where each column starts, the rows, and where
+    /// each entry is in the matrix' values.
+    col_ptr: Vec<usize>,
+    row_idx: Vec<usize>,
+    source: Vec<usize>,
+    /// `order[new]` is the old equation number.
+    order: Vec<usize>,
+    symbolic: SymbolicCholesky<usize>,
+    /// The workspaces of the numeric factorisation and of a solve.
+    factor_scratch: StackReq,
+    solve_scratch: StackReq,
+}
+
+impl SymbolicLdlt {
+    /// Analyses the pattern of `a` (its values are not read).
+    pub fn analyse(a: &CsrMatrix) -> Result<Self, FeaError> {
+        let n = a.n;
+        let mut col_ptr = Vec::with_capacity(n + 1);
+        let mut row_idx = Vec::with_capacity(a.nnz() / 2 + n);
+        let mut source = Vec::with_capacity(a.nnz() / 2 + n);
+        col_ptr.push(0);
+        for row in 0..n {
+            for entry in a.row_start[row]..a.row_start[row + 1] {
+                if a.cols[entry] >= row {
+                    row_idx.push(a.cols[entry]);
+                    source.push(entry);
+                }
+            }
+            col_ptr.push(row_idx.len());
+        }
+        let pattern = SymbolicSparseColMatRef::new_checked(n, n, &col_ptr, None, &row_idx);
+        let symbolic = factorize_symbolic_cholesky(
+            pattern,
+            Side::Lower,
+            SymmetricOrdering::Amd,
+            CholeskySymbolicParams::default(),
+        )
+        .map_err(|_| no_memory())?;
+        let order = match symbolic.perm() {
+            Some(perm) => perm.arrays().0.to_vec(),
+            None => (0..n).collect(),
+        };
+        let factor_scratch =
+            symbolic.factorize_numeric_ldlt_scratch::<f64>(Par::Seq, Spec::default());
+        let solve_scratch = symbolic.solve_in_place_scratch::<f64>(1, Par::Seq);
+        Ok(Self {
+            n,
+            nnz: a.nnz(),
+            col_ptr,
+            row_idx,
+            source,
+            order,
+            symbolic,
+            factor_scratch,
+            solve_scratch,
+        })
+    }
+
+    /// Whether `a` has the analysed pattern's size (the callers factorise
+    /// matrices of the analysed pattern only).
+    pub fn fits(&self, a: &CsrMatrix) -> bool {
+        a.n == self.n && a.nnz() == self.nnz
+    }
+
+    /// The entries of the factor L, its diagonal (D) included.
+    pub fn factor_entries(&self) -> usize {
+        self.symbolic.len_val()
+    }
+
+    /// The bytes the direct solver needs: the factor's values, its
+    /// structure (row indices, the supernodes, the ordering), the lower
+    /// triangle handed to the factorisation, and the workspaces of the
+    /// factorisation and of a solve.
+    pub fn factor_memory(&self) -> u64 {
+        let words = |count: usize| count as u64 * 8;
+        let structure = match self.symbolic.raw() {
+            SymbolicCholeskyRaw::Simplicial(raw) => raw.col_ptr().len() + raw.row_idx().len(),
+            // The row indices by columns and by rows, five arrays per
+            // supernode.
+            SymbolicCholeskyRaw::Supernodal(raw) => {
+                2 * raw.row_idx().len() + 5 * (raw.n_supernodes() + 1) + self.n
+            }
+        };
+        words(self.factor_entries())
+            + words(structure + 2 * self.n)
+            + words(self.col_ptr.len() + 3 * self.row_idx.len())
+            + words(self.order.len() + self.n)
+            + self.factor_scratch.size_bytes() as u64
+            + self.solve_scratch.size_bytes() as u64
+    }
+
+    /// The pivots (D) of a factor's values, in elimination order.
+    fn pivots(&self, values: &[f64]) -> Vec<f64> {
+        match self.symbolic.raw() {
+            // The diagonal is each column's first entry.
+            SymbolicCholeskyRaw::Simplicial(raw) => raw.col_ptr()[..self.n]
+                .iter()
+                .map(|&start| values[start])
+                .collect(),
+            // The diagonal of each supernode's dense block.
+            SymbolicCholeskyRaw::Supernodal(raw) => {
+                let factor = SupernodalLdltRef::new(raw, values);
+                let mut pivots = vec![0.0; self.n];
+                for index in 0..raw.n_supernodes() {
+                    let node = factor.supernode(index);
+                    let block = node.val();
+                    for k in 0..block.ncols() {
+                        pivots[node.start() + k] = block[(k, k)];
+                    }
+                }
+                pivots
+            }
+        }
+    }
+}
+
+fn no_memory() -> FeaError {
+    FeaError::Setup(
+        "the model is too large for the direct solver: its memory could not be allocated"
+            .to_string(),
+    )
+}
+
+/// The sparse LDLᵀ factor of a symmetric matrix (faer's, after its
+/// symbolic analysis [`SymbolicLdlt`]).
+pub struct SparseLdlt {
+    symbolic: Arc<SymbolicLdlt>,
+    values: Vec<f64>,
+}
+
+impl SparseLdlt {
+    /// Factorises the positive definite `a`, of the pattern `symbolic`
+    /// analysed. A pivot that is not positive is refused as singular.
+    pub fn factor(
+        a: &CsrMatrix,
+        symbolic: Arc<SymbolicLdlt>,
+        control: &Control,
+        name: &dyn Fn(usize) -> (usize, usize),
+    ) -> Result<Self, FeaError> {
+        Self::factor_signed(a, symbolic, control, name, false).map(|(ldlt, _)| ldlt)
+    }
+
+    /// Factorises a symmetric matrix that may be indefinite (a shifted
+    /// stiffness `K − σ M` of an eigenvalue analysis, mitcad#1335 section
+    /// 8), without pivoting; also returns how many pivots are negative,
+    /// which by Sylvester's law of inertia is how many eigenvalues of the
+    /// pencil lie below the shift (the Sturm sequence check, Bathe,
+    /// "Finite Element Procedures", section 11.4.3; the count does not
+    /// depend on the ordering). A pivot that is zero within rounding is
+    /// refused as singular.
+    pub fn factor_indefinite(
+        a: &CsrMatrix,
+        symbolic: Arc<SymbolicLdlt>,
+        control: &Control,
+        name: &dyn Fn(usize) -> (usize, usize),
+    ) -> Result<(Self, usize), FeaError> {
+        Self::factor_signed(a, symbolic, control, name, true)
+    }
+
+    fn factor_signed(
+        a: &CsrMatrix,
+        symbolic: Arc<SymbolicLdlt>,
+        control: &Control,
+        name: &dyn Fn(usize) -> (usize, usize),
+        indefinite: bool,
+    ) -> Result<(Self, usize), FeaError> {
+        assert!(
+            symbolic.fits(a),
+            "a sparse factorisation of a matrix of another pattern than the analysed one"
+        );
+        control.check()?;
+        let n = symbolic.n;
+        let lower: Vec<f64> = symbolic.source.iter().map(|&entry| a.vals[entry]).collect();
+        let mut values = vec![0.0; symbolic.factor_entries()];
+        let failed = {
+            let mut workspace =
+                MemBuffer::try_new(symbolic.factor_scratch).map_err(|_| no_memory())?;
+            let matrix = SparseColMatRef::new(
+                SymbolicSparseColMatRef::new_checked(
+                    n,
+                    n,
+                    &symbolic.col_ptr,
+                    None,
+                    &symbolic.row_idx,
+                ),
+                &lower,
+            );
+            // No regularisation: a pivot that is zero or not finite stops
+            // the factorisation there.
+            match symbolic.symbolic.factorize_numeric_ldlt(
+                &mut values,
+                matrix,
+                Side::Lower,
+                LdltRegularization::default(),
+                Par::Seq,
+                MemStack::new(&mut workspace),
+                Spec::default(),
+            ) {
+                Ok(_) => None,
+                Err(LdltError::ZeroPivot { index }) => Some(index),
+            }
+        };
+        drop(lower);
+        control.check()?;
+        // The pivots before the one the factorisation stopped at are
+        // final; the first that is zero within rounding (relative to the
+        // matrix' own diagonal entry) names the singular equation.
+        let singular = |new: usize| {
+            let (node, component) = name(symbolic.order[new]);
+            FeaError::Singular { node, component }
+        };
+        let pivots = symbolic.pivots(&values);
+        let mut negative = 0;
+        for (new, &pivot) in pivots.iter().enumerate().take(failed.unwrap_or(n)) {
+            let old = symbolic.order[new];
+            let diagonal = a.get(old, old);
+            let usable = if indefinite {
+                pivot.is_finite() && pivot.abs() > 1e-14 * diagonal.abs()
+            } else {
+                pivot.is_finite() && pivot > 1e-14 * diagonal.abs()
+            };
+            if !usable {
+                return Err(singular(new));
+            }
+            if pivot < 0.0 {
+                negative += 1;
+            }
+        }
+        if let Some(index) = failed {
+            return Err(singular(index));
+        }
+        Ok((Self { symbolic, values }, negative))
+    }
+
+    /// The bytes the factor and its solves hold.
+    pub fn memory(&self) -> u64 {
+        self.symbolic.factor_memory()
+    }
+
+    /// Solves `A x = b`.
+    pub fn solve(&self, b: &[f64], control: &Control) -> Result<Vec<f64>, FeaError> {
+        control.check()?;
+        let symbolic = &self.symbolic;
+        let mut x = b.to_vec();
+        let mut workspace = MemBuffer::try_new(symbolic.solve_scratch).map_err(|_| no_memory())?;
+        LdltRef::new(&symbolic.symbolic, &self.values).solve_in_place_with_conj(
+            Conj::No,
+            MatMut::from_column_major_slice_mut(&mut x, symbolic.n, 1),
+            Par::Seq,
+            MemStack::new(&mut workspace),
+        );
+        control.check()?;
+        Ok(x)
+    }
+}
+
+/// Conjugate gradients preconditioned by an algebraic multigrid V-cycle,
+/// on the compute backend chosen for the system (mitcad#3282): on the CPU
+/// in f64, or on the GPU in f32 inside the CPU's outer method in f64
+/// ([`crate::compute`]).
+pub struct AmgPcg {
+    a: Arc<CsrMatrix>,
+    amg: Arc<Amg>,
+    inner: Box<dyn InnerSolver>,
+    precision: Precision,
+    device: String,
+    tolerance: f64,
+    max_iterations: usize,
+}
+
+impl AmgPcg {
+    /// Prepares the solver for `a`: builds the multigrid hierarchy and
+    /// hands it to the backend `settings.compute` and the control's
+    /// preference choose.
+    pub fn new(
+        a: CsrMatrix,
+        near: &NearNullSpace,
+        settings: &SolverSettings,
+        control: &Control,
+    ) -> Result<Self, FeaError> {
+        let amg = Arc::new(Amg::new(&a, near, control)?);
+        let a = Arc::new(a);
+        let max_iterations = settings.max_iterations.unwrap_or((10 * a.n).max(1000));
+        let (inner, precision, device) =
+            compute::prepare(a.n, settings.compute, control, |backend| {
+                backend.sparse(&a, &amg, control)
+            })?;
+        Ok(Self {
+            a,
+            amg,
+            inner,
+            precision,
+            device,
+            tolerance: settings.tolerance,
+            max_iterations,
+        })
+    }
+
+    /// The multigrid's levels.
+    pub fn levels(&self) -> usize {
+        self.amg.depth()
+    }
+
+    /// The device that iterates: `CPU`, or the GPU's name.
+    pub fn device(&self) -> &str {
+        &self.device
+    }
+
+    /// The precision of its iterations.
+    pub fn precision(&self) -> Precision {
+        self.precision
+    }
+
+    /// Solves `A x = b` to the relative residual tolerance.
+    pub fn solve(&self, b: &[f64], control: &Control) -> Result<(Vec<f64>, usize), FeaError> {
+        self.solve_from(b, None, control)
+    }
+
+    /// Solves `A x = b` from a first guess (a warm start: the previous
+    /// solution of a sequence of solves).
+    pub fn solve_from(
+        &self,
+        b: &[f64],
+        start: Option<&[f64]>,
+        control: &Control,
+    ) -> Result<(Vec<f64>, usize), FeaError> {
+        let a = &self.a;
+        compute::solve(
+            &|x, y| compute::mul_parallel(a, x, y),
+            b,
+            start,
+            self.inner.as_ref(),
+            self.precision,
+            self.tolerance,
+            self.max_iterations,
+            control,
+        )
+    }
+}
+
+/// The Krylov vectors GMRES keeps before it restarts.
+pub const GMRES_RESTART: usize = 30;
+
+/// GMRES stops at this relative residual (of the right-hand side).
+pub const GMRES_TOLERANCE: f64 = 1e-11;
+
+/// Below this relative residual a restart that no longer halves the
+/// residual has reached the solve's rounding: the system is solved.
+const GMRES_ROUNDING: f64 = 1e-8;
+
+/// The bytes [`solve_gmres`] needs for `n` unknowns: its Krylov vectors,
+/// each with its preconditioned one, and its work vectors.
+pub fn gmres_memory(n: usize) -> u64 {
+    (2 * GMRES_RESTART + 4) as u64 * n as u64 * 8
+}
+
+/// Solves `A x = b` for a matrix that need not be symmetric (the contacts'
+/// consistent tangent of sliding friction, mitcad#3722) by restarted
+/// flexible GMRES (Saad, "Iterative Methods for Sparse Linear Systems",
+/// 2nd edition, algorithm 9.6: the Arnoldi process with modified
+/// Gram–Schmidt, the least-squares problem by Givens rotations),
+/// preconditioned on the right by `preconditioner`, a prepared solver of a
+/// matrix near `A` (its symmetric part, or the factor of an earlier
+/// iteration's matrix). Flexible: each Krylov vector's preconditioned
+/// vector is kept, so the preconditioner may be an inexact solve (the
+/// iterative solver's conjugate gradients). The nearer the preconditioner,
+/// the fewer the iterations: with the exact inverse of the symmetric part,
+/// a handful.
+///
+/// Stops at the relative residual [`GMRES_TOLERANCE`], or below
+/// `GMRES_ROUNDING` when a restart no longer halves it (the rounding of
+/// the preconditioner's solves); after `max_iterations` without either,
+/// [`FeaError::NotConverged`]. A preconditioned matrix that is singular
+/// comes back as [`FeaError::Singular`] (without a node: a body nothing
+/// holds). Also returns the iterations.
+pub fn solve_gmres(
+    a: &CsrMatrix,
+    b: &[f64],
+    preconditioner: &Prepared,
+    max_iterations: usize,
+    control: &Control,
+) -> Result<(Vec<f64>, usize), FeaError> {
+    let n = a.n;
+    let norm = |v: &[f64]| dot(v, v).sqrt();
+    let singular = || FeaError::Singular {
+        node: 0,
+        component: 0,
+    };
+    let mut x = vec![0.0; n];
+    let b_norm = norm(b);
+    if b_norm == 0.0 {
+        return Ok((x, 0));
+    }
+    let mut r = b.to_vec();
+    let mut product = vec![0.0; n];
+    let mut previous = f64::INFINITY;
+    let mut iterations = 0;
+    loop {
+        control.check()?;
+        let beta = norm(&r);
+        let residual = beta / b_norm;
+        if !residual.is_finite() {
+            return Err(singular());
+        }
+        if residual <= GMRES_TOLERANCE || (residual <= GMRES_ROUNDING && residual > 0.5 * previous)
+        {
+            return Ok((x, iterations));
+        }
+        if iterations >= max_iterations {
+            return Err(FeaError::NotConverged {
+                iterations,
+                residual,
+            });
+        }
+        previous = residual;
+        // One cycle: the Arnoldi basis `v`, the preconditioned vectors `z`,
+        // the Hessenberg matrix's columns rotated to upper triangular `h`,
+        // the rotations and the rotated right-hand side `g`.
+        let mut v: Vec<Vec<f64>> = vec![r.iter().map(|value| value / beta).collect()];
+        let mut z: Vec<Vec<f64>> = Vec::with_capacity(GMRES_RESTART);
+        let mut h: Vec<Vec<f64>> = Vec::with_capacity(GMRES_RESTART);
+        let mut rotations: Vec<(f64, f64)> = Vec::with_capacity(GMRES_RESTART);
+        let mut g = vec![beta];
+        for j in 0..GMRES_RESTART {
+            control.check()?;
+            iterations += 1;
+            let (zj, _) = preconditioner.solve(&v[j], control)?;
+            a.mul(&zj, &mut product);
+            z.push(zj);
+            let mut w = product.clone();
+            let mut column = Vec::with_capacity(j + 2);
+            for basis in &v {
+                let hij = dot(&w, basis);
+                for (w, basis) in w.iter_mut().zip(basis) {
+                    *w -= hij * basis;
+                }
+                column.push(hij);
+            }
+            let w_norm = norm(&w);
+            column.push(w_norm);
+            for (i, &(c, s)) in rotations.iter().enumerate() {
+                let (upper, lower) = (column[i], column[i + 1]);
+                column[i] = c * upper + s * lower;
+                column[i + 1] = -s * upper + c * lower;
+            }
+            let (upper, lower) = (column[j], column[j + 1]);
+            let length = upper.hypot(lower);
+            let (c, s) = if length == 0.0 {
+                (1.0, 0.0)
+            } else {
+                (upper / length, lower / length)
+            };
+            column[j] = length;
+            column[j + 1] = 0.0;
+            rotations.push((c, s));
+            g.push(-s * g[j]);
+            g[j] *= c;
+            h.push(column);
+            let estimate = g[j + 1].abs() / b_norm;
+            // The new basis vector is zero: the solution is in the space
+            // (or, with a zero diagonal, the matrix is singular).
+            if w_norm == 0.0 || estimate <= GMRES_TOLERANCE || iterations >= max_iterations {
+                break;
+            }
+            v.push(w.iter().map(|value| value / w_norm).collect());
+        }
+        // The least-squares solution `y` of the triangular system, and
+        // `x += Z y`.
+        let k = h.len();
+        let mut y = vec![0.0; k];
+        for i in (0..k).rev() {
+            let mut sum = g[i];
+            for l in i + 1..k {
+                sum -= h[l][i] * y[l];
+            }
+            if h[i][i] == 0.0 {
+                return Err(singular());
+            }
+            y[i] = sum / h[i][i];
+        }
+        for (coefficient, zl) in y.iter().zip(&z) {
+            for (x, zl) in x.iter_mut().zip(zl) {
+                *x += coefficient * zl;
+            }
+        }
+        // The true residual, for the next cycle and the stop.
+        a.mul(&x, &mut product);
+        for ((r, b), ax) in r.iter_mut().zip(b).zip(&product) {
+            *r = b - ax;
+        }
+    }
+}
+
+fn dot(a: &[f64], b: &[f64]) -> f64 {
+    a.iter().zip(b).map(|(a, b)| a * b).sum()
+}

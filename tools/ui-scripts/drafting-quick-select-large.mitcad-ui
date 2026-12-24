@@ -50,9 +50,10 @@ expect-focus-widget draft_command_field
 wait-log '^Drafting commands: '
 wait-idle
 
-# 1. Quick Select: the lines on Grid3.
+# 1. Quick Select: the lines on Grid3 (its command line steps: -qselect;
+#    qselect alone opens its dialog, mitcad#5453).
 mark
-type qselect
+type -qselect
 key Return
 wait-log '^Drafting command line: (?=.*"command":"qselect")(?=.*"prompt":"Apply to")'
 type drawing

@@ -466,6 +466,35 @@ fn a_lathe_setup_turns_posts_checks_and_simulates() {
     assert!((o - 22.0).abs() < 1e-9, "{o}");
 }
 
+/// A drill in a static holder on a lathe without live tools: neither the
+/// live tools' Drill (a stopped spindle, a C axis) nor a turning operation
+/// takes it.
+#[test]
+fn a_drill_in_a_static_holder_is_not_a_live_or_a_turning_tool() {
+    let mut doc = turned();
+    command(
+        &mut doc,
+        json!({"cmd": "cam_tool_put", "machine": "lathe", "tool": {
+            "number": 5, "shape": {"kind": "drill"}, "diameter": 10}}),
+    );
+    assert_eq!(
+        refused(
+            &mut doc,
+            json!({"cmd": "cam_operation_add", "setup": 1, "operation": {
+                "kind": {"type": "drill"}, "tool": 5, "live": "face"}})
+        ),
+        "The setup's machine is a lathe: give it turning operations."
+    );
+    assert_eq!(
+        refused(
+            &mut doc,
+            json!({"cmd": "cam_operation_add", "setup": 1, "operation": {
+                "kind": {"type": "turn_face"}, "tool": 5}})
+        ),
+        "Tool 5 cuts on center: this operation needs a lathe tool."
+    );
+}
+
 #[test]
 fn turning_and_milling_keep_apart_in_words() {
     let mut doc = turned();
@@ -625,6 +654,26 @@ fn a_lathe_made_in_the_dialog_goes_to_the_library_and_back() {
                 "number": 3, "shape": {"kind": "flat"}, "diameter": "6 mm"}})
         ),
         "The lathe Lathe takes lathe tools only."
+    );
+    // A drill goes onto it in a static holder, not in a live tool's.
+    let drill = command(
+        &mut doc,
+        json!({"cmd": "cam_tool_put", "machine": "lathe", "tool": {
+            "number": 3, "shape": {"kind": "drill"}, "diameter": "10 mm"}}),
+    );
+    assert_eq!(drill["tool"]["number"], json!(3), "{drill}");
+    assert_eq!(
+        refused(
+            &mut doc,
+            json!({"cmd": "cam_tool_put", "machine": "lathe", "tool": {
+                "number": 3, "shape": {"kind": "drill"}, "diameter": "10 mm",
+                "mount": "axial"}})
+        ),
+        "The lathe Lathe takes lathe tools only."
+    );
+    command(
+        &mut doc,
+        json!({"cmd": "cam_tool_delete", "machine": "lathe", "number": 3}),
     );
     // Edit Machine's turret and chuck.
     let mut machine = query(&doc, json!({"query": "cam_machines"}))["machines"][0].clone();

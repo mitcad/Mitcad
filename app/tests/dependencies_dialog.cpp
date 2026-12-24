@@ -11,6 +11,7 @@
 #include "UnitTests.hpp"
 
 #include <cstdio>
+#include <stdexcept>
 
 #include <QComboBox>
 #include <QJsonArray>
@@ -18,6 +19,7 @@
 #include <QLabel>
 #include <QStringList>
 #include <QTreeWidget>
+#include <QTreeWidgetItemIterator>
 
 #include "browser/DependenciesDialog.hpp"
 #include "framework/ModelBusy.hpp"
@@ -385,10 +387,100 @@ void dialogTests() {
   CHECK(s.edits.isEmpty());
 }
 
+// Extrude1 (F2) from Sketch1 (F1), used by Fillet1 (F3) and, while
+// `fillet2`, by Fillet2 (F4).
+QJsonObject extrudeAnswer(bool fillet2) {
+  QJsonObject nodes{
+      {QStringLiteral("feature:F1"), feature("F1", "Sketch1", "sketch")},
+      {QStringLiteral("feature:F2"), feature("F2", "Extrude1", "extrude")},
+      {QStringLiteral("feature:F3"), feature("F3", "Fillet1", "fillet")},
+  };
+  QJsonArray children{branch("feature:F3", "input")};
+  if (fillet2) {
+    nodes.insert(QStringLiteral("feature:F4"), feature("F4", "Fillet2", "fillet"));
+    children.append(branch("feature:F4", "input"));
+  }
+  return {{QStringLiteral("of"), QJsonArray{QStringLiteral("feature:F2")}},
+          {QStringLiteral("placement"), QJsonValue()},
+          {QStringLiteral("parents"), QJsonArray{branch("feature:F1", "profile")}},
+          {QStringLiteral("children"), children},
+          {QStringLiteral("truncated"), false},
+          {QStringLiteral("nodes"), nodes}};
+}
+
+bool listsNode(QTreeWidget* tree, const QString& key) {
+  for (QTreeWidgetItemIterator it(tree); *it != nullptr; ++it) {
+    if ((*it)->data(0, Qt::UserRole).toString() == key) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// The design changed while the window is open (mitcad#5799): an Undo that
+// takes the chosen row's object away leaves no row of it and no highlight
+// of it; a recompute keeps the chosen row; an Undo that takes the shown
+// object away says so, with no rows and no highlight.
+void designChangeTests() {
+  bool fillet2 = true;
+  bool extrude = true;
+  QStringList highlights;
+  mitcad::DependencySource source;
+  source.query = [&fillet2, &extrude](const QJsonObject&) -> QJsonObject {
+    if (!extrude) {
+      throw std::runtime_error("feature F2 does not exist");
+    }
+    return extrudeAnswer(fillet2);
+  };
+  source.highlight = [&highlights](const QString& key, const QJsonObject&) { highlights << key; };
+  mitcad::DependenciesDialog dialog(source, {{QStringLiteral("feature"), QStringLiteral("F2")}});
+  QTreeWidget* tree = dialog.tree();
+  CHECK(tree->topLevelItemCount() == 3 && tree->topLevelItem(2)->text(0) == QStringLiteral("Used By (2)"));
+  CHECK(dialog.chooseNode(QStringLiteral("feature:F4")));
+  CHECK(!highlights.isEmpty() && highlights.last() == QStringLiteral("feature:F4"));
+
+  // Undo: Fillet2 is gone. Its row and its highlight go; Extrude1 is chosen.
+  fillet2 = false;
+  highlights.clear();
+  dialog.designChanged();
+  CHECK(tree->topLevelItemCount() == 3 && tree->topLevelItem(2)->text(0) == QStringLiteral("Used By (1)"));
+  CHECK(!listsNode(tree, QStringLiteral("feature:F4")));
+  CHECK(listsNode(tree, QStringLiteral("feature:F3")));
+  CHECK(dialog.chosenKey() == QStringLiteral("feature:F2"));
+  CHECK(highlights == (QStringList{QString(), QStringLiteral("feature:F2")}));
+
+  // A recompute: nothing gone, the chosen row stays chosen and highlighted.
+  CHECK(dialog.chooseNode(QStringLiteral("feature:F3")));
+  dialog.designChanged();
+  CHECK(dialog.chosenKey() == QStringLiteral("feature:F3"));
+  CHECK(!highlights.isEmpty() && highlights.last() == QStringLiteral("feature:F3"));
+  CHECK(dialog.summary() == QStringLiteral("Extrude1 is made from 1 object(s) and used by 1."));
+
+  // Undo again: Extrude1 itself is gone. Said in words, no rows, no
+  // highlight; still so after another change.
+  extrude = false;
+  dialog.designChanged();
+  CHECK(tree->topLevelItemCount() == 0);
+  CHECK(dialog.chosenKey().isEmpty());
+  CHECK(!highlights.isEmpty() && highlights.last().isEmpty());
+  CHECK(dialog.summary() == QStringLiteral("Extrude1 is no longer in the design."));
+  dialog.designChanged();
+  CHECK(dialog.summary() == QStringLiteral("Extrude1 is no longer in the design."));
+
+  // Redo: it is back, with its rows.
+  extrude = true;
+  dialog.designChanged();
+  CHECK(tree->topLevelItemCount() == 3 && dialog.chosenKey() == QStringLiteral("feature:F2"));
+  CHECK(highlights.last() == QStringLiteral("feature:F2"));
+  dialog.reject();
+  CHECK(highlights.last().isEmpty());
+}
+
 int dependenciesDialogTests() {
   wordsTests();
   targetTests();
   dialogTests();
+  designChangeTests();
   return failures;
 }
 

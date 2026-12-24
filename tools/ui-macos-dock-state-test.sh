@@ -44,7 +44,6 @@ if [ "$#" != 2 ]; then
 fi
 ui_init "$1" "$2"
 UI_TIMEOUT=180
-export MITCAD_TEST_STEP_MS=100
 runs=0
 
 # run description script: one Docked start of MitCad running

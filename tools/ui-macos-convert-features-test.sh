@@ -50,7 +50,7 @@ sed "s|LIBRARY_URL|$lib|" "$here/ui-scripts/convert-features.json" > "$files/con
   cat "$UI_OUT/setup.log" >&2
   exit 1
 }
-MITCAD_TEST_WORK=$files MITCAD_TEST_STEP_MS=100 MITCAD_TEST_INPUT=$here/ui-scripts/convert-features.mitcad-ui \
+MITCAD_TEST_WORK=$files MITCAD_TEST_INPUT=$here/ui-scripts/convert-features.mitcad-ui \
   ui_run_app convert-features --ui=qt --no-native-dialogs --no-recovery --no-mcp --open "$files/convert-features.mitcad"
 ui_expect_log 'TestDriver: done' 'the member converted from its row menu, its section edited, the joint holding'
 ui_expect_no_log '^TestDriver: FAIL' 'no failed driver assertion'

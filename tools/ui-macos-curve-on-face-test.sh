@@ -19,7 +19,7 @@ UI_TIMEOUT=180
 export MITCAD_TEST_WORK=$UI_OUT/files
 mkdir -p "$MITCAD_TEST_WORK"
 "$cli" run "$here/ui-scripts/curve-on-face.json" --save "$MITCAD_TEST_WORK/curve-on-face.mitcad" || exit 1
-MITCAD_TEST_INPUT=$here/ui-scripts/curve-on-face.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$here/ui-scripts/curve-on-face.mitcad-ui \
   ui_run_app curve-on-face --ui=qt --no-recovery --no-mcp --open "$MITCAD_TEST_WORK/curve-on-face.mitcad"
 ui_expect_log 'Curve on Face: point 2 taken out, 2 left' 'a click on a point took it out'
 ui_expect_log 'Added curve on face through 3 points' 'the curve was added through its three points'

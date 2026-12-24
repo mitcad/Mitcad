@@ -20,7 +20,7 @@ ui_init "$1" "${2:-ui-macos-session-log}"
 UI_TIMEOUT=180
 logs=$UI_OUT/session-logs
 rm -rf "$logs"
-export MITCAD_DEBUG_LOG_DIR=$logs MITCAD_TEST_LOG_URLS=1 MITCAD_TEST_STEP_MS=100
+export MITCAD_DEBUG_LOG_DIR=$logs MITCAD_TEST_LOG_URLS=1
 unset MITCAD_SESSION_LOG MITCAD_DEBUG_LOG MITCAD_UNEXPECTED_END_NOTICE
 
 echo "--- The first run: its log, a few commands, a hang of 3 s, killed"

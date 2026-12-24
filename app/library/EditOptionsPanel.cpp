@@ -23,6 +23,7 @@
 #include "../framework/ParameterField.hpp"
 #include "../framework/TestSync.hpp"
 #include "OptionChooser.hpp"
+#include "../framework/InputTurn.hpp"
 
 namespace mitcad {
 namespace {
@@ -218,7 +219,7 @@ bool EditOptionsPanel::buildForm(const QJsonObject& answer, const QJsonObject& l
   m_form = new ParameterForm([this](const QJsonObject& command) {
     // Out of the control's own handling: the form is made again.
     m_pending.append(command);
-    QTimer::singleShot(0, this, &EditOptionsPanel::takePending);
+    afterEventWhenReadable(this, [this] { takePending(); });
   });
   m_form->setObjectName(QStringLiteral("editOptionsForm"));
   // A tool card is narrow: the compact form, as the Published Parameters
@@ -243,7 +244,7 @@ bool EditOptionsPanel::buildForm(const QJsonObject& answer, const QJsonObject& l
     m_pending.append(QJsonObject{{QStringLiteral("cmd"), QStringLiteral("bind")},
                                  {QStringLiteral("name"), option},
                                  {QStringLiteral("expression"), expression}});
-    QTimer::singleShot(0, this, &EditOptionsPanel::takePending);
+    afterEventWhenReadable(this, [this] { takePending(); });
   });
   connect(m_form, &ParameterForm::layoutChanged, this, &EditOptionsPanel::placesLater);
   // The card scrolls as one page (the command panel's own scroll area):
@@ -310,12 +311,18 @@ void EditOptionsPanel::bindingEdited(const QString& option, const QString& expre
 void EditOptionsPanel::refreshForm(const componentform::ComponentEdit& before) {
   const QJsonObject tried = m_query(componentform::formQuery(m_edit));
   QJsonObject answer = tried;
+  if (!componentform::failed(tried)) {
+    componentform::takeMoves(m_edit, tried);
+  }
   // A closed table whose options choose the row: the component starts
   // from the row they chose, with its parameter columns.
   if (!componentform::failed(tried) && componentform::followRow(m_edit, forms::readForm(tried))) {
     qInfo().noquote() << QStringLiteral("Edit Options row followed: %1")
                              .arg(m_edit.config.isEmpty() ? QStringLiteral("its own") : m_edit.config);
     answer = m_query(componentform::formQuery(m_edit));
+    if (!componentform::failed(answer)) {
+      componentform::takeMoves(m_edit, answer);
+    }
   }
   if (componentform::failed(answer)) {
     // Not taken: the values the form had, the reason in words.

@@ -4,7 +4,8 @@
 # History list):
 #   1. The History list comes back at Compact, the Browser at Standard;
 #      Preferences shows Compact.
-#   2. Preferences › Display › Restore Defaults › Current Group (Display):
+#   2. Preferences › Browser and Timeline › Restore Defaults › Current Group
+#      (Browser and Timeline):
 #      History list row spacing back to Standard (and Timeline to Strip).
 # Run by tools/ui-history-row-spacing-test.sh.
 expect-ever 'View area'
@@ -18,17 +19,17 @@ expect-setting timeline/historyRowSpacing compact
 expect-ever '^History list row spacing compact: rows [0-9]+ px high$' 30
 expect-ever '^Browser row spacing standard: rows [0-9]+ px high$'
 expect-never '^History list row spacing (standard|comfortable): '
-command tools.preferences.display
+command tools.preferences.browser
 focus-dialog '^(Preferences|Settings)$'
 expect-widget-property historyRowSpacing currentIndex 0
 
-# 2. Restore Defaults for Display: Standard.
+# 2. Restore Defaults for Browser and Timeline: Standard.
 mark
 button '^Restore Defaults$' preferencesRestoreDefaults
-popup 'Current Group (Display)'
-focus-dialog '^(Restore Defaults|Restore the defaults of (the Display|all) settings[?])$'
+popup 'Current Group (Browser and Timeline)'
+focus-dialog '^(Restore Defaults|Restore the defaults of (the Browser and Timeline|all) settings[?])$'
 button '^Restore Defaults$'
-wait-log '^Preferences: restore defaults, current group: display$'
+wait-log '^Preferences: restore defaults, current group: browser$'
 focus-dialog '^(Preferences|Settings)$'
 wait-idle
 expect-widget-property historyRowSpacing currentIndex 1

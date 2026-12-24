@@ -6,7 +6,7 @@
 // curves sketch mode reads, and its answer as what the view draws: each
 // curve's teeth (from the curve to the tip), the envelope through the tips
 // and the inflection points. Inspect > Curvature Comb draws it over the
-// design; sketch mode's Curvature comb option over the sketch it edits.
+// design; the open sketch over itself (a kept analysis' combs, mitcad#5804).
 // Plain Qt Core: read by the unit test curvature_comb.
 
 #include <array>
@@ -137,5 +137,25 @@ QString curvatureCombLog(const CurvatureCombDrawing& drawing);
 // a whole number from 2 to 1000, Scale a positive number; false (leaving
 // `settings` as it is) for anything else.
 bool curvatureCombSettingsFrom(const QString& density, const QString& scale, CurvatureCombSettings& settings);
+
+// A kept Curvature Comb analysis' curves in the open sketch (mitcad#5804):
+// the sketch draws their combs itself (SketchController and
+// Sketch3dController, setKeptCurvatureComb), read again at each step of a
+// drag, with the analysis' own Density, Scale and Radius Limit; the
+// analysis' other curves stay in the view's overlay. Empty: none.
+struct SketchCurvatureComb {
+  QString name;       // the analysis' name, for the log
+  QString sketch;     // the open sketch's uid
+  QStringList curves; // its curves' ids, in the analysis' order
+  CurvatureCombSettings settings;
+  double limit = 0.0; // mm; 0: none
+
+  bool empty() const { return curves.isEmpty(); }
+  bool operator==(const SketchCurvatureComb& other) const {
+    return name == other.name && sketch == other.sketch && curves == other.curves &&
+           settings.teeth == other.settings.teeth && settings.size == other.settings.size && limit == other.limit;
+  }
+  bool operator!=(const SketchCurvatureComb& other) const { return !(*this == other); }
+};
 
 } // namespace mitcad

@@ -16,7 +16,8 @@
 #      inserts d1, and d1/2 makes the height follow.
 #   3. "width = 50" in the width's editor renames d1 and sets it; "d2 = 30"
 #      is refused (the name is taken) and the editor stays open.
-#   4. The palette's Dimension text: Name, then Name = value (the driven
+#   4. Dimension text in Preferences > Sketch (mitcad#5804; the palette's
+#      settings button opens it): Name, then Name = value (the driven
 #      k7 with its reference d3).
 #   5. Edit Extrude1: its distance field is labelled "Distance (d4)", its
 #      tooltip says what d4 is (mitcad#250); "depth = 12" renames it.
@@ -98,7 +99,7 @@ Ui-ExpectLog 'names.mitcad' 'the design opened'
 Ui-Mark
 Ui-Step 'edit Sketch1 (double-click)'    { Ui-DoubleClickLogged 'Timeline Sketch1' }
 Ui-ExpectNew 'Editing sketch F1 (Sketch1)' 'the sketch is edited' 30
-Ui-ExpectNew 'Palette paletteDimensionText at' 'the palette logs its Dimension text option'
+Ui-ExpectNew 'Palette paletteSettingsButton at' 'the palette logs its settings button'
 Ui-Mark
 Ui-Step 'fit (F6)'                       { Ui-Key 'F6' }
 Ui-ExpectNew 'Dimension k6 text at' 'the dimensions'' places logged'
@@ -136,11 +137,31 @@ if ((Ui-LogLines | Select-Object -Skip $script:UiMark) | Where-Object { $_.Conta
 }
 Ui-Step 'Esc closes the editor'          { Ui-Key 'Escape' }
 
-Write-Host '--- Dimension text: Name, then Name = value'
-Ui-Mark
-Ui-Step 'Dimension text: Name'           { Ui-WheelLogged 'Palette paletteDimensionText' -1 }
+Write-Host '--- Dimension text: Name, then Name = value (Preferences > Sketch, mitcad#5804)'
+# The palette's settings button opens Preferences on Sketch; its search
+# brings Dimension text into view and gives it the keyboard (Return), Down
+# chooses the next value without a popup (session 0 closes popups at once),
+# Enter is OK, and the open sketch follows.
+function Set-DimensionText([string]$Description) {
+  Ui-Mark
+  Ui-Step 'the palette''s settings button'   { Ui-ClickLogged 'Palette paletteSettingsButton' }
+  Ui-ExpectNew 'Preference page sketch opened' 'it opens Preferences on Sketch'
+  Ui-ExpectNew 'Preferences opened: ' 'Preferences opened'
+  Ui-FocusDialog '^Preferences$'
+  Ui-Step 'search: Dimension text'          { Ui-Type 'Dimension text' }
+  Start-Sleep -Milliseconds 300
+  Ui-Step 'Return (to the option)'          { Ui-Key 'Return' }
+  Ui-ExpectNew 'Preferences search: Return focuses sketchDimensionText on' 'the search gives Dimension text the keyboard'
+  Ui-Step "Dimension text: $Description (Down)" { Ui-Key 'Down' }
+  Start-Sleep -Milliseconds 200
+  Ui-Step 'OK (Enter)'                      { Ui-Key 'Return' }
+  Ui-FocusMain
+}
+Set-DimensionText 'Name'
+Ui-ExpectNew 'Preferences: dimension text name' 'Name saved'
 Ui-ExpectNew 'Dimension texts: k5 width, k6 d2, k7 (d3)' 'the names shown, the driven one''s reference too'
-Ui-Step 'Dimension text: Name = value'   { Ui-WheelLogged 'Palette paletteDimensionText' -1 }
+Set-DimensionText 'Name = value'
+Ui-ExpectNew 'Preferences: dimension text name_value' 'Name = value saved'
 Ui-ExpectNew 'Dimension texts: k5 width = 50.0000, k6 d2 = fx: 25.0000, k7 (d3 = 25.0000)' 'names and values shown'
 Ui-Step 'finish sketch (Ctrl+Enter)'     { Ui-Key 'ctrl+Return' }
 Ui-ExpectNew 'Sketch finished' 'sketch finished'

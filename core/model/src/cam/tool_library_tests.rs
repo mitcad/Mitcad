@@ -173,7 +173,7 @@ fn a_library_file_refuses_a_save_over_another() {
     assert_eq!(found[0].name, "Shop");
     assert_eq!(found[0].version, 2);
     assert_eq!(found[0].path, path);
-    // Two tools of one id are refused, a lathe tool too.
+    // Two tools of one id are refused; a lathe tool is kept.
     let twice = vec![library_tool(1, json!({})), library_tool(1, json!({}))];
     assert!(write_tool_library(&dir, "x", "X", &twice, None).is_err());
     let lathe = vec![LibraryTool {
@@ -183,11 +183,10 @@ fn a_library_file_refuses_a_save_over_another() {
             "diameter": 20, "flute_length": 4, "length": 30}))
         .unwrap(),
     }];
-    assert!(
-        write_tool_library(&dir, "x", "X", &lathe, None)
-            .unwrap_err()
-            .contains("milling tools only")
-    );
+    write_tool_library(&dir, "lathe", "Lathe", &lathe, None).unwrap();
+    let (found, problems) = read_tool_libraries(CamLibrary::User, &dir);
+    assert!(problems.is_empty(), "{problems:?}");
+    assert_eq!(found.iter().find(|l| l.id == "lathe").unwrap().tools, lathe);
     remove_tool_library(&dir, "shop").unwrap();
     assert!(remove_tool_library(&dir, "shop").is_err());
     remove_temp(&dir);
@@ -257,10 +256,17 @@ fn the_default_libraries_are_copied_once() {
     }
     let folder = unique_temp_dir("default-libraries");
     let copied = install_default_tool_libraries(&folder).unwrap();
-    assert_eq!(copied, ["mitcad-milling-metric", "mitcad-drills-metric"]);
+    assert_eq!(
+        copied,
+        [
+            "mitcad-milling-metric",
+            "mitcad-drills-metric",
+            "mitcad-turning-metric"
+        ]
+    );
     let (found, problems) = read_tool_libraries(CamLibrary::User, &folder);
     assert!(problems.is_empty(), "{problems:?}");
-    assert_eq!(found.len(), 2);
+    assert_eq!(found.len(), 3);
     // Changed and one deleted: neither copied again.
     let milling = folder
         .join(TOOL_LIBRARIES_DIR)
@@ -273,7 +279,7 @@ fn the_default_libraries_are_copied_once() {
     )
     .unwrap();
     assert!(install_default_tool_libraries(&folder).unwrap().is_empty());
-    assert_eq!(read_tool_libraries(CamLibrary::User, &folder).0.len(), 1);
+    assert_eq!(read_tool_libraries(CamLibrary::User, &folder).0.len(), 2);
     assert!(std::fs::read_to_string(&milling).unwrap().contains("Mine"));
     remove_temp(&folder);
     // A folder with a file of the same id: kept, listed.
@@ -288,7 +294,52 @@ fn the_default_libraries_are_copied_once() {
     .unwrap();
     assert_eq!(
         install_default_tool_libraries(&folder).unwrap(),
-        ["mitcad-milling-metric"]
+        ["mitcad-milling-metric", "mitcad-turning-metric"]
     );
     remove_temp(&folder);
+}
+
+/// A lathe tool's insert and holder follow the library like its other
+/// fields: into the crib, as a change, by an update, kept as its own.
+#[test]
+fn a_lathe_tools_insert_follows_its_library() {
+    let (_, _, tools) = parse_tool_library(
+        DEFAULT_TOOL_LIBRARIES
+            .iter()
+            .find(|(id, _)| *id == "mitcad-turning-metric")
+            .unwrap()
+            .1,
+    )
+    .unwrap();
+    let get = |id: &str| tools.iter().find(|t| t.id == id).unwrap().clone();
+    let mut library_tool = get("t-tn-pclnr-2525m12");
+    let entry = crib_entry(&library_tool, CamLibrary::User, "x", 5);
+    assert_eq!(entry.number, 5);
+    assert_eq!(entry.insert, library_tool.tool.insert);
+    assert!(entry.insert.is_some());
+    assert_eq!(
+        crib_status(&entry, Some(&library_tool)).0,
+        CribStatus::UpToDate
+    );
+    // Another insert in the library: shown and followed.
+    library_tool.tool.insert = get("t-tn-pdjnr-2525m15").tool.insert;
+    library_tool.version = 2;
+    let (status, changes) = crib_status(&entry, Some(&library_tool));
+    assert_eq!(status, CribStatus::LibraryChanged);
+    assert_eq!(changes.len(), 1);
+    assert_eq!(changes[0].field, "insert");
+    let updated = updated_entry(&entry, &library_tool).unwrap();
+    assert_eq!(updated.insert, library_tool.tool.insert);
+    assert_eq!(updated.number, 5);
+    // Kept as the crib's own: left alone.
+    let mut own = entry.clone();
+    own.own = vec!["insert".to_owned()];
+    assert_eq!(
+        crib_status(&own, Some(&library_tool)).0,
+        CribStatus::UpToDate
+    );
+    assert_eq!(
+        updated_entry(&own, &library_tool).unwrap().insert,
+        entry.insert
+    );
 }

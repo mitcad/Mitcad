@@ -2,7 +2,7 @@
 # New-design sketch display (mitcad#3618), the first start on a fresh
 # profile: the preferences set, the open design unchanged by them.
 #   1. The untitled design at the start: fixed places, four for angles.
-#   2. Preferences › General: Default sketch length decimal places 2 for mm
+#   2. Preferences › Design: Default sketch length decimal places 2 for mm
 #      and 4 for in, each shown again as its unit is chosen under Default
 #      units for new designs; OK saves both.
 #   3. Opened again: 2 for mm, 4 for in.
@@ -19,7 +19,7 @@ wait-idle
 
 # 2. The lengths' places for mm and in.
 mark
-command tools.preferences.general
+command tools.preferences.design
 focus-dialog '^(Preferences|Settings)$'
 wait-log '^Preferences sketch length decimal places shown: 4 for mm$'
 expect-widget-property preferencesSketchLengthDecimals value 4
@@ -49,7 +49,7 @@ wait-idle
 
 # 3. Opened again: each unit's own.
 mark
-command tools.preferences.general
+command tools.preferences.design
 focus-dialog '^(Preferences|Settings)$'
 wait-log '^Preferences sketch length decimal places shown: 2 for mm$'
 qt-choice newDesignUnits in

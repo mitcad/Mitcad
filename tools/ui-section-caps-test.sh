@@ -343,7 +343,7 @@ ui_stop_app
 SCRIPTS=$(cd "$(dirname "$0")/ui-scripts" && pwd)
 "$CLI" run "$SCRIPTS/section-caps.json" --save "$WORK/large.mitcad" > "$WORK/cli-large.log" 2>&1 ||
   { cat "$WORK/cli-large.log"; ui_fail "mitcad-cli (large block)"; }
-MITCAD_TEST_WORK=$WORK MITCAD_TEST_STEP_MS=100 MITCAD_TEST_INPUT=$SCRIPTS/section-caps.mitcad-ui \
+MITCAD_TEST_WORK=$WORK MITCAD_TEST_INPUT=$SCRIPTS/section-caps.mitcad-ui \
   ui_start_app --ui=qt --no-mcp --open "$WORK/large.mitcad"
 for _ in $(seq 1 1500); do
   kill -0 "$UI_RUNNER" 2> /dev/null || break

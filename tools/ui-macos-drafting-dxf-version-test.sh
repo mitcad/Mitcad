@@ -26,7 +26,7 @@ export MITCAD_TEST_WORK
 printf '0\nSECTION\n2\nHEADER\n9\n$ACADVER\n1\nAC1032\n9\n$INSUNITS\n70\n4\n0\nENDSEC\n0\nSECTION\n2\nENTITIES\n0\nLINE\n5\n100\n8\n0\n420\n1689630\n10\n0\n20\n0\n11\n8\n21\n0\n0\nENDSEC\n0\nEOF\n' \
   > "$MITCAD_TEST_WORK/plan.dxf"
 export MITCAD_DRAFTING_DXF=$MITCAD_TEST_WORK/plan.dxf
-MITCAD_TEST_INPUT=$here/ui-scripts/drafting-dxf-version.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$here/ui-scripts/drafting-dxf-version.mitcad-ui \
   ui_run_app drafting-dxf-version --ui=qt --no-native-dialogs --no-recovery --no-mcp --open "$MITCAD_TEST_WORK/drafting.mitcad"
 ui_expect_log '^Drawing opened: D2 Plan' 'the drawing read from the DXF file opened'
 ui_expect_log 'plan-own[.]dxf: DXF version R2018$' 'the drawing written in its own version'

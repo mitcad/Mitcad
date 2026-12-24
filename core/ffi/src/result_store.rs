@@ -67,14 +67,34 @@ impl Document {
         );
     }
 
+    /// The least evaluation time of the linked designs' results written to
+    /// the store (mitcad#6131).
+    pub(crate) fn set_linked_min_ms(&mut self, min_ms: f64) {
+        self.0
+            .set_linked_min_time(Duration::from_secs_f64(min_ms.max(0.0) / 1000.0));
+    }
+
     pub(crate) fn persist_results(&mut self, min_ms: f64) -> String {
         let min = Duration::from_secs_f64(min_ms.max(0.0) / 1000.0);
-        persist_json(&self.0.persist_results(min))
+        persist_json(&self.0.persist_results(min)).to_string()
     }
 
     pub(crate) fn hand_off_results(&self, dir: &str, build_id: &str, label: &str) -> String {
         let store = ResultStore::new(dir, build_id).with_label(label);
-        persist_json(&self.0.hand_off_results(&store))
+        persist_json(&self.0.hand_off_results(&store)).to_string()
+    }
+
+    pub(crate) fn hand_off_and_persist(
+        &self,
+        dir: &str,
+        build_id: &str,
+        label: &str,
+        min_ms: f64,
+    ) -> String {
+        let store = ResultStore::new(dir, build_id).with_label(label);
+        let min = Duration::from_secs_f64(min_ms.max(0.0) / 1000.0);
+        let (handed, stored) = self.0.hand_off_and_persist(&store, min);
+        json!({"handed": persist_json(&handed), "stored": persist_json(&stored)}).to_string()
     }
 
     pub(crate) fn take_results_to_write(&self, min_ms: f64) -> Box<ResultWrites> {
@@ -175,7 +195,7 @@ impl ResultWrites {
     }
 
     pub(crate) fn write_taken(&mut self) -> String {
-        persist_json(&self.0.take().map(|w| w.write()).unwrap_or_default())
+        persist_json(&self.0.take().map(|w| w.write()).unwrap_or_default()).to_string()
     }
 }
 
@@ -268,9 +288,8 @@ fn mesh_request(request: &str) -> (Vec<BodyUid>, String) {
     (bodies, options)
 }
 
-fn persist_json(report: &PersistReport) -> String {
+fn persist_json(report: &PersistReport) -> serde_json::Value {
     json!({"results": report.results, "shapes": report.shapes, "bytes": report.bytes,
            "quick": report.quick, "failed": report.failed, "errors": report.errors,
            "ms": report.time.as_secs_f64() * 1000.0})
-    .to_string()
 }

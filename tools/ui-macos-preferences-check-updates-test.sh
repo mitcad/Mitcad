@@ -26,12 +26,12 @@ UI_TIMEOUT=240
 
 # The administrator's switch off (ui_init sets it: it disables the page's
 # Channel choice) and the start-up check off in the run's own settings
-# (nocodo.fi/Mitcad.ini on macOS): no automatic check, and the fake offer
+# (mitcad.org/Mitcad.ini on macOS): no automatic check, and the fake offer
 # answers the button without a request.
 unset MITCAD_NO_UPDATE_CHECK
-mkdir -p "$MITCAD_SETTINGS_DIR/nocodo.fi"
-printf '\n[updates]\nautomatic=false\n' >> "$MITCAD_SETTINGS_DIR/nocodo.fi/Mitcad.ini"
-MITCAD_TEST_STEP_MS=100 MITCAD_TEST_INPUT=$here/ui-scripts/preferences-check-updates.mitcad-ui \
+mkdir -p "$MITCAD_SETTINGS_DIR/mitcad.org"
+printf '\n[updates]\nautomatic=false\n' >> "$MITCAD_SETTINGS_DIR/mitcad.org/Mitcad.ini"
+MITCAD_TEST_INPUT=$here/ui-scripts/preferences-check-updates.mitcad-ui \
   ui_run_app preferences-check-updates --ui=qt --no-recovery --no-mcp
 ui_expect_log 'TestDriver: done' "the shared steps ran to their end"
 ui_expect_no_log 'TestDriver: FAIL' "no failed driver assertion"

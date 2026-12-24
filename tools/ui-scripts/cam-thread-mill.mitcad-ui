@@ -1,0 +1,78 @@
+# SPDX-License-Identifier: MIT
+# Thread Milling's panel (app/COMMANDS.md "Thread Milling's panel"), the
+# input script of tools/ui-cam-thread-mill-test.sh, on the design of
+# tools/cli/tests/cam_thread_mill.json (a plate with a hole tapped M10x1.5, a
+# plain 8.5 mm hole and a 10 mm boss; Setup 1 on a mill with a 7.6 mm thread
+# mill of a 0.05 mm tip, both holes drilled, and three Thread Millings):
+#
+#   1. Thread Milling 1 opened: the hole's own thread told under Thread; its
+#      depth and its passes worked out; a depth of 0 refused at the field;
+#      saved with two passes;
+#   2. a new one of the plain hole: refused without a thread, taken with a
+#      size of the metric standard, left hand;
+#   3. Generate: all up to date.
+wait-idle
+command view.fit
+wait-idle
+set-setting panelSections/cam_op.more true
+
+mark
+workspace MAKE
+click-logged '^Ribbon tab MAKE_CNC at '
+wait-log '^Ribbon tab shown: MAKE_CNC$'
+
+# 1. The hole's own thread.
+mark
+dblclick-logged '^Browser Root/CAM/Setup 1/Thread Milling 1 at '
+wait-log '^Editing CAM operation Thread Milling 1 with Thread Milling$'
+wait-log '^Panel Thread Milling input thread_depth at ' 10
+expect-widget-property label_thread_standard text 'Thread'
+expect-widget-property label_thread_depth text 'Thread Depth'
+expect-widget-property label_thread_passes text 'Number of Passes'
+expect-widget-property label_thread_tip_radius text 'Insert Tip Radius'
+expect-widget-property label_stock_to_leave text 'Allowance'
+expect-no-log '^Panel Thread Milling input step_down at '
+expect-no-log '^Panel Thread Milling input stepover at '
+wait-log '^Panel Thread Milling placeholder thread_depth: Auto [(]0[.]9243 mm[)]$' 30
+screenshot '${MITCAD_TEST_WORK}/thread-1.png'
+mark
+type-in '^Panel Thread Milling input thread_depth at ' '0 mm'
+wait-log '^Preview Thread Milling: not built: Thread Depth must be more than 0[.]$' 30
+mark
+type-in '^Panel Thread Milling input thread_depth at ' ''
+key Delete
+type-in '^Panel Thread Milling input thread_passes at ' '2'
+wait-idle
+key Return
+wait-log '^CAM operation edited: Thread Milling 1 in Setup 1$' 60
+expect-model-text '{"query":"cam_operations","setup":"Setup 1"}' 'operations.3.kind.passes' '^2$'
+
+# 2. A size chosen for the plain hole.
+mark
+command make.cam_thread_mill
+wait-log '^Command Thread Milling started'
+qt-choice input_setup 'Setup 1'
+click-logged '^Panel Thread Milling input geometry at '
+wait-idle 30
+click-pick 'face F1[.]b0/F3:side0'
+wait-log '^Thread Milling Holes: 1 '
+wait-idle
+qt-choice input_thread_standard 'ISO Metric profile'
+wait-idle
+qt-choice input_thread_size 'M10x1.5'
+qt-choice input_thread_hand 'Left'
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/thread-2.png'
+key Return
+wait-log '^CAM operation added: Thread Milling 4 to Setup 1$' 60
+expect-model-text '{"query":"cam_operations","setup":"Setup 1"}' 'operations.6.kind.thread.designation' '^M10x1[.]5$'
+expect-model-text '{"query":"cam_operations","setup":"Setup 1"}' 'operations.6.kind.left_hand' '^true$'
+expect-model-text '{"query":"cam_operations","setup":"Setup 1"}' 'operations.6.tool' '^3$'
+
+# 3. Generate.
+mark
+command make.cam_generate
+wait-log '^CAM generate Setup 1: .*Thread Milling 1 up_to_date, [1-9][0-9]* moves, .*Thread Milling 4 up_to_date, [1-9][0-9]* moves' 120
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/thread-3.png'
+expect-never 'TestDriver: FAIL|CAM operation refused|CAM generate Setup 1: .*failed'

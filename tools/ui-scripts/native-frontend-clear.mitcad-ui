@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # --ui=qt overrides Settings' native macOS interface for a run (mitcad#1056,
-# tools/ui-macos-native-frontend-test.sh): Settings › General shows the
+# tools/ui-macos-native-frontend-test.sh): Settings › Appearance shows the
 # preference on; turning it off saves Qt for the next start.
 expect-ever '^Frontend: qt \(--ui\)$'
 wait-idle
@@ -9,7 +9,7 @@ expect-setting appearance/nativeMacInterface true
 focus-main
 key ctrl+,
 focus-dialog '^Settings$'
-command tools.preferences.general
+command tools.preferences.appearance
 focus-dialog '^Settings$'
 expect-widget-property nativeMacInterface checked true
 mark

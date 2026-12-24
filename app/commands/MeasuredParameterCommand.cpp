@@ -33,6 +33,9 @@ const QString kParameterLine = QStringLiteral("parameter_line");
 // which reads the picks' occurrence paths from there; empty for a new one
 // (the active component's).
 const QString kOwner = QStringLiteral("owner");
+// The distance whose points Δx, Δy and Δz follow (mitcad#6005: the
+// definition's `along`, empty for the Distance), kept as loaded.
+const QString kAlong = QStringLiteral("along");
 
 // The choices' labels, for the catalogues (their lists are made before the
 // language is installed).
@@ -47,17 +50,26 @@ const QString kOwner = QStringLiteral("owner");
     // Several faces' boundary and a sheet's Flat Pattern (mitcad#5629).
     QT_TRANSLATE_NOOP("Choice", "Boundary length"),  QT_TRANSLATE_NOOP("Choice", "Outer boundary"),
     QT_TRANSLATE_NOOP("Choice", "Inner boundary"),   QT_TRANSLATE_NOOP("Choice", "Flat Pattern boundary"),
-    QT_TRANSLATE_NOOP("Choice", "Flat Pattern outer"), QT_TRANSLATE_NOOP("Choice", "Flat Pattern inner")};
+    QT_TRANSLATE_NOOP("Choice", "Flat Pattern outer"), QT_TRANSLATE_NOOP("Choice", "Flat Pattern inner"),
+    // A point's X, Y and Z and a pair's Δx, Δy and Δz (mitcad#6005).
+    QT_TRANSLATE_NOOP("Choice", "X coordinate"), QT_TRANSLATE_NOOP("Choice", "Y coordinate"),
+    QT_TRANSLATE_NOOP("Choice", "Z coordinate"), QT_TRANSLATE_NOOP("Choice", "Δx"),
+    QT_TRANSLATE_NOOP("Choice", "Δy"),           QT_TRANSLATE_NOOP("Choice", "Δz")};
 
 constexpr SelectFilter kPickKinds = SelectKind::Face | SelectKind::Edge | SelectKind::Vertex | SelectKind::Body |
                                     SelectKind::Plane | SelectKind::Axis | SelectKind::Point;
+
+// Whether the value is one of a pair's Δx, Δy and Δz (mitcad#6005).
+bool delta(const QString& value) {
+  return value == QStringLiteral("dx") || value == QStringLiteral("dy") || value == QStringLiteral("dz");
+}
 
 // Whether the value is measured between Selection 1 and Selection 2.
 bool between(const CommandState& state) {
   const QString value = state.choice(kValue);
   return value == QStringLiteral("distance") || value == QStringLiteral("minimum_distance") ||
          value == QStringLiteral("angle") || value == QStringLiteral("axis_distance") ||
-         value == QStringLiteral("maximum_distance");
+         value == QStringLiteral("maximum_distance") || delta(value);
 }
 
 // A pick as the feature keeps it; none for what it does not measure.
@@ -131,7 +143,13 @@ CommandDef measuredParameterCommand() {
                    {QStringLiteral("inner_boundary"), QStringLiteral("Inner boundary")},
                    {QStringLiteral("flat_total"), QStringLiteral("Flat Pattern boundary")},
                    {QStringLiteral("flat_outer"), QStringLiteral("Flat Pattern outer")},
-                   {QStringLiteral("flat_inner"), QStringLiteral("Flat Pattern inner")}},
+                   {QStringLiteral("flat_inner"), QStringLiteral("Flat Pattern inner")},
+                   {QStringLiteral("x"), QStringLiteral("X coordinate")},
+                   {QStringLiteral("y"), QStringLiteral("Y coordinate")},
+                   {QStringLiteral("z"), QStringLiteral("Z coordinate")},
+                   {QStringLiteral("dx"), QStringLiteral("Δx")},
+                   {QStringLiteral("dy"), QStringLiteral("Δy")},
+                   {QStringLiteral("dz"), QStringLiteral("Δz")}},
                   QStringLiteral("total_length"))
           .withTooltip(QObject::tr("Which value of the picks the parameter keeps")),
       // The parameter: its name and value, read-only (renamed in Edit
@@ -174,6 +192,10 @@ CommandDef measuredParameterCommand() {
       }
       definition.insert(QStringLiteral("second"), QJsonArray{*pick});
     }
+    // Δx, Δy and Δz keep the distance they follow (mitcad#6005).
+    if (delta(state.choice(kValue)) && !state.text(kAlong).isEmpty()) {
+      definition.insert(QStringLiteral("along"), state.text(kAlong));
+    }
     // The picks' paths from the feature's component, which reads them
     // (mitcad#4787); picks it cannot read are refused in words.
     const QString owner = state.text(kOwner);
@@ -188,6 +210,7 @@ CommandDef measuredParameterCommand() {
     const QString parameter = str(feature, "parameter");
     state.setText(kParameter, parameter);
     state.setChoice(kValue, str(feature, "value"));
+    state.setText(kAlong, str(feature, "along"));
     // The feature's component, and where it is seen first: the stored
     // paths lead from there (mitcad#4787).
     QString owner = cmd::activeComponentUid(context);

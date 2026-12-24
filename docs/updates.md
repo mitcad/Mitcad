@@ -575,7 +575,8 @@ when there are none; earlier versions of MitCad ignore it):
 
   MitCad checks the manifest's signature, then the package's statement,
   size and SHA-256 (`core/update`: `browser_check`,
-  `verify_browser_download`) before it unpacks anything.
+  `verify_browser_download`) before it unpacks anything. Both run on the
+  thread pool (mitcad#6292): MitCad stays usable while a package installs.
 - **A component too old for tutorials** (mitcad#2842): a package of the
   right interface whose module keeps no tutorial rules, or older ones
   (`mitcad_tutorial_page_guards`, mitcad#2615), loads for Component from
@@ -879,8 +880,10 @@ and in the release presets (`linux-release`, `macos-release`,
 | `MITCAD_UPDATE_URL` | the stable channel's manifest instead of GitHub's (HTTPS) |
 | `MITCAD_UPDATE_RELEASES_URL` | the list of releases: the pre-release channel's, and the stable channel's when the latest release has nothing to install (mitcad#3460; without it, a test build reads GitHub's list then) |
 | `MITCAD_UPDATE_TEST_KEY` | a public key trusted besides the built-in one |
-| `MITCAD_UPDATE_TEST_CA` | a PEM certificate the update requests trust besides the system's |
+| `MITCAD_UPDATE_TEST_CA` | a PEM certificate the update requests and the web browser component's downloads trust besides the system's |
 | `MITCAD_TEST_VERSION` | the version MitCad compares with (the new MitCad an update starts does not get it) |
+| `MITCAD_TEST_BROWSER_INSTALL_HOLD` | while set, the installation of a downloaded web browser component waits on its thread, two minutes at the most (mitcad#6292) |
+| `MITCAD_TEST_TUTORIAL_RULES` | the tutorial rules the web browser component's module is taken to keep; 0 is one too old for tutorials (mitcad#6292) |
 
 The policy:
 
@@ -943,3 +946,231 @@ instead: no start-up check, and the fake offer answers the button. No environmen
 variable turns it on: only a script the driver runs (`MITCAD_TEST_INPUT`)
 does, and a driver can already do anything a user can; nothing it offers
 is installed.
+
+## Trial versions
+
+A trial version (mitcad#5973) is a build of a branch that is not
+released, for the people who try that work. It is installed beside the
+released MitCad and gets its updates from a channel of MitCad Cloud. The
+user guide describes it for the people who use one
+([Trial versions](user-guide/preferences-and-diagnostics.md#trial-versions));
+[development.md](development.md#a-trial-package) says how its package is
+made.
+
+### The identity file
+
+The program is an ordinary build. What makes it a trial is the file
+`mitcad-trial.json` in the folder of the program: `usr/bin` of the
+AppImage, `bin` of a Windows installation.
+
+```json
+{
+  "format": 1,
+  "channel": "simulation",
+  "version": "0.95.0-simulation.20261221.1",
+  "kind": "prerelease",
+  "commit": "<40 hex digits>",
+  "branch": "simulation",
+  "service": "production"
+}
+```
+
+- `channel`: a lower-case letter, then lower-case letters, digits and
+  hyphens, at most 40 characters.
+- `version`: the release the trial goes towards, then
+  `-<channel>.<day>.<number of the day>`. Trials order by day and number,
+  after the releases before that release and before it.
+- `kind`: `prerelease`, or `untested` for a build whose tests were not
+  run.
+- `service`: `production` or `staging`, never an address, so that a file
+  cannot send a sign-in elsewhere.
+
+MitCad and the bundled `mitcad-cli` read the file once, before anything
+else (`app/framework/TrialIdentityFile.cpp`, `core/appinfo`). Every field
+is checked and an unknown one refused. A file that is not valid makes no
+trial at all: MitCad runs as the build it is, and says so in the log, in
+the message band and in `--version`. The CMake option
+`MITCAD_TRIAL_IDENTITY` (on by default) builds this in; without it the
+file is ignored and `--version` prints `trial identity: off`. macOS has
+no trial packages of this kind: the file is never read there.
+
+`--version` prints the file's version, then its channel, kind, commit and
+service, then `update test hooks: ignored`: a trial reads none of the
+[tests' variables](#the-test-hooks), nor the installer's
+(`MITCAD_TEST_UPDATE_COPY_GATE`, `MITCAD_TEST_UPDATE_WAIT_SHORT`), in a
+test build either.
+
+### What a trial does otherwise
+
+- **Version:** the file's version is the application's everywhere: About
+  (with the channel, the kind and the commit), the 3D view's version text,
+  the headers of exported files, file statistics, the trailers of version
+  history, edit locks, reports, and `X-MitCad-App`. That header takes at
+  most 32 characters, so a long channel name is cut there. Windows are
+  titled `<design> - MitCad Trial — <channel>`.
+- **Stored name:** `MitCad Trial <channel>` in the place of the release's
+  for the preferences, the data, cache and log folders, the libraries and
+  the keychain entries. The sign-in has to be a trial's own: the service
+  gives a new refresh token at each use and revokes a sign-in whose old
+  token comes back, so a release and a trial that shared one would sign
+  each other out.
+- **Preferences:** the first start copies the release's once, those that
+  *Export Settings* carries, without `updates/*`, `cloud/service` and
+  `cloud/enabled` (`app/framework/TrialSettings.cpp`).
+- **The system:** a trial registers no `.mitcad` file type, no
+  `mitcad://` links and no thumbnails, and never asks to open MitCad Cloud
+  links. On Linux it writes a desktop file of its own,
+  `mitcad-trial-<channel>.desktop`, without a MIME type, and leaves the
+  release's desktop file, icons, MIME type and thumbnailer alone. On
+  Windows its installer has its own folder, uninstall entry and Start menu
+  name.
+- **AI assistants:** Connect AI Assistant writes an entry named
+  `mitcad-trial-<channel>` beside the release's.
+- **Reports:** feedback and error reports name the version, the channel
+  and the commit.
+- **Designs:** a trial writes `written_by` into the designs it saves
+  ([architecture.md](architecture.md#designs-saved-by-trial-versions)).
+  Its first save over a design that this channel did not write keeps a
+  copy `<name> (before trial).mitcad` beside it.
+- **Component from Web:** a trial brings no web browser component of its
+  own. It loads the one that the newest release's manifest names
+  ([The web browser component](#the-web-browser-component)), verified
+  with the release keys, into its own data folder.
+
+### Updates from the channel
+
+The check runs when a release's would: at start-up, once a day, and from
+*Check for Updates*. Preferences › Updates shows the trial's channel in
+the place of the choice of channel. The administrator's switches turn it
+off as they turn off a release's.
+
+1. MitCad asks the channel for its newest build with the account's
+   sign-in (`GET /app/channels/{channel}/manifest`, `core/cloud`
+   `trial_manifest`). The address is the service's, built in.
+2. It verifies the build's signed manifest with the trial key
+   (`core/update/src/trial.rs`).
+3. It reads the releases' own manifest from GitHub, verified with the
+   release keys, whatever the channel answered. A release newer than the
+   one the trial was made from (the manifest's `base`) is told of with
+   *Open Release Page*. A trial never installs a release.
+
+The notice then says one of these (`app/update/TrialOffer.cpp`):
+
+| Found | Notice |
+|---|---|
+| A newer build | Its version, day and kind, with *Release Notes* (the build's own), *Install*, *Skip This Version* and *Later* |
+| Not signed in, or signed in without an account | *Sign In…* |
+| Not a member, or the channel is gone | A warning, with *Open Release Page* |
+| The channel is closed | A warning, with *Open Release Page* |
+| The trial terms are not accepted | *Open Trial Terms*, the service's page |
+| The service has published no trial terms yet | That it gives no trial versions yet |
+| The running build is withdrawn | A warning with the reason. The trial goes on working |
+| A newer release alone | *Open Release Page*, *Skip This Version*, *Later* |
+
+The automatic check shows these too. It says nothing of a failure and
+nothing when the trial is up to date.
+
+*Install* asks the channel for an address of the file that is good for a
+few minutes (`trial_link`), downloads it, verifies it against the
+manifest, and hands it to the same installers as a release's update,
+which replace the trial's own AppImage or folder. The first untested
+build asks for consent once; the consent is the account's
+(`trial_consent`), and the Trial Versions page of MitCad Cloud turns it
+off again. The channel gives untested builds only to who consented, so a
+member who did not is not told of them. A trial installed for all users
+never updates itself and says to reinstall it per user.
+
+### The trial manifest
+
+`mitcad-release trial-manifest` writes it, the service keeps it with the
+build as it is, and the application verifies it:
+
+```json
+{
+"manifest": {
+  "format": 1,
+  "channel": "simulation",
+  "version": "0.95.0-simulation.20261221.1",
+  "kind": "prerelease",
+  "date": "2026-12-21",
+  "expires": "2027-01-20",
+  "base": "0.94.0",
+  "assets": {
+    "linux-x64": {
+      "name": "MitCad-Trial-simulation-0.95.0-simulation.20261221.1-x86_64.AppImage",
+      "size": 245366784,
+      "sha256": "<64 hex digits>",
+      "signature": "<128 hex digits>"
+    }
+  }
+},
+"signature": "<128 hex digits>"
+}
+```
+
+- `signature`: the Ed25519 signature of `mitcad-trial-manifest\n` followed
+  by the exact bytes of the `manifest` value.
+- `base`: the release the trial was made from.
+- `expires`: 30 days after `date` unless told otherwise.
+- `assets`: a file's name, size and SHA-256, and the signature of its
+  statement. There is no address: the channel gives one at *Install*.
+
+  ```text
+  mitcad-trial-file
+  channel simulation
+  version 0.95.0-simulation.20261221.1
+  platform linux-x64
+  size 245366784
+  sha256 <64 hex digits>
+  ```
+
+The contexts differ from a release's, and both the manifest and the file
+statement name the channel. So a trial's signature is worth nothing as a
+release's, and nothing for another channel.
+
+**The trial key** is a key of its own. Its public half is a line of
+`packaging/trial-key.txt` (the CMake cache variable
+`MITCAD_TRIAL_KEY_FILE`); a configure fails when that line is also a
+release key. Only a trial uses it. While the file has no key, a trial
+makes no update check and says that it cannot verify trial versions.
+
+```bash
+mitcad-release trial-public-key      # of MITCAD_TRIAL_KEY or MITCAD_TRIAL_KEY_FILE
+mitcad-release trial-manifest --channel simulation --version 0.95.0-simulation.20261221.1 \
+  --kind prerelease --base 0.94.0 --asset linux-x64 <file> --out trial-manifest.json
+mitcad-release trial-verify --manifest trial-manifest.json --channel simulation --key <public key> \
+  --asset linux-x64 <file>
+```
+
+### What a trial sends
+
+Unlike a release's check, a trial's is signed in: MitCad Cloud knows the
+account that asks, the channel, the platform and the version that runs.
+The releases' manifest is asked of GitHub as a release asks for it, with
+the trial's version in the User-Agent and no account.
+
+A trial's AppImage needs a glibc and a libstdc++ as new as those of the
+system it was packaged on, not the floor that releases keep
+([development.md](development.md#linux-appimage)).
+
+### Tests of trial versions
+
+- `core.appinfo`, `core.update` and `core.cloud`: the identity's checks,
+  the order of the versions, the signatures (a trial manifest is refused
+  as a release's, for another channel and with another key), and the
+  channel's answers against the stand-in service.
+- `app.trial_identity_on` and `app.trial_identity_off`: the file read,
+  missing and refused, with the CMake option on and off.
+- `app.update_source_release` and `app.update_source_hooks`: a trial
+  ignores the tests' variables, in a test build too.
+- `app.unit` (`trial_offer.cpp`, `trial_settings.cpp`): the notices, the
+  trial's names, its desktop file, its preferences.
+- `tools/ui-trial-test.sh` (Linux): a trial as a person runs it, its
+  updates from `mitcad-cli cloud test-server --scenario trials` up to the
+  new version started.
+
+For that last test a build with `MITCAD_UPDATE_TEST_HOOKS` accepts one
+more service in the identity file, `loopback:<port>`: a stand-in on this
+computer, over plain HTTP, whose trials and release manifest are verified
+with a key that only the tests use. A build without the option refuses
+such a file, and a package for people must never carry one.

@@ -3,7 +3,6 @@
 
 #include <algorithm>
 #include <cmath>
-#include <limits>
 
 #include <QJsonArray>
 #include <QJsonValue>
@@ -252,52 +251,64 @@ FreeMove freeAnglesNear(const gp_Mat& rotation, const FreeMove& wanted) {
   // R = Rz(c) Ry(b) Rx(a): its first column is (cos c cos b, sin c cos b,
   // -sin b). The Z Angle first; then Rz(-c) R = Ry(b) Rx(a) gives the
   // other two, so that the three always make R again, also where cos b is
-  // tiny and c is ill-defined.
-  const double halfTurn = kFullTurn / 2.0;
-  double zs[2] = {wanted.rz, wanted.rz};
-  int count = 1;
+  // tiny and c is ill-defined. The other set, Rz(c + pi) Ry(pi - b)
+  // Rx(a + pi), is the same R with the other sign of cos b: the wanted Y
+  // Angle's sign tells which of the two it is.
+  const double side = std::cos(wanted.ry) < 0.0 ? -1.0 : 1.0;
+  FreeMove move = wanted;
   if (std::hypot(rotation.Value(1, 1), rotation.Value(2, 1)) > 1e-9) {
-    const double z = std::atan2(rotation.Value(2, 1), rotation.Value(1, 1));
-    // The other set: Rz(c + pi) Ry(pi - b) Rx(a + pi) is the same R.
-    zs[0] = nearTurn(z, wanted.rz);
-    zs[1] = nearTurn(z + halfTurn, wanted.rz);
-    count = 2;
+    move.rz = nearTurn(std::atan2(side * rotation.Value(2, 1), side * rotation.Value(1, 1)), wanted.rz);
   }
-  FreeMove best = wanted;
-  double bestApart = std::numeric_limits<double>::infinity();
-  for (int i = 0; i < count; ++i) {
-    gp_Mat unturned;
-    unturned.SetRotation(gp_XYZ(0, 0, 1), -zs[i]);
-    // Ry(b) Rx(a): rows (cos b, sin b sin a, sin b cos a),
-    // (0, cos a, -sin a), (-sin b, cos b sin a, cos b cos a).
-    const gp_Mat yx = unturned.Multiplied(rotation);
-    FreeMove move = wanted;
-    move.rz = zs[i];
-    move.rx = nearTurn(std::atan2(-yx.Value(2, 3), yx.Value(2, 2)), wanted.rx);
-    move.ry = nearTurn(std::atan2(-yx.Value(3, 1), yx.Value(1, 1)), wanted.ry);
-    const double apart = std::abs(move.rx - wanted.rx) + std::abs(move.ry - wanted.ry) + std::abs(move.rz - wanted.rz);
-    if (apart < bestApart) {
-      bestApart = apart;
-      best = move;
-    }
-  }
-  return best;
+  gp_Mat unturned;
+  unturned.SetRotation(gp_XYZ(0, 0, 1), -move.rz);
+  // Ry(b) Rx(a): rows (cos b, sin b sin a, sin b cos a),
+  // (0, cos a, -sin a), (-sin b, cos b sin a, cos b cos a).
+  const gp_Mat yx = unturned.Multiplied(rotation);
+  move.rx = nearTurn(std::atan2(-yx.Value(2, 3), yx.Value(2, 2)), wanted.rx);
+  move.ry = nearTurn(std::atan2(-yx.Value(3, 1), yx.Value(1, 1)), wanted.ry);
+  return move;
 }
 
 FreeMove freeRingTurn(const FreeMove& start, int axis, double angle) {
-  if (axis < 0 || axis > 2 || !std::isfinite(angle)) {
+  if (axis < 0 || axis > 2 || !std::isfinite(angle) || angle == 0.0) {
     return start;
   }
+  FreeMove from = start;
+  if (axis == 2) {
+    from.rz += angle; // Rz(angle) Rz(c) = Rz(c + angle)
+    return from;
+  }
+  constexpr double halfTurn = kFullTurn / 2.0;
+  constexpr double tiny = 1e-9;
+  if (std::abs(std::cos(start.ry)) <= tiny) {
+    // At a Y Angle of +-90 deg only X less Z (at -90 deg X plus Z) counts:
+    // of the sets that make the start's turn, the nearest one from which
+    // the ring turns the Y Angle alone (below). Any other would have the X
+    // and Z Angles leap at the drag's first step.
+    const double rz = axis == 0 ? halfTurn / 2.0 : 0.0;
+    from.rz = rz + halfTurn * std::nearbyint((start.rz - rz) / halfTurn);
+    from.rx += std::sin(start.ry) > 0.0 ? from.rz - start.rz : start.rz - from.rz;
+  }
+  // The body's own X axis, Rz(c) Ry(b) x, along the ring's axis, over cos b.
+  const double along = axis == 0 ? std::cos(from.rz) : std::sin(from.rz);
+  if (std::abs(along) <= tiny) {
+    // Square to the ring: the ring turns the body about the axis the Y
+    // Angle turns about, or against it, on through +-90 deg.
+    const bool with = axis == 0 ? std::sin(from.rz) < 0.0 : std::cos(from.rz) > 0.0;
+    from.ry += with ? angle : -angle;
+    return from;
+  }
   gp_Mat turn;
-  turn.SetRotation(gp_XYZ(axis == 0 ? 1 : 0, axis == 1 ? 1 : 0, axis == 2 ? 1 : 0), angle);
+  turn.SetRotation(gp_XYZ(axis == 0 ? 1 : 0, axis == 1 ? 1 : 0, 0), angle);
   // After the turn the inputs had: about the ring's axis as it is drawn.
-  const gp_Mat turned = turn.Multiplied(freeRotation(start.rx, start.ry, start.rz).VectorialPart());
-  // Read nearest the angles the dragged one alone would give: where they
-  // make the same turn (all angles 0 but the dragged one, any Z ring drag,
-  // a Y ring drag with the Z Angle 0) they are the result as they are.
-  FreeMove alone = start;
-  (axis == 0 ? alone.rx : axis == 1 ? alone.ry : alone.rz) += angle;
-  return freeAnglesNear(turned, alone);
+  const gp_Mat turned = turn.Multiplied(freeRotation(from.rx, from.ry, from.rz).VectorialPart());
+  // Else the Y Angle never reaches +-90 deg on the way round, so the angles
+  // followed from the start stay in its set: Y within the same half turn, Z
+  // within half a turn of its start (the body's X axis never crosses the
+  // plane through Z and the ring's axis), and X goes round once for each
+  // turn of the ring, with it or against it, never half a turn away from it.
+  from.rx += along * std::cos(from.ry) > 0.0 ? angle : -angle;
+  return freeAnglesNear(turned, from);
 }
 
 void freeRingDragged(int axis, const CommandState& atStart, CommandState& state) {
@@ -320,8 +331,15 @@ void freeRingDragged(int axis, const CommandState& atStart, CommandState& state)
   constexpr double radiansPerDegree = 3.14159265358979323846 / 180.0; // as a typed angle reads
   for (int i = 0; i < 3; ++i) {
     const QString id = QLatin1String(ids[i]);
+    if (std::abs(angles[i] - atStart.value(id)) <= 1e-9) {
+      // As it was when the drag began, also after steps that changed it:
+      // its value and text (a parameter, an expression) of then.
+      state.setValue(id, atStart.value(id));
+      state.setText(id, atStart.text(id));
+      continue;
+    }
     if (std::abs(angles[i] - state.value(id)) <= 1e-9) {
-      continue; // as it is: its text kept
+      continue; // as the drag set it
     }
     double shown = std::round(angles[i] * degreesPerRadian * 100.0) / 100.0;
     if (shown == 0.0) {

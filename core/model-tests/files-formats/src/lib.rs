@@ -22,3 +22,5 @@ mod urdf_tests;
 // An explode view of a sub-component and the root's own bodies an explode
 // moves, as an animated USDZ (mitcad#2328).
 mod usdz_explode_2328_tests;
+// Mass overrides in URDF links' inertials (mitcad#6172).
+mod urdf_mass_override_6172_tests;

@@ -3,6 +3,7 @@
 # check-all sources: app/MainWindow.cpp app/framework/Selection.cpp app/framework/Selection.hpp
 # check-all sources: app/framework/LengthUnits.cpp app/framework/LengthUnits.hpp
 # check-all sources: app/view/ViewController.cpp app/framework/AppSettings.cpp tools/cli
+# check-all sources: tools/ui-scripts/length-units-import-tolerance.mitcad-ui
 # Lengths in the chosen unit (mitcad#2787, GitHub mitcad/Mitcad#860),
 # through the real UI, on a design mitcad-cli makes: inches, a cylinder of
 # radius 1 in (25.4 mm) and height 1 in.
@@ -12,10 +13,11 @@
 #      selected: the card shows the same pick anew in mm (159.593 mm,
 #      25.4 mm, 50.8 mm).
 #   2. The same in the Docked layout's info panel (--chrome=docked).
-#   3. Preferences > General: Import tolerance in the unit of Default units
-#      for new designs. 0.010 mm by default; in chosen, 0.000394 in; 0.001
-#      in typed and OK is 0.0254 mm in the settings (what the .f3d import
-#      takes). Reopened in in: 0.001000 in; mm chosen and OK: 0.025 mm
+#   3. Preferences > Design, by the input script
+#      tools/ui-scripts/length-units-import-tolerance.mitcad-ui: Import
+#      tolerance in the unit of Default units for new designs. 0.010 mm
+#      by default; in chosen, 0.000394 in; 0.001 in typed and OK is
+#      0.0254 mm in the settings (what the .f3d import takes). Reopened in in: 0.001000 in; mm chosen and OK: 0.025 mm
 #      shown, the setting still 0.0254 mm; reopened and in chosen: 0.001000
 #      in again (a rounded 0.025 mm would be 0.000984 in).
 #
@@ -105,47 +107,24 @@ select_rim "Docked"
 expect_measured "Length: 6.28319 in | Radius: 1 in | Diameter: 2 in" "the info panel measures the rim in inches"
 
 echo "--- 3. Import tolerance in the unit of new designs"
-# open_general: Preferences > General with Default units for new designs
-# focused (Alt+U).
-open_general() {
-  ui_mark
-  ui_step "Preferences: General (search)"  ui_command "Preferences: General"
-  ui_focus_dialog '^Preferences$'
-  ui_step "Default units for new designs (Alt+U)" ui_key alt+u
-}
-open_general
-ui_expect_new "Preferences import tolerance shown: 0.010 mm" "0.01 mm by default, in mm"
-ui_mark
-ui_step "in (Down Down Down)"              ui_key Down Down Down
-ui_expect_new "Preferences import tolerance shown: 0.000394 in" "0.01 mm is 0.000394 in"
-ui_step "the tolerance (Shift+Tab)"        ui_key shift+Tab
-ui_step "0.001 in"                         eval 'ui_key ctrl+a; xdotool type --delay 40 0.001'
-ui_sync
-ui_step "OK (Enter)"                       ui_key Return
-ui_focus_main
-ui_expect_new "Preferences: import tolerance 0.0254 mm" "0.001 in typed is 0.0254 mm"
-ui_expect_new "Preferences: default units for new designs in" "new designs are in inches"
+# By a driver script, which focuses the page's fields by their names: a
+# count of Tabs from another field changes with every row added between
+# them (mitcad#6108).
+ui_stop_app
+MITCAD_TEST_INPUT=$ROOT/tools/ui-scripts/length-units-import-tolerance.mitcad-ui \
+  ui_start_app --open "$FILE" --chrome=docked
+for _ in $(seq 1 600); do
+  kill -0 "$UI_RUNNER" 2> /dev/null || break
+  sleep 0.2
+done
+kill -0 "$UI_RUNNER" 2> /dev/null && ui_fail "the import tolerance script timed out"
+wait "$UI_RUNNER" || { cat "$UI_LOG" >&2; ui_fail "the import tolerance script failed"; }
+ui_expect_log "Preferences import tolerance shown: 0.000394 in" "0.01 mm is 0.000394 in"
+ui_expect_log "Preferences: import tolerance 0.0254 mm" "0.001 in typed is 0.0254 mm"
+ui_expect_log "Preferences import tolerance shown: 0.025 mm" "in mm at the field's precision"
+ui_expect_log "TestDriver: done" "the unit changes keep 0.0254 mm"
 grep -q "^geometricTolerance=0.0254\$" "$SETTINGS" ||
   ui_fail "the import tolerance setting is not 0.0254 mm: $(grep geometricTolerance "$SETTINGS")"
 echo "ok   the setting the .f3d import reads is 0.0254 mm"
-
-open_general
-ui_expect_new "Preferences import tolerance shown: 0.001000 in" "reopened: 0.001 in"
-ui_mark
-ui_step "mm (Up Up Up)"                    ui_key Up Up Up
-ui_expect_new "Preferences import tolerance shown: 0.025 mm" "in mm at the field's precision"
-ui_step "OK (Enter)"                       ui_key Return
-ui_focus_main
-ui_expect_new "Preferences: default units for new designs mm" "new designs are in mm again"
-grep -q "^geometricTolerance=0.0254\$" "$SETTINGS" ||
-  ui_fail "the unit change rounded the tolerance: $(grep geometricTolerance "$SETTINGS")"
-echo "ok   the unit change keeps 0.0254 mm"
-open_general
-ui_expect_new "Preferences import tolerance shown: 0.025 mm" "reopened in mm"
-ui_mark
-ui_step "in (Down Down Down)"              ui_key Down Down Down
-ui_expect_new "Preferences import tolerance shown: 0.001000 in" "still 0.001 in, not a rounded 0.025 mm"
-ui_step "keep it (Esc)"                    ui_key Escape
-ui_focus_main
 
 ui_finish "UI length units readout test"

@@ -1,0 +1,303 @@
+# SPDX-License-Identifier: MIT
+# Linked leaders, offsets and views placed by a point (mitcad#6174) on
+# drawing-links-6174.json: an A3 sheet with view 1, a cylinder from the
+# front (its centerline at x 340, y 100 to 200), and view 2, a plan in feet
+# and inches at 1:50 (its lower corners at 49.04,189.52 and
+# 170.96,189.52); a symbol in the model space from 400,0.
+#   1. Plot to Sheet's Base Point: the symbol's area at 1:20 by its
+#      connection point. Beside the centerline the preview stands with that
+#      point on it, not at the pointer; off the view it follows the pointer;
+#      Esc changes nothing. Started again, the click places the view where
+#      the preview showed it (view 3), one undo step.
+#   2. Place by Point: view 3 by the symbol's other end onto the
+#      centerline; the preview shows its frame and its drafting there, then
+#      at the pointer off the views. Esc changes nothing; then the click
+#      places it there.
+#   3. Linked Leader from the plan's corner to the centerline, by clicks
+#      and a typed text; Esc after its first point changes nothing.
+#   4. View Offset from the plan's other corner to the centerline: the
+#      distance there is now is the default, in feet and inches; words are
+#      refused; 12'6" typed is 150 inches, and view 1 moves to hold it.
+#   5. Edit Link: Distance's default is 12'-6"; Enter keeps it (nothing to
+#      undo), 10' typed is 120 inches; Remove takes the offset away and
+#      leaves the leader.
+# Run by tools/ui-drawing-links-6174-test.sh (Linux, hidden Xvfb),
+# tools/ui-windows-drawing-links-6174-test.ps1 (Windows) and
+# tools/ui-macos-drawing-links-6174-test.sh (macOS).
+wait-idle
+mark
+dblclick-logged '^Browser Root/Drawings/Drawing1 at '
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 1'
+wait-log '^Drawing Model tab at '
+wait-log '^Drawing command line at '
+wait-idle
+
+# The command line takes the keys (as drafting-plot-to-sheet-5584.mitcad-ui).
+mark
+click-logged '^Drawing command line at '
+focus-widget draft_command_field
+key shift
+expect-focus-widget draft_command_field
+wait-idle
+capture-undo-depth start
+
+# 1. Plot to Sheet by the symbol's connection point; Esc first.
+mark
+click-logged '^Drawing Model tab at '
+wait-log '^Drawing model space shown: D1'
+wait-idle
+mark
+command drafting.plot_to_sheet
+wait-log '^Drafting command line: (?=.*"command":"plottosheet")(?=.*"prompt":"First corner of the area")'
+focus-widget draft_command_field
+type 390,-10
+key Return
+wait-log '^Drawing plot to sheet first corner 390,-10$'
+type 430,20
+key Return
+wait-log '^Drafting command line: (?=.*"command":"plottosheet")(?=.*"prompt":"Sheet to put it on")'
+key Return
+wait-log '^Drafting command line: (?=.*"command":"plottosheet")(?=.*"prompt":"Center of the view)'
+type 1:20
+key Return
+wait-log '^Drafting command line: (?=.*"command":"plottosheet")(?=.*"prompt":"Center of the view at 1:20")'
+type basepoint
+key Return
+wait-log '^Drafting command line: (?=.*"command":"plottosheet")(?=.*"prompt":"Point of the drafting that goes where)'
+type 400,0
+key Return
+wait-log '^Drawing plot to sheet base point 400,0$'
+wait-log '^Drafting command line: (?=.*"command":"plottosheet")(?=.*"prompt":"Point on the sheet for the base point at 1:20")'
+wait-idle
+# Off the views: at the pointer, the frame 12.7 mm left of it.
+mark
+drawing-sheet-move 250 120
+wait-log '^Drawing link target: at the pointer (249|250)[0-9.]*,1(19|20)[0-9.]*, frame 23[67][0-9.]*,10[67][0-9.]* to 28[78][0-9.]*,14[45][0-9.]*$'
+# Beside the centerline: on it.
+mark
+drawing-sheet-move 341.5 133
+wait-log '^Drawing link target: 340,13[23][0-9.]* on view 1, frame 327\.3,1(19|20)[0-9.]* to 378\.1,15[789][0-9.]*$'
+wait-idle
+screenshot-widget drawingSheet '${MITCAD_TEST_WORK}/base-point.png'
+# The symbol's first line, thick, from the centerline.
+expect-sheet-ink '${MITCAD_TEST_WORK}/base-point.png' 70 100 343,133 357,133
+look-picture drawing-links-6174-base-point
+focus-widget draft_command_field
+key Escape
+wait-log '^Drawing plot to sheet cancelled$'
+wait-idle
+expect-undo-depth ${start} 0
+
+mark
+click-logged '^Drawing Model tab at '
+wait-log '^Drawing model space shown: D1'
+wait-idle
+mark
+command drafting.plot_to_sheet
+wait-log '^Drafting command line: (?=.*"command":"plottosheet")(?=.*"prompt":"First corner of the area")'
+focus-widget draft_command_field
+type 390,-10
+key Return
+wait-log '^Drawing plot to sheet first corner 390,-10$'
+type 430,20
+key Return
+wait-log '^Drafting command line: (?=.*"command":"plottosheet")(?=.*"prompt":"Sheet to put it on")'
+key Return
+wait-log '^Drafting command line: (?=.*"command":"plottosheet")(?=.*"prompt":"Center of the view)'
+type 1:20
+key Return
+wait-log '^Drafting command line: (?=.*"command":"plottosheet")(?=.*"prompt":"Center of the view at 1:20")'
+type basepoint
+key Return
+wait-log '^Drafting command line: (?=.*"command":"plottosheet")(?=.*"prompt":"Point of the drafting that goes where)'
+type 400,0
+key Return
+wait-log '^Drafting command line: (?=.*"command":"plottosheet")(?=.*"prompt":"Point on the sheet for the base point at 1:20")'
+wait-idle
+mark
+drawing-sheet-click 341.5 133
+wait-log '^Drawing plot to sheet placed: view 3 at 352\.7,13[89][0-9.]*, scale 1:20, frame 327\.3,1(19|20)[0-9.]* to 378\.1,15[789][0-9.]*$'
+wait-log '^Drafting command line: (?=.*"ended":"finished")'
+wait-idle
+expect-undo-depth ${start} 1
+expect-model-text '{"query":"document"}' 'undo' '^Add Model Space View$'
+
+# 2. Place by Point: the symbol's other end, 420,0, at 365.4,133.
+capture-undo-depth placed
+mark
+command drawing.place_by_point
+wait-log '^Drafting command line: (?=.*"command":"placebypoint")(?=.*"prompt":"Point of a model space view)'
+wait-idle
+mark
+drawing-sheet-click 365.4 133
+wait-log '^Drafting command line: (?=.*"command":"placebypoint")(?=.*"prompt":"Where the point goes on the sheet")'
+wait-idle
+mark
+drawing-sheet-move 341.5 110
+wait-log '^Drawing link target: 340,1(09|10)[0-9.]* on view 1, frame 301\.9,9[67][0-9.]* to 352\.7,13[45][0-9.]*$'
+wait-idle
+screenshot-widget drawingSheet '${MITCAD_TEST_WORK}/place-by-point.png'
+# The symbol's first line where it will stand, left of the centerline.
+expect-sheet-ink '${MITCAD_TEST_WORK}/place-by-point.png' 70 100 322,110 337,110
+look-picture drawing-links-6174-place-by-point
+# Off the views: at the pointer, the frame 38.1 mm left of it. After the
+# centerline: the line at the pointer is logged once as it comes off a held
+# point, and the click before left the pointer on the view that moves.
+mark
+drawing-sheet-move 250 120
+wait-log '^Drawing link target: at the pointer (249|250)[0-9.]*,1(19|20)[0-9.]*, frame 21[12][0-9.]*,10[67][0-9.]* to 26[23][0-9.]*,14[45][0-9.]*$'
+focus-widget draft_command_field
+key Escape
+wait-log '^Drawing placebypoint cancelled$'
+wait-idle
+expect-undo-depth ${placed} 0
+
+mark
+focus-widget draft_command_field
+type pbp
+key Return
+wait-log '^Drafting command line: (?=.*"command":"placebypoint")(?=.*"prompt":"Point of a model space view)'
+wait-idle
+mark
+drawing-sheet-click 365.4 133
+wait-log '^Drafting command line: (?=.*"command":"placebypoint")(?=.*"prompt":"Where the point goes on the sheet")'
+wait-idle
+mark
+drawing-sheet-click 341.5 110
+wait-log '^Drawing placebypoint finished$'
+wait-idle
+expect-undo-depth ${placed} 1
+# The symbol's end is on the centerline.
+expect-model-text '{"query":"drafting_viewport_snap","drawing":"D1","view":3,"at":[340,110]}' 'point' '^\[420,0\]$'
+expect-model-text '{"query":"drafting_viewport_snap","drawing":"D1","view":3,"at":[340,110]}' 'at.0' '^(340(\.0+[0-9]*)?|339\.9999[0-9]*)$'
+
+# 3. Linked Leader: Esc after its first point, then made.
+capture-undo-depth moved
+mark
+command drawing.linked_leader
+wait-log '^Drafting command line: (?=.*"command":"linkedleader")(?=.*"prompt":"Point the arrow goes to, on a view")'
+wait-idle
+mark
+drawing-sheet-click 341.5 170
+wait-log '^Drafting command line: (?=.*"command":"linkedleader")(?=.*"prompt":"Other end, on the symbol")'
+wait-idle
+mark
+drawing-sheet-move 49.5 190
+wait-log '^Drawing link target: 49\.04,189\.52 on view 2$'
+focus-widget draft_command_field
+key Escape
+wait-log '^Drawing linkedleader cancelled$'
+wait-idle
+expect-undo-depth ${moved} 0
+mark
+command drawing.linked_leader
+wait-log '^Drafting command line: (?=.*"command":"linkedleader")(?=.*"prompt":"Point the arrow goes to, on a view")'
+wait-idle
+mark
+drawing-sheet-click 341.5 170
+wait-log '^Drafting command line: (?=.*"command":"linkedleader")(?=.*"prompt":"Other end, on the symbol")'
+wait-idle
+mark
+drawing-sheet-click 49.5 190
+wait-log '^Drafting command line: (?=.*"command":"linkedleader")(?=.*"prompt":"Text of the leader, or Enter for none")'
+focus-widget draft_command_field
+type Pump
+key Return
+wait-log '^Drawing linkedleader finished$'
+wait-idle
+expect-undo-depth ${moved} 1
+expect-model-text '{"query":"document"}' 'undo' '^Add Linked Leader$'
+expect-model-text '{"query":"drawing_links","drawing":"D1","sheet":0}' 'links.type=leader.text' '^Pump$'
+expect-model-text '{"query":"drawing_links","drawing":"D1","sheet":0}' 'links.type=leader.ends.1' '^\[49\.0[34][0-9]*,189\.5[12][0-9]*\]$'
+
+# 4. View Offset: 27'-8 3/4" now, 12'6" typed.
+capture-undo-depth led
+mark
+command drawing.view_offset
+wait-log '^Drafting command line: (?=.*"command":"viewoffset")(?=.*"prompt":"Fixed point: on a view)'
+wait-idle
+mark
+drawing-sheet-click 171.5 190
+wait-log '^Drafting command line: (?=.*"command":"viewoffset")(?=.*"prompt":"Point of the view to move")'
+wait-idle
+mark
+drawing-sheet-click 341.5 180
+wait-log '^Drafting command line: (?=.*"command":"viewoffset")(?=.*"default":"Horizontal")(?=.*"prompt":"Direction of the offset")'
+focus-widget draft_command_field
+key Return
+wait-log '^Drafting command line: (?=.*"command":"viewoffset")(?=.*"default":"27.-8 3/4)(?=.*"prompt":"Distance")'
+mark
+type far
+key Return
+wait-log '^Drafting command line: (?=.*"command":"viewoffset")(?=.*"message":".far. is not a distance: type a number, or feet and inches)'
+expect-undo-depth ${led} 0
+mark
+type "12'6\""
+key Return
+wait-log '^Drawing viewoffset finished$'
+wait-idle
+expect-undo-depth ${led} 1
+expect-model-text '{"query":"document"}' 'undo' '^Add Offset$'
+expect-model-text '{"query":"drawing_links","drawing":"D1","sheet":0}' 'links.type=offset.distance' '^150$'
+expect-model-text '{"query":"drawing_links","drawing":"D1","sheet":0}' 'links.type=offset.held' '^true$'
+# 150 inches at 1:50 are 76.2 mm: the centerline from 340 to 247.16.
+expect-model-text '{"query":"drawing_links","drawing":"D1","sheet":0}' 'links.type=offset.ends.1.0' '^247\.1[56][0-9]*$'
+look-picture drawing-links-6174-offset
+
+# 5. Edit Link at the offset's fixed point: Distance kept, then changed.
+capture-undo-depth held
+mark
+command drawing.edit_link
+wait-log '^Drafting command line: (?=.*"command":"editlink")(?=.*"prompt":"Leader or offset to change: click one of its points")'
+wait-idle
+mark
+drawing-sheet-click 171.5 190
+wait-log '^Drafting command line: (?=.*"command":"editlink")(?=.*"name":"Distance")(?=.*"prompt":"What to change")'
+focus-widget draft_command_field
+type Distance
+key Return
+wait-log '^Drafting command line: (?=.*"command":"editlink")(?=.*"default":"12.-6)(?=.*"prompt":"New distance")'
+mark
+key Return
+wait-log '^Drawing editlink finished$'
+wait-idle
+expect-undo-depth ${held} 0
+mark
+command drawing.edit_link
+wait-log '^Drafting command line: (?=.*"command":"editlink")(?=.*"prompt":"Leader or offset to change: click one of its points")'
+wait-idle
+mark
+drawing-sheet-click 171.5 190
+wait-log '^Drafting command line: (?=.*"command":"editlink")(?=.*"prompt":"What to change")'
+focus-widget draft_command_field
+type Distance
+key Return
+wait-log '^Drafting command line: (?=.*"command":"editlink")(?=.*"prompt":"New distance")'
+mark
+type "10'"
+key Return
+wait-log '^Drawing editlink finished$'
+wait-idle
+expect-undo-depth ${held} 1
+expect-model-text '{"query":"document"}' 'undo' '^Edit Offset$'
+expect-model-text '{"query":"drawing_links","drawing":"D1","sheet":0}' 'links.type=offset.distance' '^120$'
+
+# Remove: the offset gone, the leader stays.
+mark
+command drawing.edit_link
+wait-log '^Drafting command line: (?=.*"command":"editlink")(?=.*"prompt":"Leader or offset to change: click one of its points")'
+wait-idle
+mark
+drawing-sheet-click 171.5 190
+wait-log '^Drafting command line: (?=.*"command":"editlink")(?=.*"name":"Remove")(?=.*"prompt":"What to change")'
+focus-widget draft_command_field
+type Remove
+key Return
+wait-log '^Drawing editlink finished$'
+wait-idle
+expect-undo-depth ${held} 2
+expect-model-text '{"query":"document"}' 'undo' '^Delete Offset$'
+expect-model-text '{"query":"drawing_links","drawing":"D1","sheet":0}' 'links.type=offset' '^null$'
+expect-model-text '{"query":"drawing_links","drawing":"D1","sheet":0}' 'links.type=leader.text' '^Pump$'
+expect-never '^Drawing command refused'
+command drawing.close

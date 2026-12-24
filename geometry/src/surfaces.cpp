@@ -596,6 +596,10 @@ ShapePtr offset_sheet(const Shape& sheet, double distance, GeomAbs_JoinType join
     maker.Initialize(offset_input(copy->occt()), d, kTolerance, BRepOffset_Skin, false, false, join, false);
     detail::interruptible([&](const Message_ProgressRange& range) { maker.MakeOffsetShape(range); });
     if (!maker.IsDone()) {
+      if (maker.Error() == BRepOffset_C0Geometry) {
+        throw std::runtime_error(detail::creased_offset_error(
+            sheet, {}, "thicken failed; the surface could not be offset by half the thickness", "thicken"));
+      }
       throw std::runtime_error("thicken failed; the surface could not be offset by half the thickness");
     }
     const TopoDS_Shape result = maker.Shape();
@@ -1364,6 +1368,12 @@ ShapePtr thick_solid(const std::string& feature, const Shape& sheet, double wall
     std::unique_ptr<BRepOffset_MakeOffset> maker =
         traced_offset(*copy, d, creased ? GeomAbs_Arc : GeomAbs_Intersection);
     if (!maker->IsDone()) {
+      // A C0 face is refused before any offset (mitcad#5969): its crease
+      // is the cause, not its curvature or the thickness.
+      if (maker->Error() == BRepOffset_C0Geometry) {
+        throw std::runtime_error(detail::creased_offset_error(
+            sheet, {}, "thicken failed; the surface could not be thickened", "thicken"));
+      }
       refuse_wall(sheet, wall,
                   creased ? std::string(kCreaseRefusal)
                           : std::string("thicken failed; the surface could not be thickened (a face may be "

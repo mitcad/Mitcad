@@ -608,7 +608,8 @@ pub struct LimitFacts {
     pub peak_p90: u64,
     /// The largest peak of its history over the smallest (1 without one).
     pub spread: f64,
-    /// The guess for its kind (`profile::kind_defaults`), bytes.
+    /// The guess for its kind (`profile::kind_defaults`), or the peak the
+    /// test declares (`profile::declared_peak`) where that is more, bytes.
     pub kind_memory: u64,
     /// RUN_SERIAL: it runs alone, nothing to protect beside it.
     pub serial: bool,
@@ -1540,6 +1541,13 @@ mod tests {
             ..warm
         };
         assert_eq!(memory_limit(&corpus, 2.0, ceiling), Some(gib(5.0)));
+        // A test without a history that declares its peak (mitcad#6052).
+        let declared = LimitFacts {
+            peak_p90: 0,
+            kind_memory: gib(3.5),
+            ..facts
+        };
+        assert_eq!(memory_limit(&declared, 2.0, ceiling), Some(gib(7.0)));
         // Up to the ceiling, never below 4 GiB.
         let large = LimitFacts {
             peak_p90: gib(20.0),

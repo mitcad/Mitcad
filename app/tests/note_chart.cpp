@@ -1,0 +1,152 @@
+// SPDX-License-Identifier: MIT
+// A line chart in a panel's note row (mitcad#3354, framework/NoteChart.hpp):
+// round ticks covering the values, their texts, the axes from zero, the
+// points' places in the plot and the log line; and the Simulate workspace's
+// load–displacement chart and tensile strength lines
+// (simulate/NonlinearSteps.hpp).
+#include "UnitTests.hpp"
+#include "framework/NoteChart.hpp"
+#include "simulate/NonlinearSteps.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <utility>
+#include <vector>
+
+#include <QJsonArray>
+#include <QJsonObject>
+
+namespace {
+
+int failures = 0;
+
+void check(bool condition, const char* expression, int line) {
+  if (!condition) {
+    std::fprintf(stderr, "note_chart.cpp:%d: check failed: %s\n", line, expression);
+    ++failures;
+  }
+}
+
+#define CHECK(expr) check((expr), #expr, __LINE__)
+
+bool nearlyEqual(double a, double b) { return std::abs(a - b) < 1e-9 * std::max(1.0, std::abs(b)); }
+
+bool sameTicks(const std::vector<double>& ticks, const std::vector<double>& expected) {
+  if (ticks.size() != expected.size()) {
+    return false;
+  }
+  for (size_t i = 0; i < ticks.size(); ++i) {
+    if (!nearlyEqual(ticks[i], expected[i])) {
+      return false;
+    }
+  }
+  return true;
+}
+
+} // namespace
+
+int noteChartTests() {
+  failures = 0;
+  using mitcad::chartAxes;
+  using mitcad::chartLog;
+  using mitcad::chartPlace;
+  using mitcad::chartTicks;
+  using mitcad::chartTickText;
+  using mitcad::NoteChart;
+
+  // Round steps of 1, 2 or 5 times a power of ten, covering the range.
+  CHECK(sameTicks(chartTicks(0.0, 100.0, 6), {0.0, 20.0, 40.0, 60.0, 80.0, 100.0}));
+  CHECK(sameTicks(chartTicks(0.0, 0.37, 6), {0.0, 0.1, 0.2, 0.3, 0.4}));
+  CHECK(sameTicks(chartTicks(0.0, 1.3, 6), {0.0, 0.5, 1.0, 1.5}));
+  CHECK(sameTicks(chartTicks(-3.0, 7.0, 6), {-4.0, -2.0, 0.0, 2.0, 4.0, 6.0, 8.0}) ||
+        sameTicks(chartTicks(-3.0, 7.0, 6), {-5.0, 0.0, 5.0, 10.0}));
+  for (const auto& [low, high] : std::vector<std::pair<double, double>>{{0.0, 0.0123}, {0.0, 37.5}, {-1.2, 0.0}}) {
+    const std::vector<double> ticks = chartTicks(low, high, 6);
+    CHECK(ticks.size() >= 2 && ticks.size() <= 6);
+    CHECK(ticks.front() <= low && ticks.back() >= high);
+  }
+  // No range: from zero to the value; nothing at all: 0 to 1.
+  CHECK(sameTicks(chartTicks(0.0, 0.0, 6), {0.0, 1.0}));
+  CHECK(chartTicks(2.5, 2.5, 6).front() == 0.0 && chartTicks(2.5, 2.5, 6).back() >= 2.5);
+  CHECK(sameTicks(chartTicks(std::nan(""), 1.0, 6), {0.0, 1.0}));
+
+  // A tick's text as short as its step needs; no "-0".
+  CHECK(chartTickText(0.25, 0.25) == QStringLiteral("0.25"));
+  CHECK(chartTickText(1.5, 0.5) == QStringLiteral("1.5"));
+  CHECK(chartTickText(120.0, 20.0) == QStringLiteral("120"));
+  CHECK(chartTickText(-1e-17, 0.1) == QStringLiteral("0.0"));
+
+  // The axes from zero; a point's place: x left to right, y bottom to top.
+  NoteChart chart;
+  chart.xTitle = QStringLiteral("Displacement (mm)");
+  chart.yTitle = QStringLiteral("Load (%)");
+  chart.points = {{0.0, 0.0}, {0.2, 50.0}, {0.5, 100.0}};
+  const mitcad::ChartAxes axes = chartAxes(chart, 6);
+  CHECK(axes.x.front() == 0.0 && axes.x.back() >= 0.5);
+  CHECK(sameTicks(axes.y, {0.0, 20.0, 40.0, 60.0, 80.0, 100.0}));
+  const QRectF plot(10.0, 20.0, 200.0, 100.0);
+  const QPointF origin = chartPlace(QPointF(0.0, 0.0), axes, plot);
+  CHECK(nearlyEqual(origin.x(), 10.0) && nearlyEqual(origin.y(), 120.0));
+  const QPointF top = chartPlace(QPointF(axes.x.back(), 100.0), axes, plot);
+  CHECK(nearlyEqual(top.x(), 210.0) && nearlyEqual(top.y(), 20.0));
+  CHECK(chartLog(chart) == QStringLiteral("Displacement (mm) / Load (%): 3 points, x 0 to 0.5, y 0 to 100"));
+  CHECK(chartLog(NoteChart()) == QStringLiteral(" / : no points"));
+  CHECK(NoteChart().isEmpty() && !chart.isEmpty());
+
+  // A logarithmic chart (mitcad#6150): its axes from the values, 1, 2 and 5
+  // times powers of ten or, over many of them, whole powers; places by the
+  // logarithm.
+  CHECK(sameTicks(mitcad::chartLogTicks(121.0, 400.0, 6), {100.0, 200.0, 500.0}));
+  CHECK(sameTicks(mitcad::chartLogTicks(1e3, 1e7, 6), {1e3, 1e4, 1e5, 1e6, 1e7}));
+  CHECK(sameTicks(mitcad::chartLogTicks(1.0, 1e7, 6), {1.0, 1e2, 1e4, 1e6, 1e8}));
+  CHECK(sameTicks(mitcad::chartLogTicks(100.0, 100.0, 6), {100.0, 1000.0}));
+  CHECK(sameTicks(mitcad::chartLogTicks(0.0, 5.0, 6), {1.0, 10.0}));
+  CHECK(mitcad::chartLogTickText(200.0) == QStringLiteral("200"));
+  CHECK(mitcad::chartLogTickText(1e6) == QString::fromUtf8("10⁶"));
+  CHECK(mitcad::chartLogTickText(2e4) == QString::fromUtf8("2·10⁴"));
+  NoteChart powers;
+  powers.logarithmic = true;
+  powers.series = {{QStringLiteral("Part"), {{1e3, 100.0}, {1e5, 10.0}}, {{1e4, 1000.0}}}};
+  CHECK(powers != chart);
+  const mitcad::ChartAxes decades = chartAxes(powers, 6);
+  CHECK(decades.logarithmic && decades.y.front() == 10.0 && nearlyEqual(decades.y.back(), 1000.0));
+  const QPointF middle = chartPlace(QPointF(std::sqrt(decades.x.front() * decades.x.back()), 100.0), decades, plot);
+  CHECK(nearlyEqual(middle.x(), 110.0) && nearlyEqual(middle.y(), 70.0));
+
+  // Load–Displacement's chart: from the unloaded start through every step,
+  // the displacement in the shown unit, the load in %.
+  const QJsonArray curve{
+      QJsonObject{{QStringLiteral("factor"), 0.5}, {QStringLiteral("magnitude"), 0.127}},
+      QJsonObject{{QStringLiteral("factor"), 1.0}, {QStringLiteral("magnitude"), 0.381}},
+  };
+  const NoteChart drawn = mitcad::simulate::curveChart(curve, {QStringLiteral("in"), 25.4});
+  CHECK(drawn.xTitle == QStringLiteral("Displacement (in)") && drawn.yTitle == QStringLiteral("Load (%)"));
+  CHECK(drawn.points.size() == 3);
+  CHECK(drawn.points[0] == QPointF(0.0, 0.0));
+  CHECK(nearlyEqual(drawn.points[1].x(), 0.005) && nearlyEqual(drawn.points[1].y(), 50.0));
+  CHECK(nearlyEqual(drawn.points[2].x(), 0.015) && nearlyEqual(drawn.points[2].y(), 100.0));
+  CHECK(mitcad::simulate::curveChart(QJsonArray(), {QStringLiteral("mm"), 1.0}).isEmpty());
+
+  // The tensile strength against the largest stress, and the lowest factor.
+  const QJsonObject resultsCase{
+      {QStringLiteral("max_von_mises"), QJsonObject{{QStringLiteral("value"), 264.6825},
+                                                    {QStringLiteral("tensile_strength"), 400.0}}},
+      {QStringLiteral("min_tensile_factor"), QJsonObject{{QStringLiteral("value"), 1.51124}}},
+  };
+  const QStringList lines = mitcad::simulate::strengthLines(resultsCase, {QStringLiteral("MPa"), 1.0});
+  CHECK(lines.size() == 2);
+  CHECK(lines.value(0) ==
+        QStringLiteral("Largest von Mises stress 264.7 MPa: 66.2 % of the tensile strength there (400 MPa)"));
+  CHECK(lines.value(1) == QStringLiteral("Lowest tensile strength over the stress: 1.51"));
+  // None given (a material without a tensile strength): no lines.
+  const QJsonObject without{
+      {QStringLiteral("max_von_mises"), QJsonObject{{QStringLiteral("value"), 264.6825},
+                                                    {QStringLiteral("tensile_strength"), QJsonValue()}}},
+      {QStringLiteral("min_tensile_factor"), QJsonValue()},
+  };
+  CHECK(mitcad::simulate::strengthLines(without, {QStringLiteral("MPa"), 1.0}).isEmpty());
+  return failures;
+}
+
+MITCAD_UNIT_TEST(noteChartTests);

@@ -1,0 +1,30 @@
+/* SPDX-License-Identifier: CC0-1.0 */
+/* The look of a lesson's page, light and dark as MitCad's window is. */
+body { font: 14px/1.5 system-ui, sans-serif; margin: 12px; background: #ffffff; color: #1f2024; }
+body.dark { background: #1f2024; color: #e8e9eb; }
+h1 { font-size: 1.4em; margin: 0 0 0.4em; }
+h2 { font-size: 1.15em; margin: 0.8em 0 0.4em; }
+h3 { font-size: 1em; margin: 0.8em 0 0.3em; }
+code, kbd { font-family: ui-monospace, monospace; font-size: 0.95em; background: rgba(127, 127, 127, 0.15);
+            padding: 0 3px; border-radius: 3px; }
+table { border-collapse: collapse; margin: 0.5em 0; }
+th, td { border: 1px solid rgba(127, 127, 127, 0.45); padding: 3px 6px; text-align: left; vertical-align: top; }
+figure { margin: 0.6em 0; }
+figure img { max-width: 100%; background: #ffffff; border: 1px solid rgba(127, 127, 127, 0.45); }
+figcaption { font-size: 0.9em; opacity: 0.8; }
+button { font: inherit; padding: 3px 10px; margin: 2px 0; }
+button.primary { font-weight: 600; }
+.outline { border-top: 1px solid rgba(127, 127, 127, 0.45); padding-top: 8px; margin-top: 12px; }
+.outline li.now { font-weight: bold; }
+.outline li.done { opacity: 0.6; text-decoration: line-through; }
+.card { border-left: 3px solid #2f6fdb; padding: 2px 0 2px 10px; margin: 10px 0; }
+.card.past { border-left-color: rgba(127, 127, 127, 0.45); opacity: 0.65; }
+.card.todo { border-left-color: #c47f00; }
+.problem { color: #b3261e; font-weight: 600; }
+body.dark .problem { color: #ff8a80; }
+.note { font-size: 0.9em; opacity: 0.85; }
+.offer { border-bottom: 1px solid rgba(127, 127, 127, 0.45); padding-bottom: 8px; }
+ul.tree, ul.tree ul { list-style: none; padding-left: 1.1em; margin: 0.2em 0; }
+ul.tree { font-family: ui-monospace, monospace; font-size: 0.95em; padding-left: 0.4em; }
+ul.tree li::before { content: "└ "; opacity: 0.6; }
+.owner { opacity: 0.75; font-family: system-ui, sans-serif; font-size: 0.9em; }

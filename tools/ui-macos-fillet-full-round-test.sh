@@ -24,7 +24,7 @@ mkdir -p "$UI_OUT/files"
   cat "$UI_OUT/setup.log" >&2
   exit 1
 }
-MITCAD_TEST_WORK=$UI_OUT/files MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_WORK=$UI_OUT/files \
   MITCAD_TEST_INPUT=$here/ui-scripts/fillet-full-round.mitcad-ui \
   ui_run_app fillet-full-round --ui=qt --no-recovery --no-mcp --open "$UI_OUT/files/fillet-full-round.mitcad"
 ui_expect_log 'not taken: Full Round takes the two edges of the face it rounds away' \

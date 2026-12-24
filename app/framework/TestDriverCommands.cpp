@@ -150,6 +150,9 @@ const TestDriver::StepSpec kStepSpecs[] = {
     // The commands' icons side by side in one picture, for the icon
     // review's family comparison (mitcad#5503).
     {"screenshot-command-icons", 2, -1, TestDriver::kIdle},
+    // A command's action's tooltip, matched as a regular expression
+    // (mitcad#5947: a disabled Simulate button's reason).
+    {"expect-command-tooltip", 2, 2, TestDriver::kIdle},
 };
 
 // The command search's window that is shown: Command Search (S) and Recent
@@ -325,6 +328,25 @@ void TestDriver::runCommandStep(const QString& name, const QStringList& a, int l
       return;
     }
     qDebug().noquote() << QStringLiteral("TestDriver: command %1 enabled %2").arg(a.at(0), a.at(1));
+  } else if (name == QLatin1String("expect-command-tooltip")) {
+    // The registry's action's tooltip, which its buttons and menu rows
+    // show: a disabled command's says what is missing (mitcad#5947,
+    // CommandDef::disabledReason). Matched as a regular expression.
+    const QList<QAction*> actions = m_main
+        ? m_main->findChildren<QAction*>(QStringLiteral("command_") + a.at(0), Qt::FindDirectChildrenOnly)
+        : QList<QAction*>();
+    if (actions.size() != 1) {
+      fail(line, QStringLiteral("expected one registered action for command '%1', found %2")
+                     .arg(a.at(0)).arg(actions.size()));
+      return;
+    }
+    const QString tip = actions.first()->toolTip();
+    const QRegularExpression pattern(a.at(1));
+    if (!pattern.isValid() || !pattern.match(tip).hasMatch()) {
+      fail(line, QStringLiteral("command %1's tooltip is '%2', not matching '%3'").arg(a.at(0), tip, a.at(1)));
+      return;
+    }
+    qDebug().noquote() << QStringLiteral("TestDriver: command %1 tooltip: %2").arg(a.at(0), tip);
   } else if (name == QLatin1String("expect-command-checked")) {
     if (a.at(1) != QLatin1String("true") && a.at(1) != QLatin1String("false")) {
       fail(line, QStringLiteral("expect-command-checked <id> true|false"));

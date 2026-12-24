@@ -25,6 +25,12 @@
    a 3MF is refused, an existing file kept as it was even with overwrite
    and no new file made; a hidden body listed is still written. A print
    plate holding a hidden body still writes it.
+4. A Display State chosen (mitcad#6142, GitHub #1871): two tubes, the
+   state One saved while F2.b0 was hidden, F2.b0 shown again. An STL, a
+   3MF and a STEP file with "display_state": "One" hold F1.b0 alone;
+   both bodies are still shown and no undo step is made. A state the
+   design does not have, and a state with bodies, plates or plate, are
+   refused with no file made. Without a state both tubes are written.
 
   python3 mcp-export-visible-test.py --cli <mitcad-cli> --work <folder>
 """
@@ -59,6 +65,18 @@ REPORTED = [
         "type": "extrude", "profiles": [{"sketch": "F3", "region": REGION}],
         "extent": {"type": "distance", "distance": 5}, "operation": "new_body"}},
     {"cmd": "set_body_visible", "uid": "F4.b0", "visible": False},
+]
+# The reporter's model_command array (GitHub #1871), as given.
+STATES = [
+    {"cmd": "add_feature", "name": "T1", "def": {
+        "type": "tube", "plane": "xy", "center": [0, 0], "diameter": 20, "inner_diameter": 16,
+        "height": 30, "operation": "new_body"}},
+    {"cmd": "add_feature", "name": "T2", "def": {
+        "type": "tube", "plane": "xy", "center": [40, 0], "diameter": 20, "inner_diameter": 16,
+        "height": 30, "operation": "new_body"}},
+    {"cmd": "set_body_visible", "uid": "F2.b0", "visible": False},
+    {"cmd": "add_display_state", "name": "One"},
+    {"cmd": "set_body_visible", "uid": "F2.b0", "visible": True},
 ]
 NEAR = 1e-3
 
@@ -351,6 +369,46 @@ def placements(session, workspace):
           f"the plate writes its hidden body: {json.dumps(result)[:400]}")
 
 
+def display_state(session, workspace):
+    print("--- 4. The bodies a Display State shows, without applying it")
+    design = Design(session, workspace)
+    design.command(STATES)
+    both = {"F1.b0": True, "F2.b0": True}
+    check(design.visible() == both, "both tubes are shown")
+    before = design.query({"query": "document"})
+    for name, fmt in [("i.stl", "stl"), ("i.3mf", "3mf"), ("i.step", "step")]:
+        result = design.export(name, fmt, display_state="One")
+        check(result["bodies"] == ["F1.b0"], f"{name}: the state's tube alone: {result['bodies']}")
+    low, high, _ = stl_box(design.file("i.stl"))
+    # The first tube is at x -10 to 10, the second at x 30 to 50.
+    check(low[0] < -9 and high[0] < 11, f"i.stl holds the first tube alone: {low} {high}")
+    check(three_mf_meshes(design.file("i.3mf")) == 1, "i.3mf holds one tube")
+    for name, extra, words in [
+            ("unknown.3mf", {"display_state": "Two"}, "there is no display state Two"),
+            ("with-bodies.3mf", {"display_state": "One", "bodies": ["F2.b0"]},
+             "give the bodies or visible, not both"),
+            ("with-every.3mf", {"display_state": "One", "bodies": []},
+             "give bodies or display_state, not both")]:
+        error = design.refused(name, "3mf", **extra)
+        check(words in error, f"{name} is refused: {error}")
+        check(not os.path.exists(design.file(name)), f"no {name} was made")
+    check(design.visible() == both, "both tubes are still shown")
+    after = design.query({"query": "document"})
+    check(after["undo_depth"] == before["undo_depth"] and after["undo"] == before["undo"],
+          f"no undo step was made: {after['undo_depth']} {after['undo']}")
+    result = design.export("shown-both.stl", "stl")
+    check(result["bodies"] == ["F1.b0", "F2.b0"], f"without a state both: {result['bodies']}")
+    # The print plates write the bodies they hold.
+    design.command([{"cmd": "add_print_plate", "name": "Kept"},
+                    {"cmd": "place_on_plate", "plate": "Kept", "items": [{"body": "F2.b0"}]}])
+    for name, extra in [("with-plate.3mf", {"plate": "Kept"}),
+                        ("with-plates.3mf", {"plates": "one_file"})]:
+        error = design.refused(name, "3mf", display_state="One", **extra)
+        check("the print plates write the bodies they hold" in error,
+              f"{name} is refused: {error}")
+        check(not os.path.exists(design.file(name)), f"no {name} was made")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--cli", required=True)
@@ -364,6 +422,7 @@ def main():
     reported(session, workspace)
     painted(session, workspace)
     placements(session, workspace)
+    display_state(session, workspace)
     session.close()
     print("PASS")
 

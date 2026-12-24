@@ -14,6 +14,7 @@
 #include <QTimer>
 #include <QWidget>
 
+#include "MessageBandTime.hpp"
 #include "MessageButton.hpp"
 #include "MessageLog.hpp"
 #include "NoticeLevel.hpp"
@@ -72,6 +73,25 @@ public:
   // window follows through MessageBandHintsNotifier). Logged `Message band
   // hints shown` or `Message band hints kept out` when it changes.
   void setHintsShown(bool shown);
+  // How long the band shows a message in full (mitcad#6253,
+  // MessageLog::setBandTime; Preferences › Display › Keep messages in the
+  // band): the saved choice from the start, then every change of it at once
+  // (MessageBandTimeNotifier), in every window and frontend: the message
+  // shown in full gets the new time from now, or no timer until closed.
+  // Logged `Message band time: <n> ms|until closed` (a hint's time) when it
+  // takes one.
+  void setBandTime(MessageBandTime time);
+  // The pointer came over the text of the message shown in full, or left it
+  // (mitcad#6253; the Qt and the AppKit band both call it): meanwhile the
+  // message does not fade, a newer one shown in its place neither; when the
+  // pointer leaves, its whole time starts again. Logged `Message band held
+  // under the pointer: <level> <text>` and `Message band released: <level>
+  // <text> (<n> ms)`, only for a message that fades.
+  void setPointerOver(bool over);
+  // The milliseconds until the message shown in full fades; -1 when nothing
+  // runs out (no such message, an error, a button, until closed, or the
+  // pointer over it).
+  int remainingTime() const { return m_timer.isActive() ? m_timer.remainingTime() : -1; }
   // A message with a button (mitcad#1416: "<file> changed" with Update, a
   // linked component with Open Linked Design): `action` its label, `run`
   // what it does. Shown in full, it stays until it is closed, its button is
@@ -144,11 +164,13 @@ signals:
 private:
   void toStub(const char* reason);
   void restartTimer();
+  void logBandTime() const;
   // Logs the latest history entry's number with its message (mitcad#4011).
   void logEntryNumber() const;
 
   MessageLog m_log;
   QTimer m_timer; // the message shown in full: until it fades (not watched: it is long)
+  bool m_pointerOver = false; // the message's text: it does not fade (setPointerOver)
   // The button of the latest message posted with one: its text and what
   // the button does (mitcad#1416).
   QString m_actionText;

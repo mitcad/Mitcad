@@ -180,6 +180,61 @@ QString draftingShortLabel(const QString& command) {
   return QString();
 }
 
+// A tool of the Model tab's Sketch Mode (mitcad#5926) of its own: the
+// drafting command it starts with the option of the command's first step
+// (empty: none), its name, icon, tooltip and short label (empty: its name).
+// Sketch Mode's drawing and modify tools are the DRAFTING tab's commands,
+// repeated on its tab. A tool that does what a Design sketch's tool does
+// has that tool's icon; Horizontal and Vertical, one command there, and
+// Delete Constraints, beside Erase, have their own (mitcad#6203).
+struct SketchModeTool {
+  const char* id;
+  const char* command;
+  const char* option;
+  const char* name;
+  const char* icon;
+  const char* tooltip;
+  const char* label;
+};
+
+const SketchModeTool kSketchModeTools[] = {
+    {"sketch_dimension", "sketch_dimension", "", QT_TRANSLATE_NOOP("mitcad::MainWindow", "Sketch Dimension"),
+     "dimension",
+     QT_TRANSLATE_NOOP("mitcad::MainWindow", "Sets a length, radius, diameter or angle that drives it and prints"),
+     QT_TRANSLATE_NOOP("RibbonLabel", "Dimension")},
+    {"constraint_coincident", "geometric_constraint", "coincident",
+     QT_TRANSLATE_NOOP("mitcad::MainWindow", "Coincident"), "coincident",
+     QT_TRANSLATE_NOOP("mitcad::MainWindow", "Puts a point at another point, or on an object"), ""},
+    {"constraint_horizontal", "geometric_constraint", "horizontal",
+     QT_TRANSLATE_NOOP("mitcad::MainWindow", "Horizontal"), "constraint-horizontal",
+     QT_TRANSLATE_NOOP("mitcad::MainWindow", "Makes a line, or two points, level"), ""},
+    {"constraint_vertical", "geometric_constraint", "vertical", QT_TRANSLATE_NOOP("mitcad::MainWindow", "Vertical"),
+     "constraint-vertical", QT_TRANSLATE_NOOP("mitcad::MainWindow", "Makes a line, or two points, plumb"), ""},
+    {"constraint_tangent", "geometric_constraint", "tangent", QT_TRANSLATE_NOOP("mitcad::MainWindow", "Tangent"),
+     "tangent", QT_TRANSLATE_NOOP("mitcad::MainWindow", "Makes a curve touch a circle, an arc or an ellipse"), ""},
+    {"constraint_equal", "geometric_constraint", "equal", QT_TRANSLATE_NOOP("mitcad::MainWindow", "Equal"), "equal",
+     QT_TRANSLATE_NOOP("mitcad::MainWindow", "Gives two lines one length, or circles and arcs one radius"), ""},
+    {"constraint_parallel", "geometric_constraint", "parallel", QT_TRANSLATE_NOOP("mitcad::MainWindow", "Parallel"),
+     "parallel", QT_TRANSLATE_NOOP("mitcad::MainWindow", "Turns two lines into one direction"), ""},
+    {"constraint_perpendicular", "geometric_constraint", "perpendicular",
+     QT_TRANSLATE_NOOP("mitcad::MainWindow", "Perpendicular"), "perpendicular",
+     QT_TRANSLATE_NOOP("mitcad::MainWindow", "Sets two lines at right angles"), ""},
+    {"constraint_fix", "geometric_constraint", "fix", QT_TRANSLATE_NOOP("mitcad::MainWindow", "Fix"), "fix",
+     QT_TRANSLATE_NOOP("mitcad::MainWindow", "Keeps a point or an object where it is"), ""},
+    {"constraint_concentric", "geometric_constraint", "concentric",
+     QT_TRANSLATE_NOOP("mitcad::MainWindow", "Concentric"), "concentric",
+     QT_TRANSLATE_NOOP("mitcad::MainWindow", "Gives circles, arcs or ellipses one center"), ""},
+    {"constraint_collinear", "geometric_constraint", "collinear",
+     QT_TRANSLATE_NOOP("mitcad::MainWindow", "Collinear"), "collinear",
+     QT_TRANSLATE_NOOP("mitcad::MainWindow", "Puts two lines on one line"), ""},
+    {"constraint_symmetric", "geometric_constraint", "symmetric",
+     QT_TRANSLATE_NOOP("mitcad::MainWindow", "Symmetric"), "symmetry",
+     QT_TRANSLATE_NOOP("mitcad::MainWindow", "Mirrors two points or two curves about a line"), ""},
+    {"delete_constraints", "delete_constraints", "", QT_TRANSLATE_NOOP("mitcad::MainWindow", "Delete Constraints"),
+     "constraints-delete",
+     QT_TRANSLATE_NOOP("mitcad::MainWindow", "Frees the objects selected of their constraints (alias DELCON)"), ""},
+};
+
 } // namespace
 
 void MainWindow::registerDraftingCommands() {
@@ -271,6 +326,188 @@ void MainWindow::registerDraftingCommands() {
     };
     m_registry->add(view);
   }
+  // Leaders and offsets between a sheet's views, and a model space view
+  // placed by a point (mitcad#5816, app/COMMANDS.md "Drawings: linked
+  // leaders, offsets and plots placed by a point"): in the DRAWING tab's
+  // Create group while a sheet is shown, each a command of the command
+  // line as typed (linkedleader, viewoffset, placebypoint, editlink).
+  //
+  // Under a button each shows one word of its name (docs/ui/words.md,
+  // "Labels"): the full name is wider than the room under the icon in
+  // many languages. Menus and search keep the full name.
+  {
+    const auto addLinkCommand = [this](CommandDef def, int tool) {
+      def.kind = CommandDef::Kind::Action;
+      def.mode = CommandDef::Mode::Model;
+      def.enabled = [this] {
+        return drawingOpen() && !m_drawingWorkspace->isCutSheet() && !m_drawingWorkspace->modelTabShown();
+      };
+      def.disabledReason = [this] {
+        if (drawingOpen() && m_drawingWorkspace->modelTabShown()) {
+          return tr("it works on a sheet, not on the Model tab");
+        }
+        return QString();
+      };
+      def.run = [this, tool] {
+        if (drawingOpen()) {
+          m_drawingWorkspace->startLinkTool(tool);
+        }
+      };
+      m_registry->add(def);
+    };
+    {
+      CommandDef def;
+      def.id = QStringLiteral("drawing.linked_leader");
+      def.name = tr("Linked Leader");
+      // A text of its own: the Drafting tab's Leader is translated by a word
+      // that is another command's caption on the Drawing tab in some
+      // languages (mitcad#6451).
+      def.shortLabel = QCoreApplication::translate("DrawingRibbonLabel", "Leader");
+      def.icon = QStringLiteral("link");
+      def.tooltip = tr("Draws a leader from a drafted symbol to a view; both ends follow (alias LLE)");
+      def.keywords = {QStringLiteral("linkedleader"), QStringLiteral("lle"), QStringLiteral("leader"),
+                      QStringLiteral("symbol"), QStringLiteral("arrow")};
+      addLinkCommand(def, 1);
+    }
+    {
+      CommandDef def;
+      def.id = QStringLiteral("drawing.view_offset");
+      def.name = tr("View Offset");
+      def.shortLabel = QCoreApplication::translate("RibbonLabel", "Offset");
+      def.icon = QStringLiteral("dim-aligned");
+      def.tooltip = tr("Holds a view a set distance from another view or the sheet (alias VOF)");
+      def.keywords = {QStringLiteral("viewoffset"), QStringLiteral("vof"), QStringLiteral("offset"),
+                      QStringLiteral("constraint"), QStringLiteral("layout")};
+      addLinkCommand(def, 2);
+    }
+    {
+      CommandDef def;
+      def.id = QStringLiteral("drawing.place_by_point");
+      def.name = tr("Place by Point");
+      def.shortLabel = QCoreApplication::translate("RibbonLabel", "Place");
+      def.icon = QStringLiteral("align");
+      def.tooltip = tr("Moves a model space view so a drafted point lands on a sheet point (alias PBP)");
+      def.keywords = {QStringLiteral("placebypoint"), QStringLiteral("pbp"), QStringLiteral("snap"),
+                      QStringLiteral("viewport"), QStringLiteral("symbol")};
+      addLinkCommand(def, 3);
+    }
+    {
+      CommandDef def;
+      def.id = QStringLiteral("drawing.edit_link");
+      def.name = tr("Edit Link");
+      def.shortLabel = QCoreApplication::translate("RibbonLabel", "Link");
+      def.icon = QStringLiteral("component-link");
+      def.tooltip = tr("Changes a leader's text or an offset's distance, or removes the link (alias ELK)");
+      def.keywords = {QStringLiteral("editlink"), QStringLiteral("elk"), QStringLiteral("leader"),
+                      QStringLiteral("offset")};
+      addLinkCommand(def, 4);
+    }
+  }
+  // Sketch Mode on the Model tab (mitcad#5926, app/COMMANDS.md "2D
+  // drafting: Sketch Mode on the Model tab"): Sketch Mode in the DRAFTING
+  // tab's Draw group shows the SKETCH MODE tab in its place, the Design
+  // sketch's tools on the drawing's own entities; Finish Sketch shows
+  // DRAFTING again. The entities and constraints are the drawing's, so
+  // Sketch Mode opened again edits the same ones.
+  {
+    CommandDef mode;
+    mode.id = QStringLiteral("drafting.sketch_mode");
+    mode.name = tr("Sketch Mode");
+    mode.icon = QStringLiteral("sketch");
+    mode.tooltip = tr("Draws, constrains and dimensions the model space with the sketch tools");
+    mode.kind = CommandDef::Kind::Action;
+    mode.mode = CommandDef::Mode::Model;
+    mode.keywords = {QStringLiteral("sketch"), QStringLiteral("constraint"), QStringLiteral("drafting"),
+                     QStringLiteral("2d")};
+    mode.enabled = [this] {
+      return drawingOpen() && !m_drawingWorkspace->isCutSheet() && m_drawingWorkspace->modelTabShown();
+    };
+    mode.disabledReason = [this] {
+      if (drawingOpen() && !m_drawingWorkspace->modelTabShown()) {
+        return tr("it works on the Model tab");
+      }
+      return QString();
+    };
+    mode.run = [this] {
+      if (drawingOpen()) {
+        m_drawingWorkspace->setDraftSketchMode(true);
+        followDraftingSpace();
+      }
+    };
+    m_registry->add(mode);
+    CommandDef finish;
+    finish.id = QStringLiteral("drafting.sketch_finish");
+    finish.name = tr("Finish Sketch");
+    finish.icon = QStringLiteral("finish-sketch");
+    // Under the icon the Design sketch's Finish Sketch label ("Finish"):
+    // the name is not whole there in every language.
+    finish.shortLabel = QCoreApplication::translate("RibbonLabel", "Finish");
+    finish.tooltip = tr("Leaves Sketch Mode for the Drafting tab; what was drawn stays");
+    finish.kind = CommandDef::Kind::Action;
+    finish.mode = CommandDef::Mode::Model;
+    finish.keywords = {QStringLiteral("sketch"), QStringLiteral("drafting")};
+    finish.enabled = [this] { return drawingOpen() && m_drawingWorkspace->draftSketchMode(); };
+    finish.run = [this] {
+      if (drawingOpen()) {
+        m_drawingWorkspace->setDraftSketchMode(false);
+        followDraftingSpace();
+      }
+    };
+    m_registry->add(finish);
+    for (const SketchModeTool& entry : kSketchModeTools) {
+      const QString command = QString::fromLatin1(entry.command);
+      const QString option = QString::fromLatin1(entry.option);
+      CommandDef def;
+      def.id = QStringLiteral("drafting.") + QString::fromLatin1(entry.id);
+      def.name = tr(entry.name);
+      def.icon = QString::fromLatin1(entry.icon);
+      def.tooltip = tr(entry.tooltip);
+      def.kind = CommandDef::Kind::Action;
+      def.mode = CommandDef::Mode::Model;
+      if (entry.label[0] != '\0') {
+        def.shortLabel = QCoreApplication::translate("RibbonLabel", entry.label);
+      }
+      def.keywords = {QStringLiteral("sketch"), QStringLiteral("constraint"), QStringLiteral("drafting"),
+                      QStringLiteral("2d")};
+      def.enabled = [this] { return drawingOpen() && m_drawingWorkspace->draftSketchMode(); };
+      def.disabledReason = [this] {
+        if (drawingOpen() && !m_drawingWorkspace->draftSketchMode()) {
+          return tr("it works in Sketch Mode on the Model tab");
+        }
+        return QString();
+      };
+      def.run = [this, command, option] {
+        if (drawingOpen()) {
+          m_drawingWorkspace->startDraftCommand(command, option);
+        }
+      };
+      m_registry->add(def);
+    }
+  }
+  // Quick Select's dialog (mitcad#5453, app/COMMANDS.md "2D drafting: the
+  // Quick Select and Image Adjust dialogs"): in the Modify group's menu, on
+  // the Model tab and on a sheet alike; typed, qselect opens it too.
+  {
+    CommandDef quick;
+    quick.id = QStringLiteral("drafting.qselect");
+    quick.name = tr("Quick Select…");
+    quick.icon = QStringLiteral("quick-select");
+    // Under its icon (pinned to the toolbar) the name's verb: "Quick
+    // Select" is whole in English but too wide in several languages.
+    quick.shortLabel = QCoreApplication::translate("RibbonLabel", "Select");
+    quick.tooltip = tr("Selects the entities of a type whose property matches a value (typed QSELECT)");
+    quick.kind = CommandDef::Kind::Action;
+    quick.mode = CommandDef::Mode::Model;
+    quick.keywords = {QStringLiteral("qselect"), QStringLiteral("select"), QStringLiteral("filter"),
+                      QStringLiteral("drafting"), QStringLiteral("2d")};
+    quick.enabled = [this] { return drawingOpen() && !m_drawingWorkspace->isCutSheet(); };
+    quick.run = [this] {
+      if (drawingOpen()) {
+        m_drawingWorkspace->openDraftQuickSelect();
+      }
+    };
+    m_registry->add(quick);
+  }
 }
 
 void MainWindow::addDraftingRibbonExtras() {
@@ -318,8 +555,10 @@ void MainWindow::addDraftingRibbonExtras() {
 void MainWindow::followDraftingSpace() {
   // The DRAFTING tab while the Model tab is shown, the DRAWING tab on a
   // sheet (mitcad#5348).
+  // Its Sketch Mode's tab in DRAFTING's place while on (mitcad#5926).
   if (m_ribbon != nullptr && drawingOpen()) {
-    m_ribbon->setDrawingMode(true, m_drawingWorkspace->isCutSheet(), m_drawingWorkspace->modelSpaceShown());
+    m_ribbon->setDrawingMode(true, m_drawingWorkspace->isCutSheet(), m_drawingWorkspace->modelSpaceShown(),
+                             m_drawingWorkspace->draftSketchMode());
   }
 }
 

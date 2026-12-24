@@ -31,7 +31,7 @@ cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
 work=$(mktemp -d "$root/build/ui-view-face-zoom.XXXXXX")
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
-export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=100 MITCAD_LOG_ORIENTATION_CUBE=1
+export MITCAD_TEST_WORK=$work MITCAD_LOG_ORIENTATION_CUBE=1
 # The Preferences dialog keeps its changes with OK, its default button.
 export MITCAD_TEST_PREFERENCES_DONE=Return
 "$cli" run "$here/ui-scripts/view-face-zoom.json" --save "$work/view-face-zoom.mitcad" || exit 1

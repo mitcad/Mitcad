@@ -22,7 +22,7 @@ mkdir -p "$MITCAD_TEST_WORK"
 # The second drawing, written as site.dxf beside the design.
 "$cli" run "$here/ui-scripts/drafting-xref-site.json" --save "$MITCAD_TEST_WORK/site.mitcad" || exit 1
 "$cli" convert "$MITCAD_TEST_WORK/site.mitcad" "$MITCAD_TEST_WORK/site.dxf" || exit 1
-MITCAD_TEST_INPUT=$here/ui-scripts/drafting-xref.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$here/ui-scripts/drafting-xref.mitcad-ui \
   ui_run_app drafting-xref --ui=qt --no-recovery --no-mcp --open "$MITCAD_TEST_WORK/drafting.mitcad"
 ui_expect_log '"undo":"Attach External Reference in the model space of Drawing1"' 'the drawing was attached'
 ui_expect_log '"undo":"External References in the model space of Drawing1"' 'the reference was reloaded and bound'

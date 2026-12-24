@@ -23,7 +23,9 @@
 //!   CMake directories and Rust crates, and less the files tests name), its
 //!   listed sources, and for a crate Corrosion builds its Rust closure (for
 //!   the bridge, which may link the Rust library by its file, the closure
-//!   of `mitcad_ffi`: `RUST_LINKED`);
+//!   of `mitcad_ffi`: `RUST_LINKED`; a program over the shared core of a
+//!   Linux debug build counts with the core's libraries it names, not with
+//!   the whole shared library: `SHARED_CORE`);
 //!   with them the build files (`BUILD_FILES`: the top-level CMake files,
 //!   `cmake/` except UI test registrations, `triplets/`, `third_party/`
 //!   with the OCCT port and its patches, `vcpkg.json`,
@@ -31,7 +33,8 @@
 //!   toolchains-v1) and the build's options;
 //! - for a crate's tests the Rust closure of each package (`cargo
 //!   metadata`): the workspace crates' folders, the files they include, the
-//!   external crates with their versions and features;
+//!   modules they take in from outside their folder with `#[path = "..."]`
+//!   (mitcad#6482), the external crates with their versions and features;
 //! - for a script an interpreter runs the files beside it; for cargo-deny
 //!   the manifests, the lock and `deny.toml`;
 //! - the fingerprints of the fixtures the test requires.
@@ -50,7 +53,7 @@
 //! (the release and RC of the gate in which it last passed), the last
 //! `KEEP` fingerprints of each test.
 
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 use std::fmt::Write as _;
 use std::fs;
 use std::io;
@@ -96,6 +99,12 @@ const RUST_FILES: [&str; 3] = ["rust-toolchain.toml", "core/Cargo.toml", "core/.
 /// (`MITCAD_RUST_LINK_ONLY`, `core/CMakeLists.txt`), and no target of its
 /// closure depends on `cargo-build_mitcad_ffi` (mitcad#4428).
 const RUST_LINKED: [(&str, &str); 1] = [("mitcad_bridge", "mitcad_ffi")];
+/// The shared library a Linux debug build links the core into once
+/// (`cmake/SharedCore.cmake`, mitcad#2042). It holds more than each program
+/// over it uses, so a program's closure does not go through it: the program
+/// keeps a dependency on each of the core's libraries it names. A test that
+/// names the library's own file is built from all of it.
+const SHARED_CORE: &str = "mitcad_core";
 
 /// The SHA-256 of the data, in hex.
 pub fn digest(data: &[u8]) -> String {
@@ -151,6 +160,24 @@ pub fn included_files(text: &str) -> Vec<String> {
             continue;
         };
         if let Some(end) = body.find('"') {
+            found.push(body[..end].to_owned());
+        }
+    }
+    found
+}
+
+/// The files `#[path = "..."]` attributes name.
+pub fn path_modules(text: &str) -> Vec<String> {
+    let mut found = Vec::new();
+    let mut rest = text;
+    while let Some(at) = rest.find('#') {
+        rest = &rest[at + 1..];
+        let body = ["[", "path", "=", "\""]
+            .into_iter()
+            .try_fold(rest, |left, token| left.trim_start().strip_prefix(token));
+        if let Some(body) = body
+            && let Some(end) = body.find('"')
+        {
             found.push(body[..end].to_owned());
         }
     }
@@ -576,14 +603,24 @@ impl Cargo {
         serde_json::from_slice(&output.stdout).ok()
     }
 
-    /// A workspace crate's files and what its sources include.
+    /// A workspace crate's files and what its sources take in.
     fn crate_lines(tree: &mut Tree, rel: &str) -> Vec<String> {
         let walk = Walk {
             nested: false,
             ..ALL
         };
+        let files = tree.files(rel, walk);
+        Cargo::source_lines(tree, files)
+    }
+
+    /// The files, what their Rust sources include, and the modules they take
+    /// in with `#[path = "..."]` from elsewhere (mitcad#6482), which are read
+    /// as the files are.
+    fn source_lines(tree: &mut Tree, files: Vec<String>) -> Vec<String> {
         let mut lines = Vec::new();
-        for f in tree.files(rel, walk) {
+        let mut counted: HashSet<String> = files.iter().map(|f| key(f)).collect();
+        let mut queue = VecDeque::from(files);
+        while let Some(f) = queue.pop_front() {
             lines.push(format!("{f} {}", tree.digest(&f)));
             if !f.ends_with(".rs") {
                 continue;
@@ -593,9 +630,17 @@ impl Cargo {
             };
             let folder = f.rsplit_once('/').map_or(".", |(d, _)| d);
             let base = format!("{}/{folder}", tree.source);
-            for included in included_files(&String::from_utf8_lossy(&bytes)) {
+            let source = String::from_utf8_lossy(&bytes);
+            for included in included_files(&source) {
                 if let Some(target) = tree.rel(&join(&base, &included)) {
                     lines.push(format!("{f} includes {target} {}", tree.digest(&target)));
+                }
+            }
+            for module in path_modules(&source) {
+                if let Some(target) = tree.rel(&join(&base, &module))
+                    && counted.insert(key(&target))
+                {
+                    queue.push_back(target);
                 }
             }
         }
@@ -613,7 +658,7 @@ impl Cargo {
             // Without cargo's resolution: the whole workspace and its lock.
             let mut files = tree.files("core", ALL);
             files.push("core/Cargo.lock".to_owned());
-            let lines = tree.lines(&files);
+            let lines = Cargo::source_lines(tree, files);
             self.memo.insert(memo, lines.clone());
             return Some(lines);
         }
@@ -820,6 +865,9 @@ impl CMake {
             let Some(target) = self.targets.get(&current) else {
                 continue;
             };
+            if current != id && target.name == SHARED_CORE {
+                continue;
+            }
             stack.extend(target.deps.iter().cloned());
             seen.push(current);
         }
@@ -1537,6 +1585,9 @@ mod tests {
         let rust = "const A: &str = include_str!(\"../commands.md\");\n\
                     static B: &[u8] = include_bytes! ( \"data/x.bin\" );\nfn include_x() {}";
         assert_eq!(included_files(rust), ["../commands.md", "data/x.bin"]);
+        let rust = "#[cfg(test)]\n#[path = \"../../x/format.rs\"]\npub mod format;\n\
+                    # [ path=\"cam.rs\" ] mod cam;\n#[pathless = \"no.rs\"]\nlet path = \"no\";";
+        assert_eq!(path_modules(rust), ["../../x/format.rs", "cam.rs"]);
         let cache = "MITCAD_RENDER:BOOL=ON\nMITCAD_DIR:PATH=/x\nCMAKE_BUILD_TYPE:STRING=Debug\n\
                      mitcad_x:BOOL=ON\nMITCAD_:BOOL=OFF\n";
         assert_eq!(
@@ -1779,6 +1830,171 @@ mod tests {
         let (cli_after, sheet_after) = both();
         assert_ne!(cli_after, cli);
         assert_eq!(sheet_after, sheet);
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn a_module_from_outside_a_crate_counts_for_it_and_its_dependents() {
+        // mitcad-model takes in a module of third_party/ with #[path], which
+        // takes in another; mitcad-ffi depends on it and takes in one of its
+        // own (mitcad#6482).
+        let root = scratch("fp-path-module");
+        let (build, _) = checkout(&root, "13.2.0");
+        let s = text(&root.join("src"));
+        write(&root.join("src/core/Cargo.toml"), "[workspace]\n");
+        write(&root.join("src/core/model/Cargo.toml"), "[package]\n");
+        write(
+            &root.join("src/core/model/src/lib.rs"),
+            "#[path = \"../../../third_party/reader/format.rs\"]\npub mod format;\n",
+        );
+        write(&root.join("src/core/ffi/Cargo.toml"), "[package]\n");
+        write(
+            &root.join("src/core/ffi/src/lib.rs"),
+            "#[path = \"../../../third_party/reader/store.rs\"]\nmod store;\n",
+        );
+        let reader = root.join("src/third_party/reader");
+        write(
+            &reader.join("format.rs"),
+            "#[path = \"rules.rs\"]\nmod rules;\n",
+        );
+        write(&reader.join("rules.rs"), "pub fn rules() {}\n");
+        write(&reader.join("store.rs"), "pub fn store() {}\n");
+        let package = |id: &str, name: &str| {
+            serde_json::json!({
+                "id": id, "name": name, "version": "0.1.0", "source": null,
+                "manifest_path": format!("{s}/core/{id}/Cargo.toml"),
+                "targets": [ { "name": name.replace('-', "_"), "kind": [ "lib" ] } ]
+            })
+        };
+        let metadata = serde_json::json!({
+            "packages": [ package("ffi", "mitcad-ffi"), package("model", "mitcad-model") ],
+            "workspace_members": [ "ffi", "model" ],
+            "resolve": { "nodes": [
+                { "id": "ffi", "features": [],
+                  "deps": [ { "pkg": "model", "dep_kinds": [ { "kind": null } ] } ] },
+                { "id": "model", "features": [], "deps": [] } ] }
+        });
+        let test = |name: &str, package: &str| {
+            format!(
+                r#"{{ "name": "{name}", "command": [ "cmake", "-P", "{s}/core/cargo-tests.cmake",
+                                                    "--", "run", "{package}" ] }}"#
+            )
+        };
+        let listing = format!(
+            r#"{{ "tests": [ {}, {} ] }}"#,
+            test("core.model", "mitcad-model"),
+            test("core.ffi", "mitcad-ffi")
+        );
+        let both = |metadata: Option<&Value>| {
+            let fingerprints = Fingerprints::load(&build, &listing).unwrap();
+            let mut fingerprints = fingerprints.with_cargo_metadata(metadata);
+            ["core.model", "core.ffi"].map(|name| fingerprints.fingerprint(name).unwrap())
+        };
+        let first = both(Some(&metadata));
+        let unresolved = both(None);
+        // The module itself: the crate's test and the dependent crate's.
+        write(
+            &reader.join("format.rs"),
+            "#[path = \"rules.rs\"]\nmod rules;\npub fn format() {}\n",
+        );
+        let format = both(Some(&metadata));
+        assert_ne!(format[0], first[0]);
+        assert_ne!(format[1], first[1]);
+        // Without cargo's resolution the workspace's modules count too.
+        let unresolved_after = both(None);
+        assert_ne!(unresolved_after[0], unresolved[0]);
+        assert_ne!(unresolved_after[1], unresolved[1]);
+        // The module that one takes in.
+        write(&reader.join("rules.rs"), "pub fn rules2() {}\n");
+        let rules = both(Some(&metadata));
+        assert_ne!(rules[0], format[0]);
+        assert_ne!(rules[1], format[1]);
+        // The dependent crate's own module does not count for the other.
+        write(&reader.join("store.rs"), "pub fn store2() {}\n");
+        let store = both(Some(&metadata));
+        assert_eq!(store[0], rules[0]);
+        assert_ne!(store[1], rules[1]);
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn a_program_over_the_shared_core_follows_the_libraries_it_names() {
+        // A Linux debug build (mitcad#2042): both programs link the shared
+        // core, and each depends on the core's libraries it names.
+        let root = scratch("fp-shared-core");
+        let (build, _) = checkout(&root, "13.2.0");
+        let b = text(&build);
+        write(&root.join("src/core/CMakeLists.txt"), "add_library(b)\n");
+        write(
+            &root.join("src/core/cpp/kernel.cpp"),
+            "int k() { return 1; }\n",
+        );
+        write(&root.join("src/core/model/Cargo.toml"), "[package]\n");
+        write(&root.join("src/core/model/src/lib.rs"), "pub fn m() {}\n");
+        let reply = build.join(".cmake/api/v1/reply");
+        write(
+            &reply.join("codemodel-v2-1.json"),
+            r#"{ "configurations": [ {
+                "directories": [ { "source": "." }, { "source": "geometry" }, { "source": "core" } ],
+                "targets": [
+                  { "jsonFile": "target-geometry.json", "directoryIndex": 1 },
+                  { "jsonFile": "target-test.json", "directoryIndex": 1 },
+                  { "jsonFile": "target-bridge.json", "directoryIndex": 2 },
+                  { "jsonFile": "target-core.json", "directoryIndex": 2 },
+                  { "jsonFile": "target-cli.json", "directoryIndex": 2 } ] } ] }"#,
+        );
+        write(
+            &reply.join("target-test.json"),
+            r#"{ "id": "test_sheet::@1", "name": "test_sheet", "type": "EXECUTABLE",
+                 "dependencies": [ { "id": "mitcad_core::@2" }, { "id": "mitcad_geometry::@1" } ],
+                 "sources": [ { "path": "geometry/tests/test_sheet.cpp" } ],
+                 "artifacts": [ { "path": "geometry/test_sheet" } ] }"#,
+        );
+        write(
+            &reply.join("target-bridge.json"),
+            r#"{ "id": "mitcad_bridge::@2", "name": "mitcad_bridge", "type": "STATIC_LIBRARY",
+                 "dependencies": [ { "id": "mitcad_geometry::@1" } ],
+                 "sources": [ { "path": "core/cpp/kernel.cpp" } ],
+                 "artifacts": [ { "path": "core/libmitcad_bridge.a" } ] }"#,
+        );
+        write(
+            &reply.join("target-core.json"),
+            r#"{ "id": "mitcad_core::@2", "name": "mitcad_core", "type": "SHARED_LIBRARY",
+                 "dependencies": [ { "id": "mitcad_geometry::@1" }, { "id": "mitcad_bridge::@2" } ],
+                 "artifacts": [ { "path": "core/libmitcad-core.so" } ] }"#,
+        );
+        write(
+            &reply.join("target-cli.json"),
+            r#"{ "id": "mitcad-cli::@2", "name": "mitcad-cli", "type": "EXECUTABLE",
+                 "dependencies": [ { "id": "mitcad_core::@2" }, { "id": "mitcad_bridge::@2" } ],
+                 "artifacts": [ { "path": "core/mitcad-cli" } ] }"#,
+        );
+        let listing = format!(
+            r#"{{ "tests": [
+              {{ "name": "geometry.sheet", "command": [ "{b}/geometry/test_sheet" ] }},
+              {{ "name": "repo.shared_core", "command": [ "bash", "{b}/core/libmitcad-core.so" ] }},
+              {{ "name": "geometry.cli", "command": [ "{b}/core/mitcad-cli", "run" ] }} ] }}"#
+        );
+        let all = || {
+            let fingerprints = Fingerprints::load(&build, &listing).unwrap();
+            let mut fingerprints = fingerprints.with_cargo_metadata(None);
+            ["geometry.sheet", "geometry.cli", "repo.shared_core"]
+                .map(|name| fingerprints.fingerprint(name).unwrap())
+        };
+        let before = all();
+        write(&root.join("src/core/model/src/lib.rs"), "pub fn m2() {}\n");
+        let model = all();
+        assert_eq!(model[0], before[0]);
+        assert_ne!(model[1], before[1]);
+        assert_ne!(model[2], before[2]);
+        write(
+            &root.join("src/geometry/src/fillet.cpp"),
+            "int fillet() { return 2; }\n",
+        );
+        let geometry = all();
+        assert_ne!(geometry[0], model[0]);
+        assert_ne!(geometry[1], model[1]);
+        assert_ne!(geometry[2], model[2]);
         let _ = fs::remove_dir_all(root);
     }
 

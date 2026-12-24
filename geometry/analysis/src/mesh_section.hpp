@@ -33,4 +33,8 @@ Section mesh_section(const TopoDS_Shape& shape, const Plane& plane);
 TopoDS_Shape mesh_clip(const TopoDS_Shape& shape, const Plane& plane,
                        std::vector<ClippedFace>* faces);
 
+// The inner loops of the faces of `faces` (Section::hole_count,
+// mitcad#6051): each face's wires but its outer one; 0 for a null shape.
+std::size_t count_holes(const TopoDS_Shape& faces);
+
 } // namespace mitcad::analysis::detail

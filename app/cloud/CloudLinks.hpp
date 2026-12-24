@@ -39,6 +39,8 @@
 #include <QString>
 #include <QVector>
 
+#include "../framework/BackgroundCheck.hpp"
+
 class QCheckBox;
 class QLabel;
 class QLocalServer;
@@ -122,13 +124,16 @@ protected:
   void showEvent(QShowEvent* event) override;
 
 private:
-  void showScheme();
+  // Where the links open: checked off the UI thread ("Looking…"
+  // meanwhile, mitcad#5518), unless `atOnce` or macOS's system decides.
+  void showScheme(bool atOnce = false);
 
   QCheckBox* m_open = nullptr;
   QCheckBox* m_ask = nullptr;
   QLabel* m_scheme = nullptr;
   QPushButton* m_register = nullptr;
   bool m_schemeShown = false;
+  BackgroundChecks m_schemeChecks; // where the links open, off the UI thread (mitcad#5518)
 };
 
 } // namespace mitcad

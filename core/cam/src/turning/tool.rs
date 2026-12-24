@@ -28,6 +28,26 @@ pub enum TurningToolKind {
         #[serde(default)]
         inside: bool,
     },
+    /// A drill, spot or centre drill, countersink or reamer in a static
+    /// holder on the spindle's axis, the part turning ([`super::drill`]):
+    /// its controlled point is its tip, `point_angle` the tip's included
+    /// angle (180 for a flat one), `tip_diameter` a countersink's flat.
+    Drill {
+        diameter: f64,
+        point_angle: f64,
+        #[serde(default)]
+        tip_diameter: f64,
+    },
+    /// A tap in a static holder on the spindle's axis, the part turning
+    /// ([`super::drill::tap`]): its controlled point is its end, `drill`
+    /// the diameter of the hole it cuts its thread in.
+    Tap {
+        diameter: f64,
+        pitch: f64,
+        #[serde(default)]
+        left_hand: bool,
+        drill: f64,
+    },
     /// A driven milling tool or drill on its station (mitcad#2067): it
     /// cuts in a live tool operation ([`super::live::LiveOp`]), whose
     /// cutter it carries; it takes no part in turning.
@@ -74,9 +94,11 @@ impl TurningTool {
             TurningToolKind::Boring { .. } => true,
             TurningToolKind::Grooving { inside, .. }
             | TurningToolKind::Threading { inside, .. } => inside,
-            TurningToolKind::Turning | TurningToolKind::Parting { .. } | TurningToolKind::Live => {
-                false
-            }
+            TurningToolKind::Turning
+            | TurningToolKind::Parting { .. }
+            | TurningToolKind::Drill { .. }
+            | TurningToolKind::Tap { .. }
+            | TurningToolKind::Live => false,
         }
     }
 
@@ -96,6 +118,8 @@ impl TurningTool {
             TurningToolKind::Grooving { .. } => "grooving tool",
             TurningToolKind::Parting { .. } => "parting tool",
             TurningToolKind::Threading { .. } => "threading tool",
+            TurningToolKind::Drill { .. } => "drill",
+            TurningToolKind::Tap { .. } => "tap",
             TurningToolKind::Live => "live tool",
         }
     }
@@ -138,6 +162,45 @@ impl TurningTool {
                 if !(angle > 0.0 && angle < 120.0) {
                     return Err(format!(
                         "Tool {n}'s thread angle must be between 0 and 120 degrees."
+                    ));
+                }
+            }
+            TurningToolKind::Drill {
+                diameter,
+                point_angle,
+                tip_diameter,
+            } => {
+                if !(tip_diameter >= 0.0 && tip_diameter < diameter) {
+                    return Err(format!(
+                        "Tool {n}'s tip diameter must be from 0 to below its diameter."
+                    ));
+                }
+                if !(diameter.is_finite() && diameter > 0.0) {
+                    return Err(format!("Tool {n} needs a diameter above zero."));
+                }
+                if !(point_angle > 0.0 && point_angle <= 180.0) {
+                    return Err(format!(
+                        "Tool {n}'s point angle must be above 0 and at most 180 degrees."
+                    ));
+                }
+            }
+            TurningToolKind::Tap {
+                diameter,
+                pitch,
+                drill,
+                ..
+            } => {
+                if !(diameter.is_finite() && diameter > 0.0) {
+                    return Err(format!("Tool {n} needs a diameter above zero."));
+                }
+                if !(pitch.is_finite() && pitch > 0.0 && pitch < diameter) {
+                    return Err(format!(
+                        "Tool {n}'s pitch must be above zero and below its diameter."
+                    ));
+                }
+                if !(drill > 0.0 && drill <= diameter) {
+                    return Err(format!(
+                        "Tool {n}'s tap drill must be above zero and at most its diameter."
                     ));
                 }
             }

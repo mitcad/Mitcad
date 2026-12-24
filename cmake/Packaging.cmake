@@ -89,6 +89,20 @@ set(CMAKE_INSTALL_SYSTEM_RUNTIME_DESTINATION bin)
 set(CMAKE_INSTALL_UCRT_LIBRARIES FALSE)
 include(InstallRequiredSystemLibraries)
 
+# A trial version (mitcad#5973, docs/development.md#a-trial-package): with
+# the environment variable MITCAD_PACKAGE_EXTRA_BIN naming a file (the
+# trial's identity, mitcad-trial.json), cpack puts it beside mitcad.exe.
+# Read when the package is made: no configure, no second build.
+install(CODE [==[
+  file(TO_CMAKE_PATH "$ENV{MITCAD_PACKAGE_EXTRA_BIN}" mitcad_extra_bin)
+  if(NOT mitcad_extra_bin STREQUAL "")
+    if(NOT EXISTS "${mitcad_extra_bin}" OR IS_DIRECTORY "${mitcad_extra_bin}")
+      message(FATAL_ERROR "MITCAD_PACKAGE_EXTRA_BIN names no file: ${mitcad_extra_bin}")
+    endif()
+    file(INSTALL DESTINATION "${CMAKE_INSTALL_PREFIX}/bin" TYPE FILE FILES "${mitcad_extra_bin}")
+  endif()
+]==])
+
 # --- Licences ------------------------------------------------------------
 # Mitcad's own licence, the bundled font and, from vcpkg, the licence text of
 # every ported library that ends up in bin (OCCT, FreeType, libpng, ...).
@@ -96,6 +110,8 @@ install(FILES "${PROJECT_SOURCE_DIR}/LICENSE" DESTINATION .)
 install(FILES "${PROJECT_SOURCE_DIR}/packaging/windows/THIRD-PARTY-NOTICES.txt" DESTINATION .)
 install(FILES "${PROJECT_SOURCE_DIR}/third_party/fonts/droid-sans/LICENSE.txt"
   DESTINATION licenses/droid-sans)
+install(FILES "${PROJECT_SOURCE_DIR}/third_party/fonts/relief-singleline/OFL.txt"
+  DESTINATION licenses/relief-singleline)
 # The annotations' technical lettering (mitcad#902): a file of its own in
 # bin/fonts beside mitcad.exe, loaded at run time (LGPL-3.0 with the font
 # exception).
@@ -124,8 +140,19 @@ install(FILES "${PROJECT_SOURCE_DIR}/third_party/material-properties/LICENSE"
   DESTINATION licenses/material-properties)
 # SolidCraft's format upgrade steps, adapted for the .solidcraft import (third_party/solidcraft).
 install(FILES "${PROJECT_SOURCE_DIR}/third_party/solidcraft/LICENSE-MIT" DESTINATION licenses/solidcraft)
+# FieldCraft's volume mesher, the simulation studies' (third_party/fieldcraft, mitcad#2630).
+install(FILES "${PROJECT_SOURCE_DIR}/third_party/fieldcraft/LICENSE-MIT" DESTINATION licenses/fieldcraft)
+# faer, the simulation's sparse direct solver, and the algorithms it ported (third_party/faer, mitcad#3331).
+install(FILES "${PROJECT_SOURCE_DIR}/third_party/faer/LICENSE-MIT"
+              "${PROJECT_SOURCE_DIR}/third_party/faer/COPYING.SUITE_SPARSE.AMD.BSD"
+              "${PROJECT_SOURCE_DIR}/third_party/faer/COPYING.SUITE_SPARSE.COLAMD.BSD"
+              "${PROJECT_SOURCE_DIR}/third_party/faer/COPYING.LAPACK.BSD"
+              "${PROJECT_SOURCE_DIR}/third_party/faer/COPYING.EIGEN.MPL2"
+  DESTINATION licenses/faer)
 # CADCraft's drafting store, adapted for the drawings' 2D drafting (third_party/cadcraft, mitcad#4734).
 install(FILES "${PROJECT_SOURCE_DIR}/third_party/cadcraft/LICENSE-MIT" DESTINATION licenses/cadcraft)
+# The trained section model of the aerodynamics studies, compiled in as numbers (third_party/airfoil-model, mitcad#6077).
+install(FILES "${PROJECT_SOURCE_DIR}/third_party/airfoil-model/LICENSE" DESTINATION licenses/airfoil-model)
 # QtKeychain, linked statically (cmake/Keychain.cmake).
 install(FILES "${MITCAD_QTKEYCHAIN_LICENSE}" DESTINATION licenses/qtkeychain)
 install(DIRECTORY "${mitcad_vcpkg_prefix}/share/"
@@ -184,6 +211,10 @@ set(CPACK_NSIS_DEFINES "!include '${mitcad_nsis_filetype}'")
 set(CPACK_NSIS_EXTRA_PREINSTALL_COMMANDS "!insertmacro MitcadThumbnailsMoveAside")
 set(CPACK_NSIS_EXTRA_INSTALL_COMMANDS "!insertmacro MitcadFileTypeRegister")
 set(CPACK_NSIS_EXTRA_UNINSTALL_COMMANDS "!insertmacro MitcadFileTypeUnregister")
+# ON (cpack -D CPACK_MITCAD_PER_USER_ONLY=ON): the installer installs just
+# for the current user, never for all users (a trial version's, mitcad#5973;
+# docs/development.md#a-trial-package lists the variables it overrides).
+set(CPACK_MITCAD_PER_USER_ONLY OFF)
 
 include(CPack)
 
@@ -235,4 +266,7 @@ if(BUILD_TESTING AND MITCAD_MESA_DIR)
             -Build "${CMAKE_BINARY_DIR}" -MesaDir "${MITCAD_MESA_DIR}"
             -Out "${CMAKE_BINARY_DIR}/installer-test" -SkipStale)
   set_tests_properties(app.installer-windows PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 1800)
+  # Never beside app.ui-windows-tutorials-installed-scopes, which installs
+  # and uninstalls in both scopes too (mitcad#3504).
+  set_tests_properties(app.installer-windows PROPERTIES RESOURCE_LOCK mitcad-installer)
 endif()

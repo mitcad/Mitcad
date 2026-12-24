@@ -1,5 +1,8 @@
 [
   {"comment": "SPDX-License-Identifier: MIT"},
-  {"comment": "A design for tools/ui-scripts/drafting-plot-to-sheet-5584.mitcad-ui (mitcad#5584): Drawing1 (D1) with one A3 sheet and nothing in its model space; the script draws a 200 x 100 rectangle there."},
-  {"cmd": "add_drawing", "size": "A3"}
+  {"comment": "A design for tools/ui-scripts/drafting-plot-to-sheet-5584.mitcad-ui (mitcad#5584): Drawing1 (D1) with one A3 sheet and nothing in its model space; the script draws a 200 x 100 rectangle there. On the sheet Base View 1, the front of a 40 x 30 x 20 mm box at 50,50 (mitcad#6105: the model space views are numbered apart from it)."},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [0, 0],
+    "length": 40, "width": 30, "height": 20, "operation": "new_body"}},
+  {"cmd": "add_drawing", "size": "A3"},
+  {"cmd": "add_drawing_view", "drawing": "D1", "type": "base", "direction": "front", "at": [50, 50], "scale": "1:1"}
 ]

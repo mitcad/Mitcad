@@ -529,6 +529,7 @@ void MainWindow::createRemote() {
   host.projectRoot = [this] { return projectRootWithHistory(); };
   host.filePath = [this] { return m_filePath; };
   host.modified = [this] { return isModified(); };
+  host.titleBlockChanged = [this] { return titleBlockChanged(); };
   host.save = [this] { return save(); };
   host.author = [this](const Project& project) { return versionAuthor(project); };
   host.open = [this](const QString& path, QString& error) { return openFile(path, error); };
@@ -826,6 +827,10 @@ void MainWindow::restoreVersion(const QString& file, const FileVersion& version,
   if (refuseReadOnly(QStringLiteral("restore %1").arg(version.label()))) {
     return;
   }
+  // The restored design replaces the open one (mitcad#6418).
+  if (sameFile(m_filePath, file) && !mayDropTitleBlock()) {
+    return;
+  }
   const QString name = QFileInfo(file).fileName();
   const bool modified = sameFile(m_filePath, file) && isModified();
   const std::optional<bool> saveFirst =
@@ -999,12 +1004,28 @@ void MainWindow::saveVersionCopy(QWidget* parent, const QString& file, const Fil
     return;
   }
   // The version as recorded, nothing computed: in a project its B-rep data
-  // goes to the project's store, elsewhere into the file (P12a).
+  // goes to the project's store, elsewhere into the file (P12a). Its links
+  // keep their targets from the copy's folder too (mitcad#6254), or in
+  // another project their copies there, asked first (mitcad#6383).
+  const ProjectState place = projectOfFile(target);
+  CopiedDesignFiles copied{};
   try {
-    const rust::Box<Project> project = open_project(rustStr(file.toUtf8()));
-    const rust::Box<Document> document =
-        load_version(*project, rustStr(version.id.toUtf8()), rustStr(file.toUtf8()));
-    document->save_design(rustStr(target.toUtf8()), "auto");
+    const QByteArray from = file.toUtf8();
+    const QByteArray to = target.toUtf8();
+    const rust::Box<Project> project = open_project(rustStr(from));
+    rust::Box<Document> document = load_version(*project, rustStr(version.id.toUtf8()), rustStr(from));
+    const std::optional<bool> bring =
+        askBringLinked(parent, tr("Save Copy As"), pathList(document->designs_to_bring(rustStr(from), rustStr(to))),
+                       target);
+    if (!bring) {
+      qInfo().noquote() << QStringLiteral("Save Copy As cancelled");
+      return;
+    }
+    if (place.hasHistory()) {
+      // A sync of that project's branch ends first.
+      m_remote->waitForBranch(isCurrentProject(place) ? QString() : place.root);
+    }
+    copied = document->save_design_copy(rustStr(from), rustStr(to), "auto", *bring);
   } catch (const std::exception& e) {
     const QString failure = tr("Could not save %1 of %2 as %3:\n%4")
                                 .arg(version.label(), name, QDir::toNativeSeparators(target), errorText(e));
@@ -1015,22 +1036,19 @@ void MainWindow::saveVersionCopy(QWidget* parent, const QString& file, const Fil
   qInfo().noquote() << QStringLiteral("Saved a copy of %1 %2 as %3").arg(name, version.labelWithId(), target);
   VersionRecord status;
   status.status = tr("Saved %1 of %2 as %3.").arg(version.label(), name, QDir::toNativeSeparators(target));
-  // In a project with version history the copy is a version of its own.
+  // In a project with version history the copy is a version of its own,
+  // with the linked designs brought along.
+  bool recorded = false;
   if (const std::optional<rust::Box<Project>> project = versionedProject(target)) {
     if (const std::optional<QString> author = versionAuthor(**project)) {
       const QString copy = QFileInfo(target).fileName();
-      status = recordVersion(**project, target, {target},
+      status = recordVersion(**project, target, QStringList{target} + pathList(copied.brought),
                              tr("Save %1: a copy of %2 of %3 (%4)").arg(copy, version.label(), name, version.shortId),
                              *author);
+      recorded = true;
     }
   }
-  // The copy in the Projects panel.
-  refreshProjectsPanel();
-  if (status.problem) {
-    showError(status.status);
-  } else {
-    showHint(status.status);
-  }
+  finishDesignCopy(target, copied, status, recorded);
 }
 
 void MainWindow::saveVersionThumbnail(const QString& blob) {

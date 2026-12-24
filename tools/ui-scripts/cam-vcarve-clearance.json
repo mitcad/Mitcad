@@ -1,0 +1,33 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "V-Carve Clearance in the CNC panel (mitcad#5844): a 40 x 30 block 10 high (F2.b0) and an area 12 x 10 mm on a second sketch (F3); a router whose tool 1 is a 6 mm flat end mill, tool 2 a 6 mm 90-degree engraving cutter with a sharp tip, tool 3 a 2 mm flat end mill and tool 4 a 6 mm bull nose end mill; Setup 1 on it, the stock's top the block's."},
+  {"cmd": "sketch.create"},
+  {"cmd": "sketch.add_rectangle", "sketch": "F1", "corner": [0, 0], "width": 40, "height": 30},
+  {"cmd": "add_feature", "def": {"type": "extrude", "profiles": [{"sketch": "F1", "region": "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}],
+    "extent": {"type": "distance", "distance": 10}, "operation": "new_body"}},
+  {"cmd": "sketch.create"},
+  {"cmd": "sketch.add_rectangle", "sketch": "F3", "corner": [10, 15], "width": 12, "height": 10},
+  {"cmd": "cam_machine_put", "machine": {
+    "id": "router",
+    "machine": {
+      "name": "Bench router",
+      "controller": "grbl",
+      "travel": {"min": [0, 0, -120], "max": [600, 400, 0]},
+      "spindle": {"min_rpm": 8000, "max_rpm": 24000, "spin_up_seconds": 2, "nose_diameter": 50, "nose_length": 80},
+      "max_feed": 5000,
+      "rapid_feed": 6000,
+      "tool_changer": {"kind": "manual"}
+    },
+    "tools": {"tools": [
+      {"number": 1, "name": "6 mm flat end mill", "shape": {"kind": "flat"}, "diameter": 6,
+       "flute_length": 18, "length": 25, "cutting": {"spindle_rpm": 18000, "feed": 1200, "plunge_feed": 300}},
+      {"number": 2, "name": "90 degree engraver", "shape": {"kind": "engraver", "angle": 90, "tip_diameter": 0},
+       "diameter": 6, "flute_length": 6, "length": 25, "cutting": {"spindle_rpm": 18000, "feed": 800, "plunge_feed": 200}},
+      {"number": 3, "name": "2 mm flat end mill", "shape": {"kind": "flat"}, "diameter": 2,
+       "flute_length": 6, "length": 25, "cutting": {"spindle_rpm": 18000, "feed": 600, "plunge_feed": 150}},
+      {"number": 4, "name": "6 mm bull nose end mill", "shape": {"kind": "bull", "corner_radius": 1}, "diameter": 6,
+       "flute_length": 18, "length": 25, "cutting": {"spindle_rpm": 18000, "feed": 1200, "plunge_feed": 300}}
+    ]}
+  }},
+  {"cmd": "cam_setup_add", "setup": {"machine": "router", "stock": {"kind": "around_bodies", "top": 0}}}
+]

@@ -11,10 +11,11 @@
 //! set on the occurrence overrides the component's for that occurrence
 //! only.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use serde_json::{Value, json};
 
+use super::file_names::FILE_NAME_KEY;
 use super::physical_decimals::ValueStyle;
 use super::property_references::{FilledText, NumberReference, filled_warning};
 use super::{DocState, Document, MaterialSource, ModelError, PartsListRow, invalid};
@@ -30,8 +31,9 @@ use crate::properties::{
 
 /// The keys the document works out (in [`COMPUTED_SET`]); `Kind` a
 /// component's form and origin (mitcad#1980); `Thickness` a sheet metal
-/// body's and its component's (mitcad#4504).
-const COMPUTED_KEYS: [&str; 7] = [
+/// body's and its component's (mitcad#4504); `File name` the design's or
+/// a linked component's file (mitcad#6006).
+const COMPUTED_KEYS: [&str; 8] = [
     "Volume",
     "Area",
     "Mass",
@@ -39,6 +41,7 @@ const COMPUTED_KEYS: [&str; 7] = [
     "Material",
     "Kind",
     "Thickness",
+    FILE_NAME_KEY,
 ];
 
 /// The set of a component's standing rows (mitcad#2138), the one a
@@ -768,8 +771,14 @@ impl<K: Kernel> Document<K> {
                         c,
                     );
                     push(COMPUTED_SET, "Area", BaseType::Area, number(mass.area), c);
-                    if let Some(material) = material {
-                        let kg = mass.volume * material.density * 1e-6;
+                    // The body's own mass override first (mitcad#5822),
+                    // also without a material.
+                    let manual = self
+                        .mass_override(&super::MassTarget::Body(b))
+                        .map(|manual| manual.mass);
+                    if let Some(kg) = manual
+                        .or_else(|| material.map(|material| mass.volume * material.density * 1e-6))
+                    {
                         push(COMPUTED_SET, "Mass", BaseType::Mass, number(kg), c);
                     }
                 }
@@ -800,6 +809,17 @@ impl<K: Kernel> Document<K> {
                         "Thickness",
                         BaseType::Length,
                         number(thickness),
+                        Source::Computed,
+                    );
+                }
+                // Its component's file (mitcad#6006): the root's or a
+                // linked component's.
+                if let Some(name) = self.body_file_name(b) {
+                    push(
+                        COMPUTED_SET,
+                        FILE_NAME_KEY,
+                        BaseType::Text,
+                        PropertyValue::Text(name),
                         Source::Computed,
                     );
                 }
@@ -944,10 +964,26 @@ impl<K: Kernel> Document<K> {
             }
             shapes.insert(body.uid, (body.shape, None));
         }
+        // Mass overrides (mitcad#5822): the component's own definition's
+        // stands for all it holds; else one below it stands for its
+        // subtree once, a body's for the body.
+        let own = (!c.is_root())
+            .then(|| self.mass_override(&super::MassTarget::Component(c)))
+            .flatten()
+            .map(|manual| manual.mass);
+        let above = crate::links::first_path(self.assembly(), c, None)
+            .map(|path| path.len())
+            .unwrap_or(0);
+        let mut counted_overrides: HashSet<Vec<OccurrenceUid>> = HashSet::new();
         for (body, path) in self.counted_bodies(c) {
             let Some((shape, measure)) = shapes.get_mut(&body) else {
                 continue;
             };
+            let manual = self.applied_mass_override(
+                body,
+                path.as_deref().unwrap_or_default(),
+                if c.is_root() { 0 } else { above + 1 },
+            );
             let mass = match *measure {
                 Some(mass) => mass,
                 None => match self.kernel().mass_properties(*shape) {
@@ -961,19 +997,31 @@ impl<K: Kernel> Document<K> {
             let (material, source) = self.body_material(body, path.as_deref());
             volume += mass.volume;
             area += mass.area;
-            if source == MaterialSource::Default {
-                without_material += 1;
-            } else {
-                kg += mass.volume * material.density * 1e-6;
+            match manual {
+                Some(manual) => {
+                    // A component's override once per placement of it.
+                    let first = manual.depth.is_none_or(|depth| {
+                        counted_overrides
+                            .insert(path.as_deref().unwrap_or_default()[..depth].to_vec())
+                    });
+                    if first {
+                        kg += manual.value.mass;
+                    }
+                }
+                None if source == MaterialSource::Default => without_material += 1,
+                None => kg += mass.volume * material.density * 1e-6,
             }
             measured += 1;
         }
-        if measured > 0 {
+        if measured > 0 || own.is_some() {
             let s = Source::Computed;
-            push(COMPUTED_SET, "Volume", BaseType::Volume, number(volume), s);
-            push(COMPUTED_SET, "Area", BaseType::Area, number(area), s);
-            // No mass while a counted body has no material (mitcad#1817).
-            if without_material == 0 {
+            if measured > 0 {
+                push(COMPUTED_SET, "Volume", BaseType::Volume, number(volume), s);
+                push(COMPUTED_SET, "Area", BaseType::Area, number(area), s);
+            }
+            // No mass while a counted body has no material (mitcad#1817)
+            // and no override stands for it.
+            if let Some(kg) = own.or((without_material == 0).then_some(kg)) {
                 push(COMPUTED_SET, "Mass", BaseType::Mass, number(kg), s);
             }
         }
@@ -1003,6 +1051,17 @@ impl<K: Kernel> Document<K> {
             PropertyValue::Text(self.component_kind(c, row).as_str().to_owned()),
             Source::Computed,
         );
+        // The design's file name for the root, a linked component's file
+        // name; none for a component kept in the design (mitcad#6006).
+        if let Some(name) = self.component_file_name(c) {
+            push(
+                COMPUTED_SET,
+                FILE_NAME_KEY,
+                BaseType::Text,
+                PropertyValue::Text(name),
+                Source::Computed,
+            );
+        }
     }
 
     /// A component's library data: a library or BUILD part's designation,

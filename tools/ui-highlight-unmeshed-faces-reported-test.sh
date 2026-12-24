@@ -59,7 +59,7 @@ while IFS= read -r candidate; do
 done < <(find "$work/reported" -name '*.mitcad' | sort)
 [ -n "$design" ] || ui_fail 'the reported archive holds no design f07ecd5c'
 
-export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=100
+export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/highlight-unmeshed-faces-reported.mitcad-ui
 export MITCAD_MESH_TRACE=1 MITCAD_HANG_WATCHDOG_MS=15000
 ui_start_display

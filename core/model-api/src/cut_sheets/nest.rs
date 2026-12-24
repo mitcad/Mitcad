@@ -40,6 +40,7 @@ use crate::ApiError;
 use crate::annotations::present;
 use crate::dispatch::named_enum;
 use mitcad_model::Document;
+use mitcad_model::assembly::inverse;
 use mitcad_model::cam::SetupRef;
 use mitcad_model::cam::nest::{
     CamNest, NestCopy, NestIssue, NestIssueKind, NestLayout, NestPart, NestSheet, NestStock,
@@ -102,6 +103,12 @@ pub(crate) struct NestPartsCommand {
     /// sheets' setups copy.
     #[serde(default)]
     template: Option<SetupRef>,
+    /// Fixed places of the copies, one per copy (mitcad#5795, Insert
+    /// Sheet Parts' Keep Layout): nothing is packed. An empty list takes
+    /// the places away (the parts are nested again); left out, a nest
+    /// nested again keeps its places.
+    #[serde(default)]
+    places: Option<Vec<mitcad_model::cam::nest::NestPlace>>,
 }
 
 /// Runs a nest command.
@@ -135,8 +142,15 @@ fn nest_parts<K: Kernel>(doc: &mut Document<K>, c: NestPartsCommand) -> Result<V
             edge: 10.0,
             thickness: None,
             layout: NestLayout::default(),
+            places: Vec::new(),
         },
     };
+    // New parts without places of their own are nested (mitcad#5795).
+    match c.places {
+        Some(places) => nest.places = places,
+        None if c.parts.is_some() => nest.places.clear(),
+        None => {}
+    }
     if let Some(name) = c.name {
         nest.name = name;
     }
@@ -594,7 +608,9 @@ fn lay_out<K: Kernel>(doc: &Document<K>, nest: &CamNest) -> Result<NestLayout, A
             offcut: matches!(s, NestStock::Offcut { .. }),
         })
         .collect();
-    let result = if mixed {
+    let result = if !nest.places.is_empty() {
+        fixed_places(nest, &items, &owners)
+    } else if mixed {
         nest_by_grain(&items, &worked, &owners, &stocks, &grains, rules)
     } else {
         nesting::nest(&items, &stocks, rules)
@@ -703,6 +719,71 @@ fn lay_out<K: Kernel>(doc: &Document<K>, nest: &CamNest) -> Result<NestLayout, A
         copies,
         issues,
     })
+}
+
+/// The middle of an outline's box, in the outline's coordinates.
+fn box_middle(polygon: &[P2]) -> P2 {
+    let (lo, hi) = polygon.iter().fold(
+        ([f64::INFINITY; 2], [f64::NEG_INFINITY; 2]),
+        |(lo, hi), p| {
+            (
+                [lo[0].min(p[0]), lo[1].min(p[1])],
+                [hi[0].max(p[0]), hi[1].max(p[1])],
+            )
+        },
+    );
+    [(lo[0] + hi[0]) / 2.0, (lo[1] + hi[1]) / 2.0]
+}
+
+/// The point of a part that a fixed place puts at its `middle`
+/// (mitcad#6136), in its body's component's coordinates: the middle of the
+/// box of its outline as the nest sees it, which is not the middle of the
+/// box it was drawn in when the part lies turned in the design. None for a
+/// part the nest cannot work out, which it lists and does not place.
+pub(crate) fn placed_by<K: Kernel>(doc: &Document<K>, part: &NestPart) -> Option<[f64; 3]> {
+    let w = work_out(doc, part).ok()?;
+    let [x, y] = box_middle(&w.polygon);
+    Some(inverse(&w.view).apply_point([x, y, w.low]))
+}
+
+/// The copies at their fixed places (mitcad#5795, `CamNest::places`): all
+/// on one sheet of the first stock, each copy's outline turned by its
+/// place's rotation about the middle of its box, that middle at the
+/// place's. The places of a part are taken in order by its copies; a part
+/// that could not be worked out has no items and its places are passed
+/// over.
+fn fixed_places(nest: &CamNest, items: &[NestItem], owners: &[usize]) -> nesting::NestResult {
+    let mut used = vec![0usize; nest.parts.len()];
+    let mut placed = Vec::new();
+    for (item, &part) in owners.iter().enumerate() {
+        let Some(place) = nest
+            .places
+            .iter()
+            .filter(|p| p.part == part)
+            .nth(used[part])
+        else {
+            continue;
+        };
+        used[part] += 1;
+        let middle = box_middle(&items[item].polygon);
+        // Where the turned middle lands with the copy at the origin.
+        let turned = nesting::placed_point(middle, place.rotation, [0.0, 0.0]);
+        placed.push(nesting::NestPlacement {
+            item,
+            sheet: 0,
+            at: [place.middle[0] - turned[0], place.middle[1] - turned[1]],
+            degrees: place.rotation,
+        });
+    }
+    nesting::NestResult {
+        sheets: if placed.is_empty() {
+            Vec::new()
+        } else {
+            vec![0]
+        },
+        placed,
+        unplaced: Vec::new(),
+    }
 }
 
 /// Nests on stocks of two grains: the stocks of each grain in turn (the

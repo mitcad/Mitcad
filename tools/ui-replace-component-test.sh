@@ -32,7 +32,6 @@ trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 # The holder made in the brackets' folder: its link is Bracket.mitcad.
 (cd "$work" && "$cli" run "$here/ui-scripts/replace-component-holder.json" --save "$work/holder.mitcad") \
   > "$work/cli.log" 2>&1 || { cat "$work/cli.log"; echo "FAIL: mitcad-cli: the holder"; exit 1; }
-export MITCAD_TEST_STEP_MS=100
 export MITCAD_TEST_INPUT=$here/ui-scripts/replace-component.mitcad-ui
 export MITCAD_TEST_WORK=$work
 ui_start_display

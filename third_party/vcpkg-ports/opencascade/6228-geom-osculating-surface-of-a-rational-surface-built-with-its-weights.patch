@@ -1,0 +1,353 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+The offset of a rational B-spline or Bezier surface has the right
+derivatives where a side of the surface is one point (mitcad#6228).
+
+There the surface has no normal of its own: its derivative along the side is
+null. Geom_OffsetSurface takes the normal from an osculating surface instead
+(Geom_OsculatingSurface): with the side at t = 0 and P its point, L = (S - P)
+/ t has the derivative of S along the side divided by t, so that L's
+derivative and S's across the side give a normal of the same direction that
+is not null, with all its derivatives.
+
+buildOsculatingSurface took the polynomials of S from its poles alone
+(BSplSLib::BuildCache with NoWeights), and a Bezier surface was made a
+B-spline without its weights. For a rational S = A / w that is the L of
+another surface, and the offset was wrong with no error. At a smooth pole
+the normal itself was right (the plane of the first poles), but not its
+derivatives; at a sharp tip, where each parameter has a normal of its own,
+the normal was off too (by calculation, up to 0.010 mm of an offset of 0.75
+on a piece of a cone of 30 degrees, of degree 2 across). On
+the cap of a sphere of 3 as a B-spline, offset 0.75, where each derivative
+is the cap's own times 3.75 / 3, (0, 1) was off by 0.003 of its length,
+(1, 1) and (1, 2) by 0.029 and (2, 1) by 0.13, by EvalD1, EvalD2, EvalD3 and
+EvalDN alike. On a whole sphere as a B-spline (2, 1) was off by 0.30.
+
+A rational surface now has its own osculating surface, exact as the
+polynomial one is: A - P w has the factor t, and L = ((A - P w) / t) / w is a
+rational surface with the weights of S on the span
+(buildRationalOsculatingSurface). BSplSLib::BuildCache gives A and w as
+polynomials from the side, PLib::VTrimming or UTrimming takes them to the
+span where the side is the last one, and PLib::CoefficientsPoles gives the
+poles and weights. Where L's own side is one point too, the step is taken
+again, as before.
+
+Without weights each step takes a degree, and the steps end with the
+degrees. With them the degrees stay, so the steps are counted: the
+derivative of S along the side is (A' w - A w') / w^2, whose numerator has at
+most twice the degree of S across the side, and each step takes one of its
+zeros at t = 0. After twice the degree it is null everywhere (a surface that
+is a line) and there is no osculating surface, as before.
+
+As L keeps the degree of S, a rational surface of degree 1 across the side
+(a cone to its apex) has one too, and so has one of degree 2 whose side takes
+two steps. They had none: with the apex last the derivatives along the side
+had the wrong sign, and with a tip of two steps first along U the offset's
+point lay on the other side of the surface.
+
+A surface without weights takes the same steps as before.
+
+Who reads it: Geom_OffsetSurface, GeomAdaptor_Surface and
+GeomGridEval_OffsetSurface, at the points of a B-spline or Bezier basis
+without a normal of its own, next to a side that is one point.
+
+Which bodies have such a face: roundings that fade out to a point
+(ChFi3d_Builder's approximated blends are rational), lofts to a point with
+weights (BRepOffsetAPI_ThruSections), balls and cones made B-splines
+(BRepBuilderAPI_NurbsConvert, and BRepBuilderAPI_GTransform for a body
+scaled unevenly) and imported ones. Not a ball's corner of three roundings
+(a Geom_SphericalSurface, whose offset is one), nor a corner filled by
+GeomFill_ConstrainedFilling (no weights), nor a revolved face (a
+Geom_SurfaceOfRevolution, which has no osculating surface).
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 6228.
+
+Upstream: new.
+
+diff --git a/src/ModelingData/TKG3d/Geom/Geom_OsculatingSurface.cxx b/src/ModelingData/TKG3d/Geom/Geom_OsculatingSurface.cxx
+index 60e624ca79..6885490be4 100644
+--- a/src/ModelingData/TKG3d/Geom/Geom_OsculatingSurface.cxx
++++ b/src/ModelingData/TKG3d/Geom/Geom_OsculatingSurface.cxx
+@@ -147,15 +147,32 @@ void Geom_OsculatingSurface::Init(const occ::handle<Geom_Surface>& theBS, double
+           UMults.SetValue(i, BzS->UDegree() + 1);
+           VMults.SetValue(i, BzS->VDegree() + 1);
+         }
+-        InitSurf = new Geom_BSplineSurface(BzS->Poles(),
+-                                           UKnots,
+-                                           VKnots,
+-                                           UMults,
+-                                           VMults,
+-                                           BzS->UDegree(),
+-                                           BzS->VDegree(),
+-                                           BzS->IsUPeriodic(),
+-                                           BzS->IsVPeriodic());
++        if (BzS->IsURational() || BzS->IsVRational())
++        {
++          // (mitcad#6228) With its weights: without them it is another surface.
++          InitSurf = new Geom_BSplineSurface(BzS->Poles(),
++                                             *BzS->Weights(),
++                                             UKnots,
++                                             VKnots,
++                                             UMults,
++                                             VMults,
++                                             BzS->UDegree(),
++                                             BzS->VDegree(),
++                                             BzS->IsUPeriodic(),
++                                             BzS->IsVPeriodic());
++        }
++        else
++        {
++          InitSurf = new Geom_BSplineSurface(BzS->Poles(),
++                                             UKnots,
++                                             VKnots,
++                                             UMults,
++                                             VMults,
++                                             BzS->UDegree(),
++                                             BzS->VDegree(),
++                                             BzS->IsUPeriodic(),
++                                             BzS->IsVPeriodic());
++        }
+       }
+       else
+       {
+@@ -171,7 +188,10 @@ void Geom_OsculatingSurface::Init(const occ::handle<Geom_Surface>& theBS, double
+         clearOsculFlags();
+       }
+ 
+-      if ((IsAlongU() && InitSurf->VDegree() > 1) || (IsAlongV() && InitSurf->UDegree() > 1))
++      // (mitcad#6228) That of a rational surface has the surface's own degrees, so degree 1 will do.
++      const bool isRational = InitSurf->IsURational() || InitSurf->IsVRational();
++      if ((IsAlongU() && (isRational || InitSurf->VDegree() > 1))
++          || (IsAlongV() && (isRational || InitSurf->UDegree() > 1)))
+       {
+         int  k = 0;
+         bool IsQPunc;
+@@ -189,7 +209,7 @@ void Geom_OsculatingSurface::Init(const occ::handle<Geom_Surface>& theBS, double
+               VKnot   = 1;
+               while (IsQPunc)
+               {
+-                OsculSurf = buildOsculatingSurface(V1, UKnot, VKnot, S, L);
++                OsculSurf = buildOsculatingSurface(V1, UKnot, VKnot, k, S, L);
+                 if (!OsculSurf)
+                 {
+                   break;
+@@ -221,7 +241,7 @@ void Geom_OsculatingSurface::Init(const occ::handle<Geom_Surface>& theBS, double
+ 
+                 while (IsQPunc)
+                 {
+-                  OsculSurf = buildOsculatingSurface(V2, UKnot, VKnot, S, L);
++                  OsculSurf = buildOsculatingSurface(V2, UKnot, VKnot, k, S, L);
+                   if (!OsculSurf)
+                   {
+                     break;
+@@ -251,7 +271,7 @@ void Geom_OsculatingSurface::Init(const occ::handle<Geom_Surface>& theBS, double
+               VKnot   = InitSurf->NbVKnots() - 1;
+               while (IsQPunc)
+               {
+-                OsculSurf = buildOsculatingSurface(V2, UKnot, VKnot, S, L);
++                OsculSurf = buildOsculatingSurface(V2, UKnot, VKnot, k, S, L);
+                 if (!OsculSurf)
+                 {
+                   break;
+@@ -290,7 +310,7 @@ void Geom_OsculatingSurface::Init(const occ::handle<Geom_Surface>& theBS, double
+               VKnot   = i;
+               while (IsQPunc)
+               {
+-                OsculSurf = buildOsculatingSurface(U1, UKnot, VKnot, S, L);
++                OsculSurf = buildOsculatingSurface(U1, UKnot, VKnot, k, S, L);
+                 if (!OsculSurf)
+                 {
+                   break;
+@@ -321,7 +341,7 @@ void Geom_OsculatingSurface::Init(const occ::handle<Geom_Surface>& theBS, double
+                 VKnot   = i;
+                 while (IsQPunc)
+                 {
+-                  OsculSurf = buildOsculatingSurface(U2, UKnot, VKnot, S, L);
++                  OsculSurf = buildOsculatingSurface(U2, UKnot, VKnot, k, S, L);
+                   if (!OsculSurf)
+                   {
+                     break;
+@@ -351,7 +371,7 @@ void Geom_OsculatingSurface::Init(const occ::handle<Geom_Surface>& theBS, double
+               VKnot   = i;
+               while (IsQPunc)
+               {
+-                OsculSurf = buildOsculatingSurface(U2, UKnot, VKnot, S, L);
++                OsculSurf = buildOsculatingSurface(U2, UKnot, VKnot, k, S, L);
+                 if (!OsculSurf)
+                 {
+                   break;
+@@ -532,9 +552,29 @@ bool Geom_OsculatingSurface::VOsculatingSurface(double
+ bool Geom_OsculatingSurface::buildOsculatingSurface(double theParam,
+                                                     int    theSUKnot,
+                                                     int    theSVKnot,
++                                                    int    theStep,
+                                                     const occ::handle<Geom_BSplineSurface>& theBS,
+                                                     occ::handle<Geom_BSplineSurface>& theBSpl) const
+ {
++  if (theBS->IsURational() || theBS->IsVRational())
++  {
++    if (IsAlongU() == IsAlongV())
++    {
++      return false;
++    }
++    // (mitcad#6228) The degree does not fall with each step, as it does without weights, so the steps
++    // are counted. With S = A / w the derivative along the isoparametric times w^2, A' w - A w', is
++    // of at most twice the degree of S across it: it has no more zeros than that at theParam, unless
++    // it is null everywhere, and each step takes one.
++    const int aDegree = IsAlongU() ? theBS->VDegree() : theBS->UDegree();
++    if (theStep >= 2 * aDegree)
++    {
++      return false;
++    }
++    buildRationalOsculatingSurface(theParam, theSUKnot, theSVKnot, theBS, theBSpl);
++    return true;
++  }
++
+   bool OsculSurf = true;
+ #ifdef OCCT_DEBUG
+   std::cout << "t = " << theParam << std::endl;
+@@ -781,6 +821,114 @@ bool Geom_OsculatingSurface::buildOsculatingSurface(double theParam,
+ 
+ //=================================================================================================
+ 
++void Geom_OsculatingSurface::buildRationalOsculatingSurface(
++  double                                  theParam,
++  int                                     theUKnot,
++  int                                     theVKnot,
++  const occ::handle<Geom_BSplineSurface>& theBS,
++  occ::handle<Geom_BSplineSurface>&       theL) const
++{
++  const bool   isAlongU = IsAlongU();
++  const int    aUDegree = theBS->UDegree();
++  const int    aVDegree = theBS->VDegree();
++  const double aU1      = theBS->UKnot(theUKnot);
++  const double aU2      = theBS->UKnot(theUKnot + 1);
++  const double aV1      = theBS->VKnot(theVKnot);
++  const double aV2      = theBS->VKnot(theVKnot + 1);
++
++  // The isoparametric is the first or the last of the span: the polynomials are taken from it.
++  const bool isAtEnd =
++    isAlongU ? theParam > aV1 + (aV2 - aV1) / 2. : theParam > aU1 + (aU2 - aU1) / 2.;
++
++  // The surface on the span is A / w, both polynomials; the cache has the greater degree first.
++  const int                  aMaxDegree = std::max(aUDegree, aVDegree);
++  const int                  aMinDegree = std::min(aUDegree, aVDegree);
++  NCollection_Array2<gp_Pnt> aCachePoles(1, aMaxDegree + 1, 1, aMinDegree + 1);
++  NCollection_Array2<double> aCacheWeights(1, aMaxDegree + 1, 1, aMinDegree + 1);
++  BSplSLib::BuildCache(!isAlongU && isAtEnd ? aU2 : aU1,
++                       isAlongU && isAtEnd ? aV2 : aV1,
++                       aU2 - aU1,
++                       aV2 - aV1,
++                       theBS->IsUPeriodic(),
++                       theBS->IsVPeriodic(),
++                       aUDegree,
++                       aVDegree,
++                       0,
++                       0,
++                       theBS->UKnotSequence(),
++                       theBS->VKnotSequence(),
++                       theBS->Poles(),
++                       theBS->Weights(),
++                       aCachePoles,
++                       &aCacheWeights);
++
++  // At t = 0 the surface is one point P: A - P w has the factor t, and (A / w - P) / t is
++  // ((A - P w) / t) / w. Its derivative along the isoparametric is the surface's divided by t.
++  const gp_XYZ aPoint = aCachePoles(1, 1).XYZ() / aCacheWeights(1, 1);
++
++  NCollection_Array2<gp_Pnt> aCoefs(1, aUDegree + 1, 1, aVDegree + 1);
++  NCollection_Array2<double> aWCoefs(1, aUDegree + 1, 1, aVDegree + 1);
++  for (int i = 1; i <= aUDegree + 1; i++)
++  {
++    for (int j = 1; j <= aVDegree + 1; j++)
++    {
++      aWCoefs(i, j) = aUDegree > aVDegree ? aCacheWeights(i, j) : aCacheWeights(j, i);
++
++      const int aRow = isAlongU ? i : i + 1;
++      const int aCol = isAlongU ? j + 1 : j;
++      if (aRow > aUDegree + 1 || aCol > aVDegree + 1)
++      {
++        aCoefs(i, j) = gp_Pnt(0., 0., 0.);
++        continue;
++      }
++      const gp_Pnt& aA = aUDegree > aVDegree ? aCachePoles(aRow, aCol) : aCachePoles(aCol, aRow);
++      const double  aW =
++        aUDegree > aVDegree ? aCacheWeights(aRow, aCol) : aCacheWeights(aCol, aRow);
++      aCoefs(i, j) = gp_Pnt(aA.XYZ() - aPoint * aW);
++    }
++  }
++
++  // Taken from the last isoparametric, the span is t from -1 to 0.
++  if (isAtEnd)
++  {
++    if (isAlongU)
++    {
++      PLib::VTrimming(-1., 0., aCoefs, &aWCoefs);
++    }
++    else
++    {
++      PLib::UTrimming(-1., 0., aCoefs, &aWCoefs);
++    }
++  }
++
++  NCollection_Array2<gp_Pnt> aPoles(1, aUDegree + 1, 1, aVDegree + 1);
++  NCollection_Array2<double> aWeights(1, aUDegree + 1, 1, aVDegree + 1);
++  PLib::CoefficientsPoles(aCoefs, &aWCoefs, aPoles, &aWeights);
++
++  NCollection_Array1<double> aUKnots(1, 2);
++  NCollection_Array1<double> aVKnots(1, 2);
++  NCollection_Array1<int>    aUMults(1, 2);
++  NCollection_Array1<int>    aVMults(1, 2);
++  aUKnots.SetValue(1, aU1);
++  aUKnots.SetValue(2, aU2);
++  aVKnots.SetValue(1, aV1);
++  aVKnots.SetValue(2, aV2);
++  aUMults.Init(aUDegree + 1);
++  aVMults.Init(aVDegree + 1);
++  theL = new Geom_BSplineSurface(aPoles,
++                                 aWeights,
++                                 aUKnots,
++                                 aVKnots,
++                                 aUMults,
++                                 aVMults,
++                                 aUDegree,
++                                 aVDegree,
++                                 false,
++                                 false);
++}
++
++//=================================================================================================
++
+ bool Geom_OsculatingSurface::isQPunctual(const occ::handle<Geom_Surface>& theS,
+                                          double                           theParam,
+                                          GeomAbs_IsoType                  theIT,
+diff --git a/src/ModelingData/TKG3d/Geom/Geom_OsculatingSurface.pxx b/src/ModelingData/TKG3d/Geom/Geom_OsculatingSurface.pxx
+index 0965566d2e..95e799a49d 100644
+--- a/src/ModelingData/TKG3d/Geom/Geom_OsculatingSurface.pxx
++++ b/src/ModelingData/TKG3d/Geom/Geom_OsculatingSurface.pxx
+@@ -104,12 +104,23 @@ public:
+ 
+ private:
+   //! Returns false if the osculating surface can't be built.
++  //! theStep is the number of steps taken before this one (the surface theBS is their result).
+   bool buildOsculatingSurface(double                                  theParam,
+                               int                                     theUKnot,
+                               int                                     theVKnot,
++                              int                                     theStep,
+                               const occ::handle<Geom_BSplineSurface>& theBS,
+                               occ::handle<Geom_BSplineSurface>&       theL) const;
+ 
++  //! The osculating surface of a rational surface (mitcad#6228): (theBS - P) / t on the span, P the
++  //! point the isoparametric theParam is and t the parameter across it, counted from it in spans.
++  //! It has theBS's own weights and degrees.
++  void buildRationalOsculatingSurface(double                                  theParam,
++                                      int                                     theUKnot,
++                                      int                                     theVKnot,
++                                      const occ::handle<Geom_BSplineSurface>& theBS,
++                                      occ::handle<Geom_BSplineSurface>&       theL) const;
++
+   //! Returns true if the isoparametric is quasi-punctual.
+   bool isQPunctual(const occ::handle<Geom_Surface>& theS,
+                    double                           theParam,

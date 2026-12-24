@@ -156,6 +156,13 @@ pub fn bodies(file: &XtFile, options: &Options) -> Vec<XtBody> {
         .collect()
 }
 
+/// The BODY node of an index converted (None when the index is no body's):
+/// an assembly's parts one by one (mitcad#5979).
+pub fn body(file: &XtFile, index: u32, options: &Options) -> Option<XtBody> {
+    let b = file.node(index).filter(|n| n.node_type() == node::BODY)?;
+    Some(convert_body(file, b, options))
+}
+
 /// The sRGB colour of a node's colour attribute, when it has one.
 pub fn colour_of(n: NodeRef<'_>) -> Option<[f64; 3]> {
     let file = n.file;
@@ -1596,8 +1603,7 @@ impl Conv<'_> {
     /// cross-sections through a blend face's end vertices touch the supports
     /// there where another face cuts the blend obliquely (the import lab,
     /// mitcad#2929: by up to 0.1 mm along the spine), and the builder's walk
-    /// stops where a support ends. None for other surfaces, and for a
-    /// rational B-surface, which is kept as it is. Once per support node
+    /// stops where a support ends. None for other surfaces. Once per support node
     /// ([`Conv::continued_support`] the first time; an error is not kept).
     fn continued_support_once(&mut self, n: NodeRef<'_>) -> Result<Option<Surface>, String> {
         if let Some(s) = self.continued_supports.get(&n.index()) {
@@ -1805,11 +1811,17 @@ impl Conv<'_> {
                 hi = b;
             }
         }
+        let found = lo.is_finite() && hi.is_finite() && lo < hi;
+        let (period, seam) = periodic(&spine);
         let whole = match spine.range() {
             Some(r) => [r.0, r.1],
+            // Once round a closed spine of no range of its own (an ellipse)
+            // whose face has no vertices: its whole turn (mitcad#2930: the
+            // fillets round two slanted bosses of a public test part, whose
+            // body came in without those faces and was no solid).
+            None if !found && period > 0.0 => [seam, seam + period],
             None => [lo, hi],
         };
-        let found = lo.is_finite() && hi.is_finite() && lo < hi;
         if !found {
             lo = whole[0];
             hi = whole[1];
@@ -1822,7 +1834,6 @@ impl Conv<'_> {
         // a margin: the builder closes the surface, whose seam a face may
         // cross, and the spine is not evaluated past its ends. An open one
         // a little past the face's extent.
-        let (period, _) = periodic(&spine);
         let (range, needed) = if period > 0.0 {
             (whole, whole)
         } else {

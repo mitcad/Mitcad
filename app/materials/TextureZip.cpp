@@ -2,9 +2,11 @@
 // The bridge's zip reader for ambientCG's texture sets (mitcad#4092,
 // AmbientCgTextureSource.hpp): the same reader the web browser
 // component's packages are unpacked with, which leaves out names that
-// would leave the folder and refuses entries over its limits. And the
-// library looks' real texture sources (LibraryTextures.hpp).
+// would leave the folder and refuses entries over its limits; a set's zip
+// is opened once for all its maps (mitcad#6302). And the library looks'
+// real texture sources (LibraryTextures.hpp).
 #include <exception>
+#include <memory>
 
 #include <QJsonArray>
 #include <QJsonObject>
@@ -22,37 +24,36 @@ std::unique_ptr<TextureSource> makeLibraryTextureSource(const QString& id) {
     return std::make_unique<PolyHavenTextureSource>();
   }
   if (id == QLatin1String("ambientcg")) {
-    return std::make_unique<AmbientCgTextureSource>(bridgeTextureZip());
+    return std::make_unique<AmbientCgTextureSource>(openTextureZip);
   }
   return nullptr;
 }
 
-TextureZip bridgeTextureZip() {
-  TextureZip zip;
-  zip.list = [](const QString& file, QString* error) {
-    QStringList names;
-    try {
-      const QByteArray path = file.toUtf8();
-      for (const QJsonValue& entry : parseJson(zip_list(rustStr(path))).array()) {
-        names << entry.toObject().value(QStringLiteral("name")).toString();
+TextureZip openTextureZip(const QString& zip, QString* error) {
+  TextureZip opened;
+  try {
+    const QByteArray path = zip.toUtf8();
+    // Shared: a std::function is copyable, a rust::Box is not.
+    const auto archive = std::make_shared<rust::Box<OpenZip>>(zip_open(rustStr(path)));
+    const QJsonArray entries = parseJson((*archive)->list()).array();
+    for (const QJsonValue& entry : entries) {
+      opened.names << entry.toObject().value(QStringLiteral("name")).toString();
+    }
+    opened.extract = [archive](const QString& name, const QString& target) {
+      try {
+        const QByteArray entry = name.toUtf8();
+        const QByteArray to = target.toUtf8();
+        (*archive)->extract(rustStr(entry), rustStr(to));
+      } catch (const std::exception& e) {
+        return errorText(e);
       }
-    } catch (const std::exception& e) {
-      *error = errorText(e);
-    }
-    return names;
-  };
-  zip.extract = [](const QString& file, const QString& name, const QString& target) {
-    try {
-      const QByteArray path = file.toUtf8();
-      const QByteArray entry = name.toUtf8();
-      const QByteArray to = target.toUtf8();
-      zip_extract(rustStr(path), rustStr(entry), rustStr(to));
-    } catch (const std::exception& e) {
-      return errorText(e);
-    }
-    return QString();
-  };
-  return zip;
+      return QString();
+    };
+  } catch (const std::exception& e) {
+    *error = errorText(e);
+    return TextureZip();
+  }
+  return opened;
 }
 
 } // namespace mitcad

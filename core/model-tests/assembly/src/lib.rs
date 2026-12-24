@@ -171,3 +171,43 @@ mod move_middle_group_5642_tests;
 // Pocket Insert's Keep Appearances: the pocket keeps the part's look
 // (mitcad#5763).
 mod pocket_insert_keep_appearances_5763_tests;
+
+// Ground first component: a new design's Component1:1 and the first
+// component placed in an empty root start grounded (mitcad#6033).
+mod ground_first_component_6033_tests;
+
+// A named component's first body takes the component's name and follows
+// its renames (mitcad#5791).
+mod component_body_names_5791_tests;
+
+// The first component inserted into an empty assembly, grounded as the
+// base (mitcad#5831).
+mod first_ground_5831_tests;
+
+// Own presets stored under a name a built-in preset has taken since: kept
+// under a new name (mitcad#5953).
+mod stored_preset_names_5953_tests;
+
+// New Component in Its Own File: an empty component with the Component
+// preset written as a design of its own and linked, one undo step
+// (mitcad#6002).
+mod new_component_file_6002_tests;
+
+// An inserted first component told as grounded with the preference Ground
+// first component on and off (mitcad#6175).
+mod first_ground_preference_6175_tests;
+
+// Linked designs read with the document's result store (mitcad#6131).
+mod linked_store_6131_tests;
+
+// The link of a design without bodies yet, read again: still without, its
+// first body, and a design that lost its bodies (mitcad#6191).
+mod empty_link_update_6191_tests;
+
+// A copy of a component within the design takes the results of what it
+// copies (mitcad#5920).
+mod shared_copies_5920_tests;
+
+// The material a previewed cut removes, body by body: what the view marks
+// red (mitcad#6251).
+mod removed_material_6251_tests;

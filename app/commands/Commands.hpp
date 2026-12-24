@@ -117,7 +117,7 @@ void registerAutoConstrainCommands(CommandRegistry& registry, sketch::SketchCont
 // (mitcad#1778): Surface Extrude, Surface Revolve, Surface Sweep, Surface
 // Loft; Patch, Ruled Surface, Boundary Surface, Blend Surface; Extend,
 // Trim, Untrim, Offset Surface; Match Surface, Fair Surface, Reverse
-// Normal; Stitch, Unstitch, Thicken.
+// Normal; Stitch, Unstitch, Flatten (FlattenCommands.cpp), Thicken.
 void registerSurfaceCommands(CommandRegistry& registry, const CommandContext& context);
 
 // Redefine Sketch Plane (mitcad#787, SketchPlaneCommands.cpp): a sketch
@@ -193,6 +193,9 @@ struct LetItHangHooks {
   std::function<QString(const QJsonObject&)> apply;
   // The Clear button: gravity.clear (the item put back first).
   std::function<void()> clear;
+  // The Drop Again button (mitcad#1952): the item back along its route,
+  // falling from there again.
+  std::function<void()> dropAgain;
   // OK: the shape kept; false when the model refused it (the panel stays).
   std::function<bool()> lock;
   // The panel opened (its undo depth noted) and ended, with whether OK
@@ -236,5 +239,12 @@ inline const char* const kSketch3dEditMirrorCommand = "sketch.edit_mirror_3d";
 inline const char* const kSketch3dEditRectangularPatternCommand = "sketch.edit_rectangular_pattern_3d";
 inline const char* const kSketch3dEditCircularPatternCommand = "sketch.edit_circular_pattern_3d";
 const char* sketch3dEditPatternCommand(const QString& type);
+
+// Move/Copy in a 3D sketch (mitcad#6144, Sketch3dMoveCommand.cpp): the
+// panel the SKETCH tab's Move/Copy (M) opens while a 3D sketch is edited,
+// kept out of the UI itself as the 3D Mirror and patterns are.
+inline const char* const kSketch3dMoveCommand = "sketch.move_3d";
+void registerSketch3dMoveCommand(CommandRegistry& registry,
+                                 std::function<sketch::Sketch3dController*()> controller);
 
 } // namespace mitcad

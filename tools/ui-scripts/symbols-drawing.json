@@ -1,0 +1,12 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A design for tools/ui-scripts/symbols-drawing.mitcad-ui (mitcad#6225): Drawing1 (D1) with one A3 sheet; its model space has a line from 20,20 to 60,20, a circle about 40,30 and in the circle a viewport, which no symbol can hold (mitcad#6444), the sheet's paper space a line from 50,50 to 90,50."},
+  {"cmd": "add_drawing", "size": "A3"},
+  {"cmd": "drafting_add", "drawing": "D1",
+   "entities": [{"type": "LINE", "start": [20, 20], "end": [60, 20]},
+                {"type": "CIRCLE", "center": [40, 30], "radius": 5},
+                {"type": "VIEWPORT", "center": [40, 30], "width": 4, "height": 4,
+                 "id": 2, "view_center": [0, 0], "view_height": 100}]},
+  {"cmd": "drafting_add", "drawing": "D1", "sheet": 0,
+   "entities": [{"type": "LINE", "start": [50, 50], "end": [90, 50]}]}
+]

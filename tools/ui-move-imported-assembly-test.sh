@@ -34,7 +34,6 @@ trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
   { cat "$work/cli.log"; echo "FAIL: mitcad-cli: the STEP assembly"; exit 1; }
 (cd "$work" && "$cli" run "$here/ui-scripts/move-imported-assembly.json" --save "$work/move-imported-assembly.mitcad") \
   > "$work/cli.log" 2>&1 || { cat "$work/cli.log"; echo "FAIL: mitcad-cli: the design"; exit 1; }
-export MITCAD_TEST_STEP_MS=100
 export MITCAD_TEST_INPUT=$here/ui-scripts/move-imported-assembly.mitcad-ui
 export MITCAD_TEST_WORK=$work
 ui_start_display

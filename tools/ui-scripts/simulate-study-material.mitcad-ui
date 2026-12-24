@@ -1,0 +1,79 @@
+# SPDX-License-Identifier: MIT
+# Study Material's body's own material and a study's override (mitcad#5925,
+# app/COMMANDS.md "Study Material: the body's own material first"), the
+# input script of tools/ui-simulate-study-material-test.sh,
+# tools/ui-windows-simulate-study-material-test.ps1 and
+# tools/ui-macos-simulate-study-material-test.sh, run in the Floating and the
+# Docked layout on tools/ui-scripts/simulate-study-material.json (a block of
+# steel, a static study Static1 of it):
+#
+#   1. the Browser's row under Static1 shows the block's steel, unmarked;
+#   2. Study Material on the block defaults to the body's own (Steel), and
+#      OK with it changes nothing;
+#   3. Aluminum chosen: the panel says it is this study's only and the body's
+#      steel stays; OK: the row shows Aluminum marked as the study's own, the
+#      block's own material is still steel;
+#   4. the row's Edit opens Study Material on the block with Aluminum;
+#      "Body's own (Steel)" removes the override: the row shows Steel again.
+expect-ever 'View area' 30
+window-resize 1280 800
+wait-idle
+command view.fit
+wait-idle
+expect-ever '^Browser simulation materials: Static1 \[Body1 Steel\]$' 30
+
+# 1. Simulate on its Static tab.
+mark
+workspace SIMULATE
+wait-log '^Ribbon tab shown: SIMULATE_STATIC$'
+wait-idle
+expect-ever '^Browser Root/Simulation Studies/Static1/Body1: Steel at ' 30
+
+# 2. Study Material: the body's own by default; OK with it changes nothing.
+mark
+click-logged '^Browser Root/Bodies/Body1 at '
+wait-log 'Selected: 1 '
+command simulate.material
+wait-log '^Command Study Material started'
+wait-log '^Simulation material panel: own [(]Steel[)]$'
+wait-idle
+key Return
+wait-log '^Simulation material of Static1: unchanged for F1[.]b0$'
+wait-idle
+
+# 3. Aluminum for this study only: said in the panel, marked in the
+# Browser; the block stays steel.
+mark
+click-logged '^Browser Root/Bodies/Body1 at '
+wait-log 'Selected: 1 '
+command simulate.material
+wait-log '^Command Study Material started'
+wait-log '^Simulation material panel: own [(]Steel[)]$'
+qt-choice input_material 'Aluminum'
+wait-log '^Simulation material note: Aluminum is used by this study only; the body.s own material, Steel, stays[.]$'
+key Return
+wait-log '^Simulation material of Static1: aluminum for F1[.]b0$'
+wait-log '^Browser simulation materials: Static1 \[Body1 Aluminum study.s own\]$'
+wait-idle
+expect-model-text '{"query":"body_material","body":"F1.b0"}' 'id' '^steel$'
+expect-model-text '{"query":"body_material","body":"F1.b0"}' 'source' '^body$'
+
+# 4. The row's Edit: Study Material on the block with its override; the
+# body's own again.
+mark
+key Escape
+wait-idle
+expect-ever '^Browser Root/Simulation Studies/Static1/Body1: Aluminum [(]study.s own[)] at ' 30
+context-menu-logged '^Browser Root/Simulation Studies/Static1/Body1: Aluminum [(]study.s own[)] at ' 'Edit'
+# Opened on the row's entry, the panel edits it: "Editing simulation
+# material Body1 with Study Material", not "Command ... started".
+wait-log '^Editing simulation material Body1 with Study Material$'
+wait-log '^Simulation material panel: aluminum$'
+qt-choice input_material "Body's own (Steel)"
+wait-log '^Simulation material note: none$'
+key Return
+wait-log '^Simulation material of Static1: the body.s own for F1[.]b0$'
+wait-log '^Browser simulation materials: Static1 \[Body1 Steel\]$'
+wait-idle
+expect-model-text '{"query":"body_material","body":"F1.b0"}' 'id' '^steel$'
+expect-never 'TestDriver: FAIL|Simulation material refused|Simulation materials not read'

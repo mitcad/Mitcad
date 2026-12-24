@@ -36,7 +36,12 @@ temperatures in the unit the user prefers.
 | `yield_strength` | stress | The yield strength, above 0. |
 | `tensile_strength` | stress | The (ultimate) tensile strength, above 0 (mitcad#3353). |
 | `elongation` | strain | The elongation at break of a tensile test, a share of the gauge length, 0 or more (mitcad#5713): `7` in `%`, `0.07` as a `fraction`. |
+| `tensile_strength_xy` | stress | A printed part's tensile strength along its layers, above 0: from printed specimens, lower than the raw plastic's `tensile_strength`, which a print strength study takes where this one is not given. |
+| `tensile_strength_z` | stress | A printed part's tensile strength across its layers, above 0 (mitcad#5986): the printing materials' own. |
+| `youngs_modulus_z` | stress | A printed part's Young's modulus across its layers, above 0 (mitcad#5986). |
 | `stress_strain_curve` | stress | The stress–strain curve of a tensile test (mitcad#3353): `[strain, true stress]` points in order, the first the yield point the curve starts from; the strain is the total strain (no unit), the stress in the file's stress unit. [Below](#stress-strain-curves). |
+| `endurance_limit` | stress | The stress amplitude a smooth specimen stands without end when it is fully reversed, above 0 (mitcad#6150). |
+| `sn_curve` | stress | The S-N curve of a fatigue test (mitcad#6150): `[cycles, stress amplitude]` points in order. [Below](#s-n-curves). |
 | `max_service_temperature` | temperature | The maximum service temperature, above absolute zero. |
 | `thermal_expansion` | expansion | The coefficient of thermal expansion. |
 | `thermal_conductivity` | conductivity | The thermal conductivity, above 0 (thermal simulation studies need it, mitcad#3277). |
@@ -81,6 +86,7 @@ grade and revision as one object, `reference`:
      "youngs_modulus": 210000, "poissons_ratio": 0.3, "yield_strength": 235,
      "tensile_strength": 360, "elongation": 26,
      "stress_strain_curve": [[0.00112, 235], [0.02, 280], [0.15, 410]],
+     "endurance_limit": 180, "sn_curve": [[1000, 324], [1000000, 180]],
      "max_service_temperature": 400, "thermal_expansion": 12,
      "thermal_conductivity": 50, "specific_heat": 460,
      "reference": {"source": "Mill sheet", "material": "S235JR", "grade": "JR"}},
@@ -104,9 +110,9 @@ without one. Commas or semicolons separate the fields (as Mitcad's other
 CSV files), quotes as RFC 4180; one material per line:
 
 ```csv
-id,name,class,density [g/cm3],youngs_modulus [MPa],poissons_ratio,yield_strength [MPa],tensile_strength [MPa],elongation [%],stress_strain_curve [MPa],max_service_temperature [C],thermal_expansion [um/(m*C)],thermal_conductivity [W/(m*K)],specific_heat [J/(kg*K)],extruder_temperature [C],extruder_temperature_min [C],extruder_temperature_max [C],bed_temperature [C],source,material,grade,revision
-custom1,Shop steel,metal,7.85,210000,0.3,235,360,26,"0.00112 235; 0.02 280; 0.15 410",400,12,50,460,,,,,Mill sheet,S235JR,JR,
-custom2,Shop PLA,fdm_plastic,1.24,,,,,,,52,68,,,210,190,230,60,,,,
+id,name,class,density [g/cm3],youngs_modulus [MPa],poissons_ratio,yield_strength [MPa],tensile_strength [MPa],elongation [%],stress_strain_curve [MPa],endurance_limit [MPa],sn_curve [MPa],max_service_temperature [C],thermal_expansion [um/(m*C)],thermal_conductivity [W/(m*K)],specific_heat [J/(kg*K)],extruder_temperature [C],extruder_temperature_min [C],extruder_temperature_max [C],bed_temperature [C],source,material,grade,revision
+custom1,Shop steel,metal,7.85,210000,0.3,235,360,26,"0.00112 235; 0.02 280; 0.15 410",180,1000 324; 1000000 180,400,12,50,460,,,,,Mill sheet,S235JR,JR,
+custom2,Shop PLA,fdm_plastic,1.24,,,,,,,,,52,68,,,210,190,230,60,,,,
 ```
 
 The same two materials in an inch design, temperatures in °F, as the
@@ -135,6 +141,22 @@ point's strain grows by more than its stress over Young's modulus is
 checked where the curve is used, with the modulus used there.
 
 The bundled dataset gives no curves, and MitCad makes none up.
+
+## S-N curves
+
+A material's S-N curve (mitcad#6150) is a list of points of a fatigue test,
+`[cycles, stress]`: how many fully reversed cycles a smooth, polished
+specimen stands, and the stress amplitude, in the file's stress unit. The
+cycles grow from each point to the next, from 1 up, and the stress falls; at
+most 500 points. Between the points the curve is straight in the logarithms of
+both. It is written as the stress–strain curve is: a list in JSON, one cell of
+pairs in CSV, `1000 324; 1000000 180`. `endurance_limit` is the stress under
+which the specimen never breaks; without one the curve goes on falling. A
+fatigue study counts with both.
+
+The bundled dataset gives neither. A fatigue study estimates a steel's curve
+from its tensile strength and says so; the estimate is never written into the
+material.
 
 ## Import
 
@@ -267,7 +289,8 @@ The third-party dataset's entries have their tensile strengths
 (mitcad#3353): the dataset's ultimate strengths (`ult_str`, psi), added
 to its converted file `third_party/material-properties/materials.json`
 from the source files of the same commit
-([its README](../third_party/material-properties/README.md)). No value
+([its README](../third_party/material-properties/README.md), which also
+lists the values of the dataset corrected here). No value
 is guessed or taken from a similar alloy; the entries without one are
 listed in `core/model/src/material_dataset.rs`
 (`TENSILE_STRENGTH_MISSING`), and a test checks that every entry is given
@@ -290,7 +313,9 @@ property the dataset's files leave out where a public source gives one
 MitCad's code: `thermal_expansion.json`, `specific_heat.json`,
 `max_service_temperature.json`, `youngs_modulus.json`,
 `poissons_ratio.json`, `yield_strength.json`, `elongation.json`,
-`tensile_strength.json` and `thermal_conductivity.json`. Each file names
+`tensile_strength.json` and `thermal_conductivity.json`, and for the
+printing materials a printed part's values along and across its layers
+(mitcad#5986), `tensile_strength_xy.json`, `tensile_strength_z.json` and `youngs_modulus_z.json`. Each file names
 its property and unit, lists its sources (the publisher, the document and
 its address) and gives each value by entry id with the key of its source
 and, when the source writes it in another unit (µin/(in·°F),
@@ -302,16 +327,21 @@ under `missing` and has none: no value is guessed, computed from others
 or taken from another alloy or material (an alloy's value goes to each of
 its tempers when the source gives one for the alloy). Tests check that
 every entry has each property or is listed as missing, that each value
-names a listed source and reads in its unit, and how many entries have
-each property.
+names a listed source and reads in its unit, how many entries have
+each property, and that every value of the metals, printing materials and
+woods is one its family of materials can have
+(`core/model/src/material_values_tests.rs`), so that a slip of a decimal
+place fails.
 
 | Property | Unit | What it is | Entries with one (of 136) |
 |---|---|---|---|
 | Young's modulus | MPa | The modulus of elasticity in tension; the panels' the bending modulus | 136 |
-| Poisson's ratio | | The ratio of lateral to axial strain; a wood's µLR | 123 |
+| Poisson's ratio | | The ratio of lateral to axial strain; a wood's an [assumption](material-values.md#poissons-ratio) | 125 |
 | Yield strength | MPa | The yield strength (a metal's 0.2 % offset one) | 112 |
 | Tensile strength | MPa | The ultimate tensile strength | 116 |
 | Elongation at break | % | The elongation of a tensile test at break, of the gauge length | 114 |
+| Tensile strength across layers | MPa | A printed part's tensile strength along the build direction, its layer adhesion (mitcad#5986; printing materials only) | 4 |
+| Young's modulus across layers | MPa | A printed part's Young's modulus along the build direction (mitcad#5986; printing materials only) | 4 |
 | Maximum service temperature | °C | The highest temperature of continued service a source states | 60 |
 | Coefficient of thermal expansion | µm/(m·°C) | The mean linear expansion near room temperature | 115 |
 | Thermal conductivity | W/(m·K) | The heat flow through a unit cube for a unit temperature difference | 119 |

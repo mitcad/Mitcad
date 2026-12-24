@@ -17,7 +17,14 @@
 //! a dragged label's or letter's anchor) goes to the sheet's grid or to its
 //! view's. A table's drag snaps its box flush onto the sheet's frame or
 //! title block when it comes within reach of them, over the grid, and
-//! names the dock (mitcad#5473, `drawing_annotations/table_dock.rs`).
+//! names the dock (mitcad#5473, `drawing_annotations/table_dock.rs`). A new
+//! view's placing click (`add_drawing_view` with its `at`) is answered
+//! with the place and the box the command gives it, and a viewing arrow's
+//! drag (`edit_drawing_view` with its `arrow_move`) in whole steps of the
+//! grid (mitcad#5970). A point with its `slide` stays on the line along it
+//! and goes to the grid's line across it: a section's cut line's end turned
+//! onto a multiple of 45 degrees, an offset section's end along its leg and
+//! its leg across itself (mitcad#6124).
 
 use std::collections::HashMap;
 
@@ -85,6 +92,10 @@ pub(super) struct SnapPoint {
     /// `"x"` or `"y"`: only that coordinate snaps, the other as given.
     #[serde(default)]
     along: Option<SheetAxis>,
+    /// A direction on the sheet: the point stays on the line along it
+    /// through `at` (mitcad#6124, `grid::slide`).
+    #[serde(default)]
+    slide: Option<P2>,
 }
 
 /// A sheet's axis.
@@ -207,14 +218,18 @@ impl<K: Kernel> DrawingSpacingOps<K> for Document<K> {
                 let c: EditAnnotationCommand = super::parse(Value::Object(fields), "command")?;
                 snap_moved(self, &c, query.free, query.together)
             }
-            // A view's drag on the sheet's grid (mitcad#4137).
+            // A view's drag on the sheet's grid (mitcad#4137); a viewing
+            // arrow's in whole steps of it (mitcad#5970).
             "edit_drawing_view" => {
                 let c: ViewMove = super::parse(Value::Object(fields), "command")?;
                 snap_view_moved(self, &c, query.free)
             }
+            // A new view's placing click (mitcad#5970): where the command
+            // puts it with `on_grid`, with its box for the preview.
+            "add_drawing_view" => super::drawings::view_landing_json(self, fields, query.free),
             other => Err(ApiError(format!(
-                "drawing_snap snaps an add_drawing_annotation, an edit_drawing_annotation or \
-                 an edit_drawing_view, not {other:?}"
+                "drawing_snap snaps an add_drawing_annotation, an edit_drawing_annotation, an \
+                 add_drawing_view or an edit_drawing_view, not {other:?}"
             ))),
         }
     }
@@ -805,6 +820,53 @@ pub(super) struct ViewMove {
     view: u32,
     #[serde(default, rename = "move")]
     shift: Option<P2>,
+    /// Or a viewing arrow dragged along its leg (mitcad#5970).
+    #[serde(default)]
+    arrow_move: Option<ArrowStep>,
+}
+
+/// A section's or an auxiliary view's viewing arrow dragged along its leg
+/// as `edit_drawing_view`'s `arrow_move` gives it: which (`end`) and how
+/// far (`by`, sheet mm).
+#[derive(Debug, Clone, Copy, Deserialize)]
+pub(super) struct ArrowStep {
+    end: usize,
+    by: f64,
+}
+
+/// A viewing arrow's drag (mitcad#5970): while the drawing's Snap to Grid
+/// is on and it is not free, in whole steps of its grid along its leg;
+/// else as given. Answer: `{"arrow_move": {"end", "by"}, "snapped"}`, with
+/// `grid` when snapped.
+fn snap_arrow_moved<K: Kernel>(
+    doc: &Document<K>,
+    c: &ViewMove,
+    arrow: ArrowStep,
+    free: bool,
+) -> Result<Value, ApiError> {
+    let drawing = doc.find_drawing(&c.drawing)?;
+    let id = c.view;
+    if drawing.find_view(id).is_none() {
+        return Err(ApiError(format!("{} has no view {id}", drawing.name)));
+    }
+    if !arrow.by.is_finite() {
+        return Err(ApiError(
+            "an arrow's move is a number of millimetres".to_owned(),
+        ));
+    }
+    let grid = if free {
+        None
+    } else {
+        drawing.defaults.snapping_grid()
+    };
+    Ok(match grid {
+        Some(step) => {
+            // Whole steps; none at all is no move (not "-0").
+            let by = grid::nearest(arrow.by, 0.0, step) + 0.0;
+            json!({"arrow_move": {"end": arrow.end, "by": by}, "snapped": true, "grid": step})
+        }
+        None => json!({"arrow_move": {"end": arrow.end, "by": arrow.by}, "snapped": false}),
+    })
 }
 
 /// A view's drag (mitcad#4137): while the drawing's Snap to Grid is on,
@@ -817,6 +879,9 @@ fn snap_view_moved<K: Kernel>(
     free: bool,
 ) -> Result<Value, ApiError> {
     let Some(delta) = c.shift else {
+        if let Some(arrow) = c.arrow_move {
+            return snap_arrow_moved(doc, c, arrow, free);
+        }
         return Err(ApiError(
             "drawing_snap snaps a drag: the command has no `move`".to_owned(),
         ));
@@ -865,8 +930,10 @@ fn snap_view_moved<K: Kernel>(
 /// on and it is not free, the nearest point of the sheet's grid, or of its
 /// view's (of the same step through the view's place) for a point drawn
 /// in a view; `along` one sheet axis only that coordinate, the other as
-/// given. Answer: `{"at", "snapped", "grid"}`; while Snap to Grid is off
-/// or free, `at` as given with `"snapped": false`.
+/// given; with `slide` the place nearest it on the line along that
+/// direction where the line crosses the grid's (mitcad#6124). Answer:
+/// `{"at", "snapped", "grid"}`; while Snap to Grid is off or free, `at` as
+/// given with `"snapped": false`.
 fn snap_point<K: Kernel>(
     doc: &Document<K>,
     point: &SnapPoint,
@@ -877,6 +944,20 @@ fn snap_point<K: Kernel>(
         return Err(ApiError(
             "a point to snap is two numbers of millimetres".to_owned(),
         ));
+    }
+    if let Some(d) = point.slide {
+        if point.along.is_some() {
+            return Err(ApiError(
+                "a point to snap keeps one coordinate or slides along a direction, not both"
+                    .to_owned(),
+            ));
+        }
+        let length = d[0].hypot(d[1]);
+        if !length.is_finite() || length < 1e-9 {
+            return Err(ApiError(
+                "the direction a point to snap slides along has a length".to_owned(),
+            ));
+        }
     }
     let origin = match point.view {
         None => [0.0, 0.0],
@@ -896,6 +977,13 @@ fn snap_point<K: Kernel>(
     let Some(step) = grid else {
         return Ok(json!({"at": point.at, "snapped": false}));
     };
+    if let Some(d) = point.slide {
+        return Ok(on_the_grid(
+            "at",
+            grid::slide(point.at, d, origin, step),
+            step,
+        ));
+    }
     let mut to = grid::on_grid(point.at, origin, step);
     match point.along {
         Some(SheetAxis::X) => to[1] = point.at[1],

@@ -384,7 +384,9 @@ TopoDS_Shape conic_rounding(const Valley& valley, const TopoDS_Shape& rods, cons
     BlendSection section;
     section.weight = valley.weight;
     const std::map<std::string, BlendSection> sections{{edge, section}};
-    return reweight_blends(feature, *tubes, *rolled, sections)->occt();
+    // (Over the walk's own knots: the cut by the rods and the joins after it
+    // intersect this surface, mitcad#6082.)
+    return reweight_blends(feature, *tubes, *rolled, sections, nullptr, true)->occt();
   } catch (const Standard_Failure& error) {
     refused(std::string("the conic's re-cut of a valley failed: ") + error.what());
     return TopoDS_Shape();
@@ -477,7 +479,6 @@ ShapePtr fill_of(const Shape& body, const Valley& valley, double reach, const Na
   if (traced && valley.weight != 1.0) {
     refused("a valley's two rods rounded by the rolling ball: " + solids_traced(rolled));
   }
-  const TopoDS_Shape ball_rolled = rolled;
   if (valley.weight != 1.0) {
     steps.at("its conic re-cut");
     rolled = conic_rounding(valley, rods, along, rolled);
@@ -514,11 +515,6 @@ ShapePtr fill_of(const Shape& body, const Valley& valley, double reach, const Na
       refused("a valley's rounding less its rods, cut as it is: " + solids_traced(kept) + "; the rounding " +
               (BRepCheck_Analyzer(rolled, true, true).IsValid() ? "valid" : "not valid") +
               (warnings.empty() ? std::string() : "; the cut's warnings: " + warnings));
-      if (valley.weight != 1.0) {
-        const TopoDS_Shape ball = rods_cut(ball_rolled, rods, 0.0, nullptr);
-        refused("the rolling ball's rounding (before the conic) less its rods: " +
-                (ball.IsNull() ? std::string("not cut") : solids_traced(ball)));
-      }
     }
     const std::array<std::pair<double, const char*>, 3> fuzzy{
         {{1.0e-5, "1e-5"}, {1.0e-4, "1e-4"}, {1.0e-3, "1e-3"}}};

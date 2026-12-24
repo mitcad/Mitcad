@@ -5,7 +5,7 @@
 #   1. The toggle still on: Wireframe draws the colored bodies' edges in
 #      Body edge color ${MITCAD_TEST_EDGE_COLOR} (${MITCAD_TEST_EDGE_HEX}
 #      without its '#').
-#   2. Display's Restore Defaults: the toggle off on the page and in the
+#   2. 3D View's Restore Defaults: the toggle off on the page and in the
 #      settings; the colored bodies' edges in their appearances' darker
 #      colors again, the others in the default Body edge color.
 # Run by tools/ui-body-edge-look-test.sh (Linux, the Docked layout).
@@ -24,18 +24,18 @@ wait-log '^View wireframe edges F5[.]b0@[^ ]+ \(wireframe\): ${MITCAD_TEST_EDGE_
 wait-log '^View wireframe edges F3[.]b0 \(wireframe\): ${MITCAD_TEST_EDGE_COLOR:re}$'
 wait-idle
 
-# 2. Restore Defaults of the Display group: off, the default edge color.
+# 2. Restore Defaults of the 3D View group: off, the default edge color.
 mark
-command tools.preferences.display
+command tools.preferences.view3d
 focus-dialog '^(Preferences|Settings)$'
 wait-idle
 expect-widget-property preferencesBodyEdgeIgnoreAppearances checked true
 button '^Restore Defaults$' preferencesRestoreDefaults
-popup 'Current Group (Display)'
-wait-log '^Preferences restore defaults asked: Restore the defaults of the Display settings[?]'
-focus-dialog '^(Restore Defaults|Restore the defaults of (the Display|all) settings[?])$'
+popup 'Current Group (3D View)'
+wait-log '^Preferences restore defaults asked: Restore the defaults of the 3D View settings[?]'
+focus-dialog '^(Restore Defaults|Restore the defaults of (the 3D View|all) settings[?])$'
 button '^Restore Defaults$'
-wait-log '^Preferences: restore defaults, current group: display$'
+wait-log '^Preferences: restore defaults, current group: view3d$'
 focus-dialog '^(Preferences|Settings)$'
 wait-idle
 expect-widget-property preferencesBodyEdgeIgnoreAppearances checked false

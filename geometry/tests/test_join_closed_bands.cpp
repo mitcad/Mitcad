@@ -15,6 +15,10 @@
 // A second case has the upper surface's axis the other way (its v running
 // down the cylinder). The joined face is closed round the cylinder, holds
 // both pieces' names; the body is valid and its volume stays.
+//
+// A third case (mitcad#6194) has the cylinder's side split into two sectors
+// along a line of it and along its own seam, as an extruded disc's side
+// joined to a body beside it is: one face again.
 
 #include <algorithm>
 #include <cmath>
@@ -23,7 +27,9 @@
 #include <string>
 #include <vector>
 
+#include <BRepAdaptor_Curve.hxx>
 #include <BRepAdaptor_Surface.hxx>
+#include <BRepAlgoAPI_Splitter.hxx>
 #include <BRepBuilderAPI_MakeEdge.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
 #include <BRepBuilderAPI_MakeSolid.hxx>
@@ -35,6 +41,7 @@
 #include <BRepGProp.hxx>
 #include <BRepLib.hxx>
 #include <BRepTools.hxx>
+#include <BRep_Builder.hxx>
 #include <BRep_Tool.hxx>
 #include <GProp_GProps.hxx>
 #include <Geom2d_Curve.hxx>
@@ -42,6 +49,7 @@
 #include <Geom_Curve.hxx>
 #include <Geom_Surface.hxx>
 #include <NCollection_IndexedMap.hxx>
+#include <NCollection_List.hxx>
 #include <Precision.hxx>
 #include <TopAbs_ShapeEnum.hxx>
 #include <TopExp.hxx>
@@ -283,11 +291,94 @@ void test_upper_axis_up() { joined_into_one(false); }
 
 void test_upper_axis_down() { joined_into_one(true); }
 
+// The cylinder of radius kRadius from z = 0 to kLower, its side split along
+// the line at three quarters of a turn from its seam: two sectors that meet
+// along that line and along the seam, each rim in two arcs, and the two end
+// discs on those arcs.
+TopoDS_Shape side_in_two_sectors() {
+  const occ::handle<Geom_Surface> surface =
+      new Geom_CylindricalSurface(gp_Ax3(gp_Pnt(0, 0, 0), gp_Dir(0, 0, 1), gp_Dir(1, 0, 0)), kRadius);
+  const TopoDS_Face side =
+      BRepBuilderAPI_MakeFace(surface, 0.0, 2.0 * test::kPi, 0.0, kLower, Precision::Confusion()).Face();
+  const TopoDS_Edge line =
+      BRepBuilderAPI_MakeEdge(gp_Pnt(0, -kRadius, 0), gp_Pnt(0, -kRadius, kLower)).Edge();
+  NCollection_List<TopoDS_Shape> arguments;
+  arguments.Append(side);
+  NCollection_List<TopoDS_Shape> tools;
+  tools.Append(line);
+  BRepAlgoAPI_Splitter splitter;
+  splitter.SetArguments(arguments);
+  splitter.SetTools(tools);
+  splitter.Build();
+  CHECK(splitter.IsDone());
+  if (!splitter.IsDone()) {
+    return TopoDS_Shape();
+  }
+  BRep_Builder builder;
+  TopoDS_Shell shell;
+  builder.MakeShell(shell);
+  BRepBuilderAPI_MakeWire bottom;
+  BRepBuilderAPI_MakeWire top;
+  for (TopExp_Explorer f(splitter.Shape(), TopAbs_FACE); f.More(); f.Next()) {
+    builder.Add(shell, f.Current());
+    for (TopExp_Explorer e(f.Current(), TopAbs_EDGE); e.More(); e.Next()) {
+      const TopoDS_Edge& edge = TopoDS::Edge(e.Current());
+      const BRepAdaptor_Curve curve(edge);
+      if (curve.GetType() == GeomAbs_Circle) {
+        (curve.Circle().Location().Z() < 0.5 * kLower ? bottom : top).Add(edge);
+      }
+    }
+  }
+  CHECK(bottom.IsDone() && top.IsDone());
+  if (!bottom.IsDone() || !top.IsDone()) {
+    return TopoDS_Shape();
+  }
+  builder.Add(shell, BRepBuilderAPI_MakeFace(gp_Pln(gp_Pnt(0, 0, 0), gp_Dir(0, 0, -1)), bottom.Wire()).Face());
+  builder.Add(shell, BRepBuilderAPI_MakeFace(gp_Pln(gp_Pnt(0, 0, kLower), gp_Dir(0, 0, 1)), top.Wire()).Face());
+  shell.Closed(BRep_Tool::IsClosed(shell));
+  TopoDS_Solid solid = BRepBuilderAPI_MakeSolid(shell).Solid();
+  BRepLib::OrientClosedSolid(solid);
+  return solid;
+}
+
+void test_two_sectors() {
+  const TopoDS_Shape solid = side_in_two_sectors();
+  CHECK(!solid.IsNull());
+  if (solid.IsNull()) {
+    return;
+  }
+  const double expected = test::kPi * kRadius * kRadius * kLower;
+  CHECK(BRepCheck_Analyzer(solid).IsValid());
+  print_refused(solid, "the two sectors");
+  CHECK(std::abs(volume_of(solid) - expected) < 1.0e-6 * expected);
+  const std::vector<TopoDS_Face> before = cylinder_faces(solid);
+  CHECK(before.size() == 2);
+  if (before.size() != 2) {
+    return;
+  }
+  const ShapePtr joined = detail::join_same_surfaces(named(solid));
+  CHECK(joined != nullptr);
+  if (joined == nullptr) {
+    return;
+  }
+  const std::vector<TopoDS_Face> after = cylinder_faces(joined->occt());
+  std::printf("join closed bands: two sectors (seams %d and %d): %zu faces on the cylinder joined\n",
+              has_seam(before[0]) ? 1 : 0, has_seam(before[1]) ? 1 : 0, after.size());
+  CHECK(after.size() == 1);
+  CHECK(BRepCheck_Analyzer(joined->occt()).IsValid());
+  print_refused(joined->occt(), "the joined sectors");
+  CHECK(std::abs(volume_of(joined->occt()) - expected) < 1.0e-6 * expected);
+  if (after.size() == 1) {
+    CHECK(has_seam(after.front()));
+  }
+}
+
 } // namespace
 
 MITCAD_BUNDLED_TEST(join_closed_bands) {
   test::guarded("upper_axis_up", test_upper_axis_up);
   test::guarded("upper_axis_down", test_upper_axis_down);
+  test::guarded("two_sectors", test_two_sectors);
   if (test::failures > 0) {
     std::fprintf(stderr, "%d check(s) failed\n", test::failures);
     return 1;

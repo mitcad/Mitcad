@@ -72,6 +72,12 @@ const QColor kDarkInk(0x1d, 0x21, 0x25);
 const QColor kLightInk(0xbc, 0xc2, 0xc9);
 constexpr int kLightBehind = 140;
 constexpr double kInkPiece = 5.0;
+// A fixed colour on screen over what is dark behind it (mitcad#6042): where
+// its contrast with what lies behind is under this (Black, Dark Gray, a
+// dark custom colour over the dark background), a thin outline in the light
+// ink around its lines, terminators and text, this wide (pixels at scale 1).
+constexpr double kOutlineContrast = 3.0;
+constexpr double kOutlineWidth = 1.0;
 // A dimension's text above its line (text heights; ISO 129-1).
 constexpr double kAboveShare = 0.4;
 // The lettering's letter spacing (percent): the narrow, tight spacing of
@@ -191,8 +197,10 @@ QFont letteringFont(const QFont& base, double cap) {
 }
 
 // A text at `at` (its baseline's start) in the painter's font, its glyphs
-// filled in `ink` (mitcad#902: no outline stroke, no halo).
-void lettering(QPainter& painter, const QPointF& at, const QString& text, const QColor& ink, const QColor& /*halo*/,
+// filled in `ink` (mitcad#902: no outline stroke, no halo). With `casing`
+// (pixels), the glyphs widened by half of it all round: the outline drawn
+// under a dark fixed colour's text over what is dark (mitcad#6042).
+void lettering(QPainter& painter, const QPointF& at, const QString& text, const QColor& ink, double casing,
                double scale) {
   if (text.isEmpty()) {
     return;
@@ -244,7 +252,13 @@ void lettering(QPainter& painter, const QPointF& at, const QString& text, const 
     }
   }
   painter.save();
-  painter.setPen(Qt::NoPen);
+  if (casing > 0.0) {
+    QPen pen(ink, casing, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin);
+    pen.setCosmetic(true);
+    painter.setPen(pen);
+  } else {
+    painter.setPen(Qt::NoPen);
+  }
   painter.setBrush(ink);
   painter.drawPath(path);
   painter.restore();
@@ -1149,9 +1163,10 @@ QTransform snappedTextTransform(const MeasurementShape& shape, const QRectF& rec
 // A label in its plane, in `ink` (mitcad#894, mitcad#902): a dimension's
 // value and a note's lines in the lettering without a card; a feature
 // control frame's cells and a datum label's square outlined in thin
-// lines, not filled.
+// lines, not filled. With `casing`, its glyphs widened by it (lettering)
+// and `lineWidth` the widened lines': the outline under it (mitcad#6042).
 void paintPlanarLabel(QPainter& painter, const MeasurementShape& shape, const QFont& font, double scale,
-                      const QColor& ink, const QColor& halo, double lineWidth) {
+                      const QColor& ink, double casing, double lineWidth) {
   const LabelBox box = labelBox(shape, font, scale);
   const double unit = textPixelsOf(shape, scale);
   painter.save();
@@ -1168,7 +1183,7 @@ void paintPlanarLabel(QPainter& painter, const MeasurementShape& shape, const QF
     const QFontMetricsF metrics(font);
     if (box.cells.empty()) {
       const double width = metrics.horizontalAdvance(shape.datumLetter);
-      lettering(painter, QPointF(box.rect.center().x() - width / 2.0, box.baseline), shape.datumLetter, ink, halo,
+      lettering(painter, QPointF(box.rect.center().x() - width / 2.0, box.baseline), shape.datumLetter, ink, casing,
                 scale);
       painter.restore();
       return;
@@ -1190,7 +1205,7 @@ void paintPlanarLabel(QPainter& painter, const MeasurementShape& shape, const QF
       const double circled = circledWidth(shape, i, metrics, unit);
       const double width = metrics.horizontalAdvance(words) + circled;
       const double left = x + (box.cells[i] - width) / 2.0;
-      lettering(painter, QPointF(left, box.baseline), words, ink, halo, scale);
+      lettering(painter, QPointF(left, box.baseline), words, ink, casing, scale);
       if (circled > 0.0) {
         // Ⓜ or Ⓛ: the letter in a circle after the tolerance.
         const double diameter = 1.3 * unit;
@@ -1202,7 +1217,7 @@ void paintPlanarLabel(QPainter& painter, const MeasurementShape& shape, const QF
         painter.setFont(reduced);
         const double letter = reducedMetrics.horizontalAdvance(shape.modifier);
         lettering(painter, QPointF(centre.x() - letter / 2.0, centre.y() + kStackShare * unit / 2.0),
-                  shape.modifier, ink, halo, scale);
+                  shape.modifier, ink, casing, scale);
         painter.setFont(font);
       }
       x += box.cells[i];
@@ -1215,7 +1230,7 @@ void paintPlanarLabel(QPainter& painter, const MeasurementShape& shape, const QF
     double y = box.baseline;
     // Flush left on either side of the leader (mitcad#902).
     for (const QString& line : shape.noteLines) {
-      lettering(painter, QPointF(box.rect.left() + pad, y), line, ink, halo, scale);
+      lettering(painter, QPointF(box.rect.left() + pad, y), line, ink, casing, scale);
       y += box.lineHeight;
     }
     painter.restore();
@@ -1224,29 +1239,29 @@ void paintPlanarLabel(QPainter& painter, const MeasurementShape& shape, const QF
   const QFontMetricsF metrics(font);
   double x = box.rect.left() + pad;
   const QString main = shape.main.isEmpty() && shape.upper.isEmpty() ? shape.label : shape.main;
-  lettering(painter, QPointF(x, box.baseline), main, ink, halo, scale);
+  lettering(painter, QPointF(x, box.baseline), main, ink, casing, scale);
   x += box.mainWidth;
   if (!shape.upper.isEmpty() || !shape.lower.isEmpty()) {
     if (box.mainWidth > 0.0) {
       x += metrics.horizontalAdvance(QLatin1Char(' '));
     }
     if (shape.brackets) {
-      lettering(painter, QPointF(x, box.baseline), QStringLiteral("("), ink, halo, scale);
+      lettering(painter, QPointF(x, box.baseline), QStringLiteral("("), ink, casing, scale);
       x += box.bracket;
     }
     painter.setFont(stackFont(font));
     // The upper deviation above the lower, both beside the value.
-    lettering(painter, QPointF(x, box.upperBaseline), shape.upper, ink, halo, scale);
-    lettering(painter, QPointF(x, box.lowerBaseline), shape.lower, ink, halo, scale);
+    lettering(painter, QPointF(x, box.upperBaseline), shape.upper, ink, casing, scale);
+    lettering(painter, QPointF(x, box.lowerBaseline), shape.lower, ink, casing, scale);
     painter.setFont(font);
     x += box.stackWidth;
     if (shape.brackets) {
-      lettering(painter, QPointF(x, box.baseline), QStringLiteral(")"), ink, halo, scale);
+      lettering(painter, QPointF(x, box.baseline), QStringLiteral(")"), ink, casing, scale);
       x += box.bracket;
     }
   }
   if (!shape.after.isEmpty()) {
-    lettering(painter, QPointF(x, box.baseline), QLatin1Char(' ') + shape.after, ink, halo, scale);
+    lettering(painter, QPointF(x, box.baseline), QLatin1Char(' ') + shape.after, ink, casing, scale);
   }
   painter.restore();
 }
@@ -1271,6 +1286,86 @@ double distanceToPolyline(const QPolygonF& line, const QPointF& at) {
     best = std::min(best, lengthOf(at - (a + ab * t)));
   }
   return best;
+}
+
+// What lies behind a point of the picture: the backdrop's pixel there;
+// none outside it or without one.
+std::optional<QColor> backdropAt(const MeasurementBackdrop* backdrop, const QPointF& at) {
+  if (backdrop == nullptr || backdrop->image.isNull()) {
+    return std::nullopt;
+  }
+  const QPoint pixel = (at * backdrop->pixels).toPoint();
+  if (!backdrop->image.rect().contains(pixel)) {
+    return std::nullopt;
+  }
+  return backdrop->image.pixelColor(pixel);
+}
+
+// The points that decide an annotation's one ink for its text and frames
+// (mitcad#902): over its text (and frames); without one, along its lines
+// and arcs (one each kInkPiece pixels) and over its arrowheads.
+template <typename Visit> void forEachInkPoint(const MeasurementShape& shape, Visit&& visit) {
+  const auto along = [&visit](const QLineF& line) {
+    const int pieces = std::max(1, static_cast<int>(std::ceil(line.length() / kInkPiece)));
+    for (int k = 0; k < pieces; ++k) {
+      visit(line.pointAt((k + 0.5) / pieces));
+    }
+  };
+  if (shape.textArea.isEmpty()) {
+    for (const QLineF& line : shape.lines) {
+      along(line);
+    }
+    for (const QPolygonF& arc : shape.arcs) {
+      for (qsizetype k = 0; k + 1 < arc.size(); ++k) {
+        along(QLineF(arc[k], arc[k + 1]));
+      }
+    }
+    for (const QPolygonF& head : shape.heads) {
+      if (!head.isEmpty()) {
+        visit(head.boundingRect().center());
+      }
+    }
+    return;
+  }
+  const QRectF bounds = shape.textArea.boundingRect();
+  const int across = std::max(1, static_cast<int>(std::ceil(bounds.width() / kInkPiece)));
+  const int down = std::max(1, static_cast<int>(std::ceil(bounds.height() / kInkPiece)));
+  for (int i = 0; i < across; ++i) {
+    for (int j = 0; j < down; ++j) {
+      const QPointF at(bounds.left() + bounds.width() * (i + 0.5) / across,
+                       bounds.top() + bounds.height() * (j + 0.5) / down);
+      if (shape.textArea.containsPoint(at, Qt::OddEvenFill)) {
+        visit(at);
+      }
+    }
+  }
+}
+
+// What lies behind an annotation's text and frames (mitcad#6042): the mean
+// colour of the points behind them on the side, light or dark, that most
+// of them are on (as Auto's one ink is chosen); without a backdrop the
+// background tone `halo`.
+QColor textBehind(const MeasurementBackdrop* backdrop, const MeasurementShape& shape, const QColor& halo) {
+  double sums[2][3] = {{0.0, 0.0, 0.0}, {0.0, 0.0, 0.0}};
+  int counts[2] = {0, 0};
+  forEachInkPoint(shape, [&](const QPointF& at) {
+    const std::optional<QColor> behind = backdropAt(backdrop, at);
+    if (!behind) {
+      return;
+    }
+    const int side = qGray(behind->rgb()) >= kLightBehind ? 1 : 0;
+    sums[side][0] += behind->redF();
+    sums[side][1] += behind->greenF();
+    sums[side][2] += behind->blueF();
+    ++counts[side];
+  });
+  if (counts[0] + counts[1] == 0) {
+    return halo;
+  }
+  const int side = 2 * counts[1] >= counts[0] + counts[1] ? 1 : 0;
+  const double n = counts[side];
+  return QColor::fromRgbF(static_cast<float>(sums[side][0] / n), static_cast<float>(sums[side][1] / n),
+                          static_cast<float>(sums[side][2] / n));
 }
 
 } // namespace
@@ -1425,56 +1520,39 @@ QColor measurementAutoInk(const MeasurementBackdrop* backdrop, const Measurement
   if (backdrop == nullptr || backdrop->image.isNull()) {
     return measurementAutoColor(halo);
   }
-  // A vote of points over its text (and frames); without one, along its
-  // lines and arcs (one each kInkPiece pixels) and over its arrowheads.
+  // A vote of the points behind its text (forEachInkPoint).
   int light = 0;
   int seen = 0;
-  const auto vote = [&](const QPointF& at) {
-    const QPoint pixel = (at * backdrop->pixels).toPoint();
-    if (!backdrop->image.rect().contains(pixel)) {
-      return;
+  forEachInkPoint(shape, [&](const QPointF& at) {
+    if (const std::optional<QColor> behind = backdropAt(backdrop, at)) {
+      ++seen;
+      light += qGray(behind->rgb()) >= kLightBehind ? 1 : 0;
     }
-    ++seen;
-    light += qGray(backdrop->image.pixel(pixel)) >= kLightBehind ? 1 : 0;
-  };
-  const auto along = [&vote](const QLineF& line) {
-    const int pieces = std::max(1, static_cast<int>(std::ceil(line.length() / kInkPiece)));
-    for (int k = 0; k < pieces; ++k) {
-      vote(line.pointAt((k + 0.5) / pieces));
-    }
-  };
-  if (shape.textArea.isEmpty()) {
-    for (const QLineF& line : shape.lines) {
-      along(line);
-    }
-    for (const QPolygonF& arc : shape.arcs) {
-      for (qsizetype k = 0; k + 1 < arc.size(); ++k) {
-        along(QLineF(arc[k], arc[k + 1]));
-      }
-    }
-    for (const QPolygonF& head : shape.heads) {
-      if (!head.isEmpty()) {
-        vote(head.boundingRect().center());
-      }
-    }
-  } else {
-    const QRectF bounds = shape.textArea.boundingRect();
-    const int across = std::max(1, static_cast<int>(std::ceil(bounds.width() / kInkPiece)));
-    const int down = std::max(1, static_cast<int>(std::ceil(bounds.height() / kInkPiece)));
-    for (int i = 0; i < across; ++i) {
-      for (int j = 0; j < down; ++j) {
-        const QPointF at(bounds.left() + bounds.width() * (i + 0.5) / across,
-                         bounds.top() + bounds.height() * (j + 0.5) / down);
-        if (shape.textArea.containsPoint(at, Qt::OddEvenFill)) {
-          vote(at);
-        }
-      }
-    }
-  }
+  });
   if (seen == 0) {
     return measurementAutoColor(halo);
   }
   return 2 * light >= seen ? kDarkInk : kLightInk;
+}
+
+double measurementContrast(const QColor& a, const QColor& b) {
+  // The relative luminance of sRGB (WCAG 2).
+  const auto luminance = [](const QColor& c) {
+    const auto linear = [](double v) { return v <= 0.04045 ? v / 12.92 : std::pow((v + 0.055) / 1.055, 2.4); };
+    return 0.2126 * linear(c.redF()) + 0.7152 * linear(c.greenF()) + 0.0722 * linear(c.blueF());
+  };
+  const double la = luminance(a);
+  const double lb = luminance(b);
+  return (std::max(la, lb) + 0.05) / (std::min(la, lb) + 0.05);
+}
+
+QColor measurementOutlineColor() { return kLightInk; }
+
+bool measurementOutlined(const QColor& ink, const QColor& behind) {
+  // Dark behind as Auto tells it (kLightBehind), and the colour hardly
+  // showing over it.
+  return ink.isValid() && behind.isValid() && qGray(behind.rgb()) < kLightBehind &&
+         measurementContrast(ink, behind) < kOutlineContrast;
 }
 
 QPolygonF measurementArrowHead(const QPointF& tip, const QPointF& along, double textPixels, double scale) {
@@ -1709,7 +1787,7 @@ QRectF measurementLabelRect(const MeasurementShape& shape, const QFont& font, do
 }
 
 void paintMeasurements(QPainter& painter, const std::vector<MeasurementShape>& shapes, const QColor& halo,
-                       const QFont& font, double scale, const MeasurementBackdrop* backdrop) {
+                       const QFont& font, double scale, const MeasurementBackdrop* backdrop, bool outlineOnDark) {
   painter.save();
   painter.setRenderHint(QPainter::Antialiasing);
   painter.setFont(font);
@@ -1737,6 +1815,72 @@ void paintMeasurements(QPainter& painter, const std::vector<MeasurementShape>& s
     const bool chosen = !shape.highlighted && !shape.hovered && (shape.autoColor || !shape.color.isValid()) &&
                         backdrop != nullptr && !backdrop->image.isNull();
     const QColor textInk = chosen ? measurementAutoInk(backdrop, shape, halo) : ink;
+    // Screen-facing: the label on its own in the middle of its place.
+    const auto screenStart = [&shape, &font, scale] {
+      const QRectF rect = measurementLabelRect(shape, font, scale);
+      const QFontMetricsF metrics(font);
+      return QPointF(rect.center().x() - metrics.horizontalAdvance(shape.label) / 2.0,
+                     rect.center().y() + (metrics.ascent() - metrics.descent()) / 2.0);
+    };
+    // A fixed colour in the view (mitcad#6042): where what lies behind is
+    // dark and the colour hardly shows over it (Black, Dark Gray, a dark
+    // custom colour over the dark background), a thin outline in the light
+    // ink under its lines and terminators, piece by piece, and under its
+    // text and frames, by what lies behind most of them; no box or band.
+    // Its colour itself stays as chosen.
+    const bool fixed = !shape.highlighted && !shape.hovered && !shape.autoColor && shape.color.isValid();
+    if (outlineOnDark && fixed) {
+      const QColor rim = measurementOutlineColor();
+      // Whole pixels each side, so that the widened lines and texts snap to
+      // the pixel grid as the ink's do.
+      const double casing = 2.0 * std::max(1.0, std::round(kOutlineWidth * scale));
+      const auto outlinedAt = [&ink, backdrop, &halo](const QPointF& at) {
+        return measurementOutlined(ink, backdropAt(backdrop, at).value_or(halo));
+      };
+      QPen under(rim, width + casing, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin);
+      painter.setPen(under);
+      painter.setBrush(Qt::NoBrush);
+      // The runs of a line's pieces that need it, each run one line.
+      const auto underline = [&painter, &outlinedAt](const QLineF& line) {
+        const int pieces = std::max(1, static_cast<int>(std::ceil(line.length() / kInkPiece)));
+        int from = -1;
+        for (int k = 0; k <= pieces; ++k) {
+          const bool on = k < pieces && outlinedAt(line.pointAt((k + 0.5) / pieces));
+          if (on && from < 0) {
+            from = k;
+          } else if (!on && from >= 0) {
+            painter.drawLine(QLineF(line.pointAt(static_cast<double>(from) / pieces),
+                                    line.pointAt(static_cast<double>(k) / pieces)));
+            from = -1;
+          }
+        }
+      };
+      for (const QLineF& line : shape.lines) {
+        underline(measurementSnapped(line, width));
+      }
+      for (const QPolygonF& arc : shape.arcs) {
+        for (qsizetype k = 0; k + 1 < arc.size(); ++k) {
+          underline(QLineF(arc[k], arc[k + 1]));
+        }
+      }
+      QPen headRim(rim, casing, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin);
+      for (std::size_t i = 0; i < shape.arrows.size(); ++i) {
+        const QPolygonF head = terminatorOf(shape, i, scale);
+        if (outlinedAt(head.boundingRect().center())) {
+          painter.setPen(headRim);
+          painter.setBrush(rim);
+          painter.drawPolygon(head);
+        }
+      }
+      if (measurementOutlined(ink, textBehind(backdrop, shape, halo))) {
+        if (shape.planar) {
+          paintPlanarLabel(painter, shape, measurementTextFont(font, shape, scale), scale, rim, casing,
+                           width + casing);
+        } else {
+          lettering(painter, screenStart(), shape.label, rim, casing, scale);
+        }
+      }
+    }
     // Thin lines (ISO 128), crisp: on the pixel grid, flat at their ends.
     QPen pen(ink, width, Qt::SolidLine, Qt::FlatCap, Qt::MiterJoin);
     painter.setPen(pen);
@@ -1782,15 +1926,10 @@ void paintMeasurements(QPainter& painter, const std::vector<MeasurementShape>& s
       painter.drawPolygon(head);
     }
     if (shape.planar) {
-      paintPlanarLabel(painter, shape, measurementTextFont(font, shape, scale), scale, textInk, halo, width);
+      paintPlanarLabel(painter, shape, measurementTextFont(font, shape, scale), scale, textInk, 0.0, width);
       continue;
     }
-    // Screen-facing: the label on its own in the middle of its place.
-    const QRectF rect = measurementLabelRect(shape, font, scale);
-    const QFontMetricsF metrics(font);
-    const QPointF start(rect.center().x() - metrics.horizontalAdvance(shape.label) / 2.0,
-                        rect.center().y() + (metrics.ascent() - metrics.descent()) / 2.0);
-    lettering(painter, start, shape.label, ink, halo, scale);
+    lettering(painter, screenStart(), shape.label, ink, 0.0, scale);
   }
   painter.restore();
 }

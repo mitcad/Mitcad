@@ -37,10 +37,14 @@ QString columnHeading(SupplierColumn column) {
     return SupplierPartsDialog::tr("Supplier");
   case SupplierColumn::PartNumber:
     return SupplierPartsDialog::tr("Supplier Part Number");
+  case SupplierColumn::List:
+    return SupplierPartsDialog::tr("List");
   case SupplierColumn::Material:
     return SupplierPartsDialog::tr("Material");
   case SupplierColumn::Finish:
     return SupplierPartsDialog::tr("Finish");
+  case SupplierColumn::Pack:
+    return SupplierPartsDialog::tr("Pieces in Pack");
   case SupplierColumn::Region:
     return SupplierPartsDialog::tr("Region");
   case SupplierColumn::Checked:
@@ -64,9 +68,7 @@ SupplierPartsDialog::SupplierPartsDialog(const SupplierPartsRequest& request, QW
 
   // What the lines are, and the Supplier filter's supplier first.
   const QString of = name.isEmpty() ? tr("this size") : name;
-  QString intro = m_articles.size() == 1 ? tr("1 article of %1 in the library.").arg(of)
-                                         : tr("%1 articles of %2 in the library.").arg(m_articles.size()).arg(of);
-  intro += QLatin1Char(' ') + tr("Click a heading to sort.");
+  QString intro = supplierArticlesCount(m_articles, of) + QLatin1Char(' ') + tr("Click a heading to sort.");
   if (!m_articles.isEmpty() && !request.firstSupplier.trimmed().isEmpty() &&
       supplierInFilter(request.firstSupplier, m_articles.first().supplier)) {
     intro += QLatin1Char(' ') +
@@ -77,7 +79,7 @@ SupplierPartsDialog::SupplierPartsDialog(const SupplierPartsRequest& request, QW
   const auto linked = std::count_if(m_articles.cbegin(), m_articles.cend(),
                                     [](const SupplierArticle& article) { return !article.productUrl.isEmpty(); });
   if (linked > 0) {
-    intro += QLatin1Char(' ') + tr("A part number in the link color opens its product page in the shop.");
+    intro += QLatin1Char(' ') + tr("A part number in the link color opens its product page.");
   }
   auto* label = new QLabel(intro);
   label->setObjectName(QStringLiteral("supplierPartsIntro"));

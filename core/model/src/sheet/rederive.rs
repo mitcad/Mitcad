@@ -644,6 +644,11 @@ mod bends;
 // Holes and pockets inside a converted sheet's bends (mitcad#3886).
 pub(super) use bends::{BendHoles, holes_in_bends};
 
+// Sheet Cut projected along the sketch's normal (mitcad#6262).
+#[path = "rederive_projected.rs"]
+mod projected;
+pub(crate) use projected::projected_cut;
+
 /// A sheet re-derived for an ordinary feature: its state, the body's shape
 /// where it is not the feature's result (a cut across a bend, made normal
 /// to the material), and the warning that says so.

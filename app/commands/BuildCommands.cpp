@@ -36,6 +36,7 @@
 
 #include <QByteArray>
 #include <QCoreApplication>
+#include <QElapsedTimer>
 #include <QHash>
 #include <QImage>
 #include <QJsonArray>
@@ -66,6 +67,8 @@
 #include "../build/BuildCatalog.hpp"
 #include "../build/BuildLists.hpp"
 #include "../build/BuildModel.hpp"
+#include "../build/DesignRead.hpp"
+#include "../build/FastenerClashes.hpp"
 #include "../build/OpeningsWindow.hpp"
 #include "../build/PurchasedItemDialog.hpp"
 #include "../build/TimberOpenings.hpp"
@@ -73,10 +76,12 @@
 #include "../files/LibraryAutoUpdate.hpp"
 #include "../framework/CommandRegistry.hpp"
 #include "../framework/Theme.hpp"
+#include "../framework/Diagnostics.hpp"
 #include "../framework/Dialogs.hpp"
 #include "../framework/Json.hpp"
 #include "../framework/LengthUnits.hpp"
 #include "../framework/ModelShapes.hpp"
+#include "../framework/NoticePlaces.hpp"
 #include "../library/PartFavourites.hpp"
 #include "../library/PartPicker.hpp"
 #include "../library/UsedParts.hpp"
@@ -391,35 +396,26 @@ struct Shared {
   // Reads the junctions and the design's parts again (a command starts, a
   // part was placed or connected).
   void refreshDesign(const CommandContext& context) {
-    const QJsonArray found = build::junctions(context);
-    Choices labels;
-    for (const QJsonValue& value : found) {
-      const QJsonObject entry = value.toObject();
-      labels.append({str(entry, "id"), build::junctionText(entry, context)});
-    }
-    const QVector<BuildPart> designParts = build::buildParts(context);
+    ScopedTiming timing("BUILD design read");
+    const build::DesignRead read = build::readDesign(context);
+    timing.setDetail(QStringLiteral("%1 parts, %2 junctions").arg(read.parts.size()).arg(read.junctions.size()));
+    const QVector<BuildPart> designParts = build::buildPartsOf(read.parts);
     QHash<QString, QString> placed;
     QHash<QString, gp_Trsf> placements;
-    try {
-      std::function<void(const QJsonArray&, const QString&)> walk = [&](const QJsonArray& level, const QString& parent) {
-        for (const QJsonValue& value : level) {
-          const QJsonObject node = value.toObject();
-          const QString path = parent.isEmpty() ? str(node, "uid") : parent + QLatin1Char('/') + str(node, "uid");
-          placed.insert(path, str(node, "component"));
-          placements.insert(path, trsfOf(node.value(QStringLiteral("world")).toArray()));
-          walk(node.value(QStringLiteral("children")).toArray(), path);
-        }
-      };
-      walk(context.queryObject({{QStringLiteral("query"), QStringLiteral("components")}})
-               .value(QStringLiteral("occurrences"))
-               .toArray(),
-           QString());
-    } catch (const std::exception&) {
-      // No occurrences then.
-    }
+    const std::function<void(const QJsonArray&, const QString&)> walk = [&](const QJsonArray& level,
+                                                                            const QString& parent) {
+      for (const QJsonValue& value : level) {
+        const QJsonObject node = value.toObject();
+        const QString path = parent.isEmpty() ? str(node, "uid") : parent + QLatin1Char('/') + str(node, "uid");
+        placed.insert(path, str(node, "component"));
+        placements.insert(path, trsfOf(node.value(QStringLiteral("world")).toArray()));
+        walk(node.value(QStringLiteral("children")).toArray(), path);
+      }
+    };
+    walk(read.components.value(QStringLiteral("occurrences")).toArray(), QString());
     const std::lock_guard<std::mutex> lock(mutex);
-    junctions = found;
-    junctionChoices = labels;
+    junctions = read.junctions;
+    junctionChoices = read.junctionChoices;
     parts = designParts;
     components = placed;
     worlds = placements;
@@ -459,10 +455,10 @@ const QString kSystem = QStringLiteral("system");
 const QString kPart = QStringLiteral("part");
 
 // Profile's Custom Sketch Profile (mitcad#5762, GitHub #1807; app/COMMANDS.md,
-// "Profile: Custom Sketch Profile"): a closed region of a sketch of the
-// design is the section instead of the Component, one of the two at a time;
-// no library needed. Its pick is Section's own, apart from Place On and
-// Lines.
+// "Profile: Custom Sketch Profile"), and Profile Frame's (mitcad#6248,
+// GitHub #1883): a closed region of a sketch of the design is the section
+// instead of the Component, one of the two at a time; no library needed.
+// Its pick is Section's own, apart from Place On and Lines.
 const QString kSketchSection = QStringLiteral("sketch_section");
 const QString kSectionPick = QStringLiteral("section_pick");
 
@@ -490,6 +486,38 @@ bool sectionPart(const CommandState& state, Part& part) {
                 {QStringLiteral("length"), QJsonObject{{QStringLiteral("parameter"), QStringLiteral("L")},
                                                        {QStringLiteral("default"), QStringLiteral("1000 mm")}}}};
   return true;
+}
+
+// Custom Sketch Profile's check box and its Section, right below the
+// command's Component, which stays shown but off while the box is checked:
+// one source at a time. `logged` starts their log lines; `changed` runs when
+// either changes.
+using SectionChanged = std::function<void(CommandState&, const CommandContext&)>;
+
+QVector<InputDef> sectionInputs(const QString& logged, const SectionChanged& changed) {
+  InputDef pick =
+      selectionInput(kSectionPick, QObject::tr("Section"), SelectKind::Profile, 1, 1)
+          .withVisible([](const CommandState& state) { return state.checked(kSketchSection); })
+          .withOnPick(
+              [logged](const SelectionItem& item, CommandState&, const CommandContext&) {
+                qInfo().noquote() << QStringLiteral("%1 section: %2 picked").arg(logged, item.logDescription());
+              },
+              false)
+          .withOnChange(changed)
+          .withTooltip(QObject::tr("The closed sketch region, with its holes, that is the profile's section"));
+  // Not Profile's first selection: a face or a plane selected before the
+  // command is still where the part goes (Place On).
+  pick.notPrimary = true;
+  return {checkInput(kSketchSection, QObject::tr("Custom Sketch Profile"), false)
+              .withTooltip(QObject::tr("Uses a closed region of a sketch in this design as the section, instead of a "
+                                       "library component"))
+              .withOnChange([logged, changed](CommandState& state, const CommandContext& context) {
+                qInfo().noquote() << QStringLiteral("%1: Custom Sketch Profile %2")
+                                         .arg(logged, state.checked(kSketchSection) ? QStringLiteral("on")
+                                                                                    : QStringLiteral("off"));
+                changed(state, context);
+              }),
+          pick};
 }
 
 bool chosenPart(const Shared& shared, const CommandState& state, Part& part) {
@@ -2900,32 +2928,10 @@ CommandDef placeCommand(const SharedPtr& shared, DocumentHost& host, const QStri
         input.enabled = [](const CommandState& state) { return !state.checked(kSketchSection); };
       }
     }
-    def.inputs.append(
-        checkInput(kSketchSection, QObject::tr("Custom Sketch Profile"), false)
-            .withTooltip(QObject::tr("Uses a closed region of a sketch in this design as the section, instead of a "
-                                     "library component"))
-            .withOnChange([shared](CommandState& state, const CommandContext& context) {
-              qInfo().noquote() << QStringLiteral("BUILD profile: Custom Sketch Profile %1")
-                                       .arg(state.checked(kSketchSection) ? QStringLiteral("on")
-                                                                          : QStringLiteral("off"));
-              followPart(*shared, state, context);
-            }));
-    InputDef sectionPick =
-        selectionInput(kSectionPick, QObject::tr("Section"), SelectKind::Profile, 1, 1)
-            .withVisible([](const CommandState& state) { return state.checked(kSketchSection); })
-            .withOnPick(
-                [](const SelectionItem& item, CommandState&, const CommandContext&) {
-                  qInfo().noquote() << QStringLiteral("BUILD profile section: %1 picked").arg(item.logDescription());
-                },
-                false)
-            .withOnChange([shared](CommandState& state, const CommandContext& context) {
-              followPart(*shared, state, context);
-            })
-            .withTooltip(QObject::tr("The closed sketch region, with its holes, that is the profile's section"));
-    // Not Profile's first selection: a face or a plane selected before the
-    // command is still where the part goes (Place On).
-    sectionPick.notPrimary = true;
-    def.inputs.append(sectionPick);
+    def.inputs += sectionInputs(QStringLiteral("BUILD profile"),
+                                [shared](CommandState& state, const CommandContext& context) {
+                                  followPart(*shared, state, context);
+                                });
     // Method (mitcad#1965): by clicks, or along sketch lines.
     def.inputs.append(choiceInput(kProfileHow, QObject::tr("Method"), kProfileHows, kByClicks)
                           .withTooltip(QObject::tr("Where the profiles go: by clicks, or one along each sketch line")));
@@ -5102,7 +5108,12 @@ Inspection inspectFrame(const SharedPtr& shared, const CommandState& state, cons
     lines << openingText.toHtmlEscaped();
   }
   const int marked = state.choice(kFrameOpeningSelected).toInt();
-  result.report = {{QStringLiteral("markers"), openingMarkers(preview.answer, marked)}};
+  QJsonArray markers = openingMarkers(preview.answer, marked);
+  // The ends From names, of the wall or the face it starts on (mitcad#6293).
+  for (const QJsonValue& end : build::fromEndMarkers(preview.answer.value(QStringLiteral("from_ends")))) {
+    markers.append(end);
+  }
+  result.report = {{QStringLiteral("markers"), markers}};
   {
     Shared::OpeningsSizes sizes;
     if (kind == kWall) {
@@ -5184,12 +5195,15 @@ Inspection inspectFrame(const SharedPtr& shared, const CommandState& state, cons
 }
 
 // Log measured geometry after the model has placed it, so UI acceptance
-// checks seating rather than the requested metadata or preview alone.
-void logTimberSeating(const CommandContext& context) {
-  const QJsonArray parts = context.queryObject({{QStringLiteral("query"), QStringLiteral("build_parts")}})
-                               .value(QStringLiteral("parts")).toArray();
-  for (const QJsonValue& value : parts) {
-    const QJsonObject part = value.toObject();
+// checks seating rather than the requested metadata or preview alone: of
+// the parts as refreshDesign read them last. For UI tests only, as the
+// joints below (MITCAD_LOG_VOLUMES, mitcad#6088).
+void logTimberSeating(const Shared& shared) {
+  if (!volumesLogged()) {
+    return;
+  }
+  for (const BuildPart& placed : shared.designParts()) {
+    const QJsonObject& part = placed.raw;
     const QJsonObject seat = part.value(QStringLiteral("seating")).toObject();
     if (seat.isEmpty()) {
       continue;
@@ -5211,8 +5225,12 @@ void logTimberSeating(const CommandContext& context) {
 
 // For UI tests (mitcad#522): how many joints each component holds, the
 // BUILD host's first (a frame's own component holds its members' joints,
-// the host only those between frames).
+// the host only those between frames). Its query runs for them only
+// (MITCAD_LOG_VOLUMES, mitcad#6088).
 void logJointsByComponent(const CommandContext& context) {
+  if (!volumesLogged()) {
+    return;
+  }
   const build::Host host = build::buildHost(context);
   QMap<QString, int> counts;
   try {
@@ -5224,10 +5242,11 @@ void logJointsByComponent(const CommandContext& context) {
   } catch (const std::exception&) {
     return;
   }
+  const QHash<QString, QString> names = build::componentNames(cmd::componentsOf(context));
   QStringList parts{QStringLiteral("%1 %2").arg(host.name).arg(counts.value(host.component))};
   for (auto it = counts.cbegin(); it != counts.cend(); ++it) {
     if (it.key() != host.component) {
-      parts << QStringLiteral("%1 %2").arg(cmd::componentName(it.key(), context)).arg(it.value());
+      parts << QStringLiteral("%1 %2").arg(names.value(it.key(), it.key())).arg(it.value());
     }
   }
   qInfo().noquote() << QStringLiteral("Joints by component: %1").arg(parts.join(QStringLiteral(", ")));
@@ -5244,9 +5263,12 @@ bool applyFrame(Shared& shared, DocumentHost& host, CommandState& state, const C
   QJsonObject command = placed.fields;
   command.insert(QStringLiteral("cmd"), QStringLiteral("build_frame"));
   QJsonObject result;
+  QElapsedTimer clock;
+  clock.start();
   if (!host.runModelCommand(command, &result)) {
     return false;
   }
+  const qint64 placedMs = clock.restart();
   qInfo().noquote() << QStringLiteral("Placed frame %1 (%2, lead %3): %4 member(s), %5 junction(s) fastened")
                            .arg(str(result, "name"), str(result, "kind"), str(result, "frame"))
                            .arg(result.value(QStringLiteral("count")).toInt())
@@ -5269,9 +5291,17 @@ bool applyFrame(Shared& shared, DocumentHost& host, CommandState& state, const C
     qInfo().noquote() << QStringLiteral("Frame component %1 (%2) in %3")
                              .arg(cmd::componentName(component, context), component, build::buildHost(context).name);
   }
-  logJointsByComponent(context);
-  logTimberSeating(context);
+  clock.restart();
   shared.refreshDesign(context);
+  const qint64 readMs = clock.restart();
+  logJointsByComponent(context);
+  logTimberSeating(shared);
+  // Where the wait after Place goes (mitcad#6088).
+  qDebug().noquote() << QStringLiteral("Frame placing: the command and the window's refresh %1 ms, the design read "
+                                       "again %2 ms, the UI tests' log lines %3 ms")
+                            .arg(placedMs)
+                            .arg(readMs)
+                            .arg(clock.elapsed());
   // The next one waits for a click (mitcad#513).
   state.setChecked(kPlacedOne, true);
   state.setItems(kStart, {});
@@ -6563,9 +6593,11 @@ CommandDef frameCommand(const SharedPtr& shared, DocumentHost& host, const Comma
 // Profile's Along sketch lines makes its profiles one frame: a component of
 // its own and one folded timeline group. Profile Frame picks a profile of
 // such a frame (or starts from its timeline group's Edit Frame) and gives
-// every profile of the frame the Component and Size chosen (build_edit with
-// `set`), previewed where they would be (the command applied and taken
-// back); one undo step. One profile's row stays Derived Component's.
+// every profile of the frame the Component and Size chosen, or a closed
+// region of a sketch as Profile's Custom Sketch Profile does (mitcad#6248)
+// (build_edit with `set`), previewed where they would be (the command
+// applied and taken back); one undo step. One profile's row stays Derived
+// Component's.
 
 const QString kLineFrameCommand = QStringLiteral("build.line_frame");
 const QString kLineFrameMember = QStringLiteral("frame_member");
@@ -6657,8 +6689,8 @@ Choices lineFrameSizes(const Shared& shared, const CommandState& state) {
   return pinned;
 }
 
-// The Component and the Size the frame's lead is made in, as the panel's
-// values.
+// The Component and the Size the frame's lead is made in, or the sketch
+// region that is its section (mitcad#6248), as the panel's values.
 void followLineFrame(const Shared& shared, CommandState& state, const CommandContext& context) {
   const std::optional<BuildPart> lead = lineFrameOfPick(shared, state);
   if (!lead) {
@@ -6679,7 +6711,11 @@ void followLineFrame(const Shared& shared, CommandState& state, const CommandCon
   // How its joints are treated now (mitcad#5893): `custom` when mixed or
   // changed one by one, then no Corners button pressed.
   const QString corners = str(lead->raw.value(QStringLiteral("framing")).toObject(), "corners");
+  const QJsonObject section = lead->raw.value(QStringLiteral("section")).toObject();
+  state.setChecked(kSketchSection, !section.isEmpty());
+  state.setItems(kSectionPick, section.isEmpty() ? Selection() : cmd::profilesOf(QJsonArray{section}));
   state.setObject(kLineFrameStart, {{QStringLiteral("source"), lead->source},
+                                    {QStringLiteral("section"), section},
                                     {QStringLiteral("size"), size},
                                     {QStringLiteral("rows"), configure.value(QStringLiteral("rows"))},
                                     {QStringLiteral("corners"), corners}});
@@ -6710,6 +6746,10 @@ void followLineFrame(const Shared& shared, CommandState& state, const CommandCon
                            .arg(lead->designation.isEmpty() ? lead->shownName() : lead->designation);
   qInfo().noquote() << QStringLiteral("BUILD profile frame %1: corners %2")
                            .arg(str(lead->raw, "frame_name"), corners.isEmpty() ? QStringLiteral("unknown") : corners);
+  if (!section.isEmpty()) {
+    qInfo().noquote() << QStringLiteral("BUILD profile frame %1: Custom Sketch Profile of %2")
+                             .arg(str(lead->raw, "frame_name"), str(section, "sketch"));
+  }
 }
 
 CommandDef lineFrameCommand(const SharedPtr& shared, const CommandContext& context) {
@@ -6738,6 +6778,7 @@ CommandDef lineFrameCommand(const SharedPtr& shared, const CommandContext& conte
   component.label = QObject::tr("Component");
   component.tooltip = QObject::tr("The component every profile of the frame is made of; a click (or Enter) opens "
                                   "the component picker");
+  component.enabled = [](const CommandState& state) { return !state.checked(kSketchSection); };
   const auto chosen = component.onChange;
   component.onChange = [shared, chosen](CommandState& state, const CommandContext& model) {
     if (chosen) {
@@ -6758,7 +6799,11 @@ CommandDef lineFrameCommand(const SharedPtr& shared, const CommandContext& conte
           .withTooltip(QObject::tr("A profile of the frame along sketch lines")),
   };
   def.inputs += picker;
+  // Profile's Custom Sketch Profile (mitcad#6248, GitHub #1883): the region
+  // picked is every profile's section. A sketch's region has no sizes.
+  def.inputs += sectionInputs(QStringLiteral("BUILD profile frame"), [](CommandState&, const CommandContext&) {});
   def.inputs.append(choiceInput(kLineFrameSize, QObject::tr("Size"), {}, QString())
+                        .withVisible([](const CommandState& state) { return !state.checked(kSketchSection); })
                         .withChoices([shared](const CommandState& state) { return lineFrameSizes(*shared, state); })
                         .withTooltip(QObject::tr("The profiles' size: every profile of the frame is made in it")));
   // Profile's Corners (mitcad#5893): every joint of the frame treated anew
@@ -6817,11 +6862,19 @@ CommandDef lineFrameCommand(const SharedPtr& shared, const CommandContext& conte
     if (!lead) {
       return Built::failure(QObject::tr("Pick a profile of a frame along sketch lines."), kLineFrameMember);
     }
+    // Custom Sketch Profile without a region does not come here: the panel
+    // asks for its Section first, as Profile's does.
     Part part;
     if (!chosenPart(*shared, state, part)) {
-      return Built::failure(QObject::tr("Choose the component the frame's profiles are made of."), kPart);
+      const QString choose = QObject::tr("Choose the component the frame's profiles are made of.");
+      // None chosen yet, as after Custom Sketch Profile is turned off: the
+      // panel waits for it, no failure (mitcad#6445). One chosen that the
+      // libraries no longer list stays an error.
+      return state.choice(kPart).isEmpty() ? Built::asking(choose, kPart) : Built::failure(choose, kPart);
     }
-    const QString size = state.choice(kLineFrameSize);
+    const bool sketched = state.checked(kSketchSection);
+    const QJsonObject start = state.object(kLineFrameStart);
+    const QString size = sketched ? QString() : state.choice(kLineFrameSize);
     const QString config = size.isEmpty() ? part.config : size;
     QJsonObject command{{QStringLiteral("cmd"), QStringLiteral("build_edit")},
                         {QStringLiteral("component"), lead->component},
@@ -6833,12 +6886,17 @@ CommandDef lineFrameCommand(const SharedPtr& shared, const CommandContext& conte
       command.insert(QStringLiteral("corners"), corners);
     }
     bool swapped = true;
-    if (!part.source.isEmpty() && part.source == lead->source) {
-      // The same component: its row, the profiles' option values kept.
-      if (size.isEmpty() || size == str(state.object(kLineFrameStart), "size")) {
+    if (sketched ? part.section == start.value(QStringLiteral("section")).toObject()
+                 : !part.source.isEmpty() && part.source == lead->source) {
+      // The same component: its row, the profiles' option values kept. The
+      // same sketch region has no other row.
+      if (size.isEmpty() || size == str(start, "size")) {
         if (corners.isEmpty()) {
-          return Built::failure(
-              QObject::tr("The frame's profiles are of this component, size and corners: choose another."), kPart);
+          // The frame as it is, also when the panel opens: it waits for a
+          // change, no failure (mitcad#6447).
+          return Built::asking(
+              QObject::tr("The frame's profiles are of this component, size and corners: choose another."),
+              sketched ? kSectionPick : kPart);
         }
         swapped = false; // the corners alone
       } else {
@@ -7537,7 +7595,7 @@ CommandDef connectorCommand(const SharedPtr& shared, DocumentHost& host, const C
     }
     for (const QString& reason : refused) {
       lines << QStringLiteral("<span style=\"color: %1\">%2</span>")
-                   .arg(themeColor(ColorRole::TextSecondary).name(), reason.toHtmlEscaped());
+                   .arg(themeColor(quietTextRole()).name(), reason.toHtmlEscaped());
     }
     QString preview;
     Part part;
@@ -7630,9 +7688,15 @@ CommandDef connectorCommand(const SharedPtr& shared, DocumentHost& host, const C
                      .arg(size.value(QStringLiteral("diameter")).toDouble(), 0, 'g', 3)
                      .arg(size.value(QStringLiteral("length")).toDouble(), 0, 'g', 4);
       }
+      // The fasteners that touch (mitcad#3655) are the panel's message, with
+      // their places.
+      result.notices = build::clashNotices(answer);
+      const QStringList clashing = build::noticeTexts(result.notices);
       for (const QString& warning : warningsOf(answer)) {
-        lines << QStringLiteral("<span style=\"color: %1\">%2</span>")
-                     .arg(warningColor().name(), warning.toHtmlEscaped());
+        if (!clashing.contains(warning)) {
+          lines << QStringLiteral("<span style=\"color: %1\">%2</span>")
+                       .arg(warningColor().name(), warning.toHtmlEscaped());
+        }
       }
       // The holes it machines: {component, at, point, diameter, depth, thread}.
       for (const QJsonValue& value : answer.value(QStringLiteral("machining")).toArray()) {
@@ -7739,8 +7803,10 @@ CommandDef connectorCommand(const SharedPtr& shared, DocumentHost& host, const C
     if (!host.runModelCommand(command, &result)) {
       return false;
     }
-    // A timber junction's warnings (embedment, edge distances; mitcad#478).
-    const QStringList warnings = isWoodJunction(junction) ? warningsOf(result) : QStringList();
+    // A timber junction's warnings (embedment, edge distances; mitcad#478),
+    // a slot connector's fasteners that touch (mitcad#3655).
+    const QJsonArray clashes = build::clashNotices(result);
+    const QStringList warnings = isWoodJunction(junction) ? warningsOf(result) : build::noticeTexts(clashes);
     if (joint) {
       // Joinery (mitcad#478): the members cut, no part made.
       qInfo().noquote() << QStringLiteral("Connected %1 at junction %2 (%3): %4 cut(s)%5")
@@ -7757,7 +7823,7 @@ CommandDef connectorCommand(const SharedPtr& shared, DocumentHost& host, const C
                                .arg(warnings.isEmpty() ? QString() : QStringLiteral("; ") + warnings.join(QStringLiteral("; ")));
     }
     if (!warnings.isEmpty()) {
-      host.showStatus(warnings.join(QLatin1Char(' ')), NoticeLevel::Warning);
+      host.showPlacedStatus(warnings.join(QLatin1Char(' ')), NoticeLevel::Warning, noticePlaces(clashes));
     }
     state.setItems(QStringLiteral("at"), {});
     shared->catalog.refresh(QStringLiteral("connector"), model);
@@ -7880,8 +7946,8 @@ CommandDef fastenersCommand(const SharedPtr& shared, DocumentHost& host, const C
                       false)
           .withTooltip(QObject::tr("A connector, or one of its nuts or screws")),
       checkInput(QStringLiteral("with"), QObject::tr("With Nuts and Screws"), true)
-          .withTooltip(QObject::tr("Off: they are taken off. On for a connector without them: it is connected again "
-                                   "with them")),
+          .withTooltip(QObject::tr("Off: they are taken off. On for a connector without them: they are put "
+                                   "into it again")),
       choiceInput(kFastener, QObject::tr("Fastener"), {}, QString())
           .withChoices([shared](const CommandState& state) {
             Choices choices;
@@ -7940,26 +8006,11 @@ CommandDef fastenersCommand(const SharedPtr& shared, DocumentHost& host, const C
         }
       }
     } else if (groups.isEmpty()) {
-      // Connected again, with them, where it is.
-      QString junction;
-      for (const QJsonValue& value : build::junctions(model)) {
-        if (value.toObject().value(QStringLiteral("connectors")).toArray().contains(connector->component)) {
-          junction = str(value.toObject(), "id");
-        }
-      }
-      if (junction.isEmpty() || connector->source.isEmpty()) {
-        host.showStatus(QObject::tr("%1 is at no junction to connect again.").arg(connector->shownName()), NoticeLevel::Error);
-        return false;
-      }
-      QJsonObject part{{QStringLiteral("source"), connector->source}};
-      if (!connector->config.isEmpty()) {
-        part.insert(QStringLiteral("config"), connector->config);
-      }
-      commands.append(QJsonObject{{QStringLiteral("cmd"), QStringLiteral("build_remove")},
-                                  {QStringLiteral("component"), connector->component}});
-      commands.append(QJsonObject{{QStringLiteral("cmd"), QStringLiteral("build_connect")},
-                                  {kJunction, junction},
-                                  {QStringLiteral("part"), part},
+      // Put into the connector where it stands (mitcad#6316): removed and
+      // connected again, it would lose its source when nothing else uses
+      // it, and its Flip and Slot.
+      commands.append(QJsonObject{{QStringLiteral("cmd"), QStringLiteral("build_edit")},
+                                  {QStringLiteral("component"), connector->component},
                                   {QStringLiteral("fasteners"), true}});
     } else {
       const QString size = state.choice(kSize);
@@ -7975,10 +8026,14 @@ CommandDef fastenersCommand(const SharedPtr& shared, DocumentHost& host, const C
       return true; // nothing to change
     }
     const QString label = QObject::tr("Fasteners of %1").arg(connector->shownName());
-    if (!host.runModelCommands(commands, label)) {
+    if (!host.runNamedModelCommands(commands, label)) {
       return false;
     }
     qInfo().noquote() << QStringLiteral("%1: %2 command(s)").arg(label).arg(commands.size());
+    // Its fasteners that touch where they are now (mitcad#6316).
+    if (state.checked(QStringLiteral("with"))) {
+      build::warnOfClashes(host, model, QStringList{connector->component});
+    }
     return true;
   };
   return def;
@@ -8269,7 +8324,8 @@ CommandDef swapFastenerCommand(const SharedPtr& shared, DocumentHost& host, cons
                               &result)) {
       return false;
     }
-    // The warnings of the new size (embedment, edges, ends).
+    // The warnings of the new size (embedment, edges, ends; a connector's
+    // fasteners that touch, with their places, mitcad#6316).
     const QStringList warnings = warningsOf(result);
     QStringList sizes;
     for (const QJsonValue& value : result.value(QStringLiteral("sizes")).toArray()) {
@@ -8284,10 +8340,11 @@ CommandDef swapFastenerCommand(const SharedPtr& shared, DocumentHost& host, cons
                                   sizes.isEmpty() ? QString() : QStringLiteral(" (%1)").arg(sizes.join(QStringLiteral(", "))),
                                   warnings.isEmpty() ? QString() : QStringLiteral("; ") + warnings.join(QStringLiteral("; ")));
     if (!warnings.isEmpty()) {
-      host.showStatus(warnings.join(QLatin1Char(' ')), NoticeLevel::Warning);
+      host.showPlacedStatus(warnings.join(QLatin1Char(' ')), NoticeLevel::Warning,
+                            noticePlaces(build::clashNotices(result)));
     }
-    logTimberSeating(model);
     shared->refreshDesign(model);
+    logTimberSeating(*shared);
     shared->catalog.refresh(kWoodRole, model);
     return true;
   };
@@ -8792,7 +8849,8 @@ CommandDef endsCommand(DocumentHost& host, const CommandContext& context) {
   // The panel stays for the next end, its Joint as chosen (mitcad#2200).
   def.repeats = true;
   // The ends' A and B labels (mitcad#1940): every profile's while the
-  // panel is open, the chosen end's marked.
+  // panel is open, the picked one's as End A and End B (mitcad#6293), the
+  // chosen end's marked.
   def.previewMarkers = markersOf;
   def.inspect = [](const CommandState& state, const CommandContext& model) {
     Inspection result;
@@ -8806,8 +8864,11 @@ CommandDef endsCommand(DocumentHost& host, const CommandContext& context) {
       if (!point) {
         continue;
       }
-      const QString label = str(end, "end").toUpper();
-      const bool chosen = str(end, "component") == picked && str(end, "end") == state.choice(QStringLiteral("end"));
+      // The picked component's by the End choice's names (mitcad#6293), the
+      // others' by their letters.
+      const bool own = !picked.isEmpty() && str(end, "component") == picked;
+      const QString label = own ? build::endLabel(str(end, "end")) : str(end, "end").toUpper();
+      const bool chosen = own && str(end, "end") == state.choice(QStringLiteral("end"));
       markers.append(marker(chosen ? QStringLiteral("> %1").arg(label) : label, *point));
     }
     result.report = {{QStringLiteral("markers"), markers}};
@@ -9116,6 +9177,14 @@ CommandDef turnCommand(DocumentHost& host, const CommandContext& context, bool r
                                  .arg(rotateDegrees(part))
                                  .arg(quarterOn(part));
       }
+    } else {
+      // A flipped connector's fasteners are placed anew: those that touch
+      // once every part is flipped (mitcad#6316).
+      QStringList flipped;
+      for (const BuildPart& part : parts) {
+        flipped << part.component;
+      }
+      build::warnOfClashes(host, model, flipped);
     }
     return true;
   };
@@ -9294,6 +9363,8 @@ CommandDef placementCommand(DocumentHost& host, const CommandContext& context) {
       textInput(kPlacementMaxLoaded, kPlacementMaxLoaded).withVisible([](const CommandState&) { return false; }),
   };
   def.enabled = [&context] { return build::hasBuildParts(context); };
+  // The ends From names, of what the component is on (mitcad#6293).
+  def.previewMarkers = markersOf;
   def.inspect = [](const CommandState& state, const CommandContext& model) {
     Inspection result;
     const QVector<BuildPart> parts = build::partsOf(state.items(kPart), model);
@@ -9324,6 +9395,7 @@ CommandDef placementCommand(DocumentHost& host, const CommandContext& context) {
       result.log = QStringLiteral("%1 is not on a side, a rail, a plane or a face").arg(part.component);
       return result;
     }
+    result.report = {{QStringLiteral("markers"), build::fromEndMarkers(part.raw.value(QStringLiteral("from_ends")))}};
     // The choice's label in the interface language, as the panel shows it.
     const QString from = cmd::shownLabel(kSideFroms, state.choice(kPlacementFrom));
     const bool keeps = placementKeepsPlace(state);

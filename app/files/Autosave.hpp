@@ -18,6 +18,7 @@ class QJsonObject;
 namespace mitcad {
 
 struct GeneralSettings;
+class RecoveryFiles;
 
 // Autosave (P8): a modified document is written now and then to the
 // recovery folder (recoveryDirectory(): the user's local application data,
@@ -70,6 +71,12 @@ struct GeneralSettings;
 // (recovered()): the earlier session's files stay, under the lock this
 // session took of them, until this session has written the document, or it
 // is saved or replaced.
+//
+// After each finished change the window also gives the manager the model's
+// state (holdState, mitcad#5863): a copy of the definition any thread can
+// write. Where the document cannot be written now (a job has it, a preview
+// is in it), and where the window does not answer, the recovery copy is
+// written from that state (RecoveryFiles.hpp).
 class AutosaveManager : public QObject {
   Q_OBJECT
 
@@ -78,12 +85,23 @@ public:
   struct State {
     bool modified = false;
     quint64 revision = 0;
+    // Where an open edit puts the timeline marker back, -1 for none
+    // (holdState only).
+    int marker = -1;
   };
   // What is written.
   struct Snapshot {
     QByteArray design;  // the design file
     QString name;       // the window's name of the document
     QString path;       // the file it was opened from or saved to, or empty
+  };
+
+  // The state holdState keeps: as Snapshot, its design file made later, on
+  // the thread that writes it.
+  struct Finished {
+    std::function<QByteArray()> design;
+    QString name;
+    QString path;
   };
 
   explicit AutosaveManager(QObject* parent = nullptr);
@@ -96,8 +114,14 @@ public:
   // The window answers these on the UI thread when the timer asks. Why the
   // document cannot be written now ("busy": a job computes it), or empty.
   std::function<QString()> blocked;
+  // Optional: whether work that would have to stop for the timer's write
+  // runs now (the selection card's reads, mitcad#6488). The timer tries
+  // again soon and stops nothing for it; writeNow and holdState go on.
+  std::function<bool()> waits;
   std::function<State()> state;
   std::function<Snapshot()> snapshot;
+  // Optional: the document's state now, for holdState.
+  std::function<Finished()> finished;
   // Optional: takes the results to store with a snapshot and returns what
   // writes them (on the manager's thread; its answer is the result store's
   // report as JSON), or nothing when there are none.
@@ -126,12 +150,22 @@ public:
   // The user's session ends (mitcad#5442, framework/SessionEnd.hpp): the
   // document is written now, on this thread, in the recovery folder's
   // usual format, also with autosave off; nothing when it is as on disk or
-  // already written at its revision, and nothing new while `blocked` says
-  // why not (what was written last stays). `keep`: the session's files stay
-  // after this manager ends (the next start offers them); its lock goes.
-  // True when the folder holds the document's latest revision or it is
-  // not modified.
+  // already written at its revision. While `blocked` says why not, the last
+  // finished state held is written instead (holdState). `keep`: the
+  // session's files stay after this manager ends (the next start offers
+  // them); its lock goes. True when the folder holds the document's latest
+  // revision (while blocked: its last finished state) or it is not
+  // modified.
   bool writeNow(bool keep);
+
+  // A change of the document is finished (mitcad#5863): its state is kept
+  // in memory for a copy that must be written while the document cannot be
+  // read. `now` is the document's; nothing while `blocked` says why not
+  // (the state before stays), and nothing again for the state held.
+  void holdState(const State& now);
+  // Whether the last finished state held is in the recovery folder, or
+  // there is none with changes.
+  bool copyCurrent() const;
 
   // The digest of the document's file as opened or last saved; kept with
   // autosave off too, as Save compares the file with it (mitcad#5170).
@@ -147,20 +181,20 @@ signals:
 private:
   void tick();
   void retryLater();
-  bool lock();
   void discard();
   // The recovered document's earlier files go: written here, saved or
   // replaced, there is nothing of it left to recover from them.
   void releaseRecovered();
-  void written(quint64 generation, quint64 revision, bool ok);
-  QString filePath(const char* suffix) const;
+  void written(quint64 generation, bool ok);
   // The metadata of a generation (Autosave.hpp's list, without what
   // publishAutosave adds).
-  QJsonObject aboutOf(const Snapshot& taken, quint64 revision) const;
+  QJsonObject aboutOf(const QString& name, const QString& path, quint64 revision) const;
 
   QString m_directory;
   QString m_session;
-  std::unique_ptr<QLockFile> m_lock;
+  // The session's lock and files, what is written of this document, and
+  // the finished state held; written by other threads too.
+  std::shared_ptr<RecoveryFiles> m_files;
   QTimer m_timer;
   QTimer m_retry;
   // One write at a time, off the UI thread.
@@ -168,12 +202,7 @@ private:
   bool m_applied = false; // settings were applied once
   bool m_enabled = false;
   QString m_baseDigest;
-  // What is on disk of this document: the revision last written, and the
-  // name it was written as (both empty when nothing is).
-  std::optional<quint64> m_written;
-  QString m_writtenName;
   bool m_writing = false;
-  bool m_haveFiles = false;
   // The session ended (writeNow's keep): the files stay for recovery.
   bool m_keep = false;
   // Counts the documents' turns: a write that comes back for an earlier

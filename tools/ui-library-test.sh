@@ -44,7 +44,7 @@
 #   9. The Standard filter (mitcad#949): Standard = DIN 912 on the socket
 #      head cap screw narrows its lengths (M6x8 offered, the non-standard
 #      M6x6 not), and the part inserted is named DIN 912 M6x8. The fields
-#      of Version, Standard, Supplier, Size and Length start at one x (one
+#      of Version, Standard, Supplier, Size, Length and Material start at one x (one
 #      label column, mitcad#1007; Components in This Design's too, in part 4).
 #  10. The suppliers' shops (mitcad#950): Preferences > Suppliers, Region
 #      Finland and Würth's shop checked; Insert from Library's Supplier
@@ -201,6 +201,7 @@ ui_expect_new "Library fetched: library Mitcad parts (mitcad-parts) from $LIB; v
   "the parts library fetched" 30
 ui_expect_new "Library fetched: library Test brackets (test-brackets) from $OTHER" "the brackets fetched" 30
 ui_expect_new "Library fetch of 2 source(s): 0 failed" "no failures"
+ui_library_fetched '^Insert from Library$'
 ui_expect_new "Library browser selected mitcad-parts/" "the results list the library's parts"
 tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -qE "^Library search '': [1-9][0-9]* components" ||
   ui_fail "no components listed after Update"
@@ -285,7 +286,7 @@ ui_mark
 ui_step "Components in This Design again"      ui_command "Components in This Design"
 ui_focus_dialog '^Components in This Design$'
 ui_expect_new "Library fields at x: Version " "Components in This Design logs where its fields start"
-check_field_edges "Version, Standard, Supplier, Size, Length" \
+check_field_edges "Version, Standard, Supplier, Size, Length, Material" \
   "Components in This Design: Version, the filters and the size's fields line up (mitcad#1007)"
 ui_step "size M6 x 20"                     eval 'ui_key alt+v; ui_sync; ui_key Tab; xdotool type --delay 80 "M6";
   ui_sync; ui_key Tab; xdotool type --delay 80 "20"'
@@ -506,8 +507,10 @@ ui_step "Slot profile's Screws (Alt+O, Slot, Down)" \
 ui_expect_new "Part picker group Slot profile/Screws: 1 parts, first test-wood/slot-screw" \
   "the slot screw in Slot profile"
 ui_mark
-ui_step "General fasteners' Screws (Alt+O, General, Down)" \
-  eval 'ui_key alt+o; ui_sync; ui_type_ahead "General"; ui_sync; ui_key Down'
+# One letter, the only group with it: an N typed 400 ms after the G would
+# choose Nuts.
+ui_step "General fasteners' Screws (Alt+O, G, Down)" \
+  eval 'ui_key alt+o; ui_sync; ui_type_ahead "G"; ui_sync; ui_key Down'
 ui_expect_new "Part picker group General fasteners/Screws: 2 parts" "the slot screw there too, beside the ISO screw"
 ui_mark
 ui_step "search slot screw"                eval 'ui_key alt+s; ui_sync; xdotool type --delay 40 "slot screw"'
@@ -555,16 +558,21 @@ ui_mark
 ui_step "search 4762"                      eval 'ui_key alt+s; ui_sync; xdotool type --delay 40 "4762"'
 ui_expect_new "Library browser selected mitcad-parts/iso4762: version v1.1.0 (" "the socket head cap screw"
 ui_mark
-ui_step "Standard DIN 912 (Alt+D)"         eval 'ui_key alt+d; ui_sync; ui_type_ahead "DIN"'
+# One letter: the D alone chooses DIN 912 and narrows the rows. When that
+# takes longer than Qt's 400 ms (a loaded machine), an I typed after it is
+# a search of its own and chooses ISO 4762.
+ui_step "Standard DIN 912 (Alt+D, D)"      eval 'ui_key alt+d; ui_sync; ui_type_ahead "D"'
 ui_expect_new "Library filter: Standard DIN 912, Supplier All: " "the Standard filter narrows the rows"
 # One label column (mitcad#1007): the fields of Version, the filters and the
 # size start at one x.
 ui_expect_new "Library fields at x: Version " "the browser logs where its fields start"
-check_field_edges "Version, Standard, Supplier, Size, Length" "Version, Standard, Supplier, Size and Length line up"
+check_field_edges "Version, Standard, Supplier, Size, Length, Material" \
+  "Version, Standard, Supplier, Size, Length and Material line up"
 ui_mark
-# Size M6: the field before Length, which is before Linked.
-ui_step "size M6 (Alt+L, Shift+Tab twice)" eval 'ui_key alt+l; ui_sync; ui_key shift+Tab; ui_sync; ui_key shift+Tab;
-  ui_sync; xdotool type --delay 80 "M6"'
+# Size M6: the field before Length, which is before Material (mitcad#6242),
+# which is before Linked.
+ui_step "size M6 (Alt+L, Shift+Tab three times)" eval 'ui_key alt+l; ui_sync; ui_key shift+Tab; ui_sync;
+  ui_key shift+Tab; ui_sync; ui_key shift+Tab; ui_sync; xdotool type --delay 80 "M6"'
 ui_expect_new "Library Length choices (Standard DIN 912, Supplier All): " "the lengths of M6 narrowed"
 LENGTHS=$(grep "^Library Length choices (Standard DIN 912, Supplier All): " "$UI_LOG" | tail -1 | sed 's/^.*): //')
 [[ ", $LENGTHS, " == *", 8, "* ]] || ui_fail "DIN 912's M6x8 is not offered: '$LENGTHS'"
@@ -587,6 +595,11 @@ echo "--- 10. The suppliers' shops (mitcad#950)"
 ui_mark
 ui_step "Preferences: Suppliers (command search)" ui_command "Preferences: Suppliers"
 ui_focus_dialog '^Preferences$'
+# The regions MitCad knows shops in, by name (mitcad#6167).
+ui_expect_new "Preferences: supplier regions None, Australia, " "the Region box lists the regions"
+REGIONS=$(grep "^Preferences: supplier regions " "$UI_LOG" | tail -1)
+[[ $REGIONS == *", Finland, "*", Netherlands, "*", United Kingdom"* ]] || ui_fail "regions missing: '$REGIONS'"
+echo "ok   $REGIONS"
 ui_step "Region Finland (Alt+R, F)"         eval 'ui_key alt+r; ui_sync; ui_type_ahead "F"'
 ui_step "check the first shop (Alt+S, Space)" eval 'ui_key alt+s; ui_sync; ui_key space'
 # Return from the Region box: the dialog's OK (the list would take it).
@@ -613,7 +626,7 @@ LINKED=$(grep " articles linked in FI$" "$UI_LOG" | tail -1)
 echo "ok   $LINKED"
 # Würth's articles first (the filter's); the first one's part number.
 ui_step "its part number (Right), Open Link (Alt+L)" eval 'ui_key Right; ui_sync; ui_key alt+l'
-ui_expect_new "Supplier link opened: https://eshop.wurth.fi/product/0084" "the part number opens the product in the shop"
+ui_expect_new "Supplier link opened: https://eshop.wurth.fi/product/0083" "the part number opens the product in the shop"
 LINK=$(grep "^Supplier link opened: " "$UI_LOG" | tail -1)
 [[ $LINK == *"%20"*".sku/fi/FI/EUR/" ]] || ui_fail "not the shop's product address: '$LINK'"
 echo "ok   $LINK"

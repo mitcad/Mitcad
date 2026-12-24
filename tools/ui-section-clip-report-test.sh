@@ -13,7 +13,8 @@
 # Analysis folder's row its warning style and tooltip; hiding the analysis
 # withdraws both; the Section Analysis panel's section reports it too, and
 # its plane past the body gives the panel's status line text; an analysis
-# whose plane cuts no shown body says so in its row's tooltip.
+# whose plane cuts no shown body says so in its row's tooltip; at a sketch's
+# plane the warning names the palette's Above Sketch (mitcad#6421).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-section-clip-report-test.sh
@@ -25,7 +26,7 @@ cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
 work=$(mktemp -d "$root/build/ui-section-clip-report.XXXXXX")
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
-export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=100
+export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/section-clip-report.mitcad-ui
 export MITCAD_TEST_SECTION_CLIP_FAIL=F2.b0
 "$cli" run "$here/ui-scripts/section-clip-report.json" --save "$work/clip-report.mitcad" || exit 1

@@ -96,4 +96,32 @@ bool loftPanelEdits(const QJsonObject& feature, LoftPanel panel);
 // the centre line, numbered as the panel lists them.
 QString loftEditBlocker(const QJsonObject& feature, LoftPanel panel, const LoftInputChecks& checks);
 
+// --- Inputs the panel cannot show, kept as saved (mitcad#4669)
+//
+// Since mitcad#4669 such an input no longer blocks the edit: it is listed
+// in its control as a kept pick (keptInputItem, framework/Selection.hpp),
+// "Fixed path, kept as saved", which the user keeps, removes, or replaces
+// by picking new geometry; the loft is written with it as saved while it
+// stays alone in its input. Editing the loft never drops it silently.
+
+// What a saved section the panel cannot show is, for its kept pick's
+// words: "fixed_point" (a point given as coordinates, or one the panel
+// cannot pick), "profile_curves", "curves" (sketch curves or a chain of
+// edges), else "section".
+QString keptSectionWhat(const QJsonObject& section);
+// What a saved rail or centre line the panel cannot show is: "fixed_path"
+// (a line, a helix, fixed curves), else "curves".
+QString keptPathWhat(const QJsonValue& path);
+// The kept pick of a saved section the panel cannot show.
+SelectionItem keptSection(const QJsonObject& section);
+// The kept pick of a saved rail or centre line the panel cannot show.
+SelectionItem keptPath(const QJsonValue& path);
+// The saved value of a path input's picks while they are its kept pick
+// alone; undefined while they hold picks of geometry (which replace it) or
+// nothing.
+QJsonValue keptAlone(const Selection& picks);
+// The picks without kept ones: what a path written from picks takes once
+// new geometry is picked beside the kept pick.
+Selection withoutKept(const Selection& picks);
+
 } // namespace mitcad::cmd

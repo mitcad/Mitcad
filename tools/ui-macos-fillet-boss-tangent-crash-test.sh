@@ -21,7 +21,6 @@ fi
 ui_init "$1" "${3:-ui-macos-fillet-boss-tangent-crash}"
 UI_TIMEOUT=600
 export MITCAD_TEST_WORK=$UI_OUT/files
-export MITCAD_TEST_STEP_MS=100
 export MITCAD_NO_UPDATE_CHECK=1
 mkdir -p "$MITCAD_TEST_WORK"
 design=$MITCAD_TEST_WORK/fillet-boss-tangent-crash.mitcad

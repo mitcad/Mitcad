@@ -1,0 +1,62 @@
+# SPDX-License-Identifier: MIT
+# The Simulate workspace's Find Bolts (mitcad#3355, app/COMMANDS.md "The Simulate
+# workspace: Find Bolts"), the input script of tools/ui-simulate-bolts-test.sh, on
+# tools/ui-scripts/simulate-bolts.json (two plates with a clearance hole and
+# a library screw ISO 4762 M5x20 through them):
+#
+#   1. New Study of the three bodies: Static1;
+#   2. Find Bolts: the screw proposed as Bolt1 with its size M5x20;
+#   3. the screw's component folded in the Browser, so that the study's rows
+#      are in sight; Bolt1 opened in the Bolt Preload panel by a double click
+#      and kept by OK: found again, it is still the found bolt;
+#   4. Bolt1 suppressed from its menu, back on Undo.
+wait-idle
+command view.fit
+wait-idle
+
+# 1. A study of the three bodies.
+mark
+# The Simulate workspace (mitcad#5712) and its Static tab, the study's type.
+workspace SIMULATE
+click-logged '^Ribbon tab SIMULATE_STATIC at '
+wait-log '^Ribbon tab shown: SIMULATE_STATIC$'
+mark
+key Escape
+wait-idle
+command simulate.new_study
+wait-log '^Command New Study started'
+key Return
+wait-log '^Simulation study added: Static1$'
+
+# 2. Find Bolts: the library screw through both plates.
+mark
+command simulate.find_bolts
+wait-log '^Simulation bolts of Static1: 1 found \[Bolt1 M5x20\]$' 60
+wait-log '^Browser simulation: Static1 \[.*Bolt1 bolt\] not ready$'
+
+# 3. Bolt1 in its panel, kept by OK: still the found bolt. The screw's
+# component is folded first: with its rows open (its Joints folder has the
+# library's mounts) Bolt1's row is below the Browser's list.
+wait-idle
+mark
+click-logged '^Browser arrow Root/ISO 4762 M5x20:1 at '
+wait-log '^Browser Root/Simulation Studies/Static1/Bolt1 at '
+wait-idle
+mark
+dblclick-logged '^Browser Root/Simulation Studies/Static1/Bolt1 at '
+wait-log '^Editing simulation bolt Bolt1 with Bolt Preload'
+key Return
+wait-log '^Simulation bolt edited in Static1: Bolt1 body force$'
+mark
+command simulate.find_bolts
+wait-log '^Simulation bolts of Static1: 1 found \[Bolt1 M5x20\]$' 60
+
+# 4. Suppressed from its menu, back on Undo.
+mark
+context-menu-logged '^Browser Root/Simulation Studies/Static1/Bolt1 at ' 'Suppress'
+wait-log '^Simulation bolt Bolt1 of Static1 suppressed$'
+wait-log '^Browser simulation: Static1 \[.*Bolt1 bolt suppressed\] not ready$'
+mark
+command edit.undo
+wait-log '^Browser simulation: Static1 \[.*Bolt1 bolt\] not ready$'
+expect-never 'TestDriver: FAIL|Simulation study refused|Simulation bolt refused|Simulation bolts of Static1: 0 found'

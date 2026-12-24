@@ -15,6 +15,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::concurrency;
 use crate::corpus::{self, FileRun};
+use crate::options;
 
 /// The runs kept per test.
 pub const KEPT_RUNS: usize = 5;
@@ -230,6 +231,37 @@ pub fn kind_defaults(kind: Kind, base: &Defaults) -> Defaults {
             ..*base
         },
         Kind::Other => *base,
+    }
+}
+
+/// The peak memory a test declares in its ctest ENVIRONMENT, a size as the
+/// runner's options take it (`MITCAD_TEST_PEAK=3600M`, mitcad#6052).
+pub const DECLARED_PEAK: &str = "MITCAD_TEST_PEAK";
+
+/// The peak memory a test's ENVIRONMENT declares (`DECLARED_PEAK`), bytes;
+/// None without one or with one that is no size. A test needs it when its
+/// peak is near `schedule::LIMIT_FLOOR` or above it: the first run of a
+/// new name has no history to take its hard limit from. The first
+/// `cli.f3d_reported_spring_generator_sizes`, a part of a test that peaks
+/// at 3.4 GiB, ran under 4 GiB, where the import cut an item short.
+pub fn declared_peak(environment: &[String]) -> Option<u64> {
+    environment.iter().find_map(|entry| {
+        let size = entry.strip_prefix(DECLARED_PEAK)?.strip_prefix('=')?;
+        options::parse_size(size).ok()
+    })
+}
+
+/// The prediction of a test that declares its peak (`declared_peak`):
+/// while it has no history, at least that memory; once it has some, its
+/// own runs count alone.
+pub fn with_declared_peak(prediction: Prediction, declared: Option<u64>) -> Prediction {
+    match declared {
+        Some(peak) if !prediction.known => Prediction {
+            memory: prediction.memory.max(peak),
+            memory_raw: prediction.memory_raw.max(peak),
+            ..prediction
+        },
+        _ => prediction,
     }
 }
 
@@ -783,6 +815,31 @@ mod tests {
         assert_eq!(borrow(guess, &[]), guess);
         let own = sibling(99.0, 50.0);
         assert_eq!(borrow(own, &siblings), own);
+    }
+
+    #[test]
+    fn a_new_test_is_predicted_at_its_declared_peak() {
+        let declared = |entry: &str| declared_peak(&["LANG=C".to_owned(), entry.to_owned()]);
+        assert_eq!(declared("MITCAD_TEST_PEAK=3600M"), Some(3600 << 20));
+        assert_eq!(declared("MITCAD_TEST_PEAK=much"), None);
+        assert_eq!(declared("MITCAD_TEST_PEAKS=1G"), None);
+        assert_eq!(declared_peak(&[]), None);
+
+        // Without a history: at least the declared peak, the rest as
+        // guessed; a smaller one than the guess changes nothing.
+        let peak = Some(5 << 30);
+        let guess = predict(&[], 0.0, &DEFAULTS);
+        let new = with_declared_peak(guess, peak);
+        assert_eq!((new.memory, new.memory_raw), (5 << 30, 5 << 30));
+        assert_eq!((new.wall, new.cores), (guess.wall, guess.cores));
+        assert!(!new.known);
+        assert_eq!(with_declared_peak(guess, Some(1 << 30)), guess);
+        assert_eq!(with_declared_peak(guess, None), guess);
+
+        // Its own runs replace it.
+        let runs = [run(ResultKind::Passed, 9.0, 9.0, 700.0)];
+        let known = predict(&runs, 0.0, &DEFAULTS);
+        assert_eq!(with_declared_peak(known, peak), known);
     }
 
     #[test]

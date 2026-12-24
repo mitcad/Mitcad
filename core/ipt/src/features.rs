@@ -857,10 +857,16 @@ pub const ENUM_SHELL: [u8; 16] = type_id("e469a1b3d111382960008cb801f31bb0");
 pub const FACES: [u8; 16] = type_id("f1b2bc24d01121dd0008d0bc0663dc09");
 
 /// A shell: slots 0 its direction (`e469a1b3…`: 0 inside), 1 the faces it
-/// removes (their topological names, not decoded: the import finds them
-/// with the history; their number is given), 3 the thickness, 9 its body
-/// *(seen: every shell of the test files, inside, with no face or one)*.
-pub fn shell(cx: &Context, record: usize) -> Result<Translated, String> {
+/// removes (face items, found by their names in the history state before
+/// it; when a name does not lead to a face, the import finds the faces with
+/// the history from their number), 3 the thickness, 9 its body *(seen:
+/// every shell of the test files, inside, with no face or one, and a tube
+/// open at both ends, mitcad#6194)*.
+pub fn shell(
+    cx: &Context,
+    record: usize,
+    names: &crate::naming::Resolver,
+) -> Result<Translated, String> {
     let slots = cx.slots(record)?;
     let slot = |i: usize| slots.get(i).copied().flatten();
     let mut t = Translated::default();
@@ -873,18 +879,29 @@ pub fn shell(cx: &Context, record: usize) -> Result<Translated, String> {
     };
     let removed = cx
         .list(slot(1).filter(|&r| cx.dc.is(r, &FACES)))
-        .ok_or("its faces were not read")?
-        .len();
+        .ok_or("its faces were not read")?;
     let bodies = cx.body_references(slot(9), &BODIES);
     let [body] = &bodies[..] else {
         return Err(format!("{} bodies shelled", bodies.len()));
     };
-    t.detail = json!({"inputEntities": [body], side: thickness, "isTangentChain": false,
-                      "shellType": "SharpOffsetShellType", "_ipt_removed_faces": removed});
-    if removed > 0 {
-        t.notes
-            .push("the faces it removes are found with the history".to_owned());
+    let mut inputs = vec![body.clone()];
+    if !removed.is_empty() {
+        match names.face_inputs(&removed, record) {
+            Ok(faces) => {
+                for fp in faces {
+                    inputs.push(
+                        serde_json::to_value(mitcad_dump::Reference::Face(Box::new(fp)))
+                            .map_err(|e| e.to_string())?,
+                    );
+                }
+            }
+            Err(e) => t.notes.push(format!(
+                "the faces it removes are found with the history: {e}"
+            )),
+        }
     }
+    t.detail = json!({"inputEntities": inputs, side: thickness, "isTangentChain": false,
+                      "shellType": "SharpOffsetShellType", "_ipt_removed_faces": removed.len()});
     Ok(t)
 }
 
@@ -972,6 +989,8 @@ pub(crate) fn profiles(
         if let Some(m) = m {
             p["area"] = json!(m.area);
             p["centroid"] = json!([m.centroid[0], m.centroid[1], 0.0]);
+            // The import takes the sketch's regions inside it (mitcad#6194).
+            p["_ipt_loops"] = json!(m.loops.iter().map(|l| thinned(l)).collect::<Vec<_>>());
         }
         p
     };
@@ -983,18 +1002,55 @@ pub(crate) fn profiles(
     }
 }
 
+/// A loop's points without those within 1 µm of the line between the ones
+/// kept beside them (cm; a circle is sampled with 720 points).
+fn thinned(points: &[[f64; 2]]) -> Vec<[f64; 2]> {
+    const TOLERANCE: f64 = 1e-4;
+    let off = |p: [f64; 2], a: [f64; 2], b: [f64; 2]| {
+        let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
+        let l2 = dx * dx + dy * dy;
+        let t = if l2 > 0.0 {
+            (((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l2).clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        (p[0] - a[0] - t * dx).hypot(p[1] - a[1] - t * dy)
+    };
+    let mut out: Vec<[f64; 2]> = Vec::new();
+    let mut last = 0;
+    for (i, &p) in points.iter().enumerate() {
+        let next = points.get(i + 1);
+        let keep = i == 0
+            || next.is_none_or(|&n| {
+                points[last + 1..=i]
+                    .iter()
+                    .any(|&q| off(q, points[last], n) > TOLERANCE)
+            });
+        if keep {
+            out.push(p);
+            last = i;
+        }
+    }
+    out
+}
+
 /// A hole: slots 0 form (0 drilled, 1 countersink, 2 counterbore, 3 spot
 /// face), 1 diameter, 2 depth, 3 counterbore or countersink diameter, 4
 /// counterbore depth, 5 countersink angle, 6 drill point angle, 8 its
 /// placement (a transform whose origin is the hole's start point, model
 /// coordinates), 9 extent (1 distance, 5 through all, 7 up to a face), 14
 /// the face it ends at (a face item, mitcad#2830), 16 its direction (the
-/// outward normal of the face it starts from) *(seen)*.
+/// normal of the plane it starts on, against which it is drilled), 17
+/// whether it is drilled the other way, along that normal, 20 the thread
+/// depth of a tapped hole, and in a taper pipe tapped one 22 its taper (the
+/// cone's full angle) and 23 the bore's diameter where the thread ends
+/// *(seen: 788 holes of a reported assembly, mitcad#6193)*.
 pub fn hole(
     cx: &Context,
     record: usize,
     sketch: Option<usize>,
     resolver: &crate::naming::Resolver,
+    items: &HashMap<usize, i64>,
 ) -> Result<Translated, String> {
     let slots = cx.slots(record)?;
     let slot = |i: usize| slots.get(i).copied().flatten();
@@ -1095,22 +1151,188 @@ pub fn hole(
     // The outward normal of the face the hole starts from, against which
     // it is drilled *(seen: every hole of the test files whose face the
     // history shows)*: the import takes the face through its points that
-    // faces this way (mitcad#2830).
+    // faces this way (mitcad#2830). A reversed hole (slot 17) is drilled
+    // along the stored normal (mitcad#6193: holes from a plane tangent to a
+    // ring whose normal points into it).
     if let Some(v) = cx.direction(slot(16)) {
-        d["_ipt_direction"] = json!(v);
+        let outward = if cx.boolean(slot(17)) == Some(true) {
+            v.map(|x| -x)
+        } else {
+            v
+        };
+        d["_ipt_direction"] = json!(outward);
+        // The plane it starts on: no face of the body need lie in it (a
+        // plane tangent to a shaft, or through its axis).
+        if let Some(plane) = slot(8)
+            .filter(|&r| cx.dc.is(r, &TRANSFORM))
+            .and_then(|r| crate::sketch::matrix(cx.dc, r).ok())
+            .and_then(|m| start_plane(cx, &m, items))
+        {
+            d["_ipt_start_plane"] = plane;
+        }
+    }
+    // A taper pipe tapped hole (slots 22 and 23, mitcad#6193): the bore is
+    // the thread's cone down to the thread depth, then the tap drill.
+    if let (Some(taper), Some(small)) = (slot(22), slot(23)) {
+        match taper_tapped(cx, record, taper, small, slot(20)) {
+            Some((info, depth)) => {
+                d["holeTapType"] = json!("TappedHoleTapType");
+                d["tappedHoleInfo"] = info;
+                d["thread"] = json!({"isModeled": false, "isFullLength": false,
+                    "threadLength": cx.parameter(Some(depth), &mut t.parameters)});
+            }
+            None => t
+                .notes
+                .push("its taper thread was not read: the bore is straight".to_owned()),
+        }
+    }
+    // A thread size whose context is the hole (`1f7e08a4…`, as a thread
+    // feature's) is not read into the hole: its diameter parameter is
+    // already the tap drill (mitcad#6020: the minor diameter D1 of its
+    // size, in the holes of a reported part), and whether it is tapped is
+    // not decoded. It is traced with the hole's slots, its decoded
+    // position and direction and its sketch's plane, for the bundle
+    // check's log.
+    trace_slots(cx, "hole", record, &slots);
+    if std::env::var_os("MITCAD_IMPORT_TRACE").is_some() {
+        let thread = thread_record(cx.dc, record)
+            .map(|s| format!("{} {} {} {:?}", s.designation, s.kind, s.class, s.numbers));
+        let plane = sketch
+            .and_then(|s| crate::sketch::sketch_matrix(cx.dc, s).ok())
+            .map(|m| {
+                let column = |c: usize| [m[0][c], m[1][c], m[2][c]];
+                (column(3), column(2))
+            });
+        eprintln!(
+            "import: ipt decoder: hole {record} at {} facing {} on its sketch's plane \
+             (origin, normal) {plane:?}, thread size {thread:?}",
+            d["_f3d_positions"], d["_ipt_direction"]
+        );
     }
     t.detail = d;
     Ok(t)
 }
 
+/// The plane a hole starts on, from its placement `m` (its origin on the
+/// plane, its z axis the plane's normal): an origin plane, the work plane of
+/// the timeline that lies in it (the first), else the plane where it is.
+fn start_plane(cx: &Context, m: &[[f64; 4]; 4], items: &HashMap<usize, i64>) -> Option<Value> {
+    let column = |c: usize| [m[0][c], m[1][c], m[2][c]];
+    let (origin, x) = (column(3), column(0));
+    let normal = unit_div(column(2))?;
+    let along = |v: [f64; 3]| v[0] * normal[0] + v[1] * normal[1] + v[2] * normal[2];
+    if along(origin).abs() < 1e-9
+        && let Some((_, name)) = [(2, "XY"), (1, "XZ"), (0, "YZ")]
+            .into_iter()
+            .find(|&(i, _)| (normal[i].abs() - 1.0).abs() < 1e-9)
+    {
+        return Some(json!({"kind": "construction_plane", "origin": name, "timeline_index": null}));
+    }
+    let work_plane = items
+        .iter()
+        .filter(|&(&record, _)| {
+            plane(cx.dc, record).is_some_and(|(o, px, py)| {
+                unit_div(cross(px, py)).is_some_and(|n| (along(n).abs() - 1.0).abs() < 1e-9)
+                    && along([origin[0] - o[0], origin[1] - o[1], origin[2] - o[2]]).abs() < 1e-7
+            })
+        })
+        .min_by_key(|&(_, &index)| index)
+        .and_then(|(&record, _)| plane_reference(cx, record, items));
+    Some(work_plane.unwrap_or_else(|| {
+        json!({"kind": "construction_plane", "origin": null, "timeline_index": null,
+               "geometry": {"type": "Plane", "origin": origin, "normal": normal,
+                            "uDirection": x}})
+    }))
+}
+
+/// A taper pipe tapped hole's thread as the dump's `tappedHoleInfo`, its
+/// taper from the hole's own sizes (`taper` its angle, `small` the bore's
+/// diameter where the thread ends, `depth` the thread depth), and the record
+/// of its depth. None when a size or the thread's record is not read.
+fn taper_tapped(
+    cx: &Context,
+    hole: usize,
+    taper: usize,
+    small: usize,
+    depth: Option<usize>,
+) -> Option<(Value, usize)> {
+    let value = |r: usize| {
+        cx.params
+            .by_record(r)
+            .map(|p| p.value)
+            .filter(|v| v.is_finite() && *v > 0.0)
+    };
+    let depth = depth?;
+    let (angle, small, length) = (value(taper)?, value(small)?, value(depth)?);
+    let thread = taper_thread(cx.dc, hole)?;
+    Some((
+        json!({"threadType": thread.kind, "threadDesignation": thread.designation,
+               "_f3d_taper": {"angle": angle, "length": length, "height": thread.height,
+                              "smallPitchDiameter": small + thread.height}}),
+        depth,
+    ))
+}
+
+/// A taper pipe thread's size (`efac69b2…`): its context is the hole.
+pub const TAPER_THREAD_SIZE: [u8; 16] = type_id("efac69b2d4115f956000c6a4cae1fbb0");
+
+/// A taper pipe thread's type, its designation (`1/8 - 27 NPT`) and its
+/// thread height (cm).
+struct TaperThread {
+    kind: String,
+    designation: String,
+    height: f64,
+}
+
+/// The number, among the texts after a taper thread's designation, of its
+/// thread height.
+const TAPER_HEIGHT: usize = 13;
+
+/// The taper pipe thread of the hole `feature` (`efac69b2…`, the hole its
+/// header's context): after the header a reference, then texts: the size,
+/// the pitch, the thread type (`NPT`) and an empty one, a u32, three empty
+/// texts, the designation, then its sizes in inches: the pipe's outside
+/// diameter, the threads per inch, the pitch diameters and lengths of its
+/// gauge planes, and fourteenth the thread height (0.8 pitches) *(seen: the
+/// holes of a reported assembly with slots 22 and 23, all NPT)*. Another
+/// type is not read: the unit of its sizes is not known.
+fn taper_thread(dc: &Definitions, feature: usize) -> Option<TaperThread> {
+    let record = dc
+        .of_type(&TAPER_THREAD_SIZE)
+        .find(|&r| dc.header(r).is_some_and(|h| h.context == Some(feature)))?;
+    let mut r = dc.body(record);
+    r.u32().ok()?;
+    r.text().ok()?;
+    r.text().ok()?;
+    let kind = r.text().ok()?;
+    if kind != "NPT" {
+        return None;
+    }
+    r.text().ok()?;
+    r.u32().ok()?;
+    for _ in 0..3 {
+        r.text().ok()?;
+    }
+    let designation = r.text().ok().filter(|t| !t.is_empty())?;
+    for _ in 0..TAPER_HEIGHT {
+        r.text().ok()?;
+    }
+    // (As the saving machine wrote it: a decimal comma is a decimal point.)
+    let height: f64 = r.text().ok()?.trim().replace(',', ".").parse().ok()?;
+    (height.is_finite() && height > 0.0).then_some(TaperThread {
+        kind,
+        designation,
+        height: height * 2.54,
+    })
+}
+
 /// A fillet: slot 0 the edge sets (`dae9481b…`, a list of `1641d6aa…`:
 /// the prefix, the edges, the radius, the selection and a boolean), 11 its
 /// form (0 edge fillet). The edges are named by the file's topological
-/// names, which are not decoded: the import finds them from the history
-/// state. The boolean was taken for the tangent chain option, but it reads
-/// false in every fillet of the test files while their history states
-/// show whole tangent chains rounded from edges inside them: the sets
-/// follow tangent chains (the dump's default).
+/// names ([`name_edges`]). The boolean was taken for the tangent chain
+/// option, but it reads false in every fillet of the test files while their
+/// history states show whole tangent chains rounded from edges inside them:
+/// the sets follow tangent chains (the dump's default).
 pub fn fillet(cx: &Context, record: usize) -> Result<Translated, String> {
     let slots = cx.slots(record)?;
     let slot = |i: usize| slots.get(i).copied().flatten();
@@ -1139,6 +1361,62 @@ pub fn fillet(cx: &Context, record: usize) -> Result<Translated, String> {
     }
     t.detail = json!({"edgeSets": edge_sets});
     Ok(t)
+}
+
+/// The records that hold the edges of a fillet's edge sets (each set's
+/// first reference) or of a chamfer's one set (its slot 0).
+pub(crate) fn edge_roots(cx: &Context, record: usize, round: bool) -> Result<Vec<usize>, String> {
+    let slot0 = cx.slots(record)?.first().copied().flatten();
+    Ok(if round {
+        cx.list(slot0.filter(|&r| cx.dc.is(r, &FILLET_SETS)))
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|&s| cx.dc.is(s, &FILLET_SET))
+            .filter_map(|s| cx.dc.fields(s).reference().ok().flatten())
+            .collect()
+    } else {
+        slot0.into_iter().collect()
+    })
+}
+
+/// Gives the edge sets of a fillet (`round`) or chamfer `t` the edges the
+/// file names, found in the history state the feature starts from
+/// (mitcad#6194). Nothing when any of them is not found: the import then
+/// finds the edges from what the history's next state lost, which it tries
+/// after the named ones too.
+pub fn name_edges(
+    cx: &Context,
+    record: usize,
+    round: bool,
+    names: &crate::naming::Resolver,
+    t: &mut Translated,
+) {
+    let named = edge_roots(cx, record, round).and_then(|roots| {
+        roots
+            .into_iter()
+            .map(|root| {
+                names
+                    .edge_inputs(root, record)?
+                    .into_iter()
+                    .map(|fp| {
+                        serde_json::to_value(mitcad_dump::Reference::Edge(Box::new(fp)))
+                            .map_err(|e| e.to_string())
+                    })
+                    .collect::<Result<Vec<Value>, String>>()
+            })
+            .collect::<Result<Vec<Vec<Value>>, String>>()
+    });
+    match (named, t.detail["edgeSets"].as_array_mut()) {
+        (Ok(named), Some(sets)) if named.len() == sets.len() => {
+            for (set, edges) in sets.iter_mut().zip(named) {
+                set["edges"] = json!(edges);
+            }
+        }
+        (Err(e), _) if std::env::var_os("MITCAD_IMPORT_TRACE").is_some() => {
+            eprintln!("import: record {record}: its edges by their names: {e}");
+        }
+        _ => {}
+    }
 }
 
 /// A chamfer: slot 0 its edges, 2 the distance, 3 the second distance, 4
@@ -1488,7 +1766,9 @@ fn inputs(items: &HashMap<usize, i64>, records: &[usize]) -> Result<Vec<Value>, 
 /// A rectangular pattern: the copied features; among its properties the
 /// counts (integer parameters), the spacings and the two directions
 /// (`7b4544a2…`: u32, a flip (boolean), a reference, u32, u16, u32, then
-/// a start point, a vector and an end point, f64 each) in that order.
+/// a start point, a vector and an end point, f64 each) in that order, then
+/// four booleans per direction, the last its symmetric setting
+/// ([`symmetric_settings`]).
 pub fn rectangular_pattern(
     cx: &Context,
     record: usize,
@@ -1502,6 +1782,30 @@ pub fn rectangular_pattern(
     let mut d = json!({"inputEntities": inputs(items, &copied)?,
                        "patternEntityType": "FeaturesPatternType",
                        "_ipt_compute": "undecoded"});
+    let symmetric = symmetric_settings(cx, &props);
+    match &symmetric {
+        Some(settings) => {
+            for (key, &setting) in ["isSymmetricInDirectionOne", "isSymmetricInDirectionTwo"]
+                .into_iter()
+                .zip(settings)
+            {
+                d[key] = json!(cx.boolean(Some(setting)) == Some(true));
+            }
+        }
+        // Booleans in a layout not seen: the import tries the directions
+        // reversed and symmetric (mitcad#6020).
+        None => {
+            d["_ipt_sense"] = json!("undecoded");
+            if std::env::var_os("MITCAD_IMPORT_TRACE").is_some() {
+                eprintln!(
+                    "import: ipt decoder: pattern {record}: its symmetric settings were not read"
+                );
+            }
+        }
+    }
+    let symmetric = symmetric.unwrap_or_default();
+    let traced: Vec<Option<usize>> = props.iter().copied().map(Some).collect();
+    trace_slots(cx, "pattern", record, &traced);
     let counts: Vec<usize> = props
         .iter()
         .copied()
@@ -1523,7 +1827,7 @@ pub fn rectangular_pattern(
         .filter(|&p| cx.dc.is(p, &PATTERN_DIRECTION))
         .collect();
     if directions.is_empty()
-        && let Some(read) = other_directions(cx, &props, &counts, &spacings)
+        && let Some(read) = other_directions(cx, &props, &counts, &spacings, &symmetric)
     {
         let directions = read.len();
         for (k, v) in read.into_iter().enumerate() {
@@ -1557,8 +1861,17 @@ pub fn rectangular_pattern(
             .find(|&&p| cx.dc.is(p, &PATTERN_SKIPPED))
             .map(|&p| skipped_elements(cx, p, one, two))
         {
-            Some(Some(ids)) => d["suppressedElementsIds"] = json!(ids),
-            Some(None) => t
+            // (Which element is the original of a symmetric direction, and
+            // so how the others are numbered, is not known: none seen.)
+            Some(Some(ids))
+                if ids.is_empty()
+                    || symmetric
+                        .iter()
+                        .all(|&s| cx.boolean(Some(s)) == Some(false)) =>
+            {
+                d["suppressedElementsIds"] = json!(ids);
+            }
+            Some(_) => t
                 .notes
                 .push("its skipped elements were not read".to_owned()),
             None => {}
@@ -1603,6 +1916,31 @@ pub fn rectangular_pattern(
     }
     t.detail = d;
     Ok(t)
+}
+
+/// The records of a rectangular pattern's symmetric settings, one per
+/// direction. After its counts, spacings and directions a pattern has four
+/// booleans per direction, each setting's of the first direction and then of
+/// the second; the fourth setting is the symmetric one (mitcad#6193: of a
+/// reported assembly's 27 patterns set in the six whose copies the history
+/// shows on both sides of the original, in one of them for the second
+/// direction alone, and in one more; clear in the other 20 and in the 16 of
+/// the test files. The first three were clear in all). None when their
+/// number is another.
+fn symmetric_settings(cx: &Context, props: &[usize]) -> Option<Vec<usize>> {
+    let direction = |p: usize| {
+        [&PATTERN_DIRECTION, &DIRECTION, &PATTERN_PATH]
+            .into_iter()
+            .any(|t| cx.dc.is(p, t))
+    };
+    let directions = props.iter().filter(|&&p| direction(p)).count();
+    let last = props.iter().rposition(|&p| direction(p))?;
+    let settings: Vec<usize> = props[last + 1..]
+        .iter()
+        .copied()
+        .filter(|&p| cx.dc.is(p, &BOOLEAN))
+        .collect();
+    (settings.len() == 4 * directions).then(|| settings[3 * directions..].to_vec())
 }
 
 /// The elements a rectangular pattern leaves out (`bef06e8d…`, mitcad#288).
@@ -1651,19 +1989,22 @@ pub const PATTERN_PATH: [u8; 16] = type_id("aa7b97a57045795897b51396ffc5d631");
 /// The directions of a rectangular pattern stored without a pattern
 /// direction record (mitcad#288), in the order of its counts and spacings:
 /// directions `40df52ce…` (a unit vector each), or a path `aa7b97a5…`
-/// (below). None when any of the pattern's booleans is set (which of them
-/// would reverse a direction is not known: none is set in the patterns
-/// seen), when the directions and the counts do not pair up, or when a
-/// path's copies leave its first line.
+/// (below). None when any of the pattern's booleans but its `symmetric`
+/// settings is set (which of them would reverse a direction is not known:
+/// none is set in the patterns seen), when the directions and the counts do
+/// not pair up, or when a path's copies leave its first line (those of a
+/// symmetric path go both ways from its start).
 fn other_directions(
     cx: &Context,
     props: &[usize],
     counts: &[usize],
     spacings: &[usize],
+    symmetric: &[usize],
 ) -> Option<Vec<[f64; 3]>> {
+    let set = |p: usize| cx.boolean(Some(p)) != Some(false);
     if props
         .iter()
-        .any(|&p| cx.dc.is(p, &BOOLEAN) && cx.boolean(Some(p)) != Some(false))
+        .any(|&p| cx.dc.is(p, &BOOLEAN) && !symmetric.contains(&p) && set(p))
     {
         return None;
     }
@@ -1679,7 +2020,7 @@ fn other_directions(
         .collect();
     let read = match (vectors.is_empty(), paths.as_slice()) {
         (false, []) => vectors,
-        (true, [path]) => {
+        (true, [path]) if !symmetric.iter().any(|&s| set(s)) => {
             let value = |r: usize| cx.params.by_record(r).map(|p| p.value);
             let reach = (value(*counts.first()?)?.round() - 1.0) * value(*spacings.first()?)?;
             vec![path_direction(cx, *path, reach)?]
@@ -1738,9 +2079,28 @@ fn pattern_direction(cx: &Context, record: usize) -> Option<[f64; 3]> {
     Some(if flip == Some(true) { v.map(|x| -x) } else { v })
 }
 
+/// The enumeration after a circular pattern's axis (`2ee62b8b…`: 2 or 3,
+/// not decoded) *(seen)*.
+pub const CIRCULAR_SETTING: [u8; 16] = type_id("2ee62b8bd211dcdb6000a6abc8433cb0");
+
+/// Whether a circular pattern turns against its axis: the boolean right
+/// after its axis and the enumeration that follows it (mitcad#6193: in this
+/// order in the 83 patterns seen, set only in the one whose copy the history
+/// shows on the other side). None for another order.
+fn against_axis(cx: &Context, props: &[usize]) -> Option<bool> {
+    let at = props.iter().position(|&p| cx.dc.is(p, &WORK_AXIS))?;
+    let (&setting, &sense) = (props.get(at + 1)?, props.get(at + 2)?);
+    if !cx.dc.is(setting, &CIRCULAR_SETTING) {
+        return None;
+    }
+    cx.boolean(Some(sense))
+}
+
 /// A circular pattern: the copied features; among its properties the
-/// count (an integer parameter), the angle and the axis (a work axis: its
-/// last 48 bytes before a byte are a point and a direction) *(seen)*.
+/// count (an integer parameter), the angle, the axis (a work axis: its
+/// last 48 bytes before a byte are a point and a direction) and whether it
+/// turns against it *(seen)*. The dump's axis points the way the copies
+/// turn.
 pub fn circular_pattern(
     cx: &Context,
     record: usize,
@@ -1769,12 +2129,29 @@ pub fn circular_pattern(
         .copied()
         .find(|&p| cx.dc.is(p, &WORK_AXIS))
         .and_then(|a| axis(cx.dc, a));
+    // How the angle places the copies is not decoded (mitcad#6011): the
+    // angle the copies fill (the first copy to the last, a full turn
+    // spacing them evenly) or the angle between one copy and the next.
+    // Turned parts of the reported assembly of mitcad#4325 place four
+    // copies a quarter turn apart around the whole part with an angle of
+    // a quarter turn; the import tries the angle as the whole first, then
+    // as the step, and the history tells.
     let mut d = json!({"inputEntities": inputs(items, &copied)?,
         "patternEntityType": "FeaturesPatternType",
         "quantity": cx.parameter(Some(count), &mut t.parameters),
-        "totalAngle": cx.parameter(Some(angle), &mut t.parameters)});
+        "totalAngle": cx.parameter(Some(angle), &mut t.parameters),
+        "_ipt_placement": "undecoded"});
     match axis {
         Some((p, v)) => {
+            let against = against_axis(cx, &props);
+            if against.is_none() {
+                t.notes.push("its sense was not read".to_owned());
+            }
+            let v = if against == Some(true) {
+                v.map(|x| -x)
+            } else {
+                v
+            };
             d["axis"] = json!({"kind": "construction_axis", "origin": null, "timeline_index": null,
                 "geometry": {"type": "InfiniteLine3D", "origin": p, "direction": v}});
         }
@@ -1825,6 +2202,23 @@ pub const THREAD_SIZE: [u8; 16] = type_id("1f7e08a4d4115f956000c6a4cae1fbb0");
 /// `6H`), then the limits of its diameters and its pitch as texts in the
 /// saving machine's number format *(seen)*.
 fn thread_size(dc: &Definitions, feature: usize) -> Option<(String, String, String)> {
+    thread_record(dc, feature).map(|s| (s.designation, s.kind, s.class))
+}
+
+/// A thread size record's texts ([`thread_size`]), with the numbers after
+/// its class (its diameters' limits and its pitch, in the thread table's
+/// unit: millimetres for metric threads, inches for inch ones).
+struct ThreadSize {
+    designation: String,
+    kind: String,
+    class: String,
+    numbers: Vec<f64>,
+}
+
+/// The texts after a thread size's class that are read at most.
+const THREAD_NUMBERS: usize = 16;
+
+fn thread_record(dc: &Definitions, feature: usize) -> Option<ThreadSize> {
     let record = dc
         .of_type(&THREAD_SIZE)
         .find(|&r| dc.header(r).is_some_and(|h| h.context == Some(feature)))?;
@@ -1839,7 +2233,56 @@ fn thread_size(dc: &Definitions, feature: usize) -> Option<(String, String, Stri
         r.text().ok()?;
     }
     let class = r.text().ok()?;
-    (!designation.is_empty()).then_some((designation, kind, class))
+    // The numbers as the saving machine wrote them: a decimal comma is
+    // a decimal point.
+    let mut numbers = Vec::new();
+    for _ in 0..THREAD_NUMBERS {
+        let Ok(text) = r.text() else { break };
+        if let Ok(v) = text.trim().replace(',', ".").parse::<f64>()
+            && v.is_finite()
+        {
+            numbers.push(v);
+        }
+    }
+    (!designation.is_empty()).then_some(ThreadSize {
+        designation,
+        kind,
+        class,
+        numbers,
+    })
+}
+
+/// A record's slots as one trace line (`MITCAD_IMPORT_TRACE`): each
+/// slot's number, the first four bytes of its record's type, and the value
+/// of a boolean, an enumeration or a parameter (mitcad#6020: the slots of
+/// holes and patterns that are not decoded, for the bundle check's log).
+fn trace_slots(cx: &Context, what: &str, record: usize, slots: &[Option<usize>]) {
+    if std::env::var_os("MITCAD_IMPORT_TRACE").is_none() {
+        return;
+    }
+    let mut line = String::new();
+    for (i, s) in slots.iter().enumerate() {
+        let Some(s) = *s else { continue };
+        let kind = cx
+            .dc
+            .type_of(s)
+            .map(|t| dc::type_text(t)[..8].to_owned())
+            .unwrap_or_default();
+        let value = if let Some(b) = cx.boolean(Some(s)) {
+            format!(" = {b}")
+        } else if let Some(p) = cx.params.by_record(s) {
+            format!(" = {} {}", p.name, p.value)
+        } else if let Some(t) = cx.dc.type_of(s).copied()
+            && cx.dc.bytes(s).len() <= 24
+            && let Some(e) = cx.enumeration(Some(s), &t)
+        {
+            format!(" = #{e}")
+        } else {
+            String::new()
+        };
+        line.push_str(&format!(" {i}:{kind}{value}"));
+    }
+    eprintln!("import: ipt decoder: {what} {record}:{line}");
 }
 
 /// A thread: slots 0 its faces (named by the file's topological names, not

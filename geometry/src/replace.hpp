@@ -8,6 +8,7 @@
 // for planar faces and planar targets.
 
 #include <exception>
+#include <functional>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -20,6 +21,8 @@
 #include "mitcad/geometry/cancel.hpp"
 #include "mitcad/geometry/shape.hpp"
 #include "mitcad/geometry/tool.hpp"
+
+#include "carried_past.hpp"
 
 namespace mitcad::geometry::detail {
 
@@ -211,7 +214,8 @@ ShapePtr move_through_region(const Shape& body, const std::vector<int>& faces, c
 
 // The result of `a`, or where `a` fails, of `b`: the faces' own rebuild and
 // move_planar_faces, in the order that suits the motion. Where both fail,
-// the failure of `a` (reported 0) or of `b` (1) is thrown. A cancel request
+// the failure of `a` (reported 0) or of `b` (1) is thrown, a refusal as
+// carried past a smooth edge (CarriedPast) before either. A cancel request
 // is never caught.
 template <class A, class B>
 ShapePtr first_of(A&& a, B&& b, int reported) {
@@ -230,6 +234,13 @@ ShapePtr first_of(A&& a, B&& b, int reported) {
   } catch (const std::exception&) {
     failures[1] = std::current_exception();
   }
+  // A way refused because it carried a face past the edge where it runs
+  // smoothly into the next face: that reason first (mitcad#5838).
+  for (const std::exception_ptr& failure : failures) {
+    if (is_carried_past(failure)) {
+      std::rethrow_exception(failure);
+    }
+  }
   std::rethrow_exception(failures[reported == 0 ? 0 : 1]);
 }
 
@@ -238,5 +249,49 @@ ShapePtr first_of(A&& a, B&& b, int reported) {
 // replace_faces_carrying_tangent moves a tangent chain with it (mitcad#4429).
 ShapePtr move_faces_rigidly(const std::string& feature, const Shape& body, const std::vector<int>& chosen,
                             const gp_Trsf& motion);
+
+// A feature's faces moved or offset past the edge where the face the
+// feature stands on runs smoothly into the next face (mitcad#5843, GitHub
+// mitcad/Mitcad#1832; the refusal before it: carried_past.hpp).
+
+// The features the faces `chosen` belong to, smallest first: for each face
+// around them, the faces reached from them across their edges without
+// crossing that face (a boss's faces from its end, not crossing the face
+// the boss stands on), where those are not every other face of the body.
+// (move_faces.cpp's stretched feature, mitcad#2667.)
+std::vector<std::vector<int>> features_moving_with(const Shape& body, const std::vector<int>& chosen);
+
+// How the faces move in the feature split off the body: `faces` (indices
+// into `part`) moved or offset as the body's would be, the faces around
+// them continued along their surfaces.
+using PartFaceMotion = std::function<ShapePtr(const Shape& part, const std::vector<int>& faces)>;
+
+// The faces `chosen` moved by `move` in the feature they end, and the
+// feature trimmed by the body below it, as an extrusion up to the next face
+// ends: a block standing on a curved face whose end is moved past the
+// tangent edge where that face runs into a flat one meets the flat face
+// there and follows the curved face before it. The feature (a boss:
+// features_moving_with, split off by feature_region) gets its foot, the
+// faces it has on the body's faces, replaced by a plane past it (the faces
+// around the foot continued along their surfaces down to that plane,
+// replace_by_slab), so that no face of the body is continued along its
+// surface past its edge; then the faces are moved in it. Of that column the
+// part outside the rest of the body that holds the feature as it was is
+// joined to the body (feature_joined); it ends on the body's faces. Where
+// it reaches the plane instead (the feature moved off the body's edge, over
+// nothing), a plane further down is tried, down past the whole body. The
+// feature's faces keep their names, its foot is the body's faces. Throws
+// where the faces end no such feature, the column cannot be built or no
+// face of the body closes it below.
+ShapePtr feature_trimmed_by_body(const Shape& body, const std::vector<int>& chosen, const PartFaceMotion& move,
+                                 const std::string& feature);
+
+// The planar faces (indices into `part`) translated by `shift`, as Offset
+// Face's offset of the body moves faces (faceops.cpp): each plane offset by
+// the shift along its normal out of the material, the faces around
+// continued to meet it. Move Face's way in the feature's column where the
+// faces' rebuild gives no body the trim takes (mitcad#5843). Throws where a
+// face is not flat or the offset fails.
+ShapePtr planes_offset_by(const Shape& part, const std::vector<int>& faces, const gp_Vec& shift);
 
 } // namespace mitcad::geometry::detail

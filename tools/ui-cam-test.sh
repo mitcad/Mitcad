@@ -29,7 +29,6 @@ mkdir -p "$ROOT/build"
 WORK=$(mktemp -d "$ROOT/build/ui-cam.XXXXXX")
 trap 'ui_cleanup; rm -rf -- "${WORK:?}"' EXIT
 export MITCAD_TEST_WORK=$WORK
-export MITCAD_TEST_STEP_MS=100
 export MITCAD_TEST_INPUT=$here/ui-scripts/cam.mitcad-ui
 # The user's machine library of the test's own.
 export MITCAD_CAM_LIBRARY_DIR=$WORK/cam-library
@@ -71,7 +70,10 @@ WRITTEN=$WORK/setup1.nc
 grep -q '^(- Pocket 1: the tool cuts into the part' "$WRITTEN" || ui_fail "the pocket's problem is not listed"
 grep -q '^(- Drill 1: the tool cuts into the part' "$WRITTEN" || ui_fail "the drill's problem is not listed"
 FILE=$WORK/setup1-checked.nc
-awk 'NR >= 5 && !done { if ($0 ~ /^\((WARNING: written|Find each in Simulate|- |  )/) next; done = 1 } { print }' \
+# The program's code (setup sheets SS1d) follows the notice: one line.
+[ "$(grep -cE '^\(MitCad program code [2-9A-HJ-NP-Z]{6}\)$' "$WRITTEN")" = 1 ] ||
+  ui_fail "the program does not give its code once: $(head -7 "$WRITTEN")"
+awk 'NR >= 5 && !done { if ($0 ~ /^\((WARNING: written|Find each in Simulate|MitCad program code|- |  )/) next; done = 1 } { print }' \
   "$WRITTEN" > "$FILE"
 [ "$(sed -n 1p "$FILE")" = "(WARNING: MitCad CAM is highly experimental.)" ] ||
   ui_fail "the program does not start with the notice that CAM is experimental: $(head -4 "$FILE")"
@@ -88,4 +90,17 @@ grep -qx 'M0' "$FILE" || ui_fail "no stop for the drill's manual change"
 [ "$(tail -1 "$FILE")" = "M30" ] || ui_fail "the program does not end with M30"
 grep -q 'G20' "$FILE" && ui_fail "the program is in inches"
 echo "ok   grbl's program: header, tools, four operations, the manual change, M30"
+
+# The setup sheet written with the post (setup sheets SS5): beside the
+# program, named after it, the program just posted marked, its code the
+# program's, and the setup's two pictures in it as PNGs (SS4).
+SHEET="$WORK/setup1 - setup sheet.html"
+[ -s "$SHEET" ] || ui_fail "no setup sheet written beside the program"
+CODE=$(sed -nE 's/^\(MitCad program code ([2-9A-HJ-NP-Z]{6})\)$/\1/p' "$WRITTEN")
+grep -qF "<span class=\"code\">$CODE</span>" "$SHEET" || ui_fail "the sheet does not give the program's code $CODE"
+grep -qF '<span class="this">This program</span>' "$SHEET" || ui_fail "the sheet does not mark the program just posted"
+[ "$(grep -o 'src="data:image/png;base64,' "$SHEET" | wc -l)" = 2 ] ||
+  ui_fail "the sheet does not have the setup's two pictures"
+grep -q 'data-mitcad-picture=' "$SHEET" && ui_fail "a picture's place is left empty in the sheet"
+echo "ok   the setup sheet beside the program: its code $CODE, marked, two pictures"
 ui_finish "UI CAM: the CNC group"

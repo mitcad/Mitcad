@@ -24,7 +24,7 @@ export MITCAD_TEST_WORK=$UI_OUT/files
 rm -rf "$MITCAD_TEST_WORK"
 mkdir -p "$MITCAD_TEST_WORK"
 "$cli" run "$here/ui-scripts/root-show-hide-all.json" --save "$MITCAD_TEST_WORK/root.mitcad" || exit 1
-MITCAD_TEST_INPUT=$here/ui-scripts/root-show-hide-all.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$here/ui-scripts/root-show-hide-all.mitcad-ui \
   ui_run_app root-show-hide-all --ui=qt --no-recovery --no-mcp --open "$MITCAD_TEST_WORK/root.mitcad"
 ui_expect_log '^Hide All Root: kept 1 following Show When: Right:1$' 'Hide All leaves Right:1 to its Show When'
 ui_expect_log '^All Root: hidden \(3\)' 'Hide All hides the root body, Left:1 and Middle:1'

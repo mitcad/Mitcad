@@ -23,7 +23,7 @@
 #      Configuration) nor the Timeline; no place between two
 #      cards is logged, and with the plate zoomed in to fill the view, a
 #      click on the bar's free stretch stays the bar's (nothing selected).
-#      Preferences > Display > Layout Docked asks Restart MitCad, Later
+#      Preferences > Appearance > Layout Docked asks Restart MitCad, Later
 #      keeps it in the settings for the next start.
 #   2. Floating again is the window's layout: saved, no question.
 #   3. A sketch on XY clicked in the view as a user would: Create Sketch's
@@ -37,8 +37,9 @@
 #      (MITCAD_TEST_NO_RESTART=1 logs the command) with the run's settings
 #      options and the design, without --chrome.
 #   5. The next start is Docked by the preference: no cards; Preferences
-#      shows the Browser background there too (mitcad#429); Floating and
-#      the Card background chosen together, Later.
+#      shows the Browser background there too (mitcad#429, on its Browser
+#      and Timeline page); the Card background chosen, then Floating on the
+#      Appearance page, Later.
 #   6. The next start is Floating by the preference, with the Card
 #      background as chosen (mitcad#2144: a saved Card stays Card): the
 #      cards at the default size, in a narrow and a wide window; a click on
@@ -75,20 +76,26 @@ export MITCAD_TEST_NO_RESTART=1
 # start Docked), unless --chrome chooses it.
 export UI_DEFAULT_CHROME=1
 
-# choose_layout key [background]: Preferences on its Display page, the
-# Layout (Alt+L) set with the key (Home: Docked, End: Floating), the Browser
-# background (Alt+B) with the other key if given (Home: Card, End: Rows),
-# OK.
+# choose_layout key [background]: if the other key is given, first
+# Preferences on its Browser and Timeline page, the Browser background
+# (Alt+B) set with it (Home: Card, End: Rows), OK; then Preferences on its
+# Appearance page, the Layout (Alt+L) set with the key (Home: Docked, End:
+# Floating), OK.
 choose_layout() {
   ui_mark
-  ui_step "Preferences: Display (search)"  ui_command "Preferences: Display"
-  ui_expect_new "Preferences opened: Display, " "Preferences on its Display page"
+  if [ -n "${2:-}" ]; then
+    ui_step "Preferences: Browser and Timeline (search)" ui_command "Preferences: Browser and Timeline"
+    ui_expect_new "Preferences opened: Browser and Timeline, " "Preferences on its Browser and Timeline page"
+    ui_focus_dialog '^Preferences$'
+    ui_expect_new "Preferences browser background at " "the Browser background shown on the Browser and Timeline page"
+    ui_step "Browser background (Alt+B, $2)" ui_key alt+b "$2"
+    ui_step "OK (Enter)"                     ui_key Return
+    ui_focus_main
+  fi
+  ui_step "Preferences: Appearance (search)" ui_command "Preferences: Appearance"
+  ui_expect_new "Preferences opened: Appearance, " "Preferences on its Appearance page"
   ui_focus_dialog '^Preferences$'
   ui_step "Layout (Alt+L, $1)"             ui_key alt+l "$1"
-  if [ -n "${2:-}" ]; then
-    ui_expect_new "Preferences browser background at " "the Browser background shown on the Display page"
-    ui_step "Browser background (Alt+B, $2)" ui_key alt+b "$2"
-  fi
   ui_step "OK (Enter)"                     ui_key Return
   ui_focus_main
 }

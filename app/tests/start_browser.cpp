@@ -389,6 +389,56 @@ void newFolderTests(const QString& top) {
   }
 }
 
+// A design card's Show in Folder (mitcad#5998): the folder that holds the
+// file, for a project's design and a recent design alike; none (the entry
+// off) when the file is not on this computer. Runs after previewTests,
+// which writes Shop/plate.mitcad.
+void showInFolderTests(const QString& top) {
+  const QVector<ProjectRow> projects = fixture(top);
+  const QHash<QString, QString> keys = projectKeys(projects);
+  const ProjectRow* shop = findProject(projects, top + QStringLiteral("/Shop"));
+  CHECK(shop != nullptr);
+  if (shop == nullptr) {
+    return;
+  }
+  const QStringList none;
+  const QVector<start::Card> shopTop = start::placeCards(folderContents(*shop, keys.value(shop->root), QString()), none);
+  CHECK(shopTop.size() == 1);
+  if (shopTop.size() == 1) {
+    CHECK(QFileInfo(shopTop.first().path).isFile());
+    CHECK(start::designFolder(shopTop.first()) == top + QStringLiteral("/Shop"));
+  }
+  // A project's design whose file is not here (as a MitCad Cloud design
+  // not yet on disk): off.
+  const QVector<start::Card> partsCards =
+      start::placeCards(folderContents(*shop, keys.value(shop->root), QStringLiteral("parts")), none);
+  CHECK(partsCards.size() == 1);
+  if (partsCards.size() == 1) {
+    CHECK(!QFileInfo::exists(partsCards.first().path));
+    CHECK(start::designFolder(partsCards.first()).isEmpty());
+  }
+  // A recent design: its folder while its file is there, none once gone.
+  RecentDesign present;
+  present.path = top + QStringLiteral("/Shop/plate.mitcad");
+  present.name = QStringLiteral("plate.mitcad");
+  CHECK(start::designFolder(start::recentCard(present)) == top + QStringLiteral("/Shop"));
+  RecentDesign gone = present;
+  gone.path = top + QStringLiteral("/elsewhere/gone.mitcad");
+  gone.name = QStringLiteral("gone.mitcad");
+  gone.missing = true;
+  CHECK(start::designFolder(start::recentCard(gone)).isEmpty());
+  // Marked missing although a file is there (the list read before it came
+  // back): off until the list is read again.
+  RecentDesign stale = present;
+  stale.missing = true;
+  CHECK(start::designFolder(start::recentCard(stale)).isEmpty());
+  // No path, or a relative one: off.
+  CHECK(start::designFolder(start::Card()).isEmpty());
+  start::Card relative;
+  relative.path = QStringLiteral("plate.mitcad");
+  CHECK(start::designFolder(relative).isEmpty());
+}
+
 } // namespace
 
 int startBrowserTests() {
@@ -412,6 +462,7 @@ int startBrowserTests() {
   previewTests(QDir(top));
   designEditTests(top);
   newFolderTests(top);
+  showInFolderTests(top);
 
   QSettings().clear();
   QCoreApplication::setOrganizationName(organization);

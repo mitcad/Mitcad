@@ -92,10 +92,12 @@ that do not lie in one plane, pick in **Along** of Surface Extrude a
 straight edge, an axis or a plane that sets the direction. The edges are
 found again when the body changes.
 
-**Extent, Direction and Start as icon buttons.** These three rows of the
+**Type, Extent, Direction and Start as icon buttons.** These rows of the
 Extrude panel are rows of small icon buttons instead of drop-down lists.
 The pressed button is the option that is used. Hold the pointer over a
 button to see its option's name in the tooltip:
+- **Type**: *Extrude* (a solid of the profiles) and *Thin Extrude* (walls
+  along their curves, [Thin Extrude](#thin-extrude)).
 - **Extent**: *Distance* (as long as you type), *To Object* (up to a
   face, plane or point that you pick), *All* (through all the bodies
   ahead) and *To Next* (up to the first face ahead, without a pick). With
@@ -114,11 +116,11 @@ In a narrow panel, the buttons go on in a second line under the first
 one. To make the pressed option the default for new extrusions,
 right-click the row and click **Make Default**.
 
-**Extent, Direction and Start as drop-down lists.** If you prefer to
+**Type, Extent, Direction and Start as drop-down lists.** If you prefer to
 read the options' names, select **Use drop-down lists for Extrude
-options** in Preferences › Display (MitCad › Settings… › Display on
-macOS). It is off by default. When it is on, Start, Direction, Extent and
-Extent 2 are drop-down lists that show the chosen option's name. They
+options** in Preferences › Extrude (MitCad › Settings… › Extrude on
+macOS). It is off by default. When it is on, Type, Start, Direction,
+Extent and Extent 2 are drop-down lists that show the chosen option's name. They
 have the same options as the buttons, and Start offers the same options
 for a body face. Press Tab to go to a list, and use the Up and Down
 arrow keys to choose an option, or Alt+Down to open the list. The next
@@ -226,7 +228,7 @@ Offset** the start offset's arrow is drawn just off the profile and the
 distance arrow beyond it, so that you can grab either one.
 Editing an extrusion shows its saved distance, and Repeat starts with
 the distance of the last OK.
-When **Preferences › General › Default distance** is set, a new Extrude
+When **Preferences › Design › Default distance** is set, a new Extrude
 starts at that distance instead of 0, and the preview comes with the
 first profile (see [Default distance](browser-timeline-and-parameters.md#default-distance)).
 
@@ -243,7 +245,7 @@ Start or a distance moves the solid into a body or out of it; select
 another Operation yourself to change it.
 
 If you want each new extrusion to start as a new body, set
-**Preferences › General › Extrude starts with** to **New Body**. A new
+**Preferences › Extrude › Extrude starts with** to **New Body**. A new
 Extrude then always starts with New Body, also on a body's face, outward
 and inward, and MitCad does not select another Operation for you. Select
 Join, Cut, Intersect or New Component yourself when you need one. The
@@ -251,7 +253,7 @@ default, **Operation from the bodies it touches**, selects the Operation
 as described above. The setting applies from the next Extrude. When you
 edit an extrusion it keeps its saved Operation, and Repeat keeps an
 Operation that you selected yourself before the last OK. The settings
-button after a new Extrude's Operation opens this setting (see
+button in the Extrude card's title row, beside Help, opens this setting (see
 [Settings behind a field](browser-timeline-and-parameters.md#settings-behind-a-field)).
 
 **Flipping into a body or out of it.** While you make a new extrusion,
@@ -460,6 +462,18 @@ through it at right angles to the hole, and a line must lie in such a
 plane. The point or line must be in the extrusion's own component.
 Revolve's To Object takes neither a point nor a line.
 
+**A Revolve profile that reaches past the axis.** A profile, or a face
+of a body, may touch Revolve's axis. If it reaches past the axis, for
+example a split face whose outline leans a little past the edge you
+turn it about, Revolve parts it at the axis and turns each part on its
+own side. This works for an angle of less than half a turn and for To
+Object, where each part turns up to the object; a plane through the
+axis is reached by both parts after the same angle. For half a turn or
+more, a full turn, or an object that a part reaches only after half a
+turn or more, the parts would overlap. The panel then says how far the
+profile reaches past the axis, so that you can find a small overhang in
+the sketch and correct it.
+
 **To Next stops at the next face.** Set Extent (or Extent 2) to To Next
 and the extrusion ends at the first face of the bodies it meets, without
 picking that face. Each part of the profile stops at its own first face:
@@ -572,11 +586,14 @@ extruded 10 mm along a line that goes 3 up and 4 forward per 5 mm ends
 
 **Thin Extrude** makes walls along the curves of the profiles. It also
 takes sketch curves instead of profiles. Open chains and closed chains
-are permitted. To use sketch curves, set the type to Thin Extrude and
+are permitted. To choose it, click the **Thin Extrude** button, the
+second of the two icon buttons in the **Type** row of the Extrude panel.
+To use sketch curves, set the type to Thin Extrude and
 select the curves in Profiles. An open curve (a line, an arc or a spline
 that bounds no area, or a curve of an open chain) also starts a Thin
 Extrude by itself: click it in Extrude while the type is Extrude, and the
-type changes to Thin Extrude and Profiles takes the curve. A profile or a
+type changes to Thin Extrude (its button is then pressed) and Profiles
+takes the curve. A profile or a
 face that Profiles held before is then left out, because the walls follow
 either curves or profiles. The same happens when you select open curves
 before you start Extrude. A curve that bounds an area is not taken while
@@ -1544,7 +1561,7 @@ edges between them.
 3. Click where the item goes next. Each click is a *node*. A node on a
    face stays on that face, and the item rests on the face there. While
    you move the pointer, the item is drawn along the route to it with its
-   length. When the pointer rests, the preview shows the solid item.
+   length. The preview shows the solid item after each click.
 4. End the item: press Enter, double-click the last node, or click an end
    of a pipe or of another item. The item then ends at that end.
 
@@ -1580,7 +1597,8 @@ an edge, a point or a port stay where they are too, as clips; only the
 nodes placed freely in space hang free. The item falls at once, lies on
 what is below it and wraps round what it meets. Drag it by any point in
 the view, or click a node to pin it or let it go. Change the direction
-while it hangs, and it settles again the new way. OK keeps the shape it
+while it hangs, and it settles again the new way. **Drop Again** puts the
+item back on its route and lets it fall once more. OK keeps the shape it
 rests in; Cancel puts it back. A design that has no direction of gravity
 yet asks for one in the panel. **Clear Gravity** takes the direction away.
 The small *g* marker in the corner of the view shows the way gravity pulls
@@ -1622,6 +1640,19 @@ condition before it turns towards the next section.
 
 A face with holes lofts from its outer edges. The loft is solid across
 the holes.
+
+To loft between two faces that each have one opening and keep the
+opening, tick **Keep Opening** below **Profiles**. For example, split a
+square tube in two, turn one half about an outer edge of the cut, and
+loft from one cut face to the other: with Keep Opening the loft bridges
+the bend with walls all round and a passage all the way through, and
+along the edge that the two faces share the walls simply meet. The panel
+offers Keep Opening for two planar faces, with **Guide Type** None,
+**Closed** cleared, and free ends or a **Tangent** end at one of them.
+With a Tangent end, both the outer walls and the walls of the opening
+continue smoothly from the walls next to that face. If a face no longer
+has one opening after an earlier change, the loft fails and the message
+tells you which section it is. Clear Keep Opening to fill the loft again.
 
 To make a hollow loft, such as a tapered tube, draw each end's outline and
 its opening in one sketch (two circles one inside the other, or a square
@@ -1689,10 +1720,53 @@ change them or **Chain Selection**, and two sections of curves that lie
 on one plane stay two sections. A surface loft saved with a center line
 shows its **Centerline**, which you can replace or clear. A closed or a
 ruled loft takes no start or end condition: the panel says so before
-**OK**. If a loft holds an input the panel cannot show, such as a rail of
-fixed geometry, the notice names that input, for example *Rail 2 is a
-path of fixed geometry, which the panel cannot pick.*, and **Edit
-Parameters** still changes its values.
+**OK**.
+
+An input that the panel cannot pick, such as a rail of fixed geometry (a
+line, a helix or fixed curves stored in the loft), a point section given
+as coordinates, or a profile of curves with portions, is listed in its
+control as a kept row, for example **Rail 2** with *Fixed path, kept as
+saved*. Leave it there and **OK** writes it unchanged; remove it with
+**✕** (or remove its row); or pick new geometry in its place, and the
+picks replace it. The panel never drops such an input without you
+removing it.
+
+**Surface Loft** has the same **Guide Type** as Loft: **None**,
+**Rails**, or **Centerline**. With Centerline, select the center line
+the loft of profiles or faces runs along, for a new surface loft too.
+
+**Matching Points** say which point of one section meets which point of
+the next. Click **Add Match**, then pick one point on each section in
+the sections' order (a sketch point, a vertex or a construction point);
+the loft runs along one line through the picked points. Use matches to
+untwist a loft, or to join a circle's point to a square's corner.
+Matching points are not used with rails or along a centerline. In a
+hollow loft, pick the points of one match all on the outer outlines or
+all on the openings. A match saved with points given as coordinates is a
+kept row.
+
+Matching points work between open sections too, such as two curves or
+two chains of edges in a **Surface Loft**. Two matches, or one match at
+the ends, say which end of a section meets which end of the next. With
+one match between the ends, MitCad pairs the ends as it does without
+matching points, and **Reverse Edge Pairing** turns them round. Pick an
+end together with an end, not with a point between the ends.
+
+**Tangent Sections** (not with a Centerline or Ruled) are inner sections
+that the loft runs through at right angles to their plane, as a loft that
+meets a bulkhead straight on. Pick an inner section; the first and the
+last take their **Start Condition** and **End Condition** instead. With
+rails, every rail must cross the section at right angles: the loft
+follows its rails, so MitCad names a rail that does not.
+
+While the loft is previewed, its **connection lines** from section to
+section are drawn over the view, so you see how the sections are joined
+before **OK**.
+
+**Section Sketches** lists the sketches of the sections. Click the
+button with a sketch's name, such as **Edit Sketch2**, to open that sketch without leaving the loft; when you finish
+the sketch, the loft panel comes back with its inputs and its preview
+follows the changed sketch.
 
 ### Rib
 
@@ -1995,11 +2069,34 @@ up from it.
 puts it (see [Placing a feature](more-features.md#placing-a-feature)): click a face, and set
 its distances from two edges of the face; or select a point, or a shaft
 or a hole to drill along its axis. **From Sketch**, the holes are at
-sketch points. A hole is one of these types: simple, counterbore,
+sketch points. While Place On or Sketch Points takes your clicks, the
+points of the sketches shown are drawn with their markers, the end
+points of lines and arcs too, also with **Show sketch points** off, so
+that you can find a corner of a sketch and click it, also where the
+sketch lies on a face of a body. A hole is one of these types: simple, counterbore,
 countersink, counterdrill, taper or thread. For printed parts, it can also
 make a nut pocket or a press fit (below).
 
 **Flip**, next to the placement, turns the hole round.
+
+**Holes at the points of a sketch.** With **From Sketch**, click as many
+points of one sketch as you need: each click on a point adds a hole to
+the same Hole, without Ctrl, and a click on a picked point takes it out.
+**Start** says where the holes start. **Sketch Plane** starts them on the
+sketch. **Object** starts them on a flat face or a plane: click it for
+**Start Object**. MitCad carries every point straight out of its sketch
+onto that face, and the holes go into the face from there, so the sketch
+can lie below the body or away from it. The face also says which body
+the holes go into: its body is put in **Objects to Cut**, where you can
+choose others.
+
+To drill two bodies of different heights from one sketch, make one Hole
+for each: pick the points under the first body and its top face, press
+OK, then do the same for the second body. The sketch hides when the first
+Hole uses it: click its eye in the Browser to show it again. When you
+move a point in the sketch, its hole moves too. If MitCad says that the
+start stands square to the sketch, the points can never reach that face:
+pick one that lies across the sketch's direction.
 
 **Several holes on one face.** After the first click on a face of a
 body, **Ctrl + click** (**Cmd + click** on macOS) on the same face adds
@@ -2377,13 +2474,22 @@ tap drill it is: a 5 mm hole gets M6x1. The class stays when it is one
 of the face's side, else it becomes 6g on a shaft and 6H in a hole. When
 the size in the panel already fits the face, it stays. Once the faces
 are known, *Class* offers only the classes of their side, and a new size
-or designation keeps the class on that side.
+or designation keeps the class on that side. So does *Designation* for the
+ISO taper pipe threads, whose name tells the side: *R* on a shaft, *Rc* in
+a hole.
 
 The face suggests nothing once you have chosen the size: after you
 change *Size*, *Designation* or *Class* (or a custom thread's *Major
 Diameter*), picking a face keeps your choice, and the panel warns if the
 face does not fit it. When you edit a thread, picking its face again
 keeps the thread's size.
+
+Choosing another *Thread Type*, here or in a tapped **Hole**, starts at
+*Size* 1/4, for example 1/4-20 UNC, 1/4-18 NPT or Rp 1/4. A type without
+a 1/4 size starts at its first one, such as Tr8 of the trapezoidal
+threads. **ISO Metric profile** starts at M10 in Thread and at M6 in a
+hole. **ISO Taper Pipe Threads (R, Rc)** starts at Rc 1/4 in a hole and
+at R 1/4 on a shaft.
 
 When you thread several holes of the same size one after the other, the
 next Thread starts from the settings of your last thread. If the first
@@ -2521,11 +2627,20 @@ a little wider than the screw's crest, so the two clear each other.
 
 Every *Thread Type* can be modeled. ISO metric, Unified, NPT, tyre
 valve, forming screw and custom threads have the 60-degree profile.
-Whitworth threads (BSW, BSF and the G pipe threads) and ISO 7-1 taper
-pipe threads (*R*, *Rc*) have the 55-degree profile. Their crests and
+Whitworth threads (BSW, BSF and the G pipe threads) and ISO 7-1
+pipe threads (*R*, *Rc*, *Rp*) have the 55-degree profile. Their crests and
 roots are flat, a sixth of the pitch wide. The standard rounds them,
 but the flat profile still fits standard nuts, bolts and pipe fittings.
-A modeled NPT or ISO 7-1 thread must be *Tapered*.
+A modeled NPT, *R* or *Rc* thread must be *Tapered*.
+
+*Thread Type* **ISO Parallel Pipe Threads (Rp)** has the parallel inside
+threads of ISO 7-1, *Rp 1/16* to *Rp 6*, for **Thread** on a hole's wall
+and for a tapped **Hole**. Use *Rp* for a socket or a fitting with a
+parallel thread, as threaded pipe fittings of EN 10242 have, and *Rc*
+where the inside thread itself has to taper; the outside thread *R* fits
+both. An *Rp* thread is for holes only, so Thread does not offer it once
+you pick a shaft: use *R* there. In a drawing, a hole callout writes it
+as `Rp 1/2`.
 
 The G pipe threads are the sizes of ISO 228-1, with G 1 3/8, G 3 1/4
 and G 3 3/4 of the older British Standard Pipe series. G 2 3/8 is also
@@ -2700,7 +2815,9 @@ and whether it is in a hole or on a shaft) and matches it to a size of
 the thread table:
 
 - A thread with one size that fits is listed with that size (M6x1
-  internal thread, 9.8 mm long) and starts checked.
+  internal thread, 9.8 mm long) and starts checked. Lengths are written
+  in the design's length unit (0.3858 in in a design in inches); the
+  size keeps its own name.
 - A thread that several sizes fit about as well (a quarter inch, 20
   threads per inch, whose flanks could not be measured) says so: choose
   its size in the **Size** list.
@@ -2714,7 +2831,11 @@ threads in one step: each thread's grooves are replaced by the plain
 hole (at the size's minor diameter) or shaft (at its major diameter), a
 Thread Conversion feature in the timeline, and a cosmetic Thread of the
 size goes on that face. A cross hole the thread runs into, a chamfer it
-starts from and every other face stay as they were. With Thread Symbols
+starts from and every other face stay as they were. Where the bore or
+shaft runs on, plain, past the thread, that plain stretch is not part of
+the thread, however short: only the grooved part is replaced, and the
+cosmetic thread covers the thread's own length, not the plain stretch.
+With Thread Symbols
 on, the drawing views then draw the thread by the convention. Undo, or
 delete the two features, to have the grooves back: the imported body
 itself is never changed. **Cancel** changes nothing. When the grooves

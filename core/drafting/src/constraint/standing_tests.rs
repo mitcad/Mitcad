@@ -230,7 +230,7 @@ fn the_annotational_constraints_tile_keeps_its_token_until_they_change() {
     };
     let none = |_: &Entity| false;
     let render = |d: &Drafting, held: &[String]| {
-        render_view_holding(d, &MODEL, &spec, &HashSet::new(), held, &none).unwrap()
+        render_view_holding(d, &MODEL, &spec, &HashSet::new(), held, &none, None).unwrap()
     };
     let first = render(&d, &[]);
     let token = first.chunks.last().cloned().unwrap();

@@ -17,7 +17,7 @@ use serde_json::{Value, json};
 use super::feedback::control;
 use super::{cmd, ok, scratch, sign_in};
 use crate::fake::{FakeService, seeded_links};
-use crate::tutorial::{CLOUD_DIR, COURSE_MARK, unpack};
+use crate::tutorial::{CLOUD_DIR, COURSE_MARK, MAX_FILES, unpack};
 
 /// The seeded course's id.
 fn course_id(fake: &FakeService) -> String {
@@ -310,4 +310,26 @@ fn a_package_never_writes_outside_its_folder() {
         too_many.expect_err("too many files").class,
         crate::ErrorClass::TooLarge
     );
+}
+
+/// Folder entries count towards the package's limit as files do
+/// (mitcad#2680): one file and as many folders as the limit are one entry
+/// too many, refused before anything is written.
+#[test]
+fn a_packages_folder_entries_count_towards_its_limit() {
+    let base = scratch("tutorial-folder-entries");
+    let names: Vec<String> = (0..MAX_FILES)
+        .map(|i| format!("tutorials/a/{i}/"))
+        .collect();
+    let mut entries: Vec<(&str, &[u8], Option<u32>)> =
+        vec![("tutorials/a/index.html", &b"<p>page</p>"[..], None)];
+    entries.extend(
+        names
+            .iter()
+            .map(|name| (name.as_str(), &b""[..], Some(0o040755))),
+    );
+    let dir = base.join("folders");
+    let refused = unpack(zip_of(&entries), &dir).expect_err("too many folder entries");
+    assert_eq!(refused.class, crate::ErrorClass::TooLarge, "{refused:?}");
+    assert!(!dir.exists(), "a refused package was written");
 }

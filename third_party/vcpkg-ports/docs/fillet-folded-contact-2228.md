@@ -24,6 +24,10 @@ but not with 3. Back to the [port's README](../README.md).
   rim rounded wider than its corners bend gave a body that depended on the
   directions of the rim's edges, or failed
   ([5275](#5275-the-same-body-whatever-the-directions-of-the-chains-edges)).
+- **4255** closes a fold at a rib's tip tighter than the ball, between two
+  pieces on tori, with a ball of the tip's own radius rolling between
+  them, as the design of the report does, where OCCT's reprocessing
+  filled it ([4255](#4255-a-ribs-tip-closed-by-a-ball-of-its-own-radius)).
 
 ## The case
 
@@ -540,3 +544,76 @@ the walls and the cone) would be a new construction and is not made.
 - The lab's shared set and OCCT's own blend and chamfer groups are the
   same with and without the patch, but for this case and two offsets'
   run-to-run variations (the same section).
+
+## 4255: a rib's tip closed by a ball of its own radius
+
+mitcad#4255: a design's rounding of 2 round a floor's edge along a bore
+(radius 11.25) with a small rib on its wall: a tip cylinder of radius 0.5,
+its foot rounded on both sides with 0.5. The chain is closed and tangent
+(the bore's arcs, the foot roundings' arcs, the tip's arc). Along each
+foot rounding the ball makes a torus; the two tori touch the floor and
+each other at one point A. The tip's arc is tighter than the ball, so the
+contact line on the floor folds there: 4995 walks the tip as a twisted
+piece between the pieces on the two tori, and OCCT's reprocessing cuts it
+back on the floor to A, where their traces cross, fills it
+(GeomFill_ConstrainedFilling) and ends the pieces beside it on straight
+lines of their parameters from A to the tip's arc.
+
+The design closes the tip with a ball of the tip's radius rolling between
+the two tori: every section of its piece over the tip is an arc of 0.5
+whose centre lies 1.5 from both tori's centre circles, and the tori end on
+that ball's contact lines (`core/import/docs/f3d-rounds-4.md`, "A rim's
+rounding round a rib's tip tighter than the ball"). The filling lay up to
+0.056 from it, and the import's body after the rounding 0.047 mm off the
+design's.
+
+### 4255-chfi3d-fold-at-a-tip-filled-by-a-ball-of-the-tips-radius-between-its-neighbours
+
+- `PerformSetOfKGen`, a twisted piece cut back on one side to the point
+  where its neighbours' traces cross: `ChFi3d_TipBall` first, then 4867's
+  pivot's fan, else the filling. Where both neighbours are tori (walked
+  surfaces on a torus within the tolerance count), the piece's contact on
+  the other face runs round a cylinder tighter than the ball (a circle of
+  it), a ball of the cylinder's radius on its axis there touches both tori
+  at the contact's ends (inside both tubes or outside both), and the tori
+  touch each other at the sharp point, the piece is that ball rolling
+  between the tori: its centres solved on planes square to the line from
+  the first (over the sharp point) to the last (on the cylinder's axis),
+  each section the arc between its contacts, the surface interpolated
+  through 17 by 41 of its points and checked against the exact points
+  between them. The tori end on its contact lines (`SurfData::LastSection`,
+  as for the fan). Elsewhere nothing changes; the trace
+  (`MITCAD_TRACE_FILLET_WALK`) says why.
+- `ChFi3d_JointCurveRange`: a point at an end of a bounded curve is taken
+  there where the projection onto the curve misses it (the contact line
+  ends in a corner of the piece before the tip, and that piece's end fell
+  back to a straight line of its parameters).
+
+The rule is the design's, read from its stored piece, not fitted to it:
+the radius is the tip's, the ends are where the tori touch and where the
+tip's circle meets them. The patch takes it where those conditions hold
+exactly as above; a tip that is no cylinder, or neighbours that are no
+tori, keep the filling (no design of that kind is known with its stored
+piece).
+
+### Reports and tests (4255)
+
+- The OCCT lab, case `4255-rib-tip-tighter-than-the-ball` (the ring and
+  rib above, OCCT's `blend`): valid, 13 faces, the rounding takes
+  63.350850 (the design's 63.351140; without the patch 63.330830), the
+  piece over the tip 1.577931 (the design's 1.578173; without the patch
+  1.510459) and 5e-6 off the ball's surface (0.056), each foot piece
+  2.433404 (the design's 2.433250; without the patch one of them 2.570563).
+- `geometry.port.4255` (OCCT alone, the same body):
+  [opencascade-patch-tests.md, section 4255](opencascade-patch-tests.md#4255).
+- The design itself: its row in `tools/cli/f3d-designs/` (`4365a039`,
+  `f3d.corpus_designs`): every item parametric but the two roundings that
+  failed in the file, no base feature (the last rounding's edge is still
+  inferred, for a cause outside the fillet: its closed edge starts at
+  another point of the loop than the file's, see
+  [f3d-rounds-4.md](../../../core/import/docs/f3d-rounds-4.md)).
+- The lab's shared set (456 cases) against the chain without the patch: 2
+  differ, this patch's own case and 3638-offset-arc-join-volume (its
+  edges' order, run to run); OCCT's own blend and chamfer groups the same
+  with and without it (754 cases: 672 alike, 35 failing both ways, 47
+  skipped).

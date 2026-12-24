@@ -80,7 +80,7 @@ script=$UI_OUT/plane-construction-colors-look.mitcad-ui
 # Preferences is the Settings window here (no OK): Cmd+W closes it.
 # --no-native-dialogs: the Qt color dialog with its HTML field.
 export MITCAD_TEST_PREFERENCES_DONE=ctrl+w
-MITCAD_TEST_INPUT=$script MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$script \
   ui_run_app plane-construction-colors-look --ui=qt --chrome=floating --no-native-dialogs --no-recovery --no-mcp \
   --open "$design"
 for colors in default chosen; do

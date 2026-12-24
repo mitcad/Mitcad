@@ -81,7 +81,7 @@ void MainWindow::registerGravityCommands() {
       // The scene was shown again with the new direction: once this
       // preview has returned, the panel's rows follow the design (its Clear
       // Gravity button, modelChanged) and its picks are drawn again.
-      QTimer::singleShot(0, this, [this] {
+      afterEventWhenReadable(*this, this, [this] {
         if (m_session != nullptr && m_session->def().id == kHangCommand) {
           m_session->refreshInputs();
           m_session->refreshHighlights();
@@ -109,6 +109,11 @@ void MainWindow::registerGravityCommands() {
         m_session->previewAgain();
       }
     });
+  };
+  hooks.dropAgain = [this] {
+    if (m_gravity != nullptr) {
+      m_gravity->dropAgain();
+    }
   };
   hooks.lock = [this]() -> bool {
     if (m_gravity == nullptr) {

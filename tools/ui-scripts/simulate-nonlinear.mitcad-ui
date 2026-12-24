@@ -1,0 +1,138 @@
+# SPDX-License-Identifier: MIT
+# Nonlinear studies in the Simulate workspace (mitcad#3279, app/COMMANDS.md "The
+# Simulate workspace: nonlinear studies"), the input script of
+# tools/ui-simulate-nonlinear-test.sh and app.ui-windows-simulate-nonlinear,
+# on tools/ui-scripts/simulate-nonlinear.json (a 100 x 20 x 10 block and the
+# material Shop steel with its elastic values, yield and tensile strength
+# and no stress–strain curve):
+#
+#   1. the Simulate workspace and its type's tab chosen, New Study of the block with the Type
+#      Nonlinear;
+#   2. Study Material: Shop steel; Fixed on a side face, Pressure on the
+#      top; Plasticity From material (mitcad#3354): the material has no
+#      curve, so the plastic body's Browser row has no law and a warning;
+#      Plasticity: bilinear with a tangent modulus, the row's law bilinear
+#      from the material's yield strength; Nonlinear Settings: two load
+#      steps; Check: ready;
+#   3. Solve: meshed and solved in two steps, completed;
+#   4. Results: the last step shown with the tensile strength against its
+#      largest stress (mitcad#3354); the equivalent plastic strain; Animate
+#      Steps shows the steps one after another, Escape stops it;
+#   5. Convergence lists the iterations of each step; Load–Displacement
+#      lists the displacement at a point at each step and draws them as a
+#      chart (mitcad#3354).
+wait-idle
+command view.fit
+wait-idle
+
+# 1. The Simulate workspace and New Study, Nonlinear.
+mark
+# The Simulate workspace (mitcad#5712) and its Nonlinear tab, the study's type.
+workspace SIMULATE
+click-logged '^Ribbon tab SIMULATE_NONLINEAR at '
+wait-log '^Ribbon tab shown: SIMULATE_NONLINEAR$'
+mark
+click-logged '^Browser Root/Bodies/Body1 at '
+wait-log 'Selected: 1 '
+command simulate.new_study
+wait-log '^Command New Study started'
+wait-idle
+key Return
+wait-log '^Simulation study added: Nonlinear1$'
+wait-log '^Simulation study type of Nonlinear1: nonlinear$'
+
+# 2. Material, a support and a load, the plastic body and two steps.
+mark
+click-logged '^Browser Root/Bodies/Body1 at '
+wait-log 'Selected: 1 '
+command simulate.material
+wait-log '^Command Study Material started'
+wait-log '^Simulation material panel: shop_steel$'
+key Return
+wait-log '^Simulation material of Nonlinear1: shop_steel for F1[.]b0$'
+mark
+click-pick-offset 'face F1[.]b0/F1:side' 0 0 '^face F1:side'
+wait-log '^Selected: 1 face'
+command simulate.fixed
+wait-log '^Command Fixed started'
+key Return
+wait-log '^Simulation support added in Nonlinear1: Fixed1 fixed$'
+mark
+click-pick-offset 'face F1[.]b0/F1:top' 0 0 '^face F1:top'
+wait-log '^Selected: 1 face'
+command simulate.pressure
+wait-log '^Command Pressure started'
+type-in '^Panel Pressure input pressure at ' '0.2'
+key Return
+wait-log '^Simulation load added in Nonlinear1: Pressure1 pressure$'
+mark
+key Escape
+wait-idle
+command simulate.plasticity
+wait-log '^Command Plasticity started'
+wait-log '^Simulation plasticity panel: Nonlinear1$'
+key Return
+wait-log '^Simulation plasticity of Nonlinear1: material for F1[.]b0$'
+wait-log '^Browser simulation: Nonlinear1 \[Fixed1 fixed, Pressure1 pressure, Body1 plastic none warning\] not ready$'
+mark
+command simulate.plasticity
+wait-log '^Command Plasticity started'
+wait-log '^Simulation plasticity panel: Nonlinear1$'
+wait-log '^Panel Plasticity note plastic: Yielding now: Body1 [(]warning: 1 plastic body([(]s[)])? without a law'
+qt-choice input_hardening 'Bilinear'
+wait-idle
+type-in '^Panel Plasticity input tangent_modulus at ' '2000'
+key Return
+wait-log '^Simulation plasticity of Nonlinear1: bilinear for F1[.]b0$'
+wait-log '^Browser simulation: Nonlinear1 \[Fixed1 fixed, Pressure1 pressure, Body1 plastic bilinear material\] ready$'
+mark
+command simulate.nonlinear_settings
+wait-log '^Command Nonlinear Settings started'
+wait-log '^Simulation nonlinear settings panel: Nonlinear1$'
+type-in '^Panel Nonlinear Settings input steps at ' '2'
+key Return
+wait-log '^Simulation nonlinear settings of Nonlinear1: .*"steps":2'
+mark
+command simulate.check
+wait-log '^Simulation check Nonlinear1: ready$'
+
+# 3. Solve: two load steps, the whole load carried.
+mark
+command simulate.solve
+wait-log '^Simulation solve Nonlinear1 started$' 60
+wait-log '^Simulation solved Nonlinear1: 2 load case[(]s[)], solved$' 240
+wait-log '^Simulation steps of Nonlinear1: 2 kept to 100 %, completed$'
+
+# 4. Results: the last step, the plastic strain, the steps animated.
+mark
+command simulate.results
+wait-log '^Simulation results panel: Nonlinear1, solved$'
+wait-log '^Simulation results overlay: Nonlinear1 Step 2 von_mises, '
+wait-log '^Panel Results note strength: Largest von Mises stress [0-9.e+-]+ MPa: [0-9.]+ % of the tensile strength there [(]360 MPa[)]'
+mark
+qt-choice input_quantity 'Equivalent plastic strain'
+wait-log '^Simulation results overlay: Nonlinear1 Step 2 plastic_strain, '
+mark
+click-logged '^Panel Results input animate_steps at '
+wait-log '^Simulation step animation: Nonlinear1, 2 steps$'
+mark
+key Escape
+wait-log '^Simulation step animation: stopped$'
+wait-idle
+
+# 5. Convergence and Load–Displacement.
+mark
+command simulate.convergence
+wait-log '^Command Convergence started'
+wait-log '^Simulation convergence panel: Nonlinear1, [0-9]+ increment[(]s[)]$'
+wait-log '^Simulation convergence: 0 % to 50 %: [0-9]+ iteration(s|[(]s[)])?, residuals '
+key Return
+wait-idle
+mark
+command simulate.load_displacement
+wait-log '^Command Load–Displacement started'
+wait-log '^Simulation load-displacement panel: Nonlinear1$'
+wait-log '^Panel Load–Displacement chart curve: Displacement [(]mm[)] / Load [(]%[)]: 3 points, x 0 to [0-9.e+-]+, y 0 to 100$'
+key Return
+wait-log '^Simulation load-displacement of Nonlinear1: 50 %: [0-9.e+-]+ mm; 100 %: [0-9.e+-]+ mm$'
+expect-never 'TestDriver: FAIL|Simulation study refused|Simulation nonlinear settings refused|Simulation plasticity refused|Simulation material refused|Simulation solve [^ ]+ (refused|stopped)'

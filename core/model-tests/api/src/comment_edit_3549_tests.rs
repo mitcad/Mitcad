@@ -555,7 +555,16 @@ fn a_live_subscriber_hears_of_an_agent_s_edit() {
         "method": "notifications/resources/updated",
         "params": {"uri": COMMENTS_URI}
     });
-    assert_eq!(session.set_comments(comments(&doc)), Some(updated.clone()));
+    // The comments as the application gives them: of the connection's
+    // design (mitcad#5776).
+    let of_design = |mut answer: Value| {
+        answer["document"] = json!("live-1");
+        answer
+    };
+    assert_eq!(
+        session.set_comments(of_design(comments(&doc))),
+        Some(updated.clone())
+    );
     let r0 = revision(&doc);
 
     // The agent's edit, run by the application as the bridge gives it.
@@ -585,21 +594,43 @@ fn a_live_subscriber_hears_of_an_agent_s_edit() {
         edit_fields(&result),
         json!({"changed": true, "attachments": ["A4"]})
     );
-    let answer = comments(&doc);
+    let answer = of_design(comments(&doc));
     assert!(answer["revision"].as_u64().unwrap() > r0);
-    assert_eq!(session.set_comments(answer), Some(updated));
-    let read = response(
+    assert_eq!(session.set_comments(answer.clone()), Some(updated.clone()));
+    let read_comments = |session: &mut LiveSession| -> Value {
+        let read = response(
+            session
+                .prepare(request(
+                    json!(4),
+                    "resources/read",
+                    json!({"uri": COMMENTS_URI}),
+                ))
+                .unwrap(),
+        )
+        .unwrap();
+        serde_json::from_str(read["result"]["contents"][0]["text"].as_str().unwrap()).unwrap()
+    };
+    // The agent's edit keeps the reply's author, the user: that never
+    // makes it approved (mitcad#5776). Withheld until the user reviews it.
+    let text = read_comments(&mut session);
+    let reply = &text["comments"][0]["replies"][0];
+    assert_eq!(reply["content"], "pending", "{text}");
+    assert!(reply.get("text").is_none() && reply.get("author").is_none());
+    // The user approves the reply as it is now in the review.
+    let source = "design:/work/edited.mitcad";
+    let approved: Vec<Value> = mitcad_mcp::agent_content::comment_items(&answer)
+        .into_iter()
+        .map(|item| json!({"source": source, "item": item.item, "sha256": item.digest}))
+        .collect();
+    assert_eq!(
         session
-            .prepare(request(
-                json!(4),
-                "resources/read",
-                json!({"uri": COMMENTS_URI}),
-            ))
+            .set_disclosure(&json!({"current": "live-1", "documents": [{
+                "document": "live-1", "design_source": source, "approved": approved
+            }]}))
             .unwrap(),
-    )
-    .unwrap();
-    let text: Value =
-        serde_json::from_str(read["result"]["contents"][0]["text"].as_str().unwrap()).unwrap();
+        vec![updated.clone()]
+    );
+    let text = read_comments(&mut session);
     let reply = &text["comments"][0]["replies"][0];
     assert_eq!(reply["text"], "like this one");
     assert_eq!(reply["author"], "user");
@@ -613,5 +644,5 @@ fn a_live_subscriber_hears_of_an_agent_s_edit() {
         json!({"changed": false})
     );
     assert_eq!(revision(&doc), r1);
-    assert_eq!(session.set_comments(comments(&doc)), None);
+    assert_eq!(session.set_comments(of_design(comments(&doc))), None);
 }

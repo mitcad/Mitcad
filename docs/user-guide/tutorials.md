@@ -28,6 +28,21 @@ While the tutorial's page explains a step you have done, it may keep the
 input held (the callout gone) until you go on to its next step; the pane
 and Leave Tutorial stay free.
 
+MitCad's own tutorials are a first body (a sketch and an extrude), then
+**Drafting** (a dimensioned plate on a drawing's Model tab, put on sheets
+at a known scale and exported as a PDF), **Drawing** (views, a section, a
+detail, center marks, dimensions and a title block of a supplied bracket,
+which you then change), **Bottom up (Component-Assembly)** (designs of
+their own in a project, linked into an assembly and revised) and
+**Hybrid** (the same plate and pin as components of one design, and when to
+choose which). Each starts on its own. Where the tutorial cannot point at
+what to do (typing on the drafting command line, a dialog's fields, a
+design in another tab), its page lists the steps and shows the expected
+result; click **Done** when you have done them, and the page checks what
+it can read of the design. In the Bottom up lesson the tutorial's pane
+stays with the assembly's tab: read the steps first, do them in the other
+tab and come back.
+
 - **Start** a tutorial on its card. The first time, MitCad fetches the
   tutorials' sources and, when it is not installed yet, offers to
   download its web browser component, which shows the tutorial's pages.
@@ -46,7 +61,9 @@ and Leave Tutorial stay free.
 - **Sources** at the top: **Update** fetches the sources again, **Add
   Source…** adds a git repository of tutorials of your own (a course), by
   its address or its folder. The public repository of MitCad's tutorials
-  is the default source.
+  is the default source. If MitCad cannot fetch a source, a note under the
+  tutorials names it and gives the reason. The note also names the sources
+  that have no tutorials MitCad can read.
 - **Trusted sources.** A tutorial runs its author's scripts in MitCad's
   web browser. Where the browser cannot keep its pages in a sandbox (on
   Windows, on macOS, and on Linux systems that allow none, such as the

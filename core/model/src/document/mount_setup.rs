@@ -38,7 +38,7 @@ use crate::features::joint::{
 };
 use crate::features::{FeatureDef, GeomRef, ValueInput};
 use crate::ids::{BodyUid, ComponentUid, FeatureUid};
-use crate::joints::{alignment, origin_frame};
+use crate::joints::{alignment, frame_parts, origin_frame};
 use crate::kernel::Kernel;
 use crate::topo::{EdgeName, FaceName};
 use mitcad_model_base::internal::datum::canonical_axis;
@@ -123,6 +123,54 @@ pub struct MountSetupDone {
 /// Whether two diameters are the same within [`MOUNT_TOLERANCE`].
 pub fn same_hole_diameter(a: f64, b: f64) -> bool {
     (a - b).abs() <= MOUNT_TOLERANCE
+}
+
+/// Whether a hole's mount frame belongs to a face's (mitcad#6095): it lies in
+/// the face's plane, its z along the face's (either way).
+fn on_mount_face(face: &FrameAt, hole: &FrameAt) -> bool {
+    let [origin, _, _, normal] = frame_parts(&face.at);
+    let [centre, _, _, axis] = frame_parts(&hole.at);
+    dot(sub(centre, origin), normal).abs() <= MOUNT_TOLERANCE
+        && norm(cross(axis, normal)) <= SQUARE.sqrt()
+}
+
+/// The mount frames a component is mounted by (mitcad#6095): its face frame
+/// and its hole frames with a diameter, among its `frames`. `face` and
+/// `holes` name the ones wanted. Without `face` it is the first face frame
+/// that has mount holes ([`on_mount_face`]), and without `holes` they are
+/// those of the face used, so that a pin's or a bore's frame is no screw
+/// hole and a component with two mount faces lies on the one with the holes.
+/// When no face frame has a hole: the first face frame and every hole.
+/// The face is None when there is none (of the name wanted).
+pub fn mount_frames_used<'a>(
+    frames: &'a [FrameAt],
+    face: Option<&str>,
+    holes: Option<&[String]>,
+) -> (Option<&'a FrameAt>, Vec<&'a FrameAt>) {
+    let faces: Vec<&FrameAt> = frames
+        .iter()
+        .filter(|f| f.frame.spec.kind == MountKind::Face)
+        .collect();
+    let mut found: Vec<&FrameAt> = frames
+        .iter()
+        .filter(|f| f.frame.spec.kind == MountKind::Hole && f.frame.spec.diameter_mm().is_some())
+        .filter(|f| holes.is_none_or(|names| names.contains(&f.frame.spec.name)))
+        .collect();
+    let with_holes = faces
+        .iter()
+        .copied()
+        .find(|f| found.iter().any(|h| on_mount_face(f, h)));
+    let used = match face {
+        Some(wanted) => faces.iter().copied().find(|f| f.frame.spec.name == wanted),
+        None => with_holes.or_else(|| faces.first().copied()),
+    };
+    if let Some(used) = used
+        && holes.is_none()
+        && with_holes.is_some()
+    {
+        found.retain(|h| on_mount_face(used, h));
+    }
+    (used, found)
 }
 
 /// A slot (an oblong hole, mitcad#4533) among a body's edge `curves`: the
@@ -624,13 +672,11 @@ impl<K: Kernel> Document<K> {
     }
 
     /// Whether a component has its mount setup: a face frame and at least
-    /// one hole frame with a diameter.
+    /// one hole frame with a diameter to mount it by ([`mount_frames_used`]).
     pub fn has_mount_setup(&self, component: ComponentUid) -> bool {
         let frames = self.frames_under(component);
-        frames.iter().any(|f| f.frame.spec.kind == MountKind::Face)
-            && frames
-                .iter()
-                .any(|f| f.frame.spec.kind == MountKind::Hole && f.frame.spec.diameter.is_some())
+        let (face, holes) = mount_frames_used(&frames, None, None);
+        face.is_some() && !holes.is_empty()
     }
 
     /// Sets a component up for Mount Component (mitcad#4345, see the

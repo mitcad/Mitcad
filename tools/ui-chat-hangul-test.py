@@ -18,8 +18,9 @@ characters. The messages hold Hangul syllables, a word in decomposed jamo
 (which no step may compose), compatibility jamo, full-width brackets, a
 dash, digits and Latin letters.
 
-Runs, each an application of its own with private settings, data,
-discovery and chat folders, all with MITCAD_LANGUAGE=ko:
+Three runs (mitcad#6038: seven before, one for each case), each an
+application of its own with private settings, data, discovery and chat
+folders, all with MITCAD_LANGUAGE=ko:
 
   claude    a Korean message typed; a second one composed through the
             input method (the syllables built from their jamo, each
@@ -32,15 +33,19 @@ discovery and chat folders, all with MITCAD_LANGUAGE=ko:
             they were written once the answer's Markdown is drawn, with a
             glyph for every character; the stored history keeps them exactly
   reopen    the saved design opened again by its Hangul path: the panel
-            shows the same rows, and a Korean follow-up reaches the resumed
-            session exactly
-  replaced  the agent's own session gone (mitcad#2927): the new session gets
-            the earlier Korean messages and answers exactly in its handoff
-  codex     Codex through its app server: the Korean message and answer
-  acp       a custom command over the Agent Client Protocol: the same
-  api       the Anthropic API: the message reaches the service exactly as
-            JSON over HTTP, and its streamed Korean answer shows exactly
-  local     a local model's OpenAI-compatible server: the same
+            shows the same rows; the agent's own session is gone
+            (mitcad#2927), so a Korean follow-up goes to a new session,
+            which gets it exactly and the earlier Korean messages and
+            answers exactly in its handoff. (A follow-up to a resumed
+            session is the chat test's, tools/ui-chat-test.py, in English:
+            it carries the message as a new session does.)
+  agents    the other agents one after the other, each in a new
+            conversation (New Conversation, then the agent chosen): Codex
+            through its app server, a custom command over the Agent Client
+            Protocol, the Anthropic API (the message reaches the service
+            exactly as JSON over HTTP) and a local model's OpenAI-compatible
+            server; each gets its Korean message exactly, and its streamed
+            Korean answer shows exactly
 
 The glyph check needs a font with Hangul (fonts-noto-cjk on Debian and
 Ubuntu); without one on Linux it is left out with a note. Characters of
@@ -76,7 +81,6 @@ COMPOSED = "한국어 답변"
 BOXES = "상자 두 개를 넣어 주세요 (box)"
 SAVE = "한글 폴더에 저장해 주세요 (save)"
 FOLLOW_UP = "다시 열었습니다. 이어서 답해 주세요 — 두 번째 질문"
-REPLACED = "세션이 없어도 앞의 대화를 이어서 답해 주세요"
 SHORT = "코덱스와 다른 에이전트에게도 같은 한국어 질문"
 # The agent's own text before the message it echoes (chat-reply.txt).
 REPLY = "네, 한국어로 답합니다. 폭은 30 mm, 높이는 20 mm입니다 — 「한글」과 ㅋㅋ도 그대로 받았습니다."
@@ -179,6 +183,25 @@ def chat_ready(choice=None, agent=None, ready_wait=60):
                     "wait-log 'Chat: agent " + agent + "' 30", "wait-log 'Chat panel: ready' %d" % ready_wait]
 
 
+def rows_step(path):
+    """The steps that write the panel's rows to path. A streamed answer is
+    drawn by a render timer a few times a second (ChatPanel's kRenderMs,
+    60 ms), also after the turn's end is logged: chat-rows draws the rows
+    that wait for it first (ChatPanel::drawPendingRows, mitcad#6038; at the
+    fast pacing of mitcad#5990 the rows were read before the last chunk was
+    drawn, and a pause of 500 ms before each read waited for it)."""
+    return ["wait-idle", "chat-rows '" + str(path) + "'"]
+
+
+def other_agent(choice, agent, ready_wait=60):
+    """A new conversation (New Conversation, not asked: the run sets
+    chat/askBeforeNewConversation false), then another agent chosen for it,
+    ready to send."""
+    return ["mark", "button '.*' chatNew", "wait-log 'Chat: new conversation' 30",
+            "mark", "qt-choice chatAgentChoice '" + choice + "'", "wait-log 'Chat: agent " + agent + "' 30",
+            "wait-log 'Chat panel: ready' %d" % ready_wait]
+
+
 def first_message(text, ended="Chat: turn ended"):
     """The first message of a fresh run: the privacy notice once."""
     return [*chat.send(text), "wait-log 'Chat panel: notice' 30", "button '.*' chatContinue",
@@ -240,7 +263,7 @@ def claude_runs(app, stub, out):
             "wait-log 'Chat: turn ended \\(success\\)' 60",
             "wait-log 'Chat: the conversation follows the design to ' 30",
             "expect-file '" + str(saved) + "'",
-            "chat-rows '" + str(rows_path) + "'",
+            *rows_step(rows_path),
             "screenshot '" + str(out / "chat-hangul.png") + "'",
         ]
         chat.run(app, "hangul", work, out, "floating", script, extra_env=env)
@@ -270,19 +293,23 @@ def claude_runs(app, stub, out):
             if wanted not in answers:
                 raise RuntimeError("the stored history lacks the answer as sent: " + repr(wanted))
 
-        # The design opened again by its Hangul path: the same rows, and the
-        # resumed session gets a Korean follow-up exactly.
+        # The design opened again by its Hangul path: the same rows. The
+        # agent's own session is gone (mitcad#2927, one start where the
+        # resumed session and the replaced one took one each, mitcad#6038):
+        # the Korean follow-up goes to a new session, exactly, with the
+        # earlier conversation in Korean, exactly.
+        (work / "sessions-gone").write_text("", encoding="utf-8")
         reopened_path = work / "rows-reopened.jsonl"
         after_path = work / "rows-reopened-after.jsonl"
         reopen = [
             "wait-idle",
             "expect-ever 'Chat: history of [1-9][0-9]* entries shown' 60",
             *chat_ready(),
-            "chat-rows '" + str(reopened_path) + "'",
+            *rows_step(reopened_path),
             *chat.send(FOLLOW_UP),
-            "wait-log 'Chat: Claude Code started \\(resuming session ' 30",
+            "wait-log 'Chat: earlier conversation for a replacement session: [1-9][0-9]* entries' 30",
             "wait-log 'Chat: turn ended \\(success\\)' 60",
-            "chat-rows '" + str(after_path) + "'",
+            *rows_step(after_path),
         ]
         chat.run(app, "hangul-reopen", work, out, "floating", reopen, extra_args=(str(saved),), extra_env=env)
         reopened = read_rows(reopened_path)
@@ -291,87 +318,17 @@ def claude_runs(app, stub, out):
         check_answer_row(reopened, reply(TYPED), "the reopened design's panel")
         check_answer_row(reopened, reply(COMPOSED), "the reopened design's panel")
         check_glyphs(reopened, "the reopened design's panel")
-        same(chat.lines(work / "chat-messages.jsonl")[-1]["text"], FOLLOW_UP, "the follow-up the resumed session got")
+        last = chat.lines(work / "chat-messages.jsonl")[-1]
+        same(last["text"], FOLLOW_UP, "the follow-up the new session got")
+        handoff = last.get("handoff", "")
+        for wanted in ("[user] " + TYPED, "[user] " + COMPOSED, "[assistant] " + reply(TYPED),
+                       "[assistant] " + reply(COMPOSED)):
+            if wanted not in handoff:
+                raise RuntimeError("the new session's earlier conversation lacks " + repr(wanted) + ": " + handoff)
         after = read_rows(after_path)
         check_message_row(after, FOLLOW_UP, "the reopened design's panel")
         check_answer_row(after, reply(FOLLOW_UP), "the reopened design's panel")
-
-        # The agent's own session gone: the new session gets the earlier
-        # conversation in Korean, exactly.
-        (work / "sessions-gone").write_text("", encoding="utf-8")
-        replaced_path = work / "rows-replaced.jsonl"
-        replaced = [
-            *chat_ready(),
-            *chat.send(REPLACED),
-            "wait-log 'Chat: earlier conversation for a replacement session: [1-9][0-9]* entries' 30",
-            "wait-log 'Chat: turn ended \\(success\\)' 60",
-            "chat-rows '" + str(replaced_path) + "'",
-        ]
-        chat.run(app, "hangul-replaced", work, out, "floating", replaced, extra_args=(str(saved),), extra_env=env)
-        last = chat.lines(work / "chat-messages.jsonl")[-1]
-        same(last["text"], REPLACED, "the message the new session got")
-        handoff = last.get("handoff", "")
-        for wanted in ("[user] " + TYPED, "[user] " + COMPOSED, "[assistant] " + reply(TYPED),
-                       "[user] " + FOLLOW_UP, "[assistant] " + reply(FOLLOW_UP)):
-            if wanted not in handoff:
-                raise RuntimeError("the new session's earlier conversation lacks " + repr(wanted) + ": " + handoff)
-        check_answer_row(read_rows(replaced_path), reply(REPLACED), "the replaced session's panel")
-
-
-def codex_run(app, stub, out):
-    with tempfile.TemporaryDirectory(prefix="chat-hangul-codex-", dir=out) as temporary:
-        work = Path(temporary)
-        (work / "designs").mkdir()
-        chat.install_stub(stub, work / "clients")
-        chat.install_stub(stub, work / "clients", "codex")
-        (work / "claude-signed-in").write_text("", encoding="utf-8")
-        (work / "codex-signed-in").write_text("", encoding="utf-8")
-        (work / "chat-reply.txt").write_bytes(REPLY.encode("utf-8"))
-        rows_path = work / "rows-codex.jsonl"
-        script = [
-            *chat_ready("Codex", "Codex"),
-            *first_message(SHORT),
-            "chat-rows '" + str(rows_path) + "'",
-        ]
-        chat.run(app, "hangul-codex", work, out, "floating", script, extra_env=KOREAN)
-        got = [m for m in chat.lines(work / "chat-messages.jsonl") if m.get("agent") == "codex"]
-        if len(got) != 1:
-            raise RuntimeError("Codex got %d messages, not 1" % len(got))
-        same(got[0]["text"], SHORT, "the message Codex got")
-        rows = read_rows(rows_path)
-        check_message_row(rows, SHORT, "Codex's panel")
-        check_answer_row(rows, reply(SHORT), "Codex's panel")
-        check_glyphs(rows, "Codex's panel")
-
-
-def acp_run(app, stub, out):
-    with tempfile.TemporaryDirectory(prefix="chat-hangul-acp-", dir=out) as temporary:
-        work = Path(temporary)
-        (work / "designs").mkdir()
-        chat.install_stub(stub, work / "clients", "acp-test-agent")
-        (work / "chat-reply.txt").write_bytes(REPLY.encode("utf-8"))
-        rows_path = work / "rows-acp.jsonl"
-        # The custom command's name in the Korean interface
-        # (app/translations/mitcad_ko.ts, "Custom command").
-        custom = "사용자 지정 명령"
-        script = [
-            "wait-idle",
-            "set-setting chat/acp/enabled true",
-            "set-setting chat/acp/arguments --acp-test",
-            "set-setting chat/acp/command acp-test-agent",
-            *chat_ready(custom, custom),
-            *first_message(SHORT),
-            "chat-rows '" + str(rows_path) + "'",
-        ]
-        chat.run(app, "hangul-acp", work, out, "floating", script, extra_env=KOREAN)
-        got = [m for m in chat.lines(work / "chat-messages.jsonl") if m.get("agent") == "acp"]
-        if len(got) != 1:
-            raise RuntimeError("the custom command got %d messages, not 1" % len(got))
-        same(got[0]["text"], SHORT, "the message the custom command got")
-        rows = read_rows(rows_path)
-        check_message_row(rows, SHORT, "the custom command's panel")
-        check_answer_row(rows, reply(SHORT), "the custom command's panel")
-        check_glyphs(rows, "the custom command's panel")
+        check_glyphs(after, "the reopened design's panel")
 
 
 class Service(BaseHTTPRequestHandler):
@@ -469,37 +426,78 @@ def serve(log_path):
     return server
 
 
-def api_runs(app, out):
-    for label, preset, url, choice in (
-            ("api", "anthropic", "http://127.0.0.1:%d", "Anthropic API"),
-            ("local", "ollama", "http://localhost:%d/v1", "Ollama")):
-        with tempfile.TemporaryDirectory(prefix="chat-hangul-" + label + "-", dir=out) as temporary:
-            work = Path(temporary)
-            (work / "designs").mkdir()
-            (work / "clients").mkdir()
-            requests = work / "api-requests.jsonl"
-            server = serve(requests)
-            rows_path = work / ("rows-" + label + ".jsonl")
-            try:
-                script = [
-                    "wait-idle",
-                    "set-setting chat/api/" + preset + "/enabled true",
-                    "set-setting chat/api/" + preset + "/url " + url % server.server_address[1],
-                    *chat_ready(choice, choice),
-                    *first_message(SHORT, "Chat: turn ended \\(success\\)"),
-                    "chat-rows '" + str(rows_path) + "'",
-                ]
-                chat.run(app, "hangul-" + label, work, out, "floating", script,
-                         extra_env=dict(KOREAN, ANTHROPIC_API_KEY=API_KEY))
-            finally:
-                server.shutdown()
-            got = [entry for entry in chat.lines(requests) if entry.get("text")]
-            if not got:
-                raise RuntimeError(choice + ": the service got no message")
-            same(got[-1]["text"], SHORT, choice + ": the message the service got")
-            rows = read_rows(rows_path)
-            check_message_row(rows, SHORT, choice + "'s panel")
-            check_answer_row(rows, reply(SHORT), choice + "'s panel")
+# The other agents of agents_run, in their order: the run's label, the
+# agent's choice and name (the custom command's in the Korean interface,
+# app/translations/mitcad_ko.ts, "Custom command"), the end of its turn, and
+# where its message is recorded: the stub's messages by its `agent`, the
+# scripted service's requests by their `api`.
+OTHER_AGENTS = (
+    ("codex", "Codex", "Codex", "Chat: turn ended", ("agent", "codex")),
+    ("acp", "사용자 지정 명령", "사용자 지정 명령", "Chat: turn ended", ("agent", "acp")),
+    ("api", "Anthropic API", "Anthropic API", "Chat: turn ended \\(success\\)", ("api", "anthropic")),
+    ("local", "Ollama", "Ollama", "Chat: turn ended \\(success\\)", ("api", "openai")),
+)
+
+
+def agent_message(label):
+    """The Korean message to one agent, its label after it, so that each
+    conversation's rows are told apart from the one before."""
+    return SHORT + " (" + label + ")"
+
+
+def agents_run(app, stub, out):
+    """Codex, a custom command, the Anthropic API and a local model's server
+    in one start (mitcad#6038: a start each before), each in a conversation
+    of its own: its Korean message reaches it exactly and its streamed
+    Korean answer shows exactly, with a glyph for every character."""
+    with tempfile.TemporaryDirectory(prefix="chat-hangul-agents-", dir=out) as temporary:
+        work = Path(temporary)
+        (work / "designs").mkdir()
+        chat.install_stub(stub, work / "clients")
+        chat.install_stub(stub, work / "clients", "codex")
+        chat.install_stub(stub, work / "clients", "acp-test-agent")
+        (work / "claude-signed-in").write_text("", encoding="utf-8")
+        (work / "codex-signed-in").write_text("", encoding="utf-8")
+        (work / "chat-reply.txt").write_bytes(REPLY.encode("utf-8"))
+        requests = work / "api-requests.jsonl"
+        server = serve(requests)
+        port = server.server_address[1]
+        try:
+            script = [
+                "wait-idle",
+                "set-setting chat/askBeforeNewConversation false",
+                "set-setting chat/acp/enabled true",
+                "set-setting chat/acp/arguments --acp-test",
+                "set-setting chat/acp/command acp-test-agent",
+                "set-setting chat/api/anthropic/enabled true",
+                "set-setting chat/api/anthropic/url http://127.0.0.1:%d" % port,
+                "set-setting chat/api/ollama/enabled true",
+                "set-setting chat/api/ollama/url http://localhost:%d/v1" % port,
+            ]
+            for at, (label, choice, agent, ended, _) in enumerate(OTHER_AGENTS):
+                script += chat_ready(choice, agent) if at == 0 else other_agent(choice, agent)
+                script += [*first_message(agent_message(label), ended),
+                           *rows_step(work / ("rows-" + label + ".jsonl"))]
+            chat.run(app, "hangul-agents", work, out, "floating", script,
+                     extra_env=dict(KOREAN, ANTHROPIC_API_KEY=API_KEY))
+        finally:
+            server.shutdown()
+        messages = chat.lines(work / "chat-messages.jsonl")
+        served = chat.lines(requests) if requests.exists() else []
+        for label, choice, _, _, (where, value) in OTHER_AGENTS:
+            message = agent_message(label)
+            if where == "agent":
+                got = [m["text"] for m in messages if m.get("agent") == value]
+                if len(got) != 1:
+                    raise RuntimeError("%s got %d messages, not 1" % (choice, len(got)))
+            else:
+                got = [entry["text"] for entry in served if entry.get("api") == value and entry.get("text")]
+                if not got:
+                    raise RuntimeError(choice + ": the service got no message")
+            same(got[-1], message, choice + ": the message it got")
+            rows = read_rows(work / ("rows-" + label + ".jsonl"))
+            check_message_row(rows, message, choice + "'s panel")
+            check_answer_row(rows, reply(message), choice + "'s panel")
             check_glyphs(rows, choice + "'s panel")
 
 
@@ -511,10 +509,12 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     if not HAS_HANGUL_FONT:
         print("note: no font with Hangul (fonts-noto-cjk); the glyph check is left out")
+    # The chat test's fast pacing (mitcad#5330, #5990): a 10 ms tick and a
+    # 50 ms settle, in place of the driver's 50 and 250 ms; the steps wait
+    # for the app's and the agents' signals (wait-log), not for a pause.
+    chat.PACING.update(chat.FAST_PACING)
     claude_runs(app, stub, out)
-    codex_run(app, stub, out)
-    acp_run(app, stub, out)
-    api_runs(app, out)
+    agents_run(app, stub, out)
     print("PASS: chat panel in Korean: Korean messages typed and composed through the input method reach Claude "
           "Code, Codex, a custom command, the Anthropic API and a local model byte for byte, and their streamed "
           "Hangul answers show byte for byte" + (" with a glyph for every character" if HAS_HANGUL_FONT else "") +

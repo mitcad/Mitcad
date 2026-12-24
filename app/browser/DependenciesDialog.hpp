@@ -6,6 +6,7 @@
 #include <QCoreApplication>
 #include <QDialog>
 #include <QJsonObject>
+#include <QPointer>
 #include <QString>
 
 #include "../framework/Selection.hpp"
@@ -96,6 +97,14 @@ public:
 
   // Shows another object's dependencies.
   void showOf(const QJsonObject& of);
+  // The design changed while the window is open (mitcad#5799: an Undo, a
+  // recompute, an agent's command): its rows read again, so that none
+  // shows an object that is gone; the chosen row stays chosen while its
+  // object is still listed, else the shown object is, and the highlight
+  // follows (none stays on an object that is gone). When the shown object
+  // itself is gone, the window says so and shows no rows. Logged
+  // "Dependencies refreshed: the design changed".
+  void designChanged();
   // What If: 0 nothing, 1 an edit, 2 a deletion.
   void setImpact(int change);
   // Chooses the first row of the node `key`; false when none shows it.
@@ -121,7 +130,9 @@ protected:
   void done(int result) override;
 
 private:
-  void refresh();
+  // `shownBefore`: the name the window showed before the design changed;
+  // a query that now fails says that it is gone.
+  void refresh(const QString& shownBefore = QString());
   void refreshImpact();
   void chosenChanged();
   void clearHighlight();
@@ -133,6 +144,7 @@ private:
   QString m_name;
   QString m_highlighted;
   QString m_editKey;
+  bool m_refreshing = false; // designChanged's own refresh (mitcad#5799)
   QLabel* m_summary = nullptr;
   QTreeWidget* m_tree = nullptr;
   QComboBox* m_whatIf = nullptr;
@@ -146,7 +158,10 @@ private:
 
 // Opens Dependencies… over `parent` for `of`, modal, and runs the Edit
 // chosen in it once it has closed. False, and nothing opens, without a
-// query or a target.
-bool openDependencies(QWidget* parent, const DependencySource& source, const QJsonObject& of);
+// query or a target. `open`, when given, points at the window while it is
+// open (mitcad#5799: the design's refresh tells it that the design
+// changed); it is null again once the window is gone.
+bool openDependencies(QWidget* parent, const DependencySource& source, const QJsonObject& of,
+                      QPointer<DependenciesDialog>* open = nullptr);
 
 } // namespace mitcad

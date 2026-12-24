@@ -345,6 +345,24 @@ public static class UiInput {
         return text.ToString();
     }
 
+    [StructLayout(LayoutKind.Sequential)] struct RECT { public int Left, Top, Right, Bottom; }
+    [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr hwnd, out RECT rect);
+
+    // Where the process' Qt windows are on the screen, as one rectangle:
+    // left, top, width, height ($null for none), for a picture of them.
+    public static int[] Place(int pid) {
+        int left = int.MaxValue, top = int.MaxValue, right = int.MinValue, bottom = int.MinValue;
+        foreach (IntPtr hwnd in Windows(pid, ".")) {
+            RECT rect;
+            if (!GetWindowRect(hwnd, out rect) || rect.Right - rect.Left < 8 || rect.Bottom - rect.Top < 8) continue;
+            left = Math.Min(left, rect.Left);
+            top = Math.Min(top, rect.Top);
+            right = Math.Max(right, rect.Right);
+            bottom = Math.Max(bottom, rect.Bottom);
+        }
+        return right > left && bottom > top ? new[] { left, top, right - left, bottom - top } : null;
+    }
+
     static IntPtr Point(int x, int y) { return (IntPtr)((y << 16) | (x & 0xFFFF)); }
 
     public static void Move(IntPtr hwnd, int x, int y, int keys) {
@@ -447,6 +465,17 @@ function Ui-Init([string]$App, [string]$Out, [string]$QtBin = '', [hashtable]$Sh
   # Versions' previews of the test's own (P12e), not the user's local data.
   $script:UiThumbnails = Join-Path $script:UiOut 'thumbnails'
   Remove-Item -Recurse -Force $script:UiThumbnails -ErrorAction SilentlyContinue
+  # No design lock (.<design file>.mitcad-lock) of an earlier run that was
+  # stopped while its design was open (mitcad#6030): the output folder is
+  # the same in every run, and a later run that cannot tell the lock's
+  # writer is gone would find the design open elsewhere.
+  Get-ChildItem -LiteralPath $script:UiOut -Recurse -Force -File -Filter '*.mitcad-lock' -ErrorAction SilentlyContinue |
+    Remove-Item -Force -ErrorAction SilentlyContinue
+  # The simulation studies' results cache of the test's own, empty at the
+  # start (the Linux tests' XDG_CACHE_HOME): results an earlier run left in
+  # the user's cache folder would be shown as "from the cache".
+  $script:UiSimulationCache = Join-Path $script:UiOut 'simulation-cache'
+  Remove-Item -Recurse -Force $script:UiSimulationCache -ErrorAction SilentlyContinue
   # Crash reports of this run only: an earlier run's report in the output
   # folder would be offered at start-up and block the window.
   Remove-Item -Recurse -Force (Join-Path $script:UiOut 'crashes') -ErrorAction SilentlyContinue
@@ -539,13 +568,19 @@ function Ui-StartApp([string]$Name, [string[]]$Arguments = @(), [switch]$Recover
   # the Linux tests: the tests read English texts. A test of the language
   # passes --language, which comes first.
   $env:MITCAD_LANGUAGE = 'en'
+  # A test with a recovery folder of its own sets $script:UiAutosave (or
+  # $script:UiThumbnails below) after Ui-Init: a variable this function sets
+  # whatever it was is written over (mitcad#6347; checked by
+  # tools/light-checks/ui-windows-env.py).
   $env:MITCAD_AUTOSAVE_DIR = $script:UiAutosave
   # Crash reports of the test's own (mitcad#62): none offered from the user's.
   $env:MITCAD_CRASH_DIR = Join-Path $script:UiOut 'crashes'
-  # A picture of the screen at a failed test driver step (mitcad#5742):
+  # A picture of the screen at a failed test driver step (mitcad#5742) or
+  # at a failure of the test's own (Ui-FailurePicture):
   # screen.fail-<script line>.png in the test's output folder.
   $env:MITCAD_TEST_FAILURE_PICTURE = Join-Path $script:UiOut 'screen'
   $env:MITCAD_THUMBNAIL_DIR = $script:UiThumbnails
+  $env:MITCAD_SIMULATION_CACHE = $script:UiSimulationCache
   # The store of computed results (P7d) is off unless a test turns it on
   # (Ui-ResultStore), as in the Linux tests.
   if (-not $env:MITCAD_RESULT_STORE) { $env:MITCAD_RESULT_STORE = 'off' }
@@ -673,8 +708,112 @@ function Ui-LastLineWith([string]$Text, [switch]$Start) {
   return $null
 }
 
+# Ui-FailurePicture: a picture of the screen at the test's failure
+# (mitcad#5743, as ui_failure_picture in tools/ui-test-lib.sh), taken by
+# Ui-Fail while the app is still up: MITCAD_TEST_FAILURE_PICTURE.fail-<line>.png
+# (Ui-StartApp sets it), <line> the test script's line of the call that
+# failed, a PNG of at most about 300 kB. The app's own test driver is asked
+# first, when it runs a script: over SSH, in session 0, there is no screen to
+# read, but the driver has its windows' pictures. Then the screen where the
+# app's windows are. None when the app has ended or its driver took one at
+# its own failed step. Prints "the screen at the failure: <path>", or in one
+# line why there is none; it never stops the test's report.
+function Ui-FailurePicture($Stack) {
+  $prefix = $env:MITCAD_TEST_FAILURE_PICTURE
+  if (-not $prefix -or -not $script:UiProcess -or $script:UiProcess.HasExited) { return }
+  try {
+    $log = "$(Ui-LogText)"
+    if ($log -match '(?m)^TestDriver: FAIL line') { return }
+    $line = Ui-ScriptLine $Stack
+    $picture = "$prefix.fail-$line.png"
+    Remove-Item -Force $picture -ErrorAction SilentlyContinue
+    $why = ''
+    if (-not (($log -match '(?m)^TestDriver: ') -and (Ui-DriverPicture "$prefix.request" $line $picture))) {
+      $why = Ui-ScreenPicture $picture
+    }
+    if ($why) {
+      Write-Host "note: no picture of the screen at the failure ($why)"
+    } else {
+      Write-Host "the screen at the failure: $picture"
+    }
+  } catch {
+    Write-Host "note: no picture of the screen at the failure ($("$_" -replace '\s+', ' '))"
+  }
+}
+
+# Ui-ScriptLine stack: the test script's line of the innermost call from it
+# (a frame of a file that is not a shared library, ui-windows-*lib.ps1), 0
+# for none.
+function Ui-ScriptLine($Stack) {
+  foreach ($frame in $Stack) {
+    if ($frame.ScriptName -and (Split-Path -Leaf $frame.ScriptName) -notlike '*lib.ps1') {
+      return $frame.ScriptLineNumber
+    }
+  }
+  return 0
+}
+
+# Ui-DriverPicture request line picture: the app's test driver takes the
+# picture (TestDriver::takeRequestedPicture) and logs that it did, within
+# 10 s; whether there is one.
+function Ui-DriverPicture([string]$Request, [int]$Line, [string]$Picture) {
+  $answer = '(?m)^TestDriver: (no picture of )?the screen at the failure \('
+  $before = Ui-CountLog $answer
+  # Whole at once: the driver may look between its creation and its text.
+  Set-Content -Encoding ascii "$Request.new" "$Line"
+  Move-Item -Force "$Request.new" $Request
+  $clock = [Diagnostics.Stopwatch]::StartNew()
+  while ($clock.ElapsedMilliseconds -lt 10000 -and -not $script:UiProcess.HasExited -and
+         (Ui-CountLog $answer) -eq $before) {
+    Start-Sleep -Milliseconds 100
+  }
+  Remove-Item -Force $Request -ErrorAction SilentlyContinue
+  return (Test-Path $Picture) -and (Get-Item $Picture).Length -gt 0
+}
+
+# Ui-ScreenPicture picture: the screen where the app's windows are, made
+# smaller in steps of three quarters until the PNG fits 300 kB; '' or why
+# there is none.
+function Ui-ScreenPicture([string]$Picture) {
+  $place = [UiInput]::Place($script:UiProcess.Id)
+  if (-not $place) { return 'the app has no window' }
+  Add-Type -AssemblyName System.Drawing
+  $shot = New-Object System.Drawing.Bitmap $place[2], $place[3]
+  try {
+    $graphics = [System.Drawing.Graphics]::FromImage($shot)
+    try {
+      $graphics.CopyFromScreen($place[0], $place[1], 0, 0, $shot.Size)
+    } catch {
+      return 'this session has no screen to read'
+    } finally {
+      $graphics.Dispose()
+    }
+    # A session without a desktop gives one color, not an error: no two of
+    # the points of a grid over the picture differ.
+    $first = $shot.GetPixel(0, 0)
+    $differs = $false
+    for ($y = 0; $y -lt $shot.Height -and -not $differs; $y += 7) {
+      for ($x = 0; $x -lt $shot.Width; $x += 7) {
+        if ($shot.GetPixel($x, $y) -ne $first) { $differs = $true; break }
+      }
+    }
+    if (-not $differs) { return 'this session has no screen to read' }
+    $width, $height = $shot.Width, $shot.Height
+    $shot.Save($Picture, [System.Drawing.Imaging.ImageFormat]::Png)
+    while ((Get-Item $Picture).Length -gt 300000 -and $width -gt 200) {
+      $width, $height = [int]($width * 0.75), [Math]::Max(1, [int]($height * 0.75))
+      $smaller = New-Object System.Drawing.Bitmap $shot, $width, $height
+      try { $smaller.Save($Picture, [System.Drawing.Imaging.ImageFormat]::Png) } finally { $smaller.Dispose() }
+    }
+    return ''
+  } finally {
+    $shot.Dispose()
+  }
+}
+
 function Ui-Fail([string]$Message) {
   Write-Host "FAIL: $Message"
+  Ui-FailurePicture (Get-PSCallStack)
   if ($script:UiProcess -and -not $script:UiProcess.HasExited) {
     Write-Host '     windows:'
     [UiInput]::Describe($script:UiProcess.Id) -split "`r?`n" | Where-Object { $_ } | ForEach-Object { Write-Host "       $_" }
@@ -1220,7 +1359,7 @@ function Ui-PanelReveal([string]$Text) {
 # tools/ui-sketch-hide-bodies-test.sh and the script runner's
 # reveal-widget do. The palette's rows scroll in a view ("Palette view at
 # x,y size WxH", mitcad#470, mitcad#2872) that a 1024x768 desktop's
-# Docked Command panel makes shorter than them; since Point alignment's
+# Docked Command panel makes shorter than them; since Point Alignment's
 # row under Snap to (mitcad#4282) the 3D Sketch box lies below that view
 # there, and a click on its logged place hit the Finish Sketch row
 # instead. Each scroll logs the places again ("Palette scrolled to ...").
@@ -1318,7 +1457,9 @@ function Ui-ClickTab([string]$Tab) {
     $line = "$(Ui-PlaceLine "Ribbon tab $Tab")"
   }
   if ($line.EndsWith(' out of sight')) {
-    if ($Tab -like 'MAKE_*') { Ui-Workspace 'MAKE' } else { Ui-Workspace 'DESIGN' }
+    if ($Tab -like 'MAKE_*') { Ui-Workspace 'MAKE' }
+    elseif ($Tab -like 'SIMULATE_*') { Ui-Workspace 'SIMULATE' }
+    else { Ui-Workspace 'DESIGN' }
   }
   Ui-ClickLogged "Ribbon tab $Tab"
 }
@@ -1667,4 +1808,29 @@ function Ui-Finish([string]$Name) {
   }
   Ui-StopApp
   Write-Host "PASS: $Name"
+}
+
+# A drawing's sheet (mitcad#6207), as tools/ui-test-lib.sh's ui_sheet_place,
+# ui_sheet_at and ui_sheet_from: from the app's "Drawing sheet origin x,y
+# zoom z", which is not rounded, not from "Drawing sheet view", whose points
+# are whole pixels.
+# Ui-SheetPlace: x, y, zoom: where the sheet's (0, 0) is in the window and
+# the window pixels per sheet mm.
+function Ui-SheetPlace {
+  $place = Ui-LastMatch 'Drawing sheet origin (-?[0-9.]+,-?[0-9.]+ zoom [0-9.]+)'
+  if (-not $place) { Ui-Fail 'the app did not log the drawing''s sheet' }
+  return @($place -split ',| zoom ' | ForEach-Object { [double]::Parse($_, [Globalization.CultureInfo]::InvariantCulture) })
+}
+
+# Ui-SheetAt x y: the window point of a sheet point (mm).
+function Ui-SheetAt([double]$X, [double]$Y) {
+  $p = Ui-SheetPlace
+  return @([int][Math]::Round($p[0] + $X * $p[2]), [int][Math]::Round($p[1] - $Y * $p[2]))
+}
+
+# Ui-SheetFrom x y dx dy: the window point dx, dy sheet mm (y up) from a
+# window point (a logged place's).
+function Ui-SheetFrom([double]$X, [double]$Y, [double]$Dx, [double]$Dy) {
+  $p = Ui-SheetPlace
+  return @([int][Math]::Round($X + $Dx * $p[2]), [int][Math]::Round($Y - $Dy * $p[2]))
 }

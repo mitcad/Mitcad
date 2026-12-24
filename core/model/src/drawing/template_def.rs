@@ -18,7 +18,7 @@
 
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
-use super::annotate_def::{AnnotationType, check_height};
+use super::annotate_def::{AnnotationType, PenPattern, PenWidth, SketchPen, check_height};
 use super::tables_def::TableSettings;
 use super::text_style::TextStyle;
 use super::{Orientation, P2, Projection, SheetSize, Standard};
@@ -80,8 +80,9 @@ pub struct SheetTemplate {
     /// false) keeps it for when the title block editor puts the block
     /// back (Blank: an empty 180 x 36 mm block).
     pub title_block: BlockLayout,
-    /// A revision table above the title block, drawn once the drawing has
-    /// a revision; its columns' headings and widths its own or MitCad's
+    /// A revision table above the title block or in the frame's upper right
+    /// corner (its `place`, mitcad#6259), drawn once the drawing has a
+    /// revision; its columns' headings and widths its own or MitCad's
     /// (mitcad#5159).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub revision_table: Option<RevisionLayout>,
@@ -179,10 +180,13 @@ pub struct BlockLayout {
     /// mm.
     pub width: f64,
     pub height: f64,
-    /// Thin lines in it, `[x0, y0, x1, y1]` in mm from its lower left
-    /// corner; its outline is drawn wide.
+    /// Lines in it, `[x0, y0, x1, y1]` in mm from its lower left corner,
+    /// thin and continuous; or, with a Width, Pattern or Pattern Scale of
+    /// its own (mitcad#6007), `{"points": [x0, y0, x1, y1], "width":
+    /// "thick", "pattern": "dashed", "pattern_scale": 2}` ([`BlockLine`]).
+    /// Its outline is drawn wide.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub lines: Vec<[f64; 4]>,
+    pub lines: Vec<BlockLine>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub fields: Vec<TemplateField>,
     /// Where the projection symbol starts (its left end, on its axis), mm
@@ -193,6 +197,133 @@ pub struct BlockLayout {
     /// and texts.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub images: Vec<BlockImage>,
+}
+
+/// The largest Pattern Scale of a title block's line (mitcad#6007).
+pub const MAX_PATTERN_SCALE: f64 = 100.0;
+
+/// A line of a title block (mitcad#6007): its ends, mm from the block's
+/// lower left corner, its Width and Pattern (as a line drawn on a sheet
+/// takes them) and its Pattern Scale, which multiplies the pattern's
+/// dashes and gaps (1: as the pen's own). A thin continuous line of scale
+/// 1, every line before, reads and writes as its four numbers alone
+/// (`[x0, y0, x1, y1]`); any other as an object with `points` and what it
+/// has of its own.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct BlockLine {
+    pub points: [f64; 4],
+    pub width: PenWidth,
+    pub pattern: PenPattern,
+    pub pattern_scale: f64,
+}
+
+impl BlockLine {
+    /// A thin continuous line, as every line before mitcad#6007.
+    pub const fn plain(points: [f64; 4]) -> Self {
+        Self {
+            points,
+            width: PenWidth::Thin,
+            pattern: PenPattern::Continuous,
+            pattern_scale: 1.0,
+        }
+    }
+
+    /// Its pen: its Width with its Pattern.
+    pub fn pen(&self) -> SketchPen {
+        SketchPen::new(self.width, self.pattern)
+    }
+
+    /// Whether it is thin, continuous and of scale 1, written as its four
+    /// numbers.
+    pub fn is_plain(&self) -> bool {
+        self.width == PenWidth::Thin
+            && self.pattern == PenPattern::Continuous
+            && self.pattern_scale == 1.0
+    }
+
+    /// Whether its ends are points.
+    pub fn finite(&self) -> bool {
+        self.points.iter().all(|v| v.is_finite())
+    }
+
+    /// Whether its Pattern Scale is more than 0 and at most
+    /// [`MAX_PATTERN_SCALE`].
+    pub fn scale_valid(&self) -> bool {
+        self.pattern_scale.is_finite()
+            && self.pattern_scale > 0.0
+            && self.pattern_scale <= MAX_PATTERN_SCALE
+    }
+}
+
+impl From<[f64; 4]> for BlockLine {
+    fn from(points: [f64; 4]) -> Self {
+        Self::plain(points)
+    }
+}
+
+fn is_thin(width: &PenWidth) -> bool {
+    *width == PenWidth::Thin
+}
+
+fn is_continuous(pattern: &PenPattern) -> bool {
+    *pattern == PenPattern::Continuous
+}
+
+fn is_one(scale: &f64) -> bool {
+    *scale == 1.0
+}
+
+fn one() -> f64 {
+    1.0
+}
+
+/// A [`BlockLine`] as an object, as written when it is not plain.
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct StyledLine {
+    points: [f64; 4],
+    #[serde(default, skip_serializing_if = "is_thin")]
+    width: PenWidth,
+    #[serde(default, skip_serializing_if = "is_continuous")]
+    pattern: PenPattern,
+    #[serde(default = "one", skip_serializing_if = "is_one")]
+    pattern_scale: f64,
+}
+
+impl Serialize for BlockLine {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        if self.is_plain() {
+            return self.points.serialize(serializer);
+        }
+        StyledLine {
+            points: self.points,
+            width: self.width,
+            pattern: self.pattern,
+            pattern_scale: self.pattern_scale,
+        }
+        .serialize(serializer)
+    }
+}
+
+impl<'de> Deserialize<'de> for BlockLine {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        use serde::de::Error;
+        let value = serde_json::Value::deserialize(deserializer)?;
+        if value.is_array() {
+            let points: [f64; 4] = serde_json::from_value(value).map_err(|e| {
+                D::Error::custom(format!("a title block's line is four numbers: {e}"))
+            })?;
+            return Ok(Self::plain(points));
+        }
+        let styled: StyledLine = serde_json::from_value(value)
+            .map_err(|e| D::Error::custom(format!("a title block's line: {e}")))?;
+        Ok(Self {
+            points: styled.points,
+            width: styled.width,
+            pattern: styled.pattern,
+            pattern_scale: styled.pattern_scale,
+        })
+    }
 }
 
 /// The largest image a title block holds (decoded), 4 MB.
@@ -425,6 +556,29 @@ pub struct RevisionLayout {
     /// table before.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub columns: Vec<RevisionColumn>,
+    /// Where it is drawn (mitcad#6259); above the title block when left
+    /// out, as every table before.
+    #[serde(default, skip_serializing_if = "RevisionPlace::is_above_block")]
+    pub place: RevisionPlace,
+}
+
+/// Where a revision table is drawn (mitcad#6259).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RevisionPlace {
+    /// On the title block's top edge, its header at the bottom and the
+    /// latest revision on top.
+    #[default]
+    AboveBlock,
+    /// In the frame's upper right corner, its header on top and the
+    /// revisions below it in order, the latest at the bottom.
+    FrameTopRight,
+}
+
+impl RevisionPlace {
+    pub fn is_above_block(&self) -> bool {
+        *self == Self::AboveBlock
+    }
 }
 
 /// A column of a revision table (mitcad#5159).
@@ -457,7 +611,13 @@ impl RevisionLayout {
         Self {
             rows,
             columns: Vec::new(),
+            place: RevisionPlace::default(),
         }
+    }
+
+    /// The height of all its rows and its header, mm.
+    fn full_height(&self) -> f64 {
+        REVISION_ROW * (self.rows.max(1) + 1) as f64
     }
 
     /// Its headings in the order of its columns: its own, else MitCad's.
@@ -468,7 +628,7 @@ impl RevisionLayout {
         })
     }
 
-    /// Its columns' widths as drawn above a title block `width` wide, mm:
+    /// Its columns' widths as drawn with a title block `width` wide, mm:
     /// each its own, else MitCad's; a description without a width takes
     /// what the others leave of the block's width (at least
     /// [`REVISION_MIN_DESCRIPTION`]).
@@ -545,6 +705,69 @@ impl Revision {
     }
 }
 
+/// How far a title block's lines and cells may reach into the revision
+/// table in the frame's corner, mm: less than the 0.1 mm lengths are shown
+/// to, so that a block as high as the frame, its size typed, touches the
+/// table and does not overlap it (mitcad#6259).
+const CORNER_TOUCH: f64 = 0.05;
+/// The lowest free band across the frame the views are placed in, mm
+/// (mitcad#6259); the views keep 4 mm off either side of it.
+const LOWEST_BAND: f64 = 20.0;
+/// The lowest title block a refusal proposes, mm: the title block editor's
+/// smallest Height.
+const LOWEST_BLOCK: f64 = 5.0;
+
+/// A length in a message: to 0.1 mm without trailing zeros (`266.7`,
+/// `180`), as the title block editor's Width and Height show it
+/// (mitcad#6259).
+fn shown_mm(length: f64) -> f64 {
+    (length * 10.0).round() / 10.0
+}
+
+/// What a title block draws, on the sheet: a line, or the box of a cell,
+/// an image or the projection symbol.
+enum BlockPart {
+    Line(P2, P2),
+    Box(P2, P2),
+}
+
+impl BlockPart {
+    /// Whether it reaches into the box from `lo` to `hi` by more than
+    /// [`CORNER_TOUCH`].
+    fn reaches_into(&self, lo: P2, hi: P2) -> bool {
+        let lo = lo.map(|v| v + CORNER_TOUCH);
+        let hi = hi.map(|v| v - CORNER_TOUCH);
+        match self {
+            Self::Box(min, max) => (0..2).all(|k| min[k] < hi[k] && max[k] > lo[k]),
+            // The part of the line inside the box along both axes.
+            Self::Line(a, b) => {
+                let (mut from, mut to) = (0.0_f64, 1.0_f64);
+                for k in 0..2 {
+                    let d = b[k] - a[k];
+                    if d.abs() < 1e-12 {
+                        if a[k] <= lo[k] || a[k] >= hi[k] {
+                            return false;
+                        }
+                    } else {
+                        let (s, t) = ((lo[k] - a[k]) / d, (hi[k] - a[k]) / d);
+                        from = from.max(s.min(t));
+                        to = to.min(s.max(t));
+                    }
+                }
+                from < to
+            }
+        }
+    }
+
+    /// Its lowest and highest y.
+    fn span(&self) -> (f64, f64) {
+        match self {
+            Self::Line(a, b) => (a[1].min(b[1]), a[1].max(b[1])),
+            Self::Box(min, max) => (min[1], max[1]),
+        }
+    }
+}
+
 impl SheetTemplate {
     /// Why it cannot be used, if it cannot.
     pub fn check(&self) -> Result<(), String> {
@@ -580,7 +803,7 @@ impl SheetTemplate {
         {
             return Err(format!("{at}: its title block has a size"));
         }
-        if !block.lines.iter().flatten().all(|v| v.is_finite())
+        if !block.lines.iter().all(BlockLine::finite)
             || !block
                 .projection_symbol
                 .iter()
@@ -588,6 +811,12 @@ impl SheetTemplate {
                 .all(|v| v.is_finite())
         {
             return Err(format!("{at}: its lines and symbol are points"));
+        }
+        // A line's Pattern Scale (mitcad#6007).
+        if !block.lines.iter().all(BlockLine::scale_valid) {
+            return Err(format!(
+                "{at}: a line's pattern scale is more than 0 and at most {MAX_PATTERN_SCALE}"
+            ));
         }
         for image in &block.images {
             let finite = image.at.iter().chain(&image.size).all(|v| v.is_finite());
@@ -647,39 +876,219 @@ impl SheetTemplate {
     /// its margins leave a frame, and its title block with the revision
     /// table's room fits in the frame. A template that draws no frame
     /// needs none, one that draws no title block has none to fit
-    /// (mitcad#2325).
+    /// (mitcad#2325). A revision table in the frame's corner fits in the
+    /// frame with all its rows and overlaps nothing the title block draws
+    /// (mitcad#6259). A refusal gives its lengths to 0.1 mm and says what
+    /// would fit; its sizes are written with × and nonbreaking spaces
+    /// (mitcad#6393).
     pub fn fits(&self, width: f64, height: f64) -> Result<(), String> {
         let at = format!("template {}", self.id);
         let (min, max) = self.frame(width, height);
         let (w, h) = (max[0] - min[0], max[1] - min[1]);
+        // As the messages show them (mitcad#6259).
+        let (sheet_w, sheet_h) = (shown_mm(width), shown_mm(height));
+        let (frame_w, frame_h) = (shown_mm(w), shown_mm(h));
         if self.show_frame && !(w > 0.0 && h > 0.0) {
             return Err(format!(
-                "{at}: its margins leave no frame on a {width} × {height} mm sheet"
+                "{at}: its margins leave no frame on a \
+                 {sheet_w}\u{a0}×\u{a0}{sheet_h}\u{a0}mm sheet"
             ));
         }
         if !self.show_title_block {
             return Ok(());
         }
         let block = &self.title_block;
+        let (block_w, block_h) = (shown_mm(block.width), shown_mm(block.height));
         let high = block.height + self.revision_room();
         if block.width > w + 1e-6 || high > h + 1e-6 {
-            return Err(format!(
-                "{at}: its title block and revision table ({} x {high} mm) do not fit in its \
-                 frame ({w} x {h} mm) on a {width} x {height} mm sheet",
-                block.width
-            ));
+            let high = shown_mm(high);
+            let problem = format!(
+                "{at}: its title block and revision table \
+                 ({block_w}\u{a0}×\u{a0}{high}\u{a0}mm) do not fit in its frame \
+                 ({frame_w}\u{a0}×\u{a0}{frame_h}\u{a0}mm) on a \
+                 {sheet_w}\u{a0}×\u{a0}{sheet_h}\u{a0}mm sheet"
+            );
+            // Neither a lower block nor fewer rows help one too wide.
+            return Err(if block.width > w + 1e-6 {
+                problem
+            } else {
+                self.with_what_fits(problem, h)
+            });
         }
+        let corner = self.corner_table(width, height);
         // A table of its own width wider than its block reaches left of
         // it (mitcad#5159): it must stay in the frame too.
-        if let Some(wide) = self.revision_table.as_ref().and_then(|t| t.own_width())
+        let wide = match corner {
+            Some((lo, hi)) => Some(hi[0] - lo[0]),
+            None => self.revision_table.as_ref().and_then(|t| t.own_width()),
+        };
+        if let Some(wide) = wide
             && wide > w + 1e-6
         {
+            let wide = shown_mm(wide);
             return Err(format!(
-                "{at}: its revision table ({wide} mm wide) does not fit in its frame ({w} mm \
-                 wide) on a {width} x {height} mm sheet"
+                "{at}: its revision table ({wide}\u{a0}mm wide) does not fit in its frame \
+                 ({frame_w}\u{a0}mm wide) on a {sheet_w}\u{a0}×\u{a0}{sheet_h}\u{a0}mm sheet"
             ));
         }
+        if let Some((lo, hi)) = corner {
+            let (table_w, table_h) = (shown_mm(hi[0] - lo[0]), shown_mm(hi[1] - lo[1]));
+            if hi[1] - lo[1] > h + 1e-6 {
+                let problem = format!(
+                    "{at}: its revision table ({table_w}\u{a0}×\u{a0}{table_h}\u{a0}mm) does \
+                     not fit in its frame ({frame_w}\u{a0}×\u{a0}{frame_h}\u{a0}mm) on a \
+                     {sheet_w}\u{a0}×\u{a0}{sheet_h}\u{a0}mm sheet"
+                );
+                return Err(self.with_what_fits(problem, h));
+            }
+            if self.block_reaches_into(lo, hi, width, height) {
+                let problem = format!(
+                    "{at}: its revision table ({table_w}\u{a0}×\u{a0}{table_h}\u{a0}mm) in the \
+                     frame's upper right corner overlaps its title block \
+                     ({block_w}\u{a0}×\u{a0}{block_h}\u{a0}mm)"
+                );
+                return Err(self.with_what_fits(problem, h));
+            }
+        }
         Ok(())
+    }
+
+    /// A refusal of a title block and a revision table that do not go
+    /// together in a frame `h` high, with what would (mitcad#6259): the
+    /// highest block with the table as it is, rounded down to 0.1 mm, and
+    /// the most rows with the block as it is, each only when there is one.
+    fn with_what_fits(&self, problem: String, h: f64) -> String {
+        let table = self.revision_table.as_ref();
+        let room = table.map_or(0.0, RevisionLayout::full_height);
+        let high = ((h - room + 1e-6) * 10.0).floor() / 10.0;
+        let rows = table.and_then(|t| {
+            let rows = ((h - self.title_block.height + 1e-6) / REVISION_ROW).floor() - 1.0;
+            (rows >= 1.0 && rows < t.rows as f64).then_some(rows as usize)
+        });
+        match (high >= LOWEST_BLOCK, rows) {
+            (true, Some(1)) => format!(
+                "{problem}. Make the title block at most {high}\u{a0}mm high, or show only 1 \
+                 revision row."
+            ),
+            (true, Some(rows)) => format!(
+                "{problem}. Make the title block at most {high}\u{a0}mm high, or show at most \
+                 {rows} revision rows."
+            ),
+            (true, None) => {
+                format!("{problem}. Make the title block at most {high}\u{a0}mm high.")
+            }
+            (false, Some(1)) => format!("{problem}. Show only 1 revision row."),
+            (false, Some(rows)) => format!("{problem}. Show at most {rows} revision rows."),
+            (false, None) => problem,
+        }
+    }
+
+    /// What the title block draws inside its outline, on a sheet of this
+    /// size.
+    fn block_parts(&self, width: f64, height: f64) -> Vec<BlockPart> {
+        let (corner, _) = self.title_box(width, height);
+        let at = |p: P2| [corner[0] + p[0], corner[1] + p[1]];
+        let boxed = |lo: P2, size: P2| {
+            let lo = at(lo);
+            BlockPart::Box(lo, [lo[0] + size[0], lo[1] + size[1]])
+        };
+        let block = &self.title_block;
+        let lines = block.lines.iter().map(|l| {
+            let [x0, y0, x1, y1] = l.points;
+            BlockPart::Line(at([x0, y0]), at([x1, y1]))
+        });
+        let fields = block.fields.iter().map(|f| boxed(f.at, f.size));
+        let images = block.images.iter().map(|i| boxed(i.at, i.size));
+        // The projection symbol with its center lines, in either
+        // projection: 2 to 18 mm right of its place, 3.2 mm up and down.
+        let symbol = block
+            .projection_symbol
+            .iter()
+            .map(|p| boxed([p[0] + 2.0, p[1] - 3.2], [16.0, 6.4]));
+        lines.chain(fields).chain(images).chain(symbol).collect()
+    }
+
+    /// Whether the title block's outline or anything it draws reaches into
+    /// this box of a sheet of this size (mitcad#6259). What is drawn
+    /// counts, not the block's whole box: a template whose block is as high
+    /// as its frame, its cells along the bottom, has room in its corner.
+    fn block_reaches_into(&self, lo: P2, hi: P2, width: f64, height: f64) -> bool {
+        let (min, max) = self.title_box(width, height);
+        let (left, right) = ([min[0], max[1]], [max[0], min[1]]);
+        let outline = [(min, right), (right, max), (max, left), (left, min)];
+        outline
+            .into_iter()
+            .map(|(a, b)| BlockPart::Line(a, b))
+            .chain(self.block_parts(width, height))
+            .any(|part| part.reaches_into(lo, hi))
+    }
+
+    /// The box of a revision table in the frame's upper right corner with
+    /// all its rows and its header, on a sheet of this size
+    /// (mitcad#6259); none for a table above the title block, without a
+    /// table or without a title block, as the table goes with it.
+    pub fn corner_table(&self, width: f64, height: f64) -> Option<(P2, P2)> {
+        let table = self
+            .revision_table
+            .as_ref()
+            .filter(|t| self.show_title_block && t.place == RevisionPlace::FrameTopRight)?;
+        let (min, max) = self.frame(width, height);
+        let block = self.title_block.width.min(max[0] - min[0]);
+        // As wide as the block, or as its columns when they need more.
+        let columns: f64 = table.widths(block).iter().sum();
+        let wide = match table.own_width() {
+            Some(own) => own,
+            None if columns > block + 1e-6 => columns,
+            None => block,
+        };
+        Some(([max[0] - wide, max[1] - table.full_height()], max))
+    }
+
+    /// The bottom and the top of the band across the frame that views and
+    /// the hole table are placed in, on a sheet of this size: from the
+    /// title block with its revision table's room ([`Self::title_room`])
+    /// up to the frame's top, or to the bottom of a revision table in the
+    /// frame's corner (mitcad#6259). Under such a table a block that
+    /// reaches up beside it, or is as high as the frame, leaves the highest
+    /// band its lines and cells do; the whole frame under the table when
+    /// they leave none.
+    pub fn free_band(&self, width: f64, height: f64) -> (f64, f64) {
+        let (min, max) = self.frame(width, height);
+        let above_block = min[1] + self.title_room();
+        let Some((table, _)) = self.corner_table(width, height) else {
+            return (above_block, max[1]);
+        };
+        let top = table[1];
+        if above_block <= top {
+            return (above_block, top);
+        }
+        let (block_min, block_max) = self.title_box(width, height);
+        // A line along the block's left or right edge leaves the band free.
+        let on_side = |part: &BlockPart| {
+            matches!(part, BlockPart::Line(a, b) if [block_min[0], block_max[0]]
+                .iter()
+                .any(|x| (a[0] - x).abs() <= CORNER_TOUCH && (b[0] - x).abs() <= CORNER_TOUCH))
+        };
+        let mut taken: Vec<(f64, f64)> = self
+            .block_parts(width, height)
+            .iter()
+            .filter(|part| !on_side(part))
+            .map(BlockPart::span)
+            .filter(|(low, _)| *low < top)
+            .collect();
+        taken.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let mut best = (min[1], min[1]);
+        let mut reached = min[1];
+        for (low, high) in taken.into_iter().chain([(top, top)]) {
+            if low - reached > best.1 - best.0 {
+                best = (reached, low);
+            }
+            reached = reached.max(high);
+        }
+        if best.1 - best.0 < LOWEST_BAND {
+            return (min[1], top);
+        }
+        best
     }
 
     /// The frame's corners on a sheet of this size.
@@ -705,18 +1114,21 @@ impl SheetTemplate {
     /// shows all its rows and its header, mm; 0 without one. Views and the
     /// hole table keep clear of it from the start, so that the first
     /// revision overlaps nothing (mitcad#722). 0 without a title block
-    /// too: the table goes with it (mitcad#2325).
+    /// too: the table goes with it (mitcad#2325); and 0 for a table in the
+    /// frame's corner ([`Self::corner_table`], mitcad#6259).
     pub fn revision_room(&self) -> f64 {
         if !self.show_title_block {
             return 0.0;
         }
         self.revision_table
             .as_ref()
-            .map_or(0.0, |t| REVISION_ROW * (t.rows.max(1) + 1) as f64)
+            .filter(|t| t.place.is_above_block())
+            .map_or(0.0, RevisionLayout::full_height)
     }
 
     /// The height above the frame's bottom that views and the hole table
-    /// keep clear of: its title block's with its revision table's room;
+    /// keep clear of ([`Self::free_band`] with a revision table in the
+    /// frame's corner): its title block's with its revision table's room;
     /// 0 when it draws no title block (mitcad#2325), the views' area then
     /// reaching the frame's bottom.
     pub fn title_room(&self) -> f64 {

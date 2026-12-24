@@ -82,7 +82,6 @@ Ui-StopApp
 # with that layout (platform/windows/KeyboardLayoutWindows.cpp). The key
 # log's lines are the record of what Qt gives for the keys.
 $env:MITCAD_TEST_INPUT = Join-Path $PSScriptRoot 'ui-scripts/key-layout-system.mitcad-ui'
-$env:MITCAD_LOG_KEYS = '1'
 Ui-StartApp 'shortcut-sequences-layouts' @('--ui=qt', '--no-mcp', '--open', $design)
 $null = $script:UiProcess.Handle
 if (-not $script:UiProcess.WaitForExit(240000)) { Ui-Fail 'the system layout steps timed out' }

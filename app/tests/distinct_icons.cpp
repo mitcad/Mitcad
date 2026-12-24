@@ -126,6 +126,17 @@ const Pair kCorrected[] = {
     // (mitcad#5938).
     {"component", "choose-linked-parts"}, // Choose Linked Parts…
     {"component", "find-repeated-parts"}, // Find Repeated Parts
+    // Insert Sheet Parts… and its panel drew Insert DXF's icon (mitcad#6109).
+    {"insert-dxf", "insert-sheet-parts"},
+    {"insert-svg", "insert-sheet-parts"},
+    {"insert-points", "insert-sheet-parts"},
+    // The Model tab's Sketch Mode (mitcad#6203): Horizontal and Vertical
+    // stood side by side with the sketch's one Horizontal/Vertical icon, and
+    // Delete Constraints drew Erase's.
+    {"horizontal-vertical", "constraint-horizontal"},
+    {"horizontal-vertical", "constraint-vertical"},
+    {"constraint-horizontal", "constraint-vertical"},
+    {"delete", "constraints-delete"},
 };
 
 QByteArray iconSource(const QString& name) {
@@ -258,14 +269,15 @@ void mutedOutlineTests() {
 
 // The Insert menu's families, which stand side by side in the menu and in
 // the Insert group's menu (mitcad#5503, GitHub mitcad/Mitcad#1123): Insert
-// DXF, Insert SVG and Insert Points share the plane and the arrow, the
+// DXF, Insert SVG and Insert Points share the plane and the arrow (Insert
+// Sheet Parts…, in the Sheet Parts tab, the arrow, mitcad#6109), the
 // components Insert Component's arrow, so their muted outlines have less
 // than 0.7 in common at 16, 24 and 30 on both themes, as the projection
 // commands' (at 16 the file kinds had 0.85 when only their drawings on the
 // plane differed, and the four component entries were one icon).
 void insertFamilyTests() {
   const std::vector<std::vector<const char*>> families = {
-      {"insert-dxf", "insert-svg", "insert-points"},
+      {"insert-dxf", "insert-svg", "insert-points", "insert-sheet-parts"},
       {"insert-library", "insert-component", "insert-open-design", "insert-component-web", "insert-board"},
   };
   struct Size {
@@ -335,6 +347,21 @@ void menuFamilyTests() {
       // in Full and Replace Component… (mitcad#5938).
       {"envelope", "component", "update", "choose-linked-parts"},
       {"component", "find-repeated-parts", "components-from-bodies", "move-to-component", "choose-linked-parts"},
+      // The Sheet Parts tab's Create group, where Insert Sheet Parts… stands
+      // after Convert to Sheet and before Lofted Flange (mitcad#6109).
+      {"insert-sheet-parts", "sheet-convert", "sheet-lofted-flange"},
+      {"insert-sheet-parts", "sheet-face"},
+      {"insert-sheet-parts", "sheet-flange"},
+      {"insert-sheet-parts", "sheet-contour-flange"},
+      {"insert-sheet-parts", "sheet-hem"},
+      {"insert-sheet-parts", "sheet-contour-roll"},
+      {"insert-sheet-parts", "sheet-bend"},
+      {"insert-sheet-parts", "sheet-fold"},
+      {"insert-sheet-parts", "sheet-bump-bend"},
+      // The Model tab's Sketch Mode: its Constraints group's buttons and
+      // menu, with Erase of the Modify group beside it (mitcad#6203).
+      {"coincident", "constraint-horizontal", "constraint-vertical", "tangent", "equal", "parallel", "perpendicular",
+       "fix", "concentric", "collinear", "symmetry", "constraints-delete", "delete"},
   };
   struct Size {
     int side;

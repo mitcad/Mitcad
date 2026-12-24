@@ -17,7 +17,9 @@
 # The timeline's History list (mitcad#2427, GitHub mitcad/Mitcad#581)
 # through the real UI, the shared input scripts
 # tools/ui-scripts/timeline-history-list.mitcad-ui (the Floating layout) and
-# timeline-history-list-docked.mitcad-ui (the Docked layout), also run by
+# timeline-history-list-docked.mitcad-ui (the Docked layout:
+# tools/ui-timeline-history-list-docked-test.sh, twice a day, mitcad#6063),
+# also run by
 # tools/ui-windows-timeline-history-list-test.ps1, on a design that
 # mitcad-cli makes (tools/ui-scripts/timeline-history-list.json): Preferences
 # › Display › Timeline: History list moves the timeline under the Browser,
@@ -41,20 +43,25 @@ set -uo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
+
+# The layout this run checks: Floating, the default one. The Docked pass is
+# a test of its own, tools/ui-timeline-history-list-docked-test.sh, which
+# runs this script with docked, twice a day (mitcad#6063).
+UI_LAYOUT_PASS=${UI_LAYOUT_PASS:-floating}
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
 work=$(mktemp -d "$root/build/ui-timeline-history-list.XXXXXX")
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
-export MITCAD_TEST_STEP_MS=100
 export MITCAD_TEST_WORK=$work
 "$cli" run "$here/ui-scripts/timeline-history-list.json" --save "$work/timeline-history-list.mitcad" || exit 1
 # The marker drags' design (mitcad#3842, timeline-history-list-drag.mitcad-ui):
 # in the project Planes, with 24 more designs, so that the Projects card's
-# rows are more than it shows.
+# rows are more than it shows. (Floating only: the Docked run has no such
+# drags.)
 export MITCAD_PROJECTS_DIR=$work/projects
 planes=$MITCAD_PROJECTS_DIR/Planes
 mkdir -p "$planes"
-(
+[ "$UI_LAYOUT_PASS" = docked ] || (
   "$cli" run "$here/ui-scripts/timeline-history-list-planes.json" \
     --save "$planes/timeline-history-list-planes.mitcad" || exit 1
   for n in $(seq -w 1 24); do
@@ -81,6 +88,11 @@ run_script() {
   ui_expect_log 'TestDriver: done' "the timeline history list ($1)"
 }
 
+if [ "$UI_LAYOUT_PASS" = docked ]; then
+  run_script timeline-history-list-docked docked
+  ui_finish 'UI Timeline history list, Docked'
+  exit 0
+fi
 run_script timeline-history-list floating
 # The marker drags with each set_marker job made 80 ms longer (mitcad#4934):
 # longer than the first 50 ms wait, so that each step's job is waited for as
@@ -90,5 +102,4 @@ run_script timeline-history-list floating
 export MITCAD_TEST_JOB_SLEEP_MS=set_marker=80
 run_script timeline-history-list-drag floating "$planes/timeline-history-list-planes.mitcad" 300
 unset MITCAD_TEST_JOB_SLEEP_MS
-run_script timeline-history-list-docked docked
 ui_finish 'UI Timeline history list'

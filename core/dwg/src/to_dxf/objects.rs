@@ -5,8 +5,10 @@
 //! extended records, multileader styles and a multileader's annotative
 //! context data ([`super::mleader`]), table
 //! styles ([`super::table`]), fields and field lists from R2004
-//! ([`super::field`]), image definition reactors and the annotative
-//! context data of other kinds ([`super::context`]). Every other object is
+//! ([`super::field`]), image definition reactors, the annotative
+//! context data of other kinds ([`super::context`]), and from R2000 the
+//! draw order of a block's entities, the raster variables, named page
+//! setups and plot styles' placeholders (mitcad#6406). Every other object is
 //! kept as stored ([`keep`]): its type and bytes in the drawing's own
 //! group, for the DWG writer; a proxy object of the drawing with its
 //! class read from its own fields.
@@ -55,6 +57,23 @@ pub(super) fn convert(o: &mut Obj, item: &mut Item, cx: &mut Cx) -> Result<(), D
         // mitcad#4877: image definition reactors and annotative context
         // data.
         "IMAGEDEF_REACTOR" => image_def_reactor(o, item),
+        // A plot style's placeholder has no data and no groups of its own
+        // (mitcad#6406).
+        "ACDBPLACEHOLDER" => {
+            or_kept(o, item, cx, |o, _| o.at_data_end());
+            Ok(())
+        }
+        // mitcad#6406: a block's draw order, the raster variables and the
+        // named page setups.
+        "SORTENTSTABLE" | "RASTERVARIABLES" | "PLOTSETTINGS" if o.v >= Version::R2000 => {
+            let read: fn(&mut Obj, &mut G) -> Result<(), DwgError> = match name.as_str() {
+                "SORTENTSTABLE" => sort_table,
+                "RASTERVARIABLES" => raster_variables,
+                _ => page_setup,
+            };
+            or_kept(o, item, cx, read);
+            Ok(())
+        }
         n if super::context::decodes(n) => super::context::convert(o, &mut item.body),
         _ => {
             keep(o, item, cx, "");
@@ -68,9 +87,20 @@ pub(super) fn convert(o: &mut Obj, item: &mut Item, cx: &mut Cx) -> Result<(), D
 /// was decoded, with the reason in the warnings (a proxy object would
 /// part it from its multileader's annotative scales).
 fn mleader_context(o: &mut Obj, item: &mut Item, cx: &mut Cx) {
+    or_kept(o, item, cx, super::mleader::context_data);
+}
+
+/// An object decoded by `read`, or, where its data does not read, kept as
+/// stored under its own type with the reason in the warnings.
+fn or_kept(
+    o: &mut Obj,
+    item: &mut Item,
+    cx: &mut Cx,
+    read: fn(&mut Obj, &mut G) -> Result<(), DwgError>,
+) {
     let at = (o.data.position(), o.handles.position(), o.strings.clone());
     let mut g = G::default();
-    match super::mleader::context_data(o, &mut g) {
+    match read(o, &mut g) {
         Ok(()) => item.body = g,
         Err(e) => {
             o.data.set_position(at.0);
@@ -217,10 +247,36 @@ fn dictionary(o: &mut Obj, g: &mut G, with_default: bool) -> Result<(), DwgError
     Ok(())
 }
 
-fn layout(o: &mut Obj, g: &mut G) -> Result<(), DwgError> {
+/// The plot settings of a layout or of a named page setup.
+struct Plot {
+    page: String,
+    printer: String,
+    flags: i16,
+    margins: [f64; 4],
+    paper: [f64; 2],
+    paper_name: String,
+    origin: [f64; 2],
+    units: i16,
+    rotation: i16,
+    plot_type: i16,
+    window_min: [f64; 2],
+    window_max: [f64; 2],
+    /// The view plotted, by its name (up to R2000; a handle after).
+    view_name: String,
+    numerator: f64,
+    denominator: f64,
+    style_sheet: String,
+    scale_type: i16,
+    scale: f64,
+    image_origin: [f64; 2],
+    /// The shade plot's mode, resolution level and resolution (R2004 on).
+    shade: Option<(i16, i16, i16)>,
+}
+
+/// Reads the plot settings' data.
+fn plot_settings(o: &mut Obj) -> Result<Plot, DwgError> {
     use Version::*;
     let v = o.v;
-    // The plot settings.
     let page = o.text()?;
     let printer = o.text()?;
     let d = &mut o.data;
@@ -249,6 +305,137 @@ fn layout(o: &mut Obj, g: &mut G) -> Result<(), DwgError> {
     } else {
         None
     };
+    Ok(Plot {
+        page,
+        printer,
+        flags,
+        margins,
+        paper,
+        paper_name,
+        origin,
+        units,
+        rotation,
+        plot_type,
+        window_min,
+        window_max,
+        view_name,
+        numerator,
+        denominator,
+        style_sheet,
+        scale_type,
+        scale,
+        image_origin,
+        shade,
+    })
+}
+
+/// The groups of plot settings, with the view plotted (R2004 on) by its
+/// handle, 0 for none.
+fn plot_groups(g: &mut G, p: Plot, plot_view: u64) {
+    g.s(100, "AcDbPlotSettings");
+    g.s(1, p.page);
+    g.s(2, p.printer);
+    g.s(4, p.paper_name);
+    if !p.view_name.is_empty() {
+        g.s(6, p.view_name);
+    } else if plot_view != 0 {
+        g.n(6, plot_view);
+    }
+    for (k, m) in p.margins.iter().enumerate() {
+        g.r(40 + k as i32, *m);
+    }
+    g.r(44, p.paper[0]);
+    g.r(45, p.paper[1]);
+    g.r(46, p.origin[0]);
+    g.r(47, p.origin[1]);
+    g.r(48, p.window_min[0]);
+    g.r(49, p.window_min[1]);
+    g.r(140, p.window_max[0]);
+    g.r(141, p.window_max[1]);
+    g.r(142, p.numerator);
+    g.r(143, p.denominator);
+    g.i(70, i64::from(p.flags));
+    g.i(72, i64::from(p.units));
+    g.i(73, i64::from(p.rotation));
+    g.i(74, i64::from(p.plot_type));
+    g.s(7, p.style_sheet);
+    g.i(75, i64::from(p.scale_type));
+    g.r(147, p.scale);
+    if let Some((mode, level, dpi)) = p.shade {
+        g.i(76, i64::from(mode));
+        g.i(77, i64::from(level));
+        g.i(78, i64::from(dpi));
+    }
+    g.r(148, p.image_origin[0]);
+    g.r(149, p.image_origin[1]);
+}
+
+/// A named page setup (`PLOTSETTINGS`, mitcad#6406): a layout's plot
+/// settings of their own, with the handles of the view plotted (R2004 on)
+/// and of the shade plot's visual style (R2007 on, DXF 333).
+fn page_setup(o: &mut Obj, g: &mut G) -> Result<(), DwgError> {
+    let plot = plot_settings(o)?;
+    o.at_data_end()?;
+    let view = if o.v >= Version::R2004 {
+        o.h_or_none()
+    } else {
+        0
+    };
+    let style = if o.v >= Version::R2007 {
+        o.h_or_none()
+    } else {
+        0
+    };
+    plot_groups(g, plot, view);
+    if style != 0 {
+        g.h(333, style);
+    }
+    Ok(())
+}
+
+/// A block's draw order (`SORTENTSTABLE`, mitcad#6406): BL the entity
+/// count, then each entity's sort handle, in the data; the handles are the
+/// block record and the entities in the same order. DXF has each entity
+/// (331) with its sort handle (5).
+fn sort_table(o: &mut Obj, g: &mut G) -> Result<(), DwgError> {
+    let n = o.data.bl()?;
+    let n = count(o, n, 8)?;
+    let mut order = Vec::with_capacity(n.min(4096));
+    for _ in 0..n {
+        order.push(o.data.handle(0)?.handle);
+    }
+    o.at_data_end()?;
+    let block = o.h()?;
+    g.s(100, "AcDbSortentsTable");
+    g.h(330, block);
+    for sort in order {
+        let entity = o.h()?;
+        g.h(331, entity);
+        g.h(5, sort);
+    }
+    Ok(())
+}
+
+/// The raster variables (mitcad#6406): their class version, the images'
+/// frame, their display quality and the unit they are inserted in.
+fn raster_variables(o: &mut Obj, g: &mut G) -> Result<(), DwgError> {
+    let version = o.data.bl()?;
+    let frame = o.data.bs()?;
+    let quality = o.data.bs()?;
+    let units = o.data.bs()?;
+    o.at_data_end()?;
+    g.s(100, "AcDbRasterVariables");
+    g.i(90, i64::from(version));
+    g.i(70, i64::from(frame));
+    g.i(71, i64::from(quality));
+    g.i(72, i64::from(units));
+    Ok(())
+}
+
+fn layout(o: &mut Obj, g: &mut G) -> Result<(), DwgError> {
+    use Version::*;
+    let v = o.v;
+    let plot = plot_settings(o)?;
     // The layout.
     let name = o.text()?;
     let d = &mut o.data;
@@ -277,42 +464,7 @@ fn layout(o: &mut Obj, g: &mut G) -> Result<(), DwgError> {
     let viewport = o.h_or_none();
     let base_ucs = o.h_or_none();
     let named_ucs = o.h_or_none();
-    g.s(100, "AcDbPlotSettings");
-    g.s(1, page);
-    g.s(2, printer);
-    g.s(4, paper_name);
-    if !view_name.is_empty() {
-        g.s(6, view_name);
-    } else if plot_view != 0 {
-        g.n(6, plot_view);
-    }
-    for (k, m) in margins.iter().enumerate() {
-        g.r(40 + k as i32, *m);
-    }
-    g.r(44, paper[0]);
-    g.r(45, paper[1]);
-    g.r(46, origin[0]);
-    g.r(47, origin[1]);
-    g.r(48, window_min[0]);
-    g.r(49, window_min[1]);
-    g.r(140, window_max[0]);
-    g.r(141, window_max[1]);
-    g.r(142, numerator);
-    g.r(143, denominator);
-    g.i(70, i64::from(flags));
-    g.i(72, i64::from(units));
-    g.i(73, i64::from(rotation));
-    g.i(74, i64::from(plot_type));
-    g.s(7, style_sheet);
-    g.i(75, i64::from(scale_type));
-    g.r(147, scale);
-    if let Some((mode, level, dpi)) = shade {
-        g.i(76, i64::from(mode));
-        g.i(77, i64::from(level));
-        g.i(78, i64::from(dpi));
-    }
-    g.r(148, image_origin[0]);
-    g.r(149, image_origin[1]);
+    plot_groups(g, plot, plot_view);
     g.s(100, "AcDbLayout");
     g.s(1, name);
     g.i(70, i64::from(layout_flags));

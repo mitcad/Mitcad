@@ -26,7 +26,9 @@
 // on, and Place makes them all in one undo step (GridCells.hpp); the cell
 // under the pointer shows where the next one would go, and before a click
 // the preview follows the pointer on the grid's plane whatever face is
-// under it. Shift + click still places one at once.
+// under it. Shift + click still places one at once. A pin clicked into a
+// hole that has a mount frame goes on that frame (mitcad#6398), and Mount
+// Frame's By Diameter takes the size that fits the hole.
 #include "MountCommands.hpp"
 #include "framework/ModelMessages.hpp"
 
@@ -79,6 +81,9 @@ const QString kActive = QStringLiteral("at_active");
 // the first one or, on a grid part's edge, the facing edge frame. No frame
 // can be named so (parentheses are no frame name's).
 const QString kAutoFrame = QStringLiteral("(auto)");
+// Mount Frame's choice of a frame that goes into a hole with the size by the
+// hole's diameter (mitcad#6398): this, then the frame's name.
+const QString kByDiameter = QStringLiteral("(by_diameter)");
 // The face under the pointer before a click (mitcad#3997): kept with its
 // place ("at_hover_pick", as a pick's), and what that face is ({item,
 // edge: the plan's `edge` when it is an edge a grid component goes beside,
@@ -190,11 +195,29 @@ QJsonArray xyzJson(double x, double y, double z) { return QJsonArray{x, y, z}; }
 // The part's frames as the manifest lists them.
 QVector<MountFrameInfo> framesOf(const MountPart& part) { return mountFramesOf(part.frames); }
 
+// Whether Mount Frame's choice sizes the component by its hole's diameter
+// (mitcad#6398).
+bool byDiameter(const CommandState& state) { return state.choice(kFrame).startsWith(kByDiameter); }
+
+// The name of the frame Mount Frame chose.
+QString frameName(const CommandState& state) {
+  const QString chosen = state.choice(kFrame);
+  return byDiameter(state) ? chosen.mid(kByDiameter.size()) : chosen;
+}
+
+// Whether the component comes in sizes the card can choose: a table of
+// options or of more than one row, or a form.
+bool hasSizes(const MountPart& part) {
+  return !part.formConfig.isEmpty() || !part.formValues.isEmpty() || !part.parameters.isEmpty() ||
+         !part.table.value(QStringLiteral("options")).toArray().isEmpty() ||
+         part.table.value(QStringLiteral("rows")).toArray().size() > 1;
+}
+
 // The frame chosen (the first when none is, or Automatic).
 MountFrameInfo chosenFrame(const MountPart& part, const CommandState& state) {
   const QVector<MountFrameInfo> frames = framesOf(part);
   for (const MountFrameInfo& frame : frames) {
-    if (frame.name == state.choice(kFrame)) {
+    if (frame.name == frameName(state)) {
       return frame;
     }
   }
@@ -215,7 +238,7 @@ bool hasGrid(const MountPart& part) {
 // A frame chosen by hand in Mount Frame (not Automatic): the placement
 // goes by it (mitcad#3997: no edge placement).
 bool frameByHand(const MountPart& part, const CommandState& state) {
-  const QString chosen = state.choice(kFrame);
+  const QString chosen = frameName(state);
   if (chosen.isEmpty() || chosen == kAutoFrame) {
     return false;
   }
@@ -234,6 +257,11 @@ cmd::Choices frameChoices(const MountPart& part) {
   }
   for (const MountFrameInfo& frame : framesOf(part)) {
     choices.append({frame.name, mountFrameLabel(frame)});
+    // A pin that gives its diameter, in the size its hole asks for
+    // (mitcad#6398).
+    if (frame.kind == QStringLiteral("shaft") && frame.raw.contains(QStringLiteral("diameter")) && hasSizes(part)) {
+      choices.append({kByDiameter + frame.name, QObject::tr("%1, By Diameter").arg(mountFrameLabel(frame))});
+    }
   }
   return choices;
 }
@@ -327,7 +355,10 @@ QJsonObject fieldsOf(const MountPart& part, const CommandState& state, const std
   // Automatic leaves the frame to the model (mitcad#3997): the first, or
   // a grid part's facing edge frame on another's edge.
   if (frameByHand(part, state)) {
-    mount.insert(QStringLiteral("frame"), state.choice(kFrame));
+    mount.insert(QStringLiteral("frame"), frameName(state));
+    if (byDiameter(state)) {
+      mount.insert(QStringLiteral("size"), QStringLiteral("by_diameter"));
+    }
   }
   if (cmd::nonZero(state, QStringLiteral("rotate"))) {
     mount.insert(QStringLiteral("rotate"), state.expression(QStringLiteral("rotate")));
@@ -982,6 +1013,35 @@ bool hoverPlacement(const MountPart& part, const SelectionItem& item, CommandSta
   return true;
 }
 
+// The mount frame of the hole (or shaft) a placement goes on
+// (mitcad#6398), for the log: ", hole pin"; empty on anything else.
+QString targetFrameLog(const QJsonObject& plan) {
+  const QString frame = str(plan.value(QStringLiteral("target")).toObject(), "frame");
+  if (frame.isEmpty()) {
+    return QString();
+  }
+  return QStringLiteral(", %1 %2").arg(
+      str(plan, "kind") == QStringLiteral("shaft") ? QStringLiteral("hole") : QStringLiteral("shaft"), frame);
+}
+
+// The size a hole's diameter chose (mitcad#6398): its options' values
+// ("8"), else its row's name; empty without By Diameter.
+QString chosenSize(const QJsonObject& plan) {
+  const QJsonObject size = plan.value(QStringLiteral("size")).toObject();
+  QStringList values;
+  const QJsonObject options = size.value(QStringLiteral("options")).toObject();
+  for (const QJsonValue& value : options) {
+    values << value.toString();
+  }
+  return values.isEmpty() ? str(size, "config") : values.join(QStringLiteral(", "));
+}
+
+// ", size 8 by diameter" for the log.
+QString sizeLog(const QJsonObject& plan) {
+  return plan.contains(QStringLiteral("size")) ? QStringLiteral(", size %1 by diameter").arg(chosenSize(plan))
+                                               : QString();
+}
+
 // The options it goes in with (mitcad#2778: the card's), for the log:
 // "Size = 'double' (row Double)", "none (no row)".
 QString optionsText(const MountPart& part) {
@@ -1621,7 +1681,15 @@ Inspection inspectPlacement(const MountPart& part, const CommandState& state, co
   const QString joint = str(answer, "joint");
   QStringList lines{QStringLiteral("<b>%1</b>").arg(name)};
   lines << QObject::tr("By its frame %1, %2").arg(str(answer, "frame").toHtmlEscaped(), mountKindText(str(answer, "kind")))
-        << QObject::tr("On %1").arg(where.toHtmlEscaped()) << QObject::tr("Once placed: %1").arg(mountJointText(joint));
+        << QObject::tr("On %1").arg(where.toHtmlEscaped());
+  if (const QString hole = str(answer.value(QStringLiteral("target")).toObject(), "frame"); !hole.isEmpty()) {
+    lines << (str(answer, "kind") == QStringLiteral("shaft") ? QObject::tr("In its hole %1").arg(hole.toHtmlEscaped())
+                                                             : QObject::tr("On its shaft %1").arg(hole.toHtmlEscaped()));
+  }
+  if (answer.contains(QStringLiteral("size"))) {
+    lines << QObject::tr("Size by the hole's diameter: %1").arg(chosenSize(answer).toHtmlEscaped());
+  }
+  lines << QObject::tr("Once placed: %1").arg(mountJointText(joint));
   // On a grid a click chooses the cells, and more clicks choose more
   // (mitcad#3997); Place places them.
   if (pointer) {
@@ -1633,7 +1701,7 @@ Inspection inspectPlacement(const MountPart& part, const CommandState& state, co
   result.text = lines.join(QStringLiteral("<br>"));
   result.log = QStringLiteral("place part %1%2: frame %3 (%4), %5 joint, on %6")
                    .arg(part.name, pointer ? QStringLiteral(" (pointer)") : QString(), str(answer, "frame"),
-                        str(answer, "kind"), joint, where);
+                        str(answer, "kind"), joint, where + targetFrameLog(answer) + sizeLog(answer));
   const QJsonValue origin = answer.value(QStringLiteral("at")).toObject().value(QStringLiteral("origin"));
   result.report = {{QStringLiteral("markers"), QJsonArray{marker(str(answer, "frame"), origin)}}};
   if (!zones.isEmpty()) {
@@ -1686,6 +1754,11 @@ void clearPick(CommandState& state, bool keepCells) {
 bool placeOne(MountPart& part, DocumentHost& host, const CommandState& state, const std::optional<QJsonObject>& at) {
   QJsonObject command = fieldsOf(part, state, at);
   command.insert(QStringLiteral("cmd"), QStringLiteral("insert_component"));
+  // A drop-in, the first in an empty component, grounded as the base
+  // (mitcad#5831); a placement by a mount frame is its joint's.
+  if (!at) {
+    command.insert(QStringLiteral("ground_first"), true);
+  }
   QJsonObject result;
   if (!host.runModelCommand(command, &result)) {
     return false;
@@ -1720,7 +1793,7 @@ bool placeOne(MountPart& part, DocumentHost& host, const CommandState& state, co
     qInfo().noquote() << QStringLiteral("Placed part %1 (%2) from %3 %4 as %5 (%6) by its frame %7 on %8: %9 joint %10 "
                                         "at (%11); bodies %12")
                              .arg(part.name, how, str(part.library, "id"), part.version, component, occurrence,
-                                  str(plan, "frame"), where, str(plan, "joint"))
+                                  str(plan, "frame"), where + targetFrameLog(plan) + sizeLog(plan), str(plan, "joint"))
                              .arg(str(result, "joint_name"), origin.join(QStringLiteral(", ")),
                                   bodies.join(QStringLiteral(", ")));
     // A component of the same source and values was there (mitcad#2691):

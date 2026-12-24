@@ -5,7 +5,7 @@
 # the real UI, on a 200 x 200 mm plate zoomed in until it fills the view:
 #   - Floating by default (mitcad#429); the Browser starts on its card (set
 #     in the settings: Rows is the default, mitcad#2144).
-#   - Preferences > Display > Browser background: Rows, applied at once and
+#   - Preferences > Browser and Timeline > Browser background: Rows, applied at once and
 #     saved (appearance/browserBackground); a place beside the rows, inside
 #     the card's old rectangle, is logged.
 #   - A click there selects the plate's face behind the rows; a click on a
@@ -74,12 +74,12 @@ arrow() {
   xdotool mousemove $at click 1
 }
 
-# set_background card|rows Up|Down: Preferences > Display, the Browser
-# background one entry up or down (Alt+B), OK.
+# set_background card|rows Up|Down: Preferences > Browser and Timeline, the
+# Browser background one entry up or down (Alt+B), OK.
 set_background() {
   ui_mark
-  ui_step "Preferences: Display (search)"  ui_command "Preferences: Display"
-  ui_expect_new "Preferences browser background at" "Display has the Browser background"
+  ui_step "Preferences: Browser and Timeline (search)" ui_command "Preferences: Browser and Timeline"
+  ui_expect_new "Preferences browser background at" "Browser and Timeline has the Browser background"
   ui_focus_dialog '^Preferences$'
   ui_step "Browser background: $1"         ui_key alt+b "$2"
   ui_step "OK"                             ui_key Return

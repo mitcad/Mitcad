@@ -18,8 +18,14 @@
 //!   lesson of it (a tutorial's id, [`is_lesson`]); the course is installed
 //!   from the service's package and the lesson started
 //!   ([`crate::tutorial`]).
+//! - `mitcad://library/insert?library=<id>&version=<v>&component=<id>[&row=<name>][&copy=1]`
+//!   (mitcad#6182): a component of the Community library at a version, for
+//!   Insert from Library, with the row of its size table and as a copy
+//!   ([`crate::libraries`]). Only `row`, a name people wrote, may be
+//!   percent-encoded, as the web page's form encoding writes it
+//!   ([`row_name`]).
 //!
-//! Both forms take `&handoff=<id>` too (mitcad#2460): the one-off id the
+//! The `cloud` forms take `&handoff=<id>` too (mitcad#2460): the one-off id the
 //! "Opening … in MitCad" web page got from the service, 22 base64url
 //! characters ([`is_handoff`]); MitCad reports to it what became of the
 //! link (`link_handoff`, [`HANDOFF_STATES`]), so that the page can go back
@@ -27,12 +33,14 @@
 //!
 //! Anything else is refused ([`Refusal`]): another scheme, family or
 //! path, a user name, password or port (`@`, `:`), a fragment, an
-//! unknown, repeated or empty parameter, percent-encoding, a character
-//! outside printable ASCII, an id not in the service's id form (a UUID,
+//! unknown, repeated or empty parameter, percent-encoding (but in a
+//! component's `row`), a character outside printable ASCII, an id not in the service's id form (a UUID,
 //! [`is_id`]), a version that is not a positive number, a version without
 //! a design, a lesson not in a tutorial's id form, a hand-over id not of
-//! 22 base64url characters, a link longer than
-//! [`MAX_LINK`] bytes. A new form is one more row of [`FORMS`] and one
+//! 22 base64url characters, a library, version or component not in the
+//! Community library's form, a `copy` other than 1, a link longer than
+//! [`MAX_LINK`] bytes ([`MAX_LIBRARY_LINK`] for a component's, whose row's
+//! name takes room when encoded). A new form is one more row of [`FORMS`] and one
 //! more [`Link`] variant.
 //!
 //! The JSON commands (`core/model-api/src/reference/documents.md`, "MitCad Cloud:
@@ -53,6 +61,7 @@ use serde_json::{Value, json};
 use crate::community;
 use crate::error::{CloudError, ErrorClass, Result};
 use crate::http::{Api, Service, client, failure, network, segment};
+use crate::libraries;
 use crate::session;
 use crate::types::{ResourceKind, Role, Version};
 use crate::workcopy::{WorkingCopy, brep_name, sha256_hex};
@@ -61,6 +70,13 @@ use crate::workcopy::{WorkingCopy, brep_name, sha256_hex};
 pub const SCHEME: &str = "mitcad";
 /// The longest link read, in bytes (the longest valid one is about 160).
 pub const MAX_LINK: usize = 512;
+/// The longest link to a library's component read, in bytes: a row's name
+/// is up to [`MAX_ROW`] characters, each up to twelve bytes when encoded
+/// (the longest valid link is about 1720). Below what a later start hands
+/// over (`kMaxForwardedBytes`, app/cloud/CloudLinkData.hpp).
+pub const MAX_LIBRARY_LINK: usize = 2000;
+/// The longest name of a size table's row, in characters (the service's).
+pub const MAX_ROW: usize = 120;
 /// The highest version number a link may name.
 pub const MAX_VERSION: u64 = 999_999_999;
 /// How many folders above a design are followed to find its project.
@@ -89,6 +105,48 @@ pub enum Holds {
     Lesson,
     /// The web page's one-off hand-over id ([`is_handoff`], mitcad#2460).
     Handoff,
+    /// A library of the Community library
+    /// ([`crate::libraries::is_library`], mitcad#6182).
+    Library,
+    /// A library's version ([`crate::libraries::is_version`]).
+    LibraryVersion,
+    /// A library's component ([`crate::libraries::is_component`]).
+    Component,
+    /// The name of a size table's row, form-encoded ([`row_name`]).
+    Row,
+    /// `1` alone: the parameter is there or not.
+    One,
+}
+
+impl Holds {
+    /// Whether `value`, as written in the link, is such a value.
+    fn takes(self, value: &str) -> bool {
+        match self {
+            Holds::Id => is_id(value),
+            Holds::Number => number(value).is_some(),
+            Holds::Lesson => is_lesson(value),
+            Holds::Handoff => is_handoff(value),
+            Holds::Library => libraries::is_library(value),
+            Holds::LibraryVersion => libraries::is_version(value),
+            Holds::Component => libraries::is_component(value),
+            Holds::Row => row_name(value).is_some(),
+            Holds::One => value == "1",
+        }
+    }
+
+    /// The code of a refused value.
+    fn refusal(self) -> &'static str {
+        match self {
+            Holds::Id => "id",
+            Holds::Number | Holds::LibraryVersion => "version",
+            Holds::Lesson => "lesson",
+            Holds::Handoff => "handoff",
+            Holds::Library => "library",
+            Holds::Component => "component",
+            Holds::Row => "row",
+            Holds::One => "copy",
+        }
+    }
 }
 
 /// A parameter of a form.
@@ -164,6 +222,39 @@ pub const FORMS: &[Form] = &[
             },
         ],
     },
+    // A component of the Community library for Insert from Library
+    // (mitcad#6182).
+    Form {
+        family: "library",
+        action: "insert",
+        parameters: &[
+            Parameter {
+                name: "library",
+                value: Holds::Library,
+                required: true,
+            },
+            Parameter {
+                name: "version",
+                value: Holds::LibraryVersion,
+                required: true,
+            },
+            Parameter {
+                name: "component",
+                value: Holds::Component,
+                required: true,
+            },
+            Parameter {
+                name: "row",
+                value: Holds::Row,
+                required: false,
+            },
+            Parameter {
+                name: "copy",
+                value: Holds::One,
+                required: false,
+            },
+        ],
+    },
 ];
 
 /// A link read by [`parse`].
@@ -186,14 +277,26 @@ pub enum Link {
         /// The web page's hand-over id (mitcad#2460).
         handoff: Option<String>,
     },
+    /// `mitcad://library/insert`: a component of the Community library at
+    /// a version, for Insert from Library (mitcad#6182).
+    LibraryInsert {
+        library: String,
+        version: String,
+        component: String,
+        /// The row of its size table, decoded.
+        row: Option<String>,
+        /// Copy rather than Linked.
+        copy: bool,
+    },
 }
 
 impl Link {
-    /// The form's name (`cloud/open`, `cloud/tutorial`).
+    /// The form's name (`cloud/open`, `cloud/tutorial`, `library/insert`).
     pub fn form(&self) -> &'static str {
         match self {
             Link::CloudOpen { .. } => "cloud/open",
             Link::CloudTutorial { .. } => "cloud/tutorial",
+            Link::LibraryInsert { .. } => "library/insert",
         }
     }
 
@@ -203,6 +306,7 @@ impl Link {
             Link::CloudOpen { handoff, .. } | Link::CloudTutorial { handoff, .. } => {
                 handoff.as_deref()
             }
+            Link::LibraryInsert { .. } => None,
         }
     }
 
@@ -222,6 +326,14 @@ impl Link {
                 lesson,
                 ..
             } => json!({"form": self.form(), "publication": publication, "lesson": lesson}),
+            Link::LibraryInsert {
+                library,
+                version,
+                component,
+                row,
+                copy,
+            } => json!({"form": self.form(), "library": library, "version": version,
+                        "component": component, "row": row, "copy": copy}),
         };
         if let Some(handoff) = self.handoff() {
             value["handoff"] = json!(handoff);
@@ -278,6 +390,43 @@ pub fn is_handoff(text: &str) -> bool {
             .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_')
 }
 
+/// The name of a size table's row as a link writes it: the form encoding
+/// of the web page (`URLSearchParams`), so that a name as people write it
+/// ("M5 × 16", "1/4-20") goes through. Letters, digits and `-._*~` stand for
+/// themselves, `+` for a space, everything else is `%XX` of its UTF-8. None
+/// for any other character, a broken encoding, a control character, a blank
+/// name or one longer than [`MAX_ROW`] characters.
+pub fn row_name(text: &str) -> Option<String> {
+    let mut bytes = Vec::with_capacity(text.len());
+    let mut rest = text.bytes();
+    while let Some(byte) = rest.next() {
+        bytes.push(match byte {
+            b'+' => b' ',
+            b'%' => {
+                let high = char::from(rest.next()?).to_digit(16)?;
+                let low = char::from(rest.next()?).to_digit(16)?;
+                u8::try_from(high * 16 + low).ok()?
+            }
+            b'-' | b'.' | b'_' | b'*' | b'~' => byte,
+            _ if byte.is_ascii_alphanumeric() => byte,
+            _ => return None,
+        });
+    }
+    let name = String::from_utf8(bytes).ok()?;
+    let good = !name.trim().is_empty()
+        && name.chars().count() <= MAX_ROW
+        && !name.chars().any(char::is_control);
+    good.then_some(name)
+}
+
+/// The longest link of the form `text` seems to be.
+fn longest(text: &str) -> usize {
+    match text.split_once("://") {
+        Some((_, rest)) if rest.starts_with("library/insert?") => MAX_LIBRARY_LINK,
+        _ => MAX_LINK,
+    }
+}
+
 fn number(text: &str) -> Option<u64> {
     if text.is_empty() || text.len() > 9 || text.starts_with('0') {
         return None;
@@ -292,7 +441,7 @@ fn number(text: &str) -> Option<u64> {
 
 /// Reads a link; see the module's text for what is refused.
 pub fn parse(text: &str) -> std::result::Result<Link, Refusal> {
-    if text.len() > MAX_LINK {
+    if text.len() > longest(text) {
         return Err(Refusal::of("too_long"));
     }
     if text.is_empty() {
@@ -315,14 +464,20 @@ pub fn parse(text: &str) -> std::result::Result<Link, Refusal> {
     if rest.contains('#') {
         return Err(Refusal::of("fragment"));
     }
-    if rest.contains('%') {
-        return Err(Refusal::of("encoded"));
-    }
     let (place, query) = match rest.split_once('?') {
         Some((place, query)) => (place, Some(query)),
         None => (rest, None),
     };
     let (family, action) = place.split_once('/').unwrap_or((place, ""));
+    let form = FORMS
+        .iter()
+        .find(|form| form.family == family && form.action == action);
+    // Encoded only in a form with a row's name, there in that name alone
+    // (each other value below).
+    let takes_row = form.is_some_and(|f| f.parameters.iter().any(|p| p.value == Holds::Row));
+    if rest.contains('%') && !takes_row {
+        return Err(Refusal::of("encoded"));
+    }
     // A user name, password or port, or a host of any kind: never.
     if family.contains('@') || query.is_some_and(|q| q.contains('@')) {
         return Err(Refusal::of("user"));
@@ -330,10 +485,7 @@ pub fn parse(text: &str) -> std::result::Result<Link, Refusal> {
     if family.contains(':') {
         return Err(Refusal::of("port"));
     }
-    let Some(form) = FORMS
-        .iter()
-        .find(|form| form.family == family && form.action == action)
-    else {
+    let Some(form) = form else {
         return Err(Refusal::of("form"));
     };
     let Some(query) = query else {
@@ -350,19 +502,11 @@ pub fn parse(text: &str) -> std::result::Result<Link, Refusal> {
         if values.contains_key(parameter.name) {
             return Err(Refusal::of("repeated"));
         }
-        let good = match parameter.value {
-            Holds::Id => is_id(value),
-            Holds::Number => number(value).is_some(),
-            Holds::Lesson => is_lesson(value),
-            Holds::Handoff => is_handoff(value),
-        };
-        if !good {
-            return Err(Refusal::of(match parameter.value {
-                Holds::Id => "id",
-                Holds::Number => "version",
-                Holds::Lesson => "lesson",
-                Holds::Handoff => "handoff",
-            }));
+        if parameter.value != Holds::Row && value.contains('%') {
+            return Err(Refusal::of("encoded"));
+        }
+        if !parameter.value.takes(value) {
+            return Err(Refusal::of(parameter.value.refusal()));
         }
         values.insert(parameter.name, value);
     }
@@ -394,6 +538,18 @@ pub fn parse(text: &str) -> std::result::Result<Link, Refusal> {
                 file,
                 version,
                 handoff,
+            })
+        }
+        ("library", "insert") => {
+            // As written: the library's ids are lower case already
+            // ([`libraries::is_library`]), a component's keeps its case.
+            let written = |name: &str| values.get(name).map(|v| (*v).to_owned());
+            Ok(Link::LibraryInsert {
+                library: written("library").unwrap_or_default(),
+                version: written("version").unwrap_or_default(),
+                component: written("component").unwrap_or_default(),
+                row: values.get("row").copied().and_then(row_name),
+                copy: values.contains_key("copy"),
             })
         }
         _ => Err(Refusal::of("form")),
@@ -775,6 +931,21 @@ pub(crate) fn command(name: &str, command: &Value, _control: Option<&Control>) -
                     ..
                 } => crate::tutorial::target(&service, publication, lesson.as_deref()),
                 Link::CloudOpen { .. } => target(&service, &link),
+                // A component of the Community library (mitcad#6182).
+                Link::LibraryInsert {
+                    library,
+                    version,
+                    component,
+                    row,
+                    copy,
+                } => libraries::link_target(
+                    &service,
+                    library,
+                    version,
+                    component,
+                    row.as_deref(),
+                    *copy,
+                ),
             }
         }
         "link_file" => file_path(command),
@@ -883,6 +1054,167 @@ mod tests {
         for (link, code) in &cases {
             assert_eq!(refused(link), *code, "{link}");
         }
+    }
+
+    /// The web page's two buttons (mitcad#6182): linked at its version,
+    /// and as a copy, a row's name as `URLSearchParams` encodes it.
+    #[test]
+    fn the_library_form_is_read() {
+        let insert = |row: Option<&str>, copy: bool| Link::LibraryInsert {
+            library: "mitcad-parts".to_owned(),
+            version: "2.0.0".to_owned(),
+            component: "iso4762".to_owned(),
+            row: row.map(str::to_owned),
+            copy,
+        };
+        let start = "mitcad://library/insert?library=mitcad-parts&version=2.0.0&component=iso4762";
+        assert_eq!(parse(start), Ok(insert(None, false)));
+        assert_eq!(
+            parse(&format!("{start}&row=M5x16")),
+            Ok(insert(Some("M5x16"), false))
+        );
+        assert_eq!(parse(&format!("{start}&copy=1")), Ok(insert(None, true)));
+        assert_eq!(
+            parse(&format!("{start}&row=M5+%C3%97+16&copy=1")),
+            Ok(insert(Some("M5 × 16"), true))
+        );
+        assert_eq!(
+            parse(&format!("{start}&row=1%2F4-20+%26+50%25")),
+            Ok(insert(Some("1/4-20 & 50%"), false))
+        );
+        // Any order, a component's case kept, a version with a label.
+        let link = parse(
+            "MITCAD://library/insert?copy=1&component=Hex_Bolt.2&version=v2.10-rc.1&library=b2",
+        )
+        .expect("read");
+        assert_eq!(link.handoff(), None);
+        assert_eq!(
+            link.to_json(),
+            json!({"form": "library/insert", "library": "b2", "version": "v2.10-rc.1",
+                   "component": "Hex_Bolt.2", "row": null, "copy": true})
+        );
+        // The longest name a row has, every character encoded, is read.
+        let longest = "\u{1f529}".repeat(MAX_ROW);
+        let encoded = "%F0%9F%94%A9".repeat(MAX_ROW);
+        assert_eq!(
+            parse(&format!("{start}&row={encoded}")),
+            Ok(insert(Some(&longest), false))
+        );
+    }
+
+    #[test]
+    fn hostile_library_links_are_refused() {
+        let start = "mitcad://library/insert?library=bolts&version=1.0.0&component=hex";
+        let with = |more: &str| format!("{start}{more}");
+        let insert = |query: &str| format!("mitcad://library/insert?{query}");
+        let cases: Vec<(String, &str)> = vec![
+            // Another form, family or place.
+            (
+                "mitcad://library/open?library=bolts&version=1.0.0&component=hex".to_owned(),
+                "form",
+            ),
+            (
+                "mitcad://library/insert/?library=bolts&version=1.0.0&component=hex".to_owned(),
+                "form",
+            ),
+            (
+                "mitcad://cloud/insert?library=bolts&version=1.0.0&component=hex".to_owned(),
+                "form",
+            ),
+            (
+                "mitcad://library%2Finsert?library=bolts".to_owned(),
+                "encoded",
+            ),
+            (
+                "mitcad://ada@library/insert?library=bolts".to_owned(),
+                "user",
+            ),
+            (
+                "mitcad://library:80/insert?library=bolts".to_owned(),
+                "port",
+            ),
+            // Missing, unknown and repeated parameters.
+            ("mitcad://library/insert".to_owned(), "missing"),
+            (insert("version=1.0.0&component=hex"), "missing"),
+            (insert("library=bolts&component=hex"), "missing"),
+            (insert("library=bolts&version=1.0.0"), "missing"),
+            (with("&host=127.0.0.1"), "unknown"),
+            (with("&url=https"), "unknown"),
+            (with(&format!("&project={P}")), "unknown"),
+            (with("&handoff=AAAAAAAAAAAAAAAAAAAAAA"), "unknown"),
+            (with("&version=1.0.0"), "repeated"),
+            (with("&row=a&row=b"), "repeated"),
+            (with("&copy=1&copy=1"), "repeated"),
+            (with("&copy"), "parameter"),
+            (with("&"), "parameter"),
+            // Values not in their form.
+            (insert("library=B&version=1&component=hex"), "library"),
+            (insert("library=../x&version=1&component=hex"), "library"),
+            (insert("library=bolts&version=&component=hex"), "version"),
+            (
+                insert("library=bolts&version=latest&component=hex"),
+                "version",
+            ),
+            (insert("library=bolts&version=1/2&component=hex"), "version"),
+            (
+                insert("library=bolts&version=1.0.0-&component=hex"),
+                "version",
+            ),
+            (
+                insert("library=bolts&version=1.2.3.4.5&component=hex"),
+                "version",
+            ),
+            (insert("library=bolts&version=1&component=.."), "component"),
+            (insert("library=bolts&version=1&component=a/b"), "component"),
+            (
+                insert(&format!(
+                    "library=bolts&version=1&component={}",
+                    "a".repeat(65)
+                )),
+                "component",
+            ),
+            (with("&copy=0"), "copy"),
+            (with("&copy=true"), "copy"),
+            // Encoded only in the row's name, and there only well.
+            (insert("library=bol%74s&version=1&component=hex"), "encoded"),
+            (insert("library=bolts&version=1&component=h%65x"), "encoded"),
+            (with("&copy=%31"), "encoded"),
+            (with("&row="), "row"),
+            (with("&row=+"), "row"),
+            (with("&row=M5/16"), "row"),
+            (with("&row=a=b"), "row"),
+            (with("&row=%"), "row"),
+            (with("&row=%4"), "row"),
+            (with("&row=%+4"), "row"),
+            (with("&row=%zz"), "row"),
+            (with("&row=%FF"), "row"),
+            (with("&row=a%00"), "row"),
+            (with("&row=a%0Ab"), "row"),
+            (with(&format!("&row={}", "a".repeat(MAX_ROW + 1))), "row"),
+            (with("&row=a@b"), "user"),
+            (with("&row=a#b"), "fragment"),
+            (with("&row=M5 16"), "characters"),
+            (with("&row=\u{d7}"), "characters"),
+            (
+                with(&format!("&row={}", "a".repeat(MAX_LIBRARY_LINK))),
+                "too_long",
+            ),
+        ];
+        for (link, code) in &cases {
+            assert_eq!(refused(link), *code, "{link}");
+        }
+        // The other forms keep their own length and take no encoding.
+        assert_eq!(
+            refused(&format!(
+                "mitcad://cloud/open?project={P}&row={}",
+                "a".repeat(600)
+            )),
+            "too_long"
+        );
+        assert_eq!(
+            refused(&format!("mitcad://cloud/open?project={P}&row=a%20b")),
+            "encoded"
+        );
     }
 
     #[test]

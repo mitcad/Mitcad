@@ -33,7 +33,7 @@ awk 'BEGIN {
   printf "0\nENDSEC\n0\nEOF\n"
 }' > "$MITCAD_TEST_WORK/notes.dxf"
 export MITCAD_DRAFTING_DXF=$MITCAD_TEST_WORK/notes.dxf
-MITCAD_TEST_INPUT=$here/ui-scripts/drafting-mtext-pan.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$here/ui-scripts/drafting-mtext-pan.mitcad-ui \
   ui_run_app drafting-mtext-pan --ui=qt --no-recovery --no-mcp --open "$MITCAD_TEST_WORK/drafting.mitcad"
 ui_expect_log '^Drawing model space shown: D2$' 'the Model tab showed the model space'
 ui_expect_log ', 1 entities, pixel ' 'the text was drawn whole'

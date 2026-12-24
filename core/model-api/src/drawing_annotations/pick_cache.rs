@@ -339,6 +339,17 @@ fn body_box<K: Kernel>(doc: &Document<K>, view: &ViewAt<'_>, s: &Shown) -> Optio
     (low[0] <= high[0] && low[1] <= high[1]).then_some((low, high))
 }
 
+/// The indices of the view's bodies whose boxes hold the view point `q`
+/// (mitcad#6258), by the boxes its picks keep.
+pub(super) fn bodies_at<K: Kernel>(
+    doc: &Document<K>,
+    view: &ViewAt<'_>,
+    picks: &PickCandidates,
+    q: P2,
+) -> Vec<usize> {
+    bodies_reaching(picks.boxes(doc, view), &[q], 0.0)
+}
+
 /// The view's lines with its hidden and tangent ones too (mitcad#3499)
 /// where they lie within `near` (view mm) of `points` (mitcad#4888): the
 /// projection of the bodies whose boxes reach there, made once for those

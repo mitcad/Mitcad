@@ -29,6 +29,9 @@ NSArray<NSString*>* sourceIds(const QString& layout) {
   if (layout == QLatin1String("ua")) {
     return @[ @"com.apple.keylayout.Ukrainian-PC", @"com.apple.keylayout.Ukrainian" ];
   }
+  if (layout == QLatin1String("de")) {
+    return @[ @"com.apple.keylayout.German" ];
+  }
   return nil;
 }
 
@@ -38,6 +41,9 @@ QString layoutWords(const QString& layout) {
   }
   if (layout == QLatin1String("ru")) {
     return QStringLiteral("Russian");
+  }
+  if (layout == QLatin1String("de")) {
+    return QStringLiteral("German");
   }
   return QStringLiteral("Ukrainian");
 }
@@ -73,13 +79,17 @@ NSData* layoutData(const QString& layout, QString& error) {
   return nil;
 }
 
-// What the layout types at a key code without modifiers; empty for none.
-QString translate(NSData* data, UInt16 keyCode) {
+// UCKeyTranslate's modifier state of Option, macOS's AltGr.
+constexpr UInt32 kOptionState = (optionKey >> 8) & 0xFF;
+
+// What the layout types at a key code with a modifier state (0: without
+// modifiers); empty for none.
+QString translate(NSData* data, UInt16 keyCode, UInt32 modifierState = 0) {
   const auto* layout = static_cast<const UCKeyboardLayout*>(data.bytes);
   UInt32 deadKeyState = 0;
   UniChar characters[8] = {};
   UniCharCount length = 0;
-  const OSStatus status = UCKeyTranslate(layout, keyCode, kUCKeyActionDown, 0, LMGetKbdType(),
+  const OSStatus status = UCKeyTranslate(layout, keyCode, kUCKeyActionDown, modifierState, LMGetKbdType(),
                                          kUCKeyTranslateNoDeadKeysMask, &deadKeyState, 8, &length, characters);
   if (status != noErr || length == 0) {
     return {};
@@ -108,15 +118,16 @@ bool placeOf(int key, UInt16& keyCode, QString& error) {
   return false;
 }
 
-NSEvent* keyEvent(NSEventType type, NSWindow* window, NSString* characters, UInt16 keyCode) {
+NSEvent* keyEvent(NSEventType type, NSWindow* window, NSString* characters, NSString* plainCharacters,
+                  NSEventModifierFlags flags, UInt16 keyCode) {
   return [NSEvent keyEventWithType:type
                           location:NSZeroPoint
-                     modifierFlags:0
+                     modifierFlags:flags
                          timestamp:[NSProcessInfo processInfo].systemUptime
                       windowNumber:window.windowNumber
                            context:nil
                         characters:characters
-       charactersIgnoringModifiers:characters
+       charactersIgnoringModifiers:plainCharacters
                          isARepeat:NO
                            keyCode:keyCode];
 }
@@ -125,7 +136,7 @@ NSEvent* keyEvent(NSEventType type, NSWindow* window, NSString* characters, UInt
 
 bool knownLayout(const QString& layout) { return sourceIds(layout) != nil; }
 
-bool layoutKeyAt(const QString& layout, int key, LayoutKey& typed, QString& error) {
+bool layoutKeyAt(const QString& layout, int key, LayoutKey& typed, QString& error, bool altGr) {
   typed = LayoutKey();
   if (!latinKey(key)) {
     error = QStringLiteral("the key is no Latin letter or digit");
@@ -147,13 +158,22 @@ bool layoutKeyAt(const QString& layout, int key, LayoutKey& typed, QString& erro
   typed.key = static_cast<int>(typed.text.at(0).toUpper().unicode());
   typed.nativeScanCode = 0;
   typed.nativeVirtualKey = keyCode;
+  if (altGr) {
+    typed.text = translate(data, keyCode, kOptionState);
+    typed.modifiers = Qt::AltModifier;
+    if (typed.text.isEmpty()) {
+      error = QStringLiteral("the %1 keyboard layout types no character with Option at that place")
+                  .arg(layoutWords(layout));
+      return false;
+    }
+  }
   return true;
 }
 
 bool postsNativeKeys() { return true; }
 
-bool postKey(QWindow* window, const QString& layout, int key, LayoutKey& typed, QString& error) {
-  if (!layoutKeyAt(layout, key, typed, error)) {
+bool postKey(QWindow* window, const QString& layout, int key, LayoutKey& typed, QString& error, bool altGr) {
+  if (!layoutKeyAt(layout, key, typed, error, altGr)) {
     return false;
   }
   if (window == nullptr) {
@@ -168,8 +188,12 @@ bool postKey(QWindow* window, const QString& layout, int key, LayoutKey& typed, 
   }
   NSString* characters = typed.text.toNSString();
   const auto keyCode = static_cast<UInt16>(typed.nativeVirtualKey);
-  NSEvent* down = keyEvent(NSEventTypeKeyDown, nsWindow, characters, keyCode);
-  NSEvent* up = keyEvent(NSEventTypeKeyUp, nsWindow, characters, keyCode);
+  // The characters without modifiers: the key's own letter.
+  NSString* plainCharacters =
+      altGr ? QString(QChar(static_cast<char16_t>(typed.key))).toLower().toNSString() : characters;
+  const NSEventModifierFlags flags = altGr ? NSEventModifierFlagOption : 0;
+  NSEvent* down = keyEvent(NSEventTypeKeyDown, nsWindow, characters, plainCharacters, flags, keyCode);
+  NSEvent* up = keyEvent(NSEventTypeKeyUp, nsWindow, characters, plainCharacters, flags, keyCode);
   if (down == nil || up == nil) {
     error = QStringLiteral("the key's events could not be made");
     return false;

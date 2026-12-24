@@ -6,7 +6,9 @@
 # bottom and the tube's round end removed, Inside 1 and 2 mm, Rounded and
 # Sharp: built into one valid solid with both openings clear, or refused in
 # words with the faces that stop it placed (skipped without the design). The
-# shell's trace only with MITCAD_SHELL_REPORTED_TRACE=1.
+# shell's trace only with MITCAD_SHELL_REPORTED_TRACE=1; of v5's and v6's
+# Sharp 2 mm the steps of a second or more, and what the shell did not work
+# out twice (mitcad#6070).
 #
 # Registered: v4, v5 and v6, where the shell is refused in words with the
 # faces that stop it painted (v4's Rounded refusals painted since the third

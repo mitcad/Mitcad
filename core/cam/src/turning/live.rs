@@ -787,7 +787,15 @@ pub fn moves(
         live.path
             .cycles
             .iter()
-            .filter(|c| c.kind != CycleKind::ChipBreak)
+            // What the control's drilling cycle does: in, and out at the
+            // rapid. A reaming or boring (out at the feed) is written as
+            // its moves, a tapping never gets here (`turning_post`).
+            .filter(|c| {
+                matches!(
+                    c.kind,
+                    CycleKind::Drill | CycleKind::Dwell | CycleKind::Peck
+                )
+            })
             .collect()
     } else {
         Vec::new()

@@ -1,0 +1,13 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A design for tools/ui-scripts/sketch-ellipse-end-hold.mitcad-ui (mitcad#6370, GitHub mitcad/Mitcad#1897): Sketch1 (F1) on XY with two free points at (-60, -50) and (60, 50) that frame the view's fit, a fixed point at (0, -10) for the ellipses' center, a free point at (-30, -10), and three lines: a short construction line (0, 15) to (0, 25) above the center, its midpoint 30 mm from it, a short construction line (25, -10) to (35, -10) beside it, its midpoint 30 mm from it too, and a level line (-55, 20) to (-20, 20); no constraint."},
+  {"cmd": "sketch.create"},
+  {"cmd": "sketch.add_point", "sketch": "F1", "at": [-60, -50]},
+  {"cmd": "sketch.add_point", "sketch": "F1", "at": [60, 50]},
+  {"cmd": "sketch.add_point", "sketch": "F1", "at": [0, -10], "fixed": true},
+  {"cmd": "sketch.add_point", "sketch": "F1", "at": [-30, -10]},
+  {"cmd": "sketch.add_line", "sketch": "F1", "start": [0, 15], "end": [0, 25], "construction": true},
+  {"cmd": "sketch.add_line", "sketch": "F1", "start": [25, -10], "end": [35, -10], "construction": true},
+  {"cmd": "sketch.add_line", "sketch": "F1", "start": [-55, 20], "end": [-20, 20]},
+  {"expect": {"feature": "Sketch1", "status": "ok"}}
+]

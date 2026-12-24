@@ -1,0 +1,41 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "Holes of one sketch started on the top faces of two bodies (mitcad#6134, cloud report #2348), the reported case: F1 a box 40 x 40 x 20 at the origin, F2 a box 40 x 40 x 35 from x = 60, F3 a sketch on XY with two points under each."},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [0, 0],
+    "length": 40, "width": 40, "height": 20, "operation": "new_body"}},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [60, 0],
+    "length": 40, "width": 40, "height": 35, "operation": "new_body"}},
+  {"cmd": "sketch.create", "plane": "xy"},
+  {"cmd": "sketch.add_point", "sketch": "F3", "at": [10, 10]},
+  {"cmd": "sketch.add_point", "sketch": "F3", "at": [30, 30]},
+  {"cmd": "sketch.add_point", "sketch": "F3", "at": [70, 10]},
+  {"cmd": "sketch.add_point", "sketch": "F3", "at": [90, 30]},
+
+  {"comment": "The first box: two flat holes of 6 mm, 8 mm deep from its top face: 32000 - 2 pi 9 8. The second box is as it was."},
+  {"cmd": "add_feature", "def": {"type": "hole",
+    "placement": {"type": "sketch_points", "sketch": "F3", "points": ["p1", "p2"],
+                  "start": {"body": "F1.b0", "face": "F1:top"}},
+    "diameter": 6, "flat": true, "extent": {"type": "distance", "depth": 8}, "participants": ["F1.b0"]}},
+  {"expect": {"feature": "F4", "status": "ok", "bodies": 2, "body": "F1.b0", "volume": 31547.61065788307,
+    "has_face": "F4:hole1.tip"}},
+  {"expect": {"body": "F2.b0", "volume": 56000}},
+
+  {"comment": "The second box: two flat holes of 5 mm, 10 mm deep from its top face: 56000 - 2 pi 6.25 10."},
+  {"cmd": "add_feature", "def": {"type": "hole",
+    "placement": {"type": "sketch_points", "sketch": "F3", "points": ["p3", "p4"],
+                  "start": {"body": "F2.b0", "face": "F2:top"}},
+    "diameter": 5, "flat": true, "extent": {"type": "distance", "depth": 10}, "participants": ["F2.b0"]}},
+  {"expect": {"feature": "F5", "status": "ok", "bodies": 2, "body": "F2.b0", "volume": 55607.30091830128,
+    "has_face": "F5:hole1.tip"}},
+  {"expect": {"body": "F1.b0", "volume": 31547.61065788307}},
+
+  {"comment": "The sketch edited: p1 moved 10 mm to the first box's side at x = 0, so half of its hole is outside: 32000 - 1.5 pi 9 8."},
+  {"cmd": "sketch.move", "sketch": "F3", "entities": ["p1"], "by": [-10, 0]},
+  {"expect": {"feature": "F4", "status": "ok", "body": "F1.b0", "volume": 31660.707993412302}},
+
+  {"comment": "The first box 5 mm higher: its holes start on its top as it is now, as deep: 40000 - 1.5 pi 9 8."},
+  {"cmd": "edit_feature", "uid": "F1", "def": {"type": "box", "plane": "xy", "corner": [0, 0],
+    "length": 40, "width": 40, "height": 25, "operation": "new_body"}},
+  {"expect": {"feature": "F4", "status": "ok", "body": "F1.b0", "volume": 39660.707993412302,
+    "has_face": "F4:hole1.tip"}}
+]

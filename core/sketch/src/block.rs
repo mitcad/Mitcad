@@ -67,6 +67,21 @@ pub struct SketchBlock {
     /// Instances of other blocks in it, in the content's ids.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub instances: Vec<BlockInstance>,
+    /// The library's symbol it was placed from (mitcad#6225); None for a
+    /// block of the design's own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub symbol: Option<SymbolOrigin>,
+}
+
+/// Which symbol of which library a block was placed from (mitcad#6225), for
+/// Update from Library.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SymbolOrigin {
+    /// The library's key (`design`, `my`, `mitcad`).
+    pub library: String,
+    pub id: String,
+    pub version: u32,
 }
 
 impl SketchBlock {
@@ -1580,6 +1595,7 @@ impl SketchEdit<'_> {
                 blocks: Vec::new(),
             },
             instances: nested,
+            symbol: None,
         };
         // The selection becomes the instance: its own constraints and
         // dimensions and the nested records leave the sketch.

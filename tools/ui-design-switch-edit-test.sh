@@ -41,7 +41,7 @@ trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 # Ctrl+Tab in recently used order, as a new settings profile starts.
 mkdir -p "$UI_CONFIG/Mitcad"
 printf '[documents]\ndesignSwitchOrder=recent\n' > "$UI_CONFIG/Mitcad/Mitcad.conf"
-export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=100
+export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/design-switch-edit.mitcad-ui
 ui_start_display
 ui_start_app --ui=qt --no-mcp --no-recovery --chrome=floating --open "$work/holder.mitcad"

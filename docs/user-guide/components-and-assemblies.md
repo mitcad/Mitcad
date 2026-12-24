@@ -57,6 +57,23 @@ These commands make a component:
 - Create Components from Bodies
 - Find Repeated Parts
 
+**A new component in its own file.** New Component's Empty Component has
+the check box **In Its Own File**. It is on by default in an Assembly
+design and off in the other designs. With it, OK asks for the file of the
+new component, as Save Component as Design does: the project and folder
+in a project with versions, else the folder of the design, with the Name
+(or the next free Component1, Component2, …) as the file's name. MitCad
+then writes an empty design with the Component preset to that file and
+places it in the active component as a linked component, in one step of
+Undo. **Edit in Place** (on by default, in place of Activate) then starts
+editing the new design inside this design; save the design first, as for
+any Edit in Place. You can also open the new design with **Open Linked
+Design** on its row. Undo takes the linked component back, but the file
+stays on disk. Clear **In Its Own File** to make a component inside the
+design as before. In a project whose enforced design policy does not
+allow the Component preset, the new file gets the project's default
+preset instead ([Design policy](#design-policy)).
+
 Paste makes an occurrence. Paste New makes a new component. Activate a
 component with its radio button. Then new features go into it.
 
@@ -155,14 +172,35 @@ Each occurrence of a component has an **Origin** folder of its own in
 the Browser, the first row under the occurrence, with the rows **O**,
 **X**, **Y**, **Z**, **XY**, **XZ** and **YZ**. Click a row to pick that
 component's datum where that occurrence places it, also for a component
-that is not active. The folder has no eye: the view shows a component's
-origin while the component is active, when the eye of Root's Origin
-folder is on. The folder of any other component is gray. Create Sketch
+that is not active. The view shows a component's origin while the
+component is active, when the eye of Root's Origin folder is on. To see
+the origin of a component that is not active, for example to position
+parts in an assembly while Root is active, turn on the eye of that
+occurrence's Origin folder: the view draws the component's origin pale
+where that occurrence places it, in the style and size that you chose
+for the origin planes. A click in the view does not pick that origin: it
+picks what lies behind it. Click the rows of the folder to pick its
+planes. The eye is off by default, belongs to that occurrence alone and
+is saved with the design. Each click is one step that you can undo. The
+origin is not drawn while View › Show › Origins is off, the eye of
+Root's Origin folder is off, the component's origins are hidden (Hide
+Origins on its row), the occurrence is hidden or Isolate leaves it out.
+When the component is active, its origin is drawn as usual, whatever
+this eye shows. The folder is gray while the view does not draw the
+origin. Create Sketch
 on the XZ row of another component asks whether to activate that
 component, as for its other planes; when you keep the active component,
-the sketch goes into the active component, linked to that plane. The
-other commands do not take the origin of a component that is not
-active: the status bar says to activate that component first.
+the sketch goes into the active component, linked to that plane. Joint,
+As-Built Joint, Constraint and Constraint Set take another component's
+origin from its Origin folder: their origins, directions and geometries
+relate occurrences, so the YZ plane of **Bracket:1** can be aligned with
+the YZ plane of **Plate:1**. While one of their selection fields takes
+picks, the rows of Root's Origin folder can be selected also while
+another component is active, so a side can be the assembly's own origin.
+The panel names such a pick with its occurrence, such as **Origin YZ of
+Bracket:1** (or the name you gave the plane in Preferences). The other
+commands, Joint Origin among them, do not take the origin of a component
+that is not active: the status bar says to activate that component first.
 
 **Renaming a component.** The browser shows each occurrence as the
 component's name and its number, such as **Bracket:2**. Rename (F2, or
@@ -171,6 +209,21 @@ editor starts with **Bracket** selected. Type **Mount** and every
 occurrence of the component is renamed: **Mount:1**, **Mount:2**. The
 numbers stay as they are. If you keep the name as it was, or press Esc,
 nothing changes.
+
+**A component's body takes its name.** Make a new component named
+**Bracket**, then sketch and extrude in it: its first body is named
+**Bracket** too, not Body1. A component still named Component1 gives its
+first body the next free name such as **Body1**; when you rename the
+component later, its only body takes the new name with it. Renaming
+**Bracket** to **Bracket2** renames its only body **Bracket** to
+**Bracket2** as well, in the same undo step. A second body in the
+component gets the next free **Body** name, and renaming a component with
+two bodies, or a body you gave a name of your own, leaves the bodies as
+they are. The body keeps its **Body** name when another body already has
+the component's name, and in Root, in linked components
+and library parts. Undo of the extrusion takes the body and its name
+away together. Opening, recomputing, linking or pasting a design keeps
+every body name it had.
 
 **Names from formulas.** A component's or a body's name can follow your
 parameters. While you rename the row, click **fx** at the end of the
@@ -208,7 +261,40 @@ image is not the same part. A body with another color stays apart too.
 Bodies that copy nothing stay as they were. Undo takes it all back in
 one step.
 
-Ground fixes an occurrence: joints and drags do not move it. Move/Copy
+**Ground first component.** To keep the first component at the design
+origin without grounding it by hand, check **Ground first component** on
+the Design page of **Tools › Preferences**, under New designs (off by
+default). A new design then starts with Component1 grounded, and when the
+root holds no other component (all were deleted, or an Assembly design),
+the first component you make in it with New Component or a feature's New
+Component operation is grounded too, in the same undo step. With the
+setting off, these start free. A component you insert does not need the
+setting (see the next paragraph). Designs you open or import are not
+changed. The commands of the Build tab do not follow this setting: a
+profile placed on a plane or a face is held by its joint and follows that
+plane or face. Unground frees it at any time.
+
+The first component you insert into an empty assembly is grounded as
+its base, with **Ground first component** on or off. This holds for
+Insert Component, a design dropped in, a file
+imported into the design, From an Open Design…, Insert from Library,
+Place Component without a mount frame, Insert from Community and
+Component from Web. "Empty" means the active component has no
+components of its own yet: the top level of an Assembly design,
+Component1 of a Hybrid design, or an empty sub-assembly. It stays where
+the insert put it, and the message band says so, for example *Base:1 is
+grounded as the base. To free it, choose Unground in the Browser.* Undo
+takes back the insert and the grounding together. Later inserts are not
+grounded, and neither are components placed by a mount frame. A component
+you unground stays free, also when you insert more.
+
+Ground fixes an occurrence: joints and drags do not move it. To be
+reminded of it, turn on Tools › Preferences › Assembly › **Warn when
+no component is grounded** (off by default): a design that places
+components, none of them grounded at its top level, then shows a
+warning in the message band when it opens, also when it opens
+read-only. A design with bodies only and a new design show none. Ground
+one of its components and the warning does not come back. Move/Copy
 moves components as a timeline feature, a grounded one too, which stays
 grounded at the new place. It is also in the context menu of a component's row and, for a
 selected component, in the context menu of the view. A body (or a face)
@@ -258,7 +344,8 @@ of the others goes beside the one before it. One progress window shows
 the whole insert, and **Cancel** stops the designs not inserted yet. The
 whole insert is one undo step, for example "Insert 3 components". You
 can also select several designs in the Projects panel and drag them onto
-the 3D view together.
+the 3D view together. If MitCad still computes the open design when you
+drop them, the message band says so, and they come in when it is done.
 
 Each component that Insert Component, Insert from a Project, From an
 Open Design…, Insert from Library or a drop from the Projects panel adds
@@ -384,13 +471,28 @@ materials and appearances that the linked design gives them. Faces that
 have an appearance of their own in the linked design show it too. Update
 Link brings changed and removed appearances. A material, appearance or
 face appearance that you set on the linked component in this design
-stays as you set it. A body that the linked design copies (Move/Copy
+stays as you set it. When an option of the component removes a body, for
+example a gasket, the other bodies keep their looks, also those you set.
+Names and measured masses that you gave them, selection sets and the
+features that use them stay with them too. A feature that uses the removed
+body shows an error until the option brings the body back.
+A body that the linked design copies (Move/Copy
 with Copy, a pattern, a mirror) and that shows the material or the
 appearance of the body it was copied from there shows it here too.
 
+When you insert, update or replace a component, its material is the same
+material as one of this design only when the name, the density and all
+other values agree, for example the yield strength. If a value is
+different, the design gets a second material with a number in its name.
+For example, a thin component and a thick component of S355J2 have
+different yield strengths: the materials are then "S355J2" and
+"S355J2 (2)", and each component keeps its own strength.
+
 **Body names of a linked design.** The bodies of a linked component
 show the names they have in the linked design in the Browser, also in
-its components and in chosen parts. When two bodies of one component
+its components, in chosen parts and in a component inserted with options
+or in a row of the design's table: when you change the options or the
+row, the names follow. When two bodies of one component
 would have the same name, the second gets a number, for example
 "Louver (2)". Update Link and Update All Links bring renamed bodies; a
 name that you give a linked body in this design stays. A linked
@@ -421,7 +523,7 @@ Design in the quick-access group, on the Start page and in the project
 indicator, and New Design in the Projects panel ask; **File › New
 Design…** always asks. Check **Remember my choice** to use that preset from
 then on without the question. To be asked again, or to pick another
-preset, set **Default design preset** on the General page of **Tools ›
+preset, set **Default design preset** on the Design page of **Tools ›
 Preferences** (Ask every time, Hybrid, Assembly, Component or Drawing Only). Cancel makes
 no design.
 
@@ -890,8 +992,12 @@ components stay in this design. This design does not change.
 Select **Replace with a link to the new file** (off by default) to make
 the component in this design a linked component of the new file. Its
 occurrences keep their places, joints and grounding. The replacement is
-one step of Undo. Click **Save…** to choose the file: the project and
-folder as Save As asks, with the component's name as the file's name.
+one step of Undo. A linked component keeps no splines to mate with: if
+the shaft spline of a hub in another component mates with a shaft in this
+component, MitCad names the hub's spline and changes nothing. Give that
+spline its own sizes first. Click **Save…** to choose the file: the
+project and folder as Save As asks, with the component's name as the
+file's name.
 MitCad does not write the component over the design's own file or over
 a file that a component of the design is linked from, also when the name
 differs only in case: choose another file.
@@ -1055,9 +1161,9 @@ item. Thus, to pick a ghost, click where only the ghost lies. When you
 activate the root, or undo the activation, MitCad draws everything
 normally again.
 
-Two settings on the Display page of Tools › Preferences set each of
-these behaviors to off: **Ghost inactive components** and **Pick the
-active component first**. The rendered view and Render Image show
+Two settings of Tools › Preferences set each of these behaviors to off:
+**Ghost inactive components** on the Browser and Timeline page and
+**Pick the active component first** on the Design page. The rendered view and Render Image show
 every body normally. Screenshots show the view as it is.
 
 **A sketch on another component's face.** A sketch of the active
@@ -1083,7 +1189,7 @@ step of Undo, as the radio button makes. Click **Keep in Corner
 brace:1** to put it into the active component, linked to the face, edge
 or vertex. Select
 **Don't ask again** to stop the question. To start it again, set **Ask
-to activate the component of a picked face** on the General page of
+to activate the component of a picked face** on the Design page of
 Tools › Preferences. MitCad does not ask for the faces and planes of the
 active component, for its origin planes, or for a face that the design
 policy does not let you sketch on. It asks for the origin plane of
@@ -1196,6 +1302,11 @@ setting on its own:
 | **Assembly** | Components, with construction planes, axes and points and patterns of components to lay them out |
 | **Hybrid** (the default) | Everything |
 
+In an Assembly design, New Component makes each new component in a file
+of its own by default: an empty design with the Component preset, linked
+into the assembly ([Components](#components), In Its Own File). Clear In
+Its Own File for a component inside the assembly's own file.
+
 A blocked setting shows how many existing objects break it. A policy
 never changes or removes anything that exists. It only refuses new
 work, and gives the reason. A design that you save with a policy keeps
@@ -1244,12 +1355,23 @@ place too, when the skeleton should no longer move it.
 **Presets of your own.** Design Policy… can keep any set of the
 settings as a preset of your own. Set the settings, click **Save as
 Preset…** and give it a name. Choose it later from **Own preset** in
-Design Policy…, as Default design preset in Preferences › General, and
+Design Policy…, as Default design preset in Preferences › Design, and
 in New Design's question. **Rename…** and **Delete** change your own
 presets; the three built-in presets cannot be renamed or deleted. A
 deleted preset changes no design: designs and components keep their
 settings. Preferences › Export Settings and Import Settings carry your
 presets to another computer.
+
+**A preset named before a built-in preset took its name.** A preset of
+your own saved as *Drawing* or *Drawing Only* before Drawing Only became
+a built-in preset keeps its settings under a new name: *Drawing (own)*,
+or *Drawing (own 2)* when that name is taken too. Your other presets stay
+as they were. MitCad saves the new name at once; a Default design preset
+that named the preset follows it, and the message band tells you once.
+A project's stored preset of such a name is read the same way, and
+Project Settings lists the new name among its problems until the
+project's design policy is saved again. A new preset still cannot take a
+built-in preset's name.
 
 **A project's design policy.** Project Settings › Design policy sets one
 policy for the designs of a project. Everyone who works on the project
@@ -1685,6 +1807,11 @@ time. Each constraint takes away only some motions. To add one:
 5. Set **Orientation**: **Facing** or **Same Way** for faces and
    circles, **Outside** or **Inside** for a tangent.
 
+An origin plane is a constraint's geometry as a flat face is: pick the
+XY, XZ or YZ row in an occurrence's Origin folder in the Browser, or in
+Root's Origin folder for the assembly's own plane, and Automatic gives
+an Align with Offset and Orientation.
+
 The preview shows the components where the constraint puts them.
 **OK** adds the constraint and closes the panel. **Shift-click on OK**
 adds it and opens the panel again for the next one: the type and the
@@ -1923,6 +2050,35 @@ them, or it is grounded, a pattern places it or it is part of a linked
 design, the drag moves nothing and the status bar names that component
 and says why. To keep the new places in the design, use Move/Copy.
 
+**A warning after a drag.** With *Tools › Preferences › Assembly ›
+Warn after dragging a component* checked (off by default), every drag in
+the view that moved components shows a warning in the message band (in
+the Docked layout, the status line): how far the component moved from
+where it was when the drag started, for example "Pin:1 moved 42.5 mm
+from where it was", or for several "Plate:1 and Cover:1 moved 42.5 mm
+from where they were". A turn on a hinge is said in degrees. The
+message has a button that puts the components back exactly where they
+were before the drag:
+
+- **Undo** after a drag along joints takes that drag's undo step back.
+  The button goes away once anything else changes the design after the
+  drag (another edit, an undo or a pose).
+- **Reset Pose** after a pose of components that were not posed before
+  the drag shows them where they are built again, as **Reset Pose** in
+  the Browser does.
+- **Put Back** after a pose when a dragged component was already posed:
+  that one goes back to its earlier pose, and one that was not posed
+  shows where it is built again.
+
+Reset Pose and Put Back go away once one of the posed components moves
+again.
+
+No warning comes after Move/Copy or its handles, Pose Component…, Drive
+Joint, Animate Joint or a motion study, nor after a drag that is
+canceled with Esc, that moves nothing (it is refused, or released where
+it started), that springs back with Return on Release, or that only
+shows components moved in Play. Grounded components do not drag.
+
 ### Mode: Play, Joints and Full
 
 Each window has a **Mode** that says how its components move. Choose it
@@ -1933,7 +2089,22 @@ and the Assembly tab:
 |---|---|
 | **Play** | Drag components to try them out. The window keeps no change: a drag of a jointed component shows it moved along its joints, and a drag of a free one poses it. Commands that would change the design are not offered. |
 | **Joints** | Changes are kept, but components move only along their joints, assembly constraints and rigid groups. Move/Copy of a component that is already placed, Capture Position, posing and a drag of a component that nothing holds are refused, and the message says why. |
-| **Full** | Components move freely: Move/Copy, drags and poses, as without a Mode. |
+| **Full** | Components move freely: Move/Copy, drags and poses, as without a Mode. A change that would move a component off an assembly constraint that holds now asks first (below). |
+
+**Moving a component off an assembly constraint.** An assembly constraint
+places its components where it is in the timeline; a later Move/Copy,
+Capture Position or a parameter a Move uses can still move them off it.
+Before such a change is kept, MitCad asks once, in a question that names
+each constraint set, its row number and type and the component it would
+move. **Cancel** (the default, also Esc or closing the question) keeps
+nothing: the components, the constraints and Undo stay as they were, and
+an open command panel stays open. **Continue** keeps the change as one
+step that Undo takes back; the constraint then shows its warning in the
+timeline. Nothing is asked for a move along a direction the constraint
+leaves free, for moving both constrained components together, for a
+copy, a pose, or a constraint that no longer held before the change. The
+Joints and Play Modes and a design policy's Movement setting refuse such
+moves first; the question never gets past them.
 
 While the Mode is Play or Joints, the project indicator in the top bar
 says it, for example "Mode: Joints". **Cycle Mode** goes on to the next
@@ -2251,12 +2422,19 @@ counts twice. So an assembly's values are the same totals that Physical
 Properties shows for the whole design. A total has a mass only when
 every body in it has a material. A sheet metal body has its **Thickness**, the
 thickness of its Sheet Rules, and so does its component when all its
-sheet metal bodies have the same thickness. Their source is *Computed*.
+sheet metal bodies have the same thickness. The design and its bodies
+have its **File name**: the name of the design file without its folder
+and `.mitcad`, exactly as it is on disk, with its spaces, dots and
+symbols (while the design was never saved, the name its window
+shows). A linked component, its occurrences and its bodies have the
+name of the linked file. A component that is kept in the design has no
+File name, because it has no file of its own. The File name follows Save
+As, a rename and a move of the file at once. Their source is *Computed*.
 A library component's designation, supplier, part number and material
 have the source *Library*. These values are never saved in the design
 file, so they always follow the design. You cannot change a computed
 value. A Bill of Materials can show any of them as a column, such as
-`Thickness`.
+`Thickness` or `File name`.
 
 **Values that refer to other values.** A text value can name other
 values in braces, as a title block field does:
@@ -2265,8 +2443,15 @@ values in braces, as a title block field does:
   or a model parameter.
 - `{Key}` or `{Set/Key}` is another property of the same component,
   occurrence or body. The computed values count too: `{Mass}`,
-  `{Volume}`, `{Area}` and `{Thickness}`. On an assembly, `{Mass}` is
-  the total mass of its components.
+  `{Volume}`, `{Area}`, `{Thickness}` and `{File name}`. On an
+  assembly, `{Mass}` is the total mass of its components. A property
+  that you made yourself with the same name comes first;
+  `{Computed/File name}` always names the computed one.
+
+For example, Part number `{File name}` shows the design file's name, and
+the new name right after Save As. In a design that you link into an
+assembly, the same Part number shows the linked file's name in the
+assembly's Bill of Materials.
 
 For example, a property `Weight` with the value `{Mass}` shows the
 component's mass, and `Gauge` with `{param:Thickness}` shows the user
@@ -2363,6 +2548,25 @@ The **Statistics** tab shows when the design was created and last
 saved, the user name of the last save and the MitCad version that made
 it. Save writes them into the design file when the file changes. A
 design saved by an earlier MitCad shows *unknown* for Created.
+
+The same tab shows how long you have had the design open and how long
+you have worked on it, for this session and in total:
+
+- **Open time** runs from when you open or create the design until you
+  close it.
+- **Active time** runs while you work: commands, edits, selections, view
+  changes, key presses and clicks in the design's window, its panels and
+  its dialogs. Moving the mouse alone does not count, and neither do
+  autosave and computations. If you do nothing for 10 minutes, Active
+  time stops at the last thing you did and starts again with the next.
+  To change the 10 minutes, set **Idle after** on the Files and Saving
+  page of Preferences (1 to 120 minutes).
+
+Only the design in the active window or tab gets Active time; the others
+get Open time only. The totals are kept in the design file. Save adds the
+time since the last save to them when the design has changes to save. If
+you close the design without saving, the totals stay as they were.
+
 Design Properties… also opens in a read-only window, while a command
 is open and in a sketch: the summary then shows without editing, and
 the window has only Close.
@@ -2409,7 +2613,7 @@ a set touch:
 - The playback of a motion study
 
 Touch means within 0.01 mm. The motion says so. Drive Joint's panel
-says "stopped at contact: Body2 (Pin:1) and Body3 (Wall:1) in
+says "stopped at contact: Pin (Pin:1) and Wall (Wall:1) in
 Contact1". The others say it in the status bar.
 
 While you drag a component, MitCad checks the contact sets in the
@@ -2645,7 +2849,10 @@ Open **Assemble › Explode…**. The Explode panel opens beside the window:
    size times **Factor**: along the slide of a slider or cylindrical
    joint where it has one, else along the main direction (X, Y or Z) from
    the middle to the component. The outer components go first, the inner
-   ones last.
+   ones last. When the view already has steps, MitCad asks first:
+   **Replace** puts the new steps in their place, **Add after Existing**
+   keeps them and puts the new ones after them, and **Cancel** changes
+   nothing.
 2. Click **Add Step** for a step of your own. Pick the components in the
    browser or in the view. Drag the arrow to move them along
    **Direction**, or the ring to turn them about **Axis**, or type

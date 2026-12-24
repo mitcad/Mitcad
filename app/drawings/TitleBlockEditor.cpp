@@ -76,6 +76,8 @@ std::optional<TitleBlockEditor> TitleBlockEditor::fromSheet(const QJsonObject& s
     editor.m_revisionTable = true;
     editor.m_revisionLayout = layout;
     editor.m_revisionRows = std::clamp(layout.value(QStringLiteral("rows")).toInt(4), 1, 50);
+    // Where it is drawn (mitcad#6259), left out above the title block.
+    editor.m_revisionPlace = layout.value(QStringLiteral("place")).toString(editor.m_revisionPlace);
     const QJsonArray columns = layout.value(QStringLiteral("columns")).toArray();
     if (columns.size() == editor.m_revisionColumns.size()) {
       editor.m_revisionColumnsOwn = true;
@@ -87,9 +89,19 @@ std::optional<TitleBlockEditor> TitleBlockEditor::fromSheet(const QJsonObject& s
       }
     }
   }
+  // A line is its four numbers (thin and continuous), or an object with
+  // its points and its own Width, Pattern and Pattern Scale (mitcad#6007).
   for (const QJsonValue& value : layout.value(QStringLiteral("lines")).toArray()) {
-    const QJsonArray l = value.toArray();
+    const QJsonObject styled = value.toObject();
+    const QJsonArray l = value.isObject() ? styled.value(QStringLiteral("points")).toArray() : value.toArray();
     editor.m_lines.append(QLineF(l.at(0).toDouble(), l.at(1).toDouble(), l.at(2).toDouble(), l.at(3).toDouble()));
+    BlockLineStyle style;
+    if (value.isObject()) {
+      style.width = styled.value(QStringLiteral("width")).toString(style.width);
+      style.pattern = styled.value(QStringLiteral("pattern")).toString(style.pattern);
+      style.patternScale = styled.value(QStringLiteral("pattern_scale")).toDouble(1.0);
+    }
+    editor.m_lineStyles.append(style);
   }
   for (const QJsonValue& value : layout.value(QStringLiteral("fields")).toArray()) {
     const QJsonObject f = value.toObject();
@@ -125,9 +137,29 @@ QJsonObject TitleBlockEditor::toJson() const {
   QJsonObject out = m_layout;
   out.insert(QStringLiteral("width"), m_width);
   out.insert(QStringLiteral("height"), m_height);
+  // A plain line as its four numbers, as before; one of a style of its own
+  // as an object with what it has of its own (mitcad#6007), as the model
+  // writes it.
   QJsonArray lines;
-  for (const QLineF& l : m_lines) {
-    lines.append(QJsonArray{l.x1(), l.y1(), l.x2(), l.y2()});
+  for (int i = 0; i < static_cast<int>(m_lines.size()); ++i) {
+    const QLineF& l = m_lines.at(i);
+    const QJsonArray points{l.x1(), l.y1(), l.x2(), l.y2()};
+    const BlockLineStyle style = i < static_cast<int>(m_lineStyles.size()) ? m_lineStyles.at(i) : BlockLineStyle();
+    if (style.plain()) {
+      lines.append(points);
+      continue;
+    }
+    QJsonObject line{{QStringLiteral("points"), points}};
+    if (style.width != QStringLiteral("thin")) {
+      line.insert(QStringLiteral("width"), style.width);
+    }
+    if (style.pattern != QStringLiteral("continuous")) {
+      line.insert(QStringLiteral("pattern"), style.pattern);
+    }
+    if (style.patternScale != 1.0) {
+      line.insert(QStringLiteral("pattern_scale"), style.patternScale);
+    }
+    lines.append(line);
   }
   QJsonArray fields;
   for (const BlockField& f : m_fields) {
@@ -549,6 +581,8 @@ QString TitleBlockEditor::press(const QPointF& sheet, double reach) {
       return QStringLiteral("line of no length");
     }
     m_lines.append(QLineF(first, at));
+    // In the Line tool's Width, Pattern and Pattern Scale (mitcad#6007).
+    m_lineStyles.append(m_lineStyle);
     m_changed = true;
     select(Kind::Line, static_cast<int>(m_lines.size()) - 1);
     return QStringLiteral("line added: %1 %2").arg(pointText(first), pointText(at));
@@ -776,6 +810,9 @@ QString TitleBlockEditor::deleteSelected() {
   switch (m_selectedKind) {
   case Kind::Line:
     m_lines.removeAt(i);
+    if (i < static_cast<int>(m_lineStyles.size())) {
+      m_lineStyles.removeAt(i);
+    }
     what = QStringLiteral("line %1").arg(i + 1);
     break;
   case Kind::Field:
@@ -913,6 +950,56 @@ bool TitleBlockEditor::setSelectedLine(const QLineF& typed) {
   m_lines[m_selectedIndex] = line;
   m_changed = true;
   return true;
+}
+
+BlockLineStyle TitleBlockEditor::shownLineStyle() const {
+  if (m_selectedKind == Kind::Line && selectionValid() && m_selectedIndex < static_cast<int>(m_lineStyles.size())) {
+    return m_lineStyles.at(m_selectedIndex);
+  }
+  return m_lineStyle;
+}
+
+bool TitleBlockEditor::setLineStyle(const BlockLineStyle& style) {
+  static const QStringList widths{QStringLiteral("thin"), QStringLiteral("thick"), QStringLiteral("extra_thick")};
+  static const QStringList patterns{QStringLiteral("continuous"), QStringLiteral("dashed"), QStringLiteral("chain"),
+                                    QStringLiteral("phantom")};
+  if (!widths.contains(style.width) || !patterns.contains(style.pattern) || !std::isfinite(style.patternScale) ||
+      style.patternScale < kBlockPatternScaleMin || style.patternScale > kBlockPatternScaleMax) {
+    return false;
+  }
+  bool changed = false;
+  const bool lineSelected = m_selectedKind == Kind::Line && selectionValid() &&
+                            m_selectedIndex < static_cast<int>(m_lineStyles.size());
+  if (lineSelected && m_lineStyles.at(m_selectedIndex) != style) {
+    m_lineStyles[m_selectedIndex] = style;
+    m_changed = true;
+    changed = true;
+  }
+  // The Line tool's too, so that its next lines are drawn alike.
+  if ((m_tool == Tool::Line || !lineSelected) && m_lineStyle != style) {
+    m_lineStyle = style;
+    changed = true;
+  }
+  return changed;
+}
+
+QString blockLinePen(const BlockLineStyle& style) {
+  // The model's sketch_pen (core/model-drawing/src/annotate.rs): a thin
+  // dashed line is the hidden pen, the others the pattern's name with the
+  // width's.
+  QString pattern;
+  if (style.pattern == QStringLiteral("dashed")) {
+    pattern = style.width == QStringLiteral("thin") ? QStringLiteral("hidden") : QStringLiteral("dashed");
+  } else if (style.pattern == QStringLiteral("chain") || style.pattern == QStringLiteral("phantom")) {
+    pattern = style.pattern;
+  }
+  if (pattern.isEmpty()) {
+    return style.width;
+  }
+  if (style.width == QStringLiteral("thin")) {
+    return pattern;
+  }
+  return pattern + QLatin1Char('_') + style.width;
 }
 
 QJsonArray TitleBlockEditor::propertiesJson() const {
@@ -1059,6 +1146,16 @@ bool TitleBlockEditor::setRevisionRows(int rows) {
   return true;
 }
 
+bool TitleBlockEditor::setRevisionPlace(const QString& place) {
+  if (place == m_revisionPlace ||
+      (place != QStringLiteral("above_block") && place != QStringLiteral("frame_top_right"))) {
+    return false;
+  }
+  m_revisionPlace = place;
+  m_changed = true;
+  return true;
+}
+
 bool TitleBlockEditor::setRevisionHeading(int column, const QString& heading) {
   if (column < 0 || column >= static_cast<int>(m_revisionColumns.size()) ||
       m_revisionColumns.at(column).heading == heading) {
@@ -1091,6 +1188,11 @@ QJsonValue TitleBlockEditor::revisionTableJson() const {
   }
   QJsonObject out = m_revisionLayout;
   out.insert(QStringLiteral("rows"), m_revisionRows);
+  if (m_revisionPlace == QStringLiteral("above_block")) {
+    out.remove(QStringLiteral("place"));
+  } else {
+    out.insert(QStringLiteral("place"), m_revisionPlace);
+  }
   if (m_revisionColumnsOwn) {
     QJsonArray columns;
     for (const RevisionTableColumn& c : m_revisionColumns) {

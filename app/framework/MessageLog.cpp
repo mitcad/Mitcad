@@ -37,15 +37,28 @@ QString MessageDetails::text() const {
   return lines.join(QLatin1Char('\n'));
 }
 
-int MessageLog::lifetime(NoticeLevel level) {
-  switch (level) {
-  case NoticeLevel::Error:
+int MessageLog::lifetime(NoticeLevel level, MessageBandTime time) {
+  if (level == NoticeLevel::Error || time == MessageBandTime::UntilClosed) {
     return 0;
-  case NoticeLevel::Warning:
-    return 10000;
-  default:
-    return 6000;
   }
+  const bool extended = time == MessageBandTime::Long; // mitcad#6253
+  if (level == NoticeLevel::Warning) {
+    return extended ? 25000 : 10000;
+  }
+  return extended ? 15000 : 6000;
+}
+
+int MessageLog::fullLifetime() const {
+  // A message with a button stays until it is answered (mitcad#1416).
+  return m_full && m_full->action.isEmpty() ? lifetime(m_full->level, m_bandTime) : 0;
+}
+
+bool MessageLog::setBandTime(MessageBandTime time) {
+  if (m_bandTime == time) {
+    return false;
+  }
+  m_bandTime = time;
+  return true;
 }
 
 bool MessageLog::add(const QString& text, NoticeLevel level, const QString& feature, const QDateTime& time,
@@ -56,7 +69,8 @@ bool MessageLog::add(const QString& text, NoticeLevel level, const QString& feat
   const bool waiting = m_full && !m_full->action.isEmpty() &&
                        (text.isEmpty() || level == NoticeLevel::Hint || level == NoticeLevel::Progress);
   if (text.isEmpty()) {
-    if (m_full && !isProblem(m_full->level) && !waiting) {
+    // Kept until closed (mitcad#6253), a cleared status line leaves it.
+    if (m_full && !isProblem(m_full->level) && !waiting && m_bandTime != MessageBandTime::UntilClosed) {
       m_full.reset();
     }
     return false;

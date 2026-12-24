@@ -11,8 +11,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use mitcad_mcp::{Backend, LiveSession, TimelineMode, ToolResult, Vocabulary};
 use mitcad_model::{BlobStore, Sha256};
-use mitcad_model_api::DrawingApi;
 use mitcad_model_api::classes::{self, ApiClass};
+use mitcad_model_api::{DrawingApi, UrdfExportApi};
 use serde_json::{Map, Value, json};
 
 use crate::Document;
@@ -33,6 +33,10 @@ mod model_import;
 pub use model_import::{mcp_import_done, mcp_import_plan};
 // A live agent's print import from the folders for designs (mitcad#4404).
 pub(crate) use print_import::is_folder_print_import;
+// A URDF package's files checked before the first is written, a live
+// agent's against the folders for designs (mitcad#6158).
+pub(crate) use mitcad_mcp::package_export::is_folder_package_export;
+use mitcad_mcp::package_export::{is_package_export, take_package_folders};
 // The folders a server reads and writes in, with their tests in mitcad-mcp
 // (mitcad#4488).
 use mitcad_mcp::print_import::validate_live_print_import;
@@ -271,6 +275,20 @@ impl LiveMcpSession {
             .unwrap_or_default())
     }
 
+    /// What may be disclosed of the open documents' AI assistant content
+    /// (mitcad#5776): `{"current", "documents"}`. The notifications to
+    /// send the client, one per line; empty when none.
+    pub fn set_mcp_disclosure(&mut self, state: &str) -> Result<String, crate::ApiError> {
+        let state: Value = serde_json::from_str(state)
+            .map_err(|error| crate::ApiError(format!("invalid disclosure JSON: {error}")))?;
+        let notifications = self.0.set_disclosure(&state).map_err(crate::ApiError)?;
+        Ok(notifications
+            .iter()
+            .map(Value::to_string)
+            .collect::<Vec<_>>()
+            .join("\n"))
+    }
+
     /// Preferences › AI Assistants › Agents may resolve comments (mitcad#1119).
     pub fn set_mcp_comment_policy(&mut self, may_resolve: bool) {
         self.0.set_may_resolve_comments(may_resolve);
@@ -320,8 +338,12 @@ pub fn validate_mcp_query(
     }
     validate_query(&request).map_err(crate::ApiError)?;
     // The live documents read library parts with the process's resolver.
-    library_installed(&request, mitcad_model::library::link_resolver().as_deref())
-        .map_err(crate::ApiError)?;
+    library_installed(
+        &request,
+        mitcad_model::library::link_resolver().as_deref(),
+        None,
+    )
+    .map_err(crate::ApiError)?;
     Ok(request.to_string())
 }
 
@@ -758,16 +780,23 @@ fn opened_document_validation(
     }
     // A library part is read only from the libraries on this computer
     // (mitcad#2691): MCP cannot fetch one.
-    library_installed(request, document.link_resolver().as_deref()).map_err(crate::ApiError)
+    library_installed(request, document.link_resolver().as_deref(), Some(document))
+        .map_err(crate::ApiError)
 }
 
 /// MCP's refusal of a library part that is not on this computer
-/// (mitcad#2691), the library as the client named it.
-fn not_installed(library: &str) -> String {
-    format!(
-        "the library {} is not installed: install it in MitCad first",
-        mitcad_mcp::echoed(library)
-    )
+/// (mitcad#2691), the library as the client named it; a subscriber
+/// library's names the subscription (`needs`) that getting it takes
+/// (mitcad#6093).
+fn not_installed(library: &str, needs: Option<&str>) -> String {
+    let library = mitcad_mcp::echoed(library);
+    match needs {
+        Some(needs) => format!(
+            "the library {library} is not installed: install it in MitCad first, which needs \
+             {needs}; the versions on this computer work without one"
+        ),
+        None => format!("the library {library} is not installed: install it in MitCad first"),
+    }
 }
 
 /// A library part a call reads is installed in `resolver`'s libraries
@@ -775,9 +804,13 @@ fn not_installed(library: &str) -> String {
 fn library_installed(
     request: &Value,
     resolver: Option<&dyn mitcad_model::LinkResolver>,
+    document: Option<&mitcad_model::Document<OcctKernel>>,
 ) -> Result<(), String> {
     match classes::uninstalled_library(resolver, request) {
-        Some(library) => Err(not_installed(&library)),
+        Some(library) => Err(not_installed(
+            &library,
+            classes::subscription_needed(resolver, document, request),
+        )),
         None => Ok(()),
     }
 }
@@ -955,7 +988,45 @@ impl CadBackend {
     }
 }
 
+impl CadBackend {
+    /// A document's AI assistant content as the headless server may
+    /// disclose it (mitcad#5776): the user's approvals on this computer
+    /// (`mitcad_mcp::agent_content::default_store_path`), read at each
+    /// answer, so that an approval or a revocation made meanwhile counts.
+    /// A design without a file approves nothing: its source lives only in
+    /// the application. Without a readable store nothing is approved.
+    fn headless_agent_content(
+        &self,
+        document: &str,
+    ) -> (Option<mitcad_mcp::Disclosure>, Option<Value>) {
+        use mitcad_mcp::agent_content::{self, ApprovalStore};
+        let Ok(opened) = self.document(document) else {
+            return (None, None);
+        };
+        let comments = query(&opened.document, "comments").ok();
+        let Some(path) = opened.path.as_deref() else {
+            return (None, comments);
+        };
+        let store = agent_content::default_store_path()
+            .and_then(|store| ApprovalStore::load(&store).ok())
+            .unwrap_or_default();
+        let project = self.workspace.project_for(path).ok().flatten();
+        let disclosure = crate::agent_content::file_disclosure(
+            &store,
+            document,
+            path,
+            project.as_deref(),
+            opened.document.0.design_instructions(),
+        );
+        (Some(disclosure), comments)
+    }
+}
+
 impl Backend for CadBackend {
+    fn agent_content(&mut self, document: &str) -> (Option<mitcad_mcp::Disclosure>, Option<Value>) {
+        self.headless_agent_content(document)
+    }
+
     fn vocabulary(&self) -> Vocabulary {
         let mut names = vocabulary().clone();
         names.commands.extend([
@@ -1005,7 +1076,11 @@ impl Backend for CadBackend {
                 let request = object(arguments, "query")?;
                 validate_query(request)?;
                 let opened = self.document(id)?;
-                library_installed(request, opened.document.0.link_resolver().as_deref())?;
+                library_installed(
+                    request,
+                    opened.document.0.link_resolver().as_deref(),
+                    Some(&opened.document.0),
+                )?;
                 let result = opened
                     .document
                     .query(&request.to_string())
@@ -1173,6 +1248,21 @@ impl Backend for CadBackend {
                         .export_drawing_checked(&command.to_string(), |output| {
                             self.export_path(output, overwrite).map(|_| ())
                         })
+                        .map_err(|e| e.to_string())?;
+                    return success(json!({"document": id, "path": path, "result": result}));
+                }
+                // A URDF package's files are known once the export has
+                // prepared them: each checked before the first is written
+                // (mitcad#6158).
+                if is_package_export(&command) {
+                    let workspace = &self.workspace;
+                    let opened = self
+                        .documents
+                        .get_mut(id)
+                        .ok_or_else(|| format!("no open document {id}"))?;
+                    let result = opened
+                        .document
+                        .package_export(&command, workspace, overwrite)
                         .map_err(|e| e.to_string())?;
                     return success(json!({"document": id, "path": path, "result": result}));
                 }
@@ -1499,14 +1589,18 @@ fn run_commands(
     Ok(ToolResult { value, is_error })
 }
 
-/// The package folder a URDF export writes beside `path` (mitcad#2100):
-/// an existing one only with `overwrite`; nothing to check for other
-/// formats.
+/// The package folder a URDF export writes beside `path` (mitcad#2100), in
+/// both servers (mitcad#6147): an existing one only with `overwrite`;
+/// nothing to check for other formats, nor for a name that is no package's
+/// (`../arm`), which the export refuses in words before it writes.
 fn urdf_folder(arguments: &Value, path: &Path, overwrite: bool) -> Result<(), String> {
     if arguments.get("format").and_then(Value::as_str) != Some("urdf") {
         return Ok(());
     }
     let package = match arguments.get("package").and_then(Value::as_str) {
+        Some(package) if !mitcad_model::exchange::urdf::is_package_name(package) => {
+            return Ok(());
+        }
         Some(package) => package.to_owned(),
         None => mitcad_model::exchange::urdf::package_name(
             path.file_stem().and_then(|s| s.to_str()).unwrap_or("robot"),
@@ -1566,6 +1660,20 @@ fn prepare_export(
             }
         }
     }
+    // The print appearances' height images (mitcad#6169): embedded
+    // ones only.
+    if command["cmd"] == "export" && command["print_textures"] == true {
+        for appearance in document.0.custom_appearances() {
+            if let Some(texture) = &appearance.texture
+                && texture
+                    .displacement
+                    .as_ref()
+                    .is_some_and(|map| map.data.is_none())
+            {
+                return Err("print_textures through MCP requires embedded height images; external image files are not read".to_owned());
+            }
+        }
+    }
     if geometry_failed(&snapshot(document)?) {
         return Err("document has failed features; inspect and fix them before export".to_owned());
     }
@@ -1590,6 +1698,9 @@ impl Document {
         let arguments: Value = serde_json::from_str(arguments)
             .map_err(|error| crate::ApiError(format!("invalid MCP export JSON: {error}")))?;
         let plan = export_plan(&arguments, Path::new(path)).map_err(crate::ApiError)?;
+        // A URDF package's folder beside the path, as headless (mitcad#6147).
+        let overwrite = boolean(&arguments, "overwrite", false).map_err(crate::ApiError)?;
+        urdf_folder(&arguments, Path::new(path), overwrite).map_err(crate::ApiError)?;
         let mut command = plan.command;
         let folder = (!design_folder.is_empty()).then_some(design_folder);
         prepare_export(self, &mut command, title, folder).map_err(crate::ApiError)?;
@@ -1605,6 +1716,33 @@ impl Document {
             .map_err(crate::ApiError)?;
         let drawing = command["cmd"] == "export_drawing";
         Ok(json!({"command": command, "outputs": outputs, "drawing": drawing}).to_string())
+    }
+
+    /// Writes a URDF package (mitcad#6158) whose every file `workspace`
+    /// takes, existing ones only with `overwrite`; nothing is written when
+    /// one is refused. Under the memory guard of a command.
+    fn package_export(
+        &mut self,
+        command: &Value,
+        workspace: &Workspace,
+        overwrite: bool,
+    ) -> Result<Value, crate::ApiError> {
+        self.guarded_model_action(|document| {
+            document.export_urdf_checked(&command.to_string(), |output| {
+                workspace.check_package_file(Path::new(output), overwrite)
+            })
+        })
+    }
+
+    /// A live agent's URDF package (mitcad#6158): the application's export
+    /// job, with its folders for designs and `overwrite` in the command.
+    pub(crate) fn folder_package_export(
+        &mut self,
+        mut command: Value,
+    ) -> Result<String, crate::ApiError> {
+        let (workspace, overwrite) = take_package_folders(&mut command).map_err(crate::ApiError)?;
+        self.package_export(&command, &workspace, overwrite)
+            .map(|result| result.to_string())
     }
 
     /// Writes a live drawing export's files (mitcad#689): each, the further

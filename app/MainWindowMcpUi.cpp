@@ -3,6 +3,7 @@
 // ui_state, ui_log, ui_screenshot, ui_select and ui_command. What the user
 // can see and do in the window, an agent can read and do, with the same
 // refusals and undo.
+#include "DocumentFrame.hpp"
 #include "MainWindow.hpp"
 
 #include <algorithm>
@@ -22,6 +23,7 @@
 #include <QElapsedTimer>
 #include <QFile>
 #include <QFileInfo>
+#include <QFontMetrics>
 #include <QEventLoop>
 #include <QImage>
 #include <QJsonArray>
@@ -60,6 +62,7 @@
 #include "tutorials/TutorialGuide.hpp"
 #include "framework/ChromeStyle.hpp"
 #include "framework/CommandRegistry.hpp"
+#include "framework/Diagnostics.hpp"
 #include "framework/MessageBand.hpp"
 #include "framework/MessageLog.hpp"
 #include "framework/ResultCache.hpp"
@@ -71,11 +74,13 @@
 #include "mcp/ModalGuard.hpp"
 #include "mcp/ScreenshotBudget.hpp"
 #include "mcp/UiCommandList.hpp"
+#include "agent/AgentContent.hpp"
 #include "platform/MacChrome.hpp"
 #include "sketch/Sketch3dController.hpp"
 #include "sketch/Sketch3dPalette.hpp"
 #include "sketch/SketchPalette.hpp"
 #include "sketch/SketchTool.hpp"
+#include "view/MeasurementOverlay.hpp"
 #include "view/ViewReveal.hpp"
 #include "view/VersionWatermark.hpp"
 #ifdef MITCAD_MACOS_NATIVE_UI
@@ -228,11 +233,12 @@ bool waitUntil(const std::function<bool()>& done, int milliseconds) {
   return true;
 }
 
-// The log lines since a sequence number, as text.
+// The log lines since a sequence number, as an agent gets them: no texts of
+// comments (view.comments logs its rows; mitcad#6100).
 QJsonArray logTexts(quint64 since, int limit) {
   QJsonArray lines;
   for (const mcp::LogLine& line : mcp::logLines(since, limit)) {
-    lines.append(line.text);
+    lines.append(mcp::agentLogText(line));
   }
   return lines;
 }
@@ -404,15 +410,63 @@ struct TopLevelLayer {
   int rank = 0;
 };
 
+// Whether a window over the main window stays out of the pictures: one of AI
+// assistant content (mitcad#5776), or a tooltip with a comment's text
+// (mitcad#6266). A shown tooltip left out is logged with its size.
+bool keptOutOfPictures(const QWidget* window) {
+  if (!agent::privateFromAgents(window)) {
+    return false;
+  }
+  if (window->isVisible() && window->windowType() == Qt::ToolTip) {
+    qInfo().noquote() << QStringLiteral("AI assistant content: a tooltip kept out of a picture, %1x%2")
+                             .arg(window->width())
+                             .arg(window->height());
+  }
+  return true;
+}
+
 // The visible top-level windows of the application over a main window:
 // popups (menus, open lists), tooltips, dialogs and windows of its own,
 // in the order they stack (cards and tool windows, dialogs, popups, then
 // tooltips; the active window last within its rank). The window that
 // holds the main window (its document frame), any other window that holds
 // a design, and what belongs to another design's main window are left out.
+// AI assistant content not approved for agents (mitcad#5776): the views
+// that show it (the review, the chat's Instructions view, the instructions
+// editor) are painted over in a picture of `root` drawn at `offset`, and so
+// are the comments' texts and images (mitcad#6100, mitcad#6274).
+void blankPrivateViews(QPainter& painter, const QWidget* root, const QPoint& offset) {
+  for (const QWidget* view : root->findChildren<QWidget*>()) {
+    if (view->isWindow() || !view->isVisible() || !view->property(agent::kPrivateFromAgents).toBool()) {
+      continue;
+    }
+    const QRect area(offset + view->mapTo(root, QPoint(0, 0)), view->size());
+    painter.fillRect(area, root->palette().color(QPalette::Window));
+    painter.setPen(root->palette().color(QPalette::PlaceholderText));
+    const QString words = QCoreApplication::translate("MainWindow", "Not shown to AI assistants");
+    const QFontMetrics metrics = painter.fontMetrics();
+    if (area.height() < 2 * metrics.lineSpacing()) {
+      // A field of one line (Add Comment's panel, mitcad#6274).
+      painter.drawText(area, Qt::AlignCenter | Qt::TextSingleLine,
+                       metrics.elidedText(words, Qt::ElideRight, area.width()));
+    } else {
+      painter.drawText(area, Qt::AlignCenter | Qt::TextWordWrap, words);
+    }
+    qInfo().noquote() << QStringLiteral("AI assistant content: %1 kept out of a picture at %2,%3 %4x%5")
+                             .arg(view->objectName().isEmpty() ? QStringLiteral("a view") : view->objectName())
+                             .arg(area.x())
+                             .arg(area.y())
+                             .arg(area.width())
+                             .arg(area.height());
+  }
+}
+
 std::vector<TopLevelLayer> topLevelLayers(const MainWindow* main) {
   std::vector<TopLevelLayer> layers;
   for (QWidget* window : QApplication::topLevelWidgets()) {
+    if (keptOutOfPictures(window)) {
+      continue;
+    }
     if (window == main || window == main->window() || !window->isVisible() || window->isMinimized() ||
         window->testAttribute(Qt::WA_DontShowOnScreen) || window->windowOpacity() <= 0.0 || window->width() < 8 ||
         window->height() < 8 ||
@@ -580,6 +634,10 @@ QJsonObject MainWindow::mcpUiState() {
       // A design the comments query cannot read: no count.
     }
   }
+  // The study whose results are in the view (mitcad#5924): its Browser eye
+  // is on; null when none is.
+  state.insert(QStringLiteral("simulation_results"),
+               m_simulationShown.empty() ? QJsonValue() : QJsonValue(m_simulationShown.study));
   state.insert(QStringLiteral("app"),
                QJsonObject{{QStringLiteral("version"), QCoreApplication::applicationVersion()},
                            {QStringLiteral("build"), resultStoreBuildId()},
@@ -648,9 +706,12 @@ QJsonObject MainWindow::mcpLog(const QJsonObject& arguments) const {
   bool dropped = false;
   QJsonArray lines;
   for (const mcp::LogLine& line : mcp::logLines(static_cast<quint64>(since), limit, &next, &dropped)) {
+    // The Comments window, the comment editor and Add Comment's panel log
+    // the texts they show and take (the UI tests read them); an agent's log
+    // never carries them.
     lines.append(QJsonObject{{QStringLiteral("seq"), static_cast<qint64>(line.sequence)},
                              {QStringLiteral("level"), line.level},
-                             {QStringLiteral("text"), line.text},
+                             {QStringLiteral("text"), mcp::agentLogText(line)},
                              {QStringLiteral("time"), line.time}});
   }
   return {{QStringLiteral("lines"), lines},
@@ -658,19 +719,49 @@ QJsonObject MainWindow::mcpLog(const QJsonObject& arguments) const {
           {QStringLiteral("dropped"), dropped}};
 }
 
-QImage MainWindow::viewPicture(bool watermark) {
+MainWindow::ViewPlace MainWindow::viewPlace() {
+  if (DocumentFrame* frame = DocumentFrame::containing(this); frame != nullptr) {
+    if (frame->activeDocument() != this) {
+      return ViewPlace::BackgroundTab;
+    }
+  } else if (!m_viewer->documentVisible() && mac::documentWindowTabCount(this) > 1 &&
+             !mac::documentWindowTabSelected(this)) {
+    // The system's window tabs, one window for each design.
+    return ViewPlace::BackgroundTab;
+  }
+  // A headless UI test never shows the view.
+  if (!m_viewer->documentVisible() || (!m_viewer->isVisible() && !headlessUiTest()) ||
+      m_viewer->window()->isMinimized()) {
+    return ViewPlace::Hidden;
+  }
+  return ViewPlace::Shown;
+}
+
+QImage MainWindow::viewPicture(bool watermark, bool offscreen) {
   // The view's frame with the widgets over it (the sketch overlay, the
   // orientation cube's buttons, the rendered view's picture), as the user
   // sees it.
-  QImage frame = m_viewer->grabFramebuffer();
+  QImage frame = offscreen ? m_viewer->offscreenFrame() : m_viewer->grabFramebuffer();
   if (frame.isNull()) {
     return frame;
   }
   QPainter painter(&frame);
   for (QWidget* overlay : m_viewer->findChildren<QWidget*>(Qt::FindDirectChildrenOnly)) {
-    if (overlay->isVisibleTo(m_viewer) && (watermark || qobject_cast<VersionWatermark*>(overlay) == nullptr)) {
-      overlay->render(&painter, overlay->pos(), QRegion(), QWidget::DrawChildren);
+    if (offscreen && dynamic_cast<MeasurementOverlay*>(overlay) != nullptr) {
+      continue; // the measurements are in the offscreen frame
     }
+    if (!overlay->isVisibleTo(m_viewer) || (!watermark && qobject_cast<VersionWatermark*>(overlay) != nullptr)) {
+      continue;
+    }
+    // A tooltip of the view is a window of its own whose parent is the view
+    // (not on Windows): at its place on the screen, and none with a
+    // comment's text (mitcad#6266).
+    if (overlay->isWindow() && keptOutOfPictures(overlay)) {
+      continue;
+    }
+    const QPoint place =
+        overlay->isWindow() ? m_viewer->mapFromGlobal(overlay->mapToGlobal(QPoint(0, 0))) : overlay->pos();
+    overlay->render(&painter, place, QRegion(), QWidget::DrawChildren);
   }
   return frame;
 }
@@ -679,6 +770,10 @@ QPixmap MainWindow::windowPictureWithView(bool watermark) {
   QPixmap shot = grab();
   const QImage frame = viewPicture(watermark);
   if (frame.isNull()) {
+    {
+      QPainter blank(&shot);
+      blankPrivateViews(blank, this, QPoint(0, 0));
+    }
     return shot;
   }
   QPainter painter(&shot);
@@ -695,6 +790,8 @@ QPixmap MainWindow::windowPictureWithView(bool watermark) {
       }
     }
   }
+  // AI assistant content not approved for agents (mitcad#5776).
+  blankPrivateViews(painter, this, QPoint(0, 0));
   return shot;
 }
 
@@ -732,21 +829,39 @@ QJsonObject MainWindow::mcpScreenshot(const QJsonObject& arguments) {
   if (offscreen && whole) {
     refuse(QStringLiteral("width, height and aspect render the 3D view, not the whole window."));
   }
+  // A view that is not on the screen draws no frames, and its window shows
+  // another design or nothing (mitcad#6143).
+  const ViewPlace shownAs = viewPlace();
+  const bool background = shownAs == ViewPlace::BackgroundTab;
+  if (whole && background) {
+    refuseWith(QStringLiteral("This design's tab is not in front: its window shows another design. Take the picture of "
+                              "its 3D view (without window), or ask the user to show its tab."),
+               {{QStringLiteral("background_tab"), true}});
+  }
+  if (whole && !m_nativeUi && (m_viewer->window()->isMinimized() || !m_viewer->window()->isVisible())) {
+    refuseWith(QStringLiteral("This design's window is minimized or hidden. Take the picture of its 3D view (without "
+                              "window), or ask the user to show the window."),
+               {{QStringLiteral("view_hidden"), true}});
+  }
+  const bool notShown = !whole && !offscreen && shownAs != ViewPlace::Shown;
   // The version watermark (mitcad#1209) only in a picture of the window,
   // never in one of the view.
   QImage image;
   QString what = QStringLiteral("view");
   QJsonArray windows; // a picture of the window: where each window lies in it
+  if ((offscreen || notShown) && modelBusy()) {
+    // Drawn offscreen: the model must not be computing meanwhile.
+    refuseWith(QStringLiteral("busy: the design is computing; retry in 1000 ms"),
+               {{QStringLiteral("busy"), true}, {QStringLiteral("retry_after_ms"), 1000}});
+  }
   if (offscreen) {
     // Offscreen at that size, so the picture does not take the window's
-    // shape (mitcad#689); the model must not be computing meanwhile.
-    if (modelBusy()) {
-      refuseWith(QStringLiteral("busy: the design is computing; retry in 1000 ms"),
-                 {{QStringLiteral("busy"), true}, {QStringLiteral("retry_after_ms"), 1000}});
-    }
+    // shape (mitcad#689).
     image = m_viewer->snapshot(*offscreen, false, true);
   } else if (!whole) {
-    image = viewPicture(false);
+    // The view as the user sees it, or would with it on the screen: no tab
+    // is brought to the front for the picture (mitcad#6143).
+    image = viewPicture(false, notShown);
   } else if (m_nativeUi) {
     // AppKit draws the window: as the window server composes it.
     const QTemporaryDir directory;
@@ -789,6 +904,7 @@ QJsonObject MainWindow::mcpScreenshot(const QJsonObject& arguments) {
         // Only the part within the screens.
         const QRect source(layer.rect.topLeft() - layer.window->mapToGlobal(QPoint(0, 0)), layer.rect.size());
         painter.drawPixmap(layer.rect.topLeft() - bounds.topLeft(), layer.window->grab(source));
+        blankPrivateViews(painter, layer.window, layer.window->mapToGlobal(QPoint(0, 0)) - bounds.topLeft());
       }
       painter.end();
       shot = canvas;
@@ -810,7 +926,7 @@ QJsonObject MainWindow::mcpScreenshot(const QJsonObject& arguments) {
     };
     windows.append(placed(QStringLiteral("main"), mainRect, QString()));
     for (const TopLevelLayer& layer : layers) {
-      windows.append(placed(layer.kind, layer.rect, layer.window->windowTitle()));
+      windows.append(placed(layer.kind, layer.rect, agent::titleForAgents(layer.window)));
     }
     image = shot.toImage();
     what = QStringLiteral("window");
@@ -870,6 +986,9 @@ QJsonObject MainWindow::mcpScreenshot(const QJsonObject& arguments) {
   if (byteLimit || target.isEmpty()) {
     result.insert(QStringLiteral("max_bytes"), static_cast<qint64>(budget));
   }
+  if (notShown) {
+    result.insert(background ? QStringLiteral("background_tab") : QStringLiteral("view_hidden"), true);
+  }
   if (!windows.isEmpty()) {
     // In the full picture's pixels (full_width by full_height); the main
     // window first, then the windows over it as they stack (mitcad#1734).
@@ -887,13 +1006,16 @@ QJsonObject MainWindow::mcpScreenshot(const QJsonObject& arguments) {
     // An MCP image block (finish_mcp moves it out of the JSON).
     result.insert(QStringLiteral("image_base64"), QString::fromLatin1(bytes.toBase64()));
   }
-  qInfo().noquote() << QStringLiteral("MCP: screenshot of the %1, %2 x %3, %4, %5 bytes%6")
+  qInfo().noquote() << QStringLiteral("MCP: screenshot of the %1, %2 x %3, %4, %5 bytes%6%7")
                            .arg(what)
                            .arg(image.width())
                            .arg(image.height())
                            .arg(format)
                            .arg(bytes.size())
-                           .arg(target.isEmpty() ? QString() : QStringLiteral(", to ") + target);
+                           .arg(target.isEmpty() ? QString() : QStringLiteral(", to ") + target,
+                                !notShown    ? QString()
+                                : background ? QStringLiteral(", drawn offscreen: its tab is in the background")
+                                             : QStringLiteral(", drawn offscreen: its window is not shown"));
   return result;
 }
 

@@ -204,6 +204,19 @@ pub struct MillTemplate {
     /// file): no such value.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub offset_clearance: Option<f64>,
+    // What the controller does not take (mitcad#6457, RichAuto DSP). Left
+    // out of the file when off.
+    /// Programs in millimeters only: a program in inches is refused.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub millimeters_only: bool,
+    /// No stop for a tool change by hand: a program that needs one after
+    /// its start is refused.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub no_manual_change: bool,
+    /// Arcs that move Z too (a helix) as short lines within the arc
+    /// tolerance; the others stay arcs.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub flat_arcs: bool,
 }
 
 fn is_false(value: &bool) -> bool {
@@ -662,6 +675,15 @@ impl PostProcessor for MillPost<'_> {
     fn length_offset_height(&self) -> Option<f64> {
         self.0.offset_clearance
     }
+    fn takes_inches(&self) -> bool {
+        !self.0.millimeters_only
+    }
+    fn stops_for_operator(&self) -> bool {
+        !self.0.no_manual_change
+    }
+    fn helical_arcs(&self) -> bool {
+        !self.0.flat_arcs
+    }
     fn retract_before_first_tool(&self, out: &mut Output, safe_z: f64) {
         if self.0.first_retract_disabled {
             // Disabled (mitcad#4319): no move before the first change.
@@ -851,6 +873,9 @@ fn defaults() -> MillTemplate {
         first_retract: Vec::new(),
         first_retract_disabled: false,
         offset_clearance: None,
+        millimeters_only: false,
+        no_manual_change: false,
+        flat_arcs: false,
     }
 }
 
@@ -1019,6 +1044,42 @@ pub(super) fn template_of(id: &str) -> Option<MillTemplate> {
             dwell: Some("G4 P{milliseconds}".to_owned()),
             ..d
         },
+        // RichAuto's DSP hand controllers (mitcad#6457): millimeters only,
+        // the change by the T word alone, no stop for the operator.
+        "richauto_dsp" => {
+            let settings = lines(&[
+                "Set the controller's G Code Setup to read F, S, T and",
+                "G54, with AbsCntr Off, before running this program.",
+            ]);
+            MillTemplate {
+                extension: "cnc".to_owned(),
+                full_circles: false,
+                flat_arcs: true,
+                millimeters_only: true,
+                no_manual_change: true,
+                tool_numbers: Some([1, u32::MAX]),
+                notices_mm: settings,
+                header: lines(&["G90 G17", "{units}", "{work_offset}"]),
+                tool_change: lines(&["T{tool}"]),
+                manual_first: lines(&["(Tool {tool}: {name})"]),
+                manual_change: Vec::new(),
+                length_offset: Vec::new(),
+                pause: Vec::new(),
+                spindle_cw: Some("M03 S{rpm}".to_owned()),
+                spindle_ccw: Some("M04 S{rpm}".to_owned()),
+                spindle_off: lines(&["M05"]),
+                coolant_off: "M09".to_owned(),
+                flood: Some("M08".to_owned()),
+                mist: None,
+                air: None,
+                dwell: Some("G04 P{milliseconds}".to_owned()),
+                park: lines(&[
+                    "(The machine's park position is not written: RichAuto DSP has no move in \
+                     machine coordinates.)",
+                ]),
+                ..d
+            }
+        }
         _ => return None,
     })
 }

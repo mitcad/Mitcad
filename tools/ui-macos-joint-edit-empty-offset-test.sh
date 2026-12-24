@@ -24,7 +24,7 @@ mkdir -p "$UI_OUT/files"
   cat "$UI_OUT/setup.log" >&2
   exit 1
 }
-MITCAD_TEST_STEP_MS=100 MITCAD_TEST_INPUT=$here/ui-scripts/joint-edit-empty-offset.mitcad-ui \
+MITCAD_TEST_INPUT=$here/ui-scripts/joint-edit-empty-offset.mitcad-ui \
   ui_run_app joint-edit-empty-offset --ui=qt --no-recovery --no-mcp --open "$UI_OUT/files/joint-edit-empty-offset.mitcad"
 ui_expect_log 'Preview Joint: the last good preview kept' 'the emptied Offset leaves the last good preview drawn'
 ui_expect_log 'Joint: OK refused' 'OK refused while the Offset is empty'

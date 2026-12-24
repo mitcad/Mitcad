@@ -49,6 +49,11 @@ struct LoftSection {
   // Chain: the normal of the plane its curves lie in (a planar sketch's),
   // none for curves in space (a 3D sketch's, a curved face's sketch).
   std::optional<gp_Dir> normal;
+  // Face: the face's one hole instead of its outer boundary, its edges
+  // named as the boundary's are (Keep Opening, mitcad#5928: loft() sets it
+  // for the opening's own loft); refused in words naming the section where
+  // the face has no hole or several.
+  bool opening = false;
 };
 
 // How the loft leaves its first section or reaches its last one. The
@@ -168,8 +173,68 @@ struct LoftSpec {
   // two sections). Rails keep their own matching; closed sections and a
   // ruled loft through more than two sections are refused with it.
   bool reverse_pairing = false;
+  // Keep Opening (mitcad#5928): two face sections, each a planar face of a
+  // body with one hole, in a solid loft that is open, without rails or a
+  // centre line, with free ends or a Tangent end at one of them. The faces'
+  // outer boundaries are lofted into the outside and their holes into the
+  // opening, and the opening is cut out of the outside, as a hollow loft's
+  // (its walls named side(<edge>) after the holes' edges, the caps the
+  // rings left of the outside's). Both lofts are skinned with their walls
+  // (loft_skin.hpp, SkinSection::walls): a Tangent end's takeoff at every
+  // point as long as that point is from its corresponding point on the
+  // other section, so that the walls of a bend about an edge the faces
+  // share keep their gap all the way and vanish along the shared edge, no
+  // face left there. Refused in words: other sections or options, a face
+  // that is not planar or has no hole or several (naming the section), and
+  // an opening that runs through the outer wall between the sections.
+  // False: a face section lofts its outer boundary (mitcad#1183).
+  bool keep_opening = false;
+  // Matching points (mitcad#4669): each match one point per section, in
+  // the sections' order (a point section's own point), the points of one
+  // match meeting along one line of the loft. Each section that is not a
+  // point is split where a match's point lies on it (within 0.01 mm), and
+  // the sections are matched from the first match's point the same way
+  // round, between each two neighbouring points by arc length, as rails
+  // match them (the points are the vertices the lines run through; nothing
+  // bends the loft towards them). Such a loft is skinned (loft_skin.hpp),
+  // free ends the Hermite surfaces, ruled between two sections; a ruled
+  // loft through more sections, or a closed one, is OCCT's ruled loft of the
+  // sections so matched (mitcad#6198). Not with rails (which match the
+  // sections themselves) nor a centre line (whose sweep matches the
+  // sections itself).
+  // Open sections (mitcad#6198): nothing goes round; the points say which
+  // ends meet, two matches or more by their order along the sections, one
+  // at an end of them by that end (a point at an end meets ends only; one
+  // within 0.01 mm of an end is the end). One match between the ends leaves
+  // that to OCCT's matching of open wires, which reverse_pairing turns
+  // round; with the others reverse_pairing changes nothing. The stretches
+  // before the first point and after the last one are matched by arc
+  // length too.
+  // A hollow loft and Keep Opening (mitcad#6198): each match lies on both
+  // outer outlines or on both openings, which are matched on their own.
+  std::vector<std::vector<gp_Pnt>> matches;
+  // Inner sections crossed at right angles (mitcad#4669): the indices of
+  // sections, not the first or the last, where the loft runs through the
+  // section along its plane's normal, towards the next section: at every
+  // point of the section the derivative across it is the one the loft
+  // would have there without the condition, turned onto the normal (its
+  // part along the normal kept). The section must lie in a plane (a
+  // region, a planar face, a chain with its plane). Such a loft is skinned;
+  // not ruled, not along a centre line. Along rails (mitcad#6198) the rails
+  // carry the loft through its inner sections, so it crosses one at right
+  // angles exactly where every rail crosses it along the normal (within
+  // 5e-7 rad); a rail that does not is named in the refusal.
+  std::vector<std::size_t> perpendicular_at;
 };
 
 ShapePtr loft(const LoftSpec& spec);
+
+// The connection lines of a loft built from `spec` (mitcad#4669): the edges
+// of `loft` that run from section to section (between side faces, a seam
+// of a side too), not those that lie on a section (its caps' and the
+// sections' own edges, all along within 0.01 mm of one section; a line may
+// cross an inner section at its middle), each as points along
+// it from one end to the other (17 points, ends included). Read only.
+std::vector<std::vector<gp_Pnt>> loft_connections(const LoftSpec& spec, const Shape& loft);
 
 } // namespace mitcad::geometry

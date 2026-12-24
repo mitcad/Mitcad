@@ -1575,6 +1575,10 @@ fn body_changes(a: &DocState, b: &DocState) -> Vec<ItemChange> {
                 if !attributes.face_materials.is_empty() {
                     value["face_materials"] = json!(attributes.face_materials);
                 }
+                // The relief in the 3D print (mitcad#6169), when set.
+                if let Some(print) = &attributes.print_appearance {
+                    value["print_appearance"] = json!(print);
+                }
                 (uid, name, value)
             })
             .collect()

@@ -33,4 +33,18 @@ class SketchModel;
 // out.
 QStringList symbolParticipants(const SketchModel& model, const QString& annotation);
 
+struct ConstraintData;
+
+// The two curves of an ordinary Tangent between two curves (mitcad#5894,
+// GitHub mitcad/Mitcad#1839), in the definition's order: the constraint
+// shows a symbol of its own beside each of them, also where the curve
+// already shows another Tangent's symbol (an arc tangent to two lines shows
+// two, one picked as each pair), so that each tangency is seen on both of
+// its curves. The sketch overlay (SketchOverlay::glyphEntries) and File ›
+// Print (printing/SketchPicture.cpp) place them alike. Empty for any other
+// constraint: a Tangent at a point (`at`, beside that point), a spline
+// handle's or a control polygon segment's, a Smooth, one naming a curve the
+// sketch lacks, or a curve tangent to itself.
+QStringList tangentPairCurves(const SketchModel& model, const ConstraintData& constraint);
+
 } // namespace mitcad::sketch

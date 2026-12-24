@@ -1,0 +1,137 @@
+# SPDX-License-Identifier: MIT
+# The design the first run of tools/ui-hangul-text-test.sh saved, opened
+# again in the Korean interface (mitcad#5990; the first run's script is
+# hangul-text.mitcad-ui): Floating, Text size 150 % and the application font
+# DejaVu Sans, which has no Hangul (Qt's font fallback draws it). Nothing is
+# typed, saved or exported again: what the first run typed is shown as kept,
+# each dialog and panel is laid out whole at this size, and the sheet is
+# printed with this font. The runner sets:
+#   HT_RUN, HT_WIDTH, HT_HEIGHT   the run's name and the window's size;
+#   HT_TITLE_SHOWN, HT_3D_SHOWN, HT_SKETCH_SHOWN, HT_REVISION_SHOWN
+#                          the texts as the first run typed them;
+#   MITCAD_TEST_PRINT_PDF  the PDF File › Print prints to in place of the
+#                          system's print dialog.
+# The keyboard dialogs of the first run are not laid out again: their texts
+# do not depend on the design.
+expect-ever '^Language: ko [(]--language[)]$' 30
+wait-idle
+window-resize ${HT_WIDTH} ${HT_HEIGHT}
+focus-main
+wait-idle
+expect-design-chrome
+
+# 1. Box's command panel and the window laid out whole at this size.
+mark
+command solid.box
+wait-log '^Command .+ started$' 10
+wait-idle
+expect-interface-size any
+expect-texts-whole commandPanel
+key Escape
+wait-idle
+
+# 2. Drawing1: the kept title and revision shown; the note, sheet and
+# revision dialogs opened, laid out whole and left unchanged.
+mark
+dblclick-logged '^Browser [^/ ]+/[^/]+/Drawing1 at '
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 1'
+wait-log '^Drawing title block [(]iso[)]: TITLE=${HT_TITLE_SHOWN:re} [|]'
+wait-log '^Drawing revisions: A ${HT_REVISION_SHOWN:re}$'
+wait-log '^Drawing annotation 1 at '
+wait-idle
+
+mark
+dblclick-logged '^Drawing annotation 1 at '
+wait-log '^Note dialog opened: '
+focus-dialog '^(참고 사항|주석)$'
+expect-dialog-fits
+expect-texts-whole
+key Escape
+expect-dialog-gone '^(참고 사항|주석)$'
+focus-main
+wait-idle
+
+mark
+command drawing.edit_sheet
+wait-log '^Drawing sheet dialog opened: '
+focus-dialog '^시트$'
+expect-dialog-fits
+expect-texts-whole
+expect-widget-property drawingSheetTitle text '${HT_TITLE_SHOWN}'
+key Escape
+expect-dialog-gone '^시트$'
+focus-main
+wait-idle
+
+mark
+key Escape
+wait-log '^Drawing (selection cleared|Esc: nothing to end)$'
+wait-idle
+reveal-widget drawingRevision_A
+expect-widget-property drawingRevision_A text '${HT_REVISION_SHOWN}'
+focus-widget drawingRevision_A
+mark
+key space
+wait-log '^Drawing revision dialog opened: '
+focus-dialog '^(Revision A|개정 A)$'
+expect-widget-property drawingRevisionDescription text '${HT_REVISION_SHOWN}'
+expect-dialog-fits
+expect-texts-whole
+key Escape
+expect-dialog-gone '^(Revision A|개정 A)$'
+focus-main
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/drawing-${HT_RUN}.png'
+
+# The sheet printed with this font: the runner reads the page's text.
+mark
+command file.print
+wait-log '^Print dialog skipped [(]test[)]: printing to '
+wait-log '^Printed drawing Drawing1: 1 page[(]s[)], sheets ' 60
+wait-idle
+expect-no-log '^Print of .+ failed: '
+
+mark
+command drawing.close
+wait-log '^Drawing closed'
+wait-idle
+
+# 3. The 3D note: its kept text shown in Edit Annotation at this size.
+mark
+dblclick-logged '^Annotation label 체결 메모 at '
+wait-log '^Edit Annotation dialog opened: 체결 메모 note$'
+focus-dialog '^주석 편집$'
+expect-widget-property annotationNoteText plainText '${HT_3D_SHOWN}'
+expect-dialog-fits
+expect-texts-whole
+key Escape
+expect-dialog-gone '^주석 편집$'
+focus-main
+wait-idle
+expect-ever '^Annotation text 체결 메모 [0-9.]+ px$'
+screenshot '${MITCAD_TEST_WORK}/note3d-${HT_RUN}.png'
+
+# 4. Sketch2's text: its kept text in Edit Text, laid out in one line in
+# Droid Sans (its Hangul from the fallback font).
+mark
+dblclick-logged '^Timeline Sketch2 at '
+wait-log '^Editing sketch F3 [(]Sketch2[)]'
+key F6
+wait-idle
+mark
+sketch-click-text '^${HT_SKETCH_SHOWN:re}$'
+expect-selection 1 0
+mark
+command sketch.edit_text
+wait-log '^Command .+ started$'
+wait-log '^Panel .+ input content at [0-9]+,[0-9]+$'
+expect-input-text content '^${HT_SKETCH_SHOWN:re}$'
+expect-texts-whole commandPanel
+key Escape
+wait-idle
+expect-sketch-text '^${HT_SKETCH_SHOWN:re}$' 1
+screenshot '${MITCAD_TEST_WORK}/sketch-${HT_RUN}.png'
+command sketch.finish
+wait-log '^Sketch finished'
+wait-idle
+expect-never 'Recompute failed|TestDriver: FAIL'

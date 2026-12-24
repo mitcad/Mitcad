@@ -72,8 +72,8 @@ project_top_face() {
   ui_expect_new "Closed Project after 1" "Project closed, the projection kept"
 }
 
-# Part:1 (O1, C1): Sketch1 (F1) 30 x 20, Extrude1 (F2) 10 up: Body1
-# (F2.b0). Cover:1 (O2, C2), empty, beside it in the root; saved with the
+# Part:1 (O1, C1): Sketch1 (F1) 30 x 20, Extrude1 (F2) 10 up: the body
+# Part (F2.b0). Cover:1 (O2, C2), empty, beside it in the root; saved with the
 # root active.
 # Sketches on another component's face need both sides' design policy
 # (mitcad#220): Part takes attachments, Cover and the root may attach. Part

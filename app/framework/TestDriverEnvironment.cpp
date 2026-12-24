@@ -54,12 +54,14 @@
 #include <QLabel>
 #include <QLayout>
 #include <QLineEdit>
+#include <QList>
 #include <QPlainTextEdit>
 #include <QMenu>
 #include <QMenuBar>
 #include <QMessageBox>
 #include <QMouseEvent>
 #include <QNativeGestureEvent>
+#include <QObject>
 #include <QOpenGLWidget>
 #include <QPainter>
 #include <QPixmap>
@@ -161,6 +163,14 @@ const TestDriver::StepSpec kStepSpecs[] = {
     // (mitcad#3871); the script waits for Qt to present it.
     {"view-repaint-now", 0, 0, TestDriver::kPlain},
     {"start-page-opaque", 1, 1, TestDriver::kPlain},
+    // Whether the Start page stays above the view's controls at every turn
+    // of the event loop, so in every frame (mitcad#6376).
+    {"watch-start-page-order", 0, 0, TestDriver::kIdle},
+    {"expect-start-page-on-top", 0, 0, TestDriver::kIdle},
+    // The same of the open drawing, and the version watermark above it
+    // (mitcad#6380).
+    {"watch-drawing-order", 0, 0, TestDriver::kIdle},
+    {"expect-drawing-on-top", 0, 0, TestDriver::kIdle},
     // The application font changed at a step, in percent of the run's
     // first (mitcad#5570).
     {"application-font", 1, 1, TestDriver::kPlain},
@@ -168,6 +178,119 @@ const TestDriver::StepSpec kStepSpecs[] = {
     // MITCAD_TEST_LOOK_DIR names a folder.
     {"look-picture", 1, 2, TestDriver::kIdle},
 };
+
+// Watches the order of the view's children while one of them, the Start
+// page (mitcad#6376) or the open drawing (mitcad#6380), covers the view. A
+// control that raises itself above the cover may be there only within that
+// one call: a frame is painted, and a queued call runs, at a later turn of
+// the event loop. So the order is read whenever the loop delivers a timer, a
+// queued call, an update or a paint, before its receiver gets it. That also
+// tells a cover that comes back only from a queued call in a window the
+// system never exposes, where Qt paints nothing (the Windows UI tests'
+// service session).
+class CoverOrderWatch : public QObject {
+public:
+  explicit CoverOrderWatch(QWidget* cover) : QObject(cover), m_cover(cover) {
+    // The children under the cover now: what comes above it later was
+    // raised. The version watermark above it (a drawing's) stays there.
+    bool under = true;
+    for (QObject* child : cover->parentWidget()->children()) {
+      if (child == cover) {
+        under = false;
+        continue;
+      }
+      auto* widget = qobject_cast<QWidget*>(child);
+      if (widget == nullptr || widget->isWindow()) {
+        continue;
+      }
+      if (under) {
+        m_under.append(widget);
+        if (widget->objectName() == QLatin1String("viewHome")) {
+          m_home = widget;
+        }
+      } else if (widget->objectName() == QLatin1String("versionWatermark") && !widget->isHidden()) {
+        m_watermark = widget;
+      }
+    }
+    qApp->installEventFilter(this);
+  }
+
+  bool homeUnderCover() const { return !m_home.isNull(); }
+  bool watermarkOverCover() const { return !m_watermark.isNull(); }
+  // How often the Home button was stacked anew while the cover showed: 0
+  // means that the steps never placed the cube's controls.
+  int restacked() const { return m_restacked; }
+  int checks() const { return m_checks; }
+  // The names of the widgets seen above the cover, each once.
+  QStringList seenAbove() const { return m_above; }
+  // Whether the watermark that was above the cover was seen under it.
+  bool watermarkSunk() const { return m_watermarkSunk; }
+
+  bool eventFilter(QObject* watched, QEvent* event) override {
+    switch (event->type()) {
+    case QEvent::ZOrderChange:
+      if (watched == m_home.data() && coverShown()) {
+        ++m_restacked;
+      }
+      break;
+    case QEvent::Timer:
+    case QEvent::MetaCall:
+    case QEvent::UpdateRequest:
+    case QEvent::Paint:
+      check();
+      break;
+    default:
+      break;
+    }
+    return false;
+  }
+
+private:
+  bool coverShown() const { return !m_cover.isNull() && !m_cover->isHidden() && m_cover->parentWidget() != nullptr; }
+
+  void check() {
+    if (!coverShown()) {
+      return;
+    }
+    ++m_checks;
+    // From the top child down to the cover.
+    bool watermarkAbove = false;
+    const QObjectList& children = m_cover->parentWidget()->children();
+    for (auto child = children.crbegin(); child != children.crend() && *child != m_cover.data(); ++child) {
+      auto* widget = qobject_cast<QWidget*>(*child);
+      if (widget != nullptr && widget == m_watermark.data()) {
+        watermarkAbove = true;
+      }
+      if (widget == nullptr || !widget->isVisible() || !m_under.contains(widget)) {
+        continue;
+      }
+      const QString name = widget->objectName().isEmpty() ? QString::fromLatin1(widget->metaObject()->className())
+                                                          : widget->objectName();
+      if (!m_above.contains(name)) {
+        m_above.append(name);
+      }
+    }
+    // Hidden where the sheet has no room for it.
+    if (!m_watermark.isNull() && !m_watermark->isHidden() && !watermarkAbove) {
+      m_watermarkSunk = true;
+    }
+  }
+
+  QPointer<QWidget> m_cover;
+  QPointer<QWidget> m_home;
+  QPointer<QWidget> m_watermark;
+  QList<QPointer<QWidget>> m_under;
+  QStringList m_above;
+  int m_restacked = 0;
+  int m_checks = 0;
+  bool m_watermarkSunk = false;
+};
+
+// The watch of the step before; one at a time.
+QPointer<CoverOrderWatch>& coverOrderWatch() {
+  static QPointer<CoverOrderWatch> watch;
+  return watch;
+}
 
 } // namespace
 
@@ -335,6 +458,53 @@ void TestDriver::runEnvironmentStep(const QString& name, const QStringList& a, i
     }
     page->setAttribute(Qt::WA_OpaquePaintEvent, a.at(0) == QLatin1String("on"));
     qInfo().noquote() << QStringLiteral("TestDriver: Start page declared opaque: %1").arg(a.at(0));
+  } else if (name == QLatin1String("watch-start-page-order") || name == QLatin1String("watch-drawing-order")) {
+    const bool drawing = name == QLatin1String("watch-drawing-order");
+    const QString what = drawing ? QStringLiteral("drawing") : QStringLiteral("Start page");
+    QWidget* cover = nullptr;
+    if (m_main && drawing) {
+      cover = m_main->findChild<QWidget*>(QStringLiteral("drawingWorkspace"));
+    } else if (m_main) {
+      cover = m_main->findChild<StartPage*>();
+    }
+    if (cover == nullptr || cover->isHidden() || cover->parentWidget() == nullptr) {
+      fail(line, QStringLiteral("%1: the window shows no %2").arg(name, what));
+      return;
+    }
+    delete coverOrderWatch().data();
+    coverOrderWatch() = new CoverOrderWatch(cover);
+    if (!coverOrderWatch()->homeUnderCover()) {
+      fail(line, QStringLiteral("%1: the Home button is not under the %2").arg(name, what));
+    } else if (drawing && !coverOrderWatch()->watermarkOverCover()) {
+      fail(line, QStringLiteral("%1: the version watermark does not show above the drawing").arg(name));
+    }
+  } else if (name == QLatin1String("expect-start-page-on-top") || name == QLatin1String("expect-drawing-on-top")) {
+    // Ends the watch.
+    const bool drawing = name == QLatin1String("expect-drawing-on-top");
+    const QString what = drawing ? QStringLiteral("drawing") : QStringLiteral("Start page");
+    const QPointer<CoverOrderWatch> watch = coverOrderWatch();
+    if (watch.isNull()) {
+      fail(line, QStringLiteral("%1 without its watch step").arg(name));
+      return;
+    }
+    const int restacked = watch->restacked();
+    const int checks = watch->checks();
+    const QStringList above = watch->seenAbove();
+    const bool sunk = watch->watermarkSunk();
+    delete watch.data();
+    if (!above.isEmpty()) {
+      fail(line, QStringLiteral("above the %1 after a raise: %2").arg(what, above.join(QStringLiteral(", "))));
+    } else if (sunk) {
+      fail(line, QStringLiteral("the version watermark was under the %1").arg(what));
+    } else if (restacked == 0) {
+      fail(line, QStringLiteral("%1: the cube's controls were not placed since the watch began").arg(name));
+    } else {
+      qInfo().noquote() << QStringLiteral("TestDriver: %1 on top: the Home button stacked %2 times, "
+                                          "the order read %3 times")
+                               .arg(drawing ? QStringLiteral("Drawing") : what)
+                               .arg(restacked)
+                               .arg(checks);
+    }
   } else if (name == QLatin1String("application-font")) {
     // The application font changed while the app runs (mitcad#5570), as
     // the system's font changes: <percent> of the font the run had at its

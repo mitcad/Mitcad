@@ -120,15 +120,42 @@ void labelTests() {
   CHECK(mitcad::defaultShortLabel(QStringLiteral("solid.extrude")).isEmpty());
   // Mount Component's name is elided under its icon in German (mitcad#4453).
   CHECK(mitcad::defaultShortLabel(QStringLiteral("build.mount")) == QStringLiteral("Mount"));
+  // Round Finishing's name is a pixel too wide: its caption is the name's
+  // first word (mitcad#6279).
+  CHECK(mitcad::defaultShortLabel(QStringLiteral("make.cam_round_finish")) == QStringLiteral("Round"));
   // The drawing view sketch's Finish Sketch keeps its name in English; a
   // language shortens it where the name is too wide (mitcad#5882).
   CHECK(mitcad::defaultShortLabel(QStringLiteral("drawing.sketch_finish")) == QStringLiteral("Finish Sketch"));
+  // Plot Style Tables… and Sketch Rectangle are too wide in English too in
+  // Linux's interface font; the sketch's Rectangle and Dimension stay apart
+  // from the drawing's own (mitcad#6414).
+  CHECK(mitcad::defaultShortLabel(QStringLiteral("drawing.plot_style_tables")) == QStringLiteral("Plot Styles"));
+  CHECK(mitcad::defaultShortLabel(QStringLiteral("drawing.sketch_rectangle")) == QStringLiteral("Sketch Rect."));
+  CHECK(mitcad::defaultShortLabel(QStringLiteral("drawing.sketch_dimension")) == QStringLiteral("Sketch Dim."));
+  // Thermal Settings and Heat Generation are too wide in English too in
+  // Linux's interface font; Copy Study keeps its name.
+  CHECK(mitcad::defaultShortLabel(QStringLiteral("simulate.thermal_settings")) == QStringLiteral("Thermal Set."));
+  CHECK(mitcad::defaultShortLabel(QStringLiteral("simulate.heat_generation")) == QStringLiteral("Heat Gen."));
+  CHECK(mitcad::defaultShortLabel(QStringLiteral("simulate.copy_study")) == QStringLiteral("Copy Study"));
+  // So are these four, in every interface font.
+  CHECK(mitcad::defaultShortLabel(QStringLiteral("simulate.nonlinear_settings")) == QStringLiteral("Nonlinear Set."));
+  CHECK(mitcad::defaultShortLabel(QStringLiteral("simulate.topology_settings")) == QStringLiteral("Topology Set."));
+  CHECK(mitcad::defaultShortLabel(QStringLiteral("simulate.load_displacement")) == QString::fromUtf8("Load–Displ."));
+  CHECK(mitcad::defaultShortLabel(QStringLiteral("simulate.temperature_history")) == QStringLiteral("Over Time"));
+  // Perpendicular is whole under its icon, on both tabs (mitcad#6451).
+  CHECK(mitcad::defaultShortLabel(QStringLiteral("sketch.constraint.perpendicular")) ==
+        QStringLiteral("Perpendicular"));
+  CHECK(mitcad::defaultShortLabel(QStringLiteral("drafting.constraint_perpendicular")) ==
+        QStringLiteral("Perpendicular"));
   // The sketch repair commands keep their names in English (Join Open
   // Ends… without its dots); a language shortens them where the name is too
   // wide under the icon (mitcad#5942).
   CHECK(mitcad::defaultShortLabel(QStringLiteral("sketch.join_open_ends")) == QStringLiteral("Join Open Ends"));
   CHECK(mitcad::defaultShortLabel(QStringLiteral("sketch.merge_regions")) == QStringLiteral("Merge Regions"));
   CHECK(mitcad::defaultShortLabel(QStringLiteral("sketch.check")) == QStringLiteral("Check Sketch"));
+  // Drawing Sketch keeps its name in English; a language shortens it where
+  // the name is too wide under the icon (mitcad#6221).
+  CHECK(mitcad::defaultShortLabel(QStringLiteral("drawing.sketch")) == QStringLiteral("Drawing Sketch"));
 }
 
 } // namespace

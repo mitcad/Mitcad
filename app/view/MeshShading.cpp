@@ -26,6 +26,7 @@
 
 #include "mitcad_bridge/mesh_shading.h"
 #include "rust/cxx.h"
+#include "view/ViewTessellation.hpp"
 
 namespace mitcad {
 namespace {
@@ -112,6 +113,8 @@ public:
     }
     if (myPrsSh.IsNull()) {
       myPrsSh = new StdSelect_Shape(m_drawn, style);
+      // Not meshed here when its body is not (mitcad#6083).
+      limitPartMeshing(m_drawn, myPrsSh->Attributes(), Selectable());
     }
     StdSelect_BRepOwner::HilightWithColor(manager, style, mode);
   }

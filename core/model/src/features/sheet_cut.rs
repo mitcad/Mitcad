@@ -5,7 +5,9 @@
 //! into that one's too; material the cut disconnects becomes several bodies. Mode
 //! `straight` (mitcad#242) cuts the folded sheet straight along the sketch's
 //! normal instead. Mode `plane` (mitcad#2675) trims the free ends of flat
-//! faces to a plane, each cut at right angles to its own material.
+//! faces to a plane, each cut at right angles to its own material. Mode
+//! `projected` (mitcad#6262) projects the profiles along the sketch's normal
+//! onto the folded sheet and cuts them there square to the material.
 
 use super::extrude::ProfileRef;
 use super::geom_ref::{GeomRef, Want};
@@ -32,9 +34,26 @@ pub enum SheetCutMode {
     /// (mitcad#2675): each face cut at right angles to its material, its
     /// front and back both kept on the plane's kept side.
     Plane,
+    /// The profiles projected along the sketch's normal onto a surface of
+    /// the folded sheet (mitcad#6262), across every flat face and bend they
+    /// meet, and cut there square to the material: the sheet stays
+    /// developable.
+    Projected,
 }
 
-/// How far a straight cut goes along its direction.
+/// The surface of the sheet a projected cut's profiles meet (mitcad#6262):
+/// the sheet's own sides, as the rules' reference side names them.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SheetCutSurface {
+    #[default]
+    Front,
+    /// The surface at half the thickness (not the neutral one).
+    Middle,
+    Back,
+}
+
+/// How far a straight or projected cut goes along its direction.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
 pub enum SheetCutExtent<P> {
@@ -57,7 +76,7 @@ pub struct SheetCutDef<P = ParamId> {
     /// The panel whose developed plane the profiles are cut in; it stays
     /// fixed. Each sketch lies on it or in a plane parallel to it, at any
     /// offset (mitcad#4772): its profiles are projected along the panel's
-    /// normal. A straight cut has none.
+    /// normal. A straight or projected cut has none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stationary: Option<PanelId>,
     /// A developed cut's second fixed panel (mitcad#4772), parallel to the
@@ -79,12 +98,13 @@ pub struct SheetCutDef<P = ParamId> {
     pub profiles: Vec<ProfileRef>,
     #[serde(default, skip_serializing_if = "is_developed")]
     pub mode: SheetCutMode,
-    /// A straight cut's reach along the sketch's normal (`flip`: against
-    /// it).
+    /// A straight or projected cut's reach along the sketch's normal
+    /// (`flip`: against it).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub extent: Option<SheetCutExtent<P>>,
-    /// A straight cut: against the sketch's normal. A cut to a plane: the
-    /// side the plane's normal points to is kept, the other taken away.
+    /// A straight or projected cut: against the sketch's normal. A cut to a
+    /// plane: the side the plane's normal points to is kept, the other taken
+    /// away.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub flip: bool,
     /// A cut to a plane (mitcad#2675): the plane (an origin or
@@ -95,7 +115,14 @@ pub struct SheetCutDef<P = ParamId> {
     /// A cut to a plane: the flat faces whose free ends it trims.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub panels: Vec<PanelId>,
+    /// A projected cut (mitcad#6262): the surface its profiles are projected
+    /// onto; the front when not named.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub surface: Option<SheetCutSurface>,
 }
+
+const ONLY_PROJECTED: &str =
+    "only a projected sheet cut names the surface its profiles are projected onto";
 
 fn is_developed(mode: &SheetCutMode) -> bool {
     *mode == SheetCutMode::Developed
@@ -127,6 +154,7 @@ impl<P> SheetCutDef<P> {
             flip: self.flip,
             plane: self.plane.clone(),
             panels: self.panels.clone(),
+            surface: self.surface,
         })
     }
 }
@@ -154,6 +182,9 @@ impl FeatureInfo for SheetCutDef {
         }
         if self.plane.is_some() || !self.panels.is_empty() {
             return Err("only a sheet cut to a plane names a plane and faces to trim".into());
+        }
+        if self.surface.is_some() && self.mode != SheetCutMode::Projected {
+            return Err(ONLY_PROJECTED.into());
         }
         match self.mode {
             SheetCutMode::Developed => {
@@ -187,6 +218,28 @@ impl FeatureInfo for SheetCutDef {
                     .any(|p| p.sketch != self.profiles[0].sketch)
                 {
                     return Err("a straight sheet cut's profiles lie in one sketch".into());
+                }
+            }
+            SheetCutMode::Projected => {
+                if self.extent.is_none() {
+                    return Err("a projected sheet cut needs an extent".into());
+                }
+                if self.stationary.is_some()
+                    || self.second_stationary.is_some()
+                    || !self.open_bends.is_empty()
+                {
+                    return Err(
+                        "a projected sheet cut finds the faces and bends it meets itself; it \
+                                names none"
+                            .into(),
+                    );
+                }
+                if self
+                    .profiles
+                    .iter()
+                    .any(|p| p.sketch != self.profiles[0].sketch)
+                {
+                    return Err("a projected sheet cut's profiles lie in one sketch".into());
                 }
             }
             // Checked by `check_plane` above.
@@ -229,6 +282,7 @@ impl<K: Kernel> Evaluate<K> for SheetCutDef {
             SheetCutMode::Developed => crate::sheet::folded::cut(&d, ctx),
             SheetCutMode::Straight => crate::sheet::folded::cut::straight_cut(&d, ctx),
             SheetCutMode::Plane => crate::sheet::folded::plane_trim::plane_trim(&d, ctx),
+            SheetCutMode::Projected => crate::sheet::projected_cut(&d, ctx),
         };
         cut.map_err(|e| crate::sheet::folded::worded(ctx, &e))
     }
@@ -247,6 +301,9 @@ impl SheetCutDef {
             return Err(
                 "a sheet cut to a plane takes no profiles, fixed face, bends or extent".into(),
             );
+        }
+        if self.surface.is_some() {
+            return Err(ONLY_PROJECTED.into());
         }
         let Some(plane) = &self.plane else {
             return Err("a sheet cut to a plane needs its plane".into());

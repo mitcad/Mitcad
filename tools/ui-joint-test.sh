@@ -48,9 +48,9 @@ FILE=$WORK/joints.mitcad
 trap 'ui_cleanup; rm -rf "$WORK"' EXIT
 RECT='r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}'
 
-# Plate (C1, Plate:1 O1): Sketch1 F1, Extrude1 F2 (Body1); Pin (C2, Pin:1
-# O2): Sketch2 F3, Extrude2 F4 (Body2); Cap (C3, Cap:1 O3): Sketch3 F5,
-# Extrude3 F6 (Body3).
+# Plate (C1, Plate:1 O1): Sketch1 F1, Extrude1 F2 (body Plate); Pin (C2,
+# Pin:1 O2): Sketch2 F3, Extrude2 F4 (body Pin); Cap (C3, Cap:1 O3):
+# Sketch3 F5, Extrude3 F6 (body Cap).
 sed "s/RECT/$RECT/g" > "$WORK/model.json" << 'EOF'
 [
   {"cmd": "create_component", "name": "Plate"},
@@ -240,7 +240,7 @@ ui_expect_new "Browser joints: Joint1 placed" "the browser has the joint"
 ui_expect_log "Browser Root/Joints/Joint1 at" "in the root's Joints folder"
 save
 check "the pin stands on the plate, turned 30 degrees about its normal" \
-  '{"expect": {"occurrence": "Pin:1", "body": "Body2", "center": [20, 20, 20], "tolerance": 1e-6}}' \
+  '{"expect": {"occurrence": "Pin:1", "body": "Pin", "center": [20, 20, 20], "tolerance": 1e-6}}' \
   '{"expect": {"query": {"query": "joints"}, "result": {"joints": [{"name": "Joint1", "kind": "revolute", "state": "placed", "values": {"rz": 0.5235987755982988}, "limits": {"rz": {"min": -1.5707963267948966, "max": 1.5707963267948966}}}]}}}'
 [ -n "$SHOT" ] && ui_capture "$SHOT"
 
@@ -364,8 +364,8 @@ ui_expect_new "Added rigid group RigidGroup1: Pin:1, Cap:1" "the group added"
 ui_expect_log "Browser Root/Joints/RigidGroup1 at" "in the Joints folder"
 save
 check "the saved design has the joints, the joint origin and the group" \
-  '{"expect": {"occurrence": "Pin:1", "body": "Body2", "center": [20, 20, 20], "tolerance": 1e-6}}' \
-  '{"expect": {"occurrence": "Cap:1", "body": "Body3", "center": [5, 105, 2.5], "tolerance": 1e-6}}' \
+  '{"expect": {"occurrence": "Pin:1", "body": "Pin", "center": [20, 20, 20], "tolerance": 1e-6}}' \
+  '{"expect": {"occurrence": "Cap:1", "body": "Cap", "center": [5, 105, 2.5], "tolerance": 1e-6}}' \
   '{"expect": {"query": {"query": "joints"}, "result": {"joints": [{"name": "Joint1"}, {"name": "AsBuiltJoint1", "type": "as_built_joint", "kind": "rigid"}], "rigid_groups": [{"name": "RigidGroup1"}]}}}' \
   '{"expect": {"query": {"query": "datum", "uid": "F8"}, "result": {"origin": [5, 5, 10]}}}'
 
@@ -401,7 +401,7 @@ cat > "$WORK/collar.json" << 'EOF'
   {"cmd": "activate_component", "component": "Root"},
   {"cmd": "add_feature", "def": {"type": "move_occurrence", "occurrences": ["O4"],
     "transform": {"type": "translate_xyz", "x": 120, "y": 0, "z": 0}}},
-  {"expect": {"occurrence": "Collar:1", "body": "Body4", "center": [120, 0, 5], "tolerance": 1e-6}}
+  {"expect": {"occurrence": "Collar:1", "body": "Collar", "center": [120, 0, 5], "tolerance": 1e-6}}
 ]
 EOF
 "$CLI" run "$WORK/collar.json" --open "$FILE" --save "$WORK/collar.mitcad" > "$WORK/collar.log" 2>&1 ||
@@ -445,7 +445,7 @@ ui_step "OK (Enter)"                     ui_key Return
 ui_expect_new "Added joint Joint2 (cylindrical): placed" "the collar placed by the joint"
 save
 check "the collar's top 30 mm above the plate's top, on its middle" \
-  '{"expect": {"occurrence": "Collar:1", "body": "Body4", "center": [20, 20, 35], "tolerance": 1e-6}}' \
+  '{"expect": {"occurrence": "Collar:1", "body": "Collar", "center": [20, 20, 35], "tolerance": 1e-6}}' \
   '{"expect": {"query": {"query": "joints"}, "result": {"joints": [{"name": "Joint1"}, {"name": "AsBuiltJoint1"}, {"name": "Joint2", "kind": "cylindrical", "state": "placed", "values": {"tz": 0, "rz": 0}}]}}}'
 ui_mark
 ui_step "double-click Joint2"            ui_double_click_logged "Timeline Joint2"
@@ -456,7 +456,7 @@ ui_step "OK (Enter)"                     ui_key Return
 ui_expect_new "Edited F" "Joint2 edited"
 save
 check "a new offset moves the collar by its change" \
-  '{"expect": {"occurrence": "Collar:1", "body": "Body4", "center": [20, 20, 55], "tolerance": 1e-6}}'
+  '{"expect": {"occurrence": "Collar:1", "body": "Collar", "center": [20, 20, 55], "tolerance": 1e-6}}'
 grep -q "Recompute failed" "$UI_LOG" && ui_fail "a recompute failed"
 
 # What holds the sides, in words and painted (mitcad#1745): the collar

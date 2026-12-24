@@ -20,7 +20,11 @@ namespace mitcad::geometry {
 // or side one up to `target` (a plane, face or body; no offset): to the
 // first face reached, or with a body's `through` (mitcad#539) through it to
 // the last face where the turn leaves it. Together the angles make at most
-// a full turn. The profile must not cross the axis; it may touch it.
+// a full turn. The profile may touch the axis. One that straddles the axis
+// line is parted there and each part turned on its own side, for a turn
+// of less than half and up to a target (mitcad#5888: each part up to it,
+// within half a turn); otherwise it is refused, saying how far it reaches
+// past the axis.
 //
 // Faces are named after `feature` as an extrusion's: side(<segment>) from
 // the segments off the axis; with one side start(<region>) at the profile

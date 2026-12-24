@@ -7,7 +7,9 @@
 #      page"), and the process runs on.
 #   2. Open from there: the design shows again in the same window.
 #   3. Closed again, then New Design: a new untitled design from the Start
-#      page, in the same window.
+#      page, in the same window. That one closed too, Open shows the design
+#      in the same window: only a new design still open is kept beside it
+#      (mitcad#6295).
 #   4. Preferences › General shows the check box cleared; it is turned on
 #      and saved (the restart is last-design-close-restart.mitcad-ui).
 # Preferences is a dialog on Windows and Linux (applied with OK) and the
@@ -50,6 +52,16 @@ mark
 command file.new_design
 wait-log '^Design shown from the Start page$' 20
 wait-idle
+expect-document-frame-design open
+expect-document-windows 1
+mark
+command file.close
+wait-log '^Last design closed: Start page$' 20
+expect-document-frame-design none
+mark
+open-file '${MITCAD_TEST_WORK}/part.mitcad'
+wait-log '^Design shown from the Start page$' 30
+wait-idle 30
 expect-document-frame-design open
 expect-document-windows 1
 

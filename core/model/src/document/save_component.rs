@@ -59,6 +59,7 @@ use serde_json::Value;
 
 use super::components::{design_digest, file_label, recorded_link_path, resolve_path};
 use super::copy::{CopySource, copy_geometry};
+use super::linked_looks::linked_face;
 use super::{
     Annotation, BodyAttributes, ComponentCopy, DocState, Document, Follow, ModelError, invalid,
 };
@@ -66,7 +67,6 @@ use crate::assembly::{Assembly, EnvelopeFrame, ExternalLink, inverse};
 use crate::datum::Datum;
 use crate::exchange::ImportBody;
 use crate::features::construction::{AxisDefinition, PlaneDefinition, PointDefinition};
-use crate::features::extrude_scope::TargetScope;
 use crate::features::geom_ref::GeomRef;
 use crate::features::moves::{MotionBasis, MoveFrame, MoveSpec};
 use crate::features::{
@@ -216,6 +216,8 @@ struct LinkedBody<S> {
     shape: S,
     faces: Vec<Vec<String>>,
     attributes: BodyAttributes,
+    /// Its print appearance (mitcad#6169), without the names of its faces.
+    print: Option<super::PlacedPrintAppearance>,
 }
 
 impl<K: Kernel> Document<K> {
@@ -713,41 +715,14 @@ impl<K: Kernel> Document<K> {
             // The cut targets outside of an Extrude's, a Revolve's or a
             // Hole's cut scope (mitcad#2131, mitcad#2160) are left out.
             if let Some(Some(scope)) = def.cut_scope_mut() {
-                let mut dropped = Vec::new();
-                match &mut scope.targets {
-                    TargetScope::Automatic {
-                        excluded,
-                        excluded_bodies,
-                    } => {
-                        excluded.retain(|t| !is_outside(&t.occurrence.0));
-                        excluded_bodies.retain(|b| !is_outside(&b.occurrence.0));
-                    }
-                    TargetScope::Explicit {
-                        included,
-                        excluded_bodies,
-                        bodies,
-                    } => {
-                        // The bodies it cuts by name (mitcad#3230) go with
-                        // their occurrences.
-                        bodies.retain(|b| !is_outside(&b.occurrence.0));
-                        included.retain(|t| {
-                            let kept = !is_outside(&t.occurrence.0);
-                            if !kept {
-                                dropped.push(t.occurrence.0.clone());
-                            }
-                            kept
-                        });
-                        excluded_bodies.retain(|b| !is_outside(&b.occurrence.0));
-                    }
-                }
-                // Where it lay against occurrences outside goes with them.
-                scope.frames.retain(|f| !is_outside(&f.occurrence.0));
-                for target in dropped {
+                // Exclusions outside go without a line: the cut loses
+                // nothing with them.
+                for target in scope.drop_places_at(is_outside) {
                     note(
                         references,
                         &entry,
                         CutKind::CutTarget,
-                        a.path_name(&target),
+                        a.path_name(&target.0),
                         false,
                     );
                 }
@@ -1437,10 +1412,14 @@ impl<K: Kernel> Document<K> {
                 .faces(shape)
                 .map_err(|e| invalid(format!("cannot freeze {name}: {e}")))?;
             let names: Vec<Vec<String>> = faces.into_iter().map(|f| f.names).collect();
-            first = renames.add_faces(uid, first, &names, &|f| !own.contains(&f))?;
-            all.push(renames);
             // A copy's material and look from its source stay (mitcad#3103).
             let mut attributes = self.body_attributes_made_own(*body);
+            // The print appearance by the faces' new names (mitcad#6169).
+            attributes.print_appearance = self
+                .placed_print_appearance(*body)
+                .map(|print| print.named(|f| Some(linked_face(uid, first.checked_add(f)?))));
+            first = renames.add_faces(uid, first, &names, &|f| !own.contains(&f))?;
+            all.push(renames);
             attributes.face_appearances.clear();
             attributes.face_appearance_exprs.clear();
             attributes.face_materials.clear();
@@ -1589,6 +1568,22 @@ impl<K: Kernel> Document<K> {
             if entry.component == component || only.contains(&entry.component) {
                 continue;
             }
+            // A hub's spline mating a shaft's in it (mitcad#6500): the
+            // shaft's sizes and teeth are its spline's, which goes.
+            if let FeatureDef::ShaftSpline(hub) = &entry.def
+                && let (Some(mate), Some(link)) = (hub.mate, &hub.mate_link)
+                && seen_in(link)
+            {
+                let mate = self
+                    .state
+                    .entry(mate)
+                    .map_or_else(|| mate.to_string(), |e| e.name.clone());
+                return Err(invalid(format!(
+                    "{name} cannot be replaced by a link while {} mates with {mate} in it: a \
+                     linked component keeps no splines to mate with; give {} its own sizes first",
+                    entry.name, entry.name
+                )));
+            }
             let datum_links = match &entry.def {
                 FeatureDef::ConstructionPlane(p) => &p.datum_links,
                 FeatureDef::ConstructionAxis(x) => &x.datum_links,
@@ -1661,7 +1656,9 @@ impl<K: Kernel> Document<K> {
             attributes.face_appearance_exprs.clear();
             attributes.face_materials.clear();
             attributes.print_bed_face = None;
+            attributes.print_appearance = None;
             bodies.push(LinkedBody {
+                print: self.placed_print_appearance(instance.body),
                 body: instance.body,
                 name: instance.name,
                 shape,
@@ -1669,7 +1666,17 @@ impl<K: Kernel> Document<K> {
                 attributes,
             });
         }
-        if bodies.is_empty() {
+        // A component that holds nothing (no feature, nothing placed in
+        // it) becomes an empty linked design, which loses nothing: New
+        // Component in Its Own File (mitcad#6002). One whose bodies are
+        // only hidden is refused as before.
+        let holds_any = self
+            .state
+            .features
+            .iter()
+            .any(|f| inside.contains(&f.component))
+            || a.occurrences.iter().any(|o| inside.contains(&o.parent));
+        if bodies.is_empty() && holds_any {
             return Err(invalid(format!(
                 "{name} has no bodies to show: it cannot be replaced by a link"
             )));
@@ -1770,8 +1777,12 @@ impl<K: Kernel> Document<K> {
                 .iter()
                 .position(|f| removed.contains(&f.uid))
                 .unwrap_or(state.marker);
+            // An empty component's link holds no bodies yet, as a linked
+            // design's component without bodies of its own (mitcad#6002).
+            let empty = base_bodies.is_empty();
             let def = FeatureDef::Base(BaseDef {
                 source: Some(file_label(&link.path)),
+                linked_tree: empty,
                 ..BaseDef::new(base_bodies)
             });
             let entry = FeatureEntry {
@@ -1810,11 +1821,17 @@ impl<K: Kernel> Document<K> {
                     .bodies
                     .entry(body.body.to_string())
                     .or_insert_with(|| linked.to_string());
+                let mut attributes = body.attributes.clone();
+                // As its linked design gives it (mitcad#6169).
+                super::print_appearance::take_print_appearance(
+                    &mut attributes,
+                    body.print.as_ref().map(|print| {
+                        print.named(|f| Some(linked_face(uid, first.checked_add(f)?)))
+                    }),
+                );
                 first = renames.add_faces(uid, first, &body.faces, &|f| removed.contains(&f))?;
-                if !body.attributes.is_default() {
-                    state
-                        .body_attributes
-                        .insert(linked, body.attributes.clone());
+                if !attributes.is_default() {
+                    state.body_attributes.insert(linked, attributes);
                 }
             }
             let outer: Vec<FeatureUid> = state

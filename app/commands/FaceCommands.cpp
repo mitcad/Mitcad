@@ -348,6 +348,9 @@ CommandDef draftCommand(const CommandContext& context) {
                    {QStringLiteral("symmetric"), QStringLiteral("Symmetric")}},
                   QStringLiteral("one"))
           .withTooltip(QObject::tr("One Side, Two Sides: the other side by Angle 2, or Symmetric: both by Angle")),
+      // Fixed Plane without Fixed Edges (mitcad#5972): the faces keep their
+      // size at their far ends (DraftType.hpp).
+      movePartingLineInput(),
       valueInput(QStringLiteral("angle"), QObject::tr("Angle"), ValueKind::Angle, QStringLiteral("5 deg"))
           .withTooltip(QObject::tr("How far the faces lean from the pull direction")),
       valueInput(QStringLiteral("angle2"), QObject::tr("Angle 2"), ValueKind::Angle, QStringLiteral("5 deg"))
@@ -449,6 +452,7 @@ CommandDef draftCommand(const CommandContext& context) {
     // Two Sides as `angle2` alone: the model refuses a symmetric draft with
     // a second angle (mitcad#4819).
     writeDraftSides(state, result.def);
+    writeMovePartingLine(state, result.def);
     if (state.checked(QStringLiteral("flip"))) {
       result.def.insert(QStringLiteral("flip"), true);
     }
@@ -507,6 +511,7 @@ CommandDef draftCommand(const CommandContext& context) {
     state.setChecked(QStringLiteral("flip"), feature.value(QStringLiteral("flip")).toBool());
     state.setChecked(QStringLiteral("other_side"), feature.value(QStringLiteral("other_side")).toBool());
     state.setChecked(QStringLiteral("tangent_chain"), feature.value(QStringLiteral("tangent_chain")).toBool(true));
+    loadMovePartingLine(feature, state);
   };
 
   // The plane's offset (the importer's) has no input. Without a plane, a

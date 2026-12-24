@@ -58,4 +58,13 @@ impl Document {
             .map(|path| path.to_string_lossy().into_owned())
             .unwrap_or_default()
     }
+
+    /// Where a save of a trial version kept the design as it was before
+    /// (mitcad#5973); empty: none.
+    pub(crate) fn take_before_trial_copy(&self) -> String {
+        self.0
+            .take_before_trial_copy()
+            .map(|path| path.to_string_lossy().into_owned())
+            .unwrap_or_default()
+    }
 }

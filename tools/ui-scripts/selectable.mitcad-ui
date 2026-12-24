@@ -20,7 +20,7 @@
 #      Sketch a click on Tower selects it.
 #   6. Peg:1's body, Selectable off: Peg:1's body is skipped, Peg:2's (the
 #      same body in the other occurrence) is still selected by a click.
-#   7. Preferences › Display › Browser Show eye: Right: the marker left of
+#   7. Preferences › Browser and Timeline › Browser Show eye: Right: the marker left of
 #      the eye in the column, before the name; then back to Classic.
 # Run in the Floating and the Docked layout by tools/ui-selectable-test.sh.
 expect-ever 'View area'
@@ -195,11 +195,11 @@ wait-idle
 # 6. One occurrence: Peg:1's body skipped, Peg:2's still selected.
 # The design's rows fit the Browser, so it opens unfolded: Peg:1's body
 # row has a place already (an arrow's click would fold it).
-expect-ever '^Browser Root/Peg:1/Bodies/Body[0-9]+ at '
+expect-ever '^Browser Root/Peg:1/Bodies/Peg at '
 mark
-context-menu-logged '^Browser Root/Peg:1/Bodies/Body[0-9]+ at ' 'Selectable'
-wait-log '^Selectable Root/Peg:1/Bodies/Body[0-9]+: off$'
-wait-log '^Browser unselectable marker Root/Peg:1/Bodies/Body[0-9]+: shown$'
+context-menu-logged '^Browser Root/Peg:1/Bodies/Peg at ' 'Selectable'
+wait-log '^Selectable Root/Peg:1/Bodies/Peg: off$'
+wait-log '^Browser unselectable marker Root/Peg:1/Bodies/Peg: shown$'
 wait-log '^Unselectable in the view: F1[.]b0 in O1$'
 wait-idle
 expect-no-log '^Browser unselectable marker Root/Peg:2'
@@ -221,7 +221,7 @@ wait-idle
 
 # 7. The eye on the right: the marker left of it in the column.
 mark
-command tools.preferences.display
+command tools.preferences.browser
 focus-dialog '^(Preferences|Settings)$'
 qt-choice browserEyePlace 'Right'
 key Return
@@ -230,14 +230,14 @@ focus-main
 wait-log '^Browser controls: activate classic, eye right$'
 wait-idle
 sleep 500
-capture markerLeft '^Browser unselectable marker Root/Peg:1/Bodies/Body[0-9]+ spans ([0-9]+)-'
-capture markerRight '^Browser unselectable marker Root/Peg:1/Bodies/Body[0-9]+ spans [0-9]+-([0-9]+), eye '
-capture eyeLeft '^Browser unselectable marker Root/Peg:1/Bodies/Body[0-9]+ spans [^,]+, eye ([0-9]+)-'
-capture nameRight '^Browser unselectable marker Root/Peg:1/Bodies/Body[0-9]+ spans [^,]+, eye [^,]+, name [0-9]+-([0-9]+)$'
+capture markerLeft '^Browser unselectable marker Root/Peg:1/Bodies/Peg spans ([0-9]+)-'
+capture markerRight '^Browser unselectable marker Root/Peg:1/Bodies/Peg spans [0-9]+-([0-9]+), eye '
+capture eyeLeft '^Browser unselectable marker Root/Peg:1/Bodies/Peg spans [^,]+, eye ([0-9]+)-'
+capture nameRight '^Browser unselectable marker Root/Peg:1/Bodies/Peg spans [^,]+, eye [^,]+, name [0-9]+-([0-9]+)$'
 expect-less ${markerRight} ${eyeLeft}
 expect-less ${nameRight} ${markerLeft}
 mark
-command tools.preferences.display
+command tools.preferences.browser
 focus-dialog '^(Preferences|Settings)$'
 qt-choice browserEyePlace 'Classic'
 key Return

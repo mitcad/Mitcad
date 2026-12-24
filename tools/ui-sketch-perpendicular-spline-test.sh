@@ -20,7 +20,7 @@ cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
 work=$(mktemp -d "$root/build/ui-sketch-perpendicular-spline.XXXXXX")
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
-export MITCAD_TEST_WORK=${MITCAD_UI_LOG_DIR:-$work} MITCAD_TEST_STEP_MS=100
+export MITCAD_TEST_WORK=${MITCAD_UI_LOG_DIR:-$work}
 export MITCAD_TEST_INPUT=$here/ui-scripts/sketch-perpendicular-spline.mitcad-ui
 "$cli" run "$here/ui-scripts/sketch-perpendicular-spline.json" --save "$work/perpendicular-spline.mitcad" || exit 1
 ui_start_display

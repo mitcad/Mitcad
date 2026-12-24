@@ -23,9 +23,10 @@ UI_TIMEOUT=240
 MITCAD_TEST_WORK=$(mktemp -d "$UI_OUT/files.XXXXXX") || exit 2
 export MITCAD_TEST_WORK
 "$cli" run "$here/ui-scripts/drafting-wblock.json" --save "$MITCAD_TEST_WORK/drafting.mitcad" || exit 1
-MITCAD_TEST_INPUT=$here/ui-scripts/drafting-wblock.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$here/ui-scripts/drafting-wblock.mitcad-ui \
   ui_run_app drafting-wblock --ui=qt --no-recovery --no-mcp --no-native-dialogs --open "$MITCAD_TEST_WORK/drafting.mitcad"
 ui_expect_log '^Write Block started from the Drawing tab: D1$' "the Drawing tab's entry started the command"
+ui_expect_log '^Drafting input goes on: the model is idle$' 'an answer given while a job holds the model waits for it (mitcad#6114)'
 ui_expect_log 'Wrote piece[.]dxf, and the objects are now the block piece' 'the objects were written and converted to a block'
 ui_expect_log '^TestDriver model command: drafting_bind_xref' 'the written file was inserted into another drawing'
 ui_expect_log '^TestDriver: done' 'the inserted block holds the objects'

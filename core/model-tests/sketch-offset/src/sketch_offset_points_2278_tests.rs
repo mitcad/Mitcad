@@ -3,8 +3,9 @@
 //! Coincident of a point of the sketch with a curve or an end of such an
 //! offset, and a drawing tool started at its end, hold the point on the
 //! exact offset of the source, `S(t) + d n(t)`, as the source moves and the
-//! distance changes; a trimmed inner corner and constraints other than
-//! Coincident are refused in words.
+//! distance changes; at a trimmed inner corner on both offsets where they
+//! cross (mitcad#5533); constraints other than Coincident are refused in
+//! words.
 
 use serde_json::{Value, json};
 
@@ -410,7 +411,7 @@ fn a_point_holds_to_a_round_corner() {
 }
 
 #[test]
-fn a_point_at_a_trimmed_inner_corner_is_refused() {
+fn a_point_at_a_trimmed_inner_corner_is_held_where_the_offsets_cross() {
     let mut d = with_sketch();
     let (chain, _) = outline(&mut d);
     // Inward (to the left of the counter-clockwise chain): the corners are
@@ -433,10 +434,11 @@ fn a_point_at_a_trimmed_inner_corner_is_refused() {
             json!({"cmd": "sketch.add_point", "sketch": "F1", "at": [50, 50]}),
         )["entities"][0],
     );
-    let error = rejected(
-        &mut d,
-        json!({"cmd": "sketch.add_constraint", "sketch": "F1",
-               "constraint": {"type": "coincident", "point": free, "entity": trimmed}}),
-    );
-    assert!(error.contains("trimmed inner corner"), "{error}");
+    // Held on both lines' offsets (mitcad#5533): where they cross, the
+    // offset's own corner.
+    coincident(&mut d, &free, &trimmed);
+    let s = sketch(&d);
+    let held = at(&s, &free);
+    assert!(dist(held, [38.0, 2.0]) < 1e-7, "{held:?}");
+    assert!(dist(held, at(&s, &trimmed)) < 1e-7, "{held:?}");
 }

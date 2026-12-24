@@ -303,6 +303,67 @@ fn a_joint_to_a_grounded_occurrence_places_the_free_one() {
     assert_eq!(joint["limits"]["rz"]["rest"], json!(FRAC_PI_2));
 }
 
+/// The same with the plate the first component inserted into an empty
+/// Assembly design (mitcad#5831): grounded as the base by the insert, it
+/// stays where it was inserted and the joint places the pin, inserted
+/// after it and free, on its top.
+#[test]
+fn a_joint_to_the_first_inserted_occurrence_places_the_free_one() {
+    let dir = mitcad_model::testing::unique_temp_dir("5831-joint");
+    let path = dir.join("block.mitcad");
+    let mut source = Document::new(MockKernel::default());
+    block_in(&mut source);
+    std::fs::write(&path, source.to_json()).unwrap();
+    let mut doc = Document::new_design_from_preset(
+        MockKernel::default(),
+        mitcad_model::expr::LengthUnit::Millimetre,
+        mitcad_model::policy::DesignPreset::Assembly,
+    );
+    let insert = |doc: &mut Document<MockKernel>, name: &str, at: [f64; 3]| {
+        let answer = command(
+            doc,
+            json!({"cmd": "insert_component", "path": path.to_string_lossy(),
+                   "base": dir.to_string_lossy(), "link": false, "name": name,
+                   "transform": {"translation": at}, "ground_first": true}),
+        );
+        let o: OccurrenceUid = answer["occurrence"].as_str().unwrap().parse().unwrap();
+        let body: BodyUid = answer["bodies"][0].as_str().unwrap().parse().unwrap();
+        (answer, o, body)
+    };
+    let (plate, o1, plate_body) = insert(&mut doc, "Plate", [0.0; 3]);
+    assert_eq!(plate["grounded"]["name"], "Plate:1", "{plate}");
+    let (pin, o2, pin_body) = insert(&mut doc, "Pin", [100.0, 0.0, 0.0]);
+    assert!(pin.get("grounded").is_none(), "{pin}");
+    let face = |doc: &Document<MockKernel>, body: BodyUid, role: &str| {
+        doc.body_shape(body)
+            .unwrap()
+            .faces
+            .iter()
+            .find(|f| f.role == role)
+            .unwrap()
+            .to_string()
+    };
+    let (pin_bottom, plate_top) = (face(&doc, pin_body, "start"), face(&doc, plate_body, "end"));
+    let joint = command(
+        &mut doc,
+        json!({"cmd": "add_joint", "kind": "rigid", "flip": true,
+               "a": {"occurrence": "Pin:1",
+                     "geometry": {"body": pin_body, "face": pin_bottom}},
+               "b": {"occurrence": "Plate:1",
+                     "geometry": {"body": plate_body, "face": plate_top}}}),
+    );
+    assert_eq!(joint["error"], Value::Null, "{joint}");
+    // The pin's bottom on the plate's top; the plate where it was inserted.
+    assert_near(doc.placement(o2).unwrap().translation, [0.0, 0.0, 5.0]);
+    assert_near(doc.placement(o1).unwrap().translation, [0.0; 3]);
+    let joints = query(&doc, json!({"query": "joints"}));
+    let placed = &joints["joints"][0];
+    assert_eq!(placed["state"], "placed", "{placed}");
+    assert_eq!(placed["moved"], json!([o2]), "{placed}");
+    assert!(doc.assembly().occurrence(o1).unwrap().grounded);
+    assert!(!doc.assembly().occurrence(o2).unwrap().grounded);
+}
+
 #[test]
 fn either_side_can_be_the_free_one() {
     let mut rig = rig();

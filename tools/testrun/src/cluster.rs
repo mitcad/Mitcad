@@ -608,7 +608,8 @@ pub struct Movable {
     /// It runs alone across the hosts (RUN_SERIAL).
     pub alone: bool,
     /// It sets up or cleans up a fixture (the cargo test builds and the
-    /// like stay on the machine of the run).
+    /// like stay on the machine of the run), or is labelled here-only
+    /// (`ctest::TestDef::keeps_here`, mitcad#5694).
     pub fixture: bool,
     /// It lost its node twice: it runs here (mitcad#2870; a test lost once
     /// is a rerun).

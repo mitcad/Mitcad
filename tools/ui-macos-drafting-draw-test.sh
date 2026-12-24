@@ -20,7 +20,7 @@ UI_TIMEOUT=240
 export MITCAD_TEST_WORK=$UI_OUT/files
 mkdir -p "$MITCAD_TEST_WORK"
 "$cli" run "$here/ui-scripts/drafting-draw.json" --save "$MITCAD_TEST_WORK/drafting.mitcad" || exit 1
-MITCAD_TEST_INPUT=$here/ui-scripts/drafting-draw.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$here/ui-scripts/drafting-draw.mitcad-ui \
   ui_run_app drafting-draw --ui=qt --no-recovery --no-mcp --open "$MITCAD_TEST_WORK/drafting.mitcad"
 ui_expect_log '"undo":"Polyline in the paper space of Sheet1 of Drawing1"' 'Polyline drew one undo step'
 ui_expect_log '"undo":"Ellipse in the paper space of Sheet1 of Drawing1"' 'Ellipse drew one undo step'

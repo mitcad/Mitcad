@@ -187,12 +187,19 @@ geometry::ChamferCorner corner_type(ChamferCornerKind corner) {
 
 std::shared_ptr<geometry::Shape> fillet(rust::Str feature, const geometry::Shape& body,
                                         rust::Slice<const FilletSet> sets, bool rolling_ball_corners,
-                                        rust::Slice<const CornerSetback> setbacks, bool contact_line_rides) {
+                                        rust::Slice<const CornerSetback> setbacks, bool contact_line_rides,
+                                        bool imported) {
   // (On the thread that builds it: the older section of two roundings
-  // wider than a strip where asked, mitcad#5622.)
+  // wider than a strip where asked, mitcad#5622; an importer's fillet,
+  // whose edges ending off their vertices are kept with an info,
+  // mitcad#5974.)
   std::optional<geometry::ContactLineRidesScope> rides;
   if (contact_line_rides) {
     rides.emplace();
+  }
+  std::optional<geometry::ImporterFilletScope> importer;
+  if (imported) {
+    importer.emplace();
   }
   return geometry::fillet(std::string(feature), body, fillet_sets(sets), rolling_ball_corners,
                           setbacks_of(setbacks));

@@ -357,3 +357,38 @@ fn an_importer_s_chamfers_keep_the_strips_their_exact_size_leaves() {
     assert_eq!(b.doc.join_tolerance(), None);
     assert_eq!(b.doc.kernel().count("chamfer_keeping_strips"), 1);
 }
+
+#[test]
+fn an_importer_s_contact_line_fillets_keep_what_the_file_s_bodies_have() {
+    // mitcad#5974: a fillet on the contact line in an importer's document
+    // (its join tolerance set, as the `.f3d` import's) is built as an
+    // importer's, which keeps a result whose edges end off their vertices
+    // and says so; the model's own fillets, on the contact line or the
+    // middle line, refuse such a result.
+    let mut b = block();
+    let edge = top_edge(b.extrude, 1, &b.region, 0);
+    let added = b
+        .doc
+        .add_feature(
+            &def(json!({"type": "fillet", "body": "F2.b0", "edges": [edge],
+                        "radius": 2.0, "narrow_face_ride": "contact_line"})),
+            None,
+        )
+        .unwrap();
+    assert_eq!(item(&b.doc, "Fillet1")["status"], "ok");
+    assert_eq!(b.doc.kernel().count("fillet_as_imported"), 0);
+    // Set: evaluated again, as an importer's.
+    b.doc.set_join_tolerance(Some(0.01)).unwrap();
+    assert_eq!(b.doc.kernel().count("fillet_as_imported"), 1);
+    assert_eq!(item(&b.doc, "Fillet1")["status"], "ok");
+    // On the middle line it is the model's own fillet, also there.
+    b.doc
+        .edit_feature(
+            added.uid,
+            &def(json!({"type": "fillet", "body": "F2.b0", "edges": [edge],
+                        "radius": 2.0, "narrow_face_ride": "middle_line"})),
+        )
+        .unwrap();
+    assert_eq!(item(&b.doc, "Fillet1")["status"], "ok");
+    assert_eq!(b.doc.kernel().count("fillet_as_imported"), 1);
+}

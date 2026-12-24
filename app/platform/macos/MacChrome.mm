@@ -347,6 +347,18 @@ void wakeModalLoop() {
   [NSApp postEvent:wake atStart:NO];
 }
 
+// The texts and buttons of a window, for the log: what an alert over the
+// panel says.
+void appendTexts(NSView* view, QStringList& texts) {
+  if (view == nil || view.hidden) return;
+  if ([view isKindOfClass:[NSButton class]]) {
+    texts.append(QStringLiteral("[%1]").arg(QString::fromNSString(((NSButton*)view).title)));
+  } else if ([view isKindOfClass:[NSTextField class]]) {
+    texts.append(QString::fromNSString(((NSTextField*)view).stringValue));
+  }
+  for (NSView* child in view.subviews) appendTexts(child, texts);
+}
+
 } // namespace
 
 void answerSavePanel(const QString& path, int seconds) {
@@ -373,9 +385,15 @@ void answerSavePanel(const QString& path, int seconds) {
       if (panel == nil) {
         qInfo().noquote() << QStringLiteral("Native save panel closed after Save");
         [fired invalidate];
-      } else if (saved == 5 && NSApp.modalWindow == panel) {
+      } else if (saved == 5) {
         // Its own Save did not end the session: ended as Save would.
-        qInfo().noquote() << QStringLiteral("Native save panel still open 1 s after Save: its session ended with OK");
+        NSWindow* front = NSApp.modalWindow;
+        QStringList texts;
+        if (front != panel) appendTexts(front.contentView, texts);
+        qInfo().noquote() << QStringLiteral("Native save panel still open 1 s after Save: its session ended with OK "
+                                            "(in front: %1 %2)")
+                                 .arg(QString::fromNSString(NSStringFromClass([front class])),
+                                      texts.join(QStringLiteral(" | ")));
         [NSApp stopModalWithCode:NSModalResponseOK];
         wakeModalLoop();
       } else if (saved >= 15) {
@@ -410,7 +428,13 @@ void answerSavePanel(const QString& path, int seconds) {
     if (folderNow == wanted && ([nameNow isEqualToString:name] || [nameNow isEqualToString:baseName])) {
       qInfo().noquote() << QStringLiteral("Native save panel answered: %1").arg(shownPath);
       saved = 0;
-      [panel ok:nil];
+      // In a turn of its own: ok: can wait for the panel's service in a loop
+      // of its own, and this timer does not fire again before its block
+      // returns.
+      [panel performSelector:@selector(ok:)
+                  withObject:nil
+                  afterDelay:0
+                     inModes:@[ NSModalPanelRunLoopMode, NSDefaultRunLoopMode ]];
       wakeModalLoop();
       return;
     }

@@ -1006,11 +1006,23 @@ fn item_page(
             .as_array()
             .map(|names| names.iter().filter_map(Value::as_str).collect())
             .unwrap_or_default();
+        // The fields of which one is given (`sketch` or `drawing_sketch`,
+        // mitcad#6233).
+        let either: BTreeSet<&str> = spec["oneOf"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|form| form["required"].as_array())
+            .flatten()
+            .filter_map(Value::as_str)
+            .collect();
         let mut properties: Vec<(&String, &Value)> = spec["properties"]
             .as_object()
             .map(|properties| properties.iter().collect())
             .unwrap_or_default();
-        properties.sort_by_key(|(field, _)| !required.contains(field.as_str()));
+        properties.sort_by_key(|(field, _)| {
+            !required.contains(field.as_str()) && !either.contains(field.as_str())
+        });
         let mut rows = Vec::new();
         for (field, schema) in properties {
             let feature = schema.as_object().is_some_and(serde_json::Map::is_empty);
@@ -1025,11 +1037,17 @@ fn item_page(
                 unit: unit_of(&text),
                 default: schema.get("default").map(plain).unwrap_or_default(),
                 required: if required.contains(field.as_str()) {
-                    "yes"
+                    "yes".to_owned()
+                } else if either.contains(field.as_str()) {
+                    let others: Vec<String> = either
+                        .iter()
+                        .filter(|other| **other != field.as_str())
+                        .map(|other| format!("`{other}`"))
+                        .collect();
+                    format!("yes, or {}", others.join(" or "))
                 } else {
-                    "no"
-                }
-                .to_owned(),
+                    "no".to_owned()
+                },
                 text,
             });
         }

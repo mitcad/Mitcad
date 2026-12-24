@@ -341,7 +341,9 @@ fn a_rotated_rectangle_keeps_its_shape_and_dimensions() {
 }
 
 #[test]
-fn a_half_turn_measures_a_signed_distance_from_its_other_point() {
+fn a_half_turn_turns_a_horizontal_distances_stored_direction() {
+    // mitcad#5804: the distance keeps its points and its value; its stored
+    // direction turns around (`reversed`), as the points did.
     let mut d = with_sketch();
     command(
         &mut d,
@@ -356,7 +358,7 @@ fn a_half_turn_measures_a_signed_distance_from_its_other_point() {
     command(
         &mut d,
         json!({"cmd": "sketch.add_dimension", "sketch": "F1",
-               "dimension": {"type": "horizontal_distance", "a": a, "b": b, "signed": true},
+               "dimension": {"type": "horizontal_distance", "a": a, "b": b},
                "value": 10}),
     );
     command(
@@ -368,6 +370,7 @@ fn a_half_turn_measures_a_signed_distance_from_its_other_point() {
     assert_near(at(&s, &a), [15.0, 5.0], "the first point");
     assert_near(at(&s, &b), [5.0, 5.0], "the second point");
     let dimension = &s["dimensions"][0];
-    assert_eq!(dimension["a"], json!(b), "{dimension}");
-    assert_eq!(dimension["b"], json!(a), "{dimension}");
+    assert_eq!(dimension["a"], json!(a), "{dimension}");
+    assert_eq!(dimension["b"], json!(b), "{dimension}");
+    assert_eq!(dimension["reversed"], true, "{dimension}");
 }

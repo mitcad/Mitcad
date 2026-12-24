@@ -1,0 +1,145 @@
+# SPDX-License-Identifier: MIT
+# Extrude's Type as two icon buttons and its rows on their labels' rows
+# (mitcad#6089) on extrude-thin-open-curve.json: Sketch1 (F1) with an open
+# spline (c1) and a rectangle beside it.
+#   1. A new Extrude takes the rectangle: Type's Extrude is pressed. Sketch,
+#      Type, Profiles, Operation, Start, Along, Direction, Wrap Onto and
+#      Extent are level with their labels, also while Along takes the picks,
+#      which shows Selecting… whole; Start Object with Start's Object.
+#   2. Type's buttons clicked: Thin Extrude, its Wall Thickness shown, and
+#      Extrude again.
+#   3. The open spline clicked with Type Extrude: Type is set to Thin
+#      Extrude by itself (mitcad#2594) and its button is pressed.
+#   4. With Preferences › Extrude › Use drop-down lists for Extrude options
+#      on, Type is a drop-down of the same two options, and it, Start,
+#      Direction, Extent and Operation are level with their labels.
+# Run by tools/ui-extrude-type-icons-test.sh (Docked and Floating) and
+# tools/ui-extrude-icon-rows-look.sh (the pictures).
+expect-ever 'View area'
+wait-idle
+set-setting panels/extrudeDropDowns false
+# High enough for the whole card, without a scroll bar beside its rows.
+window-resize 1500 1150
+command view.fit
+wait-idle
+
+# 1. The rectangle: Type Extrude, every row beside its label.
+mark
+command solid.extrude
+wait-log '^Command Extrude started'
+wait-log '^Extrude Profiles: 1 profile '
+wait-log '^Panel Extrude input type=solid at '
+wait-log '^Panel Extrude input type=thin at '
+wait-idle
+expect-choice-text type '^Extrude$'
+expect-widget-property input_type_solid checked true
+expect-widget-property input_type_thin checked false
+expect-widget-property input_type_solid accessibleName 'Extrude'
+expect-widget-property input_type_thin accessibleName 'Thin Extrude'
+expect-widget-property input_manual_profiles text 'Manual Profile Selection'
+expect-no-widget label_manual_profiles
+expect-no-widget label_keep_appearances
+expect-widgets-in-order input_sketch input_manual_profiles input_type input_profiles
+wait-log '^Panel Extrude rows under their labels: none$' 10
+expect-widgets-level input_sketch label_sketch first-line
+expect-widgets-level input_type label_type first-line
+expect-widgets-level input_profiles label_profiles first-line
+expect-widgets-level input_operation label_operation first-line
+expect-widgets-level input_start label_start first-line
+expect-widgets-level input_along label_along first-line
+expect-widgets-level input_direction label_direction first-line
+expect-widgets-level input_wrap label_wrap first-line
+expect-widgets-level input_extent label_extent first-line
+reveal-widget input_sketch
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/extrude-type-solid.png'
+
+# Along takes the picks: whole, and no row moved.
+mark
+click-logged '^Panel Extrude input along at '
+wait-log '^Panel Extrude selecting along shows the accent fill: Selecting'
+wait-idle
+expect-widgets-level input_along label_along first-line
+expect-widgets-level input_profiles label_profiles first-line
+expect-no-log '^Panel Extrude rows under their labels: [^n]'
+
+mark
+qt-choice input_start 'Object'
+wait-log '^Extrude: Start = Object'
+wait-idle
+expect-widgets-level input_start_object label_start_object first-line
+qt-choice input_start 'Profile Plane'
+wait-log '^Extrude: Start = Profile Plane'
+wait-idle
+
+# 2. Type's buttons.
+mark
+qt-choice input_type 'Thin Extrude'
+wait-log "^Qt choice: clicked icon button 'Thin Extrude' in 'input_type'"
+wait-log '^Extrude: Type = Thin Extrude'
+wait-idle
+expect-choice-text type '^Thin Extrude$'
+expect-widget-property input_type_thin checked true
+expect-widget-property input_type_solid checked false
+expect-widget-property input_thickness visible true
+expect-widgets-level input_type label_type first-line
+expect-widgets-level input_sketch label_sketch first-line
+expect-widgets-level input_profiles label_profiles first-line
+expect-widgets-level input_operation label_operation first-line
+expect-widgets-level input_extent label_extent first-line
+reveal-widget input_sketch
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/extrude-type-thin.png'
+mark
+qt-choice input_type 'Extrude'
+wait-log '^Extrude: Type = Extrude'
+wait-idle
+expect-widget-property input_type_solid checked true
+expect-widget-property input_type_thin checked false
+expect-widget-property input_thickness visible false
+
+# 3. The open spline clicked: Thin Extrude by itself.
+click-logged '^Panel Extrude input profiles at '
+wait-idle
+mark
+click-logged '^Sketch entity F1/c1 at '
+wait-log '^Extrude Profiles: open sketch curve taken, Type set to Thin Extrude' 30
+wait-idle
+expect-widget-property input_type_thin checked true
+expect-widget-property input_type_solid checked false
+expect-choice-text type '^Thin Extrude$'
+focus-main
+mark
+key Escape
+wait-log '^Command Extrude cancelled'
+wait-idle
+
+# 4. The preference on: drop-downs, level too.
+set-setting panels/extrudeDropDowns true
+mark
+command solid.extrude
+wait-log '^Command Extrude started'
+wait-log '^Panel Extrude input type: drop-down [(]preference[)]$'
+wait-log '^Extrude Profiles: 1 profile '
+wait-idle
+expect-no-log '^Panel Extrude input type=[a-z]+ at '
+expect-choice-text type '^Extrude$'
+expect-widget-property input_type accessibleName 'Type'
+wait-log '^Panel Extrude inputs: none clipped$' 10
+expect-widgets-level input_type label_type first-line
+expect-widgets-level input_operation label_operation first-line
+expect-widgets-level input_start label_start first-line
+expect-widgets-level input_direction label_direction first-line
+expect-widgets-level input_extent label_extent first-line
+mark
+qt-choice input_type 'Thin Extrude'
+wait-log '^Extrude: Type = Thin Extrude'
+wait-idle
+expect-choice-text type '^Thin Extrude$'
+expect-widget-property input_thickness visible true
+set-setting panels/extrudeDropDowns false
+focus-main
+mark
+key Escape
+wait-log '^Command Extrude cancelled'
+expect-never 'Panel Extrude inputs clipped: .*(type|extent|direction|start)2? icons|Recompute failed|TestDriver: FAIL'

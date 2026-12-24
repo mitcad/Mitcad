@@ -60,6 +60,17 @@ pub fn write(model: &Model) -> Result<Vec<u8>, Error> {
         }
         check_paint(model, part)?;
     }
+    for modifier in &model.modifiers {
+        if modifier.part >= model.parts.len() {
+            return Err(Error(format!(
+                "modifier {} is of a part that is not there",
+                modifier.name
+            )));
+        }
+        if modifier.mesh.triangles.is_empty() {
+            return Err(Error(format!("{} has no triangles", modifier.name)));
+        }
+    }
     for object in &model.objects {
         if object.components.is_empty() {
             return Err(Error(format!("object {} has no components", object.name)));
@@ -94,8 +105,12 @@ pub fn write(model: &Model) -> Result<Vec<u8>, Error> {
     }
     // A model part larger than a zip entry can be is refused before the
     // meshes are written (mitcad#5116).
-    let vertices: usize = model.parts.iter().map(|p| p.mesh.vertices.len()).sum();
-    let triangles: usize = model.parts.iter().map(|p| p.mesh.triangles.len()).sum();
+    let meshes = || {
+        let parts = model.parts.iter().map(|p| &p.mesh);
+        parts.chain(model.modifiers.iter().map(|m| &m.mesh))
+    };
+    let vertices: usize = meshes().map(|m| m.vertices.len()).sum();
+    let triangles: usize = meshes().map(|m| m.triangles.len()).sum();
     check_model_size(vertices, triangles)?;
     let mut zip = Writer::new();
     // What a person reads when the archive's memory runs out.
@@ -342,31 +357,8 @@ fn model_xml(model: &Model, sink: &mut dyn FnMut(&str) -> Result<(), Error>) -> 
             let _ = write!(xml, " pid=\"1\" pindex=\"{index}\"");
         }
         xml.push_str(">\n");
-        // The object's own metadata: a slicer's per-object settings.
-        if !part.metadata.is_empty() {
-            xml.push_str("   <metadatagroup>\n");
-            for (name, value) in &part.metadata {
-                let _ = writeln!(
-                    xml,
-                    "    <metadata name=\"{}\" preserve=\"true\" type=\"xs:string\">{}</metadata>",
-                    escape(name),
-                    escape(value)
-                );
-                spill(&mut xml, sink, false)?;
-            }
-            xml.push_str("   </metadatagroup>\n");
-        }
-        xml.push_str("   <mesh>\n    <vertices>\n");
-        for v in &part.mesh.vertices {
-            let _ = writeln!(
-                xml,
-                "     <vertex x=\"{}\" y=\"{}\" z=\"{}\"/>",
-                number(v[0], decimals),
-                number(v[1], decimals),
-                number(v[2], decimals)
-            );
-            spill(&mut xml, sink, false)?;
-        }
+        object_metadata(&mut xml, sink, &part.metadata)?;
+        mesh_vertices(&mut xml, sink, &part.mesh, decimals)?;
         xml.push_str("    </vertices>\n    <triangles>\n");
         for (k, t) in part.mesh.triangles.iter().enumerate() {
             let _ = write!(
@@ -385,6 +377,26 @@ fn model_xml(model: &Model, sink: &mut dyn FnMut(&str) -> Result<(), Error>) -> 
                 }
             }
             xml.push_str("/>\n");
+            spill(&mut xml, sink, false)?;
+        }
+        xml.push_str("    </triangles>\n   </mesh>\n  </object>\n");
+    }
+    // The modifier volumes (mitcad#6068): mesh objects of their own, before
+    // the objects whose components place them.
+    let modifier_id =
+        |k: usize| crate::modifier_object_id(model.parts.len(), model.objects.len(), k);
+    for (k, modifier) in model.modifiers.iter().enumerate() {
+        let _ = writeln!(
+            xml,
+            "  <object id=\"{}\" type=\"model\" name=\"{}\">",
+            modifier_id(k),
+            escape(&modifier.name)
+        );
+        object_metadata(&mut xml, sink, &modifier.metadata)?;
+        mesh_vertices(&mut xml, sink, &modifier.mesh, decimals)?;
+        xml.push_str("    </vertices>\n    <triangles>\n");
+        for [a, b, c] in &modifier.mesh.triangles {
+            let _ = writeln!(xml, "     <triangle v1=\"{a}\" v2=\"{b}\" v3=\"{c}\"/>");
             spill(&mut xml, sink, false)?;
         }
         xml.push_str("    </triangles>\n   </mesh>\n  </object>\n");
@@ -415,16 +427,23 @@ fn model_xml(model: &Model, sink: &mut dyn FnMut(&str) -> Result<(), Error>) -> 
         );
         for &(part, k) in components {
             let placement = &model.parts[part].placements[k];
-            let _ = write!(xml, "    <component objectid=\"{}\"", part + 2);
+            let mut transform = String::new();
             if *placement != Placement::IDENTITY {
                 let numbers: Vec<String> = placement
                     .to_3mf()
                     .iter()
                     .map(|&m| number(m, decimals))
                     .collect();
-                let _ = write!(xml, " transform=\"{}\"", numbers.join(" "));
+                let _ = write!(transform, " transform=\"{}\"", numbers.join(" "));
             }
-            xml.push_str("/>\n");
+            // The part, then its modifiers where it lies (mitcad#6068).
+            let modifiers = model.modifiers.iter().enumerate();
+            let own = modifiers
+                .filter(|(_, m)| m.part == part)
+                .map(|(m, _)| modifier_id(m));
+            for id in std::iter::once(part as u32 + 2).chain(own) {
+                let _ = writeln!(xml, "    <component objectid=\"{id}\"{transform}/>");
+            }
             spill(&mut xml, sink, false)?;
         }
         xml.push_str("   </components>\n  </object>\n");
@@ -439,6 +458,50 @@ fn model_xml(model: &Model, sink: &mut dyn FnMut(&str) -> Result<(), Error>) -> 
     }
     xml.push_str(" </build>\n</model>\n");
     spill(&mut xml, sink, true)
+}
+
+/// An object's own metadata: a slicer's per-object settings.
+fn object_metadata(
+    xml: &mut String,
+    sink: &mut dyn FnMut(&str) -> Result<(), Error>,
+    metadata: &[(String, String)],
+) -> Result<(), Error> {
+    if metadata.is_empty() {
+        return Ok(());
+    }
+    xml.push_str("   <metadatagroup>\n");
+    for (name, value) in metadata {
+        let _ = writeln!(
+            xml,
+            "    <metadata name=\"{}\" preserve=\"true\" type=\"xs:string\">{}</metadata>",
+            escape(name),
+            escape(value)
+        );
+        spill(xml, sink, false)?;
+    }
+    xml.push_str("   </metadatagroup>\n");
+    Ok(())
+}
+
+/// The start of an object's `<mesh>` with its vertices.
+fn mesh_vertices(
+    xml: &mut String,
+    sink: &mut dyn FnMut(&str) -> Result<(), Error>,
+    mesh: &crate::Mesh,
+    decimals: usize,
+) -> Result<(), Error> {
+    xml.push_str("   <mesh>\n    <vertices>\n");
+    for v in &mesh.vertices {
+        let _ = writeln!(
+            xml,
+            "     <vertex x=\"{}\" y=\"{}\" z=\"{}\"/>",
+            number(v[0], decimals),
+            number(v[1], decimals),
+            number(v[2], decimals)
+        );
+        spill(xml, sink, false)?;
+    }
+    Ok(())
 }
 
 /// What is wrong with a part's paintings of its triangles (mitcad#4406):

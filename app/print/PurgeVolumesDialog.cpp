@@ -42,6 +42,7 @@
 #include "../platform/MacDialogs.hpp"
 #include "../platform/NativeDialogs.hpp"
 #include "PrintKeys.hpp"
+#include "../framework/InputTurn.hpp"
 
 namespace mitcad {
 namespace {
@@ -321,7 +322,7 @@ void PurgeVolumesDialog::cellEdited(int row, int column) {
   const QString to = slotMaterial(column);
   const QString pair = QStringLiteral("%1 → %2").arg(slotName(row), slotName(column));
   // The model command rebuilds the table: not while the cell commits.
-  TestSync::singleShot(0, this, [this, value, from, to, pair] {
+  TestSync::singleShot(0, this, onceReadable(this, [this, value, from, to, pair] {
     double volume = 0.0;
     if (!parseVolume(value, &volume)) {
       setMessage(tr("%1 is not a volume in mm³.").arg(value), true);
@@ -335,7 +336,7 @@ void PurgeVolumesDialog::cellEdited(int row, int column) {
       qDebug().noquote() << QStringLiteral("Purge volume set: %1 = %2 mm³").arg(pair, printNumberText(volume));
     }
     refresh();
-  });
+  }));
 }
 
 void PurgeVolumesDialog::resetSelected() {

@@ -64,4 +64,10 @@ inline constexpr double kPaperGridStepMax = 100.0;
 std::optional<double> paperGridStep(const QString& text, const QList<QPair<QString, QString>>& choices,
                                     const QString& unit);
 
+// The choices of Edit Title Block's Grid ((step in mm, caption) pairs,
+// mitcad#6007): Off (0) by the caption `off`, 0.5 to 10 mm and, when it is
+// none of these, the editor's own step `own` as the last one. The sizes are
+// paperLengthCaption's in mm, a no-break space before the unit.
+QList<QPair<QString, QString>> titleBlockGridChoices(double own, const QString& off);
+
 } // namespace mitcad::drawings

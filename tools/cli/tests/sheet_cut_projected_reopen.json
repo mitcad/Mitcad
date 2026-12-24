@@ -1,0 +1,8 @@
+[
+  {"comment":"SPDX-License-Identifier: MIT. The design of sheet_cut_projected.json opened again (mitcad#6262): the projected cut keeps its surface, its sweep and its material."},
+  {"expect":{"feature":"F7","status":"ok"}},
+  {"expect":{"feature":"F7","status":"ok","bodies":1,"body":"F3.b0","volume":24352.172749899277}},
+  {"expect":{"body":"F3.b0","center":[-0.2642935835280563,20,-28.885912327055273],"tolerance":0.0001}},
+  {"expect":{"query":{"query":"feature","uid":"F5"},"result":{"def":{"mode":"projected","surface":"front","flip":true,"extent":{"type":"through_all"}}}}},
+  {"expect":{"query":{"query":"flat_pattern","body":"F3.b0"},"result":{"status":"valid","area":5105.415394251708,"regions":[{"loops":[{},{}]}]}}}
+]

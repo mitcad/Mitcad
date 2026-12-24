@@ -9,9 +9,12 @@
 # makes (tools/ui-scripts/sketch-profiles-on-open.json): the Sketch
 # Palette's Show profiles button opens Preferences on Sketch at Show
 # profiles when a sketch opens, by a click and by Return, and the sketch
-# stays open as it was left; a new Extrude's Operation button opens General
-# at Extrude starts with, its Distance button Default distance, and the
-# typed distance stays; an edit has no button. In English and in Polish.
+# stays open as it was left; a card's settings button (mitcad#5827):
+# Extrude's, in its title row between Edit Parameters and Help, opens
+# Extrude at Extrude starts with, new and edited, and the typed distance
+# stays; Chamfer's opens Design at Default distance; the Selection card's
+# (mitcad#6009) opens the Selection card page, by a click and, reached by
+# Tab, by Space and Return (mitcad#6453). In English and in Polish.
 #
 # Usage: powershell -ExecutionPolicy Bypass -File tools\ui-windows-preference-links-test.ps1 -App build\dev\mitcad.exe -Cli build\dev\tools\cli\mitcad-cli.exe [-Out dir] [-QtBin dir]
 param(
@@ -41,13 +44,17 @@ foreach ($run in @(
   if ($null -ne $exitCode -and "$exitCode" -ne '' -and $exitCode -ne 0) {
     Ui-Fail "$($run.Name): preference links driver failed (exit code $exitCode)"
   }
-  Ui-ExpectLog 'Preference link show_profiles_on_open opened: sketch at showProfilesOnOpen' `
-    "$($run.Name): Show profiles' button opens Show profiles when a sketch opens"
-  Ui-ExpectLog 'Preferences setting shown: showProfilesOnOpen on ' "$($run.Name): Preferences shows it on its page"
-  Ui-ExpectLog 'Preference link extrude_start opened: general at preferencesExtrudeStart' `
-    "$($run.Name): Extrude's Operation button opens Extrude starts with"
-  Ui-ExpectLog 'Preference link default_distance opened: general at preferencesDefaultDistance' `
-    "$($run.Name): Extrude's Distance button opens Default distance from the keyboard"
+  Ui-ExpectLog 'Preference page sketch opened' `
+    "$($run.Name): the palette's settings button opens Preferences on Sketch"
+  Ui-ExpectLog 'Preference link extrude_settings opened: extrude at preferencesExtrudeStart' `
+    "$($run.Name): Extrude's settings button opens Extrude starts with"
+  Ui-ExpectLog 'Preference link distance_settings opened: design at preferencesDefaultDistance' `
+    "$($run.Name): Chamfer's settings button opens Default distance"
+  Ui-ExpectLog 'Selection card settings at ' "$($run.Name): the Selection card shows its settings button"
+  Ui-ExpectLog 'Preference link selection_card_settings opened: selection_card at selectionCardFields' `
+    "$($run.Name): the Selection card's settings button opens the Selection card page"
+  Ui-ExpectLog 'TestDriver: focus ring: selectionCardSettings: ' `
+    "$($run.Name): Tab reaches the Selection card's settings button, which shows its focus ring"
   Ui-ExpectLog 'TestDriver: done' "$($run.Name): the sketch and the command kept their values"
   Ui-StopApp
 }

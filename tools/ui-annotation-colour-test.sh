@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/commands app/framework app/view core/model-api/src core/model/src/document core/model/src/file tools/cli
 # check-all sources: app/MainWindowAnnotations.cpp app/MainWindowMeasurements.cpp app/MainWindowVisibility.cpp
+# check-all sources: app/MainWindow.cpp
 # Edit Annotation's Colour through the real UI (mitcad#764), in the Docked
 # layout, with the Measure panel closed and open. Box:1 (O1) is a 30 x 20 x
 # 10 block moved 60 along X; the root has a 10 x 10 x 15 block. Offset1 is
@@ -22,6 +23,10 @@
 #   - The Annotations window's Text Height… (mitcad#894): Auto (2.5 mm for
 #     these small blocks) offered, 5 mm chosen; saved, the design file has
 #     it.
+#   - From the view (mitcad#6042): a click on Offset2's text highlights it,
+#     a click on empty space (nothing else selected) clears that; a
+#     double-click on its text opens its editor, Dark Gray chosen, OK: the
+#     view draws it in Dark Gray at once, its highlight gone.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-annotation-colour-test.sh
@@ -228,6 +233,29 @@ ui_expect_new "Saved $FILE" "saved again"
 jq -e '.annotation_text_height == 5' "$FILE" > /dev/null ||
   ui_fail "the file has the text height $(jq -r '.annotation_text_height' "$FILE"), not 5"
 echo "ok   the design file has the text height"
+
+echo "--- From the view (mitcad#6042)"
+ui_focus_main
+ui_mark
+ui_step "select Offset2 (a click on its text)" ui_click_logged "Annotation label Offset2"
+ui_expect_new "Annotations highlighted: Offset2" "Offset2 highlighted by a click"
+ui_mark
+ui_step "click on empty space"             ui_view_click 4 50
+ui_expect_new "Annotations highlighted: none" "a click on empty space clears the highlight, with nothing else selected"
+ui_double_click_expect "Annotation label Offset2" "Edit Annotation dialog opened: Offset2 offset" \
+  "Offset2's editor opened by a double-click in the view"
+grep "^Annotations highlighted: " "$UI_LOG" | tail -1 | grep -qx "Annotations highlighted: Offset2" ||
+  ui_fail "Offset2 is not highlighted while its editor is open: $(grep "^Annotations highlighted: " "$UI_LOG" | tail -1)"
+ui_mark
+ui_focus_dialog '^Edit Annotation$'
+# Offset2 is #862e9c: Auto, Black, Dark Gray, #862e9c, Custom…; Dark Gray
+# one up.
+ui_step "Colour (Alt+C, Up)"               ui_key alt+c Up
+ui_step "OK (Enter)"                       ui_key Return
+ui_expect_new 'Edit Annotation dialog: {"color":"#495057"}' "Dark Gray asked for from the view"
+ui_expect_new "Annotations drawn: Offset1 = 10 (#212529) | Offset2 = 15 (#495057)" "the model's Offset2 in Dark Gray"
+ui_expect_new "Annotations highlighted: none" "drawn in Dark Gray at once, not in the selection's colour"
+no_refusal "the edit from the view not refused"
 
 grep -q "Recompute failed" "$UI_LOG" && ui_fail "a recompute failed"
 ui_finish "UI annotation colour test"

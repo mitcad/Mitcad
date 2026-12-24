@@ -21,25 +21,25 @@ use crate::types::{ResourceKind, Role};
 use crate::workcopy::{self, Choice, Origin, WorkingCopy};
 use crate::{auth, rights};
 
-fn text<'a>(command: &'a Value, name: &str) -> Result<&'a str> {
+pub(crate) fn text<'a>(command: &'a Value, name: &str) -> Result<&'a str> {
     command
         .get(name)
         .and_then(Value::as_str)
         .ok_or_else(|| CloudError::invalid(format!("the command needs \"{name}\"")))
 }
 
-fn optional<'a>(command: &'a Value, name: &str) -> Option<&'a str> {
+pub(crate) fn optional<'a>(command: &'a Value, name: &str) -> Option<&'a str> {
     command
         .get(name)
         .and_then(Value::as_str)
         .filter(|value| !value.is_empty())
 }
 
-fn flag(command: &Value, name: &str) -> bool {
+pub(crate) fn flag(command: &Value, name: &str) -> bool {
     command.get(name).and_then(Value::as_bool).unwrap_or(false)
 }
 
-fn strings(command: &Value, name: &str) -> Vec<String> {
+pub(crate) fn strings(command: &Value, name: &str) -> Vec<String> {
     command
         .get(name)
         .and_then(Value::as_array)
@@ -57,7 +57,7 @@ fn strings(command: &Value, name: &str) -> Vec<String> {
 fn client_name(command: &Value) -> String {
     optional(command, "client")
         .map(|name| name.chars().take(200).collect())
-        .unwrap_or_else(|| concat!("MitCad ", env!("CARGO_PKG_VERSION")).to_owned())
+        .unwrap_or_else(mitcad_appinfo::program)
 }
 
 /// Runs a command; the answer in JSON (also for failures).
@@ -77,6 +77,7 @@ pub fn run(json: &str, control: Option<&Control>) -> String {
     // credentials for authenticated commands to return.
     let session = if optional(&command, "cmd") == Some("feedback_policy")
         && flag(&command, "without_account")
+        || optional(&command, "cmd").is_some_and(leaves_rotated)
     {
         Value::Null
     } else {
@@ -111,6 +112,34 @@ pub fn run(json: &str, control: Option<&Control>) -> String {
     }
 }
 
+/// The commands without the network that the application runs in between
+/// and whose answer's `session` it does not read (mitcad#1959): a refresh
+/// token rotated meanwhile (a live events' thread reconnecting) waits for
+/// the next command that hands it over.
+fn leaves_rotated(command: &str) -> bool {
+    matches!(
+        command,
+        "session"
+            | "watch"
+            | "unwatch"
+            | "events"
+            | "status"
+            | "file"
+            | "project_tree"
+            | "save"
+            | "settings_keys"
+            | "settings_at_default"
+            | "settings_sync_state"
+            | "settings_sync_changed"
+            | "settings_sync_take"
+            | "settings_sync_stop"
+            | "settings_sync_options"
+            | "settings_sync_watch"
+            | "settings_sync_unwatch"
+            | "settings_sync_events"
+    )
+}
+
 fn failed(error: &CloudError, session: Option<Value>) -> String {
     json!({"error": error, "session": session}).to_string()
 }
@@ -143,7 +172,7 @@ fn dispatch(command: &Value, control: Option<&Control>) -> Result<Value> {
         }
         "sign_out" => {
             let service = service_of(command)?;
-            events::stop(&service);
+            events::stop_all(&service);
             Ok(json!({"signed_out": session::sign_out(&service)}))
         }
         // Browsing (Open from MitCad Cloud, New Project).
@@ -272,6 +301,14 @@ fn dispatch(command: &Value, control: Option<&Control>) -> Result<Value> {
         | "library_changes"
         | "library_submit"
         | "community_library_fetch" => crate::libraries::command(name, command, control),
+        // The application's settings through sync profiles (mitcad#1959).
+        name if name.starts_with("settings_") => crate::settings::command(name, command),
+        // Votes on and reports of its components (mitcad#1962).
+        "library_component" | "library_component_vote" | "library_component_report" => {
+            crate::library_votes::command(name, command)
+        }
+        // A trial version's channel (mitcad#5973).
+        "trial_manifest" | "trial_consent" | "trial_link" => crate::trials::command(name, command),
         _ => Err(CloudError::invalid(format!(
             "not a MitCad Cloud command: {name}"
         ))),
@@ -425,9 +462,27 @@ fn create_project(command: &Value, control: Option<&Control>) -> Result<Value> {
                 "a project is made from a \"source\" or a \"design\", not both",
             ));
         }
-        Some(path) => Some(workcopy::read_design(Path::new(path))?),
+        // The design's instructions for AI assistants (mitcad#5776) only
+        // when the publisher chose them.
+        Some(path) => Some(workcopy::read_design(
+            Path::new(path),
+            flag(command, "design_instructions"),
+        )?),
         None => None,
     };
+    // The project's instructions for AI assistants (mitcad#5776), the text
+    // the publisher saw and chose; none when left out.
+    let project_instructions = optional(command, "project_instructions")
+        .map(mitcad_model::normalized_instructions)
+        .filter(|text| !text.is_empty());
+    if project_instructions.is_some() && design.is_none() {
+        return Err(CloudError::invalid(
+            "the project's instructions go only with a published design",
+        ));
+    }
+    if let Some(text) = &project_instructions {
+        mitcad_model::check_instructions(text).map_err(CloudError::invalid)?;
+    }
     if design.is_some()
         && dir.exists()
         && std::fs::read_dir(&dir).is_ok_and(|mut d| d.next().is_some())
@@ -509,6 +564,11 @@ fn create_project(command: &Value, control: Option<&Control>) -> Result<Value> {
     // Publish Design: the design's copy alone (mitcad#2470).
     if let Some(design) = &design {
         workcopy::write_design(design, &dir)?;
+    }
+    // The project's instructions the publisher chose (mitcad#5776), in the
+    // new project's marker; the source project stays as it is.
+    if let Some(text) = &project_instructions {
+        workcopy::write_project_instructions(&dir, text)?;
     }
     // Move with all saved history: every saved version, oldest first,
     // before the folder's own state is queued (equal content is no save).

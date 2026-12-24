@@ -25,7 +25,7 @@ mkdir -p "$UI_OUT/files"
   cat "$UI_OUT/setup.log" >&2
   exit 1
 }
-MITCAD_TEST_WORK=$UI_OUT/files MITCAD_TEST_STEP_MS=100 MITCAD_CAM_LIBRARY_DIR=$UI_OUT/files/cam-library \
+MITCAD_TEST_WORK=$UI_OUT/files MITCAD_CAM_LIBRARY_DIR=$UI_OUT/files/cam-library \
   MITCAD_TEST_INPUT=$here/ui-scripts/cam-tool-fit.mitcad-ui \
   ui_run_app cam-tool-fit --ui=qt --no-native-dialogs --no-recovery --no-mcp --open "$UI_OUT/files/cam-tool-fit.mitcad"
 ui_expect_log 'TestDriver: done' 'a saved ball end mill replaced, the flat end mill by default, the engraving cutter on the line, a setup without an end mill'

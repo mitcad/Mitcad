@@ -48,9 +48,11 @@ fi
 # One folder of its own under build/, written again by each run.
 work=$root/build/ui-edges-behind-plate-reported
 mkdir -p "$work"
+# Without the design locks of a run stopped while its design was open (mitcad#6030).
+ui_clear_design_locks "$work"
 cp "$design" "$work/reported.mitcad"
 trap 'ui_cleanup' EXIT
-export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=100
+export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/edges-behind-plate-reported.mitcad-ui
 ui_start_display
 ui_start_app --ui=qt --no-mcp --no-recovery --open "$work/reported.mitcad"

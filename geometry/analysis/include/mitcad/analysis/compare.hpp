@@ -64,6 +64,11 @@ struct CompareOptions {
   // and the edge a sliver shares with its neighbour measures how far the
   // sliver reaches (mitcad#5097). The neighbours' interior points stay.
   double b_sliver_width = 0.0;
+  // Measure both shapes' volumes (Comparison::volume_a and volume_b, 0
+  // without; what the boolean differences need is measured all the same). A
+  // caller that has measured the bodies leaves them out: they took 5 s of a
+  // comparison of two bodies of 205 faces (mitcad#6072).
+  bool volumes = true;
 };
 
 // Distances of sample points of one shape from the surface of the other.
@@ -95,7 +100,7 @@ struct Deviation {
 };
 
 struct Comparison {
-  double volume_a = 0.0; // mm^3
+  double volume_a = 0.0; // mm^3; 0 without CompareOptions::volumes
   double volume_b = 0.0;
   // Volumes of A - B and B - A; empty when the boolean operation failed,
   // did not finish in time, was left out (CompareOptions::booleans_above)

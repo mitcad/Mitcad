@@ -15,6 +15,10 @@
 
 use serde::{Deserialize, Serialize};
 
+/// The tolerance (mm) a kernel gives the vertices and edges of a boundary it
+/// builds: it cannot tell a face's sides apart where they lie closer.
+pub const BOUNDARY_TOLERANCE: f64 = 1e-4;
+
 /// A curve. Lines are parameterised by length from `origin` along the
 /// unit vector `dir`; ellipses (circles when `major == minor`) by the angle
 /// from `major_dir` towards `normal × major_dir`; B-splines over their
@@ -152,6 +156,26 @@ pub struct BoundaryReport {
 }
 
 impl BoundaryBody {
+    /// The faces in the order of the solids built of the body: each shell
+    /// that is no cavity in turn, its cavities after it. A kernel that
+    /// numbers a solid's faces numbers them so.
+    pub fn solid_faces(&self) -> Vec<usize> {
+        let is_cavity = |s: usize| self.cavities.iter().any(|[c, _]| *c == s);
+        let mut faces = Vec::with_capacity(self.faces.len());
+        for (s, shell) in self.shells.iter().enumerate() {
+            if is_cavity(s) {
+                continue;
+            }
+            faces.extend_from_slice(shell);
+            for [cavity, outer] in &self.cavities {
+                if *outer == s {
+                    faces.extend_from_slice(&self.shells[*cavity]);
+                }
+            }
+        }
+        faces
+    }
+
     /// Checks the indices and the shapes of the parts: an error names the
     /// first that does not fit.
     pub fn check(&self) -> Result<(), String> {

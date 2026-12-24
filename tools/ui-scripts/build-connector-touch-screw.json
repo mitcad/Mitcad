@@ -1,0 +1,11 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The synthetic screw of the touching fasteners UI test (mitcad#6316, tools/ui-build-connector-touch-test.sh): a head 7 across from z = 0 to 4 and a shank 4 across to z = 12, one body, its frame seat under the head, along the shank."},
+  {"cmd": "add_feature", "def": {"type": "cylinder", "plane": {"type": "origin", "plane": "xy"},
+    "center": [0, 0], "diameter": 7, "height": 4, "operation": "new_body"}},
+  {"cmd": "add_feature", "def": {"type": "cylinder", "plane": {"type": "origin", "plane": "xy"},
+    "center": [0, 0], "diameter": 4, "height": 12, "operation": "join"}},
+  {"cmd": "add_feature", "name": "mount:seat", "def": {"type": "joint_origin", "geometry": "origin",
+    "frame_override": {"origin": [0, 0, 4], "z_axis": [0, 0, 1], "x_axis": [1, 0, 0]}}},
+  {"expect": {"bodies": 1}}
+]

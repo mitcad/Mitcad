@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
 // The full-round plate built as a joined Circular Pattern of a quadrant,
 // shelled 2 mm inside with some or all of its four round ends open, Sharp
-// and Rounded (mitcad#3740, feedback report #1368; after mitcad#3599).
+// and Rounded (mitcad#3740 and mitcad#5510, feedback report #1368; after
+// mitcad#3599).
 //
 // The reported sequence: a quadrant 40 x 40 from the origin, 20 thick from
 // z = -10 (a symmetric Extrude of 10), less the cylinder of 30 about its
@@ -23,18 +24,17 @@
 // (the plate 16 high from z = -8 less the corners' cylinders of 40 less the
 // tori (40, 8), less at each kept end the 2 mm next to it).
 //
-// All four ends open builds, Sharp and Rounded. With an end kept it does
-// not yet (mitcad#3740, unsolved): a kept end meets the top and the bottom
-// only at a point, the tip of the cusp between two roundings, where the top
-// is tangent to both roundings and the end square to them. Its offset and
-// the top's cross along an edge the body does not have (0.1 mm long at a
-// 2 mm wall), which the geometry kernel's offset never builds: it
-// intersects the offsets of faces only along their common edges, and on
-// the end's offset that edge only touches the roundings' sections (the
-// OCCT lab case 3740-full-round-plate-kept-ends; the kernel alone fails
-// the same with sharp and rounded joins, also the closed offset the cavity
-// takes). Such a case is checked to refuse in words, without the faces'
-// names; once it builds, the full checks apply to it.
+// All four ends open builds, Sharp and Rounded. With an end kept, a kept
+// end meets the top and the bottom only at a point, the tip of the cusp
+// between two roundings, where the top is tangent to both roundings and
+// the end square to them. Its offset and the top's cross along an edge the
+// body does not have (0.1 mm long at a 2 mm wall), between the points where
+// the top's offset edges cross the end's offset; the roundings' sections
+// with the end's offset only touch it there. Sharp builds it (port patch
+// 3740, mitcad#3740) and Rounded too (port patch 5510, mitcad#5510: the arc
+// join): one, two beside each other, two opposite and three ends open, each
+// checked in full, both joins giving the same wall (every edge between
+// kept faces is smooth or convex).
 
 #include <cmath>
 #include <cstdio>
@@ -65,7 +65,6 @@
 #include "mitcad/geometry/faceops.hpp"
 #include "mitcad/geometry/primitive.hpp"
 #include "mitcad/geometry/transform.hpp"
-#include "mitcad/geometry/user_error.hpp"
 
 namespace test {
 namespace {
@@ -277,35 +276,14 @@ void check_case(const Shape& body, const std::vector<bool>& open_ends, bool roun
   CHECK(!top.empty());
   const bool all_open = open_ends == std::vector<bool>(4, true);
   ShapePtr result;
-  std::string refused;
   try {
     result = shell("F5", body, spec);
   } catch (const std::exception& error) {
-    refused = error.what();
-    std::fprintf(stderr, "%s: the shell failed: %s\n", what.c_str(), refused.c_str());
+    std::fprintf(stderr, "%s: the shell failed: %s\n", what.c_str(), error.what());
   }
-  if (!result && !all_open) {
-    // Unsolved (mitcad#3740): with an end kept, the geometry kernel's
-    // offset does not close the wall at the tips where the end meets the
-    // top and the bottom (Sharp and Rounded, and the cavity's closed
-    // offset alike). The shell refuses in words, without the faces' names,
-    // saying that a kept face meets another only at a point and to remove
-    // such faces too, the two faces painted (a kept end among them) and
-    // named in the detail; a shell that builds is checked in full below.
-    const std::string said = error_message(refused);
-    CHECK(!said.empty());
-    CHECK(said.find("F2") == std::string::npos && said.find("F3") == std::string::npos &&
-          said.find("F4") == std::string::npos && said.find("F5") == std::string::npos);
-    CHECK(said.find("meets another kept face only at a point") != std::string::npos);
-    CHECK(said.find("remove such faces too") != std::string::npos);
-    bool kept_end_painted = false;
-    for (const std::string& name : kept_names) {
-      kept_end_painted = kept_end_painted || refused.find(name) != std::string::npos;
-    }
-    CHECK(kept_end_painted);
-    std::printf("%s: refused (mitcad#3740, unsolved)\n", what.c_str());
-    return;
-  }
+  // Every case builds, Sharp (port patch 3740) and Rounded (port patch
+  // 5510) alike, with all four ends open as before.
+  std::printf("%s: %s\n", what.c_str(), all_open ? "all four open" : "ends kept");
   CHECK(result != nullptr);
   if (!result) {
     return;

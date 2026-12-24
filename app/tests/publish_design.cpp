@@ -48,6 +48,16 @@ void card() {
   CHECK(publishReviewText() == QStringLiteral("The project is made at once, with no review; Submit to Community "
                                               "Library sends a library to review first."));
   CHECK(!publishReviewText().contains(QLatin1Char('\n')));
+  // The parts of MitCad's libraries for subscribers (mitcad#6093): named,
+  // five at most, with their own licence.
+  CHECK(licensedPartsText({}).isEmpty());
+  CHECK(licensedPartsText({QStringLiteral("ISO 2338 M10x20")}) ==
+        QStringLiteral("This part keeps its own license, the MitCad Part Library Licence: ISO 2338 M10x20. The "
+                       "project's license does not cover it."));
+  const QString many = licensedPartsText({QStringLiteral("a"), QStringLiteral("b"), QStringLiteral("c"),
+                                          QStringLiteral("d"), QStringLiteral("e"), QStringLiteral("f"),
+                                          QStringLiteral("g")});
+  CHECK(many.contains(QStringLiteral("a, b, c, d, e and 2 more. The project's license does not cover them.")));
   // Where it goes: the group alone at its top, else the group and folder.
   CHECK(placeText(QStringLiteral("My public projects"), QString()) == QStringLiteral("My public projects"));
   CHECK(placeText(QStringLiteral("My public projects"), QStringLiteral("Garden")) ==
@@ -71,6 +81,27 @@ void command() {
   CHECK(sent.value(QStringLiteral("client")).toString() == QStringLiteral("MitCad 0.70"));
   CHECK(!sent.contains(QStringLiteral("source")));
   CHECK(!sent.contains(QStringLiteral("private")));
+  // No instructions for AI assistants unless chosen (mitcad#5776).
+  CHECK(!sent.contains(QStringLiteral("design_instructions")));
+  CHECK(!sent.contains(QStringLiteral("project_instructions")));
+  // Chosen: the design's as a flag, the project's as the text previewed;
+  // a false flag or an empty text sends nothing.
+  const QJsonObject chosen = mitcad::spaces::publishDesignCommand(
+      QStringLiteral("https://cloud.example.invalid"), QStringLiteral("root-1"), QStringLiteral("Bench"),
+      QStringLiteral("/home/ada/MitCad Cloud/Bench"), QString(), false,
+      QStringLiteral("/home/ada/Garden/parts/Bench.mitcad"), QString(),
+      QJsonObject{{QStringLiteral("design_instructions"), true},
+                  {QStringLiteral("project_instructions"), QStringLiteral("Use metric sizes.")}});
+  CHECK(chosen.value(QStringLiteral("design_instructions")).toBool());
+  CHECK(chosen.value(QStringLiteral("project_instructions")).toString() == QStringLiteral("Use metric sizes."));
+  const QJsonObject left = mitcad::spaces::publishDesignCommand(
+      QStringLiteral("https://cloud.example.invalid"), QStringLiteral("root-1"), QStringLiteral("Bench"),
+      QStringLiteral("/home/ada/MitCad Cloud/Bench"), QString(), false,
+      QStringLiteral("/home/ada/Garden/parts/Bench.mitcad"), QString(),
+      QJsonObject{{QStringLiteral("design_instructions"), false},
+                  {QStringLiteral("project_instructions"), QString()}});
+  CHECK(!left.contains(QStringLiteral("design_instructions")));
+  CHECK(!left.contains(QStringLiteral("project_instructions")));
   // A private group's: no license, private.
   const QJsonObject hidden = mitcad::spaces::publishDesignCommand(
       QStringLiteral("https://cloud.example.invalid"), QStringLiteral("root-1"), QStringLiteral("Bench"),

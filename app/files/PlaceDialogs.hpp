@@ -62,6 +62,7 @@ class QLabel;
 class QLineEdit;
 class QListWidget;
 class QPushButton;
+class QShowEvent;
 class QStackedWidget;
 class QTreeWidget;
 
@@ -195,9 +196,23 @@ public:
   void choose();
   std::optional<SaveAsPlacesChoice> choice() const { return m_choice; }
 
+  // The room the path field keeps after the proposed path, in average
+  // characters, when This computer first appears (mitcad#5899).
+  static constexpr int kPathRoom = 10;
+
+protected:
+  // Widened before it had a frame: on the first show the frame is kept on
+  // the screen too (mitcad#5899).
+  void showEvent(QShowEvent* event) override;
+
 private:
   void finish(const SaveAsPlacesChoice& choice);
   void updateState();
+  // The first time This computer appears: the window widened so the
+  // proposed path shows whole with kPathRoom characters to spare, within
+  // the screen's usable width. Once only: typing, switching places and the
+  // user's own resizing are left as they are.
+  void fitPathWidth();
 
   SaveAsPlacesOptions m_options;
   QStringList m_places;
@@ -206,6 +221,8 @@ private:
   QLineEdit* m_path = nullptr;
   QPushButton* m_accept = nullptr;
   std::optional<SaveAsPlacesChoice> m_choice;
+  bool m_pathFitted = false;
+  int m_fitWidth = 0; // widened while hidden, frame not yet known: the width fitPathWidth chose
 };
 
 std::optional<SaveAsPlacesChoice> askSaveAsPlace(QWidget* parent, const SaveAsPlacesOptions& options);

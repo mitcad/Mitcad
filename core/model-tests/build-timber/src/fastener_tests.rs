@@ -5,12 +5,13 @@
 //! too short, on the test library's timber parts.
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use serde_json::{Value, json};
 
-use mitcad_model::Document;
 use mitcad_model::ids::ComponentUid;
 use mitcad_model::testing::MockKernel;
+use mitcad_model::{Document, RecomputeMonitor};
 use mitcad_model_build::prelude::*;
 use mitcad_model_tests_support::test_library::{all_ok, command, design, part, place, query};
 
@@ -510,4 +511,156 @@ fn near_axis_shafts_need_an_explicit_parallel_seat_and_no_box_measurement() {
         fasteners.iter().all(|part| part["seating"].is_null()),
         "{fasteners:?}"
     );
+}
+
+/// The fasteners at each junction: their row and where they are.
+fn places(doc: &Document<MockKernel>) -> BTreeMap<String, Vec<(Value, [f64; 3])>> {
+    by_junction(doc)
+        .into_iter()
+        .map(|(junction, group)| {
+            let group = group
+                .iter()
+                .map(|f| {
+                    let c = f["component"].as_str().unwrap();
+                    (f["config"].clone(), at(doc, c).translation)
+                })
+                .collect();
+            (junction, group)
+        })
+        .collect()
+}
+
+/// mitcad#6088: a step per junction computed the whole design again for
+/// each, 45 times for a wall of 44 junctions.
+#[test]
+fn a_frames_fasteners_are_computed_once_however_many_junctions_it_has() {
+    let screws = json!({"fastener": part("wood-screw")});
+    let mut computed = Vec::new();
+    for (length, junctions) in [(1800.0, 8), (3600.0, 14)] {
+        let mut doc = design();
+        let before = doc.recompute_count();
+        let made = wall(&mut doc, length, screws.clone());
+        all_ok(&doc);
+        assert_eq!(made["fasteners"], junctions, "{made}");
+        assert_eq!(fasteners(&doc).len(), 2 * junctions);
+        computed.push(doc.recompute_count() - before);
+    }
+    // The members, then all their fasteners.
+    assert_eq!(computed, [2, 2]);
+    // They are where build_connect puts them one junction after another.
+    let mut doc = design();
+    wall(&mut doc, 1800.0, screws);
+    let together = places(&doc);
+    let mut doc = design();
+    wall(&mut doc, 1800.0, json!({}));
+    let junctions: Vec<String> = doc
+        .build_junctions(None)
+        .into_iter()
+        .map(|j| j.id)
+        .collect();
+    for junction in junctions {
+        command(
+            &mut doc,
+            json!({"cmd": "build_connect", "junction": junction, "part": part("wood-screw")}),
+        )
+        .unwrap_or_else(|e| panic!("{junction}: {e}"));
+    }
+    let single = places(&doc);
+    assert_eq!(
+        together.keys().collect::<Vec<_>>(),
+        single.keys().collect::<Vec<_>>()
+    );
+    for (junction, group) in &together {
+        let other = &single[junction];
+        assert_eq!(group.len(), other.len(), "{junction}");
+        for ((row, p), (other_row, q)) in group.iter().zip(other) {
+            assert_eq!(row, other_row, "{junction}");
+            assert!(
+                (0..3).all(|i| (p[i] - q[i]).abs() < 1e-6),
+                "{junction}: {p:?} {q:?}"
+            );
+        }
+    }
+}
+
+/// Runs `place` on a design `prepare` makes, cancelled a few evaluations
+/// before its end, which are its fasteners': nothing of it stays
+/// (mitcad#6088), and it can be placed after that.
+fn cancelled_among_the_fasteners(
+    prepare: impl Fn() -> Document<MockKernel>,
+    place: impl Fn(&mut Document<MockKernel>) -> Result<Value, String>,
+) {
+    let watch = |doc: &mut Document<MockKernel>| {
+        let monitor = Arc::new(RecomputeMonitor::new());
+        doc.set_monitor(Some(Arc::clone(&monitor)));
+        monitor
+    };
+    let mut doc = prepare();
+    let monitor = watch(&mut doc);
+    let whole = place(&mut doc).unwrap();
+    let evaluated = monitor.progress().evaluated;
+    let mut doc = prepare();
+    let (parts, depth) = (parts_of(&doc).len(), doc.undo_depth());
+    let label = doc.undo_label().map(str::to_owned);
+    let components = doc.assembly().components.len();
+    let monitor = watch(&mut doc);
+    monitor.cancel_after(evaluated - 4);
+    place(&mut doc).unwrap_err();
+    assert!(monitor.is_cancelled());
+    assert!(doc.monitor().is_some(), "the job's monitor stays");
+    assert_eq!(parts_of(&doc).len(), parts);
+    assert_eq!(doc.assembly().components.len(), components);
+    assert_eq!(doc.undo_depth(), depth);
+    assert_eq!(doc.undo_label().map(str::to_owned), label);
+    assert_eq!(doc.redo_label(), None);
+    doc.set_monitor(None);
+    let made = place(&mut doc).unwrap();
+    all_ok(&doc);
+    assert_eq!(made["fasteners"], whole["fasteners"], "{made}");
+    assert_eq!(doc.undo_depth(), depth + 1);
+}
+
+#[test]
+fn a_frame_cancelled_while_its_fasteners_are_computed_leaves_nothing() {
+    cancelled_among_the_fasteners(design, |doc| {
+        command(
+            doc,
+            json!({"cmd": "build_frame", "kind": "wall", "part": part("rows98"),
+                   "start": [0, 0, 0], "end": [1800, 0, 0], "height": 2400, "spacing": 600,
+                   "fastener": part("wood-screw")}),
+        )
+    });
+}
+
+#[test]
+fn a_spacing_set_cancelled_while_its_fasteners_are_computed_leaves_nothing() {
+    let beams = || {
+        let mut doc = design();
+        member(&mut doc, [0.0, 0.0, 0.0], [3000.0, 0.0, 0.0]);
+        member(&mut doc, [0.0, 2000.0, 0.0], [3000.0, 2000.0, 0.0]);
+        doc
+    };
+    cancelled_among_the_fasteners(beams, |doc| {
+        let beams = parts_of(doc);
+        let occurrence = |beam: &Value| {
+            doc.assembly()
+                .occurrences
+                .iter()
+                .find(|o| beam["component"] == json!(o.component))
+                .unwrap()
+                .uid
+        };
+        let (first, second) = (occurrence(&beams[0]), occurrence(&beams[1]));
+        let on = mount(doc, &beams[0], "face_yn");
+        let to = mount(doc, &beams[1], "face_yp");
+        command(
+            doc,
+            json!({"cmd": "build_place", "part": {"source": "S1"},
+                   "at": {"occurrence": first, "geometry": on},
+                   "rotate": "90 deg",
+                   "length": {"bind": {"occurrence": second, "geometry": to}},
+                   "spacing": {"mode": "centre", "distance": 600,
+                               "fastener": part("wood-screw"), "fastener_count": 2}}),
+        )
+    });
 }

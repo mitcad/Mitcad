@@ -28,7 +28,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde_json::{Value, json};
 
 use crate::build::LibrarySourceDef;
-use crate::configurations::{ConfigurationMove, Domain, DomainValue, OptionValue, RuleViolation};
+use crate::configurations::{
+    CLOSED_TABLE, ConfigurationMove, Configurations, Domain, DomainValue, OptionValue,
+    RuleViolation,
+};
 use crate::document::DocState;
 use crate::expr::{DEFAULT_DECIMALS, Expr, Unit, format_value, text_literal, value_to_expression};
 use crate::features::derived_part::DerivedPartDef;
@@ -132,6 +135,12 @@ pub struct ConfiguredSource {
 /// bound to the design's parameters) are never moved, the others may be.
 /// Its bound values (a feature suppressed by a condition, an appearance
 /// that follows a text) then follow the parameters.
+///
+/// The values choose a closed table's row as its name does (mitcad#6281):
+/// the row their combination is sets its other parameters too, but for
+/// those among the `values`. Without a `config` the values may name only
+/// some of the options: the only row that has them gives the others
+/// (`moves`).
 pub fn configure(
     source: &LibrarySourceDef,
     config: Option<&str>,
@@ -168,7 +177,31 @@ pub fn configure_state(
     }
     let broken_before = violations(&state)?;
     set_values(&mut state.parameters, label, values)?;
-    let (moves, broken) = cascade(&mut state, pinned)?;
+    // The row the values choose, with its parameter columns (mitcad#6281):
+    // before the cascade, whose rules may read them, and again for a row
+    // the cascade moved to.
+    let given = |name: &str| values.iter().any(|(n, _)| n == name);
+    let at = |e: String| format!("{label}: {e}");
+    let mut moves = Vec::new();
+    let chosen = values.iter().any(|(name, _)| table.is_row_option(name));
+    if chosen {
+        if config.is_none() {
+            let only = table.take_only_row(&mut state.parameters, &given);
+            moves.extend(only.map_err(at)?.iter().map(OptionMove::from));
+        }
+        table
+            .take_row_columns(&mut state.parameters, &given)
+            .map_err(at)?;
+    }
+    let (cascaded, mut broken) = cascade(&mut state, pinned)?;
+    if !cascaded.is_empty()
+        && table
+            .take_row_columns(&mut state.parameters, &given)
+            .map_err(at)?
+    {
+        broken = violations(&state)?;
+    }
+    moves.extend(cascaded);
     // The source's bindings follow its parameters (mitcad#800), as they do
     // in the design itself: a row that rounds a steel tube's inner corners
     // suppresses its sharp bore (mitcad#873).
@@ -183,6 +216,105 @@ pub fn configure_state(
         broken,
         broken_before,
     })
+}
+
+/// Whether the values a command gives a component go together
+/// (mitcad#6281): `configured` is its source with them, `given` the names
+/// of the parameters the command gives, `length` the parameter a part is
+/// cut to length by, which no row fixes. A value that no row of a closed
+/// table has with the others (the cascade moved it, or it is bound and
+/// left without a row), and a value of a parameter column that is not that
+/// of the row the given options choose, are refused in words that name the
+/// option. The moves of the open tables' rules, and of options the command
+/// does not give, are no fault.
+pub fn check_given(
+    label: &str,
+    configured: &ConfiguredSource,
+    given: &BTreeSet<String>,
+    length: Option<&str>,
+) -> Result<(), String> {
+    let table = &configured.state.configurations;
+    let parameters = &configured.state.parameters;
+    if !given.iter().any(|name| table.is_row_option(name)) {
+        return Ok(());
+    }
+    let at = |e: String| format!("{label}: {e}");
+    let moved = configured
+        .moves
+        .iter()
+        .find(|m| m.rule == CLOSED_TABLE && given.contains(&m.option));
+    if let Some(moved) = moved {
+        // The value as it was asked for.
+        let mut asked = parameters.clone();
+        if let Some(id) = asked.find(&moved.option) {
+            asked
+                .set_expression(id, &moved.from_expression)
+                .map_err(|e| format!("{label}: {e}"))?;
+        }
+        let why = table.no_row_text(&asked).map_err(at)?;
+        return Err(at(why.unwrap_or_else(|| moved.text.clone())));
+    }
+    let fixed = |name: &str| given.contains(name) && Some(name) != length;
+    let why = match table.no_row_text(parameters).map_err(at)? {
+        Some(why) => Some(why),
+        None => table.column_conflict(parameters, &fixed).map_err(at)?,
+    };
+    why.map_or(Ok(()), |why| Err(at(why)))
+}
+
+/// Which of a component's own constant values (`stored`, by name) a change
+/// of its options lets go, so that the new row's hold (mitcad#6281): in a
+/// closed table another row chosen by its name (`row`) gives its options
+/// and its parameter columns, and options `given` a value choose a row that
+/// gives its columns. A value the change gives, one bound to the design's
+/// parameters (not in `stored`), an open option and the part's cut
+/// `length` stay.
+pub fn released<'a>(
+    table: &Configurations,
+    stored: impl Iterator<Item = &'a str>,
+    given: &BTreeSet<String>,
+    row: bool,
+    length: Option<&str>,
+) -> BTreeSet<String> {
+    let chosen = given.iter().any(|name| table.is_row_option(name));
+    stored
+        .filter(|name| !given.contains(*name) && Some(*name) != length)
+        .filter(|name| {
+            (row && table.is_row_option(name)) || ((row || chosen) && table.is_row_column(name))
+        })
+        .map(str::to_owned)
+        .collect()
+}
+
+/// Whether a component can take the row `row` by its name (mitcad#6281):
+/// refused, naming the option, when one of its options `bound` to the
+/// design's parameters has another value than the row, so that the part
+/// would stay in the row that value chooses. `configured` is its source in
+/// the row with its values.
+pub fn check_row(
+    label: &str,
+    configured: &ConfiguredSource,
+    row: &str,
+    bound: &BTreeSet<String>,
+) -> Result<(), String> {
+    let table = &configured.state.configurations;
+    let parameters = &configured.state.parameters;
+    let Some(option) = bound.iter().find(|name| table.is_row_option(name)) else {
+        return Ok(());
+    };
+    match table.row(row) {
+        Some(wanted) if !table.row_matches(wanted, parameters) => Err(format!(
+            "{label}: {option} follows a parameter of this design, so the row {row} cannot be \
+             chosen: give {option} a value of its own, or change that parameter"
+        )),
+        _ => Ok(()),
+    }
+}
+
+/// The parameter a library component is cut to length by (its `build`
+/// block's `length`).
+pub fn length_parameter(build: Option<&Value>) -> Option<String> {
+    CutLength::of(build).map(|length| length.parameter)
 }
 
 /// The rules a design's parameters break now.
@@ -344,6 +476,9 @@ pub struct Combination {
     /// The row's own, if it has one.
     pub part_number: Option<String>,
     pub supplier_url: Option<String>,
+    /// The standard the row is named by (mitcad#949), one of its own; empty
+    /// when it names none.
+    pub standard: String,
 }
 
 /// The combination a configured source's state stands for: its row (the
@@ -369,6 +504,12 @@ pub fn combination(
         supplier_url: row.and_then(|r| r.supplier_url.clone()),
         ..Combination::default()
     };
+    // A row tagged with standards is named by one of them (mitcad#949).
+    let named = row
+        .zip(naming.rows)
+        .and_then(|(r, rows)| rows.get(&r.name))
+        .and_then(|r| r.named_standard(naming.chosen));
+    out.standard = named.unwrap_or_default().to_owned();
     if let Some(own) = row.and_then(|r| r.designation.clone()) {
         out.designation = own;
         return out;
@@ -388,11 +529,6 @@ pub fn combination(
         }
         pattern
     };
-    // A row tagged with standards is named by one of them (mitcad#949).
-    let named = row
-        .zip(naming.rows)
-        .and_then(|(r, rows)| rows.get(&r.name))
-        .and_then(|r| r.named_standard(naming.chosen));
     let (pattern, non_standard) =
         crate::library::standard_in_pattern(&pattern, naming.standard, named);
     let mut text = pattern

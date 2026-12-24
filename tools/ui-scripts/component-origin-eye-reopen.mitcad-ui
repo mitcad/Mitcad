@@ -1,0 +1,24 @@
+# SPDX-License-Identifier: MIT
+# The eye of an occurrence's Origin folder (mitcad#6001), the design that
+# component-origin.mitcad-ui saved with Root active and A:1's Origin
+# folder's eye on, opened again: A's origin drawn pale where A:1 places it
+# from the start, its eye on; a click on the eye hides it, one undo step.
+# Run by tools/ui-component-origin-test.sh (Linux, Floating and Docked).
+wait-idle
+command view.iso
+command view.fit
+wait-idle
+expect-ever '^Origins drawn by their eyes: A.s at O1, pale; .*xz origin [(]0[.]000000, 0[.]000000, 4[.]000000[)], normal [(]-0[.]707107, 0[.]707107, 0[.]000000[)]'
+expect-never '^Origin drawn: A'
+expect-ever '^Browser eye Root/A:1/Origin at '
+mark
+click-logged '^Browser eye Root/A:1/Origin at '
+wait-log '^Visibility Root/A:1/Origin: hidden$' 30
+wait-log '^Origins drawn by their eyes: none$' 30
+wait-idle
+mark
+command edit.undo
+wait-log '^Undo: Hide Origin of A:1$' 30
+wait-log '^Origins drawn by their eyes: A.s at O1, pale; ' 30
+wait-idle
+expect-never 'Recompute failed|TestDriver: FAIL'

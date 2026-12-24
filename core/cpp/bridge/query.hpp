@@ -19,6 +19,7 @@ struct FaceInfo;
 struct EdgeInfo;
 struct MassProperties;
 struct VertexMean;
+struct SecondMoments;
 struct BoundingBox;
 
 rust::Vec<FaceInfo> faces(const geometry::Shape& shape);
@@ -26,6 +27,7 @@ rust::Vec<EdgeInfo> edges(const geometry::Shape& shape);
 MassProperties mass_properties(const geometry::Shape& shape);
 MassProperties fixed_point_properties(const geometry::Shape& shape);
 double signed_volume_about(const geometry::Shape& shape, std::array<double, 3> at);
+SecondMoments second_moments(const geometry::Shape& shape);
 VertexMean vertex_mean(const geometry::Shape& shape);
 BoundingBox bounding_box(const geometry::Shape& shape);
 BoundingBox enclosing_box(const geometry::Shape& shape);

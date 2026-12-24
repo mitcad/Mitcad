@@ -1005,10 +1005,111 @@ pub(crate) fn moved_curve(t: &Transform, curve: &Curve3) -> Curve3 {
     }
 }
 
+/// What the geometry notes about an end of a rib's or a web's curves it
+/// could not continue (`rib.cpp`'s `stays`), as whole messages, so that each
+/// is a template of the model's messages as
+/// [`super::shell::GEOMETRY_NOTES`] are (mitcad#6141). A test checks that
+/// the geometry still says each of them.
+pub const GEOMETRY_NOTES: [&str; 9] = [
+    "the start of the rib's curves has no bodies to be continued to; it stays where it is drawn",
+    "the start of the rib's curves runs along the rib's direction there and cannot be continued; it stays where it is drawn",
+    "the start of the rib's curves meets no face of the bodies when continued along its curve; it stays where it is drawn",
+    "the end of the rib's curves has no bodies to be continued to; it stays where it is drawn",
+    "the end of the rib's curves runs along the rib's direction there and cannot be continued; it stays where it is drawn",
+    "the end of the rib's curves meets no face of the bodies when continued along its curve; it stays where it is drawn",
+    "an end of the web's curves has no bodies to be continued to; it stays where it is drawn",
+    "an end of the web's curves runs along the web's direction there and cannot be continued; it stays where it is drawn",
+    "an end of the web's curves meets no face of the bodies when continued along its curve; it stays where it is drawn",
+];
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::features::path::{conic_point, helix_point};
+
+    /// Each note listed is still the geometry's (mitcad#6141).
+    #[test]
+    fn the_listed_notes_are_the_geometrys() {
+        crate::test_support::assert_geometry_words(
+            include_str!("../../../../geometry/src/rib.cpp"),
+            &super::GEOMETRY_NOTES,
+            &[
+                &[
+                    "the ",
+                    "start",
+                    " of the rib's curves",
+                    " ",
+                    "has no bodies to be continued to",
+                    "; it stays where it is drawn",
+                ],
+                &[
+                    "the ",
+                    "start",
+                    " of the rib's curves",
+                    " ",
+                    "runs along the ",
+                    "rib",
+                    "'s direction there and cannot be continued",
+                    "; it stays where it is drawn",
+                ],
+                &[
+                    "the ",
+                    "start",
+                    " of the rib's curves",
+                    " ",
+                    "meets no face of the bodies when continued along its curve",
+                    "; it stays where it is drawn",
+                ],
+                &[
+                    "the ",
+                    "end",
+                    " of the rib's curves",
+                    " ",
+                    "has no bodies to be continued to",
+                    "; it stays where it is drawn",
+                ],
+                &[
+                    "the ",
+                    "end",
+                    " of the rib's curves",
+                    " ",
+                    "runs along the ",
+                    "rib",
+                    "'s direction there and cannot be continued",
+                    "; it stays where it is drawn",
+                ],
+                &[
+                    "the ",
+                    "end",
+                    " of the rib's curves",
+                    " ",
+                    "meets no face of the bodies when continued along its curve",
+                    "; it stays where it is drawn",
+                ],
+                &[
+                    "an end of the web's curves",
+                    " ",
+                    "has no bodies to be continued to",
+                    "; it stays where it is drawn",
+                ],
+                &[
+                    "an end of the web's curves",
+                    " ",
+                    "runs along the ",
+                    "web",
+                    "'s direction there and cannot be continued",
+                    "; it stays where it is drawn",
+                ],
+                &[
+                    "an end of the web's curves",
+                    " ",
+                    "meets no face of the bodies when continued along its curve",
+                    "; it stays where it is drawn",
+                ],
+            ],
+            &["rib", "web"],
+        );
+    }
 
     /// The mirror in the plane x = 30, tilted a little so that no axis
     /// lines up with a model axis.

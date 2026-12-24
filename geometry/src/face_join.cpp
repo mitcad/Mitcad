@@ -1747,9 +1747,8 @@ bool one_elementary_surface(const BRepAdaptor_Surface& a, const BRepAdaptor_Surf
 // between them; the distance from one plane to another changes linearly
 // over a plane, so it is largest at such a corner. Infinite for a face
 // without finite bounds.
-double plane_deviation_over_face(const TopoDS_Face& face, const BRepAdaptor_Surface& surface, const gp_Pln& other) {
-  Bnd_Box2d bounds;
-  BRepTools::AddUVBounds(face, bounds);
+double plane_deviation_over_bounds(const Bnd_Box2d& bounds, const BRepAdaptor_Surface& surface,
+                                   const gp_Pln& other) {
   if (bounds.IsVoid()) {
     return std::numeric_limits<double>::infinity();
   }
@@ -1768,6 +1767,19 @@ double plane_deviation_over_face(const TopoDS_Face& face, const BRepAdaptor_Surf
   return farthest;
 }
 
+// The face's bounds in its surface's parameters (plane_deviation_over_bounds
+// measures at their corners). Its every edge's curve on it is gone through:
+// a caller that asks it for many edges of one face keeps it (mitcad#5889).
+Bnd_Box2d uv_bounds(const TopoDS_Face& face) {
+  Bnd_Box2d bounds;
+  BRepTools::AddUVBounds(face, bounds);
+  return bounds;
+}
+
+double plane_deviation_over_face(const TopoDS_Face& face, const BRepAdaptor_Surface& surface, const gp_Pln& other) {
+  return plane_deviation_over_bounds(uv_bounds(face), surface, other);
+}
+
 // (mitcad#5727) Whether two faces on planes lie on one plane: each face,
 // over its bounds, within kOneSurface of the other's plane
 // (plane_deviation_over_face). Coplanarity of two plane faces is judged by
@@ -1775,14 +1787,15 @@ double plane_deviation_over_face(const TopoDS_Face& face, const BRepAdaptor_Surf
 // limit is too strict for small faces and too loose for large ones. The
 // side of an extrusion whose sketch's solve turned it 1.2e-8 rad lies
 // within 1e-7 mm of the plane of the face beside it over both faces, where
-// the file has one face.
-bool one_plane_over_faces(const TopoDS_Face& fa, const BRepAdaptor_Surface& sa, const TopoDS_Face& fb,
+// the file has one face. Each face given by its bounds in its plane's
+// parameters (uv_bounds), which the caller keeps (mitcad#5889).
+bool one_plane_over_faces(const Bnd_Box2d& ba, const BRepAdaptor_Surface& sa, const Bnd_Box2d& bb,
                           const BRepAdaptor_Surface& sb) {
   if (sa.GetType() != GeomAbs_Plane || sb.GetType() != GeomAbs_Plane) {
     return false;
   }
-  return plane_deviation_over_face(fa, sa, sb.Plane()) < kOneSurface &&
-         plane_deviation_over_face(fb, sb, sa.Plane()) < kOneSurface;
+  return plane_deviation_over_bounds(ba, sa, sb.Plane()) < kOneSurface &&
+         plane_deviation_over_bounds(bb, sb, sa.Plane()) < kOneSurface;
 }
 
 // Whether an edge on a rounding's surface runs along the rounding, not
@@ -3077,6 +3090,20 @@ std::vector<SurfaceGroup> same_surface_groups(const Shape& body, const ShapeMap*
     }
     return *s;
   };
+  // (mitcad#5889) Each planar face's bounds in its plane's parameters,
+  // measured once: every edge between two planar faces asks both faces'
+  // (plane_deviation_over_bounds), and measuring them goes through all the
+  // face's edges. A plate with the outline set of a dense nested drawing
+  // raised on it (28 622 faces, its top face round all of the drawing's
+  // regions) took 150 s here when each edge measured them anew.
+  std::vector<std::optional<Bnd_Box2d>> bounds(count);
+  const auto bounds_of = [&](int f) -> const Bnd_Box2d& {
+    std::optional<Bnd_Box2d>& b = bounds[static_cast<std::size_t>(f)];
+    if (!b) {
+      b = uv_bounds(body.face(f));
+    }
+    return *b;
+  };
   std::vector<int> parent(count);
   for (std::size_t i = 0; i < count; ++i) {
     parent[i] = static_cast<int>(i);
@@ -3196,6 +3223,46 @@ std::vector<SurfaceGroup> same_surface_groups(const Shape& body, const ShapeMap*
     }
     return false;
   };
+  // (mitcad#6284) No change of the contact at `vertex` of the edge between
+  // the pieces `a` and `b` where, of the two other faces there, `p` is the
+  // face the rounding touches (as above) and `q`, which the rounding meets
+  // at an angle there, is the face it runs beside on both pieces: at the
+  // edge's other end both pieces have an edge with `q`. The rounding does
+  // not pass onto `q` there: it leaves `p`, and `q` comes round its end and
+  // cuts it. A handle's groove whose floor is narrower than the ball: the
+  // floor's rounding rolls on the floor's rim, the edge with the handle's
+  // side, from tip to tip; past the groove's lips the side cuts it on the
+  // wall's side too. The file has one face there (13.04 mm2).
+  const auto cut_by_the_face_beside = [&](const TopoDS_Edge& edge, int a, int b, int p, int q,
+                                           const TopoDS_Vertex& vertex) {
+    const TopoDS_Vertex first = TopExp::FirstVertex(edge);
+    const TopoDS_Vertex other = first.IsSame(vertex) ? TopExp::LastVertex(edge) : first;
+    if (other.IsNull() || other.IsSame(vertex)) {
+      return false;
+    }
+    const std::optional<gp_Dir> na = normal_at_vertex(body.face(a), vertex);
+    const std::optional<gp_Dir> np = normal_at_vertex(body.face(p), vertex);
+    const std::optional<gp_Dir> nq = normal_at_vertex(body.face(q), vertex);
+    if (!na || !np || !nq || na->Angle(*np) > kTouching || na->Angle(*nq) <= kTouching) {
+      return false;
+    }
+    const auto beside_at_the_other_end = [&](int piece) {
+      for (TopExp_Explorer x(body.face(piece), TopAbs_EDGE); x.More(); x.Next()) {
+        const TopoDS_Edge& e = TopoDS::Edge(x.Current());
+        if (BRep_Tool::Degenerated(e) || !edge_faces.Contains(e) ||
+            (!TopExp::FirstVertex(e).IsSame(other) && !TopExp::LastVertex(e).IsSame(other))) {
+          continue;
+        }
+        for (const TopoDS_Shape& face : edge_faces.FindFromKey(e)) {
+          if (face.IsSame(body.face(q))) {
+            return true;
+          }
+        }
+      }
+      return false;
+    };
+    return beside_at_the_other_end(a) && beside_at_the_other_end(b);
+  };
   // (`why`, under the import's trace: the two other faces.)
   const auto contact_changes_face = [&](const TopoDS_Edge& edge, int a, int b, std::string* why) {
     if (!vertex_faces) {
@@ -3234,6 +3301,18 @@ std::vector<SurfaceGroup> same_surface_groups(const Shape& body, const ShapeMap*
                              "geometry: pieces of one rounding: no change of its contact at a vertex where %s %s "
                              "goes on tangentially from the rounding's own face %s (mitcad#5070): %s | %s\n",
                              kind_name(surface_of(on).GetType()), first_name(body, on).c_str(), from.c_str(),
+                             first_name(body, a).c_str(), first_name(body, b).c_str());
+              }
+              continue;
+            }
+            const bool cut_by_q = cut_by_the_face_beside(edge, a, b, others[p], others[q], vertex);
+            if (cut_by_q || cut_by_the_face_beside(edge, a, b, others[q], others[p], vertex)) {
+              if (import_trace_on()) {
+                const int by = cut_by_q ? others[q] : others[p];
+                std::fprintf(stderr,
+                             "geometry: pieces of one rounding: no change of its contact at a vertex where %s %s, "
+                             "which it runs beside on both pieces, cuts it (mitcad#6284): %s | %s\n",
+                             kind_name(surface_of(by).GetType()), first_name(body, by).c_str(),
                              first_name(body, a).c_str(), first_name(body, b).c_str());
               }
               continue;
@@ -3296,11 +3375,12 @@ std::vector<SurfaceGroup> same_surface_groups(const Shape& body, const ShapeMap*
       continue;
     }
     // (Two planes: one where each face lies within kOneSurface of the
-    // other's plane over its bounds, one_plane_over_faces, mitcad#5727.)
+    // other's plane over its bounds, one_plane_over_faces, mitcad#5727,
+    // each face's bounds kept, bounds_of.)
     const bool plane_pair =
         surface_of(a).GetType() == GeomAbs_Plane && surface_of(b).GetType() == GeomAbs_Plane;
     const bool elementary_pair = plane_pair
-                                     ? one_plane_over_faces(fa, surface_of(a), fb, surface_of(b))
+                                     ? one_plane_over_faces(bounds_of(a), surface_of(a), bounds_of(b), surface_of(b))
                                      : elementary(surface_of(a).GetType()) &&
                                            one_elementary_surface(surface_of(a), surface_of(b));
     // (mitcad#5840) Sides of two sketch curves (sides_of_two_sketch_curves)
@@ -5357,11 +5437,82 @@ std::string group_names(const Shape& body, const SurfaceGroup& group) {
   return names;
 }
 
+// Whether `edge`, closed on the torus face `forward`, is a seam of it the
+// long way round the axis, where the tube closes: one v along the edge, its
+// two curves on the face a turn of the tube apart. Every torus face that
+// goes all round its tube has one beside the seam round the tube.
+bool closes_the_tube(const TopoDS_Edge& edge, const TopoDS_Face& forward) {
+  if (BRepAdaptor_Surface(forward, false).GetType() != GeomAbs_Torus) {
+    return false;
+  }
+  double f = 0.0, l = 0.0, other_f = 0.0, other_l = 0.0;
+  const occ::handle<Geom2d_Curve> one = BRep_Tool::CurveOnSurface(edge, forward, f, l);
+  const occ::handle<Geom2d_Curve> other =
+      BRep_Tool::CurveOnSurface(TopoDS::Edge(edge.Reversed()), forward, other_f, other_l);
+  if (one.IsNull() || other.IsNull()) {
+    return false;
+  }
+  const double v = one->Value(f).Y();
+  for (const double t : {0.0, 0.5, 1.0}) {
+    const double at = f + t * (l - f);
+    if (std::abs(one->Value(at).Y() - v) > 1.0e-9 ||
+        std::abs(std::abs(other->Value(at).Y() - v) - kTurn) > 1.0e-9) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// Whether a torus face closed both ways, round the axis and round its tube
+// (closes_the_tube), has a seam elsewhere than where its surface closes (u
+// or v a whole number of turns). OCCT's healing gives a torus face it
+// finds without an outer boundary (ShapeFix_Face::FixAddNaturalBound) seams
+// opposite the face's holes, the one round the tube an approximated curve up
+// to 1e-5 mm off the torus. The checker passes the face, but the booleans
+// missed sections crossing such a seam at a shallow angle (mitcad#6097;
+// OCCT's own fault is port patch 6103's), and the exact seams of the pieces
+// are the better ones. Not a band of a torus between two rims (a rounded
+// rim's quarter tube): its one seam runs round the tube at one u, which the
+// healing (ShapeFix_Face::FixMissingSeam) puts at the rims' vertex nearest
+// u = 0 so as to split no edge, seldom at u = 0 itself. Refused for that,
+// the band kept the cut its pieces were joined at as a slanted seam, and
+// the next cut beside it left the face's outline open (mitcad#5992: the
+// second of four roundings beside a ring, each ended on its end planes).
+bool seam_off_the_torus_seams(const TopoDS_Face& face) {
+  if (BRepAdaptor_Surface(face, false).GetType() != GeomAbs_Torus) {
+    return false;
+  }
+  const TopoDS_Face forward = TopoDS::Face(face.Oriented(TopAbs_FORWARD));
+  const auto off = [](double parameter) {
+    return std::abs(parameter - kTurn * std::round(parameter / kTurn)) > 1.0e-9;
+  };
+  bool round_the_tube = false;
+  bool any_off = false;
+  for (TopExp_Explorer x(forward, TopAbs_EDGE); x.More(); x.Next()) {
+    const TopoDS_Edge& edge = TopoDS::Edge(x.Current());
+    if (BRep_Tool::Degenerated(edge) || !BRep_Tool::IsClosed(edge, forward)) {
+      continue;
+    }
+    double f = 0.0, l = 0.0;
+    const occ::handle<Geom2d_Curve> curve = BRep_Tool::CurveOnSurface(edge, forward, f, l);
+    if (curve.IsNull()) {
+      continue;
+    }
+    const gp_Pnt2d at = curve->Value(0.5 * (f + l));
+    const bool tube = closes_the_tube(edge, forward);
+    round_the_tube = round_the_tube || tube;
+    any_off = any_off || off(tube ? at.Y() : at.X());
+  }
+  return round_the_tube && any_off;
+}
+
 // Whether a face closed round its surface's axis (a cylinder, cone, sphere
 // or torus) has its seam at more than one angle, or holds on both of its
 // sides an edge that is no seam line: pieces with their seams at other
 // angles joined (OCCT's merge keeps each piece's seam), the rim between the
-// seams left between them as an edge.
+// seams left between them as an edge. A torus' other seam, where its tube
+// closes (closes_the_tube), is none of that: a ring joined with a collar
+// was made anew without its seams for it (mitcad#6097).
 bool seam_in_pieces(const TopoDS_Face& face) {
   const GeomAbs_SurfaceType type = BRepAdaptor_Surface(face, false).GetType();
   if (type != GeomAbs_Cylinder && type != GeomAbs_Cone && type != GeomAbs_Sphere && type != GeomAbs_Torus) {
@@ -5371,7 +5522,7 @@ bool seam_in_pieces(const TopoDS_Face& face) {
   std::optional<double> angle;
   for (TopExp_Explorer x(forward, TopAbs_EDGE); x.More(); x.Next()) {
     const TopoDS_Edge& edge = TopoDS::Edge(x.Current());
-    if (BRep_Tool::Degenerated(edge) || !BRep_Tool::IsClosed(edge, forward)) {
+    if (BRep_Tool::Degenerated(edge) || !BRep_Tool::IsClosed(edge, forward) || closes_the_tube(edge, forward)) {
       continue;
     }
     double f = 0.0, l = 0.0;
@@ -5449,7 +5600,14 @@ ShapePtr with_single_seams(const ShapePtr& body, const ShapeMap* unchanged = nul
       ShapeFix_Face fix(bare);
       fix.SetContext(context);
       fix.Perform();
-      const TopoDS_Face fixed = fix.Face();
+      // (The result as the context holds it, which is what the body gets:
+      // fix.Face() is still the face without the outer boundary the healing
+      // gave a torus, so its seams were not looked at below, mitcad#6097.)
+      const TopoDS_Shape healed = fix.Result();
+      if (healed.IsNull() || healed.ShapeType() != TopAbs_FACE) {
+        continue;
+      }
+      const TopoDS_Face fixed = TopoDS::Face(healed);
       // (The rims' edges the healing split, their ranges and parameters
       // as their curves have them.)
       for (TopExp_Explorer y(fixed, TopAbs_EDGE); y.More(); y.Next()) {
@@ -5464,7 +5622,14 @@ ShapePtr with_single_seams(const ShapePtr& body, const ShapeMap* unchanged = nul
       for (TopExp_Explorer x(fixed, TopAbs_FACE); x.More(); x.Next()) {
         ++count;
       }
-      if (fixed.IsNull() || count != 1 || seam_in_pieces(fixed)) {
+      const bool in_pieces = count == 1 && seam_in_pieces(fixed);
+      if (count != 1 || in_pieces || seam_off_the_torus_seams(fixed)) {
+        if (import_trace_on()) {
+          std::fprintf(stderr, "geometry: a face's seam in pieces stays: made anew it %s\n",
+                       count != 1  ? "is not one face"
+                       : in_pieces ? "has its seam in pieces still"
+                                   : "has its seams off the torus's own");
+        }
         continue;
       }
       context->Replace(forward, fixed);
@@ -5542,6 +5707,16 @@ ShapePtr reshaped(const Shape& body, const Shape& own, const occ::handle<ShapeBu
   ShapeMap unchanged;
   curves_before.add_kept(unchanged);
   if (result.IsNull() || !is_valid_where_changed(result, unchanged)) {
+    // (mitcad#6194: what the checker found, and at which stage first.)
+    if (import_trace_on()) {
+      const std::pair<const char*, TopoDS_Shape> stages[] = {
+          {"replaced", applied}, {"healed", healed}, {"rims joined", result}};
+      for (const auto& [stage, shape] : stages) {
+        const std::optional<CheckFinding> finding = shape.IsNull() ? std::nullopt : check_finding(shape);
+        std::fprintf(stderr, "geometry: faces made anew, %s: %s\n", stage,
+                     shape.IsNull() ? "no shape" : (finding ? finding->text.c_str() : "valid"));
+      }
+    }
     return nullptr;
   }
   FaceNamer namer(result);
@@ -5913,10 +6088,13 @@ ShapePtr band_joined(const Shape& body, const std::vector<int>& group, std::stri
     ShapeFix_Face fix(bare);
     fix.SetContext(context);
     fix.Perform();
-    // (One face: not split by the healing.)
+    // (One face: not split by the healing. The result as the context holds
+    // it, which is what the body gets: fix.Face() is still the face from
+    // before the healing gives a torus without an outer boundary its natural
+    // one, so the checks below looked at another face, mitcad#6103.)
     const TopoDS_Shape result = fix.Result();
     if (!result.IsNull() && result.ShapeType() == TopAbs_FACE) {
-      fixed = fix.Face();
+      fixed = TopoDS::Face(result);
     }
     for (TopExp_Explorer y(fixed, TopAbs_EDGE); y.More(); y.Next()) {
       const TopoDS_Edge& edge = TopoDS::Edge(y.Current());
@@ -6101,6 +6279,123 @@ ShapePtr join_same_surfaces_near(const ShapePtr& body, const ShapeMap& kept, Joi
   const ShapePtr joined = joined_on_surfaces(body, &kept, counts);
   const ShapePtr banded = joined_bands(joined, joined == body ? &kept : nullptr);
   return with_single_seams(banded, banded == body ? &kept : nullptr, counts != nullptr ? &counts->seams : nullptr);
+}
+
+namespace {
+
+// joined_on_surfaces for a compound whose parts share nothing: the join on
+// the parts that hold faces to join, put back among the others as they
+// were (join_same_surfaces_of_parts). Null where the body is no such
+// compound, every part has faces to join, or the join did not give each
+// part back in its place: the join over the whole body then.
+ShapePtr joined_on_surfaces_of_parts(const ShapePtr& body) {
+  if (body->occt().ShapeType() != TopAbs_COMPOUND || body->has_open_edge_names()) {
+    return nullptr;
+  }
+  std::vector<TopoDS_Shape> parts;
+  // Each face's part.
+  std::vector<std::size_t> part_of(static_cast<std::size_t>(body->face_count()), 0);
+  ShapeMap earlier;
+  for (TopoDS_Iterator it(body->occt()); it.More(); it.Next()) {
+    ShapeMap vertices;
+    TopExp::MapShapes(it.Value(), TopAbs_VERTEX, vertices);
+    if (vertices.IsEmpty()) {
+      return nullptr;
+    }
+    for (int i = 1; i <= vertices.Extent(); ++i) {
+      if (earlier.Contains(vertices(i))) {
+        return nullptr;
+      }
+    }
+    for (int i = 1; i <= vertices.Extent(); ++i) {
+      earlier.Add(vertices(i));
+    }
+    for (TopExp_Explorer face(it.Value(), TopAbs_FACE); face.More(); face.Next()) {
+      const int f = body->face_index(face.Current());
+      if (f < 0) {
+        return nullptr;
+      }
+      part_of[static_cast<std::size_t>(f)] = parts.size();
+    }
+    parts.push_back(it.Value());
+  }
+  const std::vector<SurfaceGroup> groups = same_surface_groups(*body);
+  if (groups.empty()) {
+    return body;
+  }
+  std::vector<char> holds(parts.size(), 0);
+  for (const SurfaceGroup& group : groups) {
+    for (const int f : group.faces) {
+      holds[part_of[static_cast<std::size_t>(f)]] = 1;
+    }
+  }
+  if (std::find(holds.begin(), holds.end(), char{0}) == holds.end()) {
+    return nullptr;
+  }
+  BRep_Builder builder;
+  TopoDS_Compound some;
+  builder.MakeCompound(some);
+  for (std::size_t p = 0; p < parts.size(); ++p) {
+    if (holds[p] != 0) {
+      builder.Add(some, parts[p]);
+    }
+  }
+  std::vector<Shape::NamedFace> some_names;
+  std::vector<Shape::NamedFace> names;
+  for (int f = 0; f < body->face_count(); ++f) {
+    (holds[part_of[static_cast<std::size_t>(f)]] != 0 ? some_names : names)
+        .push_back({body->face(f), body->face_names(f)});
+  }
+  const ShapePtr holding = std::make_shared<Shape>(some, some_names);
+  holding->set_unified(body->unified());
+  holding->copy_notes(*body);
+  if (body->checked_valid().value_or(false)) {
+    holding->set_checked_valid(true);
+  }
+  const ShapePtr joined = joined_on_surfaces(holding);
+  if (joined == holding) {
+    return body;
+  }
+  if (joined->occt().ShapeType() != TopAbs_COMPOUND) {
+    return nullptr;
+  }
+  TopoDS_Compound all;
+  builder.MakeCompound(all);
+  TopoDS_Iterator made(joined->occt());
+  for (std::size_t p = 0; p < parts.size(); ++p) {
+    if (holds[p] == 0) {
+      builder.Add(all, parts[p]);
+      continue;
+    }
+    if (!made.More() || made.Value().ShapeType() != parts[p].ShapeType()) {
+      return nullptr;
+    }
+    builder.Add(all, made.Value());
+    made.Next();
+  }
+  if (made.More()) {
+    return nullptr;
+  }
+  for (int f = 0; f < joined->face_count(); ++f) {
+    names.push_back({joined->face(f), joined->face_names(f)});
+  }
+  const ShapePtr result = std::make_shared<Shape>(all, names);
+  result->set_unified(joined->unified());
+  result->copy_notes(*joined);
+  if (joined->checked_valid().value_or(false)) {
+    result->set_checked_valid(true);
+  }
+  return result;
+}
+
+} // namespace
+
+ShapePtr join_same_surfaces_of_parts(const ShapePtr& body) {
+  if (!body || body->face_count() < 2) {
+    return body;
+  }
+  const ShapePtr joined = joined_on_surfaces_of_parts(body);
+  return joined ? with_single_seams(joined_bands(joined, nullptr)) : join_same_surfaces(body);
 }
 
 namespace {
@@ -6426,6 +6721,52 @@ bool stacked_along_circles(const Shape& body, const std::vector<int>& group) {
   return true;
 }
 
+// (mitcad#6194) Whether the faces `group` of `body`, on one cylinder, are
+// the sectors of one ring round it: every edge of theirs is a line of the
+// cylinder or an arc of one of the same two circles round its axis, and
+// their turns make one whole turn. (A disc's side joined to a body beside
+// it, split along the line where the body's face ends and along the
+// cylinder's own seam, where the file has one face. The cut of a helix has
+// other edges and is no such ring.)
+bool ring_of_sectors(const Shape& body, const std::vector<int>& group) {
+  const gp_Ax1 axis = BRepAdaptor_Surface(body.face(group.front()), false).Cylinder().Axis();
+  const gp_Vec along(axis.Direction());
+  double turns = 0.0;
+  std::vector<double> heights;
+  for (const int f : group) {
+    const TopoDS_Face& face = body.face(f);
+    const double turn = turn_of(face).first;
+    if (turn > kTurn - 1.0e-4) {
+      return false;
+    }
+    turns += turn;
+    for (TopExp_Explorer x(face, TopAbs_EDGE); x.More(); x.Next()) {
+      const TopoDS_Edge& edge = TopoDS::Edge(x.Current());
+      if (BRep_Tool::Degenerated(edge)) {
+        return false;
+      }
+      const BRepAdaptor_Curve curve(edge);
+      if (curve.GetType() == GeomAbs_Line) {
+        if (!curve.Line().Direction().IsParallel(axis.Direction(), kOneSurfaceAngle)) {
+          return false;
+        }
+        continue;
+      }
+      if (curve.GetType() != GeomAbs_Circle ||
+          !curve.Circle().Axis().Direction().IsParallel(axis.Direction(), kOneSurfaceAngle)) {
+        return false;
+      }
+      const double reach = 2.0 * std::max(BRep_Tool::Tolerance(edge), kOneSurface);
+      const double height = gp_Vec(axis.Location(), curve.Circle().Location()).Dot(along);
+      if (std::none_of(heights.begin(), heights.end(),
+                       [height, reach](double h) { return std::abs(h - height) <= reach; })) {
+        heights.push_back(height);
+      }
+    }
+  }
+  return heights.size() == 2 && std::abs(turns - kTurn) < 1.0e-4;
+}
+
 ShapePtr joined_on_surfaces(const ShapePtr& body, const ShapeMap* kept, JoinNearCounts* counts) {
   if (!body || body->face_count() < 2) {
     return body;
@@ -6544,12 +6885,13 @@ ShapePtr joined_on_surfaces(const ShapePtr& body, const ShapeMap* kept, JoinNear
         continue;
       }
       // (mitcad#5644) Stacked along whole circles: each edge two of the
-      // pieces share lies at one height along the axis.
-      if (!stacked_along_circles(*body, faces)) {
+      // pieces share lies at one height along the axis. Or the sectors of
+      // one ring (mitcad#6194).
+      if (!stacked_along_circles(*body, faces) && !ring_of_sectors(*body, faces)) {
         if (import_trace_on()) {
           std::fprintf(stderr,
                        "geometry: %zu faces closed round one cylinder, left apart by the merge, left apart: they "
-                       "meet along edges that are no circles round the axis: %s\n",
+                       "meet along edges that are no circles round the axis and are no sectors of one ring: %s\n",
                        faces.size(), group_names(*body, groups[g]).c_str());
         }
         continue;

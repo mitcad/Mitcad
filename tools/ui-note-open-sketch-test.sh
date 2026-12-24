@@ -165,7 +165,7 @@ clicked=$(ui_sketch_at $CLICK) || ui_failed_within "$clicked"
 near "$preview" "$clicked" 7 || ui_fail "the preview's arrow at $preview, not where the line was right-clicked ($clicked)"
 echo "ok   the preview's arrow where the line was right-clicked"
 ui_mark
-ui_step "add (Enter)"                    ui_key Return
+ui_step "add (Ctrl+Enter)"               ui_key ctrl+Return
 ui_expect_new "Annotation kept: Note1" "the note added"
 ui_expect_new "Done Add Annotation…" "the panel closed"
 no_new "Sketch finished" "the sketch still open after Add"

@@ -20,16 +20,26 @@ inline QString featurePresentation(const DocumentSnapshot::Feature& feature,
   // The key value's line (mitcad#1235), before the sizes; not counted in
   // their three places.
   QString key;
+  // A planar sketch is edited in sketch mode, not by a command's panel: no
+  // panel loads its values, and its whole definition (a dense drawing's
+  // 50 192 entities) is not read for its summary (mitcad#5910). Read again
+  // should a command come to edit sketches.
+  const bool noPanel =
+      feature.type == QLatin1String("sketch") &&
+      registry.editorOf(QJsonObject{{QStringLiteral("type"), feature.type}, {QStringLiteral("uid"), feature.uid}}) ==
+          nullptr;
   try {
-    // Brief (mitcad#5495): a sketch's definition without what it draws,
-    // which no editor here loads (a dense drawing's tens of thousands of
-    // items were written out and read again for each card and tooltip);
-    // any other feature's whole. The same read as sketchPlaneLine's, so
-    // that a card's memo answers both.
-    QJsonObject definition = model.queryObject({{QStringLiteral("query"), QStringLiteral("feature")},
-                                                {QStringLiteral("uid"), feature.uid},
-                                                {QStringLiteral("brief"), true}})
-                                 .value(QStringLiteral("def")).toObject();
+    // A sketch has no editor here (mitcad#5910): nothing is read for it. Any other
+    // feature's definition is read whole; a sketch that does have an editor gets
+    // it brief (mitcad#5495): without what it draws, which no editor here loads
+    // (a dense drawing's tens of thousands of items were written out and read
+    // again for each card and tooltip).
+    QJsonObject definition = noPanel ? QJsonObject()
+                                     : model.queryObject({{QStringLiteral("query"), QStringLiteral("feature")},
+                                                          {QStringLiteral("uid"), feature.uid},
+                                                          {QStringLiteral("brief"), true}})
+                                           .value(QStringLiteral("def"))
+                                           .toObject();
     // With its uid, for a command that edits the features it made
     // (CommandDef::editsMade, mitcad#4533).
     definition.insert(QStringLiteral("uid"), feature.uid);

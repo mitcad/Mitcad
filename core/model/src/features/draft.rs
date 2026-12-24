@@ -58,6 +58,18 @@
 //! fixed edges the plane may be left out, the pull direction then needed.
 //! Without `pull`, the plane's normal, as before.
 //!
+//! With `move_parting_line` (mitcad#5972: the command's Move Parting Line)
+//! the faces of each side do not turn about the plane but about the plane
+//! parallel to it through their farthest point along that side's pull
+//! direction, measured over all the side's drafted faces together: they
+//! keep their size at that far end and lean out towards the plane by the
+//! angle, so the part keeps its outside size and grows towards the plane.
+//! One-sided, about the faces' far end along the pull direction; with
+//! `symmetric` or `angle2` each side about its own far end, and where the
+//! sides grow by different amounts they meet at the plane with a step face
+//! lying in it, `<draft>:step`. Only about a plane: not with `fixed_edges`
+//! (they are the faces' hinges) nor `parting_edges`.
+//!
 //! The faces keep their names; split pieces get `#k`.
 
 use serde::{Deserialize, Serialize};
@@ -125,6 +137,11 @@ pub struct DraftDef<P = ParamId> {
     /// the plane's normal.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pull: Option<GeomRef>,
+    /// Each side's faces turn about the plane through their far end along
+    /// the pull direction instead of the plane (mitcad#5972, see the
+    /// module); about a plane only.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub move_parting_line: bool,
 }
 
 fn yes() -> bool {
@@ -154,6 +171,7 @@ impl<P> DraftDef<P> {
             parting_edges: clone,
             other_side: copy,
             pull: clone,
+            move_parting_line: copy,
         }
     }
 
@@ -202,6 +220,15 @@ impl FeatureInfo for DraftDef {
         // (mitcad#4618).
         if !self.from_parting_line() || !self.faces.is_empty() {
             check_faces(ctx, &self.faces, "faces to draft")?;
+        }
+        // Move Parting Line (mitcad#5972) moves the hinge off the plane:
+        // fixed edges are the faces' own hinges, and a parting line has no
+        // single far end.
+        if self.move_parting_line && self.from_parting_line() {
+            return Err(MOVE_NOT_FROM_PARTING_LINE.to_owned());
+        }
+        if self.move_parting_line && !self.fixed_edges.is_empty() {
+            return Err(MOVE_NOT_ABOUT_FIXED_EDGES.to_owned());
         }
         if self.from_parting_line() {
             // The pull direction: `pull`, or else the plane, which may be a
@@ -529,6 +556,7 @@ impl DraftDef {
             parting_edges: &self.parting_edges,
             other_side: self.other_side,
             pull,
+            move_parting_line: self.move_parting_line,
         };
         ctx.kernel
             .draft(feature, shape, &spec)
@@ -538,6 +566,12 @@ impl DraftDef {
 
 /// What a draft without a fixed plane lacks.
 const NO_DIRECTION: &str = "a draft about fixed edges needs a fixed plane or a pull direction";
+
+/// Move Parting Line with a parting line or fixed edges (mitcad#5972).
+const MOVE_NOT_FROM_PARTING_LINE: &str =
+    "a draft from a parting line cannot move the parting line; draft about a plane to move it";
+const MOVE_NOT_ABOUT_FIXED_EDGES: &str =
+    "a draft about fixed edges turns its faces about those edges and cannot move the parting line";
 
 /// A draft's fixed plane, `(origin, normal)` with the normal its pull
 /// direction before `flip`, and the pull direction of its own, for its
@@ -586,6 +620,7 @@ impl<K: Kernel> Evaluate<K> for DraftDef {
             parting_edges: &parting_edges,
             other_side: self.other_side,
             pull,
+            move_parting_line: self.move_parting_line,
         };
         let drafted = ctx
             .kernel

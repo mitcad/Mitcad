@@ -145,6 +145,16 @@ void polygonTests() {
     }
   }
   CHECK(outward);
+  // A point repeated, inside the outline and closing it, makes no side:
+  // the same L, every vertex with a normal.
+  const SolidPart repeated =
+      mitcad::cam::extrudedPart({{0, 0}, {0, 2}, {0, 2}, {1, 2}, {1, 1}, {2, 1}, {2, 0}, {0, 0}, {0, 0}}, 1.0);
+  CHECK(repeated.triangleCount() == l.triangleCount());
+  bool normals = !repeated.normals.empty();
+  for (std::size_t k = 0; k + 2 < repeated.normals.size(); k += 3) {
+    normals = normals && std::hypot(repeated.normals[k], repeated.normals[k + 1], repeated.normals[k + 2]) > 0.99f;
+  }
+  CHECK(normals);
 }
 
 void ownHolderTests() {

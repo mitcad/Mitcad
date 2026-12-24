@@ -514,7 +514,7 @@ Code: `core/model/src/features/sweep.rs` (`refuse_near_pass`,
 `piece_lengths`, `dense_line`). Tests:
 `core/model-tests/features-curves/src/equation_curve_parts_3590_tests.rs`
 (no kernel call for a refusal). The panels:
-[app/COMMANDS.md](../../../../app/COMMANDS.md#the-near-pass-along-a-part-of-the-path-and-a-sweeps-profile-mitcad3590).
+[app/COMMANDS.md](../../../../app/COMMANDS-3.md#the-near-pass-along-a-part-of-the-path-and-a-sweeps-profile-mitcad3590).
 
 #### Guided sweeps along a helix
 
@@ -661,7 +661,10 @@ listed more than once`):
 Sections of different numbers of edges are matched by the kernel. A face
 with holes lofts its outer boundary: the loft is solid across its holes,
 its `tangent` and `smooth` conditions follow the faces next to that
-boundary, and the body keeps its face as it is.
+boundary, and the body keeps its face as it is. Two faces of one opening
+each loft their openings through as well with `keep_opening` ([Keep
+Opening: a loft between two faces'
+openings](#keep-opening-a-loft-between-two-faces-openings)).
 
 #### Hollow lofts and holes left out
 
@@ -2576,7 +2579,16 @@ face and edge becomes a B-spline within 1e-7 of the body's size of its
 exact image (accepted up to 1e-5 mm or 1e-6 of the size, whichever is
 larger, where OCCT's approximation gets no closer), over the face's own
 parameters, so its curves on the face stay. The result is checked a
-valid body. The bodies keep their ids, their faces their names (as a
+valid body. A bend that fails says its step after `the body could not be
+wrapped: ` (the shared map of space,
+`geometry/src/space_map.cpp#mapped_solid`): `a face's bent surface could
+not be fitted closely enough`, `an edge's bent curve could not be fitted
+closely enough`, `an edge could not be laid onto its bent face`, `a flat
+face would stand across its bent place`, `its faces could not be rebuilt
+on their bent surfaces` or `its bent faces do not make a valid body`; the
+error's detail has the step's numbers (the approximation's error and
+tolerance, OCCT's exception, the checker's statuses and first finding)
+and its places the face or edge it is about. The bodies keep their ids, their faces their names (as a
 Move's do), so that later features find them through recomputes.
 
 Refusals, each saying which input to change:
@@ -5179,3 +5191,360 @@ crosses itself, a planar chain and a chain of edges closer than the
 section), CLI `cli.sweep_chained_loop_reported` (the reported design with
 the real kernel) and the UI test `tools/ui-sketch3d-pipe-test.sh` (the
 joined curves highlighted).
+
+## Boundary Surface through chains of tangent curves
+
+A curve entry of a [boundary_surface](#boundary_surface) network (`u`
+and `v`, and the curves of a one-way surface, `u` alone) may be a chain
+of curves that meet tangentially, such as a line, an arc and a line.
+Each run of such curves (their ends within 1e-6 mm, their tangents within
+the model's angular tolerance) becomes one curve by arc length,
+continuous in its first derivative across the joins, as a Loft's
+`tangent_edges` `merge` joins a run (a polynomial B-spline within 1e-8 mm
+of the curves). The face stays one face through every curve, and it is
+continuous in its first derivative across the joins' lines, which the
+geometry kernel's offset needs: Offset Surface, Thicken and Shell take
+it (a chain joined at each curve's own parameter speed, a line's length
+and an arc's angle, would be tangent at its joins but only C0 in its
+parameter, and so would the face). Chains whose curves meet at a corner keep it (the face is C0 there, the
+curves' own geometry), and a single curve is used as it is.
+
+When the kernel's offset refuses a face because its surface is only C0
+somewhere (`BRepOffset_C0Geometry`), Offset Surface and Thicken say so:
+`offset surface: the faces could not be offset: a face has a crease (its
+surface is continuous only in position there), which the geometry
+kernel's offset does not take` (Thicken: `thicken failed; the surface
+could not be thickened: a face has a crease …`, or `… could not be offset
+by half the thickness: …` for a symmetric thicken), the creased faces
+painted and named in the detail. Other refusals keep their words (`a
+face may be more tightly curved than the distance`).
+
+Code: `geometry/src/surface_fills.cpp` (`curve_of`),
+`geometry/src/loft_merge.cpp` (`runs_on_smoothly`,
+`joined_tangent_edges`), `geometry/src/surface_offsets.cpp`
+(`creased_offset_error`, `offset_surface`), `geometry/src/surfaces.cpp`
+(`thick_solid`, `offset_sheet`). Tests: `geometry.boundary_tangent_chains`
+(`geometry/tests/test_boundary_tangent_chains.cpp`: the reported network
+is not C0, runs through its curves, offsets by 0.01 and 2 mm and thickens
+by 2 mm; the one-way surface is not C0; chains with a corner keep it and
+are refused for the crease), CLI `cli.boundary_network_tangent_chains_5969`
+(the reported commands with the reporter's controls) and
+`cli.boundary_network_tangent_chains_reported` (the reported design).
+
+## Keep Opening: a loft between two faces' openings
+
+```json
+{"type": "loft", "operation": "new_body", "tangent_edges": "merge", "keep_opening": true,
+ "end_condition": {"type": "tangent", "weight": 1},
+ "sections": [{"type": "face", "body": "F2.b0", "face": "F4:split"},
+              {"type": "face", "body": "F4.b0", "face": "F4:split"}]}
+```
+
+`keep_opening` (left out: false) makes a solid loft between two faces of
+one opening each hollow, as two sketch rings are ([Hollow lofts and holes
+left out](#hollow-lofts-and-holes-left-out)): the faces' outer boundaries
+are lofted into the outside, their openings into a passage through it, and
+the passage is cut out of the outside. Without it a face lofts its outer
+boundary, solid across its opening ([Loft sections](#loft-sections)), as
+lofts saved before it do. A tube split in two whose one half is turned
+about an outer edge of the split, lofted from one split face to the other,
+so bridges the bend with a passage all the way through.
+
+- **Sections:** exactly two, each a `face` (`section 1: keeping the
+  opening needs a face of a body`; `sections 1, 2 and 3: keeping the
+  opening needs exactly two sections`), each planar with one opening; the
+  kernel names the face that is not (`section 2: keeping the opening needs
+  a planar face`, `section 2: the face has no opening to keep`, `section
+  2: the face has more than one opening; keeping the opening needs one`),
+  so an earlier edit that fills or splits an opening fails the loft there
+  instead of filling it.
+- **Ends:** both free, or `tangent` (to the faces next to the section, no
+  `face` of its own) at the first or the last section; any other
+  combination is refused (`keeping the opening takes free ends or a
+  tangent end at one of them`). A Tangent end continues the outer walls
+  across the outer boundary and the opening's walls across the opening:
+  the loft leaves (or arrives) tangent to both. Each point's takeoff is
+  `weight` times the distance from that point to its corresponding point
+  on the other section (not the mean distance between the sections'
+  corresponding vertices that a face loft's Tangent end takes), and the
+  free end's rule ([Loft end conditions](#loft-end-conditions)) is
+  measured the same way; so two faces turned about an edge they share loft
+  into the faces' shape scaled from that edge at every place along the
+  loft, and the passage stays inside the walls all the way. `ruled` goes
+  with free ends.
+- **Not with:** `surface` (`a surface loft has no opening to keep`),
+  `closed`, `rails` or `centerline` (`keeping the opening needs an open
+  loft without rails or a center line`).
+- **An edge the faces share:** where both sections run along one edge (the
+  edge a half was turned about), the loft has no side face there: the
+  caps meet along the edge, and nothing reaches out past it. The passage
+  must stay inside the walls between the sections, else the loft fails
+  (`the loft's opening runs through its outer wall between the sections`).
+- **Faces:** `side(E{…})` after the first section's edges, the outer
+  boundary's and the opening's (none for a shared edge), and the caps
+  `start(<face>)` and `end(<face>)`, each a ring of the face's outline and
+  opening. The source bodies stay as they are.
+
+The panel's Loft has **Keep Opening** below **Profiles**
+([app/COMMANDS.md](../../../../app/COMMANDS.md#lofts-keep-opening-mitcad5928)).
+Code: `LoftDef::check_keep_opening` (`core/model/src/features/loft.rs`),
+`opening_loft`, `only_hole` and `cut_opening` in `geometry/src/loft.cpp`,
+`SkinSection::walls` in `geometry/src/loft_skin.hpp` (`end_rows`,
+`with_corners`, `far_end`, `collapsed` in `loft_skin.cpp`). Tests:
+`core.model-tests.features-sweep` (`loft_keep_opening_5928_tests.rs`, mock
+kernel: the option reaches the kernel with free and Tangent ends in either
+order, kept through saving and loading and an earlier change, left out
+when off; the refusals), `geometry.loft_keep_opening` (a tube split and
+turned 28 and 40 degrees about the shared edge: free and Tangent ends, both
+orders, one valid hollow solid of the expected volume, no face along the
+shared edge, the passage open and the walls tangent; filled without the
+option; the source bodies unchanged; the refusals) and
+`cli.loft_keep_opening_reported` (the reported design: previewed and
+committed, free, Tangent, reversed, the turn changed, off, saved and
+opened again; for the reporter's edit, Start Free and End
+Tangent, the loft's outer and inner walls tangent to Body2's within 1e-6
+rad at points along the Tangent end, 14 degrees off them with free ends;
+the section through the bend at half and three quarters of the turn one
+face with exactly one hole, the `section` query's `holes`, of the
+expected area, free and Tangent at 28 degrees and free at 40 degrees,
+Tangent at half the turn there, and one face without a hole when the
+option is off); the UI test `tools/ui-loft-keep-opening-test.sh` (the
+panel offers it for two faces, loads and keeps it, and fills the loft
+again when it is cleared).
+
+## Exact sides along a path's lines and arcs
+
+A Sweep (perpendicular, without a frame the user picks, twists, tapers,
+end scales or guides) or a Pipe along a smooth path in no plane that
+runs straight somewhere (a Blend Curve's straight end) carries its frames
+along the path, and the geometry kernel approximates every side of such a
+sweep as a B-spline surface, also where the path is a line or an arc. Each
+side along a straight or circular piece of the path is then put on the
+surface the profile edge sweeps there exactly: along a line a cylinder (a
+circle square to it), a plane
+(a line) or the edge's extrusion surface; along an arc a torus (a circle
+centred on the path), a cylinder, cone or plane (a line) or the edge's
+surface of revolution. Only the sides along spline pieces of the path
+keep their B-spline surfaces. The body has one side per piece of the
+path and profile edge, as before, with the same names; later booleans and
+roundings meet the analytic surfaces. A side whose built surface lies
+farther than twice the sweep's tolerance (0.2 µm) from the exact one, or
+whose body does not check valid on it, stays as built; with
+`MITCAD_SWEEP_TRACE` set a `sweep-trace:` line on standard error says
+which and why. Along a path in a plane, a helix, and in the other frame
+modes the kernel builds those sides exact already, or the frame turns
+the profile along them. Surface Sweep does the same for its sheets (see
+[Surface Sweep: exact sides along a path's lines and arcs](#surface-sweep-exact-sides-along-a-paths-lines-and-arcs)).
+
+```json
+{"type": "sweep", "profiles": [{"sketch": "F6", "region": "r{c2}"}],
+ "path": {"feature": "F7"}, "operation": "new_body"}
+```
+
+(F7 a Composite Curve of a line, a Blend Curve and a line in no plane:
+the sides along the lines are cylinders, the Blend Curve's a B-spline.)
+
+Code: `geometry/src/exact_pipe_sides.cpp` (`exact_piece_sides`, called by
+`sweep` and `pipe` in `path_sweep.cpp`), `exact_surfaces` in
+`geometry/src/canonical.cpp` (sides closed round their profile's circle,
+`Around`). Tests: `geometry.sweep_straight_ends` (`test_exact_sides`: a
+circle and a square along a line, an arc and a blend in no plane, the
+surface types and face counts, a cylinder cut across the line, and Pipe)
+and CLI `cli.sweep_exact_sides_reported` (the reported design).
+
+## Loft matching points, tangency at inner sections and connection lines
+
+A `loft` (solid or `"surface": true`) has two fields for how its sections
+meet and how it runs through them, and its preview reports the loft's
+connection lines.
+
+- `matching`: which point of each section meets which point of the next.
+  Each match is `{"points": [...]}`, one point on every section that is
+  not a point, in the sections' order: a sketch point (`{"sketch": "F3",
+  "point": "p5"}`), a vertex, a construction point or a fixed point
+  (`{"point": [x, y, z]}`), each on its section within 0.01 mm. The points
+  of one match meet along one line of the loft. Each section is split
+  where a match's point lies inside one of its edges, and the sections are
+  matched from the first match's points, each running the same way round as
+  the one before it (seen from section to section, so sections may go round
+  a ring, `closed` or not), between each two neighbouring points by arc
+  length, as rails match them (nothing bends the loft towards the
+  points). Free ends make the smooth
+  piecewise surfaces through three or more sections and a ruled one
+  between two; end conditions still apply. Refused with rails (`a loft
+  matches its sections by its rails or by matching points, not both`: the
+  rails already say which points meet), with a wrong number of points
+  (`matching point 1: it needs a point on each of the 2 sections that are
+  not points, in their order`), along a center line (`unsupported: …`: the
+  kernel's sweep along it matches the sections' edges itself, whatever
+  edges and starts it is given), and by the kernel for a point off its
+  section (`matching point 1 does not lie on the second profile`), two
+  matches at one place, and matches that lie in another order round a
+  section than round the first.
+  - Open sections (a surface loft's curves or edges that do not close):
+    nothing goes round, and the points say which ends meet. Two matches or
+    more by their order along the sections: a section on which they lie in
+    the opposite order is turned round, any other order is refused (`the
+    matching points lie in another order along the second section than
+    along the first section`). One match at an end of the sections joins
+    those ends. One match between the ends keeps the automatic pairing of
+    the ends, turned round by `reverse_pairing`; otherwise
+    `reverse_pairing` changes nothing beside matching points. The stretches
+    before the first point and after the last one are matched by arc
+    length too. A point within 0.01 mm of an end is that end, and an end
+    meets an end (`matching point 1 is at an end of the first section and
+    between the ends of the second section; an end of a section meets an end
+    of the next`).
+  - A ruled loft through more than two sections, or a closed one: the
+    sections matched at the points, straight from each to the next, a face
+    per edge and span as without them.
+  - A hollow loft, and one with `keep_opening`: each match lies on both
+    outer outlines or on both openings (`matching point 1 joins the outer
+    outline of one profile to the opening of the other` otherwise). The
+    outside and the opening are matched on their own, one without matches
+    as without the field; an opening that then runs through the outer wall
+    is refused as before.
+- `inner_tangency`: the indices into `sections` (from 0) of inner
+  sections the loft runs through at right angles to their plane, tangent
+  to the section's normal: at every point of such a section the loft's own
+  derivative across it is turned onto the normal (its part along the
+  normal kept), towards the next section. The section must lie in a plane
+  (a sketch profile, a planar face, curves of a planar sketch); a chain of
+  a body's edges, a curve feature's curve or 3D sketch curves are refused
+  (`section 2: tangency at an inner section needs a section that lies in a
+  plane`), so are the first and the last section (`tangency at inner
+  sections: section 1 is not an inner section; the first and the last take
+  end conditions`), a section listed twice, a ruled loft (it runs straight
+  from section to section, so its direction at a section is given), a loft
+  along a center line (`unsupported: …`: the kernel's sweep along it takes
+  no direction at a section), and by the kernel a non-planar face and a
+  loft that runs back through the section. Along rails the rails carry the
+  loft through its inner sections: it crosses a section at right angles
+  where every rail does (within 5e-7 rad), and is then built as without
+  the field and checked (within 1e-6 rad all along the section); else no
+  loft through the rails can, and the rail is named (`the first rail
+  crosses the second profile 12.3 degrees off a right angle; a loft along
+  rails crosses a profile at right angles only where every rail does`).
+
+```json
+{"type": "loft", "operation": "new_body",
+ "sections": [{"type": "profile", "sketch": "F1", "region": "r{c1}"},
+              {"type": "profile", "sketch": "F3", "region": "r{c1}"},
+              {"type": "profile", "sketch": "F5", "region": "r{c1}"}],
+ "matching": [{"points": [{"sketch": "F1", "point": "p2"},
+                          {"sketch": "F3", "point": "p4"},
+                          {"sketch": "F5", "point": "p2"}]}],
+ "inner_tangency": [1]}
+```
+
+The preview of a loft (`preview`, its feature being added or edited)
+reports `preview_lines`: the loft's connection lines, the edges of the
+built loft that run from section to section (between side faces, a side's
+seam too), not those on a section (its caps' and the sections' own edges,
+within 0.01 mm of a section), each 17 points from one end to the other in
+the component's coordinates. They are made for the open command's preview
+only (`Evaluate::preview_lines`), never in a plain recompute; the Loft and
+Surface Loft panels draw them while they are open.
+
+Code: `core/model/src/features/loft.rs` (`LoftMatch`, `check_matching`,
+`check_inner_tangency`, `kernel_matches`, `connection_lines`),
+`Kernel::loft_connections` (`core/model-base/src/kernel.rs`),
+`geometry/src/loft.cpp` (`loft_connections`, the crossing planes),
+`geometry/src/loft_skin.cpp` (matching at the points through
+`match_at_points` and `match_along_rails`, the ruled loft's sections through
+`matched_at_points`, the crossing derivatives in `skin_surfaces`, the rails'
+directions at a crossed section in `rail_directions`) and
+`geometry/src/skin.cpp` (inner derivatives of `EndInterpolation` and
+`HermiteInterpolation`). Tests:
+`core/model-tests/features-sweep/src/loft_matching_4669_tests.rs` and
+`geometry.loft_matching`.
+
+## Surface Sweep: exact sides along a path's lines and arcs
+
+A perpendicular surface sweep of sketch curves (`"surface": true` with
+`curves`) along a smooth path in no plane gets its
+sides along the path's straight and circular pieces on the surfaces the
+curves sweep there exactly, as a solid Sweep's (see
+[Exact sides along a path's lines and arcs](#exact-sides-along-a-paths-lines-and-arcs)):
+a circle centred on the path a cylinder along each line and a torus along
+each arc, a line a plane along a line and a plane, cylinder or cone about
+an arc's axis, any other curve its extrusion or revolution surface. The
+sides along spline pieces (a Blend Curve) keep their B-spline surfaces.
+The sheet has one side per piece of the path and curve, with the names it
+had (`<feature>:side(<curve>)#k`). A side whose built surface lies farther
+than twice the sweep's tolerance (0.2 µm) from the exact one stays as
+built, and so does every side where the sheet with them would not check
+valid, a face's area or boundary would move past what the fit explains
+(the checks that hold a sheet's open edges in place; a sheet has no volume
+to check); `MITCAD_SWEEP_TRACE` names them. Unchanged: the parallel
+orientation, paths in one plane and straight paths. (A surface sweep of
+`profiles` is the solid Sweep's walls and has their exact sides already.)
+
+```json
+{"type": "sweep", "surface": true, "operation": "new_body",
+ "curves": {"sketch": "F6", "curves": ["c1"]}, "path": {"feature": "F7"}}
+```
+
+(F7 a Composite Curve of a line, an arc and a Blend Curve in no plane,
+c1 a circle about the path's start: a cylinder, a torus and a B-spline.)
+
+Code: `pipe_of` and `exact_sheet_sides` in
+`geometry/src/surface_sweeps.cpp`, calling `exact_piece_sides`
+(`geometry/src/exact_pipe_sides.cpp`). Test:
+`geometry.surface_sweep_exact_sides` (a circle and an open polyline along
+a line, an arc and a blend in no plane: the surface types along each
+piece, the face count and names; the parallel orientation and a path in
+one plane as before).
+
+### flatten
+
+```json
+{"type": "flatten", "body": "F2.b0", "faces": ["F2:side(c1)", "F4:side(c2)"],
+ "cut_edges": ["E{F2:side(c1)|F4:side(c5)}"],
+ "seam_edge": {"body": "F2.b0", "openings": [{"opening": {"faces": ["F2:side(c1)"]},
+                                               "at": [[-30, 0, 0]]}]},
+ "seam_position": 0, "placement": "on_xy_plane"}
+```
+
+Faces of a body laid flat as one net, for paper templates
+and models: a new surface body whose faces lie in one plane, one flat face
+`<feature>:flat(<face>)` for each source face, at its own size and without
+any allowance (no thickness, no K-factor). The source body is not changed,
+and the net follows it.
+
+| Input | Meaning |
+| --- | --- |
+| `body` | A surface body, or a solid. |
+| `faces` | The faces, the first one the one the others are laid beside; every face when left out. |
+| `cut_edges` | Edges between the faces where the net is cut open instead of folded. One between no two of the faces changes nothing. |
+| `seam` | Where a face that closes round its axis is opened: a point (a vertex, a sketch point, a construction or fixed point) on it, as [References to geometry](core.md#references-to-geometry) names it. Not an edge. |
+| `seam_edge`, `seam_position` | The same point as a place on one edge instead: a path of a single named edge, or of a single free edge by its `openings` (a cone surface's base edge has no name), and the share of its length from its start, 0 to 1 (0.5 when left out, an expression allowed). |
+| `placement` | `keep_in_place` (default): in the plane of the first face, a curved one's the plane that touches it along the straight line its development starts at; `on_xy_plane`: in the XY plane, seen from above as from outside the body, the lower left corner of the net's box at the origin. |
+
+- **Each face:** a flat face as it is; a cylindrical or conical one (an
+  oblique cone too) by the development of
+  [Cylindrical and conical faces laid flat](import-export.md#cylindrical-and-conical-faces-laid-flat),
+  a cone to its tip a sector whose radius is the slant height and whose arc
+  is as long as the base circle.
+- **The seam:** without `seam` a face that closes round its axis opens at
+  its own seam. With it the face opens along its straight line through the
+  point, with no gap, and its own seam is gone. The point must lie on such a
+  face within 0.01 mm, and not at a cone's tip.
+- **Joined faces:** the faces stay joined across the edges they share. A
+  straight edge is a fold, and a curved one joins only faces that go on
+  smoothly into each other there. The folds are lines of the net's DXF
+  ([The folds of a flattened body](import-export.md#the-folds-of-a-flattened-body)).
+- **Refused in words**, with the place painted: a face curved two ways, or
+  curved but on no cylinder or cone; edges along which the faces cannot stay
+  joined (a closed box: name some as `cut_edges`); faces that share no edge
+  that is not cut; faces that would lie over each other, never split without
+  being asked; a seam's point on no closed face, at a cone's tip, or where
+  the cut would take a piece off the face.
+
+Code: `core/model/src/features/flatten.rs`, `Kernel::flatten_faces`
+(`core/model-base/src/kernel.rs`), `geometry/src/flatten.cpp` (the layout
+and the body), `detail::flat_face` in `geometry/src/sheet_develop.cpp` (one
+curved face, its outline edge by edge). Tests: `geometry.flatten`,
+`core/model-tests/features-surface/src/flatten_6260_tests.rs`,
+`cli.flatten_net`, and the UI test `tools/ui-flatten-test.sh` with its
+Windows and macOS twins.

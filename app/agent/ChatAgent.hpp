@@ -81,6 +81,10 @@ public:
     // still hold in the agent's session, so its own level is set back.
     QString effort;
     bool restoreEffort = false;
+    // The open comments go with it (mitcad#5776): their text is added to
+    // the context when it is sent (ChatController::dispatch), as the user
+    // approved them then, never earlier.
+    bool attachComments = false;
   };
 
   // A model the panel offers for Start::model (any other name can be

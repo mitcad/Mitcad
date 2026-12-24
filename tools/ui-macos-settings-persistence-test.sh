@@ -5,6 +5,7 @@
 # check-all sources: app/MainWindow.cpp app/WindowManager.cpp app/framework/DialogFolders.cpp
 # check-all sources: app/files/RecentDesigns.cpp app/framework/Dialogs.cpp app/framework/DesignSwitch.cpp
 # check-all sources: app/framework/TestDriver.cpp app/platform/macos/MacChrome.mm
+# check-all sources: app/platform/StoredSettingsMove.hpp app/platform/macos/StoredSettingsMove.cpp
 # check-all sources: tools/ui-scripts/macos-settings-persistence-set.mitcad-ui
 # check-all sources: tools/ui-scripts/macos-settings-persistence-save.mitcad-ui
 # check-all sources: tools/ui-scripts/macos-settings-persistence-save-qt.mitcad-ui
@@ -25,8 +26,13 @@
 # QSettings names (log-settings; a first run, the probe, finds it), and any
 # file of ~/Library/Preferences whose name is one of them but for case.
 #
-# Two rounds, each from an empty store, six starts of MitCad in each (the
-# Qt UI, Floating):
+# First the settings of an earlier version: round "earlier" writes the three
+# values in the domain MitCad 0.95 and earlier kept them in, and two starts
+# must read them from the domain of now, the earlier one left as it was; a
+# value changed in between must not come back from it.
+#
+# Then two rounds, each from an empty store, six starts of MitCad in each
+# (the Qt UI, Floating):
 #   1. set: Orbit speed 1.5, Orbit center Cursor and Theme Dark chosen in
 #      the Settings window; Quit MitCad.
 #   2. save: a new design saved through the save panel; Quit.
@@ -72,7 +78,6 @@ ui_init "$1" "${2:-ui-macos-settings-persistence}"
 # The app's normal settings store: not the test's own INI file, nor a home
 # of Foundation's own.
 unset MITCAD_SETTINGS_DIR CFFIXED_USER_HOME
-export MITCAD_TEST_STEP_MS=100
 UI_TIMEOUT=150
 
 files=$UI_OUT/files
@@ -94,6 +99,8 @@ if [ -z "$bundle_id" ]; then
   exit 2
 fi
 qt_domain=""
+# Where MitCad 0.95 and earlier kept the settings (app/main.cpp).
+earlier_domain=fi.nocodo.Mitcad
 
 # The spellings of the store's domains, each with what puts it back
 # (an exported plist, a copied file, or "absent": deleted).
@@ -216,6 +223,7 @@ while IFS= read -r f; do
   [ -n "$f" ] && add_spelling "$(basename "$f" .plist)"
 done < <(domain_files "$bundle_id")
 add_spelling "$bundle_id"
+add_spelling "$earlier_domain"
 record 00-before
 {
   echo "## launchctl managername"
@@ -250,7 +258,8 @@ echo "     bundle identifier $bundle_id, Qt's settings domain $qt_domain"
 if [ "$qt_domain" = "$bundle_id" ]; then
   echo "     the two are one exact name"
 elif [ "$(lower "$qt_domain")" = "$(lower "$bundle_id")" ]; then
-  echo "     the two differ only in case"
+  # One file for two domains: the loss of mitcad#3940.
+  ui_fail "Qt's settings domain $qt_domain and the bundle identifier $bundle_id differ only in case"
 fi
 record 00-probe
 
@@ -343,6 +352,53 @@ round() {
   done
 }
 
+# The settings of an earlier version, brought over once.
+earlier_round() {
+  echo "=== round earlier"
+  local d
+  for d in "${SPELLINGS[@]}"; do defaults delete "$d" > /dev/null 2>&1; done
+  defaults write "$earlier_domain" view.orbitSpeed -float 1.5
+  defaults write "$earlier_domain" view.orbitCenter -string cursor
+  defaults write "$earlier_domain" appearance.theme -string dark
+  defaults write "$earlier_domain" documents.designSwitchOrder -string tabs
+  record earlier-0-written
+  run earlier-1-plain plain
+  ui_expect_log "^Stored settings: [0-9]+ brought over from $earlier_domain$" "earlier-1-plain: the settings brought over"
+  ui_expect_log '^Ctrl\+Tab switches: kept tabs$' "earlier-1-plain: not taken for a new profile"
+  local key want got
+  for key in view/orbitSpeed view/orbitCenter appearance/theme; do
+    case $key in
+      view/orbitSpeed) want=1.5 ;;
+      view/orbitCenter) want=cursor ;;
+      *) want=dark ;;
+    esac
+    got=$(app_value head "$key")
+    if [ "$got" = "$want" ]; then
+      ui_pass "earlier-1-plain: MitCad read $key $want"
+    else
+      ui_fail "earlier-1-plain: MitCad read $key '$got', not '$want'"
+    fi
+    got=$(defaults read "$earlier_domain" "$(native_key "$key")" 2> /dev/null || echo '(absent)')
+    if [ "$got" = "$want" ]; then
+      ui_pass "earlier-1-plain: the earlier domain still has $key $want"
+    else
+      ui_fail "earlier-1-plain: the earlier domain has $key '$got', not '$want'"
+    fi
+  done
+  # A newer value, and another of the earlier version's since.
+  defaults write "$qt_domain" view.orbitSpeed -float 2
+  defaults write "$earlier_domain" view.orbitSpeed -float 0.5
+  run earlier-2-plain plain
+  ui_expect_log '^Stored settings: in their own domain$' "earlier-2-plain: nothing brought over again"
+  got=$(app_value head view/orbitSpeed)
+  if [ "$got" = 2 ]; then
+    ui_pass "earlier-2-plain: the newer Orbit speed kept"
+  else
+    ui_fail "earlier-2-plain: Orbit speed '$got', not the newer 2"
+  fi
+}
+
+earlier_round
 round native
 round qt-dialogs --no-native-dialogs
 

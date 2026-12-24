@@ -1,0 +1,13 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The design of tools/ui-scripts/print-appearance.mitcad-ui (mitcad#6169). Body1 (F1.b0): a 40 x 30 x 10 box from the origin (F1) with a Hole of diameter 8 through its top (F2), 7 faces, in the appearance Ridges, whose height image is ridges 5 mm apart, 0.5 mm high."},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [0, 0], "length": 40, "width": 30,
+    "height": 10, "operation": "new_body"}},
+  {"cmd": "add_feature", "def": {"type": "hole", "placement": {"type": "face", "body": "F1.b0", "face": "F1:top",
+    "points": [[10, 10, 10]]}, "diameter": 8, "extent": {"type": "through_all"}}},
+  {"expect": {"feature": "F2", "status": "ok", "body": "F1.b0", "faces": 7}},
+  {"cmd": "create_appearance", "id": "ridges", "name": "Ridges", "base_color": [0.72, 0.45, 0.2],
+    "texture": {"size": [5, 5], "projection": "box", "displacement": {"path": "ridges.png", "amount": 0.5,
+      "data": "iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAAAAAA6mKC9AAAAHUlEQVR42mNgErVMn3Hs1d+/r47NSLcUZWIY2QIAwP1/gatLk40AAAAASUVORK5CYII="}}},
+  {"cmd": "set_body_appearance", "uid": "F1.b0", "appearance": "ridges"}
+]

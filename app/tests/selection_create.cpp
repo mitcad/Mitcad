@@ -11,6 +11,7 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <initializer_list>
 
 #include <QCoreApplication>
 #include <QLabel>
@@ -110,6 +111,34 @@ int selectionCreateTests() {
   CHECK(selectionCreateCandidates({plane}) == QStringList({extrude, QStringLiteral("sketch.create")}));
   CHECK(selectionCreateCandidates({}).isEmpty());
   CHECK(selectionCreateCandidates({profileA, top}).isEmpty());
+
+  // The Simulate workspace's "Add to study" row (mitcad#5947): the shown
+  // tab's commands, none of Design's.
+  const auto simulate = [](std::initializer_list<const char*> names) {
+    QStringList list;
+    for (const char* name : names) {
+      list << QStringLiteral("simulate.") + QLatin1String(name);
+    }
+    return list;
+  };
+  CHECK(simulationCreateCandidates({top}, QStringLiteral("thermal")) ==
+        simulate({"temperature", "convection", "radiation", "heat_flux"}));
+  CHECK(simulationCreateCandidates({top, side}, QStringLiteral("static")) ==
+        simulate({"fixed", "force", "pressure", "frictionless"}));
+  CHECK(simulationCreateCandidates({top}, QStringLiteral("thermal_stress")) ==
+        simulate({"fixed", "force", "pressure", "frictionless"}));
+  CHECK(simulationCreateCandidates({body}, QStringLiteral("thermal")) ==
+        simulate({"material", "heat_generation", "radiation"}));
+  CHECK(simulationCreateCandidates({body, other}, QStringLiteral("modal")) == simulate({"material"}));
+  CHECK(simulationCreateCandidates({rim}, QStringLiteral("thermal")) == simulate({"temperature"}));
+  CHECK(simulationCreateCandidates({straight}, QStringLiteral("static")) ==
+        simulate({"fixed", "displacement", "force"}));
+  CHECK(simulationCreateCandidates({top, body}, QStringLiteral("static")).isEmpty());
+  CHECK(simulationCreateCandidates({}, QStringLiteral("static")).isEmpty());
+  CHECK(simulationCreateCandidates({profileA}, QStringLiteral("static")).isEmpty());
+  const auto noForce = [](const QString& id) { return id != QLatin1String("simulate.force"); };
+  CHECK(simulationCreateCommands({top}, QStringLiteral("static"), noForce) ==
+        simulate({"fixed", "pressure", "frictionless"}));
 
   // The row: the candidates that fit, at most four, Extrude first.
   const auto every = [](const QString&) { return true; };

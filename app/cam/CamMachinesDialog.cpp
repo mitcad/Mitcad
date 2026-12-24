@@ -918,7 +918,8 @@ void CamMachinesDialog::showMachine() {
       const bool liveTool = !latheKinds().contains(kind);
       // In the B head (mitcad#2319).
       const QString mount = text(tool, "mount");
-      const QString kindShown = liveTool ? (mount == QStringLiteral("radial")
+      const QString kindShown = liveTool && !latheMills(body) ? tr("%1, on center").arg(shapeName(kind))
+                                : liveTool ? (mount == QStringLiteral("radial")
                                                 ? tr("%1, live on the diameter").arg(shapeName(kind))
                                             : mount == QStringLiteral("head")
                                                 ? tr("%1, in the B head").arg(shapeName(kind))
@@ -1519,6 +1520,22 @@ void CamMachinesDialog::editMachine() {
                            tr("The rapid rate, a length per minute, for the time estimates"));
   form->addRow(tr("Fastest Feed per Minute"), maxFeed);
   form->addRow(tr("Rapid Rate per Minute"), rapid);
+  // The machine time: how fast the axes speed up
+  // and how far a corner may be rounded (G64 P); empty, the defaults.
+  const QJsonValue accelValue = body.value(QStringLiteral("acceleration"));
+  QLineEdit* acceleration =
+      field(QStringLiteral("camMachineAcceleration"), accelValue.isDouble() ? plain(accelValue.toDouble()) : QString(),
+            tr("How fast the axes speed up and slow down (mm/s²), for the machine time; empty: 600"));
+  acceleration->setPlaceholderText(tr("600"));
+  const QJsonValue cornerValue = body.value(QStringLiteral("corner_tolerance"));
+  QLineEdit* cornerTolerance =
+      field(QStringLiteral("camMachineCornerTolerance"), cornerValue.isDouble() ? mm(cornerValue.toDouble()) : QString(),
+            tr("How far a corner may be rounded to keep speed (G64 P), for the machine time; empty: 0.01 mm"));
+  cornerTolerance->setPlaceholderText(tr("0.01 mm"));
+  form->addRow(tr("Acceleration (mm/s²)"), acceleration);
+  form->addRow(tr("Corner Tolerance"), cornerTolerance);
+  form->setRowVisible(acceleration, !lathe);
+  form->setRowVisible(cornerTolerance, !lathe);
   // The speeds and feeds calculator's: the power check and the size of
   // the cuts it suggests (empty: not known).
   QLineEdit* power = field(QStringLiteral("camMachinePower"),
@@ -2119,6 +2136,29 @@ void CamMachinesDialog::editMachine() {
         return;
       } else {
         body.insert(QStringLiteral("tool_change_z"), z);
+      }
+    }
+    if (!lathe) {
+      const QString typedAccel = acceleration->text().trimmed();
+      bool accelOk = false;
+      const double accel = typedAccel.toDouble(&accelOk);
+      if (typedAccel.isEmpty()) {
+        body.remove(QStringLiteral("acceleration"));
+      } else if (!accelOk || !(accel > 0.0)) {
+        message->setText(tr("The Acceleration must be a number of mm/s² above zero, or empty."));
+        return;
+      } else {
+        body.insert(QStringLiteral("acceleration"), accel);
+      }
+      const QString typedCorner = cornerTolerance->text().trimmed();
+      double corner = 0.0;
+      if (typedCorner.isEmpty()) {
+        body.remove(QStringLiteral("corner_tolerance"));
+      } else if (!evaluate(typedCorner, QStringLiteral("length"), &corner) || corner < 0.0) {
+        message->setText(tr("The Corner Tolerance must be a length of zero or more (as 0.01 mm), or empty."));
+        return;
+      } else {
+        body.insert(QStringLiteral("corner_tolerance"), corner);
       }
     }
     if (!lathe && changer->currentData().toString() != changerKind) {

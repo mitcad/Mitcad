@@ -169,9 +169,12 @@ struct CommentImageChoice {
 // a new line, Esc cancels. An empty text is refused unless `optional`
 // (Reopen's reply). None when cancelled. Logs "Comment dialog opened:
 // <title>: <what>", "Comment dialog answers: <heading>: <text>" and
-// "Comment dialog: <text>" (lines joined with " / ").
+// "Comment dialog: <text>" (lines joined with " / "). With `share`
+// (mitcad#5776): a Share with AI assistants check box, off at first; its
+// state on OK.
 std::optional<QString> askCommentText(QWidget* parent, const QString& title, const QString& what,
                                       bool optional = false, const CommentEntry& answers = CommentEntry(),
-                                      CommentImageChoice* images = nullptr, const QString& initial = QString());
+                                      CommentImageChoice* images = nullptr, const QString& initial = QString(),
+                                      bool* share = nullptr);
 
 } // namespace mitcad

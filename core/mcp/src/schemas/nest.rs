@@ -65,7 +65,9 @@ pub(super) fn spec(name: &str) -> Option<Value> {
                 "spacing": number("Between parts, mm; 6 when left out"),
                 "edge": number("Between a part and its stock's boundary, mm; 10 when left out"),
                 "thickness": {"type": ["number", "null"], "description": "The job's thickness, mm; null or left out for the parts' most common one"},
-                "template": {"type": ["integer", "string"], "description": "A setup (its id or name) whose machine, post settings and operations the new sheets' setups copy"}
+                "template": {"type": ["integer", "string"], "description": "A setup (its id or name) whose machine, post settings and operations the new sheets' setups copy"},
+                "places": {"type": "array", "description": "Fixed places, one per copy of each part: nothing is packed, every copy lies on one sheet of the first stock (a rectangle) where its place puts it. Each {part (the part's index), middle ([x, y] mm from the stock's lower left corner: where the middle of the copy's outline box goes), rotation (degrees counter-clockwise about that middle, 0 when left out)}. An empty list takes the places away; left out, a nest nested again keeps them unless parts are given",
+                           "items": {"type": "object", "properties": {"part": {"type": "integer", "minimum": 0}, "middle": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2}, "rotation": {"type": "number"}}, "required": ["part", "middle"], "additionalProperties": false}}
             },
             "required": [],
             "examples": [{"cmd": "nest_parts", "parts": [{"body": "F2.b0", "count": 4, "grain": "length"}],

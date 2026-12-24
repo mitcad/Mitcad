@@ -306,8 +306,9 @@ The pieces lie on one surface and their areas add up to the file's face.
 | de8a0396 | 96 / 94 (15.12.2026; 97 before mitcad#4936) | #11 rounding (the knob's first departure), then #25 | spline rounding faces in two and three pieces, each on a B-spline surface of its own; the two faces more a rounding along an edge cut in two by a seam, joined since mitcad#5070 (below) |
 | f9d6d78a | five faces more in four bodies | #24 rounding | a torus face in two (31.36 and 1.29 mm2 against the file's 32.64), kept apart by the rule of mitcad#4542: at an end of the edge between them the plate's face and an earlier corner rounding's cylinder meet; joined since mitcad#5070 (below). The other three: closed bands on one cylinder at #48 and #51 (an extrusion's side above a frame piece's imported face), joined since mitcad#5098 (below) |
 | 6dfd7329 | see above | #18 rounding | cylindrical faces in pieces |
-| 4365a039 | 31 / 30 | #19 rounding (inputs inferred) | one face more |
+| 4365a039 | 31 / 30 | #19 rounding (its edge read since mitcad#6120) | one face more |
 | 9c3751cd | 41 / 39; 39 / 39 since mitcad#5884 and mitcad#5964 (bundle-dev-1187; the row's face difference 0 since mitcad#5984) | #65, #66 roundings (#64 and #65 counted from #0) | two rounding faces in two pieces each (16.478 and 0.222 mm2 where the file has 16.689); their corner patches splines where the file has spheres |
+| 437b1356 | 162 / 126 (23.12.2026); the row asks for 126 / 126 since mitcad#6284 | #11 rounding, then #24 | a groove's floor rounding in three faces (0.449, 11.874 and 0.538 mm2) of rational and quasi-angular sections, in six grooves; #24's rounding along it in five faces where the file has one (f3d-rounds-4.md, "A groove's floor rounding as one face") |
 
 9c3751cd was first listed with the file's splits below: its extrusion #11
 keeps the file's planes split in two along a line (32.08 and 43.71 mm2
@@ -749,3 +750,37 @@ body's measures and the trace's lines telling where it leaves its history
 state: the items' face counts and measures against their states', the faces
 only in the replay or the state, and the faces on one surface the join left
 apart. db73863f's row no longer has it, its causes named above.
+
+### A row's accepted deviation (mitcad#5907)
+
+A design row may accept a known deviation of one stored body whose cause
+is traced to the file's own construction and which the owner accepts:
+
+    accepted deviation: <mm> mm on the stored body of <faces> faces: <why>
+
+The design check passes it to the import as
+`MITCAD_IMPORT_ACCEPTED_DEVIATION=<faces>:<mm>` (its own run and its
+probe's). The comparison of the final bodies (`compare_bodies`,
+`core/import-replay/src/refs.rs`) then measures the stored body of
+`<faces>` faces by its points alone up to `<mm>`. Its boolean differences
+run only past that distance (`booleans_above`, otherwise the import's
+0.01 mm), and the trace does not cut it. The trace says so on its lines:
+the comparison's "its boolean differences only past the <mm> mm the
+design's row accepts", and the cut's side "not known: its deviation up to
+<mm> mm is accepted by the design's row". Every other body keeps 0.01 mm,
+and an import outside the design checks has no such variable. The row
+reader (`tools/cli/f3d-design-rows.cmake`) wants `<mm>` above 0.01 mm and
+within the row's `surface deviation:`. That figure still holds the body:
+it is measured as before, and only its booleans are left out. The row also
+needs the why in words.
+
+5ef2dbd5's plate (229 faces) is the first: 0.0216 mm at one tab end, where
+the file's rounding #38 ends otherwise than at the other, mirrored end on
+the same input, and #39 follows it (f3d-rounds-4.md, "#38 and #39 of
+5ef2dbd5 on the file's own states"). Its booleans never finished in their
+time (mitcad#5280) and kept the design over its 15 s after the replay. The
+row accepts 0.025 mm, the measured distance with a margin for the
+sampling, within its surface deviation of 0.026. With it the design takes
+7.39 s after the replay, the plate's comparison 3.95 s of it
+(bundle-dev-1212, 22.12.2026, mitcad#6086); before it 28.38 s and 15.51 s
+(bundle-dev-1209).

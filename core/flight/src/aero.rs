@@ -1,0 +1,265 @@
+// SPDX-License-Identifier: MIT
+//! The aircraft of the aerodynamics study (mitcad#6073) made one that flies:
+//! its strips with their sections, its controls, its fuselage and its mass,
+//! turned from the study's axes (x aft, y right, z up) into the body's (x
+//! forward, y right, z down).
+//!
+//! In a steady flow the flight rests on the study's own solution. There a
+//! strip's section works at the angle `Γ / (π c k V) - δ`, with `k` the
+//! cosine of its sweep and `δ` the turn that brings the lattice to the
+//! circulations Γ. With the lattice's response `A` (circulations by the
+//! air's velocity across the strips) and `B` its inverse, that velocity is
+//! `w - B Γ + Γ / (π c k)`: what the vortices do to a section's angle, the
+//! chords of all surfaces counted in. The force is turned by the lifting
+//! line's downwash alone, as the study takes its induced drag from the wake.
+
+use std::f64::consts::PI;
+
+use mitcad_aero::{ControlKind, Fuselage, Model, Motion, Strip as StudyStrip};
+use mitcad_airfoil::Air;
+use mitcad_vec3::{Vec3, add, add_scaled, cross, dot, norm, scale, sub, unit};
+
+use crate::air::{Flow, Load};
+use crate::aircraft::Aircraft;
+use crate::body::Mass;
+use crate::error::FlightError;
+use crate::linalg::solve;
+use crate::strips::{BodyAir, Influence, Strip, StripModel};
+
+/// How far a control surface turns for a full input: the study's largest
+/// deflection.
+const FULL_DEFLECTION: f64 = mitcad_aero::aircraft::LARGEST_DEFLECTION;
+
+/// A vector of the study's axes in body axes, and back: half a turn about y.
+fn turned(v: Vec3) -> Vec3 {
+    [-v[0], v[1], -v[2]]
+}
+
+/// The fuselage and what is not modelled, as the study has them.
+struct StudyBodies {
+    fuselage: Option<Fuselage>,
+    extra_drag_area: f64,
+    center: Vec3,
+    sound: f64,
+}
+
+impl BodyAir for StudyBodies {
+    fn load(&self, flow: &Flow) -> Load {
+        let motion = Motion {
+            velocity: turned(scale(flow.velocity, -1.0)),
+            turn: turned(flow.turn),
+            about: self.center,
+        };
+        let air = Air {
+            density: flow.density,
+            viscosity: flow.viscosity,
+            sound: self.sound,
+        };
+        let (force, moment) = self
+            .fuselage
+            .as_ref()
+            .map_or(([0.0; 3], [0.0; 3]), |f| f.load(&motion, &air));
+        let speed = norm(motion.velocity);
+        let extra = scale(
+            motion.velocity,
+            0.5 * air.density * speed * self.extra_drag_area,
+        );
+        Load {
+            force: turned(add(force, extra)),
+            // From the origin to the center of gravity.
+            moment: turned(sub(moment, cross(self.center, force))),
+        }
+    }
+}
+
+/// The lift coefficient and the turn (radians) an elevator's sense is read
+/// at.
+const SENSE_LIFT: f64 = 0.5;
+const SENSE_TURN: f64 = 2.0 * PI / 180.0;
+/// The fastest flight it is read at, by the speed of sound.
+const SENSE_MACH: f64 = 0.2;
+
+/// Which way each control surface's trailing edge goes to raise the nose: 1
+/// down, −1 up. An elevator is one piece on one hinge, so it turns one way
+/// all along, the one that raises the nose in the study's own solution:
+/// behind the center of gravity up, on a canard down, and on a wing without
+/// a tail up even where the wing is ahead of the center of gravity, as the
+/// bent section turns the nose more than its lift does by its short arm.
+fn raising(model: &Model) -> Result<Vec<f64>, FlightError> {
+    let (aircraft, none) = (&model.aircraft, mitcad_aero::Control::none());
+    let air = &aircraft.air;
+    let speed = (2.0 * model.weight() / (air.density * model.reference.area * SENSE_LIFT))
+        .sqrt()
+        .min(SENSE_MACH * air.sound);
+    let pitching = |k: usize, angle: f64| {
+        let mut deflections = model.neutral();
+        deflections[k] = angle;
+        model
+            .straight(speed, 0.0, &deflections, None, &none)
+            .map(|state| state.pitching())
+            .map_err(|e| FlightError::Air(e.to_string()))
+    };
+    aircraft
+        .controls
+        .iter()
+        .enumerate()
+        .map(|(k, control)| {
+            if control.kind != ControlKind::Elevator {
+                return Ok(-1.0);
+            }
+            let raises = pitching(k, SENSE_TURN)? > pitching(k, -SENSE_TURN)?;
+            Ok(if raises { 1.0 } else { -1.0 })
+        })
+        .collect()
+}
+
+/// How far a strip's trailing edge goes down for a full elevator, aileron
+/// and rudder input (radians): the elevator raises the nose, the ailerons
+/// roll and the rudder turns to the right wherever they are. `raises` is the
+/// way its control surface raises the nose ([`raising`]).
+fn deflection(strip: &StudyStrip, kind: ControlKind, raises: f64) -> [f64; 3] {
+    let middle = strip.middle();
+    let full = |sense: bool| {
+        if sense {
+            FULL_DEFLECTION
+        } else {
+            -FULL_DEFLECTION
+        }
+    };
+    match kind {
+        ControlKind::Elevator => [raises * FULL_DEFLECTION, 0.0, 0.0],
+        // The right one goes up, the left one down.
+        ControlKind::Aileron => [0.0, full(middle[1] < 0.0), 0.0],
+        // The trailing edge goes to the right, away from a side that looks
+        // to the left.
+        ControlKind::Rudder => [0.0, 0.0, full(strip.up[1] < 0.0)],
+    }
+}
+
+/// The strip across its swept quarter-chord line, where its section works.
+fn strip(
+    study: &StudyStrip,
+    controls: &[mitcad_aero::ControlSurface],
+    raises: &[f64],
+    center: Vec3,
+) -> Option<Strip> {
+    let along = unit(sub(study.ends[1], study.ends[0]))?;
+    let cos = study.sweep.cos();
+    // Square to the line in the strip's plane, against the flow, then turned
+    // by the twist, which is given along the flow.
+    let ahead = unit(cross(study.up, along))?;
+    let (sin_t, cos_t) = (study.twist.tan() / cos).atan().sin_cos();
+    let forward = add_scaled(scale(ahead, cos_t), study.up, sin_t);
+    let up = add_scaled(scale(study.up, cos_t), ahead, -sin_t);
+    Some(Strip {
+        at: turned(sub(study.middle(), center)),
+        forward: turned(forward),
+        up: turned(up),
+        chord: study.chord * cos,
+        width: study.width / cos,
+        sections: study.sections,
+        blend: study.blend,
+        surface: study.surface,
+        deflection: study.control.map_or([0.0; 3], |(k, _)| {
+            deflection(study, controls[k].kind, raises[k])
+        }),
+    })
+}
+
+/// What only the sections' angles see, row by row: the lattice's velocity
+/// across each strip by the circulations, without the lifting line's.
+fn beside(model: &Model, strips: &[Strip], velocity: &[Vec3]) -> Option<Vec<f64>> {
+    let n = strips.len();
+    let response: Vec<f64> = (0..n * n)
+        .map(|k| model.lattice.turn_response(k / n, k % n))
+        .collect();
+    let mut out = vec![0.0; n * n];
+    for j in 0..n {
+        let mut column = vec![0.0; n];
+        column[j] = 1.0;
+        if !solve(&mut response.clone(), &mut column) {
+            return None;
+        }
+        for i in 0..n {
+            let line = dot(velocity[i * n + j], strips[i].up);
+            let own = if i == j {
+                // Chord and cosine of the sweep are in the strip's chord.
+                1.0 / (PI * strips[i].chord)
+            } else {
+                0.0
+            };
+            // Across the swept line the same velocity: the sweep shortens
+            // the flow along the chord, not the one across the wing.
+            out[i * n + j] = own - column[i] - line;
+        }
+    }
+    Some(out)
+}
+
+/// The points of the aircraft that can touch the ground, from the center of
+/// gravity in body axes: the ends of every strip at its leading and trailing
+/// edge, and the fuselage's cuts.
+fn outline(model: &Model, center: Vec3) -> Vec<Vec3> {
+    let mut points = Vec::new();
+    for strip in model.lattice.strips() {
+        for (k, chord) in strip.end_chords.into_iter().enumerate() {
+            // The chord turns about the leading edge.
+            let quarter = strip.untwisted_end(k);
+            let (sin, cos) = strip.twist.sin_cos();
+            let leading = [quarter[0] - 0.25 * chord, quarter[1], quarter[2]];
+            let trailing = add_scaled(leading, [1.0, 0.0, 0.0], chord * cos);
+            points.extend([leading, add_scaled(trailing, strip.up, -chord * sin)]);
+        }
+    }
+    for cut in model.aircraft.fuselage.iter().flat_map(|f| &f.cuts) {
+        let (side, rise) = ([0.0, 0.5 * cut.width, 0.0], [0.0, 0.0, 0.5 * cut.height]);
+        points.extend([1.0, -1.0].map(|way| add_scaled(cut.at, side, way)));
+        points.extend([1.0, -1.0].map(|way| add_scaled(cut.at, rise, way)));
+    }
+    points.into_iter().map(|p| turned(sub(p, center))).collect()
+}
+
+/// The aircraft of a study's model, ready to fly. The study's mass must be
+/// known, its inertia too.
+pub fn from_aerodynamics(model: Model) -> Result<Aircraft, FlightError> {
+    let study = model.aircraft.mass.ok_or_else(|| {
+        FlightError::Mass(
+            "the aircraft has no mass: give its bodies materials or type a mass".to_owned(),
+        )
+    })?;
+    let center = study.center;
+    // Half a turn about y changes the sign of xy and yz.
+    let sign = |i: usize, j: usize| if (i == 1) == (j == 1) { 1.0 } else { -1.0 };
+    let inertia =
+        std::array::from_fn(|i| std::array::from_fn(|j| sign(i, j) * study.inertia[i][j]));
+    let mass = Mass::new(study.mass, inertia)?;
+    let unusable =
+        || FlightError::Air("the wing's strips cannot be flown: check its shape".to_owned());
+    let raises = raising(&model)?;
+    let strips: Vec<Strip> = model
+        .lattice
+        .strips()
+        .iter()
+        .map(|s| strip(s, &model.aircraft.controls, &raises, center))
+        .collect::<Option<_>>()
+        .ok_or_else(unusable)?;
+    let velocity: Vec<Vec3> = model.lattice.influence().into_iter().map(turned).collect();
+    let beside = beside(&model, &strips, &velocity).ok_or_else(unusable)?;
+    let outline = outline(&model, center);
+    let aircraft = model.aircraft;
+    let bodies = StudyBodies {
+        fuselage: aircraft.fuselage,
+        extra_drag_area: aircraft.extra_drag_area,
+        center,
+        sound: aircraft.air.sound,
+    };
+    let air = StripModel::new(
+        strips,
+        aircraft.sections,
+        Influence { velocity, beside },
+        vec![Box::new(bodies)],
+    )?;
+    let mut flown = Aircraft::new(mass, Box::new(air), aircraft.air);
+    flown.outline = outline;
+    Ok(flown)
+}

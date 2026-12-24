@@ -7,6 +7,7 @@
 // buttons, default and check box.
 #include "UnitTests.hpp"
 #include "browser/ActivateQuestion.hpp"
+#include "view/PreferencePages.hpp"
 
 #include <cstdio>
 
@@ -286,6 +287,12 @@ void dialogTests() {
       CHECK(box->escapeButton() == keepButton);
       CHECK(box->checkBox() != nullptr && box->checkBox()->text() == QStringLiteral("&Don't ask again"));
       CHECK(box->checkBox() != nullptr && !box->checkBox()->isChecked());
+      // The tooltip names the page the preference is on (mitcad#6454).
+      const PreferencePage* page = findPreferencePage(preferencePageOfRow(QStringLiteral("askActivateComponent")));
+      CHECK(page != nullptr);
+      CHECK(box->checkBox() != nullptr && page != nullptr &&
+            box->checkBox()->toolTip() == QStringLiteral("The %1 page of Tools › Preferences asks again")
+                                              .arg(QLatin1String(page->name)));
       if (box->checkBox() != nullptr) {
         box->checkBox()->setChecked(dontAsk);
       }

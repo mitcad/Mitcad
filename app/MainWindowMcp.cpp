@@ -616,7 +616,14 @@ QJsonObject MainWindow::mcpExport(const QJsonObject& arguments) {
       refuse(reason);
     }
   }
-  const QJsonObject command = plan.value(QStringLiteral("command")).toObject();
+  QJsonObject command = plan.value(QStringLiteral("command")).toObject();
+  if (command.value(QStringLiteral("format")).toString() == QStringLiteral("urdf")) {
+    // A package's files are known once the export has prepared them: the
+    // model checks each against these folders before it writes the first
+    // (mitcad#6158, core/mcp/src/package_export.rs).
+    command.insert(QStringLiteral("mcp_folders"), QJsonArray::fromStringList(mcp::agentFolders()));
+    command.insert(QStringLiteral("mcp_overwrite"), overwrite);
+  }
   const QScopedValueRollback<bool> active(m_mcpRequestActive, true);
   QJsonObject result;
   if (plan.value(QStringLiteral("drawing")).toBool()) {
@@ -919,6 +926,12 @@ QJsonObject MainWindow::mcpOpen(const QJsonObject& arguments) {
     refuse(QStringLiteral("%1 has unsaved changes: save them first (document_save), or pass discard: true to lose them.")
                .arg(documentName()));
   }
+  // Changes the design does not have yet (mitcad#6418).
+  if (!discard && titleBlockChanged()) {
+    refuse(QStringLiteral("A drawing's title block is being edited in %1 and has changes that are not in the drawing "
+                          "yet: choose Done in the application first, or pass discard: true to lose them.")
+               .arg(documentName()));
+  }
   const QString before = m_mcpDocumentId;
   const QScopedValueRollback<bool> active(m_mcpRequestActive, true);
   QString error;
@@ -1025,7 +1038,9 @@ QJsonObject MainWindow::mcpNew(const QJsonObject& arguments) {
                         {QStringLiteral("path"), relative},
                         {QStringLiteral("units"), GeneralSettings::load().newDesignUnits},
                         // The preferences' sketch display (mitcad#3618).
-                        {QStringLiteral("sketch_display"), newDesignSketchDisplay()}},
+                        {QStringLiteral("sketch_display"), newDesignSketchDisplay()},
+                        // Ground first component (mitcad#6033).
+                        {QStringLiteral("ground_first"), GeneralSettings::load().groundFirstComponent}},
                        tr("New Design"), &refused);
       refreshProjectsPanel();
       if (!answer) {

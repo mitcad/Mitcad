@@ -71,7 +71,7 @@ handoff_states() {
 }
 
 export MITCAD_TEST_KEYCHAIN=off MITCAD_TEST_CLOUD_ENABLED=1 MITCAD_TEST_CLOUD_BROWSER="curl -s -L -o /dev/null"
-export MITCAD_CLOUD_SHOTS=$work/shots MITCAD_TEST_STEP_MS=100
+export MITCAD_CLOUD_SHOTS=$work/shots
 export MITCAD_TUTORIALS_DIR=$work/tutorials MITCAD_TUTORIALS_WORK_DIR=$work/tutorial-designs
 export MITCAD_LIBRARIES_DIR=$work/libraries
 # The component the build made, never the user's; no download.

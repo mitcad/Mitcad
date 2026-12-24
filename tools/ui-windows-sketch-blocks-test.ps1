@@ -7,7 +7,8 @@
 # tools/ui-scripts/sketch-blocks.mitcad-ui on the design that mitcad-cli
 # makes (tools/ui-scripts/sketch-blocks.json): Create Block of a slot, two
 # instances inserted, one placed by a coincident and an angle, the block
-# edited in place and every instance following, one exploded.
+# edited in place and every instance following, one exploded; the block
+# renamed and deleted from the Browser (mitcad#6412).
 #
 # Usage: powershell -ExecutionPolicy Bypass -File tools\ui-windows-sketch-blocks-test.ps1 -App build\dev\mitcad.exe -Cli build\dev\tools\cli\mitcad-cli.exe [-Out dir] [-QtBin dir]
 param(
@@ -35,6 +36,8 @@ if ($null -ne $exitCode -and "$exitCode" -ne '' -and $exitCode -ne 0) {
 Ui-ExpectLog 'Created block Slot of ' 'Create Block made the slot a block in place'
 Ui-ExpectLog 'Block instance k8 of Slot: 30.000 mm along its direction' 'the placed instance followed the edited block'
 Ui-ExpectLog 'Exploded instance k7 of block Slot in Sketch1' 'Explode Block'
-Ui-ExpectLog 'TestDriver: done' 'sketch blocks made, inserted, edited and exploded'
+Ui-ExpectLog 'Deleted block Groove' 'the block deleted from the Browser'
+Ui-ExpectLog 'Browser Sketch Blocks: none' 'its row gone with it'
+Ui-ExpectLog 'TestDriver: done' 'sketch blocks made, inserted, edited, exploded, renamed and deleted'
 Ui-StopApp
 Write-Host 'PASS: sketch blocks'

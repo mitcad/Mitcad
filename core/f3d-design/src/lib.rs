@@ -58,6 +58,9 @@ pub use mitcad_f3d_decode::{classes, curve, decode, learn, recipe, sketch, strea
 pub use mitcad_f3d_decode::mesh;
 // The components' folders' light bulbs (mitcad#2966).
 pub use mitcad_f3d_decode::folders;
+// The smooth curve through points at parameters, for the import's loops
+// (mitcad#6120).
+pub use mitcad_f3d_names::smooth;
 
 // Python's character tables, for the names `build` keeps.
 use mitcad_f3d_decode::unicode;

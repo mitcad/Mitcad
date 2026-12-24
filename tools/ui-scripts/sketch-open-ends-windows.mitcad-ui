@@ -1,0 +1,108 @@
+# SPDX-License-Identifier: MIT
+# The Sketch Palette's Open Ends with nothing saved and in two document
+# windows (mitcad#6296, GitHub mitcad/Mitcad#1893), on sketch-open-ends.json
+# (Sketch1: six open ends) and sketch-open-ends-other.json (Sketch1: two):
+#   1. Nothing saved: Sketch1 opens with the box unchecked. Checked: saved.
+#      Unconstrained checked too.
+#   2. The other design opens in a window of its own; its Sketch1 opens with
+#      Open Ends checked, two marks and their count.
+#   3. With Sketch1 open in both windows, unchecked in the other: the
+#      first's is unchecked too, its count hidden. Checked in the first:
+#      the other's is checked too, with its own marks and count.
+#   4. The first's Sketch1 edited again: Open Ends checked, Unconstrained
+#      unchecked (it starts off at each edit, mitcad#5804).
+# Run by tools/ui-sketch-open-ends-windows-test.sh (Linux).
+expect-ever 'View area'
+wait-idle
+capture-document-window first
+
+# 1. Nothing saved: off. Checked, with Unconstrained.
+mark
+log-settings sketch/showOpenEnds
+wait-log '^Setting sketch/showOpenEnds: \(absent\)$'
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F1 \(Sketch1\)'
+wait-log '^Sketch Sketch1 opens with Show open ends off$'
+wait-log '^Sketch open ends drawn: none$' 10
+wait-idle
+expect-widget-property paletteOpenEnds checked false
+expect-widget-property paletteOpenEndsCount visible false
+mark
+button '^Open Ends$' paletteOpenEnds
+wait-log '^Show Open Ends on, 6 open ends$'
+wait-log '^Sketch open ends drawn: 6 on a (light|dark) background$' 10
+wait-idle
+expect-setting sketch/showOpenEnds true
+mark
+button '^Unconstrained$' paletteShowUnconstrained
+wait-log '^Palette: Unconstrained checked$'
+wait-idle
+
+# 2. The other design's sketch opens with it checked.
+mark
+open-file '${MITCAD_TEST_WORK}/other.mitcad'
+wait-idle 30
+expect-document-windows 2
+focus-document-path "${MITCAD_TEST_WORK}/other.mitcad"
+wait-idle
+capture-document-window other
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F1 \(Sketch1\)'
+wait-log '^Sketch Sketch1 opens with Show open ends on$'
+wait-log '^Sketch Palette open ends: Open ends: 2$'
+wait-log '^Sketch open ends drawn: 2 on a (light|dark) background$' 10
+wait-idle
+expect-widget-property paletteOpenEnds checked true
+expect-widget-property paletteOpenEndsCount visible true
+expect-widget-property paletteOpenEndsCount text 'Open ends: 2'
+
+# 3. A change in either window is followed by the other.
+mark
+button '^Open Ends$' paletteOpenEnds
+wait-log '^Show Open Ends off, 2 open ends$'
+wait-idle
+expect-setting sketch/showOpenEnds false
+focus-document-window first
+wait-idle
+expect-widget-property paletteOpenEnds checked false
+expect-widget-property paletteOpenEndsCount visible false
+mark
+button '^Open Ends$' paletteOpenEnds
+wait-log '^Show Open Ends on, 6 open ends$'
+wait-idle
+expect-setting sketch/showOpenEnds true
+focus-document-window other
+wait-log '^Sketch Palette open ends: Open ends: 2$'
+wait-log '^Sketch open ends drawn: 2 on a (light|dark) background$' 10
+wait-idle
+expect-widget-property paletteOpenEnds checked true
+expect-widget-property paletteOpenEndsCount visible true
+expect-widget-property paletteOpenEndsCount text 'Open ends: 2'
+mark
+command sketch.finish
+wait-log '^Sketch finished'
+wait-idle
+
+# 4. The first window's sketch edited again: Unconstrained starts off, Open
+# ends stays.
+focus-document-window first
+wait-idle
+expect-widget-property paletteShowUnconstrained checked true
+mark
+command sketch.finish
+wait-log '^Sketch finished'
+wait-idle
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F1 \(Sketch1\)'
+wait-log '^Sketch Sketch1 opens with Show open ends on$'
+wait-idle
+expect-widget-property paletteOpenEnds checked true
+expect-widget-property paletteShowUnconstrained checked false
+mark
+command sketch.finish
+wait-log '^Sketch finished'
+wait-idle
+expect-never 'Recompute failed|TestDriver: FAIL|OCCT view event failed'

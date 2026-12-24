@@ -71,7 +71,7 @@ export MITCAD_TEST_WORK=$work
 run_phase() {
   local script=$1
   shift
-  MITCAD_TEST_INPUT=$here/ui-scripts/$script.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+  MITCAD_TEST_INPUT=$here/ui-scripts/$script.mitcad-ui \
     ui_run_app "$script" --ui=qt --no-recovery --no-mcp --no-native-dialogs --open "$design" "$@"
   ui_expect_log '^TestDriver: done' "$script: the shared steps"
   ui_expect_no_log 'TestDriver: FAIL' "$script: no failed step"

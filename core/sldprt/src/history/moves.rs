@@ -11,7 +11,11 @@
 //! the copy where the transform puts it; a move leaves the body moved
 //! only. The body before the move is found in the replay by points on its
 //! edges there (`_f3d.edge_points`): the source's own for a copy, the
-//! moved body's taken back for a move.
+//! moved body's taken back for a move. Those of a move can be edges later
+//! features made (NIST's FTC 10: a block moved right after its extrusion,
+//! none of whose own corners is left), so a move also names the item that
+//! made the body (`_f3d.producer`): the feature of the face its record
+//! names it by.
 
 use serde_json::{Value, json};
 
@@ -88,13 +92,15 @@ fn holds(body: &StoredBody, points: &[[f64; 3]]) -> bool {
 }
 
 /// The dump's detail of a body move or copy whose record lies in
-/// `d[from..to]`, against the stored bodies.
+/// `d[from..to]`, against the stored bodies. `maker` gives the timeline item
+/// of a feature read before it, by the feature's id.
 pub(crate) fn move_detail(
     d: &[u8],
     from: usize,
     to: usize,
     bodies: &[StoredBody],
     own: Option<u32>,
+    maker: &dyn Fn(u32) -> Option<i64>,
 ) -> Result<Value, String> {
     let placement = placement(d, from, to).ok_or("its transform was not read")?;
     let keys = faces::faces_named(d, from, to);
@@ -152,7 +158,15 @@ pub(crate) fn move_detail(
     };
     let back = inverse(&p);
     let before: Vec<[f64; 3]> = bodies[b].points.iter().map(|&q| apply(&back, q)).collect();
-    Ok(detail(&before, &p, false))
+    let mut moved = detail(&before, &p, false);
+    let producer = keys
+        .iter()
+        .filter(|k| bodies[b].ids.iter().any(|id| k.names(id)))
+        .find_map(|k| maker(k.feature));
+    if let Some(item) = producer {
+        moved["inputEntities"][0]["_f3d"]["producer"] = json!(item);
+    }
+    Ok(moved)
 }
 
 /// How many points on its edges name the body to the replay.
@@ -236,6 +250,9 @@ mod tests {
     fn a_body_copy_and_a_body_move_by_the_stored_bodies() {
         let d = record();
         let id = named_id(&d);
+        // The feature of the face the record names is item 3.
+        let feature = u32::try_from(id[1]).expect("an id");
+        let maker = |f: u32| (f == feature).then_some(3);
         let points = vec![[1.0, 0.0, 0.0], [1.1, 0.2, 0.0], [1.0, 0.2, 0.019]];
         let moved: Vec<[f64; 3]> = points.iter().map(|p| [p[0] - 2.025, p[1], p[2]]).collect();
         let source = StoredBody {
@@ -248,8 +265,9 @@ mod tests {
             points: moved.clone(),
             placed: None,
         };
-        let v = move_detail(&d, 0, d.len(), &[source, copy.clone()], None).unwrap();
+        let v = move_detail(&d, 0, d.len(), &[source, copy.clone()], None, &maker).unwrap();
         assert_eq!(v["_copy"], true, "{v}");
+        assert!(v["inputEntities"][0]["_f3d"].get("producer").is_none());
         let at = v["inputEntities"][0]["_f3d"]["edge_points"][0].clone();
         assert_eq!(at, json!([100.0, 0.0, 0.0]));
         assert_eq!(v["transform"][0][3], json!(-202.5));
@@ -259,8 +277,14 @@ mod tests {
             points: moved,
             placed: None,
         };
-        let v = move_detail(&d, 0, d.len(), &[alone], None).unwrap();
+        let v = move_detail(&d, 0, d.len(), std::slice::from_ref(&alone), None, &|_| {
+            None
+        })
+        .unwrap();
+        assert!(v["inputEntities"][0]["_f3d"].get("producer").is_none());
+        let v = move_detail(&d, 0, d.len(), &[alone], None, &maker).unwrap();
         assert_eq!(v["_copy"], false, "{v}");
+        assert_eq!(v["inputEntities"][0]["_f3d"]["producer"], 3, "{v}");
         let at: Vec<f64> =
             serde_json::from_value(v["inputEntities"][0]["_f3d"]["edge_points"][0].clone())
                 .unwrap();
@@ -273,12 +297,13 @@ mod tests {
             points,
             placed: None,
         };
-        let v = move_detail(&d, 0, d.len(), &[other.clone(), copy.clone()], Some(900)).unwrap();
+        let bodies = [other.clone(), copy.clone()];
+        let v = move_detail(&d, 0, d.len(), &bodies, Some(900), &maker).unwrap();
         assert_eq!(v["_copy"], true, "{v}");
         let at: Vec<f64> =
             serde_json::from_value(v["inputEntities"][0]["_f3d"]["edge_points"][0].clone())
                 .unwrap();
         assert!((at[0] - 100.0).abs() < 1e-9 && at[1].abs() < 1e-9, "{at:?}");
-        assert!(move_detail(&d, 0, d.len(), &[other, copy], None).is_err());
+        assert!(move_detail(&d, 0, d.len(), &[other, copy], None, &maker).is_err());
     }
 }

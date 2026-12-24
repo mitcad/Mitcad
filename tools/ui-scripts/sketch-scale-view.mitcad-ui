@@ -41,6 +41,7 @@ type '50 mm'
 key Return
 expect-log 'Added dimension \S+ diameter \S+ = 50 mm'
 expect-log '^Scaled the sketch by 1[.]25 to its first dimension$'
+expect-log '^Status info: The sketch was scaled by 1[.]25 to its first dimension[.]'
 expect-log '^Sketch view moved with the scaled sketch by 150[.]000 mm'
 expect-undo-depth ${baseline} 1
 expect-view-point 750,0,0 ${centre} same 1

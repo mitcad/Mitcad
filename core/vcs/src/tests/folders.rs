@@ -222,6 +222,64 @@ fn a_new_design_takes_the_sketch_display_given() {
 }
 
 #[test]
+fn a_new_design_can_start_with_its_first_component_grounded() {
+    // mitcad#6033: the application's Ground first component.
+    let scratch = Scratch::new("folders-ground-first");
+    let repo = empty_project(&scratch);
+    let grounded = |name: &str| -> Vec<bool> {
+        let text = fs::read_to_string(repo.root().join(name)).unwrap();
+        Document::from_json(&text, MockKernel::default())
+            .unwrap()
+            .assembly()
+            .occurrences
+            .iter()
+            .map(|o| o.grounded)
+            .collect()
+    };
+    done(
+        &repo,
+        json!({"cmd": "new_design", "path": "grounded.mitcad", "units": "mm",
+               "ground_first": true}),
+    );
+    assert_eq!(grounded("grounded.mitcad"), [true]);
+    // With the preferences' sketch display too.
+    done(
+        &repo,
+        json!({"cmd": "new_design", "path": "display.mitcad", "ground_first": true,
+               "sketch_display": {"sketch_angle_decimals": 2}}),
+    );
+    assert_eq!(grounded("display.mitcad"), [true]);
+    // Off, or left out: as before.
+    done(
+        &repo,
+        json!({"cmd": "new_design", "path": "free.mitcad", "ground_first": false}),
+    );
+    assert_eq!(grounded("free.mitcad"), [false]);
+    // An Assembly design starts with the root alone: nothing to ground.
+    done(
+        &repo,
+        json!({"cmd": "new_design", "path": "assembly.mitcad", "preset": "assembly",
+               "ground_first": true}),
+    );
+    assert!(grounded("assembly.mitcad").is_empty());
+    // Not a flag, or with a design's own text: refused, nothing written.
+    for command in [
+        json!({"cmd": "new_design", "path": "d.mitcad", "author": AUTHOR,
+               "ground_first": "yes"}),
+        json!({"cmd": "new_design", "path": "e.mitcad", "author": AUTHOR,
+               "ground_first": true, "text": mitcad_model::file::empty_design()}),
+    ] {
+        assert!(repo.command(&command.to_string()).is_err(), "{command}");
+    }
+    for name in ["d", "e"] {
+        assert!(
+            !repo.root().join(format!("{name}.mitcad")).exists(),
+            "{name}"
+        );
+    }
+}
+
+#[test]
 fn nested_folders_and_new_designs_are_versions() {
     let scratch = Scratch::new("folders-nested");
     let repo = empty_project(&scratch);

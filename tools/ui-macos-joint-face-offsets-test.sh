@@ -26,7 +26,7 @@ mkdir -p "$UI_OUT/files"
   cat "$UI_OUT/setup.log" >&2
   exit 1
 }
-MITCAD_TEST_STEP_MS=100 MITCAD_TEST_INPUT=$here/ui-scripts/joint-face-offsets.mitcad-ui \
+MITCAD_TEST_INPUT=$here/ui-scripts/joint-face-offsets.mitcad-ui \
   ui_run_app joint-face-offsets --ui=qt --no-recovery --no-mcp --open "$UI_OUT/files/joint-face-offsets.mitcad"
 ui_expect_log 'Joint origin a: Corner on face' 'a corner of a face picked as origin A'
 ui_expect_log 'Joint X Offset snapped flush: face of Box:1 to face of Plate:1' 'the drag snapped flush and the row took the faces'

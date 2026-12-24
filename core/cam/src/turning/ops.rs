@@ -504,11 +504,17 @@ fn finish_contour(
     {
         chain[n - 1].z -= tool.nose_radius;
     }
-    let last = *chain.last().expect("a side's chain has two vertices");
     let out_x = match side {
         TurnSide::Outside => part.stock_radius + clearance,
         TurnSide::Inside => start[0],
     };
+    // A bore's floor going on to the center: nothing is left to cut inside
+    // the stock's own bore, and coming back over the floor from there the
+    // nose would go round the contour's end and cut below the floor.
+    if side == TurnSide::Inside {
+        chain = ended_at(chain, out_x);
+    }
+    let last = *chain.last().expect("a side's chain has two vertices");
     if (last.x - out_x).abs() > 1e-9 {
         chain.push(PV::new(out_x, last.z));
     }
@@ -540,6 +546,29 @@ fn finish_contour(
         return Err(err("The boring bar is too thick for the stock's bore."));
     }
     Ok(path)
+}
+
+/// A bore's contour up to where it first comes down to the radius `x`; one
+/// that stays above it comes back as it is.
+fn ended_at(chain: Vec<PV>, x: f64) -> Vec<PV> {
+    if chain.last().is_none_or(|v| v.x >= x - 1e-9) {
+        return chain;
+    }
+    let mut kept: Vec<Piece> = Vec::new();
+    for p in pieces(&chain) {
+        if p.a[0] > x + 1e-9
+            && p.b[0] < x - 1e-9
+            && let Some(q) = piece_at(&p, 0, x)
+        {
+            kept.push(Piece { b: q, ..p });
+            return chain_of(&kept);
+        }
+        kept.push(p);
+        if (p.b[0] - x).abs() <= 1e-9 {
+            return chain_of(&kept);
+        }
+    }
+    chain
 }
 
 /// The cycle profile of a contour: a rapid in X alone, a feed in Z to the

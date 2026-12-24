@@ -28,6 +28,7 @@ pub mod categories;
 pub mod elements;
 pub mod gzip;
 pub mod info;
+mod parallel;
 pub mod params;
 pub mod partition;
 pub mod schema;
@@ -258,9 +259,8 @@ impl RvtFile {
 
     /// Every partition, ascending by number.
     pub fn partitions(&self, schema: &Schema) -> Result<Vec<Partition>, RvtError> {
-        self.partition_numbers()
+        parallel::each(&self.partition_numbers(), |n| self.partition(*n, schema))
             .into_iter()
-            .map(|n| self.partition(n, schema))
             .collect()
     }
 

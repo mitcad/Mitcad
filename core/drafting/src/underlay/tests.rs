@@ -686,3 +686,69 @@ fn a_file_s_pdf_page_is_read_from_its_file_when_the_drawing_is_loaded() {
     assert_eq!(listed.layers, ["Walls", "Notes"]);
     assert_eq!(listed.placed[0].clip, "on");
 }
+
+/// An image is drawn faded as the lines around it are (mitcad#5381): on
+/// a locked layer, and while a block is edited in place, where everything
+/// but the block's working set is faded; its own fade is faded by half
+/// again. The app paints the image's pixels by the fade it is handed.
+#[test]
+fn an_image_fades_with_a_locked_layer_and_an_edit_in_place() {
+    use crate::blocks::{InsertSpec, Originals};
+    use crate::entity::{Common, Line};
+    use std::sync::Arc;
+
+    let mut d = Drafting::new();
+    let h = attached_image(&mut d, Placing::default());
+    let window = Rect::new([-10.0, -10.0], [200.0, 40.0]);
+    let fades = |d: &Drafting| -> Vec<u8> {
+        groups(&view(d, window))
+            .iter()
+            .flat_map(|g| g.images.iter())
+            .map(|i| i.fade)
+            .collect()
+    };
+    assert_eq!(fades(&d), [0], "as the file has it");
+
+    // A block of a line, referenced beside the image and edited in place
+    // through the reference: the image is not part of it, so faded.
+    let layer = d.tables.layers.by_name("0").unwrap().handle;
+    let l = d
+        .add(
+            &SpaceId::Model,
+            Common::on(layer),
+            EntityKind::Line(Line {
+                start: [0.0, 0.0],
+                end: [10.0, 0.0],
+            }),
+        )
+        .unwrap();
+    let (block, _) = d
+        .define_block(&SpaceId::Model, "B", [0.0, 0.0], &[l], Originals::Delete)
+        .unwrap();
+    let r = d
+        .insert_block(
+            &SpaceId::Model,
+            Common::on(layer),
+            &InsertSpec::at(block, [100.0, 0.0]),
+        )
+        .unwrap();
+    assert_eq!(fades(&d), [0], "nothing is edited in place yet");
+    d.open_block_edit(&SpaceId::Model, Some(r), None).unwrap();
+    assert_eq!(fades(&d), [50], "the rest of the space is faded");
+    let a = Adjust {
+        fade: Some(20),
+        ..Adjust::default()
+    };
+    adjust(&mut d, &SpaceId::Model, &[h], &a).unwrap();
+    assert_eq!(fades(&d), [60], "its own fade, half the rest faded again");
+    d.close_block_edit(false).unwrap();
+    assert_eq!(fades(&d), [20], "closed: its own fade alone");
+
+    // On a locked layer.
+    Arc::make_mut(&mut d.tables)
+        .layers
+        .get_mut(layer)
+        .unwrap()
+        .locked = true;
+    assert_eq!(fades(&d), [60], "a locked layer's image is faded");
+}

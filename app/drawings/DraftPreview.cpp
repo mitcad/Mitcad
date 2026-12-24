@@ -124,6 +124,7 @@ std::optional<QRectF> DraftPreviewShapes::drawBox() const {
   for (const DraftingPen& pen : draw.pens) {
     takePath(pen.lines);
     takePath(pen.fills);
+    takePath(pen.bands);
     for (const QPointF& dot : pen.dots) {
       take(dot);
     }
@@ -325,6 +326,9 @@ void DraftPreviewer::paint(QPainter& painter, const std::function<QPointF(const 
       if (!pen.fills.isEmpty()) {
         painter.drawPath(toDevice.map(pen.fills));
       }
+      if (!pen.bands.isEmpty()) {
+        painter.drawPath(toDevice.map(pen.bands));
+      }
       for (const QPointF& dot : pen.dots) {
         painter.drawEllipse(toDevice.map(dot), 3.0, 3.0);
       }
@@ -342,6 +346,11 @@ void DraftPreviewer::paint(QPainter& painter, const std::function<QPointF(const 
         painter.setPen(Qt::NoPen);
         painter.setBrush(fill);
         painter.drawPath(toDevice.map(pen.fills));
+      }
+      if (!pen.bands.isEmpty()) {
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(fill);
+        painter.drawPath(toDevice.map(pen.bands));
       }
       painter.setPen(line);
       painter.setBrush(Qt::NoBrush);

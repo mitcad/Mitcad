@@ -33,6 +33,7 @@
 #include "Commands.hpp"
 #include "LoftEdit.hpp"
 #include "LoftEnds.hpp"
+#include "LoftPanelExtras.hpp"
 #include "PathLinks.hpp"
 #include "PlaceInputs.hpp"
 
@@ -1064,14 +1065,20 @@ std::optional<Selection> loftEdgeSectionItems(const QJsonObject& section, const 
   return ordered;
 }
 
-// The picks of the definition's sections, a section of curves that cannot
-// be shown left out; none when a chain of edges cannot be shown.
-std::optional<QVector<Selection>> loftSectionItems(const QJsonObject& feature, const CommandContext& context) {
+// The picks of the definition's sections; a section the panel cannot show
+// (`shows` false: a point given as coordinates, curves or a chain of edges
+// it cannot list) a kept pick (mitcad#4669), written as saved while it
+// stays.
+QVector<Selection> loftSectionItems(const QJsonObject& feature, const CommandContext& context,
+                                    const std::function<bool(const QJsonObject&)>& shows) {
   QVector<Selection> sections;
   for (const QJsonValue& value : feature.value(QStringLiteral("sections")).toArray()) {
     const QJsonObject section = value.toObject();
     const QString type = str(section, "type");
-    if (type == QStringLiteral("profile")) {
+    if (shows && !shows(section)) {
+      sections.append(Selection{keptSection(section)});
+      qDebug().noquote() << QStringLiteral("Surface Loft: section %1 kept as saved").arg(sections.size());
+    } else if (type == QStringLiteral("profile")) {
       sections.append(Selection{
           {SelectKind::Profile, str(section, "sketch"), str(section, "region"), QStringLiteral("plane")}});
     } else if (type == QStringLiteral("face")) {
@@ -1084,15 +1091,14 @@ std::optional<QVector<Selection>> loftSectionItems(const QJsonObject& feature, c
     } else if (type == QStringLiteral("edges")) {
       // A chain of a body's edges (mitcad#2395).
       const auto items = loftEdgeSectionItems(section, context);
-      if (!items) {
-        return std::nullopt;
-      }
-      sections.append(*items);
+      sections.append(items ? *items : Selection{keptSection(section)});
     } else if (type == QStringLiteral("feature_curve")) {
       // A curve feature's curve (mitcad#5021), as the view picks it.
       sections.append(Selection{featureCurveItem(str(section, "feature"))});
     } else if (const auto items = pathItems(section, context)) {
       sections.append(*items);
+    } else {
+      sections.append(Selection{keptSection(section)});
     }
   }
   return sections;
@@ -1109,9 +1115,20 @@ bool loftPicksOpenEdges(const CommandState& state) {
 // not Closed; rails keep their own matching.
 const QString kLoftReversePairing = QStringLiteral("reverse_pairing");
 
+// Surface Loft's Guide Type (mitcad#4669), as the solid Loft's: None, Rails
+// the sections follow, or a Centerline the loft runs along.
+const QString kLoftGuide = QStringLiteral("guide");
+
+bool loftGuideIs(const CommandState& state, const char* guide) {
+  return state.choice(kLoftGuide) == QLatin1String(guide);
+}
+
+// The rails the loft has: the list's rows while Guide Type is Rails.
+int loftRailRows(const CommandState& state) { return loftGuideIs(state, "rails") ? state.rows(kLoftRails) : 0; }
+
 bool loftPairsEdges(const CommandState& state) {
   const Selection& items = state.items(QStringLiteral("sections"));
-  return state.rows(kLoftRails) == 0 && !state.checked(QStringLiteral("closed")) &&
+  return loftRailRows(state) == 0 && !state.checked(QStringLiteral("closed")) &&
          std::any_of(items.begin(), items.end(), [](const SelectionItem& item) {
            return item.kind == SelectKind::SketchCurve || item.kind == SelectKind::Edge || isFeatureCurve(item);
          });
@@ -1129,15 +1146,14 @@ bool loftReversesPairing(const CommandState& state) {
 const QString kLoftKeptPaths = QStringLiteral("kept_paths");
 const QString kLoftKeptSections = QStringLiteral("kept_sections");
 
-// The centre line of an edited surface loft of profiles or faces, shown
-// while the loft has one (kLoftKeptCenterline's `shown`), with its frame
-// and orientation, which the panel does not show, kept for `build`.
+// The centre line of a surface loft of profiles or faces, shown while
+// Guide Type is Centerline (mitcad#4669; before, only for an edited loft
+// saved with one), with an edited loft's frame and orientation, which the
+// panel does not show, kept for `build` (kLoftKeptCenterline).
 const QString kLoftCenterline = QStringLiteral("centerline");
 const QString kLoftKeptCenterline = QStringLiteral("kept_centerline");
 
-bool loftShowsCenterline(const CommandState& state) {
-  return state.object(kLoftKeptCenterline).value(QStringLiteral("shown")).toBool();
-}
+bool loftShowsCenterline(const CommandState& state) { return loftGuideIs(state, "centerline"); }
 
 // Whether a saved path is curves or edges the panel's path inputs list.
 bool loftPathListed(const QJsonObject& path) {
@@ -1224,8 +1240,14 @@ CommandDef surfaceLoftCommand(const CommandContext& context) {
           .withOpenings(kLoftWholeOpening)
           .withOrdered()
           // A condition the new first or last section does not take is
-          // Free again (mitcad#3822: a point's Point Tangent at an edge).
-          .withOnChange([](CommandState& state, const CommandContext&) { settleLoftEnds(state); }),
+          // Free again (mitcad#3822: a point's Point Tangent at an edge);
+          // the sections' sketches for Section Sketches (mitcad#4669).
+          .withOnChange([](CommandState& state, const CommandContext& model) {
+            settleLoftEnds(state);
+            noteLoftSectionSketches(state, model);
+          }),
+      // A section's sketch opened without leaving the panel (mitcad#4669).
+      loftSectionSketchesInput(QStringLiteral("surface.loft")),
       wholeOpeningInput().withVisible(loftPicksOpenEdges),
       // Reverse Edge Pairing (mitcad#4438) below Sections, as Blend
       // Surface's: open sections meet at their other ends, for a loft the
@@ -1239,10 +1261,19 @@ CommandDef surfaceLoftCommand(const CommandContext& context) {
   def.inputs += loftEndInputs(false);
   def.inputs += loftEndInputs(true);
   def.inputs += {
+      // Guide Type as the solid Loft's (mitcad#4669): None, Rails or
+      // Centerline, for new surface lofts too.
+      choiceInput(kLoftGuide, QObject::tr("Guide Type"),
+                  {{QStringLiteral("none"), QStringLiteral("None")},
+                   {QStringLiteral("rails"), QStringLiteral("Rails")},
+                   {QStringLiteral("centerline"), QStringLiteral("Centerline")}},
+                  QStringLiteral("none"))
+          .withTooltip(QObject::tr("None, Rails the sections follow, or a Centerline the loft runs along (profiles "
+                                   "and faces)")),
       // Rails guide a loft of profiles, and of closed curve sections
       // (mitcad#3051); a 3D sketch's curves in any plane too, typed as a
       // Pipe's path (mitcad#1550); a surface body's free edges, single
-      // ones (mitcad#2820).
+      // ones (mitcad#2820). Shown for Guide Type Rails (mitcad#4669).
       listInput(kLoftRails, QObject::tr("Rails"),
                 {selectionInput(QStringLiteral("path"), QObject::tr("Rail"), kPathKinds | SelectKind::Sketch, 1, 0)
                      .withTooltip(QObject::tr("Sketch or 3D sketch curves or edges joined end to end, meeting "
@@ -1251,11 +1282,14 @@ CommandDef surfaceLoftCommand(const CommandContext& context) {
                      .withRefusedHint([&context](const SelectionItem& item, const CommandState&) {
                        return spatialPathRefusal(item, context);
                      })
-                     .withFreeEdges()},
-                QObject::tr("Add Rail"), QObject::tr("Rail %1"), 0),
-      // An edited surface loft's centre line (mitcad#4625), as the solid
-      // Loft's Centerline: shown while the loft has one, to replace or to
-      // clear; a new surface loft has none.
+                     .withFreeEdges()
+                     // A rail kept as saved gives way to curves picked in
+                     // its row (mitcad#4669).
+                     .withOnChange(replacingKept(QStringLiteral("path"), kLoftRails, nullptr))},
+                QObject::tr("Add Rail"), QObject::tr("Rail %1"), 0)
+          .withVisible([](const CommandState& state) { return loftGuideIs(state, "rails"); }),
+      // The centre line (mitcad#4625), as the solid Loft's Centerline:
+      // shown for Guide Type Centerline (mitcad#4669).
       selectionInput(kLoftCenterline, QObject::tr("Centerline"), kPathKinds | SelectKind::Sketch, 0, 0)
           .withTooltip(QObject::tr("Sketch curves or edges, joined end to end, an intersection curve, or a 3D "
                                    "sketch's route"))
@@ -1273,14 +1307,17 @@ CommandDef surfaceLoftCommand(const CommandContext& context) {
           .withItemsWords([](const Selection& items, const CommandState& state, const CommandContext& model) {
             return spatialRouteWords(items, false, keptPathReversed(state, kLoftCenterline), model, kLoftCenterline);
           })
-          .withVisible(loftShowsCenterline),
+          .withVisible(loftShowsCenterline)
+          // A centre line kept as saved gives way to curves picked
+          // (mitcad#4669).
+          .withOnChange(replacingKept(kLoftCenterline, QString(), nullptr)),
       // Sections of sketch curves and rails alike (mitcad#4049): off, a
       // section is the picked curves of one sketch, joined end to end.
       checkInput(QStringLiteral("chain"), QObject::tr("Chain Selection"), true)
           .withTooltip(QObject::tr("Also take the curves joined to the selected ones"))
           .withVisible([](const CommandState& state) {
             const Selection& sections = state.items(QStringLiteral("sections"));
-            return state.rows(kLoftRails) > 0 ||
+            return loftRailRows(state) > 0 ||
                    std::any_of(sections.begin(), sections.end(),
                                [](const SelectionItem& item) { return item.kind == SelectKind::SketchCurve; });
           }),
@@ -1292,6 +1329,14 @@ CommandDef surfaceLoftCommand(const CommandContext& context) {
                   {{QStringLiteral("merge"), QStringLiteral("Merge")}, {QStringLiteral("keep"), QStringLiteral("Keep")}},
                   QStringLiteral("merge"))
           .withTooltip(QObject::tr("Merge: a section's smoothly joined curves make one face; Keep: a face per curve")),
+      // Which point of each section meets which, and the inner sections
+      // crossed at right angles, as the solid Loft's (mitcad#4669).
+      loftMatchingInput([](const CommandState& state) { return !loftGuideIs(state, "rails"); }),
+      loftTangentSectionsInput(SelectKind::Profile | SelectKind::SketchCurve | SelectKind::Face,
+                               [](const CommandState& state) {
+                                 // Along rails too (mitcad#6198).
+                                 return !loftGuideIs(state, "centerline") && !state.checked(QStringLiteral("ruled"));
+                               }),
   };
   // A 3D sketch alone enables it (mitcad#1550), and bodies, whose faces it
   // takes (mitcad#2345).
@@ -1306,9 +1351,21 @@ CommandDef surfaceLoftCommand(const CommandContext& context) {
     // picks stay, and its saved sections whole (mitcad#4625).
     const bool chain = state.checked(QStringLiteral("chain"));
     const QJsonObject keptPaths = state.object(kLoftKeptPaths);
-    for (const Selection& group : surfaceLoftSections(state, model)) {
+    const QVector<Selection> groups = surfaceLoftSections(state, model);
+    for (const Selection& group : groups) {
       const SelectionItem& item = group.first();
-      if (item.kind == SelectKind::Edge) {
+      if (isKeptInput(item)) {
+        // A section the panel cannot show, kept as saved (mitcad#4669).
+        const QJsonObject section = keptInputValue(item).toObject();
+        const QString type = str(section, "type");
+        if (type == QStringLiteral("curves") || type == QStringLiteral("edges") ||
+            type == QStringLiteral("feature_curve")) {
+          curves = true;
+        } else if (type != QStringLiteral("point")) {
+          profiles = true;
+        }
+        sections.append(section);
+      } else if (item.kind == SelectKind::Edge) {
         // A chain of a body's edges, named and free (mitcad#2395).
         curves = true;
         Selection named;
@@ -1371,9 +1428,25 @@ CommandDef surfaceLoftCommand(const CommandContext& context) {
     // panel links them.
     QJsonObject datumLinks;
     QJsonArray rails;
-    for (int i = 0; i < state.rows(kLoftRails); ++i) {
+    // The saved link of the curve a kept path runs along (mitcad#4669).
+    const auto keptLink = [&state, &datumLinks](const QJsonValue& path) {
+      addFrameLink(
+          QJsonObject{{QStringLiteral("type"), QStringLiteral("auxiliary")}, {QStringLiteral("curve"), path}},
+          state.object(kSurfaceKeptPathLinks), datumLinks);
+    };
+    // Rails while Guide Type is Rails (mitcad#4669).
+    for (int i = 0; i < loftRailRows(state); ++i) {
       const QString key = CommandState::rowKey(kLoftRails, i, QStringLiteral("path"));
-      const Selection picked = state.row(kLoftRails, i).items(QStringLiteral("path"));
+      const Selection row = state.row(kLoftRails, i).items(QStringLiteral("path"));
+      // A rail the panel cannot show, kept as saved while it stays alone
+      // in its row (mitcad#4669).
+      const QJsonValue kept = keptAlone(row);
+      if (!kept.isUndefined()) {
+        rails.append(kept);
+        keptLink(kept);
+        continue;
+      }
+      const Selection picked = withoutKept(row);
       if (picked.isEmpty()) {
         continue;
       }
@@ -1389,28 +1462,37 @@ CommandDef surfaceLoftCommand(const CommandContext& context) {
       rails.append(rail);
       addPathLinks(picked, model, datumLinks);
     }
-    // An edited loft's centre line (mitcad#4625): with profiles and faces,
-    // without rails, as the model takes it.
+    // The centre line while Guide Type is Centerline (mitcad#4669; an
+    // edited loft's, mitcad#4625): with profiles and faces, as the model
+    // takes it.
     QJsonValue centerline;
-    const Selection line = state.items(kLoftCenterline);
+    const Selection line = loftShowsCenterline(state) ? state.items(kLoftCenterline) : Selection();
+    if (loftShowsCenterline(state) && line.isEmpty()) {
+      return Built::asking(QObject::tr("Select the centerline: sketch curves or edges the loft runs along."),
+                           kLoftCenterline);
+    }
     if (!line.isEmpty()) {
-      if (!rails.isEmpty()) {
-        return Built::failure(QObject::tr("A loft has a centerline or rails, not both: remove the rails or clear "
-                                          "the centerline."),
-                              kLoftCenterline);
-      }
       if (curves) {
-        return Built::failure(QObject::tr("A loft of sketch curves or edges has no centerline: clear the "
-                                          "centerline, or select profiles and faces."),
+        return Built::failure(QObject::tr("A loft of sketch curves or edges has no centerline: choose another "
+                                          "Guide Type, or select profiles and faces."),
                               kLoftCenterline);
       }
-      centerline = pathOf(line, pathSavedChain(keptPaths, line), result, kLoftCenterline, model,
-                          keptPathReversed(state, kLoftCenterline));
-      if (!result.error.isEmpty()) {
-        return result;
+      // One the panel cannot show stays as saved while it is alone
+      // (mitcad#4669).
+      const QJsonValue kept = keptAlone(line);
+      if (!kept.isUndefined()) {
+        centerline = kept;
+        keptLink(kept);
+      } else {
+        const Selection picked = withoutKept(line);
+        centerline = pathOf(picked, pathSavedChain(keptPaths, picked), result, kLoftCenterline, model,
+                            keptPathReversed(state, kLoftCenterline));
+        if (!result.error.isEmpty()) {
+          return result;
+        }
+        addKeptReversed(centerline, keptPaths, picked);
+        addPathLinks(picked, model, datumLinks);
       }
-      addKeptReversed(centerline, keptPaths, line);
-      addPathLinks(line, model, datumLinks);
     }
     QJsonObject definition{{QStringLiteral("type"), QStringLiteral("loft")},
                            {QStringLiteral("sections"), sections},
@@ -1458,18 +1540,24 @@ CommandDef surfaceLoftCommand(const CommandContext& context) {
     if (loftReversesPairing(state)) {
       definition.insert(kLoftReversePairing, true);
     }
+    // Matching points (not with rails) and the inner sections crossed at
+    // right angles (not with a Centerline, nor Ruled) (mitcad#4669,
+    // mitcad#6198).
+    if (!addLoftMatching(definition, state, groups, !loftGuideIs(state, "rails"),
+                         !loftGuideIs(state, "centerline") && !state.checked(QStringLiteral("ruled")), result)) {
+      return result;
+    }
     result.def = definition;
     return result;
   };
   def.load = [](const QJsonObject& feature, CommandState& state, const CommandContext& context) {
-    // Chains of edges as their picks in chain order (mitcad#2395).
+    // Chains of edges as their picks in chain order (mitcad#2395); a
+    // section the panel cannot show a kept pick (mitcad#4669).
+    const LoftInputChecks checks = surfaceLoftInputChecks(context);
     Selection sections;
-    QVector<Selection> saved;
-    if (const auto groups = loftSectionItems(feature, context)) {
-      for (const Selection& group : *groups) {
-        sections += group;
-      }
-      saved = *groups;
+    const QVector<Selection> saved = loftSectionItems(feature, context, checks.section);
+    for (const Selection& group : saved) {
+      sections += group;
     }
     state.setItems(QStringLiteral("sections"), sections);
     // Each saved section stays one while its picks stay together
@@ -1496,14 +1584,23 @@ CommandDef surfaceLoftCommand(const CommandContext& context) {
     state.setObject(kSurfaceKeptPathLinks, datumLinks);
     const QJsonArray rails = feature.value(kLoftRails).toArray();
     state.setRows(kLoftRails, static_cast<int>(rails.size()));
+    // Guide Type as saved (mitcad#4669).
+    state.setChoice(kLoftGuide, !rails.isEmpty()                    ? QStringLiteral("rails")
+                                : feature.contains(kLoftCenterline) ? QStringLiteral("centerline")
+                                                                    : QStringLiteral("none"));
     bool chain = rails.isEmpty();
     for (int i = 0; i < rails.size(); ++i) {
       bool chained = false;
       const QString key = CommandState::rowKey(kLoftRails, i, QStringLiteral("path"));
-      if (auto path = sheetPathItems(rails[i], context, &chained)) {
+      if (auto path = checks.rail(rails[i]) ? sheetPathItems(rails[i], context, &chained) : std::nullopt) {
         relinkPicks(*path, datumLinks);
         state.setItems(key, *path);
         keepPathFlags(keptPaths, *path, rails[i]);
+      } else {
+        // A rail of fixed geometry, or of curves the panel cannot show:
+        // its row's kept pick (mitcad#4669).
+        state.setItems(key, {keptPath(rails[i])});
+        qDebug().noquote() << QStringLiteral("Surface Loft: rail %1 kept as saved").arg(i + 1);
       }
       // A 3D sketch's rail keeps its direction (mitcad#1550).
       keepPathDirection(rails[i], state, key);
@@ -1533,13 +1630,17 @@ CommandDef surfaceLoftCommand(const CommandContext& context) {
     // with its frame and orientation kept.
     if (feature.contains(kLoftCenterline)) {
       const QJsonValue line = feature.value(kLoftCenterline);
-      if (auto path = pathItems(line, context)) {
+      if (auto path = checks.centerline(line) ? pathItems(line, context) : std::nullopt) {
         relinkPicks(*path, datumLinks);
         state.setItems(kLoftCenterline, *path);
         keepPathFlags(keptPaths, *path, line);
+      } else {
+        // A centre line the panel cannot show, kept (mitcad#4669).
+        state.setItems(kLoftCenterline, {keptPath(line)});
+        qDebug().noquote() << QStringLiteral("Surface Loft: the centerline kept as saved");
       }
       keepPathDirection(line, state, kLoftCenterline);
-      QJsonObject kept{{QStringLiteral("shown"), true}};
+      QJsonObject kept;
       for (const QString& key : {QStringLiteral("frame"), QStringLiteral("orientation")}) {
         if (feature.contains(key)) {
           kept.insert(key, feature.value(key));
@@ -1556,23 +1657,19 @@ CommandDef surfaceLoftCommand(const CommandContext& context) {
                                            : QStringLiteral("keep"));
     // Reverse Edge Pairing (mitcad#4438); a loft saved before it has none.
     state.setChecked(kLoftReversePairing, feature.value(kLoftReversePairing).toBool());
+    // The matches and the tangent sections, by the sections as the panel
+    // groups them (mitcad#4669).
+    loadLoftMatching(feature, state, context, surfaceLoftSections(state, context));
   };
-  // Sections of sketch curves, chains of edges, and profiles, faces and
-  // points that can be shown; rails of curves, edges or free edges; a
-  // centre line of curves or edges (mitcad#4625); end conditions
-  // (mitcad#2345). Sections and rails chained differently, and saved
-  // sections that the picks would group as one, the panel keeps as saved
-  // (load, mitcad#4625); the notice names the first input it cannot show
-  // (editRefusal).
-  def.canEdit = [&context](const QJsonObject& feature) {
-    return loftPanelEdits(feature, LoftPanel::Surface) &&
-           loftEditBlocker(feature, LoftPanel::Surface, surfaceLoftInputChecks(context)).isEmpty();
-  };
-  def.editRefusal = [&context](const QJsonObject& feature) {
-    return loftPanelEdits(feature, LoftPanel::Surface)
-               ? loftEditBlocker(feature, LoftPanel::Surface, surfaceLoftInputChecks(context))
-               : QString();
-  };
+  // Every surface loft opens (mitcad#4669): sections, rails and a centre
+  // line the panel cannot show are kept picks of their inputs (load),
+  // written as saved while they stay; sections and rails chained
+  // differently, and saved sections that the picks would group as one, the
+  // panel keeps as saved (load, mitcad#4625).
+  def.canEdit = [](const QJsonObject& feature) { return loftPanelEdits(feature, LoftPanel::Surface); };
+  // The connection lines of the preview drawn over the view (mitcad#4669).
+  def.previewReported = takeLoftConnectionLines;
+  def.viewLines = loftConnectionLines;
   // The sections, a chain of edges one, curves joined end to end one with
   // Chain Selection off (mitcad#2395, mitcad#4049), an edited loft's saved
   // sections whole (mitcad#4625).
@@ -3979,6 +4076,8 @@ void registerSurfaceCommands(CommandRegistry& registry, const CommandContext& co
   // linked to their sources (mitcad#3200).
   registry.add(referenceFacesCommand(context));
   registry.add(referenceEdgesCommand(context));
+  // Faces laid flat as one surface body (mitcad#6260), after Unstitch.
+  registry.add(flattenCommand(context));
 }
 
 } // namespace mitcad

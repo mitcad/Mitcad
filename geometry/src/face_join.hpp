@@ -135,7 +135,10 @@ inline constexpr double kOneSurfaceAngle = 1.0e-9;
 // rounding's contact passes from one face of the body onto another there,
 // where the geometry kernel and the bodies the files store start a new
 // face of the rounding (mitcad#4542); but where the contact runs on past
-// that vertex, a face only cut short there (contact_runs_on, mitcad#4927).
+// that vertex, a face only cut short there (contact_runs_on, mitcad#4927),
+// or where the new face there is the one the rounding runs beside on both
+// pieces, which only comes round and cuts its end (a groove's floor
+// rounded past the groove's lips, mitcad#6284).
 // Not where the edge between them runs
 // along the rounding (a line along a cylinder's axis, a circle round a
 // torus's axis): the two quarter cylinders of a full round, meeting along
@@ -149,6 +152,17 @@ inline constexpr double kOneSurfaceAngle = 1.0e-9;
 // chamfer the walked faces' conversion put on one cone, mitcad#4927) stay
 // apart; the result carries the mark on (copy_notes).
 ShapePtr join_same_surfaces(const ShapePtr& body);
+
+// join_same_surfaces for an extrusion's parts in one compound (no roundings
+// among them): where the parts share nothing, only those that hold faces on
+// one surface go into the join, on a copy of them, and the others stay the
+// very shapes they were. No face of one part meets a face of another along
+// an edge, so the groups, the joined faces and the names are those of the
+// join over the whole body (mitcad#6127: 9 of the 28 000 walls of a dense
+// drawing's outline set had a neighbour in their plane, and the merge and
+// the copy of all 271 parts for them took some 5 s of the raise). A body
+// that is no such compound is joined as a whole.
+ShapePtr join_same_surfaces_of_parts(const ShapePtr& body);
 
 // What join_same_surfaces_near found (traces and tests, mitcad#3628).
 struct JoinNearCounts {

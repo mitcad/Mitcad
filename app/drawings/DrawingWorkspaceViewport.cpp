@@ -12,7 +12,9 @@
 // said in the status bar. Its panel's Show Frame (mitcad#5813) hides the
 // frame's outline on the sheet, in prints and in files (`show_frame`); a
 // hidden frame is drawn here while its view is selected or under the
-// pointer, its handles as ever.
+// pointer, its handles as ever. A double-click inside an entered view, or
+// its panel's Edit on the Model Tab, opens the Model tab showing the
+// view's window (mitcad#5814).
 #include "DrawingWorkspace.hpp"
 
 #include <algorithm>
@@ -46,7 +48,9 @@
 #include "../framework/Theme.hpp"
 #include "../view/SelectionLook.hpp"
 #include "DraftCommandLine.hpp"
+#include "DraftingCanvas.hpp"
 #include "DrawingSheetView.hpp"
+#include "ViewName.hpp"
 #include "ViewportPlacing.hpp"
 
 namespace mitcad::drawings {
@@ -203,7 +207,7 @@ bool DrawingWorkspace::frameHidden(int id) const {
          subject.value(QStringLiteral("hide_frame")).toBool();
 }
 
-bool DrawingWorkspace::editViewport(int id, const QJsonObject& fields) {
+bool DrawingWorkspace::editViewport(int id, const QJsonObject& fields, QRectF* answered) {
   QJsonObject command{{QStringLiteral("cmd"), QStringLiteral("drafting_edit_viewport")},
                       {QStringLiteral("drawing"), m_drawing},
                       {QStringLiteral("sheet"), m_sheet},
@@ -224,11 +228,17 @@ bool DrawingWorkspace::editViewport(int id, const QJsonObject& fields) {
                             .arg(id)
                             .arg(viewportScaleText(result.value(QStringLiteral("scale")).toDouble()),
                                  viewportRectText(window), viewportRectText(frame));
+  if (answered != nullptr) {
+    *answered = window;
+  }
   return true;
 }
 
 void DrawingWorkspace::fillModelSpaceViewPanel(int id, const QJsonObject& json) {
-  m_panelTitle->setText(tr("Model Space View %1").arg(id));
+  // By its own number (mitcad#6105), which its id is not.
+  m_panelTitle->setText(viewName(json, id));
+  // The name the Drawings card gives its row too (mitcad#5591).
+  qDebug().noquote() << QStringLiteral("Drawing model space view %1 panel title: %2").arg(id).arg(m_panelTitle->text());
   const SheetView* view = m_sheetView->view(id);
   if (view != nullptr && !view->error.isEmpty()) {
     auto* why = new QLabel(view->error);
@@ -256,7 +266,7 @@ void DrawingWorkspace::fillModelSpaceViewPanel(int id, const QJsonObject& json) 
   scale->setObjectName(QStringLiteral("drawingViewportScale"));
   scale->setToolTip(tr("The scale the model is shown at in the frame; the frame grows or shrinks with it"));
   watchScale(scale, [this, id](const QString& chosen) {
-    QTimer::singleShot(0, this, [this, id, chosen] {
+    afterEvent([this, id, chosen] {
       const std::optional<ModelSpaceViewport> shown = modelSpaceViewport(id);
       if (!isOpen() || !shown) {
         return;
@@ -305,7 +315,7 @@ void DrawingWorkspace::fillModelSpaceViewPanel(int id, const QJsonObject& json) 
   showFrame->setChecked(!subject.value(QStringLiteral("hide_frame")).toBool());
   showFrame->setToolTip(tr("Draw the view's frame on the sheet, in prints and in exported files"));
   connect(showFrame, &QCheckBox::toggled, this, [this, id](bool on) {
-    QTimer::singleShot(0, this, [this, id, on] {
+    afterEvent([this, id, on] {
       if (!isOpen()) {
         return;
       }
@@ -327,7 +337,8 @@ void DrawingWorkspace::fillModelSpaceViewPanel(int id, const QJsonObject& json) 
     m_form->addRow(locked);
     qDebug().noquote() << QStringLiteral("Drawing model space view %1 panel note: Display Locked").arg(id);
   }
-  auto* how = new QLabel(tr("Drag its handles to resize the frame; double-click inside it to pan and zoom the model."));
+  auto* how = new QLabel(tr("Drag its handles to resize the frame; double-click inside it to pan and zoom the model, "
+                            "and double-click again to edit it on the Model tab."));
   how->setWordWrap(true);
   m_form->addRow(how);
   qDebug().noquote() << QStringLiteral("Drawing model space view %1 panel: scale %2%3")
@@ -337,10 +348,20 @@ void DrawingWorkspace::fillModelSpaceViewPanel(int id, const QJsonObject& json) 
                                           : QString());
   // Its layers with their VP Freeze (mitcad#4743).
   addDraftLayersSection(id);
+  // The drafting it shows, edited where it is drawn (mitcad#5814); Display
+  // Locked keeps the view as it is, not the Model tab from showing it.
+  auto* modelTab = new QPushButton(tr("Edit on the Model Tab"));
+  modelTab->setObjectName(QStringLiteral("drawingViewportModelTab"));
+  modelTab->setToolTip(tr("Shows the area this view shows on the Model tab, to edit the drafting there"));
+  // After the click's signal: the Model tab builds the panel again.
+  connect(modelTab, &QPushButton::clicked, this, [this, id] {
+    afterEvent([this, id] { showViewportOnModelTab(id, QStringLiteral("Edit on the Model Tab")); });
+  });
+  m_form->addRow(QString(), modelTab);
   auto* remove = new QPushButton(tr("Delete View"));
   remove->setObjectName(QStringLiteral("drawingViewDelete"));
   connect(remove, &QPushButton::clicked, this,
-          [this, id] { QTimer::singleShot(0, this, [this, id] { deleteView(id); }); });
+          [this, id] { afterEvent([this, id] { deleteView(id); }); });
   m_form->addRow(QString(), remove);
 }
 
@@ -360,6 +381,13 @@ bool DrawingWorkspace::viewportEvent(QEvent* event) {
     const int id = modelSpaceViewportAt(m_sheetView->toSheet(mouse->position()));
     if (id == 0) {
       return false;
+    }
+    // Inside an entered view (its frame: a press outside it left it) a
+    // double-click opens the Model tab at the view it is on, the smallest
+    // as when entering (mitcad#5814).
+    if (m_insideViewport != 0) {
+      showViewportOnModelTab(id, QStringLiteral("a double-click inside"));
+      return true;
     }
     enterViewport(id);
     return true;
@@ -528,7 +556,8 @@ void DrawingWorkspace::enterViewport(int id) {
   if (m_sheetView->selectedView() != id) {
     selectNow(id, 0);
   }
-  m_sheetView->setHint(tr("Inside the view: the wheel zooms, a drag pans the model (Esc or a click outside ends)"));
+  m_sheetView->setHint(tr("Inside the view: the wheel zooms, a drag pans the model, a double-click edits it on the "
+                          "Model tab (Esc or a click outside ends)"));
   qDebug().noquote() << QStringLiteral("Drawing model space view %1 entered").arg(id);
   m_sheetView->update();
 }
@@ -550,7 +579,7 @@ void DrawingWorkspace::endInsideViewport(const QString& why) {
   m_sheetView->update();
 }
 
-void DrawingWorkspace::sendInsideViewport() {
+std::optional<QRectF> DrawingWorkspace::sendInsideViewport() {
   const int id = m_insideViewport;
   m_insideZoomTimer->stop();
   const double zoom = m_insideZoom;
@@ -560,7 +589,7 @@ void DrawingWorkspace::sendInsideViewport() {
   const std::optional<ModelSpaceViewport> viewport = modelSpaceViewport(id);
   if (id == 0 || !viewport) {
     m_sheetView->update();
-    return;
+    return std::nullopt;
   }
   QJsonObject fields;
   if (std::abs(zoom - 1.0) > 1.0e-9) {
@@ -575,13 +604,53 @@ void DrawingWorkspace::sendInsideViewport() {
   }
   if (fields.isEmpty()) {
     m_sheetView->update();
-    return;
+    return std::nullopt;
   }
   qDebug().noquote() << QStringLiteral("Drawing model space view %1 inside: %2")
                             .arg(id)
                             .arg(QString::fromUtf8(QJsonDocument(fields).toJson(QJsonDocument::Compact)));
-  editViewport(id, fields);
+  QRectF window;
+  const bool taken = editViewport(id, fields, &window);
   m_sheetView->update();
+  if (!taken || window.isNull()) {
+    return std::nullopt;
+  }
+  return window;
+}
+
+void DrawingWorkspace::showViewportOnModelTab(int id, const QString& how) {
+  if (!isOpen() || m_draftCanvas == nullptr) {
+    return;
+  }
+  const std::optional<ModelSpaceViewport> viewport = modelSpaceViewport(id);
+  if (!viewport) {
+    return;
+  }
+  QRectF window = viewport->placement.window.normalized();
+  if (m_insideViewport != 0) {
+    // What the wheel or a drag did inside and was not sent yet goes first,
+    // one undo step as when the view is left; the window shown is then the
+    // one the edit answered, the sheet's tiles not asked again yet.
+    const int inside = m_insideViewport;
+    m_insidePanFrom.reset();
+    if (m_insideZoomTimer->isActive() || !m_insidePanBy.isNull()) {
+      const std::optional<QRectF> sent = sendInsideViewport();
+      if (sent && inside == id) {
+        window = sent->normalized();
+      }
+    }
+    endInsideViewport(how);
+  }
+  if (!(window.width() > 0.0) || !(window.height() > 0.0)) {
+    return;
+  }
+  qDebug().noquote() << QStringLiteral("Drawing model space view %1 on the Model tab: %2, window %3")
+                            .arg(id)
+                            .arg(how, viewportRectText(window));
+  // The drafting as it is on the Model tab: a view's VP Freeze is the
+  // view's alone. The sheet's tab goes back, the view showing the change.
+  showModelSpace(true);
+  m_draftCanvas->showWindow(window);
 }
 
 QTransform DrawingWorkspace::insideShown(int id) const {

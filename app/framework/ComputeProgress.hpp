@@ -8,6 +8,7 @@
 
 class QCloseEvent;
 class QLabel;
+class QPaintEvent;
 class QProgressBar;
 class QPushButton;
 
@@ -26,6 +27,9 @@ public:
 
   void showProgress(const QString& stage, const JobProgress& progress, qint64 elapsedMs);
   bool isCancelling() const { return m_cancelling; }
+  // Whether it has been drawn since it was made: a step on the UI thread
+  // that it is to show through waits for that (MainWindow::showJobBatch).
+  bool painted() const { return m_painted; }
 
 signals:
   // The first time the user asks to stop.
@@ -34,6 +38,7 @@ signals:
 protected:
   void reject() override;
   void closeEvent(QCloseEvent* event) override;
+  void paintEvent(QPaintEvent* event) override;
 
 private:
   void requestCancel();
@@ -44,6 +49,7 @@ private:
   QLabel* m_time = nullptr;
   QPushButton* m_cancel = nullptr;
   bool m_cancelling = false;
+  bool m_painted = false;
 };
 
 } // namespace mitcad

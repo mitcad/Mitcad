@@ -1,0 +1,109 @@
+# SPDX-License-Identifier: MIT
+# Edit Named View… (mitcad#5476), the second part of the shared input
+# scripts of tools/ui-named-view-angles-test.sh (Linux) and
+# tools/ui-windows-named-view-angles-test.ps1 (Windows; mitcad#5507): the
+# design named-view-angles.mitcad-ui changed and saved, opened again.
+#   1. The named view as saved (the eye 500 mm from the target, its height
+#      as it was); the panel reads 20, -30, 0 again. Pitch 90 shows the view
+#      exactly as the orientation cube's Top face does; Cancel.
+#   2. One click on a named view's row shows it (mitcad#5677, Cloud report
+#      #2172): Detail, again after an orbit on the row already selected (no
+#      slow-click rename starts), Home, Top, Front and Right. Ctrl and Shift
+#      clicks, the arrow keys and a click on the Named Views folder's row
+#      show none; F2 still renames Detail.
+set TURNED 'Camera direction -0[.]47 0[.]814 -0[.]342 up -0[.]171 0[.]296 0[.]94 '
+set NAMED '{"query":"named_views"}'
+expect-ever 'Opened .*views[.]mitcad' 60
+wait-idle 600
+expect-ever '^Browser Root/Named Views at ' 30
+click-logged '^Browser Root/Named Views at '
+focus-widget modelBrowserTree
+key Right
+expect-ever '^Browser Root/Named Views/Detail at ' 20
+
+# --- 1. The view read back from the file; Pitch 90 is Top.
+expect-model-text ${NAMED} name=Detail.eye.0 '^264[.]92[0-9]*$'
+expect-model-text ${NAMED} name=Detail.eye.1 '^-386[.](89|90)[0-9]*$'
+expect-model-text ${NAMED} name=Detail.eye.2 '^181[.]01[0-9]*$'
+expect-model-text ${NAMED} name=Detail.up.2 '^0[.]9396[0-9]*$'
+expect-model-text ${NAMED} name=Detail.height '^120$'
+mark
+context-menu-logged '^Browser Root/Named Views/Detail at ' 'Edit Named View…'
+wait-log '^Editing named view Detail with Edit Named View' 10
+wait-log '^Edit Named View Detail: pitch 20, yaw -30, roll 0$' 10
+mark
+type-in '^Panel Edit Named View input pitch at ' '90'
+type-in '^Panel Edit Named View input yaw at ' '0'
+wait-log 'Camera direction 0 0 -1 up 0 1 0 [(]orthographic' 10
+mark
+key Escape
+wait-log '^Edit Named View: the view before it restored$' 10
+# The view at rest where it was before the panel (the isometric view the
+# design opened with): a camera line is logged only once the view rests
+# at a new direction, so Top View right after it would log none.
+wait-log 'Camera direction -0[.]577 0[.]577 -0[.]577 ' 10
+wait-idle
+
+# --- 2. One click on a named view (mitcad#5677).
+mark
+command view.top
+wait-log 'Camera direction 0 0 -1 up 0 1 0 ' 10
+# No double-click with an earlier click.
+sleep 1000
+mark
+click-logged '^Browser Root/Named Views/Detail at '
+wait-log '^View Detail$' 10
+wait-log ${TURNED} 10
+sleep 1000
+mark
+# A middle drag alone pans in the default navigation; Shift orbits.
+drag 50 50 40 60 middle shift
+wait-log 'Camera direction ' 10
+sleep 1000
+mark
+click-logged '^Browser Root/Named Views/Detail at '
+wait-log '^View Detail$' 10
+wait-log ${TURNED} 10
+# Past the double-click interval: a slow second click would rename now.
+sleep 1500
+expect-no-log 'Renaming '
+sleep 1000
+mark
+click-logged '^Browser Root/Named Views/Home at '
+wait-log '^View home$' 10
+sleep 1000
+mark
+click-logged '^Browser Root/Named Views/Top at '
+wait-log '^View top$' 10
+sleep 1000
+mark
+click-logged '^Browser Root/Named Views/Front at '
+wait-log '^View front$' 10
+sleep 1000
+mark
+click-logged '^Browser Root/Named Views/Right at '
+wait-log '^View right$' 10
+sleep 1000
+# Ctrl and Shift clicks, the arrow keys and the folder's row show no view.
+mark
+click-logged '^Browser Root/Named Views/Front at ' left ctrl
+sleep 500
+click-logged '^Browser Root/Named Views/Top at ' left shift
+sleep 500
+focus-widget modelBrowserTree
+key Down Up
+sleep 1000
+click-logged '^Browser Root/Named Views at '
+wait-idle
+sleep 1000
+expect-no-log '(^| )View (home|top|front|right|Detail)$'
+mark
+click-logged '^Browser Root/Named Views/Detail at '
+wait-log '^View Detail$' 10
+mark
+focus-widget modelBrowserTree
+key F2
+wait-log 'Renaming Root/Named Views/Detail' 10
+key Escape
+wait-idle
+expect-never 'Recompute failed|OCCT view event failed'

@@ -4,7 +4,7 @@
 //! are steel: never machined, drawn by Simulate (`cam_fixtures`), and the
 //! whole tool is checked against them by Generate and Simulate
 //! ([`crate::cam::engine::collision::fixtures`]). No toolpath goes round
-//! them and no program changes with them.
+//! them and no program changes with them, a Deburr's alone excepted.
 
 use serde_json::{Value, json};
 
@@ -13,6 +13,7 @@ use super::{SetupFrame, SetupRun};
 use crate::cam::engine::collision::fixtures::{Fixture, fixture_collisions};
 use crate::cam::engine::{Collision, Program, SpindleModel};
 use crate::cam::{CamMachine, CamSetup, SetupRef};
+use crate::fingerprint::Fingerprint;
 use crate::ids::{BodyUid, OccurrenceUid};
 use crate::kernel::Kernel;
 use crate::transform::Transform;
@@ -51,6 +52,31 @@ impl<K: Kernel> Document<K> {
             .collect()
     }
 
+    /// Follows the fixtures' bodies and where they stand in the fingerprint
+    /// of an operation that keeps clear of them.
+    pub(super) fn cam_fixtures_fingerprint(&self, setup: &CamSetup, f: &mut Fingerprint) {
+        let placed = match self.cam_fixtures_placed(setup) {
+            Ok(placed) => placed,
+            Err(why) => {
+                f.str(&why);
+                return;
+            }
+        };
+        for fixture in &placed {
+            f.option(self.body_version(fixture.body), |f, v| {
+                f.u128(v);
+            });
+            for row in &fixture.placement.linear {
+                for c in row {
+                    f.f64(*c);
+                }
+            }
+            for c in &fixture.placement.translation {
+                f.f64(*c);
+            }
+        }
+    }
+
     /// The fixtures placed and named for the messages: by the component's
     /// placement ("Vise:1", with the body's name when several of its
     /// bodies are fixtures), in the design itself by the body.
@@ -81,6 +107,19 @@ impl<K: Kernel> Document<K> {
                 })
             })
             .collect()
+    }
+
+    /// The setup's fixtures by the names the messages give them (the
+    /// setup sheet); a fixture not in the design by its body's name.
+    pub(super) fn cam_fixture_names(&self, setup: &CamSetup) -> Vec<String> {
+        match self.cam_fixtures_placed(setup) {
+            Ok(placed) => placed.into_iter().map(|f| f.name).collect(),
+            Err(_) => setup
+                .fixtures
+                .iter()
+                .map(|f| self.body_name(f.body))
+                .collect(),
+        }
     }
 
     /// The setup's fixtures meshed in its work coordinates, named.

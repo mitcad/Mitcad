@@ -134,6 +134,19 @@ QVector<FilamentGroup> filamentGroups(const QVector<BodyMaterial>& bodies) {
   return groups;
 }
 
+bool filamentsDiffer(const QVector<FilamentGroup>& rows) {
+  if (rows.isEmpty()) {
+    return false;
+  }
+  const FilamentGroup& first = rows.first();
+  for (const FilamentGroup& row : rows) {
+    if (row.chosen != first.chosen || (row.chosen && row.id != first.id)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 QString filamentRowLabel(int index, int groups) {
   return groups <= 1 ? QObject::tr("Material") : QObject::tr("Filament %1").arg(index + 1);
 }

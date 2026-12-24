@@ -39,7 +39,7 @@ unset MITCAD_TEST_CLOUD_ENABLED
 export MITCAD_CLOUD_AVAILABLE=1 # MitCad Cloud available for the run whatever this computer's preference says (mitcad#2988)
 MITCAD_CLOUD_SERVICE=$(cat "$work/address") MITCAD_TEST_KEYCHAIN=off MITCAD_START_PAGE=1 \
   MITCAD_TEST_CLOUD_BROWSER="curl -s -L -o /dev/null" MITCAD_TEST_LOG_URLS=1 \
-  MITCAD_TEST_INPUT=$here/ui-scripts/start-community.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+  MITCAD_TEST_INPUT=$here/ui-scripts/start-community.mitcad-ui \
   ui_run_app start-community --ui=qt --no-recovery --no-mcp --no-native-dialogs
 ui_expect_log '^Start page community row: shown$' 'the row once MitCad Cloud is on'
 ui_expect_log '^Start page community cards: 5 of 5 ' 'the five publications as cards'

@@ -1,0 +1,251 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
+"""The UI step of the check script (docs/development.md, "The check script"),
+run as the script has it: its functions are cut out of tools/check-all.sh by
+name and run on a small tree of stand-in UI tests, with a stand-in test runner
+for the cluster's nodes and its test queue. No application, no node and no
+build is touched.
+
+    python3 -I tools/test_ui_step.py        (the ctest repo.ui-step)
+
+The scratch trees go to $UI_STEP_WORK (default build/ui-step-self-test in the
+checkout), one per test, overwritten by each run and never removed.
+"""
+
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+CHECK = os.path.join(HERE, "check-all.sh")
+STEP_ORDER = os.path.join(HERE, "check-step-order.sh")
+WORK = os.path.abspath(os.environ.get("UI_STEP_WORK") or os.path.join(HERE, "..", "build", "ui-step-self-test"))
+
+# In a check this test runs with what the check exports: its settings (the
+# pending rows' MITCAD_TEST_CATEGORIES_FILE among them) are not the test's.
+for _name in [n for n in os.environ if n.startswith("MITCAD_")]:
+    del os.environ[_name]
+
+# The script's functions the UI step is made of (`functions` adds what they call).
+FUNCTIONS = (
+    "now_us", "seconds_since", "record", "epoch_now", "ui_starts_row", "ui_phase", "run_ui_script", "ui_limit", "run_ui",
+    "ui_nodes", "ui_local_first", "ui_host_order", "ui_reruns_on_nodes", "ui_host_lost", "ui_host_open",
+    "ui_host_suits", "ui_started", "ui_admits", "ui_run_line", "reap_ui", "ui_ended", "ui_round", "ui_start",
+    "ui_queue_state", "ui_round_queue", "ui_step",
+)
+
+# What the functions read of the script, and stand-ins for what they call
+# besides: the groups in the background, the locks, the failure lines, the
+# reruns under gdb and the summaries.
+PRELUDE = r"""
+set -uo pipefail
+cd "$1" || exit 2
+source "$STEP_ORDER"
+BUILD=$1/build LOGS=$1/build/check-logs PIPE=$1
+TIMINGS=$LOGS/timings.tsv HISTORY=$LOGS/history.tsv LOOKUPS_CHANGED=$LOGS/lookups-changed
+STARTED=now FAILED=0 DRY=0 BUILT=0 TIME_SCALE=1 UI_TIMEOUT=30
+TESTRUN=auto TESTRUN_BIN=$STUB_DIR/runner
+UI_JOBS=12 UI_JOBS_GIVEN=0 UI_RETRY_JOBS=3
+QUEUE=1 STEPS_QUEUED=1 UI_LOCAL_AFTER="" UI_BESIDE_NODES=()
+UI_LAYOUT_FINGERPRINT=unknown UI_PASSED=$LOGS/passed
+UI_HOSTS=(local) UI_NODES_ASKED=0
+declare -A UI_HOST_NAME=([local]=local) UI_HOST UI_ON UI_PIDS UI_FINGERPRINTS UI_FIRST_BESIDE UI_BESIDE UI_ROOM LAST
+UI_RUNNING=0 UI_AGAIN=() UI_RETRYING=0 UI_GDB_LATER=() UI_DROP_LEADS=()
+take_lock() { :; }
+bg_runs() { return 1; }
+bg_join() { echo "== joined $1"; }
+drop_lead_result() { :; }
+walk_lookups() { :; }
+ui_slow_steps_summary() { :; }
+ui_gdb_reruns() { echo "== gdb reruns: ${UI_GDB_LATER[*]:-none}"; }
+ui_failure_line() { echo "ui-$1 ($2): the failure line"; }
+ui_log_tail() { :; }
+sleep() { command sleep 0.05; }
+"""
+
+# A stand-in UI test: the exit status of its next run from plan/<name> (a
+# line a run, 0 after the last), and a line for each run in ran/<name>.
+UI_TEST = """#!/usr/bin/env bash
+n=$(grep -c . "$STUB_DIR/ran/{name}")
+echo run >> "$STUB_DIR/ran/{name}"
+command sleep 0.1
+exit "$(sed -n "$((n + 1))p" "$STUB_DIR/plan/{name}" | grep . || echo 0)"
+"""
+
+# The stand-in runner. Its queue starts a test only this machine takes here, a
+# test with a room of 0 on a node with no other UI test, any other on the node
+# with the fewest; without a node it starts them here.
+RUNNER = """#!{python} -I
+import json, os, subprocess, sys
+stub = os.environ["STUB_DIR"]
+args = sys.argv[1:]
+
+
+def lines(name):
+    try:
+        with open(os.path.join(stub, name), encoding="utf-8") as f:
+            return [x for x in f.read().splitlines() if x]
+    except OSError:
+        return []
+
+
+if args[0] == "--ui-cap":
+    print(12)
+elif args[0] == "--ui-rooms":
+    print("\\n".join(lines("rooms")))
+elif args[0] == "--cluster-nodes":
+    print("\\n".join(lines("nodes")))
+elif args[0] == "--on-node":
+    address, log, command = args[1], args[3], args[5:]
+    if address in lines("lost"):
+        sys.exit(75)
+    with open(log, "wb") as f:
+        sys.exit(subprocess.run(command, stdout=f, stderr=f).returncode)
+elif args[0] == "--queue-ui":
+    with open(args[1], encoding="utf-8") as f:
+        rows = [x.split("\\t") for x in f.read().splitlines()]
+    ready = [r[1:] for r in rows if r[0] == "ready"]
+    running = [r[1:] for r in rows if r[0] == "running"]
+    hosts = [args[i + 1] for i, a in enumerate(args) if a == "--queue-host"]
+    with open(os.path.join(stub, "asks"), "a", encoding="utf-8") as f:
+        f.write(json.dumps(dict(ready=ready, running=running, hosts=hosts)) + "\\n")
+    silent = lines("silent-from")
+    if silent and any(r[0] == silent[0] for r in ready + running) and len(lines("ran/" + silent[0])) >= 1:
+        sys.exit(3)
+    on = dict((h, sum(1 for r in running if r[1] == h)) for h in hosts)
+    for name, _, room, here, _ in ready:
+        free = sorted((n, h) for h, n in on.items() if room != "0" or n == 0)
+        if here == "1" or not hosts or name in lines("only-here"):
+            print(name + "\\tlocal")
+        elif free:
+            on[free[0][1]] += 1
+            print(name + "\\t" + free[0][1])
+"""
+
+
+def functions(text, names):
+    """The named functions of the check script, as it has them, and the ui_*
+    functions they call that PRELUDE has no stand-in for."""
+    out = []
+    todo, seen = list(names), set(names) | set(re.findall(r"^(\w+)\(\)", PRELUDE, re.M))
+    for name in todo:
+        m = re.search(r"^%s\(\) \{(?:.*\}$|.*\n(?:.*\n)*?\}$)" % re.escape(name), text, re.M)
+        if not m:
+            raise AssertionError("the check script has no function " + name)
+        out.append(m.group(0))
+        for called in re.findall(r"\bui_[a-z_]+\b", m.group(0)):
+            if called not in seen and re.search(r"^%s\(\) \{" % called, text, re.M):
+                seen.add(called)
+                todo.append(called)
+    return "\n".join(out) + "\n"
+
+
+def bash_is_new_enough():
+    """`wait -n -p`, the check script's own need, is in bash 5.1."""
+    try:
+        return subprocess.run(["bash", "-c", "((BASH_VERSINFO[0] * 100 + BASH_VERSINFO[1] >= 501))"],
+                              capture_output=True).returncode == 0
+    except OSError:
+        return False
+
+
+@unittest.skipIf(os.name == "nt", "the check script runs off Windows")
+@unittest.skipUnless(bash_is_new_enough(), "the check script needs bash 5.1")
+class UiStep(unittest.TestCase):
+    NODES = "10.0.0.7\tnode-7\n10.0.0.8\tnode-8\n10.0.0.9\tnode-9\n"
+
+    def setUp(self):
+        self.root = os.path.join(WORK, self.id().rsplit(".", 1)[-1])
+        self.stub = os.path.join(self.root, "stub")
+        self.logs = os.path.join(self.root, "build", "check-logs")
+        # An earlier run's files are emptied, not removed.
+        for folder, _, files in os.walk(self.root):
+            for name in files:
+                with open(os.path.join(folder, name), "w", encoding="utf-8"):
+                    pass
+        for folder in ("tools", "stub/plan", "stub/ran", "build/check-logs"):
+            os.makedirs(os.path.join(self.root, folder), exist_ok=True)
+        self.write("stub/runner", RUNNER.replace("{python}", sys.executable))
+        os.chmod(os.path.join(self.stub, "runner"), 0o755)
+
+    def write(self, name, text):
+        with open(os.path.join(self.root, name), "w", encoding="utf-8") as f:
+            f.write(text)
+
+    def read(self, name):
+        with open(os.path.join(self.root, name), encoding="utf-8") as f:
+            return f.read()
+
+    def step(self, plan, nodes=NODES, body="ui_step\n", env=None, **stub):
+        """Runs the UI step on the tests of `plan` (name: its runs' exit
+        statuses) and returns its output's lines."""
+        for name, statuses in plan.items():
+            self.write("tools/ui-%s-test.sh" % name, UI_TEST.replace("{name}", name))
+            self.write("stub/plan/" + name, "".join("%d\n" % s for s in statuses))
+            self.write("stub/ran/" + name, "")
+        self.write("stub/nodes", nodes)
+        for name, text in stub.items():
+            self.write("stub/" + name.replace("_", "-"), text)
+        with open(CHECK, encoding="utf-8") as f:
+            text = f.read()
+        script = PRELUDE + functions(text, FUNCTIONS) + "UI_TESTS=(%s)\n" % " ".join(plan) + body
+        self.write("step.sh", script)
+        done = subprocess.run(["bash", os.path.join(self.root, "step.sh"), self.root], capture_output=True, text=True,
+                              timeout=60, env=dict(os.environ, STUB_DIR=self.stub, STEP_ORDER=STEP_ORDER, **(env or {})))
+        self.assertEqual(done.stderr, "")
+        return done.stdout.splitlines()
+
+    def starts(self):
+        """check-logs/ui-starts.tsv: [(name, attempt, host, start, end, status)]."""
+        rows = [x.split("\t") for x in self.read("build/check-logs/ui-starts.tsv").splitlines()]
+        return [(n, int(a), h, float(s), float(e), int(st)) for n, a, h, s, e, st in rows]
+
+    def phases(self, out):
+        return [m.group(1) for m in (re.match(r"== pipeline: phase ([a-z-]+) \(\d\d:\d\d:\d\d\)$", x) for x in out) if m]
+
+    def results(self):
+        return dict(x.split("\t")[::2] for x in self.read("build/check-logs/timings.tsv").splitlines())
+
+    def test_each_run_has_its_start_host_and_status(self):
+        before = time.time()
+        out = self.step({"pick": [0], "sweep": [1, 0], "compute": [0]})
+        after = time.time()
+        rows = self.starts()
+        self.assertEqual(sorted((n, a, st) for n, a, _, _, _, st in rows),
+                         [("ui-compute", 1, 0), ("ui-pick", 1, 0), ("ui-sweep", 1, 1), ("ui-sweep", 2, 0)])
+        for _, _, _, start, end, _ in rows:
+            self.assertTrue(before - 1 <= start < end <= after + 1, (before, start, end, after))
+        by = {(n, a): (h, s, e) for n, a, h, s, e, _ in rows}
+        self.assertRegex(by[("ui-pick", 1)][0], r"^10\.0\.0\.\d$")
+        self.assertGreaterEqual(by[("ui-sweep", 2)][1], by[("ui-sweep", 1)][2])
+        self.assertEqual(self.phases(out), ["ui-first", "ui-round-done", "ui-again", "ui-again-done"])
+        self.assertEqual(self.results()["ui-sweep"], "ok-again")
+        # The runner's own table keeps its six columns, which it checks.
+        self.assertEqual({len(x.split("\t")) for x in self.read("build/check-logs/ui-runs.tsv").splitlines()}, {6})
+
+    def test_a_lost_node_has_a_row_of_its_own(self):
+        self.step({"pick": [0]}, nodes="10.0.0.7\tnode-7\n", lost="10.0.0.7\n")
+        self.assertEqual([(n, a, h, st) for n, a, h, _, _, st in self.starts()],
+                         [("ui-pick", 1, "10.0.0.7", 75), ("ui-pick", 2, "local", 0)])
+
+    def test_a_round_without_failures_or_nodes(self):
+        out = self.step({"pick": [0], "sweep": [0]}, nodes="",
+                        body="QUEUE=0 STEPS_QUEUED=0\necho 'ui-old 1 local 1 2 0' > \"$LOGS/ui-starts.tsv\"\nui_step\n")
+        self.assertEqual(self.phases(out), ["ui-first", "ui-round-done"])
+        # The table of the step before is emptied.
+        self.assertEqual(sorted((n, a, h, st) for n, a, h, _, _, st in self.starts()),
+                         [("ui-pick", 1, "local", 0), ("ui-sweep", 1, "local", 0)])
+
+    def test_the_phases_stay_out_of_the_phase_file(self):
+        with open(CHECK, encoding="utf-8") as f:
+            text = f.read()
+        self.assertNotIn("PIPELINE_PHASE", functions(text, ["ui_phase"]))
+        self.assertNotRegex(text, r"pipeline_mark ui-")
+
+
+if __name__ == "__main__":
+    unittest.main()

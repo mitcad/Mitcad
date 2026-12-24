@@ -829,6 +829,8 @@ fn section_counts_the_bodies_a_plane_past_them_keeps_or_removes() {
             "{across}"
         );
         assert_eq!(across["bodies"][0]["edges"], 4);
+        // The faces' inner loops (mitcad#6051): a solid block has none.
+        assert_eq!(across["bodies"][0]["holes"], 0, "{across}");
 
         // Past the block on the side the normal points away from: the
         // block stays whole and the plane cuts nothing.

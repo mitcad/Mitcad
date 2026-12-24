@@ -24,6 +24,8 @@ mitcad-vcs = { path = "../vcs" }
 # Tutorial courses' packages (mitcad#2401): the zip the service wrote,
 # unpacked into the course's own folder.
 mitcad-zip = { path = "../zip" }
+# The running MitCad's version (mitcad#5973).
+mitcad-appinfo = { path = "../appinfo" }
 serde.workspace = true
 serde_json.workspace = true
 # The REST client: blocking reqwest with rustls and no crypto provider of

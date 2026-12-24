@@ -3,9 +3,13 @@
 // Core, so that the unit tests (app/tests/library_settings.cpp) use it
 // without the bridge.
 #include "Libraries.hpp"
+#include "cloud/CloudClient.hpp"
+#include "cloud/CloudLibraryData.hpp"
+#include "cloud/CloudService.hpp"
 #include "framework/ModelMessages.hpp"
 
 #include <mutex>
+#include <utility>
 
 #include <QDir>
 #include <QJsonArray>
@@ -31,6 +35,11 @@ QList<LibrarySource> defaultLibrarySources() {
 
 QString retiredCommunityIndex() { return QStringLiteral("https://github.com/mitcad/community-index.git"); }
 
+bool isCommunityLibraryAddress(const QString& url) {
+  return !cloudlibrary::libraryOfAddress(cloudServiceAddress(), url).isEmpty() ||
+         !cloudlibrary::libraryOfAddress(cloudDefaultService(), url).isEmpty();
+}
+
 QString normalLibraryUrl(const QString& url) {
   QString out = QDir::fromNativeSeparators(url.trimmed());
   while (out.endsWith(QLatin1Char('/'))) {
@@ -49,14 +58,20 @@ LibrarySettings LibrarySettings::load() {
   }
   const QJsonArray list = QJsonDocument::fromJson(store.value(kSourcesKey).toByteArray()).array();
   const QString retired = repositoryKey(retiredCommunityIndex());
-  bool dropped = false;
+  QStringList dropped;
   for (const QJsonValue& value : list) {
     const QJsonObject source = value.toObject();
     const QString url = source.value(QStringLiteral("url")).toString().trimmed();
     // The community index of the earlier defaults (mitcad#4070): dropped
     // from the saved sources once, the list written back without it.
     if (!url.isEmpty() && repositoryKey(url) == retired) {
-      dropped = true;
+      dropped << QStringLiteral("the community index removed (%1)").arg(retiredCommunityIndex());
+      continue;
+    }
+    // A Community library's address, which Get Missing Libraries added
+    // before mitcad#6099: no git repository, so every fetch of it failed.
+    if (isCommunityLibraryAddress(url)) {
+      dropped << QStringLiteral("a Community library's address removed (%1)").arg(url);
       continue;
     }
     if (!url.isEmpty()) {
@@ -65,8 +80,10 @@ LibrarySettings LibrarySettings::load() {
                                source.value(QStringLiteral("autoUpdate")).toBool(false)});
     }
   }
-  if (dropped) {
-    qInfo().noquote() << QStringLiteral("Library sources: the community index removed (%1)").arg(retiredCommunityIndex());
+  if (!dropped.isEmpty()) {
+    for (const QString& what : std::as_const(dropped)) {
+      qInfo().noquote() << QStringLiteral("Library sources: %1").arg(what);
+    }
     settings.save();
   }
   return settings;
@@ -193,7 +210,7 @@ bool LibrarySettings::add(const QString& url) {
   // One repository is listed once, whatever form of its URL names it
   // (mitcad#1436: https://www.github.com/mitcad/parts.git beside
   // https://github.com/mitcad/parts.git listed its components twice).
-  if (!sameRepository(trimmed).isEmpty()) {
+  if (isCommunityLibraryAddress(trimmed) || !sameRepository(trimmed).isEmpty()) {
     return false;
   }
   sources.append({trimmed, true, false});

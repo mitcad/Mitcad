@@ -34,6 +34,10 @@ UI_TIMED_OUT=0
 UI_ASSERTION_FAILED=0
 UI_LOG_FILE=""
 UI_FAILURES=0
+# Whether this run's first failure had its picture (ui_failure_picture),
+# and the seconds the app's test driver and the system get to take it.
+UI_FAILURE_PICTURED=0
+UI_PICTURE_SECONDS=${UI_PICTURE_SECONDS:-10}
 # FD 9 is reserved for the per-user GUI lock. The shell and the actual
 # application share its open file description until the app has exited.
 UI_GUI_LOCK_FD_OPEN=0
@@ -48,7 +52,139 @@ UI_COVERAGE_LIST=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/app/platform/m
 UI_TIMEOUT=${UI_TIMEOUT:-120}
 
 ui_pass() { echo "ok   $1"; }
-ui_fail() { echo "FAIL: $1"; UI_FAILURES=$((UI_FAILURES + 1)); }
+ui_fail() {
+  echo "FAIL: $1"
+  UI_FAILURES=$((UI_FAILURES + 1))
+  ui_failure_picture
+}
+
+# ui_failure_picture: a picture of the screen at the first failure of a run
+# (mitcad#5743, as ui_failure_picture in ui-test-lib.sh), while the app is
+# still up: MITCAD_TEST_FAILURE_PICTURE.fail-<line>.png (ui_init sets it),
+# <line> the test script's line of the call that failed, a PNG of at most
+# about 300 kB. ui_fail calls it, and ui_run_app before it ends an app that
+# ran over its time. The app's own test driver is asked first: it reads its
+# windows without the Screen Recording permission. Then the screen, where
+# this session may record it. None when the app has ended or its driver took
+# one at its own failed step, and none without MITCAD_TEST_FAILURE_PICTURE.
+# Prints "the screen at the failure: <path>", or in one line why there is
+# none; it never fails the test and waits a bounded time.
+ui_failure_picture() {
+  local prefix=${MITCAD_TEST_FAILURE_PICTURE:-} line picture
+  UI_PICTURE_NOTE=""
+  [ -n "$prefix" ] && [ "$UI_FAILURE_PICTURED" = 0 ] || return 0
+  [ -n "$UI_PID" ] && kill -0 "$UI_PID" 2> /dev/null || return 0
+  if grep -q '^TestDriver: FAIL line' "$UI_LOG_FILE" 2> /dev/null; then return 0; fi
+  UI_FAILURE_PICTURED=1
+  line=$(ui_script_line)
+  picture=$prefix.fail-$line.png
+  rm -f "$picture"
+  if ui_driver_picture "$prefix.request" "$line" "$picture" || ui_screen_picture "$picture"; then
+    echo "the screen at the failure: $picture"
+  else
+    rm -f "$picture"
+    echo "note: no picture of the screen at the failure ($UI_PICTURE_NOTE)"
+  fi
+  return 0
+}
+
+# ui_script_line: the test script's line of the innermost call from it (0
+# when the library was not called from a script's file).
+ui_script_line() {
+  local i
+  for i in "${!BASH_SOURCE[@]}"; do
+    if [ "$i" -gt 0 ] && [ "${BASH_SOURCE[$i]}" = "$0" ]; then
+      echo "${BASH_LINENO[$((i - 1))]}"
+      return 0
+    fi
+  done
+  echo 0
+}
+
+# ui_driver_picture request line picture: the app's test driver takes the
+# picture (TestDriver::takeRequestedPicture) and logs that it did.
+ui_driver_picture() {
+  local answer='^TestDriver: (no picture of )?the screen at the failure \(' before ticks=0
+  grep -q '^TestDriver: ' "$UI_LOG_FILE" 2> /dev/null || return 1
+  before=$(grep -Ec "$answer" "$UI_LOG_FILE")
+  # Whole at once: the driver may look between its creation and its text.
+  printf '%s\n' "$2" > "$1.new" && mv -f "$1.new" "$1" || return 1
+  while [ "$ticks" -lt "$((UI_PICTURE_SECONDS * 10))" ] && kill -0 "$UI_PID" 2> /dev/null; do
+    [ "$(grep -Ec "$answer" "$UI_LOG_FILE")" = "$before" ] || break
+    sleep 0.1
+    ticks=$((ticks + 1))
+  done
+  rm -f "$1"
+  [ -s "$3" ]
+}
+
+# ui_screen_readable: this session may record the screen. Asked first:
+# screencapture without the permission makes the system show its question
+# over the desktop, where it would stay in the next tests' way.
+ui_screen_readable() {
+  ui_bounded python3 -I -c '
+import ctypes, sys
+allowed = ctypes.CDLL("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics").CGPreflightScreenCaptureAccess
+allowed.restype = ctypes.c_bool
+sys.exit(0 if allowed() else 1)'
+}
+
+# ui_screen_picture picture: the main display as screencapture reads it,
+# made smaller in steps of three quarters until it fits 300 kB. Without a
+# picture, UI_PICTURE_NOTE says why.
+ui_screen_picture() {
+  local dump=${UI_ROOT:-$UI_OUT}/failure-screen.png side status=0
+  if [ "${MITCAD_TEST_HEADLESS:-0}" = 1 ]; then
+    UI_PICTURE_NOTE="the app draws on no screen and its test driver gave none"
+    return 1
+  fi
+  if ! ui_screen_readable; then
+    UI_PICTURE_NOTE="this session may not record the screen"
+    return 1
+  fi
+  rm -f "$dump"
+  ui_bounded screencapture -x -t png "$dump" || status=$?
+  if [ "$status" = 124 ]; then
+    UI_PICTURE_NOTE="screencapture did not end in $UI_PICTURE_SECONDS s"
+    return 1
+  fi
+  if [ "$status" -ne 0 ] || [ ! -s "$dump" ]; then
+    UI_PICTURE_NOTE="screencapture gave no picture"
+    return 1
+  fi
+  cp "$dump" "$1" || { UI_PICTURE_NOTE="it could not be written"; return 1; }
+  # The longer side, from the PNG's header (width and height, big-endian);
+  # macOS's od ends with an empty line.
+  side=$(od -An -tu1 -j16 -N8 "$dump" |
+    awk 'NF == 8 { w = (($1 * 256 + $2) * 256 + $3) * 256 + $4; h = (($5 * 256 + $6) * 256 + $7) * 256 + $8; print (w > h ? w : h) }')
+  while [ "$(($(wc -c < "$1")))" -gt 300000 ] && [ "${side:-0}" -gt 200 ]; do
+    side=$((side * 3 / 4))
+    if ! ui_bounded sips -Z "$side" "$dump" --out "$1"; then
+      UI_PICTURE_NOTE="the picture could not be made smaller"
+      return 1
+    fi
+  done
+}
+
+# ui_bounded command...: runs it without its output for at most
+# UI_PICTURE_SECONDS (macOS has no GNU timeout), its status; 124 when it was
+# ended. It does not hold the GUI lock (FD 9).
+ui_bounded() {
+  local pid ticks=0 status=0
+  "$@" > /dev/null 2>&1 9>&- &
+  pid=$!
+  while kill -0 "$pid" 2> /dev/null; do
+    if [ "$ticks" -ge "$((UI_PICTURE_SECONDS * 10))" ]; then
+      kill -KILL "$pid" 2> /dev/null || true
+      wait "$pid" 2> /dev/null || true
+      return 124
+    fi
+    sleep 0.1
+    ticks=$((ticks + 1))
+  done
+  wait "$pid" 2> /dev/null || status=$?
+  return "$status"
+}
 
 # ui_stop_app: ends the app of the current run, and only it. Its children
 # (an import worker) go first.
@@ -155,6 +291,11 @@ ui_init() {
   UI_APP=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")
   mkdir -p "$2" || exit 2
   UI_OUT=$(cd "$2" && pwd)
+  # No design lock (.<design file>.mitcad-lock) of an earlier run that was
+  # stopped while its design was open (mitcad#6030): the output folder is
+  # the same in every run, and a later run that cannot tell the lock's
+  # writer is gone would find the design open elsewhere.
+  find "$UI_OUT" -name '*.mitcad-lock' \( -type f -o -type l \) -exec rm -f {} + 2> /dev/null || true
   UI_ROOT=$(mktemp -d "${TMPDIR:-/tmp}/mitcad-ui.XXXXXX") || exit 2
   trap ui_cleanup EXIT
   trap 'exit 130' INT
@@ -215,10 +356,15 @@ JSON
   export MITCAD_PROJECTS_DIR=$UI_ROOT/projects
   export MITCAD_PRINT_LIBRARY_DIR=$UI_ROOT/print-library
   export MITCAD_THUMBNAIL_DIR=$UI_ROOT/thumbnails
+  # The simulation studies' results cache of the run's own, empty at the
+  # start: not the user's ~/Library/Caches, where an earlier run's results
+  # would be shown as "from the cache".
+  export MITCAD_SIMULATION_CACHE=$UI_ROOT/simulation-cache
   # Crash reports of the run's own (mitcad#62): none offered from the user's.
   export MITCAD_CRASH_DIR=$UI_ROOT/crashes
   # A picture of the app's windows at a failed test driver step
-  # (mitcad#5742): screen.fail-<script line>.png in the run's output folder.
+  # (mitcad#5742) or at a failure of the test's own (ui_failure_picture):
+  # screen.fail-<script line>.png in the run's output folder.
   export MITCAD_TEST_FAILURE_PICTURE=$UI_OUT/screen
   # Local MCP discovery records and tokens stay with this run's data too.
   export MITCAD_MCP_DISCOVERY_DIR=$UI_ROOT/mcp
@@ -318,6 +464,7 @@ ui_run_app() {
   UI_TIMED_OUT=0
   UI_ASSERTION_FAILED=0
   UI_SIGNAL=""
+  UI_FAILURE_PICTURED=0
   rm -f "$UI_LOG_FILE"
   # Cross-checkout exclusion starts before launching the app or counting
   # UI_TIMEOUT. UI_PID stays the actual app (or the existing lldb mode).
@@ -367,6 +514,8 @@ ui_run_app() {
       # Keep the outer deadline even when the assertion arrived just now;
       # the recorded assertion is still the reason this run failed.
       if [ "$assertion_tick" -ge 0 ]; then UI_ASSERTION_FAILED=1; else UI_TIMED_OUT=1; fi
+      # What it showed, while it is up (nothing after an assertion).
+      ui_failure_picture
       ui_stop_app
       break
     fi

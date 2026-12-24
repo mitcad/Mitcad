@@ -292,6 +292,7 @@ impl MLine {
         Outline::Curves {
             curves,
             half_width: 0.0,
+            bands: Vec::new(),
         }
     }
 }
@@ -317,6 +318,35 @@ pub struct Region {
     /// body was not read.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub loops: Vec<RegionLoop>,
+    /// The body's binary form as a newer file (R2013 on) keeps it in its
+    /// data storage section (mitcad#5251), written back there with the
+    /// region; saved as hexadecimal text. Empty for a region of an older
+    /// file and one made or changed in MitCad.
+    #[serde(
+        default,
+        skip_serializing_if = "Vec::is_empty",
+        serialize_with = "stored_hex::serialize"
+    )]
+    pub stored: Vec<u8>,
+}
+
+/// A region's stored binary body as hexadecimal text in the saved form.
+mod stored_hex {
+    use serde::{Deserialize, Deserializer, Serializer};
+
+    pub fn serialize<S: Serializer>(bytes: &[u8], s: S) -> Result<S::Ok, S::Error> {
+        let mut text = String::with_capacity(bytes.len() * 2);
+        for b in bytes {
+            text.push_str(&format!("{b:02X}"));
+        }
+        s.serialize_str(&text)
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<u8>, D::Error> {
+        let text = String::deserialize(d)?;
+        crate::region::sat::hex_bytes(&text)
+            .ok_or_else(|| serde::de::Error::custom("a region's stored body is not hexadecimal"))
+    }
 }
 
 /// A closed loop of a region's boundary: its edges end to end, as a
@@ -334,18 +364,25 @@ struct RegionForm {
     body: Vec<RawGroup>,
     #[serde(default)]
     loops: Vec<RegionLoop>,
+    #[serde(default, deserialize_with = "stored_hex::deserialize")]
+    stored: Vec<u8>,
 }
 
 impl From<RegionForm> for Region {
     fn from(form: RegionForm) -> Region {
-        let loops = if form.loops.is_empty() {
-            crate::region::sat::loops_of_body(&form.body)
-        } else {
+        let loops = if !form.loops.is_empty() {
             form.loops
+        } else {
+            let mut loops = crate::region::sat::loops_of_body(&form.body);
+            if loops.is_empty() && !form.stored.is_empty() {
+                loops = crate::region::sat::loops_of_binary(&form.stored);
+            }
+            loops
         };
         Region {
             body: form.body,
             loops,
+            stored: form.stored,
         }
     }
 }
@@ -356,6 +393,7 @@ impl Region {
         Region {
             body: Vec::new(),
             loops,
+            stored: Vec::new(),
         }
     }
 
@@ -363,12 +401,17 @@ impl Region {
     /// MitCad reads it.
     pub fn of_body(body: Vec<RawGroup>) -> Region {
         let loops = crate::region::sat::loops_of_body(&body);
-        Region { body, loops }
+        Region {
+            body,
+            loops,
+            stored: Vec::new(),
+        }
     }
 
     /// A region read from a file: its loops from the text its groups hold,
     /// else from the binary form a newer file keeps in its data storage
-    /// section (`stored`).
+    /// section (`stored`), which it keeps to be written back
+    /// (mitcad#5251).
     pub fn of_file(body: Vec<RawGroup>, stored: Option<&[u8]>) -> Region {
         let mut loops = crate::region::sat::loops_of_body(&body);
         if loops.is_empty()
@@ -376,7 +419,11 @@ impl Region {
         {
             loops = crate::region::sat::loops_of_binary(data);
         }
-        Region { body, loops }
+        Region {
+            body,
+            loops,
+            stored: stored.map(<[u8]>::to_vec).unwrap_or_default(),
+        }
     }
 
     /// The curves of its loops.
@@ -398,6 +445,7 @@ impl Region {
         Outline::Curves {
             curves,
             half_width: 0.0,
+            bands: Vec::new(),
         }
     }
 }
@@ -636,6 +684,7 @@ impl MLeader {
         Outline::Curves {
             curves,
             half_width: 0.0,
+            bands: Vec::new(),
         }
     }
 }

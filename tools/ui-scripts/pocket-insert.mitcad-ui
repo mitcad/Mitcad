@@ -29,6 +29,7 @@ click-pick 'occurrence edge F6[.]b0/E[{]F6:end[(].*[|]F7:side0[}] in O1 at '
 wait-log '^Pocket Insert Part Axis: 1 edge' 30
 wait-log '^Preview Pocket Insert: ok' 60
 wait-log '^Preview Pocket Insert tool drawn as: cut$' 30
+wait-log '^Preview Pocket Insert removes: F' 30
 wait-log '^Manipulator Pocket Insert angle at ' 30
 wait-idle 30
 mark

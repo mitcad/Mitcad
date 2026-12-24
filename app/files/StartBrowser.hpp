@@ -178,4 +178,11 @@ bool foldersEditable(const QString& root, const QVector<ProjectRow>& projects);
 // folder's (the rules of renamedDesignPath).
 QString newFolderPath(const QString& parent, const QString& typed);
 
+// A design card's Show in Folder (mitcad#5998): the absolute folder ('/')
+// that holds the card's file, for a project's design, a recent design and
+// a search result's alike; empty when the file is not on this computer (a
+// recent design whose file is gone, a MitCad Cloud design not yet on
+// disk), which turns the entry off.
+QString designFolder(const Card& card);
+
 } // namespace mitcad::start

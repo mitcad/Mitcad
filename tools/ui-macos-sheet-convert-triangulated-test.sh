@@ -23,7 +23,7 @@ UI_TIMEOUT=240
 export MITCAD_TEST_WORK=$UI_OUT/files
 mkdir -p "$MITCAD_TEST_WORK"
 "$cli" run "$here/ui-scripts/sheet-convert-triangulated.json" --save "$MITCAD_TEST_WORK/transition.mitcad" || exit 1
-MITCAD_TEST_INPUT=$here/ui-scripts/sheet-convert-triangulated.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$here/ui-scripts/sheet-convert-triangulated.mitcad-ui \
   ui_run_app sheet-convert-triangulated --ui=qt --no-recovery --no-mcp --open "$MITCAD_TEST_WORK/transition.mitcad"
 ui_expect_log '^Added Convert to Sheet Metal as F7$' 'the conversion was added'
 ui_expect_log '^TestDriver: done' 'a transition laid flat by triangulation through the panel'

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Hold Ctrl to hide the preview turned off (mitcad#4357, GitHub
-# mitcad/Mitcad#1447; Preferences › General, setting
+# mitcad/Mitcad#1447; Preferences › Design, setting
 # panels/ctrlHidesPreview, on by default), on ctrl-hides-preview.json (four
 # circles in Sketch1, F1; the block F2.b0, Body1, from (0, 40, 0) to
 # (20, 60, 10), whose top edge Fillet1 rounds):
@@ -23,9 +23,9 @@ command view.fit
 wait-idle
 expect-model-bodies 1 3982.831853
 
-# 0. On by default; turned off in Preferences › General.
+# 0. On by default; turned off in Preferences › Design.
 mark
-command tools.preferences.general
+command tools.preferences.design
 focus-dialog '^(Preferences|Settings)$'
 wait-idle
 focus-widget ctrlHidesPreview
@@ -149,7 +149,7 @@ expect-model-bodies 6 11107.256360
 
 # 3. On again.
 mark
-command tools.preferences.general
+command tools.preferences.design
 focus-dialog '^(Preferences|Settings)$'
 wait-idle
 focus-widget ctrlHidesPreview

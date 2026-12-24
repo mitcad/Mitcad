@@ -1,0 +1,28 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The Symbol Library from the command line (mitcad#6225): the MitCad set searched, a symbol placed in a drawing with its tag and in a sketch without it, a sketch's line kept as a symbol of This Design, found by its search word and placed, and what is refused, in words."},
+  {"expect": {"query": {"query": "symbols", "libraries": ["mitcad"]}, "result": {"found": 64}}},
+  {"expect": {"query": {"query": "symbols", "text": "relay coil"}, "at": "symbols",
+    "some": {"library": "mitcad", "id": "el-coil", "name": "Contactor and Relay Coil", "size": "paper"}}},
+
+  {"cmd": "add_drawing", "size": "A3"},
+  {"cmd": "symbol.place", "symbol": "mitcad:el-coil", "drawing": "D1", "at": [50, 40], "values": {"TAG": "K7"}},
+  {"expect": {"query": {"query": "drafting_blocks", "drawing": "D1"}, "at": "blocks",
+    "some": {"name": "Contactor and Relay Coil"}}},
+
+  {"cmd": "sketch.create", "plane": "xy"},
+  {"cmd": "sketch.add_line", "sketch": "F1", "start": [0, 0], "end": [20, 0]},
+  {"cmd": "symbol.add", "sketch": "F1", "items": ["c1"], "base": [0, 0],
+    "name": "Rail", "group": "Marks", "words": "track"},
+  {"expect": {"query": {"query": "symbols", "text": "track"}, "at": "symbols",
+    "some": {"library": "design", "name": "Rail", "group": "Marks", "version": 1}}},
+  {"cmd": "symbol.place", "symbol": "Rail", "sketch": "F1", "at": [0, 30], "angle": 0.5},
+  {"cmd": "symbol.place", "symbol": "mitcad:Lamp", "sketch": "F1", "at": [60, 0]},
+  {"expect": {"query": {"query": "sketch_blocks"}, "at": "blocks", "some": {"name": "Rail"}}},
+  {"expect": {"query": {"query": "sketch_blocks"}, "at": "blocks", "some": {"name": "Lamp"}}},
+
+  {"expect": {"command": {"cmd": "symbol.place", "symbol": "No such symbol", "drawing": "D1", "at": [0, 0]},
+    "error_contains": "The libraries have no symbol of that name."}},
+  {"expect": {"command": {"cmd": "symbol.delete", "library": "mitcad", "ids": ["el-lamp"]},
+    "error_contains": "read only"}}
+]

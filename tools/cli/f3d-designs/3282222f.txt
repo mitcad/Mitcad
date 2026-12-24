@@ -107,3 +107,4 @@ after the replay: 15
 # and 1.40 s (core/import/docs/f3d-performance.md).
 diagnosis: item #51 falls back until mitcad#5079; the patterns' times with whole faces are measured against a face per turn (the probe) since mitcad#5261, the threads' crest check cut in mitcad#5395, its checks again after the thread in mitcad#5491
 probe: MITCAD_THREAD_WHOLE=0
+own test: up to 99 s in the bundle checks of 22.12.2026 (mitcad#6060)

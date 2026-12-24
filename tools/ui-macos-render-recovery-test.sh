@@ -27,11 +27,11 @@ unset QT_QPA_PLATFORM QT_OPENGL LIBGL_ALWAYS_SOFTWARE GALLIUM_DRIVER
 unset MITCAD_RENDER_REQUIRE_METAL MITCAD_RENDER_TEST_DEVICE_FAILURE
 unset MITCAD_RENDER_TEST_DENOISER MITCAD_RENDER_TEST_DENOISER_FAILURE CYCLES_TEST_SINGLE_SAMPLE_UPDATES
 unset MITCAD_RENDER_TEST_NATIVE_PASS_COMPARE MITCAD_RENDER_TEST_COMMAND_TRACE
-mkdir -p "$MITCAD_SETTINGS_DIR/nocodo.fi"
+mkdir -p "$MITCAD_SETTINGS_DIR/mitcad.org"
 for scenario in missing failure crash; do
   choice=auto
   [ "$scenario" != missing ] || choice=METAL_missing_acceptance
-  printf '[render]\ndevice=%s\n' "$choice" > "$MITCAD_SETTINGS_DIR/nocodo.fi/Mitcad.ini"
+  printf '[render]\ndevice=%s\n' "$choice" > "$MITCAD_SETTINGS_DIR/mitcad.org/Mitcad.ini"
   script=$UI_OUT/$scenario.script
   cat > "$script" <<'DRIVER'
 expect-ever 'View area'

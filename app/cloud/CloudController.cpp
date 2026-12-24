@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "CloudController.hpp"
+#include "framework/AppSettings.hpp"
 
 #include <utility>
 
@@ -47,7 +48,10 @@ namespace {
 
 // The keychain's service; entries per MitCad Cloud address and secret
 // (CloudService.hpp).
-const QString kKeychainService = QStringLiteral("MitCad Cloud");
+// The release's, or a trial's own (mitcad#5973): each refresh of the sign-in
+// replaces its token, and a token used twice ends the whole sign-in, so a
+// trial and a release running at once must not share one.
+QString keychainService() { return keychainServiceName(QStringLiteral("MitCad Cloud")); }
 // How often the live events are taken, and saves that wait retried.
 constexpr int kEventsMs = 2000;
 constexpr int kRetryMs = 60 * 1000;
@@ -254,7 +258,7 @@ void CloudController::migrate() {
   auto answers = std::make_shared<Answers>();
   const QPointer<CloudController> self(this);
   for (const CloudSecret secret : {CloudSecret::RefreshToken, CloudSecret::InstallationKey}) {
-    auto* job = new QKeychain::ReadPasswordJob(kKeychainService);
+    auto* job = new QKeychain::ReadPasswordJob(keychainService());
     job->setAutoDelete(true);
     job->setInsecureFallback(false);
     job->setKey(cloudKeychainEntry(m_service, secret));
@@ -387,6 +391,7 @@ CloudCommunity* CloudController::community() {
       return cloudWorkingCopyFolder(space, project, id);
     };
     host.openWorkingCopy = [this](const QString& root) { m_host.openWorkingCopy(root, QString()); };
+    host.caller = [this] { return m_accountId; };
     m_community = new CloudCommunity(std::move(host), this);
   }
   return m_community;
@@ -486,8 +491,8 @@ void CloudController::storeToken(const QString& token) {
     qInfo().noquote() << QStringLiteral("Cloud: keychain off (test); the sign-in is kept for this run");
     return;
   }
-  auto* job = token.isEmpty() ? static_cast<QKeychain::Job*>(new QKeychain::DeletePasswordJob(kKeychainService))
-                              : static_cast<QKeychain::Job*>(new QKeychain::WritePasswordJob(kKeychainService));
+  auto* job = token.isEmpty() ? static_cast<QKeychain::Job*>(new QKeychain::DeletePasswordJob(keychainService()))
+                              : static_cast<QKeychain::Job*>(new QKeychain::WritePasswordJob(keychainService()));
   job->setAutoDelete(true);
   job->setInsecureFallback(false);
   job->setKey(cloudKeychainEntry(m_service, CloudSecret::RefreshToken));
@@ -520,7 +525,7 @@ void CloudController::resume() {
   // Until the keychain and the service have answered, a MitCad link that
   // started MitCad waits instead of asking to sign in (mitcad#2458).
   m_resumingSignIn = true;
-  auto* job = new QKeychain::ReadPasswordJob(kKeychainService);
+  auto* job = new QKeychain::ReadPasswordJob(keychainService());
   job->setAutoDelete(true);
   job->setInsecureFallback(false);
   job->setKey(cloudKeychainEntry(m_service, CloudSecret::RefreshToken));
@@ -572,8 +577,8 @@ void CloudController::storeInstallationKey(const QString& key) {
     qInfo().noquote() << QStringLiteral("Cloud: keychain off (test); the app's key is kept for this run");
     return;
   }
-  auto* job = key.isEmpty() ? static_cast<QKeychain::Job*>(new QKeychain::DeletePasswordJob(kKeychainService))
-                            : static_cast<QKeychain::Job*>(new QKeychain::WritePasswordJob(kKeychainService));
+  auto* job = key.isEmpty() ? static_cast<QKeychain::Job*>(new QKeychain::DeletePasswordJob(keychainService()))
+                            : static_cast<QKeychain::Job*>(new QKeychain::WritePasswordJob(keychainService()));
   job->setAutoDelete(true);
   job->setInsecureFallback(false);
   job->setKey(cloudKeychainEntry(m_service, CloudSecret::InstallationKey));
@@ -632,7 +637,7 @@ void CloudController::resumeInstallation() {
     }
     return;
   }
-  auto* job = new QKeychain::ReadPasswordJob(kKeychainService);
+  auto* job = new QKeychain::ReadPasswordJob(keychainService());
   job->setAutoDelete(true);
   job->setInsecureFallback(false);
   job->setKey(cloudKeychainEntry(m_service, CloudSecret::InstallationKey));
@@ -1193,6 +1198,49 @@ void CloudController::designSaved(const QString& path, const QImage& picture) {
     return;
   }
   upload();
+}
+
+void CloudController::designsAdded(const QString& root, const QStringList& paths) {
+  if (paths.isEmpty()) {
+    return;
+  }
+  const bool own = !m_root.isEmpty() && QDir::cleanPath(root) == m_root;
+  if (own && paths.size() == 1) {
+    designSaved(paths.constFirst());
+    return;
+  }
+  const QJsonObject saved = cloudCommandNow({{QStringLiteral("cmd"), QStringLiteral("save")},
+                                             {QStringLiteral("root"), root},
+                                             {QStringLiteral("paths"), QJsonArray::fromStringList(paths)}});
+  if (!cloudErrorClass(saved).isEmpty()) {
+    m_host.status(tr("Saved on this computer; MitCad Cloud cannot take it: %1").arg(cloudErrorText(saved)), true);
+    return;
+  }
+  QStringList names;
+  for (const QString& path : paths) {
+    names << QFileInfo(path).fileName();
+  }
+  qInfo().noquote() << QStringLiteral("Cloud: added %1 to %2").arg(names.join(QStringLiteral(", ")), root);
+  if (own) {
+    setStatus(saved.value(QStringLiteral("status")).toObject());
+    m_quotaDismissed.clear();
+    upload();
+    return;
+  }
+  if (!m_enabled || !signedIn()) {
+    return; // it waits in the working copy until the project is opened signed in
+  }
+  run({{QStringLiteral("cmd"), QStringLiteral("upload")},
+       {QStringLiteral("root"), root},
+       {QStringLiteral("client"), QStringLiteral("MitCad %1").arg(QCoreApplication::applicationVersion())}},
+      [this, root](const QJsonObject& answer) {
+        const QString failure = cloudErrorClass(answer);
+        qInfo().noquote() << QStringLiteral("Cloud: upload of %1: %2")
+                                 .arg(root, failure.isEmpty() ? QStringLiteral("done") : failure);
+        if (!failure.isEmpty() && failure != QLatin1String("sign_in_ended")) {
+          m_host.status(cloudErrorText(answer), true);
+        }
+      });
 }
 
 void CloudController::savePreview(const QString& root, const QImage& picture) {

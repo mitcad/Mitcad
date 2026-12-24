@@ -1,0 +1,56 @@
+// SPDX-License-Identifier: MIT
+// Modal and buckling results in the Simulate workspace (mitcad#3276, app/COMMANDS.md
+// "The Simulate workspace"): a mode's label as the Results panel's Mode choice
+// shows it (its frequency or load multiplier, rigid and reversed marked),
+// and a mode shape's animation: the results mesh moved back and forth
+// between its undeformed and its deformed places. Plain Qt Core; the window
+// drives the animation with a timer and shows each frame through the
+// results overlay.
+#pragma once
+
+#include "SimulationResults.hpp"
+
+#include <QJsonObject>
+#include <QString>
+#include <QStringList>
+
+namespace mitcad::simulate {
+
+// "Mode 1: 52.2 Hz", "Mode 1: 0 Hz, rigid" (modal); "Mode 1: ×2.7",
+// "Mode 1: ×-2.7, reversed" (buckling): one of the `modes` the results
+// queries answer with. Empty for an entry without a name.
+QString modeLabel(const QJsonObject& mode);
+
+// What a buckling study's multipliers do not say themselves, a line each,
+// from the results' answer: when every one is of the loads reversed, how
+// far the loads were followed; that they are upper bounds. Empty for the
+// others.
+QStringList bucklingLines(const QJsonObject& results);
+
+// A mode shape shown moving: the same mesh at rest (scale 0) and deformed
+// (at the scale shown), mixed by the phase.
+class ModeAnimation {
+public:
+  ModeAnimation() = default;
+  // Empty unless both meshes are of the same triangles and vertices.
+  // `swing`: a mode shape, moved to both sides; else a static deformed
+  // shape (mitcad#3352), moved from rest to its deformed places and back.
+  ModeAnimation(const ResultsMesh& rest, const ResultsMesh& deformed, bool swing = true);
+
+  bool empty() const { return m_deformed.empty(); }
+  // The mesh at `phase` (0 to 1 a full swing): its points at rest plus
+  // sin(2π phase) times the displacement shown, or (1 - cos(2π phase)) / 2
+  // times it when it does not swing; values and legend those of the
+  // deformed mesh.
+  ResultsMesh frame(double phase) const;
+  // "Simulation animation: Bracket Mode 1, 480 vertices": the log line the
+  // UI tests read.
+  QString log() const;
+
+private:
+  std::vector<float> m_rest;
+  ResultsMesh m_deformed;
+  bool m_swing = true;
+};
+
+} // namespace mitcad::simulate

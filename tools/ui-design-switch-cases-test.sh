@@ -61,7 +61,7 @@ export MITCAD_TEST_KEYCHAIN=off
 export MITCAD_TEST_ASSISTANT_EXECUTABLES=$work/clients MITCAD_ASSISTANT_TEST_WORK=$work
 export MITCAD_CHAT_DIR=$work/chat-history MITCAD_CHAT_AGENT_DIR=$work/chat-agent
 export MITCAD_MCP_DISCOVERY_DIR=$work/mcp-discovery
-export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=100
+export MITCAD_TEST_WORK=$work
 conf=$UI_CONFIG/Mitcad/Mitcad.conf
 mkdir -p "$UI_CONFIG/Mitcad"
 ui_start_display

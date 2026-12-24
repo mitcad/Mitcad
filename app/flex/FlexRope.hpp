@@ -90,9 +90,11 @@ public:
   // The route to draw, in the coordinates `placement` puts into the
   // design, and the text beside its end; none takes the drawing away.
   void show(const std::optional<FlexItem>& item, const gp_Trsf& placement, const QString& text);
+  // Whether a route is drawn.
+  bool showsItem() const { return m_item.has_value(); }
   // A thin dashed straight line between two points of the design (owner
-  // 14.11.2026: from the last node to the pointer while it moves, before
-  // the route is worked out); none takes it away. Drawn beside the item.
+  // 14.11.2026: from the last node to the pointer while no route to it is
+  // drawn); none takes it away. Drawn beside the item.
   void showLine(const std::optional<std::pair<gp_Pnt, gp_Pnt>>& line);
 
 protected:

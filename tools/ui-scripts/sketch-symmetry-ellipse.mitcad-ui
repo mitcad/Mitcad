@@ -1,0 +1,96 @@
+# SPDX-License-Identifier: MIT
+# Symmetry of a line's two ends about a point of an ellipse (mitcad#6371,
+# GitHub mitcad/Mitcad#1898), on sketch-symmetry-ellipse.json's Sketch1:
+# three times the reported layout, a vertical construction line from a
+# circle's bottom to an arc's top through a point of an ellipse, the line
+# fully constrained, its middle 8.5 mm up.
+#   1. Symmetry: the line's ends p5 and p6, then the ellipse c14 itself
+#      (refused, says why), then the end p13 of its major axis: added, p13
+#      at the line's middle, its Coincident on the line gone as implied.
+#   2. The ends p17 and p18 and the point p29 held on the elliptical arc
+#      c28: the same.
+#   3. Undo takes the second back, Redo makes it again.
+#   4. The ends p32 and p33 and the end p40 of the ellipse c41's major axis,
+#      whose major radius a dimension holds: refused, the status line says
+#      why, the dimension is painted and Replace offered; Replace adds the
+#      Symmetry in the dimension's place.
+# The clicks stay within x -30..30 mm, y -25..25 mm.
+# Run by tools/ui-sketch-symmetry-ellipse-test.sh.
+expect-ever 'View area'
+wait-idle
+expect-ever '^Timeline Sketch1 at '
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F1 \(Sketch1\)' 30
+key F6
+wait-idle
+
+# 1. About the end of an ellipse's major axis.
+mark
+command sketch.constraint.symmetric
+wait-log '^Sketch tool Symmetry$' 10
+sketch-click -20 19
+sketch-click -20 -2
+sketch-click -26 3
+wait-log '^Symmetry pick c14 refused: pick a line to mirror about or a point as the center$' 10
+sketch-click -20 13
+wait-log '^Added constraint symmetric k[0-9]+ on p5, p6, p13$' 20
+wait-log '^Removed constraint coincident k5: implied by the new symmetric k[0-9]+$' 10
+wait-idle
+expect-model-text '{"query": "sketch", "uid": "F1"}' constraints.axis=p13.a '^p5$'
+expect-model-text '{"query": "sketch", "uid": "F1"}' constraints.axis=p13.b '^p6$'
+capture-model-number p13x '{"query": "sketch", "uid": "F1"}' entities.id=p13.at.0
+capture-model-number p13y '{"query": "sketch", "uid": "F1"}' entities.id=p13.at.1
+expect-near ${p13x} -20 0 0.001
+expect-near ${p13y} 8.5 0 0.001
+
+# 2. About a point held on an elliptical arc.
+mark
+sketch-click 2 19
+sketch-click 2 -2
+sketch-click 2 11
+wait-log '^Added constraint symmetric k[0-9]+ on p17, p18, p29$' 20
+wait-idle
+capture-model-number p29x '{"query": "sketch", "uid": "F1"}' entities.id=p29.at.0
+capture-model-number p29y '{"query": "sketch", "uid": "F1"}' entities.id=p29.at.1
+expect-near ${p29x} 2 0 0.001
+expect-near ${p29y} 8.5 0 0.001
+screenshot '${MITCAD_TEST_WORK}/sketch-symmetry-ellipse.png'
+key Escape
+wait-log '^Sketch tool ended: Symmetry$' 10
+
+# 3. Undo takes the second back and leaves the first; Redo.
+mark
+command edit.undo
+wait-log '^Undo: ' 10
+wait-idle
+expect-model-text '{"query": "sketch", "uid": "F1"}' constraints.axis=p29.type '^null$'
+expect-model-text '{"query": "sketch", "uid": "F1"}' constraints.axis=p13.type '^symmetric$'
+command edit.redo
+wait-idle
+expect-model-text '{"query": "sketch", "uid": "F1"}' constraints.axis=p29.type '^symmetric$'
+
+# 4. A dimension keeps the ellipse's point off the line's middle: said on
+# the status line without ids, painted, then replaced.
+mark
+command sketch.constraint.symmetric
+wait-log '^Sketch tool Symmetry$' 10
+sketch-click 22 19
+sketch-click 22 -2
+sketch-click 22 13
+wait-log '^Constraint symmetric refused: ' 20
+wait-log '^Status error: Symmetry not added: ' 10
+expect-no-log '^Status error: Symmetry not added: .*\b[kpc][0-9]'
+wait-log '^Sketch conflict replace offered: k17$' 10
+wait-log '^Sketch conflict painted: k17 ' 10
+wait-log '^Message band action Replace at ' 10
+wait-idle
+expect-model-text '{"query": "sketch", "uid": "F1"}' constraints.axis=p40.type '^null$'
+mark
+click-logged '^Message band action Replace at '
+wait-log '^Sketch conflict replaced: k17 by k[0-9]+$' 20
+wait-idle
+expect-model-text '{"query": "sketch", "uid": "F1"}' constraints.axis=p40.type '^symmetric$'
+capture-model-number p40y '{"query": "sketch", "uid": "F1"}' entities.id=p40.at.1
+expect-near ${p40y} 8.5 0 0.001
+expect-never 'TestDriver: FAIL'

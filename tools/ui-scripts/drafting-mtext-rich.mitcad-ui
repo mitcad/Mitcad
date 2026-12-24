@@ -8,7 +8,10 @@
 #      columns and its codes.
 #   3. A double-click on it edits it in place: the editor shows it
 #      formatted; a word typed at its end keeps the list's paragraph
-#      properties, the stack and the columns.
+#      properties, the stack and the columns. Edited again, its last word is
+#      selected and made bold with Ctrl+B and underlined with the
+#      formatting toolbar's button (mitcad#5248): the text stays open with
+#      the keyboard, and has the codes of both.
 #   4. A line, then a multiline text over it given a background mask (the
 #      Properties palette's Background Mask, set as its command does): the
 #      line's ink is hidden under the mask and shows beside it.
@@ -90,6 +93,29 @@ key ctrl+Return
 wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Edit Text in the paper space of Sheet1 of Drawing1")'
 expect-model-text '{"query":"drafting_pick","drawing":"D1","sheet":0,"at":[101,148],"tolerance":1}' 'entity.text' 'pxi-3,l3,t3;1\.\^IFirst.*pxi-3,l3,t3;2\.\^ISecond.*S1/2;.*Fourth end'
 expect-model-text '{"query":"drafting_pick","drawing":"D1","sheet":0,"at":[101,148],"tolerance":1}' 'entity.columns.count' '^2$'
+expect-no-log '^Drawing command refused'
+wait-idle
+
+# 3b. Its last word formatted with a key and with a button of the toolbar.
+#     The codes end with the braces of the word and of its list paragraph.
+mark
+drawing-sheet-dblclick 101 148
+wait-log '^Drafting text editor opened at .* formatted$'
+wait-log '^Drafting text toolbar draftTextUnderline at '
+expect-focus-widget draftTextEditor
+key Right
+key shift+Left shift+Left shift+Left
+key ctrl+b
+expect-widget-property draftTextBold checked true
+expect-widget-property draftTextUnderline checked false
+click-logged '^Drafting text toolbar draftTextUnderline at '
+expect-widget-property draftTextUnderline checked true
+expect-focus-widget draftTextEditor
+expect-no-log '^Drafting text editor gave '
+key ctrl+Return
+wait-log '^Drafting text editor gave 4 lines'
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Edit Text in the paper space of Sheet1 of Drawing1")'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","sheet":0,"at":[101,148],"tolerance":1}' 'entity.text' 'S1/2;.*Fourth [{].{1,2}f[|]b1[|]i0;.{1,2}Lend[}][}]$'
 expect-no-log '^Drawing command refused'
 wait-idle
 

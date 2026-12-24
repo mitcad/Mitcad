@@ -131,6 +131,8 @@ const TestDriver::StepSpec kStepSpecs[] = {
     // A file written over as another program's save does, and two files'
     // bytes compared (mitcad#5170: a design changed outside its window).
     {"replace-file", 2, 2, TestDriver::kPlain},
+    // A file deleted, as outside MitCad (mitcad#6256: Revert without it).
+    {"remove-file", 1, 1, TestDriver::kPlain},
     {"expect-same-bytes", 3, 4, TestDriver::kPlain},
     // The clipboard's text, and a saved file holding the same text
     // (mitcad#1641: the BUILD lists' Copy as Text and Save as Text…).
@@ -287,6 +289,14 @@ void TestDriver::runFileStep(const QString& name, const QStringList& a, int line
     }
     qDebug().noquote() << QStringLiteral("TestDriver: %1 replaced with the %2 bytes of %3")
                               .arg(a.at(0), QString::number(bytes.size()), a.at(1));
+  } else if (name == QLatin1String("remove-file")) {
+    // `remove-file <path>`: one file, which must be there.
+    QFile file(a.at(0));
+    if (!file.remove()) {
+      fail(line, QStringLiteral("cannot remove %1: %2").arg(a.at(0), file.errorString()));
+      return;
+    }
+    qDebug().noquote() << QStringLiteral("TestDriver: %1 removed").arg(a.at(0));
   } else if (name == QLatin1String("expect-same-bytes")) {
     // `expect-same-bytes <path> <other> yes|no [seconds]`.
     double limit = 6;

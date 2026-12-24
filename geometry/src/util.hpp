@@ -576,6 +576,20 @@ int inflated_vertices(const TopoDS_Shape& shape, bool tighten);
 // need, in place: only on a shape of one's own (a working copy).
 int vertices_wider_than_their_faces(const TopoDS_Shape& shape, bool tighten);
 
+// The vertices of a shape whose tolerance is more than ten times what the
+// vertex's edges need (as inflated_vertices says) and reaches across a gap
+// of at least `gap` (mm) to an edge of `beside`, a shape about to be joined
+// to it or cut out of it (mitcad#6087: a bevel's end vertices, which the
+// geometry kernel gives a tolerance of 0.0001, 0.00009 beside the corner of
+// the wall put back past the bevel: the boolean made one vertex of the two,
+// and the wall's foot ran askew to the bevel's edge, 0.00009 too high).
+// With `tighten`, each such tolerance is set to what its edges need, or to
+// what reaches the edges of `beside` nearer than `gap`, in place: only on a
+// shape of one's own (a working copy). A vertex that stands at several places
+// of the shape (an extrusion's two ends share theirs) counts at each that
+// reaches across, and keeps what any of its places needs.
+int vertices_reaching_across(const TopoDS_Shape& shape, const TopoDS_Shape& beside, double gap, bool tighten);
+
 // The pieces of the input's edges in a dressup's result (new edges on an
 // input edge's 3D curve, which OCCT's build shares with it) whose curves on
 // their faces lie off the 3D curve beyond their tolerance, but no farther

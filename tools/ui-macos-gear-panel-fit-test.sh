@@ -32,7 +32,7 @@ fit() {
   local name=$1 layout=$2 run=$3 lines view top bottom range y
   shift 3
   echo "=== $name"
-  MITCAD_TEST_WORK=$UI_OUT/files MITCAD_TEST_STEP_MS=100 \
+  MITCAD_TEST_WORK=$UI_OUT/files \
     MITCAD_TEST_INPUT=$here/ui-scripts/gear-panel-fit.mitcad-ui \
     ui_run_app "gear-panel-fit-$run" --ui=qt --no-recovery --no-mcp "--chrome=$layout" "$@"
   ui_expect_log 'Added gear [(]Spur[)], 20 teeth, module 2' "$name: OK under the scrolled inputs adds the gear"

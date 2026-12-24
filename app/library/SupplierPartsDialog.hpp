@@ -10,7 +10,8 @@
 // line per article and the columns its articles fill: Supplier (a link to
 // the supplier's site when the library gives one), Part number, Material,
 // Finish, Checked and Product page (the row's or the component's
-// `supplier_url`). Every column sorts by a click on its heading. **Copy
+// `supplier_url`); with a number of the user's own list (mitcad#6168) also
+// List (My Part Numbers) and Pieces in Pack, its product page the list's. Every column sorts by a click on its heading. **Copy
 // as TSV** (Alt+T) copies the selected lines, else all, as tab-separated
 // text with the headings; **Copy Part Number** (Alt+P) and Ctrl+C on a
 // single cell copy a part number on its own; **Open Link** (Alt+L), a

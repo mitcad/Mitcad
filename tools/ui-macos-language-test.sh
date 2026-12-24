@@ -22,7 +22,7 @@ ui_fixture_documents
 locale=$3
 smoke="$here/ui-scripts/language-$locale.mitcad-ui"
 case "$locale" in
-  de|es|fi|fr|pt_BR) smoke="$here/ui-scripts/language-macos-$locale.mitcad-ui" ;;
+  de|es|fi|fr|pt_BR|vi) smoke="$here/ui-scripts/language-macos-$locale.mitcad-ui" ;;
   xx) smoke="$here/ui-scripts/language-pseudo.mitcad-ui" ;;
 esac
 if [ ! -f "$smoke" ]; then
@@ -30,7 +30,6 @@ if [ ! -f "$smoke" ]; then
   exit 1
 fi
 
-export MITCAD_TEST_STEP_MS=100
 # The Settings window has no Cancel: Escape does not close it, Command-W does.
 export MITCAD_TEST_PREFERENCES_DONE=ctrl+w
 UI_TIMEOUT=180

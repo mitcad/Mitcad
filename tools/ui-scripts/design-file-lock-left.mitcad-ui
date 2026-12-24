@@ -10,7 +10,7 @@
 #   3. Closed, his owner file stays; opened again, the question names him,
 #      his computer and when he was last active; he saves once more (Span
 #      40 mm), and Take Over makes the design editable as he left it.
-#   4. Preferences › General › Lock designs outside projects while editing
+#   4. Preferences › Files and Saving › Lock designs outside projects while editing
 #      turned off: the owner file goes, the design stays editable; turned on
 #      again, it is back.
 # Run by tools/ui-design-file-lock-test.sh (Linux) and
@@ -60,7 +60,7 @@ expect-same-bytes '${MITCAD_TEST_WORK}/.part.mitcad.mitcad-lock' '${MITCAD_TEST_
 
 # 4. The setting.
 mark
-command tools.preferences.general
+command tools.preferences.files
 focus-dialog '^(Preferences|Settings)$'
 expect-widget-property lockDesigns checked true
 button '^Lock designs outside projects while editing$' lockDesigns
@@ -73,7 +73,7 @@ expect-setting documents/lockDesigns false
 expect-files '${MITCAD_TEST_WORK}' '.part.mitcad.mitcad-lock' 0
 expect-command-enabled sketch.create true
 mark
-command tools.preferences.general
+command tools.preferences.files
 focus-dialog '^(Preferences|Settings)$'
 expect-widget-property lockDesigns checked false
 button '^Lock designs outside projects while editing$' lockDesigns

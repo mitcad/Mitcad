@@ -1,0 +1,190 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+BOPAlgo: the vertex of an edge crossing a face at a shallow angle is put on
+the faces' section curve that ends at that edge (mitcad#6103).
+
+An edge may lie off its own face by its tolerance: the seam round the tube
+that shape healing gave a torus face is an approximated curve up to 8.4e-6
+mm off the torus, with a tolerance of 1e-5 mm. A coaxial cylinder a little
+wider than the ring's eye crosses it at 3.6 to 14 degrees, so the edge/face
+intersection, exact for the edge's curve, lies up to 3.6e-5 mm along the
+seam from the end of the faces' section circle. PutPaveOnCurve took a
+vertex on the curve within twice the tolerances, or within the common
+part's range (ExtendedTolerance); an edge that crosses the face twice has
+its ranges measured at 3e-7 mm only (IntTools_BeanFaceIntersector), so the
+range did not cover it. The section got vertices of its own beside the
+seam's, the faces were not split along it, and Common, Cut and Fuse came
+out without the overlap and without an error.
+
+PutPaveOnCurve now also takes an edge/face vertex where the edge reaches
+the section curve while it is within the tolerances of the face
+(EdgeReachesCurve): the curve's point next to the vertex lies on the edge,
+and between them the edge stays within the edge's and the face's tolerances
+of the face; at most 100 of the vertex's tolerances and 0.1 mm away. The
+vertex's tolerance grows to that distance, as for the other extension.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 6103.
+
+diff --git a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_6.cxx b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_6.cxx
+index 12d47ca6..12fc4602 100644
+--- a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_6.cxx
++++ b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_6.cxx
+@@ -3628,6 +3628,141 @@ void BOPAlgo_PaveFiller::RemoveUsedVertices(const NCollection_DynamicArray<BOPDS
+   }
+ }
+ 
++//=======================================================================
++// function: EdgeReachesCurve
++// purpose : (mitcad#6103) Whether the edge of the edge/face intersection
++//           that made the vertex nV reaches the section curve theIC while it
++//           is within the tolerances of the face, i.e. whether the vertex
++//           and the curve's point next to it (theT) are one crossing.
++//           An edge may lie off its own face by its tolerance (a seam made
++//           by healing, approximated within 1.e-5). Where it crosses the
++//           other face at a shallow angle, it does so several of its
++//           tolerances along from the end of the faces' section curve. The
++//           range of the common part does not tell: an edge crossing a face
++//           more than once has its ranges measured at the least tolerance
++//           (IntTools_BeanFaceIntersector::ComputeAroundExactIntersection).
++//=======================================================================
++static bool EdgeReachesCurve(BOPDS_DS*                            theDS,
++                             const occ::handle<IntTools_Context>& theContext,
++                             const int                            nV,
++                             const NCollection_Map<int>&          theMI,
++                             const BOPDS_Curve&                   theNC,
++                             const double                         theTolC,
++                             const double                         theFuzz,
++                             double&                              theT)
++{
++  if (!theDS->IsNewShape(nV))
++  {
++    return false;
++  }
++  const TopoDS_Vertex& aV  = TopoDS::Vertex(theDS->Shape(nV));
++  const gp_Pnt         aPV = BRep_Tool::Pnt(aV);
++  // Not farther than this along the edge, however shallow the crossing
++  const double aReach = std::min(100. * BRep_Tool::Tolerance(aV), 0.1);
++  Bnd_Box      aBoxV;
++  aBoxV.Add(aPV);
++  aBoxV.Enlarge(aReach);
++  if (theNC.Box().IsOut(aBoxV))
++  {
++    return false;
++  }
++  //
++  // The edge and the face the vertex is of
++  const NCollection_DynamicArray<BOPDS_InterfEF>& aEFs = theDS->InterfEF();
++  const BOPDS_InterfEF*                           pEF  = nullptr;
++  for (int i = 0; i < aEFs.Length() && !pEF; ++i)
++  {
++    const BOPDS_InterfEF& aEF = aEFs(i);
++    if (aEF.IndexNew() == nV && theMI.Contains(aEF.Index1()) && theMI.Contains(aEF.Index2()))
++    {
++      pEF = &aEF;
++    }
++  }
++  if (!pEF)
++  {
++    return false;
++  }
++  int nE, nF;
++  pEF->Indices(nE, nF);
++  const TopoDS_Edge& aE = TopoDS::Edge(theDS->Shape(nE));
++  const TopoDS_Face& aF = TopoDS::Face(theDS->Shape(nF));
++  //
++  // The curve's point next to the vertex, its ends included
++  const occ::handle<Geom_Curve>& aC3D = theNC.Curve().Curve();
++  double                         aDistV = aReach;
++  bool                           bFound = false;
++  GeomAPI_ProjectPointOnCurve&   aProjC = theContext->ProjPT(aC3D);
++  aProjC.Perform(aPV);
++  if (aProjC.NbPoints() && aProjC.LowerDistance() < aDistV)
++  {
++    aDistV = aProjC.LowerDistance();
++    theT   = aProjC.LowerDistanceParameter();
++    bFound = true;
++  }
++  const double aEnds[2] = {aC3D->FirstParameter(), aC3D->LastParameter()};
++  for (const double anEnd : aEnds)
++  {
++    if (Precision::IsInfinite(anEnd))
++    {
++      continue;
++    }
++    const gp_Pnt aPEnd = aC3D->Value(anEnd);
++    const double aDist = aPV.Distance(aPEnd);
++    if (aDist < aDistV || (bFound && aPEnd.Distance(aC3D->Value(theT)) <= theTolC))
++    {
++      aDistV = aDist;
++      theT   = anEnd;
++      bFound = true;
++    }
++  }
++  if (!bFound)
++  {
++    return false;
++  }
++  //
++  // It lies on the edge
++  double                         aFirst, aLast;
++  const occ::handle<Geom_Curve>& aCE = BRep_Tool::Curve(aE, aFirst, aLast);
++  if (aCE.IsNull())
++  {
++    return false;
++  }
++  const double                 aTolE  = BRep_Tool::Tolerance(aE) + 0.5 * theFuzz;
++  const double                 aTolF  = BRep_Tool::Tolerance(aF) + 0.5 * theFuzz;
++  GeomAPI_ProjectPointOnCurve& aProjE = theContext->ProjPT(aCE);
++  aProjE.Perform(aC3D->Value(theT));
++  if (!aProjE.NbPoints() || aProjE.LowerDistance() > aTolE + theTolC)
++  {
++    return false;
++  }
++  const double aTE = aProjE.LowerDistanceParameter();
++  if (aTE < aFirst || aTE > aLast)
++  {
++    return false;
++  }
++  //
++  // and from the vertex to it the edge does not leave the face
++  double aTV;
++  IntTools_Tools::VertexParameter(pEF->CommonPart(), aTV);
++  GeomAPI_ProjectPointOnSurf& aProjS = theContext->ProjPS(aF);
++  const int                   aNb    = 4;
++  for (int i = 1; i <= aNb; ++i)
++  {
++    const gp_Pnt aP = aCE->Value(aTV + i * (aTE - aTV) / aNb);
++    // (a closed edge's other way round is not between them)
++    if (aP.Distance(aPV) > 2. * aReach)
++    {
++      return false;
++    }
++    aProjS.Perform(aP);
++    if (!aProjS.IsDone() || !aProjS.NbPoints() || aProjS.LowerDistance() > aTolE + aTolF)
++    {
++      return false;
++    }
++  }
++  return true;
++}
++
+ //=================================================================================================
+ 
+ void BOPAlgo_PaveFiller::PutPaveOnCurve(const int                                        nV,
+@@ -3661,6 +3796,14 @@ void BOPAlgo_PaveFiller::PutPaveOnCurve(const int
+         aTolV = aPOnC.Distance(BRep_Tool::Pnt(aV));
+       }
+     }
++    // (mitcad#6103) An edge/face vertex a few of the edge's tolerances along
++    // the edge from the curve
++    if (!bIsVertexOnLine && iCheckExtend == 2
++        && EdgeReachesCurve(myDS, myContext, nV, aMI, aNC, aTolR3D + myFuzzyValue, myFuzzyValue, aT))
++    {
++      bIsVertexOnLine = true;
++      aTolV           = aIC.Curve()->Value(aT).Distance(BRep_Tool::Pnt(aV));
++    }
+   }
+   //
+   if (bIsVertexOnLine)

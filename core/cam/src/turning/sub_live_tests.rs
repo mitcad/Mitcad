@@ -83,6 +83,8 @@ pub(super) fn back_hole(bottom: f64) -> Toolpath {
             bottom,
             peck: 0.0,
             feed: 100.0,
+            pitch: 0.0,
+            rigid: false,
         }],
     }
 }
@@ -446,6 +448,8 @@ pub(super) fn sub_lathe() -> Machine {
             ..Lathe::default()
         }),
         tool_change_z: None,
+        acceleration: None,
+        corner_tolerance: None,
     }
 }
 

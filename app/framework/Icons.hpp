@@ -7,6 +7,8 @@
 #include <QColor>
 #include <QIcon>
 #include <QImage>
+#include <QPixmap>
+#include <QSize>
 #include <QString>
 
 #include "Theme.hpp"
@@ -85,6 +87,18 @@ constexpr qreal kDisabledIconOpacity = 0.34;
 // platform; the selected mode is the style's. The outline weight as
 // themedIconSvg's.
 QIcon themeIcon(const QString& name, IconBackdrop backdrop = IconBackdrop::Palette, double outlineWeight = 1.0);
+
+// An icon's SVG source as it is drawn on a selected row's fill (mitcad#6407):
+// every line and every mark in `ink`, the selection's text colour, and the
+// faces as faint tints of it, so that the drawing stays readable where the
+// theme's own colours (the action's blue on the selection's blue) vanish and
+// where a flat silhouette would hide the lines over the faces.
+QByteArray selectedIconSvg(const QByteArray& source, const QColor& ink);
+
+// `icon` as it is drawn on a selected row's fill, in `ink`, `size` large at
+// the device pixel ratio: selectedIconSvg's drawing of an icon of themeIcon
+// (or a copy of it), the silhouette in `ink` of any other icon.
+QPixmap selectedIconPixmap(const QIcon& icon, const QSize& size, qreal ratio, const QColor& ink);
 
 // An icon of themeIcon (or a copy of it, an action's) made again with an
 // outline weight; any other icon as it is.

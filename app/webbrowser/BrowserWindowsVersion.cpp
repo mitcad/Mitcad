@@ -20,6 +20,8 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
+// After windows.h: the process snapshot of parentProgram (mitcad#3504).
+#include <tlhelp32.h>
 #endif
 
 namespace mitcad::browserwindows {
@@ -105,6 +107,73 @@ QString elevatedText() {
   return elevation.TokenIsElevated != 0 ? QStringLiteral("yes") : QStringLiteral("no");
 }
 
+// The program that started this one (mitcad#3504): the installer (its last
+// page's Run), explorer.exe (a shortcut, or the elevated installer's start
+// through the shell), a terminal; "unknown" where it cannot be told.
+QString parentProgram() {
+  const DWORD self = GetCurrentProcessId();
+  HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+  if (snapshot == INVALID_HANDLE_VALUE) {
+    return QStringLiteral("unknown");
+  }
+  PROCESSENTRY32W entry{};
+  entry.dwSize = sizeof(entry);
+  DWORD parent = 0;
+  bool found = false;
+  for (BOOL more = Process32FirstW(snapshot, &entry); more; more = Process32NextW(snapshot, &entry)) {
+    if (entry.th32ProcessID == self) {
+      parent = entry.th32ParentProcessID;
+      found = true;
+      break;
+    }
+  }
+  CloseHandle(snapshot);
+  if (!found) {
+    return QStringLiteral("unknown");
+  }
+  HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, parent);
+  if (process == nullptr) {
+    // Ended already (an installer's last page closes), or not ours to ask.
+    return QStringLiteral("process %1, ended or not readable").arg(parent);
+  }
+  std::vector<wchar_t> path(32768, L'\0');
+  DWORD length = static_cast<DWORD>(path.size());
+  const BOOL named = QueryFullProcessImageNameW(process, 0, path.data(), &length);
+  CloseHandle(process);
+  if (!named || length == 0) {
+    return QStringLiteral("process %1, not readable").arg(parent);
+  }
+  return QString::fromWCharArray(path.data(), static_cast<qsizetype>(length));
+}
+
+// The compatibility layers Windows applies to this program (mitcad#3504):
+// the environment's (__COMPAT_LAYER, which a program started by an
+// installer can inherit) and those recorded for the program's own path, the
+// user's and the computer's (the Compatibility tab, or the Program
+// Compatibility Assistant, under AppCompatFlags\Layers). Each path of an
+// installation has its own, so the two scopes can differ.
+QString compatibilityLayers() {
+  QStringList found;
+  const QString given = qEnvironmentVariable("__COMPAT_LAYER").trimmed();
+  if (!given.isEmpty()) {
+    found << QStringLiteral("environment %1").arg(given);
+  }
+  const std::wstring program = QDir::toNativeSeparators(QCoreApplication::applicationFilePath()).toStdWString();
+  const wchar_t* const key = L"Software\\Microsoft\\Windows NT\\CurrentVersion\\AppCompatFlags\\Layers";
+  const std::pair<HKEY, const char*> roots[] = {{HKEY_CURRENT_USER, "user"}, {HKEY_LOCAL_MACHINE, "computer"}};
+  for (const auto& [root, whose] : roots) {
+    std::vector<wchar_t> data(2048, L'\0');
+    DWORD size = static_cast<DWORD>(data.size() * sizeof(wchar_t));
+    if (RegGetValueW(root, key, program.c_str(), RRF_RT_REG_SZ, nullptr, data.data(), &size) == ERROR_SUCCESS) {
+      const QString layers = QString::fromWCharArray(data.data()).trimmed();
+      if (!layers.isEmpty()) {
+        found << QStringLiteral("%1 %2").arg(QString::fromLatin1(whose), layers);
+      }
+    }
+  }
+  return found.isEmpty() ? QStringLiteral("none") : found.join(QStringLiteral(", "));
+}
+
 // Where the run is, for comparing one start with another (mitcad#3346).
 QStringList runContext() {
   QStringList context;
@@ -120,6 +189,10 @@ QStringList runContext() {
   const QString loaded = loadedModulePath(L"kernelbase.dll");
   context << (loaded.isEmpty() ? QStringLiteral("kernelbase.dll not loaded")
                                : QStringLiteral("kernelbase.dll loaded from %1").arg(loaded));
+  // How it was started (mitcad#3504): before the program, so that the line
+  // still ends with the program, its working folder and its elevation.
+  context << QStringLiteral("started by %1").arg(QDir::toNativeSeparators(parentProgram()));
+  context << QStringLiteral("compatibility layers %1").arg(compatibilityLayers());
   context << QStringLiteral("program %1").arg(QDir::toNativeSeparators(QCoreApplication::applicationFilePath()));
   context << QStringLiteral("working folder %1").arg(QDir::toNativeSeparators(QDir::currentPath()));
   context << QStringLiteral("elevated %1").arg(elevatedText());

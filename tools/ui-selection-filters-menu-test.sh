@@ -34,7 +34,7 @@ work=$(mktemp -d "$root/build/ui-selection-filters-menu.XXXXXX")
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 "$cli" run "$here/ui-scripts/panel-message-top.json" --save "$work/part.mitcad" > "$work/setup.log" 2>&1 ||
   { cat "$work/setup.log" >&2; exit 1; }
-export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=100
+export MITCAD_TEST_WORK=$work
 ui_start_display
 
 # since <regex>: the log's lines since the mark that match.

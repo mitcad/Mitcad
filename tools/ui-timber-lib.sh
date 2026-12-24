@@ -299,8 +299,9 @@ click_place() {
   xdotool mousemove $((X + px * UI_SCALE)) $((Y + py * UI_SCALE)) click 1
 }
 
-# start_wall: the BUILD tab and Wall (command search) in the app started
-# last: its picker's member and the wood screw for its junctions.
+# start_wall [in-design]: the BUILD tab and Wall (command search) in the app
+# started last: its picker's member (with "in-design" also one the design
+# has already, as wall_design's) and the wood screw for its junctions.
 start_wall() {
   ui_mark
   ui_step "the BUILD tab"                  ui_click_tab "BUILD"
@@ -308,8 +309,68 @@ start_wall() {
   ui_mark
   ui_step "Wall (command search)"          ui_command "Wall"
   ui_expect_new "Command Wall started" "Wall started"
-  ui_expect_new "BUILD parts timber: 1 (0 in the design)" "Wall's picker: the member"
+  if [ "${1:-}" = in-design ]; then
+    ui_expect_new "(1 in the design)" "Wall's picker: the member, in the design already"
+  else
+    ui_expect_new "BUILD parts timber: 1 (0 in the design)" "Wall's picker: the member"
+  fi
   ui_expect_new "BUILD parts wood: ${TIMBER_WOOD:-1} (0 in the design)" "the library's wood fasteners for the wall's junctions"
+}
+
+# no_fasteners: Wall's Fasteners off, for the walls of a test that does not
+# read them: two screws at each junction make most of a wall's bodies, and
+# the application's work after Place with them (mitcad#6062). The panel
+# keeps it off for the walls placed after each other.
+no_fasteners() {
+  ui_mark
+  ui_step "no fasteners"                   ui_click_logged "Panel Wall input frame_fasteners"
+  expect_inspect Wall "fasteners no" "the walls from here on without screws"
+}
+
+# wall_design NAME FIELDS...: the design $WORK/NAME.mitcad with a wall for
+# each FIELDS, made by mitcad-cli in place of clicks (mitcad#6062):
+# build_frame's fields besides its kind, part, height (2400) and spacing
+# (600), butting and without fasteners unless they say so
+# (core/model-api/src/reference/build.md, "BUILD: timber frames"). @LEAD1@ in
+# them is Wall 1's lead, for a wall that joins it (each wall is a run of its
+# own, as its fields name what the one before made). wall_bodies gives Wall
+# 1's bodies.
+wall_design() {
+  local name=$1 n=0 lead="" fields out
+  local -a open=()
+  shift
+  printf '{"query": "bodies", "volumes": true}\n' > "$WORK/bodies-query.json"
+  for fields in "$@"; do
+    n=$((n + 1))
+    out=$WORK/$name.wall$n
+    printf '[{"cmd": "build_frame", "kind": "wall", "height": 2400, "spacing": 600, "corner": "butt",\n  "part": {"library": "test-timber", "url": "%s", "rev": "HEAD", "component": "timber-48-test"},\n  %s}]\n' \
+      "$LIB" "${fields//@LEAD1@/$lead}" > "$out.json"
+    "$CLI" run "$out.json" ${open[@]+"${open[@]}"} --save "$out.mitcad" --answers "$out.answers" \
+      --query "$WORK/bodies-query.json" "$out.bodies" > "$WORK/cli.log" 2>&1 ||
+      { cat "$WORK/cli.log"; ui_fail "mitcad-cli: wall $n of $name"; }
+    open=(--open "$out.mitcad")
+    [ -n "$lead" ] ||
+      lead=$(python3 -I -c 'import json, sys; print(json.load(open(sys.argv[1]))[0]["frame"])' "$out.answers")
+    [ -n "$lead" ] || ui_fail "mitcad-cli: no lead of wall 1 of $name"
+  done
+  cp "$out.mitcad" "$WORK/$name.mitcad" && cp "$out.bodies" "$WORK/$name.bodies" || ui_fail "no design $name"
+}
+# wall_bodies NAME all|studs|largest: the bodies of wall_design's Wall 1 as
+# the design has them at the end, separated by spaces: all of them, its
+# 2304 mm studs (stud_bodies' volume), or those of the largest volume (its
+# plates; its top plate when a door cuts the bottom one).
+wall_bodies() {
+  local bodies
+  bodies=$(python3 -I -c '
+import json, sys
+members = {m["component"] for m in json.load(open(sys.argv[1]))[0]["members"]}
+bodies = [(b["uid"], b["volume"]) for b in json.load(open(sys.argv[2])) if b.get("component") in members]
+largest = max((v for _, v in bodies), default=0)
+keep = {"all": lambda v: True, "studs": lambda v: abs(v - 10838016) < 1, "largest": lambda v: abs(v - largest) < 1}
+print(" ".join(uid for uid, v in bodies if keep[sys.argv[3]](v)))
+' "$WORK/$1.wall1.answers" "$WORK/$1.bodies" "$2")
+  [ -n "$bodies" ] || ui_fail "no bodies ($2) of Wall 1 in $1"
+  echo "$bodies"
 }
 
 # wall_from NAME "X Y" LENGTH TEXT CORNER: a wall started by a click at a

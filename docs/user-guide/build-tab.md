@@ -75,8 +75,10 @@ same section on each line.
 
 The profiles keep following the sketch. Change the region, for example a
 leg's length, and every profile of that section changes. Their lengths,
-places and ends stay. Edit a profile's Length, Placement or Ends as for
-any profile. The Cut List lists each section apart, even at the same
+places and ends stay. Profiles along sketch lines keep meeting at their
+corners: a miter's outer corners, a butt and a profile that ends at
+another one's side follow the new size, in the same step. Edit a
+profile's Length, Placement or Ends as for any profile. The Cut List lists each section apart, even at the same
 length. It gives no mass and no supplier: the sketch has no material. An
 open outline has no region to click. If you delete the sketch or open
 the region's outline, its profiles show an error until you undo it or
@@ -318,6 +320,17 @@ change one profile only, edit it on its own (**Row** in its Derived
 Component panel). Profiles placed along sketch lines in an earlier
 version of MitCad stay as they were, each one on its own.
 
+To give the frame a section you drew, turn on **Custom Sketch Profile**,
+right below the Component, and click a closed region of a sketch. It
+fills **Section**, as in Profile. The Component is then off, and the
+panel shows no Size. A frame that has such a section opens with Custom
+Sketch Profile on and its region in Section. To change it, click
+Section, then another region. You can draw the new section after the
+frame: MitCad moves its sketch to before the frame in the timeline. It
+cannot do that for a sketch that needs a body made or changed after the
+frame, and says so. To make the profiles of a library component instead,
+turn Custom Sketch Profile off and choose the Component.
+
 Profile Frame's **Corners** buttons are Profile's: *Miter*, *Butt* and
 *Square*. The pressed one is how the frame's corners are now. Choose
 another one to treat every corner of the frame again, as Profile would
@@ -482,12 +495,15 @@ the assembly tools.
    every hole of that size. A slot (an oblong hole) is one hole at its
    center: click any of its edges. The component keeps its setup as mount
    frames, which stay hidden, so you set it up once. Publish to Library
-   writes them with the component.
+   writes them with the component. A library part that has its mount face
+   and holes already, such as the foot and the flange for ISO 15552
+   cylinders, needs no setup: it lies on the face that has the holes.
 3. Click a long side of a profile (**Profile Side**), not its end. The
    view shows the component where it goes and numbers the profile's
    holes. Shift+click mounts at once.
 4. Set where it goes along the profile: **From** End A, End B or the
-   Middle, and the **Offset** from there. Your click on the side sets
+   Middle, and the **Offset** from there. The view marks the profile's
+   two ends *End A* and *End B*. Your click on the side sets
    From to the end nearest the click. The Offset stays 0 unless you type
    one. **Across**
    moves it across the side from its middle. **Rotate** turns it in quarter turns. **Flip** turns it end
@@ -695,11 +711,16 @@ slot. A bracket with two holes in a leg gets two of each in that leg. A
 hole over no slot stays empty, for example a hole over the profile's
 end or a plate's hole for a device. On a side with two slots, a
 connector as wide as the side stands centered across it, so that its
-holes lie over both slots. A connector placed with an older library
+holes lie over both slots. In a small bracket the screw heads can meet in
+the corner. MitCad then moves the screws outward in elongated holes until
+the heads are clear. When the holes leave no room for that, the panel
+warns that the heads touch. Rest the pointer on the warning to see them.
+Flip, Fasteners and Swap Fastener keep the screws clear in the same way,
+and warn in the message band when they touch. A connector placed with an older library
 version has one nut and screw in the middle of each leg. After you
 update its library part to a version that lists its holes, MitCad puts
 them into the holes when the design opens, as one step that you can
-undo.
+undo. If they touch there, MitCad says so after opening.
 
 At a timber junction the connector is a wood fastener or a joint. A wood
 fastener has a count of screws or nails in a row along the contact, and
@@ -1041,8 +1062,9 @@ or a plane anywhere, plus an offset. Or it can be detached as a number.
 
 **Ends** sets an end's miter angle and which way the cut leans. While the
 panel is open, the ends of the profiles show *A* and *B* in the view.
-Click a profile near the end you want to cut: that end is chosen, and
-its label shows *> A* or *> B*. **About** says which way the cut leans.
+Click a profile near the end you want to cut: that end is chosen. The
+profile's ends then show *End A* and *End B*, the chosen one with a *>*
+before it. **About** says which way the cut leans.
 For an end that meets another profile, the choices are *Towards the
 component it meets*, *Away from the component it meets* and *Across the
 corner*, one way or the other. An arrow from the end shows the lean. For
@@ -1150,10 +1172,12 @@ with new values; to remove it, select it and choose **Delete Member** or
 component removes its caps too.
 
 **Flip** and **Rotate 90°** apply to the components you select. Enter turns
-them again.
+them again. To put a flipped component back, use Flip on it again. This
+also works for a connector in its slots.
 
 **Placement** moves a component without placing it again. Pick it. On a
-profile's side or a rail, it shows its **Offset** and **From**. On a
+profile's side or a rail, it shows its **Offset** and **From**, and the
+view marks *End A* and *End B* of the profile or the rail it is on. On a
 plane or a face, it shows its **Offset** off it and its **Rotate**.
 Change them, and OK moves the component in one step. A component placed
 otherwise has its place in its joint: edit that with **Joint**. For a
@@ -1217,7 +1241,11 @@ still follows it. Mitered ends become a plane at the miter's angle and a
 cut beyond it, and its frames become joint origins with the same names.
 Everything placed on it stays where it is: its joints, assembly
 constraints, sketches on its faces and the components on its sides are
-moved to the new features' faces and frames, and nothing moves. The
+moved to the new features' faces and frames, and nothing moves. Its
+bodies keep their names (also those given by a formula), their overridden
+mass properties and their places in selection sets. Exploded
+views move the new body as they moved the component's, and a body that you
+isolated, or whose Selectable you turned off, stays that way. The
 question says first what changes. The component no longer follows its
 library: library updates and configuration rows no longer change it, and
 the Build tools that need a member (spacing, fitting fasteners by
@@ -1225,7 +1253,10 @@ section, Timber Frame membership) no longer treat it as one. The Cut List and
 the Bill of Materials list it as before, with its material, grade,
 section and length, which its properties keep too. A component
 whose library design has no section to extrude (an imported part, a
-primitive) becomes a plain body. When something placed on the component uses a face or frame that
+primitive) becomes a plain body. Your saved Display States, construction
+sets and selection sets hold the new bodies and features in place of the
+component's, and an appearance you gave to the component's feature stays on
+the faces it painted. When something placed on the component uses a face or frame that
 the new features would not make, nothing is converted, and the message
 says what. Undo takes the conversion back in one step.
 
@@ -1233,7 +1264,9 @@ says what. Undo takes the conversion back in one step.
 
 **Cut List** lists the components to cut. Components that are the same are grouped.
 Each group shows its quantity, length, end angles, machining, supplier,
-part number and mass. The list also shows the stock lengths the parts
+part number and mass. A component with text options, such as a beam with
+a size and a steel grade, is named by them, and each size and grade has
+its own row and its own stock. The list also shows the stock lengths the parts
 come from, with the kerf (the saw cut's width), and the other components.
 Panels have a table of their own, **Panels**. Each panel shows its width,
 height and thickness as cut: a tongue, or the edge that goes into a dado
@@ -1494,6 +1527,82 @@ text color, each with its quantity when it is more than 1. Double-click an
 item to edit it, or select it and press Delete to remove it. The folder is
 not there while the design has no purchased items.
 
+### Ordering from a design
+
+**Order List…** in the **Bill of Materials** window makes an order for one
+supplier from the parts the window shows. The filters, the view and the
+**Scope** apply: with **Project** the parts of every design of the project
+are ordered together.
+
+1. Choose the country and the shops you buy from in **Preferences ›
+   Suppliers** ([Your region and shops](libraries.md#your-region-and-shops)).
+   The product pages are your region's.
+2. Open the **Bill of Materials** and select **Order List…**.
+3. Choose the **Supplier**. The list starts with your shop, or with the
+   supplier that sells the most of the parts when you have checked none.
+4. Choose an article for each part that shows **Choose…**. If the list has
+   a **Packs** column, type how many packs to order of each article whose
+   field is empty.
+5. Select **Copy** or **Save as CSV…**.
+
+The list has one line for each article: its part number as the supplier's
+shop writes it, the designation, the material, the pieces and the product
+page (double-click to open it). The pieces are what the whole design needs,
+also when several components use the same article. Screws of one size in
+two materials are two articles, so two lines.
+
+**A supplier that sells by the pack.** With some suppliers a part number
+means a pack, not a piece. A line above the list then says so, and the list
+has a **Packs** column beside the pieces you need.
+
+- If **Pieces in Pack** of the article is in your
+  [My Part Numbers](libraries.md#my-part-numbers), MitCad fills in the
+  packs: 25 pieces in packs of 10 are 3 packs. You can type another number
+  over it.
+- If not, the field is empty. Look up on the product page how many pieces a
+  pack has, and type the number of packs.
+
+An article without packs is not ordered, and the text under the list counts
+them; MitCad never orders the number of pieces as packs. If you clear a
+field, its article is not ordered. MitCad fills the field in again from My
+Part Numbers when the list is read again: when you choose another supplier
+or an article, or open the window again.
+
+The packs you type stay while the window is open. If the number of pieces
+changes, they are not used, and the field is filled in from My Part Numbers
+or is empty again. McMaster-Carr sells this way.
+
+**A part with several articles** of the supplier comes first in the list
+with **Choose…** in place of its part number. It is not ordered until you
+choose. The choice is one step of Undo and is saved with the design, in the
+component's Property Sets (**Order Articles**); **Choose Again** at the end
+of the same drop-down takes it back.
+
+**A component of your own** is in the list when you give it the
+**Supplier** and the **Part number** in its Property Sets or in the Bill of
+Materials. They come before the library's articles. A part number without
+a supplier is taken as your own numbering, not as an article. Purchased
+items with a supplier are in the list too.
+
+**Parts not ordered.** Purchased parts that the supplier does not sell are
+listed below with the reason, so that none is forgotten. Choose another
+supplier to make a list for them. Build profiles are there too: they are
+cut to length, so their pieces are not a number of articles; order them by
+the stock lengths of the **Cut List**.
+
+The copied text and the CSV file have a heading row and the columns Part
+Number, Pieces (**Packs** for a supplier that sells by the pack) and
+Designation; the last rows say how many parts and articles were left out.
+The part numbers keep their leading zeros and double spaces. If a
+spreadsheet drops the zeros, import the file with the part number column
+as text.
+
+When a supplier's web shop reads a file whose form MitCad knows, the
+window also has **Save for Upload…**, which writes that form, in several
+files when the list is longer than the shop accepts in one. No supplier's
+form is offered yet: before you upload a list made by hand, check whether
+the shop counts pieces or packs.
+
 ### Timber
 
 The **Timber** group has three tools, split by what they build:
@@ -1626,7 +1735,8 @@ A wall that you start with a click on another wall's side runs square
 to that wall. A click near that wall's end snaps the new wall flush with
 the end, a clean corner. A click near the middle centers the new wall.
 **From** (End A, End B or Middle) and **Offset** show where the wall
-went. When you type them, the wall moves. Offset 0 is flush with that
+went, and the view marks *End A* and *End B* of the wall you clicked.
+When you type them, the wall moves. Offset 0 is flush with that
 end, or centered. Without an End click, **Length** *Auto: to the wall it
 meets* ends the wall at the first wall frame or other face that its run
 reaches. The wall then butts against it. An End that you click has

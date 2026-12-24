@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: MIT
+# Bodies of check-cases.txt on which the analysis mesher is known to be worse
+# than the stored reference, each with the ticket that follows it up
+# (mitcad#4811): '<body> <ticket>' per line. The ctest cli.mesher_reference
+# prints and lists their failures without failing; a body that has become no
+# worse is named in its output so that it can be taken off this list.
+#
+# parts-e57f3bb9: one element of 8 682 at a corner of the body, its triangle on
+# a plane between the corner and two nodes of the edges that meet beside it
+# (137 degrees), has a radius ratio of 0.2333 against 0.3380, since the size
+# field is exact near small faces. The field has no jump there: it grows by the
+# growth from every small face. Corners do not move and the edges' nodes lie
+# where the surface was sized, so no move, flip or interior split reaches it.
+parts-e57f3bb9 mitcad#5949

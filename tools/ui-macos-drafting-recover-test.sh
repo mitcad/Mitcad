@@ -29,7 +29,7 @@ mkdir -p "$MITCAD_TEST_WORK"
   printf '10'
 } > "$MITCAD_TEST_WORK/cut.dxf"
 export MITCAD_DRAFTING_CUT_DXF=$MITCAD_TEST_WORK/cut.dxf
-MITCAD_TEST_INPUT=$here/ui-scripts/drafting-recover.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$here/ui-scripts/drafting-recover.mitcad-ui \
   ui_run_app drafting-recover --ui=qt --no-recovery --no-mcp
 ui_expect_log '^Recover offered for cut[.]dxf: ' 'Recover was offered for the refused file'
 ui_expect_log '^Recover taken for cut[.]dxf$' 'Recover was taken'

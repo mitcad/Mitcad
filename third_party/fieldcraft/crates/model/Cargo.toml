@@ -1,0 +1,19 @@
+# FieldCraft's crate, vendored unchanged except for this manifest (the
+# workspace's values written out, no dev-dependencies):
+# third_party/fieldcraft/README.md.
+[package]
+name = "fieldcraft-model"
+description = "FieldCraft's solver-neutral finite element model: nodes, elements and their validation"
+version = "0.10.1"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+rust-version = "1.95"
+publish = false
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+# A rename is checked by reading the renamed definitions back (geometry_names.rs).
+serde_json = { version = "1", features = ["float_roundtrip"] }
+thiserror = "2"
+# Portable powf for graded seeds, which place mesh nodes (#115).
+libm = "0.2"

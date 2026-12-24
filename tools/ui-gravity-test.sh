@@ -18,7 +18,8 @@
 # menu asks for a direction; the plate's top face picked, the hose falls
 # from its ends, its middle onto the plank where it rests lying on it; its
 # middle node pinned and let go; the damping changed; dragged by its middle
-# and let go; OK keeps its shape with the direction as one undo step, Undo
+# and let go; Drop Again, and it falls once more; OK keeps its shape with
+# the direction as one undo step, Undo
 # takes both back; from the ribbon again, the length longer and its end
 # let go, Esc puts it back and takes the direction back; once more, Clear
 # Gravity in the panel, a face again, Esc. The marker only while the
@@ -34,7 +35,7 @@ cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
 work=$(mktemp -d "$root/build/ui-gravity.XXXXXX")
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
-export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=100
+export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/gravity.mitcad-ui
 ui_start_display
 
@@ -78,6 +79,7 @@ for chrome in docked floating; do
   ui_expect_log 'Hang damping 0.800' "the damping changed in the panel ($chrome)"
   ui_expect_log 'Hang drag of F4 started at ' "a press on the hose grabbed it ($chrome)"
   ui_expect_log 'Hang drag of F4 released after ' "the release let it settle ($chrome)"
+  ui_expect_log 'Hang dropped again F4: ' "Drop Again put the hose back on its route ($chrome)"
   ui_expect_log 'Hang locked F4: nodes n1,' "OK kept its shape ($chrome)"
   ui_expect_log 'Let It Hang: its steps merged into Edit Flex1' "the direction and the shape are one undo step ($chrome)"
   check_rest "$chrome"

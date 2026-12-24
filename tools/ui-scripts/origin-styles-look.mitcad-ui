@@ -29,7 +29,7 @@ command view.fit
 wait-idle
 
 mark
-command tools.preferences.display
+command tools.preferences.view3d
 focus-dialog '^Preferences$'
 qt-choice originStyle Centered
 key Return
@@ -41,7 +41,7 @@ sleep 500
 screenshot-view '${MITCAD_TEST_WORK}/origin-centred-screen.png'
 
 mark
-command tools.preferences.display
+command tools.preferences.view3d
 focus-dialog '^Preferences$'
 qt-choice originSize Model
 qt-choice originStyle Corner

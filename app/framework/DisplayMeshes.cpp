@@ -412,6 +412,10 @@ DisplayShapes previewShapes(const Document& document, const QJsonObject& report)
   if (std::find(shapes.begin(), shapes.end(), tool) == shapes.end()) {
     addShape(shapes, std::move(tool));
   }
+  const qsizetype removed = report.value(QStringLiteral("removed_material")).toArray().size();
+  for (qsizetype index = 0; index < removed; ++index) {
+    addShape(shapes, document.preview_removed_shape(static_cast<std::size_t>(index)));
+  }
   return shapes;
 }
 

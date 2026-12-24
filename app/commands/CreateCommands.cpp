@@ -84,6 +84,8 @@ void registerCreateCommands(CommandRegistry& registry, const CommandContext& con
   // Support Regions (mitcad#4406): its place is the layout's (3D Print's
   // Prepare group, after Print Regions).
   registry.add(supportRegionsCommand(context));
+  // Infill Zones (mitcad#6068): only to edit one, not offered.
+  registry.add(infillZonesCommand());
 }
 
 } // namespace mitcad

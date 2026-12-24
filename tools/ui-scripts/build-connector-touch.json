@@ -1,0 +1,11 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The design of the touching fasteners UI test (mitcad#6316; tools/ui-build-connector-touch-test.sh): the test library's 20 x 20 profile with a slot in each side (LIBRARY_URL, replaced by the test) placed by BUILD twice: Rung (C1) lying along +X from the origin, 100 long, resting on z = 110 (its axis at z = 120), then Upright (C2) standing at the origin, 120 long. Their ends meet at (0, 0, 120): an L with its inner corner at (10, 0, 110). All geometry is synthetic."},
+  {"cmd": "build_place", "part": {"library": "test-profiles", "url": "LIBRARY_URL", "rev": "HEAD", "component": "p-touch-test"},
+   "at": {"point": [0, 0, 110], "direction": [1, 0, 0]}, "length": 100, "name": "Rung"},
+  {"cmd": "build_place", "part": {"library": "test-profiles", "url": "LIBRARY_URL", "rev": "HEAD", "component": "p-touch-test"},
+   "at": {"point": [0, 0, 0]}, "length": 120, "name": "Upright"},
+  {"expect": {"bodies": 2}},
+  {"expect": {"query": {"query": "build_junctions"},
+              "result": {"junctions": [{"id": "C2:end_b|C1:end_a", "kind": "L"}]}}}
+]

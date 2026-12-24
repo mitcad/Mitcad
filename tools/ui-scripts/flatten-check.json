@@ -1,0 +1,10 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "Saved by the UI (mitcad#6260): the cone laid flat is one face in one plane with the cone's area, 1500 pi mm2, and rebuilds when the design is opened again; the cone is still there."},
+  {"expect": {"feature": "Flatten1", "status": "ok"}},
+  {"expect": {"body": "F3.b0", "faces": 1, "edges": 3, "has_face": "F3:flat(F2:side(c1))"}},
+  {"expect": {"query": {"query": "faces", "body": "F3.b0", "geometry": true, "surface": "plane"}, "result": {"total": 1}}},
+  {"expect": {"query": {"query": "measure", "a": {"body": "F3.b0", "face": "F3:flat(F2:side(c1))"}},
+   "result": {"a": {"area": 4712.38898038469}}, "tolerance": 1e-6}},
+  {"expect": {"body": "F2.b0", "faces": 1, "has_face": "F2:side(c1)"}}
+]

@@ -50,6 +50,7 @@ Run with `python3 -I`.
 """
 
 import argparse
+import concurrent.futures
 import os
 import sys
 import xml.etree.ElementTree as ET
@@ -223,8 +224,8 @@ SOURCE_SUFFIXES = (".cpp", ".hpp", ".h", ".mm", ".rs", ".json")
 SKIPPED_FOLDERS = frozenset(("build", "target", ".git", "__pycache__", "translations"))
 
 
-def source_text(root):
-    """Every source file under root/app and root/core, joined."""
+def source_texts(root):
+    """Every source file under root/app and root/core, each one text."""
     parts = []
     for top in ("app", "core"):
         for current, folders, names in os.walk(os.path.join(root, top)):
@@ -233,7 +234,7 @@ def source_text(root):
                 if name.endswith(SOURCE_SUFFIXES):
                     with open(os.path.join(current, name), encoding="utf-8", errors="replace") as f:
                         parts.append(f.read())
-    return "\n".join(parts)
+    return parts
 
 
 def literal(text):
@@ -241,19 +242,38 @@ def literal(text):
     return text.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n").replace("\t", "\\t")
 
 
-def writer(corpus_of):
+def writer(texts_of):
     """written() for check(): whether the sources write a text as a whole
     string literal, between its quotes (escaped, or as it is in a raw
-    literal); `corpus_of` gives the sources' text, read once when first
+    literal); `texts_of` gives the sources' texts, read once when first
     asked. The text met elsewhere does not count: a comment that quotes a
     tooltip the code no longer writes, or a longer literal that holds it,
-    would keep a stale lookup failing (mitcad#3978)."""
-    corpus = []
+    would keep a stale lookup failing (mitcad#3978).
+
+    The pieces of each source between two quotes are kept as a set, read
+    once (mitcad#6038): a text without a quote and a line end is written
+    exactly when it is one of them. Searched for in the sources' 140 MB
+    instead, twice for each stale lookup (about 50 of them), the search
+    was most of the check's time after mitcad#5990. A text with a quote or
+    a line end (a raw literal's) is still searched for in the sources
+    joined, as before."""
+    pieces = set()
+    texts = []
 
     def written(text):
-        if not corpus:
-            corpus.append(corpus_of())
-        return '"%s"' % literal(text) in corpus[0] or '"%s"' % text in corpus[0]
+        if not texts:
+            texts.append(texts_of())
+            for source in texts[0]:
+                pieces.update(source.split('"')[1:-1])
+        for form in (literal(text), text):
+            if '"' in form or "\n" in form:
+                if len(texts) == 1:
+                    texts.append("\n".join(texts[0]))
+                if '"%s"' % form in texts[1]:
+                    return True
+            elif form in pieces:
+                return True
+        return False
     return written
 
 
@@ -298,9 +318,20 @@ def read(path):
         return f.read()
 
 
+def read_catalogue(path):
+    return parse_catalogue(read(path))
+
+
 def read_catalogues(folder):
+    """Each catalogue read once. The files are parsed side by side, one
+    process each (mitcad#5990: parsing the languages' 40 MB one after the
+    other was most of the check's time)."""
     codes = parse_languages(read(os.path.join(folder, "languages.txt")))
-    return {code: parse_catalogue(read(os.path.join(folder, "mitcad_%s.ts" % code))) for code in codes}
+    paths = [os.path.join(folder, "mitcad_%s.ts" % code) for code in codes]
+    if len(codes) < 2:
+        return {code: read_catalogue(path) for code, path in zip(codes, paths)}
+    with concurrent.futures.ProcessPoolExecutor(max_workers=min(8, os.cpu_count() or 1)) as pool:
+        return dict(zip(codes, pool.map(read_catalogue, paths)))
 
 
 # The planted catalogues of the self-test: fi and de translate every text of
@@ -417,12 +448,18 @@ def self_test():
     # comment kept a replaced tooltip's lookup failing).
     sources = ('tr("Marked nowhere");\nconst char* kTwo = "Two\\nlines";\nlet raw = r#"Raw "quoted" text"#;\n'
                '/// Gone text of an old tooltip\ntr("Gone text, now longer");\n')
-    written = writer(lambda: sources)
+    written = writer(lambda: [sources])
     expect(written("Marked nowhere") and written("Two\nlines") and written('Raw "quoted" text'),
            "the sources' literals were not found")
     expect(not written("Gone text") and not written("Marked"),
            "a text met in a comment or inside a longer literal was taken as written")
-    gone = {("MainWindow", "Gone text", ""): "-", ("MainWindow", "Marked nowhere", ""): "-",
+    # The sources as several files (mitcad#6038): each file's literals are
+    # found, a line of the second file's that continues the first file's
+    # open quote too (as in the sources joined), code before a quote not.
+    several = writer(lambda: ['tr("First file");\nauto open = "', 'Continued";\ntr("Second file");\n'])
+    expect(several("First file") and several("Second file") and several("\nContinued") and
+           not several("tr("), "the literals of several source files were not told apart")
+    gone ={("MainWindow", "Gone text", ""): "-", ("MainWindow", "Marked nowhere", ""): "-",
             ("MainWindow", "Two\nlines", ""): "-", ("MainWindow", "Open", ""): "-"}
     problems, stale = check(gone, complete, written)
     expect(stale == [("MainWindow", "Gone text", "")], "the stale lookups were %r" % stale)
@@ -502,7 +539,7 @@ def main():
               "which writes it, and commit it" % path)
         return 1
     root = os.path.dirname(os.path.dirname(os.path.abspath(args.translations)))
-    problems, stale = check(listed, catalogues, writer(lambda: source_text(root)))
+    problems, stale = check(listed, catalogues, writer(lambda: source_texts(root)))
     for problem in problems:
         print(problem)
     if stale:

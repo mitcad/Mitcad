@@ -7,6 +7,7 @@
 // conditions ask for, then bent through the rails; the faces are sewn with
 // the caps into a solid. Internal to the geometry library.
 
+#include <cstddef>
 #include <optional>
 #include <utility>
 #include <vector>
@@ -37,6 +38,17 @@ struct SkinSection {
   // section's own face, or its plane (`normal`). At a chain a Tangent end's
   // face too (mitcad#4438), the face it continues across its edges.
   TopoDS_Face end_face;
+  // Keep Opening (mitcad#5928), set alike on every section of the loft: a
+  // Tangent end's takeoff at each point of the section as long as the
+  // point is from its corresponding point on the next section (times the
+  // weight), not the mean distance between corresponding vertices, and the
+  // far end's rule measured so too; a side face whose two sections run
+  // along one edge (every row of its poles across the loft at one point)
+  // is left out, the caps sewn along that edge. Two faces turned about an
+  // edge they share then loft into the same shape scaled from the edge at
+  // every place along the loft, an opening inside the outer walls all the
+  // way.
+  bool walls = false;
 };
 
 // The solid through the sections (two or more, points only first or last),
@@ -70,10 +82,39 @@ struct SkinSection {
 // not a point turned round (its curves in reverse order, each reversed), so
 // that the first two meet at their other ends; with rails, or closed
 // sections, nothing changes.
+//
+// `extra` (mitcad#4669, loft.hpp's matches and perpendicular_at): matching
+// points, one per section in each match, at which the sections are split
+// and matched as rails match them (without bending towards them), open
+// sections by the points' order along them (mitcad#6198); `numbers` the
+// matches' numbers in the refusals (empty: 1, 2, ...); and per section the
+// normal of the plane an inner section is crossed at right angles to (none:
+// free there). Along rails (mitcad#6198) every rail must cross such a
+// section along that normal, as the loft then does.
+struct SkinExtra {
+  std::vector<std::vector<gp_Pnt>> matches;
+  std::vector<std::size_t> numbers;
+  std::vector<std::optional<gp_Dir>> crossing;
+};
+
 ShapePtr skinned_loft(const std::vector<SkinSection>& sections, const LoftEnd& start, const LoftEnd& end,
                       const std::vector<Path>& rails, const NamedWire& named, const NameList& first,
                       const NameList& last, bool closed = false, bool solid = true, bool seams_only = false,
-                      bool matched = false, bool reverse_pairing = false);
+                      bool matched = false, bool reverse_pairing = false, const SkinExtra& extra = SkinExtra());
+
+// (mitcad#6198) The sections matched at `extra.matches` for a loft that is
+// not skinned (a ruled one through more than two sections, or closed): each
+// section's wire of the matched edges, as many on every section, from
+// corresponding vertices and run the same way (a point section as it is),
+// and the first of them that is not a point with the names of `named`, the
+// edges' own before they were split.
+struct PointMatched {
+  std::vector<TopoDS_Shape> sections;
+  NamedWire named;
+};
+
+PointMatched matched_at_points(const std::vector<SkinSection>& sections, const NamedWire& named,
+                               const SkinExtra& extra, bool solid);
 
 // (mitcad#2271) Each face of the loft (built just now, owned by the
 // caller) on a B-spline surface that closes on itself round the sections,

@@ -80,27 +80,32 @@ impl RasterOp {
 /// A point of a profile: how far along it, where, the tip's height and
 /// whether it is cut (the surface flat enough).
 #[derive(Clone, Copy, Debug, PartialEq)]
-struct Point {
-    u: f64,
-    xy: [f64; 2],
-    z: f64,
-    keep: bool,
+pub(super) struct Point {
+    pub(super) u: f64,
+    pub(super) xy: [f64; 2],
+    pub(super) z: f64,
+    pub(super) keep: bool,
 }
 
-/// The tool dropped along straight lines.
-struct Probe<'a> {
-    surface: &'a Surface,
-    cutter: SurfaceCutter,
-    lift: f64,
-    floor: f64,
-    max_slope: Option<f64>,
-    tolerance: f64,
-    spacing: f64,
+/// The tool dropped along straight lines ([`super::round`] drops it along
+/// a spiral too).
+pub(super) struct Probe<'a> {
+    pub(super) surface: &'a Surface,
+    pub(super) cutter: SurfaceCutter,
+    pub(super) lift: f64,
+    pub(super) floor: f64,
+    pub(super) max_slope: Option<f64>,
+    pub(super) tolerance: f64,
+    pub(super) spacing: f64,
 }
 
 impl Probe<'_> {
     fn point(&self, a: [f64; 2], d: [f64; 2], u: f64) -> Point {
-        let xy = [a[0] + d[0] * u, a[1] + d[1] * u];
+        self.dropped([a[0] + d[0] * u, a[1] + d[1] * u], u)
+    }
+
+    /// The tool dropped at `xy`, `u` along its pass.
+    pub(super) fn dropped(&self, xy: [f64; 2], u: f64) -> Point {
         let (z, slope) = match self.surface.drop_cutter(&self.cutter, xy) {
             Some(c) if c.z + self.lift > self.floor => (c.z + self.lift, c.slope()),
             _ => (self.floor, 0.0),
@@ -115,7 +120,7 @@ impl Probe<'_> {
 
     /// The points of the line from `a` to `b` (see the module
     /// documentation), its ends included.
-    fn profile(&self, a: [f64; 2], b: [f64; 2]) -> Vec<Point> {
+    pub(super) fn profile(&self, a: [f64; 2], b: [f64; 2]) -> Vec<Point> {
         let len = (b[0] - a[0]).hypot(b[1] - a[1]);
         let d = if len > 0.0 {
             [(b[0] - a[0]) / len, (b[1] - a[1]) / len]
@@ -160,7 +165,7 @@ impl Probe<'_> {
 
 /// The stretches of a profile that are cut, each drawn within the
 /// tolerance.
-fn runs(points: &[Point], tolerance: f64) -> Vec<Vec<Point>> {
+pub(super) fn runs(points: &[Point], tolerance: f64) -> Vec<Vec<Point>> {
     let mut out = Vec::new();
     let mut k = 0;
     while k < points.len() {
@@ -189,7 +194,7 @@ fn runs(points: &[Point], tolerance: f64) -> Vec<Vec<Point>> {
 /// Where the passes at `v` across the pass direction cross the boundary's
 /// polygons (in pass coordinates), as the stretches inside it: even-odd,
 /// each edge counted on its upper side only.
-fn stretches(polygons: &[Vec<[f64; 2]>], v: f64) -> Vec<(f64, f64)> {
+pub(super) fn stretches(polygons: &[Vec<[f64; 2]>], v: f64) -> Vec<(f64, f64)> {
     let mut ts = Vec::new();
     for poly in polygons {
         for k in 0..poly.len() {
@@ -206,6 +211,92 @@ fn stretches(polygons: &[Vec<[f64; 2]>], v: f64) -> Vec<(f64, f64)> {
         .filter(|w| w[1] - w[0] > 1e-9)
         .map(|w| (w[0], w[1]))
         .collect()
+}
+
+/// The runs of a finishing's passes put on its toolpath one after another:
+/// a pass joined to the end of the one before along the surface, or the
+/// tool up to the retract height and down at the plunge feed.
+pub(super) struct Linker<'a> {
+    b: PathBuilder,
+    probe: &'a Probe<'a>,
+    area: &'a Area,
+    heights: Heights,
+    cutting: &'a Cutting,
+    /// How far apart an end and a start are joined.
+    reach: f64,
+    /// The end of the last run: its pass and point.
+    last: Option<(usize, Point)>,
+}
+
+impl<'a> Linker<'a> {
+    pub(super) fn new(
+        probe: &'a Probe<'a>,
+        area: &'a Area,
+        heights: Heights,
+        cutting: &'a Cutting,
+        stepover: f64,
+    ) -> Linker<'a> {
+        Linker {
+            b: PathBuilder::new(),
+            probe,
+            area,
+            heights,
+            cutting,
+            reach: 2.0 * stepover + 1e-9,
+            last: None,
+        }
+    }
+
+    /// The way along the surface from the last run's `end` to `start`, when
+    /// it is short, inside the boundary and on surfaces flat enough.
+    fn link(&self, end: Point, start: Point) -> Option<Vec<Point>> {
+        if (end.xy[0] - start.xy[0]).hypot(end.xy[1] - start.xy[1]) > self.reach {
+            return None;
+        }
+        let link = self.probe.profile(end.xy, start.xy);
+        let inside = link[1..link.len() - 1]
+            .iter()
+            .all(|p| self.area.contains(p.xy));
+        (inside && link.iter().all(|p| p.keep)).then_some(link)
+    }
+
+    /// Cuts `run`, a stretch of pass `pass`; only a pass's `first` run is
+    /// joined, to the end of the pass before it.
+    pub(super) fn cut(&mut self, pass: usize, first: bool, run: &[Point]) {
+        let (Some(start), Some(end)) = (run.first(), run.last()) else {
+            return;
+        };
+        let link = match self.last {
+            Some((before, at)) if first && before + 1 == pass => self.link(at, *start),
+            _ => None,
+        };
+        let feed = self.cutting.feed;
+        if let Some(link) = link {
+            for p in &link[1..] {
+                self.b.line([p.xy[0], p.xy[1], p.z], feed);
+            }
+        } else {
+            if self.b.at().is_none() {
+                travel(&mut self.b, start.xy, self.heights.clearance);
+            }
+            travel(&mut self.b, start.xy, self.heights.retract);
+            let [x, y] = start.xy;
+            self.b.rapid([x, y, self.heights.approach()]);
+            self.b.line([x, y, start.z], self.cutting.plunge_feed);
+        }
+        for p in &run[1..] {
+            self.b.line([p.xy[0], p.xy[1], p.z], feed);
+        }
+        self.last = Some((pass, *end));
+    }
+
+    /// The toolpath, the tool up at the clearance height at its end; none
+    /// when nothing was cut.
+    pub(super) fn finish(mut self) -> Option<Toolpath> {
+        let end = self.b.at()?;
+        self.b.rapid([end[0], end[1], self.heights.clearance]);
+        Some(self.b.finish())
+    }
 }
 
 /// The toolpath of a raster finishing.
@@ -276,10 +367,7 @@ pub fn raster(op: &RasterOp, surface: &Surface, tool: &Tool) -> Result<Toolpath,
         tolerance,
         spacing: (cutter.radius / 4.0).clamp(1e-3, 1.0),
     };
-    let feed = op.cutting.feed;
-    let mut b = PathBuilder::new();
-    // The end of the last run: its pass and point.
-    let mut last: Option<(usize, Point)> = None;
+    let mut linker = Linker::new(&probe, &area, op.heights, &op.cutting, stepover);
     for k in 0..=passes {
         let v = vmin + (vmax - vmin) * k as f64 / passes as f64;
         let edge = 1e-9_f64.min((vmax - vmin) / 4.0);
@@ -293,54 +381,14 @@ pub fn raster(op: &RasterOp, surface: &Surface, tool: &Tool) -> Result<Toolpath,
             let (from, to) = if forward { (t0, t1) } else { (t1, t0) };
             let points = probe.profile(to_xy(from, v), to_xy(to, v));
             for run in runs(&points, tolerance) {
-                let start = run[0];
-                // Joined to the last pass's end along the surface, or up
-                // and over.
-                let joined = match last {
-                    Some((pass, end))
-                        if pass + 1 == k
-                            && first_in_pass
-                            && (end.xy[0] - start.xy[0]).hypot(end.xy[1] - start.xy[1])
-                                <= 2.0 * stepover + 1e-9 =>
-                    {
-                        let link = probe.profile(end.xy, start.xy);
-                        let inside = link[1..link.len() - 1]
-                            .iter()
-                            .all(|p| p.keep && area.contains(p.xy));
-                        if inside && link.iter().all(|p| p.keep) {
-                            for p in &link[1..] {
-                                b.line([p.xy[0], p.xy[1], p.z], feed);
-                            }
-                            true
-                        } else {
-                            false
-                        }
-                    }
-                    _ => false,
-                };
-                if !joined {
-                    if b.at().is_none() {
-                        travel(&mut b, start.xy, op.heights.clearance);
-                    }
-                    travel(&mut b, start.xy, op.heights.retract);
-                    b.rapid([start.xy[0], start.xy[1], op.heights.approach()]);
-                    b.line([start.xy[0], start.xy[1], start.z], op.cutting.plunge_feed);
-                }
-                for p in &run[1..] {
-                    b.line([p.xy[0], p.xy[1], p.z], feed);
-                }
-                last = Some((k, *run.last().expect("a run has points")));
+                linker.cut(k, first_in_pass, &run);
                 first_in_pass = false;
             }
         }
     }
-    let Some(end) = b.at() else {
-        return Err(CamError::new(
-            "The raster finishing has nothing to cut within its boundary.",
-        ));
-    };
-    b.rapid([end[0], end[1], op.heights.clearance]);
-    Ok(b.finish())
+    linker.finish().ok_or_else(|| {
+        CamError::new("The raster finishing has nothing to cut within its boundary.")
+    })
 }
 
 #[cfg(test)]
@@ -388,6 +436,7 @@ pub(crate) mod tests {
             spindle_rpm: 18000.0,
             feed: 1500.0,
             plunge_feed: 400.0,
+            ramp_feed: None,
         }
     }
 

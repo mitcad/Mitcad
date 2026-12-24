@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-# Preferences › Display › Brightness in Dark (mitcad#3285, GitHub
+# Preferences › Appearance › Brightness in Dark (mitcad#3285, GitHub
 # mitcad/Mitcad#1114; setting view/darkShadedBrightness, 75 % by default),
 # in the Floating layout, MitCad started with appearance/theme=dark and no
 # brightness saved, on shaded-brightness.json (Box F1, the default
@@ -38,7 +38,7 @@ expect-view-point-pixel 15,0,5 nearer '${dimFront}' '${dimRight}'
 
 # 2. 100 %: the open view relit at once, saved with OK.
 mark
-command tools.preferences.display
+command tools.preferences.appearance
 focus-dialog '^(Preferences|Settings)$'
 wait-idle
 focus-widget preferencesDarkBrightness
@@ -59,7 +59,7 @@ expect-view-point-pixel 15,15,10 nearer '${standardTop}' '${dimTop}'
 
 # 3. 75 % chosen, then Cancel: the saved 100 % again, nothing saved.
 mark
-command tools.preferences.display
+command tools.preferences.appearance
 focus-dialog '^(Preferences|Settings)$'
 wait-idle
 focus-widget preferencesDarkBrightness
@@ -77,7 +77,7 @@ expect-view-point-pixel 15,15,10 nearer '${standardTop}' '${dimTop}'
 
 # 4. 60 %: saved, the view relit with it.
 mark
-command tools.preferences.display
+command tools.preferences.appearance
 focus-dialog '^(Preferences|Settings)$'
 wait-idle
 focus-widget preferencesDarkBrightness
@@ -96,7 +96,7 @@ expect-view-point-pixel 15,15,10 nearer '${dimmerTop}' '${dimTop}'
 
 # 5. Light: the standard lighting, the saved level kept.
 mark
-command tools.preferences.display
+command tools.preferences.appearance
 focus-dialog '^(Preferences|Settings)$'
 qt-choice preferencesTheme 'Light'
 key Return
@@ -109,7 +109,7 @@ expect-view-point-pixel 15,15,10 nearer '${standardTop}' '${dimmerTop}'
 
 # 6. Dark again: the saved 60 %.
 mark
-command tools.preferences.display
+command tools.preferences.appearance
 focus-dialog '^(Preferences|Settings)$'
 qt-choice preferencesTheme 'Dark'
 key Return

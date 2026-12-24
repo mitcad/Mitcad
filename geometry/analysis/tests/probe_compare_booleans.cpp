@@ -41,8 +41,11 @@
 // (stopped after --seconds).
 //
 // test_probe_compare_booleans <a.bin> <b.bin> [--fuzzy MM] [--seconds S]
-//                             [--pairs] [--edges] [--most N] [--report S]
+//                             [--no-cuts] [--pairs] [--edges] [--most N]
+//                             [--report S]
 //
+// --no-cuts leaves the shape, tolerant, intersection and cut lines out: the
+// pairs alone, for a run beside the one with the cuts (mitcad#5994).
 // --seconds (default 60) stops the cuts, as the comparison's deadline
 // does, and the edge pairs.
 // Exits 2 when a body cannot be read, else 0: the caller reads the lines.
@@ -638,12 +641,14 @@ void timed_edge_pairs(const TopoDS_Shape& a, const TopoDS_Shape& b, double fuzzy
 int main(int argc, char** argv) {
   if (argc < 3) {
     std::fprintf(stderr,
-                 "usage: %s <a.bin> <b.bin> [--fuzzy MM] [--seconds S] [--pairs] [--edges] [--most N] [--report S]\n",
+                 "usage: %s <a.bin> <b.bin> [--fuzzy MM] [--seconds S] [--no-cuts] [--pairs] [--edges] [--most N] "
+                 "[--report S]\n",
                  argv[0]);
     return 2;
   }
   double fuzzy = 1.0e-4;
   double seconds = 60.0;
+  bool cuts = true;
   bool pairs = false;
   bool edges = false;
   std::size_t most = 25;
@@ -654,6 +659,8 @@ int main(int argc, char** argv) {
       fuzzy = std::atof(argv[++k]);
     } else if (arg == "--seconds" && k + 1 < argc) {
       seconds = std::atof(argv[++k]);
+    } else if (arg == "--no-cuts") {
+      cuts = false;
     } else if (arg == "--pairs") {
       pairs = true;
     } else if (arg == "--edges") {
@@ -670,12 +677,14 @@ int main(int argc, char** argv) {
     std::fprintf(stderr, "cannot read the bodies\n");
     return 2;
   }
-  describe("a", a);
-  describe("b", b);
-  tolerant("a", a, most);
-  tolerant("b", b, most);
-  std::fflush(stdout);
-  timed_cuts(a, b, fuzzy, seconds);
+  if (cuts) {
+    describe("a", a);
+    describe("b", b);
+    tolerant("a", a, most);
+    tolerant("b", b, most);
+    std::fflush(stdout);
+    timed_cuts(a, b, fuzzy, seconds);
+  }
   if (pairs) {
     timed_pairs(a, b, fuzzy, most, report);
   }

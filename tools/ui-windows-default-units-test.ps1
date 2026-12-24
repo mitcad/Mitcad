@@ -2,7 +2,7 @@
 # check-all sources: app/framework/AppSettings.cpp app/framework/DocumentSession.cpp
 # check-all sources: app/view/ViewController.cpp tools/cli
 # check-all sources: app/MainWindowStart.cpp app/WindowManager.cpp
-# Input-driven Windows UI test of Preferences > General > Default units
+# Input-driven Windows UI test of Preferences > Design > Default units
 # for new designs (mitcad#1036) in the build VM (tools/ui-windows-lib.ps1
 # says how the input is posted), as the step "Default units for new
 # designs" of tools/ui-units-test.sh does on Linux:
@@ -27,9 +27,9 @@ param(
 
 . (Join-Path $PSScriptRoot 'ui-windows-lib.ps1')
 
-# Popups close at once in session 0: Preferences' General page and Create
+# Popups close at once in session 0: Preferences' Design page and Create
 # Sketch by keys of the test's own.
-Ui-Init $App $Out $QtBin @{ 'tools.preferences.general' = 'F8'; 'sketch.create' = 'F7' } -StepPause 0
+Ui-Init $App $Out $QtBin @{ 'tools.preferences.design' = 'F8'; 'sketch.create' = 'F7' } -StepPause 0
 $cli = @('mitcad-cli.exe', '..\tools\cli\mitcad-cli.exe', 'tools\cli\mitcad-cli.exe') |
   ForEach-Object { Join-Path (Split-Path $script:UiApp) $_ } | Where-Object { Test-Path $_ } | Select-Object -First 1
 if (-not $cli) { Ui-Fail "no mitcad-cli.exe beside $($script:UiApp)" }
@@ -53,12 +53,12 @@ function Expect-Units([string]$Unit, [string]$Description) {
   Ui-ExpectNew "Browser Root/Design Settings/Units: $Unit at" $Description
 }
 
-# New-DesignUnits unit keys: Preferences > General (F8) > Default units for
+# New-DesignUnits unit keys: Preferences > Design (F8) > Default units for
 # new designs (Alt+U) moved with the keys, OK; the choice saved.
 function New-DesignUnits([string]$Unit, [string[]]$Keys) {
   Ui-Mark
-  Ui-Step 'Preferences: General (F8)'       { Ui-Key 'F8' }
-  Ui-ExpectNew 'Preferences opened: General, ' 'Preferences on its General page'
+  Ui-Step 'Preferences: Design (F8)'        { Ui-Key 'F8' }
+  Ui-ExpectNew 'Preferences opened: Design, ' 'Preferences on its Design page'
   Ui-FocusDialog '^Preferences$'
   Ui-Step 'Default units for new designs (Alt+U)' { Ui-Key 'alt+u' }
   Ui-Step "choose $Unit ($($Keys -join ' '))" { Ui-Key $Keys }

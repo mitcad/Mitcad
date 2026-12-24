@@ -82,16 +82,32 @@ pub enum ArcMode {
         end: [f64; 2],
         clockwise: bool,
     },
-    /// From the end point `from` of a curve, tangent to it, to `end`.
-    Tangent { from: EntityUid, end: PointInput },
+    /// From the end point `from` of a curve, tangent to it, to `end`. The
+    /// curve is `curve`; without it, where several curves end at `from`,
+    /// the one leaving `from` nearest the way to `end` (mitcad#6010).
+    ///
+    /// Partway along `curve` (mitcad#6025): `from` an existing point on
+    /// it that ends no curve there, or a position on it (a new point),
+    /// on a line, a circle, an arc, an ellipse or an elliptical arc. The
+    /// start is held on the curve by a Coincident and the arc tangent to
+    /// the curve there; it leaves along the curve in the sense toward
+    /// `end` (the shorter of the two arcs). A position at an end of an
+    /// open curve is that end's point.
+    Tangent {
+        from: PointInput,
+        curve: Option<EntityUid>,
+        end: PointInput,
+    },
     /// From the end point `from` of a line or a circular arc, square to it
     /// (normal, mitcad#1393), to `end`: the arc's centre on the line, or on
     /// the arc's tangent at `from`. It leaves toward the side of the curve
     /// `toward` is on (a position), else the side `end` is on: with
     /// `toward`, an arc that sweeps 180 degrees or more, whose end lies
-    /// behind the curve, keeps the side it was drawn to (mitcad#1608).
+    /// behind the curve, keeps the side it was drawn to (mitcad#1608). The
+    /// curve is chosen as for `Tangent` (mitcad#6010).
     Normal {
         from: EntityUid,
+        curve: Option<EntityUid>,
         end: PointInput,
         toward: Option<P2>,
     },
@@ -111,6 +127,21 @@ pub enum SlotMode {
         start: PointInput,
         end: [f64; 2],
     },
+}
+
+/// How far a tangent arc's start given partway along a curve may lie off
+/// it (mm, mitcad#6025): the start is put on the curve.
+pub const ON_CURVE_TOLERANCE: f64 = 0.01;
+
+/// Where a tangent arc starts ([`SketchEdit::tangent_start`]).
+struct TangentStart {
+    point: EntityUid,
+    /// The curve it is tangent to.
+    curve: EntityUid,
+    /// The direction it leaves `point` with (not normalised).
+    direction: P2,
+    /// Partway along `curve`, not at an end of it.
+    partway: bool,
 }
 
 /// The corner (0 lower left, then counter-clockwise) of an axis-aligned
@@ -435,13 +466,28 @@ impl SketchEdit<'_> {
 
     /// The curve that ends at `from` and the direction it leaves `from`
     /// with (outwards); construction curves only for a construction arc.
-    fn leaving(&self, from: EntityUid, construction: bool) -> Result<(EntityUid, P2), String> {
+    /// `curve` names it; without it, where several curves end at `from`
+    /// (mitcad#6010), the one whose outward direction is nearest the way
+    /// from `from` to `toward` (the arc's end), the first in the sketch on
+    /// a tie, among curves leaving the same way, or with `toward` at
+    /// `from`: an arc continues the curve on the side it is drawn to. The
+    /// Tangent Arc tools choose the same way (`nearestLeaving`,
+    /// app/sketch/LineArcs.hpp).
+    fn leaving(
+        &self,
+        from: EntityUid,
+        construction: bool,
+        curve: Option<EntityUid>,
+        toward: P2,
+    ) -> Result<(EntityUid, P2), String> {
         let solved = self.solved()?;
-        self.def
+        let ending: Vec<(EntityUid, P2)> = self
+            .def
             .entities
             .iter()
+            .filter(|e| curve.is_none_or(|c| e.id == c))
             .filter(|e| !e.construction || construction)
-            .find_map(|e| {
+            .filter_map(|e| {
                 let (s, t) = e.kind.ends()?;
                 let c = solved.curves.get(&e.id)?;
                 let (lo, hi) = c.domain();
@@ -453,7 +499,184 @@ impl SketchEdit<'_> {
                     None
                 }
             })
-            .ok_or_else(|| format!("no curve ends at p{}", from.0))
+            .collect();
+        let Some(&first) = ending.first() else {
+            return Err(match curve {
+                Some(c) if self.def.entity(c).is_some_and(|e| e.construction && !construction) => {
+                    "the curve to continue is construction geometry; draw a construction arc from it"
+                        .to_owned()
+                }
+                Some(_) => "the curve to continue does not end at the arc's start point".to_owned(),
+                None => format!("no curve ends at p{}", from.0),
+            });
+        };
+        let way = sub(toward, self.at(from)?);
+        if norm(way) == 0.0 {
+            return Ok(first);
+        }
+        let way = unit(way);
+        let mut best = first;
+        for &(id, direction) in &ending[1..] {
+            // Curves leaving the same way (within 1e-6, held tangent to
+            // each other) count as one: the first.
+            let (d, b) = (unit(direction), unit(best.1));
+            if norm(sub(d, b)) > 1e-6 && dot(d, way) > dot(b, way) {
+                best = (id, direction);
+            }
+        }
+        Ok(best)
+    }
+
+    /// Where a tangent arc starts, the curve it leaves and the direction it
+    /// leaves with (mitcad#6025). An existing point that ends a curve (the
+    /// named one, or any without `curve`) is that end, as [`leaving`] finds
+    /// it. Otherwise `from` lies partway along `curve` (a line, a circle,
+    /// an arc, an ellipse or an elliptical arc), within
+    /// [`ON_CURVE_TOLERANCE`]: a position there becomes a new point on the
+    /// curve (the end's point where it is at an end of an open curve), an
+    /// existing point is used; either is held on the curve by a Coincident
+    /// (unless it is held there already, [`held_on`]). The arc leaves along
+    /// the curve's tangent there in the sense toward `toward` (the shorter
+    /// of the two arcs to it), the curve's own sense where `toward` is
+    /// square to it.
+    ///
+    /// [`leaving`]: SketchEdit::leaving
+    /// [`held_on`]: SketchEdit::held_on
+    fn tangent_start(
+        &mut self,
+        from: PointInput,
+        construction: bool,
+        curve: Option<EntityUid>,
+        toward: P2,
+    ) -> Result<TangentStart, String> {
+        let ends = |edit: &Self, point: EntityUid, c: EntityUid| {
+            edit.def
+                .entity(c)
+                .and_then(|e| e.kind.ends())
+                .is_some_and(|(s, t)| s == point || t == point)
+        };
+        let at_end = |edit: &Self, point: EntityUid| -> Result<TangentStart, String> {
+            let (c, direction) = edit.leaving(point, construction, curve, toward)?;
+            Ok(TangentStart {
+                point,
+                curve: c,
+                direction,
+                partway: false,
+            })
+        };
+        if let PointInput::Existing(point) = from
+            && curve.is_none_or(|c| ends(self, point, c))
+        {
+            return at_end(self, point);
+        }
+        let Some(curve) = curve else {
+            return Err(
+                "a tangent arc from a position needs the curve it leaves there (curve)".to_owned(),
+            );
+        };
+        let entity = self
+            .def
+            .entity(curve)
+            .ok_or_else(|| format!("curve c{} does not exist", curve.0))?;
+        if !matches!(
+            entity.kind,
+            EntityKind::Line { .. }
+                | EntityKind::Circle { .. }
+                | EntityKind::Arc { .. }
+                | EntityKind::Ellipse { .. }
+                | EntityKind::EllipticalArc { .. }
+        ) {
+            return Err(
+                "a tangent arc starts partway along a line, an arc, a circle or an ellipse; \
+                 from another curve it starts at one of the curve's ends"
+                    .to_owned(),
+            );
+        }
+        if entity.construction && !construction {
+            return Err(
+                "the curve to continue is construction geometry; draw a construction arc from it"
+                    .to_owned(),
+            );
+        }
+        let given = self.input_position(from)?;
+        let solved = self.solved()?;
+        let solved_curve = solved
+            .curves
+            .get(&curve)
+            .ok_or_else(|| format!("curve c{} is not solved", curve.0))?;
+        let (t, gap) = solved_curve.closest(given);
+        if gap > ON_CURVE_TOLERANCE {
+            return Err(match from {
+                PointInput::Existing(_) => "the curve to continue does not end at the arc's start \
+                                            point and does not pass through it"
+                    .to_owned(),
+                PointInput::At(_) => "the arc's start is not on the curve it leaves".to_owned(),
+            });
+        }
+        let [on, tangent, _] = solved_curve.eval(t);
+        // A position at an end of an open curve is that end.
+        if let (PointInput::At(_), Some((s, e))) = (from, entity.kind.ends()) {
+            for end in [s, e] {
+                if self
+                    .at(end)
+                    .is_ok_and(|q| dist(q, on) <= ON_CURVE_TOLERANCE)
+                {
+                    return at_end(self, end);
+                }
+            }
+        }
+        if norm(tangent) == 0.0 {
+            return Err("the curve has no direction at the arc's start".to_owned());
+        }
+        let point = match from {
+            PointInput::At(_) => self.point(PointInput::At(on))?,
+            PointInput::Existing(_) => self.point(from)?,
+        };
+        if !self.held_on(point, curve) {
+            self.add_constraint(ConstraintKind::coincident(point, Ref::Curve(curve)));
+        }
+        let start = self.at(point)?;
+        let sense = if dot(tangent, sub(toward, start)) < 0.0 {
+            -1.0
+        } else {
+            1.0
+        };
+        Ok(TangentStart {
+            point,
+            curve,
+            direction: scale(tangent, sense),
+            partway: true,
+        })
+    }
+
+    /// Whether `point` is held on `curve` already, so that a Coincident of
+    /// the two would only follow from the others (mitcad#6135): an active
+    /// Coincident or Midpoint puts it on the curve or at its middle, or it
+    /// is the end of the ellipse's own major axis.
+    fn held_on(&self, point: EntityUid, curve: EntityUid) -> bool {
+        let own_axis_end = matches!(
+            self.def.entity(curve).map(|e| &e.kind),
+            Some(EntityKind::Ellipse { major, .. } | EntityKind::EllipticalArc { major, .. })
+                if *major == point
+        );
+        let (p, middle) = (Ref::Point(point), Ref::Mid(curve));
+        own_axis_end
+            || self
+                .def
+                .constraints
+                .iter()
+                .filter(|c| c.active)
+                .any(|c| match c.kind {
+                    ConstraintKind::Coincident {
+                        point: a,
+                        entity: b,
+                    } => {
+                        (a == p && (b == Ref::Curve(curve) || b == middle))
+                            || (a == middle && b == p)
+                    }
+                    ConstraintKind::Midpoint { point: q, curve: k } => q == point && k == curve,
+                    _ => false,
+                })
     }
 
     /// The arc from the point `from` at `p` leaving along the unit
@@ -543,23 +766,42 @@ impl SketchEdit<'_> {
                     }
                 }
             }
-            ArcMode::Tangent { from, end } => {
+            ArcMode::Tangent { from, curve, end } => {
+                let toward = self.input_position(end)?;
+                let start = self.tangent_start(from, construction, curve, toward)?;
+                let from = start.point;
                 let p = self.at(from)?;
-                let (curve, direction) = self.leaving(from, construction)?;
                 let e = self.point(end)?;
                 let pe = self.at(e)?;
-                let d = unit(direction);
+                let d = unit(start.direction);
                 let chord = sub(pe, p);
                 if dot(chord, perp(d)).abs() <= 1e-12 * norm(chord).max(1e-300) {
                     return Err("the end is straight ahead; draw a line".to_owned());
                 }
                 let (_, kind) = self.leaving_arc(from, e, d, p, pe);
-                self.add_constraint(ConstraintKind::tangent(curve, id));
+                // Partway along the curve the tangent applies at the start
+                // (mitcad#6025), also when the arc's end lies on the curve
+                // too.
+                self.add_constraint(if start.partway {
+                    ConstraintKind::Tangent {
+                        a: start.curve,
+                        b: id,
+                        at: Some(from),
+                    }
+                } else {
+                    ConstraintKind::tangent(start.curve, id)
+                });
                 kind
             }
-            ArcMode::Normal { from, end, toward } => {
+            ArcMode::Normal {
+                from,
+                curve,
+                end,
+                toward,
+            } => {
                 let p = self.at(from)?;
-                let (curve, direction) = self.leaving(from, construction)?;
+                let to_end = self.input_position(end)?;
+                let (curve, direction) = self.leaving(from, construction, curve, to_end)?;
                 // What holds the arc square to the curve: its centre on the
                 // line, or a construction radius of the arc it leaves that
                 // the new arc is tangent to at `from`.

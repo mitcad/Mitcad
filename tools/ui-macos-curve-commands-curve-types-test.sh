@@ -29,7 +29,7 @@ mkdir -p "$MITCAD_TEST_WORK"
 design=$MITCAD_TEST_WORK/curve-commands.mitcad
 "$cli" run "$here/ui-scripts/curve-commands-curve-types.json" --save "$design" > "$UI_OUT/setup.log" 2>&1 ||
   { cat "$UI_OUT/setup.log"; echo 'FAIL: mitcad-cli run curve-commands-curve-types.json' >&2; exit 1; }
-MITCAD_TEST_INPUT=$here/ui-scripts/curve-commands-curve-types.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$here/ui-scripts/curve-commands-curve-types.mitcad-ui \
   ui_run_app curve-commands-curve-types --ui=qt --no-recovery --no-mcp --open "$design"
 ui_expect_log '^Sweep Path: 1 sketch curve \[sketch curve c5 of F5\]' 'Sweep takes the offset curve as its path'
 ui_expect_log '^TestDriver: done' 'each kind of curve is taken in each command and previews'

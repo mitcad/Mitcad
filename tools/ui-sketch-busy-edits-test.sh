@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # check-all sources: app/sketch/SketchController.cpp app/sketch/SketchController.hpp app/MainWindow.cpp
-# check-all sources: app/framework/DocumentSession.cpp app/framework/TestDriver.cpp app/framework/TestDriverModel.cpp
+# check-all sources: app/framework/InputTurn.hpp app/sketch/WaitingPresses.cpp app/framework/DocumentSession.cpp app/framework/TestDriver.cpp app/framework/TestDriverModel.cpp
 # check-all sources: tools/ui-scripts/sketch-busy-edits.mitcad-ui tools/ui-scripts/sketch-busy-edits.json tools/cli
 # Sketch edits asked for while a job computes the model (mitcad#2500,
 # GitHub mitcad/Mitcad#706), through the real UI on a design that
@@ -11,7 +11,8 @@
 # that was open as the job began, and Delete pressed on the other
 # dimension, wait for the job instead of reading the document (which ended
 # the application on macOS), then each is done in one undo step that one
-# Undo takes back. The steps are tools/ui-scripts/sketch-busy-edits.mitcad-ui,
+# Undo takes back; a click of Horizontal/Vertical on a line waits so too
+# and adds one constraint (mitcad#6114). The steps are tools/ui-scripts/sketch-busy-edits.mitcad-ui,
 # which tools/ui-windows-sketch-busy-edits-test.ps1 runs on Windows and
 # tools/ui-macos-sketch-busy-edits-test.sh on macOS.
 #
@@ -25,7 +26,7 @@ cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
 work=$(mktemp -d "$root/build/ui-sketch-busy-edits.XXXXXX")
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
-export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=100
+export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/sketch-busy-edits.mitcad-ui
 "$cli" run "$here/ui-scripts/sketch-busy-edits.json" --save "$work/sketch-busy-edits.mitcad" || exit 1
 ui_start_display
@@ -45,5 +46,6 @@ grep -Eq '(Command sketch[.]delete|Sketch Delete) waits until the model is idle'
   { ui_fail 'Delete did not wait for the held job'; exit 1; }
 echo 'ok   Delete waits for the held job'
 ui_expect_log 'Undo: Delete in Sketch1' 'Delete after the job, one undo step'
+ui_expect_log 'Sketch press goes on: the model is idle' 'a constraint pick waits for the held job (mitcad#6114)'
 ui_expect_log 'TestDriver: done' 'sketch edits while a job holds the model'
 ui_finish 'UI sketch edits while a job holds the model'

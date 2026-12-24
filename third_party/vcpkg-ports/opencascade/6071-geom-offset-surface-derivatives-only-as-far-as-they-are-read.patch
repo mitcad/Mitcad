@@ -1,0 +1,187 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+The second and third derivatives of an offset surface evaluate the
+surface it is offset from only as far as they read it (mitcad#6071).
+
+A derivative (i, j) of the offset is the basis surface's plus the offset
+times that of the unit normal, which CSLib::DNNormal takes from the
+derivatives (p, q), p <= i and q <= j, of the normal D1U ^ D1V; that of
+(p, q) takes the basis surface's up to the total order p + q + 1
+(CSLib::DNNUV). At a point with a normal a second derivative reads so the
+normal's derivatives up to the total order 2 and the basis surface's up to
+3, which EvalD3 has given already; a third reads those up to 3 and 4.
+
+Geom_OffsetSurfaceUtils::ComputeDerivatives filled the whole square of
+them instead, up to (2, 2) and (3, 3), and fetched the basis surface's
+derivatives for it up to (3, 3) and (4, 4), each by an EvalDN of its own:
+six for a second derivative, (1, 3), (3, 1), (2, 2), (2, 3), (3, 2) and
+(3, 3), fifteen for a third. On a rational B-spline EvalDN works out every
+lower derivative again (BSplSLib::DN, no cache), so that nearly all of the
+time of a second derivative went into them.
+
+The case: a twisted tower, its edges rounded 1, shelled 1 with the top
+removed (MitCad's Shell). BRepOffset_Inter2d::ExtentEdge projects the
+extended edges' curves onto the offsets of the roundings, rational
+B-splines (GeomProjLib::Curve2d, ProjLib_PrjFunc::Values, a Newton search
+on second derivatives): of the thick solid's 11 s, 78 % were in those
+projections and 47 % in EvalDN alone, two thirds of its calls for
+derivatives nobody read.
+
+ComputeDerivatives takes the highest total order of the normal's
+derivatives that the caller reads (EvaluateD2: 2, EvaluateD3: 3) and
+computes no higher one, nor the basis surface's that only those need. Only
+at a point with a normal and no osculating surface: at a singular point
+the normal's higher derivatives are searched for the first that is not
+null, and all are computed as before. EvaluateDN gives none and computes
+the same as before but the basis surface's (Nu + 1, Nv + 1), which no
+derivative of the normal up to (Nu, Nv) takes. That is all it reads only
+with Nu <= Nv: with more derivatives along U than along V OCCT's loop
+leaves out some it reads, with this patch as without it (patch 6188
+fetches them).
+
+EvaluateD2 also fetched the basis surface's (2, 0), (0, 2) and (1, 1) once
+more, each by an EvalDN, after EvalD3 had given them. From a B-spline it
+now takes EvalD3's: BSplSLib::D3 and BSplSLib::DN work them out by the
+same steps from the same poles and knots (9.3 million compared in the thick
+solid above and an offset, none different in any bit). Of others they are
+fetched as before, as their two ways may round differently.
+
+The values are the same to the last bit: what is computed is computed as
+before, and what is left out was not read or was there already.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 6071.
+
+Upstream: new.
+
+diff --git a/src/ModelingData/TKG3d/Geom/Geom_OffsetSurfaceUtils.pxx b/src/ModelingData/TKG3d/Geom/Geom_OffsetSurfaceUtils.pxx
+index 9ec0e2b2..8ebd7f4e 100644
+--- a/src/ModelingData/TKG3d/Geom/Geom_OffsetSurfaceUtils.pxx
++++ b/src/ModelingData/TKG3d/Geom/Geom_OffsetSurfaceUtils.pxx
+@@ -18,6 +18,7 @@
+ #include <CSLib_NormalStatus.hxx>
+ #include <Geom_BSplineSurface.hxx>
+ #include <Geom_Surface.hxx>
++#include <GeomAbs_SurfaceType.hxx>
+ #include <gp_Dir.hxx>
+ #include <gp_Pnt.hxx>
+ #include <gp_Vec.hxx>
+@@ -247,6 +248,23 @@ inline bool CalculateD1(gp_Pnt&       theValue,
+   return true;
+ }
+ 
++//! Whether the basis surface is a B-spline: an adaptor by its type (chosen for the types that have
++//! one), a surface by its class.
++//! @param[in] theBasisSurf basis surface
++//! @return true for a B-spline surface
++template <class BasisSurfType>
++auto IsBSplineBasis(const BasisSurfType& theBasisSurf, int)
++  -> decltype(theBasisSurf->GetType() == GeomAbs_BSplineSurface)
++{
++  return theBasisSurf->GetType() == GeomAbs_BSplineSurface;
++}
++
++template <class BasisSurfType>
++bool IsBSplineBasis(const BasisSurfType& theBasisSurf, long)
++{
++  return theBasisSurf->IsKind(STANDARD_TYPE(Geom_BSplineSurface));
++}
++
+ //! Template function for computing derivatives at singular points.
+ //! Works with any surface type that provides D1, D2, D3, DN methods.
+ //! @tparam BasisSurfType type of basis surface (Handle to surface or adaptor)
+@@ -263,6 +281,9 @@ inline bool CalculateD1(gp_Pnt&       theValue,
+ //! @param[in] theOscSurf osculating surface (may be null)
+ //! @param[out] theDerNUV array of normal derivatives
+ //! @param[in,out] theDerSurf array of surface derivatives
++//! @param[in] theTotalOrder where not negative, the highest total order (in U and V together) of the
++//!            normal derivatives the caller reads at a point with a normal (theMaxOrder 0): those of a
++//!            higher one, and the surface derivatives only they need, are not computed (mitcad#6071)
+ template <class BasisSurfType, class OscSurfType>
+ bool ComputeDerivatives(int                         theMaxOrder,
+                         int                         theMinOrder,
+@@ -275,7 +296,8 @@ bool ComputeDerivatives(int                         theMaxOrder,
+                         bool                        theAlongV,
+                         const OscSurfType&          theOscSurf,
+                         NCollection_Array2<gp_Vec>& theDerNUV,
+-                        NCollection_Array2<gp_Vec>& theDerSurf)
++                        NCollection_Array2<gp_Vec>& theDerSurf,
++                        const int                   theTotalOrder = -1)
+ {
+   if (theAlongU || theAlongV)
+   {
+@@ -386,9 +408,15 @@ bool ComputeDerivatives(int                         theMaxOrder,
+   }
+   else
+   {
++    // (mitcad#6071) A derivative (i, j) of the normal takes the surface's up to the total order
++    // i + j + 1. The second derivatives of an offset at a point with a normal take the normal's of
++    // total order 2 at most, so (2, 1), (1, 2) and (2, 2) were computed for nothing, from six more
++    // evaluations of the basis surface of total orders 4 to 6, each a slow EvalDN on a B-spline.
++    const int aTotalOrder =
++      theMaxOrder == 0 && theTotalOrder >= 0 ? theTotalOrder : 2 * theMaxOrder + theNU + theNV;
+     for (int i = 0; i <= theMaxOrder + theNU + 1; i++)
+     {
+-      for (int j = i; j <= theMaxOrder + theNV + 1; j++)
++      for (int j = i; j <= theMaxOrder + theNV + 1 && i + j <= aTotalOrder + 1; j++)
+       {
+         if (i + j > theMinOrder)
+         {
+@@ -404,7 +432,7 @@ bool ComputeDerivatives(int                         theMaxOrder,
+     }
+     for (int i = 0; i <= theMaxOrder + theNU; i++)
+     {
+-      for (int j = 0; j <= theMaxOrder + theNV; j++)
++      for (int j = 0; j <= theMaxOrder + theNV && i + j <= aTotalOrder; j++)
+       {
+         theDerNUV.SetValue(i, j, CSLib::DNNUV(i, j, theDerSurf));
+       }
+@@ -1280,7 +1308,8 @@ bool EvaluateD2(double                  theU,
+                               false,
+                               aDummy,
+                               aDerNUV,
+-                              aDerSurf))
++                              aDerSurf,
++                              2))
+       {
+         return false;
+       }
+@@ -1315,13 +1344,20 @@ bool EvaluateD2(double                  theU,
+       theD1V =
+         aDerSurf(0, 1).Added(CSLib::DNNormal(0, 1, aDerNUV, aOrderU, aOrderV).Multiplied(aSign));
+ 
+-      // For D2, re-fetch from basis surface
+-      gp_Vec aDN20 = theBasisSurf->EvalDN(theU, theV, 2, 0);
+-      gp_Vec aDN02 = theBasisSurf->EvalDN(theU, theV, 0, 2);
+-      gp_Vec aDN11 = theBasisSurf->EvalDN(theU, theV, 1, 1);
+-      theD2U       = aDN20;
+-      theD2V       = aDN02;
+-      theD2UV      = aDN11;
++      // For D2, re-fetch from basis surface; not from a B-spline, whose EvalD3 has given the same
++      // values to the last bit (BSplSLib::D3 and BSplSLib::DN, mitcad#6071)
++      if (IsBSplineBasis(theBasisSurf, 0))
++      {
++        theD2U  = aDerSurf(2, 0);
++        theD2V  = aDerSurf(0, 2);
++        theD2UV = aDerSurf(1, 1);
++      }
++      else
++      {
++        theD2U  = theBasisSurf->EvalDN(theU, theV, 2, 0);
++        theD2V  = theBasisSurf->EvalDN(theU, theV, 0, 2);
++        theD2UV = theBasisSurf->EvalDN(theU, theV, 1, 1);
++      }
+ 
+       // Add offset corrections using CSLib::DNNormal
+       theD2U.Add(CSLib::DNNormal(2, 0, aDerNUV, aOrderU, aOrderV).Multiplied(aSign));
+@@ -1535,7 +1571,8 @@ bool EvaluateD3(double                  theU,
+                               false,
+                               aDummy,
+                               aDerNUV,
+-                              aDerSurf))
++                              aDerSurf,
++                              3))
+       {
+         return false;
+       }

@@ -1,0 +1,325 @@
+// SPDX-License-Identifier: MIT
+//! The stress constraint of a topology optimisation (mitcad#1335 section
+//! 13's minimum safety factor, mitcad#4810), written from Le, Norato,
+//! Bruns, Ha and Tortorelli, "Stress-based topology optimization for
+//! continua" (2010), and Holmberg, Torstenfelt and Klarbring, "Stress
+//! constrained topology optimization" (2013):
+//!
+//! - **Stress of a voxel:** the von Mises stress at its centre of the
+//!   solid material's strain, scaled by `ρ^q` (`q = ½`, the relaxed stress
+//!   of Le et al.: a void voxel carries none, so the constraint does not
+//!   hold on to it).
+//! - **Measure:** the P-norm of the design voxels' stresses over every load
+//!   case, `σ_PN = (Σ σₑᴾ)^(1/P)`, `P = 8`; the preserved voxels are left
+//!   out (they hold the supports and loads, whose points and edges have no
+//!   finite stress, and the optimisation cannot change them). The
+//!   optimisation scales it by the largest stress over the measure
+//!   (adaptively, half the new ratio and half the last), so that the
+//!   constraint `c σ_PN ≤ σ_allowed` is close to the largest stress's.
+//! - **Sensitivities** by the adjoint method: one more solve per load case
+//!   with the measure's derivative to the displacements as its load.
+
+use super::hex::{HexMatrix, corner};
+use super::multigrid::{Hierarchy, NodeSupports};
+use super::{Role, VoxelGrid};
+use crate::control::Control;
+use crate::error::FeaError;
+
+/// The relaxed stress's exponent.
+pub const STRESS_EXPONENT: f64 = 0.5;
+/// The P-norm's exponent.
+pub const NORM_EXPONENT: f64 = 8.0;
+
+/// The stress at a voxel's centre per unit Young's modulus: `σ = E S uₑ`
+/// (Voigt order xx, yy, zz, xy, yz, zx).
+pub type StressMatrix = [[f64; 24]; 6];
+
+/// [`StressMatrix`] of a cube of side `h` with Poisson's ratio `nu`.
+pub fn centre_stress_matrix(h: f64, nu: f64) -> StressMatrix {
+    let lambda = nu / ((1.0 + nu) * (1.0 - 2.0 * nu));
+    let mu = 1.0 / (2.0 * (1.0 + nu));
+    // At the centre dN_a/dx = s_x / (4 h); the strains, engineering
+    // shears.
+    let mut strain = [[0.0; 24]; 6];
+    for a in 0..8 {
+        let s = corner(a).map(|c| if c == 0 { -1.0 } else { 1.0 });
+        let d = s.map(|v| v / (4.0 * h));
+        let c = 3 * a;
+        strain[0][c] = d[0];
+        strain[1][c + 1] = d[1];
+        strain[2][c + 2] = d[2];
+        strain[3][c] = d[1];
+        strain[3][c + 1] = d[0];
+        strain[4][c + 1] = d[2];
+        strain[4][c + 2] = d[1];
+        strain[5][c] = d[2];
+        strain[5][c + 2] = d[0];
+    }
+    let mut stress = [[0.0; 24]; 6];
+    for col in 0..24 {
+        let volumetric = lambda * (strain[0][col] + strain[1][col] + strain[2][col]);
+        for row in 0..3 {
+            stress[row][col] = volumetric + 2.0 * mu * strain[row][col];
+        }
+        for row in 3..6 {
+            stress[row][col] = mu * strain[row][col];
+        }
+    }
+    stress
+}
+
+/// The von Mises stress of a Voigt stress and its derivatives to it (0
+/// where it is 0).
+pub fn von_mises(s: &[f64; 6]) -> (f64, [f64; 6]) {
+    let value = (0.5 * ((s[0] - s[1]).powi(2) + (s[1] - s[2]).powi(2) + (s[2] - s[0]).powi(2))
+        + 3.0 * (s[3] * s[3] + s[4] * s[4] + s[5] * s[5]))
+        .sqrt();
+    if value <= 0.0 {
+        return (0.0, [0.0; 6]);
+    }
+    let half = 0.5 / value;
+    (
+        value,
+        [
+            half * (2.0 * s[0] - s[1] - s[2]),
+            half * (2.0 * s[1] - s[2] - s[0]),
+            half * (2.0 * s[2] - s[0] - s[1]),
+            3.0 * s[3] / value,
+            3.0 * s[4] / value,
+            3.0 * s[5] / value,
+        ],
+    )
+}
+
+/// A design's stress measure with its derivatives.
+pub struct StressMeasure {
+    /// The P-norm of the design voxels' relaxed stresses.
+    pub norm: f64,
+    /// The largest of them.
+    pub max: f64,
+    /// The norm's derivatives to each voxel's physical density.
+    pub d_physical: Vec<f64>,
+}
+
+/// What the measure takes of the analysis besides the displacements.
+pub struct Analysis<'a> {
+    pub grid: &'a VoxelGrid,
+    pub roles: &'a [Role],
+    /// The reference voxel's stiffness matrix (modulus 1).
+    pub k0: &'a HexMatrix,
+    pub stress: &'a StressMatrix,
+    pub youngs: f64,
+    pub void_youngs: f64,
+    pub penalty: f64,
+    pub hierarchy: &'a Hierarchy<'a>,
+    pub supports: &'a NodeSupports,
+    pub tolerance: f64,
+}
+
+/// The stress measure of the physical densities `physical` with each load
+/// case's displacements, and its sensitivities (one adjoint solve per
+/// case, started from `adjoints`, which keep the solutions).
+pub fn measure(
+    analysis: &Analysis,
+    physical: &[f64],
+    displacements: &[Vec<f64>],
+    adjoints: &mut [Vec<f64>],
+    control: &Control,
+) -> Result<StressMeasure, FeaError> {
+    let grid = analysis.grid;
+    let count = grid.cell_count();
+    let e0 = analysis.youngs;
+    let gather = |u: &[f64], cell: usize| {
+        let nodes = grid.cell_nodes(grid.cell_coords(cell));
+        let mut ue = [0.0; 24];
+        for (a, &n) in nodes.iter().enumerate() {
+            ue[3 * a..3 * a + 3].copy_from_slice(&u[3 * n..3 * n + 3]);
+        }
+        ue
+    };
+    // Each case's solid stresses of the design voxels.
+    struct Stress {
+        value: f64,
+        gradient: [f64; 6],
+    }
+    let solid: Vec<Vec<Option<Stress>>> = displacements
+        .iter()
+        .map(|u| {
+            (0..count)
+                .map(|cell| {
+                    if analysis.roles[cell] != Role::Design {
+                        return None;
+                    }
+                    let ue = gather(u, cell);
+                    let mut s = [0.0; 6];
+                    for (row, value) in s.iter_mut().enumerate() {
+                        *value = e0
+                            * (0..24)
+                                .map(|c| analysis.stress[row][c] * ue[c])
+                                .sum::<f64>();
+                    }
+                    let (value, gradient) = von_mises(&s);
+                    Some(Stress { value, gradient })
+                })
+                .collect()
+        })
+        .collect();
+    let relax = |cell: usize| physical[cell].clamp(1e-9, 1.0).powf(STRESS_EXPONENT);
+    let mut max: f64 = 0.0;
+    for case in &solid {
+        for (cell, s) in case.iter().enumerate() {
+            if let Some(s) = s {
+                max = max.max(relax(cell) * s.value);
+            }
+        }
+    }
+    if max <= 0.0 {
+        return Ok(StressMeasure {
+            norm: 0.0,
+            max: 0.0,
+            d_physical: vec![0.0; count],
+        });
+    }
+    let p = NORM_EXPONENT;
+    let sum: f64 = solid
+        .iter()
+        .flat_map(|case| {
+            case.iter()
+                .enumerate()
+                .filter_map(|(cell, s)| s.as_ref().map(|s| (relax(cell) * s.value / max).powf(p)))
+        })
+        .sum();
+    let norm = max * sum.powf(1.0 / p);
+    let mut d_physical = vec![0.0; count];
+    for ((case, u), adjoint) in solid.iter().zip(displacements).zip(adjoints.iter_mut()) {
+        // The adjoint load: ∂σ_PN/∂u.
+        let mut load = vec![0.0; u.len()];
+        for (cell, s) in case.iter().enumerate() {
+            let Some(s) = s else {
+                continue;
+            };
+            let rho = physical[cell].clamp(1e-9, 1.0);
+            let relaxed = relax(cell);
+            let sigma = relaxed * s.value;
+            // ∂σ_PN/∂σₑ.
+            let weight = (sigma / norm).powf(p - 1.0);
+            // Explicit: through ρ^q.
+            d_physical[cell] +=
+                weight * STRESS_EXPONENT * rho.powf(STRESS_EXPONENT - 1.0) * s.value;
+            if s.value <= 0.0 {
+                continue;
+            }
+            let factor = weight * relaxed * e0;
+            let nodes = grid.cell_nodes(grid.cell_coords(cell));
+            for (a, &n) in nodes.iter().enumerate() {
+                for c in 0..3 {
+                    let col = 3 * a + c;
+                    let along: f64 = (0..6)
+                        .map(|row| analysis.stress[row][col] * s.gradient[row])
+                        .sum();
+                    load[3 * n + c] += factor * along;
+                }
+            }
+        }
+        analysis.supports.project(&mut load);
+        analysis
+            .hierarchy
+            .solve(&load, adjoint, analysis.tolerance, 2000, control)?;
+        // Implicit: −λᵀ ∂K/∂ρ u.
+        for (cell, slot) in d_physical.iter_mut().enumerate() {
+            if analysis.roles[cell] != Role::Design {
+                continue;
+            }
+            let rho = physical[cell].clamp(0.0, 1.0);
+            let ue = gather(u, cell);
+            let le = gather(adjoint, cell);
+            let mut coupled = 0.0;
+            for r in 0..24 {
+                let row: f64 = (0..24).map(|c| analysis.k0[r][c] * ue[c]).sum();
+                coupled += le[r] * row;
+            }
+            *slot -= analysis.penalty
+                * rho.powf(analysis.penalty - 1.0)
+                * (e0 - analysis.void_youngs)
+                * coupled;
+        }
+    }
+    Ok(StressMeasure {
+        norm,
+        max,
+        d_physical,
+    })
+}
+
+/// The largest von Mises stress (relaxed, `ρ^q` times the solid's) of the
+/// design voxels over the load cases.
+pub fn largest(
+    grid: &VoxelGrid,
+    roles: &[Role],
+    stress: &StressMatrix,
+    youngs: f64,
+    physical: &[f64],
+    displacements: &[Vec<f64>],
+) -> f64 {
+    let mut max: f64 = 0.0;
+    for u in displacements {
+        for cell in 0..grid.cell_count() {
+            if roles[cell] != Role::Design {
+                continue;
+            }
+            let nodes = grid.cell_nodes(grid.cell_coords(cell));
+            let mut s = [0.0; 6];
+            for (row, value) in s.iter_mut().enumerate() {
+                let mut sum = 0.0;
+                for (a, &n) in nodes.iter().enumerate() {
+                    for c in 0..3 {
+                        sum += stress[row][3 * a + c] * u[3 * n + c];
+                    }
+                }
+                *value = youngs * sum;
+            }
+            let relaxed = physical[cell].clamp(1e-9, 1.0).powf(STRESS_EXPONENT);
+            max = max.max(relaxed * von_mises(&s).0);
+        }
+    }
+    max
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_centre_stress_is_the_elements() {
+        let (h, nu) = (2.0, 0.3);
+        let matrix = centre_stress_matrix(h, nu);
+        let u: [f64; 24] = std::array::from_fn(|i| ((i as f64 + 0.3) * 0.618_034).fract() - 0.5);
+        let mut s = [0.0; 6];
+        for (row, value) in s.iter_mut().enumerate() {
+            *value = (0..24).map(|c| matrix[row][c] * u[c]).sum();
+        }
+        let ours = von_mises(&s).0;
+        let element = crate::topology::hex::centre_von_mises(h, 1.0, nu, &u);
+        assert!((ours - element).abs() < 1e-12 * element, "{ours} {element}");
+    }
+
+    #[test]
+    fn von_mises_derivatives_match_differences() {
+        let s = [3.0, -1.0, 0.5, 0.7, -0.2, 1.1];
+        let (_, gradient) = von_mises(&s);
+        for i in 0..6 {
+            let (mut up, mut down) = (s, s);
+            up[i] += 1e-6;
+            down[i] -= 1e-6;
+            let numeric = (von_mises(&up).0 - von_mises(&down).0) / 2e-6;
+            assert!(
+                (numeric - gradient[i]).abs() < 1e-7,
+                "{i}: {numeric} {}",
+                gradient[i]
+            );
+        }
+        // Uniaxial: the stress itself.
+        assert!((von_mises(&[5.0, 0.0, 0.0, 0.0, 0.0, 0.0]).0 - 5.0).abs() < 1e-12);
+        assert_eq!(von_mises(&[0.0; 6]), (0.0, [0.0; 6]));
+    }
+}

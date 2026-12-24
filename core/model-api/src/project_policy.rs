@@ -34,7 +34,9 @@ pub(crate) fn run<K: Kernel>(
     let ProjectPolicyCommand::Set { policy } = command;
     let policy = match policy {
         None | Some(Value::Null) => None,
-        Some(value) => Some(ProjectPolicy::from_json(&value).map_err(ApiError)?),
+        // As the settings hold it: an own preset stored under a name a
+        // built-in preset has taken since is read renamed (mitcad#5953).
+        Some(value) => Some(ProjectPolicy::from_stored_json(&value).map_err(ApiError)?.0),
     };
     doc.set_project_policy(policy);
     Ok(query(doc))

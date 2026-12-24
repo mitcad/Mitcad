@@ -26,7 +26,7 @@ trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 "$cli" run "$here/ui-scripts/drafting-plot.json" --save "$work/drafting.mitcad" || exit 1
 # Never a printer, also before the script names its files.
 export MITCAD_TEST_PRINT_PDF=$work/unexpected.pdf
-export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=100
+export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/drafting-plot.mitcad-ui
 # A PDF file's pages, and its pages of a size in millimeters (within a
 # point; their media boxes as Qt writes them).

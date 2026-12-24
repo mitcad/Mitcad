@@ -35,7 +35,7 @@ design "$WORK/set.mitcad" << EOF
    "spacing": {"along": [1, 0, 0], "length": 1300, "distance": 500}}
 ]
 EOF
-export MITCAD_TEST_WORK=$WORK MITCAD_TEST_STEP_MS=100
+export MITCAD_TEST_WORK=$WORK
 export MITCAD_TEST_INPUT=$here/ui-scripts/build-waits.mitcad-ui
 ui_start_display
 

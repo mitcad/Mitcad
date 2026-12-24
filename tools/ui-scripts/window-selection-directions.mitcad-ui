@@ -1,0 +1,233 @@
+# SPDX-License-Identifier: MIT
+# What a window in the 3D view takes, by name, dragged in all four diagonal
+# directions (mitcad#6111, found by the bundle check of mitcad#5721), on
+# window-selection-directions.json seen from the top (X to the right, Y up).
+# Every window has the same rectangle, x -20..30 and y 20..80, its corners
+# over empty space:
+#   F1.b0, a cube at y 60..70: wholly inside.
+#   F2.b0, a bar at y 35..45 from x -40 to 50: crosses the window's left and
+#     right sides, and no edge of it lies wholly inside.
+#   F3.b0 and F4.b0, cubes at y 0..10 and 90..100: outside.
+# From left to right a window takes F1.b0 alone, from right to left F2.b0
+# too, whether the drag goes up or down (docs/user-guide/the-window.md,
+# Selection). OCCT's own rule is the vertical one (dragged up: crossing), so
+# the drags to the right and up and to the left and down are the ones that
+# went wrong.
+#   1. The default filters: a window keeps the edges it takes.
+#   2. Only Bodies: the bodies themselves. With no command the view also
+#      picks features (construction curves and drawn joints, mitcad#3075), so
+#      OCCT picks every body here, none is decided by its box.
+#   3. A command whose input takes bodies alone, Interference's Bodies: whole
+#      bodies decided by their boxes first (OcctViewer::decideWindowByBounds),
+#      the crossed one left to OCCT. A window adds to the input, so each
+#      direction has a command of its own.
+#   4. A click whose press comes right after the release of a window to the
+#      left, before the frame that applies it (mitcad#6244): the window still
+#      takes F2.b0, which it crosses, and the click then acts as usual. Once
+#      where OCCT picks every body, and once where the boxes decide first
+#      (the press used to take their decision back).
+# Sketch mode's windows: tools/ui-sketch-window-crossing-test.sh.
+# Run by tools/ui-window-selection-directions-test.sh.
+expect-ever 'View area'
+wait-idle
+command view.top
+command view.fit
+wait-idle
+
+# --- 1. The default filters: edges.
+# To the right and down.
+mark
+drag-view-points -20,80,5 30,20,5
+wait-log '^Selected: [0-9]+ edges \['
+expect-log '^3D view window selection applied: window$'
+expect-log '^Selected: [0-9]+ edges .*of F1[.]b0[];]'
+expect-no-log '^Selected: .*of F[234][.]b0[];]'
+mark
+focus-main
+key Escape
+wait-log '^Selected: nothing$'
+# To the right and up.
+mark
+drag-view-points -20,20,5 30,80,5
+wait-log '^Selected: [0-9]+ edges \['
+expect-log '^3D view window selection applied: window$'
+expect-log '^Selected: [0-9]+ edges .*of F1[.]b0[];]'
+expect-no-log '^Selected: .*of F[234][.]b0[];]'
+mark
+focus-main
+key Escape
+wait-log '^Selected: nothing$'
+# To the left and down.
+mark
+drag-view-points 30,80,5 -20,20,5
+wait-log '^Selected: [0-9]+ edges \['
+expect-log '^3D view window selection applied: crossing$'
+expect-log '^Selected: [0-9]+ edges .*of F1[.]b0[];]'
+expect-log '^Selected: [0-9]+ edges .*of F2[.]b0[];]'
+expect-no-log '^Selected: .*of F[34][.]b0[];]'
+mark
+focus-main
+key Escape
+wait-log '^Selected: nothing$'
+# To the left and up.
+mark
+drag-view-points 30,20,5 -20,80,5
+wait-log '^Selected: [0-9]+ edges \['
+expect-log '^3D view window selection applied: crossing$'
+expect-log '^Selected: [0-9]+ edges .*of F1[.]b0[];]'
+expect-log '^Selected: [0-9]+ edges .*of F2[.]b0[];]'
+expect-no-log '^Selected: .*of F[34][.]b0[];]'
+mark
+focus-main
+key Escape
+wait-log '^Selected: nothing$'
+
+# --- 2. Only Bodies.
+mark
+command view.selection_filter_only_bodies
+wait-log '^Selection filters: only Bodies$'
+# To the right and down.
+mark
+drag-view-points -20,80,5 30,20,5
+wait-log '^Selected: 1 body \[body F1[.]b0\]$'
+expect-selection 1 0
+mark
+focus-main
+key Escape
+wait-log '^Selected: nothing$'
+# To the right and up.
+mark
+drag-view-points -20,20,5 30,80,5
+wait-log '^Selected: 1 body \[body F1[.]b0\]$'
+expect-selection 1 0
+mark
+focus-main
+key Escape
+wait-log '^Selected: nothing$'
+# To the left and down.
+mark
+drag-view-points 30,80,5 -20,20,5
+wait-log '^Selected: 2 bodies \[(body F1[.]b0; body F2[.]b0|body F2[.]b0; body F1[.]b0)\]$'
+expect-selection 2 0
+mark
+focus-main
+key Escape
+wait-log '^Selected: nothing$'
+# To the left and up.
+mark
+drag-view-points 30,20,5 -20,80,5
+wait-log '^Selected: 2 bodies \[(body F1[.]b0; body F2[.]b0|body F2[.]b0; body F1[.]b0)\]$'
+expect-selection 2 0
+mark
+focus-main
+key Escape
+wait-log '^Selected: nothing$'
+
+# --- 3. A command's pick. The check over every body first (none picked): the
+# view picks nothing while it runs.
+# To the right and down.
+mark
+command inspect.interference
+wait-log '^Command Interference started' 20
+wait-log '^Inspect Interference: none$' 60
+wait-idle 60
+mark
+drag-view-points -20,80,5 30,20,5
+wait-log '^Interference Bodies: 1 body \[body F1[.]b0\]$' 20
+expect-log '^3D view window selection applied: window$'
+expect-log '^Window pick by bounds: 1 inside, 2 outside, 1 crossing$'
+wait-log '^Inspect Interference: none$' 60
+wait-idle 60
+mark
+focus-main
+key Escape
+wait-log '^Command Interference cancelled'
+wait-idle
+# To the right and up.
+mark
+command inspect.interference
+wait-log '^Command Interference started' 20
+wait-log '^Inspect Interference: none$' 60
+wait-idle 60
+mark
+drag-view-points -20,20,5 30,80,5
+wait-log '^Interference Bodies: 1 body \[body F1[.]b0\]$' 20
+expect-log '^3D view window selection applied: window$'
+expect-log '^Window pick by bounds: 1 inside, 2 outside, 1 crossing$'
+wait-log '^Inspect Interference: none$' 60
+wait-idle 60
+mark
+focus-main
+key Escape
+wait-log '^Command Interference cancelled'
+wait-idle
+# To the left and down.
+mark
+command inspect.interference
+wait-log '^Command Interference started' 20
+wait-log '^Inspect Interference: none$' 60
+wait-idle 60
+mark
+drag-view-points 30,80,5 -20,20,5
+wait-log '^Interference Bodies: 2 bodies \[(body F1[.]b0; body F2[.]b0|body F2[.]b0; body F1[.]b0)\]$' 20
+expect-log '^3D view window selection applied: crossing$'
+expect-log '^Window pick by bounds: 1 inside, 2 outside, 1 crossing$'
+wait-log '^Inspect Interference: none$' 60
+wait-idle 60
+mark
+focus-main
+key Escape
+wait-log '^Command Interference cancelled'
+wait-idle
+# To the left and up.
+mark
+command inspect.interference
+wait-log '^Command Interference started' 20
+wait-log '^Inspect Interference: none$' 60
+wait-idle 60
+mark
+drag-view-points 30,20,5 -20,80,5
+wait-log '^Interference Bodies: 2 bodies \[(body F1[.]b0; body F2[.]b0|body F2[.]b0; body F1[.]b0)\]$' 20
+expect-log '^3D view window selection applied: crossing$'
+expect-log '^Window pick by bounds: 1 inside, 2 outside, 1 crossing$'
+wait-log '^Inspect Interference: none$' 60
+wait-idle 60
+mark
+focus-main
+key Escape
+wait-log '^Command Interference cancelled'
+wait-idle
+
+# --- 4. A press before the window's frame. Only Bodies is still on: the
+# window takes both bodies, then the click F3.b0 alone.
+mark
+drag-view-points-then-click 30,80,5 -20,20,5 5,5,10
+wait-log '^Selected: 1 body \[body F3[.]b0\]$'
+expect-log '^Window selection applied before the next press: its frame had not come yet$'
+expect-log '^3D view window selection applied: crossing$'
+expect-log '^Selected: 2 bodies \[(body F1[.]b0; body F2[.]b0|body F2[.]b0; body F1[.]b0)\]$'
+expect-selection 1 0
+mark
+focus-main
+key Escape
+wait-log '^Selected: nothing$'
+# In a command: the click on empty space adds nothing to the window's bodies.
+mark
+command inspect.interference
+wait-log '^Command Interference started' 20
+wait-log '^Inspect Interference: none$' 60
+wait-idle 60
+mark
+drag-view-points-then-click 30,80,5 -20,20,5 -20,20,5
+wait-log '^Interference Bodies: 2 bodies \[(body F1[.]b0; body F2[.]b0|body F2[.]b0; body F1[.]b0)\]$' 20
+expect-log '^Window selection applied before the next press: its frame had not come yet$'
+expect-log '^3D view window selection applied: crossing$'
+expect-log '^Window pick by bounds: 1 inside, 2 outside, 1 crossing$'
+wait-log '^Inspect Interference: none$' 60
+wait-idle 60
+mark
+focus-main
+key Escape
+wait-log '^Command Interference cancelled'
+wait-idle
+expect-never 'TestDriver: FAIL|OCCT view event failed|Recompute failed'

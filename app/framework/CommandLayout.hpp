@@ -52,6 +52,10 @@ struct LayoutEntry {
 struct LayoutGroup {
   QString key; // "CREATE", "SHEET PARTS"
   std::vector<LayoutEntry> entries;
+  // Its buttons stay in sight in a narrow window, whatever the other groups
+  // give up ("keep": true, mitcad#6479: the Simulate tabs' Solve;
+  // RibbonFitGroup::keep).
+  bool keep = false;
 };
 struct LayoutTab {
   QString key; // "SOLID"
@@ -270,6 +274,9 @@ public:
   // pins dropped. Other tabs and
   // menus keep their settings.
   void resetTab(const QString& tab);
+  // Whether resetTab would change the layer (mitcad#6026): Reset Toolbar's
+  // enabled state, which follows every field resetTab drops.
+  bool tabChanged(const QString& tab) const;
   // Reset This Group of one toolbar group (mitcad#3291, GitHub #1006):
   // every change of the group's place and its submenus ("SKETCH/CREATE",
   // "SKETCH/CREATE/Lines": commands hidden, added and ordered, buttons

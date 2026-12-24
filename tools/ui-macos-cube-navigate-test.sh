@@ -36,7 +36,6 @@ if [ "$#" != 2 ]; then
 fi
 ui_init "$1" "$2"
 UI_TIMEOUT=240
-export MITCAD_TEST_STEP_MS=100
 export MITCAD_LOG_ORIENTATION_CUBE=1
 
 for chrome in floating docked; do

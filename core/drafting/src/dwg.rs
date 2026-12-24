@@ -7,8 +7,9 @@
 //! (layers, line types, text and dimension styles), groups, image
 //! definitions and multiline styles; versions R13 to R2018.
 //!
-//! What the 2D read leaves: 3D entities (solids, bodies, regions,
-//! surfaces, meshes, 3D faces) are the 3D import's (`import_dwg`), counted
+//! What the 2D read leaves: 3D entities (solids, bodies, regions out of
+//! the drawing's plane, surfaces, meshes, 3D faces) are the 3D import's
+//! (`import_dwg`), counted
 //! in [`DwgRead::three_d`]; entities lifted off the plane (an elevation, a
 //! 3D polyline) are drawn flat and counted ([`DwgRead::flattened`]); an
 //! entity of a class the reader does not decode is kept as stored, drawn
@@ -164,6 +165,8 @@ mod tests;
 mod write;
 pub use write::{DwgWritten, default_version, own_version, write, write_file};
 
+#[cfg(test)]
+mod probe_file_tests;
 #[cfg(test)]
 mod write_tests;
 

@@ -96,6 +96,9 @@ wait-log '^CAM thread from the library 1/2-13 UNC: Z 5 mm to -60 mm, X1 12[.]7 m
 mark
 type-in '^Panel Threading input tip_radius at ' '0.05 mm'
 wait-idle
+# The depth's placeholder follows the radius after the idle (mitcad#5993:
+# on the driver's default tick the check came before it).
+wait-log '^Panel Threading placeholder depth: Auto [(]1[.]4305 mm[)]$'
 expect-widget-property input_depth placeholderText 'Auto (1.4305 mm)'
 mark
 key Return

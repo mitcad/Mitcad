@@ -19,7 +19,7 @@ UI_TIMEOUT=300
 export MITCAD_TEST_WORK=$UI_OUT/files
 mkdir -p "$MITCAD_TEST_WORK"
 "$cli" run "$here/ui-scripts/nest-parts.json" --save "$MITCAD_TEST_WORK/nest-parts.mitcad" || exit 1
-MITCAD_TEST_INPUT=$here/ui-scripts/nest-parts.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$here/ui-scripts/nest-parts.mitcad-ui \
   ui_run_app nest-parts --ui=qt --no-recovery --no-mcp --open "$MITCAD_TEST_WORK/nest-parts.mitcad"
 ui_expect_log 'Nest Parts: 3 of 3 copies on 1 sheet' 'the parts were nested'
 ui_expect_log 'Nest copies shown: Nest 1 S01 3' 'the copies were drawn'

@@ -42,7 +42,6 @@ work=$(mktemp -d "$root/build/ui-boost-button.XXXXXX")
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export QT_QPA_PLATFORMTHEME=gtk3
 unset GTK_THEME MITCAD_TEST_COLOR_SCHEME
-export MITCAD_TEST_STEP_MS=100
 export MITCAD_TEST_INPUT=$here/ui-scripts/boost-button.mitcad-ui
 "$cli" run "$here/ui-scripts/boost-button.json" --save "$work/boost.mitcad" || exit 1
 pictures=${MITCAD_UI_LOG_DIR:-$root/build}/ui-boost-button-pictures

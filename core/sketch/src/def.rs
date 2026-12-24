@@ -609,6 +609,10 @@ impl<'de, P: Deserialize<'de>> Deserialize<'de> for SketchDef<P> {
             sketch.constraints = converted.constraints;
             sketch.dimensions = converted.dimensions;
         }
+        // The horizontal and vertical distances of a design saved before
+        // mitcad#5804 without a stored direction take it once, from the
+        // saved positions: the sketch opens as it was saved.
+        sketch.settle_directions();
         Ok(sketch)
     }
 }
@@ -793,6 +797,12 @@ impl OwnRegions {
     /// profiles were bounded before mitcad#2197.
     pub fn earlier(&self) -> &[Region] {
         &self.earlier
+    }
+
+    /// The curves it is made of, and those before the texts' strokes were
+    /// merged.
+    pub(crate) fn curves(&self) -> [&[RegionCurve]; 2] {
+        [&self.curves, &self.unmerged]
     }
 }
 
@@ -981,66 +991,7 @@ impl SketchOutput {
     /// stroke are ink too. Empty for a text that is not in the sketch or
     /// has no contours (an empty text).
     pub fn text_ink(&self, text: EntityUid) -> Vec<&Region> {
-        use crate::geometry::polygon_contains;
-        // Each contour as a closed polygon of its pieces' samples, with its
-        // bounds.
-        let contours: Vec<(Vec<P2>, [f64; 4])> = self
-            .texts
-            .iter()
-            .filter(|t| t.id == text)
-            .flat_map(|t| &t.contours)
-            .filter_map(|c| {
-                let points: Vec<P2> = c
-                    .parts
-                    .iter()
-                    .flat_map(|part| {
-                        let (lo, hi) = part.domain();
-                        part.sample(lo, hi)
-                    })
-                    .collect();
-                (points.len() >= 3).then(|| {
-                    let bounds = points.iter().fold(
-                        [
-                            f64::INFINITY,
-                            f64::INFINITY,
-                            f64::NEG_INFINITY,
-                            f64::NEG_INFINITY,
-                        ],
-                        |b, p| {
-                            [
-                                b[0].min(p[0]),
-                                b[1].min(p[1]),
-                                b[2].max(p[0]),
-                                b[3].max(p[1]),
-                            ]
-                        },
-                    );
-                    (points, bounds)
-                })
-            })
-            .collect();
-        if contours.is_empty() {
-            return Vec::new();
-        }
-        self.region_info
-            .iter()
-            .filter(|r| {
-                crate::regions::deep_point(&r.outline, &r.holes, r.centroid).is_some_and(|p| {
-                    contours
-                        .iter()
-                        .filter(|(points, b)| {
-                            p[0] >= b[0]
-                                && p[1] >= b[1]
-                                && p[0] <= b[2]
-                                && p[1] <= b[3]
-                                && polygon_contains(points, p)
-                        })
-                        .count()
-                        % 2
-                        == 1
-                })
-            })
-            .collect()
+        text_ink_in(&self.texts, &self.region_info, text)
     }
 
     /// The region that holds the region `key` named before the overlapping
@@ -1328,7 +1279,8 @@ impl SketchDef {
             .map(|d| {
                 let v = match d.value {
                     Some(id) => {
-                        let v = value(id)?;
+                        // An angle modulo a whole turn (mitcad#5804).
+                        let v = crate::directions::applied_value(d.kind.range(), value(id)?);
                         if applied {
                             check_range(d.kind.range(), v)
                                 .map_err(|e| format!("{} {e}", name(id)))?;
@@ -1807,6 +1759,18 @@ impl SketchDef {
     }
 }
 
+/// The glyphs of a request: the bundled single-line font's as the model
+/// reads them, any other font's as the kernel does.
+fn font_glyphs<K: Kernel + ?Sized>(
+    request: &FontRequest<'_>,
+    kernel: &K,
+) -> Result<FontGlyphs, KernelError> {
+    match crate::fonts::bundled(request.family) {
+        Some(font) => Ok(font.shape(request.text, request.italic).glyphs),
+        None => kernel.font_glyphs(request),
+    }
+}
+
 /// The glyphs of a text in its installed font as the kernel gives them
 /// (or the substitute font's, `fallback`, when it is not installed), with
 /// the capitals' height a `cap_height` text needs and each character's own
@@ -1818,7 +1782,7 @@ pub fn installed_glyphs<K: Kernel + ?Sized>(
     t: &SketchText,
     kernel: &K,
 ) -> Result<Option<FontGlyphs>, String> {
-    let mut glyphs = match kernel.font_glyphs(&text::request(t)) {
+    let mut glyphs = match font_glyphs(&text::request(t), kernel) {
         Ok(glyphs) => glyphs,
         Err(KernelError::Unsupported(_)) => return Ok(None),
         Err(e) => return Err(format!("text t{}: {e}", t.id.0)),
@@ -1831,8 +1795,7 @@ pub fn installed_glyphs<K: Kernel + ?Sized>(
             text: "A",
             ..text::request(t)
         };
-        glyphs.cap_height = kernel
-            .font_glyphs(&request)
+        glyphs.cap_height = font_glyphs(&request, kernel)
             .map_err(|e| format!("text t{}: {e}", t.id.0))?
             .glyphs
             .first()
@@ -1857,8 +1820,7 @@ pub fn installed_glyphs<K: Kernel + ?Sized>(
                         text: &one,
                         ..text::request(t)
                     };
-                    let a = kernel
-                        .font_glyphs(&request)
+                    let a = font_glyphs(&request, kernel)
                         .map_err(|e| format!("text t{}: {e}", t.id.0))?
                         .glyphs
                         .first()
@@ -2802,12 +2764,15 @@ impl SketchDef {
             // In plain words for a person, the id for agents; the kind is
             // no value (mitcad#5071).
             if let Some(id) = d.value {
-                check_range(d.kind.range(), value(id)).map_err(|e| {
-                    crate::said(
-                        format!("a dimension's value {e}"),
-                        format!("{}: the value {e}", d.id),
-                    )
-                })?;
+                let range = d.kind.range();
+                check_range(range, crate::directions::applied_value(range, value(id))).map_err(
+                    |e| {
+                        crate::said(
+                            format!("a dimension's value {e}"),
+                            format!("{}: the value {e}", d.id),
+                        )
+                    },
+                )?;
             }
         }
         for p in &self.patterns {
@@ -2835,6 +2800,92 @@ impl SketchDef {
 /// The curves of solved geometry by id, for callers outside the module.
 pub fn curve_of(solved: &Solved, id: EntityUid) -> Option<&Curve2> {
     solved.curves.get(&id)
+}
+
+/// The regions of `regions` that are the ink of text `text` of `texts`
+/// ([`SketchOutput::text_ink`]), in region order: also for a text laid out
+/// outside a sketch, a V-Carve's typed text (mitcad#5836).
+pub fn text_ink_in<'a>(
+    texts: &[TextOutline],
+    regions: &'a [Region],
+    text: EntityUid,
+) -> Vec<&'a Region> {
+    use crate::geometry::polygon_contains;
+    // Each contour as a closed polygon of its pieces' samples, with its
+    // bounds.
+    let contours: Vec<(Vec<P2>, [f64; 4])> = texts
+        .iter()
+        .filter(|t| t.id == text)
+        .flat_map(|t| &t.contours)
+        .filter(|c| !c.stroke)
+        .filter_map(|c| {
+            let points: Vec<P2> = c
+                .parts
+                .iter()
+                .flat_map(|part| {
+                    let (lo, hi) = part.domain();
+                    part.sample(lo, hi)
+                })
+                .collect();
+            (points.len() >= 3).then(|| {
+                let bounds = points.iter().fold(
+                    [
+                        f64::INFINITY,
+                        f64::INFINITY,
+                        f64::NEG_INFINITY,
+                        f64::NEG_INFINITY,
+                    ],
+                    |b, p| {
+                        [
+                            b[0].min(p[0]),
+                            b[1].min(p[1]),
+                            b[2].max(p[0]),
+                            b[3].max(p[1]),
+                        ]
+                    },
+                );
+                (points, bounds)
+            })
+        })
+        .collect();
+    if contours.is_empty() {
+        return Vec::new();
+    }
+    regions
+        .iter()
+        .filter(|r| {
+            crate::regions::deep_point(&r.outline, &r.holes, r.centroid).is_some_and(|p| {
+                contours
+                    .iter()
+                    .filter(|(points, b)| {
+                        p[0] >= b[0]
+                            && p[1] >= b[1]
+                            && p[0] <= b[2]
+                            && p[1] <= b[3]
+                            && polygon_contains(points, p)
+                    })
+                    .count()
+                    % 2
+                    == 1
+            })
+        })
+        .collect()
+}
+
+/// The glyph number of the text `text` a region's outlines are made of
+/// (the lowest when several letters' strokes meet in it, mitcad#5836):
+/// where a V-Carve's letter lies in its text. None for a region of no
+/// glyph of that text.
+pub fn region_glyph(region: &ProfileRegion, text: EntityUid) -> Option<u32> {
+    region
+        .loops
+        .iter()
+        .flat_map(|l| &l.segments)
+        .filter_map(|s| match s.key.curve {
+            crate::topo::CurveId::Glyph { text: t, glyph, .. } if t == text => Some(glyph),
+            _ => None,
+        })
+        .min()
 }
 
 #[cfg(test)]

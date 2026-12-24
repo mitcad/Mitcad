@@ -5,9 +5,12 @@
 
 #include <QCoreApplication>
 #include <QCryptographicHash>
+#include <QDateTime>
 #include <QDir>
 #include <QJsonArray>
 #include <QJsonValue>
+#include <QLocale>
+#include <QRegularExpression>
 #include <QStandardPaths>
 
 namespace mitcad::cloudlibrary {
@@ -45,6 +48,13 @@ QString placeKey(const QString& path) {
   return names.join(QLatin1Char('/'));
 }
 
+// A version's or a card's access level; "everyone" when it names none (a
+// service without subscriptions).
+QString accessOf(const QJsonObject& object) {
+  const QString access = str(object, "access");
+  return access.isEmpty() ? QStringLiteral("everyone") : access;
+}
+
 } // namespace
 
 QJsonObject groupsCommand(const QString& service, const QString& q) {
@@ -55,7 +65,7 @@ QJsonObject groupsCommand(const QString& service, const QString& q) {
   return command;
 }
 
-QJsonObject componentsCommand(const QString& service, const QString& q, const QString& category) {
+QJsonObject componentsCommand(const QString& service, const QString& q, const QString& category, bool subscriber) {
   QJsonObject command = withService("library_components", service);
   if (!q.trimmed().isEmpty()) {
     command.insert(QStringLiteral("q"), q.trimmed());
@@ -63,13 +73,19 @@ QJsonObject componentsCommand(const QString& service, const QString& q, const QS
   if (!category.trimmed().isEmpty()) {
     command.insert(QStringLiteral("category"), category.trimmed());
   }
+  if (subscriber) {
+    command.insert(QStringLiteral("subscriber"), true);
+  }
   command.insert(QStringLiteral("limit"), 48);
   return command;
 }
 
-QJsonObject libraryComponentsCommand(const QString& service, const QString& library) {
+QJsonObject libraryComponentsCommand(const QString& service, const QString& library, bool subscriber) {
   QJsonObject command = withService("library_components", service);
   command.insert(QStringLiteral("library"), library);
+  if (subscriber) {
+    command.insert(QStringLiteral("subscriber"), true);
+  }
   command.insert(QStringLiteral("limit"), 48);
   return command;
 }
@@ -151,6 +167,8 @@ QList<Component> readComponents(const QJsonObject& answer) {
     component.verified = item.value(QStringLiteral("verified")).toBool();
     component.previewUrl = str(item, "preview_url");
     component.rows = item.value(QStringLiteral("rows")).toInt();
+    component.votes = readVotes(item);
+    component.access = accessOf(library);
     if (!component.library.isEmpty() && !component.key.isEmpty()) {
       components << component;
     }
@@ -209,6 +227,9 @@ QList<LibraryVersion> readVersions(const QJsonObject& answer) {
     version.state = str(item, "state");
     version.sizeBytes = static_cast<qint64>(item.value(QStringLiteral("size_bytes")).toDouble());
     version.components = item.value(QStringLiteral("components")).toInt();
+    version.access = accessOf(item);
+    // Null when the core does not know: the download then says.
+    version.fetchable = item.value(QStringLiteral("can_fetch")).toBool(true);
     const bool approved = version.state.isEmpty() || version.state == QLatin1String("approved");
     if (!version.version.isEmpty() && approved && !item.value(QStringLiteral("hidden")).toBool()) {
       versions << version;
@@ -336,6 +357,14 @@ QString errorText(const QJsonObject& answer) {
   }
   if (cls == QLatin1String("not_found")) {
     return tr("MitCad Cloud does not have it, or you cannot see it.");
+  }
+  if (needsSubscription(answer)) {
+    return subscriptionText(error.value(QStringLiteral("detail"))
+                                .toObject()
+                                .value(QStringLiteral("details"))
+                                .toObject()
+                                .value(QStringLiteral("level"))
+                                .toString());
   }
   if (cls == QLatin1String("forbidden")) {
     return tr("You do not have the right for this.");
@@ -530,7 +559,8 @@ QString addressKey(const QString& url) {
   return text;
 }
 
-// A kept version's tag as its version: "v0.1.0" -> "0.1.0"; "" without one.
+} // namespace
+
 QString versionOfLabel(const QString& label) {
   const QString text = label.trimmed();
   if (text.size() > 1 && (text.at(0) == QLatin1Char('v') || text.at(0) == QLatin1Char('V')) && text.at(1).isDigit()) {
@@ -538,8 +568,6 @@ QString versionOfLabel(const QString& label) {
   }
   return text;
 }
-
-} // namespace
 
 QString libraryOfAddress(const QString& service, const QString& url) {
   const QString base = addressKey(service);
@@ -592,8 +620,9 @@ QList<OfferedVersion> offeredVersions(const QJsonArray& kept, const QList<Librar
     if (!have) {
       OfferedVersion version;
       version.version = known.version;
-      version.text = tr("%1 (not downloaded)").arg(known.version);
+      version.text = known.fetchable ? tr("%1 (not downloaded)").arg(known.version) : versionLabel(known);
       version.sizeBytes = known.sizeBytes;
+      version.fetchable = known.fetchable;
       out << version;
     }
   }
@@ -624,6 +653,225 @@ QString newerVersion(const QJsonArray& kept, const QList<LibraryVersion>& cloud)
     }
   }
   return newer;
+}
+
+bool readSubscriberLibrariesShown(const QJsonObject& answer) {
+  return answer.value(QStringLiteral("subscriber_libraries_shown")).toBool(false);
+}
+
+bool notOffered(const QJsonObject& answer) {
+  return str(answer.value(QStringLiteral("error")).toObject(), "class") == QLatin1String("not_found");
+}
+
+QString accessBadge(const QString& access) {
+  if (access == QLatin1String("pro")) {
+    return tr("Pro");
+  }
+  return access == QLatin1String("enterprise") ? tr("Enterprise") : QString();
+}
+
+QList<LibraryVersion> shownVersions(const QList<LibraryVersion>& versions, bool shown) {
+  if (shown) {
+    return versions;
+  }
+  QList<LibraryVersion> open;
+  for (const LibraryVersion& version : versions) {
+    if (accessBadge(version.access).isEmpty()) {
+      open << version;
+    }
+  }
+  return open;
+}
+
+QString fetchErrorText(const QJsonObject& answer, bool shown) {
+  if (!shown && needsSubscription(answer)) {
+    return tr("MitCad Cloud does not offer this version now.");
+  }
+  return errorText(answer);
+}
+
+// --- Votes on and reports of a component (mitcad#1962)
+
+namespace {
+
+// The longest text of a report the service takes.
+constexpr int kMaxReportDetails = 4000;
+
+QJsonObject ofComponent(const char* cmd, const QString& service, const QString& library, const QString& component) {
+  QJsonObject command = withService(cmd, service);
+  command.insert(QStringLiteral("library"), library);
+  command.insert(QStringLiteral("component"), component);
+  return command;
+}
+
+} // namespace
+
+QJsonObject componentCommand(const QString& service, const QString& library, const QString& component) {
+  return ofComponent("library_component", service, library, component);
+}
+
+QJsonObject voteCommand(const QString& service, const QString& library, const QString& component, int value) {
+  QJsonObject command = ofComponent("library_component_vote", service, library, component);
+  command.insert(QStringLiteral("value"), value);
+  return command;
+}
+
+Votes readVotes(const QJsonObject& answer, int openReports) {
+  Votes votes;
+  votes.ups = answer.value(QStringLiteral("ups")).toInt();
+  votes.downs = answer.value(QStringLiteral("downs")).toInt();
+  votes.mine = answer.value(QStringLiteral("my_vote")).toInt();
+  votes.openReports = answer.value(QStringLiteral("open_reports")).toInt(openReports);
+  return votes;
+}
+
+int nextVote(int mine, int pressed) { return mine == pressed ? 0 : pressed; }
+
+QString voteErrorText(const QJsonObject& answer) {
+  const QJsonObject error = answer.value(QStringLiteral("error")).toObject();
+  const QJsonObject detail = error.value(QStringLiteral("detail")).toObject();
+  const QString cls = str(error, "class");
+  const QString code = str(detail, "code");
+  if (code == QLatin1String("own_library")) {
+    return tr("You cannot vote on a component of your own library.");
+  }
+  if (code == QLatin1String("email_unverified")) {
+    return tr("Your account's e-mail address is not verified yet. Open the link MitCad Cloud sent you, or ask for a "
+              "new one on your account's page.");
+  }
+  if (code == QLatin1String("account_too_new")) {
+    const QDateTime from = QDateTime::fromString(
+        str(detail.value(QStringLiteral("details")).toObject(), "vote_from"), Qt::ISODateWithMs);
+    return from.isValid() ? tr("Your account is new: it can vote from %1 on. You can report a problem now.")
+                                .arg(QLocale().toString(from.toLocalTime(), QLocale::ShortFormat))
+                          : tr("Your account is too new to vote yet. You can report a problem now.");
+  }
+  if (cls == QLatin1String("signed_out")) {
+    return tr("Voting needs a MitCad Cloud account: sign in first.");
+  }
+  if (cls == QLatin1String("too_many_requests")) {
+    return tr("You voted many times in a short while. Vote again later.");
+  }
+  return errorText(answer);
+}
+
+QList<QPair<QString, QString>> reportReasons() {
+  return {{QStringLiteral("wrong_dimensions"), tr("Wrong dimensions against the standard")},
+          {QStringLiteral("broken"), tr("Broken: it does not rebuild or open")},
+          {QStringLiteral("wrong_rows"), tr("Wrong sizes in its table")},
+          {QStringLiteral("licence"), tr("Wrong or missing license")},
+          {QStringLiteral("copyright"), tr("It copies someone else's work (copyright)")},
+          {QStringLiteral("trademark"), tr("It uses someone else's trademark")},
+          {QStringLiteral("spam"), tr("Spam or ads")},
+          {QStringLiteral("illegal"), tr("Illegal content")},
+          {QStringLiteral("other"), tr("Something else")}};
+}
+
+QString reportMissing(const Report& report, bool account) {
+  if (report.reason.isEmpty()) {
+    return tr("Choose what is wrong.");
+  }
+  if (report.details.trimmed().toUcs4().size() > kMaxReportDetails) {
+    return tr("Keep the details under 4,000 characters.");
+  }
+  if (!account) {
+    const QString email = report.email.trimmed();
+    if (report.reason == QLatin1String("copyright") && (report.name.trimmed().isEmpty() || email.isEmpty())) {
+      return tr("Give your name and e-mail address: a copyright notice needs them, so that the uploader can answer.");
+    }
+    static const QRegularExpression address(QStringLiteral("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$"));
+    if (!email.isEmpty() && !address.match(email).hasMatch()) {
+      return tr("Enter an e-mail address like name@example.org, or leave it empty.");
+    }
+  }
+  if (!report.goodFaith) {
+    return tr("Confirm that the report is accurate and complete.");
+  }
+  return {};
+}
+
+QJsonObject reportCommand(const QString& service, const QString& library, const QString& component,
+                          const Report& report, bool account) {
+  QJsonObject command = ofComponent("library_component_report", service, library, component);
+  command.insert(QStringLiteral("reason"), report.reason);
+  command.insert(QStringLiteral("good_faith"), report.goodFaith);
+  QList<QPair<QString, QString>> fields{{QStringLiteral("details"), report.details}};
+  if (report.reason == QLatin1String("wrong_dimensions")) {
+    fields << qMakePair(QStringLiteral("row"), report.row) << qMakePair(QStringLiteral("dimension"), report.dimension)
+           << qMakePair(QStringLiteral("standard_value"), report.standardValue)
+           << qMakePair(QStringLiteral("model_value"), report.modelValue);
+  }
+  if (!account) {
+    fields << qMakePair(QStringLiteral("name"), report.name) << qMakePair(QStringLiteral("email"), report.email);
+  }
+  for (const auto& [field, text] : fields) {
+    if (!text.trimmed().isEmpty()) {
+      command.insert(field, text.trimmed());
+    }
+  }
+  return command;
+}
+
+LinkedComponent readLinkedComponent(const QJsonObject& target) {
+  LinkedComponent linked;
+  const QList<Component> read = readComponents(
+      {{QStringLiteral("items"), QJsonArray{target.value(QStringLiteral("component")).toObject()}}});
+  if (!read.isEmpty()) {
+    linked.component = read.first();
+  }
+  linked.versions = readVersions(target);
+  linked.row = str(target, "row");
+  linked.copy = target.value(QStringLiteral("copy")).toBool();
+  return linked;
+}
+
+// --- Libraries for Pro and Enterprise subscribers (mitcad#6093)
+
+LibraryVersion versionNamed(const QList<LibraryVersion>& versions, const QString& version) {
+  for (const LibraryVersion& known : versions) {
+    if (known.version == version) {
+      return known;
+    }
+  }
+  LibraryVersion named;
+  named.version = version;
+  return named;
+}
+
+QString versionLabel(const LibraryVersion& version) {
+  if (version.fetchable) {
+    return version.version;
+  }
+  if (version.access == QLatin1String("enterprise")) {
+    return tr("%1 (needs Enterprise)").arg(version.version);
+  }
+  return tr("%1 (needs Pro or Enterprise)").arg(version.version);
+}
+
+int preferredVersion(const QList<OfferedVersion>& versions) {
+  for (qsizetype i = 0; i < versions.size(); ++i) {
+    if (versions[i].downloaded() || versions[i].fetchable) {
+      return static_cast<int>(i);
+    }
+  }
+  return versions.isEmpty() ? -1 : 0;
+}
+
+QString subscriptionText(const QString& access) {
+  if (access == QLatin1String("enterprise")) {
+    return tr("This library is for MitCad Enterprise subscribers: getting it needs an Enterprise subscription. "
+              "Versions on this computer keep working without one.");
+  }
+  if (access == QLatin1String("pro")) {
+    return tr("This library is for MitCad Pro subscribers: getting it needs a Pro or Enterprise subscription. "
+              "Versions on this computer keep working without one.");
+  }
+  return tr("This library is for MitCad's subscribers: getting it needs a subscription. Versions on this computer "
+            "keep working without one.");
+}
+
+bool needsSubscription(const QJsonObject& answer) {
+  return str(answer.value(QStringLiteral("error")).toObject(), "class") == QLatin1String("subscription_required");
 }
 
 } // namespace mitcad::cloudlibrary

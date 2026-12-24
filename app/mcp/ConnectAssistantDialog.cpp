@@ -57,7 +57,7 @@
 #include "../framework/FitToScreen.hpp"
 #include "../framework/Icons.hpp"
 #include "../framework/Json.hpp"
-#include "../framework/OutsideProgram.hpp"
+#include "../framework/ShowFile.hpp"
 #include "../framework/Theme.hpp"
 #include "../platform/MacChrome.hpp"
 #include "mitcad_bridge/lib.h"
@@ -103,8 +103,8 @@ QString tomlString(const QString& text) {
 QString codexToml(const QString& bridge, const QStringList& leading) {
   QStringList arguments;
   for (const QString& argument : bridgeConnectArguments(leading)) arguments << tomlString(argument);
-  return QStringLiteral("[mcp_servers.mitcad-desktop]\ncommand = %1\nargs = [%2]\n")
-      .arg(tomlString(bridge), arguments.join(QStringLiteral(", ")));
+  return QStringLiteral("[mcp_servers.%1]\n").arg(assistantServerName(AssistantClient::Codex)) +
+         QStringLiteral("command = %1\nargs = [%2]\n").arg(tomlString(bridge), arguments.join(QStringLiteral(", ")));
 }
 
 QString codexHomeCommand(const QString& command, const QString& path) {
@@ -263,22 +263,6 @@ QString showFileText() {
 #else
   return QObject::tr("Show in Folder");
 #endif
-}
-
-// Shows the file in the file manager, selected where it can be; else its
-// folder.
-void showFile(const QString& path) {
-#if defined(Q_OS_WIN)
-  QProcess explorer;
-  explorer.setProgram(QStringLiteral("explorer.exe"));
-  // Explorer reads `/select,"path"` its own way, not as quoted arguments.
-  explorer.setNativeArguments(QStringLiteral("/select,\"%1\"").arg(QDir::toNativeSeparators(path)));
-  // The user's environment, not MitCad's (mitcad#4099).
-  if (startOutsideProgram(explorer)) return;
-#elif defined(Q_OS_MACOS)
-  if (startOutsideProgram(QStringLiteral("/usr/bin/open"), {QStringLiteral("-R"), path})) return;
-#endif
-  QDesktopServices::openUrl(QUrl::fromLocalFile(QFileInfo(path).absolutePath()));
 }
 
 QString installPage(AssistantClient client) {
@@ -856,7 +840,7 @@ bool ConnectAssistantDialog::configured(AssistantClient which) const {
   if (which != AssistantClient::ClaudeCode) return false;
   return cachedCheck(m_claudeRead, claudeUserConfiguration(), [this](const QString& text) {
     const auto entry = QJsonDocument::fromJson(text.toUtf8()).object().value(QStringLiteral("mcpServers")).toObject()
-        .value(QStringLiteral("mitcad")).toObject();
+        .value(assistantServerName(AssistantClient::ClaudeCode)).toObject();
     return claudeEntryStarts(entry, m_bridge, m_leading);
   }, kClaudeConfigurationLimit);
 }
@@ -1202,7 +1186,7 @@ void ConnectAssistantDialog::primaryAction() {
   } else if (action == QStringLiteral("reveal")) {
     // An isolated test run records the file instead of opening a window.
     if (!isolatedTestWork().isEmpty()) setProperty("assistantShownPath", m_bundleSaved);
-    else showFile(m_bundleSaved);
+    else showFileInManager(m_bundleSaved);
     qInfo().noquote() << QStringLiteral("Assistant setup: extension shown");
   } else if (!action.isEmpty()) {
     connectAssistant(); // connect, copy, retry, reopen
@@ -1348,7 +1332,8 @@ void ConnectAssistantDialog::setupClaudeCode() {
     message(tr("Claude Code's settings file has an unexpected format. Fix it, then try again."), true); return;
   }
   QJsonObject servers = existing.toObject();
-  const auto entry = servers.value(QStringLiteral("mitcad"));
+  const QString server = assistantServerName(AssistantClient::ClaudeCode);
+  const auto entry = servers.value(server);
   if (!entry.isUndefined()) {
     if (claudeEntryStarts(entry.toObject(), m_bridge, m_leading)) { message(QString()); return; }
     if (!confirmReplacement(this, assistantSentenceName(AssistantClient::ClaudeCode))) return;
@@ -1360,7 +1345,7 @@ void ConnectAssistantDialog::setupClaudeCode() {
       .filePath(QStringLiteral("mitcad-claude-XXXXXX")));
   if (!staged->isValid()) { message(tr("A private setup folder could not be made. Try again."), true); return; }
   QJsonObject seed = original;
-  servers.remove(QStringLiteral("mitcad"));
+  servers.remove(server);
   seed.insert(QStringLiteral("mcpServers"), servers);
   QSaveFile file(QDir(staged->path()).filePath(QStringLiteral(".claude.json")));
   const QByteArray initial = QJsonDocument(seed).toJson();
@@ -1384,7 +1369,7 @@ void ConnectAssistantDialog::setupClaudeCode() {
     const auto document = QJsonDocument::fromJson(written.toUtf8(), &parse);
     QJsonObject result = document.object();
     QJsonObject servers = result.value(QStringLiteral("mcpServers")).toObject();
-    const auto entry = servers.take(QStringLiteral("mitcad")).toObject();
+    const auto entry = servers.take(assistantServerName(AssistantClient::ClaudeCode)).toObject();
     result.insert(QStringLiteral("mcpServers"), servers);
     if (parse.error != QJsonParseError::NoError || !document.isObject() || result != seed ||
         entry.value(QStringLiteral("command")) != m_bridge ||
@@ -1439,7 +1424,8 @@ void ConnectAssistantDialog::setupBundle() {
     const QString bundleFolder = QDir(work.isEmpty() ? QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation) : work)
         .filePath(QStringLiteral("assistant-setup"));
     if (!QDir().mkpath(bundleFolder)) { message(tr("The Claude Desktop extension could not be saved. Try again."), true, bundleFolder); return; }
-    const QString path = QDir(bundleFolder).filePath(QStringLiteral("mitcad-desktop.mcpb"));
+    const QString path = QDir(bundleFolder).filePath(assistantServerName(AssistantClient::ClaudeDesktop) +
+                                                     QStringLiteral(".mcpb"));
     QSaveFile file(path);
     if (!file.open(QIODevice::WriteOnly) ||
         file.write(reinterpret_cast<const char*>(bytes.data()), qsizetype(bytes.size())) != qsizetype(bytes.size()) || !file.commit()) {

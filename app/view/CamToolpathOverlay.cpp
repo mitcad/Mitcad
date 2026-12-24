@@ -228,6 +228,8 @@ void OcctViewer::setCamToolpaths(const cam::ToolpathScene& scene) {
     }
     if (!part.empty()) {
       object = new CamToolpaths(std::move(part), m_backgroundDark);
+      // Never cut by Simulate's section (I8).
+      keepUncut(object);
       m_context->Display(object, 0, -1, false);
       m_context->SetZLayer(object, Graphic3d_ZLayerId_Topmost);
     }

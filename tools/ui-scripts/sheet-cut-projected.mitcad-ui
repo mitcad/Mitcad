@@ -1,0 +1,106 @@
+# SPDX-License-Identifier: MIT
+# Sheet Cut, Type Projected (mitcad#6262, GitHub #1885; app/COMMANDS.md
+# "Sheet Cut projected onto the sheet"), on sheet-cut-projected.json: the
+# tent F3.b0 (two legs at 45 degrees, a bend of 90 degrees between them,
+# t = 4.75, r = 8, K = 0.42), a second sheet F5.b0 of 475 mm3 beside it, and
+# on XY above them the newest sketch F6 of the slot x=-4..20, y=17..23. The
+# numbers are those of cli.sheet_cut_projected plus the second sheet's.
+#   1. Sheet Cut opens as Profiles; Type Projected hides the Face and shows
+#      the Body, Projected Onto (Front), the Extent (All) and Flip. The tent
+#      picked by a face: along the sketch's normal, upwards, the slot meets
+#      no sheet, refused in words; Flip cuts it. Projected Onto Middle; OK
+#      adds SheetCut1 (F7): 859.6784 mm3, the sheet and its Flat Pattern
+#      valid.
+#   2. SheetCut1 opens for an edit as Projected with its body, Middle, All
+#      and Flip; Projected Onto Back, OK: 965.1558 mm3.
+#   3. It opens again with Back; Escape leaves it as it was.
+# Run by tools/ui-sheet-cut-projected-test.sh (Linux), Floating and Docked.
+expect-ever 'View area'
+wait-idle
+command view.fit
+wait-idle 30
+
+# 1. The slot of F6 projected onto the tent.
+mark
+command sheet.cut
+wait-log '^Command Sheet Cut started' 30
+wait-log '^Sheet Cut Profiles: 1 profile' 30
+wait-idle
+expect-choice-text cut_type '^Profiles$'
+mark
+qt-choice input_cut_type 'Projected'
+wait-log '^Sheet Cut: Type = Projected' 30
+wait-log '^Panel Sheet Cut input stationary at [0-9]+,[0-9]+ [(]hidden[)]$' 30
+wait-log '^Panel Sheet Cut input body at [0-9]+,[0-9]+$' 30
+wait-idle
+expect-choice-text surface '^Front$'
+expect-choice-text extent '^All$'
+mark
+click-logged '^Panel Sheet Cut input body at [0-9]+,[0-9]+$'
+wait-log '^Pick places:' 30
+wait-idle
+click-pick 'face F3[.]b0/F3:sheet_(front|back)[(][01][)] at '
+wait-log '^Sheet Cut Body: 1 body' 30
+wait-log '^Preview Sheet Cut: failed: .*does not meet the sheet' 60
+wait-idle 60
+mark
+click-logged '^Panel Sheet Cut input straight_flip at [0-9]+,[0-9]+$'
+wait-log '^Preview Sheet Cut: ok' 60
+wait-idle 60
+mark
+qt-choice input_surface 'Middle'
+wait-log '^Sheet Cut: Projected Onto = Middle' 30
+wait-log '^Preview Sheet Cut: ok' 60
+wait-idle 60
+screenshot '${MITCAD_TEST_WORK}/sheet-cut-projected-preview.png'
+mark
+button '^OK$'
+wait-log '^Added Sheet Cut as F7$' 60
+wait-idle 60
+expect-never 'Failed features: [^n]'
+expect-model-bodies 2 24736.81155791152
+expect-model-text '{"query":"feature","uid":"F7"}' 'def.mode' '^projected$'
+expect-model-text '{"query":"feature","uid":"F7"}' 'def.surface' '^middle$'
+expect-model-text '{"query":"feature","uid":"F7"}' 'def.body' '^F3[.]b0$'
+expect-model-text '{"query":"sheet_state","body":"F3.b0"}' 'status' '^valid$'
+expect-model-text '{"query":"flat_pattern","body":"F3.b0"}' 'status' '^valid$'
+
+# 2. The edit opens as Projected with its values; the back instead.
+mark
+dblclick-logged '^Timeline SheetCut1 at '
+wait-log '^Editing F7 with Sheet Cut$' 30
+wait-log '^Sheet Cut Profiles: 1 profile' 30
+wait-log '^Sheet Cut Body: 1 body' 30
+wait-log '^Preview Sheet Cut: ok' 60
+wait-idle 60
+expect-choice-text cut_type '^Projected$'
+expect-choice-text surface '^Middle$'
+expect-choice-text extent '^All$'
+mark
+qt-choice input_surface 'Back'
+wait-log '^Sheet Cut: Projected Onto = Back' 30
+wait-log '^Preview Sheet Cut: ok' 60
+wait-idle 60
+mark
+button '^OK$'
+wait-log '^Edited F7' 60
+wait-idle 60
+expect-model-bodies 2 24631.334181331284
+expect-model-text '{"query":"feature","uid":"F7"}' 'def.surface' '^back$'
+expect-model-text '{"query":"flat_pattern","body":"F3.b0"}' 'status' '^valid$'
+
+# 3. It opens with the back; Escape.
+mark
+dblclick-logged '^Timeline SheetCut1 at '
+wait-log '^Editing F7 with Sheet Cut$' 30
+wait-log '^Preview Sheet Cut: ok' 60
+wait-idle 60
+expect-choice-text cut_type '^Projected$'
+expect-choice-text surface '^Back$'
+mark
+key Escape
+wait-log '^Command Sheet Cut cancelled' 30
+wait-idle 60
+expect-model-bodies 2 24631.334181331284
+expect-never 'Failed features: [^n]'
+expect-never 'TestDriver: FAIL'

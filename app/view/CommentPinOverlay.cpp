@@ -15,6 +15,7 @@
 #include <QtLogging>
 
 #include "../OcctViewer.hpp"
+#include "../agent/AgentContent.hpp"
 #include "ViewToolTip.hpp"
 
 namespace mitcad {
@@ -223,6 +224,8 @@ bool CommentPinOverlay::mouse(QEvent* event) {
         // click (mitcad#4105).
         showViewToolTip(help->globalPos(), pin.tip, m_viewer,
                         commentPinArea(m_viewer->toWidgetF(pin.at)).toAlignedRect());
+        // The comment's text: in no picture an agent gets (mitcad#6266).
+        agent::markToolTipPrivateFromAgents(pin.tip);
         return true;
       }
     }

@@ -75,7 +75,7 @@ handoff_states() {
 }
 
 export MITCAD_TEST_KEYCHAIN=off MITCAD_TEST_CLOUD_ENABLED=1 MITCAD_TEST_CLOUD_BROWSER="curl -s -L -o /dev/null"
-export MITCAD_CLOUD_SHOTS=$work/shots MITCAD_COMMUNITY_PARTS_DIR=$work/community-parts MITCAD_TEST_STEP_MS=100
+export MITCAD_CLOUD_SHOTS=$work/shots MITCAD_COMMUNITY_PARTS_DIR=$work/community-parts
 
 # 1. A fresh MitCad's link to someone else's design, Cancel in its panel:
 # nothing fetched.

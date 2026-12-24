@@ -53,8 +53,46 @@ mod lines;
 // Mesh bodies shaded with their sharp edges kept (mitcad#2852).
 #[cfg(test)]
 mod shading_tests;
+// The bodies' names made once, when first asked for (mitcad#5994).
+#[cfg(test)]
+mod lazy_names_tests;
 pub use lines::LineArt;
 pub use mitcad_preview::Format;
+
+/// The bodies' names a picture's warnings and progress use, as
+/// [`Document::body_name`] gives them, made once and only when the first
+/// is asked for (mitcad#5994): a name per body drawn, each making every
+/// body's names, was quadratic in the bodies, and the saved picture of an
+/// imported building (12 600 bodies) spent minutes on names no warning
+/// used.
+pub(crate) struct LazyBodyNames<'a, K: Kernel> {
+    document: &'a Document<K>,
+    names: std::cell::OnceCell<BTreeMap<BodyUid, String>>,
+}
+
+impl<'a, K: Kernel> LazyBodyNames<'a, K> {
+    pub(crate) fn new(document: &'a Document<K>) -> Self {
+        Self {
+            document,
+            names: std::cell::OnceCell::new(),
+        }
+    }
+
+    /// The body's name ([`Document::body_name`]'s).
+    pub(crate) fn name(&self, uid: BodyUid) -> String {
+        self.names
+            .get_or_init(|| self.document.body_display_names())
+            .get(&uid)
+            .cloned()
+            .unwrap_or_else(|| uid.to_string())
+    }
+
+    /// Whether the names were made (for the tests).
+    #[cfg(test)]
+    pub(crate) fn made(&self) -> bool {
+        self.names.get().is_some()
+    }
+}
 
 /// Encodings at most per picture for the byte budget, and the longer
 /// side a smaller picture never goes below (`ui_screenshot`'s).
@@ -335,9 +373,15 @@ impl<K: Kernel> Document<K> {
     /// The placement `position` of `total` of a picture in a model job
     /// (mitcad#5519): the job's progress shows the body it draws and how
     /// far the picture is; a cancelled job stops before the body.
-    fn picture_step(&self, position: usize, total: usize, body: BodyUid) -> Result<(), ModelError> {
+    fn picture_step(
+        &self,
+        position: usize,
+        total: usize,
+        body: BodyUid,
+        names: &LazyBodyNames<'_, K>,
+    ) -> Result<(), ModelError> {
         if let Some(monitor) = self.monitor() {
-            monitor.evaluating(&self.body_name(body));
+            monitor.evaluating(&names.name(body));
             // The cancel is the check below, with the memory guard's reason.
             let _ = monitor.enter(position, total);
         }
@@ -363,22 +407,27 @@ impl<K: Kernel> Document<K> {
         let mut meshed: BTreeMap<BodyUid, Option<Meshed>> = BTreeMap::new();
         let mut scene = Scene::default();
         let mut bodies = Vec::new();
+        // (A set beside the list: a search of the list per placement was
+        // quadratic in the bodies, mitcad#5994.)
+        let mut listed = std::collections::BTreeSet::new();
+        let names = LazyBodyNames::new(self);
         for (index, instance) in instances.iter().enumerate() {
-            self.picture_step(index, instances.len(), instance.body)?;
+            self.picture_step(index, instances.len(), instance.body, &names)?;
             let entry = meshed.entry(instance.body).or_insert_with(|| {
-                self.mesh_body(instance.body, warnings)
-                    .map(|(faces, kind, colors, see_through)| Meshed {
+                self.mesh_body(instance.body, &names, warnings).map(
+                    |(faces, kind, colors, see_through)| Meshed {
                         faces,
                         kind,
                         colors,
                         see_through,
                         surfaces: self.face_surfaces(instance.body),
-                    })
+                    },
+                )
             });
             let Some(body) = entry else {
                 continue;
             };
-            if !bodies.contains(&instance.body) {
+            if listed.insert(instance.body) {
                 bodies.push(instance.body);
             }
             let transparent = instance.transparent || body.see_through;
@@ -406,7 +455,7 @@ impl<K: Kernel> Document<K> {
             );
             // The print colours by height (mitcad#1596).
             if print_colors {
-                self.print_color_mesh(&mut mesh, instance, warnings);
+                self.print_color_mesh(&mut mesh, instance, &names, warnings);
             }
             scene.meshes.push(mesh);
         }
@@ -423,6 +472,7 @@ impl<K: Kernel> Document<K> {
         &self,
         mesh: &mut Mesh,
         instance: &InstanceView,
+        names: &LazyBodyNames<'_, K>,
         warnings: &mut Vec<String>,
     ) {
         let colors = self.print_colors(
@@ -430,7 +480,12 @@ impl<K: Kernel> Document<K> {
             Some(instance.path.as_slice()),
             &instance.transform,
         );
-        let name = self.body_name(instance.body);
+        // (The name only for a note, mitcad#5994.)
+        let name = if colors.notes.is_empty() {
+            String::new()
+        } else {
+            names.name(instance.body)
+        };
         for note in &colors.notes {
             let note = format!("{name}: {note}");
             if !warnings.contains(&note) {
@@ -520,15 +575,18 @@ impl<K: Kernel> Document<K> {
     fn mesh_body(
         &self,
         uid: BodyUid,
+        names: &LazyBodyNames<'_, K>,
         warnings: &mut Vec<String>,
     ) -> Option<(FaceMeshes, BodyKind, Vec<[f64; 3]>, bool)> {
         let shape = self.body_shape(uid)?;
-        let name = self.body_name(uid);
+        // The name only for a warning (mitcad#5994).
+        let not_drawn =
+            |e: &dyn std::fmt::Display| format!("{} ({uid}) is not drawn: {e}", names.name(uid));
         let kind = match self.kernel().body_kind(shape) {
             Ok(BodyKind::Empty) => return None,
             Ok(kind) => kind,
             Err(e) => {
-                warnings.push(format!("{name} ({uid}) is not drawn: {e}"));
+                warnings.push(not_drawn(&e));
                 return None;
             }
         };
@@ -548,7 +606,7 @@ impl<K: Kernel> Document<K> {
             Ok(faces) if kind == BodyKind::Mesh => crease_shaded(faces),
             Ok(faces) => faces,
             Err(e) => {
-                warnings.push(format!("{name} ({uid}) is not drawn: {e}"));
+                warnings.push(not_drawn(&e));
                 return None;
             }
         };

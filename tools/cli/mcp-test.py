@@ -1784,6 +1784,46 @@ class McpTest(unittest.TestCase):
             client.tool("document_close", {"document": document, "discard": True})
             client.finish()
 
+    def test_export_urdf_package(self):
+        """mitcad#6147: model_export writes a URDF package with the name, effort and velocity given."""
+        # The mechanism of cli.urdf_export: a limited revolute joint and a
+        # cylindrical one (a slide and a turn).
+        script = Path(__file__).resolve().parent / "tests" / "urdf_export.json"
+        # The script starts in the root; a new design's active component is
+        # its empty Component1, where the plate would go otherwise.
+        commands = [{"cmd": "activate_component", "component": "Root"}]
+        commands += [entry for entry in json.loads(script.read_text(encoding="utf-8"))
+                     if entry.get("cmd") not in (None, "export")]
+        with Session(self.workspace) as client:
+            client.initialize()
+            document = client.tool("document_create", {})["document"]
+            client.tool("model_command", {"document": document, "command": commands})
+            arguments = {"document": document, "path": "arm.urdf", "format": "urdf",
+                         "package": "arm", "effort": 50, "velocity": 2}
+            # A name that is no package's, also one of an existing folder.
+            for name in ("..", "My Arm"):
+                refused = client.tool("model_export", dict(arguments, package=name), error=True)
+                self.assertIn("no ROS package name", refused["error"])
+            self.assertFalse((self.workspace / "arm").exists())
+            result = client.tool("model_export", arguments)["result"]
+            self.assertEqual(result["package"], "arm")
+            # The empty Component1 is no link.
+            self.assertEqual(sorted(result["links"]), ["Joint2_1", "Pin_1", "Shaft_1", "base_link"])
+            text = (self.workspace / "arm" / "urdf" / "arm.urdf").read_text(encoding="utf-8")
+            self.assertEqual(text.count("<limit "), 3, text)
+            self.assertEqual(text.count('effort="50" velocity="2"'), 3, text)
+            # The folder of another robot of that name only with overwrite.
+            manifest = self.workspace / "arm" / "package.xml"
+            manifest.write_text("another package", encoding="utf-8")
+            other = dict(arguments, path="other.urdf")
+            refused = client.tool("model_export", other, error=True)
+            self.assertIn("package folder arm exists", refused["error"])
+            self.assertEqual(manifest.read_text(encoding="utf-8"), "another package")
+            client.tool("model_export", dict(other, overwrite=True))
+            self.assertIn("<name>arm</name>", manifest.read_text(encoding="utf-8"))
+            client.tool("document_close", {"document": document, "discard": True})
+            client.finish()
+
     def test_export_refinement_and_overwrite(self):
         """mitcad#1569: the mesh's tolerances, and replacing existing files."""
         def triangles(name):
@@ -1855,6 +1895,48 @@ class McpTest(unittest.TestCase):
                                                  "format": "stl", "overwrite": True}, error=True)
                     self.assertEqual(target.read_bytes(), b"outside part")
                     (self.workspace / "linked.stl").unlink()
+            client.tool("document_close", {"document": document, "discard": True})
+            client.finish()
+
+    def test_export_urdf_package_links(self):
+        """mitcad#6158: a URDF package is not written through a link out of the workspace."""
+        with tempfile.TemporaryDirectory(prefix="outside-urdf-", dir=WORK) as outside, \
+                Session(self.workspace) as client:
+            client.initialize()
+            document = client.tool("document_create", {})["document"]
+            client.tool("model_command", {"document": document, "command": BOX})
+            arguments = {"document": document, "path": "arm.urdf", "format": "urdf", "overwrite": True}
+            package = self.workspace / "arm"
+            manifest = Path(outside) / "package.xml"
+            manifest.write_text("outside package", encoding="utf-8")
+
+            def refused(link, target, folder):
+                try:
+                    os.symlink(target, link, target_is_directory=folder)
+                except (OSError, NotImplementedError) as error:
+                    self.skipTest("symlinks unavailable: " + str(error))
+                answer = client.tool("model_export", arguments, error=True)
+                self.assertIn("leaves the MCP workspace", answer["error"])
+                self.assertEqual(os.listdir(outside), ["package.xml"])
+                self.assertEqual(manifest.read_text(encoding="utf-8"), "outside package")
+                # Nothing beside the link either: checked before the first write.
+                if link != package:
+                    self.assertEqual(os.listdir(package), [link.name])
+                # Windows takes a folder's link away as a folder.
+                if folder and os.name == "nt":
+                    link.rmdir()
+                else:
+                    link.unlink()
+
+            # The package folder itself, a folder in it and a file in it.
+            refused(package, outside, True)
+            package.mkdir()
+            refused(package / "meshes", outside, True)
+            refused(package / "package.xml", manifest, False)
+            result = client.tool("model_export", arguments)["result"]
+            self.assertEqual(result["package"], "arm")
+            self.assertTrue((package / "urdf" / "arm.urdf").is_file())
+            self.assertTrue((package / "package.xml").is_file())
             client.tool("document_close", {"document": document, "discard": True})
             client.finish()
 

@@ -8,7 +8,8 @@
 // in the Docked layout, TextHidden in the Floating one, and TextHidden on
 // the active component's tint and, selected, on the selection's band in
 // either (mitcad#4723); the shown body's row paints its
-// icon whole. The History list's rows, which borrow the Browser's painting
+// icon whole. A purchased item's name is in the layout's quiet text
+// (mitcad#6416). The History list's rows, which borrow the Browser's painting
 // (browserRows::installDelegate), keep their icons whole.
 #include "UnitTests.hpp"
 #include "browser/BrowserPanel.hpp"
@@ -27,6 +28,8 @@
 #include <QIcon>
 #include <QImage>
 #include <QItemSelectionModel>
+#include <QJsonArray>
+#include <QJsonObject>
 #include <QModelIndex>
 #include <QPainter>
 #include <QPalette>
@@ -175,7 +178,12 @@ void panelTests(ChromeStyle style, const char* layout, bool dark) {
   QApplication::setPalette(themePalette(dark));
   {
     BrowserPanel panel;
-    panel.rebuild(design(), false);
+    DocumentSnapshot snapshot = design();
+    // A purchased item (mitcad#5005), whose name is a quiet text.
+    snapshot.purchasedItems.append(
+        QJsonObject{{QStringLiteral("designation"), QStringLiteral("Grease")},
+                    {QStringLiteral("value"), QJsonObject{{QStringLiteral("quantity"), 1}}}});
+    panel.rebuild(snapshot, false);
     auto* tree = panel.findChild<QTreeWidget*>();
     CHECK(tree != nullptr);
     if (tree != nullptr) {
@@ -218,6 +226,19 @@ void panelTests(ChromeStyle style, const char* layout, bool dark) {
         report(layout, dark, "the hidden body's name is not in its layout's grey", static_cast<int>(hidden.text.rgb()));
       }
       CHECK(shown.text.rgb() == themeColor(ColorRole::Text, dark).rgb());
+      // The purchased item's name in the layout's quiet text (mitcad#6416):
+      // TextSecondary has under 4.5:1 on a dark see-through card over a
+      // light view.
+      const QModelIndex purchasedRow = rowNamed(tree, QStringLiteral("Grease"));
+      CHECK(purchasedRow.isValid());
+      if (purchasedRow.isValid()) {
+        const QColor purchased = paintedRow(tree, purchasedRow).text;
+        const ColorRole quiet = style == ChromeStyle::Floating ? ColorRole::TextHidden : ColorRole::TextSecondary;
+        if (purchased.rgb() != themeColor(quiet, dark).rgb()) {
+          report(layout, dark, "the purchased item's name is not in its layout's quiet text",
+                 static_cast<int>(purchased.rgb()));
+        }
+      }
       // The hidden body selected (mitcad#4723): on the selection's band its
       // name in TextHidden in either layout, the grey that keeps 4.5:1 on
       // the band (TextHiddenDocked would not); unselected again, in its

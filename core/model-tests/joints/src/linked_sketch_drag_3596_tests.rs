@@ -313,6 +313,71 @@ fn the_grounded_block_does_not_drag() {
     assert_eq!(b.doc.to_json(), before);
 }
 
+/// The block grounded as the base by its insert, the first component
+/// inserted into an empty Assembly design (mitcad#5831), does not drag
+/// either; the block inserted after it, free, drags and leaves the base in
+/// place, and the base drags as any other once it is ungrounded.
+#[test]
+fn the_first_inserted_block_does_not_drag_until_it_is_ungrounded() {
+    let dir = mitcad_model::testing::unique_temp_dir("5831-drag");
+    let path = dir.join("block.mitcad");
+    let mut source = Document::new(MockKernel::default());
+    let sketch = source.add_sketch(SketchPlane::Xy).unwrap().uid;
+    block_on(&mut source, sketch, [0.0, 0.0], [10.0, 10.0], 5.0);
+    std::fs::write(&path, source.to_json()).unwrap();
+    let mut doc = Document::new_design_from_preset(
+        MockKernel::default(),
+        mitcad_model::expr::LengthUnit::Millimetre,
+        mitcad_model::policy::DesignPreset::Assembly,
+    );
+    let mut placed = Vec::new();
+    for (name, at) in [("Base", [0.0, 0.0, 0.0]), ("Top", [30.0, 0.0, 0.0])] {
+        let answer = command(
+            &mut doc,
+            json!({"cmd": "insert_component", "path": path.to_string_lossy(),
+                   "base": dir.to_string_lossy(), "link": false, "name": name,
+                   "transform": {"translation": at}, "ground_first": true}),
+        );
+        let o: OccurrenceUid = answer["occurrence"].as_str().unwrap().parse().unwrap();
+        placed.push(o);
+    }
+    let (base, top) = (placed[0], placed[1]);
+    assert!(doc.assembly().occurrence(base).unwrap().grounded);
+    assert!(!doc.assembly().occurrence(top).unwrap().grounded);
+    let at = |doc: &Document<MockKernel>, o: OccurrenceUid| doc.placement(o).unwrap();
+
+    // The base stays: refused, no step, nothing changed.
+    let before = doc.to_json();
+    let depth = doc.undo_depth();
+    let error = doc
+        .drag_occurrence(base, Some([0.0; 3]), [10.0, 0.0, 0.0])
+        .expect_err("the base to stay")
+        .to_string();
+    assert!(error.contains("grounded"), "{error}");
+    assert_eq!(doc.undo_depth(), depth);
+    assert_eq!(doc.to_json(), before);
+
+    // The free block drags; the base stays where it was inserted.
+    doc.drag_occurrence(top, Some([30.0, 0.0, 0.0]), [30.0, 10.0, 0.0])
+        .unwrap();
+    assert_same(
+        &at(&doc, top),
+        &Transform::translation([30.0, 10.0, 0.0]),
+        "Top:1 dragged",
+    );
+    assert_same(&at(&doc, base), &Transform::IDENTITY, "Base:1 stayed");
+
+    // Ungrounded, the base drags.
+    doc.set_occurrence_grounded(base, false).unwrap();
+    doc.drag_occurrence(base, Some([0.0; 3]), [10.0, 0.0, 0.0])
+        .unwrap();
+    assert_same(
+        &at(&doc, base),
+        &Transform::translation([10.0, 0.0, 0.0]),
+        "Base:1 dragged once ungrounded",
+    );
+}
+
 /// The comparison: Top's block sketched on its own xy plane drags as
 /// before, its own placement where the drag leaves it.
 #[test]

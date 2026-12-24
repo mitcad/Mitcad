@@ -34,7 +34,6 @@ trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
   { cat "$work/cli.log"; echo "FAIL: mitcad-cli: the holder"; exit 1; }
 # The script with the design's path.
 sed "s|@SOURCE@|$work/link-part-rows-source.mitcad|" "$here/ui-scripts/link-part-rows.mitcad-ui" > "$work/link-part-rows.mitcad-ui"
-export MITCAD_TEST_STEP_MS=100
 export MITCAD_TEST_INPUT=$work/link-part-rows.mitcad-ui
 export MITCAD_TEST_WORK=$work
 # The hang marker on, with room for a slow software renderer's steps.

@@ -6,8 +6,9 @@
 #   1. The frame's timeline group is folded when the design opens.
 #   2. The group's Edit Frame opens Profile Frame on the frame (4
 #      profiles); its saved default Small makes no preview, even when the
-#      fetched library defaults to Large. Change is disabled, and the
-#      frame and undo stack stay as they were.
+#      fetched library defaults to Large. The panel asks for another
+#      choice in a hint, no error (mitcad#6447), Change is disabled, and
+#      the frame and undo stack stay as they were.
 #   3. Size Large, previewed, Change: one build_edit with `set`,
 #      every profile 30 x 30 (1800000 mm3), each 30 mm longer than its line
 #      (630, 430 mm), the miters kept, one undo step; Undo restores Small.
@@ -35,7 +36,9 @@ wait-log '^Edit Frame of group Frame 1$' 30
 wait-log '^BUILD parts profile read from .*v1[.]1[.]0' 30
 wait-log '^BUILD profile frame Frame 1: 4 profile[(]s[)] of ' 30
 wait-log '^Preview Profile Frame: not built: The frame.*choose another[.]$' 30
+wait-log '^Panel Profile Frame message: hint: The frame.s profiles are of this component, size and corners: choose another[.]$' 30
 wait-idle 30
+expect-no-log '^Panel Profile Frame message box: error: '
 expect-widget-property input_frame_size currentText Small
 expect-widget-property commandOk enabled false
 expect-no-log '^Preview Profile Frame: .*bodies shown as a preview'

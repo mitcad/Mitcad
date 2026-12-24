@@ -6,7 +6,7 @@
 # top and zoomed in until it fills the view.
 #   0. Without a saved choice the Browser starts with Rows, on Windows,
 #      Linux and macOS alike (mitcad#2144).
-#   1. Rows (Preferences › Display, the limit 33 % by default): a component
+#   1. Rows (Preferences › Browser and Timeline, the limit 33 % by default): a component
 #      renamed to a long name widens the rows and the card so that the name
 #      shows in full (the card as wide as its widest row, more than 260 px).
 #   2. A longer name: the card stops at 33 % of the view and the name is
@@ -35,7 +35,7 @@ expect-ever '^Browser background: rows$'
 
 # 1. Rows, the limit at its default.
 mark
-command tools.preferences.display
+command tools.preferences.browser
 focus-dialog '^(Preferences|Settings)$'
 qt-choice browserBackground 'Rows'
 expect-widget-property browserRowsShare value 33
@@ -69,7 +69,7 @@ expect-near ${elided} 1 0 0
 
 # 3. At most 60 % of the view: the longer name in full.
 mark
-command tools.preferences.display
+command tools.preferences.browser
 focus-dialog '^(Preferences|Settings)$'
 focus-widget browserRowsShare
 invoke-widget browserRowsShare selectAll
@@ -110,7 +110,7 @@ expect-no-log '^Selected: 1 face '
 
 # 5. Card: the width grip, dragged 120 px wider and remembered.
 mark
-command tools.preferences.display
+command tools.preferences.browser
 focus-dialog '^(Preferences|Settings)$'
 qt-choice browserBackground 'Card'
 key Return

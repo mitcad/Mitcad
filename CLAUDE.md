@@ -48,8 +48,10 @@ and [docs/development.md](docs/development.md) before larger changes.
   `ctest`, and on macOS `tools/release-check-macos.sh`: build, no AppKit,
   the full `ctest`, the package).
 - Do not `cd` into subdirectories; use absolute paths and `git -C`.
-- Light checks before handing work in: `cargo fmt` and
-  `cargo clippy -p <crate> --tests` for each changed crate.
+- Before handing work in: `cargo fmt` and the checks that only read text
+  (`tools/light-checks/run-all.sh`). Do not compile a branch first, under
+  any name (clippy, `cargo check`, `-fsyntax-only`): the bundle's check is
+  the one compile and finds every branch's faults at once.
 - Delete nothing with `rm -rf` on variables; use literal paths.
 
 ## Key design constraints

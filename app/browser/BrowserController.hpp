@@ -46,6 +46,7 @@ class FavoriteParametersCard;
 class FindDialog;
 class DocumentHost;
 class ParametersDialog;
+class DependenciesDialog;
 class TimelineWidget;
 struct MaterialTargets;
 struct FaceAppearanceClearing;
@@ -1014,6 +1015,9 @@ private:
   QPointer<OwnSettingsDialog> m_ownSettings; // mitcad#655
   QPointer<PurgeVolumesDialog> m_purgeVolumes; // mitcad#705
   QPointer<FindDialog> m_find;
+  // Dependencies… while it is open: refresh() tells it that the design
+  // changed (mitcad#5799).
+  QPointer<DependenciesDialog> m_dependencies;
   QToolButton* m_findButton = nullptr;
   QString m_loggedFindButton;
   // Replaced by refresh() inside every model command the controller runs
@@ -1164,8 +1168,9 @@ private:
   // BrowserEyeSwipe.cpp, the signals BrowserPanel::eyeSwipeStarted ...): a
   // press on a row's eye toggles it as a click (eyePressed, the undo depth
   // before it remembered); moved past the drag distance, every further row
-  // whose eye the pointer passes is set to the first row's new state, each
-  // through its own eye's commands. Left as they are: rows already so, rows
+  // of its type under the same parent row (mitcad#6255) whose eye the
+  // pointer passes is set to the first row's new state, each through its own
+  // eye's commands. Left as they are: rows already so, rows
   // dimmed by Isolate, rows hidden by an occurrence above, rows that follow
   // Show When (eye_swipe::pass). Outside a command's panel each row changes
   // at once (the view shows it) and the release makes them one undo step

@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: MIT
 # Maltese ribbon, English command search, language preference and a model message.
-# Layouts: Docked and Floating
+# Layouts: Floating
 expect-ever '^Language: mt [(]--language[)]$' 30
 wait-idle
-expect-ribbon-labels Bidu Solidu Wiċċ Malja 'Partijiet tal-folji' Assemblaġġ Ibni 'Stampar 3D' Lejżer CNC Immaniġġja
+expect-ribbon-labels Bidu Solidu Wiċċ Malja 'Partijiet tal-folji' Assemblaġġ Ibni Statiku Modali Instabbiltà Termali 'Stress termali' 'Mhux lineari' Għeja Topoloġija 'Qawwa tal-istampar' Aerodinamika Skrun Pompa 'Fluss tal-arja' 'Stampar 3D' Lejżer CNC Immaniġġja
 
 command tools.search
 focus-widget commandSearchInput

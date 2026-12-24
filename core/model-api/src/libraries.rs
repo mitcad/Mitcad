@@ -137,7 +137,9 @@ pub(crate) trait LibrariesCrateOps<K: Kernel> {
     /// each row's `properties` has the text of each key (`Key` or
     /// `Set/Key`) the component has, stored, from its library or computed.
     fn parts_list_with(&self, keys: &[String]) -> Value;
-    fn bom_list_with(&self, keys: &[String], group_identical: bool) -> Value;
+    /// The `parts_list` query's rows; with `order` each has its
+    /// `order_parts` (mitcad#6166, `order_list.rs`).
+    fn bom_list_with(&self, keys: &[String], group_identical: bool, order: bool) -> Value;
 
     /// The `parts_list` query's structured or parts-only view
     /// (mitcad#1985): each row as the list's, with its `level`, `item`
@@ -145,12 +147,14 @@ pub(crate) trait LibrariesCrateOps<K: Kernel> {
     /// design; 0 for a Reference), `placed`, `bom_structure`, `mass` and
     /// `volume` of one; and the `totals`. With `group_identical` the rows
     /// of equal parts are combined (mitcad#2215), each with the
-    /// `group_names` of the rows it holds, as the list's.
+    /// `group_names` of the rows it holds, as the list's; with `order` each
+    /// row has its `order_parts`, as the list's.
     fn bom_view_with(
         &self,
         keys: &[String],
         view: mitcad_model::BomView,
         group_identical: bool,
+        order: bool,
     ) -> Value;
 
     /// The `library_usage` query (mitcad#418, mitcad#518): the library parts
@@ -363,6 +367,9 @@ impl<K: Kernel> LibrariesCrateOps<K> for Document<K> {
                     "version": library.map(|l| l.version_text()),
                     "config": library.and_then(|l| l.config.clone()),
                     "license": library.map(|l| l.license.clone()),
+                    // The licence as the lists name it (mitcad#6093).
+                    "license_name":
+                        library.map(|l| mitcad_model::library::license_name(&l.license)),
                     "authors": library.map(|l| l.authors.clone()),
                     "url": library.map(|l| mitcad_model::library::shown_url(&l.url)),
                     "supplier": row.supplier,
@@ -424,8 +431,9 @@ impl<K: Kernel> LibrariesCrateOps<K> for Document<K> {
         json!({"rows": rows})
     }
 
-    fn bom_list_with(&self, keys: &[String], group_identical: bool) -> Value {
+    fn bom_list_with(&self, keys: &[String], group_identical: bool, order: bool) -> Value {
         let legacy = self.parts_list_with(keys);
+        let ordered = if order { self.parts_list() } else { Vec::new() };
         let mut rows = Vec::new();
         for row in self.bom_rows(group_identical) {
             let mut value = legacy["rows"]
@@ -515,10 +523,19 @@ impl<K: Kernel> LibrariesCrateOps<K> for Document<K> {
                 }
             }
             add_edit_targets(self, &mut value, &row.owners, keys);
+            if order {
+                value["order_parts"] = super::order_list::order_parts(self, &row.needs, &ordered);
+            }
             rows.push(value);
         }
         // Purchased hardware has no shape and must not be geometry-grouped.
-        rows.extend(purchased_hardware(&legacy));
+        rows.extend(purchased_hardware(&legacy).into_iter().map(|row| {
+            if order {
+                super::order_list::with_order_part(row)
+            } else {
+                row
+            }
+        }));
         json!({"rows": rows, "group_identical": group_identical})
     }
 
@@ -527,8 +544,10 @@ impl<K: Kernel> LibrariesCrateOps<K> for Document<K> {
         keys: &[String],
         view: mitcad_model::BomView,
         group_identical: bool,
+        order: bool,
     ) -> Value {
         let legacy = self.parts_list_with(keys);
+        let ordered = if order { self.parts_list() } else { Vec::new() };
         let list = self.bom_view_grouped(view, group_identical);
         // A grouped row's members by name, as the list's tooltips have them
         // (mitcad#2215).
@@ -606,6 +625,9 @@ impl<K: Kernel> LibrariesCrateOps<K> for Document<K> {
                 }
             }
             add_edit_targets(self, &mut value, &owners, keys);
+            if order {
+                value["order_parts"] = super::order_list::order_parts(self, &row.needs, &ordered);
+            }
             rows.push(value);
         }
         let mut quantity: usize = list.rows.iter().map(|r| r.quantity).sum();
@@ -624,6 +646,9 @@ impl<K: Kernel> LibrariesCrateOps<K> for Document<K> {
             row["item"] = json!(number.to_string());
             row["placed"] = row["quantity"].clone();
             quantity += row["quantity"].as_u64().unwrap_or(0) as usize;
+            if order {
+                row = super::order_list::with_order_part(row);
+            }
             rows.push(row);
         }
         let view = match view {
@@ -875,7 +900,11 @@ pub(crate) fn installed_libraries_json<K: Kernel>(doc: &Document<K>) -> Result<V
                 })
                 .collect();
             json!({"id": library.id, "name": library.name, "url": library.url,
-                   "rev": library.rev, "label": library.label, "components": components})
+                   "rev": library.rev, "label": library.label, "license": library.license,
+                   // Who gets it from MitCad Cloud (mitcad#6093): null when
+                   // not known.
+                   "access": (!library.access.is_empty()).then_some(&library.access),
+                   "components": components})
         })
         .collect();
     Ok(json!({"libraries": libraries}))

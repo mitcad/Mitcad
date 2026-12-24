@@ -1,0 +1,37 @@
+# SPDX-License-Identifier: MIT
+[package]
+name = "mitcad-fea"
+description = "Finite element analysis of solid bodies (mitcad#1335): quadratic tetrahedra, supports, loads, sparse assembly, direct and iterative linear solvers, linear static results"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lib]
+name = "mitcad_fea"
+
+# Below the model, beside the mesher (mitcad#1335, section 5): no OCCT, no
+# kernel, no model types. Meshes come in as plain data.
+[dependencies]
+mitcad-vec3 = { path = "../vec3" }
+# The sparse direct factorisation (mitcad#3331): faer (MIT), without its
+# threads, random numbers and file formats.
+faer = { version = "0.24.4", default-features = false, features = ["std", "sparse-linalg"] }
+# The voxel grid of topology optimisation, shared with the airflow solver
+# (mitcad#6076).
+mitcad-voxel = { path = "../voxel" }
+# The GPU backend (mitcad#3282): wgpu's compute shaders over Vulkan, Metal
+# and DX12, opened by the crate the solvers share (mitcad#6076).
+mitcad-gpu = { path = "../gpu", optional = true }
+
+[dev-dependencies]
+# The GPU backend's kernels parsed and validated without a GPU (wgpu's own
+# shader compiler, MIT OR Apache-2.0, already a dependency of wgpu).
+naga = { version = "30.0.2", features = ["wgsl-in"] }
+
+[features]
+# The GPU backend is built by default; without it (`--no-default-features`)
+# every solve runs on the CPU.
+default = ["gpu"]
+gpu = ["dep:mitcad-gpu"]

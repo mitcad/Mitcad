@@ -8,15 +8,17 @@
 # context and is read back into the window (mitcad#2292), a window made
 # larger kept the old picture size with black margins beside it, one made
 # smaller cut it off, and the picks stayed at the old size, away from what
-# the view showed, until MitCad was started again. Two runs, each with an
-# empty design and its origin shown:
-#   egl  Qt's own EGL context (X11 with Qt's EGL integration, the default),
-#        which OCCT draws with;
+# the view showed, until MitCad was started again. Two runs, each a test
+# of its own (UI_RESIZE_RUN), with an empty design and its origin shown:
 #   glx  X11 with GLX (QT_XCB_GL_INTEGRATION=xcb_glx, the start-up's
-#        fallback), the view in its own EGL context.
-# Each run makes the window larger, smaller, as large as the screen (what a
-# maximize does: Xvfb has no window manager to maximize it) and its first
-# size again, and checks after each:
+#        fallback), the view in its own EGL context, in the Floating layout,
+#        as in the report's session log: this test;
+#   egl  Qt's own EGL context (X11 with Qt's EGL integration, the default),
+#        which OCCT draws with, in the Docked layout:
+#        tools/ui-view-resize-egl-test.sh (mitcad#6063).
+# Each run makes the window smaller, as large as the screen (what a
+# maximize does: Xvfb has no window manager to maximize it), its first
+# size again and larger (with the two designs, below), and checks after each:
 #   - "View size:" logs the view's size in device pixels as the size OCCT
 #     draws and picks at (and the frame read back, with GLX), and no
 #     "3D view: drawn at ..." warning says they differ;
@@ -34,15 +36,14 @@
 # window made smaller with both open, and the tabs switched twice. A view
 # hidden in its tab follows the window when it is shown again: after each
 # step the shown view's sizes, the origin's place against that design's own
-# last one, the edges drawn and a pick of the XY plane. The GLX run does
-# the two designs once more in the Floating layout, the one the report's
-# session log shows, where the view fills the window under the floating
-# panels (in both layouts the tabs are in the top bar's title row, so a
-# tab switch alone does not resize the view). The UI tests start new
+# last one, the edges drawn and a pick of the XY plane. (In both layouts
+# the tabs are in the top bar's title row, so a tab switch alone does not
+# resize the view; in the Floating one the view fills the window under the
+# floating panels.) The UI tests start new
 # designs with their origin hidden (MITCAD_NEW_DESIGN_VIEW=0): the test
 # shows each design's origin by its light bulb.
-# Each start ends with the sequence of GitHub mitcad/Mitcad#1124's report
-# (mitcad#3343), twice: Recompute All, Preferences opened and dismissed, the
+# Each run ends with the sequence of GitHub mitcad/Mitcad#1124's report
+# (mitcad#3343), with GLX twice: Recompute All, Preferences opened and dismissed, the
 # view repainted by pans (pans alone before, the control), then the view's
 # edges drawn and a pick of the XY plane. With GLX the painted frame must
 # not change while the view's own EGL context is current (no "3D view: the
@@ -64,13 +65,12 @@ unset MITCAD_GRAPHICS_FALLBACK MITCAD_GRAPHICS_RESTARTS MITCAD_GRAPHICS_TRIED QT
 # The origin's places where a click picks them (MainWindow::logDatumPlaces).
 export MITCAD_LOG_PICKS=1
 
-# stats x y width height: ui-image-stats.py's counts of a screen region as
-# "pixels dark".
+# stats x y width height: ui-image-stats.py's counts of a region of the
+# screen dump (expect_edges_drawn takes one for its regions) as "pixels dark".
 stats() {
   local json
-  xwd -root -silent > "$work/screen.xwd" || ui_fail 'no screen dump'
   json=$(python3 "$stats_tool" "$work/screen.xwd" "$1" "$2" "$3" "$4") || ui_fail 'no image statistics'
-  python3 -c 'import json, sys; s = json.load(sys.stdin); print(s["pixels"], s["dark"])' <<< "$json"
+  sed -n 's/.*"pixels": \([0-9]*\),.*"dark": \([0-9]*\),.*/\1 \2/p' <<< "$json"
 }
 
 # view_area: the last "View area x y w h" (window coordinates, logical pixels).
@@ -146,6 +146,7 @@ expect_origin() {
 # black where its middle is not (a picture of the old size left margins).
 expect_edges_drawn() {
   local x0 y0 x1 y1 pixels dark mpixels mdark band bx0 by0 bx1 by1 name
+  xwd -root -silent > "$work/screen.xwd" || ui_fail 'no screen dump'
   read -r x0 y0 <<< "$(ui_view_at 40 40)"
   read -r x1 y1 <<< "$(ui_view_at 60 60)"
   read -r mpixels mdark <<< "$(stats "$x0" "$y0" $((x1 - x0)) $((y1 - y0)))"
@@ -330,10 +331,10 @@ preferences_dismissed() {
   ui_fail "$1: Preferences is still shown after Escape"
 }
 
-# preferences_repaints run: the sequence of GitHub mitcad/Mitcad#1124's
+# preferences_repaints run times: the sequence of GitHub mitcad/Mitcad#1124's
 # report (mitcad#3343): Recompute All (the model's recompute), Preferences
 # opened and dismissed, the view repainted by a pan there and back (also
-# the plain repaints without a dialog, the control), twice. With GLX each
+# the plain repaints without a dialog, the control), that many times. With GLX each
 # frame switches to the view's own EGL context and back to Qt's; a session
 # ended in the driver as Qt's context was made current again after the
 # frame, where Qt deleted the texture of the painted frame that had changed
@@ -342,7 +343,7 @@ preferences_dismissed() {
 # XY plane where it shows it.
 preferences_repaints() {
   local i
-  for i in 1 2; do
+  for i in $(seq 1 "$2"); do
     ui_mark
     ui_step "$1: pan (control, $i)" ui_view_drag 2 50 50 45 55
     ui_step "$1: pan back (control, $i)" ui_view_drag 2 45 55 50 50
@@ -372,10 +373,12 @@ preferences_repaints() {
   echo "ok   $1: recompute, Preferences and repaints without a frame changed in the view's own context"
 }
 
-# run name: one start, the window resized and checked.
+# run name layout times: one start in that layout, the window resized and
+# checked, preferences_repaints that many times.
 run() {
   local width height screen_width screen_height larger_width larger_height
-  ui_start_app --no-mcp
+  [ "$2" = docked ] && ui_icons_only
+  ui_start_app --no-mcp "--chrome=$2"
   if [ "$1" = glx ]; then
     ui_expect_log '3D view: drawn in its own EGL context and read back into the window' \
       "$1: the view draws in its own EGL context"
@@ -394,51 +397,33 @@ run() {
   read -r screen_width screen_height <<< "$(xdotool getdisplaygeometry)"
   larger_width=$((width + 300 * UI_SCALE > screen_width - 40 * UI_SCALE ? screen_width - 40 * UI_SCALE : width + 300 * UI_SCALE))
   larger_height=$((height + 150 * UI_SCALE > screen_height - 40 * UI_SCALE ? screen_height - 40 * UI_SCALE : height + 150 * UI_SCALE))
-  resize_to "$1" "larger" "$larger_width" "$larger_height" grown
-  pick_xy "$1" "larger"
   resize_to "$1" "smaller" $((900 * UI_SCALE)) $((680 * UI_SCALE))
   pick_xy "$1" "smaller"
   resize_to "$1" "as large as the screen" "$screen_width" "$screen_height" grown
   pick_xy "$1" "as large as the screen"
   resize_to "$1" "its first size again" "$width" "$height"
   pick_xy "$1" "its first size again"
+  # (Made larger with one design open: two_tabs' first step.)
   two_tabs "$1" "$larger_width" "$larger_height"
-  preferences_repaints "$1"
+  preferences_repaints "$1" "$3"
   grep -q '^3D view: no graphics: ' "$UI_LOG" && ui_fail "$1: the view logged a graphics failure"
-  ui_stop_app
-}
-
-# floating_tabs name: the two designs again in the Floating layout, the
-# default one the report's session log shows (GitHub mitcad/Mitcad#672):
-# the view fills the window under the floating panels, the designs' tabs
-# in the top bar's title row.
-floating_tabs() {
-  local screen_width screen_height
-  ui_start_app --no-mcp --chrome=floating
-  [ "$1" = glx ] && ui_expect_log '3D view: drawn in its own EGL context and read back into the window' \
-    "$1 floating: the view draws in its own EGL context"
-  ui_expect_log 'View size: ' "$1 floating: the view drew its first frame"
-  ui_show_origin
-  ui_sync
-  read -r screen_width screen_height <<< "$(xdotool getdisplaygeometry)"
-  two_tabs "$1 floating" \
-    $((WIDTH + 300 * UI_SCALE > screen_width - 40 * UI_SCALE ? screen_width - 40 * UI_SCALE : WIDTH + 300 * UI_SCALE)) \
-    $((HEIGHT + 150 * UI_SCALE > screen_height - 40 * UI_SCALE ? screen_height - 40 * UI_SCALE : HEIGHT + 150 * UI_SCALE))
-  preferences_repaints "$1 floating"
-  grep -q '^3D view: no graphics: ' "$UI_LOG" && ui_fail "$1 floating: the view logged a graphics failure"
   ui_stop_app
 }
 
 ui_start_display
 
-echo '--- egl: X11 with Qt'"'"'s EGL context, which OCCT draws with'
-run egl
-
-echo '--- glx: X11 with GLX, the 3D view in its own EGL context, read back'
-export QT_XCB_GL_INTEGRATION=xcb_glx
-run glx
-echo '--- glx, Floating: two designs in the title row'"'"'s tabs, as in the report'
-floating_tabs glx
-unset QT_XCB_GL_INTEGRATION
-
-ui_finish '3D view and picks follow a resized window, also in two design tabs, with Qt'"'"'s EGL context and the view'"'"'s own'
+case "${UI_RESIZE_RUN:-glx}" in
+glx)
+  echo '--- glx: X11 with GLX, the 3D view in its own EGL context, read back, Floating'
+  export QT_XCB_GL_INTEGRATION=xcb_glx
+  run glx floating 2
+  unset QT_XCB_GL_INTEGRATION
+  ui_finish '3D view and picks follow a resized window, also in two design tabs, with the view in its own EGL context'
+  ;;
+egl)
+  echo '--- egl: X11 with Qt'"'"'s EGL context, which OCCT draws with, Docked'
+  run egl docked 1
+  ui_finish '3D view and picks follow a resized window, also in two design tabs, with Qt'"'"'s EGL context'
+  ;;
+*) ui_fail "no such run: $UI_RESIZE_RUN" ;;
+esac

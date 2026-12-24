@@ -22,4 +22,16 @@ if(Python3_Interpreter_FOUND)
            COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_CURRENT_SOURCE_DIR}/split-guide.py" --self-test)
   set_tests_properties(repo.guide-size repo.guide-size-self-test repo.guide-split-self-test
                        PROPERTIES ENVIRONMENT "PYTHONDONTWRITEBYTECODE=1")
+  # The three texts about the preference Ground first component (its
+  # tooltip, its row in the preferences table and the components page) say
+  # the same (mitcad#6289). The files it reads are declared for check-all's
+  # fingerprint.
+  add_test(NAME repo.guide-ground-first
+           COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_CURRENT_SOURCE_DIR}/check-ground-first-texts.py")
+  set_tests_properties(repo.guide-ground-first PROPERTIES ENVIRONMENT "PYTHONDONTWRITEBYTECODE=1" REQUIRED_FILES
+                       "${PROJECT_SOURCE_DIR}/app/view/ViewController.cpp;${PROJECT_SOURCE_DIR}/docs/user-guide/preferences-and-diagnostics.md;${PROJECT_SOURCE_DIR}/docs/user-guide/components-and-assemblies.md")
+  # It fails on the older words of each text, and passes the right ones.
+  add_test(NAME repo.guide-ground-first-self-test
+           COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_CURRENT_SOURCE_DIR}/check-ground-first-texts.py" --self-test)
+  set_tests_properties(repo.guide-ground-first-self-test PROPERTIES ENVIRONMENT "PYTHONDONTWRITEBYTECODE=1")
 endif()

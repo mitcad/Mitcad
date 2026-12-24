@@ -1,0 +1,6 @@
+[
+  {"comment":"SPDX-License-Identifier: MIT"},
+  {"comment":"Insert Component without a wait before its dialog (mitcad#6373), tools/ui-scripts/insert-component-wait.mitcad-ui: the open design, an empty active component."},
+  {"cmd":"create_component","name":"Component1"},
+  {"expect":{"bodies":0}}
+]

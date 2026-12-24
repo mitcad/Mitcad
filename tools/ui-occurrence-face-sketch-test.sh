@@ -170,7 +170,7 @@ sketch_on_face() {
   ui_crashed && ui_fail "the application crashed"
 }
 
-# Box:1 (O1, C1): Sketch1 (F1) 30 x 20, Extrude1 (F2) 10 up: Body1 (F2.b0),
+# Box:1 (O1, C1): Sketch1 (F1) 30 x 20, Extrude1 (F2) 10 up: the body Box (F2.b0),
 # placed by the turn and the move. The root's sketches may lie on Box's
 # faces (mitcad#220). The root's Sketch2 (F3): a cross of two 120 mm lines
 # on the origin's XZ plane through the origin, for the last part (the

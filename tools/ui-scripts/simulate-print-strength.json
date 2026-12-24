@@ -1,0 +1,22 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT. The Simulate workspace's print strength studies' UI test (mitcad#5986, tools/ui-simulate-print-strength-test.sh): a 100 x 20 x 10 block (Box1, F1) with its own print settings and a printing material with its values along and across the layers, and one without those across them."},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": {"type": "origin", "plane": "xy"},
+    "corner": [0, 0], "length": 100, "width": 20, "height": 10, "operation": "new_body"}},
+  {"cmd": "create_material", "id": "printed_test", "name": "Printed test", "density": 1.27, "class": "plastic",
+    "properties": {"youngs_modulus": 2000, "youngs_modulus_z": 1800, "poissons_ratio": 0.35,
+                   "tensile_strength": 50, "tensile_strength_z": 29.4}},
+  {"cmd": "create_material", "id": "plain_filament", "name": "Plain filament", "density": 1.24, "class": "plastic",
+    "properties": {"youngs_modulus": 3500, "poissons_ratio": 0.36, "tensile_strength": 60}},
+  {"cmd": "set_property", "owner": "F1.b0", "set": "Print Process", "key": "layer_height", "value": 0.2},
+  {"cmd": "set_property", "owner": "F1.b0", "set": "Print Process", "key": "extrusion_width", "value": 0.45},
+  {"cmd": "set_property", "owner": "F1.b0", "set": "Print Process", "key": "perimeters", "value": 2},
+  {"cmd": "set_property", "owner": "F1.b0", "set": "Print Process", "key": "top_solid_layers", "value": 4},
+  {"cmd": "set_property", "owner": "F1.b0", "set": "Print Process", "key": "bottom_solid_layers", "value": 3},
+  {"cmd": "set_property", "owner": "F1.b0", "set": "Print Process", "key": "fill_density", "value": 20},
+  {"cmd": "set_property", "owner": "F1.b0", "set": "Print Process", "key": "fill_pattern", "value": "gyroid"},
+  {"cmd": "set_property", "owner": "F1.b0", "set": "Print Process", "key": "external_perimeter_speed", "value": 30},
+  {"cmd": "set_property", "owner": "F1.b0", "set": "Print Process", "key": "perimeter_speed", "value": 60},
+  {"cmd": "set_property", "owner": "F1.b0", "set": "Print Process", "key": "infill_speed", "value": 80},
+  {"cmd": "set_property", "owner": "F1.b0", "set": "Print Process", "key": "solid_infill_speed", "value": 40},
+  {"expect": {"bodies": 1}}
+]

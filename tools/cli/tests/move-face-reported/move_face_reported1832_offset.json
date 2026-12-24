@@ -1,0 +1,18 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT. GitHub mitcad/Mitcad#1832 (mitcad#5838, mitcad#5843), the reporter's design as in move_face_reported1832_move.json, with its MoveFace1 (F18) suppressed: the block's end offset by Offset Face 3.95 mm out of the material, along its normal (2 degrees off +y), past the arc's tangent edge with the flat base, as the reporter did. The offset of the body kept the block's foot on the arc's surface carried on past its edge (refused since mitcad#5838); now the block is trimmed by the body (mitcad#5843) and meets the flat base."},
+  {"cmd": "suppress_feature", "uid": "F18"},
+  {"expect": {"bodies": 1, "body": "Body1", "keep": "plain"}},
+  {"expect": {"query": {"query": "section", "plane": {"origin": [0, 0, 1.1005841211670706], "normal": [0, 0, 1]}}, "at": "area", "keep": "low_section"}},
+  {"comment": "Committed: one body grown by the block between its end as it was and as it is (39.881817 = the region above the arc and the base, 41.787307, less the notch carried along with the end, 1.905490; the end moves 3.952407 along y), no step face under the offset end, and the section just above the flat base grown by the block's foot there (8.616807)."},
+  {"cmd": "add_feature", "uid": "F19", "def": {"type": "offset_face", "body": "F2.b0",
+    "faces": ["F4:side(c11[c18,c14])"], "distance": 3.95}},
+  {"expect": {"feature": "F19", "status": "ok"}},
+  {"expect": {"bodies": 1, "body": "Body1", "volume_kept": "plain", "added": 39.88181726808225, "tolerance": 1e-5,
+    "explain": [{"query": "feature", "uid": "F19"}]}},
+  {"expect": {"body": "Body1", "has_face": "F4:side(c11[c18,c14])"}},
+  {"expect": {"body": "Body1", "no_face": "F19:step(F4:side(c11[c18,c14]))"}},
+  {"expect": {"query": {"query": "section", "plane": {"origin": [0, 0, 1.1005841211670706], "normal": [0, 0, 1]}}, "at": "area", "value_kept": "low_section", "added": 8.616807359984954, "tolerance": 1e-5}},
+  {"cmd": "recompute"},
+  {"expect": {"feature": "F19", "status": "ok"}},
+  {"expect": {"bodies": 1, "body": "Body1", "volume_kept": "plain", "added": 39.88181726808225, "tolerance": 1e-5}}
+]

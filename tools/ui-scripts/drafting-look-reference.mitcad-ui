@@ -2,7 +2,7 @@
 # The 3D side's panels and dialogs as references for the look review of
 # 2D drafting (mitcad#5347), on drawing-blank-sheet.json (a 40 x 30 x 20
 # block and Drawing1 with a base view): the design's window, Extrude's
-# command panel, Preferences › Display, the Sheet dialog, the drawing with
+# command panel, Preferences › Drawings, the Sheet dialog, the drawing with
 # its view's panel. Pictures by `look` steps only (MITCAD_TEST_LOOK_DIR,
 # tools/ui-windows-drafting-look-test.ps1).
 # Run by tools/ui-windows-drafting-look-reference-test.ps1 (Windows).
@@ -19,8 +19,8 @@ look-picture ref-extrude-panel
 button '^Cancel$'
 wait-idle
 
-# Preferences › Display.
-command tools.preferences.display
+# Preferences › Drawings (the picture keeps its name).
+command tools.preferences.drawings
 focus-dialog '^(Preferences|Settings)$'
 wait-idle
 look-picture ref-preferences-display dialog

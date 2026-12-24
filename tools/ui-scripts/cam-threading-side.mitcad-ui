@@ -1,0 +1,85 @@
+# SPDX-License-Identifier: MIT
+# Threading's Size follows its Side (mitcad#6312, app/COMMANDS.md "Turn
+# Threading from the thread table and the picked face"), the input script of
+# tools/ui-cam-threading-side-test.sh, on
+# tools/ui-scripts/cam-threading-side.json (a tube on a lathe, and Saved
+# thread, a Threading in the bore saved with the outside thread R 1/2):
+#
+#   1. A new Threading, Side Bore, then ISO Taper Pipe Threads (R, Rc): Size
+#      starts at Rc 1/16 and lists no R size; Rc 1/2 chosen; Side Outside
+#      makes it R 1/2, lists no Rc size and fills the outside X1; the
+#      standard chosen again outside starts at R 1/16; R 1/2 chosen, Side
+#      Bore makes it Rc 1/2; OK saves it;
+#   2. Saved thread edited: Size shows its R 1/2 and lists it between the Rc
+#      sizes; Side to Outside and back makes it Rc 1/2, the saved one still
+#      listed; OK saves Rc 1/2.
+wait-idle
+command view.fit
+wait-idle
+
+mark
+workspace MAKE
+click-logged '^Ribbon tab MAKE_CNC at '
+wait-log '^Ribbon tab shown: MAKE_CNC$'
+
+# 1. The reported case.
+mark
+command make.cam_turn_thread
+wait-log '^Command Threading started'
+qt-choice input_side 'Bore'
+wait-log '^Threading: Side = Bore$'
+wait-idle
+mark
+qt-choice input_thread_standard 'ISO Taper Pipe Threads (R, Rc)'
+wait-log '^CAM thread from the library Rc 1/16: '
+wait-log '^Panel Threading options thread_size: Rc 1/16( [|] Rc [0-9 /]+)+$'
+expect-choice-text thread_size '^Rc 1/16$'
+mark
+qt-choice input_thread_size 'Rc 1/2'
+wait-log '^CAM thread from the library Rc 1/2: Z 0 mm to -8[.]2 mm, X1 18[.]63[0-9]* mm, X2 auto, pitch 1[.]8143 mm$'
+# The same size outside, its X1 the outside thread's small end.
+mark
+qt-choice input_side 'Outside'
+wait-log '^CAM thread from the library R 1/2: Z 0 mm to -8[.]2 mm, X1 20[.]44[0-9]* mm, X2 auto, pitch 1[.]8143 mm$'
+wait-log '^Panel Threading options thread_size: R 1/16( [|] R [0-9 /]+)+$'
+expect-choice-text thread_size '^R 1/2$'
+# Outside, the standard starts at the outside thread.
+mark
+qt-choice input_thread_standard 'None'
+wait-idle
+mark
+qt-choice input_thread_standard 'ISO Taper Pipe Threads (R, Rc)'
+wait-log '^CAM thread from the library R 1/16: '
+expect-choice-text thread_size '^R 1/16$'
+mark
+qt-choice input_thread_size 'R 1/2'
+wait-log '^CAM thread from the library R 1/2: '
+mark
+qt-choice input_side 'Bore'
+wait-log '^CAM thread from the library Rc 1/2: Z 0 mm to -8[.]2 mm, X1 18[.]63[0-9]* mm, X2 auto, pitch 1[.]8143 mm$'
+expect-choice-text thread_size '^Rc 1/2$'
+mark
+key Return
+wait-log '^CAM operation added: Threading [0-9]+ to Setup 1$'
+expect-model-text '{"query":"cam_operations","setup":1}' 'operations.1.kind.side' '^inside$'
+expect-model-text '{"query":"cam_operations","setup":1}' 'operations.1.kind.thread.designation' '^Rc 1/2$'
+
+# 2. An operation saved with the other side's designation.
+mark
+dblclick-logged '^Browser Root/CAM/Setup 1/Saved thread at '
+wait-log '^Editing CAM operation Saved thread with Threading$'
+wait-log '^Panel Threading options thread_size: Rc 1/16 .*[|] Rc 3/8 [|] R 1/2 [|] Rc 1/2 [|] Rc 3/4 '
+expect-choice-text thread_size '^R 1/2$'
+mark
+qt-choice input_side 'Outside'
+wait-log '^Panel Threading options thread_size: R 1/16( [|] R [0-9 /]+)+$'
+expect-choice-text thread_size '^R 1/2$'
+mark
+qt-choice input_side 'Bore'
+wait-log '^Panel Threading options thread_size: Rc 1/16 .*[|] Rc 3/8 [|] R 1/2 [|] Rc 1/2 [|] Rc 3/4 '
+expect-choice-text thread_size '^Rc 1/2$'
+mark
+key Return
+wait-log '^CAM operation edited: Saved thread in Setup 1$'
+expect-model-text '{"query":"cam_operations","setup":1}' 'operations.0.kind.thread.designation' '^Rc 1/2$'
+expect-never 'TestDriver: FAIL|CAM operation refused|CAM thread not in the library'

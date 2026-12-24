@@ -182,6 +182,7 @@ fn passive(class: &str) -> bool {
                 | "moCosmeticThread_c"
                 | "moSketchBitmap_c"
                 | "mo3DProfileFeature_c"
+                | archive::REFERENCE_GEOMETRY
                 | "moDimText_c"
                 | "moFavoriteHandle_c"
                 | "moDerivedCosmeticThread_c"
@@ -199,6 +200,8 @@ fn other_kind(class: &str) -> &'static str {
         "moCirPattern_c" => "circular pattern",
         "moMirrorPattern_c" | "moMirrorSolid_c" => "mirror",
         "moDraft_c" => "draft",
+        "moPLine_c" => "split line",
+        "moRib_c" => "rib",
         "moBaseBody_c" => "imported body",
         "moSweep_c" | "moSweepCut_c" => "sweep",
         "moBlend_c" | "moBlendCut_c" => "loft",
@@ -211,6 +214,8 @@ fn other_kind(class: &str) -> &'static str {
             "body operation"
         }
         "moSavedExtBody_c" => "body of another part",
+        // A sketched bend of sheet metal (mitcad#5923).
+        "moSM3dBend_c" => "sketched bend",
         _ => "other feature",
     }
 }
@@ -281,9 +286,10 @@ fn sketch_detail(name: &str, s: &Sketch, frame: &sketch::Frame) -> Value {
             if s.construction.get(i) == Some(&true) {
                 curve["isConstruction"] = json!(true);
             }
-            // A plane's or axis's line projected into the sketch: a
+            // A plane's or axis's line projected into the sketch, or a curve
+            // converted from a model edge or another sketch's curve: a
             // reference curve, which stays where its reference is
-            // (mitcad#5448).
+            // (mitcad#5448, mitcad#5533).
             if s.projected.get(i) == Some(&true) {
                 curve["isReference"] = json!(true);
             }
@@ -692,6 +698,17 @@ fn own_body(feature: u32, earlier: &[u32], bodies: &[StoredBody]) -> bool {
         && mine.iter().all(|b| !earlier.iter().any(|&e| names(b, e)))
 }
 
+/// An addition that joins the bodies before it makes a body of its own
+/// where it touches none of them: so the file does, and a later addition
+/// that touches both makes them one *(NIST's FTC 6: a ball turned above
+/// the plate, then a rod from the plate up to the ball)*. Which of the two
+/// it is only the replay sees (`_join_or_new_body`).
+fn body_of_its_own_apart(detail: &mut Value) {
+    if detail["operation"] == "JoinFeatureOperation" {
+        detail["_join_or_new_body"] = json!(true);
+    }
+}
+
 /// An extrusion's end condition: blind.
 const BLIND: u16 = 0;
 /// Through all.
@@ -983,6 +1000,20 @@ pub(super) fn end_condition(
         .filter(|&q| class_tag(d, q) && zero(q - 12, q - 2))
         .find_map(matches)
         .or_else(|| range.clone().find_map(matches))
+}
+
+/// Whether the end condition at `at` ([`end_condition`]'s place) is blind
+/// on both sides of the sketch: its byte 2 is 0 (1 on an extrusion with one
+/// direction) and the types of its first (u16 at 16) and its second side
+/// (u32 at 20) are blind *(NIST's FTC 6 and CTC 2: their one extrusion each
+/// with a `D1` and a `D2`, its two end faces stored that far from its
+/// sketch on either side; 727 parts, these among them: byte 2 is 0 on 5
+/// of the 9 blind extrusions with both dimensions, and also on 74 with a
+/// `D1` alone, so the second side needs its `D2`)*.
+fn blind_both_ways(d: &[u8], at: usize) -> bool {
+    d.get(at + 2) == Some(&0)
+        && archive::u16_at(d, at + 16) == Some(BLIND)
+        && archive::u32_at(d, at + 20) == Some(u32::from(BLIND))
 }
 
 /// The first object in `d[start..end]` laid out as an end condition (a
@@ -1493,11 +1524,15 @@ struct SketchArc {
     radius: f64,
 }
 
-/// The arcs and circles of a sketch in model coordinates.
+/// The arcs and circles of a sketch in model coordinates; not those
+/// converted from model edges or other sketches' curves, which lie on the
+/// edges the sketch's own cut did not make (mitcad#5533).
 fn sketch_arcs(s: &Sketch, frame: &sketch::Frame) -> Vec<SketchArc> {
     s.curves
         .iter()
-        .filter_map(|c| {
+        .enumerate()
+        .filter(|(k, _)| s.converted.get(*k) != Some(&true))
+        .filter_map(|(_, c)| {
             let (centre, on) = match *c {
                 Curve::Arc { start, center, .. } => (center, start),
                 Curve::Circle { center, seam } => (center, seam),
@@ -1516,7 +1551,8 @@ fn sketch_arcs(s: &Sketch, frame: &sketch::Frame) -> Vec<SketchArc> {
         .collect()
 }
 
-/// The lines of a sketch in model coordinates, with its normal.
+/// The lines of a sketch in model coordinates, with its normal; not those
+/// converted from model edges or other sketches' curves (mitcad#5533).
 fn sketch_lines(s: &Sketch, frame: &sketch::Frame) -> Vec<super::edges::SketchLine> {
     let at = |p: usize| -> Option<[f64; 3]> {
         let q = s.points.get(p)?;
@@ -1526,7 +1562,9 @@ fn sketch_lines(s: &Sketch, frame: &sketch::Frame) -> Vec<super::edges::SketchLi
     };
     s.curves
         .iter()
-        .filter_map(|c| match *c {
+        .enumerate()
+        .filter(|(k, _)| s.converted.get(*k) != Some(&true))
+        .filter_map(|(_, c)| match *c {
             Curve::Line { start, end } => Some(super::edges::SketchLine {
                 start: at(start)?,
                 end: at(end)?,
@@ -2560,9 +2598,14 @@ fn standalone_points(s: &Sketch) -> impl Iterator<Item = &sketch::Point> {
 /// depth. One that changed nothing in the stored bodies (`failed`: it
 /// failed in the file, no hole of its sizes there, or it is suppressed
 /// there) has no hole to place it by: its centres are the sketch's own
-/// points, those no curve of it uses (mitcad#2929).
+/// points, those no curve of it uses (mitcad#2929). A through hole (its
+/// depth a `Thru …` size) has no drill point, and is as deep as it was cut
+/// (`cut`, [`archive::hole_depths`]) where that is more than its size: the
+/// size of one that leaves by a round face is the depth where its axis
+/// meets it, short of the rest of the hole's rim (mitcad#2930).
 fn hole_detail(
     params: &[(String, f64)],
+    cut: Option<&[f64]>,
     placement: Option<(&Sketch, &sketch::Frame)>,
     cylinders: &[Cylinder],
     own: Option<u32>,
@@ -2628,9 +2671,24 @@ fn hole_detail(
         .filter(|v| *v > 0.0)
         .ok_or("its diameter was not read")?;
     d["holeDiameter"] = length(diameter);
+    let through = ["Thru Hole Depth", "Thru Tap Drill Depth"]
+        .iter()
+        .any(|name| depth.is_some() && get(name) == depth);
     if let Some(tip) = get("Drill Angle").filter(|v| *v > 0.0) {
         d["tipAngle"] = angle(tip);
+    } else if through {
+        d["tipAngle"] = angle(std::f64::consts::PI);
     }
+    let depth = match (depth, cut.filter(|_| through)) {
+        (Some(size), Some(cut)) => {
+            // (One depth for all its points: the deepest, where they agree
+            // within the import's tolerance.)
+            let most = cut.iter().copied().fold(size, f64::max);
+            let least = cut.iter().copied().fold(f64::INFINITY, f64::min);
+            Some(if most - least <= 1e-5 { most } else { size })
+        }
+        (depth, _) => depth,
+    };
     d["extentDefinition"] = match depth.filter(|v| *v > 0.0) {
         Some(v) => json!({"_type": "DistanceExtentDefinition", "distance": length(v)}),
         None => json!({"_type": "ThroughAllExtentDefinition"}),
@@ -2990,6 +3048,9 @@ pub fn design_with(stream: &[u8], label: &str, stored: &StoredFaces) -> Design {
     let mut sheet_node: Option<usize> = None;
     // The contour sheet a base flange made, for its edge flanges.
     let mut sheet_base: Option<super::sheet::Base> = None;
+    // The plate a base flange of a closed profile made, for its sketched
+    // bends (mitcad#6212).
+    let mut sheet_plate: Option<super::sheet::Plate> = None;
     // The sheet's thickness (m) its base flange (a plate or a contour)
     // made, for an extrusion whose depth is linked to it (`linked_depth`).
     let mut sheet_thickness: Option<f64> = None;
@@ -2999,6 +3060,8 @@ pub fn design_with(stream: &[u8], label: &str, stored: &StoredFaces) -> Design {
     // The sketches read by their feature ids (timeline index, name, the
     // sketch), and the helices' and composite curves' paths: for sweeps.
     let mut sketches_by_id: Vec<(u32, i64, String, Sketch)> = Vec::new();
+    // Where each of them lies.
+    let mut sketch_frames: Vec<sketch::Frame> = Vec::new();
     // Each sketch read with its plane: its timeline index, its span (from
     // its node's name to the next item) and its feature id, where a first
     // use of it keeps the regions or contours it takes (`contours`,
@@ -3170,8 +3233,13 @@ pub fn design_with(stream: &[u8], label: &str, stored: &StoredFaces) -> Design {
             // corpus: four parts' suppressed tapped and countersunk holes,
             // left out of the history before)*.
             let suppressed_here = suppressed_ids.contains(&node.id);
+            let cut = archive::hole_depths(stream, node.end, data_end);
+            if std::env::var_os("MITCAD_IMPORT_TRACE").is_some() {
+                eprintln!("sldprt: {} cut to {cut:?} at its points", node.name);
+            }
             let detail = hole_detail(
                 &params,
+                cut.as_deref(),
                 placement.as_ref().map(|(s, f)| (s, f)),
                 &stored.cylinders,
                 Some(node.id).filter(|&i| i != u32::MAX),
@@ -3438,6 +3506,7 @@ pub fn design_with(stream: &[u8], label: &str, stored: &StoredFaces) -> Design {
                     }
                     if let Some(id) = archive::u32_at(stream, node.end + 8) {
                         sketches_by_id.push((id, index, node.name.clone(), s.clone()));
+                        sketch_frames.push(frame);
                         sketch_spans.push((index, node.end, sketch_end, id));
                     }
                     true
@@ -3597,6 +3666,17 @@ pub fn design_with(stream: &[u8], label: &str, stored: &StoredFaces) -> Design {
                     }
                     Some(both)
                 });
+            // A first use's last list where it holds the first's regions and
+            // more: the replay takes it instead of the first where the
+            // stored bodies agree with both (`_profile_listed_fuller`,
+            // mitcad#2930).
+            let fuller_list: Option<super::contours::Taken> = listed_span
+                .filter(|_| shared.is_none())
+                .and_then(|(from, to, id)| {
+                    let (s, _) = used_profile.as_ref()?;
+                    let last = super::contours::fuller(stream, from, to, id)?;
+                    super::contours::taken(s, &last).ok()
+                });
             // Taken as the file's own choice as it is only where a later use
             // of a shared sketch lists regions that read by their edges
             // (mitcad#5199). The other readings (a first use's regions, a
@@ -3749,6 +3829,11 @@ pub fn design_with(stream: &[u8], label: &str, stored: &StoredFaces) -> Design {
                 );
             }
             let end = end_at.map(|(kind, reversed, _)| (kind, reversed));
+            // The depth of its second side, where it has one
+            // (`blind_both_ways`, mitcad#2930).
+            let second_depth = end_at
+                .filter(|&(.., at)| !thin && blind_both_ways(stream, at))
+                .and_then(|_| value_of("D2"));
             // Up to a surface or an offset from it: the face the first face
             // record after the end condition names, a point inside it and
             // its plane.
@@ -3816,10 +3901,11 @@ pub fn design_with(stream: &[u8], label: &str, stored: &StoredFaces) -> Design {
                 notes.push("its depth is the sheet's thickness, which it is linked to".to_owned());
             }
             // A thin extrusion's walls are D5 and D6 (`super::thin`).
-            if dims
-                .iter()
-                .any(|d| d.name != "D1" && !(thin && matches!(d.name.as_str(), "D5" | "D6")))
-            {
+            if dims.iter().any(|d| {
+                d.name != "D1"
+                    && !(thin && matches!(d.name.as_str(), "D5" | "D6"))
+                    && !(second_depth.is_some() && d.name == "D2")
+            }) {
                 notes.push(
                     "its second direction or taper is not read: only its first side is taken"
                         .to_owned(),
@@ -3859,6 +3945,25 @@ pub fn design_with(stream: &[u8], label: &str, stored: &StoredFaces) -> Design {
             let distance = |v: f64| json!({"kind": "parameter", "value": v * CM, "unit": "cm"});
             let extent = match (end, depth) {
                 (None, _) => Err("its end condition was not read"),
+                // Both ways: MitCad's first side goes along the sketch's
+                // normal, the file's first side the way its flag says.
+                (Some((BLIND, reversed)), Some(depth)) if second_depth.is_some() => {
+                    let second = second_depth.unwrap_or(depth);
+                    let along = match (into, &used_profile) {
+                        (Some(o), Some((_, f))) => dot3(o, f.axis(2)) < 0.0,
+                        _ => reversed == cut,
+                    };
+                    let (one, two) = if along {
+                        (depth, second)
+                    } else {
+                        (second, depth)
+                    };
+                    Ok(json!({
+                        "extentType": "TwoSidesFeatureExtentType",
+                        "hasTwoExtents": true,
+                        "extentOne": {"_type": "DistanceExtentDefinition", "distance": distance(one)},
+                        "extentTwo": {"_type": "DistanceExtentDefinition", "distance": distance(two)}}))
+                }
                 (Some((BLIND, _)), Some(depth)) => Ok(json!({
                     "extentType": "OneSideFeatureExtentType",
                     "extentOne": {"_type": "DistanceExtentDefinition", "distance": distance(depth)}})),
@@ -3971,6 +4076,7 @@ pub fn design_with(stream: &[u8], label: &str, stored: &StoredFaces) -> Design {
                     let mut detail = json!({"operation": operation, "isSolid": true,
                         "profile": [{"kind": "profile", "sketch": sketch_name,
                                      "sketch_timeline_index": sketch_index}]});
+                    body_of_its_own_apart(&mut detail);
                     for (k, v) in extent.as_object().into_iter().flatten() {
                         detail[k] = v.clone();
                     }
@@ -4111,6 +4217,10 @@ pub fn design_with(stream: &[u8], label: &str, stored: &StoredFaces) -> Design {
                         if let Some(Ok(t)) = &listed_regions {
                             detail["_profile_listed_check"] =
                                 json!({"kind": t.kind, "value": t.value});
+                            if let Some(t) = &fuller_list {
+                                detail["_profile_listed_fuller"] =
+                                    json!({"kind": t.kind, "value": t.value});
+                            }
                         }
                     }
                     let mut item = json!({"index": index, "name": node.name,
@@ -4235,6 +4345,7 @@ pub fn design_with(stream: &[u8], label: &str, stored: &StoredFaces) -> Design {
                         // read: those the stored bodies fill (a ring drawn
                         // as a rectangle on the outline's edge, mitcad#2930).
                         "_profile_by_stored_bodies": true});
+                    body_of_its_own_apart(&mut detail);
                     // One direction or mid-plane; other types left open.
                     // The file's mid-plane angle is the whole turn, split
                     // evenly; the dump's symmetric angle is each side's.
@@ -4829,14 +4940,14 @@ pub fn design_with(stream: &[u8], label: &str, stored: &StoredFaces) -> Design {
         // whether it copies from the stored bodies (`moves`).
         if class == "moMoveCopyBody_c" {
             let own = archive::u32_at(stream, node.end + 8).filter(|&f| f != u32::MAX);
+            let maker = |id: u32| made.get(&id).and_then(|m| m.as_ref()).map(|m| m.index);
             let translated =
-                super::moves::move_detail(stream, node.end, span_end, &stored.bodies, own).map(
-                    |detail| {
+                super::moves::move_detail(stream, node.end, span_end, &stored.bodies, own, &maker)
+                    .map(|detail| {
                         timeline.push(json!({"index": index, "name": node.name,
-                        "objectType": "MoveFeature", "detail": detail}));
+                    "objectType": "MoveFeature", "detail": detail}));
                         last_modelling = Some(index);
-                    },
-                );
+                    });
             placed.push((k, last_modelling.filter(|_| translated.is_ok())));
             features.push(Feature {
                 name: node.name.clone(),
@@ -5497,6 +5608,7 @@ pub fn design_with(stream: &[u8], label: &str, stored: &StoredFaces) -> Design {
                                     })
                             })
                             .and_then(|(thickness, side)| {
+                                let k_factor = sheet_k_factor(&nodes, i, stream);
                                 super::sheet::face_detail(
                                     json!([{"kind": "profile", "sketch": sketch_name,
                                         "sketch_timeline_index": sketch_index}]),
@@ -5504,8 +5616,14 @@ pub fn design_with(stream: &[u8], label: &str, stored: &StoredFaces) -> Design {
                                     frame,
                                     thickness,
                                     side,
+                                    k_factor,
                                 )
-                                .inspect(|_| sheet_thickness = Some(thickness))
+                                .inspect(|_| {
+                                    sheet_thickness = Some(thickness);
+                                    sheet_plate = super::sheet::Plate::of(
+                                        node.id, frame, thickness, side, k_factor,
+                                    );
+                                })
                             })
                     }
                     // An open profile: a contour with bends, its bends the
@@ -5647,6 +5765,78 @@ pub fn design_with(stream: &[u8], label: &str, stored: &StoredFaces) -> Design {
             });
             continue;
         }
+        if class == "moSM3dBend_c" {
+            // A sketched bend of the plate (`super::sheet::sketched_bend`,
+            // mitcad#6212) along the line of the sketch before it. Its bend
+            // (`moOneBend_c` right after it) is part of it, not a feature of
+            // its own (mitcad#5923).
+            let bends: Vec<usize> = items[k + 1..]
+                .iter()
+                .copied()
+                .take_while(|&b| nodes[b].class.as_deref() == Some("moOneBend_c"))
+                .collect();
+            owned.extend(bends.iter().copied());
+            let after = items
+                .get(k + 1 + bends.len())
+                .copied()
+                .unwrap_or(nodes.len());
+            // Its bend's inside radius (`D1`), angle (`D4`) and K-factor
+            // (`D2`, a scaler parameter): the first of each name.
+            let dims = dimensions(&nodes, i, after);
+            let value = |name: &str, class: Option<&str>| {
+                dims.iter()
+                    .find(|d| d.name == name && class.is_none_or(|c| d.class.as_deref() == Some(c)))
+                    .and_then(|d| archive::dimension_value(stream, d))
+            };
+            let bend = super::sheet::SketchedBend {
+                feature: node.id,
+                bends: bends_ids(&nodes, &bends, stream),
+                radius: value("D1", None),
+                angle: value("D4", Some("moAngleParameter_c")),
+                k_factor: value("D2", Some("moScalerParameter_c"))
+                    .filter(|k| *k > 0.0 && *k <= 1.0),
+            };
+            let result = match (&sheet_plate, &last_sketch, &last_profile) {
+                (None, _, _) => Err(
+                    "a sketched bend on a sheet no flat base flange read made is not translated yet"
+                        .to_owned(),
+                ),
+                (Some(plate), Some((sketch_index, sketch_name, _, _)), Some((s, frame))) => {
+                    super::sheet::sketched_bend(
+                        plate,
+                        &bend,
+                        s,
+                        frame,
+                        json!({"name": sketch_name, "timeline_index": sketch_index}),
+                        &stored.faces,
+                    )
+                }
+                _ => Err("the sketch it uses was not read".to_owned()),
+            };
+            let notes = result.map(|detail| {
+                timeline.push(json!({"index": index, "name": node.name,
+                    "objectType": "SheetMetalFoldFeature", "detail": detail}));
+                last_modelling = Some(index);
+                vec![
+                    "its fixed side, its direction and its place against its line from its faces on the stored bodies"
+                        .to_owned(),
+                ]
+            });
+            unused.clear();
+            remember(
+                &mut made,
+                node,
+                notes.is_ok().then_some((index, "SheetMetalFoldFeature")),
+            );
+            placed.push((k, last_modelling.filter(|_| notes.is_ok())));
+            features.push(Feature {
+                name: node.name.clone(),
+                kind: Kind::Other(other_kind(class)),
+                translated: notes.is_ok(),
+                notes: notes.unwrap_or_else(|e| vec![e]),
+            });
+            continue;
+        }
         if class == "moFlattenBends_c" {
             // Insert bends (`super::insert_bends`, mitcad#5444): its bends
             // (`RoundBend<n>`, `SharpBend<n>`, `moOneBend_c`) and the sketch
@@ -5750,7 +5940,8 @@ pub fn design_with(stream: &[u8], label: &str, stored: &StoredFaces) -> Design {
         }
         if class == "moMoveFace_c" {
             // A Move Face of the imported body's faces, nothing modelled
-            // since it (`super::dressup::move_faces`).
+            // since it (`super::dressup::move_faces`), or of walls the
+            // sketches before it made (`super::dressup::move_walls`).
             let dims = dimensions(&nodes, i, next);
             let value = dims
                 .iter()
@@ -5761,27 +5952,29 @@ pub fn design_with(stream: &[u8], label: &str, stored: &StoredFaces) -> Design {
                 .filter_map(|n| archive::u32_at(stream, n.end + 8))
                 .collect();
             let records_end = dims.first().map_or(span_end, |d| d.start);
-            let notes = if base_item.is_none() || last_modelling != base_item {
-                Err(
-                    "a Move Face of other than the imported body's faces is not translated yet"
-                        .to_owned(),
-                )
-            } else {
+            let records = (node.end, records_end);
+            let moved = if base_item.is_some() && last_modelling == base_item {
                 super::dressup::move_faces(
                     stream,
-                    (node.end, records_end),
+                    records,
                     value,
                     &stored.imported_faces,
                     &stored.faces,
                     &later,
                 )
-                .map(|detail| {
-                    timeline.push(json!({"index": index, "name": node.name,
-                        "objectType": "MoveFaceFeature", "detail": detail}));
-                    last_modelling = Some(index);
-                    Vec::new()
-                })
+            } else if !solid_made {
+                Err("there is no body to change".to_owned())
+            } else if stored.moved_bodies {
+                Err("a body of the part is placed by a move: not translated yet".to_owned())
+            } else {
+                super::dressup::move_walls(stream, records, value, &stored.faces, &lines, &later)
             };
+            let notes = moved.map(|detail| {
+                timeline.push(json!({"index": index, "name": node.name,
+                    "objectType": "MoveFaceFeature", "detail": detail}));
+                last_modelling = Some(index);
+                Vec::new()
+            });
             remember(
                 &mut made,
                 node,
@@ -5793,6 +5986,66 @@ pub fn design_with(stream: &[u8], label: &str, stored: &StoredFaces) -> Design {
                 kind: Kind::Other(other_kind(class)),
                 translated: notes.is_ok(),
                 notes: notes.unwrap_or_else(|e| vec![e]),
+            });
+            continue;
+        }
+        if matches!(class, "moPLine_c" | "moRib_c") {
+            // A split line and a rib: by their sketch and the stored faces
+            // they made (`super::on_faces`).
+            let split = class == "moPLine_c";
+            let sketches: Vec<super::on_faces::Placed> = sketches_by_id
+                .iter()
+                .zip(&sketch_frames)
+                .map(
+                    |((_, index, name, sketch), frame)| super::on_faces::Placed {
+                        index: *index,
+                        name,
+                        sketch,
+                        frame,
+                    },
+                )
+                .collect();
+            let result = if stored.moved_bodies {
+                Err("a body of the part is placed by a move: not translated yet".to_owned())
+            } else if !solid_made {
+                Err("there is no body to change".to_owned())
+            } else if split {
+                super::on_faces::split_line(node.id, &stored.faces, &sketches)
+            } else {
+                sketches
+                    .last()
+                    .ok_or_else(|| "its sketch was not read".to_owned())
+                    .and_then(|s| super::on_faces::rib(node.id, &stored.faces, s))
+            };
+            let object = if split {
+                "SplitFaceFeature"
+            } else {
+                "RibFeature"
+            };
+            // The sketch it takes is taken.
+            let taken = result.as_ref().ok().and_then(|d| {
+                let sketch = if split {
+                    &d["splittingTool"][0]
+                } else {
+                    &d["ribCurves"][0]["entity"]
+                };
+                sketch["sketch_timeline_index"].as_i64()
+            });
+            let notes = result.map(|detail| {
+                timeline.push(json!({"index": index, "name": node.name,
+                    "objectType": object, "detail": detail}));
+                last_modelling = Some(index);
+            });
+            if let Some(t) = taken {
+                unused.retain(|((u, ..), _)| *u != t);
+            }
+            remember(&mut made, node, notes.is_ok().then_some((index, object)));
+            placed.push((k, last_modelling.filter(|_| notes.is_ok())));
+            features.push(Feature {
+                name: node.name.clone(),
+                kind: Kind::Other(other_kind(class)),
+                translated: notes.is_ok(),
+                notes: notes.err().into_iter().collect(),
             });
             continue;
         }

@@ -88,11 +88,13 @@ fn the_post_writes_every_copy_by_operation_and_no_pattern_posts_as_before() {
         assert!(text.contains(name), "{name}: {text}");
     }
     // Order by operation: each tool changed once.
-    assert_eq!(
-        text.matches("M6").count(),
-        before.matches("M6").count(),
-        "{text}"
-    );
+    // (In the code's lines: a comment, the program's code, may hold "M6".)
+    let changes = |t: &str| {
+        t.lines()
+            .filter(|l| !l.starts_with('(') && l.contains("M6"))
+            .count()
+    };
+    assert_eq!(changes(&text), changes(&before), "{text}");
     // The drill's hole (20, 15) at every copy.
     for x in ["G0 X20 Y15\n", "G0 X70\n", "G0 X120\n"] {
         assert!(text.contains(x), "{x}: {text}");

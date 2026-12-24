@@ -8,6 +8,7 @@
 # check-all sources: app/files/StartBrowser.cpp app/projects/ProjectBrowserData.cpp app/projects/ProjectsTree.cpp
 # check-all sources: app/MainWindowStart.cpp core/vcs core/ffi/src/projects.rs
 # check-all sources: app/files/StartResources.cpp tools/ui-scripts/start-page-actions.mitcad-ui
+# check-all sources: app/report/ReportCenter.cpp tools/ui-scripts/start-page-show-in-folder.mitcad-ui
 # The Start tab (mitcad#1258, GitHub mitcad/Mitcad#125) through the real UI,
 # the shared input scripts tools/ui-scripts/start-page*.mitcad-ui (also run
 # by tools/ui-windows-start-page-test.ps1 and tools/ui-macos-start-page-test.sh)
@@ -37,6 +38,10 @@
 #   4. start-page-actions, in Floating and in Docked: the quick actions'
 #      tiles read as their commands' names (Open…, Open Project…,
 #      Import…), New Design as the page's own (mitcad#5913).
+#   5. start-page-show-in-folder, start-a.mitcad's file moved away first: a
+#      card's Show in Folder (mitcad#5998) opens the folder of a design on
+#      this computer and is off on the card of the recent design whose file
+#      is gone (found by the search, as the fourth card is below the fold).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-start-page-test.sh
@@ -48,7 +53,7 @@ cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
 work=$(mktemp -d "$root/build/ui-start-page.XXXXXX")
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
-export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=100
+export MITCAD_TEST_WORK=$work
 for name in a b c; do
   "$cli" run "$here/ui-scripts/start-page.json" --save "$work/start-$name.mitcad" || exit 1
 done
@@ -108,7 +113,7 @@ ui_expect_log 'Start page recent designs (all): start-c.mitcad (preview) | start
   'the three designs with their previews, newest first'
 ui_expect_log 'Start page pinned: start-b.mitcad' 'the star pins a design'
 ui_expect_log 'Start page recent designs (pinned): start-b.mitcad (preview)' 'Pinned shows the pinned design alone'
-ui_expect_log 'Context menu: Open | Pin | Remove from List' 'a card'"'"'s right click shows the card'"'"'s menu'
+ui_expect_log 'Context menu: Open | Pin | Show in Folder | Remove from List' 'a card'"'"'s right click shows the card'"'"'s menu'
 ui_expect_log 'Start page search results: 1 (start-a.mitcad)' 'the search finds a recent design'
 ui_expect_log 'Start page projects: Shop (local) | Team (cloud)' 'the projects in the left column'
 ui_expect_log 'Start page place: Shop/parts/sub/ (0 folders, 1 designs)' 'a project'"'"'s folder and its sub-folder'
@@ -131,4 +136,18 @@ ui_expect_log 'Start page at launch: shown' 'a kept off is not read: the Start t
 for layout in floating docked; do
   run_script "actions-$layout" start-page-actions.mitcad-ui "--chrome=$layout"
 done
-ui_finish 'UI Start tab: recent designs with previews, pins, the projects'"'"' browser and its search, New Design, the quick actions named by their commands and the Start page at every launch'
+
+# A card's Show in Folder (mitcad#5998): on for a design on this computer,
+# which opens its folder; off for a recent design whose file is gone (moved
+# away here, so the recent list still names it).
+mv "$work/start-a.mitcad" "$work/start-a.moved" || ui_fail 'start-a.mitcad moved away'
+run_script show-in-folder start-page-show-in-folder.mitcad-ui
+ui_expect_log 'Start page: show in folder start-b.mitcad' 'Show in Folder on a design card'
+if grep -qE "^Open URL \(test, not opened\): file:///.*/$(basename "$work")\$" "$UI_LOG"; then
+  echo "ok   it opens the folder that holds the design"
+else
+  ui_fail 'it opens the folder that holds the design'
+fi
+ui_expect_log 'Context menu: Open (off) | Pin | Show in Folder (off) | Remove from List' \
+  'Show in Folder off for a recent design whose file is gone'
+ui_finish 'UI Start tab: recent designs with previews, pins, the projects'"'"' browser and its search, New Design, the quick actions named by their commands, a card'"'"'s Show in Folder and the Start page at every launch'

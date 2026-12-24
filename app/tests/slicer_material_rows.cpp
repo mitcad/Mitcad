@@ -143,11 +143,34 @@ void groups() {
         mitcad::filamentRowText(withVariant.at(0), 1) == QStringLiteral("Bench PLA for Bench X, 0.4 mm nozzle"));
 }
 
+// Merge into One Part (mitcad#5564): the rows of the bodies sent, one
+// per body, differ only by what they print with; bodies without a
+// material are alike.
+void differ() {
+  const auto row = [](const char* uid, const char* id, bool chosen) {
+    FilamentGroup made;
+    made.id = QString::fromLatin1(id);
+    made.chosen = chosen;
+    made.bodies << QString::fromLatin1(uid);
+    return made;
+  };
+  CHECK(!mitcad::filamentsDiffer({}));
+  CHECK(!mitcad::filamentsDiffer({row("F1.b0", "", false)}));
+  // Three bodies without a material, as the panel reads them (each its own
+  // row, the default's id or none): alike.
+  CHECK(!mitcad::filamentsDiffer(
+      {row("F1.b0", "pla", false), row("F2.b0", "pla", false), row("F3.b0", "", false)}));
+  CHECK(!mitcad::filamentsDiffer({row("F1.b0", "petg", true), row("F2.b0", "petg", true)}));
+  CHECK(mitcad::filamentsDiffer({row("F1.b0", "petg", true), row("F2.b0", "pla", true)}));
+  CHECK(mitcad::filamentsDiffer({row("F1.b0", "pla", false), row("F2.b0", "pla", true)}));
+}
+
 } // namespace
 
 int slicerMaterialRowsTests() {
   pickerRows();
   groups();
+  differ();
   return failures;
 }
 MITCAD_UNIT_TEST(slicerMaterialRowsTests);

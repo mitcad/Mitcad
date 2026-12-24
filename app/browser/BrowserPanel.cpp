@@ -10,6 +10,7 @@
 #include <cstddef>
 #include <cstdlib>
 #include <functional>
+#include <initializer_list>
 #include <iterator>
 #include <optional>
 #include <utility>
@@ -33,6 +34,7 @@
 #include <QPainter>
 #include <QPen>
 #include <QPersistentModelIndex>
+#include <QRegularExpression>
 #include <QScrollBar>
 #include <QSet>
 #include <QStyledItemDelegate>
@@ -71,6 +73,9 @@
 #include "../cam/CamManualCode.hpp"
 #include "../cam/CamPatterns.hpp"
 #include "../commands/SurfaceAnalysis.hpp"
+#include "../simulate/FlowStudy.hpp"
+#include "../simulate/LoadCases.hpp"
+#include "../simulate/SimulationUnits.hpp"
 
 namespace mitcad {
 namespace {
@@ -853,8 +858,13 @@ public:
   // TextHidden is the grey that keeps 4.5:1 with every component colour
   // (browserRows::activeComponentTintAlpha), and on the selection's band (a
   // selected row, or the menu's row), where TextHidden keeps 4.5:1 and
-  // TextHiddenDocked would not (mitcad#4723); every other role as it is.
+  // TextHiddenDocked would not (mitcad#4723); a purchased item's
+  // TextSecondary as quietTextRole, for the see-through card (mitcad#6416);
+  // every other role as it is.
   ColorRole shownNameRole(ColorRole role, const QModelIndex& index, const QWidget* widget) const {
+    if (role == ColorRole::TextSecondary) {
+      return quietTextRole();
+    }
     if (role != ColorRole::TextHidden || m_hiddenName == ColorRole::TextHidden ||
         activeTintOf(index, false).isValid() || shownSelectedRow(index, widget)) {
       return role;
@@ -1885,6 +1895,8 @@ QString analysisIcon(const QString& type) {
          : type == QStringLiteral("curvature_comb") ? QStringLiteral("curvature-comb")
          // Symmetry Check (mitcad#3867).
          : type == QStringLiteral("symmetry") ? QStringLiteral("symmetry-check")
+         // Surface Type Analysis (mitcad#5960).
+         : type == QStringLiteral("surface_type") ? QStringLiteral("surface-type-analysis")
                                                   : QStringLiteral("section-analysis");
 }
 
@@ -3075,6 +3087,9 @@ private:
       qDebug().noquote() << QStringLiteral("Eye click %1 (%2)")
                                 .arg(node.path.isEmpty() ? node.name : node.path,
                                      doubleClick ? QStringLiteral("double-click") : QStringLiteral("press"));
+      // The row's group (mitcad#6255) before the click's change: it may
+      // rebuild the rows.
+      m_eyeGroup = groupOf(item);
       emit m_panel.eyeClicked(node);
       // Moved past the drag distance, the press becomes an eye swipe
       // (mitcad#5167, mouseMoveEvent), from this row as it was.
@@ -3129,10 +3144,11 @@ private:
 
   // The eye swipe (mitcad#5167, GitHub mitcad/Mitcad#1700): the press on
   // an eye (m_eyePress) moved past the drag distance. The rows whose eyes
-  // the pointer passes, up or down, across folders and levels, go to the
-  // controller each once (eyeSwipePassed), which sets them to the first
-  // row's new state; the release ends it, Esc (anywhere) cancels it. At the
-  // rows' top or bottom edge the rows scroll.
+  // the pointer passes, up or down, those of the first row's type under its
+  // parent row (m_eyeGroup, mitcad#6255), go to the controller each once
+  // (eyeSwipePassed), which sets them to the first row's new state; the
+  // release ends it, Esc (anywhere) cancels it. At the rows' top or bottom
+  // edge the rows scroll.
   void startSwipe() {
     m_swiping = true;
     const QString key = m_panel.keyOf(m_eyePress);
@@ -3145,7 +3161,14 @@ private:
     m_swipeScroll.start();
   }
 
-  // The rows from the last place to `at`, those with an eye passed.
+  // A row's type and its parent row, by its key: the rows may be rebuilt
+  // during a swipe.
+  eye_swipe::Group groupOf(const QTreeWidgetItem* item) const {
+    return {static_cast<int>(m_panel.nodeOf(item).type), m_panel.keyOf(m_panel.nodeOf(item->parent()))};
+  }
+
+  // The rows from the last place to `at`, those with an eye passed; those
+  // of another group than the first row's are logged only.
   void swipeTo(const QPoint& at) {
     if (at.y() != m_swipeAt.y()) {
       m_swipeHeading = at.y() < m_swipeAt.y() ? -1 : 1;
@@ -3157,6 +3180,7 @@ private:
     m_swipeY = to;
     // Every few pixels between them: a fast move passes every row.
     QStringList keys;
+    QHash<QString, QString> others; // the rows of other groups: their paths by key
     const int steps = std::abs(to - from) / 4 + 1;
     for (int i = 0; i <= steps; ++i) {
       const int y = i == steps ? to : from + (to - from) * i / steps;
@@ -3170,12 +3194,19 @@ private:
         const QString key = m_panel.keyOf(node);
         if (keys.isEmpty() || keys.last() != key) {
           keys << key;
+          if (!eye_swipe::sameGroup(m_eyeGroup, groupOf(item))) {
+            others.insert(key, node.path.isEmpty() ? node.name : node.path);
+          }
         }
       }
     }
     // Each passed once; the controller reads the row as it is when it
     // comes to it (an earlier row's change may hide it with its parent).
     for (const QString& key : m_swipePassed.take(keys)) {
+      if (const auto other = others.constFind(key); other != others.cend()) {
+        qDebug().noquote() << eye_swipe::otherGroupLine(other.value());
+        continue;
+      }
       emit m_panel.eyeSwipePassed(key);
     }
   }
@@ -3239,9 +3270,11 @@ private:
   bool m_partPress = false;
   QPersistentModelIndex m_pressedBinding;
   // The eye swipe (mitcad#5167): the row whose eye was pressed, as it was,
-  // and where; the swipe, the rows it passed, the last row place taken and
-  // the pointer's place, its scrolling at the edges and its Esc.
+  // its group (mitcad#6255) and where; the swipe, the rows it passed, the
+  // last row place taken and the pointer's place, its scrolling at the
+  // edges and its Esc.
   BrowserNode m_eyePress;
+  eye_swipe::Group m_eyeGroup;
   QPoint m_eyePressAt;
   bool m_swiping = false;
   eye_swipe::Passed m_swipePassed;
@@ -4429,6 +4462,12 @@ QString BrowserPanel::keyOf(const BrowserNode& node) const {
     return QStringLiteral("selection-set:") + node.uid;
   case BrowserNode::Type::ConstructionSet: // mitcad#2514
     return QStringLiteral("construction-set:") + node.uid + at;
+  case BrowserNode::Type::SimulationStudies: // mitcad#1335
+    return QStringLiteral("simulation");
+  case BrowserNode::Type::SimulationStudy:
+    return QStringLiteral("simulation-study:") + node.uid;
+  case BrowserNode::Type::SimulationItem:
+    return QStringLiteral("simulation-%1:%2/%3").arg(node.featureType, node.feature, node.uid);
   case BrowserNode::Type::ComponentVariants: // mitcad#2691
     return QStringLiteral("component-variants:") + node.uid + at;
   case BrowserNode::Type::Positions: // mitcad#3705
@@ -4733,6 +4772,8 @@ QTreeWidgetItem* BrowserPanel::addRow(QTreeWidgetItem* parent, const BrowserNode
                     node.type == BrowserNode::Type::SelectionSets || node.type == BrowserNode::Type::PointClouds ||
                     node.type == BrowserNode::Type::Decals || node.type == BrowserNode::Type::ExplodeViews ||
                     node.type == BrowserNode::Type::ConstructionSet || // mitcad#2514: its new items in sight
+                    node.type == BrowserNode::Type::SimulationStudies ||
+                    node.type == BrowserNode::Type::SimulationStudy ||
                     node.type == BrowserNode::Type::ComponentVariants || // mitcad#2691: its occurrences' values
                     node.type == BrowserNode::Type::Positions ||         // mitcad#3705
                     node.type == BrowserNode::Type::PurchasedItems ||    // mitcad#5005
@@ -4857,6 +4898,7 @@ void BrowserPanel::addComponentRows(QTreeWidgetItem* parent, const DocumentSnaps
                         true);
     }
     addSheetRows(row, snapshot, node, drawn);
+    addInfillRows(row, snapshot, node, drawn);
   };
   // View › Show greys a hidden kind's rows, their light bulbs as they are
   // (mitcad#1287; each kind apart and in this occurrence, mitcad#5530); so
@@ -4864,21 +4906,26 @@ void BrowserPanel::addComponentRows(QTreeWidgetItem* parent, const DocumentSnaps
   // construction set (kindHidden).
   // The component's own origin (mitcad#3322): an Origin folder with its
   // point, axes and planes, first under each of its occurrences' rows,
-  // whose rows pick that component's origin at that occurrence. No light
-  // bulb: the view draws a component's origin while the component is
-  // active, at its first occurrence (the root's Origin folder's light bulb
-  // and View › Show › Origins on); greyed otherwise.
+  // whose rows pick that component's origin at that occurrence. The view
+  // draws a component's origin while the component is active, at its
+  // first occurrence (the root's Origin folder's light bulb and View ›
+  // Show › Origins on), and, by the folder's own eye (mitcad#6001, off by
+  // default, display state the design keeps), pale where this occurrence
+  // places it while the component is not active; greyed otherwise.
   if (!occurrence.isEmpty()) {
     BrowserNode originFolder;
     originFolder.type = BrowserNode::Type::Origin;
     originFolder.component = component;
     originFolder.occurrence = occurrence;
     originFolder.name = tr("Origin");
+    originFolder.hasEye = true;
+    originFolder.visible = snapshot.occurrenceOrigins.contains(occurrence);
     const QString owner = snapshot.componentName(component);
     QTreeWidgetItem* originRow =
         addRow(parent, originFolder, QStringLiteral("origin"), tr("The origin of %1").arg(owner));
     const bool drawn =
-        component_origin::drawnFor(snapshot, component, occurrence) && m_originShown && snapshot.showOrigins;
+        (component_origin::drawnFor(snapshot, component, occurrence) && m_originShown && snapshot.showOrigins) ||
+        component_origin::drawnByEye(snapshot, component, occurrence);
     gray(originRow, drawn);
     for (const OriginDatum& datum : kOriginDatums) {
       BrowserNode row;
@@ -5521,6 +5568,42 @@ void BrowserPanel::addFeatureRows(QTreeWidgetItem* parent, const DocumentSnapsho
   }
 }
 
+void BrowserPanel::addInfillRows(QTreeWidgetItem* bodyRow, const DocumentSnapshot& snapshot, const BrowserNode& body,
+                                 bool shown) {
+  bool any = false;
+  for (const DocumentSnapshot::Feature& feature : snapshot.features) {
+    if (feature.infillBody.isEmpty() || feature.infillBody != body.uid) {
+      continue;
+    }
+    any = true;
+    BrowserNode node;
+    node.type = BrowserNode::Type::Feature;
+    node.uid = feature.uid;
+    node.sketch = body.uid; // the body it is listed under, for its key
+    node.occurrence = body.occurrence;
+    node.component = body.component;
+    node.featureType = feature.type;
+    node.name = feature.name;
+    QStringList densities;
+    for (const double density : feature.infillDensities) {
+      densities << QStringLiteral("%1 %").arg(QString::number(density, 'g', 4));
+    }
+    const bool off = feature.suppressed || feature.index >= snapshot.marker;
+    const QString tip = feature.status == QStringLiteral("error")
+                            ? QStringLiteral("%1: %2").arg(feature.name, feature.error)
+                        : feature.suppressed ? tr("%1: suppressed").arg(feature.name)
+                        : off                ? tr("%1: rolled back").arg(feature.name)
+                                             : tr("%1: zones of %2 printed with infill of %3")
+                                                   .arg(feature.name, body.name, densities.join(QStringLiteral(", ")));
+    QTreeWidgetItem* row = addRow(bodyRow, node, featureIcon(feature.type), tip);
+    markFeatureRow(row, feature, {}, off, shown);
+  }
+  // In sight, as a sheet-metal body's rows, until the user folds the body.
+  if (any) {
+    bodyRow->setExpanded(m_expanded.value(keyOf(body), true));
+  }
+}
+
 void BrowserPanel::addSheetRows(QTreeWidgetItem* bodyRow, const DocumentSnapshot& snapshot, const BrowserNode& body,
                                 bool shown) {
   const QJsonObject sheet = snapshot.sheet(body.uid);
@@ -5919,6 +6002,9 @@ void BrowserPanel::rebuild(const DocumentSnapshot& snapshot, bool originShown) {
       m_loggedDisplayStates = line;
       qDebug().noquote() << line;
     }
+  } else if (!m_loggedDisplayStates.isEmpty()) {
+    m_loggedDisplayStates.clear();
+    qDebug().noquote() << QStringLiteral("Browser display states: none");
   }
 
   // Selection sets (mitcad#2192): the root's Selection Sets folder beside
@@ -6024,7 +6110,10 @@ void BrowserPanel::rebuild(const DocumentSnapshot& snapshot, bool originShown) {
   // is drawn pale and takes no clicks (mitcad#3322): the model reads "xy"
   // and the others as the active component's own, whose Origin folder is
   // under its row.
+  // The joint family's origins take it all the same (mitcad#6000,
+  // setOtherOriginsTaken): the root's own origin, as their sides name it.
   m_rootOriginAside = component_origin::rootOriginAside(snapshot);
+  m_rootOriginName = snapshot.componentName(rootNode.uid);
   QTreeWidgetItem* origin = addRow(rootItem, node, QStringLiteral("origin"));
   for (const OriginDatum& datum : kOriginDatums) {
     BrowserNode row;
@@ -6032,10 +6121,7 @@ void BrowserPanel::rebuild(const DocumentSnapshot& snapshot, bool originShown) {
     row.component = rootNode.uid;
     row.uid = QString::fromLatin1(datum.uid);
     row.name = originDatumName(datum);
-    addRow(origin, row, QString::fromLatin1(datum.icon),
-           m_rootOriginAside ? tr("%1 of the root's origin: activate %2 to pick it")
-                                   .arg(row.name, snapshot.componentName(rootNode.uid))
-                             : QString());
+    addRow(origin, row, QString::fromLatin1(datum.icon));
   }
   styleOriginRows(origin);
 
@@ -6504,6 +6590,9 @@ void BrowserPanel::rebuild(const DocumentSnapshot& snapshot, bool originShown) {
       m_loggedSketchBlocks = line;
       qDebug().noquote() << QStringLiteral("Browser Sketch Blocks: %1").arg(line);
     }
+  } else if (!m_loggedSketchBlocks.isEmpty()) {
+    m_loggedSketchBlocks.clear();
+    qDebug().noquote() << QStringLiteral("Browser Sketch Blocks: none");
   }
 
   // CAM (mitcad#1013): the root's CAM folder, a row per setup with its eye
@@ -6857,6 +6946,444 @@ void BrowserPanel::rebuild(const DocumentSnapshot& snapshot, bool originShown) {
     }
   }
 
+  // Simulation studies (mitcad#1335): a folder of the root's, a row per
+  // study with the warning's badge while its check finds problems (in
+  // its tooltip), its supports and loads under it.
+  if (!snapshot.simulationStudies.isEmpty()) {
+    BrowserNode folder;
+    folder.type = BrowserNode::Type::SimulationStudies;
+    folder.component = rootNode.uid;
+    folder.name = tr("Simulation Studies");
+    QTreeWidgetItem* studies = addRow(rootItem, folder, QStringLiteral("folder"));
+    QStringList logged;
+    QStringList studyMaterials; // mitcad#5925
+    for (const QJsonValue& value : snapshot.simulationStudies) {
+      const QJsonObject study = value.toObject();
+      BrowserNode row;
+      row.type = BrowserNode::Type::SimulationStudy;
+      row.component = rootNode.uid;
+      row.uid = study.value(QStringLiteral("name")).toString();
+      row.name = row.uid;
+      const QStringList problems = snapshot.simulationProblems.value(row.uid);
+      const QJsonArray supports = study.value(QStringLiteral("supports")).toArray();
+      const QJsonArray loads = study.value(QStringLiteral("loads")).toArray();
+      const qsizetype bodies = study.value(QStringLiteral("bodies")).toArray().size();
+      // Its kind (mitcad#3277: thermal and thermal stress studies too).
+      const QString studyKind = study.value(QStringLiteral("kind")).toString();
+      QString tooltip =
+          studyKind == QStringLiteral("thermal")
+              ? tr("%1: thermal analysis of %n body(s)", nullptr, static_cast<int>(bodies)).arg(row.name)
+          : studyKind == QStringLiteral("thermal_stress")
+              ? tr("%1: thermal stress analysis of %n body(s)", nullptr, static_cast<int>(bodies)).arg(row.name)
+          // Nonlinear studies (mitcad#3279).
+          : studyKind == QStringLiteral("nonlinear")
+              ? tr("%1: nonlinear analysis of %n body(s)", nullptr, static_cast<int>(bodies)).arg(row.name)
+          // Topology studies (mitcad#3281).
+          : studyKind == QStringLiteral("topology")
+              ? tr("%1: topology optimization of %n body(s)", nullptr, static_cast<int>(bodies)).arg(row.name)
+          // Print strength studies (mitcad#5986).
+          : studyKind == QStringLiteral("print_strength")
+              ? tr("%1: print strength of %n body(s)", nullptr, static_cast<int>(bodies)).arg(row.name)
+          // Flow studies (mitcad#6074).
+          : studyKind == QStringLiteral("aerodynamics")
+              ? tr("%1: aerodynamics of an aircraft of %n body(s)", nullptr, static_cast<int>(bodies)).arg(row.name)
+          : studyKind == QStringLiteral("propeller")
+              ? tr("%1: propeller performance of %n body(s)", nullptr, static_cast<int>(bodies)).arg(row.name)
+          : studyKind == QStringLiteral("pump")
+              ? tr("%1: pump performance of %n body(s)", nullptr, static_cast<int>(bodies)).arg(row.name)
+          : studyKind == QStringLiteral("airflow")
+              ? tr("%1: airflow past %n body(s)", nullptr, static_cast<int>(bodies)).arg(row.name)
+          // Fatigue studies (mitcad#6150): a static study's bodies.
+          : studyKind == QStringLiteral("fatigue")
+              ? tr("%1: fatigue under the loads of %2")
+                    .arg(row.name,
+                         study.value(QStringLiteral("fatigue")).toObject().value(QStringLiteral("study")).toString())
+              : tr("%1: static analysis of %n body(s)", nullptr, static_cast<int>(bodies)).arg(row.name);
+      tooltip += problems.isEmpty() ? tr("; ready to solve")
+                                    : tr("; not ready: %1").arg(problems.join(QStringLiteral("; ")));
+      // A print strength study's lowest safety factors from its results
+      // (mitcad#5986): the material's and the layer adhesion's.
+      const QJsonObject printed = study.value(QStringLiteral("printed_results")).toObject();
+      if (!printed.isEmpty()) {
+        const auto lowest = [&printed](const char* key) {
+          return QLocale().toString(
+              printed.value(QLatin1String(key)).toObject().value(QStringLiteral("value")).toDouble(), 'f', 2);
+        };
+        tooltip += (printed.value(QStringLiteral("current")).toBool()
+                        ? tr("; lowest safety factors: material %1, layer adhesion %2")
+                        : tr("; lowest safety factors before the last change: material %1, layer adhesion %2"))
+                       .arg(lowest("min_material_safety"), lowest("min_layer_safety"));
+      }
+      // A propeller's and a pump's headline numbers (mitcad#6074,
+      // mitcad#6075), in the design's units.
+      const simulate::Units flowUnits = simulate::unitsFor(snapshot.lengthUnit);
+      const auto headline = [&](const char* results, std::initializer_list<std::pair<const char*, const char*>> keys) {
+        const QJsonObject solved = study.value(QLatin1String(results)).toObject();
+        if (solved.isEmpty()) {
+          return;
+        }
+        QStringList numbers;
+        for (const auto& [key, unit] : keys) {
+          const QString name = QString::fromLatin1(key);
+          numbers << QStringLiteral("%1 %2").arg(
+              simulate::flowName(name, studyKind),
+              simulate::flowText(name, solved.value(name).toDouble(), QString::fromUtf8(unit), flowUnits, studyKind));
+        }
+        tooltip += (solved.value(QStringLiteral("current")).toBool() ? QStringLiteral("; %1") : tr("; before the last change: %1"))
+                       .arg(numbers.join(QStringLiteral(", ")));
+      };
+      headline("propeller_results", {{"thrust", "N"}, {"power", "W"}});
+      headline("pump_results", {{"flow", "m³/h"}, {"head", "m"}, {"shaft_power", "W"}});
+      // An airflow's drag, and whether it is held to published values (mitcad#6076).
+      headline("airflow_results", {{"drag", "N"}});
+      const QJsonObject airflow = study.value(QStringLiteral("airflow_results")).toObject();
+      if (!airflow.isEmpty() && !airflow.value(QStringLiteral("checked")).toBool()) {
+        tooltip += tr(" (not checked at this speed and size)");
+      }
+      // A fatigue study's verdict (mitcad#6150).
+      const QJsonObject fatigue = study.value(QStringLiteral("fatigue_results")).toObject();
+      if (!fatigue.isEmpty()) {
+        tooltip += (fatigue.value(QStringLiteral("current")).toBool() ? QStringLiteral("; %1")
+                                                                      : tr("; before the last change: %1"))
+                       .arg(modelMessage(fatigue.value(QStringLiteral("verdict")).toString()));
+      }
+      // The materials it uses (mitcad#5925): each body's, an override
+      // marked as the study's own; a flow study uses none.
+      const QJsonArray bodyMaterials = simulate::isFlowKind(studyKind)
+                                           ? QJsonArray()
+                                           : study.value(QStringLiteral("body_materials")).toArray();
+      QStringList materialWords;
+      for (const QJsonValue& entry : bodyMaterials) {
+        const QJsonObject material = entry.toObject();
+        materialWords << (material.value(QStringLiteral("override")).toBool()
+                              ? tr("%1 %2 (study's own)")
+                              : tr("%1 %2"))
+                             .arg(material.value(QStringLiteral("name")).toString(),
+                                  material.value(QStringLiteral("material_name")).toString());
+      }
+      if (!materialWords.isEmpty()) {
+        tooltip += tr("; materials: %1").arg(materialWords.join(QStringLiteral(", ")));
+      }
+      // Its Show eye (mitcad#5924): on while its results are in the view.
+      row.hasEye = true;
+      row.visible = row.uid == m_simulationResultsShown;
+      QTreeWidgetItem* studyItem = addRow(studies, row, QStringLiteral("simulate-study"), tooltip);
+      studyItem->setData(kName, kEyeTipRole,
+                         row.visible ? tr("Hide the study's results") : tr("Show the study's results"));
+      if (!problems.isEmpty()) {
+        // What keeps it from being solved is a warning (mitcad#1040).
+        studyItem->setIcon(kName,
+                           QIcon(new LinkedIconEngine(studyItem->icon(kName), noticeIcon(NoticeLevel::Warning))));
+        setNameRole(studyItem, noticeTextRole(NoticeLevel::Warning));
+      }
+      QStringList items;
+      const auto addItems = [&](const QJsonArray& list, const QString& kind) {
+        for (const QJsonValue& entry : list) {
+          const QJsonObject item = entry.toObject();
+          BrowserNode itemRow;
+          itemRow.type = BrowserNode::Type::SimulationItem;
+          itemRow.component = rootNode.uid;
+          itemRow.uid = item.value(QStringLiteral("name")).toString();
+          itemRow.name = itemRow.uid;
+          itemRow.feature = row.uid;
+          itemRow.featureType = kind;
+          const QString type = item.value(QStringLiteral("type")).toString();
+          const QString icon = type == QStringLiteral("fixed") ? QStringLiteral("simulate-fixed")
+                               : type == QStringLiteral("frictionless") ? QStringLiteral("simulate-frictionless")
+                               : type == QStringLiteral("displacement") ? QStringLiteral("simulate-displacement")
+                               : type == QStringLiteral("pressure") ? QStringLiteral("simulate-pressure")
+                               : type == QStringLiteral("gravity") ? QStringLiteral("gravity")
+                               : type == QStringLiteral("pin") ? QStringLiteral("simulate-pin")
+                               : type == QStringLiteral("moment") ? QStringLiteral("simulate-moment")
+                               : type == QStringLiteral("remote") ? QStringLiteral("simulate-remote")
+                               : type == QStringLiteral("bearing") ? QStringLiteral("simulate-bearing")
+                               : type == QStringLiteral("rotation") ? QStringLiteral("simulate-rotation")
+                               : type == QStringLiteral("propeller") ? QStringLiteral("simulate-propeller")
+                               : type == QStringLiteral("elastic") ? QStringLiteral("simulate-elastic")
+                               : type == QStringLiteral("point_mass") ? QStringLiteral("simulate-point-mass")
+                               : kind == QStringLiteral("support") ? QStringLiteral("simulate-fixed")
+                               // A thermal condition (mitcad#3277): its type's icon.
+                               : kind == QStringLiteral("thermal")
+                                   ? QStringLiteral("simulate-") + QString(type).replace(QLatin1Char('_'), QLatin1Char('-'))
+                                   : QStringLiteral("simulate-force");
+          addRow(studyItem, itemRow, icon,
+                 QStringLiteral("%1: %2").arg(itemRow.name, QString(type).replace(QLatin1Char('_'), QLatin1Char(' '))));
+          items << QStringLiteral("%1 %2").arg(itemRow.name, type);
+        }
+      };
+      // A row per body with the material the study uses for it
+      // (mitcad#5925): "Body1: Steel", an override "Body1: Aluminum
+      // (study's own)"; Edit opens Study Material on the body. uid the
+      // body's, with its occurrence after a bar for a body placed in one.
+      QStringList materialRows;
+      for (const QJsonValue& entry : bodyMaterials) {
+        const QJsonObject material = entry.toObject();
+        const bool overridden = material.value(QStringLiteral("override")).toBool();
+        const QString bodyName = material.value(QStringLiteral("name")).toString();
+        const QString used = material.value(QStringLiteral("material_name")).toString();
+        const QString own = material.value(QStringLiteral("own_name")).toString();
+        const QString occurrence = material.value(QStringLiteral("occurrence")).toString();
+        BrowserNode materialRow;
+        materialRow.type = BrowserNode::Type::SimulationItem;
+        materialRow.component = rootNode.uid;
+        materialRow.uid = material.value(QStringLiteral("body")).toString() +
+                          (occurrence.isEmpty() ? QString() : QStringLiteral("|") + occurrence);
+        materialRow.name = overridden ? tr("%1: %2 (study's own)").arg(bodyName, used) : tr("%1: %2").arg(bodyName, used);
+        materialRow.feature = row.uid;
+        materialRow.featureType = QStringLiteral("material");
+        addRow(studyItem, materialRow, QStringLiteral("material"),
+               overridden ? tr("%1 uses %2 in this study only; its own material, %3, stays").arg(bodyName, used, own)
+                          : tr("%1 uses its own material, %2").arg(bodyName, used));
+        materialRows << QStringLiteral("%1 %2%3").arg(bodyName, used,
+                                                      overridden ? QStringLiteral(" study's own") : QString());
+      }
+      studyMaterials << QStringLiteral("%1 [%2]").arg(row.name, materialRows.join(QStringLiteral(", ")));
+      addItems(supports, QStringLiteral("support"));
+      addItems(loads, QStringLiteral("load"));
+      // Its load cases under the loads (mitcad#6149), each with its loads
+      // and their factors: Load Cases on the case.
+      for (const QJsonValue& entry : study.value(QStringLiteral("load_cases")).toArray()) {
+        const QJsonObject loadCase = entry.toObject();
+        const QString loadsText = simulate::loadCaseLoads(loadCase);
+        BrowserNode caseRow;
+        caseRow.type = BrowserNode::Type::SimulationItem;
+        caseRow.component = rootNode.uid;
+        caseRow.uid = loadCase.value(QStringLiteral("name")).toString();
+        caseRow.name = tr("%1: %2").arg(caseRow.uid, loadsText);
+        caseRow.feature = row.uid;
+        caseRow.featureType = QStringLiteral("load_case");
+        addRow(studyItem, caseRow, QStringLiteral("simulate-load-cases"),
+               tr("%1: a load case with %2").arg(caseRow.uid, loadsText));
+        items << QStringLiteral("%1 case (%2)").arg(caseRow.uid, loadsText);
+      }
+      addItems(study.value(QStringLiteral("thermal")).toArray(), QStringLiteral("thermal"));
+      // Its contacts between bodies (mitcad#3283): found automatically or
+      // added by hand, a suppressed one grey as a suppressed feature.
+      for (const QJsonValue& entry : study.value(QStringLiteral("contacts")).toArray()) {
+        const QJsonObject contact = entry.toObject();
+        BrowserNode contactRow;
+        contactRow.type = BrowserNode::Type::SimulationItem;
+        contactRow.component = rootNode.uid;
+        contactRow.uid = contact.value(QStringLiteral("name")).toString();
+        contactRow.name = contactRow.uid;
+        contactRow.feature = row.uid;
+        contactRow.featureType = QStringLiteral("contact");
+        const bool suppressed = contact.value(QStringLiteral("suppressed")).toBool();
+        const bool automatic = contact.value(QStringLiteral("automatic")).toBool();
+        // Its type (mitcad#3278): bonded, or one that opens and slides.
+        QString type = contact.value(QStringLiteral("type")).toString();
+        if (type.isEmpty()) {
+          type = QStringLiteral("bonded");
+        }
+        const QString typeText =
+            type == QStringLiteral("separating")     ? tr("separating contact")
+            : type == QStringLiteral("frictionless") ? tr("frictionless contact")
+            : type == QStringLiteral("friction")
+                ? tr("friction contact, coefficient %1")
+                      .arg(QString::number(contact.value(QStringLiteral("friction")).toDouble(), 'g', 4))
+                : tr("bonded contact");
+        QString tip = automatic ? tr("%1: %2, found automatically").arg(contactRow.name, typeText)
+                                : tr("%1: %2").arg(contactRow.name, typeText);
+        if (suppressed) {
+          tip += tr("; suppressed");
+        }
+        QTreeWidgetItem* contactItem = addRow(studyItem, contactRow, QStringLiteral("contact-set"), tip);
+        if (suppressed) {
+          setNameRole(contactItem, ColorRole::TextHidden);
+        }
+        items << QStringLiteral("%1 %2%3").arg(contactRow.name, type,
+                                               suppressed ? QStringLiteral(" suppressed") : QString());
+      }
+      // Its bolts (mitcad#3278): a bolt body or a connector, preloaded.
+      for (const QJsonValue& entry : study.value(QStringLiteral("bolts")).toArray()) {
+        const QJsonObject bolt = entry.toObject();
+        BrowserNode boltRow;
+        boltRow.type = BrowserNode::Type::SimulationItem;
+        boltRow.component = rootNode.uid;
+        boltRow.uid = bolt.value(QStringLiteral("name")).toString();
+        boltRow.name = boltRow.uid;
+        boltRow.feature = row.uid;
+        boltRow.featureType = QStringLiteral("bolt");
+        const bool suppressed = bolt.value(QStringLiteral("suppressed")).toBool();
+        const bool connector = bolt.value(QStringLiteral("bolt")).toString() == QStringLiteral("connector");
+        const bool force = bolt.value(QStringLiteral("preload")).toString() != QStringLiteral("shortening");
+        QString tip = connector ? tr("%1: bolt connector").arg(boltRow.name) : tr("%1: bolt body").arg(boltRow.name);
+        tip += force ? tr(", preloaded by a force") : tr(", preloaded by a shortening");
+        // Found by Find Bolts (mitcad#3355): its size.
+        if (bolt.value(QStringLiteral("automatic")).toBool()) {
+          const QString size =
+              bolt.value(QStringLiteral("nominal")).toObject().value(QStringLiteral("designation")).toString();
+          tip += size.isEmpty() ? tr("; found automatically") : tr("; %1, found automatically").arg(size);
+        }
+        if (suppressed) {
+          tip += tr("; suppressed");
+        }
+        QTreeWidgetItem* boltItem = addRow(studyItem, boltRow, QStringLiteral("build-fasteners"), tip);
+        if (suppressed) {
+          setNameRole(boltItem, ColorRole::TextHidden);
+        }
+        items << QStringLiteral("%1 %2%3").arg(boltRow.name,
+                                               connector ? QStringLiteral("connector") : QStringLiteral("bolt"),
+                                               suppressed ? QStringLiteral(" suppressed") : QString());
+      }
+      // Its plastic bodies (mitcad#3354): a row each with its law, the
+      // warning's badge on one without a law (in its tooltip, in words).
+      for (const QJsonValue& entry : study.value(QStringLiteral("plastic_bodies")).toArray()) {
+        const QJsonObject plastic = entry.toObject();
+        BrowserNode plasticRow;
+        plasticRow.type = BrowserNode::Type::SimulationItem;
+        plasticRow.component = rootNode.uid;
+        plasticRow.uid = plastic.value(QStringLiteral("body")).toString();
+        plasticRow.name = plastic.value(QStringLiteral("name")).toString();
+        if (plasticRow.name.isEmpty()) {
+          plasticRow.name = plasticRow.uid;
+        }
+        plasticRow.feature = row.uid;
+        plasticRow.featureType = QStringLiteral("plastic");
+        const QString law = plastic.value(QStringLiteral("law")).toString();
+        const bool fromMaterial = plastic.value(QStringLiteral("from_material")).toBool();
+        const QString problem = plastic.value(QStringLiteral("problem")).toString();
+        const QString lawText = law == QStringLiteral("bilinear")
+                                    ? (fromMaterial ? tr("bilinear hardening from the material's yield strength")
+                                                    : tr("bilinear hardening"))
+                                : law == QStringLiteral("curve")
+                                    ? (fromMaterial ? tr("hardening along the material's stress–strain curve")
+                                                    : tr("hardening along the study's stress–strain curve"))
+                                    : tr("no law");
+        QString tip = tr("%1: plastic, %2").arg(plasticRow.name, lawText);
+        if (!problem.isEmpty()) {
+          tip += tr("; %1").arg(modelMessage(problem));
+        }
+        QTreeWidgetItem* plasticItem = addRow(studyItem, plasticRow, QStringLiteral("material"), tip);
+        if (!problem.isEmpty()) {
+          // A body that cannot yield as asked is a warning (mitcad#1040).
+          plasticItem->setIcon(kName, QIcon(new LinkedIconEngine(plasticItem->icon(kName),
+                                                                 noticeIcon(NoticeLevel::Warning))));
+          setNameRole(plasticItem, noticeTextRole(NoticeLevel::Warning));
+        }
+        items << QStringLiteral("%1 plastic %2%3%4")
+                     .arg(plasticRow.name, law.isEmpty() ? QStringLiteral("none") : law,
+                          fromMaterial ? QStringLiteral(" material") : QString(),
+                          problem.isEmpty() ? QString() : QStringLiteral(" warning"));
+      }
+      // Its beams and shells (mitcad#4809): a row each, how it is modeled
+      // and the BUILD joints at it in the tooltip.
+      for (const QJsonValue& entry : study.value(QStringLiteral("idealised_bodies")).toArray()) {
+        const QJsonObject member = entry.toObject();
+        BrowserNode memberRow;
+        memberRow.type = BrowserNode::Type::SimulationItem;
+        memberRow.component = rootNode.uid;
+        memberRow.uid = member.value(QStringLiteral("body")).toString();
+        memberRow.name = member.value(QStringLiteral("name")).toString();
+        if (memberRow.name.isEmpty()) {
+          memberRow.name = memberRow.uid;
+        }
+        memberRow.feature = row.uid;
+        memberRow.featureType = QStringLiteral("member");
+        const bool shell = member.value(QStringLiteral("as")).toString() == QStringLiteral("shell");
+        QString tip;
+        if (shell) {
+          const double thickness = member.value(QStringLiteral("thickness")).toDouble();
+          tip = thickness > 0.0
+                    ? tr("%1: shell, %2 mm thick").arg(memberRow.name, QString::number(thickness, 'g', 6))
+                    : tr("%1: shell, as thick as its sheet metal").arg(memberRow.name);
+        } else {
+          tip = member.value(QStringLiteral("pinned")).toBool() ? tr("%1: beam, pinned ends").arg(memberRow.name)
+                                                                : tr("%1: beam").arg(memberRow.name);
+        }
+        QStringList joints;
+        for (const QJsonValue& value : member.value(QStringLiteral("joints")).toArray()) {
+          const QJsonObject joint = value.toObject();
+          const QString other = joint.value(QStringLiteral("other")).toString();
+          const QString connection = joint.value(QStringLiteral("connection")).toString();
+          const QString how = connection == QStringLiteral("pinned")    ? tr("pinned")
+                              : connection == QStringLiteral("sliding") ? tr("sliding")
+                                                                        : tr("rigid");
+          joints << tr("%1 %2 to %3").arg(joint.value(QStringLiteral("joint")).toString(), how, other);
+        }
+        if (!joints.isEmpty()) {
+          tip += tr("; joints: %1").arg(joints.join(QStringLiteral(", ")));
+        }
+        addRow(studyItem, memberRow, QStringLiteral("build-joint-butt"), tip);
+        items << QStringLiteral("%1 %2").arg(memberRow.name, shell ? QStringLiteral("shell") : QStringLiteral("beam"));
+      }
+      // An aircraft (mitcad#6073): its surfaces, each control surface with the
+      // one it is hinged to, its fuselage and the weights that are not
+      // modeled; the names are the study's own.
+      const QJsonObject aircraft = study.value(QStringLiteral("aerodynamics")).toObject();
+      const auto addAircraftRow = [&](const QString& id, const QString& name, const QString& icon, const QString& tip,
+                                      const QString& said) {
+        BrowserNode part;
+        part.type = BrowserNode::Type::SimulationItem;
+        part.component = rootNode.uid;
+        part.uid = id;
+        part.name = name;
+        part.feature = row.uid;
+        part.featureType = QStringLiteral("aircraft");
+        addRow(studyItem, part, icon, tip);
+        items << said;
+      };
+      for (const QJsonValue& entry : aircraft.value(QStringLiteral("surfaces")).toArray()) {
+        const QString name = entry.toObject().value(QStringLiteral("name")).toString();
+        const QString role = entry.toObject().value(QStringLiteral("role")).toString();
+        addAircraftRow(QStringLiteral("surface:") + name, name, QStringLiteral("aircraft-surfaces"),
+                       (role == QStringLiteral("wing")        ? tr("%1: a wing")
+                        : role == QStringLiteral("tailplane") ? tr("%1: a tailplane")
+                                                              : tr("%1: a fin"))
+                           .arg(name),
+                       QStringLiteral("%1 %2").arg(name, role));
+      }
+      for (const QJsonValue& entry : aircraft.value(QStringLiteral("controls")).toArray()) {
+        const QString name = entry.toObject().value(QStringLiteral("name")).toString();
+        const QString on = entry.toObject().value(QStringLiteral("surface")).toString();
+        addAircraftRow(QStringLiteral("control:") + name, name, QStringLiteral("aircraft-controls"),
+                       tr("%1: a control surface on %2").arg(name, on),
+                       QStringLiteral("%1 %2").arg(name, entry.toObject().value(QStringLiteral("kind")).toString()));
+      }
+      if (!aircraft.value(QStringLiteral("fuselage")).toArray().isEmpty()) {
+        addAircraftRow(QStringLiteral("fuselage:"), tr("Fuselage"), QStringLiteral("aircraft-surfaces"),
+                       tr("The fuselage: it adds drag and takes from the stability"), QStringLiteral("fuselage"));
+      }
+      for (const QJsonValue& entry : aircraft.value(QStringLiteral("added_masses")).toArray()) {
+        const QString name = entry.toObject().value(QStringLiteral("name")).toString();
+        const double mass = entry.toObject().value(QStringLiteral("mass")).toDouble();
+        addAircraftRow(QStringLiteral("weight:") + name, name, QStringLiteral("aircraft-balance"),
+                       tr("%1: %2 g, not modeled").arg(name, QLocale().toString(1000.0 * mass, 'f', 0)),
+                       QStringLiteral("%1 weight").arg(name));
+      }
+      // A flow study's kept results (mitcad#6123): Compare Results on one.
+      for (const QJsonValue& entry : study.value(QStringLiteral("kept_results")).toArray()) {
+        BrowserNode keptRow;
+        keptRow.type = BrowserNode::Type::SimulationItem;
+        keptRow.component = rootNode.uid;
+        keptRow.uid = entry.toString();
+        keptRow.name = keptRow.uid;
+        keptRow.feature = row.uid;
+        keptRow.featureType = QStringLiteral("kept_result");
+        addRow(studyItem, keptRow, QStringLiteral("simulate-keep"),
+               tr("%1: a kept result of %2 with the parameters it was solved with").arg(keptRow.name, row.name));
+        items << QStringLiteral("%1 kept").arg(keptRow.name);
+      }
+      logged <<QStringLiteral("%1 [%2] %3").arg(row.name, items.join(QStringLiteral(", ")),
+                                                  problems.isEmpty() ? QStringLiteral("ready")
+                                                                     : QStringLiteral("not ready"));
+    }
+    // "Browser simulation: Study1 [Wall fixed, Tip force] ready"
+    const QString line = QStringLiteral("Browser simulation: %1").arg(logged.join(QStringLiteral("; ")));
+    if (line != m_loggedSimulation) {
+      m_loggedSimulation = line;
+      qDebug().noquote() << line;
+    }
+    // "Browser simulation materials: Study1 [Body1 Steel, Body2 Aluminum
+    // study's own]" (mitcad#5925).
+    const QString materialsLine =
+        QStringLiteral("Browser simulation materials: %1").arg(studyMaterials.join(QStringLiteral("; ")));
+    if (materialsLine != m_loggedSimulationMaterials) {
+      m_loggedSimulationMaterials = materialsLine;
+      qDebug().noquote() << materialsLine;
+    }
+  }
+
   // Motion studies and contact sets (mitcad#454), folders of their own
   // beside the Joints.
   if (!snapshot.motionStudies.isEmpty()) {
@@ -6948,7 +7475,7 @@ void BrowserPanel::rebuild(const DocumentSnapshot& snapshot, bool originShown) {
 
   // The design's purchased items (mitcad#5005): the Purchased Items folder
   // as the root's last row, apart from the modeled parts, a row per item in
-  // the secondary text color (its designation, and its quantity when more
+  // the quiet text's color (its designation, and its quantity when more
   // than 1); an item turned off (quantity 0) grayed, one whose expressions
   // give nothing in the error's color. No folder without items.
   {
@@ -7149,6 +7676,7 @@ void BrowserPanel::styleAnalysisRow(QTreeWidgetItem* item, const QJsonObject& an
                        : type == QStringLiteral("thickness")             ? tr("Thickness Analysis")    // mitcad#2639
                        : type == QStringLiteral("curvature_comb")        ? tr("Curvature Comb")        // mitcad#3636
                        : type == QStringLiteral("symmetry")              ? tr("Symmetry Check")        // mitcad#3867
+                       : type == QStringLiteral("surface_type")  ? tr("Surface Type Analysis") // mitcad#5960
                                                                          : tr("Section Analysis");
   const QIcon icon = themeIcon(analysisIcon(type));
   // A plane that cannot be found stays the error it is (mitcad#1230).
@@ -7465,7 +7993,10 @@ void BrowserPanel::logRowColours() {
     // Docked rows' TextHiddenDocked (an active component's tinted header
     // and a selected row on the selection's band keep TextHidden,
     // BrowserDelegate::shownNameRole, mitcad#4723).
-    const ColorRole drawn = role == ColorRole::TextHidden ? m_tree->hiddenNameRole() : role;
+    // A purchased item's in the quiet text's role (mitcad#6416).
+    const ColorRole drawn = role == ColorRole::TextHidden      ? m_tree->hiddenNameRole()
+                            : role == ColorRole::TextSecondary ? quietTextRole()
+                                                               : role;
     groups << QStringLiteral("%1 %2: %3").arg(QLatin1String(word), nameColor(drawn, m_tree).name(), listed(rows));
   }
   // A value that is none of these (mitcad#1143: another role's data under
@@ -7521,13 +8052,39 @@ void BrowserPanel::styleOriginRows(QTreeWidgetItem* folder) {
   };
   const bool greyed = !m_originShown || !m_originsKindShown;
   style(folder, greyed);
+  // The root's planes, axes and point while another component is active
+  // (mitcad#3322): greyed as they are drawn pale, and not selected by a
+  // click, so that no input takes them for the active component's own;
+  // selectable while the active input takes another component's origin
+  // (mitcad#6000, the joint family's origins).
+  const bool aside = m_rootOriginAside && !m_otherOriginsTaken;
   for (int i = 0; i < folder->childCount(); ++i) {
     QTreeWidgetItem* row = folder->child(i);
-    // The root's planes, axes and point while another component is active
-    // (mitcad#3322): greyed as they are drawn pale, and not selected by a
-    // click, so that no input takes them for the active component's own.
-    style(row, greyed || m_rootOriginAside);
-    row->setFlags(m_rootOriginAside ? row->flags() & ~Qt::ItemIsSelectable : row->flags() | Qt::ItemIsSelectable);
+    style(row, greyed || aside);
+    row->setFlags(aside ? row->flags() & ~Qt::ItemIsSelectable : row->flags() | Qt::ItemIsSelectable);
+    row->setToolTip(kName, aside ? tr("%1 of the root's origin: activate %2 to pick it")
+                                       .arg(row->text(kName), m_rootOriginName)
+                                 : QString());
+  }
+}
+
+void BrowserPanel::setOtherOriginsTaken(bool on) {
+  if (on == m_otherOriginsTaken) {
+    return;
+  }
+  m_otherOriginsTaken = on;
+  // The root's Origin folder, restyled in place.
+  for (QTreeWidgetItemIterator it(m_tree); *it != nullptr; ++it) {
+    const BrowserNode node = nodeOf(*it);
+    if (node.type == BrowserNode::Type::Origin && node.occurrence.isEmpty()) {
+      styleOriginRows(*it);
+      break;
+    }
+  }
+  if (m_rootOriginAside) {
+    qDebug().noquote() << QStringLiteral("Browser root origin rows: %1")
+                              .arg(on ? QStringLiteral("selectable for the input")
+                                      : QStringLiteral("set aside"));
   }
 }
 
@@ -8431,6 +8988,33 @@ bool BrowserPanel::eyeShown(const BrowserNode& node) {
   return node.visible && !node.isolatedOut && node.hiddenWith.isEmpty();
 }
 
+void BrowserPanel::setSimulationResultsShown(const QString& study) {
+  m_simulationResultsShown = study;
+  bool changed = false;
+  for (auto it = m_nodes.begin(); it != m_nodes.end(); ++it) {
+    if (it.value().type != BrowserNode::Type::SimulationStudy) {
+      continue;
+    }
+    const bool on = it.value().uid == study;
+    if (it.value().visible != on) {
+      it.value().visible = on;
+      it.key()->setData(kName, kEyeRole, on);
+      it.key()->setData(kName, kEyeTipRole, on ? tr("Hide the study's results") : tr("Show the study's results"));
+      changed = true;
+    }
+  }
+  if (changed) {
+    m_tree->viewport()->update();
+  }
+  // For the UI tests: which study's eye is on, when it changes.
+  const QString line =
+      QStringLiteral("Browser study eyes: %1 on").arg(study.isEmpty() ? QStringLiteral("none") : study);
+  if (line != m_loggedStudyEyes) {
+    m_loggedStudyEyes = line;
+    qDebug().noquote() << line;
+  }
+}
+
 BrowserNode BrowserPanel::nodeOfKey(const QString& key) const {
   if (key.isEmpty()) {
     return BrowserNode();
@@ -8731,6 +9315,23 @@ void BrowserPanel::selectionChanged() {
     }
   }
   emit camOperationSelected(camOperation);
+  // The simulation study selected (mitcad#5712): its row or one of its
+  // items' rows.
+  QString study;
+  for (QTreeWidgetItem* row : m_tree->selectedItems()) {
+    const BrowserNode node = nodeOf(row);
+    if (node.type == BrowserNode::Type::SimulationStudy) {
+      study = node.uid;
+    } else if (node.type == BrowserNode::Type::SimulationItem) {
+      study = node.feature;
+    }
+    if (!study.isEmpty()) {
+      break;
+    }
+  }
+  if (!study.isEmpty()) {
+    emit simulationStudySelected(study);
+  }
   emit rowsPicked(items, features);
 }
 
@@ -8787,6 +9388,47 @@ void BrowserPanel::itemEdited(QTreeWidgetItem* item, int column) {
   m_renamed.node = node;
   m_renamed.node.name = name;
   emit renamed(node, name);
+}
+
+bool BrowserPanel::scrollToPlace(const QRegularExpression& line) {
+  // The parts logLayout places by the row's own path.
+  static const QStringList parts{QString(),
+                                 QStringLiteral("eye "),
+                                 QStringLiteral("radio "),
+                                 QStringLiteral("arrow "),
+                                 QStringLiteral("fold edge "),
+                                 QStringLiteral("gear "),
+                                 QStringLiteral("fx badge "),
+                                 QStringLiteral("isolated marker "),
+                                 QStringLiteral("unselectable marker "),
+                                 QStringLiteral("geometry link marker "),
+                                 QStringLiteral("sketch list button ")};
+  const QRect viewport = m_tree->viewport()->rect();
+  QTreeWidgetItem* found = nullptr;
+  for (QTreeWidgetItemIterator it(m_tree); *it != nullptr; ++it) {
+    const QRect row = m_tree->visualItemRect(*it);
+    if (row.isEmpty()) {
+      continue; // in a folded folder
+    }
+    const bool inSight = viewport.contains(row.center());
+    if (!inSight && found != nullptr) {
+      continue;
+    }
+    const QString path = nodeOf(*it).path;
+    const bool matches = std::any_of(parts.cbegin(), parts.cend(), [&line, &path](const QString& part) {
+      return line.match(QStringLiteral("Browser %1%2 at 0,0").arg(part, path)).hasMatch();
+    });
+    if (matches && inSight) {
+      return false; // its place is logged, or about to be
+    }
+    if (matches) {
+      found = *it;
+    }
+  }
+  if (found != nullptr) {
+    m_tree->scrollToItem(found);
+  }
+  return found != nullptr;
 }
 
 void BrowserPanel::logLayout() {

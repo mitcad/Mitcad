@@ -107,6 +107,7 @@ std::shared_ptr<geometry::Shape> draft(rust::Str feature, const geometry::Shape&
   if (params.has_pull) {
     spec.pull = std::array<double, 3>{params.pull[0], params.pull[1], params.pull[2]};
   }
+  spec.move_parting_line = params.move_parting_line;
   return geometry::draft(std::string(feature), body, spec);
 }
 

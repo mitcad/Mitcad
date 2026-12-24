@@ -128,8 +128,12 @@ When the 3D view cannot be rebuilt at all, MitCad says "The 3D view lost
 its connection to the graphics card. Save your work and restart MitCad."
 once and hides the view until you restart: the toolbar, the panels, Save,
 Save As and closing MitCad go on working. Should the window stop
-responding after that, Windows shows the same words in a message box of
-its own. Closing a design's tab draws the other open
+responding after that, MitCad writes the recovery copies of your changed
+designs again, and Windows shows a message: "The 3D view lost the
+connection to the graphics card, and MitCad does not respond. Close MitCad
+and start it again. It offers the recovery copies of your designs." The
+message leaves out the last sentence when a copy could not be written.
+Closing a design's tab draws the other open
 designs' 3D views again; should the closed design's view have left one of
 them unable to draw, MitCad rebuilds that view the same way and the
 status line says "Closing another design left this 3D view unable to

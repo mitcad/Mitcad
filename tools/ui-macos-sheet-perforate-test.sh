@@ -14,7 +14,7 @@ ui_init "$1" "$3"
 UI_TIMEOUT=180
 design=$UI_OUT/perforate.mitcad
 "$2" run "$here/ui-scripts/sheet-perforate.json" --save "$design" || exit 1
-MITCAD_TEST_INPUT=$here/ui-scripts/sheet-perforate.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$here/ui-scripts/sheet-perforate.mitcad-ui \
   ui_run_app sheet-perforate --ui=qt --no-recovery --no-mcp --open "$design"
 ui_expect_log '^Preview Perforate: ok.*The perforation cuts 11 holes[.]' 'the outline limits the field'
 ui_expect_log '^TestDriver: done' 'all Perforate steps completed'

@@ -124,7 +124,7 @@ pub(super) fn spec(name: &str) -> Option<Value> {
             "restrictions": [SOURCE_ONLY]
         }),
         "build_edit" => json!({
-            "description": format!("Edits a placed part. Result: changed (offset, from, rotate, flip, slot, detached, length, bound, tilt, ends, config, parameters, machining, limits, joint, along, part, frame, corners; a frame along sketch lines edited with set: frame with its members, and warnings for the joints its corners could not make as asked). {REFERENCE}."),
+            "description": format!("Edits a placed part. Result: changed (offset, from, rotate, flip, slot, fasteners, detached, length, bound, tilt, ends, config, parameters, machining, limits, joint, along, part, frame, corners; a frame along sketch lines edited with set: frame with its members, and warnings for the joints its corners could not make as asked; warnings and clashes when a connector's fasteners touch after flip, slot, fasteners or a fastener's new size). {REFERENCE}."),
             "properties": {
                 "component": id("The part's component (uid or name)"),
                 "at": {"type": "object", "description": "Its place again: offset, from (a, b, middle, gap), point (a member by two points: its start), across (in parallel: middle, slot)", "properties": {"offset": value_input("The offset"), "from": {"type": "string", "enum": ["a", "b", "middle", "gap"]}, "point": {"type": "array", "minItems": 3, "maxItems": 3, "items": {"type": "number"}}, "across": {"type": "string", "enum": ["middle", "slot"]}}, "additionalProperties": false},
@@ -151,7 +151,8 @@ pub(super) fn spec(name: &str) -> Option<Value> {
                 "joint": {"type": "object", "description": "On its own: the condition of the joint an end of a profile along a sketch line is in, kept with the joint (the build_end_meets query reports it); the reference's Joint conditions", "properties": {"end": {"type": "string", "enum": ["a", "b"]}, "condition": {"type": "string", "enum": ["mitre", "butt", "square", "near_side", "far_side"], "description": "An L: mitre, butt or square; a T: near_side, far_side or square"}, "through": id("A butt: the profile that runs through (this one or the other); left out, the one that does now, else the one placed first")}, "required": ["end", "condition"], "additionalProperties": false},
                 "part": part("Another part for a member along a sketch line or an edge, its row config (mitcad#5579)"),
                 "set": {"type": "boolean", "description": "Every member of the frame along sketch lines the part is in, edited together: their part, config and parameters (mitcad#5579); the frame's own component as component does the same"},
-                "corners": {"type": "string", "enum": ["mitre", "butt", "none"], "description": "With set (or the frame's own component): every joint of the frame along sketch lines treated anew as a placing with these corners treats it, alone or with part or config (mitcad#5893)"}
+                "corners": {"type": "string", "enum": ["mitre", "butt", "none"], "description": "With set (or the frame's own component): every joint of the frame along sketch lines treated anew as a placing with these corners treats it, alone or with part or config (mitcad#5893)"},
+                "fasteners": {"type": "boolean", "description": "A connector's, on its own: false takes its nuts and screws off, true puts them into it anew where it stands (read from its library, which MCP refuses)"}
             },
             "required": ["component"],
             "examples": [
@@ -159,10 +160,10 @@ pub(super) fn spec(name: &str) -> Option<Value> {
                 {"cmd": "build_edit", "component": "C2", "length": 600, "ends": {"a": null}},
                 {"cmd": "build_edit", "component": "C2", "set": true, "part": {"source": "S2"}, "config": "60x40x3"}
             ],
-            "restrictions": ["MCP refuses the forms that read a library: with frame (a timber frame laid out again), with spacing.fastener, or with a part read from a library (give part.source)."]
+            "restrictions": ["MCP refuses the forms that read a library: with frame (a timber frame laid out again), with spacing.fastener, with fasteners true, or with a part read from a library (give part.source)."]
         }),
         "build_connect" => json!({
-            "description": format!("Connects the members of a junction with a connector or fastener, or cuts joinery. Result: component, occurrence, adds, warnings (and cuts with joint; members and count with slot each). {REFERENCE}."),
+            "description": format!("Connects the members of a junction with a connector or fastener, or cuts joinery. A slot connector's fasteners go into its holes, moved along elongated ones so that their heads keep clear of each other. Result: component, occurrence, adds, warnings (and cuts with joint; members and count with slot each; clashes with the fasteners that still touch and their overlap in mm). {REFERENCE}."),
             "properties": {
                 "junction": id("A junction (an id from the build_junctions query); a post base names end instead"),
                 "part": part("The connector or wood fastener; left out with joint"),
@@ -209,7 +210,7 @@ pub(super) fn spec(name: &str) -> Option<Value> {
             "examples": [{"cmd": "build_remove", "component": "C2"}]
         }),
         "build_swap_fasteners" => json!({
-            "description": "Swaps fasteners in place for another fastener. Result: the swapped components, their sizes, warnings and designation. model_reference {\"section\": \"BUILD: choosing and swapping fasteners\"}.",
+            "description": "Swaps fasteners in place for another fastener; a connector's keep clear of each other along elongated holes. Result: the swapped components, their sizes, warnings and designation, and clashes with the fasteners that still touch. model_reference {\"section\": \"BUILD: choosing and swapping fasteners\"}.",
             "properties": {
                 "fasteners": ids("The fasteners to swap (components)"),
                 "part": part("The fastener they become; its config the size (left out: a wood fastener sized from the members it joins, another its default row)")
@@ -219,7 +220,7 @@ pub(super) fn spec(name: &str) -> Option<Value> {
             "restrictions": [SOURCE_ONLY]
         }),
         "build_upgrade" => json!({
-            "description": format!("Places again by the current rule the slot connectors and fasteners the first placing rule placed, and sets right the fasteners held by a mount frame the wrong way round. Result: upgraded, count. {REFERENCE}."),
+            "description": format!("Places again by the current rule the slot connectors and fasteners the first placing rule placed, and sets right the fasteners held by a mount frame the wrong way round. Result: upgraded, count (and warnings and clashes when their fasteners touch). {REFERENCE}."),
             "properties": {},
             "required": [],
             "examples": [{"cmd": "build_upgrade"}]
@@ -318,7 +319,7 @@ pub(super) fn spec(name: &str) -> Option<Value> {
             "properties": {
                 "component": id("The component to mount (uid or name)"),
                 "shaft": object("The shaft's round face on the component ({\"body\", \"face\"}); left out: its shaft mount frame, or in an edit the face its record keeps"),
-                "hole": object("The hole: {\"occurrence\" (the path from the Build host to the hole's component, \"\" for the host's own bodies), \"geometry\" (the hole's round face or its rim), \"point\" (the click in the Build host, which picks the end of a hole open at both ends)}; an edit keeps its record's when left out"),
+                "hole": object("The hole: {\"occurrence\" (the path from the Build host to the hole's component, \"\" for the host's own bodies), \"geometry\" (the hole's round face, its rim or the joint origin of its mount frame) or \"frame\" (the name of its mount frame), \"point\" (the click in the Build host, which picks the end of a hole open at both ends)}; an edit keeps its record's when left out"),
                 "depth": value_input("How far the tip goes into the hole past its mouth, mm; negative: out of it; 0 (flush) when left out"),
                 "joint": {"type": "string", "enum": ["revolute", "rigid"], "description": "revolute (the shaft turns freely about its axis, the default) or rigid"},
                 "angle": value_input("A rigid joint's turn about the axis (a number in radians or a text with its unit)"),

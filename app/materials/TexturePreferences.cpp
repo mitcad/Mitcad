@@ -71,6 +71,7 @@ TexturePreferencesBox::TexturePreferencesBox(QWidget* parent)
                                    [](const TextureSourceEntry& entry) { return entry.usesNetwork; });
   if (network) {
     m_network = new QCheckBox(tr("Allow texture sources on the &internet"));
+    m_network->setObjectName(QStringLiteral("texturesAllowNetwork"));
     m_network->setChecked(m_settings.allowNetwork);
     m_network->setToolTip(tr("Online texture libraries are searched only when this is on"));
     layout->addWidget(m_network);

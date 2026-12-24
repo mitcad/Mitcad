@@ -53,8 +53,8 @@ B_FACE='F2:side(c2[c1,c3])'
 EDGE="edge F2.b0/E{F2:end($RECT)|F2:side(c1[c4,c2])}"
 
 # model GROUNDED: the design, with Post:1 or Block:1 grounded. Post (C1,
-# Post:1 O1): Sketch1 F1, Extrude1 F2 (Body1); Block (C2, Block:1 O2):
-# Sketch2 F3, Extrude2 F4 (Body2). A joint added next is F5.
+# Post:1 O1): Sketch1 F1, Extrude1 F2 (body Post); Block (C2, Block:1
+# O2): Sketch2 F3, Extrude2 F4 (body Block). A joint added next is F5.
 model() {
   sed -e "s/RECT/$RECT/g" -e "s/GROUNDED/$1/" << 'EOF'
 [
@@ -161,9 +161,8 @@ no_arrow() {
   ui_sync
   from=$(grep -nF -- "$2" "$UI_LOG" | tail -1 | cut -d: -f1)
   [ -n "$from" ] || ui_fail "$3: '$2' not logged"
-  tail -n +"$from" "$UI_LOG" | grep -qE "Preview marker direction $1 Slide [XYZ]:" &&
-    ui_fail "$3: a slide arrow is still shown"
-  echo "ok   $3"
+  local UI_MARK=$((from - 1))
+  ui_expect_none -E "Preview marker direction $1 Slide [XYZ]:" "$3"
 }
 
 # axis_and_angle NAME TABLE: Joint's arrows for Slide Along Z, X and Y at
@@ -279,9 +278,9 @@ ui_expect_new "Saved $WORK/post-joint.mitcad" "saved"
 check "$WORK/post-joint.mitcad" "the joint as chosen; the block slides the way the arrow showed" \
   '{"expect": {"query": {"query": "joints"}, "result": {"joints": [{"name": "Joint1", "kind": "slider", "slide_axis": "z", "motions": ["tz"]}]}}}' \
   '{"cmd": "drive_joint", "joint": "F5", "values": {"tz": 0}}' \
-  '{"expect": {"occurrence": "Block:1", "body": "Body2", "center": ['"$BLOCK_AT"'], "tolerance": 1e-6}}' \
+  '{"expect": {"occurrence": "Block:1", "body": "Block", "center": ['"$BLOCK_AT"'], "tolerance": 1e-6}}' \
   '{"cmd": "drive_joint", "joint": "F5", "values": {"tz": 10}}' \
-  '{"expect": {"occurrence": "Block:1", "body": "Body2", "center": '"$(moved "$BLOCK_AT" "${POST_HELD[z90]}")"', "tolerance": 1e-6}}'
+  '{"expect": {"occurrence": "Block:1", "body": "Block", "center": '"$(moved "$BLOCK_AT" "${POST_HELD[z90]}")"', "tolerance": 1e-6}}'
 grep -q "Recompute failed" "$UI_LOG" && ui_fail "a recompute failed"
 ui_stop_app
 
@@ -302,8 +301,8 @@ ui_stop_app
 
 echo "=== Every arrow against the motion (mitcad-cli)"
 for key in x0 y0 z0 x90 y90 z90; do
-  slides "$WORK/post-held.mitcad" "Block:1" Body2 "$BLOCK_AT" "${key:0:1}" "${key:1}" "${POST_HELD[$key]}"
-  slides "$WORK/block-held.mitcad" "Post:1" Body1 "$POST_AT" "${key:0:1}" "${key:1}" "${BLOCK_HELD[$key]}"
+  slides "$WORK/post-held.mitcad" "Block:1" Block "$BLOCK_AT" "${key:0:1}" "${key:1}" "${POST_HELD[$key]}"
+  slides "$WORK/block-held.mitcad" "Post:1" Post "$POST_AT" "${key:0:1}" "${key:1}" "${BLOCK_HELD[$key]}"
 done
 
 # The reporter's design: in its archive (dc7df6bf), or filed unpacked

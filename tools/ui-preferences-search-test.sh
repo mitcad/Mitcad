@@ -9,12 +9,12 @@
 # real UI, the shared input script tools/ui-scripts/preferences-search.mitcad-ui
 # (also run by tools/ui-windows-preferences-search-test.ps1 and
 # tools/ui-macos-preferences-search-test.sh) on a new design: "temperature"
-# shows General with Temperature unit highlighted and the other pages
-# greyed; Return focuses its box and Preferences stays open; a greyed page
-# can be clicked and the text stays; "dark" finds Display's theme, "orbit"
-# Navigation's bindings table; Esc clears; "3d mouse" opens Navigation's
-# 3D Mouse tab; the command search's "temperature" lists Preferences:
-# General and opens it with Temperature unit highlighted.
+# typed on Appearance shows Design with Temperature unit highlighted and the
+# other pages greyed; Return focuses its box and Preferences stays open; a
+# greyed page can be clicked and the text stays; "dark" finds Appearance's
+# theme, "orbit" Navigation's bindings table; Esc clears; "3d mouse" opens
+# Navigation's 3D Mouse tab; the command search's "temperature" lists
+# Preferences: Design and opens it with Temperature unit highlighted.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-preferences-search-test.sh
@@ -35,10 +35,10 @@ done
 kill -0 "$UI_RUNNER" 2> /dev/null && { ui_fail 'preferences search driver timed out'; exit 1; }
 wait "$UI_RUNNER" || { cat "$UI_LOG" >&2; exit 1; }
 ui_expect_log 'Preferences search: "temperature": ' 'the search field takes what is typed when Preferences opens'
-ui_expect_log 'Preferences search on General: Temperature unit' 'General shown with Temperature unit highlighted'
-ui_expect_log 'Preferences search: Return focuses temperatureUnit on General' 'Return focuses the first match'
+ui_expect_log 'Preferences search on Design: Temperature unit' 'Design shown with Temperature unit highlighted'
+ui_expect_log 'Preferences search: Return focuses temperatureUnit on Design' 'Return focuses the first match'
 ui_expect_log 'Preferences search: "orbit": ' 'a table row is found'
 ui_expect_log 'Preferences search: "3d mouse": ' 'a sub-tab is found by its name'
-ui_expect_log 'Command search chose tools.preferences.general' 'the command search finds the page by its keyword'
+ui_expect_log 'Command search chose tools.preferences.design' 'the command search finds the page by its keyword'
 ui_expect_log 'TestDriver: done' 'counts, greyed pages, highlights, Return, Esc and the sub-tab as expected'
 ui_finish 'UI preferences search'

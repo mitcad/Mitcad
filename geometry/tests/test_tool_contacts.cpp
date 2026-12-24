@@ -98,6 +98,38 @@ void distance_tests(const Shape& target) {
   CHECK(tool_contacts(tool(20 + 2e-6, 5), {&target}) == std::vector<ToolContact>({ToolContact::Apart}));
 }
 
+// Whether two bodies touch within a distance of the caller's (mitcad#6061):
+// the answer of their exact distance, either way round.
+void touch_within_tests(const Shape& target) {
+  const auto within = [&target](const Shape& other, double distance) {
+    const bool one = touch_within(target, other, distance);
+    CHECK(touch_within(other, target, distance) == one);
+    return one;
+  };
+  // A box over the target's top by 5e-5 mm, then by 5 mm.
+  const Shape hair = tool(20 + 5e-5, 5);
+  CHECK(within(hair, 1e-4));
+  CHECK(!within(hair, 1e-5));
+  const Shape above = tool(25, 5);
+  CHECK(!within(above, 1e-4));
+  CHECK(!within(above, 4.9));
+  CHECK(within(above, 5.1));
+  // On the plane of the top, over a hole of radius 2: its corners are
+  // 2 - 0.25 sqrt(2) = 1.646 mm from the hole's edge, the nearest face.
+  const Shape over_hole(BRepPrimAPI_MakeBox(gp_Pnt(7.75, 7.75, 20), 0.5, 0.5, 5).Shape());
+  CHECK(!within(over_hole, 1e-4));
+  CHECK(!within(over_hole, 1.6));
+  CHECK(within(over_hole, 1.7));
+  // Inside a hole without touching it (its box is within the target's), and
+  // inside the material, farther than the distance from every face.
+  const Shape in_hole(BRepPrimAPI_MakeBox(gp_Pnt(7.5, 7.5, 5), 1, 1, 5).Shape());
+  CHECK(!within(in_hole, 1e-4));
+  const Shape in_material(BRepPrimAPI_MakeBox(gp_Pnt(58, 49, 8), 2, 2, 2).Shape());
+  CHECK(within(in_material, 1e-4));
+  // The distance asked about is this question's alone.
+  CHECK(tool_contacts(hair, {&target}) == std::vector<ToolContact>({ToolContact::Apart}));
+}
+
 void concurrent_tests(const Shape& target) {
   std::array<int, 4> answers{};
   std::vector<std::thread> workers;
@@ -157,6 +189,7 @@ void repeated_query_comparison(const Shape& target) {
 MITCAD_BUNDLED_TEST(tool_contacts) {
   const Shape target = perforated_target();
   distance_tests(target);
+  touch_within_tests(target);
   const Shape concurrent_target(target.occt());
   concurrent_tests(concurrent_target);
   repeated_query_comparison(target);

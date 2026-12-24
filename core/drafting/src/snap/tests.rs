@@ -594,3 +594,153 @@ fn a_pointer_move_on_a_hundred_thousand_entities_stays_short() {
         Some(SnapKind::Endpoint | SnapKind::Intersection)
     ));
 }
+
+// --- The Origin snap (mitcad#5932) ----------------------------------------------
+
+#[test]
+fn the_origin_snaps_by_default_with_nothing_drawn() {
+    let settings = SnapSettings::default();
+    assert!(settings.running.contains(&SnapKind::Origin));
+    let s = store(Vec::new());
+    let r = snap(&s, &ask([0.3, -0.2], &settings));
+    assert_eq!(r.snap, Some(SnapKind::Origin), "{r:?}");
+    assert_eq!(r.point, [0.0, 0.0]);
+    assert!(r.entities.is_empty());
+    assert_eq!(r.looked_at, 0);
+    assert_eq!(r.hint(&DrawingUnits::default(), Ucs::WORLD), "Origin");
+    // With a step's base point elsewhere: the origin over polar tracking.
+    let mut a = ask([0.3, 0.2], &settings);
+    a.base = Some([-20.0, 0.0]);
+    let r = snap(&s, &a);
+    assert_eq!(r.snap, Some(SnapKind::Origin), "{r:?}");
+    assert_eq!(r.point, [0.0, 0.0]);
+    // Outside the aperture: nothing.
+    let r = snap(&s, &ask([1.5, 0.0], &settings));
+    assert_eq!(r.snap, None, "{r:?}");
+    assert!(near(r.point, [1.5, 0.0]));
+    // Not running, or the running snaps off: nothing.
+    let r = snapped(&s, [0.3, -0.2], &[SnapKind::Endpoint]);
+    assert_eq!(r.snap, None, "{r:?}");
+    let off = SnapSettings {
+        object_snaps: false,
+        ..SnapSettings::default()
+    };
+    assert_eq!(snap(&s, &ask([0.3, -0.2], &off)).snap, None);
+    // Its name in the API.
+    assert_eq!(
+        serde_json::to_string(&SnapKind::Origin).unwrap(),
+        "\"origin\""
+    );
+    // A drawing saved with a running list of its own keeps it.
+    let saved: SnapSettings = serde_json::from_str(r#"{"running": ["endpoint"]}"#).unwrap();
+    assert_eq!(saved.running, vec![SnapKind::Endpoint]);
+    assert!(!saved.is_default());
+    let r = snap(&s, &ask([0.3, -0.2], &saved));
+    assert_eq!(r.snap, None, "{r:?}");
+}
+
+#[test]
+fn a_moved_and_turned_ucs_snaps_to_its_origin_and_the_worlds() {
+    let s = store(Vec::new());
+    let settings = only(&[SnapKind::Origin]);
+    let mut a = ask([20.4, 9.8], &settings);
+    a.ucs = Ucs {
+        origin: [20.0, 10.0],
+        angle: 30f64.to_radians(),
+    };
+    let r = snap(&s, &a);
+    assert_eq!(r.snap, Some(SnapKind::Origin), "{r:?}");
+    assert_eq!(r.point, [20.0, 10.0]);
+    // The world's origin as well.
+    a.cursor = [0.2, -0.3];
+    let r = snap(&s, &a);
+    assert_eq!(r.snap, Some(SnapKind::Origin), "{r:?}");
+    assert_eq!(r.point, [0.0, 0.0]);
+    // Between them: nothing.
+    a.cursor = [10.0, 5.0];
+    assert_eq!(snap(&s, &a).snap, None);
+    // Turned only: the one origin.
+    a.ucs = Ucs {
+        origin: [0.0, 0.0],
+        angle: 30f64.to_radians(),
+    };
+    a.cursor = [0.2, -0.3];
+    assert_eq!(snap(&s, &a).point, [0.0, 0.0]);
+}
+
+#[test]
+fn the_origin_ranks_with_the_other_points_near_the_pointer() {
+    // An entity's point on the origin is that entity's snap.
+    let s = store(vec![
+        line(1, [0.0, 0.0], [10.0, 0.0]),
+        circle(2, [0.0, 0.0], 3.0),
+    ]);
+    let r = snap(&s, &ask([0.2, 0.1], &SnapSettings::default()));
+    assert_eq!(r.snap, Some(SnapKind::Endpoint), "{r:?}");
+    assert_eq!(r.entities, vec![Handle(1)]);
+    let r = snapped(&s, [0.1, 0.1], &[SnapKind::Center, SnapKind::Origin]);
+    assert_eq!(r.snap, Some(SnapKind::Center), "{r:?}");
+    // The nearer of a middle and the origin.
+    let s = store(vec![line(1, [-2.0, 0.6], [2.0, 0.6])]);
+    let running = [SnapKind::Midpoint, SnapKind::Origin];
+    let r = snapped(&s, [0.0, 0.5], &running);
+    assert_eq!(r.snap, Some(SnapKind::Midpoint), "{r:?}");
+    let r = snapped(&s, [0.0, 0.1], &running);
+    assert_eq!(r.snap, Some(SnapKind::Origin), "{r:?}");
+    assert_eq!(r.point, [0.0, 0.0]);
+    // An end a little farther than the origin still wins (its bonus).
+    let s = store(vec![line(1, [0.5, 0.0], [10.0, 0.0])]);
+    let r = snap(&s, &ask([0.2, 0.0], &SnapSettings::default()));
+    assert_eq!(r.snap, Some(SnapKind::Endpoint), "{r:?}");
+}
+
+#[test]
+fn ori_typed_holds_the_origin_alone() {
+    let s = store(vec![line(1, [0.5, 0.0], [10.0, 0.0])]);
+    let settings = only(&[SnapKind::Endpoint]);
+    let mut a = ask([0.4, 0.1], &settings);
+    a.only = SnapOverride::typed("ORI");
+    assert_eq!(a.only, Some(SnapOverride::Origin));
+    // The origin, though an end is nearer.
+    let r = snap(&s, &a);
+    assert_eq!(r.snap, Some(SnapKind::Origin), "{r:?}");
+    assert_eq!(r.point, [0.0, 0.0]);
+    // Also with the running snaps off.
+    let off = SnapSettings {
+        object_snaps: false,
+        ..settings.clone()
+    };
+    a.settings = &off;
+    assert_eq!(snap(&s, &a).snap, Some(SnapKind::Origin));
+    // Away from the origin: no end either.
+    a.cursor = [9.9, 0.1];
+    assert_eq!(snap(&s, &a).snap, None);
+    assert_eq!(
+        SnapKind::of_override(SnapOverride::Origin),
+        Some(SnapKind::Origin)
+    );
+}
+
+#[test]
+fn resting_on_the_origin_acquires_it_for_tracking() {
+    let s = store(Vec::new());
+    let settings = SnapSettings::default();
+    let at_origin = snap(&s, &ask([0.2, 0.2], &settings));
+    assert_eq!(at_origin.snap, Some(SnapKind::Origin));
+    let mut t = Tracker::default();
+    assert!(!t.rest(&at_origin, 0.0));
+    assert!(t.rest(&at_origin, DWELL));
+    assert_eq!(t.acquired().len(), 1);
+    assert_eq!(t.acquired()[0].at, [0.0, 0.0]);
+    assert_eq!(t.acquired()[0].snap, Some(SnapKind::Origin));
+    // Its horizontal and vertical paths.
+    let mut a = ask([7.0, 0.3], &settings);
+    a.acquired = t.acquired();
+    let r = snap(&s, &a);
+    assert_eq!(r.guide, Some(Guide::Tracking), "{r:?}");
+    assert!(near(r.point, [7.0, 0.0]), "{r:?}");
+    a.cursor = [0.4, -6.0];
+    let r = snap(&s, &a);
+    assert_eq!(r.guide, Some(Guide::Tracking), "{r:?}");
+    assert!(near(r.point, [0.0, -6.0]), "{r:?}");
+}

@@ -4,8 +4,8 @@ mitcad#64; the fastener library mitcad-fasteners until 2.0.0) from the
 standards' dimension tables: one Mitcad design per kind of fastener, its
 ISO standard and the DIN one it replaced, each row tagged with its
 standards and the suppliers' articles (mitcad#949; fastener_suppliers.py), made with
-mitcad-cli from commands, with a configuration table of its sizes and its
-surface finish as an appearance; preview images rendered with `mitcad-cli
+mitcad-cli from commands, with a configuration table of its sizes and
+materials; preview images rendered with `mitcad-cli
 render` in one studio setup (library_previews.py; mitcad#526); the
 library's manifest, licence note, sources and README. The
 fasteners are CC0-1.0 (each component's own licence), the library MIT.
@@ -48,6 +48,42 @@ size's grip ranges in steel and aluminum as rows (`M5 0.5-3 Steel`),
 from the model's rivet nut table (core/model/data/hole_sizes.json), with
 mount frames `seat` (shaft, into the mounting hole) and `screw` (hole, on
 the head's top, for the screw).
+
+More screws (mitcad#6003): hexagon socket set screws with a cup, flat,
+cone and dog point (ISO 4029, 4026, 4027, 4028 / DIN 916, 913, 914, 915),
+hexagon socket button head screws (ISO 7380-1), a pan head screw whose
+option Drive is Phillips (ISO 7045 / DIN 7985), Slotted (ISO 1580 / DIN
+85) or Torx (ISO 14583), hexagon socket head shoulder screws (ISO 7379,
+options Shoulder and Length), tapping screws with cross recess on the ISO
+1478 forming screw threads (ISO 7049 pan head / DIN 7981, ISO 7050
+countersunk / DIN 7982; sizes `ST3.5`) and knurled thumb screws (DIN
+464, DIN 653). The metric fine pitch sizes (`M8x1`) are sizes of their
+own in the socket head cap screws (ISO 12474), the hexagon head screws
+(ISO 8676) and the nuts (ISO 8673). Every metric fastener has the option
+Material (below). The screws are in groups of their
+head type under General fasteners/Screws, and their thread sizes are
+keywords.
+
+Checked tables and three more screws (mitcad#6122): the tables of
+mitcad#6003 compared with published sources (SOURCES says which values are
+confirmed and which are not), each row tagged only with the standards
+whose table has its head and length; hexagon head bolts with a partial
+thread (ISO 4014, fine pitch ISO 8765), a countersunk head screw whose
+option Drive is Phillips (ISO 7046-1), Slotted (ISO 2009) or Torx (ISO
+14581), and the hexalobular socket head cap screw (ISO 14579).
+
+The option Material (mitcad#6242): every metric fastener's last option is
+the material, strength class and surface that it is sold in (`Steel 8.8,
+zinc plated`, `Stainless steel A2-70`), with rows of each; the rows of
+2.13.0 are those of its usual material (OWN_MATERIAL) and keep their
+names. The option sets the body's physical material (one per strength
+class, with its strengths) and its appearance (the surface), and each
+supplier's article is on the rows of its own material.
+
+The inch fasteners have the option too (mitcad#6333): Steel Grade 5, zinc
+plated (their own), Steel Grade 8, zinc yellow-chromate plated, and
+Stainless steel 18-8. The articles of the supplier in the United States
+are in mcmaster_articles.py.
 """
 
 import argparse
@@ -67,15 +103,18 @@ import library_previews as previews  # noqa: E402
 import fastener_suppliers  # noqa: E402
 import library_tags  # noqa: E402
 import library_keep  # noqa: E402
+import library_manifest  # noqa: E402
+import mcmaster_articles  # noqa: E402
 
 LIBRARY_ID = "mitcad-parts"
 LIBRARY_NAME = "Mitcad parts"
-LIBRARY_DESCRIPTION = ("Mitcad's parts: ISO and DIN metric screws, nuts and washers, inch hex cap screws, nuts and "
+LIBRARY_DESCRIPTION = ("Mitcad's parts: ISO and DIN metric screws (socket, hexagon, countersunk, button and pan head, "
+                       "set, shoulder, tapping and thumb screws), nuts and washers, inch hex cap screws, nuts and "
                        "washers, blind rivet nuts, and slot profiles, connectors, nuts, caps, panels and linear parts for the BUILD "
                        "tab.")
 # The suppliers whose articles the fasteners' rows list (mitcad#949; the
-# articles: fastener_suppliers.py).
-SUPPLIERS = fastener_suppliers.SUPPLIERS
+# articles: fastener_suppliers.py and mcmaster_articles.py).
+SUPPLIERS = fastener_suppliers.SUPPLIERS + [mcmaster_articles.SUPPLIER]
 # The library's licence; the fasteners' own is LICENSE.
 LIBRARY_LICENSE = "MIT"
 LICENSE = "CC0-1.0"
@@ -296,11 +335,515 @@ DIN934 = {
 
 # DIN 125-1 (form A) washers are ISO 7089's in every size of the library.
 
+# More screws (mitcad#6003): set screws, button head, pan head, shoulder,
+# tapping and thumb screws; the metric fine pitches. The values are the standards' (maximum head sizes, nominal key
+# and recess sizes, minimum socket depths), tabulated for this library.
+#
+# The metric fine pitch sizes (ISO 261), each a size of its own named by
+# its designation (`M8x1`) after its coarse size, in the components whose
+# fine pitch standard has the same head (FINE_STANDARD): ISO 12474 the
+# socket head cap screws of ISO 4762, ISO 8676 the hexagon head screws
+# threaded to the head of ISO 4017, ISO 8673 the nuts of ISO 4032, ISO 8765
+# the hexagon head bolts of ISO 4014 (mitcad#6122). A fine size has its
+# coarse size's dimensions and lengths but its pitch; where the fine pitch
+# standard has other lengths, FINE_LENGTHS has its shortest and longest.
+FINE_SIZES = ["M8x1", "M10x1.25", "M10x1", "M12x1.5", "M12x1.25", "M14x1.5", "M16x1.5", "M20x1.5", "M24x2"]
+FINE_STANDARD = {"iso4762": "ISO 12474", "iso4017": "ISO 8676", "iso4032": "ISO 8673", "iso4014": "ISO 8765"}
+FINE_LENGTHS = {"iso4762": {"M24x2": (40, 200)}, "iso4017": {"M16x1.5": (30, 160)}, "iso4014": {"M24x2": (100, 240)}}
+
+
+def within(lengths, limits):
+    """The lengths from the shortest to the longest of `limits`."""
+    return [length for length in lengths if limits[0] <= length <= limits[1]]
+
+
+def fine_size(size):
+    """A fine size's coarse size and pitch: `M10x1.25` -> (`M10`, 1.25)."""
+    coarse, _, pitch = size.partition("x")
+    return coarse, float(pitch)
+
+
+def fine_sizes_of(size):
+    """The fine sizes of a coarse size, in FINE_SIZES' order."""
+    return [fine for fine in FINE_SIZES if fine_size(fine)[0] == size]
+
+
+# Hexagon socket set screws (ISO 4026 flat point, ISO 4027 cone point, ISO
+# 4028 dog point, ISO 4029 cup point; DIN 913, 914, 915 and 916, whose
+# tables have the same dimensions and shorter length ranges, DIN_SET_LENGTHS):
+# socket size s, socket depth t (the minimum of the shortest lengths), and
+# the point's diameter (dp: the flat, the dog, the cup; the cone's
+# truncation dt), with the long dog's length z (the short dog of the
+# shortest lengths is not modelled). One length list per size, of the ISO
+# standards' range. The flat, cone and cup points are chamfered at 45
+# degrees down to their diameter (the cone's 90-degree point).
+SET_SCREW = {
+    #       s    t    flat dp  cone dt  dog dp  dog z  cup dp
+    "M3": (1.5, 1.2, 2.0, 0.3, 2.0, 1.5, 1.4),
+    "M4": (2, 1.5, 2.5, 0.4, 2.5, 2, 2.0),
+    "M5": (2.5, 2, 3.5, 0.5, 3.5, 2.5, 2.5),
+    "M6": (3, 2, 4.0, 1.5, 4.0, 3, 3.0),
+    "M8": (4, 3, 5.5, 2.0, 5.5, 4, 5.0),
+    "M10": (5, 4, 7.0, 2.5, 7.0, 5, 6.0),
+    "M12": (6, 4.8, 8.5, 3.0, 8.5, 6, 8.0),
+    "M16": (8, 6.4, 12, 4.0, 12, 8, 10),
+    "M20": (10, 8, 15, 5.0, 15, 10, 14),
+    "M24": (12, 10, 18, 6.0, 18, 12, 16),
+}
+SET_SCREW_LENGTHS = {
+    "M3": [3, 4, 5, 6, 8, 10, 12, 16],
+    "M4": [4, 5, 6, 8, 10, 12, 16, 20],
+    "M5": [5, 6, 8, 10, 12, 16, 20, 25],
+    "M6": [6, 8, 10, 12, 16, 20, 25, 30],
+    "M8": [8, 10, 12, 16, 20, 25, 30, 35, 40],
+    "M10": [10, 12, 16, 20, 25, 30, 35, 40, 45, 50],
+    "M12": [12, 16, 20, 25, 30, 35, 40, 45, 50, 55, 60],
+    "M16": [16, 20, 25, 30, 35, 40, 45, 50, 55, 60],
+    "M20": [20, 25, 30, 35, 40, 45, 50, 55, 60],
+    "M24": [25, 30, 35, 40, 45, 50, 55, 60],
+}
+# The dog points of ISO 4028 start one length up (their point needs it).
+DOG_FIRST = {"M3": 4, "M4": 5, "M5": 6, "M6": 8}
+# The shortest and longest length of each DIN table (mitcad#6122).
+DIN_SET_LENGTHS = {
+    "DIN 913": {"M3": (3, 20), "M4": (4, 20), "M5": (5, 25), "M6": (6, 35), "M8": (8, 40), "M10": (10, 40),
+                "M12": (16, 40), "M16": (20, 40), "M20": (20, 50), "M24": (25, 60)},
+    "DIN 914": {"M3": (4, 20), "M4": (5, 20), "M5": (6, 25), "M6": (8, 35), "M8": (10, 40), "M10": (12, 40),
+                "M12": (16, 40), "M16": (20, 40), "M20": (25, 50), "M24": (30, 60)},
+    "DIN 915": {"M3": (5, 20), "M4": (6, 20), "M5": (8, 25), "M6": (8, 30), "M8": (10, 40), "M10": (12, 40),
+                "M12": (16, 40), "M16": (20, 40), "M20": (25, 50), "M24": (30, 60)},
+    "DIN 916": {"M3": (4, 20), "M4": (5, 20), "M5": (5, 25), "M6": (6, 35), "M8": (8, 40), "M10": (12, 40),
+                "M12": (16, 40), "M16": (20, 40), "M20": (25, 50), "M24": (30, 60)},
+}
+# Each set screw component: id, point, ISO and DIN standard, name, words.
+SET_SCREWS = [
+    ("iso4029", "cup", "ISO 4029", "DIN 916", "Hexagon socket set screw, cup point", ["cup point"]),
+    ("iso4026", "flat", "ISO 4026", "DIN 913", "Hexagon socket set screw, flat point", ["flat point"]),
+    ("iso4027", "cone", "ISO 4027", "DIN 914", "Hexagon socket set screw, cone point", ["cone point"]),
+    ("iso4028", "dog", "ISO 4028", "DIN 915", "Hexagon socket set screw, dog point", ["dog point"]),
+]
+
+# ISO 7380-1 hexagon socket button head screws: head diameter dk, head
+# height k, socket size s, socket depth t; lengths.
+ISO7380 = {
+    "M3": (5.7, 1.65, 2, 1.04, [6, 8, 10, 12]),
+    "M4": (7.6, 2.2, 2.5, 1.3, [8, 10, 12, 16]),
+    "M5": (9.5, 2.75, 3, 1.56, [10, 12, 16, 20, 25, 30]),
+    "M6": (10.5, 3.3, 4, 2.08, [10, 12, 16, 20, 25, 30]),
+    "M8": (14, 4.4, 5, 2.6, [10, 12, 16, 20, 25, 30, 35, 40]),
+    "M10": (17.5, 5.5, 6, 3.12, [16, 20, 25, 30, 35, 40]),
+    "M12": (21, 6.6, 8, 4.16, [16, 20, 25, 30, 35, 40, 45, 50]),
+    "M16": (28, 8.8, 10, 5.2, [20, 25, 30, 35, 40, 45, 50]),
+}
+
+# Pan head screws, one component with the drive as its option Drive: ISO
+# 1580 slotted (DIN 85), ISO 7045 cross recess H, Phillips (DIN 7985), ISO
+# 14583 hexalobular socket, Torx. Head diameter dk and height k of each
+# standard; the slot's width n and depth (ISO 1580), the cross recess's
+# diameter m and penetration depth (ISO 7045, recess H), the hexalobular
+# socket's size A (point to point) and depth (ISO 14583), the depths the
+# standards' minimum; the shortest and longest length of each standard
+# (mitcad#6122). The rows' lengths (PAN_LENGTHS) are the same for the three
+# drives: one outside its standard's range is non-standard.
+ISO1580 = {
+    "M2": (4.0, 1.3, 0.5, 0.5, (2.5, 20)), "M2.5": (5.0, 1.5, 0.6, 0.6, (3, 25)),
+    "M3": (5.6, 1.8, 0.8, 0.7, (4, 30)), "M4": (8.0, 2.4, 1.2, 1.0, (5, 40)),
+    "M5": (9.5, 3.0, 1.2, 1.2, (6, 50)), "M6": (12.0, 3.6, 1.6, 1.4, (8, 60)),
+    "M8": (16.0, 4.8, 2.0, 1.9, (10, 80)), "M10": (20.0, 6.0, 2.5, 2.4, (12, 80)),
+}
+ISO7045 = {
+    "M2": (4.0, 1.6, 1.9, 0.9, (3, 20)), "M2.5": (5.0, 2.1, 2.7, 1.15, (3, 25)),
+    "M3": (5.6, 2.4, 3.0, 1.4, (4, 30)), "M4": (8.0, 3.1, 4.4, 1.9, (5, 40)),
+    "M5": (9.5, 3.7, 4.9, 2.4, (6, 45)), "M6": (12.0, 4.6, 6.9, 3.1, (8, 60)),
+    "M8": (16.0, 6.0, 9.0, 4.0, (10, 60)), "M10": (20.0, 7.5, 10.1, 5.2, (12, 60)),
+}
+ISO14583 = {
+    "M2": (4.0, 1.6, 1.75, 0.63, (3, 20)), "M2.5": (5.0, 2.1, 2.4, 0.91, (3, 25)),
+    "M3": (5.6, 2.4, 2.8, 1.01, (4, 30)), "M4": (8.0, 3.1, 3.95, 1.27, (5, 40)),
+    "M5": (9.5, 3.7, 4.5, 1.52, (6, 50)), "M6": (12.0, 4.6, 5.6, 2.02, (8, 60)),
+    "M8": (16.0, 6.0, 7.95, 2.79, (10, 60)), "M10": (20.0, 7.5, 8.95, 3.62, (12, 60)),
+}
+# DIN 85 and DIN 7985: their lengths' range, and their heads (with the
+# drive's sizes) where they differ from the ISO ones, which are sizes of
+# their own (`M3 DIN 85`; mitcad#6122). DIN 85 starts at M3.
+DIN85_LENGTHS = {"M3": (4, 30), "M4": (5, 40), "M5": (6, 50), "M6": (8, 60), "M8": (10, 80), "M10": (12, 80)}
+DIN85_HEAD = {"M3": (6.0, 1.8, 0.8, 0.7), "M5": (10.0, 3.0, 1.2, 1.2)}
+DIN7985_LENGTHS = {"M2": (3, 20), "M2.5": (3, 25), "M3": (4, 30), "M4": (5, 40), "M5": (6, 50), "M6": (10, 50),
+                   "M8": (10, 60), "M10": (12, 60)}
+DIN7985_HEAD = {"M2.5": (5.0, 2.0, 2.7, 1.3), "M3": (6.0, 2.4, 3.1, 1.7), "M5": (10.0, 3.8, 5.3, 2.77)}
+PAN_LENGTHS = {
+    "M2": [3, 4, 5, 6, 8, 10, 12, 16, 20],
+    "M2.5": [3, 4, 5, 6, 8, 10, 12, 16, 20, 25],
+    "M3": [4, 5, 6, 8, 10, 12, 16, 20, 25, 30],
+    "M4": [5, 6, 8, 10, 12, 16, 20, 25, 30, 35, 40],
+    "M5": [6, 8, 10, 12, 16, 20, 25, 30, 35, 40, 45, 50],
+    "M6": [8, 10, 12, 16, 20, 25, 30, 35, 40, 45, 50, 55, 60],
+    "M8": [10, 12, 16, 20, 25, 30, 35, 40, 45, 50, 55, 60, 70, 80],
+    "M10": [12, 16, 20, 25, 30, 35, 40, 45, 50, 55, 60, 70, 80],
+}
+PAN_HEAD = "pan-head-screw"
+DRIVE_OPTION = "Drive"
+# The drives of the pan head screw: the option's value, its ISO standard
+# and head table, the DIN standard it replaced (None: none) with its
+# lengths and its own heads; the first is the default.
+PAN_DRIVES = [("Phillips", "ISO 7045", ISO7045, "DIN 7985", DIN7985_LENGTHS, DIN7985_HEAD),
+              ("Slotted", "ISO 1580", ISO1580, "DIN 85", DIN85_LENGTHS, DIN85_HEAD),
+              ("Torx", "ISO 14583", ISO14583, None, {}, {})]
+
+# ISO 7379 hexagon socket head shoulder screws, by the shoulder's diameter
+# ds (h8): its thread, head diameter dk and height k, socket size s and
+# depth t, thread length b; the shoulder's lengths. The size asked for
+# (--sizes) is the thread's. The standard's shoulders are 6.5, 8, 10, 13,
+# 16, 20 and 25 mm (mitcad#6122); makers also sell 6, 12 and 24 mm ones,
+# whose dimensions are theirs: no lengths of the standard, all of
+# ISO7379_OTHER_LENGTHS, as the shoulders' lengths outside its range.
+ISO7379 = {
+    "6": ("M5", 10, 4.5, 3, 2.4, 9.5, []),
+    "6.5": ("M5", 10, 4.5, 3, 2.4, 9.5, [10, 12, 16, 20, 25, 30, 40]),
+    "8": ("M6", 13, 5.5, 4, 3.3, 11, [12, 16, 20, 25, 30, 40, 50]),
+    "10": ("M8", 16, 7, 5, 4.2, 13, [16, 20, 25, 30, 40, 50, 60, 70, 80, 90, 100, 120]),
+    "12": ("M10", 18, 8, 6, 4.9, 16, []),
+    "13": ("M10", 18, 9, 6, 4.9, 16, [16, 20, 25, 30, 40, 50, 60, 70, 80, 90, 100, 120]),
+    "16": ("M12", 24, 11, 8, 6.6, 18, [30, 40, 50, 60, 70, 80, 90, 100, 120]),
+    "20": ("M16", 30, 14, 10, 8.8, 22, [40, 50, 60, 70, 80, 90, 100, 120]),
+    "24": ("M20", 36, 16, 12, 10, 27, []),
+    "25": ("M20", 36, 16, 12, 10, 27, [50, 60, 70, 80, 90, 100, 120]),
+}
+ISO7379_OTHER_LENGTHS = {
+    "6": [10, 12, 16, 20, 25, 30, 40],
+    "8": [10, 60],
+    "10": [12],
+    "12": [16, 20, 25, 30, 40, 50, 60, 70, 80, 90, 100],
+    "16": [20, 25],
+    "20": [25, 30],
+    "24": [40, 50, 60, 70, 80, 90, 100, 120],
+}
+
+# Tapping screws with cross recess H (Phillips), C point, on the forming
+# screw threads of ISO 1478 (core/model/data/threads.json,
+# `forming_screw`): ISO 7049 pan head (DIN 7981) and ISO 7050 countersunk
+# head (DIN 7982). The sizes, the pitches and the C point's length y (ISO
+# 7049, reference); per standard the head diameter dk and height k and the
+# recess's diameter m and penetration depth (minimum), of the countersunk
+# heads also the recess's flat end (RECESS_FLAT); the lengths (ISO 7050's
+# include the head). The DIN heads differ from the ISO ones and are sizes
+# of their own (`ST3.5 DIN 7981`; mitcad#6122), but DIN 7982's at ST2.9.
+TAPPING_SIZES = ["ST2.2", "ST2.9", "ST3.5", "ST4.2", "ST4.8", "ST5.5", "ST6.3"]
+TAPPING_PITCH = {"ST2.2": 0.8, "ST2.9": 1.1, "ST3.5": 1.3, "ST4.2": 1.4, "ST4.8": 1.6, "ST5.5": 1.8, "ST6.3": 1.8}
+TAPPING_POINT = {"ST2.2": 2, "ST2.9": 2.6, "ST3.5": 3.2, "ST4.2": 3.7, "ST4.8": 4.3, "ST5.5": 5, "ST6.3": 6}
+# The flat end of the cross recess H by its number (ISO 4757, the drivers
+# of ISO 8764-1): the diameter over the wings at the recess's depth; the
+# wings widen from it to the recess's diameter m at the head's top.
+RECESS_FLAT = {0: 0.81, 1: 1.27, 2: 2.29, 3: 3.81, 4: 5.08}
+ISO7049 = {
+    "ST2.2": (4.0, 1.6, 1.9, 0.85), "ST2.9": (5.6, 2.4, 3.0, 1.4), "ST3.5": (7.0, 2.6, 3.9, 1.4),
+    "ST4.2": (8.0, 3.1, 4.4, 1.9), "ST4.8": (9.5, 3.7, 4.9, 2.4), "ST5.5": (11.0, 4.0, 6.4, 2.6),
+    "ST6.3": (12.0, 4.6, 6.9, 3.1),
+}
+DIN7981_HEAD = {
+    "ST2.2": (4.2, 1.8, 2.6, 0.86), "ST2.9": (5.6, 2.2, 3.0, 1.35), "ST3.5": (6.9, 2.6, 4.2, 1.4),
+    "ST4.2": (8.2, 3.05, 4.6, 1.8), "ST4.8": (9.5, 3.55, 5.0, 2.26), "ST5.5": (10.8, 3.95, 6.5, 2.49),
+    "ST6.3": (12.5, 4.55, 7.1, 3.0),
+}
+ISO7050 = {
+    "ST2.2": (3.8, 1.1, 1.9, 0.9, RECESS_FLAT[0]), "ST2.9": (5.5, 1.7, 3.2, 1.7, RECESS_FLAT[1]),
+    "ST3.5": (7.3, 2.35, 4.4, 1.9, RECESS_FLAT[2]), "ST4.2": (8.4, 2.6, 4.6, 2.1, RECESS_FLAT[2]),
+    "ST4.8": (9.3, 2.8, 5.2, 2.7, RECESS_FLAT[2]), "ST5.5": (10.3, 3.0, 6.6, 2.8, RECESS_FLAT[3]),
+    "ST6.3": (11.3, 3.15, 6.8, 3.0, RECESS_FLAT[3]),
+}
+# No source found gives DIN 7982's recess depths: they are worked out, the
+# depth at which the recess of its number has the published diameter m
+# (its wings open 53 degrees: m less the flat end).
+DIN7982_HEAD = {
+    "ST2.2": (4.3, 1.3, 2.5, 1.23, RECESS_FLAT[1]), "ST3.5": (6.8, 2.1, 4.2, 1.91, RECESS_FLAT[2]),
+    "ST4.2": (8.1, 2.5, 4.7, 2.41, RECESS_FLAT[2]), "ST4.8": (9.5, 3.0, 5.1, 2.81, RECESS_FLAT[2]),
+    "ST5.5": (10.8, 3.4, 6.8, 2.99, RECESS_FLAT[3]), "ST6.3": (12.4, 3.8, 7.1, 3.29, RECESS_FLAT[3]),
+}
+TAPPING_LENGTHS = {
+    "ST2.2": [4.5, 6.5, 9.5, 13, 16],
+    "ST2.9": [6.5, 9.5, 13, 16, 19],
+    "ST3.5": [9.5, 13, 16, 19, 22, 25],
+    "ST4.2": [9.5, 13, 16, 19, 22, 25, 32],
+    "ST4.8": [9.5, 13, 16, 19, 22, 25, 32, 38],
+    "ST5.5": [13, 16, 19, 22, 25, 32, 38],
+    "ST6.3": [13, 16, 19, 22, 25, 32, 38],
+}
+# ISO 7050 and DIN 7982 have ST4.8 up to 32 mm.
+FLAT_TAPPING_LENGTHS = dict(TAPPING_LENGTHS, **{"ST4.8": [9.5, 13, 16, 19, 22, 25, 32]})
+
+# Knurled thumb screws: DIN 464 (high, with a collar) and DIN 653 (low).
+# The head's diameter dk and height k (DIN 464: over the collar), DIN
+# 464's collar diameter ds and height c; lengths, those the sources list.
+DIN464 = {
+    "M3": (12, 7.5, 6, 2.5, [6, 8, 10, 12, 16, 20]),
+    "M4": (16, 9.5, 8, 3.5, [6, 8, 10, 12, 16, 20, 25]),
+    "M5": (20, 11.5, 10, 4, [8, 10, 12, 16, 20, 25, 30]),
+    "M6": (24, 15, 12, 5, [10, 12, 16, 20, 25, 30]),
+    "M8": (30, 18, 16, 6, [12, 16, 20, 25, 30, 35]),
+    "M10": (36, 23, 20, 8, [20, 25, 30, 35, 40]),
+}
+DIN653 = {
+    "M3": (12, 2.5, [6, 8, 10, 12, 16, 20]),
+    "M4": (16, 3.5, [8, 10, 12, 16, 20, 25]),
+    "M5": (20, 4, [10, 12, 16, 20, 25, 30]),
+    "M6": (24, 5, [12, 16, 20, 25, 30]),
+    "M8": (30, 6, [16, 20, 25, 30, 35, 40]),
+    "M10": (36, 8, [20, 25, 30, 35, 40]),
+}
+
+# Three more screws (mitcad#6122). ISO 4014 hexagon head bolts, product
+# grades A and B, partial thread (ISO 8765 in the fine pitches): the head
+# of ISO 4017; the shortest and longest length of each size, of the length
+# series BOLT_LENGTHS. The thread length is bolt_thread_length's.
+BOLT_LENGTHS = [12, 16, 20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 80, 90, 100, 110, 120, 130, 140, 150, 160, 180,
+                200, 220, 240]
+ISO4014 = {size: ISO4017[size][:2] + (within(BOLT_LENGTHS, limits),) for size, limits in {
+    "M1.6": (12, 16), "M2": (16, 20), "M2.5": (16, 25), "M3": (20, 30), "M4": (25, 40), "M5": (25, 50),
+    "M6": (30, 60), "M8": (40, 80), "M10": (45, 100), "M12": (50, 120), "M14": (60, 140), "M16": (65, 160),
+    "M20": (80, 200), "M24": (90, 240)}.items()}
+
+
+def bolt_thread_length(d, length):
+    """ISO 4014's and ISO 8765's thread length b: 2d + 6 up to 125 mm,
+    2d + 12 up to 200 mm, 2d + 25 over that; M1.6's to M24's."""
+    return 2 * d + (6 if length <= 125 else 12 if length <= 200 else 25)
+
+
+# ISO 14579 hexalobular socket head cap screws: the head, lengths and
+# thread length of ISO 4762; the socket's size A and depth t (minimum).
+ISO14579 = {size: ISO4762[size][:2] + socket + (ISO4762[size][-1],) for size, socket in {
+    "M2": (1.75, 0.71), "M2.5": (2.4, 0.91), "M3": (2.8, 1.01), "M4": (3.95, 1.42), "M5": (4.5, 1.65),
+    "M6": (5.6, 2.02), "M8": (7.95, 2.92), "M10": (8.95, 3.62), "M12": (11.35, 4.82), "M14": (13.45, 5.62),
+    "M16": (15.7, 6.62), "M20": (20.2, 8.69)}.items()}
+
+# Countersunk head screws, one component with the drive as its option
+# Drive, as the pan head screw's: ISO 7046-1 cross recess H, ISO 2009
+# slotted, ISO 14581 hexalobular socket. The actual head diameter dk and
+# height k (the 90-degree cone meets the rim below the head's top), the
+# drive's sizes as the pan heads', the lengths' range (of PAN_LENGTHS). The
+# heads of DIN 965 and DIN 963 differ and are not made.
+FLAT_HEAD = {"M2": (3.8, 1.2), "M2.5": (4.7, 1.5), "M3": (5.5, 1.65), "M4": (8.4, 2.7), "M5": (9.3, 2.7),
+             "M6": (11.3, 3.3), "M8": (15.8, 4.65), "M10": (18.3, 5.0)}
+ISO7046 = {size: FLAT_HEAD[size] + entry for size, entry in {
+    "M2": (1.9, 0.9, (3, 20)), "M2.5": (2.9, 1.4, (3, 25)), "M3": (3.2, 1.7, (4, 30)), "M4": (4.6, 2.1, (5, 40)),
+    "M5": (5.2, 2.7, (6, 50)), "M6": (6.8, 3.0, (8, 60)), "M8": (8.9, 4.0, (10, 60)),
+    "M10": (10.0, 5.1, (12, 60))}.items()}
+ISO7046_RECESS = {"M2": 0, "M2.5": 1, "M3": 1, "M4": 2, "M5": 2, "M6": 3, "M8": 4, "M10": 4}
+ISO2009 = {size: FLAT_HEAD[size] + entry for size, entry in {
+    "M2": (0.5, 0.4, (3, 20)), "M2.5": (0.6, 0.5, (4, 25)), "M3": (0.8, 0.6, (5, 30)), "M4": (1.2, 1.0, (6, 40)),
+    "M5": (1.2, 1.1, (8, 50)), "M6": (1.6, 1.2, (8, 60)), "M8": (2.0, 1.8, (10, 80)),
+    "M10": (2.5, 2.0, (12, 80))}.items()}
+ISO14581 = {size: FLAT_HEAD[size] + entry for size, entry in {
+    "M2": (1.75, 0.51, (3, 20)), "M2.5": (2.4, 0.66, (3, 25)), "M3": (2.8, 0.7, (4, 30)),
+    "M4": (3.95, 1.14, (5, 40)), "M5": (4.5, 1.12, (6, 50)), "M6": (5.6, 1.39, (8, 60)),
+    "M8": (7.95, 2.15, (10, 60)), "M10": (8.95, 2.41, (12, 60))}.items()}
+FLAT_HEAD_SCREW = "countersunk-head-screw"
+FLAT_DRIVES = [("Phillips", "ISO 7046-1", ISO7046, None, {}, {}), ("Slotted", "ISO 2009", ISO2009, None, {}, {}),
+               ("Torx", "ISO 14581", ISO14581, None, {}, {})]
+
+# The option Material of the metric fasteners (mitcad#6242), the last one:
+# the material, strength class and surface sold together. Each value: its
+# physical material (PHYSICAL_MATERIALS), the word that names its rows and
+# their designations (`M6x20 8.8 zinc plated`, `ISO 4762 M6x20, 8.8 zinc
+# plated`) and its surface (library_previews.FINISHES). In the order the
+# option lists them, after the component's own.
+MATERIAL_OPTION = "Material"
+STEEL_SURFACES = [("zinc plated", "zinc_plated"), ("plain", "black_oxide")]
+MATERIALS = {}
+for _class in ("4.8", "5.8", "6", "8", "8.8", "10.9", "12.9", "45H", "200 HV"):
+    for _word, _look in STEEL_SURFACES:
+        MATERIALS[f"Steel {_class}, {_word}"] = (f"Steel {_class}", f"{_class} {_word}", _look)
+for _word, _look in STEEL_SURFACES:
+    MATERIALS[f"Case-hardened steel, {_word}"] = ("Case-hardened steel", f"case-hardened {_word}", _look)
+for _class in ("A1", "A2", "A2-20H", "A2-21H", "A2-70", "A4", "A4-20H", "A4-21H", "A4-70", "A4-80"):
+    MATERIALS[f"Stainless steel {_class}"] = (f"Stainless steel {_class}", _class, "stainless")
+# The inch grades in the finish they are sold in, and the 18-8 stainless
+# steel of the supplier in the United States (mitcad#6333), which is weaker
+# than A2-70 and so a material of its own.
+MATERIALS["Steel Grade 5, zinc plated"] = ("Steel Grade 5", "Grade 5 zinc plated", "zinc_plated")
+MATERIALS["Steel Grade 8, zinc yellow-chromate plated"] = ("Steel Grade 8", "Grade 8 zinc yellow-chromate plated",
+                                                           "zinc_yellow_chromate")
+MATERIALS["Stainless steel 18-8"] = ("Stainless steel 18-8", "18-8", "stainless")
+# The words of an article's finish in the option's values: black oxide is
+# the look of the plain steel ones.
+FINISH_WORDS = {"zinc-plated": "zinc plated", "plain": "plain", "black-oxide": "plain",
+                "zinc-yellow-chromate-plated": "zinc yellow-chromate plated"}
+
+# The physical materials, one per strength class: density (g/cm3), Young's
+# modulus (MPa) and Poisson's ratio of the steel or the stainless grade,
+# and the class's least tensile strength and yield strength (MPa; the 0.2 %
+# proof stress; the lower one where a class has two by diameter), None
+# where no standard gives one (SOURCES names where they are from).
+CARBON_STEEL = {"density": 7.85, "youngs_modulus": 210000, "poissons_ratio": 0.3}
+STAINLESS_STEEL = {"A1": {"density": 7.9, "youngs_modulus": 200000, "poissons_ratio": 0.3},
+                   "A2": {"density": 7.9, "youngs_modulus": 200000, "poissons_ratio": 0.3},
+                   "A4": {"density": 8.0, "youngs_modulus": 200000, "poissons_ratio": 0.3},
+                   # 18 % chromium and 8 % nickel, the steels of A2.
+                   "18-8": {"density": 7.9, "youngs_modulus": 200000, "poissons_ratio": 0.3}}
+# Class: (standard, tensile strength, yield strength).
+STEEL_CLASSES = {
+    "4.8": ("ISO 898-1", 420, 340), "5.8": ("ISO 898-1", 520, 420), "8.8": ("ISO 898-1", 800, 640),
+    "10.9": ("ISO 898-1", 1040, 940), "12.9": ("ISO 898-1", 1220, 1100),
+    # A nut's class is its proof load, a set screw's, a washer's and a
+    # tapping screw's its hardness: neither is a strength of the material.
+    "6": ("ISO 898-2", None, None), "8": ("ISO 898-2", None, None), "45H": ("ISO 898-5", None, None),
+    "200 HV": ("ISO 7089", None, None),
+    # The inch screws' grades (mitcad#6333), 1/4 to 1 in: 120,000 and 92,000
+    # psi, 150,000 and 130,000 psi, in whole MPa rounded down.
+    "Grade 5": ("SAE J429", 827, 634), "Grade 8": ("SAE J429", 1034, 896),
+}
+STAINLESS_CLASSES = {
+    "A2-70": ("ISO 3506-1", 700, 450), "A4-70": ("ISO 3506-1", 700, 450), "A4-80": ("ISO 3506-1", 800, 600),
+    "A2-21H": ("ISO 3506-3", None, None), "A4-21H": ("ISO 3506-3", None, None),
+    "A2-20H": ("ISO 3506-4", None, None), "A4-20H": ("ISO 3506-4", None, None),
+    # Sold by the grade alone: the strength class is not known.
+    "A1": ("ISO 3506-1", None, None), "A2": ("ISO 3506-1", None, None), "A4": ("ISO 3506-1", None, None),
+    # The supplier states 70,000 psi for its screws, and no yield strength.
+    "18-8": ("McMaster-Carr", 482, None),
+}
+# The nuts' stainless classes are proof loads too (ISO 3506-2): materials of
+# their own, so that a nut's never stands for a screw's of the same class.
+# So are the inch nuts' grades (SAE J995; SAE J429 is for screws alone), and
+# the strength stated for 18-8 is the screws': the nuts and the washers sold
+# by these names have materials of their own, without strengths
+# (mitcad#6333). Name: its values, source, grade.
+NUT_COMPONENTS = ("iso4032", "inch-hex-nut")
+WASHER_COMPONENTS = ("iso7089", "inch-plain-washer")
+NUT_CLASSES = ("A2-70", "A4-70", "A4-80")
+UNRATED_MATERIALS = {
+    "Steel Grade 5, nut": (CARBON_STEEL, "SAE J995", "Grade 5"),
+    "Steel Grade 8, nut": (CARBON_STEEL, "SAE J995", "Grade 8"),
+    "Stainless steel 18-8, nut": (STAINLESS_STEEL["18-8"], "McMaster-Carr", "18-8 nut"),
+    "Steel Grade 5, washer": (CARBON_STEEL, "McMaster-Carr", "Grade 5 washer"),
+    "Steel Grade 8, washer": (CARBON_STEEL, "McMaster-Carr", "Grade 8 washer"),
+    "Stainless steel 18-8, washer": (STAINLESS_STEEL["18-8"], "McMaster-Carr", "18-8 washer"),
+}
+
+
+def physical_material(name, values, standard, grade, tensile=None, yield_strength=None):
+    """A physical material as `create_material` takes it."""
+    properties = {"youngs_modulus": values["youngs_modulus"], "poissons_ratio": values["poissons_ratio"]}
+    if yield_strength is not None:
+        properties["yield_strength"] = yield_strength
+    if tensile is not None:
+        properties["tensile_strength"] = tensile
+    steel = not name.startswith("Stainless")
+    return {"id": "".join(c if c.isalnum() else "_" for c in name.lower().replace(", ", "_")), "name": name,
+            "density": values["density"], "class": "metal", "appearance": "steel_satin" if steel else "steel_polished",
+            "properties": properties,
+            "reference": {"source": standard, "material": "Steel" if steel else "Stainless steel", "grade": grade}}
+
+
+PHYSICAL_MATERIALS = {f"Steel {grade}": physical_material(f"Steel {grade}", CARBON_STEEL, standard, grade, tensile, y)
+                      for grade, (standard, tensile, y) in STEEL_CLASSES.items()}
+PHYSICAL_MATERIALS["Case-hardened steel"] = physical_material("Case-hardened steel", CARBON_STEEL, "ISO 2702",
+                                                              "case-hardened")
+PHYSICAL_MATERIALS.update({
+    f"Stainless steel {grade}": physical_material(
+        f"Stainless steel {grade}", STAINLESS_STEEL[grade if grade in STAINLESS_STEEL else grade[:2]], standard,
+        grade, tensile, y)
+    for grade, (standard, tensile, y) in STAINLESS_CLASSES.items()})
+PHYSICAL_MATERIALS.update({
+    f"Stainless steel {grade}, nut": physical_material(f"Stainless steel {grade}, nut", STAINLESS_STEEL[grade[:2]],
+                                                       "ISO 3506-2", grade)
+    for grade in NUT_CLASSES})
+PHYSICAL_MATERIALS.update({name: physical_material(name, values, source, grade)
+                           for name, (values, source, grade) in UNRATED_MATERIALS.items()})
+
+# The material whose rows keep the names, designations and look of 2.13.0:
+# the class that the suppliers sell most in that look; the later screws'
+# usual one.
+OWN_MATERIAL = {
+    "iso4762": "Steel 12.9, plain", "iso10642": "Steel 10.9, plain", "iso4017": "Steel 8.8, zinc plated",
+    "iso4032": "Steel 8, zinc plated", "iso7089": "Steel 200 HV, zinc plated",
+    "iso4029": "Steel 45H, plain", "iso4026": "Steel 45H, plain", "iso4027": "Steel 45H, plain",
+    "iso4028": "Steel 45H, plain", "iso7380-1": "Steel 10.9, plain", PAN_HEAD: "Steel 4.8, zinc plated",
+    "iso7379": "Steel 12.9, plain", "iso7049": "Case-hardened steel, zinc plated",
+    "iso7050": "Case-hardened steel, zinc plated", "din464": "Steel 5.8, zinc plated",
+    "din653": "Steel 5.8, zinc plated", "iso4014": "Steel 8.8, zinc plated",
+    FLAT_HEAD_SCREW: "Steel 4.8, zinc plated", "iso14579": "Steel 12.9, plain",
+    "inch-hex-cap-screw": "Steel Grade 5, zinc plated", "inch-hex-nut": "Steel Grade 5, zinc plated",
+    "inch-plain-washer": "Steel Grade 5, zinc plated",
+}
+# The materials of the components without suppliers' articles: those of
+# their standards (the others' are their articles', materials_of); and the
+# inch fasteners', with articles or not (mitcad#6333). A list for each
+# drive where the drives' standards differ: ISO 7046-1 is for steel of
+# class 4.8 alone, ISO 14583 names no A4.
+SET_SCREW_MATERIALS = ["Steel 45H, zinc plated", "Steel 45H, plain", "Stainless steel A2-21H",
+                       "Stainless steel A4-21H"]
+TAPPING_MATERIALS = ["Case-hardened steel, zinc plated", "Case-hardened steel, plain", "Stainless steel A2-20H",
+                     "Stainless steel A4-20H"]
+THUMB_MATERIALS = ["Steel 5.8, zinc plated", "Steel 5.8, plain", "Stainless steel A1"]
+SOFT_STEEL = ["Steel 4.8, zinc plated", "Steel 4.8, plain"]
+HIGH_TENSILE = ["Steel 8.8, zinc plated", "Steel 8.8, plain", "Steel 10.9, zinc plated", "Steel 10.9, plain"]
+STAINLESS_70 = ["Stainless steel A2-70", "Stainless steel A4-70"]
+INCH_MATERIALS = ["Steel Grade 5, zinc plated", "Steel Grade 8, zinc yellow-chromate plated", "Stainless steel 18-8"]
+STANDARD_MATERIALS = {
+    "iso4029": SET_SCREW_MATERIALS, "iso4026": SET_SCREW_MATERIALS, "iso4027": SET_SCREW_MATERIALS,
+    "iso4028": SET_SCREW_MATERIALS,
+    "iso7380-1": HIGH_TENSILE + ["Steel 12.9, plain"] + STAINLESS_70,
+    PAN_HEAD: {"Phillips": SOFT_STEEL + STAINLESS_70, "Slotted": SOFT_STEEL + STAINLESS_70,
+               "Torx": SOFT_STEEL + STAINLESS_70[:1]},
+    "iso7379": ["Steel 12.9, plain"],
+    "iso7049": TAPPING_MATERIALS, "iso7050": TAPPING_MATERIALS,
+    "din464": THUMB_MATERIALS, "din653": THUMB_MATERIALS,
+    "iso4014": HIGH_TENSILE + STAINLESS_70,
+    FLAT_HEAD_SCREW: {"Phillips": SOFT_STEEL, "Slotted": SOFT_STEEL + STAINLESS_70,
+                      "Torx": SOFT_STEEL + STAINLESS_70},
+    "iso14579": HIGH_TENSILE + ["Steel 12.9, plain"] + STAINLESS_70,
+    "inch-hex-cap-screw": INCH_MATERIALS, "inch-hex-nut": INCH_MATERIALS, "inch-plain-washer": INCH_MATERIALS,
+}
+
+# The head types' groups under General fasteners/Screws (mitcad#6003):
+# category id, name. A screw is in General fasteners/Screws (its home)
+# and in the groups of its head (HEAD_GROUPS).
+HEAD_CATEGORIES = [
+    ("socket-head-screws", "General fasteners/Screws/Socket head"),
+    ("hexagon-head-screws", "General fasteners/Screws/Hexagon head"),
+    ("countersunk-screws", "General fasteners/Screws/Countersunk"),
+    ("button-head-screws", "General fasteners/Screws/Button head"),
+    ("pan-head-screws", "General fasteners/Screws/Pan head"),
+    ("set-screws", "General fasteners/Screws/Set screws"),
+    ("shoulder-screws", "General fasteners/Screws/Shoulder screws"),
+    ("tapping-screws", "General fasteners/Screws/Tapping screws"),
+    ("thumb-screws", "General fasteners/Screws/Thumb screws"),
+]
+HEAD_GROUPS = {
+    "iso4762": ["socket-head-screws"], "iso4017": ["hexagon-head-screws"], "iso10642": ["countersunk-screws"],
+    "inch-hex-cap-screw": ["hexagon-head-screws"], "iso4029": ["set-screws"], "iso4026": ["set-screws"],
+    "iso4027": ["set-screws"], "iso4028": ["set-screws"], "iso7380-1": ["button-head-screws"],
+    PAN_HEAD: ["pan-head-screws"], "iso7379": ["shoulder-screws"], "iso7049": ["tapping-screws", "pan-head-screws"],
+    "iso7050": ["tapping-screws", "countersunk-screws"], "din464": ["thumb-screws"], "din653": ["thumb-screws"],
+    "iso4014": ["hexagon-head-screws"], FLAT_HEAD_SCREW: ["countersunk-screws"], "iso14579": ["socket-head-screws"],
+}
+# The components of mitcad#6003 and mitcad#6122, in the library's order
+# after the others.
+NEW_SCREWS = ["iso4029", "iso4026", "iso4027", "iso4028", "iso7380-1", PAN_HEAD, "iso7379", "iso7049", "iso7050",
+              "din464", "din653", "iso4014", FLAT_HEAD_SCREW, "iso14579"]
+
+
+def category_ids(component):
+    """A component's categories as a list (its `category`: one id or a
+    list)."""
+    category = component.get("category")
+    if isinstance(category, list):
+        return [c for c in category if isinstance(c, str)]
+    return [category] if isinstance(category, str) else []
+
 # The rows of the library's earlier versions, kept for the designs that use
 # them (mitcad-parts 2.8.0: ISO 4762 M6x8 and M8x10, ISO 4017 M6x10, M8x12,
 # M10x16 and M12x20, shorter than the ISO ranges): (component, size, length).
+# The rows that mitcad#6122 found outside their standards' published
+# lengths stay too, tagged non-standard: the fine pitch sizes of
+# FINE_LENGTHS, ISO 7050's ST4.8x38, the thumb screws' shortest and longest.
 LEGACY_ROWS = [("iso4762", "M6", 8), ("iso4762", "M8", 10), ("iso4017", "M6", 10), ("iso4017", "M8", 12),
-               ("iso4017", "M10", 16), ("iso4017", "M12", 20)]
+               ("iso4017", "M10", 16), ("iso4017", "M12", 20),
+               ("iso4762", "M24x2", 220), ("iso4762", "M24x2", 240), ("iso4017", "M16x1.5", 180),
+               ("iso4017", "M16x1.5", 200), ("iso7050", "ST4.8", 38), ("din464", "M8", 40), ("din464", "M10", 16),
+               ("din464", "M10", 45), ("din464", "M10", 50), ("din653", "M4", 6), ("din653", "M5", 8),
+               ("din653", "M6", 10), ("din653", "M8", 12), ("din653", "M10", 16), ("din653", "M10", 45),
+               ("din653", "M10", 50)]
 
 # The inch fasteners (mitcad#3195), inches as the standards write them
 # (fractions, washers' decimals): their basic (nominal) dimensions, the
@@ -394,23 +937,21 @@ def inch_mm(value):
 
 HEXAGON ="r{c1[c6,c2],c2[c1,c3],c3[c2,c4],c4[c3,c5],c5[c4,c6],c6[c5,c1]}"
 
-# Each standard's surface (library_previews.FINISHES): the socket screws
-# black oxide, the usual finish of their property classes; the others zinc
-# plated steel.
-FINISH = {"iso4762": "black_oxide", "iso10642": "black_oxide", "iso4017": "zinc_plated",
-          "iso4032": "zinc_plated", "iso7089": "zinc_plated", "inch-hex-cap-screw": "zinc_plated",
-          "inch-hex-nut": "zinc_plated", "inch-plain-washer": "zinc_plated"}
-
 # Each fastener's mount frame (mitcad#1197; docs/libraries.md, "Mount
 # frames"), so that Insert from Library places it by Place Component: a
 # click on a hole's rim or round face seats it, fixed. Every design has it
 # at its origin, z down (-Z): a screw's `shaft` frame on its axis under the
 # head (a countersunk one at its head's top, where the cone meets the
 # face), z along the shank to the tip; a nut's or a washer's `hole` frame
-# on its bearing face, z out of that face.
+# on its bearing face, z out of that face. The screws of mitcad#6003
+# likewise: a set screw's frame on its axis at the socket's end (a click on
+# a tapped hole's rim seats it flush with the hole's entry), a button,
+# pan, shoulder or thumb screw's under its head (DIN 464's under its
+# collar).
 MOUNT_NAME = "seat"
 MOUNT_KIND = {"socket": "shaft", "hex": "shaft", "countersunk": "shaft", "nut": "hole", "washer": "hole",
-              "rivet_nut": "shaft"}
+              "rivet_nut": "shaft", "set": "shaft", "button": "shaft", "pan": "shaft", "shoulder": "shaft",
+              "thumb": "shaft", "flat": "shaft"}
 
 
 def mount_frame(item):
@@ -476,9 +1017,9 @@ def cylinder(name, diameter, height, operation):
         "operation": operation}}
 
 
-def extrude(name, sketch, distance, operation, flip=False):
+def extrude(name, sketch, distance, operation, flip=False, region=HEXAGON):
     return {"cmd": "add_feature", "name": name, "def": {
-        "type": "extrude", "profiles": [{"sketch": sketch, "region": HEXAGON}],
+        "type": "extrude", "profiles": [{"sketch": sketch, "region": region}],
         "extent": {"type": "distance", "distance": distance}, "flip": flip, "operation": operation}}
 
 
@@ -494,6 +1035,19 @@ COMMENTS = {
     "d1": "Hole diameter",
     "d2": "Outside diameter",
     "h": "Thickness",
+    # mitcad#6003
+    "dp": "Point diameter (the flat, the dog, the cup; the cone's truncation)",
+    "lp": "Point length",
+    "n": "Slot width",
+    "ts": "Slot depth",
+    "mc": "Cross recess diameter (m in ISO 7045)",
+    "tc": "Cross recess depth",
+    "gc": "Cross recess's flat end diameter, at its depth",
+    "A": "Hexalobular socket size, point to point",
+    "tt": "Hexalobular socket depth",
+    "ds": "Shoulder diameter (DIN 464: collar diameter)",
+    "b": "Thread length",
+    "c": "Collar height",
 }
 
 
@@ -555,6 +1109,265 @@ def washer(first, comments=None):
     ]
 
 
+# The screws of mitcad#6003, made of primitives on the XY plane and on
+# planes offset from it, each size from the row's parameters.
+TRIANGLE = "r{c1[c3,c2],c2[c1,c3],c3[c2,c1]}"
+
+
+def next_uid(commands):
+    """The uid the next feature or sketch of `commands` gets (numbered as
+    feature_uid counts them)."""
+    return f"F{sum(1 for c in commands if c.get('cmd') in ('add_feature', 'sketch.create')) + 1}"
+
+
+def plane(name, distance):
+    """A construction plane parallel to XY at `distance` (an expression)."""
+    return {"cmd": "add_feature", "name": name,
+            "def": {"type": "construction_plane", "definition": {"type": "offset", "plane": "xy",
+                                                                 "distance": distance}}}
+
+
+def cylinder_on(name, on, diameter, height, operation):
+    """A cylinder on the plane `on` (a uid), centred on the axis."""
+    return {"cmd": "add_feature", "name": name, "def": {
+        "type": "cylinder", "plane": on, "center": [0, 0], "diameter": diameter, "height": height,
+        "operation": operation}}
+
+
+def cone(name, on, radius, top_radius, height, operation):
+    """A cone or frustum on the plane `on`, centred on the axis; a negative
+    height turns it over with its base on the plane."""
+    definition = {"type": "cone", "plane": on, "center": [0, 0], "radius": radius, "height": height,
+                  "operation": operation}
+    if top_radius is not None:
+        definition["top_radius"] = top_radius
+    return {"cmd": "add_feature", "name": name, "def": definition}
+
+
+def box(name, on, corner, length, width, height, operation):
+    """A box on the plane `on` from its corner (expressions)."""
+    return {"cmd": "add_feature", "name": name, "def": {
+        "type": "box", "plane": on, "corner": corner, "length": length, "width": width, "height": height,
+        "operation": operation}}
+
+
+def triangle(sketch, across, vertex):
+    """Commands for an equilateral triangle centred on a new sketch's
+    origin, the middle of its first side at `vertex` ([1, 0] or [-1, 0]:
+    that side vertical), its inscribed circle's diameter bound to `across`.
+    Two of them, turned half a turn, make a six-pointed star."""
+    return [
+        {"cmd": "sketch.polygon", "sketch": sketch, "center": [0, 0], "vertex": vertex, "sides": 3,
+         "inscribed": False},
+        {"cmd": "sketch.set_fixed", "sketch": sketch, "entities": ["p7"]},
+        {"cmd": "sketch.add_constraint", "sketch": sketch, "constraint": {"type": "vertical", "line": "c1"}},
+        {"cmd": "sketch.add_dimension", "sketch": sketch, "dimension": {"type": "diameter", "curve": "c8"},
+         "value": across},
+    ]
+
+
+def socket_from(commands, on, name="Socket"):
+    """Appends a hexagon socket of size s and depth t cut down from the
+    plane `on` (`xy` or a plane's uid)."""
+    sketch = next_uid(commands)
+    commands.append({"cmd": "sketch.create", "plane": on, "name": f"{name} sketch"})
+    commands.extend(hexagon(sketch, "s"))
+    commands.append(extrude(name, sketch, "t", "cut", flip=True))
+
+
+def shank_to_point(commands, operation="join"):
+    """Appends a tapping screw's shank and its cone (C) point: the shank
+    `Shank` from the XY plane down to the point, the point of length lp
+    down to the tip at L."""
+    commands.append(cylinder("Shank", "d", "lp - L", operation))
+    on = next_uid(commands)
+    commands.append(plane("Point plane", "lp - L"))
+    commands.append(cone("Point", on, "d / 2", "0.15 * d", "-lp", "join"))
+
+
+# The drives' features by the Drive option's value (the pan head screws):
+# their names, which the drive's suppression conditions name.
+DRIVE_FEATURES = {"Slotted": ["Slot"], "Phillips": ["Cross recess", "Cross recess 2"],
+                  "Torx": ["Hexalobular socket", "Hexalobular socket 2"]}
+
+
+def drive_from(commands, drive, on):
+    """Appends a drive cut down from the plane `on`: a slot across the head
+    (n wide, ts deep), a cross recess (two crossing slots of the recess's
+    diameter mc, tc deep), or a hexalobular socket (a six-pointed star of
+    size A, tt deep). Simplified for assemblies. The recess diameter is
+    mc, not the standards' m: m is the unit metre and cannot name a
+    parameter."""
+    if drive == "Slotted":
+        commands.append(box("Slot", on, ["-dk", "-n / 2"], "2 * dk", "n", "-ts", "cut"))
+    elif drive == "Phillips":
+        commands.append(box("Cross recess", on, ["-mc / 2", "-mc / 10"], "mc", "mc / 5", "-tc", "cut"))
+        commands.append(box("Cross recess 2", on, ["-mc / 10", "-mc / 2"], "mc / 5", "mc", "-tc", "cut"))
+    else:
+        for name, vertex in (("Hexalobular socket", [1, 0]), ("Hexalobular socket 2", [-1, 0])):
+            sketch = next_uid(commands)
+            commands.append({"cmd": "sketch.create", "plane": on, "name": f"{name} sketch"})
+            commands.extend(triangle(sketch, "A / 2", vertex))
+            commands.append(extrude(name, sketch, "tt", "cut", flip=True, region=TRIANGLE))
+
+
+# The outline of a tapered wing: its four lines in the ids that
+# `sketch.add_line` gives them in an empty sketch (each line, then its new
+# points; the sketch's origin point after the first line).
+WING = "r{c1[c9,c5],c5[c1,c7],c7[c5,c9],c9[c7,c1]}"
+
+
+def tapered_recess(commands):
+    """Appends the cross recess of a countersunk head cut down from the XY
+    plane (mitcad#6122): two crossing wings mc wide at the top, narrowing
+    to the recess's flat end gc at the depth tc, as the recess of ISO 4757
+    does; a straight one (drive_from) of the standard's diameter and depth
+    would break out of the head's cone. Each wing is its outline on the XZ
+    or YZ plane, extruded to both sides (mc / 5 thick)."""
+    # Down is +y in a sketch on XZ, +x in one on YZ; both counter-clockwise.
+    for name, on, corners in (
+            ("Cross recess", "xz", (["-mc / 2", "0"], ["mc / 2", "0"], ["gc / 2", "tc"], ["-gc / 2", "tc"])),
+            ("Cross recess 2", "yz", (["0", "mc / 2"], ["0", "-mc / 2"], ["tc", "-gc / 2"], ["tc", "gc / 2"]))):
+        sketch = next_uid(commands)
+        commands.append({"cmd": "sketch.create", "plane": on, "name": f"{name} sketch"})
+        for start, end in ((corners[0], corners[1]), ("p3", corners[2]), ("p6", corners[3]), ("p8", "p2")):
+            commands.append({"cmd": "sketch.add_line", "sketch": sketch, "start": start, "end": end})
+        commands.append({"cmd": "add_feature", "name": name, "def": {
+            "type": "extrude", "profiles": [{"sketch": sketch, "region": WING}],
+            "extent": {"type": "symmetric", "distance": "mc / 10"}, "operation": "cut"}})
+
+
+def flat_head(commands):
+    """Appends a countersunk head with its top on the XY plane: the rim of
+    the actual head diameter dk, then the 90-degree cone down to the shank
+    at the head height k (mitcad#6122)."""
+    commands.append(cylinder("Head rim", "dk", "(dk - d) / 2 - k", "new_body"))
+    on = next_uid(commands)
+    commands.append(plane("Rim plane", "(dk - d) / 2 - k"))
+    commands.append(cone("Head", on, "dk / 2", "d / 2", "(d - dk) / 2", "join"))
+
+
+def flat_head_screw(drives):
+    """A countersunk head screw's builder: the head (flat_head), the shank
+    down to L (the head included), and each drive of `drives` cut from the
+    head's top (all but the row's suppressed, DRIVE_FEATURES)."""
+    def build(first, comments=None):
+        commands = parameters(first, comments or COMMENTS)
+        flat_head(commands)
+        commands.append(cylinder("Shank", "d", "-L", "join"))
+        for drive in drives:
+            if drive == "Phillips":
+                tapered_recess(commands)
+            else:
+                drive_from(commands, drive, "xy")
+        return commands
+    return build
+
+
+def torx_socket_head(first, comments=None):
+    """ISO 14579: ISO 4762's head and shank, the hexalobular socket from
+    the head's top."""
+    commands = parameters(first, comments or COMMENTS)
+    commands.append(cylinder("Head", "dk", "k", "new_body"))
+    commands.append(cylinder("Shank", "d", "-L", "join"))
+    top = next_uid(commands)
+    commands.append(plane("Head top", "k"))
+    drive_from(commands, "Torx", top)
+    return commands
+
+
+def set_screw(point):
+    """A hexagon socket set screw's builder: the shank down from the XY
+    plane (the socket's end) to its point (`flat`, `cone`, `cup`: a cone of
+    length lp to the diameter dp; `cup` with a conical recess in it;
+    `dog`: a cylinder of diameter dp and length lp), the socket cut down
+    from the XY plane."""
+    def build(first, comments=None):
+        commands = parameters(first, comments or COMMENTS)
+        commands.append(cylinder("Shank", "d", "lp - L", "new_body"))
+        on = next_uid(commands)
+        commands.append(plane("Point plane", "lp - L"))
+        if point == "dog":
+            commands.append(cylinder_on("Point", on, "dp", "-lp", "join"))
+        else:
+            commands.append(cone("Point", on, "d / 2", "dp / 2", "-lp", "join"))
+        if point == "cup":
+            tip = next_uid(commands)
+            commands.append(plane("Tip plane", "-L"))
+            commands.append(cone("Cup", tip, "0.4 * dp", None, "0.3 * dp", "cut"))
+        socket_from(commands, "xy")
+        return commands
+    return build
+
+
+def pan_head(drives, point=False):
+    """A pan head screw's builder: the head on the XY plane, its top edge
+    rounded (before the drive cuts it), the shank down (a tapping screw's
+    to its point), and each drive of `drives` cut down from the head's
+    top (all but the row's suppressed, DRIVE_FEATURES)."""
+    def build(first, comments=None):
+        commands = parameters(first, comments or COMMENTS)
+        head = next_uid(commands)
+        commands.append(cylinder("Head", "dk", "k", "new_body"))
+        commands.append({"cmd": "add_feature", "name": "Head rounding", "def": {
+            "type": "fillet", "body": f"{head}.b0", "edges": [f"E{{{head}:side0|{head}:top}}"],
+            "radius": "0.3 * k"}})
+        if point:
+            shank_to_point(commands)
+        else:
+            commands.append(cylinder("Shank", "d", "-L", "join"))
+        top = next_uid(commands)
+        commands.append(plane("Head top", "k"))
+        for drive in drives:
+            drive_from(commands, drive, top)
+        return commands
+    return build
+
+
+def countersunk_tapping(first, comments=None):
+    """ISO 7050: the countersunk head (flat_head, its top on the XY plane),
+    the shank to its C point, the cross recess from the top."""
+    commands = parameters(first, comments or COMMENTS)
+    flat_head(commands)
+    shank_to_point(commands)
+    tapered_recess(commands)
+    return commands
+
+
+def shoulder_screw(first, comments=None):
+    """ISO 7379: the head on the XY plane with its socket, the shoulder
+    (ds, length L) down from it, the thread (d, length b) below the
+    shoulder."""
+    commands = parameters(first, comments or COMMENTS)
+    commands.append(cylinder("Head", "dk", "k", "new_body"))
+    commands.append(cylinder("Shoulder", "ds", "-L", "join"))
+    on = next_uid(commands)
+    commands.append(plane("Shoulder end", "-L"))
+    commands.append(cylinder_on("Shank", on, "d", "-b", "join"))
+    top = next_uid(commands)
+    commands.append(plane("Head top", "k"))
+    socket_from(commands, top)
+    return commands
+
+
+def thumb_screw(collar):
+    """A knurled thumb screw's builder (the knurl not modelled): DIN 464's
+    collar (ds, c) on the XY plane and the head above it to k, DIN 653's
+    head (dk, k) on the XY plane; the shank down."""
+    def build(first, comments=None):
+        commands = parameters(first, comments or COMMENTS)
+        if collar:
+            commands.append(cylinder("Collar", "ds", "c", "new_body"))
+            on = next_uid(commands)
+            commands.append(plane("Collar top", "c"))
+            commands.append(cylinder_on("Head", on, "dk", "k - c", "join"))
+        else:
+            commands.append(cylinder("Head", "dk", "k", "new_body"))
+        commands.append(cylinder("Shank", "d", "-L", "join"))
+        return commands
+    return build
+
+
 NON_STANDARD = "non-standard"
 
 
@@ -576,17 +1389,23 @@ def articles(entries):
     return out
 
 
-def screw_rows(sid, sizes, iso, din, values, din_heads):
+def screw_rows(sid, sizes, iso, din, values, din_heads, iso_name=None, fine=None, default_size=None,
+               default_length=None):
     """A screw's rows (mitcad#949): per size, the lengths of the ISO table
     `iso` (size: entry, its lengths last), of the DIN standard `din` (name,
-    size: lengths), of the library's earlier rows, and the suppliers'
-    lengths in no table (socket and hexagon head screws). A size in
-    `din_heads` (size: values that differ) has a second size `M10 DIN 933`
-    for the DIN head's rows. Each row has its `standards` and its
-    `supplier_parts`; the default row is M5 and the ISO size's fourth
-    length."""
-    iso_name = "ISO " + sid[3:]
-    din_name, din_lengths = din
+    size: lengths; None for none), of the library's earlier rows, and the
+    suppliers' lengths in no table (socket and hexagon head screws). A size
+    in `din_heads` (size: values that differ) has a second size `M10 DIN
+    933` for the DIN head's rows. With `fine` (its fine pitch standard,
+    mitcad#6003) each size's fine sizes follow it (`M8x1`, rows `M8x1x20`):
+    its dimensions and ISO lengths (those of FINE_LENGTHS' range) with the
+    fine pitch, tagged `fine`. Each row has its `standards` and its
+    `supplier_parts`; the default row is `default_size` (M5 when left out
+    and the standard has it) and `default_length` (the ISO size's fourth
+    when left out). `iso_name`: the standard the ISO table is (`ISO` and
+    the id's digits when left out)."""
+    iso_name = iso_name or "ISO " + sid[3:]
+    din_name, din_lengths = din or ("", {})
     # DIN 912's and DIN 933's own lengths, and the suppliers' lengths in no
     # table, are rows of their own; ISO 10642's rows are tagged DIN 7991
     # where its table has them (mitcad#949).
@@ -601,25 +1420,38 @@ def screw_rows(sid, sizes, iso, din, values, din_heads):
     rows = []
     for size in sizes:
         entry = iso[size]
-        variants = [(size, values(size, entry), set(map(length_text, entry[-1])),
+        # Each variant: its size's name, the rows' name before the length,
+        # the DIN head's suffix, its values, its ISO table's standard, the
+        # ISO and the DIN lengths.
+        variants = [(size, size, "", values(size, entry), iso_name, set(map(length_text, entry[-1])),
                      set() if size in din_heads else set(map(length_text, din_lengths.get(size, []))))]
         if size in din_heads:
             din_values = dict(values(size, entry), **din_heads[size])
-            variants.append((f"{size} {din_name}", din_values, set(), set(map(length_text, din_lengths[size]))))
-        for size_key, size_values, iso_set, din_set in variants:
-            lengths = iso_set | din_set if keep_din_lengths else set(iso_set)
+            variants.append((f"{size} {din_name}", size, f" {din_name}", din_values, iso_name, set(),
+                             set(map(length_text, din_lengths[size]))))
+        for fine_key in (fine_sizes_of(size) if fine else []):
+            fine_values = dict(values(size, entry), P=fine_size(fine_key)[1])
+            limits = FINE_LENGTHS.get(sid, {}).get(fine_key)
+            fine_lengths = within(entry[-1], limits) if limits else entry[-1]
+            variants.append((fine_key, fine_key, "", fine_values, fine, set(map(length_text, fine_lengths)), set()))
+        for size_key, named, suffix, size_values, iso_tag, iso_set, din_set in variants:
+            # A DIN head's own size (a suffix) has the DIN table's lengths.
+            lengths = iso_set | din_set if keep_din_lengths or suffix else set(iso_set)
             lengths |= {length_text(length) for component, s, length in LEGACY_ROWS
                         if component == sid and s == size_key}
             if keep_supplier_lengths:
                 lengths |= {length for (key, length) in by_row if key == size_key}
             for length in sorted(lengths, key=float):
-                tags = ([iso_name] if length in iso_set else []) + ([din_name] if length in din_set else [])
-                row_values = dict(size_values, L=float(length))
-                row = {"name": f"{size}x{length}" + ("" if size_key == size else f" {din_name}"),
+                tags = ([iso_tag] if length in iso_set else []) + ([din_name] if length in din_set else [])
+                # A value that follows the length (ISO 4014's thread length)
+                # is a function of it.
+                row_values = {name: v(float(length)) if callable(v) else v for name, v in size_values.items()}
+                row_values["L"] = float(length)
+                row = {"name": f"{named}x{length}{suffix}",
                        "select": {"Size": size_key, "Length": length},
                        "values": {name: mm(v) for name, v in row_values.items()},
                        "standards": tags or [NON_STANDARD]}
-                if size_key != size:
+                if suffix:
                     # The size's name carries the DIN head (`M10 DIN 933`):
                     # the row is named as the standard names it.
                     row["designation"] = (f"{din_name} {size}x{length}" if tags
@@ -628,17 +1460,20 @@ def screw_rows(sid, sizes, iso, din, values, din_heads):
                 if parts:
                     row["supplier_parts"] = parts
                 rows.append(row)
-    default_size = "M5" if "M5" in sizes else sizes[0]
+    default_size = default_size if default_size in sizes else ("M5" if "M5" in sizes else sizes[0])
     lengths = iso[default_size][-1]
-    default = f"{default_size}x{length_text(lengths[min(3, len(lengths) - 1)])}"
-    return rows, default
+    if default_length not in lengths:
+        default_length = lengths[min(3, len(lengths) - 1)]
+    return rows, f"{default_size}x{length_text(default_length)}"
 
 
-def size_rows(sid, sizes, table, values, din, din_table=None):
+def size_rows(sid, sizes, table, values, din, din_table=None, fine=None):
     """A nut's or washer's rows (mitcad#949): one per size of the ISO table,
     tagged with the DIN standard `din` too when `din_table` has no values of
     its own for the size; a size whose DIN values differ is a size of its
-    own (`M10 DIN 934`)."""
+    own (`M10 DIN 934`). With `fine` (its fine pitch standard, mitcad#6003)
+    each size's fine sizes follow it (`M8x1`): its values with the fine
+    pitch, tagged `fine`."""
     iso_name = "ISO " + sid[3:]
     din_table = din_table or {}
     by_row = {}
@@ -648,19 +1483,34 @@ def size_rows(sid, sizes, table, values, din, din_table=None):
             by_row.setdefault(key, []).append((supplier, material, finish, number))
     rows = []
     for size in sizes:
-        variants = [(size, values(size, table[size]), [iso_name] if size in din_table else [iso_name, din])]
+        variants = [(size, values(size, table[size]), [iso_name] if size in din_table else [iso_name, din], False)]
         if size in din_table:
-            variants.append((f"{size} {din}", values(size, din_table[size]), [din]))
-        for size_key, size_values, tags in variants:
+            variants.append((f"{size} {din}", values(size, din_table[size]), [din], True))
+        for fine_key in (fine_sizes_of(size) if fine else []):
+            variants.append((fine_key, dict(values(size, table[size]), P=fine_size(fine_key)[1]), [fine], False))
+        for size_key, size_values, tags, din_own in variants:
             row = {"name": size_key, "select": {"Size": size_key},
                    "values": {name: mm(v) for name, v in size_values.items()}, "standards": tags}
-            if size_key != size:
+            if din_own:
                 row["designation"] = f"{din} {size}"
             parts = articles(by_row.get(size_key, []))
             if parts:
                 row["supplier_parts"] = parts
             rows.append(row)
     return rows, ("M5" if "M5" in sizes else rows[len(rows) // 2]["name"])
+
+
+def add_shop_articles(item):
+    """Adds the articles of mcmaster_articles.py (mitcad#6333) to the
+    component's rows, before with_materials: each names its row."""
+    by_row = {}
+    for component, row, _standard, material, finish, _threading, number, checked in mcmaster_articles.articles():
+        if component == item["id"]:
+            by_row.setdefault(row, []).append({"supplier": mcmaster_articles.SUPPLIER["id"], "part_number": number,
+                                               "material": material, "finish": finish, "checked": checked})
+    for row in item["rows"]:
+        if row["name"] in by_row:
+            row["supplier_parts"] = row.get("supplier_parts", []) + by_row[row["name"]]
 
 
 def unplaced_articles(items):
@@ -675,7 +1525,227 @@ def unplaced_articles(items):
     for component, size, _standard, supplier, material, finish, number, _page in fastener_suppliers.sized_articles():
         if (component, supplier, number, material, finish) not in placed:
             out.append((component, size, supplier, number))
+    shop = mcmaster_articles.SUPPLIER["id"]
+    for component, row, _standard, material, finish, _threading, number, _checked in mcmaster_articles.articles():
+        if (component, shop, number, material, finish) not in placed:
+            out.append((component, row, shop, number))
     return out
+
+
+# The parameters of each drive's two sizes in the drives' head tables.
+DRIVE_VALUES = {"Slotted": ("n", "ts"), "Phillips": ("mc", "tc"), "Torx": ("A", "tt")}
+
+
+def drive_rows(sizes, drives, keep, recess=None):
+    """The rows of a screw whose option is its drive (the pan head and the
+    countersunk head screw; mitcad#6003, mitcad#6122): per drive of
+    `drives` (PAN_DRIVES, FLAT_DRIVES), size and length of PAN_LENGTHS
+    (`M5x12 Phillips`), the head of the drive's standard, the values of
+    every drive's recess (the others' suppressed), tagged with the
+    standards that have the head and the length. A size whose DIN head
+    differs is a size of its own (`M5 DIN 85`, rows `M5x12 DIN 85
+    Slotted`). A length outside the ISO standard's range is a non-standard
+    row with `keep` (the pan head screw's, there since mitcad#6003), else
+    none. `recess` (size: number): the cross recess's flat end follows its
+    number (RECESS_FLAT). The default row: M5's fourth length, the first
+    drive."""
+    rows = []
+
+    def add_row(size, din, length, drive, entry, tags):
+        text = length_text(length)
+        suffix = f" {din}" if din else ""
+        values = {"d": DIAMETER[size], "P": PITCH[size], "dk": entry[0], "k": entry[1]}
+        for name in ("Slotted", "Phillips", "Torx"):
+            table = next(d[2] for d in drives if d[0] == name)
+            sizes_of = entry if name == drive else table[size]
+            values.update(zip(DRIVE_VALUES[name], sizes_of[2:4]))
+            if name == "Phillips" and recess:
+                values["gc"] = RECESS_FLAT[recess[size]]
+        values["L"] = float(length)
+        row = {"name": f"{size}x{text}{suffix} {drive}",
+               "select": {"Size": f"{size}{suffix}", "Length": text, DRIVE_OPTION: drive},
+               "values": {key: mm(value) for key, value in values.items()}, "standards": tags or [NON_STANDARD]}
+        if not tags:
+            # Named with its drive, which no standard's number tells.
+            row["designation"] = f"{size}x{text} {drive} ({NON_STANDARD})"
+        elif din:
+            row["designation"] = f"{din} {size}x{text}"
+        rows.append(row)
+
+    for drive, iso_name, table, din_name, din_lengths, din_heads in drives:
+        for size in sizes:
+            lengths = PAN_LENGTHS[size]
+            iso_lengths = within(lengths, table[size][-1])
+            din_here = within(lengths, din_lengths[size]) if size in din_lengths else []
+            for length in lengths:
+                tags = ([iso_name] if length in iso_lengths else []) + (
+                    [din_name] if size not in din_heads and length in din_here else [])
+                if tags or keep:
+                    add_row(size, None, length, drive, table[size], tags)
+            if size in din_heads:
+                for length in din_here:
+                    add_row(size, din_name, length, drive, din_heads[size], [din_name])
+    size = "M5" if "M5" in sizes else sizes[0]
+    lengths = PAN_LENGTHS[size]
+    return rows, f"{size}x{length_text(lengths[min(3, len(lengths) - 1)])} {drives[0][0]}"
+
+
+def drive_standards(drives):
+    """The standards of a screw's drives, each ISO one before its DIN one."""
+    return [name for _, iso_name, _, din_name, _, _ in drives for name in (iso_name, din_name) if name]
+
+
+def shoulder_rows(shoulders):
+    """The shoulder screw's rows (mitcad#6003): per shoulder diameter (the
+    option Shoulder, `8`) and length (`8x30`), its thread's values, tagged
+    non-standard where ISO 7379 lacks the shoulder or the length
+    (ISO7379_OTHER_LENGTHS); the default row the 8 mm shoulder's fourth
+    length."""
+    rows = []
+
+    def lengths_of(ds, standard):
+        return sorted(standard + ISO7379_OTHER_LENGTHS.get(ds, []))
+
+    for ds, (thread, dk, k, s, t, b, standard) in shoulders:
+        for length in lengths_of(ds, standard):
+            text = length_text(length)
+            values = {"ds": float(ds), "d": DIAMETER[thread], "P": PITCH[thread], "dk": dk, "k": k, "s": s, "t": t,
+                      "b": b, "L": float(length)}
+            row = {"name": f"{ds}x{text}", "select": {"Shoulder": ds, "Length": text},
+                   "values": {key: mm(value) for key, value in values.items()}, "standards": ["ISO 7379"]}
+            if length not in standard:
+                row["standards"] = [NON_STANDARD]
+                row["designation"] = f"Shoulder screw {ds}x{text} ({NON_STANDARD})"
+            rows.append(row)
+    ds, entry = next(((ds, entry) for ds, entry in shoulders if ds == "8"), shoulders[0])
+    lengths = lengths_of(ds, entry[-1])
+    return rows, f"{ds}x{length_text(lengths[min(3, len(lengths) - 1)])}"
+
+
+def article_material(material, finish):
+    """The value of the option Material that a supplier's article is sold as
+    (`8.8`, `zinc-plated`: `Steel 8.8, zinc plated`; `A2-70`: `Stainless
+    steel A2-70`); an article of a material or a finish that MATERIALS
+    lacks is an error, so that none is lost."""
+    if material in STAINLESS_CLASSES:
+        text = f"Stainless steel {material}"
+    else:
+        text = f"Steel {material.removeprefix('steel ')}, {FINISH_WORDS.get(finish, finish)}"
+    if text not in MATERIALS:
+        raise ValueError(f"an article of {material} {finish}: no material {text}")
+    return text
+
+
+def materials_of(sid, drive=None):
+    """The values of a component's option Material, in the order of
+    MATERIALS but its own first: those of its suppliers' articles and those
+    of STANDARD_MATERIALS (of the drive's standard)."""
+    sold = ({article_material(a[5], a[6]) for a in fastener_suppliers.screw_articles() if a[0] == sid}
+            | {article_material(a[4], a[5]) for a in fastener_suppliers.sized_articles() if a[0] == sid}
+            | {article_material(a[3], a[4]) for a in mcmaster_articles.articles() if a[0] == sid})
+    offered = STANDARD_MATERIALS.get(sid, [])
+    sold |= set(offered[drive] if isinstance(offered, dict) else offered)
+    own = OWN_MATERIAL[sid]
+    return [own] + [text for text in MATERIALS if text in sold and text != own]
+
+
+def physical_name(sid, text):
+    """The physical material of a component in the option's value `text`."""
+    name = MATERIALS[text][0]
+    kind = "nut" if sid in NUT_COMPONENTS else "washer" if sid in WASHER_COMPONENTS else ""
+    return f"{name}, {kind}" if f"{name}, {kind}" in PHYSICAL_MATERIALS else name
+
+
+def material_designation(item, row, text):
+    """A row's designation in a material that is not the component's own: the
+    row's own, else the component's pattern named by the row's first
+    standard (as the model names it without a Standard filter), then the
+    material's word after a comma, before a `(non-standard)` mark: `ISO
+    4762 M6x10, A2-70`, `DIN 933 M10x20, 8.8 plain`, `M6x6, A2-70
+    (non-standard)`."""
+    mark = f" ({NON_STANDARD})"
+    own = row.get("designation")
+    if own is None:
+        tags = row.get("standards") or []
+        non_standard = tags == [NON_STANDARD]
+        standard = "" if non_standard else (tags[0] if tags else item["standard"])
+        own = item["designation"].replace("{standard}", standard)
+        for option, value in row["select"].items():
+            own = own.replace("{" + option + "}", value)
+        own = " ".join(own.split()) + (mark if non_standard else "")
+    word = MATERIALS[text][1]
+    if own.endswith(mark):
+        return f"{own[:-len(mark)]}, {word}{mark}"
+    return f"{own}, {word}"
+
+
+def with_materials(item):
+    """The component's rows in every material it is sold in (materials_of),
+    its option Material last: the rows as they were in its own material
+    (OWN_MATERIAL), with the same names and designations; then the rows of
+    each other material, named with it (`M6x10 A2-70`) and designated with
+    it. Each row has the suppliers' articles of its own material only. The
+    description counts the rows of one material."""
+    sid, base = item["id"], item["rows"]
+    own = OWN_MATERIAL[sid]
+    offered = {drive: materials_of(sid, drive)
+               for drive in dict.fromkeys(row["select"].get(DRIVE_OPTION) for row in base)}
+    used = [text for text in [own] + [t for t in MATERIALS if t != own] if any(text in o for o in offered.values())]
+    rows = []
+    for text in used:
+        for row in base:
+            if text not in offered[row["select"].get(DRIVE_OPTION)]:
+                continue
+            made = {key: value for key, value in row.items() if key != "supplier_parts"}
+            made["select"] = dict(row["select"], **{MATERIAL_OPTION: text})
+            if text != own:
+                made["name"] = f"{row['name']} {MATERIALS[text][1]}"
+                made["designation"] = material_designation(item, row, text)
+            parts = [part for part in row.get("supplier_parts", [])
+                     if article_material(part["material"], part["finish"]) == text]
+            if parts:
+                made["supplier_parts"] = parts
+            rows.append(made)
+    item["rows"] = rows
+    item["selectors"] = item["selectors"] + [MATERIAL_OPTION]
+    item["one_material"] = (len(base), base[0]["name"], base[-1]["name"])
+    item["materials"] = used
+    surfaces = {"stainless": "stainless", "black_oxide": "black oxide", "zinc_plated": "zinc plated",
+                "zinc_yellow_chromate": "yellow zinc"}
+    words = [MATERIALS[text][1] for text in used] + [surfaces[MATERIALS[text][2]] for text in used]
+    item["keywords"] = list(dict.fromkeys(item["keywords"] + words))
+
+
+def switch_of(texts, value_of):
+    """The expression that gives `value_of(text)` for the option's value
+    (one of `texts`)."""
+    values = [value_of(text) for text in texts]
+    if len(set(values)) == 1:
+        return f"'{values[0]}'"
+    cases = "; ".join(f"'{text}'; '{value}'" for text, value in zip(texts[:-1], values))
+    return f"switch({MATERIAL_OPTION}; {cases}; '{values[-1]}')"
+
+
+def material_commands(item, body_uids):
+    """The commands that make the component's physical materials and its
+    surfaces' appearances (those of library_previews.FINISHES) in the design
+    and bind each body's material and appearance to the option Material
+    (bindings: `set_body_material` and `set_body_appearance` with an
+    expression): the row's material gives the mass and the strength, its
+    surface the look in the view, the parts list and the preview."""
+    texts = item["materials"]
+    names = {text: physical_name(item["id"], text) for text in texts}
+    looks = {text: previews.FINISHES[MATERIALS[text][2]] for text in texts}
+    commands = [dict({"cmd": "create_material"}, **PHYSICAL_MATERIALS[name])
+                for name in dict.fromkeys(names.values())]
+    for look in {look["id"]: look for look in looks.values()}.values():
+        commands.append(dict({"cmd": "create_appearance"}, **look))
+    material = switch_of(texts, lambda text: PHYSICAL_MATERIALS[names[text]]["id"])
+    appearance = switch_of(texts, lambda text: looks[text]["id"])
+    for uid in body_uids:
+        commands.append({"cmd": "set_body_material", "uid": uid, "expression": material})
+        commands.append({"cmd": "set_body_appearance", "uid": uid, "expression": appearance})
+    return commands
 
 
 def standards(sizes):
@@ -684,29 +1754,36 @@ def standards(sizes):
     row, and a profile for the preview."""
     out = []
 
-    def screw(sid, table, din, din_heads, name, keywords, values, build, folder, profile):
+    def add(sid, rows, default, name, standard, keywords, designation, build, folder, profile, selectors,
+            category="screws", **more):
+        first = next(r for r in rows if r["name"] == default)
+        out.append(dict({
+            "id": sid, "category": category, "path": f"{folder}/{sid}.mitcad", "name": name,
+            "standard": standard, "keywords": keywords, "designation": designation,
+            "build": build, "selectors": selectors, "rows": rows, "default": default,
+            "first": {k: float(v.split()[0]) for k, v in first["values"].items()}, "profile": profile,
+        }, **more))
+
+    def screw(sid, table, din, din_heads, name, keywords, values, build, folder, profile, iso_name=None, fine=None,
+              default_size=None, default_length=None, **more):
         sizes_here = [s for s in sizes if s in table]
         if not sizes_here:
             # None of the sizes asked for (--sizes) is the standard's.
             return
-        rows, default = screw_rows(sid, sizes_here, table, din, values, din_heads)
-        first = next(r for r in rows if r["name"] == default)
-        out.append({
-            "id": sid, "category": "screws", "path": f"{folder}/{sid}.mitcad", "name": name,
-            "standard": f"ISO {sid[3:]} / {din[0]}", "keywords": keywords,
-            "designation": "{standard} {Size}x{Length}",
-            "build": build, "selectors": ["Size", "Length"], "rows": rows, "default": default,
-            "first": {k: float(v.split()[0]) for k, v in first["values"].items()}, "profile": profile,
-        })
+        rows, default = screw_rows(sid, sizes_here, table, din, values, din_heads, iso_name, fine, default_size,
+                                   default_length)
+        standard = " / ".join([iso_name or f"ISO {sid[3:]}"] + ([din[0]] if din else []))
+        add(sid, rows, default, name, standard, keywords, "{standard} {Size}x{Length}", build, folder, profile,
+            ["Size", "Length"], **more)
 
     screw("iso4762", ISO4762, ("DIN 912", DIN912_LENGTHS), {}, "Hexagon socket head cap screw",
           ["socket head", "cap screw", "SHCS", "DIN 912", "allen"],
           lambda size, e: {"d": DIAMETER[size], "P": PITCH[size], "dk": e[0], "k": e[1], "s": e[2], "t": e[3]},
-          socket_head, "screws", "socket")
+          socket_head, "screws", "socket", fine=FINE_STANDARD["iso4762"])
     screw("iso4017", ISO4017, ("DIN 933", DIN933_LENGTHS), {s: {"s": v} for s, v in DIN933_HEAD.items()},
           "Hexagon head screw, thread to the head", ["hex head", "hex bolt", "set screw", "DIN 933"],
           lambda size, e: {"d": DIAMETER[size], "P": PITCH[size], "s": e[0], "k": e[1]},
-          hex_head, "screws", "hex")
+          hex_head, "screws", "hex", fine=FINE_STANDARD["iso4017"])
     screw("iso10642", ISO10642, ("DIN 7991", DIN7991_LENGTHS), {}, "Hexagon socket countersunk head screw",
           ["countersunk", "flat head", "DIN 7991", "socket"],
           lambda size, e: {"d": DIAMETER[size], "P": PITCH[size], "dk": e[0], "k": e[1], "s": e[2], "t": e[3]},
@@ -721,15 +1798,128 @@ def standards(sizes):
         sizes_here = [s for s in sizes if s in table]
         if not sizes_here:
             continue
-        rows, default = size_rows(sid, sizes_here, table, values, din, din_table)
-        first = next(r for r in rows if r["name"] == default)
-        out.append({
-            "id": sid, "category": category, "path": f"{folder}/{sid}.mitcad", "name": name,
-            "standard": f"ISO {sid[3:]} / {din}", "keywords": keywords, "designation": "{standard} {Size}",
-            "build": build, "selectors": ["Size"], "rows": rows, "default": default,
-            "first": {k: float(v.split()[0]) for k, v in first["values"].items()}, "profile": profile,
-        })
+        rows, default = size_rows(sid, sizes_here, table, values, din, din_table, FINE_STANDARD.get(sid))
+        add(sid, rows, default, name, f"ISO {sid[3:]} / {din}", keywords, "{standard} {Size}", build, folder,
+            profile, ["Size"], category=category)
     out.extend(inch_standards(sizes))
+
+    # The screws of mitcad#6003, after the earlier components.
+    for sid, point, iso_name, din_name, name, words in SET_SCREWS:
+        index = {"flat": 2, "cone": 3, "dog": 4, "cup": 6}[point]
+        table = {size: entry + ([length for length in SET_SCREW_LENGTHS[size]
+                                 if point != "dog" or length >= DOG_FIRST.get(size, 0)],)
+                 for size, entry in SET_SCREW.items()}
+
+        def set_values(size, e, index=index, point=point):
+            d, dp = DIAMETER[size], e[index]
+            # The point's length: the dog's own, else the 45-degree chamfer
+            # from the thread down to the point's diameter.
+            return {"d": d, "P": PITCH[size], "s": e[0], "t": e[1], "dp": dp,
+                    "lp": e[5] if point == "dog" else (d - dp) / 2}
+
+        din_lengths = {size: within(e[-1], DIN_SET_LENGTHS[din_name][size]) for size, e in table.items()}
+        screw(sid, table, (din_name, din_lengths), {}, name,
+              ["set screw", "grub screw", "socket set screw", "headless screw", "hex socket", iso_name, din_name]
+              + words, set_values, set_screw(point), "screws", "set", iso_name=iso_name)
+    screw("iso7380-1", ISO7380, None, {}, "Hexagon socket button head screw",
+          ["button head", "button head screw", "socket button head", "BHCS", "dome head", "hex socket",
+           "ISO 7380"],
+          lambda size, e: {"d": DIAMETER[size], "P": PITCH[size], "dk": e[0], "k": e[1], "s": e[2], "t": e[3]},
+          socket_head, "screws", "button", iso_name="ISO 7380-1")
+    pan_sizes = [s for s in sizes if s in PAN_LENGTHS]
+    # The drives the row's Drive does not name are suppressed.
+    other_drives = {feature: f"{DRIVE_OPTION} <> '{drive}'" for drive, features in DRIVE_FEATURES.items()
+                    for feature in features}
+    if pan_sizes:
+        rows, default = drive_rows(pan_sizes, PAN_DRIVES, keep=True)
+        names = drive_standards(PAN_DRIVES)
+        add(PAN_HEAD, rows, default, "Pan head screw", " / ".join(names),
+            ["pan head", "pan head screw", "machine screw", "Phillips", "cross recess", "PH", "slotted", "slot",
+             "Torx", "hexalobular", "TX"] + names,
+            "{standard} {Size}x{Length}", pan_head([drive[0] for drive in PAN_DRIVES]), "screws", "pan",
+            ["Size", "Length", DRIVE_OPTION], suppress=other_drives)
+    shoulder = [(ds, entry) for ds, entry in ISO7379.items() if entry[0] in sizes]
+    if shoulder:
+        rows, default = shoulder_rows(shoulder)
+        add("iso7379", rows, default, "Hexagon socket head shoulder screw", "ISO 7379",
+            ["shoulder screw", "shoulder bolt", "stripper bolt", "socket head shoulder screw", "hex socket"]
+            + [entry[0] for _, entry in shoulder],
+            "{standard} {Shoulder}x{Length}", shoulder_screw, "screws", "shoulder", ["Shoulder", "Length"])
+    for sid, table, din_heads, lengths, names, name, build, profile, words in [
+            ("iso7049", ISO7049, DIN7981_HEAD, TAPPING_LENGTHS, ["ISO 7049", "DIN 7981"],
+             "Tapping screw, pan head, cross recess", pan_head(["Phillips"], point=True), "pan", ["pan head"]),
+            ("iso7050", ISO7050, DIN7982_HEAD, FLAT_TAPPING_LENGTHS, ["ISO 7050", "DIN 7982"],
+             "Tapping screw, countersunk head, cross recess", countersunk_tapping, "flat",
+             ["countersunk", "flat head"])]:
+        tap_sizes = [s for s in sizes if s in table]
+        if not tap_sizes:
+            continue
+
+        def head_values(e):
+            """The head's values of a table's entry, the countersunk one's
+            with the recess's flat end."""
+            return dict(zip(("dk", "k", "mc", "tc", "gc"), e))
+
+        rows, default = screw_rows(
+            sid, tap_sizes, {s: table[s] + (lengths[s],) for s in tap_sizes},
+            (names[1], {s: lengths[s] for s in tap_sizes}),
+            lambda size, e: dict({"d": float(size[2:]), "P": TAPPING_PITCH[size]}, **head_values(e[:-1]),
+                                 lp=TAPPING_POINT[size]),
+            {s: head_values(e) for s, e in din_heads.items()}, iso_name=names[0], default_size="ST3.5")
+        size = default.partition("x")[0]
+        screw_standard = " / ".join(names)
+        add(sid, rows, default, name, screw_standard,
+            ["tapping screw", "self-tapping screw", "sheet metal screw", "Phillips", "cross recess", "PH",
+             "ISO 1478"] + names + words,
+            "{standard} {Size}x{Length}", build, "screws", profile, ["Size", "Length"],
+            # The forming screw thread of ISO 1478 of the default row, over
+            # the whole shank down to the point.
+            thread={"standard": "forming_screw", "designation": f"{size}x{TAPPING_PITCH[size]:g}"},
+            thread_length=None)
+    for sid, table, name, build, words, values in [
+            ("din464", DIN464, "Knurled thumb screw, high", thumb_screw(True), ["high", "collar"],
+             lambda size, e: {"d": DIAMETER[size], "P": PITCH[size], "dk": e[0], "k": e[1], "ds": e[2],
+                              "c": e[3]}),
+            ("din653", DIN653, "Knurled thumb screw, low", thumb_screw(False), ["low"],
+             lambda size, e: {"d": DIAMETER[size], "P": PITCH[size], "dk": e[0], "k": e[1]})]:
+        screw(sid, table, None, {}, name,
+              ["thumb screw", "knurled screw", "knurled thumb screw", "hand screw", f"DIN {sid[3:]}"] + words,
+              values, build, "screws", "thumb", iso_name=f"DIN {sid[3:]}",
+              default_length=16 if "M5" in sizes else None)
+
+    # The screws of mitcad#6122.
+    screw("iso4014", ISO4014, None, {}, "Hexagon head bolt, partial thread",
+          ["hex head", "hex bolt", "machine bolt", "partial thread", "shank", "ISO 8765", "DIN 931", "DIN 960"],
+          lambda size, e: {"d": DIAMETER[size], "P": PITCH[size], "s": e[0], "k": e[1],
+                           "b": lambda length, d=DIAMETER[size]: bolt_thread_length(d, length)},
+          hex_head, "screws", "hex", fine=FINE_STANDARD["iso4014"],
+          # Its thread is the row's thread length b, from the tip.
+          thread_length="b")
+    if pan_sizes:
+        rows, default = drive_rows(pan_sizes, FLAT_DRIVES, keep=False, recess=ISO7046_RECESS)
+        names = drive_standards(FLAT_DRIVES)
+        add(FLAT_HEAD_SCREW, rows, default, "Countersunk head screw", " / ".join(names),
+            ["countersunk", "flat head", "machine screw", "Phillips", "cross recess", "PH", "slotted", "slot",
+             "Torx", "hexalobular", "TX"] + names,
+            "{standard} {Size}x{Length}", flat_head_screw([drive[0] for drive in FLAT_DRIVES]), "screws", "flat",
+            ["Size", "Length", DRIVE_OPTION], suppress=other_drives)
+    screw("iso14579", ISO14579, None, {}, "Hexalobular socket head cap screw",
+          ["socket head", "cap screw", "Torx", "hexalobular", "TX"],
+          lambda size, e: {"d": DIAMETER[size], "P": PITCH[size], "dk": e[0], "k": e[1], "A": e[2], "tt": e[3]},
+          torx_socket_head, "screws", "socket")
+
+    for item in out:
+        # The thread sizes as keywords, so that a search for `torx M5`
+        # finds the M5 pan head screws (mitcad#6003); the materials. The
+        # inch fasteners keep the keywords they have beside the materials.
+        if item["id"] not in INCH_STANDARD:
+            words = [size for size in dict.fromkeys(row["select"].get("Size") for row in item["rows"])
+                     if size and " " not in size]
+            item["keywords"] = list(dict.fromkeys(item["keywords"] + words))
+        add_shop_articles(item)
+        with_materials(item)
+        if item["id"] in HEAD_GROUPS:
+            item["category"] = [item["category"]] + HEAD_GROUPS[item["id"]]
     return out
 
 
@@ -935,10 +2125,28 @@ def preview(item):
     v = item["first"]
     kind = item["profile"]
     shapes = []  # (polygon, shade)
-    if kind in ("socket", "hex"):
-        head = v["dk"] if kind == "socket" else v["s"] * 2 / math.sqrt(3)
+    if kind in ("socket", "hex", "button", "pan", "thumb"):
+        head = v["s"] * 2 / math.sqrt(3) if kind == "hex" else v["dk"]
         shapes.append(([(-head / 2, 0), (head / 2, 0), (head / 2, v["k"]), (-head / 2, v["k"])], 0.75))
         shapes.append(([(-v["d"] / 2, -v["L"]), (v["d"] / 2, -v["L"]), (v["d"] / 2, 0), (-v["d"] / 2, 0)], 0.6))
+    elif kind == "set":
+        # The shank down to its point (mitcad#6003).
+        tip = v["L"] - v["lp"]
+        shapes.append(([(-v["d"] / 2, -tip), (v["d"] / 2, -tip), (v["d"] / 2, 0), (-v["d"] / 2, 0)], 0.6))
+        shapes.append(([(-v["dp"] / 2, -v["L"]), (v["dp"] / 2, -v["L"]), (v["d"] / 2, -tip), (-v["d"] / 2, -tip)],
+                       0.5))
+    elif kind == "shoulder":
+        shapes.append(([(-v["dk"] / 2, 0), (v["dk"] / 2, 0), (v["dk"] / 2, v["k"]), (-v["dk"] / 2, v["k"])], 0.75))
+        shapes.append(([(-v["ds"] / 2, -v["L"]), (v["ds"] / 2, -v["L"]), (v["ds"] / 2, 0), (-v["ds"] / 2, 0)], 0.65))
+        shapes.append(([(-v["d"] / 2, -v["L"] - v["b"]), (v["d"] / 2, -v["L"] - v["b"]), (v["d"] / 2, -v["L"]),
+                        (-v["d"] / 2, -v["L"])], 0.55))
+    elif kind == "flat":
+        # The rim, then the 90-degree cone to the shank (mitcad#6122).
+        rim = v["k"] - (v["dk"] - v["d"]) / 2
+        shapes.append(([(-v["dk"] / 2, 0), (v["dk"] / 2, 0), (v["dk"] / 2, -rim), (v["d"] / 2, -v["k"]),
+                        (-v["d"] / 2, -v["k"]), (-v["dk"] / 2, -rim)], 0.75))
+        shapes.append(([(-v["d"] / 2, -v["L"]), (v["d"] / 2, -v["L"]), (v["d"] / 2, -v["k"]),
+                        (-v["d"] / 2, -v["k"])], 0.6))
     elif kind == "countersunk":
         shapes.append(([(-v["dk"] / 2, 0), (v["dk"] / 2, 0), (v["d"] / 2, -v["k"]), (-v["d"] / 2, -v["k"])], 0.75))
         shapes.append(([(-v["d"] / 2, -v["L"]), (v["d"] / 2, -v["L"]), (v["d"] / 2, -v["k"]),
@@ -1022,8 +2230,20 @@ DRESS = {
     "countersunk": {"curve": "circle", "length": lambda v: math.pi * v["dk"], "name": "", "fillet": "0.03 * dk"},
     # The six edges of the hexagon's top face, chamfered.
     "hex": {"curve": "line", "length": lambda v: v["s"] / math.sqrt(3), "name": ":end(", "chamfer": "0.06 * s"},
+    # mitcad#6003: a button head rounded much (its dome, simplified), a
+    # shoulder screw's head as a socket head's, a thumb screw's knurled
+    # head a little. A pan head is rounded as it is made (pan_head: its
+    # slot cuts the edge); a set screw has no head.
+    "button": {"curve": "circle", "length": lambda v: math.pi * v["dk"], "name": ":top", "fillet": "0.6 * k"},
+    "shoulder": {"curve": "circle", "length": lambda v: math.pi * v["dk"], "name": ":top", "fillet": "0.06 * dk"},
+    "thumb": {"curve": "circle", "length": lambda v: math.pi * v["dk"], "name": ":top", "fillet": "0.1 * k"},
 }
-THREAD_LENGTH = {"socket": "min(L, 2 * d + 12 mm)", "countersunk": "min(L - k, 2 * d + 12 mm)", "hex": None}
+# The thread's length from the tip (None: the whole shank, `Shank`). The
+# screws of mitcad#6003 are threaded over their whole shank: a set screw's
+# down to its point, a shoulder screw's below its shoulder; so is the
+# countersunk head screw of mitcad#6122. ISO 4014's length is its own.
+THREAD_LENGTH = {"socket": "min(L, 2 * d + 12 mm)", "countersunk": "min(L - k, 2 * d + 12 mm)", "hex": None,
+                 "set": None, "button": None, "pan": None, "shoulder": None, "thumb": None, "flat": None}
 
 
 def feature_uid(commands, name):
@@ -1042,15 +2262,19 @@ def dress_screw(cli, item, commands, target, scratch):
     """The screw's head edge and thread (DRESS); the cosmetic threads made,
     for its preview to model."""
     kind = item["profile"]
-    if kind not in DRESS:
+    if kind not in THREAD_LENGTH:
         return []
     body = previews.design_bodies(cli, target)[0]["uid"]
-    dress = DRESS[kind]
-    want = dress["length"](item["first"])
-    edges = [e["name"] for e in previews.design_edges(cli, target).get(body, [])
+    dress = DRESS.get(kind)
+    want = dress["length"](item["first"]) if dress else 0
+    edges = [e["name"] for e in (previews.design_edges(cli, target).get(body, []) if dress else [])
              if e.get("curve") == dress["curve"] and dress["name"] in e.get("name", "")
              and abs(float(e.get("length") or 0) - want) < 1e-3 * want]
-    if not edges:
+    if dress is None:
+        # No head to round (a set screw), or rounded as it was made (a pan
+        # head, mitcad#6003).
+        pass
+    elif not edges:
         previews.warn(f"{item['id']}: no edge of the head's top to round")
     else:
         if "fillet" in dress:
@@ -1153,13 +2377,110 @@ copied):
   catalogues commonly publish, the table the Hole's Rivet Nut option reads
   (core/model/data/hole_sizes.json, `rivet_nut`). Check a maker's data
   sheet for critical work.
+- ISO 12474, ISO 8676, ISO 8673 and ISO 8765, the fine pitch socket head
+  cap screws, hexagon head screws threaded to the head, nuts and hexagon
+  head bolts: the coarse sizes' heads and lengths with the fine pitches
+  of ISO 261 (`M8x1`).
+- ISO 4026, ISO 4027, ISO 4028 and ISO 4029, hexagon socket set screws
+  with flat, cone, dog and cup point (DIN 913, DIN 914, DIN 915 and DIN
+  916 have the same dimensions and shorter length ranges): socket size,
+  socket depth (minimum), the points' diameters and the long dog's
+  length; the points are chamfered at 45 degrees, the cup's recess
+  simplified.
+- ISO 7380-1, hexagon socket button head screws: head diameter and
+  height, socket size and depth; the dome simplified as a rounded edge.
+- ISO 1580 (DIN 85), ISO 7045 (DIN 7985) and ISO 14583, pan head screws
+  slotted, with cross recess H and with hexalobular socket: head diameter
+  and height, the slot's width and depth, the recess's diameter and
+  depth, the socket's size and depth; the recesses simplified (crossing
+  slots, a six-pointed star). DIN 85's M3 and M5 and DIN 7985's M2.5, M3
+  and M5 heads differ and are sizes of their own.
+- ISO 7379, hexagon socket head shoulder screws: shoulder diameter, head,
+  socket, thread and thread length. The shoulders 6, 12 and 24 mm are not
+  the standard's (it has 6.5, 13 and 25): their dimensions are those that
+  makers publish, and their rows are marked non-standard.
+- ISO 7049 (DIN 7981) and ISO 7050 (DIN 7982), tapping screws with cross
+  recess, C point: head diameter and height, the recess's size, the
+  point's length; the threads and pitches of ISO 1478. The DIN heads
+  differ and are sizes of their own (DIN 7982's ST2.9 is ISO 7050's).
+- DIN 464 and DIN 653, knurled thumb screws, high and low: head diameter
+  and height, DIN 464's collar; the knurl not modelled.
+- ISO 4014, hexagon head bolts with a partial thread: the head of ISO
+  4017, lengths, thread length b.
+- ISO 7046-1, ISO 2009 and ISO 14581, countersunk head screws with cross
+  recess H, slotted and with hexalobular socket: actual head diameter and
+  height, the slot's, recess's and socket's size and depth. The recess
+  narrows to the flat end that ISO 8764-1's drivers of its number have.
+- ISO 14579, hexalobular socket head cap screws: the head and lengths of
+  ISO 4762, the socket's size and depth.
+
+The materials of the fasteners (the option Material: material, strength
+class and surface as they are sold) have these values; the dimensions are
+the same in each:
+
+- Steel of the property classes 4.8, 5.8, 8.8, 10.9 and 12.9: the minimum
+  tensile strength and yield strength (4.8 and 5.8: the proof stress of
+  whole screws; from 8.8: the 0.2 % proof stress) of ISO 898-1, compared
+  in two published tables (the fastener makers TR Fastenings and Würth).
+  8.8 has two values by diameter: the lower one (up to M16) is used.
+- Stainless steel A2-70, A4-70 and A4-80: the minimum tensile strength and
+  0.2 % proof stress of ISO 3506-1, compared in two published tables
+  (Würth and Fastenal).
+- Nuts (ISO 898-2, ISO 3506-2), washers (200 HV), set screws (45H of ISO
+  898-5, 21H of ISO 3506-3) and tapping screws (case-hardened steel of ISO
+  2702, 20H of ISO 3506-4): their classes are proof loads or hardnesses,
+  so no tensile or yield strength is given. None is given for A1, A2 and
+  A4 without a strength class either.
+- Steel Grade 5 and Grade 8 of the inch screws: the minimum tensile
+  strength and yield strength of SAE J429, 120,000 and 92,000 psi (Grade
+  5, 1/4 to 1 in) and 150,000 and 130,000 psi (Grade 8), compared in two
+  published tables (BACO Enterprises and Mutual Screw & Supply), in whole
+  MPa rounded down: 827 and 634, 1034 and 896. SAE J429 is for screws: a
+  nut's grade is a proof load (SAE J995) and a washer sold by a grade has
+  only a hardness, so theirs have no strengths.
+- Stainless steel 18-8, as McMaster-Carr sells it: the 70,000 psi (482 MPa)
+  tensile strength that it states for its screws; it states no yield
+  strength, and none is given for the nuts and washers. It is less than
+  the 700 MPa of A2-70.
+- Density, Young's modulus and Poisson's ratio: steel 7.85 g/cm3, 210 GPa
+  and 0.3 (EN 1993-1-1); stainless steel 200 GPa, 0.3 and 7.9 g/cm3 (A1,
+  A2, 18-8) or 8.0 g/cm3 (A4), the values of EN 10088-1's grades 1.4305,
+  1.4301 and 1.4401 as makers' data sheets give them.
+
+The heads of ISO 7380-1 and ISO 10642 screws carry less than the thread of
+their class does: the strengths are the material's, not the screw's load.
+A component with suppliers' articles is offered in the materials of its
+articles, the inch fasteners in the three they are sold in, with articles
+or not. The others are offered in those of their standards: the set
+screws' were read in ISO 4029's table of materials; the other screws' come
+from dealers' lists of the standards' classes, which name stainless steel
+by its grade alone (the class 70 of A2 and A4 is the usual one).
+
+The set, button head, pan head, shoulder, tapping, thumb, countersunk head
+and hexalobular socket screws, the ISO 4014 bolts and the fine pitch sizes
+were compared with at least two independent published sources (December
+2026): the public previews of the standards and the data sheets of
+manufacturers and dealers. Not confirmed by two sources:
+
+- the length ranges of ISO 12474 (one source) and those of ISO 7380-1
+  after its 1997 edition (the lengths here are that edition's);
+- the length ranges of DIN 464 and DIN 653: they are those that dealers
+  list, and the dealers differ;
+- the diameter of DIN 7982's cross recess (one source) and its depth (no
+  source: worked out from the recess's shape);
+- the recess of DIN 7985 at the sizes whose head is ISO 7045's: the rows
+  have ISO 7045's recess, DIN 7985's reference diameter differs a little.
+
+A length that the library has but its standard's published range lacks is
+marked non-standard.
 
 The inch fasteners' dimensions are written in inches, exactly (`0.15625
 in`, `1 in / 13`), and are 25.4 mm per inch in the model.
 
-The suppliers' part numbers, materials and finishes of the rows (Würth,
-Etra) were read from their public catalogue pages on the date each entry
-names (`checked`); no prices or product texts are kept.
+The suppliers' part numbers, materials and surfaces of the rows (Würth,
+Etra, McMaster-Carr) were read from their public catalogue pages on the
+date each entry names (`checked`); no prices or product texts are kept.
+A part number of McMaster-Carr is one pack; the pack's size is not kept.
 
 The geometry is simplified for assemblies: the screws' threads are
 cosmetic (a thread feature without geometry but the chamfer at the tip),
@@ -1219,7 +2540,7 @@ def merged(out, components, categories, sources):
         return components, categories, sources
     made = {c["id"] for c in components}
     kept = [c for c in old.get("components") or [] if isinstance(c, dict) and c.get("id") not in made]
-    used = {c.get("category") for c in kept}
+    used = {cid for c in kept for cid in category_ids(c)}
     names = {c["id"] for c in categories}
     more = [c for c in old.get("categories") or []
             if isinstance(c, dict) and c.get("id") in used and c.get("id") not in names]
@@ -1231,11 +2552,13 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--cli", required=True, help="mitcad-cli")
     parser.add_argument("--out", required=True, help="the library's folder (made when missing)")
-    parser.add_argument("--sizes", default=",".join(SIZES + INCH_SIZES),
-                        help="sizes, e.g. M3,M5,1/4 (default all, metric and inch)")
+    parser.add_argument("--sizes", default=",".join(SIZES + INCH_SIZES + TAPPING_SIZES),
+                        help="sizes, e.g. M3,M5,1/4,ST3.5 (default all, metric, inch and the tapping screws'); "
+                             "a metric size brings its fine sizes (M8: M8x1)")
     parser.add_argument("--standards", default="iso4762,iso4017,iso10642,iso4032,iso7089,"
                                                f"{INCH_SCREW},{INCH_NUT},{INCH_WASHER},"
-                                               + ",".join(sid for sid, _, _, _ in RIVET_NUT_HEADS))
+                                               + ",".join(sid for sid, _, _, _ in RIVET_NUT_HEADS) + ","
+                                               + ",".join(NEW_SCREWS))
     parser.add_argument("--version", default="1.0.0", help="the library's version")
     parser.add_argument("--commit", action="store_true",
                         help="record the folder as a git version and tag it v<version>")
@@ -1254,9 +2577,9 @@ def main():
     args = parser.parse_args()
 
     sizes = [s.strip() for s in args.sizes.split(",") if s.strip()]
-    unknown = [s for s in sizes if s not in SIZES + INCH_SIZES]
+    unknown = [s for s in sizes if s not in SIZES + INCH_SIZES + TAPPING_SIZES]
     if unknown:
-        sys.exit(f"unknown sizes {unknown}; known: {SIZES + INCH_SIZES}")
+        sys.exit(f"unknown sizes {unknown}; known: {SIZES + INCH_SIZES + TAPPING_SIZES}")
     wanted = [s.strip() for s in args.standards.split(",") if s.strip()]
     # The rivet nuts (mitcad#4346) after the standards' fasteners.
     items = [item for item in standards(sizes) + rivet_nut_items(sizes) if item["id"] in wanted]
@@ -1289,6 +2612,11 @@ def main():
             commands.append({"cmd": "set_configurations", "configurations": {
                 "selectors": item["selectors"], "parameters": parameters_used, "default": item["default"],
                 "rows": [{k: v for k, v in row.items() if k not in ROW_MANIFEST_FIELDS} for row in item["rows"]]}})
+            # The features an option leaves out (mitcad#6003: the pan head
+            # screw's other drives), suppressed by its condition.
+            for feature, condition in item.get("suppress", {}).items():
+                commands.append({"cmd": "suppress_feature", "uid": feature_uid(commands, feature),
+                                 "expression": condition})
             commands.append({"expect": {"bodies": 1}})
             script = os.path.join(scratch, item["id"] + ".json")
             write(script, json.dumps(commands, indent=1))
@@ -1298,14 +2626,23 @@ def main():
             # (mitcad#4270: a rewritten copy stays in every Fetch).
             old_design = library_keep.read_old(target)
             run([args.cli, "run", script, "--save", target])
-            look = FINISH.get(item["id"], "zinc_plated")
+            # The rivet nuts have no option Material of these.
+            look = MATERIALS[OWN_MATERIAL[item["id"]]][2] if "materials" in item else "zinc_plated"
             try:
                 threads = dress_screw(args.cli, item, commands, target, scratch)
                 # The mount frame after the dressing, whose uids stay.
                 failed = previews.apply_checked(args.cli, target, mount_frames(item, commands), scratch)
                 if failed:
                     sys.exit(f"{item['id']}: no mount frame ({failed})")
-                previews.apply_appearance(args.cli, target, look, scratch, item["name"])
+                if "materials" in item:
+                    # The body's material and appearance follow the Material
+                    # (mitcad#6242).
+                    uids = [b["uid"] for b in previews.design_bodies(args.cli, target) if b.get("uid")]
+                    failed = previews.apply_checked(args.cli, target, material_commands(item, uids), scratch)
+                    if failed:
+                        sys.exit(f"{item['id']}: the materials could not be set ({failed})")
+                else:
+                    previews.apply_appearance(args.cli, target, look, scratch, item["name"])
             except previews.PreviewError as e:
                 sys.exit(f"{item['id']}: {e}")
             if library_keep.keep_design(args.cli, target, old_design, scratch):
@@ -1334,11 +2671,16 @@ def main():
             print(f"preview {item['id']}: {how} ({look})")
             if "rendered without" in how:
                 previews.PROBLEMS.append(f"{item['id']}: {how}")
+            count, first_row, last_row = item.get("one_material") or (len(item["rows"]), item["rows"][0]["name"],
+                                                                       item["rows"][-1]["name"])
+            made_of = item.get("materials") or []
+            in_materials = (f", in {len(made_of)} materials" if len(made_of) > 1
+                            else f", in {made_of[0]}" if made_of else "")
             component = {
                 "id": item["id"], "path": item["path"], "category": item["category"], "name": item["name"],
                 "standard": item["standard"], "keywords": item["keywords"], "preview": preview_path,
                 "license": LICENSE, "designation": item["designation"],
-                "description": f"{len(item['rows'])} sizes, {item['rows'][0]['name']} to {item['rows'][-1]['name']}.",
+                "description": f"{count} sizes, {first_row} to {last_row}{in_materials}.",
                 "mounts": manifest_mounts(item),
                 # Screws, nuts and washers are drawn whole in sections
                 # (ISO 128-44, mitcad#3135).
@@ -1350,13 +2692,18 @@ def main():
             components.append(component)
     made = len(components)
     # Under the main group General fasteners (mitcad#527: the groups' tree).
-    categories = [c for c in [{"id": "screws", "name": "General fasteners/Screws"},
-                              {"id": "nuts", "name": "General fasteners/Nuts"},
-                              {"id": "washers", "name": "General fasteners/Washers"},
-                              {"id": "rivet-nuts", "name": "General fasteners/Rivet nuts"}]
-                  if any(item["category"] == c["id"] for item in components)]
+    # The screws' head types are groups under Screws (mitcad#6003).
+    categories = [c for c in [{"id": "screws", "name": "General fasteners/Screws"}]
+                  + [{"id": cid, "name": name} for cid, name in HEAD_CATEGORIES]
+                  + [{"id": "nuts", "name": "General fasteners/Nuts"},
+                     {"id": "washers", "name": "General fasteners/Washers"},
+                     {"id": "rivet-nuts", "name": "General fasteners/Rivet nuts"}]
+                  if any(c["id"] in category_ids(item) for item in components)]
     sources = ["ISO 4762", "ISO 4017", "ISO 10642", "ISO 4032", "ISO 7089", "ISO 261", "ISO 724",
                "ASME B18.2.1", "ASME B18.2.2", "ASME B18.22.1", "ASME B1.1",
+               "ISO 12474", "ISO 8676", "ISO 8673", "ISO 4026", "ISO 4027", "ISO 4028", "ISO 4029",
+               "ISO 7380-1", "ISO 1580", "ISO 7045", "ISO 14583", "ISO 7379", "ISO 7049", "ISO 7050", "ISO 1478",
+               "DIN 464", "DIN 653", "ISO 4014", "ISO 8765", "ISO 7046-1", "ISO 2009", "ISO 14581", "ISO 14579",
                "Tabulated for this library; see SOURCES.md"]
     if args.merge:
         # The library's other parts stay: those of the manifest there that
@@ -1373,12 +2720,16 @@ def main():
     suppliers = list(globals().get("SUPPLIERS") or [])
     if suppliers:
         manifest["suppliers"] = suppliers
-    write(os.path.join(out, "mitcad-library.json"), json.dumps(manifest, indent=2) + "\n")
+    try:
+        library_manifest.write_manifest(os.path.join(out, "mitcad-library.json"), manifest)
+    except library_manifest.ManifestError as e:
+        sys.exit(str(e))
     write(os.path.join(out, "LICENSE"), LICENSE_TEXT)
     write(os.path.join(out, "SOURCES.md"), SOURCES)
     write(os.path.join(out, "README.md"),
           f"# {LIBRARY_NAME}\n\n"
-          "ISO metric screws, nuts and washers, inch hex cap screws, hex nuts and plain washers\n"
+          "ISO metric screws (socket, hexagon, countersunk, button and pan head, set, shoulder, tapping\n"
+          "and thumb screws), nuts and washers, inch hex cap screws, hex nuts and plain washers\n"
           "(UNC and UNF), and blind rivet nuts, for Mitcad's assemblies: each standard is one design\n"
           "with a table of its sizes. In Mitcad: Libraries, add this repository's URL, Fetch, then\n"
           "Insert Component from Library. Designs record the version they use.\n\n"

@@ -84,6 +84,12 @@ public:
   // installed on actions.
   QList<QKeySequence> effectiveShortcuts(const QString& id) const;
   QList<QKeySequence> effectiveShortcuts(const QString& id, const QKeySequence& primary) const;
+  // The first command with keys in `contexts` that `accepts` takes and that
+  // has `key` now (effectiveShortcuts), or null. For a key as it is pressed:
+  // the settings are opened once for all the commands, not once for each
+  // (mitcad#6104).
+  const CommandDef* commandWithShortcut(const QKeySequence& key, unsigned contexts,
+                                        const std::function<bool(const CommandDef&)>& accepts) const;
   // `proposed`: keys by command and context; the others as saved.
   QList<ShortcutConflict> shortcutConflicts(const QHash<QString, ContextShortcuts>& proposed = {}) const;
   // Registered defaults, independent of any saved user overrides.
@@ -117,6 +123,8 @@ public:
   // design has no sheet-metal body", mitcad#2446): the ribbon's buttons and
   // the menus say why.
   void updateEnabled(const std::function<bool(const CommandDef&)>& available);
+  // The same for one command: its action on or off, with its reason.
+  void updateEnabled(const CommandDef& def, bool on);
 
 signals:
   // setShortcutContext or setShortcutOverlay changed what the keys are

@@ -57,7 +57,6 @@ ui_init "$1" "${2:-ui-macos-wood-grain-reported}"
 UI_TIMEOUT=900
 export MITCAD_TEST_WORK=$UI_OUT/files
 export MITCAD_TEST_PICTURES=$UI_OUT/pictures
-export MITCAD_TEST_STEP_MS=100
 export MITCAD_NO_UPDATE_CHECK=1
 export MITCAD_RENDER_SAMPLES=32
 # A run before this one left its design and pictures there.
@@ -83,8 +82,8 @@ cp "$reported" "$FILE" || {
 }
 # The rendered view on the CPU, as the other macOS tests of it: the VM's
 # paravirtual GPU is no Metal render device to rely on.
-mkdir -p "$MITCAD_SETTINGS_DIR/nocodo.fi"
-printf '[render]\ndevice=cpu\n' > "$MITCAD_SETTINGS_DIR/nocodo.fi/Mitcad.ini"
+mkdir -p "$MITCAD_SETTINGS_DIR/mitcad.org"
+printf '[render]\ndevice=cpu\n' > "$MITCAD_SETTINGS_DIR/mitcad.org/Mitcad.ini"
 
 # offsets log: each pine body's grain offsets the view logged, "<uid> <u>
 # <v>" per line, sorted; a body drawn with two offsets has two lines.

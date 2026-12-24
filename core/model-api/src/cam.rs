@@ -16,6 +16,7 @@ use mitcad_model::Document;
 use mitcad_model::cam::engine::{self, Units};
 use mitcad_model::cam::library::{CamLibrary, EXAMPLES};
 use mitcad_model::cam::simulate::PostGate;
+use mitcad_model::cam::templates::{TemplateSource, TemplateToolAnswer};
 use mitcad_model::cam::tool_files::ToolRenumber;
 use mitcad_model::cam::tool_library::{CribToolRef, LibraryToolRef};
 use mitcad_model::cam::{
@@ -175,6 +176,42 @@ named_enum! {
             name: String,
             #[serde(default)]
             setup: Option<SetupRef>,
+        },
+        // CAM templates (idea C1): operations or a whole setup saved in the
+        // user's library and put into a job.
+        "cam_template_save" => TemplateSave {
+            name: String,
+            #[serde(default)]
+            description: String,
+            /// A whole setup, with everything in it.
+            #[serde(default)]
+            setup: Option<SetupRef>,
+            /// Or operations of one setup (ids).
+            #[serde(default)]
+            operations: Vec<u32>,
+            /// The id of the template this one replaces, and the version
+            /// of it read.
+            #[serde(default)]
+            replace: Option<String>,
+            #[serde(default)]
+            version: Option<u32>,
+        },
+        "cam_template_insert" => TemplateInsert {
+            template: String,
+            /// The setup the operations go into (a setup's template: none,
+            /// it makes its own).
+            #[serde(default)]
+            setup: Option<SetupRef>,
+            /// Their place among its operations; last when left out.
+            #[serde(default)]
+            index: Option<usize>,
+            /// For each template tool the machine has not got the same of:
+            /// make it, use another, or leave its operations out.
+            #[serde(default)]
+            tools: Vec<TemplateToolAnswer>,
+        },
+        "cam_template_delete" => TemplateDelete {
+            template: String,
         },
         "cam_my_post_to_library" => MyPostToLibrary {
             id: String,
@@ -355,6 +392,11 @@ named_enum! {
             #[serde(default)]
             take_waiting: Vec<u32>,
         },
+        // Edit as Sketch of a V-Carve's typed text (mitcad#5836): the
+        // text made a sketch of its own that the operation carves whole.
+        "cam_operation_text_to_sketch" => OperationTextToSketch {
+            operation: u32,
+        },
     }
 }
 
@@ -524,10 +566,27 @@ pub(super) fn hole_plan<K: Kernel>(
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct SetupSheetQuery {
-    setup: SetupRef,
+    /// One setup's sheet.
+    #[serde(default)]
+    setup: Option<SetupRef>,
+    /// Several setups' sheet in this order (SS5).
+    #[serde(default)]
+    setups: Option<Vec<SetupRef>>,
+    /// The whole job: every setup in the design's order (SS5).
+    #[serde(default)]
+    all: bool,
     /// The design's name, to head the page.
     #[serde(default)]
     design: Option<String>,
+    /// The sheet's words translated: English → shown (SS0).
+    #[serde(default)]
+    labels: Option<serde_json::Map<String, Value>>,
+    /// Places for the setup's pictures the application puts in (SS4).
+    #[serde(default)]
+    pictures: bool,
+    /// The setup whose program was just posted, marked on the sheet (SS5).
+    #[serde(default)]
+    current: Option<SetupRef>,
 }
 
 /// The `cam_setup_sheet` query.
@@ -535,7 +594,23 @@ pub(super) fn setup_sheet<K: Kernel>(
     doc: &Document<K>,
     query: &SetupSheetQuery,
 ) -> Result<Value, ApiError> {
-    Ok(doc.cam_setup_sheet_json(&query.setup, query.design.as_deref())?)
+    let setups: Vec<SetupRef> = match (&query.setup, &query.setups, query.all) {
+        (Some(one), None, false) => vec![one.clone()],
+        (None, Some(list), false) => list.clone(),
+        (None, None, true) => doc.cam_setup_refs(),
+        _ => {
+            return Err(ApiError(
+                "Give one of setup, setups or all: true.".to_owned(),
+            ));
+        }
+    };
+    Ok(doc.cam_setup_sheet_json(
+        &setups,
+        query.design.as_deref(),
+        query.labels.as_ref(),
+        query.pictures,
+        query.current.as_ref(),
+    )?)
 }
 
 /// The `cam_timeline` query: a milling setup's moves with their times.
@@ -736,6 +811,33 @@ pub(super) fn run_cam_command<K: Kernel>(
         }
         CamCommand::FixtureInsert { name, setup } => {
             doc.insert_cam_fixture(&name, setup.as_ref())?
+        }
+        CamCommand::TemplateSave {
+            name,
+            description,
+            setup,
+            operations,
+            replace,
+            version,
+        } => {
+            let source = match setup {
+                Some(setup) if operations.is_empty() => TemplateSource::Setup(setup),
+                None => TemplateSource::Operations(operations),
+                Some(_) => {
+                    return Err(ApiError("give a setup or operations, not both".to_owned()));
+                }
+            };
+            doc.save_cam_template(&source, &name, &description, replace.as_deref(), version)?
+        }
+        CamCommand::TemplateInsert {
+            template,
+            setup,
+            index,
+            tools,
+        } => doc.insert_cam_template(&template, setup.as_ref(), index, &tools)?,
+        CamCommand::TemplateDelete { template } => {
+            doc.delete_cam_template(&template)?;
+            json!({})
         }
         CamCommand::MyPostToLibrary {
             id,
@@ -957,6 +1059,10 @@ pub(super) fn run_cam_command<K: Kernel>(
             let ids: Vec<String> = machines.iter().map(|m| m.id.clone()).collect();
             doc.put_cam_machines(machines, &renumbered, &take_waiting)?;
             json!({"machines": ids})
+        }
+        CamCommand::OperationTextToSketch { operation } => {
+            let (sketch, text) = doc.cam_operation_text_to_sketch(operation)?;
+            json!({"sketch": sketch.to_string(), "text": format!("t{}", text.0)})
         }
     })
 }
@@ -1451,6 +1557,25 @@ pub(super) struct FixturesQuery {
 pub(super) struct FixtureLibraryQuery {
     #[serde(default)]
     pub(super) name: Option<String>,
+}
+
+/// The `cam_templates` query (idea C1): the user's templates, and with
+/// `template` that one's operations and tools.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct TemplatesQuery {
+    #[serde(default)]
+    pub(super) template: Option<String>,
+}
+
+/// The `cam_template_plan` query (idea C1): what inserting a template into
+/// a setup would do.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct TemplatePlanQuery {
+    pub(super) template: String,
+    #[serde(default)]
+    pub(super) setup: Option<SetupRef>,
 }
 
 /// The `cam_holders` query (TL6a): the holder library's common holders,

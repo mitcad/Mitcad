@@ -2594,6 +2594,7 @@ impl<'a> Ctx<'a> {
             if guard > list_bound(self.file) {
                 return Err(GeomError("face list does not end".into()));
             }
+            mitcad_reading::step();
             if !seen.insert(fr) {
                 let mut fc = self.cursor(fr)?;
                 f = ptr_index(self.file, fc.ptr()?);

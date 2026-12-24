@@ -47,15 +47,15 @@ make_project() {
 make_project Shop
 make_project Lab
 
-export MITCAD_TEST_INPUT=$here/ui-scripts/project-design-drop.mitcad-ui MITCAD_TEST_STEP_MS=100
+export MITCAD_TEST_INPUT=$here/ui-scripts/project-design-drop.mitcad-ui
 for run in floating:Shop docked:Lab; do
   chrome=${run%%:*}
   export MITCAD_TEST_PROJECT=${run#*:}
   # The panel shown at the start, as for a user who turned it on
   # (mitcad#1020: hidden until then), in the macOS settings file.
   export MITCAD_SETTINGS_DIR=$UI_ROOT/settings-$chrome
-  mkdir -p "$MITCAD_SETTINGS_DIR/nocodo.fi"
-  printf '[projects]\npanel=true\npanelTopBar=true\n' > "$MITCAD_SETTINGS_DIR/nocodo.fi/Mitcad.ini"
+  mkdir -p "$MITCAD_SETTINGS_DIR/mitcad.org"
+  printf '[projects]\npanel=true\npanelTopBar=true\n' > "$MITCAD_SETTINGS_DIR/mitcad.org/Mitcad.ini"
   ui_run_app "project-design-drop-$chrome" --ui=qt --chrome="$chrome" --no-recovery --no-mcp --no-native-dialogs \
     --open "$MITCAD_PROJECTS_DIR/$MITCAD_TEST_PROJECT/assembly.mitcad"
   ui_expect_log '^TestDriver: done' \

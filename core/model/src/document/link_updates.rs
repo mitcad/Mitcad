@@ -64,6 +64,9 @@ pub struct LinksUpdated {
     /// Not made, because it would leave `broken` items and that was asked
     /// to be shown first (`update_link_checked`): nothing changed.
     pub held: bool,
+    /// What evaluating the linked designs read took, of an opening
+    /// (`update_links_done`, mitcad#6131); nothing from the others.
+    pub work: super::LinkedWork,
 }
 
 /// What Update Link would do (`Document::plan_link_update`, mitcad#3643):
@@ -130,6 +133,23 @@ impl<K: Kernel> Document<K> {
                 })
             })
             .collect()
+    }
+
+    /// How many components are linked to a file that is not followed from
+    /// the design's folder (mitcad#6254: a copy in another project keeps
+    /// their bodies as saved). Reads no linked file.
+    pub fn links_not_followed(&self) -> usize {
+        let base = self.source_directory();
+        self.state
+            .assembly
+            .components
+            .iter()
+            .filter(|c| c.library.is_none())
+            // As link_states: a part made from a build library's options.
+            .filter(|c| c.build.is_none() || self.state.options_part(c.uid).is_none())
+            .filter_map(|c| c.link.as_ref())
+            .filter(|link| followed_link(&link.path, base.as_deref()).is_err())
+            .count()
     }
 
     /// Reads the files of linked designs again now (mitcad#1416): that of
@@ -317,7 +337,8 @@ impl<K: Kernel> Document<K> {
         let before = self.state.clone();
         let mut next = self.state.clone();
         next.take_purchased_rows(rows);
-        super::component_options::apply_file_updates(&mut next, sources)?;
+        let known = super::linked_looks::part_sources(&self.result);
+        super::component_options::apply_file_updates(&mut next, sources, &known)?;
         apply_link_updates(&mut next, updates)?;
         // Those kept with their components (mitcad#2209).
         let mut more = super::link_tree::apply_tree_updates(&mut next, trees)?;
@@ -335,7 +356,7 @@ impl<K: Kernel> Document<K> {
                 messages,
                 layers_left_out,
                 broken: followed.broken,
-                held: false,
+                ..LinksUpdated::default()
             },
             ready: Some((label, next, more)),
         })
@@ -848,6 +869,14 @@ impl<K: Kernel> Document<K> {
                         (read.bodies, read.mounts, read.looks)
                     })
                 }
+                // A link that holds no bodies yet (New Component in Its Own
+                // File, mitcad#6002) has none to keep: it takes a design
+                // that still shows none too (mitcad#6191).
+                (None, None) if !self.state.link_holds_bodies(&link) => self.design_parts_if_any(
+                    &source,
+                    &link.path,
+                    &CopySource::Document(resolved.parent()),
+                ),
                 // With the materials and appearances the design gives
                 // its bodies (mitcad#1921).
                 (None, None) => self.design_parts_looked(

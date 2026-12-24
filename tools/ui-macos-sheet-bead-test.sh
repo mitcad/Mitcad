@@ -20,7 +20,7 @@ UI_TIMEOUT=180
 export MITCAD_TEST_WORK=$UI_OUT/files
 mkdir -p "$MITCAD_TEST_WORK"
 "$cli" run "$here/ui-scripts/sheet-bead.json" --save "$MITCAD_TEST_WORK/bead.mitcad" || exit 1
-MITCAD_TEST_INPUT=$here/ui-scripts/sheet-bead.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$here/ui-scripts/sheet-bead.mitcad-ui \
   ui_run_app sheet-bead --ui=qt --no-recovery --no-mcp --open "$MITCAD_TEST_WORK/bead.mitcad"
 ui_expect_log '^Editing F5 with Bead' 'the bead opened in Bead'
 ui_expect_log '^TestDriver: done' 'a bead made, changed to a trapezoid and pressed into the face'

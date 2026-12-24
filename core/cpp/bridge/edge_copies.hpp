@@ -6,6 +6,7 @@
 // one body.
 
 #include <cstddef>
+#include <cstdint>
 #include <memory>
 
 #include "mitcad/geometry/shape.hpp"
@@ -26,5 +27,12 @@ rust::Vec<rust::String> free_curve_names(const geometry::Shape& shape);
 // geometry::with_free_curve_names with the names as given (mitcad#3475).
 std::shared_ptr<geometry::Shape> with_free_curve_names(const geometry::Shape& shape,
                                                        rust::Slice<const rust::String> curves);
+
+// geometry::free_edge_copy of the opening at `index`, of the edges along
+// `faces` (none: all), nearest the points `at` (x, y, z of each), named
+// `curve` (mitcad#6374).
+std::shared_ptr<geometry::Shape> free_edge_copy(const geometry::Shape& body, std::int32_t index,
+                                                rust::Slice<const rust::String> faces, rust::Slice<const double> at,
+                                                rust::Str curve);
 
 } // namespace mitcad::bridge

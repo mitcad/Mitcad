@@ -26,7 +26,7 @@
 #      after the design was opened and changed go to the store with the
 #      autosave; killed and recovered, the design takes them from the
 #      store and evaluates none of its solid features again.
-#   5. Preferences, General: autosave off in the settings writes nothing;
+#   5. Preferences, Files and Saving: autosave off in the settings writes nothing;
 #      switched on, it writes; switched off again, it is saved off.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh, which gives every test a data
@@ -456,14 +456,14 @@ expect_files "$FOLDER" "nothing is left in the folder"
 unset MITCAD_RESULT_STORE_MIN_MS
 export MITCAD_RESULT_STORE=off
 
-echo "--- Preferences: General"
+echo "--- Preferences: Files and Saving"
 mkdir -p "$XDG_CONFIG_HOME/Mitcad"
 printf '[autosave]\nenabled=false\nminutes=7\n' > "$XDG_CONFIG_HOME/Mitcad/Mitcad.conf"
 ui_start_app --demo --set d3=30
 ui_expect_log "Autosave off" "autosave off in the settings"
 no_new "Autosaved" "nothing is written" 4
 ui_mark
-ui_step "preferences, General (search)"  ui_command "Preferences: General"
+ui_step "preferences, Files and Saving (search)" ui_command "Preferences: Files and Saving"
 ui_focus_dialog '^Preferences$'
 ui_step "switch autosave on (Alt+S)"     ui_key alt+s
 ui_step "OK (Enter)"                     ui_key Return
@@ -476,7 +476,7 @@ grep -q '^enabled=true' "$XDG_CONFIG_HOME/Mitcad/Mitcad.conf" || ui_fail "autosa
 grep -q '^minutes=7' "$XDG_CONFIG_HOME/Mitcad/Mitcad.conf" || ui_fail "the minutes are not kept"
 echo "ok   saved on, the minutes kept"
 ui_mark
-ui_step "preferences, General (search)"  ui_command "Preferences: General"
+ui_step "preferences, Files and Saving (search)" ui_command "Preferences: Files and Saving"
 ui_focus_dialog '^Preferences$'
 ui_step "switch autosave off (Alt+S)"    ui_key alt+s
 ui_step "OK (Enter)"                     ui_key Return

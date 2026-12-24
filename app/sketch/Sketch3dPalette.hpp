@@ -54,7 +54,6 @@ class CommandRegistry;
 
 namespace sketch {
 
-class CurvatureCombFields;
 class Sketch3dController;
 
 class Sketch3dPalette : public QWidget {
@@ -147,9 +146,9 @@ private:
   // mitcad#1550).
   QCheckBox* m_kind = nullptr;
   QString m_loggedKind; // its state last logged
-  // Curvature Comb and its Density and Scale (mitcad#3636).
-  QCheckBox* m_comb = nullptr;
-  CurvatureCombFields* m_combFields = nullptr;
+  // The settings button at the title row's right end (mitcad#5804):
+  // Preferences › Sketch.
+  QToolButton* m_settingsButton = nullptr;
   QLabel* m_status = nullptr;
   QLabel* m_details = nullptr;
   QLabel* m_selection = nullptr;
@@ -161,8 +160,9 @@ private:
 
   // The tool's section.
   QWidget* m_toolBox = nullptr;
-  QLabel* m_toolTitle = nullptr;
-  QLabel* m_toolHint = nullptr;
+  // The tool's hint last logged ("3D Sketch tool hint:"); the hint line
+  // shows it (mitcad#5804: no tool name and hint in the palette).
+  QString m_loggedHint;
   QMap<QString, QToolButton*> m_controls; // by the name the logs give
   QCheckBox* m_keepAxis = nullptr;
   QCheckBox* m_keepPlane = nullptr;

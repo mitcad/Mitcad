@@ -26,7 +26,6 @@ long='A design with a name far too long for its tab in the top bar'
   { cat "$work/setup.log" >&2; exit 1; }
 cp "$work/Bracket.mitcad" "$work/$long.mitcad"
 export MITCAD_TEST_WORK=$work
-export MITCAD_TEST_STEP_MS=100
 export MITCAD_TEST_INPUT=$here/ui-scripts/document-tab-names.mitcad-ui
 ui_start_display
 ui_start_app --ui=qt --no-mcp --no-recovery --chrome=floating --open "$work/Bracket.mitcad"

@@ -5,7 +5,7 @@
 # 0.2 mm, at a 10 mm grid point, because the untitled design made at the
 # start stayed in mm when the preference changed). On a fresh profile with
 # the Start page shown (MITCAD_START_PAGE=1):
-#   1. Preferences: General, Default units for new designs in, OK: the
+#   1. Preferences: Design, Default units for new designs in, OK: the
 #      empty untitled design starts again in inches, the Start page stays
 #      and its New Design card says in.
 #   2. Create Sketch leaves the page; a rectangle from (10, 0) typed .875
@@ -18,7 +18,7 @@ wait-idle
 
 # 1. The preference, with the untitled design open under the Start page.
 mark
-command tools.preferences.general
+command tools.preferences.design
 focus-dialog '^Preferences$'
 focus-widget newDesignUnits
 key Down Down Down

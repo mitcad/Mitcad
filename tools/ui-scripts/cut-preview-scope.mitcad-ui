@@ -1,0 +1,132 @@
+# SPDX-License-Identifier: MIT
+# A cut's preview marks red the material the cut removes, and nothing in
+# what is left out of it (mitcad#6251), on holder.mitcad linking
+# pair.mitcad (cut-preview-scope-pair.json), edited with Edit in Place: the
+# components Upper (C1: F1 at x 0..20 and F2 at x 40..60) and Lower (C2: F3
+# at x 20..40) touch, and every tool here passes through all three blocks.
+# What is red is logged as `Preview <command> removes: <body> in
+# <occurrence> <mm3> at <middle>; …`, the outline of the whole tool as
+# `View cut reach: dashed, …`.
+#   1. A new Extrude, Cut, Extents All, of a 4 x 4 square on YZ: both
+#      components checked, red in all three blocks (320 mm3 each); Lower
+#      unchecked, red in Upper's two only while the outline stays; checked
+#      again, red in Lower again; unchecked, OK cuts Upper alone.
+#   2. Hole1 edited, of Upper with its body F2 left out: red in F1 alone;
+#      Lower checked, red in F1 and F3, never F2; unchecked again.
+#   3. Revolve1 and Combine1 edited the same way: Upper's two blocks, then
+#      Lower's too. Combine's tool body, taken away, is outlined and is
+#      never what is removed.
+# Run by tools/ui-cut-preview-scope-test.sh (Linux) and
+# tools/ui-windows-cut-preview-scope-test.ps1 (Windows, Docked).
+wait-idle
+window-resize 1400 990
+expect-model-bodies 3 23303.0089
+mark
+context-menu-logged '^Browser Root/pair:1 at ' 'Edit in Place'
+wait-log '^Edit in Place C[0-9]+: pair[.]mitcad' 30
+wait-idle
+command view.fit
+wait-idle
+
+# 1. Extrude Cut through all.
+mark
+command solid.extrude
+wait-log '^Extrude Profiles: 1 profile' 20
+wait-idle
+# Cut before All: a new body has nothing to go through.
+click-logged '^Panel Extrude input operation at '
+key Home Down Down Return
+expect-ever 'Extrude: (automatic )?Operation = Cut'
+qt-choice input_extent 'All'
+wait-log '^Extrude: Extent = All' 20
+wait-log '^Preview Extrude removes: F1[.]b0 in O[0-9/O]+ 320[.]000 at 10[.]000,20[.]000,5[.]000; F2[.]b0 in O[0-9/O]+ 320[.]000 at 50[.]000,20[.]000,5[.]000; F3[.]b0 in O[0-9/O]+ 320[.]000 at 30[.]000,20[.]000,5[.]000$' 30
+wait-log '^View cut reach: dashed, opacity 0[.]7, topmost 1$' 10
+expect-log '^Preview Extrude tool drawn as: cut$'
+wait-idle
+reveal-widget cut_targets_list
+wait-idle
+wait-log '^Cut target check C2@O2 at '
+# Lower unchecked: no red in it, the whole tool's outline as before.
+mark
+click-logged '^Cut target check C2@O2 at '
+wait-log '^Cut target C2@O2: [a-z ]+, unchecked, ' 30
+wait-log '^Preview Extrude removes: F1[.]b0 in O[0-9/O]+ 320[.]000 at 10[.]000,20[.]000,5[.]000; F2[.]b0 in O[0-9/O]+ 320[.]000 at 50[.]000,20[.]000,5[.]000$' 30
+wait-idle
+expect-no-log '^View cut reach: none'
+screenshot '${MITCAD_TEST_WORK}/cut-preview-scope.png'
+# Checked again: the red is back.
+mark
+click-logged '^Cut target check C2@O2 at '
+wait-log '^Preview Extrude removes: F1[.]b0 [^;]*; F2[.]b0 [^;]*; F3[.]b0 in O[0-9/O]+ 320[.]000 at 30[.]000,20[.]000,5[.]000$' 30
+wait-idle
+mark
+click-logged '^Cut target check C2@O2 at '
+wait-log '^Preview Extrude removes: F1[.]b0 [^;]*; F2[.]b0 [^;]*$' 30
+wait-idle
+mark
+button '^OK$'
+wait-log '^Added extrude \(Cut\)' 30
+wait-log '^Preview Extrude removes: none$' 10
+wait-log '^View cut reach: none$' 10
+wait-idle
+expect-never '^Preview Extrude: failed'
+expect-model-bodies 3 22663.0089
+
+# 2. The Hole, a body of Upper left out.
+mark
+dblclick-logged '^Timeline Hole1 at '
+wait-log '^Editing F6 with Hole' 30
+wait-log '^Preview Hole removes: F1[.]b0 in O[0-9/O]+ 251[.]327 at [^;]*$' 30
+wait-idle
+reveal-widget cut_targets_list
+wait-idle
+wait-log '^Cut target check C2@O2 at '
+mark
+click-logged '^Cut target check C2@O2 at '
+wait-log '^Preview Hole removes: F1[.]b0 in O[0-9/O]+ 251[.]327 at [^;]*; F3[.]b0 in O[0-9/O]+ 251[.]327 at [^;]*$' 30
+wait-idle
+mark
+click-logged '^Cut target check C2@O2 at '
+wait-log '^Preview Hole removes: F1[.]b0 [^;]*$' 30
+wait-idle
+expect-never '^Preview Hole removes: .*F2[.]b0'
+key Escape
+wait-log '^Command Hole cancelled' 20
+wait-idle
+
+# 3. The Revolve and the Combine.
+mark
+dblclick-logged '^Timeline Revolve1 at '
+wait-log '^Editing F7 with Revolve' 30
+wait-log '^Preview Revolve removes: F1[.]b0 in O[0-9/O]+ 62[.]832 at [^;]*; F2[.]b0 in O[0-9/O]+ 62[.]832 at [^;]*$' 30
+wait-idle
+reveal-widget cut_targets_list
+wait-idle
+wait-log '^Cut target check C2@O2 at '
+mark
+click-logged '^Cut target check C2@O2 at '
+wait-log '^Preview Revolve removes: F1[.]b0 [^;]*; F2[.]b0 [^;]*; F3[.]b0 in O[0-9/O]+ 62[.]832 at [^;]*$' 30
+wait-idle
+key Escape
+wait-log '^Command Revolve cancelled' 20
+wait-log '^View cut reach: none$' 10
+wait-idle
+mark
+dblclick-logged '^Timeline Combine1 at '
+wait-log '^Editing F8 with Combine' 30
+wait-log '^Preview Combine removes: F1[.]b0 in O[0-9/O]+ 160[.]000 at 10[.]000,35[.]000,2[.]000; F2[.]b0 in O[0-9/O]+ 160[.]000 at 50[.]000,35[.]000,2[.]000$' 30
+wait-log '^View cut reach: dashed' 10
+wait-idle
+reveal-widget cut_targets_list
+wait-idle
+wait-log '^Cut target check C2@O2 at '
+mark
+click-logged '^Cut target check C2@O2 at '
+wait-log '^Preview Combine removes: F1[.]b0 [^;]*; F2[.]b0 [^;]*; F3[.]b0 in O[0-9/O]+ 160[.]000 at 30[.]000,35[.]000,2[.]000$' 30
+wait-idle
+expect-never '^Preview Combine removes: .*F4[.]b0'
+key Escape
+wait-log '^Command Combine cancelled' 20
+wait-idle
+expect-model-bodies 3 22663.0089
+expect-never 'TestDriver: FAIL'

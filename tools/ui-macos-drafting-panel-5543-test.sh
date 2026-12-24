@@ -25,7 +25,7 @@ UI_TIMEOUT=300
 export MITCAD_TEST_WORK=$UI_OUT/files
 mkdir -p "$MITCAD_TEST_WORK"
 "$cli" run "$here/ui-scripts/drafting-panel-5543.json" --save "$MITCAD_TEST_WORK/panel.mitcad" || exit 1
-MITCAD_TEST_INPUT=$here/ui-scripts/drafting-panel-5543.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$here/ui-scripts/drafting-panel-5543.mitcad-ui \
   ui_run_app drafting-panel-5543 --ui=qt --no-recovery --no-mcp --open "$MITCAD_TEST_WORK/panel.mitcad"
 ui_expect_log 'Drawing panel draftLayerList sideways scroll bar none' 'the layer list without a sideways scroll bar'
 ui_expect_log 'Drawing panel width 230 remembered' 'the panel at its least width'

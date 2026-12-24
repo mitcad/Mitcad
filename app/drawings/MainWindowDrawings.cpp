@@ -237,23 +237,25 @@ drawings::DrawingWorkspace* MainWindow::drawingWorkspace() {
           // A key of the sketches alone works in none of the drawing's
           // contexts: Sketch Dimension's D is the drawing's Dimension
           // there (mitcad#5674).
-          for (const auto& def : m_registry->commands()) {
-            if (leavesDrawing(*def) && (m_registry->shortcutContexts(def->id) & ModelShortcutContext) != 0 &&
-                m_registry->effectiveShortcuts(def->id).contains(key)) {
-              return true;
-            }
-          }
-          return false;
+          return m_registry->commandWithShortcut(key, ModelShortcutContext,
+                                                 [](const CommandDef& def) { return leavesDrawing(def); }) != nullptr;
         });
     // The sheet's wheel follows Reverse the zoom direction as the 3D view
     // does, read at each wheel event (mitcad#5407).
     m_drawingWorkspace->setReverseZoomReader([this] { return m_viewer->navigation().reverseZoom; });
+    // The Symbol Library (mitcad#6225): SY's quick search and Export as
+    // Symbol's card, which another sheet or the Model tab closes.
+    m_drawingWorkspace->setSymbolHooks(
+        {[this](const QPoint& global) { searchSymbols(global); }, [this] { exportSymbol(); }});
     // A drawing command's time to the sheet's paint (mitcad#4659).
     connect(m_documentSession, &DocumentSession::jobStarted, m_drawingWorkspace,
             [this](const QString& label, const QString& /*stage*/) { m_drawingWorkspace->modelJobStarted(label); });
     // The Drawings card marks the sheet shown (mitcad#1990), and the view
     // or the annotation selected on it (mitcad#2620).
     connect(m_drawingWorkspace, &drawings::DrawingWorkspace::sheetShown, this, [this] { refreshDrawingsCard(); });
+    connect(m_drawingWorkspace, &drawings::DrawingWorkspace::sheetShown, this, [this] { followSymbolCards(); });
+    connect(m_drawingWorkspace, &drawings::DrawingWorkspace::modelSpaceChanged, this,
+            [this] { followSymbolCards(); });
     // The Model tab's ribbon or the sheet's (mitcad#5348).
     connect(m_drawingWorkspace, &drawings::DrawingWorkspace::modelSpaceChanged, this,
             [this] {
@@ -282,6 +284,12 @@ drawings::DrawingWorkspace* MainWindow::drawingWorkspace() {
     });
     // The Model tab disables the sheet-only tools (mitcad#5346).
     connect(m_drawingWorkspace, &drawings::DrawingWorkspace::modelTabChanged, this, [this] { updateActions(); });
+    // A drawing sketch opened on the sheet goes into the Design sketch
+    // editor, and leaves it when it is finished or cancelled (mitcad#5845,
+    // MainWindowDrawingSketch.cpp).
+    connect(m_drawingWorkspace, &drawings::DrawingWorkspace::drawingSketchOpened, this,
+            [this](const QString& drawing, int view, int sketch) { openSheetSketch(drawing, view, sketch); });
+    connect(m_drawingWorkspace, &drawings::DrawingWorkspace::drawingSketchClosed, this, [this] { closeSheetSketch(); });
     // The tool on shows checked on the ribbon's DRAWING tab (mitcad#1008).
     connect(m_drawingWorkspace, &drawings::DrawingWorkspace::toolChanged, this, [this](const QString& active) {
       // A tutorial's guide step hears of it too (mitcad#3253).
@@ -342,7 +350,7 @@ bool MainWindow::isDrawingCommand(const CommandDef& def) {
   // A command of a drawing's tabs in the default layout (mitcad#1951).
   const QString tab = defaultHome(def.id).tab;
   return tab == QStringLiteral("DRAWING") || tab == QStringLiteral("CUT SHEET") ||
-         tab == QStringLiteral("DRAFTING");
+         tab == QStringLiteral("DRAFTING") || tab == QStringLiteral("SKETCH MODE");
 }
 
 bool MainWindow::leavesDrawing(const CommandDef& def) {
@@ -362,6 +370,7 @@ bool MainWindow::leavesDrawing(const CommandDef& def) {
 
 void MainWindow::updateDrawingChrome() {
   const bool open = drawingOpen();
+  followSymbolCards(); // closed with the drawing they are for (mitcad#6225)
   // The model's idle hint ("Create a sketch to start modelling…") says
   // nothing about the drawing: it goes; a warning or an error stays, and
   // the drawing's own messages come in the same place (mitcad#1008).
@@ -387,8 +396,13 @@ void MainWindow::updateDrawingChrome() {
   }
   // The AppKit frontend reads its tabs from this ribbon (mitcad#1073).
   // The Model tab's DRAFTING tab while it shows the model space (mitcad#5348).
+  // Its Sketch Mode (mitcad#5926) ends with the drawing.
+  if (!open && m_drawingWorkspace != nullptr) {
+    m_drawingWorkspace->setDraftSketchMode(false);
+  }
   m_ribbon->setDrawingMode(open, open && m_drawingWorkspace->isCutSheet(),
-                           open && m_drawingWorkspace->modelSpaceShown());
+                           open && m_drawingWorkspace->modelSpaceShown(),
+                           open && m_drawingWorkspace->draftSketchMode());
   // The Docked layout's model docks out of the sheet's way while it is
   // open, back as they were after (mitcad#2082); the Browser and the Chat
   // panel stay, with the Drawings dock under the Browser (mitcad#2620).
@@ -448,7 +462,37 @@ void MainWindow::addDrawingRibbonExtras() {
 }
 
 QString MainWindow::drawingTitle() const {
-  return m_filePath.isEmpty() ? documentName() : QFileInfo(m_filePath).completeBaseName();
+  if (m_filePath.isEmpty()) {
+    return documentName();
+  }
+  // A file named by its extension only (.mitcad) shows that, as the model's
+  // computed File name does (mitcad#6155).
+  const QFileInfo file(m_filePath);
+  const QString name = file.completeBaseName();
+  return name.isEmpty() ? file.fileName() : name;
+}
+
+void MainWindow::tellModelFileName() {
+  // The root's computed File name (mitcad#6006) is the name the root's
+  // drawing shows as {name}, so that the two always agree: the file's name
+  // without its folder and extension, a design never saved its window's
+  // name. Runtime context in the model (no undo step, never saved): told
+  // again whenever it changes (open, save, Save As, a rename, a move) and
+  // to each new document; a busy model is told at a later refresh.
+  if (m_documentSession == nullptr || m_viewer == nullptr) {
+    return; // the window is still being made
+  }
+  const QString name = drawingTitle();
+  if (name == m_fileNameSent || modelBusy() || m_viewer->isPainting()) {
+    return;
+  }
+  try {
+    command({{QStringLiteral("cmd"), QStringLiteral("set_file_name")}, {QStringLiteral("name"), name}});
+    m_fileNameSent = name;
+  } catch (const std::exception& e) {
+    qWarning().noquote() << QStringLiteral("File name: the model was not told %1: %2")
+                                .arg(name, QString::fromUtf8(e.what()));
+  }
 }
 
 bool MainWindow::drawingOpen() const { return m_drawingWorkspace != nullptr && m_drawingWorkspace->isOpen(); }
@@ -524,7 +568,7 @@ void MainWindow::registerDrawingCommands() {
     m_registry->add(make(id, name, icon, tooltip, when, std::move(run)));
   };
   add(QStringLiteral("drawing.close"), tr("Close Drawing"), QStringLiteral("view-arrow-left"),
-      tr("Shows the 3D view again"), QString(), [this] { leaveDrawing(); });
+      tr("Shows the 3D view again"), QString(), [this] { static_cast<void>(leaveDrawing()); });
   for (const drawings::DrawingToolDef& tool : drawings::drawingTools()) {
     const QString id = tool.id;
     // The drawing's Bill of Materials is told apart from the Build tab's in the
@@ -535,6 +579,7 @@ void MainWindow::registerDrawingCommands() {
         m_drawingWorkspace->startTool(id);
       }
     });
+    def.spacedApart = tool.spacedApart; // Cancel Sketch (mitcad#6154)
     // Dimension's D (mitcad#5674, GitHub mitcad/Mitcad#1771): in the 3D
     // View context, where only an open drawing enables it; a sketch's D is
     // Sketch Dimension's (the Sketch context).
@@ -658,6 +703,16 @@ void MainWindow::registerDrawingCommands() {
           m_drawingWorkspace->addRevision();
         }
       });
+  // The drawing's plot style tables edited (mitcad#5328), on the DRAWING
+  // tab's Sheet group; also the Plot Style Table choice's Edit… in a sheet's
+  // panel.
+  add(QStringLiteral("drawing.plot_style_tables"), tr("Plot Style Tables…"), QStringLiteral("plot-styles"),
+      tr("Edits the colors and line weights that the drawing's plot style tables plot with"),
+      QStringLiteral("drawing"), [this] {
+        if (drawingOpen()) {
+          m_drawingWorkspace->editPlotStyleTables();
+        }
+      });
   // A view of a linked design's drawing placed on the sheet (mitcad#3661),
   // in the DRAWING tab's Create group.
   add(QStringLiteral("drawing.insert_view"), tr("Insert Drawing View…"), QStringLiteral("drawing-base-view"),
@@ -696,6 +751,13 @@ void MainWindow::registerDrawingCommands() {
 void MainWindow::openDrawing(const QString& uid) {
   if (m_mode != Mode::Idle) {
     showStatus(changeBlockedReason(), NoticeLevel::Error);
+    return;
+  }
+  // Another drawing open: the changes of its title block being edited are
+  // asked about first; kept, it stays open (mitcad#6418).
+  if (drawingOpen() && m_drawingWorkspace->drawing() != uid &&
+      !m_drawingWorkspace->mayDropTitleBlock(drawings::DrawingWorkspace::TitleBlockLoss::Drawing)) {
+    refreshDrawingsCard(); // the card's row chosen: the open sheet's again
     return;
   }
   m_drawingDesign = designId();
@@ -761,6 +823,13 @@ drawings::SelectionSubject MainWindow::selectionDrawingSubject() const {
 void MainWindow::createDrawingOf(const QString& component, bool fromSelection, const QString& flatBody) {
   if (!canChangeModel()) {
     showStatus(changeBlockedReason(), NoticeLevel::Error);
+    return;
+  }
+  // The new drawing opens in place of the one open: the changes of its
+  // title block being edited are asked about before anything is made
+  // (mitcad#6418).
+  if (drawingOpen() &&
+      !m_drawingWorkspace->mayDropTitleBlock(drawings::DrawingWorkspace::TitleBlockLoss::Drawing)) {
     return;
   }
   // File › Create Drawing with bodies or occurrences selected
@@ -921,10 +990,13 @@ void MainWindow::addDrawingsCard() {
     return;
   }
   drawings::DrawingsPanel::Hooks hooks;
-  hooks.open = [this](const QString& drawing) { openDrawing(drawing); };
+  hooks.open = [this](const QString& drawing) {
+    openDrawing(drawing);
+    return drawingOpen() && m_drawingWorkspace->drawing() == drawing;
+  };
   hooks.showSheet = [this](int sheet) {
-    if (drawingOpen()) {
-      m_drawingWorkspace->chooseSheet(sheet);
+    if (drawingOpen() && !m_drawingWorkspace->chooseSheet(sheet)) {
+      refreshDrawingsCard(); // the sheet shown stays, and its row (mitcad#6418)
     }
   };
   // The command file.create_drawing's run: a drawing of the design.
@@ -956,6 +1028,18 @@ void MainWindow::addDrawingsCard() {
   hooks.sheetMenu = [this](const QString& drawing, int sheet, const QPoint& at) {
     if (m_drawingWorkspace != nullptr) {
       m_drawingWorkspace->sheetRowMenu(drawing, sheet, at, [this, drawing] { openDrawing(drawing); });
+    }
+  };
+  // A view's parametric sketch (mitcad#5811): opened for editing on the
+  // sheet, or drawn on the sheet or not.
+  hooks.editSketch = [this](const QString& drawing, int sheet, int view, int sketch) {
+    if (drawingOpen()) {
+      m_drawingWorkspace->editDrawingSketch(drawing, sheet, view, sketch);
+    }
+  };
+  hooks.hideSketch = [this](const QString& drawing, int view, int sketch, bool hidden) {
+    if (m_drawingWorkspace != nullptr) {
+      m_drawingWorkspace->setSketchHidden(drawing, view, sketch, hidden);
     }
   };
   m_drawingsPanel = new drawings::DrawingsPanel(std::move(hooks));
@@ -1008,11 +1092,14 @@ bool MainWindow::escapeDrawing() {
   return true;
 }
 
-void MainWindow::leaveDrawing() {
-  if (drawingOpen()) {
-    m_drawingWorkspace->closeDrawing();
-  }
+bool MainWindow::leaveDrawing() { return !drawingOpen() || m_drawingWorkspace->leaveDrawing(); }
+
+bool MainWindow::mayDropTitleBlock() {
+  return !drawingOpen() ||
+         m_drawingWorkspace->mayDropTitleBlock(drawings::DrawingWorkspace::TitleBlockLoss::Design);
 }
+
+bool MainWindow::titleBlockChanged() const { return drawingOpen() && m_drawingWorkspace->titleBlockChanged(); }
 
 void MainWindow::setRenderWorkspace(bool on) {
   if (m_ribbon == nullptr || m_ribbon->renderTabShown() == on) {
@@ -1056,8 +1143,10 @@ void MainWindow::requestWorkspace(const QString& workspace) {
   if (workspace == QLatin1String("RENDER")) {
     // From a drawing: it closes first, then the Render tab (mitcad#1990).
     if (drawingOpen()) {
+      if (!leaveDrawing()) {
+        return; // its title block is edited on (mitcad#6417)
+      }
       qDebug().noquote() << QStringLiteral("Workspace RENDER: the drawing closed");
-      leaveDrawing();
     }
     setRenderWorkspace(true);
     return;
@@ -1067,9 +1156,8 @@ void MainWindow::requestWorkspace(const QString& workspace) {
   if (workspace != QLatin1String("DRAWING")) {
     // Design or Make while a drawing is open: the drawing closes, and the
     // ribbon shows that workspace's tabs (mitcad#1990).
-    if (drawingOpen()) {
+    if (drawingOpen() && leaveDrawing()) {
       qDebug().noquote() << QStringLiteral("Workspace %1: the drawing closed").arg(workspace);
-      leaveDrawing();
     }
     return;
   }
@@ -1169,8 +1257,11 @@ std::optional<QJsonObject> askLinkedView(QWidget* parent, const QJsonArray& sour
       design->addItem(source.value(QStringLiteral("design")).toString());
     }
   }
-  const auto kindName = [](const QString& kind) {
-    return kind == QStringLiteral("base")        ? QObject::tr("Base View")
+  // A model space view (mitcad#5591): Model Space View, as its panel and
+  // the Drawings card name it, with its own number (mitcad#6105).
+  const auto kindName = [](const QString& kind, bool modelSpace) {
+    return modelSpace                            ? QObject::tr("Model Space View")
+           : kind == QStringLiteral("base")      ? QObject::tr("Base View")
            : kind == QStringLiteral("projected") ? QObject::tr("Projected View")
            : kind == QStringLiteral("section")   ? QObject::tr("Section View")
            : kind == QStringLiteral("auxiliary") ? QObject::tr("Auxiliary View")
@@ -1191,7 +1282,10 @@ std::optional<QJsonObject> askLinkedView(QWidget* parent, const QJsonArray& sour
       for (const QJsonValue& entry : chosen.value(QStringLiteral("views")).toArray()) {
         const QJsonObject v = entry.toObject();
         const int id = v.value(QStringLiteral("view")).toInt();
-        QString text = QObject::tr("%1 %2").arg(kindName(v.value(QStringLiteral("type")).toString())).arg(id);
+        QString text = QObject::tr("%1 %2")
+                           .arg(kindName(v.value(QStringLiteral("type")).toString(),
+                                         v.value(QStringLiteral("model_space")).toBool()))
+                           .arg(v.value(QStringLiteral("model_space_number")).toInt(id));
         if (const QString label = v.value(QStringLiteral("label")).toString(); !label.isEmpty()) {
           text = QObject::tr("%1 (%2)").arg(text, label);
         }
@@ -1250,6 +1344,7 @@ std::optional<QJsonObject> askLinkedView(QWidget* parent, const QJsonArray& sour
   if (offered.at(design->currentIndex()).toObject().value(QStringLiteral("containing")).toBool()) {
     out.insert(QStringLiteral("containing"), true);
   }
+  qDebug().noquote() << QStringLiteral("Insert Drawing View dialog chose: %1").arg(view->currentText());
   qDebug().noquote() << QStringLiteral("Insert Drawing View dialog: %1, %2, view %3, scale %4")
                             .arg(design->currentText(), drawing->currentText())
                             .arg(view->currentData().toInt())
@@ -1304,8 +1399,8 @@ void MainWindow::openLinkedDrawingView(const QString& path, const QString& drawi
   // show the view (refreshLinkedDrawing).
   source->whenIdle(source, [source, drawing, sheet, view] {
     source->openDrawing(drawing);
-    if (!source->drawingOpen()) {
-      return;
+    if (!source->drawingOpen() || source->drawingWorkspace()->drawing() != drawing) {
+      return; // not there, or another one's title block is edited on
     }
     source->drawingWorkspace()->selectItem(sheet, view, 0);
     qInfo().noquote() << QStringLiteral("Open Linked Design: drawing %1, sheet %2, view %3 selected")

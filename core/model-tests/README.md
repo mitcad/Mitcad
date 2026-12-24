@@ -38,7 +38,7 @@ content is its tests (`#![cfg(test)]`); its ctest is `core.model.<area>`.
 | `links` | `core.model.links` | Geometry of other components in sketches, sketch profiles of other components (mitcad#3553), component libraries |
 | `drawing` | `core.model.drawing` | Drawings: the sheet, stored drawings, templates and revisions, tables, the .dwg export |
 | `drawing-views` | `core.model.drawing-views` | Drawing views: features, following the model, picks, annotations on views |
-| `print` | `core.model.print` | Slicers' print settings files, purge volumes, printed fits, the print library and profiles, Print Analysis, the print bed face (and the ignored `3mf.corpus` test) |
+| `print` | `core.model.print` | Slicers' print settings files, purge volumes, printed fits, the print library and profiles, Print Analysis, the print bed face, Infill Zones (and the ignored `3mf.corpus` test) |
 | `files` | `core.model.files` | The design file: its summary and preview, unknown fields, hostile sizes, occurrence placements, the design packed for a report, recovered work, import notes, stopped imports |
 | `files-exchange` | `core.model.files-exchange` | Import and export, colours of faces and bodies in STEP, IGES and 3MF files, 3MF files as mesh bodies (mitcad#2867) |
 | `files-formats` | `core.model.files-formats` | glTF and .serp files, animated USDZ and its explode views, URDF (mitcad#2867) |
@@ -67,6 +67,9 @@ content is its tests (`#![cfg(test)]`); its ctest is `core.model.<area>`.
   again), a member in `core/Cargo.toml` and a
   `mitcad_cargo_test(core.model.<area> mitcad-model-tests-<area>)` line in
   `core/CMakeLists.txt`.
+- A test that opens a file outside `core/` (`CARGO_MANIFEST_DIR`): the path
+  after `READS` in that line, or a check skips the test when only that file
+  changed (mitcad#6474).
 - A kernel of a test's own (a wrapper of the mock kernel with some
   geometry) compiles the whole api once more for that kernel: keep the
   tests that use it in one crate (`features-construction`'s `GeoKernel`,

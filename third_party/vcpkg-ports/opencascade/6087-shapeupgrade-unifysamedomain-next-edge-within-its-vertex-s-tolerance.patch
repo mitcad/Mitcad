@@ -1,0 +1,187 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+ShapeUpgrade_UnifySameDomain: the merged face's wire goes on from one edge
+to the next also where their ends lie apart in the 2D space by no more
+than the tolerance of the vertex they meet at (mitcad#6087).
+
+IntUnifyFaces builds the wires of a group's merged face edge by edge. On a
+surface periodic in U or V it takes an edge that starts at the vertex
+reached only where the edge's curve on the surface starts within a
+coordinate tolerance of the point reached: a tenth of the group's shortest
+edge, at least 1e-7. The two ends stand for one vertex, and each may lie as
+far from it as its tolerance says. A bevel of 2.5 mm round a rim of radius
+31 came in two pieces on one cone, the edge between them ending at a vertex
+of tolerance 3.8e-4 mm, where the pieces' foot arcs end 3.6e-4 mm (1.16e-5
+rad) apart. The cone's outline has an edge of 1.4e-4 mm elsewhere, so the
+coordinate tolerance was 3.9e-6: no edge went on from the vertex, the group
+was given up, and the cone stayed two faces.
+
+Where one edge alone goes on from the vertex, it now may start as far from
+the point reached as the vertex's tolerance reaches, if that is farther
+(ReachAtVertex): twice the tolerance, as each of the two ends lies within
+it of the vertex, over the length of the surface's derivative there. Not
+where the tolerance reaches over a thousandth of the way round the surface
+or more: at a pole or an apex every U is one point, and near one the 2D
+points tell the edges apart. Where several edges start at the vertex, the
+coordinate tolerance tells which goes on, as before.
+
+MergeSubSeq joins the arcs a merged face leaves along its border on their
+own circle (mitcad#6264). It drew the joined arc of an open chain through
+the point of the chain's first vertex, which may lie off the arcs by the
+vertex's tolerance, so that the arc was tilted off them. On a rounded wedge
+whose strips and two bottom roundings are removed, the rim's rounding is one
+face only since it goes on across such a vertex, and its border with a
+corner's sphere became one chain: two arcs of one circle that end 0.005 mm
+beside the sphere's pole, at a vertex 0.002 mm off the circle. The joined
+arc started 0.63 rad round the pole from the arcs' start, and the sphere's
+face was not closed. Where the circle through the vertex leaves an edge of
+the chain by more than that edge's tolerance (LeavesChain), the joined arc
+now runs on the arcs' own circle, from the first one's start to the last
+one's end, as patch 3115 has it for a closed chain.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 6087.
+
+diff --git a/src/ModelingAlgorithms/TKShHealing/ShapeUpgrade/ShapeUpgrade_UnifySameDomain.cxx b/src/ModelingAlgorithms/TKShHealing/ShapeUpgrade/ShapeUpgrade_UnifySameDomain.cxx
+index af7ec72c..4ebef5f8 100644
+--- a/src/ModelingAlgorithms/TKShHealing/ShapeUpgrade/ShapeUpgrade_UnifySameDomain.cxx
++++ b/src/ModelingAlgorithms/TKShHealing/ShapeUpgrade/ShapeUpgrade_UnifySameDomain.cxx
+@@ -1151,6 +1151,40 @@ static bool ReachedAgain(VertexPoints2d&     theReached,
+   return false;
+ }
+ 
++// How far apart in U and in V the ends of two edges meeting at theVertex may
++// lie on theFace at thePoint and still go on from one another (MitCad,
++// mitcad#6087): theTol, or where the vertex's own tolerance reaches farther
++// twice that tolerance in the surface's parameters, as each end lies within
++// it of the vertex. theTol alone where the vertex's tolerance is no small
++// part of the surface's way round (a pole or an apex, where every U is one
++// point).
++static void ReachAtVertex(const TopoDS_Face&   theFace,
++                          const TopoDS_Vertex& theVertex,
++                          const gp_Pnt2d&      thePoint,
++                          const double         theUperiod,
++                          const double         theVperiod,
++                          const double         theTol,
++                          double&              theReachU,
++                          double&              theReachV)
++{
++  theReachU = theReachV = theTol;
++  const BRepAdaptor_Surface aSurface(theFace, false);
++  gp_Pnt                    aPoint;
++  gp_Vec                    aDU, aDV;
++  aSurface.D1(thePoint.X(), thePoint.Y(), aPoint, aDU, aDV);
++  const double aReach3d = 2. * BRep_Tool::Tolerance(theVertex);
++  const double aLenU    = aDU.Magnitude();
++  const double aLenV    = aDV.Magnitude();
++  if (theUperiod != 0. && aReach3d < 1.e-3 * theUperiod * aLenU)
++  {
++    theReachU = std::max(theTol, aReach3d / aLenU);
++  }
++  if (theVperiod != 0. && aReach3d < 1.e-3 * theVperiod * aLenV)
++  {
++    theReachV = std::max(theTol, aReach3d / aLenV);
++  }
++}
++
+ // Whether a wire explorer on theFace follows theWire round through all its
+ // edges (MitCad, mitcad#5092), as BRepCheck's closure check of a wire and
+ // the mesher explore it. At a vertex the wire reaches twice at one point
+@@ -2610,6 +2644,29 @@ void ShapeUpgrade_UnifySameDomain::UnionPCurves(const NCollection_Sequence<TopoD
+   }
+ }
+ 
++// Whether theCircle leaves an edge of theChain, a chain of arcs, by more than
++// that edge's tolerance (MitCad, mitcad#6264).
++static bool LeavesChain(const gp_Circ&                            theCircle,
++                        const NCollection_Sequence<TopoDS_Shape>& theChain)
++{
++  for (int k = 1; k <= theChain.Length(); ++k)
++  {
++    const TopoDS_Edge&      anEdge = TopoDS::Edge(theChain.Value(k));
++    const BRepAdaptor_Curve aCurve(anEdge);
++    const double            aFirst = aCurve.FirstParameter();
++    const double            aLast  = aCurve.LastParameter();
++    const double aTol = std::max(BRep_Tool::Tolerance(anEdge), Precision::Confusion());
++    for (const double aPar : {aFirst, 0.5 * (aFirst + aLast), aLast})
++    {
++      if (theCircle.Distance(aCurve.Value(aPar)) > aTol)
++      {
++        return true;
++      }
++    }
++  }
++  return false;
++}
++
+ //=======================================================================
+ // function : MergeSubSeq
+ // purpose  : Merges a sequence of edges into one edge if possible
+@@ -2954,6 +3011,30 @@ bool ShapeUpgrade_UnifySameDomain::MergeSubSeq(
+         lpar += 2 * M_PI;
+       }
+ 
++      // mitcad#6264: the circle through the first vertex's point is tilted off
++      // the arcs where that point lies off them, as a vertex may by its
++      // tolerance. Where it leaves an edge of the chain by more than that
++      // edge's tolerance, the merged edge runs on the arcs' own circle, from
++      // the first arc's start to the last arc's end, which the two vertices
++      // reach by their tolerances already (as the closed chain, mitcad#3115).
++      if (LeavesChain(aNewCircle->Circ(), theChain))
++      {
++        const TopoDS_Edge&      LE = TopoDS::Edge(theChain.Last());
++        const BRepAdaptor_Curve BAcurveLE(LE);
++        const bool              isFEReversed = FE.Orientation() == TopAbs_REVERSED;
++        const bool              isLEReversed = LE.Orientation() == TopAbs_REVERSED;
++        const gp_Pnt            aChainStart =
++          BAcurveFE.Value(isFEReversed ? BAcurveFE.LastParameter() : BAcurveFE.FirstParameter());
++        const gp_Pnt aChainEnd =
++          BAcurveLE.Value(isLEReversed ? BAcurveLE.FirstParameter() : BAcurveLE.LastParameter());
++        const gp_Dir aCirAxis = Cir->Circ().Axis().Direction();
++        const gp_Ax2 aChainAx2(Origin,
++                               isFEReversed ? aCirAxis.Reversed() : aCirAxis,
++                               gp_Dir(gp_Vec(Origin, aChainStart)));
++        aNewCircle = new Geom_Circle(aChainAx2, Cir->Radius());
++        lpar       = ElCLib::Parameter(aNewCircle->Circ(), aChainEnd);
++      }
++
+       occ::handle<Geom_TrimmedCurve> tc = new Geom_TrimmedCurve(aNewCircle, 0., lpar);
+       B.MakeEdge(E, tc, Precision::Confusion());
+       B.Add(E, V[0]);
+@@ -4767,6 +4848,21 @@ void ShapeUpgrade_UnifySameDomain::IntUnifyFaces(
+               }
+             }
+ 
++            // The one edge that goes on from the vertex may start as far from
++            // <CurPoint> as the vertex's tolerance reaches (MitCad, mitcad#6087).
++            double aReachU = CoordTol, aReachV = CoordTol;
++            if (TrueElist.Extent() == 1 && (Uperiod != 0. || Vperiod != 0.))
++            {
++              ReachAtVertex(F_RefFace,
++                            CurVertex,
++                            CurPoint,
++                            Uperiod,
++                            Vperiod,
++                            CoordTol,
++                            aReachU,
++                            aReachV);
++            }
++
+             // Find next edge in TrueElist
+             for (itl.Initialize(TrueElist); itl.More(); itl.Next())
+             {
+@@ -4783,11 +4879,11 @@ void ShapeUpgrade_UnifySameDomain::IntUnifyFaces(
+               gp_Pnt2d aPoint = aPCurve->Value(aParam);
+               double   DiffU  = std::abs(aPoint.X() - CurPoint.X());
+               double   DiffV  = std::abs(aPoint.Y() - CurPoint.Y());
+-              if (Uperiod != 0. && DiffU > CoordTol && std::abs(DiffU - Uperiod) > CoordTol)
++              if (Uperiod != 0. && DiffU > aReachU && std::abs(DiffU - Uperiod) > aReachU)
+               { // may be it is a deg.vertex
+                 continue;
+               }
+-              if (Vperiod != 0. && DiffV > CoordTol && std::abs(DiffV - Vperiod) > CoordTol)
++              if (Vperiod != 0. && DiffV > aReachV && std::abs(DiffV - Vperiod) > aReachV)
+               { // may be it is a deg.vertex
+                 continue;
+               }

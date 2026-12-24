@@ -103,4 +103,41 @@ mark
 command sketch.finish
 wait-log '^Sketch finished'
 wait-idle
+
+# 5. Still in Root, A:1's Origin folder's eye (mitcad#6001): off until
+# clicked; on, A's origin drawn pale where A:1 places it (its XZ through
+# (0, 0, 4) with the normal (-0.707107, 0.707107, 0)), the design's own
+# origin as it was, and a click where A's planes are drawn picks what lies
+# behind them, never A's plane; one undo step each way; saved with the
+# design (the wrapper checks the file and opens it again).
+expect-ever '^Origins drawn by their eyes: none$'
+expect-never '^Origins drawn by their eyes: A'
+expect-ever '^Browser eye Root/A:1/Origin at '
+mark
+click-logged '^Browser eye Root/A:1/Origin at '
+wait-log '^Visibility Root/A:1/Origin: shown$' 30
+wait-log '^Origins drawn by their eyes: A.s at O1, pale; .*xz origin [(]0[.]000000, 0[.]000000, 4[.]000000[)], normal [(]-0[.]707107, 0[.]707107, 0[.]000000[)]' 30
+wait-log '^Eye origin xz in O1 at -?[0-9]+,-?[0-9]+ picks ' 30
+wait-idle
+expect-no-log '^Origin drawn: '
+expect-no-log '^Eye origin [a-z]+ in O1 at .* picks plane [a-z]+ in O1$'
+mark
+click-logged '^Eye origin xz in O1 at '
+wait-idle
+expect-no-log '^Selected: .*plane xz in O1'
+key Escape
+wait-idle
+mark
+command edit.undo
+wait-log '^Undo: Show Origin of A:1$' 30
+wait-log '^Origins drawn by their eyes: none$' 30
+wait-idle
+mark
+command edit.redo
+wait-log '^Origins drawn by their eyes: A.s at O1, pale; ' 30
+wait-idle
+mark
+command file.save
+wait-log '^Saved ' 30
+wait-idle
 expect-never 'Recompute failed|TestDriver: FAIL'

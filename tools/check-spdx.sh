@@ -14,7 +14,7 @@ list_files() {
   if git rev-parse --git-dir >/dev/null 2>&1; then
     git ls-files
   else
-    find . -type f -not -path './build/*' -not -path '*/target/*' | sed 's|^\./||'
+    find . \( -path ./build -o -name target \) -prune -o -type f -print | sed 's|^\./||'
   fi
 }
 

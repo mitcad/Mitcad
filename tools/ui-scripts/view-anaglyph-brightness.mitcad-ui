@@ -18,7 +18,7 @@
 # a platform without a dark colour scheme (Xvfb) keeps the light one.
 wait-idle
 mark
-command tools.preferences.display
+command tools.preferences.appearance
 focus-dialog '^(Preferences|Settings)$'
 qt-choice preferencesTheme 'Dark'
 key Return
@@ -91,7 +91,7 @@ wait-idle
 # Light theme, Shaded.
 command view.style.shaded
 mark
-command tools.preferences.display
+command tools.preferences.appearance
 focus-dialog '^(Preferences|Settings)$'
 qt-choice preferencesTheme 'Light'
 key Return

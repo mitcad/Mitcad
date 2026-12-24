@@ -122,7 +122,7 @@ pub fn set_app_version(version: &str) -> bool {
 }
 
 fn crate_version() -> String {
-    env!("CARGO_PKG_VERSION").to_owned()
+    mitcad_appinfo::version().to_owned()
 }
 
 fn app_version() -> &'static str {
@@ -230,7 +230,12 @@ pub(crate) fn failure(response: Response) -> CloudError {
         (_, "policy_private") => ErrorClass::Forbidden,
         (_, "pro_required") => ErrorClass::ProRequired,
         (_, "always_public") => ErrorClass::AlwaysPublic,
+        (_, "subscription_required") => ErrorClass::SubscriptionRequired,
         (_, "design_private" | "licence_required") => ErrorClass::BadRequest,
+        // Settings sync (mitcad#1959): another computer saved the profile
+        // first; the profile's settings are over its limit.
+        (_, "version_conflict") => ErrorClass::NotNewest,
+        (_, "document_too_large") => ErrorClass::TooLarge,
         (_, "quota_exceeded") | (413, _) => ErrorClass::QuotaExceeded,
         (_, "name_taken") => ErrorClass::NameTaken,
         (_, "invalid_grant") | (401, _) => ErrorClass::SignInEnded,
@@ -253,9 +258,17 @@ pub(crate) fn failure(response: Response) -> CloudError {
             "your organization keeps reports private"
         }
         ErrorClass::Forbidden => "you do not have the right for this",
+        ErrorClass::TooLarge if code == "document_too_large" => {
+            "the settings are larger than one profile holds"
+        }
         ErrorClass::TooLarge => "the report is larger than MitCad Cloud takes",
         ErrorClass::ProRequired => "private projects need MitCad Cloud Pro",
         ErrorClass::AlwaysPublic => "every project is public, from its first save",
+        ErrorClass::SubscriptionRequired => match body["details"]["level"].as_str() {
+            Some("enterprise") => "getting this library needs a MitCad Enterprise subscription",
+            Some("pro") => "getting this library needs a MitCad Pro or Enterprise subscription",
+            _ => "getting this library needs a MitCad subscription",
+        },
         ErrorClass::NotFound => "it does not exist, or you cannot see it",
         ErrorClass::TooManyRequests => "too many attempts; try again later",
         ErrorClass::BadRequest if code == "design_private" => "a design is always sent privately",
@@ -772,6 +785,41 @@ impl Api {
 
     pub fn post_json(&self, path: &str, body: &Value) -> Result<Value> {
         self.call(Method::POST, path, Some(body.clone()))
+    }
+
+    pub fn put_json(&self, path: &str, body: &Value) -> Result<Value> {
+        self.call(Method::PUT, path, Some(body.clone()))
+    }
+}
+
+// Settings sync (mitcad#1959, the `settings` module).
+impl Api {
+    pub fn patch_json(&self, path: &str, body: &Value) -> Result<Value> {
+        self.call(Method::PATCH, path, Some(body.clone()))
+    }
+
+    pub fn delete_path(&self, path: &str) -> Result<()> {
+        self.call_empty(Method::DELETE, path)
+    }
+
+    /// A file's bytes, at most `most` of them.
+    pub fn get_bytes(&self, path: &str, most: u64) -> Result<Vec<u8>> {
+        use std::io::Read;
+        let response = self.send(Method::GET, path, None)?;
+        if !response.status().is_success() {
+            return Err(failure(response));
+        }
+        let mut data = Vec::new();
+        response
+            .take(most + 1)
+            .read_to_end(&mut data)
+            .map_err(|e| {
+                CloudError::new(ErrorClass::Network, format!("the download broke off: {e}"))
+            })?;
+        if data.len() as u64 > most {
+            return Err(CloudError::invalid("the file is larger than MitCad takes"));
+        }
+        Ok(data)
     }
 }
 

@@ -689,7 +689,7 @@ reported values and formulas in a sketch dimension, a formula that
 recalculates, the command, undo, the file and a file with an unknown
 display), `core/expr/src/tests.rs` (`fractional_inch_literals`),
 `app/tests/length_units.cpp` (`fractionalTests`: the texts). The dialog:
-[app/COMMANDS.md](../../../../app/COMMANDS.md#fractional-inch-display-mitcad3252).
+[app/COMMANDS.md](../../../../app/COMMANDS-3.md#fractional-inch-display-mitcad3252).
 
 ### Refused expressions in words
 
@@ -744,7 +744,7 @@ tests `tools/ui-parameter-error-put-right-test.sh`,
 
 A design's length unit is its own (`set_units`, [Timeline and
 parameters](#timeline-and-parameters)), and a new design starts in
-millimetres. The application's Preferences › General › Default units for
+millimetres. The application's Preferences › Design › Default units for
 new designs makes new designs start in another unit, as
 their initial state rather than a change: no undo step, and the design
 is not modified, as a new design in millimetres is not. Three ways make
@@ -798,6 +798,12 @@ A feature's suppression follows a condition the same way:
 `suppress_feature` with `expression` ([Timeline and
 parameters](#timeline-and-parameters)), undo step `Suppress Extrude2 When`.
 
+```json
+{"cmd": "suppress_feature", "uid": "F3", "expression": "Holes == 'No'"}
+{"cmd": "set_body_visible", "uid": "F2.b0", "expression": "Lid == 'Yes'"}
+{"cmd": "set_occurrence_visible", "occurrence": "O1", "expression": "w > 40 mm"}
+```
+
 - **The value and the expression are alternatives.** A command gives
   one of them; both are refused. Setting the value by hand removes the
   expression in the same undo step (`Hide Body1`, `Unsuppress Extrude2`).
@@ -807,8 +813,10 @@ parameters](#timeline-and-parameters)), undo step `Suppress Extrude2 When`.
   is no undo step.
 - **Checked when set.** The expression must evaluate with the design's
   parameters: an appearance's or a material's must give a text, a
-  condition a number (true when it is not 0: `Color = 'Black'`,
-  `Length > 1 m`, `and(Tables = 1; Power = 1)`). A text that names no
+  condition a number (true when it is not 0: `Color == 'Black'`,
+  `Length > 1 m`, `and(Tables == 1; Power == 1)`). A condition compares
+  with `==`; a single `=` outside parentheses is refused (`use '==' to
+  compare, not '='`). A text that names no
   appearance or material is accepted and gives the warning below.
 - **Values follow.** Every command settles the bound values after its
   edit, in the same undo step: changing `Color` in Change Parameters, a
@@ -961,7 +969,10 @@ Shared rules:
 - What is worth knowing of how a feature was built but needs no action is
   information: its status stays `ok`, its `level` is `info`,
   each an `info` notice after the warnings, listed in the `feature` query's
-  `infos` and a preview's `infos` (beside its `warnings`). A fillet or
+  `infos` and a preview's `infos` (beside its `warnings`). `infos` keeps
+  the model's own text, with the names of the faces and edges it is about;
+  the notice says it in plain words and has them as its places, and the
+  command panel shows the notice. A fillet or
   chamfer built 0.1 % smaller than asked says so: where OCCT fails at the
   exact size because the dressup takes a face away and builds 0.1 %
   smaller, which leaves a strip of 1e-3 of the size where the face was,
@@ -1096,11 +1107,11 @@ Tests: `core.model.sketch-refs` (`profile_selection_tests.rs`), `cli.mcp`
 | `add_feature` | `def`, `name` (optional), `component` (optional: a component's uid or name; the active component when left out), `after` or `index` (optional: where in the timeline, see [Adding a feature in the middle of the timeline](#adding-a-feature-in-the-middle-of-the-timeline)); `fit_faces` and `shared` (a thread, at the marker: its faces fitted to it in the same undo step, [Fitting the face to the thread](holes-machine-elements.md#fitting-the-face-to-the-thread)); `uid` (optional: the feature's uid instead of the next one, refused when a feature has it; counting goes on after the larger of the two, [Scripts from the timeline](#scripts-from-the-timeline)); `pieces` (optional, with `uid`: what the feature remembers of the pieces of its splits, as the design file's `split_pieces`); `display_size` (optional, mm: a `construction_plane`'s or `construction_axis`'s drawn size, greater than 0 and at most 1 000 000; left out or null: none; refused on another feature type before anything is added, [A construction plane's or axis's display size with its feature](construction-measure.md#display-size-and-keep-screen-size)) | `uid`, `name`, `parameters` (created); with `fit_faces` `fitted` and `fit_left`; for a new-component operation placed beside a component that takes no components `placed_in`, `instead_of`, `placement_warning` ([Design policy](#design-policy)); one undo step, the display size in it |
 | `edit_feature` | `uid`, `def` (same type); `display_size` (optional, mm, as for `add_feature`: null clears it, left out keeps it; refused before the feature changes) | `parameters` (created); `user_parameters` and `notes` when a value that uses its slot's own parameter kept that parameter as a user parameter ([Values](#values)); when the edit makes a new component placed beside a component that takes no components `placed_in`, `instead_of`, `placement_warning` ([Design policy](#design-policy)); one undo step, the edit's label (`Resize Plane1` when only the display size changes) |
 | `delete_feature` | `uid`, `dependents` (default false) | `deleted`: uids in timeline order; `notices` for the cut-scope exclusions it dropped ([Assembly scope for Extrude Cut](solid-features.md#assembly-scope-for-extrude-cut)). What a joint that goes as a dependent placed stays where it is |
-| `suppress_feature` | `uid`, `suppressed` (default true), or `expression` (a condition: suppressed while it holds, `Holes = 'No'`; [Bindings](#bindings-values-from-expressions)); `dependents` (default false: with `suppressed: true`, the active features that use it too, [Suppressing with the dependents](#suppressing-with-the-dependents)) | with `dependents` `suppressed`: the uids whose suppression changed, in timeline order; undo step `Suppress Extrude2`, `Unsuppress Extrude2`, with an expression `Suppress Extrude2 When` (an empty one: `Clear Suppress When of Extrude2`) |
+| `suppress_feature` | `uid`, `suppressed` (default true), or `expression` (a condition: suppressed while it holds, `Holes == 'No'`; [Bindings](#bindings-values-from-expressions)); `dependents` (default false: with `suppressed: true`, the active features that use it too, [Suppressing with the dependents](#suppressing-with-the-dependents)) | with `dependents` `suppressed`: the uids whose suppression changed, in timeline order; undo step `Suppress Extrude2`, `Unsuppress Extrude2`, with an expression `Suppress Extrude2 When` (an empty one: `Clear Suppress When of Extrude2`) |
 | `reorder_feature` | `uid`, `index` (new timeline index) | |
 | `rename_feature` | `uid`, `name` | |
 | `rename_body` | `uid` (body), `name`; or `formula` instead of `name`: a text formula the name follows ([Names by formulas](#names-by-formulas)) | with `formula`: `name`, the name it gives |
-| `set_marker` | `position`: the number of features before the marker; `temporary` (default false); `hold_results` (default false, [A sketch edit's rolled-back results held](sketch-geometry.md#a-sketch-edits-rolled-back-results-held)) | |
+| `set_marker` | `position`: the number of features before the marker; `temporary` (default false); `hold_results` (default false, [A sketch edit's rolled-back results held](sketch-geometry.md#a-sketch-edits-rolled-back-results-held)); `hold_placements` (default false: the results held as with `hold_results`, and the occurrences shown where they were, [Where a sketch edit shows the components](sketch-geometry.md#where-a-sketch-edit-shows-the-components)) | |
 | `add_parameter` | `name`, `value` (number in mm, or an expression) or `expression`, `unit` (optional), `comment`, `min`, `max`, `step`, `strict` ([Parameter limits](parameters.md#parameter-limits)), `group` (a path nested with `/`, made when it does not exist; [Parameter groups](parameters.md#parameter-groups)), and the form fields of `set_parameter` but `reset` ([Parameter forms](parameters.md#typed-parameters-and-parameter-forms)), one undo step | |
 | `set_parameter` | `name`, and any of: `value` (number in mm or rad, written in the parameter's unit, or an expression; `true`/`false` for a boolean) or `expression`, `unit`, `comment`, `favorite`, `min`, `max`, `step`, `strict` ([Parameter limits](parameters.md#parameter-limits)), `group` (a user parameter's; `""` takes it out of its group, [Parameter groups](parameters.md#parameter-groups)), `type`, `published`, `label`, `help`, `widget`, `value_labels`, `value_pictures`, `visible_when`, `formula`, `reset` ([Parameter forms](parameters.md#typed-parameters-and-parameter-forms)); one undo step | `changed`: parameters whose values changed, the text parameters whose texts changed among them, whether `value` or `expression` was given |
 | `rename_parameter` | `name`, `new_name` | |
@@ -1169,7 +1180,18 @@ Tests: `core.model.sketch-refs` (`profile_selection_tests.rs`), `cli.mcp`
   history, revision and displayed results unchanged. Ordinary marker moves
   keep their existing undo behavior.
 - After a command, new bodies get display names (`Body1`, `Body2`, … the
-  next free number), which are saved.
+  next free number), which are saved. After an `add_feature` or
+  `edit_feature` (sent itself, not run by another command), a new body
+  that would get a `Body<n>` and is the only body of its component takes
+  the component's name instead (New Component named Bracket,
+  then an Extrude in it, makes the body Bracket), unless the component
+  is the root, still has a default `Component<n>` name, is named by a
+  formula, is linked (or in a linked design) or a library part, the body
+  is a `base` or `derived_part` body, or another body has the name.
+  Opening a design, Recompute All, Update Link, imports, links and the
+  copy commands (Paste New, Make Unique) name new bodies `Body<n>` as
+  before; the name comes and goes with the command's undo step. A second
+  body in the component takes the next free `Body<n>`.
 - A timeline group stays a run: deleted features leave it, a feature
   added or moved between its members joins it, a member moved away
   leaves it (the only member takes the group along), an empty group goes.
@@ -1647,14 +1669,14 @@ timeline marker.
 | [appearances](app-and-agents.md#appearances) | | the library's and the document's appearances: its entry in [Appearances](app-and-agents.md#appearances) |
 | `appearance_image` | `id`, `map` (`base_color` default, `normal`, `roughness`, `metalness`, `occlusion`) | an embedded image of an appearance's texture set: `data` (base64), `format`, `sha256` ([Textures](app-and-agents.md#textures), [Texture map sets](app-and-agents.md#texture-map-sets)) |
 | `render_settings` | | the document's render settings, every section and field ([Render settings](app-and-agents.md#render-settings)) |
-| `bodies` | `properties`, `volumes`, `versions`, `bbox`, `bbox_known` | `uid`, `name`, `component` (when not the root's), `visible`, `material`, `appearance`, `face_appearances` ([Appearances of faces](app-and-agents.md#appearances-of-faces)) (when set), `kind` (`solid`, `sheet`: a surface body, faces or open shells without a closed solid, `mesh`, `empty`; for every body, by which the Browser draws a body's icon; none from a kernel that cannot tell), `mesh`: true for a mesh body ([Mesh bodies in surface operations](import-export.md#mesh-bodies-in-surface-operations)); with `"properties": true` also `volume`, `area`, `center`, `bbox` {`min`, `max`} (in the component's coordinates), `faces`, `edges` (counts); with `"volumes": true` only `volume` (cheaper); with `"versions": true` also `version`, the shape's version as 32 hexadecimal digits, which changes whenever the body's shape does (MCP's command results list the bodies a command changed); with `"bbox": true` also `bbox` without the other properties (the boxes in MCP's `changes`), measured beside each other, except for the bodies `bbox_known` names ({uid: version}) at their current versions (MCP's snapshot after a command measures only the bodies it added or changed) |
+| `bodies` | `properties`, `volumes`, `versions`, `bbox`, `bbox_known` | `uid`, `name`, `component` (when not the root's), `visible`, `material`, `appearance`, `face_appearances` ([Appearances of faces](app-and-agents.md#appearances-of-faces)) (when set), `print_appearance` ([Print appearances](printing.md#print-appearances)) (when it has one), `kind` (`solid`, `sheet`: a surface body, faces or open shells without a closed solid, `mesh`, `empty`; for every body, by which the Browser draws a body's icon; none from a kernel that cannot tell), `mesh`: true for a mesh body ([Mesh bodies in surface operations](import-export.md#mesh-bodies-in-surface-operations)); with `"properties": true` also `volume`, `area`, `center`, `bbox` {`min`, `max`} (in the component's coordinates), `faces`, `edges` (counts); with `"volumes": true` only `volume` (cheaper); with `"versions": true` also `version`, the shape's version as 32 hexadecimal digits, which changes whenever the body's shape does (MCP's command results list the bodies a command changed); with `"bbox": true` also `bbox` without the other properties (the boxes in MCP's `changes`), measured beside each other, except for the bodies `bbox_known` names ({uid: version}) at their current versions (MCP's snapshot after a command measures only the bodies it added or changed) |
 | `profiles` | `hashes`, `sketch` (optional: a sketch's uid or name, as [Feature names are not unique](#feature-names-are-not-unique) reads it; only that sketch's regions; a name or uid no sketch has is refused), `measures` (optional: each region's `area` and `center`; MCP asks for them), `point` (optional, `[u, v]` in sketch coordinates: only the region that holds it) | `sketch`, `sketch_name`, `component` (the sketch's component, `C0` for the root's; the profile commands take a region by themselves only of the active component), `region`, `consumed` (an extrude uses it), `face_bounded`: true when an implicit supporting-face boundary participates; `outline` (whether the region is in its sketch's outline set, false for a hole's disc; left out for a face-bounded region and for a sketch whose closed curves cross) and `curves_cross` (true on every region of a sketch whose closed curves cross, see [The outline set](sketch-projections.md#the-outline-set)); with `"hashes": true` also `hash` (16 hex digits of the region's geometry and sketch frame: the same while the profile's face would be the same); with `"measures": true` also `area` (mm², the outer loop less the holes, exact on its curves: lines, arcs, circles, ellipses, elliptical arcs and splines) and `center` (its centre of area, `[u, v]`, exact too); `point` decides on the curves themselves (a point 1e-6 mm inside a curved edge is found), see [Exact profile measures](sketch-projections.md#exact-profile-measures) |
 | `faces` | `body`; `geometry`, filters `surface`, `min_area`, `max_area`, `normal`, `normal_tolerance`, and `offset`, `limit` ([Faces and edges with geometry](#faces-and-edges-with-geometry)) | per face: `names`, `surface` (`plane`, `cylinder`, …), `area`; with `"geometry": true` also its surface's geometry and `bbox`; with a filter, `offset` or `limit` an object: `total`, `offset`, `faces` (each also with `index`) |
 | `edges` | `body`; `geometry`, filters `curve`, `min_length`, `max_length`, `radius`, `between`, and `offset`, `limit` ([Faces and edges with geometry](#faces-and-edges-with-geometry)) | per edge: `name`, `curve` (`line`, `circle`, …), `length`; with `"geometry": true` also its curve's geometry and `bbox`; with a filter, `offset` or `limit` an object: `total`, `offset`, `edges` (each also with `index`) |
 | `dependents` | `uid` | `dependents`: `uid`, `name` of the features that refer to it, directly or through others, in timeline order (what `delete_feature` with `dependents` deletes too); a cut-scope exclusion is no reference, so a cut that only excludes the feature's component or body is not listed |
 | `can_reorder` | `uid`, `index` | `ok`, and `error` (the reason `reorder_feature` would give) when not |
 | `threads` | `cosmetic` (optional, false: only the cosmetic threads, the ones the view draws; a modelled thread is in the geometry, and its faces are not measured then) | threads on the bodies (thread features and tapped holes): `feature`, `name`, `body`, `face`, `standard`, `designation`, `class`, `right_handed`, `modeled`, `major_diameter`, `minor_diameter`, `pitch`, a multi-start thread's `starts` and `lead`, a tapped hole's thread along part of its wall its `depth` (mm from the hole's start: its offset and length, as the hole's callout gives it; the drawing sheet's hole callouts write it), and from the face `internal`, `radius`, `start`, `end` (points on the axis where the thread begins and ends; a cosmetic thread's end chamfers move them to where their cones meet the cylinder). A modelled thread whose crest lies on its face leaves pieces of the face between its grooves, and the face at the marker is measured. A modelled thread feature whose crest lies off its face (a class's diameters, a radial clearance) takes or covers all of the face along its part, leaving nothing of it (over the whole face) or only what lies outside the part, which does not show where the thread runs: it is listed with the face measured on the body before the feature, as long as the faces it made from it are on the body, and its end chamfers move `start` and `end` to where their cones meet the crest. A tapped hole's modelled thread whose crest lies off its wall (a radial clearance) is listed on the wall as the hole measured it before cutting the thread, as long as the thread's faces made from it are on the body. A tapped hole's cosmetic thread is listed on every copy of its wall too, a mirror's or a pattern's (`F7:inst1(F3:hole0.wall)`, copies of copies and mirrored bodies too): under the hole's `feature` with the copy's `body` and `face`, its size, class, hand and part as the hole's, measured on the copy's wall from the copy's start; a modelled one's copies are in the geometry and are not listed. A copy a pattern scales (a Size per Step's) is listed at the size it is built with: the size of the thread's series at or below its major diameter times the copy's factor (an M10 hole's copies at 90 %: M9x1.25, M8x1.25, M7x1), with that size's `designation`, diameters and `pitch`, a custom thread's major diameter times the factor at its pitch, named `<major>x<pitch>`; a thread with no size that small is not listed on that copy (the pattern makes no such copy of a hole). Copies that are not scaled are listed at the hole's size. A cosmetic thread feature is listed on the copies of its faces the same way (`F6:inst1(F4:side(c1))`): under the thread's `feature` with the copy's `body` and `face`, its size, class, hand, part and end chamfers as the thread's, measured on the copy from the copy's own end, for the copies of a mirror or pattern whose features include the thread (or a mirror or pattern that does), or of a mirror or pattern of bodies or faces after the thread; a copy made without the thread (its feature mirrored alone, the body mirrored before the thread) is listed under no thread. A copy that a thread feature threads itself (a hole's wall's too) is listed under that feature only. Copies are listed in the order of their names |
-| `thread_sizes` | `standard` (`iso_metric`, `unified`, `whitworth`, `npt`, `tyre_valve`, `forming_screw`, `trapezoidal`, `iso_taper` or `custom`; all when left out) | `standards`, ISO metric first, then Unified, Whitworth (bolt sizes, then the pipe sizes `G 1/4`), NPT, tyre valve, forming screw and trapezoidal threads (`Tr8x1.5`, the preferred pitch first), ISO 7-1, and last `custom` (`"custom": true`, no sizes and no classes; its size is given): `standard`, `title` (the thread type's name), `default` (true for ISO metric), `sizes` (smallest first: `size` as the table names it, `10`, `1/4`, `#10`; `major_diameter` mm; `designations`, the coarse pitch or UNC first, each one `thread` and `hole` accept), `classes_external`, `classes_internal`, `default_class_external` (6g, 2A, Medium, Standard, 7e), `default_class_internal` (6H, 2B, Medium, Standard, 7H); a taper pipe thread's size also `tap_drill` (mm: the minor diameter of the internal thread its effective length into it, NPT's L2 and ISO 7-1's gauge length) |
+| `thread_sizes` | `standard` (`iso_metric`, `unified`, `whitworth`, `npt`, `tyre_valve`, `forming_screw`, `trapezoidal`, `iso_taper`, `iso_parallel` or `custom`; all when left out) | `standards`, ISO metric first, then Unified, Whitworth (bolt sizes, then the pipe sizes `G 1/4`), NPT, tyre valve, forming screw and trapezoidal threads (`Tr8x1.5`, the preferred pitch first), ISO 7-1's taper threads (`R`, `Rc`) and its parallel internal ones (`Rp`, `"internal_only": true`: for holes only), and last `custom` (`"custom": true`, no sizes and no classes; its size is given): `standard`, `title` (the thread type's name), `default` (true for ISO metric), `sizes` (smallest first: `size` as the table names it, `10`, `1/4`, `#10`; `major_diameter` mm; `designations`, the coarse pitch or UNC first, each one `thread` and `hole` accept), `classes_external`, `classes_internal`, `default_class_external` (6g, 2A, Medium, Standard, 7e), `default_class_internal` (6H, 2B, Medium, Standard, 7H); a taper pipe thread's size also `tap_drill` (mm: the minor diameter of the internal thread its effective length into it, NPT's L2 and ISO 7-1's gauge length); a size whose designations name the side (ISO 7-1's taper threads) also `designations_external` (a shaft's: `R 1/4`) and `designations_internal` (a hole's: `Rc 1/4`) |
 | `thread_chamfer` | `designation`, `standard` (`iso_metric` when left out), `internal` (false when left out); for `custom` `major` and `pitch` instead of `designation` | the size's default end chamfer ([thread](holes-machine-elements.md#thread)): `diameter` (mm, from the size table), `angle` (45, degrees to the axis) |
 | `named_views` | | in the order added: `name`, `eye`, `target`, `up`, `perspective` (when true), `orthographic_faces` (when true), `height`, `display_state` (the [Display State](app-and-agents.md#display-states) the view brings, when set) |
 | `recompute_times` | | the features the last recompute evaluated (cache hits left out), in timeline order: `uid`, `name`, `type`, `ms` (wall time of its evaluation); and `ms`, their sum |
@@ -1786,6 +1808,14 @@ click (`Kernel::tangent_chains`, `geometry/include/mitcad/geometry/tangent_chain
   follows the geometry kernel's own chain instead, which can be shorter
   (it also stops at a vertex where a third sharp edge meets). An edge
   between tangent faces (no dressup rounds it) is in no chain.
+- Where a face beside an edge has no normal at a point the rule looks at
+  (a surface of revolution on its axis, an earlier rounding that narrows
+  to a point at a vertex), the normal's limit along the edge is taken
+  there. Each edge at a vertex is weighed on its own: one the rule still
+  cannot weigh is left out of the chain at that vertex, while the other
+  edges there are weighed as usual, and the query and the dressups'
+  selections give no error for it. An edge picked by itself
+  is still rounded.
 - A face chain is the faces connected through smooth edges (the faces
   meet at less than 0.001 rad along the whole edge), as the face tools grow
   their selections.
@@ -1989,8 +2019,8 @@ them as `add_feature` commands of their own, merged into one undo step
 ## Scripts
 
 `run_script` (`mitcad-cli run`) takes an array of steps: commands,
-comments (`{"comment": "…"}`) and expectations (`{"expect": {…}}`), which
-check the document after the steps before them. Examples:
+queries (`{"query": {…}}`), comments (`{"comment": "…"}`) and expectations
+(`{"expect": {…}}`), which check the document after the steps before them. Examples:
 `tools/cli/tests/*.json`.
 
 | Expectation | Checks |
@@ -2003,7 +2033,7 @@ check the document after the steps before them. Examples:
 | `"feature": "Fillet1"` (name or uid; a name several features share is refused, [Feature names are not unique](#feature-names-are-not-unique)) | `"status"`, `"error_contains"` |
 | `"parameter": "d3"` | `"value"` |
 | `"sketch": "Sketch1"` (name or uid; of a shared name the only sketch) | `"regions"` (its region keys in any order), `"dof"` |
-| `"query": {…}` | `"result"`: the query's answer contains it (objects: the keys given; arrays: element by element; numbers within the relative `"tolerance"`, default 1e-6), e.g. `{"expect": {"query": {"query": "datum", "uid": "F3"}, "result": {"origin": [0, 0, 30]}}}`; `"none"` / `"some"`: no element / at least one element of the answer (an array) contains the value given, e.g. `"none": {"occurrence": "O2"}`; with `"at": "<key path>"` beside them (and no `keep` or `value_kept`), the array at that path of the answer instead, refused when there is none there: no construction plane shown, `{"expect": {"query": {"query": "timeline"}, "at": "features", "none": {"type": "construction_plane", "visible": true}}}` |
+| `"query": {…}` | `"result"`: the query's answer contains it (objects: the keys given; arrays: element by element; numbers within the relative `"tolerance"`, default 1e-6; an `interference` answer's `pairs` given without `uncomputed` also require that [every pair's overlap was computed](assemblies.md#pairs-whose-overlap-could-not-be-computed)), e.g. `{"expect": {"query": {"query": "datum", "uid": "F3"}, "result": {"origin": [0, 0, 30]}}}`; `"none"` / `"some"`: no element / at least one element of the answer (an array) contains the value given, e.g. `"none": {"occurrence": "O2"}`; with `"at": "<key path>"` beside them (and no `keep` or `value_kept`), the array at that path of the answer instead, refused when there is none there: no construction plane shown, `{"expect": {"query": {"query": "timeline"}, "at": "features", "none": {"type": "construction_plane", "visible": true}}}` |
 | `"body"` with `"keep": "<name>"` / `"volume_kept": "<name>"` | `keep` keeps the body's volume under the name for the later steps of the same script (`run_script` and `mitcad-cli run` alike); `volume_kept` expects the volume kept under it (relative `"tolerance"`), and refuses a name no earlier step kept. A rigid move on an opened design keeps the design's own volume, whatever it is: `[{"expect": {"body": "Body1", "keep": "plain"}}, …, {"expect": {"body": "Body1", "volume_kept": "plain", "tolerance": 1e-5}}]`. `keep` keeps the body's bounding box too; `"scaled": [x, y, z]` beside `volume_kept` expects the kept body scaled about the origin by those factors: the kept volume times their product and the kept box's corners times them, within the relative `"tolerance"` (a Scale on a reported design, whatever its size) |
 | `"query": {…}` with `"at": "<key path>"` and `"keep": "<name>"` / `"value_kept": "<name>"`, `"added"` | the number at the key path of the query's answer (object keys and array indices joined by dots: `"area"`, `"bounds.min.0"`); `keep` keeps it under the name for the later steps of the same script, `value_kept` expects the number kept under it plus `"added"` (default 0; relative `"tolerance"`) and refuses a name no earlier step kept, a path without a number, or `at` without either. `"added"` beside a body's `volume_kept` expects the kept volume (times `scaled`) plus it. Two rounds added to a reported sheet, whatever its size: `[{"expect": {"query": {"query": "flat_pattern", "body": "F3.b0"}, "at": "area", "keep": "plain"}}, …, {"expect": {"query": {"query": "flat_pattern", "body": "F3.b0"}, "at": "area", "value_kept": "plain", "added": 3.8628}}]` |
 | `"explain": [{query}, …]` beside any expectation | nothing while the expectation holds; when it fails, the queries are asked of the document as it is and their answers (each cut after 8000 characters; a refused query's error) are added to the failure's message, so that a failing run shows why: `{"expect": {"query": {"query": "sheet_state", "body": "F5.b0"}, "result": {"status": "valid"}, "explain": [{"query": "sheet_state", "body": "F5.b0"}, {"query": "faces", "body": "F5.b0", "geometry": true}]}}` |
@@ -2034,16 +2064,32 @@ not `ok` fails the script, unless the step has `"error_contains"` beside
 `preview`: then the preview must fail, its `status`
 `error` and its `error` containing that text (a panel that refuses
 what it is given, before its OK; `cli.fillet_slot_notch_reported`).
+With `"result"` beside `preview` its report must contain that value, as a
+`"query"` expectation's answer does (`cli.cut_preview_removed`).
 With `mitcad-cli run --timings` its line is
 `Timing steps[5] preview sheet_flange: 12.40 ms`, so a script times a
 panel's previews and its OK apart (`cli.sheet_flange_plate_timing`).
+
+A step `{"query": {"query": "report"}}` (any query; a step with no `cmd`)
+asks the query of the document after the steps before it. Its answer is the
+step's: one of `run_script`'s `results`, and in `mitcad-cli run --answers`'s
+file. A refused query fails the script. So one opening of a design answers
+for several changes in turn:
+
+```json
+[{"cmd": "set_parameter", "name": "width", "value": "24 mm"}, {"query": {"query": "report"}}, {"cmd": "undo"},
+ {"cmd": "set_parameter", "name": "height", "value": "6 mm"}, {"query": {"query": "report"}}, {"cmd": "undo"}]
+```
+
+Tests: `core/model-tests/api/src/script_query_6052_tests.rs`,
+`cli.f3d_reported_context_texts`.
 
 ### Scripts from the timeline
 
 | Command | Fields | Result |
 |---|---|---|
 | `export_script` | `path` (optional: the file the script is written to), `upto` (optional: `"marker"`, the features before the timeline marker; or a feature's uid or name, the features up to it and with it; every feature when left out) | `steps`, `features` (how many it adds), `omitted` (lines in words); `path` with a path, else `script` (the steps) |
-| `run_script` | `steps` (as a script file holds them: commands, comments, expectations), `label` (optional: the undo step's name, default `Run Script`) | `steps` (how many), `results` (the commands' results) |
+| `run_script` | `steps` (as a script file holds them: commands, queries, comments, expectations), `label` (optional: the undo step's name, default `Run Script`) | `steps` (how many), `results` (the commands' and queries' results) |
 
 `export_script` writes the steps that rebuild the design on an empty one
 (`mitcad-cli run`, Run Script in the application) as a script of this
@@ -2164,7 +2210,11 @@ or prints the script; `--check` replays it on a new document and compares
 the two (`script_export::round_trip`: features with their uids, names,
 types, suppression and status, the marker, parameters, bodies with their
 names, volumes within 1e-6 relative, and every body's face names), exiting
-with 5 when the design cannot be replayed by itself. Code:
+with 5 when the design cannot be replayed by itself. For `--check` a
+script's design is built without the solves of its simulation studies, the
+commands that keep and use their results and the expectations
+(`script_export::unsolved_script`); a script that makes a feature of a
+result is run whole. Code:
 `core/model-api/src/script_export.rs`, `core/model/src/document/feature_uids.rs`
 (`Document::with_feature_uid`), `core/model/src/document/script_omissions.rs`.
 Tests: `core.model.api` (`script_export_tests.rs`: each CLI script's design
@@ -2630,8 +2680,8 @@ out for every other notice): a command panel marks those picks of its
 inputs with the notice's level. The places the
 geometry gives with its warnings (`Kernel::note_places`) come after them,
 and names without a body are of the body those give or the feature sets.
-The `error` of a feature and the `warnings` arrays keep the model's own
-text; the logs too.
+The `error` of a feature and the `warnings` and `infos` arrays keep the
+model's own text; the logs too.
 
 - **Features.** The `timeline` and `feature` queries, and the `joints`
   query's joints, links, constraint sets and rigid groups, give a
@@ -2660,9 +2710,11 @@ text; the logs too.
   ```
 
   A preview's result (`preview`) gives its warnings as such notices too,
-  without `target`, and a failed preview's error first; its remarks after
-  them, as `info` notices with their places, their messages
-  in its `remarks`.
+  without `target`, and a failed preview's error first; its information
+  after them, as `info` notices (its `infos` keep the model's own text; the
+  line about an own parameter OK will keep as a user parameter is the same
+  in both, as it quotes the user's names); then its remarks, as `info`
+  notices with their places, their messages in its `remarks`.
 
 - **Command and query results.** A result with `warnings` lists them in
   `notices` as warnings too (`notice::add_notices`, in the command and
@@ -3025,6 +3077,24 @@ query's `presets` lists the own presets after the built-in ones, each with
 alone, active, with its settings (as Assembly and Component start); an own
 preset with exactly a built-in preset's settings starts as that one.
 
+**A stored name a built-in preset took later**: an own
+preset saved before a built-in preset got its name (`Drawing` and
+`Drawing Only`, since the built-in `drawing`) is not refused
+with the whole list when it is read back as stored: it is kept as
+`<name> (own)` (`<name> (own 2)` and on when that is taken), with its
+settings, and the rest of the list as it was
+(`project_policy::stored_presets_from_json`). The user's own presets as
+the application saved them go through the bridge's
+`read_own_design_presets`, which answers `{"renamed": [{"from", "to"}]}`
+so that the application saves them under the new names and says it once;
+a project's marker is read the same way
+(`ProjectPolicy::from_stored_json`): its `default` and `allowed` naming
+the old name name the new one, and `project_settings`' `problems` says
+`in the design policy, the own preset Drawing is now named Drawing (own):
+Drawing is the name of a built-in preset` until the policy is saved again
+(`set_project_policy` takes it so too). A name given now
+(`set_own_design_presets`, `set_project_settings`) is still refused.
+
 **A project's design policy** is a shared setting of the project,
 `design_policy` in its marker (`project_settings`, `set_project_settings`,
 `mitcad-cli project settings`), recorded as a version when it changes
@@ -3251,7 +3321,7 @@ class and refuses the others.
 | Class | What | Commands and queries |
 |---|---|---|
 | model | the document's own data | every feature type (`add_feature`, `edit_feature`), the sketch commands but `sketch.import_dxf`, parameters, bodies' attributes, components, joints, configurations, views, analyses, groups, policy, `undo`, `redo`, `merge_undo`, `recompute`; every query but those below |
-| file IO | reads or writes files | `import_file`, `export`, `export_sketch`, `export_flat_pattern_dxf`, `export_bend_table`, `export_drawing`, `export_script`, `sketch.import_dxf`, `insert_component`, `update_links`, `mark_saved` (the design file's saved state); the queries `dxf_info` and `compare_step` |
+| file IO | reads or writes files | `import_file`, `export`, `export_sketch`, `export_flat_pattern_dxf`, `export_bend_table`, `export_drawing`, `export_script`, `export_quote_package`, `sketch.import_dxf`, `insert_component`, `update_links`, `mark_saved` (the design file's saved state); the queries `dxf_info` and `compare_step` |
 | remote | the library resolver's repositories | `update_library_parts` |
 | internal | the application's own workflows | `begin_command`, `restore_command`, `discard_command` (a command panel's checkpoints), `clear_cache`, `run_script` (a script or macro as one undo step) |
 
@@ -3390,7 +3460,10 @@ new permitted command needs a schema in its family's module, or a place
 with its reason in that test's `WITHOUT_SCHEMA` when a
 schema cannot describe it; `UNPROBED` there names the commands whose
 fields the API reads only after looking at the design (`link_gears`,
-`edit_render_light`), whose examples alone are checked.
+`edit_render_light`), whose examples alone are checked. The schema of a
+`sketch.*` command that a drawing sketch takes too lists `sketch` and
+`drawing_sketch`, and its `oneOf` says that one of the two is given; the
+commands are those of the API's own list (`DRAWING_SKETCH_COMMANDS`).
 
 **What agents see**: the tool and the resource give the
 reference without what an agent cannot use, and this file stays as it
@@ -3533,7 +3606,10 @@ application's worker:
   without a taper runs on the evaluation's thread; a tapered one is given
   up on a cancel only, not at the time limit below, since a tapered
   outline of hundreds of segments whose walls meet takes minutes and
-  computes). A cancel gives it up within 10 ms,
+  computes), and the booleans (join, cut and intersect, of an extrude as of
+  a combine, unions, and the joins of a pattern's copies), given up on a
+  cancel only as well, since one of large bodies takes minutes and
+  computes. A cancel gives it up within 10 ms,
   however long OCCT would go on computing; the command is rejected as
   above. A call that runs longer than the kernel's time limit is given up
   too, monitor or not (`mitcad-cli` as well), and the feature fails with
@@ -3546,7 +3622,8 @@ application's worker:
   OCCT returns, and its result is dropped; the process then ends without
   its static destructors (`abandoned_imports()`). For tests,
   `MITCAD_TEST_KERNEL_HANG` (seconds; `set_test_kernel_hang`) makes every
-  such call first wait that long, deaf to any cancel.
+  such call but the booleans first wait that long, deaf to any cancel, and
+  `MITCAD_TEST_BOOLEAN_HANG` (`set_test_boolean_hang`) every boolean.
 - Commands that compute nothing (renames of parameters, comments, named
   views) are not cancelled.
 - A document is used by one thread at a time; the other thread may hold
@@ -3588,8 +3665,21 @@ Within a window, each component's features run ahead on a worker, except
 a feature that reads other components (links in its definition, or reads
 of other components' bodies, placements or results in its last result)
 and the features of its component after it, which the recompute
-evaluates itself. A window runs ahead only when at least two components
-have a feature there that the cache likely lacks.
+evaluates itself. A feature that changes a body of its own component (a
+join, a cut, a fillet) runs ahead too, also when it is evaluated again.
+A window runs ahead only when at least two components have a feature
+there that the cache likely lacks.
+
+`Document::set_split_components(true)` (false by default) lets the
+workers also share out the features of one component: in a window with
+fewer components than workers, the features that name one another, or the
+same earlier feature that made bodies, form a chain, and independent
+chains run side by side. It is done only where every feature of the
+component in the window names the bodies it reads (sketches on origin or
+construction planes without projections; extrusions, revolutions, sweeps,
+lofts between sketch profiles, pipes and base features that make new
+bodies or name their participants; combines). The `.rvt` import adds its elements this way,
+on the threads its budget has free.
 
 The recompute goes through the timeline in order and takes a
 worker's result only where the cache would take a stored one (the same
@@ -3608,7 +3698,7 @@ worker's thread use no workers. The OCCT kernel installs its crash
 handlers on each worker thread (`Kernel::worker_thread`).
 
 Tests: `core/model-tests/assembly/src/parallel_recompute_tests.rs` (two
-components at the same time; a linked feature, a driven dimension's
+components at the same time; two chains of one component; a linked feature, a driven dimension's
 reader and a moved occurrence's reader waiting for what they read; stops
 while workers evaluate and while the recompute waits for one; each against
 the same design with one thread).
@@ -3675,11 +3765,19 @@ in every document and process. Store code and file format:
 - Kernel: `Kernel::shape_bytes` and `Kernel::shape_from_bytes` (the shape
   with its face names, notes and measured properties; OCCT:
   `geometry::serialize_shape`).
+- `mitcad-cli import-f3d <file> --save <out.mitcad> --result-store DIR`
+  hands the import's results over the same way, for a following `info` or
+  `run --open` of the saved design with that folder.
 - `mitcad-cli info <file> --result-store DIR [--persist-min-ms MS]` (also
   `run --open`) opens the design with the store, writes the results
   that took at least `MS` (default 100) and the quick ones worth storing,
   and prints `Result store: restored from store: N, evaluated: M; stored:
-  K (B bytes, Q quick); recompute T ms` (T: the recompute's wall time).
+  K (B bytes, Q quick); recompute T ms` (T: the recompute's wall time);
+  when a linked design was read again, `; linked designs: restored R,
+  evaluated E, T ms` follows on the line.
+- Linked designs that a document reads take their results from its store
+  and write theirs there ([Linked designs and the result
+  store](linked-designs.md#linked-designs-and-the-result-store)).
 - `Document::hand_off_results(&store)` (the bridge's
   `hand_off_results(dir, build_id, label)`) writes every result of the
   last recompute that a store takes to `store`, however quick, and marks
@@ -3687,6 +3785,12 @@ in every document and process. Store code and file format:
   import's evaluation over to the application this way, which reads the
   imported design with that store instead of evaluating every feature
   again (app/COMMANDS.md *The `.f3d` worker*).
+- `Document::hand_off_and_persist(&store, min_time)` (the bridge's
+  `hand_off_and_persist(dir, build_id, label, min_ms)`, JSON `{"handed",
+  "stored"}`, each as `persist_results` returns it) does both at once:
+  each result is read and compressed once, on the machine's threads, and
+  written to `store` and, where `persist_results` would store it, to the
+  document's own store.
 - Tests: `core/model-tests/api/src/store_tests.rs`, `version_tests.rs`;
   `geometry/tests/test_persist.cpp`; ctest `cli.store_fill`,
   `cli.store_hit`, `cli.store_edit` (the perf model with a store).
@@ -3821,7 +3925,9 @@ of a failure), `suppressed`), `parameter:width` (`name`, `expression`),
 `path`: its first path from the root), `origin:C0:xy` (`plane`,
 `component`), `link:C1` (`file`, `external`, `broken`),
 `assembly:holder.mitcad` (`file`, `external`: the assembly around a
-design edited in place; its base feature stands for it) and `missing:F9`
+design edited in place, by its file's name; its base feature stands for
+it, and so do the projections linked to it, whatever path from the
+design's folder they record) and `missing:F9`
 (`broken`: a feature a reference names that the design no longer has).
 `of` lists the selection's nodes: a parameter of a feature is its feature,
 a body the feature that made it, a component its definition with its
@@ -3985,3 +4091,50 @@ card and timeline tooltip, which name what a sketch lies on.
 Code: `core/sketch/src/def.rs` (`SketchDef::brief`),
 `core/model-api/src/lib.rs` (`Query::Feature`). Tests:
 `core/model-tests/sketch/src/sketch_brief_definition_5495_tests.rs`.
+
+## The material a preview removes
+
+An `add_feature` or `edit_feature` command given to [`preview`](#preview)
+with `"removed_material": true` also has the model work out what the
+feature removes from each body it changes: the body before the feature
+minus what the feature left of it. The report gets
+
+```json
+{"removed_material": [{"body": "F1.b0", "shown": ["F1.b0"], "amount": 320.0},
+                      {"body": "F3.b0", "shown": ["F7.b1000000"], "amount": 320.0, "occurrence": "O2"}],
+ "removed_material_unknown": ["F9.b0"]}
+```
+
+- One entry for each body that loses material; a body the tool passes
+  through that the feature leaves alone (left out of a `cut_scope`, not
+  among the `participants`) has none, and neither has a tool body a
+  `combine` takes away.
+- `shown`: the bodies whose occurrences lose it: what the feature leaves
+  of the body, or the body itself when nothing is left. With `occurrence`
+  (uids from the root) it was machined in that occurrence only, else every
+  occurrence that shows one of them loses it.
+- `amount`: its volume in mm³, of a surface body the area in mm².
+- `preview_removed_shape(index)` returns the material of entry `index`, in
+  the coordinates of the body's component.
+- `removed_material_unknown` (when there are any): bodies the feature
+  changed whose removed material the kernel could not work out, or whose
+  amounts before, after and removed do not agree. The preview's `status`
+  stays as it is.
+
+Without the flag, or when the feature fails, the report has neither key. A
+cancelled preview gives no report. The shapes are the preview's and go with
+it; nothing of them is stored.
+
+Code: `Document::preview_removed_material`
+(`core/model/src/document/removed_material.rs`). An Extrude's or
+Revolve's cut of its own component's bodies removes what each body shares
+with the feature's tool, so that is worked out first, but not for
+a sheet metal body, whose walls may be cut square; else the kernel's
+`removed_material` around the faces that differ, else a cut of the whole
+bodies, each checked by the amounts before, after and removed. With
+`MITCAD_LOG_TIMING` its time is a line on standard error with its parts
+(`Timing removed material: 84.20 ms, Extrude2, 1 bodies: amounts 3.10 ms,
+share of the tool 80.90 ms (gave 1 of 1), …`). Tests:
+`core/model-tests/assembly/src/removed_material_6251_tests.rs`,
+`cli.cut_preview_removed`; the view that draws it red:
+[app/COMMANDS.md](../../../../app/COMMANDS.md#what-a-cuts-preview-marks-red).

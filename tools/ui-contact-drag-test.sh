@@ -32,10 +32,10 @@ FILE=$WORK/drag.mitcad
 trap 'ui_cleanup; rm -rf "$WORK"' EXIT
 RECT='r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}'
 
-# Plate (O1): F1, F2 (Body1); Crank (O2): F3, F4 (Body2); Rack (O3): F5, F6
-# (Body3); Wall (O4): F7, F8 (Body4); Back (O5): F9, F10 (Body5); StopA
-# (O6): F11, F12 (Body6); StopB (O7): F13, F14 (Body7); Joint1 F15, Joint2
-# F16, MotionLink1 F17.
+# Each body named after its component (mitcad#5791): Plate (O1): F1, F2;
+# Crank (O2): F3, F4; Rack (O3): F5, F6; Wall (O4): F7, F8; Back (O5): F9,
+# F10; StopA (O6): F11, F12; StopB (O7): F13, F14; Joint1 F15, Joint2 F16,
+# MotionLink1 F17.
 sed "s/RECT/$RECT/g" > "$WORK/model.json" << 'EOF'
 [
   {"cmd": "create_component", "name": "Plate"},
@@ -98,8 +98,8 @@ sed "s/RECT/$RECT/g" > "$WORK/model.json" << 'EOF'
     "coupling": {"type": "rack_pinion", "radius": 10}},
   {"cmd": "add_contact_set", "name": "Gears", "occurrences": ["Crank:1", "StopA:1", "StopB:1"]},
   {"cmd": "add_contact_set", "name": "Ends", "occurrences": ["Rack:1", "Wall:1", "Back:1"], "suppressed": true},
-  {"expect": {"occurrence": "Crank:1", "body": "Body2", "center": [29, 30, 12.5], "tolerance": 1e-6}},
-  {"expect": {"occurrence": "Rack:1", "body": "Body3", "center": [20, 4, 12.5], "tolerance": 1e-6}}
+  {"expect": {"occurrence": "Crank:1", "body": "Crank", "center": [29, 30, 12.5], "tolerance": 1e-6}},
+  {"expect": {"occurrence": "Rack:1", "body": "Rack", "center": [20, 4, 12.5], "tolerance": 1e-6}}
 ]
 EOF
 "$CLI" run "$WORK/model.json" --save "$FILE" > "$WORK/cli.log" 2>&1 || { cat "$WORK/cli.log"; ui_fail "mitcad-cli"; }
@@ -111,8 +111,8 @@ check() {
   echo "ok   $1"
 }
 
-AT_START='{"expect": {"occurrence": "Crank:1", "body": "Body2", "center": [29, 30, 12.5], "tolerance": 1e-6}},
-   {"expect": {"occurrence": "Rack:1", "body": "Body3", "center": [20, 4, 12.5], "tolerance": 1e-6}}'
+AT_START='{"expect": {"occurrence": "Crank:1", "body": "Crank", "center": [29, 30, 12.5], "tolerance": 1e-6}},
+   {"expect": {"occurrence": "Rack:1", "body": "Rack", "center": [20, 4, 12.5], "tolerance": 1e-6}}'
 
 # unfold "Root/<folder>": opens a browser folder whose rows are out of sight.
 unfold() {

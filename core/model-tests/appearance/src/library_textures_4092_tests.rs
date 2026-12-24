@@ -6,8 +6,9 @@
 //! The file keeps a set only while the design uses its look
 //! (mitcad#5142, GitHub mitcad/Mitcad#1699): a body back to Default, a
 //! face's appearance taken away or a component's changed leave it out,
-//! with its images; a material or an expression that names the look keeps
-//! it; the open design keeps every set, so an undo shows the texture again.
+//! with its images; a body that shows its material's look (mitcad#6411) or
+//! an expression that names the look keeps it; the open design keeps every
+//! set, so an undo shows the texture again.
 
 use serde_json::{Value, json};
 
@@ -464,16 +465,18 @@ fn a_face_or_a_component_that_stops_using_a_look_leaves_its_set_out() {
 }
 
 #[test]
-fn a_look_a_material_or_an_expression_names_keeps_its_set() {
+fn a_look_a_body_shows_or_an_expression_names_keeps_its_set() {
     let mut doc = block();
     embed(&mut doc, "wood_walnut", walnut_set());
     embed(&mut doc, "wood_oak", oak_set());
-    // Made of the library's oak, whose appearance is the oak look, but
-    // painted red by hand: the material still names the look.
+    // Made of the library's oak, whose appearance is the oak look: used
+    // while the block shows it, not once it is painted red by hand
+    // (mitcad#6411).
     command(
         &mut doc,
         json!({"cmd": "set_body_material", "uid": "F2.b0", "material": "wood_oak"}),
     );
+    assert_eq!(kept_sets(&doc.to_json()), ["wood_oak"]);
     command(
         &mut doc,
         json!({"cmd": "set_body_appearance", "uid": "F2.b0", "appearance": "paint_red"}),
@@ -493,9 +496,9 @@ fn a_look_a_material_or_an_expression_names_keeps_its_set() {
     assert_eq!(b["appearance"], "paint_red");
     assert_eq!(b["face_appearances"][0]["appearance"], "paint_white");
     let saved = doc.to_json();
-    assert_eq!(kept_sets(&saved), ["wood_oak", "wood_walnut"]);
+    assert_eq!(kept_sets(&saved), ["wood_walnut"]);
     let loaded = round_trips(&saved);
-    assert_eq!(loaded.library_looks().len(), 2);
+    assert_eq!(loaded.library_looks().len(), 1);
 
     // A text parameter that names the look by its name keeps it too.
     command(
@@ -512,10 +515,10 @@ fn a_look_a_material_or_an_expression_names_keeps_its_set() {
         "wood_walnut"
     );
     let saved = doc.to_json();
-    assert_eq!(kept_sets(&saved), ["wood_oak", "wood_walnut"]);
+    assert_eq!(kept_sets(&saved), ["wood_walnut"]);
     round_trips(&saved);
 
-    // Another material: oak's set goes.
+    // Another material changes nothing of that.
     command(
         &mut doc,
         json!({"cmd": "set_body_material", "uid": "F2.b0", "material": "pla"}),

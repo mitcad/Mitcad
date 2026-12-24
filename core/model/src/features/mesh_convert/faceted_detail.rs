@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 //! The agents' detail of an invalid faceted solid (mitcad#3476): what the
 //! geometry kernel's checker finds, by face (`<feature>:import(<n>)` is
-//! the boundary's face `n`), and the measures of those faces in their
-//! planes, so that the first point where the boundary goes wrong can be
+//! the `n`th face of the solids built, `BoundaryBody::solid_faces`), and
+//! the measures of those faces in their planes, so that the first point where the boundary goes wrong can be
 //! told from a refusal's log without another run. A person reads the
 //! message in words only (`docs/ui-conventions.md`, "What a message
 //! says").
@@ -69,9 +69,10 @@ fn segment_gap(s: [[f64; 2]; 2], t: [[f64; 2]; 2]) -> f64 {
         .min(to(t[1], s[0], s[1]))
 }
 
-/// A face's measures in its plane.
-fn describe(b: &BoundaryBody, f: usize) -> String {
-    let Some(face) = b.faces.get(f) else {
+/// The measures in its plane of the solids' face `f`, `order` the
+/// boundary's faces in the solids' order.
+fn describe(b: &BoundaryBody, order: &[usize], f: usize) -> String {
+    let Some(face) = order.get(f).and_then(|&i| b.faces.get(i)) else {
         return format!("face {f}: not in the boundary");
     };
     let Some(BoundarySurface::Plane {
@@ -203,6 +204,7 @@ pub(super) fn invalid_faces<K: Kernel>(
         .filter(|f| f.severity == "invalid")
         .collect();
     invalid.sort_by_key(|f| f.detail.is_empty());
+    let found = invalid.len();
     for finding in invalid.into_iter().take(FINDINGS) {
         let mut these = Vec::new();
         for name in finding.faces.iter().chain(&finding.edges) {
@@ -225,10 +227,17 @@ pub(super) fn invalid_faces<K: Kernel>(
     if said.is_empty() {
         return String::new();
     }
+    // (How many of how many, where not all are said.)
+    let of = if found > said.len() {
+        format!("{}/{found}: ", said.len())
+    } else {
+        String::new()
+    };
+    let order = boundary.solid_faces();
     let measured: Vec<String> = faces
         .iter()
         .take(FACES)
-        .map(|&f| describe(boundary, f))
+        .map(|&f| describe(boundary, &order, f))
         .collect();
-    format!("check: {}; {}", said.join("; "), measured.join("; "))
+    format!("check: {of}{}; {}", said.join("; "), measured.join("; "))
 }

@@ -57,3 +57,8 @@ mod taper_thread_copies_5546_tests;
 // The mirrored and patterned copies of a cosmetic taper pipe thread over
 // the whole face are listed with its span on their cones (mitcad#5554).
 mod taper_thread_whole_copies_5554_tests;
+// Holes of a sketch's points started on a picked face or plane
+// (mitcad#6134).
+mod hole_start_object_6134_tests;
+// ISO 7-1's parallel internal pipe thread Rp (mitcad#6297).
+mod parallel_pipe_thread_6297_tests;

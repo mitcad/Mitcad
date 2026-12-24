@@ -341,3 +341,114 @@ mod tests {
         assert_eq!(progress.memory_lows(), 2);
     }
 }
+
+// The import's highest memory and the phase it was in (mitcad#5976).
+
+/// The highest resident memory an import's guard measured and the phase
+/// its trace had named last when it measured it (mitcad#5976): a run under
+/// a memory limit says at its end which phase held the most (`mitcad-ffi`
+/// traces it), between the trace's phase lines too, as the guard measures
+/// every [`MEMORY_POLL`].
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct PeakMemory {
+    /// The phase the trace named last ("Package.f3z: try 1 starts").
+    phase: String,
+    /// The highest resident memory measured, in bytes (0: none yet).
+    pub resident: u64,
+    /// That measurement as the trace says it ("9.5 GiB of 20.0 GiB (…)").
+    pub text: String,
+    /// Its share of the tightest limit.
+    pub share: f64,
+    /// The phase it was measured in.
+    pub during: String,
+    /// The trace's clock when it was measured, in seconds.
+    pub at: f64,
+}
+
+impl PeakMemory {
+    /// None measured yet.
+    pub const fn new() -> Self {
+        Self {
+            phase: String::new(),
+            resident: 0,
+            text: String::new(),
+            share: 0.0,
+            during: String::new(),
+            at: 0.0,
+        }
+    }
+
+    /// The phase the next measurements are in (`design: phase`).
+    pub fn enter(&mut self, phase: String) {
+        self.phase = phase;
+    }
+
+    /// A measurement: kept when it is the highest so far, with the phase
+    /// it was in.
+    pub fn note(&mut self, resident: u64, text: &str, share: f64, at: f64) {
+        if resident > self.resident {
+            self.resident = resident;
+            self.text = text.to_owned();
+            self.share = share;
+            self.during = self.phase.clone();
+            self.at = at;
+        }
+    }
+}
+
+/// A size in MiB, or in GiB from 1 GiB on, as the traces write memory.
+pub fn memory_size(bytes: u64) -> String {
+    let mib = bytes as f64 / f64::from(1u32 << 20);
+    if mib < 1024.0 {
+        format!("{mib:.0} MiB")
+    } else {
+        format!("{:.1} GiB", mib / 1024.0)
+    }
+}
+
+/// The process's peak resident memory in bytes (`VmHWM` of
+/// `/proc/self/status`, Linux); None where the text has none.
+pub fn peak_resident_from_status(status: &str) -> Option<u64> {
+    let line = status.lines().find(|l| l.starts_with("VmHWM:"))?;
+    let kib: u64 = line
+        .trim_start_matches("VmHWM:")
+        .split_whitespace()
+        .next()?
+        .parse()
+        .ok()?;
+    Some(kib.saturating_mul(1024))
+}
+
+#[cfg(test)]
+mod peak_tests {
+    use super::*;
+
+    /// The highest measurement is kept with the phase it was in; a lower
+    /// one later, in another phase, changes nothing.
+    #[test]
+    fn the_highest_measurement_keeps_its_phase() {
+        let mut peak = PeakMemory::new();
+        assert_eq!(peak, PeakMemory::default(), "nothing measured");
+        peak.note(1 << 30, "1.0 GiB of 20.0 GiB (limit)", 0.05, 1.0);
+        assert_eq!(peak.during, "", "before the first phase");
+        peak.enter("Package.f3z: the file read".to_owned());
+        peak.note(3 << 30, "3.0 GiB of 20.0 GiB (limit)", 0.15, 12.5);
+        peak.enter("Package.f3z: try 1 starts".to_owned());
+        peak.note(2 << 30, "2.0 GiB of 20.0 GiB (limit)", 0.1, 40.0);
+        assert_eq!(peak.resident, 3 << 30);
+        assert_eq!(peak.during, "Package.f3z: the file read");
+        assert_eq!(peak.text, "3.0 GiB of 20.0 GiB (limit)");
+        assert_eq!((peak.share, peak.at), (0.15, 12.5));
+        assert_eq!(memory_size(peak.resident), "3.0 GiB");
+        assert_eq!(memory_size(512 << 20), "512 MiB");
+    }
+
+    #[test]
+    fn the_process_peak_is_read_from_its_status() {
+        let status =
+            "Name:\tmitcad-cli\nVmPeak:\t 9000000 kB\nVmHWM:\t 2097152 kB\nVmRSS:\t 1024 kB\n";
+        assert_eq!(peak_resident_from_status(status), Some(2u64 << 30));
+        assert_eq!(peak_resident_from_status("VmRSS: 1 kB\n"), None);
+        assert_eq!(peak_resident_from_status("VmHWM: many kB\n"), None);
+    }
+}

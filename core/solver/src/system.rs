@@ -1982,9 +1982,10 @@ impl System {
                     len += self.xy(w[1]).sub(self.xy(w[0])).norm();
                 }
                 let w = (0.1 * len / (hi - lo)).powi(2).max(1e-6);
-                // Inside the spline's own range.
-                let (a, b) = range.unwrap_or((lo, hi));
-                (w, Some((a.max(lo), b.min(hi).max(a.max(lo)))))
+                // Inside the spline's own range without one; a range given
+                // past an end reaches along the straight run on there (a
+                // sharp offset's corner, mitcad#5533).
+                (w, Some(range.unwrap_or((lo, hi))))
             }
         };
         Ok(match range {

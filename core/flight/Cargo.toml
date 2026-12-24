@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: MIT
+[package]
+name = "mitcad-flight"
+description = "Test flight of a model aircraft (mitcad#6077): a rigid body with six degrees of freedom, air forces summed over strips with a lagging downwash, trim, modes and a flight session"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lib]
+name = "mitcad_flight"
+
+# Below the model, beside the finite element solver: no OCCT, no kernel, no
+# model types, no threads. The aircraft comes in as plain data.
+[dependencies]
+mitcad-vec3 = { path = "../vec3" }
+# The sections' data and the air (mitcad#6074), the solved aircraft
+# (mitcad#6073) and the propeller's curves (mitcad#6074).
+mitcad-aero = { path = "../aero" }
+mitcad-airfoil = { path = "../airfoil" }
+mitcad-propeller = { path = "../propeller" }

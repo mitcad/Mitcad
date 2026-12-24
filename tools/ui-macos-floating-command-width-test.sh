@@ -16,9 +16,9 @@ if [ "$#" != 3 ]; then
 fi
 ui_init "$1" "$3"
 UI_TIMEOUT=180
-mkdir -p "$MITCAD_SETTINGS_DIR/nocodo.fi"
-printf '[appearance]\ntextSize=200\niconSize=200\n' > "$MITCAD_SETTINGS_DIR/nocodo.fi/Mitcad.ini"
-MITCAD_TEST_INPUT=$here/ui-scripts/floating-command-width.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+mkdir -p "$MITCAD_SETTINGS_DIR/mitcad.org"
+printf '[appearance]\ntextSize=200\niconSize=200\n' > "$MITCAD_SETTINGS_DIR/mitcad.org/Mitcad.ini"
+MITCAD_TEST_INPUT=$here/ui-scripts/floating-command-width.mitcad-ui \
   ui_run_app floating-command-width --ui=qt --no-recovery --no-mcp --chrome=floating
 ui_expect_log '^TestDriver: done' 'the card at 200 %, the palette whole in it'
 ui_expect_no_log 'TestDriver: FAIL' 'no failed Command card assertion'

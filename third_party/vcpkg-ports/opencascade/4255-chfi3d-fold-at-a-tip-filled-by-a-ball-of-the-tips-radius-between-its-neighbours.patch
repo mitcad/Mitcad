@@ -1,0 +1,554 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Fillets: a rounding whose contact line folds at a rib's tip tighter than
+the ball closes the tip with a ball of the tip's own radius rolling between
+the roundings of the rib's foot (mitcad#4255).
+
+The case: a ring (bore 11.25, its floor z = 0) with a rib on its bore
+wall, a tip cylinder of radius 0.5 about (0, 11.25), its foot rounded on
+both sides with 0.5; the floor's edge round the bore (a closed tangent
+chain: the bore's arcs, the foot roundings' arcs and the tip's arc)
+rounded with 2. Along each foot rounding the ball makes a torus (its
+centre circle 2.5 about the foot's axis, 2 above the floor); the two tori
+touch the floor and each other at A = (0, 13.0692, 0). The tip's arc is
+tighter than the ball: the contact line on the floor folds there, and
+patches 2228 and 4995 walk the tip as a twisted piece between the pieces
+along the foot roundings, cut back on the floor to A where their traces
+cross. OCCT's reprocessing filled it (GeomFill_ConstrainedFilling) and
+ended the pieces beside it on straight lines of their parameters from A to
+the tip's arc. The design of the report closes the tip otherwise: every
+section of its piece over the tip is an arc of radius 0.5 whose centre
+lies 1.5 from both tori's centre circles, a ball of the tip's radius
+rolling between the two tori, from A (where they touch, its section a
+point) up to the tip's circle 2 above the floor (where the ball is the tip
+cylinder's own section), and the tori end on its contact lines. The
+filling lay up to 0.056 from it, the volume the rounding takes 63.331
+where the design's is 63.351.
+
+- PerformSetOfKGen, a twisted piece cut back on one side to the point
+  where its neighbours' traces cross: ChFi3d_TipBall first, then 4867's
+  pivot's fan, else the filling as before. ChFi3d_TipBall: where both
+  neighbours are tori (their own surfaces, or walked surfaces on a torus
+  within the tolerance, GeomConvert_SurfToAnaSurf), the piece's contact on
+  the other face runs round a cylinder tighter than the ball (a circle of
+  it), a ball of the cylinder's radius on its axis there touches both tori
+  where the contact ends (inside both tubes, or outside both), and the
+  tori touch each other at the sharp point: the ball's centres solved
+  between the tori (each on a plane square to the line from the first
+  centre, over the sharp point, to the last, on the cylinder's axis;
+  Newton's method from the top down), its contacts on the tori, each
+  section the arc of the cylinder's radius between them, the surface
+  interpolated through 17 by 41 of their points (u along the contact on
+  the cylinder as the arcs' angle runs, v from side 1 to side 2) and
+  checked against the exact points between them. The neighbours end on its
+  contact lines (SurfData::LastSection, as for the fan). Where any of this
+  does not hold nothing changes; the trace (MITCAD_TRACE_FILLET_WALK) says
+  why.
+- ChFi3d_JointCurveRange (mitcad#4460's range of a piece's end curve
+  between its two end points): a point at an end of a bounded curve is
+  taken there when the projection onto the curve misses it. The contact
+  line of the tip's ball ends in a corner of the piece before it, and the
+  projection found no point there: that piece's end fell back to a
+  straight line of its parameters.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 4255.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
+index 7e0d8284..f8058406 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
+@@ -5073,12 +5073,31 @@ bool ChFi3d_JointCurveRange(occ::handle<Geom_Curve>& C,
+ {
+   const auto paramOf = [&](const gp_Pnt& P, double& U) {
+     GeomAPI_ProjectPointOnCurve aProj(P, C);
+-    if (aProj.NbPoints() == 0 || aProj.LowerDistance() > 100. * tol3d)
++    double                      aBest  = 100. * tol3d;
++    bool                        aFound = false;
++    if (aProj.NbPoints() > 0 && aProj.LowerDistance() <= aBest)
+     {
+-      return false;
++      U      = aProj.LowerDistanceParameter();
++      aBest  = aProj.LowerDistance();
++      aFound = true;
+     }
+-    U = aProj.LowerDistanceParameter();
+-    return true;
++    // (Or an end of a bounded curve, where the projection's search misses
++    // a point lying at the end: the contact line of a tip's ball ending in
++    // a corner of the piece beside it, ChFi3d_TipBall, mitcad#4255.)
++    if (!C->IsPeriodic())
++    {
++      for (const double aE : {C->FirstParameter(), C->LastParameter()})
++      {
++        const double aD = C->Value(aE).Distance(P);
++        if (aD < aBest && (!aFound || aD < 0.5 * aBest))
++        {
++          U      = aE;
++          aBest  = aD;
++          aFound = true;
++        }
++      }
++    }
++    return aFound;
+   };
+   if (C.IsNull() || !paramOf(P1, U1) || !paramOf(P2, U2))
+   {
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+index 0f2f8040..52a8c3d1 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+@@ -140,6 +140,8 @@
+ #include <ElSLib.hxx>
+ #include <GeomAPI_IntCS.hxx>
+ #include <GeomAPI_PointsToBSpline.hxx>
++#include <GeomAPI_PointsToBSplineSurface.hxx>
++#include <GeomConvert_SurfToAnaSurf.hxx>
+ #include <Geom2dAPI_PointsToBSpline.hxx>
+ #include <GeomAPI_IntSS.hxx>
+ #include <GeomLProp_SLProps.hxx>
+@@ -31256,6 +31258,400 @@ static occ::handle<Geom_BSplineSurface> ChFi3d_PivotFan(const occ::handle<Geom_S
+   }
+ }
+ 
++//=======================================================================
++// function : ChFi3d_TipBall
++// purpose  : The surface of a twisted piece whose contact on one face is
++//            cut back to the point W where its neighbours' traces there
++//            cross, where its contact on the other face runs round a
++//            cylinder tighter than the ball (mitcad#4255: a rib's tip of
++//            radius 0.5 standing on a floor whose edge is rounded with 2).
++//            The neighbours are tori (the rounding along the rib's foot
++//            roundings) that touch each other in W. The piece is the
++//            rounding of the crease between them with the tip's own
++//            radius rho: a ball of radius rho rolling between the two
++//            tori, inside both tubes (its centre R - rho from both
++//            tori's centre circles; outside both, R + rho, where the
++//            rounding is concave), from W, where the tori touch and its
++//            section is a point, up to the circle A, the contact on the
++//            cylinder, where the ball is the cylinder's own section and
++//            touches the tori where A meets them. Its sections are arcs
++//            of radius rho; the neighbours end on its contact lines on
++//            them, not on straight lines of their parameters. (The file
++//            of the case closes the tip so: every section of its patch
++//            is an arc of 0.5 whose centre lies 1.5 from both tori's
++//            centre circles.) The ball's centre at each section is solved
++//            on the plane square to the line from its first centre (over
++//            W) to its last (on the cylinder's axis); the surface is
++//            interpolated through its sections' points (17 by 41) and
++//            checked against the exact points between them. u runs over
++//            A's parameters (thePCA, made [0, 1]) as the arcs' angle does
++//            along A, v from side 1 to side 2 (W on side 1 when
++//            theWOnS1). Null when any of this does not hold (the filling
++//            or the pivot's fan is kept).
++//=======================================================================
++
++static occ::handle<Geom_BSplineSurface> ChFi3d_TipBall(const occ::handle<Geom_Surface>&      thePrev,
++                                                       const occ::handle<Geom_Surface>&      theNext,
++                                                       const occ::handle<Adaptor3d_Surface>& theFaceA,
++                                                       const occ::handle<Geom2d_Curve>&      thePCA,
++                                                       const gp_Pnt&                         theW,
++                                                       const bool                            theWOnS1,
++                                                       const double                          theTol)
++{
++  const auto refuse = [](const char* theWhy) {
++    if (ChFi3d_TracingWalkOnSpine())
++    {
++      std::fprintf(stderr, "fillet walk: no tip's ball: %s\n", theWhy);
++    }
++    return occ::handle<Geom_BSplineSurface>();
++  };
++  if (thePrev.IsNull() || theNext.IsNull() || theFaceA.IsNull() || thePCA.IsNull())
++  {
++    return refuse("no neighbours or contact");
++  }
++  if (theFaceA->GetType() != GeomAbs_Cylinder)
++  {
++    return refuse("the contact's face is not a cylinder");
++  }
++  // A neighbour's torus: its own surface, or the torus its walked surface
++  // lies on within the tolerance (a rolling ball along a circular arc
++  // between a plane and a cylinder square to it).
++  const auto asTorus = [&](const occ::handle<Geom_Surface>& theS, gp_Torus& theT) {
++    GeomAdaptor_Surface anAd(theS);
++    if (anAd.GetType() == GeomAbs_Torus)
++    {
++      theT = anAd.Torus();
++      return true;
++    }
++    if (anAd.GetType() != GeomAbs_BSplineSurface && anAd.GetType() != GeomAbs_BezierSurface)
++    {
++      return false;
++    }
++    try
++    {
++      OCC_CATCH_SIGNALS
++      GeomConvert_SurfToAnaSurf aConv(theS);
++      aConv.SetConvType(GeomConvert_Target);
++      aConv.SetTarget(GeomAbs_Torus);
++      const occ::handle<Geom_ToroidalSurface> aT =
++        occ::down_cast<Geom_ToroidalSurface>(aConv.ConvertToAnalytical(theTol));
++      if (aT.IsNull() || aConv.Gap() > theTol)
++      {
++        return false;
++      }
++      theT = aT->Torus();
++      return true;
++    }
++    catch (Standard_Failure const&)
++    {
++      return false;
++    }
++  };
++  // The tori's centre circles (the ball's centres along the neighbours) and
++  // their tubes' radius.
++  gp_Torus aTor[2];
++  if (!asTorus(thePrev, aTor[0]) || !asTorus(theNext, aTor[1]))
++  {
++    return refuse("the neighbours are not tori");
++  }
++  const double   R[2]    = {aTor[0].MinorRadius(), aTor[1].MinorRadius()};
++  // The point of a centre circle nearest to P; false on its axis.
++  const auto nearestOnCircle = [&](const int theK, const gp_Pnt& theP, gp_Pnt& theQ) {
++    const gp_Ax3& anAx = aTor[theK].Position();
++    const gp_XYZ  aO   = anAx.Location().XYZ();
++    const gp_XYZ  aN   = anAx.Direction().XYZ();
++    gp_XYZ        aV   = theP.XYZ() - aO;
++    aV -= aN * aV.Dot(aN);
++    const double aL = aV.Modulus();
++    if (aL <= gp::Resolution())
++    {
++      return false;
++    }
++    theQ.SetXYZ(aO + aV * (aTor[theK].MajorRadius() / aL));
++    return true;
++  };
++  const auto distToCircle = [&](const int theK, const gp_Pnt& theP, gp_Vec& theGrad) {
++    gp_Pnt aQ;
++    if (!nearestOnCircle(theK, theP, aQ))
++    {
++      theGrad = gp_Vec();
++      return -1.;
++    }
++    const gp_Vec aD(aQ, theP);
++    const double aL = aD.Magnitude();
++    theGrad         = aL > gp::Resolution() ? aD / aL : gp_Vec();
++    return aL;
++  };
++  // The ball's contact on torus K for a centre C: on the ray from the
++  // centre circle through C, R from the circle.
++  const auto contactOn = [&](const int theK, const gp_Pnt& theC, gp_Pnt& theP) {
++    gp_Pnt aQ;
++    if (!nearestOnCircle(theK, theC, aQ))
++    {
++      return false;
++    }
++    const gp_Vec aD(aQ, theC);
++    const double aL = aD.Magnitude();
++    if (aL <= gp::Resolution())
++    {
++      return false;
++    }
++    theP = aQ.Translated(aD * (R[theK] / aL));
++    return true;
++  };
++  // The contact A on the cylinder (thePCA's parameters [0, 1]): a circle of
++  // the cylinder, tighter than the ball.
++  const gp_Cylinder aCyl = theFaceA->Cylinder();
++  const double      rho  = aCyl.Radius();
++  if (!(rho < std::min(R[0], R[1]) - theTol))
++  {
++    return refuse("the cylinder is not tighter than the ball");
++  }
++  const double aF = thePCA->FirstParameter();
++  const double aL = thePCA->LastParameter();
++  if (!(aL - aF > Precision::PConfusion()))
++  {
++    return refuse("an empty contact");
++  }
++  const auto pointOfA = [&](const double theU) {
++    const gp_Pnt2d aUV = thePCA->Value(aF + (aL - aF) * theU);
++    return theFaceA->Value(aUV.X(), aUV.Y());
++  };
++  const gp_Lin aAxis(aCyl.Axis());
++  const gp_Dir aAxD   = aAxis.Direction();
++  const gp_Pnt aA0    = pointOfA(0.);
++  const gp_Pnt aA1    = pointOfA(1.);
++  const double aH     = gp_Vec(aAxis.Location(), aA0).Dot(gp_Vec(aAxD));
++  const gp_Pnt aC1    = aAxis.Location().Translated(gp_Vec(aAxD) * aH);
++  const double aGeoTol = 10. * theTol;
++  // The ball inside both tubes or outside both, touching each torus where A
++  // meets it.
++  gp_Vec aG;
++  const double aD0 = distToCircle(0, aC1, aG);
++  const double aD1 = distToCircle(1, aC1, aG);
++  double       aDelta[2];
++  if (std::abs(aD0 - (R[0] - rho)) <= aGeoTol && std::abs(aD1 - (R[1] - rho)) <= aGeoTol)
++  {
++    aDelta[0] = R[0] - rho;
++    aDelta[1] = R[1] - rho;
++  }
++  else if (std::abs(aD0 - (R[0] + rho)) <= aGeoTol && std::abs(aD1 - (R[1] + rho)) <= aGeoTol)
++  {
++    aDelta[0] = R[0] + rho;
++    aDelta[1] = R[1] + rho;
++  }
++  else
++  {
++    if (ChFi3d_TracingWalkOnSpine())
++    {
++      std::fprintf(stderr,
++                   "fillet walk: tip's ball centre (%.6f %.6f %.6f) %.6f and %.6f from the tori's centre "
++                   "circles, radii %.6f %.6f, rho %.6f\n",
++                   aC1.X(), aC1.Y(), aC1.Z(), aD0, aD1, R[0], R[1], rho);
++    }
++    return refuse("a ball of the cylinder's radius on its axis does not touch both tori");
++  }
++  gp_Pnt aTop[2];
++  if (!contactOn(0, aC1, aTop[0]) || !contactOn(1, aC1, aTop[1]) || aTop[0].Distance(aA0) > aGeoTol
++      || aTop[1].Distance(aA1) > aGeoTol)
++  {
++    return refuse("the ball on the cylinder's axis does not touch the tori at the contact's ends");
++  }
++  // W on both tori; the first centre over it.
++  gp_Pnt aQW;
++  if (!nearestOnCircle(0, theW, aQW) || std::abs(aQW.Distance(theW) - R[0]) > aGeoTol)
++  {
++    return refuse("the sharp point is not on the torus before");
++  }
++  const gp_Pnt aC0(aQW.XYZ() + (theW.XYZ() - aQW.XYZ()) * (aDelta[0] / aQW.Distance(theW)));
++  if (std::abs(distToCircle(1, aC0, aG) - aDelta[1]) > aGeoTol
++      || std::abs(distToCircle(1, theW, aG) - R[1]) > aGeoTol)
++  {
++    return refuse("the tori do not touch each other at the sharp point");
++  }
++  if (aC0.Distance(aC1) <= 10. * aGeoTol)
++  {
++    return refuse("the ball's first and last centres coincide");
++  }
++  // The arcs' plane at the top and the angle along A (each u of the grid,
++  // and the ones between, as a fraction of the top arc's angle).
++  const gp_Vec aR0(aC1, aTop[0]), aR1(aC1, aTop[1]);
++  gp_Vec       aNTop = aR0.Crossed(aR1);
++  if (aNTop.Magnitude() <= 1.e-6 * rho * rho)
++  {
++    return refuse("the contact's ends opposite or together on the cylinder");
++  }
++  aNTop.Normalize();
++  const double aPhiTop = aR0.Angle(aR1);
++  const int    aNbU    = 17, aNbV = 41;
++  const int    aFineU  = 2 * aNbU - 1, aFineV = 2 * aNbV - 1;
++  std::vector<double> aT(aFineU);
++  for (int i = 0; i < aFineU; i++)
++  {
++    const double u  = double(i) / (aFineU - 1);
++    const gp_Vec aV(aC1, pointOfA(u));
++    if (std::abs(aV.Magnitude() - rho) > aGeoTol || std::abs(aV.Dot(gp_Vec(aAxD))) > aGeoTol)
++    {
++      return refuse("the contact is not the cylinder's circle");
++    }
++    const double aAng = std::atan2(aV.Dot(aNTop.Crossed(aR0)) / rho, aV.Dot(aR0) / rho);
++    aT[i]             = aAng / aPhiTop;
++    if (aT[i] < -1.e-4 || aT[i] > 1. + 1.e-4 || (i > 0 && aT[i] <= aT[i - 1]))
++    {
++      if (ChFi3d_TracingWalkOnSpine())
++      {
++        const gp_Pnt aP = pointOfA(u);
++        std::fprintf(stderr,
++                     "fillet walk: tip's contact at u %.4f (%.6f %.6f %.6f): %.6f of the arc's angle %.6f "
++                     "(before %.6f); ends (%.6f %.6f %.6f) (%.6f %.6f %.6f), range %.6f %.6f\n",
++                     u, aP.X(), aP.Y(), aP.Z(), aT[i], aPhiTop, i > 0 ? aT[i - 1] : 0., aA0.X(), aA0.Y(),
++                     aA0.Z(), aA1.X(), aA1.Y(), aA1.Z(), aF, aL);
++      }
++      return refuse("the contact does not run along the arc between the tori");
++    }
++  }
++  aT.front() = 0.;
++  aT.back()  = 1.;
++  // The ball's centres, from the top down (s from 1 to 0 on the line from
++  // the first centre to the last), each on its plane by Newton's method
++  // from the ones before.
++  const gp_Vec aLine(aC0, aC1);
++  const gp_Dir aDir(aLine);
++  const gp_Ax3 aFrame(aC0, aDir);
++  const gp_Vec aE1(aFrame.XDirection()), aE2(aFrame.YDirection());
++  std::vector<gp_Pnt> aCentre(aFineV), aCon0(aFineV), aCon1(aFineV);
++  aCentre[aFineV - 1] = aC1;
++  aCentre[0]          = aC0;
++  for (int j = aFineV - 2; j >= 1; j--)
++  {
++    const double s     = double(j) / (aFineV - 1);
++    const gp_Pnt aBase = aC0.Translated(aLine * s);
++    gp_Pnt       aC    = aCentre[j + 1];
++    if (j + 2 < aFineV)
++    {
++      aC.SetXYZ(2. * aCentre[j + 1].XYZ() - aCentre[j + 2].XYZ());
++    }
++    aC.Translate(gp_Vec(aDir) * -gp_Vec(aBase, aC).Dot(gp_Vec(aDir)));
++    bool aConv = false;
++    for (int it = 0; it < 60 && !aConv; it++)
++    {
++      gp_Vec       aG0, aG1;
++      const double f0 = distToCircle(0, aC, aG0) - aDelta[0];
++      const double f1 = distToCircle(1, aC, aG1) - aDelta[1];
++      const double a  = aG0.Dot(aE1), b = aG0.Dot(aE2), c = aG1.Dot(aE1), d = aG1.Dot(aE2);
++      const double aDet = a * d - b * c;
++      if (std::abs(aDet) <= 1.e-14)
++      {
++        break;
++      }
++      const double x = (f0 * d - b * f1) / aDet;
++      const double y = (a * f1 - c * f0) / aDet;
++      aC.Translate(aE1 * -x + aE2 * -y);
++      aConv = std::abs(x) + std::abs(y) <= 1.e-12 && std::abs(f0) + std::abs(f1) <= 1.e-11;
++    }
++    gp_Vec aG0, aG1;
++    if (!aConv || std::abs(distToCircle(0, aC, aG0) - aDelta[0]) > 1.e-9
++        || std::abs(distToCircle(1, aC, aG1) - aDelta[1]) > 1.e-9
++        || aC.Distance(aCentre[j + 1]) > 0.5 * aLine.Magnitude())
++    {
++      return refuse("the ball's centre not found between the tori");
++    }
++    aCentre[j] = aC;
++  }
++  for (int j = 0; j < aFineV; j++)
++  {
++    if (j == 0)
++    {
++      aCon0[j] = theW;
++      aCon1[j] = theW;
++    }
++    else if (!contactOn(0, aCentre[j], aCon0[j]) || !contactOn(1, aCentre[j], aCon1[j]))
++    {
++      return refuse("the ball's contacts not found");
++    }
++  }
++  if (aCon0[aFineV - 1].Distance(aA0) > aGeoTol || aCon1[aFineV - 1].Distance(aA1) > aGeoTol)
++  {
++    return refuse("the ball's last contacts are not the contact's ends");
++  }
++  // A point of the section j at the fraction t of its arc.
++  const auto sectionPoint = [&](const int theJ, const double theT) {
++    const gp_Vec aS0(aCentre[theJ], aCon0[theJ]), aS1(aCentre[theJ], aCon1[theJ]);
++    gp_Vec       aN = aS0.Crossed(aS1);
++    if (aN.Magnitude() <= 1.e-12 * rho * rho)
++    {
++      return gp_Pnt(0.5 * (aCon0[theJ].XYZ() + aCon1[theJ].XYZ()));
++    }
++    aN.Normalize();
++    const double aPhi = aS0.Angle(aS1);
++    return aCentre[theJ].Translated(aS0 * std::cos(theT * aPhi) + aN.Crossed(aS0) * std::sin(theT * aPhi));
++  };
++  // The arcs turn the same way all along (the short way round, as on the
++  // cylinder).
++  for (int j = 1; j < aFineV; j++)
++  {
++    const gp_Vec aN = gp_Vec(aCentre[j], aCon0[j]).Crossed(gp_Vec(aCentre[j], aCon1[j]));
++    if (aN.Magnitude() > 1.e-9 && aN.Dot(aNTop) <= 0.)
++    {
++      return refuse("the ball's sections turn over between the tori");
++    }
++  }
++  // The grid (v from side 1 to side 2) and its surface.
++  const auto gridV = [&](const int theJ) { return theWOnS1 ? theJ : aFineV - 1 - theJ; };
++  NCollection_Array2<gp_Pnt> aPnts(1, aNbU, 1, aNbV);
++  for (int i = 1; i <= aNbU; i++)
++  {
++    for (int j = 1; j <= aNbV; j++)
++    {
++      aPnts(i, j) = sectionPoint(gridV(2 * (j - 1)), aT[2 * (i - 1)]);
++    }
++  }
++  occ::handle<Geom_BSplineSurface> aSurf;
++  try
++  {
++    OCC_CATCH_SIGNALS
++    GeomAPI_PointsToBSplineSurface aFit;
++    aFit.Interpolate(aPnts, Approx_IsoParametric);
++    if (!aFit.IsDone())
++    {
++      return refuse("its surface not interpolated");
++    }
++    const occ::handle<Geom_BSplineSurface>& aS = aFit.Surface();
++    NCollection_Array1<double>              aUK(aS->UKnots()), aVK(aS->VKnots());
++    BSplCLib::Reparametrize(0., 1., aUK);
++    BSplCLib::Reparametrize(0., 1., aVK);
++    aSurf = occ::down_cast<Geom_BSplineSurface>(aS->Copy());
++    aSurf->SetUKnots(aUK);
++    aSurf->SetVKnots(aVK);
++  }
++  catch (Standard_Failure const&)
++  {
++    return refuse("its surface not interpolated");
++  }
++  // Checked against the exact points, on the grid and between.
++  double aWorst = 0.;
++  for (int i = 0; i < aFineU; i++)
++  {
++    for (int j = 0; j < aFineV; j++)
++    {
++      const double u = double(i) / (aFineU - 1), v = double(j) / (aFineV - 1);
++      aWorst         = std::max(aWorst, aSurf->Value(u, v).Distance(sectionPoint(gridV(j), aT[i])));
++    }
++  }
++  if (ChFi3d_TracingWalkOnSpine())
++  {
++    std::fprintf(stderr,
++                 "fillet walk: tip's ball of radius %.6f between the tori from (%.6f %.6f %.6f), its "
++                 "surface %.3g from the exact points\n",
++                 rho, theW.X(), theW.Y(), theW.Z(), aWorst);
++  }
++  if (aWorst > theTol)
++  {
++    return refuse("its surface off the exact points");
++  }
++  return aSurf;
++}
++
+ //=================================================================================================
+ 
+ void ChFi3d_Builder::PerformSetOfKGen(occ::handle<ChFiDS_Stripe>& Stripe, const bool Simul)
+@@ -31756,20 +32152,34 @@ void ChFi3d_Builder::PerformSetOfKGen(occ::handle<ChFiDS_Stripe>& Stripe, const
+           aPCA = occ::down_cast<Geom2d_Curve>(aPCA->Copy());
+           ChFi3d_ReparamPcurv(0., 1., aPCA);
+         }
+-        aFan = ChFi3d_PivotFan(sprev,
+-                               snext,
+-                               pointuon1 ? occ::handle<Adaptor3d_Surface>(S2) : occ::handle<Adaptor3d_Surface>(S1),
+-                               aPCA,
+-                               (pointuon1 ? S1 : S2)->Value(aSharpUV.X(), aSharpUV.Y()),
+-                               pointuon1,
+-                               10. * tolapp3d);
++        // (First the ball of a tip's radius between two tori, ChFi3d_TipBall,
++        // mitcad#4255: its contact lines are the sections the neighbours end
++        // on, as the fan's are.)
++        aFan = ChFi3d_TipBall(sprev,
++                              snext,
++                              pointuon1 ? occ::handle<Adaptor3d_Surface>(S2) : occ::handle<Adaptor3d_Surface>(S1),
++                              aPCA,
++                              (pointuon1 ? S1 : S2)->Value(aSharpUV.X(), aSharpUV.Y()),
++                              pointuon1,
++                              tolapp3d);
++        const bool aTipBall = !aFan.IsNull();
++        if (!aTipBall)
++        {
++          aFan = ChFi3d_PivotFan(sprev,
++                                 snext,
++                                 pointuon1 ? occ::handle<Adaptor3d_Surface>(S2) : occ::handle<Adaptor3d_Surface>(S1),
++                                 aPCA,
++                                 (pointuon1 ? S1 : S2)->Value(aSharpUV.X(), aSharpUV.Y()),
++                                 pointuon1,
++                                 10. * tolapp3d);
++        }
+         if (ChFi3d_TracingWalkOnSpine())
+         {
+           std::fprintf(stderr,
+                        "fillet walk: twisted piece %d, sharp on side %d: %s\n",
+                        i,
+                        pointuon1 ? 1 : 2,
+-                       aFan.IsNull() ? "filled" : "the pivot's fan");
++                       aTipBall ? "the tip's ball" : (aFan.IsNull() ? "filled" : "the pivot's fan"));
+         }
+       }
+       GeomFill_ConstrainedFilling fil(11, 20);

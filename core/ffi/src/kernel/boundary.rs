@@ -13,13 +13,12 @@ use mitcad_asm::brep::{
 };
 use mitcad_asm::convert::ConvertedBody;
 use mitcad_model::KernelError;
-use mitcad_model::boundary::{BoundaryBody, BoundaryCurve, BoundaryReport, BoundarySurface};
+use mitcad_model::boundary::{
+    BOUNDARY_TOLERANCE, BoundaryBody, BoundaryCurve, BoundaryReport, BoundarySurface,
+};
 
 use super::Shape;
 use crate::brep_import::{Source, to_ffi};
-
-/// The tolerance of the vertices and edges given to the builder (mm).
-const TOLERANCE: f64 = 1e-4;
 
 fn curve(c: &BoundaryCurve) -> Curve {
     match c {
@@ -158,7 +157,7 @@ fn neutral(b: &BoundaryBody) -> Body {
             .iter()
             .map(|p| Vertex {
                 point: *p,
-                tolerance: TOLERANCE,
+                tolerance: BOUNDARY_TOLERANCE,
             })
             .collect(),
         curves: b.curves.iter().map(curve).collect(),
@@ -170,7 +169,7 @@ fn neutral(b: &BoundaryBody) -> Body {
                 curve: e.curve,
                 t: e.range,
                 vertices: e.vertices,
-                tolerance: TOLERANCE,
+                tolerance: BOUNDARY_TOLERANCE,
             })
             .collect(),
         faces: b

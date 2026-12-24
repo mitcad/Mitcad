@@ -26,7 +26,6 @@ mkdir -p "$ROOT/build"
 WORK=$(mktemp -d "$ROOT/build/ui-cam-adaptive-ramp.XXXXXX")
 trap 'ui_cleanup; rm -rf -- "${WORK:?}"' EXIT
 export MITCAD_TEST_WORK=$WORK
-export MITCAD_TEST_STEP_MS=100
 export MITCAD_TEST_INPUT=$here/ui-scripts/cam-adaptive-ramp.mitcad-ui
 export MITCAD_CAM_LIBRARY_DIR=$WORK/cam-library
 "$CLI" run "$here/cli/tests/cam_auto_bottom.json" --save "$WORK/plate.mitcad" > "$WORK/cli.log" 2>&1 ||
@@ -42,5 +41,5 @@ for _ in $(seq 1 1000); do
 done
 kill -0 "$UI_RUNNER" 2> /dev/null && { ui_fail "CAM adaptive ramp driver timed out"; exit 1; }
 wait "$UI_RUNNER" || { cat "$UI_LOG" >&2; exit 1; }
-ui_expect_log 'TestDriver: done' "the Ramp section, Both Ways kept, an older helix radius saved as its diameter"
-ui_finish "UI CAM adaptive ramp: Adaptive Clearing's Ramp section and Both Ways, an older helix radius saved as the equal diameter, Rest Machining unchanged"
+ui_expect_log 'TestDriver: done' "the Ramp section, Both Ways and Predrill Positions kept, an older helix radius saved as its diameter"
+ui_finish "UI CAM adaptive ramp: Adaptive Clearing's Ramp section, Both Ways and Predrill Positions, an older helix radius saved as the equal diameter, Rest Machining unchanged"

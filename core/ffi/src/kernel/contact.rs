@@ -15,5 +15,9 @@ pub mod ffi {
         /// One per body: 0 apart, 1 touching or overlapping, 2 the tool's
         /// inside in the body.
         fn tool_contacts(tool: &Shape, bodies: &ShapeList) -> Result<Vec<u8>>;
+
+        /// Whether the bodies come within `distance` mm of each other
+        /// (mitcad#6061).
+        fn touch_within(a: &Shape, b: &Shape, distance: f64) -> Result<bool>;
     }
 }

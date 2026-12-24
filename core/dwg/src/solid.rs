@@ -100,15 +100,19 @@ pub fn dxf_mask_byte(b: u8) -> u8 {
 /// line in a group 1, a line of more than 255 characters continued in
 /// groups 3, each piece ended and begun away from a space (a DXF reader
 /// drops a value's trailing spaces); the characters masked
-/// ([`dxf_mask_byte`]). Empty lines are left out.
+/// ([`dxf_mask_byte`]) and a `^` among them (a masked `A`) written as
+/// DXF's `^ `. Empty lines are left out.
 pub fn dxf_lines(text: &[u8]) -> Vec<(i32, String)> {
     let mut out = Vec::new();
-    for line in text.split(|&b| b == b'\n') {
-        let line: Vec<char> = line
-            .iter()
-            .filter(|&&b| b != b'\r')
-            .map(|&b| char::from(dxf_mask_byte(b)))
-            .collect();
+    for bytes in text.split(|&b| b == b'\n') {
+        let mut line: Vec<char> = Vec::with_capacity(bytes.len());
+        for &b in bytes.iter().filter(|&&b| b != b'\r') {
+            let c = char::from(dxf_mask_byte(b));
+            line.push(c);
+            if c == '^' {
+                line.push(' ');
+            }
+        }
         let mut rest = &line[..];
         let mut code = 1;
         while !rest.is_empty() {
@@ -126,7 +130,10 @@ pub fn dxf_lines(text: &[u8]) -> Vec<(i32, String)> {
 
 /// The text form (unmasked) from DXF's groups (the inverse of
 /// [`dxf_lines`]): each group 1 a line, the groups 3 after it its
-/// continuation; other groups are passed over. None without a group 1.
+/// continuation, DXF's `^ ` a `^`; other groups are passed over. A space
+/// left after a `^` would lengthen a name whose length the text gives
+/// before it (`3 ASM`), and a modeller stops on that. None without a
+/// group 1.
 pub fn from_dxf_lines<'a>(groups: impl IntoIterator<Item = (i32, &'a str)>) -> Option<Vec<u8>> {
     let mut text = Vec::new();
     let mut lines = 0usize;
@@ -141,7 +148,7 @@ pub fn from_dxf_lines<'a>(groups: impl IntoIterator<Item = (i32, &'a str)>) -> O
             3 if lines > 0 => {}
             _ => continue,
         }
-        for c in value.chars() {
+        for c in value.replace("^ ", "^").chars() {
             let b = u8::try_from(u32::from(c)).unwrap_or(b'?');
             text.push(dxf_mask_byte(b));
         }
@@ -179,6 +186,25 @@ mod tests {
         let back = from_dxf_lines(groups.iter().map(|(c, v)| (*c, v.as_str()))).unwrap();
         assert_eq!(back, text.as_bytes());
         assert_eq!(from_dxf_lines([(70, "1")]), None);
+    }
+
+    /// A masked `A` is a `^`, which DXF writes as `^ `: the text's own
+    /// spaces after it, and an `A` that ends a line (its space dropped by
+    /// a DXF reader), come back as they were.
+    #[test]
+    fn a_masked_a_is_dxf_s_caret() {
+        let text = b"3 ASM A B\n1 A\n";
+        let groups = dxf_lines(text);
+        assert!(groups[0].1.contains("^ "), "{groups:?}");
+        assert_eq!(groups[0].1.matches('^').count(), 2);
+        let back =
+            |g: &[(i32, String)]| from_dxf_lines(g.iter().map(|(c, v)| (*c, v.as_str()))).unwrap();
+        assert_eq!(back(&groups), text);
+        let trimmed: Vec<(i32, String)> = groups
+            .iter()
+            .map(|(c, v)| (*c, v.trim_end().to_string()))
+            .collect();
+        assert_eq!(back(&trimmed), text);
     }
 
     #[cfg(feature = "solids")]

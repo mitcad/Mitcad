@@ -110,6 +110,9 @@ pub struct EffectivePrint {
     pub slicer: BTreeMap<String, BTreeMap<String, (String, PrintFrom)>>,
     /// The printer profile's raw blocks by slicer id.
     pub raw: BTreeMap<String, BTreeMap<String, Value>>,
+    /// The body's Infill Zones (mitcad#6068): over the infill density where
+    /// they are.
+    pub infill_zones: Option<super::EffectiveZones>,
 }
 
 impl EffectivePrint {
@@ -953,6 +956,9 @@ impl<K: Kernel> Document<K> {
         let levels = self.print_levels(target);
         let root = PropertyOwner::Component(ComponentUid::ROOT);
         let mut out = EffectivePrint::default();
+        if let PrintTarget::Body(body, _) = target {
+            out.infill_zones = self.effective_infill_zones(*body);
+        }
         for kind in ProfileKind::ALL {
             let set = kind.set();
             for owner in &levels {
@@ -1253,7 +1259,7 @@ impl<K: Kernel> Document<K> {
                 }
             }
         }
-        json!({
+        let mut out = json!({
             "levels": self
                 .print_levels(target)
                 .into_iter()
@@ -1270,7 +1276,18 @@ impl<K: Kernel> Document<K> {
                 "values": filament_values,
             },
             "slicer": slicer,
-        })
+        });
+        // The body's Infill Zones, when it has any (mitcad#6068), with the
+        // infill's mean density.
+        if let Some(zones) = &effective.infill_zones {
+            out["infill_zones"] = zones.to_json();
+            if let Some(print_keys::Value::Percent(own) | print_keys::Value::Number(own)) =
+                effective.value("fill_density")
+            {
+                out["infill_zones"]["mean"] = json!(zones.mean(own));
+            }
+        }
+        out
     }
 
     /// The `build_volume` query: the design's printer (the root's

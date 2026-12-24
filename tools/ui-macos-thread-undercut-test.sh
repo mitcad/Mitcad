@@ -20,7 +20,7 @@ UI_TIMEOUT=240
 export MITCAD_TEST_WORK=$UI_OUT/files
 mkdir -p "$MITCAD_TEST_WORK"
 "$cli" run "$here/ui-scripts/thread-undercut.json" --save "$MITCAD_TEST_WORK/thread-undercut.mitcad" || exit 1
-MITCAD_TEST_INPUT=$here/ui-scripts/thread-undercut.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$here/ui-scripts/thread-undercut.mitcad-ui \
   ui_run_app thread-undercut --ui=qt --no-recovery --no-mcp --open "$MITCAD_TEST_WORK/thread-undercut.mitcad"
 ui_expect_log '^TestDriver: done' 'a typed undercut width stays when the size changes'
 ui_expect_no_log 'TestDriver: FAIL' 'no failed assertion'

@@ -243,10 +243,41 @@ fn cut_scope_hidden_second_occurrence_invalidates_cache_and_disables_shared_defi
 }
 
 #[test]
-fn cut_scope_missing_exclusion_fails_and_repaired_definition_recovers() {
+fn cut_scope_missing_exclusion_leaves_nothing_alone() {
+    // mitcad#6250: a component and a body excluded at an occurrence the
+    // design does not have. The cut works, also saved and reopened, and
+    // the exclusion may be corrected.
     let mut f = fixture();
     let correct = f.cut.clone();
-    f.cut["cut_scope"]["targets"]["excluded"][0]["occurrence"] = json!("O999");
+    f.cut["cut_scope"]["targets"] = json!({"type":"automatic",
+        "excluded":[{"component":"C2","occurrence":"O999"}],
+        "excluded_bodies":[{"component":"C9","occurrence":"O2/O999","body":f.bodies[0]}]});
+    let uid = f
+        .doc
+        .add_feature(&cut_definition(&f.cut), None)
+        .unwrap()
+        .uid;
+    assert_eq!(f.doc.status(uid), Some(&FeatureStatus::Ok));
+    assert!(f.bodies.iter().all(|b| is_cut(&f.doc, *b)));
+    let saved = f.doc.to_json();
+    let mut reopened = Document::from_json(&saved, MockKernel::default()).unwrap();
+    reopened.recompute();
+    assert_eq!(reopened.status(uid), Some(&FeatureStatus::Ok));
+    assert!(f.bodies.iter().all(|b| is_cut(&reopened, *b)));
+    reopened
+        .edit_feature(uid, &cut_definition(&correct))
+        .unwrap();
+    assert_eq!(reopened.status(uid), Some(&FeatureStatus::Ok));
+    assert!(!is_cut(&reopened, f.bodies[1]));
+}
+
+#[test]
+fn cut_scope_missing_inclusion_fails_and_repaired_definition_recovers() {
+    let mut f = fixture();
+    let correct = f.cut.clone();
+    f.cut["cut_scope"]["targets"] = json!({"type":"explicit",
+        "included":[{"component":"C1","occurrence":"O1"},
+                    {"component":"C2","occurrence":"O999"}]});
     let uid = f
         .doc
         .add_feature(&cut_definition(&f.cut), None)
@@ -1280,13 +1311,36 @@ fn failed_row(
     (row.reason.clone().unwrap(), error)
 }
 
+/// The feature's failure of a failed preview as a person reads it
+/// (mitcad#5967): `expected`, in words without ids; its detail, which
+/// agents read, is returned.
+fn shown_failure(report: &mitcad_model::PreviewReport, expected: &str) -> String {
+    use mitcad_model::notice::user_text_leaks;
+    let failure = report
+        .status
+        .failure()
+        .unwrap_or_else(|| panic!("the cut fails: {:?}", report.status));
+    assert_eq!(failure.message, expected);
+    assert_eq!(user_text_leaks(&failure.message), None, "{failure:?}");
+    assert!(!names_an_id(&failure.message), "{failure:?}");
+    assert!(
+        !failure.detail.is_empty(),
+        "the detail names the ids: {failure:?}"
+    );
+    failure.detail.clone()
+}
+
 /// mitcad#5911: the reasons under the Affected components rows of a stale
 /// scope say what is wrong in words (the row names the component above
-/// it); the feature's error, which agents read, still names the ids.
+/// it). mitcad#5967: so does the feature's failure, which the timeline, the
+/// Browser and the panel show; its detail, which agents read, still names
+/// the ids.
 #[test]
 fn stale_scope_rows_give_their_reasons_without_ids() {
     use mitcad_model::features::extrude_scope::{
-        SCOPE_BODY_GONE, SCOPE_OWN_ELSEWHERE, SCOPE_PLACE_GONE,
+        SCOPE_BODY_GONE, SCOPE_BODY_GONE_FAILURE, SCOPE_NOT_PLACED_FAILURE, SCOPE_NOT_PLACED_HERE,
+        SCOPE_OWN_ELSEWHERE, SCOPE_OWN_ELSEWHERE_FAILURE, SCOPE_PLACE_GONE,
+        SCOPE_PLACE_GONE_FAILURE,
     };
     use mitcad_model::notice::user_text_leaks;
     let plain = |reason: &str, expected: &str| {
@@ -1305,6 +1359,8 @@ fn stale_scope_rows_give_their_reasons_without_ids() {
         error.contains("O1") && error.contains("C3"),
         "the agents' error names the occurrence and component: {error}"
     );
+    let detail = shown_failure(&report, SCOPE_PLACE_GONE_FAILURE);
+    assert_eq!(detail, "occurrence O1 no longer places component C3");
 
     // The own component included at another occurrence than the cut's.
     let mut f = shared_fixture();
@@ -1319,6 +1375,11 @@ fn stale_scope_rows_give_their_reasons_without_ids() {
         error.contains("C1") && error.contains("O1") && error.contains("own definition"),
         "{error}"
     );
+    let detail = shown_failure(&report, SCOPE_OWN_ELSEWHERE_FAILURE);
+    assert_eq!(
+        detail,
+        "component C1 is cut in its own definition; include it at the context occurrence O1"
+    );
 
     // An excluded body that is in another component (B's, excluded in A).
     let mut f = fixture();
@@ -1331,5 +1392,56 @@ fn stale_scope_rows_give_their_reasons_without_ids() {
     assert!(
         error.contains(&stray.to_string()) && error.contains("C1"),
         "{error}"
+    );
+    let detail = shown_failure(&report, SCOPE_BODY_GONE_FAILURE);
+    assert_eq!(
+        detail,
+        format!("excluded body {stray} is no longer in component C1")
+    );
+
+    // A target at an occurrence the design has but that is not placed at
+    // the cut's point of the timeline: a Pattern at Points copy of Part
+    // whose pattern is suppressed.
+    let mut doc = Document::new(MockKernel::default());
+    let (part, source) = doc
+        .create_component(Some("Part"), Transform::IDENTITY, true)
+        .unwrap();
+    box_body(&mut doc);
+    doc.activate_component(ComponentUid::ROOT).unwrap();
+    let pattern = doc
+        .add_feature(
+            &def(json!({"type":"pattern_at_points",
+                "objects":{"type":"components","occurrences":[source.to_string()]},
+                "targets":[{"point":{"point":[50.0, 0.0, 0.0]}}]})),
+            None,
+        )
+        .unwrap()
+        .uid;
+    let copy = doc
+        .instances()
+        .iter()
+        .map(|instance| instance.path[0])
+        .find(|uid| *uid != source)
+        .expect("the pattern places a copy of Part");
+    doc.set_suppressed(pattern, true).unwrap();
+    assert!(doc.assembly().occurrence(copy).is_some());
+    let sketch = doc.add_sketch(SketchPlane::Xy).unwrap().uid;
+    let region = doc
+        .add_rectangle(sketch, [2.0, 2.0], &num(4.0), &num(4.0))
+        .unwrap()
+        .region;
+    let cut = json!({"type":"extrude",
+        "profiles":[{"sketch":sketch,"region":region}], "extent":{"type":"distance","distance":60},
+        "operation":"cut", "cut_scope":{"context":{"component":"C0","occurrence":""},
+            "targets":{"type":"explicit",
+                "included":[{"component":part.to_string(), "occurrence":copy.to_string()}]}}});
+    let report = doc.preview_add(&cut_definition(&cut), None).unwrap();
+    let (reason, error) = failed_row(&report, part, &copy.to_string());
+    plain(&reason, SCOPE_NOT_PLACED_HERE);
+    assert!(error.contains(&copy.to_string()), "{error}");
+    let detail = shown_failure(&report, SCOPE_NOT_PLACED_FAILURE);
+    assert_eq!(
+        detail,
+        format!("occurrence {copy} is unavailable at this timeline position")
     );
 }

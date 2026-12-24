@@ -330,6 +330,10 @@ pub const QUERY_EXAMPLES: &[(&str, &str)] = &[
     ),
     ("build_end_caps", r#"{"query": "build_end_caps"}"#),
     (
+        "build_clashes",
+        r#"{"query": "build_clashes", "components": ["C12"]}"#,
+    ),
+    (
         "explode_view",
         r#"{"query": "explode_view", "name": "Explode1", "time": 1.5}"#,
     ),
@@ -427,6 +431,10 @@ pub const QUERY_EXAMPLES: &[(&str, &str)] = &[
         r#"{"query": "cam_setup_sheet", "setup": 1, "design": "Bracket"}"#,
     ),
     (
+        "cam_setup_sheet_labels",
+        r#"{"query": "cam_setup_sheet_labels"}"#,
+    ),
+    (
         "cam_hole_plan",
         r#"{"query": "cam_hole_plan", "setup": 1, "min": 3, "max": 12}"#,
     ),
@@ -491,6 +499,103 @@ pub const QUERY_EXAMPLES: &[(&str, &str)] = &[
     (
         "build_mount_shaft_preview",
         r#"{"query": "build_mount_shaft_preview", "component": "Rod", "shaft": {"body": "F4.b0", "face": "F4:side0"}, "point": [20, 203, 1]}"#,
+    ),
+    (
+        "surface_type_analysis",
+        r#"{"query": "surface_type_analysis", "bodies": ["F2.b0"], "triangles": false}"#,
+    ),
+    (
+        "order_list",
+        r#"{"query": "order_list", "supplier": "wurth", "region": "FI"}"#,
+    ),
+    ("simulation_studies", r#"{"query": "simulation_studies"}"#),
+    (
+        "simulation_check",
+        r#"{"query": "simulation_check", "study": "Bracket"}"#,
+    ),
+    (
+        "simulation_results",
+        r#"{"query": "simulation_results", "study": "Bracket", "load_case": "Service", "at": [100, 5, 10]}"#,
+    ),
+    (
+        "simulation_field",
+        r#"{"query": "simulation_field", "study": "Bracket", "load_case": "Service", "quantity": "von_mises", "scale": 0}"#,
+    ),
+    (
+        "simulation_mesh",
+        r#"{"query": "simulation_mesh", "study": "Bracket", "worst": 10}"#,
+    ),
+    (
+        "simulation_mesh_body",
+        r#"{"query": "simulation_mesh_body", "body": "Body1", "mesh": {"max_size": 5}}"#,
+    ),
+    (
+        "simulation_topology_shape",
+        r#"{"query": "simulation_topology_shape", "study": "Bracket", "threshold": 0.5}"#,
+    ),
+    (
+        "simulation_print",
+        r#"{"query": "simulation_print", "study": "PrintStrength1"}"#,
+    ),
+    (
+        "simulation_blade",
+        r#"{"query": "simulation_blade", "study": "Propeller1"}"#,
+    ),
+    (
+        "simulation_airflow_estimate",
+        r#"{"query": "simulation_airflow_estimate", "study": "Airflow1"}"#,
+    ),
+    (
+        "simulation_flow_lines",
+        r#"{"query": "simulation_flow_lines", "study": "Airflow1", "count": 40}"#,
+    ),
+    (
+        "simulation_vortices",
+        r#"{"query": "simulation_vortices", "study": "Airflow1", "strength": 1}"#,
+    ),
+    (
+        "simulation_impeller",
+        r#"{"query": "simulation_impeller", "study": "Pump1"}"#,
+    ),
+    (
+        "simulation_surfaces",
+        r#"{"query": "simulation_surfaces", "study": "Aerodynamics1"}"#,
+    ),
+    (
+        "simulation_flight",
+        r#"{"query": "simulation_flight", "study": "Aerodynamics1", "seconds": 20, "every": 0.5, "controls": [{"t": 0, "elevator": 0}, {"t": 2, "elevator": 0.3}, {"t": 3, "elevator": 0}]}"#,
+    ),
+    (
+        "simulation_flight_modes",
+        r#"{"query": "simulation_flight_modes", "study": "Aerodynamics1"}"#,
+    ),
+    (
+        "simulation_air_forces",
+        r#"{"query": "simulation_air_forces", "study": "Aerodynamics1", "speed": 10, "angle": 4, "sideslip": 0, "controls": {"Elevator": -3}}"#,
+    ),
+    (
+        "simulation_parameters",
+        r#"{"query": "simulation_parameters", "study": "Propeller1"}"#,
+    ),
+    (
+        "simulation_comparison",
+        r#"{"query": "simulation_comparison", "study": "Propeller1"}"#,
+    ),
+    (
+        "simulation_range",
+        r#"{"query": "simulation_range", "study": "Propeller1", "best_by": "efficiency", "goal": "highest"}"#,
+    ),
+    (
+        "simulation_range_estimate",
+        r#"{"query": "simulation_range_estimate", "study": "Propeller1", "parameters": [{"parameter": "Pitch", "first": "120 mm", "last": "180 mm", "steps": 5}]}"#,
+    ),
+    (
+        "simulation_mesh_estimate",
+        r#"{"query": "simulation_mesh_estimate", "study": "Bracket", "mesh": {"max_size": 2}}"#,
+    ),
+    (
+        "simulation_fatigue_curve",
+        r#"{"query": "simulation_fatigue_curve", "study": "Fatigue1"}"#,
     ),
 ];
 

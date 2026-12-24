@@ -152,10 +152,11 @@ capture-model-number unselected '{"query": "bodies", "volumes": true}' 0.volume
 expect-near ${unselected} ${volume}
 
 # The same three checks from the browser's feature rows (mitcad#2376): the
-# Features folder of Preferences › General › Show used sketches under their
-# features lists Block, Hole and Round as feature rows.
+# Features folder of Preferences › Browser and Timeline › Show used
+# sketches under their features lists Block, Hole and Round as feature
+# rows.
 mark
-command tools.preferences.general
+command tools.preferences.browser
 focus-dialog '^Preferences$'
 focus-widget browserConsumeSketches
 key Space

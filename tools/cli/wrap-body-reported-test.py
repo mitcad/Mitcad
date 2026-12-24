@@ -34,6 +34,13 @@ The checks, each by mitcad-cli run on the design:
   panels' volume (within a relative 1e-5), the design's other bodies as
   they were.
 
+The five distances, each between two whole bodies of 440 faces as a person
+measures them, took 133 s of the test's 160 s (mitcad#6055): 22 .. 27 s each,
+the copy opposite the panel, 232 mm away, as long as those that touch it.
+OCCT's extrema classified every vertex of each body in the other's solid;
+now only the vertices in the other's box are (analysis::min_distance,
+geometry/analysis/src/measure.cpp). Each distance's time is printed.
+
 Skipped when the folder or the design is not there.
 
   python3 wrap-body-reported-test.py --cli <mitcad-cli> --work <folder>
@@ -43,6 +50,7 @@ import argparse
 import math
 import os
 import sys
+import time
 
 from reported_designs import check, fail, find_design, load, run
 
@@ -86,6 +94,14 @@ def plane_faces(faces, k, level, sign):
         if abs(f["origin"][k] - level) <= FLAT:
             found.append(f)
     return found
+
+
+def print_measure_times(work, began, count):
+    """When each distance of the run "seams" was answered (seconds from its
+    start, its answer's file written then), so that a slow one shows."""
+    answers = [os.path.join(work, f"seams-query{i or ''}-answer.json") for i in range(count)]
+    print("  the distances answered at "
+          + ", ".join(f"{os.path.getmtime(path) - began:.1f}" for path in answers if os.path.exists(path)) + " s")
 
 
 def main():
@@ -183,8 +199,10 @@ def main():
 
     # The copies next to the panel meet it at its ends.
     measures = [{"query": "measure", "a": {"body": BODY}, "b": {"body": c["uid"]}} for c in copies]
+    began = time.time()
     _, answers = run(options.cli, work, "seams", design, wrapped_steps + [pattern(False)] + patterned,
                      query=measures)
+    print_measure_times(work, began, len(measures))
     distances = sorted(float(m["between"]["distance"]) for m in answers)
     check(distances[0] <= SEAM and distances[1] <= SEAM,
           f"the copies next to the panel are {distances[:2]} mm from it, not touching")

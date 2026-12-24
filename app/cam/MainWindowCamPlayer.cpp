@@ -355,8 +355,23 @@ void MainWindow::playCam(int setup, const QJsonObject& setupJson, const QJsonObj
   }
   if (m_camPlayer == nullptr) {
     m_camPlayer = new CamPlayerDock(this);
+    m_camPlayerWaits = false; // one that waited went with the last dock
     addDockWidget(Qt::BottomDockWidgetArea, m_camPlayer);
-    connect(m_camPlayer.data(), &CamPlayerDock::timeChanged, this, [this](double seconds) { camPlayerAt(seconds); });
+    connect(m_camPlayer.data(), &CamPlayerDock::timeChanged, this, [this](double seconds) {
+      if (!modelHeld()) {
+        camPlayerAt(seconds);
+        return;
+      }
+      // The playback's timer in a job's wait (mitcad#6114): the time shown
+      // by then, once.
+      if (!m_camPlayerWaits) {
+        m_camPlayerWaits = true;
+        whenIdle(m_camPlayer.data(), [this] {
+          m_camPlayerWaits = false;
+          camPlayerAt(m_camPlayer->time());
+        });
+      }
+    });
     connect(m_camPlayer.data(), &CamPlayerDock::stockDetailChanged, this, [this] {
       const CamPlayerDock::StockDetail detail = CamPlayerDock::stockDetail();
       qInfo().noquote() << QStringLiteral("CAM player stock detail: %1")
@@ -391,9 +406,19 @@ void MainWindow::playCam(int setup, const QJsonObject& setupJson, const QJsonObj
     m_camStockToModelTimer = new QTimer(this);
     m_camStockToModelTimer->setSingleShot(true);
     m_camStockToModelTimer->setInterval(30);
-    connect(m_camStockToModelTimer, &QTimer::timeout, this, [this] { camStockToModel(); });
+    connect(m_camStockToModelTimer, &QTimer::timeout, this, [this] {
+      if (modelHeld()) {
+        m_camStockToModelTimer->start(); // after the job (mitcad#6114)
+        return;
+      }
+      camStockToModel();
+      camSectionReading();
+    });
+    // The section (I8).
+    connect(m_camPlayer.data(), &CamPlayerDock::sectionChanged, this, [this] { camSection(); });
     connect(m_viewer, &OcctViewer::pointerMoved, this, [this](const QPointF& position) {
-      if (m_camPlayer == nullptr || !m_camPlayerStock || !m_camPlayer->stockToModel()) {
+      if (m_camPlayer == nullptr || !m_camPlayerStock ||
+          (!m_camPlayer->stockToModel() && !m_camPlayer->section().on)) {
         return;
       }
       m_camStockToModelAt = position;
@@ -417,6 +442,15 @@ void MainWindow::playCam(int setup, const QJsonObject& setupJson, const QJsonObj
   m_camPlayer->setTimeline(timeline, title);
   m_camPlayer->setProblems(problems, !m_camPlayerStock->turning && !m_camPlayerStock->part.empty(),
                            !m_camPlayerStock->fixtures.value(QStringLiteral("fixtures")).toArray().isEmpty());
+  // The section (I8): a milling setup's, within its stock's box, the plane
+  // in its middle.
+  if (!m_camPlayerStock->turning && m_camPlayerStock->grid.valid()) {
+    const cam::StockGrid& g = m_camPlayerStock->grid;
+    m_camPlayer->setSectionRange({g.originX, g.originY, g.bottom},
+                                 {g.originX + g.stepX * (g.nx - 1), g.originY + g.stepY * (g.ny - 1), g.top});
+  }
+  m_camPlayer->showSection(!m_camPlayerStock->turning);
+  camSection();
   if (QWidget* body = m_camPlayer->widget()) {
     body->setFocus(Qt::OtherFocusReason);
   }
@@ -676,6 +710,10 @@ void MainWindow::camPlayerAt(double seconds) {
       m_camPlayer->setRemaining(QString(), {});
     }
   }
+  // The section follows the cut (I8).
+  if (changed && stock.cutShown) {
+    camSection();
+  }
   m_camPlayer->setReadout(cam::readout(timeline, place, tip));
   qDebug().noquote() << cam::playerLog(timeline, place);
   drawCamScene();
@@ -837,7 +875,94 @@ void MainWindow::clearCamPlayer() {
     m_viewer->setCamToolSolid(cam::ToolSolid{}, false);
     m_viewer->setCamTable(cam::TableSolid{});
     m_viewer->setCamFixtures(cam::TableSolid{}, false);
+    m_viewer->setCamSection(std::nullopt, cam::SectionMesh{});
   }
+}
+
+void MainWindow::camSection() {
+  if (m_camPlayer == nullptr || !m_camPlayerStock) {
+    return;
+  }
+  CamPlayerStock& stock = *m_camPlayerStock;
+  const CamPlayerDock::Section chosen = m_camPlayer->section();
+  if (!chosen.on || stock.turning || !stock.grid.valid()) {
+    if (stock.cutShown) {
+      stock.cutShown = false;
+      stock.cut = cam::StockSection{};
+      stock.cutLogged.clear();
+      m_viewer->setCamSection(std::nullopt, cam::SectionMesh{});
+      qDebug().noquote() << QStringLiteral("CAM section: off");
+    }
+    return;
+  }
+  const auto axis = static_cast<cam::SectionAxis>(chosen.axis);
+  stock.cut = cam::stockSection(stock.grid, stock.heights, stock.part, axis, chosen.at);
+  // The side kept: the far one from the usual view (from the front right
+  // above): Y's back, X's left, Z's below; Flip the other.
+  const std::size_t k = static_cast<std::size_t>(chosen.axis);
+  cam::Point3 normal{0.0, 0.0, 0.0};
+  normal[k] = (axis == cam::SectionAxis::Y ? 1.0 : -1.0) * (chosen.flipped ? -1.0 : 1.0);
+  cam::Point3 point{stock.grid.originX, stock.grid.originY, stock.grid.bottom};
+  point[k] = chosen.at;
+  const cam::Point3 p = stock.frame.toModel(point);
+  const cam::Point3 n = stock.frame.directionToModel(normal);
+  m_viewer->setCamSection(std::pair{p, n}, cam::sectionMesh(stock.cut, stock.frame));
+  stock.cutShown = true;
+  const QString line = cam::sectionLog(stock.cut, chosen.flipped);
+  if (line != stock.cutLogged) {
+    stock.cutLogged = line;
+    qDebug().noquote() << line;
+  }
+}
+
+void MainWindow::camSectionReading() {
+  if (m_camPlayer == nullptr || !m_camPlayerStock || !m_camPlayer->section().on) {
+    return;
+  }
+  CamPlayerStock& stock = *m_camPlayerStock;
+  if (stock.cut.empty()) {
+    m_camPlayer->setSectionReading(tr("the plane misses the stock"));
+    return;
+  }
+  const auto ray = m_viewer->pointerRay(m_camStockToModelAt);
+  if (!ray) {
+    return;
+  }
+  const cam::Point3 origin = stock.frame.toWork({ray->first.X(), ray->first.Y(), ray->first.Z()});
+  const cam::Point3 direction = stock.frame.directionToWork({ray->second.X(), ray->second.Y(), ray->second.Z()});
+  const std::size_t k = static_cast<std::size_t>(stock.cut.axis);
+  std::optional<cam::SectionReading> reading;
+  cam::Point3 at{0.0, 0.0, 0.0};
+  if (std::abs(direction[k]) > 1e-9) {
+    const double t = (stock.cut.at - origin[k]) / direction[k];
+    at = {origin[0] + direction[0] * t, origin[1] + direction[1] * t, origin[2] + direction[2] * t};
+    reading = cam::sectionReading(stock.cut, at);
+  }
+  const auto number = [](double v) { return QString::number(v, 'f', 2); };
+  QString text;
+  if (!reading) {
+    text = tr("point at the cut face");
+  } else if (stock.cut.axis == cam::SectionAxis::Z) {
+    text = reading->inside && reading->width && reading->depth
+               ? tr("Z %1: the material %2 wide in X, %3 in Y")
+                     .arg(number(stock.cut.at), cmd::lengthText(*reading->width, *this),
+                          cmd::lengthText(*reading->depth, *this))
+               : tr("Z %1: no material here").arg(number(stock.cut.at));
+  } else {
+    const QString along = stock.cut.axis == cam::SectionAxis::Y ? QStringLiteral("X") : QStringLiteral("Y");
+    const double s = stock.cut.axis == cam::SectionAxis::Y ? at[0] : at[1];
+    text = tr("%1 %2: stock top Z %3").arg(along, number(s), number(reading->stock));
+    if (reading->part) {
+      const double left = reading->stock - *reading->part;
+      text += tr(", part top Z %1").arg(number(*reading->part));
+      text += left < -stock.cut.tolerance ? tr(" (cut %1 into the part)").arg(cmd::lengthText(-left, *this))
+                                          : tr(" (%1 left)").arg(cmd::lengthText(std::max(left, 0.0), *this));
+    }
+    if (reading->inside && reading->width) {
+      text += tr("; at Z %1 the material is %2 wide").arg(number(at[2]), cmd::lengthText(*reading->width, *this));
+    }
+  }
+  m_camPlayer->setSectionReading(text);
 }
 
 void MainWindow::dropCamSimulation() {

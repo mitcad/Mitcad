@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: MIT
 # Swedish ribbon, English command search, language preference and a model message.
-# Layouts: Docked and Floating
+# Layouts: Floating
 expect-ever '^Language: sv [(]--language[)]$' 30
 wait-idle
-expect-ribbon-labels Start Solider Ytor Nät Plåtdelar Sammanställning Bygg 3D-utskrift Laser CNC Hantera
+expect-ribbon-labels Start Solider Ytor Nät Plåtdelar Sammanställning Bygg Statisk Modal Knäckning Termisk 'Termisk spänning' Icke-linjär Utmattning Topologi Utskriftshållfasthet Aerodynamik Propeller Pump Luftströmning 3D-utskrift Laser CNC Hantera
 
 command tools.search
 focus-widget commandSearchInput

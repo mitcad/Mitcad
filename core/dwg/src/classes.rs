@@ -7,15 +7,20 @@
 //! the layouts it describes and takes the one whose records number the
 //! classes from 500 on, each producing entities or objects.
 
-use crate::bits::BitReader;
+use std::collections::BTreeMap;
+
+use crate::bits::{BitReader, BitWriter, modular_char, modular_short};
 use crate::container::CLASSES_SENTINEL;
+use crate::objects::fixed_type_name;
 use crate::{DwgError, Version};
 
 /// A class.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Class {
     /// The object type of its objects (500 on).
     pub number: u16,
+    /// What a program without the class may do with its objects (DXF 90).
+    pub flags: u16,
     pub app_name: String,
     pub cpp_name: String,
     pub dxf_name: String,
@@ -38,7 +43,7 @@ fn record(
     layout: Layout,
 ) -> Result<Class, DwgError> {
     let number = r.bs()? as u16;
-    r.bs()?;
+    let flags = r.bs()? as u16;
     let mut text = |r: &mut BitReader| -> Result<String, DwgError> {
         match strings {
             Some(s) => s.text16(),
@@ -69,6 +74,7 @@ fn record(
     }
     Ok(Class {
         number,
+        flags,
         app_name,
         cpp_name,
         dxf_name,
@@ -188,19 +194,172 @@ fn read_with(
     Ok(out)
 }
 
+/// A class of the format's own as its drawings record it: the DXF name,
+/// the application that has it, its flags (DXF 90) and the drawing version
+/// and maintenance release it came with.
+struct Known {
+    name: &'static str,
+    app: &'static str,
+    flags: u16,
+    version: (i16, i16),
+}
+
+const fn known(name: &'static str, app: &'static str, flags: u16, version: (i16, i16)) -> Known {
+    Known {
+        name,
+        app,
+        flags,
+        version,
+    }
+}
+
+const DBX: &str = "ObjectDBX Classes";
+const IMAGES: &str = "ISM";
+
+/// The classes of the kinds the writer lays out, as the class records of
+/// the format's own drawings have them (mitcad#6406): the same in every
+/// drawing read of R2004 to R2018 but where [`facts`] says so. The writer
+/// left these fields zero before; no drawing read has a table's or a
+/// multileader's class so.
+const KNOWN: &[Known] = &[
+    known("ACDBDICTIONARYWDFLT", DBX, 0, (22, 42)),
+    known("ACDBPLACEHOLDER", DBX, 0, (22, 42)),
+    known("LAYOUT", DBX, 0, (22, 42)),
+    known("PLOTSETTINGS", DBX, 0, (22, 42)),
+    known("DICTIONARYVAR", DBX, 0, (20, 0)),
+    known("SORTENTSTABLE", DBX, 0, (20, 0)),
+    known("IDBUFFER", DBX, 0, (20, 0)),
+    known("SPATIAL_FILTER", DBX, 0, (20, 0)),
+    known("IMAGE", IMAGES, 2175, (20, 0)),
+    known("IMAGEDEF", IMAGES, 0, (20, 0)),
+    known("IMAGEDEF_REACTOR", IMAGES, 1, (20, 0)),
+    known("RASTERVARIABLES", IMAGES, 0, (20, 0)),
+    known("ACAD_TABLE", DBX, 1025, (25, 20)),
+    known("TABLESTYLE", DBX, 4095, (25, 20)),
+    known("FIELD", DBX, 1152, (25, 20)),
+    known("FIELDLIST", DBX, 1152, (25, 20)),
+    known("SCALE", DBX, 1153, (27, 1)),
+    known("MULTILEADER", "ACDB_MLEADER_CLASS", 1025, (27, 25)),
+    known("MLEADERSTYLE", "ACDB_MLEADERSTYLE_CLASS", 4095, (27, 25)),
+    known("ACDB_MLEADEROBJECTCONTEXTDATA_CLASS", DBX, 1153, (27, 0)),
+    known("ACDB_TEXTOBJECTCONTEXTDATA_CLASS", DBX, 1153, (27, 0)),
+    known("ACDB_MTEXTOBJECTCONTEXTDATA_CLASS", DBX, 1153, (27, 0)),
+    known("ACDB_ALDIMOBJECTCONTEXTDATA_CLASS", DBX, 1153, (27, 0)),
+    known("ACDB_RADIMOBJECTCONTEXTDATA_CLASS", DBX, 1153, (27, 0)),
+    known("ACDB_BLKREFOBJECTCONTEXTDATA_CLASS", DBX, 1153, (27, 0)),
+    known("ACDB_HATCHSCALECONTEXTDATA_CLASS", DBX, 1153, (27, 0)),
+];
+
+/// A kind's class record in a file of `v`: its application, flags and
+/// version; None for a class not of [`KNOWN`]. Two differ by the file's
+/// version: a table style's flags in R2004, and a multileader style's
+/// version, which is that of the file from R2010 on (the multileader's too:
+/// its data changed with the style's; no drawing read has one there).
+fn facts(name: &str, v: Version) -> Option<(&'static str, u16, (i16, i16))> {
+    let k = KNOWN.iter().find(|k| k.name.eq_ignore_ascii_case(name))?;
+    let mut out = (k.app, k.flags, k.version);
+    match k.name {
+        "TABLESTYLE" if v <= Version::R2004 => out.1 = 2047,
+        "MULTILEADER" | "MLEADERSTYLE" => {
+            out.2 = match v {
+                Version::R2010 => (29, 2),
+                Version::R2013 => (31, 125),
+                Version::R2018 => (33, 155),
+                _ => k.version,
+            };
+        }
+        _ => {}
+    }
+    Some(out)
+}
+
+/// An object's type, from its bytes as a file has them (its size first).
+fn type_of(bytes: &[u8], v: Version) -> Option<u16> {
+    let mut p = 0;
+    modular_short(bytes, &mut p).ok()?;
+    if v >= Version::R2010 {
+        modular_char(bytes, &mut p, false).ok()?;
+    }
+    BitReader::at(bytes, v, p * 8, bytes.len() * 8).ot().ok()
+}
+
 /// Writes the classes (the test files) as `read` reads them: R2004 on
 /// with BS versions; R2007 on with a bit size counted from the data and
-/// the names in a string stream.
+/// the names in a string stream. Their versions and object counts are
+/// zero ([`write_counted`] writes them).
 pub fn write(classes: &[Class], v: Version) -> Vec<u8> {
-    use crate::bits::BitWriter;
+    let records: Vec<Record> = classes
+        .iter()
+        .map(|c| Record {
+            app: &c.app_name,
+            flags: c.flags,
+            count: 0,
+            version: (0, 0),
+        })
+        .collect();
+    write_records(classes, &records, v)
+}
+
+/// Writes the classes of a drawing (mitcad#6406): each kind of the
+/// format's own with the application, flags and version its class has in
+/// the format's drawings ([`KNOWN`]), any other as given; from R2004 on
+/// each with the number of its objects among `objects`.
+pub(crate) fn write_counted(
+    classes: &[Class],
+    objects: &BTreeMap<u64, Vec<u8>>,
+    v: Version,
+) -> Vec<u8> {
+    let mut counts: BTreeMap<u16, i32> = BTreeMap::new();
+    for bytes in objects.values() {
+        if let Some(code) = type_of(bytes, v) {
+            *counts.entry(code).or_default() += 1;
+        }
+    }
+    // The objects of a class: by its number, or by the fixed type of a kind
+    // that has one too (a layout, a placeholder), as the format's drawings
+    // count them.
+    let count = |c: &Class| -> i32 {
+        let fixed = (0u16..500)
+            .find(|t| fixed_type_name(*t).is_some_and(|n| n.eq_ignore_ascii_case(&c.dxf_name)));
+        [Some(c.number), fixed]
+            .into_iter()
+            .flatten()
+            .filter_map(|t| counts.get(&t))
+            .sum()
+    };
+    let records: Vec<Record> = classes
+        .iter()
+        .map(|c| {
+            let (app, flags, version) =
+                facts(&c.dxf_name, v).unwrap_or((c.app_name.as_str(), c.flags, (0, 0)));
+            Record {
+                app,
+                flags,
+                count: count(c),
+                version,
+            }
+        })
+        .collect();
+    write_records(classes, &records, v)
+}
+
+/// What a class's record holds beside its number, names and item class.
+struct Record<'a> {
+    app: &'a str,
+    flags: u16,
+    count: i32,
+    version: (i16, i16),
+}
+
+fn write_records(classes: &[Class], records: &[Record], v: Version) -> Vec<u8> {
     let mut w = BitWriter::new(v);
     let mut s = BitWriter::new(v);
     if v >= Version::R2004 {
         w.bs(classes.len() as i16 + 499).rc(0).rc(0).bit(true);
     }
-    for c in classes {
-        w.bs(c.number as i16).bs(0);
-        for name in [&c.app_name, &c.cpp_name, &c.dxf_name] {
+    for (c, r) in classes.iter().zip(records) {
+        w.bs(c.number as i16).bs(r.flags as i16);
+        for name in [r.app, c.cpp_name.as_str(), c.dxf_name.as_str()] {
             if v >= Version::R2007 {
                 s.text16(name);
             } else {
@@ -209,7 +368,7 @@ pub fn write(classes: &[Class], v: Version) -> Vec<u8> {
         }
         w.bit(false).bs(if c.entity { 0x1f2 } else { 0x1f3 });
         if v >= Version::R2004 {
-            w.bl(0).bs(0).bs(0).bl(0).bl(0);
+            w.bl(r.count).bs(r.version.0).bs(r.version.1).bl(0).bl(0);
         }
     }
     let mut body = BitWriter::new(v);
@@ -247,6 +406,123 @@ pub fn write(classes: &[Class], v: Version) -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::fixture::ObjectWriter;
+
+    /// A class record's fields after its names, read as the specification
+    /// lays them out: its flags, item class, object count and version.
+    fn fields(section: &[u8], v: Version, classes: usize) -> Vec<(u16, u16, i32, (i16, i16))> {
+        let mut start = 20;
+        if (matches!(v, Version::R2010 | Version::R2013) && crate::header::maintenance_of(v) > 3)
+            || v >= Version::R2018
+        {
+            start += 4;
+        }
+        let mut r = BitReader::at(section, v, start * 8, section.len() * 8);
+        if v >= Version::R2007 {
+            r.rl().unwrap();
+        }
+        if v >= Version::R2004 {
+            r.bs().unwrap();
+            r.rc().unwrap();
+            r.rc().unwrap();
+            r.bit().unwrap();
+        }
+        (0..classes)
+            .map(|_| {
+                r.bs().unwrap();
+                let flags = r.bs().unwrap() as u16;
+                if v < Version::R2007 {
+                    for _ in 0..3 {
+                        r.text().unwrap();
+                    }
+                }
+                r.bit().unwrap();
+                let item = r.bs().unwrap() as u16;
+                let (mut count, mut version) = (0, (0, 0));
+                if v >= Version::R2004 {
+                    count = r.bl().unwrap();
+                    version = (r.bs().unwrap(), r.bs().unwrap());
+                    r.bl().unwrap();
+                    r.bl().unwrap();
+                }
+                (flags, item, count, version)
+            })
+            .collect()
+    }
+
+    /// A drawing's class records (mitcad#6406): a table's and a
+    /// multileader's as the format's own drawings have them (their
+    /// application, flags and version), a class of another program as
+    /// given, each with the number of its objects from R2004 on.
+    #[test]
+    fn class_records_have_their_flags_versions_and_counts() {
+        let class = |number, dxf: &str, entity| Class {
+            number,
+            flags: 129,
+            app_name: "Another program".into(),
+            cpp_name: format!("AcDb{number}"),
+            dxf_name: dxf.into(),
+            entity,
+        };
+        let classes = [
+            class(500, "ACAD_TABLE", true),
+            class(501, "MULTILEADER", true),
+            class(502, "THING", false),
+            class(503, "LAYOUT", false),
+        ];
+        for v in [
+            Version::R2000,
+            Version::R2004,
+            Version::R2007,
+            Version::R2010,
+            Version::R2013,
+            Version::R2018,
+        ] {
+            let mut objects = BTreeMap::new();
+            for (h, code) in [
+                (0x30, 500),
+                (0x31, 502),
+                (0x32, 502),
+                (0x33, 0x13),
+                (0x34, 0x52),
+            ] {
+                let entity = matches!(code, 500 | 0x13);
+                objects.insert(h, ObjectWriter::new(v, code, h, entity).finish(false));
+            }
+            let section = write_counted(&classes, &objects, v);
+            let counted = |n| if v >= Version::R2004 { n } else { 0 };
+            let version = |x| if v >= Version::R2004 { x } else { (0, 0) };
+            let mleader = match v {
+                Version::R2010 => (29, 2),
+                Version::R2013 => (31, 125),
+                Version::R2018 => (33, 155),
+                _ => (27, 25),
+            };
+            assert_eq!(
+                fields(&section, v, 4),
+                [
+                    (1025, 0x1f2, counted(1), version((25, 20))),
+                    (1025, 0x1f2, 0, version(mleader)),
+                    (129, 0x1f3, counted(2), (0, 0)),
+                    (0, 0x1f3, counted(1), version((22, 42))),
+                ],
+                "{v}"
+            );
+            let back = read(&section, v, crate::header::maintenance_of(v)).unwrap();
+            let apps: Vec<&str> = back.iter().map(|c| c.app_name.as_str()).collect();
+            assert_eq!(
+                apps,
+                [
+                    "ObjectDBX Classes",
+                    "ACDB_MLEADER_CLASS",
+                    "Another program",
+                    "ObjectDBX Classes"
+                ],
+                "{v}"
+            );
+            assert_eq!(back[2], classes[2], "{v}");
+        }
+    }
 
     #[test]
     fn a_section_of_the_sentinel_only_is_corrupt() {

@@ -248,7 +248,8 @@ ui_step "pick the projected line's end"  ui_sketch_click 60 0
 ui_expect_new "Removed constraint horizontal k12: implied by the new coincident k" \
   "the Horizontal the coincident implies is removed"
 ui_expect_new " on p5, p2" "the coincident is added"
-ui_expect_new "Sketch notice: Horizontal removed: implied by the new Coincident." "the hint says so"
+ui_expect_new "Sketch notice: Horizontal removed: implied by the new Coincident." "the message says so"
+ui_expect_new "Status info: Horizontal removed: implied by the new Coincident." "as information (mitcad#6322)"
 expect_dof $((before - 1)) "the corner on the line's end"
 ui_step "end the tool (Esc)"             ui_key Escape
 ui_mark

@@ -31,7 +31,6 @@ mkdir -p "$ROOT/build"
 WORK=$(mktemp -d "$ROOT/build/ui-sketch-midpoint-picks.XXXXXX")
 trap 'ui_cleanup; rm -rf -- "${WORK:?}"' EXIT
 export MITCAD_TEST_WORK=${MITCAD_UI_LOG_DIR:-$WORK}
-export MITCAD_TEST_STEP_MS=100
 export MITCAD_TEST_INPUT=$here/ui-scripts/sketch-midpoint-picks.mitcad-ui
 "$CLI" run "$here/ui-scripts/sketch-midpoint-picks.json" --save "$WORK/midpoint-picks.mitcad" || exit 1
 ui_start_display

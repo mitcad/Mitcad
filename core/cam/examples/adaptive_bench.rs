@@ -307,6 +307,7 @@ fn op(job: &Job, region: Region) -> PocketOp {
             spindle_rpm: 10000.0,
             feed: 1500.0,
             plunge_feed: 300.0,
+            ramp_feed: None,
         },
         entry: Entry::Helix {
             radius: 0.4 * job.tool_diameter,

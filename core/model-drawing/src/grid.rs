@@ -40,6 +40,22 @@ pub fn on_grid(p: P2, origin: P2, step: f64) -> P2 {
     ]
 }
 
+/// The place nearest `p` on the line through it along `d` where the line
+/// crosses a line of a grid of `step` through `origin` (mitcad#6124): the
+/// coordinate that changes most along `d` (x where both change alike) lies
+/// on the grid, the other follows the line. `p` itself where `d` has no
+/// length.
+pub fn slide(p: P2, d: P2, origin: P2, step: f64) -> P2 {
+    let k = usize::from(d[1].abs() > d[0].abs() * (1.0 + 1e-9));
+    if d[k].abs() < 1e-12 {
+        return p;
+    }
+    let mut to = p;
+    to[k] = nearest(p[k], origin[k], step);
+    to[1 - k] += (to[k] - p[k]) * d[1 - k] / d[k];
+    to
+}
+
 /// The drag that takes `place` by about `delta` to the grid point nearest
 /// where `delta` takes it, along the `free` axes only (as dragged along
 /// the others).

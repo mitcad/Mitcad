@@ -35,7 +35,7 @@ mkdir -p "$MITCAD_TEST_WORK"
   "$test_exchange" --write-ipt-design "$MITCAD_TEST_WORK/designed.ipt" >> "$UI_OUT/setup.log" 2>&1 ||
   { cat "$UI_OUT/setup.log" >&2; echo 'FAIL: test_exchange: the test parts' >&2; exit 1; }
 
-MITCAD_TEST_INPUT=$here/ui-scripts/import-into-design.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$here/ui-scripts/import-into-design.mitcad-ui \
   ui_run_app import-into-design --ui=qt --no-recovery --no-mcp --no-native-dialogs \
   --open "$MITCAD_TEST_WORK/assembly.mitcad"
 ui_expect_log '^TestDriver: done' \

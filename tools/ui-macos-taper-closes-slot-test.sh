@@ -18,7 +18,7 @@ UI_TIMEOUT=180
 export MITCAD_TEST_WORK=$UI_OUT/files
 mkdir -p "$MITCAD_TEST_WORK"
 "$cli" run "$here/ui-scripts/taper-closes-slot.json" --save "$MITCAD_TEST_WORK/taper-closes-slot.mitcad" || exit 1
-MITCAD_TEST_INPUT=$here/ui-scripts/taper-closes-slot.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$here/ui-scripts/taper-closes-slot.mitcad-ui \
   ui_run_app taper-closes-slot --ui=qt --no-recovery --no-mcp --open "$MITCAD_TEST_WORK/taper-closes-slot.mitcad"
 ui_expect_log '^TestDriver: done' 'the tapered extrusion closing the slot added, its volume in Properties'
 ui_expect_no_log 'TestDriver: FAIL' 'no failed taper closes slot assertion'

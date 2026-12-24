@@ -47,6 +47,8 @@ mod drawing_book;
 // Construction sets (mitcad#2514).
 mod construction_sets;
 
+// Simulation studies (mitcad#1335, mitcad#2630).
+mod simulation;
 // A planar sketch pasted as a sketch of its own (mitcad#2904).
 mod sketch_paste;
 // Purchased items of a design (mitcad#2913).
@@ -126,6 +128,20 @@ mod drafting_views;
 mod drafting_viewports;
 // Recognize Threads' conversion to cosmetic threads (mitcad#5749).
 mod thread_recognition;
+// Insert Sheet Parts' model command (mitcad#5795).
+mod sheet_parts;
+// Parametric sketches under drawing views (mitcad#5811).
+mod drawing_sketches;
+// Leaders and offsets between a sheet's views (mitcad#5816).
+mod view_links;
+// Mass property overrides (mitcad#5822).
+mod mass_overrides;
+// Flow studies' parameters, kept results and ranges (mitcad#6123).
+mod simulation_kept;
+// A study's mesh made before its solve (mitcad#6149).
+mod simulation_mesh;
+// The Symbol Library (mitcad#6225).
+mod symbols;
 
 /// A family's module: its commands with a schema, in the reference's
 /// order, and its schemas as [`spec`] writes them.
@@ -149,6 +165,7 @@ const FAMILIES: &[Family] = &[
     (explode::COMMANDS, explode::spec),
     (drawing_book::COMMANDS, drawing_book::spec),
     (construction_sets::COMMANDS, construction_sets::spec),
+    (simulation::COMMANDS, simulation::spec),
     (sketch_paste::COMMANDS, sketch_paste::spec),
     (purchased_items::COMMANDS, purchased_items::spec),
     (casework::COMMANDS, casework::spec),
@@ -188,6 +205,13 @@ const FAMILIES: &[Family] = &[
     (drafting_views::COMMANDS, drafting_views::spec),
     (drafting_viewports::COMMANDS, drafting_viewports::spec),
     (thread_recognition::COMMANDS, thread_recognition::spec),
+    (sheet_parts::COMMANDS, sheet_parts::spec),
+    (drawing_sketches::COMMANDS, drawing_sketches::spec),
+    (view_links::COMMANDS, view_links::spec),
+    (mass_overrides::COMMANDS, mass_overrides::spec),
+    (simulation_kept::COMMANDS, simulation_kept::spec),
+    (simulation_mesh::COMMANDS, simulation_mesh::spec),
+    (symbols::COMMANDS, symbols::spec),
 ];
 
 /// The JSON Schema dialect of the schemas.
@@ -338,7 +362,8 @@ fn plate_item(with_count: bool) -> Value {
 
 /// A command's schema as written here: `description`, `properties` (its
 /// fields without `cmd`), `required`, `examples` and, where it has its
-/// own, `restrictions`. The generated API reference reads it too
+/// own, `restrictions` and `oneOf` (fields of which one is given, each as
+/// `{"required": [field]}`). The generated API reference reads it too
 /// (mitcad#2606).
 pub(crate) fn spec(name: &str) -> Option<Value> {
     let plate = || json!({"type": "string", "minLength": 1, "description": "A print plate by its id (plate2) or name"});
@@ -395,11 +420,11 @@ pub(crate) fn spec(name: &str) -> Option<Value> {
             "properties": {
                 "uid": feature_uid("The feature"),
                 "suppressed": {"type": "boolean", "default": true, "description": "true suppresses, false takes the suppression away"},
-                "expression": {"type": "string", "description": "Instead of suppressed: a condition the suppression follows (Holes = 'No'); \"\" removes it"},
+                "expression": {"type": "string", "description": "Instead of suppressed: a condition the suppression follows (Holes == 'No'); \"\" removes it"},
                 "dependents": {"type": "boolean", "default": false, "description": "When suppressing: also suppress the active features that depend on it, in the same undo step; one whose suppression follows a condition is left to it. Not with suppressed false or expression"}
             },
             "required": ["uid"],
-            "examples": [{"cmd": "suppress_feature", "uid": "F3"}, {"cmd": "suppress_feature", "uid": "F3", "suppressed": false}, {"cmd": "suppress_feature", "uid": "F2", "dependents": true}]
+            "examples": [{"cmd": "suppress_feature", "uid": "F3"}, {"cmd": "suppress_feature", "uid": "F3", "expression": "Holes == 'No'"}, {"cmd": "suppress_feature", "uid": "F2", "dependents": true}, {"cmd": "suppress_feature", "uid": "F3", "suppressed": false}]
         }),
         "rename_feature" => json!({
             "description": "Renames a feature.",
@@ -683,7 +708,7 @@ pub fn command_schema(name: &str, vocabulary: &Vocabulary, live: bool) -> Option
     }
     restrictions.push(json!(if live { LIVE } else { HEADLESS }));
     restrictions.push(json!(ARRAY_NOTE));
-    Some(json!({
+    let mut schema = json!({
         "$schema": DIALECT,
         "title": name,
         "description": format!(
@@ -697,7 +722,11 @@ pub fn command_schema(name: &str, vocabulary: &Vocabulary, live: bool) -> Option
         "examples": spec["examples"],
         "x-mitcad-server": if live { "live" } else { "headless" },
         "x-mitcad-restrictions": restrictions
-    }))
+    });
+    if let Some(alternatives) = spec.get("oneOf") {
+        schema["oneOf"] = alternatives.clone();
+    }
+    Some(schema)
 }
 
 #[cfg(test)]
@@ -732,6 +761,20 @@ mod tests {
                         example.get(required.as_str().unwrap()).is_some(),
                         "{name}: an example without {required}"
                     );
+                }
+                // One of the alternatives, where there are some.
+                if let Some(alternatives) = schema["oneOf"].as_array() {
+                    let given = alternatives
+                        .iter()
+                        .filter(|form| {
+                            form["required"]
+                                .as_array()
+                                .unwrap()
+                                .iter()
+                                .all(|field| example.get(field.as_str().unwrap()).is_some())
+                        })
+                        .count();
+                    assert_eq!(given, 1, "{name}: {example}");
                 }
             }
             assert!(

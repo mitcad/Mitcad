@@ -50,19 +50,7 @@ EOF
 "$CLI" run "$WORK/block.json" --save "$FILE" > "$WORK/cli.log" 2>&1 ||
   { cat "$WORK/cli.log"; ui_fail "mitcad-cli"; }
 
-# The sheet's placement, logged as "Drawing sheet view x0,y0 x1,y1 x2,y2":
-# where the sheet points (0, 0), (100, 0) and (0, 100) mm are in the
-# window. sheet_at x y: the screen position of a sheet point (mm).
-sheet_at() {
-  local view
-  view=$(grep -o "Drawing sheet view [-0-9,]* [-0-9,]* [-0-9,]*" "$UI_LOG" | tail -1)
-  [ -n "$view" ] || ui_fail "the app did not log the drawing's sheet"
-  awk -v view="$view" -v x="$1" -v y="$2" -v wx="$X" -v wy="$Y" -v s="$UI_SCALE" 'BEGIN {
-    split(view, part, " "); split(part[4], o, ","); split(part[5], a, ","); split(part[6], b, ",")
-    px = o[1] + (a[1] - o[1]) * x / 100 + (b[1] - o[1]) * y / 100
-    py = o[2] + (a[2] - o[2]) * x / 100 + (b[2] - o[2]) * y / 100
-    printf "%d %d\n", wx + px * s + 0.5, wy + py * s + 0.5 }'
-}
+sheet_at() { ui_sheet_at "$@"; }
 sheet_click() { ui_sync; xdotool mousemove $(sheet_at "$1" "$2") click "${3:-1}"; ui_sync; }
 
 # settled "logged place": waits until the place logged last for it stays
@@ -122,8 +110,14 @@ no_refusal() {
   return 0
 }
 
+# A window high enough for the panel with a selected field's rows under the
+# revision table's Place (mitcad#6259): the application opens 1280 x 800 on
+# any screen, so the window is made higher too.
+UI_SCREEN_HEIGHT=1100
 ui_start_display
 ui_start_app --open "$FILE" --no-native-dialogs
+ui_step "a high window"                    xdotool windowsize "$UI_WINDOW" $((1280 * UI_SCALE)) $((1060 * UI_SCALE))
+eval "$(xdotool getwindowgeometry --shell "$UI_WINDOW")"
 ui_expect_log "block.mitcad" "the design opened"
 
 echo "--- Create Drawing with a front view"
@@ -233,9 +227,10 @@ ui_mark
 ui_step "the text's menu again (Menu key)" ui_key Menu
 ui_expect_new "Insert Parameter menu: noteText" "its menu with Insert Property"
 ui_step "Insert Property (O)"              ui_key o
-# The component's 8 values, then the title block's 19 names (mitcad#5145;
-# the ISO template declares no own properties).
-ui_expect_new "Insert Property dialog opened: 27 names" "the values a note shows listed"
+# The component's 9 values (File name after Kind, mitcad#6006), then the
+# title block's 19 names (mitcad#5145; the ISO template declares no own
+# properties).
+ui_expect_new "Insert Property dialog opened: 28 names" "the values a note shows listed"
 ui_focus_dialog '^Insert Property$'
 ui_step "Mass, the first (Enter)"          ui_key Return
 ui_expect_new "Insert Property dialog: Mass" "Mass chosen"

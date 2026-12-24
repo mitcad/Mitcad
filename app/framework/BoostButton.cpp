@@ -160,7 +160,7 @@ bool BoostButton::event(QEvent* event) {
     // The × says what it does; the pill where it leads.
     auto* help = static_cast<QHelpEvent*>(event);
     const QString tip = partAt(help->pos()) == Part::Close
-                            ? tr("Hides this button; Preferences › Display shows it again")
+                            ? tr("Hides this button; Preferences › Appearance shows it again")
                             : toolTip();
     QToolTip::showText(help->globalPos(), tip, this);
     return true;

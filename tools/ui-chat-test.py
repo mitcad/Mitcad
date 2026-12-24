@@ -136,7 +136,14 @@ discovery and chat folders:
   acp-reopen  the saved design opened again: its conversation shown, the
             custom agent loads its session
 
-Usage: ui-chat-test.py APP STUB OUTPUT [QT_BIN]
+The runs are in two halves (mitcad#6063): panel (the panel's own, its
+references, the new design, Codex and the agent switcher) and agents (the
+Docked layout, the MCP listener, the accounts, the Anthropic API, the local
+model and the Agent Client Protocol). Linux runs them as two tests,
+tools/ui-chat-test.sh and, twice a day, tools/ui-chat-agents-test.sh;
+Windows and macOS run both in one.
+
+Usage: ui-chat-test.py [--parts=panel|agents] APP STUB OUTPUT [QT_BIN]
 """
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
@@ -170,7 +177,8 @@ def install_stub(stub, clients, name="claude"):
 # The test driver's pacing of this test's own runs (mitcad#5330): a 10 ms
 # tick and a 50 ms settle after an input instead of the driver's 50 and
 # 250 ms. main() sets it; the tests that import run() (Sign in Again, the
-# groups' look, the Korean round trip) keep the driver's default. MITCAD_TEST_STEP_MS and
+# groups' look) keep the driver's default, and the Korean round trip sets it
+# itself (mitcad#5990). MITCAD_TEST_STEP_MS and
 # MITCAD_TEST_SETTLE_MS given by the caller win. The focus races the settle
 # once covered (mitcad#4381) wait for the X server's time in the driver
 # (TestInputTime); the steps that wait for something outside the app wait
@@ -572,11 +580,8 @@ def reference_pdf(path):
     path.write_bytes(bytes(data))
 
 
-def reference_runs(app, stub, out, probe_log):
-    """WebP, SVG and PDF references in the chat (mitcad#3550) through Attach
-    File…, a drop and pastes, in the Floating and the Docked layout, sent to
-    the agent with their names and page numbers in their order."""
-    import base64
+def readable_references(probe_log):
+    """Whether this build reads WebP and PDF references, from a run's log."""
     readable = re.search(r"Chat references: WebP (readable|not readable), PDF (readable|not readable); "
                          r"configured: WebP (yes|no), PDF (yes|no)", probe_log)
     if readable is None:
@@ -584,7 +589,7 @@ def reference_runs(app, stub, out, probe_log):
     webp = readable.group(1) == "readable"
     pdf = readable.group(2) == "readable"
     print("references: WebP %s, PDF %s; configured: WebP %s, PDF %s" % readable.groups())
-    # The refusal branches below are only for a build configured without
+    # The refusal branches of the runs are only for a build configured without
     # Qt's WebP plugin or Qt PDF (mitcad#5480): one configured with them
     # (as the setup scripts install them) that cannot read them lost the
     # plugin or the library on the way, and fails here.
@@ -592,6 +597,15 @@ def reference_runs(app, stub, out, probe_log):
         raise RuntimeError("the build is configured with Qt's WebP plugin, but the app cannot read WebP files")
     if readable.group(4) == "yes" and not pdf:
         raise RuntimeError("the build is configured with Qt PDF, but the app cannot read PDF files")
+    return webp, pdf
+
+
+def reference_runs(app, stub, out, probe_log):
+    """WebP, SVG and PDF references in the chat (mitcad#3550) through Attach
+    File…, a drop and pastes, sent to the agent with their names and page
+    numbers in their order."""
+    import base64
+    webp, pdf = readable_references(probe_log)
 
     with tempfile.TemporaryDirectory(prefix="chat-references-", dir=out) as temporary:
         work = Path(temporary)
@@ -690,6 +704,10 @@ def reference_runs(app, stub, out, probe_log):
             raise RuntimeError("the agent was not told the references' names and pages in order (" + listed
                                + "): " + sent[0]["context"])
 
+
+def reference_docked_run(app, stub, out, probe_log):
+    """A PDF's pages dropped in the Docked layout and sent (mitcad#3550)."""
+    _, pdf = readable_references(probe_log)
     with tempfile.TemporaryDirectory(prefix="chat-references-docked-", dir=out) as temporary:
         work = Path(temporary)
         (work / "designs").mkdir()
@@ -736,14 +754,58 @@ def modeling_guide_index():
     return source.read_text(encoding="utf-8").split("---", 2)[2].lstrip()
 
 
-def main():
-    app, stub, output = sys.argv[1:4]
+def arguments():
+    """The halves of the runs to make (both without --parts) and the
+    arguments after it."""
+    given = sys.argv[1:]
+    if not given or not given[0].startswith("--parts="):
+        return ("panel", "agents"), given
+    half = given[0][len("--parts="):]
+    if half not in ("panel", "agents"):
+        raise SystemExit("--parts is panel or agents, not " + half)
+    return (half,), given[1:]
+
+
+def main(halves, given):
+    app, stub, output = given[:3]
     PACING.update(FAST_PACING)
-    if len(sys.argv) > 4:
-        os.environ["PATH"] = sys.argv[4] + os.pathsep + os.environ.get("PATH", "")
+    if len(given) > 3:
+        os.environ["PATH"] = given[3] + os.pathsep + os.environ.get("PATH", "")
     out = Path(output).resolve()
     out.mkdir(parents=True, exist_ok=True)
-    part("panel")
+    if "panel" in halves:
+        part("panel")
+        claude_guidance = panel_runs(app, stub, out)
+        pictures_log = picture_runs(app, stub, out)
+        part("references")
+        reference_runs(app, stub, out, pictures_log)
+        part("new design, Codex, agents")
+        agent_runs(app, stub, out, claude_guidance)
+    if "agents" in halves:
+        part("Docked")
+        docked_log = docked_run(app, stub, out)
+        reference_docked_run(app, stub, out, docked_log)
+        part("MCP listener")
+        desktop_connected_runs(app, stub, out)
+        full_listener_runs(app, stub, out)
+        part("accounts")
+        account_runs(app, stub, out)
+        part("API agents")
+        api_runs(app, out)
+        part("Agent Client Protocol")
+        acp_runs(app, stub, out)
+    part("")
+    checked = {"panel": "setup, approvals, one undo step per message, stop, history and resume, references, "
+                        "Codex, the agent switcher and the model choice",
+               "agents": "the Docked layout, connected assistants, account failures, the Anthropic API and a "
+                         "local model (phase 2), a custom command over the Agent Client Protocol"}
+    print("PASS: chat panel: " + ", ".join(checked[half] for half in halves))
+
+
+def panel_runs(app, stub, out):
+    """The panel with Claude Code's stand-in, the saved design opened again
+    and its conversation carried in the design file; the guidance Claude Code
+    was given."""
     with tempfile.TemporaryDirectory(prefix="chat-", dir=out) as temporary:
         work = Path(temporary)
         (work / "designs").mkdir()
@@ -979,7 +1041,11 @@ def main():
             raise RuntimeError("the earlier conversation went with another message than the replaced one")
 
         conversation_runs(app, stub, out, work, saved, session)
+    return claude_guidance
 
+
+def docked_run(app, stub, out):
+    """One message in the Docked layout, the model chosen; its log."""
     with tempfile.TemporaryDirectory(prefix="chat-docked-", dir=out) as temporary:
         work = Path(temporary)
         (work / "designs").mkdir()
@@ -1004,11 +1070,15 @@ def main():
             "expect-model-bodies 0 0",
             "screenshot '" + str(out / "chat-docked.png") + "'",
         ]
-        run(app, "docked", work, out, "docked", docked)
+        docked_log = run(app, "docked", work, out, "docked", docked)
         argv = lines(work / "chat-starts.jsonl")[-1]["argv"]
         if "--model" not in argv or argv[argv.index("--model") + 1] != "sonnet":
             raise RuntimeError("the chosen model did not go to Claude Code as --model")
+    return docked_log
 
+
+def picture_runs(app, stub, out):
+    """An attached picture added to the design; the run's log."""
     # An attached picture added to the design from its thumbnail's menu
     # (mitcad#3438): as a comment's image and as an image reference, one
     # undo step each; the draft keeps its text and the picture, and Send
@@ -1109,10 +1179,12 @@ def main():
             raise RuntimeError("the draft did not go with its text and its one picture after both were added "
                                "to the design: " + json.dumps(sent))
 
-    part("references")
-    reference_runs(app, stub, out, pictures_log)
-    part("new design, Codex, agents")
+    return pictures_log
 
+
+def agent_runs(app, stub, out, claude_guidance):
+    """A design from a design, Codex (given the same guidance as Claude Code),
+    several agents and none."""
     # A design from a design (mitcad#1266): the agent reads the open design,
     # makes a new one beside it with document_new and builds in it, with no
     # hand of the user's (no card, no dialog).
@@ -1420,10 +1492,10 @@ def main():
             "expect-widget-property chatSetup text 'Install Claude Code'",
         ]
         run(app, "desktop", work, out, "floating", desktop)
-    part("MCP listener")
-    desktop_connected_runs(app, stub, out)
-    full_listener_runs(app, stub, out)
-    part("accounts")
+
+
+def account_runs(app, stub, out):
+    """Each agent's account failure (mitcad#1126)."""
     for agent_name, shown_name, error_code, reason in (
             ("claude", "Claude Code", "org-disabled", "your organization has disabled access"),
             ("codex", "Codex", "signed-out", "sign-in is missing or has expired")):
@@ -1538,15 +1610,6 @@ def main():
             sessions = {messages[0]["session"], messages[-1]["session"], *(probe["session"] for probe in probes)}
             if len(sessions) != 5:
                 raise RuntimeError(agent_name + ": the probe and New Conversation need fresh sessions")
-
-    part("API agents")
-    api_runs(app, out)
-    part("Agent Client Protocol")
-    acp_runs(app, stub, out)
-    part("")
-    print("PASS: chat panel: setup, approvals, one undo step per message, stop, history and resume, both layouts, "
-          "Codex, the agent switcher and the model choice, the Anthropic API and a local model (phase 2), "
-          "a custom command over the Agent Client Protocol")
 
 
 def conversation_runs(app, stub, out, work, saved, session):
@@ -2269,8 +2332,9 @@ def write_run_times(output):
 
 
 if __name__ == "__main__":
+    chosen_halves, paths = arguments()
     try:
-        main()
+        main(chosen_halves, paths)
     finally:
-        if len(sys.argv) > 3:
-            write_run_times(sys.argv[3])
+        if len(paths) > 2:
+            write_run_times(paths[2])

@@ -294,3 +294,13 @@ pub use xref::clip::{ClipFrame, XClip};
 pub mod named_views;
 
 pub use named_views::{NamedView, ViewWindow};
+
+// The area a polyline's width covers (mitcad#6196).
+mod wide;
+
+// The Symbol Library (mitcad#6225): blocks kept in This Design, My Library
+// and the library that comes with MitCad, placed as block references that
+// know their symbol and are updated on request.
+pub mod symbols;
+
+pub use symbols::{Symbol, SymbolLabel, SymbolLibrary, SymbolMark, SymbolSize};

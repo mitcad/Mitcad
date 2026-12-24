@@ -8,7 +8,8 @@
 # check-all sources: app/MainWindowNavigationBar.cpp app/view/NavigationBar.cpp
 # check-all sources: app/resources/layout/default.json
 # The sketch CREATE group in submenus (mitcad#222), through the real UI, in
-# the Docked and the Floating layout:
+# the Floating layout (the Docked one:
+# tools/ui-sketch-create-menu-docked-test.sh, twice a day, mitcad#6063):
 #   - the CREATE menu: Lines, Point (an entry of its own, mitcad#1545),
 #     Rectangles, Circles, Arcs, Other Geometry, Text, Patterns,
 #     Project / Intersect (mitcad#1975; its key References: Project,
@@ -30,7 +31,7 @@
 #     pointer leaves neither drawn hovered (their logged state);
 #   - the keyboard: the CREATE menu's Circles submenu with the arrow keys,
 #     the shortcut C and the command search;
-#   - in a narrow window the groups stay within it;
+#   - in a narrow window (Floating) the groups stay within it;
 #   - the SOLID CREATE menu in its sections with separators (mitcad#579,
 #     mitcad#1975): New Component and Create Sketch; from profiles; on a
 #     body's faces; the primitives; the Pattern submenu, Mirror, Thicken
@@ -57,6 +58,11 @@
 
 source "$(dirname "$0")/ui-test-lib.sh"
 
+# The layout this run checks: Floating, the default one. The Docked pass is
+# a test of its own, tools/ui-sketch-create-menu-docked-test.sh, which
+# runs this script with docked, twice a day (mitcad#6063).
+UI_LAYOUT_PASS=${UI_LAYOUT_PASS:-floating}
+
 RECTANGLES="2-Point Rectangle | 3-Point Rectangle | Center Rectangle | 2-Point Rounded Rectangle"
 RECTANGLES="$RECTANGLES | Center Rounded Rectangle"
 CIRCLES="Center Diameter Circle | 2-Point Circle | 3-Point Circle | 2-Tangent Circle | 3-Tangent Circle | Printable Circle"
@@ -70,7 +76,7 @@ REFERENCES="$REFERENCES | Clean Up Projections"
 REFERENCES="$REFERENCES | Clean Up Stale Projections | Project Again | Project Sketch Again | Trace Image"
 CREATE="Lines > [Line | Midpoint Line] | Point | Rectangles > [$RECTANGLES] | Circles > [$CIRCLES]"
 CREATE="$CREATE | Arcs > [$ARCS] | Other Geometry > [$OTHER]"
-CREATE="$CREATE | Text > [Text | QR Code] | Blocks > [Insert Block | Create Block]"
+CREATE="$CREATE | Text > [Text | QR Code] | Blocks > [Insert Block | Create Block | Add Symbol]"
 CREATE="$CREATE | Patterns > [$PATTERNS] | Project / Intersect > [$REFERENCES] | Sketch Dimension"
 # The SOLID CREATE menu (mitcad#579), up to the Machine Elements submenu's
 # Bearing: later machine elements may follow it in the submenu.
@@ -540,9 +546,16 @@ narrow_window() {
 }
 
 ui_start_display
-ui_start_app
+# The groups laid out without labels, as the pins' folds expect (the toolbar
+# shows labels by default, mitcad#1990, mitcad#2082).
+ui_icons_only
+ui_start_app "--chrome=$UI_LAYOUT_PASS"
 
 echo "--- The SOLID CREATE menu"
+# Wide enough for the group's buttons in either layout.
+ui_step "a wide window"                    xdotool windowsize "$UI_WINDOW" 1600 900
+ui_sync
+eval "$(xdotool getwindowgeometry --shell "$UI_WINDOW")"
 ui_mark
 ui_step "open the SOLID CREATE menu"       ui_click_logged "Ribbon SOLID/CREATE"
 ui_expect_new "Ribbon menu SOLID/CREATE: " "the SOLID CREATE menu opened"
@@ -569,15 +582,8 @@ for id in solid.rectangular_pattern solid.mirror solid.gear solid.pulley solid.b
 done
 echo "ok   no buttons for the patterns, Mirror, Plastic Feature and the machine elements"
 
-pin_toolbar "Docked"
-check_layout "Docked"
-ui_stop_app
-# The pins' folds as the groups were laid out without labels (the Floating
-# toolbar panel shows labels by default, mitcad#1990).
-ui_icons_only
-ui_start_app --chrome=floating
-pin_toolbar "Floating"
-check_layout "Floating"
-narrow_window
+pin_toolbar "${UI_LAYOUT_PASS^}"
+check_layout "${UI_LAYOUT_PASS^}"
+[ "$UI_LAYOUT_PASS" = floating ] && narrow_window
 
 ui_finish "UI sketch create menu test"

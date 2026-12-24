@@ -10,6 +10,7 @@
 // shown analysis (MainWindowPrintAnalysis.cpp) and the unit tests share it.
 
 #include <array>
+#include <cstddef>
 #include <functional>
 #include <optional>
 #include <utility>
@@ -193,6 +194,20 @@ struct PrintOverlay {
     QColor color;
   };
   std::vector<Marker> markers;
+  // Surface Type Analysis (mitcad#5960, SurfaceTypeAnalysis.hpp,
+  // addSurfaceTypeOverlay): its faces are `shaded` in their classes'
+  // colors; here each class' word in the log, its triangle count and its
+  // color, in the classes' order.
+  struct ClassCount {
+    QString word;
+    std::size_t triangles = 0;
+    QColor color;
+  };
+  std::vector<ClassCount> surfaceTypes;
+  // Print Appearance (mitcad#6169, PrintAppearanceView.hpp,
+  // addPrintAppearanceOverlay): the relief and the faces that stay smooth
+  // are `shaded`; logged by these words.
+  bool printAppearance = false;
   bool isEmpty() const {
     return overhangs.empty() && thin.empty() && gaps.empty() && !thinnest && !narrowest && legend.empty() &&
            draft[0].empty() && draft[1].empty() && draft[2].empty() && cloudPoints.empty() && zebra[0].empty() &&
@@ -238,9 +253,12 @@ PrintOverlay printOverlayOf(const QJsonObject& json, const QColor& overhangColor
 // symmetric #rrggbb, 4 asymmetric #rrggbb, 2 unique #rrggbb". A surface quality
 // analysis' (mitcad#2517) adds ", zebra 4 dark #rrggbb, 8 light #rrggbb",
 // ", curvature 12 triangle(s)", ", isocurves 36 curve(s) 72 point(s)" or
-// ", environment 12 triangle(s) 256x256 picture". A Thickness Analysis'
+// ", environment 12 triangle(s) 256x256 picture". Print Appearance's relief
+// (mitcad#6169) adds ", relief 120 triangle(s)". A Thickness Analysis'
 // (mitcad#2639) adds ", marker Thickest 40.00 mm at (x, y, z)" and
-// ", thickness 12 piece(s)".
+// ", thickness 12 piece(s)". A Surface Type Analysis' (mitcad#5960) adds
+// ", surface types 12 planar #rrggbb, 4 cylindrical #rrggbb, …" (each
+// class' triangles) in place of the colored triangles' count.
 QString printOverlayLog(const PrintOverlay& overlay);
 
 // An overlay's object (Inspection::printOverlay) as the window shows it in

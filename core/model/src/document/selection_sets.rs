@@ -15,7 +15,9 @@
 //! members along in the undo step that moves it (mitcad#2219): a feature or
 //! body moved into another component ([`DocState::follow_set_members`]), an
 //! occurrence reparented ([`DocState::follow_set_paths`]), the references
-//! Save Component as Design with Replace renames (`DocState::follow`).
+//! Save Component as Design with Replace renames (`DocState::follow`). A
+//! body Convert to Features replaces gives its places to the new body
+//! ([`DocState::replace_set_body`], mitcad#6308).
 
 use std::collections::BTreeSet;
 use std::sync::Arc;
@@ -346,6 +348,21 @@ impl DocState {
         self.selection_sets = sets;
     }
 
+    /// The members that are the body `old` are `new`, which took its place
+    /// in its component (Convert to Features, mitcad#6308): at the same
+    /// placements and the same places in their sets.
+    pub(crate) fn replace_set_body(&mut self, old: BodyUid, new: BodyUid) {
+        for set in &mut self.selection_sets {
+            for member in &mut set.members {
+                if let SetMember::Body { body, .. } = member
+                    && *body == old
+                {
+                    *body = new;
+                }
+            }
+        }
+    }
+
     /// The selection sets lose the members whose items are gone (mitcad#2192):
     /// a deleted item leaves every set in the step that deletes it.
     pub(crate) fn prune_selection_sets(&mut self) {
@@ -357,6 +374,23 @@ impl DocState {
             set.members.retain(|m| self.member_kept(m));
         }
         self.selection_sets = sets;
+    }
+
+    /// The members that are the feature `old` are `new`, which stands for it
+    /// in its component (Convert to Features, mitcad#6311): at the same
+    /// placements and the same places in their sets.
+    pub(crate) fn replace_set_feature(&mut self, old: FeatureUid, new: FeatureUid) {
+        for member in self
+            .selection_sets
+            .iter_mut()
+            .flat_map(|set| &mut set.members)
+        {
+            if let SetMember::Feature { feature, .. } = member
+                && *feature == old
+            {
+                *feature = new;
+            }
+        }
     }
 }
 

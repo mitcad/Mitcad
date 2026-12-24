@@ -11,23 +11,36 @@
 // whole and Expression and Comment share the rest (mitcad#5632's look
 // review): no most cuts every formula while Comment stands half empty in a
 // wide window, and neither text column is squeezed for the other at the
-// dialog's least width.
+// dialog's least width. Still short of room, the slider and then the
+// limits are hidden before a name is cut (mitcad#6031): at the dialog's
+// least width (745 px) every user parameter name of the Gridfinity
+// Baseplate, the design the look review opens, is whole.
 #include "UnitTests.hpp"
 #include "browser/ParameterColumns.hpp"
+#include "framework/PanelTree.hpp"
 
 #include <algorithm>
 #include <cstdio>
 #include <initializer_list>
 #include <memory>
+#include <utility>
 #include <vector>
 
 #include <QColor>
+#include <QFile>
 #include <QFont>
 #include <QFontMetrics>
 #include <QHeaderView>
+#include <QHash>
 #include <QIcon>
+#include <QIODevice>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QJsonValue>
 #include <QPixmap>
 #include <QRect>
+#include <QRegularExpression>
 #include <QSlider>
 #include <QString>
 #include <QStringList>
@@ -36,6 +49,12 @@
 #include <QTreeWidget>
 #include <QTreeWidgetItem>
 #include <QTreeWidgetItemIterator>
+
+// The Gridfinity Baseplate's design (app/tests/unit/parameter_columns.cmake);
+// without it the test fails reading it.
+#ifndef MITCAD_TEST_GRIDFINITY_BASEPLATE
+#define MITCAD_TEST_GRIDFINITY_BASEPLATE ""
+#endif
 
 namespace {
 
@@ -60,11 +79,9 @@ const QString kComment = QStringLiteral("Comment");
 const QString kLookup = QStringLiteral("XLOOKUP(System; Grid; Lip_Top)");
 const QString kLongLookup = QStringLiteral("XLOOKUP(System; Grid_System; Socket_Vertical)");
 
-// The table as Edit Parameters makes it: its headers (the published star
-// and the delete buttons' header icons), sortable, and rows like those of
-// the design the look review showed: lookup formulas `expression` and long
-// comments, two parameters with limits and a slider.
-std::unique_ptr<QTreeWidget> parameterTable(const QString& expression = kLookup) {
+// The table as Edit Parameters makes it, without rows: its headers (the
+// published star and the delete buttons' header icons), sortable.
+std::unique_ptr<QTreeWidget> emptyParameterTable() {
   auto table = std::make_unique<QTreeWidget>();
   table->setColumnCount(Count);
   table->setHeaderLabels({QStringLiteral("Name"), QStringLiteral("Unit"), QStringLiteral("Expression"),
@@ -79,6 +96,14 @@ std::unique_ptr<QTreeWidget> parameterTable(const QString& expression = kLookup)
   table->header()->setSectionsClickable(true);
   table->header()->setSortIndicatorShown(true);
   setUpParameterHeader(table.get());
+  return table;
+}
+
+// The table with rows like those of the design the look review showed:
+// lookup formulas `expression` and long comments, two parameters with
+// limits and a slider.
+std::unique_ptr<QTreeWidget> parameterTable(const QString& expression = kLookup) {
+  auto table = emptyParameterTable();
   auto* group = new QTreeWidgetItem(table.get(), QStringList{QStringLiteral("User Parameters")});
   for (int i = 0; i < 24; ++i) {
     auto* row = new QTreeWidgetItem(group);
@@ -193,6 +218,12 @@ bool labelWhole(const QTreeWidget& table, int column, bool sorted) {
   QFont bold = header->font();
   bold.setBold(true);
   return QFontMetrics(bold).elidedText(option.text, Qt::ElideRight, label.width()) == option.text;
+}
+
+// Whether `column` is hidden (mitcad#6031) or its label whole: a column
+// shown keeps its header's room.
+bool shownWhole(const QTreeWidget& table, int column, bool sorted) {
+  return table.header()->isSectionHidden(column) || labelWhole(table, column, sorted);
 }
 
 void longestTextTests(QTreeWidget* table, int room);
@@ -316,18 +347,26 @@ void narrowTests() {
   for (const int room : {1040, 900}) {
     fitParameterColumns(table.get(), room, -1, false);
     for (const int column : {Name, Unit, Expression, Value, Comment, Min, Max, Step, Strict, Slider}) {
-      CHECK(labelWhole(*table, column, false));
+      CHECK(shownWhole(*table, column, false));
     }
     CHECK(fills(table.get(), room, __LINE__));
     for (const int column : {Min, Max, Step, Strict}) {
       CHECK(width(*table, Comment) > width(*table, column));
     }
   }
-  // Too narrow for all: each column at its least, Comment its header's
-  // room, the table scrolls sideways.
+  // Too narrow for all: the slider and the limits hidden (mitcad#6031),
+  // each other column at its least, Comment its header's room, the table
+  // scrolls sideways.
   fitParameterColumns(table.get(), 300, -1, false);
   CHECK(labelWhole(*table, Comment, false));
   CHECK(width(*table, Comment) == headerLabelWidth(table->header(), Comment, false));
+  for (const int column : {Min, Max, Step, Strict, Slider}) {
+    CHECK(table->header()->isSectionHidden(column));
+  }
+  for (const int column : {Name, Unit, Expression, Value, Comment, Favorite, Delete}) {
+    CHECK(!table->header()->isSectionHidden(column));
+  }
+  CHECK(width(*table, Name) == 110);
   CHECK(total(*table) > 300);
 }
 
@@ -337,7 +376,11 @@ void sortedTests() {
   fitParameterColumns(table.get(), 900, Comment, false);
   CHECK(labelWhole(*table, Comment, true));
   CHECK(width(*table, Comment) >= headerLabelWidth(table->header(), Comment, true));
+  // The sorted column and its group are never hidden (mitcad#6031).
   fitParameterColumns(table.get(), 300, Min, false);
+  CHECK(!table->header()->isSectionHidden(Min));
+  CHECK(!table->header()->isSectionHidden(Strict));
+  CHECK(table->header()->isSectionHidden(Slider));
   CHECK(labelWhole(*table, Min, true));
 }
 
@@ -358,6 +401,59 @@ void userWidthTests() {
   fitParameterColumns(table.get(), room, -1, true);
   CHECK(width(*table, Name) == room);
   CHECK(width(*table, Comment) == headerLabelWidth(table->header(), Comment, false));
+}
+
+// Widths dragged in an earlier Parameters window (mitcad#6043): each such
+// column wants its width, also one narrower than its least, and Comment
+// takes the free width (a width kept for Comment is none); in a window too
+// narrow for them they narrow as any column does and the rows still fill
+// the table.
+void keptWidthTests() {
+  const std::unique_ptr<QTreeWidget> table = parameterTable();
+  const int wide = roomAt(*table, 1600);
+  fitParameterColumns(table.get(), wide, -1, false);
+  const int name = width(*table, Name) + 50;
+  const int min = width(*table, Min) + 20;
+  std::vector<int> kept(static_cast<std::size_t>(Count), 0);
+  kept[static_cast<std::size_t>(Name)] = name;
+  kept[static_cast<std::size_t>(Min)] = min;
+  kept[static_cast<std::size_t>(Value)] = 40;
+  kept[static_cast<std::size_t>(Comment)] = 30;
+  fitParameterColumns(table.get(), wide, -1, false, kept);
+  CHECK(width(*table, Name) == name);
+  CHECK(width(*table, Min) == min);
+  CHECK(width(*table, Value) == 40);
+  CHECK(width(*table, Comment) > 30);
+  CHECK(fills(table.get(), wide, __LINE__));
+  // Before the first show: the room the kept widths want, Name's 50 more.
+  kept[static_cast<std::size_t>(Value)] = 0;
+  kept[static_cast<std::size_t>(Min)] = 0;
+  CHECK(wantedParameterColumnsWidth(table.get(), -1, kept) == wantedParameterColumnsWidth(table.get(), -1) + 50);
+  kept[static_cast<std::size_t>(Value)] = 40;
+  kept[static_cast<std::size_t>(Min)] = min;
+  fitParameterColumns(table.get(), 900, -1, false, kept);
+  CHECK(width(*table, Min) < min);
+  CHECK(fills(table.get(), 900, __LINE__));
+  for (const int column : {Name, Unit, Expression, Comment, Max, Step, Strict, Slider}) {
+    CHECK(shownWhole(*table, column, false));
+  }
+  // Too narrow for all, the slider and the limits hidden, a dragged one
+  // too (mitcad#6031); shown again in a wide window at its dragged width.
+  fitParameterColumns(table.get(), 300, -1, false, kept);
+  CHECK(table->header()->isSectionHidden(Min));
+  CHECK(table->header()->isSectionHidden(Slider));
+  fitParameterColumns(table.get(), wide, -1, false, kept);
+  CHECK(!table->header()->isSectionHidden(Min));
+  CHECK(width(*table, Min) == min);
+  CHECK(width(*table, Name) == name);
+  CHECK(fills(table.get(), wide, __LINE__));
+  // No kept widths: as before.
+  const std::unique_ptr<QTreeWidget> plain = parameterTable();
+  fitParameterColumns(plain.get(), wide, -1, false);
+  fitParameterColumns(table.get(), wide, -1, false, std::vector<int>(static_cast<std::size_t>(Count), 0));
+  for (int column = 0; column < Count; ++column) {
+    CHECK(width(*table, column) == width(*plain, column));
+  }
 }
 
 // A driven dimension of a linked projection (mitcad#5756): the linked
@@ -391,7 +487,7 @@ void sourceTextTests() {
   for (const int narrow : {1040, 900}) {
     fitParameterColumns(table.get(), narrow, -1, false);
     for (const int column : {Name, Unit, Expression, Value, Comment, Min, Max, Step, Strict, Slider}) {
-      CHECK(labelWhole(*table, column, false));
+      CHECK(shownWhole(*table, column, false));
     }
     CHECK(fills(table.get(), narrow, __LINE__));
   }
@@ -468,6 +564,199 @@ void lookupLookTests() {
   }
 }
 
+// The Gridfinity Baseplate's parameters (mitcad#6031) as Edit Parameters
+// shows them, read from the library's design
+// (tools/libraries/gridfinity/gridfinity-baseplate.json, the design the
+// Gridfinity look opens): the sections Published, User Parameters and
+// Model Parameters, the user parameters in their groups (a group row with
+// its folder icon), the published ones under Published too, each row's
+// unit as the Unit column says it, a literal in its unit without the unit
+// (`0` of `0 mm`), the comments, Strict's check box, and a slider on a
+// parameter with a minimum and a maximum; the tree's indentation. Its user
+// parameters' names in `names`; nothing when the design is not read.
+std::unique_ptr<QTreeWidget> gridfinityTable(QStringList* names) {
+  QFile file(QStringLiteral(MITCAD_TEST_GRIDFINITY_BASEPLATE));
+  if (!file.open(QIODevice::ReadOnly)) {
+    std::fprintf(stderr, "parameter_columns.cpp: cannot read %s\n", MITCAD_TEST_GRIDFINITY_BASEPLATE);
+    return nullptr;
+  }
+  const QJsonArray commands = QJsonDocument::fromJson(file.readAll()).array();
+  auto table = emptyParameterTable();
+  table->setIndentation(panel::kTreeIndentation);
+  QStringList publishedGroups;
+  for (const QJsonValue& value : commands) {
+    const QJsonObject command = value.toObject();
+    if (command.value(QStringLiteral("cmd")).toString() == QStringLiteral("set_parameter_group_properties") &&
+        command.value(QStringLiteral("published")).toBool()) {
+      publishedGroups << command.value(QStringLiteral("group")).toString();
+    }
+  }
+  auto* published = new QTreeWidgetItem(table.get(), QStringList{QStringLiteral("Published")});
+  auto* users = new QTreeWidgetItem(table.get(), QStringList{QStringLiteral("User Parameters")});
+  new QTreeWidgetItem(table.get(), QStringList{QStringLiteral("Model Parameters")});
+  QPixmap folder(16, 16);
+  folder.fill(QColor(120, 120, 120));
+  QHash<QString, QTreeWidgetItem*> groups;
+  const auto groupRow = [&](const QString& path) {
+    QTreeWidgetItem* parent = users;
+    QString sofar;
+    for (const QString& leaf : path.split(QLatin1Char('/'), Qt::SkipEmptyParts)) {
+      sofar = sofar.isEmpty() ? leaf : sofar + QLatin1Char('/') + leaf;
+      QTreeWidgetItem*& row = groups[sofar];
+      if (row == nullptr) {
+        row = new QTreeWidgetItem(parent, QStringList{leaf});
+        row->setIcon(Name, QIcon(folder));
+        row->setFirstColumnSpanned(true);
+      }
+      parent = row;
+    }
+    return parent;
+  };
+  const QRegularExpression literal(QStringLiteral("^(-?[0-9.]+) mm$"));
+  const auto addRow = [&](QTreeWidgetItem* parent, const QJsonObject& parameter) {
+    auto* row = new QTreeWidgetItem(parent);
+    const QString unit = parameter.value(QStringLiteral("unit")).toString();
+    const bool text = unit == QStringLiteral("Text");
+    QString expression = parameter.value(QStringLiteral("expression")).toString();
+    const QRegularExpressionMatch number = literal.match(expression);
+    if (number.hasMatch()) {
+      expression = number.captured(1);
+    }
+    row->setText(Name, parameter.value(QStringLiteral("name")).toString());
+    row->setText(Unit, unit.isEmpty() ? QStringLiteral("Number") : unit);
+    row->setText(Expression, expression);
+    row->setText(Value, text ? expression.mid(1, expression.size() - 2) : QStringLiteral("2.15"));
+    row->setText(Comment, parameter.value(QStringLiteral("comment")).toString());
+    row->setCheckState(Favorite, Qt::Unchecked);
+    if (!text) {
+      row->setCheckState(Strict, Qt::Unchecked);
+    }
+    const bool limited = parameter.contains(QStringLiteral("min")) && parameter.contains(QStringLiteral("max"));
+    row->setText(Min, parameter.value(QStringLiteral("min")).toString());
+    row->setText(Max, parameter.value(QStringLiteral("max")).toString());
+    row->setText(Step, parameter.value(QStringLiteral("step")).toString());
+    if (limited) {
+      table->setItemWidget(row, Slider, new QSlider(Qt::Horizontal));
+    }
+  };
+  for (const QJsonValue& value : commands) {
+    const QJsonObject command = value.toObject();
+    if (command.value(QStringLiteral("cmd")).toString() != QStringLiteral("add_parameter")) {
+      continue;
+    }
+    const QString group = command.value(QStringLiteral("group")).toString();
+    addRow(groupRow(group), command);
+    for (const QString& shared : std::as_const(publishedGroups)) {
+      if (group == shared || group.startsWith(shared + QLatin1Char('/'))) {
+        addRow(published, command);
+        break;
+      }
+    }
+    *names << command.value(QStringLiteral("name")).toString();
+  }
+  return table;
+}
+
+// The depth of `item` in `table`, as the tree indents it: one step for the
+// root's decoration, one for each parent.
+int depthOf(const QTreeWidget& table, const QTreeWidgetItem* item) {
+  int depth = table.rootIsDecorated() ? 1 : 0;
+  for (const QTreeWidgetItem* parent = item->parent(); parent != nullptr; parent = parent->parent()) {
+    ++depth;
+  }
+  return depth;
+}
+
+// Whether the Name cell of `item` shows its name whole: the text within
+// the cell's room after the row's indentation and the style's text margins.
+bool nameWhole(const QTreeWidget& table, const QTreeWidgetItem* item) {
+  const int margin = table.style()->pixelMetric(QStyle::PM_FocusFrameHMargin, nullptr, &table) + 1;
+  const int room = width(table, Name) - depthOf(table, item) * table.indentation() - 2 * margin;
+  const QString name = item->text(Name);
+  return QFontMetrics(table.font()).elidedText(name, Qt::ElideRight, room) == name;
+}
+
+// The Gridfinity Baseplate (mitcad#6031) at the dialog's least width
+// (745 px, the look's narrow pictures), its default and the look's wide
+// window: every user parameter's name whole, every shown header whole and
+// the rows filling the table. At the least width the slider (and, when
+// still short, the limits with Strict) are hidden, never the sorted column;
+// at the default width nothing is hidden and Expression and Comment are
+// readable; in the wide window every formula and comment is whole
+// (mitcad#5632's result kept). A column hidden comes back in a wider
+// window, also when the user dragged widths.
+void gridfinityTests() {
+  QStringList names;
+  const std::unique_ptr<QTreeWidget> table = gridfinityTable(&names);
+  CHECK(table != nullptr);
+  if (table == nullptr) {
+    return;
+  }
+  CHECK(names.size() > 30);
+  CHECK(names.contains(QStringLiteral("Socket_Vertical")));
+  QHeaderView* header = table->header();
+  const int formulas =
+      std::max(headerLabelWidth(header, Expression, false), widestAlignedText(table.get(), Expression));
+  const int comments = std::max(headerLabelWidth(header, Comment, false), widestCellText(table.get(), Comment));
+  for (const int dialogWidth : {745, kParametersDialogWidth, 1600}) {
+    const int room = roomAt(*table, dialogWidth);
+    fitParameterColumns(table.get(), room, -1, false);
+    int cut = 0;
+    for (QTreeWidgetItemIterator it(table.get()); *it != nullptr; ++it) {
+      // A parameter's row (a group row may have a parameter's name).
+      if ((*it)->childCount() == 0 && names.contains((*it)->text(Name)) && !nameWhole(*table, *it)) {
+        std::fprintf(stderr, "parameter_columns.cpp:%d: at %d px the name %s is cut\n", __LINE__, dialogWidth,
+                     qPrintable((*it)->text(Name)));
+        ++cut;
+      }
+    }
+    CHECK(cut == 0);
+    CHECK(width(*table, Name) >= widestCellText(table.get(), Name));
+    for (const int column : {Name, Unit, Expression, Value, Comment, Min, Max, Step, Strict, Slider}) {
+      CHECK(shownWhole(*table, column, false));
+    }
+    for (const int column : {Name, Unit, Expression, Value, Comment, Favorite, Delete}) {
+      CHECK(!header->isSectionHidden(column));
+    }
+    CHECK(fills(table.get(), room, __LINE__));
+    if (dialogWidth == 745) {
+      // The limits go only after the slider.
+      CHECK(!header->isSectionHidden(Min) || header->isSectionHidden(Slider));
+    } else {
+      for (const int column : {Min, Max, Step, Strict, Slider}) {
+        CHECK(!header->isSectionHidden(column));
+      }
+      CHECK(width(*table, Expression) >= kCommentReadable);
+      CHECK(width(*table, Comment) >= kCommentReadable);
+    }
+    if (dialogWidth == 1600) {
+      CHECK(width(*table, Expression) == formulas);
+      CHECK(width(*table, Comment) >= comments);
+    }
+    if (cut > 0) {
+      printWidths(table.get(), room, __LINE__);
+    }
+  }
+  // Sorted by the slider: it stays, the names still whole.
+  const int narrow = roomAt(*table, 745);
+  fitParameterColumns(table.get(), narrow, Slider, false);
+  CHECK(!header->isSectionHidden(Slider));
+  CHECK(width(*table, Name) >= widestCellText(table.get(), Name));
+  CHECK(fills(table.get(), narrow, __LINE__));
+  // Widths the user dragged: what the fitting hid in a window too narrow
+  // for all comes back in the wide window.
+  fitParameterColumns(table.get(), 300, -1, false);
+  CHECK(header->isSectionHidden(Slider));
+  CHECK(header->isSectionHidden(Min));
+  const int wide = roomAt(*table, 1600);
+  fitParameterColumns(table.get(), wide, -1, true);
+  for (const int column : {Min, Max, Step, Strict, Slider}) {
+    CHECK(!header->isSectionHidden(column));
+    CHECK(labelWhole(*table, column, false));
+  }
+  CHECK(fills(table.get(), wide, __LINE__));
+}
+
 // The widths alone (mitcad#5632), with the look review's columns: all
 // wanted when they fit, Comment taking the rest; short of room the slider
 // gives first, then Expression and Comment share what is left beside the
@@ -529,6 +818,47 @@ void shareTests() {
   widths = shareParameterRooms(600, rooms);
   CHECK(at(widths, Name) == 110);
   CHECK(sum(widths) == 396 + 110 + 190);
+  // With the slider hidden at stage 1 and the limits with Strict at 2
+  // (mitcad#6031): the same while Name is whole beside the others.
+  std::vector<int> stages(static_cast<std::size_t>(Count), 0);
+  stages[static_cast<std::size_t>(Slider)] = 1;
+  for (const int column : {Min, Max, Step, Strict}) {
+    stages[static_cast<std::size_t>(column)] = 2;
+  }
+  CHECK(shareParameterRooms(1560, rooms, stages) == shareParameterRooms(1560, rooms));
+  CHECK(shareParameterRooms(1020, rooms, stages) == shareParameterRooms(1020, rooms));
+  // Name would narrow: the slider is hidden first, Name whole, Expression
+  // and Comment sharing the rest.
+  widths = shareParameterRooms(720, rooms, stages);
+  CHECK(at(widths, Slider) == 0);
+  CHECK(at(widths, Min) == 30);
+  CHECK(at(widths, Strict) == 40);
+  CHECK(at(widths, Name) == 148);
+  CHECK(at(widths, Expression) == 123);
+  CHECK(at(widths, Comment) == 123);
+  CHECK(sum(widths) == 720);
+  // Then the limits with Strict.
+  widths = shareParameterRooms(600, rooms, stages);
+  for (const int column : {Min, Max, Step, Strict, Slider}) {
+    CHECK(at(widths, column) == 0);
+  }
+  CHECK(at(widths, Name) == 148);
+  CHECK(at(widths, Unit) == 60);
+  CHECK(at(widths, Expression) == 132);
+  CHECK(at(widths, Comment) == 133);
+  CHECK(sum(widths) == 600);
+  // All hidden and the others at their least: only now Name narrows,
+  // never below its least.
+  widths = shareParameterRooms(500, rooms, stages);
+  CHECK(at(widths, Slider) == 0);
+  CHECK(at(widths, Min) == 0);
+  CHECK(at(widths, Expression) == 120);
+  CHECK(at(widths, Comment) == 70);
+  CHECK(at(widths, Name) == 500 - 377);
+  CHECK(sum(widths) == 500);
+  widths = shareParameterRooms(450, rooms, stages);
+  CHECK(at(widths, Name) == 110);
+  CHECK(sum(widths) == 377 + 110);
 }
 
 // The widths alone: wanted when they fit, the free column takes the rest;
@@ -562,6 +892,8 @@ int parameterColumnsTests() {
   sourceTextTests();
   shareTests();
   lookupLookTests();
+  gridfinityTests();
+  keptWidthTests();
   return failures;
 }
 

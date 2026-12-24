@@ -324,30 +324,26 @@ void MainWindow::createChat() {
     return saveConversationToModel(snapshot, where, error);
   };
   // The open comments (mitcad#1119), shortened to what the agent needs:
-  // the full comment is in mitcad://comments.
+  // the full comment is in mitcad://comments. Only those the user
+  // approved for AI assistants, as approved now (mitcad#5776).
   host.comments = [this]() -> QJsonArray {
-    if (modelBusy()) {
-      return {};
-    }
     QJsonArray open;
-    try {
-      const QJsonArray comments =
-          query({{QStringLiteral("query"), QStringLiteral("comments")}, {QStringLiteral("status"), QStringLiteral("open")}})
-              .toObject()
-              .value(QStringLiteral("comments"))
-              .toArray();
-      for (const QJsonValue& value : comments) {
-        const QJsonObject comment = value.toObject();
-        open.append(QJsonObject{{QStringLiteral("id"), comment.value(QStringLiteral("id"))},
-                                {QStringLiteral("text"), comment.value(QStringLiteral("text"))},
-                                {QStringLiteral("label"), comment.value(QStringLiteral("label"))},
-                                {QStringLiteral("author"), comment.value(QStringLiteral("author"))}});
+    const QJsonArray comments = agentComments().value(QStringLiteral("comments")).toArray();
+    for (const QJsonValue& value : comments) {
+      const QJsonObject comment = value.toObject();
+      if (!comment.contains(QStringLiteral("text"))) {
+        continue; // waiting for review: never attached
       }
-    } catch (const std::exception& error) {
-      qInfo().noquote() << QStringLiteral("Chat: no comments: %1").arg(QString::fromUtf8(error.what()));
+      open.append(QJsonObject{{QStringLiteral("id"), comment.value(QStringLiteral("id"))},
+                              {QStringLiteral("text"), comment.value(QStringLiteral("text"))},
+                              {QStringLiteral("label"), comment.value(QStringLiteral("label"))},
+                              {QStringLiteral("author"), comment.value(QStringLiteral("author"))}});
     }
     return open;
   };
+  // The chat's Instructions view and the review (mitcad#5776).
+  host.instructions = [this] { return agentInstructionsView(); };
+  host.reviewContent = [this] { showAgentContentReview(); };
   // The assistants connected to this window (mitcad#1297): the indicator
   // already leaves the chat's own agent out.
   host.assistants = [this]() {

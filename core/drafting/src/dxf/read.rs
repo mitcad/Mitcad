@@ -216,6 +216,9 @@ struct Reader {
     /// The regions whose body was not read (mitcad#5317), by their
     /// handles in the drawing.
     unread_regions: Vec<Handle>,
+    /// The texts of the further columns of the MTEXT read next, kept as
+    /// linked texts of their own (R2007 to R2013, mitcad#5249).
+    column_texts: Vec<String>,
 }
 
 fn key(name: &str) -> String {
@@ -498,6 +501,7 @@ impl Reader {
             asm_data: HashMap::new(),
             view_layouts: Vec::new(),
             unread_regions: Vec::new(),
+            column_texts: Vec::new(),
         }
     }
 
@@ -559,11 +563,17 @@ impl Reader {
     /// `handle_code`).
     fn raw_object(&mut self, record: &Record<'_>, handle_code: i32) {
         let handle = self.claim(handle_of(record, handle_code));
+        // Its handle is before its first subclass marker: a group of the
+        // code after it is its own (a draw order's sort handles, 5,
+        // mitcad#6406).
+        let own = record.pairs.iter().position(|p| p.code == 100);
+        let own = own.unwrap_or(record.pairs.len());
         let groups = record
             .pairs
             .iter()
-            .filter(|p| p.code != handle_code)
-            .map(raw)
+            .enumerate()
+            .filter(|(k, p)| *k >= own || p.code != handle_code)
+            .map(|(_, p)| raw(p))
             .collect();
         self.drafting.objects.push(RawObject {
             kind: record.kind.clone(),
@@ -1570,10 +1580,20 @@ impl Reader {
     /// Reads a run of entity records into a space or a block, a polyline
     /// with its vertices and a block reference with its attributes.
     fn entities(&mut self, records: &[Record<'_>], target: Target) {
+        // Multiline texts' further columns kept as linked texts: read
+        // into their first text, not as entities (mitcad#5249).
+        let linked = mtext::linked_columns(records);
+        let columns: HashSet<usize> = linked.values().flatten().copied().collect();
         let mut i = 0;
         while i < records.len() {
             let record = &records[i];
             i += 1;
+            if columns.contains(&(i - 1)) {
+                continue;
+            }
+            if let Some(list) = linked.get(&(i - 1)) {
+                self.column_texts = mtext::linked_texts(records, list);
+            }
             let follower = match record.kind.as_str() {
                 "POLYLINE" => "VERTEX",
                 "INSERT" => "ATTRIB",
@@ -1594,6 +1614,15 @@ impl Reader {
                 i += 1;
             }
             self.entity(record, followers, seqend, target);
+            // Not taken: the text did not read (it is kept as the file has
+            // it), and its linked columns are read as texts of their own.
+            if !std::mem::take(&mut self.column_texts).is_empty()
+                && let Some(list) = linked.get(&(start - 1))
+            {
+                for &k in list {
+                    self.entity(&records[k], &[], None, target);
+                }
+            }
         }
     }
 

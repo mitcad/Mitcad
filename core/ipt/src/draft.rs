@@ -8,9 +8,19 @@
 //! `514d8790…` of edge items `82695c37…`, one per drafted face, in the
 //! faces' order), 3 the angle, 4 the body (`83aadad5…`), 5 a list
 //! `71f23ed8…` of one record `b1377779…` (points and the angle parameter,
-//! not decoded), 6 the draft's kind (`b0e57031…`: after the prefix a u32),
-//! then booleans and enumerations not decoded *(seen: the face drafts of
-//! the test files, all of kind 3, each fixed edge on its drafted face)*.
+//! not decoded), 6 the draft's kind (`b0e57031…`: after the prefix a u16 3
+//! and a u16: 0 about fixed edges, 1 about a fixed plane), 10 the fixed
+//! plane as a face item (none about fixed edges), the others booleans and
+//! enumerations not decoded *(seen: the face drafts of the test files
+//! about fixed edges, each on its drafted face; one about a fixed plane,
+//! without fixed edges, mitcad#6375)*.
+//!
+//! A drafted face's name can be that of several faces: the reference lists
+//! the face's edges too, and they tell which of them is drafted
+//! (`Naming::faces_with_edges`, mitcad#6375).
+//!
+//! About a fixed plane, the draft is MitCad's draft about that face, which
+//! must be planar and square to the pull direction.
 //!
 //! The faces and edges are resolved in the history state the draft starts
 //! from (`naming`). Where the fixed edges lie at several heights along the
@@ -43,23 +53,33 @@ use crate::naming::{BrepState, Resolver, StateEdge, edge_reference};
 /// A face draft's list of fixed edges (`514d8790…`: the prefix and a list
 /// of edge items).
 pub const FIXED_EDGES: [u8; 16] = type_id("514d8790d011f8d10008cabc0663dc09");
-/// A face draft's kind (`b0e57031…`: after the prefix a u32).
+/// A face draft's kind (`b0e57031…`: after the prefix a u16 3 and the
+/// kind, a u16).
 pub const DRAFT_KIND: [u8; 16] = type_id("b0e57031c44d11b78752d3b1418a889c");
 
-/// The kind of every face draft seen: one fixed edge per drafted face.
-const FIXED_EDGE_KIND: u32 = 3;
+/// The u16 before a face draft's kind *(seen: in every one)*.
+const KIND_MARK: u16 = 3;
+/// A face draft about fixed edges, one per drafted face.
+const FIXED_EDGE_KIND: u16 = 0;
+/// A face draft about a fixed plane (mitcad#6375).
+const FIXED_PLANE_KIND: u16 = 1;
 
 /// How far the fixed edges' ends may lie from one plane square to the pull
 /// direction (cm): the import's geometric tolerance, 0.01 mm (mitcad#224).
 const TOLERANCE: f64 = 0.001;
 
-/// The draft kind's value: the u32 after the prefix, before four zero
-/// bytes at the record's end *(seen)*.
-fn draft_kind(cx: &Context, record: Option<usize>) -> Option<u32> {
+/// The draft kind's value ([`kind_value`]).
+fn draft_kind(cx: &Context, record: Option<usize>) -> Option<u16> {
     let record = record.filter(|&r| cx.dc.is(r, &DRAFT_KIND))?;
-    let b = cx.dc.bytes(record);
+    kind_value(cx.dc.bytes(record))
+}
+
+/// The kind of a kind record's bytes: the u16 after [`KIND_MARK`], before
+/// four zero bytes at the record's end *(seen)*.
+fn kind_value(b: &[u8]) -> Option<u16> {
     let at = b.len().checked_sub(8)?;
-    Some(u32::from_le_bytes(b.get(at..at + 4)?.try_into().ok()?))
+    let u16_at = |at: usize| Some(u16::from_le_bytes(b.get(at..at + 2)?.try_into().ok()?));
+    (u16_at(at)? == KIND_MARK).then(|| u16_at(at + 2)).flatten()
 }
 
 /// A face draft: its faces and neutral face as face inputs found in the
@@ -69,11 +89,12 @@ pub fn face_draft(cx: &Context, record: usize, names: &Resolver) -> Result<Trans
     let slots = cx.slots(record)?;
     let slot = |i: usize| slots.get(i).copied().flatten();
     let mut t = Translated::default();
-    match draft_kind(cx, slot(6)) {
-        Some(FIXED_EDGE_KIND) => {}
+    let about_plane = match draft_kind(cx, slot(6)) {
+        Some(FIXED_EDGE_KIND) => false,
+        Some(FIXED_PLANE_KIND) => true,
         Some(_) => return Err("a face draft of a kind that is not decoded".to_owned()),
         None => return Err("its kind was not read".to_owned()),
-    }
+    };
     let pull = cx
         .direction(slot(0))
         .ok_or("its pull direction was not read")?;
@@ -83,10 +104,13 @@ pub fn face_draft(cx: &Context, record: usize, names: &Resolver) -> Result<Trans
     let face_items = cx
         .list(slot(1).filter(|&r| cx.dc.is(r, &FACES)))
         .ok_or("its faces were not read")?;
-    let edge_items = cx
-        .list(slot(2).filter(|&r| cx.dc.is(r, &FIXED_EDGES)))
-        .ok_or("its fixed edges were not read")?;
-    if face_items.is_empty() || edge_items.is_empty() {
+    let edge_items = if about_plane {
+        Vec::new()
+    } else {
+        cx.list(slot(2).filter(|&r| cx.dc.is(r, &FIXED_EDGES)))
+            .ok_or("its fixed edges were not read")?
+    };
+    if face_items.is_empty() || (edge_items.is_empty() && !about_plane) {
         return Err("a face draft without faces or fixed edges".to_owned());
     }
     let before = names
@@ -99,18 +123,56 @@ pub fn face_draft(cx: &Context, record: usize, names: &Resolver) -> Result<Trans
     let named = brep
         .named_state(before)
         .ok_or("the history state it starts from was not read")?;
-    // The drafted faces: every face of the state with a drafted face's name.
+    // The drafted faces: every face of the state with a drafted face's name,
+    // or the one of them that has the edges listed for it.
     let mut drafted: Vec<usize> = Vec::new();
     for &item in &face_items {
-        let entry = names
+        let (entry, edges) = names
             .naming
-            .face_item_entry(item)
+            .face_item_names(item)
             .ok_or("the name of a drafted face was not read")?;
-        for f in names.naming.faces_of(entry, &state)? {
+        for f in names.naming.faces_with_edges(entry, &edges, &state)? {
             if !drafted.contains(&f) {
                 drafted.push(f);
             }
         }
+    }
+    let fingerprint = |face: usize| {
+        let entity = state.faces[face].entity;
+        let i = named
+            .faces
+            .iter()
+            .position(|f| f.entity == entity)
+            .ok_or("a face of the draft was not found in the history state")?;
+        crate::appearance::face_fingerprint(&named, i)
+    };
+    if about_plane {
+        // The fixed plane: a face of the body (mitcad#6375).
+        let (entry, edges) = slot(10)
+            .and_then(|item| names.naming.face_item_names(item))
+            .ok_or("its fixed plane is not a face of the part (not decoded)")?;
+        let mut neutral: Option<(Value, bool)> = None;
+        for face in names.naming.faces_with_edges(entry, &edges, &state)? {
+            let fp = fingerprint(face)?;
+            if let Some(flip) = plane_flip(&fp, pull, None) {
+                neutral = Some((face_value(fp), flip));
+                break;
+            }
+        }
+        let (plane, flip) =
+            neutral.ok_or("its fixed plane is not square to its pull direction (not decoded)")?;
+        let faces = drafted
+            .iter()
+            .map(|&f| fingerprint(f).map(face_value))
+            .collect::<Result<Vec<Value>, String>>()?;
+        t.detail = json!({
+            "inputFaces": faces,
+            "plane": plane,
+            "draftDefinition": {"_type": "AngleExtentDefinition", "angle": angle},
+            "_ipt_pull_direction": pull,
+            "_ipt_flip": flip,
+        });
+        return Ok(t);
     }
     // The fixed edges: their heights along the pull direction and the faces
     // beside them that are not drafted.
@@ -147,15 +209,6 @@ pub fn face_draft(cx: &Context, record: usize, names: &Resolver) -> Result<Trans
             }
         }
     }
-    let fingerprint = |face: usize| {
-        let entity = state.faces[face].entity;
-        let i = named
-            .faces
-            .iter()
-            .position(|f| f.entity == entity)
-            .ok_or("a face of the draft was not found in the history state")?;
-        crate::appearance::face_fingerprint(&named, i)
-    };
     let Some(height) = one_height(&heights) else {
         if std::env::var_os("MITCAD_IMPORT_TRACE").is_some() {
             eprintln!(
@@ -191,14 +244,7 @@ pub fn face_draft(cx: &Context, record: usize, names: &Resolver) -> Result<Trans
     let mut neutral: Option<(Value, bool)> = None;
     for &face in &beside_faces {
         let fp = fingerprint(face)?;
-        let planar = fp
-            .geometry
-            .as_ref()
-            .is_some_and(|g| g.geometry_type.as_deref() == Some("Plane"));
-        let Some((point, normal)) = fp.point_on_face.zip(fp.normal_at_point) else {
-            continue;
-        };
-        if let Some(flip) = neutral_flip(planar, point, normal, pull, height) {
+        if let Some(flip) = plane_flip(&fp, pull, Some(height)) {
             neutral = Some((face_value(fp), flip));
             break;
         }
@@ -234,6 +280,24 @@ fn one_height(heights: &[f64]) -> Option<f64> {
     let low = heights.iter().copied().fold(f64::INFINITY, f64::min);
     let high = heights.iter().copied().fold(f64::NEG_INFINITY, f64::max);
     (high - low <= TOLERANCE).then_some((low + high) / 2.0)
+}
+
+/// MitCad's flip for the face `fp` as the draft's neutral face at the
+/// fixed edges' `height` along the pull direction, or at the face's own
+/// (about a fixed plane); `None` where it cannot be one ([`neutral_flip`]).
+fn plane_flip(fp: &mitcad_dump::Fingerprint, pull: [f64; 3], height: Option<f64>) -> Option<bool> {
+    let planar = fp
+        .geometry
+        .as_ref()
+        .is_some_and(|g| g.geometry_type.as_deref() == Some("Plane"));
+    let (point, normal) = fp.point_on_face.zip(fp.normal_at_point)?;
+    neutral_flip(
+        planar,
+        point,
+        normal,
+        pull,
+        height.unwrap_or_else(|| dot(point, pull)),
+    )
 }
 
 /// MitCad's flip for a face beside the fixed edges as the draft's neutral
@@ -316,6 +380,52 @@ fn face_value(fp: mitcad_dump::Fingerprint) -> Value {
 mod tests {
     use super::*;
     use crate::naming::StateFace;
+
+    /// The kind of a face draft (mitcad#6375): the u16 after a u16 3, as two
+    /// drafts of one part store it, about a fixed plane and about fixed
+    /// edges; another number before it, or too few bytes, is not read.
+    #[test]
+    fn the_kind_is_the_number_after_its_mark() {
+        let prefix = [0xff, 0xff, 0xff, 0xff, 0xbd, 0x0b, 0, 0];
+        let record = |kind: [u8; 8]| [prefix, kind].concat();
+        assert_eq!(
+            kind_value(&record([3, 0, 1, 0, 0, 0, 0, 0])),
+            Some(FIXED_PLANE_KIND)
+        );
+        assert_eq!(
+            kind_value(&record([3, 0, 0, 0, 0, 0, 0, 0])),
+            Some(FIXED_EDGE_KIND)
+        );
+        assert_eq!(kind_value(&record([3, 0, 2, 0, 0, 0, 0, 0])), Some(2));
+        assert_eq!(kind_value(&record([4, 0, 1, 0, 0, 0, 0, 0])), None);
+        assert_eq!(kind_value(&[3, 0, 1, 0]), None);
+    }
+
+    /// A fixed plane (mitcad#6375): a planar face square to the pull
+    /// direction at any height, flipped where it faces along the pull; one
+    /// that leans, or a round face, is none.
+    #[test]
+    fn a_fixed_plane_is_a_planar_face_square_to_the_pull() {
+        let face = |kind: &str, normal: [f64; 3]| mitcad_dump::Fingerprint {
+            geometry: Some(mitcad_dump::Geometry {
+                geometry_type: Some(kind.to_owned()),
+                ..Default::default()
+            }),
+            point_on_face: Some([3.0, 1.0, 0.4]),
+            normal_at_point: Some(normal),
+            ..Default::default()
+        };
+        let up = [0.0, 0.0, 1.0];
+        assert_eq!(plane_flip(&face("Plane", up), up, None), Some(true));
+        assert_eq!(
+            plane_flip(&face("Plane", [0.0, 0.0, -1.0]), up, None),
+            Some(false)
+        );
+        assert_eq!(plane_flip(&face("Plane", up), up, Some(0.4)), Some(true));
+        assert_eq!(plane_flip(&face("Plane", up), up, Some(0.7)), None);
+        assert_eq!(plane_flip(&face("Plane", [0.6, 0.0, 0.8]), up, None), None);
+        assert_eq!(plane_flip(&face("Cylinder", up), up, None), None);
+    }
 
     /// The plane of fixed edges at the origin is the origin plane square to
     /// the pull, flipped where the pull runs against its normal in MitCad;

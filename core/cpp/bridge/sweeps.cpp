@@ -3,6 +3,7 @@
 
 #include <array>
 #include <cstdint>
+#include <initializer_list>
 #include <iterator>
 #include <stdexcept>
 #include <string>
@@ -178,9 +179,11 @@ std::shared_ptr<geometry::Shape> sweep_solid(rust::Str feature, const Frame& fra
   return geometry::sweep(spec);
 }
 
-std::shared_ptr<geometry::Shape> loft_solid(rust::Str feature, const LoftInput& input,
-                                            rust::Slice<const Frame> frames,
-                                            rust::Slice<const Region> regions, const ShapeList& bodies) {
+namespace {
+
+// The geometry's loft spec of the bridge's input.
+geometry::LoftSpec loft_spec(rust::Str feature, const LoftInput& input, rust::Slice<const Frame> frames,
+                             rust::Slice<const Region> regions, const ShapeList& bodies) {
   geometry::LoftSpec spec;
   spec.feature = std::string(feature);
   const std::vector<geometry::Region> converted = to_geometry(regions);
@@ -268,7 +271,47 @@ std::shared_ptr<geometry::Shape> loft_solid(rust::Str feature, const LoftInput& 
   }
   // Reverse Edge Pairing of open chains (mitcad#4438).
   spec.reverse_pairing = input.reverse_pairing;
-  return geometry::loft(spec);
+  // Keep Opening of two face sections (mitcad#5928).
+  spec.keep_opening = input.keep_opening;
+  // Matching points, as many per match as there are sections, and the inner
+  // sections crossed at right angles (mitcad#4669).
+  const std::size_t count = spec.sections.size();
+  const std::size_t points = input.matches.size() / 3;
+  if (input.matches.size() % 3 != 0 || (count > 0 && points % count != 0)) {
+    throw std::invalid_argument("a loft's matching points do not fit its sections");
+  }
+  for (std::size_t at = 0; count > 0 && at < points; at += count) {
+    std::vector<gp_Pnt> match;
+    for (std::size_t i = at; i < at + count; ++i) {
+      match.emplace_back(input.matches[3 * i], input.matches[3 * i + 1], input.matches[3 * i + 2]);
+    }
+    spec.matches.push_back(std::move(match));
+  }
+  spec.perpendicular_at.assign(input.perpendicular_at.begin(), input.perpendicular_at.end());
+  return spec;
+}
+
+} // namespace
+
+std::shared_ptr<geometry::Shape> loft_solid(rust::Str feature, const LoftInput& input,
+                                            rust::Slice<const Frame> frames,
+                                            rust::Slice<const Region> regions, const ShapeList& bodies) {
+  return geometry::loft(loft_spec(feature, input, frames, regions, bodies));
+}
+
+LoftLines loft_lines(rust::Str feature, const LoftInput& input, rust::Slice<const Frame> frames,
+                     rust::Slice<const Region> regions, const ShapeList& bodies, const geometry::Shape& loft) {
+  LoftLines result;
+  for (const std::vector<gp_Pnt>& line :
+       geometry::loft_connections(loft_spec(feature, input, frames, regions, bodies), loft)) {
+    for (const gp_Pnt& p : line) {
+      for (const double value : {p.X(), p.Y(), p.Z()}) {
+        result.points.push_back(value);
+      }
+    }
+    result.counts.push_back(line.size());
+  }
+  return result;
 }
 
 std::shared_ptr<geometry::Shape> pipe_solid(rust::Str feature, const PipeInput& input) {

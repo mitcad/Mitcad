@@ -22,7 +22,6 @@ mkdir -p "$ROOT/build"
 WORK=$(mktemp -d "$ROOT/build/ui-sketch-concentric-dimensions.XXXXXX")
 trap 'ui_cleanup; rm -rf -- "${WORK:?}"' EXIT
 export MITCAD_TEST_WORK=${MITCAD_UI_LOG_DIR:-$WORK}
-export MITCAD_TEST_STEP_MS=100
 export MITCAD_TEST_INPUT=$here/ui-scripts/sketch-concentric-dimensions.mitcad-ui
 "$CLI" run "$here/ui-scripts/sketch-concentric-dimensions.json" --save "$WORK/concentric.mitcad" || exit 1
 ui_start_display

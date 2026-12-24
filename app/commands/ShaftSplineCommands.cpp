@@ -74,6 +74,25 @@ bool inBore(const CommandState& state) {
   return state.object(QStringLiteral("face_info")).value(QStringLiteral("hole")).toBool();
 }
 
+// An edited spline's component, and the mate it was loaded with
+// (mitcad#6401): `component`, `mate` and `link`; empty for a new one.
+const QString kLoaded = QStringLiteral("loaded_mate");
+
+// The link of a mate picked in another component than the spline's. An
+// edited spline stays in its own component, whichever is active, and keeps
+// the link it has while its mate is the one it was loaded with.
+QJsonObject mateLinkOf(const CommandState& state, const CommandContext& context, const SelectionItem& mate) {
+  const QJsonObject loaded = state.object(kLoaded);
+  if (loaded.isEmpty()) {
+    return occurrenceLinkOf(context, mate);
+  }
+  const QJsonObject link = loaded.value(QStringLiteral("link")).toObject();
+  if (!link.isEmpty() && mate.creatingFeature() == str(loaded, "mate") && mate.occurrence == str(link, "source")) {
+    return link;
+  }
+  return occurrenceLinkOf(context, mate, str(loaded, "component"), str(link, "target"));
+}
+
 // The teeth a face of `diameter` mm takes at the panel's module: an ISO
 // 4156 shaft's major or a bore's minor diameter is m (z ± 1) at 30
 // degrees (± 0.9, ± 0.8 at 37.5 and 45 degrees); DIN 5480's reference
@@ -244,7 +263,7 @@ CommandDef shaftSplineCommand(const CommandContext& context) {
       }
       d.insert(QStringLiteral("mate"), uid);
       // Another component's spline, picked in its occurrence (mitcad#2708).
-      const QJsonObject link = occurrenceLinkOf(context, mate.first());
+      const QJsonObject link = mateLinkOf(state, context, mate.first());
       if (!link.isEmpty()) {
         d.insert(QStringLiteral("mate_link"), link);
       }
@@ -301,12 +320,27 @@ CommandDef shaftSplineCommand(const CommandContext& context) {
     }
     loadCount(state, QStringLiteral("teeth"), feature.value(QStringLiteral("teeth")), feature, context);
     const QString mate = feature.value(QStringLiteral("mate")).toString();
+    const QJsonObject link = feature.value(QStringLiteral("mate_link")).toObject();
+    QString component = QStringLiteral("C0");
+    try {
+      component = context.queryObject({{QStringLiteral("query"), QStringLiteral("feature")},
+                                       {QStringLiteral("uid"), feature.value(QStringLiteral("uid"))}})
+                      .value(QStringLiteral("component"))
+                      .toString(component);
+    } catch (const std::exception&) {
+      // The root then.
+    }
+    state.setObject(kLoaded, {{QStringLiteral("component"), component},
+                              {QStringLiteral("mate"), mate},
+                              {QStringLiteral("link"), link}});
     if (!mate.isEmpty()) {
       // Any face of the mate stands for it: its first tooth's tip, on the
       // body the mate's definition names.
       QJsonValue body;
       try {
         body = context.queryObject({{QStringLiteral("query"), QStringLiteral("feature")}, {QStringLiteral("uid"), mate}})
+                   .value(QStringLiteral("def"))
+                   .toObject()
                    .value(QStringLiteral("body"));
       } catch (const std::exception&) {
         body = QJsonValue();
@@ -315,7 +349,6 @@ CommandDef shaftSplineCommand(const CommandContext& context) {
           itemOf(QJsonObject{{QStringLiteral("body"), body}, {QStringLiteral("face"), mate + QStringLiteral(":tip(1)")}},
                  context);
       // In the occurrence its link names when it is another component's.
-      const QJsonObject link = feature.value(QStringLiteral("mate_link")).toObject();
       if (link.contains(QStringLiteral("source"))) {
         item.occurrence = link.value(QStringLiteral("source")).toString();
       }

@@ -10,6 +10,7 @@
 *.xlsx binary
 *.png binary
 *.ttf binary
+third_party/airfoil-model/weights.bin binary
 
 # A settings file as written on Windows (app/tests/settings_transfer.cpp)
 *.mitcad-settings -text

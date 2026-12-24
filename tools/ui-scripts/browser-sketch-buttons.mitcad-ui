@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Sketch buttons on the Browser's feature rows (mitcad#3199, GitHub
-# mitcad/Mitcad#676), Preferences › General, off by default, on
+# mitcad/Mitcad#676), Preferences › Browser and Timeline, off by default, on
 # browser-sketch-buttons.json (Sketch1 used by Extrude1 and Extrude2;
 # Sketch2 and Sketch3 by Sweep1 and by a sweep with a long name; Fillet1
 # uses no sketch):
@@ -28,10 +28,10 @@ wait-idle
 # 0. Off (the default).
 expect-never '^Browser sketch button'
 
-# 1. On, from Preferences › General: the buttons' checkbox and click wait
+# 1. On, from Preferences › Browser and Timeline: the buttons' checkbox and click wait
 # for Show used sketches under their features.
 mark
-command tools.preferences.general
+command tools.preferences.browser
 focus-dialog '^Preferences$'
 expect-widget-property browserSketchButtons checked false
 expect-widget-property browserSketchButtons enabled false
@@ -143,7 +143,7 @@ wait-idle
 
 # 6. Open with a single click.
 mark
-command tools.preferences.general
+command tools.preferences.browser
 focus-dialog '^Preferences$'
 expect-widget-property browserSketchButtonClick enabled true
 qt-choice browserSketchButtonClick 'Single click'
@@ -166,7 +166,7 @@ wait-idle
 
 # 7. Off again: no buttons.
 mark
-command tools.preferences.general
+command tools.preferences.browser
 focus-dialog '^Preferences$'
 focus-widget browserSketchButtons
 key Space

@@ -23,7 +23,6 @@ fi
 cli=$2
 ui_init "$1" "${3:-ui-macos-startup-restart}"
 export MITCAD_TEST_WORK=$UI_OUT/files
-export MITCAD_TEST_STEP_MS=100
 # The restart is logged, not started.
 export MITCAD_TEST_NO_RESTART=1
 mkdir -p "$MITCAD_TEST_WORK"

@@ -29,8 +29,9 @@
 // open, current and selected ("Reading the projects…" only while nothing
 // is known). Logs: "Project picker <title>: shown from earlier reads, <n>
 // projects, read again", "Project picker <title>: projects read in <n> ms:
-// <folder> project_tree <n> ms, presets <n> ms | ...", "Project picker
-// <title>: read again, unchanged" ("changed", then the rows' lines again).
+// <folder> project_tree <n> ms, presets <n> ms, unchanged | ..."
+// (readTimesText), "Project picker <title>: read again, unchanged"
+// ("changed", then the rows' lines again).
 //
 // Only projects with versions are offered for a place or a design (no
 // project without versions, none whose folder is missing); Open Project

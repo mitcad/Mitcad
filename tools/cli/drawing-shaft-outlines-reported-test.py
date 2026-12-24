@@ -15,7 +15,7 @@ follows the view's scale.
 
 For each of 1:1, 1:2, 1:5 and 1:10, with the view's own edge settings and
 with hidden edges on, a copy of the design whose view has that scale is
-written as SVG by export-drawing with `MITCAD_DRAWING_TRACE=strokes`, and
+written as SVG by export-drawing with `MITCAD_DRAWING_TRACE=drawn`, and
 the test reads the lines the sheet draws (`stroke sheet`) and checks:
 
 - the view projects the same 102 bodies at every scale (the component's,
@@ -40,10 +40,13 @@ ISO template on A3), a Base View of the design from the front with the Base
 View tool's settings (no hidden, tangent or shaded edges), its first
 Projected View to the right and one below. Placed at 1:1, 1:2, 1:5 and 1:10
 (each also with hidden edges on, and 1:5 with tangent edges on), and placed
-at 1:1 and then rescaled to 1:2 and to 1:5, each written as above:
+at 1:1 and then rescaled to 1:2 and to 1:5, each exported in the document
+it was placed in, as the application exports it (1:10 without hidden edges
+from the saved design opened again), with the same trace:
 
-- every view projects the component's 102 bodies, and the base view keeps
-  them in the saved drawing, which is the component's;
+- every view projects the component's 102 bodies, once for each scale it is
+  shown at (the export takes the projections the views were placed by), and
+  the base view keeps them in the saved drawing, which is the component's;
 - the base view's shaft stubs as above;
 - in every view the long straight lines drawn seen at 1:1 (the control the
   report found complete, with 1:10) are drawn seen at every scale without a
@@ -57,13 +60,17 @@ Skipped when the folder or the archive is not there.
 The test runs in parts, one ctest each (mitcad#5868: all of them one after
 another took 423-668 s), each in a folder of its own under the work
 folder: scale-1, scale-2, scale-5 and scale-10 (Drawing1 at that scale, as
-set and with hidden edges), browser-1 (the Browser drawing made, its 1:1
-views, with hidden edges too; it writes the drawing and the 1:1 control
-lines into its folder) and browser-2, browser-5 and browser-10 (their
-cases, which read the part browser-1's drawing and control: the placed
-and rescaled views of a scale in one part, 1:5 with tangent edges with
-1:10). Each case prints its time. Without --part every part runs, one
-after another.
+set and with hidden edges), browser-setup (the Browser drawing made, with no
+view yet, which the other Browser parts open), browser-1 (its 1:1 views; it
+writes the 1:1 control lines into its folder, which the parts after it
+read), and browser-2, browser-5 and browser-10 (the views placed at that
+scale, as set and with hidden edges, 1:5 with tangent edges with 1:10). Two
+bundle checks a day (tools/test-categories.tsv, mitcad#6056) also run
+browser-1-hidden (1:1 with hidden edges) and browser-rescaled-2 and
+browser-rescaled-5 (the views placed at 1:1 and rescaled, beside the ones
+placed at the scale). Each case prints its time and the steps of a second
+or more: the phases of each view's projection and of each sheet drawn.
+Without --part every part runs, one after another.
 
   python3 drawing-shaft-outlines-reported-test.py --cli <mitcad-cli> --work <folder> [--part <part>]
 """
@@ -105,6 +112,14 @@ NEAR = 0.3
 
 STROKE = re.compile(r"drawing-trace: stroke (\w+) view=(\d+) seen=(\d) kind=(\w+) source=-?\d+ points=(\S*)")
 PROJECT = re.compile(r"drawing-trace: project (\d+) bodies")
+# A step of the trace that ends with its time and its phases': a view's
+# projection by the kernel, a sheet drawn, a view added.
+STEP_TIME = re.compile(r"drawing-trace: (.+?) total=([0-9.]+) ms(.*)$")
+# A phase in it (its milliseconds have one decimal; the counts among them,
+# such as the bodies' edges, none).
+PHASE = re.compile(r" ([a-z][a-z-]*)=(\d+\.\d)(?= |$)")
+EYE = re.compile(r" eye=(\(\S+\))")
+SLOW_MS = 1000.0
 
 # The drawing made from the Browser (mitcad#2676): the component the design
 # comes in as, its drawing, where the base view goes on the A3 sheet, and
@@ -295,9 +310,28 @@ def uncovered(lines_a, lines_b):
     return total
 
 
+def print_steps(name, trace):
+    """The trace's steps of SLOW_MS or more, each with its phases of a tenth
+    of that or more, the longest first (mitcad#6056)."""
+    for line in trace.splitlines():
+        m = STEP_TIME.match(line.strip())
+        if not m or float(m.group(2)) < SLOW_MS or PROJECT.match(line.strip()):
+            continue  # (a projection's own line has its phases)
+        eye = EYE.search(m.group(3))
+        phases = [(float(ms), phase) for phase, ms in PHASE.findall(m.group(3)) if float(ms) >= SLOW_MS / 10]
+        text = ", ".join(f"{phase} {ms / 1000:.1f}" for ms, phase in sorted(phases, reverse=True))
+        print(f"     {name}: {m.group(1)[:80]}{' toward ' + eye.group(1) if eye else ''}: "
+              f"{float(m.group(2)) / 1000:.1f} s ({text})")
+
+
+def traced():
+    """The environment that has the lines each sheet draws traced."""
+    return dict(os.environ, MITCAD_DRAWING_TRACE="drawn")
+
+
 def export(cli, design, work, name, drawing):
     """The stroke trace of writing the drawing of the design as SVG."""
-    env = dict(os.environ, MITCAD_DRAWING_TRACE="strokes")
+    env = traced()
     r = subprocess.run(
         [cli, "export-drawing", design, os.path.join(work, name + ".svg"), "--drawing", drawing],
         capture_output=True, text=True, env=env, timeout=TIMEOUT)
@@ -350,9 +384,10 @@ def check_lines(name, lines, hidden, tangent, stubs):
     return failures
 
 
-def run_commands(cli, work, name, steps, opened=None, show=False):
+def run_commands(cli, work, name, steps, opened=None, show=False, env=None):
     """Runs the command script on a new design (or on `opened`) and saves
-    it; the saved file. With `show`, the start of the design's report."""
+    it: the saved file and the run's standard error. With `show`, the start
+    of the design's report."""
     script = os.path.join(work, name + ".json")
     with open(script, "w", encoding="utf-8") as f:
         json.dump(steps, f, indent=1)
@@ -360,7 +395,7 @@ def run_commands(cli, work, name, steps, opened=None, show=False):
     command = [cli, "run", script, "--save", saved]
     if opened:
         command += ["--open", opened]
-    r = subprocess.run(command, capture_output=True, text=True, timeout=TIMEOUT)
+    r = subprocess.run(command, capture_output=True, text=True, env=env, timeout=TIMEOUT)
     if r.returncode != 0:
         sys.exit(f"the commands of {name} failed ({r.returncode}):\n{clipped(r.stdout)}{clipped(r.stderr)}")
     # A feature of the timeline that fails (the report's "Timeline" lines).
@@ -370,7 +405,7 @@ def run_commands(cli, work, name, steps, opened=None, show=False):
     if show:
         for line in r.stdout.splitlines()[:12]:
             print(f"     {name}: {line[:200]}")
-    return saved
+    return saved, r.stderr
 
 
 def clipped(text):
@@ -397,7 +432,7 @@ def browser_drawing(cli, design, work):
         {"cmd": "set_isolation", "items": [{"occurrence": "O1"}]},
         {"cmd": "add_drawing", "component": SUBASSEMBLY, "name": BROWSER_DRAWING, "template": "iso", "size": "A3"},
     ]
-    saved = run_commands(cli, work, "browser", steps, show=True)
+    saved, _ = run_commands(cli, work, "browser", steps, show=True)
     doc = load(saved)
     component = next((c["uid"] for c in doc.get("components", []) if c.get("name") == SUBASSEMBLY), None)
     if component is None:
@@ -414,7 +449,9 @@ def browser_drawing(cli, design, work):
 def browser_views(cli, prepared, work, name, placed, scale, hidden, tangent):
     """The base view placed at 1:`placed` with the Base View tool's settings
     and its projected views, the base view rescaled to 1:`scale` when that
-    differs, written with the stroke trace: (trace, the saved views by id)."""
+    differs, and the drawing exported in the same document (a REOPENED case:
+    from the saved design opened again), with the trace: (trace, the saved
+    views by id)."""
     style = {"hidden_lines": hidden, "tangent_edges": tangent, "shaded": False}
     steps = [{"cmd": "add_drawing_view", "drawing": BROWSER_DRAWING, "sheet": 0, "type": "base",
               "direction": "front", "at": BASE_AT, "scale": f"1:{placed}", "style": style}]
@@ -423,8 +460,13 @@ def browser_views(cli, prepared, work, name, placed, scale, hidden, tangent):
                       "parent": 1, "side": side})
     if scale != placed:
         steps.append({"cmd": "edit_drawing_view", "drawing": BROWSER_DRAWING, "view": 1, "scale": f"1:{scale}"})
-    saved = run_commands(cli, work, name, steps, opened=prepared)
-    trace = export(cli, saved, work, name, BROWSER_DRAWING)
+    if name in REOPENED:
+        saved, _ = run_commands(cli, work, name, steps, opened=prepared)
+        trace = export(cli, saved, work, name, BROWSER_DRAWING)
+    else:
+        steps.append({"cmd": "export_drawing", "path": os.path.abspath(os.path.join(work, name + ".svg")),
+                      "drawing": BROWSER_DRAWING, "title": name})
+        saved, trace = run_commands(cli, work, name, steps, opened=prepared, env=traced())
     drawing = next(d for d in load(saved)["drawings"] if d["name"] == BROWSER_DRAWING)
     return trace, {v["id"]: v for v in drawing["sheets"][0]["views"]}
 
@@ -444,23 +486,33 @@ BROWSER_CASES = [
     ("browser-rescaled-2", 1, 2, False, False),
     ("browser-rescaled-5", 1, 5, False, False),
 ]
+# The cases exported from the saved design opened again; the others in the
+# document their views were placed in, which projects each view once.
+REOPENED = {"browser-10"}
 # A view placed at a scale and one rescaled to it.
 RESCALED = [("browser-2", "browser-rescaled-2"), ("browser-5", "browser-rescaled-5")]
 # The parts the test runs in, one ctest each (mitcad#5868: all of them one
 # after another took 423-668 s): each scale of Drawing1 as set and with
-# hidden edges, and the Browser drawing's cases. The part browser-1 makes
-# the Browser drawing and its control (the 1:1 view's straight runs) and
-# writes them into its folder (CONTROL); the other Browser parts need it
-# (the ctests' fixture) and take them from there. A view placed at a scale
-# and the one rescaled to it are in one part.
+# hidden edges, and the Browser drawing's cases. The part browser-setup
+# makes the Browser drawing, the part browser-1 its control (the 1:1 view's
+# straight runs, CONTROL); each writes it into its folder, and the parts
+# that need it (the ctests' fixtures) take it from there. The views placed
+# at 1:1 and rescaled are in a part with the ones placed at the scale, which
+# they are held to; those parts and 1:1 with hidden edges run twice a day
+# (mitcad#6056).
 SCALES = {f"scale-{d}": d for d in (1, 2, 5, 10)}
+SETUP_PART = "browser-setup"
 CONTROL_PART = "browser-1"
 CONTROL = "browser-control.json"
 BROWSER_PARTS = {
-    CONTROL_PART: ["browser-1", "browser-1-hidden"],
-    "browser-2": ["browser-2", "browser-2-hidden", "browser-rescaled-2"],
-    "browser-5": ["browser-5", "browser-5-hidden", "browser-rescaled-5"],
+    SETUP_PART: [],
+    CONTROL_PART: ["browser-1"],
+    "browser-2": ["browser-2", "browser-2-hidden"],
+    "browser-5": ["browser-5", "browser-5-hidden"],
     "browser-10": ["browser-10", "browser-10-hidden", "browser-5-tangent"],
+    "browser-1-hidden": ["browser-1-hidden"],
+    "browser-rescaled-2": ["browser-2", "browser-rescaled-2"],
+    "browser-rescaled-5": ["browser-5", "browser-rescaled-5"],
 }
 PARTS = list(SCALES) + list(BROWSER_PARTS)
 
@@ -471,9 +523,9 @@ def write_control(work, control):
         json.dump({str(view): [[list(a), list(b)] for a, b in runs] for view, runs in control.items()}, f)
 
 
-def read_control(setup):
-    """The control's straight runs by view as the setup part wrote them."""
-    path = os.path.join(setup, CONTROL)
+def read_control(folder):
+    """The control's straight runs by view as the part browser-1 wrote them."""
+    path = os.path.join(folder, CONTROL)
     control = {}
     if os.path.exists(path):
         with open(path, encoding="utf-8") as f:
@@ -483,24 +535,29 @@ def read_control(setup):
     return control
 
 
-def check_browser(cli, design, work, part=None, setup=None):
+def check_browser(cli, design, work, part=None, parts=None):
     """The drawing made from the Browser at each scale (mitcad#2676): the
-    cases of `part` (all without one). The part browser-1 (and a run of all)
-    makes the drawing and the control, and writes them into its folder; the
-    other parts take them from there (`setup`)."""
+    cases of `part` (all without one). The part browser-setup (and a run of
+    all) makes the drawing, the part browser-1 (and a run of all) the
+    control, each in its folder; the other parts take them from there
+    (`parts`, the folder of the parts' folders)."""
     failures = []
-    names = BROWSER_PARTS.get(part) if part else [case[0] for case in BROWSER_CASES]
+    names = BROWSER_PARTS[part] if part else [case[0] for case in BROWSER_CASES]
+    if part in (None, SETUP_PART):
+        started = time.monotonic()
+        prepared = browser_drawing(cli, design, work)
+        print(f"time browser-setup: {time.monotonic() - started:.1f} s")
+    else:
+        prepared = os.path.join(parts, SETUP_PART, "browser.mitcad")
+        if not os.path.exists(prepared):
+            sys.exit(f"no {prepared}: the part {SETUP_PART}, which makes it, did not pass")
+    control = None
     if part in (None, CONTROL_PART):
         # (An earlier run's control overwritten with none until this run's
         # is drawn.)
         write_control(work, {})
-        prepared = browser_drawing(cli, design, work)
-        control = None
-    else:
-        prepared = os.path.join(setup, "browser.mitcad")
-        if not os.path.exists(prepared):
-            sys.exit(f"no browser.mitcad in {setup}: the part browser-1, which makes it, did not pass")
-        control = read_control(setup)
+    elif part != SETUP_PART:
+        control = read_control(os.path.join(parts, CONTROL_PART))
     kept = {}
     for name, placed, scale, hidden, tangent in BROWSER_CASES:
         if name not in names:
@@ -508,10 +565,14 @@ def check_browser(cli, design, work, part=None, setup=None):
         started = time.monotonic()
         trace, views = browser_views(cli, prepared, work, name, placed, scale, hidden, tangent)
         print(f"time {name}: {time.monotonic() - started:.1f} s")
+        print_steps(name, trace)
         found = []
         projected = [int(n) for n in PROJECT.findall(trace)]
-        if projected != [BODIES] * len(VIEWS):
-            found.append(f"{name}: the views projected {projected} bodies, not {BODIES} each")
+        # Each view once at each scale it was shown at.
+        times = 1 if placed == scale or name in REOPENED else 2
+        if projected != [BODIES] * (len(VIEWS) * times):
+            found.append(f"{name}: the views projected {projected} bodies, not {BODIES} each, "
+                         f"{len(VIEWS) * times} projections")
         if sorted(views) != VIEWS:
             found.append(f"{name}: the drawing has the views {sorted(views)}, not {VIEWS}")
         kept_bodies = len(views.get(1, {}).get("subject", {}).get("bodies", []))
@@ -572,9 +633,9 @@ def main():
     ap.add_argument("--part", choices=PARTS, help="one part of the test (all of them without)")
     args = ap.parse_args()
     # Each part in a folder of its own (parts run side by side, each
-    # unpacking the archive); the Browser parts read the part browser-1's.
+    # unpacking the archive); the Browser parts read the parts
+    # browser-setup's and browser-1's.
     work = os.path.join(args.work, args.part or "all")
-    setup = os.path.join(args.work, CONTROL_PART)
     os.makedirs(work, exist_ok=True)
     design = find_design(work)
     if design is None:
@@ -589,6 +650,7 @@ def main():
             started = time.monotonic()
             name, trace = run_scale(args.cli, design, work, denominator, hidden)
             print(f"time {name}: {time.monotonic() - started:.1f} s")
+            print_steps(name, trace)
             found = []
             projected = [int(n) for n in PROJECT.findall(trace)]
             if projected != [BODIES]:
@@ -600,7 +662,7 @@ def main():
                 seen_hidden = sum(1 for s, _, _ in lines if not s)
                 print(f"ok   {name}: {len(lines)} lines on the sheet, {seen_hidden} hidden")
     if args.part is None or args.part in BROWSER_PARTS:
-        failures += check_browser(args.cli, design, work, args.part, setup)
+        failures += check_browser(args.cli, design, work, args.part, args.work)
     if failures:
         for f in failures:
             print("FAIL " + f)
@@ -611,6 +673,8 @@ def main():
     elif args.part in SCALES:
         print(f"drawing shaft outlines reported, {args.part}: every outline continuous at 1:{SCALES[args.part]}, "
               "as set and with hidden edges")
+    elif args.part == SETUP_PART:
+        print(f"drawing shaft outlines reported, {args.part}: the component's drawing made from the Browser")
     else:
         print(f"drawing shaft outlines reported, {args.part}: every outline continuous in "
               + ", ".join(BROWSER_PARTS[args.part]))

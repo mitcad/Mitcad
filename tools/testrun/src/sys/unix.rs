@@ -320,7 +320,7 @@ fn own_cgroup() -> Option<String> {
 /// the tests' scopes go: they then stay under that slice's memory ceiling
 /// (a job slice's, or a check's own slice), which a scope in the user's
 /// default slice would leave.
-fn own_slice() -> Option<&'static str> {
+pub fn own_slice() -> Option<&'static str> {
     use std::sync::OnceLock;
     static SLICE: OnceLock<Option<String>> = OnceLock::new();
     let slice = SLICE.get_or_init(|| {

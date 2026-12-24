@@ -6,6 +6,10 @@
 # the manifest lists their designations and frames; each design is in the
 # folder of its category (pneumatic-cylinders, pneumatic-mountings). Then:
 #
+# - the physical materials (pneumatic-cylinders-materials-test.py,
+#   mitcad#6271): every body of every design has its own, an inserted
+#   cylinder weighs what its aluminum and steel do, and Update Link from
+#   the designs without materials keeps what was set by hand;
 # - each cylinder linked with its options (stroke-15552.json,
 #   stroke-6432.json, stroke-21287.json): its frames, the rod's on the Rod,
 #   each where it should be and pointing as docs/libraries.md says; its rod
@@ -19,7 +23,11 @@
 #   end's frame and the flange to the front frame, nothing overlapping, the
 #   clevis following the rod when it is driven and stopping at the stroke
 #   (mount-b.json.in); a motion study driving the rod for the flexible
-#   occurrence moves the clevis and holds at the stroke (study.json.in).
+#   occurrence moves the clevis and holds at the stroke (study.json.in);
+# - the foot and the flange for the bores 32, 63 and 125 put on a profile by
+#   build_mount without a mount setup step (mount-profile.json, mitcad#6095):
+#   each on the face with its holes, the profile's holes at the standard's
+#   spacing and in the screw size its holes are for.
 #
 # cmake -DCLI=<mitcad-cli> -DPYTHON=<python3> -DLIBRARIES=<tools/libraries>
 #       -DSCRIPTS=<tools/cli/tests/pneumatic-cylinders> -DWORK=<folder> -P pneumatic-cylinders-library-test.cmake
@@ -90,6 +98,17 @@ foreach(pattern "\"designation\": \"ISO 15552 cylinder {Bore}x{Stroke}\""
     message(FATAL_ERROR "the manifest has no ${pattern}:\n${manifest}")
   endif()
 endforeach()
+
+# A physical material on every body, the masses of an inserted cylinder and
+# Update Link from the designs without materials (mitcad#6271).
+execute_process(COMMAND "${PYTHON}" "${CMAKE_CURRENT_LIST_DIR}/pneumatic-cylinders-materials-test.py"
+                        --cli "${CLI}" --library "${library}" --designs "${LIBRARIES}/pneumatic-cylinders"
+                        --work "${WORK}/materials"
+                RESULT_VARIABLE status OUTPUT_VARIABLE out ERROR_VARIABLE err)
+if(NOT status EQUAL 0)
+  message(FATAL_ERROR "the materials (${status}):\n${out}${err}")
+endif()
+message(STATUS "${out}")
 
 # Each cylinder linked with its options: frames, drive and stroke limits.
 set(here "${designs}")
@@ -170,4 +189,15 @@ endforeach()
 set(joined "${library}/joined.mitcad")
 cli(ok run "${WORK}/mount-b.json" --open "${placed}" --save "${joined}")
 cli(ok run "${WORK}/study.json" --open "${joined}")
+
+# The foot and the flange on a profile by Mount Component (mitcad#6095): a
+# 120 x 120 tube with 5 mm walls, the 50.8 x 50.8 x 3.175 one of
+# build_tube.mitcad made wide enough for the largest flange's holes.
+file(READ "${SCRIPTS}/../build_tube.mitcad" tube)
+string(REPLACE "50.8" "120" tube "${tube}")
+string(REPLACE "25.4" "60" tube "${tube}")
+string(REPLACE "22.225" "55" tube "${tube}")
+string(REPLACE "3.175" "5" tube "${tube}")
+file(WRITE "${library}/tube.mitcad" "${tube}")
+cli(ok run "${SCRIPTS}/mount-profile.json" --open "${library}/tube.mitcad")
 message(STATUS "pneumatic cylinders library: ok")

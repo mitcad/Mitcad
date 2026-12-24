@@ -1,0 +1,140 @@
+# SPDX-License-Identifier: MIT
+# The web page's insert links (mitcad#6182), the steps against the stand-in
+# service (mitcad-cli cloud test-server --scenario library-versions:
+# example-bolts with the Hex bolt, approved at 1.0.0 and at the newer 1.1.0;
+# the wrapper, tools/ui-library-link-test.sh, adds example-spacers with the
+# Spacer in two sizes and gives the links MITCAD_LINK_*):
+#   1. The start's link to the Hex bolt at the older 1.0.0, linked, from the
+#      Start page without a design and without a sign-in: Insert from
+#      Library over the empty design, the Hex bolt at 1.0.0, also once the
+#      catalogue (which names 1.1.0) has answered; nothing got or placed.
+#   2. Signed in, the link again: Insert asks before getting 1.0.0; Yes gets
+#      it and selects it at 1.0.0; a second Insert places it linked.
+#   3. The link once more: 1.0.0 is on this computer and chosen, not the
+#      newer 1.1.0 (not downloaded).
+#   4. The Spacer's link with a size, as a copy: once its library is here,
+#      the size is chosen; Insert places a copy.
+#   5. A version the service does not have: said in words, no window.
+#   6. A hostile link: refused as any other.
+wait-idle
+
+# 1. The start's link, without a design or a sign-in.
+focus-dialog '^Insert from Library$' 60
+expect-ever '^Cloud link from argument: library/insert example-bolts/hex-bolt version 1[.]0[.]0 linked; parser: ok; policy: ask$'
+expect-ever '^Cloud link: target library_component, title Hex bolt$'
+expect-ever '^Design shown from the Start page$'
+expect-ever '^Library browser source: community$'
+expect-ever '^Library browser: the link.s component selected$'
+wait-log '^Library browser: 2 Community components$' 30
+wait-idle
+expect-ever '^Library browser versions of the Community library example-bolts: 1[.]1[.]0, 1[.]0[.]0; chosen 1[.]0[.]0$'
+expect-never '^Library browser versions of the Community library example-bolts: .*; chosen 1[.]1[.]0$'
+expect-never '^Cloud sign-in: shown$'
+expect-never '^Library browser: getting '
+expect-never '^Inserted component'
+screenshot-dialog ${MITCAD_TEST_WORK}/link-bolt.png
+mark
+key Escape
+focus-main
+wait-idle
+expect-document-windows 1
+expect-model-bodies 0 0
+
+# 2. Signed in, the link again: the question, then got and placed.
+mark
+command cloud.sign_in
+focus-dialog '^Sign In to MitCad Cloud$'
+wait-log '^Cloud sign-in: shown$'
+key Return
+wait-log '^Cloud sign-in: signed in as ' 60
+focus-main
+wait-log '^Cloud: signed in as '
+wait-idle
+mark
+open-link ${MITCAD_LINK_BOLT}
+focus-dialog '^Insert from Library$' 30
+wait-log '^Library browser: 2 Community components$' 30
+wait-idle
+sleep 300
+mark
+button '^Insert$' libraryPrimary
+focus-dialog '^Get Library$'
+button '^Yes$'
+focus-dialog '^Insert from Library$'
+wait-log '^Library browser: getting example-bolts 1[.]0[.]0 from the Community library$' 10
+wait-log '^Library browser got example-bolts 1[.]0[.]0 from the Community library$' 60
+wait-log '^Library browser fetched example-bolts: selected example-bolts/hex-bolt$' 30
+wait-log '^Library browser selected example-bolts/hex-bolt: version v1[.]0[.]0 ' 30
+expect-no-log '^Library browser selected example-bolts/hex-bolt: version 1[.]1[.]0 not downloaded$'
+expect-no-log '^Inserted component'
+wait-idle
+sleep 300
+mark
+button '^Insert$' libraryPrimary
+focus-main
+wait-log '^Inserted component .* [(]linked[)] from example-bolts v1[.]0[.]0 ' 60
+wait-idle
+expect-model-bodies 1 1000
+
+# 3. The link again: the older version, on this computer, stays chosen.
+mark
+open-link ${MITCAD_LINK_BOLT}
+focus-dialog '^Insert from Library$' 30
+wait-log '^Library browser versions of the installed Community library example-bolts: 1[.]1[.]0 [(]not downloaded[)], v1[.]0[.]0 [(][0-9a-f]+[)]; chosen v1[.]0[.]0 [(][0-9a-f]+[)]$' 30
+wait-log '^Library browser selected example-bolts/hex-bolt: version v1[.]0[.]0 ' 30
+wait-log '^Library browser: 2 Community components$' 30
+wait-idle
+expect-no-log '^Library browser selected example-bolts/hex-bolt: version 1[.]1[.]0 not downloaded$'
+expect-no-log '^Library browser: getting '
+key Escape
+focus-main
+wait-idle
+
+# 4. A size and Copy.
+mark
+open-link ${MITCAD_LINK_SPACER}
+wait-log '^Cloud link from test: library/insert example-spacers/spacer version 1[.]0[.]0 row M5 × 16 copy; parser: ok; policy: ask$'
+focus-dialog '^Insert from Library$' 30
+wait-log '^Library browser: 2 Community components$' 30
+wait-idle
+sleep 300
+mark
+button '^Insert$' libraryPrimary
+focus-dialog '^Get Library$'
+button '^Yes$'
+focus-dialog '^Insert from Library$'
+wait-log '^Library browser got example-spacers 1[.]0[.]0 from the Community library$' 60
+wait-log '^Library browser: the link.s size chosen$' 30
+wait-log '^Library browser selected example-spacers/spacer: version v1[.]0[.]0 .*, size M5 × 16, licence MIT$' 30
+wait-log '^Library browser row M5 × 16: ' 30
+expect-no-log '^Inserted component'
+wait-idle
+sleep 300
+mark
+button '^Insert$' libraryPrimary
+focus-main
+wait-log '^Inserted component .* [(]copy[)] from example-spacers v1[.]0[.]0 ' 60
+wait-idle
+# The longer size: 20 x 20 x 16 mm beside the bolt's 1000 mm3.
+expect-model-bodies 2 7400
+
+# 5. A version the service does not have.
+mark
+open-link ${MITCAD_LINK_NO_VERSION}
+wait-log '^Cloud link: not opened: not_found$' 30
+focus-dialog '^MitCad Cloud Link$|^Could not open the link: '
+wait-log '^Cloud link message: Could not open the link: The Community library does not offer this version'
+key Return
+focus-main
+expect-no-log '^Library browser'
+
+# 6. A hostile link.
+mark
+open-link ${MITCAD_LINK_HOSTILE}
+wait-log '^Cloud link from test: [0-9]+ bytes; parser: refused [(]unknown[)]; policy: not weighed$'
+focus-dialog '^MitCad Cloud Link$|^This link cannot be opened: '
+wait-log '^Cloud link message: This link cannot be opened'
+key Return
+focus-main
+expect-no-log '^Library browser'
+expect-never 'TestDriver: FAIL'

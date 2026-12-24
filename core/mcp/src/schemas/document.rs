@@ -88,6 +88,11 @@ pub(super) const COMMANDS: &[&str] = &[
     "apply_display_state",
     "rename_display_state",
     "delete_display_state",
+    // The eye of an occurrence's Origin folder (mitcad#6001), with
+    // set_folder_visible's origins.
+    "set_occurrence_origin_visible",
+    // Design Instructions for AI assistants (mitcad#5776).
+    "set_design_instructions",
 ];
 
 /// A selection set's member (mitcad#2192): a body, a feature, or an
@@ -442,10 +447,23 @@ fn analysis_def() -> Value {
         "required": ["type", "bodies", "references"],
         "additionalProperties": false
     });
+    // Surface Type Analysis (mitcad#5960): its classes and areas come from
+    // the surface_type_analysis query.
+    let surface_type = json!({
+        "type": "object",
+        "description": "Surface Type Analysis: each face colored by the type of its surface (planar, cylindrical, conical, spherical, toroidal, spline or other; a spline face lying on one of the first five in its class); the counts and areas come from the surface_type_analysis query with the same bodies and faces",
+        "properties": {
+            "type": {"const": "surface_type"},
+            "bodies": {"type": "array", "items": {"type": "string"}, "description": "Bodies analysed with all their faces (uids, F2.b0)"},
+            "faces": {"type": "array", "items": {"type": "object"}, "description": "Faces {\"body\", \"face\"} of other bodies, analysed on their own"}
+        },
+        "required": ["type"],
+        "additionalProperties": false
+    });
     json!({
         "type": "object",
-        "description": "What the analysis is, by its type: section, print, draft, point_cloud_deviation, min_radius, minimum_distance, zebra, curvature, isocurve, environment, accessibility, interference, thickness, curvature_comb or symmetry",
-        "oneOf": [section, print, draft, deviation, min_radius, distance, zebra, curvature, isocurve, environment, accessibility, interference, thickness, curvature_comb, symmetry]
+        "description": "What the analysis is, by its type: section, print, draft, point_cloud_deviation, min_radius, minimum_distance, zebra, curvature, isocurve, environment, accessibility, interference, thickness, curvature_comb, symmetry or surface_type",
+        "oneOf": [section, print, draft, deviation, min_radius, distance, zebra, curvature, isocurve, environment, accessibility, interference, thickness, curvature_comb, symmetry, surface_type]
     })
 }
 
@@ -487,7 +505,8 @@ pub(super) fn spec(name: &str) -> Option<Value> {
             "properties": {
                 "position": {"type": "integer", "minimum": 0, "description": "The number of features before the marker"},
                 "temporary": flag(false, "For a command's preview only: no undo step, no new revision; the marker must be put back before anything is committed or saved"),
-                "hold_results": flag(false, "For a sketch edit: the results of the features rolled back stay in memory until the marker is back where it was, so moving it back evaluates none of them again")
+                "hold_results": flag(false, "For a sketch edit: the results of the features rolled back stay in memory until the marker is back where it was, so moving it back evaluates none of them again"),
+                "hold_placements": flag(false, "For a sketch edit, with what hold_results does: the occurrences are shown where they were before the move until the marker leaves the sketch, also those only a rolled-back joint places")
             },
             "required": ["position"],
             "examples": [{"cmd": "set_marker", "position": 2}]
@@ -538,10 +557,11 @@ pub(super) fn spec(name: &str) -> Option<Value> {
             "properties": {
                 "uid": body("The body"),
                 "visible": {"type": "boolean", "description": "Shown or hidden"},
-                "expression": text("Instead of visible: a condition the visibility follows (Lid = 'Yes'); \"\" removes it")
+                "expression": text("Instead of visible: a condition the visibility follows (Lid == 'Yes'); \"\" removes it")
             },
             "required": ["uid"],
-            "examples": [{"cmd": "set_body_visible", "uid": "F2.b0", "visible": false}]
+            "examples": [{"cmd": "set_body_visible", "uid": "F2.b0", "visible": false},
+                         {"cmd": "set_body_visible", "uid": "F2.b0", "expression": "Lid == 'Yes'"}]
         }),
         "merge_undo" => json!({
             "description": "Merges the undo steps made since an undo depth into one step with this label. Result: undo_depth.",
@@ -739,10 +759,10 @@ pub(super) fn spec(name: &str) -> Option<Value> {
             "examples": [{"cmd": "rename_group", "name": "Base", "new_name": "Housing"}]
         }),
         "add_analysis" => json!({
-            "description": "Adds a section, print, draft, point cloud deviation, minimum radius, minimum distance, zebra, curvature, isocurve, environment, accessibility or thickness analysis, a curvature comb or a symmetry check, shown (the others hidden), or an interference check, which is never shown (the others left as they are); no geometry changes. Result: name.",
+            "description": "Adds a section, print, draft, point cloud deviation, minimum radius, minimum distance, zebra, curvature, isocurve, environment, accessibility, thickness or surface type analysis, a curvature comb or a symmetry check, shown (the others hidden), or an interference check, which is never shown (the others left as they are); no geometry changes. Result: name.",
             "properties": {
                 "def": analysis_def(),
-                "name": text("Its name; the next free Section<n>, Print<n>, Draft<n>, Deviation<n>, MinRadius<n>, MinDistance<n>, Zebra<n>, Curvature<n>, Isocurves<n>, Environment<n>, Accessibility<n>, Interference<n>, Thickness<n>, CurvatureComb<n> or Symmetry<n> when left out")
+                "name": text("Its name; the next free Section<n>, Print<n>, Draft<n>, Deviation<n>, MinRadius<n>, MinDistance<n>, Zebra<n>, Curvature<n>, Isocurves<n>, Environment<n>, Accessibility<n>, Interference<n>, Thickness<n>, CurvatureComb<n>, Symmetry<n> or SurfaceType<n> when left out")
             },
             "required": ["def"],
             "examples": [
@@ -755,7 +775,8 @@ pub(super) fn spec(name: &str) -> Option<Value> {
                 {"cmd": "add_analysis", "def": {"type": "accessibility", "bodies": ["F2.b0"], "direction": "xy", "tool_radius": 3}},
                 {"cmd": "add_analysis", "def": {"type": "interference", "bodies": ["F2.b0", "F4.b0"]}},
                 {"cmd": "add_analysis", "def": {"type": "thickness", "bodies": ["F2.b0"], "minimum": 1.5, "maximum": 4, "scale": "limits"}},
-                {"cmd": "add_analysis", "def": {"type": "symmetry", "bodies": ["F2.b0"], "mode": "reference", "references": ["yz"], "tolerance": 0.01}}
+                {"cmd": "add_analysis", "def": {"type": "symmetry", "bodies": ["F2.b0"], "mode": "reference", "references": ["yz"], "tolerance": 0.01}},
+                {"cmd": "add_analysis", "def": {"type": "surface_type", "bodies": ["F2.b0"]}}
             ]
         }),
         "edit_analysis" => json!({
@@ -1082,6 +1103,24 @@ pub(super) fn spec(name: &str) -> Option<Value> {
             "properties": {"name": display_state()},
             "required": ["name"],
             "examples": [{"cmd": "delete_display_state", "name": "Review"}]
+        }),
+        "set_occurrence_origin_visible" => json!({
+            "description": "The eye of an occurrence's Origin folder (mitcad#6001): the application draws that component's origin pale where the occurrence places it, whatever component is active, while View > Show > Origins, the root's Origin folder, the component's origins (set_folder_visible, folder origins), the occurrence's light bulb and Isolate show it; not picked in the view. Off by default; display state the design keeps, one undo step that recomputes nothing unless nothing changes. The document query lists the eyes that are on in display.occurrence_origins.",
+            "properties": {
+                "occurrence": text("The occurrence: its path from the root by uids or names (O1/O4, Arm:1/Pin:2), or its uid or name while it is placed in one place only; not the root"),
+                "visible": {"type": "boolean", "description": "The component's origin drawn there or not"}
+            },
+            "required": ["occurrence", "visible"],
+            "examples": [{"cmd": "set_occurrence_origin_visible", "occurrence": "O1", "visible": true},
+                         {"cmd": "set_occurrence_origin_visible", "occurrence": "Arm:1/Pin:2", "visible": false}]
+        }),
+        "set_design_instructions" => json!({
+            "description": "Sets the design's instructions for AI assistants (Markdown kept in the design file), or clears them with empty text. One undo step unless nothing changes. Text an agent writes is never shared with agents until the user reviews and approves it on this computer. Result: changed, empty, characters.",
+            "properties": {
+                "text": {"type": ["string", "null"], "description": "The instructions as Markdown; empty or null clears them"}
+            },
+            "required": [],
+            "examples": [{"cmd": "set_design_instructions", "text": "- Keep a draft of at least 2 degrees."}]
         }),
         _ => return None,
     };

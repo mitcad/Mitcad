@@ -33,12 +33,31 @@ public:
   // `costliestMs` with its words: " (pick place searches: 3, 2410 ms in
   // all; the costliest, 1500 ms: <cost>)"; empty for no search.
   static QString note(int count, qint64 totalMs, qint64 costliestMs, const QString& costliest);
-  // What a search's view picks were made of (mitcad#5772), to follow its
-  // "<n> view picks in <ms> ms": " (the selector's picks <ms> ms, <n> edge
-  // sight tests in <ms> ms)", with ", <n> pixels from the first search"
-  // when refusedPickPoints()'s second search tried that many pixels again
-  // without picking.
-  static QString viewPicks(qint64 selectorMs, int sightTests, qint64 sightMs, int sharedPicks);
+  // What a search's view picks were made of (mitcad#5772): the selector's
+  // picks in all, of them the search trees built in them and the ordering of
+  // what they found (mitcad#5877), the most items one of them found, the
+  // edge sight tests, and the pixels whose items came from
+  // refusedPickPoints()'s first search.
+  struct ViewPicks {
+    qint64 selectorMs = 0;
+    int trees = 0;
+    qint64 treesMs = 0;
+    qint64 orderingMs = 0;
+    int mostUnderPixel = 0;
+    int sightTests = 0;
+    qint64 sightMs = 0;
+    int sharedPicks = 0;
+  };
+  // To follow its "<n> view picks in <ms> ms": " (the selector's picks <ms>
+  // ms, of them <n> search trees built in <ms> ms and the order of the items
+  // <ms> ms, up to <n> items under a pixel, <n> edge sight tests in <ms>
+  // ms)", with ", <n> pixels from the first search" when the second search
+  // tried that many pixels again without picking. The trees are first-time
+  // work: a search made again has none (mitcad#5877), nor has one whose
+  // trees were built ahead of it. The items under a pixel are what the rest
+  // costs by: a bearing a few pixels wide in a fitted view puts hundreds of
+  // faces, edges and vertices under each.
+  static QString viewPicks(const ViewPicks& picks);
 };
 
 } // namespace mitcad

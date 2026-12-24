@@ -28,6 +28,10 @@
 # - driver-captured: none when the app's test driver logged its own failed
 #   step (it takes its own picture), and none in the cases above, whose app
 #   is not up.
+# - none-logged, none-pattern (mitcad#6474): ui_expect_none under pipefail
+#   finds the unwanted line with over a megabyte of log after it, where
+#   `tail … | grep -q … && ui_fail` passed (the writer died of SIGPIPE);
+# - none-before: a line logged before the mark does not count.
 # - and the library defines no function twice (the later one would replace
 #   the first for every test).
 #
@@ -104,6 +108,18 @@ case $CASE in
     ui_fail "a step of the test's own"
     ;;
   driver-captured) ui_click_pick "face F2.b0/F2:end" ;;
+  none-*)
+    set -uo pipefail
+    [ "$CASE" != none-before ] || echo "Body F2.b0 cut…" >> "$UI_LOG"
+    ui_mark
+    [ "$CASE" = none-before ] || echo "Body F2.b0 cut…" >> "$UI_LOG"
+    seq -f "log line %.0f" 1 100000 >> "$UI_LOG"
+    if [ "$CASE" = none-pattern ]; then
+      ui_expect_none -E "^Body F[0-9]+\.b0 cut" "no body is cut"
+    else
+      ui_expect_none "F2.b0 cut…" "the body is not cut"
+    fi
+    ;;
 esac
 echo "went on after the step"
 exit 0
@@ -189,6 +205,15 @@ expect_failed driver-captured "no pick place logged for 'face F2.b0/F2:end'"
 ! grep -qF "the screen at the failure" "$WORK/out" ||
   fail "driver-captured: a picture although the app's test driver took its own"
 
+# "Not logged" with much of the log after the line (mitcad#6474).
+run none-logged
+expect_failed none-logged "the body is not cut: logged since the mark: Body F2.b0 cut..."
+run none-pattern
+expect_failed none-pattern "no body is cut: logged since the mark: Body F2.b0 cut..."
+run none-before
+[ "$status" = 0 ] || fail "none-before: status $status, not 0"
+grep -qxF "ok   the body is not cut" "$WORK/out" || fail "none-before: a line before the mark counted"
+
 # The library defines each function once: a second definition later in the
 # file replaces the first one for every test (mitcad#5742's picture helper,
 # first named ui_capture, was replaced so by the existing ui_capture file.png).
@@ -202,3 +227,4 @@ if [ "$failures" != 0 ]; then
 fi
 echo "ok   a UI test library helper's failure inside a command substitution ends the test at its step"
 echo "ok   a failure while the app is up leaves a picture of the screen beside the kept logs"
+echo "ok   ui_expect_none finds an unwanted line however much of the log follows it"

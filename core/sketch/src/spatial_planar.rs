@@ -1507,11 +1507,13 @@ fn flatten<P: Clone>(
                     a: Ref::Point(*a),
                     b: Ref::Point(*b),
                     signed: true,
+                    reversed: false,
                 },
                 SpatialAxis::Y => DimensionKind::VerticalDistance {
                     a: Ref::Point(*a),
                     b: Ref::Point(*b),
                     signed: true,
+                    reversed: false,
                 },
                 SpatialAxis::Z => {
                     flat.dropped.push(d.id);

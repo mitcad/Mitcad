@@ -1,0 +1,125 @@
+MitCad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Merge of faces (ShapeUpgrade_UnifySameDomain::IntUnifyFaces): where a
+degenerated edge leaves a vertex, the merged face's wire goes on along the
+edge that starts where the wire is, whatever the angles (mitcad#6493).
+
+The wires of the merged face are built by walking from edge to edge. Where
+several edges leave a vertex, on a surface that is not closed, the walk took
+the one that turns most to the left, without asking whether it starts where
+the wire has come to. At a vertex with a degenerated edge the two differ: the
+degenerated edge starts there, and the edge after it starts at its other end.
+The turn to that next edge was often the bigger one. The degenerated edge was
+then left out and became a wire of its own, and the face was not valid
+(BRepCheck_BadOrientationOfSubshape).
+
+At the pinched tip of a rounding, where its two contacts come together almost
+tangent, the turn to the edge past the degenerated one is close to half a
+turn, and gp_Vec2d::Angle gives it as nearly +pi or nearly -pi by the last
+digits of the two tangents. So the same body was merged on one platform and
+not on the other.
+
+Now, on such a surface, where a degenerated edge is among the edges to choose
+from, only those that start at the wire's point stay in the choice, told from
+the others by half the degenerated edge's length in 2D. A degenerated edge no
+longer than two parametric confusions, whose ends cannot be told apart, goes
+first. The angle decides among what is left. Vertices without a degenerated
+edge, and closed surfaces, are walked as before.
+
+Upstream: new.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 6493.
+
+diff --git a/src/ModelingAlgorithms/TKShHealing/ShapeUpgrade/ShapeUpgrade_UnifySameDomain.cxx b/src/ModelingAlgorithms/TKShHealing/ShapeUpgrade/ShapeUpgrade_UnifySameDomain.cxx
+index 4ebef5f848..2ba119f1db 100644
+--- a/src/ModelingAlgorithms/TKShHealing/ShapeUpgrade/ShapeUpgrade_UnifySameDomain.cxx
++++ b/src/ModelingAlgorithms/TKShHealing/ShapeUpgrade/ShapeUpgrade_UnifySameDomain.cxx
+@@ -112,6 +112,71 @@ static bool IsOnSingularity(const NCollection_List<TopoDS_Shape>& theEdgeList)
+   return false;
+ }
+ 
++//=======================================================================
++// function : KeepEdgesStartingHere
++// purpose  : Of theEdges, which leave the vertex a wire has reached at
++//            thePoint of theFace's 2D space, keeps those that start there,
++//            where a degenerated edge is among them (mitcad#6493). Such an
++//            edge joins two points of the 2D space at one vertex, so one of
++//            the edges starts at its start and another at its end. They are
++//            told apart by half the length of the shortest degenerated edge;
++//            one too short for that goes first. Without a degenerated edge
++//            theEdges stay as they are.
++//=======================================================================
++static void KeepEdgesStartingHere(const TopoDS_Face&              theFace,
++                                  const gp_Pnt2d&                 thePoint,
++                                  NCollection_List<TopoDS_Shape>& theEdges)
++{
++  double aShortest = RealLast();
++  double aNearest  = RealLast();
++  for (NCollection_List<TopoDS_Shape>::Iterator anIt(theEdges); anIt.More(); anIt.Next())
++  {
++    const TopoDS_Edge&              anEdge = TopoDS::Edge(anIt.Value());
++    double                          f = 0., l = 0.;
++    const occ::handle<Geom2d_Curve> aPCurve = BRep_Tool::CurveOnSurface(anEdge, theFace, f, l);
++    if (aPCurve.IsNull())
++    {
++      continue;
++    }
++    const gp_Pnt2d aStart = aPCurve->Value(anEdge.Orientation() == TopAbs_FORWARD ? f : l);
++    aNearest              = std::min(aNearest, aStart.Distance(thePoint));
++    if (BRep_Tool::Degenerated(anEdge))
++    {
++      aShortest = std::min(aShortest, aPCurve->Value(f).Distance(aPCurve->Value(l)));
++    }
++  }
++  if (aShortest == RealLast() || aNearest == RealLast())
++  {
++    return;
++  }
++  const double                   aReach = std::max(0.5 * aShortest, Precision::PConfusion());
++  NCollection_List<TopoDS_Shape> aKept;
++  for (NCollection_List<TopoDS_Shape>::Iterator anIt(theEdges); anIt.More(); anIt.Next())
++  {
++    const TopoDS_Edge&              anEdge = TopoDS::Edge(anIt.Value());
++    double                          f = 0., l = 0.;
++    const occ::handle<Geom2d_Curve> aPCurve = BRep_Tool::CurveOnSurface(anEdge, theFace, f, l);
++    if (aPCurve.IsNull())
++    {
++      continue;
++    }
++    const gp_Pnt2d aStart = aPCurve->Value(anEdge.Orientation() == TopAbs_FORWARD ? f : l);
++    if (aStart.Distance(thePoint) > aNearest + aReach)
++    {
++      continue;
++    }
++    if (BRep_Tool::Degenerated(anEdge)
++        && aPCurve->Value(f).Distance(aPCurve->Value(l)) <= 2. * Precision::PConfusion())
++    {
++      aKept.Clear();
++      aKept.Append(anEdge);
++      break;
++    }
++    aKept.Append(anEdge);
++  }
++  theEdges.Assign(aKept);
++}
++
+ //=======================================================================
+ // function : IsUiso
+ // purpose  : only for seam edges assumed to be U- or V- isolines
+@@ -4799,6 +4864,14 @@ void ShapeUpgrade_UnifySameDomain::IntUnifyFaces(
+               }
+               TmpElist.Append(anEdge);
+             }
++            // Where a degenerated edge leaves the vertex too, the edge that
++            // starts where the wire is goes on from it, whatever the angles:
++            // the biggest one is the next edge's past the degenerated one,
++            // which was left over as a wire of its own (mitcad#6493).
++            if (Uperiod == 0. && Vperiod == 0. && TmpElist.Extent() > 1)
++            {
++              KeepEdgesStartingHere(F_RefFace, CurPoint, TmpElist);
++            }
+             occ::handle<Geom2d_Curve> CurPCurve =
+               BRep_Tool::CurveOnSurface(CurEdge, F_RefFace, fpar, lpar);
+             if (TmpElist.Extent() <= 1 || (Uperiod != 0. || Vperiod != 0) || CurPCurve.IsNull())

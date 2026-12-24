@@ -13,6 +13,7 @@
 #include <Poly_Triangulation.hxx>
 #include <Precision.hxx>
 #include <Prs3d_Drawer.hxx>
+#include <SelectMgr_SelectableObject.hxx>
 #include <TopExp_Explorer.hxx>
 #include <TopLoc_Location.hxx>
 #include <TopoDS.hxx>
@@ -311,6 +312,22 @@ inline void limitPresentationMeshing(const TopoDS_Shape& shape, const occ::handl
       BRepTools::Triangulation(shape, Precision::Infinite(), true)) {
     drawer->SetAutoTriangulation(false);
   }
+}
+
+// The same for the highlight of a face or an edge of an object the view
+// draws (the hover, OCCT's own selection highlight; mitcad#6083): its
+// presentation meshes only what the object itself may mesh. OCCT links it to
+// the highlight's style, which knows nothing of the body: the first hover of
+// a face ran the mesher over it on the UI thread when a job had left it
+// without a triangulation, or had meshed it with a deviation coarser than
+// the drawers' own, and each display of the body made that first hover
+// again. `part` is the face as it is drawn, `drawer` its presentation's own
+// attributes, `object` the object it belongs to.
+inline void limitPartMeshing(const TopoDS_Shape& part, const occ::handle<Prs3d_Drawer>& drawer,
+                             const occ::handle<SelectMgr_SelectableObject>& object) {
+  limitPresentationMeshing(part, drawer,
+                           object.IsNull() || object->Attributes().IsNull() ||
+                               object->Attributes()->IsAutoTriangulation());
 }
 
 // Makes every presentation mesh with the view's options (the meshing

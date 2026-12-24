@@ -41,8 +41,10 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use super::component_options::{naming, record_of, trial_values_in};
-use super::link_tree_options::{as_inputs, configure_tree, is_bound, option_text};
+use super::component_options::{
+    check_change, naming, record_of, recorded_standard, trial_values_in,
+};
+use super::link_tree_options::{as_inputs, configure_tree, is_bound, option_text, release_texts};
 use super::mounts::{Inserted, MountFrame, SourceMount};
 use super::{
     ComponentOptions, DocState, Document, Form, InsertOptions, LibraryPart, ModelError,
@@ -556,7 +558,13 @@ impl<K: Kernel> Document<K> {
         // design in these values, as the first insert measured it
         // (mitcad#2949).
         if options.mount.is_some() {
-            self.measure_source_feet(source, &mut mounts)?;
+            let file = self
+                .state
+                .assembly
+                .component(made)
+                .and_then(|c| c.link.as_ref())
+                .map_or_else(|| name.clone(), |link| link.path.clone());
+            self.measure_source_feet(source, &file, &mut mounts)?;
         }
         let plan = match &options.mount {
             Some(mount) => Some(self.plan_mount(&mounts, mount, &name)?),
@@ -604,12 +612,15 @@ impl<K: Kernel> Document<K> {
 
     /// What `change` would make of `component` (its options `options`):
     /// its values as written changed, configured in its row or the new
-    /// one, as the component itself is configured.
+    /// one, as the component itself is configured. `refusing`: values that
+    /// no row of its source's table has together are refused, as the
+    /// command does (mitcad#6281); else the moves say it, as a form shows.
     fn would_be(
         &self,
         component: ComponentUid,
         options: &ComponentOptions,
         change: &OptionsChange,
+        refusing: bool,
     ) -> Result<WouldBe, ModelError> {
         let source = self
             .state
@@ -628,6 +639,9 @@ impl<K: Kernel> Document<K> {
             .state()
             .map_err(|e| invalid(format!("{label}: {e}")))?;
         let mut texts = options.parameters.clone();
+        // Its own values that go with the row it would leave (mitcad#6281).
+        let given: BTreeSet<String> = change.parameters.keys().cloned().collect();
+        release_texts(source, &design, &mut texts, &given, change.config.is_some());
         for (option, value) in &change.parameters {
             match value {
                 Some(value) => {
@@ -639,7 +653,7 @@ impl<K: Kernel> Document<K> {
             }
         }
         let config = change.config.clone().or_else(|| options.config.clone());
-        let (state, parameters, moves, broken) = if self.state.options_part(component).is_none() {
+        let (configured, parameters) = if self.state.options_part(component).is_none() {
             let made = configure_tree(
                 &self.state.parameters,
                 &design,
@@ -647,12 +661,7 @@ impl<K: Kernel> Document<K> {
                 config.as_deref(),
                 &texts,
             )?;
-            (
-                made.configured.state,
-                made.parameters,
-                made.configured.moves,
-                made.configured.broken,
-            )
+            (made.configured, made.parameters)
         } else {
             if let Some(row) = &config
                 && design.configurations.row(row).is_none()
@@ -671,18 +680,22 @@ impl<K: Kernel> Document<K> {
             for moved in &configured.moves {
                 parameters.insert(moved.option.clone(), moved.to_expression.clone());
             }
-            (
-                configured.state,
-                parameters,
-                configured.moves,
-                configured.broken,
-            )
+            (configured, parameters)
         };
         let bound: BTreeSet<String> = parameters
             .iter()
             .filter(|(_, text)| is_bound(text))
             .map(|(name, _)| name.clone())
             .collect();
+        if refusing {
+            check_change(source, &configured, change, &bound)?;
+        }
+        let part_options::ConfiguredSource {
+            state,
+            moves,
+            broken,
+            ..
+        } = configured;
         let key = ProductKey::of(options.source, &state, &parameters, &bound);
         Ok(WouldBe {
             key,
@@ -779,8 +792,12 @@ impl<K: Kernel> Document<K> {
             .component(component)
             .is_some_and(|c| c.library.is_some());
         if library {
-            let combination =
-                part_options::combination(state, config, &naming(source, false), &BTreeMap::new());
+            let combination = part_options::combination(
+                state,
+                config,
+                &naming(source, false, recorded_standard(&self.state, component)),
+                &BTreeMap::new(),
+            );
             if !combination.designation.is_empty() {
                 return Some(combination.designation);
             }
@@ -951,7 +968,7 @@ impl<K: Kernel> Document<K> {
                 )));
             }
         };
-        let wanted = self.would_be(component, &options, change)?;
+        let wanted = self.would_be(component, &options, change, true)?;
         let target = self.reusable(&wanted.key, None, Some(component));
         if target.is_none() && count == 1 && !variant {
             let mut changed = self.set_options_in_place(&OptionsChange {
@@ -978,6 +995,7 @@ impl<K: Kernel> Document<K> {
         let replace = match target {
             Some(target) => ReplaceOptions {
                 occurrence,
+                own_values: false,
                 all: false,
                 with: ReplaceWith::Component(target),
                 base: None,
@@ -987,6 +1005,7 @@ impl<K: Kernel> Document<K> {
             },
             None => ReplaceOptions {
                 occurrence,
+                own_values: true,
                 all: false,
                 with: self.remade(component, wanted.config.as_deref())?,
                 base,
@@ -1077,6 +1096,7 @@ impl<K: Kernel> Document<K> {
             self.bring_before(keep, component)?;
             self.replace_component(&ReplaceOptions {
                 occurrence,
+                own_values: false,
                 all: true,
                 with: ReplaceWith::Component(keep),
                 base: None,
@@ -1226,17 +1246,27 @@ impl<K: Kernel> Document<K> {
                     options.source
                 ))
             })?;
+        // A form sends the values it does not change too: they are the
+        // component's own, not values given (mitcad#6281).
+        let own = |name: &String, value: &Option<ValueInput>| match value {
+            Some(ValueInput::Name(text)) => options.parameters.get(name) == Some(text),
+            _ => false,
+        };
         let change = OptionsChange {
             component,
-            parameters: parameters.clone(),
+            parameters: parameters
+                .iter()
+                .filter(|(name, value)| !own(name, value))
+                .map(|(name, value)| (name.clone(), value.clone()))
+                .collect(),
             config: config.map(str::to_owned),
             occurrence: None,
         };
-        let wanted = self.would_be(component, &options, &change)?;
+        let wanted = self.would_be(component, &options, &change, false)?;
         let combination = part_options::combination(
             &wanted.state,
             wanted.config.as_deref(),
-            &naming(source, false),
+            &naming(source, false, recorded_standard(&self.state, component)),
             &BTreeMap::new(),
         );
         let bound = wanted
@@ -1299,7 +1329,7 @@ impl<K: Kernel> Document<K> {
         let combination = part_options::combination(
             &configured.state,
             part.config.as_deref(),
-            &naming(&source, false),
+            &naming(&source, false, &part.standard),
             &BTreeMap::new(),
         );
         let mut parameters: BTreeMap<String, String> = values

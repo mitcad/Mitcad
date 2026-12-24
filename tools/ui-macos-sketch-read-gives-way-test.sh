@@ -18,7 +18,7 @@ if [ "$#" != 3 ]; then
 fi
 ui_init "$1" "$3"
 cli=$2
-export MITCAD_TEST_STEP_MS=100 MITCAD_LOG_TIMING=1
+export MITCAD_LOG_TIMING=1
 
 work=$UI_ROOT/files
 mkdir -p "$work" || exit 1

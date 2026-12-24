@@ -27,6 +27,7 @@
 #include <BRepAdaptor_Curve.hxx>
 #include <BRepAdaptor_Surface.hxx>
 #include <BRepBndLib.hxx>
+#include <BRepBuilderAPI_Copy.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
 #include <BRepBuilderAPI_MakeVertex.hxx>
 #include <BRepCheck_Analyzer.hxx>
@@ -49,6 +50,7 @@
 #include <ElSLib.hxx>
 #include <GeomAPI_ProjectPointOnSurf.hxx>
 #include <Geom_ElementarySurface.hxx>
+#include <Geom_RectangularTrimmedSurface.hxx>
 #include <Geom_Surface.hxx>
 #include <Geom2d_Curve.hxx>
 #include <NCollection_DataMap.hxx>
@@ -429,7 +431,8 @@ constexpr double kContact = 1.0e-6;
 constexpr double kNearContact = 1.0e-5;
 
 // The distance within which the touch measuring below (touches) counts shapes as
-// touching: kContact, or kNearContact within a ContactScope. Per thread: the
+// touching: kContact, or a ContactScope's (kNearContact, or the distance
+// shapes_touch_within asks about). Per thread: the
 // import runs booleans of several definitions at once.
 thread_local double t_contact = kContact;
 
@@ -465,6 +468,56 @@ bool tracing() {
   }();
   return on;
 }
+
+// Whether MITCAD_BOOLEAN_TRACE=steps asks for a "boolean-trace-step:" line
+// at once as each phase of an operation ends and as the kernel's boolean
+// enters each of its steps (mitcad#6179): a run stopped from outside, or
+// one that does not return, then ends with the step it stood in.
+bool tracing_steps() {
+  static const bool on = [] {
+#ifdef _MSC_VER
+    char* value = nullptr;
+    std::size_t length = 0;
+    if (_dupenv_s(&value, &length, "MITCAD_BOOLEAN_TRACE") != 0 || value == nullptr) {
+      return false;
+    }
+    const bool steps = std::string(value) == "steps";
+    std::free(value);
+    return steps;
+#else
+    const char* value = std::getenv("MITCAD_BOOLEAN_TRACE");
+    return value != nullptr && std::string(value) == "steps";
+#endif
+  }();
+  return on;
+}
+
+// Whether an operation's phases are timed: for its line (tracing()), or
+// with the import's trace (MITCAD_IMPORT_TRACE), which gets the line of an
+// operation that a cancel or a time limit was to stop and that ran for
+// kLongStopped or longer (mitcad#6179: the trace's cut of a design's final
+// wall by the stored one ran 110 s although its limit was 4 s, and nothing
+// said in which step).
+bool timing_phases() {
+  static const bool on = [] {
+#ifdef _MSC_VER
+    char* value = nullptr;
+    std::size_t length = 0;
+    if (_dupenv_s(&value, &length, "MITCAD_IMPORT_TRACE") != 0 || value == nullptr) {
+      return false;
+    }
+    std::free(value);
+    return true;
+#else
+    return std::getenv("MITCAD_IMPORT_TRACE") != nullptr;
+#endif
+  }();
+  return on || tracing();
+}
+
+// Seconds: a stopped operation this long is told in the import's trace, and
+// the steps of a kernel's boolean this long in its operation's line.
+constexpr double kLongStopped = 1.0;
 
 // The folder MITCAD_BOOLEAN_DUMP names, empty when it names none: each
 // operation's operands and result are written there as BREP files, to run
@@ -532,29 +585,50 @@ int dump_operands(const char* name, const std::vector<const Shape*>& targets, co
   return index;
 }
 
-// The phases of one operation, traced when it ends (tracing()).
+// The phases of one operation, traced when it ends (timing_phases()). The
+// first phase that ended with a cancel asked for says so: a long phase
+// after it, or that one itself, is one that ran on past the cancel.
 class PhaseTrace {
 public:
   explicit PhaseTrace(std::string what)
-      : m_what(std::move(what)), m_start(std::chrono::steady_clock::now()), m_last(m_start) {}
+      : m_what(std::move(what)), m_start(std::chrono::steady_clock::now()), m_last(m_start) {
+    step("begun");
+  }
   void mark(const char* phase) {
-    if (!tracing()) {
+    if (!timing_phases()) {
       return;
     }
     const auto now = std::chrono::steady_clock::now();
     m_line += " " + std::string(phase) + "=" +
               std::to_string(std::chrono::duration<double>(now - m_last).count());
     m_last = now;
+    if (!m_cancelled && cancel_requested()) {
+      m_cancelled = true;
+      m_line += " (cancel asked for by then)";
+    }
+    step(std::string(phase) + " ended");
   }
   void note(const std::string& text) {
-    if (tracing()) {
+    if (timing_phases()) {
       m_line += " " + text;
     }
   }
+  // `words` at once, with the seconds since the operation began
+  // (tracing_steps()).
+  void step(const std::string& words) const {
+    if (tracing_steps()) {
+      std::fprintf(stderr, "boolean-trace-step: %s: %s, %.3f s after it began\n", m_what.c_str(), words.c_str(),
+                   seconds());
+      std::fflush(stderr);
+    }
+  }
   ~PhaseTrace() {
-    if (tracing()) {
-      mark("rest");
-      const double total = std::chrono::duration<double>(std::chrono::steady_clock::now() - m_start).count();
+    if (!timing_phases()) {
+      return;
+    }
+    mark("rest");
+    const double total = seconds();
+    if (tracing() || (m_cancelled && total >= kLongStopped)) {
       std::fprintf(stderr, "boolean-trace: %s total=%f%s\n", m_what.c_str(), total, m_line.c_str());
     }
   }
@@ -562,6 +636,11 @@ public:
   PhaseTrace& operator=(const PhaseTrace&) = delete;
 
 private:
+  double seconds() const {
+    return std::chrono::duration<double>(std::chrono::steady_clock::now() - m_start).count();
+  }
+
+  bool m_cancelled = false;
   std::string m_what;
   std::string m_line;
   std::chrono::steady_clock::time_point m_start;
@@ -1877,6 +1956,139 @@ std::unique_ptr<BRepAlgoAPI_BooleanOperation> make_operation(BooleanOp op) {
   throw std::invalid_argument("unknown boolean operation");
 }
 
+// Builds the kernel's boolean so that a cancel request stops it
+// (detail::build). Where its phases are timed, one that ran for
+// kLongStopped or longer adds to `trace` its own steps by their time
+// (detail::StepWatch) and, once a cancel was asked for, when the kernel last
+// went on, when it answered the cancel and when it came back: a long time
+// between two of those is a stretch that asked nothing (mitcad#6179).
+void build_traced(BRepAlgoAPI_BooleanOperation& operation, PhaseTrace& trace) {
+  if (!timing_phases()) {
+    detail::build(operation);
+    return;
+  }
+  // (Without the steps' lines only the last, StepWatch::finish's, is kept.)
+  std::string last;
+  detail::StepWatch steps(
+      [&](const std::string& line) {
+        last = line;
+        trace.step("the kernel's boolean " + line);
+      },
+      0.25, tracing_steps() ? 100000 : 0);
+  detail::BreakWatch breaks;
+  const auto told = [&](const char* outcome) {
+    const double back = breaks.elapsed();
+    steps.finish(outcome);
+    if (back < kLongStopped) {
+      return;
+    }
+    trace.note("the kernel's boolean " + last);
+    if (cancel_requested()) {
+      char text[200];
+      if (breaks.first_broken() >= 0.0) {
+        std::snprintf(text, sizeof text,
+                      "(the cancel: last went on at %.3f s of it, answered at %.3f s, came back at %.3f s)",
+                      breaks.last_unbroken(), breaks.first_broken(), back);
+      } else {
+        std::snprintf(text, sizeof text,
+                      "(the cancel: last went on at %.3f s of it, not asked again, came back at %.3f s)",
+                      breaks.last_unbroken(), back);
+      }
+      trace.note(text);
+    }
+  };
+  try {
+    detail::interruptible([&](const Message_ProgressRange& range) { operation.Build(range); }, &breaks, &steps);
+  } catch (const Cancelled&) {
+    told("stopped by the cancel");
+    throw;
+  } catch (...) {
+    told("failed");
+    throw;
+  }
+  told("ended");
+}
+
+// (mitcad#5992) Whether a face of the tool lies on the very surface object
+// of a target's face, one that closes on itself: a piece cut out of a body
+// keeps the surfaces of the body's faces, as the rest of the body does. An
+// edge holds one curve on a surface (two only as a seam), so an edge where
+// the two meet, one edge of the result, has the curve of one of them, and
+// OCCT takes it for the other's too (BOPAlgo_PaveFiller::MakePCurves passes
+// an edge by that has a curve on the face's surface). Where the join of the
+// faces on one surface has moved the rest's curves by a whole turn after
+// the cut, the piece put back had one edge a turn away from its others: its
+// outline did not close, and the join was refused.
+bool on_surfaces_of_targets(const std::vector<std::pair<const Shape*, int>>& targets, const Shape& tool) {
+  const auto surface_of = [](const TopoDS_Face& face) {
+    TopLoc_Location location;
+    return BRep_Tool::Surface(face, location);
+  };
+  std::vector<occ::handle<Geom_Surface>> closed;
+  for (int i = 0; i < tool.face_count(); ++i) {
+    const occ::handle<Geom_Surface> surface = surface_of(tool.face(i));
+    if (surface.IsNull()) {
+      continue;
+    }
+    const auto trimmed = occ::down_cast<Geom_RectangularTrimmedSurface>(surface);
+    const occ::handle<Geom_Surface> whole = trimmed.IsNull() ? surface : trimmed->BasisSurface();
+    if (whole->IsUPeriodic() || whole->IsVPeriodic()) {
+      closed.push_back(surface);
+    }
+  }
+  if (closed.empty()) {
+    return false;
+  }
+  for (const auto& entry : targets) {
+    for (int i = 0; i < entry.first->face_count(); ++i) {
+      if (std::find(closed.begin(), closed.end(), surface_of(entry.first->face(i))) != closed.end()) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+// `shape` on surfaces and curves of its own (on_surfaces_of_targets): exact
+// copies, the same geometry, with its names. Null where it cannot be copied
+// face by face.
+ShapePtr on_own_surfaces(const Shape& shape) {
+  BRepBuilderAPI_Copy copy(shape.occt(), true, false);
+  if (!copy.IsDone()) {
+    return nullptr;
+  }
+  // (The copy has the original's faces and edges in the same order.)
+  ShapeMap faces;
+  ShapeMap edges;
+  TopExp::MapShapes(copy.Shape(), TopAbs_FACE, faces);
+  TopExp::MapShapes(copy.Shape(), TopAbs_EDGE, edges);
+  if (faces.Extent() != shape.face_count() || edges.Extent() != shape.edge_count()) {
+    return nullptr;
+  }
+  std::vector<Shape::NamedFace> names;
+  for (int i = 0; i < shape.face_count(); ++i) {
+    if (!shape.face_names(i).empty()) {
+      names.push_back({faces(i + 1), shape.face_names(i)});
+    }
+  }
+  const ShapePtr own = std::make_shared<Shape>(copy.Shape(), names);
+  if (shape.has_open_edge_names()) {
+    std::vector<Shape::NamedOpenEdge> open;
+    for (int i = 0; i < shape.edge_count(); ++i) {
+      if (!shape.open_edge_names(i).empty()) {
+        open.push_back({edges(i + 1), shape.open_edge_names(i)});
+      }
+    }
+    own->set_open_edge_names(open);
+  }
+  own->set_unified(shape.unified());
+  own->copy_notes(shape);
+  if (shape.checked_valid().value_or(false)) {
+    own->set_checked_valid(true);
+  }
+  return own;
+}
+
 // Runs the operation of the tagged targets with the tool and names the
 // result. It works on a copy of them (InputCopy, all copied together): the
 // inputs are cached results, the result shares the sub-shapes the boolean
@@ -1889,8 +2101,10 @@ std::unique_ptr<BRepAlgoAPI_BooleanOperation> make_operation(BooleanOp op) {
 // that it left pieces of the result unused (detail::leaves_pieces_unused).
 // An exact operation that fails or whose result is invalid is made again on
 // the targets with the seams the tool comes near moved away from it
-// (moved_seams.hpp, mitcad#3678) before it refuses; `seams_moved` marks
-// that second run. `glue` asks OCCT's gluing of shifted shapes
+// (moved_seams.hpp, mitcad#3678) before it refuses, and an invalid one, where
+// that does not help and the tool lies on surfaces of the targets
+// (on_surfaces_of_targets, mitcad#5992), with the tool on surfaces of its
+// own; `seams_moved` marks such a second run. `glue` asks OCCT's gluing of shifted shapes
 // (BOPAlgo_GlueShift: no section curves of face pairs, only edges and
 // vertices intersected), for a join of solids that only touch (glued_join
 // in merged_boolean checks that the result is their union).
@@ -1935,7 +2149,29 @@ detail::FaceNamer run_operation(BooleanOp op, const std::vector<std::pair<const 
       return std::nullopt;
     }
   };
-  if (tracing()) {
+  // (mitcad#5992) The same operation with the tool on surfaces of its own
+  // (on_surfaces_of_targets): each side's faces then keep their own curves
+  // for the edges where they meet. None where the tool shares no closed
+  // surface with a target, or the operation fails there too.
+  const auto with_own_surfaces = [&]() -> std::optional<detail::FaceNamer> {
+    if (seams_moved || fuzzy > 0.0 || !on_surfaces_of_targets(targets, tool)) {
+      return std::nullopt;
+    }
+    try {
+      const ShapePtr own = on_own_surfaces(tool);
+      if (!own) {
+        return std::nullopt;
+      }
+      trace.note("the tool on surfaces of its own");
+      return run_operation(op, targets, *own, tool_tag, true, seen, reduce, split, 0.0, lost, unused, true, glue);
+    } catch (const Cancelled&) {
+      throw;
+    } catch (const std::exception&) {
+      trace.note("the tool on surfaces of its own: failed too");
+      return std::nullopt;
+    }
+  };
+  if (timing_phases()) {
     std::string faces;
     for (const auto& target : targets) {
       faces += std::to_string(target.first->face_count()) + ",";
@@ -2005,7 +2241,7 @@ detail::FaceNamer run_operation(BooleanOp op, const std::vector<std::pair<const 
   // all its faces, on one thread (mitcad#181: on bodies of 3 000–5 000 faces
   // most of a pattern's cut, 30 s of it).
   operation->SetCheckInverted(false);
-  detail::build(*operation);
+  build_traced(*operation, trace);
   trace.mark("bop");
   if (!operation->IsDone() || operation->HasErrors()) {
     if (std::optional<detail::FaceNamer> away = with_seams_moved()) {
@@ -2276,8 +2512,9 @@ detail::FaceNamer run_operation(BooleanOp op, const std::vector<std::pair<const 
     const detail::ExplainInvalid explain = [&](const detail::CheckFinding& finding) {
       return detail::invalid_boolean_cause(finding, namer.result(), inputs, fuzzy);
     };
-    // Where the seams moved do not help either (with_seams_moved), the
-    // refusal is the first result's, in its words.
+    // Where neither the seams moved (with_seams_moved) nor the tool on
+    // surfaces of its own (with_own_surfaces) helps, the refusal is the
+    // first result's, in its words.
     std::exception_ptr refused;
     try {
       detail::require_valid_where_changed(namer.result(), kept, "the boolean operation", &report, explain);
@@ -2291,6 +2528,9 @@ detail::FaceNamer run_operation(BooleanOp op, const std::vector<std::pair<const 
     if (refused) {
       if (std::optional<detail::FaceNamer> away = with_seams_moved()) {
         return std::move(*away);
+      }
+      if (std::optional<detail::FaceNamer> apart = with_own_surfaces()) {
+        return std::move(*apart);
       }
       std::rethrow_exception(refused);
     }
@@ -3602,6 +3842,13 @@ std::vector<detail::FaceNamer::Piece> cut_within(const Shape& target, int tag, c
 // The contacts of a new Extrude's tool (contact.cpp, mitcad#289).
 bool detail::shapes_touch(const Shape& a, const Shape& b) { return touches(a, b); }
 
+// Whether a join's piece left apart touches the target's (contact.cpp,
+// mitcad#6061).
+bool detail::shapes_touch_within(const Shape& a, const Shape& b, double distance) {
+  const ContactScope scope(distance);
+  return touches(a, b);
+}
+
 // The proof that a cut or an intersection the kernel left without the
 // common material is wrong (mitcad#2860, mitcad#4589), for its tests.
 bool detail::shapes_overlap(const Shape& target, const Shape& tool) { return overlaps(target, tool); }
@@ -4185,14 +4432,19 @@ BooleanResult merged_boolean(BooleanOp op, const std::vector<const Shape*>& targ
           });
         };
         const bool merged = merges(solids);
+        // (Traced, mitcad#6127: some 8 s of a dense drawing's raise passed
+        // here, in none of the phases the trace named.)
+        trace.mark("one-target");
         if (merged && lost_volume(solids, near, copies)) {
           if (std::optional<std::vector<detail::FaceNamer::Piece>> fuzzy = without_volume_loss(near)) {
             solids = std::move(*fuzzy);
           }
         }
+        trace.mark("lost-volume");
         if (merged && lost_reach(solids, near)) {
           refuse_lost_reach();
         }
+        trace.mark("lost-reach");
         if (merged && within > 0.0) {
           int count = 0;
           for (const detail::FaceNamer::Piece& piece : solids) {

@@ -2,6 +2,7 @@
 #include "mitcad/geometry/query.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <exception>
 #include <map>
@@ -42,6 +43,7 @@
 #include <TopoDS_Face.hxx>
 #include <TopoDS_Shell.hxx>
 #include <gp.hxx>
+#include <gp_Mat.hxx>
 #include <gp_Pnt2d.hxx>
 
 #include "mitcad/analysis/common.hpp"
@@ -200,6 +202,27 @@ double signed_volume_about(const Shape& shape, const gp_Pnt& at) {
       faces.push_back(TopoDS::Face(it.Current()));
     }
     return analysis::faces_volume(faces, at).Mass();
+  });
+}
+
+std::array<double, 6> second_moments(const Shape& shape) {
+  return detail::run("second moments", [&] {
+    std::array<double, 6> result{};
+    if (shape.occt().IsNull()) {
+      return result;
+    }
+    const GProp_GProps props = analysis::volume_properties(shape.occt());
+    // (The inertia tensor about the centre of mass is the moments' trace on
+    // the diagonal less the moments.)
+    const gp_Mat inertia = props.MatrixOfInertia();
+    const double half_trace = 0.5 * (inertia.Value(1, 1) + inertia.Value(2, 2) + inertia.Value(3, 3));
+    const double volume = props.Mass();
+    const gp_XYZ centre = props.CentreOfMass().XYZ();
+    const auto moment = [&](int i, int j) {
+      return (i == j ? half_trace : 0.0) - inertia.Value(i, j) + volume * centre.Coord(i) * centre.Coord(j);
+    };
+    result = {moment(1, 1), moment(2, 2), moment(3, 3), moment(2, 3), moment(1, 3), moment(1, 2)};
+    return result;
   });
 }
 

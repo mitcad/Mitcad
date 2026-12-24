@@ -17,8 +17,10 @@
 # The preview is awaited only after a typed key changes a value: Tab,
 # Shift+Tab and Enter keep the value the preview already shows, so they
 # recompute nothing.
-# Run by tools/ui-value-editor-tab-test.sh in the Floating and the Docked
-# layout.
+# Run by tools/ui-value-editor-tab-test.sh (Linux),
+# tools/ui-macos-value-editor-tab-test.sh (macOS) and
+# tools/ui-windows-value-editor-tab-test.ps1 (Windows) in the Floating and
+# the Docked layout.
 expect-ever 'View area'
 wait-idle
 command view.iso
@@ -90,6 +92,12 @@ mark
 click-logged '^Panel Points from Coordinates add points at '
 wait-log '^Panel Points from Coordinates input points[.]1[.]x at ' 30
 wait-log '^Panel Points from Coordinates: handles in points row 2$' 30
+wait-log '^Arrow head Points from Coordinates points[.]1[.]x at ' 30
+wait-idle 30
+# The second row makes the card higher: the points and their arrows beside
+# it, on a small screen too (mitcad#6351).
+mark
+view-frame-box -20,-20,-20 60,60,70
 wait-log '^Arrow head Points from Coordinates points[.]1[.]x at ' 30
 wait-idle 30
 mark

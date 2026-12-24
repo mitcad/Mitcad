@@ -72,26 +72,25 @@ $menus = [ordered]@{
     ' | - | Material | Appearance'
   'SOLID/ASSEMBLE' = $assemble
   'SOLID/CONSTRUCT' = $construct
-  'SOLID/INSPECT' = 'Measure | Interference | Section Analysis | Print Analysis | Draft Analysis | Symmetry Check | Point Cloud Deviation | Minimum Radius | Continuity Analysis | Minimum Distance | Accessibility Analysis | Thickness Analysis | Zebra | Curvature Map | Isocurve Analysis | Environment Map | Curvature Comb | Check Geometry | Physical Properties | Center of Mass | Add Comment'
+  'SOLID/INSPECT' = 'Measure | Interference | Section Analysis | Print Analysis | Draft Analysis | Symmetry Check | Point Cloud Deviation | Minimum Radius | Continuity Analysis | Minimum Distance | Accessibility Analysis | Thickness Analysis | Zebra | Curvature Map | Isocurve Analysis | Environment Map | Surface Type Analysis | Curvature Comb | Check Geometry | Physical Properties | Center of Mass | Add Comment'
   'SOLID/INSERT' = ('Insert from Library | Insert Component | From an Open Design... | Component from Web... | Insert Board...' +
     ' | - | Import... | Insert Mesh | - | Insert DXF | Insert SVG | Insert Points' +
     ' | - | Image Reference | Point Cloud | - | Decal').Replace('...', $e)
   'SURFACE/CREATE' = 'Create Sketch | - | Surface Extrude | Surface Revolve | Surface Sweep | Surface Loft | Surface Helix' +
     ' | - | Patch | Ruled Surface | Boundary Surface | Blend Surface | - | Offset Surface | Midsurface' +
     ' | - | Reference Geometry | Reference Edges'
-  'SURFACE/MODIFY' = 'Trim | Untrim | Extend | - | Stitch | Unstitch | Reverse Normal | - | Match Surface | Fair Surface' +
+  'SURFACE/MODIFY' = 'Trim | Untrim | Extend | - | Stitch | Unstitch | Flatten | Reverse Normal | - | Match Surface | Fair Surface' +
     ' | - | Thicken | Boundary Fill'
   'SURFACE/CONSTRUCT' = $construct + ' | - | New Construction Set | Deactivate Construction Set'
-  'MESH/INSERT' = 'Insert Mesh'
   'MESH/REPAIR' = 'Repair Mesh | Decimate Mesh | Smooth Mesh | Remove Region'
   'MESH/MODIFY' = 'Combine Meshes | Offset Mesh | Align Mesh | Plane Cut | Segment Mesh'
   'MESH/CONVERT' = 'Convert Mesh | Fit Surface | Mesh Section'
   'MESH/CONSTRUCT' = $construct
-  'SHEET PARTS/CREATE' = 'Create Sketch | - | Face | Flange | Contour Flange | Hem | Convert to Sheet Metal | Lofted Flange | Contour Roll | - | Bend | Fold | Bump Bending'
+  'SHEET PARTS/CREATE' = 'Create Sketch | - | Face | Flange | Contour Flange | Hem | Convert to Sheet Metal | Insert Sheet Parts... | Lofted Flange | Contour Roll | - | Bend | Fold | Bump Bending'.Replace('...', $e)
   'SHEET PARTS/MODIFY' = ('Sheet Cut | Perforate | Bead | Extend | Punch' +
     ' | - | Corner Relief | Corner Round | Corner Chamfer | Corner Seam | Rip' +
     ' | - | Unfold | Refold | Flat Pattern | Show Flat Pattern | Bend Order' +
-    ' | - | Export Flat Pattern... | Create Drawing of Flat Pattern... | Export Bend Table...').Replace('...', $e)
+    ' | - | Export Flat Pattern... | Create Drawing of Flat Pattern... | Export Bend Table... | Send to JLCCNC Sheet Metal...').Replace('...', $e)
   'SHEET PARTS/RULES' = $rules
   'SHEET PARTS/CONSTRUCT' = $construct
   'ASSEMBLY/ASSEMBLE' = $assemble
@@ -144,6 +143,10 @@ function Round([string]$Layout, [string]$Chrome) {
     if ($logged -ne $buttons[$place]) { Ui-Fail "${Layout}: the $place buttons are '$logged', not '$($buttons[$place])'" }
     Write-Host "ok   ${Layout}: the $place buttons $logged"
   }
+  # A group of one command has a plain caption that opens no menu
+  # (mitcad#5947): Mesh's Insert, its one command its button.
+  Ui-ExpectLog 'Ribbon group MESH/INSERT caption plain: one command' "${Layout}: the MESH/INSERT caption plain"
+  Write-Host "ok   ${Layout}: the MESH/INSERT caption plain"
   # Session 0 may close a popup at once, after it logged its entries
   # (ui-windows-lib.ps1); Esc closes one that stays open. A group's menu
   # opens from its tab, shown first.

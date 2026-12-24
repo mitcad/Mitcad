@@ -23,7 +23,7 @@ mkdir -p "$UI_OUT/files"
   cat "$UI_OUT/setup.log" >&2
   exit 1
 }
-MITCAD_TEST_WORK=$UI_OUT/files MITCAD_TEST_STEP_MS=100 MITCAD_CAM_LIBRARY_DIR=$UI_OUT/files/cam-library \
+MITCAD_TEST_WORK=$UI_OUT/files MITCAD_CAM_LIBRARY_DIR=$UI_OUT/files/cam-library \
   MITCAD_TEST_INPUT=$here/ui-scripts/cam-machine-controllers.mitcad-ui \
   ui_run_app cam-machine-controllers --ui=qt --no-native-dialogs --no-recovery --no-mcp \
   --open "$UI_OUT/files/machines.mitcad"

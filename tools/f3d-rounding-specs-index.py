@@ -53,6 +53,8 @@ import sys
 # first that matches is taken.
 CLASSES = [
     ("walk between two faces", "walk between the two faces fails"),
+    # (The same failure's words since mitcad#5890.)
+    ("walk between two faces", "between the two faces that meet at"),
     ("walk rolling on an edge", "where it rolls on an edge"),
     ("no start", "finds no start for the rounding"),
     ("twisted surface", "twists:"),

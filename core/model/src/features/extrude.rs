@@ -45,6 +45,9 @@ pub use taper_edges::{TaperEdgeSet, TaperEdges};
 mod profile_edges;
 pub use profile_edges::ProfileEdges;
 pub(crate) use profile_edges::{EdgeProfile, REVOLVE_SURFACE_ONLY};
+// What an extrusion reads of its sketch: its regions alone (mitcad#6080).
+mod profile_read;
+pub use profile_read::ProfileRead;
 
 /// A profile region of a sketch.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -1845,7 +1848,11 @@ impl ExtrudeDef {
             }
             // A sketch on a curved face's too (mitcad#1768).
             None => {
+                let (reads, warnings) = (ctx.reads.len(), ctx.warnings.len());
                 let (sketch, regions) = profile_regions_on_faces(ctx, &self.profiles)?;
+                if ctx.warnings.len() == warnings {
+                    profile_read::narrow(ctx, reads, &self.profiles, &sketch, &regions);
+                }
                 // The profiles offset in their sketch plane (mitcad#3211);
                 // the sketch's own regions stay as they are.
                 if self.profile_offset.is_none() {
@@ -1884,6 +1891,12 @@ impl ExtrudeDef {
                 Extent::TwoSides { side1, side2, .. } => to_object(side1) || to_object(side2),
                 _ => false,
             }
+    }
+
+    /// Whether evaluating it may read bodies its definition does not name:
+    /// a start or an end found from the bodies, without participants.
+    pub(crate) fn reads_unnamed_bodies(&self) -> bool {
+        self.reaches_all_bodies() && self.depends_on_bodies()
     }
 
     /// The extrusion's tool body for the sketch's frame moved by

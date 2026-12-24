@@ -26,3 +26,5 @@ serde.workspace = true
 # raw_value: the manifest's signature covers its exact bytes in the file.
 serde_json = { workspace = true, features = ["raw_value"] }
 sha2 = "0.10.9"
+# A trial's channel, version and kind (mitcad#5973).
+mitcad-appinfo = { path = "../appinfo" }

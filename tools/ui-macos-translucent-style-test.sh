@@ -19,7 +19,7 @@ fi
 ui_init "$1" "$3"
 cli=$2
 UI_TIMEOUT=240
-export MITCAD_TEST_WORK=$UI_OUT/files MITCAD_TEST_STEP_MS=100
+export MITCAD_TEST_WORK=$UI_OUT/files
 mkdir -p "$MITCAD_TEST_WORK"
 "$cli" run "$here/ui-scripts/translucent-style.json" --save "$MITCAD_TEST_WORK/translucent.mitcad" || exit 1
 

@@ -1,0 +1,85 @@
+# SPDX-License-Identifier: MIT
+# Edit Parameters' Export… menu (mitcad#6294, GitHub mitcad/Mitcad#1891) on
+# parameters-export-user.json (user parameters Width, Half, Deep and Seen;
+# model parameters d1, d2 and d4; the reference parameter d3):
+#   1. User Parameters: Export User Parameters… suggests user-parameters.csv;
+#      cancelled, it writes nothing. Again, it writes the four user
+#      parameters; the status line says how many, and that two of them use
+#      model parameters.
+#   2. Export All Parameters… suggests parameters.csv and writes all eight.
+#   3. Model Parameters: the same menu, the same file. Tables: no Export….
+# The files' contents are checked by tools/ui-parameters-export-user-test.sh,
+# which runs this script.
+expect-ever 'View area'
+wait-idle
+
+# 1. The user parameters alone, from User Parameters.
+mark
+command solid.parameters
+wait-log '^Parameters dialog opened$'
+focus-dialog '^Parameters( |$)'
+wait-log '^Parameters Seen name at '
+wait-idle
+expect-widget-property parametersTabs currentIndex 0
+expect-widget-property parametersExport visible true
+mark
+button '.*' parametersExport
+wait-log '^Parameters export menu: Export User Parameters… [|] Export All Parameters…$'
+popup 'Export User Parameters…'
+focus-dialog '^Export User Parameters to CSV$'
+expect-widget-property fileNameEdit text user-parameters.csv
+key Escape
+wait-log '^Export of the parameters cancelled$'
+focus-dialog '^Parameters( |$)'
+mark
+button '.*' parametersExport
+popup 'Export User Parameters…'
+focus-dialog '^Export User Parameters to CSV$'
+focus-widget fileNameEdit
+key ctrl+a
+type "${MITCAD_TEST_WORK}/user-parameters.csv"
+key Return
+wait-log '^Exported user parameters to .*/user-parameters[.]csv: 4 parameter\(s\), 2 using model parameters$'
+wait-log '^Status info: Exported 4 user parameter(s|\(s\)) to .*/user-parameters[.]csv[.] 2 of them use(\(s\))? model parameters[.]$'
+
+# 2. Every parameter.
+mark
+focus-dialog '^Parameters( |$)'
+button '.*' parametersExport
+popup 'Export All Parameters…'
+focus-dialog '^Export Parameters to CSV$'
+expect-widget-property fileNameEdit text parameters.csv
+focus-widget fileNameEdit
+key ctrl+a
+type "${MITCAD_TEST_WORK}/parameters.csv"
+key Return
+wait-log '^Exported parameters to .*/parameters[.]csv: 8 parameter\(s\)$'
+wait-log '^Status info: Exported 8 parameter(s|\(s\)) to .*/parameters[.]csv[.]$'
+
+# 3. The same menu on Model Parameters, none on Tables.
+mark
+focus-dialog '^Parameters( |$)'
+key alt+m
+wait-log '^Parameters tab shown: Model Parameters$'
+wait-idle
+expect-widget-property parametersExport visible true
+button '.*' parametersExport
+wait-log '^Parameters export menu: Export User Parameters… [|] Export All Parameters…$'
+popup 'Export User Parameters…'
+focus-dialog '^Export User Parameters to CSV$'
+focus-widget fileNameEdit
+key ctrl+a
+type "${MITCAD_TEST_WORK}/from-model-tab.csv"
+key Return
+wait-log '^Exported user parameters to .*/from-model-tab[.]csv: 4 parameter\(s\), 2 using model parameters$'
+expect-same-bytes "${MITCAD_TEST_WORK}/from-model-tab.csv" "${MITCAD_TEST_WORK}/user-parameters.csv" yes
+mark
+focus-dialog '^Parameters( |$)'
+key alt+t
+wait-log '^Parameters tab shown: Tables$'
+wait-idle
+expect-widget-property parametersExport visible false
+button '^OK$'
+focus-main
+expect-dialog-gone '^Parameters( |$)'
+expect-never 'TestDriver: FAIL'

@@ -11,6 +11,7 @@
 #include "files/NewDesignPreset.hpp"
 #include "framework/AppSettings.hpp"
 #include "framework/Icons.hpp"
+#include "view/PreferencePages.hpp"
 
 #include <algorithm>
 #include <cstddef>
@@ -109,6 +110,13 @@ std::optional<NewDesignPresetAnswer> answerWith(Press press, bool remember) {
     QCheckBox* again = box->checkBox();
     CHECK(again != nullptr && again->text() == QStringLiteral("&Remember my choice"));
     CHECK(again != nullptr && !again->isChecked());
+    // The tooltip names the page the preference is on (mitcad#6454).
+    const PreferencePage* page = findPreferencePage(preferencePageOfRow(QStringLiteral("newDesignPreset")));
+    CHECK(page != nullptr);
+    CHECK(again != nullptr && page != nullptr &&
+          again->toolTip() ==
+              QStringLiteral("Default design preset on the %1 page of Tools › Preferences asks again")
+                  .arg(QLatin1String(page->name)));
     if (again != nullptr) {
       again->setChecked(remember);
     }
@@ -253,6 +261,30 @@ void ownPresetTests() {
   CHECK(GeneralSettings::load().newDesignPreset == QStringLiteral("ask"));
 }
 
+// Ground first component (mitcad#6033): off by default, read back as saved
+// beside the preset, and off again with the defaults (Restore Defaults).
+void groundFirstTests() {
+  QSettings().remove(QStringLiteral("documents/groundFirstComponent"));
+  CHECK(!GeneralSettings::load().groundFirstComponent);
+  CHECK(!GeneralSettings{}.groundFirstComponent);
+  GeneralSettings general = GeneralSettings::load();
+  general.groundFirstComponent = true;
+  general.newDesignPreset = QStringLiteral("hybrid");
+  general.save();
+  CHECK(QSettings().value(QStringLiteral("documents/groundFirstComponent")).toBool());
+  const GeneralSettings read = GeneralSettings::load();
+  CHECK(read.groundFirstComponent);
+  CHECK(read.newDesignPreset == QStringLiteral("hybrid"));
+  // Each other general setting keeps it.
+  GeneralSettings other = GeneralSettings::load();
+  other.newDesignPreset = QStringLiteral("ask");
+  other.save();
+  CHECK(GeneralSettings::load().groundFirstComponent);
+  GeneralSettings{}.save();
+  CHECK(!GeneralSettings::load().groundFirstComponent);
+  CHECK(!QSettings().value(QStringLiteral("documents/groundFirstComponent")).toBool());
+}
+
 void settingTests() {
   const QSettings::Format format = QSettings::defaultFormat();
   const QString organization = QCoreApplication::organizationName();
@@ -303,6 +335,7 @@ void settingTests() {
   qunsetenv("MITCAD_DESIGN_PRESET");
 
   ownPresetTests();
+  groundFirstTests();
 
   if (environment.isNull()) {
     qunsetenv("MITCAD_DESIGN_PRESET");

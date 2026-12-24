@@ -324,9 +324,12 @@ fn after_the_time_limit_items_take_their_states() {
     };
     let report = import_design(&mut doc, &timeline_dump(items), &mut geometry, &options);
     let outcomes: Vec<_> = report.items.iter().map(|i| i.outcome).collect();
+    // (The items left are not walked once the limit is over, mitcad#5976:
+    // the sketch comes in skipped, the modelling items take the last state
+    // together.)
     assert_eq!(
         outcomes,
-        [Outcome::Partial, Outcome::Fallback, Outcome::Fallback],
+        [Outcome::Skipped, Outcome::Fallback, Outcome::Fallback],
         "{}",
         report.text()
     );
@@ -357,7 +360,7 @@ fn after_the_time_limit_items_take_their_states() {
     let outcomes: Vec<_> = report.items.iter().map(|i| i.outcome).collect();
     assert_eq!(
         outcomes,
-        [Outcome::Partial, Outcome::Fallback, Outcome::Fallback],
+        [Outcome::Skipped, Outcome::Fallback, Outcome::Fallback],
         "{}",
         report.text()
     );

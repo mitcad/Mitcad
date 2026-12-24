@@ -30,7 +30,7 @@ UI_TIMEOUT=300
 export MITCAD_TEST_WORK=$UI_OUT/files
 mkdir -p "$MITCAD_TEST_WORK"
 
-MITCAD_TEST_STEP_MS=100 MITCAD_TEST_INPUT=$here/ui-scripts/native-macos-value-step.mitcad-ui \
+MITCAD_TEST_INPUT=$here/ui-scripts/native-macos-value-step.mitcad-ui \
   ui_run_app native-value-step --ui=native --no-recovery --no-mcp
 ui_expect_log '^Value field sketch width: Up stepped 40 mm to 41 mm$' "Up steps the rectangle tool's Width"
 ui_expect_log '^Value field sketch dimension: Up stepped 20[.]0000 to 21$' "Up steps the dimension editor's value"

@@ -1,9 +1,16 @@
 // SPDX-License-Identifier: MIT
 #include "ProjectsTree.hpp"
 
+#include <algorithm>
+#include <atomic>
+#include <cstddef>
 #include <exception>
+#include <memory>
+#include <mutex>
 #include <utility>
+#include <vector>
 
+#include <QCoreApplication>
 #include <QDateTime>
 #include <QDir>
 #include <QElapsedTimer>
@@ -35,41 +42,27 @@ bool isProjectFolder(const QString& dir) {
   return QFileInfo(QDir(dir).filePath(QStringLiteral(".mitcad/project.json"))).isFile();
 }
 
+// At most this many projects are read at once (mitcad#6128): their reads
+// wait for the disk most of the time, and more would slow one another down
+// on a hard disk.
+constexpr int kMaxReadThreads = 4;
+
 // A closed design's preset as its file says (mitcad#3547): the core's
-// `design_preset_of_file` ("hybrid", "assembly", "part", "" custom), and
-// whether the file could be read at all.
-struct FilePreset {
-  QString id;
-  bool read = false;
-};
-
-// The presets read, by file, with the size and time they were read at: a
-// file is read again only once it changed (the panel reads its projects
-// after every save, sync and return of the focus). Shared by the reading
-// threads.
-struct PresetCacheEntry {
-  qint64 size = -1;
-  QDateTime modified;
-  FilePreset preset;
-};
-
+// `design_preset_of_file` ("hybrid", "assembly", "part", "" custom). A file
+// is read again only once it changed (the panel reads its projects after
+// every save, sync and return of the focus), also after a restart
+// (ProjectsReadCache.hpp).
 FilePreset presetOfFile(const QString& path) {
-  static QMutex mutex;
-  static QHash<QString, PresetCacheEntry> cache;
   const QFileInfo info(path);
   if (!info.isFile()) {
     return {};
   }
   const qint64 size = info.size();
   const QDateTime modified = info.lastModified();
-  {
-    const QMutexLocker lock(&mutex);
-    const auto found = cache.constFind(path);
-    if (found != cache.constEnd() && found->size == size && found->modified == modified) {
-      return found->preset;
-    }
-  }
   FilePreset preset;
+  if (presetReadBefore(path, size, modified, &preset)) {
+    return preset;
+  }
   try {
     const rust::String id = design_preset_of_file(rustStr(path.toUtf8()));
     preset.id = QString::fromUtf8(id.data(), static_cast<qsizetype>(id.size()));
@@ -78,8 +71,7 @@ FilePreset presetOfFile(const QString& path) {
     // Unreadable (no design file, damaged, no access): the plain design
     // icon, "Design".
   }
-  const QMutexLocker lock(&mutex);
-  cache.insert(path, PresetCacheEntry{size, modified, preset});
+  rememberPreset(path, size, modified, preset);
   return preset;
 }
 
@@ -98,18 +90,45 @@ QJsonObject withPresets(const QString& root, QJsonObject tree) {
 }
 
 // A project read slowly on purpose (MITCAD_TEST_SLOW_PROJECT=<folder
-// name>=<ms>, mitcad#5750): the UI test's large or slow other project. On
-// the reading thread.
+// name>=<ms>, mitcad#5750): the UI test's large or slow other project. With
+// a file's path in place of the milliseconds (mitcad#6064) the read waits
+// while that file exists, so that the test says when it ends; at most
+// kLongestTestHoldMs. On the reading thread.
+constexpr qint64 kLongestTestHoldMs = 120000;
 void waitForTest(const QString& root) {
   static const QString spec = qEnvironmentVariable("MITCAD_TEST_SLOW_PROJECT");
   const qsizetype separator = spec.lastIndexOf(QLatin1Char('='));
   if (separator <= 0 || QFileInfo(root).fileName() != spec.left(separator)) {
     return;
   }
-  const int ms = spec.mid(separator + 1).toInt();
-  if (ms > 0) {
-    QThread::msleep(static_cast<unsigned long>(ms));
+  const QString wait = spec.mid(separator + 1);
+  bool isNumber = false;
+  const int ms = wait.toInt(&isNumber);
+  if (isNumber) {
+    if (ms > 0) {
+      QThread::msleep(static_cast<unsigned long>(ms));
+    }
+    return;
   }
+  QElapsedTimer clock;
+  clock.start();
+  while (QFileInfo::exists(wait) && clock.elapsed() < kLongestTestHoldMs) {
+    QThread::msleep(20);
+  }
+}
+
+// One read of a project at a time (mitcad#6128): the Start page reads the
+// project it shows alone beside the whole read, and both read every one of
+// its files. The second one waits, and then finds that nothing changed.
+std::shared_ptr<QMutex> readLockOf(const QString& root) {
+  static QMutex mutex;
+  static QHash<QString, std::shared_ptr<QMutex>> locks;
+  const QMutexLocker lock(&mutex);
+  std::shared_ptr<QMutex>& own = locks[clean(root)];
+  if (!own) {
+    own = std::make_shared<QMutex>();
+  }
+  return own;
 }
 
 QJsonObject readOne(const QString& root, bool known, const QByteArray& treeJson) {
@@ -119,6 +138,8 @@ QJsonObject readOne(const QString& root, bool known, const QByteArray& treeJson)
     return entry;
   }
   waitForTest(root);
+  const std::shared_ptr<QMutex> own = readLockOf(root);
+  const QMutexLocker one(own.get());
   // How long its parts took (mitcad#5090, `read_ms`): the core's
   // project_tree (its folders, designs and their versions) and the designs'
   // presets read from their files.
@@ -142,7 +163,10 @@ QJsonObject readOne(const QString& root, bool known, const QByteArray& treeJson)
       const QJsonObject tree = cloudCommandNow(
           {{QStringLiteral("cmd"), QStringLiteral("project_tree")}, {QStringLiteral("root"), root}});
       if (cloudErrorClass(tree).isEmpty()) {
+        const qint64 treeMs = clock.restart();
         entry.insert(QStringLiteral("tree"), withPresets(root, tree));
+        entry.insert(QStringLiteral("read_ms"),
+                     QJsonObject{{QStringLiteral("tree"), treeMs}, {QStringLiteral("presets"), clock.elapsed()}});
         return entry;
       }
     }
@@ -150,6 +174,51 @@ QJsonObject readOne(const QString& root, bool known, const QByteArray& treeJson)
     entry.insert(QStringLiteral("inspection"), inspection);
   }
   return entry;
+}
+
+// A project to read.
+struct ListedProject {
+  QString root;
+  bool known = false;
+};
+
+// Reads the projects, several at once (kMaxReadThreads), into their order.
+// On the reading thread, which takes its part of them.
+QJsonArray readEach(const QVector<ListedProject>& listed, const QByteArray& treeJson) {
+  const qsizetype count = listed.size();
+  std::vector<QJsonObject> entries(static_cast<std::size_t>(count));
+  std::atomic<qsizetype> next{0};
+  std::mutex failing;
+  std::exception_ptr failure;
+  const auto work = [&] {
+    for (qsizetype i = next++; i < count; i = next++) {
+      try {
+        const ListedProject& project = listed.at(i);
+        entries[static_cast<std::size_t>(i)] = readOne(project.root, project.known, treeJson);
+      } catch (...) {
+        const std::lock_guard<std::mutex> lock(failing);
+        failure = std::current_exception();
+      }
+    }
+  };
+  const qsizetype threads = std::min<qsizetype>(count, std::clamp(QThread::idealThreadCount(), 1, kMaxReadThreads));
+  std::vector<std::unique_ptr<QThread>> helpers;
+  for (qsizetype i = 1; i < threads; ++i) {
+    helpers.emplace_back(QThread::create(work));
+    helpers.back()->start();
+  }
+  work();
+  for (const std::unique_ptr<QThread>& helper : helpers) {
+    helper->wait();
+  }
+  if (failure) {
+    std::rethrow_exception(failure);
+  }
+  QJsonArray projects;
+  for (const QJsonObject& entry : entries) {
+    projects.append(entry);
+  }
+  return projects;
 }
 
 // Whether the repository at `root` may follow a remote: false only when
@@ -263,12 +332,17 @@ bool anyRemoteProject(const QStringList& known, const QString& projectsFolder, c
 
 QJsonObject readProjects(const QStringList& known, const QString& projectsFolder, const QStringList& hidden,
                          const QString& session) {
+  // Where the core keeps what it found of each project (mitcad#6128).
+  static std::once_flag kept;
+  std::call_once(kept, [] {
+    keep_project_reads_in(rustStr(projectReadsFolder().toUtf8()), rustStr(QCoreApplication::applicationVersion().toUtf8()));
+  });
   QJsonObject command{{QStringLiteral("cmd"), QStringLiteral("project_tree")}};
   if (!session.isEmpty()) {
     command.insert(QStringLiteral("session"), session);
   }
   const QByteArray treeJson = compactJson(command);
-  QJsonArray projects;
+  QVector<ListedProject> toRead;
   QStringList listed;
   const auto isListed = [&listed](const QString& root) {
     for (const QString& other : std::as_const(listed)) {
@@ -284,7 +358,7 @@ QJsonObject readProjects(const QStringList& known, const QString& projectsFolder
       continue;
     }
     listed << root;
-    projects.append(readOne(root, true, treeJson));
+    toRead.append(ListedProject{root, true});
   }
   if (!projectsFolder.isEmpty()) {
     const QDir folder(projectsFolder);
@@ -306,13 +380,45 @@ QJsonObject readProjects(const QStringList& known, const QString& projectsFolder
         break;
       }
       listed << root;
-      projects.append(readOne(root, false, treeJson));
+      toRead.append(ListedProject{root, false});
     }
   }
-  const QJsonObject answer{{QStringLiteral("projects"), projects}};
-  // For the project picker's next opening (mitcad#5090).
+  const QJsonObject answer{{QStringLiteral("projects"), readEach(toRead, treeJson)}};
+  // For the project picker's next opening (mitcad#5090) and the Start page
+  // at the next start (mitcad#6128).
   rememberProjectsRead(answer);
+  if (!projectsFolder.isEmpty()) {
+    keepOnlyProjectsRead(answer);
+  }
+  saveProjectsRead();
   return answer;
+}
+
+QString readTimesText(const QJsonObject& answer) {
+  QStringList parts;
+  for (const QJsonValue& value : answer.value(QStringLiteral("projects")).toArray()) {
+    const QJsonObject entry = value.toObject();
+    const QString name = entry.value(QStringLiteral("root")).toString().section(QLatin1Char('/'), -1);
+    const QJsonObject times = entry.value(QStringLiteral("read_ms")).toObject();
+    if (times.isEmpty()) {
+      parts << QStringLiteral("%1 not read as a project").arg(name);
+      continue;
+    }
+    const QJsonObject read = entry.value(QStringLiteral("tree")).toObject().value(QStringLiteral("read")).toObject();
+    const qint64 files = read.value(QStringLiteral("files")).toInteger();
+    const bool history = read.value(QStringLiteral("history")).toBool();
+    QString part = QStringLiteral("%1 project_tree %2 ms, presets %3 ms")
+                       .arg(name)
+                       .arg(times.value(QStringLiteral("tree")).toInteger())
+                       .arg(times.value(QStringLiteral("presets")).toInteger());
+    if (files == 0 && !history) {
+      part += QStringLiteral(", unchanged");
+    } else {
+      part += QStringLiteral(", %1 files read%2").arg(files).arg(history ? QStringLiteral(", history read") : QString());
+    }
+    parts << part;
+  }
+  return parts.isEmpty() ? QStringLiteral("none") : parts.join(QStringLiteral(" | "));
 }
 
 QVector<ProjectRow> projectRows(const QJsonObject& answer) {

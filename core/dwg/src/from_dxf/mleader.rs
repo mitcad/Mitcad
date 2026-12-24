@@ -14,12 +14,16 @@
 //! data object holds its scale (340) and then the same context data,
 //! without the outer markers.
 //!
-//! A multileader and its context data are the format's from R2007 on: a
-//! file of R2000 or R2004 has no place for them and leaves them out, each
-//! counted ([`BEFORE_R2007`]). The drafting crate's writer gives none in
-//! those versions: it writes each multileader as the older equivalent,
-//! leaders with a multiline text or a block reference. A style is written
-//! in every version, in each version's layout as the reader reads it.
+//! A multileader, its style and its context data are the format's from
+//! R2007 on: a file of R2000 or R2004 has no place for them and leaves
+//! them out, each counted ([`BEFORE_R2007`]). The drafting crate's writer
+//! gives no multileader in those versions: it writes each as the older
+//! equivalent, leaders with a multiline text or a block reference.
+//!
+//! The style's layout (R2007 on) and the multileader's of R2007 are those
+//! of the format's own drawings, checked field by field to their data's
+//! end; no drawing read holds a multileader of R2010 or later, nor a
+//! multileader's context data object ([`super::refused`]).
 
 use crate::Version;
 use crate::fixture::ObjectWriter;
@@ -27,14 +31,18 @@ use crate::fixture::ObjectWriter;
 use super::common::{cmc, tv};
 use super::{Cx, Gs, hex_handle};
 
-/// Why a multileader or its context data is left out of a file of R2000
-/// or R2004.
-pub(super) const BEFORE_R2007: &str = "a file of R2000 or R2004 has no multileaders";
+/// Why a multileader, its style or its context data is left out of a file
+/// of R2000 or R2004.
+pub(super) const BEFORE_R2007: &str =
+    "a file of R2000 or R2004 has no multileaders or multileader styles";
 
-/// The kinds a file of R2000 or R2004 has no place for: a multileader and
-/// its context data.
+/// The kinds a file of R2000 or R2004 has no place for: a multileader, its
+/// style and its context data.
 pub(super) fn needs_r2007(kind: &str) -> bool {
-    matches!(kind, "MULTILEADER" | "ACDB_MLEADEROBJECTCONTEXTDATA_CLASS")
+    matches!(
+        kind,
+        "MULTILEADER" | "MLEADERSTYLE" | "ACDB_MLEADEROBJECTCONTEXTDATA_CLASS"
+    )
 }
 
 /// Whether a file of `v` has them.
@@ -42,19 +50,21 @@ pub(super) fn written_in(v: Version) -> bool {
     v >= Version::R2007
 }
 
-/// The application whose extended data (1070: 2) marks a multileader
-/// style laid out in the new format: the specification reads a style's
+/// The application whose extended data (1070: 2) marks a multileader or
+/// its style laid out in the new format: the specification reads a style's
 /// text angle type (175) and its always-left alignment (297) only from
 /// R2010 on or with this application's data, so a style of R2007, written
-/// with them as the format's own R2007 drawings have them, carries it.
+/// with them as the format's own R2007 drawings have them, carries it, and
+/// so does every multileader of those drawings.
 pub(super) const NEW_FORMAT_APP: &str = "ACAD_MLEADERVER";
 
-/// Whether a style of a file of `v` needs [`NEW_FORMAT_APP`]'s data.
+/// Whether a multileader or a style of a file of `v` needs
+/// [`NEW_FORMAT_APP`]'s data.
 pub(super) fn needs_new_format_app(v: Version) -> bool {
     v == Version::R2007
 }
 
-/// A style's [`NEW_FORMAT_APP`] data (1070: 2) when its own extended data
+/// A record's [`NEW_FORMAT_APP`] data (1070: 2) when its own extended data
 /// lacks it.
 fn mark_new_format(cx: &Cx, w: &mut ObjectWriter) {
     let app = cx.name("APPID", NEW_FORMAT_APP);
@@ -99,23 +109,6 @@ fn split<'a>(
     (rest, parts)
 }
 
-/// The index color (1 to 255) nearest a true color.
-fn nearest_index(rgb: u32) -> i16 {
-    let want = [(rgb >> 16) as u8, (rgb >> 8) as u8, rgb as u8];
-    let distance = |i: u8| {
-        let c = crate::objects::aci_rgb(i);
-        (0..3)
-            .map(|k| {
-                let d = i32::from(c[k]) - i32::from(want[k]);
-                d * d
-            })
-            .sum::<i32>()
-    };
-    (1..=255u8)
-        .min_by_key(|i| (distance(*i), *i))
-        .map_or(7, i16::from)
-}
-
 /// A color group (`code`) as CMC's index and RGB value: DXF writes a
 /// multileader's colors as one 32-bit value, the method in its high byte
 /// (0xC0 by layer, 0xC1 by block, 0xC2 a true color, 0xC3 an index).
@@ -124,7 +117,7 @@ fn color(g: Gs, code: i32, default: i64) -> (i16, Option<u32>) {
     match value >> 24 {
         0xC2 => {
             let rgb = value & 0xff_ffff;
-            (nearest_index(rgb), Some(rgb))
+            (crate::objects::nearest_aci(rgb), Some(rgb))
         }
         0xC3 => ((value & 0xffff) as u16 as i16, None),
         0xC0 => (256, None),
@@ -339,7 +332,7 @@ fn context(cx: &Cx, w: &mut ObjectWriter, groups: &[(i32, String)]) {
     let has_block = bit(g, 296, 0);
     w.data.bit(has_block);
     if has_block {
-        w.h(5, g.h(341));
+        w.h(4, g.h(341));
         w.data
             .bd3(g.p3_or(14, [0.0, 0.0, 1.0]))
             .bd3(g.p3(15))
@@ -371,6 +364,7 @@ fn sub<'a>(all: Gs<'a>, marker: &str) -> Gs<'a> {
 /// properties and overrides.
 pub(super) fn mleader(cx: &Cx, w: &mut ObjectWriter, all: Gs) {
     let v = w.v;
+    mark_new_format(cx, w);
     // Its own groups: from its subclass's marker, else after the entity's.
     let own = match (all.sub("AcDbMLeader"), all.after("AcDbEntity")) {
         (g, _) if !g.0.is_empty() => g,
@@ -415,13 +409,17 @@ pub(super) fn mleader(cx: &Cx, w: &mut ObjectWriter, all: Gs) {
         .bd(g.fd(43, 0.0))
         .bs(bs(g, 176, 0))
         .bit(bit(g, 293, 0));
-    let defaults = g.all(94);
-    let heads = g.all(345);
-    let n = defaults.len().min(heads.len());
-    w.data.bl(n as i32);
-    for (default, head) in defaults.iter().zip(&heads) {
-        w.data.bit(default.trim() != "0");
-        w.h(5, hex_handle(head));
+    // The list of arrow heads, up to R2007 (from R2010 on each leader line
+    // has its own).
+    if v < Version::R2010 {
+        let defaults = g.all(94);
+        let heads = g.all(345);
+        let n = defaults.len().min(heads.len());
+        w.data.bl(n as i32);
+        for (default, head) in defaults.iter().zip(&heads) {
+            w.data.bit(default.trim() != "0");
+            w.h(5, hex_handle(head));
+        }
     }
     let definitions = g.all(330);
     let texts = g.all(302);
@@ -435,7 +433,7 @@ pub(super) fn mleader(cx: &Cx, w: &mut ObjectWriter, all: Gs) {
     w.data.bl(n as i32);
     let labels = definitions.iter().zip(&texts).zip(&indexes).zip(&widths);
     for (((definition, text), index), width) in labels {
-        w.h(5, hex_handle(definition));
+        w.h(4, hex_handle(definition));
         tv(w, text);
         let index = index.trim().parse::<i16>().unwrap_or(0);
         w.data.bs(index).bd(*width);
@@ -522,15 +520,13 @@ pub(super) fn style(cx: &Cx, w: &mut ObjectWriter, all: Gs) {
 
 /// A multileader's annotative context data object
 /// (`ACDB_MLEADEROBJECTCONTEXTDATA_CLASS`, `all`: its groups): its
-/// version (70), its file bit (always set: the reader keeps an object
-/// without it as stored), its default flag (290), its scale (340) and
+/// version (70), its default flag (290), its scale (340) and
 /// then its multileader's context data at that scale. An object with no
 /// context data (a DXF file's that lacks it) gets the context data's
 /// defaults: no leaders and no content.
 pub(super) fn context_data(cx: &Cx, w: &mut ObjectWriter, all: Gs) {
     let head = all.sub("AcDbObjectContextData");
-    w.data.bs(bs(head, 70, 3));
-    w.data.bit(true).bit(bit(head, 290, 0));
+    w.data.bs(bs(head, 70, 3)).bit(bit(head, 290, 0));
     let scaled = all.sub("AcDbAnnotScaleObjectContextData");
     let at = scaled.0.iter().position(|x| x.0 == 340);
     w.h(5, at.map_or(0, |k| hex_handle(&scaled.0[k].1)));

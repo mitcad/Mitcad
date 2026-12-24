@@ -47,7 +47,7 @@ expect_this_mitcad() {
   fi
 }
 
-export MITCAD_TEST_LINK_SCHEME=$scheme MITCAD_TEST_KEYCHAIN=off MITCAD_TEST_STEP_MS=100
+export MITCAD_TEST_LINK_SCHEME=$scheme MITCAD_TEST_KEYCHAIN=off
 # Nothing reaches a service: the address answers nothing.
 export MITCAD_CLOUD_SERVICE=http://127.0.0.1:9
 

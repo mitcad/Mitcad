@@ -1,0 +1,70 @@
+# SPDX-License-Identifier: MIT
+# The body kept as the orientation cube after a restart (mitcad#6379): MitCad
+# again, on a new design, with the settings cube-body-kept.mitcad-ui left (the
+# body green, a change its design's file does not have):
+#   1. The kept body is loaded and shown, green.
+#   2. Its design opened: the corner follows the body there as its file has
+#      it, red with a blue right face, and that copy is kept.
+#   3. Another design in a window of its own shows it too; Restore
+#      Orientation Cube there gives the standard cube in both windows (the
+#      test's script counts the two).
+# Followed by cube-body-kept-restored.mitcad-ui.
+#
+# Each view command waits for its camera direction: the cube's places are logged
+# just before it, and only when the view rests in another direction than before
+# (a view command that cuts the last one's turn short may log none).
+expect-ever 'View area' 30
+wait-idle
+# 1. Loaded.
+expect-ever '^Orientation cube body loaded: [0-9]+ triangles$'
+expect-ever '^Orientation cube body colours: 1$'
+mark
+command view.right
+wait-log '^Camera direction -1 -?0 -?0 up ' 30
+wait-idle
+mark
+command view.front
+wait-log '^Camera direction -?0 1 -?0 up ' 30
+wait-idle
+expect-view-pixel '^Orientation cube front at ' '#00c000' 130
+
+# 2. Its design opened.
+mark
+open-file '${MITCAD_TEST_WORK}/cube-body-kept.mitcad'
+wait-log '^Orientation cube body colours: 2$' 30
+wait-log '^Orientation cube body kept: [0-9]+ triangles$' 30
+wait-idle
+expect-model-bodies 1 8000
+mark
+command view.right
+wait-log '^Camera direction -1 -?0 -?0 up ' 30
+wait-idle
+mark
+command view.front
+wait-log '^Camera direction -?0 1 -?0 up ' 30
+wait-idle
+expect-view-pixel '^Orientation cube front at ' '#c00000' 130
+
+# 3. Restored in every window.
+mark
+command file.new_design
+wait-log '^Document window created: ' 30
+wait-log '^Orientation cube body colours: 2$'
+wait-idle
+mark
+command view.top
+wait-log '^Camera direction -?0 -?0 -1 up ' 30
+wait-idle
+mark
+command view.iso
+wait-log '^Camera direction -0\.577 0\.577 -0\.577 up ' 30
+wait-idle
+mark
+pointer-logged press '^Orientation cube front at ' right
+pointer-logged release '^Orientation cube front at ' right
+wait-log '^Context menu Restore Orientation Cube: on$'
+popup 'Restore Orientation Cube'
+wait-log '^Orientation cube restored \(from the menu\)$'
+wait-log '^Orientation cube body: none \(the cube\)$'
+wait-idle
+expect-never 'OCCT view event failed|TestDriver: FAIL|View operation failed'

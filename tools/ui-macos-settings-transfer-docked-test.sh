@@ -42,7 +42,6 @@ fi
 ui_init "$1" "$2"
 ui_fixture_documents
 UI_TIMEOUT=240
-export MITCAD_TEST_STEP_MS=100
 export MITCAD_TEST_WORK=$UI_OUT/files
 mkdir -p "$MITCAD_TEST_WORK"
 file=$MITCAD_TEST_WORK/docked.mitcad-settings

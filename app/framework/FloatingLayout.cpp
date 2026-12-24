@@ -632,8 +632,6 @@ void FloatingLayout::updateBand() {
   if (wanted != m_band->isShown()) {
     m_band->setVisible(wanted);
   }
-  // Dimmed while it is the stub of the latest message.
-  m_band->setOpacityLevel(m_bandContent->isStub() ? kStubOpacity : 1.0);
   if (wanted && !m_windowed) {
     m_band->raise();
   }

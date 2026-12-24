@@ -30,7 +30,7 @@ ui_init "$1" "$3"
 ui_fixture_documents
 cli=$2
 UI_TIMEOUT=180
-export MITCAD_TEST_WORK=$UI_ROOT/files MITCAD_TEST_STEP_MS=100
+export MITCAD_TEST_WORK=$UI_ROOT/files
 mkdir -p "$MITCAD_TEST_WORK"
 "$cli" run "$here/ui-scripts/start-page.json" --save "$MITCAD_TEST_WORK/last.mitcad" \
   > "$UI_OUT/setup.log" 2>&1 || { cat "$UI_OUT/setup.log" >&2; echo 'FAIL: last.mitcad'; exit 1; }

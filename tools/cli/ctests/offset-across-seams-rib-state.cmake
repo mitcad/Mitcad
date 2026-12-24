@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: MIT
 # Offset Face across seams on a reported plate's stored body (mitcad#4974;
 # offset-across-seams-rib-state-test.cmake), the design found by its content
-# id in MITCAD_F3D_BACKUP or MITCAD_F3D_CORPUS: the import's dump round its
-# offset of the rib's ten faces, the probe of
+# id in MITCAD_F3D_BACKUP or MITCAD_F3D_CORPUS: the stored bodies before
+# its offset of the rib's ten faces written by the import with nothing
+# replayed (mitcad#6053), the probe of
 # geometry.offset_face_across_seams_state_case writing that test's case from
 # it, and the test on the case (the faces moved by -0.1 without the tangent
 # chain lose the cells' volume); skipped without the design.

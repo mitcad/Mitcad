@@ -1,0 +1,12 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT. Study Material's body's own material and a study's override (mitcad#5925, tools/ui-simulate-study-material-test.sh): a 100 x 20 x 10 block (Box1, F1) of the built-in steel and a static study of it (Static1) without an override."},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": {"type": "origin", "plane": "xy"},
+    "corner": [0, 0], "length": 100, "width": 20, "height": 10, "operation": "new_body"}},
+  {"cmd": "set_body_material", "uid": "F1.b0", "material": "steel", "appearance": "keep"},
+  {"cmd": "add_simulation_study", "name": "Static1", "bodies": ["F1.b0"],
+    "supports": [{"name": "Wall", "faces": ["F1:side3"], "type": "fixed"}],
+    "loads": [{"name": "Tip", "faces": ["F1:side1"], "type": "force", "force": [0, 0, -100]}]},
+  {"expect": {"query": {"query": "simulation_studies"}, "result": [{"name": "Static1",
+    "body_materials": [{"body": "F1.b0", "material": "steel", "override": false, "own_set": true}]}]}},
+  {"expect": {"bodies": 1}}
+]

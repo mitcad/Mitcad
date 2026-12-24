@@ -304,4 +304,24 @@ private:
   bool m_previous;
 };
 
+// --- An importer's fillets (mitcad#5974)
+
+// A fillet whose result has an edge whose curve ends away from its vertex
+// by more than a small share of the fillet's smallest radius fails in
+// words (the clean-result check after the kernel). While one of these
+// lives on this thread, such a result is kept instead and says so in its
+// infos (Shape::infos): the bodies stored in imported files have such
+// ends, so an importer's replay keeps the rounding the file has. A result
+// left open still fails.
+class ImporterFilletScope {
+public:
+  ImporterFilletScope();
+  ~ImporterFilletScope();
+  ImporterFilletScope(const ImporterFilletScope&) = delete;
+  ImporterFilletScope& operator=(const ImporterFilletScope&) = delete;
+
+private:
+  bool m_previous;
+};
+
 } // namespace mitcad::geometry

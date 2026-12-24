@@ -41,10 +41,13 @@
 #include "../browser/DocumentHost.hpp"
 #include "../drawings/DrawingPreferences.hpp"
 #include "../drawings/DraftBackground.hpp"
+#include "../files/Libraries.hpp"
 #include "../framework/AppSettings.hpp"
 #include "../framework/AppTheme.hpp"
 #include "../framework/CommandRegistry.hpp"
+#include "../framework/ToolVariants.hpp" // mitcad#5804
 #include "../framework/CompactView.hpp"
+#include "../framework/DocumentSession.hpp"
 #include "CubePlace.hpp"
 #include "../framework/DebugLog.hpp"
 #include "../framework/Dialogs.hpp"
@@ -79,6 +82,7 @@
 #include "ViewLighting.hpp"
 #include "VersionWatermark.hpp"
 #include "../framework/MessageBandHints.hpp"
+#include "../framework/MessageBandTime.hpp"
 #include "../framework/SelectionCardFields.hpp"
 
 namespace mitcad {
@@ -226,6 +230,9 @@ struct ViewController::SettingsBeforeImport {
   bool debugLog = false;
   QString chatAgent;
   bool navigationBar = true;
+  // The AI assistants' connections start again with their settings; not
+  // for settings sync, which carries none of them (mitcad#1959).
+  bool assistants = true;
 };
 
 void ViewController::exportSettings(QWidget* parent) {
@@ -258,7 +265,7 @@ void ViewController::exportSettings(QWidget* parent) {
   }
   QString error;
   int count = 0;
-  if (!writeSettingsFile(QSettings(), *groups, path, &error, &count)) {
+  if (!writeSettingsFile(QSettings(), *groups, path, &error, &count, myLibraryValues(myLibraryFolder()))) {
     qWarning().noquote() << QStringLiteral("Preferences: settings not exported to %1: %2")
                                 .arg(QDir::toNativeSeparators(path), error);
     sheetWarning(parent, tr("Export Settings"), tr("The settings were not saved.") + QStringLiteral("\n\n") + error);
@@ -329,6 +336,14 @@ void ViewController::importSettings(QWidget* parent) {
                        "it is.")
                         .arg(groupName(QStringLiteral("layout")));
   }
+  // My Library's files (mitcad#6225) are the user's own work: added, none
+  // of this computer's others taken away.
+  if (contents.groups.contains(QStringLiteral("my_library"))) {
+    detail += QStringLiteral("\n\n");
+    detail += tr("%1: those in the file are added to this computer's, in place of the same ones here. The others in "
+                 "My Library stay.")
+                  .arg(groupName(QStringLiteral("my_library")));
+  }
   QStringList skippedLog;
   if (!offered.skipped.isEmpty()) {
     detail += QStringLiteral("\n\n");
@@ -356,20 +371,23 @@ void ViewController::importSettings(QWidget* parent) {
   for (auto it = plan.write.cbegin(); it != plan.write.cend(); ++it) {
     touched << it.key();
   }
-  SettingsBeforeImport was;
-  was.raw = snapshot(touched);
-  was.general = GeneralSettings::load();
-  was.theme = themePreference();
-  was.device = render::renderDeviceChoice();
-  was.worker = render::pickedWorker();
-  was.debugLog = DebugLog::settingOn();
-  was.chatAgent = agent::ChatSettings::load().agent;
-  was.navigationBar = m_settings.navigationBar;
+  const SettingsBeforeImport was = settingsBefore(touched);
   {
     QSettings settings;
     applySettingsImport(settings, plan);
   }
-  applyImportedSettings(was, plan.groups);
+  if (!plan.myLibrary.isEmpty()) {
+    QString why;
+    int added = 0;
+    if (writeMyLibraryFiles(myLibraryFolder(), plan.myLibrary, &why, &added)) {
+      qDebug().noquote() << QStringLiteral("Preferences: %1 files of My Library imported").arg(added);
+    } else {
+      qWarning().noquote() << QStringLiteral("Preferences: My Library not imported: %1").arg(why);
+      sheetWarning(parent, tr("Import Settings"),
+                   tr("My Library was not imported whole.") + QStringLiteral("\n\n") + why);
+    }
+  }
+  const QStringList notices = applyImportedSettings(was, plan.groups);
   const QMap<QString, QVariant>& before = was.raw;
 
   QStringList skipped;
@@ -397,14 +415,92 @@ void ViewController::importSettings(QWidget* parent) {
   if (settingsImportCarriesDockLayout(plan)) {
     restart << QLatin1String(kDockLayoutPrefix);
   }
-  m_host.showStatus(restart.isEmpty()
-                        ? tr("Settings imported from %1.").arg(QFileInfo(path).fileName())
-                        : tr("Settings imported from %1. Some take effect when MitCad starts again.")
-                              .arg(QFileInfo(path).fileName()),
-                    NoticeLevel::Success);
+  const QString imported = restart.isEmpty()
+                               ? tr("Settings imported from %1.").arg(QFileInfo(path).fileName())
+                               : tr("Settings imported from %1. Some take effect when MitCad starts again.")
+                                     .arg(QFileInfo(path).fileName());
+  // One message with the notices (mitcad#6189): of two, the second would
+  // take the first one's place in the message band at once.
+  m_host.showStatus((QStringList{imported} + notices).join(QLatin1Char(' ')),
+                    notices.isEmpty() ? NoticeLevel::Success : NoticeLevel::Information);
 }
 
-void ViewController::applyImportedSettings(const SettingsBeforeImport& was, const QStringList& groups) {
+ViewController::SettingsBeforeImport ViewController::settingsBefore(const QStringList& touched) const {
+  SettingsBeforeImport was;
+  was.raw = snapshot(touched);
+  was.general = GeneralSettings::load();
+  was.theme = themePreference();
+  was.device = render::renderDeviceChoice();
+  was.worker = render::pickedWorker();
+  was.debugLog = DebugLog::settingOn();
+  was.chatAgent = agent::ChatSettings::load().agent;
+  was.navigationBar = m_settings.navigationBar;
+  return was;
+}
+
+QStringList ViewController::applySyncedSettings(const QMap<QString, QVariant>& values) {
+  // Every setting as it is: those not among the values are not taken for
+  // changed ones.
+  QStringList known = QSettings().allKeys();
+  for (auto it = values.cbegin(); it != values.cend(); ++it) {
+    if (!known.contains(it.key())) {
+      known << it.key();
+    }
+  }
+  SettingsBeforeImport was = settingsBefore(known);
+  was.assistants = false;
+  QStringList groups;
+  {
+    QSettings settings;
+    for (auto it = values.cbegin(); it != values.cend(); ++it) {
+      if (it.value().isValid()) {
+        settings.setValue(it.key(), it.value());
+      } else {
+        settings.remove(it.key());
+      }
+      // A synced setting that a settings file does not carry is read where
+      // it is used.
+      QString group = settingsGroupOf(it.key());
+      if (group.isEmpty()) {
+        group = QStringLiteral("preferences");
+      }
+      if (!groups.contains(group)) {
+        groups << group;
+      }
+      // The Docked panels' arrangement, taken by the next start's first
+      // window, as an imported one (mitcad#3258).
+      if (it.key().startsWith(QLatin1String(kDockLayoutPrefix))) {
+        settings.setValue(QLatin1String(kDockLayoutImportedKey), true);
+      }
+    }
+    settings.sync();
+  }
+  // Own design presets renamed are said, as an import says them (mitcad#6189).
+  if (const QStringList notices = applyImportedSettings(was, groups); !notices.isEmpty()) {
+    m_host.showStatus(notices.join(QLatin1Char(' ')), NoticeLevel::Information);
+  }
+  return groups;
+}
+
+void ViewController::followSyncedSettings(const QStringList& groups) {
+  // The view's settings came with applyImportedSettings' share().
+  if (groups.contains(QStringLiteral("preferences")) && generalChanged) {
+    generalChanged();
+  }
+  if (groups.contains(QStringLiteral("shortcuts"))) {
+    m_registry.reloadShortcuts();
+  }
+  if (settingsImported) {
+    settingsImported(groups);
+  }
+}
+
+bool ViewController::settingsWindowShown() const {
+  return !m_settingsWindow.isNull() && m_settingsWindow->isVisible();
+}
+
+QStringList ViewController::applyImportedSettings(const SettingsBeforeImport& was, const QStringList& groups) {
+  QStringList notices;
   const auto has = [&groups](const char* id) { return groups.contains(QLatin1String(id)); };
   const QMap<QString, QVariant>& before = was.raw;
 
@@ -559,6 +655,9 @@ void ViewController::applyImportedSettings(const SettingsBeforeImport& was, cons
     // Hints in the message band (mitcad#4535): every window's band follows.
     through<bool>(before, {messageBandHintsKey()}, [] { return savedMessageBandHints(); },
                   [](const bool& shown) { saveMessageBandHints(shown); });
+    // How long the message band shows a message (mitcad#6253): the same.
+    through<MessageBandTime>(before, {messageBandTimeKey()}, [] { return savedMessageBandTime(); },
+                             [](const MessageBandTime& time) { saveMessageBandTime(time); });
     // The selection card's lines (mitcad#4624): every window's card follows.
     through<SelectionCardFields>(before, selectionCardFieldKeys(), [] { return savedSelectionCardFields(); },
                                  [](const SelectionCardFields& fields) { saveSelectionCardFields(fields); });
@@ -584,7 +683,9 @@ void ViewController::applyImportedSettings(const SettingsBeforeImport& was, cons
     }
     // The own design presets imported (mitcad#4973), which the model reads
     // for the whole process.
-    applyOwnDesignPresets();
+    // An imported preset named as a built-in preset is now (mitcad#5953):
+    // renamed, and said in the import's message.
+    notices = applyOwnDesignPresets();
     // Sketch: which features hide a sketch they use (mitcad#2393, mitcad#3414),
     // which the model reads for the whole process.
     sketch::applyUsedSketchHiding();
@@ -603,7 +704,7 @@ void ViewController::applyImportedSettings(const SettingsBeforeImport& was, cons
     // card as imported.
     emit sketch::SketchPreferenceNotifier::instance().autoselectChanged(sketch::showAutoselectAfterSketching());
     // Keep the selection after a constraint (mitcad#4537): every Sketch
-    // Palette's Keep selection as imported.
+    // Palette's Keep Selection as imported.
     emit sketch::SketchPreferenceNotifier::instance().keepSelectionChanged(sketch::keepSelectionAfterConstraint());
     // Project the face's edges into a sketch on a face (mitcad#4700): an
     // open Project panel's box as imported.
@@ -614,10 +715,28 @@ void ViewController::applyImportedSettings(const SettingsBeforeImport& was, cons
     // Hide construction geometry of finished sketches (mitcad#5841): every
     // window's sketches drawn as imported.
     emit sketch::SketchPreferenceNotifier::instance().finishedConstructionChanged(sketch::hideFinishedConstruction());
+    // Dimension text, Remember variants and Share variants with toolbar
+    // (mitcad#5804): every open sketch and the tool families as imported.
+    emit sketch::SketchPreferenceNotifier::instance().dimensionTextChanged();
+    {
+      const QSettings imported;
+      ToolVariants::instance().setRemember(imported.value(ToolVariants::rememberKey(), false).toBool());
+      ToolVariants::instance().setSync(imported.value(ToolVariants::syncKey(), false).toBool());
+    }
+    // Project body references as construction (mitcad#5897): every Sketch
+    // Palette's box as imported.
+    emit sketch::SketchPreferenceNotifier::instance().bodyReferenceConstructionChanged(
+        sketch::projectBodyReferencesAsConstruction());
     if (generalChanged) {
       generalChanged();
     }
-    if (newDesignUnitsChanged && generalNow.newDesignUnits != was.general.newDesignUnits) {
+    // Ground first component as imported (mitcad#6033).
+    const bool groundFirstChanged = generalNow.groundFirstComponent != was.general.groundFirstComponent;
+    if (groundFirstChanged) {
+      applyGroundFirstComponent();
+    }
+    if (newDesignUnitsChanged &&
+        (generalNow.newDesignUnits != was.general.newDesignUnits || groundFirstChanged)) {
       newDesignUnitsChanged();
     }
     // The debug log, at once (a log this run was started with stays).
@@ -633,12 +752,14 @@ void ViewController::applyImportedSettings(const SettingsBeforeImport& was, cons
       }
     }
     // AI Assistants: the connections start again with the settings.
-    const QString agentNow = agent::ChatSettings::load().agent;
-    agent::resetAgentConnections();
-    if (agentNow != was.chatAgent) {
-      emit agent::ChatNotifier::instance().agentChosen(agentNow);
+    if (was.assistants) {
+      const QString agentNow = agent::ChatSettings::load().agent;
+      agent::resetAgentConnections();
+      if (agentNow != was.chatAgent) {
+        emit agent::ChatNotifier::instance().agentChosen(agentNow);
+      }
+      emit agent::ChatNotifier::instance().apiSettingsChanged();
     }
-    emit agent::ChatNotifier::instance().apiSettingsChanged();
   }
 
   if (has("folders")) {
@@ -671,6 +792,7 @@ void ViewController::applyImportedSettings(const SettingsBeforeImport& was, cons
   if (settingsImported) {
     settingsImported(groups);
   }
+  return notices;
 }
 
 } // namespace mitcad

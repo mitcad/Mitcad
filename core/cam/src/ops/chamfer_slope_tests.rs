@@ -39,6 +39,7 @@ fn op(edges: Vec<ChamferEdge>, width: f64, tip_offset: f64) -> ChamferOp {
             spindle_rpm: 8000.0,
             feed: 800.0,
             plunge_feed: 200.0,
+            ramp_feed: None,
         },
         width,
         tip_offset,

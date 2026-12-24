@@ -312,7 +312,7 @@ fn git_is_found_with_its_version_and_progress() {
         );
     }
     // A program set for Mitcad that is not there.
-    let missing = locate(Some("/no/such/folder/git".into()), None).unwrap_err();
+    let missing = locate(Some("/no/such/folder/git".into()), None, None).unwrap_err();
     assert_eq!(missing.class, ErrorClass::GitMissing);
     if !cfg!(windows) {
         // Relative folders on PATH (the project's own) are not searched.
@@ -1129,4 +1129,103 @@ fn a_cancelled_git_and_its_children_end_on_sigterm_first() {
         "{:?}",
         start.elapsed()
     );
+}
+
+/// Preferences' git check (mitcad#5518) ends at its short timeout: a git
+/// that does not answer `--version` is reported as timed out, and a git-lfs
+/// that does not answer is not taken for a missing one.
+#[cfg(unix)]
+#[test]
+fn preferences_git_check_ends_at_its_timeout() {
+    use std::os::unix::fs::PermissionsExt;
+    let scratch = Scratch::new("git-timeout");
+    // A fake git: hangs on what FAKE_GIT_HANG names, else answers as git.
+    let script = scratch.join("fake-git");
+    fs::write(
+        &script,
+        "#!/bin/sh\n\
+         for argument; do\n\
+         case \"$argument\" in\n\
+         --version) [ \"$FAKE_GIT_HANG\" = version ] && sleep 10; echo 'git version 2.45.1'; exit 0 ;;\n\
+         lfs) [ \"$FAKE_GIT_HANG\" = lfs ] && sleep 10; echo 'git-lfs/3.4.1 (GitHub; linux amd64; go 1.21)'; exit 0 ;;\n\
+         esac\n\
+         done\n\
+         exit 1\n",
+    )
+    .unwrap();
+    fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).unwrap();
+    let timeout = Duration::from_millis(500);
+    let fake = |hang: &str| GitCli::at(&script).with_env("FAKE_GIT_HANG", hang);
+
+    let answering = crate::remote::git_info_within(Ok(fake("none")), timeout);
+    assert_eq!(
+        answering.version.as_deref(),
+        Some("2.45.1"),
+        "{answering:?}"
+    );
+    assert_eq!(answering.lfs.as_deref(), Some("3.4.1"), "{answering:?}");
+    assert!(answering.error.is_none() && answering.lfs_error.is_none());
+    // Without an lfs_error the JSON is the one remote work answers.
+    assert!(json!(answering).get("lfs_error").is_none());
+
+    let start = Instant::now();
+    let silent = crate::remote::git_info_within(Ok(fake("version")), timeout);
+    assert!(
+        start.elapsed() < Duration::from_secs(5),
+        "{:?}",
+        start.elapsed()
+    );
+    let error = silent.error.expect("a timeout");
+    assert_eq!(error.class, ErrorClass::TimedOut);
+    assert!(error.message.contains("was stopped"), "{}", error.message);
+    assert_eq!(silent.version, None);
+
+    let start = Instant::now();
+    let slow_lfs = crate::remote::git_info_within(Ok(fake("lfs")), timeout);
+    assert!(
+        start.elapsed() < Duration::from_secs(5),
+        "{:?}",
+        start.elapsed()
+    );
+    assert!(slow_lfs.error.is_none(), "{slow_lfs:?}");
+    assert_eq!(slow_lfs.version.as_deref(), Some("2.45.1"));
+    assert_eq!(slow_lfs.lfs, None);
+    assert_eq!(
+        slow_lfs.lfs_error.map(|error| error.class),
+        Some(ErrorClass::TimedOut)
+    );
+    assert_eq!(
+        json!(crate::remote::git_info_within(Ok(fake("lfs")), timeout))["lfs_error"]["class"],
+        "timed_out"
+    );
+
+    // The environment taken on the UI thread (mitcad#5518): git is looked
+    // for on its PATH and runs with it alone, the process's is not read.
+    let folder = scratch.join("taken-bin");
+    fs::create_dir_all(&folder).unwrap();
+    let git = folder.join("git");
+    fs::write(
+        &git,
+        "#!/bin/sh\n\
+         for argument; do\n\
+         case \"$argument\" in\n\
+         --version) echo \"git version $FAKE_TAKEN_VERSION\"; exit 0 ;;\n\
+         lfs) exit 1 ;;\n\
+         esac\n\
+         done\n\
+         exit 1\n",
+    )
+    .unwrap();
+    fs::set_permissions(&git, fs::Permissions::from_mode(0o755)).unwrap();
+    let environment = json!({"PATH": slashes(&folder), "FAKE_TAKEN_VERSION": "2.46.0"});
+    let answer: Value = serde_json::from_str(&api::git_info_at(
+        "",
+        &environment.to_string(),
+        &slashes(&scratch.0),
+    ))
+    .unwrap();
+    assert_eq!(answer["path"], slashes(&git), "{answer}");
+    assert_eq!(answer["version"], "2.46.0", "{answer}");
+    assert_eq!(answer["lfs"], Value::Null, "{answer}");
+    assert!(answer.get("lfs_error").is_none(), "{answer}");
 }

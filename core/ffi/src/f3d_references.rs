@@ -349,6 +349,8 @@ fn plan_references(
             accept_deviations: None,
             // (The design opened's timeline only, mitcad#4951.)
             last_item: None,
+            // (Likewise, mitcad#5992.)
+            replay_items: None,
             // Its items' traces name it (mitcad#2635).
             document_name: entry.name.clone(),
             // Its final bodies by their volumes only (mitcad#4857): the
@@ -682,17 +684,21 @@ fn import_reference(
         })
         .collect();
     // Only what the design's copies of it read stays (mitcad#5976): its
-    // definition, assembly, light bulbs and placements. The copies evaluate
-    // every feature again under their own uids, so its own evaluated
-    // history (each feature's bodies and the definitions the import tried)
-    // only held memory, every document's beside the copies', to the end of
-    // the design's import.
-    let (results, bytes) = document.0.keep_for_copies();
+    // definition, assembly, light bulbs and placements, and the results of
+    // its features, which the copies take under their own names instead of
+    // evaluating every feature again (mitcad#6081; the same B-reps, so they
+    // are not held twice). What the import tried besides goes. Where the
+    // memory is tight the results go too, as they would be held until the
+    // design's own import comes to its copies.
+    let tight = crate::f3d_import::import_memory(options).share()
+        >= mitcad_import::memory_guard::MEMORY_TIGHT;
+    let (results, bytes) = document.0.keep_for_copies(!tight);
     crate::memory::release_free_memory();
     crate::f3d_import::trace_phase(
         &crate::f3d_import::traced_name(file, options),
         &format!(
-            "kept for the copies of it: {results} evaluated results ({} MiB) released",
+            "kept for the copies of it: the results of {} features; {results} other evaluated results ({} MiB) released",
+            document.0.kept_for_copies(),
             bytes >> 20
         ),
         options,

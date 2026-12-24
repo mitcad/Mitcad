@@ -20,7 +20,7 @@ UI_TIMEOUT=180
 export MITCAD_TEST_WORK=$UI_OUT/files
 mkdir -p "$MITCAD_TEST_WORK"
 "$cli" run "$here/ui-scripts/drawing-flat-pattern-view.json" --save "$MITCAD_TEST_WORK/plate.mitcad" || exit 1
-MITCAD_TEST_INPUT=$here/ui-scripts/drawing-flat-pattern-view.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$here/ui-scripts/drawing-flat-pattern-view.mitcad-ui \
   ui_run_app drawing-flat-pattern-view --ui=qt --no-recovery --no-mcp --open "$MITCAD_TEST_WORK/plate.mitcad"
 ui_expect_log '"type":"flat_pattern"' 'the Flat Pattern view placed from the Shows list'
 ui_expect_log '^Drawing annotations drawn: 1 = 20' 'the bend line dimensioned'

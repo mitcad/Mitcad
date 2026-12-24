@@ -12,7 +12,6 @@
 #include <QLabel>
 #include <QLocalServer>
 #include <QLocalSocket>
-#include <QPalette>
 #include <QPushButton>
 #include <QShowEvent>
 #include <QSignalBlocker>
@@ -20,6 +19,9 @@
 #include <QVBoxLayout>
 #include <QtLogging>
 
+#include "../framework/BackgroundCheck.hpp"
+#include "../framework/Theme.hpp"
+#include "../framework/TrialIdentity.hpp"
 #include "CloudLinkData.hpp"
 #include "LinkScheme.hpp"
 
@@ -259,7 +261,8 @@ LinkPreferencesBox::LinkPreferencesBox(QWidget* parent) : QGroupBox(tr("Links"),
   auto* note = new QLabel(tr("A link opens only while MitCad Cloud is on, and only from the MitCad Cloud service "
                              "set in Preferences › MitCad Cloud. It never changes a setting or runs a command."));
   note->setWordWrap(true);
-  note->setForegroundRole(QPalette::PlaceholderText);
+  // A platform's placeholder text can be under 4.5:1 (mitcad#6413).
+  setRoleStyleSheet(note, ColorRole::TextSecondary);
   layout->addWidget(note);
   // Where the links open (mitcad#2450): checked as the page shows.
   m_scheme = new QLabel;
@@ -274,6 +277,9 @@ LinkPreferencesBox::LinkPreferencesBox(QWidget* parent) : QGroupBox(tr("Links"),
   row->addWidget(m_register);
   row->addStretch(1);
   layout->addLayout(row);
+  // The links stay the release's: a trial never registers for them
+  // (mitcad#5973).
+  m_register->setVisible(!trialIdentity());
   refresh();
   connect(m_open, &QCheckBox::toggled, this, [this](bool on) {
     links::setCloudLinksOn(on);
@@ -286,7 +292,7 @@ LinkPreferencesBox::LinkPreferencesBox(QWidget* parent) : QGroupBox(tr("Links"),
     qInfo().noquote() << QStringLiteral("Preferences: make this MitCad open links");
     links::SchemeFailure failure = links::SchemeFailure::Refused;
     const bool done = links::registerLinkScheme(links::schemeLocation(), &failure);
-    showScheme();
+    showScheme(true); // registering ran on the UI thread too: the new state at once
     emit schemeMessage(done ? links::registeredText() : links::registerFailedText(failure), !done);
   });
   connect(m_ask, &QCheckBox::toggled, this, [this](bool ask) {
@@ -317,8 +323,28 @@ void LinkPreferencesBox::showEvent(QShowEvent* event) {
   }
 }
 
-void LinkPreferencesBox::showScheme() {
-  m_scheme->setText(links::schemeStatusText(links::linkSchemeState(links::schemeLocation())));
+void LinkPreferencesBox::showScheme(bool atOnce) {
+  if (trialIdentity()) {
+    m_scheme->setText(tr("MitCad Cloud links on web pages open the released MitCad, not this trial version."));
+    return;
+  }
+  const int check = m_schemeChecks.start(); // an answer still on its way is dropped
+  const links::SchemeLocation location = links::schemeLocation();
+  if (atOnce || location.handler) {
+    // macOS asks its system (or a test its stand-in) at once, as before.
+    m_scheme->setText(links::schemeStatusText(links::linkSchemeState(location)));
+    return;
+  }
+  // xdg-mime (Linux) or the registry (Windows) off the UI thread
+  // (mitcad#5518): Preferences shows at once meanwhile.
+  m_scheme->setText(tr("Looking…"));
+  runBackgroundCheck(
+      this, QStringLiteral("Preferences link check"), [location] { return links::checkLinkScheme(location); },
+      [this, check](const links::SchemeCheck& answer) {
+        if (m_schemeChecks.isLatest(check)) {
+          m_scheme->setText(links::schemeStatusText(links::logLinkScheme(answer)));
+        }
+      });
 }
 
 } // namespace mitcad

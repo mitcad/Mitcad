@@ -24,7 +24,7 @@ export MITCAD_TEST_WORK=$UI_OUT/files
 rm -rf "$MITCAD_TEST_WORK"
 mkdir -p "$MITCAD_TEST_WORK"
 "$cli" run "$here/ui-scripts/selection-through-bodies.json" --save "$MITCAD_TEST_WORK/through.mitcad" || exit 1
-MITCAD_TEST_INPUT=$here/ui-scripts/selection-through-bodies.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$here/ui-scripts/selection-through-bodies.mitcad-ui \
   ui_run_app selection-through-bodies --ui=qt --no-recovery --no-mcp --open "$MITCAD_TEST_WORK/through.mitcad"
 ui_expect_log '^Selection through the bodies: profile F2/' 'the buried profile drawn through the block'
 ui_expect_log '^Selection through the bodies: face F1\.b0/' 'the face turned away drawn through the block'

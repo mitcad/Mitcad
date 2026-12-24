@@ -23,7 +23,6 @@ fi
 cli=$2
 ui_init "$1" "${3:-ui-macos-invert-selection}"
 export MITCAD_TEST_WORK=$UI_OUT/files
-export MITCAD_TEST_STEP_MS=100
 mkdir -p "$MITCAD_TEST_WORK"
 "$cli" run "$here/ui-scripts/invert-selection.json" --save "$MITCAD_TEST_WORK/invert-selection.mitcad" \
   > "$UI_OUT/setup.log" 2>&1 || { cat "$UI_OUT/setup.log" >&2; exit 1; }

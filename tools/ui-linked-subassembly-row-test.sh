@@ -39,7 +39,6 @@ trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 # The script with the linked design's path.
 sed "s|@SOURCE@|$work/frame.mitcad|" "$here/ui-scripts/linked-subassembly-row.mitcad-ui" \
   > "$work/linked-subassembly-row.mitcad-ui"
-export MITCAD_TEST_STEP_MS=100
 export MITCAD_TEST_INPUT=$work/linked-subassembly-row.mitcad-ui
 export MITCAD_TEST_WORK=$work
 ui_start_display

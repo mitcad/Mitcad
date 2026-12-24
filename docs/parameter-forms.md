@@ -262,6 +262,18 @@ width for every control, at most 560 px at the left. An edit
 writes `configure` (a slider on release, a field on Enter or leaving it).
 It follows [ui-conventions.md](ui-conventions.md).
 
+The compact form (the Published Parameters card, Edit Options and Place
+Component's cards) keeps its label column to 120 px on a narrow card; at
+400 px and wider (a wide Docked card: a Command panel of 480 px gives it
+about 418 px) it has the full column's 220 px, so that its sections stay
+on their lines (mitcad#5869). Where the longest label beside the widest
+control is a little wider than that card, a label or a check box's text
+wraps at its words on its line, the control and the row's buttons on its
+first line, and no section stacks (mitcad#6341). A **Preset** whose longest
+name has no room even beside the wrapped labels has its label above it, alone
+(mitcad#6592: the storage bin's on Edit Options, whose fx buttons take the
+room).
+
 **The rows** (the owner, 29 November 2026; `forms::RowChoice`):
 
 - **An open table** (Only these rows off): a row is a preset that fills

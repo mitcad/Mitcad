@@ -24,6 +24,8 @@ import subprocess
 import sys
 import tempfile
 
+from ui_design_locks import fresh_folder
+
 # The download: the component's name and its part number PA100.
 WEB_FILE = "PA100_pin.step"
 DROPPED = "drop_block.step"
@@ -32,7 +34,8 @@ DROPPED = "drop_block.step"
 def prepare(cli, directory, environment=None):
     """The design (a 20 mm cube), the download (a 10 mm cube) and the file
     to drop (5 x 10 x 10 mm), written by mitcad-cli; the driver's steps."""
-    directory.mkdir(parents=True, exist_ok=True)
+    # Without the lock of a run stopped while design.mitcad was open (mitcad#6030).
+    fresh_folder(directory)
     box = lambda corner, length: {"cmd": "add_feature", "def": {
         "type": "box", "plane": {"type": "origin", "plane": "xy"}, "corner": corner,
         "length": length, "width": 10 if length < 20 else 20, "height": 10 if length < 20 else 20,
@@ -169,7 +172,7 @@ def run(app, cli, directory, qt_bin=None):
         environment.update(MITCAD_TEST_INPUT=str(directory / "insert-during-command.mitcad-ui"),
                            MITCAD_RESULT_STORE="off", MITCAD_START_PAGE="0", MITCAD_NEW_DESIGN_VIEW="0",
                            MITCAD_LANGUAGE="en", MITCAD_NO_UPDATE_CHECK="1", QT_FORCE_STDERR_LOGGING="1",
-                           MITCAD_TEST_STEP_MS="100", MITCAD_TEST_WEB_FILE=str(directory / WEB_FILE),
+                           MITCAD_TEST_WEB_FILE=str(directory / WEB_FILE),
                            # The download's kept copy while it waits.
                            MITCAD_WEB_DOWNLOADS_DIR=str(directory / "downloads"))
         log_path = directory / "insert-during-command.log"

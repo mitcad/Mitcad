@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Where what is picked in the view is (mitcad#1704, app/COMMANDS.md
 # "Selection"), on owner-marks.json (Body1 of Extrude1, an unused Sketch2;
-# Part:1, hidden at first, with a body and an unused sketch):
+# Part:1, hidden at first, with its body Part and an unused sketch):
 #   1. A face of Body1 picked in the view marks Body1's row and its Bodies
 #      folder (mitcad#1792) and Extrude1 in the timeline, as owner marks:
 #      none is selected.
@@ -109,14 +109,14 @@ wait-idle
 mark
 click-visible-face
 expect-selection 1 0
-wait-log '^Browser owner marks: Root/Part:1, Root/Part:1/Bodies, Root/Part:1/Bodies/Body[0-9]+$'
+wait-log '^Browser owner marks: Root/Part:1, Root/Part:1/Bodies, Root/Part:1/Bodies/Part$'
 wait-idle
-expect-no-log '^Browser selected: .*Body'
+expect-no-log '^Browser selected: .*(Body|Bodies/Part)'
 expect-no-log '^Browser scrolled to '
 screenshot '${MITCAD_TEST_WORK}/owner-marks-component-face-folded-${MITCAD_TEST_CHROME}.png'
 mark
 click-logged '^Browser arrow Root/Part:1/Bodies at '
-wait-log '^Browser Root/Part:1/Bodies/Body[0-9]+ at '
+wait-log '^Browser Root/Part:1/Bodies/Part at '
 wait-idle
 expect-selection 1 0
 screenshot '${MITCAD_TEST_WORK}/owner-marks-component-face-${MITCAD_TEST_CHROME}.png'

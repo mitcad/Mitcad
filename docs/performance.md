@@ -124,7 +124,10 @@ Stack samples of every thread (gdb, every one or two seconds) and flat
 `MITCAD_BOOLEAN_TRACE=1` prints a line per boolean on standard error: the
 operands' face counts and the time of each phase of `run_operation`
 (`geometry/src/boolean.cpp`: copy, far features, OCCT's boolean, face
-merge, naming, checker, holes put back) and of the whole call. Since
+merge, naming, checker, holes put back) and of the whole call. Where
+OCCT's boolean took a second or more, the line also gives its own steps by
+their time, and `MITCAD_BOOLEAN_TRACE=steps` prints each phase and step at
+once (mitcad#6179). Since
 mitcad#855 each line also says what the checker saw after the face
 merge: `checked=<n>-faces` (and `+<m>-solids`, solids of several shells
 checked as solids) where only the changed faces were checked, or
@@ -543,7 +546,9 @@ as the kernel projected it (`kernel`), as the view shows it after its
 threads, detail circle and breaks (`shown`), and as the sheet draws it at
 the view's scale with its details smaller than the pen simplified
 (`sheet`). A line missing on a sheet is so traced to the step that lost
-it. The geometry test's probe `test_geometry_surfaces drawing
+it. `MITCAD_DRAWING_TRACE=drawn` (mitcad#6056) prints the `sheet` lines
+alone, once for each view of a sheet drawn or exported, not each time a
+command works its views out. The geometry test's probe `test_geometry_surfaces drawing
 --round-outlines <file.brep> <scale>` goes on from there for a front view
 at a scale: for each long round face seen from the side, its
 triangulation near the outline and the stretches of its outline lines
@@ -911,3 +916,91 @@ same; only what is looked at is less):
   areas come from one finding each.
 - The projection rule's resolve and the lost links (`linked.rs`) look the
   points of the linked curves up in a map of positions built once.
+
+## Flex routes: the nearest triangle (mitcad#6057)
+
+A Flex route is made as a line of points moved, pass after pass, until they
+rest (`relax`, `geometry/src/flex_route.cpp`), and each pass asks the
+obstacles' triangles (`FlexMesh`, `geometry/src/flex_mesh.cpp`) for the
+place nearest to each point and to two more in each stretch between two
+points. In the debug build a point took about 35 µs a pass onto the dense
+triangles of a swept wire, most of it in those searches from the root of the
+tree, though a point moves by micrometres between two passes. Now:
+
+- `FlexMesh::nearest` follows a point (`FlexFollowed`): it keeps the few
+  triangles that can be the nearest while the point stays within a margin of
+  where they were gathered, the margin a few times the point's last move, and
+  answers from them. Past the margin it searches the tree no farther than the
+  last answer's triangle. Of two triangles as near it answers the one the
+  search through the tree would, so the routes stay as they were
+  (`test_flex_route`'s "a followed point" compares the two).
+- The nearest place of a stretch between two points is not searched for where
+  its middle lies far enough off the bodies that nothing on the stretch can
+  be too near.
+
+`MITCAD_FLEX_TRACE` prints the times of a route's phases on standard error.
+
+## A rounding past narrow faces: far edges measured once (mitcad#6377)
+
+The second 2 mm rounding on the hub of a reported yoke
+(`core.fillet_rib_hub_reported`) took about a minute each time it was built,
+in the panel's preview and again as the design was evaluated. The tries of
+two failed bundle checks (`MITCAD_DRESSUP_TRIES`, `MITCAD_DRESSUP_TRACE`)
+show where the time of one build went, on a body of 207 edges with a chain of
+five:
+
+| Step | bundle-dev-1219 | bundle-dev-1221 |
+|---|---|---|
+| the kernel's rounding as asked, fails | 2.6 s | 2.3 s |
+| whether a face beside the edges is narrow | 5.8 s | 3.7 s |
+| four tries past the narrow faces, nothing to fill in any | 26.5 s | 32.0 s |
+| the same narrow faces again, for the words of the refusal | 3.3 s | 4.0 s |
+| 0.1 % smaller, fails | 2.8 s | 2.6 s |
+| the picked edge without its chain, every way again | 12 s | 7 s |
+| the chain from its other end, builds | 1.8 s | 1.3 s |
+| whole | 55.1 s | 54.0 s |
+
+Whether a face is narrow is asked of its far edges: does one lie within the
+rounding's reach of the selected edges, across the face. For that the
+distance of every far edge was measured, up to three times each, however far
+away it was, and all of it again in every try, each on its own copy of the
+body. Between two spline edges the geometry kernel searches every pair of
+their spans for the least distance, up to a hundred searches for one pair of
+edges, and the edges round such a hub are the splines of earlier roundings.
+
+The rest of a try is its search for the space past the far edges. In that
+search the distance from a region found to the selected edges was measured
+whole, also where the region lies along an edge: between two curves that run
+into one another the search takes longest. The booleans that fill the body
+take 0.1 to 0.2 s of a try (the search's times in bundle-dev-1229).
+
+The answers are the same, with less measured:
+
+- A far edge whose boxes (its curve's pieces, halved again and again) lie
+  farther from the selected edges than the reach is not measured
+  (`may_come_within`, `geometry/src/proximity.cpp`), nor is a point of a near
+  one.
+- A pair measured is kept by the bytes of its curves, ends and tolerances
+  (`nearest_places`, `geometry/src/cutouts.cpp`), so that the next tries, the
+  copies of the body, the same rounding at another radius and the design
+  opened again in the same program find it. Whether a face is reached across
+  is kept the same way for the try with walls.
+- Whether a region touches the edges only where a face ends in a point
+  (`touches_only_at`) is told by the edges' middles first, and where no face
+  ends in a point by its touching them at all; the whole distance is
+  measured last.
+- The surface's projection and the edges' side of the distance are set up
+  once for all the points of a face's far edges, not for each point.
+- The words of the refusal for a free-form face come from the search that
+  found the face (`overflow_failure`'s `freeform_words`).
+
+No way round a failure is left out or tried in another order. The chain from
+its other end, which builds here, stays the last: an earlier rounding of the
+same design is built past its narrow faces, and would come out by another way
+if it were tried first.
+
+Tests: `geometry.overflow_found` (one far edge measured for the first try,
+none for the tries after it, a copy, another size and the words),
+`geometry.proximity` (the boxes never tell apart shapes within the limit; a
+kept projection's foot is a new one's) and `core.fillet_rib_hub_reported.*`,
+the volumes unchanged.

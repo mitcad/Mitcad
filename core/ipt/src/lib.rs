@@ -27,6 +27,8 @@ pub mod boundary_patch;
 pub use mitcad_cfb as cfb;
 pub mod dc;
 pub mod design;
+// Faces moved by direct edits (mitcad#6194).
+pub mod direct_edit;
 pub mod draft;
 pub mod features;
 pub mod groups;

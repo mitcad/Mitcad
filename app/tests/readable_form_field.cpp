@@ -23,6 +23,10 @@
 //     when narrower; every such value of one digit repeated counted as
 //     itself (the widest value measured with the font's widest digit,
 //     mitcad#2835); a formula counted as the widest value; wide, beside.
+//   - A field without a line edit (a selection's button, mitcad#6089)
+//     whose box counts the form's spacing: at every width whole, beside its
+//     label where both and the spacing fit, under it a pixel narrower and
+//     beside a longer label (a longer translation).
 // On Qt's offscreen platform.
 #include "UnitTests.hpp"
 
@@ -432,12 +436,53 @@ void signedLimitTests() {
   host.hide();
 }
 
+// A selection's row (mitcad#6089): a button that needs a width of its own,
+// in a box that counts the form's spacing.
+void spacingCountedTests() {
+  constexpr int kNeeds = 160;
+  QWidget host;
+  auto* form = new QFormLayout(&host);
+  form->setContentsMargins(0, 0, 0, 0);
+  form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
+  form->setRowWrapPolicy(QFormLayout::WrapLongRows);
+  form->setHorizontalSpacing(kSpacing);
+  Row row;
+  row.label = new QLabel(QStringLiteral("Profile Offset"));
+  row.box = new ReadableFieldBox;
+  auto* column = new QVBoxLayout(row.box);
+  column->setContentsMargins(0, 0, 0, 0);
+  auto* button = new QWidget;
+  button->setMinimumSize(kNeeds, 26);
+  column->addWidget(button);
+  row.box->setSpacingCounted(form);
+  form->addRow(row.label, row.box);
+  host.show();
+  CHECK(row.box->minimumSizeHint().width() == kNeeds + kSpacing,
+        QStringLiteral("the box needs %1").arg(row.box->minimumSizeHint().width()));
+  const int fits = row.label->sizeHint().width() + kSpacing + kNeeds;
+  for (int width = fits - kSpacing - 3; width <= fits + 3; ++width) {
+    settle(host, width);
+    const QString where = QStringLiteral("a selection at %1 (fits from %2): field at %3, label at %4")
+                              .arg(width)
+                              .arg(fits)
+                              .arg(rectText(row.box), rectText(row.label));
+    CHECK(width >= fits ? sideBySide(row) : under(row), where);
+    CHECK(row.box->width() >= kNeeds, where);
+  }
+  row.label->setText(QStringLiteral("Profile Offset in a longer language"));
+  settle(host, fits);
+  CHECK(under(row) && row.box->width() >= kNeeds && row.label->width() >= row.label->sizeHint().width(),
+        QStringLiteral("a longer label: field at %1, label at %2").arg(rectText(row.box), rectText(row.label)));
+  host.hide();
+}
+
 } // namespace
 
 int readableFormFieldTests() {
   failures = 0;
   readableTests();
   signedLimitTests();
+  spacingCountedTests();
   return failures;
 }
 MITCAD_UNIT_TEST(readableFormFieldTests);

@@ -27,7 +27,6 @@ mkdir -p "$ROOT/build"
 WORK=$(mktemp -d "$ROOT/build/ui-parameter-error-put-right.XXXXXX")
 trap 'ui_cleanup; rm -rf -- "${WORK:?}"' EXIT
 export MITCAD_TEST_WORK=$WORK
-export MITCAD_TEST_STEP_MS=100
 export MITCAD_TEST_INPUT=$here/ui-scripts/parameter-error-put-right.mitcad-ui
 "$CLI" run "$here/ui-scripts/parameter-error-put-right.json" --save "$WORK/put-right.mitcad" || exit 1
 ui_start_display

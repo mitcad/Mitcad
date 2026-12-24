@@ -124,11 +124,20 @@ occ::handle<Geom_Surface> revolution_on_axis(const TopoDS_Face& face, const gp_A
 occ::handle<Geom_Surface> cylinder_along(const TopoDS_Face& face, const gp_Dir& direction, double within,
                                          double* deviation = nullptr);
 
+// How a face given to exact_surfaces closes on itself (mitcad#5958): not at
+// all, or on one seam round the given surface's u parameter (a cylinder's or
+// an extrusion's side round a closed curve) or round its v parameter (a
+// torus' or a revolution's tube round its meridian).
+enum class Around { None, U, V };
+
 // A face of a shape (its index) and the elementary surface it lies on, in
-// global coordinates, as its maker knows it (exact_surfaces).
+// global coordinates, as its maker knows it (exact_surfaces). `around`: how
+// the face closes on its given surface (a pipe's side round its profile's
+// closed edge, mitcad#5958), else not at all.
 struct ExactSurface {
   int face = -1;
   occ::handle<Geom_Surface> surface;
+  Around around = Around::None;
 };
 
 // `result` with each of `faces` on its given surface instead of the one it
@@ -140,10 +149,19 @@ struct ExactSurface {
 // lies within `exact` of one at the same parameters (a helix about the
 // cylinder's axis, a line along it), else the curves' projections, as
 // canonical_dressup's. An edge's tolerance covers how far its curve lies
-// from its faces' surfaces. Null when a face's own surface lies farther than
-// `exact` from the given one, a face is closed on a seam, or a changed face
-// does not check valid.
-ShapePtr exact_surfaces(const Shape& result, const std::vector<ExactSurface>& faces, double exact);
+// from its faces' surfaces. A face given as closed round the surface's u or
+// v (`Around`, mitcad#5958: a pipe's side round its profile's circle, a
+// tube) keeps the surface's seam where the surface has it; the face's own
+// seam goes on the surface's iso line through it (a line along a cylinder, a
+// circle round a torus' axis), its two pcurves that line on either side of
+// the period, and the face's other edges' pcurves within that period from
+// it. Null when a face's own surface lies farther than `exact` from the
+// given one, a face is closed on a seam (one given as closed: on more or
+// fewer than one, or round a parameter the surface does not repeat), or a
+// changed face does not check valid. With `refused`, a null result says
+// there what failed (mitcad#5958: for the pipe sides' trace).
+ShapePtr exact_surfaces(const Shape& result, const std::vector<ExactSurface>& faces, double exact,
+                        std::string* refused = nullptr);
 
 // `shape` with each face on a surface of revolution of a circle about an
 // axis in the circle's plane, nearer its centre than its radius (a spindle
@@ -169,5 +187,13 @@ ShapePtr spindle_tori(const Shape& shape, std::string* refused = nullptr);
 // it is; the faces keep their order and names. Null when no face changes
 // or a changed face does not check valid.
 ShapePtr spindle_revolutions(const Shape& shape);
+
+// (mitcad#5960) The plane, cylinder, cone, sphere or torus a B-spline or
+// Bezier surface lies within `exact` of (GeomConvert_SurfToAnaSurf, its gap
+// within `exact`): the recognition analytic_face gives a dressup's faces,
+// and surface_type.hpp the types Measure and Surface Type Analysis tell.
+// Null for another surface (a rectangular trimmed one's basis is not
+// looked at: the caller unwraps it) or when none lies within `exact`.
+occ::handle<Geom_Surface> spline_analytic(const occ::handle<Geom_Surface>& surface, double exact);
 
 } // namespace mitcad::geometry::detail

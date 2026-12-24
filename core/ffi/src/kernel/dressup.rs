@@ -91,6 +91,9 @@ pub mod ffi {
         /// strip between parallel faces keep the older section, the later
         /// rolling on the earlier one's contact line, instead of meeting on
         /// the strip's middle line (`geometry::ContactLineRidesScope`).
+        /// `imported` (mitcad#5974): an importer's fillet, a result whose
+        /// edges end off their vertices kept with an info instead of
+        /// refused (`geometry::ImporterFilletScope`).
         fn fillet(
             feature: &str,
             body: &Shape,
@@ -98,6 +101,7 @@ pub mod ffi {
             rolling_ball_corners: bool,
             setbacks: &[CornerSetback],
             contact_line_rides: bool,
+            imported: bool,
         ) -> Result<SharedPtr<Shape>>;
         fn chamfer(
             feature: &str,

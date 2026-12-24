@@ -8,12 +8,12 @@
 Runs the checks beside this script side by side on the branch's changed
 files against --base (origin/dev), or with --all on the whole tree, and
 prints its own command line, then one line per check (`ok`, `FAIL` with
-the check's findings and the command that repeats it, `WARN` with a check's
-warnings and that command, or `skip` with why), in a fixed order; a WARN is
-no failure. The C++ check with another compiler (cpp-compiler) runs
-only when a compiler and a compile_commands.json are given; the others
+the check's findings and the command that repeats it, `WARN` the same for
+a check whose findings are warnings, or `skip` with why), in a fixed
+order. The C++ check with another compiler (cpp-compiler) runs only when
+a compiler and a compile_commands.json are given; the others
 need nothing but the worktree, python3 and git. Exit 0 when no check
-failed, 1 when one did, 2 on a usage error.
+failed, 1 when one did, 2 on a usage error; a WARN is no failure.
 """
 
 import argparse
@@ -33,14 +33,26 @@ CHECKS = [
     ("reference-lint", "reference-lint.py", "the API reference: sections, links, sizes, entries, manifest, examples"),
     ("query-purposes", "query-purposes.py", "external queries' purposes"),
     ("ui-window-sizes", "ui-window-sizes.py", "UI scripts' window sizes"),
+    ("ui-windows-env", "ui-windows-env.py", "Windows UI tests' variables that Ui-StartApp overwrites"),
     ("ribbon-labels", "ribbon-labels.py", "toolbar labels of the layout's commands"),
     ("design-rows", "design-rows.py", "design rows that fail on purpose"),
     ("reference-tickets", "reference-tickets.py", "ticket references in the API reference"),
     ("api-schemas", "api-schemas.py", "permitted commands' JSON Schemas; fields changed without their schema"),
+    ("ui-design-locks", "ui-design-locks.py", "Linux UI tests' fixed folders cleared of old design locks"),
+    ("test-links", "test-links.py", "tests' calls of functions their program does not build"),
+    ("ribbon-width", "ribbon-width.py", "translated toolbar labels' widths"),
+    ("slow-steps-cmake", "slow-steps-cmake.py", "CMake scripts with IN_LIST or slow-steps.cmake: their CMake version"),
+    ("settings-catalogue", "settings-catalogue.py", "the application's settings keys: their class in the catalogue"),
+    ("ui-log-pipes", "ui-log-pipes.py", "UI tests' \"not logged\" checks that can pass although the line is there"),
+    ("crate-reads", "crate-reads.py", "files outside core/ that a crate's tests open undeclared"),
 ]
 
 # A check's exit status with warnings only (lclib.WARNED).
 WARNED = 3
+
+# Checks whose findings are warnings (mitcad#5806): printed as WARN, with
+# the findings and the command that repeats them, but no failure.
+WARN_ONLY = {"test-links"}
 
 
 def main():
@@ -101,7 +113,10 @@ def main():
             if status == 0:
                 print(f"ok    {name} ({what})")
                 continue
-            if status == WARNED:
+            warned = status == WARNED
+            if status == 1 and name in WARN_ONLY:
+                warned = True
+            if warned:
                 # Warnings only: shown with the command, not a failure.
                 print(f"WARN  {name} ({what})")
                 for line in output.splitlines():

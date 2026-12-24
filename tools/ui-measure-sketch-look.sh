@@ -30,7 +30,7 @@ cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 trap 'ui_cleanup' EXIT
 "$cli" run "$here/ui-scripts/measure-sketch.json" --save "$dir/sketches.mitcad" > "$dir/cli.log" 2>&1 ||
   { cat "$dir/cli.log"; ui_fail "mitcad-cli"; }
-export MITCAD_TEST_WORK=$dir MITCAD_TEST_STEP_MS=100
+export MITCAD_TEST_WORK=$dir
 export MITCAD_TEST_INPUT=$here/ui-scripts/measure-sketch-look.mitcad-ui
 
 ui_start_display

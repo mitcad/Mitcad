@@ -1,0 +1,147 @@
+MitCad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+ProjLib: the p-curve on a torus of an arc that is close to it but is not one
+of its tube's circles (mitcad#6275).
+
+ProjLib_Torus takes a circle parallel to the torus's plane for one of its
+parallels and every other circle for one of its tube's circles. For the
+latter it takes U from the direction in which the circle's centre lies from
+the torus's, and measures V from that direction. That holds for the tube's
+circles alone, and nothing checked it.
+
+The removal of faces from a rounded wedge (its top rounded with 10, its
+bottom with 9.99, the strips 0.01 high between them and the bottom's straight
+roundings removed) rebuilds the solid by a general fuse. The bottom's corner
+roundings are spindle tori of radii 0.01 and 9.99; arcs of radius 10 of the
+top's roundings, centred on such a torus's axis 0.01 above its centre, lie
+within 5e-6 mm of it over 0.005 mm at their foot, and within 0.02 mm up to
+the axis. BOPAlgo_PaveFiller::MakePCurves gave each its p-curve on the torus.
+The direction of the arc's centre is the axis itself, so U and V were a
+rounding error's: the line lay a quarter of a turn off along the tube, and
+the edges and their vertices got tolerances of 14.13 to 14.15 mm on a body 20
+mm thick, wide enough for the validity check to pass over any gap. At the
+mirrored corner the arcs had p-curves on the torus already, or were circles
+of the tube, so that the error did no harm there.
+
+ProjLib_ProjectedCurve: where ProjLib_Torus gives a line along V, the line
+is compared with the circle at nine points over the curve's range. Where it
+lies more than ten times as far from the circle as the torus itself does (and
+as the tolerance), the circle is not the tube's, and it is projected point by
+point (ProjLib_ComputeApprox), as every conic is that the analytical
+projection does not do. A circle of the tube, also one off by the tolerance,
+keeps its line.
+
+ProjLib_ComputeApprox: on the axis of a spindle torus U is not defined, and
+ElSLib gave the direction of a rounding error, as at a cone's apex (port
+patch 5583). U is taken where the curve leaves the axis, and V in the half
+plane of that U: the arc that ends on the axis had its approximated p-curve
+0.056 mm off, now 0.020 mm, its distance from the torus.
+
+A circle parallel to the torus's plane but about another axis is taken for a
+parallel as before (0.017 mm off on the wedge). Projected point by point too,
+it made the removal's intersections run for minutes.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 6275.
+
+diff --git a/src/ModelingData/TKGeomBase/ProjLib/ProjLib_ComputeApprox.cxx b/src/ModelingData/TKGeomBase/ProjLib/ProjLib_ComputeApprox.cxx
+index 5443a894..5f822ead 100644
+--- a/src/ModelingData/TKGeomBase/ProjLib/ProjLib_ComputeApprox.cxx
++++ b/src/ModelingData/TKGeomBase/ProjLib/ProjLib_ComputeApprox.cxx
+@@ -160,6 +160,29 @@ static gp_Pnt2d Function_Value(const double                          U,
+     case GeomAbs_Torus: {
+       gp_Torus Torus = mySurface->Torus();
+       ElSLib::Parameters(Torus, P3d, S, T);
++      // On the axis of a torus that crosses it (a spindle torus) U is not
++      // defined: ElSLib gives the direction of a rounding error, as at a
++      // cone's apex above (mitcad#6275: an arc ending on the axis got a U a
++      // quarter of a turn off there, and its approximated p-curve lay 0.06 mm
++      // off the edge). U is taken where the curve leaves the axis, and V in
++      // the half plane of that U.
++      const gp_Ax3& aPos = Torus.Position();
++      const gp_Vec  aOP(aPos.Location(), P3d);
++      if (Torus.MajorRadius() < Torus.MinorRadius()
++          && gp_Vec(aPos.Direction()).CrossSquareMagnitude(aOP) <= Precision::SquareConfusion())
++      {
++        const double aW1   = myCurve->FirstParameter();
++        const double aW2   = myCurve->LastParameter();
++        const double aStep = 1.e-3 * (aW2 - aW1);
++        if (aStep > Precision::PConfusion())
++        {
++          const double aW = (U - aW1 < aW2 - U) ? U + aStep : U - aStep;
++          double       aT = 0.;
++          ElSLib::Parameters(Torus, myCurve->Value(aW), S, aT);
++          T = std::atan2(aOP.Dot(aPos.Direction()), -Torus.MajorRadius());
++          T = ElCLib::InPeriod(T, 0., 2. * M_PI);
++        }
++      }
+       break;
+     }
+     default:
+diff --git a/src/ModelingData/TKGeomBase/ProjLib/ProjLib_ProjectedCurve.cxx b/src/ModelingData/TKGeomBase/ProjLib/ProjLib_ProjectedCurve.cxx
+index c60ce2ca..6209f427 100644
+--- a/src/ModelingData/TKGeomBase/ProjLib/ProjLib_ProjectedCurve.cxx
++++ b/src/ModelingData/TKGeomBase/ProjLib/ProjLib_ProjectedCurve.cxx
+@@ -269,6 +269,42 @@ static void Project(ProjLib_Projector& P, occ::handle<Adaptor3d_Curve>& C)
+   }
+ }
+ 
++//=======================================================================
++// function : IsLineOfCircle
++// purpose  : Whether the line along V that ProjLib_Torus made of a circle
++//            follows it (mitcad#6275). ProjLib_Torus takes every circle that
++//            is not parallel to the torus's plane for one of its tube's
++//            circles, and measures V from the direction in which the circle's
++//            centre lies from the torus's. For a circle that is none of them,
++//            close to the torus as it may be, that direction says nothing: an
++//            arc of radius 10 whose centre lies on the axis of a torus of
++//            radii 0.01 and 9.99, 0.01 above its centre, got a line a quarter
++//            of a turn off along the tube (14 mm).
++//            The line does not follow the circle where it lies more than ten
++//            times as far from it, over the curve's range, as the torus.
++//=======================================================================
++static bool IsLineOfCircle(const gp_Lin2d&        theLine,
++                           const Adaptor3d_Curve& theCurve,
++                           const gp_Torus&        theTorus,
++                           const double           theTolerance)
++{
++  constexpr int aNbSegments = 8;
++  const double  aFirst      = theCurve.FirstParameter();
++  const double  aStep       = (theCurve.LastParameter() - aFirst) / aNbSegments;
++  double        aSqLine = 0., aSqTorus = 0.;
++  for (int i = 0; i <= aNbSegments; ++i)
++  {
++    const double   aT   = aFirst + i * aStep;
++    const gp_Pnt   aP   = theCurve.Value(aT);
++    const gp_Pnt2d aP2d = ElCLib::Value(aT, theLine);
++    aSqLine = std::max(aSqLine, aP.SquareDistance(ElSLib::Value(aP2d.X(), aP2d.Y(), theTorus)));
++    double aU, aV;
++    ElSLib::Parameters(theTorus, aP, aU, aV);
++    aSqTorus = std::max(aSqTorus, aP.SquareDistance(ElSLib::Value(aU, aV, theTorus)));
++  }
++  return std::sqrt(aSqLine) <= 10. * std::max(std::sqrt(aSqTorus), theTolerance);
++}
++
+ //=================================================================================================
+ 
+ ProjLib_ProjectedCurve::ProjLib_ProjectedCurve()
+@@ -447,7 +483,17 @@ void ProjLib_ProjectedCurve::Perform(const occ::handle<Adaptor3d_Curve>& C)
+     case GeomAbs_Torus: {
+       ProjLib_Torus P(mySurface->Torus());
+       Project(P, myCurve);
+-      myResult = P;
++      // (A line along V: the circle taken for one of the tube's)
++      if (P.IsDone() && CType == GeomAbs_Circle && std::abs(P.Line().Direction().Y()) > 0.5
++          && !IsLineOfCircle(P.Line(), *myCurve, mySurface->Torus(), myTolerance))
++      {
++        // The circle is no isoline of the torus: projected point by point below
++        myResult = ProjLib_Projector();
++      }
++      else
++      {
++        myResult = P;
++      }
+     }
+     break;
+ 

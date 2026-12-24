@@ -63,6 +63,11 @@ void ComputeProgress::closeEvent(QCloseEvent* event) {
   requestCancel();
 }
 
+void ComputeProgress::paintEvent(QPaintEvent* event) {
+  QDialog::paintEvent(event);
+  m_painted = true;
+}
+
 void ComputeProgress::requestCancel() {
   if (m_cancelling) {
     return;

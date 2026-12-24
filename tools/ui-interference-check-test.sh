@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
-# check-all sources: app/commands/InspectCommands.cpp app/framework/CommandSession.cpp app/framework/Command.hpp
+# check-all sources: app/commands/InspectCommands.cpp app/commands/InterferenceResult.cpp app/framework/CommandSession.cpp app/framework/Command.hpp
 # check-all sources: app/browser app/MainWindow.cpp core/model/src/document/analyses.rs core/model/src/file/v2.rs
 # check-all sources: core/model-api/src/analysis.rs tools/cli tools/ui-scripts/interference-check.json
 # check-all sources: tools/ui-scripts/interference-check.mitcad-ui tools/ui-scripts/interference-check-reopen.mitcad-ui
@@ -42,6 +42,8 @@ shot=${1:-}
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 work=$root/build/ui-interference-check
 mkdir -p "$work"
+# Without the design locks of a run stopped while its design was open (mitcad#6030).
+ui_clear_design_locks "$work"
 trap 'ui_cleanup' EXIT
 file=$work/interference-check.mitcad
 "$cli" run "$here/ui-scripts/interference-check.json" --save "$file" > "$work/cli.log" 2>&1 ||
@@ -49,7 +51,6 @@ file=$work/interference-check.mitcad
 display=$work/interference-display.mitcad
 "$cli" run "$here/ui-scripts/interference-display.json" --save "$display" > "$work/cli-display.log" 2>&1 ||
   { cat "$work/cli-display.log"; echo "FAIL: mitcad-cli: the five blocks"; exit 1; }
-export MITCAD_TEST_STEP_MS=100
 export MITCAD_TEST_WORK=$work
 ui_start_display
 

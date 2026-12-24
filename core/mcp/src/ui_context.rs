@@ -18,7 +18,7 @@ pub(crate) fn resource() -> Value {
     json!({
         "uri": UI_CONTEXT_URI,
         "name": "Working context",
-        "description": "The working context of the design this connection uses, for controllers whose buttons follow it: document (the design's handle as document_list gives it, null when no design is open), workspace (DESIGN, MAKE, DRAWING or RENDER), tab (the toolbar tab shown by its layout name: SOLID, SURFACE, MESH, SHEET PARTS, ASSEMBLY, BUILD, MANAGE, SKETCH while a sketch is edited, MAKE_PRINT, DRAWING, ...), sketch_editing (whether a 2D or 3D sketch is open for editing, also while a command panel is open in it) and sketch_kind (2d, 3d or null). Read-only; no design content. Subscribe to hear of each change: no notification when nothing in it changed.",
+        "description": "The working context of the design this connection uses, for controllers whose buttons follow it: document (the design's handle as document_list gives it, null when no design is open), workspace (DESIGN, SIMULATE, MAKE, DRAWING or RENDER), tab (the toolbar tab shown by its layout name: SOLID, SURFACE, MESH, SHEET PARTS, ASSEMBLY, BUILD, MANAGE, SKETCH while a sketch is edited, SIMULATE_STATIC and the other study types' tabs, MAKE_PRINT, DRAWING, ...), sketch_editing (whether a 2D or 3D sketch is open for editing, also while a command panel is open in it) and sketch_kind (2d, 3d or null). Read-only; no design content. Subscribe to hear of each change: no notification when nothing in it changed.",
         "mimeType": "application/json"
     })
 }

@@ -63,7 +63,6 @@ fi
 cp "$design" "$WORK/cam-generate-failures.mitcad"
 
 export MITCAD_TEST_WORK=$WORK
-export MITCAD_TEST_STEP_MS=100
 export MITCAD_TEST_INPUT=$here/ui-scripts/cam-generate-failures-reported.mitcad-ui
 export MITCAD_CAM_LIBRARY_DIR=$WORK/cam-library
 ui_start_display

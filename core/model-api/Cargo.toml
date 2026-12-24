@@ -22,9 +22,20 @@ mitcad-model-drawing = { path = "../model-drawing" }
 mitcad-3mf = { path = "../3mf" }
 # CAM: toolpaths, posts and the spindle's collision check (mitcad#1013).
 mitcad-cam = { path = "../cam" }
+# The finite element solver: probes and VTK files of simulation results
+# (mitcad#1335).
+mitcad-fea = { path = "../fea" }
+# Airflow studies' results (mitcad#6076).
+mitcad-flow = { path = "../flow" }
+# An aerodynamics study's results (mitcad#6073).
+mitcad-aero = { path = "../aero" }
+# Test flights of a model aircraft (mitcad#6077).
+mitcad-flight = { path = "../flight" }
 # The process's processor time of each step of a timed script, logged with
 # MITCAD_LOG_TIMING (mitcad#5512); a crate without dependencies.
 mitcad-test-time = { path = "../test-time" }
+# The Zip of a quote package (mitcad#2043).
+mitcad-zip = { path = "../zip" }
 serde.workspace = true
 serde_json.workspace = true
 

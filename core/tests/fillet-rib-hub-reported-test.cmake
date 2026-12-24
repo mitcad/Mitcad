@@ -9,9 +9,21 @@ cmake_minimum_required(VERSION 3.24)
 # `test_core_bridge fillet_rib_hub_reported <design> [--probe]`
 # (core/tests/test_fillet_rib_hub_reported.cpp says what it checks).
 # Skipped when the folder or the design is not there. With -DPROBE=ON the
-# test prints its diagnosis also when it passes.
+# test prints its diagnosis also when it passes. With -DORDER=saved-first
+# or across-first one order alone (mitcad#5994: each order its own ctest),
+# its Body1 volume written to the file VOLUME names (removed first, so that
+# no earlier run's file is read) for `test_core_bridge fillet_rib_hub_orders`.
+# With -DHAND_OVER=ON the design is evaluated once and its results before
+# Fillet8 written to the folder RESULTS names; an order given RESULTS takes
+# them from there as it opens the design (mitcad#5994). An order given
+# WRITTEN writes its design to that file and does not open it again; with
+# -DREOPENED=ON that file is opened and compared with VOLUME's, by
+# `test_core_bridge fillet_rib_hub_reopened`.
 #
-# cmake -DTEST=<test_core_bridge> -DWORK=<folder> [-DPROBE=ON] -P fillet-rib-hub-reported-test.cmake
+# cmake -DTEST=<test_core_bridge> -DWORK=<folder> [-DPROBE=ON]
+#       [-DORDER=<order> -DVOLUME=<file> [-DWRITTEN=<file> [-DREOPENED=ON]]]
+#       [-DRESULTS=<folder> [-DHAND_OVER=ON]]
+#       -P fillet-rib-hub-reported-test.cmake
 
 foreach(var TEST WORK)
   if(NOT DEFINED ${var})
@@ -21,6 +33,43 @@ endforeach()
 
 set(archive_id "cf4e206c") # the reporter's archive
 set(design_id "b97d2b8d") # the design in it
+
+# With the dressups' trace and tries on standard error (MITCAD_DRESSUP_TRACE,
+# MITCAD_DRESSUP_TRIES), shown on a failure only: where a rounding's ways
+# stopped, among them the fillet run again with its chains turned
+# ("chains from their other ends", mitcad#5706). Each dressup's whole time
+# is printed on a pass too, so that every check's log says which one took
+# the time (mitcad#5994).
+function(run_test)
+  execute_process(COMMAND "${CMAKE_COMMAND}" -E env MITCAD_DRESSUP_TRACE=1 MITCAD_DRESSUP_TRIES=1
+                          "${TEST}" ${ARGN}
+                  RESULT_VARIABLE status OUTPUT_VARIABLE out ERROR_VARIABLE err)
+  if(NOT status EQUAL 0)
+    message(STATUS "${out}${err}")
+    message(FATAL_ERROR "fillet_rib_hub_reported failed (${status})")
+  endif()
+  string(REGEX MATCHALL "dressup-tries: [^\n;]*, whole: [^\n;]*" whole "${err}")
+  string(REPLACE ";" "\n" whole "${whole}")
+  message(STATUS "${out}${whole}")
+endfunction()
+
+if(REOPENED)
+  if(NOT EXISTS "${WRITTEN}" OR NOT EXISTS "${VOLUME}")
+    message(STATUS "fillet rib hub reported: skipped (no design written by an order)")
+    return()
+  endif()
+  run_test(fillet_rib_hub_reopened "${WRITTEN}" "${VOLUME}" ${RESULTS})
+  return()
+endif()
+
+if(DEFINED WRITTEN)
+  file(REMOVE "${WRITTEN}")
+endif()
+if(DEFINED VOLUME)
+  file(REMOVE "${VOLUME}")
+  get_filename_component(volume_folder "${VOLUME}" DIRECTORY)
+  file(MAKE_DIRECTORY "${volume_folder}")
+endif()
 
 set(reported "$ENV{MITCAD_MITCAD_REPORTED}")
 if(reported STREQUAL "" OR NOT IS_DIRECTORY "${reported}/cloud-2191")
@@ -67,15 +116,19 @@ set(arguments fillet_rib_hub_reported "${design}")
 if(PROBE)
   list(APPEND arguments --probe)
 endif()
-# With the dressups' trace and tries on standard error (MITCAD_DRESSUP_TRACE,
-# MITCAD_DRESSUP_TRIES), shown on a failure only: where a rounding's ways
-# stopped, among them the fillet run again with its chains turned
-# ("chains from their other ends", mitcad#5706).
-execute_process(COMMAND "${CMAKE_COMMAND}" -E env MITCAD_DRESSUP_TRACE=1 MITCAD_DRESSUP_TRIES=1
-                        "${TEST}" ${arguments}
-                RESULT_VARIABLE status OUTPUT_VARIABLE out ERROR_VARIABLE err)
-if(NOT status EQUAL 0)
-  message(STATUS "${out}${err}")
-  message(FATAL_ERROR "fillet_rib_hub_reported failed (${status})")
+if(DEFINED ORDER)
+  list(APPEND arguments --order "${ORDER}")
 endif()
-message(STATUS "${out}")
+if(DEFINED VOLUME)
+  list(APPEND arguments --volume-out "${VOLUME}")
+endif()
+if(DEFINED WRITTEN)
+  list(APPEND arguments --written "${WRITTEN}")
+endif()
+if(DEFINED RESULTS)
+  list(APPEND arguments --results "${RESULTS}")
+endif()
+if(HAND_OVER)
+  list(APPEND arguments --hand-over)
+endif()
+run_test(${arguments})

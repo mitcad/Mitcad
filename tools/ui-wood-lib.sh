@@ -9,7 +9,7 @@
 #       makes the design of the script NAME in DIR with the mitcad-cli CLI:
 #       WOOD_ARGS (an array) the app's arguments for it (`--open
 #       DIR/NAME.mitcad`, or `--demo`), WOOD_STEP_MS the script's pause
-#       between steps; exports what the script needs besides
+#       between steps (empty: the driver's default tick); exports what the script needs besides
 #       (MITCAD_LIBRARIES_DIR with the test's own hardware library,
 #       MITCAD_CAM_LIBRARY_DIR, MITCAD_PRINT_LIBRARY_DIR). The tools'
 #       output goes to DIR/fixture.log; non-zero when one of them failed.
@@ -25,7 +25,7 @@
 #                                 (ui-scripts/casework-hardware-hinge.json,
 #                                 ui-scripts/casework-hardware-slide.json),
 #                                 fetched from a local git repository
-#   wood-joint, wood-joint-members, cam-router-edge, wood-materials
+#   wood-joint, wood-joint-members, cam-router-edge, wood-materials, cam-v-carve
 #                                 ui-scripts/<name>.json
 #   wood-joint-panels, panel-grain-banding, panel-grain-view, wood-shop-drawings
 #                                 ui-scripts/<name>.json run on the synthetic
@@ -69,7 +69,8 @@ wood_fixture() {
   mkdir -p "$dir"
   : > "$dir/fixture.log"
   WOOD_ARGS=(--open "$design")
-  WOOD_STEP_MS=100
+  # Empty: the test driver's default tick (mitcad#5993).
+  WOOD_STEP_MS=
   case $name in
     router-edge)
       WOOD_ARGS=(--demo)
@@ -112,6 +113,14 @@ wood_fixture() {
     wood-shop-drawings)
       wood_run "$dir" "$cli" run "$WOOD_TOOLS/ui-scripts/wood-shop-drawings.json" \
         --open "$WOOD_TOOLS/cli/tests/build_panels.mitcad" --save "$design" || return 1
+      ;;
+    # V-Carve's text and whole sketches (mitcad#5836).
+    cam-v-carve)
+      export MITCAD_CAM_LIBRARY_DIR=$dir/cam-library
+      # The font folder its typed text's font is chosen from (mitcad#6177).
+      mkdir -p "$dir/fonts"
+      cp "$WOOD_TOOLS/../core/model/data/fonts/LiberationSans-Regular.ttf" "$dir/fonts/" || return 1
+      wood_run "$dir" "$cli" run "$WOOD_TOOLS/ui-scripts/cam-v-carve.json" --save "$design" || return 1
       ;;
     *)
       echo "no woodworking UI test design named $name" >> "$dir/fixture.log"

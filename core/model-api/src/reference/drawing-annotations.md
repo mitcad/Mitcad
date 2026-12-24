@@ -399,7 +399,8 @@ the hole's size, depth and thread:
   `F5:hole2.cbore_wall`, … or named after one): the callout engine of
   drawings (`mitcad_model_drawing::compose::hole_callout`, there in words,
   here in ISO 129-1's symbols) — the count of the feature's holes (`4x`,
-  none for one), the thread of a tapped hole (`M6x1 - 6H`, `LH` for a
+  none for one), the thread of a tapped hole (`M6x1 - 6H`, a size of a
+  standard without classes alone, `Rp 1/2`, `1/2-14 NPT`; `LH` for a
   left-handed one, a custom thread's size and starts, `10x1.5 2 STARTS`)
   or `Ø` and the drill's diameter (a tapped hole's bore, its thread's
   minor diameter), then `THRU` or `↧` and the depth (a hole to an object:
@@ -584,11 +585,11 @@ and [`drawing`](#drawing) (the sheet as drawn).
 |---|---|---|
 | `dimension` | one or two | the dimension its picks choose, stored as that type ([Dimensions chosen by their picks](#dimensions-chosen-by-their-picks)) |
 | `linear` | two | the distance of the picks along the view's x (`"along": "horizontal"`), its y (`"vertical"`) or `"aligned"` (square to a straight edge picked, else along the line between them), or along or square to a reference edge (`"parallel_to_edge"`, `"perpendicular_to_edge"` with `reference`: [Linear dimensions parallel or perpendicular to an edge](#linear-dimensions-parallel-or-perpendicular-to-an-edge)); left out, from the placing click ([Linear and ordinate dimensions](#linear-and-ordinate-dimensions)); a straight edge stands for its middle, its extension line starts at its end nearer the dimension line |
-| `angle` | two straight edges or centre lines, edge extensions' lines or straight lines drawn in the view | the angle of one sector of their crossing as seen, an arc about their corner (refused for parallel ones) with an arrow at each end, each along the chord from its tip to the arc's point an arrow length back so that its base's middle lies on the arc; the value outside the arc's middle, across its bisector, its near edge 1 mm clear of the arc whatever the text's height ([Angles](#angles)) |
+| `angle` | two straight edges, circles or arcs seen edge on, centre lines, edge extensions' lines or straight lines drawn in the view | the angle of one sector of their crossing as seen, an arc about their corner (refused for parallel ones) with an arrow at each end, each along the chord from its tip to the arc's point an arrow length back so that its base's middle lies on the arc; the value outside the arc's middle, across its bisector, its near edge 1 mm clear of the arc whatever the text's height ([Angles](#angles)) |
 | `radius`, `diameter` | a circle or a round face, or a centre pattern's circle | its true radius or diameter: end on, a line from the centre (across for a diameter) to the rim, run on to the text on a shoulder; from the side, a linear dimension across it ([Radii and diameters](#radii-and-diameters)) |
 | `ordinate` | an origin and a point | the point's coordinate from the origin along the view's x or y (`along`), on a leader to the origin's level |
 | `center_mark` | a circle seen end on, or a round face from the side | crossed centre lines beyond the rim, or the face's centreline ([Centre marks, centrelines, centre patterns and edge extensions](#centre-marks-centrelines-centre-patterns-and-edge-extensions)) |
-| `centerline` | a round face, two circles or points, two parallel edges, or two concentric arcs | the axis; the line through the centres; the line halfway between the edges, over both; a curved slot's centre arc. A circle seen edge on counts as the straight line it is drawn as: two of them, or one beside a straight edge or a section's cut line, whose lines are parallel and not one line give the line halfway between those lines, over both (a turned part's end faces' rims: square to its axis, as long as the larger rim); two drawn on one line keep the line through their centres |
+| `centerline` | a round face, two circles or points, two parallel edges, or two concentric arcs | the axis; the line through the centres; the line halfway between the edges, over both; a curved slot's centre arc. A circle seen edge on counts as the straight line it is drawn as: two of them, or one beside a straight edge or a section's cut line, whose lines are parallel and not one line give the line halfway between those lines, over both (a turned part's end faces' rims: square to its axis, as long as the larger rim); two drawn on one line keep the line through their centres. A circle seen tilted (drawn as an ellipse, as on an isometric view or on an inclined face) is no such line: it counts by its centre, so two of them give the line through their centres |
 | `center_pattern` | one circle seen end on, or several | the pattern's circles found from one, with the circle or the line through their centres |
 | `edge_extension` | two straight edges, or one | thin lines running the edges on to where they meet, or one edge beyond its ends |
 | `note` | one | `text` (lines split at `\n`) on a shoulder, a leader to the pick's point nearest where it was clicked ([Leaders and symbols](#leaders-and-symbols)) |
@@ -911,7 +912,8 @@ still picked whole, by its ends and for a linear dimension; its chord is
 no straight edge: the Angle type does not pick it, Auto makes a linear
 dimension rather than an angle of it and another edge, and an `angle` on
 it is refused (`an angle is between two straight edges: a curved edge has
-no straight line to measure it on`). A fitted stroke the view draws is
+no straight line to measure it on`). A circle's or an arc's edge seen edge
+on is drawn as a straight line and is one for an angle ([Angles](#angles)). A fitted stroke the view draws is
 never taken for a circle.
 
 **A detail sees an edge as it draws it.** An edge picked whole on a
@@ -940,13 +942,15 @@ edges (`Kernel::edge_geometries`) and round faces
 (`Kernel::face_geometries`, cylinders, their ends the body's circles on
 their axis), the silhouettes and the cut lines' pieces above, projected
 as the view sees them (a circle end on as a circle, from the side as its
-diameter; a round face from the side as its axis between its ends), and
-the lines the view draws ([Picks of drawn lines](#picks-of-drawn-lines)).
+diameter, tilted as the ellipse it is drawn as: [Circles seen
+tilted](#circles-seen-tilted); a round face from the side as its axis
+between its ends), and the lines the view draws ([Picks of drawn
+lines](#picks-of-drawn-lines)).
 A point (an edge's end, a circle's centre, an extreme point, a crossing a
 dimension takes) within 2 mm of paper comes first, else an edge or a face
 within 3 mm, of what the type wants: an ordinate a point, a circle's rim
-or a round face giving its centre; an angle a straight edge or a centre
-line the view draws; a radius, a diameter and a centre mark a circle or a
+or a round face giving its centre; an angle a straight edge, a circle or
+an arc seen edge on or a centre line the view draws; a radius, a diameter and a centre mark a circle or a
 round face; a hole callout a circle or a round face. Picks as near as one
 another (within 0.25 mm of paper) are told apart by the view: the one the
 projection draws as a visible line first, then the one nearest the eye.
@@ -956,7 +960,9 @@ A plain click takes only what the view draws, for every `type` and
 
 - **Left out**: a seam (an edge between a face and itself) and its ends,
   unless the seam lies on a visible line of the view where the click is
-  nearest it (a revolved body's outer outline); an edge the view sees end
+  nearest it and along it from there (a revolved body's outer outline, not
+  a hole's seam whose end touches the rim of the hole seen tilted); an
+  edge the view sees end
   on (a point) and its ends (a corner there is still the drawn edges' ends
   that meet there); a whole circle's rim point (an extreme point of a
   whole circle or round face seen end on; an arc's, a silhouette's and a
@@ -1294,7 +1300,7 @@ type chosen (`linear`, `radius`, …), so files keep their form; with
 | a straight line drawn in the view alone (`drawn` `view_line`) | `linear`, its length between its ends |
 | a bend line of a Flat Pattern view alone | `linear`, its length from its start to its end |
 | a straight edge and an extreme point along its normal | `linear` square to the edge wherever it is placed (vertical for a horizontal edge, horizontal for a vertical one, aligned for a slanted one) |
-| two straight edges that are not parallel (on a view seen from an angle: none) | `angle` |
+| two straight edges that are not parallel (on a view seen from an angle: none); a circle or an arc seen edge on counts as the straight line it is drawn as | `angle` |
 | any other two | `linear` |
 
 **The two outlines of a round face.** A pick lies along an outline when
@@ -1465,10 +1471,19 @@ the fields it measures towards both far ends.
 - `drawing_snap` of an angle's placing click answers the sector the click
   would measure: `corner` (sheet), `rays` (unit, sheet) and
   `reverse_a`/`reverse_b`.
-- The picks: two straight edges, centre lines the view draws, edge
-  extensions' lines and straight lines drawn in the view ([Picks of drawn
-  lines](#picks-of-drawn-lines)), found again on every draw, so the angle
-  follows the model. An angle's arc keeps a radius of 2 mm at least.
+- The picks: two straight edges, circles or arcs seen edge on, centre
+  lines the view draws, edge extensions' lines and straight lines drawn in
+  the view ([Picks of drawn lines](#picks-of-drawn-lines)), found again on
+  every draw, so the angle follows the model. An angle's arc keeps a radius
+  of 2 mm at least.
+- A circle or an arc seen edge on (a corner round's arc at a flange's end,
+  a hole's rim or a turned part's end from the side) is the straight line
+  the view draws: a whole circle's over its diameter, an arc's over its
+  reach. Its rays, extension lines with their gap and sectors are a
+  straight edge's there (`annotate::drawn_straight`). A circle seen end on
+  or tilted (drawn as an ellipse) is no such line: the Angle type does not
+  pick it, Auto makes a `linear` dimension of it and an edge, and an
+  `angle` on it is refused (`an angle is between two straight edges`).
 - A model angle shown on a drawing is laid out from the directions its
   annotation keeps (`layout_angle`), the far ends of its rays.
 
@@ -1476,7 +1491,10 @@ Code: `ViewAnnotation::reverse_a`, `reverse_b` (`annotate_def.rs`),
 `angle_rays`, `placed_sector`, `place_sector`, `flip_supplementary`,
 `ray_arm` (`annotate.rs`). Tests: `core/model-drawing/src/angle_sector_4500_tests.rs`,
 `tools/ui-drawing-angle-sector-test.sh`,
-`core/model-tests/drawing-views/src/angle_follow_4612_tests.rs`.
+`core/model-tests/drawing-views/src/angle_follow_4612_tests.rs`; on a circle
+seen edge on: `core/model-drawing/src/angle_edge_on_6126_tests.rs`,
+`core/model-tests/drawing-views/src/angle_edge_on_6126_tests.rs`,
+`cli.drawing_angle_edge_on_circle`.
 
 #### Radii and diameters
 
@@ -1724,11 +1742,11 @@ a datum label's triangle, a frame's arrow, a surface finish symbol's tip
 and, once slid, a note's or a balloon's arrow sits along its pick: the
 fraction of the way from the pick's start by its own direction, 0 to 1 (an
 edge from its start to its end, an arc from its first end to its second,
-a round face along its axis, on the outline on the side of `at`, a circle
-seen from the side across from its low end); set when the label is added,
+seen tilted too, a round face along its axis, on the outline on the side
+of `at`, a circle seen from the side across from its low end); set when the label is added,
 its picks change or it is kept from the model, so the tip keeps its place
 on the edge when the model or the view changes; left out on a point, a
-whole circle seen end on, and labels of older files, whose tip is the
+whole circle seen end on or tilted, and labels of older files, whose tip is the
 pick's point nearest `at`.
 
 **Sliding the tip** (`edit_drawing_annotation`'s `slide`, `[dx, dy]`, a
@@ -1942,7 +1960,8 @@ and DWG), `app/tests/drawing_tools.cpp` and the UI test
 - **`center_mark`**: crossed centre lines beyond the rim of a circle seen
   end on, or the centreline of a round face seen from the side.
 - **`centerline`**: a round face's axis; the line through the centres of
-  two circles or points; the line halfway between two parallel edges, over
+  two circles or points, also of circles seen tilted (ellipses), 2.5 mm on
+  past each centre; the line halfway between two parallel edges, over
   both. Of two concentric arcs seen end on (a curved slot's sides; or an
   arc and a whole circle about the same centre) it is the arc halfway
   between them, through the centres of the slot's ends, from one end's
@@ -2321,7 +2340,7 @@ reopen, a model and a view change, the exported files read back; a
 leader note, a text, the symbols, a balloon and each table kind coloured
 and set back, red lines with a black text in every writer),
 `tools/ui-drawing-annotation-color-test.sh` (the panel's rows). The
-panel: [app/COMMANDS.md](../../../../app/COMMANDS.md#drawing-annotation-colors-mitcad3188).
+panel: [app/COMMANDS.md](../../../../app/COMMANDS-3.md#drawing-annotation-colors-mitcad3188).
 
 **Letters and decimals.** Every annotation takes `height` (paper mm;
 `null`: the drawing's again): its letters (dimensions, leaders, datum
@@ -3016,7 +3035,7 @@ model edge, whole, whatever its curve: what Edit Line changes),
 `dimension` (as `any`, and a centre pattern's circle), `round` (what a
 radius or a diameter measures: a circle, a round face or a centre
 pattern's circle), `straight` (what an angle is between: a straight edge,
-a centre line the view draws, an edge extension's line or a straight line
+a circle or an arc seen edge on, a centre line the view draws, an edge extension's line or a straight line
 drawn in the view). A `type` picks what that type wants (`radius` and
 `diameter` as `round`, `angle` as `straight`, `center_pattern` circles,
 `edge_extension` straight edges, `hole_callout` a circle or a round
@@ -3027,7 +3046,9 @@ picks](#what-a-click-picks).
 `line`, `circle`, `axis`, `face`, `break_side`, `grid`), `at` (its point on
 the sheet) and `items` to show it (`{"point"}`, `{"line"}`, `{"circle":
 {"center", "radius"}}`, `{"arc": {"center", "radius", "start", "end"}}`,
-sheet mm; a circle's or an arc's centre listed as a point). The `items`
+and for a circle or an arc seen tilted `{"polyline": [[x, y], …],
+"closed"}`, [Circles seen tilted](#circles-seen-tilted); sheet mm; the
+centre of a circle or an arc seen end on listed as a point). The `items`
 of a line, a circle or an arc carry the `pen` (a name of the `drawing`
 query's `pens` table) of the lines the view draws there: of the projected
 lines that lie on it, the widest one's, with the view's chosen line
@@ -3041,7 +3062,9 @@ alone) and `next` (the refusal's words when it does not). What the pick
 is: `center_line`, `pattern_circle`, `drawn_line` (`edge_extension`,
 `line`, `line_end`), `center_end`, `extension_crossing`, `intersection`,
 `thread`, `tangent` (`near`, `far`), `seam`, `rim`, `edge_on` (true for a
-circle seen edge on, drawn as a straight line), `undrawn`, `feature`;
+circle seen edge on, its plane along the line of sight, drawn as a straight
+line; left out for one seen tilted, drawn as an ellipse), `undrawn`,
+`feature`;
 with `outline: true` also `outline`, `{"body": <the body's name>, "lines":
 [[[x, y], …], …]}`, the visible lines the view draws of the picked body
 (each a list of sheet points; an arc in steps of at most 10 degrees; empty
@@ -3090,7 +3113,7 @@ picked edge).
 
 | Query | Fields | Result |
 |---|---|---|
-| `drawing_snap` | `command`: an `add_drawing_annotation` with its `at`, an `edit_drawing_annotation` with its `move`, or an `edit_drawing_view` with its `move`; or `point`: `{"drawing", "at": [x, y], "view"?: id, "along"?: "x" \| "y"}`; `free` (false): placed as given, only the result's description | `at` (a new one) or `move` (a drag): the snapped place, or the one given; `snapped`; what that place gives (below) |
+| `drawing_snap` | `command`: an `add_drawing_annotation` with its `at`, an `edit_drawing_annotation` with its `move`, an `add_drawing_view` with its `at` or an `edit_drawing_view` with its `move` or its `arrow_move` ([Snap to Grid for a new view's place and a viewing arrow](#snap-to-grid-for-a-new-views-place-and-a-viewing-arrow)); or `point`: `{"drawing", "at": [x, y], "view"?: id, "along"?: "x" \| "y", "slide"?: [dx, dy]}` ([A point that slides along a line to the grid](drawing-views.md#a-point-that-slides-along-a-line-to-the-grid)); `free` (false): placed as given, only the result's description | `at` (a new one) or `move` (a drag): the snapped place, or the one given; `snapped`; what that place gives (below) |
 
 The commands place exactly where they are told; the application asks
 `drawing_snap` with the command its click or drag would run and runs that
@@ -3325,6 +3348,11 @@ lines), `view-label`, `section-line`, `detail-circle`, the annotations'
 `weld-symbol`, `edge-break-symbol`, `hole-table`, `parts-list`,
 `bend-table`, `sketch`, each `A<id>`; `model-annotation`, `M:<name>`;
 `retrieved-dimension`), `frame`, `title-block`, `revision-table`.
+A group drawn faded on the screen has `alpha`, its opacity from 0 to 255
+(128); left out, it is opaque. It is a line, an arc, a text or a hatch of
+the sheet's own (`sketch`) on a locked layer, or beside a block or an
+external reference edited in place in that sheet's paper space. Plots and
+exports draw it as it is.
 
 **Large sheets.** An asker that keeps the shaded areas it was sent (the
 application) asks with two optional fields; the answer for others is
@@ -3463,7 +3491,7 @@ description, its date and who made it, in that order: each `heading`
 the description has no width it takes what the others leave of the title
 block's width and the table spans the block; with a width the table is as
 wide as its columns, its right edge on the block's, and a table wider than
-the frame is refused by `fits` (`its revision table (… mm wide) does not
+the frame is refused by `fits` (`its revision table (… mm wide) does not
 fit in its frame`). A table without `columns` draws REV 12 mm,
 DESCRIPTION the rest, DATE 24 mm, BY 28 mm, and the file leaves the key
 out. Long texts are made smaller, then cut. Refused by the template's
@@ -3471,6 +3499,9 @@ check: other than four columns, a width out of range. Given, a table
 replaces the template's (or adds one to a template without), `null`
 removes it; the block with the table's room (its rows and header, 5 mm
 each) must still fit in the frame (`fits`); a refusal changes nothing.
+Its `place`, above the block or in the frame's upper right corner, and
+what a refusal says would fit: [The revision table's
+place](#the-revision-tables-place).
 Import Template… keeps a drawing's own headings and column widths when
 upright lines cut its header row into four cells; `save_drawing_template`
 writes the sheet's copy with its `revision_table` and `columns`, so a
@@ -3891,7 +3922,7 @@ default, or null, where the export does not take it: `labels` false
 without `cut_sheet` (a drawing's PDF or SVG with `"labels": false`, as a
 client that fills the schema's defaults sends it), `points` true without
 `sketch`, and `on_bed` false, `center`, `drop` and `auto_orient` true,
-`spacing` 5, `print_colors` false, `effort` 100, `velocity` 1 for a format
+`spacing` 5, `print_colors` and `print_textures` false, `effort` 100, `velocity` 1 for a format
 that does not take them; such a field is not passed on (the export takes
 the same default). A value that asks for something is refused: `labels`
 true without `cut_sheet` (`labels is only accepted with cut_sheet`),
@@ -4871,3 +4902,511 @@ Code: `core/model/src/document/annotations.rs` (`MeasurePick::sketch`,
 `sketch_geometry_takes_only_a_notes_own_pick`,
 `a_note_on_a_placed_3d_sketchs_curve_follows_its_occurrence`). The
 application: [app/COMMANDS.md](../../../../app/COMMANDS.md#notes-on-sketch-geometry).
+
+## Snap to Grid for a new view's place and a viewing arrow
+
+[`drawing_snap`](#drawing_snap) answers two more commands, so that the
+application shows where a click or a drag lands before it runs the
+command:
+
+- **A new view's placing click**: an `add_drawing_view` with its `at`
+  (Base View, Flat Pattern View, a projected, an auxiliary, a section or
+  a detail view). The view is worked out exactly as the command works it
+  out (the same function, `define_added_view`, which the
+  `drawing_view_preview` query shares), with `on_grid` unless `free`,
+  and nothing is stored. Answer: `place` (the view's place: on the
+  sheet's grid while the drawing's Snap to Grid is on, an aligned view's
+  along its parent only, in line with it), `box` (`[[x0, y0], [x1, y1]]`,
+  its box on the sheet as the drawing's `box` then has it), `at` (the
+  box's middle), `snapped` (whether the grid took part; false while Snap
+  to Grid is off, with `free` and for a revolved cross-section, which
+  stays on its line) and, when snapped, `grid` (the step, mm). The
+  command with the same fields and `"on_grid": true` stores the view at
+  that `place` with that `box`. The view is projected as the command
+  projects it; the projection is kept in the drawing's projection cache,
+  so the click's command reuses it. A command without `at` is refused
+  (*drawing_snap snaps a placing click: the command has no `at`*), and so
+  is anything the command itself refuses.
+- **A viewing arrow's drag**: an `edit_drawing_view` with its
+  `arrow_move` (`{"end", "by"}`: a section's arrow, or an auxiliary
+  view's viewing arrow, moved along its leg). While Snap to Grid is on
+  and it is not `free`, `by` becomes the nearest whole number of grid
+  steps (a drag of less than half a step moves it by 0). Answer:
+  `{"arrow_move": {"end", "by"}, "snapped", "grid"}`; while Snap to Grid
+  is off or `free`, `by` as given and `"snapped": false`. A view the
+  drawing does not have is refused (*… has no view N*), as is a `by` that
+  is not a number. `move` takes precedence when both are given.
+
+Code: `core/model-api/src/drawings.rs` (`define_added_view`,
+`view_landing_json`), `core/model-api/src/drawing_spacing.rs`
+(`snap_arrow_moved`). Tests:
+`core/model-tests/drawing-views/src/grid_place_5970_tests.rs`
+(`a_new_views_placing_click_is_answered_where_the_command_puts_it`,
+`a_projected_views_landing_stays_in_line_with_its_parent`,
+`a_viewing_arrows_drag_moves_in_whole_grid_steps`). The application:
+[app/COMMANDS.md](../../../../app/COMMANDS.md#snap-to-grid-while-a-view-is-placed-and-for-viewing-arrows).
+
+## Drawing sketches
+
+A view can hold parametric sketches of its own (`"sketches"` of the
+view in the file, each `{"id", "name", "turn", "off", "entities",
+"constraints", "dimensions", "links", "pens", "hidden", "hatches"}`).
+A drawing sketch keeps the sketch solver's curves, constraints and
+dimensions in **true size**: a 10 mm line is 10 in the sketch at every
+view scale, and the view's map (scale, position, the view's turn) is
+applied once when it is drawn. Line widths and hatch spacing are paper
+millimetres. Nothing of a drawing sketch drives the design.
+
+```json
+{"cmd": "add_drawing_sketch", "drawing": "Drawing1", "view": 1, "project": true}
+{"cmd": "edit_drawing_sketch", "drawing": "Drawing1", "view": 1, "sketch": 1, "edits": [{"op": "line", "points": [[40, 50], [60, 50]]}, {"op": "dimension_at", "at": [[50, 50]], "value": "10 mm"}]}
+{"cmd": "delete_drawing_sketch", "drawing": "Drawing1", "view": 1, "sketch": 1}
+{"query": "drawing_sketch", "drawing": "Drawing1", "view": 1, "sketch": 1}
+```
+
+- `add_drawing_sketch` adds an empty sketch (`name` optional, `Sketch1`,
+  `Sketch2`, … by default) and answers its `sketch` id. With
+  `"project": true` the lines, circles and arcs the view draws are
+  projected into it as linked reference curves (at most 400).
+- `edit_drawing_sketch` applies `edits` in order, solves the sketch and
+  is one undo step; it is refused as a whole, in words, when the sketch
+  no longer solves, when a new constraint contradicts the others or
+  when it only repeats what they already hold. `name` renames,
+  `shown` hides or shows the whole sketch on the sheet (its eye).
+- `delete_drawing_sketch` removes it.
+
+Points of the edits are sheet points (mm) where they are clicked, or a
+point of the sketch by its id (`"p3"`). The edits (`"op"`):
+
+- `line {points, construction}`, `circle {center, through}`,
+  `arc {center, start, end}` (counter-clockwise), `rectangle {corners}`
+  (four lines held horizontal and vertical);
+- `project {at | pick}`: the view's edge a click at `at` picks (or a
+  `pick` as the view's annotations take it) as a linked reference curve:
+  fixed, never moved by hand, and refreshed from its edge each time the
+  sketch is edited or drawn, so it follows view moves, turns and design
+  updates. An edge the view no longer sees leaves the curve where it was
+  and the query's `warnings` say so;
+- `constraint {constraint}` and `dimension {dimension, value, driven,
+  text}` in the sketch solver's own form; `constrain {kind, at}` (a kind
+  of `coincident`, `horizontal`, `vertical`, `parallel`, `perpendicular`,
+  `collinear`, `tangent`, `equal`, `concentric`) and `dimension_at {at,
+  value, text}` (one line its length, a circle its diameter, an arc its
+  radius, two points or a point and a line their distance, two lines
+  their distance when parallel, else their angle) on what the clicks
+  pick;
+- `set_value {dimension, value}`: a driving value, a number (mm, or
+  degrees for an angle) or text evaluated with the design's parameters
+  and units (`"0.5 in"`, `"width / 2"`);
+- `move {point, to}`: a point dragged, the sketch solved from there;
+- `delete {items | at}`: items by id (`"p1"`, `"c2"`, a constraint's id,
+  `"h1"` for a hatch) or what a click at `at` picks: the nearest point
+  within 2 mm on the paper, else the nearest curve within 3 mm, else the
+  hatch whose hatched area the click lies in (not in a hole of it; of
+  several, the one added last). What depends on them goes with them;
+- `pen {curves | at, width, pattern}`: Line Weight (`thin`, `thick`,
+  `extra_thick`) and Line Type (`continuous`, `dashed`, `chain`,
+  `phantom`, `dotted`, `dash_dotted`), each only where given. On a
+  sketch curve the sketch keeps it; on a projected curve it is the
+  view's own style of that edge, so it stays local to the view;
+- `hide {curves | at, hidden}`: a sketch curve left out of the sheet
+  while it stays a reference for constraints and a boundary of hatches
+  (without `hidden` it toggles). This is not the view's Hidden Edges and
+  not construction; projected curves are refused;
+- `construction {curves | at, construction}`: construction curves are
+  not drawn and bound no hatch;
+- `hatch {at, angle, spacing}`: Hatch Fill of the closed area around a
+  sheet point, as the drawing's Hatch draws it, bounded by the view's
+  edges, what is drawn on the sheet and the sketch's own curves (hidden
+  ones too), holes included; recomputed whenever the sketch changes.
+
+The `drawing_sketch` query answers its curves (`"id"`, the sheet
+geometry, `"width"`, `"pattern"`, `"construction"`, `"reference"`,
+`"hidden"`; projected curves are the `"reference"` ones), points, constraints, dimensions (`"value"`,
+`"driven"`, `"measured"`), hatches, the view's `map`, the degrees of
+freedom left (`dof`) and `warnings`. The view's row in `drawing` and the
+Drawings panel rows list its sketches.
+
+The sheet draws each shown sketch as a group `view-sketch` (id
+`V<view>S<sketch>`), so the print, PDF, SVG, DXF and DWG exports carry
+it; the DXF line types `DOT` and `DASHDOT` and the matching layers are
+added for the Dotted and Dash Dot patterns.
+
+Code: `core/model/src/drawing/view_sketch_def.rs`,
+`core/model-api/src/drawing_sketches.rs`. Tests:
+`core/model-tests/drawing/src/drawing_sketch_5811_tests.rs`. The
+application:
+[app/COMMANDS.md](../../../../app/COMMANDS.md#drawing-sketches-under-a-view-mitcad5811).
+
+### Editing overlays of a drawing sketch
+
+The `drawing_sketch` query also answers what an open sketch's editing
+overlays draw, in sheet millimetres. Everything is mapped
+through the view's map and the sketch's turn point by point, so it lies
+right at every view scale and turn:
+
+- `marks`, in the same form as the `constraints` of `drafting_view`
+  ([2D drafting](drafting.md)): `symbols` (each active constraint's
+  `kind` as the sketch names it, beside each item it holds: a point,
+  a line's or an arc's middle, a circle's rim at 45°; a coincidence at its
+  point only; `state` `redundant` or `conflicting`), `dynamic` (each
+  active dimension: `constraint` and `name` its id, `kind`, `expression`
+  the driving value as written or what a driven one measures, `text` its
+  label, `driven`, `text_at` where its value was placed, and `shape`:
+  `linear {a, b, angle}` for lengths and distances, `angular {center,
+  start, sweep, reach}` for angles, arc lengths and arc angles, `round
+  {center, radius, diameter}` for radii and diameters; other kinds are
+  not drawn), `fully_constrained` (the outlines of the sketch's own fully
+  constrained curves, flat `x0, y0, x1, y1, …`), `fully`, `groups` and
+  `unmet` (1 when the sketch does not solve, with no marks).
+- `free`: the ids of the sketch's own curves (projected ones aside) that
+  its constraints and dimensions do not yet hold in place.
+
+A label shows the measured value (up to three decimals, an angle in
+degrees with `°`); a driven one is in brackets, and a driving value
+written with names also shows what it gives (`width / 2 = 20`).
+
+```json
+{"query": "drawing_sketch", "drawing": "Drawing1", "view": 1, "sketch": 1}
+→ {…, "marks": {"symbols": [{"constraint": "k1", "kind": "horizontal", "entity": "c3", "at": [150, 200]}],
+               "dynamic": [{"constraint": "k2", "kind": "length", "name": "k2", "expression": "10 mm",
+                            "text": "10", "driven": false,
+                            "shape": {"type": "linear", "a": [140, 200], "b": [160, 200], "angle": 0}}],
+               "fully": 0, "groups": 1, "unmet": 0, …},
+      "free": ["c3", "c6"], …}
+```
+
+The edits the overlays send are the ones above: a dragged point is
+`move {point, to}`, a value edited in place is `set_value {dimension,
+value}`, and a picked mark deleted is `delete {items}`. `hide` on a
+projected curve stays refused: the curve is the view's own edge, which
+the view draws and its annotations depend on.
+
+Code: `core/model-api/src/drawing_sketch_marks.rs`. Tests:
+`core/model-tests/drawing/src/drawing_sketch_5832_tests.rs`. The
+application:
+[app/COMMANDS.md](../../../../app/COMMANDS.md#drawing-sketches-editing-overlays-on-the-sheet-mitcad5832).
+
+### The design sketch's commands on a drawing sketch
+
+A drawing sketch keeps the design sketch's own entities, constraints and
+dimensions, so the design sketch's `sketch.*` commands edit it too: a
+command names it with `"drawing_sketch": {"drawing", "view", "sketch"}`
+in place of `"sketch"`, and its points are the sketch's own coordinates
+(true size, in mm; the `drawing_sketch` query's `map` puts them on the
+sheet). Each command that changes the sketch is one undo step, named as
+the design sketch names it with the view and the drawing after it (`Add
+Line to Sketch1 in view 1 of Drawing1`). Nothing of the design changes:
+the sketch's driving values stay as written in the sketch, and no
+parameter is added to the design. Projected curves stay fixed reference
+curves, linked to the view's edges.
+
+```json
+{"cmd": "sketch.add_line", "drawing_sketch": {"drawing": "Drawing1", "view": 1, "sketch": 1},
+ "start": [5, 5], "end": [15, 6]}
+{"cmd": "sketch.add_dimension", "drawing_sketch": {"drawing": "Drawing1", "view": 1, "sketch": 1},
+ "dimension": {"type": "length", "line": "c3"}, "value": "10 mm"}
+{"query": "drawing_sketch", "drawing": "Drawing1", "view": 1, "sketch": 1, "form": "sketch"}
+```
+
+- The commands taken are those whose results a drawing sketch keeps
+  (points, lines, circles and arcs with their constraints and
+  dimensions): `add_point`, `add_line`, `rectangle`, `circle`, `arc`,
+  `polygon`, `slot`, `add_constraint` (with `check` too), `add_dimension`,
+  `set_dimension`, `set_driven`, `set_signed`, `set_diameter`,
+  `set_dimension_text`, `set_active`, `remove`, `set_construction`,
+  `set_fixed`, `drag`, `move`, `trim`, `extend`, `break`, `fillet`,
+  `chamfer`, `extend_to_meet` and `separate_point`, each with the same
+  fields as on a design sketch. Any other is refused in words, and so is
+  an edit that would leave something else in the sketch. The JSON Schemas
+  of these commands (`model_reference {"command": "sketch.add_line"}`)
+  list `drawing_sketch` beside `sketch`: one of the two is given.
+- The answer is the design sketch's, with `drawing_sketch` in place of
+  `sketch` and the degrees of freedom left (`dof`).
+- The `drawing_sketch` query with `"form": "sketch"` answers the sketch
+  in the `sketch` query's form (its entities with their solved geometry,
+  constraints, dimensions with their expressions and what they measure,
+  the solve's status and notices), with `drawing_sketch`, the view's
+  `map`, the sketch's own `frame` (the XY plane) and the `projected`
+  curves. A drawing sketch has no regions and no profiles.
+
+Code: `core/model-api/src/drawing_sketch_editor.rs`, and
+`core/model/src/document/sketch_redirect.rs` (the sketch edits of the
+command go to the drawing sketch's definition in place of a sketch
+feature). Tests:
+`core/model-tests/drawing/src/drawing_sketch_5837_tests.rs`, through the
+MCP server `tools/cli/mcp-drawing-sketch-test.py`.
+
+## Leaders and offsets between a sheet's views
+
+A sheet's **links** hold what two of its views show together: a design
+view of the model and a model space view of the 2D drafting (Plot to
+Sheet, Model Space View), two of either, or one of them and the sheet. A
+**linked leader** points from a symbol of the drafting at a part of the
+model (or the other way): a thin line from its second point to an
+arrowhead on its first, with its text, if it has one, beside the second.
+An **offset** places one view by another: its second point's view moves
+along the sheet's x or y so that the second point lies the offset's
+distance from the first, and stays so whenever the drawing changes
+(after every command, within that command's undo step: the first
+reference stays, the second view follows it). Two offsets of a view, one
+along x and one along y, hold it in place. A dimension placed between
+views measures them as before and moves nothing.
+
+Each point is one of:
+
+- a **design view's pick** (`{"view": 1, "pick": {…}}`, as the
+  `drawing_pick` query answers it, a point along a centerline too), or a
+  click on it (`{"view": 1, "at": [x, y]}`: the pick nearest it); found
+  again through the view's projection whenever it is used, so it
+  follows the model and the view;
+- a **point of the drafting** a model space view shows: a drafted item
+  of the model space by its handle and its point there
+  (`{"view": 2, "entity": "2A", "point": [x, y]}`, the drawing's unit),
+  or a click on the view (`{"view": 2, "at": [x, y]}`: the drafting's
+  snap point nearest it, as `drafting_viewport_snap` finds it). Block
+  references count with the entities of their blocks. The point is kept
+  in the item's own frame (a block reference's block, a text's
+  insertion point, another item's lower left corner), so that it
+  follows the item when it is moved, and a block reference's when it is
+  turned or scaled; it must lie inside what the view shows;
+- a **point of the sheet** (`{"at": [x, y]}`, sheet millimetres).
+
+An offset's **distance** is a length of its first point's space: the
+drafting's unit at its model space view's scale (at 1:10 a plan's
+1000 mm is 100 mm on paper), the model's millimetres at a design view's
+scale, paper millimetres on the sheet; signed, from the first point to
+the second along the axis. Changing the first view's scale changes the
+paper distance; the second view follows. `drawing_link_distance` writes
+and reads it in the units and format of that space.
+
+A link whose view or item is gone, hidden, or outside what its view
+shows, is kept and said to be lost (`drawing_links`, the `drawing`
+query's sheet warnings): nothing moves and no other item is taken. An
+offset that cannot hold (its view kept in line with its parent along
+that axis, or offsets that contradict one another) is said so too.
+
+### `add_drawing_link`
+
+```json
+{"cmd": "add_drawing_link", "drawing": "D1", "sheet": 0, "type": "leader",
+ "first": {"view": 1, "at": [120, 140]},
+ "second": {"view": 2, "entity": "2A", "point": [10, 5]}, "text": "V1"}
+{"cmd": "add_drawing_link", "drawing": "D1", "sheet": 0, "type": "offset",
+ "first": {"view": 2, "entity": "2A", "point": [0, 0]},
+ "second": {"view": 1, "at": [120, 140]}, "axis": "x", "distance": 1000}
+```
+
+- `type`: `leader` or `offset`; `first` and `second` the two points as
+  above, on views of `sheet`.
+- A leader: `text` (optional), no `axis` or `distance`.
+- An offset: `axis` (`x` or `y`) and `distance`; left out, the distance
+  there is now (a view dropped in place and then held there). Its
+  second point is on the view it moves, not on the first point's view.
+- Refused in words: an offset of a view kept in line with its parent
+  along that axis (a projected view beside or above it: hold it along
+  the other axis or turn its alignment off), one held along that axis
+  by another offset already, an offset whose first point would move
+  with the view it moves (the view itself, a view from it, or one held
+  to it), a point that is not found (nothing to hold on to near a
+  click, an item gone, a point outside the view's window).
+- One undo step, `Add Linked Leader` or `Add Offset`; the view moved by
+  the offset with it. Answer: `drawing`, `sheet`, `link` (its id, the
+  drawing's own, apart from its annotations' and views') and `entry` (as
+  `drawing_links` lists it).
+
+### `edit_drawing_link`
+
+```json
+{"cmd": "edit_drawing_link", "drawing": "D1", "link": 1, "distance": 1200}
+{"cmd": "edit_drawing_link", "drawing": "D1", "link": 2, "text": ""}
+```
+
+`first`, `second` (picked again), a leader's `text` (an empty one takes
+it away), an offset's `axis` and `distance`; at least one. The view
+moves to hold the offset as edited. One undo step, `Edit Linked Leader`
+or `Edit Offset`. Refused as `add_drawing_link` is, and for an axis or a
+distance of a leader, a text of an offset.
+
+### `delete_drawing_link`
+
+```json
+{"cmd": "delete_drawing_link", "drawing": "D1", "link": 1}
+```
+
+Removes it; the views stay where they are. One undo step, `Delete
+Linked Leader` or `Delete Offset`. Answer: `drawing`, `sheet`,
+`deleted`.
+
+### `drawing_links` query
+
+```json
+{"query": "drawing_links", "drawing": "D1", "sheet": 0}
+```
+
+The sheet's leaders and offsets (`links`), each as it is kept (`id`,
+`type`, `first`, `second`, `text`, `axis`, `distance`) with `ends` (its
+two points on the sheet now, sheet millimetres, `null` for one lost),
+an offset's `scale` (paper millimetres per unit of its distance),
+`paper` (its distance on the paper) and `measured` (the distance there
+is now, in its unit), `held` and, when it is false, `error` (why: lost,
+or not holding).
+
+### `drawing_link_distance` query
+
+```json
+{"query": "drawing_link_distance", "drawing": "D1", "link": 1, "text": "12'6\""}
+{"query": "drawing_link_distance", "drawing": "D1", "sheet": 0,
+ "first": {"view": 2, "entity": "2A", "point": [0, 0]},
+ "second": {"view": 1, "at": [120, 140]}, "axis": "x"}
+```
+
+An offset's distance as the space it is measured in writes it, and one
+typed as it is read there: of an offset of the drawing
+(`link`: the distance it holds), or of one to be made (`first`, `second`
+and `axis` as `add_drawing_link` takes them: the distance there is now).
+Changes nothing. Answer:
+
+- `distance`: in the offset's own measure, as the commands take it (the
+  drafting's unit from a plan, the model's millimetres from a design view,
+  paper millimetres from the sheet);
+- `shown`: written so that it can be typed again: from a plan in the
+  drawing's drafting unit and length format (`12'-6"`), from a design view
+  in the design's length unit and Length Display, from the sheet as
+  decimals of the drawing's Paper Units, else the sheet's Units, else the
+  design's;
+- `unit`: the unit a plain number is typed in there (`inches`,
+  `millimeters`, …);
+- `typed`, with `text`: the distance typed, in the same measure as
+  `distance`; `null` for a text that is no length. Read as the drafting
+  commands read a length: a number or a fraction in that unit, or feet and
+  inches in any (`12'6"`, `1'-6 1/2"`, `6"`), signed.
+
+Refused for a leader, which has no distance, and where a point is not
+found.
+
+### `drafting_viewport_snap` query
+
+```json
+{"query": "drafting_viewport_snap", "drawing": "D1", "view": 2, "at": [150, 120]}
+```
+
+The point of the drafting a click on a model space view takes, as a
+link's point does: the nearest end, middle, centre, quadrant, node,
+crossing or insertion point of the drafting it shows (the entities of
+block references too) within `aperture` paper millimetres (2 when left
+out). Answer: `entity` (the drafted item's handle; a block reference's
+own for a point of its block; `null` where nothing is near), `point`
+(the model space point, the drawing's unit), `at` (where it is on the
+sheet) and `snap` (its object snap). Refused for a view that shows no
+drafting.
+
+A model space view is placed by one of its points too: `anchor`
+(`{"model": [x, y], "at": [x, y]}`) of `drafting_add_viewport` and
+`drafting_edit_viewport` puts that point of the model space on that
+sheet point, instead of the view's middle on `place` ([the model space
+on a sheet](drafting.md#2d-drafting-the-model-space-on-a-sheet)). It
+places once: the view can be moved freely afterwards, unless an offset
+holds it.
+
+Code: `core/model-api/src/view_links.rs` (`end_of`, `hold_sheet`,
+`lay_out_links`, `LinksBefore`, `DistanceForm`), `core/model/src/drawing/view_link_def.rs`
+(`ViewLink`, `LinkEnd`, `item_frame`, `hold_offsets`),
+`core/model-api/src/drafting_viewports.rs` (`ViewportAnchor`). Tests:
+`core/model/src/drawing/view_link_5816_tests.rs`,
+`core/model-tests/drawing/src/view_links_5816_tests.rs`. The
+application:
+[app/COMMANDS.md](../../../../app/COMMANDS.md#drawings-linked-leaders-offsets-and-plots-placed-by-a-point-mitcad5816).
+
+### Circles seen tilted
+
+A circle or an arc whose plane is neither square to the line of sight nor
+along it (any circle of an isometric view that is not square to it, a
+hole in an inclined face) is drawn as an ellipse, or an arc's part of one,
+and seen as that ellipse (`Seen::Ellipse`, `SeenEllipse`; a plane within
+1e-4 of the line of sight, as a sine, is edge on, `annotate::EDGE_ON`):
+
+- **Picked** on the ellipse, all the way round, within the reach of an
+  edge ([What a click picks](#what-a-click-picks)); an arc only where it is
+  drawn. A click inside the ellipse, on its long axis too, is not on it.
+- **Marked** by the ellipse: `drawing_pick` answers `"seen": "circle"` and
+  one item, `{"polyline": [[x, y], …], "closed", "pen"}`: points of the
+  outline whose chords lie within 0.01 mm of paper of it, `closed` true for
+  a whole circle (its first point is not repeated) and false for an arc,
+  from one end to the other. Its centre is not among the `items`.
+- **Leaders** (a note's or a balloon's arrow, a datum label's triangle)
+  stand on the outline, at its point nearest the click, and slide along it.
+- **Radii and diameters** keep the circle's true size and lie along the
+  ellipse's long axis, where the diameter is seen at full length
+  (`SeenEllipse::long_axis`). A tangent or an extreme point of it is an end
+  of that axis.
+- **Edit Line** finds the ellipse's lines as the edge's.
+- It counts by its centre in a centerline, makes no angle, and takes no
+  crossing with another edge.
+
+Code: `core/model-drawing/src/seen_ellipse.rs`, `annotate::seen_curve`;
+the application's marks: `DrawingSheetView::paintAnnotations`. Tests:
+`core/model-drawing/src/seen_ellipse_6148_tests.rs`,
+`core/model-tests/drawing-views/src/tilted_circle_pick_6148_tests.rs`,
+`cli.drawing_tilted_circle_pick`, `app/tests/drawing_sheet_view.cpp`.
+
+## The revision table's place
+
+A template's `revision_table` has a `place`:
+
+- `above_block`, the default, left out of the file: on the title block's
+  top edge, its header at the bottom, the latest revision on top.
+- `frame_top_right`: in the frame's upper right corner, its right edge on
+  the frame's right edge and its top on the frame's top, its header on
+  top and the revisions below it in order, the latest at the bottom.
+
+Its `rows`, `columns` and width are the same in either place: while the
+description has no width the table is as wide as the title block (or as
+its columns, when they need more), with one as wide as its columns.
+`show_title_block: false` leaves the table out in either place.
+
+```json
+{"cmd": "edit_drawing_title_block", "drawing": "D1", "title_block": {"width": 406.4, "height": 266.7},
+ "revision_table": {"rows": 4, "place": "frame_top_right"}}
+```
+
+**What fits** (`SheetTemplate::fits`). The block fits in the frame without
+the table's room. The table's whole box (all its rows and its header, 5 mm
+each) fits in the frame and overlaps nothing the title block draws: its
+outline, its lines, its fields' cells, its images and the projection
+symbol (more than 0.05 mm into it). What is drawn counts, not the block's
+whole box, so that a block as high as the frame with its cells along the
+bottom takes a table in the corner, while a block whose top edge or a cell
+would run through the table is refused.
+
+**The free area.** Views placed without `at`, a new view's scale and the
+hole table of an export keep clear of the table's whole box from the start
+(`SheetTemplate::free_band`): they go in the band across the frame between
+the title block and the table's bottom; with a block that reaches up beside
+or behind the table, in the highest band its lines and cells leave under
+it. A drawing table docked to the frame's top there, its upper right
+corner for example, sits flush under the revision table
+([Tables docked to the frame and the title
+block](#tables-docked-to-the-frame-and-the-title-block)).
+
+**Refusals.** Their lengths are rounded to 0.1 mm, and a sentence says
+what would fit: the highest title block with the table as it is and, when
+at least one row fits, the most rows with the block as it is. For example
+*template company: its title block and revision table (406.4 × 291.7 mm) do
+not fit in its frame (406.4 × 266.7 mm) on a 431.8 × 279.4 mm sheet. Make
+the title block at most 241.7 mm high.*, or *template company: its revision
+table (406.4 × 25 mm) in the frame's upper right corner overlaps its title
+block (406.4 × 250 mm). Make the title block at most 241.7 mm high, or show
+at most 2 revision rows.* A block wider than the frame gets no such
+sentence, as neither helps it. Each size is written with × and nonbreaking
+spaces (U+00A0), which keep it and its unit on one line.
+
+Import Template… finds a table above the block only.
+
+Code: `RevisionPlace`, `SheetTemplate::corner_table`, `free_band`, `fits`
+(`core/model/src/drawing/template_def.rs`), `revision_table`
+(`core/model-drawing/src/template.rs`), `Outlines::revisions`
+(`core/model-drawing/src/table_dock.rs`), `view_area`
+(`core/model-api/src/drawings.rs`). Tests:
+`core/model-tests/drawing/src/revision_place_6259_tests.rs`. The
+application: [app/COMMANDS.md](../../../../app/COMMANDS.md#the-revision-tables-place-in-edit-title-block-mitcad6259).

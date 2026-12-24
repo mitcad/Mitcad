@@ -12,6 +12,7 @@
 # check-all sources: tools/ui-scripts/sketch-item-list-reach.mitcad-ui tools/ui-scripts/sketch-item-list-reach.json
 # check-all sources: tools/ui-scripts/sketch-item-list-reach-docked.mitcad-ui app/browser/MainWindowSketchSteps.cpp
 # check-all sources: app/framework/GlassCard.cpp app/framework/TestDriverPointer.cpp
+# check-all sources: app/browser/TimelineWindow.cpp app/browser/MainWindowTimelinePanel.cpp
 # Sketch mode's list of the sketch's work steps in the timeline's place
 # (mitcad#1750, after mitcad#1492's list of items), through the real UI on
 # a design that mitcad-cli makes (tools/ui-scripts/sketch-item-list.json: a
@@ -48,7 +49,11 @@
 # the list's wait and goes on into the list, which stays its cell's, and
 # its row highlights and selects that item; beside the gap the list goes,
 # and the next cell opens its own; at the strip's ends, with the Browser
-# docked on the right, and with the steps above the timeline. Every list's
+# docked on the right, and with the steps above the timeline. In the
+# Floating run also with the Timeline in Separate Window (mitcad#5878): the
+# list a tool window over the design window, right above its cell in the
+# Timeline's own window, reached the same way through the gap, its row
+# highlighted and selected (the driver's pointer-window). Every list's
 # logged place, in all the runs: over the whole of its cell, 4 px above
 # (or below) it, and within the room it may take.
 #
@@ -62,7 +67,9 @@ cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
 work=$(mktemp -d "$root/build/ui-sketch-item-list.XXXXXX")
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
-export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=100
+# The driver's own tick (mitcad#5994); the scripts' sleeps are the
+# "longer than the list's wait" windows and stay.
+export MITCAD_TEST_WORK=$work
 "$cli" run "$here/ui-scripts/sketch-item-list.json" --save "$work/items.mitcad" || exit 1
 "$cli" run "$here/ui-scripts/sketch-item-list-reach.json" --save "$work/reach.mitcad" || exit 1
 ui_start_display
@@ -180,6 +187,12 @@ for chrome in docked floating; do
   ui_expect_log 'Sketch step item k111 clicked' "$chrome: the Coincident selected from its row, reached through the gap"
   ui_expect_log 'Sketch step s6 hover list: ' "$chrome: the next cell's own list"
   ui_expect_log 'Sketch steps of Sketch1 above the timeline (over the view)' "$chrome: the steps above the timeline"
+  if [ "$chrome" = floating ]; then
+    # Timeline in Separate Window (mitcad#5878).
+    ui_expect_log 'Timeline in its own window: ' "$chrome: the steps in the Timeline's own window"
+    ui_expect_log 'TestDriver: pointer window timelineWindow' "$chrome: the pointer in the Timeline's own window"
+    ui_expect_log 'Timeline back in the design window' "$chrome: the Timeline back in the design window"
+  fi
   ui_expect_log 'TestDriver: done' "$chrome: every list reached straight from its cell"
   check_lists "$chrome reach"
 done

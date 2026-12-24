@@ -86,10 +86,85 @@ int camOperationSectionsTests() {
   bool known = true;
   cam::operationSectionOf(QStringLiteral("mystery"), &known);
   CHECK(!known);
-  // A Contour's Tab Layout and Tab Spacing under Tabs (GitHub #1770).
-  for (const char* id : {"tab_layout", "tab_count", "tab_spacing", "tab_width", "tab_height"}) {
+  // A Contour's Tab Layout and Tab Spacing under Tabs (GitHub #1770), its
+  // Tab Positions and Tab Shape too (mitcad#6197).
+  for (const char* id : {"tab_layout", "tab_count", "tab_spacing", "tab_positions", "tab_shape", "tab_width",
+                         "tab_height"}) {
     known = false;
     CHECK(cam::operationSectionOf(QString::fromLatin1(id), &known) == cam::OpSection::Tabs);
+    CHECK(known);
+  }
+  // A V-Carve's values and its Clearance Tools under V-Carve, after Depths
+  // and before Passes; a V-Carve Clearance's V-Carve under Geometry
+  // (mitcad#5844).
+  for (const char* id : {"vcarve_start_depth", "vcarve_flat_depth", "vcarve_clearance_offer", "vcarve_corner_sharpen",
+                         "vcarve_clearance_tools", "vcarve_clear_1", "vcarve_clear_12"}) {
+    known = false;
+    CHECK(cam::operationSectionOf(QString::fromLatin1(id), &known) == cam::OpSection::VCarve);
+    CHECK(known);
+  }
+  CHECK(cam::operationSectionOf(QStringLiteral("vcarve_of")) == cam::OpSection::Geometry);
+  // A Deburr's rows: its edges and their break with the picks.
+  for (const char* id : {"deburr_edges", "deburr_only", "deburr_no_holes", "deburr_hole_min",
+                         "deburr_hole_max", "deburr_min_angle", "deburr_width", "deburr_tip_offset"}) {
+    bool placed = false;
+    CHECK(cam::operationSectionOf(QString::fromLatin1(id), &placed) == cam::OpSection::Geometry && placed);
+  }
+  for (const char* id : {"deburr_passes", "deburr_clearance"}) {
+    bool placed = false;
+    CHECK(cam::operationSectionOf(QString::fromLatin1(id), &placed) == cam::OpSection::Passes && placed);
+  }
+  // Thread Milling's rows: the thread with the picks, its depth with the
+  // passes.
+  for (const char* id : {"thread_standard", "thread_size", "thread_diameter", "thread_pitch", "thread_starts",
+                         "thread_side", "thread_hand"}) {
+    bool placed = false;
+    CHECK(cam::operationSectionOf(QString::fromLatin1(id), &placed) == cam::OpSection::Geometry && placed);
+  }
+  for (const char* id : {"thread_tip_radius", "thread_depth", "thread_passes", "thread_schedule",
+                         "thread_spring_passes", "thread_break_through", "thread_already_drilled"}) {
+    bool placed = false;
+    CHECK(cam::operationSectionOf(QString::fromLatin1(id), &placed) == cam::OpSection::Passes && placed);
+  }
+  // A Trace's rows in the sections every operation has.
+  const auto traced = [](const char* id, cam::OpSection section) {
+    bool placed = false;
+    return cam::operationSectionOf(QString::fromLatin1(id), &placed) == section && placed;
+  };
+  for (const char* id : {"trace_sideways", "trace_text", "trace_font", "trace_text_at"}) {
+    CHECK(traced(id, cam::OpSection::Geometry));
+  }
+  for (const char* id : {"trace_line_width", "trace_axial_offset"}) {
+    CHECK(traced(id, cam::OpSection::Depths));
+  }
+  for (const char* id : {"trace_both_ways", "trace_repeat", "trace_preserve_order", "order_by_depth"}) {
+    CHECK(traced(id, cam::OpSection::Passes));
+  }
+  for (const char* id : {"entry", "ramp_angle", "tangential_extension"}) {
+    CHECK(traced(id, cam::OpSection::Entry));
+  }
+  CHECK(cam::operationSectionHeading(cam::OpSection::VCarve) == QStringLiteral("V-Carve"));
+  CHECK(cam::operationSectionRemembered(cam::OpSection::VCarve, false) == QStringLiteral("cam_op.v_carve"));
+  QVector<InputDef> carve{input("setup"), input("vcarve_flat_depth"), input("step_down"), input("top"),
+                          input("vcarve_clear_1")};
+  cam::arrangeOperationSections(carve, false, nullptr);
+  QStringList carveIds;
+  for (const InputDef& def : carve) {
+    carveIds << def.id;
+  }
+  CHECK(carveIds == QStringList({"setup", "top", "vcarve_flat_depth", "vcarve_clear_1", "step_down"}));
+  CHECK(carve[2].heading == QStringLiteral("V-Carve"));
+  CHECK(!carve[2].headingFolded(state));
+  // Waterline Finishing's Descent and its ramp under Passes (mitcad#6016).
+  for (const char* id : {"descent", "descent_angle", "descent_stepdown", "descent_feed"}) {
+    known = false;
+    CHECK(cam::operationSectionOf(QString::fromLatin1(id), &known) == cam::OpSection::Passes);
+    CHECK(known);
+  }
+  // A Helical Bore's turns and finishing pass under Passes (mitcad#6014).
+  for (const char* id : {"bore_pitch", "bore_angle", "bore_finish", "bore_finish_stock", "bore_finish_feed"}) {
+    known = false;
+    CHECK(cam::operationSectionOf(QString::fromLatin1(id), &known) == cam::OpSection::Passes);
     CHECK(known);
   }
   return failures;

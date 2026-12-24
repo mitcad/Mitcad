@@ -54,6 +54,7 @@ ui_expect_new "Pick places:" "the picks are logged"
 ui_step "click the end edge"               ui_click_pick "edge F1.b0/E{F1:side3|F1:top} at"
 ui_expect_new "Preview Kerf Cuts: ok" "the kerfs previewed" 30
 ui_expect_log "Preview Kerf Cuts tool drawn as: cut" "the kerfs drawn as a cut, red (mitcad#4891)"
+ui_expect_log "Preview Kerf Cuts removes: F" "what they take off the board marked red (mitcad#6251)"
 # In millimetres: an inch design's panel starts at round inch values.
 ui_step "Distance 100 mm"                  ui_type_in "Panel Kerf Cuts input distance" "100 mm"
 ui_step "Radius 300 mm"                    ui_type_in "Panel Kerf Cuts input radius" "300 mm"

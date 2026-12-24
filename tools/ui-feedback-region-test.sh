@@ -26,7 +26,6 @@ mkdir -p "$ROOT/build"
 WORK=$(mktemp -d "$ROOT/build/ui-feedback-region.XXXXXX")
 trap 'ui_cleanup; rm -rf -- "${WORK:?}"' EXIT
 export MITCAD_TEST_WORK=$WORK
-export MITCAD_TEST_STEP_MS=100
 export MITCAD_TEST_INPUT=$here/ui-scripts/feedback-region.mitcad-ui
 "$CLI" run "$here/ui-scripts/feedback-region.json" --save "$WORK/region.mitcad" || exit 1
 ui_start_display

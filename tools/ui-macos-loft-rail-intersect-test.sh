@@ -20,7 +20,7 @@ UI_TIMEOUT=240
 export MITCAD_TEST_WORK=$UI_OUT/files
 mkdir -p "$MITCAD_TEST_WORK"
 "$cli" run "$here/ui-scripts/loft-rail-intersect.json" --save "$MITCAD_TEST_WORK/loft.mitcad" || exit 1
-MITCAD_TEST_INPUT=$here/ui-scripts/loft-rail-intersect.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$here/ui-scripts/loft-rail-intersect.mitcad-ui \
   ui_run_app loft-rail-intersect --ui=qt --no-recovery --no-mcp --open "$MITCAD_TEST_WORK/loft.mitcad"
 ui_expect_log '^Added loft [(]New Body[)] through 2 sections' 'the loft through the rail tied to Intersect points builds'
 ui_expect_log '^Panel Loft error: .*rail 1 misses the second profile by 0[.]3 mm' 'the loose rail is refused in words'

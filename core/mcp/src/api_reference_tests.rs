@@ -401,14 +401,35 @@ fn page_of_feature(name: &str) -> &'static Page {
 fn sketch_add_line_reads_cleanly() {
     let page = page("commands/sketch.add_line");
     let fields = part(page, "Fields");
-    for field in ["sketch", "start", "end", "construction", "mode"] {
+    for field in [
+        "sketch",
+        "drawing_sketch",
+        "start",
+        "end",
+        "construction",
+        "mode",
+    ] {
         assert!(
             fields.contains(&format!("| `{field}` |")),
             "{field}: {fields}"
         );
     }
+    // One of the two is given (mitcad#6233).
+    for (field, other) in [("sketch", "drawing_sketch"), ("drawing_sketch", "sketch")] {
+        let row = fields
+            .lines()
+            .find(|line| line.starts_with(&format!("| `{field}` |")))
+            .unwrap_or_else(|| panic!("{field}: {fields}"));
+        assert!(row.contains(&format!("| yes, or `{other}` |")), "{row}");
+    }
     let examples = json_blocks(&part(page, "Example"));
     assert!(!examples.is_empty());
+    assert!(
+        examples
+            .iter()
+            .any(|example| example["drawing_sketch"]["sketch"] == 1),
+        "{examples:?}"
+    );
     for example in examples {
         assert_eq!(example["cmd"], "sketch.add_line");
     }

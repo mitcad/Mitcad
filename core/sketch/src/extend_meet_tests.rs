@@ -503,6 +503,7 @@ fn the_meet_starts_from_the_sketch_as_shown_not_as_stored() {
             a: crate::Ref::Point(center),
             b: crate::Ref::Point(l0),
             signed: false,
+            reversed: false,
         },
         Some(&ValueInput::Number(5.0)),
         false,

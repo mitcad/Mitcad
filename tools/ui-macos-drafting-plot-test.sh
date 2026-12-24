@@ -34,7 +34,7 @@ pdf_pages_of() {
       if ($1 > w * k - 1 && $1 < w * k + 1 && $2 > h * k - 1 && $2 < h * k + 1) n++ }
       END { print n + 0 }'
 }
-MITCAD_TEST_INPUT=$here/ui-scripts/drafting-plot.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$here/ui-scripts/drafting-plot.mitcad-ui \
   ui_run_app drafting-plot --ui=qt --no-recovery --no-mcp --open "$MITCAD_TEST_WORK/drafting.mitcad"
 ui_expect_log '^Drafting plot asked: current, sheets 1$' 'Plot with Enter asked for the current sheet'
 ui_expect_log '^Plotted drawing Drawing1: 1 page[(]s[)], sheet 1 [(]420 x 297 mm, 1:1' 'the current sheet plotted'

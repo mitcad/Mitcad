@@ -17,7 +17,7 @@ UI_TIMEOUT=180
 export MITCAD_TEST_WORK=$UI_OUT/files
 mkdir -p "$MITCAD_TEST_WORK"
 "$cli" run "$here/ui-scripts/flat-pack.json" --save "$MITCAD_TEST_WORK/flat-pack.mitcad" || exit 1
-MITCAD_TEST_INPUT=$here/ui-scripts/flat-pack.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$here/ui-scripts/flat-pack.mitcad-ui \
   ui_run_app flat-pack --ui=qt --no-recovery --no-mcp --open "$MITCAD_TEST_WORK/flat-pack.mitcad"
 ui_expect_log 'Flat pack: six plates of 6' 'the flat pack was made'
 ui_expect_log '^TestDriver: done' 'Flat Pack (mitcad#1939): every step of the script'

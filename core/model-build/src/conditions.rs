@@ -365,7 +365,7 @@ fn uncut_bounds<K: Kernel>(doc: &Document<K>, p: &Profile) -> BoundingBox {
     let (Some(source), Some(def)) = (&p.info.source, &p.info.def) else {
         return p.bounds;
     };
-    let values: Vec<(String, f64)> = crate::parts::part_values(def, doc.parameters())
+    let values: Vec<_> = crate::parts::part_option_values(def, doc.parameters())
         .into_iter()
         .collect();
     crate::parts::source_state(source, def.config.as_deref(), &values)

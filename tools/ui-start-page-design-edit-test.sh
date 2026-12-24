@@ -8,9 +8,11 @@
 # tools/ui-scripts/start-page-design-edit.mitcad-ui, on one Local project of
 # the projects folder, Shop, with plate and bracket at its top and
 # parts/gear, the Start page at launch: plate pinned from its card's menu
-# (Open | Pin | Rename… | Delete), renamed after two refused names (one
-# not a file's, one there already) to base-plate as a new version with its
-# pin, then deleted after the question as a new version.
+# (Open | Pin | Show in Folder | Rename… | Delete), its Show in Folder
+# opening Shop, the folder that holds it (mitcad#5998), renamed after two
+# refused names (one not a file's, one there already) to base-plate as a
+# new version with its pin, then deleted after the question as a new
+# version.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-start-page-design-edit-test.sh
@@ -22,7 +24,7 @@ cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
 work=$(mktemp -d "$root/build/ui-start-page-design-edit.XXXXXX")
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
-export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=100
+export MITCAD_TEST_WORK=$work
 
 # The project (as tools/ui-start-page-tree-test.sh makes Shop).
 command -v git > /dev/null || { echo "git is required (apt-get install git)" >&2; exit 2; }
@@ -54,11 +56,12 @@ done
 kill -0 "$UI_RUNNER" 2> /dev/null && { ui_fail "the driver timed out"; exit 1; }
 wait "$UI_RUNNER" || { cat "$UI_LOG" >&2; ui_fail "the driver failed"; }
 ui_expect_log 'TestDriver: done' 'the steps'
-ui_expect_log 'Context menu: Open | Pin | Rename… | Delete' 'a local project design card offers Rename… and Delete'
+ui_expect_log 'Context menu: Open | Pin | Show in Folder | Rename… | Delete' 'a local project design card offers Rename… and Delete'
+ui_expect_log 'Start page: show in folder Shop/plate.mitcad' 'Show in Folder on a project design card'
 ui_expect_log 'Start page rename refused: the name "a:b"' 'a name that cannot be a file'"'"'s is refused'
 ui_expect_log 'Projects panel: move refused (exists): ' 'a name there already is refused by the project'
 ui_expect_log 'Start page renamed: Shop/plate.mitcad to base-plate.mitcad' 'the design renamed as a new version'
-ui_expect_log 'Context menu: Open | Unpin | Rename… | Delete' 'the renamed design keeps its pin'
+ui_expect_log 'Context menu: Open | Unpin | Show in Folder | Rename… | Delete' 'the renamed design keeps its pin'
 ui_expect_log 'Start page deleted: Shop/base-plate.mitcad' 'the design deleted as a new version'
 [[ -f $shop/base-plate.mitcad || -f $shop/plate.mitcad ]] && ui_fail 'the deleted design is still in the project'
 [[ -f $shop/bracket.mitcad ]] || ui_fail 'bracket, refused as a new name, is gone'

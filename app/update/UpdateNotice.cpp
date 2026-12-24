@@ -53,6 +53,7 @@ UpdateNotice::UpdateNotice(QWidget* parent, Placement placement) : QWidget(paren
   if (page) {
     layout->addStretch(1); // the buttons at the right end
   }
+  m_buttonRow = layout;
   // Each button has a name of its own (updateNoticeInstall, ...), which the
   // tests find it by in any window (mitcad#1890).
   const auto button = [this, layout](const char* name, const QString& text, const QString& tip,
@@ -83,24 +84,56 @@ UpdateNotice::UpdateNotice(QWidget* parent, Placement placement) : QWidget(paren
   connect(m_later, &QPushButton::clicked, this, &UpdateNotice::closed);
 }
 
+QList<QPushButton*> UpdateNotice::buttons() const {
+  QList<QPushButton*> all = m_actionButtons;
+  all << m_notes << m_install << m_skip << m_later << m_cancel << m_retry << m_close;
+  return all;
+}
+
+void UpdateNotice::setActions(const QList<UpdateAction>& actions) {
+  if (actions == m_actions) {
+    return;
+  }
+  m_actions = actions;
+  // The one clicked may be among them: deleted once its click is over.
+  for (QPushButton* b : m_actionButtons) {
+    b->hide();
+    b->setObjectName(QString());
+    b->deleteLater();
+  }
+  m_actionButtons.clear();
+  int place = m_buttonRow->indexOf(m_notes);
+  for (const UpdateAction& action : actions) {
+    auto* b = new QPushButton(action.label);
+    // "updateNoticeAction-sign-in": the tests find it by it.
+    b->setObjectName(QStringLiteral("updateNoticeAction-") + action.id);
+    b->setToolTip(action.tip);
+    b->setAutoDefault(false);
+    connect(b, &QPushButton::clicked, this, [this, id = action.id] { emit actionClicked(id); });
+    m_buttonRow->insertWidget(place++, b);
+    b->show();
+    m_actionButtons << b;
+  }
+}
+
 void UpdateNotice::present(const QString& state, const QString& html) {
   if (state == QStringLiteral("offer") || state == QStringLiteral("progress")) {
     m_icon->setPixmap(themeIcon(QStringLiteral("update")).pixmap(uiIconSize(20, 20)));
   }
   m_text->setText(html);
-  QStringList buttons;
-  for (QPushButton* b : {m_notes, m_install, m_skip, m_later, m_cancel, m_retry, m_close}) {
+  QStringList names;
+  for (const QPushButton* b : buttons()) {
     if (!b->isHidden()) {
-      buttons << b->text().remove(QLatin1Char('&'));
+      names << b->text().remove(QLatin1Char('&'));
     }
   }
   qInfo().noquote() << QStringLiteral("%1 (%2): %3 [%4]")
-                           .arg(m_logName, state, this->text(), buttons.join(QStringLiteral(", ")));
+                           .arg(m_logName, state, this->text(), names.join(QStringLiteral(", ")));
   // Where the buttons are, once laid out: the Windows tests click them, as
   // their keys (Alt+I) do not reach the bar's buttons there in session 0.
   TestSync::singleShot(50, this, [this] {
     QCoreApplication::sendPostedEvents(nullptr, QEvent::LayoutRequest);
-    for (const QPushButton* b : {m_notes, m_install, m_skip, m_later, m_cancel, m_retry, m_close}) {
+    for (const QPushButton* b : buttons()) {
       if (!b->isHidden()) {
         const QPoint center = b->mapTo(window(), b->rect().center());
         qDebug().noquote() << QStringLiteral("%1 %2 at %3,%4")
@@ -114,9 +147,11 @@ void UpdateNotice::present(const QString& state, const QString& html) {
 
 QString UpdateNotice::text() const { return QTextDocumentFragment::fromHtml(m_text->text()).toPlainText(); }
 
-void UpdateNotice::showOffer(const QString& html, bool installable, bool skippable) {
+void UpdateNotice::showOffer(const QString& html, bool installable, bool skippable, const QList<UpdateAction>& actions,
+                             bool notes) {
   m_progress->hide();
-  m_notes->show();
+  setActions(actions);
+  m_notes->setVisible(notes);
   m_install->setVisible(installable);
   m_skip->setVisible(skippable);
   m_later->show();
@@ -139,6 +174,7 @@ void UpdateNotice::showProgress(const QString& plain, qint64 received, qint64 to
   // Its own state, not whether it is on screen: a window in the background
   // (another design's tab) logs a new text only (mitcad#1890).
   const bool changed = m_cancel->isHidden() || m_text->text() != html;
+  setActions({});
   for (QPushButton* b : {m_notes, m_install, m_skip, m_later, m_retry, m_close}) {
     b->hide();
   }
@@ -148,8 +184,9 @@ void UpdateNotice::showProgress(const QString& plain, qint64 received, qint64 to
   }
 }
 
-void UpdateNotice::showMessage(const QString& plain, NoticeLevel level, bool retry) {
+void UpdateNotice::showMessage(const QString& plain, NoticeLevel level, bool retry, const QList<UpdateAction>& actions) {
   m_progress->hide();
+  setActions(actions);
   for (QPushButton* b : {m_notes, m_install, m_skip, m_later, m_cancel}) {
     b->hide();
   }

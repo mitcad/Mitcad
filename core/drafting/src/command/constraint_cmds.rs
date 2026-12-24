@@ -81,7 +81,7 @@ fn part_of(value: &Value, cx: &Context<'_>, want: Want) -> Result<Option<Ref>, S
 
 /// What the group of a constraint added says: fully constrained or its
 /// degrees of freedom, as the sketch says them.
-fn standing(drafting: &Drafting, space: &SpaceId, of: &[Ref]) -> Option<String> {
+pub(super) fn standing(drafting: &Drafting, space: &SpaceId, of: &[Ref]) -> Option<String> {
     let seeds: Vec<_> = of.iter().map(|r| r.entity).collect();
     let status = constraint::status(drafting, space, Some(seeds.as_slice()));
     let group = status.first()?;

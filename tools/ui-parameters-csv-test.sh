@@ -4,7 +4,10 @@
 # The parameters as CSV (mitcad#666) in Edit Parameters, on the demo
 # block (60 x 40 x 20 mm: d1, d2, d3), with Qt's own file dialogs
 # (--no-native-dialogs):
-#   - Export...: Mitcad's table written to a file (header, d1's row).
+#   - Export..., Export All Parameters...: Mitcad's table written to a file
+#     (header, d1's row). The design has no user parameters, so Export User
+#     Parameters... is disabled (mitcad#6294; its export is in
+#     tools/ui-parameters-export-user-test.sh).
 #   - Import... of a parameter table of the .f3d application: the preview
 #     lists what is added, changed, renamed, refused and skipped (a forward
 #     reference, a unitless count with floor, degrees as °, a quoted
@@ -67,6 +70,9 @@ echo "--- Export"
 ui_mark
 ui_focus_dialog '^Parameters( |$)'
 ui_step "Export..."                      ui_click_logged "Parameters export"
+ui_expect_new "Parameters export menu: Export User Parameters... (disabled) | Export All Parameters..." \
+  "the menu, without user parameters to export"
+ui_step "Export All Parameters..."       ui_logged_menu_choose "Parameters export menu: " "Export All Parameters..."
 ui_step "type the path, Enter"           ui_type_path "Export Parameters to CSV" "$WORK/exported.csv"
 ui_expect_new "Exported parameters to $WORK/exported.csv: 3 parameter(s)" "exported"
 head -1 "$WORK/exported.csv" | grep -q '^name,kind,unit,expression,value,comment,favorite,min,max,step,strict' ||

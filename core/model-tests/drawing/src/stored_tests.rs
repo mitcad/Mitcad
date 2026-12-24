@@ -221,6 +221,10 @@ fn sample() -> Drawing {
         inherit_breaks: false,
         thread_symbols: true,
         body_edges: Vec::new(),
+        sketches: Vec::new(),
+        hidden_marks: Vec::new(),
+        hidden_placements: Vec::new(),
+        model_space_number: None,
     };
     let projected = DrawingView {
         id: 2,
@@ -255,6 +259,10 @@ fn sample() -> Drawing {
         inherit_breaks: false,
         thread_symbols: true,
         body_edges: Vec::new(),
+        sketches: Vec::new(),
+        hidden_marks: Vec::new(),
+        hidden_placements: Vec::new(),
+        model_space_number: None,
     };
     let section = DrawingView {
         id: 3,
@@ -297,6 +305,10 @@ fn sample() -> Drawing {
         inherit_breaks: false,
         thread_symbols: true,
         body_edges: Vec::new(),
+        sketches: Vec::new(),
+        hidden_marks: Vec::new(),
+        hidden_placements: Vec::new(),
+        model_space_number: None,
     };
     let detail = DrawingView {
         id: 4,
@@ -333,6 +345,10 @@ fn sample() -> Drawing {
         inherit_breaks: false,
         thread_symbols: true,
         body_edges: Vec::new(),
+        sketches: Vec::new(),
+        hidden_marks: Vec::new(),
+        hidden_placements: Vec::new(),
+        model_space_number: None,
     };
     let mut sheet = DrawingSheet::new("Sheet1");
     sheet.views = vec![base, projected, section, detail];

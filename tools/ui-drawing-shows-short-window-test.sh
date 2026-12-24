@@ -4,8 +4,9 @@
 # A base view's Shows leaves the view's other settings usable in a low
 # window (mitcad#2498, GitHub #703) through the real UI, on Plate (a 40 x 30
 # x 5 body) placed 20 times in a grid, Plate:1 to Plate:20, with a drawing
-# whose base view draws all of them, that mitcad-cli makes. In the Docked
-# and then the Floating layout:
+# whose base view draws all of them, that mitcad-cli makes. In the Floating
+# layout (the Docked one: tools/ui-drawing-shows-short-window-docked-test.sh,
+# twice a day, mitcad#6063):
 #   - The view selected, the window made 1358 x 720 (as reported): Shows is
 #     a heading folded over its list ("Shows: 20 of 20 bodies"); no field or
 #     label of the panel overlaps another, and each of the view's settings
@@ -29,6 +30,11 @@
 # Usage: tools/ui-drawing-shows-short-window-test.sh
 
 source "$(dirname "$0")/ui-test-lib.sh"
+
+# The layout this run checks: Floating, the default one. The Docked pass is
+# a test of its own, tools/ui-drawing-shows-short-window-docked-test.sh, which
+# runs this script with docked, twice a day (mitcad#6063).
+UI_LAYOUT_PASS=${UI_LAYOUT_PASS:-floating}
 
 CLI=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 WORK=$(mktemp -d "$HOME/mitcad-ui-drawing-shows-short-window.XXXXXX")
@@ -106,26 +112,78 @@ no_overlap() {
   [ "$line" = "Drawing panel overlaps: none" ] || ui_fail "$1: ${line#Drawing panel }"
 }
 
+# panel_page: the panel's page as it was logged last, in PAGE_HEIGHT,
+# PAGE_SIGHT (how much of it is in sight) and PAGE_SCROLLED.
+panel_page() {
+  local page
+  page=$(grep -E "^Drawing panel page height " "$UI_LOG" | tail -1)
+  [[ $page =~ height\ ([0-9]+),\ in\ sight\ ([0-9]+),\ scrolled\ ([0-9]+)$ ]] ||
+    ui_fail "the panel's page was not logged"
+  PAGE_HEIGHT=${BASH_REMATCH[1]} PAGE_SIGHT=${BASH_REMATCH[2]} PAGE_SCROLLED=${BASH_REMATCH[3]}
+}
+
+# wheel_page button what: one notch of the wheel (5 down, 4 up) over the
+# page's scroll bar, then the panel's places logged at the page's new place.
+# The page's line is waited for, not a fixed time: the panel logs its places
+# whole, the page's line among them, whenever the page scrolls.
+wheel_page() {
+  local bar from=$PAGE_SCROLLED i
+  bar=$(grep -E "^Drawing panel page bar at [0-9]+,[0-9]+$" "$UI_LOG" | tail -1)
+  [[ $bar =~ \ at\ ([0-9]+),([0-9]+)$ ]] || ui_fail "$2 is out of sight and the panel's page has no scroll bar"
+  xdotool mousemove $((X + BASH_REMATCH[1] * UI_SCALE)) $((Y + BASH_REMATCH[2] * UI_SCALE)) sleep 0.08 \
+    click "$1"
+  for i in $(seq 1 40); do
+    ui_sync
+    panel_page
+    [ "$PAGE_SCROLLED" != "$from" ] && return 0
+    ui_poll_pause "$i"
+  done
+  ui_fail "the wheel over the page's scroll bar did not scroll it from $from ($PAGE_SIGHT of $PAGE_HEIGHT px in sight)"
+}
+
 # reveal name: the field in sight on the panel's page: the wheel over the
 # page's scroll bar scrolls it down, or up once the page is at its end.
 reveal() {
-  local last page bar button=5 height inSight scrolled
+  local last button=5
+  panel_settled
   for _ in $(seq 1 40); do
-    panel_settled
     last=$(last_place "$1")
     [ -n "$last" ] || ui_fail "the panel logged no place of $1"
     [[ $last == *" out of sight" ]] || return 0
-    page=$(grep -E "^Drawing panel page height " "$UI_LOG" | tail -1)
-    [[ $page =~ height\ ([0-9]+),\ in\ sight\ ([0-9]+),\ scrolled\ ([0-9]+)$ ]] ||
-      ui_fail "the panel's page was not logged"
-    height=${BASH_REMATCH[1]} inSight=${BASH_REMATCH[2]} scrolled=${BASH_REMATCH[3]}
-    [ "$scrolled" -ge $((height - inSight)) ] && button=4
-    bar=$(grep -E "^Drawing panel page bar at [0-9]+,[0-9]+$" "$UI_LOG" | tail -1)
-    [[ $bar =~ \ at\ ([0-9]+),([0-9]+)$ ]] || ui_fail "$1 is out of sight and the panel's page has no scroll bar"
-    xdotool mousemove $((X + BASH_REMATCH[1] * UI_SCALE)) $((Y + BASH_REMATCH[2] * UI_SCALE)) sleep 0.08 \
-      click "$button"
+    panel_page
+    [ "$PAGE_SCROLLED" -ge $((PAGE_HEIGHT - PAGE_SIGHT)) ] && button=4
+    wheel_page "$button" "$1"
   done
   ui_fail "$1 did not come into sight on the panel's page"
+}
+
+# reveal_all why: every setting seen on the panel's page, in one pass over
+# it (mitcad#6063; setting by setting the wheel went over the page again and
+# again): at each place of the page no field or label overlaps another, and
+# the settings in sight there are ticked off. From the nearer end of the
+# page to the other one.
+reveal_all() {
+  local name last button=4 left=("${SETTINGS[@]}") hidden
+  panel_page
+  [ $((2 * PAGE_SCROLLED)) -gt $((PAGE_HEIGHT - PAGE_SIGHT)) ] && button=5
+  for _ in $(seq 1 40); do
+    no_overlap "$1, the page scrolled $PAGE_SCROLLED px"
+    hidden=()
+    for name in "${left[@]}"; do
+      last=$(last_place "$name")
+      [ -n "$last" ] || ui_fail "$1: the panel logged no place of $name"
+      [[ $last != *" out of sight" ]] || hidden+=("$name")
+    done
+    [ "${#hidden[@]}" -gt 0 ] || return 0
+    left=("${hidden[@]}")
+    if [ "$PAGE_SCROLLED" -ge $((PAGE_HEIGHT - PAGE_SIGHT)) ]; then
+      button=4
+    elif [ "$PAGE_SCROLLED" = 0 ]; then
+      button=5
+    fi
+    wheel_page "$button" "$1: ${left[0]}"
+  done
+  ui_fail "$1: ${left[*]} did not come into sight on the panel's page"
 }
 
 # row_in_sight row: the Shows list's row (its text) in sight: its heading
@@ -148,23 +206,17 @@ row_in_sight() {
 # it is in the room the panel has: the page scrolls only with the list at
 # its least.
 check_panel() {
-  local name page list height inSight
+  local list
   panel_settled
-  no_overlap "$1"
-  for name in "${SETTINGS[@]}"; do
-    reveal "$name"
-    no_overlap "$1, $name in sight"
-  done
+  reveal_all "$1"
   if [[ $(last_place drawingViewShows) != *" out of sight" ]] || [ "${2:-}" = open ]; then
-    page=$(grep -E "^Drawing panel page height " "$UI_LOG" | tail -1)
-    [[ $page =~ height\ ([0-9]+),\ in\ sight\ ([0-9]+), ]] || ui_fail "$1: the panel's page was not logged"
-    height=${BASH_REMATCH[1]} inSight=${BASH_REMATCH[2]}
+    panel_page
     list=$(grep -E "^Drawing view 1 Shows list height " "$UI_LOG" | tail -1)
     [[ $list =~ height\ ([0-9]+)\ \(at\ least\ ([0-9]+), ]] || ui_fail "$1: the list's height was not logged"
-    if [ "$height" -gt $((inSight + 4)) ] && [ "${BASH_REMATCH[1]}" -gt "${BASH_REMATCH[2]}" ]; then
-      ui_fail "$1: the page ($height px) is higher than its view ($inSight px) with the list above its least ($list)"
+    if [ "$PAGE_HEIGHT" -gt $((PAGE_SIGHT + 4)) ] && [ "${BASH_REMATCH[1]}" -gt "${BASH_REMATCH[2]}" ]; then
+      ui_fail "$1: the page ($PAGE_HEIGHT px) is higher than its view ($PAGE_SIGHT px) with the list above its least ($list)"
     fi
-    echo "ok   $1: the list within the room (${list#Drawing view 1 Shows }; page $height of $inSight px)"
+    echo "ok   $1: the list within the room (${list#Drawing view 1 Shows }; page $PAGE_HEIGHT of $PAGE_SIGHT px)"
   fi
   echo "ok   $1: no field overlaps another, each setting in sight or scrolled into it"
 }
@@ -309,11 +361,9 @@ low_window() {
 
 ui_start_display
 
-ui_start_app --open "$FILE" --no-native-dialogs
-low_window "Docked"
-
-ui_stop_app
-ui_start_app --chrome=floating --open "$FILE" --no-native-dialogs
-low_window "Floating"
+# The toolbar without labels in either layout, as the test was written.
+ui_icons_only
+ui_start_app "--chrome=$UI_LAYOUT_PASS" --open "$FILE" --no-native-dialogs
+low_window "${UI_LAYOUT_PASS^}"
 
 ui_finish "UI drawing Shows short window test"

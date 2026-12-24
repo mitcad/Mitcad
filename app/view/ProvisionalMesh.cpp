@@ -8,6 +8,7 @@
 #include <utility>
 #include <vector>
 
+#include <AIS_DisplayMode.hxx>
 #include <AIS_InteractiveContext.hxx>
 #include <AIS_InteractiveObject.hxx>
 #include <Aspect_PolygonOffsetMode.hxx>
@@ -131,8 +132,16 @@ void OcctViewer::setProvisional(const std::shared_ptr<const ProxyMesh>& mesh, co
     if (!had && !m_preview.IsNull()) {
       m_context->Erase(m_preview, false); // the exact tool waits until it is cleared
     }
-  } else if (had && !m_preview.IsNull()) {
-    m_context->Display(m_preview, m_previewMode, -1, false);
+    if (!had && !m_previewReach.IsNull()) {
+      m_context->Erase(m_previewReach, false); // and a cut's outline (mitcad#6251)
+    }
+  } else if (had) {
+    if (!m_preview.IsNull()) {
+      m_context->Display(m_preview, m_previewMode, -1, false);
+    }
+    if (!m_previewReach.IsNull()) {
+      m_context->Display(m_previewReach, AIS_WireFrame, -1, false);
+    }
   }
   sceneChanged();
 }

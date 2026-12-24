@@ -1,0 +1,184 @@
+// SPDX-License-Identifier: MIT
+//! Linked designs evaluated with the document's result store (mitcad#6131).
+//!
+//! Reading a linked design (`update_links` when a design opens,
+//! `update_link`, an insert, Edit in Place taken back, Choose Parts…)
+//! evaluates the design's timeline in a cache of its own. That cache
+//! ([`Document::linked_read`]) is made as opening the linked design alone
+//! makes its own: with the document's result store, so that the features
+//! whose results the store holds are not evaluated, and with what the
+//! design's file keeps of its edges (`DocState::found_edges`,
+//! `DocState::edge_places`), so that a result means the same whoever stored
+//! it. What a read evaluated is written to the store at once, by the rules
+//! of [`Document::persist_results`], under the linked file's name: the
+//! read's results are dropped after it, so no later save could write them.
+//! Without a store a read evaluates everything, as before.
+//!
+//! What the reads did is counted ([`LinkedWork`]) beside the document (a
+//! side cache): `update_links` answers it, since the recompute that follows
+//! it says nothing of it.
+//!
+//! A derived part's evaluation of its source
+//! (`features::derived_part::evaluate_source`) is not one of these reads:
+//! it is part of a feature's evaluation, which has the kernel and no store.
+
+use std::sync::{Mutex, MutexGuard};
+use std::time::{Duration, Instant};
+
+use super::components::file_label;
+use super::{DocState, Document, results_to_write};
+use crate::kernel::Kernel;
+use crate::monitor::Cancelled;
+use crate::recompute::{Cache, Recomputed, recompute};
+
+/// The least evaluation time of the results a read stores, unless
+/// [`Document::set_linked_min_time`] says otherwise: that of the
+/// application and `mitcad-cli` for a design's own results.
+const MIN_TIME: Duration = Duration::from_millis(100);
+
+/// What reading linked designs did (mitcad#6131).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct LinkedWork {
+    /// Evaluations of a linked design's timeline; one design may take more
+    /// than one (its bodies and its sketches, a mechanism tried at rest).
+    pub reads: usize,
+    /// Features whose results came from the result store, and features
+    /// evaluated.
+    pub restored: usize,
+    pub evaluated: usize,
+    /// Results written to the store, their bytes, and why others could not
+    /// be written.
+    pub stored: usize,
+    pub bytes: u64,
+    pub errors: Vec<String>,
+    /// How long restoring, evaluating and storing took.
+    pub time: Duration,
+}
+
+impl LinkedWork {
+    fn add(&mut self, other: Self) {
+        self.reads += other.reads;
+        self.restored += other.restored;
+        self.evaluated += other.evaluated;
+        self.stored += other.stored;
+        self.bytes += other.bytes;
+        self.errors.extend(other.errors);
+        self.time += other.time;
+    }
+}
+
+/// The document's side cache of its linked reads.
+struct LinkedResults(Mutex<Kept>);
+
+struct Kept {
+    min_time: Duration,
+    work: LinkedWork,
+}
+
+impl Default for LinkedResults {
+    fn default() -> Self {
+        Self(Mutex::new(Kept {
+            min_time: MIN_TIME,
+            work: LinkedWork::default(),
+        }))
+    }
+}
+
+impl LinkedResults {
+    fn kept(&self) -> MutexGuard<'_, Kept> {
+        match self.0.lock() {
+            Ok(kept) => kept,
+            Err(poisoned) => poisoned.into_inner(),
+        }
+    }
+}
+
+/// One linked design being read: the evaluations of its states share a
+/// cache.
+pub(super) struct LinkedRead<'a, K: Kernel> {
+    document: &'a Document<K>,
+    cache: Cache<K::Shape>,
+}
+
+impl<K: Kernel> LinkedRead<'_, K> {
+    /// The design `state` (the one read, or posed otherwise) evaluated up
+    /// to its marker, with what the store has, and what was evaluated
+    /// written there. A cancel (P7) stops it, between two writes too.
+    pub(super) fn recompute(
+        &mut self,
+        state: &DocState,
+    ) -> Result<Recomputed<K::Shape>, Cancelled> {
+        let document = self.document;
+        let monitor = document.monitor.as_ref();
+        let start = Instant::now();
+        let result = recompute(&document.kernel, state, &mut self.cache, monitor)?;
+        let mut work = LinkedWork {
+            reads: 1,
+            restored: result.restored.len(),
+            evaluated: result.evaluated.len(),
+            ..LinkedWork::default()
+        };
+        let results = document.side_cache::<LinkedResults>();
+        if let Some(store) = &self.cache.store {
+            let min_time = results.kept().min_time;
+            let stop = || monitor.is_some_and(|m| m.is_cancelled());
+            let written = results_to_write(
+                &document.kernel,
+                state,
+                &result,
+                store.clone(),
+                Some(min_time),
+                &stop,
+            )
+            .write_until(&stop);
+            if stop() {
+                return Err(Cancelled);
+            }
+            work.stored = written.results;
+            work.bytes = written.bytes;
+            work.errors = written.errors;
+        }
+        work.time = start.elapsed();
+        results.kept().work.add(work);
+        Ok(result)
+    }
+}
+
+impl<K: Kernel> Document<K> {
+    /// The linked design `source`, read from `file` (its path or name; the
+    /// results stored are marked with its file name), to be evaluated.
+    pub(super) fn linked_read(&self, source: &DocState, file: &str) -> LinkedRead<'_, K> {
+        let store = self
+            .cache
+            .store
+            .clone()
+            .map(|store| store.with_label(&file_label(file)));
+        LinkedRead {
+            document: self,
+            cache: Cache::for_design(source, store),
+        }
+    }
+
+    /// The linked design `source` read from `file`, evaluated once
+    /// ([`Document::linked_read`]).
+    pub(super) fn recompute_linked(
+        &self,
+        source: &DocState,
+        file: &str,
+    ) -> Result<Recomputed<K::Shape>, Cancelled> {
+        self.linked_read(source, file).recompute(source)
+    }
+
+    /// The results of linked designs written to the result store from now
+    /// on are those whose evaluation took at least `min_time`, or less with
+    /// shapes small for its time, as [`Document::persist_results`] takes it
+    /// for the design's own (100 ms unless set).
+    pub fn set_linked_min_time(&mut self, min_time: Duration) {
+        self.side_cache::<LinkedResults>().kept().min_time = min_time;
+    }
+
+    /// What the linked designs read since this was last asked took.
+    pub(super) fn take_linked_work(&self) -> LinkedWork {
+        std::mem::take(&mut self.side_cache::<LinkedResults>().kept().work)
+    }
+}

@@ -37,9 +37,11 @@ use std::time::{Duration, Instant, SystemTime};
 
 use serde::{Deserialize, Serialize};
 
+use crate::backtrace::{self, Place, Reader};
 use crate::crash;
 use crate::ctest;
 use crate::processor::{self, Processor};
+use crate::runner::GRACE;
 use crate::scratch::{self, Scratch};
 use crate::sys::{self, Exit, Spec, Usage};
 
@@ -124,6 +126,10 @@ pub struct Job {
     /// probe's, mitcad#4938).
     #[serde(default)]
     pub processor: bool,
+    /// The test's time limit, seconds: the runner gives the test up
+    /// `runner::GRACE` after it, so a crash's backtrace ends before that.
+    #[serde(default)]
+    pub timeout: Option<f64>,
 }
 
 impl Job {
@@ -144,6 +150,7 @@ impl Job {
             needs: Vec::new(),
             modified: Vec::new(),
             processor: false,
+            timeout: None,
         }
     }
 
@@ -451,6 +458,11 @@ fn watch_input() -> Arc<AtomicBool> {
 }
 
 fn run_job(job: &Job, ended: Arc<AtomicBool>) -> Answer {
+    // From here, before any wait: the runner counts from about now.
+    let deadline = job
+        .timeout
+        .and_then(|limit| Duration::try_from_secs_f64(limit + GRACE).ok())
+        .and_then(|limit| Instant::now().checked_add(limit.saturating_sub(backtrace::END_MARGIN)));
     match wait_visible(
         &job.needs,
         &job.modified,
@@ -548,12 +560,24 @@ fn run_job(job: &Job, ended: Arc<AtomicBool>) -> Answer {
         // the crashed process's folder: a ctest's own one too (mitcad#5782).
         let mut dirs = vec![job.cwd.clone(), scratch.path().to_owned()];
         dirs.extend(crash::working_dirs(&output));
+        // The check's own variables come with the test's, not with this
+        // process's session; gdb itself runs in this session's.
+        let reader = Reader::new(
+            Place::Node,
+            |name| {
+                let mut vars = spec.env.iter().rev();
+                vars.find(|(n, _)| n == name).map(|(_, v)| v.clone())
+            },
+            deadline,
+            &ended,
+        );
         crash::collect(
             tag,
             begun,
             &dirs,
             &crash::prefix_of(&spec.log),
             crash::names_a_crash(&output),
+            &reader,
         );
     }
     Answer {
@@ -863,6 +887,7 @@ mod tests {
             needs: vec![PathBuf::from("/work/tree/target/debug/deps/a-0123")],
             modified: vec![Some(1_764_660_000_123)],
             processor: false,
+            timeout: None,
         };
         let line = job.line();
         assert!(!line.contains('\n'), "{line}");
@@ -961,6 +986,7 @@ mod tests {
             needs: Vec::new(),
             modified: Vec::new(),
             processor: false,
+            timeout: None,
         };
         job.need(binary.clone());
         let seen = job.modified[0].expect("the binary's time");
@@ -1029,6 +1055,7 @@ mod tests {
             needs: vec![dir.join("gone")],
             modified: vec![None],
             processor: false,
+            timeout: None,
         };
         let waited = wait_visible(
             &job.needs,
@@ -1173,6 +1200,7 @@ mod tests {
             needs: Vec::new(),
             modified: Vec::new(),
             processor: false,
+            timeout: None,
         }
     }
 

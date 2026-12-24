@@ -1,0 +1,145 @@
+# SPDX-License-Identifier: MIT
+# Aerodynamics studies and Test Flight in the Simulate workspace (mitcad#6073,
+# mitcad#6077, app/COMMANDS.md "The Simulate workspace: Aerodynamics"), the
+# input script of tools/ui-simulate-aerodynamics-test.sh,
+# tools/ui-windows-simulate-aerodynamics-test.ps1 and
+# tools/ui-macos-simulate-aerodynamics-test.sh, run in the Floating and the
+# Docked layout on tools/ui-scripts/simulate-aerodynamics.json (a glider with
+# its aerodynamics study), in a 1024 x 768 window:
+#
+#   1. the Aerodynamics tab with its groups; the Browser's rows of the
+#      aircraft: surfaces and control surfaces;
+#   2. Surfaces: what was read off the bodies, the sections drawn on the
+#      wing; Flight Conditions: another speed;
+#   3. Solve; Results: the colors by the lift left before the stall, the
+#      center of gravity and the neutral point marked; the angle of attack
+#      typed at its slider: the picture is another flight's; the Lift Band;
+#   4. Flight Modes: a motion as a moving picture, stopped with the panel;
+#   5. Test Flight: starts paused, plays and pauses with Space, touches the
+#      ground with the nose held down and says so, Reset, Escape.
+expect-ever 'View area' 30
+window-resize 1024 768
+wait-idle
+command view.fit
+wait-idle
+
+# 1. The tab and the Browser's rows.
+mark
+workspace SIMULATE
+wait-log '^Ribbon tab shown: SIMULATE_'
+wait-idle
+mark
+ribbon-tab SIMULATE_AERODYNAMICS
+wait-log '^Ribbon tab shown: SIMULATE_AERODYNAMICS$'
+wait-idle
+expect-ever '^Ribbon group SIMULATE_AERODYNAMICS/FLIGHT buttons: simulate[.]test_flight, simulate[.]flight_modes$' 30
+expect-ever '^Browser simulation: Aerodynamics1 [[]Wing wing, Tailplane tailplane, Fin fin, Elevator elevator, Ailerons aileron, Rudder rudder[]] ready' 30
+expect-command-enabled simulate.aircraft_controls true
+expect-command-enabled simulate.test_flight true
+expect-command-enabled simulate.aerodynamics_results false
+expect-command-tooltip simulate.aerodynamics_results '^Aerodynamics Results: solve the study first$'
+screenshot '${MITCAD_TEST_WORK}/simulate-aerodynamics-${MITCAD_TEST_LAYOUT}-tab.png'
+
+# 2. What was read, and the speed.
+mark
+command simulate.aircraft_surfaces
+wait-log '^Command Surfaces started'
+wait-log '^Aircraft surfaces panel: Aerodynamics1: Wing: span 16[0-9][0-9] mm, mean chord 1[0-9][0-9] mm, '
+wait-log '^Simulation scene: Aerodynamics1 0 arrows, [0-9]+ lines, 1 marks [[]Wing, 0 %: chord '
+screenshot '${MITCAD_TEST_WORK}/simulate-aerodynamics-${MITCAD_TEST_LAYOUT}-surfaces.png'
+key Escape
+wait-log '^Simulation scene: none$'
+wait-idle
+mark
+command simulate.aircraft_conditions
+wait-log '^Command Flight Conditions started'
+wait-log '^Aircraft conditions panel: Aerodynamics1: speed 8$'
+type-in '^Panel Flight Conditions input speed at ' '9'
+key Return
+wait-log '^Aircraft conditions of Aerodynamics1: .*"speed":9[,}]'
+wait-idle
+
+# 3. Solve, and the picture that follows the sliders.
+mark
+command simulate.solve
+wait-log '^Simulation solve Aerodynamics1 started$' 30
+wait-log '^Simulation solved Aerodynamics1: ' 60
+wait-idle
+expect-command-enabled simulate.aerodynamics_results true
+mark
+command simulate.aerodynamics_results
+wait-log '^Command Aerodynamics Results started'
+wait-log '^Simulation results panel: Aerodynamics1, solved$'
+wait-log '^Simulation legend: Lift Left Before the Stall: .* to .*; 9[.]0 m/s, angle of attack '
+wait-log '^Simulation scene: Aerodynamics1 0 arrows, [0-9]+ lines, [23] marks [[]Neutral point; Center of gravity'
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/simulate-aerodynamics-${MITCAD_TEST_LAYOUT}-results.png'
+mark
+type-in '^Panel Aerodynamics Results input angle at ' '5'
+wait-log '^Simulation legend: Lift Left Before the Stall: .*; 9[.]0 m/s, angle of attack 5[.]0.$'
+wait-idle
+mark
+click-logged '^Panel Aerodynamics Results input band at '
+wait-log '^Simulation legend: Lift Left Before the Stall: .*; Lines over the wing: lift per span$'
+wait-idle
+sleep 500
+screenshot '${MITCAD_TEST_WORK}/simulate-aerodynamics-${MITCAD_TEST_LAYOUT}-sliders.png'
+mark
+button '^OK$'
+wait-log '^Simulation results kept in the view: Aerodynamics1$'
+wait-idle
+mark
+command simulate.hide_results
+wait-log '^Simulation results shown: none$'
+wait-idle
+
+# 4. A flight mode as a moving picture.
+mark
+command simulate.flight_modes
+wait-log '^Command Flight Modes started'
+wait-log '^Flight modes panel: Aerodynamics1, [1-9] motion[(]s[)]$'
+wait-log '^Flight view on: watched, ground cells 2 m$'
+wait-log '^Flight view mirror images: 1$'
+wait-log '^Flight mode: [a-z_]+ of Aerodynamics1, '
+wait-log '^Panel Flight Modes note experimental:  [(]info: Experimental: check these results[)]$'
+screenshot '${MITCAD_TEST_WORK}/simulate-aerodynamics-${MITCAD_TEST_LAYOUT}-mode.png'
+key Escape
+wait-log '^Flight mode: stopped$'
+wait-idle
+
+# 5. Test Flight: 3 m over the ground, the nose held down until it touches.
+mark
+command simulate.test_flight
+wait-log '^Flight view on: flown, ground cells 2 m$'
+wait-log '^Flight view mirror images: 1$'
+wait-log '^Test flight ready: Aerodynamics1, height 3[.]0 m, speed 8[.]0 m/s$'
+# The warning that simulation is experimental.
+expect-widget-property testFlightExperimental visible true
+screenshot '${MITCAD_TEST_WORK}/simulate-aerodynamics-${MITCAD_TEST_LAYOUT}-flight.png'
+mark
+key Space
+wait-log '^Test flight playing$'
+mark
+key Space
+wait-log '^Test flight paused$'
+mark
+key Space
+wait-log '^Test flight playing$'
+key-down Up
+wait-log '^Test flight ended after [0-9.]+ s: ground at [0-9.]+ m/s$' 30
+key-up Up
+wait-log '^Test flight message: The aircraft hit the ground at [0-9]+ m/s[.]$'
+screenshot '${MITCAD_TEST_WORK}/simulate-aerodynamics-${MITCAD_TEST_LAYOUT}-ground.png'
+mark
+button '^Reset$' testFlightReset
+wait-log '^Test flight reset: Aerodynamics1, height 3[.]0 m, speed 8[.]0 m/s$'
+mark
+button '^Ground$' testFlightGround
+wait-log '^Test flight view: ground$'
+button '^Chase$' testFlightChase
+wait-log '^Test flight view: chase$'
+mark
+key Escape
+wait-log '^Test flight ended: Aerodynamics1 [(]closed[)]$'
+wait-idle
+expect-never 'TestDriver: FAIL|Test flight of Aerodynamics1 refused|Aircraft of Aerodynamics1 not read|Aircraft forces of Aerodynamics1 refused|Flight modes of Aerodynamics1 refused|Simulation solve [^ ]+ (refused|stopped)'

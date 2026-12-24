@@ -82,6 +82,7 @@ const Allowed kAllowed[] = {
     {"modelling", "\"Surface modelling\"", "a heading of core's API reference, quoted by its name in app/COMMANDS.md"},
     {"centre", "\"Corners and centre lines on drawing views\"",
      "a heading of core's API reference, quoted by its name in app/COMMANDS.md"},
+    {"licence", "MitCad Part Library Licence", "a licence's own name (mitcad#6093)"},
 };
 
 // Objective-C literals that read as text but are not the frontend's own

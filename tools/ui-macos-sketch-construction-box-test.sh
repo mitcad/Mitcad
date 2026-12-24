@@ -19,7 +19,7 @@ mkdir -p "$MITCAD_TEST_WORK"
 "$cli" run "$here/ui-scripts/sketch-construction-box.json" --save "$MITCAD_TEST_WORK/lines.mitcad" || exit 1
 sed "s/^ENTER_SKETCH$/dblclick-logged '^Timeline Sketch1 at '/" \
   "$here/ui-scripts/sketch-construction-box.mitcad-ui" > "$MITCAD_TEST_WORK/workflow.mitcad-ui"
-MITCAD_TEST_INPUT=$MITCAD_TEST_WORK/workflow.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$MITCAD_TEST_WORK/workflow.mitcad-ui \
   ui_run_app sketch-construction-box --ui=qt --no-recovery --no-mcp --open "$MITCAD_TEST_WORK/lines.mitcad"
 ui_expect_log '^TestDriver: done' 'the box converts the selection as X does and shows its state'
 ui_expect_no_log 'TestDriver: FAIL' 'no failed step'

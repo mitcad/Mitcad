@@ -6,7 +6,7 @@
 //! faces that do not overlap, which keep their order and stay whole.
 
 use super::P2;
-use super::shade_order::{Facet, check, visible};
+use super::shade_order::{Facet, check, nearest_at, visible};
 
 /// A facet whose corners lie at the depths `depth` gives.
 fn facet(points: [P2; 3], depth: impl Fn(P2) -> f64) -> Facet {
@@ -209,4 +209,25 @@ fn faces_in_one_plane_are_painted_once_each() {
     ));
     let painted = shows_nearest(&facets);
     assert_eq!(painted.len(), facets.len());
+}
+
+#[test]
+fn the_facet_nearest_the_eye_at_a_point_is_found() {
+    // A square at depth 1 and one before it at depth 2, overlapping from
+    // (5, 5) to (10, 10) (mitcad#6258: the body a right click means).
+    let mut facets = Vec::new();
+    facets.extend(quad(
+        [[5.0, 5.0], [15.0, 5.0], [15.0, 15.0], [5.0, 15.0]],
+        |_| 2.0,
+    ));
+    facets.extend(quad(
+        [[0.0, 0.0], [10.0, 0.0], [10.0, 10.0], [0.0, 10.0]],
+        |_| 1.0,
+    ));
+    let square = |at: P2| nearest_at(&facets, at).map(|i| i / 2);
+    assert_eq!(square([8.0, 7.0]), Some(0));
+    assert_eq!(square([3.0, 2.0]), Some(1));
+    assert_eq!(square([12.0, 13.0]), Some(0));
+    assert_eq!(square([12.0, 2.0]), None);
+    assert_eq!(nearest_at(&[], [0.0, 0.0]), None);
 }

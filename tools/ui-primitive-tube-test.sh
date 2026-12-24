@@ -21,7 +21,7 @@ root=$(cd "$here/.." && pwd)
 mkdir -p "$root/build"
 work=$(mktemp -d "$root/build/ui-primitive-tube.XXXXXX")
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
-export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=100 MITCAD_LOG_VOLUMES=1
+export MITCAD_TEST_WORK=$work MITCAD_LOG_VOLUMES=1
 export MITCAD_TEST_INPUT=$here/ui-scripts/primitive-tube.mitcad-ui
 ui_start_display
 ui_start_app --ui=qt --no-mcp

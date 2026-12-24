@@ -392,7 +392,15 @@ fn supplier_shops_and_links_follow_the_region() {
         json!({"cmd": "supplier_shops", "locale": "fi_FI"}),
     );
     assert_eq!(shops["default_region"], "FI", "{shops}");
-    assert_eq!(shops["regions"], json!([{"id": "FI", "name": "Finland"}]));
+    let regions = shops["regions"].as_array().unwrap();
+    for region in [
+        json!({"id": "FI", "name": "Finland"}),
+        json!({"id": "GB", "name": "United Kingdom"}),
+        json!({"id": "NL", "name": "Netherlands"}),
+        json!({"id": "US", "name": "United States"}),
+    ] {
+        assert!(regions.contains(&region), "{region}: {shops}");
+    }
     let wurth = shops["suppliers"]
         .as_array()
         .unwrap()
@@ -403,7 +411,7 @@ fn supplier_shops_and_links_follow_the_region() {
     let none = library_command(
         &cache,
         None,
-        json!({"cmd": "supplier_shops", "locale": "en_US"}),
+        json!({"cmd": "supplier_shops", "locale": "sv_SE"}),
     );
     assert_eq!(none["default_region"], "");
     assert_eq!(none.get("chosen"), None);
@@ -441,6 +449,27 @@ fn supplier_shops_and_links_follow_the_region() {
         json!({"cmd": "supplier_links", "region": "SE", "parts": parts}),
     );
     assert_eq!(elsewhere["parts"], parts);
+
+    // The same article in the shops of two other regions (mitcad#6167).
+    let screw = json!([{"supplier": "wurth", "part_number": "0084 6 20"}]);
+    for (region, url) in [
+        (
+            "GB",
+            "https://eshop.wurth.co.uk/product/00846%20%2020.sku/en/GB/GBP/",
+        ),
+        (
+            "NL",
+            "https://eshop.wurth.nl/-/00846%20%2020.sku/nl/NL/EUR/",
+        ),
+    ] {
+        let answer = library_command(
+            &cache,
+            None,
+            json!({"cmd": "supplier_links", "region": region, "parts": screw}),
+        );
+        assert_eq!(answer["parts"][0]["product_url"], url, "{answer}");
+        assert_eq!(answer["parts"][0]["shop"], "Würth eShop");
+    }
 
     // Parts list rows: each with its articles' links, once each.
     let rows = json!([
@@ -493,4 +522,98 @@ fn an_articles_region_is_a_region_code() {
         ),
         "{errors}"
     );
+}
+
+/// mitcad#6313: the libraries record no pack sizes. A manifest that has
+/// them, whatever they are, is read as one with any unknown field: without
+/// a problem, and written back without them.
+#[test]
+fn an_articles_pack_sizes_are_an_unknown_field() {
+    let mut tagged = tagged_manifest("test-screws");
+    let plain: Manifest = serde_json::from_value(tagged.clone()).unwrap();
+    let article = &mut tagged["components"][0]["rows"]["M6x8"]["supplier_parts"][0];
+    article["packs"] = json!({"Finland": [0]});
+    article["future_field"] = json!(1);
+    let manifest: Manifest = serde_json::from_value(tagged).unwrap();
+    assert_eq!(manifest.problems().errors, plain.problems().errors);
+    assert_eq!(manifest.problems().warnings, plain.problems().warnings);
+    assert_eq!(
+        serde_json::to_value(&manifest).unwrap(),
+        serde_json::to_value(&plain).unwrap()
+    );
+}
+
+/// mitcad#6166: the order list of rows given to the library command, of
+/// two designs, as the window's Project scope asks it.
+#[test]
+fn an_order_list_sums_the_rows_of_several_designs() {
+    let scratch = Scratch::new("library-rows-order");
+    let cache = LibraryCache::new(scratch.join("cache"));
+    let row = |design: &str, quantity: usize| {
+        json!({"design": design, "design_path": format!("{design}.mitcad"), "order_parts": [
+            {"name": "M6x20", "designation": "M6x20", "quantity": quantity, "owner": "C1",
+             "bom_structure": "Purchased", "supplier_parts": [
+                {"supplier": "wurth", "supplier_name": "Würth", "part_number": "0084 6 20"}]}]})
+    };
+    let answer = library_command(
+        &cache,
+        None,
+        json!({"cmd": "order_list", "region": "FI", "shops": ["wurth"],
+               "rows": [row("base", 4), row("lid", 3)]}),
+    );
+    assert_eq!(answer["supplier"]["name"], "Würth", "{answer}");
+    assert_eq!(answer["lines"].as_array().unwrap().len(), 1);
+    assert_eq!(answer["lines"][0]["shop_part_number"], "00846  20");
+    assert_eq!(answer["lines"][0]["pieces"], 7);
+    assert_eq!(answer["lines"][0]["parts"][1]["design"], "lid");
+}
+
+/// mitcad#6313: a supplier whose part numbers are packs, by the library
+/// command as the window asks it: 25 pieces wait for their packs, and packs
+/// typed for another number of pieces are not used.
+#[test]
+fn an_order_list_by_packs_waits_for_the_packs() {
+    let scratch = Scratch::new("library-rows-order-packs");
+    let cache = LibraryCache::new(scratch.join("cache"));
+    let ask = |packs: Value| {
+        library_command(
+            &cache,
+            None,
+            json!({"cmd": "order_list", "supplier": "acme", "pack_suppliers": ["acme"],
+                   "packs": packs, "rows": [{"order_parts": [
+                {"name": "Rivet", "designation": "Rivet", "quantity": 25,
+                 "bom_structure": "Purchased", "supplier_parts": [
+                    {"supplier": "acme", "supplier_name": "Acme", "part_number": "R-4"}]}]}]}),
+        )
+    };
+    for packs in [
+        json!([]),
+        json!([{"part_number": "R-4", "packs": 2, "pieces": 20}]),
+    ] {
+        let list = ask(packs);
+        assert_eq!(list["supplier"]["numbers_are_packs"], true, "{list}");
+        assert_eq!(list["lines"][0]["pieces"], 25);
+        assert_eq!(list["lines"][0]["packs"], Value::Null, "{list}");
+        assert_eq!(list["lines"][0]["unresolved"], true);
+        assert_eq!(list["totals"]["unresolved"], 1);
+    }
+    let list = ask(json!([{"part_number": "R-4", "packs": 3, "pieces": 25}]));
+    assert_eq!(list["lines"][0]["packs"], 3, "{list}");
+    assert_eq!(list["lines"][0]["unresolved"], false);
+    assert_eq!(list["totals"]["unresolved"], 0);
+    // The pack of the user's own part numbers, as the rows carry it
+    // (mitcad#6391).
+    let list = library_command(
+        &cache,
+        None,
+        json!({"cmd": "order_list", "supplier": "acme", "pack_suppliers": ["acme"],
+               "rows": [{"order_parts": [
+            {"name": "Rivet", "designation": "Rivet", "quantity": 25,
+             "bom_structure": "Purchased", "supplier_parts": [
+                {"supplier": "acme", "supplier_name": "Acme", "part_number": "R-4",
+                 "own": true, "pack": 10}]}]}]}),
+    );
+    assert_eq!(list["lines"][0]["pack"], 10, "{list}");
+    assert_eq!(list["lines"][0]["packs"], 3, "{list}");
+    assert_eq!(list["lines"][0]["unresolved"], false);
 }

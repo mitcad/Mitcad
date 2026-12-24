@@ -7,7 +7,7 @@ This is a chapter of the [MitCad user guide](../user-guide.md#contents).
 The Surface tab makes surface bodies. A surface body
 has faces but no volume. Later features fill, sew, trim and thicken
 surface bodies. [Patch, Stitch and Thicken](#patch-stitch-and-thicken)
-describes three of the group's features. This section describes the
+describes Patch, Stitch, Thicken and Flatten. This section describes the
 other features of the group. To make a solid of surfaces that overlap
 without trimming them first, use [Boundary Fill](#boundary-fill).
 
@@ -36,7 +36,7 @@ follow when the sketch changes. The extents of the four features are:
 | Surface Extrude | A distance one way, both ways, or two distances |
 | Surface Revolve | A full turn or an angle about a sketch line, an axis or a straight edge, a straight open edge of a surface too |
 | Surface Sweep | Along a path of sketch curves or edges, the open edges of a surface too |
-| Surface Loft | Through sections in order. Each section is a sketch curve with the curves joined to it, a profile, or a face of a body or a surface (its edges); a point can be the first or the last section. A 3D sketch's curves can be sections in any plane. Rails guide a loft of profiles or faces, and a loft of sketch curves or edges, closed sections such as two circles or open ones such as two edges; a rail can be curves of a 3D sketch. Each end has a Start Condition or an End Condition, as a [Loft](create-features.md#loft) has, Perpendicular to Face too |
+| Surface Loft | Through sections in order. Each section is a sketch curve with the curves joined to it, a profile, or a face of a body or a surface (its edges); a point can be the first or the last section. A 3D sketch's curves can be sections in any plane. Rails guide a loft of profiles or faces, and a loft of sketch curves or edges, closed sections such as two circles or open ones such as two edges; a rail can be curves of a 3D sketch. Each end has a Start Condition or an End Condition, as a [Loft](create-features.md#loft) has, Perpendicular to Face too. **Guide Type** None, Rails or Centerline, Matching Points, Tangent Sections and Section Sketches as a [Loft](create-features.md#loft) has |
 | Surface Helix | Revolutions and a pitch, revolutions and a height, or a height and a pitch about a sketch line, an axis or a straight edge (a straight open edge of a surface too), rising along it, with a growth ([Helix](create-features.md#helix)) |
 
 A sketch curve picked as a section brings the curves joined to it end to
@@ -162,9 +162,17 @@ continuation, meets only part of it, or crosses the surface itself.
 
 The open edges of a surface body are edges of one face only. You select
 them as other edges: click an open edge with no command, or in Patch,
-Ruled Surface, Extend, Blend Surface, Boundary Surface and Match Surface.
+Ruled Surface, Extend, Blend Surface, Boundary Surface, Match Surface and
+Measure.
 The pointer over an open edge highlights the edge, not the face beside
 it. A command that you start with open edges selected takes them.
+
+**Measure** takes one open edge per click, in **Selection 1** and in
+**Selection 2**, and shows its length, and the radius and diameter of a
+round one. Ctrl+click (Cmd+click on macOS) adds open edges to the
+total length of several edges. With no command, the selection card shows
+the length of the open edge that you select. You cannot make a parameter
+from an open edge or keep it as a dimension.
 
 Surface Sweep's **Path** and a Surface Loft's **Rail** take open edges
 too, one edge per click, with the other edges of the same body: the
@@ -367,7 +375,8 @@ A surface body is a body of faces without a volume. Examples are a
 surface loft, imported surfaces, and a face that you deleted without a
 healed gap. Three features of the Surface tab fill
 surface bodies, sew them together and make them solid: **Patch**,
-**Stitch** and **Thicken**. The model's commands and the `.solidcraft`
+**Stitch** and **Thicken**. A fourth one, **Flatten**, lays their faces
+flat for a paper template. The model's commands and the `.solidcraft`
 import also make these features. [Surface modeling](#surface-modeling)
 describes the other features of the group.
 
@@ -451,6 +460,43 @@ have their own continuity. Such a patch keeps its definition. But you cannot edi
 panel. To fill a loop of the edges of several surfaces without
 stitching them first, or with a continuity for each surface's edges that
 you can edit, use Boundary Surface with Type Fill a Loop.
+
+**Flatten** lays faces of a body flat in one plane, for a paper template
+or a paper model. It is on the Surface tab, in the Modify group, after
+Unstitch. The result is a new surface body with one flat face for each
+face you select. Every face keeps its own size: nothing is stretched, and
+nothing is added for a material's thickness. The body you select stays as
+it is, and the flat body follows it when you change the design.
+
+- **Faces/Body**: the flat, cylindrical and conical faces to lay flat, or
+  a body for all of its faces. The other faces are laid beside the first
+  one.
+- **Cut Edges**: the faces stay joined along the edges they share, and
+  the paper folds there. Select an edge here to cut the flat body open at
+  it. A closed shape needs cuts: a box without a lid lies flat as a cross
+  when its four upright edges are cut.
+- **Seam Point**: where a face that goes all the way round is cut open.
+  Select a vertex or another point on the face, or an edge such as a
+  cone's base edge. On an edge, **Seam Position** says how far along it
+  the seam is, from 0 at its start to 1 at its end. Without a Seam Point
+  the face opens at its own seam. A whole cone opens to one sector, whose
+  arc is as long as the base circle.
+- **Placement**: **Keep in Place** puts the flat body in the plane of the
+  first face. For a curved first face, it is the plane that touches the face
+  along the seam. **On XY Plane** puts the flat body on the XY plane, with
+  its lower left corner at the origin.
+
+A face that is curved two ways, such as a sphere's, cannot be laid flat,
+and Flatten refuses it. It also refuses faces that would lie over each
+other. The message says what is wrong, and the view shows the place. Add
+an edge there to Cut Edges, or make two Flatten features of fewer faces
+each.
+
+To cut or print the template, select a face of the flat body and choose
+**Export Face as DXF…** with Outline at *Body along the face*
+([Laser cutting](make.md#laser-cutting)). The file has the outline and the
+fold lines: on the layer `BEND_UP` the folds that go up towards you, on
+`BEND_DOWN` those that go down, seen from the outside of the faces.
 
 ### Midsurface
 
@@ -1661,7 +1707,10 @@ and click OK.
     triangles. Otherwise MitCad refuses it. The panel says that the mesh
     is open (it has holes: edges of one triangle only) or not manifold
     (edges of more than two triangles), with how many such edges it has.
-    Repair an open mesh in a mesh tool, or try a larger weld tolerance.
+    For an open mesh it names the next step: **Repair Mesh** with **Fill
+    Holes** closes holes up to its **Largest Hole** across, and the
+    repair then says how wide the widest hole it left open is. Or try a
+    larger weld tolerance.
     For a mesh that is not manifold, try a smaller weld tolerance: a
     large one can join parts of the surface that lie close together.
   - Some faults that STL files often have are repaired on the way:
@@ -1759,13 +1808,24 @@ example "Removed 48 triangles; filled 1 hole".
   another go, edges of more than two triangles are made ordinary, every
   triangle is turned to face the same way as its neighbors (out of a
   closed mesh), and with **Fill Holes** each hole up to **Largest Hole**
-  across (10 mm) is closed with new triangles. Where a surface turns over
+  across (10 mm) is closed with new triangles; a triangle standing alone
+  (none of its edges on another triangle) is then removed, as it encloses
+  nothing, and so is a flat closed piece with nothing inside. A mesh that
+  is closed stays closed, also where its walls are thinner than the **Weld
+  Tolerance**. Where a surface turns over
   onto its other side (a surface with one side only, which no solid can
   have), the triangles along that line are removed, so that the rest can
   face one way; turn on **Fill Holes** to close the gap they leave. The
   timeline says in words what was fixed, or that the mesh needed no
   repair. A warning that remains shows in the feature's tooltip in the
-  timeline and the browser.
+  timeline and the browser. It also says what was left open: how many
+  holes were larger than **Largest Hole** and how wide the widest of them
+  is (a **Largest Hole** of at least that closes them), holes too small to
+  fill at the **Weld Tolerance** (a smaller tolerance fills them), and how
+  many edges are still on one triangle only. A repaired mesh stays free of
+  edges shared by more than two triangles when **Convert Mesh** welds it
+  again at the same tolerance. If the conversion still refuses it, its
+  message says why: most often the holes left open.
 - **Decimate Mesh** makes a lighter copy: **Keep (%)** of the triangles
   (50 % by default), or as few as stay within a **Tolerance** of the
   mesh. The outline, the rims of holes and every edge sharper than the
@@ -1956,6 +2016,10 @@ inside radius, K-factor, allowance, and the start and end of its center line.
 A cut-out that splits a bend gives a row for each segment. The file uses
 millimeters and degrees. The rows come in the sheet's bend order, and the
 last column, *order*, is the bend's number in it.
+
+**Send to JLCCNC Sheet Metal…** in Sheet Parts › Modify packs the selected
+sheets with their Flat Patterns for an online quote ([Sending parts to a
+machining service](make.md#sending-parts-to-a-machining-service)).
 
 **Bend Order** in Sheet Parts › Modify numbers the bends of a sheet in the
 order a press brake makes them. Until you change it, the order is
@@ -2262,7 +2326,8 @@ fold before SheetFold1 in the timeline, or make SheetFold1 with a separate
 line on each arm. A Bend whose moving face an earlier bend also joins to
 the stationary face is refused the same way.
 
-To fold a flat blank from a DXF, insert the drawing's outline and holes
+To fold a flat blank from a DXF, **Insert Sheet Parts…** does it in one go
+(see [Insert Sheet Parts](#insert-sheet-parts) below). By hand, insert the drawing's outline and holes
 into one sketch and its bend lines into another (Insert DXF with only those
 layers), make a Face of the outline, and Fold along each bend line. A bend
 line usually ends on a relief notch, and the next wall of the blank may lie
@@ -2409,6 +2474,20 @@ Flip keeps the right side. A sketch's profile is not a plane: clicked
 for the Plane, the status bar says so. To cut along a profile's outline,
 use the Type Profiles or Straight, or an Extrude cut, whose walls are
 square to the sheet (below).
+
+To cut a bent sheet from a sketch that is parallel to none of its faces, set
+Sheet Cut's **Type** to **Projected**. The **Profiles** of one sketch, on any
+plane, are projected straight along the sketch's normal onto the sheet and
+cut there square to the material, across every flat face and bend they meet.
+The sheet still unfolds, and the Flat Pattern shows the cutout with the bend
+allowance. **Projected Onto** sets which surface the projection meets:
+**Front**, the **Middle** of the thickness or the **Back**. On a slanted
+flange this moves the cutout along the flange. **Extent** and **Flip** set
+how far and which way the projection goes: Symmetric cuts both flanges of a
+channel from a sketch between them. When a profile's edge would run along
+the chosen surface instead of crossing it, for example on the outer face of
+a flange, Sheet Cut says so: move that edge a little, or pick another
+surface.
 
 Sheet Cut's **Type** **Straight** cuts the profiles straight along the
 sketch's normal, as an extrusion's cut, instead of square to the
@@ -3041,15 +3120,31 @@ divided at the tangent lines of its arcs, as on a sheet with flanges; you
 can select each one. **Unfold** lays a contour roll of its own flat: pick
 a front or back face of the roll as the **Fixed Face** and leave **Bends**
 empty. The roll is laid out whole, as its Flat Pattern lays it (its arcs
-opened at their developed lengths), where its blank starts. A contour roll
-is unfolded whole: MitCad refuses Bends on it and says so. When you edit
-that Unfold, its **Fixed Face** shows a front face of the roll, highlighted
-in the view; any front or back face of the roll stands for the same roll,
-so OK without a change keeps the Unfold as it was. **Refold** of
-that Unfold gives the roll back exactly as it was. Make cuts and other
-changes before the Unfold or after the Refold: MitCad refuses a Refold of
-a roll that was cut, extended, given a flange or moved while it lay flat,
-and says why. A contour roll joined to a sheet does not unfold yet.
+opened at their developed lengths), where its blank starts. To open only
+some of its arcs, pick them in **Bends** on the roll's faces: a face of a
+bent corner or an arc of the profile opens that arc, and a face of a
+straight part of the profile opens the roll's turn where you pick it on a
+turn (a roll about an axis turns everywhere; along a path, pick it on an
+arc of the path). The opened arcs lie straight at their developed lengths
+and the rest of the roll stays rolled, moving with them; the roll's start
+stays where it is. **Refold** rolls the arcs back: pick some of them in
+its **Bends**, or leave it empty to roll back all that Unfold opened. Cuts
+and holes in the roll go with it: where the roll keeps its shape they move
+with it as they are, and where an arc lies open they go through the
+straightened sheet as the Flat Pattern shows them. A cut you make while an
+arc lies open rolls back with it. Where the arcs you open or roll back
+bend a cut region another way (a bent corner of the profile along a bend
+of the path, or a part of the profile that moves nearer to or farther from
+that bend or the roll's axis), the cut keeps its place in the Flat Pattern
+and goes through the sheet at right angles to it as it lies then. When
+you edit an Unfold, its **Fixed Face** shows a front face of the roll,
+highlighted in the view; any front or back face of the roll stands for
+the same roll, so OK without a change keeps the Unfold as it was.
+**Refold** of the Unfold that laid the whole roll flat gives the roll
+back exactly as it was. Make cuts and other changes before that Unfold
+or after its Refold: MitCad refuses a Refold of a roll that was cut,
+extended, given a flange or moved while it lay flat, and says why. A
+contour roll joined to a sheet does not unfold yet.
 
 Contour Flange, Convert to Sheet Metal and Perforate keep the body a
 sheet. The sheet unfolds, refolds and has a Flat Pattern like any other
@@ -3101,7 +3196,67 @@ far. The feature's information says what was made, such as "8 bends of
 11.25° each". **Compare Sections** shows the desired and the formed
 inside sections as lines while the feature is selected on the timeline.
 Every bend is a bend of the sheet: the Flat Pattern, Bend Order, the bend
-table, a drawing's bend notes and the DXF list each one.
+table, a drawing's bend notes and the DXF list each one. A bend that ends
+inside the sheet keeps its bend relief: the relief moves to the first of
+the new bends, and nothing of the old one is left in the walls.
+
+#### Insert Sheet Parts
+
+**Insert Sheet Parts…** in the Create group of the Sheet Parts tab turns a
+2D drawing of flat parts into sheet parts. Use it for a laser's or a
+router's cut sheet, plywood panels or a steel blank with bend lines. It
+reads DXF, DWG and SVG files. Choose the file, and MitCad reads it into a
+source sketch. A panel then chooses which of its closed profiles become
+sheet parts:
+
+- **File** says how many curves and profiles were read. It also says how
+  many duplicate curves were removed and how many small gaps were closed.
+- **Plane** is the plane the drawing and its sheet parts lie on.
+- **Unit** shows only when the file names no unit. It sets what the
+  drawing's numbers mean.
+- **Layers** chooses a layer of the drawing. **Thickness**, **Material**
+  and **Layer of Bend Lines** below it set that layer. A number in the
+  layer's name gives its thickness at first: "PLY10" starts at 10 mm.
+  All sheet parts of a layer share one thickness parameter, so changing
+  it later in Parameters changes them all.
+- **Profiles** starts with the outermost outlines chosen, each with the
+  holes inside it. Click a profile in the view to add it or take it away,
+  as in Extrude. A click inside a hole picks the hole, not the profile
+  around it. **Add the Layer's Profiles** adds every outline of the
+  chosen layer with its holes, and **Clear Profiles** empties the list.
+- **Bend Lines** lists the lines along which a sheet part folds, one row
+  each. The lines of a layer of bend lines are listed already; **Add
+  Bend Line** adds a row, and a click on a line fills it. In each row,
+  **Fixed Side** says which side of that line stays, and **Angle** how
+  far it folds (90° at first). The blank stays as drawn, so the
+  folded size follows the Sheet Rules' bend allowance, not the drawing.
+  Only sheet metal and boards fold. Sheet parts cut by a laser (the
+  Laser Sheet process) are refused with bend lines; use **Kerf Bend** for
+  them.
+- **Gap Tolerance** closes gaps between curve ends up to this size, so
+  that their outlines close.
+- **Keep Layout** adds a cut sheet with the sheet parts where the drawing has
+  them. It also adds a nest that places the flat ones the same way, ready
+  for CAM, with one nest for each thickness. Folded sheet parts are on the
+  cut sheet as their blanks and not in a nest. MitCad says so after OK.
+- **Same Shapes as One Component** makes profiles of the same shape
+  occurrences of one component, also when they are turned or mirrored.
+
+An outline that does not close makes no sheet part. MitCad marks each of its
+loose ends in red and says why beside the mark, for example how far the
+nearest other end is. A larger Gap Tolerance may close it.
+
+OK makes each chosen profile a component in the drawing's place. Each
+component holds a sketch of the profile's outline and holes, the Sheet
+Rules with the layer's thickness, the material and a Face. A sheet part with
+bend lines is folded along each of them, and its Flat Pattern is the blank
+as drawn. A component is named by the text inside its outline in the
+drawing. Without a text, it is named by its layer and a number. The source
+sketch is kept, hidden. One Undo takes everything away, and Cancel leaves
+the design as it was.
+
+When a sheet part cannot be made this way, the manual route above still works:
+Insert DXF, Face and Fold.
 
 ### Mortise and Tenon
 

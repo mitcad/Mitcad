@@ -27,7 +27,7 @@ mkdir -p "$MITCAD_TEST_WORK"
   > "$UI_OUT/setup.log" 2>&1 || { cat "$UI_OUT/setup.log" >&2; exit 1; }
 sed -e 's/^key ctrl+y$/key ctrl+shift+z/' -e 's/^key Delete$/key Backspace/' \
   "$here/ui-scripts/parameters-undo-delete.mitcad-ui" > "$MITCAD_TEST_WORK/workflow.mitcad-ui"
-MITCAD_TEST_INPUT=$MITCAD_TEST_WORK/workflow.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$MITCAD_TEST_WORK/workflow.mitcad-ui \
   ui_run_app parameters-undo-delete --ui=qt --no-recovery --no-mcp \
   --open "$MITCAD_TEST_WORK/parameters-undo-delete.mitcad"
 ui_expect_log 'Parameters window: Undo by its key' 'Cmd+Z reaches the design from the table'

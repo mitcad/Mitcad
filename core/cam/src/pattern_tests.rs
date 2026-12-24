@@ -174,11 +174,14 @@ fn a_shifted_toolpath_moves_its_arcs_cycles_and_keeps_its_dwells() {
                 spindle_rpm: 3000.0,
                 feed: 200.0,
                 plunge_feed: 100.0,
+                ramp_feed: None,
             },
             dwell: 0.5,
             peck_reduction: 0.0,
             min_peck: 0.0,
             order: Default::default(),
+            tap: None,
+            bore: None,
         },
         &tool,
     )
@@ -279,6 +282,8 @@ fn a_link_keeps_the_drilling_cycles_and_dwells_on_their_moves() {
         peck: 0.0,
         feed: 500.0,
         dwell: 0.0,
+        pitch: 0.0,
+        rigid: false,
     });
     a.toolpath.dwells.push(crate::toolpath::Dwell {
         after: 1,

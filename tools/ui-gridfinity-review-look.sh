@@ -46,6 +46,9 @@
 #   edit-parameters       Edit Parameters' User Parameters tab of the
 #                         Baseplate: the groups and the parameters' new
 #                         fields
+#   edit-parameters-selected  the same with the parameter Depth's row
+#                         selected by a click, the table focused: the
+#                         selected row's band (mitcad#5852)
 #   edit-parameters-default  the User Parameters tab at the dialog's default
 #                         size, 1200 x 530 as it opens, before the look's
 #                         resize (mitcad#5896: the width the columns are
@@ -89,6 +92,11 @@
 # has no copies (mitcad#5612); the wide variants' Form Properties pictures
 # go there too.
 #
+# Each variant has a settings folder of its own (mitcad#6162): the
+# Parameters window reopens at the size it was closed at, after a restart
+# too (mitcad#6043), so with shared settings only the first variant's would
+# open at its default size.
+#
 # The thumbnails (mitcad#5577, mitcad#5612): the look has no render worker
 # for the library's studio pictures, so each design but the carry case is
 # opened once (tools/ui-scripts/gridfinity-review-thumbnail.mitcad-ui) and
@@ -106,9 +114,15 @@
 # balanced; does a first-time user see what to do; are the texts, the
 # fields' widths, the sections and the buttons as the conventions say; is
 # anything cut off in the narrow window; does the dark theme read well).
+# The run fails where a form's layout log has a label elided or a value
+# cut (mitcad#5610), in any window of any variant, and where a row of the
+# bin's form is stacked (its label above its control) on the wide Docked
+# Place Component or Edit Options card (mitcad#6341), but Preset on Edit
+# Options, whose longest choice has no room there (mitcad#6592).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh), a screen of 1920 x 1200.
 # Usage: tools/ui-gridfinity-review-look.sh <dir>
+# (REVIEW_VARIANTS="floating-narrow-light ..." takes only those variants.)
 set -uo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 export UI_SCREEN_WIDTH=${UI_SCREEN_WIDTH:-1920} UI_SCREEN_HEIGHT=${UI_SCREEN_HEIGHT:-1200}
@@ -117,6 +131,8 @@ export UI_SCREEN_WIDTH=${UI_SCREEN_WIDTH:-1920} UI_SCREEN_HEIGHT=${UI_SCREEN_HEI
 DIR=${1:?usage: tools/ui-gridfinity-review-look.sh <dir>}
 mkdir -p "$DIR"
 DIR=$(cd "$DIR" && pwd)
+# Without the design locks of a run stopped while its design was open (mitcad#6030).
+ui_clear_design_locks "$DIR"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 trap 'ui_cleanup' EXIT
 # The palettes of Qt's GTK platform theme: the generic one has no dark
@@ -132,7 +148,12 @@ author="MitCad developers"
 homepage=https://mitcad.org/
 CONF=$XDG_CONFIG_HOME/Mitcad/Mitcad.conf
 g() { git -C "$1" -c user.name=T -c user.email=t@example.invalid "${@:2}" > /dev/null; }
-export MITCAD_TEST_STEP_MS=100 MITCAD_TEST_WORK=$DIR REVIEW_SHOTS=$DIR
+# The driver's tick 20 ms (mitcad#5989): it takes one step a tick, and at
+# 100 ms the look's 18 starts of some 150 steps each spent about two
+# minutes of the check on the ticks alone; its steps wait for the states
+# they need (wait-log, wait-idle, the driver's settle after input), not
+# for the tick.
+export MITCAD_TEST_STEP_MS=20 MITCAD_TEST_WORK=$DIR REVIEW_SHOTS=$DIR
 mkdir -p "$DIR/same"
 
 # run_script <library|design|thumbnail> <layout> <file>: the app on the
@@ -168,6 +189,26 @@ command_width() {
   fi
 }
 
+# forget_parameters_window: Edit Parameters opens at its default place, size
+# and column widths at the next start. The window keeps them in the settings
+# (mitcad#6043), and the look's runs share one settings file: without this a
+# variant's edit-parameters-default picture had the size the variant before
+# it resized the window to (745 x 600 in place of 1200 px wide).
+forget_parameters_window() {
+  [ -f "$CONF" ] || return 0
+  sed -i -e '/^\[parameters\]/,/^\[/{/^geometry=/d;/^columnWidths=/d}' "$CONF"
+}
+
+# variant_settings: the settings folder of the variant's own
+# (REVIEW_VARIANT), which its starts share: nothing an earlier variant's
+# windows kept, such as the size Edit Parameters was resized to, reaches it
+# (mitcad#6162).
+variant_settings() {
+  export XDG_CONFIG_HOME=$UI_CONFIG/settings-$REVIEW_VARIANT
+  CONF=$XDG_CONFIG_HOME/Mitcad/Mitcad.conf
+  mkdir -p "$XDG_CONFIG_HOME"
+}
+
 # dialog_titles <log>: each dialog picture the log tells of, by its file's
 # name, with its window's title, added to <dir>/dialog-titles.txt.
 dialog_titles() {
@@ -193,6 +234,13 @@ set_aside_same() {
     echo "     ${window%%:*}-$REVIEW_VARIANT.png is the same as ${window#*:}-$REVIEW_VARIANT.png: set aside"
   done
 }
+
+# review_variant <layout-width-theme>: whether the look takes the variant's
+# pictures (and, for floating-wide-light and -dark, the loading tiles):
+# those REVIEW_VARIANTS lists (space-separated; the bundle checks' run of
+# tools/ui-gridfinity-review-pictures-test.sh, mitcad#5989), every one
+# without it.
+review_variant() { [ -z "${REVIEW_VARIANTS:-}" ] || [[ " $REVIEW_VARIANTS " == *" $1 "* ]]; }
 
 ui_start_display
 
@@ -263,6 +311,7 @@ for layout in floating docked; do
     # The Floating layout has no Command dock.
     [ "$layout" = docked ] || panel=""
     for theme in light dark; do
+      review_variant "$layout-$width-$theme" || continue
       export MITCAD_TEST_COLOR_SCHEME=$theme REVIEW_VARIANT=$layout-$width-$theme
       if [ "$width" = narrow ]; then
         export REVIEW_FORM_PROPERTIES=$DIR/form-properties-$REVIEW_VARIANT.png
@@ -272,6 +321,7 @@ for layout in floating docked; do
         export REVIEW_PARAMETERS_DEFAULT=$DIR/same/edit-parameters-default-$REVIEW_VARIANT.png
       fi
       echo "--- $REVIEW_VARIANT"
+      variant_settings
       command_width "$panel"
       run_script library "$layout" "$DIR/empty.mitcad"
       if [ "$layout" = docked ]; then
@@ -283,13 +333,14 @@ for layout in floating docked; do
       fi
       cp -f "$lib/gridfinity/gridfinity-baseplate.mitcad" "$DIR/baseplate.mitcad"
       command_width "$panel"
+      forget_parameters_window
       run_script design "$layout" "$DIR/baseplate.mitcad"
       windows=(insert-from-library insert-from-library-middle insert-from-library-lower placing-card
         placing-card-base placing-card-walls placing-card-interior edit-options-card edit-options-card-base
         edit-options-card-walls edit-options-card-interior configuration-panel edit-parameters
-        edit-parameters-form)
+        edit-parameters-selected edit-parameters-form)
       dialogs=(insert-from-library insert-from-library-middle insert-from-library-lower edit-parameters
-        edit-parameters-form)
+        edit-parameters-selected edit-parameters-form)
       if [ "$width" = narrow ]; then
         windows+=(form-properties edit-parameters-default)
         dialogs+=(form-properties edit-parameters-default)
@@ -311,6 +362,45 @@ for layout in floating docked; do
         grep -q "^$window-$REVIEW_VARIANT[.]png: " "$DIR/dialog-titles.txt" ||
           ui_fail "no title of the window in $window-$REVIEW_VARIANT.png"
       done
+      # The click on Depth changed the picture: a row is selected
+      # (mitcad#5852).
+      ! cmp -s "$DIR/edit-parameters-$REVIEW_VARIANT.png" "$DIR/edit-parameters-selected-$REVIEW_VARIANT.png" ||
+        ui_fail "$REVIEW_VARIANT: Edit Parameters shows no selected row"
+      # No form's label elided and no value cut (mitcad#5610), in the
+      # library's dialog and cards and in the design's panels.
+      if grep -E ' layout: [^ ]+ label (elided, value [a-z]+|[a-z]+, value cut)$' \
+        "$DIR/library-$REVIEW_VARIANT.log" "$DIR/design-$REVIEW_VARIANT.log"; then
+        ui_fail "$REVIEW_VARIANT: a form's label elided or value cut (the lines above)"
+      fi
+      # The wide Docked cards stack no row of the bin's form (mitcad#6341):
+      # each card's layout lines, from its command's start to the next's.
+      # One row may (mitcad#6592): Preset on Edit Options, its value whole.
+      # Its longest choice, "1x2x3 Half Grid Magnets", needs 177 px. Of the
+      # form's 418 px the reset, fx and help buttons take 92, the label
+      # column's gap 8 and the column at least 162 (the word "Compartments",
+      # 92, its 48 of indentation and 22 after it): 156 are left, so its
+      # label stands above it (docs/ui-reference/forms.md, A narrow form).
+      # Place Component has no fx buttons, 36 px more, and stacks no row.
+      if [ "$layout-$width" = docked-wide ]; then
+        for card in "Place Component" "Edit Options"; do
+          rows=$(awk -v start="Command $card started" \
+            '/^Command .* started$/ { on = ($0 == start) } on && / layout: [^ ]+ label /' \
+            "$DIR/library-$REVIEW_VARIANT.log")
+          grep -q ' layout: Dividers_X label ' <<< "$rows" ||
+            ui_fail "$REVIEW_VARIANT: no layout of the bin's form on the $card card (library-$REVIEW_VARIANT.log)"
+          stacked=$(grep ' label stacked' <<< "$rows")
+          but=""
+          if [ "$card" = "Edit Options" ] && grep -q ' layout: Preset label stacked, value whole$' <<< "$stacked"; then
+            stacked=$(grep -v ' layout: Preset label stacked, value whole$' <<< "$stacked")
+            but=" but Preset (its longest choice needs 177 px, 156 are left)"
+          fi
+          if [ -n "$stacked" ]; then
+            echo "$stacked"
+            ui_fail "$REVIEW_VARIANT: rows stacked on the wide $card card (the lines above)"
+          fi
+          echo "ok   the $card card stacks no row$but"
+        done
+      fi
       set_aside_same insert-from-library insert-from-library-middle insert-from-library-lower
       set_aside_same placing-card placing-card-base placing-card-walls placing-card-interior
       set_aside_same edit-options-card edit-options-card-base edit-options-card-walls edit-options-card-interior
@@ -330,8 +420,10 @@ done
 export REVIEW_MAIN_W=1800 REVIEW_MAIN_H=1100 REVIEW_DIALOG_W=1600 REVIEW_DIALOG_H=1000
 export MITCAD_TEST_HOLD_PICTURES=gridfinity-drawer
 for theme in light dark; do
+  review_variant "floating-wide-$theme" || continue
   export MITCAD_TEST_COLOR_SCHEME=$theme REVIEW_VARIANT=floating-wide-$theme
   echo "--- the tiles, $REVIEW_VARIANT"
+  variant_settings
   command_width
   run_script tiles floating "$DIR/empty.mitcad"
   [ -s "$DIR/insert-from-library-tiles-$REVIEW_VARIANT.png" ] ||

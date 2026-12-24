@@ -74,6 +74,7 @@
 #include "../projects/ProjectBrowserData.hpp"
 #include "../projects/ProjectsReadCache.hpp"
 #include "../projects/ProjectsTree.hpp"
+#include "../report/ReportCenter.hpp"
 #include "RemoteTask.hpp"
 #include "StartActivity.hpp"
 #include "StartAddCard.hpp"
@@ -652,6 +653,19 @@ protected:
       return;
     }
     QAbstractButton::mouseReleaseEvent(event);
+  }
+
+  // A double-click is one choice: its first click has opened the design (or
+  // pinned it), and the second press makes no second click. The second
+  // click came while the first one's open was still creating its window,
+  // before the design counted as open, so the design opened in two tabs
+  // (mitcad#5993, the Start page's double-click at the driver's default tick).
+  void mouseDoubleClickEvent(QMouseEvent* event) override {
+    if (event->button() == Qt::LeftButton) {
+      event->accept();
+      return;
+    }
+    QAbstractButton::mouseDoubleClickEvent(event);
   }
 
   void contextMenuEvent(QContextMenuEvent* event) override {
@@ -1481,7 +1495,7 @@ void StartPage::showPage() {
   m_groups->rebuild();
   // The view's own controls (the home button, the cube's arrows, the
   // version) raise themselves when the view changes: the page goes back
-  // above them, as a drawing does.
+  // above them at once (eventFilter).
   for (QWidget* overlay : m_viewer->findChildren<QWidget*>(Qt::FindDirectChildrenOnly)) {
     if (overlay != this) {
       overlay->installEventFilter(this);
@@ -2056,10 +2070,10 @@ void StartPage::markRows() {
 }
 
 void StartPage::loadProjects() {
-  // Nothing read by this page yet: the projects as earlier reads of this
-  // run found them (the Projects panel's, the project picker's, another
-  // window's, mitcad#5090), shown at once and read again behind them
-  // (mitcad#5750).
+  // Nothing read by this page yet: the projects as earlier reads found them
+  // (the Projects panel's, the project picker's, another window's,
+  // mitcad#5090; the last run's, mitcad#6128), shown at once and read again
+  // behind them (mitcad#5750).
   if (!m_projectsRead && !m_shownEarlier) {
     m_shownEarlier = true;
     const ProjectsSettings settings = ProjectsSettings::load();
@@ -2183,6 +2197,9 @@ void StartPage::readAll() {
     task->deleteLater();
     m_reading = nullptr;
     qInfo().noquote() << QStringLiteral("Start page projects: all read in %1 ms").arg(ms);
+    // Where the time goes (mitcad#6128): each project's, and what of it was
+    // read anew.
+    qInfo().noquote() << QStringLiteral("Start page projects: read times: %1").arg(readTimesText(answer));
     projectsRead(answer, true, serial);
     if (m_readAgain) {
       loadProjects();
@@ -2416,6 +2433,12 @@ void StartPage::showCardMenu(const start::Card& card, const QPoint& global) {
   QAction* open = menu.addAction(tr("Open"));
   open->setEnabled(!card.missing);
   QAction* pin = menu.addAction(card.pinned ? tr("Unpin") : tr("Pin"));
+  // The folder that holds the design, as the Projects panel's Show in
+  // Folder opens it (mitcad#5998); off when the file is not on this
+  // computer.
+  const QString folder = start::designFolder(card);
+  QAction* show = menu.addAction(tr("Show in Folder"));
+  show->setEnabled(!folder.isEmpty());
   // A project's design is not on the list to remove it from.
   QAction* remove = card.inProject ? nullptr : menu.addAction(tr("Remove from List"));
   // A Local or git project's design is renamed and deleted as in the
@@ -2434,9 +2457,11 @@ void StartPage::showCardMenu(const start::Card& card, const QPoint& global) {
       tags = menu.addAction(tr("Tags…"));
     }
   }
+  // An entry that is off is logged with " (off)", as the Start tab's
+  // project menus log theirs.
   QStringList entries;
   for (const QAction* entry : menu.actions()) {
-    entries << entry->text();
+    entries << entry->text() + (entry->isEnabled() ? QString() : QStringLiteral(" (off)"));
   }
   qInfo().noquote() << QStringLiteral("Context menu: %1").arg(entries.join(QStringLiteral(" | ")));
   QAction* chosen = execMenu(&menu, global);
@@ -2447,6 +2472,9 @@ void StartPage::showCardMenu(const start::Card& card, const QPoint& global) {
     choose(QStringLiteral("open %1").arg(card.name), [this, path = card.path] { m_host.open(path); });
   } else if (chosen == pin) {
     togglePin(card);
+  } else if (chosen == show) {
+    qInfo().noquote() << QStringLiteral("Start page: show in folder %1").arg(card.key);
+    openExternalUrl(QUrl::fromLocalFile(folder));
   } else if (chosen == remove) {
     removeDesign(card);
   } else if (chosen == tags) {
@@ -3501,6 +3529,19 @@ void StartPage::closeAddCard() {
   rebuildList();
 }
 
+bool StartPage::addCardAvailable(const QString& groupKey) const {
+  const CloudSpaces* cloud = m_host.spaces ? m_host.spaces() : nullptr;
+  const QVector<spaces::Group> groups = cloud != nullptr ? cloud->groups() : spaces::groups(false, QString(), {});
+  return std::any_of(groups.cbegin(), groups.cend(),
+                     [&groupKey](const spaces::Group& group) { return group.key == groupKey; }) ||
+         (groupKey != QLatin1String("projects") && cloud != nullptr && cloud->available() && !cloud->loaded());
+}
+
+bool StartPage::cardFormAvailable() const {
+  const CloudSpaces* cloud = m_host.spaces ? m_host.spaces() : nullptr;
+  return cloud != nullptr && cloud->available();
+}
+
 bool StartPage::showAddCard(const QString& groupKey) {
   CloudSpaces* cloud = m_host.spaces ? m_host.spaces() : nullptr;
   const QVector<spaces::Group> groups = cloud != nullptr ? cloud->groups() : spaces::groups(false, QString(), {});
@@ -3753,8 +3794,10 @@ void StartPage::fillCommunity() {
   logPlaces();
 }
 
+bool StartPage::communityAvailable() const { return m_communityRow != nullptr && !m_communityRow->isHidden(); }
+
 bool StartPage::browseCommunity(const QString& from) {
-  if (m_communityRow == nullptr || m_communityRow->isHidden()) {
+  if (!communityAvailable()) {
     return false;
   }
   qInfo().noquote() << QStringLiteral("Start page community: browse from %1").arg(from);
@@ -3983,14 +4026,15 @@ bool StartPage::eventFilter(QObject* watched, QEvent* event) {
   if (watched == m_viewer && event->type() == QEvent::Resize && !isHidden()) {
     place();
   }
-  // Another of the view's children came above the page: back under it,
-  // once that raise is done.
-  if (watched != m_viewer && event->type() == QEvent::ZOrderChange && isVisible()) {
-    QTimer::singleShot(0, this, [this] {
-      if (isVisible()) {
-        raise();
-      }
-    });
+  // Another of the view's children came above the page: back under it at
+  // once. Qt sends the event when that raise is done and paints nothing in
+  // between; from a queued call the page came back only after the frames
+  // painted before it, and a window resized by dragging showed the cube's
+  // buttons over the page (mitcad#6376). Also before the window shows (the
+  // Start tab at launch), for its first frame. The page's own raise sends
+  // no event here: it does not watch itself.
+  if (watched != m_viewer && event->type() == QEvent::ZOrderChange && !isHidden()) {
+    raise();
   }
   return QWidget::eventFilter(watched, event);
 }

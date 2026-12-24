@@ -28,7 +28,7 @@ mkdir -p "$UI_OUT/files"
   cat "$UI_OUT/setup.log" >&2
   exit 1
 }
-MITCAD_TEST_WORK=$UI_OUT/files MITCAD_TEST_STEP_MS=100 MITCAD_TEST_INPUT=$here/ui-scripts/sketch3d-relations.mitcad-ui \
+MITCAD_TEST_WORK=$UI_OUT/files MITCAD_TEST_INPUT=$here/ui-scripts/sketch3d-relations.mitcad-ui \
   ui_run_app sketch3d-relations --ui=qt --no-recovery --no-mcp --open "$UI_OUT/files/sketch3d-relations.mitcad"
 ui_expect_log '3D sketch edit parallel: done' 'Parallel of two lines in space was applied'
 ui_expect_log '3D sketch edit perpendicular: done' 'Perpendicular of two lines was applied'

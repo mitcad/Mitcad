@@ -54,7 +54,10 @@ function(_mitcad_links_library target library out)
     endif()
     get_property(imported TARGET "${item}" PROPERTY IMPORTED)
     get_property(type TARGET "${item}" PROPERTY TYPE)
-    if(NOT imported AND NOT type STREQUAL "INTERFACE_LIBRARY")
+    # What a shared library linked into itself (the shared core of
+    # cmake/SharedCore.cmake) is not linked again by the programs over it.
+    if(NOT imported AND NOT type STREQUAL "INTERFACE_LIBRARY"
+       AND (item STREQUAL target OR NOT type STREQUAL "SHARED_LIBRARY"))
       get_property(links TARGET "${item}" PROPERTY LINK_LIBRARIES)
       list(APPEND queue ${links})
     endif()

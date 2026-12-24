@@ -22,6 +22,8 @@ mitcad-ifc = { path = "../ifc" }
 mitcad-import-ifc = { path = "../import-ifc" }
 # The import's progress and the default geometric tolerance.
 mitcad-import-base = { path = "../import-base" }
+# Faces cut into triangles within their loops (mitcad#6466).
+mitcad-geom2d = { path = "../geom2d" }
 # Vector helpers on [f64; 3].
 mitcad-vec3 = { path = "../vec3" }
 serde.workspace = true

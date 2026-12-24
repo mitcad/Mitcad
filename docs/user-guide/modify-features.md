@@ -113,7 +113,10 @@ or Z axis they are drawn around, through its Pivot, also
 after an earlier turn: drag the red ring after a turn about Z and the
 part turns about the X axis you see. The X, Y and Z Angle fields then
 show the new position (turned about X, then Y, then Z), so a drag of
-one ring can change more than one angle. A typed angle turns as before.
+one ring can change more than one angle, or only another one: with a Z
+Angle of -90° the green ring changes the X Angle. The angles change
+steadily while you drag, and the one that goes round with the ring reads
+on past 180°. A typed angle turns as before.
 This is the same in Move/Copy, Pose Component and Move Face.
 
 To move a placed component, set **Move Object** to **Components** and
@@ -342,6 +345,15 @@ A flat face moved out past the top of a ball beside it fails with a
 message saying so: the ball's face cannot be extended that far to meet it
 (a ball 50 mm across cut flat 15 mm above its center: its flat can move
 out up to 10 mm).
+
+A block standing on a curved face may have its end moved or offset past
+the edge where that curved face runs smoothly into a flat face. Move Face
+and Offset Face then trim the block by the body: its sides run down until
+they meet the curved face and, past that edge, the flat face, so the
+block stands on the flat face there instead of following the curved
+surface on. Where nothing of the body lies below the moved end (moved off
+the body's edge), Move Face and Offset Face fail with a message saying so.
+Moves that keep the end over the curved face work as before.
 
 Moving such a face into the material shortens the feature it ends. When
 it passes into the faces the feature stands on, the feature ends there.
@@ -575,6 +587,12 @@ runs on along the edge past its ends, between the two faces as they go
 on, and the tooth's sides cut it. Most of the facet goes under the
 rounding, and only a sliver of it is left at the tip.
 
+An edge can also end in a point where an earlier fillet takes its place,
+for example the edge of a slot's ceiling beside a wall whose corner at the
+slot's end is rounded already. The rounding then rolls on past that point,
+at the size you typed, until the earlier fillet is as wide as it is, and
+the earlier fillet cuts it off there.
+
 The face beyond the narrow face can itself be too curved for the
 rounding to touch, for example an earlier rounding of the same radius on
 the narrow face's other edge (a tip narrower than the two roundings
@@ -598,6 +616,16 @@ rounding ends there; the wall the boss stands on (or the pocket is cut
 into) cuts off what the rounding adds or removes past the narrow face's
 ends. This holds for inside and outside edges whose face across is flat
 or cylindrical.
+
+A face beside the edge that is no wider than 0.01 mm anywhere is not a
+real part of the design. Such a sliver can remain when one body is joined
+to another whose outline almost matches it, for example a few
+micrometres of a tube's flat end left between the end's rim and a
+joined cylinder or sphere. If the rounding or bevel cannot be built with
+the sliver there, Fillet and Chamfer close the sliver up first: its sides
+become one edge, within the same 0.01 mm the import allows. The edge you
+picked beside it then runs between the faces on either side of the
+sliver, and the rounding or bevel is built along that edge.
 
 When one fillet rounds both edges of a face, one an inside edge and the
 other an outside edge, and each rounding alone is exactly as wide as the
@@ -689,6 +717,16 @@ above); where that is not so, the fillet fails, saying how wide the face
 is and the largest radius that fits (1 mm on a plate 2 mm thick), the
 edges highlighted while the pointer is over the message.
 
+When the sides are rounded one after the other, round the top and bottom
+edges of one side of a 2 mm plate with 2 mm, then those of the next side
+with 2 mm and Tangent Chain off: only the straight edges are rounded,
+and each rounding ends against the first one, leaving a crease at the
+corner. With Tangent Chain on, each edge's chain runs on into the curved
+edge it shares with the first rounding, and the two new roundings meet
+in the plate's middle along the whole chain, at the corner as two pieces
+of a ball of 2 mm meeting in a quarter circle in the plate's middle, with
+no crease between the sides.
+
 A fillet never returns a body that is left open, nor one whose roundings
 meeting on a narrow face's middle line would not meet cleanly: the fillet then fails in
 words, with the largest radius that fits where a narrow face is the
@@ -702,7 +740,12 @@ side are between half and the full thickness: the rounding of the edge
 selected first is whole, and the other one rolls on the line where the
 first touches the face. Editing such a fillet of your own gives it the
 middle line; the fillets of imported designs keep the shape of the bodies
-stored in the file. In other cases the geometry kernel can build such
+stored in the file. A fillet whose edges would end away from the points
+where they meet fails in words, whichever shape it keeps, also where no
+face is narrow: a saved fillet that built so in an earlier version now
+fails, and editing it gives it the middle line. A fillet of an imported
+design keeps such a result as the file's bodies have it, and its
+information says so. In other cases the geometry kernel can build such
 roundings only sometimes. When it cannot, the error says, with the face
 and the two edges highlighted, how far each rounding reaches into the
 face and how wide the face is,
@@ -1185,7 +1228,10 @@ rounding closes up at this wall thickness, which is not less than its
 radius; the inside of the wall meets in an edge there" (a cup's 2 mm
 bottom rounding under a 2 mm wall). Make the wall thinner than the
 rounding to keep a rounded inside. If the wall still comes out
-thinner than given somewhere, the warning says where and how thin. Where
+thinner than given somewhere, the warning says where and how thin. "The
+wall could not be measured beside a face; it may not be as thick as given
+there" means that the wall is built, but its thickness beside the marked
+face could not be worked out: check it there with Measure. Where
 the body is exactly one wall thick down to an open face (a plate 3 mm
 thick with its bottom open, shelled 3 mm inside), that part is the wall
 itself: it stays solid without a warning. If
@@ -1411,6 +1457,15 @@ keep their names, so later features (a Fillet, a Circular Pattern) still
 find them when the design is recomputed. Edit the wrap from its timeline
 cell.
 
+When a body cannot be bent, the message says which step failed: a face
+or an edge whose bent shape could not be fitted closely enough, an edge
+that could not be laid onto its bent face, faces that could not be
+rebuilt on their bent surfaces, or bent faces that do not make a valid
+body. The face or edge it is about is highlighted while the pointer is
+over the message. A body made by an earlier wrap, such as a ring of
+wrapped tiles joined with **Combine**, can be wrapped again round another
+axis.
+
 ### Kerf Cuts
 
 **Kerf Cuts** cuts a row of parallel kerfs into a flat board, so that the
@@ -1600,8 +1655,8 @@ existed keeps making plain bodies until you turn it on.
 
 Draft has a **Type**. **Fixed Plane**, the default, tilts the faces you
 select about where they meet a plane (or about their fixed edges), with
-the inputs Plane, Faces, Pull Direction, Fixed Edges, Draft Sides, Angle,
-Flip Pull Direction and Tangent Chain.
+the inputs Plane, Faces, Pull Direction, Fixed Edges, Draft Sides, Move
+Parting Line, Angle, Flip Pull Direction and Tangent Chain.
 
 **Parting Line** drafts faces from edges of the body: the parting line of
 a molded part, which may be curved and need not lie in one plane. To make
@@ -1658,6 +1713,33 @@ side of it, Draft says so too and asks you to pick the face in Faces.
 A parting-line draft from an imported design opens in the Parting Line
 type and can be edited there; a draft imported with its own fixed edges
 opens in Fixed Plane, which shows them.
+
+### Draft: Move Parting Line
+
+A draft about a plane normally keeps the faces' size where they meet the
+plane and narrows them away from it, so a molded part's outside gets
+smaller at its ends. Turn on **Move Parting Line** (Fixed Plane, after
+Draft Sides; off by default) to keep the outside size instead: the faces
+keep their size at their far ends and lean out towards the plane, so the
+part gets thicker towards the plane.
+
+- **One Side**: the faces turn about their far end along the pull
+  direction.
+- **Two Sides** and **Symmetric**: each side turns about its own far end,
+  by Angle and Angle 2. Where the two sides grow by different amounts
+  (the plane is not in the middle, or the angles differ), they meet at the
+  plane with a small step face lying in the plane.
+
+The far end is measured over all the faces you draft on that side
+together, so the faces of one side stay flush where they meet. For
+example, the sides of an 88 x 88 mm plate drafted 3 degrees about the
+plane through its middle, Symmetric, stay 88 mm apart at the ends and are
+about 92.6 mm apart at the plane.
+
+The check box is hidden while Fixed Edges holds edges (each face then
+turns about its own edge) and in the Parting Line type. It is saved with
+the draft and shown again when you edit it; patterns and mirrors of the
+draft keep it.
 
 ### Tangent Chain
 
@@ -1816,7 +1898,13 @@ work in, and **Affected components** lists that component's bodies.
 Extrudes and revolves saved with such a sketch in earlier versions cut
 as well when you edit them and change them to **Cut**.
 
-The preview obeys the checked targets. Exclusions stay when you change
+The preview obeys the checked targets. The material that the cut
+removes shows in see-through red, and only in the bodies that it cuts. A
+dashed outline shows how far the whole tool reaches, also through
+components and bodies that you left out. The same holds for **Hole**, for
+**Combine** with **Operation: Cut** and for the other commands that cut.
+
+Exclusions stay when you change
 the distance, the start, the direction or the profile. They also stay
 for targets that are temporarily outside the cut. While MitCad picks the
 targets automatically, it checks new eligible targets that the tool
@@ -1844,7 +1932,9 @@ component through joints starts unchecked, so that a hole for a shaft
 does not cut the part that turns on it. Its row says why, under its
 name. Check it to cut it as well: MitCad then cuts exactly the checked
 components, and new components that the cut reaches are no longer
-checked automatically. Older
+checked automatically. While you edit a linked design in place, the
+assembly around it is listed unchecked, with the reason under its name:
+the cut changes only the design. Older
 cuts keep their **Local Bodies** scope when you edit them. When you open
 an existing cut, MitCad does not add other component targets.
 
@@ -1904,7 +1994,10 @@ has a group titled by what it is, for example *Selection 1: cylindrical
 face*, with its *Diameter*, *Radius*, *Area*, *Total boundary length*,
 *Length*, *Volume*, *X*, *Y*, *Z*, *Axis through* and *Axis direction* as
 they apply. A full circle's length is its *Circumference*; an arc's is its
-*Arc length*, with the *Chord length* straight between its ends. A body
+*Arc length*, with the *Chord length* straight between its ends. The rim
+of a hole through a ball or a slanted face is not a circle; it shows the
+hole's *Cylinder diameter* and *Cylinder radius* with its own *Length*.
+Where two holes cross, the rim between them shows its *Length* only. A body
 shows its *Volume* and *Surface area*. A face's *Total boundary length*
 adds its outer boundary and the boundaries of all its holes; a face with
 holes, planar or curved, also shows them apart right under it: *Outer*,
@@ -1970,8 +2063,13 @@ the design, use *Dimension* on a Make tab ([Annotate](make.md#annotate)).
 features use by name. Right-click a value in the panel (a *Length* or
 *Total length*, an *Area* or *Total area*, a *Volume*, a *Diameter* or
 *Radius*, a *Distance*, *Minimum distance*, *Axis distance*, *Maximum
-distance* or *Angle*), or the same value
+distance* or *Angle*, a face's *Total boundary length*, *Outer* or
+*Inner*, a vertex's or construction point's *X*, *Y* or *Z*, or the *Δx*,
+*Δy* or *Δz* of a distance), or the same value
 in the labels in the view, and choose *Make Parameter…* beside *Copy*.
+*X*, *Y* and *Z* keep the point's position in the design's coordinates;
+*Δx*, *Δy* and *Δz* keep the second point minus the first, sign
+included, along the distance Main Distance shows.
 MitCad asks for the name and proposes one from the value, for example
 `total_length1` or `distance1`; if you type `name = value` as in a value
 field, the name before `=` is taken. It adds a *Measured Parameter* to
@@ -1992,7 +2090,10 @@ component holds: its own bodies and those of the components inside it.
 A value that uses a body outside it (of the root, a parent or another
 component beside it) is not made; a message says why. Activate a
 component that holds every pick, or the root, and choose *Make
-Parameter…* again.
+Parameter…* again. A position (*X*, *Y*, *Z*, *Δx*, *Δy* or *Δz*) is not
+made either while the active component's placement moves or turns it
+from the design's coordinates, or while an exploded view shows the picks
+moved apart: the parameter would differ from the row.
 
 Measure also opens while the panel of Extrude or another modeling
 command is open: press I, or choose Solid › Inspect › Measure. The
@@ -2279,7 +2380,14 @@ measures are not filled in.
   annotations took orange, blue, green, magenta, violet and amber in
   turn, open with those in *Auto*; a color an annotation has of its own
   stays and is offered in the list. Snapshots and Render Image draw *Auto*
-  for the background of the picture itself.
+  for the background of the picture itself. A color chosen in the editor
+  opened from the view (a double-click on the annotation, or *Edit…* in
+  its context menu) shows at once: the annotation is no longer drawn in
+  the selection's blue. A click on empty space in the view clears an
+  annotation's selection. In the view, *Black*, *Dark Gray* and other dark
+  colors get a thin light gray outline where they lie over a dark
+  background or a dark body, so that they stay readable; the color itself,
+  snapshots, prints and exported files are unchanged.
 - *Text height.* All texts of a design's annotations are one height in
   millimeters, lying in the annotation's plane, so they grow and shrink
   with the design as you zoom, like the lines. *Auto* takes 2.5, 3.5, 5, 7
@@ -2359,7 +2467,9 @@ annotation: name, kind, value, tolerance, own text, color, group and
 whether it is shown. Search it, filter it by kind or group, and sort it
 by any column. Select several rows to change their color, group,
 decimals or tolerance together, to show or hide them, or to delete them;
-each change is one undo step. *Text Height…* sets the height of all the
+each change is one undo step. **Space** also shows or hides the selected
+rows: it hides them all when the first one is shown, and shows them all
+when it is hidden. *Text Height…* sets the height of all the
 design's annotation texts (*Auto*, 2.5 to 10 mm, or a height you type). Choose a group in the filter and click
 *Hide Group* or *Show Group* to hide or show all of its annotations. A
 row you select is highlighted in the view, and so are the faces, edges
@@ -2389,7 +2499,7 @@ folder of the design, named after the design with the next free number:
 `Bracket_001.png`, `Bracket_002.png`, and so on; no file is replaced. A
 design that is not saved yet uses the folder of your last export; when
 there is none, the Export Snapshot dialog asks once. **Preferences ›
-General › Quick Snapshot format** chooses PNG (the default) or JPEG. The
+Files and Saving › Quick Snapshot format** chooses PNG (the default) or JPEG. The
 status line says where the picture was saved.
 
 Outside a command, the selection card shows measurements of the
@@ -2428,12 +2538,14 @@ placement, and *Mixed* for a component of several materials. A body
 without a material has no mass: the card says *Mass: unavailable (no
 material)*.
 
-Choose what the card shows in **Preferences › Display**, **Selection
-card**: its **Lines** menu turns **Component**, **Body**, **Area**,
+Choose what the card shows on the **Selection card** page of
+**Preferences**, on its **Selection card** row: its **Lines** menu turns **Component**, **Body**, **Area**,
 **Volume**, **Mass**, **Material** and **Totals** on and off. By default
 the card shows Component, Body, Area, Volume and the totals; Mass and
 Material are off. Every open window follows the choice at once, in both
-layouts, and MitCad keeps it for the next start.
+layouts, and MitCad keeps it for the next start. The settings button (a
+gear) at the right end of the card's first row, after the Select Parent
+arrow, opens that page; the card and your selection stay as they are.
 
 The card never holds up the window. It shows at once when you select,
 with the names of what you selected; values that take long to measure,
@@ -2507,10 +2619,11 @@ first names), and the message history keeps the reason for each body.
 The row of the section in the Analysis folder turns to the warning color,
 and its tooltip names the bodies and the reasons. The warning goes away
 when you hide the section or when it cuts the bodies again. The Section
-Analysis panel and Hide Above Sketch tell it the same way.
+Analysis panel and a cleared *Above Sketch* in the Sketch Palette tell it
+the same way.
 
-**Section Analysis** draws a cap over every cut face. **Hide Above
-Sketch** draws the same caps. Thin parallel lines at 45 degrees cover a
+**Section Analysis** draws a cap over every cut face. A cleared **Above
+Sketch** in the Sketch Palette draws the same caps. Thin parallel lines at 45 degrees cover a
 cap. A cap has the color of the component that owns its body. This is
 the color of the band of that component in the Timeline. Thus you can
 tell the components of an assembly apart on the plane.
@@ -3036,6 +3149,11 @@ is seen from every side. A body in a component is named after the
 component's occurrence, such as `Bracket:1/Body2`. When no bodies
 overlap, it says so.
 
+Sometimes the overlap of two bodies cannot be computed. The panel then
+still lists the other pairs, and a warning names the two bodies. Such a
+pair may overlap: point at the warning to see its bodies in the view, and
+look at where they meet with **Section Analysis**.
+
 - Point at a pair in the list to draw its shared volume stronger and the
   others fainter.
 - Click a pair to keep it so and to highlight its two bodies as the
@@ -3220,9 +3338,36 @@ time: use the light bulb to show or hide it, and double-click it to edit
 it. If a body or a face is gone, the analysis is red and its tooltip
 tells why.
 
+#### Surface Type Analysis
+
+**Surface Type Analysis** (Inspect group, after Environment Map) colors
+each face by the type of its surface, so that you can see at a glance
+which faces are planes, cylinders, cones, spheres or tori and which are
+free-form: **Planar**, **Cylindrical**, **Conical**, **Spherical**,
+**Toroidal**, **Spline** (B-spline and Bézier surfaces) and **Other**
+(surfaces of revolution and of extrusion, offset surfaces and any other
+surface). A face stored as a spline that lies on a plane, cylinder, cone,
+sphere or torus (within 0.0000001 mm) is colored as that surface, and the
+panel says how many such faces each type has. It changes nothing in the
+design. As the analyses above, it works on **Bodies** (all their faces)
+or on **Faces** that you pick of other bodies, and starts with the faces
+or bodies you selected, else with every visible body.
+
+The panel lists, for each body and in total for several, each type after
+a swatch of its color with its number of faces, its area and its share of
+the area. A legend in the lower left corner of the view tells the colors.
+**OK** keeps the analysis in the **Analysis** folder as `SurfaceType1`;
+it is computed again when the bodies change, and you show, hide, edit,
+rename and delete it as the other analyses.
+
+To read the type of one face or edge, use **Measure**: its result names
+each pick by its geometry, for example *cylindrical face*, *spline face*,
+*cylindrical face (spline)*, *revolved face*, *spline edge* or *parabolic
+edge*.
+
 #### Curvature Comb
 
-**Curvature Comb** (Inspect group, after Environment Map) shows how
+**Curvature Comb** (Inspect group, after Surface Type Analysis) shows how
 sharply curves bend, so that you can check that a spline or an edge is
 smooth. Along each curve it draws a comb: short lines at right angles to
 the curve, each as long as the curve's curvature there, on the outer side
@@ -3268,19 +3413,17 @@ to edit it. The folder's **New Curvature Comb…** opens the command too. A
 kept comb follows its curves when you change them; if a curve is deleted,
 the analysis is red and its tooltip tells why.
 
-**In a sketch**, check **Curvature Comb** in the Sketch Palette, beside
-Show profiles. The sketch then shows the comb of the curves that you
-select, or of all its splines, conics and ellipses when nothing is
-selected. The comb follows the curves as you change them: drag a spline's
-point and the comb changes with the drag. During a drag the scale stays as
-it was, so the teeth grow where the bend tightens. While the box is
-checked, **Density** and **Scale** under it set the comb; they are the same
-settings that Curvature Comb uses and starts with, and a change shows at
-once. A kept Curvature Comb analysis keeps its own. The box is remembered
-for the next sketches. The 3D Sketch Palette has the same **Curvature
-Comb** box with Density and Scale, under the sketch's status, for the 3D
-sketch's splines and ellipses or the curves that you select, also while
-you drag them.
+**In a sketch**, 2D or 3D, start **Curvature Comb** as anywhere else (the
+Inspect group or the command search): its panel opens over the sketch,
+which stays open, and you pick the sketch's curves. While you edit the
+sketch, a shown Curvature Comb analysis on its curves is drawn by the
+sketch itself, so it follows the curves as you change them: drag a
+spline's point and the comb changes with the drag. During a drag the
+scale stays as it was, so the teeth grow where the bend tightens. The
+comb keeps its own Density, Scale and Radius Limit; its light bulb in
+the Analysis folder hides and shows it. **OK** adds it as a step of the
+sketch's edit, so **Cancel Sketch** takes it back with the rest of the
+edit.
 
 #### Check Geometry
 
@@ -3451,6 +3594,48 @@ about a millionth of the exact ones, also for lofts and the shells of
 lofts. Every place that shows them gives the same values: this window,
 Measure, the Bill of Materials window, the print Estimate and the
 properties of the body.
+
+**Override Mass Properties…** in the Properties window enters measured
+values for what the window shows: one body, or one component. Use it
+when a simplified model weighs something else than the real part, such
+as a battery, a motor or a servo drawn as a plain block.
+
+- **Applies to**: for a body, the body wherever it is placed. For a
+  component that you selected through one of its occurrences, choose
+  **Every occurrence of** the component (its definition, with all it
+  holds) or **Only** that occurrence. An occurrence's own values come
+  before those of its component.
+- **Mass** in kg or g, greater than zero. It counts whatever the
+  geometry, the density and the material are, also without a material.
+- **Center of mass** (optional): X, Y and Z in mm, in the component's
+  own coordinates. Without it, the center calculated from the bodies
+  counts.
+- **Moments of inertia** (optional): Ixx, Iyy, Izz and the products Ixy,
+  Ixz, Iyz in kg mm², about the center of mass along the component's own
+  axes, as the inertia tensor has them. Without them, the calculated
+  moments count, scaled to the mass. MitCad refuses moments that no
+  object can have, for example one principal moment larger than the
+  other two together.
+
+MitCad checks these values while you type them. It says what is wrong
+under the value and underlines the fields it is about. **OK** stays
+disabled until every value is right.
+
+A component's values stand for all its bodies and sub-components once
+in every total above it: the summary of the window, the Center of Mass
+marker, the selection card, the component's Mass in Property Sets, the
+Bill of Materials, the mass in a drawing's title block and the links of
+a URDF export. Its bodies keep their own values when you inspect them
+on their own. The window marks entered values with *(manual)*, shows the
+calculated mass beside a manual one, and says *Counted in* for a body
+whose component's values count instead. Without a material and without
+a center, a body without volume has no center to estimate, so the
+window says the center is unavailable instead of inventing one.
+**Restore Automatic** removes the values entered for what the window
+shows and uses the calculated ones again, from the current geometry and
+material; an occurrence's own values go first, then its component's.
+Changing the geometry or the material does not change entered values.
+Both are one step to undo, and the design saves the entered values.
 
 **Center of Mass** in the Inspect group marks the center of mass of the
 whole design in the view. The marker is a crossed circle that keeps its

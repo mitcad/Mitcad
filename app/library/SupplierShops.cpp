@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 #include "SupplierShops.hpp"
 
+#include <algorithm>
+
 #include <QAction>
 #include <QJsonValue>
 #include <QLocale>
@@ -21,6 +23,13 @@ namespace {
 const QString kRegionKey = QStringLiteral("suppliers/region");
 
 QString textOf(const QJsonObject& object, const char* key) { return object.value(QLatin1String(key)).toString(); }
+
+// Whether an article is of the user's own list with a product page
+// (mitcad#6168): linked without a region too.
+bool hasOwnPage(const QJsonArray& parts) {
+  return std::any_of(parts.cbegin(), parts.cend(),
+                     [](const QJsonValue& part) { return !textOf(part.toObject(), "product_page").isEmpty(); });
+}
 
 } // namespace
 
@@ -83,7 +92,7 @@ QString chosenRegion() { return ShopSettings::load().region; }
 
 QJsonArray withProductLinks(const QJsonArray& parts, const QString& context) {
   const QString region = chosenRegion();
-  if (parts.isEmpty() || region.isEmpty()) {
+  if (parts.isEmpty() || (region.isEmpty() && !hasOwnPage(parts))) {
     return parts;
   }
   const QJsonObject answer = libraryCommand({{QStringLiteral("cmd"), QStringLiteral("supplier_links")},
@@ -106,14 +115,17 @@ QJsonArray withProductLinks(const QJsonArray& parts, const QString& context) {
                              .arg(context)
                              .arg(count)
                              .arg(linked.size())
-                             .arg(region);
+                             .arg(region.isEmpty() ? QStringLiteral("no region") : region);
   }
   return linked;
 }
 
 QJsonArray rowsWithProductLinks(const QJsonArray& rows) {
   const QString region = chosenRegion();
-  if (rows.isEmpty() || region.isEmpty()) {
+  const bool ownPages = std::any_of(rows.cbegin(), rows.cend(), [](const QJsonValue& row) {
+    return hasOwnPage(row.toObject().value(QStringLiteral("supplier_parts")).toArray());
+  });
+  if (rows.isEmpty() || (region.isEmpty() && !ownPages)) {
     return rows;
   }
   const QJsonObject answer = libraryCommand({{QStringLiteral("cmd"), QStringLiteral("supplier_links")},

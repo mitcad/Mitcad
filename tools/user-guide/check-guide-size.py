@@ -17,8 +17,8 @@ chapter files (tools/check-guide-contents.py --write lists the new one).
       checkout; prints each file over the cap and exits 1 when there is one.
   check-guide-size.py --self-test
       runs the check on planted files (build/guide-size-self-test/, the same
-      files overwritten each run): one over the cap must fail, the others
-      pass.
+      files overwritten each run): one over the cap must fail, a translated
+      guide too, the others pass.
 
 Run with `python3 -I`; it needs no build (the ctest repo.guide-size and
 tools/check-all.sh's step guide).
@@ -81,6 +81,18 @@ def self_test():
     if not any(path.endswith(os.path.join("docs", "user-guide.md")) for path in files) or \
             not any(os.sep + "user-guide" + os.sep in path for path in files):
         failures.append("the checkout's guide files (start and chapters) are not found")
+    # A translated guide is one of the guide's files, so one that outgrows
+    # the cap is reported like a chapter (mitcad#6129).
+    docs = os.path.join(folder, "docs")
+    os.makedirs(os.path.join(docs, "user-guide"), exist_ok=True)
+    translated = os.path.join(docs, "user-guide.xx.md")
+    for path, size in ((os.path.join(docs, "user-guide.md"), 10), (translated, 101),
+                       (os.path.join(docs, "user-guide", "chapter.md"), 10)):
+        with open(path, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write("x" * size)
+    planted = guide_files(folder)
+    if len(planted) != 3 or [path for path, _ in over_cap(planted, 100)] != [translated]:
+        failures.append("a translated guide over the cap is not the one reported")
     for failure in failures:
         print("self-test: FAIL: " + failure)
     if not failures:

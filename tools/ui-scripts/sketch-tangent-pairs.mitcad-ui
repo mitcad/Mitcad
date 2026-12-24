@@ -1,0 +1,221 @@
+# SPDX-License-Identifier: MIT
+# A Tangent between two curves shows a symbol beside each of them
+# (mitcad#5894, GitHub mitcad/Mitcad#1839), on sketch-tangent-pairs.json:
+# Sketch1 (F1): the arc c4 tangent to the vertical construction line c7
+# (k11) and then to the bottom line c10 (k12); Sketch2 (F2) the same in the
+# other order (k25 of the bottom line c24 and the arc c18, then k26 of the
+# arc and the vertical line c21); Sketch3 (F3): the circle c30 with the
+# lines c33 (k39) and c36 (k40) tangent to it, c33 also tangent to the
+# circle c38 (k41, inactive).
+#   1. Sketch1: four Tangent symbols for two ids, two of them beside the
+#      arc (one of each). A click on either of the arc's symbols selects
+#      its own Tangent alone, and the bottom line's selects k12; hovering
+#      each of the arc's symbols shows its own pair of curves. Delete of
+#      k12 from the arc's side removes it alone, the arc keeps k11's
+#      symbol, and Undo brings both of k12's back. With A hiding the
+#      symbols, a rest on the arc reveals both Tangents, on each line its
+#      own.
+#   2. Sketch2: the same four in the other order; Delete from the line's
+#      side removes k25 alone, Undo brings it back.
+#   3. Sketch3: the circle shows a symbol of each line's Tangent, the level
+#      line one of the circle's and one of the inactive k41; each of the
+#      circle's symbols selects its own Tangent.
+# F6 fits all three sketches; each is then framed alone, so that its
+# symbols lie apart also in the Docked layout's narrow view on a screen of
+# 1024 x 768 (mitcad#6351).
+# The rest is 1.5 s and the linger 5 s here (MITCAD_TEST_REVEAL_MS,
+# MITCAD_TEST_REVEAL_LINGER_MS). Run by tools/ui-sketch-tangent-pairs-test.sh
+# (Linux, both layouts) and tools/ui-windows-sketch-tangent-pairs-test.ps1
+# (Windows).
+expect-ever 'View area'
+wait-idle
+
+# --- 1. Sketch1: the vertical line's Tangent first.
+expect-ever '^Timeline Sketch1 at '
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F1 \(Sketch1\)' 30
+key F6
+wait-idle
+mark
+view-frame-box -15,-10,0 35,30,0
+wait-idle
+wait-log '^Constraint k11 glyph at [0-9]+,[0-9]+ \(tangent by c4\)$' 10
+wait-log '^Constraint k11 glyph at [0-9]+,[0-9]+ \(tangent by c7\)$' 10
+wait-log '^Constraint k12 glyph at [0-9]+,[0-9]+ \(tangent by c4\)$' 10
+wait-log '^Constraint k12 glyph at [0-9]+,[0-9]+ \(tangent by c10\)$' 10
+screenshot '${MITCAD_TEST_WORK}/sketch-tangent-pairs-slot.png'
+capture-undo-depth baseline
+
+# Each of the arc's symbols picks its own Tangent, the bottom line's k12.
+mark
+click-logged '^Constraint k12 glyph at [0-9]+,[0-9]+ \(tangent by c4\)$'
+wait-log '^Selected: 1 [a-z ]+ \[[a-z ]+ k12 of F1\]$' 10
+expect-no-log '^Selected: .*k11 of F1'
+mark
+click-logged '^Constraint k11 glyph at [0-9]+,[0-9]+ \(tangent by c4\)$'
+wait-log '^Selected: 1 [a-z ]+ \[[a-z ]+ k11 of F1\]$' 10
+expect-no-log '^Selected: .*k12 of F1'
+mark
+click-logged '^Constraint k12 glyph at [0-9]+,[0-9]+ \(tangent by c10\)$'
+wait-log '^Selected: 1 [a-z ]+ \[[a-z ]+ k12 of F1\]$' 10
+key Escape
+wait-idle
+
+# Hovering each of the arc's symbols shows its own pair. The hover line is
+# logged when the hovered symbol changes, and the last click left the
+# pointer on k12's other symbol: an empty spot first, near the middle of
+# the framed box: the view cube covers its top right corner in the narrow
+# view, and the sketch gets no move there (mitcad#6351).
+mark
+sketch-move 18 8
+wait-log '^Sketch symbol hover: none$' 10
+mark
+hover-logged '^Constraint k12 glyph at [0-9]+,[0-9]+ \(tangent by c4\)$'
+wait-log '^Sketch symbol hover: k12 shows c4 c10 in #[0-9a-f]+$' 10
+mark
+hover-logged '^Constraint k11 glyph at [0-9]+,[0-9]+ \(tangent by c4\)$'
+wait-log '^Sketch symbol hover: k11 shows c4 c7 in #[0-9a-f]+$' 10
+mark
+sketch-move 18 8
+wait-log '^Sketch symbol hover: none$' 10
+expect-undo-depth ${baseline} 0
+
+# Delete from the arc's side: k12 alone; the arc keeps k11's symbol (the
+# test script checks the glyph log between the delete and the undo).
+mark
+click-logged '^Constraint k12 glyph at [0-9]+,[0-9]+ \(tangent by c4\)$'
+wait-log '^Selected: 1 [a-z ]+ \[[a-z ]+ k12 of F1\]$' 10
+wait-idle
+key Delete
+wait-log '^Deleted k12$' 30
+wait-log '^Constraint k11 glyph at [0-9]+,[0-9]+ \(tangent by c4\)$' 10
+expect-no-log '^Deleted k11$'
+wait-idle
+mark
+key ctrl+z
+wait-log '^Constraint k12 glyph at [0-9]+,[0-9]+ \(tangent by c4\)$' 10
+wait-log '^Constraint k12 glyph at [0-9]+,[0-9]+ \(tangent by c10\)$' 10
+wait-log '^Constraint k11 glyph at [0-9]+,[0-9]+ \(tangent by c4\)$' 10
+expect-undo-depth ${baseline} 0
+wait-idle
+
+# A hides the symbols: a rest on the arc reveals both Tangents, on each
+# line its own.
+mark
+key a
+wait-log '^Sketch dimensions and constraints hidden$' 10
+wait-idle
+mark
+sketch-move -7.071 17.071
+wait-log '^Sketch hover reveals c4: constraints k11 k12; ' 10
+mark
+sketch-move 18 8
+wait-log '^Sketch hover reveal of c4 ended' 10
+mark
+sketch-move 22 0
+wait-log '^Sketch hover reveals c10: constraints k12 k14; ' 10
+mark
+sketch-move 18 8
+wait-log '^Sketch hover reveal of c10 ended' 10
+mark
+sketch-move -10 22
+wait-log '^Sketch hover reveals c7: constraints k11 k13; ' 10
+mark
+sketch-move 18 8
+wait-log '^Sketch hover reveal of c7 ended' 10
+mark
+key a
+wait-log '^Sketch dimensions and constraints shown$' 10
+wait-idle
+mark
+key ctrl+Return
+wait-log '^Sketch finished' 30
+wait-idle
+
+# --- 2. Sketch2: the bottom line's Tangent first, named line first.
+expect-ever '^Timeline Sketch2 at '
+mark
+dblclick-logged '^Timeline Sketch2 at '
+wait-log '^Editing sketch F2 \(Sketch2\)' 30
+key F6
+wait-idle
+mark
+view-frame-box 45,-10,0 95,30,0
+wait-idle
+wait-log '^Constraint k25 glyph at [0-9]+,[0-9]+ \(tangent by c24\)$' 10
+wait-log '^Constraint k25 glyph at [0-9]+,[0-9]+ \(tangent by c18\)$' 10
+wait-log '^Constraint k26 glyph at [0-9]+,[0-9]+ \(tangent by c18\)$' 10
+wait-log '^Constraint k26 glyph at [0-9]+,[0-9]+ \(tangent by c21\)$' 10
+screenshot '${MITCAD_TEST_WORK}/sketch-tangent-pairs-reversed.png'
+capture-undo-depth baseline2
+mark
+click-logged '^Constraint k25 glyph at [0-9]+,[0-9]+ \(tangent by c18\)$'
+wait-log '^Selected: 1 [a-z ]+ \[[a-z ]+ k25 of F2\]$' 10
+mark
+click-logged '^Constraint k26 glyph at [0-9]+,[0-9]+ \(tangent by c18\)$'
+wait-log '^Selected: 1 [a-z ]+ \[[a-z ]+ k26 of F2\]$' 10
+key Escape
+wait-idle
+mark
+hover-logged '^Constraint k25 glyph at [0-9]+,[0-9]+ \(tangent by c18\)$'
+wait-log '^Sketch symbol hover: k25 shows c24 c18 in #[0-9a-f]+$' 10
+mark
+sketch-move 78 8
+wait-log '^Sketch symbol hover: none$' 10
+
+# Delete from the line's side: k25 alone; Undo brings both of its back.
+mark
+click-logged '^Constraint k25 glyph at [0-9]+,[0-9]+ \(tangent by c24\)$'
+wait-log '^Selected: 1 [a-z ]+ \[[a-z ]+ k25 of F2\]$' 10
+wait-idle
+key Delete
+wait-log '^Deleted k25$' 30
+wait-log '^Constraint k26 glyph at [0-9]+,[0-9]+ \(tangent by c18\)$' 10
+expect-no-log '^Deleted k26$'
+wait-idle
+mark
+key ctrl+z
+wait-log '^Constraint k25 glyph at [0-9]+,[0-9]+ \(tangent by c24\)$' 10
+wait-log '^Constraint k25 glyph at [0-9]+,[0-9]+ \(tangent by c18\)$' 10
+expect-undo-depth ${baseline2} 0
+wait-idle
+mark
+key ctrl+Return
+wait-log '^Sketch finished' 30
+wait-idle
+
+# --- 3. Sketch3: two lines tangent to a circle, the level line also to
+# another circle (inactive).
+expect-ever '^Timeline Sketch3 at '
+mark
+dblclick-logged '^Timeline Sketch3 at '
+wait-log '^Editing sketch F3 \(Sketch3\)' 30
+key F6
+wait-idle
+mark
+view-frame-box 100,-10,0 180,30,0
+wait-idle
+wait-log '^Constraint k39 glyph at [0-9]+,[0-9]+ \(tangent by c30\)$' 10
+wait-log '^Constraint k39 glyph at [0-9]+,[0-9]+ \(tangent by c33\)$' 10
+wait-log '^Constraint k40 glyph at [0-9]+,[0-9]+ \(tangent by c36\)$' 10
+wait-log '^Constraint k40 glyph at [0-9]+,[0-9]+ \(tangent by c30\)$' 10
+wait-log '^Constraint k41 glyph at [0-9]+,[0-9]+ \(tangent by c38\)$' 10
+wait-log '^Constraint k41 glyph at [0-9]+,[0-9]+ \(tangent by c33\)$' 10
+screenshot '${MITCAD_TEST_WORK}/sketch-tangent-pairs-circle.png'
+mark
+click-logged '^Constraint k39 glyph at [0-9]+,[0-9]+ \(tangent by c30\)$'
+wait-log '^Selected: 1 [a-z ]+ \[[a-z ]+ k39 of F3\]$' 10
+mark
+click-logged '^Constraint k40 glyph at [0-9]+,[0-9]+ \(tangent by c30\)$'
+wait-log '^Selected: 1 [a-z ]+ \[[a-z ]+ k40 of F3\]$' 10
+mark
+click-logged '^Constraint k41 glyph at [0-9]+,[0-9]+ \(tangent by c33\)$'
+wait-log '^Selected: 1 [a-z ]+ \[[a-z ]+ k41 of F3\]$' 10
+key Escape
+wait-idle
+mark
+key ctrl+Return
+wait-log '^Sketch finished' 30
+wait-idle
+expect-never 'Recompute failed|TestDriver: FAIL'

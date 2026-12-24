@@ -25,7 +25,7 @@ mkdir -p "$MITCAD_TEST_WORK"
 cp "$here/ui-scripts/drafting-images-site.png" "$MITCAD_TEST_WORK/site.png" || exit 1
 "$cli" run "$here/ui-scripts/drafting-images-plan.json" --save "$MITCAD_TEST_WORK/plan.mitcad" || exit 1
 "$cli" plot "$MITCAD_TEST_WORK/plan.mitcad" "$MITCAD_TEST_WORK/plan.pdf" || exit 1
-MITCAD_TEST_INPUT=$here/ui-scripts/drafting-images.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$here/ui-scripts/drafting-images.mitcad-ui \
   ui_run_app drafting-images --ui=qt --no-recovery --no-mcp --open "$MITCAD_TEST_WORK/drafting.mitcad"
 ui_expect_log '"undo":"Attach Image in the model space of Drawing1"' 'the image was attached'
 ui_expect_log '"undo":"Image Clip in the model space of Drawing1"' 'the image was clipped'

@@ -453,7 +453,6 @@ impl<K: Kernel> FaceSheetCrateOps<K> for Document<K> {
         source: SourceUse,
     ) -> Result<crate::connect::PanelPlan, ModelError> {
         use crate::geometry::parts;
-        use mitcad_model::expr::Unit;
         use mitcad_model::features::ValueInput;
         let label = source.def.label();
         let panel = source.meta.panel.clone().unwrap_or_default();
@@ -562,11 +561,8 @@ impl<K: Kernel> FaceSheetCrateOps<K> for Document<K> {
         if let Some(name) = is_param(&panel.height) {
             values.insert(name, ValueInput::Number(height));
         }
-        let mut numbers = Vec::new();
-        for (name, value) in &values {
-            numbers.push((name.clone(), crate::place::value_in(self, value, Unit::MM)?));
-        }
-        let state = crate::parts::source_state(&source.def, source.config.as_deref(), &numbers)
+        let chosen = crate::parts::source_option_values(self, &source.def, &values)?.values;
+        let state = crate::parts::source_state(&source.def, source.config.as_deref(), &chosen)
             .map_err(|e| refuse(format!("{label}: {e}")))?;
         let evaluated = mitcad_model::internal::features::evaluate_source(self.kernel(), &state)
             .map_err(|e| refuse(format!("{label}: {e}")))?;
@@ -618,7 +614,7 @@ impl<K: Kernel> FaceSheetCrateOps<K> for Document<K> {
                 relative: None,
             }),
         };
-        let shown: std::collections::BTreeMap<String, f64> = numbers.into_iter().collect();
+        let shown: std::collections::BTreeMap<_, _> = chosen.into_iter().collect();
         let designation = crate::parts::designation(&source.def, source.config.as_deref(), &shown);
         let name = input.name.clone().unwrap_or_else(|| {
             if designation.is_empty() {
@@ -700,16 +696,20 @@ impl<K: Kernel> EditPointsCrateOps<K> for Document<K> {
         if let Some(length) = &input.length {
             base.length = Some(length.clone());
         }
-        if let Some(config) = &input.config {
-            base.part.config = Some(config.clone());
-        }
+        // In the row it is in now, with what the edit names (mitcad#6281).
+        crate::parts::follow_part_row(self, &mut base, &info)?;
+        crate::parts::rebase_row(self, &mut base, input.config.as_deref(), &input.parameters)?;
         let plan = self.plan_place_between(&base, Some(component))?;
         let active = self.build_host();
         self.state().editable(active)?;
         let label = format!("Edit {}", info.name);
         self.apply(|state| {
             crate::spacing::replace_member(state, &plan, active, component)?;
-            Ok((label, vec!["points".to_owned(), "length".to_owned()]))
+            let mut changed = vec!["points".to_owned(), "length".to_owned()];
+            if !input.parameters.is_empty() {
+                changed.push("parameters".to_owned());
+            }
+            Ok((label, changed))
         })
     }
 }

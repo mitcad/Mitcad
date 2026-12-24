@@ -15,6 +15,11 @@
 //! glTF file of the published designs (`viewer`, mitcad#2387), the app's
 //! `.glb` file of each design joined into one here
 //! (`mitcad_gltf::join_glb`), uploaded with the pictures.
+//!
+//! The library components its designs use go with it (`library_uses`,
+//! mitcad#6093), read from the design files named in `designs`: those of
+//! this service's Community library. MitCad Cloud's page then names the
+//! parts of Pro and Enterprise libraries, which keep their own licence.
 
 use std::path::Path;
 
@@ -186,6 +191,36 @@ fn read_viewer(command: &Value) -> Result<Option<Derived>> {
     Ok(Some(Derived::new("viewer", VIEWER_NAME.to_owned(), joined)))
 }
 
+/// The most library components a publication names.
+const MAX_USES: usize = 1000;
+
+/// The components of this service's Community library that the design
+/// files `designs` (absolute paths) use, as the service takes them
+/// (`LibraryUse`), each once.
+fn library_uses(service: &Service, command: &Value) -> Result<Vec<Value>> {
+    let paths = strings(command, "designs")
+        .unwrap_or_default()
+        .iter()
+        .map(|path| absolute(path, "a design"))
+        .collect::<Result<Vec<_>>>()?;
+    let parts = mitcad_vcs::library::design_parts::parts_of_files(
+        paths.iter().map(std::path::PathBuf::as_path),
+    )
+    .map_err(|e| CloudError::new(ErrorClass::Other, e.to_string()))?;
+    let mut uses: Vec<Value> = Vec::new();
+    for part in parts {
+        let own = crate::libraries::library_url(service, &part.library);
+        if !part.url.trim_end_matches('/').eq_ignore_ascii_case(&own) {
+            continue;
+        }
+        let used = json!({"library": part.library, "component": part.component});
+        if !uses.contains(&used) && uses.len() < MAX_USES {
+            uses.push(used);
+        }
+    }
+    Ok(uses)
+}
+
 /// `publish`: the pictures and the 3D view uploaded where the service
 /// lacks them, then the publication made with them as its derived files
 /// (the first image the thumbnail).
@@ -216,6 +251,10 @@ fn publish(service: &Service, command: &Value) -> Result<Value> {
     // Left out: every design at its newest version.
     if let Some(files) = strings(command, "files") {
         body["files"] = json!(files);
+    }
+    let uses = library_uses(service, command)?;
+    if !uses.is_empty() {
+        body["library_uses"] = json!(uses);
     }
     let mut files = strings(command, "images")
         .unwrap_or_default()

@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: MIT
+[package]
+name = "mitcad-voxel"
+description = "Grids of cubic cells over triangle surfaces (mitcad#6076): the cells inside a closed surface, a closed surface at a value of the cells"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lib]
+name = "mitcad_voxel"
+
+# Shared by topology optimisation (core/fea) and the airflow solver
+# (core/flow): no OCCT, no kernel, no model types.
+[dependencies]
+mitcad-vec3 = { path = "../vec3" }

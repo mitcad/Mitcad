@@ -3,6 +3,7 @@
 # check-all sources: app/commands/InspectCommands.cpp app/framework/CommandSession.cpp app/MainWindowSection.cpp
 # check-all sources: core/cpp/bridge/analysis.cpp geometry/analysis/src/trimmed_box.cpp geometry/analysis/src/common.cpp geometry/src/query.cpp
 # check-all sources: core/model/src/document/analyses.rs
+# check-all sources: app/view/ViewEdges.cpp app/view/ViewTessellation.hpp
 # Section Analysis' face picks on the reported design of GitHub
 # mitcad/Mitcad#764 (mitcad#2668, after mitcad#2633), when the private test
 # files have it (MITCAD_MITCAD_REPORTED, github-764/; never committed; its
@@ -24,6 +25,11 @@
 #      through the neck's axis (the Z axis), with the ring about that axis;
 #      the bottle cut lengthwise, an area and an outline. (The neck's inner
 #      wall is an offset surface, which Section Analysis does not offer.)
+#   4. No face of the bottle but a plane is meshed by a presentation on the
+#      UI thread while the whole bottle comes to stand in the Isometric
+#      View (mitcad#6083: each display of it, the hover's highlight of a
+#      face the display job had left without a mesh ran OCCT's mesher on it
+#      again, and the window answered nothing for some 25 s).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-section-bounds-reported-test.sh
@@ -31,6 +37,7 @@ set -uo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
+export MITCAD_MESH_TRACE=1 # the meshes presentations make, part 3's check
 mkdir -p "$root/build"
 work=$(mktemp -d "$root/build/ui-section-bounds-reported.XXXXXX")
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
@@ -97,9 +104,31 @@ no_clip_failure() {
   echo "ok   $1: cut, no clip failure"
 }
 
+# A loaded host (mitcad#6040): the window shows once the open has computed
+# the design (11 s alone, more beside a full check), and the app answers no
+# input until its view of the clear bottle has drawn its first frame, and
+# again for a while after the Isometric View and its fit: about 20 s on an
+# idle test node, minutes on a loaded one (no sync answered in 70 s, or the
+# first frame 150 s after the start, the search's keys left unread and its
+# 5 s wait for 'Command search chose' over). The steps wait for the app's
+# answer to the sync key (ui_sync) as long as it takes, up to 300 s: the
+# input queued before it is handled in order, so a step goes on once the
+# app has caught up, and fails as before when it never does.
+export UI_SYNC_WAIT=300
+# What the app does while it answers nothing (mitcad#6061: some 25 s each
+# time the whole bottle comes to stand in the isometric view, nothing of it
+# in the log): its timed steps and the gaps of its event loop, the long ones
+# printed at the end.
+export MITCAD_LOG_TIMING=1 MITCAD_TEST_UI_STALL_MS=1000
+# Without the origin's pick places, which nothing here reads: some hundred
+# picks each time the view came to rest or a section changed, 5 to 30 s of
+# them on this body, that a user's window does not make (mitcad#6083). What
+# one pick costs shows in the hovers and clicks below.
+export MITCAD_LOG_DATUM_PLACES=0
 ui_start_display
-ui_start_app --open "$design"
+UI_WINDOW_WAIT=180 ui_start_app --open "$design"
 ui_expect_log "Bodies shown: $BODY" "the bottle shown"
+OPENED=$(wc -l < "$UI_LOG")
 
 echo "--- 1. The freeform side is no plane"
 ui_step "bottom view (search)"             ui_command "Bottom View"
@@ -156,9 +185,22 @@ ui_step "cancel (Esc)"                     ui_key Escape
 ui_expect_new "Command Section Analysis cancelled" "cancelled"
 
 echo "--- 3. A round face of the neck's thread"
+ui_mark
 ui_step "isometric view (search)"          ui_command "Isometric View"
 ui_step "fit (F6)"                         ui_key F6
 ui_wait_idle
+ui_sync
+# The pointer over the whole bottle, from its neck down: hovers as a user's.
+for at in "50 20" "50 30" "50 50" "50 70"; do
+  xdotool mousemove $(ui_view_at $at)
+  ui_sync
+done
+ui_expect_new "Timing hover: " "the pointer hovered over the bottle"
+# (A plane may be the origin's or a construction plane's own.)
+meshed=$(tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -F "mesh-trace: presentation " |
+  grep -E 'failed=[1-9]|; meshed [^;]*(cylinder|cone|sphere|torus|bezier|bspline|revolution|extrusion|offset|other)')
+[ -z "$meshed" ] || ui_fail "the view meshed faces of the bottle on the UI thread: $meshed"
+echo "ok   the bottle's faces not meshed by the view"
 ui_mark
 ui_step "section analysis (search)"        ui_command "Section Analysis"
 ui_expect_new "Command Section Analysis started" "Section Analysis started"
@@ -199,8 +241,16 @@ ui_expect_new "Manipulator Section Analysis angle at" "a ring about the face's o
 measured "the bottle cut lengthwise"
 ui_wait_idle
 no_clip_failure "the bottle cut lengthwise"
-ui_step "cancel (Esc)"                     ui_key Escape
-ui_expect_new "Command Section Analysis cancelled" "cancelled"
+# (Not cancelled here, mitcad#6061: part 2 checks the cancel, and the whole
+# bottle shown again in this view cost the test another 25 s.)
 
 grep -F "could not cut" "$UI_LOG" && ui_fail "Section Analysis could not cut the body"
+echo "--- Where the app's time went (steps and stalls of 1 s or more)"
+awk -v opened="$OPENED" '
+  NR == opened + 1 { print "     (the bottle shown)" }
+  /^Timing [^:]*: [0-9]+[.][0-9]+ ms/ { ms = $0; sub(/^Timing [^:]*: /, "", ms); if (ms + 0 >= 1000) print "     " substr($0, 1, 200) }
+  /UI stall: [0-9]+ ms/ { print "     " substr($0, 1, 200); if (NR > opened) stalls++ }
+  /^Timing hover: [0-9]/ { hover = $0; sub(/^Timing hover: /, "", hover); if (hover + 0 >= slowest + 0) { slowest = hover; line = $0 } }
+  END { print "     stalls after the bottle was shown: " stalls + 0
+        print "     the slowest hover: " (line == "" ? "none" : line) }' "$UI_LOG"
 ui_finish "UI Section Analysis' face picks on the reported design"

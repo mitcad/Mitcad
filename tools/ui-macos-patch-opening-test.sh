@@ -20,7 +20,7 @@ UI_TIMEOUT=180
 export MITCAD_TEST_WORK=$UI_OUT/files
 mkdir -p "$MITCAD_TEST_WORK"
 "$cli" run "$here/ui-scripts/patch-opening.json" --save "$MITCAD_TEST_WORK/patch-opening.mitcad" || exit 1
-MITCAD_TEST_INPUT=$here/ui-scripts/patch-opening.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$here/ui-scripts/patch-opening.mitcad-ui \
   ui_run_app patch-opening --ui=qt --no-recovery --no-mcp --open "$MITCAD_TEST_WORK/patch-opening.mitcad"
 ui_expect_log '^Patch Profiles or Edges: 1 edge [[]edge [{]"faces":' 'with Whole Opening on a click takes the whole opening'
 ui_expect_log '^Patch: Whole Opening = off' 'Whole Opening turned off'

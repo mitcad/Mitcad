@@ -17,7 +17,7 @@ ui_init "$1" "$2"
 UI_TIMEOUT=120
 export MITCAD_TEST_WORK=$UI_OUT/files
 mkdir -p "$MITCAD_TEST_WORK"
-MITCAD_TEST_INPUT=$here/ui-scripts/preview-transparency.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$here/ui-scripts/preview-transparency.mitcad-ui \
   ui_run_app preview-transparency --ui=qt --no-recovery --no-mcp
 ui_expect_log '^TestDriver: done' 'a sphere preview see-through without a pattern of triangles'
 ui_expect_no_log 'TestDriver: FAIL' 'no failed preview transparency assertion'

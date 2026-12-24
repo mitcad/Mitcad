@@ -50,7 +50,7 @@ place() {
 }
 
 # Assembly:1 (O1) turned a quarter about Z, holding Part:1 (O2): Sketch1
-# (F1) 30 x 20 and Extrude1 (F2) 10 up, Body1 (F2.b0). Holder:1 (O3), empty,
+# (F1) 30 x 20 and Extrude1 (F2) 10 up, the body Part (F2.b0). Holder:1 (O3), empty,
 # beside it. Sketch2 (F3) in the root. Frame:1 (O4) with a 40 x 40 x 10 block
 # (F5.b0) holding Slider:1 (O5) with a 10 x 10 x 20 block (F7.b0), which
 # Joint1 (F8) of Frame stands on Frame's block.

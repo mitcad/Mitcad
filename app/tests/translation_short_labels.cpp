@@ -92,6 +92,11 @@ const ShortLabel kLabels[] = {
     {"et", "Datum", "DrawingTools", "Datum Label", "baas", {"kuup"}},
     {"et", "Interference", "QObject", "Interference", "kattuvus", {"häire"}},
     {"et", "Refold", "QObject", "Refold", "volti", {"korduvalt"}},
+    {"vi", "Router Edge", "QObject", "Router Edge", "phay cạnh", {"định tuyến", "router"}},
+    {"vi", "Balloon", "DrawingTools", "Balloon", "số vị trí", {"bóng"}},
+    {"vi", "Turntable", "mitcad::ViewController", "Turntable", "bàn xoay", {"đĩa"}},
+    {"vi", "Tutorials", "mitcad::MainWindow", "Tutorials…", "hướng dẫn", {"đọc"}},
+    {"vi", "Orthographic", "mitcad::ViewController", "Orthographic", "vuông góc", {"chính tả"}},
 };
 
 void labelTests() {

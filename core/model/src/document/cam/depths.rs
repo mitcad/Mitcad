@@ -232,7 +232,7 @@ impl<K: Kernel> Document<K> {
             ));
         }
         match op.kind {
-            OperationKind::Contour { side } => {
+            OperationKind::Contour { side, .. } => {
                 let outlines = self.cam_outlines(op, &sf)?;
                 let source = if side == Side::On {
                     &outlines.all

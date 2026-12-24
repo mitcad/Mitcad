@@ -48,6 +48,7 @@
 #include "mitcad/geometry/cancel.hpp"
 #include "mitcad/geometry/split.hpp"
 #include "mitcad/geometry/tool.hpp"
+#include "mitcad/geometry/user_error.hpp"
 #include "space_map.hpp"
 #include "util.hpp"
 
@@ -370,9 +371,29 @@ ShapePtr bent(const Shape& body, const WrapFrame& f, double size) {
   const detail::LaidCurves curves = [frame, near](const occ::handle<Geom_Curve>& curve) {
     return laid_curve(frame, curve, near);
   };
-  ShapePtr wrapped = detail::mapped_solid(body, map, faces, tolerance, curves);
+  detail::MapFailure failure;
+  ShapePtr wrapped = detail::mapped_solid(body, map, faces, tolerance, curves, &failure);
   if (!wrapped) {
-    throw std::runtime_error("the body could not be wrapped: its bent faces do not make a valid body");
+    // (mitcad#5803) The step that failed in words, its numbers and the
+    // checker's finding in the detail, the faces and edges it is about
+    // painted: a report from a machine whose stderr no one reads says
+    // where the bend failed.
+    std::vector<ErrorPlace> places;
+    for (const TopoDS_Shape& place : failure.places) {
+      if (place.ShapeType() == TopAbs_FACE) {
+        for (const std::string& name : body.names_of_face(place)) {
+          places.push_back(face_place(name));
+        }
+      } else if (place.ShapeType() == TopAbs_EDGE) {
+        if (const std::optional<std::string> name = body.name_of_edge(place)) {
+          places.push_back(edge_place(*name));
+        }
+      }
+    }
+    const std::string said = "the body could not be wrapped: " +
+                             (failure.words.empty() ? std::string("its bent faces do not make a valid body")
+                                                    : failure.words);
+    throw std::runtime_error(placed_error(said, said + " (" + failure.detail + ")", places));
   }
   return wrapped;
 }

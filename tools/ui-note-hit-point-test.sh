@@ -103,6 +103,15 @@ offset() {
   echo $((x + $2)) $((y + $3))
 }
 
+# add_note: Add Annotation…'s Add from its Text box, a box of several lines
+# (mitcad#6044) where Enter starts a new line: the box clicked (the
+# keyboard there, also after a click in the view), Ctrl+Enter.
+add_note() {
+  ui_click_logged "Panel Add Annotation… input text"
+  ui_sync
+  ui_key ctrl+Return
+}
+
 # make_choose "entry": the context menu just opened, Make › entry (or Make ›
 # More › entry).
 make_choose() {
@@ -173,7 +182,7 @@ no_new "Preview Add Annotation…:failed" "no failure: the pick has its point"
 PREVIEW=$(ui_logged_at "Annotation preview point Note1")
 expect_near "$PREVIEW" "$ROOT_AT" "the preview's arrow where the face was right-clicked"
 ui_mark
-ui_step "add (Enter)"                      ui_key Return
+ui_step "add (Ctrl+Enter)"                 add_note
 ui_expect_new "Annotation kept: Note1" "the note added"
 ui_expect_new "Annotation point Note1 at" "its arrow placed"
 expect_near "$(ui_logged_at "Annotation point Note1")" "$PREVIEW" "the note's arrow where the preview's was" 2
@@ -194,7 +203,7 @@ no_new "Preview Add Annotation…:failed" "no failure on the occurrence"
 PREVIEW=$(ui_logged_at "Annotation preview point Note1")
 expect_near "$PREVIEW" "$OCC_AT" "the preview's arrow where the occurrence's face was right-clicked"
 ui_mark
-ui_step "add (Enter)"                      ui_key Return
+ui_step "add (Ctrl+Enter)"                 add_note
 ui_expect_new "Annotation kept: Note1" "the note added on the occurrence"
 ui_expect_new "Annotation point Note1 at" "its arrow placed"
 expect_near "$(ui_logged_at "Annotation point Note1")" "$PREVIEW" "the note's arrow where the preview's was" 2
@@ -227,7 +236,7 @@ no_new "Preview Add Annotation…:not built" "the text kept"
 PREVIEW=$(ui_logged_at "Annotation preview point Note1")
 expect_near "$PREVIEW" "$ELSEWHERE" "the arrow moved to the new click"
 ui_mark
-ui_step "add (Enter)"                      ui_key Return
+ui_step "add (Ctrl+Enter)"                 add_note
 ui_expect_new "Annotation kept: Note1" "the note added"
 ui_expect_new "Annotation point Note1 at" "its arrow placed"
 expect_near "$(ui_logged_at "Annotation point Note1")" "$PREVIEW" "the note's arrow where the preview's was" 2

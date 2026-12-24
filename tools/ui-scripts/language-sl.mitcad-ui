@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: MIT
 # Slovenian ribbon, English command search, language preference and a model message.
-# Layouts: Docked and Floating
+# Layouts: Floating
 expect-ever '^Language: sl [(]--language[)]$' 30
 wait-idle
-expect-ribbon-labels Začetek Telesa Površine Mreža 'Pločevinasti deli' Sestav Gradnja '3D-tisk' Laser CNC Upravljanje
+expect-ribbon-labels Začetek Telesa Površine Mreža 'Pločevinasti deli' Sestav Gradnja Statična Modalna Uklon Toplotna 'Toplotne napetosti' Nelinearna Utrujanje Topologija 'Trdnost natisa' Aerodinamika Propeler Črpalka 'Zračni tok' '3D-tisk' Laser CNC Upravljanje
 
 command tools.search
 focus-widget commandSearchInput

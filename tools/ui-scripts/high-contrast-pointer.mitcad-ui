@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-# Preferences › Display › High-contrast pointer (mitcad#3368; setting
+# Preferences › Appearance › High-contrast pointer (mitcad#3368; setting
 # view/highContrastPointer, off by default) on sketch-halo-face.json (a
 # block, F1.b0, and Sketch1, F2, on its top face). Read from the view's
 # cursor lines (OcctViewer::updateCursor, logViewCursor: "3D view cursor:
@@ -10,7 +10,7 @@
 #      ratio. A click on a face of the block selects it, as the hover's
 #      pick place says (the pick reads the pointer's position as before).
 #   3. Sketch1 edited with Sketch pen pointer and Sketch precision cross
-#      off (their defaults since mitcad#4442): the high-contrast arrow,
+#      (Preferences › Sketch) off (their defaults since mitcad#4442): the high-contrast arrow,
 #      also in the Line tool; Esc ends the tool. Both turned on: the idle
 #      sketch pen (mitcad#3609) with the high-contrast halo at once, its
 #      tip the hot spot at 2,21 of a 24 x 24 picture; the Line tool: the
@@ -33,7 +33,7 @@ wait-idle
 
 # 1. Off by default.
 mark
-command tools.preferences.display
+command tools.preferences.appearance
 focus-dialog '^(Preferences|Settings)$'
 wait-idle
 focus-widget highContrastPointer
@@ -48,7 +48,7 @@ expect-no-log '^3D view cursor: '
 
 # 2. On: the high-contrast arrow at once.
 mark
-command tools.preferences.display
+command tools.preferences.appearance
 focus-dialog '^(Preferences|Settings)$'
 wait-idle
 focus-widget highContrastPointer
@@ -91,7 +91,7 @@ key Escape
 wait-log '^3D view cursor: high-contrast arrow, hot spot 2,2, 24x24, '
 wait-idle
 mark
-command tools.preferences.display
+command tools.preferences.sketch
 focus-dialog '^(Preferences|Settings)$'
 wait-idle
 focus-widget sketchPenPointer
@@ -123,7 +123,7 @@ expect-no-log '^3D view cursor: '
 
 # 4. Off in sketch mode: the plain pen and the plain cross.
 mark
-command tools.preferences.display
+command tools.preferences.appearance
 focus-dialog '^(Preferences|Settings)$'
 wait-idle
 focus-widget highContrastPointer

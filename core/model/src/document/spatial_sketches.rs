@@ -33,12 +33,15 @@ use crate::features::path::take_fillet_arcs;
 use crate::features::spatial_sketch::{
     SpatialFailure, SpatialSketchDef, SpatialSketchOutput, SpatialSolved,
 };
-use crate::features::{FeatureDef, FeatureEntry, SketchPlane};
+use crate::features::{
+    CheckContext, FeatureDef, FeatureEntry, GeomRef, References, SketchPlane, Want,
+};
 use crate::ids::{EntityUid, FeatureUid};
 use crate::kernel::Kernel;
 use crate::parameters::Parameters;
-use crate::sketch::spatial::SpatialTangentPull;
+use crate::sketch::spatial::{SpatialTangentPull, direction_to_local, to_local};
 use crate::sketch::spatial_edit::{SpatialEdit, SpatialEditReport, SpatialGoals};
+use crate::sketch::spatial_pattern::SpatialLine;
 
 /// A refused edit of a 3D sketch: the error, and the failed solve's
 /// relations and entities when the solve refused it.
@@ -151,6 +154,56 @@ impl<K: Kernel> Document<K> {
             .as_deref()?
             .spatial
             .as_deref()
+    }
+
+    /// An axis reference as the 3D sketch's patterns take one (an origin or
+    /// construction axis, a straight or circular edge, a face of
+    /// revolution, another sketch's line), of geometry before the sketch in
+    /// its component, where it is at the marker, in the sketch's local
+    /// coordinates: read once for a turn (mitcad#6144). A curve of the
+    /// sketch itself is not found here
+    /// ([`SpatialEdit::turn_axis`]).
+    pub fn spatial_axis(
+        &self,
+        sketch: FeatureUid,
+        reference: &GeomRef,
+    ) -> Result<SpatialLine, ModelError> {
+        let (position, entry) = self.spatial_entry(sketch)?;
+        let ctx = CheckContext {
+            uid: sketch,
+            earlier: &self.state.features[..position],
+            all: &self.state.features,
+            index: &self.state.feature_index,
+        };
+        reference
+            .check(&ctx, Want::Axis)
+            .map_err(ModelError::Invalid)?;
+        let mut named = References::default();
+        reference.add_to(&mut named);
+        // Its coordinates are its component's: another component's axis
+        // would be read in the wrong place.
+        let elsewhere = named
+            .features
+            .iter()
+            .filter_map(|uid| self.state.entry(*uid))
+            .any(|other| other.component != entry.component);
+        if elsewhere {
+            return Err(invalid(
+                "the axis is geometry of another component: pick an axis, edge or line of the \
+                 sketch's own component",
+            ));
+        }
+        let frame = self
+            .spatial_sketch(sketch)
+            .and_then(|output| output.frame)
+            .ok_or_else(|| {
+                invalid("the 3D sketch has no place now: roll the timeline forward to it")
+            })?;
+        let axis = self.resolve_axis(reference).map_err(ModelError::Invalid)?;
+        Ok(SpatialLine {
+            origin: to_local(&frame, axis.origin),
+            direction: direction_to_local(&frame, axis.direction),
+        })
     }
 
     /// The position and entry of a 3D sketch that may be edited.

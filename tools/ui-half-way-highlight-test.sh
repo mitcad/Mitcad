@@ -34,6 +34,8 @@ SHOTS=${1:-}
 # (overwritten by the next run).
 WORK=$root/build/ui-half-way-highlight
 mkdir -p "$WORK"
+# Without the design locks of a run stopped while its design was open (mitcad#6030).
+ui_clear_design_locks "$WORK"
 trap 'ui_cleanup' EXIT
 export MITCAD_LOG_ORIENTATION_CUBE=1
 unset GTK_THEME MITCAD_TEST_COLOR_SCHEME

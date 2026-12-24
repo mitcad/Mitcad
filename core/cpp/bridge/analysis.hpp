@@ -35,17 +35,20 @@ struct AnalysisNewFace;
 
 class AnalysisInterferences {
 public:
-  explicit AnalysisInterferences(std::vector<analysis::Interference> found)
-      : m_found(std::move(found)) {}
+  explicit AnalysisInterferences(analysis::InterferenceCheck found) : m_found(std::move(found)) {}
 
-  std::size_t count() const { return m_found.size(); }
-  std::size_t first(std::size_t index) const { return m_found.at(index).first; }
-  std::size_t second(std::size_t index) const { return m_found.at(index).second; }
-  double volume(std::size_t index) const { return m_found.at(index).volume; }
+  std::size_t count() const { return m_found.pairs.size(); }
+  std::size_t first(std::size_t index) const { return m_found.pairs.at(index).first; }
+  std::size_t second(std::size_t index) const { return m_found.pairs.at(index).second; }
+  double volume(std::size_t index) const { return m_found.pairs.at(index).volume; }
   std::shared_ptr<geometry::Shape> shape(std::size_t index) const;
+  // The pairs whose overlap could not be computed (mitcad#6392).
+  std::size_t uncomputed_count() const { return m_found.uncomputed.size(); }
+  std::size_t uncomputed_first(std::size_t index) const { return m_found.uncomputed.at(index).first; }
+  std::size_t uncomputed_second(std::size_t index) const { return m_found.uncomputed.at(index).second; }
 
 private:
-  std::vector<analysis::Interference> m_found;
+  analysis::InterferenceCheck m_found;
 };
 
 class AnalysisSection {
@@ -56,6 +59,7 @@ public:
   std::size_t face_count() const { return m_section.face_count; }
   double length() const { return m_section.length; }
   double area() const { return m_section.area; }
+  std::size_t hole_count() const { return m_section.hole_count; }
   std::shared_ptr<geometry::Shape> curves() const;
   std::shared_ptr<geometry::Shape> faces() const;
 
@@ -136,7 +140,7 @@ AnalysisComparison analysis_compare_step(const ShapeList& bodies, rust::Str path
 AnalysisComparison analysis_compare_shapes(const ShapeList& a, const ShapeList& b,
                                            std::size_t samples, double fuzzy, double seconds,
                                            double booleans_above, double b_sliver_width,
-                                           double resolution);
+                                           double resolution, bool volumes);
 rust::Vec<double> analysis_boundary_distances(const geometry::Shape& shape,
                                               rust::Slice<const double> points);
 // How many times analysis_boundary_distances has measured a point against a

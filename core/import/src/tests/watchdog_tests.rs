@@ -548,6 +548,23 @@ fn definitions_that_gave_way_wait_for_the_rest_of_the_time() {
 }
 
 #[test]
+fn only_the_first_definition_that_waits_is_taken_once_it_ends() {
+    // mitcad#6081: one that ended behind another that still runs waits for
+    // the second round, where that one goes first.
+    let mut turns = Turns::default();
+    assert_eq!(turns.first_waiting(), None);
+    assert_eq!(turns.take_ended(|_| true), None);
+    turns.cut_short(0, 20.0, true);
+    turns.cut_short(2, 20.0, true);
+    assert_eq!(turns.first_waiting(), Some(0));
+    assert_eq!(turns.take_ended(|k| k == 2), None);
+    assert_eq!(turns.take_ended(|k| k == 0), Some(0));
+    assert_eq!(turns.first_waiting(), Some(2));
+    assert_eq!(turns.again(30.0), Some(2));
+    assert_eq!(turns.again(30.0), None);
+}
+
+#[test]
 fn a_slow_definition_gives_way_to_the_next_ones() {
     wall_clock();
     // The file's extrusion goes against the sketch's normal; the one

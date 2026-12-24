@@ -23,7 +23,7 @@ trap 'fixture_error=$?; case $- in *e*) printf "FAIL: line %s, status %s: %s\n" 
 # helper log cannot satisfy this run's assertions (the helper appends).
 previous_run=''
 for previous_log in readonly.log translocation-policy.log reject.log install.log \
-  reject-helper.log rollback-helper.log retry.log updater.log relaunch.log during-copy.log requests.log server.log \
+  reject-helper.log other-helper.log rollback-helper.log retry.log updater.log relaunch.log during-copy.log requests.log server.log \
   bridge.log bridge.stdout blocked-helper.log blocked-retry.log; do
   if [ -f "$UI_OUT/$previous_log" ]; then
     if [ -z "$previous_run" ]; then
@@ -312,7 +312,30 @@ restarted=$(fixture_pids)
 stop_restarted
 ui_gui_unlock
 
+echo '--- A sealed bundle of another application is refused'
+/usr/libexec/PlistBuddy -c 'Set :CFBundleIdentifier org.example.other' "$work/image/Mitcad.app/Contents/Info.plist"
+/usr/bin/codesign --force --deep --sign - "$work/image/Mitcad.app"
+/usr/bin/hdiutil create -quiet -format UDZO -srcfolder "$work/image" "$work/other.dmg"
+mkdir "$work/other-helper"
+cp "$work/other.dmg" "$work/other-helper/update.dmg"
+cp "$here/../app/update/UpdaterMacos.sh" "$work/other-helper/updater.sh"
+cp "$swapper" "$work/other-helper/mitcad-updater"
+ui_gui_lock
+if MITCAD_NO_UPDATE_CHECK=1 /bin/bash "$work/other-helper/updater.sh" 99999999 \
+  "$work/other-helper/update.dmg" "$work/apps/Mitcad.app" "$version" "$UI_OUT/other-helper.log"; then
+  echo 'FAIL: accepted a bundle of another application'; exit 1
+fi
+grep -q 'Update failed: the new bundle identifier or version does not match' "$UI_OUT/other-helper.log"
+grep -qx old "$work/apps/Mitcad.app/Contents/Resources/update-fixture.txt"
+wait_for "$work/other-helper/relaunch.log" 'Updates:'
+restarted=$(fixture_pids)
+stop_restarted
+ui_gui_unlock
+
 echo '--- A Launch Services refusal atomically rolls back to the old bundle'
+# The image has the identifier the application moves to (mitcad#3940), so
+# the exchange below also shows that this version accepts it.
+/usr/libexec/PlistBuddy -c 'Set :CFBundleIdentifier org.mitcad.Mitcad' "$work/image/Mitcad.app/Contents/Info.plist"
 # A correctly sealed, but deliberately incompatible, fixture exercises the
 # failure after the actual filesystem exchange without changing OS policy.
 /usr/libexec/PlistBuddy -c 'Set :LSMinimumSystemVersion 99.0' "$work/image/Mitcad.app/Contents/Info.plist"

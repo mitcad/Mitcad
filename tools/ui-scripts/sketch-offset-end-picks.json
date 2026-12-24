@@ -1,0 +1,18 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "mitcad#6428: Sketch1 on XY. The fixed cubic B-spline arch c7 on p3 (-20, 0), p4 (-20, 10), p5 (20, 10), p6 (20, 0); its derived offset c10, 4 mm outside it, whose computed ends are p11 (-24, 0) and p12 (24, 0); a construction line from a point of its own at p12, held there by a Coincident, down to the fixed p9 (24, -20), its middle at (24, -10); the free point p8 (30, -12). The line's own ids follow the offset's control points, however many they are. Two fixed points frame the view. All geometry is synthetic."},
+  {"cmd": "add_feature", "def": {"type": "sketch", "plane": "xy",
+    "entities": [
+      {"id": "p1", "type": "point", "at": [-40, -30], "fixed": true},
+      {"id": "p2", "type": "point", "at": [40, 30], "fixed": true},
+      {"id": "p3", "type": "point", "at": [-20, 0], "fixed": true},
+      {"id": "p4", "type": "point", "at": [-20, 10], "fixed": true},
+      {"id": "p5", "type": "point", "at": [20, 10], "fixed": true},
+      {"id": "p6", "type": "point", "at": [20, 0], "fixed": true},
+      {"id": "c7", "type": "spline", "degree": 3, "control": ["p3", "p4", "p5", "p6"]},
+      {"id": "p8", "type": "point", "at": [30, -12]},
+      {"id": "p9", "type": "point", "at": [24, -20], "fixed": true}]}},
+  {"cmd": "sketch.offset", "sketch": "F1", "curves": ["c7"], "distance": -4},
+  {"cmd": "sketch.add_line", "sketch": "F1", "start": "p12", "end": "p9", "construction": true},
+  {"expect": {"query": {"query": "sketch", "uid": "F1"}, "result": {"solved": true, "dof": 2}}}
+]

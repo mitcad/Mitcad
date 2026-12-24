@@ -3,7 +3,7 @@
 # apply when made; this window has no OK button.
 expect-ever '^Language: fi [(]--language[)]$' 30
 wait-idle
-expect-ribbon-labels Aloitus Solidi Pinta Verkko Levyosat Kokoonpano Rakenna 3D-tulostus Laser CNC Hallinta
+# The tabs' names: language-fi.mitcad-ui, on Linux and Windows.
 
 command tools.search
 focus-widget commandSearchInput

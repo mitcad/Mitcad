@@ -335,6 +335,54 @@ void partingFacesTests() {
   CHECK(edited.items(kPartingFaces).isEmpty());
 }
 
+// Move Parting Line (mitcad#5972): a check box after Draft Sides, off by
+// default, shown in Fixed Plane while Fixed Edges is empty; written only
+// where it shows and is on; a saved draft's loaded, off where it is not
+// written.
+void movePartingLineTests() {
+  const InputDef input = movePartingLineInput();
+  CHECK(input.id == kMovePartingLine);
+  CHECK(input.id == QStringLiteral("move_parting_line"));
+  CHECK(input.label == QStringLiteral("Move Parting Line"));
+  CHECK(!input.defaultChecked);
+  CHECK(!input.tooltip.isEmpty());
+  CommandState state;
+  state.setChoice(kDraftType, kFixedPlane);
+  CHECK(movePartingLineShown(state));
+  QJsonObject off;
+  writeMovePartingLine(state, off);
+  CHECK(off.isEmpty());
+  state.setChecked(kMovePartingLine, true);
+  QJsonObject on;
+  writeMovePartingLine(state, on);
+  CHECK(on.value(kMovePartingLine).toBool());
+  // Hidden with Fixed Edges picked, and in Parting Line: not written.
+  state.setItems(QStringLiteral("fixed_edges"), {edge(kLower, kTop)});
+  CHECK(!movePartingLineShown(state));
+  QJsonObject fixed;
+  writeMovePartingLine(state, fixed);
+  CHECK(fixed.isEmpty());
+  state.setItems(QStringLiteral("fixed_edges"), {});
+  state.setChoice(kDraftType, kPartingLine);
+  CHECK(!movePartingLineShown(state));
+  QJsonObject parting;
+  writeMovePartingLine(state, parting);
+  CHECK(parting.isEmpty());
+  // Opened for edit.
+  QJsonObject saved{{QStringLiteral("type"), QStringLiteral("draft")},
+                    {QStringLiteral("body"), kBody},
+                    {QStringLiteral("faces"), QJsonArray{kUpper}},
+                    {QStringLiteral("plane"), QStringLiteral("xz")},
+                    {QStringLiteral("symmetric"), true},
+                    {kMovePartingLine, true}};
+  CommandState edited;
+  loadMovePartingLine(saved, edited);
+  CHECK(edited.checked(kMovePartingLine));
+  saved.remove(kMovePartingLine);
+  loadMovePartingLine(saved, edited);
+  CHECK(!edited.checked(kMovePartingLine));
+}
+
 } // namespace
 
 int draftTypeTests() {
@@ -344,6 +392,7 @@ int draftTypeTests() {
   writeTests();
   sidesTests();
   partingFacesTests();
+  movePartingLineTests();
   return failures;
 }
 MITCAD_UNIT_TEST(draftTypeTests);

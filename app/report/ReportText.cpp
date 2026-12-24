@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "ReportText.hpp"
+#include "framework/TrialIdentity.hpp"
 
 #include <algorithm>
 #include <cstdlib>
@@ -597,6 +598,10 @@ QString reportBody(const Report& report, const QString& version) {
                  .arg(report.designZip, QLatin1String(kTestFileAddress));
   }
   QString footer = QStringLiteral("<sub>Sent from MitCad %1").arg(version);
+  if (trialIdentity()) {
+    // Which trial, also when the diagnostics are left out (mitcad#5973).
+    footer += QStringLiteral(" (trial channel %1, commit %2)").arg(trialIdentity()->channel, trialIdentity()->commit);
+  }
   if (!report.key.isEmpty()) {
     footer += QStringLiteral(" · duplicate key `mitcad-%1`").arg(report.key);
   }

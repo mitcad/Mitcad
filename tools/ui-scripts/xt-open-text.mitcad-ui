@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: MIT
+# File > Open of an XT file in the text form (mitcad#5979), run 1 of
+# tools/ui-xt-import-test.sh: the application started with --open of the
+# import's test cube Cube.x_t (mitcad-cli import-xt --write-test): a new
+# design of its one body, an exact valid solid with its red face, as one
+# base feature; the Import Report names the file's form.
+# ASCII only.
+wait-log '^Import report verdict: Cube\.x_t: ' 300
+expect-log '^Import report: Cube\.x_t: 1 valid, 0 not valid, 0 not built$'
+expect-log '^Import report summary: Cube\.x_t \(XT file, text form\) 1 bodies stored in the file, one base feature: 1 valid, 0 not valid, 0 not built\.$'
+focus-dialog '^Import Report$' 30
+key Escape
+wait-idle 60
+expect-never 'TestDriver: FAIL'

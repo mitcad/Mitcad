@@ -340,6 +340,24 @@ void DependenciesDialog::showOf(const QJsonObject& of) {
   refresh();
 }
 
+void DependenciesDialog::designChanged() {
+  if (m_refreshing) {
+    return;
+  }
+  m_refreshing = true;
+  qDebug().noquote() << QStringLiteral("Dependencies refreshed: the design changed");
+  const QString chosen = chosenKey();
+  // A copy: refresh clears m_name before it reads what was shown.
+  const QString shown = m_name;
+  refresh(shown);
+  // The row chosen before, while its object is still listed; else the
+  // shown object stays chosen, as refresh chose it.
+  if (!chosen.isEmpty() && chosen != chosenKey()) {
+    chooseNode(chosen);
+  }
+  m_refreshing = false;
+}
+
 void DependenciesDialog::setImpact(int change) { m_whatIf->setCurrentIndex(change); }
 
 QString DependenciesDialog::chosenKey() const {
@@ -378,7 +396,7 @@ QTreeWidgetItem* DependenciesDialog::addBranch(QTreeWidgetItem* under, const QJs
   return item;
 }
 
-void DependenciesDialog::refresh() {
+void DependenciesDialog::refresh(const QString& shownBefore) {
   clearHighlight();
   m_tree->clear();
   m_nodes = {};
@@ -392,13 +410,21 @@ void DependenciesDialog::refresh() {
         {{QStringLiteral("query"), QStringLiteral("dependencies")}, {QStringLiteral("of"), m_of}});
   } catch (const ModelBusy&) {
     m_summary->setText(tr("Could not list the dependencies while the design is computing. Try again when it is done."));
+    m_name = shownBefore; // what the next change of the design reads again
     qDebug().noquote() << QStringLiteral("Dependencies failed: the design is computing");
     refreshImpact();
+    chosenChanged();
     return;
   } catch (const std::exception& error) {
-    m_summary->setText(tr("Could not list the dependencies: %1").arg(modelMessage(error.what())));
+    // Listed before the design changed (an Undo took it away,
+    // mitcad#5799): it is gone, and so are its rows.
+    m_summary->setText(shownBefore.isEmpty()
+                           ? tr("Could not list the dependencies: %1").arg(modelMessage(error.what()))
+                           : tr("%1 is no longer in the design.").arg(shownBefore));
+    m_name = shownBefore;
     qDebug().noquote() << QStringLiteral("Dependencies failed: %1").arg(QString::fromUtf8(error.what()));
     refreshImpact();
+    chosenChanged(); // no row: the buttons have nothing to go to
     return;
   }
   m_nodes = answer.value(QStringLiteral("nodes")).toObject();
@@ -598,7 +624,8 @@ void DependenciesDialog::showChosen() {
   showOf({{QStringLiteral("node"), key}});
 }
 
-bool openDependencies(QWidget* parent, const DependencySource& source, const QJsonObject& of) {
+bool openDependencies(QWidget* parent, const DependencySource& source, const QJsonObject& of,
+                      QPointer<DependenciesDialog>* open) {
   if (!source.query || of.isEmpty()) {
     return false;
   }
@@ -606,6 +633,11 @@ bool openDependencies(QWidget* parent, const DependencySource& source, const QJs
   QPointer<QWidget> from(parent);
   DependenciesDialog dialog(source, of, parent != nullptr ? parent->window() : nullptr);
   prepareModal(&dialog);
+  // Not written after the window ran: what holds `open` may be gone by
+  // then, and the pointer is null again once the window is.
+  if (open != nullptr) {
+    *open = &dialog;
+  }
   execDialog(&dialog);
   qDebug().noquote() << QStringLiteral("Dependencies closed");
   if (!dialog.editKey().isEmpty() && source.edit) {

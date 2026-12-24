@@ -24,7 +24,7 @@ mkdir -p "$MITCAD_TEST_WORK"
 "$cli" run "$here/ui-scripts/drafting-properties-model.json" --save "$MITCAD_TEST_WORK/drafting.mitcad" || exit 1
 cp "$here/ui-scripts/drafting-dynamic-door.dxf" "$MITCAD_TEST_WORK/door.dxf" || exit 1
 export MITCAD_DRAFTING_DXF=$MITCAD_TEST_WORK/door.dxf
-MITCAD_TEST_INPUT=$here/ui-scripts/drafting-properties-model.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$here/ui-scripts/drafting-properties-model.mitcad-ui \
   ui_run_app drafting-properties-model --ui=qt --no-recovery --no-mcp --open "$MITCAD_TEST_WORK/drafting.mitcad"
 ui_expect_log '"radius":"8"' "the circle's radius typed"
 ui_expect_log '"pattern_scale":"2"' "the hatch's scale typed"

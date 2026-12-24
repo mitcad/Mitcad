@@ -205,6 +205,7 @@ impl<K: Kernel> Document<K> {
             from,
             link,
             to_sketch,
+            moved,
         } = target;
         if let Some(owner) = self.body_component(body)
             && owner != from
@@ -261,6 +262,7 @@ impl<K: Kernel> Document<K> {
                 automatic: false,
                 label: "Project to {sketch}",
                 construction,
+                moved,
             },
         )
     }

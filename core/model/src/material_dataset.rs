@@ -128,7 +128,7 @@ fn supplemented(mut row: MaterialRow) -> MaterialRow {
 /// Each value is a public source's, which the file names with it; an entry
 /// no public source gives a value for is listed as missing there and has
 /// none. The property's key and its file.
-pub const SUPPLEMENTS: [(&str, &str); 9] = [
+pub const SUPPLEMENTS: [(&str, &str); 12] = [
     (
         "thermal_conductivity",
         include_str!("../data/thermal_conductivity.json"),
@@ -158,6 +158,19 @@ pub const SUPPLEMENTS: [(&str, &str); 9] = [
     (
         "tensile_strength",
         include_str!("../data/tensile_strength.json"),
+    ),
+    // A printed part's values along and across its layers (mitcad#5986).
+    (
+        "tensile_strength_xy",
+        include_str!("../data/tensile_strength_xy.json"),
+    ),
+    (
+        "tensile_strength_z",
+        include_str!("../data/tensile_strength_z.json"),
+    ),
+    (
+        "youngs_modulus_z",
+        include_str!("../data/youngs_modulus_z.json"),
     ),
 ];
 
@@ -412,12 +425,19 @@ mod tests {
 
     /// How many of the dataset's 136 entries have each property
     /// (mitcad#5713), in `crate::material::PROPERTY_DEFS`' order.
-    const EXPECTED_COUNTS: [(&str, usize); 9] = [
+    const EXPECTED_COUNTS: [(&str, usize); 13] = [
         ("youngs_modulus", 136),
-        ("poissons_ratio", 123),
+        ("poissons_ratio", 125),
         ("yield_strength", 112),
         ("tensile_strength", 116),
         ("elongation", 114),
+        // A printed part's values along and across its layers
+        // (mitcad#5986): PLA, PETG, ABS and ASA.
+        ("tensile_strength_xy", 4),
+        ("tensile_strength_z", 4),
+        ("youngs_modulus_z", 4),
+        // Fatigue (mitcad#6150): the dataset's sources give none.
+        ("endurance_limit", 0),
         ("max_service_temperature", 60),
         ("thermal_expansion", 115),
         ("thermal_conductivity", 119),
@@ -545,6 +565,11 @@ mod tests {
             }
             for row in &all {
                 let id = row.id.as_deref().unwrap();
+                // A printed part's values along and across its layers
+                // (mitcad#5986) are of the printing materials only.
+                if (key.ends_with("_xy") || key.ends_with("_z")) && !id.starts_with("3dprinting/") {
+                    continue;
+                }
                 let listed = missing.iter().any(|m| m == id);
                 match row.properties.get(key) {
                     Some(_) => assert!(!listed, "{key}: {id} has a value and is listed as missing"),

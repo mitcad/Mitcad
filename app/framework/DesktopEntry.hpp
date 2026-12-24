@@ -55,6 +55,24 @@ struct DesktopIntegration {
 DesktopIntegration integrateAppImage(const QString& appImage, const QString& appDir, const QString& dataHome,
                                      const QString& version);
 
+// The name of this MitCad's desktop file without its suffix, which its
+// windows carry (setDesktopFileName): "mitcad", or a trial version's own,
+// "mitcad-trial-<channel>" (mitcad#5973).
+QString desktopFileName();
+
+// A trial version's desktop file from the bundled one: named "MitCad Trial —
+// <channel>", its windows' class, Exec running the program, and no
+// MimeType: it opens no file type and no MitCad link by itself. The bundled
+// entry's comments, which are about those, are left out.
+QString trialDesktopEntryFor(const QString& bundled, const QString& program, const QString& version,
+                             const QString& channel, const QString& storedName, const QString& earlier);
+
+// integrateAppImage for a trial version: its own desktop file and the icons
+// the release lacks; never the release's desktop file, its icons where they
+// are there, the thumbnailer or the MIME types.
+DesktopIntegration integrateTrialAppImage(const QString& appImage, const QString& appDir, const QString& dataHome,
+                                          const QString& version, const QString& channel, const QString& storedName);
+
 // The above when Mitcad runs as an AppImage (APPIMAGE and APPDIR, set by its
 // runtime) on Linux, into $XDG_DATA_HOME (~/.local/share), with the
 // application's version; logged.

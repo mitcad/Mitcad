@@ -19,6 +19,32 @@ use serde::{Deserialize, Serialize};
 
 use crate::file::MemoryStore;
 
+/// The licence of MitCad's libraries for Pro and Enterprise subscribers
+/// (mitcad#6093): the design a part of one is in may be shared with it, the
+/// part keeps this licence, and the library is not passed on. A design
+/// records it as any part's licence ([`LibraryRef::license`]).
+pub const PART_LIBRARY_LICENSE: &str = "LicenseRef-MitCad-Part-Library-1.0";
+/// The licence's name for people.
+pub const PART_LIBRARY_LICENSE_NAME: &str = "MitCad Part Library Licence 1.0";
+/// Where its text is.
+pub const PART_LIBRARY_LICENSE_URL: &str = "https://cloud.mitcad.org/legal/part-library-licence";
+
+/// Whether `license` is the subscriber libraries' ([`PART_LIBRARY_LICENSE`];
+/// compared without case, as licence ids are).
+pub fn is_part_library_license(license: &str) -> bool {
+    license.trim().eq_ignore_ascii_case(PART_LIBRARY_LICENSE)
+}
+
+/// A licence as the lists name it for people: the Part Library Licence by
+/// its name (mitcad#6093), any other by its SPDX id.
+pub fn license_name(license: &str) -> &str {
+    if is_part_library_license(license) {
+        PART_LIBRARY_LICENSE_NAME
+    } else {
+        license
+    }
+}
+
 /// Where a component came from when it came from a library: the
 /// component's `library` in the design file.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -183,11 +209,22 @@ pub struct SupplierPart {
     /// supplier's part numbers differ by country; empty: every region.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub region: String,
+    /// A number of the user's own list (mitcad#6168,
+    /// [`crate::part_numbers`]), put beside the library's when the articles
+    /// are shown: never in a library or a design. With it, the pieces in a
+    /// pack and the product's page (https) the list gives.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub own: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pack: Option<u32>,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub product_page: String,
 }
 
 impl SupplierPart {
     /// `Würth 0084 6 8 (8.8 zinc-plated)`: the supplier's name (else its
-    /// id), the part number, the material and finish in brackets.
+    /// id), the part number, the material and finish in brackets; a number
+    /// of the user's own list says so: `Acme 12 34 (A2, my number)`.
     pub fn text(&self) -> String {
         let who = if self.supplier_name.trim().is_empty() {
             self.supplier.trim()
@@ -199,8 +236,15 @@ impl SupplierPart {
             .into_iter()
             .filter(|s| !s.is_empty())
             .collect();
+        let mut notes = Vec::new();
         if !what.is_empty() {
-            text.push_str(&format!(" ({})", what.join(" ")));
+            notes.push(what.join(" "));
+        }
+        if self.own {
+            notes.push("my number".to_owned());
+        }
+        if !notes.is_empty() {
+            text.push_str(&format!(" ({})", notes.join(", ")));
         }
         text.trim().to_owned()
     }
@@ -405,6 +449,16 @@ pub trait LinkResolver: Send + Sync {
         self.library_source(request).is_ok()
     }
 
+    /// The subscription that getting versions of the library of `request`
+    /// needs (`pro` or `enterprise`, mitcad#6093), as the newest version on
+    /// this computer was got with; None for an open library and for one
+    /// that is not here. It is told, never asked for: a version on this
+    /// computer is read whatever it says.
+    fn library_subscription(&self, request: &LibraryRequest) -> Option<String> {
+        let _ = request;
+        None
+    }
+
     /// The component libraries on this computer, each at its newest
     /// version, with their components (mitcad#2691: what an external
     /// client may insert), read without fetching anything. Resolvers that
@@ -427,6 +481,21 @@ pub trait LinkResolver: Send + Sync {
     ) -> Result<Vec<LibraryBuildPart>, String> {
         let _ = (role, system);
         Ok(Vec::new())
+    }
+
+    /// The sizes that designations name in the component libraries on this
+    /// computer, each library at its newest version and read without
+    /// fetching anything, and the libraries' suppliers (mitcad#6168: what
+    /// an import into My Part Numbers matches). Resolvers that cannot list
+    /// their libraries find none.
+    fn library_sizes(
+        &self,
+        designations: &[String],
+    ) -> Result<crate::part_numbers::LibrarySizes, String> {
+        Ok(crate::part_numbers::LibrarySizes {
+            sizes: vec![None; designations.len()],
+            suppliers: Vec::new(),
+        })
     }
 }
 
@@ -455,6 +524,12 @@ pub struct InstalledLibrary {
     /// The newest version's commit and its tag (empty for none).
     pub rev: String,
     pub label: String,
+    /// The library's licence (an SPDX expression; empty for none).
+    pub license: String,
+    /// Who gets the version from MitCad Cloud (mitcad#6093): `everyone`,
+    /// `pro` or `enterprise`; empty when it is not known. The version is on
+    /// this computer, so it is used whatever this says.
+    pub access: String,
     pub components: Vec<InstalledComponent>,
 }
 
@@ -696,7 +771,7 @@ mod tests {
                 material: "8.8".to_owned(),
                 finish: "zinc-plated".to_owned(),
                 checked: "2026-10-30".to_owned(),
-                region: String::new(),
+                ..SupplierPart::default()
             }],
         };
         pattern

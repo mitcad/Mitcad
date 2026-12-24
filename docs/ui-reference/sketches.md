@@ -115,11 +115,21 @@ pointer over a row highlights, in the hover's look, both the pick and
 what that pick added to the open sketch, so that a projection lying over
 its source still shows which row it belongs to.
 
-**Show Open Ends** (mitcad#5753, GitHub mitcad/Mitcad#1810), a Sketch
-Palette check box in Title Case as the request named it, on a row of its
-own after *Show profiles* with **Open ends: N** at the row's right while
-it is checked (zero too), so that the count never makes the section
-taller. It marks each open end of a profile curve with a hollow square
+**The Sketch Palette's sections** (mitcad#5804): its options are in
+**Settings** (how new geometry is made, the sketch's kind, Look At),
+**Show** (what the view draws) and **Snap to** (what a drawn point snaps
+to besides the sketch's geometry), in that order, above the tools. Each
+is a section of its own: in Floating it folds on its own by its heading,
+in Docked it is a framed group box. Every check box in Show reads checked
+= shown, and its label names what is shown without the word *Show* or
+*Hide* (*Dimensions*, *Bodies*, *Above Sketch*); its accessible name keeps
+the whole phrase (*Show dimensions*).
+
+**Open Ends** (mitcad#5753, GitHub mitcad/Mitcad#1810), a check box of the
+Sketch Palette's Show section, on a row of its own after *Points* and
+*Profiles* with **Open ends: N** at the row's right while it is checked
+(zero too), so that the count never makes the section taller. It marks
+each open end of a profile curve with a hollow square
 (`SketchOpenEnd`, 12 px across, a 2 px line, the same size at every zoom),
 drawn over the curves, highlights and point markers: hollow, so that the
 point and the curve under it show through, and the overlay takes no
@@ -127,4 +137,4 @@ clicks, so the point is picked, snapped to and dragged as without it. The
 marks and the count are the model's one answer (`open_ends` of the
 `sketch` query) and follow each edit, Undo and Redo; nothing is found
 again while the view repaints. It starts unchecked at each 2D sketch
-edit and is independent of *Show points* and *Show profiles*.
+edit and is independent of *Points* and *Profiles*.

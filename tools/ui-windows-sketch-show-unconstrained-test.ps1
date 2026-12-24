@@ -34,9 +34,10 @@ $exitCode = $script:UiProcess.ExitCode
 if ($null -ne $exitCode -and "$exitCode" -ne '' -and $exitCode -ne 0) {
   Ui-Fail "sketch show unconstrained driver failed (exit code $exitCode)"
 }
-Ui-ExpectLog 'Palette: Show Unconstrained' 'the palette button ran Show Unconstrained'
+Ui-ExpectLog 'Palette: Unconstrained checked' 'the palette box checked'
+Ui-ExpectLog 'Sketch overlay unconstrained: none' 'the highlight followed Fix and the box'
 Ui-ExpectLog 'Sketch badge clicked' 'a click on the degrees of freedom badge ran it'
 Ui-ExpectLog 'Show Unconstrained: 1 curve(s), 2 point(s): ' 'the free line and its two points selected'
-Ui-ExpectLog 'TestDriver: done' 'Show Unconstrained from the palette, the badge and the context menu'
+Ui-ExpectLog 'TestDriver: done' 'the palette highlight, and Show Unconstrained from the badge and the context menu'
 Ui-StopApp
 Write-Host 'PASS: sketch show unconstrained'

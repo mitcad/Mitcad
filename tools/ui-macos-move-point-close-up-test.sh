@@ -41,7 +41,7 @@ design=$work/move-point-close-up.mitcad
 run() {
   local name=$1 script=$2
   shift 2
-  MITCAD_TEST_INPUT=$here/ui-scripts/$script MITCAD_TEST_STEP_MS=100 \
+  MITCAD_TEST_INPUT=$here/ui-scripts/$script \
     ui_run_app "$name" --ui=qt --no-recovery --no-mcp "$@" --open "$design"
   ui_expect_log '^TestDriver: done' "$name: every step of the script"
   ui_expect_no_log 'TestDriver: FAIL' "$name: no failed step"

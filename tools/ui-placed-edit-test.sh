@@ -45,7 +45,7 @@ expect_place() {
 }
 
 # Plug:1 (O1, C1) placed at x = 60: Sketch1 (F1) a 10 mm circle about the
-# component's origin, Extrude1 (F2) 20 up: the rod Body1 (F2.b0). Thread1
+# component's origin, Extrude1 (F2) 20 up: the rod Plug (F2.b0). Thread1
 # (F3) M10x1.5 on the rod's side. Plane1 (F4) 30 above the component's XY,
 # Plane2 (F5) 10 above Plane1.
 cat > "$WORK/model.json" << 'EOF'

@@ -6,7 +6,8 @@
 //! - a table: its block reference's part (place, scale, rotation,
 //!   extrusion), then up to R2007 its direction, rows and columns and
 //!   each cell (its type, flags, merged and autofit bits, spans, rotation,
-//!   a text cell's text before R2007, a block cell's block scale and
+//!   a text cell's text before R2007 when it has no field, and its
+//!   field's handle, NULL for none, a block cell's block scale and
 //!   attribute values, its overrides of its style: alignment, fill, colors,
 //!   text style, text height and each border's color, line weight and
 //!   visibility, the text style's handle after the cell's own), then the
@@ -17,26 +18,35 @@
 //!   each text cell's field handle; from R2010 a table content (columns
 //!   with their widths, rows with their heights and cells, each cell's one
 //!   content a value, a field or a block with its attribute values, the
-//!   merged ranges from the cells' spans, the style), as the 2D test
-//!   drawing lays it out, a cell's overrides of its alignment, color, text
-//!   style and height in its content's format;
+//!   fields listed again after the rows, the merged ranges from the cells'
+//!   spans, the style), a cell's overrides of its alignment, color, text
+//!   style and height in its content's format, those of its fill and
+//!   borders in its own cell style;
 //! - a table style: up to R2007 its description, flow, flags, margins,
 //!   whether its title and header are left out and its three rows (data,
 //!   title, header: text style, height, alignment, colors, fill, six
 //!   borders, from R2007 the data type, unit and format); from R2010 the
-//!   table's own cell style (with the margins) and three cell styles
-//!   (`_TITLE`, `_HEADER`, `_DATA`).
+//!   table's own cell style (with the margins and the flow) and three
+//!   cell styles (`_TITLE`, `_HEADER`, `_DATA`).
+//!
+//! The layouts of table styles, and of R2007's tables, are those of the
+//! format's own drawings of each version, checked field by field to their
+//! data's end; no drawing read holds a table of R2004 or of R2010 and
+//! later ([`super::refused`]).
 //!
 //! A row's group the style's row lacks is taken from the groups before its
 //! rows, where the drafting crate's writer puts the groups it keeps
-//! beside the rows (its `extra`), else its default. What R2010's layout
-//! has no place for (a cell's override of its fill or borders, the whole
-//! table's overrides; a table style's flow and left-out title and header)
-//! is not written there, and the warnings say so. A table needs a row and
-//! a column, else it is left out.
+//! beside the rows (its `extra`), else its default. The whole table's
+//! overrides are not written from R2010 on, and the warnings say so; a
+//! table style's left-out title and header have no field there. A table
+//! needs a row and a column, else it is left out.
 
 use crate::Version;
 use crate::fixture::ObjectWriter;
+use crate::to_dxf::table::{
+    BACKGROUND, BORDER_COLOR, BORDER_INVISIBLE, BORDER_WEIGHT, BOTTOM_UP, FORMAT_OVERRIDES,
+    VALUE_FLAG,
+};
 
 use super::common::{cmc, color_of, tv};
 use super::{Cx, Gs, Rec, hex_handle};
@@ -102,9 +112,8 @@ type Color = (i16, Option<u32>);
 /// (0x20) and its borders' ([`CELL_BORDERS`]).
 const OVERRIDES: i64 = 0x3_FFFF;
 
-/// The overrides R2010's content format holds: alignment, text color,
-/// text style and text height.
-const CONTENT_OVERRIDES: i64 = 0x01 | 0x08 | 0x10 | 0x20;
+/// The overrides of the fill: whether it is shown and its color.
+const FILL_OVERRIDES: i64 = 0x02 | 0x04;
 
 /// A cell's overrides as its groups give them.
 #[derive(Clone, Debug, Default)]
@@ -429,7 +438,8 @@ fn parse(all: Gs) -> Option<Table> {
         } else {
             direction
         },
-        value_flag: head.id(90, 0),
+        // The specification: 0x06 is always set.
+        value_flag: head.id(90, VALUE_FLAG) | 0x06,
         heights,
         widths,
         cells,
@@ -437,24 +447,23 @@ fn parse(all: Gs) -> Option<Table> {
     })
 }
 
-/// Whether an `ACAD_TABLE`'s groups are a table the writer writes.
-/// Why a table, a table style or a multileader style is left out of a
-/// file of R2000: the format has none before R2004 (written there, DWG
-/// TrueView refuses the file as damaged, mitcad#4877).
-pub(super) const BEFORE_R2004: &str =
-    "a file of R2000 has no tables, table styles or multileader styles";
+/// Why a table or a table style is left out of a file of R2000: the
+/// format has none before R2004 (written there, a strict reader refuses
+/// the file as damaged, mitcad#4877).
+pub(super) const BEFORE_R2004: &str = "a file of R2000 has no tables or table styles";
 
-/// Whether a file of `v` has tables, table styles and multileader styles.
+/// Whether a file of `v` has tables and table styles.
 pub(super) fn written_in(v: Version) -> bool {
     v >= Version::R2004
 }
 
-/// The kinds a file of R2000 has no place for (but multileaders,
-/// [`super::mleader::needs_r2007`]).
+/// The kinds a file of R2000 has no place for (but multileaders and their
+/// styles, [`super::mleader::needs_r2007`]).
 pub(super) fn needs_r2004(kind: &str) -> bool {
-    matches!(kind, "ACAD_TABLE" | "TABLESTYLE" | "MLEADERSTYLE")
+    matches!(kind, "ACAD_TABLE" | "TABLESTYLE")
 }
 
+/// Whether an `ACAD_TABLE`'s groups are a table the writer writes.
 pub(super) fn supported(rec: &Rec) -> bool {
     parse(rec.g()).is_some()
 }
@@ -466,12 +475,14 @@ pub(super) fn utf16z(text: &str) -> Vec<u8> {
     bytes
 }
 
-/// A string as a typed value (R2007 on): its data and the text shown.
-fn string_value(w: &mut ObjectWriter, text: &str) {
+/// A cell's text as a typed value (R2007 on): a general value (512) with
+/// its data and the text shown, its flags 6, an empty one's 2, as the
+/// cells of the drawings read store theirs.
+fn text_value(w: &mut ObjectWriter, text: &str) {
     let bytes = utf16z(text);
     w.data
-        .bl(0)
-        .bl(4)
+        .bl(if text.is_empty() { 2 } else { 6 })
+        .bl(512)
         .bl(bytes.len() as i32)
         .bytes(&bytes)
         .bl(0);
@@ -479,7 +490,7 @@ fn string_value(w: &mut ObjectWriter, text: &str) {
     tv(w, text);
 }
 
-/// A cell's value (R2007): a text cell's string, a field cell's text shown
+/// A cell's value (R2007): a text cell's text, a field cell's text shown
 /// with no data (its field's), nothing for another cell.
 fn cell_value(w: &mut ObjectWriter, c: &Cell) {
     match c.kind {
@@ -488,7 +499,7 @@ fn cell_value(w: &mut ObjectWriter, c: &Cell) {
             tv(w, "");
             tv(w, &c.text);
         }
-        1 => string_value(w, &c.text),
+        1 => text_value(w, &c.text),
         _ => {
             w.data.bl(1).bl(0).bl(0);
             tv(w, "");
@@ -559,9 +570,15 @@ fn write_table_overrides(w: &mut ObjectWriter, t: &TableOverrides) {
 /// written); a table [`supported`] refuses is not written here.
 pub(super) fn table(cx: &mut Cx, w: &mut ObjectWriter, rec: &Rec) {
     let all = rec.g();
-    let Some(t) = parse(all) else {
+    let Some(mut t) = parse(all) else {
         return;
     };
+    // A cell of a field the drawing does not have shows its own text.
+    for c in &mut t.cells {
+        if !cx.objects.contains(&c.field) {
+            c.field = 0;
+        }
+    }
     let b = all.sub("AcDbBlockReference");
     let b = if b.0.is_empty() { all } else { b };
     // The block reference's part.
@@ -582,13 +599,9 @@ pub(super) fn table(cx: &mut Cx, w: &mut ObjectWriter, rec: &Rec) {
         h => h,
     };
     if w.v >= Version::R2010 {
-        let cells = t
-            .cells
-            .iter()
-            .any(|c| c.overrides.flags & !CONTENT_OVERRIDES != 0);
-        if cells || t.overrides.any() {
-            let why = "a table's overrides of its cells' fills and borders and of its whole \
-                       style have no place in R2010 and later: its style shows them";
+        if t.overrides.any() {
+            let why = "a table's overrides of its whole style are not written in R2010 and \
+                       later: its style shows them";
             if !cx.warnings.iter().any(|x| x == why) {
                 cx.warnings.push(why.to_string());
             }
@@ -615,11 +628,13 @@ pub(super) fn table(cx: &mut Cx, w: &mut ObjectWriter, rec: &Rec) {
             .rc(c.flags as u8)
             .bit(c.merged)
             .bit(c.autofit)
-            .bl(c.span[0] as i32)
-            .bl(c.span[1] as i32)
+            // A cell of its own spans one column and one row.
+            .bl(c.span[0].max(1) as i32)
+            .bl(c.span[1].max(1) as i32)
             .bd(c.rotation);
         match c.kind {
-            1 if v < Version::R2007 => tv(w, &c.text),
+            // A field's cell has no text of its own: its field's.
+            1 if v < Version::R2007 && c.field == 0 => tv(w, &c.text),
             2 => {
                 w.data.bd(c.block_scale).bit(!c.attdefs.is_empty());
                 if !c.attdefs.is_empty() {
@@ -648,9 +663,11 @@ pub(super) fn table(cx: &mut Cx, w: &mut ObjectWriter, rec: &Rec) {
         if c.kind == 2 {
             w.h(5, c.block);
             for (h, _, _) in &c.attdefs {
-                w.h(5, *h);
+                w.h(4, *h);
             }
-        } else if v >= Version::R2007 && c.kind == 1 {
+        } else if c.kind == 1 {
+            // Its field's, or none (before R2007 too: the specification
+            // has one for each text cell, mitcad#6406).
             w.h(5, c.field);
         }
         if c.overrides.flags & 0x10 != 0 {
@@ -692,7 +709,7 @@ fn content(cx: &Cx, w: &mut ObjectWriter, t: &Table, block: u64, at: [f64; 3]) {
     let (rows, columns) = (t.heights.len(), t.widths.len());
     w.h(5, block);
     w.data.rc(0);
-    w.h(5, 0);
+    w.h(4, 0);
     w.data.bl(0);
     if w.v == Version::R2010 {
         // The specification's default.
@@ -719,8 +736,17 @@ fn content(cx: &Cx, w: &mut ObjectWriter, t: &Table, block: u64, at: [f64; 3]) {
         no_cell_style(w, STYLE_OF_ROW);
         w.data.bl(0).bd(*height);
     }
-    // No field list of its own: each field is its cell's.
-    w.data.bl(0);
+    // The fields its cells hold, which the table owns.
+    let fields: Vec<u64> = t
+        .cells
+        .iter()
+        .filter(|c| c.kind != 2 && c.field != 0)
+        .map(|c| c.field)
+        .collect();
+    w.data.bl(fields.len() as i32);
+    for h in fields {
+        w.h(3, h);
+    }
     // The formatted table data's overrides of the table style: none.
     no_cell_style(w, STYLE_OF_TABLE);
     // The merged ranges: each cell spanning more than itself.
@@ -762,7 +788,7 @@ fn content_cell(cx: &Cx, w: &mut ObjectWriter, c: &Cell) {
         w.h(5, c.block);
         w.data.bl(c.attdefs.len() as i32);
         for (h, index, value) in &c.attdefs {
-            w.h(5, *h);
+            w.h(4, *h);
             tv(w, value);
             w.data.bl(*index as i32);
         }
@@ -772,22 +798,22 @@ fn content_cell(cx: &Cx, w: &mut ObjectWriter, c: &Cell) {
             w.h(5, c.field);
         } else {
             w.data.bl(1);
-            string_value(w, &c.text);
+            text_value(w, &c.text);
         }
         w.data.bl(0);
     }
-    // Its format: its rotation (0x08) and the overrides it holds of its
-    // alignment (0x20), color (0x40), text style (0x80) and height (0x100).
+    // Its format: its rotation (0x04) and the overrides it holds of its
+    // alignment, color, text style and height.
     let o = &c.overrides;
     let mut flags = 0;
-    for (bit, format_bit) in [(0x01, 0x20), (0x08, 0x40), (0x10, 0x80), (0x20, 0x100)] {
+    for (format_bit, bit) in FORMAT_OVERRIDES {
         if o.flags & bit != 0 {
             flags |= format_bit;
         }
     }
     if c.rotation != 0.0 || flags != 0 {
         if c.rotation != 0.0 {
-            flags |= 0x08;
+            flags |= 0x04;
         }
         let alignment = if o.flags & 0x01 != 0 { o.alignment } else { 5 };
         let color = if o.flags & 0x08 != 0 {
@@ -811,11 +837,68 @@ fn content_cell(cx: &Cx, w: &mut ObjectWriter, c: &Cell) {
     } else {
         w.data.bs(0);
     }
-    // Its own overrides of its style (none), its style (the row's) and no
-    // geometry.
-    no_cell_style(w, STYLE_OF_CELL);
+    // Its own overrides of its style (its fill and borders), its style
+    // (the row's) and no geometry.
+    own_cell_style(w, o);
     w.data.bl(0).bl(0);
 }
+
+/// A cell's own overrides of its style (R2010 on): its fill and each of
+/// its borders' color, line weight and visibility; no data when it
+/// overrides none of them.
+fn own_cell_style(w: &mut ObjectWriter, o: &Overrides) {
+    let filled = o.flags & FILL_OVERRIDES != 0;
+    // Each border it overrides: its edge, what of it, its values.
+    let mut borders = Vec::new();
+    for (edge, (border, (color, weight, visible, _))) in [1, 2, 4, 8]
+        .into_iter()
+        .zip(o.borders.iter().zip(CELL_BORDERS))
+    {
+        let mut what = 0;
+        for (cell_bit, bit) in [
+            (color, BORDER_COLOR),
+            (weight, BORDER_WEIGHT),
+            (visible, BORDER_INVISIBLE),
+        ] {
+            if o.flags & cell_bit != 0 {
+                what |= bit;
+            }
+        }
+        if what != 0 {
+            borders.push((edge, what, border));
+        }
+    }
+    if !filled && borders.is_empty() {
+        no_cell_style(w, STYLE_OF_CELL);
+        return;
+    }
+    w.data.bl(STYLE_OF_CELL).bs(1);
+    w.data.bl(if filled { BACKGROUND } else { 0 }).bl(0);
+    // A fill's color alone, without its being shown, is a fill shown.
+    let shown = filled && (o.filled || o.flags & 0x02 == 0);
+    background(w, o.fill, shown);
+    w.data.bl(1);
+    // Its content's format overrides nothing here: the content has its own.
+    w.data.bl(0).bl(0).bl(512).bl(0);
+    tv(w, "");
+    w.data.bd(0.0).bd(1.0).bl(5);
+    cmc(w, 0, None);
+    w.h(5, 0);
+    w.data.bd(0.0);
+    // No margins.
+    w.data.bs(0).bl(borders.len() as i32);
+    for (edge, what, (color, weight, visible)) in borders {
+        w.data.bl(edge).bl(what).bl(1);
+        cmc(w, color.0, color.1);
+        w.data.bl(*weight as i32);
+        w.h(5, 0);
+        w.data.bl(i32::from(*visible == 0)).bd(DOUBLE_SPACING);
+    }
+}
+
+/// The spacing of a double border's lines, as the table styles of the
+/// drawings read have it.
+const DOUBLE_SPACING: f64 = 0.045;
 
 // --- Table styles --------------------------------------------------------------------
 
@@ -953,24 +1036,32 @@ pub(super) fn style(cx: &Cx, w: &mut ObjectWriter, all: Gs) {
 /// DXF's six.
 const EDGES: [(i32, usize); 6] = [(1, 0), (2, 5), (4, 2), (8, 3), (16, 4), (32, 1)];
 
-/// A background color (R2010 on): its index and its value with its method
-/// (none: 0xC8; by layer 0xC0 and by block 0xC1, as [`cmc`] has them).
+/// A background color (R2010 on): the color as [`cmc`] writes it, none
+/// with the method 0xC8.
 fn background(w: &mut ObjectWriter, fill: Color, filled: bool) {
-    let value = match (filled, fill) {
-        (false, _) => 0xC800_0000,
-        (true, (_, Some(rgb))) => 0xC200_0000 | (rgb & 0xff_ffff),
-        (true, (256, None)) => 0xC000_0000,
-        (true, (0, None)) => 0xC100_0000,
-        (true, (i, None)) => 0xC300_0000 | (i.unsigned_abs() as u32 & 0xff),
-    };
-    w.data.bs(fill.0).bl(value as i32).rc(0);
+    if filled {
+        cmc(w, fill.0, fill.1);
+    } else {
+        w.data.bs(0).bl(0xC800_0000_u32 as i32).rc(0);
+    }
 }
 
-/// A cell style (R2010 on): its background, its content's format (text
-/// style, height, alignment, color, data type, unit and format), then the
-/// margins given or the borders.
-fn cell_style(cx: &Cx, w: &mut ObjectWriter, r: &Row, margins: Option<[f64; 6]>) {
-    w.data.bl(5).bs(1).bl(0).bl(0);
+/// The merge flag of the title's cell style: its row is one cell.
+const MERGE_ALL: i32 = 0x8000;
+
+/// A cell style of a table style (R2010 on), as those of the drawings
+/// read are laid out: its merge flags, its background, its content's
+/// format (text style, height, alignment, color, data type, unit and
+/// format), its margins and, when `borders`, its six borders.
+fn cell_style(
+    cx: &Cx,
+    w: &mut ObjectWriter,
+    r: &Row,
+    merge: i32,
+    margins: [f64; 6],
+    borders: bool,
+) {
+    w.data.bl(5).bs(1).bl(0).bl(merge);
     background(w, r.fill, r.filled);
     w.data.bl(1);
     w.data
@@ -988,32 +1079,31 @@ fn cell_style(cx: &Cx, w: &mut ObjectWriter, r: &Row, margins: Option<[f64; 6]>)
     };
     w.h(5, style);
     w.data.bd(r.height);
-    match margins {
-        Some(m) => {
-            w.data.bs(1);
-            for x in m {
-                w.data.bd(x);
-            }
-            w.data.bl(0);
-        }
-        None => {
-            w.data.bs(0).bl(EDGES.len() as i32);
-            for (edge, k) in EDGES {
-                let b = r.borders[k];
-                w.data.bl(edge).bl(0).bl(1);
-                cmc(w, b.color.0, b.color.1);
-                w.data.bl(b.weight as i32);
-                w.h(5, 0);
-                w.data.bl(i32::from(!b.visible)).bd(0.045);
-            }
-        }
+    w.data.bs(1);
+    for x in margins {
+        w.data.bd(x);
+    }
+    if !borders {
+        w.data.bl(0);
+        return;
+    }
+    w.data.bl(EDGES.len() as i32);
+    for (edge, k) in EDGES {
+        let b = r.borders[k];
+        w.data.bl(edge).bl(0).bl(1);
+        cmc(w, b.color.0, b.color.1);
+        w.data.bl(b.weight as i32);
+        w.h(5, 0);
+        w.data.bl(i32::from(!b.visible)).bd(DOUBLE_SPACING);
     }
 }
 
 /// A table style of R2010 or later: its description and flags, no
-/// template, the table's own cell style with the margins (vertical,
-/// horizontal, bottom, right and no spacings), then the title's, the
-/// header's and the data's cell styles (DXF's rows 2, 3 and 1).
+/// template, the table's own cell style (its text as the data's high, top
+/// left) with the flow of its rows, then the title's, the header's and the
+/// data's cell styles (DXF's rows 2, 3 and 1), each with the style's
+/// margins: vertical, horizontal, bottom, right, and the spacings between
+/// a cell's contents, three times the margins as in the drawings read.
 fn cell_styles(cx: &Cx, w: &mut ObjectWriter, head: Gs, rows: &[Row]) {
     w.data.rc(0);
     tv(w, &head.text(3));
@@ -1022,8 +1112,8 @@ fn cell_styles(cx: &Cx, w: &mut ObjectWriter, head: Gs, rows: &[Row]) {
     let (horizontal, vertical) = (head.fd(40, 0.0), head.fd(41, 0.0));
     let own = Row {
         text_style: String::new(),
-        height: 0.0,
-        alignment: 5,
+        height: rows[0].height,
+        alignment: 1,
         color: (0, None),
         fill: (0, None),
         filled: false,
@@ -1032,18 +1122,23 @@ fn cell_styles(cx: &Cx, w: &mut ObjectWriter, head: Gs, rows: &[Row]) {
         unit: 0,
         format: String::new(),
     };
-    cell_style(
-        cx,
-        w,
-        &own,
-        Some([vertical, horizontal, vertical, horizontal, 0.0, 0.0]),
-    );
+    let margins = [
+        vertical,
+        horizontal,
+        vertical,
+        horizontal,
+        3.0 * horizontal,
+        3.0 * vertical,
+    ];
+    let flow = if head.id(70, 0) != 0 { BOTTOM_UP } else { 0 };
+    cell_style(cx, w, &own, flow, margins, false);
     w.data.bl(4).bl(2);
     tv(w, "Table");
     w.data.bl(3);
     for (id, name, k) in [(1, "_TITLE", 1), (2, "_HEADER", 2), (3, "_DATA", 0)] {
         w.data.bl(id);
-        cell_style(cx, w, &rows[k], None);
+        let merge = if id == 1 { MERGE_ALL } else { 0 };
+        cell_style(cx, w, &rows[k], merge, margins, true);
         w.data.bl(id).bl(if id == 3 { 2 } else { 1 });
         tv(w, name);
     }

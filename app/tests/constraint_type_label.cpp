@@ -50,7 +50,8 @@ int constraintTypeLabelTests() {
   CHECK(automatic != QStringLiteral("Automatic"));
   CHECK(pattern != QStringLiteral("Automatic (%1)"));
   CHECK(automaticTypeLabel(QString()) == automatic);
-  // Every type of the list (kConstraintTypes in commands/JointCommands.cpp):
+  // Every type of the list (constraintTypes in
+  // commands/ConstraintTypeChoice.hpp):
   // the row reads the label its own row shows (the panel's choiceLabel:
   // the Choice context), which the catalogue translates; never the English
   // label inside the translated pattern.

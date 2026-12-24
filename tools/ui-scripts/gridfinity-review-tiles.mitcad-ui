@@ -30,7 +30,7 @@ wait-log '^Part picker picture of review-gridfinity/gridfinity-bin.*: [0-9]+x[0-
 wait-log '^Part picker picture of review-gridfinity/gridfinity-baseplate.*: [0-9]+x[0-9]+$' 60
 wait-log '^Part picker picture of review-gridfinity/gridfinity-drawer held: its tile stays loading$' 60
 wait-idle
-sleep 800
+sleep 300
 screenshot-dialog '${REVIEW_SHOTS}/insert-from-library-tiles-${REVIEW_VARIANT}.png'
 mark
 key Escape

@@ -15,6 +15,10 @@
 #      away from the middle, +Y); Connect places it there.
 #   5. Each Slot: two brackets previewed, one connected on each slot in one
 #      step.
+#   6. The two taken back, the Flip command (mitcad#6326) on the bracket of
+#      step 4, connected flipped: it goes back as placed by default, its
+#      wall (the body b2) towards the middle; Flip again turns it, and once
+#      more puts it back. One undo step each, the panel saying which.
 # Run by tools/ui-build-connector-side-test.sh (Linux),
 # tools/ui-windows-build-connector-side-test.ps1 (Windows) and
 # tools/ui-macos-build-connector-side-test.sh (macOS).
@@ -98,6 +102,80 @@ mark
 key Return
 wait-log '^Connected Wall bracket test at junction .*, flipped, each slot [(]2[)]' 60
 wait-idle 30
+key Escape
+wait-idle
+
+# 6. The Flip command on the bracket left, on slot 2 at y = 10, in the
+# corner at x = 10 under Rung at z = 480: its side wall is 15 x 2 x 15.
+command edit.undo
+wait-idle 30
+capture-model-text bracket '{"query": "build_parts"}' 'parts.role=connector.component'
+capture-model-text name '{"query": "build_parts"}' 'parts.role=connector.name'
+capture-model-text part '{"query": "build_parts"}' 'parts.role=connector.part'
+capture-model-text place '{"query": "components"}' 'occurrences.component=${bracket}.uid'
+expect-shown-body ${part}.b2 ${place} 450 10 14.5 465 25 16.5 480
+capture-undo-depth flips
+
+# Connected flipped: Flip puts it back.
+mark
+command build.flip
+wait-log '^Command Flip started' 30
+wait-idle
+mark
+click-logged '^Panel Flip input parts at '
+click-pick 'face ${part}[.]b[0-9]+/'
+wait-log '^Inspect Flip: 1 part[(]s[)]: ' 30
+wait-idle
+expect-widget-property commandResult text '${name}: flipped, then as placed'
+mark
+focus-main
+key Return
+wait-log '^Flip ${name:re}$' 60
+wait-idle 30
+expect-shown-body ${part}.b2 ${place} 450 10 3.5 465 25 5.5 480
+expect-undo-depth ${flips} 1
+key Escape
+wait-idle
+
+# As placed: Flip turns it.
+mark
+command build.flip
+wait-log '^Command Flip started' 30
+wait-idle
+mark
+click-logged '^Panel Flip input parts at '
+click-pick 'face ${part}[.]b[0-9]+/'
+wait-log '^Inspect Flip: 1 part[(]s[)]: ' 30
+wait-idle
+expect-widget-property commandResult text '${name}: the other end first'
+mark
+focus-main
+key Return
+wait-log '^Flip ${name:re}$' 60
+wait-idle 30
+expect-shown-body ${part}.b2 ${place} 450 10 14.5 465 25 16.5 480
+expect-undo-depth ${flips} 2
+key Escape
+wait-idle
+
+# Turned by the command: Flip again gives the first placement.
+mark
+command build.flip
+wait-log '^Command Flip started' 30
+wait-idle
+mark
+click-logged '^Panel Flip input parts at '
+click-pick 'face ${part}[.]b[0-9]+/'
+wait-log '^Inspect Flip: 1 part[(]s[)]: ' 30
+wait-idle
+expect-widget-property commandResult text '${name}: flipped, then as placed'
+mark
+focus-main
+key Return
+wait-log '^Flip ${name:re}$' 60
+wait-idle 30
+expect-shown-body ${part}.b2 ${place} 450 10 3.5 465 25 5.5 480
+expect-undo-depth ${flips} 3
 key Escape
 wait-idle
 expect-never 'TestDriver: FAIL'

@@ -27,7 +27,7 @@ mkdir -p "$MITCAD_TEST_WORK"
 cp "$MITCAD_TEST_WORK/Bracket.mitcad" "$MITCAD_TEST_WORK/A design with a name far too long for its tab in the top bar.mitcad"
 # The designs in one frame's tabs, as app.ui-macos-document-frames.
 export MITCAD_TEST_DOCUMENT_FRAMES=1
-MITCAD_TEST_INPUT=$here/ui-scripts/document-tab-names.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$here/ui-scripts/document-tab-names.mitcad-ui \
   ui_run_app document-tab-names --ui=qt --no-recovery --no-mcp --no-native-dialogs --chrome=floating \
   --open "$MITCAD_TEST_WORK/Bracket.mitcad"
 ui_expect_log "^Document tabs shown: 'Bracket' 'A design[^']*' 'Untitled'$" 'Bracket, the elided long name and Untitled whole'

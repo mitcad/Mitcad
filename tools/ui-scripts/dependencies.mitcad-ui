@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-# Dependencies… (mitcad#5752, GitHub mitcad/Mitcad#1809) on
+# Dependencies… (mitcad#5752, GitHub mitcad/Mitcad#1809; mitcad#5799) on
 # dependencies.json (Sketch1 with the user parameter width, Extrude1 of
 # it, Fillet1 on Extrude1):
 #   1. Extrude1's Timeline cell, Dependencies…: Sketch1 above it (its
@@ -7,8 +7,28 @@
 #      Timeline finds it; Close ends the highlight.
 #   2. Body1's Browser row, Dependencies…: the body stands for Extrude1,
 #      the same rows; Cancel (Escape) ends the highlight too.
-# Nothing is undone or added. Run by tools/ui-dependencies-test.sh (Linux)
-# in the Floating and the Docked layout.
+#   3. A face of Body1 in the view, the view's menu: Inspect ▸
+#      Dependencies… (the face's analyses fill Inspect ▸, so Dependencies…
+#      is there), Extrude1's rows.
+#   4. The design changed while the window is open (mitcad#5799). The
+#      window is modal: an Undo or a recompute reaches the design while it
+#      is open from elsewhere (an agent's command), as the driver's
+#      model-command does here. Fillet2 (F4) added on Extrude1's opposite
+#      edge, the window opened from Extrude1's cell lists Fillet1 and
+#      Fillet2 below it; Fillet2's row chosen highlights it. An Undo takes
+#      Fillet2 away: its row goes, its highlight ends (Extrude1, the shown
+#      object, is chosen and highlighted again), the Timeline's highlight
+#      is Extrude1's. Fillet1's row chosen, a recompute: the rows are read
+#      again, Fillet1 stays chosen and highlighted. Escape ends the
+#      highlight.
+#   5. Preferences › Browser and Timeline › Timeline: History list. Extrude1's row,
+#      Dependencies…: the same rows, highlight and Find in Timeline; then
+#      back to the strip (the settings are the test's own, shared by its
+#      layouts).
+# Nothing else is undone or added: the undo depth is as it was at the
+# start. Run by tools/ui-dependencies-test.sh (Linux) in the Floating and
+# the Docked layout, tools/ui-windows-dependencies-test.ps1 (Windows) and
+# tools/ui-macos-dependencies-test.sh (macOS).
 expect-ever 'View area'
 wait-idle 30
 capture-undo-depth start
@@ -23,6 +43,7 @@ wait-log '^Dependencies opened$'
 focus-dialog '^Dependencies$'
 wait-log '^Dependencies of Extrude1: 1 parent[(]s[)], 1 child[(]ren[)]: parents Sketch1 [(]Profile[)]; children Fillet1 [(]Input[)]$'
 wait-log '^Dependencies highlight Extrude1$'
+expect-timeline-hover F2
 button '^Find in Timeline$'
 wait-log '^Found F2 in the timeline$'
 button '^Close$'
@@ -30,6 +51,7 @@ wait-log '^Dependencies highlight cleared$'
 wait-log '^Dependencies closed$'
 focus-main
 wait-idle 30
+expect-timeline-hover none
 expect-undo-depth ${start} 0
 
 # 2. Body1's Browser row.
@@ -47,3 +69,128 @@ wait-log '^Dependencies closed$'
 focus-main
 wait-idle 30
 expect-undo-depth ${start} 0
+
+# 3. The view's menu on a face of Body1: Extrude1's top face selected,
+# then right-clicked (the view opens its menu on a right click's release;
+# a right click on what is selected keeps the selection).
+command view.iso
+wait-idle
+command view.fit
+wait-idle 30
+mark
+idle-pick-places
+wait-log '^Pick face F2[.]b0/F2:end[(][^ ]* at ' 20
+click-pick 'face F2[.]b0/F2:end[(][^ ]* at '
+wait-log '^Selected: .*face F2:end[(].* of F2[.]b0' 20
+wait-idle
+mark
+click-logged '^Pick face F2[.]b0/F2:end[(][^ ]* at ' right
+wait-log '^Context menu Inspect: .*[|] Dependencies…$' 20
+popup 'Inspect/Dependencies…'
+wait-log '^Dependencies opened$'
+focus-dialog '^Dependencies$'
+wait-log '^Dependencies of Extrude1: 1 parent[(]s[)], 1 child[(]ren[)]: parents Sketch1 [(]Profile[)]; children Fillet1 [(]Input[)]$'
+wait-log '^Dependencies highlight Extrude1$'
+button '^Close$'
+wait-log '^Dependencies highlight cleared$'
+wait-log '^Dependencies closed$'
+focus-main
+wait-idle 30
+expect-undo-depth ${start} 0
+focus-widget modelView
+mark
+key Escape
+expect-selection 0 0
+wait-idle
+
+# 4. An Undo and a recompute while the window is open. Fillet2 (F4) on the
+# edge across from Fillet1's, an undo step of this session.
+mark
+model-command '{"cmd":"add_feature","def":{"type":"fillet","body":"F2.b0","edges":["E{F2:side(c3[c2,c4])|F2:side(c4[c3,c1])}"],"radius":2}}'
+wait-idle 30
+expect-model-text '{"query":"feature","uid":"F4"}' status '^ok$'
+expect-undo-depth ${start} 1
+expect-ever '^Timeline Fillet2 at '
+mark
+context-menu-logged '^Timeline Extrude1 at ' keep-open
+wait-log '^Context menu: .*Dependencies…'
+popup 'Dependencies…'
+wait-log '^Dependencies opened$'
+focus-dialog '^Dependencies$'
+wait-log '^Dependencies of Extrude1: 1 parent[(]s[)], 2 child[(]ren[)]: parents Sketch1 [(]Profile[)]; children Fillet1 [(]Input[)] [|] Fillet2 [(]Input[)]$'
+wait-log '^Dependencies highlight Extrude1$'
+# Used By's second row (the tree's rows: Made From, Extrude1, Used By).
+mark
+click-row dependenciesTree 2/1
+wait-log '^Dependencies highlight Fillet2$'
+expect-timeline-hover F4
+# Undo: Fillet2 is gone, and so are its row and its highlight.
+mark
+model-command '{"cmd":"undo"}'
+wait-log '^Dependencies refreshed: the design changed$' 30
+wait-log '^Dependencies highlight cleared$'
+wait-log '^Dependencies of Extrude1: 1 parent[(]s[)], 1 child[(]ren[)]: parents Sketch1 [(]Profile[)]; children Fillet1 [(]Input[)]$'
+wait-log '^Dependencies highlight Extrude1$'
+expect-no-log '^Dependencies of Extrude1: .*Fillet2'
+expect-no-log '^Dependencies highlight Fillet2$'
+expect-timeline-hover F2
+expect-undo-depth ${start} 0
+# A recompute: the rows read again, the chosen row kept.
+mark
+click-row dependenciesTree 2/0
+wait-log '^Dependencies highlight Fillet1$'
+mark
+model-command '{"cmd":"recompute"}'
+wait-log '^Dependencies refreshed: the design changed$' 30
+wait-log '^Dependencies of Extrude1: 1 parent[(]s[)], 1 child[(]ren[)]: parents Sketch1 [(]Profile[)]; children Fillet1 [(]Input[)]$'
+wait-log '^Dependencies highlight Fillet1$'
+expect-timeline-hover F3
+key Escape
+wait-log '^Dependencies highlight cleared$'
+wait-log '^Dependencies closed$'
+focus-main
+wait-idle 30
+expect-timeline-hover none
+expect-undo-depth ${start} 0
+
+# 5. The History list: Dependencies… from Extrude1's row.
+mark
+command tools.preferences.browser
+focus-dialog '^(Preferences|Settings)$'
+qt-choice timelinePresentation 'History list'
+key Return
+wait-log '^Preferences: timeline list$'
+focus-main
+wait-log '^Timeline presentation: history list$'
+wait-log '^History row Extrude1 at ' 30
+wait-idle
+sleep 300
+mark
+context-menu-logged '^History row Extrude1 at ' keep-open
+wait-log '^Context menu: .*Dependencies…'
+popup 'Dependencies…'
+wait-log '^Dependencies opened$'
+focus-dialog '^Dependencies$'
+wait-log '^Dependencies of Extrude1: 1 parent[(]s[)], 1 child[(]ren[)]: parents Sketch1 [(]Profile[)]; children Fillet1 [(]Input[)]$'
+wait-log '^Dependencies highlight Extrude1$'
+expect-timeline-hover F2
+button '^Find in Timeline$'
+wait-log '^Found F2 in the timeline$'
+button '^Close$'
+wait-log '^Dependencies highlight cleared$'
+wait-log '^Dependencies closed$'
+focus-main
+wait-idle 30
+expect-timeline-hover none
+expect-undo-depth ${start} 0
+mark
+command tools.preferences.browser
+focus-dialog '^(Preferences|Settings)$'
+qt-choice timelinePresentation 'Strip'
+key Return
+wait-log '^Preferences: timeline strip$'
+focus-main
+wait-log '^Timeline presentation: strip$'
+wait-idle
+expect-undo-depth ${start} 0
+expect-never 'Recompute failed|TestDriver: FAIL'

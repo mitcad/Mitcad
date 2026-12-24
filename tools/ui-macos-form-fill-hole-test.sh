@@ -25,7 +25,7 @@ UI_TIMEOUT=300
 export MITCAD_TEST_WORK=$UI_OUT/files
 rm -rf "$MITCAD_TEST_WORK"
 mkdir -p "$MITCAD_TEST_WORK"
-MITCAD_TEST_INPUT=$here/ui-scripts/form-fill-hole.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$here/ui-scripts/form-fill-hole.mitcad-ui \
   ui_run_app form-fill-hole --ui=qt --no-recovery --no-mcp
 ui_expect_log 'Form edit Delete Faces in Form1: done' 'a face of the Form deleted, the cage open'
 ui_expect_log 'Patch Profiles or Edges: 1 edge' "Patch takes the Form's opening by one free edge"

@@ -78,7 +78,7 @@ on the curve would slide along it (mitcad#396).
 | `PointOnCurve(p, e)` | line: signed distance; circle/arc: `|p-c| - r`; ellipse, elliptical arc, spline: `p - C(t)` with internal `t` (2) |
 | `Horizontal(l)`, `Vertical(l)`, `HorizontalPoints`, `VerticalPoints` | `dy`, `dx` |
 | `Parallel(a, b)`, `Perpendicular(a, b)` | `unit(a) x b`, `unit(a) . b`; `Perpendicular` of a line and a circle/arc (mitcad#2114): the center's signed distance from the line `= 0`; of two circles/arcs: `|c1-c2| - sqrt(r1^2 + r2^2)` (they cross at right angles); of a line and a spline (mitcad#3902): `unit(l) . unit(C'(t))` (1) at a place the line meets already (a clamped spline end or a fit point the line meets: `t` a constant; a point of the line held on the spline by `PointOnCurve`: that constraint's `t`), else `C(t)` on the line and `unit(l) . unit(C'(t))` (2, an internal `t` started where the spline is nearest to crossing the line at right angles, or by `System::seat_perpendicular_contact` at the crossing nearest a picked parameter, mitcad#3946, that `t` then weighted 100 times a point's coordinate for the same distance along the spline) |
-| `Tangent(a, b)` | line-circle/arc: signed centre distance `= side * r`; circle/arc-circle/arc: `|c1-c2| = r1 + r2` or `side (r1 - r2)`; at a shared/coincident/point-on-curve/midpoint/collinear-end contact point (mitcad#2006): line perpendicular to the radius, or centres collinear with the point (G1 join); line, arc or spline at a spline end: end leg parallel/perpendicular; line or circular arc at an end of an elliptical arc (mitcad#3233, a Sketch Fillet's join): the line along `E'(t)`, the arc's radius to the join perpendicular to it, `t` the end's parameter; a spline at an end of an elliptical arc: its end leg along `E'(t)` (mitcad#2107); line or circle/arc inside a spline: contact point `C(t)` on the curve and `C'(t)` tangent (2, internal `t`); ellipse or elliptical arc and circle/arc (mitcad#3235): at a point on both, the ellipse's normal there (the gradient of its implicit equation) through the centre (1), elsewhere `|E(t) - c| = r` and `E'(t) . (E(t) - c) = 0` (2, internal `t` on the ellipse, started where the curves come nearest to touching); a circular arc sharing an end with an elliptical arc is held as the end join above; line and full ellipse (mitcad#4623): at a point on both, the line along the tangent there, `unit(n) . unit(l)` with `n` the gradient (1), elsewhere `E(t)` on the line and `unit(E'(t)) x unit(l)` (2, internal `t` started at the nearer of the two points where `E'(t)` is along the line, the line's side of the ellipse) |
+| `Tangent(a, b)` | line-circle/arc: signed centre distance `= side * r`; circle/arc-circle/arc: `|c1-c2| = r1 + r2` or `side (r1 - r2)`; at a shared/coincident/point-on-curve/midpoint/collinear-end contact point (mitcad#2006; the end of an ellipse's own major axis is on it too, mitcad#6135): line perpendicular to the radius, or centres collinear with the point (G1 join); line, arc or spline at a spline end: end leg parallel/perpendicular; line or circular arc at an end of an elliptical arc (mitcad#3233, a Sketch Fillet's join): the line along `E'(t)`, the arc's radius to the join perpendicular to it, `t` the end's parameter; a spline at an end of an elliptical arc: its end leg along `E'(t)` (mitcad#2107); line or circle/arc inside a spline: contact point `C(t)` on the curve and `C'(t)` tangent (2, internal `t`); ellipse or elliptical arc and circle/arc (mitcad#3235): at a point on both, the ellipse's normal there (the gradient of its implicit equation) through the centre (1), elsewhere `|E(t) - c| = r` and `E'(t) . (E(t) - c) = 0` (2, internal `t` on the ellipse, started where the curves come nearest to touching); a circular arc sharing an end with an elliptical arc is held as the end join above; line and full ellipse (mitcad#4623): at a point on both, the line along the tangent there, `unit(n) . unit(l)` with `n` the gradient (1), elsewhere `E(t)` on the line and `unit(E'(t)) x unit(l)` (2, internal `t` started at the nearer of the two points where `E'(t)` is along the line, the line's side of the ellipse) |
 | `Smooth(a, b)` (G2) | spline end joined to a line, arc or spline: G1 plus equal signed curvature |
 | `TangentAt { a, b, at }`, `SmoothAt { a, b, at }` (mitcad#783) | as `Tangent` and `Smooth`, at the end of each curve at the point `at` (joined to it, else the nearer end): a curve can be tangent at both ends; `a == b`: an open spline whose ends meet at `at`, its two end legs joined (G1, G2) |
 | `Equal(a, b)` | lines: equal length; circles/arcs: equal radius; ellipses and elliptical arcs: equal minor radius |
@@ -151,12 +151,47 @@ to all equations.
    after which an arc lies on the other side of its chord (the sine of its
    sweep changed sign, each clearly away from a half circle) is taken again
    in halves, up to 8 times in all, the step growing back after each one that
-   keeps the arcs (mitcad#1774). If the stepped solve fails, a direct solve
-   is tried.
+   keeps the arcs (mitcad#1774). So is a step that does not converge, and one
+   after which a tangent's contact changed its side (mitcad#6145), up to 8
+   times in a row and 16 in all (`EqKind::contact_side`): the equations of a
+   tangency at a point on both curves or at a contact parameter hold on
+   either side, and a slot whose arcs touch two splines came out of a 50 mm
+   step with one side line crossing over between its arcs, every constraint
+   met. Two circles or arcs tangent at a point on both are such a contact
+   too (mitcad#6247): an arc slot moved far came out with an end arc turned
+   out of its sides. When the halves run out:
+   - a circle or arc that lost its contact with its spline or ellipse is
+     taken once to the other place where it comes to touch the curve
+     (`EqKind::other_contact`, mitcad#6247), and the step solved from there:
+     a circle moved into a valley too tight for it touches the valley's
+     other side. That place is exact, from the geometry of the last step
+     that held: of the curve's points whose normal goes through the centre,
+     on the circle's own side and with the same kind of contact (the curve
+     nearest the centre, or farthest from it), the one the circle is nearest
+     to touching. At most 4 times in a run, each with its own 16 halvings;
+   - without such a place, a circle or arc on the other side of its spline
+     or ellipse is a step without a solution: a dimension change never takes
+     it across;
+   - a contact of a line (with a circle or arc at a point on both, a spline
+     or a full ellipse) or of two circles or arcs at a point on both is
+     taken as it first turned: the side of a rounded corner shrunk past
+     nothing runs the other way.
+
+   If the stepped solve fails, a direct solve is tried; its steps are halved
+   for a contact or an arc that turned, not for a failure. Drags, and solves
+   without a changed dimension, take no steps and may move a contact across.
 5. **Failure**: a component that does not converge is analysed at its
    least-squares point (see below) to name the conflicting constraints, and
    then restored to its geometry before the solve. Other components keep
-   their solution.
+   their solution. Of a step taken again in halves in vain, the first
+   failure, at the full change, is the one told and left.
+   Parallel lines to be made perpendicular, and perpendicular ones to be
+   made parallel (within 1e-3 rad), are where their equation is at an
+   extreme: it has no slope to turn a line by, so the solve gives up or
+   shortens a line to nothing. When it does, it runs once more from where it
+   started with one line of each such pair turned a quarter turn, about its
+   fixed end or else its middle; that is taken only when all constraints
+   hold and the lines keep their length (mitcad#6365).
 6. **Drag**: goals (point positions, circle radii) are pulled toward their
    targets: each iteration projects the goal step onto the linearized
    constraints (`dx = g - D' J^T (J D' J^T)^-1 (J g + f)`, goals weighted
@@ -220,7 +255,13 @@ to all equations.
   direction (mitcad#235). Perpendicular circles or arcs whose centers
   coincide (one point class, or joined by concentric constraints) are a
   conflict found there too: only zero radii would satisfy them
-  (mitcad#2114).
+  (mitcad#2114). The directions of fixed lines are not in this check, as a
+  projected line is only almost along its constraints; they are added when
+  a solve has failed, or has shortened a line as above to nothing, with a
+  tolerance of 1e-6 rad. A conflict that the culprits told in part (a
+  Perpendicular against a fixed line parallel to its own) is then told
+  whole, with the Horizontal that keeps the line from turning
+  (mitcad#6365).
 - **Fully constrained.** An unknown is determined when its unit vector lies in
   the row space of `J`: the Schur complement `1 - b^T G^-1 b` of its column
   is zero (below `1e-8`). A point is fully constrained when both coordinates
@@ -277,6 +318,14 @@ s.drag(arm, [10.0, 0.0, 0.0], [0.0, 10.0, 0.0], &RigidOptions::default());
 let a = s.analyze();                           // a.dof, a.body_dof, a.redundant
 ```
 
+- **Degrees of freedom by parts** (mitcad#6088). `analyze` ranks the whole
+  system once, for `dof` and the redundant and conflicting joints. A body's
+  own freedom (`body_dof`) is ranked from the joints on it and those
+  couplings relate to them, and whether it moves (`body_mobile`) from the
+  linkage its joints and free bodies hang together in; the answers are the
+  whole system's (`src/rigid_parts_tests.rs`). A framed wall's 88 screws,
+  each on a joint of its own, so take a few times the wall's rows, not two
+  analyses of the whole wall each.
 - **Unknowns.** Each free body has six: a translation `t` and a rotation
   vector `w` turning about the body's centre `c` (the mean of its joint
   frames' origins), `X = T(c + t) · R(w) · T(-c) · X0` (Rodrigues'

@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <exception>
+#include <functional>
 #include <optional>
 
 #include <QCoreApplication>
@@ -33,20 +34,35 @@ rust::Slice<const std::uint8_t> bytes(const QByteArray& data) {
                                          static_cast<std::size_t>(data.size()));
 }
 
+// Whether `stopped` ends the installation here, with the reason.
+bool endsHere(const std::function<bool()>& stopped, QString* error) {
+  if (!stopped || !stopped()) {
+    return false;
+  }
+  *error = Text::tr("The installation of the web browser component was stopped.");
+  return true;
+}
+
 // Unpacks every file of `zip` into `folder` (the bridge's reader, which
-// leaves out names that would leave the folder).
-bool unpack(const QString& zip, const QString& folder, QString* error) {
+// leaves out names that would leave the folder), until `stopped`. The
+// package is hundreds of megabytes in many files, so it is read once and
+// stays open for all of them (mitcad#6299).
+bool unpack(const QString& zip, const QString& folder, const std::function<bool()>& stopped, QString* error) {
   try {
     const QByteArray zipPath = zip.toUtf8();
-    const QJsonArray entries = parseJson(zip_list(rustStr(zipPath))).array();
+    const rust::Box<OpenZip> package = zip_open(rustStr(zipPath));
+    const QJsonArray entries = parseJson(package->list()).array();
     if (entries.isEmpty()) {
       *error = Text::tr("The web browser component's package is empty.");
       return false;
     }
     for (const QJsonValue& value : entries) {
+      if (endsHere(stopped, error)) {
+        return false;
+      }
       const QByteArray name = value.toObject().value(QStringLiteral("name")).toString().toUtf8();
       const QByteArray target = QDir(folder).filePath(QString::fromUtf8(name)).toUtf8();
-      zip_extract(rustStr(zipPath), rustStr(name), rustStr(target));
+      package->extract(rustStr(name), rustStr(target));
     }
   } catch (const std::exception& e) {
     *error = Text::tr("The web browser component's package could not be unpacked: %1").arg(errorText(e));
@@ -74,7 +90,8 @@ BrowserOffer checkBrowserManifest(const QByteArray& manifest, const QString& key
 }
 
 bool installBrowserPackage(const QByteArray& manifest, const QString& keys, const QString& platform, int abi,
-                           const BrowserOffer& offer, const QString& zip, const QString& root, QString* error) {
+                           const BrowserOffer& offer, const QString& zip, const QString& root, QString* error,
+                           const std::function<bool()>& stopped) {
   try {
     const QByteArray keyText = keys.toUtf8();
     const QByteArray platformText = platform.toUtf8();
@@ -92,7 +109,7 @@ bool installBrowserPackage(const QByteArray& manifest, const QString& keys, cons
   }
   const QString partial = QDir(root).filePath(offer.version + QStringLiteral(".partial"));
   QDir(partial).removeRecursively();
-  if (!unpack(zip, partial, error)) {
+  if (!unpack(zip, partial, stopped, error)) {
     QDir(partial).removeRecursively();
     return false;
   }
@@ -116,6 +133,10 @@ bool installBrowserPackage(const QByteArray& manifest, const QString& keys, cons
     }
     QFile::setPermissions(path, QFile::permissions(path) | QFileDevice::ExeOwner | QFileDevice::ExeGroup |
                                     QFileDevice::ExeOther | QFileDevice::ExeUser);
+  }
+  if (endsHere(stopped, error)) {
+    QDir(partial).removeRecursively();
+    return false;
   }
   const QString folder = QDir(root).filePath(offer.version);
   if (QFileInfo::exists(folder) && !QDir(folder).removeRecursively()) {

@@ -62,7 +62,27 @@ impl TestDef {
     pub fn node_only(&self) -> bool {
         self.labels.iter().any(|l| l == NODE_ONLY_LABEL)
     }
+
+    /// A test that runs only on the machine of the run (the `here-only`
+    /// label, mitcad#5694).
+    pub fn here_only(&self) -> bool {
+        self.labels.iter().any(|l| l == HERE_ONLY_LABEL)
+    }
+
+    /// Whether the test keeps to the machine of the run in a run with
+    /// nodes: it sets up or cleans up a fixture, or is labelled here-only
+    /// (`cluster::Movable::fixture`).
+    pub fn keeps_here(&self) -> bool {
+        !self.fixtures_setup.is_empty() || !self.fixtures_cleanup.is_empty() || self.here_only()
+    }
 }
+
+/// The label of the tests that run only on the machine of the run
+/// (mitcad#5694): one that uses what the nodes lack, such as a graphics
+/// adapter with its driver, and that a node would only skip. No node takes
+/// it, by the run's own rules or through the queue; a run without nodes
+/// runs it as any other test. With `node-only` too, this label wins.
+pub const HERE_ONLY_LABEL: &str = "here-only";
 
 /// The label of the tests that run only on a cluster node (mitcad#5268):
 /// in a run with nodes such a test waits for a node and never starts on
@@ -271,6 +291,24 @@ pub fn select_named(defs: Vec<TestDef>, names: &[String]) -> Result<Named, Strin
         .filter_map(|(def, k)| k.then_some(def))
         .collect();
     Ok(Named { tests, missing })
+}
+
+/// The tests of the listing without those the list names
+/// (`--exclude-from-file`), as ctest's option of this name leaves them out:
+/// a setup or cleanup test of a fixture that a kept test requires stays;
+/// names the listing does not have say nothing.
+pub fn leave_out(defs: Vec<TestDef>, names: &[String]) -> Vec<TestDef> {
+    use std::collections::HashSet;
+    let out: HashSet<&str> = names.iter().map(String::as_str).collect();
+    let mut keep: Vec<bool> = defs
+        .iter()
+        .map(|def| !out.contains(def.name.as_str()))
+        .collect();
+    add_fixture_tests(&defs, &mut keep);
+    defs.into_iter()
+        .zip(keep)
+        .filter_map(|(def, k)| k.then_some(def))
+        .collect()
 }
 
 /// Marks the tests that set up or clean up a fixture a kept test requires,
@@ -587,7 +625,9 @@ const QUOTE_CHARS: usize = 300;
 /// there are more than `max`, the lines that name the failing unit
 /// (`names_unit`) are kept first (mitcad#4881: a test of many units, such
 /// as app.unit or a crate's tests, keeps its failing unit whatever else it
-/// printed), the rest in the log's order.
+/// printed), the rest in the log's order. After them, whatever their
+/// number, the pictures of the screen at the failure that the test names
+/// (`failure_picture`, mitcad#5743), each once.
 pub fn failure_lines(output: &str, max: usize) -> Vec<String> {
     const HEADER: [&str; 4] = [
         "Test command:",
@@ -604,6 +644,7 @@ pub fn failure_lines(output: &str, max: usize) -> Vec<String> {
     ];
     let verbose = output.lines().any(|line| test_line(line).is_some());
     let mut found: Vec<String> = Vec::new();
+    let mut pictures: Vec<String> = Vec::new();
     let mut seen = std::collections::HashSet::new();
     let mut environment = false;
     for line in output.lines() {
@@ -629,6 +670,13 @@ pub fn failure_lines(output: &str, max: usize) -> Vec<String> {
             line
         };
         let text = text.trim_end_matches('\r').trim();
+        if let Some(path) = failure_picture(text) {
+            let line = format!("the screen at the failure: {path}");
+            if !pictures.contains(&line) {
+                pictures.push(line);
+            }
+            continue;
+        }
         if !names_failure(text) {
             continue;
         }
@@ -658,7 +706,26 @@ pub fn failure_lines(output: &str, max: usize) -> Vec<String> {
         let lines = if more == 1 { "line" } else { "lines" };
         quoted.push(format!("({more} more such {lines} in the log)"));
     }
+    quoted.extend(pictures);
     quoted
+}
+
+/// The picture of the screen at a failure that a line of a UI test's output
+/// names (mitcad#5743): the UI test libraries' `the screen at the failure:
+/// <path>` (tools/ui-macos-lib.sh, tools/ui-windows-lib.ps1) or the app's
+/// test driver's `TestDriver: the screen at the failure (…): <path>`, which
+/// the libraries print with the end of the app's log.
+fn failure_picture(text: &str) -> Option<&str> {
+    let (before, rest) = text.split_once("the screen at the failure")?;
+    // The library's own line, or the driver's behind the log's indent.
+    let path = match rest.strip_prefix(": ") {
+        Some(path) if before.is_empty() => path,
+        None if before.ends_with("TestDriver: ") && rest.starts_with(" (") => {
+            rest.split_once("): ")?.1
+        }
+        _ => return None,
+    };
+    path.ends_with(".png").then_some(path)
 }
 
 /// A line that names a failure (`failure_lines`).
@@ -1067,6 +1134,36 @@ mod tests {
     }
 
     #[test]
+    fn failure_lines_name_the_pictures_of_the_screen() {
+        // mitcad#5743: the library's line and the driver's (in the end of
+        // the app's log, on macOS indented behind a bar) for one picture
+        // name it once, after the failure lines however many there are.
+        let mut log: String = (0..12).map(|i| format!("7: FAIL: case {i}\n")).collect();
+        log.push_str(
+            "7: the screen at the failure: /b/ui-macos-x/screen.fail-31.png\n\
+             7:      | TestDriver: the screen at the failure (the app's windows, 1280 x 800, \
+             210 kB): /b/ui-macos-x/screen.fail-31.png\n\
+             7:      TestDriver: the screen at the failure (the app's windows, 1028 x 700, \
+             90 kB): C:\\b\\ui-windows-x\\screen.fail-8.png\r\n",
+        );
+        let lines = failure_lines(&log, 10);
+        assert_eq!(lines.len(), 13);
+        assert_eq!(lines[10], "(2 more such lines in the log)");
+        assert_eq!(
+            lines[11..],
+            [
+                "the screen at the failure: /b/ui-macos-x/screen.fail-31.png",
+                "the screen at the failure: C:\\b\\ui-windows-x\\screen.fail-8.png",
+            ]
+        );
+        // No picture, or a script line that quotes the text: not named.
+        let none = "7: note: no picture of the screen at the failure (screencapture gave no picture)\n\
+                    7: TestDriver: no picture of the screen at the failure (it could not be written)\n\
+                    7: TestDriver: line 3: expect-log 'the screen at the failure: x.png'\n";
+        assert!(failure_lines(none, 10).is_empty());
+    }
+
+    #[test]
     fn failure_lines_of_a_log_without_verbose_lines() {
         // ctest's --output-on-failure form (an older log): the test's lines
         // unprefixed, ctest's own left out.
@@ -1097,6 +1194,31 @@ mod tests {
         let names = read_names("core.model\r\n\n  app.unit  \nx.y\n");
         assert_eq!(names, ["core.model", "app.unit", "x.y"]);
         assert!(read_names("\n \n").is_empty());
+    }
+
+    #[test]
+    fn a_list_leaves_its_tests_out() {
+        let mut setup = def("cli.shaft.1");
+        setup.fixtures_setup = vec!["shaft".into()];
+        let mut reads = def("cli.shaft.2");
+        reads.fixtures_required = vec!["shaft".into()];
+        let defs = vec![setup, reads, def("cli.shaft"), def("cli.shaft.20")];
+        // Exact names, unknown ones say nothing.
+        let left = leave_out(defs.clone(), &read_names("cli.shaft\nno.such\n"));
+        assert_eq!(
+            names_of(&left),
+            ["cli.shaft.1", "cli.shaft.2", "cli.shaft.20"]
+        );
+        // A setup that a kept test requires stays, as in ctest; with every
+        // test that needs it named too, it goes.
+        let left = leave_out(defs.clone(), &read_names("cli.shaft.1\n"));
+        assert_eq!(names_of(&left), names_of(&defs));
+        let left = leave_out(defs, &read_names("cli.shaft.1\ncli.shaft.2\n"));
+        assert_eq!(names_of(&left), ["cli.shaft", "cli.shaft.20"]);
+        // Far more names than one expression takes.
+        let many: Vec<TestDef> = (0..5000).map(|i| def(&format!("t.{i}"))).collect();
+        let names: Vec<String> = (1..5000).map(|i| format!("t.{i}")).collect();
+        assert_eq!(names_of(&leave_out(many, &names)), ["t.0"]);
     }
 
     #[test]
@@ -1191,6 +1313,22 @@ mod tests {
         let mut other = def("cli.other");
         other.labels = vec!["cli".into(), "node".into(), "only".into()];
         assert!(!other.node_only() && !def("a.b").node_only());
+    }
+
+    #[test]
+    fn the_here_only_label_keeps_a_test_on_the_machine_of_the_run() {
+        // mitcad#5694: as a fixture's setup or cleanup is kept.
+        let mut gpu = def("core.fea_gpu");
+        assert!(!gpu.here_only() && !gpu.keeps_here());
+        gpu.labels = vec!["rust".into(), HERE_ONLY_LABEL.into()];
+        assert!(gpu.here_only() && gpu.keeps_here());
+        let mut build = def("core.cargo_build");
+        build.fixtures_setup = vec!["cargo_tests".into()];
+        assert!(!build.here_only() && build.keeps_here());
+        // A test that only needs a fixture may go to a node.
+        let mut needs = def("core.fea");
+        needs.fixtures_required = vec!["cargo_tests".into()];
+        assert!(!needs.keeps_here());
     }
 
     #[test]

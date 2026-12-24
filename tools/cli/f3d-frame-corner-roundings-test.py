@@ -30,7 +30,11 @@ geometry/src/blend.cpp). Before, Fillet1 fell back to the file's bodies.
   outcome is printed, not asked for.
 
 The items before Fillet1 (Revolve2, Extrude7: mitcad#4649, mitcad#5050)
-are not asked for here; mitcad#5050 extends EXPECTED with them.
+are not asked for here but by the second check of the same import
+(mitcad#6053), f3d-cleaned-stored-states-test.py: it was the test
+cli.f3d_cleaned_stored_states, which imported the design a second time. It
+runs as a child process on this import's report and output, also where this
+check failed, and its failure is named by its old test and its tickets.
 
 The import runs with the roundings' traces on (MITCAD_DRESSUP_TRACE,
 MITCAD_DRESSUP_TRIES): a failure prints the weighted re-cut's lines (each
@@ -53,6 +57,7 @@ import hashlib
 import json
 import os
 import re
+import subprocess
 import sys
 
 from reported_designs import timed_run
@@ -153,6 +158,23 @@ def short(item):
     return json.dumps({k: item[k] for k in keys if k in item})[:3000]
 
 
+def cleaned_stored_states(report_path, output_path):
+    """The second check of the import (mitcad#5050, mitcad#5157,
+    mitcad#5263): whether it passed."""
+    script = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                          "f3d-cleaned-stored-states-test.py")
+    done = subprocess.run([sys.executable, script, "--report", report_path,
+                           "--output", output_path],
+                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                          encoding="utf-8", errors="replace")
+    print(done.stdout, end="")
+    if done.returncode != 0:
+        print("FAIL the stored states cleaned of narrow faces (formerly "
+              "cli.f3d_cleaned_stored_states; mitcad#5050, mitcad#5157, mitcad#5263): "
+              "the lines above")
+    return done.returncode == 0
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--cli", required=True)
@@ -177,7 +199,8 @@ def main():
                MITCAD_IMPORT_TRACE="1", MITCAD_BOOLEAN_TRACE="1")
     done = timed_run("import", [options.cli, "import-f3d", design, "--save", imported,
                                 "--report", report_path, "--hang-limit", "900"], env=env)
-    with open(os.path.join(work, "import-output.txt"), "w", encoding="utf-8") as f:
+    output_path = os.path.join(work, "import-output.txt")
+    with open(output_path, "w", encoding="utf-8") as f:
         f.write((done.stdout or "") + (done.stderr or ""))
     if done.returncode != 0:
         print(f"FAIL the import failed ({done.returncode}):\n"
@@ -185,6 +208,8 @@ def main():
         return 1
     with open(report_path, encoding="utf-8") as f:
         report = json.load(f)["designs"][0]
+    # The other check of the same import, whatever this one finds.
+    cleaned_ok = cleaned_stored_states(report_path, output_path)
 
     failures = []
     items = report.get("items", [])
@@ -295,7 +320,7 @@ def main():
         return 1
     print(f"ok   Fillet1's three weighted tangent roundings meeting past the tip parametric, "
           f"verified ({short(fillet)}), the items after it as before")
-    return 0
+    return 0 if cleaned_ok else 1
 
 
 if __name__ == "__main__":

@@ -18,6 +18,7 @@
 #include <vector>
 
 #include <BRep_Tool.hxx>
+#include <Bnd_Box.hxx>
 #include <NCollection_IndexedMap.hxx>
 #include <Poly_Polygon3D.hxx>
 #include <TopExp.hxx>
@@ -149,7 +150,14 @@ const TestDriver::StepSpec kStepSpecs[] = {
     // The view zoomed to a scale, mm per device pixel (mitcad#5232), and
     // centred on a model point (mitcad#5393).
     {"view-scale", 1, 2, TestDriver::kIdle},
+    // The view fitted to a box between two model points, beside the cards
+    // (mitcad#6351).
+    {"view-frame-box", 2, 2, TestDriver::kIdle},
 };
+
+// The least time a framed view is given to draw its frame, which starts the
+// timers its places wait for.
+constexpr qint64 kFramedRestMs = 100;
 
 } // namespace
 
@@ -527,6 +535,55 @@ void TestDriver::runViewCameraStep(const QString& name, const QStringList& a, in
                              .arg(camera.height, 0, 'f', 1)
                              .arg(millimetres, 0, 'g', 6)
                              .arg(centred ? QStringLiteral(", centred on %1").arg(a.at(1)) : QString());
+  } else if (name == QLatin1String("view-frame-box")) {
+    // view-frame-box <x,y,z> <x,y,z> (mitcad#6351): the view fitted at once
+    // to the box between two model points in the part no card covers, as Fit
+    // frames the selection (OcctViewer::frameBox); the step ends when the
+    // view rests, its places logged where they are now.
+    Bnd_Box box;
+    for (const QString& corner : a) {
+      const QStringList coordinates = corner.split(QLatin1Char(','));
+      double at[3] = {0.0, 0.0, 0.0};
+      bool parsed = coordinates.size() == 3;
+      for (int i = 0; parsed && i < 3; ++i) {
+        parsed = toNumber(coordinates.at(i).trimmed(), at[i]);
+      }
+      if (!parsed) {
+        fail(line, QStringLiteral("view-frame-box <x,y,z> <x,y,z>"));
+        return;
+      }
+      box.Add(gp_Pnt(at[0], at[1], at[2]));
+    }
+    auto* view = qobject_cast<OcctViewer*>(viewer());
+    if (view == nullptr || view->height() <= 0) {
+      fail(line, QStringLiteral("view-frame-box requires an initialized OCCT view"));
+      return;
+    }
+    view->settleCamera();
+    view->frameBox(box);
+    view->settleCamera();
+    const auto since = std::make_shared<QElapsedTimer>();
+    since->start();
+    whenReady(
+        [this, since] {
+          // The frame drawn, the places' and the view's rest timers run out.
+          auto* now = qobject_cast<OcctViewer*>(viewer());
+          return now != nullptr && since->elapsed() >= kFramedRestMs &&
+                 ((!TestSync::settling() && !now->isNavigating()) || since->elapsed() >= kSettleLimitMs);
+        },
+        6, QStringLiteral("the view did not come to rest"), [this, corners = a.join(QStringLiteral(" to "))] {
+          if (auto* window = qobject_cast<MainWindow*>(m_main.data()); window != nullptr) {
+            window->logSketchEntityPlaces();
+          }
+          const auto* now = qobject_cast<OcctViewer*>(viewer());
+          const QRectF free = now != nullptr ? now->uncoveredArea() : QRectF();
+          qInfo().noquote() << QStringLiteral("TestDriver: the view frames %1 in the free area at %2,%3 to %4,%5")
+                                   .arg(corners)
+                                   .arg(qRound(free.left()))
+                                   .arg(qRound(free.top()))
+                                   .arg(qRound(free.right()))
+                                   .arg(qRound(free.bottom()));
+        });
   }
 }
 

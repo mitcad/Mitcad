@@ -1137,7 +1137,7 @@ void SketchItemList::makeHoverFrame() {
   // windows of their own (GlassCard::setWindowed): it is then a tool window
   // over them, as they are over the main window; so too over a timeline in
   // a window of its own, whose room above the cells is too low for it.
-  const bool windowed = glassActive() || host != GlassCard::hostWindow(&m_c.viewer());
+  const bool windowed = glassActive() || host != GlassCard::hostWindow(&m_c.viewer().viewWidget());
   if (m_hover && (m_hoverHost != host || m_hover->isWindow() != windowed)) {
     // Made for another window: made again for this one.
     m_hover->hide();

@@ -7,7 +7,8 @@
 //! remote. No network and
 //! no writes: the edit locks are the local copies the last poll left
 //! (`refs/mitcad/remote-locks/`), ahead and behind count from the
-//! remote-tracking reference of the last fetch or push.
+//! remote-tracking reference of the last fetch or push. What an earlier
+//! read found and still holds is not read again (`reads.rs`, mitcad#6128).
 
 use std::collections::{BTreeMap, HashMap};
 use std::fs;
@@ -20,6 +21,7 @@ use serde_json::{Value, json};
 
 use super::files::{Ignores, is_other_file, is_point_data_folder};
 use super::inspect::{MAX_DESIGNS, MAX_ENTRIES, remotes_of};
+use super::reads::{KeptHistory, ProjectReads};
 use super::{MAX_NAME, clean_text, modified, rfc3339};
 use crate::commit::rename_trailers;
 use crate::remote::COUNT_LIMIT;
@@ -149,12 +151,20 @@ pub(crate) fn walk_from(
 impl ProjectRepo {
     /// `project_tree` (reference/documents.md, "Folders and designs").
     pub(crate) fn project_tree(&self, command: &Value) -> Result<Value, VcsError> {
+        self.project_tree_with(command, ProjectReads::open(self.root()))
+    }
+
+    /// [`Self::project_tree`] with what `reads` holds of earlier reads.
+    pub(crate) fn project_tree_with(
+        &self,
+        command: &Value,
+        mut reads: ProjectReads<'_>,
+    ) -> Result<Value, VcsError> {
         let repo = self.fresh()?;
         let (remote, remotes) = remotes_of(&repo);
         let cloud = !remotes.is_empty();
         let (ahead, behind) = if cloud {
-            let info = self.remote_info(false)?;
-            (info.ahead, info.behind)
+            self.kept_ahead_behind(&repo, &mut reads)?
         } else {
             (None, None)
         };
@@ -167,7 +177,7 @@ impl ProjectRepo {
             Some(tree) => self.design_files(tree)?.into_iter().collect(),
             None => HashMap::new(),
         };
-        let (latest, history_truncated) = self.latest_versions(head)?;
+        let (latest, history_truncated) = self.kept_latest_versions(head, &mut reads)?;
         let all_settings = ProjectSettings::read(self.root()).0;
         let settings = all_settings.shared.edit_locks;
         let display_name = all_settings.local.name;
@@ -182,21 +192,24 @@ impl ProjectRepo {
         let walked = walk_from(self.root(), "", &mut |path, folder| {
             ignores.ignored(path, folder)
         });
-        let mut commits: HashMap<ObjectId, Value> = HashMap::new();
         let mut designs = Vec::new();
         for (path, full) in &walked.designs {
             let metadata = fs::metadata(full).ok();
             let in_head = recorded.get(path).copied();
-            let in_folder = fs::read(full).ok().and_then(|data| {
-                gix::objs::compute_hash(self.repo.object_hash(), gix::objs::Kind::Blob, &data).ok()
+            // Without the index: a save may still be recording while the
+            // next one is written, and the index then holds that one's
+            // file times for this version's content.
+            let changed = metadata.as_ref().is_none_or(|metadata| {
+                self.file_changed(path, full, metadata, in_head, None, Some(&mut reads))
             });
             let version = match latest.get(path) {
                 Some(found) if in_head.is_some() => {
-                    let mut version = match commits.get(&found.commit) {
-                        Some(known) => known.clone(),
+                    let id = found.commit.to_string();
+                    let mut version = match reads.version(&id) {
+                        Some(known) => known,
                         None => {
                             let described = self.describe_commit(found.commit)?;
-                            commits.insert(found.commit, described.clone());
+                            reads.keep_version(&id, &described);
                             described
                         }
                     };
@@ -224,7 +237,7 @@ impl ProjectRepo {
                 "path": path,
                 "modified": metadata.as_ref().and_then(modified),
                 "recorded": in_head.is_some(),
-                "changed": in_head.is_none() || in_head != in_folder,
+                "changed": changed,
                 "version": version,
                 "lock": lock,
             }));
@@ -242,12 +255,20 @@ impl ProjectRepo {
                 continue;
             };
             let in_head = recorded_files.get(path).copied();
+            let changed = self.file_changed(
+                path,
+                full,
+                &metadata,
+                in_head,
+                index.as_ref(),
+                Some(&mut reads),
+            );
             files.push(json!({
                 "path": path,
                 "size": metadata.len(),
                 "modified": modified(&metadata),
                 "recorded": in_head.is_some(),
-                "changed": self.file_changed(path, full, &metadata, in_head, index.as_ref()),
+                "changed": changed,
             }));
         }
         let name = self
@@ -272,6 +293,7 @@ impl ProjectRepo {
             "files": files,
             "truncated": walked.truncated,
             "history_truncated": history_truncated,
+            "read": reads.keep(),
             "error": null,
         }))
     }
@@ -291,6 +313,39 @@ impl ProjectRepo {
                 "email": clean_text(&author.email.to_str_lossy(), MAX_NAME),
             },
         }))
+    }
+
+    /// [`Self::latest_versions`], from an earlier read while HEAD is the
+    /// same commit. Not for a shallow clone: its history grows when more
+    /// is fetched, under the same HEAD.
+    fn kept_latest_versions(
+        &self,
+        head: Option<ObjectId>,
+        reads: &mut ProjectReads<'_>,
+    ) -> Result<(HashMap<String, Latest>, bool), VcsError> {
+        let Some(id) = head else {
+            return self.latest_versions(None);
+        };
+        let id = id.to_string();
+        let shallow = self.repo.is_shallow();
+        if !shallow
+            && let Some(kept) = reads.history(&id)
+            && let Some(latest) = latest_of(kept)
+        {
+            return Ok((latest, kept.truncated));
+        }
+        let (latest, truncated) = self.latest_versions(head)?;
+        reads.history_read((!shallow).then(|| {
+            KeptHistory {
+                head: id,
+                truncated,
+                latest: latest
+                    .iter()
+                    .map(|(path, found)| (path.clone(), (found.number, found.commit.to_string())))
+                    .collect(),
+            }
+        }));
+        Ok((latest, truncated))
     }
 
     /// The latest version of every design path on HEAD's first-parent
@@ -416,6 +471,19 @@ impl ProjectRepo {
         }
         Ok(out)
     }
+}
+
+/// The kept latest versions; None when a commit's id is not one (a damaged
+/// file).
+fn latest_of(kept: &KeptHistory) -> Option<HashMap<String, Latest>> {
+    kept.latest
+        .iter()
+        .map(|(path, (number, commit))| {
+            let commit = ObjectId::from_hex(commit.as_bytes()).ok()?;
+            let number = *number;
+            Some((path.clone(), Latest { number, commit }))
+        })
+        .collect()
 }
 
 /// A lock commit's `lock.json`, read with the limits of the lock reader:

@@ -1103,6 +1103,12 @@ fn new_attributes<S>(body: &NewBody<S>, renames: &Renames) -> BodyAttributes {
         .print_bed_face
         .as_deref()
         .map(rename);
+    // The first source's print appearance (mitcad#6169).
+    attributes.print_appearance = body.sources[0]
+        .attributes
+        .print_appearance
+        .as_ref()
+        .map(|print| print.renamed(|face| Some(rename(face))));
     attributes
 }
 

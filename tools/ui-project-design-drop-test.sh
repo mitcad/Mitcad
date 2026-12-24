@@ -42,7 +42,6 @@ printf '[user]\n\tname = Ada Tester\n\temail = ada@example.invalid\n[init]\n\tde
 AUTHOR="Ada Tester <ada@example.invalid>"
 # The projects folder: the panel lists its projects.
 export MITCAD_PROJECTS_DIR=$work/projects
-export MITCAD_TEST_STEP_MS=100
 export MITCAD_TEST_INPUT=$here/ui-scripts/project-design-drop.mitcad-ui
 
 cli() {

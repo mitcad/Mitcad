@@ -1,0 +1,18 @@
+[
+  {"comment":"SPDX-License-Identifier: MIT"},
+  {"comment":"Bump Bending's panel (mitcad#6029, follow-up of mitcad#5823; tools/ui-sheet-bump-bend-test.sh): sheet rules F1 (t = 2, bend radius 1, K = 0.44, the bend relief 2 x 3), a 200 x 200 Face F3 with a Flange F4 over its edge c1 turning 90 degrees about an inside radius of 40 mm, its wall 60 mm; and apart from it, Sketch F5 on XY: the line c3 from (150, -150) to (250, -150), the quarter arc c6 of radius 40 about (250, -110) on to (290, -110) and the line c8 up to (290, -30). The sketch lies in front of the face in the isometric view, toward its left, where the Floating panel over the view's right part does not cover it (lying at (300, 0) to (440, 120), its line c8 was under the panel and its click missed). With the rules' 1 mm radius as the tool, both 90 degree turns of 40 mm inside radius take five hits in Automatic: (40 - 1)(sec(9 deg) - 1) = 0.486 mm, four leave 0.764 mm."},
+  {"cmd":"add_feature","def":{"type":"sheet_rules","thickness":2,"bend_radius":1,"allowance":{"type":"k_factor","k":0.44},"reference_side":"back","bend_relief":{"type":"rectangular","width":2,"depth":3},"corner_relief":{"type":"round","width":2,"depth":3}}},
+  {"cmd":"sketch.create"},
+  {"cmd":"sketch.add_rectangle","sketch":"F2","corner":[0,0],"width":200,"height":200},
+  {"cmd":"add_feature","def":{"type":"sheet_face","rules":"F1","profiles":[{"sketch":"F2","region":"r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}]}},
+  {"cmd":"add_feature","def":{"type":"sheet_flange","body":"F3.b0","boundary":{"panel":{"feature":"F3","slot":0},"curve":{"type":"sketch","sketch":"F2","segment":"c1[c4,c2]"}},"angle":1.5707963267948966,"length":{"mode":"tangent","value":60},"position":"edge","radius":40}},
+  {"cmd":"add_feature","def":{"type":"sketch","plane":"xy","entities":[
+    {"id":"p1","type":"point","at":[150,-150]},{"id":"p2","type":"point","at":[250,-150]},
+    {"id":"c3","type":"line","start":"p1","end":"p2"},
+    {"id":"p4","type":"point","at":[250,-110]},{"id":"p5","type":"point","at":[290,-110]},
+    {"id":"c6","type":"arc","center":"p4","start":"p2","end":"p5"},
+    {"id":"p7","type":"point","at":[290,-30]},
+    {"id":"c8","type":"line","start":"p5","end":"p7"}]}},
+  {"expect":{"feature":"F4","status":"ok","bodies":1}},
+  {"expect":{"query":{"query":"bend_table","body":"F3.b0"},"result":{"bends":1}}}
+]

@@ -20,7 +20,7 @@ UI_TIMEOUT=180
 export MITCAD_TEST_WORK=$UI_OUT/files
 mkdir -p "$MITCAD_TEST_WORK"
 "$cli" run "$here/ui-scripts/isoparametric-curve.json" --save "$MITCAD_TEST_WORK/isoparametric-curve.mitcad" || exit 1
-MITCAD_TEST_INPUT=$here/ui-scripts/isoparametric-curve.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$here/ui-scripts/isoparametric-curve.mitcad-ui \
   ui_run_app isoparametric-curve --ui=qt --no-recovery --no-mcp --open "$MITCAD_TEST_WORK/isoparametric-curve.mitcad"
 ui_expect_log 'Added isoparametric curve, U direction, through the picked point' 'the u curve was added through the click'
 ui_expect_log 'Added isoparametric curve, V direction, 3 evenly spaced' 'three v curves were added'

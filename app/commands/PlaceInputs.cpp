@@ -1949,16 +1949,25 @@ QJsonObject occurrenceLinkOf(const CommandContext& context, const SelectionItem&
   }
   // As linkOf for a panel seen where the active component is (initPlace).
   const QString active = components.value(QStringLiteral("active")).toString(QStringLiteral("C0"));
-  const QJsonArray occurrences = components.value(QStringLiteral("occurrences")).toArray();
-  const QString component = componentAt(occurrences, item.occurrence);
-  if (component.isEmpty() || component == active) {
+  return occurrenceLinkOf(context, item, active, QString());
+}
+
+QJsonObject occurrenceLinkOf(const CommandContext& context, const SelectionItem& item, const QString& component,
+                             const QString& target) {
+  if (item.kind != SelectKind::Face && item.kind != SelectKind::Edge) {
+    return QJsonObject();
+  }
+  const QJsonArray occurrences = occurrencesOf(context);
+  const QString picked = componentAt(occurrences, item.occurrence);
+  if (picked.isEmpty() || picked == component) {
     return QJsonObject();
   }
   QJsonObject link{{QStringLiteral("source"), item.occurrence}};
-  if (active != QStringLiteral("C0")) {
-    const QString target = pathTo(occurrences, QString(), active);
-    if (!target.isEmpty()) {
-      link.insert(QStringLiteral("target"), target);
+  if (component != QStringLiteral("C0")) {
+    const bool placed = !target.isEmpty() && componentAt(occurrences, target) == component;
+    const QString seen = placed ? target : pathTo(occurrences, QString(), component);
+    if (!seen.isEmpty()) {
+      link.insert(QStringLiteral("target"), seen);
     }
   }
   return link;

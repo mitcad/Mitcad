@@ -8,6 +8,7 @@
 
 use std::f64::consts::{PI, TAU};
 
+use mitcad_asm::asm::{AsmFile, Token};
 use mitcad_geom2d::geometry::P2;
 
 use super::sat::{self, body_groups, loops_of_body, loops_of_text, mask, sat_text};
@@ -608,9 +609,23 @@ fn a_files_region_is_read_and_drawn() {
     // Picked on its edge.
     let picked = d.model.pick([5.0, 0.0], 0.01).expect("picked");
     assert_eq!(picked.handle, e.handle);
-    // Its body as the file had it is written back as it was.
-    let text = write(d, &WriteOptions::default());
+    // Its body as the file had it is written back as it was where the
+    // version keeps bodies in the entity (up to R2010).
+    let options = WriteOptions {
+        version: Some(DxfVersion::R2010),
+        ..WriteOptions::default()
+    };
+    let text = write(d, &options);
     assert!(text.contains(&stored(TRIANGLE_400)[3].1));
+    // The file names no version, so by default it is written as R2013
+    // (`NEW_VERSION`): there the text form does not belong in the entity,
+    // the body is written from its loops into the data storage section
+    // (mitcad#5251, mitcad#5369).
+    let text = write(d, &WriteOptions::default());
+    assert!(text.contains("\nREGION\n"));
+    assert!(!text.contains(&stored(TRIANGLE_400)[3].1));
+    assert!(text.contains("ACDSDATA"));
+    assert!(text.contains("  0\nACDSRECORD\n"));
 }
 
 #[test]
@@ -625,8 +640,8 @@ fn a_newer_files_region_is_read_from_its_data_storage() {
         g(100, "AcDbEntity"),
         g(8, "0"),
         g(100, "AcDbModelerGeometry"),
-        g(290, "0"),
-        g(2, "{00000000-0000-0000-0000-000000000000}"),
+        g(290, "1"),
+        g(2, "{3f0c6a52-91d7-084e-a35b-7c21e9f4d860}"),
         g(0, "ENDSEC"),
         g(0, "SECTION"),
         g(2, "ACDSDATA"),
@@ -712,11 +727,12 @@ fn a_made_region_is_written_with_its_body_and_read_back() {
         assert_eq!(r.loops.len(), 2, "{version:?}");
         assert!(close(r.area(), made.area(), 1e-9), "{version:?}");
     }
-    // A file of R2013 or later keeps bodies in its data storage, which
-    // MitCad does not write: left out, and said so.
+    // A file of R2013 or later keeps bodies in its data storage section,
+    // which MitCad writes (mitcad#5251, mitcad#5369): the region is not
+    // left out.
     let (_, left) = in_version(&d, DxfVersion::R2018.code());
-    assert_eq!(left.regions, 1);
-    assert!(left.notes(DxfVersion::R2018.code())[0].starts_with("1 region"));
+    assert_eq!(left.regions, 0);
+    assert!(left.notes(DxfVersion::R2018.code()).is_empty());
     let written = write(
         &d,
         &WriteOptions {
@@ -724,11 +740,23 @@ fn a_made_region_is_written_with_its_body_and_read_back() {
             ..WriteOptions::default()
         },
     );
-    assert!(!written.contains("\nREGION\n"));
+    assert!(written.contains("\nREGION\n"));
+    assert!(written.contains("\nACDSDATA\n"));
+    assert!(written.contains("  0\nACDSRECORD\n"));
+    // A region with no shape at all has nothing to write: left out, and
+    // said so.
+    let mut empty = Drafting::new();
+    add(&mut empty, EntityKind::Region(region(Vec::new())));
+    let (_, left) = in_version(&empty, DxfVersion::R2018.code());
+    assert_eq!(left.regions, 1);
+    assert_eq!(
+        left.notes(DxfVersion::R2018.code()),
+        vec!["1 region without a shape left out".to_string()]
+    );
 }
 
 #[test]
-fn the_written_body_has_long_lines_in_groups_three_and_ellipses_and_splines() {
+fn the_written_body_has_ellipses_and_long_splines_with_no_line_cut() {
     let ellipse = RegionLoop {
         edges: vec![HatchEdge::Ellipse {
             center: [0.0, 0.0],
@@ -763,14 +791,13 @@ fn the_written_body_has_long_lines_in_groups_three_and_ellipses_and_splines() {
     // curves (mitcad#5369).
     let text = sat_text(&loops).unwrap();
     assert!(
-        text.contains(" 0 null_surface null_surface nullbs nullbs I I 0 0 0 } I I #\n"),
+        text.contains("\n0\nnull_surface\nnull_surface\nnullbs\nnullbs\nI I\n0\n0\n0\n} I I #\n"),
         "{text}"
     );
+    // The long record goes over many lines, none cut into groups 3
+    // (mitcad#6387).
     let groups = body_groups(&loops);
-    assert!(
-        groups.iter().any(|g| g.0 == 3),
-        "a line longer than a group"
-    );
+    assert!(groups[2..].iter().all(|g| g.0 == 1), "no line cut");
     assert!(groups.iter().all(|g| g.1.len() <= 255));
     let back = loops_of_body(&groups);
     assert_eq!(back.len(), 2);
@@ -922,8 +949,10 @@ fn regions_made_each_way() -> (Drafting, Vec<Handle>) {
 }
 
 /// The regions made by Boundary, Region and each boolean written in R2000
-/// and R2010 (the versions that keep a region's body in the entity) and
-/// read back with their loops and areas; with `MITCAD_DXF_PROBE_DIR` set
+/// and R2010 (the versions that keep a region's body in the entity) and in
+/// R2013 and R2018 (the bodies in the data storage section, mitcad#5251,
+/// mitcad#5369), read back with their loops and areas; with
+/// `MITCAD_DXF_PROBE_DIR` set
 /// kept as `5218/<version>/regions.dxf`, named in `5218/manifest.tsv`
 /// (file, version and what it holds, mitcad#5193's form), for the strict
 /// reader's probe.
@@ -945,7 +974,14 @@ fn regions_made_each_way_are_written_for_the_strict_reader() {
     let probe = std::env::var_os("MITCAD_DXF_PROBE_DIR")
         .map(|dir| std::path::PathBuf::from(dir).join("5218"));
     let mut manifest = String::from("file\tversion\tholds\n");
-    for version in [DxfVersion::R2000, DxfVersion::R2010] {
+    // R2013 and R2018 keep the bodies in their data storage section
+    // (mitcad#5369).
+    for version in [
+        DxfVersion::R2000,
+        DxfVersion::R2010,
+        DxfVersion::R2013,
+        DxfVersion::R2018,
+    ] {
         let options = WriteOptions {
             version: Some(version),
             ..WriteOptions::default()
@@ -964,15 +1000,29 @@ fn regions_made_each_way_are_written_for_the_strict_reader() {
         }
         let (_, left) = in_version(&d, version.code());
         assert_eq!(left.regions, 0, "{version:?}");
+        // From R2013 on each body is a data record of the data storage
+        // section (mitcad#5251), one per region.
+        // Records of the section, not the schemas' nested `101` ones.
+        let records = written.matches("  0\nACDSRECORD\n").count();
+        if matches!(version, DxfVersion::R2013 | DxfVersion::R2018) {
+            assert_eq!(records, made.len(), "{version:?}");
+        } else {
+            assert_eq!(records, 0, "{version:?}");
+        }
         if let Some(root) = &probe {
             let name = version.name();
             std::fs::create_dir_all(root.join(name)).unwrap();
             std::fs::write(root.join(name).join("regions.dxf"), &written).unwrap();
+            let kept = if sat::keeps_bodies_apart(version.code()) {
+                "in the data storage section"
+            } else {
+                "in the entities"
+            };
             manifest.push_str(&format!(
                 "{name}/regions.dxf\t{name}\tregions made by Boundary (an area and its island), \
                  by Region (a circle, a closed polyline, an ellipse, a loop of lines) and by \
                  Union, Subtract (a round hole, a square hole, a notch) and Intersect, their \
-                 bodies written from their loops\n"
+                 bodies written from their loops {kept}\n"
             ));
         }
     }
@@ -1046,9 +1096,14 @@ fn regions_whose_body_does_not_read_are_counted_in_the_notes_and_written_back_as
         EntityKind::Region(kept_cut).outline(),
         Outline::Nothing
     ));
-    // Written back as stored: the damaged body's lines as the file had
-    // them, read again into the same regions, counted again.
-    let text = write(&first.drafting, &WriteOptions::default());
+    // Written back as stored in a version that keeps a body in the entity
+    // (R2013 and later do not, mitcad#6171): the damaged body's lines as
+    // the file had them, read again into the same regions, counted again.
+    let r2010 = WriteOptions {
+        version: Some(DxfVersion::R2010),
+        ..WriteOptions::default()
+    };
+    let text = write(&first.drafting, &r2010);
     for line in damaged.iter().filter(|g| g.0 == 1) {
         assert!(text.contains(&format!("\n{}\n", line.1)), "{}", line.1);
     }
@@ -1162,4 +1217,463 @@ fn every_region_made_each_way_is_written_with_its_record_count() {
         let back = region(loops_of_text(&text));
         assert!(close(back.area(), r.area(), 1e-6 * r.area().abs().max(1.0)));
     }
+}
+
+// --- The body in a newer file's data storage section (mitcad#5369) --------------------
+
+/// The binary form's end marker: `End-of-ASM-data` as three prefixes and a
+/// name.
+const END_MARKER: &[u8] = b"\x0e\x03End\x0e\x02of\x0e\x03ASM\x0d\x04data";
+
+/// The record head every record but the header record starts with: no
+/// attribute, no history, no pattern.
+fn head() -> Vec<Token> {
+    vec![Token::Ptr(-1), Token::Int(-1), Token::Ptr(-1)]
+}
+
+/// A record's fields after its head.
+fn after_head(file: &AsmFile, record: usize) -> Vec<Token> {
+    let fields = file.fields(record).to_vec();
+    assert_eq!(fields[..3].to_vec(), head(), "record {record}");
+    fields[3..].to_vec()
+}
+
+#[test]
+fn a_binary_body_is_laid_out_for_a_strict_reader() {
+    let square = vec![rectangle([0.0, 0.0], [10.0, 10.0])];
+    let bytes = sat::sab_bytes(&square).unwrap();
+    // The header: the older magic, the version of R2013's modeller, no
+    // record count, two entities (the header record and the body), the
+    // flags a strict writer's R2013 body has (mitcad#6171); the end marker
+    // of that version.
+    assert!(bytes.starts_with(mitcad_asm::asm::file::OLDER_MAGIC));
+    let word = |i: usize| {
+        let at = 15 + 4 * i;
+        i32::from_le_bytes([bytes[at], bytes[at + 1], bytes[at + 2], bytes[at + 3]])
+    };
+    assert_eq!([word(0), word(1), word(2), word(3)], [21800, 0, 2, 12]);
+    assert!(bytes.ends_with(END_MARKER));
+    let file = AsmFile::parse(&bytes).unwrap();
+    assert!(file.complete, "the end marker read");
+    assert!(file.truncated.is_none());
+    assert_eq!(file.header.version, 21800);
+    assert_eq!(file.header.product, "MitCad");
+    assert_eq!(file.header.units, 1.0);
+    let names: Vec<&str> = file.records.iter().map(|r| r.type_name.as_str()).collect();
+    // The header record, the body, a lump, shell, face and plane, a loop
+    // and five records per edge.
+    assert_eq!(names.len(), 27, "{names:?}");
+    assert_eq!(
+        names[..12].to_vec(),
+        [
+            "asmheader",
+            "body",
+            "lump",
+            "shell",
+            "face",
+            "plane-surface",
+            "loop",
+            "coedge",
+            "edge",
+            "straight-curve",
+            "vertex",
+            "point"
+        ]
+    );
+    assert_eq!(
+        file.fields(0).to_vec(),
+        vec![
+            Token::Ptr(-1),
+            Token::Int(-1),
+            Token::Str("218.0.0.0".into())
+        ]
+    );
+    // The body: its lump, no wire, no placement.
+    assert_eq!(
+        after_head(&file, 1),
+        vec![Token::Ptr(2), Token::Ptr(-1), Token::Ptr(-1)]
+    );
+    // The lump: no next lump, its shell, the body.
+    assert_eq!(
+        after_head(&file, 2),
+        vec![Token::Ptr(-1), Token::Ptr(3), Token::Ptr(1)]
+    );
+    // The face: no next face, its loop, shell, no subshell, its plane;
+    // forward, double-sided, out.
+    assert_eq!(
+        after_head(&file, 4),
+        vec![
+            Token::Ptr(-1),
+            Token::Ptr(6),
+            Token::Ptr(3),
+            Token::Ptr(-1),
+            Token::Ptr(5),
+            Token::False,
+            Token::True,
+            Token::False
+        ]
+    );
+    // The plane z = 0 facing up, unbounded.
+    assert_eq!(
+        after_head(&file, 5),
+        vec![
+            Token::Pos([0.0, 0.0, 0.0]),
+            Token::Vector([0.0, 0.0, 1.0]),
+            Token::Vector([1.0, 0.0, 0.0]),
+            Token::False,
+            Token::False,
+            Token::False,
+            Token::False,
+            Token::False
+        ]
+    );
+    // The first coedge: the next and the previous (the last edge's),
+    // no partner, its edge forward, its loop, no parameter curve.
+    assert_eq!(
+        after_head(&file, 7),
+        vec![
+            Token::Ptr(12),
+            Token::Ptr(22),
+            Token::Ptr(-1),
+            Token::Ptr(8),
+            Token::False,
+            Token::Ptr(6),
+            Token::Int(0),
+            Token::Ptr(-1)
+        ]
+    );
+    // Its edge: from its vertex at 0 to the next edge's at 10 along its
+    // line, forward, convexity unknown.
+    assert_eq!(
+        after_head(&file, 8),
+        vec![
+            Token::Ptr(10),
+            Token::Double(0.0),
+            Token::Ptr(15),
+            Token::Double(10.0),
+            Token::Ptr(7),
+            Token::Ptr(9),
+            Token::False,
+            Token::Str("unknown".into())
+        ]
+    );
+    assert_eq!(
+        after_head(&file, 9),
+        vec![
+            Token::Pos([0.0, 0.0, 0.0]),
+            Token::Vector([1.0, 0.0, 0.0]),
+            Token::False,
+            Token::False
+        ]
+    );
+    // The vertex at the edge's start, and its point.
+    assert_eq!(
+        after_head(&file, 10),
+        vec![Token::Ptr(8), Token::Int(0), Token::Ptr(11)]
+    );
+    assert_eq!(after_head(&file, 11), vec![Token::Pos([0.0, 0.0, 0.0])]);
+    // Read back by the reader of a newer file's data storage.
+    let back = sat::loops_of_binary(&bytes);
+    assert_eq!(back.len(), 1);
+    assert!(close(loop_area(&back[0]), 100.0, 1e-9));
+}
+
+#[test]
+fn every_region_made_each_way_reads_back_from_its_binary_body() {
+    let (d, made) = regions_made_each_way();
+    for h in &made {
+        let r = region_of(&d, *h);
+        let bytes = sat::sab_bytes(&r.loops).unwrap_or_else(|| panic!("{h:?}: no body"));
+        let file = AsmFile::parse(&bytes).unwrap();
+        assert!(file.complete && file.truncated.is_none(), "{h:?}");
+        assert_eq!(file.header.entity_count, 2);
+        assert_eq!(file.records[0].type_name, "asmheader");
+        assert_eq!(file.records[1].type_name, "body");
+        let count = i64::try_from(file.records.len()).unwrap();
+        for i in 1..file.records.len() {
+            // Every record carries its head, and every pointer names a
+            // record.
+            after_head(&file, i);
+            for t in file.fields(i) {
+                if let Token::Ptr(p) = t {
+                    assert!((-1..count).contains(p), "{h:?}: record {i} ${p} of {count}");
+                }
+            }
+        }
+        let back = region(sat::loops_of_binary(&bytes));
+        assert_eq!(back.loops.len(), r.loops.len(), "{h:?}");
+        assert!(
+            close(back.area(), r.area(), 1e-6 * r.area().abs().max(1.0)),
+            "{h:?}: {} {}",
+            back.area(),
+            r.area()
+        );
+    }
+}
+
+#[test]
+fn binary_bodies_of_ellipses_splines_and_clockwise_arcs_read_back() {
+    let ellipse = RegionLoop {
+        edges: vec![HatchEdge::Ellipse {
+            center: [0.0, 0.0],
+            major_axis: [20.0, 0.0],
+            ratio: 0.5,
+            start: 0.0,
+            end: TAU,
+            ccw: true,
+        }],
+    };
+    let control: Vec<P2> = (0..12)
+        .map(|i| {
+            let a = TAU * f64::from(i) / 11.0;
+            [100.0 + 10.0 * a.cos(), 10.0 * a.sin()]
+        })
+        .collect();
+    let mut knots = vec![0.0; 4];
+    knots.extend((1..9).map(f64::from));
+    knots.extend([9.0; 4]);
+    let spline = RegionLoop {
+        edges: vec![HatchEdge::Spline {
+            degree: 3,
+            knots,
+            control,
+            weights: Vec::new(),
+        }],
+    };
+    // A rectangle with a clockwise arc biting into its top, a round hole
+    // and an elliptical hole (both clockwise).
+    let bite = RegionLoop {
+        edges: vec![
+            HatchEdge::Line {
+                start: [200.0, 0.0],
+                end: [220.0, 0.0],
+            },
+            HatchEdge::Line {
+                start: [220.0, 0.0],
+                end: [220.0, 10.0],
+            },
+            HatchEdge::Arc {
+                center: [210.0, 15.0],
+                radius: 125.0_f64.sqrt(),
+                start_angle: (-5.0_f64).atan2(10.0),
+                end_angle: (-5.0_f64).atan2(-10.0),
+                ccw: false,
+            },
+            HatchEdge::Line {
+                start: [200.0, 10.0],
+                end: [200.0, 0.0],
+            },
+        ],
+    };
+    let mut frame = vec![rectangle([300.0, 0.0], [360.0, 40.0])];
+    let mut hole = round([315.0, 20.0], 5.0);
+    reverse_loop(&mut hole);
+    frame.push(hole);
+    let mut oval = RegionLoop {
+        edges: vec![HatchEdge::Ellipse {
+            center: [340.0, 20.0],
+            major_axis: [0.0, 10.0],
+            ratio: 0.4,
+            start: 0.0,
+            end: TAU,
+            ccw: true,
+        }],
+    };
+    reverse_loop(&mut oval);
+    frame.push(oval);
+    let mut loops = vec![ellipse, spline, bite];
+    loops.extend(frame);
+    let bytes = sat::sab_bytes(&loops).unwrap();
+    let back = sat::loops_of_binary(&bytes);
+    assert_eq!(back.len(), loops.len());
+    // Each loop read back with its own area (the parameters along each
+    // edge's curve as written), holes clockwise.
+    let mut want: Vec<f64> = loops.iter().map(loop_area).collect();
+    let mut got: Vec<f64> = back.iter().map(loop_area).collect();
+    want.sort_by(f64::total_cmp);
+    got.sort_by(f64::total_cmp);
+    for (g, w) in got.iter().zip(&want) {
+        assert!(close(*g, *w, 1e-6 * w.abs().max(1.0)), "{got:?} {want:?}");
+    }
+    assert_eq!(got.iter().filter(|a| **a < 0.0).count(), 2);
+    let kinds: Vec<&str> = back
+        .iter()
+        .flat_map(|l| l.edges.iter())
+        .map(|e| match e {
+            HatchEdge::Line { .. } => "line",
+            HatchEdge::Arc { .. } => "arc",
+            HatchEdge::Ellipse { .. } => "ellipse",
+            HatchEdge::Spline { .. } => "spline",
+        })
+        .collect();
+    for kind in ["line", "arc", "ellipse", "spline"] {
+        assert!(kinds.contains(&kind), "{kind} in {kinds:?}");
+    }
+    // The exact spline as strict writers store it in the binary form
+    // (mitcad#6171): its name there, its version, its full form, its data
+    // ending with an unbounded safe interval, four counts of 0, an empty
+    // interval and two values of 0.
+    let file = AsmFile::parse(&bytes).unwrap();
+    let spline_record = file
+        .records
+        .iter()
+        .position(|r| r.type_name == "intcurve-curve")
+        .expect("the spline's curve");
+    let fields = after_head(&file, spline_record);
+    assert_eq!(
+        fields[..6].to_vec(),
+        vec![
+            Token::False,
+            Token::SubStart,
+            Token::Ident("exact_int_cur".into()),
+            Token::Int(21500),
+            Token::Enum(0),
+            Token::Ident("nubs".into())
+        ]
+    );
+    let tail = fields[fields.len() - 20..].to_vec();
+    assert_eq!(
+        tail,
+        vec![
+            Token::Double(0.0),
+            Token::Ident("null_surface".into()),
+            Token::Ident("null_surface".into()),
+            Token::Ident("nullbs".into()),
+            Token::Ident("nullbs".into()),
+            Token::False,
+            Token::False,
+            Token::Int(0),
+            Token::Int(0),
+            Token::Int(0),
+            Token::Int(0),
+            Token::True,
+            Token::Double(1.0),
+            Token::True,
+            Token::Double(0.0),
+            Token::Enum(0),
+            Token::Enum(0),
+            Token::SubEnd,
+            Token::False,
+            Token::False
+        ]
+    );
+}
+
+/// The text of the first record of a kind in a written file: from its
+/// kind to the next record.
+fn record_text<'t>(written: &'t str, kind: &str) -> &'t str {
+    let at = written
+        .find(&format!("\n{kind}\n"))
+        .unwrap_or_else(|| panic!("no {kind}"));
+    let rest = &written[at + 1..];
+    let end = rest.find("\n  0\n").unwrap_or(rest.len());
+    &rest[..end]
+}
+
+#[test]
+fn a_made_region_is_written_in_the_data_storage_of_r2013_and_r2018_and_read_back() {
+    let mut hole = round([10.0, 10.0], 4.0);
+    reverse_loop(&mut hole);
+    let loops = vec![rectangle([0.0, 0.0], [30.0, 20.0]), hole];
+    let made = region(loops.clone());
+    let mut d = Drafting::new();
+    let h = add(&mut d, EntityKind::Region(made.clone()));
+    let bytes = sat::sab_bytes(&loops).unwrap();
+    let hex: String = bytes.iter().map(|b| format!("{b:02X}")).collect();
+    for version in [DxfVersion::R2013, DxfVersion::R2018] {
+        let options = WriteOptions {
+            version: Some(version),
+            ..WriteOptions::default()
+        };
+        let (_, left) = in_version(&d, version.code());
+        assert!(left.is_empty(), "{version:?}: {left:?}");
+        let written = write(&d, &options);
+        // The entity says that it has a record: no body groups of its own.
+        let entity = record_text(&written, "REGION");
+        assert!(
+            entity.contains("100\nAcDbModelerGeometry\n290\n1\n  2\n{"),
+            "{version:?}: {entity}"
+        );
+        assert!(!entity.contains("\n  1\n"), "{version:?}: {entity}");
+        // The data storage section after the objects, at the file's end:
+        // its version and schemas, then the region's record by its
+        // handle, the body's size and its bytes.
+        let section = written
+            .find("  0\nSECTION\n  2\nACDSDATA\n 70\n2\n 71\n8\n  0\nACDSSCHEMA\n 90\n0\n  1\nAcDb3DSolid_ASM_Data\n")
+            .unwrap_or_else(|| panic!("{version:?}: no data storage section"));
+        assert!(written.find("\nOBJECTS\n").unwrap() < section);
+        assert!(written.ends_with("  0\nENDSEC\n  0\nEOF\n"));
+        for schema in [
+            "AcDb_Thumbnail_Schema",
+            "AcDbDs::TreatedAsObjectDataSchema",
+            "AcDbDs::LegacySchema",
+            "AcDbDs::IndexedPropertySchema",
+            "AcDbDs::HandleAttributeSchema",
+        ] {
+            assert!(
+                written[section..].contains(&format!("\n{schema}\n")),
+                "{schema}"
+            );
+        }
+        let head = format!(
+            "  0\nACDSRECORD\n 90\n0\n  2\nAcDbDs::ID\n280\n10\n320\n{}\n  2\nASM_Data\n280\n15\n 94\n{}\n310\n",
+            h.hex(),
+            bytes.len()
+        );
+        assert!(
+            written[section..].contains(&head),
+            "{version:?}: {}",
+            &written[section..]
+        );
+        // The bytes in groups of 127 at most, by the section's group pairs.
+        let lines: Vec<&str> = written[section..].lines().collect();
+        let mut stored = String::new();
+        for pair in lines.chunks(2) {
+            if pair[0] == "310" {
+                assert!(pair[1].len() <= 254, "{}", pair[1].len());
+                stored.push_str(pair[1]);
+            }
+        }
+        assert_eq!(stored, hex, "{version:?}");
+        // Read back from the data storage with its loops.
+        let read = read(written.as_bytes()).unwrap();
+        let back = region_of(&read.drafting, h);
+        assert_eq!(back.loops.len(), 2, "{version:?}");
+        assert!(close(back.area(), made.area(), 1e-9), "{version:?}");
+        assert!(read.unread_regions.is_empty());
+        // Written again: the same groups and record.
+        let again = write(&read.drafting, &options);
+        assert!(again.contains(&head), "{version:?}");
+    }
+    // A version that keeps the body in the entity has no such section.
+    let older = write(
+        &d,
+        &WriteOptions {
+            version: Some(DxfVersion::R2010),
+            ..WriteOptions::default()
+        },
+    );
+    assert!(!older.contains("ACDSDATA"));
+    assert!(record_text(&older, "REGION").contains("\n 70\n1\n  1\n"));
+}
+
+#[test]
+fn a_region_read_from_an_older_file_is_written_in_the_data_storage_of_r2018() {
+    let mut groups = vec![g(0, "SECTION"), g(2, "ENTITIES")];
+    groups.extend(region_groups("2A", false, &stored(TRIANGLE_400)));
+    groups.extend([g(0, "ENDSEC"), g(0, "EOF")]);
+    let first = read(&dxf_of(&groups)).unwrap();
+    let options = WriteOptions {
+        version: Some(DxfVersion::R2018),
+        ..WriteOptions::default()
+    };
+    let written = write(&first.drafting, &options);
+    // Its loops' body in the data storage section, not the text form.
+    let entity = record_text(&written, "REGION");
+    assert!(!entity.contains("\n  1\n"), "{entity}");
+    assert!(entity.contains("\n290\n1\n"), "{entity}");
+    assert!(written.contains("\n320\n2A\n"));
+    let again = read(written.as_bytes()).unwrap();
+    let back = file_region(&again.drafting, Handle(0x2A));
+    assert!(close(back.area(), 50.0, 1e-9));
 }

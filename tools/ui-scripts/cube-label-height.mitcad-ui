@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # The height of the orientation cube's face names (mitcad#3131, GitHub
-# mitcad/Mitcad#1075), Preferences > Display > Label height, on a new
+# mitcad/Mitcad#1075), Preferences > 3D View > Label height, on a new
 # design with the cube's places logged (MITCAD_LOG_ORIENTATION_CUBE=1).
 # The view's pictures go to ${MITCAD_TEST_WORK} as
 # <layout>-<glass>-label-<height>-size-<size>.png (MITCAD_TEST_CHROME is
@@ -34,7 +34,7 @@ capture-view-image '${MITCAD_TEST_WORK}/${MITCAD_TEST_CHROME}-light-label-100-si
 
 # 2. 150 % at once, Cancel puts 100 % back.
 mark
-command tools.preferences.display
+command tools.preferences.view3d
 focus-dialog '^(Preferences|Settings)$'
 expect-widget-property preferencesCubeLabelHeight currentIndex 0
 qt-choice preferencesCubeLabelHeight '150 %'
@@ -47,7 +47,7 @@ expect-view-image '${MITCAD_TEST_WORK}/${MITCAD_TEST_CHROME}-light-label-100-siz
 
 # 3. 110 %, then 150 %, each saved with OK.
 mark
-command tools.preferences.display
+command tools.preferences.view3d
 focus-dialog '^(Preferences|Settings)$'
 qt-choice preferencesCubeLabelHeight '110 %'
 wait-log '^Orientation cube label height 110 %$'
@@ -58,7 +58,7 @@ wait-idle
 expect-setting view/cubeLabelHeight 110
 capture-view-image '${MITCAD_TEST_WORK}/${MITCAD_TEST_CHROME}-light-label-110-size-100.png'
 mark
-command tools.preferences.display
+command tools.preferences.view3d
 focus-dialog '^(Preferences|Settings)$'
 expect-widget-property preferencesCubeLabelHeight currentIndex 1
 qt-choice preferencesCubeLabelHeight '150 %'
@@ -78,7 +78,7 @@ wait-log '^Background #'
 wait-idle
 capture-view-image '${MITCAD_TEST_WORK}/${MITCAD_TEST_CHROME}-dark-label-150-size-100.png'
 mark
-command tools.preferences.display
+command tools.preferences.view3d
 focus-dialog '^(Preferences|Settings)$'
 qt-choice preferencesCubeSize '75 %'
 wait-log '^Orientation cube size 75 %$'
@@ -88,7 +88,7 @@ focus-main
 wait-idle
 capture-view-image '${MITCAD_TEST_WORK}/${MITCAD_TEST_CHROME}-dark-label-150-size-75.png'
 mark
-command tools.preferences.display
+command tools.preferences.view3d
 focus-dialog '^(Preferences|Settings)$'
 qt-choice preferencesCubeSize '150 %'
 wait-log '^Orientation cube size 150 %$'
@@ -99,7 +99,7 @@ wait-idle
 expect-setting view/cubeLabelHeight 150
 capture-view-image '${MITCAD_TEST_WORK}/${MITCAD_TEST_CHROME}-dark-label-150-size-150.png'
 mark
-command tools.preferences.display
+command tools.preferences.view3d
 focus-dialog '^(Preferences|Settings)$'
 qt-choice preferencesCubeSize '100 %'
 wait-log '^Orientation cube size 100 %$'
@@ -110,7 +110,7 @@ wait-idle
 
 # 5. 100 % again: the cube as before the setting.
 mark
-command tools.preferences.display
+command tools.preferences.view3d
 focus-dialog '^(Preferences|Settings)$'
 qt-choice preferencesCubeLabelHeight '100 %'
 wait-log '^Orientation cube label height 100 %$'
@@ -128,7 +128,7 @@ expect-view-image '${MITCAD_TEST_WORK}/${MITCAD_TEST_CHROME}-light-label-100-siz
 
 # 6. A face click at 150 % still turns the view.
 mark
-command tools.preferences.display
+command tools.preferences.view3d
 focus-dialog '^(Preferences|Settings)$'
 qt-choice preferencesCubeLabelHeight '150 %'
 wait-log '^Orientation cube label height 150 %$'
@@ -142,7 +142,7 @@ click-logged '^Orientation cube top at '
 wait-log '^Camera direction -?0 -?0 -1 up ' 30
 wait-idle
 mark
-command tools.preferences.display
+command tools.preferences.view3d
 focus-dialog '^(Preferences|Settings)$'
 qt-choice preferencesCubeLabelHeight '100 %'
 key Return
@@ -156,7 +156,7 @@ expect-setting view/cubeLabelHeight 100
 #    (cube-label-height-restart.mitcad-ui): Orientation cube Follow the
 #    View, Size 75 %, Label height 150 %, Compact view on, all with OK.
 mark
-command tools.preferences.display
+command tools.preferences.view3d
 focus-dialog '^(Preferences|Settings)$'
 expect-widget-property preferencesCubeProjection currentIndex 0
 expect-widget-property preferencesCompactView checked false
@@ -164,6 +164,10 @@ qt-choice preferencesCubeSize '75 %'
 wait-log '^Orientation cube size 75 %$'
 qt-choice preferencesCubeLabelHeight '150 %'
 wait-log '^Orientation cube label height 150 %$'
+# Compact view is on the Appearance page (list row 1).
+click-row preferencesPages 1
+expect-widget-property preferencesPages currentRow 1
+wait-idle
 focus-widget preferencesCompactView
 key Space
 expect-widget-property preferencesCompactView checked true

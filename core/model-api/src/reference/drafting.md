@@ -502,7 +502,8 @@ unitless file read, saved and read again unchanged),
   refused.
 - **Object snap overrides** typed at a point prompt hold for the next
   point only: `END`, `MID`, `INT`, `APP`, `EXT`, `CEN`, `QUA`, `TAN`,
-  `PER`, `PAR`, `NOD`, `INS`, `NEA`, `NON` and `TT` (a tracking point),
+  `PER`, `PAR`, `NOD`, `INS`, `NEA`, `ORI` (the origin),
+  `NON` and `TT` (a tracking point),
   or their full names. The prompt carries it as `"snap": "endpoint"` for
   the view, which snaps the next click to it alone ("Snaps and
   tracking" below).
@@ -633,9 +634,11 @@ nearest first), whatever the size of the drawing.
   block reference's or a text's insertion point), `perpendicular` and
   `tangent` (from the step's base point), `nearest` and `parallel`
   (through the base point, parallel to a line acquired or under the
-  pointer). A point within
+  pointer), `origin` (the current UCS's origin, what `0,0`
+  typed means, and the world's origin when the UCS is another; with or
+  without an entity there, in each space's own UCS). A point within
   the aperture wins; an end and an intersection are preferred to others
-  that are as near.
+  that are as near, and an entity's point on the origin to the origin.
 - **Running snaps** hold at every point prompt while `object_snaps` is
   on; an override typed at the prompt (`END`, …, "The command line's
   keys, aliases and overrides" above) holds alone for the next point;
@@ -666,8 +669,9 @@ nearest first), whatever the size of the drawing.
   `object_snaps` (the running snaps on or off), `running` (the snap
   names above), `tracking`, `polar`, `polar_angle` (radians, above 0 and
   at most a turn), `ortho`, `grid_snap`, `grid` (`[x, y]`, above 0).
-  Defaults: object snaps on with `endpoint`, `center`, `intersection`
-  and `extension`; tracking and polar on at 90°; ortho and grid snap
+  Defaults: object snaps on with `endpoint`, `center`, `intersection`,
+  `extension` and `origin`; a drawing saved with settings of its own
+  keeps its running list; tracking and polar on at 90°; ortho and grid snap
   off; grid 10 by 10.
 - The settings are the drawing's, saved with it (not written to DXF).
 - One undo step, `Change the snaps of Drawing1`; refused, with nothing
@@ -982,7 +986,8 @@ edit only the tiles of the chunks it touched come again.
   space, left out the model space; `sheet` with `view` (a model space
   viewport's id on it) gives the model space as that viewport shows it:
   its window (unless `window` is given), its scale for `$PSLTSCALE` and
-  its frozen layers.
+  its frozen layers; drawn faded while a block or an external reference
+  is edited in place in that sheet's paper space.
 - `window`: two opposite corners in the space's units; only the chunks
   it meets are looked at (the space's spatial index), and only what it
   covers is drawn.
@@ -1011,7 +1016,9 @@ edit only the tiles of the chunks it touched come again.
   `known`: `token`, `position`, `entities` drawn, `groups` by pen:
   `color` `#rrggbb` or none for the view's ink, `weight` in millimeters
   with `$LWDISPLAY`, `alpha`, `lines` as flat `[x0, y0, x1, y1, …]`
-  polylines, `fills` as lists of rings, `dots`, `texts` with `at`,
+  polylines, `fills` as lists of rings (even-odd), `bands`, the areas
+  polylines' widths cover, as lists of overlapping rings (filled by the
+  nonzero rule), `dots`, `texts` with `at`,
   `height`, `rotation`, `width`, `text`, and `wipeouts`), `shown`,
   `culled`, `extents` of the whole space; for a viewport `viewport`:
   `window`, `middle`, `place` on the sheet and `scale` (sheet
@@ -1150,8 +1157,9 @@ to). Selecting changes no drawing and makes no undo step.
   `text`) when at most 100 entities are
   selected; with `window` and `pixel`, the `highlight` of the selected
   entities the window shows as `drafting_view` draws them (`lines`,
-  `fills`, `dots`, `texts`, in one group: the view paints it in its
-  selection color), how many it `drawn` (at most 10 000) and `more` when
+  `fills`, `bands`, `dots`, `texts`, in one group: the view paints it in
+  its selection color; a wide polyline with the line along its middle
+  too), how many it `drawn` (at most 10 000) and `more` when
   some were left out.
 
 Code: `core/drafting/src/select.rs`, `core/drafting/src/grips.rs`,
@@ -1510,12 +1518,17 @@ each reference.
 - **By block**: a block's entity whose color, line type, line weight,
   transparency or plot style is by block takes the reference's, and one
   on layer `0` the reference's layer; a reference on a locked layer draws
-  its block's entities faded.
+  its block's entities faded. The lines, arcs, circles, plain texts and
+  point hatches a sheet draws itself are faded on a locked layer and
+  during an edit in place too: their groups in the `drawing` query have
+  `alpha`.
 - **Edit in place**: a block opened for editing (`drafting_edit_block`)
   has its entities copied into the space where a reference shows them,
   or at the block's own coordinates; they are edited there with every
   drafting command and the command line, the reference opened through is
-  hidden and every other entity of the space drawn faded. What was drawn
+  hidden and every other entity of the space drawn faded; on a sheet,
+  what its model space viewports show too (not in a plot, nor in another
+  sheet's viewports). What was drawn
   in the space meanwhile belongs to the block too. Closing
   (`drafting_close_block`) saves them into the block, mapped back into
   its coordinates, or discards them; either way they leave the space.
@@ -2392,7 +2405,7 @@ space:
 - `paper` (the sheet's own size when left out): the PDF's page;
   `quarter_turns` (0 to 3, counterclockwise) turns the sheet on it;
   `fit` scales it to the paper, else 1:1, centered.
-- A DXF file's page setups (`PLOTSETTINGS` objects and the layouts'
+- A DXF or `.dwg` file's page setups (`PLOTSETTINGS` objects and the layouts'
   plot settings, kept as raw objects) are listed and taken by name. Its
   `$PSTYLEMODE` (0 named, else color-dependent) and the plot style
   names of the `ACAD_PLOTSTYLENAME` dictionary are read with the file.
@@ -3079,16 +3092,18 @@ constraints, and an edit solves only the groups of what it changed.
 - **Saved** with the drawing's drafting (form 4, chunked as the entities
   are; form 3 drawings still load). DXF and DWG: a `.dwg`
   drawing of R2010's constraint group in a space is read as MitCad's
-  constraints when MitCad has a form for all it holds (lines, arcs and
-  circles; coincident, collinear, concentric, equal, fix, parallel,
+  constraints when MitCad has a form for all it holds (lines, arcs,
+  circles and polylines' segments, a segment's constraint on that segment
+  and its ends on the segment's vertices; coincident, collinear, concentric, equal, fix, parallel,
   perpendicular, tangent, horizontal, vertical, horizontal and vertical
   distance, radius, diameter; dynamic dimensional ones, with the file's
   names and expressions, an expression MitCad does not read becoming its
   value); the group's own objects and dynamic dimensions leave the
   drawing (`1 constraint group of the file read as 16 constraints`).
-  The other groups (a block's, a rigid set's, a polyline's, a kind
-  without a form, another version's, a DXF file's, whose layout is not
-  known) are kept as they are with their dictionaries (from a `.dwg` as
+  The other groups (a block's, a rigid set's, one on a polyline segment's
+  middle or an arc segment's center, or on a segment the polyline has
+  twice, a kind without a form, another version's, a DXF file's, whose
+  layout is not known) are kept as they are with their dictionaries (from a `.dwg` as
   proxy objects of their class) and written back unchanged, until the
   drawing moves, resizes or erases a line, arc, circle or polyline
   segment they hold, or moves a block reference they hold or changes its
@@ -4483,12 +4498,29 @@ place, is not transformed, and is counted as before.
 
 A region made or changed in MitCad has no stored body: DXF files of
 R2000 to R2010 get one written from its loops (`AcDbModelerGeometry`, 70
-1, the text form of version 400 masked as files store it, a line per
-group 1 going on in groups 3); R2013 and later keep bodies in their data
-storage section, which MitCad does not write, so such a region is left
-out and counted in `drafting_export_dxf`'s `notes` (*1 region made or
-changed in MitCad left out: MitCad writes a region's shape in DXF files
-up to R2010*).
+1, the text form of version 400 masked as files store it, a group 1 per
+line and a spline's record over many lines, so that none is cut into
+groups 3, the records counted in the header and the body with an identity
+placement). A body MitCad once wrote with a line cut is written anew by a
+save. R2013 and later keep bodies in their
+data storage section: the entity holds `AcDbModelerGeometry`, 290 1 (it
+has a body there) and the body's identifier in 2, and the file's
+`ACDSDATA` section (after `OBJECTS`, written only when the file has a
+body to keep) holds its six
+schemas and a data record (`ACDSRECORD`) per region: the entity's handle
+(320) and the body's binary form (94 its size, 310 its bytes as
+hexadecimal text, 127 bytes a group), made from the loops in the form of
+version 21800. A region read from an R2013 or later file keeps the binary
+form it had (saved beside it as `stored`, hexadecimal text) and is
+written back with it in R2013 and later; saved as R2010 or older, or
+once moved, scaled or mirrored, it gets a body written from its loops.
+A region is left out, counted in `drafting_export_dxf`'s `notes` (also
+without `version`), when it has no shape to write (no body and no loops:
+*1 region without a shape left out*) or when MitCad could not read its
+body and the version keeps bodies in the other place (*1
+region that could not be read left out: a DXF file of R2013 keeps a
+region's shape in another form*); in the versions that keep it in the
+same place it is written back as stored.
 
 ### `drafting_boundary`
 
@@ -4567,7 +4599,8 @@ written), `core/drafting/src/kinds.rs` (`Region`),
 `core/drafting/src/command/modify/explode.rs`,
 `core/drafting/src/inquiry.rs`, `core/drafting/src/dxf/read.rs`
 (`ACDSDATA`), `core/drafting/src/dxf/write/entities.rs`,
-`core/drafting/src/dxf/write/versions.rs`,
+`core/drafting/src/dxf/write/data_storage.rs` (the `ACDSDATA` section
+written), `core/drafting/src/dxf/write/versions.rs`,
 `core/model-api/src/drafting_region.rs`,
 `core/mcp/src/schemas/drafting_region.rs`. Tests:
 `core/drafting/src/region/tests.rs`,
@@ -4678,7 +4711,10 @@ clipped by their boundary (inverted too), faded and adjusted, their
 background left out when transparent; their tiles carry an `images`
 list per pen (`ImagePaint`: the four corners, the file as found, the
 clip ring, the adjustments), and the tiles' key changes with the
-definitions. A missing file draws the frame and its path in words. A PDF
+definitions. On the screen an image drawn faded (on a locked layer, or
+outside the block or external reference edited in place) fades as the
+lines around it do: the `fade` its tiles hand over is its own with half
+of the rest faded again (its own 20: 60), a PDF page's images too. A missing file draws the frame and its path in words. A PDF
 underlay is drawn as the page's vectors, clipped, faded, in contrast or
 monochrome, its turned-off layers left out. `IMAGEFRAME` 0 draws no
 frame. Plots (`export_drawing`, `mitcad-cli plot`, the printer) draw a
@@ -5006,6 +5042,33 @@ first keeping the text's handle; R2000 has no mask. The export's notes
 count both (`… with columns written as a text per column`, `the
 background mask of … left out`).
 
+**Linked column texts.** R2007 to R2013 may keep each
+further column of a text as an `MTEXT` of its own, which the first
+text's `ACAD_MTEXT_COLUMNS` block lists (`1070 47`, the count of all the
+columns, then a `1005` handle per further column). The read takes those
+texts into the first one's text, `\N` before each, and leaves them out
+as entities (a linked text of a text that does not read stays a text of
+its own). The write does the same in R2007 to R2013 for a text that
+fills more than one column: the text with its first column's paragraphs
+(its place, width, columns and extended data as they are), then a linked
+text per further column at the column's top, of its width, with new
+handles; a paragraph going on into the next column stays whole in the
+column it starts in. A text read back so has a column break where each
+of its columns starts.
+
+**DWG.** `dwg::write` takes the same forms: the spacing style from R2000
+on, the mask from R2004 on, the defined height from R2007 on, the
+columns as a text per column in R2000 and R2004 and as the text with its
+linked column texts in R2007 to R2013. R2018 keeps a text's columns in
+fields of the text's own after its background (the column type, count,
+width, gutter, auto height, flow reversed and each column's height, with
+the box they belong to): the writer writes them from the R2018 groups'
+embedded object, and the DWG read gives them back as that embedded
+object, so the text comes back as one text in columns, with no note.
+`DwgWritten::notes` says what the version's form left out or wrote
+otherwise, in a DWG file's words (`… with columns written as a text per
+column: a DWG file of R2004 has no columns`).
+
 **The command line.** Multiline Text's corner prompts have the options
 Height, Justify (`tl` top left to `br` bottom right: the insertion point
 is the box's point it names), Line spacing (At least or Exactly, then a
@@ -5294,7 +5357,9 @@ undo step:
 - `drafting_plot_setup` gives besides "Plotting"'s fields
   `plot_styles` (the drawing's named plot styles), `current_plot_style`
   and, with `table` (a table by file name), `table` whole: `name`,
-  `kind`, `description` and `styles`, each with every property.
+  `kind`, `description` and `styles`, each with every property; a
+  color-dependent table's styles also `index_rgb`, their index color as
+  `#rrggbb` (7, the ink, white), which `edit` does not take.
 - The command line's **Convert Plot Styles** (`convertpstyles`, the
   established command's word): in a color-dependent drawing it asks for
   the color-dependent table whose colors become the named styles (the
@@ -5778,18 +5843,25 @@ view and a layout's view are kept under `5226/`, named in
 
 `drafting_edit_xref` (and Edit Reference on the command line) also refuses
 a `.dwg` reference whose drawing holds content the DWG writer leaves out
-(a multileader, a table): the drawing as read is written as Save would
+(a multileader in a file of R2010 or later, a table in a file of another
+version than R2007; a file of R2000 or R2004 has each multileader written
+as its older equivalent, a leader with its text, as a `.dxf` of those
+versions has it): the drawing as read is written as Save would
 write it, and when anything is left out the edit does not open, the
 message naming the reference, its path as stored and what would be lost
 in words (`site cannot be edited in place: its drawing file site.dwg
-holds 1 multileader, 1 multileader style, …, which MitCad's DWG writer
+holds 1 multileader, …, which MitCad's DWG writer
 leaves out, so saving it back would lose them.`).
 
 `drafting_close_xref_edit` with `save` makes a `.dwg` file's bytes before
 anything is written; when the writer leaves anything out after all (a
 multileader drawn in the edit), Save is refused in words (`site was not
 saved: …`), neither the file nor its `.bak` is written and the edit stays
-open. A `.dxf` reference is written as before.
+open. A `.dxf` reference is refused before the edit opens when it holds
+regions MitCad could not read whose body the file's version keeps in
+another form (`site cannot be edited in place: its drawing
+file site.dxf holds 1 region that could not be read, which saving it back
+would lose.`); any other is written as before.
 
 Code: `core/drafting/src/xref/edit.rs` (`check_dwg_whole`,
 `dwg_bytes_whole`, `left_out_in_words`). Tests:
@@ -5822,7 +5894,9 @@ Code: `core/drafting/src/xref/clip/area.rs`, `outline.rs`
 
 A region whose body MitCad cannot read (a damaged body, or one in a form
 the reader does not take; "2D drafting: regions" above) is kept as the
-file has it, drawn as nothing and written back as stored. `drafting_import_dxf`
+file has it, drawn as nothing and written back as stored in the versions
+that keep a region's body in the same place (R2000 to R2010, or R2013 and
+later; else it is left out and noted). `drafting_import_dxf`
 and `drafting_import_dwg` count such regions (in the model space, the
 paper spaces and the blocks) in words, without their handles:
 the DXF import among its `warnings`, the DWG import among its `notes`
@@ -6270,6 +6344,11 @@ A new sheet for it is `add_drawing_sheet` (`{"cmd": "add_drawing_sheet",
 - `layer`: the frame's `VIEWPORT`'s layer, by name or handle; the current
   layer (`CLAYER`) when left out. It takes the other properties new
   entities take.
+- `anchor` (instead of `place`): `{"model": [x, y], "at": [x, y]}`, a
+  point of the model space (a symbol's connection point) and the sheet
+  point it goes on (a centerline's point): the view is placed by that
+  point, at the scale given or fitted, rather than by its middle. It
+  places once; the view moves freely afterwards.
 - One undo step, `Add Model Space View`. Answer: `drawing`, `sheet`,
   `view` (the view's id), `handle` (its `VIEWPORT`'s), `window` (two
   corners, the least first), `scale`, `place`, `frame` (two corners, sheet
@@ -6301,8 +6380,10 @@ A new sheet for it is `add_drawing_sheet` (`{"cmd": "add_drawing_sheet",
   on the sheet, the scale kept: the window becomes what the new frame
   covers, so the model stays where it is on the sheet and the place
   becomes the frame's middle), `place` (moves the frame, and the model in
-  it, to a new middle). At least one; `frame` with neither `window` nor
-  `place`.
+  it, to a new middle), `anchor` (`{"model": [x, y], "at": [x, y]}`,
+  instead of `place` and `frame`: moves the view, as the other changes
+  leave it, so that that point of the model space lies on that sheet
+  point). At least one; `frame` with neither `window` nor `place`.
 - **Display Locked** refuses `window`, `scale`, `zoom`, `pan` and `frame`
   in words (unlock it in the frame's Properties first); `place` moves a
   locked view.
@@ -6434,3 +6515,279 @@ Code: `core/drafting/src/blocks/import.rs`,
 `core/drafting/src/blocks/import/tests.rs`,
 `core/model-tests/api/src/drafting_blocks_5810_tests.rs`, the UI test
 `tools/ui-drafting-blocks-test.sh`.
+
+## 2D drafting: Sketch Mode's Dimension on the Model tab
+
+The Model tab's **Sketch Mode** (app/COMMANDS.md "2D
+drafting: Sketch Mode on the Model tab") offers the Design sketch's tools
+on the drawing's own model space entities: its drawing and modify tools
+are the drafting commands (`line`, `rectangle`, `circle`, `arc`, `trim`,
+`offset`, …), its constraints `geometric_constraint` with the kind given
+as the first step's option, and its Dimension the command
+**`sketch_dimension`** (Sketch Dimension) on `drafting_command_line`. No
+sketch object, feature or copy is made: the entities and constraints are
+the drawing's, saved with it, and any drafting command edits them.
+
+`sketch_dimension` measures what is picked, as the sketch's Dimension:
+
+1. *Select a line, a circle or an arc* (`LINE`, `CIRCLE`, `ARC`,
+   `LWPOLYLINE`): a line or a polyline's straight segment gives its
+   length (`aligned`), a circle its diameter (`diameter`), an arc or a
+   polyline's arc segment its radius (`radius`). Option **Points**
+   (`points`): the distance between two points picked (an end, a middle,
+   a center nearest to each pick).
+2. *Click where the dimension goes*: the label's place (`text_at`). After
+   a line, a second line clicked here (a `pick` on a `LINE` or
+   `LWPOLYLINE`) gives the angle between the two (`angular`), placed
+   next.
+3. *Value or expression*: a number in the drawing's unit (degrees for an
+   angle) or an expression of the drawing's other dimensional constraints
+   and the design's parameters; Enter keeps the value as drawn. A value
+   the objects cannot take is refused in words and asked again.
+
+```json
+{"cmd": "drafting_command_line", "drawing": "D1",
+ "input": {"input": "text", "text": "sketch_dimension"}}
+{"cmd": "drafting_command_line", "drawing": "D1",
+ "input": {"input": "pick", "handle": "2A", "at": [15, 0]}}
+{"cmd": "drafting_command_line", "drawing": "D1",
+ "input": {"input": "point", "at": [15, 8]}}
+{"cmd": "drafting_command_line", "drawing": "D1",
+ "input": {"input": "text", "text": "2*6"}}
+```
+
+The constraint it adds is a dimensional constraint as Dimensional
+Constraint's (`dimensional_constraint`, `DCON`), named `d1`, `ang1`,
+`rad1`, `dia1` as those are, but always **annotational** (`"form":
+"annotational"` in `drafting_constraints`), the one exception to the
+dynamic form `DCON` and `drafting_add_constraint` give by default: it is
+drawn as a dimension of the current dimension style, its label
+*name=value* (an expression as typed, `d1=2*6`), in the annotational
+constraints' tile (`constraints-<n>`) that the Model tab, the sheets'
+model space views (`drafting_add_viewport`, a `model_space` view of
+`add_drawing_view`), Print and the exported PDF draw, once per view and
+at the view's scale, with the true value measured in the model space. A
+model space view never draws the constraints' marks (geometric symbols,
+dynamic constraints). `drafting_edit_constraint` changes its value, expression, name, form,
+style or label place; undo, redo, save and
+open keep it as any constraint.
+
+Code: `core/drafting/src/command/sketch_dim_cmd.rs`. Tests:
+`core/drafting/src/command/sketch_dim_cmd_tests.rs`,
+`core/model-tests/api/src/drafting_sketch_mode_5926_tests.rs`.
+
+## 2D drafting: the Quick Select and Image Adjust dialogs
+
+The Drawing workspace offers Quick Select and Image Adjust as dialogs
+too (app/COMMANDS.md "2D drafting: the Quick Select and Image Adjust
+dialogs"); they run the same commands as the command line's `qselect`,
+`imageadjust` and `pdfadjust`:
+
+- **Quick Select** asks `drafting_quick_select_choices` (below) for what
+  each choice offers and selects with `drafting_select` `how` `filter`.
+  Its *Append to current selection* is the filter's **`append`**: `true`
+  adds what `apply` `include` or `exclude` finds to the selection instead
+  of replacing it (`apply` `append` stays `include` with it).
+
+  ```json
+  {"cmd": "drafting_select", "drawing": "D1", "how": "filter",
+   "filter": {"type": "CIRCLE", "property": "layer", "operator": "equals",
+              "value": "Holes", "apply": "exclude", "append": true}}
+  ```
+
+- **Image Adjust** changes the selected images or PDF underlays with
+  `drafting_adjust_image` while its values change (the view shows them at
+  once), then merges those steps into one with `merge_undo`; Cancel takes
+  them back with `undo` (`keep_redo` false).
+- **On the command line** (`drafting_command_line`) a dash before a
+  command's name (`-qselect`, `-imageadjust`) runs its steps, as typed
+  without it: the app opens the dialog for the name typed alone and runs
+  the steps for the name with the dash.
+
+### `drafting_quick_select_choices` query
+
+```json
+{"query": "drafting_quick_select_choices", "drawing": "D1",
+ "scope": "space", "type": "CIRCLE", "property": "layer"}
+```
+
+- `drawing`, `sheet` (its paper space; left out, the model space) as
+  `drafting_select`; `scope` (`space`, the default, or `selection`),
+  `type` (a DXF type; left out or `multiple`, every type) and `property`
+  (left out, or one the type has not: the type's first) as Quick
+  Select's `filter` has them.
+- Answer: `drawing`; `selected` (how many entities are selected in the
+  space: *Current Selection* is offered when there are some); `scope`;
+  `types` (the object types of the space or the selection, each `type`
+  and `name` as the Properties palette names it); `type` (the type
+  chosen, null for every type); `properties` (`id`, `label`: the common
+  ones, the type's name or style, its own values); `property` (the one
+  chosen); `operators` (`id`, `label`: those that compare it); `values`
+  (the texts the value can be chosen from, each as Quick Select reads it:
+  the drawing's layers; `ByLayer`, `ByBlock` and the line types; the
+  line weights `ByLayer`, `ByBlock`, `Default` and the standard weights
+  in millimeters; the colors `ByLayer`, `ByBlock`, the standard colors by
+  name and the other colors the entities of the type there have; a
+  transparency's `ByLayer` and `ByBlock`; a block reference's blocks, a
+  hatch's patterns, an image's files; the type's styles; empty where the
+  value is typed: numbers, texts, points, more than 1 000 values).
+- It changes nothing and makes no undo step.
+
+Code: `core/drafting/src/quick_select/choices.rs` (`values`),
+`core/drafting/src/quick_select.rs` (`Filter::append`),
+`core/drafting/src/command/registry.rs` (`Registry::find`, the dash),
+`core/model-api/src/drafting_qselect_choices.rs`,
+`core/model-api/src/drafting_select.rs`, the app's dialogs
+`app/drawings/DraftQuickSelectDialog.cpp`,
+`app/drawings/DraftImageAdjustDialog.cpp` and
+`app/drawings/DrawingWorkspaceSelectDialogs.cpp`. Tests:
+`core/drafting/src/quick_select/choices_tests.rs`,
+`core/model-tests/api/src/drafting_dialogs_5453_tests.rs`, the unit test
+`app/tests/draft_dialogs.cpp` and the UI test
+`tools/ui-drafting-dialogs-test.sh`.
+
+## The Symbol Library
+
+A symbol is a block kept in a library: 2D geometry with a name, a group,
+search words, a base point and a size. Placed in a drawing it is a
+reference of a drafting block, placed in a sketch an instance of a sketch
+block, and every block command works on it from then on. There are three
+libraries:
+
+| Key | Library | Kept in |
+|---|---|---|
+| `design` | This Design | the design's file; changes are undo steps |
+| `my` | My Library | this computer's user library folder, for every design; outside a design's undo |
+| `mitcad` | MitCad | the program; read-only: electrical symbols after IEC 60617 and pneumatic ones after ISO 1219 |
+
+A symbol is named `library:name` or `library:id` (`mitcad:Lamp`,
+`my:s1f0…`), or by its name alone, looked up in This Design, My Library and
+MitCad in that order. Its **size** is `true` (True Size: its real size, so a
+view shows it at the view's scale) or `paper` (Paper Size: an annotative
+block, the same size on paper at every scale). Each symbol has a `version`,
+one more each time it is replaced.
+
+**Placed symbols never change by themselves.** A library's symbol replaced,
+renamed or deleted leaves every drawing and sketch as it is; `symbol.update`
+brings the placed ones up to the library's present form on request.
+
+A sketch block holds points and curves only: the texts, hatches and
+attributes of a symbol are left out in a sketch, and `left_out` says how
+many.
+
+| Command | Fields | Does |
+|---|---|---|
+| `symbol.add` | `name`, `library` (`design`, the default, or `my`), `group` (`/` makes a subgroup), `words`, `size` (`true`, the default, or `paper`), `base` ([x, y] in the selection's coordinates; its middle when left out), `replace` (default false), and `sketch` with `items` (`c4`, `t5`), or `drawing`, `sheet` and `handles` | Export as Symbol: saves the selection; what was drawn stays. A name the library has is refused unless `replace` is true; the replaced symbol keeps its `group`, `words` and `size` where they are left out. One block reference or instance alone gives its block |
+| `symbol.place` | `symbol`, `at` ([x, y]), `angle` (radians, default 0), and `sketch`, or `drawing` and `sheet` with `values` (attribute values by tag) | Places it by its base point |
+| `symbol.update` | `sketch` and `instance`, or `drawing`, `sheet` and `handle` | Update from Library: every reference of the block in the drawing, or every instance in the design's sketches |
+| `symbol.edit` | `library`, `ids`, and `name` (of one symbol), `group`, `words` | Changes what is given, for every symbol listed |
+| `symbol.delete` | `library`, `ids` | Deletes them; the placed ones stay |
+| `symbol.copy` | `from`, `ids`, `to`, `clash` | Copies them into This Design or My Library |
+| `symbol.import` | `library`, `path`, `clash` | Adds a library file's symbols |
+| `symbol.export` | `library`, `path`, `ids` (all when left out) | Writes symbols as one library file (`.mitcad-symbols`) |
+
+`clash` says what becomes of a symbol whose name the library has: `refuse`
+(the default), `replace`, `keep_both` (the new one gets a free name) or
+`skip`. What changes This Design, a sketch or a drawing is one undo step.
+The commands that name a file (`symbol.import`, `symbol.export`) and the
+query `symbol_import` are not among those an external client may send.
+
+```json
+{"cmd": "symbol.add", "name": "Pump", "group": "Hydraulic", "size": "paper",
+ "drawing": "D1", "handles": ["2A", "2B"], "base": [0, 0]}
+{"cmd": "symbol.place", "symbol": "mitcad:Lamp", "drawing": "D1",
+ "at": [50, 40], "values": {"TAG": "H1"}}
+{"cmd": "symbol.place", "symbol": "Pump", "sketch": "F1", "at": [20, 0]}
+{"cmd": "symbol.update", "drawing": "D1", "handle": "2C"}
+```
+
+Results: `symbol.add` gives `library`, `id`, `version`, `name`, `group`,
+`words`, `size`, `base`, `replaced` and `left_out`; `symbol.place` in a
+drawing `drawing`, `handle`, `block`, `view_scale` (the scale of the view
+beside it on a sheet, at which a True Size symbol is drawn) and `symbol`, in
+a sketch the sketch edit's with `block`, `instance`, `left_out` and
+`symbol`; `symbol.update` `updated` (false when it was up to date) and
+`symbol`, in a sketch also `lost` (constraints and dimensions on geometry
+the new form no longer has) and `left_out`; `symbol.edit` `symbols`;
+`symbol.delete` `deleted`; `symbol.copy` and `symbol.import` `added`,
+`replaced` and `skipped`; `symbol.export` `exported` and `path`.
+
+On the drafting command line Add Symbol is the command `symbol`, alias `SY`:
+the symbol's name, then one insertion point after another, each placing it.
+An angle typed at the point prompt, or the option Turn 90°, turns the next
+ones; the attributes are asked after each point; Enter ends.
+
+### `symbols` query
+
+Lists and searches the libraries.
+
+```json
+{"query": "symbols", "text": "relay coil", "libraries": ["my", "mitcad"],
+ "limit": 10}
+```
+
+- `text`: every word must be found in the name, the group or the search
+  words (any case); the best match first. Left out, every symbol, those of
+  `used` first. `libraries`: all three when left out. `used`: the symbols
+  used last (`library:id`), the last first. `shown`: other texts the MitCad
+  library's names and groups are shown as, by the English text, found too.
+  `limit`: the most symbols listed.
+- Answer: `libraries` (`library`, `title`, `count`, `groups`, `read_only`,
+  `problems`: what could not be read, in words), `found` (how many the
+  search found) and `symbols` (`library`, `id`, `version`, `name`, `group`,
+  `words`, `size`, `recent`: its place in `used`, null for none, and
+  `attributes`: `tag`, `prompt`, `default`).
+
+### `symbol_picture` query
+
+A symbol drawn about its base point.
+
+```json
+{"query": "symbol_picture", "symbol": "mitcad:Lamp", "pixels": 64,
+ "sketch": true}
+```
+
+- `pixels`: how large it is painted (the fineness of its curves; 200 when
+  left out). `sketch`: also `outline`, the lines a sketch takes of it in
+  millimeters, and `left_out`.
+- Answer: `rect` (its extents), `draw` (`lines`, `fills`, `dots`, `texts`,
+  as the drafting view's groups) and `mm_per_unit`.
+
+### `symbol_selection` query
+
+What a selection would be as a symbol, as Export as Symbol starts with.
+
+```json
+{"query": "symbol_selection", "drawing": "D1", "handles": ["2A", "2B"]}
+```
+
+- `sketch` and `items`, or `drawing`, `sheet` and `handles`; `base`: the
+  base point (when left out the selection's middle, or its block's own);
+  `pixels` as above.
+- Answer: `base`, `rect` and `draw` about it, `left_out` (what cannot be in
+  a symbol) and `name` (its block's when the selection is one block, else
+  null).
+
+### `symbol_origin` query
+
+Where placed blocks come from.
+
+```json
+{"query": "symbol_origin", "drawing": "D1", "handles": ["2C"]}
+```
+
+- `sketch` and `instances`, or `drawing`, `sheet` and `handles`.
+- Answer: `placed`, one for each that was placed from a library: `handle` or
+  `instance`, `library`, `id`, `version` (as placed), `name` and `latest`
+  (its library's version now; null when the library has it no more).
+
+### `symbol_import` query
+
+What a library file would bring, before `symbol.import`.
+
+```json
+{"query": "symbol_import", "library": "my", "path": "marks.mitcad-symbols"}
+```
+
+- Answer: `count` (its symbols) and `clashes` (their names the library has
+  already).

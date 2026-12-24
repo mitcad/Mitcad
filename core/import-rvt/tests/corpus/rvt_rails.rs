@@ -19,106 +19,84 @@
 //!   the volume and box of the geometry the file keeps.
 
 use std::collections::HashMap;
-use std::path::PathBuf;
 
 use mitcad_ifc::geometry::{Item, Seg};
 use mitcad_ifc::math;
 use mitcad_import_rvt::plan::plan;
-use mitcad_rvt::RvtFile;
 use mitcad_rvt::brep::Surface;
-use mitcad_rvt::elements::{FOOT_MM, Model};
+use mitcad_rvt::elements::FOOT_MM;
 
-fn corpus_model(id: &str) -> Option<Model> {
-    let dir = PathBuf::from(std::env::var_os("MITCAD_RVT_CORPUS")?);
-    let index = std::fs::read_to_string(dir.join("index.tsv")).ok()?;
-    let path = index.lines().find_map(|line| {
-        let mut cols = line.split('\t');
-        let path = cols.next()?;
-        cols.next()?.starts_with(id).then(|| path.to_string())
-    })?;
-    let p = dir.join(path);
-    if !p.is_file() {
-        return None;
+use crate::project::Project;
+
+pub fn a_multistory_stair_s_copies_are_where_the_file_places_them(project: &Project) {
+    let (id, model) = (project.id, &project.model);
+    // (Stairs repeated, elements copied.)
+    let (stairs, copied) = match id {
+        "33271010" => (3, 425),
+        "ff791052" => (5, 64),
+        _ => panic!("{id}: no numbers to check against"),
+    };
+    assert_eq!(model.building.multistory.len(), stairs, "{id}");
+    let elements: HashMap<i64, &mitcad_rvt::elements::Element> =
+        model.elements.iter().map(|e| (e.id, e)).collect();
+    // How far up the geometry the file keeps places each element (by
+    // other elements' geometry: a stair's, a railing's, a rail's), and
+    // a rail or a railing its own symbol.
+    let mut placed: HashMap<i64, Vec<f64>> = HashMap::new();
+    for (owner, g) in &model.geometry {
+        for p in &g.instances {
+            let Some(s) = p.symbol else { continue };
+            let Some(e) = elements.get(&s) else { continue };
+            let own_symbol = matches!(
+                e.class.as_deref(),
+                Some("ContinuousRailSymbol" | "BaseRailingSym")
+            );
+            if e.is_type && !own_symbol {
+                continue;
+            }
+            let at = if own_symbol { *owner } else { s };
+            placed.entry(at).or_default().push(p.transform[11]);
+        }
     }
-    let file = RvtFile::open(&p).unwrap();
-    let schema = file.schema().unwrap();
-    Some(Model::read(&file, &schema).unwrap())
-}
-
-#[test]
-fn a_multistory_stair_s_copies_are_where_the_file_places_them() {
-    // (Content id, stairs repeated, elements copied.)
-    for (id, stairs, copied) in [("33271010", 3, 425), ("ff791052", 5, 64)] {
-        let Some(model) = corpus_model(id) else {
-            eprintln!("MITCAD_RVT_CORPUS has no {id}: skipped");
+    let mut seen = 0;
+    for e in &model.elements {
+        let Some((stair, copies)) = model.multistory_copies(e.id) else {
             continue;
         };
-        assert_eq!(model.building.multistory.len(), stairs, "{id}");
-        let elements: HashMap<i64, &mitcad_rvt::elements::Element> =
-            model.elements.iter().map(|e| (e.id, e)).collect();
-        // How far up the geometry the file keeps places each element (by
-        // other elements' geometry: a stair's, a railing's, a rail's), and
-        // a rail or a railing its own symbol.
-        let mut placed: HashMap<i64, Vec<f64>> = HashMap::new();
-        for (owner, g) in &model.geometry {
-            for p in &g.instances {
-                let Some(s) = p.symbol else { continue };
-                let Some(e) = elements.get(&s) else { continue };
-                let own_symbol = matches!(
-                    e.class.as_deref(),
-                    Some("ContinuousRailSymbol" | "BaseRailingSym")
-                );
-                if e.is_type && !own_symbol {
-                    continue;
-                }
-                let at = if own_symbol { *owner } else { s };
-                placed.entry(at).or_default().push(p.transform[11]);
+        if stair == e.id || copies.is_empty() {
+            continue;
+        }
+        // (A rail's support the rail no longer lists: nothing places it.)
+        let rail = model
+            .building
+            .owners
+            .get(&e.id)
+            .and_then(|o| model.building.sweeps.get(o));
+        if rail.is_some_and(|r| !r.supports.contains(&e.id)) {
+            assert!(!placed.contains_key(&e.id), "{id}: {}", e.id);
+            continue;
+        }
+        seen += 1;
+        // (A support is placed by its rail and its railing, a railing
+        // places each of its rails' symbols: each height once.)
+        let mut ups: Vec<f64> = Vec::new();
+        for z in placed.get(&e.id).into_iter().flatten() {
+            if z.abs() > 1e-6 && !ups.iter().any(|u| (u - z).abs() < 1e-6) {
+                ups.push(*z);
             }
         }
-        let mut seen = 0;
-        for e in &model.elements {
-            let Some((stair, copies)) = model.multistory_copies(e.id) else {
-                continue;
-            };
-            if stair == e.id || copies.is_empty() {
-                continue;
-            }
-            // (A rail's support the rail no longer lists: nothing places it.)
-            let rail = model
-                .building
-                .owners
-                .get(&e.id)
-                .and_then(|o| model.building.sweeps.get(o));
-            if rail.is_some_and(|r| !r.supports.contains(&e.id)) {
-                assert!(!placed.contains_key(&e.id), "{id}: {}", e.id);
-                continue;
-            }
-            seen += 1;
-            // (A support is placed by its rail and its railing, a railing
-            // places each of its rails' symbols: each height once.)
-            let mut ups: Vec<f64> = Vec::new();
-            for z in placed.get(&e.id).into_iter().flatten() {
-                if z.abs() > 1e-6 && !ups.iter().any(|u| (u - z).abs() < 1e-6) {
-                    ups.push(*z);
-                }
-            }
-            assert_eq!(ups.len(), copies.len(), "{id}: {} at {ups:?}", e.id);
-            for ((_, dz), up) in copies.iter().zip(&ups) {
-                assert!((dz - up).abs() < 1e-6, "{id}: {} {dz} {up}", e.id);
-            }
+        assert_eq!(ups.len(), copies.len(), "{id}: {} at {ups:?}", e.id);
+        for ((_, dz), up) in copies.iter().zip(&ups) {
+            assert!((dz - up).abs() < 1e-6, "{id}: {} {dz} {up}", e.id);
         }
-        assert_eq!(seen, copied, "{id}");
     }
+    assert_eq!(seen, copied, "{id}");
 }
 
-#[test]
-fn a_rail_s_twisting_corner_follows_its_stored_hermite_faces() {
-    let Some(model) = corpus_model("33271010") else {
-        eprintln!("MITCAD_RVT_CORPUS has no 33271010: skipped");
-        return;
-    };
+pub fn a_rail_s_twisting_corner_follows_its_stored_hermite_faces(project: &Project) {
+    let model = &project.model;
     let rail = model.element(1270819).unwrap();
-    let p = plan(&model, rail).unwrap();
+    let p = plan(model, rail).unwrap();
     assert!(
         !p.notes.iter().any(|n| n.contains("mitered")),
         "{:?}",
@@ -228,135 +206,127 @@ fn a_rail_s_twisting_corner_follows_its_stored_hermite_faces() {
     assert_eq!(nodes, 100);
 }
 
-#[test]
-fn a_landing_with_its_run_s_treads_is_its_stored_tread() {
-    // (Content id, landings whose type takes its treads and risers from its
-    // stair's run type, mitcad#395: slanted risers standing on the treads
-    // in `33271010`, and no risers and a nosing profile along the sides too
+pub fn a_landing_with_its_run_s_treads_is_its_stored_tread(project: &Project) {
+    let (id, model) = (project.id, &project.model);
+    // (Landings whose type takes its treads and risers from its stair's run
+    // type, mitcad#395: slanted risers standing on the treads in
+    // `33271010`, and no risers and a nosing profile along the sides too
     // (`746555`); risers behind the treads and a nosing profile at the
     // front in `ff791052`.)
-    for (id, landings) in [
-        ("33271010", &[621697, 701097, 882257, 746555][..]),
-        ("ff791052", &[354440, 355955, 357442, 358449, 360295][..]),
-    ] {
-        let Some(model) = corpus_model(id) else {
-            eprintln!("MITCAD_RVT_CORPUS has no {id}: skipped");
-            continue;
-        };
-        for &landing in landings {
-            let e = model.element(landing).unwrap();
-            let p = plan(&model, e).unwrap();
-            // The box of what the plan adds (mm): its extrusions, less what
-            // it takes away.
-            fn added(item: &Item, lo: &mut [f64; 3], hi: &mut [f64; 3], depth: &mut Vec<f64>) {
-                match item {
-                    Item::Boolean { op, first, second } => {
-                        added(first, lo, hi, depth);
-                        if *op == mitcad_ifc::geometry::BoolOp::Union {
-                            added(second, lo, hi, depth);
-                        }
+    let landings = match id {
+        "33271010" => &[621697, 701097, 882257, 746555][..],
+        "ff791052" => &[354440, 355955, 357442, 358449, 360295][..],
+        _ => panic!("{id}: no landings to check"),
+    };
+    for &landing in landings {
+        let e = model.element(landing).unwrap();
+        let p = plan(model, e).unwrap();
+        // The box of what the plan adds (mm): its extrusions, less what
+        // it takes away.
+        fn added(item: &Item, lo: &mut [f64; 3], hi: &mut [f64; 3], depth: &mut Vec<f64>) {
+            match item {
+                Item::Boolean { op, first, second } => {
+                    added(first, lo, hi, depth);
+                    if *op == mitcad_ifc::geometry::BoolOp::Union {
+                        added(second, lo, hi, depth);
                     }
-                    Item::Extrusion {
-                        position,
-                        profile,
-                        direction,
-                        depth: d,
-                    } => {
-                        depth.push(*d);
-                        let up = math::scale(math::apply_vector(position, *direction), *d);
-                        for s in &profile.areas[0].outer.segments {
-                            for q in s.sample(2) {
-                                let q = math::apply(position, q);
-                                for r in [q, math::add(q, up)] {
-                                    for k in 0..3 {
-                                        lo[k] = lo[k].min(r[k]);
-                                        hi[k] = hi[k].max(r[k]);
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    // (A side nosing swept along lines: the profile at each
-                    // line's ends, its x level and square to the line.)
-                    Item::Sweep {
-                        profile,
-                        directrix,
-                        reference,
-                        ..
-                    } => {
-                        let vertical = [0.0, 0.0, 1.0];
-                        let along = |s: &Seg| {
-                            let Seg::Line { start, end } = s else {
-                                panic!("{s:?}")
-                            };
-                            (
-                                *start,
-                                *end,
-                                math::normalize(math::sub(*end, *start)).unwrap(),
-                            )
-                        };
-                        let (_, _, t0) = along(&directrix.segments[0]);
-                        let side = math::dot(reference.unwrap(), math::cross(vertical, t0));
-                        for s in &directrix.segments {
-                            let (a, b, t) = along(s);
-                            let x = math::scale(math::cross(vertical, t), side.signum());
-                            let y = math::cross(t, x);
-                            for q in profile.areas[0]
-                                .outer
-                                .segments
-                                .iter()
-                                .flat_map(|s| s.sample(2))
-                            {
-                                for o in [a, b] {
-                                    let r = math::add(
-                                        o,
-                                        math::add(math::scale(x, q[0]), math::scale(y, q[1])),
-                                    );
-                                    for k in 0..3 {
-                                        lo[k] = lo[k].min(r[k]);
-                                        hi[k] = hi[k].max(r[k]);
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    other => panic!("{other:?}"),
                 }
+                Item::Extrusion {
+                    position,
+                    profile,
+                    direction,
+                    depth: d,
+                } => {
+                    depth.push(*d);
+                    let up = math::scale(math::apply_vector(position, *direction), *d);
+                    for s in &profile.areas[0].outer.segments {
+                        for q in s.sample(2) {
+                            let q = math::apply(position, q);
+                            for r in [q, math::add(q, up)] {
+                                for k in 0..3 {
+                                    lo[k] = lo[k].min(r[k]);
+                                    hi[k] = hi[k].max(r[k]);
+                                }
+                            }
+                        }
+                    }
+                }
+                // (A side nosing swept along lines: the profile at each
+                // line's ends, its x level and square to the line.)
+                Item::Sweep {
+                    profile,
+                    directrix,
+                    reference,
+                    ..
+                } => {
+                    let vertical = [0.0, 0.0, 1.0];
+                    let along = |s: &Seg| {
+                        let Seg::Line { start, end } = s else {
+                            panic!("{s:?}")
+                        };
+                        (
+                            *start,
+                            *end,
+                            math::normalize(math::sub(*end, *start)).unwrap(),
+                        )
+                    };
+                    let (_, _, t0) = along(&directrix.segments[0]);
+                    let side = math::dot(reference.unwrap(), math::cross(vertical, t0));
+                    for s in &directrix.segments {
+                        let (a, b, t) = along(s);
+                        let x = math::scale(math::cross(vertical, t), side.signum());
+                        let y = math::cross(t, x);
+                        for q in profile.areas[0]
+                            .outer
+                            .segments
+                            .iter()
+                            .flat_map(|s| s.sample(2))
+                        {
+                            for o in [a, b] {
+                                let r = math::add(
+                                    o,
+                                    math::add(math::scale(x, q[0]), math::scale(y, q[1])),
+                                );
+                                for k in 0..3 {
+                                    lo[k] = lo[k].min(r[k]);
+                                    hi[k] = hi[k].max(r[k]);
+                                }
+                            }
+                        }
+                    }
+                }
+                other => panic!("{other:?}"),
             }
-            let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
-            let mut depths = Vec::new();
-            added(&p.solid, &mut lo, &mut hi, &mut depths);
-            // The tread its geometry places (its own faces are its sides).
-            let symbol = model.geometry[&landing].instances[0].symbol.unwrap();
-            let stored = model.geometry[&symbol]
-                .solids
-                .iter()
-                .filter_map(|s| s.bounds())
-                .next()
-                .unwrap()
-                .map(|v| v * FOOT_MM);
-            for k in 0..3 {
-                assert!(
-                    (lo[k] - stored[k]).abs() < 1e-6 && (hi[k] - stored[k + 3]).abs() < 1e-6,
-                    "{id} {landing}: {lo:?} {hi:?} against {stored:?} ({:?})",
-                    p.notes
-                );
-            }
-            // As thick as its run's tread.
+        }
+        let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
+        let mut depths = Vec::new();
+        added(&p.solid, &mut lo, &mut hi, &mut depths);
+        // The tread its geometry places (its own faces are its sides).
+        let symbol = model.geometry[&landing].instances[0].symbol.unwrap();
+        let stored = model.geometry[&symbol]
+            .solids
+            .iter()
+            .filter_map(|s| s.bounds())
+            .next()
+            .unwrap()
+            .map(|v| v * FOOT_MM);
+        for k in 0..3 {
             assert!(
-                (depths[0] - (stored[5] - stored[2])).abs() < 1e-6,
-                "{id} {landing}"
+                (lo[k] - stored[k]).abs() < 1e-6 && (hi[k] - stored[k + 3]).abs() < 1e-6,
+                "{id} {landing}: {lo:?} {hi:?} against {stored:?} ({:?})",
+                p.notes
             );
         }
+        // As thick as its run's tread.
+        assert!(
+            (depths[0] - (stored[5] - stored[2])).abs() < 1e-6,
+            "{id} {landing}"
+        );
     }
 }
 
-#[test]
-fn a_rail_s_corners_up_a_stair_are_mitred_as_stored() {
-    let Some(model) = corpus_model("33271010") else {
-        eprintln!("MITCAD_RVT_CORPUS has no 33271010: skipped");
-        return;
-    };
+pub fn a_rail_s_corners_up_a_stair_are_mitred_as_stored(project: &Project) {
+    let model = &project.model;
     // The planes (mm: a point and the unit normal) that cut or end the
     // pieces of a plan: its half spaces and its extrusions' ends.
     fn planes(item: &Item, out: &mut Vec<([f64; 3], [f64; 3])>) {
@@ -385,7 +355,7 @@ fn a_rail_s_corners_up_a_stair_are_mitred_as_stored() {
     // Rails along lines up stairs, their corners not filleted.
     for rail in [832432, 832452, 832740, 832772, 2270401] {
         let e = model.element(rail).unwrap();
-        let p = plan(&model, e).unwrap();
+        let p = plan(model, e).unwrap();
         let mut cut = Vec::new();
         planes(&p.solid, &mut cut);
         // The rail's solid as the file keeps it (beside its sheet faces).
@@ -450,8 +420,7 @@ fn a_rail_s_corners_up_a_stair_are_mitred_as_stored() {
     }
 }
 
-#[test]
-fn a_sloped_elliptical_rail_piece_meets_the_next_in_its_stored_section() {
+pub fn a_sloped_elliptical_rail_piece_meets_the_next_in_its_stored_section(project: &Project) {
     // (mitcad#397) The 3 road stripings of `33271010`, of sloped
     // elliptical pieces meeting level arcs at an angle: the plan sweeps the
     // ellipses with the binormal up, and cuts the piece after each such
@@ -460,10 +429,7 @@ fn a_sloped_elliptical_rail_piece_meets_the_next_in_its_stored_section() {
     // along that plane (within 1e-5 rad: the profile's x level, its y
     // square to the sloped piece) and lies in it within the 0.3 mm by which
     // the path's joint (`Path3d`) lies on along it from the stored one.
-    let Some(model) = corpus_model("33271010") else {
-        eprintln!("MITCAD_RVT_CORPUS has no 33271010: skipped");
-        return;
-    };
+    let model = &project.model;
     fn cuts(item: &Item, out: &mut Vec<([f64; 3], [f64; 3])>, binormals: &mut Vec<[f64; 3]>) {
         match item {
             Item::Boolean { first, second, .. } => {
@@ -482,7 +448,7 @@ fn a_sloped_elliptical_rail_piece_meets_the_next_in_its_stored_section() {
     use mitcad_rvt::building::Curve;
     for rail in [2150352, 2153181, 2153936] {
         let e = model.element(rail).unwrap();
-        let p = plan(&model, e).unwrap();
+        let p = plan(model, e).unwrap();
         let (mut planes, mut binormals) = (Vec::new(), Vec::new());
         cuts(&p.solid, &mut planes, &mut binormals);
         assert!(
@@ -555,8 +521,7 @@ fn a_sloped_elliptical_rail_piece_meets_the_next_in_its_stored_section() {
     }
 }
 
-#[test]
-fn a_run_of_treads_and_risers_is_its_stored_run() {
+pub fn a_run_of_treads_and_risers_is_its_stored_run(project: &Project) {
     // (mitcad#397) Runs of `33271010` as one section across their width:
     // slanted risers standing on their treads (`621691`, `621695`), risers
     // behind their treads and the nosing profile at the treads' fronts
@@ -564,13 +529,10 @@ fn a_run_of_treads_and_risers_is_its_stored_run() {
     // landing it leaves; `1563804`, with a top tread). Their volume and box
     // are those of the geometry the file keeps (a mesh whose treads and
     // risers meet edge to edge).
-    let Some(model) = corpus_model("33271010") else {
-        eprintln!("MITCAD_RVT_CORPUS has no 33271010: skipped");
-        return;
-    };
+    let model = &project.model;
     for run in [621691, 621695, 832703, 1240916, 1563804] {
         let e = model.element(run).unwrap();
-        let p = plan(&model, e).unwrap();
+        let p = plan(model, e).unwrap();
         let Item::Extrusion {
             position,
             profile,
@@ -617,7 +579,7 @@ fn a_run_of_treads_and_risers_is_its_stored_run() {
             (lo, hi)
         };
         let mesh = mitcad_import_rvt::geometry::element_mesh(
-            &model,
+            model,
             run,
             &mut mitcad_import_rvt::geometry::Cache::new(),
             &Default::default(),

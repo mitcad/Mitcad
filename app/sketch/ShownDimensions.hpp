@@ -65,10 +65,12 @@ public:
   // `textMode` the palette's Dimension text
   // (SketchController::DimensionText). Logs "Sketch dimensions shown
   // outside sketch mode: Sketch1 (2), Sketch3 (1)" ("none") when the
-  // sketches or their numbers of dimensions change.
+  // sketches or their numbers of dimensions change. `noneReason`, when no
+  // sketch is given, is added to "none" in that line ("none (profile
+  // pick)", mitcad#5900).
   void setSketches(std::vector<ShownSketch> sketches, double lengthScale, const QString& lengthUnit, int textMode,
                    NumberStyle decimals, LengthDisplay display = LengthDisplay::Decimal,
-                   NumberStyle angleStyle = NumberStyle(kAngleDecimals));
+                   NumberStyle angleStyle = NumberStyle(kAngleDecimals), const QString& noneReason = QString());
   // Whether a double-click on a value asks to edit it now (the main window
   // idle); without it, never.
   void setEditAllowed(std::function<bool()> allowed) { m_editAllowed = std::move(allowed); }

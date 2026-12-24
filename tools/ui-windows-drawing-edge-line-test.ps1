@@ -8,7 +8,8 @@
 # mitcad-cli makes (tools/ui-scripts/drawing-edge-line.json): a right click
 # on the step's edge in its top view offers Edit Line..., whose Thick and
 # Long Dash Double Dot make that edge's line wide and long dash double
-# dotted in the view, and Reset to View Style takes the choice away.
+# dotted in the view, and Reset to View Style takes the choice away. Show
+# All Lines pressed while a job holds the model waits for it (mitcad#6319).
 #
 # Usage: powershell -ExecutionPolicy Bypass -File tools\ui-windows-drawing-edge-line-test.ps1 -App build\dev\mitcad.exe -Cli build\dev\tools\cli\mitcad-cli.exe [-Out dir] [-QtBin dir]
 param(

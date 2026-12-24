@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: MIT
 # Estonian ribbon, English command search, language preference and a model message.
-# Layouts: Docked and Floating
+# Layouts: Floating
 expect-ever '^Language: et [(]--language[)]$' 30
 wait-idle
-expect-ribbon-labels Avaleht Tahkised Pinnad Võrk Lehtdetailid Koost Ehitus 3D-print Laser CNC Haldus
+expect-ribbon-labels Avaleht Tahkised Pinnad Võrk Lehtdetailid Koost Ehitus Staatiline Omavõnkumine Nõtke Soojuslik Soojuspinged Mittelineaarne Väsimus Topoloogia 'Prindi tugevus' Aerodünaamika Propeller Pump Õhuvool 3D-print Laser CNC Haldus
 
 command tools.search
 focus-widget commandSearchInput

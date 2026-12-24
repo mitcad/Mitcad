@@ -709,7 +709,7 @@ Built definitionOf(const CommandState& state, const Shared& shared, const Comman
   }
   if (nodes.size() < 2) {
     return Built::asking(QObject::tr("Click where the item goes next: a face, an edge or a point. Alt places a node "
-                                     "in space; Shift shows the route as the pointer moves."),
+                                     "in space."),
                          kNodes);
   }
   if (flexPortInside(nodes)) {
@@ -835,10 +835,8 @@ void hideRope(const Shared& shared) {
   }
 }
 
-// The keys held with the pointer (owner 14.11.2026): Shift, the route that
-// follows the pointer live; Alt, a node free in space where a click hits
-// nothing.
-bool shiftHeld(const CommandContext& model) { return model.pointerModifiers().testFlag(Qt::ShiftModifier); }
+// Alt held with the pointer (owner 14.11.2026): a node free in space where
+// a click hits nothing.
 bool altHeld(const CommandContext& model) { return model.pointerModifiers().testFlag(Qt::AltModifier); }
 
 // The panel's state of an item to edit (the `feature` query's def with its
@@ -1392,31 +1390,41 @@ CommandDef flexCommand(const CommandContext& /*context*/, DocumentHost& host) {
     return true;
   };
 
-  // While the pointer moves (owner 14.11.2026): a thin dashed line from the
-  // last node to the pointer, no model call; the route alone (mitcad#1713),
-  // drawn as the item's rope, once the pointer rests on a place a click
-  // makes a node of; with Shift held, the route on every move. The
+  // While the pointer moves over what a click makes a node of, the route
+  // alone (mitcad#1713), drawn as the item's rope, follows it: worked out
+  // beside the view, one at a time, and the one drawn stays until the next
+  // takes its place (mitcad#1952: it was worked out only once the pointer
+  // rested and went away at the next move, a flicker). A thin dashed line
+  // from the last node to the pointer (owner 14.11.2026) only while there is
+  // none: before the first, off the model without Alt, where none goes. The
   // feature's preview, the solid, is of the nodes placed only.
-  def.lightPreviewLive = [](const CommandState& state, const CommandContext& model) {
-    return !editing(state) && shiftHeld(model);
+  def.lightPreviewLive = [](const CommandState& state, const CommandContext&) {
+    return !editing(state) && state.checked(kHoverTarget);
   };
-  def.lightPreviewMoved = [shared](CommandState& state, CommandHost& model) {
+  const auto pointerLine = [shared](const CommandState& state) {
     const QJsonArray nodes = nodesOf(state);
     const QJsonObject hover = state.object(kHover);
     std::optional<std::pair<gp_Pnt, gp_Pnt>> line;
-    if (!nodes.isEmpty() && !hover.isEmpty() && !ended(nodes) && !shiftHeld(model) && !editing(state)) {
+    if (!nodes.isEmpty() && !hover.isEmpty() && !ended(nodes) && !editing(state)) {
       line = std::make_pair(homeToDesign(*shared, flexPoint(nodes.last().toObject().value(QStringLiteral("at")))),
                             homeToDesign(*shared, flexPoint(hover.value(QStringLiteral("at")))));
+    }
+    return line;
+  };
+  def.lightPreviewMoved = [shared, pointerLine](CommandState& state, CommandHost& model) {
+    if (shared->rope && shared->rope->showsItem() && !state.checked(kHoverTarget)) {
+      shared->rope->show(std::nullopt, gp_Trsf(), QString());
+      qDebug().noquote() << QStringLiteral("Flex route taken away: no place for a node under the pointer");
+    }
+    std::optional<std::pair<gp_Pnt, gp_Pnt>> line;
+    if (!shared->rope || !shared->rope->showsItem()) {
+      line = pointerLine(state);
     }
     if (!shared->rope && line) {
       CommandHost* host = &model;
       shared->rope = new flex::FlexRopeOverlay(model.viewer(), [host](const gp_Pnt& point) { return host->pixelSize(point); });
     }
     if (shared->rope) {
-      // The route worked out before is of where the pointer was.
-      if (!shiftHeld(model)) {
-        shared->rope->show(std::nullopt, gp_Trsf(), QString());
-      }
       shared->rope->showLine(line);
     }
   };
@@ -1425,13 +1433,14 @@ CommandDef flexCommand(const CommandContext& /*context*/, DocumentHost& host) {
       // (An edit session: no route follows the pointer, owner 14.11.2026.)
       return Built::failure(QStringLiteral("an edit session: the handles change the nodes"));
     }
-    if (!state.checked(kHoverTarget) && !shiftHeld(model)) {
+    if (!state.checked(kHoverTarget)) {
       // (In empty space without Alt: the dashed line alone, no model call.)
       return Built::failure(QStringLiteral("no place for a node under the pointer"));
     }
     return definitionOf(state, *shared, model, true);
   };
-  def.lightPreviewShown = [shared](bool ok, const QString& error, CommandState& state, CommandHost& model) {
+  def.lightPreviewShown = [shared, pointerLine](bool ok, const QString& error, CommandState& state,
+                                                CommandHost& model) {
     std::optional<flex::FlexItem> routed;
     QString length;
     if (ok) {
@@ -1462,9 +1471,8 @@ CommandDef flexCommand(const CommandContext& /*context*/, DocumentHost& host) {
     }
     if (shared->rope) {
       shared->rope->show(routed, worldOf(*shared, shared->homeOccurrence), length);
-      if (routed) {
-        shared->rope->showLine(std::nullopt); // the route is where the dashed line was
-      }
+      // The route in the dashed line's place, or the line where none goes.
+      shared->rope->showLine(routed ? std::nullopt : pointerLine(state));
     }
     const QString line = routed ? QStringLiteral("Flex route under the pointer: %1 node(s), %2, %3 warning(s)")
                                       .arg(routed->nodes.size())

@@ -1,0 +1,112 @@
+# SPDX-License-Identifier: MIT
+# Edit Feature on an Unfold that opened a path's arc of a contour roll and
+# on a Refold that rolled back a roll's turn about its axis (mitcad#6200;
+# app/COMMANDS.md "Fixed Face and edits of a contour roll's opened arcs"),
+# on sheet-contour-roll-arcs-edit.json (F4: a U channel rolled along a
+# path, its section's front curves side(c1) to side(c5), the web side(c3);
+# F7: its path's arc opened, the last run fixed; F6: an L turned about an
+# axis, its wall along the axis side(c3); F8, F9: its turn opened and
+# rolled back):
+#   1. Edit Feature on SheetUnfold1 (F7): the Fixed Face row holds the near
+#      flange where it was picked and the Bends row the web on the arc,
+#      faces the roll's body has (not the bend's name), both highlighted
+#      with no pick missing on the body; OK unchanged keeps the definition,
+#      its point too, and the body in place.
+#   2. Edit Feature on SheetRefold1 (F9): the Bends row holds the wall for
+#      the turn, highlighted; OK unchanged keeps the definition and the
+#      body.
+# Run by tools/ui-sheet-contour-roll-arcs-edit-test.sh (Linux).
+expect-ever 'View area'
+wait-idle
+command view.iso
+wait-idle
+command view.fit
+wait-idle 30
+expect-ever '^Timeline SheetUnfold1 at ' 30
+expect-ever '^Timeline SheetRefold1 at ' 30
+capture-model-number volume4 '{"query":"properties","bodies":["F4.b0"]}' total.volume
+capture-model-number x4 '{"query":"properties","bodies":["F4.b0"]}' total.bbox.min.0
+capture-model-number y4 '{"query":"properties","bodies":["F4.b0"]}' total.bbox.min.1
+capture-model-number z4 '{"query":"properties","bodies":["F4.b0"]}' total.bbox.min.2
+capture-model-number x4top '{"query":"properties","bodies":["F4.b0"]}' total.bbox.max.0
+capture-model-number y4top '{"query":"properties","bodies":["F4.b0"]}' total.bbox.max.1
+capture-model-number volume6 '{"query":"properties","bodies":["F6.b0"]}' total.volume
+capture-model-number x6 '{"query":"properties","bodies":["F6.b0"]}' total.bbox.min.0
+capture-model-number y6 '{"query":"properties","bodies":["F6.b0"]}' total.bbox.min.1
+capture-model-number z6 '{"query":"properties","bodies":["F6.b0"]}' total.bbox.min.2
+# The last run of F4 stayed: up to y 300, the rest laid straight before it.
+expect-near ${y4top} 300 0 0.001
+expect-near ${y4} -243.533157 0 0.001
+
+# 1. Edit Feature on SheetUnfold1: the fixed run and the path's arc loaded
+#    and highlighted, OK unchanged.
+mark
+dblclick-logged '^Timeline SheetUnfold1 at '
+wait-log '^Editing F7 with Unfold$' 60
+wait-log '^Unfold bends where the feature finds it: face F4:side[(]c3[)](#[0-9]+)? of F4[.]b0$' 60
+wait-log '^Unfold input picks highlighted: stationary face F4:side[(]c1[)](#[0-9]+)? of F4[.]b0; bends face F4:side[(]c3[)](#[0-9]+)? of F4[.]b0$' 60
+wait-log '^Preview Unfold: ok' 60
+wait-idle 60
+expect-no-log 'not found on the body'
+expect-no-log 'sheet_bend_front'
+mark
+button '^OK$'
+wait-log '^Edited F7$' 60
+wait-idle 60
+expect-never 'Failed features: [^n]'
+expect-model-text '{"query":"feature","uid":"F7"}' 'def.type' '^sheet_unfold$'
+expect-model-text '{"query":"feature","uid":"F7"}' 'def.body' '^F4[.]b0$'
+expect-model-text '{"query":"feature","uid":"F7"}' 'def.stationary.feature' '^F4$'
+expect-model-text '{"query":"feature","uid":"F7"}' 'def.stationary.slot' '^0$'
+capture-model-number fixedx '{"query":"feature","uid":"F7"}' def.stationary_at.0
+capture-model-number fixedy '{"query":"feature","uid":"F7"}' def.stationary_at.1
+expect-near ${fixedx} 493.5 0 0
+expect-near ${fixedy} 8 0 0
+expect-model-text '{"query":"feature","uid":"F7"}' 'def.bends.0.feature' '^F4$'
+expect-model-text '{"query":"feature","uid":"F7"}' 'def.bends.0.slot' '^2$'
+expect-model-text '{"query":"sheet_state","body":"F4.b0"}' 'status' '^valid$'
+expect-model-text '{"query":"sheet_state","body":"F4.b0"}' 'charts.0.embedding.opened.0' '^2$'
+capture-model-number volume4edited '{"query":"properties","bodies":["F4.b0"]}' total.volume
+capture-model-number x4edited '{"query":"properties","bodies":["F4.b0"]}' total.bbox.min.0
+capture-model-number y4edited '{"query":"properties","bodies":["F4.b0"]}' total.bbox.min.1
+capture-model-number z4edited '{"query":"properties","bodies":["F4.b0"]}' total.bbox.min.2
+capture-model-number x4topedited '{"query":"properties","bodies":["F4.b0"]}' total.bbox.max.0
+capture-model-number y4topedited '{"query":"properties","bodies":["F4.b0"]}' total.bbox.max.1
+expect-near ${volume4edited} ${volume4} 1e-9 1e-6
+expect-near ${x4edited} ${x4} 1e-9 1e-6
+expect-near ${y4edited} ${y4} 1e-9 1e-6
+expect-near ${z4edited} ${z4} 1e-9 1e-6
+expect-near ${x4topedited} ${x4top} 1e-9 1e-6
+expect-near ${y4topedited} ${y4top} 1e-9 1e-6
+
+# 2. Edit Feature on SheetRefold1: the turn loaded and highlighted, OK
+#    unchanged.
+mark
+dblclick-logged '^Timeline SheetRefold1 at '
+wait-log '^Editing F9 with Refold$' 60
+wait-log '^Refold bends where the feature finds it: face F6:side[(]c3[)](#[0-9]+)? of F6[.]b0$' 60
+wait-log '^Refold input picks highlighted: bends face F6:side[(]c3[)](#[0-9]+)? of F6[.]b0$' 60
+wait-log '^Preview Refold: ok' 60
+wait-idle 60
+expect-no-log 'not found on the body'
+expect-no-log 'sheet_bend_front'
+mark
+button '^OK$'
+wait-log '^Edited F9$' 60
+wait-idle 60
+expect-never 'Failed features: [^n]'
+expect-model-text '{"query":"feature","uid":"F9"}' 'def.type' '^sheet_refold$'
+expect-model-text '{"query":"feature","uid":"F9"}' 'def.unfold' '^F8$'
+expect-model-text '{"query":"feature","uid":"F9"}' 'def.bends.0.feature' '^F6$'
+expect-model-text '{"query":"feature","uid":"F9"}' 'def.bends.0.slot' '^1$'
+expect-model-text '{"query":"sheet_state","body":"F6.b0"}' 'status' '^valid$'
+expect-model-text '{"query":"sheet_state","body":"F6.b0"}' 'charts.0.embedding.opened' '^null$'
+capture-model-number volume6edited '{"query":"properties","bodies":["F6.b0"]}' total.volume
+capture-model-number x6edited '{"query":"properties","bodies":["F6.b0"]}' total.bbox.min.0
+capture-model-number y6edited '{"query":"properties","bodies":["F6.b0"]}' total.bbox.min.1
+capture-model-number z6edited '{"query":"properties","bodies":["F6.b0"]}' total.bbox.min.2
+expect-near ${volume6edited} ${volume6} 1e-9 1e-6
+expect-near ${x6edited} ${x6} 1e-9 1e-6
+expect-near ${y6edited} ${y6} 1e-9 1e-6
+expect-near ${z6edited} ${z6} 1e-9 1e-6
+expect-never 'TestDriver: FAIL'

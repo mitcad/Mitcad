@@ -1,21 +1,50 @@
 # SPDX-License-Identifier: MIT
-# A field's preference link (mitcad#3246, GitHub mitcad/Mitcad#857) on
+# Preference links (mitcad#3246, GitHub mitcad/Mitcad#857; a card's
+# settings button, mitcad#5827) on
 # sketch-profiles-on-open.json (Sketch1 and Sketch2, each a rectangle that
 # an extrusion took), in a window 1024 wide, in any interface language (the
 # steps name controls by their object names and links by their ids):
 #   1. The reported case: with Show profiles when a sketch opens on, Edit
-#      Sketch1 opens with Show profiles on; cleared in the palette; its
-#      settings button opens Preferences on Sketch with Show profiles when a
-#      sketch opens shown, painted and given the keyboard. Closed, the
+#      Sketch1 opens with Profiles on; cleared in the palette; the
+#      palette's settings button (its title row's right end, mitcad#5804) opens
+#      Preferences on the whole Sketch page, Dimension text and the variants' options on it. Closed, the
 #      sketch is still open with Show profiles cleared.
-#   2. The same button from the keyboard (Return).
+#   2. The same button from the keyboard (Space).
 #   3. Finished and opened again, Sketch1 opens with Show profiles on: the
-#      preference's starting value, which the button names.
-#   4. A new Extrude: its Operation and Distance have settings buttons; 12
-#      typed into Distance; the Operation's button opens General at Extrude
-#      starts with; Tab from Distance reaches Distance's button and Return
-#      opens General at Default distance. Closed, the panel still has 12.
-#   5. Editing Extrude1: no settings button (an edit keeps its own values).
+#      preference's starting value.
+#   4. A new Extrude (mitcad#5827): one settings button in its card's title
+#      row, between Edit Parameters and Help, none after Operation or
+#      Distance; Distance's field on its label's row and Flip right after
+#      it, before Taper Angle (Manual Profile Selection's box carries its
+#      label, which no longer widens the labels' column); 12 typed into
+#      Distance; the settings button opens Extrude starts with on Extrude's
+#      own page (mitcad#5812). Closed, the card still has 12 and the click
+#      left the keyboard in Distance.
+#      The same button from the keyboard (mitcad#6317): the card opened
+#      without it on the button; Tab goes from Distance to the next fields
+#      and, after the last, to the button, which shows its focus ring (a
+#      picture); Space and then Return open the same setting, and each time
+#      the card is still open with its 12 and the button has the keyboard
+#      again; Tab goes on to Distance.
+#      Two Sides: Distance 2 on its label's row. Pictures of the card with
+#      one side and two sides.
+#   5. Editing Extrude1: the same settings button opens the same settings.
+#   6. Chamfer: its settings button opens Default distance (a setting
+#      other cards share, on Design). A picture of the card.
+#   7. The Selection card (mitcad#6009): Extrude2 selected on the timeline;
+#      the card's settings button at the right end of its heading row; a
+#      click opens the Selection card page at its lines; the selection
+#      stays and the keyboard is still in the timeline. A picture of the
+#      card.
+#      The same button from the keyboard (mitcad#6453): with nothing
+#      selected it is hidden and no Tab stop; the card shown for a new
+#      selection leaves the keyboard in the 3D view; Tab goes from the
+#      orientation cube's Home button to its handle and then to the button,
+#      which shows its focus ring (a picture); Space and then Return open
+#      the same page, and each time the selection is still there and the
+#      button has the keyboard again; Shift+Tab goes back to the Home
+#      button; Esc on the button clears the selection and gives the keyboard
+#      to the view. While a command is open the button is hidden.
 # Preferences' title and the key that closes it unchanged
 # (MITCAD_TEST_PREFERENCES_TITLE, MITCAD_TEST_PREFERENCES_DONE: Esc for the
 # dialog's Cancel, Ctrl+W for the macOS Settings window).
@@ -28,13 +57,17 @@ fit-main-frame 1024 768 least
 wait-idle
 
 # 1. The reported case, from a click: the preference on (as Preferences
-# saves it), Show profiles cleared in the open sketch.
+# saves it), Profiles cleared in the open sketch. The palette's settings
+# button at its title row's right end (mitcad#5804; the per-field button
+# after Show profiles is gone) opens Preferences on the whole Sketch page,
+# no setting singled out.
 set-setting sketch/showProfilesOnOpen true
 mark
 dblclick-logged '^Timeline Sketch1 at '
 wait-log '^Editing sketch F1 \(Sketch1\)'
 expect-log '^Sketch Sketch1 opens with Show profiles on$'
 wait-idle
+expect-never '^Preference link show_profiles_on_open opened'
 expect-widget-property paletteProfiles checked true
 mark
 button '.' paletteProfiles
@@ -42,16 +75,19 @@ wait-log '^Show profiles off$'
 wait-idle
 expect-widget-property paletteProfiles checked false
 expect-profiles 0
-reveal-widget preference_paletteProfiles
-expect-widget-whole preference_paletteProfiles
+reveal-widget paletteSettingsButton
+expect-widget-whole paletteSettingsButton
 mark
-button '.' preference_paletteProfiles
-wait-log '^Preference link show_profiles_on_open opened: sketch at showProfilesOnOpen$'
+button '.' paletteSettingsButton
+wait-log '^Preference page sketch opened$'
 focus-dialog '${MITCAD_TEST_PREFERENCES_TITLE}'
-wait-log '^Preferences setting shown: showProfilesOnOpen on '
-expect-widget-property showProfilesOnOpen preferencesSearchMatch true
+wait-log '^Preferences opened: '
+expect-no-log '^Preferences setting shown: '
+expect-widget-property showProfilesOnOpen visible true
 expect-widget-property showProfilesOnOpen checked true
-expect-widget-property showProfilesOnOpen focus true
+expect-widget-property sketchDimensionText visible true
+expect-widget-property sketchRememberVariants visible true
+expect-widget-property sketchShareVariants visible true
 key ${MITCAD_TEST_PREFERENCES_DONE}
 expect-dialog-gone '${MITCAD_TEST_PREFERENCES_TITLE}'
 focus-main
@@ -61,14 +97,14 @@ expect-profiles 0
 expect-no-log '^Sketch finished$'
 expect-setting sketch/showProfilesOnOpen true
 
-# 2. The same button from the keyboard.
-focus-widget preference_paletteProfiles
+# 2. The same button from the keyboard (Space).
+focus-widget paletteSettingsButton
 mark
-key Return
-wait-log '^Preference link show_profiles_on_open opened: sketch at showProfilesOnOpen$'
+key space
+wait-log '^Preference page sketch opened$'
 focus-dialog '${MITCAD_TEST_PREFERENCES_TITLE}'
-wait-log '^Preferences setting shown: showProfilesOnOpen on '
-expect-widget-property showProfilesOnOpen focus true
+wait-log '^Preferences opened: '
+expect-widget-property showProfilesOnOpen visible true
 key ${MITCAD_TEST_PREFERENCES_DONE}
 expect-dialog-gone '${MITCAD_TEST_PREFERENCES_TITLE}'
 focus-main
@@ -93,22 +129,36 @@ command sketch.finish
 wait-log '^Sketch finished$'
 wait-idle
 
-# 4. A new Extrude: Operation and Distance have their settings buttons.
+# 4. A new Extrude: one settings button in its title row, between Edit
+# Parameters and Help, none after Operation or Distance; Distance's field
+# on its label's row, Flip right after it.
 mark
 command solid.extrude
-wait-log '^Panel .* operation settings button: extrude_start$'
-expect-log '^Panel .* distance settings button: default_distance$'
+wait-log '^Panel .* settings button: extrude_settings$'
+wait-log '^Panel .* title row: parameters, settings, help$'
+wait-log '^Panel .* settings at '
 wait-idle
+expect-no-log ' (operation|distance) settings button: '
+expect-no-widget preference_operation
+expect-no-widget preference_distance
+expect-widgets-in-order input_distance input_flip input_taper
+# Manual Profile Selection's text is its box's own: no label of it in the
+# labels' column, which would leave too little room for Distance beside its
+# label.
+expect-no-widget label_manual_profiles
+expect-widgets-level input_distance label_distance first-line
+expect-widget-property commandHeader_settings focus false
+screenshot '${MITCAD_TEST_WORK}/extrude-settings-one-side.png'
 focus-widget input_distance
 key ctrl+a
 type 12
 expect-input-text distance '^12$'
 wait-idle
-reveal-widget preference_operation
-expect-widget-whole preference_operation
 mark
-button '.' preference_operation
-wait-log '^Preference link extrude_start opened: general at preferencesExtrudeStart$'
+click-logged '^Panel .* settings at '
+# The page that holds the setting: Extrude's own (mitcad#5812; the card row
+# follows its field row).
+wait-log '^Preference link extrude_settings opened: extrude at preferencesExtrudeStart$'
 focus-dialog '${MITCAD_TEST_PREFERENCES_TITLE}'
 wait-log '^Preferences setting shown: preferencesExtrudeStart on '
 expect-widget-property preferencesExtrudeStart preferencesSearchMatch true
@@ -118,15 +168,106 @@ expect-dialog-gone '${MITCAD_TEST_PREFERENCES_TITLE}'
 focus-main
 wait-idle
 # The typed value kept: committed as the field lost the keyboard, it shows
-# its unit ("Extrude Distance: 12 mm = 12 mm").
+# its unit ("Extrude Distance: 12 mm = 12 mm"). The click left the
+# keyboard in Distance (a lone Shift makes the design's window the active
+# one again where no window manager does).
 expect-input-text distance '^12( mm)?$'
-# Tab from Distance reaches its button; Return opens Default distance.
-focus-widget input_distance
+expect-no-log '^Command .* cancelled$'
+key shift
+expect-focus-widget input_distance
+# The button from the keyboard (mitcad#6317): after the card's last field.
 mark
 key Tab
-wait-log '^Panel .* Tab: distance -> distance settings$'
+wait-log '^Panel .* Tab: distance -> taper$'
+expect-focus-widget input_taper
+key Tab
+wait-log '^Panel .* Tab: taper -> profile_offset$'
+key Tab
+wait-log '^Panel .* Tab: profile_offset -> settings$'
+expect-focus-widget commandHeader_settings
+wait-idle
+expect-focus-ring commandHeader_settings
+screenshot '${MITCAD_TEST_WORK}/extrude-settings-focus.png'
+# Space.
+mark
+key space
+wait-log '^Preference link extrude_settings opened: (general|extrude) at preferencesExtrudeStart$'
+focus-dialog '${MITCAD_TEST_PREFERENCES_TITLE}'
+wait-log '^Preferences setting shown: preferencesExtrudeStart on '
+key ${MITCAD_TEST_PREFERENCES_DONE}
+expect-dialog-gone '${MITCAD_TEST_PREFERENCES_TITLE}'
+focus-main
+wait-idle
+expect-input-text distance '^12( mm)?$'
+expect-widget-property input_distance visible true
+key shift
+expect-focus-widget commandHeader_settings
+# Return, which is the card's OK elsewhere in it.
+mark
 key Return
-wait-log '^Preference link default_distance opened: general at preferencesDefaultDistance$'
+wait-log '^Preference link extrude_settings opened: (general|extrude) at preferencesExtrudeStart$'
+focus-dialog '${MITCAD_TEST_PREFERENCES_TITLE}'
+wait-log '^Preferences setting shown: preferencesExtrudeStart on '
+key ${MITCAD_TEST_PREFERENCES_DONE}
+expect-dialog-gone '${MITCAD_TEST_PREFERENCES_TITLE}'
+focus-main
+wait-idle
+expect-no-log '^Command .* cancelled$'
+expect-input-text distance '^12( mm)?$'
+expect-widget-property input_distance visible true
+# The card goes on: Tab from the button to its first field.
+mark
+key Tab
+wait-log '^Panel .* Tab: settings -> distance$'
+expect-focus-widget input_distance
+# Two sides: the button stays where it is; Distance 2 on its label's row.
+button '.' input_direction_two_sides
+wait-idle
+expect-widget-property input_distance2 visible true
+expect-widgets-level input_distance2 label_distance2 first-line
+screenshot '${MITCAD_TEST_WORK}/extrude-settings-two-sides.png'
+mark
+key Escape
+wait-log '^Command .* cancelled$'
+wait-idle
+
+# 5. Editing Extrude1: the same settings button, which opens the same
+# settings; the edit keeps its values.
+mark
+dblclick-logged '^Timeline Extrude1 at '
+wait-log '^Editing F2 with '
+wait-log '^Panel .* settings button: extrude_settings$'
+wait-log '^Panel .* title row: parameters, settings, help$'
+wait-idle
+expect-no-widget preference_operation
+expect-no-widget preference_distance
+mark
+button '.' commandHeader_settings
+wait-log '^Preference link extrude_settings opened: extrude at preferencesExtrudeStart$'
+focus-dialog '${MITCAD_TEST_PREFERENCES_TITLE}'
+wait-log '^Preferences setting shown: preferencesExtrudeStart on '
+key ${MITCAD_TEST_PREFERENCES_DONE}
+expect-dialog-gone '${MITCAD_TEST_PREFERENCES_TITLE}'
+focus-main
+wait-idle
+expect-no-log '^Command .* cancelled$'
+mark
+key Escape
+wait-log '^Command .* cancelled$'
+wait-idle
+
+# 6. Chamfer: its settings are Default distance, shared with other cards.
+mark
+command solid.chamfer
+wait-log '^Panel .* settings button: distance_settings$'
+wait-log '^Panel .* title row: parameters, settings, help$'
+wait-log '^Panel .* settings at '
+wait-idle
+expect-no-log ' distance settings button: '
+screenshot '${MITCAD_TEST_WORK}/chamfer-settings.png'
+mark
+click-logged '^Panel .* settings at '
+wait-log '^Preference link distance_settings opened: design at preferencesDefaultDistance$'
 focus-dialog '${MITCAD_TEST_PREFERENCES_TITLE}'
 wait-log '^Preferences setting shown: preferencesDefaultDistance on '
 expect-widget-property preferencesDefaultDistance preferencesSearchMatch true
@@ -134,19 +275,121 @@ key ${MITCAD_TEST_PREFERENCES_DONE}
 expect-dialog-gone '${MITCAD_TEST_PREFERENCES_TITLE}'
 focus-main
 wait-idle
-expect-input-text distance '^12( mm)?$'
 expect-no-log '^Command .* cancelled$'
 mark
 key Escape
 wait-log '^Command .* cancelled$'
 wait-idle
 
-# 5. An edit keeps its own values: no settings button.
-mark
-dblclick-logged '^Timeline Extrude1 at '
-wait-log '^Editing F2 with '
+# 7. The Selection card (mitcad#6009): with Extrude2 selected on the
+# timeline, outside a command, its settings button at the right end of the
+# card's heading row, after Select Parent's arrow; a click opens Preferences
+# on the Selection card page at its lines, and the selection stays.
+# Nothing selected: the button is hidden, and Tab after the cube's handle
+# passes it.
+focus-widget modelView
+key Escape
+expect-selection 0 0
 wait-idle
-expect-no-log 'settings button: '
+expect-widget-property selectionCardSettings visible false
+focus-widget viewHome
+key Tab
+expect-widget-property orientationCubeHandle focus true
+key Tab
+expect-widget-property selectionCardSettings focus false
+# The card shown for a new selection (Invert Selection with nothing
+# selected: both bodies) leaves the keyboard in the view.
+focus-widget modelView
+command edit.invert_selection
+expect-selection 2 0
+wait-idle
+expect-widget-property selectionCardSettings visible true
+expect-focus-widget modelView
+mark
+click-logged '^Timeline Extrude2 at '
+timeline-leave
+wait-log '^Selection card settings at '
+wait-log '^Selection card title row: (.*, )?settings$'
+wait-idle
+expect-widget-property selectionCardSettings visible true
+expect-focus-widget timelineStrip
+screenshot '${MITCAD_TEST_WORK}/selection-card-settings.png'
+mark
+click-logged '^Selection card settings at '
+wait-log '^Preference link selection_card_settings opened: selection_card at selectionCardFields$'
+focus-dialog '${MITCAD_TEST_PREFERENCES_TITLE}'
+wait-log '^Preferences setting shown: selectionCardFields on '
+expect-widget-property selectionCardFields preferencesSearchMatch true
+key ${MITCAD_TEST_PREFERENCES_DONE}
+expect-dialog-gone '${MITCAD_TEST_PREFERENCES_TITLE}'
+focus-main
+wait-idle
+expect-widget-property selectionCardSettings visible true
+expect-selection-info 'Extrude2'
+# The click left the keyboard in the timeline, where the click before it had
+# put it: neither the button nor the card's scroll area took it.
+key shift
+expect-focus-widget timelineStrip
+# The button from the keyboard (mitcad#6453): after the orientation cube's
+# Home button and handle, the view's own Tab stops.
+focus-widget viewHome
+key Tab
+expect-widget-property orientationCubeHandle focus true
+key Tab
+expect-focus-widget selectionCardSettings
+wait-idle
+expect-focus-ring selectionCardSettings
+screenshot '${MITCAD_TEST_WORK}/selection-card-settings-focus.png'
+# Shift+Tab goes back, Tab comes again.
+key backtab
+expect-focus-widget viewHome
+key Tab
+key Tab
+expect-focus-widget selectionCardSettings
+# Space.
+mark
+key space
+wait-log '^Preference link selection_card_settings opened: selection_card at selectionCardFields$'
+focus-dialog '${MITCAD_TEST_PREFERENCES_TITLE}'
+wait-log '^Preferences setting shown: selectionCardFields on '
+key ${MITCAD_TEST_PREFERENCES_DONE}
+expect-dialog-gone '${MITCAD_TEST_PREFERENCES_TITLE}'
+focus-main
+wait-idle
+expect-selection-info 'Extrude2'
+key shift
+expect-focus-widget selectionCardSettings
+# Return, which repeats the last command elsewhere.
+mark
+key Return
+wait-log '^Preference link selection_card_settings opened: selection_card at selectionCardFields$'
+focus-dialog '${MITCAD_TEST_PREFERENCES_TITLE}'
+wait-log '^Preferences setting shown: selectionCardFields on '
+key ${MITCAD_TEST_PREFERENCES_DONE}
+expect-dialog-gone '${MITCAD_TEST_PREFERENCES_TITLE}'
+focus-main
+wait-idle
+expect-no-log '^Panel .* settings button: '
+expect-selection-info 'Extrude2'
+key shift
+expect-focus-widget selectionCardSettings
+# Esc clears the selection: the button goes, the keyboard to the view.
+key Escape
+expect-selection 0 0
+expect-focus-widget modelView
+expect-widget-property selectionCardSettings visible false
+# A command open: the command's card is in its place, the button hidden.
+mark
+click-logged '^Timeline Extrude2 at '
+timeline-leave
+wait-log '^Selection card settings at '
+wait-idle
+expect-widget-property selectionCardSettings visible true
+mark
+command solid.chamfer
+wait-log '^Panel .* settings button: distance_settings$'
+wait-idle
+expect-widget-property selectionCardSettings visible false
 mark
 key Escape
 wait-log '^Command .* cancelled$'

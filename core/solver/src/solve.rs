@@ -137,6 +137,77 @@ const MAX_SPLITS: usize = 8;
 /// an arc nearer a half circle may pass it as the geometry changes.
 const SIDE_MARGIN: f64 = 0.1;
 
+/// The most times in a row, and in all, a continuation step is halved
+/// because it did not converge or a tangent's contact changed its side
+/// (mitcad#6145). Each step that holds gives one of those in a row back.
+const MAX_HALVINGS_IN_A_ROW: usize = 8;
+const MAX_HALVINGS: usize = 16;
+
+/// The most times in one run a contact of a circle or arc is taken to
+/// another place of its spline or ellipse ([`System::move_contacts`],
+/// mitcad#6247): the valleys too tight for it that it passes.
+const MAX_PLACES: usize = 4;
+
+/// How near 1 a contact's side ([`ContactSide`]) is where the tangent
+/// holds: one further off was not tangent yet and has no side to keep.
+const SIDE_HOLDS: f64 = 0.9;
+
+/// The side a tangent's contact is on (mitcad#6145,
+/// [`crate::equations::EqKind::contact_side`]).
+#[derive(Clone, Copy, Debug)]
+struct ContactSide {
+    /// The component its equation is in.
+    comp: usize,
+    /// 1 or -1 where the tangent holds, 0 without a side (a line of no
+    /// length).
+    side: f64,
+    /// A circle or arc touching a spline or an ellipse, which never changes
+    /// its side; a line, and two circles or arcs at a point on both, do
+    /// where the change cannot be had otherwise.
+    strict: bool,
+    /// The curve is nearest the centre at a strict contact, not farthest
+    /// from it ([`crate::equations::EqKind::contact_nearest`]).
+    nearest: bool,
+}
+
+/// The contacts of `before` that are on the other side in `now`: the same
+/// contacts in the same order.
+fn turned<'a>(
+    before: &'a [ContactSide],
+    now: &'a [ContactSide],
+) -> impl Iterator<Item = &'a ContactSide> {
+    before
+        .iter()
+        .zip(now)
+        .filter(|(b, n)| {
+            b.side.abs() > SIDE_HOLDS
+                && n.side.abs() > SIDE_MARGIN
+                && b.side.signum() != n.side.signum()
+        })
+        .map(|(_, n)| n)
+}
+
+/// Which run of the continuation [`System::run_steps`] is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Attempt {
+    /// The only one: the changes fit one step.
+    Only,
+    /// In several steps; a failure is followed by `Direct`.
+    Stepped,
+    /// In one step, after `Stepped` failed.
+    Direct,
+}
+
+/// Where a continuation step ended.
+struct Reached {
+    /// The part of the dimension changes applied.
+    t: f64,
+    params: Vec<f64>,
+    arcs: Vec<(usize, f64)>,
+    contacts: Vec<ContactSide>,
+    result: SolveResult,
+}
+
 /// Whether an arc of `before` lies clearly on the other side of its chord
 /// in `now` ([`System::arc_sides`]).
 fn flipped(before: &[(usize, f64)], now: &[(usize, f64)]) -> bool {
@@ -758,6 +829,20 @@ fn pull(
     (iterations, good_dist)
 }
 
+/// The sine of the angle from the extreme of a Perpendicular's or
+/// Parallel's equation within which its lines count as stalled there.
+const STALLED: f64 = 1e-3;
+/// The part of its length that a line keeps at least in a solve from a
+/// quarter turn; one that keeps less met its constraints by collapsing.
+const KEPT_LENGTH: f64 = 1e-3;
+
+/// The lines of a constraint that has no slope to turn them by, with their
+/// lengths before the solve ([`System::stalled_by`], mitcad#6365).
+struct Stalled {
+    lines: [EntityId; 2],
+    lengths: [f64; 2],
+}
+
 impl System {
     pub(crate) fn ensure_prepared(&mut self) {
         if self.prepared.is_none() {
@@ -800,10 +885,177 @@ impl System {
             };
         }
         self.ensure_prepared();
+        // Lines that start where their constraint has no slope to turn them
+        // by (mitcad#6365); none in a sketch that solved before.
+        let stalled = if goals.is_empty() {
+            self.stalled_lines()
+        } else {
+            Vec::new()
+        };
+        let start = (!stalled.is_empty()).then(|| (self.params.clone(), self.last_values()));
         let mut prep = self.prepared.take().expect("prepared");
-        let result = self.run_prepared(&mut prep, opts, goals);
+        let mut result = self.run_prepared(&mut prep, opts, goals);
+        if let Some(start) = start {
+            let collapsed = stalled
+                .iter()
+                .any(|s| s.lines.iter().any(|l| result.degenerate.contains(l)));
+            if collapsed || result.status != SolveStatus::Converged {
+                if let Some(turned) = self.solve_turned(&mut prep, opts, &classes, &stalled, &start)
+                {
+                    result = turned;
+                } else if collapsed && result.status == SolveStatus::Converged {
+                    // A line met its directions only by losing its length:
+                    // against a fixed line that is a contradiction, as
+                    // between two constraints (`direction`).
+                    let conflicts = direction::against_fixed(self, &classes);
+                    if !conflicts.is_empty() {
+                        self.params = start.0;
+                        self.set_last_values(&start.1);
+                        result.status = SolveStatus::Conflicting;
+                        result.conflicts = conflicts;
+                        result.degenerate = Vec::new();
+                    }
+                }
+            }
+        }
         self.prepared = Some(prep);
+        if result.status == SolveStatus::Conflicting {
+            direction::complete(self, &classes, &mut result.conflicts);
+        }
         result
+    }
+
+    // Lines at right angles to where their constraint wants them
+    // (mitcad#6365).
+
+    /// The value each dimension was last satisfied at, by constraint index.
+    fn last_values(&self) -> Vec<f64> {
+        self.constraints
+            .iter()
+            .map(|c| c.as_ref().map_or(0.0, |r| r.last_value))
+            .collect()
+    }
+
+    fn set_last_values(&mut self, values: &[f64]) {
+        for (c, v) in self.constraints.iter_mut().zip(values) {
+            if let Some(rec) = c {
+                rec.last_value = *v;
+            }
+        }
+    }
+
+    /// The two lines of a Perpendicular or Parallel when they are at right
+    /// angles to where it wants them: parallel lines to be made
+    /// perpendicular, perpendicular ones to be made parallel. Its equation
+    /// (`unit(a) . b`, `unit(a) x b`) is at an extreme there: turning either
+    /// line changes it only to second order, so that the solve finds
+    /// nothing to turn, and gives up or shortens a line to nothing.
+    fn stalled_by(&self, def: &Constraint) -> Option<Stalled> {
+        let (a, b, parallel) = match *def {
+            Constraint::Parallel(a, b) => (a, b, true),
+            Constraint::Perpendicular(a, b) => (a, b, false),
+            _ => return None,
+        };
+        let along = |e: EntityId| {
+            let (p, q) = direction::line_ends(self, e)?;
+            Some(self.xy(q).sub(self.xy(p)))
+        };
+        let (da, db) = (along(a)?, along(b)?);
+        let lengths = [da.norm(), db.norm()];
+        if !(lengths[0] > 0.0 && lengths[1] > 0.0) {
+            return None;
+        }
+        let off = if parallel { da.dot(db) } else { da.cross(db) };
+        (off.abs() <= STALLED * lengths[0] * lengths[1]).then_some(Stalled {
+            lines: [a, b],
+            lengths,
+        })
+    }
+
+    /// Every constraint's stalled lines where the geometry is now.
+    fn stalled_lines(&self) -> Vec<Stalled> {
+        self.live_constraints()
+            .filter_map(|(_, rec)| self.stalled_by(&rec.def))
+            .collect()
+    }
+
+    /// Solves from `start` with one line of each stalled constraint first
+    /// turned a quarter turn, which is where the constraint wants it: about
+    /// its fixed end, else its middle; the first line, or the second when
+    /// the first is fixed. The constraints and their values are the same
+    /// and all hold in what is returned. None, with the geometry as it was
+    /// before the call, when that does not solve or takes a line's length.
+    fn solve_turned(
+        &mut self,
+        prep: &mut Prepared,
+        opts: &SolveOptions,
+        classes: &[usize],
+        stalled: &[Stalled],
+        start: &(Vec<f64>, Vec<f64>),
+    ) -> Option<SolveResult> {
+        let left = (
+            std::mem::replace(&mut self.params, start.0.clone()),
+            self.last_values(),
+        );
+        self.set_last_values(&start.1);
+        let fixed = direction::fixed_points(self, classes);
+        let defs: Vec<Constraint> = self
+            .live_constraints()
+            .map(|(_, rec)| rec.def.clone())
+            .collect();
+        for def in &defs {
+            // Asked again: an earlier turn may have settled this one.
+            if let Some(s) = self.stalled_by(def) {
+                let free = s.lines.into_iter().find_map(|l| {
+                    let (p, q) = direction::line_ends(self, l)?;
+                    (!(fixed[p] && fixed[q])).then_some((p, q))
+                });
+                if let Some((p, q)) = free {
+                    self.quarter_turn(p, q, &fixed, classes);
+                }
+            }
+        }
+        let result = self.run_prepared(prep, opts, &[]);
+        let kept = |s: &Stalled| {
+            s.lines.iter().zip(s.lengths).all(|(&l, before)| {
+                direction::line_ends(self, l)
+                    .is_some_and(|(p, q)| self.xy(q).sub(self.xy(p)).norm() > KEPT_LENGTH * before)
+            })
+        };
+        if result.status == SolveStatus::Converged && stalled.iter().all(kept) {
+            return Some(result);
+        }
+        self.params = left.0;
+        self.set_last_values(&left.1);
+        None
+    }
+
+    /// Turns the line from point `p` to `q` a quarter turn counter-clockwise
+    /// about its fixed end, else its middle. The points coincident with its
+    /// ends go along.
+    fn quarter_turn(&mut self, p: usize, q: usize, fixed: &[bool], classes: &[usize]) {
+        let (a, b) = (self.xy(p), self.xy(q));
+        let about = if fixed[p] {
+            a
+        } else if fixed[q] {
+            b
+        } else {
+            a.add(b).mulf(0.5)
+        };
+        for (end, at) in [(p, a), (q, b)] {
+            if fixed[end] {
+                continue;
+            }
+            let to = about.add(at.sub(about).perp());
+            for (i, &class) in classes.iter().enumerate() {
+                if class == classes[end]
+                    && let Some(d) = self.points[i]
+                {
+                    self.params[d.x] = to.x;
+                    self.params[d.y] = to.y;
+                }
+            }
+        }
     }
 
     /// Goal unknowns and targets.
@@ -875,11 +1127,26 @@ impl System {
         }
         let steps = steps.min(16);
         let start = self.params.clone();
-        let mut result = self.run_steps(prep, opts, scale, tol, &goal_params, &changed, steps);
+        let first = if steps > 1 {
+            Attempt::Stepped
+        } else {
+            Attempt::Only
+        };
+        let mut result =
+            self.run_steps(prep, opts, scale, tol, &goal_params, &changed, steps, first);
         if result.status != SolveStatus::Converged && steps > 1 {
             // Retry in one step from the original geometry.
             self.params.clone_from(&start);
-            result = self.run_steps(prep, opts, scale, tol, &goal_params, &changed, 1);
+            result = self.run_steps(
+                prep,
+                opts,
+                scale,
+                tol,
+                &goal_params,
+                &changed,
+                1,
+                Attempt::Direct,
+            );
         }
         // Dimensions that now hold (also in the parts that did solve when
         // another part failed) are the start of the next continuation.
@@ -905,6 +1172,26 @@ impl System {
         result
     }
 
+    /// Applies the changes of `changed` in `steps` steps, each solved from
+    /// the last one's solution.
+    ///
+    /// A step is taken again in halves when it leaves the branch the
+    /// geometry is on: an arc lies on the other side of its chord
+    /// (mitcad#1774), or a tangent's contact is on the other side of its
+    /// line or curve (mitcad#6145: a slot between two splines came out with
+    /// one side line crossing over between its arcs, every constraint met;
+    /// mitcad#6247: an arc slot with an end arc turned out of its sides);
+    /// and when it did not converge, except in the direct attempt. When the
+    /// halves run out, a circle or arc is taken to the other place where it
+    /// comes to touch its spline or ellipse from its side
+    /// ([`System::move_contacts`]) and the step solved from there. Without
+    /// one, a contact of a line or of two arcs that turned is taken as it
+    /// first came out (the side of a rounded corner shrunk past nothing runs
+    /// the other way), and a circle or arc across its spline or ellipse is a
+    /// step without a solution.
+    ///
+    /// A failure is told and leaves the geometry as its first failed step
+    /// did: independent parts that did solve keep their solution.
     #[allow(clippy::too_many_arguments)]
     fn run_steps(
         &mut self,
@@ -915,6 +1202,7 @@ impl System {
         goal_params: &[(usize, f64)],
         changed: &[(usize, f64, f64)],
         steps: usize,
+        attempt: Attempt,
     ) -> SolveResult {
         let mut result = SolveResult {
             status: SolveStatus::Converged,
@@ -924,16 +1212,32 @@ impl System {
             degenerate: Vec::new(),
         };
         let start = self.params.clone();
-        // Each arc stays on its branch (mitcad#1774): a step after which an
-        // arc lies on the other side of its chord is taken again in halves,
-        // up to `MAX_SPLITS` times in all.
+        // Each arc stays on its branch (mitcad#1774), up to `MAX_SPLITS`
+        // halvings of its own.
         let mut sides = self.arc_sides();
+        // Only dimension changes are taken in steps: a drag, or a solve of
+        // new constraints, may move a contact to the other side.
+        let keep = opts.continuation && !changed.is_empty();
+        let mut contacts = if keep {
+            self.contact_sides(prep)
+        } else {
+            Vec::new()
+        };
+        // The contacts' sides and kinds to keep, and how often one was
+        // taken to another place; `moved` since the last step that held.
+        let from = contacts.clone();
+        let mut places = 0;
+        let mut moved = false;
+        let mut first_turned: Option<Reached> = None;
+        let mut failure: Option<(SolveResult, Vec<f64>)> = None;
+        let mut in_a_row = 0;
+        let mut halvings = 0;
         let mut done = 0.0;
         let base = 1.0 / steps as f64;
         let mut step = base;
         let mut splits = 0;
         while done < 1.0 {
-            let t = if done + step >= 1.0 - 1e-12 {
+            let mut t = if done + step >= 1.0 - 1e-12 {
                 1.0
             } else {
                 done + step
@@ -942,18 +1246,118 @@ impl System {
                 prep.update_values(c, from + (to - from) * t);
             }
             let before = self.params.clone();
-            result = self.solve_components(prep, opts, scale, tol, goal_params, &start);
-            if result.status != SolveStatus::Converged {
-                break;
+            // The stepped attempt's failure is not told, nor one after the
+            // first.
+            let explain = attempt != Attempt::Stepped && failure.is_none();
+            let mut unsolved: Vec<usize> = Vec::new();
+            result = self.solve_components(
+                prep,
+                opts,
+                scale,
+                tol,
+                goal_params,
+                &start,
+                explain,
+                &mut unsolved,
+            );
+            let converged = result.status == SolveStatus::Converged;
+            let mut now = self.arc_sides();
+            let mut touching = if keep {
+                self.contact_sides(prep)
+            } else {
+                Vec::new()
+            };
+            let arc = converged && !changed.is_empty() && flipped(&sides, &now);
+            let mut line = false;
+            let mut across: Vec<usize> = Vec::new();
+            if converged {
+                for c in turned(&contacts, &touching) {
+                    if c.strict {
+                        across.push(c.comp);
+                    } else {
+                        line = true;
+                    }
+                }
             }
-            let now = self.arc_sides();
-            if !changed.is_empty() && splits < MAX_SPLITS && flipped(&sides, &now) {
+            if line && !arc && across.is_empty() && first_turned.is_none() {
+                first_turned = Some(Reached {
+                    t,
+                    params: self.params.clone(),
+                    arcs: now.clone(),
+                    contacts: touching.clone(),
+                    result: result.clone(),
+                });
+            }
+            let failed = !converged || !across.is_empty();
+            if failed && failure.is_none() {
+                if converged {
+                    // Put back as a component without a solution is.
+                    result.status = SolveStatus::NotConverged;
+                    for &k in &across {
+                        for &g in &prep.comps[k].vars {
+                            self.params[g] = start[g];
+                        }
+                    }
+                }
+                failure = Some((result.clone(), self.params.clone()));
+            }
+            let halve_arc = arc && splits < MAX_SPLITS;
+            let halve =
+                (line || !across.is_empty() || (!converged && keep && attempt != Attempt::Direct))
+                    && in_a_row < MAX_HALVINGS_IN_A_ROW
+                    && halvings < MAX_HALVINGS;
+            if halve_arc || halve {
                 self.params = before;
                 step /= 2.0;
-                splits += 1;
+                if halve_arc {
+                    splits += 1;
+                }
+                if halve {
+                    in_a_row += 1;
+                    halvings += 1;
+                }
                 continue;
             }
+            // The halves have run out.
+            if failed
+                && keep
+                && !moved
+                && places < MAX_PLACES
+                && first_turned.is_none()
+                && attempt != Attempt::Direct
+            {
+                // From the last step that held, where the contact is lost.
+                // Without another place the failure below sets the geometry.
+                self.params = before;
+                let lost = if converged { &across } else { &unsolved };
+                if self.move_contacts(prep, &from, lost) {
+                    moved = true;
+                    places += 1;
+                    halvings = 0;
+                    continue;
+                }
+            }
+            if failed || line {
+                if let Some(first) = first_turned.take() {
+                    self.params = first.params;
+                    result = first.result;
+                    (t, now, touching) = (first.t, first.arcs, first.contacts);
+                    step = base;
+                } else if failed {
+                    if let Some((first, params)) = failure.take() {
+                        result = first;
+                        self.params = params;
+                    }
+                    break;
+                }
+            }
+            if first_turned.as_ref().is_some_and(|first| t >= first.t) {
+                first_turned = None;
+            }
             sides = now;
+            contacts = touching;
+            moved = false;
+            in_a_row = in_a_row.saturating_sub(1);
             step = (2.0 * step).min(base);
             done = t;
         }
@@ -964,6 +1368,10 @@ impl System {
         result
     }
 
+    /// Solves each component from where it is. One that does not converge
+    /// is put back to `rollback` and added to `unsolved`, and with `explain`
+    /// its contradicting constraints are looked for.
+    #[allow(clippy::too_many_arguments)]
     fn solve_components(
         &mut self,
         prep: &Prepared,
@@ -972,6 +1380,8 @@ impl System {
         tol: f64,
         goal_params: &[(usize, f64)],
         rollback: &[f64],
+        explain: bool,
+        unsolved: &mut Vec<usize>,
     ) -> SolveResult {
         let eqs = SketchEquations {
             prep,
@@ -988,7 +1398,7 @@ impl System {
         let mut residual: f64 = 0.0;
         let mut conflicts = Vec::new();
         let mut params = std::mem::take(&mut self.params);
-        for comp in &prep.comps {
+        for (k, comp) in prep.comps.iter().enumerate() {
             let goals: Vec<(usize, f64)> = goal_params
                 .iter()
                 .filter_map(|&(g, t)| comp.vars.binary_search(&g).ok().map(|c| (c, t)))
@@ -1002,12 +1412,17 @@ impl System {
             iterations = iterations.max(run.iterations);
             residual = residual.max(run.residual);
             if !run.converged {
+                unsolved.push(k);
                 // Explain the failure at the least-squares point, then put the
                 // component back where it was.
-                let deps =
-                    analysis::component_dependencies(&eqs, comp, &params, scale, &mut work, false);
-                let found: Vec<Dependency> =
-                    analysis::to_dependencies(prep, comp, &deps.dependent, scale, true);
+                let found: Vec<Dependency> = if explain {
+                    let deps = analysis::component_dependencies(
+                        &eqs, comp, &params, scale, &mut work, false,
+                    );
+                    analysis::to_dependencies(prep, comp, &deps.dependent, scale, true)
+                } else {
+                    Vec::new()
+                };
                 if found.is_empty() {
                     if status == SolveStatus::Converged {
                         status = SolveStatus::NotConverged;
@@ -1049,6 +1464,72 @@ impl System {
                 _ => None,
             })
             .collect()
+    }
+
+    /// The side each tangent's contact is on (mitcad#6145), in the order of
+    /// the components' equations.
+    fn contact_sides(&self, prep: &Prepared) -> Vec<ContactSide> {
+        let mut out = Vec::new();
+        let mut x = Vec::new();
+        for (comp, c) in prep.comps.iter().enumerate() {
+            for &ei in &c.eqs {
+                let eq = &prep.eqs[ei];
+                let Some(strict) = eq.kind.contact_strict() else {
+                    continue;
+                };
+                x.clear();
+                x.extend(eq.vars.iter().map(|&g| self.params[g]));
+                out.push(ContactSide {
+                    comp,
+                    side: eq.kind.contact_side(&x),
+                    strict,
+                    nearest: eq.kind.contact_nearest(&x),
+                });
+            }
+        }
+        out
+    }
+
+    /// Takes one contact of a circle or arc with its spline or ellipse in
+    /// each component of `lost` to the other place where the circle comes
+    /// to touch the curve (mitcad#6247,
+    /// [`crate::equations::EqKind::other_contact`]), on the side and in the
+    /// kind of contact it had in `from`; whether there was one. A circle
+    /// followed along a curve into a valley too tight for it loses its
+    /// contact there, while it touches the valley's other side. Only the
+    /// contact parameter changes: the solve that follows puts the geometry
+    /// there and holds every constraint as given. Of several contacts in a
+    /// component, the one whose other place is nearest to touching.
+    fn move_contacts(&mut self, prep: &Prepared, from: &[ContactSide], lost: &[usize]) -> bool {
+        // The contacts of `from`, in the order `contact_sides` has them.
+        let mut held = from.iter();
+        let mut x = Vec::new();
+        let mut any = false;
+        for (comp, c) in prep.comps.iter().enumerate() {
+            let mut best: Option<(f64, usize, f64)> = None;
+            for &ei in &c.eqs {
+                let eq = &prep.eqs[ei];
+                if eq.kind.contact_strict().is_none() {
+                    continue;
+                }
+                let Some(was) = held.next() else { return any };
+                if !was.strict || was.side.abs() <= SIDE_HOLDS || !lost.contains(&comp) {
+                    continue;
+                }
+                x.clear();
+                x.extend(eq.vars.iter().map(|&g| self.params[g]));
+                if let Some(o) = eq.kind.other_contact(&x, was.side, was.nearest)
+                    && best.is_none_or(|(gap, _, _)| o.gap < gap)
+                {
+                    best = Some((o.gap, eq.vars[o.var], o.t));
+                }
+            }
+            if let Some((_, param, t)) = best {
+                self.params[param] = t;
+                any = true;
+            }
+        }
+        any
     }
 
     /// Lines of (nearly) zero length and circles or arcs of zero radius.

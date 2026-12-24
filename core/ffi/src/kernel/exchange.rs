@@ -219,6 +219,18 @@ pub mod ffi {
         /// reports how it went, as `f3d_bodies` does for each body; its
         /// shape (null when not built) is appended to the list.
         fn build_brep_body(data: &BrepBodyData, shapes: Pin<&mut ShapeList>) -> F3dBody;
+        /// The curves the builds of a part's bodies gave the edges of their
+        /// free-form faces, for the builds of its other bodies
+        /// (mitcad#6072).
+        type BodyWalks;
+        fn body_walks() -> SharedPtr<BodyWalks>;
+        /// `build_brep_body`, taking the walks of the faces `walks` has and
+        /// adding its own.
+        fn build_brep_body_walked(
+            data: &BrepBodyData,
+            walks: &SharedPtr<BodyWalks>,
+            shapes: Pin<&mut ShapeList>,
+        ) -> F3dBody;
         /// Whether OCCT's checker finds the shape valid (the bodies of the
         /// `.ipt` import with its history, mitcad#60); an error when an
         /// allocation failed in the checker (mitcad#132).
@@ -301,6 +313,9 @@ pub mod ffi {
         /// `f3d_build_body` advanced (its healing, face by face): progress
         /// of the import running on this thread, for its watchdog.
         fn f3d_build_progress();
+        /// Whether the body this thread builds is of a file whose reading
+        /// was stopped (mitcad#6090): its healing ends then.
+        fn f3d_build_stopped() -> bool;
     }
 }
 
@@ -310,9 +325,19 @@ pub mod ffi {
 unsafe impl Send for ffi::F3dBuilt {}
 unsafe impl Sync for ffi::F3dBuilt {}
 
+// The walks lock what they hold (`brep::WalkedFaces`), and give and take
+// copies of the curves: builds on several threads may share them.
+unsafe impl Send for ffi::BodyWalks {}
+unsafe impl Sync for ffi::BodyWalks {}
+
 /// See [`ffi::f3d_build_progress`].
 fn f3d_build_progress() {
     crate::f3d_import::build_progress();
+}
+
+/// See [`ffi::f3d_build_stopped`].
+fn f3d_build_stopped() -> bool {
+    mitcad_reading::current().is_some_and(|reading| reading.stopped())
 }
 
 /// The blobs of [`ffi::f3d_write_test_file`] in a zip of stored entries.

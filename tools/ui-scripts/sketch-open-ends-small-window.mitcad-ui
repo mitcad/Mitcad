@@ -1,0 +1,60 @@
+# SPDX-License-Identifier: MIT
+# The Sketch Palette's Show Open Ends row in a 1024 x 768 window
+# (mitcad#5875) on sketch-open-ends.json (Sketch1: six open ends): the check
+# box and the count at its right are inside the palette and whole. The
+# palette is higher than its place there and scrolls.
+#   1. The window 1024 x 768, Sketch1 opened: the box still checked, as the
+#      start before it (sketch-open-ends.mitcad-ui) left it (mitcad#6296,
+#      GitHub mitcad/Mitcad#1893), six marks and "Open ends: 6"; the box
+#      scrolled into view.
+#   2. The palette scrolled down to Tangent, which logs its rows again with
+#      the count shown: none cut at the sides; back at the box (which the
+#      Docked layout's higher palette still shows), it and the count whole.
+#   3. Unchecked, which the next start reads.
+# The wrappers read the palette's last row log ("Palette rows cut: none
+# (... rows within ... px)"). Run by tools/ui-sketch-open-ends-test.sh
+# (Linux), tools/ui-macos-sketch-open-ends-test.sh (macOS) and
+# tools/ui-windows-sketch-open-ends-test.ps1 (Windows), in the Floating and
+# the Docked layout.
+expect-ever 'View area' 30
+wait-idle
+
+# 1. The small window; the box checked as the edit opens.
+window-resize 1024 768
+wait-idle
+expect-ever '^Window layout: window 1024x' 30
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F1 \(Sketch1\)' 30
+wait-log '^Sketch Sketch1 opens with Show open ends on$'
+wait-log '^Sketch Palette open ends: Open ends: 6$'
+wait-log '^Sketch open ends drawn: 6 on a (light|dark) background$' 10
+wait-idle
+reveal-widget paletteOpenEnds
+wait-idle
+expect-widget-property paletteOpenEnds checked true
+expect-widget-property paletteOpenEndsCount visible true
+expect-widget-property paletteOpenEndsCount text 'Open ends: 6'
+
+# 2. The rows logged again with the count, and both shown whole.
+mark
+reveal-widget palette_sketch.constraint.tangent
+wait-log '^Palette scrolled to ' 10
+wait-log '^Palette rows cut: none \(' 10
+wait-idle
+reveal-widget paletteOpenEnds
+wait-idle
+expect-widget-whole paletteOpenEnds
+expect-widget-whole paletteOpenEndsCount
+expect-widget-property paletteOpenEndsCount text 'Open ends: 6'
+screenshot '${MITCAD_TEST_WORK}/sketch-open-ends-small-window.png'
+
+# 3. Unchecked for the next start.
+mark
+button '^Open Ends$' paletteOpenEnds
+wait-log '^Show Open Ends off, 6 open ends$'
+wait-idle
+expect-setting sketch/showOpenEnds false
+command sketch.finish
+wait-log '^Sketch finished$'
+wait-idle

@@ -49,6 +49,9 @@ pub mod dims;
 // The sketch offsets named by the points their loop data stores
 // (mitcad#5509).
 pub mod offset_loop;
+// Split lines and ribs, by their sketch and the stored faces they made
+// (mitcad#2930).
+pub mod on_faces;
 
 #[cfg(test)]
 mod dressup_tests;

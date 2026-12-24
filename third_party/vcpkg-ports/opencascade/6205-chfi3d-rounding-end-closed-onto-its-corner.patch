@@ -1,0 +1,199 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Fillets: a border of the plate that closes a rounding's end is not taken
+from a projection that misses the border's points
+(ChFi3d_Builder::PerformMoreThreeCorner, mitcad#6205).
+
+Where a rounding ends at a vertex with two sharp edges and one tangent edge,
+the end is closed by a plate. A curve is laid from the rounding's end to the
+sharp edge across the tangent edge (CurveHermite) and projected onto the
+faces on both of its sides, and each projection is a border of the plate. It
+was taken without a look at its ends. Where the curve bulges to one side of
+the tangent edge, it keeps off the face on the other side: what is projected
+there is a touch of that face's border (0.014 long in the reported case), or
+another stretch where the border's two points are nearly one. The edge made
+of it was tied to the border's vertices all the same, 0.84 mm from its
+curve's end, and the vertex's tolerance grew to that. The whole result still
+passed the shape check.
+
+A projected border is now taken only where it runs between the two points.
+It misses them where an end is off its point by more than ten times the
+corner's tolerance and by more than half the distance between the points.
+Where the projections on both sides of the tangent edge meet each other, the
+curve crosses the edge there and the borders run on through that point: such
+an end is in its place, however far the point kept for the edge (its set-back
+from the vertex) lies from it (ChFi3d_EndOff, new).
+Where a border is missed:
+
+- Where the two points are one within the corner's tolerance, no border is
+  needed.
+- Where both points lie on the tangent edge, one of them its vertex at the
+  corner, the face ends along that edge between them: the edge's own stretch
+  is the border (ChFi3d_StretchToVertex, new).
+- Else the border is drawn on the face between the points, as the kernel
+  does where nothing is projected (CalculBatten).
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 6205.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_CnCrn.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_CnCrn.cxx
+index 4a28c8b0..00f90603 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_CnCrn.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_CnCrn.cxx
+@@ -875,6 +875,74 @@ static void CalculBatten(const occ::handle<GeomAdaptor_Surface>& ASurf,
+   }
+ }
+ 
++//=======================================================================
++// function : ChFi3d_EndOff
++// purpose  : (mitcad#6205) How far the end theEnd of a projected border lies
++//            off its place: the border's point thePnt, or where the projection
++//            theNext on the other side of the tangent edge there (null: none)
++//            begins or ends within theTol of it, going on from it: zero.
++//=======================================================================
++
++static double ChFi3d_EndOff(const gp_Pnt&                  theEnd,
++                            const gp_Pnt&                  thePnt,
++                            const occ::handle<Geom_Curve>& theNext,
++                            const double                   theTol)
++{
++  if (!theNext.IsNull()
++      && (theEnd.Distance(theNext->Value(theNext->FirstParameter())) <= theTol
++          || theEnd.Distance(theNext->Value(theNext->LastParameter())) <= theTol))
++  {
++    return 0.;
++  }
++  return theEnd.Distance(thePnt);
++}
++
++//=======================================================================
++// function : ChFi3d_StretchToVertex
++// purpose  : (mitcad#6205) The curve on the face theF of the stretch of its
++//            edge theE between the edge's point at theW and its vertex theV,
++//            run from thePFrom to thePTo: one of them must be the point at
++//            theW, the other the vertex. Null where they are not.
++//=======================================================================
++
++static occ::handle<Geom2d_Curve> ChFi3d_StretchToVertex(const TopoDS_Edge&   theE,
++                                                        const TopoDS_Face&   theF,
++                                                        const TopoDS_Vertex& theV,
++                                                        const double         theW,
++                                                        const gp_Pnt&        thePFrom,
++                                                        const gp_Pnt&        thePTo,
++                                                        const double         theTol)
++{
++  if (theV.IsNull() || BRep_Tool::Degenerated(theE) || BRep_Tool::IsClosed(theE, theF))
++  {
++    return occ::handle<Geom2d_Curve>();
++  }
++  double                          aF = 0., aL = 0.;
++  const occ::handle<Geom2d_Curve> aPC = BRep_Tool::CurveOnSurface(theE, theF, aF, aL);
++  if (aPC.IsNull())
++  {
++    return occ::handle<Geom2d_Curve>();
++  }
++  const BRepAdaptor_Curve aC(theE);
++  const double            aWv   = BRep_Tool::Parameter(theV, theE);
++  const double            aTolV = std::max(theTol, BRep_Tool::Tolerance(theV));
++  const gp_Pnt            aPw   = aC.Value(theW);
++  const gp_Pnt            aPv   = aC.Value(aWv);
++  const bool isToV = thePFrom.Distance(aPw) <= theTol && thePTo.Distance(aPv) <= aTolV;
++  if ((!isToV && !(thePFrom.Distance(aPv) <= aTolV && thePTo.Distance(aPw) <= theTol))
++      || std::abs(theW - aWv) <= Precision::PConfusion())
++  {
++    return occ::handle<Geom2d_Curve>();
++  }
++  const double aW0 = isToV ? theW : aWv;
++  const double aW1 = isToV ? aWv : theW;
++  if (aW0 < aW1)
++  {
++    return new Geom2d_TrimmedCurve(aPC, aW0, aW1);
++  }
++  return new Geom2d_TrimmedCurve(aPC->Reversed(), aPC->ReversedParameter(aW0), aPC->ReversedParameter(aW1));
++}
++
+ //=======================================================================
+ // function : OrientationIcNonVive
+ // purpose  : calculate the orientation of the curve between ic and icplus knowing that ic
+@@ -4383,6 +4451,47 @@ void ChFi3d_Builder::PerformMoreThreeCorner(const int Jndex, const int nconges)
+         xdir = p2d2.X() - p2d1.X();
+         ydir = p2d2.Y() - p2d1.Y();
+ 
++        // (mitcad#6205) A projected border that does not run between the two
++        // points: the curve laid across the tangent edge keeps off this face
++        // over all or part of its length, and what the projection finds on the
++        // face is a touch of its border or another stretch. It is not the
++        // border between the points, whose edge it would tie to a point that
++        // its curve misses. Where the two points are one, no border is needed.
++        // (An end is in its place too where the projection on the other side of
++        // the tangent edge goes on from it: the laid curve crosses the edge
++        // there, and the two borders run on through that point. The point kept
++        // for the edge can still be its set-back from the vertex, millimetres
++        // away.)
++        const gp_Pnt aPFrom = Asurf->Value(p2d1.X(), p2d1.Y());
++        const gp_Pnt aPTo   = Asurf->Value(p2d2.X(), p2d2.Y());
++        double       aMiss  = 0.;
++        if (!deuxconges)
++        {
++          const occ::handle<Geom_Curve> aProj =
++            regul.Value(ic) ? cproj2.Value(ic)
++                            : (regul.Value(icplus) ? cproj1.Value(ic + 1) : occ::handle<Geom_Curve>());
++          if (!aProj.IsNull())
++          {
++            const occ::handle<Geom_Curve> aBefore =
++              regul.Value(ic) ? cproj1.Value(ic) : occ::handle<Geom_Curve>();
++            const occ::handle<Geom_Curve> aAfter =
++              regul.Value(icplus) ? cproj2.Value(icplus) : occ::handle<Geom_Curve>();
++            const gp_Pnt aC0  = aProj->Value(aProj->FirstParameter());
++            const gp_Pnt aC1  = aProj->Value(aProj->LastParameter());
++            const double aTol = 10. * tolapp;
++            aMiss = std::min(std::max(ChFi3d_EndOff(aC0, aPFrom, aBefore, aTol),
++                                      ChFi3d_EndOff(aC1, aPTo, aAfter, aTol)),
++                             std::max(ChFi3d_EndOff(aC0, aPTo, aAfter, aTol),
++                                      ChFi3d_EndOff(aC1, aPFrom, aBefore, aTol)));
++          }
++        }
++        const bool isMissed =
++          aMiss > 10. * tolapp && aMiss > 0.5 * aPFrom.Distance(aPTo);
++        if (isMissed && aPFrom.Distance(aPTo) <= tolapp)
++        {
++          ponctuel.SetValue(ic, true);
++        }
++
+         double l0 = sqrt(xdir * xdir + ydir * ydir);
+         if (l0 < 1.e-7 || ponctuel.Value(ic))
+         {
+@@ -4443,6 +4552,32 @@ void ChFi3d_Builder::PerformMoreThreeCorner(const int Jndex, const int nconges)
+               }
+             }
+           }
++          // (mitcad#6205) In place of a projected border that misses the two
++          // points: where both lie on the tangent edge, one of them its vertex
++          // at the corner, the face ends along that edge between them, and the
++          // edge's own stretch is the border (its 3D curve built from that on
++          // the face below); else the border is drawn as where nothing is
++          // projected.
++          if (!curveint.IsNull() && isMissed)
++          {
++            curveint.Nullify();
++            const int iReg = regul.Value(ic) ? ic : icplus;
++            pcurve         = ChFi3d_StretchToVertex(TopoDS::Edge(Evive.Value(iReg)),
++                                            TopoDS::Face(Fvive.Value(ic, icplus)),
++                                            TopoDS::Vertex(Vnear.Value(iReg)),
++                                            iReg == ic ? p.Value(ic, icplus) : p.Value(icplus, ic),
++                                            aPFrom,
++                                            aPTo,
++                                            10. * tolapp);
++            raccordbatten = pcurve.IsNull();
++            if (cnTraceOn())
++            {
++              std::cerr << "[cncrn] border " << ic << "->" << icplus << " projected misses its points by "
++                        << aMiss << ": "
++                        << (raccordbatten ? "drawn between them" : "the edge's own stretch")
++                        << std::endl;
++            }
++          }
+           bool contraint1 = true, contraint2 = true;
+           if (raccordbatten)
+           {

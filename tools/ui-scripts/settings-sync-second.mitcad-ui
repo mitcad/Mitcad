@@ -1,0 +1,108 @@
+# SPDX-License-Identifier: MIT
+# Settings sync (mitcad#6355) on a computer without stored settings that
+# takes an existing profile, against the stand-in service (mitcad-cli cloud
+# test-server --scenario sync-second; MITCAD_CLOUD_SERVICE,
+# MITCAD_TEST_CLOUD_BROWSER and MITCAD_TEST_KEYCHAIN=off set by the
+# wrapper):
+#   1. Sync this computer's settings checked and OK clicked without Turn on
+#      Sync…: Preferences asks, and Cancel leaves it open.
+#   2. Use an existing profile: the preview has exactly what changes; the
+#      profile's values come, not this computer's defaults, although
+#      Preferences closes as OK for them; the next round sends nothing.
+#   3. Another computer's changes wait while Preferences is open and apply as
+#      it closes with OK, which stores its pages at their defaults; the one
+#      read only at a start is said in the status bar.
+#   4. With the defaults stored, the preview of the organization's profile
+#      has only what changes.
+# Run by tools/ui-settings-sync-test.sh (Linux) and
+# tools/ui-windows-settings-sync-test.ps1 (Windows). Not on macOS: its
+# Settings window has no OK.
+wait-idle
+command cloud.sign_in
+focus-dialog '^Sign In to MitCad Cloud$'
+key Return
+wait-log '^Cloud: signed in as Ada Example$' 60
+focus-main
+wait-idle
+
+# 1. Checked, but not turned on.
+command tools.preferences.sync
+focus-dialog '^Preferences$'
+mark
+button '^Sync this computer' preferencesSyncEnabled
+wait-log '^Preferences sync: 3 profiles$' 30
+button '^OK$'
+wait-log '^Preferences sync: asked, checked but not turned on$' 10
+focus-dialog '^Settings Sync$'
+screenshot-dialog ${MITCAD_CLOUD_SHOTS}/second-1-not-turned-on.png
+button '^Cancel$'
+focus-dialog '^Preferences$'
+expect-widget-property preferencesSyncEnabled checked true
+expect-never '^Settings sync: on$'
+
+# 2. The profile's settings on this computer.
+button '^Use an existing profile' preferencesSyncExisting
+qt-choice preferencesSyncExistingProfile 'Workshop PC'
+mark
+button '^Turn on Sync' preferencesSyncTurnOn
+wait-log '^Settings sync preview: Workshop PC, 7 changes, 0 locked, 0 at the next start$' 30
+wait-log '^Settings sync preview changes: appearance/theme, assembly/jointNamesByType, autosave/minutes, shortcuts/inspect[.]measure, units/newDesigns, view/grid, view/orbitSpeed$' 10
+focus-dialog '^Settings Profile$'
+screenshot-dialog ${MITCAD_CLOUD_SHOTS}/second-2-preview.png
+button '^Take Workshop PC$' syncPreviewTake
+wait-log '^Settings sync: follows Workshop PC, 7 received$' 30
+wait-log '^Settings sync: [1-9][0-9]* unchanged settings left at their default$' 15
+wait-log '^Settings sync: applied appearance/theme, assembly/jointNamesByType, autosave/minutes, shortcuts/inspect[.]measure, units/newDesigns, view/grid, view/orbitSpeed$' 15
+wait-log '^Preferences sync: 3 profiles$' 30
+expect-setting autosave/minutes 10
+expect-setting units/newDesigns in
+expect-setting view/orbitSpeed 1.5
+expect-setting assembly/jointNamesByType true
+expect-setting appearance/theme dark
+focus-dialog '^Preferences$'
+expect-widget-property preferencesSyncEnabled checked true
+mark
+button '^Sync Now$' preferencesSyncNow
+wait-log '^Settings sync: synced now, 0 sent, 0 received$' 30
+expect-never '^Settings sync: round done, Workshop PC: [1-9][0-9]* sent, '
+screenshot-dialog ${MITCAD_CLOUD_SHOTS}/second-3-taken.png
+
+# 3. The other computer's changes wait for the dialog, closed with OK. The
+# rounds before, which brought nothing while it was open, said no wait.
+mark
+set-setting view/commentPins false
+wait-log '^Settings sync: round done, Workshop PC: 1 sent, 0 received, ' 30
+wait-log '^Settings sync: round done, Workshop PC: 0 sent, 2 received, ' 30
+wait-log '^Settings sync: changes wait until the open dialog closes$' 10
+mark
+button '^OK$'
+focus-main
+wait-log '^Settings sync: applied appearance/textSize, documents/startAction$' 15
+wait-log '^Status info: 1 synced setting takes effect when MitCad starts again[.]' 10
+wait-idle
+expect-setting documents/startAction new_design
+expect-setting appearance/textSize 110
+expect-setting autosave/minutes 10
+expect-setting view/commentPins false
+
+# 4. Only what changes, with every page stored by OK. The round before it
+# sends none of the stored defaults.
+command tools.preferences.sync
+focus-dialog '^Preferences$'
+wait-log '^Preferences sync: 3 profiles$' 30
+mark
+button '^Sync Now$' preferencesSyncNow
+wait-log '^Settings sync: synced now, 0 sent, 0 received$' 30
+wait-log '^Preferences sync: 3 profiles$' 30
+expect-no-log '^Settings sync: round done, Workshop PC: [1-9][0-9]* sent, '
+mark
+qt-choice preferencesSyncBase 'Example standard (Example Machines)'
+wait-log '^Settings sync preview: Workshop PC, 2 changes, 1 locked, 0 at the next start$' 30
+wait-log '^Settings sync preview changes: sketch/fitOnEdit, units/newDesigns$' 10
+focus-dialog '^Settings Profile$'
+screenshot-dialog ${MITCAD_CLOUD_SHOTS}/second-4-base.png
+button '^Keep This Computer' syncPreviewKeep
+focus-dialog '^Preferences$'
+key Escape
+focus-main
+expect-never 'TestDriver: FAIL'

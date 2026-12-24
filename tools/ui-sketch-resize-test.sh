@@ -22,6 +22,11 @@ cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
 work=$(mktemp -d "$root/build/ui-sketch-resize.XXXXXX")
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
+# The tick of 100 ms kept (mitcad#5993): on the driver's default tick Finish
+# Sketch right after the window's resize restored the camera in the view's
+# old aspect (0.8936 for a view of 1400x860 px, the circle squashed),
+# although the view had logged its new size; nothing logged tells when the
+# camera has taken the new aspect, so the script cannot wait for it.
 export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=100
 export MITCAD_TEST_INPUT=$here/ui-scripts/sketch-resize.mitcad-ui
 "$cli" run "$here/ui-scripts/sketch-resize.json" --save "$work/resize.mitcad" || exit 1

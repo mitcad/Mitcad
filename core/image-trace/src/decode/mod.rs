@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Image files decoded to brightness ([`Grey`]): PNG, BMP and baseline
+//! Image files decoded to brightness ([`Grey`]): PNG, BMP and
 //! JPEG. Colours become their luma (Rec. 601 weights); transparent pixels
 //! are laid over white paper, as the view shows an image over a light
 //! background.
@@ -34,7 +34,7 @@ pub(crate) fn check_size(width: u64, height: u64) -> Result<(), String> {
     }
     if width * height > MAX_PIXELS {
         return Err(format!(
-            "the image has {} million pixels, more than the {} million that are traced",
+            "the image has {} million pixels, more than the {} million that are read",
             width * height / 1_000_000,
             MAX_PIXELS / 1_000_000
         ));

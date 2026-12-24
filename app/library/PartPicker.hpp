@@ -55,6 +55,7 @@
 #include "PartSuppliers.hpp"
 #include "UsedParts.hpp"
 
+class QBoxLayout;
 class QComboBox;
 class QFrame;
 class QLabel;
@@ -98,6 +99,9 @@ struct PickerPart {
   // Supplier filter hides a part none of whose rows the chosen one sells.
   QList<PartSupplier> suppliers;
   QString license;      // SPDX id, empty for none
+  // Its library's badge (mitcad#6093): "Pro", "Enterprise", "" for none.
+  // Insert from Library sets it, while MitCad Cloud lets it.
+  QString level;
   bool nonPrintable = false; // its library says: not for print services (mitcad#2214)
   QString sizes;       // the main sizes under the name ("30x30", "M5x16")
   QString system;       // its systems: a BUILD part's slot systems ("B8 30"), its mount frames' (mitcad#3997)
@@ -151,6 +155,8 @@ public:
   // True when the tile has no picture to show (mitcad#5613): none in the
   // library, or one that could not be read; false while it is being read.
   static constexpr int kNoImageRole = Qt::UserRole + 7;
+  // The library's badge in the picture's corner (PickerPart::level).
+  static constexpr int kLevelRole = Qt::UserRole + 8;
 
   explicit PartGridModel(QObject* parent = nullptr);
 
@@ -244,6 +250,8 @@ public:
   void flushSearch();
   // A widget beside the search (the browser's licence filter).
   void addFilter(QWidget* widget);
+  // One on a row of its own under them (mitcad#6093).
+  void addFilterRow(QWidget* widget);
   QListView* view() const { return m_view; }
   // The keys of the tiles shown, in order.
   QStringList shownKeys() const;
@@ -402,6 +410,7 @@ private:
   QString m_wantedSupplier; // the settings' or the user's, also while no part has it
   QSlider* m_size = nullptr;
   QWidget* m_filters = nullptr;
+  QBoxLayout* m_searchRows = nullptr; // the search's and the filters' rows
   QListView* m_view = nullptr;
   PartGridModel* m_model = nullptr;
   QToolButton* m_star = nullptr;

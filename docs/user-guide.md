@@ -16,8 +16,8 @@ The window has the toolbar at the top and the browser
 on the left. The timeline is at the bottom and the command panel is on
 the right. The orientation cube is in the top right corner of the view
 by default; you can drag it anywhere in the view.
-The toolbar has tabs (Solid, Surface, Mesh, Sheet Parts, Assembly, Build, Make, Manage,
-and Sketch in sketch mode) and groups (on Solid: Create, Modify,
+The toolbar has tabs (Solid, Surface, Mesh, Sheet Parts, Assembly, Build, Manage,
+the Simulate workspace's study types, Make, and Sketch in sketch mode) and groups (on Solid: Create, Modify,
 Assemble, Construct, Inspect, Insert, Select). A click
 on a group's name opens a menu of all its commands. **S** opens command
 search: type the start of a command's name and press Enter.
@@ -28,6 +28,7 @@ search: type the start of a command's name and press Enter.
 - [Connect an AI assistant](user-guide/connect-an-ai-assistant.md)
 - [Chat with an AI agent](user-guide/chat-with-an-ai-agent.md)
 - [Work with an agent through comments](user-guide/work-with-an-agent-through-comments.md)
+- [Instructions for AI assistants and what they may read](user-guide/work-with-an-agent-through-comments.md#instructions-for-ai-assistants-and-what-they-may-read)
 - [Installation](user-guide/installation.md)
   - [Windows](user-guide/installation.md#windows)
   - [Linux](user-guide/installation.md#linux)
@@ -100,6 +101,7 @@ search: type the start of a command's name and press Enter.
   - [Delete Face](user-guide/modify-features.md#delete-face)
   - [Panelize](user-guide/modify-features.md#panelize)
   - [Draft: Parting Line](user-guide/modify-features.md#draft-parting-line)
+  - [Draft: Move Parting Line](user-guide/modify-features.md#draft-move-parting-line)
   - [Tangent Chain](user-guide/modify-features.md#tangent-chain)
   - [Cutting across components](user-guide/modify-features.md#cutting-across-components)
   - [Inspect: Measure, Annotations and Section Analysis](user-guide/modify-features.md#inspect-measure-annotations-and-section-analysis)
@@ -182,8 +184,31 @@ search: type the start of a command's name and press Enter.
   - [Modify](user-guide/build-tab.md#modify)
   - [Output](user-guide/build-tab.md#output)
   - [Purchased items](user-guide/build-tab.md#purchased-items)
+  - [Ordering from a design](user-guide/build-tab.md#ordering-from-a-design)
   - [Timber](user-guide/build-tab.md#timber)
   - [Timber frames](user-guide/build-tab.md#timber-frames)
+- [Simulation](user-guide/simulation.md)
+  - [Set up a study](user-guide/simulation.md#set-up-a-study)
+  - [Load cases](user-guide/simulation.md#load-cases)
+  - [Elastic supports, point masses, liquids and loads on an area](user-guide/simulation.md#elastic-supports-point-masses-liquids-and-loads-on-an-area)
+  - [Contacts between bodies](user-guide/simulation.md#contacts-between-bodies)
+  - [Contacts that open and slide, and bolts](user-guide/simulation.md#contacts-that-open-and-slide-and-bolts)
+  - [Mesh settings](user-guide/simulation.md#mesh-settings)
+  - [Solve and read the results](user-guide/simulation.md#solve-and-read-the-results)
+  - [Natural frequencies and buckling](user-guide/simulation.md#natural-frequencies-and-buckling)
+  - [Thermal and thermal stress studies](user-guide/simulation.md#thermal-and-thermal-stress-studies)
+  - [Thermal studies over time](user-guide/simulation.md#thermal-studies-over-time)
+  - [Nonlinear studies: large displacements and yielding](user-guide/simulation.md#nonlinear-studies-large-displacements-and-yielding)
+  - [Fatigue studies: how long a part lasts](user-guide/simulation.md#fatigue-studies-how-long-a-part-lasts)
+  - [Topology studies: the stiffest shape for less material](user-guide/simulation.md#topology-studies-the-stiffest-shape-for-less-material)
+  - [Beams and shells](user-guide/simulation.md#beams-and-shells)
+  - [Print Strength: a 3D printed part as it is printed](user-guide/simulation.md#print-strength-a-3d-printed-part-as-it-is-printed)
+  - [Aerodynamics: how a model aircraft flies](user-guide/simulation.md#aerodynamics-how-a-model-aircraft-flies)
+  - [Airflow: the drag and the flow around a part](user-guide/simulation.md#airflow-the-drag-and-the-flow-around-a-part)
+  - [Propeller studies: thrust, torque and power](user-guide/simulation.md#propeller-studies-thrust-torque-and-power)
+  - [Pump studies: flow, head and power of an impeller](user-guide/simulation.md#pump-studies-flow-head-and-power-of-an-impeller)
+  - [Change the design from a flow study, and compare results](user-guide/simulation.md#change-the-design-from-a-flow-study-and-compare-results)
+  - [On the command line](user-guide/simulation.md#on-the-command-line)
 - [More features](user-guide/more-features.md)
   - [Surface modeling](user-guide/more-features.md#surface-modeling)
   - [Patch, Stitch and Thicken](user-guide/more-features.md#patch-stitch-and-thicken)
@@ -221,6 +246,7 @@ search: type the start of a command's name and press Enter.
   - [Component picker](user-guide/libraries.md#component-picker)
   - [Community library](user-guide/libraries.md#community-library)
   - [The Library Manager](user-guide/libraries.md#the-library-manager)
+  - [Symbol Library](user-guide/libraries.md#symbol-library)
 - [Import and export](user-guide/import-and-export.md)
   - [File formats](user-guide/import-and-export.md#file-formats)
   - [Import](user-guide/import-and-export.md#import)
@@ -242,6 +268,7 @@ search: type the start of a command's name and press Enter.
   - [.3dm import](user-guide/import-and-export.md#3dm-import)
   - [.serp import](user-guide/import-and-export.md#serp-import)
   - [.sldprt and .sldasm import](user-guide/import-and-export.md#sldprt-and-sldasm-import)
+  - [XT import (.x_t, .x_b)](user-guide/import-and-export.md#xt-import-x_t-x_b)
   - [Circuit boards (.kicad_pcb)](user-guide/import-and-export.md#circuit-boards-kicad_pcb)
 - [Outputs](user-guide/outputs.md)
   - [3D printing](user-guide/outputs.md#3d-printing)
@@ -252,10 +279,12 @@ search: type the start of a command's name and press Enter.
   - [Web viewer](user-guide/outputs.md#web-viewer)
 - [Preferences and diagnostics](user-guide/preferences-and-diagnostics.md)
   - [Preferences](user-guide/preferences-and-diagnostics.md#preferences)
+  - [Settings sync](user-guide/preferences-and-diagnostics.md#settings-sync)
   - [Light sources](user-guide/preferences-and-diagnostics.md#light-sources)
   - [Language](user-guide/preferences-and-diagnostics.md#language)
   - [Cache of computed results](user-guide/preferences-and-diagnostics.md#cache-of-computed-results)
   - [Updates](user-guide/preferences-and-diagnostics.md#updates)
+  - [Trial versions](user-guide/preferences-and-diagnostics.md#trial-versions)
   - [Feedback and error reports](user-guide/preferences-and-diagnostics.md#feedback-and-error-reports)
   - [Debug log](user-guide/preferences-and-diagnostics.md#debug-log)
   - [Troubleshooting](user-guide/preferences-and-diagnostics.md#troubleshooting)

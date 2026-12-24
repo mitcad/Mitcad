@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 #include "ChoiceTileButton.hpp"
 
+#include "Theme.hpp"
+
 #include <QEvent>
 #include <QFont>
 #include <QFontMetrics>
@@ -50,7 +52,10 @@ ChoiceTileButton::ChoiceTileButton(std::function<void()> activated, int imageSiz
   m_title->setWordWrap(true);
   m_detail = new QLabel;
   m_detail->setWordWrap(true);
+  // Quiet, also on a see-through card (mitcad#6416); the disabled text's
+  // colour on a tile that is off.
   m_detail->setForegroundRole(QPalette::PlaceholderText);
+  setRoleStyleSheet(m_detail, quietTextRole(), QStringLiteral("QLabel:enabled { color: %1; }"));
   followFont();
   for (QLabel* label : {m_image, m_title, m_detail}) {
     label->setAttribute(Qt::WA_TransparentForMouseEvents);

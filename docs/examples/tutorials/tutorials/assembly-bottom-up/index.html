@@ -1,0 +1,252 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: CC0-1.0 -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Bottom up (Component-Assembly): designs of their own in a project</title>
+<link rel="stylesheet" href="lesson.css">
+</head>
+<body>
+<h1>Bottom up (Component-Assembly)</h1>
+<p>Build a small assembly from component designs of their own: a plate and a pin, each a design file in a
+project, put together in an assembly design with Insert Component. Compare Linked and Copy, revise a
+source and use Update Link, and manage the project's versions. Escape or Leave Tutorial stops at any time,
+and Continue on the lesson's card goes on where you left.</p>
+<div id="lesson"></div>
+<script>
+// The sizes of the lesson's bodies, in mm³: the plate 80 x 50 x 8, the pin
+// a cylinder of 10 mm, 30 mm long and, revised, 40 mm long.
+const PLATE = 80 * 50 * 8;
+const PIN_30 = Math.PI * 5 * 5 * 30;
+const PIN_40 = Math.PI * 5 * 5 * 40;
+
+function count(solids, volume, api) {
+  return solids.filter(body => api.near(body.volume || 0, volume)).length;
+}
+
+window.LESSON = {
+  id: "assembly-bottom-up",
+  parts: [
+    {id: "intro", title: "Bottom up: a design per component", place: "centre",
+     html: "<p>In a <b>Bottom up</b> (Component-Assembly) structure each component is a design file of its " +
+       "own, made with the <b>Component</b> preset: its sketches, features and bodies are directly in its " +
+       "Root. An <b>assembly</b> design, made with the <b>Assembly</b> preset, holds no modeling of its own: " +
+       "it places the component designs with <b>Insert Component</b> and joins them.</p>" +
+       "<p>At the end your project holds:</p>" +
+       "<ul class=\"tree\"><li>Bottom Up Lesson <span class=\"owner\">the project: a folder with versions</span>" +
+       "<ul><li>assembly.mitcad <span class=\"owner\">Assembly: placements, joints, a copied pin</span></li>" +
+       "<li>plate.mitcad <span class=\"owner\">Component: the plate</span></li>" +
+       "<li>pin.mitcad <span class=\"owner\">Component: the pin</span></li></ul></li></ul>" +
+       "<p>The lesson's pane stays in the assembly's window tab. The plate and the pin are made in tabs of " +
+       "their own: read their steps first, do them there, and come back with the assembly's tab.</p>",
+     items: [{read: "<p>The lesson starts in an empty design of its own, which becomes the assembly.</p>",
+              button: "Begin"}]},
+
+    {id: "assembly", title: "The assembly design", place: "right",
+     html: "<p>This window's design becomes the assembly. Its preset decides what it may hold.</p>",
+     items: [
+       {todo: "<ol><li>In the Browser, right-click <b>Root</b> and choose <b>Design Policy…</b>. Choose the " +
+          "preset <b>Assembly</b> and click OK: Root now takes components, and no modeling of its own.</li>" +
+          "<li>A new Hybrid design starts with an empty <b>Component1</b>. Right-click it and choose Delete: " +
+          "the assembly places designs instead.</li></ol>" +
+          "<p class=\"note\">For a new assembly of your own, choose <b>Assembly</b> when New Design asks " +
+          "for the preset.</p>"}
+     ]},
+
+    {id: "project", title: "A project", place: "right",
+     html: "<p>A <b>project</b> is a folder whose designs keep their versions. Links between its designs " +
+       "stay inside it, so the whole folder can be shared or handed on. Save to Project makes one for this " +
+       "design.</p>",
+     items: [
+       {todo: "<ol><li>File › Save to Project…, then click <b>New Project…</b>.</li>" +
+          "<li>Folder: a new folder named <code>Bottom Up Lesson</code>, beside your other projects. " +
+          "Storage: <b>Local</b> (Git when others share it). Author: your name and email address; every " +
+          "version records them. Click Create.</li>" +
+          "<li>MitCad asks the design's name in the project: type <code>assembly</code> and click Save. " +
+          "The <b>Projects</b> panel shows the project and its first design.</li></ol>",
+        check: async api => {
+          const state = await api.state();
+          if (!/assembly/i.test(state.design || "")) {
+            return "Save this design to the project as assembly (File › Save to Project…).";
+          }
+          return state.modified ? "The design has unsaved changes: save it." : null;
+        }}
+     ]},
+
+    {id: "plate", title: "The plate: a Component design of its own", place: "centre",
+     html: "<p>Do these steps in a new tab, then come back to the assembly's tab. The steps stay here.</p>",
+     items: [
+       {todo: "<ol><li>File › New Design… and choose <b>Component</b>. The Projects panel asks the new " +
+          "design's name: type <code>plate</code> and press <kbd>Enter</kbd>. It opens in a new tab.</li>" +
+          "<li>On the Solid tab, open the Create group's menu and choose <b>Box</b>. Put it on the XY plane " +
+          "(in the Browser, open <b>Origin</b> and click <b>XY</b>) with Length <code>80</code>, Width " +
+          "<code>50</code> and Height <code>8</code>, then OK. Its body is in the design's Root: a Component design has no Component1.</li>" +
+          "<li>File › Save: the plate's sizes are its second version. The first one is the new, empty " +
+          "design.</li>" +
+          "<li>Click the <b>assembly</b> tab to come back, then Done.</li></ol>"}
+     ]},
+
+    {id: "pin", title: "The pin: another Component design", place: "centre",
+     items: [
+       {todo: "<ol><li>File › New Design…, <b>Component</b>, the name <code>pin</code> and " +
+          "<kbd>Enter</kbd>.</li>" +
+          "<li>Solid tab, Create group's menu › <b>Cylinder</b> on the XY plane: Diameter <code>10</code>, " +
+          "Height <code>30</code>, OK.</li>" +
+          "<li>File › Save. Every Save records a version, named after what you did; File › Save with " +
+          "Description… also says why.</li>" +
+          "<li>Click the <b>assembly</b> tab, then Done.</li></ol>"}
+     ]},
+
+    {id: "insert", title: "Insert Component: Linked and Copy", place: "right",
+     html: "<p><b>Insert Component</b> puts another design in. <b>Linked</b> (the default in an Assembly) " +
+       "keeps it its file's: it changes only when that file does. <b>Copy</b> makes it this design's own, " +
+       "with its history, and it never follows the file again.</p>",
+     items: [
+       {guide: {id: "insert", text: "Click Insert Component (Assembly tab, Insert group).",
+                target: {command: "insert.component"}},
+        html: "<ol><li><b>Insert from a Project</b> lists the project's designs. Click <code>plate</code>, " +
+          "Ctrl+click <code>pin</code>, then Insert.</li><li>Choose <b>Linked</b>.</li><li>Then Done " +
+          "here.</li></ol><p>The message band says that <code>pin:1</code> is grounded as the base: the first " +
+          "component in an empty assembly stays where it came in.</p>",
+        check: async api => {
+          const solids = await api.solids();
+          if (solids === null) {
+            return null;
+          }
+          if (count(solids, PLATE, api) < 1 || count(solids, PIN_30, api) < 1) {
+            return "The plate and the pin are not both in the assembly yet: insert both, Linked.";
+          }
+          return null;
+        }},
+       {todo: "<ol><li>Insert Component again: <code>pin</code>, Insert, and this time <b>Copy</b>.</li>" +
+          "<li>Move the copy aside (drag it, or Move/Copy) so that both pins show.</li></ol>" +
+          "<p>In the Browser the linked pin's row cannot be activated: its tooltip names the file it is linked " +
+          "from. The copy is a component of this design, with its own Cylinder in its timeline.</p>",
+        check: async api => {
+          const solids = await api.solids();
+          if (solids === null) {
+            return null;
+          }
+          return count(solids, PIN_30, api) < 2 ? "Insert pin once more, as Copy." : null;
+        }}
+     ]},
+
+    {id: "join", title: "Join the components", place: "right",
+     html: "<p>A <b>Joint</b> places a component by two origins: A on the component that moves, B on what it " +
+       "joins. A grounded component stays, and then the other one moves.</p>",
+     items: [
+       {todo: "<ol><li>Click <b>Joint</b> in the Assemble group (key <kbd>J</kbd>).</li>" +
+          "<li>Origin A: click the round edge at the linked pin's bottom (<i>Circle center</i>).</li>" +
+          "<li>Origin B: click the plate's top face in its middle (<i>Face center</i>). The linked pin is " +
+          "grounded, so the plate moves under it; <b>Flip</b> turns a pin over that points " +
+          "down. Choose the Type <b>Rigid</b> and click OK.</li>" +
+          "<li>Join the copied pin the same way, with origin B near one of the top face's corners " +
+          "(<i>Corner</i>). Now the copy moves.</li>" +
+          "<li>File › Save with Description…: <code>Plate and two pins joined</code>.</li></ol>",
+        check: async api => {
+          const state = await api.state();
+          return state.modified ? "The assembly has unsaved changes: save it with a description." : null;
+        }}
+     ]},
+
+    {id: "revise", title: "Revise a source, then Update Link", place: "right",
+     html: "<p>The pin must be 40 mm long. Its length belongs to pin.mitcad, so the change is made there.</p>",
+     items: [
+       {todo: "<ol><li>Right-click the linked pin and choose <b>Open Linked Design</b>: pin.mitcad opens in a " +
+          "tab of its own.</li>" +
+          "<li>Double-click its Cylinder in the timeline, give Height <code>40</code>, OK.</li>" +
+          "<li>File › Save with Description…: <code>Pin 40 mm long</code>.</li>" +
+          "<li>Click the <b>assembly</b> tab, then Done.</li></ol>"},
+       {todo: "<p>The message band says that pin.mitcad changed, with <b>Update</b>. Click it, or right-click " +
+          "the linked pin and choose Link › <b>Update Link</b>. Nothing is updated without you.</p>",
+        check: async api => {
+          const solids = await api.solids();
+          if (solids === null) {
+            return null;
+          }
+          if (count(solids, PIN_40, api) < 1) {
+            return "The linked pin is still 30 mm: use Update Link (and check that pin.mitcad was saved).";
+          }
+          if (count(solids, PIN_30, api) < 1) {
+            return "The copied pin should stay 30 mm: it does not follow pin.mitcad.";
+          }
+          return null;
+        }},
+       {read: "<p>The linked pin is 40 mm; the copy stayed 30 mm. Each edit has its owner:</p>" +
+          "<table><tr><th>Edit</th><th>Made in</th></tr>" +
+          "<tr><td>The plate's sizes</td><td>plate.mitcad</td></tr>" +
+          "<tr><td>The linked pin's length</td><td>pin.mitcad, then Update Link here</td></tr>" +
+          "<tr><td>Where the components sit, the joints</td><td>assembly.mitcad</td></tr>" +
+          "<tr><td>The copied pin</td><td>assembly.mitcad, as its own component</td></tr></table>"}
+     ]},
+
+    {id: "pdm", title: "Versions, review and hand-off", place: "centre",
+     html: "<p>Every design of a project keeps its own versions. A version of pin.mitcad is the pin alone; a " +
+       "version of assembly.mitcad holds the placements, the joints, the copy and the linked designs as it " +
+       "read them at its last update.</p>",
+     items: [
+       {todo: "<ol><li>In the assembly: File › Save with Description…: <code>Pin updated to 40 mm</code>.</li>" +
+          "<li>File › Version History… (Ctrl+Shift+H): newest first, each version with who saved it, its " +
+          "description and what it changed. Select a version: below the list MitCad compares it with the one " +
+          "before.</li>" +
+          "<li>In the pin's tab, Version History… shows its first two versions and <i>Pin 40 mm long</i>, which " +
+          "changed the Cylinder's height: its own history, apart from the assembly's.</li>" +
+          "<li>Hand-off: select the assembly's newest version and click <b>Mark as Release…</b>: R1. Do the same " +
+          "for pin and plate. A release is the known state a supplier makes; you go on working after it.</li>" +
+          "</ol>",
+        check: async api => {
+          const state = await api.state();
+          return state.modified ? "The assembly has unsaved changes: save it with a description." : null;
+        }},
+       {read: "<h3>Practice in a project</h3><ul>" +
+          "<li><b>Project folder and Browser.</b> The Projects panel shows the files; the assembly's Browser " +
+          "shows what it places, the linked rows marked as linked.</li>" +
+          "<li><b>Naming.</b> Name a design for what it is, before others link it. Rename and move designs in " +
+          "the Projects panel: each rename or move is a version.</li>" +
+          "<li><b>Design boundaries and who edits what.</b> One file per component that is made, bought, " +
+          "reused or revised on its own. In a Git project each design has one editor at a time (its edit " +
+          "lock), so one person can revise pin.mitcad while another works on the assembly.</li>" +
+          "<li><b>Meaningful versions.</b> Save with Description… when a change is complete, and say why.</li>" +
+          "<li><b>Review.</b> Version History… compares versions; Compare Geometry also compares volumes and " +
+          "areas.</li>" +
+          "<li><b>Hand-off with working references.</b> Hand on the whole project folder, or share the project " +
+          "with Git storage. Its links stay inside it; a design linked from outside the project is not " +
+          "followed there.</li></ul>"}
+     ]},
+
+    {id: "choose", title: "When Bottom up fits", place: "centre",
+     html: "<ul><li>Components are <b>reused</b> in several assemblies, or bought and made apart.</li>" +
+       "<li>Components need <b>versions and releases of their own</b>: a pin's revision is reviewed and " +
+       "released without the assembly.</li>" +
+       "<li>Several people work at once, each on <b>their own file</b>.</li>" +
+       "<li>Large assemblies: each design opens and computes only its own modeling.</li></ul>" +
+       "<p>Its cost: more files, and a change of a source reaches the assembly only by Update Link. When the " +
+       "components are designed together and only for this product, the <b>Hybrid</b> lesson's structure, all in " +
+       "one design, is quicker.</p>",
+     figure: {src: "images/tree.svg", alt: "The expected result: the project Bottom Up Lesson with the designs " +
+       "assembly, pin and plate in the Projects panel; the assembly's Browser with plate:1 and pin:1 linked and " +
+       "the copied pin as a component of its own.", caption: "The project and the assembly's Browser after the " +
+       "assembly is opened again."},
+     items: [{read: "<p>Click Finish, then check the saved result (the lesson closes with " +
+       "its tab): close the assembly and open it again from the Projects panel. It reads " +
+       "pin.mitcad again, so the linked pin is 40 mm and the copy 30 mm, and the Browser shows the linked components and the copy as in the picture. Version History… of pin and of the assembly still " +
+       "lists the versions you saved, with their descriptions and R1.</p>", button: "Finish"}]}
+  ],
+  end: "<p>You made two Component designs and an Assembly design in a project, inserted the components " +
+    "Linked and as a Copy, joined them, revised a source and used Update Link, and recorded, reviewed and " +
+    "released versions.</p><p>More in MitCad's User Guide: <i>Components and assemblies</i> and <i>Files " +
+    "and projects</i>.</p>",
+  resume: async (api, left) => {
+    const state = await api.state().catch(() => ({}));
+    if (left >= 2 && !/assembly/i.test(state.design || "")) {
+      return {index: 1, text: "This window does not show the assembly, so the lesson goes on with the assembly " +
+        "design. To go on with your saved assembly instead, leave the lesson, open assembly.mitcad and use " +
+        "the steps from where you left."};
+    }
+    return {index: left, text: "The assembly is in this window."};
+  }
+};
+</script>
+<script src="lesson.js"></script>
+</body>
+</html>

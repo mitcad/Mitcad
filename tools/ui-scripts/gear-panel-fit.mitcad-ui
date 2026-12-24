@@ -49,84 +49,102 @@ wait-log '^Panel field at_offset2: 10$' 10
 wait-log '^Preview (Gear|Engranaje): ok' 60
 wait-idle 30
 
-# Each type by its icon: the click reaches it, the type is taken.
+# Each type by its icon: the click reaches it, the type is taken. Each
+# type's preview is waited for before the next icon is revealed: its result
+# can change the panel (the Crown's error message scrolls the panel to
+# itself), and the wait-idle can come before the debounced preview
+# (mitcad#5993: on the driver's default tick the Lantern icon was revealed,
+# then scrolled away by the Crown's error, and the click missed it).
 mark
 reveal-widget input_kind_helical
 wait-idle
 click-logged '^Panel (Gear|Engranaje) input kind=helical at '
 wait-log '^(Gear|Engranaje): (Type|Tipo) = ' 20
+wait-log '^Preview (Gear|Engranaje): (ok|failed)' 60
 wait-idle 60
 mark
 reveal-widget input_kind_herringbone
 wait-idle
 click-logged '^Panel (Gear|Engranaje) input kind=herringbone at '
 wait-log '^(Gear|Engranaje): (Type|Tipo) = ' 20
+wait-log '^Preview (Gear|Engranaje): (ok|failed)' 60
 wait-idle 60
 mark
 reveal-widget input_kind_ring
 wait-idle
 click-logged '^Panel (Gear|Engranaje) input kind=ring at '
 wait-log '^(Gear|Engranaje): (Type|Tipo) = ' 20
+wait-log '^Preview (Gear|Engranaje): (ok|failed)' 60
 wait-idle 60
 mark
 reveal-widget input_kind_rack
 wait-idle
 click-logged '^Panel (Gear|Engranaje) input kind=rack at '
 wait-log '^(Gear|Engranaje): (Type|Tipo) = ' 20
+wait-log '^Preview (Gear|Engranaje): (ok|failed)' 60
 wait-idle 60
 mark
 reveal-widget input_kind_bevel
 wait-idle
 click-logged '^Panel (Gear|Engranaje) input kind=bevel at '
 wait-log '^(Gear|Engranaje): (Type|Tipo) = ' 20
+wait-log '^Preview (Gear|Engranaje): (ok|failed)' 60
 wait-idle 60
 mark
 reveal-widget input_kind_cycloid
 wait-idle
 click-logged '^Panel (Gear|Engranaje) input kind=cycloid at '
 wait-log '^(Gear|Engranaje): (Type|Tipo) = ' 20
+wait-log '^Preview (Gear|Engranaje): (ok|failed)' 60
 wait-idle 60
 mark
 reveal-widget input_kind_cycloid_ring
 wait-idle
 click-logged '^Panel (Gear|Engranaje) input kind=cycloid_ring at '
 wait-log '^(Gear|Engranaje): (Type|Tipo) = ' 20
+wait-log '^Preview (Gear|Engranaje): (ok|failed)' 60
 wait-idle 60
 mark
 reveal-widget input_kind_cycloid_rack
 wait-idle
 click-logged '^Panel (Gear|Engranaje) input kind=cycloid_rack at '
 wait-log '^(Gear|Engranaje): (Type|Tipo) = ' 20
+wait-log '^Preview (Gear|Engranaje): (ok|failed)' 60
 wait-idle 60
 mark
 reveal-widget input_kind_worm
 wait-idle
 click-logged '^Panel (Gear|Engranaje) input kind=worm at '
 wait-log '^(Gear|Engranaje): (Type|Tipo) = ' 20
+wait-log '^Preview (Gear|Engranaje): (ok|failed)' 60
 wait-idle 60
 mark
 reveal-widget input_kind_worm_wheel
 wait-idle
 click-logged '^Panel (Gear|Engranaje) input kind=worm_wheel at '
 wait-log '^(Gear|Engranaje): (Type|Tipo) = ' 20
+wait-log '^Preview (Gear|Engranaje): (ok|failed)' 60
 wait-idle 60
 mark
 reveal-widget input_kind_crown
 wait-idle
 click-logged '^Panel (Gear|Engranaje) input kind=crown at '
 wait-log '^(Gear|Engranaje): (Type|Tipo) = ' 20
+wait-log '^Preview (Gear|Engranaje): failed' 60
 wait-idle 60
 mark
 reveal-widget input_kind_lantern
 wait-idle
 click-logged '^Panel (Gear|Engranaje) input kind=lantern at '
 wait-log '^(Gear|Engranaje): (Type|Tipo) = ' 20
+wait-log '^Preview (Gear|Engranaje): (ok|failed)' 60
 wait-idle 60
 mark
 reveal-widget input_kind_lantern_driver
 wait-idle
 click-logged '^Panel (Gear|Engranaje) input kind=lantern_driver at '
 wait-log '^(Gear|Engranaje): (Type|Tipo) = ' 20
+wait-log '^Preview (Gear|Engranaje): (ok|failed)' 60
 wait-idle 60
 mark
 reveal-widget input_kind_spur

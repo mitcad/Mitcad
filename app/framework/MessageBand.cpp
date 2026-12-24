@@ -163,6 +163,12 @@ MessageCenter::MessageCenter(QObject* parent) : QObject(parent) {
       emit changed();
     }
   });
+  // Preferences › Display › Keep messages in the band (mitcad#6253): the
+  // same in every window and frontend, so followed here.
+  m_log.setBandTime(savedMessageBandTime());
+  logBandTime();
+  connect(&MessageBandTimeNotifier::instance(), &MessageBandTimeNotifier::messageBandTimeChanged, this,
+          &MessageCenter::setBandTime);
 }
 
 void MessageCenter::post(const QString& text, NoticeLevel level, const QString& feature, const QString& source,
@@ -197,6 +203,40 @@ void MessageCenter::setHintsShown(bool shown) {
   if (m_log.setHintsShown(shown)) {
     qDebug().noquote() << QStringLiteral("Message band hints %1")
                               .arg(shown ? QStringLiteral("shown") : QStringLiteral("kept out"));
+  }
+}
+
+void MessageCenter::setBandTime(MessageBandTime time) {
+  if (m_log.setBandTime(time)) {
+    logBandTime();
+    restartTimer(); // the message shown in full: the new time from now
+  }
+}
+
+void MessageCenter::logBandTime() const {
+  const int lifetime = MessageLog::lifetime(NoticeLevel::Hint, m_log.bandTime());
+  qDebug().noquote() << QStringLiteral("Message band time: %1")
+                            .arg(lifetime > 0 ? QStringLiteral("%1 ms").arg(lifetime)
+                                              : QStringLiteral("until closed"));
+}
+
+void MessageCenter::setPointerOver(bool over) {
+  if (m_pointerOver == over) {
+    return;
+  }
+  m_pointerOver = over;
+  restartTimer(); // stopped over it, its whole time once the pointer left
+  const MessageEntry* full = m_log.full();
+  if (full == nullptr || m_log.fullLifetime() == 0) {
+    return; // nothing fades
+  }
+  if (over) {
+    qDebug().noquote() << QStringLiteral("Message band held under the pointer: %1 %2")
+                              .arg(noticeLevelName(full->level), full->text);
+  } else {
+    qDebug().noquote() << QStringLiteral("Message band released: %1 %2 (%3 ms)")
+                              .arg(noticeLevelName(full->level), full->text)
+                              .arg(m_log.fullLifetime());
   }
 }
 
@@ -388,13 +428,14 @@ void MessageCenter::toStub(const char* reason) {
 }
 
 void MessageCenter::restartTimer() {
-  const MessageEntry* full = m_log.full();
-  // A message with a button stays until it is answered (mitcad#1416).
-  const int lifetime = full != nullptr && full->action.isEmpty() ? MessageLog::lifetime(full->level) : 0;
-  if (lifetime > 0) {
+  const int lifetime = m_log.fullLifetime();
+  if (lifetime > 0 && !m_pointerOver) {
     m_timer.start(lifetime);
   } else {
-    m_timer.stop(); // an error: until it is closed or the next command starts
+    // An error: until it is closed or the next command starts; a message
+    // with a button, one kept until closed, or one under the pointer
+    // (mitcad#6253).
+    m_timer.stop();
   }
 }
 
@@ -536,6 +577,8 @@ void MessageBand::updateNoticeHover() {
   if (m_pointerOver != nullptr && m_pointerOver->isVisible()) {
     entry = m_pointerOver == m_text ? log.full() : log.stub();
   }
+  // The message read under the pointer does not fade (mitcad#6253).
+  m_center.setPointerOver(entry != nullptr && m_pointerOver == m_text);
   // A message about no feature may name its places itself (mitcad#3273).
   if (m_noticeHover.update(entry != nullptr, entry != nullptr ? entry->feature : QString(),
                            entry != nullptr ? entry->places : QJsonArray())) {
@@ -614,9 +657,10 @@ void MessageBand::refresh() {
     const QPixmap pixmap = levelPixmap(entry.level, side, ratio, false);
     m_stub->setIcon(pixmap.isNull() ? QIcon() : QIcon(pixmap));
     m_stub->setIconSize(QSize(side, side));
-    // Dimmed: the secondary text's colour, whatever the level (its icon
-    // says it).
-    setRoleStyleSheet(m_stub, ColorRole::TextSecondary);
+    // Dimmed: the quiet text's colour, whatever the level (its icon says
+    // it); the card itself does not fade, which would leave the text under
+    // 4.5:1 over a light view (mitcad#6416).
+    setRoleStyleSheet(m_stub, quietTextRole());
     m_stub->setToolTip(tr("%1\nClick for this session's messages.").arg(noticeLevelText(entry.level, entry.text)));
     m_fullRow->hide();
     m_stubRow->show();
@@ -967,7 +1011,7 @@ void MessageHistory::fill() {
   if (entries.empty()) {
     auto* none = new QLabel(m_scope == Scope::Warnings ? tr("No warnings yet in this session.")
                                                        : tr("No messages yet in this session."));
-    none->setEnabled(false);
+    setRoleStyleSheet(none, ColorRole::TextSecondary); // quiet, not greyed (mitcad#6415)
     m_rowsLayout->addWidget(none);
     m_rowsLayout->addStretch(1);
     return;

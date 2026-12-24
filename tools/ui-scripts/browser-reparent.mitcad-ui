@@ -80,6 +80,9 @@ context-menu-logged '^Browser Root/Base:1 at ' 'Move to Folder/New Folder'
 wait-log '^Moved 1 component to Folder1$'
 wait-log '^Renaming Root/Folder1$'
 wait-idle
+# The keys for the name only once its editor has the keyboard: the menu
+# that asked for the folder closes after it (mitcad#5993).
+expect-focus-widget treeRenameEditor
 key Ctrl+a
 type 'Spare'
 key Return

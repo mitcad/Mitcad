@@ -240,6 +240,21 @@ fn with_contrast(c: [u8; 3], contrast: u8) -> [u8; 3] {
     })
 }
 
+/// An image's fade (0 to 100) as the view paints it (mitcad#5381): its
+/// own, and drawn `faded` (a locked layer's, or the rest of the space
+/// while a block or an external reference is edited in place) half of
+/// what is left faded again, as the lines around it are
+/// ([`super::LOCKED_FADE`]); the app paints its pixels and has no pen
+/// opacity of its own for them.
+pub(super) fn shown_fade(own: u8, faded: bool) -> u8 {
+    let own = own.min(100);
+    if !faded {
+        return own;
+    }
+    let kept = (1.0 - f64::from(own) / 100.0) * super::LOCKED_FADE;
+    ((1.0 - kept) * 100.0).round().clamp(0.0, 100.0) as u8
+}
+
 impl Renderer<'_> {
     /// An image: handed to the app with its frame; the frame and the
     /// file's path only when its file was not found.
@@ -338,7 +353,7 @@ impl Renderer<'_> {
             clip,
             brightness: i.brightness,
             contrast: i.contrast,
-            fade: i.fade,
+            fade: shown_fade(i.fade, pen.faded),
             transparent: i.display & 8 != 0,
             page_clip: Vec::new(),
         });
@@ -426,6 +441,7 @@ impl Renderer<'_> {
             inverted,
             weight,
             alpha,
+            faded: pen.faded,
             pen_color,
             monochrome,
         };
@@ -563,7 +579,7 @@ impl Renderer<'_> {
             clip,
             brightness: 50,
             contrast: (look.u.contrast / 2).min(100),
-            fade: look.u.fade.min(100),
+            fade: shown_fade(look.u.fade, look.faded),
             transparent: r.alpha,
             page_clip,
         });
@@ -686,6 +702,9 @@ struct PageLook<'p> {
     inverted: bool,
     weight: Option<f64>,
     alpha: Option<u8>,
+    /// Drawn faded (a locked layer, an edit in place): its images too
+    /// (mitcad#5381, [`shown_fade`]).
+    faded: bool,
     pen_color: Option<[u8; 3]>,
     monochrome: bool,
 }

@@ -1,0 +1,117 @@
+# SPDX-License-Identifier: MIT
+# Pump studies in the Simulate workspace (mitcad#6075, app/COMMANDS.md "The
+# Simulate workspace: pump studies"), the input script of
+# tools/ui-simulate-pump-test.sh, tools/ui-windows-simulate-pump-test.ps1
+# and tools/ui-macos-simulate-pump-test.sh, run in the Floating and the
+# Docked layout on tools/ui-scripts/simulate-pump.json (a five-bladed
+# impeller of seven bodies), in a 1280 x 800 window:
+#
+#   1. the Pump tab and New Study: Pump1 of the type pump;
+#   2. Pump Operating Point: the impeller as read, 2950 rpm in water, the
+#      Throat Area left empty; Solve;
+#   3. Pump Results: the best point, the suction head as a range, the casing
+#      said to suit the impeller, the head's curve, the two arrows at a
+#      blade in the view;
+#   4. the Throat Area given while the results stay in the view: solved
+#      again, the casing said as given;
+#   5. the study's eye hides the arrows and shows them again.
+expect-ever 'View area' 30
+window-resize 1280 800
+wait-idle
+command view.fit
+wait-idle
+
+# 1. The Pump tab, New Study of every body.
+mark
+workspace SIMULATE
+wait-log '^Ribbon tab shown: SIMULATE_'
+wait-idle
+mark
+ribbon-tab SIMULATE_PUMP
+wait-log '^Ribbon tab shown: SIMULATE_PUMP$'
+wait-idle
+expect-ever '^Ribbon group SIMULATE_PUMP/STUDY buttons: simulate[.]new_study, simulate[.]pump_point, simulate[.]flow_parameters' 30
+expect-command-enabled simulate.pump_point false
+mark
+command simulate.new_study
+wait-log '^Command New Study started'
+key Return
+wait-log '^Simulation study added: Pump1$'
+wait-log '^Simulation study type of Pump1: pump$'
+expect-command-enabled simulate.pump_point true
+expect-command-enabled simulate.propeller_point false
+
+# 2. The operating point: the impeller read before any solve.
+mark
+command simulate.pump_point
+wait-log '^Command Pump Operating Point started'
+wait-log '^Pump impeller of Pump1: 5 blades, clockwise, closed shroud$' 60
+wait-log '^Panel Pump Operating Point table impeller: Inlet [|] Outlet; Diameter: 6[12][.][0-9].mm [|] 213.mm; Width: '
+type-in '^Panel Pump Operating Point input rotation_speed at ' '2950'
+screenshot '${MITCAD_TEST_WORK}/simulate-pump-${MITCAD_TEST_LAYOUT}-point.png'
+mark
+button '^OK$'
+wait-log '^Pump operating point of Pump1: [{].*"rotation_speed":2950[,}]'
+expect-no-log '^Pump operating point of Pump1: .*throat_area'
+wait-idle
+mark
+command simulate.solve
+wait-log '^Simulation solve Pump1 started$' 60
+wait-log '^Pump solved: Pump1 flow (2[6-9]|30)[.][0-9].m³/h, head 5[0-9][.][0-9].m, power [0-9][.][0-9]+.kW$' 120
+wait-idle
+
+# 3. Results: the best point, its casing and the arrows at a blade.
+mark
+command simulate.pump_results
+wait-log '^Simulation results panel: Pump1, solved$'
+wait-log '^Simulation scene: Pump1 2 arrows [[]Inlet [0-9.]+°; Outlet [0-9.]+°[]], 0 lines, 0 marks$'
+wait-log '^Simulation labels: Inlet [0-9.]+° (right|left|above|below); Outlet [0-9.]+° (right|left|above|below)$'
+wait-log '^Simulation legend: Liquid relative to a blade: Inlet: [0-9.]+.m/s at [0-9.]+°, the blade at [0-9.]+°; Outlet: '
+wait-log '^Panel Pump Results table numbers: .*Head: 5[0-9][.][0-9].m; .*NPSH: [0-9.]+ to [0-9.]+.m'
+wait-log '^Panel Pump Results note numbers: Casing: one that suits the impeller, throat area [0-9.]+.mm²[.]'
+wait-log '^Panel Pump Results chart curve: Flow [(]m³/h[)] / Head [(]m[)]: '
+screenshot '${MITCAD_TEST_WORK}/simulate-pump-${MITCAD_TEST_LAYOUT}-results.png'
+mark
+button '^OK$'
+wait-log '^Simulation results kept in the view: Pump1$'
+wait-idle
+
+# 4. The casing's throat given: a solved study is solved again at once.
+mark
+command simulate.pump_point
+wait-log '^Command Pump Operating Point started'
+type-in '^Panel Pump Operating Point input throat_area at ' '642'
+button '^OK$'
+wait-log '^Pump operating point of Pump1: [{].*"throat_area":642[,}]'
+wait-log '^Pump solved: Pump1 flow 3[5-9][.][0-9].m³/h, ' 120
+wait-idle
+mark
+command simulate.pump_results
+wait-log '^Simulation results panel: Pump1, solved$'
+wait-log '^Panel Pump Results note numbers: Casing: its throat area 642.mm², as given[.]'
+button '^OK$'
+wait-log '^Simulation results kept in the view: Pump1$'
+wait-idle
+
+# 5. The study's eye. The Browser's rows are more than its card holds: all
+# collapsed, then the studies alone opened, so that the eye is in view.
+expect-ever '^Browser Root at ' 30
+mark
+context-menu-logged '^Browser Root at ' 'Collapse All'
+wait-log '^Browser collapsed all$' 10
+wait-idle
+expect-ever '^Browser arrow Root/Simulation Studies at ' 30
+mark
+click-logged '^Browser arrow Root/Simulation Studies at '
+wait-log '^Browser row expanded: Root/Simulation Studies$'
+wait-log '^Browser eye Root/Simulation Studies/Pump1 at ' 30
+wait-idle
+mark
+click-logged '^Browser eye Root/Simulation Studies/Pump1 at '
+wait-log '^Simulation scene: none$'
+wait-idle
+mark
+click-logged '^Browser eye Root/Simulation Studies/Pump1 at '
+wait-log '^Simulation scene: Pump1 2 arrows '
+wait-idle
+expect-never 'TestDriver: FAIL|Simulation study refused|Pump operating point refused|Pump impeller of [^ ]+ not read|Flow study query|Simulation solve [^ ]+ (refused|stopped)'

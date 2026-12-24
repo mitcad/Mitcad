@@ -190,6 +190,10 @@ pub(super) struct TestKernel {
     /// (`Kernel::font_glyphs`), so that a text's letters bound regions
     /// (mitcad#5404: a text embossed); without it texts have no outlines.
     pub(super) fonts: bool,
+    /// Whether every solid measures as the prisms of its extrusions together
+    /// (a mark in their history, the regions' bounds times the distance), so
+    /// that a join's state adds its tool's volume (mitcad#6282).
+    pub(super) prisms: bool,
 }
 
 /// The volume (mm³) and area (mm²) of every solid of a [`TestKernel`]
@@ -223,6 +227,13 @@ impl TestKernel {
     /// the last `[=v]` in it (`fillet_takes`), else its hash; `~` scales it
     /// by 1.0003, `≈` adds `fillet_noise`.
     pub(super) fn volume_of(&self, f: &str) -> f64 {
+        if self.prisms {
+            return f
+                .split("[prism ")
+                .skip(1)
+                .filter_map(|m| m.split(']').next()?.parse::<f64>().ok())
+                .sum();
+        }
         let scale = if f.contains('~') { 1.0003 } else { 1.0 };
         let noise = if f.contains('≈') {
             self.fillet_noise
@@ -426,6 +437,20 @@ impl Kernel for TestKernel {
         }
         if self.directed && spec.direction[2] < 0.0 {
             shape.history.push_str("(flipped)");
+        }
+        if self.prisms
+            && let mitcad_model::SideEnd::Distance(length) = spec.side1.end
+        {
+            let area: f64 = spec
+                .regions
+                .iter()
+                .map(|r| {
+                    let (low, high) = r.bounds();
+                    (high[0] - low[0]) * (high[1] - low[1])
+                })
+                .sum();
+            let mark = format!("[prism {}]", (area * length).round());
+            shape.history.push_str(&mark);
         }
         Ok(shape)
     }
@@ -876,6 +901,17 @@ impl Kernel for TestKernel {
         self.mock.draft(feature, body, spec)
     }
 
+    fn split_faces(
+        &self,
+        feature: FeatureUid,
+        body: &MockShape,
+        faces: &[mitcad_model::FaceName],
+        tool: &mitcad_model::kernel::ToolInput<'_, MockShape>,
+        extend: bool,
+    ) -> Result<MockShape, KernelError> {
+        self.mock.split_faces(feature, body, faces, tool, extend)
+    }
+
     fn face_cylinder(
         &self,
         shape: &MockShape,
@@ -995,6 +1031,7 @@ impl Kernel for TestKernel {
             slow_fails: self.slow_fails,
             bores_block: self.bores_block,
             fonts: self.fonts,
+            prisms: self.prisms,
         })
     }
 

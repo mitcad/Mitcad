@@ -3,6 +3,7 @@
 # check-all sources: app/commands/MoveCommands.cpp app/commands/MoveDragMotion.cpp
 # check-all sources: app/framework/CommandSession.cpp app/framework/CommandSessionProxy.cpp
 # check-all sources: app/framework/ManipulatorOverlay.cpp app/framework/Command.hpp
+# check-all sources: tools/ui-move-rings-lib.sh
 # Free Move's rings turn about the axis they are drawn on, also after a
 # turn (mitcad#4553), through the real UI with held drags of the red (X)
 # ring after the Z Angle was set to -96 deg, in Move/Copy, Pose Component
@@ -15,6 +16,12 @@
 #     about the ring's axis after the Z turn, read back into the three
 #     angles. Before, the X Angle alone changed, which turned the part
 #     about the move's X turned by the Z Angle (nearly about Y).
+#   - Move/Copy's Y ring after a Z Angle of -90 deg, there and back and all
+#     the way round (mitcad#6118; ui-move-rings-lib.sh): the X Angle alone
+#     changes, the Y Angle stays 0, and turned back to its start the ring
+#     gives the angles they had. Before, the three angles swapped to the
+#     other set that makes the same turn near 135 deg, and the last step
+#     back was never taken.
 #   - Move/Copy and Pose Component draw the bodies during the drag where
 #     the exact preview of the last angles then draws them (within
 #     0.000001 mm), or the exact preview showed them at the release; OK
@@ -27,6 +34,7 @@
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-move-free-rings-test.sh
 source "$(dirname "$0")/ui-test-lib.sh"
+source "$(dirname "$0")/ui-move-rings-lib.sh"
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 CLI=${UI_CLI:-$(dirname "$UI_APP")/../tools/cli/mitcad-cli}
@@ -162,6 +170,7 @@ ui_step "choose Move/Copy"               ui_menu_choose "Move/Copy"
 ui_expect_new "Move/Copy Objects: 1 body [body F2.b0]" "Move/Copy on Body1"
 ui_wait_idle
 ui_expect_new "Preview Move/Copy: ok" "previewed" 30
+y_ring_after_quarter_turn "Move/Copy"
 x_ring_after_z_turn "Move/Copy"
 ui_wait_idle
 exact_agrees "Move/Copy"

@@ -23,9 +23,11 @@
 #include <QVector>
 #include <QtLogging>
 
+#include "../framework/Command.hpp"
 #include "../framework/Dialogs.hpp"
 #include "../framework/ModelMessages.hpp"
 #include "DocumentHost.hpp"
+#include "RecognizedThreadText.hpp"
 
 namespace mitcad {
 namespace {
@@ -33,10 +35,6 @@ namespace {
 struct Text {
   Q_DECLARE_TR_FUNCTIONS(RecognizeThreads)
 };
-
-QString millimeters(double value) {
-  return Text::tr("%1 mm").arg(QString::number(value, 'f', value < 10.0 ? 2 : 1));
-}
 
 // One thread's row: what the query said and the size chosen for it.
 struct Row {
@@ -50,36 +48,6 @@ struct Row {
 } // namespace
 
 QString recognizeThreadsText() { return Text::tr("Recognize Threads…"); }
-
-QString recognizedThreadText(const QJsonObject& thread) {
-  const bool internal = thread.value(QStringLiteral("internal")).toBool();
-  const QString status = thread.value(QStringLiteral("status")).toString();
-  const QString length = millimeters(thread.value(QStringLiteral("length")).toDouble());
-  const QString pitch = millimeters(thread.value(QStringLiteral("pitch")).toDouble());
-  QString text;
-  if (status == QStringLiteral("matched")) {
-    const QString designation = thread.value(QStringLiteral("designation")).toString();
-    text = internal ? Text::tr("%1 internal thread, %2 long").arg(designation, length)
-                    : Text::tr("%1 external thread, %2 long").arg(designation, length);
-  } else if (status == QStringLiteral("ambiguous")) {
-    text = internal ? Text::tr("Internal thread of pitch %1, %2 long: choose its size").arg(pitch, length)
-                    : Text::tr("External thread of pitch %1, %2 long: choose its size").arg(pitch, length);
-  } else {
-    const QString major = millimeters(thread.value(QStringLiteral("major_diameter")).toDouble());
-    text = internal ? Text::tr("Internal thread of Ø%1 and pitch %2: no size of the thread table fits")
-                          .arg(major, pitch)
-                    : Text::tr("External thread of Ø%1 and pitch %2: no size of the thread table fits")
-                          .arg(major, pitch);
-  }
-  if (!thread.value(QStringLiteral("right_handed")).toBool(true)) {
-    text = Text::tr("%1, left-hand").arg(text);
-  }
-  const QJsonArray problems = thread.value(QStringLiteral("problems")).toArray();
-  if (!problems.isEmpty()) {
-    text = Text::tr("%1 (cannot be converted: %2)").arg(text, modelMessage(problems.first().toString()));
-  }
-  return text;
-}
 
 void recognizeThreads(DocumentHost& host, QWidget* parent, const QString& body, const QString& bodyName) {
   if (!host.canChangeModel()) {
@@ -135,18 +103,24 @@ void recognizeThreads(DocumentHost& host, QWidget* parent, const QString& body, 
   auto* form = new QFormLayout;
   auto* sizes = new QComboBox(&dialog);
   sizes->setObjectName(QStringLiteral("size"));
-  form->addRow(Text::tr("Size"), sizes);
+  form->addRow(Text::tr("&Size"), sizes);
   layout->addLayout(form);
   auto* buttons = new QDialogButtonBox(&dialog);
-  QPushButton* convert = buttons->addButton(Text::tr("Convert"), QDialogButtonBox::AcceptRole);
+  // (Cancel takes C.)
+  QPushButton* convert = buttons->addButton(Text::tr("Con&vert"), QDialogButtonBox::AcceptRole);
   buttons->addButton(QDialogButtonBox::Cancel);
   convert->setDefault(true);
   layout->addWidget(buttons);
   QObject::connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
   QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
 
-  for (const Row& row : std::as_const(rows)) {
-    auto* item = new QListWidgetItem(recognizedThreadText(row.thread), list);
+  // The rows' lengths in the design's unit (mitcad#5978).
+  const QString unit = host.model().lengthUnit();
+  const double unitMillimetres = host.model().unitMillimetres();
+  for (int i = 0; i < rows.size(); ++i) {
+    const Row& row = rows.at(i);
+    const QString text = recognizedThreadText(row.thread, unit, unitMillimetres);
+    auto* item = new QListWidgetItem(text, list);
     Qt::ItemFlags flags = Qt::ItemIsSelectable | Qt::ItemIsEnabled;
     if (row.usable) {
       flags |= Qt::ItemIsUserCheckable;
@@ -154,6 +128,10 @@ void recognizeThreads(DocumentHost& host, QWidget* parent, const QString& body, 
     item->setFlags(flags);
     item->setData(Qt::CheckStateRole,
                   row.usable ? QVariant(row.size >= 0 ? Qt::Checked : Qt::Unchecked) : QVariant());
+    const QString state = !row.usable ? QStringLiteral("cannot be checked")
+                          : row.size >= 0 ? QStringLiteral("checked")
+                                          : QStringLiteral("unchecked");
+    qDebug().noquote() << QStringLiteral("Recognize Threads row %1: %2 (%3)").arg(i + 1).arg(text, state);
   }
 
   // Convert needs a checked thread, each checked one with a size.
@@ -170,7 +148,7 @@ void recognizeThreads(DocumentHost& host, QWidget* parent, const QString& body, 
   };
   // The current row's sizes in the Size list, its faces selected as its
   // preview.
-  const auto show = [&rows, &host, body, list, sizes, refresh](int index) {
+  const auto show = [&rows, &host, body, sizes, refresh](int index) {
     const QSignalBlocker blocker(sizes);
     sizes->clear();
     if (index < 0 || index >= rows.size()) {

@@ -28,7 +28,7 @@ design=$UI_OUT/files/message-band-dismiss.mitcad
   cat "$UI_OUT/setup.log" >&2
   exit 1
 }
-MITCAD_TEST_WORK=$UI_OUT/files MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_WORK=$UI_OUT/files \
   MITCAD_TEST_INPUT=$here/ui-scripts/message-band-dismiss.mitcad-ui \
   ui_run_app message-band-dismiss --ui=qt --no-recovery --no-mcp --chrome=floating --open "$design"
 ui_expect_log '^Message band stub dismissed: warning Synthetic send: 2 warnings[.]$' "the stub's × dismissed it"

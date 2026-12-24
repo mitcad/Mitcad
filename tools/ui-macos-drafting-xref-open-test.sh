@@ -31,7 +31,7 @@ printf '%s\n' 0 SECTION 2 HEADER 9 '$INSUNITS' 70 4 0 ENDSEC \
   0 INSERT 8 0 2 site 10 0 20 0 0 INSERT 8 0 2 gone 10 0 20 0 \
   0 ENDSEC 0 EOF > "$MITCAD_TEST_WORK/host.dxf"
 export MITCAD_DRAFTING_DXF=$MITCAD_TEST_WORK/host.dxf
-MITCAD_TEST_INPUT=$here/ui-scripts/drafting-xref-open.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_INPUT=$here/ui-scripts/drafting-xref-open.mitcad-ui \
   ui_run_app drafting-xref-open --ui=qt --no-recovery --no-mcp
 ui_expect_log '^Opened host[.]dxf: 1 external references loaded, 1 not found' 'the reference found was loaded'
 ui_expect_log 'warning 1 external reference' 'the reference not found was said in words'

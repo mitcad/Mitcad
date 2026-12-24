@@ -14,8 +14,8 @@ export MITCAD_LIBRARIES_DIR=$UI_ROOT/libraries
 mkdir -p "$MITCAD_TEST_WORK" "$MITCAD_LIBRARIES_DIR"
 for scheme in light dark; do
   export MITCAD_SETTINGS_DIR=$UI_ROOT/settings-$scheme
-  mkdir -p "$MITCAD_SETTINGS_DIR/nocodo.fi"
-  cat > "$MITCAD_SETTINGS_DIR/nocodo.fi/Mitcad.ini" <<'INI'
+  mkdir -p "$MITCAD_SETTINGS_DIR/mitcad.org"
+  cat > "$MITCAD_SETTINGS_DIR/mitcad.org/Mitcad.ini" <<'INI'
 [remote]
 allowLive=false
 autoPush=false

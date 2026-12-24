@@ -77,6 +77,12 @@ int uiCommandListTests() {
   CHECK(mitcad::mcp::opensDialog(QStringLiteral("sketch.import_dxf")));
   CHECK(!mitcad::mcp::opensDialog(QStringLiteral("window.new")));
   CHECK(!mitcad::mcp::opensDialog(QStringLiteral("solid.extrude")));
+  // What AI assistants may read is the user's alone (mitcad#5776): neither
+  // ui_command nor ui_dialog opens the review or the instructions editor.
+  for (const QString& id : {QStringLiteral("file.review_ai_content"), QStringLiteral("file.design_instructions")}) {
+    CHECK(mitcad::mcp::opensDialog(id));
+    CHECK(mitcad::mcp::dialogViewRefusal(id).contains(QStringLiteral("only the user")));
+  }
 
   // Every command, in the registry's order, with whether an agent may run it
   // and whether it can now.

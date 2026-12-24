@@ -23,6 +23,8 @@ application's preference `cloud/service`).
 | `spaces` | The account's spaces with its plan and their storage, and reorganizing in them (mitcad#2336, the Start page's groups): a folder made, a project or folder renamed, moved (several at once, the first refusal said), made private or public, deleted into the service's trash and restored from it (mitcad#2386); Download a Copy as a plain local folder; a project's or a design's tags and a project's description (mitcad#2387, mitcad-cloud#55) |
 | `publish` | Publishing a project (mitcad#2363, mitcad#2387): the pictures and the 3D view (the designs' `.glb` files joined into one by `mitcad_gltf::join_glb`) uploaded as blobs, then the publication; a project's public page with its state (draft or published) and its designs' tags |
 | `libraries` | The Community library (mitcad#2776, the service's mitcad-cloud#89): the curated tree of groups and its search by name and synonyms, the catalogue by group and words, a library's versions with their review states, its curated placement, what a new version changes against the last approved one, a library of one's own sent as a version in review through a working copy of its project, and a version fetched into the library cache as the same commit on every computer (`mitcad_vcs::library::LibraryCache::keep_snapshot`) |
+| `settings` | Settings sync (mitcad#1959): the catalogue of the application's settings with their class (synced, this computer's own, a secret; `tests/settings_catalogue.rs` fails on a key in `app/` without one), the three-way merge by key, the service's sync profiles and computers, the user's library files, and this computer's state file; off until `settings_sync_start` |
+| `library_votes` | Votes on and reports of the Community library's components (mitcad#1962): a component's page with its votes and open reports, a vote up, down or taken back with an account, and a report with or without one |
 | `api` | The JSON commands (`core/model-api/src/reference/documents.md`, "MitCad Cloud") |
 | `fake` | The in-process stand-in for the service, for tests only (the feature `fake-server`; `mitcad-cli cloud test-server` for the UI tests) |
 
@@ -130,6 +132,10 @@ their folder refused) are `tools/ui-cloud-tutorial-links-test.sh`,
 (`tools/ui-scripts/cloud-tutorial-links*.mitcad-ui`, `cloud test-server
 --scenario links`: the course "Sketch basics"; the stand-in's controls
 `/fake/tutorials-hide`, `/fake/tutorials-show`, `/fake/tutorials-version`).
+Projects with instructions for AI assistants (mitcad#6100; the scenario
+`instructions`: of unknown origin, a text the test writes first, none) are
+`tools/ui-agent-content-cloud-test.sh`
+(`tools/ui-scripts/agent-content-cloud.mitcad-ui`).
 The Community library (mitcad#2776): `src/tests/libraries.rs` (the tree
 and its search by synonyms without a sign-in, the catalogue by group, a
 library refused before anything is sent while something is missing or
@@ -145,10 +151,42 @@ once. A component's preview carries its picture's hash as its `ETag` and
 answers `If-None-Match` with it by `304`, as the service does; the control
 `/fake/library-previews` (`library`) renders the current version's pictures
 again without a new version (160 x 120, a new `ETag`), for Update in Insert
-from Library fetching a changed picture (mitcad#4684). The client follows the library endpoints of the
+from Library fetching a changed picture (mitcad#4684). The web page's
+insert links (`mitcad://library/insert`, mitcad#6182) are read by
+`src/link.rs` and looked up by `libraries::link_target`
+(`src/tests/libraries.rs`: a component at an older version without a
+sign-in or a file fetched, each missing thing by its code); the app's test
+is `tools/ui-library-link-test.sh`, whose library with a table of sizes the
+control `/fake/library-add` adds. The client follows the library endpoints of the
 service's mitcad-cloud#89 (the review states, `/community-groups`,
 `/libraries/{ref}/placement`), which `api/openapi.yaml` gets when it is
-next updated from the service.
+next updated from the service. Votes and reports of
+components (mitcad#1962) are `src/tests/library_votes.rs`; the control
+`/fake/library-votes` (`refuse`) refuses votes as the service does, and
+`/fake/libraries` lists the votes and reports.
+A trial version's channel (mitcad#5973, the service's mitcad-cloud#164):
+`src/trials.rs` with `src/tests/trials.rs` (the newest build and its file,
+each refusal as a state, the app's own identity no member, an untested
+build's consent asked once, a channel's name checked before anything is
+sent); the stand-in's scenario `trials` and its controls `/fake/trials-…`
+(`src/fake/world/trials.rs`); `tools/ui-trial-test.sh` updates a trial from
+it. The signed manifest is verified by `core/update`, not here.
+
+MitCad's libraries for Pro and Enterprise subscribers (mitcad#6093, the
+service's mitcad-cloud#172): `src/tests/subscriber_libraries.rs` (listed
+only with `subscriber`, described to everybody; refused as
+`subscription_required` signed out, without a subscription, with one that
+ended and with Pro for an Enterprise library, nothing downloaded;
+Enterprise opens both; a version got before inserted, resized and copied
+after the end, signed out and offline, with nothing asked of the service; a
+design opened without the library; a publication's `subscriber_parts`;
+`subscriber_libraries_shown` beside the groups, mitcad-cloud#177: shown,
+hidden, missing and changed while the application runs); the stand-in's
+scenario `subscriber-libraries` and its controls
+`/fake/library-subscription`, `/fake/library-shown`,
+`/fake/library-access` and `/fake/precision-pins`. `library_info` marks each version with `can_fetch`;
+the account's subscription (`GET /account/subscription`) is asked only when
+the page does not tell.
 
 Dependencies beyond core/vcs's: `mitcad-gltf` (this repository's, for the
 3D view), `mitcad-zip` (this repository's, for the tutorial courses'
@@ -156,3 +194,22 @@ packages), `tungstenite` (MIT OR Apache-2.0,
 default features off: frames only), `ring` (directly, for SHA-256, PKCE
 and random bytes; also Ed25519, the app's key), `base64`, `miniz_oxide`;
 the system keychain is the app's QtKeychain, not a crate here.
+
+Settings sync (mitcad#1959): `src/tests/settings_sync.rs` runs computers
+of one account against the stand-in (a sign-in turns nothing on, two
+computers on one profile and a third apart, a lost race merged by key, an
+organization's locked setting, a switch on the web and back, library
+files, offline), `src/tests/settings_merge.rs` the merge and the values,
+`src/tests/settings_catalogue.rs` the catalogue against the application's
+sources, its names in `app/cloud/SettingNames.cpp` and its settings'
+controls in `app/cloud/SettingLocks.cpp`. `src/settings/defaults.tsv` holds
+what each synced setting is while none is stored (mitcad#6355): a setting
+stored at its default is no change (`settings/values.rs`, `Likeness`), and a
+new synced setting with a default of its own needs a row; a single one with
+neither a row nor a reason in `NO_DEFAULT` of
+`src/tests/settings_catalogue.rs` fails there (mitcad#6438). The stand-in's
+part is `src/fake/world/sync.rs`; `cloud test-server --scenario sync` serves
+it to `tools/ui-settings-sync-test.sh`, `app.ui-windows-settings-sync` and
+`app.ui-macos-settings-sync` (`tools/ui-scripts/settings-sync.mitcad-ui`),
+`--scenario sync-second` to the first two for a computer that takes a
+profile (`settings-sync-second.mitcad-ui`).

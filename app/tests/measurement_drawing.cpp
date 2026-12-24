@@ -915,6 +915,94 @@ int measurementDrawingTests() {
   // No halo: the pixels beside the line are what lay behind.
   CHECK(nearColour(inked.pixelColor(150, 18), QColor(210, 213, 218), 8));
   CHECK(nearColour(inked.pixelColor(50, 18), QColor(30, 32, 36), 8));
+
+  // A note in Dark Gray or Black over the dark view background
+  // (mitcad#6042): the colours hardly show there (under 3:1), so the view
+  // draws a thin outline in the light ink under its leader, arrowhead and
+  // text, with its own colour on top; over a light background, in pictures
+  // (snapshots, prints, renders) and while highlighted it is drawn as
+  // before.
+  const QColor darkView(38, 41, 46);
+  const QColor lightView(250, 250, 252);
+  const QColor darkGray(0x49, 0x50, 0x57);
+  const QColor black(0x21, 0x25, 0x29);
+  CHECK(near(measurementContrast(QColor(Qt::black), QColor(Qt::white)), 21.0, 1e-3));
+  CHECK(measurementContrast(darkGray, darkView) < 3.0 && measurementContrast(black, darkView) < 3.0);
+  CHECK(measurementOutlined(darkGray, darkView) && measurementOutlined(black, darkView));
+  CHECK(!measurementOutlined(darkGray, lightView) && !measurementOutlined(black, lightView));
+  // A bright custom colour, and the light ink itself, read as they are.
+  CHECK(!measurementOutlined(QColor(0x5c, 0x94, 0x0d), darkView));
+  CHECK(!measurementOutlined(measurementOutlineColor(), darkView));
+  CHECK(measurementContrast(measurementOutlineColor(), darkView) >= 3.0);
+  for (const QColor& fixedColour : {darkGray, black}) {
+    MeasurementShape fixedNote = noted;
+    fixedNote.autoColor = false;
+    fixedNote.color = fixedColour;
+    fixedNote.highlighted = false;
+    fixedNote.hovered = false;
+    fixedNote.preview = false;
+    fixedNote.opacity = 1.0;
+    QImage dark(420, 240, QImage::Format_ARGB32);
+    dark.fill(darkView);
+    const MeasurementBackdrop darkBackdrop{dark, 1.0};
+    QImage inView = dark;
+    QImage inPicture = dark;
+    QImage cameraMoved = dark;
+    {
+      QPainter painter(&inView);
+      paintMeasurements(painter, {fixedNote}, darkView, measurementFont(QFont()), 1.0, &darkBackdrop, true);
+    }
+    {
+      QPainter painter(&inPicture);
+      paintMeasurements(painter, {fixedNote}, darkView, measurementFont(QFont()), 1.0, &darkBackdrop);
+    }
+    {
+      // Without a picture of what lies behind: the background tone's.
+      QPainter painter(&cameraMoved);
+      paintMeasurements(painter, {fixedNote}, darkView, measurementFont(QFont()), 1.0, nullptr, true);
+    }
+    CHECK(paintedIn(inView, measurementOutlineColor(), 12));
+    CHECK(paintedIn(cameraMoved, measurementOutlineColor(), 12));
+    // The outline is thin: most of the picture stays the background.
+    int outlined = 0;
+    for (int y = 0; y < inView.height(); ++y) {
+      for (int x = 0; x < inView.width(); ++x) {
+        outlined += nearColour(inView.pixelColor(x, y), measurementOutlineColor(), 12) ? 1 : 0;
+      }
+    }
+    CHECK(outlined > 0 && outlined < inView.width() * inView.height() / 20);
+    // Its own colour on top of the outline, as chosen.
+    CHECK(paintedIn(inView, fixedColour, 6));
+    // A picture (snapshot, print, render) draws the colour as chosen.
+    CHECK(!paintedIn(inPicture, measurementOutlineColor(), 40));
+    CHECK(inPicture != inView);
+    // Over a light background nothing changes.
+    QImage light(420, 240, QImage::Format_ARGB32);
+    light.fill(lightView);
+    const MeasurementBackdrop lightBackdrop{light, 1.0};
+    QImage lightInView = light;
+    QImage lightInPicture = light;
+    {
+      QPainter painter(&lightInView);
+      paintMeasurements(painter, {fixedNote}, lightView, measurementFont(QFont()), 1.0, &lightBackdrop, true);
+    }
+    {
+      QPainter painter(&lightInPicture);
+      paintMeasurements(painter, {fixedNote}, lightView, measurementFont(QFont()), 1.0, &lightBackdrop);
+    }
+    CHECK(lightInView == lightInPicture);
+    CHECK(paintedIn(lightInView, fixedColour, 6));
+    // Highlighted: the selection's colour alone, no outline.
+    MeasurementShape litNote = fixedNote;
+    litNote.highlighted = true;
+    QImage lit = dark;
+    {
+      QPainter painter(&lit);
+      paintMeasurements(painter, {litNote}, darkView, measurementFont(QFont()), 1.0, &darkBackdrop, true);
+    }
+    CHECK(paintedIn(lit, measurementSelectionColor(), 20));
+    CHECK(!paintedIn(lit, measurementOutlineColor(), 40));
+  }
   return failures;
 }
 MITCAD_UNIT_TEST(measurementDrawingTests);

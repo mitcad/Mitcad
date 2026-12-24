@@ -193,3 +193,29 @@ fn a_preview_says_what_ok_will_keep_and_moves_nothing() {
     assert_eq!(parameters(&doc), before);
     assert_eq!(distance(&doc, "F2"), "depth");
 }
+
+#[test]
+fn a_preview_quotes_the_user_s_names_in_what_ok_will_keep() {
+    // mitcad#6159: the panel shows a preview's information as its notices
+    // word it, without names and ids. A parameter the user named `c1` is
+    // no id of a sketch curve: the line quotes the expression as typed.
+    let (mut doc, region) = extruded();
+    command(
+        &mut doc,
+        json!({"cmd": "add_parameter", "name": "c1", "expression": "5 mm"}),
+    );
+    let edit = json!({"cmd": "edit_feature", "uid": "F2", "def": extrude(&region, "depth + c1")});
+    let report: Value = serde_json::from_str(&doc.preview(&edit.to_string()).unwrap()).unwrap();
+    let infos = report["infos"].as_array().unwrap();
+    assert_eq!(infos.len(), 1, "{report}");
+    let line = infos[0].as_str().unwrap();
+    assert!(
+        line.starts_with("depth is now a user parameter (10 mm); Extrude1 distance is d")
+            && line.ends_with(" = depth + c1"),
+        "{line}"
+    );
+    assert_eq!(
+        report["notices"],
+        json!([{"level": "info", "message": line}])
+    );
+}

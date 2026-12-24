@@ -329,6 +329,7 @@ function Test-Programs([string]$Install) {
     if (Test-Path (Join-Path $bin $file)) { Pass "bin\$file" } else { Fail "bin\$file is missing" }
   }
   foreach ($file in 'LICENSE', 'THIRD-PARTY-NOTICES.txt', 'Uninstall.exe', 'licenses\droid-sans\LICENSE.txt',
+                    'licenses\relief-singleline\OFL.txt',
                     'licenses\qtkeychain\COPYING') {
     if (Test-Path (Join-Path $Install $file)) { Pass $file } else { Fail "$file is missing" }
   }
@@ -377,7 +378,7 @@ function Test-Programs([string]$Install) {
   # The pseudo-language is only for tests.
   $languages = @(Get-Content (Join-Path $PSScriptRoot '..\app\translations\languages.txt') |
     ForEach-Object { ($_ -replace '#.*', '').Trim() } | Where-Object { $_ } | ForEach-Object { ($_ -split '\s+')[0] })
-  foreach ($file in @($languages | ForEach-Object { "translations\mitcad_$_.qm" }) + @('translations\qtbase_fi.qm', 'translations\qtbase_it.qm', 'translations\qtbase_ja.qm', 'translations\qtbase_zh_CN.qm', 'translations\qtbase_uk.qm', 'translations\qtbase_pt_BR.qm', 'translations\qtbase_es.qm', 'translations\qtbase_de.qm', 'translations\qtbase_fr.qm', 'translations\qtbase_pl.qm', 'translations\qtbase_hu.qm', 'translations\qtbase_cs.qm', 'translations\qtbase_ko.qm', 'translations\qtbase_pt_PT.qm', 'translations\qtbase_bg.qm', 'translations\qtbase_ro.qm', 'translations\qtbase_hr.qm', 'translations\qtbase_el.qm', 'translations\qtbase_nl.qm', 'translations\qtbase_ga.qm', 'translations\qtbase_lv.qm', 'translations\qtbase_mt.qm', 'translations\qtbase_lt.qm', 'translations\qtbase_sv.qm', 'translations\qtbase_sk.qm', 'translations\qtbase_sl.qm', 'translations\qtbase_da.qm', 'translations\qtbase_et.qm', 'translations\qtbase_tr.qm')) {
+  foreach ($file in @($languages | ForEach-Object { "translations\mitcad_$_.qm" }) + @('translations\qtbase_fi.qm', 'translations\qtbase_it.qm', 'translations\qtbase_ja.qm', 'translations\qtbase_zh_CN.qm', 'translations\qtbase_uk.qm', 'translations\qtbase_pt_BR.qm', 'translations\qtbase_es.qm', 'translations\qtbase_de.qm', 'translations\qtbase_fr.qm', 'translations\qtbase_pl.qm', 'translations\qtbase_hu.qm', 'translations\qtbase_cs.qm', 'translations\qtbase_ko.qm', 'translations\qtbase_pt_PT.qm', 'translations\qtbase_bg.qm', 'translations\qtbase_ro.qm', 'translations\qtbase_hr.qm', 'translations\qtbase_el.qm', 'translations\qtbase_nl.qm', 'translations\qtbase_ga.qm', 'translations\qtbase_lv.qm', 'translations\qtbase_mt.qm', 'translations\qtbase_lt.qm', 'translations\qtbase_sv.qm', 'translations\qtbase_sk.qm', 'translations\qtbase_sl.qm', 'translations\qtbase_da.qm', 'translations\qtbase_et.qm', 'translations\qtbase_tr.qm', 'translations\qtbase_vi.qm')) {
     if (Test-Path (Join-Path $bin $file)) { Pass "bin\$file" } else { Fail "bin\$file is missing" }
   }
   if (Test-Path (Join-Path $bin 'translations\mitcad_xx.qm')) { Fail 'the tests'' pseudo-language is installed' }

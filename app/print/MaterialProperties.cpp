@@ -253,28 +253,36 @@ void MaterialPropertiesBox::rebuild() {
       m_groups.last().second.append(index);
     }
   };
-  // The stress–strain curve (mitcad#3353) after its group's values.
-  m_curve = Curve();
-  const QJsonObject curve = m_units.curves.isEmpty() ? QJsonObject() : m_units.curves.first().toObject();
-  bool curveAdded = curve.isEmpty();
+  // The curves (mitcad#3353, mitcad#6150) after their group's values.
+  m_curves.clear();
+  QList<QJsonObject> waiting;
+  for (const QJsonValue& value : std::as_const(m_units.curves)) {
+    waiting.append(value.toObject());
+  }
+  const auto addCurvesOf = [this, &waiting](const QString& group) {
+    for (qsizetype i = 0; i < waiting.size();) {
+      if (text(waiting[i], "group") == group) {
+        addCurve(waiting.takeAt(i));
+      } else {
+        ++i;
+      }
+    }
+  };
   QString group;
   for (const QJsonValue& value : std::as_const(m_units.properties)) {
     const QJsonObject entry = value.toObject();
     if (text(entry, "group") != group) {
-      if (!curveAdded && group == text(curve, "group")) {
-        addCurve(curve);
-        curveAdded = true;
-      }
+      addCurvesOf(group);
       group = text(entry, "group");
       heading(text(entry, "group_title"));
     }
     addField(entry, false);
   }
-  if (!curveAdded) {
-    if (group != text(curve, "group")) {
-      heading(text(curve, "group_title"));
-    }
-    addCurve(curve);
+  addCurvesOf(group);
+  while (!waiting.isEmpty()) {
+    const QJsonObject curve = waiting.first();
+    heading(text(curve, "group_title"));
+    addCurvesOf(text(curve, "group"));
   }
   if (!m_units.printing.isEmpty()) {
     heading(tr("Printing"));
@@ -289,46 +297,50 @@ void MaterialPropertiesBox::addCurve(const QJsonObject& entry) {
   if (form == nullptr || entry.isEmpty()) {
     return;
   }
-  m_curve.key = text(entry, "key");
-  m_curve.name = text(entry, "name");
-  m_curve.quantity = text(entry, "stress_quantity");
-  m_curve.group = static_cast<int>(m_groups.size()) - 1;
-  m_curve.box = new QWidget;
-  auto* column = new QVBoxLayout(m_curve.box);
+  Curve curve;
+  curve.key = text(entry, "key");
+  curve.name = text(entry, "name");
+  curve.quantity = text(entry, "stress_quantity");
+  curve.group = static_cast<int>(m_groups.size()) - 1;
+  curve.box = new QWidget;
+  auto* column = new QVBoxLayout(curve.box);
   column->setContentsMargins(0, 0, 0, 0);
-  // Strain and true stress, the stress in the design's unit.
-  m_curve.table = new QTableWidget(0, 2);
-  m_curve.table->setObjectName(QStringLiteral("materialProperty_") + m_curve.key);
-  m_curve.table->setAccessibleName(m_curve.name);
+  // Strain and true stress (cycles and stress amplitude), the stress in the
+  // design's unit.
+  curve.table = new QTableWidget(0, 2);
+  curve.table->setObjectName(QStringLiteral("materialProperty_") + curve.key);
+  curve.table->setAccessibleName(curve.name);
   const QString stress = text(entry, "stress_name");
-  const QString symbol = m_units.unit(m_curve.quantity).symbol;
-  m_curve.table->setHorizontalHeaderLabels(
+  const QString symbol = m_units.unit(curve.quantity).symbol;
+  curve.table->setHorizontalHeaderLabels(
       {text(entry, "strain_name"), symbol.isEmpty() ? stress : QStringLiteral("%1 (%2)").arg(stress, symbol)});
-  m_curve.table->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
-  mac::styleListTable(m_curve.table);
-  m_curve.table->setSelectionMode(QAbstractItemView::SingleSelection);
+  curve.table->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
+  mac::styleListTable(curve.table);
+  curve.table->setSelectionMode(QAbstractItemView::SingleSelection);
   // As wide as a field and its unit; a few points high, then it scrolls.
-  m_curve.table->setFixedWidth(236);
-  m_curve.table->setFixedHeight(150);
-  column->addWidget(m_curve.table);
+  curve.table->setFixedWidth(236);
+  curve.table->setFixedHeight(150);
+  column->addWidget(curve.table);
   auto* buttons = new QHBoxLayout;
-  m_curve.add = new QPushButton(tr("Add Point"));
-  m_curve.add->setObjectName(QStringLiteral("materialCurveAdd"));
-  m_curve.add->setToolTip(tr("Add a point after the current one"));
-  m_curve.remove = new QPushButton(tr("Remove Point"));
-  m_curve.remove->setObjectName(QStringLiteral("materialCurveRemove"));
-  m_curve.remove->setToolTip(tr("Remove the current point"));
-  for (QPushButton* button : {m_curve.add, m_curve.remove}) {
+  const QString names = curve.isFirst() ? QString() : QStringLiteral("_") + curve.key;
+  curve.add = new QPushButton(tr("Add Point"));
+  curve.add->setObjectName(QStringLiteral("materialCurveAdd") + names);
+  curve.add->setToolTip(tr("Add a point after the current one"));
+  curve.remove = new QPushButton(tr("Remove Point"));
+  curve.remove->setObjectName(QStringLiteral("materialCurveRemove") + names);
+  curve.remove->setToolTip(tr("Remove the current point"));
+  for (QPushButton* button : {curve.add, curve.remove}) {
     button->setAutoDefault(false);
     buttons->addWidget(button);
   }
   buttons->addStretch(1);
   column->addLayout(buttons);
-  m_curve.label = new QLabel(m_curve.name);
-  form->addRow(m_curve.label, m_curve.box);
-  connect(m_curve.table, &QTableWidget::itemChanged, this, [this] { curveEdited(); });
-  connect(m_curve.add, &QPushButton::clicked, this, [this] {
-    QTableWidget* table = m_curve.table;
+  curve.label = new QLabel(curve.name);
+  form->addRow(curve.label, curve.box);
+  const qsizetype index = m_curves.size();
+  m_curves.append(curve);
+  connect(curve.table, &QTableWidget::itemChanged, this, [this, index] { curveEdited(index); });
+  connect(curve.add, &QPushButton::clicked, this, [table = curve.table] {
     const int row = table->currentRow() >= 0 ? table->currentRow() + 1 : table->rowCount();
     {
       const QSignalBlocker quiet(table);
@@ -340,43 +352,40 @@ void MaterialPropertiesBox::addCurve(const QJsonObject& entry) {
     table->setFocus(Qt::OtherFocusReason);
     table->editItem(table->item(row, 0));
   });
-  connect(m_curve.remove, &QPushButton::clicked, this, [this] {
-    QTableWidget* table = m_curve.table;
+  connect(curve.remove, &QPushButton::clicked, this, [this, index, table = curve.table] {
     const int row = table->currentRow() >= 0 ? table->currentRow() : table->rowCount() - 1;
     if (row >= 0) {
       table->removeRow(row);
-      curveEdited();
+      curveEdited(index);
     }
   });
 }
 
-void MaterialPropertiesBox::fillCurve(const QJsonArray& points) {
-  m_curve.shown = points;
-  m_curve.stale = false;
-  if (m_curve.table == nullptr) {
-    return;
-  }
-  const QSignalBlocker quiet(m_curve.table);
-  m_curve.table->setRowCount(0);
-  const MaterialUnit unit = m_units.unit(m_curve.quantity);
+void MaterialPropertiesBox::fillCurve(Curve& curve, const QJsonArray& points) {
+  curve.shown = points;
+  curve.stale = false;
+  const QSignalBlocker quiet(curve.table);
+  curve.table->setRowCount(0);
+  const MaterialUnit unit = m_units.unit(curve.quantity);
   for (const QJsonValue& value : points) {
     const QJsonArray point = value.toArray();
-    const int row = m_curve.table->rowCount();
-    m_curve.table->insertRow(row);
-    m_curve.table->setItem(row, 0, new QTableWidgetItem(materialValueText(point.at(0).toDouble())));
-    m_curve.table->setItem(row, 1, new QTableWidgetItem(materialValueText(unit.shown(point.at(1).toDouble()))));
+    const int row = curve.table->rowCount();
+    curve.table->insertRow(row);
+    curve.table->setItem(row, 0, new QTableWidgetItem(materialValueText(point.at(0).toDouble())));
+    curve.table->setItem(row, 1, new QTableWidgetItem(materialValueText(unit.shown(point.at(1).toDouble()))));
   }
 }
 
-void MaterialPropertiesBox::curveEdited() {
-  if (m_curve.table == nullptr || !m_editable) {
+void MaterialPropertiesBox::curveEdited(qsizetype index) {
+  if (index < 0 || index >= m_curves.size() || !m_editable) {
     return;
   }
-  const MaterialUnit unit = m_units.unit(m_curve.quantity);
+  Curve& curve = m_curves[index];
+  const MaterialUnit unit = m_units.unit(curve.quantity);
   QJsonArray points;
-  for (int row = 0; row < m_curve.table->rowCount(); ++row) {
-    const QTableWidgetItem* strainItem = m_curve.table->item(row, 0);
-    const QTableWidgetItem* stressItem = m_curve.table->item(row, 1);
+  for (int row = 0; row < curve.table->rowCount(); ++row) {
+    const QTableWidgetItem* strainItem = curve.table->item(row, 0);
+    const QTableWidgetItem* stressItem = curve.table->item(row, 1);
     const QString strainText = strainItem != nullptr ? strainItem->text().trimmed() : QString();
     const QString stressText = stressItem != nullptr ? stressItem->text().trimmed() : QString();
     if (strainText.isEmpty() && stressText.isEmpty()) {
@@ -388,21 +397,22 @@ void MaterialPropertiesBox::curveEdited() {
     const std::optional<double> strain = parsePlainNumber(strainText);
     const std::optional<double> stress = parsePlainNumber(stressText);
     if (!strain || !stress) {
-      setError(tr("Stress–strain curve: use a number for the strain and the true stress of point %1.").arg(row + 1));
+      setError(tr("%1: use a number for both values of point %2.").arg(curve.name).arg(row + 1));
       return;
     }
     points.append(QJsonArray{*strain, unit.model(*stress)});
   }
-  if (points == m_curve.shown) {
+  if (points == curve.shown) {
     return;
   }
   m_error->hide();
-  m_curve.shown = points;
+  curve.shown = points;
+  const QString key = curve.key;
   // The whole curve; an empty one is not given (null takes it away).
-  emit changeRequested({{QStringLiteral("properties"),
-                         QJsonObject{{m_curve.key, points.isEmpty() ? QJsonValue() : QJsonValue(points)}}}},
-                       QStringLiteral("%1 = %2").arg(m_curve.key, points.isEmpty() ? QStringLiteral("not given")
-                                                                                    : materialCurveText(points, unit)));
+  emit changeRequested(
+      {{QStringLiteral("properties"), QJsonObject{{key, points.isEmpty() ? QJsonValue() : QJsonValue(points)}}}},
+      QStringLiteral("%1 = %2").arg(
+          key, points.isEmpty() ? QStringLiteral("not given") : materialCurveText(points, unit)));
 }
 
 void MaterialPropertiesBox::setSearch(const QString& search) {
@@ -423,19 +433,21 @@ void MaterialPropertiesBox::applyVisibility() {
     field.label->setVisible(shown);
     anyShown = anyShown || shown;
   }
-  // The stress–strain curve as a field; its buttons only where it can be
-  // changed.
-  if (m_curve.table != nullptr) {
-    const bool shown = m_search.isEmpty() || m_curve.name.contains(m_search, Qt::CaseInsensitive);
-    m_curve.label->setVisible(shown);
-    m_curve.box->setVisible(shown);
-    m_curve.add->setVisible(m_editable);
-    m_curve.remove->setVisible(m_editable);
+  // A curve as a field; its buttons only where it can be changed.
+  for (const Curve& curve : std::as_const(m_curves)) {
+    const bool shown = m_search.isEmpty() || curve.name.contains(m_search, Qt::CaseInsensitive);
+    curve.label->setVisible(shown);
+    curve.box->setVisible(shown);
+    curve.add->setVisible(m_editable);
+    curve.remove->setVisible(m_editable);
     anyShown = anyShown || shown;
   }
   for (int group = 0; group < m_groups.size(); ++group) {
     const auto& [label, indices] = m_groups[group];
-    bool any = group == m_curve.group && m_curve.label != nullptr && m_curve.label->isVisibleTo(this);
+    bool any = false;
+    for (const Curve& curve : std::as_const(m_curves)) {
+      any = any || (curve.group == group && curve.label->isVisibleTo(this));
+    }
     for (int index : indices) {
       any = any || m_fields[index].label->isVisibleTo(this);
     }
@@ -465,16 +477,16 @@ void MaterialPropertiesBox::setMaterial(const QJsonObject& fields, bool editable
     field.edit->setReadOnly(!editable);
     field.unit->setText(m_units.unit(field.quantity).symbol);
   }
-  // The curve filled again only when the material's differs from what the
+  // A curve filled again only when the material's differs from what the
   // table stands for, so that a point being typed stays (mitcad#3353).
-  if (m_curve.table != nullptr) {
-    const QJsonArray curve = properties.value(m_curve.key).toArray();
-    if (m_curve.stale || curve != m_curve.shown || text(fields, "id") != previousId) {
-      fillCurve(curve);
+  for (Curve& curve : m_curves) {
+    const QJsonArray points = properties.value(curve.key).toArray();
+    if (curve.stale || points != curve.shown || text(fields, "id") != previousId) {
+      fillCurve(curve, points);
     }
-    m_curve.table->setEditTriggers(editable ? QAbstractItemView::DoubleClicked | QAbstractItemView::EditKeyPressed |
-                                                  QAbstractItemView::AnyKeyPressed | QAbstractItemView::SelectedClicked
-                                            : QAbstractItemView::EditTriggers(QAbstractItemView::NoEditTriggers));
+    curve.table->setEditTriggers(editable ? QAbstractItemView::DoubleClicked | QAbstractItemView::EditKeyPressed |
+                                                QAbstractItemView::AnyKeyPressed | QAbstractItemView::SelectedClicked
+                                          : QAbstractItemView::EditTriggers(QAbstractItemView::NoEditTriggers));
   }
   const QString reference = materialReferenceText(fields);
   m_reference->setText(reference.isEmpty() ? QString() : tr("Source: %1").arg(reference));
@@ -529,10 +541,10 @@ QString MaterialPropertiesBox::shownText() const {
     parts << (field.given ? QStringLiteral("%1 %2 %3").arg(field.name, field.shown, symbol).trimmed()
                           : QStringLiteral("%1 not given").arg(field.name));
   }
-  if (m_curve.table != nullptr) {
-    const QString curve = materialCurveText(m_curve.shown, m_units.unit(m_curve.quantity));
-    parts << (curve.isEmpty() ? QStringLiteral("%1 not given").arg(m_curve.name)
-                              : QStringLiteral("%1 %2").arg(m_curve.name, curve));
+  for (const Curve& curve : m_curves) {
+    const QString points = materialCurveText(curve.shown, m_units.unit(curve.quantity));
+    parts << (points.isEmpty() ? QStringLiteral("%1 not given").arg(curve.name)
+                               : QStringLiteral("%1 %2").arg(curve.name, points));
   }
   return parts.join(QStringLiteral(" | "));
 }
@@ -545,12 +557,16 @@ QStringList MaterialPropertiesBox::places(const QString& prefix,
       lines << QStringLiteral("%1 property %2 at %3").arg(prefix, field.key, at(field.edit, field.edit->rect().center()));
     }
   }
-  if (m_curve.table != nullptr && m_curve.table->isVisibleTo(window())) {
+  for (const Curve& curve : m_curves) {
+    if (!curve.table->isVisibleTo(window())) {
+      continue;
+    }
     lines << QStringLiteral("%1 property %2 at %3")
-                 .arg(prefix, m_curve.key, at(m_curve.table, m_curve.table->rect().center()));
-    if (m_curve.add->isVisibleTo(window())) {
-      lines << QStringLiteral("%1 curve add at %2").arg(prefix, at(m_curve.add, m_curve.add->rect().center()));
-      lines << QStringLiteral("%1 curve remove at %2").arg(prefix, at(m_curve.remove, m_curve.remove->rect().center()));
+                 .arg(prefix, curve.key, at(curve.table, curve.table->rect().center()));
+    if (curve.add->isVisibleTo(window())) {
+      const QString named = curve.isFirst() ? QStringLiteral("curve") : curve.key;
+      lines << QStringLiteral("%1 %2 add at %3").arg(prefix, named, at(curve.add, curve.add->rect().center()));
+      lines << QStringLiteral("%1 %2 remove at %3").arg(prefix, named, at(curve.remove, curve.remove->rect().center()));
     }
   }
   return lines;

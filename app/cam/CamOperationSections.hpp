@@ -23,6 +23,7 @@ enum class OpSection {
   Tool,
   FeedsAndSpeeds,
   Depths,
+  VCarve, // a V-Carve's values and Clearance Tools (`vcarve_…`, mitcad#5844)
   Passes,
   Drilling,
   Tabs,

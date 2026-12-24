@@ -129,6 +129,8 @@ void OcctViewer::setCamToolSolid(const cam::ToolSolid& solid, bool seeThrough) {
   if (!solid.empty()) {
     m_camToolSolid = new CamToolSolid(solid, m_backgroundDark, seeThrough);
     m_camToolSolid->SetLocalTransformation(place);
+    // Never cut by Simulate's section (I8).
+    keepUncut(m_camToolSolid);
     m_context->Display(m_camToolSolid, 0, -1, false);
     // With the stock (setCamStock): it hides the tool where the tool is in it.
     m_context->SetZLayer(m_camToolSolid, Graphic3d_ZLayerId_Topmost);

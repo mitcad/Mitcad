@@ -47,6 +47,7 @@
 #include <gp_Pln.hxx>
 
 #include "convert.hpp"
+#include "failed_pairs.hpp"
 #include "mesh_section.hpp"
 
 namespace mitcad::analysis {
@@ -66,6 +67,11 @@ void build_keeping_inputs(BRepAlgoAPI_BooleanOperation& operation, const TopoDS_
   operation.SetNonDestructive(true);
   operation.Build();
 }
+
+// Why a section or a clip is refused whose boolean lost the curve where a
+// plane cuts one of the shape's faces (mitcad#6115): OCCT calls that a
+// warning and goes on, and what it gave could lack faces or be empty.
+constexpr const char* kCrossingLost = "the plane could not be intersected with one of the faces";
 
 gp_Dir direction(const Plane& plane) {
   const gp_Vec normal(plane.normal.x, plane.normal.y, plane.normal.z);
@@ -371,6 +377,9 @@ TopoDS_Shape section_curves(BRepAlgoAPI_Section& curves) {
   // booleans here leave its sub-shapes as they are.
   curves.SetNonDestructive(true);
   curves.Build();
+  if (detail::crossing_lost(curves.GetReport())) {
+    throw Error(std::string("the section could not be computed: ") + kCrossingLost);
+  }
   if (!curves.IsDone() || curves.HasErrors()) {
     throw Error("the section could not be computed");
   }
@@ -436,6 +445,9 @@ Section section_of(const TopoDS_Shape& shape, const Plane& plane, const Strip* s
   // holes included.
   BRepAlgoAPI_Common common;
   build_keeping_inputs(common, disk, solids);
+  if (detail::crossing_lost(common.GetReport())) {
+    throw Error(std::string("the section faces could not be computed: ") + kCrossingLost);
+  }
   if (!common.IsDone() || common.HasErrors()) {
     throw Error("the section faces could not be computed");
   }
@@ -443,6 +455,7 @@ Section section_of(const TopoDS_Shape& shape, const Plane& plane, const Strip* s
   for (TopExp_Explorer it(result.faces, TopAbs_FACE); it.More(); it.Next()) {
     ++result.face_count;
   }
+  result.hole_count = detail::count_holes(result.faces);
   result.area = surface_properties(result.faces).Mass();
   return result;
 }
@@ -536,6 +549,9 @@ TopoDS_Shape cut_at(const TopoDS_Shape& shape, const Bounds& box, const Plane& p
     cut.SetFuzzyValue(fuzzy);
   }
   build_keeping_inputs(cut, shape, removed);
+  if (detail::crossing_lost(cut.GetReport())) {
+    throw Error(kCrossingLost);
+  }
   if (!cut.IsDone() || cut.HasErrors()) {
     throw Error("the boolean failed");
   }

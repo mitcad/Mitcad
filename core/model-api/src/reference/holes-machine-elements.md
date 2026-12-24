@@ -50,7 +50,10 @@ Each feature type, command and query of this topic has one entry here:
     arcs and ellipses, or its points (`setPositionBySketchPoints` in .f3d
     designs); with `"all": true` instead of `points`, a hole on every
     point of the sketch ([A hole's placement
-    sketch](#a-holes-placement-sketch));
+    sketch](#a-holes-placement-sketch)); with `"start": g`, a planar face
+    or a plane, the holes start on it instead of the sketch's plane
+    ([Holes of a sketch started on a face or
+    plane](#holes-of-a-sketch-started-on-a-face-or-plane));
   - `{"type": "plane", "plane": g, "points": [[x, y, z], …]}`: points put
     onto an origin plane, a construction plane or a planar face's plane:
     the holes start on it, also inside a body, and cut the participants
@@ -164,7 +167,7 @@ Each feature type, command and query of this topic has one entry here:
     `a_flat_hole_up_to_a_face_ends_on_it`.
 - `thread` (a tapped hole): `standard` (`iso_metric` default, `unified`,
   `whitworth`, `npt`, `tyre_valve`, `forming_screw`, `trapezoidal`,
-  `iso_taper`, `custom`), `designation`, `class`, `right_handed` (default
+  `iso_taper`, `iso_parallel`, `custom`), `designation`, `class`, `right_handed` (default
   true), `modeled` (ISO metric, Unified, tyre valve, forming screw,
   trapezoidal, custom and NPT only), and `length`, `offset` from where the
   hole's wall starts: the hole's start, or the bottom of its counterbore,
@@ -661,13 +664,16 @@ and a Center Mark take it, and the view draws its automatic centreline.
 - `faces`: cylindrical faces, all internal (hole walls) or all external.
 - `thread`: `standard` (`iso_metric` default, `unified`, `whitworth`,
   `npt`, `tyre_valve`, `forming_screw`, `trapezoidal`, `iso_taper`,
-  `custom`: a size of one's own, see [Custom and multi-start
+  `iso_parallel`, `custom`: a size of one's own, see [Custom and multi-start
   threads](#custom-and-multi-start-threads-modelled-trapezoidal-threads)),
   `designation` (`M10x1.5`, `M10` for the coarse pitch, `1/4-20 UNC`;
   Whitworth `1/4-20 BSW`, `1/4-26 BSF`, the parallel pipe threads
   `G 1/4`; NPT `1/4-18 NPT` (also `1/2 - 14 NPT`); the taper pipe threads
   of ISO 7-1 `R 1/2` on a shaft and `Rc 1/2` in a hole (the other side's
-  fails: "Rc 1/2 is an internal thread; use R 1/2 for a shaft"); the tyre
+  fails: "Rc 1/2 is an internal thread; use R 1/2 for a shaft"); ISO 7-1's
+  parallel internal pipe threads (`iso_parallel`) `Rp 1/2`, in a hole only
+  ([Parallel internal pipe threads Rp](#parallel-internal-pipe-threads-rp));
+  the tyre
   valve threads of ISO 4570 `5V1`, `8V1`, … on the 60-degree profile; the
   forming screw threads of ISO 1478 `ST3.5x1.3`, the `ST` may be left
   out; the trapezoidal threads of ISO 2904 `Tr8x1.5`, a multi-start one by
@@ -698,12 +704,12 @@ and a Center Mark take it, and the view draws its automatic centreline.
 - `modeled`: build the 60° profile on the faces (ISO metric, Unified,
   tyre valve, forming screw, custom, and NPT with `taper`), the
   trapezoidal 30° one (trapezoidal), or the 55° one of the Whitworth
-  threads (BSW, BSF, G) and of ISO 7-1 with `taper` (R, Rc): flanks at
+  threads (BSW, BSF, G) and of ISO 7-1 (Rp; R and Rc with `taper`): flanks at
   27.5° to the radius, half a pitch wide at the pitch diameter, flat
   crests and roots P/6 wide on the size's major and minor diameters (the
   standard's truncation), so that the thread fits standard mating parts;
   with `rounded` (below) the standard's rounded crests and roots instead.
-  A taper pipe thread (NPT, ISO 7-1) is modelled only with `taper`: a
+  A taper pipe thread (NPT, ISO 7-1's R and Rc) is modelled only with `taper`: a
   straight one fails ("an ISO 7-1 thread cannot be modeled straight:
   …"). Otherwise cosmetic: no geometry, listed by the `threads` query (a
   cosmetic thread's end chamfers, below, its undercut and a tapering taper
@@ -2247,7 +2253,8 @@ making its wheel), `gears_crown` and `gears_worm_mesh` (a wheel and the
 worm meshing it, apart for their memory), `gears_lantern`,
 `gears_hypocycloid`, `gears_spiral_bevel`, `gears_worm_throated` and
 `gears_crown_pair`; `tools/cli/tests/gears_link.json`,
-`tools/ui-gear-test.sh`, `tools/ui-windows-gear-test.ps1`.
+`tools/ui-gear-test.sh`, `tools/ui-gear-kinds-test.sh`,
+`tools/ui-windows-gear-test.ps1`.
 
 ### gear
 
@@ -3524,7 +3531,7 @@ name). The operation's other fields: `turn_thread` in
 - **The depth left out:** with `thread`, the form's at the pitch in use:
   0.6134 P outside and 0.5413 P inside on the 60-degree profile (ISO
   metric, Unified, tyre valve, forming screw), 2H/3 = 0.6403 P on the
-  55-degree Whitworth profile (BSW, BSF, G, R, Rc), 0.8 P on NPT, 0.5 P
+  55-degree Whitworth profile (BSW, BSF, G, R, Rc, Rp), 0.8 P on NPT, 0.5 P
   plus ISO 2901's crest clearance on a trapezoidal thread. A threading
   tool's `shape.tip_radius` (optional, a partial-profile insert's tip
   radius; none: a full-profile insert) corrects it by `(r_std - r)(1/sin(a/2) -
@@ -3555,7 +3562,8 @@ name). The operation's other fields: `turn_thread` in
   Tip Radius (or `tip_corrected: true`), so that its program stays as it
   was. `false` given keeps the pitch-only depth on a new operation too.
 - **Refused at Generate, in words:** a size the table does not have ("The
-  thread's size is not in the thread table."), a multi-start thread ("The
+  thread's size is not in the thread table."), an `Rp` thread outside ("Rp
+  1/2 is an internal thread; use R 1/2 for a shaft"), a multi-start thread ("The
   thread has more than one start: Threading cuts single-start threads."),
   the `custom` standard, and a depth left out for a
   partial-profile insert whose angle is not the thread's or on a
@@ -3873,8 +3881,14 @@ Recognize Threads… in the Browser's menu of an imported body.
   or a prism fits none. Faces of one motion that follow each other along
   the axis are one thread (a face split at its seam or per turn too);
   a coaxial cylinder inside the thread's span and radii (a flat crest or
-  root) belongs to it; the bore beyond a thread, a chamfer (a cone) and a
-  cross bore do not.
+  root) belongs to it, and so do the grooves' flat ends where a thread
+  stops inside its bore or on its shaft (planes square to the axis or
+  through it, between the thread's radii); a chamfer (a cone), a cross
+  bore, a bore's floor and a flat cut off the axis do not. The plain bore
+  or shaft beside a thread (a face on the crests' cylinder that runs on
+  past the thread, also by less than a turn, also as one face with the
+  last crest) is no part of it either: the thread's span
+  (`start`, `end`, `length`) is that of its flanks, roots and groove ends.
 - **Measurements** in the axis's frame: the largest and smallest radius,
   the span, the side (the normals point out of the material: towards the
   axis in a hole), the flank angle (the normals' radial over axial part
@@ -3890,7 +3904,10 @@ Recognize Threads… in the Browser's menu of an imported body.
   past the major diameter and its roots from 0.45 P below to 0.15 P past
   the minor one (each with 0.05 mm more). The size whose major diameter
   and pitch are closest is the match when no other one is within a pitch
-  of it; otherwise the thread is ambiguous and its sizes are listed.
+  of it; otherwise the thread is ambiguous and its sizes are listed. A
+  hole's G size is followed by the Rp of the same size, whose profile and
+  diameters are the same: the G stays the match, the Rp can be chosen
+  instead (`standard` `iso_parallel`).
 - **Problems** keep a thread from being converted: less than one full
   turn modelled, not all the way round its axis, tapering, grooves too
   shallow or too deep for its pitch, flanks that could not be measured,
@@ -3899,6 +3916,13 @@ Recognize Threads… in the Browser's menu of an imported body.
   feature (below), which replaces the grooves by the plain face, and a
   cosmetic Thread of the size on that face (`<conversion>:plain`), in
   the body's component at the timeline marker, all in one undo step.
+  The plain face joins a plain stretch of the bore or shaft beside the
+  thread where one runs on past it; the cosmetic Thread then covers the
+  thread's span only: its `length` and `offset` from the
+  face's low end (`location` `low_end`), measured on the face as the
+  conversion left it. An end of the span within a tenth of a pitch (at
+  least 0.05 mm) of the face's end takes the face's end; a thread over
+  the whole face has no `length`.
   When the geometry refuses a conversion, or a picked thread has a
   problem, no certain size or a size that does not fit it, the command is
   refused and nothing changes. The imported base feature stays as it
@@ -3910,12 +3934,19 @@ Tests: `core.model`'s `thread_recognition_tests.rs` (helicoids of the
 basic profile about tilted axes, a face per turn: an M6x1 hole, a
 left-hand M10x1.5 shaft, a flat crest's cylinder taken in, annular
 grooves and plain bores not taken, less than a turn said, UNC and BSW
-alike without a measured flank angle, a pitch no size has); the real
+alike without a measured flank angle, a pitch no size has, a plain
+stretch shorter than a turn beside the thread left out, the grooves'
+flat ends taken in and a floor and a flat not); `thread_conversion.rs`'s
+own test (the cosmetic thread's part of its plain face); the real
 kernel's `core.thread_recognition.*` (`core/tests/test_thread_recognition.cpp`:
 a hub's tapped radial hole into its bore, a shaft's thread and a
 component placed twice, each modelled, exported to STEP and imported:
-recognised, converted, drawn, undone, recomputed and reopened; plain
-bores and annular grooves not taken).
+recognised, converted, drawn, undone, recomputed and reopened, the hub's
+projected and section views drawing the thread once and a view with
+Thread Symbols off keeping it off; plain bores and annular grooves not
+taken; `stretch` and `short_stretch`: a bore tapped over 12 of its 20 mm
+and over 19.4, the thread its own length, the cosmetic thread over its
+span only, one undo step).
 
 ### thread_conversion
 
@@ -3939,9 +3970,94 @@ Replace Face replaces faces with a face of any surface type: the region
 between them and the cylinder, closed by the neighbouring faces continued
 along their surfaces, is added or taken away, so a cross bore, a chamfer
 and every other face beside the grooves stay. The new face is
-`<feature>:plain` (pieces `#k`). It fails, and the body stays as it was,
+`<feature>:plain` (pieces `#k`). Where the thread's crests, or else a
+face of the body beside it (the plain stretch of the bore or shaft),
+lie on a cylinder about the axis within 0.01 mm of that
+diameter, the plain face takes that cylinder exactly and continues them
+without a step. It fails, and the body stays as it was,
 when the new face would not be one cylinder of that diameter about the
 axis, when a face beside the grooves would go, or when the volume would
 change by more than the band between the two diameters holds along the
 span. Its values are measured, not sizes of the user's: none becomes a
 parameter.
+
+## Holes of a sketch started on a face or plane
+
+A hole's `sketch_points` placement takes `start`, the plane its holes
+start on instead of the sketch's: a planar face, an origin plane or a
+construction plane, as any plane reference. So a sketch below several
+bodies places the holes of each, one hole feature per face:
+
+```json
+{"type": "hole", "diameter": 6, "extent": {"type": "distance", "depth": 8},
+ "placement": {"type": "sketch_points", "sketch": "F3", "points": ["p1", "p2"],
+               "start": {"body": "F1.b0", "face": "F1:top"}},
+ "participants": ["F1.b0"]}
+```
+
+- Each point (also with `"all": true`) is carried along the sketch's
+  normal onto the start's plane, continued past a face's edges, and its
+  hole starts there; the hole's depth and its recesses are measured from
+  there. The holes stay linked to the sketch and to the start: a point
+  moved in the sketch moves its hole, a face that moves takes the holes'
+  starts with it.
+- The holes stand square to the start. They go against a face's outward
+  normal, into its body, whichever way the sketch faces. An origin or a
+  construction plane has no material side: from it they go against its
+  normal on the side of the sketch's, the way they go from the sketch's
+  plane. `flip` turns them round.
+- `start` does not choose the bodies cut: `participants` (or `cut_scope`)
+  does, every body the holes reach when left out. The Hole panel puts the
+  picked face's body there.
+- A start that stands square to the sketch fails the hole: `the hole's
+  start stands square to its sketch, so the sketch's points never meet
+  it: pick a face or a plane that lies across the sketch's normal`. A
+  reference that is no plane is refused (`… is not a plane or a planar
+  face`).
+- Without `start` (holes saved before) the holes start on the sketch's
+  plane, and it is not written.
+
+Code: `core/model/src/features/hole.rs` (`HolePlacement::SketchPoints`'s
+`start`, `start_normal`, `carried`). The application's side:
+[app/COMMANDS.md](../../../../app/COMMANDS.md) "Hole From Sketch started
+on a face". Tests:
+`core/model-tests/features-holes/src/hole_start_object_6134_tests.rs`,
+`cli.hole_start_object` (`tools/cli/tests/hole_start_object.json`).
+
+## Parallel internal pipe threads Rp
+
+ISO 7-1 has two internal pipe threads for its one external thread, the
+taper `R`: the taper `Rc` and the parallel `Rp`. The `standard`
+`iso_parallel` is the parallel one, `Rp 1/16` to `Rp 6`, in a `hole`'s
+`thread` and in a [thread](#thread) feature on a hole's wall:
+
+```json
+{"type": "hole", "…": "…",
+ "thread": {"standard": "iso_parallel", "designation": "Rp 1/2", "modeled": true}}
+```
+
+- **Sizes:** the gauge plane's diameters of ISO 7-1, the same as `Rc`'s
+  there, along the whole thread: `Rp 1/2` has the major diameter 20.955,
+  the pitch diameter 19.793 and the minor diameter 18.631 mm at 14 threads
+  per inch, on the 55-degree profile (modelled with flat crests and roots,
+  as `G` and `Rc`). A tapped hole's bore is the minor diameter; `taper` is
+  refused, and there is no tap drill to choose.
+- **Inside only.** On a shaft it fails with the thread to use: "Rp 1/2 is
+  an internal thread; use R 1/2 for a shaft". The `thread_sizes` query
+  gives the standard `"internal_only": true`; the Thread panel does not
+  offer it once a shaft is picked, nor Threading (turning) while its Side
+  is Outside.
+- **Class:** none in the standard; `class` is left out or `Standard`, the
+  panels' label for a standard without classes. A hole callout does not
+  write that label: `Rp 1/2`, and `1/2-14 NPT` or `Rc 1/2` likewise.
+- `Rp` and `G` (ISO 228-1, `whitworth`) have the same basic diameters.
+  `G` threads seal with a gasket or a ring, not on the thread; `Rp` seals
+  on it with a taper `R` screwed in.
+
+Code: `core/model/src/features/thread_table.rs` (`IsoParallel`,
+`check_side`, `NO_CLASS`). Tests:
+`core/model-tests/features-holes/src/parallel_pipe_thread_6297_tests.rs`,
+`a_hole_of_a_parallel_pipe_thread_is_called_out_as_rp` in
+`core/model-tests/drawing-views/src/hole_callout_tests.rs`,
+`cli.parallel_pipe_thread` (`tools/cli/tests/parallel_pipe_thread.json`),
+step 4 of `tools/ui-scripts/thread-size.mitcad-ui`.

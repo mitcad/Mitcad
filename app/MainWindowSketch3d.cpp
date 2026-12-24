@@ -75,8 +75,8 @@ const QString kRootComponent = QStringLiteral("C0");
 // Fillet (mitcad#1548), which run the 3D sketch's own tools, and the
 // constraints and Sketch Dimension that
 // apply to its selection (mitcad#1526: sketch3dEditCommand), and Mirror,
-// Rectangular Pattern and Circular Pattern, which open their 3D panels
-// (mitcad#4707: spatialPatternOf).
+// Rectangular Pattern, Circular Pattern and Move/Copy, which open their 3D
+// panels (mitcad#4707, mitcad#6144: spatialPatternOf).
 // The SKETCH tab's commands that edit a 3D sketch's selection
 // (mitcad#1526: MainWindow::runSketch3dEdit).
 bool editCommand(const QString& id) {
@@ -99,9 +99,9 @@ bool placementKeyCommand(const QString& id) {
          id == QLatin1String(Sketch3dController::kNormalCommand);
 }
 
-// Mirror, Rectangular Pattern and Circular Pattern (mitcad#4707), which
-// open their 3D panels there, and those panels' own ids, by the SKETCH
-// tab's id.
+// Mirror, Rectangular Pattern and Circular Pattern (mitcad#4707) and
+// Move/Copy (mitcad#6144), which open their 3D panels there, and those
+// panels' own ids, by the SKETCH tab's id.
 const char* spatialPatternOf(const QString& id) {
   if (id == QStringLiteral("sketch.mirror")) {
     return kSketch3dMirrorCommand;
@@ -111,6 +111,9 @@ const char* spatialPatternOf(const QString& id) {
   }
   if (id == QStringLiteral("sketch.circular_pattern")) {
     return kSketch3dCircularPatternCommand;
+  }
+  if (id == QStringLiteral("sketch.move")) {
+    return kSketch3dMoveCommand;
   }
   return nullptr;
 }
@@ -122,7 +125,9 @@ bool spatialPatternCommand(const QString& id) {
          // Their Edit Pattern panels (mitcad#5038).
          id == QLatin1String(kSketch3dEditMirrorCommand) ||
          id == QLatin1String(kSketch3dEditRectangularPatternCommand) ||
-         id == QLatin1String(kSketch3dEditCircularPatternCommand);
+         id == QLatin1String(kSketch3dEditCircularPatternCommand) ||
+         // Move/Copy's (mitcad#6144).
+         id == QLatin1String(kSketch3dMoveCommand);
 }
 
 // Cycling the drawing-tool families (mitcad#4711): a family with a variant
@@ -240,7 +245,10 @@ void MainWindow::setUpSketch3d() {
     }
   });
   connect(m_sketch3d, &sketch::Sketch3dController::toolStateChanged, this, [this, shown = QString()]() mutable {
-    // The tool's next step on the hint line, when it changes.
+    // The tool's next step on the hint line, when it changes: the only
+    // place it shows since the 3D Sketch Palette's tool name and hint went
+    // (mitcad#5804). It says itself what Esc does at each step
+    // (mitcad#2721), so it takes no withToolKeys tail.
     const QString hint = m_sketch3d->toolActive() ? m_sketch3d->toolHint() : QString();
     if (hint != shown) {
       shown = hint;

@@ -59,6 +59,7 @@
 #include <cmath>
 #include <cstdio>
 #include <exception>
+#include <set>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -743,6 +744,57 @@ void check_sharp(double wall) {
   CHECK(unmet_corner || closed_opening);
 }
 
+// (mitcad#6070) The body without its narrow parts asked for by two cavities
+// while a CavityMemory lives, as a refused Sharp shell and its question
+// whether Rounded builds the wall ask for it: the second is given the
+// answer of the first, the same body as without a memory. Asked for twice by
+// one cavity, it is worked out twice.
+void test_narrow_parts_kept() {
+  const ShapePtr body = combined_body();
+  if (!body) {
+    return;
+  }
+  const std::vector<std::string> open = removed_faces();
+  std::set<int> removed;
+  for (int f = 0; f < body->face_count(); ++f) {
+    for (const std::string& name : body->face_names(f)) {
+      if (std::find(open.begin(), open.end(), name) != open.end()) {
+        removed.insert(f);
+      }
+    }
+  }
+  CHECK(removed.size() == open.size());
+  const g::detail::NarrowParts afresh = g::detail::without_narrow_parts(*body, removed, 2.0);
+  CHECK(afresh.shape != nullptr);
+  g::detail::CavityMemory memory;
+  const g::detail::NarrowParts first = g::detail::without_narrow_parts(*body, removed, 2.0);
+  CHECK(memory.removals() == 1);
+  CHECK(memory.known_removals() == 0);
+  memory.next_cavity();
+  const g::detail::NarrowParts again = g::detail::without_narrow_parts(*body, removed, 2.0);
+  CHECK(memory.removals() == 1);
+  CHECK(memory.known_removals() == 1);
+  g::detail::CavityMemory one_cavity;
+  g::detail::without_narrow_parts(*body, removed, 2.0);
+  g::detail::without_narrow_parts(*body, removed, 2.0);
+  CHECK(one_cavity.removals() == 2);
+  CHECK(one_cavity.known_removals() == 0);
+  CHECK(!memory.crashed());
+  if (!afresh.shape || !first.shape || !again.shape) {
+    CHECK(false);
+    return;
+  }
+  CHECK(again.shape->occt().IsSame(first.shape->occt()));
+  CHECK(again.removed == first.removed);
+  CHECK(again.parts == first.parts);
+  CHECK(first.shape->face_count() == afresh.shape->face_count());
+  CHECK(first.removed == afresh.removed);
+  CHECK(first.parts == afresh.parts);
+  const double volume = volume_of(afresh.shape->occt());
+  std::printf("without the narrow parts: %.6f mm3, kept %.6f mm3\n", volume, volume_of(again.shape->occt()));
+  CHECK(std::abs(volume_of(again.shape->occt()) - volume) <= 1.0e-9 * volume);
+}
+
 void test_rounded_1() { check_rounded(1.0, true); }
 void test_rounded_2() { check_rounded(2.0, true); }
 void test_rounded_2_without_tangent_chain() { check_rounded(2.0, false); }
@@ -752,8 +804,8 @@ void test_sharp_2() { check_sharp(2.0); }
 } // namespace
 } // namespace test
 
-// One part per ctest: `rounded_1`, `rounded_2`, `sharp_1` or `sharp_2`;
-// none runs them all.
+// One part per ctest: `rounded_1`, `rounded_2`, `sharp_1`, `sharp_2` or
+// `narrow_parts_kept`; none runs them all.
 MITCAD_BUNDLED_TEST_ARGS(shell_combined_sphere_loft_plate) {
   mitcad::geometry::catch_occt_crashes();
   const std::string part = argc > 1 ? argv[1] : "";
@@ -770,8 +822,13 @@ MITCAD_BUNDLED_TEST_ARGS(shell_combined_sphere_loft_plate) {
   if (part.empty() || part == "sharp_2") {
     test::guarded("test_sharp_2", test::test_sharp_2);
   }
-  if (!part.empty() && part != "rounded_1" && part != "rounded_2" && part != "sharp_1" && part != "sharp_2") {
-    std::fprintf(stderr, "unknown part %s (rounded_1, rounded_2, sharp_1 or sharp_2)\n", part.c_str());
+  if (part.empty() || part == "narrow_parts_kept") {
+    test::guarded("test_narrow_parts_kept", test::test_narrow_parts_kept);
+  }
+  if (!part.empty() && part != "rounded_1" && part != "rounded_2" && part != "sharp_1" && part != "sharp_2" &&
+      part != "narrow_parts_kept") {
+    std::fprintf(stderr, "unknown part %s (rounded_1, rounded_2, sharp_1, sharp_2 or narrow_parts_kept)\n",
+                 part.c_str());
     return 2;
   }
   if (test::failures == 0) {

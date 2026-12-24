@@ -210,7 +210,7 @@ LibraryManagerDialog::LibraryManagerDialog(Context context, QWidget* parent)
   m_license = new QComboBox;
   m_license->setObjectName(QStringLiteral("libraryManagerComponentLicense"));
   m_license->addItem(tr("The library's license"), QString());
-  for (const QString& id : acceptedLicenses()) {
+  for (const QString& id : offeredLicenses()) {
     m_license->addItem(id, id);
   }
   m_places = new QListWidget;
@@ -254,7 +254,7 @@ LibraryManagerDialog::LibraryManagerDialog(Context context, QWidget* parent)
   m_libraryDescription->setObjectName(QStringLiteral("libraryManagerLibraryDescription"));
   m_libraryLicense = new QComboBox;
   m_libraryLicense->setObjectName(QStringLiteral("libraryManagerLibraryLicense"));
-  m_libraryLicense->addItems(acceptedLicenses());
+  m_libraryLicense->addItems(offeredLicenses());
   m_homepage = new QLineEdit;
   m_homepage->setObjectName(QStringLiteral("libraryManagerHomepage"));
   m_homepage->setPlaceholderText(tr("https://… (optional)"));

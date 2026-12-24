@@ -32,7 +32,7 @@ expect-dock projectsDock hidden
 
 # 2. Import Settings… of the source profile's file.
 mark
-command tools.preferences.display
+command tools.preferences.appearance
 focus-dialog '^(Preferences|Settings)$'
 button '^Import Settings$' preferencesImportSettings
 focus-dialog '^Choose a Settings File$'

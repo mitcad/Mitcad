@@ -34,6 +34,7 @@
 #include <QWidget>
 #include <QtLogging>
 
+#include "../agent/AgentContent.hpp"
 #include "../framework/Dialogs.hpp"
 #include "../framework/Icons.hpp"
 #include "../framework/TestSync.hpp"
@@ -546,6 +547,9 @@ public:
     m_markupBar->hide();
 
     m_canvas = new MarkupCanvas(this);
+    // The picture and what is drawn on it are the comment's: not for agents
+    // (mitcad#6274).
+    agent::markPrivateFromAgents(m_canvas);
     m_canvas->ink = colors.value(0);
     m_canvas->lineWidth = widthValues.value(1, 4.0);
     layout->addWidget(m_canvas, 1);
@@ -554,7 +558,8 @@ public:
     m_canvas->selectionChanged = [this] { selectionChanged(); };
     m_canvas->askText = [this] {
       bool accepted = false;
-      const QString words = dialogText(this, tr("Text"), tr("Text:"), QString(), &accepted);
+      // Over the picture, so that the dialog is kept from agents as it is.
+      const QString words = dialogText(m_canvas, tr("Text"), tr("Text:"), QString(), &accepted);
       return accepted ? words : QString();
     };
 
@@ -962,9 +967,15 @@ QString commentImageProblem(const QByteArray& bytes, CommentImageFile* image) {
 }
 
 std::optional<CommentImageFile> chooseCommentImage(QWidget* parent) {
+  // What the file dialog and the warnings stand over: a widget never shown,
+  // marked so that they are kept from agents with the image's name
+  // (mitcad#6274).
+  QWidget over(parent);
+  over.hide();
+  agent::markPrivateFromAgents(&over);
   const QString title = QCoreApplication::translate("mitcad::CommentImages", "Attach Image");
   const QString path = dialogOpenFileName(
-      parent, title, QString(), QCoreApplication::translate("mitcad::CommentImages", "PNG and JPEG images (*.png *.jpg *.jpeg)"));
+      &over, title, QString(), QCoreApplication::translate("mitcad::CommentImages", "PNG and JPEG images (*.png *.jpg *.jpeg)"));
   if (path.isEmpty()) {
     return std::nullopt;
   }
@@ -974,7 +985,7 @@ std::optional<CommentImageFile> chooseCommentImage(QWidget* parent) {
     const QString why = QCoreApplication::translate("mitcad::CommentImages", "Could not read %1: %2")
                             .arg(name, file.errorString());
     qDebug().noquote() << QStringLiteral("Comment image refused: %1").arg(why);
-    sheetWarning(parent, title, why);
+    sheetWarning(&over, title, why);
     return std::nullopt;
   }
   // One byte past the limit is enough to tell.
@@ -986,7 +997,7 @@ std::optional<CommentImageFile> chooseCommentImage(QWidget* parent) {
     const QString why =
         QCoreApplication::translate("mitcad::CommentImages", "Could not attach %1: %2.").arg(name, problem);
     qDebug().noquote() << QStringLiteral("Comment image refused: %1").arg(why);
-    sheetWarning(parent, title, why);
+    sheetWarning(&over, title, why);
     return std::nullopt;
   }
   qDebug().noquote() << QStringLiteral("Comment image chosen: %1, %2 x %3").arg(name).arg(image.width).arg(image.height);
@@ -1006,13 +1017,17 @@ std::optional<CommentImageFile> captureAndAnnotate(QWidget* parent, QWidget* vie
 }
 
 bool showCommentImage(QWidget* parent, const QByteArray& bytes, const QString& title, const QString& name,
-                      bool offerRemove) {
+                      bool offerRemove, const QString& agentTitle) {
   const QImage image = QImage::fromData(bytes);
   QDialog dialog(parent);
   dialog.setWindowTitle(title);
   dialog.setObjectName(QStringLiteral("commentImageViewer"));
+  agent::setTitleForAgents(&dialog, agentTitle);
   auto* layout = new QVBoxLayout(&dialog);
   auto* view = new ImageView(&dialog);
+  // Blank in an agent's picture (mitcad#6100): it reads an approved image
+  // with the comment_attachment query.
+  agent::markPrivateFromAgents(view);
   layout->addWidget(view, 1);
   auto* buttons = new QHBoxLayout;
   const auto add = [&](const QString& text, const QString& objectName, const QString& tip) {
@@ -1047,16 +1062,20 @@ bool showCommentImage(QWidget* parent, const QByteArray& bytes, const QString& t
   QObject::connect(zoomIn, &QPushButton::clicked, view, [view] { view->zoomBy(1.25); });
   QObject::connect(zoomOut, &QPushButton::clicked, view, [view] { view->zoomBy(0.8); });
   QObject::connect(close, &QPushButton::clicked, &dialog, &QDialog::accept);
-  QObject::connect(save, &QPushButton::clicked, &dialog, [&dialog, bytes, name] {
+  QObject::connect(save, &QPushButton::clicked, &dialog, [view, bytes, name] {
     const bool jpeg = isJpeg(bytes);
-    const QString path = dialogSaveFileName(&dialog, QCoreApplication::translate("mitcad::CommentImages", "Save Image As"), name,
+    // Over the image, so that the dialog with the name typed is kept from
+    // agents too (mitcad#6274).
+    const QString path = dialogSaveFileName(view, QCoreApplication::translate("mitcad::CommentImages", "Save Image As"), name,
                                             jpeg ? QCoreApplication::translate("mitcad::CommentImages", "JPEG image (*.jpg *.jpeg)") : QCoreApplication::translate("mitcad::CommentImages", "PNG image (*.png)"));
     if (path.isEmpty()) {
       return;
     }
     QFile file(path);
     if (!file.open(QIODevice::WriteOnly) || file.write(bytes) != bytes.size()) {
-      sheetCritical(&dialog, QCoreApplication::translate("mitcad::CommentImages", "Save Image As"),
+      // Over the image, which is kept from agents: so is this message, with
+      // the file's name (mitcad#6272).
+      sheetCritical(view, QCoreApplication::translate("mitcad::CommentImages", "Save Image As"),
                     QCoreApplication::translate("mitcad::CommentImages", "Could not write %1: %2.")
                         .arg(QFileInfo(path).fileName(), file.errorString()));
       return;

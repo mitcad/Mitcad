@@ -1,6 +1,6 @@
 # mitcad-xt: the XT reader
 
-`core/xt` reads XT data in its neutral binary form, the boundary
+`core/xt` reads XT data in its neutral binary form (and in the text form of `.x_t` files, mitcad#5979: see the last section), the boundary
 representation `.sldprt` and `.sldasm` files embed (mitcad#2929), and
 converts its bodies to the neutral B-rep model of `mitcad_asm::brep`
 (millimetres), which the imports build with OCCT
@@ -9,10 +9,11 @@ converts its bodies to the neutral B-rep model of `mitcad_asm::brep`
 | Module | Contents |
 |---|---|
 | `schema` | Field types; the base schema (`SCH_13006`) of the node types. |
-| `read` | The header, the embedded schema differences, the nodes; fields by name (`NodeRef`). |
+| `read` | The header, the embedded schema differences, the nodes, in neutral binary or the text form; fields by name (`NodeRef`). |
+| `assembly` | An assembly transmit's parts and instances with their placements; the names the file gives its nodes. |
 | `geom` | NURBS data (clamped to OCCT's form), and the evaluation of curves and surfaces in the file's parameters. |
 | `convert` | Bodies to the neutral model, with their and their faces' colours and the box of their own geometry. |
-| `write`, `testdata` | A writer, and small bodies (a cube, a cylinder) for tests here and in `core/sldprt`. |
+| `write`, `testdata` | A writer (both forms), and small bodies (a cube, a cylinder, an assembly of a cube) for tests here, in `core/sldprt` and in the XT import. |
 
 The format knowledge comes from the published XT format reference: the
 layout of neutral binary data (big-endian; pointers and counts as one
@@ -57,8 +58,8 @@ schema with every node type equal to the base's.
 
 Versions checked on real transmits are 13, 16.01.267, and 24 to 35
 (`schema::version_checked`). When a transmit of another version does not
-read, the `.sldprt` import's warning names its modeller version ("the
-stored body could not be read: XT data of modeller version N, which this
+read, the `.sldprt` import's warning names its modeler version ("the
+stored body could not be read: XT data of modeler version N, which this
 import does not read") instead of calling the data damaged.
 
 Two fields of the same size in the wrong order read to the end all the
@@ -107,8 +108,11 @@ are read.
   gives the edges of a face on a B-spline, Bezier, extruded or offset
   surface their curves on it itself before healing (mitcad#4954,
   `walk_face_curves` in `geometry/src/brep_import.cpp`): it walks each
-  loop edge after edge, one search per loop and then each point from its
-  neighbour, and keeps the curve through the points where it stays within
+  loop edge after edge, one search per loop (from the surface's nearest
+  poles, the whole surface only where that finds no point) and then each
+  point near its neighbour (OCCT port patch 6072, mitcad#6072: along a knot
+  line of a surface whose knots have the degree's multiplicity every point
+  took a search of the whole surface), and keeps the curve through the points where it stays within
   the build's tolerance of their curve on the surface; faces on closed,
   periodic or singular surfaces (spun ones among them) and edges the walk
   cannot follow are still healing's. A tolerant edge's SP-curve
@@ -324,7 +328,9 @@ are read.
   ellipses, leave their largest gap elsewhere than across the spine's
   seam, the arc across the seam, which the vertices' extent alone gave
   the other way round: a fillet over half an elliptic boss's rim was
-  built over the other half, mitcad#2929). The
+  built over the other half, mitcad#2929; a face whose edges have no
+  vertices, a fillet round a whole ellipse, the whole turn, where its
+  extent was unknown before, mitcad#2930). The
   walked surface's normal is the file's when the spine runs forwards
   (shown by the import lab: bodies with blends of both senses valid so,
   none the other way). An open spine is walked a little past the face's
@@ -362,7 +368,9 @@ are read.
   contact reached a basis's edge) goes to the builder continued
   by half its ranges as the file continues it, as an exact NURBS (one
   more span at each end, joined at a knot of multiplicity the degree;
-  the corners the tangent planes): the cross-sections through a blend
+  the corners the tangent planes; a rational surface by its poles times
+  their weights, so far only that no weight falls below half its
+  border's, mitcad#2930): the cross-sections through a blend
   face's end vertices, where another face cuts the blend obliquely, touch
   the supports past their ranges (by up to 0.1 mm along the spine in the
   lab), and the walk stops where a support ends. A
@@ -452,3 +460,66 @@ reads and a short search among its parent's children. The `.sldprt` reading-time
 tests print their parts' profiles into the checks' logs
 ([core/sldprt/README.md](../sldprt/README.md)); the module's own tests
 count calls per call path and own times inside their parents.
+
+## XT files: the text form, `.x_b` and assemblies (mitcad#5979)
+
+`XtFile::read` reads an XT file of either form; `XtFile::parse` stays the
+neutral binary data the `.sldprt` files embed. A file may begin with the
+block of `**`-lines an application writes (`**ABCDEF…`, `**PART1;…` to
+`**PART3;`, and the line `**END_OF_HEADER***…`); the reader passes over it
+to the data, which begins with `T` (the text form) or `PS\0\0` (neutral
+binary). The bare binary form (`B`) and the typed one (`PS\0\x01`) are
+machine-dependent: refused, "not neutral binary XT data (a
+machine-dependent binary form)".
+
+Both forms share one node reading (the `Nodes` trait on each form's
+primitives, `Input`): the schema differences, the nodes and their fields
+are the same in both, only how a value is written differs. The text form,
+from the format reference and checked against the tokens of real files
+of versions 14 and 18:
+
+- The header: `T`, then each string as its length, a space and its
+  characters with no space after them (`T51 : TRANSMIT FILE created by
+  modeller version 140027923 SCH_1400279_14000_13006185 0 `: the
+  modeller's text, the schema's name, the number of node types, the user
+  field size).
+- Every number is followed by one space; a character field is the
+  character and a logical `T` or `F`, neither followed by one (a region's
+  `S` stands against the next node's type). Doubles are written shortest
+  (`1e3`, `.025`, `-.2`, `762e-6`).
+- An unset number is `?`, and so is an unset vector, interval or box as a
+  whole; no space follows it.
+- Pointers and counts (`n_elts` too) are their values: neutral binary adds
+  one to them.
+- Strings (the header's, field descriptions' short strings, character
+  arrays) are their length, a space where a number gives it, and their
+  characters; `\0`, `\n`, `\r` and `\\` escape those characters and `\9`
+  stands for nine spaces (the format's space compression). A character
+  array's length is the node's, the characters it stands for.
+- The data is cut into records of about 80 characters, inside a number
+  too; line breaks of either kind are not significant and the reader
+  leaves them out. Spaces before a number are passed over (the writer
+  moves a separator that would end a record to the next one).
+
+`assembly::structure` reads a transmit whose root is an ASSEMBLY: its
+instances from `sub_instance` along `next_in_part`, each placing its
+`part` (a BODY or an ASSEMBLY, each part once however often it is
+placed) by its TRANSFORM. The format reference gives a transform's action
+as `x' = (rotation_matrix . x + translation_vector) * scale`, the matrix
+row by row: `Instance::rows` is that placement in column form (rows of
+`[m0, m1, m2, t]`, model units). A perspective transform or a zero scale
+is an issue in words; an assembly holding itself is not followed; nesting
+stops at 64 levels. `assembly::name_of` gives a node's name attribute
+(`SDL/TYSA_NAME`, characters or Unicode characters). Not checked on a
+real assembly file (none was at hand): the matrix's order, which the
+reference's formula gives.
+
+The test writer writes both forms (`Writer::text_part`,
+`Writer::finish_file` with the block of `**`-lines and, for the text, the
+records); `testdata::cube_file`, `cylinder_file`, `assembly_file` and
+`foreign_face_cube_file` are the XT import's test files. Tests
+(`file_tests.rs`): the cube and the cylinder in both forms read to the
+same nodes as the embedded data; the text form's tokens (a LIST's schema
+differences with inserted fields, `?`, characters against numbers,
+records cut in a number); machine-dependent data refused; the assembly's
+structure, transforms and names; a face on foreign geometry an issue.

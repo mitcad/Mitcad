@@ -55,6 +55,35 @@ std::string worded_failure(const std::string& kernel, const std::string& where);
 // For tests and traces.
 int corner_type_tries();
 
+// How many fillets of this thread were refused right after the geometry
+// kernel's own tries, none of the ways round a failure tried, because the
+// rounding folds over itself at a bend inside a free-form wall
+// (mitcad#6054). For tests.
+int fold_refusals();
+
+// The rounding builds of the geometry kernel this thread's fillets have made
+// so far, and those they left out because the same build had failed before in
+// the same fillet (mitcad#6069). For tests.
+struct RoundingBuilds {
+  int made = 0;
+  int left_out = 0;
+};
+RoundingBuilds rounding_builds();
+
+// While one lives on this thread, a fillet makes every build of the kernel
+// again, also one that failed before in it: only for the tests that a build
+// left out changes neither the result nor the error (mitcad#6179).
+class FailedBuildsMadeAgainScope {
+public:
+  FailedBuildsMadeAgainScope();
+  ~FailedBuildsMadeAgainScope();
+  FailedBuildsMadeAgainScope(const FailedBuildsMadeAgainScope&) = delete;
+  FailedBuildsMadeAgainScope& operator=(const FailedBuildsMadeAgainScope&) = delete;
+
+private:
+  bool m_previous;
+};
+
 // While it lives, the "dressup-trace:" lines of the steps of the fillets
 // and chamfers this thread builds (dressup.cpp's: chamfer_trace,
 // fillet_trace and the tries round a failure; node_dressup.cpp's tube node
@@ -78,15 +107,21 @@ private:
 };
 
 // A fillet's `result` of the sets on `given` that does not close cleanly
-// (mitcad#5622): not as many closed solids as the body, a vertex's or an
-// edge's tolerance grown over the body's by more than a share of the
-// fillet's size, or an edge's curve ending off its vertex. Throws the
-// fillet's failure in words (std::runtime_error, "fillet failed; " and the
-// placed error: where two roundings reach across a face too narrow for
-// them, that and the largest radius that fits both; else that the rounding
-// cannot be built cleanly), the selected edges near what is wrong its
-// places, no name in the words; returns otherwise. The fillet checks its
-// result with it after refuse_fillet_edges_left_sharp; for its tests too.
-void refuse_unclean_fillet_result(const Shape& given, const std::vector<FilletSet>& sets, const Shape& result);
+// (mitcad#5622, mitcad#5974): left open where the body is closed, an
+// edge's curve ending off its vertex by more than a share of the fillet's
+// smallest radius (under any ride, across a narrow face or not), or, on
+// the middle line across a face too narrow for two of its roundings, a
+// vertex's or an edge's tolerance grown over the body's by more than a
+// share of the fillet's size. Throws the fillet's failure in words
+// (std::runtime_error, "fillet failed; " and the placed error: where two
+// roundings reach across a face too narrow for them, that and the largest
+// radius that fits both; else that the rounding cannot be built cleanly),
+// the selected edges near what is wrong its places, no name in the words.
+// Returns empty otherwise, or, inside an ImporterFilletScope where the
+// result is not left open, what was found in words for its infos (the
+// result kept). The fillet checks its result with it after
+// refuse_fillet_edges_left_sharp; for its tests too.
+std::string refuse_unclean_fillet_result(const Shape& given, const std::vector<FilletSet>& sets,
+                                         const Shape& result);
 
 } // namespace mitcad::geometry::detail

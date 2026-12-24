@@ -104,10 +104,20 @@
 # The Windows test is tools/ui-windows-sketch3d-test.ps1, the macOS one
 # tools/ui-macos-sketch3d-test.sh (tools/ui-scripts/sketch3d.mitcad-ui).
 #
+# Two tests of one script (mitcad#6062, a bundle check's 100 s limit): this
+# one makes everything up to Helix and Extrude after the conversion;
+# tools/ui-sketch3d-more-test.sh (UI_SKETCH3D_PART=more, run twice a day,
+# tools/test-categories.tsv) makes Fillet, the plane-bound tools and Rib.
+#
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-sketch3d-test.sh [screenshot.png]
 
 source "$(dirname "$0")/ui-test-lib.sh"
+UI_SKETCH3D_PART=${UI_SKETCH3D_PART:-main}
+# No multisampling (mitcad#6062, as mitcad#5989): the test reads logged
+# places and states, never the view's pixels, and four samples on the
+# software renderer make every frame, and with it every step's sync, dearer.
+export MITCAD_VIEWPORT_AA=off
 
 SHOT=${1:-}
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
@@ -203,8 +213,12 @@ ui_start_display
 # through the command search, which S opens).
 mkdir -p "$UI_CONFIG/Mitcad"
 printf '[shortcuts]\nsketch.arc_center=F8\nsketch.arc_tangent=F12\nsketch.fillet=F7\n' >> "$UI_CONFIG/Mitcad/Mitcad.conf"
+# Smooth view transitions off: a fit moves the camera at once, not in a
+# glide of frames drawn in software (mitcad#6062).
+printf '\n[view]\nanimate=false\n' >> "$UI_CONFIG/Mitcad/Mitcad.conf"
 ui_start_app --open "$FILE"
 ui_step "fit (F6)"                       ui_key F6
+if [ "$UI_SKETCH3D_PART" = main ]; then
 ui_expect_log "Browser Root/Sketches/3DSketch1 at" "the Browser lists the 3D sketch under Sketches"
 ui_expect_log "Browser sketch DOF: " "the Browser knows the sketches' freedoms"
 grep -F "Browser sketch DOF: " "$UI_LOG" | tail -1 | grep -qE "3DSketch1 [0-9]+" ||
@@ -713,6 +727,13 @@ ui_step "cancel (Esc)"                   ui_key Escape
 ui_expect_new "Command Extrude cancelled" "nothing added"
 ui_crashed && ui_fail "the application ended after Extrude"
 echo "ok   the application keeps running"
+fi
+
+if [ "$UI_SKETCH3D_PART" = more ]; then
+ui_expect_log "Timeline 3DSketch1 at" "3DSketch1 in the timeline"
+ui_mark
+ui_step "the Home view"                  ui_click_logged "View home"
+ui_expect_new "View home" "seen from the Home view"
 
 echo "--- Fillet (mitcad#1548): the triangle's corners, a dragged radius and a typed one"
 ui_double_click_expect "Timeline 3DSketch1" "Editing 3D sketch F2 (3DSketch1)" "3DSketch1 is edited for the fillets"
@@ -1011,6 +1032,7 @@ echo "ok   the 3D Sketch box no longer waits for a tool (mitcad#1592)"
 ui_mark
 ui_step "finish (Ctrl+Enter)"            ui_key ctrl+Return
 ui_expect_new "Sketch finished" "finished"
+fi
 grep -q "Recompute failed" "$UI_LOG" && ui_fail "a recompute failed"
 
 ui_crashed && ui_fail "the application crashed"

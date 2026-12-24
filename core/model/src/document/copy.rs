@@ -226,8 +226,12 @@ impl DocState {
                 && s.part_number == wanted.part_number
                 && s.supplier_url == wanted.supplier_url
         });
-        if let Some(same) = same {
-            return same.id;
+        if let Some(same) = same.map(|s| s.id) {
+            // The rows' standards and articles, when that one was saved
+            // without them (mitcad#6281, mitcad#6298).
+            wanted.id = same;
+            self.library_sources.keep(&wanted);
+            return same;
         }
         let mut added = wanted;
         added.id = self.library_sources.next_id();
@@ -646,7 +650,7 @@ impl DocState {
                         .filter_map(|c| source.component_materials.get(c).cloned()),
                 )
                 .collect();
-            self.copy_materials(source, &needed)
+            self.copy_materials(source, &needed, into.is_root())
         };
         for c in &inside {
             if let Some(id) = source.component_materials.get(c) {
@@ -725,6 +729,10 @@ impl DocState {
                 attributes.print_bed_face = attributes
                     .print_bed_face
                     .map(|face| remap_reference(&face, &text));
+                // The faces of its print appearance (mitcad#6169).
+                attributes.print_appearance = attributes
+                    .print_appearance
+                    .map(|print| print.renamed(|face| Some(remap_reference(face, &text))));
                 Some((BodyUid::new(*feature, body.index), attributes))
             })
             .collect();
@@ -768,6 +776,8 @@ impl DocState {
             ComponentCopy {
                 occurrences,
                 features: uids,
+                parameters: params.ids,
+                results: super::CopiedResults::default(),
             },
         ))
     }
@@ -1165,8 +1175,13 @@ impl CopyReferences<'_> {
         component: ComponentUid,
     ) -> Result<crate::features::extrude_scope::CutScope, ModelError> {
         use crate::features::extrude_scope::{
-            BodyTarget, ComponentTarget, MachinedFrame, TargetScope,
+            BodyTarget, ComponentTarget, MachinedFrame, TargetScope, place_gone,
         };
+        // An exclusion of an occurrence the source does not have leaves
+        // nothing alone there, so the copy goes without it (mitcad#6250).
+        let mut kept = original.clone();
+        kept.drop_exclusions_at(&|path| place_gone(self.source, path));
+        let original = &kept;
         let target = |t: &ComponentTarget| -> Result<ComponentTarget, ModelError> {
             match self.path(&t.occurrence) {
                 Some(path) => Ok(ComponentTarget {
@@ -2087,13 +2102,7 @@ impl TopologyCopy<'_> {
 
     fn curve(&self, curve: &CurveId) -> CurveId {
         match curve {
-            CurveId::FaceEdge(boundary) => CurveId::FaceEdge(Box::new(match &**boundary {
-                FaceBoundaryRef::Named(edge) => FaceBoundaryRef::Named(self.edge(edge)),
-                FaceBoundaryRef::Profile { face, segment } => FaceBoundaryRef::Profile {
-                    face: Box::new(self.face(face)),
-                    segment: Box::new(self.segment(segment)),
-                },
-            })),
+            CurveId::FaceEdge(boundary) => CurveId::FaceEdge(Box::new(self.boundary(boundary))),
             // Another sketch's curve in a profile of several sketches'
             // (mitcad#3212): that sketch's copy.
             CurveId::SketchCurve { sketch, curve } => CurveId::SketchCurve {
@@ -2102,6 +2111,16 @@ impl TopologyCopy<'_> {
             },
             // Curve and glyph ids are local to their copied sketch.
             _ => curve.clone(),
+        }
+    }
+
+    fn boundary(&self, boundary: &FaceBoundaryRef) -> FaceBoundaryRef {
+        match boundary {
+            FaceBoundaryRef::Named(edge) => FaceBoundaryRef::Named(self.edge(edge)),
+            FaceBoundaryRef::Profile { face, segment } => FaceBoundaryRef::Profile {
+                face: Box::new(self.face(face)),
+                segment: Box::new(self.segment(segment)),
+            },
         }
     }
 
@@ -2163,6 +2182,84 @@ impl TopologyCopy<'_> {
             TopoName::Edge(edge) => TopoName::Edge(self.edge(edge)),
             TopoName::Vertex(vertex) => TopoName::Vertex(self.vertex(vertex)),
         }
+    }
+}
+
+/// The names in a feature's result under the uids of its copy
+/// (mitcad#6081, `recompute/copied.rs`), mapped as [`copy_def`] maps those
+/// in its definition.
+pub(crate) struct CopyNames {
+    uids: HashMap<String, String>,
+}
+
+impl CopyNames {
+    pub(crate) fn new(uids: &BTreeMap<FeatureUid, FeatureUid>) -> Self {
+        Self {
+            uids: uids
+                .iter()
+                .map(|(a, b)| (a.to_string(), b.to_string()))
+                .collect(),
+        }
+    }
+
+    fn topology(&self) -> TopologyCopy<'_> {
+        TopologyCopy { uids: &self.uids }
+    }
+
+    /// A name a shape carries: a face's, a free curve's own (`C{…}`) or an
+    /// open edge's (`O{…}`). None for a name the model does not write as
+    /// the kernel does.
+    pub(crate) fn carried(&self, name: &str) -> Option<String> {
+        let mapped = self.topology();
+        let face = |text: &str| -> Option<String> {
+            let parsed: FaceName = text.parse().ok()?;
+            (parsed.to_string() == text).then(|| mapped.face(&parsed).to_string())
+        };
+        if let Some(curve) = name.strip_prefix("C{").and_then(|n| n.strip_suffix('}')) {
+            return Some(format!("C{{{}}}", face(curve)?));
+        }
+        if name.starts_with("O{") {
+            let parsed: FaceBoundaryRef = name.parse().ok()?;
+            return (parsed.to_string() == name).then(|| mapped.boundary(&parsed).to_string());
+        }
+        face(name)
+    }
+
+    pub(crate) fn edge(&self, edge: &EdgeName) -> EdgeName {
+        self.topology().edge(edge)
+    }
+
+    /// The feature ids in a message.
+    pub(crate) fn text(&self, text: &str) -> String {
+        remap_text(text, &self.uids)
+    }
+
+    pub(crate) fn place(&self, place: &crate::notice::NoticePlace) -> crate::notice::NoticePlace {
+        use crate::notice::NoticePlace;
+        let mut copied = place.clone();
+        match &mut copied {
+            NoticePlace::Face { body, name }
+            | NoticePlace::Edge { body, name }
+            | NoticePlace::Vertex { body, name } => {
+                if let Some(body) = body {
+                    *body = remap_reference(body, &self.uids);
+                }
+                *name = remap_reference(name, &self.uids);
+            }
+            _ => {}
+        }
+        copied
+    }
+
+    /// A part of a result with the references in its JSON form mapped (not
+    /// for one with a reference in a [`TEXT_FIELDS`] field).
+    pub(crate) fn json<T: serde::Serialize + serde::de::DeserializeOwned>(
+        &self,
+        part: &T,
+    ) -> Result<T, String> {
+        let mut value = serde_json::to_value(part).map_err(|e| e.to_string())?;
+        remap_value(&mut value, &self.uids);
+        serde_json::from_value(value).map_err(|e| e.to_string())
     }
 }
 

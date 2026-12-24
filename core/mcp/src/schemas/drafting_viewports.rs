@@ -16,6 +16,18 @@ pub(super) fn spec(name: &str) -> Option<Value> {
     let corners = |text: &str| json!({"type": "array", "items": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2}, "minItems": 2, "maxItems": 2, "description": text});
     let point = |text: &str| json!({"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2, "description": text});
     let scale = |text: &str| json!({"type": "number", "exclusiveMinimum": 0, "description": text});
+    let anchor = |text: &str| {
+        json!({
+            "type": "object",
+            "description": text,
+            "properties": {
+                "model": point("The point of the model space, in the drawing's unit"),
+                "at": point("Where it goes on the sheet, millimetres")
+            },
+            "required": ["model", "at"],
+            "additionalProperties": false
+        })
+    };
     let spec = match name {
         "drafting_add_viewport" => json!({
             "description": "Puts a window of a drawing's 2D model space on a sheet as a model space viewport (mitcad#5584), one undo step (Add Model Space View): the window at a scale (sheet millimetres per model millimetre, 0.1 is 1:10) with its frame's middle at place (the sheet's middle when left out), or fitted into a frame on the sheet (fit: the largest scale at which it fits, in the frame's middle); give scale or fit. Its frame is a paper space VIEWPORT on layer (the current layer when left out), written to DXF and DWG as a file's own viewport. Result: drawing, sheet, view, handle (the frame's VIEWPORT), window, scale, place, frame (two corners, sheet millimetres), locked.",
@@ -26,7 +38,8 @@ pub(super) fn spec(name: &str) -> Option<Value> {
                 "place": point("The frame's middle on the sheet, millimetres, with scale; the sheet's middle when left out"),
                 "scale": scale("Sheet millimetres per model millimetre: 0.1 is 1:10, 2 is 2:1"),
                 "fit": corners("Instead of scale: two opposite corners of a frame on the sheet, millimetres, into which the window is fitted"),
-                "layer": {"type": "string", "description": "The paper space layer of its frame, by name (any case) or handle"}
+                "layer": {"type": "string", "description": "The paper space layer of its frame, by name (any case) or handle"},
+                "anchor": anchor("Instead of place (mitcad#5816): the view placed so that a point of the model space lies on a sheet point, at the scale given or fitted")
             },
             "required": ["drawing", "sheet", "window"],
             "examples": [
@@ -46,7 +59,8 @@ pub(super) fn spec(name: &str) -> Option<Value> {
                 "frame": corners("A new frame on the sheet (two opposite corners, millimetres)"),
                 "pan": point("Moves the window by these model units"),
                 "zoom": scale("Zooms about the window's middle by this factor: 2 shows half the window twice as large"),
-                "show_frame": {"type": "boolean", "description": "Show Frame: false hides the frame's outline on the sheet and in prints and files, true shows it again"}
+                "show_frame": {"type": "boolean", "description": "Show Frame: false hides the frame's outline on the sheet and in prints and files, true shows it again"},
+                "anchor": anchor("Instead of place or frame (mitcad#5816): the view moved, after the other changes, so that a point of the model space lies on a sheet point")
             },
             "required": ["drawing", "view"],
             "examples": [

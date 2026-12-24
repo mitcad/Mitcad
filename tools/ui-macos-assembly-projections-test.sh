@@ -47,7 +47,7 @@ run() {
     ui_fail "mitcad-cli: the holder ($name)"
     return
   }
-  MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=100 MITCAD_TEST_INPUT=$here/ui-scripts/assembly-projections.mitcad-ui \
+  MITCAD_TEST_WORK=$work MITCAD_TEST_INPUT=$here/ui-scripts/assembly-projections.mitcad-ui \
     MITCAD_TEST_RUN=$1 \
     ui_run_app "assembly-projections-$1" --ui=qt --no-recovery --no-mcp --no-native-dialogs --chrome="$1" \
     --open "$work/holder.mitcad"

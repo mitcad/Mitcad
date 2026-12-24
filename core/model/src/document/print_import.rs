@@ -108,6 +108,72 @@ impl<K: Kernel> Document<K> {
         dialect: Dialect,
         printer: Option<&crate::document::EffectivePrint>,
     ) -> Option<usize> {
+        let (names, model) = Self::printer_preset_names(dialect, printer)?;
+        let names: Vec<&str> = names.iter().map(String::as_str).collect();
+        installed::printer_extruders(&self.slicer_folders(), dialect, &names, model.as_deref())
+    }
+
+    /// What the export takes from the slicer's own preset of the design's
+    /// printer (`printer`, the settings of the export's first part): its
+    /// extruders ([`Document::printer_extruders`], mitcad#2207) and, for
+    /// Bambu Studio, its values of [`print_files::PRESET_PRINTER_KEYS`]
+    /// the design's printer does not keep (mitcad#5785), from the same
+    /// preset. Nothing for another slicer, or when no preset is found.
+    pub(crate) fn slicer_printer(
+        &self,
+        dialect: Dialect,
+        printer: Option<&crate::document::EffectivePrint>,
+    ) -> print_files::SlicerPrinter {
+        let mut out = print_files::SlicerPrinter {
+            extruders: self.printer_extruders(dialect, printer),
+            ..print_files::SlicerPrinter::default()
+        };
+        if dialect != Dialect::BambuStudio {
+            return out;
+        }
+        let Some(effective) = printer else {
+            return out;
+        };
+        let kept = |key: &str| {
+            effective
+                .raw
+                .get(dialect.id())
+                .is_some_and(|raw| raw.contains_key(key))
+                || effective
+                    .slicer
+                    .get(dialect.id())
+                    .is_some_and(|keys| keys.contains_key(key))
+        };
+        let missing: Vec<&str> = print_files::PRESET_PRINTER_KEYS
+            .iter()
+            .copied()
+            .filter(|key| !kept(key))
+            .collect();
+        if missing.is_empty() {
+            return out;
+        }
+        if let Some((names, model)) = Self::printer_preset_names(dialect, printer) {
+            let names: Vec<&str> = names.iter().map(String::as_str).collect();
+            out.values = installed::printer_preset_values(
+                &self.slicer_folders(),
+                dialect,
+                &names,
+                model.as_deref(),
+                &missing,
+            );
+        }
+        out
+    }
+
+    /// The names a Bambu-family slicer's preset of the design's printer
+    /// may have (the project's `printer_settings_id`, else the profile's
+    /// name; the kept block's preset and the one it inherits from) and its
+    /// `printer_model`; None for another slicer or a printer named by
+    /// neither.
+    fn printer_preset_names(
+        dialect: Dialect,
+        printer: Option<&crate::document::EffectivePrint>,
+    ) -> Option<(Vec<String>, Option<String>)> {
         if !dialect.bambu_family() {
             return None;
         }
@@ -136,8 +202,7 @@ impl<K: Kernel> Document<K> {
         if names.is_empty() && model.is_none() {
             return None;
         }
-        let names: Vec<&str> = names.iter().map(String::as_str).collect();
-        installed::printer_extruders(&self.slicer_folders(), dialect, &names, model.as_deref())
+        Some((names, model))
     }
 
     /// Imports a slicer's print settings from `path`: into the design (one

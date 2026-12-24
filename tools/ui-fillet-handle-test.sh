@@ -13,9 +13,10 @@
 # away from the body; pulled that way its value grows, pushed back it
 # shrinks, and the bracket gains the corner's material at the dragged
 # size (60 mm long: a fillet r^2 (1 - pi/4) per mm, a chamfer d1 d2 / 2):
-#   - In the Floating and the Docked layout: Fillet's constant Radius and
-#     Chamfer's Equal Distance, made and edited from the timeline (pulled
-#     out, pushed back, Undo).
+#   - Fillet's constant Radius and Chamfer's Equal Distance, made and
+#     edited from the timeline (pulled out, pushed back, Undo). In the
+#     Docked layout too, alone in tools/ui-fillet-handle-docked-test.sh
+#     (mitcad#6063).
 #   - Two Distances with the floor as the Reference Face: Distance along
 #     the floor, Distance 2 up the wall, both pulled out; Flip swaps the
 #     arrows, and the one now up the wall pushed back; edited from the
@@ -27,8 +28,8 @@
 #   - Remembered Radius (mitcad#1028, MITCAD_REMEMBER_PANEL_VALUES=1 for
 #     these steps only): a fillet with 3 mm typed, OK; Fillet again starts
 #     with 3 mm; 5 mm typed and cancelled, and Fillet1 edited to 4 mm,
-#     change nothing: a new start of the app still starts with 3 mm.
-#     The same bracket in a design in inches (mitcad#3032): Fillet starts
+#     change nothing: a new start of the app still has the 3 mm. It opens
+#     the same bracket in a design in inches (mitcad#3032): Fillet starts
 #     with the 3 mm in inches (0.118110236 in) and fills the corner at
 #     3 mm; back in the design in mm, that radius starts as 3 mm.
 # Where an arrow points is checked against the camera: the side of the
@@ -38,6 +39,11 @@
 # Usage: tools/ui-fillet-handle-test.sh
 
 source "$(dirname "$0")/ui-test-lib.sh"
+
+# The layout this run checks: Floating, the default one. The Docked pass is
+# a test of its own, tools/ui-fillet-handle-docked-test.sh, which
+# runs this script with docked, twice a day (mitcad#6063).
+UI_LAYOUT_PASS=${UI_LAYOUT_PASS:-floating}
 
 CLI=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 WORK=$(mktemp -d /tmp/mitcad-ui-fillet-handle.XXXXXX)
@@ -249,7 +255,7 @@ reference_floor() {
 
 # concave_round layout [app arguments]: Fillet's Radius and Chamfer's
 # Equal Distance on the inside corner, made and edited from the timeline,
-# in one layout.
+# in one layout. The app stays open on the bracket as it was before.
 concave_round() {
   echo "=== Fillet and Equal Distance on the inside corner, $1"
   shift
@@ -352,18 +358,25 @@ concave_round() {
   ui_step "undo (Ctrl+Z)"                  ui_key ctrl+z
   ui_expect_new "Undo: Edit Chamfer1" "the edit taken back"
   volume_now "$(bevelled "$d1")" "the distance pulled first again"
+  ui_wait_idle
+  ui_mark
+  ui_step "undo the chamfer (Ctrl+Z)"      ui_key ctrl+z
+  ui_expect_new "Undo: Add Chamfer1" "back to the bracket"
+  ui_wait_idle
   grep -q "Recompute failed" "$UI_LOG" && ui_fail "a recompute failed"
-  ui_stop_app
+  return 0
 }
 
 ui_start_display
 
-concave_round "Floating" --chrome=floating
-concave_round "Docked" --chrome=docked
+concave_round "${UI_LAYOUT_PASS^}" "--chrome=$UI_LAYOUT_PASS"
+if [ "$UI_LAYOUT_PASS" = docked ]; then
+  ui_finish "UI fillet and chamfer handle test (inside corner), Docked"
+  exit 0
+fi
 
 echo "=== Two Distances, Distance and Angle, a convex edge"
-ui_start_app --open "$WORK/bracket.mitcad" --chrome=floating
-home_view
+# (The same app: the bracket from its Home view, without its chamfer.)
 
 echo "--- Two Distances, the floor as the reference face"
 ui_step "chamfer (search)"                 ui_command "Chamfer"
@@ -558,23 +571,10 @@ volume_now "$(filled 4)" "the corner filled at 4 mm" 1e-5
 ui_wait_idle
 ui_stop_app
 
-echo "--- A new start of the app: Fillet still starts with 3 mm"
+echo "--- A new start of the app, on a design in inches: the remembered 3 mm in inches (mitcad#3032)"
 grep -q 'solid.fillet.radius=3 mm' "$UI_CONFIG/Mitcad/Mitcad.conf" ||
   ui_fail "the settings do not keep the radius (commands/solid.fillet/radius)"
-echo "ok   the settings keep commands/solid.fillet/radius=3 mm"
-ui_start_app --open "$WORK/bracket.mitcad"
-ui_mark
-ui_step "fillet (F)"                       ui_key f
-ui_expect_new "Panel Fillet radius: remembered 3 mm" "neither Cancel nor the edit changed it"
-ui_expect_new "Fillet Radius: 3 mm = 3 mm" "the panel's Radius is 3 mm"
-grep -q "Recompute failed" "$UI_LOG" && ui_fail "a recompute failed"
-ui_focus_main
-ui_mark
-ui_step "cancel (Esc)"                     ui_key Escape
-ui_expect_new "Command Fillet cancelled" "the fillet cancelled"
-ui_stop_app
-
-echo "--- A design in inches: the remembered 3 mm in inches (mitcad#3032)"
+echo "ok   the settings keep commands/solid.fillet/radius=3 mm: neither Cancel nor the edit changed it"
 grep -q 'solid.fillet.lengths.radius.unit=mm' "$UI_CONFIG/Mitcad/Mitcad.conf" ||
   ui_fail "the settings do not keep the radius's unit (commands/solid.fillet/lengths/radius/unit)"
 echo "ok   the settings keep the unit the radius was given in"

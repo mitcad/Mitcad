@@ -1,0 +1,123 @@
+# SPDX-License-Identifier: MIT
+# The window resized while a drawing is open (mitcad#6380, as
+# start-page-resize.mitcad-ui does with the Start page, GitHub
+# mitcad/Mitcad#1890), on drawing-blank-sheet.json: Drawing1 (D1) with one
+# A3 sheet. Every resize places the orientation cube's controls of the view
+# under the drawing, and each raises itself; the drawing must be above them
+# again before anything else runs, so in every frame, and the version
+# watermark above the sheet.
+#   1. The Start page shown and left, so that the drawing meets it among
+#      the view's children (4). Drawing1 opened; the order of the view's
+#      children watched.
+#   2. The window's height, width and both changed in steps, as an edge and
+#      a corner are dragged, then maximized and restored: none of the
+#      view's controls above the drawing and the watermark never under it
+#      at any turn of the event loop. At the first size again the sheet and
+#      the watermark have their places again, and a model command's key
+#      is the drawing's.
+#   3. Close Drawing: the Home, Pan and Zoom buttons show at the cube and
+#      work.
+#   4. Create Drawing on the Start page opens the drawing while the page
+#      still shows. Each could watch the other, a child of the view too:
+#      they do not raise themselves over each other without end, the page
+#      goes and the drawing is above the controls.
+# Run by tools/ui-drawing-resize-test.sh (Linux) and
+# tools/ui-windows-drawing-resize-test.ps1 (Windows), Floating and Docked.
+
+# 1. The Start page, then the drawing.
+expect-ever '^View home at ' 30
+wait-idle
+window-resize 1200 760
+wait-idle
+mark
+click-logged '^Ribbon tab START at '
+wait-log '^Start page shown$' 10
+wait-idle
+mark
+leave-start-page
+wait-log '^Start page hidden$' 10
+wait-log '^Toolbar panel after the Start page: ' 10
+wait-idle
+mark
+dblclick-logged '^Browser Root/Drawings/Drawing1 at '
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 1'
+wait-log '^Drawing sheet view '
+wait-log '^Version watermark .* at [0-9]+,[0-9]+: box '
+wait-idle
+watch-drawing-order
+capture sheet '^Drawing sheet origin ([-0-9.]+,[-0-9.]+ zoom [0-9.]+)$'
+capture version '^Version watermark .* at ([0-9]+,[0-9]+): box '
+
+# 2. The bottom edge, the right edge, the corner.
+window-resize 1200 730
+window-resize 1200 690
+window-resize 1130 690
+window-resize 1060 690
+window-resize 1000 640
+window-resize 1100 700
+window-state maximized
+wait-idle
+window-state normal
+wait-idle
+mark
+window-resize 1200 760
+wait-log '^Drawing sheet origin ${sheet}$' 10
+wait-log '^Version watermark .* at ${version}: box ' 10
+wait-idle
+expect-drawing-on-top
+expect-widget-property drawingWorkspace visible true
+expect-widget-property versionWatermark visible true
+mark
+key e
+wait-log '^Drawing shortcut ignored: E$'
+expect-no-log '^Drawing closed$'
+
+# 3. Close Drawing: the cube's buttons at the cube.
+mark
+command drawing.close
+wait-log '^Drawing closed$'
+wait-idle
+expect-widget-property drawingWorkspace visible false
+expect-widget-property viewHome visible true
+expect-widget-property orientationCubePan visible true
+expect-widget-property orientationCubeZoom visible true
+expect-widgets-disjoint orientationCubePan viewHome
+expect-widgets-disjoint orientationCubePan orientationCubeZoom
+mark
+drag-from '^Orientation cube Pan control at ' -50 40
+wait-log '^Orientation cube Pan control released$'
+wait-log '^Orientation cube Pan control moved the view: ' 30
+wait-idle
+mark
+drag-from '^Orientation cube Zoom control at ' 0 60
+wait-log '^Orientation cube Zoom control released$'
+wait-log '^Orientation cube Zoom control moved the view: ' 30
+wait-idle
+mark
+click-logged '^View home at '
+wait-log '^View home$'
+wait-idle
+
+# 4. A drawing made from the Start page.
+mark
+click-logged '^Ribbon tab START at '
+wait-log '^Start page shown$' 10
+wait-idle
+expect-widget-property startPage visible true
+mark
+command file.create_drawing
+focus-dialog '^Create Drawing$'
+wait-log '^Create Drawing dialog opened'
+button '^OK$'
+focus-main
+wait-log '^Drawing opened: D2 '
+wait-log '^Start page hidden$' 10
+wait-idle
+expect-widget-property startPage visible false
+expect-widget-property drawingWorkspace visible true
+watch-drawing-order
+window-resize 1100 700
+window-resize 1200 760
+wait-idle
+expect-drawing-on-top
+expect-never 'TestDriver: FAIL'

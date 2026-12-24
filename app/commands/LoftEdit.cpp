@@ -222,4 +222,43 @@ QString loftEditBlocker(const QJsonObject& feature, LoftPanel panel, const LoftI
   return QString();
 }
 
+QString keptSectionWhat(const QJsonObject& section) {
+  const QString type = section.value(QStringLiteral("type")).toString();
+  if (type == QStringLiteral("point")) {
+    return QStringLiteral("fixed_point");
+  }
+  if (type == QStringLiteral("profile_curves")) {
+    return QStringLiteral("profile_curves");
+  }
+  if (type == QStringLiteral("curves") || type == QStringLiteral("edges")) {
+    return QStringLiteral("curves");
+  }
+  return QStringLiteral("section");
+}
+
+QString keptPathWhat(const QJsonValue& path) {
+  return fixedPath(path) ? QStringLiteral("fixed_path") : QStringLiteral("curves");
+}
+
+SelectionItem keptSection(const QJsonObject& section) { return keptInputItem(section, keptSectionWhat(section)); }
+
+SelectionItem keptPath(const QJsonValue& path) { return keptInputItem(path, keptPathWhat(path)); }
+
+QJsonValue keptAlone(const Selection& picks) {
+  if (picks.size() != 1 || !isKeptInput(picks.first())) {
+    return QJsonValue(QJsonValue::Undefined);
+  }
+  return keptInputValue(picks.first());
+}
+
+Selection withoutKept(const Selection& picks) {
+  Selection result;
+  for (const SelectionItem& item : picks) {
+    if (!isKeptInput(item)) {
+      result.append(item);
+    }
+  }
+  return result;
+}
+
 } // namespace mitcad::cmd

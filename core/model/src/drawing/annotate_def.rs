@@ -2628,6 +2628,10 @@ pub enum PenPattern {
     /// Long dash double dotted (ISO 128 type 05, the phantom line,
     /// mitcad#1546), as adjacent parts and other positions.
     Phantom,
+    /// Dotted (ISO 128 type 07, mitcad#5811).
+    Dotted,
+    /// Dash dotted, short dashes (ISO 128 type 10, mitcad#5811).
+    DashDotted,
 }
 
 /// The pen of a line or an arc drawn on a sheet or in a view: any width
@@ -2679,7 +2683,7 @@ impl SketchPen {
             (PenWidth::Thin, PenPattern::Dashed) => Some(SketchPenName::Hidden),
             (PenWidth::Thin, PenPattern::Chain) => Some(SketchPenName::Chain),
             (PenWidth::Thick | PenWidth::ExtraThick, PenPattern::Dashed | PenPattern::Chain)
-            | (_, PenPattern::Phantom) => None,
+            | (_, PenPattern::Phantom | PenPattern::Dotted | PenPattern::DashDotted) => None,
         }
     }
 

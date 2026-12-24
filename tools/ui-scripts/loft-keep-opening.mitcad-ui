@@ -1,0 +1,103 @@
+# SPDX-License-Identifier: MIT
+# The Loft panel's Keep Opening (mitcad#5928), on loft-keep-opening.json
+# (Extrude1 F2.b0 and Extrude2 F5.b0: two 80 x 80 square tubes round a
+# 40 x 40 opening, 40 mm apart; Loft1 F6 between F2.b0's top face and
+# F5.b0's bottom face, filled: 256000 mm3, six faces):
+#   1. Loft1 opens in Loft with its two faces: Keep Opening is shown below
+#      Profiles; Closed hides it and clearing Closed shows it again.
+#      Ticked, the preview builds and OK saves "keep_opening": true: the
+#      loft is hollow, (6400 - 1600) x 40 = 192000 mm3, ten faces (four
+#      outer walls, four walls of the opening, two ring caps).
+#   2. Opened again, OK without a change keeps it (the panel loads it
+#      ticked): still hollow.
+#   3. Opened again and cleared: OK leaves the field out and the loft is
+#      filled again, as before.
+# The source bodies keep their volumes throughout.
+# Run by tools/ui-loft-keep-opening-test.sh (Linux),
+# tools/ui-windows-loft-keep-opening-test.ps1 (Windows) and
+# tools/ui-macos-loft-keep-opening-test.sh (macOS).
+expect-ever 'View area'
+wait-idle
+command view.iso
+wait-idle
+command view.fit
+wait-idle
+
+# 1. Loft1 edited: Keep Opening offered for its two faces, ticked.
+wait-log '^Timeline Loft1 at ' 30
+wait-idle
+mark
+dblclick-logged '^Timeline Loft1 at '
+wait-log '^Editing F6 with Loft$' 30
+wait-log '^Preview Loft: ok' 60
+wait-idle
+expect-no-log '^Panel Loft error: '
+wait-log '^Panel Loft input keep_opening at [-0-9]+,[-0-9]+$' 20
+# Closed: not offered; cleared again: offered again.
+mark
+click-logged '^Panel Loft input closed at [-0-9]+,[-0-9]+$'
+wait-log '^Panel Loft input keep_opening at [-0-9]+,[-0-9]+ [(]hidden[)]$' 20
+wait-idle
+mark
+click-logged '^Panel Loft input closed at [-0-9]+,[-0-9]+$'
+wait-log '^Panel Loft input keep_opening at [-0-9]+,[-0-9]+$' 20
+wait-log '^Preview Loft: ok' 60
+wait-idle
+# Ticked: the preview of the hollow loft.
+mark
+click-logged '^Panel Loft input keep_opening at [-0-9]+,[-0-9]+$'
+wait-log '^Preview Loft: ok' 60
+wait-idle
+expect-no-log '^Panel Loft error: '
+mark
+key Return
+wait-log '^Edited F6$' 60
+wait-idle
+expect-model-text '{"query":"feature","uid":"F6"}' def.keep_opening '^true$'
+capture-model-number volume '{"query":"properties","bodies":["F6.b0"]}' total.volume
+expect-near ${volume} 192000 1e-6
+capture-model-number faces '{"query":"properties","bodies":["F6.b0"]}' total.faces
+expect-near ${faces} 10 0 0
+
+# 2. Opened again: loaded ticked, OK keeps it.
+mark
+dblclick-logged '^Timeline Loft1 at '
+wait-log '^Editing F6 with Loft$' 30
+wait-log '^Preview Loft: ok' 60
+wait-idle
+expect-no-log '^Panel Loft error: '
+mark
+key Return
+wait-log '^Edited F6$' 60
+wait-idle
+expect-model-text '{"query":"feature","uid":"F6"}' def.keep_opening '^true$'
+capture-model-number volume '{"query":"properties","bodies":["F6.b0"]}' total.volume
+expect-near ${volume} 192000 1e-6
+
+# 3. Opened again and cleared: filled again, the field left out.
+mark
+dblclick-logged '^Timeline Loft1 at '
+wait-log '^Editing F6 with Loft$' 30
+wait-log '^Preview Loft: ok' 60
+wait-idle
+wait-log '^Panel Loft input keep_opening at [-0-9]+,[-0-9]+$' 20
+mark
+click-logged '^Panel Loft input keep_opening at [-0-9]+,[-0-9]+$'
+wait-log '^Preview Loft: ok' 60
+wait-idle
+expect-no-log '^Panel Loft error: '
+mark
+key Return
+wait-log '^Edited F6$' 60
+wait-idle
+expect-model-text '{"query":"feature","uid":"F6"}' def.keep_opening '^null$'
+capture-model-number volume '{"query":"properties","bodies":["F6.b0"]}' total.volume
+expect-near ${volume} 256000 1e-6
+capture-model-number faces '{"query":"properties","bodies":["F6.b0"]}' total.faces
+expect-near ${faces} 6 0 0
+
+# The source bodies as they were.
+capture-model-number lower '{"query":"properties","bodies":["F2.b0"]}' total.volume
+expect-near ${lower} 96000 1e-6
+capture-model-number upper '{"query":"properties","bodies":["F5.b0"]}' total.volume
+expect-near ${upper} 96000 1e-6

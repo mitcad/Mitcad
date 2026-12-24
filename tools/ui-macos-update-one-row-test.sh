@@ -31,7 +31,7 @@ done
 
 # MITCAD_NO_UPDATE_CHECK stays set (ui_init): no automatic check and no
 # request; the fake offer answers Check for Updates all the same.
-MITCAD_TEST_WORK=$UI_OUT/files MITCAD_TEST_STEP_MS=100 \
+MITCAD_TEST_WORK=$UI_OUT/files \
   MITCAD_TEST_INPUT=$here/ui-scripts/update-one-row.mitcad-ui \
   ui_run_app update-one-row --ui=qt --no-recovery --no-mcp --open "$UI_OUT/files/first.mitcad"
 ui_expect_log 'TestDriver: done' "the shared steps ran to their end"

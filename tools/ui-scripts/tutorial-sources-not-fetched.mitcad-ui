@@ -1,0 +1,75 @@
+# SPDX-License-Identifier: MIT
+# The Start page's tutorials with sources a fetch cannot bring (mitcad#6358).
+# The wrapper, tools/ui-tutorial-sources-not-fetched-test.sh, made the
+# sources (folders) and gives them as the setting's lists:
+# MITCAD_TEST_SOURCES_COURSE (the example tutorials), _GONE (MITCAD_TEST_GONE,
+# a folder that is not there, before them) and _ALL (the sources without
+# tutorials too). Its git program hangs in the first fetch of the gone
+# source, and makes the file MITCAD_TEST_HUNG then.
+#   1. The fetch canceled: no note.
+#   2. Again, the fetch failing: the note names the source with the reason,
+#      also after the turn of the courses from MitCad Cloud.
+#   3. A parts library, a repository of notes and a tutorials repository
+#      without a tutorial: named as sources without tutorials.
+expect-ever 'View area'
+wait-idle
+
+# The example's cards, no note.
+set-setting tutorials/sources '${MITCAD_TEST_SOURCES_COURSE}'
+mark
+command help.tutorials
+wait-log '^Library fetched: tutorials Example tutorials ' 30
+wait-log '^Tutorials: listed ' 10
+wait-log '^Start page tutorials sources at ' 10
+wait-idle
+expect-widget-property tutorialsNote visible false
+
+# 1. The fetch canceled.
+set-setting tutorials/sources '${MITCAD_TEST_SOURCES_GONE}'
+mark
+click-logged '^Start page tutorials sources at '
+popup 'Update'
+focus-dialog '^Fetch Libraries$'
+expect-file ${MITCAD_TEST_HUNG} 20
+button '^Cancel$'
+wait-log '^Remote task library_fetch: cancel$' 10
+wait-log '^Library fetch failed: ${MITCAD_TEST_GONE:re}: cancelled$' 30
+wait-log '^Tutorials: the courses from MitCad Cloud were not updated: ' 10
+focus-main
+wait-idle
+expect-dialog-gone '^Fetch Libraries$'
+expect-log '^Tutorials: listed '
+expect-no-log '^Tutorials: note: '
+expect-widget-property tutorialsNote visible false
+
+# 2. The fetch failing.
+mark
+click-logged '^Start page tutorials sources at '
+popup 'Update'
+wait-log '^Library fetched: tutorials Example tutorials ' 30
+wait-log '^Tutorials: the courses from MitCad Cloud were not updated: ' 10
+focus-main
+wait-idle
+expect-dialog-gone '^Fetch Libraries$'
+expect-log '^Tutorials: note: Could not fetch these sources: *$'
+expect-log '^Tutorials: note: gone-course: Fetching ${MITCAD_TEST_GONE:re} failed: .*does not exist'
+expect-no-log '^Tutorials: note: (example-course|These sources have no tutorials)'
+expect-widget-property tutorialsNote visible true
+
+# 3. The sources without tutorials, apart from the one not fetched.
+set-setting tutorials/sources '${MITCAD_TEST_SOURCES_ALL}'
+mark
+click-logged '^Start page tutorials sources at '
+popup 'Update'
+wait-log '^Tutorials: the courses from MitCad Cloud were not updated: ' 60
+focus-main
+wait-idle
+expect-dialog-gone '^Fetch Libraries$'
+expect-log '^Tutorials: note: gone-course: Fetching ${MITCAD_TEST_GONE:re} failed: '
+expect-log '^Tutorials: note: These sources have no tutorials that MitCad can read: *$'
+expect-log '^Tutorials: note: parts-library$'
+expect-log '^Tutorials: note: plain-notes$'
+expect-log '^Tutorials: note: empty-course$'
+expect-no-log '^Tutorials: note: (example-course|(parts-library|plain-notes|empty-course): )'
+expect-widget-property tutorialsNote visible true
+expect-never 'TestDriver: FAIL'

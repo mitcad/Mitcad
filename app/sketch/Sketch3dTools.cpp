@@ -26,6 +26,7 @@
 #include <gp_Vec.hxx>
 
 #include "../OcctViewer.hpp"
+#include "../framework/ModelMessages.hpp"
 #include "../framework/UserText.hpp"
 #include "SketchController.hpp"
 
@@ -424,6 +425,7 @@ void Sketch3dController::stopTool() {
   if (!toolActive()) {
     return;
   }
+  m_waitingPresses.drop(QStringLiteral("the tool ended")); // mitcad#6114
   const QString name = logName(m_tool);
   if (m_rotation.active) {
     endRotationDrag(false); // a handle's drag under way is taken back
@@ -518,6 +520,7 @@ void Sketch3dController::finishChain() {
 }
 
 bool Sketch3dController::cancel() {
+  m_waitingPresses.drop(QStringLiteral("Esc")); // mitcad#6114
   // Without a tool: a drag, a source pick, a delete waiting for its
   // dependents step back first (mitcad#1526).
   if (!toolActive()) {
@@ -911,6 +914,7 @@ QString Sketch3dController::rotatePlaneBy(Axis3 about, const QString& text) {
   double angle = 0.0;
   try {
     // A plain number is in degrees, as the angle fields read it.
+    refuseWhileHeld(m_host);
     const QJsonObject answer = m_host.queryObject({{QStringLiteral("query"), QStringLiteral("evaluate")},
                                                    {QStringLiteral("expression"), text},
                                                    {QStringLiteral("kind"), QStringLiteral("angle")}});
@@ -1265,6 +1269,7 @@ void Sketch3dController::setField(const QString& id, const QString& text) {
     value.valid = false;
     value.problem.clear();
     try {
+      refuseWhileHeld(m_host);
       const QJsonObject answer = m_host.queryObject({{QStringLiteral("query"), QStringLiteral("evaluate")},
                                                      {QStringLiteral("expression"), text},
                                                      {QStringLiteral("kind"), QStringLiteral("length")}});
@@ -1471,6 +1476,18 @@ void Sketch3dController::updateHover() {
     at = snap->at;
   } else if (m_placed) {
     at = m_placed;
+  }
+  // Where several curves end at a Tangent Arc's clicked start, it
+  // continues the one leaving nearest the pointer's way (mitcad#6010),
+  // chosen again as the pointer moves: the preview, the typed sizes and
+  // the commit all use m_chainCurve.
+  if (at && m_tool == Sketch3dTool::ArcTangent && !m_chainPoint.isEmpty() && m_chainChoices.size() > 1 &&
+      m_chainChoices.contains(m_chainCurve)) {
+    const QString chosen = continuedCurve(m_model, m_chainChoices, m_chainPoint, *at);
+    if (!chosen.isEmpty() && chosen != m_chainCurve) {
+      m_chainCurve = chosen;
+      toolLog(QStringLiteral("3D sketch Tangent Arc: continues %1 at %2").arg(m_chainCurve, m_chainPoint));
+    }
   }
   if (at && !m_hoverSnap.fixesPlace()) {
     // The typed values along the manipulator's axes (a rotated plane's
@@ -1881,6 +1898,7 @@ void Sketch3dController::place() {
       }
       m_chainPoint = point.snap.point;
       m_chainCurve = curves.first();
+      m_chainChoices = curves;
       toolLog(QStringLiteral("3D sketch Tangent Arc: continues %1 at %2").arg(m_chainCurve, m_chainPoint));
       resetInput();
     } else {
@@ -1938,6 +1956,7 @@ void Sketch3dController::place() {
 
 int Sketch3dController::undoDepth() const {
   try {
+    refuseWhileHeld(m_host);
     return m_host.queryObject({{QStringLiteral("query"), QStringLiteral("document")}})
         .value(QStringLiteral("undo_depth"))
         .toInt();
@@ -1957,10 +1976,13 @@ bool Sketch3dController::commitSteps(const QJsonObject& first,
     m_host.refreshScene();
     return false;
   }
+  // What the model says of a point it did not attach (mitcad#6140), once.
+  QStringList notes = shownTexts(made, QStringLiteral("notes"), QStringLiteral("note_messages"));
   const QJsonArray more = then ? then(made) : QJsonArray();
   for (const QJsonValue& next : more) {
     toolLog(QStringLiteral("3D sketch command: %1").arg(compact(next.toObject())));
-    if (!m_host.runCommand(next.toObject())) {
+    QJsonObject answer;
+    if (!m_host.runCommand(next.toObject(), &answer)) {
       // Nothing of the edit stays.
       for (int guard = 0; guard <= more.size() && undoDepth() > depth; ++guard) {
         if (!m_host.runCommand({{QStringLiteral("cmd"), QStringLiteral("undo")}})) {
@@ -1971,7 +1993,9 @@ bool Sketch3dController::commitSteps(const QJsonObject& first,
       m_host.refreshScene();
       return false;
     }
+    notes << shownTexts(answer, QStringLiteral("notes"), QStringLiteral("note_messages"));
   }
+  notes.removeDuplicates();
   if (undoDepth() > depth + 1) {
     m_host.runCommand({{QStringLiteral("cmd"), QStringLiteral("merge_undo")},
                        {QStringLiteral("depth"), depth},
@@ -1981,6 +2005,10 @@ bool Sketch3dController::commitSteps(const QJsonObject& first,
     *result = made;
   }
   m_host.refreshScene();
+  if (!notes.isEmpty()) {
+    toolLog(QStringLiteral("3D sketch note: %1").arg(notes.join(QStringLiteral("; "))));
+    m_host.showStatus(mitcad::modelMessages(notes).join(QStringLiteral("; ")), NoticeLevel::Information);
+  }
   return true;
 }
 
@@ -2140,6 +2168,7 @@ void Sketch3dController::commitArc() {
     // The next tangent arc continues this one.
     m_chainPoint = endId;
     m_chainCurve = made;
+    m_chainChoices.clear();
   }
   afterCommit(endId);
 }

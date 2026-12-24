@@ -18,9 +18,6 @@
 #include <utility>
 #include <vector>
 
-#include <QDir>
-#include <QFileInfo>
-#include <QFontDatabase>
 #include <QJsonArray>
 #include <QKeySequence>
 #include <QSet>
@@ -28,7 +25,6 @@
 
 #include "../browser/DocumentHost.hpp"
 #include "../framework/CommandRegistry.hpp"
-#include "../framework/Dialogs.hpp"
 #include "../framework/LengthUnits.hpp"
 #include "../framework/MeasureCurves.hpp"
 #include "../framework/PreferenceLinks.hpp"
@@ -41,6 +37,7 @@
 #include "../sketch/SketchTool.hpp"
 #include "../sketch/TextCommands.hpp"
 #include "CommandSupport.hpp"
+#include "FontInput.hpp"
 #include "PatternOptions.hpp"
 #include "SketchConstraintKeys.hpp"
 #include "SketchNormal.hpp"
@@ -1161,7 +1158,7 @@ InputDef projectSourcesInput(SketchController& c) {
 // point, `{"body", "free_edges": {"opening", "at": [[x, y, z]]}}`, the form
 // of a Blend Curve's free edge end. A whole opening has no point: the model
 // refuses it in words.
-QJsonObject freeEdgeReference(const SelectionItem& item) {
+QJsonObject projectedFreeEdge(const SelectionItem& item) {
   QJsonObject entry{{QStringLiteral("opening"), openingOf(item)}};
   if (const auto at = freeEdgePoint(item)) {
     entry.insert(QStringLiteral("at"), QJsonArray{QJsonArray{(*at)[0], (*at)[1], (*at)[2]}});
@@ -1187,7 +1184,7 @@ QJsonObject projectPickCommand(SketchController& c, const SelectionItem& item, b
   if (isOpeningEdge(item)) {
     // An open edge of a surface body (mitcad#4138): by its opening and its
     // point, the body with it.
-    cmd.insert(QStringLiteral("source"), freeEdgeReference(item));
+    cmd.insert(QStringLiteral("source"), projectedFreeEdge(item));
   } else if (isFeatureCurve(item)) {
     // An Intersection Curve's curve (mitcad#1417), its ends with it.
     cmd.insert(QStringLiteral("source"), QJsonObject{{QStringLiteral("feature"), item.owner}});
@@ -1217,6 +1214,17 @@ QJsonObject projectPickCommand(SketchController& c, const SelectionItem& item, b
   // a link (mitcad#100).
   cmd.insert(QStringLiteral("occurrence"), item.occurrence);
   return cmd;
+}
+
+// A pick of another component, linked, of Project and Intersect, which
+// apply it at once: when a feature after the sketch moves it relative to
+// the sketch's component (a joint made later), the model projects it where
+// it is shown, without the link, and says so (mitcad#6140). The panels with
+// options ask for the link themselves and show the model's refusal.
+void unlinkIfMoved(QJsonObject& cmd, SketchController& c, const SelectionItem& item) {
+  if (cmd.value(QStringLiteral("linked")).toBool() && item.occurrence != c.host().sketchOccurrence(c.uid())) {
+    cmd.insert(QStringLiteral("unlink_if_moved"), true);
+  }
 }
 
 // Project's and Project with Options…'s log line, `construction` as
@@ -1397,6 +1405,7 @@ void addProject(CommandRegistry& registry, SketchController& c) {
     const bool construction = s.choice(kProjectGeometryType) == kProjectConstruction;
     for (const SelectionItem& item : s.items(QStringLiteral("geometry"))) {
       QJsonObject cmd = projectPickCommand(c, item, sketch::linkProjectionsByDefault(), false, construction);
+      unlinkIfMoved(cmd, c, item);
       inSketchPosition(cmd, c, position, item);
       commands.append(cmd);
     }
@@ -1601,6 +1610,7 @@ void addIntersect(CommandRegistry& registry, SketchController& c) {
     const QString position = sketchProjectionPosition(c);
     for (const SelectionItem& item : s.items(QStringLiteral("geometry"))) {
       QJsonObject cmd = intersectPickCommand(c, item, sketch::linkProjectionsByDefault());
+      unlinkIfMoved(cmd, c, item);
       inSketchPosition(cmd, c, position, item, true);
       commands.append(cmd);
     }
@@ -2391,10 +2401,10 @@ sketch::V2 blendEndNear(const sketch::CurveData& curve, const sketch::V2& pick) 
 bool blendEdge(const SelectionItem& item) { return item.kind == SelectKind::Edge; }
 
 // The model's reference of a picked model edge: `{"body", "edge"}`, or an
-// open edge's `{"body", "free_edges"}` (freeEdgeReference).
+// open edge's `{"body", "free_edges"}` (projectedFreeEdge).
 QJsonObject blendEdgeReference(const SelectionItem& item) {
   if (isOpeningEdge(item)) {
-    return freeEdgeReference(item);
+    return projectedFreeEdge(item);
   }
   return {{QStringLiteral("body"), item.owner}, {QStringLiteral("edge"), item.name}};
 }
@@ -3339,63 +3349,6 @@ void addEditRho(CommandRegistry& registry, SketchController& c) {
   registry.add(def);
 }
 
-// The font families: the bundled one first, then the system's, then the
-// files of Preferences' font folders (mitcad#473) and a file `chosen` now
-// that is in none of them.
-QVector<QPair<QString, QString>> fontChoices(const QString& chosen = QString()) {
-  QVector<QPair<QString, QString>> choices = {{QStringLiteral("Droid Sans"), QStringLiteral("Droid Sans")}};
-  for (const QString& family : sketch::installedFontFamilies()) {
-    if (family != QStringLiteral("Droid Sans")) {
-      choices.append({family, family});
-    }
-  }
-  bool listed = sketch::fontFileOfChoice(chosen).isEmpty();
-  for (const sketch::FolderFont& font : sketch::savedFolderFonts()) {
-    const QString value = sketch::fontFileChoice(font.path);
-    choices.append({value, QStringLiteral("%1 (%2)").arg(font.family, QFileInfo(font.path).fileName())});
-    listed = listed || value == chosen;
-  }
-  if (!listed) {
-    choices.append({chosen, sketch::fontFileLabel(sketch::fontFileOfChoice(chosen))});
-  }
-  return choices;
-}
-
-// The font chooser of Edit Text: installed fonts and font files, each with
-// a preview, and a button that chooses a font file (mitcad#473).
-InputDef fontInput(SketchController& c) {
-  InputDef input = choiceInput(QStringLiteral("font"), QObject::tr("Font"), {}, QStringLiteral("Droid Sans"));
-  input.tooltip = QObject::tr("The text's font: the bundled one, an installed one or a font file");
-  input.choicesFor = [](const CommandState& s) { return fontChoices(s.choice(QStringLiteral("font"))); };
-  input.choiceImage = [](const QString& value) { return sketch::fontPreview(value); };
-  // The sample in the text's colour on either theme, a line high, and the
-  // family's name readable beside it and File… (mitcad#2758, GitHub
-  // mitcad/Mitcad#821: a 48 px sample left one letter of the name).
-  input.choiceImageMask = true;
-  input.choiceImageSize = 24;
-  input.choiceShownLength = 12;
-  input.buttonText = QObject::tr("File…");
-  input.buttonTooltip = QObject::tr("Chooses a font file (.ttf, .otf, .woff, .woff2); its outlines are kept in the "
-                                    "design");
-  input.onButton = [&c](const CommandState& s, const CommandContext&) {
-    auto* window = dynamic_cast<QWidget*>(&c.host());
-    const QString current = sketch::fontFileOfChoice(s.choice(QStringLiteral("font")));
-    const QString path = dialogOpenFileName(
-        window, QObject::tr("Font File"), current.isEmpty() ? QString() : QFileInfo(current).absolutePath(),
-        QObject::tr("Fonts (*.ttf *.otf *.ttc *.woff *.woff2);;All files (*)"));
-    if (path.isEmpty()) {
-      return;
-    }
-    qDebug().noquote() << QStringLiteral("Edit Text font file %1").arg(path);
-    auto* host = dynamic_cast<DocumentHost*>(&c.host());
-    if (host == nullptr || !host->chooseInCommand(QStringLiteral("sketch.edit_text"), QStringLiteral("font"),
-                                                  sketch::fontFileChoice(QDir::cleanPath(path)))) {
-      qInfo().noquote() << QStringLiteral("Edit Text: the font file was not chosen");
-    }
-  };
-  return input;
-}
-
 // QR codes (mitcad#473): the error correction levels.
 const QVector<QPair<QString, QString>> kCodeLevels = {
     {QStringLiteral("L"), QStringLiteral("L (7 %)")},
@@ -3928,14 +3881,7 @@ void addEditText(CommandRegistry& registry, SketchController& c) {
                   ? QStringLiteral("%1 deg").arg(t.angle * 180.0 / 3.14159265358979323846, 0, 'g', 12)
                   : t.angleExpression);
     setPosition(s, t, context);
-    if (!t.fontFile.isEmpty()) {
-      // The file where it is now: where it was read, or one of the same
-      // name in the font folders.
-      s.setChoice(QStringLiteral("font"),
-                  sketch::fontFileChoice(sketch::findFontFile(t.fontFile, sketch::savedFontFolders())));
-    } else {
-      s.setChoice(QStringLiteral("font"), t.font.isEmpty() ? QStringLiteral("Droid Sans") : t.font);
-    }
+    s.setChoice(QStringLiteral("font"), cmd::fontChoice(t.font, t.fontFile));
     s.setChecked(QStringLiteral("bold"), t.bold);
     s.setChecked(QStringLiteral("italic"), t.italic);
     s.setChoice(QStringLiteral("align"), t.align);
@@ -3992,7 +3938,8 @@ void addEditText(CommandRegistry& registry, SketchController& c) {
       // Where a text without a frame or a path is (mitcad#1911).
       positionInput(QStringLiteral("x"), QObject::tr("Position X")).withVisible(free),
       positionInput(QStringLiteral("y"), QObject::tr("Position Y")).withVisible(free),
-      fontInput(c),
+      cmd::fontInput(def.id, QStringLiteral("Edit Text"), QStringLiteral("font"),
+                     [&c] { return dynamic_cast<DocumentHost*>(&c.host()); }),
       // No tooltip: a font style, which the label names
       checkInput(QStringLiteral("bold"), QObject::tr("Bold")),
       // No tooltip: a font style, which the label names
@@ -5488,7 +5435,12 @@ void registerSketchCommands(CommandRegistry& registry, SketchController& c) {
   };
   const auto draw = [&c](std::unique_ptr<sketch::SketchTool> (*make)(SketchController&, const QString&),
                          const char* mode) {
-    return [&c, make, mode] { c.startTool(make(c, QString::fromLatin1(mode))); };
+    return [&c, make, mode] {
+      // The open sketch's controller: the sheet's while a drawing sketch is
+      // edited (mitcad#5845).
+      SketchController& target = c.commandTarget();
+      target.startTool(make(target, QString::fromLatin1(mode)));
+    };
   };
   const QKeySequence none;
 
@@ -5496,16 +5448,16 @@ void registerSketchCommands(CommandRegistry& registry, SketchController& c) {
   // own, mitcad#1545), Rectangles, Circles, Arcs, Other Geometry, Text,
   // Patterns, References; a pinned command is its submenu's split button
   // default. Offset is in MODIFY.
-  add({"sketch.line", QObject::tr("Line"), "line", [&c] { c.startTool(sketch::lineTool(c)); },
+  add({"sketch.line", QObject::tr("Line"), "line", [&c] { SketchController& t = c.commandTarget(); t.startTool(sketch::lineTool(t)); },
        QKeySequence(Qt::Key_L),
        QObject::tr("Lines end to end; drag from an end for an arc, tangent along the curve or normal across it")});
   // Lines is a split button with Line its default (mitcad#1393).
   add({"sketch.line_midpoint", QObject::tr("Midpoint Line"), "line-midpoint",
-       [&c] { c.startTool(sketch::midpointLineTool(c)); }, none,
+       [&c] { SketchController& t = c.commandTarget(); t.startTool(sketch::midpointLineTool(t)); }, none,
        QObject::tr("A line from its midpoint and an end, symmetric about the midpoint")});
   // Point on its own after Lines, in the menu and as a button (mitcad#1545:
   // users did not find it at the end of Other Geometry). No shortcut.
-  add({"sketch.point", QObject::tr("Point"), "point", [&c] { c.startTool(sketch::pointTool(c)); }, none, QObject::tr("A sketch point")});
+  add({"sketch.point", QObject::tr("Point"), "point", [&c] { SketchController& t = c.commandTarget(); t.startTool(sketch::pointTool(t)); }, none, QObject::tr("A sketch point")});
   add({"sketch.rectangle", QObject::tr("2-Point Rectangle"), "rectangle",
        draw(sketch::rectangleTool, "two_point"), QKeySequence(Qt::Key_R),
        QObject::tr("A rectangle from two opposite corners")});
@@ -5540,7 +5492,7 @@ void registerSketchCommands(CommandRegistry& registry, SketchController& c) {
   add({"sketch.arc_center", QObject::tr("Center Point Arc"), "arc-center",
        draw(sketch::arcTool, "center"), none, QObject::tr("An arc around a center, from its start to its end")});
   add({"sketch.arc_tangent", QObject::tr("Tangent Arc"), "arc-tangent",
-       draw(sketch::arcTool, "tangent"), none, QObject::tr("An arc that continues a line or an arc smoothly")});
+       draw(sketch::arcTool, "tangent"), none, QObject::tr("An arc that leaves a curve smoothly")});
   // No natural default: the submenu has no button of its own.
   add({"sketch.ellipse", QObject::tr("Ellipse"), "ellipse",
        [&c] { c.startTool(sketch::ellipseTool(c)); }, none,
@@ -5591,12 +5543,14 @@ void registerSketchCommands(CommandRegistry& registry, SketchController& c) {
   addProjectSketchAgain(registry, c);
   add({"sketch.dimension", QObject::tr("Sketch Dimension"), "dimension",
        [&c] {
+         // The open sketch's controller (mitcad#5845).
+         SketchController& t = c.commandTarget();
          // A viewport click's queued pick must reach the selection before
          // the tool captures it (mitcad#660).
-         c.host().deliverPendingPicks();
+         t.host().deliverPendingPicks();
          // Three or more objects selected: their equal spacing (mitcad#221).
-         if (!dimensionEqualSpacing(c)) {
-           c.startTool(sketch::dimensionTool(c));
+         if (!dimensionEqualSpacing(t)) {
+           t.startTool(sketch::dimensionTool(t));
          }
        },
        QKeySequence(Qt::Key_D),
@@ -5606,18 +5560,18 @@ void registerSketchCommands(CommandRegistry& registry, SketchController& c) {
   addFillet(registry, c);
   addBlendCurve(registry, c);
   addChamfer(registry, c);
-  add({"sketch.trim", QObject::tr("Trim"), "trim", [&c] { c.startTool(sketch::trimTool(c)); },
+  add({"sketch.trim", QObject::tr("Trim"), "trim", [&c] { SketchController& t = c.commandTarget(); t.startTool(sketch::trimTool(t)); },
        QKeySequence(Qt::Key_T), QObject::tr("Removes the piece of a curve between the curves and points that cut it")});
-  add({"sketch.extend", QObject::tr("Extend"), "extend", [&c] { c.startTool(sketch::extendTool(c)); },
+  add({"sketch.extend", QObject::tr("Extend"), "extend", [&c] { SketchController& t = c.commandTarget(); t.startTool(sketch::extendTool(t)); },
        none, QObject::tr("Extends a line or an arc to the next curve")});
   // Extend to Meet (mitcad#2178).
   add({"sketch.extend_to_meet", QObject::tr("Extend to Meet"), "extend-to-meet",
-       [&c] { c.startTool(sketch::extendToMeetTool(c)); }, none,
+       [&c] { SketchController& t = c.commandTarget(); t.startTool(sketch::extendToMeetTool(t)); }, none,
        QObject::tr("Extends or shortens two lines or arcs to the point where they meet, ending in one corner")});
   // Break and Split at Point (mitcad#2108).
-  add({"sketch.break", QObject::tr("Break"), "sketch-break", [&c] { c.startTool(sketch::breakTool(c)); }, none,
+  add({"sketch.break", QObject::tr("Break"), "sketch-break", [&c] { SketchController& t = c.commandTarget(); t.startTool(sketch::breakTool(t)); }, none,
        QObject::tr("Splits a curve where the curves around the click cross it or points lie on it, keeping every piece")});
-  add({"sketch.split", QObject::tr("Split at Point"), "sketch-split", [&c] { c.startTool(sketch::splitTool(c)); },
+  add({"sketch.split", QObject::tr("Split at Point"), "sketch-split", [&c] { SketchController& t = c.commandTarget(); t.startTool(sketch::splitTool(t)); },
        none, QObject::tr("Splits a curve at a point, keeping both pieces")});
   addOffset(registry, c);
   addMove(registry, c);
@@ -5630,7 +5584,7 @@ void registerSketchCommands(CommandRegistry& registry, SketchController& c) {
   addQrCode(registry, c);
   addEditCode(registry, c);
   add({"sketch.construction", QObject::tr("Construction"), "construction",
-       [&c] { c.toggleConstruction(); }, QKeySequence(Qt::Key_X),
+       [&c] { c.commandTarget().toggleConstruction(); }, QKeySequence(Qt::Key_X),
        QObject::tr("Turns the selected curves into construction geometry and back; with nothing selected, "
                    "new geometry is construction geometry")},
       CommandDef::Kind::Action);
@@ -5655,7 +5609,7 @@ void registerSketchCommands(CommandRegistry& registry, SketchController& c) {
   addFitLinesAndArcs(registry, c);
   addCheckSketch(registry, c);
   addCleanUp(registry, c);
-  add({"sketch.delete", QObject::tr("Delete"), "delete", [&c] { c.deleteSelection(); },
+  add({"sketch.delete", QObject::tr("Delete"), "delete", [&c] { c.commandTarget().deleteSelection(); },
        QKeySequence(Qt::Key_Delete),
        QObject::tr("Deletes the selected sketch geometry, constraints and dimensions")},
       CommandDef::Kind::Action,
@@ -5728,8 +5682,10 @@ void registerSketchCommands(CommandRegistry& registry, SketchController& c) {
     def.keywords = {QStringLiteral("constraint")};
     c.setToolIcon(def.name, def.icon);
     def.run = [&c, type] {
-      if (!sketch::constrainSelection(c, type)) {
-        c.startTool(sketch::constraintTool(c, type));
+      // The open sketch's controller (mitcad#5845).
+      SketchController& t = c.commandTarget();
+      if (!sketch::constrainSelection(t, type)) {
+        t.startTool(sketch::constraintTool(t, type));
       }
     };
     if (type == QStringLiteral("horizontal_vertical")) {
@@ -5757,7 +5713,7 @@ void registerSketchCommands(CommandRegistry& registry, SketchController& c) {
   // and points that are not fully constrained selected; also the Sketch
   // Palette's button, the sketch's context menu and a click on the degrees
   // of freedom badge.
-  add({"sketch.show_unconstrained", QObject::tr("Show Unconstrained"), "show-unconstrained", [&c] { c.selectUnconstrained(); },
+  add({"sketch.show_unconstrained", QObject::tr("Show Unconstrained"), "show-unconstrained", [&c] { c.commandTarget().selectUnconstrained(); },
        QKeySequence(), QObject::tr("Selects the curves and points that are not fully constrained")},
       CommandDef::Kind::Action);
   // Show Unconstrained Profile Curves (mitcad#3859): only the profile
@@ -5802,7 +5758,7 @@ void registerSketchCommands(CommandRegistry& registry, SketchController& c) {
   // Hide/Show Bodies there). A text or value field still types the
   // letter: a line edit takes a plain letter before any shortcut.
   add({"sketch.toggle_annotations", QObject::tr("Hide/Show Constraints and Dimensions"), "eye",
-       [&c] { c.toggleAnnotations(); }, QKeySequence(Qt::Key_A),
+       [&c] { c.commandTarget().toggleAnnotations(); }, QKeySequence(Qt::Key_A),
        QObject::tr("Shows the constraints and dimensions when either is hidden, else hides both")},
       CommandDef::Kind::Action);
   // Trace Image (mitcad#2674).

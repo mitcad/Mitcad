@@ -946,7 +946,12 @@ std::optional<DxfChoice> askDxfInsert(QWidget* parent, const QString& file,
                     : QObject::tr("nothing"));
   };
   QObject::connect(layers, &QListWidget::itemChanged, &dialog, [updateSize] { updateSize(); });
-  QObject::connect(unit, &QComboBox::currentIndexChanged, &dialog, [updateSize] { updateSize(); });
+  // The unit chosen, for the UI tests (mitcad#5889: a reported drawing
+  // read in inches).
+  QObject::connect(unit, &QComboBox::currentIndexChanged, &dialog, [updateSize, unit] {
+    qDebug().noquote() << QStringLiteral("Insert DXF unit chosen: %1").arg(unit->currentText());
+    updateSize();
+  });
   updateSize();
   plane->setFocus();
   qDebug().noquote() << QStringLiteral("Insert DXF dialog opened: unit %1").arg(unitOffer(unit));
@@ -957,7 +962,7 @@ std::optional<DxfChoice> askDxfInsert(QWidget* parent, const QString& file,
     qDebug().noquote() << QStringLiteral("Insert DXF offers one sketch per layer");
   }
   // Where the inputs are, in the main window's coordinates (UI tests).
-  TestSync::singleShot(200, &dialog, [anchorButtons, x, y, layers, perLayer, buttons, parent] {
+  TestSync::singleShot(200, &dialog, [anchorButtons, x, y, unit, layers, perLayer, buttons, parent] {
     QCoreApplication::sendPostedEvents(nullptr, QEvent::LayoutRequest);
     const QPoint origin = parent != nullptr ? parent->window()->mapToGlobal(QPoint(0, 0)) : QPoint();
     const auto at = [&origin](const QWidget* widget, const QPoint& point) {
@@ -971,6 +976,11 @@ std::optional<DxfChoice> askDxfInsert(QWidget* parent, const QString& file,
     for (const auto& [label, widget] : {std::pair<const char*, QWidget*>{"x", x},
                                         std::pair<const char*, QWidget*>{"y", y}}) {
       qDebug().noquote() << QStringLiteral("Insert DXF %1 at %2").arg(QLatin1String(label), at(widget, widget->rect().center()));
+    }
+    // The unit of a drawing without one (mitcad#5889), while it can be
+    // chosen.
+    if (unit->isEnabled()) {
+      qDebug().noquote() << QStringLiteral("Insert DXF unit at %1").arg(at(unit, unit->rect().center()));
     }
     for (int i = 0; i < layers->count(); ++i) {
       const QRect rect = layers->visualItemRect(layers->item(i));
@@ -2357,8 +2367,20 @@ bool isSldprtImport(const QJsonObject& result) {
   return format == QLatin1String("sldprt") || format == QLatin1String("sldasm");
 }
 
+// An XT file's import result (import_xt, mitcad#5979).
+bool isXtImport(const QJsonObject& result) {
+  return result.value(QStringLiteral("report")).toObject().value(QStringLiteral("format")).toString() ==
+         QLatin1String("xt");
+}
+
+// The form an XT file was read in, in words.
+QString xtForm(const QJsonObject& report) {
+  return report.value(QStringLiteral("form")).toString() == QLatin1String("text") ? QObject::tr("text form")
+                                                                                   : QObject::tr("neutral binary");
+}
+
 // A .sldprt part's bodies by how they came in, or a .sldasm assembly's
-// part files.
+// part files; an XT file's bodies likewise.
 QString sldprtCounts(const QJsonObject& report) {
   if (report.value(QStringLiteral("format")).toString() == QLatin1String("sldasm")) {
     const QJsonObject parts = report.value(QStringLiteral("parts")).toObject();
@@ -2561,7 +2583,7 @@ QString importCounts(const QJsonObject& result) {
   if (isDwgImport(result) || isThreeDmImport(result)) {
     return dwgCounts(result.value(QStringLiteral("report")).toObject());
   }
-  if (isSldprtImport(result)) {
+  if (isSldprtImport(result) || isXtImport(result)) {
     return sldprtCounts(result.value(QStringLiteral("report")).toObject());
   }
   if (isIamImport(result)) {
@@ -2589,7 +2611,7 @@ QJsonObject importedDesign(const QJsonObject& result) {
   const QJsonObject report = result.value(QStringLiteral("report")).toObject();
   if (isFreeCadImport(result) || isIptImport(result) || isIamImport(result) || isIfcImport(result) ||
       isRvtImport(result) || isSolidcraftImport(result) || isDwgImport(result) || isThreeDmImport(result) ||
-      isSldprtImport(result)) {
+      isSldprtImport(result) || isXtImport(result)) {
     return report;
   }
   const QJsonArray designs = report.value(QStringLiteral("designs")).toArray();
@@ -2941,6 +2963,19 @@ void showImportReport(QWidget* parent, const QString& file, const QJsonObject& r
                 .arg(file.toHtmlEscaped(), field("container", QString()), field("configuration", QString()))
                 .arg(bodies)
                 .arg(importCounts(result).toHtmlEscaped(), sldprtHistory(design))
+      // An XT file (mitcad#5979): an assembly's components and
+      // occurrences, or its bodies as one base feature.
+      : isXtImport(result) && design.value(QStringLiteral("assembly")).toBool()
+          ? QObject::tr("<b>%1</b> (XT assembly, %2)<br>%3 components, %4 occurrences placed.<br>Bodies: %5.")
+                .arg(file.toHtmlEscaped(), xtForm(design))
+                .arg(design.value(QStringLiteral("components")).toArray().size())
+                .arg(design.value(QStringLiteral("occurrences")).toArray().size())
+                .arg(importCounts(result).toHtmlEscaped())
+      : isXtImport(result)
+          ? QObject::tr("<b>%1</b> (XT file, %2)<br>%3 bodies stored in the file, one base feature: %4.")
+                .arg(file.toHtmlEscaped(), xtForm(design))
+                .arg(bodies)
+                .arg(importCounts(result).toHtmlEscaped())
       : isIfcImport(result)
           ? QObject::tr("<b>%1</b> (%2, view %3, from %4)<br>%5 products: %6.<br>%7 bodies, %8 features, %9 type "
                         "shapes as components; %10 storey planes, %11 grid axes.<br>Checked against the file: %12 of "
@@ -3501,7 +3536,7 @@ void showImportReport(QWidget* parent, const QString& file, const QJsonObject& r
                               .arg(importCounts(result))
                               .arg(design.value(QStringLiteral("bodies")).toInt());
   } else if (isIamImport(result) || isRvtImport(result) || isSolidcraftImport(result) || isDwgImport(result) ||
-             isThreeDmImport(result) || isSldprtImport(result)) {
+             isThreeDmImport(result) || isSldprtImport(result) || isXtImport(result)) {
     qDebug().noquote() << QStringLiteral("Import report: %1: %2").arg(file, importCounts(result));
   } else if (isIptImport(result)) {
     qDebug().noquote()

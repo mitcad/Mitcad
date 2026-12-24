@@ -96,4 +96,23 @@ QString partingFacesProblem(const CommandState& state, const QString& body);
 // its faces (`faces`, the items the caller made of them), otherwise none.
 void loadPartingFaces(const QJsonObject& feature, const Selection& faces, CommandState& state);
 
+// Move Parting Line (mitcad#5972, app/COMMANDS.md "Draft: Move Parting
+// Line"): a check box after Draft Sides, off by default, shown in Fixed
+// Plane while Fixed Edges is empty (fixed edges are the faces' own hinges;
+// a parting line has no single far end). On, the model's
+// `move_parting_line`: each side's faces turn about their far end.
+extern const QString kMovePartingLine;
+
+// The input.
+InputDef movePartingLineInput();
+
+// True while the input shows: Fixed Plane with no fixed edges picked.
+bool movePartingLineShown(const CommandState& state);
+
+// Writes `move_parting_line` into `def` where the input shows and is on.
+void writeMovePartingLine(const CommandState& state, QJsonObject& def);
+
+// Loads a saved draft's `move_parting_line` into the input.
+void loadMovePartingLine(const QJsonObject& feature, CommandState& state);
+
 } // namespace mitcad::cmd

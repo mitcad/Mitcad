@@ -1,0 +1,96 @@
+# SPDX-License-Identifier: MIT
+# The Simulate workspace's beams and shells (mitcad#3280, app/COMMANDS.md "The
+# Simulate workspace: beams and shells"), the input script of
+# tools/ui-simulate-beam-test.sh and tools/ui-windows-simulate-beam-test.ps1,
+# on tools/ui-scripts/simulate-beam.json (a 300 mm column and the material
+# Shop steel with its elastic values and density):
+#
+#   1. New Study of the column: Static1;
+#   2. Beam or Shell: the column picked in the Browser, modelled as a beam;
+#   3. Fixed on the column's top face, picked first; Gravity;
+#   4. Study Material of the column; Check: ready;
+#   5. Solve: the beam solved; Results kept;
+#   6. Results again: the beam's axial force diagram kept (mitcad#4809).
+wait-idle
+command view.fit
+wait-idle
+
+# 1. A study of the column.
+mark
+# The Simulate workspace (mitcad#5712) and its Static tab, the study's type.
+workspace SIMULATE
+click-logged '^Ribbon tab SIMULATE_STATIC at '
+wait-log '^Ribbon tab shown: SIMULATE_STATIC$'
+mark
+key Escape
+wait-idle
+command simulate.new_study
+wait-log '^Command New Study started'
+key Return
+wait-log '^Simulation study added: Static1$'
+
+# 2. The column as a beam.
+mark
+click-logged '^Browser Root/Bodies/Body1 at '
+wait-log 'Selected: 1 '
+command simulate.idealise
+wait-log '^Command Beam or Shell started'
+key Return
+wait-log '^Simulation bodies of Static1 as beam: F1[.]b0$'
+
+# 3. Fixed on the top, gravity.
+mark
+key Escape
+wait-idle
+click-pick-offset 'face F1[.]b0/F1:top' 0 0 '^face F1:top'
+wait-log '^Selected: 1 face'
+command simulate.fixed
+wait-log '^Command Fixed started'
+key Return
+wait-log '^Simulation support added in Static1: Fixed1 fixed$'
+mark
+key Escape
+wait-idle
+command simulate.gravity
+wait-log '^Command Gravity started'
+key Return
+wait-log '^Simulation load added in Static1: Gravity1 gravity$'
+
+# 4. Shop steel; Check: ready.
+mark
+click-logged '^Browser Root/Bodies/Body1 at '
+wait-log 'Selected: 1 '
+command simulate.material
+wait-log '^Command Study Material started'
+wait-log '^Simulation material panel: shop_steel$'
+key Return
+wait-log '^Simulation material of Static1: shop_steel for F1[.]b0$'
+mark
+command simulate.check
+wait-log '^Simulation check Static1: ready$'
+
+# 5. Solve: the beam; Results kept, then hidden.
+mark
+command simulate.solve
+wait-log '^Simulation solve Static1 started$' 60
+wait-log '^Simulation solved Static1: 1 load case[(]s[)], solved$' 300
+mark
+command simulate.results
+wait-log '^Simulation results panel: Static1, solved$'
+key Return
+wait-log '^Simulation results kept: Simulation results overlay: Static1 '
+command simulate.hide_results
+wait-idle
+
+# 6. The member diagram of the axial force (mitcad#4809), kept, then
+# hidden.
+mark
+command simulate.results
+wait-log '^Simulation results panel: Static1, solved$'
+qt-choice input_quantity 'Axial force'
+wait-idle
+key Return
+wait-log '^Simulation results kept: Simulation results overlay: Static1 .* axial_force, [0-9]+ vertices, [0-9]+ triangles, '
+command simulate.hide_results
+wait-idle
+expect-never 'TestDriver: FAIL|Simulation study refused|Simulation support refused|Simulation load refused|Simulation beams and shells refused|Simulation material refused|Simulation solve [^ ]+ (refused|stopped)'
